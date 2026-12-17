@@ -6,7 +6,7 @@ use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
-static mut ChordMap_CF: IClassFactoryImpl = unsafe {
+static mut ChordMap_CF: IClassFactoryImpl =
     IClassFactoryImpl {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const classfactory_vtbl,
@@ -15,10 +15,9 @@ static mut ChordMap_CF: IClassFactoryImpl = unsafe {
             create_dmchordmap
                 as unsafe extern "C" fn(*const IID, *mut *mut ::core::ffi::c_void) -> HRESULT,
         ),
-    }
-};
+    };
 
-static mut Composer_CF: IClassFactoryImpl = unsafe {
+static mut Composer_CF: IClassFactoryImpl =
     IClassFactoryImpl {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const classfactory_vtbl,
@@ -27,10 +26,9 @@ static mut Composer_CF: IClassFactoryImpl = unsafe {
             create_dmcomposer
                 as unsafe extern "C" fn(*const IID, *mut *mut ::core::ffi::c_void) -> HRESULT,
         ),
-    }
-};
+    };
 
-static mut ChordMapTrack_CF: IClassFactoryImpl = unsafe {
+static mut ChordMapTrack_CF: IClassFactoryImpl =
     IClassFactoryImpl {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const classfactory_vtbl,
@@ -39,10 +37,9 @@ static mut ChordMapTrack_CF: IClassFactoryImpl = unsafe {
             create_dmchordmaptrack
                 as unsafe extern "C" fn(*const IID, *mut *mut ::core::ffi::c_void) -> HRESULT,
         ),
-    }
-};
+    };
 
-static mut Template_CF: IClassFactoryImpl = unsafe {
+static mut Template_CF: IClassFactoryImpl =
     IClassFactoryImpl {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const classfactory_vtbl,
@@ -51,10 +48,9 @@ static mut Template_CF: IClassFactoryImpl = unsafe {
             create_direct_music_template
                 as unsafe extern "C" fn(*const IID, *mut *mut ::core::ffi::c_void) -> HRESULT,
         ),
-    }
-};
+    };
 
-static mut SignPostTrack_CF: IClassFactoryImpl = unsafe {
+static mut SignPostTrack_CF: IClassFactoryImpl =
     IClassFactoryImpl {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const classfactory_vtbl,
@@ -63,8 +59,7 @@ static mut SignPostTrack_CF: IClassFactoryImpl = unsafe {
             create_dmsignposttrack
                 as unsafe extern "C" fn(*const IID, *mut *mut ::core::ffi::c_void) -> HRESULT,
         ),
-    }
-};
+    };
 
 #[repr(C)]
 pub struct IClassFactoryImpl {

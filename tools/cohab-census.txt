@@ -443,6 +443,7 @@ base/services/svchost/CMakeLists.txt	1	# globals.c # replaced by Rust (sdk/lib/r
 base/services/svchost/CMakeLists.txt	1	# netbios.c # replaced by Rust (sdk/lib/rust/svchost-rust/src/svchost/netbios.rs)
 base/services/svchost/CMakeLists.txt	1	# registry.c # replaced by Rust (sdk/lib/rust/svchost-rust/src/svchost/registry.rs)
 base/services/svchost/CMakeLists.txt	1	# rpcsrv.c # replaced by Rust (sdk/lib/rust/svchost-rust/src/svchost/rpcsrv.rs)
+base/services/svchost/CMakeLists.txt	1	# security.cxx # replaced by Rust (sdk/lib/rust/svchost-rust/src/svchost/security.rs)
 base/services/svchost/CMakeLists.txt	1	# svchost.c # replaced by Rust (sdk/lib/rust/svchost-rust/src/svchost/svchost.rs)
 base/services/tcpsvcs/CMakeLists.txt	1	# chargen.c (→ tcpsvcs-rust src/tcpsvcs/chargen.rs — RFC 864)
 base/services/tcpsvcs/CMakeLists.txt	1	# daytime.c (→ tcpsvcs-rust src/tcpsvcs/daytime.rs — RFC 867)
@@ -608,6 +609,7 @@ base/shell/explorer/CMakeLists.txt	1	# trayntfy.cpp — replaced by Rust (explor
 base/shell/explorer/CMakeLists.txt	1	# trayprop.cpp — replaced by Rust (explorer-rust trayprop.rs); the Taskbar &
 base/shell/explorer/CMakeLists.txt	1	# traywnd.cpp — replaced by Rust (explorer-rust traywnd.rs) — the taskbar
 base/shell/explorer/CMakeLists.txt	1	# util.cpp — replaced by Rust (sdk/lib/rust/explorer-rust/src/explorer/util.rs);
+base/shell/filebrowser/CMakeLists.txt	1	# filebrowser.c # replaced by Rust (sdk/lib/rust/filebrowser-rust/src/filebrowser/filebrowser.rs)
 base/shell/progman/CMakeLists.txt	1	# dialog.c # replaced by Rust (sdk/lib/rust/progman-rust/src/progman/dialog.rs)
 base/shell/progman/CMakeLists.txt	1	# group.c # replaced by Rust (sdk/lib/rust/progman-rust/src/progman/group.rs)
 base/shell/progman/CMakeLists.txt	1	# grpfile.c # replaced by Rust (sdk/lib/rust/progman-rust/src/progman/grpfile.rs)
@@ -679,14 +681,16 @@ base/system/rundll32/CMakeLists.txt	1	# rundll32.c # replaced by Rust (sdk/lib/r
 base/system/runonce/CMakeLists.txt	1	# runonce.c # replaced by Rust (sdk/lib/rust/runonce-rust/src/runonce/runonce.rs)
 base/system/sehtest/CMakeLists.txt	1	# _local_unwind2 come from libpseh.a's real i386/seh.s. Spawned by userinit at
 base/system/sehtest/CMakeLists.txt	1	# ntoskrnl/seh_poc.c. Compiled with REAL clang native SEH (-fms-extensions).
+base/system/services/CMakeLists.txt	1	# The `services_c` OBJECT lib survives only to compile the generated svcctl_s.c
 base/system/services/CMakeLists.txt	1	# link compiles ZERO C — services.c was the last C residue, now gone from the
-base/system/services/CMakeLists.txt	1	# sources (services_rust_stub.c + the generated svcctl_s.c) into
+base/system/services/CMakeLists.txt	1	# services_rust_stub.c # placeholder, not needed: the generated RPC stub keeps the library non-empty
 base/system/services/CMakeLists.txt	1	# winlogon). ALL 9 SCM .c are now Rust (services.c flipped → services-rust/
 base/system/smss/CMakeLists.txt	1	# smss_rust_stub.c was an empty TU (archive-extraction shim) → omitted; cargo
 base/system/subst/CMakeLists.txt	1	# subst.c # replaced by Rust (sdk/lib/rust/subst-rust/src/subst/subst.rs)
-base/system/winlogon/CMakeLists.txt	1	# (winlogon_rust_stub.c + the generated winreg_s.c) into compile_commands.json
 base/system/winlogon/CMakeLists.txt	1	# server (rpcserver.c) and the generated winreg_s.c RPC stub stay C. So this is
 base/system/winlogon/CMakeLists.txt	1	# the GINA core (wlx.c), SAS state machine (sas.c), main (winlogon.c), RPC
+base/system/winlogon/CMakeLists.txt	1	# winlogon_c OBJECT lib survives only to compile the generated winreg_s.c into
+base/system/winlogon/CMakeLists.txt	1	# winlogon_rust_stub.c # placeholder, not needed: the generated RPC stub keeps the library non-empty
 boot/freeldr/fdebug/CMakeLists.txt	1	# fdebug.c # replaced by Rust (sdk/lib/rust/fdebug-rust/src/fdebug/fdebug.rs)
 boot/freeldr/fdebug/CMakeLists.txt	1	# rs232.c # replaced by Rust (sdk/lib/rust/fdebug-rust/src/fdebug/rs232.rs)
 boot/freeldr/freeldr/CMakeLists.txt	1	# ${REACTOS_SOURCE_DIR}/ntoskrnl/config/cmboot.c
@@ -851,6 +855,7 @@ dll/cpl/appwiz/CMakeLists.txt	1	# addons.c # replaced by Rust (sdk/lib/rust/appw
 dll/cpl/appwiz/CMakeLists.txt	1	# appwiz.c # replaced by Rust (sdk/lib/rust/appwiz-rust/src/appwiz/appwiz.rs)
 dll/cpl/appwiz/CMakeLists.txt	1	# createlink.c # replaced by Rust (sdk/lib/rust/appwiz-rust/src/appwiz/createlink.rs)
 dll/cpl/appwiz/CMakeLists.txt	1	# removestartmenuitems.c # replaced by Rust (sdk/lib/rust/appwiz-rust/src/appwiz/removestartmenuitems.rs)
+dll/cpl/bthprops/CMakeLists.txt	1	# bthprops_main.c # replaced by Rust (sdk/lib/rust/bthprops-rust/src/bthprops/bthprops_main.rs)
 dll/cpl/console/CMakeLists.txt	1	# colors.c # replaced by Rust (sdk/lib/rust/console-rust/src/console/colors.rs)
 dll/cpl/console/CMakeLists.txt	1	# console.c # replaced by Rust (sdk/lib/rust/console-rust/src/console/console.rs)
 dll/cpl/console/CMakeLists.txt	1	# font.c # replaced by Rust (sdk/lib/rust/console-rust/src/console/font.rs)
@@ -1018,6 +1023,13 @@ dll/directx/wine/d3d9/CMakeLists.txt	1	# swapchain.c # replaced by Rust (sdk/lib
 dll/directx/wine/d3d9/CMakeLists.txt	1	# texture.c # replaced by Rust (sdk/lib/rust/d3d9-rust/src/d3d9/texture.rs)
 dll/directx/wine/d3d9/CMakeLists.txt	1	# vertexdeclaration.c # replaced by Rust (sdk/lib/rust/d3d9-rust/src/d3d9/vertexdeclaration.rs)
 dll/directx/wine/d3d9/CMakeLists.txt	1	# volume.c # replaced by Rust (sdk/lib/rust/d3d9-rust/src/d3d9/volume.rs)
+dll/directx/wine/d3dcompiler_43/d3dcompiler.cmake	1	# ${_srcdir}/asmparser.c # replaced by Rust (sdk/lib/rust/d3dcompiler_43-rust/src/d3dcompiler_43/asmparser.rs)
+dll/directx/wine/d3dcompiler_43/d3dcompiler.cmake	1	# ${_srcdir}/blob.c # replaced by Rust (sdk/lib/rust/d3dcompiler_43-rust/src/d3dcompiler_43/blob.rs)
+dll/directx/wine/d3dcompiler_43/d3dcompiler.cmake	1	# ${_srcdir}/bytecodewriter.c # replaced by Rust (sdk/lib/rust/d3dcompiler_43-rust/src/d3dcompiler_43/bytecodewriter.rs)
+dll/directx/wine/d3dcompiler_43/d3dcompiler.cmake	1	# ${_srcdir}/compiler.c # replaced by Rust (sdk/lib/rust/d3dcompiler_43-rust/src/d3dcompiler_43/compiler.rs)
+dll/directx/wine/d3dcompiler_43/d3dcompiler.cmake	1	# ${_srcdir}/linker.c # replaced by Rust (sdk/lib/rust/d3dcompiler_43-rust/src/d3dcompiler_43/linker.rs)
+dll/directx/wine/d3dcompiler_43/d3dcompiler.cmake	1	# ${_srcdir}/reflection.c # replaced by Rust (sdk/lib/rust/d3dcompiler_43-rust/src/d3dcompiler_43/reflection.rs)
+dll/directx/wine/d3dcompiler_43/d3dcompiler.cmake	1	# ${_srcdir}/utils.c # replaced by Rust (sdk/lib/rust/d3dcompiler_43-rust/src/d3dcompiler_43/utils.rs)
 dll/directx/wine/d3drm/CMakeLists.txt	1	# d3drm.c # replaced by Rust (sdk/lib/rust/d3drm-rust/src/d3drm/d3drm.rs)
 dll/directx/wine/d3drm/CMakeLists.txt	1	# d3drm_main.c # replaced by Rust (sdk/lib/rust/d3drm-rust/src/d3drm/d3drm_main.rs)
 dll/directx/wine/d3drm/CMakeLists.txt	1	# device.c # replaced by Rust (sdk/lib/rust/d3drm-rust/src/d3drm/device.rs)
@@ -1029,6 +1041,17 @@ dll/directx/wine/d3drm/CMakeLists.txt	1	# math.c # replaced by Rust (sdk/lib/rus
 dll/directx/wine/d3drm/CMakeLists.txt	1	# meshbuilder.c # replaced by Rust (sdk/lib/rust/d3drm-rust/src/d3drm/meshbuilder.rs)
 dll/directx/wine/d3drm/CMakeLists.txt	1	# texture.c # replaced by Rust (sdk/lib/rust/d3drm-rust/src/d3drm/texture.rs)
 dll/directx/wine/d3drm/CMakeLists.txt	1	# viewport.c # replaced by Rust (sdk/lib/rust/d3drm-rust/src/d3drm/viewport.rs)
+dll/directx/wine/d3dx10_43/CMakeLists.txt	1	# async.c # replaced by Rust (sdk/lib/rust/d3dx10_43-rust/src/d3dx10_43/async.rs)
+dll/directx/wine/d3dx10_43/CMakeLists.txt	1	# compiler.c # replaced by Rust (sdk/lib/rust/d3dx10_43-rust/src/d3dx10_43/compiler.rs)
+dll/directx/wine/d3dx10_43/CMakeLists.txt	1	# d3dx10_43_main.c # replaced by Rust (sdk/lib/rust/d3dx10_43-rust/src/d3dx10_43/d3dx10_43_main.rs)
+dll/directx/wine/d3dx10_43/CMakeLists.txt	1	# font.c # replaced by Rust (sdk/lib/rust/d3dx10_43-rust/src/d3dx10_43/font.rs)
+dll/directx/wine/d3dx10_43/CMakeLists.txt	1	# guid.c # replaced by Rust (sdk/lib/rust/d3dx10_43-rust/src/d3dx10_43/guid.rs)
+dll/directx/wine/d3dx10_43/CMakeLists.txt	1	# mesh.c # replaced by Rust (sdk/lib/rust/d3dx10_43-rust/src/d3dx10_43/mesh.rs)
+dll/directx/wine/d3dx10_43/CMakeLists.txt	1	# sprite.c # replaced by Rust (sdk/lib/rust/d3dx10_43-rust/src/d3dx10_43/sprite.rs)
+dll/directx/wine/d3dx10_43/CMakeLists.txt	1	# texture.c # replaced by Rust (sdk/lib/rust/d3dx10_43-rust/src/d3dx10_43/texture.rs)
+dll/directx/wine/d3dx11_43/d3dx11.cmake	1	# ${_srcdir}/async.c # replaced by Rust (sdk/lib/rust/d3dx11_43-rust/src/d3dx11_43/async.rs)
+dll/directx/wine/d3dx11_43/d3dx11.cmake	1	# ${_srcdir}/main.c # replaced by Rust (sdk/lib/rust/d3dx11_43-rust/src/d3dx11_43/main.rs)
+dll/directx/wine/d3dx11_43/d3dx11.cmake	1	# ${_srcdir}/texture.c # replaced by Rust (sdk/lib/rust/d3dx11_43-rust/src/d3dx11_43/texture.rs)
 dll/directx/wine/d3dx9_36/d3dx9.cmake	1	# ${_srcdir}/animation.c # replaced by Rust (sdk/lib/rust/d3dx9_36-rust/src/d3dx9_36/animation.rs)
 dll/directx/wine/d3dx9_36/d3dx9.cmake	1	# ${_srcdir}/core.c # replaced by Rust (sdk/lib/rust/d3dx9_36-rust/src/d3dx9_36/core.rs)
 dll/directx/wine/d3dx9_36/d3dx9.cmake	1	# ${_srcdir}/d3dx_helpers.c # replaced by Rust (sdk/lib/rust/d3dx9_36-rust/src/d3dx9_36/d3dx_helpers.rs)
@@ -1065,6 +1088,9 @@ dll/directx/wine/ddraw/CMakeLists.txt	1	# surface.c # replaced by Rust (sdk/lib/
 dll/directx/wine/ddraw/CMakeLists.txt	1	# utils.c # replaced by Rust (sdk/lib/rust/ddraw-rust/src/ddraw/utils.rs)
 dll/directx/wine/ddraw/CMakeLists.txt	1	# vertexbuffer.c # replaced by Rust (sdk/lib/rust/ddraw-rust/src/ddraw/vertexbuffer.rs)
 dll/directx/wine/ddraw/CMakeLists.txt	1	# viewport.c # replaced by Rust (sdk/lib/rust/ddraw-rust/src/ddraw/viewport.rs)
+dll/directx/wine/ddrawex/CMakeLists.txt	1	# ddraw.c # replaced by Rust (sdk/lib/rust/ddrawex-rust/src/ddrawex/ddraw.rs)
+dll/directx/wine/ddrawex/CMakeLists.txt	1	# main.c # replaced by Rust (sdk/lib/rust/ddrawex-rust/src/ddrawex/main.rs)
+dll/directx/wine/ddrawex/CMakeLists.txt	1	# surface.c # replaced by Rust (sdk/lib/rust/ddrawex-rust/src/ddrawex/surface.rs)
 dll/directx/wine/devenum/CMakeLists.txt	1	# createdevenum.c # replaced by Rust (sdk/lib/rust/devenum-rust/src/devenum/createdevenum.rs)
 dll/directx/wine/devenum/CMakeLists.txt	1	# devenum_main.c # replaced by Rust (sdk/lib/rust/devenum-rust/src/devenum/devenum_main.rs)
 dll/directx/wine/devenum/CMakeLists.txt	1	# mediacatenum.c # replaced by Rust (sdk/lib/rust/devenum-rust/src/devenum/mediacatenum.rs)
@@ -1206,6 +1232,8 @@ dll/directx/wine/dxgi/CMakeLists.txt	1	# resource.c # replaced by Rust (sdk/lib/
 dll/directx/wine/dxgi/CMakeLists.txt	1	# swapchain.c # replaced by Rust (sdk/lib/rust/dxgi-rust/src/dxgi/swapchain.rs)
 dll/directx/wine/dxgi/CMakeLists.txt	1	# utils.c # replaced by Rust (sdk/lib/rust/dxgi-rust/src/dxgi/utils.rs)
 dll/directx/wine/dxva2/CMakeLists.txt	1	# main.c # replaced by Rust (sdk/lib/rust/dxva2-rust/src/dxva2/main.rs)
+dll/directx/wine/msdmo/CMakeLists.txt	1	# dmoreg.c # replaced by Rust (sdk/lib/rust/msdmo-rust/src/msdmo/dmoreg.rs)
+dll/directx/wine/msdmo/CMakeLists.txt	1	# dmort.c # replaced by Rust (sdk/lib/rust/msdmo-rust/src/msdmo/dmort.rs)
 dll/directx/wine/qcap/CMakeLists.txt	1	# audiorecord.c # replaced by Rust (sdk/lib/rust/qcap-rust/src/qcap/audiorecord.rs)
 dll/directx/wine/qcap/CMakeLists.txt	1	# avico.c # replaced by Rust (sdk/lib/rust/qcap-rust/src/qcap/avico.rs)
 dll/directx/wine/qcap/CMakeLists.txt	1	# avimux.c # replaced by Rust (sdk/lib/rust/qcap-rust/src/qcap/avimux.rs)
@@ -1367,6 +1395,7 @@ dll/win32/aclui/CMakeLists.txt	1	# sidcache.c)
 dll/win32/activeds/CMakeLists.txt	1	# activeds_main.c # replaced by Rust (sdk/lib/rust/activeds-rust/src/activeds/activeds_main.rs)
 dll/win32/activeds/CMakeLists.txt	1	# pathname.c # replaced by Rust (sdk/lib/rust/activeds-rust/src/activeds/pathname.rs)
 dll/win32/activeds/CMakeLists.txt	1	# stubs.c # replaced by Rust (sdk/lib/rust/activeds-rust/src/activeds/stubs.rs)
+dll/win32/actxprxy/CMakeLists.txt	1	# usrmarshal.c # replaced by Rust (sdk/lib/rust/actxprxy-rust/src/actxprxy/usrmarshal.rs)
 dll/win32/advapi32/CMakeLists.txt	1	# misc/dllmain.c — replaced by Rust (advapi32-rust)
 dll/win32/advapi32/CMakeLists.txt	1	# misc/efs.c — replaced by Rust (advapi32-rust)
 dll/win32/advapi32/CMakeLists.txt	1	# misc/evntrace.c — replaced by Rust (advapi32-rust)
@@ -1408,6 +1437,17 @@ dll/win32/authz/CMakeLists.txt	1	# authz.c clictx.c resman.c → authz-rust
 dll/win32/authz/CMakeLists.txt	1	# clictx.c
 dll/win32/authz/CMakeLists.txt	1	# resman.c
 dll/win32/avicap32/CMakeLists.txt	1	# avicap32.c # replaced by Rust (sdk/lib/rust/avicap32-rust/src/avicap32/avicap32.rs)
+dll/win32/avifil32/CMakeLists.txt	1	# acmstream.c # replaced by Rust (sdk/lib/rust/avifil32-rust/src/avifil32/acmstream.rs)
+dll/win32/avifil32/CMakeLists.txt	1	# api.c # replaced by Rust (sdk/lib/rust/avifil32-rust/src/avifil32/api.rs)
+dll/win32/avifil32/CMakeLists.txt	1	# avifile.c # replaced by Rust (sdk/lib/rust/avifil32-rust/src/avifil32/avifile.rs)
+dll/win32/avifil32/CMakeLists.txt	1	# editstream.c # replaced by Rust (sdk/lib/rust/avifil32-rust/src/avifil32/editstream.rs)
+dll/win32/avifil32/CMakeLists.txt	1	# extrachunk.c # replaced by Rust (sdk/lib/rust/avifil32-rust/src/avifil32/extrachunk.rs)
+dll/win32/avifil32/CMakeLists.txt	1	# factory.c # replaced by Rust (sdk/lib/rust/avifil32-rust/src/avifil32/factory.rs)
+dll/win32/avifil32/CMakeLists.txt	1	# getframe.c # replaced by Rust (sdk/lib/rust/avifil32-rust/src/avifil32/getframe.rs)
+dll/win32/avifil32/CMakeLists.txt	1	# guid.c # replaced by Rust (sdk/lib/rust/avifil32-rust/src/avifil32/guid.rs)
+dll/win32/avifil32/CMakeLists.txt	1	# icmstream.c # replaced by Rust (sdk/lib/rust/avifil32-rust/src/avifil32/icmstream.rs)
+dll/win32/avifil32/CMakeLists.txt	1	# tmpfile.c # replaced by Rust (sdk/lib/rust/avifil32-rust/src/avifil32/tmpfile.rs)
+dll/win32/avifil32/CMakeLists.txt	1	# wavfile.c # replaced by Rust (sdk/lib/rust/avifil32-rust/src/avifil32/wavfile.rs)
 dll/win32/batt/CMakeLists.txt	1	# batt.c # replaced by Rust (sdk/lib/rust/batt-rust/src/batt/batt.rs)
 dll/win32/bcrypt/CMakeLists.txt	1	# bcrypt_main.c # replaced by Rust (sdk/lib/rust/bcrypt-rust/src/bcrypt/bcrypt_main.rs)
 dll/win32/beepmidi/CMakeLists.txt	1	# beepmidi.c # replaced by Rust (sdk/lib/rust/beepmidi-rust/src/beepmidi/beepmidi.rs)
@@ -1461,6 +1501,7 @@ dll/win32/comdlg32/CMakeLists.txt	1	# finddlg.c # replaced by Rust (sdk/lib/rust
 dll/win32/comdlg32/CMakeLists.txt	1	# fontdlg.c # replaced by Rust (sdk/lib/rust/comdlg32-rust/src/comdlg32/fontdlg.rs)
 dll/win32/comdlg32/CMakeLists.txt	1	# itemdlg.c # replaced by Rust (sdk/lib/rust/comdlg32-rust/src/comdlg32/itemdlg.rs)
 dll/win32/comdlg32/CMakeLists.txt	1	# printdlg.c # replaced by Rust (sdk/lib/rust/comdlg32-rust/src/comdlg32/printdlg.rs)
+dll/win32/compstui/CMakeLists.txt	1	# compstui_main.c # replaced by Rust (sdk/lib/rust/compstui-rust/src/compstui/compstui_main.rs)
 dll/win32/credui/CMakeLists.txt	1	# credui_main.c # replaced by Rust (sdk/lib/rust/credui-rust/src/credui/credui_main.rs)
 dll/win32/crtdll/CMakeLists.txt	1	# advapi32: the shared CRT's rand_s calls SystemFunction036 (RtlGenRandom). dllmain.c used to
 dll/win32/crtdll/CMakeLists.txt	1	# dllmain.c is msvcrt-crt-rust src/legacy.rs (CRTDLL_* names, which crtdll.spec maps).
@@ -1491,6 +1532,7 @@ dll/win32/crypt32/CMakeLists.txt	1	# serialize.c # replaced by Rust (sdk/lib/rus
 dll/win32/crypt32/CMakeLists.txt	1	# sip.c # replaced by Rust (sdk/lib/rust/crypt32-rust/src/crypt32/sip.rs)
 dll/win32/crypt32/CMakeLists.txt	1	# store.c # replaced by Rust (sdk/lib/rust/crypt32-rust/src/crypt32/store.rs)
 dll/win32/crypt32/CMakeLists.txt	1	# str.c # replaced by Rust (sdk/lib/rust/crypt32-rust/src/crypt32/str.rs)
+dll/win32/cryptdlg/CMakeLists.txt	1	# main.c # replaced by Rust (sdk/lib/rust/cryptdlg-rust/src/cryptdlg/main.rs)
 dll/win32/cryptnet/CMakeLists.txt	1	# cryptnet_main.c # replaced by Rust (sdk/lib/rust/cryptnet-rust/src/cryptnet/cryptnet_main.rs)
 dll/win32/cryptui/CMakeLists.txt	1	# main.c # replaced by Rust (sdk/lib/rust/cryptui-rust/src/cryptui/main.rs)
 dll/win32/dbgeng/CMakeLists.txt	1	# dbgeng.c # replaced by Rust (sdk/lib/rust/dbgeng-rust/src/dbgeng/dbgeng.rs)
@@ -1545,6 +1587,7 @@ dll/win32/dnsapi/CMakeLists.txt	1	# query.c
 dll/win32/dnsapi/CMakeLists.txt	1	# record.c
 dll/win32/dnsapi/CMakeLists.txt	1	# rpc.c
 dll/win32/dnsapi/CMakeLists.txt	1	# stubs.c)
+dll/win32/dwmapi/CMakeLists.txt	1	# dwmapi_main.c # replaced by Rust (sdk/lib/rust/dwmapi-rust/src/dwmapi/dwmapi_main.rs)
 dll/win32/esent/CMakeLists.txt	1	# esent_main.c # replaced by Rust (sdk/lib/rust/esent-rust/src/esent/esent_main.rs)
 dll/win32/evr/CMakeLists.txt	1	# evr.c # replaced by Rust (sdk/lib/rust/evr-rust/src/evr/evr.rs)
 dll/win32/evr/CMakeLists.txt	1	# main.c # replaced by Rust (sdk/lib/rust/evr-rust/src/evr/main.rs)
@@ -1603,6 +1646,7 @@ dll/win32/hnetcfg/CMakeLists.txt	1	# policy.c # replaced by Rust (sdk/lib/rust/h
 dll/win32/hnetcfg/CMakeLists.txt	1	# port.c # replaced by Rust (sdk/lib/rust/hnetcfg-rust/src/hnetcfg/port.rs)
 dll/win32/hnetcfg/CMakeLists.txt	1	# profile.c # replaced by Rust (sdk/lib/rust/hnetcfg-rust/src/hnetcfg/profile.rs)
 dll/win32/hnetcfg/CMakeLists.txt	1	# service.c # replaced by Rust (sdk/lib/rust/hnetcfg-rust/src/hnetcfg/service.rs)
+dll/win32/iccvid/CMakeLists.txt	1	# iccvid.c # replaced by Rust (sdk/lib/rust/iccvid-rust/src/iccvid/iccvid.rs)
 dll/win32/ieframe/CMakeLists.txt	1	# classinfo.c # replaced by Rust (sdk/lib/rust/ieframe-rust/src/ieframe/classinfo.rs)
 dll/win32/ieframe/CMakeLists.txt	1	# client.c # replaced by Rust (sdk/lib/rust/ieframe-rust/src/ieframe/client.rs)
 dll/win32/ieframe/CMakeLists.txt	1	# dochost.c # replaced by Rust (sdk/lib/rust/ieframe-rust/src/ieframe/dochost.rs)
@@ -1627,6 +1671,7 @@ dll/win32/ifmon/CMakeLists.txt	1	# ifmon.c # replaced by Rust (sdk/lib/rust/ifmo
 dll/win32/ifmon/CMakeLists.txt	1	# interface.c # replaced by Rust (sdk/lib/rust/ifmon-rust/src/ifmon/interface.rs)
 dll/win32/ifmon/CMakeLists.txt	1	# ip.c # replaced by Rust (sdk/lib/rust/ifmon-rust/src/ifmon/ip.rs)
 dll/win32/ifmon/CMakeLists.txt	1	# winsock.c # replaced by Rust (sdk/lib/rust/ifmon-rust/src/ifmon/winsock.rs)
+dll/win32/imaadp32.acm/CMakeLists.txt	1	# imaadp32.c # replaced by Rust (sdk/lib/rust/imaadp32-rust/src/imaadp32/imaadp32.rs)
 dll/win32/imagehlp/CMakeLists.txt	1	# access.c # replaced by Rust (sdk/lib/rust/imagehlp-rust/src/imagehlp/access.rs)
 dll/win32/imagehlp/CMakeLists.txt	1	# imagehlp_main.c # replaced by Rust (sdk/lib/rust/imagehlp-rust/src/imagehlp/imagehlp_main.rs)
 dll/win32/imagehlp/CMakeLists.txt	1	# integrity.c # replaced by Rust (sdk/lib/rust/imagehlp-rust/src/imagehlp/integrity.rs)
@@ -1785,6 +1830,7 @@ dll/win32/kernelbase/CMakeLists.txt	1	# Import libs for the local C in dllmain.c
 dll/win32/kernelbase/CMakeLists.txt	1	# dllmain.c + docs/engineering/fex-bringup-plan.md rung 2.
 dll/win32/kernelbase/wine/CMakeLists.txt	1	# path.c
 dll/win32/kernelbase/wine/CMakeLists.txt	1	#console.c #looks like ReactOS console.c is nothing like wine.
+dll/win32/l3codeca.acm/CMakeLists.txt	1	# mpegl3.c # replaced by Rust (sdk/lib/rust/l3codeca-rust/src/l3codeca/mpegl3.rs)
 dll/win32/lpk/CMakeLists.txt	1	# bidi.c # replaced by Rust (sdk/lib/rust/lpk-rust/src/lpk/bidi.rs)
 dll/win32/lpk/CMakeLists.txt	1	# direction.c # replaced by Rust (sdk/lib/rust/lpk-rust/src/lpk/direction.rs)
 dll/win32/lpk/CMakeLists.txt	1	# lpk.c # replaced by Rust (sdk/lib/rust/lpk-rust/src/lpk/lpk.rs)
@@ -1821,6 +1867,10 @@ dll/win32/mciavi32/CMakeLists.txt	1	# info.c # replaced by Rust (sdk/lib/rust/mc
 dll/win32/mciavi32/CMakeLists.txt	1	# mciavi.c # replaced by Rust (sdk/lib/rust/mciavi32-rust/src/mciavi32/mciavi.rs)
 dll/win32/mciavi32/CMakeLists.txt	1	# mmoutput.c # replaced by Rust (sdk/lib/rust/mciavi32-rust/src/mciavi32/mmoutput.rs)
 dll/win32/mciavi32/CMakeLists.txt	1	# wnd.c # replaced by Rust (sdk/lib/rust/mciavi32-rust/src/mciavi32/wnd.rs)
+dll/win32/mcicda/CMakeLists.txt	1	# mcicda.c # replaced by Rust (sdk/lib/rust/mcicda-rust/src/mcicda/mcicda.rs)
+dll/win32/mciqtz32/CMakeLists.txt	1	# mciqtz.c # replaced by Rust (sdk/lib/rust/mciqtz32-rust/src/mciqtz32/mciqtz.rs)
+dll/win32/mciseq/CMakeLists.txt	1	# mcimidi.c # replaced by Rust (sdk/lib/rust/mciseq-rust/src/mciseq/mcimidi.rs)
+dll/win32/mciwave/CMakeLists.txt	1	# mciwave.c # replaced by Rust (sdk/lib/rust/mciwave-rust/src/mciwave/mciwave.rs)
 dll/win32/mf/CMakeLists.txt	1	# clock.c # replaced by Rust (sdk/lib/rust/mf-rust/src/mf/clock.rs)
 dll/win32/mf/CMakeLists.txt	1	# copier.c # replaced by Rust (sdk/lib/rust/mf-rust/src/mf/copier.rs)
 dll/win32/mf/CMakeLists.txt	1	# evr.c # replaced by Rust (sdk/lib/rust/mf-rust/src/mf/evr.rs)
@@ -1859,6 +1909,7 @@ dll/win32/mpr/CMakeLists.txt	1	# wnet.c # replaced by Rust (sdk/lib/rust/mpr-rus
 dll/win32/mprapi/CMakeLists.txt	1	# functions deterministically for $0. mprapi.c is commented out below and kept on disk per
 dll/win32/mprapi/CMakeLists.txt	1	# mprapi.c → mprapi-rust
 dll/win32/mprapi/CMakeLists.txt	1	# mprapi.c)
+dll/win32/msacm32.drv/CMakeLists.txt	1	# wavemap.c # replaced by Rust (sdk/lib/rust/msacm32drv-rust/src/msacm32drv/wavemap.rs)
 dll/win32/msacm32/CMakeLists.txt	1	# driver.c # replaced by Rust (sdk/lib/rust/msacm32-rust/src/msacm32/driver.rs)
 dll/win32/msacm32/CMakeLists.txt	1	# filter.c # replaced by Rust (sdk/lib/rust/msacm32-rust/src/msacm32/filter.rs)
 dll/win32/msacm32/CMakeLists.txt	1	# format.c # replaced by Rust (sdk/lib/rust/msacm32-rust/src/msacm32/format.rs)
@@ -1866,12 +1917,14 @@ dll/win32/msacm32/CMakeLists.txt	1	# internal.c # replaced by Rust (sdk/lib/rust
 dll/win32/msacm32/CMakeLists.txt	1	# msacm32_main.c # replaced by Rust (sdk/lib/rust/msacm32-rust/src/msacm32/msacm32_main.rs)
 dll/win32/msacm32/CMakeLists.txt	1	# pcmconverter.c # replaced by Rust (sdk/lib/rust/msacm32-rust/src/msacm32/pcmconverter.rs)
 dll/win32/msacm32/CMakeLists.txt	1	# stream.c # replaced by Rust (sdk/lib/rust/msacm32-rust/src/msacm32/stream.rs)
+dll/win32/msadp32.acm/CMakeLists.txt	1	# msadp32.c # replaced by Rust (sdk/lib/rust/msadp32-rust/src/msadp32/msadp32.rs)
 dll/win32/msafd/CMakeLists.txt	1	# list(APPEND SOURCE misc/dllmain.c misc/event.c misc/helpers.c misc/sndrcv.c misc/stubs.c)
 dll/win32/msafd/CMakeLists.txt	1	# misc/dllmain.c — replaced by Rust (msafd-rust/src/misc/dllmain.rs); DllMain + WSPStartup + most WSP*
 dll/win32/msafd/CMakeLists.txt	1	# misc/event.c — replaced by Rust (msafd-rust/src/misc/event.rs); WSPEventSelect/WSPEnumNetworkEvents
 dll/win32/msafd/CMakeLists.txt	1	# misc/helpers.c — replaced by Rust (msafd-rust/src/misc/helpers.rs); helper-DLL load/transport list
 dll/win32/msafd/CMakeLists.txt	1	# misc/sndrcv.c — replaced by Rust (msafd-rust/src/misc/sndrcv.rs); WSPSend/Recv/AsyncSelect
 dll/win32/msafd/CMakeLists.txt	1	# misc/stubs.c — replaced by Rust (msafd-rust/src/misc/stubs.rs); WSPAcceptEx/DisconnectEx/... stubs
+dll/win32/msg711.acm/CMakeLists.txt	1	# msg711.c # replaced by Rust (sdk/lib/rust/msg711-rust/src/msg711/msg711.rs)
 dll/win32/msgina/CMakeLists.txt	1	# (never-delete rule). dimmedwindow.cpp is now Rust too (dimmedwindow.rs); the
 dll/win32/msgina/CMakeLists.txt	1	# dimmedwindow.cpp — replaced by Rust (sdk/lib/rust/msgina-rust/src/dimmedwindow.rs)
 dll/win32/msgina/CMakeLists.txt	1	# generated msgina_stubs.c is the sole remaining C anchor TU.
@@ -1883,6 +1936,80 @@ dll/win32/msgina/CMakeLists.txt	1	# shutdown.c — replaced by Rust (sdk/lib/rus
 dll/win32/msgina/CMakeLists.txt	1	# stubs.c — replaced by Rust (sdk/lib/rust/msgina-rust/src/stubs.rs)
 dll/win32/msgina/CMakeLists.txt	1	# tui.c — replaced by Rust (sdk/lib/rust/msgina-rust/src/tui.rs)
 dll/win32/msgina/CMakeLists.txt	1	# utils.c — replaced by Rust (sdk/lib/rust/msgina-rust/src/utils.rs)
+dll/win32/msgsm32.acm/CMakeLists.txt	1	# msgsm32.c # replaced by Rust (sdk/lib/rust/msgsm32-rust/src/msgsm32/msgsm32.rs)
+dll/win32/mshtml/CMakeLists.txt	1	# conpoint.c # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/conpoint.rs)
+dll/win32/mshtml/CMakeLists.txt	1	# dispex.c # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/dispex.rs)
+dll/win32/mshtml/CMakeLists.txt	1	# editor.c # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/editor.rs)
+dll/win32/mshtml/CMakeLists.txt	1	# guid.c # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/guid.rs)
+dll/win32/mshtml/CMakeLists.txt	1	# hlink.c # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/hlink.rs)
+dll/win32/mshtml/CMakeLists.txt	1	# htmlanchor.c # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/htmlanchor.rs)
+dll/win32/mshtml/CMakeLists.txt	1	# htmlarea.c # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/htmlarea.rs)
+dll/win32/mshtml/CMakeLists.txt	1	# htmlattr.c # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/htmlattr.rs)
+dll/win32/mshtml/CMakeLists.txt	1	# htmlbody.c # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/htmlbody.rs)
+dll/win32/mshtml/CMakeLists.txt	1	# htmlcomment.c # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/htmlcomment.rs)
+dll/win32/mshtml/CMakeLists.txt	1	# htmlcurstyle.c # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/htmlcurstyle.rs)
+dll/win32/mshtml/CMakeLists.txt	1	# htmldoc.c # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/htmldoc.rs)
+dll/win32/mshtml/CMakeLists.txt	1	# htmlelem.c # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/htmlelem.rs)
+dll/win32/mshtml/CMakeLists.txt	1	# htmlelemcol.c # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/htmlelemcol.rs)
+dll/win32/mshtml/CMakeLists.txt	1	# htmlembed.c # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/htmlembed.rs)
+dll/win32/mshtml/CMakeLists.txt	1	# htmlevent.c # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/htmlevent.rs)
+dll/win32/mshtml/CMakeLists.txt	1	# htmlform.c # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/htmlform.rs)
+dll/win32/mshtml/CMakeLists.txt	1	# htmlframe.c # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/htmlframe.rs)
+dll/win32/mshtml/CMakeLists.txt	1	# htmlframebase.c # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/htmlframebase.rs)
+dll/win32/mshtml/CMakeLists.txt	1	# htmlgeneric.c # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/htmlgeneric.rs)
+dll/win32/mshtml/CMakeLists.txt	1	# htmlhead.c # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/htmlhead.rs)
+dll/win32/mshtml/CMakeLists.txt	1	# htmliframe.c # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/htmliframe.rs)
+dll/win32/mshtml/CMakeLists.txt	1	# htmlimg.c # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/htmlimg.rs)
+dll/win32/mshtml/CMakeLists.txt	1	# htmlinput.c # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/htmlinput.rs)
+dll/win32/mshtml/CMakeLists.txt	1	# htmllink.c # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/htmllink.rs)
+dll/win32/mshtml/CMakeLists.txt	1	# htmllocation.c # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/htmllocation.rs)
+dll/win32/mshtml/CMakeLists.txt	1	# htmlmeta.c # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/htmlmeta.rs)
+dll/win32/mshtml/CMakeLists.txt	1	# htmlnode.c # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/htmlnode.rs)
+dll/win32/mshtml/CMakeLists.txt	1	# htmlobject.c # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/htmlobject.rs)
+dll/win32/mshtml/CMakeLists.txt	1	# htmloption.c # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/htmloption.rs)
+dll/win32/mshtml/CMakeLists.txt	1	# htmlscreen.c # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/htmlscreen.rs)
+dll/win32/mshtml/CMakeLists.txt	1	# htmlscript.c # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/htmlscript.rs)
+dll/win32/mshtml/CMakeLists.txt	1	# htmlselect.c # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/htmlselect.rs)
+dll/win32/mshtml/CMakeLists.txt	1	# htmlstorage.c # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/htmlstorage.rs)
+dll/win32/mshtml/CMakeLists.txt	1	# htmlstyle.c # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/htmlstyle.rs)
+dll/win32/mshtml/CMakeLists.txt	1	# htmlstyle2.c # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/htmlstyle2.rs)
+dll/win32/mshtml/CMakeLists.txt	1	# htmlstyle3.c # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/htmlstyle3.rs)
+dll/win32/mshtml/CMakeLists.txt	1	# htmlstyleelem.c # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/htmlstyleelem.rs)
+dll/win32/mshtml/CMakeLists.txt	1	# htmlstylesheet.c # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/htmlstylesheet.rs)
+dll/win32/mshtml/CMakeLists.txt	1	# htmltable.c # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/htmltable.rs)
+dll/win32/mshtml/CMakeLists.txt	1	# htmltablecell.c # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/htmltablecell.rs)
+dll/win32/mshtml/CMakeLists.txt	1	# htmltablerow.c # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/htmltablerow.rs)
+dll/win32/mshtml/CMakeLists.txt	1	# htmltextarea.c # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/htmltextarea.rs)
+dll/win32/mshtml/CMakeLists.txt	1	# htmltextcont.c # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/htmltextcont.rs)
+dll/win32/mshtml/CMakeLists.txt	1	# htmltextnode.c # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/htmltextnode.rs)
+dll/win32/mshtml/CMakeLists.txt	1	# htmlwindow.c # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/htmlwindow.rs)
+dll/win32/mshtml/CMakeLists.txt	1	# ifacewrap.c # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/ifacewrap.rs)
+dll/win32/mshtml/CMakeLists.txt	1	# ipwindow.c # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/ipwindow.rs)
+dll/win32/mshtml/CMakeLists.txt	1	# loadopts.c # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/loadopts.rs)
+dll/win32/mshtml/CMakeLists.txt	1	# main.c # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/main.rs)
+dll/win32/mshtml/CMakeLists.txt	1	# mutation.c # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/mutation.rs)
+dll/win32/mshtml/CMakeLists.txt	1	# navigate.c # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/navigate.rs)
+dll/win32/mshtml/CMakeLists.txt	1	# npplugin.c # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/npplugin.rs)
+dll/win32/mshtml/CMakeLists.txt	1	# nsembed.c # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/nsembed.rs)
+dll/win32/mshtml/CMakeLists.txt	1	# nsevents.c # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/nsevents.rs)
+dll/win32/mshtml/CMakeLists.txt	1	# nsio.c # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/nsio.rs)
+dll/win32/mshtml/CMakeLists.txt	1	# nsservice.c # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/nsservice.rs)
+dll/win32/mshtml/CMakeLists.txt	1	# olecmd.c # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/olecmd.rs)
+dll/win32/mshtml/CMakeLists.txt	1	# oleobj.c # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/oleobj.rs)
+dll/win32/mshtml/CMakeLists.txt	1	# olewnd.c # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/olewnd.rs)
+dll/win32/mshtml/CMakeLists.txt	1	# omnavigator.c # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/omnavigator.rs)
+dll/win32/mshtml/CMakeLists.txt	1	# persist.c # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/persist.rs)
+dll/win32/mshtml/CMakeLists.txt	1	# pluginhost.c # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/pluginhost.rs)
+dll/win32/mshtml/CMakeLists.txt	1	# propbag.c # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/propbag.rs)
+dll/win32/mshtml/CMakeLists.txt	1	# protocol.c # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/protocol.rs)
+dll/win32/mshtml/CMakeLists.txt	1	# script.c # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/script.rs)
+dll/win32/mshtml/CMakeLists.txt	1	# secmgr.c # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/secmgr.rs)
+dll/win32/mshtml/CMakeLists.txt	1	# selection.c # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/selection.rs)
+dll/win32/mshtml/CMakeLists.txt	1	# service.c # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/service.rs)
+dll/win32/mshtml/CMakeLists.txt	1	# task.c # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/task.rs)
+dll/win32/mshtml/CMakeLists.txt	1	# txtrange.c # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/txtrange.rs)
+dll/win32/mshtml/CMakeLists.txt	1	# view.c # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/view.rs)
+dll/win32/mshtml/CMakeLists.txt	1	# xmlhttprequest.c # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/xmlhttprequest.rs)
 dll/win32/msi/CMakeLists.txt	1	# The guarded client stubs (remote_*_guarded, winemsi_guard.c) run under RtlSehTryExcept, since
 dll/win32/msi/CMakeLists.txt	1	# action.c # replaced by Rust (sdk/lib/rust/msi-rust/src/msi/action.rs)
 dll/win32/msi/CMakeLists.txt	1	# alter.c # replaced by Rust (sdk/lib/rust/msi-rust/src/msi/alter.rs)
@@ -1960,6 +2087,7 @@ dll/win32/msvcrt20/CMakeLists.txt	1	# msvcrt20.c is msvcrt-crt-rust src/legacy.r
 dll/win32/msvfw32/CMakeLists.txt	1	# drawdib.c # replaced by Rust (sdk/lib/rust/msvfw32-rust/src/msvfw32/drawdib.rs)
 dll/win32/msvfw32/CMakeLists.txt	1	# mciwnd.c # replaced by Rust (sdk/lib/rust/msvfw32-rust/src/msvfw32/mciwnd.rs)
 dll/win32/msvfw32/CMakeLists.txt	1	# msvideo_main.c # replaced by Rust (sdk/lib/rust/msvfw32-rust/src/msvfw32/msvideo_main.rs)
+dll/win32/msvidc32/CMakeLists.txt	1	# msvideo1.c # replaced by Rust (sdk/lib/rust/msvidc32-rust/src/msvidc32/msvideo1.rs)
 dll/win32/mswsock/CMakeLists.txt	1	# extensions.c
 dll/win32/mswsock/CMakeLists.txt	1	# extensions.c — replaced by Rust (mswsock-rust src/mswsock/extensions.rs — AcceptEx/TransmitFile/GetAcceptExSockaddrs)
 dll/win32/mswsock/CMakeLists.txt	1	# mswhelper.c
@@ -1978,6 +2106,7 @@ dll/win32/msxml3/CMakeLists.txt	1	# doctype.c # replaced by Rust (sdk/lib/rust/m
 dll/win32/msxml3/CMakeLists.txt	1	# domdoc.c # replaced by Rust (sdk/lib/rust/msxml3-rust/src/msxml3/domdoc.rs)
 dll/win32/msxml3/CMakeLists.txt	1	# domimpl.c # replaced by Rust (sdk/lib/rust/msxml3-rust/src/msxml3/domimpl.rs)
 dll/win32/msxml3/CMakeLists.txt	1	# element.c # replaced by Rust (sdk/lib/rust/msxml3-rust/src/msxml3/element.rs)
+dll/win32/msxml3/CMakeLists.txt	1	# entity.c # replaced by Rust (sdk/lib/rust/msxml3-rust/src/msxml3/entity.rs)
 dll/win32/msxml3/CMakeLists.txt	1	# entityref.c # replaced by Rust (sdk/lib/rust/msxml3-rust/src/msxml3/entityref.rs)
 dll/win32/msxml3/CMakeLists.txt	1	# factory.c # replaced by Rust (sdk/lib/rust/msxml3-rust/src/msxml3/factory.rs)
 dll/win32/msxml3/CMakeLists.txt	1	# httprequest.c # replaced by Rust (sdk/lib/rust/msxml3-rust/src/msxml3/httprequest.rs)
@@ -1987,6 +2116,7 @@ dll/win32/msxml3/CMakeLists.txt	1	# mxwriter.c # replaced by Rust (sdk/lib/rust/
 dll/win32/msxml3/CMakeLists.txt	1	# node.c # replaced by Rust (sdk/lib/rust/msxml3-rust/src/msxml3/node.rs)
 dll/win32/msxml3/CMakeLists.txt	1	# nodelist.c # replaced by Rust (sdk/lib/rust/msxml3-rust/src/msxml3/nodelist.rs)
 dll/win32/msxml3/CMakeLists.txt	1	# nodemap.c # replaced by Rust (sdk/lib/rust/msxml3-rust/src/msxml3/nodemap.rs)
+dll/win32/msxml3/CMakeLists.txt	1	# notation.c # replaced by Rust (sdk/lib/rust/msxml3-rust/src/msxml3/notation.rs)
 dll/win32/msxml3/CMakeLists.txt	1	# parseerror.c # replaced by Rust (sdk/lib/rust/msxml3-rust/src/msxml3/parseerror.rs)
 dll/win32/msxml3/CMakeLists.txt	1	# pi.c # replaced by Rust (sdk/lib/rust/msxml3-rust/src/msxml3/pi.rs)
 dll/win32/msxml3/CMakeLists.txt	1	# reactos.c # replaced by Rust (sdk/lib/rust/msxml3-rust/src/msxml3/reactos.rs)
@@ -1998,9 +2128,12 @@ dll/win32/msxml3/CMakeLists.txt	1	# text.c # replaced by Rust (sdk/lib/rust/msxm
 dll/win32/msxml3/CMakeLists.txt	1	# uuid.c # replaced by Rust (sdk/lib/rust/msxml3-rust/src/msxml3/uuid.rs)
 dll/win32/msxml3/CMakeLists.txt	1	# xdr.c # replaced by Rust (sdk/lib/rust/msxml3-rust/src/msxml3/xdr.rs)
 dll/win32/msxml3/CMakeLists.txt	1	# xmldoc.c # replaced by Rust (sdk/lib/rust/msxml3-rust/src/msxml3/xmldoc.rs)
-dll/win32/msxml3/CMakeLists.txt	1	# xmlelem.c # replaced by Rust (sdk/lib/rust/msxml3-rust/src/msxml3/xmlelem.rs)
 dll/win32/msxml3/CMakeLists.txt	1	# xmlparser.c # replaced by Rust (sdk/lib/rust/msxml3-rust/src/msxml3/xmlparser.rs)
+dll/win32/msxml3/CMakeLists.txt	1	# xmlregexp.c # replaced by Rust (sdk/lib/rust/msxml3-rust/src/msxml3/xmlregexp.rs)
 dll/win32/msxml3/CMakeLists.txt	1	# xmlview.c # replaced by Rust (sdk/lib/rust/msxml3-rust/src/msxml3/xmlview.rs)
+dll/win32/msxml3/CMakeLists.txt	1	# xpath.c # replaced by Rust (sdk/lib/rust/msxml3-rust/src/msxml3/xpath.rs)
+dll/win32/ncrypt/CMakeLists.txt	1	# main.c # replaced by Rust (sdk/lib/rust/ncrypt-rust/src/ncrypt/main.rs)
+dll/win32/nddeapi/CMakeLists.txt	1	# nddeapi.c # replaced by Rust (sdk/lib/rust/nddeapi-rust/src/nddeapi/nddeapi.rs)
 dll/win32/ndfapi/CMakeLists.txt	1	# ndfapi_main.c # replaced by Rust (sdk/lib/rust/ndfapi-rust/src/ndfapi/ndfapi_main.rs)
 dll/win32/netapi32/CMakeLists.txt	1	# STILL C (correctly): the WIDL-generated MIDL client stubs (*_c.c, built by add_rpc_files above)
 dll/win32/netapi32/CMakeLists.txt	1	# and netapi32_stubs.c. The Rust declares those prototypes as imports (src/rpc_stubs.rs,
@@ -2054,6 +2187,7 @@ dll/win32/ntdsapi/CMakeLists.txt	1	# ntdsapi.c # replaced by Rust (sdk/lib/rust/
 dll/win32/ntlanman/CMakeLists.txt	1	# ntlanman.c # replaced by Rust (sdk/lib/rust/ntlanman-rust/src/ntlanman/ntlanman.rs)
 dll/win32/ntmarta/CMakeLists.txt	1	# ntmarta.c → ntmarta-rust
 dll/win32/ntmarta/CMakeLists.txt	1	# ntmarta.c)
+dll/win32/objsel/CMakeLists.txt	1	# objsel.c # replaced by Rust (sdk/lib/rust/objsel-rust/src/objsel/objsel.rs)
 dll/win32/odbc32/CMakeLists.txt	1	# proxyodbc.c # replaced by Rust (sdk/lib/rust/odbc32-rust/src/odbc32/proxyodbc.rs)
 dll/win32/odbccp32/CMakeLists.txt	1	# odbccp32.c # replaced by Rust (sdk/lib/rust/odbccp32-rust/src/odbccp32/odbccp32.rs)
 dll/win32/ole32/CMakeLists.txt	1	# SEH entry points and the WIDL proxies. guid.c's eight moniker CLSIDs are
@@ -2117,6 +2251,7 @@ dll/win32/oledlg/CMakeLists.txt	1	# insobjdlg.c # replaced by Rust (sdk/lib/rust
 dll/win32/oledlg/CMakeLists.txt	1	# oledlg_main.c # replaced by Rust (sdk/lib/rust/oledlg-rust/src/oledlg/oledlg_main.rs)
 dll/win32/oledlg/CMakeLists.txt	1	# pastespl.c # replaced by Rust (sdk/lib/rust/oledlg-rust/src/oledlg/pastespl.rs)
 dll/win32/pdh/CMakeLists.txt	1	# pdh_main.c # replaced by Rust (sdk/lib/rust/pdh-rust/src/pdh/pdh_main.rs)
+dll/win32/powrprof/CMakeLists.txt	1	# powrprof.c # replaced by Rust (sdk/lib/rust/powrprof-rust/src/powrprof/powrprof.rs)
 dll/win32/profmap/CMakeLists.txt	1	# profmap.c # replaced by Rust (sdk/lib/rust/profmap-rust/src/profmap/profmap.rs)
 dll/win32/propsys/CMakeLists.txt	1	# propstore.c # replaced by Rust (sdk/lib/rust/propsys-rust/src/propsys/propstore.rs)
 dll/win32/propsys/CMakeLists.txt	1	# propsys_main.c # replaced by Rust (sdk/lib/rust/propsys-rust/src/propsys/propsys_main.rs)
@@ -2125,6 +2260,7 @@ dll/win32/psapi/CMakeLists.txt	1	# The DLL target is all Rust too: main.c's DllM
 dll/win32/psapi/CMakeLists.txt	1	# main.c # replaced by Rust (sdk/lib/rust/psapi-rust/src/psapi/main.rs)
 dll/win32/psapi/CMakeLists.txt	1	# psapi.c # replaced by Rust (sdk/lib/rust/psapi-rust/src/psapi/psapi.rs)
 dll/win32/psapi/CMakeLists.txt	1	# psapi.c is Rust now (psapi-rust, `rustconv port`); the C stays on disk. psapi_static is an
+dll/win32/pstorec/CMakeLists.txt	1	# pstorec.c # replaced by Rust (sdk/lib/rust/pstorec-rust/src/pstorec/pstorec.rs)
 dll/win32/qmgr/CMakeLists.txt	1	# enum_files.c # replaced by Rust (sdk/lib/rust/qmgr-rust/src/qmgr/enum_files.rs)
 dll/win32/qmgr/CMakeLists.txt	1	# enum_jobs.c # replaced by Rust (sdk/lib/rust/qmgr-rust/src/qmgr/enum_jobs.rs)
 dll/win32/qmgr/CMakeLists.txt	1	# factory.c # replaced by Rust (sdk/lib/rust/qmgr-rust/src/qmgr/factory.rs)
@@ -2407,6 +2543,11 @@ dll/win32/shell32/shellrecyclebin/CMakeLists.txt	1	# recyclebin_generic.cpp -> R
 dll/win32/shell32/shellrecyclebin/CMakeLists.txt	1	# recyclebin_generic_enumerator.cpp -> RecycleBinGenericEnum.rs
 dll/win32/shell32/shellrecyclebin/CMakeLists.txt	1	# recyclebin_v5.cpp -> RecycleBin5.rs + recyclebin_v5_free.rs
 dll/win32/shell32/shellrecyclebin/CMakeLists.txt	1	# recyclebin_v5_enumerator.cpp -> RecycleBin5Enum.rs + RecycleBin5File.rs
+dll/win32/shimgvw/CMakeLists.txt	1	# anime.c # replaced by Rust (sdk/lib/rust/shimgvw-rust/src/shimgvw/anime.rs)
+dll/win32/shimgvw/CMakeLists.txt	1	# comsup.c # replaced by Rust (sdk/lib/rust/shimgvw-rust/src/shimgvw/comsup.rs)
+dll/win32/shimgvw/CMakeLists.txt	1	# loader.cpp # replaced by Rust (sdk/lib/rust/shimgvw-rust/src/shimgvw/loader.rs)
+dll/win32/shimgvw/CMakeLists.txt	1	# shimgvw.c # replaced by Rust (sdk/lib/rust/shimgvw-rust/src/shimgvw/shimgvw.rs)
+dll/win32/shimgvw/CMakeLists.txt	1	# util.c # replaced by Rust (sdk/lib/rust/shimgvw-rust/src/shimgvw/util.rs)
 dll/win32/shlwapi/CMakeLists.txt	1	# (our ordinal.c only had a guessed-prototype FIXME stub), and policy.cpp / querysrc.cpp
 dll/win32/shlwapi/CMakeLists.txt	1	# New upstream TUs taken with this merge: zonechk.c implements ZoneCheckUrlEx* for real
 dll/win32/shlwapi/CMakeLists.txt	1	# appcompat.c # replaced by Rust (sdk/lib/rust/shlwapi-rust/src/shlwapi/appcompat.rs)
@@ -2463,6 +2604,8 @@ dll/win32/syssetup/CMakeLists.txt	1	# rust_varargs_shim.c is no longer built (re
 dll/win32/syssetup/CMakeLists.txt	1	# security.c
 dll/win32/syssetup/CMakeLists.txt	1	# wizard.c
 dll/win32/syssetup/CMakeLists.txt	1	#addons.c
+dll/win32/t2embed/CMakeLists.txt	1	# main.c # replaced by Rust (sdk/lib/rust/t2embed-rust/src/t2embed/main.rs)
+dll/win32/t2embed/CMakeLists.txt	1	# stubs.c # replaced by Rust (sdk/lib/rust/t2embed-rust/src/t2embed/stubs.rs)
 dll/win32/tapi32/CMakeLists.txt	1	# assisted.c # replaced by Rust (sdk/lib/rust/tapi32-rust/src/tapi32/assisted.rs)
 dll/win32/tapi32/CMakeLists.txt	1	# line.c # replaced by Rust (sdk/lib/rust/tapi32-rust/src/tapi32/line.rs)
 dll/win32/tapi32/CMakeLists.txt	1	# phone.c # replaced by Rust (sdk/lib/rust/tapi32-rust/src/tapi32/phone.rs)
@@ -2626,6 +2769,7 @@ dll/win32/wininet/CMakeLists.txt	1	# ftp.c # replaced by Rust (sdk/lib/rust/wini
 dll/win32/wininet/CMakeLists.txt	1	# gopher.c # replaced by Rust (sdk/lib/rust/wininet-rust/src/wininet/gopher.rs)
 dll/win32/wininet/CMakeLists.txt	1	# http.c # replaced by Rust (sdk/lib/rust/wininet-rust/src/wininet/http.rs)
 dll/win32/wininet/CMakeLists.txt	1	# inflate.c # replaced by Rust (sdk/lib/rust/wininet-rust/src/wininet/inflate.rs)
+dll/win32/wininet/CMakeLists.txt	1	# inflate.c is Rust (wininet-rust); this object feeds only the C oracle (wininet_c in
 dll/win32/wininet/CMakeLists.txt	1	# internet.c # replaced by Rust (sdk/lib/rust/wininet-rust/src/wininet/internet.rs)
 dll/win32/wininet/CMakeLists.txt	1	# netconnection.c # replaced by Rust (sdk/lib/rust/wininet-rust/src/wininet/netconnection.rs)
 dll/win32/wininet/CMakeLists.txt	1	# urlcache.c # replaced by Rust (sdk/lib/rust/wininet-rust/src/wininet/urlcache.rs)
@@ -2639,6 +2783,8 @@ dll/win32/winmm/CMakeLists.txt	1	# playsound.c # replaced by Rust (sdk/lib/rust/
 dll/win32/winmm/CMakeLists.txt	1	# registry.c # replaced by Rust (sdk/lib/rust/winmm-rust/src/winmm/registry.rs)
 dll/win32/winmm/CMakeLists.txt	1	# time.c # replaced by Rust (sdk/lib/rust/winmm-rust/src/winmm/time.rs)
 dll/win32/winmm/CMakeLists.txt	1	# winmm.c # replaced by Rust (sdk/lib/rust/winmm-rust/src/winmm/winmm.rs)
+dll/win32/winscard/CMakeLists.txt	1	# stubs.c # replaced by Rust (sdk/lib/rust/winscard-rust/src/winscard/stubs.rs)
+dll/win32/winscard/CMakeLists.txt	1	# winscard.c # replaced by Rust (sdk/lib/rust/winscard-rust/src/winscard/winscard.rs)
 dll/win32/winsta/CMakeLists.txt	1	# logon.c # replaced by Rust (sdk/lib/rust/winsta-rust/src/winsta/logon.rs)
 dll/win32/winsta/CMakeLists.txt	1	# main.c # replaced by Rust (sdk/lib/rust/winsta-rust/src/winsta/main.rs)
 dll/win32/winsta/CMakeLists.txt	1	# misc.c # replaced by Rust (sdk/lib/rust/winsta-rust/src/winsta/misc.rs)
@@ -2651,6 +2797,7 @@ dll/win32/wintrust/CMakeLists.txt	1	# crypt.c # replaced by Rust (sdk/lib/rust/w
 dll/win32/wintrust/CMakeLists.txt	1	# register.c # replaced by Rust (sdk/lib/rust/wintrust-rust/src/wintrust/register.rs)
 dll/win32/wintrust/CMakeLists.txt	1	# softpub.c # replaced by Rust (sdk/lib/rust/wintrust-rust/src/wintrust/softpub.rs)
 dll/win32/wintrust/CMakeLists.txt	1	# wintrust_main.c # replaced by Rust (sdk/lib/rust/wintrust-rust/src/wintrust/wintrust_main.rs)
+dll/win32/winusb/CMakeLists.txt	1	# main.c # replaced by Rust (sdk/lib/rust/winusb-rust/src/winusb/main.rs)
 dll/win32/wlanapi/CMakeLists.txt	1	# hand-transcribed. wlansvc_c.c (the generated MIDL client stubs, _Rpc*) stays C and provides
 dll/win32/wlanapi/CMakeLists.txt	1	# libwlanapi_rust.a FIRST so its #[no_mangle] symbols win; wlansvc_c.c provides the MIDL
 dll/win32/wlanapi/CMakeLists.txt	1	# main.c
@@ -2784,6 +2931,7 @@ dll/win32/xinput1_4/CMakeLists.txt	1	# XInputGetCapabilitiesEx (#108) and XInput
 dll/win32/xmllite/CMakeLists.txt	1	# guid.c # replaced by Rust (sdk/lib/rust/xmllite-rust/src/xmllite/guid.rs)
 dll/win32/xmllite/CMakeLists.txt	1	# reader.c # replaced by Rust (sdk/lib/rust/xmllite-rust/src/xmllite/reader.rs)
 dll/win32/xmllite/CMakeLists.txt	1	# writer.c # replaced by Rust (sdk/lib/rust/xmllite-rust/src/xmllite/writer.rs)
+dll/win32/xolehlp/CMakeLists.txt	1	# xolehlp.c # replaced by Rust (sdk/lib/rust/xolehlp-rust/src/xolehlp/xolehlp.rs)
 drivers/base/beep/CMakeLists.txt	1	# beep.c is translated to Rust (sdk/lib/rust/beep-rust, kept on disk per the
 drivers/base/bootvid/CMakeLists.txt	1	# (framebuf/bootvid.c, console.c, common.c, fontdata.c under the definitions above)
 drivers/base/bootvid/CMakeLists.txt	1	# framebuf/bootvid.c (+ included <drivers/bootvid/framebuf.c>) and the
@@ -3613,8 +3761,8 @@ ntoskrnl/ntos.cmake	1	#${REACTOS_SOURCE_DIR}/ntoskrnl/ps/security.c
 ntoskrnl/ntos.cmake	1	#${REACTOS_SOURCE_DIR}/ntoskrnl/ps/state.c
 ntoskrnl/ntos.cmake	1	#${REACTOS_SOURCE_DIR}/ntoskrnl/ps/thread.c
 ntoskrnl/ntos.cmake	1	#${REACTOS_SOURCE_DIR}/ntoskrnl/ps/win32.c
-ntoskrnl/ntos.cmake	1	#${REACTOS_SOURCE_DIR}/ntoskrnl/rtl/libsupp.c
-ntoskrnl/ntos.cmake	1	#${REACTOS_SOURCE_DIR}/ntoskrnl/rtl/misc.c
+ntoskrnl/ntos.cmake	1	#${REACTOS_SOURCE_DIR}/ntoskrnl/rtl/libsupp.c — replaced by Rust (sdk/lib/rust/rtlk-rust/src/libsupp.rs)
+ntoskrnl/ntos.cmake	1	#${REACTOS_SOURCE_DIR}/ntoskrnl/rtl/misc.c — replaced by Rust (sdk/lib/rust/rtlk-rust/src/misc.rs)
 ntoskrnl/ntos.cmake	1	#${REACTOS_SOURCE_DIR}/ntoskrnl/se/access.c
 ntoskrnl/ntos.cmake	1	#${REACTOS_SOURCE_DIR}/ntoskrnl/se/accesschk.c
 ntoskrnl/ntos.cmake	1	#${REACTOS_SOURCE_DIR}/ntoskrnl/se/acl.c
@@ -3827,11 +3975,11 @@ sdk/lib/rtl/CMakeLists.txt	1	# assert.c — replaced by Rust (sdk/lib/rust/rtl-d
 sdk/lib/rtl/CMakeLists.txt	1	# atom.c — replaced by Rust implementation (sdk/lib/rust/rtl-strings/ cabi, Wave ATM)
 sdk/lib/rtl/CMakeLists.txt	1	# avltable.c — replaced by Rust implementation (sdk/lib/rust/avltable/)
 sdk/lib/rtl/CMakeLists.txt	1	# bitmap.c — replaced by Rust implementation (sdk/lib/rust/bitmap/)
-sdk/lib/rtl/CMakeLists.txt	1	# bitmap64.c — replaced by Rust implementation (sdk/lib/rust/bitmap/ ops64)
+sdk/lib/rtl/CMakeLists.txt	1	# bitmap64.c — replaced by Rust implementation (sdk/lib/rust/bitmap/src/ops64.rs)
 sdk/lib/rtl/CMakeLists.txt	1	# bootdata.c — replaced by Rust implementation (sdk/lib/rust/rtl-bootdata/)
 sdk/lib/rtl/CMakeLists.txt	2	# byteswap.c — replaced by Rust implementation (sdk/lib/rust/byteswap/)
 sdk/lib/rtl/CMakeLists.txt	1	# compress.c — replaced by Rust implementation (sdk/lib/rust/compress/)
-sdk/lib/rtl/CMakeLists.txt	1	# condvar.c / runonce.c / srw.c / locale.c — replaced by Rust implementation
+sdk/lib/rtl/CMakeLists.txt	1	# condvar.c — replaced by Rust (sdk/lib/rust/rtl-sync/src/condvar.rs), with:
 sdk/lib/rtl/CMakeLists.txt	1	# crc32.c — replaced by Rust implementation (sdk/lib/rust/crc32/)
 sdk/lib/rtl/CMakeLists.txt	1	# critical.c — replaced by Rust implementation (sdk/lib/rust/rtl-sync/, Wave SYNC)
 sdk/lib/rtl/CMakeLists.txt	1	# dbgbuffer.c — replaced by Rust (sdk/lib/rust/rtl-diag/); C-variadic shims in dbgprint_variadic.c
@@ -3862,23 +4010,24 @@ sdk/lib/rtl/CMakeLists.txt	1	# memres.c (upstream-new, 2026) — replaced by Rus
 sdk/lib/rtl/CMakeLists.txt	1	# memstream.c — replaced by Rust implementation (sdk/lib/rust/rtl-misc/, Wave MISC)
 sdk/lib/rtl/CMakeLists.txt	1	# message.c — replaced by Rust (sdk/lib/rust/rtl-diag/); C-variadic shims in dbgprint_variadic.c
 sdk/lib/rtl/CMakeLists.txt	1	# network.c — replaced by Rust implementation (sdk/lib/rust/network/, Wave NET: RtlIpv4*/RtlIpv6*)
-sdk/lib/rtl/CMakeLists.txt	1	# nls.c — replaced by Rust implementation (sdk/lib/rust/rtl-strings/ cabi + nls_tables)
+sdk/lib/rtl/CMakeLists.txt	1	# nls.c — replaced by Rust implementation (sdk/lib/rust/rtl-strings/src/cabi/nls_tables.rs + cabi)
 sdk/lib/rtl/CMakeLists.txt	1	# ntuserpfn.c + ntuserdisp.s (upstream 479662b3f0c) — replaced by Rust: ntdll-rust
 sdk/lib/rtl/CMakeLists.txt	1	# path.c — replaced by Rust implementation (sdk/lib/rust/rtl-strings/ cabi, Wave PATH)
 sdk/lib/rtl/CMakeLists.txt	1	# ppb.c — replaced by Rust implementation (sdk/lib/rust/rtl-ppb/)
 sdk/lib/rtl/CMakeLists.txt	1	# prefix.c — replaced by Rust implementation (sdk/lib/rust/prefix/)
-sdk/lib/rtl/CMakeLists.txt	1	# priv.c — replaced by Rust implementation (sdk/lib/rust/rtl-strings/ cabi, Wave PRIV)
+sdk/lib/rtl/CMakeLists.txt	1	# priv.c — replaced by Rust implementation (sdk/lib/rust/rtl-strings/src/cabi/mod.rs, Wave PRIV)
 sdk/lib/rtl/CMakeLists.txt	1	# process.c — replaced by Rust implementation (sdk/lib/rust/rtl-strings/ cabi, Wave PRC)
-sdk/lib/rtl/CMakeLists.txt	1	# processor.c (upstream-new, 2026) — replaced by Rust (rtl-strings cabi): it defines
+sdk/lib/rtl/CMakeLists.txt	1	# processor.c (upstream-new, 2026) — replaced by Rust (sdk/lib/rust/rtl-strings/src/cabi/mod.rs): it defines
 sdk/lib/rtl/CMakeLists.txt	1	# propvar.c — replaced by Rust implementation (sdk/lib/rust/rtl-propvar/)
 sdk/lib/rtl/CMakeLists.txt	1	# random.c — replaced by Rust implementation (sdk/lib/rust/random/)
 sdk/lib/rtl/CMakeLists.txt	1	# rangelist.c — replaced by Rust implementation (sdk/lib/rust/rtl-rangelist/)
 sdk/lib/rtl/CMakeLists.txt	1	# registry.c — replaced by Rust implementation (sdk/lib/rust/rtl-misc/, Wave MISC)
 sdk/lib/rtl/CMakeLists.txt	1	# res.c — replaced by Rust implementation (sdk/lib/rust/rtl-misc/, Wave MISC)
 sdk/lib/rtl/CMakeLists.txt	1	# resource.c — replaced by Rust implementation (sdk/lib/rust/rtl-strings/ cabi, Wave RES)
+sdk/lib/rtl/CMakeLists.txt	1	# runonce.c / srw.c / locale.c — replaced by Rust implementation
 sdk/lib/rtl/CMakeLists.txt	1	# rxact.c — replaced by Rust implementation (sdk/lib/rust/rtl-rxact/)
 sdk/lib/rtl/CMakeLists.txt	1	# sd.c — replaced by Rust implementation (sdk/lib/rust/rtl-strings/ cabi, Wave SD)
-sdk/lib/rtl/CMakeLists.txt	1	# security.c — replaced by Rust implementation (sdk/lib/rust/rtl-strings/ cabi, Wave SEC)
+sdk/lib/rtl/CMakeLists.txt	1	# security.c — replaced by Rust implementation (sdk/lib/rust/rtl-strings/src/cabi/mod.rs, Wave SEC)
 sdk/lib/rtl/CMakeLists.txt	1	# sid.c — replaced by Rust implementation (sdk/lib/rust/rtl-strings/ cabi, Wave SID)
 sdk/lib/rtl/CMakeLists.txt	1	# slist.c — replaced by Rust implementation (sdk/lib/rust/slist/, Wave SLIST: Init/First/QueryDepth/PushList + RtlpUse16ByteSLists; Push/Pop/Flush already Rust)
 sdk/lib/rtl/CMakeLists.txt	1	# splaytree.c — replaced by Rust implementation (sdk/lib/rust/splaytree/)
@@ -3890,9 +4039,9 @@ sdk/lib/rtl/CMakeLists.txt	1	# time.c — replaced by Rust implementation (sdk/l
 sdk/lib/rtl/CMakeLists.txt	1	# timerqueue.c — replaced by Rust implementation (sdk/lib/rust/rtl-threadpool/)
 sdk/lib/rtl/CMakeLists.txt	1	# timezone.c — replaced by Rust implementation (sdk/lib/rust/rtl-strings/ cabi, Wave TZ)
 sdk/lib/rtl/CMakeLists.txt	1	# trace.c — replaced by Rust (sdk/lib/rust/rtl-diag/); C-variadic shims in dbgprint_variadic.c
-sdk/lib/rtl/CMakeLists.txt	1	# unicode.c — replaced by Rust implementation (sdk/lib/rust/rtl-strings/ cabi)
+sdk/lib/rtl/CMakeLists.txt	1	# unicode.c — replaced by Rust implementation (sdk/lib/rust/rtl-strings/src/cabi/mod.rs)
 sdk/lib/rtl/CMakeLists.txt	1	# unicodeprefix.c — replaced by Rust implementation (sdk/lib/rust/uniprefix/)
-sdk/lib/rtl/CMakeLists.txt	1	# utf8.c — replaced by Rust (utf8 crate, linked below).
+sdk/lib/rtl/CMakeLists.txt	1	# utf8.c — replaced by Rust (sdk/lib/rust/utf8/src/lib.rs, linked below).
 sdk/lib/rtl/CMakeLists.txt	1	# vectoreh.c — replaced by Rust (sdk/lib/rust/rtl-diag/); C-variadic shims in dbgprint_variadic.c
 sdk/lib/rtl/CMakeLists.txt	1	# version.c — replaced by Rust implementation (sdk/lib/rust/rtl-version/)
 sdk/lib/rtl/CMakeLists.txt	1	# wait.c — replaced by Rust implementation (sdk/lib/rust/rtl-sync/, Wave SYNC)
@@ -3982,7 +4131,6 @@ sdk/lib/wine2ros/CMakeLists.txt	1	# wine2ros.c # replaced by Rust (sdk/lib/rust/
 subsystems/csr/csrlib/CMakeLists.txt	1	# api.c — replaced by Rust (smss-csrss-rust/src/csrlib/api.rs)
 subsystems/csr/csrlib/CMakeLists.txt	1	# capture.c — replaced by Rust (smss-csrss-rust/src/csrlib/capture.rs)
 subsystems/csr/csrlib/CMakeLists.txt	1	# connect.c — replaced by Rust (smss-csrss-rust/src/csrlib/connect.rs)
-subsystems/csr/csrlib/CMakeLists.txt	1	# csrlib_rust_stub.c keeps this static-lib target valid (a direct .obj
 subsystems/csr/csrsrv/CMakeLists.txt	1	# build it is retired. The lone C csrsrv_rust_stub.c was an empty TU →
 subsystems/csr/csrss/CMakeLists.txt	1	# The csrss link compiles ZERO C: csrss_rust_stub.c was a cmake-era cohabitation
 subsystems/csr/csrss/CMakeLists.txt	1	# csrss.c is flipped to Rust (smss-csrss-rust/src/csrss.rs). csrss.exe's LINK is
@@ -4008,6 +4156,7 @@ vendor/mbedtls/CMakeLists.txt	1	# behind -DHAVE_HARDCLOCK. 3.x deleted hardclock
 vendor/mbedtls/CMakeLists.txt	1	# timing_hardclock.c USED to be listed here too, supplying mbedtls_timing_hardclock
 vendor/wdf/CMakeLists.txt	1	# shared/support/fxdeviceinterface.cpp # obsolete. KM/UM files are compiled instead of this one
 vendor/wdf/CMakeLists.txt	1	# shared/support/km/fxtelemetrykm.cpp
+win32ss/CMakeLists.txt	1	# dib{8,16,32}gen.rs are generated by `tools/codegen gendib`, gendib.c ported to emit
 win32ss/CMakeLists.txt	1	# gdi/dib/alphablend.c # replaced by Rust (sdk/lib/rust/win32k-rust/src/dib_alphablend.rs) — cohabitation [Phase 2b dib wave 2b: DIB_XXBPP_AlphaBlend]
 win32ss/CMakeLists.txt	1	# gdi/dib/dib.c # replaced by Rust (sdk/lib/rust/win32k-rust/src/dib.rs) — cohabitation [Phase 2b dib wave 2b: table + DIB_DoRop + Dummy_*]
 win32ss/CMakeLists.txt	1	# gdi/dib/dib16bpp.c # replaced by Rust (sdk/lib/rust/win32k-rust/src/dib16bpp.rs) — cohabitation [Phase 2b dib wave 2]
@@ -4018,6 +4167,7 @@ win32ss/CMakeLists.txt	1	# gdi/dib/dib32bpp.c # replaced by Rust (sdk/lib/rust/w
 win32ss/CMakeLists.txt	1	# gdi/dib/dib32bppc.c # replaced by Rust (sdk/lib/rust/win32k-rust/src/dib32bppc.rs) — cohabitation [Phase 2b dib wave 1, non-x86]
 win32ss/CMakeLists.txt	1	# gdi/dib/dib4bpp.c # replaced by Rust (sdk/lib/rust/win32k-rust/src/dib4bpp.rs) — cohabitation [Phase 2b dib wave 1]
 win32ss/CMakeLists.txt	1	# gdi/dib/dib8bpp.c # replaced by Rust (sdk/lib/rust/win32k-rust/src/dib8bpp.rs) — cohabitation [Phase 2b dib wave 1]
+win32ss/CMakeLists.txt	1	# gdi/dib/dib{8,16,32}gen.c (native-gendib's output) are gone: win32k-rust's
 win32ss/CMakeLists.txt	1	# gdi/dib/floodfill.c # replaced by Rust (sdk/lib/rust/win32k-rust/src/floodfill.rs) — cohabitation [Phase 2b dib wave 2b: DIB_XXBPP_FloodFillSolid]
 win32ss/CMakeLists.txt	1	# gdi/dib/stretchblt.c # replaced by Rust (sdk/lib/rust/win32k-rust/src/dib_stretchblt.rs) — cohabitation [Phase 2b dib wave 2b: DIB_XXBPP_StretchBlt]
 win32ss/CMakeLists.txt	1	# gdi/eng/alphablend.c # replaced by Rust (sdk/lib/rust/win32k-rust/src/alphablend.rs) — cohabitation [Phase 2a wave 2]
@@ -4135,6 +4285,7 @@ win32ss/CMakeLists.txt	1	# user/ntuser/kbdlayout.c # replaced by Rust (sdk/lib/r
 win32ss/CMakeLists.txt	1	# user/ntuser/keyboard.c # replaced by Rust (sdk/lib/rust/win32k-rust/src/keyboard.rs) — cohabitation [ntuser wave 38]
 win32ss/CMakeLists.txt	1	# user/ntuser/layered.c # replaced by Rust (sdk/lib/rust/win32k-rust/src/layered.rs) — cohabitation [ntuser wave 16]
 win32ss/CMakeLists.txt	1	# user/ntuser/main.c # replaced by Rust (sdk/lib/rust/win32k-rust/src/main.rs) — cohabitation [ntuser frontier]
+win32ss/CMakeLists.txt	1	# user/ntuser/main_rust_shims.c # napi.h's tables: replaced by generated Rust (sdk/lib/rust/win32k-rust/src/napi.rs, `tools/codegen w32k-napi`)
 win32ss/CMakeLists.txt	1	# user/ntuser/menu.c # replaced by Rust (sdk/lib/rust/win32k-rust/src/menu.rs) — cohabitation [ntuser frontier]
 win32ss/CMakeLists.txt	1	# user/ntuser/message.c # replaced by Rust (sdk/lib/rust/win32k-rust/src/message.rs) — cohabitation [ntuser frontier]
 win32ss/CMakeLists.txt	1	# user/ntuser/metric.c # replaced by Rust (sdk/lib/rust/win32k-rust/src/metric.rs) — cohabitation [ntuser wave 2]
@@ -4269,6 +4420,7 @@ win32ss/printing/monitors/localmon/CMakeLists.txt	1	# main.c # replaced by Rust 
 win32ss/printing/monitors/localmon/CMakeLists.txt	1	# ports.c # replaced by Rust (sdk/lib/rust/localmon-rust/src/localmon/ports.rs)
 win32ss/printing/monitors/localmon/CMakeLists.txt	1	# tools.c # replaced by Rust (sdk/lib/rust/localmon-rust/src/localmon/tools.rs)
 win32ss/printing/monitors/localmon/CMakeLists.txt	1	# xcv.c # replaced by Rust (sdk/lib/rust/localmon-rust/src/localmon/xcv.rs)
+win32ss/printing/monitors/localmon/ui/CMakeLists.txt	1	# localui.c # replaced by Rust (sdk/lib/rust/localui-rust/src/localui/localui.rs)
 win32ss/printing/processors/winprint/CMakeLists.txt	1	# main.c # replaced by Rust (sdk/lib/rust/winprint-rust/src/winprint/main.rs)
 win32ss/printing/processors/winprint/CMakeLists.txt	1	# raw.c # replaced by Rust (sdk/lib/rust/winprint-rust/src/winprint/raw.rs)
 win32ss/printing/providers/localspl/CMakeLists.txt	1	# forms.c # replaced by Rust (sdk/lib/rust/localspl-rust/src/localspl/forms.rs)
@@ -4296,6 +4448,7 @@ win32ss/reactx/dxg/CMakeLists.txt	1	# eng.c → dxg-rust/src/eng.rs
 win32ss/reactx/dxg/CMakeLists.txt	1	# historic.c → dxg-rust/src/historic.rs
 win32ss/reactx/dxg/CMakeLists.txt	1	# main.c ddhmg.c d3d.c dd.c ddraw.c ddsurf.c dxgallocator.c eng.c historic.c
 win32ss/reactx/dxg/CMakeLists.txt	1	# main.c → dxg-rust/src/driver_main.rs (+ gaDxgFuncs pdrvfn wiring)
+win32ss/reactx/dxgthk/CMakeLists.txt	1	# main.c # replaced by Rust (sdk/lib/rust/dxgthk-rust/src/dxgthk/main.rs)
 win32ss/user/imm32/CMakeLists.txt	1	# candidate.c # replaced by Rust (sdk/lib/rust/imm32-rust/src/imm32/candidate.rs)
 win32ss/user/imm32/CMakeLists.txt	1	# compstr.c # replaced by Rust (sdk/lib/rust/imm32-rust/src/imm32/compstr.rs)
 win32ss/user/imm32/CMakeLists.txt	1	# ctf.c # replaced by Rust (sdk/lib/rust/imm32-rust/src/imm32/ctf.rs)
@@ -4388,6 +4541,7 @@ win32ss/user/winsrv/consrv.cmake	1	# consrv/condrv/text.c — replaced by Rust (
 win32ss/user/winsrv/consrv.cmake	1	# consrv/coninput.c — replaced by Rust (consrv/coninput.rs)
 win32ss/user/winsrv/consrv.cmake	1	# consrv/conoutput.c — replaced by Rust (consrv/conoutput.rs)
 win32ss/user/winsrv/consrv.cmake	1	# consrv/console.c — replaced by Rust (consrv/console.rs)
+win32ss/user/winsrv/consrv.cmake	1	# consrv/consrv_rust_shim.c # replaced by Rust (sdk/lib/rust/winsrv-rust/src/consrv/shim.rs)
 win32ss/user/winsrv/consrv.cmake	1	# consrv/frontendctl.c — replaced by Rust (consrv/frontendctl.rs)
 win32ss/user/winsrv/consrv.cmake	1	# consrv/frontends/gui/conwnd.c — replaced by Rust (frontends/gui/conwnd.rs)
 win32ss/user/winsrv/consrv.cmake	1	# consrv/frontends/gui/fullscreen.c — replaced by Rust (frontends/gui/fullscreen.rs)
@@ -4408,8 +4562,11 @@ win32ss/user/winsrv/consrv.cmake	1	# consrv/popup.c — replaced by Rust (consrv
 win32ss/user/winsrv/consrv.cmake	1	# consrv/settings.c — replaced by Rust (consrv/settings.rs)
 win32ss/user/winsrv/consrv.cmake	1	# consrv/shutdown.c — replaced by Rust (consrv/shutdown.rs)
 win32ss/user/winsrv/consrv.cmake	1	# consrv/subsysreg.c — replaced by Rust (consrv/subsysreg.rs)
+win32ss/user/winsrv/consrv.cmake	1	# consrv_rust_shim.c, has a Rust twin in consrv/shim.rs. winsrv-cargo never linked
 win32ss/user/winsrv/usersrv.cmake	1	# on disk — never delete the C. usersrv_rust_stub.c keeps the static
 win32ss/user/winsrv/usersrv.cmake	1	# usersrv/harderror.c — replaced by Rust (winsrv-rust/src/usersrv/harderror.rs)
 win32ss/user/winsrv/usersrv.cmake	1	# usersrv/init.c — replaced by Rust (winsrv-rust/src/usersrv/init.rs)
 win32ss/user/winsrv/usersrv.cmake	1	# usersrv/register.c — replaced by Rust (winsrv-rust/src/usersrv/register.rs)
 win32ss/user/winsrv/usersrv.cmake	1	# usersrv/shutdown.c — replaced by Rust (winsrv-rust/src/usersrv/shutdown.rs)
+win32ss/user/winsrv/usersrv.cmake	1	# usersrv/usersrv_rust_stub.c # a placeholder TU for the retired usersrv target
+win32ss/win32u/CMakeLists.txt	1	# main.c # replaced by Rust (sdk/lib/rust/win32u-rust/src/win32u/main.rs)

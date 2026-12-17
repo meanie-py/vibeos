@@ -1485,7 +1485,7 @@ unsafe fn co_IntSetupOBM_impl() {
     RtlCopyMemory(
         core::ptr::addr_of_mut!((*gpsi_per_user()).oembmi) as PVOID,
         core::ptr::addr_of!((*Common).oembmi) as *const _ as PVOID,
-        core::mem::size_of_val(&(*gpsi_per_user()).oembmi) as SIZE_T,
+        core::mem::size_of::<[tagOEMBITMAPINFO; 93]>() as SIZE_T,
     );
 
     IntCbFreeMemory(Argument);

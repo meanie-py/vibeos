@@ -578,7 +578,10 @@ pub fn devices(
         "-drive".into(),
         format!("file={},format=qcow2,if=none,id=scratch", scratch.display()),
     ];
-    if !i386 {
+    // VIBEOS_QEMU_NO_SCRATCH leaves it unattached, as on i386: a disk that enumerates after
+    // virtio-blk (USB mass storage) is otherwise not disk 0, and the install rehearsal's
+    // unattend.inf installs onto disk 0 (it partitioned the 64 MB scratch disk instead).
+    if !i386 && !enabled(env, "VIBEOS_QEMU_NO_SCRATCH") {
         disks.extend([
             "-device".into(),
             if arm {

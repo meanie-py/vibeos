@@ -28,7 +28,7 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import generated_items
+from . import c_promotion, generated_items
 from .macro_authority import _ARCHES, _without_outputs, compile_argv
 
 
@@ -1123,6 +1123,24 @@ def bang_macro_calls(
             # `as _`; handed to a macro, those casts have nothing to infer from (E0282).
             body = re.sub(r"\(\(\$p(\d+)\) as _\)", r"($p\1)", call.sub(r"\1!(", body))
         out[name] = head + sep + body if sep else text
+    return out, refused
+
+
+def promote(lowered: dict[str, str]) -> tuple[dict[str, str], dict[str, str]]:
+    """C's integer promotion for every lowered macro (c_promotion.py): `_emit` converts an
+    operand whose C type it knows, but a parameter is `$pN:expr`, typed only at the call
+    site -- `($p0 & 0xFFFF)` on a WORD, `($p0 << 8)` on a BYTE. Those operators become
+    win32macros-rust `c_arith` calls. Run AFTER `bang_macro_calls`, so an argument that went
+    to a macro carries no `as _`; a body this cannot parse is refused by name.
+    Returns (lowered, refused)."""
+    out: dict[str, str] = {}
+    refused: dict[str, str] = {}
+    for name, text in lowered.items():
+        try:
+            # sdk `_emit` spells C's `!` as a comparison, so a Rust `!` here is C's `~`.
+            out[name] = c_promotion.promote_macro_rules(text, bitnot=True)
+        except c_promotion.PromotionError as e:
+            refused[name] = f"C integer promotion: {e}"
     return out, refused
 
 

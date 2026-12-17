@@ -683,7 +683,7 @@ impl CPortPinWavePci {
         /* set up subdevice descriptor */
         core::ptr::write_bytes(core::ptr::addr_of_mut!((*this_).m_Descriptor) as *mut u8, 0, core::mem::size_of::<SUBDEVICE_DESCRIPTOR>());
         (*this_).m_Descriptor.FilterPropertySet = (PinWavePciPropertySet).as_mut_ptr();
-        (*this_).m_Descriptor.FilterPropertySetCount = (core::mem::size_of_val(&*core::ptr::addr_of!(PinWavePciPropertySet)) / core::mem::size_of::<KSPROPERTY_SET>()) as ULONG;
+        (*this_).m_Descriptor.FilterPropertySetCount = (core::mem::size_of::<[KSPROPERTY_SET; 2]>() / core::mem::size_of::<KSPROPERTY_SET>()) as ULONG;
         (*this_).m_Descriptor.UnknownStream = (*this_).m_Stream as PUNKNOWN;
         (*this_).m_Descriptor.DeviceDescriptor = (*SubDeviceDescriptor).DeviceDescriptor;
         (*this_).m_Descriptor.UnknownMiniport = (*SubDeviceDescriptor).UnknownMiniport;

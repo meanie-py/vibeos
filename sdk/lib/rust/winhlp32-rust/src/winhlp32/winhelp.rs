@@ -1102,9 +1102,7 @@ unsafe extern "C" fn WINHELP_RememberPage(win: *mut WINHELP_WINDOW, wpage: *mut 
             core::ptr::addr_of!(Globals.history.set[0 as usize])
                 as *const ::core::ffi::c_void,
             (Globals.history.index as usize)
-                * core::mem::size_of_val(
-                    &*core::ptr::addr_of!(Globals.history.set[0 as usize]),
-                ),
+                * core::mem::size_of::<WINHELP_WNDPAGE>(),
         );
         Globals.history.set[0 as usize] = *wpage;
         Globals.history.index += 1;
@@ -1126,9 +1124,7 @@ unsafe extern "C" fn WINHELP_RememberPage(win: *mut WINHELP_WINDOW, wpage: *mut 
             core::ptr::addr_of!((*win).back.set[1 as usize])
                 as *const ::core::ffi::c_void,
             ((num - 1) as usize)
-                * core::mem::size_of_val(
-                    &*core::ptr::addr_of!((*win).back.set[0 as usize]),
-                ),
+                * core::mem::size_of::<WINHELP_WNDPAGE>(),
         );
         (*win).back.index -= 1;
     }
@@ -1732,7 +1728,7 @@ unsafe extern "C" fn WINHELP_CheckPopup(
         4
     };
 
-    loop {
+    let handled = loop {
         match at {
             0 => {
                 let mut msgf: *mut MSGFILTER = lParam as *mut MSGFILTER;
@@ -1747,12 +1743,9 @@ unsafe extern "C" fn WINHELP_CheckPopup(
                     {
                         return (FALSE) as BOOL;
                     }
-                    if !lret.is_null() {
-                        *lret = 1 as LRESULT;
-                    }
-                    return (TRUE) as BOOL;
+                    break true;
                 }
-                break;
+                break false;
             }
             1 => {
                 if LOWORD!(wParam) as UINT != WA_INACTIVE
@@ -1761,7 +1754,7 @@ unsafe extern "C" fn WINHELP_CheckPopup(
                     || GetWindow(lParam as HWND, GW_OWNER as UINT)
                         == (*Globals.active_win).hMainWnd
                 {
-                    break;
+                    break false;
                 }
                 at = 2;
                 continue;
@@ -1777,16 +1770,15 @@ unsafe extern "C" fn WINHELP_CheckPopup(
                 popup = Globals.active_popup;
                 Globals.active_popup = core::ptr::null_mut();
                 WINHELP_ReleaseWindow(popup);
-                if !lret.is_null() {
-                    *lret = 1 as LRESULT;
-                }
-                return (TRUE) as BOOL;
+                break true;
             }
-            _ => break,
+            _ => break false,
         }
+    };
+    if handled && !lret.is_null() {
+        unsafe { lret.write(1 as LRESULT) };
     }
-
-    return (FALSE) as BOOL;
+    handled as BOOL
 }
 
 unsafe extern "system" fn WINHELP_ButtonWndProc(hWnd: HWND, msg: UINT, wParam: WPARAM, lParam: LPARAM) -> LRESULT {

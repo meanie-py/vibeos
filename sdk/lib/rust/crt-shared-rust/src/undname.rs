@@ -330,17 +330,17 @@ unsafe extern "C" fn str_array_push(
 
     if (*a).alloc == 0 {
         (*a).alloc = 32;
-        new = und_alloc(sym, (*a).alloc * core::mem::size_of_val(&(*(*a).elts.add(0))) as u32) as *mut *mut core::ffi::c_char;
+        new = und_alloc(sym, (*a).alloc * core::mem::size_of::<*mut i8>() as u32) as *mut *mut core::ffi::c_char;
         if new.is_null() {
             return FALSE;
         }
         (*a).elts = new;
     } else if (*a).max >= (*a).alloc {
-        new = und_alloc(sym, ((*a).alloc * 2) * core::mem::size_of_val(&(*(*a).elts.add(0))) as u32) as *mut *mut core::ffi::c_char;
+        new = und_alloc(sym, ((*a).alloc * 2) * core::mem::size_of::<*mut i8>() as u32) as *mut *mut core::ffi::c_char;
         if new.is_null() {
             return FALSE;
         }
-        memcpy(new as *mut core::ffi::c_void, (*a).elts as *const core::ffi::c_void, ((*a).alloc * (core::mem::size_of_val(&(*(*a).elts.add(0))) as usize) as u32) as usize);
+        memcpy(new as *mut core::ffi::c_void, (*a).elts as *const core::ffi::c_void, ((*a).alloc * (core::mem::size_of::<*mut i8>() as usize) as u32) as usize);
         (*a).alloc *= 2;
         (*a).elts = new;
     }

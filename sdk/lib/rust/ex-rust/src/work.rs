@@ -2,7 +2,7 @@ use ntkrnl_sys::base::*;
 use ntkrnl_sys::constants::*;
 use ntkrnl_sys::ke::*;
 use ntkrnl_sys::mm::*;
-use ntkrnl_sys::interlocked::*;
+use kernel_safety::WorkerCounts;
 use ntkrnl_sys::ob::*;
 
 use ntkrnl_sys::ddk::{
@@ -40,13 +40,18 @@ extern "system" {
 extern "system" {
     fn ExpDebuggerWorker(Context: PVOID);
 }
-#[cfg(target_arch = "x86")]
-extern "fastcall" {
-    fn InterlockedCompareExchange(Destination: *mut LONG, Exchange: LONG, Comparand: LONG) -> LONG;
-}
-#[cfg(not(target_arch = "x86"))]
-extern "C" {
-    fn InterlockedCompareExchange(Destination: *mut LONG, Exchange: LONG, Comparand: LONG) -> LONG;
+// The initialized queues have permanent storage. The manager's history
+// and the native KQUEUE are disjoint from these three interlocked words.
+// Never form &mut EX_WORK_QUEUE after the queue has been published.
+unsafe fn counts(queue: PEX_WORK_QUEUE) -> WorkerCounts<'static> {
+    use core::sync::atomic::{AtomicI32, AtomicU32};
+    const _: () = assert!(core::mem::size_of::<_EX_QUEUE_WORKER_INFO>() == 4);
+    const _: () = assert!(core::mem::align_of::<_EX_QUEUE_WORKER_INFO>() >= core::mem::align_of::<AtomicU32>());
+    WorkerCounts::new(
+        AtomicU32::from_ptr((&raw mut (*queue).Info).cast()),
+        AtomicI32::from_ptr(&raw mut (*queue).DynamicThreadCount),
+        AtomicU32::from_ptr(&raw mut (*queue).WorkItemsProcessed),
+    )
 }
 
 // Upstream e182f26cab3 (2026-08-16) raised these from 3/5 and the registry cap
@@ -98,13 +103,11 @@ unsafe fn ExpWorkerThreadEntryPoint_impl(Context: PVOID) {
     let mut WorkItem: PWORK_QUEUE_ITEM;
     let mut QueueEntry: PLIST_ENTRY;
     let WorkQueueType: WORK_QUEUE_TYPE;
-    let mut WorkQueue: PEX_WORK_QUEUE;
+    let WorkQueue: PEX_WORK_QUEUE;
     let mut Timeout: LARGE_INTEGER = core::mem::zeroed();
     let mut TimeoutPointer: PLARGE_INTEGER = core::ptr::null_mut();
     let Thread = KeGetCurrentThread() as PETHREAD;
     let WaitMode: KPROCESSOR_MODE;
-    let mut OldValue: _EX_QUEUE_WORKER_INFO;
-    let mut NewValue: _EX_QUEUE_WORKER_INFO;
 
     if (Context as ULONG_PTR) & (EX_DYNAMIC_WORK_THREAD as ULONG_PTR) != 0 {
         Timeout.QuadPart = ((10i32 as i64) * (-10000000i64 * 60i64)) as i64;
@@ -112,9 +115,10 @@ unsafe fn ExpWorkerThreadEntryPoint_impl(Context: PVOID) {
     }
 
     WorkQueueType = ((Context as ULONG_PTR) & !(EX_DYNAMIC_WORK_THREAD as ULONG_PTR)) as WORK_QUEUE_TYPE;
-    WorkQueue = &mut ExWorkerQueue[WorkQueueType as usize];
+    WorkQueue = &raw mut ExWorkerQueue[WorkQueueType as usize];
 
-    WaitMode = (*WorkQueue).Info.WaitMode() as KPROCESSOR_MODE;
+    let counters = counts(WorkQueue);
+    WaitMode = counters.user_wait() as KPROCESSOR_MODE;
 
     if WaitMode == 1i8 {
         (*(Thread as *mut _ETHREAD)).__bindgen_anon_8.__bindgen_anon_1.set_ExWorkerCanWaitUser(1);
@@ -124,24 +128,10 @@ unsafe fn ExpWorkerThreadEntryPoint_impl(Context: PVOID) {
         KeSetKernelStackSwapEnable(0u8);
     }
 
-    loop {
-        if (*WorkQueue).Info.QueueDisabled() != 0 {
-            KeSetKernelStackSwapEnable(1u8);
-            PsTerminateSystemThread(STATUS_SYSTEM_SHUTDOWN);
-        }
-
-        OldValue = (*WorkQueue).Info;
-        NewValue = OldValue;
-        NewValue.set_WorkerCount(NewValue.WorkerCount().wrapping_add(1));
-
-        if InterlockedCompareExchange(
-            core::ptr::addr_of_mut!((*WorkQueue).Info) as *mut LONG,
-            *(core::ptr::addr_of!(NewValue) as *const LONG),
-            *(core::ptr::addr_of!(OldValue) as *const LONG),
-        ) == *(core::ptr::addr_of!(OldValue) as *const LONG)
-        {
-            break;
-        }
+    if !counters.enter() {
+        KeSetKernelStackSwapEnable(1u8);
+        PsTerminateSystemThread(STATUS_SYSTEM_SHUTDOWN);
+        return;
     }
 
     (*(Thread as *mut _ETHREAD)).__bindgen_anon_8.__bindgen_anon_1.set_ActiveExWorker(1);
@@ -158,12 +148,16 @@ unsafe fn ExpWorkerThreadEntryPoint_impl(Context: PVOID) {
                 break;
             }
 
-            InterlockedIncrement(core::ptr::addr_of_mut!((*WorkQueue).WorkItemsProcessed) as *mut LONG);
+            counters.record_item();
 
-            WorkItem = (QueueEntry as usize - core::mem::offset_of!(_WORK_QUEUE_ITEM, List)) as PWORK_QUEUE_ITEM;
-
-            if let Some(routine) = (*WorkItem).WorkerRoutine {
-                routine((*WorkItem).Parameter);
+            WorkItem = QueueEntry.cast::<u8>()
+                .sub(core::mem::offset_of!(_WORK_QUEUE_ITEM, List)).cast();
+            // A worker can free or requeue the item before returning.
+            // Even bugcheck diagnostics must use the original snapshots.
+            let callback = (*WorkItem).WorkerRoutine;
+            let parameter = (*WorkItem).Parameter;
+            if let Some(routine) = callback {
+                routine(parameter);
             }
 
             #[cfg(target_arch = "x86")]
@@ -182,9 +176,9 @@ unsafe fn ExpWorkerThreadEntryPoint_impl(Context: PVOID) {
             if KeGetCurrentIrql() != PASSIVE_LEVEL as u8 {
                 KeBugCheckEx(
                     ntkrnl_sys::bugcodes::WORKER_THREAD_RETURNED_AT_BAD_IRQL,
-                    (*WorkItem).WorkerRoutine.unwrap() as ULONG_PTR,
+                    callback.map_or(0, |routine| routine as ULONG_PTR),
                     KeGetCurrentIrql() as ULONG_PTR,
-                    (*WorkItem).Parameter as ULONG_PTR,
+                    parameter as ULONG_PTR,
                     WorkItem as ULONG_PTR,
                 );
             }
@@ -192,8 +186,8 @@ unsafe fn ExpWorkerThreadEntryPoint_impl(Context: PVOID) {
             if (*(Thread as *mut _ETHREAD)).__bindgen_anon_7.__bindgen_anon_1.ActiveImpersonationInfo() != 0 {
                 KeBugCheckEx(
                     ntkrnl_sys::bugcodes::IMPERSONATING_WORKER_THREAD,
-                    (*WorkItem).WorkerRoutine.unwrap() as ULONG_PTR,
-                    (*WorkItem).Parameter as ULONG_PTR,
+                    callback.map_or(0, |routine| routine as ULONG_PTR),
+                    parameter as ULONG_PTR,
                     WorkItem as ULONG_PTR,
                     0,
                 );
@@ -204,26 +198,9 @@ unsafe fn ExpWorkerThreadEntryPoint_impl(Context: PVOID) {
             continue 'ProcessLoop;
         }
 
-        if (*WorkQueue).Info.QueueDisabled() != 0 {
+        if !counters.retire_dynamic() {
             continue 'ProcessLoop;
         }
-
-        loop {
-            OldValue = (*WorkQueue).Info;
-            NewValue = OldValue;
-            NewValue.set_WorkerCount(NewValue.WorkerCount().wrapping_sub(1));
-
-            if InterlockedCompareExchange(
-                core::ptr::addr_of_mut!((*WorkQueue).Info) as *mut LONG,
-                *(core::ptr::addr_of!(NewValue) as *const LONG),
-                *(core::ptr::addr_of!(OldValue) as *const LONG),
-            ) == *(core::ptr::addr_of!(OldValue) as *const LONG)
-            {
-                break;
-            }
-        }
-
-        InterlockedDecrement(core::ptr::addr_of_mut!((*WorkQueue).DynamicThreadCount) as *mut LONG);
 
         (*(Thread as *mut _ETHREAD)).__bindgen_anon_8.__bindgen_anon_1.set_ActiveExWorker(0);
 
@@ -242,7 +219,6 @@ unsafe fn ExpCreateWorkerThread(WorkQueueType: WORK_QUEUE_TYPE, Dynamic: BOOLEAN
     let mut hThread: HANDLE = core::ptr::null_mut();
     let mut Context: ULONG;
     let Priority: KPRIORITY;
-    let Status: NTSTATUS;
 
     Context = WorkQueueType as ULONG;
 
@@ -250,7 +226,7 @@ unsafe fn ExpCreateWorkerThread(WorkQueueType: WORK_QUEUE_TYPE, Dynamic: BOOLEAN
         Context |= EX_DYNAMIC_WORK_THREAD;
     }
 
-    let Status = PsCreateSystemThread(
+    let mut start = || PsCreateSystemThread(
         &mut hThread,
         0x1FFFFF,
         core::ptr::null_mut(),
@@ -258,16 +234,15 @@ unsafe fn ExpCreateWorkerThread(WorkQueueType: WORK_QUEUE_TYPE, Dynamic: BOOLEAN
         core::ptr::null_mut(),
         Some(ExpWorkerThreadEntryPoint),
         Context as PVOID,
-    );
+    ) >= 0;
 
-    if Status < 0 {
+    let started = if Dynamic != 0 {
+        counts(&raw mut ExWorkerQueue[WorkQueueType as usize]).start_dynamic(start)
+    } else {
+        start()
+    };
+    if !started {
         return;
-    }
-
-    if Dynamic != 0 {
-        InterlockedIncrement(
-            core::ptr::addr_of_mut!(ExWorkerQueue[WorkQueueType as usize].DynamicThreadCount) as *mut LONG
-        );
     }
 
     if WorkQueueType == DelayedWorkQueue {
@@ -298,16 +273,17 @@ unsafe fn ExpDetectWorkerThreadDeadlock() {
     let mut Queue: PEX_WORK_QUEUE;
 
     for i in 0..MaximumWorkQueue as ULONG {
-        Queue = &mut ExWorkerQueue[i as usize];
+        Queue = &raw mut ExWorkerQueue[i as usize];
+        let counters = counts(Queue);
 
         if ((*Queue).QueueDepthLastPass != 0)
-            && ((*Queue).WorkItemsProcessed == (*Queue).WorkItemsProcessedLastPass)
-            && ((*Queue).DynamicThreadCount < 16)
+            && (counters.processed() == (*Queue).WorkItemsProcessedLastPass)
+            && counters.room()
         {
             ExpCreateWorkerThread(i as WORK_QUEUE_TYPE, 1u8);
         }
 
-        (*Queue).WorkItemsProcessedLastPass = (*Queue).WorkItemsProcessed;
+        (*Queue).WorkItemsProcessedLastPass = counters.processed();
         (*Queue).QueueDepthLastPass = KeReadStateQueue(core::ptr::addr_of_mut!((*Queue).WorkerQueue)) as u32;
     }
 }
@@ -317,12 +293,13 @@ unsafe fn ExpCheckDynamicThreadCount() {
     let mut Queue: PEX_WORK_QUEUE;
 
     for i in 0..MaximumWorkQueue as ULONG {
-        Queue = &mut ExWorkerQueue[i as usize];
+        Queue = &raw mut ExWorkerQueue[i as usize];
+        let counters = counts(Queue);
 
-        if ((*Queue).Info.MakeThreadsAsNecessary() != 0)
+        if counters.may_grow()
             && (!IsListEmpty(core::ptr::addr_of_mut!((*Queue).WorkerQueue.EntryListHead) as PLIST_ENTRY))
             && ((*Queue).WorkerQueue.CurrentCount < (*Queue).WorkerQueue.MaximumCount)
-            && ((*Queue).DynamicThreadCount < 16)
+            && counters.room()
         {
             ExpCreateWorkerThread(i as WORK_QUEUE_TYPE, 1u8);
         }
@@ -542,7 +519,8 @@ pub unsafe extern "system" fn ExQueueWorkItem(
     WorkItem: PWORK_QUEUE_ITEM,
     QueueType: WORK_QUEUE_TYPE,
 ) {
-    let WorkQueue = &mut ExWorkerQueue[QueueType as usize];
+    let WorkQueue = &raw mut ExWorkerQueue[QueueType as usize];
+    let counters = counts(WorkQueue);
 
     // C compares against MmUserProbeAddress. The literal 0x7FFF0000 was its
     // i386 value, so on 64-bit a user-space routine above 2 GB slipped past.
@@ -563,10 +541,10 @@ pub unsafe extern "system" fn ExQueueWorkItem(
         core::ptr::addr_of_mut!((*WorkItem).List) as PLIST_ENTRY,
     );
 
-    if ((*WorkQueue).Info.MakeThreadsAsNecessary() != 0)
+    if counters.may_grow()
         && (!IsListEmpty(core::ptr::addr_of_mut!((*WorkQueue).WorkerQueue.EntryListHead) as PLIST_ENTRY))
         && ((*WorkQueue).WorkerQueue.CurrentCount < (*WorkQueue).WorkerQueue.MaximumCount)
-        && ((*WorkQueue).DynamicThreadCount < 16)
+        && counters.room()
     {
         KeSetEvent(&raw mut ExpThreadSetManagerEvent as *mut KEVENT as PVOID, 0, 0u8);
     }

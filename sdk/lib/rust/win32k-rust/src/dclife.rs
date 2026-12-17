@@ -6,6 +6,7 @@ type VOID = core::ffi::c_void;
 // ── DC-lifecycle shared preamble (hand-added; macros/consts rustconv can't see) ──
 use ntkrnl_sys::ddk::{ExAllocatePoolWithTag, ExFreePoolWithTag};
 use ntkrnl_sys::base::STATUS_SUCCESS;
+use crate::gdiobj::GDI_HANDLE_GET_TYPE;
 const STATUS_UNSUCCESSFUL: NTSTATUS = 0xC0000001u32 as i32;
 // GDITAG_HMGR_LOOKASIDE_DC_TYPE = '1alG' (big-endian multichar)
 
@@ -66,7 +67,6 @@ const TAG_DC: u32 = 0x31616c47;
 // ── end shared preamble ──
 #[cfg(target_arch = "x86")] extern "fastcall" { fn TextIntRealizeFont(hfont: HFONT, pto: PTEXTOBJ) -> NTSTATUS; fn ftGdiGetTextCharsetInfo(pdc: PDC, pfs: *mut FONTSIGNATURE, fl: DWORD) -> INT; }
 #[cfg(not(target_arch = "x86"))] extern "C" { fn TextIntRealizeFont(hfont: HFONT, pto: PTEXTOBJ) -> NTSTATUS; fn ftGdiGetTextCharsetInfo(pdc: PDC, pfs: *mut FONTSIGNATURE, fl: DWORD) -> INT; }
-#[inline(always)] fn GDI_HANDLE_GET_TYPE(h: HANDLE) -> ULONG { ((h as usize) & 0x007f0000) as ULONG }
 #[inline(always)] fn GDI_HANDLE_IS_STOCKOBJ(h: HANDLE) -> BOOL { (((h as usize) & 0x00800000) != 0) as BOOL }
 #[inline(always)] unsafe fn RtlInitEmptyUnicodeString(dst: *mut _UNICODE_STRING, buf: *mut u16, len: USHORT) { (*dst).Length = 0; (*dst).MaximumLength = len; (*dst).Buffer = buf; }
 #[inline(always)] unsafe fn RTL_CONSTANT_STRING(s: *const u16) -> _UNICODE_STRING { let mut n = 0usize; while core::ptr::read_unaligned(s.add(n)) != 0 { n += 1; } _UNICODE_STRING { Length: (n * 2) as USHORT, MaximumLength: ((n + 1) * 2) as USHORT, Buffer: s as *mut u16 } }

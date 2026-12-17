@@ -1716,6 +1716,10 @@ pub unsafe extern "system" fn NtCompareTokens(
     if status < 0 {
         return status;
     }
+    // SAFETY: the successful handle lookup transferred one reference.
+    let Some(first_token) = crate::HANDLE_REFS.adopt(first_token) else {
+        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+    };
 
     let mut second_token: PTOKEN = core::ptr::null_mut();
     status = ObReferenceObjectByHandle(
@@ -1727,19 +1731,23 @@ pub unsafe extern "system" fn NtCompareTokens(
         core::ptr::null_mut(),
     );
     if status < 0 {
-        ObDereferenceObject(first_token as PVOID);
+        drop(first_token);
         return status;
     }
+    // SAFETY: the successful handle lookup transferred one reference.
+    let Some(second_token) = crate::HANDLE_REFS.adopt(second_token) else {
+        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+    };
 
     let mut is_equal = 0u8;
-    if first_token != second_token {
-        status = SepCompareTokens(first_token, second_token, &mut is_equal);
+    if first_token.as_ptr() != second_token.as_ptr() {
+        status = SepCompareTokens(first_token.as_ptr(), second_token.as_ptr(), &mut is_equal);
     } else {
         is_equal = 1u8;
     }
 
-    ObDereferenceObject(second_token as PVOID);
-    ObDereferenceObject(first_token as PVOID);
+    drop(second_token);
+    drop(first_token);
 
     if status >= 0 {
         if let Err(s) = probe_write_user(equal, is_equal, previous_mode) {
@@ -1769,10 +1777,14 @@ pub unsafe extern "system" fn NtImpersonateAnonymousToken(
     if status < 0 {
         return status;
     }
+    // SAFETY: the successful handle lookup transferred one reference.
+    let Some(thread) = crate::HANDLE_REFS.adopt(thread) else {
+        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+    };
 
-    let status = SepImpersonateAnonymousToken(thread, previous_mode);
+    let status = SepImpersonateAnonymousToken(thread.as_ptr(), previous_mode);
 
-    ObDereferenceObject(thread as PVOID);
+    drop(thread);
     status
 }
 

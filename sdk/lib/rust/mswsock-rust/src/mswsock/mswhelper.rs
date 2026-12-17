@@ -420,7 +420,7 @@ pub unsafe extern "C" fn mswBufferAppendAddr_AddrInfoW(
     core::ptr::write_bytes(
         core::ptr::addr_of_mut!((*psa).sin_zero) as *mut u8,
         0,
-        core::mem::size_of_val(&(*psa).sin_zero),
+        core::mem::size_of::<[i8; 8]>(),
     );
 
     psa = (*paddrinfo).RemoteAddr.lpSockaddr as LPSOCKADDR_IN;
@@ -431,7 +431,7 @@ pub unsafe extern "C" fn mswBufferAppendAddr_AddrInfoW(
     core::ptr::write_bytes(
         core::ptr::addr_of_mut!((*psa).sin_zero) as *mut u8,
         0,
-        core::mem::size_of_val(&(*psa).sin_zero),
+        core::mem::size_of::<[i8; 8]>(),
     );
 
     return 1;

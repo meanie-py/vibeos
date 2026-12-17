@@ -121,17 +121,15 @@ static mut timeout_cancel_event: HANDLE =
 static mut timeout_thread: HANDLE =
     ::core::ptr::null::<::core::ffi::c_void>() as *mut ::core::ffi::c_void;
 
-static mut script_site: IActiveScriptSite = unsafe {
+static mut script_site: IActiveScriptSite =
     IActiveScriptSite {
         lpVtbl: &raw const ActiveScriptSiteVtbl as *mut IActiveScriptSiteVtbl,
-    }
-};
+    };
 
-static mut script_site_window: IActiveScriptSiteWindow = unsafe {
+static mut script_site_window: IActiveScriptSiteWindow =
     IActiveScriptSiteWindow {
         lpVtbl: &raw const ActiveScriptSiteWindowVtbl,
-    }
-};
+    };
 
 #[no_mangle]
 pub static mut CLSID_DOMDocument30: GUID = _GUID {
@@ -727,7 +725,7 @@ unsafe extern "C" fn print_banner() {
         // C: `const char * (CDECL *wine_get_version)(void)` taken from GetProcAddress.
         let wine_get_version: Option<unsafe extern "C" fn() -> *const c_char> = GetProcAddress(
             GetModuleHandleW(RUSTCONV_WSTR_80073828D8A0.as_ptr()),
-            b"wine_get_version\0".as_ptr() as *const i8,
+            b"wine_get_version\0".as_ptr() as *const i8, // nolint: procaddr-cdecl (CDECL in the C)
         ).map(|f| core::mem::transmute::<_, unsafe extern "C" fn() -> *const c_char>(f));
         header = header_buf.as_ptr();
         if let Some(wine_get_version) = wine_get_version {

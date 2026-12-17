@@ -204,14 +204,6 @@ pub static mut IopTraceLevel: ULONG = 0;
 #[no_mangle]
 pub static mut PnpSystemInit: BOOLEAN = 0u8;
 
-unsafe extern "system" fn IopTimerDispatch(
-    _Dpc: *mut ntkrnl_sys::ddk::_KDPC,
-    _DeferredContext: PVOID,
-    _SystemArgument1: PVOID,
-    _SystemArgument2: PVOID,
-) {
-}
-
 #[no_mangle]
 pub static mut IoDeviceObjectType: POBJECT_TYPE = core::ptr::null_mut();
 
@@ -289,13 +281,9 @@ extern "C" {
     static mut DriverReinitListHead: LIST_ENTRY;
     static mut IopFsNotifyChangeQueueHead: LIST_ENTRY;
     static mut IopErrorLogListHead: LIST_ENTRY;
-    static mut IopTimerQueueHead: LIST_ENTRY;
-    static mut IopTimerDpc: KDPC;
-    static mut IopTimer: KTIMER;
     static mut DriverReinitListLock: KSPIN_LOCK;
     static mut DriverBootReinitListLock: KSPIN_LOCK;
     static mut IopLogListLock: KSPIN_LOCK;
-    static mut IopTimerLock: KSPIN_LOCK;
     static mut IopErrorLogObject: PDEVICE_OBJECT;
     static mut PnPBootDriversInitialized: BOOLEAN;
 }
@@ -1305,13 +1293,21 @@ pub unsafe extern "system" fn IoInitSystem(LoaderBlock: PLOADER_PARAMETER_BLOCK)
         return 0u8;
     }
 
-    KeInitializeSpinLock(core::ptr::addr_of_mut!(IopTimerLock) as *mut _);
-    InitializeListHead(core::ptr::addr_of_mut!(IopTimerQueueHead));
-
+    // Bind the actual queue dispatcher. A private same-name stub used to
+    // swallow every tick, including the storage watchdog.
     ExpireTime.QuadPart = -10000000;
-    KeInitializeDpc(core::ptr::addr_of_mut!(IopTimerDpc) as *mut _, core::mem::transmute(Some(IopTimerDispatch as unsafe extern "system" fn(_, _, _, _))), core::ptr::null_mut());
-    KeInitializeTimerEx(core::ptr::addr_of_mut!(IopTimer) as *mut _, 1);
-    KeSetTimerEx(core::ptr::addr_of_mut!(IopTimer) as *mut _, ExpireTime, 1000, core::ptr::addr_of_mut!(IopTimerDpc) as *mut _);
+    KeInitializeDpc(
+        &raw mut crate::iotimer::IopTimerDpc,
+        Some(crate::iotimer::IopTimerDispatch),
+        core::ptr::null_mut(),
+    );
+    KeInitializeTimerEx(&raw mut crate::iotimer::IopTimer, 1);
+    KeSetTimerEx(
+        &raw mut crate::iotimer::IopTimer,
+        ExpireTime,
+        1000,
+        &raw mut crate::iotimer::IopTimerDpc,
+    );
 
     #[cfg(target_arch = "aarch64")]
     {

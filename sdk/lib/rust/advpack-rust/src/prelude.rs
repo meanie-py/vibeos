@@ -256,11 +256,11 @@ macro_rules! ADV_HRESULT {
 }
 #[allow(unused_imports)]
 pub(crate) use ADV_HRESULT;
-// dll/win32/advpack/install.c:41: #define HRESULT_FROM_SPAPI(x) ((HRESULT)((x & SPAPI_MASK) | SPAPI_PREFIX)) // gen:07ebbd4362b5
+// dll/win32/advpack/install.c:41: #define HRESULT_FROM_SPAPI(x) ((HRESULT)((x & SPAPI_MASK) | SPAPI_PREFIX)) // gen:dbd0d3f4c5ba
 #[allow(unused_macros)]
 macro_rules! HRESULT_FROM_SPAPI {
     ($x:expr $(,)?) => {
-        (((($x) & SPAPI_MASK) | SPAPI_PREFIX) as HRESULT)
+        ((::win32macros_rust::c_arith::c_or((::win32macros_rust::c_arith::c_and(($x), SPAPI_MASK)), SPAPI_PREFIX)) as HRESULT)
     };
 }
 #[allow(unused_imports)]

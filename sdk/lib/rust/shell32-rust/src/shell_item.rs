@@ -42,6 +42,123 @@ extern "C" {
     pub static IID_IShellItem: IID;
 }
 
+// Deterministic from shobjidl.idl:446-510: `interface IShellItem2 : IShellItem`,
+// uuid(7E9FB0D3-919F-4307-AB2E-9B1860310C93). Single inheritance, so the vtable is
+// IShellItemVtbl's eight slots followed by IShellItem2's thirteen in IDL order (note
+// GetInt32 precedes GetString). A pointer to an IShellItem2 is a valid IShellItem pointer:
+// the IShellItem prefix is slot-for-slot identical.
+#[repr(C)]
+pub struct IShellItem2 {
+    pub lpVtbl: *const IShellItem2Vtbl,
+}
+#[repr(C)]
+pub struct IShellItem2Vtbl {
+    pub QueryInterface: unsafe extern "system" fn(
+        This: *mut IShellItem2,
+        riid: REFIID,
+        ppvObject: *mut *mut core::ffi::c_void,
+    ) -> HRESULT,
+    pub AddRef: unsafe extern "system" fn(This: *mut IShellItem2) -> ULONG,
+    pub Release: unsafe extern "system" fn(This: *mut IShellItem2) -> ULONG,
+    pub BindToHandler: unsafe extern "system" fn(
+        This: *mut IShellItem2,
+        pbc: *mut IBindCtx,
+        rbhid: REFGUID,
+        riid: REFIID,
+        ppvOut: *mut *mut core::ffi::c_void,
+    ) -> HRESULT,
+    pub GetParent:
+        unsafe extern "system" fn(This: *mut IShellItem2, ppsi: *mut *mut IShellItem) -> HRESULT,
+    pub GetDisplayName: unsafe extern "system" fn(
+        This: *mut IShellItem2,
+        sigdnName: SIGDN,
+        ppszName: *mut LPWSTR,
+    ) -> HRESULT,
+    pub GetAttributes: unsafe extern "system" fn(
+        This: *mut IShellItem2,
+        sfgaoMask: SFGAOF,
+        psfgaoAttribs: *mut SFGAOF,
+    ) -> HRESULT,
+    pub Compare: unsafe extern "system" fn(
+        This: *mut IShellItem2,
+        psi: *mut IShellItem,
+        hint: SICHINTF,
+        piOrder: *mut i32,
+    ) -> HRESULT,
+    pub GetPropertyStore: unsafe extern "system" fn(
+        This: *mut IShellItem2,
+        flags: GETPROPERTYSTOREFLAGS,
+        riid: REFIID,
+        ppv: *mut *mut core::ffi::c_void,
+    ) -> HRESULT,
+    pub GetPropertyStoreWithCreateObject: unsafe extern "system" fn(
+        This: *mut IShellItem2,
+        flags: GETPROPERTYSTOREFLAGS,
+        punkCreateObject: *mut IUnknown,
+        riid: REFIID,
+        ppv: *mut *mut core::ffi::c_void,
+    ) -> HRESULT,
+    pub GetPropertyStoreForKeys: unsafe extern "system" fn(
+        This: *mut IShellItem2,
+        rgKeys: *const PROPERTYKEY,
+        cKeys: UINT,
+        flags: GETPROPERTYSTOREFLAGS,
+        riid: REFIID,
+        ppv: *mut *mut core::ffi::c_void,
+    ) -> HRESULT,
+    pub GetPropertyDescriptionList: unsafe extern "system" fn(
+        This: *mut IShellItem2,
+        keyType: REFPROPERTYKEY,
+        riid: REFIID,
+        ppv: *mut *mut core::ffi::c_void,
+    ) -> HRESULT,
+    pub Update: unsafe extern "system" fn(This: *mut IShellItem2, pbc: *mut IBindCtx) -> HRESULT,
+    pub GetProperty: unsafe extern "system" fn(
+        This: *mut IShellItem2,
+        key: REFPROPERTYKEY,
+        ppropvar: *mut PROPVARIANT,
+    ) -> HRESULT,
+    pub GetCLSID: unsafe extern "system" fn(
+        This: *mut IShellItem2,
+        key: REFPROPERTYKEY,
+        pclsid: *mut CLSID,
+    ) -> HRESULT,
+    pub GetFileTime: unsafe extern "system" fn(
+        This: *mut IShellItem2,
+        key: REFPROPERTYKEY,
+        pft: *mut FILETIME,
+    ) -> HRESULT,
+    pub GetInt32: unsafe extern "system" fn(
+        This: *mut IShellItem2,
+        key: REFPROPERTYKEY,
+        pi: *mut i32,
+    ) -> HRESULT,
+    pub GetString: unsafe extern "system" fn(
+        This: *mut IShellItem2,
+        key: REFPROPERTYKEY,
+        ppsz: *mut LPWSTR,
+    ) -> HRESULT,
+    pub GetUInt32: unsafe extern "system" fn(
+        This: *mut IShellItem2,
+        key: REFPROPERTYKEY,
+        pui: *mut ULONG,
+    ) -> HRESULT,
+    pub GetUInt64: unsafe extern "system" fn(
+        This: *mut IShellItem2,
+        key: REFPROPERTYKEY,
+        pull: *mut ULONGLONG,
+    ) -> HRESULT,
+    pub GetBool: unsafe extern "system" fn(
+        This: *mut IShellItem2,
+        key: REFPROPERTYKEY,
+        pf: *mut BOOL,
+    ) -> HRESULT,
+}
+extern "C" {
+    // sdk/lib/uuid (widl-generated shobjidl_i.c) from shobjidl.idl:448.
+    pub static IID_IShellItem2: IID;
+}
+
 // Deterministic from shobjidl.h
 #[repr(C)]
 pub struct IPersistIDList {
@@ -80,90 +197,233 @@ extern "C" {
     pub static IID_IUnknown: IID;
 }
 
+// Upstream 52eaf78aa02 ("Basic IShellItem2 implementation"): CShellItem now derives from
+// IShellItem2 instead of IShellItem. IShellItem2 : IShellItem is single inheritance, so the
+// C++ object still has ONE vptr for both and QueryInterface(IID_IShellItem) and
+// (IID_IShellItem2) return the same pointer. Mirrored here the same way CMyDocsFolder
+// carries IShellFolder2: the old IShellItem_iface slot becomes IShellItem2_iface (same
+// offset, same size), and its vtable is the IShellItem2Vtbl, whose first eight slots are
+// the IShellItem methods. Object size is unchanged.
 #[repr(C)]
 pub struct CShellItem {
-    pub IShellItem_iface: IShellItem,
+    pub IShellItem2_iface: IShellItem2,
     pub IPersistIDList_iface: IPersistIDList,
     pub ref_count: core::sync::atomic::AtomicI32,
     pub m_pidl: LPITEMIDLIST,
 }
 
-unsafe extern "system" fn CShellItem_IShellItem_QueryInterface(
-    This: *mut IShellItem,
+unsafe extern "system" fn CShellItem_IShellItem2_QueryInterface(
+    This: *mut IShellItem2,
     riid: REFIID,
     ppvObject: *mut *mut core::ffi::c_void,
 ) -> HRESULT {
-    let this = (This as *mut u8).sub(core::mem::offset_of!(CShellItem, IShellItem_iface))
+    let this = (This as *mut u8).sub(core::mem::offset_of!(CShellItem, IShellItem2_iface))
         as *mut CShellItem;
     CShellItem_QueryInterface(this, riid, ppvObject)
 }
-unsafe extern "system" fn CShellItem_IShellItem_AddRef(This: *mut IShellItem) -> ULONG {
-    let this = (This as *mut u8).sub(core::mem::offset_of!(CShellItem, IShellItem_iface))
+unsafe extern "system" fn CShellItem_IShellItem2_AddRef(This: *mut IShellItem2) -> ULONG {
+    let this = (This as *mut u8).sub(core::mem::offset_of!(CShellItem, IShellItem2_iface))
         as *mut CShellItem;
     CShellItem_AddRef(this)
 }
-unsafe extern "system" fn CShellItem_IShellItem_Release(This: *mut IShellItem) -> ULONG {
-    let this = (This as *mut u8).sub(core::mem::offset_of!(CShellItem, IShellItem_iface))
+unsafe extern "system" fn CShellItem_IShellItem2_Release(This: *mut IShellItem2) -> ULONG {
+    let this = (This as *mut u8).sub(core::mem::offset_of!(CShellItem, IShellItem2_iface))
         as *mut CShellItem;
     CShellItem_Release(this)
 }
-unsafe extern "system" fn CShellItem_IShellItem_BindToHandler(
-    This: *mut IShellItem,
+unsafe extern "system" fn CShellItem_IShellItem2_BindToHandler(
+    This: *mut IShellItem2,
     pbc: *mut IBindCtx,
     rbhid: REFGUID,
     riid: REFIID,
     ppvOut: *mut *mut core::ffi::c_void,
 ) -> HRESULT {
-    let this = (This as *mut u8).sub(core::mem::offset_of!(CShellItem, IShellItem_iface))
+    let this = (This as *mut u8).sub(core::mem::offset_of!(CShellItem, IShellItem2_iface))
         as *mut CShellItem;
     CShellItem_BindToHandler_body(this, pbc, rbhid, riid, ppvOut)
 }
-unsafe extern "system" fn CShellItem_IShellItem_GetParent(
-    This: *mut IShellItem,
+unsafe extern "system" fn CShellItem_IShellItem2_GetParent(
+    This: *mut IShellItem2,
     ppsi: *mut *mut IShellItem,
 ) -> HRESULT {
-    let this = (This as *mut u8).sub(core::mem::offset_of!(CShellItem, IShellItem_iface))
+    let this = (This as *mut u8).sub(core::mem::offset_of!(CShellItem, IShellItem2_iface))
         as *mut CShellItem;
     CShellItem_GetParent_body(this, ppsi)
 }
-unsafe extern "system" fn CShellItem_IShellItem_GetDisplayName(
-    This: *mut IShellItem,
+unsafe extern "system" fn CShellItem_IShellItem2_GetDisplayName(
+    This: *mut IShellItem2,
     sigdnName: SIGDN,
     ppszName: *mut LPWSTR,
 ) -> HRESULT {
-    let this = (This as *mut u8).sub(core::mem::offset_of!(CShellItem, IShellItem_iface))
+    let this = (This as *mut u8).sub(core::mem::offset_of!(CShellItem, IShellItem2_iface))
         as *mut CShellItem;
     CShellItem_GetDisplayName_body(this, sigdnName, ppszName)
 }
-unsafe extern "system" fn CShellItem_IShellItem_GetAttributes(
-    This: *mut IShellItem,
+unsafe extern "system" fn CShellItem_IShellItem2_GetAttributes(
+    This: *mut IShellItem2,
     sfgaoMask: SFGAOF,
     psfgaoAttribs: *mut SFGAOF,
 ) -> HRESULT {
-    let this = (This as *mut u8).sub(core::mem::offset_of!(CShellItem, IShellItem_iface))
+    let this = (This as *mut u8).sub(core::mem::offset_of!(CShellItem, IShellItem2_iface))
         as *mut CShellItem;
     CShellItem_GetAttributes_body(this, sfgaoMask, psfgaoAttribs)
 }
-unsafe extern "system" fn CShellItem_IShellItem_Compare(
-    This: *mut IShellItem,
+unsafe extern "system" fn CShellItem_IShellItem2_Compare(
+    This: *mut IShellItem2,
     psi: *mut IShellItem,
     hint: SICHINTF,
     piOrder: *mut i32,
 ) -> HRESULT {
-    let this = (This as *mut u8).sub(core::mem::offset_of!(CShellItem, IShellItem_iface))
+    let this = (This as *mut u8).sub(core::mem::offset_of!(CShellItem, IShellItem2_iface))
         as *mut CShellItem;
     CShellItem_Compare_body(this, psi, hint, piOrder)
 }
+unsafe extern "system" fn CShellItem_IShellItem2_GetPropertyStore(
+    This: *mut IShellItem2,
+    flags: GETPROPERTYSTOREFLAGS,
+    riid: REFIID,
+    ppv: *mut *mut core::ffi::c_void,
+) -> HRESULT {
+    let this = (This as *mut u8).sub(core::mem::offset_of!(CShellItem, IShellItem2_iface))
+        as *mut CShellItem;
+    CShellItem_GetPropertyStore_body(this, flags, riid, ppv)
+}
+unsafe extern "system" fn CShellItem_IShellItem2_GetPropertyStoreWithCreateObject(
+    This: *mut IShellItem2,
+    flags: GETPROPERTYSTOREFLAGS,
+    punkCreateObject: *mut IUnknown,
+    riid: REFIID,
+    ppv: *mut *mut core::ffi::c_void,
+) -> HRESULT {
+    let this = (This as *mut u8).sub(core::mem::offset_of!(CShellItem, IShellItem2_iface))
+        as *mut CShellItem;
+    CShellItem_GetPropertyStoreWithCreateObject_body(this, flags, punkCreateObject, riid, ppv)
+}
+unsafe extern "system" fn CShellItem_IShellItem2_GetPropertyStoreForKeys(
+    This: *mut IShellItem2,
+    rgKeys: *const PROPERTYKEY,
+    cKeys: UINT,
+    flags: GETPROPERTYSTOREFLAGS,
+    riid: REFIID,
+    ppv: *mut *mut core::ffi::c_void,
+) -> HRESULT {
+    let this = (This as *mut u8).sub(core::mem::offset_of!(CShellItem, IShellItem2_iface))
+        as *mut CShellItem;
+    CShellItem_GetPropertyStoreForKeys_body(this, rgKeys, cKeys, flags, riid, ppv)
+}
+unsafe extern "system" fn CShellItem_IShellItem2_GetPropertyDescriptionList(
+    This: *mut IShellItem2,
+    keyType: REFPROPERTYKEY,
+    riid: REFIID,
+    ppv: *mut *mut core::ffi::c_void,
+) -> HRESULT {
+    let this = (This as *mut u8).sub(core::mem::offset_of!(CShellItem, IShellItem2_iface))
+        as *mut CShellItem;
+    CShellItem_GetPropertyDescriptionList_body(this, keyType, riid, ppv)
+}
+unsafe extern "system" fn CShellItem_IShellItem2_Update(
+    This: *mut IShellItem2,
+    pbc: *mut IBindCtx,
+) -> HRESULT {
+    let this = (This as *mut u8).sub(core::mem::offset_of!(CShellItem, IShellItem2_iface))
+        as *mut CShellItem;
+    CShellItem_Update_body(this, pbc)
+}
+unsafe extern "system" fn CShellItem_IShellItem2_GetProperty(
+    This: *mut IShellItem2,
+    key: REFPROPERTYKEY,
+    ppropvar: *mut PROPVARIANT,
+) -> HRESULT {
+    let this = (This as *mut u8).sub(core::mem::offset_of!(CShellItem, IShellItem2_iface))
+        as *mut CShellItem;
+    CShellItem_GetProperty_body(this, key, ppropvar)
+}
+unsafe extern "system" fn CShellItem_IShellItem2_GetCLSID(
+    This: *mut IShellItem2,
+    key: REFPROPERTYKEY,
+    pclsid: *mut CLSID,
+) -> HRESULT {
+    let this = (This as *mut u8).sub(core::mem::offset_of!(CShellItem, IShellItem2_iface))
+        as *mut CShellItem;
+    CShellItem_GetCLSID_body(this, key, pclsid)
+}
+unsafe extern "system" fn CShellItem_IShellItem2_GetFileTime(
+    This: *mut IShellItem2,
+    key: REFPROPERTYKEY,
+    pft: *mut FILETIME,
+) -> HRESULT {
+    let this = (This as *mut u8).sub(core::mem::offset_of!(CShellItem, IShellItem2_iface))
+        as *mut CShellItem;
+    CShellItem_GetFileTime_body(this, key, pft)
+}
+unsafe extern "system" fn CShellItem_IShellItem2_GetInt32(
+    This: *mut IShellItem2,
+    key: REFPROPERTYKEY,
+    pi: *mut i32,
+) -> HRESULT {
+    let this = (This as *mut u8).sub(core::mem::offset_of!(CShellItem, IShellItem2_iface))
+        as *mut CShellItem;
+    CShellItem_GetInt32_body(this, key, pi)
+}
+unsafe extern "system" fn CShellItem_IShellItem2_GetString(
+    This: *mut IShellItem2,
+    key: REFPROPERTYKEY,
+    ppsz: *mut LPWSTR,
+) -> HRESULT {
+    let this = (This as *mut u8).sub(core::mem::offset_of!(CShellItem, IShellItem2_iface))
+        as *mut CShellItem;
+    CShellItem_GetString_body(this, key, ppsz)
+}
+unsafe extern "system" fn CShellItem_IShellItem2_GetUInt32(
+    This: *mut IShellItem2,
+    key: REFPROPERTYKEY,
+    pui: *mut ULONG,
+) -> HRESULT {
+    let this = (This as *mut u8).sub(core::mem::offset_of!(CShellItem, IShellItem2_iface))
+        as *mut CShellItem;
+    CShellItem_GetUInt32_body(this, key, pui)
+}
+unsafe extern "system" fn CShellItem_IShellItem2_GetUInt64(
+    This: *mut IShellItem2,
+    key: REFPROPERTYKEY,
+    pull: *mut ULONGLONG,
+) -> HRESULT {
+    let this = (This as *mut u8).sub(core::mem::offset_of!(CShellItem, IShellItem2_iface))
+        as *mut CShellItem;
+    CShellItem_GetUInt64_body(this, key, pull)
+}
+unsafe extern "system" fn CShellItem_IShellItem2_GetBool(
+    This: *mut IShellItem2,
+    key: REFPROPERTYKEY,
+    pf: *mut BOOL,
+) -> HRESULT {
+    let this = (This as *mut u8).sub(core::mem::offset_of!(CShellItem, IShellItem2_iface))
+        as *mut CShellItem;
+    CShellItem_GetBool_body(this, key, pf)
+}
 
-pub static CSHELLITEM_ISHELLITEM_VTBL: IShellItemVtbl = IShellItemVtbl {
-    QueryInterface: CShellItem_IShellItem_QueryInterface,
-    AddRef: CShellItem_IShellItem_AddRef,
-    Release: CShellItem_IShellItem_Release,
-    BindToHandler: CShellItem_IShellItem_BindToHandler,
-    GetParent: CShellItem_IShellItem_GetParent,
-    GetDisplayName: CShellItem_IShellItem_GetDisplayName,
-    GetAttributes: CShellItem_IShellItem_GetAttributes,
-    Compare: CShellItem_IShellItem_Compare,
+pub static CSHELLITEM_ISHELLITEM2_VTBL: IShellItem2Vtbl = IShellItem2Vtbl {
+    QueryInterface: CShellItem_IShellItem2_QueryInterface,
+    AddRef: CShellItem_IShellItem2_AddRef,
+    Release: CShellItem_IShellItem2_Release,
+    BindToHandler: CShellItem_IShellItem2_BindToHandler,
+    GetParent: CShellItem_IShellItem2_GetParent,
+    GetDisplayName: CShellItem_IShellItem2_GetDisplayName,
+    GetAttributes: CShellItem_IShellItem2_GetAttributes,
+    Compare: CShellItem_IShellItem2_Compare,
+    GetPropertyStore: CShellItem_IShellItem2_GetPropertyStore,
+    GetPropertyStoreWithCreateObject: CShellItem_IShellItem2_GetPropertyStoreWithCreateObject,
+    GetPropertyStoreForKeys: CShellItem_IShellItem2_GetPropertyStoreForKeys,
+    GetPropertyDescriptionList: CShellItem_IShellItem2_GetPropertyDescriptionList,
+    Update: CShellItem_IShellItem2_Update,
+    GetProperty: CShellItem_IShellItem2_GetProperty,
+    GetCLSID: CShellItem_IShellItem2_GetCLSID,
+    GetFileTime: CShellItem_IShellItem2_GetFileTime,
+    GetInt32: CShellItem_IShellItem2_GetInt32,
+    GetString: CShellItem_IShellItem2_GetString,
+    GetUInt32: CShellItem_IShellItem2_GetUInt32,
+    GetUInt64: CShellItem_IShellItem2_GetUInt64,
+    GetBool: CShellItem_IShellItem2_GetBool,
 };
 
 unsafe extern "system" fn CShellItem_IPersistIDList_QueryInterface(
@@ -228,10 +488,13 @@ unsafe fn CShellItem_QueryInterface(
         return E_POINTER;
     }
     *ppv = core::ptr::null_mut();
+    // COM_MAP: IID_IShellItem, IID_IShellItem2 (52eaf78aa02), IID_IPersistIDList. Both
+    // IShellItem IIDs resolve to the one IShellItem2 vptr, as the C++ single base does.
     if cpp_com_iid_equal(riid, core::ptr::addr_of!(IID_IUnknown))
         || cpp_com_iid_equal(riid, core::ptr::addr_of!(IID_IShellItem))
+        || cpp_com_iid_equal(riid, core::ptr::addr_of!(IID_IShellItem2))
     {
-        *ppv = core::ptr::addr_of_mut!((*this).IShellItem_iface) as *mut core::ffi::c_void;
+        *ppv = core::ptr::addr_of_mut!((*this).IShellItem2_iface) as *mut core::ffi::c_void;
     } else if cpp_com_iid_equal(riid, core::ptr::addr_of!(IID_IPersistIDList)) {
         *ppv = core::ptr::addr_of_mut!((*this).IPersistIDList_iface) as *mut core::ffi::c_void;
     } else {
@@ -297,8 +560,8 @@ pub unsafe extern "system" fn CShellItem_CreateInstance(
     core::ptr::write(
         this,
         CShellItem {
-            IShellItem_iface: IShellItem {
-                lpVtbl: core::ptr::addr_of!(CSHELLITEM_ISHELLITEM_VTBL),
+            IShellItem2_iface: IShellItem2 {
+                lpVtbl: core::ptr::addr_of!(CSHELLITEM_ISHELLITEM2_VTBL),
             },
             IPersistIDList_iface: IPersistIDList {
                 lpVtbl: core::ptr::addr_of!(CSHELLITEM_IPERSISTIDLIST_VTBL),
@@ -368,6 +631,12 @@ use crate::wine::pidl::_ILIsDesktop;
 use crate::island::HeapAlloc;
 use crate::types::*;
 use core::ffi::c_void;
+// 52eaf78aa02 (IShellItem2) and fe98aaf5443 (SHCreateItemInKnownFolder) dependencies.
+use crate::wine::pidl::SHBindToParent;
+use crate::wine::shellpath::SHGetKnownFolderIDList;
+use crate::win32::IID_IShellFolder2;
+use crate::island::{GetProcAddress, LoadLibraryW, SHStrDupW, PROPVARIANT};
+use crate::prelude::{VariantChangeType, VariantClear};
 
 pub unsafe fn CShellItem_ctor_body(this: *mut CShellItem) -> () {}
 
@@ -560,6 +829,28 @@ pub unsafe fn CShellItem_get_shellfolder_body(
     }
 
     result
+}
+
+pub unsafe fn CShellItem_get_property_from_folder_body(
+    this: *mut CShellItem,
+    key: REFPROPERTYKEY,
+    pvar: *mut VARIANT,
+) -> HRESULT {
+    let mut psf: *mut IShellFolder2 = core::ptr::null_mut();
+    let _psf_cpp_com_guard = CppComPtrGuard::new(core::ptr::addr_of_mut!(psf));
+    let mut pidl: LPCITEMIDLIST = core::ptr::null();
+    let hr = SHBindToParent(
+        (*this).m_pidl,
+        core::ptr::addr_of!(IID_IShellFolder2),
+        core::ptr::addr_of_mut!(psf).cast(),
+        &mut pidl,
+    );
+    if hr >= 0 {
+        // PROPERTYKEY and SHCOLUMNID are the same { GUID fmtid; DWORD pid; } layout; the C
+        // passes `(const SHCOLUMNID*)&key`.
+        return ((*(*psf).lpVtbl).GetDetailsEx)(psf, pidl, key as *const SHCOLUMNID, pvar);
+    }
+    hr
 }
 
 pub unsafe fn CShellItem_BindToHandler_body(
@@ -761,6 +1052,478 @@ pub unsafe fn CShellItem_Compare_body(
     } else {
         return S_OK;
     }
+}
+
+// ── IShellItem2 (upstream 52eaf78aa02) ───────────────────────────────────────────────────
+//
+// The two prop.cpp helpers this needs (SHELL_VariantToPropVariant / SHELL_PropVariantChangeType,
+// prop.h:55-58, added by the same commit) have no Rust home: prop.cpp's earlier helpers were
+// translated module-locally into their one caller (shell_dispatch.rs's VariantToIdlist), and
+// CShellItem is the only caller of these two, so they live here, 1:1 with prop.cpp.
+
+// wtypes.idl:729-771 (VARENUM) and :699 (VARIANT_FALSE).
+const VT_EMPTY: VARTYPE = 0;
+const VT_I4: VARTYPE = 3;
+const VT_DATE: VARTYPE = 7;
+const VT_BSTR: VARTYPE = 8;
+const VT_BOOL: VARTYPE = 11;
+const VT_DECIMAL: VARTYPE = 14;
+const VT_UI4: VARTYPE = 19;
+const VT_UI8: VARTYPE = 21;
+const VT_PTR: VARTYPE = 26;
+const VT_LPWSTR: VARTYPE = 31;
+const VT_FILETIME: VARTYPE = 64;
+const VT_CLSID: VARTYPE = 72;
+const VARIANT_FALSE: i16 = 0;
+// winerror.h:29, :1027.
+const FACILITY_WIN32: HRESULT = 7;
+const ERROR_NOT_FOUND: LONG = 1168;
+// limits.h
+const INT_MAX: ULONG = 0x7fff_ffff;
+
+/// `HRESULT_FACILITY(hr)` (winerror.h:191).
+#[inline]
+fn HRESULT_FACILITY(hr: HRESULT) -> HRESULT {
+    (hr >> 16) & 0x1FFF
+}
+
+extern "system" {
+    // oleauto.h:287
+    fn VariantCopy(pvargDest: *mut VARIANT, pvargSrc: *const VARIANT) -> HRESULT;
+    // oleauto.h:787
+    fn VariantTimeToSystemTime(vtime: f64, lpSystemTime: *mut SYSTEMTIME) -> INT;
+    // timezoneapi.h:139. FILETIME here is com-sys's: the one PROPVARIANT::filetime holds.
+    fn SystemTimeToFileTime(
+        lpSystemTime: *const SYSTEMTIME,
+        lpFileTime: *mut com_sys::FILETIME,
+    ) -> BOOL;
+    // propidl.idl:444
+    fn PropVariantClear(pvar: *mut PROPVARIANT) -> HRESULT;
+}
+
+extern "C" {
+    // guiddef.h: the all-zero GUID, from sdk/lib/uuid (same declaration as CExtractIcon.rs).
+    static GUID_NULL: GUID;
+}
+
+/// propsys `VariantToPropVariant` (propvarutil.h:121).
+type VariantToPropVariantFn =
+    unsafe extern "system" fn(pVar: *const VARIANT, pPropVar: *mut PROPVARIANT) -> HRESULT;
+/// propsys `PropVariantChangeType` (propvarutil.h:84); `propvarSrc` is a `REFPROPVARIANT`
+/// (a C++ reference: a pointer at the ABI) and `flags` a PROPVAR_CHANGE_FLAGS enum.
+type PropVariantChangeTypeFn = unsafe extern "system" fn(
+    ppvDest: *mut PROPVARIANT,
+    pvSrc: *const PROPVARIANT,
+    flags: i32,
+    vt: VARTYPE,
+) -> HRESULT;
+
+// prop.cpp caches each export in a function-local `static FARPROC func`, falling back to its
+// own implementation when propsys lacks it. Cached here as an address: 0 = not looked up yet,
+// 1 = looked up and absent (use the fallback), anything else = the propsys export.
+static PROPSYS_VARIANT_TO_PROPVARIANT: core::sync::atomic::AtomicUsize =
+    core::sync::atomic::AtomicUsize::new(0);
+static PROPSYS_PROPVARIANT_CHANGE_TYPE: core::sync::atomic::AtomicUsize =
+    core::sync::atomic::AtomicUsize::new(0);
+
+// L"PROPSYS"
+const W_PROPSYS: [WCHAR; 8] = [
+    b'P' as WCHAR, b'R' as WCHAR, b'O' as WCHAR, b'P' as WCHAR,
+    b'S' as WCHAR, b'Y' as WCHAR, b'S' as WCHAR, 0,
+];
+
+/// Resolve (once) `name` from propsys; returns the export's address, or 0 if absent.
+unsafe fn propsys_export(cache: &core::sync::atomic::AtomicUsize, name: &[u8]) -> usize {
+    let mut addr = cache.load(core::sync::atomic::Ordering::Relaxed);
+    if addr == 0 {
+        addr = 1;
+        let hPropSys = LoadLibraryW(W_PROPSYS.as_ptr());
+        if !hPropSys.is_null() {
+            if let Some(func) = GetProcAddress(hPropSys, name.as_ptr() as LPCSTR) {
+                addr = func as usize;
+            }
+        }
+        cache.store(addr, core::sync::atomic::Ordering::Relaxed);
+    }
+    if addr == 1 { 0 } else { addr }
+}
+
+/// prop.cpp `VariantTimeToFileTime` (prop.h:44).
+unsafe fn VariantTimeToFileTime(vtime: f64, pft: *mut com_sys::FILETIME) -> bool {
+    let mut st: SYSTEMTIME = core::mem::zeroed();
+    VariantTimeToSystemTime(vtime, &mut st) != 0 && SystemTimeToFileTime(&st, pft) != 0
+}
+
+/// prop.cpp `SHELL_VariantCopy`.
+unsafe fn SHELL_VariantCopy(pvd: *mut VARIANT, pvs: *const VARIANT) -> HRESULT {
+    // VariantCopy does not copy VT_DATE?
+    let vt = (*pvs).n1.n2.vt;
+    if vt <= VT_DATE || (VT_DECIMAL <= vt && vt <= VT_PTR) {
+        core::ptr::copy_nonoverlapping(pvs, pvd, 1);
+        return S_OK;
+    }
+    VariantCopy(pvd, pvs)
+}
+
+/// prop.cpp `FallbackVariantToPropVariant`.
+unsafe extern "system" fn FallbackVariantToPropVariant(
+    pVar: *const VARIANT,
+    pPropVar: *mut PROPVARIANT,
+) -> HRESULT {
+    if pVar.is_null() || pPropVar.is_null() {
+        return E_INVALIDARG;
+    }
+    SHELL_VariantCopy(pPropVar as *mut VARIANT, pVar)
+}
+
+/// prop.cpp `SHELL_VariantToPropVariant` (prop.h:56).
+unsafe fn SHELL_VariantToPropVariant(pVar: *const VARIANT, pPropVar: *mut PROPVARIANT) -> HRESULT {
+    let addr = propsys_export(&PROPSYS_VARIANT_TO_PROPVARIANT, b"VariantToPropVariant\0");
+    let func: VariantToPropVariantFn = if addr == 0 {
+        FallbackVariantToPropVariant
+    } else {
+        core::mem::transmute::<usize, VariantToPropVariantFn>(addr)
+    };
+    let hr = func(pVar, pPropVar);
+    if hr < 0 && func as usize != FallbackVariantToPropVariant as usize {
+        // propsys refuses VT_DATE; the fallback copies it.
+        if (*pVar).n1.n2.vt == VT_DATE {
+            return FallbackVariantToPropVariant(pVar, pPropVar);
+        }
+    }
+    hr
+}
+
+/// prop.cpp `FallbackPropVariantChangeType`.
+unsafe extern "system" fn FallbackPropVariantChangeType(
+    ppvDest: *mut PROPVARIANT,
+    pvSrc: *const PROPVARIANT,
+    _reserved: i32,
+    mut vt: VARTYPE,
+) -> HRESULT {
+    // MSDN: The source and destination PROPVARIANT structures must be separate structures.
+    if ppvDest.is_null() || ppvDest as usize == pvSrc as usize {
+        return E_INVALIDARG;
+    }
+
+    let finalvt = vt;
+    match vt {
+        VT_LPWSTR => vt = VT_BSTR,
+        VT_FILETIME => vt = VT_DATE,
+        _ => {}
+    }
+
+    // The C leaves `v` uninitialised, but both VariantCopy and VariantChangeType clear their
+    // destination before writing it; start it VT_EMPTY so that clear is a no-op, not a free
+    // of stack garbage.
+    let mut v: VARIANT = core::mem::zeroed();
+    let mut hr: HRESULT;
+    if (*pvSrc).vt == vt {
+        hr = SHELL_VariantCopy(&mut v, pvSrc as *const VARIANT);
+    } else {
+        hr = VariantChangeType(&mut v, pvSrc as *const VARIANT, 0, vt);
+    }
+
+    if hr < 0 {
+        let src_vt = (*pvSrc).vt;
+        let src_ul = (*pvSrc).__bindgen_anon_1.ulVal;
+        if src_vt == VT_UI4 && finalvt == VT_UI8 {
+            (*ppvDest).vt = finalvt;
+            (*ppvDest).__bindgen_anon_1.uhVal.QuadPart = src_ul as ULONGLONG;
+            return S_OK;
+        }
+
+        // `goto copy` in the C: VT_UI4 -> VT_I4 when it fits, and VT_UI4 -> VT_UI4.
+        if src_vt == VT_UI4
+            && ((finalvt == VT_I4 && src_ul as ULONG <= INT_MAX) || finalvt == VT_UI4)
+        {
+            core::ptr::copy_nonoverlapping(pvSrc, ppvDest, 1);
+            (*ppvDest).vt = finalvt;
+            return S_OK;
+        }
+        return hr;
+    }
+
+    match finalvt {
+        VT_LPWSTR => {
+            hr = SHStrDupW(v.n1.n2.n3.bstrVal, &mut (*ppvDest).__bindgen_anon_1.pwszVal);
+            if hr >= 0 {
+                (*ppvDest).vt = finalvt;
+            }
+            VariantClear(&mut v);
+            return hr;
+        }
+        VT_FILETIME => {
+            if VariantTimeToFileTime(
+                v.n1.n2.n3.date,
+                core::ptr::addr_of_mut!((*ppvDest).__bindgen_anon_1.filetime),
+            ) {
+                (*ppvDest).vt = finalvt;
+                VariantClear(&mut v);
+                return S_OK;
+            }
+        }
+        _ => {}
+    }
+
+    hr = SHELL_VariantToPropVariant(&v, ppvDest);
+    VariantClear(&mut v);
+    hr
+}
+
+/// prop.cpp `SHELL_PropVariantChangeType` (prop.h:58).
+unsafe fn SHELL_PropVariantChangeType(
+    ppvDest: *mut PROPVARIANT,
+    pvSrc: *const PROPVARIANT,
+    vt: VARTYPE,
+) -> HRESULT {
+    let addr = propsys_export(&PROPSYS_PROPVARIANT_CHANGE_TYPE, b"PropVariantChangeType\0");
+    let func: PropVariantChangeTypeFn = if addr == 0 {
+        FallbackPropVariantChangeType
+    } else {
+        core::mem::transmute::<usize, PropVariantChangeTypeFn>(addr)
+    };
+    let hr = func(ppvDest, pvSrc, 0, vt);
+    if hr < 0 && func as usize != FallbackPropVariantChangeType as usize {
+        if vt == VT_FILETIME {
+            return FallbackPropVariantChangeType(ppvDest, pvSrc, 0, vt);
+        }
+    }
+    hr
+}
+
+pub unsafe fn CShellItem_GetPropertyStore_body(
+    this: *mut CShellItem,
+    flags: GETPROPERTYSTOREFLAGS,
+    riid: REFIID,
+    ppv: *mut *mut core::ffi::c_void,
+) -> HRESULT {
+    if ppv.is_null() {
+        return E_POINTER;
+    }
+    // UNIMPLEMENTED;
+    *ppv = core::ptr::null_mut();
+    E_NOTIMPL
+}
+
+pub unsafe fn CShellItem_GetPropertyStoreWithCreateObject_body(
+    this: *mut CShellItem,
+    flags: GETPROPERTYSTOREFLAGS,
+    punkCreateObject: *mut IUnknown,
+    riid: REFIID,
+    ppv: *mut *mut core::ffi::c_void,
+) -> HRESULT {
+    if ppv.is_null() {
+        return E_POINTER;
+    }
+    if punkCreateObject.is_null() {
+        return E_INVALIDARG;
+    }
+    // UNIMPLEMENTED;
+    *ppv = core::ptr::null_mut();
+    E_NOTIMPL
+}
+
+pub unsafe fn CShellItem_GetPropertyStoreForKeys_body(
+    this: *mut CShellItem,
+    rgKeys: *const PROPERTYKEY,
+    cKeys: UINT,
+    flags: GETPROPERTYSTOREFLAGS,
+    riid: REFIID,
+    ppv: *mut *mut core::ffi::c_void,
+) -> HRESULT {
+    if ppv.is_null() {
+        return E_POINTER;
+    }
+    // UNIMPLEMENTED;
+    *ppv = core::ptr::null_mut();
+    E_NOTIMPL
+}
+
+pub unsafe fn CShellItem_GetPropertyDescriptionList_body(
+    this: *mut CShellItem,
+    keyType: REFPROPERTYKEY,
+    riid: REFIID,
+    ppv: *mut *mut core::ffi::c_void,
+) -> HRESULT {
+    if ppv.is_null() {
+        return E_POINTER;
+    }
+    // UNIMPLEMENTED; // TODO: propsys::PSCreatePropertyDescriptionList? IShellItemArray::GetPropertyDescriptionList?
+    *ppv = core::ptr::null_mut();
+    E_NOTIMPL
+}
+
+pub unsafe fn CShellItem_Update_body(this: *mut CShellItem, pbc: *mut IBindCtx) -> HRESULT {
+    // UNIMPLEMENTED;
+    E_NOTIMPL
+}
+
+pub unsafe fn CShellItem_GetProperty_body(
+    this: *mut CShellItem,
+    key: REFPROPERTYKEY,
+    ppropvar: *mut PROPVARIANT,
+) -> HRESULT {
+    let mut v: VARIANT = core::mem::zeroed();
+    let hr = CShellItem_get_property_from_folder_body(this, key, &mut v); // TODO: BHID_PropertyStore?
+    if hr < 0 {
+        if HRESULT_FACILITY(hr) == FACILITY_WIN32 && hr != E_INVALIDARG {
+            return hr;
+        }
+        return HRESULT_FROM_WIN32(ERROR_NOT_FOUND);
+    }
+    let hr = SHELL_VariantToPropVariant(&v, ppropvar);
+    // The C never clears `v`, leaking whatever GetDetailsEx allocated into it (a BSTR for
+    // every string column). Both conversion paths DEEP-copy owned payloads (VariantCopy /
+    // propsys VariantToPropVariant) and shallow-copy only scalars, so `v` is still ours.
+    VariantClear(&mut v);
+    hr
+}
+
+pub unsafe fn CShellItem_get_converted_property_body(
+    this: *mut CShellItem,
+    key: REFPROPERTYKEY,
+    ppropvar: *mut PROPVARIANT,
+    vt: VARTYPE,
+) -> HRESULT {
+    let mut pv: PROPVARIANT = core::mem::zeroed();
+    pv.vt = VT_EMPTY;
+    let mut hr = CShellItem_GetProperty_body(this, key, &mut pv);
+    if hr < 0 {
+        return hr;
+    }
+    hr = SHELL_PropVariantChangeType(ppropvar, &pv, vt);
+    PropVariantClear(&mut pv);
+    hr
+}
+
+pub unsafe fn CShellItem_GetCLSID_body(
+    this: *mut CShellItem,
+    key: REFPROPERTYKEY,
+    pclsid: *mut CLSID,
+) -> HRESULT {
+    if pclsid.is_null() {
+        return E_INVALIDARG;
+    }
+
+    let mut pv: PROPVARIANT = core::mem::zeroed();
+    pv.vt = VT_EMPTY;
+    let hr = CShellItem_get_converted_property_body(this, key, &mut pv, VT_CLSID);
+    if hr >= 0 {
+        // `puuid` is com-sys's CLSID, `*pclsid` the island's: same 16 bytes.
+        core::ptr::copy_nonoverlapping(pv.__bindgen_anon_1.puuid as *const CLSID, pclsid, 1);
+    } else {
+        *pclsid = GUID_NULL;
+    }
+    PropVariantClear(&mut pv);
+    hr
+}
+
+pub unsafe fn CShellItem_GetFileTime_body(
+    this: *mut CShellItem,
+    key: REFPROPERTYKEY,
+    pft: *mut FILETIME,
+) -> HRESULT {
+    if pft.is_null() {
+        return E_INVALIDARG;
+    }
+
+    let mut pv: PROPVARIANT = core::mem::zeroed();
+    pv.vt = VT_EMPTY;
+    let hr = CShellItem_get_converted_property_body(this, key, &mut pv, VT_FILETIME);
+    if hr >= 0 {
+        // `filetime` is com-sys's FILETIME, `*pft` the island's: same two DWORDs.
+        core::ptr::copy_nonoverlapping(
+            core::ptr::addr_of!(pv.__bindgen_anon_1.filetime) as *const FILETIME,
+            pft,
+            1,
+        );
+    } else {
+        core::ptr::write_bytes(pft, 0, 1); // const FILETIME failval = {};
+    }
+    hr
+}
+
+pub unsafe fn CShellItem_GetString_body(
+    this: *mut CShellItem,
+    key: REFPROPERTYKEY,
+    ppsz: *mut LPWSTR,
+) -> HRESULT {
+    if ppsz.is_null() {
+        return E_INVALIDARG;
+    }
+
+    let mut pv: PROPVARIANT = core::mem::zeroed();
+    pv.vt = VT_EMPTY;
+    let hr = CShellItem_get_converted_property_body(this, key, &mut pv, VT_LPWSTR);
+    // Transferring ownership, don't call PropVariantClear
+    *ppsz = if hr >= 0 { pv.__bindgen_anon_1.pwszVal } else { core::ptr::null_mut() };
+    hr
+}
+
+pub unsafe fn CShellItem_GetInt32_body(
+    this: *mut CShellItem,
+    key: REFPROPERTYKEY,
+    pi: *mut i32,
+) -> HRESULT {
+    if pi.is_null() {
+        return E_INVALIDARG;
+    }
+
+    let mut pv: PROPVARIANT = core::mem::zeroed();
+    pv.vt = VT_EMPTY;
+    let hr = CShellItem_get_converted_property_body(this, key, &mut pv, VT_I4);
+    *pi = if hr >= 0 { pv.__bindgen_anon_1.lVal } else { 0 };
+    hr
+}
+
+pub unsafe fn CShellItem_GetUInt32_body(
+    this: *mut CShellItem,
+    key: REFPROPERTYKEY,
+    pui: *mut ULONG,
+) -> HRESULT {
+    if pui.is_null() {
+        return E_INVALIDARG;
+    }
+
+    let mut pv: PROPVARIANT = core::mem::zeroed();
+    pv.vt = VT_EMPTY;
+    let hr = CShellItem_get_converted_property_body(this, key, &mut pv, VT_UI4);
+    *pui = if hr >= 0 { pv.__bindgen_anon_1.ulVal as ULONG } else { 0 };
+    hr
+}
+
+pub unsafe fn CShellItem_GetUInt64_body(
+    this: *mut CShellItem,
+    key: REFPROPERTYKEY,
+    pull: *mut ULONGLONG,
+) -> HRESULT {
+    if pull.is_null() {
+        return E_INVALIDARG;
+    }
+
+    let mut pv: PROPVARIANT = core::mem::zeroed();
+    pv.vt = VT_EMPTY;
+    let hr = CShellItem_get_converted_property_body(this, key, &mut pv, VT_UI8);
+    *pull = if hr >= 0 { pv.__bindgen_anon_1.uhVal.QuadPart } else { 0 };
+    hr
+}
+
+pub unsafe fn CShellItem_GetBool_body(
+    this: *mut CShellItem,
+    key: REFPROPERTYKEY,
+    pf: *mut BOOL,
+) -> HRESULT {
+    if pf.is_null() {
+        return E_INVALIDARG;
+    }
+
+    let mut pv: PROPVARIANT = core::mem::zeroed();
+    pv.vt = VT_EMPTY;
+    let hr = CShellItem_get_converted_property_body(this, key, &mut pv, VT_BOOL);
+    // V_BOOL((VARIANT*)&pv): boolVal sits at the same offset in both unions.
+    *pf = (hr >= 0 && pv.__bindgen_anon_1.boolVal != VARIANT_FALSE) as BOOL;
+    hr
 }
 
 pub unsafe fn CShellItem_GetClassID_body(this: *mut CShellItem, pClassID: *mut CLSID) -> HRESULT {
@@ -986,59 +1749,49 @@ pub unsafe extern "system" fn SHCreateItemFromRelativeName(
     SHCreateItemFromIDList(pidl_child, riid, ppv)
 }
 
-// Upstream ships a plain `return E_NOTIMPL;` here -- the real body sits behind `#if 0`
-// with `//TODO: Import SHGetKnownFolderIDList from wine`, i.e. upstream itself hasn't
-// wired this up (SHGetKnownFolderIDList doesn't exist in this tree, C or Rust). Porting
-// what upstream ACTUALLY ships, not the dead #if-0'd body, per the coordinator's note.
+// Upstream fe98aaf5443 (Wine-11.16 shellpath.c sync) imported SHGetKnownFolderIDList and
+// dropped the `return E_NOTIMPL;` + `#if 0` around the real body, which is what this is now.
 #[no_mangle]
 pub unsafe extern "system" fn SHCreateItemInKnownFolder(
-    _kfid: REFGUID,
-    _dwFlags: DWORD,
-    _pszFileName: PCWSTR,
-    _riid: REFIID,
-    _ppv: *mut *mut c_void,
+    kfid: REFGUID,
+    dwFlags: DWORD,
+    pszFileName: PCWSTR,
+    riid: REFIID,
+    ppv: *mut *mut c_void,
 ) -> HRESULT {
-    E_NOTIMPL
+    if ppv.is_null() {
+        return E_POINTER;
+    }
+    *ppv = core::ptr::null_mut();
+
+    let mut pidl: LPITEMIDLIST = core::ptr::null_mut();
+    let _pidl_guard = PidlGuard::new(core::ptr::addr_of_mut!(pidl));
+    let hr = SHGetKnownFolderIDList(kfid, dwFlags, core::ptr::null_mut(), &mut pidl);
+    if hr != S_OK {
+        return hr;
+    }
+
+    let mut parent: *mut IShellItem = core::ptr::null_mut();
+    let _parent_guard = CppComPtrGuard::new(core::ptr::addr_of_mut!(parent));
+    let hr = SHCreateItemFromIDList(
+        pidl,
+        core::ptr::addr_of!(IID_IShellItem),
+        core::ptr::addr_of_mut!(parent).cast(),
+    );
+    if hr < 0 {
+        return hr;
+    }
+
+    if !pszFileName.is_null() {
+        SHCreateItemFromRelativeName(parent, pszFileName, core::ptr::null_mut(), riid, ppv)
+    } else {
+        ((*(*parent).lpVtbl).QueryInterface)(parent, riid, ppv)
+    }
 }
 
-// Minimal `IShellItem2 : IShellItem` vtable -- just enough to reach GetPropertyStore,
-// the only method this TU calls. IID_IShellItem2 = {7E9FB0D3-919F-4307-AB2E-9B1860310C93}
-// (shobjidl.idl), a real linkable symbol from sdk/lib/uuid (widl-generated
-// shobjidl_i.c), same pattern as every other IID_* extern in this file.
-#[repr(C)]
-struct IShellItem2 {
-    lpVtbl: *const IShellItem2Vtbl,
-}
-#[repr(C)]
-struct IShellItem2Vtbl {
-    QueryInterface:
-        unsafe extern "system" fn(*mut IShellItem2, REFIID, *mut *mut c_void) -> HRESULT,
-    AddRef: unsafe extern "system" fn(*mut IShellItem2) -> ULONG,
-    Release: unsafe extern "system" fn(*mut IShellItem2) -> ULONG,
-    BindToHandler: unsafe extern "system" fn(
-        *mut IShellItem2,
-        *mut IBindCtx,
-        REFGUID,
-        REFIID,
-        *mut *mut c_void,
-    ) -> HRESULT,
-    GetParent: unsafe extern "system" fn(*mut IShellItem2, *mut *mut IShellItem) -> HRESULT,
-    GetDisplayName:
-        unsafe extern "system" fn(*mut IShellItem2, SIGDN, *mut LPWSTR) -> HRESULT,
-    GetAttributes:
-        unsafe extern "system" fn(*mut IShellItem2, SFGAOF, *mut SFGAOF) -> HRESULT,
-    Compare: unsafe extern "system" fn(*mut IShellItem2, *mut IShellItem, SICHINTF, *mut i32) -> HRESULT,
-    GetPropertyStore: unsafe extern "system" fn(
-        *mut IShellItem2,
-        crate::shellcom::GETPROPERTYSTOREFLAGS,
-        REFIID,
-        *mut *mut c_void,
-    ) -> HRESULT,
-}
-
-extern "C" {
-    static IID_IShellItem2: GUID;
-}
+// IShellItem2 / IShellItem2Vtbl / IID_IShellItem2 are declared in full at the top of this
+// file (CShellItem implements the interface since 52eaf78aa02); this caller reaches
+// GetPropertyStore through them.
 
 #[no_mangle]
 pub unsafe extern "system" fn SHGetPropertyStoreFromParsingName(

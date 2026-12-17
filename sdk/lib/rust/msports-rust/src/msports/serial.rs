@@ -63,7 +63,7 @@ pub static mut BaudRates: [DWORD; 18] = [
 ];
 
 #[no_mangle]
-pub static mut Paritys: [PWSTR; 5] = unsafe {
+pub static mut Paritys: [PWSTR; 5] =
     [
         RUSTCONV_C2R_WSTR_8FC6CB4A9816.as_ptr()
             as PWSTR,
@@ -75,11 +75,10 @@ pub static mut Paritys: [PWSTR; 5] = unsafe {
             as PWSTR,
         RUSTCONV_C2R_WSTR_52E9E3ADD38B.as_ptr()
             as PWSTR,
-    ]
-};
+    ];
 
 #[no_mangle]
-pub static mut DataBits: [PWSTR; 5] = unsafe {
+pub static mut DataBits: [PWSTR; 5] =
     [
         RUSTCONV_C2R_WSTR_77F906B94309.as_ptr()
             as PWSTR,
@@ -91,11 +90,10 @@ pub static mut DataBits: [PWSTR; 5] = unsafe {
             as PWSTR,
         RUSTCONV_C2R_WSTR_6FEA016A651B.as_ptr()
             as PWSTR,
-    ]
-};
+    ];
 
 #[no_mangle]
-pub static mut StopBits: [PWSTR; 3] = unsafe {
+pub static mut StopBits: [PWSTR; 3] =
     [
         RUSTCONV_C2R_WSTR_60864AAE2645.as_ptr()
             as PWSTR,
@@ -103,18 +101,16 @@ pub static mut StopBits: [PWSTR; 3] = unsafe {
             as PWSTR,
         RUSTCONV_C2R_WSTR_85DD751867E3.as_ptr()
             as PWSTR,
-    ]
-};
+    ];
 
 #[no_mangle]
-pub static mut FlowControls: [PWSTR; 2] = unsafe {
+pub static mut FlowControls: [PWSTR; 2] =
     [
         RUSTCONV_C2R_WSTR_66A0B53312C1.as_ptr()
             as PWSTR,
         RUSTCONV_C2R_WSTR_D3FE97979D0F.as_ptr()
             as PWSTR,
-    ]
-};
+    ];
 
 #[repr(C)]
 pub struct _PORT_DATA {

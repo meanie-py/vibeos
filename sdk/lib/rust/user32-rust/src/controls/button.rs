@@ -102,7 +102,11 @@ pub const BUTTON_BMCLICK: u32 = 0x100;
 
 pub const MAX_BTN_TYPE: usize = 16;
 
-pub static maxCheckState: [WORD; 12] = [
+// MAX_BTN_TYPE entries, as the C sizes them: WM_CREATE admits types up to 0xF
+// (BS_SPLITBUTTON .. BS_DEFCOMMANDLINK), and the C's zero fill gives them BST_UNCHECKED and no
+// paint function. Twelve-entry tables made those types index out of bounds, a panic-abort
+// on the first WM_PAINT/WM_ENABLE/BM_SETCHECK.
+pub static maxCheckState: [WORD; MAX_BTN_TYPE] = [
     BST_UNCHECKED as WORD,
     BST_UNCHECKED as WORD,
     BST_CHECKED as WORD,
@@ -113,13 +117,17 @@ pub static maxCheckState: [WORD; 12] = [
     BST_UNCHECKED as WORD,
     BST_UNCHECKED as WORD,
     BST_CHECKED as WORD,
+    BST_UNCHECKED as WORD,
+    BST_UNCHECKED as WORD,
+    BST_UNCHECKED as WORD,
+    BST_UNCHECKED as WORD,
     BST_UNCHECKED as WORD,
     BST_UNCHECKED as WORD,
 ];
 
 pub type pfButtonPaint = Option<unsafe extern "system" fn(hwnd: HWND, hdc: HDC, action: UINT)>;
 
-pub static btnPaintFunc: [pfButtonPaint; 12] = [
+pub static btnPaintFunc: [pfButtonPaint; MAX_BTN_TYPE] = [
     Some(PB_Paint),
     Some(PB_Paint),
     Some(CB_Paint),
@@ -132,6 +140,10 @@ pub static btnPaintFunc: [pfButtonPaint; 12] = [
     Some(CB_Paint),
     None,
     Some(OB_Paint),
+    None,
+    None,
+    None,
+    None,
 ];
 
 pub static buttonW: [WCHAR; 7] = [

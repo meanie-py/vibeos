@@ -32,7 +32,7 @@ pub unsafe extern "C" fn MountVolume(
         core::ptr::null_mut::<u16>(),
         VolumeHandle,
         (*Volume).FileSystem.as_mut_ptr(),
-        (core::mem::size_of_val(&(*Volume).FileSystem)) as SIZE_T,
+        (core::mem::size_of::<[u16; 261]>()) as SIZE_T,
     );
     if ((NT_SUCCESS!(Status)) == 0) {
         DPRINT1!(b"InferFileSystem() failed, Status 0x%08lx\n\0".as_ptr() as *const i8, Status);
@@ -77,7 +77,7 @@ pub unsafe extern "C" fn MountVolume(
         if NT_SUCCESS!(Status) != 0 {
             RtlStringCbCopyNW(
                 (*Volume).VolumeLabel.as_mut_ptr(),
-                core::mem::size_of_val(&(*Volume).VolumeLabel),
+                core::mem::size_of::<[u16; 33]>(),
                 LabelInfo.VolumeInfo.VolumeLabel.as_ptr(),
                 LabelInfo.VolumeInfo.VolumeLabelLength as usize,
             );

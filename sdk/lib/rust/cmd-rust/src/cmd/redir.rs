@@ -9,13 +9,12 @@ extern "system" {
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
-static mut StdStreams: [PCON_STREAM; 3] = unsafe {
+static mut StdStreams: [PCON_STREAM; 3] =
     [
         (&raw const csStdIn as *mut CON_STREAM).cast(),
         (&raw const csStdOut as *mut CON_STREAM).cast(),
         (&raw const csStdErr as *mut CON_STREAM).cast(),
-    ]
-};
+    ];
 
 static mut ExtraHandles: [HANDLE; 7] =
     [::core::ptr::null::<::core::ffi::c_void>() as *mut ::core::ffi::c_void; 7];

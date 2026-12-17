@@ -400,7 +400,7 @@ impl CNtObjectFolder {
         let this_: *mut Self = self;
         (*this_).__base1.m_shellPidl = ILClone(pidl);
 
-        StringCbCopyW(core::ptr::addr_of_mut!((*this_).__base1.m_NtPath) as PWSTR, core::mem::size_of_val(&(*this_).__base1.m_NtPath), CPP_COM_WSTR_B7FC02907B1F.as_ptr());
+        StringCbCopyW(core::ptr::addr_of_mut!((*this_).__base1.m_NtPath) as PWSTR, core::mem::size_of::<[u16; 260]>(), CPP_COM_WSTR_B7FC02907B1F.as_ptr());
 
         return S_OK;
     }
@@ -408,7 +408,7 @@ impl CNtObjectFolder {
         let this_: *mut Self = self;
         (*this_).__base1.m_shellPidl = ILClone(pidl);
 
-        StringCbCopyW((*this_).__base1.m_NtPath.as_mut_ptr(), core::mem::size_of_val(&(*this_).__base1.m_NtPath), ntPath);
+        StringCbCopyW((*this_).__base1.m_NtPath.as_mut_ptr(), core::mem::size_of::<[u16; 260]>(), ntPath);
 
         return S_OK;
     }

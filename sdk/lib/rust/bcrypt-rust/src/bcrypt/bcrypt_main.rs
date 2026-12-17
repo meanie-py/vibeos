@@ -3091,7 +3091,7 @@ unsafe extern "C" fn get_dh_parameters(
         SYMCRYPT_NUMBER_FORMAT_MSB_FIRST,
         core::ptr::null_mut(),
         (*key).__bindgen_anon_1.a.__bindgen_anon_1.dsa.seed.as_ptr() as *mut BYTE,
-        (core::mem::size_of_val(&(*key).__bindgen_anon_1.a.__bindgen_anon_1.dsa.seed) as UINT32) as SIZE_T,
+        (core::mem::size_of::<[u8; 20]>() as UINT32) as SIZE_T,
         &(*key).__bindgen_anon_1.a.__bindgen_anon_1.dsa.count as *const UINT32 as *mut UINT32,
     ) != 0
     {

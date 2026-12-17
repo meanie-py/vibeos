@@ -3,22 +3,53 @@
 **Status: QUEST (2026-07-10, lane `conformance-ratchet`, worktree
 `~/Projects/os-playground/vibeos-conformance`). Handoff doc — read fully before starting.**
 
-## RESUME HERE (parked 2026-12-06, weekly-usage pause)
+## RESUME HERE (2026-12-12 night)
 
-- **This lane** (`conformance-ratchet`, tip after this commit): NOT submitted. It holds tool fixes, the jscript/wininet/urlmon crates, the winhttp/uxtheme/winmm flips (`f34fb7498d7`) and two lints (`scan_const_vs_clang`, `scan_com_vtbl_c_abi`). `check-tooling` PASSED; `check` was clean except uncommitted mshtml/avifil32 and the build-freshness checks.
-- **Next:** merge `vibeos-iecells` @ `74d6e59988c` (grader: oracle wiring, payloads, regenerated shim recipes, winmm HEAP_ZERO hardening), then finish grading:
-  - winhttp: Rust crashes on a NULL `netconn` at `net.rs:609`. No C grade yet.
-  - uxtheme: no C run yet.
-  - winmm arm64: needs a valid oracle.
-  Then `check`, and send merge-integrator one request for the batch.
-- **winedlls3** @ `d4e617f9f65`: graded at the old tip and fixed since (`ef98ce940fe`, `4af50f4adfe`). Re-run the gdiplus/windowscodecs/dbghelp winetests and modrun on 3 arches, then `check`, then submit. The mlang crate being stale breaks gdiplus font/graphics in Rust AND C.
-- **Paid, not landed:** mshtml + avifil32 are untracked here. Copies at ref `refs/wip/conformance-ratchet-20261206` and `~/vibeos-rust-staging/translate/crates-20261205/`. Both still need repair to compile.
-- **Stashes:**
-  - `a9c8b376604` (vibeos-lint crate-wide cargo fmt, not ours to land);
-  - `7e778cf5a70` (superseded derived-const replacement).
-  Drop both when convenient.
-- **Spend:** ~$0.07 Haiku this weekend.
+**Landed or with the integrator:**
+- Landed: winedlls3 (353, master d84939dc505) and winedlls5 (357, master e8715d79d2e). Both worktrees are pruned and their .responses banked in `~/vibeos-rust-staging/banks/`.
+- Accepted, queued:
+  - macro-promotion @ 0a2a24f1382: batch 362, SOLO, because it re-renders 182 macros in 74 crates. It adds C integer promotion to lowered macros, and resolve now refuses when a static lib is unbuilt.
+  - toolchain-lookup @ 5c69c21a313: in the build-tool batch. It finds llvm-mingw from the main checkout, which fixes `.claude/worktrees/*`.
+- In progress: resolve-macro-names, in worktree vibeos-toolchain-lookup. resolve must declare functions used only inside macro bodies and must never drop an extern a crate uses (avifil32, actxprxy). Control-plane wants this landed before the next paid buy.
 
+**This branch (conformance-ratchet):**
+- mshtml is flipped and smoke-passes 3/3 on all arches:
+  - i386 20261212-113806-IIet8c
+  - arm64 20261212-212433-xYNAjK
+  - amd64 20261212-214007-MROVdu
+- avifil32 is flipped at fefda19ace3. Its crate was clean but never flipped, so 11 TUs were still compiled as C.
+- Next:
+  1. Wait for 360 to land, then merge master once. 359+360 relink every cell once; after that `--winetests` takes minutes, not hours.
+  2. Build and smoke all 3 arches.
+  3. Grade mshtml and avifil32 with `--winetests` + `VIBEOS_PAYLOAD` Rust vs C. Recipe: `~/vibeos-rust-staging/winedlls5-grades/grade.sh`.
+  4. Run check and check-tooling, then submit.
+- Owed fixes, as a generator follow-up:
+  - The mshtml prelude has hand edits INSIDE generated blocks: NS_FAILED as bool, and the header-inline types. A `port macros` re-run reverts them, so the generator must produce them.
+  - heap_realloc_zero's NULL behaviour diverges from the C (documented in prelude).
+  - winedlls5's owed lints: 2-D array unscaled index; dropped `sizeof +` term.
+
+**Porting lanes (all Haiku, all cargo-clean x3 and flipped; none built/smoked/graded yet):**
+- winedlls8 @ 664be07074d: 8 ACM/video codecs, $0.38.
+- winedlls9 @ cae2e176d0e: 4 MCI drivers, $0.30. mmdevapi is skipped because its add_subdirectory is commented out.
+- winedlls10 @ 30a7b9110b0: 13 crypto/system DLLs including ncrypt, $0.28.
+- winedlls11 @ ddd2c4fe1db: the 2026-12-12 Win32 live-C residue, 52 modules, $0.35.
+  - framedyn is parked: it needs `port cppapp` thiscall export shims (cpp-cluster-plan.md).
+  - mscms is parked: re-buying an existing bank needs the user's OK; control-plane asked.
+- Plan: after 360, merge master into each, then build, smoke and grade them as one batch, staggered one build per tree.
+- winedlls7 (combase/uiautomationcore/mscoree/atl) and iedlls (ieframe/shdocvw) are still finishing under their subagents. iedlls was asked about:
+  - shdocvw's 7 .cpp files that are still C;
+  - shellbars still compiling C although shellbars-rust is on master;
+  - browseui + shellfind, which are unowned, so this lane takes them next.
+
+**Residue map:** `~/vibeos-rust-staging/win32-residue-reconcile-2026-12-12.md`. Of the 272K "live C" lines, the real unbought gap was about 11K, and it is now bought (winedlls11).
+- CRT is folding three port-audit classes into its is_cohab_plumbing change: oracle-only object libs, compiled-but-unshipped TUs, and GUID tables.
+- msvcrt belongs to CRT; schannel and shimgvw belong to speedrun.
+
+**Owed:**
+- Grade research's polarity fixes (401508ab1db, LANDED) with the wininet and msi winetests, Rust vs C on 3 arches. Use a fresh branch from master.
+- ieframe+shdocvw grading. When vbscript lands, watch the mshtml script subtests.
+- Stashes `a9c8b376604` and `7e778cf5a70`: drop when convenient.
+- Old tool-bug notes are in `~/vibeos-rust-staging/owed-tool-bugs.md`. Most are now fixed: promotion, libwine.a, and the winedlls11 nine. Fold the rest into the field manual.
 
 Today the project's entire correctness signal is "boots to a desktop" (+28 serial kernel
 tests, +15 net tests). That proves roughly one path through each subsystem. Meanwhile the
@@ -2423,3 +2454,68 @@ body) reached from csrss. The sweep after it was clean and identical to the firs
    line; left as is.
 3. HidPDescription's preparsed-data layout, only if something needs Windows' bytes.
 4. The WS03-column rows that move at the version flip (above).
+
+### 2026-12-08 — owed: three static checks for translation-bug classes the C oracles found
+
+The Wine-suite grades of the flipped winedlls/iecells/ieflip modules against their pre-flip C
+found these classes. Each has hit at least once and has no static check yet. Owed as
+`tools/vibeos-lint/src/rules/` plugins:
+
+1. **Collapsed arch `#if` selection** (two instances). A C `#if defined(__i386__) /
+   __x86_64__ / __aarch64__` chain comes out as ONE unconditional arm, with no `cfg`, because
+   the translation saw a single arch's preprocessing. urlmon session.c:556-561 hard-coded the
+   x64 user agent on arm64. dbghelp.c:169-181 hard-wired `dbghelp_current_cpu = &cpu_arm64`
+   on every arch, so the amd64 stack walk never used .pdata (211a4e1f7c3). `cfg_vs_c` cannot
+   see this: it validates only the `#[cfg(target_arch)]` that already exist, and only inside
+   fn bodies (dbghelp's was a file-scope static). The rule: walk each C twin for `#if`
+   chains keyed on arch macros (fn bodies AND file-scope initializers), and flag the Rust
+   binding when it has no `target_arch` cfg covering the same partition.
+2. **Literal mislabelled by a `/* NAME */` comment** (urlmon `CoInternetGetSecurityUrlEx`:
+   `1 /* Uri_CREATE_ALLOW_IMPLICIT_WILDCARD_SCHEME */`, which is really 0x2). The rule: for
+   `<int> /* IDENT */` in Rust, resolve IDENT in the crate's island and flag a value mismatch.
+3. **Signed char used as a table index** (wininet urlcache: `(x as i32 ^ k) as usize` over a
+   `c_char`, where the C indexes with `unsigned char`; it panicked). Repo-wide it is only
+   urlcache today, so this is deferred until mshtml lands and can be measured again.
+
+Third instance of owed check (1), 2026-12-08: jscript-rust compared against
+`IID_IActiveScriptParse64` (and the ParseProcedure 64/2_64 pair) on every arch. activscp.idl
+makes the unsuffixed name the *32 IID unless `_WIN64`, so i386 QueryInterface returned
+E_NOINTERFACE and the engine access-violated (`20261208-144139-XS8Eif-smoke-i386`). The fix is
+cfg'd aliases in the prelude (ieflip batch 5). The lint's fixture set: urlmon's user agent,
+dbghelp's `cpu_arm64`, and these IIDs.
+
+Status of (2), 2026-12-08: DONE as `scan_comment_named_literals` (comment-literals, accepted
+in the integrator's batch). It found 15 real bugs beyond cdrom. Its sibling, `scan_const_vs_clang`
+widened to module-file consts (const-module-consts 88c62ea190b), found 34 more: 30 in cdrom and
+ucx01000, fixed on cpp-cluster-followup 4c2959ab330, plus mmebuddy, oleaut32, wbemprox and ws2help.
+
+4. **A const whose C twin is a `C_ASSERT` operand** (owed, from rustconv-speedrun). cdrom's
+   DVD_*_KEY_LENGTH values were recalled as 8/0xC/0x10. The C's are
+   `sizeof(DVD_COPY_PROTECT_KEY) + payload`, guarded by
+   `C_ASSERT(sizeof(DVD_COPY_PROTECT_KEY) <= LEN)`, so the Rust sized each key transfer
+   smaller than the 0x18-byte header written into the same buffer. The rule: for every C
+   `C_ASSERT`/`static_assert` whose operands name a constant the Rust redefines, require the
+   same relation as a Rust `const _: () = assert!(..)` (or evaluate it in the lint through
+   the existing clang probe and flag the Rust value that violates it). Fixture: cdrom's
+   ioctl.rs DVD lengths before 4c2959ab330.
+
+5. **`scan_dowhile_continue` fires on a C `while`** (owed, a precision bug in an existing rule; the
+   merge-integrator found it reading ieflip's rows). urlmon uri.rs `parse_username`: uri.c:1029-1038
+   is a plain `while`, whose `continue` deliberately skips `++(*ptr)` because
+   `check_pct_encoded` advances `ptr` itself. The Rust is faithful and the 4 uri.rs rows are
+   baselined. Fix: confirm the C twin's loop is a `do { } while` before flagging. Fixtures: those 4 rows.
+
+### 2026-12-08 — owed: a lane's own check must be able to judge struct/const-vs-clang
+
+`scan_struct_vs_clang` and `scan_const_contradictions`' clang probes report "cannot judge:
+generated header X not built (the gate judges it after its builds)" when a lane's build dirs
+lack a header a build step GENERATES (ole32's dcom.h, rapps' rappsmsg.h). Consequence: the
+first judgement of such a module happens in the integrator's gate, and it reds whichever
+batch happens to carry the lint. layout-lints was bounced from batch 293 on 10 such rows.
+Four were real ole32 bugs (oletls short by its tail field, a `[u16; 16]` that should be
+BYTE[16] written into the CompObj stream, and an older-Wine ROT refcount whose Release wiped
+the table), all fixed in 0a590c89900, and nobody could have seen them before the gate. The
+manual fix, `bash ../tools/canon-run.sh ninja dll/win32/ole32/dcom.h` in each `build-<arch>`,
+took seconds. Owed: have the cannot-judge path name the generated output's ninja target, and
+have `vibeos-cli check` build those targets under the build broker (or offer `--prepare`) so
+"cannot judge" stops being reachable on a lane with configured build dirs.

@@ -142,7 +142,7 @@ extern "C" {
 #[allow(unused_macros)]
 macro_rules! PACK_MIDI {
     ($b1:expr, $b2:expr, $b3:expr $(,)?) => {
-        ((($b3) * 65536) + (($b2) * 256) + ($b1))
+        (::win32macros_rust::c_arith::c_add(::win32macros_rust::c_arith::c_add((::win32macros_rust::c_arith::c_mul(($b3), 65536i32)), (::win32macros_rust::c_arith::c_mul(($b2), 256i32))), ($b1)))
     };
 }
 #[allow(unused_imports)]

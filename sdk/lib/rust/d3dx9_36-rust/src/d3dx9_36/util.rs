@@ -7,7 +7,7 @@ use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
-static mut d3dx9_buffer_wrapper: d3dx_buffer_wrapper = unsafe {
+static mut d3dx9_buffer_wrapper: d3dx_buffer_wrapper =
     d3dx_buffer_wrapper {
         d3dx_buffer_create: Some(
             d3dx9_buffer_create
@@ -16,8 +16,7 @@ static mut d3dx9_buffer_wrapper: d3dx_buffer_wrapper = unsafe {
         d3dx_buffer_destroy: Some(
             d3dx9_buffer_destroy as unsafe extern "C" fn(*mut d3dx_buffer) -> (),
         ),
-    }
-};
+    };
 #[no_mangle]
 pub unsafe extern "C" fn d3dformat_from_d3dx_pixel_format_id(format: d3dx_pixel_format_id) -> D3DFORMAT {
     match format {

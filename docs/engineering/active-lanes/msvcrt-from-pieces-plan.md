@@ -170,12 +170,14 @@ same as linked: an archive member with no caller is never pulled, so several row
 - **Also done:** harderror `_scwprintf` now counts exactly (3122feb9c5e). arc.rs takes the FP-state
   functions from ntkrnl-sys (0683f43b089). mediabtns landed as e59b95a16dd, and its WIP ref is
   deleted.
+- **Done 2026-12-12: win32k has no C.** `tools/codegen w32k-napi` (napi.rs, byte-identical
+  to the C tables on 3 arches) and `tools/codegen gendib` (dib{8,16,32}gen.rs, graded by
+  gendib-difftest over all 256 ROPs) retired main_rust_shims.c and the gendib C, and the
+  cmake `win32k_residue` archive with them.
 - **Owed, smaller:**
   - win32k-rust's private RECTL_vSetRect/GDI_HANDLE_GET_TYPE duplicates. Wait for the
     unsafe-scope lane's rect.rs rewrite to land on master
     (`git log origin/master -- sdk/lib/rust/win32k-rust/src/rect.rs`), then dedupe on top;
-  - a gendib generator that emits Rust, plus napi syscall tables, so main_rust_shims.c
-    can go;
   - freeldr LTO/build-std (roadmap, "BIOS freeldr links all of core").
 
 ## Previous park (2026-12-06): batch 284 difftest red (since landed); mediabtns (since landed)

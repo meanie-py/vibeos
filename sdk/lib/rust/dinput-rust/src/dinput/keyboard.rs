@@ -4,7 +4,7 @@ use core::ffi::c_void;
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
 #[no_mangle]
-pub static mut keyboard_device: dinput_device = unsafe {
+pub static mut keyboard_device: dinput_device =
     dinput_device {
         name: b"Wine keyboard driver\0" as *const u8 as *const ::core::ffi::c_char,
         enum_deviceA: Some(
@@ -37,8 +37,7 @@ pub static mut keyboard_device: dinput_device = unsafe {
                     ::core::ffi::c_int,
                 ) -> HRESULT,
         ),
-    }
-};
+    };
 
 // WINE_DEFAULT_DEBUG_CHANNEL(dinput): debug-channel macro, no Rust declaration emitted here.
 

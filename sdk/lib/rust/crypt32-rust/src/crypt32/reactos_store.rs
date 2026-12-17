@@ -33,7 +33,7 @@ pub static RUSTCONV_C2R_WSTR_DCEA9A5751F0: [u16; 13] = [
     0x006E, 0x0065, 0x0000,
 ];
 
-static mut gSystemStoreLocations: [CERT_SYSTEM_STORE_LOCATION; 8] = unsafe {
+static mut gSystemStoreLocations: [CERT_SYSTEM_STORE_LOCATION; 8] =
     [
         _CERT_SYSTEM_STORE_LOCATION {
             dwFlags: CERT_SYSTEM_STORE_CURRENT_USER as DWORD,
@@ -67,8 +67,7 @@ static mut gSystemStoreLocations: [CERT_SYSTEM_STORE_LOCATION; 8] = unsafe {
             dwFlags: CERT_SYSTEM_STORE_LOCAL_MACHINE_ENTERPRISE as DWORD,
             pwszStoreLocation: RUSTCONV_C2R_WSTR_3744D4E2CD83.as_ptr() as PCWSTR,
         },
-    ]
-};
+    ];
 
 
 // WINE_DEFAULT_DEBUG_CHANNEL(crypt): declares the "crypt" debug channel.

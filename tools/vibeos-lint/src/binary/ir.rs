@@ -654,7 +654,9 @@ pub fn mismatch(
     if inputs.is_empty() {
         return Ok(CheckOutput {
             stdout: String::new(),
-            stderr: "scan_ir_mismatch: expected one or more .ll files\n".into(),
+            stderr: "scan_ir_mismatch: no .ll inputs; it cannot run without them. Emit IR \
+                     (RUSTFLAGS=--emit=llvm-ir cargo build ...) and pass each with --path FILE.ll\n"
+                .into(),
             returncode: 2,
         });
     }

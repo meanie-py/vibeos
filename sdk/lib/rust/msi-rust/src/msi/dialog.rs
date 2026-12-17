@@ -396,7 +396,7 @@ static mut column_keys: [[WCHAR; 80]; 5] = unsafe {
     ]
 };
 
-static mut msi_dialog_handler: [control_handler; 22] = unsafe {
+static mut msi_dialog_handler: [control_handler; 22] =
     [
         control_handler {
             control_type: RUSTCONV_C2R_WSTR_61F885AFBBFF.as_ptr() as LPCWSTR,
@@ -548,10 +548,9 @@ static mut msi_dialog_handler: [control_handler; 22] = unsafe {
                 dialog_listview as unsafe extern "C" fn(*mut msi_dialog, *mut MSIRECORD) -> UINT,
             ),
         },
-    ]
-};
+    ];
 
-static mut control_events: [control_event; 18] = unsafe {
+static mut control_events: [control_event; 18] =
     [
         control_event {
             event: RUSTCONV_C2R_WSTR_7FB7EFE230C4.as_ptr() as *const WCHAR,
@@ -668,8 +667,7 @@ static mut control_events: [control_event; 18] = unsafe {
             event: ::core::ptr::null::<WCHAR>(),
             handler: None,
         },
-    ]
-};
+    ];
 
 // #define COBJMACROS: no Rust equivalent, skipped.
 // WINE_DEFAULT_DEBUG_CHANNEL(msi): debug channel macro, handled by the crate's macros.

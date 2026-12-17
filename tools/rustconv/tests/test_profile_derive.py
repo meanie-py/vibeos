@@ -134,6 +134,34 @@ def test_dead_source_is_excluded_and_reported(tmp_path):
     assert any(f.code == "DEAD_SOURCE" for f in m.findings)
 
 
+def test_a_list_set_by_an_ancestor_cmakelists_reaches_include_directories(tmp_path):
+    """d3d12's `include_directories(${VKD3D_INCLUDE_DIRS})` names a list its PARENT
+    CMakeLists sets; without the inherited scope vkd3d.h was "NOT FOUND". Conditional and
+    function-local sets in the ancestor must not leak in."""
+    root = tmp_path / "repo"
+    _write(
+        root / "dll/fam/CMakeLists.txt",
+        "set(FAM_INC ${REACTOS_SOURCE_DIR}/vendor/fam/include\n"
+        "    ${REACTOS_SOURCE_DIR}/vendor/fam/private)\n"
+        'if(ARCH STREQUAL "amd64")\n  set(GUARDED ${REACTOS_SOURCE_DIR}/nope)\nendif()\n'
+        "function(f)\n  set(LOCAL ${REACTOS_SOURCE_DIR}/nope)\nendfunction()\n"
+        "add_subdirectory(mod)\n",
+    )
+    _write(
+        root / "dll/fam/mod/CMakeLists.txt",
+        "include_directories(${FAM_INC} ${GUARDED} ${LOCAL})\n"
+        "add_library(mod MODULE main.c)\nset_module_type(mod win32dll)\n",
+    )
+    _write(root / "dll/fam/mod/main.c", "int x;\n")
+    m = parse_cmakelists(root / "dll/fam/mod/CMakeLists.txt", root)
+    assert [str(d) for d in m.include_dirs] == [
+        f"{root}/vendor/fam/include",
+        f"{root}/vendor/fam/private",
+        "${GUARDED}",
+        "${LOCAL}",
+    ]
+
+
 CMAKE_STATIC_SIBLING = """\
 list(APPEND SOURCE helper.c orphan_is_live.c)
 add_library(widget_static STATIC ${SOURCE})

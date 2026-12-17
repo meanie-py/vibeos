@@ -8,12 +8,11 @@ use core::ffi::c_void;
 // @c2rust file-scope data (compiler-exact tables/statics)
 pub static RUSTCONV_C2R_WSTR_903B52F937BA: [u16; 4] = [0x0052u16, 0x0041, 0x0057, 0x0000];
 
-static mut _pwszDatatypes: [PCWSTR; 2] = unsafe {
+static mut _pwszDatatypes: [PCWSTR; 2] =
     [
         RUSTCONV_C2R_WSTR_903B52F937BA.as_ptr(),
         ::core::ptr::null::<WCHAR>(),
-    ]
-};
+    ];
 
 #[no_mangle]
 pub unsafe extern "system" fn ClosePrintProcessor(hPrintProcessor: HANDLE) -> BOOL {

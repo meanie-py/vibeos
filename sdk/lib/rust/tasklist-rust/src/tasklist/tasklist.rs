@@ -19,12 +19,11 @@ use core::ffi::c_void;
 pub static RUSTCONV_C2R_WSTR_1B9E0FE7B740: [u16; 2] = [0x003Fu16, 0x0000];
 pub static RUSTCONV_C2R_WSTR_CA4ED608831C: [u16; 3] = [0x006Eu16, 0x0068, 0x0000];
 
-static mut OptionList: [PCWSTR; 2] = unsafe {
+static mut OptionList: [PCWSTR; 2] =
     [
         RUSTCONV_C2R_WSTR_1B9E0FE7B740.as_ptr(),
         RUSTCONV_C2R_WSTR_CA4ED608831C.as_ptr(),
-    ]
-};
+    ];
 
 pub const OPTION_INVALID: i32 = -1;
 pub const OPTION_HELP: i32 = 0;

@@ -1035,7 +1035,7 @@ pub unsafe extern "C" fn FatLookupFile(
     (*FatFileInfoPointer).FileNameLength = strlen(PathPart.as_ptr()) as ULONG;
     (*FatFileInfoPointer).FileNameLength = min(
         (*FatFileInfoPointer).FileNameLength,
-        (core::mem::size_of_val(&(*FatFileInfoPointer).FileName) - 1) as ULONG,
+        (core::mem::size_of::<[i8; 32]>() - 1) as ULONG,
     );
     RtlCopyMemory(
         (*FatFileInfoPointer).FileName.as_mut_ptr() as PVOID,
@@ -1463,7 +1463,7 @@ pub unsafe extern "C" fn FatGetFileInformation(FileId: u32, Information: *mut FI
 
     (*Information).Attributes = (*FileHandle).Attributes;
 
-    (*Information).FileNameLength = min((*FileHandle).FileNameLength, (core::mem::size_of_val(&(*Information).FileName) - 1) as u32 );
+    (*Information).FileNameLength = min((*FileHandle).FileNameLength, (core::mem::size_of::<[i8; 32]>() - 1) as u32 );
     core::ptr::copy_nonoverlapping(
         (*FileHandle).FileName.as_ptr(),
         (*Information).FileName.as_mut_ptr(),

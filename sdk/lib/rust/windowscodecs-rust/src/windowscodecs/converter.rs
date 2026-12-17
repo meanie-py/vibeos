@@ -3,7 +3,7 @@ use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
-static mut supported_formats: [pixelformatinfo; 25] = unsafe {
+static mut supported_formats: [pixelformatinfo; 25] =
     [
         pixelformatinfo {
             format: format_1bppIndexed,
@@ -285,8 +285,7 @@ static mut supported_formats: [pixelformatinfo; 25] = unsafe {
             copy_function: None,
             is_indexed_format: 0,
         },
-    ]
-};
+    ];
 
 
 pub const format_1bppIndexed: i32 = 0;

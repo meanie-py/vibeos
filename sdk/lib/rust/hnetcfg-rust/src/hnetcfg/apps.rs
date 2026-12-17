@@ -14,7 +14,7 @@ static mut typeinfo: [*mut ITypeInfo; type_id_last_tid as usize] =
 // IStaticPortMappingCollection's, IUPnPNAT_tid (10) IStaticPortMapping's, and
 // IStaticPortMappingCollection_tid (11) / IStaticPortMapping_tid (12) read past the end.
 // Here the table follows the enum.
-static mut tid_id: [*const IID; type_id_last_tid as usize] = unsafe {
+static mut tid_id: [*const IID; type_id_last_tid as usize] =
     [
         &raw const IID_INetFwAuthorizedApplication,
         &raw const IID_INetFwAuthorizedApplications,
@@ -29,8 +29,7 @@ static mut tid_id: [*const IID; type_id_last_tid as usize] = unsafe {
         &raw const IID_IUPnPNAT,
         &raw const IID_IStaticPortMappingCollection,
         &raw const IID_IStaticPortMapping,
-    ]
-};
+    ];
 
 #[repr(C)]
 #[derive(Copy, Clone)]

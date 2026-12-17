@@ -1609,7 +1609,7 @@ pub unsafe extern "C" fn myLower(string: *mut i8) -> *mut i8 {
 }
 #[no_mangle]
 pub unsafe extern "C" fn init(lpParam: *mut core::ffi::c_void) {
-    memset((core::ptr::addr_of_mut!(cfig)).cast(), 0, core::mem::size_of_val(&*core::ptr::addr_of!(cfig)));
+    memset((core::ptr::addr_of_mut!(cfig)).cast(), 0, core::mem::size_of::<data2>());
 
     GetModuleFileName(core::ptr::null_mut(), core::ptr::addr_of_mut!(extbuff) as *mut i8, _MAX_PATH);
     let mut fileExt: *mut i8 = strrchr(core::ptr::addr_of_mut!(extbuff) as *mut i8, (b'.' as i8) as _) as *mut i8;
@@ -1653,7 +1653,7 @@ pub unsafe extern "C" fn init(lpParam: *mut core::ffi::c_void) {
         let mut t: time_t = (time(core::ptr::null_mut())) as time_t;
         let ttm: *mut tm = localtime(core::ptr::addr_of_mut!(t));
         loggingDay = (*ttm).tm_yday as u16;
-        strftime(core::ptr::addr_of_mut!(extbuff) as *mut i8, core::mem::size_of_val(&*core::ptr::addr_of!(extbuff)), core::ptr::addr_of_mut!(logFile) as *mut i8, ttm);
+        strftime(core::ptr::addr_of_mut!(extbuff) as *mut i8, core::mem::size_of::<[i8; 260]>(), core::ptr::addr_of_mut!(logFile) as *mut i8, ttm);
 
         cfig.logfile = fopen(core::ptr::addr_of_mut!(extbuff) as *mut i8, b"at\0".as_ptr() as *const i8);
 

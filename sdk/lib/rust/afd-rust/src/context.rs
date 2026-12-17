@@ -30,7 +30,7 @@ pub unsafe extern "system" fn AfdGetContext(
         return LostSocket(Irp);
     }
 
-    if ContextSize == core::mem::size_of_val(&(*FCB).SharedData) as UINT {
+    if ContextSize == core::mem::size_of::<_SOCK_SHARED_INFO>() as UINT {
         RtlCopyMemory(
             (*Irp).UserBuffer,
             core::ptr::addr_of_mut!((*FCB).SharedData) as PVOID,

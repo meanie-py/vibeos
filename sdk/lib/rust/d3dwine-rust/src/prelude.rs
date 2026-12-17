@@ -3243,7 +3243,7 @@ pub use crate::isnan;
 #[macro_export] macro_rules! HandleToULong { ($p0:expr $(,)?) => { win32macros_rust::HandleToUlong!($p0) }; } // gen:2ed06a915110
 #[macro_export] macro_rules! TRACE_ { ($p0:expr $(,)?) => { win32macros_rust::WINE_TRACE_!($p0) }; } // gen:2e5c91887692
 #[macro_export] macro_rules! WARN_ { ($p0:expr $(,)?) => { win32macros_rust::WINE_WARN_!($p0) }; } // gen:de750edb6063
-#[macro_export] macro_rules! WINED3D_TS_WORLD_MATRIX { ($p0:expr $(,)?) => { ((($p0 + 256)) as wined3d_transform_state) }; } // gen:874f862f4537
+#[macro_export] macro_rules! WINED3D_TS_WORLD_MATRIX { ($p0:expr $(,)?) => { (((::win32macros_rust::c_arith::c_add($p0, 256i32))) as wined3d_transform_state) }; } // gen:cdb572e68c77
 #[macro_export] macro_rules! WINEMAKEFOURCC { ($p0:expr, $p1:expr, $p2:expr, $p3:expr $(,)?) => { ((((((($p0) as BYTE)) as DWORD) | ((((($p1) as BYTE)) as DWORD) << 8)) | ((((($p2) as BYTE)) as DWORD) << 16)) | ((((($p3) as BYTE)) as DWORD) << 24)) }; } // gen:bc2c6edbd35b
 #[macro_export] macro_rules! max { ($p0:expr, $p1:expr $(,)?) => { (if ((($p0 > $p1) as c_int)) as isize != 0 { $p0 } else { $p1 }) }; } // gen:29bb71d79dfd
 #[macro_export] macro_rules! min { ($p0:expr, $p1:expr $(,)?) => { (if ((($p0 < $p1) as c_int)) as isize != 0 { $p0 } else { $p1 }) }; } // gen:fb1d8a90940a
@@ -4546,97 +4546,97 @@ pub unsafe fn wined3d_rendertarget_view_vk_get_image_view(
 }
 
 // ==== port macros: the module's own C macros (generated -- `rustconv port macros`) ====
-// dll/directx/wine/wined3d/utils.c:4789: #define BIND_FLAG_TO_STR(x) if (bind_flags & x) { debug_append(&buffer, #x, " | "); bind_flags &= ~x; } // gen:783ebee00c33
+// dll/directx/wine/wined3d/utils.c:4789: #define BIND_FLAG_TO_STR(x) if (bind_flags & x) { debug_append(&buffer, #x, " | "); bind_flags &= ~x; } // gen:601fdbaab807
 #[allow(unused_macros)]
 macro_rules! BIND_FLAG_TO_STR {
     ($x:expr $(,)?) => {
         {
-            if (bind_flags & ($x)) != 0 {
+            if ::win32macros_rust::c_arith::c_ne((::win32macros_rust::c_arith::c_and(bind_flags, ($x))), 0i32) {
                 debug_append(&mut buffer, stringify!($x), " | ");
-                bind_flags &= !($x);
+                bind_flags = ::win32macros_rust::c_arith::c_and(bind_flags, ::win32macros_rust::c_arith::c_not(($x))) as _;
             }
         }
     };
 }
 #[allow(unused_imports)]
 pub(crate) use BIND_FLAG_TO_STR;
-// dll/directx/wine/wined3d/wined3d_private.h:1564: #define D3DCOLOR_B_A(dw) (((dw) >> 24) & 0xff) // gen:0e20bd89e434
+// dll/directx/wine/wined3d/wined3d_private.h:1564: #define D3DCOLOR_B_A(dw) (((dw) >> 24) & 0xff) // gen:edaa53591470
 #[allow(unused_macros)]
 macro_rules! D3DCOLOR_B_A {
     ($dw:expr $(,)?) => {
-        ((($dw) >> 24) & 0xff)
+        (::win32macros_rust::c_arith::c_and((::win32macros_rust::c_arith::c_shr(($dw), 24i32)), 0xffi32))
     };
 }
 #[allow(unused_imports)]
 pub(crate) use D3DCOLOR_B_A;
-// dll/directx/wine/wined3d/wined3d_private.h:1563: #define D3DCOLOR_B_B(dw) (((dw) >> 0) & 0xff) // gen:17178a94b2b8
+// dll/directx/wine/wined3d/wined3d_private.h:1563: #define D3DCOLOR_B_B(dw) (((dw) >> 0) & 0xff) // gen:9a4785eb2bb6
 #[allow(unused_macros)]
 macro_rules! D3DCOLOR_B_B {
     ($dw:expr $(,)?) => {
-        ((($dw) >> 0) & 0xff)
+        (::win32macros_rust::c_arith::c_and((::win32macros_rust::c_arith::c_shr(($dw), 0i32)), 0xffi32))
     };
 }
 #[allow(unused_imports)]
 pub(crate) use D3DCOLOR_B_B;
-// dll/directx/wine/wined3d/wined3d_private.h:1562: #define D3DCOLOR_B_G(dw) (((dw) >> 8) & 0xff) // gen:fe0c78ed7753
+// dll/directx/wine/wined3d/wined3d_private.h:1562: #define D3DCOLOR_B_G(dw) (((dw) >> 8) & 0xff) // gen:0daa9740f684
 #[allow(unused_macros)]
 macro_rules! D3DCOLOR_B_G {
     ($dw:expr $(,)?) => {
-        ((($dw) >> 8) & 0xff)
+        (::win32macros_rust::c_arith::c_and((::win32macros_rust::c_arith::c_shr(($dw), 8i32)), 0xffi32))
     };
 }
 #[allow(unused_imports)]
 pub(crate) use D3DCOLOR_B_G;
-// dll/directx/wine/wined3d/wined3d_private.h:1561: #define D3DCOLOR_B_R(dw) (((dw) >> 16) & 0xff) // gen:5110c9b858b5
+// dll/directx/wine/wined3d/wined3d_private.h:1561: #define D3DCOLOR_B_R(dw) (((dw) >> 16) & 0xff) // gen:60106e39046c
 #[allow(unused_macros)]
 macro_rules! D3DCOLOR_B_R {
     ($dw:expr $(,)?) => {
-        ((($dw) >> 16) & 0xff)
+        (::win32macros_rust::c_arith::c_and((::win32macros_rust::c_arith::c_shr(($dw), 16i32)), 0xffi32))
     };
 }
 #[allow(unused_imports)]
 pub(crate) use D3DCOLOR_B_R;
-// dll/directx/wine/wined3d/wined3d_private.h:1714: #define GET_TEXCOORD_SIZE_FROM_FVF(d3dvtVertexType, tex_num) (((((d3dvtVertexType) >> (16 + (2 * (tex_num)))) + 1) & 0x03) + 1) // gen:45934991708b
+// dll/directx/wine/wined3d/wined3d_private.h:1714: #define GET_TEXCOORD_SIZE_FROM_FVF(d3dvtVertexType, tex_num) (((((d3dvtVertexType) >> (16 + (2 * (tex_num)))) + 1) & 0x03) + 1) // gen:18670c3bfa44
 #[allow(unused_macros)]
 macro_rules! GET_TEXCOORD_SIZE_FROM_FVF {
     ($v:expr, $t:expr $(,)?) => {
-        (((($v >> (16 + (2 * $t))) + 1) & 0x03) + 1)
+        (::win32macros_rust::c_arith::c_add((::win32macros_rust::c_arith::c_and((::win32macros_rust::c_arith::c_add((::win32macros_rust::c_arith::c_shr($v, (::win32macros_rust::c_arith::c_add(16i32, (::win32macros_rust::c_arith::c_mul(2i32, $t)))))), 1i32)), 0x03i32)), 1i32))
     };
 }
 #[allow(unused_imports)]
 pub(crate) use GET_TEXCOORD_SIZE_FROM_FVF;
-// dll/directx/wine/wined3d/shader_sm1.c:90: #define WINED3D_SM1_VERSION_MAJOR(version) (((version) >> 8) & 0xff) // gen:e0df96f3017a
+// dll/directx/wine/wined3d/shader_sm1.c:90: #define WINED3D_SM1_VERSION_MAJOR(version) (((version) >> 8) & 0xff) // gen:f0b16d1a649b
 #[allow(unused_macros)]
 macro_rules! WINED3D_SM1_VERSION_MAJOR {
     ($version:expr $(,)?) => {
-        (($version >> 8) & 0xff)
+        (::win32macros_rust::c_arith::c_and((::win32macros_rust::c_arith::c_shr($version, 8i32)), 0xffi32))
     };
 }
 #[allow(unused_imports)]
 pub(crate) use WINED3D_SM1_VERSION_MAJOR;
-// dll/directx/wine/wined3d/shader_sm1.c:91: #define WINED3D_SM1_VERSION_MINOR(version) (((version) >> 0) & 0xff) // gen:6d9ca8c5e1c6
+// dll/directx/wine/wined3d/shader_sm1.c:91: #define WINED3D_SM1_VERSION_MINOR(version) (((version) >> 0) & 0xff) // gen:92342b418216
 #[allow(unused_macros)]
 macro_rules! WINED3D_SM1_VERSION_MINOR {
     ($version:expr $(,)?) => {
-        (($version >> 0) & 0xff)
+        (::win32macros_rust::c_arith::c_and((::win32macros_rust::c_arith::c_shr($version, 0i32)), 0xffi32))
     };
 }
 #[allow(unused_imports)]
 pub(crate) use WINED3D_SM1_VERSION_MINOR;
-// dll/directx/wine/wined3d/shader_sm4.c:119: #define WINED3D_SM4_VERSION_MAJOR(version) (((version) >> 4) & 0xf) // gen:c8747116dde7
+// dll/directx/wine/wined3d/shader_sm4.c:119: #define WINED3D_SM4_VERSION_MAJOR(version) (((version) >> 4) & 0xf) // gen:e632ead04d43
 #[allow(unused_macros)]
 macro_rules! WINED3D_SM4_VERSION_MAJOR {
     ($version:expr $(,)?) => {
-        (($version >> 4) & 0xf)
+        (::win32macros_rust::c_arith::c_and((::win32macros_rust::c_arith::c_shr($version, 4i32)), 0xfi32))
     };
 }
 #[allow(unused_imports)]
 pub(crate) use WINED3D_SM4_VERSION_MAJOR;
-// dll/directx/wine/wined3d/shader_sm4.c:120: #define WINED3D_SM4_VERSION_MINOR(version) (((version) >> 0) & 0xf) // gen:54e4ef9151e8
+// dll/directx/wine/wined3d/shader_sm4.c:120: #define WINED3D_SM4_VERSION_MINOR(version) (((version) >> 0) & 0xf) // gen:e2eb5548533c
 #[allow(unused_macros)]
 macro_rules! WINED3D_SM4_VERSION_MINOR {
     ($version:expr $(,)?) => {
-        (($version >> 0) & 0xf)
+        (::win32macros_rust::c_arith::c_and((::win32macros_rust::c_arith::c_shr($version, 0i32)), 0xfi32))
     };
 }
 #[allow(unused_imports)]

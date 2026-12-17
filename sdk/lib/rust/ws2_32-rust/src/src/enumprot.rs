@@ -204,7 +204,7 @@ pub unsafe extern "system" fn WSAEnumProtocolsA(
     *lpdwBufferLength = 0;
     i = 0;
     while i < count {
-        let dest_offset = core::mem::size_of::<WSAPROTOCOL_INFOA>() - core::mem::size_of_val(&(*lpProtocolBuffer.offset(i as isize)).szProtocol);
+        let dest_offset = core::mem::size_of::<WSAPROTOCOL_INFOA>() - core::mem::size_of::<[CHAR; 256]>();
         core::ptr::copy(
             protocolInfoW.offset(i as isize) as *const u8,
             lpProtocolBuffer.offset(i as isize) as *mut u8,
@@ -213,7 +213,7 @@ pub unsafe extern "system" fn WSAEnumProtocolsA(
         wcstombs(
             (*lpProtocolBuffer.offset(i as isize)).szProtocol.as_mut_ptr(),
             (*protocolInfoW.offset(i as isize)).szProtocol.as_ptr(),
-            core::mem::size_of_val(&(*lpProtocolBuffer.offset(i as isize)).szProtocol),
+            core::mem::size_of::<[CHAR; 256]>(),
         );
         *lpdwBufferLength += core::mem::size_of::<WSAPROTOCOL_INFOA>() as u32;
         i += 1;

@@ -63,13 +63,13 @@ list(APPEND SOURCE
     # memstream.c — replaced by Rust implementation (sdk/lib/rust/rtl-misc/, Wave MISC)
     # message.c — replaced by Rust (sdk/lib/rust/rtl-diag/); C-variadic shims in dbgprint_variadic.c
     # network.c — replaced by Rust implementation (sdk/lib/rust/network/, Wave NET: RtlIpv4*/RtlIpv6*)
-    # nls.c — replaced by Rust implementation (sdk/lib/rust/rtl-strings/ cabi + nls_tables)
+    # nls.c — replaced by Rust implementation (sdk/lib/rust/rtl-strings/src/cabi/nls_tables.rs + cabi)
     # path.c — replaced by Rust implementation (sdk/lib/rust/rtl-strings/ cabi, Wave PATH)
     # ppb.c — replaced by Rust implementation (sdk/lib/rust/rtl-ppb/)
     # prefix.c — replaced by Rust implementation (sdk/lib/rust/prefix/)
-    # priv.c — replaced by Rust implementation (sdk/lib/rust/rtl-strings/ cabi, Wave PRIV)
+    # priv.c — replaced by Rust implementation (sdk/lib/rust/rtl-strings/src/cabi/mod.rs, Wave PRIV)
     # process.c — replaced by Rust implementation (sdk/lib/rust/rtl-strings/ cabi, Wave PRC)
-    # processor.c (upstream-new, 2026) — replaced by Rust (rtl-strings cabi): it defines
+    # processor.c (upstream-new, 2026) — replaced by Rust (sdk/lib/rust/rtl-strings/src/cabi/mod.rs): it defines
     #   RtlGetCurrentProcessorNumber, which rtl-strings already owned, plus the two new
     #   exports RtlIsProcessorFeaturePresent and RtlGetCurrentProcessorNumberEx, now
     #   ported beside it.
@@ -81,7 +81,7 @@ list(APPEND SOURCE
     # resource.c — replaced by Rust implementation (sdk/lib/rust/rtl-strings/ cabi, Wave RES)
     # rxact.c — replaced by Rust implementation (sdk/lib/rust/rtl-rxact/)
     # sd.c — replaced by Rust implementation (sdk/lib/rust/rtl-strings/ cabi, Wave SD)
-    # security.c — replaced by Rust implementation (sdk/lib/rust/rtl-strings/ cabi, Wave SEC)
+    # security.c — replaced by Rust implementation (sdk/lib/rust/rtl-strings/src/cabi/mod.rs, Wave SEC)
     # sid.c — replaced by Rust implementation (sdk/lib/rust/rtl-strings/ cabi, Wave SID)
     # slist.c — replaced by Rust implementation (sdk/lib/rust/slist/, Wave SLIST: Init/First/QueryDepth/PushList + RtlpUse16ByteSLists; Push/Pop/Flush already Rust)
     # splaytree.c — replaced by Rust implementation (sdk/lib/rust/splaytree/)
@@ -90,7 +90,7 @@ list(APPEND SOURCE
     # time.c — replaced by Rust implementation (sdk/lib/rust/time/)
     # timezone.c — replaced by Rust implementation (sdk/lib/rust/rtl-strings/ cabi, Wave TZ)
     # trace.c — replaced by Rust (sdk/lib/rust/rtl-diag/); C-variadic shims in dbgprint_variadic.c
-    # unicode.c — replaced by Rust implementation (sdk/lib/rust/rtl-strings/ cabi)
+    # unicode.c — replaced by Rust implementation (sdk/lib/rust/rtl-strings/src/cabi/mod.rs)
     # unicodeprefix.c — replaced by Rust implementation (sdk/lib/rust/uniprefix/)
     # vectoreh.c — replaced by Rust (sdk/lib/rust/rtl-diag/); C-variadic shims in dbgprint_variadic.c
     # version.c — replaced by Rust implementation (sdk/lib/rust/rtl-version/)
@@ -117,7 +117,7 @@ elseif(ARCH STREQUAL "amd64")
         # amd64/slist.S — replaced by Rust SList (sdk/lib/rust/slist/)
         amd64/unwind-asm.s)
     list(APPEND SOURCE
-        # bitmap64.c — replaced by Rust implementation (sdk/lib/rust/bitmap/ ops64)
+        # bitmap64.c — replaced by Rust implementation (sdk/lib/rust/bitmap/src/ops64.rs)
         # byteswap.c — replaced by Rust implementation (sdk/lib/rust/byteswap/)
         # amd64/dynfntbl.c — replaced by Rust implementation (sdk/lib/rust/rtl-except/src/amd64/dynfntbl.rs)
         # amd64/except.c — replaced by Rust implementation (sdk/lib/rust/rtl-except/src/amd64/except.rs)
@@ -336,8 +336,9 @@ add_custom_target(rust_rtl DEPENDS ${RUST_RTL_RUST_LIB})
 add_dependencies(rtl rust_rtl)
 target_link_libraries(rtl PRIVATE ${RUST_RTL_RUST_LIB})
 
-    # utf8.c — replaced by Rust (utf8 crate, linked below).
-    # condvar.c / runonce.c / srw.c / locale.c — replaced by Rust implementation
+    # utf8.c — replaced by Rust (sdk/lib/rust/utf8/src/lib.rs, linked below).
+    # condvar.c — replaced by Rust (sdk/lib/rust/rtl-sync/src/condvar.rs), with:
+    # runonce.c / srw.c / locale.c — replaced by Rust implementation
     #   (sdk/lib/rust/rtl-sync/, Wave SYNC + the `vista` feature). The standalone
     #   ntdll_vista.dll forwarder now links the rtl-sync `vista` archive directly
     #   via reactos-link `.rust_lib("rtl-sync", ["vista"])` (see

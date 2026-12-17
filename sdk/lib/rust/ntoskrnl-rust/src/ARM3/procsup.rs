@@ -792,7 +792,7 @@ pub unsafe extern "system" fn MmCreateTeb(
             (*Teb).NtTib.StackLimit = (*InitialTeb).PreviousStackLimit;
         }
 
-        (*Teb).StaticUnicodeString.MaximumLength = core::mem::size_of_val(&(*Teb).StaticUnicodeBuffer) as USHORT;
+        (*Teb).StaticUnicodeString.MaximumLength = core::mem::size_of::<[u16; 261]>() as USHORT;
         (*Teb).StaticUnicodeString.Buffer = (*Teb).StaticUnicodeBuffer.as_mut_ptr();
 
         #[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
@@ -811,7 +811,7 @@ pub unsafe extern "system" fn MmCreateTeb(
                 (*(Process as *mut _EPROCESS)).Wow64Process as usize as u32; // = the PEB32
             (*Teb32).CurrentLocale = PsDefaultThreadLocaleId;
             (*Teb32).StaticUnicodeString.MaximumLength =
-                core::mem::size_of_val(&(*Teb32).StaticUnicodeBuffer) as USHORT;
+                core::mem::size_of::<[u16; 261]>() as USHORT;
             (*Teb32).StaticUnicodeString.Buffer =
                 core::ptr::addr_of_mut!((*Teb32).StaticUnicodeBuffer) as usize as u32;
             // Guest stack bounds are set by wow64.dll at thread init.
@@ -1040,7 +1040,7 @@ pub unsafe extern "system" fn MmInitializeProcessAddressSpace(
         }
 
         let mut Destination = (*(Process as *mut _EPROCESS)).ImageFileName.as_mut_ptr();
-        Length = core::cmp::min(Length, (core::mem::size_of_val(&(*(Process as *mut _EPROCESS)).ImageFileName) - 1) as u16);
+        Length = core::cmp::min(Length, (core::mem::size_of::<[i8; 16]>() - 1) as u16);
         let mut i = 0u16;
         while i < Length {
             *Destination = (*Source.add(i as usize)) as u8 as i8;

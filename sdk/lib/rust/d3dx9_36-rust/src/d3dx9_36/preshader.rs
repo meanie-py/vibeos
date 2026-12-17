@@ -1180,6 +1180,7 @@ unsafe extern "C" fn init_set_constants_param(
         get_element = (TRUE) as BOOL;
     } else {
         if desc.Elements > 1 {
+            FIXME!("Unexpected number of constant elements %u.\n", desc.Elements);
             return D3DERR_INVALIDCALL;
         }
         param_count = (*param).member_count;
@@ -1187,6 +1188,8 @@ unsafe extern "C" fn init_set_constants_param(
         get_element = (FALSE) as BOOL;
     }
     if const_count != param_count {
+        FIXME!("Number of elements or struct members differs between parameter (%u) and constant (%u).\n",
+                param_count, const_count);
         return D3DERR_INVALIDCALL;
     }
     if const_count != 0 {
@@ -1226,6 +1229,7 @@ unsafe extern "C" fn init_set_constants_param(
     const_set.param = param;
     const_set.constant_class = desc.Class;
     if (desc.RegisterSet as usize) >= (ARRAY_SIZE!(shad_regset2table) as usize) {
+        FIXME!("Unknown register set %u.\n", desc.RegisterSet);
         return D3DERR_INVALIDCALL;
     }
     const_set.register_index = desc.RegisterIndex;
@@ -1240,6 +1244,7 @@ unsafe extern "C" fn init_set_constants_param(
     table_type = table_info[const_set.table as usize].type_;
     get_const_upload_info(&mut const_set, &mut info);
     if info.count == 0 {
+        TRACE!("%s has zero count, skipping.\n", debugstr_a((*param).name));
         return D3D_OK;
     }
 

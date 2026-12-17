@@ -38,6 +38,27 @@ list(APPEND SOURCE
 # Add a dependency from the resource to the dll
 add_rc_deps(testdata.rc ${CMAKE_CURRENT_BINARY_DIR}/shlwapi_resource_dll/shlwapi_resource_dll.dll)
 
+# These catch an exception they provoke on purpose (a NULL out-pointer, a bad
+# pcchOut) in _SEH2_EXCEPT. Under the default _USE_DUMMY_PSEH that handler is dead
+# code, so the expected exception killed the whole suite (AssocQueryKey once GetKey
+# was implemented, AssocQueryString since the merge). Real SEH the gdi32 apitests'
+# way: _USE_NATIVE_SEH plus the -windows-msvc retarget. The IsQSForward suite also uses
+# _SEH2, but it is C++, where the msvc retarget changes the ABI; it stays dummy.
+list(APPEND SHLWAPI_APITEST_NATIVE_SEH
+    AssocQueryKey.c
+    AssocQueryString.c
+    PathFindOnPath.c
+    SHAreIconsEqual.c
+    SHLoadIndirectString.c)
+set_source_files_properties(${SHLWAPI_APITEST_NATIVE_SEH} PROPERTIES COMPILE_DEFINITIONS _USE_NATIVE_SEH)
+if(ARCH STREQUAL "i386")
+    set_source_files_properties(${SHLWAPI_APITEST_NATIVE_SEH} PROPERTIES COMPILE_OPTIONS "--target=i686-pc-windows-msvc;-fasync-exceptions")
+elseif(ARCH STREQUAL "amd64")
+    set_source_files_properties(${SHLWAPI_APITEST_NATIVE_SEH} PROPERTIES COMPILE_OPTIONS "--target=x86_64-pc-windows-msvc;-fasync-exceptions")
+elseif(ARCH STREQUAL "arm64")
+    set_source_files_properties(${SHLWAPI_APITEST_NATIVE_SEH} PROPERTIES COMPILE_OPTIONS "--target=aarch64-pc-windows-msvc;-fasync-exceptions")
+endif()
+
 add_executable(shlwapi_apitest ${SOURCE})
 set_module_type(shlwapi_apitest win32cui)
 # cpprt for __cxa_pure_virtual: the merge added C++ suites here

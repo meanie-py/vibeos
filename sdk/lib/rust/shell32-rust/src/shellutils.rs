@@ -364,6 +364,36 @@ pub unsafe fn SHILClone(pidl: LPCITEMIDLIST, ppOut: *mut LPITEMIDLIST) -> HRESUL
     if r.is_null() { E_OUTOFMEMORY } else { S_OK }
 }
 
+/// `shellutils.h` — `static inline HRESULT SHILCloneParent(LPCITEMIDLIST, LPITEMIDLIST*)`
+/// (upstream c891aefdcff, made monomorphic by a5f51269c88): clone, then drop the last ID, so
+/// "c:\folder\thisitem" becomes "c:\folder". Cloning an empty (desktop) PIDL yields an empty
+/// PIDL, which `ILRemoveLastID` leaves alone.
+#[inline]
+pub unsafe fn SHILCloneParent(pidl: LPCITEMIDLIST, ppOut: *mut LPITEMIDLIST) -> HRESULT {
+    let r = ILClone(pidl);
+    *ppOut = r;
+    if !r.is_null() {
+        crate::prelude::ILRemoveLastID(r);
+    }
+    if r.is_null() { E_OUTOFMEMORY } else { S_OK }
+}
+
+/// `wine/shell32_main.h` — `static inline HRESULT SHELL_SysAllocString(PCWSTR in, BSTR *out)`
+/// (upstream c891aefdcff). A NULL source allocates an empty BSTR rather than returning NULL,
+/// so callers can always hand the result to script.
+#[inline]
+pub unsafe fn SHELL_SysAllocString(
+    in_: crate::island::LPCWSTR,
+    out: *mut crate::island::BSTR,
+) -> HRESULT {
+    if out.is_null() {
+        return crate::island::E_INVALIDARG;
+    }
+    static EMPTY: [u16; 1] = [0];
+    *out = crate::prelude::SysAllocString(if in_.is_null() { EMPTY.as_ptr() } else { in_ });
+    if (*out).is_null() { E_OUTOFMEMORY } else { S_OK }
+}
+
 /// `compat_undoc.h:5` — the shim block the loader hangs off the PEB.
 #[repr(C)]
 struct ReactOS_ShimData {
@@ -512,7 +542,7 @@ pub unsafe fn __SHCloneStrW(target: *mut *mut u16, source: *const u16) {
 /// clearing a site the scope never set. Storing `pObj` regardless would clear a site
 /// somebody else installed.
 ///
-/// `drop_target_helper::simulate_drop_with_site` inlines these same semantics for the one
+/// `drop_target_helper::SH32_SimulateDropWithSite` inlines these same semantics for the one
 /// call it needed; this is the reusable form, for translated bodies that construct the
 /// C++ object by name.
 pub struct CScopedSetObjectWithSite {

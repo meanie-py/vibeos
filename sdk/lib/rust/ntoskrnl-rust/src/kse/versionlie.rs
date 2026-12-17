@@ -93,7 +93,7 @@ static mut KseWin2k3VersionLieHooksNT: [KSE_HOOK; 3] = [
         },
     ];
 
-static mut KseWin2k3VersionLieShimCollections: [KSE_HOOK_COLLECTION; 2] = unsafe {
+static mut KseWin2k3VersionLieShimCollections: [KSE_HOOK_COLLECTION; 2] =
     [
         _KSE_HOOK_COLLECTION {
             Type: KseCollectionNtExport as ULONG,
@@ -105,10 +105,9 @@ static mut KseWin2k3VersionLieShimCollections: [KSE_HOOK_COLLECTION; 2] = unsafe
             ExportDriverName: ::core::ptr::null::<WCHAR>() as *mut WCHAR,
             HookArray: ::core::ptr::null::<_KSE_HOOK>() as *mut _KSE_HOOK,
         },
-    ]
-};
+    ];
 
-static mut KseVersionLieShims: [KSE_SHIM; 1] = unsafe {
+static mut KseVersionLieShims: [KSE_SHIM; 1] =
     [_KSE_SHIM {
         Size: ::core::mem::size_of::<KSE_SHIM>() as ULONG,
         ShimGuid: &raw const KseWin2k3VersionLieGuid,
@@ -118,8 +117,7 @@ static mut KseVersionLieShims: [KSE_SHIM; 1] = unsafe {
         ShimmedDriverTargetedNotification: None,
         ShimmedDriverUntargetedNotification: None,
         HookCollectionsArray: &raw const KseWin2k3VersionLieShimCollections as PKSE_HOOK_COLLECTION,
-    }]
-};
+    }];
 
 #[repr(C)]
 pub struct _KSE_VERSION_LIE {
@@ -216,7 +214,7 @@ pub unsafe extern "system" fn KseVersionLieInitialize() -> NTSTATUS {
     let mut Status: NTSTATUS = 0;
     let mut Result: NTSTATUS = STATUS_SUCCESS;
     let mut n: ULONG = 0 as ULONG;
-    while (n as usize) < core::mem::size_of_val(&*core::ptr::addr_of!(KseVersionLieShims)) / core::mem::size_of::<KSE_SHIM>() {
+    while (n as usize) < core::mem::size_of::<[_KSE_SHIM; 1]>() / core::mem::size_of::<KSE_SHIM>() {
         let shim: *mut KSE_SHIM = (&raw mut KseVersionLieShims as *mut KSE_SHIM).offset(n as isize);
         Status = KseRegisterShim(
             shim as PKSE_SHIM,

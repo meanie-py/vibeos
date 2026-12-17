@@ -40,12 +40,11 @@ use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
-static mut adapter_budget_change_notifications: list = unsafe {
+static mut adapter_budget_change_notifications: list =
     list {
         next: &raw const adapter_budget_change_notifications as *mut list,
         prev: &raw const adapter_budget_change_notifications as *mut list,
-    }
-};
+    };
 
 static mut notification_thread_stop_event: HANDLE =
     ::core::ptr::null::<::core::ffi::c_void>() as *mut ::core::ffi::c_void;
@@ -4041,7 +4040,7 @@ static mut misc_state_template_no3d: [wined3d_state_entry_template; 35] = [
             extension: 0,
         },
     ];
-static mut wined3d_adapter_no3d_ops: wined3d_adapter_ops = unsafe {
+static mut wined3d_adapter_no3d_ops: wined3d_adapter_ops =
     wined3d_adapter_ops {
         adapter_destroy: Some(
             adapter_no3d_destroy as unsafe extern "C" fn(*mut wined3d_adapter) -> (),
@@ -4299,17 +4298,15 @@ static mut wined3d_adapter_no3d_ops: wined3d_adapter_ops = unsafe {
                 ) -> (),
         ),
         adapter_generate_mipmap: None,
-    }
-};
+    };
 
 #[no_mangle]
-pub static mut wined3d_null_parent_ops: wined3d_parent_ops = unsafe {
+pub static mut wined3d_null_parent_ops: wined3d_parent_ops =
     wined3d_parent_ops {
         wined3d_object_destroyed: Some(
             wined3d_null_wined3d_object_destroyed,
         ),
-    }
-};
+    };
 
 // WINE_DEFAULT_DEBUG_CHANNEL(d3d) -- debug channel macro, no Rust declaration emitted
 // WINE_DECLARE_DEBUG_CHANNEL(winediag) -- debug channel macro, no Rust declaration emitted
@@ -4898,7 +4895,7 @@ pub unsafe extern "C" fn wined3d_gpu_from_feature_level(mut vendor: *mut wined3d
             device_id: 0,
         },
     ];
-    static mut fallbacks: [C2RustUnnamed_54; 4] = unsafe {
+    static mut fallbacks: [C2RustUnnamed_54; 4] =
         [
             C2RustUnnamed_54 {
                 vendor: HW_VENDOR_AMD,
@@ -4916,8 +4913,7 @@ pub unsafe extern "C" fn wined3d_gpu_from_feature_level(mut vendor: *mut wined3d
                 vendor: HW_VENDOR_INTEL,
                 cards: &raw const card_fallback_intel as *const wined3d_fallback_card,
             },
-        ]
-    };
+        ];
     let mut cards: *const wined3d_fallback_card = ::core::ptr::null::<wined3d_fallback_card>();
     let mut device_id: wined3d_pci_device = 0;
     let mut i: ::core::ffi::c_uint = 0;

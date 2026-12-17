@@ -5481,11 +5481,8 @@ pub unsafe extern "system" fn SHPropertyBag_ReadBSTR(ppb: *mut IPropertyBag, psz
     }
 
     hr = SHPropertyBag_ReadType(ppb, pszPropName, core::ptr::addr_of_mut!(varg), (VT_BSTR) as VARTYPE);
-    if hr < 0 {
-        *pbstr = core::ptr::null_mut();
-    } else {
-        *pbstr = V_BSTR!(core::ptr::addr_of_mut!(varg));
-    }
+    let property_string: BSTR = if hr < 0 { core::ptr::null_mut() } else { V_BSTR!(core::ptr::addr_of_mut!(varg)) };
+    unsafe { pbstr.write(property_string) };
 
     return hr;
 }

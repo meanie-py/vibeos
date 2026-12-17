@@ -37,9 +37,10 @@ pub static mut WINMM_cs: CRITICAL_SECTION = _RTL_CRITICAL_SECTION {
     SpinCount: 0,
 };
 
-static mut pGetModuleHandle16: Option<unsafe extern "C" fn(LPCSTR) -> HANDLE> = None;
+// krnl386 entry points declared `(WINAPI *)` in winmm.c: `extern "system"`.
+static mut pGetModuleHandle16: Option<unsafe extern "system" fn(LPCSTR) -> HANDLE> = None;
 
-static mut pLoadLibrary16: Option<unsafe extern "C" fn(LPCSTR) -> DWORD> = None;
+static mut pLoadLibrary16: Option<unsafe extern "system" fn(LPCSTR) -> DWORD> = None;
 
 #[repr(C)]
 pub struct WINE_MIDIStream {
@@ -422,7 +423,7 @@ pub unsafe extern "system" fn mixerGetControlDetailsW(hmix: HMIXEROBJ, lpmcdW: L
     if uRet != MMSYSERR_NOERROR {
         return uRet;
     }
-    if lpmcdW.is_null() || (*lpmcdW).cbStruct != core::mem::size_of_val(&*lpmcdW) as DWORD {
+    if lpmcdW.is_null() || (*lpmcdW).cbStruct != core::mem::size_of::<MIXERCONTROLDETAILS>() as DWORD {
         return MMSYSERR_INVALPARAM;
     }
     MMDRV_Message(&raw mut (*lpwm).mld, MXDM_GETCONTROLDETAILS, lpmcdW as DWORD_PTR, fdwDetails as DWORD_PTR)
@@ -546,7 +547,7 @@ pub unsafe extern "system" fn mixerGetLineControlsA(hmix: HMIXEROBJ, lpmlcA: LPM
                 &raw mut (*mlcW.pamxctrl.offset(i as isize)).szShortName as *mut WCHAR as LPCWSTR,
                 -(1 as ::core::ffi::c_int),
                 &raw mut (*(*lpmlcA).pamxctrl.offset(i as isize)).szShortName as LPSTR,
-                ::core::mem::size_of_val(&(*(*lpmlcA).pamxctrl.offset(i as isize)).szShortName) as ::core::ffi::c_int,
+                ::core::mem::size_of::<[i8; 16]>() as ::core::ffi::c_int,
                 core::ptr::null::<CHAR>(),
                 core::ptr::null_mut::<BOOL>(),
             );
@@ -556,19 +557,19 @@ pub unsafe extern "system" fn mixerGetLineControlsA(hmix: HMIXEROBJ, lpmlcA: LPM
                 &raw mut (*mlcW.pamxctrl.offset(i as isize)).szName as *mut WCHAR as LPCWSTR,
                 -(1 as ::core::ffi::c_int),
                 &raw mut (*(*lpmlcA).pamxctrl.offset(i as isize)).szName as LPSTR,
-                ::core::mem::size_of_val(&(*(*lpmlcA).pamxctrl.offset(i as isize)).szName) as ::core::ffi::c_int,
+                ::core::mem::size_of::<[i8; 64]>() as ::core::ffi::c_int,
                 core::ptr::null::<CHAR>(),
                 core::ptr::null_mut::<BOOL>(),
             );
             memcpy(
                 &raw mut (*(*lpmlcA).pamxctrl.offset(i as isize)).Bounds as *mut ::core::ffi::c_void,
                 &raw mut (*mlcW.pamxctrl.offset(i as isize)).Bounds as *const ::core::ffi::c_void,
-                ::core::mem::size_of_val(&(*mlcW.pamxctrl.offset(i as isize)).Bounds) as size_t,
+                ::core::mem::size_of::<tagMIXERCONTROLW__bindgen_ty_1>() as size_t,
             );
             memcpy(
                 &raw mut (*(*lpmlcA).pamxctrl.offset(i as isize)).Metrics as *mut ::core::ffi::c_void,
                 &raw mut (*mlcW.pamxctrl.offset(i as isize)).Metrics as *const ::core::ffi::c_void,
-                ::core::mem::size_of_val(&(*mlcW.pamxctrl.offset(i as isize)).Metrics) as size_t,
+                ::core::mem::size_of::<tagMIXERCONTROLW__bindgen_ty_2>() as size_t,
             );
             i = i.wrapping_add(1);
         }

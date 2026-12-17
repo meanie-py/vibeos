@@ -5,10 +5,12 @@
 set(PCH_SKIP_SOURCE_C_ORACLE
     factory.c
     uuid.c
-    ${FLEX_xslpattern_scanner_OUTPUTS}
-    ${BISON_xslpattern_parser_OUTPUTS}
 )
 set(SOURCE_C_ORACLE
+    entity.c
+    notation.c
+    xmlregexp.c
+    xpath.c
     attribute.c
     bsc.c
     cdata.c
@@ -37,7 +39,6 @@ set(SOURCE_C_ORACLE
     text.c
     xdr.c
     xmldoc.c
-    xmlelem.c
     xmlparser.c
     xmlview.c
 )

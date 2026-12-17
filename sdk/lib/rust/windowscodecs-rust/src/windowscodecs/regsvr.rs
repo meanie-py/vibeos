@@ -135,7 +135,7 @@ static mut bmp_magic: [BYTE; 2] = [
     0x4d as ::core::ffi::c_int as BYTE,
 ];
 
-static mut bmp_formats: [*const GUID; 10] = unsafe {
+static mut bmp_formats: [*const GUID; 10] =
     [
         &raw const GUID_WICPixelFormat1bppIndexed,
         &raw const GUID_WICPixelFormat2bppIndexed,
@@ -147,10 +147,9 @@ static mut bmp_formats: [*const GUID; 10] = unsafe {
         &raw const GUID_WICPixelFormat32bppBGR,
         &raw const GUID_WICPixelFormat32bppBGRA,
         ::core::ptr::null::<GUID>(),
-    ]
-};
+    ];
 
-static mut bmp_patterns: [decoder_pattern; 2] = unsafe {
+static mut bmp_patterns: [decoder_pattern; 2] =
     [
         decoder_pattern {
             length: 2 as DWORD,
@@ -166,20 +165,18 @@ static mut bmp_patterns: [decoder_pattern; 2] = unsafe {
             mask: ::core::ptr::null::<BYTE>(),
             endofstream: 0,
         },
-    ]
-};
+    ];
 
 static mut dds_magic: [BYTE; 5] =
     unsafe { ::core::mem::transmute::<[u8; 5], [BYTE; 5]>(*b"DDS \0") };
 
-static mut dds_formats: [*const GUID; 2] = unsafe {
+static mut dds_formats: [*const GUID; 2] =
     [
         &raw const GUID_WICPixelFormat32bppBGRA,
         ::core::ptr::null::<GUID>(),
-    ]
-};
+    ];
 
-static mut dds_patterns: [decoder_pattern; 2] = unsafe {
+static mut dds_patterns: [decoder_pattern; 2] =
     [
         decoder_pattern {
             length: 4 as DWORD,
@@ -195,8 +192,7 @@ static mut dds_patterns: [decoder_pattern; 2] = unsafe {
             mask: ::core::ptr::null::<BYTE>(),
             endofstream: 0,
         },
-    ]
-};
+    ];
 
 static mut gif87a_magic: [BYTE; 6] =
     unsafe { ::core::mem::transmute::<[u8; 6], [BYTE; 6]>(*b"GIF87a") };
@@ -204,14 +200,13 @@ static mut gif87a_magic: [BYTE; 6] =
 static mut gif89a_magic: [BYTE; 6] =
     unsafe { ::core::mem::transmute::<[u8; 6], [BYTE; 6]>(*b"GIF89a") };
 
-static mut gif_formats: [*const GUID; 2] = unsafe {
+static mut gif_formats: [*const GUID; 2] =
     [
         &raw const GUID_WICPixelFormat8bppIndexed,
         ::core::ptr::null::<GUID>(),
-    ]
-};
+    ];
 
-static mut gif_patterns: [decoder_pattern; 3] = unsafe {
+static mut gif_patterns: [decoder_pattern; 3] =
     [
         decoder_pattern {
             length: 6 as DWORD,
@@ -234,8 +229,7 @@ static mut gif_patterns: [decoder_pattern; 3] = unsafe {
             mask: ::core::ptr::null::<BYTE>(),
             endofstream: 0,
         },
-    ]
-};
+    ];
 
 static mut ico_magic: [BYTE; 4] = [
     0 as ::core::ffi::c_int as BYTE,
@@ -244,14 +238,13 @@ static mut ico_magic: [BYTE; 4] = [
     0 as ::core::ffi::c_int as BYTE,
 ];
 
-static mut ico_formats: [*const GUID; 2] = unsafe {
+static mut ico_formats: [*const GUID; 2] =
     [
         &raw const GUID_WICPixelFormat32bppBGRA,
         ::core::ptr::null::<GUID>(),
-    ]
-};
+    ];
 
-static mut ico_patterns: [decoder_pattern; 2] = unsafe {
+static mut ico_patterns: [decoder_pattern; 2] =
     [
         decoder_pattern {
             length: 4 as DWORD,
@@ -267,24 +260,22 @@ static mut ico_patterns: [decoder_pattern; 2] = unsafe {
             mask: ::core::ptr::null::<BYTE>(),
             endofstream: 0,
         },
-    ]
-};
+    ];
 
 static mut jpeg_magic: [BYTE; 2] = [
     0xff as ::core::ffi::c_int as BYTE,
     0xd8 as ::core::ffi::c_int as BYTE,
 ];
 
-static mut jpeg_formats: [*const GUID; 4] = unsafe {
+static mut jpeg_formats: [*const GUID; 4] =
     [
         &raw const GUID_WICPixelFormat24bppBGR,
         &raw const GUID_WICPixelFormat32bppCMYK,
         &raw const GUID_WICPixelFormat8bppGray,
         ::core::ptr::null::<GUID>(),
-    ]
-};
+    ];
 
-static mut jpeg_patterns: [decoder_pattern; 2] = unsafe {
+static mut jpeg_patterns: [decoder_pattern; 2] =
     [
         decoder_pattern {
             length: 2 as DWORD,
@@ -300,8 +291,7 @@ static mut jpeg_patterns: [decoder_pattern; 2] = unsafe {
             mask: ::core::ptr::null::<BYTE>(),
             endofstream: 0,
         },
-    ]
-};
+    ];
 
 static mut wmp_magic_v0: [BYTE; 4] = [
     0x49 as ::core::ffi::c_int as BYTE,
@@ -317,7 +307,7 @@ static mut wmp_magic_v1: [BYTE; 4] = [
     0x1 as ::core::ffi::c_int as BYTE,
 ];
 
-static mut wmp_formats: [*const GUID; 30] = unsafe {
+static mut wmp_formats: [*const GUID; 30] =
     [
         &raw const GUID_WICPixelFormat128bppRGBAFixedPoint,
         &raw const GUID_WICPixelFormat128bppRGBAFloat,
@@ -349,10 +339,9 @@ static mut wmp_formats: [*const GUID; 30] = unsafe {
         &raw const GUID_WICPixelFormat96bppRGBFixedPoint,
         &raw const GUID_WICPixelFormatBlackWhite,
         ::core::ptr::null::<GUID>(),
-    ]
-};
+    ];
 
-static mut wmp_patterns: [decoder_pattern; 3] = unsafe {
+static mut wmp_patterns: [decoder_pattern; 3] =
     [
         decoder_pattern {
             length: 4 as DWORD,
@@ -375,8 +364,7 @@ static mut wmp_patterns: [decoder_pattern; 3] = unsafe {
             mask: ::core::ptr::null::<BYTE>(),
             endofstream: 0,
         },
-    ]
-};
+    ];
 
 static mut png_magic: [BYTE; 8] = [
     137 as ::core::ffi::c_int as BYTE,
@@ -389,7 +377,7 @@ static mut png_magic: [BYTE; 8] = [
     10 as ::core::ffi::c_int as BYTE,
 ];
 
-static mut png_formats: [*const GUID; 14] = unsafe {
+static mut png_formats: [*const GUID; 14] =
     [
         &raw const GUID_WICPixelFormatBlackWhite,
         &raw const GUID_WICPixelFormat2bppGray,
@@ -405,10 +393,9 @@ static mut png_formats: [*const GUID; 14] = unsafe {
         &raw const GUID_WICPixelFormat24bppBGR,
         &raw const GUID_WICPixelFormat48bppRGB,
         ::core::ptr::null::<GUID>(),
-    ]
-};
+    ];
 
-static mut png_patterns: [decoder_pattern; 2] = unsafe {
+static mut png_patterns: [decoder_pattern; 2] =
     [
         decoder_pattern {
             length: 8 as DWORD,
@@ -424,8 +411,7 @@ static mut png_patterns: [decoder_pattern; 2] = unsafe {
             mask: ::core::ptr::null::<BYTE>(),
             endofstream: 0,
         },
-    ]
-};
+    ];
 
 static mut tiff_magic_le: [BYTE; 4] = [
     0x49 as ::core::ffi::c_int as BYTE,
@@ -441,7 +427,7 @@ static mut tiff_magic_be: [BYTE; 4] = [
     42 as ::core::ffi::c_int as BYTE,
 ];
 
-static mut tiff_decode_formats: [*const GUID; 22] = unsafe {
+static mut tiff_decode_formats: [*const GUID; 22] =
     [
         &raw const GUID_WICPixelFormatBlackWhite,
         &raw const GUID_WICPixelFormat4bppGray,
@@ -465,10 +451,9 @@ static mut tiff_decode_formats: [*const GUID; 22] = unsafe {
         &raw const GUID_WICPixelFormat128bppRGBAFloat,
         &raw const GUID_WICPixelFormat128bppPRGBAFloat,
         ::core::ptr::null::<GUID>(),
-    ]
-};
+    ];
 
-static mut tiff_patterns: [decoder_pattern; 3] = unsafe {
+static mut tiff_patterns: [decoder_pattern; 3] =
     [
         decoder_pattern {
             length: 4 as DWORD,
@@ -491,8 +476,7 @@ static mut tiff_patterns: [decoder_pattern; 3] = unsafe {
             mask: ::core::ptr::null::<BYTE>(),
             endofstream: 0,
         },
-    ]
-};
+    ];
 
 static mut tga_footer_magic: [BYTE; 18] =
     unsafe { ::core::mem::transmute::<[u8; 18], [BYTE; 18]>(*b"TRUEVISION-XFILE.\0") };
@@ -623,7 +607,7 @@ static mut tga_grayscale_mask: [BYTE; 18] = [
     0xcf as ::core::ffi::c_int as BYTE,
 ];
 
-static mut tga_formats: [*const GUID; 8] = unsafe {
+static mut tga_formats: [*const GUID; 8] =
     [
         &raw const GUID_WICPixelFormat8bppGray,
         &raw const GUID_WICPixelFormat8bppIndexed,
@@ -633,10 +617,9 @@ static mut tga_formats: [*const GUID; 8] = unsafe {
         &raw const GUID_WICPixelFormat32bppBGRA,
         &raw const GUID_WICPixelFormat32bppPBGRA,
         ::core::ptr::null::<GUID>(),
-    ]
-};
+    ];
 
-static mut tga_patterns: [decoder_pattern; 5] = unsafe {
+static mut tga_patterns: [decoder_pattern; 5] =
     [
         decoder_pattern {
             length: 18 as DWORD,
@@ -673,10 +656,9 @@ static mut tga_patterns: [decoder_pattern; 5] = unsafe {
             mask: ::core::ptr::null::<BYTE>(),
             endofstream: 0,
         },
-    ]
-};
+    ];
 
-static mut decoder_list: [regsvr_decoder; 10] = unsafe {
+static mut decoder_list: [regsvr_decoder; 10] =
     [
         regsvr_decoder {
             clsid: &raw const CLSID_WICBmpDecoder,
@@ -798,10 +780,9 @@ static mut decoder_list: [regsvr_decoder; 10] = unsafe {
             formats: ::core::ptr::null::<*const GUID>(),
             patterns: ::core::ptr::null::<decoder_pattern>(),
         },
-    ]
-};
+    ];
 
-static mut bmp_encode_formats: [*const GUID; 9] = unsafe {
+static mut bmp_encode_formats: [*const GUID; 9] =
     [
         &raw const GUID_WICPixelFormat16bppBGR555,
         &raw const GUID_WICPixelFormat16bppBGR565,
@@ -812,10 +793,9 @@ static mut bmp_encode_formats: [*const GUID; 9] = unsafe {
         &raw const GUID_WICPixelFormat4bppIndexed,
         &raw const GUID_WICPixelFormat8bppIndexed,
         ::core::ptr::null::<GUID>(),
-    ]
-};
+    ];
 
-static mut png_encode_formats: [*const GUID; 15] = unsafe {
+static mut png_encode_formats: [*const GUID; 15] =
     [
         &raw const GUID_WICPixelFormat24bppBGR,
         &raw const GUID_WICPixelFormatBlackWhite,
@@ -832,10 +812,9 @@ static mut png_encode_formats: [*const GUID; 15] = unsafe {
         &raw const GUID_WICPixelFormat4bppIndexed,
         &raw const GUID_WICPixelFormat8bppIndexed,
         ::core::ptr::null::<GUID>(),
-    ]
-};
+    ];
 
-static mut tiff_encode_formats: [*const GUID; 13] = unsafe {
+static mut tiff_encode_formats: [*const GUID; 13] =
     [
         &raw const GUID_WICPixelFormatBlackWhite,
         &raw const GUID_WICPixelFormat4bppGray,
@@ -850,10 +829,9 @@ static mut tiff_encode_formats: [*const GUID; 13] = unsafe {
         &raw const GUID_WICPixelFormat64bppRGBA,
         &raw const GUID_WICPixelFormat64bppPRGBA,
         ::core::ptr::null::<GUID>(),
-    ]
-};
+    ];
 
-static mut encoder_list: [regsvr_encoder; 6] = unsafe {
+static mut encoder_list: [regsvr_encoder; 6] =
     [
         regsvr_encoder {
             clsid: &raw const CLSID_WICBmpEncoder,
@@ -921,10 +899,9 @@ static mut encoder_list: [regsvr_encoder; 6] = unsafe {
             extensions: ::core::ptr::null::<CHAR>(),
             formats: ::core::ptr::null::<*const GUID>(),
         },
-    ]
-};
+    ];
 
-static mut converter_formats: [*const GUID; 25] = unsafe {
+static mut converter_formats: [*const GUID; 25] =
     [
         &raw const GUID_WICPixelFormat1bppIndexed,
         &raw const GUID_WICPixelFormat2bppIndexed,
@@ -951,10 +928,9 @@ static mut converter_formats: [*const GUID; 25] = unsafe {
         &raw const GUID_WICPixelFormat64bppRGBA,
         &raw const GUID_WICPixelFormat32bppCMYK,
         ::core::ptr::null::<GUID>(),
-    ]
-};
+    ];
 
-static mut converter_list: [regsvr_converter; 2] = unsafe {
+static mut converter_list: [regsvr_converter; 2] =
     [
         regsvr_converter {
             clsid: &raw const CLSID_WICDefaultFormatConverter,
@@ -972,14 +948,13 @@ static mut converter_list: [regsvr_converter; 2] = unsafe {
             vendor: ::core::ptr::null::<GUID>(),
             formats: ::core::ptr::null::<*const GUID>(),
         },
-    ]
-};
+    ];
 
 static mut no_magic: [BYTE; 1] = [0 as ::core::ffi::c_int as BYTE];
 
 static mut no_mask: [BYTE; 1] = [0 as ::core::ffi::c_int as BYTE];
 
-static mut ifd_metadata_pattern: [metadata_pattern; 2] = unsafe {
+static mut ifd_metadata_pattern: [metadata_pattern; 2] =
     [
         metadata_pattern {
             position: 0 as DWORD,
@@ -995,10 +970,9 @@ static mut ifd_metadata_pattern: [metadata_pattern; 2] = unsafe {
             mask: ::core::ptr::null::<BYTE>(),
             data_offset: 0,
         },
-    ]
-};
+    ];
 
-static mut ifd_containers: [reader_containers; 2] = unsafe {
+static mut ifd_containers: [reader_containers; 2] =
     [
         reader_containers {
             format: &raw const GUID_ContainerFormatTiff,
@@ -1008,12 +982,11 @@ static mut ifd_containers: [reader_containers; 2] = unsafe {
             format: ::core::ptr::null::<GUID>(),
             patterns: ::core::ptr::null::<metadata_pattern>(),
         },
-    ]
-};
+    ];
 
 static mut tEXt: [BYTE; 5] = unsafe { ::core::mem::transmute::<[u8; 5], [BYTE; 5]>(*b"tEXt\0") };
 
-static mut pngtext_metadata_pattern: [metadata_pattern; 2] = unsafe {
+static mut pngtext_metadata_pattern: [metadata_pattern; 2] =
     [
         metadata_pattern {
             position: 4 as DWORD,
@@ -1029,10 +1002,9 @@ static mut pngtext_metadata_pattern: [metadata_pattern; 2] = unsafe {
             mask: ::core::ptr::null::<BYTE>(),
             data_offset: 0,
         },
-    ]
-};
+    ];
 
-static mut pngtext_containers: [reader_containers; 2] = unsafe {
+static mut pngtext_containers: [reader_containers; 2] =
     [
         reader_containers {
             format: &raw const GUID_ContainerFormatPng,
@@ -1042,12 +1014,11 @@ static mut pngtext_containers: [reader_containers; 2] = unsafe {
             format: ::core::ptr::null::<GUID>(),
             patterns: ::core::ptr::null::<metadata_pattern>(),
         },
-    ]
-};
+    ];
 
 static mut gAMA: [BYTE; 5] = unsafe { ::core::mem::transmute::<[u8; 5], [BYTE; 5]>(*b"gAMA\0") };
 
-static mut pnggama_metadata_pattern: [metadata_pattern; 2] = unsafe {
+static mut pnggama_metadata_pattern: [metadata_pattern; 2] =
     [
         metadata_pattern {
             position: 4 as DWORD,
@@ -1063,10 +1034,9 @@ static mut pnggama_metadata_pattern: [metadata_pattern; 2] = unsafe {
             mask: ::core::ptr::null::<BYTE>(),
             data_offset: 0,
         },
-    ]
-};
+    ];
 
-static mut pnggama_containers: [reader_containers; 2] = unsafe {
+static mut pnggama_containers: [reader_containers; 2] =
     [
         reader_containers {
             format: &raw const GUID_ContainerFormatPng,
@@ -1076,12 +1046,11 @@ static mut pnggama_containers: [reader_containers; 2] = unsafe {
             format: ::core::ptr::null::<GUID>(),
             patterns: ::core::ptr::null::<metadata_pattern>(),
         },
-    ]
-};
+    ];
 
 static mut cHRM: [BYTE; 5] = unsafe { ::core::mem::transmute::<[u8; 5], [BYTE; 5]>(*b"cHRM\0") };
 
-static mut pngchrm_metadata_pattern: [metadata_pattern; 2] = unsafe {
+static mut pngchrm_metadata_pattern: [metadata_pattern; 2] =
     [
         metadata_pattern {
             position: 4 as DWORD,
@@ -1097,10 +1066,9 @@ static mut pngchrm_metadata_pattern: [metadata_pattern; 2] = unsafe {
             mask: ::core::ptr::null::<BYTE>(),
             data_offset: 0,
         },
-    ]
-};
+    ];
 
-static mut pngchrm_containers: [reader_containers; 2] = unsafe {
+static mut pngchrm_containers: [reader_containers; 2] =
     [
         reader_containers {
             format: &raw const GUID_ContainerFormatPng,
@@ -1110,12 +1078,11 @@ static mut pngchrm_containers: [reader_containers; 2] = unsafe {
             format: ::core::ptr::null::<GUID>(),
             patterns: ::core::ptr::null::<metadata_pattern>(),
         },
-    ]
-};
+    ];
 
 static mut hIST: [BYTE; 5] = unsafe { ::core::mem::transmute::<[u8; 5], [BYTE; 5]>(*b"hIST\0") };
 
-static mut pnghist_metadata_pattern: [metadata_pattern; 2] = unsafe {
+static mut pnghist_metadata_pattern: [metadata_pattern; 2] =
     [
         metadata_pattern {
             position: 4 as DWORD,
@@ -1131,10 +1098,9 @@ static mut pnghist_metadata_pattern: [metadata_pattern; 2] = unsafe {
             mask: ::core::ptr::null::<BYTE>(),
             data_offset: 0,
         },
-    ]
-};
+    ];
 
-static mut pnghist_containers: [reader_containers; 2] = unsafe {
+static mut pnghist_containers: [reader_containers; 2] =
     [
         reader_containers {
             format: &raw const GUID_ContainerFormatPng,
@@ -1144,12 +1110,11 @@ static mut pnghist_containers: [reader_containers; 2] = unsafe {
             format: ::core::ptr::null::<GUID>(),
             patterns: ::core::ptr::null::<metadata_pattern>(),
         },
-    ]
-};
+    ];
 
 static mut tIME: [BYTE; 5] = unsafe { ::core::mem::transmute::<[u8; 5], [BYTE; 5]>(*b"tIME\0") };
 
-static mut pngtime_metadata_pattern: [metadata_pattern; 2] = unsafe {
+static mut pngtime_metadata_pattern: [metadata_pattern; 2] =
     [
         metadata_pattern {
             position: 4 as DWORD,
@@ -1165,10 +1130,9 @@ static mut pngtime_metadata_pattern: [metadata_pattern; 2] = unsafe {
             mask: ::core::ptr::null::<BYTE>(),
             data_offset: 0,
         },
-    ]
-};
+    ];
 
-static mut pngtime_containers: [reader_containers; 2] = unsafe {
+static mut pngtime_containers: [reader_containers; 2] =
     [
         reader_containers {
             format: &raw const GUID_ContainerFormatPng,
@@ -1178,10 +1142,9 @@ static mut pngtime_containers: [reader_containers; 2] = unsafe {
             format: ::core::ptr::null::<GUID>(),
             patterns: ::core::ptr::null::<metadata_pattern>(),
         },
-    ]
-};
+    ];
 
-static mut lsd_metadata_patterns: [metadata_pattern; 3] = unsafe {
+static mut lsd_metadata_patterns: [metadata_pattern; 3] =
     [
         metadata_pattern {
             position: 0 as DWORD,
@@ -1204,10 +1167,9 @@ static mut lsd_metadata_patterns: [metadata_pattern; 3] = unsafe {
             mask: ::core::ptr::null::<BYTE>(),
             data_offset: 0,
         },
-    ]
-};
+    ];
 
-static mut lsd_containers: [reader_containers; 2] = unsafe {
+static mut lsd_containers: [reader_containers; 2] =
     [
         reader_containers {
             format: &raw const GUID_ContainerFormatGif,
@@ -1217,12 +1179,11 @@ static mut lsd_containers: [reader_containers; 2] = unsafe {
             format: ::core::ptr::null::<GUID>(),
             patterns: ::core::ptr::null::<metadata_pattern>(),
         },
-    ]
-};
+    ];
 
 static mut imd_magic: [BYTE; 1] = [0x2c as ::core::ffi::c_int as BYTE];
 
-static mut imd_metadata_pattern: [metadata_pattern; 2] = unsafe {
+static mut imd_metadata_pattern: [metadata_pattern; 2] =
     [
         metadata_pattern {
             position: 0 as DWORD,
@@ -1238,10 +1199,9 @@ static mut imd_metadata_pattern: [metadata_pattern; 2] = unsafe {
             mask: ::core::ptr::null::<BYTE>(),
             data_offset: 0,
         },
-    ]
-};
+    ];
 
-static mut imd_containers: [reader_containers; 2] = unsafe {
+static mut imd_containers: [reader_containers; 2] =
     [
         reader_containers {
             format: &raw const GUID_ContainerFormatGif,
@@ -1251,8 +1211,7 @@ static mut imd_containers: [reader_containers; 2] = unsafe {
             format: ::core::ptr::null::<GUID>(),
             patterns: ::core::ptr::null::<metadata_pattern>(),
         },
-    ]
-};
+    ];
 
 static mut gce_magic: [BYTE; 3] = [
     0x21 as ::core::ffi::c_int as BYTE,
@@ -1260,7 +1219,7 @@ static mut gce_magic: [BYTE; 3] = [
     0x4 as ::core::ffi::c_int as BYTE,
 ];
 
-static mut gce_metadata_pattern: [metadata_pattern; 2] = unsafe {
+static mut gce_metadata_pattern: [metadata_pattern; 2] =
     [
         metadata_pattern {
             position: 0 as DWORD,
@@ -1276,10 +1235,9 @@ static mut gce_metadata_pattern: [metadata_pattern; 2] = unsafe {
             mask: ::core::ptr::null::<BYTE>(),
             data_offset: 0,
         },
-    ]
-};
+    ];
 
-static mut gce_containers: [reader_containers; 2] = unsafe {
+static mut gce_containers: [reader_containers; 2] =
     [
         reader_containers {
             format: &raw const GUID_ContainerFormatGif,
@@ -1289,8 +1247,7 @@ static mut gce_containers: [reader_containers; 2] = unsafe {
             format: ::core::ptr::null::<GUID>(),
             patterns: ::core::ptr::null::<metadata_pattern>(),
         },
-    ]
-};
+    ];
 
 static mut ape_magic: [BYTE; 3] = [
     0x21 as ::core::ffi::c_int as BYTE,
@@ -1298,7 +1255,7 @@ static mut ape_magic: [BYTE; 3] = [
     0xb as ::core::ffi::c_int as BYTE,
 ];
 
-static mut ape_metadata_pattern: [metadata_pattern; 2] = unsafe {
+static mut ape_metadata_pattern: [metadata_pattern; 2] =
     [
         metadata_pattern {
             position: 0 as DWORD,
@@ -1314,10 +1271,9 @@ static mut ape_metadata_pattern: [metadata_pattern; 2] = unsafe {
             mask: ::core::ptr::null::<BYTE>(),
             data_offset: 0,
         },
-    ]
-};
+    ];
 
-static mut ape_containers: [reader_containers; 2] = unsafe {
+static mut ape_containers: [reader_containers; 2] =
     [
         reader_containers {
             format: &raw const GUID_ContainerFormatGif,
@@ -1327,15 +1283,14 @@ static mut ape_containers: [reader_containers; 2] = unsafe {
             format: ::core::ptr::null::<GUID>(),
             patterns: ::core::ptr::null::<metadata_pattern>(),
         },
-    ]
-};
+    ];
 
 static mut gif_comment_magic: [BYTE; 2] = [
     0x21 as ::core::ffi::c_int as BYTE,
     0xfe as ::core::ffi::c_int as BYTE,
 ];
 
-static mut gif_comment_metadata_pattern: [metadata_pattern; 2] = unsafe {
+static mut gif_comment_metadata_pattern: [metadata_pattern; 2] =
     [
         metadata_pattern {
             position: 0 as DWORD,
@@ -1351,10 +1306,9 @@ static mut gif_comment_metadata_pattern: [metadata_pattern; 2] = unsafe {
             mask: ::core::ptr::null::<BYTE>(),
             data_offset: 0,
         },
-    ]
-};
+    ];
 
-static mut gif_comment_containers: [reader_containers; 2] = unsafe {
+static mut gif_comment_containers: [reader_containers; 2] =
     [
         reader_containers {
             format: &raw const GUID_ContainerFormatGif,
@@ -1364,10 +1318,9 @@ static mut gif_comment_containers: [reader_containers; 2] = unsafe {
             format: ::core::ptr::null::<GUID>(),
             patterns: ::core::ptr::null::<metadata_pattern>(),
         },
-    ]
-};
+    ];
 
-static mut metadatareader_list: [regsvr_metadatareader; 13] = unsafe {
+static mut metadatareader_list: [regsvr_metadatareader; 13] =
     [
         regsvr_metadatareader {
             clsid: &raw const CLSID_WICUnknownMetadataReader,
@@ -1538,8 +1491,7 @@ static mut metadatareader_list: [regsvr_metadatareader; 13] = unsafe {
             requires_fixedsize: 0,
             containers: ::core::ptr::null::<reader_containers>(),
         },
-    ]
-};
+    ];
 
 static mut channel_mask_1bit: [BYTE; 1] = [0x1 as ::core::ffi::c_int as BYTE];
 
@@ -1782,70 +1734,64 @@ static mut channel_mask_BGR565_3: [BYTE; 2] = [
 ];
 
 static mut channel_masks_1bit: [*const BYTE; 1] =
-    unsafe { [&raw const channel_mask_1bit as *const BYTE] };
+    [&raw const channel_mask_1bit as *const BYTE];
 
 static mut channel_masks_2bit: [*const BYTE; 1] =
-    unsafe { [&raw const channel_mask_2bit as *const BYTE] };
+    [&raw const channel_mask_2bit as *const BYTE];
 
 static mut channel_masks_4bit: [*const BYTE; 1] =
-    unsafe { [&raw const channel_mask_4bit as *const BYTE] };
+    [&raw const channel_mask_4bit as *const BYTE];
 
-static mut channel_masks_8bit: [*const BYTE; 4] = unsafe {
+static mut channel_masks_8bit: [*const BYTE; 4] =
     [
         &raw const channel_mask_8bit as *const BYTE,
         &raw const channel_mask_8bit2 as *const BYTE,
         &raw const channel_mask_8bit3 as *const BYTE,
         &raw const channel_mask_8bit4 as *const BYTE,
-    ]
-};
+    ];
 
-static mut channel_masks_16bit: [*const BYTE; 4] = unsafe {
+static mut channel_masks_16bit: [*const BYTE; 4] =
     [
         &raw const channel_mask_16bit as *const BYTE,
         &raw const channel_mask_16bit2 as *const BYTE,
         &raw const channel_mask_16bit3 as *const BYTE,
         &raw const channel_mask_16bit4 as *const BYTE,
-    ]
-};
+    ];
 
 static mut channel_masks_32bit: [*const BYTE; 1] =
-    unsafe { [&raw const channel_mask_32bit as *const BYTE] };
+    [&raw const channel_mask_32bit as *const BYTE];
 
-static mut channel_masks_96bit: [*const BYTE; 3] = unsafe {
+static mut channel_masks_96bit: [*const BYTE; 3] =
     [
         &raw const channel_mask_96bit1 as *const BYTE,
         &raw const channel_mask_96bit2 as *const BYTE,
         &raw const channel_mask_96bit3 as *const BYTE,
-    ]
-};
+    ];
 
-static mut channel_masks_128bit: [*const BYTE; 4] = unsafe {
+static mut channel_masks_128bit: [*const BYTE; 4] =
     [
         &raw const channel_mask_128bit1 as *const BYTE,
         &raw const channel_mask_128bit2 as *const BYTE,
         &raw const channel_mask_128bit3 as *const BYTE,
         &raw const channel_mask_128bit4 as *const BYTE,
-    ]
-};
+    ];
 
-static mut channel_masks_BGRA5551: [*const BYTE; 4] = unsafe {
+static mut channel_masks_BGRA5551: [*const BYTE; 4] =
     [
         &raw const channel_mask_5bit as *const BYTE,
         &raw const channel_mask_5bit2 as *const BYTE,
         &raw const channel_mask_5bit3 as *const BYTE,
         &raw const channel_mask_5bit4 as *const BYTE,
-    ]
-};
+    ];
 
-static mut channel_masks_BGR565: [*const BYTE; 3] = unsafe {
+static mut channel_masks_BGR565: [*const BYTE; 3] =
     [
         &raw const channel_mask_5bit as *const BYTE,
         &raw const channel_mask_BGR565_2 as *const BYTE,
         &raw const channel_mask_BGR565_3 as *const BYTE,
-    ]
-};
+    ];
 
-static mut pixelformat_list: [regsvr_pixelformat; 30] = unsafe {
+static mut pixelformat_list: [regsvr_pixelformat; 30] =
     [
         regsvr_pixelformat {
             clsid: &raw const GUID_WICPixelFormat1bppIndexed,
@@ -2207,10 +2153,9 @@ static mut pixelformat_list: [regsvr_pixelformat; 30] = unsafe {
             numericrepresentation: WICPixelFormatNumericRepresentationUnspecified,
             supportsalpha: 0,
         },
-    ]
-};
+    ];
 
-static mut category_list: [regsvr_category; 6] = unsafe {
+static mut category_list: [regsvr_category; 6] =
     [
         regsvr_category {
             clsid: &raw const CATID_WICBitmapDecoders,
@@ -2230,8 +2175,7 @@ static mut category_list: [regsvr_category; 6] = unsafe {
         regsvr_category {
             clsid: ::core::ptr::null::<CLSID>(),
         },
-    ]
-};
+    ];
 
 #[repr(C)]
 #[allow(non_camel_case_types)]

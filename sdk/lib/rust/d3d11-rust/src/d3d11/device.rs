@@ -22,16 +22,15 @@ pub struct C2RustUnnamed_40 {
 }
 
 #[no_mangle]
-pub static mut d3d_null_wined3d_parent_ops: wined3d_parent_ops = unsafe {
+pub static mut d3d_null_wined3d_parent_ops: wined3d_parent_ops =
     wined3d_parent_ops {
         wined3d_object_destroyed: Some(
             d3d_null_wined3d_object_destroyed
                 as unsafe extern "system" fn(*mut ::core::ffi::c_void) -> (),
         ),
-    }
-};
+    };
 
-static mut d3d_wined3d_device_parent_ops: wined3d_device_parent_ops = unsafe {
+static mut d3d_wined3d_device_parent_ops: wined3d_device_parent_ops =
     wined3d_device_parent_ops {
         wined3d_device_created: Some(
             device_parent_wined3d_device_created
@@ -54,8 +53,7 @@ static mut d3d_wined3d_device_parent_ops: wined3d_device_parent_ops = unsafe {
                     *mut *const wined3d_parent_ops,
                 ) -> HRESULT,
         ),
-    }
-};
+    };
 unsafe extern "C" fn d3d_array_reserve(elements: *mut *mut core::ffi::c_void, capacity: *mut SIZE_T, count: SIZE_T, size: SIZE_T) -> BOOL {
     let mut max_capacity: SIZE_T;
     let mut new_capacity: SIZE_T;
@@ -7781,7 +7779,7 @@ pub static d3d11_command_list_vtbl: ID3D11CommandListVtbl = ID3D11CommandListVtb
     GetContextFlags: Some(d3d11_command_list_GetContextFlags),
 };
 
-static mut d3d11_device_context_vtbl: ID3D11DeviceContext4Vtbl = unsafe {
+static mut d3d11_device_context_vtbl: ID3D11DeviceContext4Vtbl =
     ID3D11DeviceContext4Vtbl {
         QueryInterface: Some(
             d3d11_device_context_QueryInterface
@@ -9023,8 +9021,7 @@ static mut d3d11_device_context_vtbl: ID3D11DeviceContext4Vtbl = unsafe {
                     UINT64,
                 ) -> HRESULT,
         ),
-    }
-};
+    };
 
 /// device.c:3584 `static const ID3D11VideoContextVtbl d3d11_video_context_vtbl`  (slot order: rust:types_amd64.rs)
 pub static d3d11_video_context_vtbl: ID3D11VideoContextVtbl = ID3D11VideoContextVtbl {
@@ -9117,7 +9114,7 @@ pub static d3d11_user_defined_annotation_vtbl: ID3DUserDefinedAnnotationVtbl = I
     GetStatus: Some(d3d11_user_defined_annotation_GetStatus),
 };
 
-static mut d3d11_device_vtbl: ID3D11Device5Vtbl = unsafe {
+static mut d3d11_device_vtbl: ID3D11Device5Vtbl =
     ID3D11Device5Vtbl {
         QueryInterface: Some(
             d3d11_device_QueryInterface
@@ -9675,8 +9672,7 @@ static mut d3d11_device_vtbl: ID3D11Device5Vtbl = unsafe {
                     *mut *mut ::core::ffi::c_void,
                 ) -> HRESULT,
         ),
-    }
-};
+    };
 
 /// device.c:7138 `static const ID3D10Device1Vtbl d3d10_device1_vtbl`  (slot order: rust:types_amd64.rs)
 pub static d3d10_device1_vtbl: ID3D10Device1Vtbl = ID3D10Device1Vtbl {

@@ -27,6 +27,7 @@ const STATUS_WAIT_1: NTSTATUS = 0x00000001;
 const STATUS_WAIT_2: NTSTATUS = 0x00000002;
 const STATUS_USER_APC: NTSTATUS = 0x000000C0;
 use core::ffi::c_void;
+use crate::rect::RECTL_vSetRect;
 const STATUS_ACCESS_VIOLATION: i32 = 0xC0000005_u32 as i32;
 
 // --- NTAPI/stdcall (`_Name@N`) eng exports. extern "system" = stdcall i386. ---
@@ -121,13 +122,6 @@ unsafe fn UserHMGetHandle<T>(obj: *mut T) -> HWND {
 #[inline(always)]
 unsafe fn RECTL_bPointInRect(prcl: *const RECTL, x: LONG, y: LONG) -> BOOLEAN {
     (x >= (*prcl).left && x < (*prcl).right && y >= (*prcl).top && y < (*prcl).bottom) as BOOLEAN
-}
-#[inline(always)]
-unsafe fn RECTL_vSetRect(prcl: *mut RECTL, left: LONG, top: LONG, right: LONG, bottom: LONG) {
-    (*prcl).left = left;
-    (*prcl).top = top;
-    (*prcl).right = right;
-    (*prcl).bottom = bottom;
 }
 // HandleToLong(h) = (LONG)(LONG_PTR)h (basetsd.h).
 #[inline(always)]
@@ -1730,6 +1724,15 @@ unsafe fn co_MsqSendMessage_impl(
     HookMessage: INT,
     uResult: *mut ULONG_PTR,
 ) -> NTSTATUS {
+    // The wait can reenter user code. Keep only the raw output address and
+    // perform each write at its original point, including the timeout path.
+    let output = core::ptr::NonNull::new(uResult);
+    let write_result = |value: ULONG_PTR| {
+        if let Some(out) = output {
+            unsafe { out.as_ptr().write(value) };
+        }
+    };
+
     let pti: PTHREADINFO;
     let SaveMsg: PUSER_SENT_MESSAGE;
     let Message: PUSER_SENT_MESSAGE;
@@ -1747,9 +1750,7 @@ unsafe fn co_MsqSendMessage_impl(
             TRACE!(b"Send message from dying thread %u\n\0".as_ptr() as *const i8, Msg);
             co_MsqSendMessageAsync(ptirec, Wnd, Msg, wParam, lParam, None, 0, 0, HookMessage);
         }
-        if !uResult.is_null() {
-            *uResult = -1i64 as ULONG_PTR;
-        }
+        write_result(-1i64 as ULONG_PTR);
         TRACE!(
             b"MsqSM: Msg %u Current pti %lu or Rec pti %lu\n\0".as_ptr() as *const i8,
             Msg,
@@ -1761,9 +1762,7 @@ unsafe fn co_MsqSendMessage_impl(
 
     if IsThreadSuspended(ptirec) != 0 {
         ERR!("Sending to Suspended Thread Msg %lx\n", Msg);
-        if !uResult.is_null() {
-            *uResult = -1i64 as ULONG_PTR;
-        }
+        write_result(-1i64 as ULONG_PTR);
         return STATUS_UNSUCCESSFUL;
     }
 
@@ -1776,18 +1775,14 @@ unsafe fn co_MsqSendMessage_impl(
                     if (*gpsi).atomSysClass[ICLS_EDIT as usize] == (*(*pWnd).pcls).atomClassName
                         && (*pWnd).style & (ES_PASSWORD as u32) != 0
                     {
-                        if !uResult.is_null() {
-                            *uResult = -1i64 as ULONG_PTR;
-                        }
+                        write_result(-1i64 as ULONG_PTR);
                         ERR!("Running across the border without a passport!\n");
                         EngSetLastError(ERROR_ACCESS_DENIED);
                         return STATUS_UNSUCCESSFUL;
                     }
                 }
                 x if x == WM_NOTIFY => {
-                    if !uResult.is_null() {
-                        *uResult = -1i64 as ULONG_PTR;
-                    }
+                    write_result(-1i64 as ULONG_PTR);
                     ERR!("Running across the border without a passport!\n");
                     return STATUS_UNSUCCESSFUL;
                 }
@@ -1796,9 +1791,7 @@ unsafe fn co_MsqSendMessage_impl(
         }
 
         if Msg == WM_CREATE || Msg == WM_NCCREATE {
-            if !uResult.is_null() {
-                *uResult = -1i64 as ULONG_PTR;
-            }
+            write_result(-1i64 as ULONG_PTR);
             ERR!("Can not tell the other State we have Create!\n");
             return STATUS_UNSUCCESSFUL;
         }
@@ -1807,9 +1800,7 @@ unsafe fn co_MsqSendMessage_impl(
     Message = AllocateUserMessage(1);
     if Message.is_null() {
         ERR!("MsqSendMessage(): Not enough memory to allocate a message\n");
-        if !uResult.is_null() {
-            *uResult = -1i64 as ULONG_PTR;
-        }
+        write_result(-1i64 as ULONG_PTR);
         return STATUS_INSUFFICIENT_RESOURCES;
     }
 
@@ -2031,13 +2022,7 @@ unsafe fn co_MsqSendMessage_impl(
     );
 
     if WaitStatus != STATUS_TIMEOUT {
-        if !uResult.is_null() {
-            *uResult = if STATUS_WAIT_0 == WaitStatus {
-                Result as ULONG_PTR
-            } else {
-                0
-            };
-        }
+        write_result(if STATUS_WAIT_0 == WaitStatus { Result as ULONG_PTR } else { 0 });
     }
 
     WaitStatus
@@ -3078,7 +3063,7 @@ unsafe fn MsqInitializeMessageQueue_impl(
     RtlCopyMemory(
         (*MessageQueue).afKeyState.as_mut_ptr() as *mut _,
         (*(&raw const gafAsyncKeyState)).as_ptr() as *const _,
-        core::mem::size_of_val(&*(&raw const gafAsyncKeyState)) as _,
+        core::mem::size_of::<[u8; 64]>() as _,
     );
     (*MessageQueue).ptiMouse = pti;
     (*MessageQueue).ptiKeyboard = pti;

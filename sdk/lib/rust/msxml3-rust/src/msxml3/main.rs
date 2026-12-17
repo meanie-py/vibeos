@@ -478,7 +478,6 @@ pub unsafe extern "C" fn DOMDocument_version(v: MSXML_VERSION) -> *const CLSID {
 // The PE entry (DllMainCRTStartup) finds DllMain BY NAME. Without #[no_mangle] it bound the
 // CRT's default stub and none of this ran: no xmlInitParser, no input callbacks, no
 // schemasInit (datatypes_src stayed NULL: schema.rs's assert, Wine's schema tests).
-#[no_mangle]
 pub unsafe extern "system" fn DllMain(hInstDLL: HINSTANCE, fdwReason: DWORD, reserved: LPVOID) -> BOOL {
     MSXML_hInstance = hInstDLL;
 

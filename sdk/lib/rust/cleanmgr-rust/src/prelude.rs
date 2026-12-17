@@ -198,7 +198,7 @@ pub use crate::{ImageList_AddIcon, ListView_GetItemCount, ListView_InsertColumn,
 #[allow(unused_macros)]
 macro_rules! STATEIMAGETOINDEX {
     ($x:expr $(,)?) => {
-        ((($x) & LVIS_STATEIMAGEMASK) >> 12)
+        (::win32macros_rust::c_arith::c_shr((::win32macros_rust::c_arith::c_and(($x), LVIS_STATEIMAGEMASK)), 12i32))
     };
 }
 #[allow(unused_imports)]

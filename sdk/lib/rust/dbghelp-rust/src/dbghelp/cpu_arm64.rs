@@ -19,7 +19,7 @@ use core::ffi::c_void;
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
 #[no_mangle]
-pub static mut cpu_arm64: cpu = unsafe {
+pub static mut cpu_arm64: cpu =
     cpu {
         machine: IMAGE_FILE_MACHINE_ARM64 as DWORD,
         word_size: 8 as DWORD,
@@ -70,8 +70,7 @@ pub static mut cpu_arm64: cpu = unsafe {
                     ::core::ffi::c_uint,
                 ) -> BOOL,
         ),
-    }
-};
+    };
 
 pub const stm_start: i32 = 0;
 pub const stm_arm64: i32 = 1;
@@ -338,7 +337,7 @@ unsafe extern "C" fn arm64_fetch_context_reg(
             || regno == CV_ARM64_X0 + 27
             || regno == CV_ARM64_X0 + 28
         {
-            *size = ::core::mem::size_of_val(&(*ctx).__bindgen_anon_1.X[0 as usize]) as ::core::ffi::c_uint;
+            *size = ::core::mem::size_of::<u64>() as ::core::ffi::c_uint;
             return (&raw mut (*ctx).__bindgen_anon_1.X as *mut DWORD64).offset(
                 regno.wrapping_sub(CV_ARM64_X0 as ::core::ffi::c_uint) as isize,
             ) as *mut DWORD64 as *mut ::core::ffi::c_void;

@@ -5,6 +5,7 @@ use ntkrnl_sys::ddk::{PsGetCurrentProcessWin32Process, PsGetCurrentThreadWin32Th
 use ntkrnl_sys::ddk::ExFreePoolWithTag;
 use ntkrnl_sys::ob::ObDereferenceObject;
 use ntkrnl_sys::interlocked::{InterlockedIncrement, InterlockedDecrement};
+use crate::rect::RECTL_vSetRect;
 
 // USERTAG_WINDOWLIST pool tag = 'lwsU' (tags.h). C 4-char literal is big-endian;
 // the LE byte order is the literal reversed -> "Uswl".
@@ -174,13 +175,6 @@ unsafe fn UserDerefObjectCo<T>(obj: *mut T) {
 // ---- cross-file win32k symbols (decoration verified via llvm-nm in Phase 2) ----
 // FASTCALL (`@Name@N`) on i386, cdecl elsewhere.
 // RECTL_vSetRect (rect.h FORCEINLINE — no symbol) reimplemented inline.
-#[inline(always)]
-unsafe fn RECTL_vSetRect(prc: LPRECTL, left: i32, top: i32, right: i32, bottom: i32) {
-    (*prc).left = left;
-    (*prc).top = top;
-    (*prc).right = right;
-    (*prc).bottom = bottom;
-}
 
 // RtlEqualMemory(d, s, n) = !memcmp(d, s, n) (rtlfuncs.h macro — no symbol).
 #[inline(always)]

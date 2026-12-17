@@ -229,7 +229,6 @@ impl CImage {
         }
     
         let mut ret: *mut Gdiplus_ImageCodecInfo;
-        let _elem_size_probe = || core::mem::size_of_val(&*core::ptr::null::<Gdiplus_ImageCodecInfo>().add(0));
         ret = cpp_new_array::<Gdiplus_ImageCodecInfo>(
             (total_size as usize) / core::mem::size_of::<Gdiplus_ImageCodecInfo>(),
         );

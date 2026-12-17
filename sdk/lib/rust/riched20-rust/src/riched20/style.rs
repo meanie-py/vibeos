@@ -35,7 +35,7 @@ pub unsafe extern "C" fn cfany_to_cf2w(to: *mut CHARFORMAT2W, from: *const CHARF
         CopyMemory!(
             to as *mut core::ffi::c_void,
             f as *const core::ffi::c_void,
-            core::mem::size_of_val(&*f),
+            core::mem::size_of::<CHARFORMATW>(),
         );
         /* theoretically, we don't need to zero the remaining memory */
         ZeroMemory!(

@@ -140,7 +140,7 @@ pub use crate::{max, min};
 #[allow(unused_macros)]
 macro_rules! ASN_TAG_CONTEXT_SPECIFIC_N {
     ($n:expr $(,)?) => {
-        (ASN_TAG_CONTEXT_SPECIFIC | ($n))
+        (::win32macros_rust::c_arith::c_or(ASN_TAG_CONTEXT_SPECIFIC, ($n)))
     };
 }
 #[allow(unused_imports)]
@@ -149,7 +149,7 @@ pub(crate) use ASN_TAG_CONTEXT_SPECIFIC_N;
 #[allow(unused_macros)]
 macro_rules! ASN_TAG_OPTIONAL_N {
     ($n:expr $(,)?) => {
-        (ASN_TAG_OPTIONAL | ($n))
+        (::win32macros_rust::c_arith::c_or(ASN_TAG_OPTIONAL, ($n)))
     };
 }
 #[allow(unused_imports)]

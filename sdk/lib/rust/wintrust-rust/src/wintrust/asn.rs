@@ -886,12 +886,11 @@ unsafe extern "system" fn CRYPT_AsnEncodeAlgorithmIdWithNullParams(
 ) -> BOOL {
     let algo: *const CRYPT_ALGORITHM_IDENTIFIER = pvStructInfo as *const CRYPT_ALGORITHM_IDENTIFIER;
     static mut asn1Null: [BYTE; 2] = [ASN_NULL as BYTE, 0 as BYTE];
-    static mut nullBlob: CRYPT_DATA_BLOB = unsafe {
+    static mut nullBlob: CRYPT_DATA_BLOB =
         CRYPT_DATA_BLOB {
             cbData: core::mem::size_of::<[BYTE; 2]>() as DWORD,
             pbData: &raw const asn1Null as *const BYTE as *mut BYTE,
-        }
-    };
+        };
     let mut ret: BOOL;
     let mut items: [AsnEncodeSequenceItem; 2 as usize] = [
         AsnEncodeSequenceItem {
@@ -1678,7 +1677,7 @@ unsafe extern "C" fn CRYPT_GetLen(mut pbEncoded: *const BYTE, cbEncoded: DWORD, 
         SetLastError(CRYPT_E_ASN1_CORRUPT as DWORD);
         ret = FALSE as BOOL;
     } else {
-        let mut lenLen: BYTE = GET_LEN_BYTES!(*pbEncoded.add(1 as usize));
+        let mut lenLen: BYTE = (GET_LEN_BYTES!(*pbEncoded.add(1 as usize))) as u8;
 
         if (lenLen as usize) > (core::mem::size_of::<DWORD>() + 1 as usize) {
             SetLastError(CRYPT_E_ASN1_LARGE as DWORD);
@@ -1747,7 +1746,7 @@ unsafe extern "system" fn CRYPT_AsnDecodeOctets(
             } else {
                 let mut blob: *mut CRYPT_DATA_BLOB = core::ptr::null_mut::<CRYPT_DATA_BLOB>();
                 let mut lenBytes: BYTE =
-                    GET_LEN_BYTES!(*pbEncoded.offset(1 as isize));
+                    (GET_LEN_BYTES!(*pbEncoded.offset(1 as isize))) as u8;
 
                 blob = pvStructInfo as *mut CRYPT_DATA_BLOB;
                 (*blob).cbData = dataLen;
@@ -2115,7 +2114,7 @@ unsafe extern "C" fn CRYPT_AsnDecodeSequenceItems(
             );
             if ret != 0 {
                 let nextItemLenBytes: BYTE =
-                    GET_LEN_BYTES!(*ptr.offset(1 as isize));
+                    (GET_LEN_BYTES!(*ptr.offset(1 as isize))) as u8;
 
                 if *ptr.offset(0 as isize) == (*items.offset(i as isize)).tag
                     || (*items.offset(i as isize)).tag == 0
@@ -3058,7 +3057,7 @@ unsafe extern "system" fn CRYPT_AsnDecodeBMPString(
 
     ret = CRYPT_GetLen(pbEncoded, cbEncoded, core::ptr::addr_of_mut!(dataLen));
     if ret != 0 {
-        let mut lenBytes: BYTE = GET_LEN_BYTES!(*pbEncoded.add(1 as usize));
+        let mut lenBytes: BYTE = (GET_LEN_BYTES!(*pbEncoded.add(1 as usize))) as u8;
 
         bytesNeeded = dataLen
             .wrapping_add(2 as DWORD)

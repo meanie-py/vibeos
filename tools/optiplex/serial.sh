@@ -54,8 +54,15 @@ case "${1:-status}" in
         ;;
     status)
         p=$(live) || exit 1
-        if [ -n "$p" ]; then echo "serial listener: $p ($OPTIPLEX_COM)"; else echo "serial listener: down"; fi
-        cat "$PI4_BENCH/serial-current.json" 2>/dev/null; echo
+        if [ -n "$p" ]; then
+            echo "serial listener: $p ($OPTIPLEX_COM)"
+            cat "$PI4_BENCH/serial-current.json" 2>/dev/null; echo
+        else
+            # The status file is the dead listener's last report and still says
+            # LISTENING; printing it bare once hid a five-week-dead capture under a `| tail`.
+            echo "serial listener: down (start it: $0 up); its last report, stale:"
+            sed 's/^/  stale: /' "$PI4_BENCH/serial-current.json" 2>/dev/null; echo
+        fi
         ;;
     *) echo "usage: $0 up|down|status" >&2; exit 2 ;;
 esac

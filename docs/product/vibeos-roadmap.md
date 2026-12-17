@@ -112,10 +112,63 @@ retirement (§9), then the Rust 1.100 bump, which it unblocks ([`rust-1.100-bump
 translation tail (Tier 3, §7b). Upstream tracking (§7a) runs alongside all of it. After
 that, these eight items in this order:
 
-1. **Reduce `unsafe`, measured.** Make unsafe density the headline number once translation %
-   saturates. Put it on the progress dashboard, count it per crate and per subsystem, and burn
-   it down subsystem by subsystem. Absorbs SEH → `Result`/RAII idiomation (§3) and C-shaped →
-   idiomatic Rust (§2c).
+1. **Make the kernel safe by construction (the Rustification quest).** Started early, on
+   2026-12-14, in the weekday Codex lane; it runs in parallel with the Phase 0 tail.
+   Design: [`kernel-safety-design.md`](../engineering/kernel-safety-design.md).
+   - **Measure obligations removed, not the unsafe count.** A mechanical wave that moved
+     stores behind unchecked closures was rejected (kept as `rejected/unsafe-pointer-stores`
+     and as a census fixture): it cut dereference sites without making anything safer. The
+     metric is now manual obligations per subsystem that a type has taken over: reference
+     pairs, alloc/free pairs, lock pairs, raw string walks, `static mut`. Unsafe code is
+     *meant* to concentrate in `kernel-safety` and `ntkrnl-sys`. The headline unsafe count
+     only drops sharply at the ABI split (item 3), when migrated bodies become safe `fn`s.
+     Absorbs SEH → `Result`/RAII (§3) and C-shaped → idiomatic Rust (§2c).
+   - **Definition of done for each abstraction (four kinds of evidence):** compile-fail
+     misuse tests asserting rustc error codes; Miri under Stacked *and* Tree Borrows;
+     model proofs (Kani for arithmetic and resource balance; Loom for protocols we write
+     ourselves, compiled against the production source via `#[path]`); and real adoption
+     booted on all three arches.
+   - **Phase A, the vocabulary: piloted for every kernel seam family (2026-12-14..16,
+     batches 386–407):** counted strings (`UnicodeParts`, `CapturedUnicode`), `ObRef`,
+     `PoolBox`, the six NT lock families (`SpinLock<T>`, `FastMutex<T>`, `PushLock<T>`, plus
+     scoped guards for queued spin locks, ERESOURCE and guarded mutexes) with IRQL tokens,
+     work items, timers/DPCs and APCs (`DpcRundown`: cancelled or finished before reclaim),
+     interlocked accounting, a scoped PRCB view, dispatcher objects, typed PTE words with a
+     paging-I/O MDL guard, typed UART MMIO, user-buffer capture over the fault-protected
+     copy (with a `raw_user_access` lint), intrusive lists (insertion consumes a membership
+     ticket), and IRPs (scoped dispatch, checked stack locations, a cancel-safe queue).
+     About a dozen real bugs fell out, several inherited from the C (Ob name overreads, a
+     terminator overrun, a use-after-free on relative reparse, lost references to nested
+     link targets, a pageable read at DISPATCH_LEVEL, two accounting races).
+   - **Open in Phase A:** (a) IRQL tokens are still minted by unchecked `unsafe` claims (39
+     sites outside the library); verifying that mints happen only at real entry points is
+     in progress and strengthens every lock, wait and callback type. (b) IRP forwarding and
+     completion unwinding need their own designs. (c) The deep MM core (PFN database,
+     working sets, VADs) stays an audited `unsafe` core with Kani on top. Hold MM list and
+     page-table work until smp-bringup closes the amd64 teardown corruption (Known bugs).
+     (d) The four i386 `ExInterlocked` assertion failures.
+   - **Kernel-adjacent seams (Phase A, second ring).** These also need idioms before
+     migration:
+     - **win32k:** user-mode callbacks (`KeUserModeCallback`), where the classic Windows
+       bug is a window or menu freed while a callback is out, so callback re-entry must
+       re-validate typed handles; plus the USER lock and GDI handle, DC and surface
+       ownership.
+     - **The cache manager and file systems:** BCB pins and mappings (`CcPinRead`/
+       `CcUnpinData`), FCB/CCB lifetimes, and FsRtl locks.
+     - **Driver frameworks:** KMDF object parenting and lifetimes, NDIS
+       `NET_BUFFER`/`NET_BUFFER_LIST` ownership, SCSI SRBs and USB URBs.
+     - **Messaging:** LPC/ALPC message capture.
+     - **User mode:** ntdll's loader lock, PEB/TEB and heap; WoW64 thunk marshalling
+       (pointer width; `scan_wow64_handle_zext` covers handles).
+     - **The HAL:** interrupt objects and DMA adapters.
+   - **Phase B, adoption: next.** On 2026-12-16, adoption was about 1%: 1,423 manual
+     `ObDereferenceObject` against 6 `ObRef`, 2,970 `ExFreePool*` against 3 owned
+     allocations, and 541 raw spin-lock acquires against 16 scoped uses. Frontier models
+     design the idioms; then (1) a deterministic codemod in `tools/vibeos-codegen` rewrites
+     the local pairs, (2) Luna/Haiku fanouts take the non-local tail, (3) a lint rejects new
+     `unsafe` outside the library in migration batches, and (4) a frontier model reviews a
+     5–10% sample of each fanout batch before it lands (that review is what caught the
+     closure wave). Put the manual-versus-typed table on the progress dashboard.
 2. **Replace the vendored C with Rust crates.** Scoping: [`vendored-c-to-rust-crates-plan.md`](../engineering/vendored-c-to-rust-crates-plan.md). The 38 trees in `vendor.yaml` hold about
    1.5M lines of `.c`/`.cpp` on disk (2026-12-11; not all of it is built). The translation %
    does not count any of it. Use mature crates where they exist: zlib → zlib-rs, libpng →
@@ -128,22 +181,38 @@ that, these eight items in this order:
    refactor (Tier 2, scoped, not started; 24,823 exports), the core data-structure work (§6),
    and safe-Rust ownership of IRPs, MDLs and object references.
 4. **Real hardware as a daily driver, then self-hosting.** Scoping: [`daily-driver-self-hosting-plan.md`](../engineering/daily-driver-self-hosting-plan.md). Install to disk on the OptiPlex
-   7010, with NVMe, USB, networking and audio, and use it. Then build VibeOS on VibeOS.
+   9020, with NVMe, USB, networking and audio, and use it. Then build VibeOS on VibeOS.
    Absorbs §10 (kill the VM-only shortcuts).
 5. **GPU acceleration.** Scoping: [`gpu-acceleration-design.md`](../engineering/gpu-acceleration-design.md). In VMs first: virtio-gpu with a Vulkan path (Mesa venus, then DXVK
    for Direct3D). Real GPUs are §12c.
-6. **Fuzz the parsers.** Scoping: [`parser-fuzzing-plan.md`](../engineering/parser-fuzzing-plan.md). The difftest host harnesses already build kernel and DLL code for
-   Linux, so cargo-fuzz is close to free. Targets: PE loader, registry hives, FAT/NTFS/CDFS,
-   the INF parser, fonts, image codecs. Each crash class becomes a static check (AGENTS.md
-   step 5).
+6. **Untrusted-data parsing: audit, then divide and conquer (expanded 2026-12-16).** A
+   project of its own, adjacent to item 1 and run in parallel with it. Its threat model is
+   attacker-controlled bytes, and its main tool is fuzzing. Once the translation tail is
+   done, this is where freed Claude lanes go: each format is an independent lane.
+   - **Step 1: audit (one lane, read-only, a good weekend task).** Inventory every parser
+     and rank it by where its bytes come from (network, disk image, user app, firmware), the
+     privilege it runs at (kernel, service, app), and whether it is vendored C.
+     Candidates: the PE loader, registry hives, FAT/CDFS/ext2 metadata, security
+     descriptors and ACLs, LPC messages, the INF parser, win32k font loading, image codecs,
+     tcpip/DHCP/DNS, ACPI tables, USB descriptors, SMBIOS. Scoping so far:
+     [`parser-fuzzing-plan.md`](../engineering/parser-fuzzing-plan.md).
+   - **Step 2: per-format lanes.** For translated parsers, build checked byte-view types over
+     `&[u8]` plus a cargo-fuzz target, and use differential fuzzing against the genuine C
+     where an oracle exists (PE, registry, FAT/CDFS, INF). Vendored C parsers (FreeType,
+     libpng/libjpeg, zlib, lwIP) are handled by **replacement** under item 2, not
+     hand-rolled views, so items 2 and 6 share the audit's inventory.
+   - cargo-fuzz needs nightly. That's a checking-tools-only exception like Miri's; add
+     cargo-fuzz to AGENTS.md's toolchain line when the first target lands. Each crash class
+     becomes a static check (AGENTS.md step 5).
 7. **Finish the Windows 11 retarget.** The NT 10.0 build 22631 flip landed 2026-10-31
    (`558865d4c44`). What remains is the API surface in
    [`../engineering/modern-windows-compat-roadmap.md`](../engineering/modern-windows-compat-roadmap.md),
    measured against the Windows 11 reference VM ([`../engineering/winref.md`](../engineering/winref.md)).
    Owner: the research lane ([`research-win11.md`](../engineering/active-lanes/research-win11.md)).
-8. **Miri.** Scoping: [`miri-plan.md`](../engineering/miri-plan.md). Run the host-built Rust (the difftest and unit-test targets) under Miri, which
-   catches undefined behaviour in `unsafe` code as it executes. Pairs with item 1. Kani
-   (§4b) is the proof-based counterpart.
+8. **Miri: DONE for `kernel-safety` (2026-12-15).** Both aliasing models run in
+   `check-tooling` on a pinned checking-only nightly (`.rust-miri`), alongside Kani and Loom
+   for the same crate. Remaining: [the wider plan](../engineering/miri-plan.md), which covers
+   host-built Rust (the difftest and unit-test targets).
 
 Unranked backlog (kept, no slot yet): testing infrastructure (§4a, §4c), runtime invariant
 checks (§5a), boot-trace catalog (§5c), Linux-origin refresh (§7c), MSVC tail (§11), and the
@@ -556,7 +625,7 @@ it" on 2026-10-03.
 The point where vibeos runs **today's Windows binaries unchanged** on real hardware.
 Full plan, oracles and safety rules:
 [`../engineering/modern-windows-compat-roadmap.md`](../engineering/modern-windows-compat-roadmap.md)
-(owner discussion, 2026-10-05). Test bench: the homelab OptiPlex 7010 (NVMe, Libreboot).
+(owner discussion, 2026-10-05). Test bench: the homelab OptiPlex 9020 (NVMe, Libreboot; `optiplex-bench.md`).
 
 | # | Boss | First rung | Size | Status (2026-10-05) |
 |---|------|-----------|------|--------|
@@ -565,8 +634,8 @@ Full plan, oracles and safety rules:
 | 12c | **Real GPU**: XP x64 driver (XDDM), then WDDM 1.1, then WDDM 2.x (dxgkrnl + a CDD-style adapter so win32k keeps its interface) | Radeon HD 5450 on AMD's XP x64 driver | XXL | proposed |
 | 12d | **Latest Google Chrome**: Windows 10 user-mode surface (mostly Wine), then the sandbox's four kernel primitives (syscall filter, integrity levels, job limits, namespace isolation) plus Windows-exact ntdll stubs | `chrome --headless --no-sandbox --dump-dom` as a smoke ladder rung | XL | proposed |
 
-**Blocked by:** amd64 booting on real hardware at all (the 7010, via firmware graphics),
-§10. Chrome rungs 1–3 are not blocked by any of the kernel work.
+**Blocked by:** §10. (amd64 on real hardware is done: the OptiPlex 9020 boots to the desktop on
+firmware graphics, sysfbprobe PASS at 1920x1080 on 2026-12-13.) Chrome rungs 1–3 are not blocked by any of the kernel work.
 
 ---
 
@@ -717,13 +786,116 @@ Each bullet: idea, source, evidence it is still owed (checked against origin/mas
 - [ ] Shared-build binary scanning was deferred — source docs/engineering/disk-optimization.md:242 — no tracking found
 - [ ] dns-resolver-plan: guest lookup through netstack via slirp `dnsq` + smoke x3 after cutover — source docs/engineering/active-lanes/dns-resolver-plan.md (was dns-resolver-plan.md:149) — cutover documented 2026-12-04, verification not confirmed
 - [ ] usbxhci limits: no hub topology / SuperSpeed root hub / isochronous / suspend-resume; no physical Pi validation — source docs/engineering/usbxhci-design.md "Review findings and limits" (was usbxhci-review.md) — roadmap only says "usbxhci gap closed" for HID
-- [ ] Pi 4 step-5 sysfb-pnp and Pi 4 hardware validation owed until bench gear returns; OptiPlex blocked — source docs/engineering/sysfb-pnp-design.md:4, pi4-bench.md — only in bench docs/MEMORY
+- [ ] Pi 4 step-5 sysfb-pnp and Pi 4 hardware validation owed until bench gear returns; OptiPlex step 5 done 2026-12-13 (sysfbprobe PASS at 1920x1080 on the 9020, daily-driver plan D0) — source docs/engineering/sysfb-pnp-design.md:4, pi4-bench.md
 - [ ] fleet-verification "still owed before enforcement": mixed-fleet shadow observations, disk byte budgets/retention (merge train retired 2026-11-08 so admission items likely moot; disk-retention items survive) — source docs/engineering/build-system.md#fleet-verification-migration:159,237
 
 ## Known bugs & flakes (live registry)
 
 > **Closed entries (FIXED / RESOLVED / DONE / RETRACTED) live in [`known-bugs-closed.md`](known-bugs-closed.md)** (moved verbatim 2026-12-10). This section holds open, owed, partly-fixed and unproven entries only; when one closes, move it there.
 
+- **q35: the installed disk's second boot stalls starting the AHCI disk (OPEN, found 2026-12-14
+  by crashpad-nopool, 2 of 2 runs, with and without the IopSetServiceEnumData fix).**
+  `install-smoke --arch amd64-bios --target sata`: text setup and the first installed boot
+  (GUI setup) pass; after GUI setup's reboot, boot 2 adds the AHCI disk (`[DA] AddDevice
+  SCSI\Disk&Ven_QEMU&Prod_HARDDISK`) and parks in its START (`[CENSUS] Executive=1`, 23 WrQueue)
+  although UNIATA connected the right input (GSI 16). Runs:
+  `/tmp/vibeos-cli/20261214-014857-Hw4xZy-install-smoke-amd64-bios` (with the fix),
+  `/tmp/vibeos-cli/20261213-235212-Wry5UW-install-smoke-amd64-bios` (without). Suspects: an
+  interrupt lost on the shared level-triggered GSI 16 after GUI setup's installed state (a
+  second AHCI instance via pciide/atapi?), or a start-time wait in classpnp.
+- **Text setup can leave the installed FAT short of a file's cluster chain (OPEN, found
+  2026-12-13 by crashpad-nopool, intermittent: 1 of 2 NVMe installs).** The installed disk's
+  first boot died at once: autochk exited 1, fastfat raised STATUS_FILE_CORRUPT_ERROR and smss's
+  death bugchecked 0x4C. `fsck.fat -n` on the disk exactly as text setup left it
+  (`/tmp/vibeos-cli/20261213-150452-vdbIzA-install-smoke-amd64-bios/pytest/install0/install.qcow2`):
+  `COMDLG32.DLL`'s directory entry says 1,690,624 bytes and its FAT chain holds 106,496, and the
+  "free" clusters after it were then handed to `sysfbprobe.exe` by the harness's mtools copy
+  (cross-linked). So some FAT sectors setup wrote never reached the disk before the reset,
+  although shutdown ran CcShutdownSystem / MmShutdownSystem ("wrote 0 dirty pages"). The other
+  NVMe run and the USB run of the same build are clean (1188 files). Suspects: fastfat's FAT
+  cache flush at shutdown vs. the NVMe queue, or a lazy-writer race; reproduce with
+  `install-smoke --arch amd64-bios --target nvme --input xhci --memory 32G --smp 8`, then
+  `fsck.fat -n` the stage-1 disk (extract the partition at 1 MiB).
+- **Two Rust structs disagree with the C layout, and master's `check` can't see them (OPEN,
+  found 2026-12-14 by conformance; version → conformance, shell32 → CRT, the blind check →
+  lint-rs).** version-rust's TEB (`src/lib.rs:518`) is 200 bytes against C's 4096 on i386 (a
+  partial stub: any field read past byte 200, or a sizeof, is wrong); shell32-rust
+  IApplicationDestinationsImpl / IApplicationDocumentListsImpl (`src/wine/shellpath.rs:3013`,
+  `:3020`) are 16 vs 12 bytes on amd64/arm64. On master, scan_struct_vs_clang marks both C TUs
+  "unevaluable: its C TU has errors of its own under the command"
+  (`/tmp/vibeos-cli/20261213-223108-8gff9n-check-all`), so they go unjudged; in the winedlls11
+  tree the same TUs compile and the rule fires
+  (`/tmp/vibeos-cli/20261214-001640-LLKGxp-check-all`). The blind spot is the real bug: find
+  why those TUs fail under master's command, and make "unevaluable" count against a ratchet
+  rather than pass silently.
+- **Stage time budgets count time spent queued in the host-jobs broker (OPEN, found
+  2026-12-13 by control-plane; lint-rs owns).** With 50-120 jobs waiting, three builds hit their
+  budget and were killed while making progress: upstream-sync's gate (all three builds at
+  3600 s, `/tmp/vibeos-cli/20261213-222121-KdVNfD-gate-i386+amd64+arm64`), lint-rs's amd64
+  `--lockdep` build (twice, ninja 390/430), and smp-bringup's cold i386 build (3 h). Budgets
+  should measure running time, not waiting time, or scale with the broker queue.
+- **Codegen pytest cases hit the 300 s pytest-timeout under concurrent host load (OPEN, found
+  2026-12-15 by the integrator, batch 392; owner lint-rs).** Seven unrelated cases
+  (test_resource_codegen, test_binding_codegen, test_module_codegen, test_gen_suites,
+  test_gen_ctype_tables, test_compiler_codegen, …) timed out together in a 46-minute gate while
+  a lane's full build ran alongside: `/tmp/vibeos-cli/20261215-130531-9UL42O-gate-i386+amd64+arm64`.
+  Same family as the stage-budget entry above: a wall-clock budget that counts waiting for CPU
+  as the test's own time. Fix: budget under the broker (or scale with its queue), or make the
+  slow cases cheaper; a flat 300 s is not a property of the code under test.
+- **pyright sometimes can't resolve rustconv's sibling imports under load (OPEN, unproven
+  cause, seen twice 2026-12-13/14 by conformance).** `cpp_cohort`'s `from host_provenance
+  import` / `from macro_contract import` give 5 errors in check-tooling
+  (`/tmp/vibeos-cli/20261213-231558-4WLgbq-check-tooling-all`,
+  `/tmp/vibeos-cli/20261214-004931-bRGXZi-check-tooling-all`); the same command re-run alone
+  gives 0. A gate that hits it: re-run, don't bounce, and add the run dir here.
+- **amd64 pool corruption in process teardown: BUGCHECK 0x1E and 0x19 (OPEN, found
+  2026-12-13 by fex; smp-bringup owns).** **2 of 6 boots** that ran the appstorm32 payload
+  hit it; the 16 vdmprobe-only boots were all clean (22 payload-workload serial logs in all:
+  in a `--repeat` run, boot and payload stages are separate QEMU sessions). Both hits were
+  without a tripwire; none of the 4 clean appstorm32 boots caught anything, 1 under
+  `SPECIALPOOL=MRGN` and 2 under `SPECIALPOOL=*`, so special pool has not caught it yet.
+  Both are in MM's section teardown as a process exits. Symbolize with **ntkrnlmp.exe** (the
+  smoke boots `-smp 2`; `ntoskrnl.exe` gives wrong names at the same offsets):
+  - `0x1E` (`/tmp/vibeos-cli/20261213-085903-xTfllu-smoke-amd64`, vdmprobe+appstorm32,
+    as vdmprobe.exe exited): `MmCleanProcessAddressSpace` → `MiRosCleanupMemoryArea` →
+    `MiRosUnmapViewOfSection` → `MmUnmapViewOfSegment` → `ExFreePoolWithTag(TAG_MM_REGION)`
+    faulted (expool.rs) freeing an MM_REGION off the area's region list.
+  - `0x19` BAD_POOL_HEADER (`/tmp/vibeos-cli/20261213-112825-f35sPZ-smoke-amd64`,
+    appstorm32, after a 32-bit rundll32 exited): `MmFreeSectionPage` → `MmDeleteRmap`
+    (rmap.rs:609) → `ExFreePoolWithTag` → `exp_check_pool_blocks`. The bad header at
+    `…bd50` holds a kernel pointer in its first 8 bytes (`tag=fffffa80`): a stale
+    LIST_ENTRY-style store, landing exactly at the end of a 0x30-byte `MrMp` (rmap)
+    block. The neighbours are `MRGN` (region), `Mrea` (memory area) and `MrMp` blocks, and
+    the last 16 frees in the `[POOL]` dump are all MrMp/MRGN/Mrea. The rmap struct is 32
+    bytes, so this is not its own overflow: suspect a use-after-free of a region or rmap
+    list entry during teardown.
+  - Clean, same workload: `20261213-071932-3Y1zKu` (none), `20261213-093810-lQJ0U1` (MRGN),
+    `20261213-123810-NvoClS` and `20261213-141359-iE418P` (`*`, the latter two with
+    the HWND/process-info thunk fixes). vdmprobe only: `20261213-090528-VJ7hFh` (none, ×4),
+    `20261213-091448-CgWY07` (MRGN, ×4).
+  - Bisect marker: batch 402 (master `61e3b92c4b2`, Codex kernel-dispatch-memory-io,
+    2026-12-16) rewrote MM section paging I/O (`ntoskrnl-rust/src/mm/section.rs`, a page_io
+    MDL guard) and the PTE inlines (`ntkrnl-sys` `inline/mm.rs`, typed PTE words). Its gate
+    was clean (`20261216-115149-krqdCE`), but the hits above predate it; if the signature
+    changes after 2026-12-16, bisect across it first.
+  - Bisect marker: batch 412 (master `67477bfc6e0`, Codex kernel-token-entries,
+    2026-12-17) threads the caller's RunToken through `MiWritePage` and
+    `MmMakeSegmentResident` (`ntoskrnl-rust/src/mm/section.rs`); no logic change intended.
+    Gate clean (`20261217-042610-ONTcMP`). Batch 410 (`cce323e5b6c`) changed the
+    proto-PTE demand-zero OOM path (`ARM3/pagfault.rs`), the MmMdl 0xBE fix in
+    known-bugs-closed.md: if this entry shared that root, its hits should stop after 410.
+  - Not a cause: wow64-syswow64-exes changes no MM code; appstorm32 on amd64 is a new and
+    heavy workload (55 32-bit apps, ~26 min). The fleet's other 0x1E family (i386
+    conformance) faults in kmtest_drv.sys.
+  - Repro (needs build-i386 from the same tree): `./vibeos-cli build --arch i386`, then
+    `VIBEOS_PAYLOAD=appstorm32 ./vibeos-cli build --arch amd64`, then
+    `./vibeos-cli smoke --arch amd64 --payload appstorm32 [--tripwire "SPECIALPOOL=pMrM"]`.
+    Try `pMrM` (TAG_RMAP, C `'MrMp'`: the block the 0x19 store landed past) and `aerM`
+    (C `'Mrea'`) next. SPECIALPOOL takes a tag as the pool dump displays it, the C
+    literal's bytes reversed (`MRGN` is TAG_MM_REGION `'NGRM'`). The Rust tags rmap and
+    memory-area blocks differently from C's tag.h (`ntkrnl-sys` TAG_RMAP `'MrMp'` vs C
+    `'PAMR'`; `marea.rs` TAG_MAREA `'Mrea'` vs C `'ERAM'`), so arm the tags the dump shows,
+    not tag.h's.
 - **w32ksvc64.h gives `NtGdiMakeObjectUnXferable` 0 arguments; the function takes 1 (OPEN,
   found 2026-12-12 by msvcrt-homebrew).** Upstream table data, not a port bug: win32k-rust's
   generated napi.rs reproduces it on purpose (it must be byte-identical to the C table), and
@@ -760,30 +932,57 @@ Each bullet: idea, source, evidence it is still owed (checked against origin/mas
   `20261210-183407-lj1n4y` and `20261212-000805-tasrUs` (C), `20261210-182322-MlK6zh`
   (Rust). Start from how the test's entry is created (CommitUrlCacheEntry) and which fields
   the cache file never writes.
-- **Idle stealing exposes use-after-frees in the socket/IO close path (OPEN, smp-bringup;
-  found 2026-12-10, A/B 2026-12-12).** `usb-starve` (KiIdleSchedule: an idle CPU takes
-  threads stranded on a busy peer's ready queue) bounced from batch 334 on i386 conformance
-  (gate `20261210-171212-RIVGpb`, 3/3 bugchecks). The A/B below is i386 conformance
-  `--smp 2`, 3 rounds per arm, master `ebf6d31716f`:
-  - **0x19 P1=3 (BAD_POOL_HEADER).** A small nonpaged block is written after its free. The
-    free-list check catches it at a later free, during process-exit address-space teardown
-    (rmap `RmapListFree`). No fix: 2/3 (`20261212-000503-HAba2S`, `-000929-XXgKSs`). With
-    the NPX-after-spin fix: 0/3. The fix: i386 `KiSwapContextEntry` read the new thread's
-    NpxState before spinning on its SwapBusy, and the steal skips SwapBusy threads.
-  - **0x1E in `KiDeliverApc`.** `NtClose` → `IopDeleteFile` (iomgr file.rs:1437) →
-    `ExFreePoolWithTag` → `KeReleaseGuardedMutex` delivers a kernel APC whose memory is
-    freed. It comes right after `[NETSTACK] TDI connect timed out` in TcpIpConnect, a
-    socket file object closing. With the fix: 1/3 (`20261212-004315-1uSq0F`). It was also
-    in the bounce (a1, an AV in iomgr irp.rs:1531 entered from afd). Netstack itself is
-    cleared: worker completion and cancel claim the IRP's token under one lock.
-  Status: idle stealing is ON for amd64/arm64 and OFF for i386 (documented in i386
-  `KiIdleLoop`; i386 retires per x64-primary-plan.md). The 0x1E is shared code that i386
-  timing exposed, so it is OWED as a cross-arch bug. Next: special pool on the file-object
-  and IRP tags, and a farm of the TDI-connect-timeout test at amd64 `--smp 4`. Artifacts:
-  `~/vibeos-rust-staging/usb-starve-i386-20261210/` and `~/vibeos-flake-farm/fails/auto/`.
-  A measurement trap from this hunt: by-hand `vibeos-cli conformance` booted ONE vCPU
-  until `conformance-smp` (the gate uses 2), so 9 "clean" rounds and a special-pool "no
-  fire" were void.
+- **Idle stealing on i386 loses completion APCs: dead-frame completions (PARKED by
+  decision 2026-12-12, smp-bringup; found 2026-12-10).** `usb-starve` (KiIdleSchedule: an
+  idle CPU takes threads stranded on a busy peer's ready queue) bounced from batch 334 on
+  i386 conformance (gate `20261210-171212-RIVGpb`). It landed in 358 with idle stealing
+  ON for amd64/arm64 and OFF for i386 (documented in i386 `KiIdleLoop`; i386 retires per
+  x64-primary-plan.md).
+  - **What the crashes are.** 0x19 P1=3, 0x1E in `KiDeliverApc`, 0xA in `KiUnwaitThread`
+    at 0x450, and 0x109 are one mechanism. A driver returns a final status, but the
+    completion APC it queued to the caller (IopCompleteRequest) is not delivered before
+    IoCallDriver returns. It runs later, at an unrelated guarded-mutex release
+    (`ExFreePoolWithTag` → `KeReleaseGuardedMutex` → `KiDeliverApc` →
+    `IopCompleteRequest` → `KeSetEvent`). There it sets a UserEvent in the caller's dead
+    frame (`20261212-123952-PQ7B48`), or writes into a freed or reused block (0x19).
+    Field manual: dead-frame completion.
+  - **Evidence.** i386 conformance `--smp 2`, steal re-enabled (throwaway
+    `uaf-i386-repro`), five ×6 runs, diagnostics from `apc-uaf`. `[IO-STRANDED]` (own
+    completion APC still pending after a final status) shows in EVERY crashing round, 1-16
+    reports each. Steal off, it shows 0 times. So does amd64 `--smp 4` ×10 with
+    `SPECIALPOOL=Irp` (`20261212-065928-JZkSWY`), and arm64 `--smp 2` ×3 with steal on
+    (`20261212-142013-6hHyrz`). All 80 stranded APCs were LOCAL inserts on cpu 0 into their
+    own Running thread, with `HalRequestSoftwareInterrupt(APC_LEVEL)` issued. At report
+    time: soft IRQL 0, lazy TPR latch 0, IF=1, the thread unchanged across the call, and
+    KernelApcPending still 1. So no KiDeliverApc ran: the APC self-IPI on cpu 0 (the BSP,
+    which takes the device interrupts) was consumed or lost.
+  - **Checked and faithful to the C:** KiSwapContextExit's APC re-check; every
+    KiSwapContext caller; KiSetThreadSwapBusy at every C site; the steal (locks,
+    NextProcessor); HalpApcInterruptHandler; HalBeginSystemInterrupt's lazy re-queue;
+    ApicRequestSelfInterrupt (DSH_Self); KiDeliverApc. Also fixed on the way: i386
+    `KiSwapContextEntry` read NpxState before the SwapBusy spin, and the steal now skips
+    SwapBusy threads (both in 358).
+  - **Scope.** The self-IPI request (`HalRequestSoftwareInterrupt` →
+    `apic_request_self_interrupt`) is shared by i386 and amd64. The lazy-IRQL path (soft
+    IRQL in `Pcr->Irql`, TPR latched in `Pcr->IRR`, HalBeginSystemInterrupt's re-queue)
+    is i386-only; amd64 keeps IRQL in CR8 and delivers APCs through its own apictrap.S
+    path. arm64's HAL is separate (GIC). So: not reproduced on amd64 `--smp 4` ×10 or arm64
+    `--smp 2` ×3 with steal on. This is not the shared iomgr/ob close path the first triage
+    suspected.
+  - **Next suspect (resume point).** An interrupt on cpu 0 arriving between the APC
+    self-IPI request and its delivery, where the lazy-IRQL spurious path
+    (`HalBeginSystemInterrupt` returning FALSE: EOI, then re-request) or an EOI ordering eats
+    the APC vector. Start from the 0x02000001 data: a local insert with the request issued.
+  - **Tools this left** (`apc-uaf`): `[IO-STRANDED]` with thread/cpu/IF, soft and latched
+    IRQL, and the IRP's IRPTRACE history; `[IO-FREED-QUEUED]` (IoFreeIrp with the APC still
+    queued); `[THREAD-IDENTITY]` across IofCallDriver (IRPTRACE armed); IRPTRACE records the
+    CPU; `SPECIALPOOL=Irp` reaches lookaside IRPs. Under `SPECIALPOOL=Irp` kmtest IoIrp
+    drops 22 → 19 by design (it checks the lookaside allocation flags). Do not put a
+    breadcrumb in `KAPC.SpareLong0`: it is `KTHREAD.KernelTime` through the
+    SuspendApc/SchedulerApc unions.
+  A measurement trap from this hunt: by-hand `vibeos-cli conformance` booted ONE vCPU until
+  `conformance-smp` (356), so the first 9 "clean" rounds and a special-pool "no fire" were
+  void.
 - **BIOS freeldr links all of `core` whatever it uses (OPEN, owed, found 2026-12-10).** The
   amd64 BIOS image (`MAX_FREELDR_PE_SIZE` 0x7f000) reached 0x7fa00 and bug-checked every
   `smoke:amd64-bios` boot. Fixed for now: the `rust_lib` siblings build at `-C opt-level=z`,
@@ -792,19 +991,6 @@ Each bullet: idea, source, evidence it is still owed (checked against origin/mas
   `core` (~197K) links as one object. The real fix is LTO or build-std for the loader;
   cnt-rust-lib's `-C no-prepopulate-passes` miscompile guard complicates LTO. Field manual:
   "The BIOS freeldr outgrew MAX_FREELDR_PE_SIZE".
-- **SHGetKnownFolderPath: every Vista-only FOLDERID is ERROR_FILE_NOT_FOUND (OPEN, found
-  2026-12-10 by msvcrt-homebrew).** `FOLDERID_Downloads`, SavedGames, Links, Contacts,
-  SavedSearches, LocalAppDataLow, Public, PublicDownloads and UserProfiles all return 80070002
-  on amd64 (`20261210-053416-iwAwZy-smoke-amd64`, modrun suite `shell32`, probes/knownfolders.c);
-  the classic CSIDLs are right. User-visible: browsers and installers ask for Downloads. Cause is
-  upstream drift, not the port: the C's SHGetKnownFolderPath is `csidl_from_id()` over
-  shellpath.c's CSIDL_Data, whose rows 0x3f.. were `#ifndef __REACTOS__` until upstream's
-  Wine-11.16 sync (fe98aaf5443, in the 2026-09-20 merge) compiled all 118 in and rewrote the
-  default-path algorithm (parent chains, %PUBLIC%/%ProgramData%). shell32-rust's shellpath.rs
-  still has the pre-sync 63-row table and algorithm. The FolderDescriptions read is NOT the C's
-  path here (only KnownFolderManager uses it, unreachable under ReactOS). Fix: port the synced
-  shellpath.c (re-translation or hand port, awaiting the user's choice); the suite's `vista`
-  case is the xfail that flips.
 - **wbemprox's Win32_Processor was EMPTY under QEMU's SMBIOS 2.8 tables (FIXED 2026-12-10 by
   fsaudit-2, in the Rust only; seen on i386/amd64, arm64's 3.0 tables were unaffected).**
   `fill_processor` skipped any type-4 entry shorter than the 48-byte SMBIOS 3.0
@@ -896,17 +1082,39 @@ Each bullet: idea, source, evidence it is still owed (checked against origin/mas
     registration. syssetup now sends `SHChangeNotify(SHCNE_ASSOCCHANGED)` when it finishes with a
     shell already up, and the desktop redraws with the computer icon
     (`20261212-132540-Eqv0GW-smoke-amd64`).
-  - **i386 only:** timedate.cpl's analog clock draws as a few horizontal lines (amd64 draws the
-    face); dxdiag's System page leaves manufacturer, model, BIOS, processor, memory, page file
-    and ReactX version blank (amd64 fills them). Owed: check them as 32-bit binaries under amd64
-    WoW64 (the i386 kernel is being retired, its user mode is not); drop them if they are
-    i386-kernel-only.
+  - **i386-kernel-only, dropped: timedate.cpl's analog clock draws as a few horizontal lines.**
+    The same 32-bit applet under amd64 WoW64 draws the full face (shellprobe's 32-bit copy,
+    `20261212-205717-mRFcH3-smoke-amd64`), so it belongs to the retiring kernel, not to 32-bit
+    user mode.
+  - **FIXED 2026-12-12: dxdiag's System page was blank on i386 and 32-bit dxdiag died under
+    WoW64.** One bug: udmihelp-rust called `GetSystemFirmwareTable` (WINAPI) through an
+    `extern "C"` pointer, so on i386 every SMBIOS read left ESP 16 bytes off. The i386 kernel
+    lost the data (blank manufacturer/model/BIOS); WoW64 returned to `eip=0`. Now
+    `extern "system"`, and both fill the page (`20261212-225918-wEKjIR-smoke-i386`,
+    `20261212-233321-AKxfhP-smoke-amd64`). The new lint `scan_procaddr_cconv` found and fixed
+    seven more of these: cmd's `dir`/`mklink`, comctl32's Animate control, msi, dxgi and
+    iphlpapi (field manual, "A `GetProcAddress` result typed `extern "C"`"), and odbccp32 once
+    master's copy arrived.
+  - **FIXED 2026-12-13: 32-bit dxdiag under WoW64 had no memory or page file.** WoW64 passed
+    `ProcessQuotaLimits` and `ProcessVmCounters` straight through at the guest's 32-bit length,
+    which the kernel rejects, so `GlobalMemoryStatusEx` failed in every 32-bit process. wow64
+    now narrows both records; 32-bit dxdiag reads "505MB RAM", "80 MB used, 372 MB available"
+    (`20261213-042315-0wCmKC-smoke-amd64`).
   - **FIXED 2026-12-12: amd64 dxdiag's page file read "21 MB used, 17592186044362 MB
     available".** The C computes "available" as `ullTotalPageFile - ullTotalPhys`, which wraps
     when there is no page file (the commit limit sits just under RAM). It now reports the commit
     charge as Windows' dxdiag does (`ullAvailPageFile`).
-  - **Both x86 arches:** My Computer draws both drives (C: and X:) with a red-X
-    (disconnected) overlay.
+  - **FIXED 2026-12-12: My Computer drew C: and X: as the red-X "not connected" drive (every
+    arch, not just x86).** shell32-rust's `CDrivesFolder.rs` `GetDriveNumber` cast the pidl
+    itself to `PIDLDATA` instead of `pidl->mkid.abID`, so it read the drive letter from inside
+    the SHITEMID's `cb`, and every drive typed `DRIVE_UNKNOWN` (shell32 icon 54). Its
+    `GetDrivePath` also built `"C\x02"` for `"C:\"`. After the fix C: draws as a hard drive
+    (`20261212-213727-zHOsmq-smoke-amd64`).
+  - **Branding: X: now shows the live CD's own `autorun.inf` icon** (`boot/bootdata/icon.ico`),
+    which is the ReactOS logo. Right behavior, wrong art; it wants a VibeOS icon (there is no
+    VibeOS .ico in the tree yet).
+  - **Branding: the live CD's "Please wait… Installing devices" dialog shows the ReactOS banner**
+    (seen in the 2026-12-12 amd64 captures while syssetup installs devices after logon).
   - **FIXED 2026-12-12: dxdiag named the machine "COMPUTERNAME".** That was the live CD's
     registry value itself (`hivesys.inf`, a placeholder setup replaces and the live CD never runs);
     it is now "VIBEOS".
@@ -6400,10 +6608,11 @@ Field-manual § pointers hold the full writeups. **Update on state change.**
 1. **Phase 0 remainder:** retire the i386 kernel (§9) → Rust 1.100 → the Wine/DirectX
    translation tail (Tier 3, §7b). Upstream tracking (§7a) runs throughout; Tier 4 debt is
    burned opportunistically.
-2. **Phase 1, in order:** reduce `unsafe` → replace vendored C with Rust crates →
+2. **Phase 1, in order:** safe by construction (Phase A vocabulary done; Phase B
+   adoption next, running alongside the Phase 0 tail) → replace vendored C with Rust crates →
    re-architect the kernel along Rust seams → real hardware as a daily driver, then
-   self-hosting → GPU acceleration → fuzz the parsers → finish the Windows 11 retarget →
-   Miri.
+   self-hosting → GPU acceleration → untrusted-data parsing (audit in parallel, early) →
+   finish the Windows 11 retarget → Miri (done for `kernel-safety`; the wider plan remains).
 3. **Unranked backlog:** §4a/§4c, §5a, §5c, §7c, §11's tail, the rest of §12.
 
 Dropped: SQLite registry (§1). Overtaken: translation-pipeline evolution (§2).

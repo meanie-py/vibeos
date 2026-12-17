@@ -104,7 +104,7 @@ unsafe extern "system" fn HubAcpiPrepareInput(
     ArgumentCount: ULONG,
 ) -> NTSTATUS {
     if ((*Device).Length as usize + (HUB_ACPI_METHOD_SUFFIX as usize))
-        > core::mem::size_of_val(&(*Input).MethodName)
+        > core::mem::size_of::<[i8; 256]>()
     {
         DPRINT1!("ACPI device path %Z is too long for a method name\n", Device);
         return STATUS_INVALID_PARAMETER;

@@ -99,13 +99,12 @@ static mut d3d_dtype_lookup: [C2RustUnnamed_40; 17] = [
     },
 ];
 
-static mut d3d9_vertexdeclaration_wined3d_parent_ops: wined3d_parent_ops = unsafe {
+static mut d3d9_vertexdeclaration_wined3d_parent_ops: wined3d_parent_ops =
     wined3d_parent_ops {
         wined3d_object_destroyed: Some(
             d3d9_vertexdeclaration_wined3d_object_destroyed,
         ),
-    }
-};
+    };
 
 // WINE_DEFAULT_DEBUG_CHANNEL(d3d9)
 

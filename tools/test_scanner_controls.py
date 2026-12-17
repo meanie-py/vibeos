@@ -2568,6 +2568,25 @@ unsafe fn pick(f: *mut fallback) -> bool {
 }
 """
 
+# scan_procaddr_cconv. Seeded from udmihelp-rust InitializeAPI (2026-12-12): a WINAPI export
+# looked up by name and typed `extern "C"`, so every i386 call left ESP 16 bytes off.
+_PROCADDR_BAD = """\
+unsafe fn init(h: HMODULE) {
+    pGetSystemFirmwareTable = core::mem::transmute::<
+        FARPROC,
+        Option<unsafe extern "C" fn(DWORD, DWORD, PVOID, DWORD) -> UINT>,
+    >(GetProcAddress(h, b"GetSystemFirmwareTable\\0".as_ptr() as LPCSTR));
+}
+"""
+_PROCADDR_GOOD = """\
+unsafe fn init(h: HMODULE) {
+    pGetSystemFirmwareTable = core::mem::transmute::<
+        FARPROC,
+        Option<unsafe extern "system" fn(DWORD, DWORD, PVOID, DWORD) -> UINT>,
+    >(GetProcAddress(h, b"GetSystemFirmwareTable\\0".as_ptr() as LPCSTR));
+}
+"""
+
 # scan_byteptr_stride. Seeded from oleaut32 IRecordInfoImpl_RecordCopy (2026-10-04): the C's
 # `((BYTE*)src_rec) + offset` translated through `*mut PBYTE`, an 8x stride.
 _BYTEPTR_BAD = """\
@@ -2760,6 +2779,88 @@ fn f() { unimplemented!(); }
 _SILENT_UNIMPLEMENTED_GOOD = """\
 #[macro_export] macro_rules! UNIMPLEMENTED { () => { ::win32macros_rust::UNIMPLEMENTED!() }; }
 fn f() { UNIMPLEMENTED!(); }
+"""
+_EXPORT_NAME_PREFIX_BAD = """\
+#[export_name = "\\u{1}__ZplRK8CHStringS1_@8"]
+pub unsafe extern "stdcall" fn op_add(a: *const u8, b: *const u8) {}
+"""
+_EXPORT_NAME_PREFIX_GOOD = """\
+extern "C" {
+    #[link_name = "\\u{1}__ZplRK8CHStringS1_@8"]
+    fn op_add_import(a: *const u8, b: *const u8);
+}
+pub unsafe extern "stdcall" fn op_add(a: *const u8, b: *const u8) {}
+core::arch::global_asm!(
+    ".globl \\"__ZplRK8CHStringS1_@8\\"",
+    ".set \\"__ZplRK8CHStringS1_@8\\", _op_add@8",
+);
+"""
+_UNSAFE_SURFACE_BAD = """\
+pub fn read(p: *const u8) -> u8 {
+    unsafe { *p }
+}
+"""
+_UNSAFE_SURFACE_GOOD = """\
+pub fn read(p: &u8) -> u8 {
+    *p
+}
+// unsafe { in a comment } and "unsafe fn" in a string are not code
+pub const S: &str = "unsafe fn f() {}";
+"""
+_FOREIGN_ENUM_BAD = """\
+#[repr(C)]
+pub enum KIND { File = 1, Stream = 2 }
+#[no_mangle]
+pub unsafe extern "system" fn Close(k: KIND) -> i32 {
+    match k { KIND::File => 1, _ => 0 }
+}
+"""
+_FOREIGN_ENUM_GOOD = """\
+pub type KIND = i32;
+pub const File: KIND = 1;
+#[no_mangle]
+pub unsafe extern "system" fn Close(k: KIND) -> i32 {
+    match k { File => 1, _ => 0 }
+}
+pub enum Local { A, B }
+fn f(l: Local) {}
+#[repr(C)]
+pub struct Base {
+    kind: Local, // foreign-enum: rust-only (a Rust-invented tag)
+}
+"""
+_OR_PATTERN_BITOR_BAD = """\
+fn f(u: u32) {
+    match u {
+        BF_TOP | (BF_RIGHT | BF_LEFT) => {}
+        _ => {}
+    }
+}
+"""
+_OR_PATTERN_BITOR_GOOD = """\
+const RIGHT_LEFT: u32 = BF_RIGHT | BF_LEFT;
+fn f(u: u32, x: Option<u32>) {
+    match u {
+        BF_TOP | RIGHT_LEFT => g(BF_RIGHT | BF_LEFT),
+        _ => {}
+    }
+    match x {
+        Some(A | B) => {}
+        _ => {}
+    }
+}
+"""
+_UNCHECKED_CONST_ASSERT_BAD = """\
+fn f(x: u8) {
+    const { assert!(core::mem::size_of::<u16>() == 2) };
+}
+"""
+_UNCHECKED_CONST_ASSERT_GOOD = """\
+const _: () = assert!(core::mem::size_of::<u16>() == 2);
+fn f(x: u8) {
+    const _: () = assert!(core::mem::size_of::<u32>() == 4);
+}
+static S: [core::sync::atomic::AtomicU32; 2] = [const { core::sync::atomic::AtomicU32::new(0) }; 2];
 """
 _SWALLOWING_DEBUG_MACRO_GOOD = """\
 #[macro_export] macro_rules! DPRINT {
@@ -3249,6 +3350,14 @@ CONTROLS: list[Control] = [
         bad={"treeview.c": _CASE_BITOR_C, "treeview.rs": _CASE_BITOR_BAD},
         good={"treeview.c": _CASE_BITOR_C, "treeview.rs": _CASE_BITOR_GOOD},
     ),
+    # The parenthesized form needs no C beside it (uxtheme's draw_diag_edge).
+    Control(
+        name="scan_case_bitor_pattern",
+        script="tools/scan_case_bitor_pattern.py",
+        argv=["--lint"],
+        bad={"draw.rs": _OR_PATTERN_BITOR_BAD},
+        good={"draw.rs": _OR_PATTERN_BITOR_GOOD},
+    ),
     Control(
         name="scan_list_walk_from_head",
         script="tools/scan_list_walk_from_head.py",
@@ -3710,6 +3819,41 @@ CONTROLS: list[Control] = [
         good={"good.rs": _SILENT_UNIMPLEMENTED_GOOD},
     ),
     Control(
+        name="scan_unchecked_const_assert",
+        script="tools/scan_unchecked_const_assert.py",
+        argv=["--lint"],
+        bad={"bad.rs": _UNCHECKED_CONST_ASSERT_BAD},
+        good={"good.rs": _UNCHECKED_CONST_ASSERT_GOOD},
+    ),
+    Control(
+        name="scan_export_name_prefix",
+        script="tools/scan_export_name_prefix.py",
+        argv=["--lint"],
+        bad={"cpp_exports.rs": _EXPORT_NAME_PREFIX_BAD},
+        good={"cpp_exports.rs": _EXPORT_NAME_PREFIX_GOOD},
+    ),
+    Control(
+        name="scan_unsafe_surface",
+        script="tools/scan_unsafe_surface.py",
+        argv=["--lint"],
+        # A crate with no row is admitted at its first count, so growth needs a row.
+        bad={
+            "sdk/lib/rust/w-rust/src/lib.rs": _UNSAFE_SURFACE_BAD,
+            "tools/lint-baseline/unsafe_surface_counts.txt": "w-rust 0\n",
+        },
+        good={
+            "sdk/lib/rust/w-rust/src/lib.rs": _UNSAFE_SURFACE_GOOD,
+            "tools/lint-baseline/unsafe_surface_counts.txt": "w-rust 0\n",
+        },
+    ),
+    Control(
+        name="scan_foreign_enum",
+        script="tools/scan_foreign_enum.py",
+        argv=["--lint"],
+        bad={"find.rs": _FOREIGN_ENUM_BAD},
+        good={"find.rs": _FOREIGN_ENUM_GOOD},
+    ),
+    Control(
         name="scan_swallowing_debug_macro",
         script="tools/scan_swallowing_debug_macro.py",
         argv=["--lint"],
@@ -3819,6 +3963,12 @@ CONTROLS: list[Control] = [
         script="tools/vibeos-lint/src/rules/marker_width.rs",
         bad={"sdk/lib/rust/x-rust/src/analyzer.rs": _MARKER_BAD},
         good={"sdk/lib/rust/x-rust/src/analyzer.rs": _MARKER_GOOD},
+    ),
+    Control(
+        name="scan_procaddr_cconv",
+        script="tools/vibeos-lint/src/rules/procaddr_cconv.rs",
+        bad={"sdk/lib/rust/x-rust/src/init.rs": _PROCADDR_BAD},
+        good={"sdk/lib/rust/x-rust/src/init.rs": _PROCADDR_GOOD},
     ),
     Control(
         name="scan_undeclared_cfg",
@@ -4076,6 +4226,10 @@ UNCOVERED: dict[str, str] = {
         "under a comment saying atomic; an Atomic*/asm!/spin-locked body, a delegation and an "
         "extern declaration must not."
     ),
+    "scan_token_entries": (
+        "Native Rust controls in tools/vibeos-lint/src/rules/token_entries.rs exercise reviewed "
+        "entries and forwarded tokens, wrong ABI or level, helper mints, aliases and duplicates."
+    ),
     "scan_guard_drop_late": (
         "it is a native Rust rule with no Python script for a Control to run. Its known-bad "
         "and known-good fixtures are the unit tests in "
@@ -4214,6 +4368,22 @@ UNCOVERED: dict[str, str] = {
         "it, and a build whose `_c` archives were never made is reported `cannot judge`. Its "
         "reader's refusals (a non-16-byte symbol, relocations, two values for one name) are "
         "unit tests in tools/vibeos-codegen/src/guidlib.rs."
+    ),
+    "table_len_vs_c": (
+        "it pairs each Rust file with its same-stem C twin from the whole tree's C index, which a "
+        "fixture directory does not build. Positive (button.rs's 12-entry tables beside "
+        "MAX_BTN_TYPE = 16), negative (the macro length, a matching literal, nolint, no Rust "
+        "value for the macro) and ambiguity (a name the C declares twice) controls are unit tests "
+        "in tools/vibeos-lint/src/rules/table_len_vs_c.rs. Driven on the real tree when it "
+        "landed: 0 findings, and the pre-fix button.rs put back flags both tables."
+    ),
+    "cell_spec_enforced": (
+        "it lists the tree's CMake files with `git ls-files`, which a fixture directory is not. "
+        "Its positive control (a cell linking without its non-empty spec) and negative controls "
+        "(the same cell with `.spec2def`, an empty spec, a spec that is not the module's own) "
+        "are unit tests in tools/vibeos-lint/src/rules/cell_spec_enforced.rs. Driven on the "
+        "real tree when it landed: 0 findings over 672 cells, libxslt exempt with 242 exports "
+        "== 242 spec lines."
     ),
     "cmake_linked_modules": (
         "it lists the link edges of the configured build-<arch>/build.ninja, which a fixture "
@@ -4418,6 +4588,13 @@ UNCOVERED: dict[str, str] = {
         "Its fire cases are the line that shipped (iomgr's SpinLockGuard on ApcQueueLock) and "
         "a multi-line KeAcquireSpinLock on ProcessLock; its must-not cases pin the queued "
         "helpers, plain locks on other fields, a comment and a function definition."
+    ),
+    "scan_wow64_handle_zext": (
+        "main() walks the real tree, but the decision is scan_text(), a pure function over a "
+        "string, driven directly in tools/vibeos-lint/src/rules/wow64_handle_zext.rs. Its fire "
+        "cases are the shape four wow64-rust thunks had (`as ULONG_PTR as HANDLE`, and via "
+        "usize as HWND); its must-not cases pin the sign-extending fix, module handles and "
+        "pointers (addresses, which zero-extend) and the shape quoted in a comment."
     ),
     "scan_unsigned_vs_zero": (
         "main() walks the real tree, but the decision is scan_text(), a pure function over a "
@@ -4671,10 +4848,17 @@ def _run(ctl: Control, root: Path) -> tuple[int, str]:
                 "strip_msvc_cmake",
                 "vendored_registry",
                 "scan_kernel_feature_mode",
+                "scan_unsafe_surface",
             }
             else REPO
         )
-        if ctl.name in {"scan_duplicate_symbols", "scan_export_shadows", "strip_msvc_cmake"}:
+        # scan_unsafe_surface reads its counts file as a git-tracked source.
+        if ctl.name in {
+            "scan_duplicate_symbols",
+            "scan_export_shadows",
+            "strip_msvc_cmake",
+            "scan_unsafe_surface",
+        }:
             subprocess.run(["git", "init", "-q", str(root)], check=True)
             subprocess.run(["git", "-C", str(root), "add", "."], check=True)
         cmd = [str(runner), "--root", str(fixture_root), "--rules", ctl.name]

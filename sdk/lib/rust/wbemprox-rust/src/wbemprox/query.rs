@@ -68,7 +68,7 @@ pub static RUSTCONV_C2R_WSTR_D941F4A3DAAB: [u16; 17] = [
 pub static RUSTCONV_C2R_WSTR_F92732F4E83D: [u16; 9] = [0x005Fu16, 0x005F, 0x0053, 0x0045, 0x0052, 0x0056, 0x0045, 0x0052, 0x0000];
 
 #[no_mangle]
-pub static mut system_props: [*const WCHAR; 8] = unsafe {
+pub static mut system_props: [*const WCHAR; 8] =
     [
         RUSTCONV_C2R_WSTR_58D3394901F6.as_ptr(),
         RUSTCONV_C2R_WSTR_7867ED176693.as_ptr(),
@@ -78,8 +78,7 @@ pub static mut system_props: [*const WCHAR; 8] = unsafe {
         RUSTCONV_C2R_WSTR_F92732F4E83D.as_ptr(),
         RUSTCONV_C2R_WSTR_C1ACD37B084D.as_ptr(),
         RUSTCONV_C2R_WSTR_2A2BA4ED3242.as_ptr(),
-    ]
-};
+    ];
 
 #[no_mangle]
 pub static mut system_prop_count: ::core::ffi::c_uint = (::core::mem::size_of::<[*const WCHAR; 8]>() as usize)

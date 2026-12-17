@@ -17,7 +17,7 @@ pub static RUSTCONV_C2R_WSTR_89C7831A841D: [u16; 7] = [0x006Cu16, 0x0062, 0x006F
 pub static RUSTCONV_C2R_WSTR_93E639A5FFB3: [u16; 8] = [0x0074u16, 0x006F, 0x0041, 0x0072, 0x0072, 0x0061, 0x0079, 0x0000];
 pub static RUSTCONV_C2R_WSTR_F11F53454A1D: [u16; 8] = [0x0067u16, 0x0065, 0x0074, 0x0049, 0x0074, 0x0065, 0x006D, 0x0000];
 
-static mut VBArray_props: [builtin_prop_t; 5] = unsafe {
+static mut VBArray_props: [builtin_prop_t; 5] =
     [
         builtin_prop_t {
             name: RUSTCONV_C2R_WSTR_6B9788ABFEB4.as_ptr() as *const WCHAR,
@@ -104,8 +104,7 @@ static mut VBArray_props: [builtin_prop_t; 5] = unsafe {
             getter: None,
             setter: None,
         },
-    ]
-};
+    ];
 
 static mut VBArray_info: builtin_info_t = builtin_info_t {
         class: JSCLASS_VBARRAY,

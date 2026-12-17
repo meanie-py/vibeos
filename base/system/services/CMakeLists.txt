@@ -15,12 +15,11 @@ add_rpc_files(server ${REACTOS_SOURCE_DIR}/sdk/include/reactos/idl/svcctl.idl)
 # link compiles ZERO C — services.c was the last C residue, now gone from the
 # cargo c_from_compile_db. Flipped .c stay on disk (never delete the C).
 #
-# The `services_c` OBJECT lib survives only to compile the remaining vestigial
-# sources (services_rust_stub.c + the generated svcctl_s.c) into
-# compile_commands.json + generate cmake_pch.h; cargo no longer replays any of
-# it. The UNICODE compile define matches the old win32gui-UNICODE module.
+# The `services_c` OBJECT lib survives only to compile the generated svcctl_s.c
+# into compile_commands.json (svcctl-stub's probe and binary-drift check read it)
+# + generate cmake_pch.h; cargo no longer replays any of it. The UNICODE compile define matches the old win32gui-UNICODE module.
 list(APPEND SERVICES_C_RESIDUE
-    services_rust_stub.c
+    # services_rust_stub.c  # placeholder, not needed: the generated RPC stub keeps the library non-empty
     ${CMAKE_CURRENT_BINARY_DIR}/svcctl_s.c)
 add_library(services_c OBJECT ${SERVICES_C_RESIDUE} services.h)
 # services.exe was win32gui UNICODE → its .c compiled with -DUNICODE -D_UNICODE.
@@ -28,8 +27,6 @@ add_library(services_c OBJECT ${SERVICES_C_RESIDUE} services.h)
 # which does link-side work that misbehaves on an object library).
 target_compile_definitions(services_c PRIVATE UNICODE _UNICODE)
 add_pch(services_c services.h "")
-# The Rust-cohab stub is self-contained — keep the PCH out of it.
-set_source_files_properties(services_rust_stub.c PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 
 # services.rc is LOAD-BEARING (localized STRINGTABLEs + version info).
 # services-cargo compiles it in-cargo through reactos-link's .rc(), UNICODE like

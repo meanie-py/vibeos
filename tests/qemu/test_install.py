@@ -29,6 +29,19 @@ Two VMs over one disk image:
    a device and a disable that lasted one boot (roadmap bug registry, "Installed system
    never installed a device").
 
+The target disk and the input path are chosen by environment, which `vibeos-cli install-smoke`
+sets from its options: VIBEOS_INSTALL_TARGET (`ide`, the default; `nvme`; `usb`, a USB mass-
+storage disk on a qemu-xhci), VIBEOS_INSTALL_INPUT (`ps2`, the default; `xhci`, a USB keyboard
+and tablet on a qemu-xhci with the i8042 switched off, which is how every input device on the
+OptiPlex 9020 bench sits), VIBEOS_INSTALL_DECOY (`none`, the default; `nvme`: a random-filled
+NVMe enumerated ahead of the target, standing in for the board's netboot NVMe -- the CD's
+unattend.inf then gains `DestinationDiskBus = <target bus>`, setup must install onto the target
+by its bus, and the decoy is hashed after each stage), VIBEOS_INSTALL_MEMORY (default 1G) and
+VIBEOS_INSTALL_DISK_SIZE (default 4G); VIBEOS_INSTALL_CD boots a prepared stage-1 CD instead
+(`tools/optiplex/netboot.sh build-setup`, the board's image). The CD stays on IDE in stage 1:
+it is the installer's medium, not what is under test. Daily-driver plan steps D1-D2
+(docs/engineering/daily-driver-self-hosting-plan.md).
+
 Media: a fresh `vibeos-cli build --arch <base arch>`. The test then builds `bootcdregtest`
 itself (an mkisofs over the same build tree, a minute or two), so the CD can never be
 older than the build it is checked against.
@@ -75,7 +88,27 @@ def _iso(arch: str) -> Path:
 
 
 _DISK_NAME = "install.qcow2"
-_DISK_SIZE = "4G"
+_DISK_SIZE = os.environ.get("VIBEOS_INSTALL_DISK_SIZE", "4G")
+_TARGETS = ("ide", "nvme", "usb", "sata")
+_INPUTS = ("ps2", "xhci")
+_TARGET = os.environ.get("VIBEOS_INSTALL_TARGET", "ide")
+_INPUT = os.environ.get("VIBEOS_INSTALL_INPUT", "ps2")
+_MEMORY = os.environ.get("VIBEOS_INSTALL_MEMORY", "1G")
+_DECOYS = ("none", "nvme")
+_DECOY = os.environ.get("VIBEOS_INSTALL_DECOY", "none")
+# usetup's unattended DestinationDiskBus (setuplib CheckUnattendedSetup) per target bus.
+_TARGET_BUS = {"ide": "ata", "nvme": "nvme", "usb": "usb", "sata": "sata"}
+_DECOY_DISK = "decoy.raw"
+_DECOY_CD = "bootcd-bus.iso"
+# A prepared stage-1 CD instead of bootcdregtest.iso: `tools/optiplex/netboot.sh build-setup`'s
+# RAM-disk image, so the exact image staged for the board is what gets rehearsed. It already
+# carries DestinationDiskBus, so --decoy does not remaster it.
+_CD = os.environ.get("VIBEOS_INSTALL_CD", "")
+# unattend.inf installs onto disk 0, and the harness's virtio-blk scratch disk can enumerate
+# ahead of the target: USB mass storage always comes after it, and once boot drivers were
+# told of devices enumerated before they loaded (IopSetServiceEnumData's Enum keys), it came
+# ahead of the q35's AHCI disk too. The install needs no scratch disk: leave it unattached.
+os.environ.setdefault("VIBEOS_QEMU_NO_SCRATCH", "1")
 
 # usetup prints these (usetup-rust SuccessPage / QuitPage). The success line is the
 # end of stage 1; the quit line means setup gave up and is about to reboot anyway.
@@ -128,19 +161,172 @@ def _firmware_args(arch: str, work_dir: Path) -> list[str]:
     ]
 
 
+def _target_args(disk: Path, boot: bool) -> list[str]:
+    """The install disk on the chosen bus; `boot` makes it the firmware's first choice."""
+    if _TARGET not in _TARGETS:
+        raise ValueError(
+            f"VIBEOS_INSTALL_TARGET={_TARGET!r}: expected one of {', '.join(_TARGETS)}"
+        )
+    index = ",bootindex=0" if boot else ""
+    drive = ["-drive", f"file={disk},format=qcow2,if=none,id=inst"]
+    if _TARGET == "nvme":
+        # Behind a PCI bridge, as on the board (a root port): a bridge's non-prefetchable
+        # window is 32-bit, so the NVMe's BAR stays below 4 GiB. On the root bus SeaBIOS maps
+        # that 64-bit BAR high once the guest has RAM above 4 GiB, then refuses it ("Can not
+        # map memory bar over 4Gig") and boots nothing: `-m 32G` got "No bootable device".
+        return [
+            *drive,
+            "-device",
+            "pci-bridge,id=instbr,chassis_nr=1",
+            "-device",
+            f"nvme,serial=VIBEOSINST0,drive=inst,bus=instbr,addr=1{index}",
+        ]
+    if _TARGET == "usb":
+        # Its own controller, apart from the input one: a stick in a back port and the
+        # keyboard on another are separate root ports on the board, too.
+        return [
+            *drive,
+            "-device",
+            "qemu-xhci,id=instxhci",
+            "-device",
+            f"usb-storage,bus=instxhci.0,drive=inst,removable=off{index}",
+        ]
+    # "ide" is the i440fx's PIIX IDE, "sata" the q35's ICH9 AHCI (see _machine): both name
+    # their first port ide.0.
+    return [*drive, "-device", f"ide-hd,drive=inst,bus=ide.0,unit=0{index}"]
+
+
+def _machine(args: list[str]) -> list[str]:
+    """The harness machine, made a q35 for the "sata" target.
+
+    The board's disks are on an ICH9-class AHCI whose INTx the ACPI _PRT routes to an I/O
+    APIC input (16-23) its Interrupt Line register (the BIOS's 8259 number) does not name.
+    The i440fx hides that class of bug: its IDE uses ISA IRQs 14/15, and its PIRQ links land
+    on the very inputs the Interrupt Line names, so a driver that connects the Interrupt Line
+    still works. q35 behaves as the board does: setup that connects AHCI before pci.sys has
+    routed it waits forever, as the OptiPlex 9020 did.
+    """
+    if _TARGET != "sata":
+        return args
+    out = list(args)
+    for i, a in enumerate(out[:-1]):
+        if a in ("-M", "-machine") and out[i + 1].split(",")[0] == "pc":
+            out[i + 1] = "q35" + out[i + 1][2:]
+            return out
+    raise ValueError(f"VIBEOS_INSTALL_TARGET=sata: no '-M pc' to make a q35 in {args}")
+
+
+def _decoy_args(work: Path) -> list[str]:
+    """The board's NVMe stand-in: random bytes on an NVMe that enumerates before the target,
+    so it is NT disk 0 and BIOS disk 80h, as the bench NVMe (its GRUB/iPXE chain) is. Setup
+    must install by bus and leave it byte-identical; the test hashes it after each stage."""
+    decoy = work / _DECOY_DISK
+    if not decoy.is_file():
+        return []
+    return [
+        "-drive",
+        f"file={decoy},format=raw,if=none,id=decoy",
+        "-device",
+        "pci-bridge,id=decoybr,chassis_nr=2",
+        "-device",
+        "nvme,serial=VIBEOSDECOY0,drive=decoy,bus=decoybr,addr=1",
+    ]
+
+
+def _arm_decoy(arch: str, work: Path) -> str:
+    """Create the decoy disk and a copy of the CD whose unattend.inf picks the target by
+    bus; returns the decoy's SHA-256."""
+    if _DECOY not in _DECOYS:
+        raise ValueError(f"VIBEOS_INSTALL_DECOY={_DECOY!r}: expected one of {', '.join(_DECOYS)}")
+    if _TARGET == _DECOY:
+        raise ValueError(f"the decoy ({_DECOY}) cannot share the target's bus ({_TARGET})")
+    decoy = work / _DECOY_DISK
+    with decoy.open("wb") as out:
+        out.write(os.urandom(64 << 20))
+    if _CD:
+        return _sha256(decoy)
+    unattend = work / "unattend.inf"
+    subprocess.run(
+        [
+            "xorriso",
+            "-osirrox",
+            "on",
+            "-indev",
+            str(_iso(arch)),
+            "-extract",
+            "/reactos/unattend.inf",
+            str(unattend),
+        ],
+        check=True,
+        capture_output=True,
+    )
+    unattend.chmod(0o644)
+    text = unattend.read_text("latin-1")
+    marker = "[Unattend]"
+    assert marker in text, f"{_iso(arch)}: unattend.inf has no {marker} section"
+    bus = f"DestinationDiskBus = {_TARGET_BUS[_TARGET]}"
+    unattend.write_text(text.replace(marker, f"{marker}\r\n{bus}", 1), "latin-1")
+    subprocess.run(
+        [
+            "xorriso",
+            "-indev",
+            str(_iso(arch)),
+            "-outdev",
+            str(work / _DECOY_CD),
+            "-boot_image",
+            "any",
+            "replay",
+            "-map",
+            str(unattend),
+            "/reactos/unattend.inf",
+        ],
+        check=True,
+        capture_output=True,
+    )
+    return _sha256(decoy)
+
+
+def _sha256(path: Path) -> str:
+    import hashlib
+
+    digest = hashlib.sha256()
+    with path.open("rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def _input_args() -> list[str]:
+    """xHCI-only input: no i8042 at all, a USB keyboard and tablet on a qemu-xhci."""
+    if _INPUT not in _INPUTS:
+        raise ValueError(f"VIBEOS_INSTALL_INPUT={_INPUT!r}: expected one of {', '.join(_INPUTS)}")
+    if _INPUT == "ps2":
+        return []
+    return [
+        "-machine",
+        "i8042=off",
+        "-device",
+        "qemu-xhci,id=inxhci",
+        "-device",
+        "usb-kbd,bus=inxhci.0",
+        "-device",
+        "usb-tablet,bus=inxhci.0",
+    ]
+
+
 def _setup_args(self, work_dir: Path) -> list[str]:
     """Stage 1: boot the regtest CD with the blank install disk attached."""
+    cd = Path(_CD) if _CD else self.disk.parent / _DECOY_CD
     return [
-        *self.machine_args,
+        *_machine(self.machine_args),
         "-m",
         self.memory,
         *_firmware_args(self.arch, work_dir),
+        *_decoy_args(self.disk.parent),
+        *_target_args(self.disk, boot=False),
+        *_input_args(),
         "-drive",
-        f"file={self.disk},format=qcow2,if=none,id=inst",
-        "-device",
-        "ide-hd,drive=inst,bus=ide.0,unit=0",
-        "-drive",
-        f"id=cd0,if=none,format=raw,file={_iso(self.arch)},readonly=on",
+        f"id=cd0,if=none,format=raw,file={cd if cd.is_file() else _iso(self.arch)},readonly=on",
         "-device",
         "ide-cd,drive=cd0,bus=ide.1,unit=0,bootindex=0",
         "-vga",
@@ -154,14 +340,13 @@ def _setup_args(self, work_dir: Path) -> list[str]:
 def _installed_args(self, work_dir: Path) -> list[str]:
     """Stage 2: the installed disk alone, reboots allowed (GUI setup reboots once)."""
     return [
-        *self.machine_args,
+        *_machine(self.machine_args),
         "-m",
         self.memory,
         *_firmware_args(self.arch, work_dir),
-        "-drive",
-        f"file={self.disk},format=qcow2,if=none,id=inst",
-        "-device",
-        "ide-hd,drive=inst,bus=ide.0,unit=0,bootindex=0",
+        *_decoy_args(self.disk.parent),
+        *_target_args(self.disk, boot=True),
+        *_input_args(),
         "-vga",
         "std",
         "-display",
@@ -185,7 +370,7 @@ def _stage(arch: str, disk: Path, installed: bool) -> ArchConfig:
     # markers are polled), so the budget only bounds a genuine stall.
     config.boot_timeout = 3600.0
     config.hang_silence_seconds = 600.0
-    config.memory = "1G"
+    config.memory = _MEMORY
     config.temp_disk = False  # the install disk must be disk 0 (unattend.inf)
     if installed:
         config.boot_marker = _PERSIST_DONE if _PERSIST else _EXPLORER
@@ -259,6 +444,12 @@ def _missing_computer_files(arch: str) -> list[str]:
     )
 
 
+def _inf_text(path: Path) -> str:
+    """An INF as text: the build writes registry.inf as UTF-16 with a BOM, the sources latin-1."""
+    raw = path.read_bytes()
+    return raw.decode("utf-16") if raw[:2] in (b"\xff\xfe", b"\xfe\xff") else raw.decode("latin-1")
+
+
 def _uninstalled_service_images(arch: str) -> list[str]:
     """hivesys.inf services whose image the CD carries but setup never copies to the disk.
 
@@ -286,9 +477,12 @@ def _uninstalled_service_images(arch: str) -> list[str]:
         elif section in sections and "=" in line:
             copied.add(line.split("=", 1)[0].strip().lower())
     services: dict[str, dict[str, str]] = {}
+    # hivesys.inf, and the build's registry.inf: every driver's add_registry_inf fragment
+    # concatenated (ucx01000's boot-start service lives only there, and went uncopied).
+    hives = [bootdata / "hivesys.inf", build / "boot" / "bootdata" / "registry.inf"]
     for m in re.finditer(
         r'HKLM,"SYSTEM\\CurrentControlSet\\Services\\([^"\\]+)","(ImagePath|Start)",0x[0-9a-f]+,(.*)',
-        bootdata.joinpath("hivesys.inf").read_text("latin-1"),
+        "\n".join(_inf_text(h) for h in hives),
         re.I,
     ):
         services.setdefault(m.group(1), {})[m.group(2)] = m.group(3).strip().strip('"')
@@ -390,6 +584,8 @@ def install_disk(arch: str, tmp_path_factory: pytest.TempPathFactory) -> Path:
         check=True,
         capture_output=True,
     )
+    if _DECOY != "none":
+        (work / "decoy.sha256").write_text(_arm_decoy(arch, work))
     return disk
 
 
@@ -652,6 +848,33 @@ def _wait_reboot(vm: QemuVM, timeout: float) -> bool:
     return False
 
 
+def _check_decoy(root: Path, stage: str) -> None:
+    """The decoy disk must leave every stage byte-identical: setup wrote nothing to it."""
+    want = root / "decoy.sha256"
+    if want.is_file():
+        got = _sha256(root / _DECOY_DISK)
+        assert got == want.read_text(), f"{stage} wrote to the decoy {_DECOY} disk ({got})"
+
+
+def _check_intx(serial: str, stage: str) -> None:
+    """On the q35 ("sata"), every storage interrupt is a PCI INTx, which the ICH9 delivers on
+    I/O APIC inputs 16-23 only. A connect below 16 took the BIOS's 8259 Interrupt Line instead
+    of the ACPI _PRT's route: the bug that hung setup on the OptiPlex 9020 (UNIATA's ScsiPort
+    scan ran before pci.sys had added the PCI root). QEMU's AHCI limps on without its interrupt,
+    so the install itself passes; this is the check that fails."""
+    if _TARGET != "sata":
+        return
+    wrong = [
+        line
+        for line in re.findall(r"\[SCSIPORT\] connect intr: level=(\d+)[^\n]*", serial)
+        if int(line) < 16
+    ]
+    assert not wrong, (
+        f"{stage}: a storage miniport connected I/O APIC input(s) {wrong}, which no PCI INTx "
+        "reaches on a q35 (16-23): it took the Interrupt Line before pci.sys routed it"
+    )
+
+
 def _wait_exit(vm: QemuVM, timeout: float) -> int | None:
     proc = vm._proc
     deadline = time.monotonic() + timeout
@@ -700,6 +923,8 @@ def test_unattended_install_then_boot(arch: str, install_disk: Path) -> None:
             f"{serial[-6000:]}"
         )
         assert _SETUP_QUIT not in serial, f"setup quit instead of installing: pages={pages}"
+        _check_decoy(root, "stage 1 (text setup)")
+        _check_intx(serial, "stage 1 (text setup)")
 
     # --- stage 2: the installed disk, GUI setup, the desktop, then the persist reboot -----
     if _PERSIST:
@@ -719,6 +944,8 @@ def test_unattended_install_then_boot(arch: str, install_disk: Path) -> None:
     finally:
         vm.stop()
     boots = serial.count(_SMSS)
+    _check_decoy(root, "stage 2 (installed boots)")
+    _check_intx(serial, "stage 2 (installed boots)")
     if failure is not None:
         problems.append(
             f"stage 2 (installed disk) failed after {boots} boot(s): {failure}\n"

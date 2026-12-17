@@ -116,11 +116,12 @@ pub const ARENA_INUSE_FILLER: u8 = 0x55;
 pub const ARENA_TAIL_FILLER: u8 = 0xab;
 pub const ARENA_FREE_FILLER: u32 = 0xfeeefeee;
 
-static mut bstr_cache: [bstr_cache_entry_t; 0x10000 / BUCKET_SIZE] = [bstr_cache_entry_t {
+const BSTR_CACHE_LEN: usize = 0x10000 / BUCKET_SIZE;
+static mut bstr_cache: [bstr_cache_entry_t; BSTR_CACHE_LEN] = [bstr_cache_entry_t {
     head: 0,
     cnt: 0,
     buf: [core::ptr::null_mut(); BUCKET_BUFFER_SIZE],
-}; 0x10000 / BUCKET_SIZE];
+}; BSTR_CACHE_LEN];
 
 static _delimiter: [WCHAR; 2] = ['!' as WCHAR, 0];
 static mut pdelimiter: *const WCHAR = &_delimiter[0];
@@ -172,7 +173,7 @@ unsafe fn bstr_from_str(str: BSTR) -> *mut bstr_t {
 }
 
 unsafe fn get_cache_entry_from_idx(cache_idx: u32) -> *mut bstr_cache_entry_t {
-    if bstr_cache_enabled != 0 && (cache_idx as usize) < (core::mem::size_of_val(&*&raw const bstr_cache) / core::mem::size_of::<bstr_cache_entry_t>()) {
+    if bstr_cache_enabled != 0 && (cache_idx as usize) < BSTR_CACHE_LEN {
         (&raw mut bstr_cache).cast::<bstr_cache_entry_t>().add(cache_idx as usize)
     } else {
         core::ptr::null_mut()

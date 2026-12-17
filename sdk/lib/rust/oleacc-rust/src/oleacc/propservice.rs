@@ -4,17 +4,15 @@ use core::ffi::c_void;
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
 
-static mut AccPropServices: IAccPropServices = unsafe {
+static mut AccPropServices: IAccPropServices =
     IAccPropServices {
         lpVtbl: &raw const AccPropServicesVtbl,
-    }
-};
+    };
 
-static mut CAccPropServicesFactory: IClassFactory = unsafe {
+static mut CAccPropServicesFactory: IClassFactory =
     IClassFactory {
         lpVtbl: &raw const CAccPropServicesFactoryVtbl,
-    }
-};
+    };
 
 pub const __WINE_DBCH_DEFAULT: &[u8] = b"oleacc\0"; // WINE_DEFAULT_DEBUG_CHANNEL(oleacc)
 unsafe extern "system" fn AccPropServices_QueryInterface(iface: *mut IAccPropServices, riid: REFIID, ppv: *mut *mut core::ffi::c_void) -> HRESULT {

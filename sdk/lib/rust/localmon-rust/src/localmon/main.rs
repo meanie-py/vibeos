@@ -25,7 +25,7 @@ pub static mut pwszLocalMonitor: PCWSTR = ::core::ptr::null::<WCHAR>();
 #[no_mangle]
 pub static mut pwszLocalPort: PCWSTR = ::core::ptr::null::<WCHAR>();
 
-static mut _MonitorFunctions: MONITOR2 = unsafe {
+static mut _MonitorFunctions: MONITOR2 =
     _MONITOR2 {
         cbSize: ::core::mem::size_of::<MONITOR2>() as DWORD,
         pfnEnumPorts: Some(
@@ -71,8 +71,7 @@ static mut _MonitorFunctions: MONITOR2 = unsafe {
         pfnXcvClosePort: Some(LocalmonXcvClosePort),
         pfnShutdown: Some(LocalmonShutdown),
         pfnSendRecvBidiDataFromPort: None,
-    }
-};
+    };
 
 unsafe extern "C" fn _IsNEPort(pwszPortName: PCWSTR) -> BOOL {
     let mut p: PCWSTR = pwszPortName;

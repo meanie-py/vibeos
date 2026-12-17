@@ -1,6 +1,6 @@
 use ntdll_sys::nt::*;
 use core::ffi::c_void;
-use crate::conutils::stream::{CON_STREAM, CON_STREAM_MODE};
+use crate::conutils::stream::{AnsiText, UTF16Text, UTF8Text, WideText, CON_STREAM};
 
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -126,7 +126,7 @@ unsafe fn write_console(Stream: *mut CON_STREAM, szStr: *const u16, len: u32) ->
         return TotalLen as i32;
     }
 
-    if (*Stream).Mode == CON_STREAM_MODE::WideText || (*Stream).Mode == CON_STREAM_MODE::UTF16Text {
+    if (*Stream).Mode == WideText || (*Stream).Mode == UTF16Text {
         let mut cstr: *const u16 = szStr;
         let mut remaining = len;
 
@@ -174,7 +174,7 @@ unsafe fn write_console(Stream: *mut CON_STREAM, szStr: *const u16, len: u32) ->
             }
             cstr = p;
         }
-    } else if (*Stream).Mode == CON_STREAM_MODE::UTF8Text || (*Stream).Mode == CON_STREAM_MODE::AnsiText {
+    } else if (*Stream).Mode == UTF8Text || (*Stream).Mode == AnsiText {
         let _CP_THREAD_ACP: u32 = 3;
         let INVALID_CP: u32 = 0xFFFFFFFF;
         let MB_LEN_MAX: usize = 5;

@@ -88,6 +88,84 @@ pub fn plan(repo: &Path, a: &Value) -> Result<Value> {
             }
             checks.push(json!({"label":format!("rust:vibeos-{name}"),"cmd":cmd,"cpus":cpus}));
         }
+        // Shipped escape-hatch flavors no default build compiles. The gate's builds are
+        // its only type checking, so a flavor behind an opt-out (`vibeos-cli build
+        // --hal-pic` -> VIBEOS_PIC_HAL) rots unseen: hal-rust's i386 PIC flavor carried
+        // 32 type errors (pic_pic.rs `extern "stdcall"` fns in `extern "system"` tables)
+        // until a by-hand cargo check found them (2026-12-13). One check runs every row
+        // in sequence: the rows share a target dir (865M for all of them), so separate
+        // checks would only queue on cargo's lock while each held a broker slot. ~100 s
+        // cold, ~10 s unchanged; a failure names its row.
+        let mut script = String::from("set -e\n");
+        for (package, target, features) in ESCAPE_HATCH_FLAVORS {
+            let feats = if features.is_empty() {
+                String::new()
+            } else {
+                format!(" --features {features}")
+            };
+            script.push_str(&format!(
+                "echo '== flavor {package} {target} [{features}]'\n\
+                 cargo check --offline --release --manifest-path sdk/lib/rust/Cargo.toml \
+                 -p {package} --target {target}{feats} \
+                 --target-dir .cache/vibeos-lint/flavor-target\n"
+            ));
+        }
+        checks.push(json!({"label":"rust:escape-hatch-flavors","cmd":["bash","-c",script]}));
+        // Host-only. Name the compile-fail target explicitly so removing it
+        // cannot leave a green run of just the descriptor unit tests.
+        checks.push(json!({"label":"rust:kernel-safety","cmd":[
+            "cargo","test","--offline","--locked","--jobs","1",
+            "--manifest-path","sdk/lib/rust/Cargo.toml","-p","kernel-safety",
+            "--target-dir",".cache/kernel-safety/test-target",
+            "--lib","--test","misuse","--","--test-threads=1"]}));
+        checks.push(json!({"label":"rust:kernel-safety-loom","cmd":[
+            "cargo","test","--offline","--locked","--jobs","1","--lib",
+            "--manifest-path","sdk/lib/rust/Cargo.toml","-p","kernel-safety-loom",
+            "--target-dir",".cache/kernel-safety/loom-target","--","--test-threads=1"]}));
+        // The misuse test invokes rustc and stays on stable. Run the host
+        // models twice, with independent reports and no inherited overrides.
+        // The pinned Miri defaults to Stacked Borrows. Recheck on pin bumps.
+        let pin = std::fs::read_to_string(repo.join(".rust-miri"))
+            .map_err(|e| Error::new(format!("reading .rust-miri for check-tooling: {e}")))?;
+        for (model, flags) in [("stacked", ""), ("tree", "-Zmiri-tree-borrows")] {
+            checks.push(json!({
+                "label":format!("rust:kernel-safety-miri-{model}"),
+                "cmd":["env","-u","MIRI","-u","MIRI_SYSROOT","CARGO_NET_OFFLINE=true",
+                    format!("MIRIFLAGS={flags}"),"rustup","run",pin.trim(),"cargo","miri",
+                    "test","--offline","--locked","--jobs","1","--lib",
+                    "--manifest-path","sdk/lib/rust/Cargo.toml","-p","kernel-safety",
+                    "--target-dir",format!(".cache/kernel-safety/miri-{model}"),
+                    "--","--test-threads=1"]
+            }));
+        }
+        // The ordinary test above always exercises the concrete resource
+        // models. Explicit opt-in adds symbolic verification with Kani's
+        // separate toolchain. A missing verifier must fail the stage.
+        if a["kani"] == true {
+            checks.push(json!({"label":"rust:kernel-safety-kani","cmd":[
+                "env","CARGO_NET_OFFLINE=true","cargo","kani","--lib",
+                "--manifest-path","sdk/lib/rust/Cargo.toml","-p","kernel-safety",
+                "--target-dir",repo.join(".cache/kernel-safety/kani-target"),
+                "--output-format","terse","--exact",
+                "--harness","models::descriptor_shape",
+                "--harness","models::reference_balance",
+                "--harness","models::pool_box_ownership",
+                "--harness","models::spin_scope",
+                "--harness","models::native_lock_scopes",
+                "--harness","models::protected_data",
+                "--harness","models::callback_ownership",
+                "--harness","models::dpc_accounting",
+                "--harness","models::byte_admission",
+                "--harness","models::local_sample",
+                "--harness","models::pte_publication",
+                "--harness","models::worker_accounting",
+                "--harness","models::irp_frame_bounds",
+                "--harness","models::intrusive_membership",
+                "--harness","models::timer_membership",
+                "--harness","models::terminated_name_layout",
+                "--harness","models::terminated_name_capture",
+                "--harness","models::capture_balance_and_contents"]}));
+        }
         // The wall-clock budget helper every waiting test goes through
         // (`wall_clock_test_asserts`): its re-measure-once contract is tested here.
         checks.push(json!({"label":"rust:test-budget","cmd":[
@@ -165,6 +243,75 @@ pub fn plan(repo: &Path, a: &Value) -> Result<Value> {
     }
     Ok(json!({"checks":checks,"skipped":skipped}))
 }
+
+#[test]
+fn tooling_schedules_both_miri_models_by_default() {
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let pin = std::fs::read_to_string(repo.join(".rust-miri")).unwrap();
+    let checks = plan(&repo, &json!({})).unwrap();
+    assert!(checks["checks"].as_array().unwrap().iter().any(|c| {
+        c["label"] == "rust:kernel-safety-loom"
+            && c["cmd"].as_array().unwrap().iter().any(|arg| arg == "kernel-safety-loom")
+    }));
+    for (model, flags) in [
+        ("stacked", "MIRIFLAGS="),
+        ("tree", "MIRIFLAGS=-Zmiri-tree-borrows"),
+    ] {
+        let label = format!("rust:kernel-safety-miri-{model}");
+        let check = checks["checks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["label"] == label)
+            .expect("missing Miri stage");
+        let cmd = check["cmd"].as_array().unwrap();
+        for arg in [
+            pin.trim(),
+            "miri",
+            flags,
+            "kernel-safety",
+            "--lib",
+            "--offline",
+        ] {
+            assert!(cmd.iter().any(|v| v == arg), "{label} missing {arg}");
+        }
+        assert!(!cmd.iter().any(|v| v == "misuse"));
+    }
+    let skipped = plan(&repo, &json!({"no_tests":true})).unwrap();
+    assert!(!skipped["checks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|c| s(c, "label", "").starts_with("rust:kernel-safety")));
+}
+
+/// (package, target, features): flavors that ship behind an escape hatch and that no
+/// default build compiles, type-checked by check-tooling so they cannot rot unseen.
+///
+/// Audited 2026-12-13 against every `vibeos-cli build` flag and every `VIBEOS_*` env a
+/// build script reads. Opt-ins that change no Rust compilation need no row: `--ata-stack`
+/// and `--up-kernel` (registry/boot data; their drivers build either way),
+/// `VIBEOS_ARM64_TRAP_DEBUG`, `VIBEOS_LAYOUT_CANARY` and cswitchdep's asm define (asm
+/// defines and link order only).
+pub const ESCAPE_HATCH_FLAVORS: &[(&str, &str, &str)] = &[
+    // i386's default HAL is the APIC flavor (`apic` feature); the legacy 8259 PIC
+    // flavor is `vibeos-cli build --hal-pic` and compiles x86/pic_pic.rs. It composes
+    // with `smp` (halmp.dll), so both twins.
+    ("hal-rust", "i686-pc-windows-gnu", ""),
+    ("hal-rust", "i686-pc-windows-gnu", "smp"),
+    // `--lockdep` / `--cswitchdep` (VIBEOS_LOCKDEP / VIBEOS_CSWITCHDEP -> the ntoskrnl /
+    // ntkrnlmp cells' build.rs). cswitchdep implies lockdep; each arch gets UP lockdep
+    // and MP cswitchdep. The lockdep feature had silently stopped reaching ex-rust's
+    // pushlock (2026-07-09 to 2026-12-13): a check compiles what a feature reaches, so
+    // these rows catch rot in the gated code, not a feature that reaches too little.
+    ("kernel-rust", "x86_64-pc-windows-gnu", "lockdep"),
+    ("kernel-rust", "x86_64-pc-windows-gnu", "smp,cswitchdep"),
+    ("kernel-rust", "aarch64-pc-windows-gnullvm", "lockdep"),
+    ("kernel-rust", "aarch64-pc-windows-gnullvm", "smp,cswitchdep"),
+    ("kernel-rust", "i686-pc-windows-gnu", "lockdep"),
+    ("kernel-rust", "i686-pc-windows-gnu", "smp,cswitchdep"),
+];
+
 pub fn check(repo: &Path, a: &Value) -> Result<Value> {
     let label = s(a, "label", "");
     let mut cmd = a["cmd"].clone();
@@ -201,9 +348,12 @@ pub fn check(repo: &Path, a: &Value) -> Result<Value> {
         args["env"] = json!(env);
     }
     let mut out = artifacts::command(&args)?;
-    let output = format!("{}{}", s(&out, "stdout", ""), s(&out, "stderr", ""))
+    let mut output = format!("{}{}", s(&out, "stdout", ""), s(&out, "stderr", ""))
         .trim()
         .to_owned();
+    if label.starts_with("rust:kernel-safety-miri-") && out["returncode"] != 0 {
+        output.push_str("\nFor a missing Miri toolchain or sysroot, see docs/engineering/kernel-safety-design.md#host-checks.");
+    }
     out["result"] = json!([label, out["returncode"] == 0, output]);
     drop(temp);
     Ok(out)

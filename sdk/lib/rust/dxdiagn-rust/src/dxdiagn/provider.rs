@@ -1930,7 +1930,7 @@ unsafe extern "C" fn get_texture_memory(adapter: *mut GUID, available_mem: *mut 
 
 unsafe extern "C" fn vendor_id_to_manufacturer_string(mut vendor_id: DWORD) -> *const WCHAR {
     let mut i: ::core::ffi::c_uint = 0;
-    static mut vendors: [C2RustUnnamed_43; 5] = unsafe {
+    static mut vendors: [C2RustUnnamed_43; 5] =
         [
             C2RustUnnamed_43 {
                 id: 0x1002 as DWORD,
@@ -1952,8 +1952,7 @@ unsafe extern "C" fn vendor_id_to_manufacturer_string(mut vendor_id: DWORD) -> *
                 id: 0x8086 as DWORD,
                 name: RUSTCONV_WSTR_D185109A451D.as_ptr(),
             },
-        ]
-    };
+        ];
     i = 0 as ::core::ffi::c_uint;
     while (i as usize)
         < (::core::mem::size_of::<[C2RustUnnamed_43; 5]>() as usize)

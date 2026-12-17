@@ -543,7 +543,7 @@ unsafe fn IopWriteUserIosb(Irp: PIRP) {
         let _ = ntkrnl_sys::probe::safe_copy_raw(
             (*Irp).UserIosb as *mut core::ffi::c_void,
             addr_of!((*Irp).IoStatus) as *const core::ffi::c_void,
-            core::mem::size_of_val(&(*Irp).IoStatus),
+            core::mem::size_of::<ntkrnl_sys::ddk::_IO_STATUS_BLOCK>(),
         );
     }
 }
@@ -744,12 +744,13 @@ unsafe fn IopCompleteRequestInner(
                 (*Irp).RequestorMode,
                 (*Irp).Overlay.AsynchronousParameters.UserApcContext,
             );
-            KeInsertQueueApc(
-                addr_of_mut!((*Irp).Tail.Apc),
-                (*Irp).UserIosb as PVOID,
-                null_mut(),
-                2,
-            );
+            // This freshly initialized APC is embedded in the detached IRP.
+            // Delivery and rundown both free the IRP. On refusal neither will
+            // run, so retire it here through the same rundown path.
+            let apc = addr_of_mut!((*Irp).Tail.Apc);
+            if KeInsertQueueApc(apc, (*Irp).UserIosb as PVOID, null_mut(), 2) == 0 {
+                IopAbortIrpKernelApc(apc);
+            }
         } else if !Port.is_null() && !(*Irp).Overlay.AsynchronousParameters.UserApcContext.is_null() {
             (*Irp).Tail.CompletionKey = Key;
             (*Irp).Tail.Overlay.__bindgen_anon_2.__bindgen_anon_1.PacketType = 0; // IopCompletionPacketIrp
@@ -865,7 +866,20 @@ pub unsafe extern "system" fn IoAllocateIrp(StackSize: CCHAR, ChargeQuota: BOOLE
 
     Prcb = KeGetCurrentPrcb();
 
-    if StackSize <= 8 && (ChargeQuota == 0 || (*Prcb).LookasideIrpFloat > 0) {
+    // A lookaside IRP never reaches the pool, so special pool armed for TAG_IRP (or `*`)
+    // would never see one, and a use-after-free on a recycled IRP stays silent. Allocate
+    // from pool while it is armed, as Windows' verifier does for the IRPs it tracks.
+    // IoFreeIrp then frees it to pool: IRP_ALLOCATED_FIXED_SIZE stays clear.
+    // Expected side effect: kmtest IoIrp checks those allocation flags, so with
+    // SPECIALPOOL=Irp (or `*`) armed it drops 22 -> 19 passes. That is this bypass,
+    // not a regression; unarmed runs keep the lookaside and the C's flags.
+    extern "system" {
+        fn MmUseSpecialPool(NumberOfBytes: SIZE_T, Tag: ULONG) -> BOOLEAN;
+    }
+    if StackSize <= 8
+        && (ChargeQuota == 0 || (*Prcb).LookasideIrpFloat > 0)
+        && MmUseSpecialPool(Size as SIZE_T, TAG_IRP) == 0
+    {
         Flags |= IRP_ALLOCATED_FIXED_SIZE;
 
         if StackSize != 1 {
@@ -1337,11 +1351,76 @@ unsafe fn IofCallDriverInner(DeviceObject: PDEVICE_OBJECT, Irp: PIRP) -> NTSTATU
     } else {
         0
     };
+    // IRPTRACE: the calling thread's identity across the driver call. One flow of control
+    // may come back on another CPU, never as another thread. The i386 idle-steal hunt
+    // (2026-12-12) saw an IRP allocated and completed by one thread, and the
+    // stranded-completion check after this call report another.
+    let before = if irp_trace_armed() {
+        Some((PsGetCurrentThread(), ntkrnl_sys::inline::ke::KeGetCurrentProcessorNumber(), current_sp()))
+    } else {
+        None
+    };
     let status = ((*DriverObject).MajorFunction[major as usize].unwrap())(DeviceObject, Irp);
+    if let Some((thread, cpu, sp)) = before {
+        let now = PsGetCurrentThread();
+        if now != thread {
+            iop_report_identity_change(DriverObject, major, code, thread, cpu, sp, now);
+        }
+    }
     if status != STATUS_PENDING {
         iop_check_stranded_completion(DriverObject, Irp, major, code, status);
     }
     status
+}
+
+fn current_sp() -> usize {
+    let sp: usize;
+    unsafe {
+        #[cfg(target_arch = "x86")]
+        core::arch::asm!("mov {}, esp", out(reg) sp);
+        #[cfg(target_arch = "x86_64")]
+        core::arch::asm!("mov {}, rsp", out(reg) sp);
+        #[cfg(target_arch = "aarch64")]
+        core::arch::asm!("mov {}, sp", out(reg) sp);
+    }
+    sp
+}
+
+#[cold]
+#[inline(never)]
+unsafe fn iop_report_identity_change(
+    driver: PDRIVER_OBJECT,
+    major: u8,
+    code: u32,
+    thread: PETHREAD,
+    cpu: ULONG,
+    sp: usize,
+    now: PETHREAD,
+) {
+    extern "C" {
+        fn DbgPrint(format: *const u8, ...) -> u32;
+    }
+    static REPORTS: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+    if REPORTS.fetch_add(1, core::sync::atomic::Ordering::Relaxed) >= 16 {
+        return;
+    }
+    let tcb = |t: PETHREAD| &(*t).Tcb as *const _ as *const ntkrnl_sys::ddk::_KTHREAD;
+    DbgPrint(
+        b"[THREAD-IDENTITY] %wZ (major 0x%x code 0x%x) was called as thread %p on cpu %u (sp %p, stack %p..%p) and returned as thread %p on cpu %u (sp %p, stack %p..%p)\n\0".as_ptr(),
+        &raw const (*driver).DriverName,
+        major as u32,
+        code,
+        thread,
+        cpu,
+        sp,
+        (*tcb(thread)).StackLimit,
+        (*tcb(thread)).InitialStack,
+        now,
+        ntkrnl_sys::inline::ke::KeGetCurrentProcessorNumber(),
+        current_sp(),
+        (*tcb(now)).StackLimit,
+        (*tcb(now)).InitialStack,
+    );
 }
 
 /// A driver returned a final status, so the IRP's completion (IopCompleteRequest,
@@ -1358,11 +1437,88 @@ unsafe fn iop_check_stranded_completion(driver: PDRIVER_OBJECT, irp: PIRP, major
     extern "C" {
         fn DbgPrint(format: *const u8, ...) -> u32;
     }
+    // Sampled before the APC lock: its release lowers IRQL, which unlatches the TPR.
+    let (pcr_irql, pcr_latched) = pcr_irql_and_latched();
+    let Some((in_progress, pending, previous_irql, apcs_disabled)) = iop_irp_apc_queued_here(irp) else {
+        return;
+    };
+    static REPORTS: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+    if REPORTS.fetch_add(1, core::sync::atomic::Ordering::Relaxed) >= 16 {
+        return;
+    }
+    DbgPrint(
+        b"[IO-STRANDED] %wZ returned 0x%x for IRP %p (major 0x%x code 0x%x) but its completion APC is still queued: the caller will not wait (irql %u, apcs-disabled %u, in-apc %u, pending %u, thread %p cpu %u, if %u, pcr irql %u latched %u)\n\0".as_ptr(),
+        &raw const (*driver).DriverName,
+        status,
+        irp,
+        major as u32,
+        code,
+        previous_irql as u32,
+        apcs_disabled as u32,
+        in_progress as u32,
+        pending as u32,
+        PsGetCurrentThread(),
+        ntkrnl_sys::inline::ke::KeGetCurrentProcessorNumber(),
+        interrupts_enabled(),
+        pcr_irql,
+        pcr_latched,
+    );
+    // Who completed it, and on which CPU: this thread (its own APC interrupt was lost) or
+    // another (a completion racing a non-PENDING return, or its IPI still in flight).
+    if irp_trace_armed() {
+        irp_trace_report(irp);
+    }
+}
+
+/// i386's lazy-IRQL APIC HAL keeps the soft IRQL in Pcr->Irql and the IRQL latched in
+/// the hardware TPR in Pcr->IRR. Latched above the soft IRQL means the APIC still masks
+/// what the soft IRQL allows: a pending APC self-interrupt then waits at "IRQL 0".
+/// Elsewhere: (soft IRQL, 0xff).
+fn pcr_irql_and_latched() -> (u32, u32) {
+    #[cfg(target_arch = "x86")]
+    unsafe {
+        let pcr = ntkrnl_sys::inline::ke::KeGetPcr();
+        ((*pcr).Irql as u32, (*pcr).IRR)
+    }
+    #[cfg(not(target_arch = "x86"))]
+    unsafe {
+        (KeGetCurrentIrql() as u32, 0xff)
+    }
+}
+
+/// EFLAGS.IF / !DAIF.I: 1 if interrupts are enabled. A pending APC self-interrupt cannot be
+/// delivered at IRQL 0 while they are off, so IO-STRANDED reports it.
+fn interrupts_enabled() -> u32 {
+    #[cfg(target_arch = "x86")]
+    unsafe {
+        let f: u32;
+        core::arch::asm!("pushfd", "pop {}", out(reg) f);
+        (f >> 9) & 1
+    }
+    #[cfg(target_arch = "x86_64")]
+    unsafe {
+        let f: u64;
+        core::arch::asm!("pushfq", "pop {}", out(reg) f);
+        ((f >> 9) & 1) as u32
+    }
+    #[cfg(target_arch = "aarch64")]
+    unsafe {
+        let d: u64;
+        core::arch::asm!("mrs {}, daif", out(reg) d);
+        (((d >> 7) & 1) ^ 1) as u32
+    }
+}
+
+/// Is `irp`'s completion APC (`Tail.Apc`) on one of the CURRENT thread's live kernel APC
+/// queues? Returns (KernelApcInProgress, KernelApcPending, irql before the APC lock,
+/// KeAreApcsDisabled). Compares addresses only, so `irp` may already be freed. The healthy
+/// case costs one read: no kernel APC queued to this thread.
+unsafe fn iop_irp_apc_queued_here(irp: PIRP) -> Option<(u8, u8, u8, u8)> {
     let apc = (irp as usize + core::mem::offset_of!(ntkrnl_sys::ddk::_IRP, Tail.Apc) + core::mem::offset_of!(ntkrnl_sys::ddk::_KAPC, ApcListEntry))
         as *mut LIST_ENTRY;
     let thread = PsGetCurrentThread();
     if thread.is_null() {
-        return;
+        return None;
     }
     let tcb = &mut (*thread).Tcb as *mut _ as *mut ntkrnl_sys::ddk::_KTHREAD;
     // Only the LIVE APC states. ApcStatePointer[1] is &SavedApcState whether or not the
@@ -1373,14 +1529,12 @@ unsafe fn iop_check_stranded_completion(driver: PDRIVER_OBJECT, irp: PIRP, major
     let live = if (*tcb).ApcStateIndex as u32 == 0 { 1 } else { 2 };
     let pointers = (*tcb).ApcStatePointer;
     let states = &pointers[..live];
-    // The healthy case costs one read: no kernel APC queued to this thread.
     let queued = states.iter().any(|&st| {
         !st.is_null() && (*st).ApcListHead[0].Flink != &raw mut (*st).ApcListHead[0]
     });
     if !queued {
-        return;
+        return None;
     }
-    static REPORTS: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
     extern "system" {
         fn KeAreApcsDisabled() -> u8; // in a critical or guarded region
     }
@@ -1413,24 +1567,44 @@ unsafe fn iop_check_stranded_completion(driver: PDRIVER_OBJECT, irp: PIRP, major
     }
     let previous_irql = handle.OldIrql;
     ntkrnl_sys::inline::ke::KiReleaseApcLock(&mut handle);
-    let Some((in_progress, pending)) = found else {
+    found.map(|(in_progress, pending)| (in_progress, pending, previous_irql, apcs_disabled))
+}
+
+/// IoFreeIrp's check: freeing an IRP whose completion APC is still queued to this thread
+/// frees the KAPC inside it, so the thread's next APC delivery walks freed (soon reused)
+/// memory. That faults far from the cause: a 0x1E in KiDeliverApc on the next
+/// guarded-mutex release (NtClose -> IopDeleteFile, i386 conformance --smp 2, 2026-12-12)
+/// or a 0x19 at a later free. Name the IRP and who freed it, plus its IRPTRACE history
+/// when armed. There is no faithful bugcheck code for it, so this reports and lets the
+/// crash follow.
+#[cold]
+#[inline(never)]
+unsafe fn iop_report_free_with_queued_apc(irp: PIRP) {
+    extern "C" {
+        fn DbgPrint(format: *const u8, ...) -> u32;
+    }
+    let Some((in_progress, pending, irql, apcs_disabled)) = iop_irp_apc_queued_here(irp) else {
         return;
     };
+    static REPORTS: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
     if REPORTS.fetch_add(1, core::sync::atomic::Ordering::Relaxed) >= 16 {
         return;
     }
+    let mut ret = [0usize; IRP_TRACE_FRAMES];
+    RtlCaptureStackBackTrace(1, IRP_TRACE_FRAMES as ULONG, ret.as_mut_ptr() as *mut PVOID, null_mut());
     DbgPrint(
-        b"[IO-STRANDED] %wZ returned 0x%x for IRP %p (major 0x%x code 0x%x) but its completion APC is still queued: the caller will not wait (irql %u, apcs-disabled %u, in-apc %u, pending %u)\n\0".as_ptr(),
-        &raw const (*driver).DriverName,
-        status,
+        b"[IO-FREED-QUEUED] IRP %p freed while its completion APC is queued to this thread %p (irql %u, apcs-disabled %u, in-apc %u, pending %u); freed at %p %p %p %p %p %p\n\0".as_ptr(),
         irp,
-        major as u32,
-        code,
-        previous_irql as u32,
+        PsGetCurrentThread(),
+        irql as u32,
         apcs_disabled as u32,
         in_progress as u32,
         pending as u32,
+        ret[0], ret[1], ret[2], ret[3], ret[4], ret[5],
     );
+    if irp_trace_armed() {
+        irp_trace_report(irp);
+    }
 }
 
 // IRPTRACE (tripwire): the life of an IRP address before the completion that raised 0x44.
@@ -1462,10 +1636,11 @@ struct IrpTraceRec {
     kind: usize,
     irp: usize,
     thread: usize,
+    cpu: usize,
     ret: [usize; IRP_TRACE_FRAMES],
 }
 static mut IRP_TRACE: [IrpTraceRec; IRP_TRACE_LEN] =
-    [IrpTraceRec { kind: 0, irp: 0, thread: 0, ret: [0; IRP_TRACE_FRAMES] }; IRP_TRACE_LEN];
+    [IrpTraceRec { kind: 0, irp: 0, thread: 0, cpu: 0, ret: [0; IRP_TRACE_FRAMES] }; IRP_TRACE_LEN];
 static IRP_TRACE_NEXT: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
 
 #[inline(always)]
@@ -1479,7 +1654,13 @@ unsafe fn irp_trace_record(kind: usize, irp: PIRP) {
     // Skip this frame; the first entry is then inside the traced I/O routine's caller chain.
     RtlCaptureStackBackTrace(1, IRP_TRACE_FRAMES as ULONG, ret.as_mut_ptr() as *mut PVOID, null_mut());
     let i = IRP_TRACE_NEXT.fetch_add(1, core::sync::atomic::Ordering::Relaxed) % IRP_TRACE_LEN;
-    let rec = IrpTraceRec { kind, irp: irp as usize, thread: PsGetCurrentThread() as usize, ret };
+    let rec = IrpTraceRec {
+        kind,
+        irp: irp as usize,
+        thread: PsGetCurrentThread() as usize,
+        cpu: ntkrnl_sys::inline::ke::KeGetCurrentProcessorNumber() as usize,
+        ret,
+    };
     core::ptr::write_volatile(core::ptr::addr_of_mut!(IRP_TRACE[i]), rec);
 }
 
@@ -1505,15 +1686,22 @@ unsafe fn irp_trace_report(irp: PIRP) {
             _ => b"FREE    \0",
         };
         DbgPrint(
-            b"[IRPTRACE] %p #%u %s thread %p at %p %p %p %p %p %p\n\0".as_ptr(),
-            irp, n, what.as_ptr(), rec.thread,
+            b"[IRPTRACE] %p #%u %s thread %p cpu %u at %p %p %p %p %p %p\n\0".as_ptr(),
+            irp, n, what.as_ptr(), rec.thread, rec.cpu as u32,
             rec.ret[0], rec.ret[1], rec.ret[2], rec.ret[3], rec.ret[4], rec.ret[5],
         );
     }
-    let sl = IoGetCurrentIrpStackLocation(irp);
+    // After completion CurrentLocation is StackCount + 1, so the "current" location lies one
+    // past the IRP. Under special pool that is the guard page: reading it faulted (0x1E in
+    // this report, i386 2026-12-12). Read it only while it is inside the IRP.
+    let major = if (*irp).CurrentLocation >= 1 && (*irp).CurrentLocation <= (*irp).StackCount {
+        (*IoGetCurrentIrpStackLocation(irp)).MajorFunction as u32
+    } else {
+        0xff
+    };
     DbgPrint(
-        b"[IRPTRACE] %p: %u event(s) of the last %u; current stack major 0x%x\n\0".as_ptr(),
-        irp, n, (next - start) as u32, (*sl).MajorFunction as u32,
+        b"[IRPTRACE] %p: %u event(s) of the last %u; current stack major 0x%x (0xff: none)\n\0".as_ptr(),
+        irp, n, (next - start) as u32, major,
     );
 }
 
@@ -1769,6 +1957,7 @@ pub unsafe extern "system" fn IoFreeIrp(Irp: PIRP) {
     if irp_trace_armed() {
         irp_trace_record(IRP_EV_FREE, Irp);
     }
+    iop_report_free_with_queued_apc(Irp);
     let mut List: PNPAGED_LOOKASIDE_LIST;
     let mut ListType: PP_NPAGED_LOOKASIDE_NUMBER = _PP_NPAGED_LOOKASIDE_NUMBER_LookasideSmallIrpList;
     let Prcb: PKPRCB;

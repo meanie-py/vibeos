@@ -86,7 +86,7 @@ pub use crate::rapps::cpp_classes::{ARGB, Bitmap, Bitmap__VTBL_b0, Bitmap__delet
 #[macro_export] macro_rules! GetStockFont { ($p0:expr $(,)?) => { ((GetStockObject((($p0) as _))) as HFONT) }; }
 #[macro_export] macro_rules! Header_GetItem { ($p0:expr, $p1:expr, $p2:expr $(,)?) => { ((SendMessageW((($p0) as _), (((0x1200 + 11)) as _), (((($p1) as c_int)) as WPARAM), (($p2) as LPARAM))) as BOOL) }; }
 #[macro_export] macro_rules! Header_SetItem { ($p0:expr, $p1:expr, $p2:expr $(,)?) => { ((SendMessageW((($p0) as _), (((0x1200 + 12)) as _), (((($p1) as c_int)) as WPARAM), (($p2) as LPARAM))) as BOOL) }; }
-#[macro_export] macro_rules! INDEXTOSTATEIMAGEMASK { ($p0:expr $(,)?) => { ($p0 << 12) }; }
+#[macro_export] macro_rules! INDEXTOSTATEIMAGEMASK { ($p0:expr $(,)?) => { (::win32macros_rust::c_arith::c_shl($p0, 12i32)) }; }
 #[macro_export] macro_rules! ImageList_AddIcon { ($p0:expr, $p1:expr $(,)?) => { ImageList_ReplaceIcon((($p0) as _), (((-(1 as c_int))) as _), (($p1) as _)) }; }
 #[macro_export] macro_rules! ImageList_RemoveAll { ($p0:expr $(,)?) => { ImageList_Remove((($p0) as _), (((-(1 as c_int))) as _)) }; }
 #[macro_export] macro_rules! ListView_FindItem { ($p0:expr, $p1:expr, $p2:expr $(,)?) => { ((SendMessageW((($p0) as _), (((0x1000 + 83)) as _), (((($p1) as c_int)) as WPARAM), (($p2) as LPARAM))) as c_int) }; }
@@ -162,7 +162,7 @@ pub use crate::{CreateDialogIndirectW, CreateWindowW, DPA_GetPtrCount, DialogBox
 #[allow(unused_macros)]
 macro_rules! STATEIMAGETOINDEX {
     ($x:expr $(,)?) => {
-        ((($x) & LVIS_STATEIMAGEMASK) >> 12)
+        (::win32macros_rust::c_arith::c_shr((::win32macros_rust::c_arith::c_and(($x), LVIS_STATEIMAGEMASK)), 12i32))
     };
 }
 #[allow(unused_imports)]
