@@ -878,6 +878,12 @@ Each bullet: idea, source, evidence it is still owed (checked against origin/mas
     MDL guard) and the PTE inlines (`ntkrnl-sys` `inline/mm.rs`, typed PTE words). Its gate
     was clean (`20261216-115149-krqdCE`), but the hits above predate it; if the signature
     changes after 2026-12-16, bisect across it first.
+  - Bisect marker: batch 412 (master `67477bfc6e0`, Codex kernel-token-entries,
+    2026-12-17) threads the caller's RunToken through `MiWritePage` and
+    `MmMakeSegmentResident` (`ntoskrnl-rust/src/mm/section.rs`); no logic change intended.
+    Gate clean (`20261217-042610-ONTcMP`). Batch 410 (`cce323e5b6c`) changed the
+    proto-PTE demand-zero OOM path (`ARM3/pagfault.rs`), the MmMdl 0xBE fix in
+    known-bugs-closed.md: if this entry shared that root, its hits should stop after 410.
   - Not a cause: wow64-syswow64-exes changes no MM code; appstorm32 on amd64 is a new and
     heavy workload (55 32-bit apps, ~26 min). The fleet's other 0x1E family (i386
     conformance) faults in kmtest_drv.sys.
