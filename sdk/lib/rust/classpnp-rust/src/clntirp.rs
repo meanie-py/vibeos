@@ -1,3 +1,4 @@
+use ntkrnl_sys::token::{with_token, AtMostDispatch};
 use ntkrnl_sys::globals::*;
 use ntkrnl_sys::base::*;
 use ntkrnl_sys::constants::*;
@@ -51,13 +52,14 @@ pub const CLASSP_REG_IDLE_PRIORITY_SUPPORTED: [::core::ffi::c_ushort; 22] = unsa
 pub unsafe extern "C" fn EnqueueDeferredClientIrp(Fdo: PDEVICE_OBJECT, Irp: PIRP) {
     let fdoExtension = (*Fdo).DeviceExtension as PFUNCTIONAL_DEVICE_EXTENSION;
     let fdoData = (*fdoExtension).PrivateFdoData;
-    let mut oldIrql: KIRQL = 0;
-    KeAcquireSpinLock((core::ptr::addr_of_mut!((*fdoData).SpinLock)).cast(), core::ptr::addr_of_mut!(oldIrql));
-    InsertTailList(
-        core::ptr::addr_of_mut!((*fdoData).DeferredClientIrpList),
-        core::ptr::addr_of_mut!((*Irp).Tail.Overlay.__bindgen_anon_2.ListEntry),
-    );
-    KeReleaseSpinLock((core::ptr::addr_of_mut!((*fdoData).SpinLock)).cast(), oldIrql);
+    with_token::<AtMostDispatch, _>(|mut run| {
+        run.with_spin_lock((&raw mut (*fdoData).SpinLock).cast(), || {
+            InsertTailList(
+                core::ptr::addr_of_mut!((*fdoData).DeferredClientIrpList),
+                core::ptr::addr_of_mut!((*Irp).Tail.Overlay.__bindgen_anon_2.ListEntry),
+            );
+        })
+    });
 }
 #[no_mangle]
 pub unsafe extern "C" fn DequeueDeferredClientIrp(Fdo: PDEVICE_OBJECT) -> PIRP {
@@ -390,35 +392,27 @@ pub unsafe extern "C" fn ClasspDequeueIdleRequest(
     FdoExtension: PFUNCTIONAL_DEVICE_EXTENSION,
 ) -> PIRP {
     let fdoData = (*FdoExtension).PrivateFdoData;
-    let mut listEntry: PLIST_ENTRY = core::ptr::null_mut::<LIST_ENTRY>();
-    let mut irp: PIRP = core::ptr::null_mut::<IRP>();
-    let mut oldIrql: KIRQL = 0;
 
-    KeAcquireSpinLock(
-        (core::ptr::addr_of_mut!((*fdoData).IdleListLock)).cast(),
-        core::ptr::addr_of_mut!(oldIrql),
-    );
-
-    if (*fdoData).IdleIoCount > 0 {
-        listEntry = RemoveHeadList(core::ptr::addr_of_mut!((*fdoData).IdleIrpList));
-        NT_ASSERT!((listEntry != core::ptr::addr_of_mut!((*fdoData).IdleIrpList)) as u8);
-        (*fdoData).IdleIoCount -= 1;
-        if (*fdoData).IdleIoCount == 0 {
-            ClasspStopIdleTimer(fdoData);
-        }
-        irp = ((listEntry as *const u8 as usize)
-            .wrapping_sub(core::mem::offset_of!(IRP, Tail.Overlay.__bindgen_anon_2.ListEntry)))
-            as *mut IRP;
-        NT_ASSERT!(((*irp).Type == (IO_TYPE_IRP) as i16) as u8);
-        InitializeListHead(core::ptr::addr_of_mut!((*irp).Tail.Overlay.__bindgen_anon_2.ListEntry));
-    }
-
-    KeReleaseSpinLock(
-        (core::ptr::addr_of_mut!((*fdoData).IdleListLock)).cast(),
-        oldIrql,
-    );
-
-    irp
+    with_token::<AtMostDispatch, _>(|mut run| {
+        run.with_spin_lock((&raw mut (*fdoData).IdleListLock).cast(), || {
+            if (*fdoData).IdleIoCount > 0 {
+                let listEntry = RemoveHeadList(core::ptr::addr_of_mut!((*fdoData).IdleIrpList));
+                NT_ASSERT!((listEntry != core::ptr::addr_of_mut!((*fdoData).IdleIrpList)) as u8);
+                (*fdoData).IdleIoCount -= 1;
+                if (*fdoData).IdleIoCount == 0 {
+                    ClasspStopIdleTimer(fdoData);
+                }
+                let irp = ((listEntry as *const u8 as usize)
+                    .wrapping_sub(core::mem::offset_of!(IRP, Tail.Overlay.__bindgen_anon_2.ListEntry)))
+                    as *mut IRP;
+                NT_ASSERT!(((*irp).Type == (IO_TYPE_IRP) as i16) as u8);
+                InitializeListHead(core::ptr::addr_of_mut!((*irp).Tail.Overlay.__bindgen_anon_2.ListEntry));
+                irp
+            } else {
+                core::ptr::null_mut()
+            }
+        })
+    })
 }
 #[no_mangle]
 pub unsafe extern "C" fn ClasspCompleteIdleRequest(
