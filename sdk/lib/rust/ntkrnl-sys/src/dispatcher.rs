@@ -232,3 +232,70 @@ impl<T: Sync> Drop for Report<T> {
         }
     }
 }
+
+// A single in-flight delayed work item. Unlike a detached Callback, its
+// closure may borrow caller storage because the issuer cannot return until
+// the notification event joins delivery.
+struct Work<F, R> {
+    item: MaybeUninit<ddk::_WORK_QUEUE_ITEM>,
+    event: MaybeUninit<ddk::_KEVENT>,
+    task: core::mem::ManuallyDrop<F>,
+    result: MaybeUninit<R>,
+    _pin: PhantomPinned,
+}
+
+use crate::token::{with_token, Passive};
+
+unsafe extern "system" fn deliver<F, R>(context: *mut core::ffi::c_void)
+where
+    F: for<'a> FnOnce(RunToken<'a, Passive>) -> R + Send,
+    R: Send,
+{
+    let work = context.cast::<Work<F, R>>();
+    // SAFETY: the queue hands this item to one worker at PASSIVE_LEVEL.
+    // Move the task out once. No access to the caller after signaling.
+    unsafe {
+        let task = core::mem::ManuallyDrop::take(&mut (*work).task);
+        let result = with_token::<Passive, _>(task);
+        (*work).result.write(result);
+        ddk::KeSetEvent((&raw mut (*work).event).cast::<ddk::_KEVENT>(), 0, 0);
+    }
+}
+
+impl RunToken<'_, Passive> {
+    /// Run on the delayed system queue and synchronously join one result.
+    ///
+    /// # Safety
+    /// Require an initialized queue that accepts and runs this item once,
+    /// snapshots the routine and argument before calling, and makes no
+    /// later item accesses. A non-alertable kernel wait must be legal.
+    /// Keep the caller's stack resident. The task, captures and result
+    /// must be small enough for the kernel stacks and valid in the system
+    /// process. The task must not unwind or depend on the blocked issuer.
+    pub unsafe fn join_delayed<F, R>(self, task: F) -> R
+    where
+        F: for<'a> FnOnce(RunToken<'a, Passive>) -> R + Send,
+        R: Send,
+    {
+        let storage = pin!(UnsafeCell::new(Work::<F, R> {
+            item: MaybeUninit::zeroed(),
+            event: MaybeUninit::zeroed(),
+            task: core::mem::ManuallyDrop::new(task),
+            result: MaybeUninit::uninit(),
+            _pin: PhantomPinned,
+        }));
+        let work = storage.get();
+        // SAFETY: initialize at the final address. Until the wait returns,
+        // only the worker touches the task and result. A notification
+        // that arrives before the wait remains signaled.
+        unsafe {
+            let item = (&raw mut (*work).item).cast::<ddk::_WORK_QUEUE_ITEM>();
+            let event = (&raw mut (*work).event).cast::<ddk::_KEVENT>();
+            ddk::KeInitializeEvent(event, ddk::_EVENT_TYPE_NotificationEvent, 0);
+            (*item).WorkerRoutine = Some(deliver::<F, R>);
+            (*item).Parameter = work.cast();
+            ddk::ExQueueWorkItem(item, ddk::_WORK_QUEUE_TYPE_DelayedWorkQueue);
+            self.wait_event(event, |_| (*work).result.assume_init_read())
+        }
+    }
+}

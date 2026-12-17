@@ -58,6 +58,15 @@ impl ObjectReferences {
 }
 
 impl<T> ObRef<T> {
+    /// Hand one count to a native owner. This consumes the guard without
+    /// releasing. The recipient must eventually return that exact count.
+    #[must_use]
+    pub fn into_raw(self) -> *mut T {
+        let object = self.as_ptr();
+        mem::forget(self);
+        object
+    }
+
     /// Access through this address still requires the object's locking and
     /// lifetime rules. The pointer itself conveys no reference count.
     #[inline]
@@ -117,7 +126,8 @@ impl TaggedPool {
     /// Residency and IRQL must permit every access and the final free.
     #[inline]
     unsafe fn allocate_for<T>(&self, bytes: usize) -> Option<PoolAllocation<T>> {
-        if bytes == 0 {
+        // Raw byte offsets must fit isize, including on the 32-bit target.
+        if bytes == 0 || bytes > isize::MAX as usize {
             return None;
         }
         // SAFETY: nonzero request to the caller's matched pool operations.
@@ -424,5 +434,121 @@ impl<H: 'static, T: Send + 'static> Drop for Retired<H, T> {
                 drop(Callback::<H, T>::reclaim(p));
             }
         }
+    }
+}
+
+/// A counted string that also denotes exactly one NUL-terminated name.
+/// Its allocation always includes a final zero, even when the count fills
+/// the largest possible even USHORT and capacity cannot include that zero.
+#[must_use]
+pub struct TerminatedUnicode(CapturedUnicode);
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum NameError {
+    Invalid,
+    TooLong,
+    NoMemory,
+    Copy(i32),
+}
+
+impl TerminatedUnicode {
+    pub fn units(&self) -> &[u16] {
+        self.0.units()
+    }
+
+    pub fn parts(&self) -> UnicodeParts {
+        self.0.parts()
+    }
+
+    /// Transfer the original allocation and its matching free obligation.
+    #[must_use]
+    pub fn into_parts(self) -> UnicodeParts {
+        self.0.into_parts()
+    }
+}
+
+// Keep the allocation size wide. Narrow only the descriptor fields.
+pub(crate) fn name_layout(units: usize) -> Result<(u16, u16, usize), NameError> {
+    let length = units
+        .checked_mul(2)
+        .and_then(|n| u16::try_from(n).ok())
+        .ok_or(NameError::TooLong)?;
+    let bytes = usize::from(length) + 2;
+    Ok((length, length.checked_add(2).unwrap_or(length), bytes))
+}
+
+impl TaggedPool {
+    /// Capture directly into private initialized storage. The producer
+    /// sees only the counted region, never the terminator. Copy errors
+    /// discard the allocation before any name is exposed.
+    ///
+    /// # Safety
+    /// Meet the allocator and residency contract of try_boxed. The storage
+    /// must be private through destruction or transfer. Any foreign copy
+    /// must finish within fill and retain no pointer into the destination.
+    pub unsafe fn try_name_with(
+        &self,
+        units: usize,
+        fill: impl FnOnce(&mut [u16]) -> Result<(), i32>,
+    ) -> Result<TerminatedUnicode, NameError> {
+        let (length, capacity, bytes) = name_layout(units)?;
+        // SAFETY: bytes includes the terminator. Initialize the entire
+        // allocation before lending a slice to any producer.
+        let allocation = unsafe { self.allocate_for::<u16>(bytes) }.ok_or(NameError::NoMemory)?;
+        let text = unsafe {
+            let p = allocation.base.as_ptr();
+            p.write_bytes(0, units + 1);
+            core::slice::from_raw_parts_mut(p, units)
+        };
+        fill(text).map_err(NameError::Copy)?;
+        if text.contains(&0) {
+            return Err(NameError::Invalid);
+        }
+        Ok(TerminatedUnicode(CapturedUnicode {
+            allocation: Some(allocation),
+            length,
+            capacity,
+        }))
+    }
+
+    /// Concatenate counted parts without truncation or interior zeros.
+    ///
+    /// # Safety
+    /// Same pool requirements as try_name_with. No input aliases the new
+    /// allocation. The output must be freed with this pool's tag.
+    pub unsafe fn join_name(&self, parts: &[&[u16]]) -> Result<TerminatedUnicode, NameError> {
+        let units = parts
+            .iter()
+            .try_fold(0usize, |n, p| n.checked_add(p.len()))
+            .ok_or(NameError::TooLong)?;
+        // SAFETY: the exact sum above bounds each copy, even for empty parts.
+        unsafe {
+            self.try_name_with(units, |dest| {
+                let mut rest = dest;
+                for part in parts {
+                    let (prefix, tail) = rest.split_at_mut(part.len());
+                    prefix.copy_from_slice(part);
+                    rest = tail;
+                }
+                Ok(())
+            })
+        }
+    }
+
+    /// Keep a variable-sized native output allocation through one call.
+    /// No T is assumed initialized and no value destructor is invoked.
+    ///
+    /// # Safety
+    /// Supply a matched pool pair as for try_boxed. Use at most bytes of
+    /// storage. Do not transfer ownership, retain pointers or allow native
+    /// access after use_buffer returns. T describes the required alignment.
+    pub unsafe fn with_scratch<T, R>(
+        &self,
+        bytes: usize,
+        use_buffer: impl FnOnce(*mut T) -> R,
+    ) -> Option<R> {
+        // SAFETY: allocate_for checks the alignment and owns failure cleanup.
+        let storage = unsafe { self.allocate_for::<T>(bytes) }?;
+        Some(use_buffer(storage.base.as_ptr()))
     }
 }

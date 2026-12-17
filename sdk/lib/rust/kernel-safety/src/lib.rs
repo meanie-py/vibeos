@@ -11,7 +11,8 @@ mod charge;
 pub use charge::{Account, Charge};
 mod rundown;
 pub use ownership::{
-    Callback, CaptureError, CapturedUnicode, ObRef, ObjectReferences, PoolBox, Retired, TaggedPool,
+    Callback, CaptureError, CapturedUnicode, NameError, ObRef, ObjectReferences, PoolBox, Retired,
+    TaggedPool, TerminatedUnicode,
 };
 pub use rundown::DpcRundown;
 pub use spin::SpinLock;

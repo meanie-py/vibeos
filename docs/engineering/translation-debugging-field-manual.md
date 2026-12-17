@@ -11958,9 +11958,12 @@ blaming the scheduler for a timing miss, diff per-thread CPU across the window.*
 buffer to `RtlQueryRegistryValues(RTL_REGISTRY_ABSOLUTE, ...)` (NUL-terminated PWSTR), and
 DriverEntry's RegistryPath pointed into a `KEY_NAME_INFORMATION` block with no terminator; whether
 the next pool WCHAR was 0 decided it. The C has the same bug.
-*Fix.* `IopUnloadDriver` queries through a terminated copy; `IopInitializeDriverModule` terminates
-RegistryPath in an extra WCHAR OUTSIDE `MaximumLength`, which Windows reports equal to `Length`
-(`:191` asserts it; counting the NUL in broke every arch). **Rule:** a row that flips on every arch
+*Fix.* `IopUnloadDriver` now opens the key by counted name. Keep the captured owner through
+the last use of the service suffix, including the default image path. Use
+[`TerminatedUnicode`](kernel-safety-design.md#driver-name-ownership-and-synchronous-system-work)
+when a counted name will also reach a PWSTR consumer. The extra WCHAR stays outside
+`MaximumLength` for RegistryPath and DriverName (`:191` and `:207`). The extension's
+ServiceKeyName includes it (`:199`). **Rule:** a row that flips on every arch
 with no second CPU is reading memory nobody wrote; probe the arguments before accepting noise.
 
 **A test that measures its own process sees a charge the harness made (`-smp 2` only).**
