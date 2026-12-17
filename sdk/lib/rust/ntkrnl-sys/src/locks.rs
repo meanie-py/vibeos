@@ -188,13 +188,40 @@ impl<L: CanSpin> RunToken<'_, L> {
     }
 }
 
-/// Private, address-stable fast mutex with data inaccessible outside its scope.
-/// NT embeds an event, so initialize in the final static location before use.
-pub struct FastMutex<T> {
-    native: UnsafeCell<MaybeUninit<ddk::FAST_MUTEX>>,
+// The native object contains a self-referential wait list. Initialize
+// only at its final address, before publishing the protected value.
+struct MutexStorage<N, T> {
+    native: UnsafeCell<MaybeUninit<N>>,
     data: UnsafeCell<T>,
     state: core::sync::atomic::AtomicU8,
 }
+
+impl<N, T> MutexStorage<N, T> {
+    const fn new(value: T) -> Self {
+        Self {
+            native: UnsafeCell::new(MaybeUninit::zeroed()),
+            data: UnsafeCell::new(value),
+            state: core::sync::atomic::AtomicU8::new(0),
+        }
+    }
+
+    fn initialize(&'static self, init: impl FnOnce(*mut N, &mut T)) {
+        use core::sync::atomic::Ordering;
+        assert!(self.state.compare_exchange(0, 1, Ordering::Relaxed, Ordering::Relaxed).is_ok());
+        // SAFETY: only the winner can enter here. No acquisition until
+        // publication. If the initializer unwinds the state stays at 1.
+        init(self.native.get().cast(), unsafe { &mut *self.data.get() });
+        self.state.store(2, Ordering::Release);
+    }
+
+    fn initialized(&self) -> *mut N {
+        assert!(self.state.load(core::sync::atomic::Ordering::Acquire) == 2);
+        self.native.get().cast()
+    }
+}
+
+/// Private, address-stable fast mutex with data inaccessible outside its scope.
+pub struct FastMutex<T>(MutexStorage<ddk::FAST_MUTEX, T>);
 
 // SAFETY: initialization has a single winner and publishes the value.
 // Subsequent exclusive access is serialized by the same native mutex.
@@ -202,11 +229,7 @@ unsafe impl<T: Send> Sync for FastMutex<T> {}
 
 impl<T> FastMutex<T> {
     pub const fn new(value: T) -> Self {
-        Self {
-            native: UnsafeCell::new(MaybeUninit::zeroed()),
-            data: UnsafeCell::new(value),
-            state: core::sync::atomic::AtomicU8::new(0),
-        }
+        Self(MutexStorage::new(value))
     }
 
     /// Initialize once during subsystem startup.
@@ -215,17 +238,11 @@ impl<T> FastMutex<T> {
     /// Supply resident storage and a context that permits mutex initialization.
     /// Do not retain pointers to the value or reenter from the initializer.
     pub unsafe fn initialize(&'static self, initialize: impl FnOnce(&mut T)) {
-        use core::sync::atomic::Ordering;
-        assert!(self
-            .state
-            .compare_exchange(0, 1, Ordering::Relaxed, Ordering::Relaxed)
-            .is_ok());
-        // SAFETY: only the winner can enter here. No lock access until publication.
-        unsafe {
-            ddk::ExInitializeFastMutex(self.native.get().cast());
-            initialize(&mut *self.data.get());
-        }
-        self.state.store(2, Ordering::Release);
+        self.0.initialize(|lock, data| {
+            // SAFETY: exclusive initialization at a stable address.
+            unsafe { ddk::ExInitializeFastMutex(lock) };
+            initialize(data);
+        });
     }
 
     /// # Safety
@@ -237,10 +254,48 @@ impl<T> FastMutex<T> {
         token: &mut RunToken<'_, L>,
         body: impl FnOnce(&mut T) -> R,
     ) -> R {
-        assert!(self.state.load(core::sync::atomic::Ordering::Acquire) == 2);
-        // SAFETY: the native lock stays initialized at this address and
-        // serializes every access. The temporary borrow cannot appear in R.
-        unsafe { token.with_fast_mutex(self.native.get().cast(), || body(&mut *self.data.get())) }
+        // SAFETY: access to the published value is exclusive until release.
+        unsafe { token.with_fast_mutex(self.0.initialized(), || body(&mut *self.0.data.get())) }
+    }
+}
+
+/// A private guarded mutex and its data. Ke suppresses special kernel APCs
+/// while held. Callers cannot exchange the mutex or borrow the value unlocked.
+pub struct GuardedMutex<T>(MutexStorage<ddk::KGUARDED_MUTEX, T>);
+
+// SAFETY: one exclusive initialization, then a single native mutex
+// serializes all temporary access to the transferable value.
+unsafe impl<T: Send> Sync for GuardedMutex<T> {}
+
+impl<T> GuardedMutex<T> {
+    pub const fn new(value: T) -> Self {
+        Self(MutexStorage::new(value))
+    }
+
+    /// # Safety
+    /// Initialize once during startup in permanent resident storage, at
+    /// a level permitting guarded mutex initialization.
+    pub unsafe fn initialize(&'static self) {
+        self.0.initialize(|lock, _| {
+            // SAFETY: exclusive initialization at a stable address.
+            unsafe { ddk::KeInitializeGuardedMutex(lock) };
+        });
+    }
+
+    /// # Safety
+    /// Follow the ordering, nonrecursion and guarded region requirements
+    /// of `with_guarded_mutex`. Do not retain access to T after release.
+    #[inline]
+    pub unsafe fn with<L: Waitable, R>(
+        &'static self,
+        token: &mut RunToken<'_, L>,
+        body: impl FnOnce(&mut T) -> R,
+    ) -> R {
+        // SAFETY: the Ke view names the same initialized native object.
+        // The temporary data borrow ends before the adapter releases it.
+        unsafe {
+            token.with_guarded_mutex(self.0.initialized().cast(), || body(&mut *self.0.data.get()))
+        }
     }
 }
 

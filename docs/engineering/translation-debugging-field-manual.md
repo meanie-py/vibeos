@@ -9444,6 +9444,17 @@ release finds a tail not its own and waits forever. On one CPU both only raise I
 (plain spinlock call on `ApcQueueLock` or `ProcessLock`). No `[CENSUS]`, `[RQRUNNING]` or watchdog
 line names this: disassemble at the stuck RIP and read which loop it is (`vibeos-cli sym`).
 
+### The last release still needs a field from the retired record
+
+When a reference count reaches zero under a mutex, deletion may start as
+soon as the mutex drops. In `se-rust/src/srm.rs`, even the LUID argument
+could point inside the logon session. Transfer the device map reference
+and copy the LUID while locked, then run the final cleanup with those
+values. Check the independent deletion path too. A singly linked list
+must update the incoming link, including the head case, before freeing the
+record. The host test `native::logon::release_before_deletion` frees each
+removed node immediately and searches again under Miri.
+
 ### An object linked into a shared list before it is initialized
 **Symptom.** amd64 `-smp 2`, up to 1 boot in 5: BUGCHECK 0x1E reading NULL+0x90 in win32k
 `ProcessTimers` on the raw input thread after the desktop is up. **Cause.** `CreateTimer` linked a

@@ -1185,6 +1185,41 @@ fn list_case(mask: u8) {
                 },
             );
             assert!((*head).Flink == head && (*head).Blink == head);
+
+            // Native filter contexts insert at the front. Only the first
+            // match is detached and its old link words stay untouched.
+            for i in 0..3 {
+                list.push_front(Detached::adopt(base.add(i)));
+            }
+            let mut remaining = 3;
+            let picked = list.take_first_native(|view| {
+                remaining -= 1;
+                assert!(view.as_ptr() == base.add(remaining));
+                mask & (1 << remaining) != 0
+            });
+            let mut prev = head;
+            let mut matched = false;
+            for i in (0..3).rev() {
+                let p = base.add(i);
+                if !matched && mask & (1 << i) != 0 {
+                    assert!(remaining == i && picked.is_some());
+                    assert!((*p).Blink == prev);
+                    assert!((*p).Flink == if i == 0 { head } else { base.add(i - 1) });
+                    matched = true;
+                } else {
+                    assert!((*prev).Flink == p && (*p).Blink == prev);
+                    prev = p;
+                }
+            }
+            assert!((*prev).Flink == head && (*head).Blink == prev);
+            assert!(matched == picked.is_some());
+            if let Some(ticket) = picked {
+                assert!(ticket.into_raw() == base.add(remaining));
+            }
+            while let Some(node) = list.take_first_native(|_| true) {
+                let _ = node.into_raw();
+            }
+            assert!((*head).Flink == head && (*head).Blink == head);
         });
     }
 }
@@ -1749,10 +1784,11 @@ fn joined_names() {
 }
 
 fn protected_data_case(value: u32, level: u8, remove_first: bool) {
-    use crate::native::locks::{FastList, PushLock};
+    use crate::native::locks::{FastList, GuardedMutex, PushLock};
     use intrusive::Detached;
     static STATE: PushLock<u32> = PushLock::new(0);
     static JOBS: FastList<()> = FastList::new();
+    static SESSIONS: GuardedMutex<Option<u32>> = GuardedMutex::new(None);
     let mut nodes = core::mem::MaybeUninit::<[ddk::LIST_ENTRY; 2]>::uninit();
     let first = nodes.as_mut_ptr().cast::<ddk::LIST_ENTRY>();
     // SAFETY: a single initialization, stable nodes until removal, and
@@ -1779,6 +1815,25 @@ fn protected_data_case(value: u32, level: u8, remove_first: bool) {
             assert!(observed == value);
             ddk::finish();
         });
+
+        SESSIONS.initialize();
+        let address = ddk::address();
+        token::with_token::<token::Passive, _>(|mut t| {
+            SESSIONS.with(&mut t, |slot| {
+                ddk::inside();
+                assert!(slot.replace(value).is_none());
+            });
+        });
+        ddk::finish();
+        ddk::start_private(ddk::GUARDED, level, address);
+        let removed = token::with_token::<token::BelowDispatch, _>(|mut t| {
+            SESSIONS.with(&mut t, |slot| {
+                ddk::inside();
+                slot.take()
+            })
+        });
+        ddk::finish();
+        assert!(removed == Some(value));
 
         JOBS.initialize();
         let lock = ddk::address();

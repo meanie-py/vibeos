@@ -59,6 +59,7 @@ Example OK pass=31 fail=15 skip=0 exit=0
     assert Example.c:33
     assert Example.c:34
 FeatureConfig OK pass=2 fail=0 skip=0 exit=0
+FsRtlContexts OK pass=18 fail=0 skip=0 exit=0
 FsRtlDissect OK pass=288 fail=0 skip=0 exit=0
 FsRtlExpression OK pass=266 fail=0 skip=0 exit=0
 FsRtlLegal OK pass=2528 fail=0 skip=0 exit=0
