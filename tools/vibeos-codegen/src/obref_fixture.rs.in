@@ -1,0 +1,70 @@
+#![allow(non_snake_case)]
+use core::ffi::c_void;
+use core::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+type NTSTATUS = i32;
+mod ntkrnl_sys {
+    pub mod constants {
+        pub const STATUS_UNSUCCESSFUL: i32 = -10;
+    }
+}
+
+static RELEASES: AtomicUsize = AtomicUsize::new(0);
+static VALUE: u8 = 42;
+const HANDLE_REFS: kernel_safety::ObjectReferences = kernel_safety::ObjectReferences {
+    reference: |_| panic!("adoption must not increment the count"),
+    dereference: |p| {
+        assert_eq!(p, (&raw const VALUE).cast_mut().cast::<c_void>());
+        RELEASES.fetch_add(1, SeqCst);
+    },
+};
+
+fn ObReferenceObjectByHandle(
+    case: u32,
+    _: (),
+    _: (),
+    _: (),
+    slot: &mut *mut u8,
+    _: (),
+) -> NTSTATUS {
+    match case {
+        0 => -1,
+        1 => 0, // An inconsistent success without a reference.
+        _ => {
+            *slot = (&raw const VALUE).cast_mut();
+            0
+        }
+    }
+}
+fn write_user(case: u32, value: u8) -> Result<(), NTSTATUS> {
+    assert_eq!(RELEASES.load(SeqCst), 0);
+    assert_eq!(value, 42);
+    if case == 2 {
+        Err(-2)
+    } else {
+        Ok(())
+    }
+}
+
+unsafe extern "system" fn NtRead(case: u32) -> NTSTATUS {
+    let mut object = core::ptr::null_mut();
+    let status = ObReferenceObjectByHandle(case, (), (), (), &mut object, ());
+    if status >= 0 {
+        if let Err(s) = write_user(case, *object) {
+            return s;
+        }
+        ObDereferenceObject(object);
+        check_release_order();
+    }
+    status
+}
+fn check_release_order() {
+    assert_eq!(RELEASES.load(SeqCst), 1);
+}
+
+fn main() {
+    for (case, status, releases) in [(0, -1, 0), (1, -10, 0), (2, -2, 1), (3, 0, 1)] {
+        RELEASES.store(0, SeqCst);
+        assert_eq!(unsafe { NtRead(case) }, status);
+        assert_eq!(RELEASES.load(SeqCst), releases);
+    }
+}

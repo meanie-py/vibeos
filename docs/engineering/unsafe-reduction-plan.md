@@ -136,6 +136,42 @@ or which obligation is now enforced by the type system. Combining conditional
 stores can simplify review while leaving runtime writes and caller obligations
 unchanged. Moving the stores behind a callable earns no safety credit.
 
+### Scoped references from handle lookups
+
+Use `tools/codegen obref-codemod` on explicit files. By default it prints
+the line, NT entry and output slot for each candidate. Restrict a review
+to one or more functions with repeated `--only`. A requested function
+without a match fails before writing. Omit the filter for a second pass
+to see which sites remain.
+
+```sh
+tools/codegen obref-codemod sdk/lib/rust/ex-rust/src/event.rs
+tools/codegen obref-codemod --write --only NtClearEvent sdk/lib/rust/ex-rust/src/event.rs
+```
+
+Before writing, bind `crate::HANDLE_REFS` to the ordinary reference and
+dereference functions as in `ex-rust/src/lib.rs`. The tool recognizes
+a single output slot, an immediately following success arm and one
+unconditional ordinary release. It shadows the slot with an `ObRef` in
+that arm. A direct failed copy can return its status while the guard
+still owns the reference. A normal exit consumes the guard at the old
+release point, preserving the order relative to waits and output writes.
+Success with a null output returns `STATUS_UNSUCCESSFUL`.
+
+The tool only sees syntax. Inspect the actual handle type, callback pair,
+raw aliases, call contracts, other resources held on early exits and
+whether a release is legal there. Reject any arm with an ownership
+transfer or a deferred user of the reference. Macro arguments are opaque
+except for simple field addresses through core pointer macros. Hand
+review is still necessary for indirect operations. Tagged and batched
+releases, conditional cleanup and callbacks require separate rules.
+
+The first pass covered 41 lookups, including 11 direct copy-error returns
+in the process and thread queries. Those counts describe source paths.
+The test fixture builds the generated code against `kernel-safety` and
+checks the number and timing of releases for four modeled outcomes.
+It does not establish which failures can occur on a running kernel.
+
 ### Project-wide triage
 
 Use the project mode to look beyond the kernel census. Run it from a Git
