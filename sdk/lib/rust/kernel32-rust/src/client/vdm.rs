@@ -343,7 +343,7 @@ pub unsafe extern "system" fn BaseCheckForVDM(
         &mut ApiMessage as *mut BASE_API_MESSAGE as PCSR_API_MESSAGE,
         core::ptr::null_mut(),
         CSR_CREATE_API_NUMBER(BASESRV_SERVERDLL_INDEX, BasepGetVDMExitCode),
-        core::mem::size_of_val(&*GetVdmExitCode) as ULONG,
+        core::mem::size_of::<BASE_GET_VDM_EXIT_CODE>() as ULONG,
     );
     if !NT_SUCCESS(Status) {
         return 0;

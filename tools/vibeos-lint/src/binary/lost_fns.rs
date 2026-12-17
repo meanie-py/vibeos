@@ -24,7 +24,7 @@
 //! ```text
 //! ./vibeos-cli lint --arch amd64 --rules scan_lost_functions
 //! ```
-use super::sign_compare::{foreign_arch, Flipped, AREAS};
+use super::sign_compare::{foreign_arch, Flipped, Reduce, AREAS};
 use super::{BinaryContext, CheckOutput};
 use crate::twins;
 use rayon::prelude::*;
@@ -168,6 +168,15 @@ pub fn run(ctx: &BinaryContext) -> Result<CheckOutput, String> {
         .collect();
     let defined = words_under(&rust, &Regex::new(r"\bfn\s+([A-Za-z_]\w*)").unwrap());
     const TAIL: &[&str] = &["-E", "-Wno-everything", "-ferror-limit=0"];
+    // The cache keeps only the TU's own definitions, so it is keyed by the code that
+    // derives them.
+    let reduce = Reduce {
+        identity: crate::binary::rule_identity(&[
+            ("binary/lost_fns.rs", include_bytes!("lost_fns.rs")),
+            ("twins.rs", include_bytes!("../twins.rs")),
+        ]),
+        f: |pre, tu| serde_json::json!(own_definitions(pre, &tu.display().to_string())),
+    };
     let rows: Vec<_> = flips
         .values()
         .collect::<Vec<_>>()
@@ -177,8 +186,8 @@ pub fn run(ctx: &BinaryContext) -> Result<CheckOutput, String> {
             let Some(words) = f.krate.as_ref().and_then(|k| crates.get(k)) else {
                 return Ok((rel, None, 0, Vec::new(), 0));
             };
-            let (pre, _, errs) = flipped.clang(ctx, &f.c, TAIL)?;
-            let defs = own_definitions(&pre, &f.c.display().to_string());
+            let (defs, _, errs) = flipped.clang(ctx, &f.c, TAIL, &reduce)?;
+            let defs: Vec<String> = serde_json::from_value(defs).map_err(|e| e.to_string())?;
             let lost: Vec<String> = defs
                 .iter()
                 .filter(|n| !words.contains(*n) && !defined.contains(*n))

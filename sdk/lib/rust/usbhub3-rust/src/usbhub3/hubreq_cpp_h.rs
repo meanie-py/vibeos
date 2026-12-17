@@ -354,18 +354,18 @@ impl HubMachine {
         let this_: *mut Self = self;
         (*(*this_).m_Hub).m_PreviousHubStatus = (*(*this_).m_Hub).m_HubStatus;
 
-        (*(*this_).m_Hub).m_Control.SetSetup(0xA0, (HUB_REQUEST_GET_STATUS) as UCHAR, 0, 0, (core::mem::size_of_val(&(*(*this_).m_Hub).m_HubStatus) as ULONG) as USHORT);
+        (*(*this_).m_Hub).m_Control.SetSetup(0xA0, (HUB_REQUEST_GET_STATUS) as UCHAR, 0, 0, (core::mem::size_of::<_USB_HUB_STATUS_AND_CHANGE>() as ULONG) as USHORT);
         DPRINT!("Hub %p reading hub status\n", (*this_).m_Hub);
-        HubSendControl((*this_).m_Hub, core::ptr::addr_of_mut!((*(*this_).m_Hub).m_HubStatus) as PVOID, core::mem::size_of_val(&(*(*this_).m_Hub).m_HubStatus) as ULONG, FALSE);
+        HubSendControl((*this_).m_Hub, core::ptr::addr_of_mut!((*(*this_).m_Hub).m_HubStatus) as PVOID, core::mem::size_of::<_USB_HUB_STATUS_AND_CHANGE>() as ULONG, FALSE);
     }
     pub unsafe fn GetPortStatus(&mut self) {
         let this_: *mut Self = self;
         let Port: *mut HubPort = (*(*this_).m_Hub).m_PortStatusTarget;
         let Extended: BOOLEAN = (*Port).HasProperty(PortProperty_EnhancedSuperSpeed);
         let Length: USHORT = if Extended != 0 {
-            core::mem::size_of_val(&(*Port).m_Current) as USHORT
+            core::mem::size_of::<HubPortStatus>() as USHORT
         } else {
-            core::mem::size_of_val(&(*Port).m_Current.StatusChange) as USHORT
+            core::mem::size_of::<_USB_PORT_STATUS_AND_CHANGE>() as USHORT
         };
 
         (*(*this_).m_Hub).m_Control.SetSetup(
@@ -477,12 +477,12 @@ impl HubMachine {
                     (HUB_REQUEST_GET_DESCRIPTOR) as UCHAR,
                     (USB_20_HUB_DESCRIPTOR_TYPE << 8) as USHORT,
                     0,
-                    core::mem::size_of_val(&(*(*this_).m_Hub).m_HubDescriptor.Usb20) as _,
+                    core::mem::size_of::<_USB_HUB_DESCRIPTOR>() as _,
                 );
                 HubSendControl(
                     (*this_).m_Hub,
                     (core::ptr::addr_of_mut!((*(*this_).m_Hub).m_HubDescriptor)).cast(),
-                    core::mem::size_of_val(&(*(*this_).m_Hub).m_HubDescriptor.Usb20) as _,
+                    core::mem::size_of::<_USB_HUB_DESCRIPTOR>() as _,
                     TRUE,
                 );
             }
@@ -493,12 +493,12 @@ impl HubMachine {
                     (HUB_REQUEST_GET_DESCRIPTOR) as UCHAR,
                     (USB_30_HUB_DESCRIPTOR_TYPE << 8) as USHORT,
                     0,
-                    core::mem::size_of_val(&(*(*this_).m_Hub).m_HubDescriptor.Usb30) as _,
+                    core::mem::size_of::<_USB_30_HUB_DESCRIPTOR>() as _,
                 );
                 HubSendControl(
                     (*this_).m_Hub,
                     (core::ptr::addr_of_mut!((*(*this_).m_Hub).m_HubDescriptor)).cast(),
-                    core::mem::size_of_val(&(*(*this_).m_Hub).m_HubDescriptor.Usb30) as _,
+                    core::mem::size_of::<_USB_30_HUB_DESCRIPTOR>() as _,
                     TRUE,
                 );
             }
@@ -515,9 +515,9 @@ impl HubMachine {
     }
     pub unsafe fn GetStandardStatus(&mut self) {
         let this_: *mut Self = self;
-        (*(*this_).m_Hub).m_Control.SetSetup(0x80, (USB_REQUEST_GET_STATUS) as UCHAR, 0, 0, core::mem::size_of_val(&(*(*this_).m_Hub).m_DeviceStatus) as _);
+        (*(*this_).m_Hub).m_Control.SetSetup(0x80, (USB_REQUEST_GET_STATUS) as UCHAR, 0, 0, core::mem::size_of::<_USB_DEVICE_STATUS>() as _);
         DPRINT!("Hub %p reading device status\n", (*this_).m_Hub);
-        HubSendControl((*this_).m_Hub, core::ptr::addr_of_mut!((*(*this_).m_Hub).m_DeviceStatus) as *mut _, core::mem::size_of_val(&(*(*this_).m_Hub).m_DeviceStatus) as _, FALSE);
+        HubSendControl((*this_).m_Hub, core::ptr::addr_of_mut!((*(*this_).m_Hub).m_DeviceStatus) as *mut _, core::mem::size_of::<_USB_DEVICE_STATUS>() as _, FALSE);
     }
     pub unsafe fn GetConfigDescriptor(&mut self, FullLength: BOOLEAN) {
         let this_: *mut Self = self;
@@ -685,7 +685,7 @@ impl HubMachine {
                 if HubCheckUsb2HubDescriptor(
                     (*this_).m_Hub,
                     core::ptr::addr_of_mut!((*(*this_).m_Hub).m_HubDescriptor.Usb20),
-                    (core::mem::size_of_val(&(*(*this_).m_Hub).m_HubDescriptor.Usb20)) as ULONG,
+                    (core::mem::size_of::<_USB_HUB_DESCRIPTOR>()) as ULONG,
                 ) == 0
                 {
                     return FALSE;
@@ -707,7 +707,7 @@ impl HubMachine {
                 if HubCheckUsb3HubDescriptor(
                     (*this_).m_Hub,
                     core::ptr::addr_of_mut!((*(*this_).m_Hub).m_HubDescriptor.Usb30),
-                    (core::mem::size_of_val(&(*(*this_).m_Hub).m_HubDescriptor.Usb30)) as ULONG,
+                    (core::mem::size_of::<_USB_30_HUB_DESCRIPTOR>()) as ULONG,
                 ) == 0
                 {
                     return FALSE;

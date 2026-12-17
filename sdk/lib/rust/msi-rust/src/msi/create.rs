@@ -3,7 +3,7 @@ use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
-static mut create_ops: MSIVIEWOPS = unsafe {
+static mut create_ops: MSIVIEWOPS =
     tagMSIVIEWOPS {
         fetch_int: Some(
             CREATE_fetch_int
@@ -45,8 +45,7 @@ static mut create_ops: MSIVIEWOPS = unsafe {
         add_column: None,
         sort: None,
         drop: None,
-    }
-};
+    };
 
 // WINE_DEFAULT_DEBUG_CHANNEL(msidb): debug-channel registration macro, no Rust declaration emitted.
 

@@ -2,7 +2,8 @@
 //!
 //! - `HalpReboot` (HAL-internal, NORETURN) — programs CMOS to forget
 //!   it was a warm reboot, asserts RESET via the keyboard controller
-//!   port (0x64), halts.
+//!   port (0x64), then (no 8042) the chipset's 0xCF9 reset control
+//!   register, then a triple fault.
 //! - `HalReturnToFirmware` (hal.spec) — dispatch on a small enum;
 //!   for halt/restart/reboot/powerdown, calls HalpReboot.  Anything
 //!   else is a kernel/driver bug — DbgPrint + DbgBreakPoint.
@@ -93,8 +94,35 @@ pub unsafe extern "system" fn HalpReboot() -> ! {
         KeFlushWriteBuffer();
         write_reset_command();
 
-        // RESET should be in flight; if it doesn't trigger immediately
-        // halt to avoid speculation past this point.
+        // The C stops here and halts, which hangs every reboot on a machine with no
+        // keyboard controller: a guest with `-machine i8042=off` (the install rehearsal of a
+        // USB-only board) sat after PopShutdownSystem forever. Give the 8042 50 ms, then do
+        // what Linux and Windows fall back to: the chipset's reset control register at 0xCF9
+        // (PIIX3/PIIX4 and every ICH/PCH: QEMU's pc and q35, the OptiPlex's Lynx Point), as
+        // "system reset" (bit 1) and then "full reset" (bits 1-2), and last a triple fault.
+        KeStallExecutionProcessor(50_000);
+        write_port_uchar(0xCF9, 0x02);
+        KeStallExecutionProcessor(50);
+        write_port_uchar(0xCF9, 0x06);
+        KeStallExecutionProcessor(50_000);
+        triple_fault();
+    }
+}
+
+/// Reset by triple fault: with a zero-limit IDT the breakpoint cannot be delivered, nor can
+/// the double fault that follows, and the CPU shuts down, which every x86 board turns into
+/// a reset.
+#[inline(always)]
+unsafe fn triple_fault() -> ! {
+    #[repr(C, packed)]
+    struct Idtr {
+        limit: u16,
+        base: usize,
+    }
+    let empty = Idtr { limit: 0, base: 0 };
+    unsafe {
+        core::arch::asm!("lidt [{}]", "int3", in(reg) core::ptr::addr_of!(empty), options(nostack));
+        // Not reached; halt rather than run on if it somehow were.
         loop {
             core::arch::asm!("hlt");
         }

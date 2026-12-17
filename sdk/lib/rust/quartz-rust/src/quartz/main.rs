@@ -70,7 +70,7 @@ pub struct C2RustUnnamed_43 {
     pub name: *const ::core::ffi::c_char,
 }
 
-static mut object_creation: [object_creation_info; 22] = unsafe {
+static mut object_creation: [object_creation_info; 22] =
     [
         object_creation_info {
             clsid: &raw const CLSID_ACMWrapper,
@@ -224,8 +224,7 @@ static mut object_creation: [object_creation_info; 22] = unsafe {
                     as unsafe extern "C" fn(*mut IUnknown, *mut *mut IUnknown) -> HRESULT,
             ),
         },
-    ]
-};
+    ];
 
 static mut InterfaceDesc: [C2RustUnnamed_43; 472] = [
     C2RustUnnamed_43 {

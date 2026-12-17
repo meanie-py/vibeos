@@ -7,6 +7,7 @@
 use core::mem::size_of;
 use core::ptr::{addr_of, addr_of_mut, null_mut};
 
+use ntkrnl_sys::token::{AtMostDispatch, RunToken};
 use ntkrnl_sys::base::{
     BOOLEAN, InitializeListHead, InsertTailList, IsListEmpty, LONG, NTSTATUS, NT_SUCCESS,
     PVOID, RemoveHeadList, SIZE_T, UCHAR, ULONG, ULONG_PTR, USHORT,
@@ -538,7 +539,8 @@ pub unsafe extern "system" fn NpFsdCreate(DeviceObject: PDEVICE_OBJECT, Irp: PIR
     IoStatus.__bindgen_anon_1.Status
 }
 
-pub unsafe extern "system" fn NpCreateExistingNamedPipe(
+pub(crate) unsafe fn NpCreateExistingNamedPipe(
+    token: &mut RunToken<'_, AtMostDispatch>,
     Fcb: PNP_FCB,
     FileObject: PFILE_OBJECT,
     DesiredAccess: ACCESS_MASK,
@@ -650,6 +652,7 @@ pub unsafe extern "system" fn NpCreateExistingNamedPipe(
     }
 
     IoStatus.__bindgen_anon_1.Status = NpCancelWaiter(
+        token,
         addr_of_mut!((*NpVcb).WaitQueue),
         addr_of_mut!((*Fcb).FullName),
         FALSE as NTSTATUS,
@@ -670,7 +673,8 @@ pub unsafe extern "system" fn NpCreateExistingNamedPipe(
     IoStatus
 }
 
-pub unsafe extern "system" fn NpCreateNewNamedPipe(
+pub(crate) unsafe fn NpCreateNewNamedPipe(
+    token: &mut RunToken<'_, AtMostDispatch>,
     Dcb: PNP_DCB,
     FileObject: PFILE_OBJECT,
     PipeName: UNICODE_STRING,
@@ -749,7 +753,7 @@ pub unsafe extern "system" fn NpCreateNewNamedPipe(
             addr_of_mut!(Ccb),
         );
         if !NT_SUCCESS(Status) {
-            NpDeleteFcb(Fcb, List);
+            NpDeleteFcb(token, Fcb, List);
             break 'quickie;
         }
 
@@ -768,7 +772,7 @@ pub unsafe extern "system" fn NpCreateNewNamedPipe(
         SeUnlockSubjectContext(SecurityContext);
         if !NT_SUCCESS(Status) {
             NpDeleteCcb(Ccb, List);
-            NpDeleteFcb(Fcb, List);
+            NpDeleteFcb(token, Fcb, List);
             break 'quickie;
         }
 
@@ -781,7 +785,7 @@ pub unsafe extern "system" fn NpCreateNewNamedPipe(
 
         if !NT_SUCCESS(Status) {
             NpDeleteCcb(Ccb, List);
-            NpDeleteFcb(Fcb, List);
+            NpDeleteFcb(token, Fcb, List);
             break 'quickie;
         }
 
@@ -805,6 +809,15 @@ pub unsafe extern "system" fn NpCreateNewNamedPipe(
 
 pub unsafe extern "system" fn NpFsdCreateNamedPipe(
     DeviceObject: PDEVICE_OBJECT,
+    Irp: PIRP,
+) -> NTSTATUS {
+    ntkrnl_sys::token::with_token::<AtMostDispatch, _>(|mut token| {
+        create_named_pipe(&mut token, Irp)
+    })
+}
+
+unsafe fn create_named_pipe(
+    token: &mut RunToken<'_, AtMostDispatch>,
     Irp: PIRP,
 ) -> NTSTATUS {
     let IoStack: PIO_STACK_LOCATION;
@@ -874,6 +887,7 @@ pub unsafe extern "system" fn NpFsdCreateNamedPipe(
         if Prefix.Length != 0 {
             if (*Fcb).NodeType == NPFS_NTC_ROOT_DCB {
                 IoStatus.__bindgen_anon_1.Status = NpCreateNewNamedPipe(
+                    token,
                     Fcb as PNP_DCB,
                     FileObject,
                     FileName,
@@ -905,6 +919,7 @@ pub unsafe extern "system" fn NpFsdCreateNamedPipe(
         };
 
         IoStatus = NpCreateExistingNamedPipe(
+            token,
             Fcb,
             FileObject,
             (*(*IoStack).Parameters.CreatePipe.SecurityContext).DesiredAccess,

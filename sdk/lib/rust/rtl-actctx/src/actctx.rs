@@ -2571,7 +2571,7 @@ unsafe fn parse_assembly_elem(
                     && memcmp(
                         core::ptr::addr_of!((*assembly).id.version) as *const core::ffi::c_void,
                         core::ptr::addr_of!((*expected_ai).version) as *const core::ffi::c_void,
-                        core::mem::size_of_val(&(*assembly).id.version),
+                        core::mem::size_of::<assembly_version>(),
                     ) != 0
                 {
                     FIXME!(
@@ -3508,7 +3508,7 @@ unsafe fn build_dllredirect_section(actctx: *mut ACTIVATION_CONTEXT, section: *m
             data = (header as *mut u8).add((*index).data_offset as usize) as *mut dllredirect_data;
             (*data).size = core::mem::size_of::<dllredirect_data>() as u32;
             (*data).unk = 2;
-            memset(core::ptr::addr_of_mut!((*data).res) as *mut _, 0, core::mem::size_of_val(&(*data).res));
+            memset(core::ptr::addr_of_mut!((*data).res) as *mut _, 0, core::mem::size_of::<[u32; 3]>());
 
             ptrW = (header as *mut u8).add((*index).name_offset as usize) as *mut WCHAR;
             memcpy(ptrW as *mut _, (*dll).name as *const _, (*index).name_len as usize);
@@ -4160,7 +4160,7 @@ unsafe fn add_comserver_record(
                 memset(
                     core::ptr::addr_of_mut!((*data).tlbid) as *mut _,
                     0,
-                    core::mem::size_of_val(&(*data).tlbid),
+                    core::mem::size_of::<ntkrnl_sys::ddk::_GUID>(),
                 );
             }
             (*data).name_len = module_len;

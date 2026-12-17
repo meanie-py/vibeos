@@ -45,14 +45,14 @@ pub static mut MmVerifyDriverLevel: ULONG = 0xFFFFFFFF; // -1
 // CmControlVector by config::cmdata. See docs/engineering/cmdata-chopping-plan.md.
 #[no_mangle]
 pub static DRVMGMT_CONTROL_VECTOR: ntkrnl_sys::SubVector<2> =
-    ntkrnl_sys::SubVector(unsafe { [
+    ntkrnl_sys::SubVector([
         ntkrnl_sys::cv!("Session Manager\\Memory Management", "VerifyDrivers",
             core::ptr::addr_of_mut!(MmVerifyDriverBuffer),
             core::ptr::addr_of_mut!(MmVerifyDriverBufferLength),
             core::ptr::addr_of_mut!(MmVerifyDriverBufferType)),
         ntkrnl_sys::cv!("Session Manager\\Memory Management", "VerifyDriverLevel",
             core::ptr::addr_of_mut!(MmVerifyDriverLevel)),
-    ] });
+    ]);
 
 const MUTANT_INCREMENT: i32 = 1;
 const WrVirtualMemory: u32 = 18; // _KWAIT_REASON_WrVirtualMemory

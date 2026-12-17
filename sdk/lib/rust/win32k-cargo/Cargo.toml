@@ -2,8 +2,8 @@
 # subsystem driver (GDI + NTUSER + DirectDraw) — the largest cargo cutover
 # after ntoskrnl itself. The Rust body is the `win32k-kernel-rust` staticlib
 # umbrella (built with the STANDARD user target + i386 -sse,-sse2, exactly as
-# the cmake custom_command did); the C residue is reused from cmake as
-# `libwin32k_residue.a`.
+# the cmake custom_command did). win32k has no C: its last residue (napi.h's
+# syscall tables, gendib's DIB routines) is generated Rust.
 
 [package]
 name = "win32k-cargo"

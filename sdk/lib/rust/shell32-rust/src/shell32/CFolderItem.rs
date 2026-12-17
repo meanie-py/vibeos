@@ -12,6 +12,18 @@ use crate::def_view_support::IsEqualCLSID;
 use crate::shell_link::LCID;
 use crate::drv_def_ext::ShellObjectCreator;
 use crate::shellcom::USHORT;
+use crate::cfs_folder::DosDateTimeToVariantTime;
+use crate::shell32::CFolder::{CFolder_CreateInstanceFromFolder, CFOLDER_INFOTIPCOLUMN};
+use crate::shell32::CFolderItems::CFolderItems_InvokeVerbHelper;
+use crate::shell32::folderitemverbs_support::ShellIContextMenu;
+use crate::shell32::prop::{
+    SHELL_GetPropertyKeyFromString, VariantDerefVariant, PKEY_ItemTypeText, VT_BYREF, VT_DISPATCH,
+};
+use crate::shell32::utils::SHGetAttributes;
+use crate::shell32::sdk_consts::VT_EMPTY;
+use crate::shell_dispatch::{VARIANT_FALSE, VARIANT_TRUE};
+use crate::shellutils::{SHELL_SysAllocString, SHILClone, SHILCloneParent};
+use crate::wine::pidl::SHGetDataFromIDListW;
 // Deterministic from shldisp.h
 #[repr(C)]
 pub struct FolderItem {
@@ -178,11 +190,16 @@ unsafe fn HeapFree<T>(heap: HANDLE, flags: DWORD, memory: *mut T) -> BOOL {
 
 #[repr(C)]
 pub struct CFolderItem {
+    // Since upstream c891aefdcff this is a FolderItem2 (FolderItem + InvokeVerbEx +
+    // ExtendedProperty); its vtable is `CFOLDERITEM_FOLDERITEM_VTBL`, a FolderItem2Vtbl whose
+    // FolderItem prefix this field's `*const FolderItemVtbl` points at.
     pub FolderItem_iface: FolderItem,
     pub ref_count: core::sync::atomic::AtomicI32,
     pub m_pTypeInfo: *mut ITypeInfo,
     pub m_idlist: *mut ITEMIDLIST,
     pub m_Folder: *mut Folder,
+    // upstream c891aefdcff: `public IParentAndItem`.
+    pub IParentAndItem_iface: IParentAndItem,
 }
 
 unsafe fn CFolderItem_cpp_com_assign_m_pTypeInfo(this: *mut CFolderItem, value: *mut ITypeInfo) {
@@ -318,7 +335,45 @@ unsafe extern "system" fn CFolderItem_FolderItem_InvokeVerb(This: *mut FolderIte
     CFolderItem_InvokeVerb_body(this, vVerb)
 }
 
-pub static CFOLDERITEM_FOLDERITEM_VTBL: FolderItemVtbl = FolderItemVtbl {
+unsafe extern "system" fn CFolderItem_FolderItem2_InvokeVerbEx(This: *mut FolderItem, vVerb: VARIANT, vArgs: VARIANT) -> HRESULT {
+    let this = (This as *mut u8).sub(core::mem::offset_of!(CFolderItem, FolderItem_iface)) as *mut CFolderItem;
+    CFolderItem_InvokeVerbEx_body(this, vVerb, vArgs)
+}
+unsafe extern "system" fn CFolderItem_FolderItem2_ExtendedProperty(This: *mut FolderItem, bsPropName: BSTR, pv: *mut VARIANT) -> HRESULT {
+    let this = (This as *mut u8).sub(core::mem::offset_of!(CFolderItem, FolderItem_iface)) as *mut CFolderItem;
+    CFolderItem_ExtendedProperty_body(this, bsPropName, pv)
+}
+
+unsafe extern "system" fn CFolderItem_IParentAndItem_QueryInterface(This: *mut IParentAndItem, riid: REFIID, ppvObject: *mut *mut core::ffi::c_void) -> HRESULT {
+    let this = (This as *mut u8).sub(core::mem::offset_of!(CFolderItem, IParentAndItem_iface)) as *mut CFolderItem;
+    CFolderItem_QueryInterface(this, riid, ppvObject)
+}
+unsafe extern "system" fn CFolderItem_IParentAndItem_AddRef(This: *mut IParentAndItem) -> ULONG {
+    let this = (This as *mut u8).sub(core::mem::offset_of!(CFolderItem, IParentAndItem_iface)) as *mut CFolderItem;
+    CFolderItem_AddRef(this)
+}
+unsafe extern "system" fn CFolderItem_IParentAndItem_Release(This: *mut IParentAndItem) -> ULONG {
+    let this = (This as *mut u8).sub(core::mem::offset_of!(CFolderItem, IParentAndItem_iface)) as *mut CFolderItem;
+    CFolderItem_Release(this)
+}
+unsafe extern "system" fn CFolderItem_IParentAndItem_SetParentAndItem(This: *mut IParentAndItem, pidlParent: PCIDLIST_ABSOLUTE, psf: *mut IShellFolder, pidlChild: PCUITEMID_CHILD) -> HRESULT {
+    let _ = (This, pidlParent, psf, pidlChild);
+    E_NOTIMPL
+}
+unsafe extern "system" fn CFolderItem_IParentAndItem_GetParentAndItem(This: *mut IParentAndItem, ppidlParent: *mut PIDLIST_ABSOLUTE, ppsf: *mut *mut IShellFolder, ppidlChild: *mut PITEMID_CHILD) -> HRESULT {
+    let this = (This as *mut u8).sub(core::mem::offset_of!(CFolderItem, IParentAndItem_iface)) as *mut CFolderItem;
+    CFolderItem_GetParentAndItem_body(this, ppidlParent, ppsf, ppidlChild)
+}
+
+pub static CFOLDERITEM_IPARENTANDITEM_VTBL: IParentAndItemVtbl = IParentAndItemVtbl {
+    QueryInterface: CFolderItem_IParentAndItem_QueryInterface,
+    AddRef: CFolderItem_IParentAndItem_AddRef,
+    Release: CFolderItem_IParentAndItem_Release,
+    SetParentAndItem: CFolderItem_IParentAndItem_SetParentAndItem,
+    GetParentAndItem: CFolderItem_IParentAndItem_GetParentAndItem,
+};
+
+pub static CFOLDERITEM_FOLDERITEM_VTBL: FolderItem2Vtbl = FolderItem2Vtbl { base: FolderItemVtbl {
     QueryInterface: CFolderItem_FolderItem_QueryInterface,
     AddRef: CFolderItem_FolderItem_AddRef,
     Release: CFolderItem_FolderItem_Release,
@@ -343,6 +398,9 @@ pub static CFOLDERITEM_FOLDERITEM_VTBL: FolderItemVtbl = FolderItemVtbl {
     get_Type: CFolderItem_FolderItem_get_Type,
     Verbs: CFolderItem_FolderItem_Verbs,
     InvokeVerb: CFolderItem_FolderItem_InvokeVerb,
+},
+    InvokeVerbEx: CFolderItem_FolderItem2_InvokeVerbEx,
+    ExtendedProperty: CFolderItem_FolderItem2_ExtendedProperty,
 };
 
 unsafe fn CFolderItem_QueryInterface(
@@ -353,8 +411,14 @@ unsafe fn CFolderItem_QueryInterface(
     if cpp_com_iid_equal(riid, core::ptr::addr_of!(IID_IUnknown)) || cpp_com_iid_equal(riid, core::ptr::addr_of!(IID_FolderItem)) {
         *ppv = core::ptr::addr_of_mut!((*this).FolderItem_iface) as *mut core::ffi::c_void;
     }
+    else if cpp_com_iid_equal(riid, core::ptr::addr_of!(IID_FolderItem2)) {
+        *ppv = core::ptr::addr_of_mut!((*this).FolderItem_iface) as *mut core::ffi::c_void;
+    }
     else if cpp_com_iid_equal(riid, core::ptr::addr_of!(IID_IDispatch)) {
         *ppv = core::ptr::addr_of_mut!((*this).FolderItem_iface) as *mut core::ffi::c_void;
+    }
+    else if cpp_com_iid_equal(riid, core::ptr::addr_of!(IID_IParentAndItem).cast()) {
+        *ppv = core::ptr::addr_of_mut!((*this).IParentAndItem_iface) as *mut core::ffi::c_void;
     }
     else { return E_NOINTERFACE; }
     CFolderItem_AddRef(this);
@@ -392,7 +456,7 @@ unsafe fn cpp_com_iid_equal(left: REFIID, right: REFIID) -> bool {
 // which take (outer, riid, ppv) — the signature of this factory.
 pub unsafe fn CFolderItem_CreateInstance(
     folder: *mut Folder,
-    idlist: LPITEMIDLIST,
+    idlist: LPCITEMIDLIST,
     riid: REFIID, ppv: *mut *mut core::ffi::c_void,
 ) -> HRESULT {
     if ppv.is_null() { return E_POINTER; }
@@ -400,11 +464,12 @@ pub unsafe fn CFolderItem_CreateInstance(
     let this = HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, core::mem::size_of::<CFolderItem>()) as *mut CFolderItem;
     if this.is_null() { return E_OUTOFMEMORY; }
     core::ptr::write(this, CFolderItem {
-        FolderItem_iface: FolderItem { lpVtbl: core::ptr::addr_of!(CFOLDERITEM_FOLDERITEM_VTBL) },
+        FolderItem_iface: FolderItem { lpVtbl: core::ptr::addr_of!(CFOLDERITEM_FOLDERITEM_VTBL.base) },
         ref_count: core::sync::atomic::AtomicI32::new(1),
         m_pTypeInfo: core::mem::zeroed(),
         m_idlist: core::mem::zeroed(),
         m_Folder: core::mem::zeroed(),
+        IParentAndItem_iface: IParentAndItem { lpVtbl: core::ptr::addr_of!(CFOLDERITEM_IPARENTANDITEM_VTBL) },
     });
     Shell32RustObjectLock();
     CFolderItem_ctor_body(this);
@@ -531,6 +596,34 @@ extern "C" {
     pub static IID_FolderItems: IID;
 }
 
+// Deterministic from shldisp.h: `interface FolderItem2 : FolderItem`. Nested rather than
+// flattened so the FolderItem thunks above keep their `*mut FolderItem` receivers; #[repr(C)]
+// puts the two FolderItem2 slots straight after FolderItem's, as the C vtable has them.
+#[repr(C)]
+pub struct FolderItem2Vtbl {
+    pub base: FolderItemVtbl,
+    pub InvokeVerbEx: unsafe extern "system" fn(This: *mut FolderItem, vVerb: VARIANT, vArgs: VARIANT) -> HRESULT,
+    pub ExtendedProperty: unsafe extern "system" fn(This: *mut FolderItem, bsPropName: BSTR, pv: *mut VARIANT) -> HRESULT,
+}
+extern "C" {
+    pub static IID_FolderItem2: IID;
+}
+
+// shobjidl.idl `IParentAndItem`, in the crate's `lpVtbl` shape (the island's is an opaque
+// bindgen class). Shared with CFolder.rs, which reaches a FolderItem's parent through it.
+#[repr(C)]
+pub struct IParentAndItem {
+    pub lpVtbl: *const IParentAndItemVtbl,
+}
+#[repr(C)]
+pub struct IParentAndItemVtbl {
+    pub QueryInterface: unsafe extern "system" fn(This: *mut IParentAndItem, riid: REFIID, ppvObject: *mut *mut core::ffi::c_void) -> HRESULT,
+    pub AddRef: unsafe extern "system" fn(This: *mut IParentAndItem) -> ULONG,
+    pub Release: unsafe extern "system" fn(This: *mut IParentAndItem) -> ULONG,
+    pub SetParentAndItem: unsafe extern "system" fn(This: *mut IParentAndItem, pidlParent: PCIDLIST_ABSOLUTE, psf: *mut IShellFolder, pidlChild: PCUITEMID_CHILD) -> HRESULT,
+    pub GetParentAndItem: unsafe extern "system" fn(This: *mut IParentAndItem, ppidlParent: *mut PIDLIST_ABSOLUTE, ppsf: *mut *mut IShellFolder, ppidlChild: *mut PITEMID_CHILD) -> HRESULT,
+}
+
 extern "system" {
     fn CoTaskMemFree(memory: LPVOID);
 }
@@ -585,8 +678,10 @@ pub unsafe fn CFolderItem_EnsureTILoaded_body(this: *mut CFolderItem, lcid: LCID
     // ATL `IDispatchImpl<T, piid, plibid = &CAtlModule::m_libid, wMajor = 1,
     // wMinor = 0>` (atlcom.h:1508) -- these are TEMPLATE PARAMETERS, compile-time
     // constants, NOT members. This class is `IDispatchImpl<FolderItem, &IID_FolderItem>`,
-    // so piid is that IID and the other three take ATL's defaults.
-    let piid: *const GUID = &IID_FolderItem;
+    // so piid is that IID and the other three take ATL's defaults. Upstream c891aefdcff made
+    // the class `IDispatchImpl<FolderItem2, &IID_FolderItem2>`, so script sees the two new
+    // methods.
+    let piid: *const GUID = &IID_FolderItem2;
     let plibid: *const GUID = core::ptr::addr_of!(LIBID_Shell32).cast();
     let wMajor: WORD = 1;
     let wMinor: WORD = 0;
@@ -631,10 +726,86 @@ pub unsafe fn CFolderItem_ctor_body(this: *mut CFolderItem) -> () {}
 
 pub unsafe fn CFolderItem_dtor_body(this: *mut CFolderItem) -> () {}
 
-pub unsafe fn CFolderItem_Initialize_body(this: *mut CFolderItem, folder: *mut Folder, idlist: LPITEMIDLIST) -> HRESULT {
-    (*this).m_idlist = ILClone(idlist).cast();
+pub unsafe fn CFolderItem_Initialize_body(this: *mut CFolderItem, folder: *mut Folder, idlist: LPCITEMIDLIST) -> HRESULT {
     CFolderItem_cpp_com_assign_m_Folder(this, folder);
-    return S_OK;
+    // upstream c891aefdcff: fail on OOM instead of carrying a NULL PIDL.
+    SHILClone(idlist, core::ptr::addr_of_mut!((*this).m_idlist).cast())
+}
+
+/// `inline HRESULT CFolderItem::GetParentShellFolderAndItem(REFIID, void**, PCUITEMID_CHILD&)`
+/// (upstream c891aefdcff): bind to this item's parent folder.
+#[inline]
+unsafe fn CFolderItem_GetParentShellFolderAndItem(this: *mut CFolderItem, riid: *const GUID, ppv: *mut *mut c_void, pidlLast: *mut LPCITEMIDLIST) -> HRESULT {
+    SHBindToParent((*this).m_idlist.cast(), riid.cast(), ppv.cast(), pidlLast)
+}
+
+/// `static HRESULT CFolderItem::GetParentAndItem(const VARIANT *pV, IParentAndItem **ppPAI)`
+/// (upstream c891aefdcff): the IParentAndItem of the object a VT_DISPATCH variant holds. Named
+/// apart from the IParentAndItem method of the same C++ name.
+pub unsafe fn CFolderItem_GetParentAndItemFromVariant(pV: *const VARIANT, ppPAI: *mut *mut IParentAndItem) -> HRESULT {
+    if pV.is_null() {
+        return E_POINTER;
+    }
+    let pV = VariantDerefVariant(pV);
+
+    let vt = V_VT!(pV);
+    let pUnk: *mut IUnknown = if vt == (VT_DISPATCH | VT_BYREF) {
+        let pp = (*pV).n1.n2.n3.ppdispVal;
+        if pp.is_null() { core::ptr::null_mut() } else { (*pp).cast() }
+    } else if vt == VT_DISPATCH {
+        (*pV).n1.n2.n3.pdispVal.cast()
+    } else {
+        core::ptr::null_mut()
+    };
+    if pUnk.is_null() {
+        return E_INVALIDARG;
+    }
+    ((*(*pUnk).lpVtbl).QueryInterface)(pUnk, core::ptr::addr_of!(IID_IParentAndItem).cast(), ppPAI.cast())
+}
+
+/// `static PITEMID_CHILD CFolderItem::CloneLeafPidl(const VARIANT *pV)` (upstream
+/// c891aefdcff): a copy of the child PIDL of the FolderItem in `pV`, or NULL.
+pub unsafe fn CFolderItem_CloneLeafPidl(pV: *const VARIANT) -> PITEMID_CHILD {
+    let mut pPAI: *mut IParentAndItem = core::ptr::null_mut();
+    let _pPAI_cpp_com_guard = CppComPtrGuard::new(core::ptr::addr_of_mut!(pPAI));
+    let mut pidl: PITEMID_CHILD = core::ptr::null_mut();
+    if CFolderItem_GetParentAndItemFromVariant(pV, &mut pPAI) >= 0
+        && ((*(*pPAI).lpVtbl).GetParentAndItem)(pPAI, core::ptr::null_mut(), core::ptr::null_mut(), &mut pidl) >= 0
+    {
+        return pidl;
+    }
+    core::ptr::null_mut()
+}
+
+/// `HRESULT CFolderItem::GetFindDataFromIDList(WIN32_FIND_DATA &wfd)` (upstream c891aefdcff).
+unsafe fn CFolderItem_GetFindDataFromIDList(this: *mut CFolderItem, wfd: *mut WIN32_FIND_DATAW) -> HRESULT {
+    let mut psf: *mut IShellFolder2 = core::ptr::null_mut();
+    let _psf_cpp_com_guard = CppComPtrGuard::new(core::ptr::addr_of_mut!(psf));
+    let mut pidlLeaf: LPCITEMIDLIST = core::ptr::null();
+    let hr = CFolderItem_GetParentShellFolderAndItem(this, core::ptr::addr_of!(IID_IShellFolder2), core::ptr::addr_of_mut!(psf).cast(), &mut pidlLeaf);
+    if FAILED_UNEXPECTEDLY!(hr) {
+        return hr;
+    }
+    SHGetDataFromIDListW(psf.cast(), pidlLeaf, SHGDFIL_FINDDATA as INT, wfd.cast(), core::mem::size_of::<WIN32_FIND_DATAW>() as INT)
+}
+
+/// `HRESULT CFolderItem::HasAttribute(DWORD sfgaof, VARIANT_BOOL *pB)` (upstream c891aefdcff).
+unsafe fn CFolderItem_HasAttribute(this: *mut CFolderItem, sfgaof: DWORD, pB: *mut VARIANT_BOOL) -> HRESULT {
+    *pB = if SHGetAttributes(core::ptr::null_mut(), (*this).m_idlist.cast(), sfgaof) != 0 { VARIANT_TRUE } else { VARIANT_FALSE };
+    S_OK
+}
+
+/// `HRESULT CFolderItem::GetExtendedProperty(REFPROPERTYKEY pkey, VARIANT *pv)` (upstream
+/// c891aefdcff): IShellFolder2::GetDetailsEx on the parent; a PROPERTYKEY is an SHCOLUMNID.
+unsafe fn CFolderItem_GetExtendedProperty(this: *mut CFolderItem, pkey: *const PROPERTYKEY, pv: *mut VARIANT) -> HRESULT {
+    let mut psf: *mut IShellFolder2 = core::ptr::null_mut();
+    let _psf_cpp_com_guard = CppComPtrGuard::new(core::ptr::addr_of_mut!(psf));
+    let mut pidlLeaf: LPCITEMIDLIST = core::ptr::null();
+    let hr = CFolderItem_GetParentShellFolderAndItem(this, core::ptr::addr_of!(IID_IShellFolder2), core::ptr::addr_of_mut!(psf).cast(), &mut pidlLeaf);
+    if hr < 0 {
+        return hr;
+    }
+    ((*(*psf).lpVtbl).GetDetailsEx)(psf, pidlLeaf.cast(), pkey.cast(), pv.cast())
 }
 
 pub unsafe fn CFolderItem_get_Application_body(this: *mut CFolderItem, ppid: *mut *mut IDispatch) -> HRESULT {
@@ -650,11 +821,11 @@ pub unsafe fn CFolderItem_GetTypeInfoCount_v1_body(this: *mut CFolderItem, pctin
 }
 
 pub unsafe fn CFolderItem_get_Parent_body(this: *mut CFolderItem, ppid: *mut *mut IDispatch) -> HRESULT {
-    if !ppid.is_null() {
-        *ppid = (*this).m_Folder.cast();
-        ((*(*(*ppid)).lpVtbl).AddRef)(*ppid);
+    // upstream c891aefdcff: the parent Folder's IDispatch, reported as success.
+    if ppid.is_null() {
+        return E_INVALIDARG;
     }
-    E_NOTIMPL
+    ((*(*(*this).m_Folder).lpVtbl).QueryInterface)((*this).m_Folder, core::ptr::addr_of!(IID_IDispatch).cast(), ppid.cast())
 }
 
 pub unsafe fn CFolderItem_GetTypeInfo_v1_body(this: *mut CFolderItem, iTInfo: UINT, lcid: LCID, ppTInfo: *mut *mut ITypeInfo) -> HRESULT {
@@ -678,18 +849,19 @@ pub unsafe fn CFolderItem_GetTypeInfo_v1_body(this: *mut CFolderItem, iTInfo: UI
 pub unsafe fn CFolderItem_get_Name_body(this: *mut CFolderItem, pbs: *mut BSTR) -> HRESULT {
     *pbs = core::ptr::null_mut();
 
-    let mut Parent: *mut IShellFolder2 = core::ptr::null_mut();
+    // upstream c891aefdcff: the parent as a plain IShellFolder (not every folder is an
+    // IShellFolder2, and GetDisplayNameOf needs only the base interface).
+    let mut Parent: *mut IShellFolder = core::ptr::null_mut();
     let _Parent_cpp_com_guard = CppComPtrGuard::new(core::ptr::addr_of_mut!(Parent));
     let mut last_part: LPCITEMIDLIST = core::ptr::null();
-    let mut hr = SHBindToParent((*this).m_idlist.cast(), (core::ptr::addr_of!(IID_IShellFolder2)).cast(), core::ptr::addr_of_mut!(Parent).cast(), &mut last_part);
-    if ((hr) < 0) {
+    let mut hr = CFolderItem_GetParentShellFolderAndItem(this, core::ptr::addr_of!(IID_IShellFolder), core::ptr::addr_of_mut!(Parent).cast(), &mut last_part);
+    if FAILED_UNEXPECTEDLY!(hr) {
         return hr;
     }
 
     let mut strret: STRRET = core::mem::zeroed();
-    let Parent_as_shell_folder = Parent as *mut IShellFolder;
-    hr = ((*(*Parent_as_shell_folder).lpVtbl).GetDisplayNameOf)(Parent_as_shell_folder, last_part, SHGDN_INFOLDER, core::ptr::addr_of_mut!(strret).cast());
-    if !((hr) < 0) {
+    hr = ((*(*Parent).lpVtbl).GetDisplayNameOf)(Parent, last_part, SHGDN_INFOLDER, core::ptr::addr_of_mut!(strret).cast());
+    if !FAILED_UNEXPECTEDLY!(hr) {
         hr = StrRetToBSTR(&mut strret, last_part, pbs);
     }
 
@@ -722,7 +894,30 @@ pub unsafe fn CFolderItem_Invoke_v1_body(this: *mut CFolderItem, dispIdMember: D
     hr
 }
 
-pub unsafe fn CFolderItem_put_Name_body(this: *mut CFolderItem, bs: BSTR) -> HRESULT { E_NOTIMPL }
+pub unsafe fn CFolderItem_put_Name_body(this: *mut CFolderItem, bs: BSTR) -> HRESULT {
+    // upstream c891aefdcff: rename through the parent, then follow the item to its new PIDL.
+    let mut psf: *mut IShellFolder = core::ptr::null_mut();
+    let _psf_cpp_com_guard = CppComPtrGuard::new(core::ptr::addr_of_mut!(psf));
+    let mut pidlLeaf: LPCITEMIDLIST = core::ptr::null();
+    let mut hr = CFolderItem_GetParentShellFolderAndItem(this, core::ptr::addr_of!(IID_IShellFolder), core::ptr::addr_of_mut!(psf).cast(), &mut pidlLeaf);
+    if FAILED_UNEXPECTEDLY!(hr) {
+        return hr;
+    }
+
+    let mut pidlNew: LPITEMIDLIST = core::ptr::null_mut();
+    hr = ((*(*psf).lpVtbl).SetNameOf)(psf, core::ptr::null_mut(), pidlLeaf.cast(), bs, SHGDN_INFOLDER, core::ptr::addr_of_mut!(pidlNew).cast());
+    if hr >= 0 && !pidlNew.is_null() {
+        let mut pidlClone: LPITEMIDLIST = ILClone((*this).m_idlist.cast());
+        ILRemoveLastID(pidlClone);
+        if !pidlClone.is_null() && SHILAppend(pidlNew, &mut pidlClone) >= 0 {
+            if !(*this).m_idlist.is_null() {
+                CoTaskMemFree((*this).m_idlist.cast());
+            }
+            (*this).m_idlist = pidlClone.cast();
+        }
+    }
+    hr
+}
 
 pub unsafe fn CFolderItem_get_Path_body(this: *mut CFolderItem, pbs: *mut BSTR) -> HRESULT {
     let mut psfDesktop: *mut IShellFolder = core::ptr::null_mut();
@@ -759,23 +954,77 @@ pub unsafe fn CFolderItem_get_Path_body(this: *mut CFolderItem, pbs: *mut BSTR) 
 
 pub unsafe fn CFolderItem_get_GetLink_body(this: *mut CFolderItem, ppid: *mut *mut IDispatch) -> HRESULT { E_NOTIMPL }
 
-pub unsafe fn CFolderItem_get_GetFolder_body(this: *mut CFolderItem, ppid: *mut *mut IDispatch) -> HRESULT { E_NOTIMPL }
+pub unsafe fn CFolderItem_get_GetFolder_body(this: *mut CFolderItem, ppid: *mut *mut IDispatch) -> HRESULT {
+    // upstream c891aefdcff: this item as a Folder, sharing our Folder's Application.
+    CFolder_CreateInstanceFromFolder(
+        (*this).m_idlist.cast(),
+        (*this).m_Folder.cast(),
+        core::ptr::addr_of!(IID_IDispatch).cast(),
+        ppid.cast(),
+    )
+}
 
-pub unsafe fn CFolderItem_get_IsLink_body(this: *mut CFolderItem, pb: *mut VARIANT_BOOL) -> HRESULT { E_NOTIMPL }
+// upstream c891aefdcff: the four SFGAO_* getters.
+pub unsafe fn CFolderItem_get_IsLink_body(this: *mut CFolderItem, pb: *mut VARIANT_BOOL) -> HRESULT {
+    CFolderItem_HasAttribute(this, SFGAO_LINK as DWORD, pb)
+}
 
-pub unsafe fn CFolderItem_get_IsFolder_body(this: *mut CFolderItem, pb: *mut VARIANT_BOOL) -> HRESULT { E_NOTIMPL }
+pub unsafe fn CFolderItem_get_IsFolder_body(this: *mut CFolderItem, pb: *mut VARIANT_BOOL) -> HRESULT {
+    CFolderItem_HasAttribute(this, SFGAO_FOLDER as DWORD, pb)
+}
 
-pub unsafe fn CFolderItem_get_IsFileSystem_body(this: *mut CFolderItem, pb: *mut VARIANT_BOOL) -> HRESULT { E_NOTIMPL }
+pub unsafe fn CFolderItem_get_IsFileSystem_body(this: *mut CFolderItem, pb: *mut VARIANT_BOOL) -> HRESULT {
+    CFolderItem_HasAttribute(this, SFGAO_FILESYSTEM as DWORD, pb)
+}
 
-pub unsafe fn CFolderItem_get_IsBrowsable_body(this: *mut CFolderItem, pb: *mut VARIANT_BOOL) -> HRESULT { E_NOTIMPL }
+pub unsafe fn CFolderItem_get_IsBrowsable_body(this: *mut CFolderItem, pb: *mut VARIANT_BOOL) -> HRESULT {
+    CFolderItem_HasAttribute(this, SFGAO_BROWSABLE as DWORD, pb)
+}
 
-pub unsafe fn CFolderItem_get_ModifyDate_body(this: *mut CFolderItem, pdt: *mut DATE) -> HRESULT { E_NOTIMPL }
+pub unsafe fn CFolderItem_get_ModifyDate_body(this: *mut CFolderItem, pdt: *mut DATE) -> HRESULT {
+    // upstream c891aefdcff: last-write time, local, as an OLE date.
+    let mut wfd: WIN32_FIND_DATAW = core::mem::zeroed();
+    if CFolderItem_GetFindDataFromIDList(this, &mut wfd) >= 0 {
+        let mut ft: FILETIME = core::mem::zeroed();
+        FileTimeToLocalFileTime(&wfd.ftLastWriteTime, &mut ft);
+        let mut dd: WORD = 0;
+        let mut dt: WORD = 0;
+        if FileTimeToDosDateTime(&ft, &mut dd, &mut dt) != 0 && DosDateTimeToVariantTime(dd, dt, pdt) != 0 {
+            return S_OK;
+        }
+    }
+    *pdt = 0.0;
+    S_FALSE
+}
 
 pub unsafe fn CFolderItem_put_ModifyDate_body(this: *mut CFolderItem, dt: DATE) -> HRESULT { E_NOTIMPL }
 
-pub unsafe fn CFolderItem_get_Size_body(this: *mut CFolderItem, pul: *mut LONG) -> HRESULT { E_NOTIMPL }
+pub unsafe fn CFolderItem_get_Size_body(this: *mut CFolderItem, pul: *mut LONG) -> HRESULT {
+    // upstream c891aefdcff: the low 32 bits, as the LONG-typed property has always reported.
+    let mut wfd: WIN32_FIND_DATAW = core::mem::zeroed();
+    if CFolderItem_GetFindDataFromIDList(this, &mut wfd) >= 0 {
+        *pul = wfd.nFileSizeLow as LONG;
+        return S_OK;
+    }
+    *pul = 0;
+    S_FALSE
+}
 
-pub unsafe fn CFolderItem_get_Type_body(this: *mut CFolderItem, pbs: *mut BSTR) -> HRESULT { E_NOTIMPL }
+pub unsafe fn CFolderItem_get_Type_body(this: *mut CFolderItem, pbs: *mut BSTR) -> HRESULT {
+    // upstream c891aefdcff: PKEY_ItemTypeText as a string, else "" with S_FALSE.
+    let mut v: VARIANT = core::mem::zeroed();
+    V_VT!(&mut v) = VT_EMPTY as VARTYPE;
+    if CFolderItem_GetExtendedProperty(this, &PKEY_ItemTypeText, &mut v) >= 0 {
+        if VariantChangeType(&mut v, &v, 0, VT_BSTR as VARTYPE) >= 0 {
+            *pbs = V_BSTR!(&v);
+            return S_OK;
+        }
+        VariantClear(&mut v);
+    }
+    static EMPTY: [u16; 1] = [0];
+    let hr = SHELL_SysAllocString(EMPTY.as_ptr(), pbs);
+    if hr == S_OK { S_FALSE } else { hr }
+}
 
 pub unsafe fn CFolderItem_Verbs_body(this: *mut CFolderItem, ppfic: *mut *mut FolderItemVerbs) -> HRESULT {
     if ppfic.is_null() {
@@ -812,4 +1061,116 @@ pub unsafe fn CFolderItem_Verbs_body(this: *mut CFolderItem, ppfic: *mut *mut Fo
     return S_OK;
 }
 
-pub unsafe fn CFolderItem_InvokeVerb_body(this: *mut CFolderItem, vVerb: VARIANT) -> HRESULT { E_NOTIMPL }
+pub unsafe fn CFolderItem_InvokeVerb_body(this: *mut CFolderItem, vVerb: VARIANT) -> HRESULT {
+    // upstream c891aefdcff: InvokeVerbEx with no arguments.
+    let mut empty: VARIANT = core::mem::zeroed();
+    V_VT!(&mut empty) = VT_EMPTY as VARTYPE;
+    CFolderItem_InvokeVerbEx_body(this, vVerb, empty)
+}
+
+// *** FolderItem2 methods *** (upstream c891aefdcff)
+
+pub unsafe fn CFolderItem_InvokeVerbEx_body(this: *mut CFolderItem, vVerb: VARIANT, vArgs: VARIANT) -> HRESULT {
+    let mut vVerb = vVerb;
+    let mut vArgs = vArgs;
+    let hWnd: HWND = core::ptr::null_mut(); // GetHwnd()
+    let mut psf: *mut IShellFolder = core::ptr::null_mut();
+    let _psf_cpp_com_guard = CppComPtrGuard::new(core::ptr::addr_of_mut!(psf));
+    let mut pidlItem: LPCITEMIDLIST = core::ptr::null();
+    let mut hr = CFolderItem_GetParentShellFolderAndItem(this, core::ptr::addr_of!(IID_IShellFolder), core::ptr::addr_of_mut!(psf).cast(), &mut pidlItem);
+    if FAILED_UNEXPECTEDLY!(hr) {
+        return hr;
+    }
+
+    let mut pCM: *mut ShellIContextMenu = core::ptr::null_mut();
+    let _pCM_cpp_com_guard = CppComPtrGuard::new(core::ptr::addr_of_mut!(pCM));
+    hr = ((*(*psf).lpVtbl).GetUIObjectOf)(
+        psf,
+        hWnd,
+        1,
+        &pidlItem,
+        core::ptr::addr_of!(IID_IContextMenu).cast(),
+        core::ptr::null_mut(),
+        core::ptr::addr_of_mut!(pCM).cast(),
+    );
+    if hr >= 0 {
+        hr = CFolderItems_InvokeVerbHelper(hWnd, pCM, &mut vVerb, &mut vArgs, core::ptr::null_mut() /* GetSite() */);
+    }
+    hr
+}
+
+pub unsafe fn CFolderItem_ExtendedProperty_body(this: *mut CFolderItem, bsPropName: BSTR, pv: *mut VARIANT) -> HRESULT {
+    if pv.is_null() {
+        return E_INVALIDARG;
+    }
+
+    static WZ_INFOTIP: [u16; 8] = [
+        b'I' as u16, b'n' as u16, b'f' as u16, b'o' as u16, b'T' as u16, b'i' as u16, b'p' as u16, 0,
+    ];
+    if lstrcmpiW(bsPropName, WZ_INFOTIP.as_ptr()) == 0 {
+        let mut v: VARIANT = core::mem::zeroed();
+        V_VT!(&mut v) = VT_DISPATCH as VARTYPE;
+        (*(&mut v as *mut VARIANT)).n1.n2.n3.pdispVal = core::ptr::addr_of_mut!((*this).FolderItem_iface).cast();
+        if ((*(*(*this).m_Folder).lpVtbl).GetDetailsOf)((*this).m_Folder, v, CFOLDER_INFOTIPCOLUMN, core::ptr::addr_of_mut!(V_BSTR!(pv))) >= 0 {
+            V_VT!(pv) = VT_BSTR as VARTYPE;
+            return S_OK;
+        }
+    }
+
+    let mut pkeybuf: PROPERTYKEY = core::mem::zeroed();
+    let pPK = SHELL_GetPropertyKeyFromString(bsPropName, &mut pkeybuf);
+    if !pPK.is_null() && CFolderItem_GetExtendedProperty(this, pPK, pv) == S_OK {
+        return S_OK;
+    }
+
+    V_VT!(pv) = VT_EMPTY as VARTYPE;
+    S_FALSE
+}
+
+// *** IParentAndItem *** (upstream c891aefdcff)
+
+pub unsafe fn CFolderItem_GetParentAndItem_body(this: *mut CFolderItem, ppidlParent: *mut PIDLIST_ABSOLUTE, ppsf: *mut *mut IShellFolder, ppidlChild: *mut PITEMID_CHILD) -> HRESULT {
+    if !ppidlParent.is_null() {
+        *ppidlParent = core::ptr::null_mut();
+    }
+    if !ppsf.is_null() {
+        *ppsf = core::ptr::null_mut();
+    }
+    if !ppidlChild.is_null() {
+        *ppidlChild = core::ptr::null_mut();
+    }
+
+    let mut hr: HRESULT = S_FALSE;
+    let mut psf: *mut IShellFolder = core::ptr::null_mut();
+    let _psf_cpp_com_guard = CppComPtrGuard::new(core::ptr::addr_of_mut!(psf));
+    let mut pidlChild: LPCITEMIDLIST = core::ptr::null();
+    if !ppsf.is_null() || !ppidlChild.is_null() {
+        hr = CFolderItem_GetParentShellFolderAndItem(this, core::ptr::addr_of!(IID_IShellFolder), core::ptr::addr_of_mut!(psf).cast(), &mut pidlChild);
+        if hr < 0 {
+            return hr;
+        }
+    }
+
+    if !ppidlParent.is_null() {
+        hr = SHILCloneParent((*this).m_idlist.cast(), ppidlParent.cast());
+        if hr < 0 {
+            return hr;
+        }
+    }
+    if !ppidlChild.is_null() {
+        hr = SHILClone(pidlChild, ppidlChild.cast());
+        if hr < 0 {
+            if !ppidlParent.is_null() {
+                ILFree((*ppidlParent).cast());
+                *ppidlParent = core::ptr::null_mut();
+            }
+            return hr;
+        }
+    }
+    if !ppsf.is_null() {
+        // `psf.Detach()`
+        *ppsf = psf;
+        psf = core::ptr::null_mut();
+    }
+    hr
+}

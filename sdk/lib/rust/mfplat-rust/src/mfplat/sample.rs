@@ -1360,7 +1360,7 @@ unsafe extern "system" fn sample_allocator_UninitializeSampleAllocator(iface: *m
     memset(
         &raw mut (*allocator).frame_desc as *mut core::ffi::c_void,
         0,
-        core::mem::size_of_val(&(*allocator).frame_desc),
+        core::mem::size_of::<sample_allocator_frame_desc>(),
     );
 
     LeaveCriticalSection(&raw mut (*allocator).cs);

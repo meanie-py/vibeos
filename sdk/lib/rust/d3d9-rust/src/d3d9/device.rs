@@ -4,13 +4,12 @@ use core::ffi::c_void;
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
 #[no_mangle]
-pub static mut d3d9_null_wined3d_parent_ops: wined3d_parent_ops = unsafe {
+pub static mut d3d9_null_wined3d_parent_ops: wined3d_parent_ops =
     wined3d_parent_ops {
         wined3d_object_destroyed: Some(
             d3d9_null_wined3d_object_destroyed,
         ),
-    }
-};
+    };
 
 static mut tss_lookup: [wined3d_texture_stage_state; 33] = [
     WINED3D_TSS_INVALID,
@@ -48,7 +47,7 @@ static mut tss_lookup: [wined3d_texture_stage_state; 33] = [
     WINED3D_TSS_CONSTANT,
 ];
 
-static mut d3d9_wined3d_device_parent_ops: wined3d_device_parent_ops = unsafe {
+static mut d3d9_wined3d_device_parent_ops: wined3d_device_parent_ops =
     wined3d_device_parent_ops {
         wined3d_device_created: Some(
             device_parent_wined3d_device_created
@@ -71,8 +70,7 @@ static mut d3d9_wined3d_device_parent_ops: wined3d_device_parent_ops = unsafe {
                     *mut *const wined3d_parent_ops,
                 ) -> HRESULT,
         ),
-    }
-};
+    };
 
 // WINE_DEFAULT_DEBUG_CHANNEL(d3d9): debug channel macro, no Rust declaration emitted.
 

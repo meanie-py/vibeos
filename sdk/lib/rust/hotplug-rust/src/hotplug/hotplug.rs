@@ -17,14 +17,13 @@ use core::ffi::c_void;
 pub static mut hApplet: HINSTANCE = ::core::ptr::null::<HINSTANCE__>() as *mut HINSTANCE__;
 
 #[no_mangle]
-pub static mut Applets: [APPLET; 1] = unsafe {
+pub static mut Applets: [APPLET; 1] =
     [APPLET {
         idIcon: (IDI_HOTPLUG as i32),
         idName: (IDS_CPLNAME as i32),
         idDescription: (IDS_CPLDESCRIPTION as i32),
         AppletProc: Some(InitApplet),
-    }]
-};
+    }];
 
 // #define NDEBUG (flag-only macro with no value, no Rust const emitted)
 

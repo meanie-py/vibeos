@@ -10,16 +10,21 @@ use crate::kdb::{KdbpSafeReadMemory};
 
 type RPN_BINARY_OPERATOR = Option<unsafe extern "C" fn(ULONGLONG, ULONGLONG) -> ULONGLONG>;
 
-#[repr(C)]
-#[derive(Copy, Clone)]
-enum RPN_OP_TYPE {
-    RpnOpNop,
-    RpnOpBinaryOperator,
-    RpnOpUnaryOperator,
-    RpnOpImmediate,
-    RpnOpRegister,
-    RpnOpDereference,
-}
+// C's enum, so `int` (scan_foreign_enum burn-down): as a Rust enum any value it does
+// not list is UB for every reader, and rustc deletes the default/range checks.
+type RPN_OP_TYPE = i32;
+#[allow(dead_code)]
+const RpnOpNop: RPN_OP_TYPE = 0;
+#[allow(dead_code)]
+const RpnOpBinaryOperator: RPN_OP_TYPE = 1;
+#[allow(dead_code)]
+const RpnOpUnaryOperator: RPN_OP_TYPE = 2;
+#[allow(dead_code)]
+const RpnOpImmediate: RPN_OP_TYPE = 3;
+#[allow(dead_code)]
+const RpnOpRegister: RPN_OP_TYPE = 4;
+#[allow(dead_code)]
+const RpnOpDereference: RPN_OP_TYPE = 5;
 
 #[repr(C)]
 #[derive(Copy, Clone)]
@@ -406,11 +411,8 @@ unsafe fn strtoull(s: *const u8, endptr: *mut *mut u8, base: i32) -> u64 {
     }
 
     if !endptr.is_null() {
-        if p == start {
-            *endptr = s as *mut u8;
-        } else {
-            *endptr = p as *mut u8;
-        }
+        let end = if p == start { s } else { p };
+        unsafe { endptr.write(end as *mut u8) };
     }
 
     result
@@ -435,6 +437,11 @@ unsafe fn RpnpParseExpression(
     ErrOffset: *mut LONG,
     ErrMsg: *mut u8,
 ) -> BOOLEAN {
+    // Keep evaluation lazy for callers without an output. Recursion can use the
+    // same storage, so never hold a mutable reference across a parser call.
+    let write_offset = core::ptr::NonNull::new(ErrOffset)
+        .map(|out| move |value: LONG| unsafe { out.as_ptr().write(value) });
+
     let mut p = Expression;
     let mut pend: *mut u8 = core::ptr::null_mut();
     let mut Operator: *mut u8 = core::ptr::null_mut();
@@ -473,13 +480,13 @@ unsafe fn RpnpParseExpression(
             HavePoppedOperator = 0u8;
             if *Operator == b'*' || *Operator == b'/' || *Operator == b'%' {
                 if RpnpTopStack(Stack, &raw mut PoppedOperator) != 0
-                    && PoppedOperator.Type as u32 == RPN_OP_TYPE::RpnOpBinaryOperator as u32
+                    && PoppedOperator.Type as u32 == RpnOpBinaryOperator as u32
                     && (PoppedOperator.Data.BinaryOperator == Some(RpnBinaryOperatorAdd)
                         || PoppedOperator.Data.BinaryOperator == Some(RpnBinaryOperatorSub))
                 {
                     RpnpPopStack(Stack, core::ptr::null_mut());
                     HavePoppedOperator = 1u8;
-                } else if PoppedOperator.Type as u32 == RPN_OP_TYPE::RpnOpNop as u32 {
+                } else if PoppedOperator.Type as u32 == RpnOpNop as u32 {
                     RpnpPopStack(Stack, core::ptr::null_mut());
                 }
             } else if (*Operator == b'=' && *Operator.add(1) == b'=')
@@ -496,8 +503,8 @@ unsafe fn RpnpParseExpression(
                     let msg = b"Operator expected\0";
                     core::ptr::copy_nonoverlapping(msg.as_ptr(), ErrMsg, msg.len());
                 }
-                if !ErrOffset.is_null() {
-                    *ErrOffset = OperatorOffset;
+                if let Some(write) = write_offset {
+                    write(OperatorOffset);
                 }
                 return 0u8;
             }
@@ -535,8 +542,8 @@ unsafe fn RpnpParseExpression(
                             let msg = b"Invalid memory size prefix\0";
                             core::ptr::copy_nonoverlapping(msg.as_ptr(), ErrMsg, msg.len());
                         }
-                        if !ErrOffset.is_null() {
-                            *ErrOffset = CharacterOffset as LONG;
+                        if let Some(write) = write_offset {
+                            write(CharacterOffset as LONG);
                         }
                         return 0u8;
                     }
@@ -555,7 +562,7 @@ unsafe fn RpnpParseExpression(
                 }
 
                 if found < REGISTER_TO_TRAP_FRAME.len() {
-                    RpnOp.Type = RPN_OP_TYPE::RpnOpRegister;
+                    RpnOp.Type = RpnOpRegister;
                     RpnOp.CharacterOffset = CharacterOffset;
                     RpnOp.Data.Register = found as UCHAR;
                     i = strlen(REGISTER_TO_TRAP_FRAME[found].Name.as_ptr()) as INT_PTR;
@@ -564,7 +571,7 @@ unsafe fn RpnpParseExpression(
                 } else {
                     ull = strtoull(p, &raw mut pend, 0);
                     if p != pend {
-                        RpnOp.Type = RPN_OP_TYPE::RpnOpImmediate;
+                        RpnOp.Type = RpnOpImmediate;
                         RpnOp.CharacterOffset = CharacterOffset;
                         RpnOp.Data.Immediate = ull;
                         CharacterOffset += pend.offset_from(p) as ULONG;
@@ -574,8 +581,8 @@ unsafe fn RpnpParseExpression(
                             let msg = b"Operand expected\0";
                             core::ptr::copy_nonoverlapping(msg.as_ptr(), ErrMsg, msg.len());
                         }
-                        if !ErrOffset.is_null() {
-                            *ErrOffset = CharacterOffset as LONG;
+                        if let Some(write) = write_offset {
+                            write(CharacterOffset as LONG);
                         }
                         return 0u8;
                     }
@@ -586,8 +593,8 @@ unsafe fn RpnpParseExpression(
                         let msg = b"RPN op stack overflow\0";
                         core::ptr::copy_nonoverlapping(msg.as_ptr(), ErrMsg, msg.len());
                     }
-                    if !ErrOffset.is_null() {
-                        *ErrOffset = -1;
+                    if let Some(write) = write_offset {
+                        write(-1);
                     }
                     return 0u8;
                 }
@@ -608,8 +615,8 @@ unsafe fn RpnpParseExpression(
                             let msg = b"Expression expected\0";
                             core::ptr::copy_nonoverlapping(msg.as_ptr(), ErrMsg, msg.len());
                         }
-                        if !ErrOffset.is_null() {
-                            *ErrOffset = (CharacterOffset + 1) as LONG;
+                        if let Some(write) = write_offset {
+                            write((CharacterOffset + 1) as LONG);
                         }
                         return 0u8;
                     }
@@ -620,13 +627,13 @@ unsafe fn RpnpParseExpression(
                                 let msg = b"']' expected\0";
                                 core::ptr::copy_nonoverlapping(msg.as_ptr(), ErrMsg, msg.len());
                             }
-                            if !ErrOffset.is_null() {
-                                *ErrOffset = (CharacterOffset + pend.offset_from(p) as ULONG) as LONG;
+                            if let Some(write) = write_offset {
+                                write((CharacterOffset + pend.offset_from(p) as ULONG) as LONG);
                             }
                             return 0u8;
                         }
 
-                        RpnOp.Type = RPN_OP_TYPE::RpnOpDereference;
+                        RpnOp.Type = RpnOpDereference;
                         RpnOp.CharacterOffset = CharacterOffset;
                         RpnOp.Data.DerefMemorySize = MemorySize;
 
@@ -635,8 +642,8 @@ unsafe fn RpnpParseExpression(
                                 let msg = b"RPN op stack overflow\0";
                                 core::ptr::copy_nonoverlapping(msg.as_ptr(), ErrMsg, msg.len());
                             }
-                            if !ErrOffset.is_null() {
-                                *ErrOffset = -1;
+                            if let Some(write) = write_offset {
+                                write(-1);
                             }
                             return 0u8;
                         }
@@ -646,21 +653,21 @@ unsafe fn RpnpParseExpression(
                                 let msg = b"')' expected\0";
                                 core::ptr::copy_nonoverlapping(msg.as_ptr(), ErrMsg, msg.len());
                             }
-                            if !ErrOffset.is_null() {
-                                *ErrOffset = (CharacterOffset + pend.offset_from(p) as ULONG) as LONG;
+                            if let Some(write) = write_offset {
+                                write((CharacterOffset + pend.offset_from(p) as ULONG) as LONG);
                             }
                             return 0u8;
                         }
                     }
 
-                    RpnOp.Type = RPN_OP_TYPE::RpnOpNop;
+                    RpnOp.Type = RpnOpNop;
                     if RpnpPushStack(Stack, &raw mut RpnOp) == 0 {
                         if !ErrMsg.is_null() {
                             let msg = b"RPN op stack overflow\0";
                             core::ptr::copy_nonoverlapping(msg.as_ptr(), ErrMsg, msg.len());
                         }
-                        if !ErrOffset.is_null() {
-                            *ErrOffset = -1;
+                        if let Some(write) = write_offset {
+                            write(-1);
                         }
                         return 0u8;
                     }
@@ -670,7 +677,7 @@ unsafe fn RpnpParseExpression(
                     CharacterOffset += pend.offset_from(p) as ULONG;
                     p = pend;
                 } else if First != 0 && *p == b'-' {
-                    RpnOp.Type = RPN_OP_TYPE::RpnOpImmediate;
+                    RpnOp.Type = RpnOpImmediate;
                     RpnOp.CharacterOffset = CharacterOffset;
                     RpnOp.Data.Immediate = 0;
 
@@ -679,8 +686,8 @@ unsafe fn RpnpParseExpression(
                             let msg = b"RPN op stack overflow\0";
                             core::ptr::copy_nonoverlapping(msg.as_ptr(), ErrMsg, msg.len());
                         }
-                        if !ErrOffset.is_null() {
-                            *ErrOffset = -1;
+                        if let Some(write) = write_offset {
+                            write(-1);
                         }
                         return 0u8;
                     }
@@ -689,8 +696,8 @@ unsafe fn RpnpParseExpression(
                         let msg = b"Operand expected\0";
                         core::ptr::copy_nonoverlapping(msg.as_ptr(), ErrMsg, msg.len());
                     }
-                    if !ErrOffset.is_null() {
-                        *ErrOffset = CharacterOffset as LONG;
+                    if let Some(write) = write_offset {
+                        write(CharacterOffset as LONG);
                     }
                     return 0u8;
                 }
@@ -699,8 +706,8 @@ unsafe fn RpnpParseExpression(
                     let msg = b"strcspn() failed\0";
                     core::ptr::copy_nonoverlapping(msg.as_ptr(), ErrMsg, msg.len());
                 }
-                if !ErrOffset.is_null() {
-                    *ErrOffset = -1;
+                if let Some(write) = write_offset {
+                    write(-1);
                 }
                 return 0u8;
             }
@@ -709,7 +716,7 @@ unsafe fn RpnpParseExpression(
 
         if First == 0 {
             RpnOp.CharacterOffset = OperatorOffset as ULONG;
-            RpnOp.Type = RPN_OP_TYPE::RpnOpBinaryOperator;
+            RpnOp.Type = RpnOpBinaryOperator;
             IsComparativeOp = 0u8;
 
             match *Operator {
@@ -761,8 +768,8 @@ unsafe fn RpnpParseExpression(
                         let msg = b"RPN op stack overflow\0";
                         core::ptr::copy_nonoverlapping(msg.as_ptr(), ErrMsg, msg.len());
                     }
-                    if !ErrOffset.is_null() {
-                        *ErrOffset = -1;
+                    if let Some(write) = write_offset {
+                        write(-1);
                     }
                     return 0u8;
                 }
@@ -774,8 +781,8 @@ unsafe fn RpnpParseExpression(
                     let msg = b"RPN op stack overflow\0";
                     core::ptr::copy_nonoverlapping(msg.as_ptr(), ErrMsg, msg.len());
                 }
-                if !ErrOffset.is_null() {
-                    *ErrOffset = -1;
+                if let Some(write) = write_offset {
+                    write(-1);
                 }
                 return 0u8;
             }
@@ -786,8 +793,8 @@ unsafe fn RpnpParseExpression(
                         let msg = b"RPN op stack overflow\0";
                         core::ptr::copy_nonoverlapping(msg.as_ptr(), ErrMsg, msg.len());
                     }
-                    if !ErrOffset.is_null() {
-                        *ErrOffset = -1;
+                    if let Some(write) = write_offset {
+                        write(-1);
                     }
                     return 0u8;
                 }
@@ -802,8 +809,8 @@ unsafe fn RpnpParseExpression(
             let msg = b"RPN op stack overflow\0";
             core::ptr::copy_nonoverlapping(msg.as_ptr(), ErrMsg, msg.len());
         }
-        if !ErrOffset.is_null() {
-            *ErrOffset = -1;
+        if let Some(write) = write_offset {
+            write(-1);
         }
         return 0u8;
     }
@@ -828,6 +835,11 @@ unsafe fn RpnpEvaluateStack(
     ErrOffset: *mut LONG,
     ErrMsg: *mut u8,
 ) -> BOOLEAN {
+    // Keep evaluation lazy for callers without an output. Recursion can use the
+    // same storage, so never hold a mutable reference across a parser call.
+    let write_offset = core::ptr::NonNull::new(ErrOffset)
+        .map(|out| move |value: LONG| unsafe { out.as_ptr().write(value) });
+
     let mut ValueStack: [ULONGLONG; RPN_VALUE_STACK_SIZE] = [0; RPN_VALUE_STACK_SIZE];
     let mut ValueStackPointer: ULONG = 0;
     let mut index: ULONG;
@@ -843,29 +855,29 @@ unsafe fn RpnpEvaluateStack(
         let Op = ((*Stack).Ops.as_ptr() as *const RPN_OP).add(index as usize);
 
         match (*Op).Type as u32 {
-            x if x == RPN_OP_TYPE::RpnOpNop as u32 => {}
-            x if x == RPN_OP_TYPE::RpnOpImmediate as u32 => {
+            x if x == RpnOpNop as u32 => {}
+            x if x == RpnOpImmediate as u32 => {
                 if ValueStackPointer == RPN_VALUE_STACK_SIZE as ULONG {
                     if !ErrMsg.is_null() {
                         let msg = b"Value stack overflow\0";
                         core::ptr::copy_nonoverlapping(msg.as_ptr(), ErrMsg, msg.len());
                     }
-                    if !ErrOffset.is_null() {
-                        *ErrOffset = -1;
+                    if let Some(write) = write_offset {
+                        write(-1);
                     }
                     return 0u8;
                 }
                 ValueStack[ValueStackPointer as usize] = (*Op).Data.Immediate;
                 ValueStackPointer += 1;
             }
-            x if x == RPN_OP_TYPE::RpnOpRegister as u32 => {
+            x if x == RpnOpRegister as u32 => {
                 if ValueStackPointer == RPN_VALUE_STACK_SIZE as ULONG {
                     if !ErrMsg.is_null() {
                         let msg = b"Value stack overflow\0";
                         core::ptr::copy_nonoverlapping(msg.as_ptr(), ErrMsg, msg.len());
                     }
-                    if !ErrOffset.is_null() {
-                        *ErrOffset = -1;
+                    if let Some(write) = write_offset {
+                        write(-1);
                     }
                     return 0u8;
                 }
@@ -884,14 +896,14 @@ unsafe fn RpnpEvaluateStack(
                 ValueStack[ValueStackPointer as usize] = ull;
                 ValueStackPointer += 1;
             }
-            x if x == RPN_OP_TYPE::RpnOpDereference as u32 => {
+            x if x == RpnOpDereference as u32 => {
                 if ValueStackPointer < 1 {
                     if !ErrMsg.is_null() {
                         let msg = b"Value stack underflow\0";
                         core::ptr::copy_nonoverlapping(msg.as_ptr(), ErrMsg, msg.len());
                     }
-                    if !ErrOffset.is_null() {
-                        *ErrOffset = -1;
+                    if let Some(write) = write_offset {
+                        write(-1);
                     }
                     return 0u8;
                 }
@@ -931,22 +943,22 @@ unsafe fn RpnpEvaluateStack(
                         let msg = b"Couldn't access memory\0";
                         core::ptr::copy_nonoverlapping(msg.as_ptr(), ErrMsg, core::cmp::min(msg.len(), 128));
                     }
-                    if !ErrOffset.is_null() {
-                        *ErrOffset = (*Op).CharacterOffset as LONG;
+                    if let Some(write) = write_offset {
+                        write((*Op).CharacterOffset as LONG);
                     }
                     return 0u8;
                 }
 
                 ValueStack[(ValueStackPointer - 1) as usize] = ull;
             }
-            x if x == RPN_OP_TYPE::RpnOpBinaryOperator as u32 => {
+            x if x == RpnOpBinaryOperator as u32 => {
                 if ValueStackPointer < 2 {
                     if !ErrMsg.is_null() {
                         let msg = b"Value stack underflow\0";
                         core::ptr::copy_nonoverlapping(msg.as_ptr(), ErrMsg, msg.len());
                     }
-                    if !ErrOffset.is_null() {
-                        *ErrOffset = -1;
+                    if let Some(write) = write_offset {
+                        write(-1);
                     }
                     return 0u8;
                 }
@@ -959,8 +971,8 @@ unsafe fn RpnpEvaluateStack(
                         let msg = b"Division by zero\0";
                         core::ptr::copy_nonoverlapping(msg.as_ptr(), ErrMsg, msg.len());
                     }
-                    if !ErrOffset.is_null() {
-                        *ErrOffset = (*Op).CharacterOffset as LONG;
+                    if let Some(write) = write_offset {
+                        write((*Op).CharacterOffset as LONG);
                     }
                     return 0u8;
                 }
@@ -979,8 +991,8 @@ unsafe fn RpnpEvaluateStack(
             let msg = b"Stack not empty after evaluation\0";
             core::ptr::copy_nonoverlapping(msg.as_ptr(), ErrMsg, msg.len());
         }
-        if !ErrOffset.is_null() {
-            *ErrOffset = -1;
+        if let Some(write) = write_offset {
+            write(-1);
         }
         return 0u8;
     }

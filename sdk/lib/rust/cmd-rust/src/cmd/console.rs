@@ -10,7 +10,7 @@ pub static mut InputCodePage: UINT = 0;
 pub static mut OutputCodePage: UINT = 0;
 
 #[no_mangle]
-pub static mut StdOutScreen: CON_SCREEN = unsafe {
+pub static mut StdOutScreen: CON_SCREEN =
     _CON_SCREEN {
         Stream: &raw const csStdOut as PCON_STREAM,
         csbi: _CONSOLE_SCREEN_BUFFER_INFO {
@@ -29,11 +29,10 @@ pub static mut StdOutScreen: CON_SCREEN = unsafe {
             dwSize: 0,
             bVisible: 0,
         },
-    }
-};
+    };
 
 #[no_mangle]
-pub static mut StdOutPager: CON_PAGER = unsafe {
+pub static mut StdOutPager: CON_PAGER =
     _CON_PAGER {
         Screen: &raw const StdOutScreen as PCON_SCREEN,
         PageColumns: 0 as DWORD,
@@ -52,8 +51,7 @@ pub static mut StdOutPager: CON_PAGER = unsafe {
         iColumn: 0,
         iLine: 0,
         lineno: 0,
-    }
-};
+    };
 
 pub const OUTPUT_BUFFER_SIZE: i32 = 4096;
 

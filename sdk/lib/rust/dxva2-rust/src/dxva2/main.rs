@@ -173,7 +173,7 @@ static mut progressive_processor_input_formats: [D3DFORMAT; 5] = [
     D3DFMT_UNKNOWN,
 ];
 
-static mut processor_devices: [dxva_processor_device_desc; 2] = unsafe {
+static mut processor_devices: [dxva_processor_device_desc; 2] =
     [
         dxva_processor_device_desc {
             guid: &raw const DXVA2_VideoProcProgressiveDevice,
@@ -183,8 +183,7 @@ static mut processor_devices: [dxva_processor_device_desc; 2] = unsafe {
             guid: &raw const DXVA2_VideoProcSoftwareDevice,
             input_formats: &raw const software_processor_input_formats as *const D3DFORMAT,
         },
-    ]
-};
+    ];
 
 pub const D3DFMT_NV12: D3DFORMAT = 0x3231564E;
 

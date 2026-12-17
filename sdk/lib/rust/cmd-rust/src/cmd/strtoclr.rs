@@ -33,7 +33,7 @@ pub static RUSTCONV_C2R_WSTR_E3F69F6C094F: [u16; 2] = [0x0039u16, 0x0000];
 pub static RUSTCONV_C2R_WSTR_FAE838146965: [u16; 3] = [0x0031u16, 0x0034, 0x0000];
 
 #[no_mangle]
-pub static mut clrtable: [CLRTABLE; 28] = unsafe {
+pub static mut clrtable: [CLRTABLE; 28] =
     [
         _CLRTABLE {
             name: RUSTCONV_C2R_WSTR_41C3A1B1872A.as_ptr() as LPTSTR,
@@ -148,8 +148,7 @@ pub static mut clrtable: [CLRTABLE; 28] = unsafe {
                 as LPTSTR,
             val: 0 as WORD,
         },
-    ]
-};
+    ];
 
 
 pub const _B: WORD = (FOREGROUND_BLUE as u16);

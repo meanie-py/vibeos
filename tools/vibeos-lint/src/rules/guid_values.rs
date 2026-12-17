@@ -28,8 +28,12 @@ impl Rule for GuidValues {
         "scan_guid_values"
     }
     fn source_sets(&self) -> &'static [SourceSet] {
-        const SETS: &[SourceSet] =
-            &[SourceSet::tree("guid-headers", &["sdk/include"], &["h", "idl"], &[])];
+        const SETS: &[SourceSet] = &[SourceSet::tree(
+            "guid-headers",
+            &["sdk/include"],
+            &["h", "idl"],
+            &[],
+        )];
         SETS
     }
     fn run(&self, corpus: &Corpus) -> Result<Vec<String>, String> {
@@ -61,7 +65,9 @@ impl Rule for GuidValues {
                 if g == Guid(0, 0, 0, [0; 8]) {
                     continue; // reported above as a placeholder
                 }
-                let Some(known) = sdk.get(&name) else { continue };
+                let Some(known) = sdk.get(&name) else {
+                    continue;
+                };
                 if known.contains(&g) || file.line_text(line).contains("nolint: guid-values") {
                     continue;
                 }
@@ -86,7 +92,13 @@ struct Guid(u32, u16, u16, [u8; 8]);
 impl Guid {
     fn show(&self) -> String {
         let d4: Vec<String> = self.3.iter().map(|b| format!("{b:02X}")).collect();
-        format!("{{{:08X}-{:04X}-{:04X}-{}}}", self.0, self.1, self.2, d4.join(""))
+        format!(
+            "{{{:08X}-{:04X}-{:04X}-{}}}",
+            self.0,
+            self.1,
+            self.2,
+            d4.join("")
+        )
     }
 }
 
@@ -114,7 +126,12 @@ fn guid_of(parts: &[&str]) -> Option<Guid> {
     for (i, b) in n[3..].iter().enumerate() {
         d4[i] = u8::try_from(*b).ok()?;
     }
-    Some(Guid(u32::try_from(n[0]).ok()?, u16::try_from(n[1]).ok()?, u16::try_from(n[2]).ok()?, d4))
+    Some(Guid(
+        u32::try_from(n[0]).ok()?,
+        u16::try_from(n[1]).ok()?,
+        u16::try_from(n[2]).ok()?,
+        d4,
+    ))
 }
 
 static SDK_RE: LazyLock<Regex> = LazyLock::new(|| {
@@ -173,7 +190,10 @@ fn idl_guids(text: &str) -> Vec<(String, Guid)> {
             "coclass" => "CLSID_",
             _ => "LIBID_",
         };
-        out.push((format!("{prefix}{}", &c[7]), Guid(d1 as u32, d2 as u16, d3 as u16, d4)));
+        out.push((
+            format!("{prefix}{}", &c[7]),
+            Guid(d1 as u32, d2 as u16, d3 as u16, d4),
+        ));
     }
     out
 }
@@ -196,10 +216,66 @@ fn zero_placeholders(text: &str) -> Vec<(String, usize)> {
         if upper.contains("NULL") || upper.contains("UNUSED") || upper.contains("NIL") {
             continue;
         }
-        let line = text[..c.get(0).unwrap().start()].matches('\n').count() + 1;
+        let start = c.get(0).unwrap().start();
+        // A function-local `static mut` is STORAGE: C's `static GUID guid;` scratch copy
+        // (d3dxof's GetType hands out a pointer to it and overwrites it before use). Zero is
+        // its initial state, not an IID someone forgot to fill in.
+        if c.get(0).unwrap().as_str().contains("mut") && inside_fn(&text[..start]) {
+            continue;
+        }
+        let line = text[..start].matches('\n').count() + 1;
         out.push((name.to_string(), line));
     }
     out
+}
+
+/// Whether the end of `before` is inside a `fn` body: some still-open `{` was opened by a
+/// header containing `fn`. Strings and comments are skipped so their braces do not count.
+fn inside_fn(before: &str) -> bool {
+    let b = before.as_bytes();
+    let mut stack: Vec<bool> = Vec::new();
+    let mut header_start = 0;
+    let mut i = 0;
+    while i < b.len() {
+        match b[i] {
+            b'/' if b.get(i + 1) == Some(&b'/') => {
+                while i < b.len() && b[i] != b'\n' {
+                    i += 1;
+                }
+                continue;
+            }
+            b'/' if b.get(i + 1) == Some(&b'*') => {
+                i += 2;
+                while i + 1 < b.len() && !(b[i] == b'*' && b[i + 1] == b'/') {
+                    i += 1;
+                }
+                i += 2;
+                continue;
+            }
+            b'"' => {
+                i += 1;
+                while i < b.len() && b[i] != b'"' {
+                    i += if b[i] == b'\\' { 2 } else { 1 };
+                }
+            }
+            b'{' => {
+                let header = &before[header_start..i];
+                let is_fn = header
+                    .split(|ch: char| !ch.is_alphanumeric() && ch != '_')
+                    .any(|w| w == "fn");
+                stack.push(is_fn);
+                header_start = i + 1;
+            }
+            b'}' => {
+                stack.pop();
+                header_start = i + 1;
+            }
+            b';' => header_start = i + 1,
+            _ => {}
+        }
+        i += 1;
+    }
+    stack.iter().any(|&f| f)
 }
 
 static RUST_RE: LazyLock<Regex> = LazyLock::new(|| {
@@ -217,7 +293,9 @@ fn rust_guids(text: &str) -> Vec<(String, Guid, usize)> {
         let d4 = c[5].trim();
         let repeated: Vec<&str>;
         if let Some((v, n)) = d4.split_once(';') {
-            let Ok(n) = n.trim().parse::<usize>() else { continue };
+            let Ok(n) = n.trim().parse::<usize>() else {
+                continue;
+            };
             repeated = vec![v.trim(); n];
             parts.extend(repeated.iter().copied());
         } else {
@@ -260,7 +338,12 @@ mod tests {
         assert_eq!(g[0].0, "IID_IEnumCodePage");
         assert_eq!(
             g[0].1,
-            Guid(0x275c23e3, 0x3747, 0x11d0, [0x9f, 0xea, 0x00, 0xaa, 0x00, 0x3f, 0x86, 0x46])
+            Guid(
+                0x275c23e3,
+                0x3747,
+                0x11d0,
+                [0x9f, 0xea, 0x00, 0xaa, 0x00, 0x3f, 0x86, 0x46]
+            )
         );
         assert_eq!(g[1].0, "CLSID_CMultiLanguage");
     }
@@ -269,7 +352,10 @@ mod tests {
     fn zero_placeholders_are_found_at_any_depth_unless_named_null() {
         let mlang = "pub static IID_IMLangFontLink: GUID = GUID { Data1: 0, Data2: 0, Data3: \
                      0, Data4: [0; 8] };";
-        assert_eq!(zero_placeholders(mlang), vec![("IID_IMLangFontLink".to_string(), 1)]);
+        assert_eq!(
+            zero_placeholders(mlang),
+            vec![("IID_IMLangFontLink".to_string(), 1)]
+        );
         // the repeat form also parses as a value now
         assert_eq!(rust_guids(mlang)[0].1, Guid(0, 0, 0, [0; 8]));
         let cdrom = "const DEVPKEY_Device_SessionId: DEVPROPKEY = DEVPROPKEY { fmtid: \
@@ -278,6 +364,13 @@ mod tests {
         let listed = "const X: GUID = GUID { Data1: 0x0, Data2: 0, Data3: 0, Data4: [0, 0, 0, \
                       0, 0, 0, 0, 0] };";
         assert_eq!(zero_placeholders(listed).len(), 1);
+        // ...but a non-mut local, or a module-level `static mut`, is still a placeholder
+        let local_const = "fn f() { const IID_X: GUID = GUID { Data1: 0, Data2: 0, Data3: 0, \
+                           Data4: [0; 8] }; }";
+        assert_eq!(zero_placeholders(local_const).len(), 1);
+        let module_mut = "mod m { fn g() {} } pub static mut IID_Y: GUID = GUID { Data1: 0, \
+                          Data2: 0, Data3: 0, Data4: [0; 8] };";
+        assert_eq!(zero_placeholders(module_mut).len(), 1);
         for ok in [
             "pub const EFI_PART_TYPE_UNUSED_GUID: EFI_GUID = EFI_GUID { Data1: 0, Data2: 0, \
              Data3: 0, Data4: [0, 0, 0, 0, 0, 0, 0, 0] };",
@@ -288,6 +381,9 @@ mod tests {
             "static mut buffer_desc: DSBUFFERDESC = DSBUFFERDESC { dwSize: 36, \
              guid3DAlgorithm: GUID { Data1: 0, Data2: 0, Data3: 0, Data4: [0; 8] } };",
             "static mut nil_object: UUID = _GUID { Data1: 0, Data2: 0, Data3: 0, Data4: [0; 8] };",
+            // d3dxof GetType: C's function-local `static GUID guid;` scratch buffer
+            "fn get_type() -> *const GUID {\n    static mut guid: GUID = GUID { Data1: 0, \
+             Data2: 0, Data3: 0, Data4: [0; 8] };\n    &raw const guid\n}",
             // IID_IUnknown is zero-led but not zero
             "static IID_IUnknown: GUID = GUID { Data1: 0, Data2: 0, Data3: 0, Data4: [0xc0, \
              0, 0, 0, 0, 0, 0, 0x46] };",

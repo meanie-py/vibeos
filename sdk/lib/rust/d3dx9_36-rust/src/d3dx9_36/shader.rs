@@ -55,7 +55,7 @@ static mut from_file_mutex_debug: CRITICAL_SECTION_DEBUG = unsafe { _RTL_CRITICA
     }};
 
 #[no_mangle]
-pub static mut from_file_mutex: CRITICAL_SECTION = unsafe {
+pub static mut from_file_mutex: CRITICAL_SECTION =
     _RTL_CRITICAL_SECTION {
         DebugInfo: &raw const from_file_mutex_debug as PRTL_CRITICAL_SECTION_DEBUG,
         LockCount: -(1 as LONG),
@@ -63,8 +63,7 @@ pub static mut from_file_mutex: CRITICAL_SECTION = unsafe {
         OwningThread: ::core::ptr::null::<::core::ffi::c_void>() as *mut ::core::ffi::c_void,
         LockSemaphore: ::core::ptr::null::<::core::ffi::c_void>() as *mut ::core::ffi::c_void,
         SpinCount: 0 as ULONG_PTR,
-    }
-};
+    };
 
 #[repr(C)]
 #[derive(Copy, Clone)]

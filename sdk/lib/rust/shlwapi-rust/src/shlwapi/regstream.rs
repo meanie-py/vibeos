@@ -10,7 +10,7 @@ pub union C2RustUnnamed_16 {
     pub keyNameW: LPWSTR,
 }
 
-static mut rsDummyRegStream: ISHRegStream = unsafe {
+static mut rsDummyRegStream: ISHRegStream =
     ISHRegStream {
         IStream_iface: IStream {
             lpVtbl: &raw const DummyRegStreamVTable,
@@ -25,8 +25,7 @@ static mut rsDummyRegStream: ISHRegStream = unsafe {
             keyNameA: ::core::ptr::null::<CHAR>() as *mut CHAR,
         },
         bUnicode: (FALSE as i32),
-    }
-};
+    };
 
 // WINE_DEFAULT_DEBUG_CHANNEL(shell)
 // COBJMACROS: no declaration emitted

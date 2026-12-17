@@ -16,11 +16,21 @@ impl Rule for MatchArmBreak {
         for file in corpus.sdk_rust_files() {
             let path = file.path.to_string_lossy();
             for line in scan_text(&file.text) {
-                out.push(format!("{path}:{line}: MATCH_ARM_BREAK"));
+                if !acknowledged(&file.text, line) {
+                    out.push(format!("{path}:{line}: MATCH_ARM_BREAK"));
+                }
             }
         }
         Ok(out)
     }
+}
+/// `// nolint: match-arm-break (why)` on the `break` line: a loop that IS the C `switch`
+/// (msxml3's fallthrough state machines, `loop { match at { .. } }`), where leaving the loop
+/// is exactly the C's `break`.
+fn acknowledged(text: &str, line: usize) -> bool {
+    text.lines()
+        .nth(line.wrapping_sub(1))
+        .is_some_and(|l| l.contains("nolint: match-arm-break"))
 }
 fn noise() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
@@ -121,6 +131,14 @@ mod tests {
     fn the_mf_session_shape_fires() {
         let text = "fn f() {\n    while i < n {\n        match kind {\n            SOURCE => {\n                check(node);\n                break;\n            }\n            _ => {}\n        }\n        release(node);\n    }\n}\n";
         assert_eq!(scan_text(text), vec![6]);
+    }
+
+    #[test]
+    fn a_marked_break_is_acknowledged() {
+        let text = "fn f() {\n    while i < n {\n        match kind {\n            SOURCE => {\n                check(node);\n                break; // nolint: match-arm-break (the loop is the C switch)\n            }\n            _ => {}\n        }\n    }\n}\n";
+        assert_eq!(scan_text(text), vec![6]);
+        assert!(acknowledged(text, 6));
+        assert!(!acknowledged(text, 5));
     }
 
     #[test]

@@ -160,7 +160,7 @@ impl CDeviceNode {
         );
 
         // Get the description for the device
-        ulLength = core::mem::size_of_val(&(*this_).__base0.m_DisplayName) as ULONG;
+        ulLength = core::mem::size_of::<[WCHAR; 256]>() as ULONG;
         cr = CM_Get_DevNode_Registry_PropertyW(
             (*this_).m_DevInst,
             CM_DRP_FRIENDLYNAME,
@@ -170,7 +170,7 @@ impl CDeviceNode {
             0,
         );
         if cr != CR_SUCCESS {
-            ulLength = core::mem::size_of_val(&(*this_).__base0.m_DisplayName) as ULONG;
+            ulLength = core::mem::size_of::<[WCHAR; 256]>() as ULONG;
             cr = CM_Get_DevNode_Registry_PropertyW(
                 (*this_).m_DevInst,
                 CM_DRP_DEVICEDESC,

@@ -5,7 +5,7 @@ use core::ffi::c_void;
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
 #[no_mangle]
-pub static mut cpu_x86_64: cpu = unsafe {
+pub static mut cpu_x86_64: cpu =
     cpu {
         machine: IMAGE_FILE_MACHINE_AMD64 as DWORD,
         word_size: 8 as DWORD,
@@ -59,8 +59,7 @@ pub static mut cpu_x86_64: cpu = unsafe {
                     ::core::ffi::c_uint,
                 ) -> BOOL,
         ),
-    }
-};
+    };
 
 pub const UWOP_PUSH_NONVOL: i32 = 0;
 pub const UWOP_ALLOC_LARGE: i32 = 1;
@@ -1421,245 +1420,245 @@ unsafe extern "C" fn x86_64_fetch_context_reg(
 
     if regno == CV_AMD64_RAX {
         let p = core::ptr::addr_of_mut!((*ctx).Rax);
-        *size = core::mem::size_of_val(&*p) as ::core::ffi::c_uint;
+        *size = core::mem::size_of::<u64>() as ::core::ffi::c_uint;
         return p as *mut ::core::ffi::c_void;
     }
     if regno == CV_AMD64_RDX {
         let p = core::ptr::addr_of_mut!((*ctx).Rdx);
-        *size = core::mem::size_of_val(&*p) as ::core::ffi::c_uint;
+        *size = core::mem::size_of::<u64>() as ::core::ffi::c_uint;
         return p as *mut ::core::ffi::c_void;
     }
     if regno == CV_AMD64_RCX {
         let p = core::ptr::addr_of_mut!((*ctx).Rcx);
-        *size = core::mem::size_of_val(&*p) as ::core::ffi::c_uint;
+        *size = core::mem::size_of::<u64>() as ::core::ffi::c_uint;
         return p as *mut ::core::ffi::c_void;
     }
     if regno == CV_AMD64_RBX {
         let p = core::ptr::addr_of_mut!((*ctx).Rbx);
-        *size = core::mem::size_of_val(&*p) as ::core::ffi::c_uint;
+        *size = core::mem::size_of::<u64>() as ::core::ffi::c_uint;
         return p as *mut ::core::ffi::c_void;
     }
     if regno == CV_AMD64_RSI {
         let p = core::ptr::addr_of_mut!((*ctx).Rsi);
-        *size = core::mem::size_of_val(&*p) as ::core::ffi::c_uint;
+        *size = core::mem::size_of::<u64>() as ::core::ffi::c_uint;
         return p as *mut ::core::ffi::c_void;
     }
     if regno == CV_AMD64_RDI {
         let p = core::ptr::addr_of_mut!((*ctx).Rdi);
-        *size = core::mem::size_of_val(&*p) as ::core::ffi::c_uint;
+        *size = core::mem::size_of::<u64>() as ::core::ffi::c_uint;
         return p as *mut ::core::ffi::c_void;
     }
     if regno == CV_AMD64_RBP {
         let p = core::ptr::addr_of_mut!((*ctx).Rbp);
-        *size = core::mem::size_of_val(&*p) as ::core::ffi::c_uint;
+        *size = core::mem::size_of::<u64>() as ::core::ffi::c_uint;
         return p as *mut ::core::ffi::c_void;
     }
     if regno == CV_AMD64_RSP {
         let p = core::ptr::addr_of_mut!((*ctx).Rsp);
-        *size = core::mem::size_of_val(&*p) as ::core::ffi::c_uint;
+        *size = core::mem::size_of::<u64>() as ::core::ffi::c_uint;
         return p as *mut ::core::ffi::c_void;
     }
     if regno == CV_AMD64_R8 {
         let p = core::ptr::addr_of_mut!((*ctx).R8);
-        *size = core::mem::size_of_val(&(*ctx).R8) as ::core::ffi::c_uint;
+        *size = core::mem::size_of::<u64>() as ::core::ffi::c_uint;
         return p as *mut ::core::ffi::c_void;
     }
     if regno == CV_AMD64_R9 {
         let p = core::ptr::addr_of_mut!((*ctx).R9);
-        *size = core::mem::size_of_val(&(*ctx).R9) as ::core::ffi::c_uint;
+        *size = core::mem::size_of::<u64>() as ::core::ffi::c_uint;
         return p as *mut ::core::ffi::c_void;
     }
     if regno == CV_AMD64_R10 {
         let p = core::ptr::addr_of_mut!((*ctx).R10);
-        *size = core::mem::size_of_val(&(*ctx).R10) as ::core::ffi::c_uint;
+        *size = core::mem::size_of::<u64>() as ::core::ffi::c_uint;
         return p as *mut ::core::ffi::c_void;
     }
     if regno == CV_AMD64_R11 {
         let p = core::ptr::addr_of_mut!((*ctx).R11);
-        *size = core::mem::size_of_val(&(*ctx).R11) as ::core::ffi::c_uint;
+        *size = core::mem::size_of::<u64>() as ::core::ffi::c_uint;
         return p as *mut ::core::ffi::c_void;
     }
     if regno == CV_AMD64_R12 {
         let p = core::ptr::addr_of_mut!((*ctx).R12);
-        *size = core::mem::size_of_val(&(*ctx).R12) as ::core::ffi::c_uint;
+        *size = core::mem::size_of::<u64>() as ::core::ffi::c_uint;
         return p as *mut ::core::ffi::c_void;
     }
     if regno == CV_AMD64_R13 {
         let p = core::ptr::addr_of_mut!((*ctx).R13);
-        *size = core::mem::size_of_val(&(*ctx).R13) as ::core::ffi::c_uint;
+        *size = core::mem::size_of::<u64>() as ::core::ffi::c_uint;
         return p as *mut ::core::ffi::c_void;
     }
     if regno == CV_AMD64_R14 {
         let p = core::ptr::addr_of_mut!((*ctx).R14);
-        *size = core::mem::size_of_val(&(*ctx).R14) as ::core::ffi::c_uint;
+        *size = core::mem::size_of::<u64>() as ::core::ffi::c_uint;
         return p as *mut ::core::ffi::c_void;
     }
     if regno == CV_AMD64_R15 {
         let p = core::ptr::addr_of_mut!((*ctx).R15);
-        *size = core::mem::size_of_val(&(*ctx).R15) as ::core::ffi::c_uint;
+        *size = core::mem::size_of::<u64>() as ::core::ffi::c_uint;
         return p as *mut ::core::ffi::c_void;
     }
     if regno == CV_AMD64_RIP {
         let p = core::ptr::addr_of_mut!((*ctx).Rip);
-        *size = core::mem::size_of_val(&*p) as ::core::ffi::c_uint;
+        *size = core::mem::size_of::<u64>() as ::core::ffi::c_uint;
         return p as *mut ::core::ffi::c_void;
     }
 
     if regno == CV_AMD64_XMM0 + 0 {
         let p = core::ptr::addr_of_mut!((*ctx).__bindgen_anon_1.__bindgen_anon_1.Xmm0);
-        *size = core::mem::size_of_val(&*p) as ::core::ffi::c_uint;
+        *size = core::mem::size_of::<_M128A>() as ::core::ffi::c_uint;
         return p as *mut ::core::ffi::c_void;
     }
     if regno == CV_AMD64_XMM0 + 1 {
         let p = core::ptr::addr_of_mut!((*ctx).__bindgen_anon_1.__bindgen_anon_1.Xmm1);
-        *size = core::mem::size_of_val(&*p) as ::core::ffi::c_uint;
+        *size = core::mem::size_of::<_M128A>() as ::core::ffi::c_uint;
         return p as *mut ::core::ffi::c_void;
     }
     if regno == CV_AMD64_XMM0 + 2 {
         let p = core::ptr::addr_of_mut!((*ctx).__bindgen_anon_1.__bindgen_anon_1.Xmm2);
-        *size = core::mem::size_of_val(&*p) as ::core::ffi::c_uint;
+        *size = core::mem::size_of::<_M128A>() as ::core::ffi::c_uint;
         return p as *mut ::core::ffi::c_void;
     }
     if regno == CV_AMD64_XMM0 + 3 {
         let p = core::ptr::addr_of_mut!((*ctx).__bindgen_anon_1.__bindgen_anon_1.Xmm3);
-        *size = core::mem::size_of_val(&*p) as ::core::ffi::c_uint;
+        *size = core::mem::size_of::<_M128A>() as ::core::ffi::c_uint;
         return p as *mut ::core::ffi::c_void;
     }
     if regno == CV_AMD64_XMM0 + 4 {
         let p = core::ptr::addr_of_mut!((*ctx).__bindgen_anon_1.__bindgen_anon_1.Xmm4);
-        *size = core::mem::size_of_val(&*p) as ::core::ffi::c_uint;
+        *size = core::mem::size_of::<_M128A>() as ::core::ffi::c_uint;
         return p as *mut ::core::ffi::c_void;
     }
     if regno == CV_AMD64_XMM0 + 5 {
         let p = core::ptr::addr_of_mut!((*ctx).__bindgen_anon_1.__bindgen_anon_1.Xmm5);
-        *size = core::mem::size_of_val(&*p) as ::core::ffi::c_uint;
+        *size = core::mem::size_of::<_M128A>() as ::core::ffi::c_uint;
         return p as *mut ::core::ffi::c_void;
     }
     if regno == CV_AMD64_XMM0 + 6 {
         let p = core::ptr::addr_of_mut!((*ctx).__bindgen_anon_1.__bindgen_anon_1.Xmm6);
-        *size = core::mem::size_of_val(&*p) as ::core::ffi::c_uint;
+        *size = core::mem::size_of::<_M128A>() as ::core::ffi::c_uint;
         return p as *mut ::core::ffi::c_void;
     }
     if regno == CV_AMD64_XMM0 + 7 {
         let p = core::ptr::addr_of_mut!((*ctx).__bindgen_anon_1.__bindgen_anon_1.Xmm7);
-        *size = core::mem::size_of_val(&*p) as ::core::ffi::c_uint;
+        *size = core::mem::size_of::<_M128A>() as ::core::ffi::c_uint;
         return p as *mut ::core::ffi::c_void;
     }
     if regno == CV_AMD64_XMM8 + 0 {
         let p = core::ptr::addr_of_mut!((*ctx).__bindgen_anon_1.__bindgen_anon_1.Xmm8);
-        *size = core::mem::size_of_val(&*p) as ::core::ffi::c_uint;
+        *size = core::mem::size_of::<_M128A>() as ::core::ffi::c_uint;
         return p as *mut ::core::ffi::c_void;
     }
     if regno == CV_AMD64_XMM8 + 1 {
         let p = core::ptr::addr_of_mut!((*ctx).__bindgen_anon_1.__bindgen_anon_1.Xmm9);
-        *size = core::mem::size_of_val(&*p) as ::core::ffi::c_uint;
+        *size = core::mem::size_of::<_M128A>() as ::core::ffi::c_uint;
         return p as *mut ::core::ffi::c_void;
     }
     if regno == CV_AMD64_XMM8 + 2 {
         let p = core::ptr::addr_of_mut!((*ctx).__bindgen_anon_1.__bindgen_anon_1.Xmm10);
-        *size = core::mem::size_of_val(&*p) as ::core::ffi::c_uint;
+        *size = core::mem::size_of::<_M128A>() as ::core::ffi::c_uint;
         return p as *mut ::core::ffi::c_void;
     }
     if regno == CV_AMD64_XMM8 + 3 {
         let p = core::ptr::addr_of_mut!((*ctx).__bindgen_anon_1.__bindgen_anon_1.Xmm11);
-        *size = core::mem::size_of_val(&*p) as ::core::ffi::c_uint;
+        *size = core::mem::size_of::<_M128A>() as ::core::ffi::c_uint;
         return p as *mut ::core::ffi::c_void;
     }
     if regno == CV_AMD64_XMM8 + 4 {
         let p = core::ptr::addr_of_mut!((*ctx).__bindgen_anon_1.__bindgen_anon_1.Xmm12);
-        *size = core::mem::size_of_val(&*p) as ::core::ffi::c_uint;
+        *size = core::mem::size_of::<_M128A>() as ::core::ffi::c_uint;
         return p as *mut ::core::ffi::c_void;
     }
     if regno == CV_AMD64_XMM8 + 5 {
         let p = core::ptr::addr_of_mut!((*ctx).__bindgen_anon_1.__bindgen_anon_1.Xmm13);
-        *size = core::mem::size_of_val(&*p) as ::core::ffi::c_uint;
+        *size = core::mem::size_of::<_M128A>() as ::core::ffi::c_uint;
         return p as *mut ::core::ffi::c_void;
     }
     if regno == CV_AMD64_XMM8 + 6 {
         let p = core::ptr::addr_of_mut!((*ctx).__bindgen_anon_1.__bindgen_anon_1.Xmm14);
-        *size = core::mem::size_of_val(&*p) as ::core::ffi::c_uint;
+        *size = core::mem::size_of::<_M128A>() as ::core::ffi::c_uint;
         return p as *mut ::core::ffi::c_void;
     }
     if regno == CV_AMD64_XMM8 + 7 {
         let p = core::ptr::addr_of_mut!((*ctx).__bindgen_anon_1.__bindgen_anon_1.Xmm15);
-        *size = core::mem::size_of_val(&*p) as ::core::ffi::c_uint;
+        *size = core::mem::size_of::<_M128A>() as ::core::ffi::c_uint;
         return p as *mut ::core::ffi::c_void;
     }
 
     if regno == CV_AMD64_ST0 + 0 {
         let p = core::ptr::addr_of_mut!((*ctx).__bindgen_anon_1.__bindgen_anon_1.Legacy[0]);
-        *size = core::mem::size_of_val(&(*ctx).__bindgen_anon_1.__bindgen_anon_1.Legacy[0]) as ::core::ffi::c_uint;
+        *size = core::mem::size_of::<_M128A>() as ::core::ffi::c_uint;
         return p as *mut ::core::ffi::c_void;
     }
     if regno == CV_AMD64_ST0 + 1 {
         let p = core::ptr::addr_of_mut!((*ctx).__bindgen_anon_1.__bindgen_anon_1.Legacy[1]);
-        *size = core::mem::size_of_val(&(*ctx).__bindgen_anon_1.__bindgen_anon_1.Legacy[1]) as ::core::ffi::c_uint;
+        *size = core::mem::size_of::<_M128A>() as ::core::ffi::c_uint;
         return p as *mut ::core::ffi::c_void;
     }
     if regno == CV_AMD64_ST0 + 2 {
         let p = core::ptr::addr_of_mut!((*ctx).__bindgen_anon_1.__bindgen_anon_1.Legacy[2]);
-        *size = core::mem::size_of_val(&(*ctx).__bindgen_anon_1.__bindgen_anon_1.Legacy[2]) as ::core::ffi::c_uint;
+        *size = core::mem::size_of::<_M128A>() as ::core::ffi::c_uint;
         return p as *mut ::core::ffi::c_void;
     }
     if regno == CV_AMD64_ST0 + 3 {
         let p = core::ptr::addr_of_mut!((*ctx).__bindgen_anon_1.__bindgen_anon_1.Legacy[3]);
-        *size = core::mem::size_of_val(&(*ctx).__bindgen_anon_1.__bindgen_anon_1.Legacy[3]) as ::core::ffi::c_uint;
+        *size = core::mem::size_of::<_M128A>() as ::core::ffi::c_uint;
         return p as *mut ::core::ffi::c_void;
     }
     if regno == CV_AMD64_ST0 + 4 {
         let p = core::ptr::addr_of_mut!((*ctx).__bindgen_anon_1.__bindgen_anon_1.Legacy[4]);
-        *size = core::mem::size_of_val(&(*ctx).__bindgen_anon_1.__bindgen_anon_1.Legacy[4]) as ::core::ffi::c_uint;
+        *size = core::mem::size_of::<_M128A>() as ::core::ffi::c_uint;
         return p as *mut ::core::ffi::c_void;
     }
     if regno == CV_AMD64_ST0 + 5 {
         let p = core::ptr::addr_of_mut!((*ctx).__bindgen_anon_1.__bindgen_anon_1.Legacy[5]);
-        *size = core::mem::size_of_val(&(*ctx).__bindgen_anon_1.__bindgen_anon_1.Legacy[5]) as ::core::ffi::c_uint;
+        *size = core::mem::size_of::<_M128A>() as ::core::ffi::c_uint;
         return p as *mut ::core::ffi::c_void;
     }
     if regno == CV_AMD64_ST0 + 6 {
         let p = core::ptr::addr_of_mut!((*ctx).__bindgen_anon_1.__bindgen_anon_1.Legacy[6]);
-        *size = core::mem::size_of_val(&(*ctx).__bindgen_anon_1.__bindgen_anon_1.Legacy[6]) as ::core::ffi::c_uint;
+        *size = core::mem::size_of::<_M128A>() as ::core::ffi::c_uint;
         return p as *mut ::core::ffi::c_void;
     }
     if regno == CV_AMD64_ST0 + 7 {
         let p = core::ptr::addr_of_mut!((*ctx).__bindgen_anon_1.__bindgen_anon_1.Legacy[7]);
-        *size = core::mem::size_of_val(&(*ctx).__bindgen_anon_1.__bindgen_anon_1.Legacy[7]) as ::core::ffi::c_uint;
+        *size = core::mem::size_of::<_M128A>() as ::core::ffi::c_uint;
         return p as *mut ::core::ffi::c_void;
     }
 
     if regno == CV_AMD64_EFLAGS {
         let p = core::ptr::addr_of_mut!((*ctx).EFlags);
-        *size = core::mem::size_of_val(&*p) as ::core::ffi::c_uint;
+        *size = core::mem::size_of::<u32>() as ::core::ffi::c_uint;
         return p as *mut ::core::ffi::c_void;
     }
     if regno == CV_AMD64_ES {
         let p = core::ptr::addr_of_mut!((*ctx).SegEs);
-        *size = core::mem::size_of_val(&*p) as ::core::ffi::c_uint;
+        *size = core::mem::size_of::<u16>() as ::core::ffi::c_uint;
         return p as *mut ::core::ffi::c_void;
     }
     if regno == CV_AMD64_CS {
         let p = core::ptr::addr_of_mut!((*ctx).SegCs);
-        *size = core::mem::size_of_val(&*p) as ::core::ffi::c_uint;
+        *size = core::mem::size_of::<u16>() as ::core::ffi::c_uint;
         return p as *mut ::core::ffi::c_void;
     }
     if regno == CV_AMD64_SS {
         let p = core::ptr::addr_of_mut!((*ctx).SegSs);
-        *size = core::mem::size_of_val(&*p) as ::core::ffi::c_uint;
+        *size = core::mem::size_of::<u16>() as ::core::ffi::c_uint;
         return p as *mut ::core::ffi::c_void;
     }
     if regno == CV_AMD64_DS {
         let p = core::ptr::addr_of_mut!((*ctx).SegDs);
-        *size = core::mem::size_of_val(&*p) as ::core::ffi::c_uint;
+        *size = core::mem::size_of::<u16>() as ::core::ffi::c_uint;
         return p as *mut ::core::ffi::c_void;
     }
     if regno == CV_AMD64_FS {
         let p = core::ptr::addr_of_mut!((*ctx).SegFs);
-        *size = core::mem::size_of_val(&*p) as ::core::ffi::c_uint;
+        *size = core::mem::size_of::<u16>() as ::core::ffi::c_uint;
         return p as *mut ::core::ffi::c_void;
     }
     if regno == CV_AMD64_GS {
         let p = core::ptr::addr_of_mut!((*ctx).SegGs);
-        *size = core::mem::size_of_val(&*p) as ::core::ffi::c_uint;
+        *size = core::mem::size_of::<u16>() as ::core::ffi::c_uint;
         return p as *mut ::core::ffi::c_void;
     }
 

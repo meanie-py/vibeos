@@ -62,7 +62,7 @@ pub static RUSTCONV_C2R_WSTR_E49CC1E7671C: [u16; 11] = [
 pub static RUSTCONV_C2R_WSTR_F5136CE7952B: [u16; 10] = [0x0067u16, 0x0065, 0x0074, 0x0055, 0x0069, 0x006E, 0x0074, 0x0031, 0x0036, 0x0000];
 pub static RUSTCONV_C2R_WSTR_FDE802A4726B: [u16; 8] = [0x0067u16, 0x0065, 0x0074, 0x0049, 0x006E, 0x0074, 0x0038, 0x0000];
 
-static mut ArrayBuffer_props: [builtin_prop_t; 2] = unsafe {
+static mut ArrayBuffer_props: [builtin_prop_t; 2] =
     [
         builtin_prop_t {
             name: RUSTCONV_C2R_WSTR_99C3DEBEEB83.as_ptr() as *const WCHAR,
@@ -95,8 +95,7 @@ static mut ArrayBuffer_props: [builtin_prop_t; 2] = unsafe {
             getter: None,
             setter: None,
         },
-    ]
-};
+    ];
 
 static mut ArrayBuffer_info: builtin_info_t = builtin_info_t {
         class: JSCLASS_ARRAYBUFFER,
@@ -119,7 +118,7 @@ static mut ArrayBuffer_info: builtin_info_t = builtin_info_t {
         gc_traverse: None,
     };
 
-static mut ArrayBufferInst_props: [builtin_prop_t; 1] = unsafe {
+static mut ArrayBufferInst_props: [builtin_prop_t; 1] =
     [builtin_prop_t {
         name: RUSTCONV_C2R_WSTR_99C3DEBEEB83.as_ptr() as *const WCHAR,
         invoke: None,
@@ -129,8 +128,7 @@ static mut ArrayBufferInst_props: [builtin_prop_t; 1] = unsafe {
                 as unsafe extern "C" fn(*mut script_ctx_t, *mut jsdisp_t, *mut jsval_t) -> HRESULT,
         ),
         setter: None,
-    }]
-};
+    }];
 
 static mut ArrayBufferInst_info: builtin_info_t = builtin_info_t {
         class: JSCLASS_ARRAYBUFFER,
@@ -153,7 +151,7 @@ static mut ArrayBufferInst_info: builtin_info_t = builtin_info_t {
         gc_traverse: None,
     };
 
-static mut ArrayBufferConstr_props: [builtin_prop_t; 1] = unsafe {
+static mut ArrayBufferConstr_props: [builtin_prop_t; 1] =
     [builtin_prop_t {
         name: RUSTCONV_C2R_WSTR_7B5A066DF865.as_ptr() as *const WCHAR,
         invoke: Some(
@@ -170,8 +168,7 @@ static mut ArrayBufferConstr_props: [builtin_prop_t; 1] = unsafe {
         flags: (PROPF_METHOD | (1 as ::core::ffi::c_int) as u32) as DWORD,
         getter: None,
         setter: None,
-    }]
-};
+    }];
 
 static mut ArrayBufferConstr_info: builtin_info_t = builtin_info_t {
         class: JSCLASS_FUNCTION,
@@ -204,7 +201,7 @@ static mut ArrayBufferConstr_info: builtin_info_t = builtin_info_t {
         gc_traverse: None,
     };
 
-static mut DataView_props: [builtin_prop_t; 16] = unsafe {
+static mut DataView_props: [builtin_prop_t; 16] =
     [
         builtin_prop_t {
             name: RUSTCONV_C2R_WSTR_26F64B15BB15.as_ptr() as *const WCHAR,
@@ -478,8 +475,7 @@ static mut DataView_props: [builtin_prop_t; 16] = unsafe {
             getter: None,
             setter: None,
         },
-    ]
-};
+    ];
 
 static mut DataView_info: builtin_info_t = builtin_info_t {
         class: JSCLASS_DATAVIEW,
@@ -505,7 +501,7 @@ static mut DataView_info: builtin_info_t = builtin_info_t {
         ),
     };
 
-static mut DataViewInst_info: builtin_info_t = unsafe {
+static mut DataViewInst_info: builtin_info_t =
     builtin_info_t {
         class: JSCLASS_DATAVIEW,
         call: None,
@@ -526,10 +522,9 @@ static mut DataViewInst_info: builtin_info_t = unsafe {
             DataView_gc_traverse
                 as unsafe extern "C" fn(*mut gc_ctx, gc_traverse_op, *mut jsdisp_t) -> HRESULT,
         ),
-    }
-};
+    };
 
-static mut DataViewConstr_info: builtin_info_t = unsafe {
+static mut DataViewConstr_info: builtin_info_t =
     builtin_info_t {
         class: JSCLASS_FUNCTION,
         call: Some(
@@ -557,8 +552,7 @@ static mut DataViewConstr_info: builtin_info_t = unsafe {
         prop_config: None,
         to_string: None,
         gc_traverse: None,
-    }
-};
+    };
 
 
 #[repr(C, align(8))]

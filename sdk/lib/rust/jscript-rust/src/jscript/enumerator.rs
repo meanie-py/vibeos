@@ -15,7 +15,7 @@ pub static RUSTCONV_C2R_WSTR_8BCAC53295EC: [u16; 6] = [0x0061u16, 0x0074, 0x0045
 pub static RUSTCONV_C2R_WSTR_A53D37A4D573: [u16; 9] = [0x006Du16, 0x006F, 0x0076, 0x0065, 0x004E, 0x0065, 0x0078, 0x0074, 0x0000];
 pub static RUSTCONV_C2R_WSTR_C1399B903A53: [u16; 10] = [0x006Du16, 0x006F, 0x0076, 0x0065, 0x0046, 0x0069, 0x0072, 0x0073, 0x0074, 0x0000];
 
-static mut Enumerator_props: [builtin_prop_t; 4] = unsafe {
+static mut Enumerator_props: [builtin_prop_t; 4] =
     [
         builtin_prop_t {
             name: RUSTCONV_C2R_WSTR_8BCAC53295EC.as_ptr() as *const WCHAR,
@@ -85,8 +85,7 @@ static mut Enumerator_props: [builtin_prop_t; 4] = unsafe {
             getter: None,
             setter: None,
         },
-    ]
-};
+    ];
 
 static mut Enumerator_info: builtin_info_t = builtin_info_t {
         class: JSCLASS_ENUMERATOR,
@@ -109,7 +108,7 @@ static mut Enumerator_info: builtin_info_t = builtin_info_t {
         gc_traverse: None,
     };
 
-static mut EnumeratorInst_info: builtin_info_t = unsafe {
+static mut EnumeratorInst_info: builtin_info_t =
     builtin_info_t {
         class: JSCLASS_ENUMERATOR,
         call: None,
@@ -130,10 +129,9 @@ static mut EnumeratorInst_info: builtin_info_t = unsafe {
             Enumerator_gc_traverse
                 as unsafe extern "C" fn(*mut gc_ctx, gc_traverse_op, *mut jsdisp_t) -> HRESULT,
         ),
-    }
-};
+    };
 
-static mut EnumeratorConstr_info: builtin_info_t = unsafe {
+static mut EnumeratorConstr_info: builtin_info_t =
     builtin_info_t {
         class: JSCLASS_FUNCTION,
         call: Some(
@@ -161,8 +159,7 @@ static mut EnumeratorConstr_info: builtin_info_t = unsafe {
         prop_config: None,
         to_string: None,
         gc_traverse: None,
-    }
-};
+    };
 
 #[repr(C)]
 pub struct EnumeratorInstance {

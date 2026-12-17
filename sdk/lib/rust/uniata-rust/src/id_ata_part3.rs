@@ -287,7 +287,7 @@ pub unsafe extern "system" fn IdeReadWrite(
             let cmd_ptr = (*ata_req_ahci(AtaReq)).ahci_cmd_ptr;
             RtlZeroMemory(
                 (*cmd_ptr).cfis.as_mut_ptr() as PVOID,
-                core::mem::size_of_val(&(*ata_req_ahci_cmd0(AtaReq)).cfis),
+                core::mem::size_of::<[u8; 64]>(),
             );
 
             fis_size = UniataAhciSetupFIS_H2D(
@@ -3104,7 +3104,7 @@ unsafe fn atapi_startio_ioctl(
                         RtlCopyMemory(
                             (*ChanInfo).QueueStat.as_mut_ptr() as PVOID,
                             (*cur_chan).QueueStat.as_ptr() as PVOID,
-                            core::mem::size_of_val(&(*ChanInfo).QueueStat),
+                            core::mem::size_of::<[i64; 8]>(),
                         );
                         (*ChanInfo).ReorderCount = (*cur_chan).ReorderCount;
                         (*ChanInfo).IntersectCount = (*cur_chan).IntersectCount;

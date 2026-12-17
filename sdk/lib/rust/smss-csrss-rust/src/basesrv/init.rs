@@ -868,7 +868,7 @@ pub unsafe extern "system" fn BaseInitializeStaticServerData(LoadedServerDll: PC
     Status = NtQuerySystemInformation(
         SystemTimeOfDayInformation,
         core::ptr::addr_of_mut!((*BaseStaticServerData).TimeOfDay) as PVOID,
-        core::mem::size_of_val(&(*BaseStaticServerData).TimeOfDay) as ULONG,
+        core::mem::size_of::<_SYSTEM_TIMEOFDAY_INFORMATION>() as ULONG,
         core::ptr::null_mut(),
     );
 
@@ -962,7 +962,7 @@ pub unsafe extern "system" fn BaseInitializeStaticServerData(LoadedServerDll: PC
     Status = NtQuerySystemInformation(
         SystemBasicInformation,
         core::ptr::addr_of_mut!((*BaseStaticServerData).SysInfo) as PVOID,
-        core::mem::size_of_val(&(*BaseStaticServerData).SysInfo) as ULONG,
+        core::mem::size_of::<_SYSTEM_BASIC_INFORMATION>() as ULONG,
         core::ptr::null_mut(),
     );
 

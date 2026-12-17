@@ -246,12 +246,14 @@ pub unsafe extern "system" fn PopAddRemoveSysCapsCallback(
 ) -> NTSTATUS {
     let notification_structure = opaque_ptr(notification_structure);
     let context = opaque_ptr(context);
-    PopAddRemoveSysCapsCallbackInner(notification_structure, context)
+    ntkrnl_sys::token::with_token::<ntkrnl_sys::token::Passive, _>(|tok| {
+        PopAddRemoveSysCapsCallbackInner(tok, notification_structure, context)
+    })
 }
 
-#[no_mangle]
 #[inline(always)]
-pub unsafe extern "system" fn PopAddRemoveSysCapsCallbackInner(
+unsafe fn PopAddRemoveSysCapsCallbackInner(
+    tok: ntkrnl_sys::token::RunToken<'_, ntkrnl_sys::token::Passive>,
     notification_structure: PVOID,
     context: PVOID,
 ) -> NTSTATUS {
@@ -356,17 +358,15 @@ pub unsafe extern "system" fn PopAddRemoveSysCapsCallbackInner(
         if status == STATUS_PENDING {
             // RunToken pilot: synchronous-IRP wait via the CPS token API; the
             // IOSB read runs in the continuation, after the re-brand.
-            status = ntkrnl_sys::token::with_token::<ntkrnl_sys::token::Passive, _>(|tok| {
-                ntkrnl_sys::token::wait_for(
-                    tok,
-                    &mut event as *mut KEVENT as PVOID,
-                    _KWAIT_REASON_Suspended as u32,
-                    0i8,
-                    0u8,
-                    core::ptr::null_mut(),
-                    |_tok, _wait_status| io_status_block.__bindgen_anon_1.Status,
-                )
-            });
+            status = ntkrnl_sys::token::wait_for(
+                tok,
+                &mut event as *mut KEVENT as PVOID,
+                _KWAIT_REASON_Suspended as u32,
+                0i8,
+                0u8,
+                core::ptr::null_mut(),
+                |_tok, _wait_status| io_status_block.__bindgen_anon_1.Status,
+            );
         }
         if status < 0 {
             ZwClose(file_handle);

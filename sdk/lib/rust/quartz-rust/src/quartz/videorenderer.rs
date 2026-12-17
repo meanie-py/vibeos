@@ -8,7 +8,7 @@ use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
-static mut renderer_ops: strmbase_renderer_ops = unsafe {
+static mut renderer_ops: strmbase_renderer_ops =
     strmbase_renderer_ops {
         renderer_query_accept: Some(
             video_renderer_query_accept
@@ -49,10 +49,9 @@ static mut renderer_ops: strmbase_renderer_ops = unsafe {
                     *mut *mut ::core::ffi::c_void,
                 ) -> HRESULT,
         ),
-    }
-};
+    };
 
-static mut window_ops: video_window_ops = unsafe {
+static mut window_ops: video_window_ops =
     video_window_ops {
         get_default_rect: Some(
             video_renderer_get_default_rect
@@ -62,8 +61,7 @@ static mut window_ops: video_window_ops = unsafe {
             video_renderer_get_current_image
                 as unsafe extern "C" fn(*mut video_window, *mut LONG, *mut LONG) -> HRESULT,
         ),
-    }
-};
+    };
 
 // WINE_DEFAULT_DEBUG_CHANNEL(quartz): debug-channel macro, handled by the crate's logging setup.
 

@@ -200,159 +200,131 @@ pub const FL_INITHACK: u32 = 0x02;
 // Enums (repr C — 0-based unless an explicit discriminant is given)
 // =====================================================================
 
-#[repr(C)]
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum DEVICE_STATE {
-    dsStopped,
-    dsStarted,
-    dsPaused,
-    dsRemoved,
-    dsSurpriseRemoved,
-}
-pub use DEVICE_STATE::*;
+// C's enum, so `int` (scan_foreign_enum burn-down): as a Rust enum any value it does
+// not list is UB for every reader, and rustc deletes the default/range checks.
+pub type DEVICE_STATE = i32;
+pub const dsStopped: DEVICE_STATE = 0;
+pub const dsStarted: DEVICE_STATE = 1;
+pub const dsPaused: DEVICE_STATE = 2;
+pub const dsRemoved: DEVICE_STATE = 3;
+pub const dsSurpriseRemoved: DEVICE_STATE = 4;
 
-#[repr(C)]
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum MOUSE_TIMEOUT_STATE {
-    NoChange,
-    TimeoutStart,
-    TimeoutCancel,
-}
-pub use MOUSE_TIMEOUT_STATE::*;
+// C's enum, so `int` (scan_foreign_enum burn-down): as a Rust enum any value it does
+// not list is UB for every reader, and rustc deletes the default/range checks.
+pub type MOUSE_TIMEOUT_STATE = i32;
+pub const NoChange: MOUSE_TIMEOUT_STATE = 0;
+pub const TimeoutStart: MOUSE_TIMEOUT_STATE = 1;
+pub const TimeoutCancel: MOUSE_TIMEOUT_STATE = 2;
 pub type PMOUSE_TIMEOUT_STATE = *mut MOUSE_TIMEOUT_STATE;
 
-#[repr(C)]
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum I8042_DEVICE_TYPE {
-    Unknown,
-    Keyboard,
-    Mouse,
-    PhysicalDeviceObject,
-}
-pub use I8042_DEVICE_TYPE::*;
+// C's enum, so `int` (scan_foreign_enum burn-down): as a Rust enum any value it does
+// not list is UB for every reader, and rustc deletes the default/range checks.
+pub type I8042_DEVICE_TYPE = i32;
+pub const Unknown: I8042_DEVICE_TYPE = 0;
+pub const Keyboard: I8042_DEVICE_TYPE = 1;
+pub const Mouse: I8042_DEVICE_TYPE = 2;
+pub const PhysicalDeviceObject: I8042_DEVICE_TYPE = 3;
 pub type PI8042_DEVICE_TYPE = *mut I8042_DEVICE_TYPE;
 
-#[repr(C)]
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum I8042_MOUSE_TYPE {
-    GenericPS2,
-    Intellimouse,
-    IntellimouseExplorer,
-    Ps2pp,
-}
-pub use I8042_MOUSE_TYPE::*;
+// C's enum, so `int` (scan_foreign_enum burn-down): as a Rust enum any value it does
+// not list is UB for every reader, and rustc deletes the default/range checks.
+pub type I8042_MOUSE_TYPE = i32;
+pub const GenericPS2: I8042_MOUSE_TYPE = 0;
+pub const Intellimouse: I8042_MOUSE_TYPE = 1;
+pub const IntellimouseExplorer: I8042_MOUSE_TYPE = 2;
+pub const Ps2pp: I8042_MOUSE_TYPE = 3;
 pub type PI8042_MOUSE_TYPE = *mut I8042_MOUSE_TYPE;
 
 // MOUSE_STATE — 6 variants, 0-based. (ground truth; ntdd8042.h)
-#[repr(C)]
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum MOUSE_STATE {
-    MouseIdle,
-    XMovement,
-    YMovement,
-    ZMovement,
-    MouseExpectingACK,
-    MouseResetting,
-}
-pub use MOUSE_STATE::*;
+// C's enum, so `int` (scan_foreign_enum burn-down): as a Rust enum any value it does
+// not list is UB for every reader, and rustc deletes the default/range checks.
+pub type MOUSE_STATE = i32;
+pub const MouseIdle: MOUSE_STATE = 0;
+pub const XMovement: MOUSE_STATE = 1;
+pub const YMovement: MOUSE_STATE = 2;
+pub const ZMovement: MOUSE_STATE = 3;
+pub const MouseExpectingACK: MOUSE_STATE = 4;
+pub const MouseResetting: MOUSE_STATE = 5;
 pub type PMOUSE_STATE = *mut MOUSE_STATE;
 
 // MOUSE_RESET_SUBSTATE — 36 sequential (0..=35) then 3 sentinels. (ground truth)
-#[repr(C)]
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum MOUSE_RESET_SUBSTATE {
-    ExpectingReset,
-    ExpectingResetId,
-    ExpectingGetDeviceIdACK,
-    ExpectingGetDeviceIdValue,
-    ExpectingSetResolutionDefaultACK,
-    ExpectingSetResolutionDefaultValueACK,
-    ExpectingSetResolutionACK,
-    ExpectingSetResolutionValueACK,
-    ExpectingSetScaling1to1ACK,
-    ExpectingSetScaling1to1ACK2,
-    ExpectingSetScaling1to1ACK3,
-    ExpectingReadMouseStatusACK,
-    ExpectingReadMouseStatusByte1,
-    ExpectingReadMouseStatusByte2,
-    ExpectingReadMouseStatusByte3,
-    StartPnPIdDetection,
-    ExpectingLoopSetSamplingRateACK,
-    ExpectingLoopSetSamplingRateValueACK,
-    ExpectingPnpIdByte1,
-    ExpectingPnpIdByte2,
-    ExpectingPnpIdByte3,
-    ExpectingPnpIdByte4,
-    ExpectingPnpIdByte5,
-    ExpectingPnpIdByte6,
-    ExpectingPnpIdByte7,
-    EnableWheel,
-    Enable5Buttons,
-    ExpectingGetDeviceId2ACK,
-    ExpectingGetDeviceId2Value,
-    ExpectingSetSamplingRateACK,
-    ExpectingSetSamplingRateValueACK,
-    ExpectingEnableACK,
-    ExpectingFinalResolutionACK,
-    ExpectingFinalResolutionValueACK,
-    ExpectingGetDeviceIdDetectACK,
-    ExpectingGetDeviceIdDetectValue,
-    CustomHookStateMinimum = 100,
-    CustomHookStateMaximum = 999,
-    I8042ReservedMinimum = 1000,
-    // The C driver stores I8042ReservedMinimum+N scratch states (wheel/
-    // 5-button detection knock sequences, mouse.c i8042MouResetIsr) in this
-    // SAME field via plain int assignment. The Rust port originally
-    // `transmute`d bare 1001/1021/1040 into the enum — an INVALID
-    // DISCRIMINANT, which is UB, and LLVM (knowing the legal value set)
-    // DELETED the 1001..1040 match arms in i8042MouResetIsr as unreachable:
-    // the mouse reset state machine silently stalled at the first reserved
-    // state (1001, wheel-detect) on every boot → PS/2 mouse dead
-    // (2026-07-06, found via the Doom playable-gate byte trace). Making every
-    // reachable reserved state a REAL variant fixes the UB and pins the match
-    // arms. next_reset() (+1 stepping) walks the dense ranges — keep them
-    // complete, including the +1 successors of terminal states.
-    I8042Reserved1001 = 1001,
-    I8042Reserved1002 = 1002,
-    I8042Reserved1003 = 1003,
-    I8042Reserved1004 = 1004,
-    I8042Reserved1005 = 1005,
-    I8042Reserved1006 = 1006,
-    I8042Reserved1007 = 1007,
-    I8042Reserved1008 = 1008,
-    I8042Reserved1021 = 1021,
-    I8042Reserved1022 = 1022,
-    I8042Reserved1023 = 1023,
-    I8042Reserved1024 = 1024,
-    I8042Reserved1025 = 1025,
-    I8042Reserved1026 = 1026,
-    I8042Reserved1027 = 1027,
-    I8042Reserved1028 = 1028,
-    I8042Reserved1040 = 1040,
-    I8042Reserved1041 = 1041,
-}
-pub use MOUSE_RESET_SUBSTATE::*;
+// C's enum, so `int` (scan_foreign_enum burn-down): as a Rust enum any value it does
+// not list is UB for every reader, and rustc deletes the default/range checks.
+pub type MOUSE_RESET_SUBSTATE = i32;
+pub const ExpectingReset: MOUSE_RESET_SUBSTATE = 0;
+pub const ExpectingResetId: MOUSE_RESET_SUBSTATE = 1;
+pub const ExpectingGetDeviceIdACK: MOUSE_RESET_SUBSTATE = 2;
+pub const ExpectingGetDeviceIdValue: MOUSE_RESET_SUBSTATE = 3;
+pub const ExpectingSetResolutionDefaultACK: MOUSE_RESET_SUBSTATE = 4;
+pub const ExpectingSetResolutionDefaultValueACK: MOUSE_RESET_SUBSTATE = 5;
+pub const ExpectingSetResolutionACK: MOUSE_RESET_SUBSTATE = 6;
+pub const ExpectingSetResolutionValueACK: MOUSE_RESET_SUBSTATE = 7;
+pub const ExpectingSetScaling1to1ACK: MOUSE_RESET_SUBSTATE = 8;
+pub const ExpectingSetScaling1to1ACK2: MOUSE_RESET_SUBSTATE = 9;
+pub const ExpectingSetScaling1to1ACK3: MOUSE_RESET_SUBSTATE = 10;
+pub const ExpectingReadMouseStatusACK: MOUSE_RESET_SUBSTATE = 11;
+pub const ExpectingReadMouseStatusByte1: MOUSE_RESET_SUBSTATE = 12;
+pub const ExpectingReadMouseStatusByte2: MOUSE_RESET_SUBSTATE = 13;
+pub const ExpectingReadMouseStatusByte3: MOUSE_RESET_SUBSTATE = 14;
+pub const StartPnPIdDetection: MOUSE_RESET_SUBSTATE = 15;
+pub const ExpectingLoopSetSamplingRateACK: MOUSE_RESET_SUBSTATE = 16;
+pub const ExpectingLoopSetSamplingRateValueACK: MOUSE_RESET_SUBSTATE = 17;
+pub const ExpectingPnpIdByte1: MOUSE_RESET_SUBSTATE = 18;
+pub const ExpectingPnpIdByte2: MOUSE_RESET_SUBSTATE = 19;
+pub const ExpectingPnpIdByte3: MOUSE_RESET_SUBSTATE = 20;
+pub const ExpectingPnpIdByte4: MOUSE_RESET_SUBSTATE = 21;
+pub const ExpectingPnpIdByte5: MOUSE_RESET_SUBSTATE = 22;
+pub const ExpectingPnpIdByte6: MOUSE_RESET_SUBSTATE = 23;
+pub const ExpectingPnpIdByte7: MOUSE_RESET_SUBSTATE = 24;
+pub const EnableWheel: MOUSE_RESET_SUBSTATE = 25;
+pub const Enable5Buttons: MOUSE_RESET_SUBSTATE = 26;
+pub const ExpectingGetDeviceId2ACK: MOUSE_RESET_SUBSTATE = 27;
+pub const ExpectingGetDeviceId2Value: MOUSE_RESET_SUBSTATE = 28;
+pub const ExpectingSetSamplingRateACK: MOUSE_RESET_SUBSTATE = 29;
+pub const ExpectingSetSamplingRateValueACK: MOUSE_RESET_SUBSTATE = 30;
+pub const ExpectingEnableACK: MOUSE_RESET_SUBSTATE = 31;
+pub const ExpectingFinalResolutionACK: MOUSE_RESET_SUBSTATE = 32;
+pub const ExpectingFinalResolutionValueACK: MOUSE_RESET_SUBSTATE = 33;
+pub const ExpectingGetDeviceIdDetectACK: MOUSE_RESET_SUBSTATE = 34;
+pub const ExpectingGetDeviceIdDetectValue: MOUSE_RESET_SUBSTATE = 35;
+pub const CustomHookStateMinimum: MOUSE_RESET_SUBSTATE = 100;
+pub const CustomHookStateMaximum: MOUSE_RESET_SUBSTATE = 999;
+pub const I8042ReservedMinimum: MOUSE_RESET_SUBSTATE = 1000;
+pub const I8042Reserved1001: MOUSE_RESET_SUBSTATE = 1001;
+pub const I8042Reserved1002: MOUSE_RESET_SUBSTATE = 1002;
+pub const I8042Reserved1003: MOUSE_RESET_SUBSTATE = 1003;
+pub const I8042Reserved1004: MOUSE_RESET_SUBSTATE = 1004;
+pub const I8042Reserved1005: MOUSE_RESET_SUBSTATE = 1005;
+pub const I8042Reserved1006: MOUSE_RESET_SUBSTATE = 1006;
+pub const I8042Reserved1007: MOUSE_RESET_SUBSTATE = 1007;
+pub const I8042Reserved1008: MOUSE_RESET_SUBSTATE = 1008;
+pub const I8042Reserved1021: MOUSE_RESET_SUBSTATE = 1021;
+pub const I8042Reserved1022: MOUSE_RESET_SUBSTATE = 1022;
+pub const I8042Reserved1023: MOUSE_RESET_SUBSTATE = 1023;
+pub const I8042Reserved1024: MOUSE_RESET_SUBSTATE = 1024;
+pub const I8042Reserved1025: MOUSE_RESET_SUBSTATE = 1025;
+pub const I8042Reserved1026: MOUSE_RESET_SUBSTATE = 1026;
+pub const I8042Reserved1027: MOUSE_RESET_SUBSTATE = 1027;
+pub const I8042Reserved1028: MOUSE_RESET_SUBSTATE = 1028;
+pub const I8042Reserved1040: MOUSE_RESET_SUBSTATE = 1040;
+pub const I8042Reserved1041: MOUSE_RESET_SUBSTATE = 1041;
 pub type PMOUSE_RESET_SUBSTATE = *mut MOUSE_RESET_SUBSTATE;
 
 // TRANSMIT_STATE — Idle=0, SendingBytes. (ntdd8042.h)
-#[repr(C)]
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum TRANSMIT_STATE {
-    Idle = 0,
-    SendingBytes,
-}
-pub use TRANSMIT_STATE::*;
+// C's enum, so `int` (scan_foreign_enum burn-down): as a Rust enum any value it does
+// not list is UB for every reader, and rustc deletes the default/range checks.
+pub type TRANSMIT_STATE = i32;
+pub const Idle: TRANSMIT_STATE = 0;
+pub const SendingBytes: TRANSMIT_STATE = 1;
 pub type PTRANSMIT_STATE = *mut TRANSMIT_STATE;
 
 // KEYBOARD_SCAN_STATE — keyboard.c scancode state machine. (i8042prt internal)
-#[repr(C)]
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum KEYBOARD_SCAN_STATE {
-    Normal,
-    GotE0,
-    GotE1,
-}
-pub use KEYBOARD_SCAN_STATE::*;
+// C's enum, so `int` (scan_foreign_enum burn-down): as a Rust enum any value it does
+// not list is UB for every reader, and rustc deletes the default/range checks.
+pub type KEYBOARD_SCAN_STATE = i32;
+pub const Normal: KEYBOARD_SCAN_STATE = 0;
+pub const GotE0: KEYBOARD_SCAN_STATE = 1;
+pub const GotE1: KEYBOARD_SCAN_STATE = 2;
 pub type PKEYBOARD_SCAN_STATE = *mut KEYBOARD_SCAN_STATE;
 
 // =====================================================================
@@ -684,30 +656,30 @@ pub const STATUS_ABANDONED: NTSTATUS = 0x00000080u32 as NTSTATUS;
 // bindgen-style `_ENUM_Variant` spelling; the enums here are hand-written so
 // the plain variant is in scope via the `pub use ENUM::*` lines above. Provide
 // the prefixed spelling as aliases so those call sites resolve unchanged.
-pub const _MOUSE_STATE_MouseIdle: MOUSE_STATE = MOUSE_STATE::MouseIdle;
-pub const _MOUSE_STATE_XMovement: MOUSE_STATE = MOUSE_STATE::XMovement;
-pub const _MOUSE_STATE_YMovement: MOUSE_STATE = MOUSE_STATE::YMovement;
-pub const _MOUSE_STATE_ZMovement: MOUSE_STATE = MOUSE_STATE::ZMovement;
-pub const _MOUSE_STATE_MouseExpectingACK: MOUSE_STATE = MOUSE_STATE::MouseExpectingACK;
-pub const _MOUSE_STATE_MouseResetting: MOUSE_STATE = MOUSE_STATE::MouseResetting;
+pub const _MOUSE_STATE_MouseIdle: MOUSE_STATE = MouseIdle;
+pub const _MOUSE_STATE_XMovement: MOUSE_STATE = XMovement;
+pub const _MOUSE_STATE_YMovement: MOUSE_STATE = YMovement;
+pub const _MOUSE_STATE_ZMovement: MOUSE_STATE = ZMovement;
+pub const _MOUSE_STATE_MouseExpectingACK: MOUSE_STATE = MouseExpectingACK;
+pub const _MOUSE_STATE_MouseResetting: MOUSE_STATE = MouseResetting;
 
-pub const _MOUSE_TYPE_GenericPS2: I8042_MOUSE_TYPE = I8042_MOUSE_TYPE::GenericPS2;
-pub const _MOUSE_TYPE_Intellimouse: I8042_MOUSE_TYPE = I8042_MOUSE_TYPE::Intellimouse;
-pub const _MOUSE_TYPE_IntellimouseExplorer: I8042_MOUSE_TYPE = I8042_MOUSE_TYPE::IntellimouseExplorer;
-pub const _MOUSE_TYPE_Ps2pp: I8042_MOUSE_TYPE = I8042_MOUSE_TYPE::Ps2pp;
+pub const _MOUSE_TYPE_GenericPS2: I8042_MOUSE_TYPE = GenericPS2;
+pub const _MOUSE_TYPE_Intellimouse: I8042_MOUSE_TYPE = Intellimouse;
+pub const _MOUSE_TYPE_IntellimouseExplorer: I8042_MOUSE_TYPE = IntellimouseExplorer;
+pub const _MOUSE_TYPE_Ps2pp: I8042_MOUSE_TYPE = Ps2pp;
 
-pub const _MOUSE_TIMEOUT_STATE_Idle: TRANSMIT_STATE = TRANSMIT_STATE::Idle;
-pub const _MOUSE_TIMEOUT_STATE_SendingBytes: TRANSMIT_STATE = TRANSMIT_STATE::SendingBytes;
+pub const _MOUSE_TIMEOUT_STATE_Idle: TRANSMIT_STATE = Idle;
+pub const _MOUSE_TIMEOUT_STATE_SendingBytes: TRANSMIT_STATE = SendingBytes;
 
 // The translation also spells I8042_DEVICE_TYPE members with bindgen's
 // `_<ENUM>_<Variant>` prefix. Nothing defined those, so i8042prt.rs's
 // `_I8042_DEVICE_TYPE_Keyboard` arm bound EVERY device type and the Mouse arm
 // below it was dead — the FDO would have taken the keyboard path for a mouse.
-pub const _I8042_DEVICE_TYPE_Unknown: I8042_DEVICE_TYPE = I8042_DEVICE_TYPE::Unknown;
-pub const _I8042_DEVICE_TYPE_Keyboard: I8042_DEVICE_TYPE = I8042_DEVICE_TYPE::Keyboard;
-pub const _I8042_DEVICE_TYPE_Mouse: I8042_DEVICE_TYPE = I8042_DEVICE_TYPE::Mouse;
+pub const _I8042_DEVICE_TYPE_Unknown: I8042_DEVICE_TYPE = Unknown;
+pub const _I8042_DEVICE_TYPE_Keyboard: I8042_DEVICE_TYPE = Keyboard;
+pub const _I8042_DEVICE_TYPE_Mouse: I8042_DEVICE_TYPE = Mouse;
 pub const _I8042_DEVICE_TYPE_PhysicalDeviceObject: I8042_DEVICE_TYPE =
-    I8042_DEVICE_TYPE::PhysicalDeviceObject;
+    PhysicalDeviceObject;
 
 // ============================================================================
 // i386 size cross-check vs the C build (ground truth from szprobe against the

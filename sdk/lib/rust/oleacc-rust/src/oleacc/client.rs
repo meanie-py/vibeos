@@ -130,7 +130,7 @@ pub static WC_SCROLLBARW: [::core::ffi::c_ushort; 10] = unsafe {
     )
 };
 
-static mut edit_vtbl: win_class_vtbl = unsafe {
+static mut edit_vtbl: win_class_vtbl =
     win_class_vtbl {
         init: Some(edit_init as unsafe extern "C" fn(*mut Client) -> ()),
         get_state: Some(
@@ -149,10 +149,9 @@ static mut edit_vtbl: win_class_vtbl = unsafe {
         put_value: Some(
             edit_put_value as unsafe extern "C" fn(*mut Client, VARIANT, BSTR) -> HRESULT,
         ),
-    }
-};
+    };
 
-static mut classes: [win_class_data; 29] = unsafe {
+static mut classes: [win_class_data; 29] =
     [
         win_class_data {
             name: WC_LISTBOXW.as_ptr() as *const WCHAR,
@@ -328,8 +327,7 @@ static mut classes: [win_class_data; 29] = unsafe {
             stub: 0,
             vtbl: ::core::ptr::null::<::core::ffi::c_void>(),
         },
-    ]
-};
+    ];
 
 // #define COBJMACROS: C preprocessor flag, no Rust equivalent.
 // WINE_DEFAULT_DEBUG_CHANNEL(oleacc): debug-channel macro; diagnostics are handled by DPRINT1!/WARN!/ERR!.

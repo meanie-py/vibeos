@@ -4,14 +4,13 @@ use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
-static mut object_creation: [object_creation_info; 1] = unsafe {
+static mut object_creation: [object_creation_info; 1] =
     [object_creation_info {
         clsid: &raw const CLSID_CDirectXFile,
         pfnCreateInstance: Some(
             IDirectXFileImpl_Create as unsafe extern "C" fn(*mut IUnknown, *mut LPVOID) -> HRESULT,
         ),
-    }]
-};
+    }];
 
 
 #[repr(C)]

@@ -971,8 +971,10 @@ int main(void)
             SAY("shell tray FAIL: %s, %ld px thick\n",
                 IsWindowVisible(shell_tray) ? "collapsed" : "hidden", thick);
             fail++;
-        } else
+        } else {
+            SAY("shell tray PASS\n"); /* a ratchet item (payload.rs grade_ratchet) */
             pass++;
+        }
     }
     note_emulation();
     Sleep(5000); /* let the desktop settle before the first snapshot */

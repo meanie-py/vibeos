@@ -966,7 +966,7 @@ pub unsafe extern "C" fn SeiPatchNewImport(FirstThunk: PIMAGE_THUNK_DATA, HookAp
     SHIMENG_INFO!(b"Hooking API \"%s!%s\" for DLL \"%wZ\"\n\0".as_ptr() as *const i8, (*HookApi).LibraryName, SeiPrintFunctionName((*HookApi).FunctionName, szOrdProcFmt.as_mut_ptr()), core::ptr::addr_of_mut!((*LdrEntry).BaseDllName));
 
     Ptr = core::ptr::addr_of_mut!((*FirstThunk).u1.Function) as PVOID;
-    Size = (core::mem::size_of_val(&(*FirstThunk).u1.Function)) as _;
+    Size = (core::mem::size_of::<ULONG_PTR>()) as _;
     Status = NtProtectVirtualMemory(NtCurrentProcess(), core::ptr::addr_of_mut!(Ptr), core::ptr::addr_of_mut!(Size), PAGE_EXECUTE_READWRITE, core::ptr::addr_of_mut!(OldProtection));
 
     if !NT_SUCCESS!(Status) {
@@ -977,7 +977,7 @@ pub unsafe extern "C" fn SeiPatchNewImport(FirstThunk: PIMAGE_THUNK_DATA, HookAp
     SHIMENG_INFO!(b"changing 0x%p to 0x%p\n\0".as_ptr() as *const i8, (*FirstThunk).u1.Function, (*HookApi).ReplacementFunction);
     (*FirstThunk).u1.Function = (*HookApi).ReplacementFunction as ULONG_PTR;
 
-    Size = (core::mem::size_of_val(&(*FirstThunk).u1.Function)) as _;
+    Size = (core::mem::size_of::<ULONG_PTR>()) as _;
     Status = NtProtectVirtualMemory(NtCurrentProcess(), core::ptr::addr_of_mut!(Ptr), core::ptr::addr_of_mut!(Size), OldProtection, core::ptr::addr_of_mut!(OldProtection));
 
     if !NT_SUCCESS!(Status) {

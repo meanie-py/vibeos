@@ -649,7 +649,7 @@ unsafe extern "system" fn HubIoGetDescriptor(
             match (Type) as u32 {
                 USB_DEVICE_DESCRIPTOR_TYPE => {
                     Size = min(
-                        core::mem::size_of_val(&(*Child).m_DeviceDescriptor) as ULONG,
+                        core::mem::size_of::<_USB_DEVICE_DESCRIPTOR>() as ULONG,
                         DataLength,
                     );
                     RtlCopyMemory!(

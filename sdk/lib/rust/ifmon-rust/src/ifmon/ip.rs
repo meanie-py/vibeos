@@ -82,7 +82,7 @@ pub static RUSTCONV_C2R_WSTR_796CA9448E45: [u16; 8] = [0x0061u16, 0x0064, 0x0064
 pub static RUSTCONV_C2R_WSTR_9C8D9410BADE: [u16; 10] = [0x0061u16, 0x0064, 0x0064, 0x0072, 0x0065, 0x0073, 0x0073, 0x0065, 0x0073, 0x0000];
 pub static RUSTCONV_C2R_WSTR_C97C62500E9C: [u16; 6] = [0x0072u16, 0x0065, 0x0073, 0x0065, 0x0074, 0x0000];
 
-static mut IpAddCommands: [CMD_ENTRY; 2] = unsafe {
+static mut IpAddCommands: [CMD_ENTRY; 2] =
     [
         (_CMD_ENTRY {
             pwszCmdToken: RUSTCONV_C2R_WSTR_796CA9448E45.as_ptr() as LPCWSTR,
@@ -104,10 +104,9 @@ static mut IpAddCommands: [CMD_ENTRY; 2] = unsafe {
             dwFlags: 0 as DWORD,
             pOsVersionCheck: None,
         },
-    ]
-};
+    ];
 
-static mut IpDeleteCommands: [CMD_ENTRY; 3] = unsafe {
+static mut IpDeleteCommands: [CMD_ENTRY; 3] =
     [
         (_CMD_ENTRY {
             pwszCmdToken: RUSTCONV_C2R_WSTR_796CA9448E45.as_ptr() as LPCWSTR,
@@ -139,10 +138,9 @@ static mut IpDeleteCommands: [CMD_ENTRY; 3] = unsafe {
             dwFlags: 0 as DWORD,
             pOsVersionCheck: None,
         },
-    ]
-};
+    ];
 
-static mut IpSetCommands: [CMD_ENTRY; 2] = unsafe {
+static mut IpSetCommands: [CMD_ENTRY; 2] =
     [
         (_CMD_ENTRY {
             pwszCmdToken: RUSTCONV_C2R_WSTR_796CA9448E45.as_ptr() as LPCWSTR,
@@ -164,10 +162,9 @@ static mut IpSetCommands: [CMD_ENTRY; 2] = unsafe {
             dwFlags: 0 as DWORD,
             pOsVersionCheck: None,
         },
-    ]
-};
+    ];
 
-static mut IpShowCommands: [CMD_ENTRY; 3] = unsafe {
+static mut IpShowCommands: [CMD_ENTRY; 3] =
     [
         (_CMD_ENTRY {
             pwszCmdToken: RUSTCONV_C2R_WSTR_9C8D9410BADE.as_ptr() as LPCWSTR,
@@ -199,8 +196,7 @@ static mut IpShowCommands: [CMD_ENTRY; 3] = unsafe {
             dwFlags: 0 as DWORD,
             pOsVersionCheck: None,
         },
-    ]
-};
+    ];
 
 static mut IpGroups: [CMD_GROUP_ENTRY; 4] = [
         (_CMD_GROUP_ENTRY {
@@ -245,7 +241,7 @@ static mut IpGroups: [CMD_GROUP_ENTRY; 4] = [
         },
     ];
 
-static mut IpTopCommands: [CMD_ENTRY; 1] = unsafe {
+static mut IpTopCommands: [CMD_ENTRY; 1] =
     [(_CMD_ENTRY {
         pwszCmdToken: RUSTCONV_C2R_WSTR_C97C62500E9C.as_ptr() as LPCWSTR,
         pfnCmdHandler: Some(
@@ -255,8 +251,7 @@ static mut IpTopCommands: [CMD_ENTRY; 1] = unsafe {
         dwCmdHlpToken: IDS_HLP_IP_RESET_EX as DWORD,
         dwFlags: 0 as DWORD,
         pOsVersionCheck: None,
-    })]
-};
+    })];
 
 pub const BUFFER_SIZE: i32 = 128;
 

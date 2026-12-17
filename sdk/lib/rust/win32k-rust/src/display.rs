@@ -471,7 +471,7 @@ pub unsafe extern "system" fn UserEnumDisplayDevices(
         return STATUS_UNSUCCESSFUL;
     }
 
-    cbSize = core::mem::size_of_val(&(*pdispdev).DeviceKey) as ULONG;
+    cbSize = core::mem::size_of::<[u16; 128]>() as ULONG;
     RegQueryValue(
         hkey,
         core::ptr::addr_of_mut!((*pGraphicsDevice).szNtDeviceName) as PWCHAR,
@@ -485,12 +485,12 @@ pub unsafe extern "system" fn UserEnumDisplayDevices(
     if pustrDevice.is_null() {
         rtl_string_cb_copy_w(
             (*pdispdev).DeviceName.as_mut_ptr(),
-            core::mem::size_of_val(&(*pdispdev).DeviceName),
+            core::mem::size_of::<[u16; 32]>(),
             core::ptr::addr_of!((*pGraphicsDevice).szWinDeviceName) as PWCHAR,
         );
         rtl_string_cb_copy_w(
             (*pdispdev).DeviceString.as_mut_ptr(),
-            core::mem::size_of_val(&(*pdispdev).DeviceString),
+            core::mem::size_of::<[u16; 128]>(),
             (*pGraphicsDevice).pwszDescription,
         );
         (*pdispdev).StateFlags = (*pGraphicsDevice).StateFlags;
@@ -505,7 +505,7 @@ pub unsafe extern "system" fn UserEnumDisplayDevices(
             Status = IoGetDeviceProperty(
                 pdo as _,
                 DevicePropertyDeviceDescription,
-                core::mem::size_of_val(&(*pdispdev).DeviceString) as ULONG,
+                core::mem::size_of::<[u16; 128]>() as ULONG,
                 (*pdispdev).DeviceString.as_mut_ptr() as *mut core::ffi::c_void,
                 &mut dwLength,
             );
@@ -544,14 +544,14 @@ pub unsafe extern "system" fn UserEnumDisplayDevices(
             if NT_SUCCESS(Status) {
                 rtl_string_cb_copy_w(
                     (*pdispdev).DeviceID.as_mut_ptr(),
-                    core::mem::size_of_val(&(*pdispdev).DeviceID),
+                    core::mem::size_of::<[u16; 128]>(),
                     pHardwareId,
                 );
 
                 if !pustrDevice.is_null() {
                     rtl_string_cb_cat_w(
                         (*pdispdev).DeviceID.as_mut_ptr(),
-                        core::mem::size_of_val(&(*pdispdev).DeviceID),
+                        core::mem::size_of::<[u16; 128]>(),
                         wstr!("\\"),
                     );
 

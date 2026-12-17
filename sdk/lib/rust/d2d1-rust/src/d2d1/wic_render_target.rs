@@ -72,13 +72,12 @@ pub static mut GUID_WICPixelFormat32bppPRGBA: GUID = _GUID {
     ],
 };
 
-static mut d2d_wic_render_target_ops: d2d_device_context_ops = unsafe {
+static mut d2d_wic_render_target_ops: d2d_device_context_ops =
     d2d_device_context_ops {
         device_context_present: Some(
             d2d_wic_render_target_present as unsafe extern "C" fn(*mut IUnknown) -> HRESULT,
         ),
-    }
-};
+    };
 
 #[allow(non_upper_case_globals)]
 const WICBitmapLockWrite: DWORD = 2;

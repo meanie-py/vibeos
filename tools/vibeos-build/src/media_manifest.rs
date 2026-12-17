@@ -155,9 +155,9 @@ pub fn payload_rostests(m: &Value, a: &str) -> Result<Option<String>> {
     }
     if !hits.is_empty() {
         let arch = if a.is_empty() { "<arch>" } else { a };
-        let mut msg=format!("build-{arch} carries payload rostests ({}): the committed lists carry kmtests and testdata only, and these options stay on once a payload build sets them. Reset them (at the canonical mount, as every build runs), rebuild, then write: (cd build-{arch} && bash ../tools/canon-run.sh cmake -DENABLE_ROSTESTS=OFF -DENABLE_ROSTESTS_APITESTS=OFF .) && ./vibeos-cli build --arch {arch}",hits.iter().cloned().collect::<Vec<_>>().join(", "));
+        let mut msg=format!("build-{arch} carries payload rostests ({}): the committed lists carry kmtests and testdata only, and these options stay on once a payload build sets them. Rebuild without them, then write (a plain build turns ENABLE_ROSTESTS off, --reconcile-sticky the apitests/kmtests a payload build left on): ./vibeos-cli build --arch {arch} --reconcile-sticky && tools/build-infra media-manifest --write --arch {arch}",hits.iter().cloned().collect::<Vec<_>>().join(", "));
         if hits.contains("winetests") {
-            msg.push_str(". The winetest A/B control (boot/bootdata/CMakeLists.txt) also stages build-i386's user32_winetest.exe onto i386 livecd and amd64 syswow64 whenever that file exists, so remove build-i386/modules/rostests/winetests and rebuild i386 and amd64 too");
+            msg.push_str(". The winetest A/B control (boot/bootdata/CMakeLists.txt) also stages build-i386's user32_winetest.exe onto i386 livecd and amd64 syswow64 whenever that file exists, so for amd64 also `rm -r build-i386/modules/rostests/winetests` and run the same command for i386 first");
         }
         return Ok(Some(msg));
     }

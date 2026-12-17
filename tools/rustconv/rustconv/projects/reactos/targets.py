@@ -1494,6 +1494,9 @@ NATIVE_KERNEL_H = (
     ("aux_klib", REACTOS_ROOT / "sdk/lib/drivers/aux_klib", None),
     ("wdfdriverentry", REACTOS_ROOT / "sdk/lib/drivers/wdfdriverentry", None),
     ("dxapi", REACTOS_ROOT / "win32ss/reactx/dxapi", "dxapi.spec"),
+    # Core residue tail (2026-12-12): win32k's DirectX thunk export list (its spec forwards
+    # to win32k's Eng*; the only code is DriverEntry).
+    ("dxgthk", REACTOS_ROOT / "win32ss/reactx/dxgthk", "dxgthk.spec"),
 )
 for _name, _dir, _spec in NATIVE_KERNEL_H:
     TARGETS[_name] = Target(

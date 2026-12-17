@@ -440,8 +440,8 @@ pub use crate::crypt32::store::init_empty_store;
 // ==== end cross-TU definitions ====
 
 // ==== port macros: SDK header macros, lowered from the preprocessor's own expansion (generated -- re-run `rustconv port macros`) ====
-#[macro_export] macro_rules! GET_CERT_ENCODING_TYPE { ($p0:expr $(,)?) => { ($p0 & 0x0000ffff) }; } // gen:c2b1c03e4b47
-#[macro_export] macro_rules! GET_CMSG_ENCODING_TYPE { ($p0:expr $(,)?) => { ($p0 & 0xffff0000u32) }; } // gen:52fba6704a1b
+#[macro_export] macro_rules! GET_CERT_ENCODING_TYPE { ($p0:expr $(,)?) => { (::win32macros_rust::c_arith::c_and($p0, 0x0000ffffi32)) }; } // gen:33894cd2ad1a
+#[macro_export] macro_rules! GET_CMSG_ENCODING_TYPE { ($p0:expr $(,)?) => { (::win32macros_rust::c_arith::c_and($p0, 0xffff0000u32)) }; } // gen:b8ec3efe62f1
 #[macro_export] macro_rules! max { ($p0:expr, $p1:expr $(,)?) => { (if ((($p0 > $p1) as c_int)) as isize != 0 { $p0 } else { $p1 }) }; } // gen:29bb71d79dfd
 #[macro_export] macro_rules! min { ($p0:expr, $p1:expr $(,)?) => { (if ((($p0 < $p1) as c_int)) as isize != 0 { $p0 } else { $p1 }) }; } // gen:fb1d8a90940a
 pub const BCRYPT_ECDSA_P256_ALG_HANDLE: BCRYPT_ALG_HANDLE = 0x2e1usize as BCRYPT_ALG_HANDLE; // gen:c40904877271
@@ -552,11 +552,11 @@ pub use crate::{GET_CERT_ENCODING_TYPE, GET_CMSG_ENCODING_TYPE, max, min};
 // ==== end SDK header macros ====
 
 // ==== port macros: the module's own C macros (generated -- `rustconv port macros`) ====
-// dll/win32/crypt32/crypt32_private.h:459: #define ALIGN_DWORD_PTR(x) (((x) + sizeof(DWORD_PTR) - 1) & ~(sizeof(DWORD_PTR) - 1)) // gen:c58c304c32ce
+// dll/win32/crypt32/crypt32_private.h:459: #define ALIGN_DWORD_PTR(x) (((x) + sizeof(DWORD_PTR) - 1) & ~(sizeof(DWORD_PTR) - 1)) // gen:713f7438578c
 #[allow(unused_macros)]
 macro_rules! ALIGN_DWORD_PTR {
     ($x:expr $(,)?) => {
-        ((($x) + core::mem::size_of::<DWORD_PTR>() - 1) & !(core::mem::size_of::<DWORD_PTR>() - 1))
+        (::win32macros_rust::c_arith::c_and((::win32macros_rust::c_arith::c_sub(::win32macros_rust::c_arith::c_add(($x), core::mem::size_of::<DWORD_PTR>()), 1i32)), !(core::mem::size_of::<DWORD_PTR>() - 1)))
     };
 }
 #[allow(unused_imports)]
@@ -572,11 +572,11 @@ macro_rules! FINALMEMBERSIZE {
 }
 #[allow(unused_imports)]
 pub(crate) use FINALMEMBERSIZE;
-// dll/win32/crypt32/decode.c:116: #define GET_LEN_BYTES(b) ((b) <= 0x80 ? 1 : 1 + ((b) & 0x7f)) // gen:1713242772b5
+// dll/win32/crypt32/decode.c:116: #define GET_LEN_BYTES(b) ((b) <= 0x80 ? 1 : 1 + ((b) & 0x7f)) // gen:6b85c4aab928
 #[allow(unused_macros)]
 macro_rules! GET_LEN_BYTES {
     ($b:expr $(,)?) => {
-        (if ($b) <= 0x80 { 1 } else { 1 + (($b) & 0x7f) })
+        (::win32macros_rust::c_arith::c_promote(if ($b) <= 0x80 { 1 } else { ::win32macros_rust::c_arith::c_add(1i32, (::win32macros_rust::c_arith::c_and(($b), 0x7fi32))) }))
     };
 }
 #[allow(unused_imports)]
@@ -590,11 +590,11 @@ macro_rules! IS_INTOID {
 }
 #[allow(unused_imports)]
 pub(crate) use IS_INTOID;
-// dll/win32/crypt32/chain.c:2521: #define IS_TRUST_ERROR_SET(TrustStatus, bits) (TrustStatus)->dwErrorStatus & (bits) // gen:534e22c7653d
+// dll/win32/crypt32/chain.c:2521: #define IS_TRUST_ERROR_SET(TrustStatus, bits) (TrustStatus)->dwErrorStatus & (bits) // gen:7d7d953f7dc6
 #[allow(unused_macros)]
 macro_rules! IS_TRUST_ERROR_SET {
     ($trust_status:expr, $bits:expr $(,)?) => {
-        ((*($trust_status)).dwErrorStatus & ($bits))
+        (::win32macros_rust::c_arith::c_and((*($trust_status)).dwErrorStatus, ($bits)))
     };
 }
 #[allow(unused_imports)]

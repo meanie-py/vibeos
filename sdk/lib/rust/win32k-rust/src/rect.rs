@@ -1,6 +1,6 @@
 #![deny(unsafe_op_in_unsafe_fn)]
 
-use win32k_sys::win32k::{BOOL, RECTL};
+use win32k_sys::win32k::{BOOL, LONG, RECT, RECTL};
 
 fn empty(r: RECTL) -> bool {
     r.left >= r.right || r.top >= r.bottom
@@ -269,3 +269,36 @@ pub unsafe extern "C" fn RECTL_vInflateRect(r: *mut RECTL, dx: i32, dy: i32) {
 // ============================================================================
 // END ORIGINAL C SOURCE
 // ============================================================================
+
+// ---- rect.h FORCEINLINE helpers shared by the crate ----
+// RECT and RECTL are layout-identical ({left,top,right,bottom: LONG}) but distinct nominal
+// types in bindgen (tagRECT vs _RECTL). The C passes either to the rect.h inlines, so they
+// take any `RectLike`. One copy here; ten files used to carry their own.
+pub(crate) trait RectLike {
+    unsafe fn rl(p: *const Self) -> LONG;
+    unsafe fn rt(p: *const Self) -> LONG;
+    unsafe fn rr(p: *const Self) -> LONG;
+    unsafe fn rb(p: *const Self) -> LONG;
+    unsafe fn set(p: *mut Self, l: LONG, t: LONG, r: LONG, b: LONG);
+}
+macro_rules! impl_rectlike {
+    ($t:ty) => {
+        impl RectLike for $t {
+            #[inline(always)] unsafe fn rl(p: *const Self) -> LONG { unsafe { (*p).left } }
+            #[inline(always)] unsafe fn rt(p: *const Self) -> LONG { unsafe { (*p).top } }
+            #[inline(always)] unsafe fn rr(p: *const Self) -> LONG { unsafe { (*p).right } }
+            #[inline(always)] unsafe fn rb(p: *const Self) -> LONG { unsafe { (*p).bottom } }
+            #[inline(always)] unsafe fn set(p: *mut Self, l: LONG, t: LONG, r: LONG, b: LONG) {
+                unsafe { (*p).left = l; (*p).top = t; (*p).right = r; (*p).bottom = b; }
+            }
+        }
+    };
+}
+impl_rectlike!(RECTL);
+impl_rectlike!(RECT);
+
+/// rect.h `RECTL_vSetRect` (FORCEINLINE).
+#[inline(always)]
+pub(crate) unsafe fn RECTL_vSetRect<R: RectLike>(prcl: *mut R, left: LONG, top: LONG, right: LONG, bottom: LONG) {
+    unsafe { R::set(prcl, left, top, right, bottom) }
+}

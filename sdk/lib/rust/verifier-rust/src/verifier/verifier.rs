@@ -50,7 +50,7 @@ static mut AVrfpKernel32Thunks: [RTL_VERIFIER_THUNK_DESCRIPTOR; 2] = unsafe {
     ]
 };
 
-static mut AVrfpDllDescriptors: [RTL_VERIFIER_DLL_DESCRIPTOR; 3] = unsafe {
+static mut AVrfpDllDescriptors: [RTL_VERIFIER_DLL_DESCRIPTOR; 3] =
     [
         _RTL_VERIFIER_DLL_DESCRIPTOR {
             DllName: RUSTCONV_C2R_WSTR_80073828D8A0.as_ptr() as PWCHAR,
@@ -71,11 +71,10 @@ static mut AVrfpDllDescriptors: [RTL_VERIFIER_DLL_DESCRIPTOR; 3] = unsafe {
             DllThunks: ::core::ptr::null::<_RTL_VERIFIER_THUNK_DESCRIPTOR>()
                 as *mut _RTL_VERIFIER_THUNK_DESCRIPTOR,
         },
-    ]
-};
+    ];
 
 #[no_mangle]
-pub static mut AVrfpProvider: RTL_VERIFIER_PROVIDER_DESCRIPTOR = unsafe {
+pub static mut AVrfpProvider: RTL_VERIFIER_PROVIDER_DESCRIPTOR =
     _RTL_VERIFIER_PROVIDER_DESCRIPTOR {
         Length: ::core::mem::size_of::<RTL_VERIFIER_PROVIDER_DESCRIPTOR>() as DWORD,
         ProviderDlls: &raw const AVrfpDllDescriptors as PRTL_VERIFIER_DLL_DESCRIPTOR,
@@ -94,8 +93,7 @@ pub static mut AVrfpProvider: RTL_VERIFIER_PROVIDER_DESCRIPTOR = unsafe {
         ProviderNtdllHeapFreeCallback: Some(
             AVrfpNtdllHeapFreeCallback,
         ),
-    }
-};
+    };
 
 // C's `#define PROVIDER_PREFIX "RVRF"` (the `#if 0` arm is "AVRF") is pasted next to other
 // literals, so it stays a literal-producing macro: a `const` cannot go into `concat!`.

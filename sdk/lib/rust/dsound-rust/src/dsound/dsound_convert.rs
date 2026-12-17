@@ -4,7 +4,7 @@ use core::ffi::c_void;
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
 #[no_mangle]
-pub static mut convertbpp: [[bitsconvertfunc; 4]; 5] = unsafe {
+pub static mut convertbpp: [[bitsconvertfunc; 4]; 5] =
     [
         [
             Some(
@@ -256,8 +256,7 @@ pub static mut convertbpp: [[bitsconvertfunc; 4]; 5] = unsafe {
                     ) -> (),
             ),
         ],
-    ]
-};
+    ];
 
 #[no_mangle]
 pub static mut mixfunctions: [mixfunc; 4] = unsafe {

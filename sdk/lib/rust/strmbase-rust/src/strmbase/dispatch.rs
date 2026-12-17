@@ -8,7 +8,7 @@ static mut control_typelib: *mut ITypeLib = ::core::ptr::null::<ITypeLib>() as *
 static mut control_typeinfo: [*mut ITypeInfo; 6] =
     [::core::ptr::null::<ITypeInfo>() as *mut ITypeInfo; 6];
 
-static mut control_tid_id: [*const IID; 6] = unsafe {
+static mut control_tid_id: [*const IID; 6] =
     [
         &raw const IID_IBasicAudio,
         &raw const IID_IBasicVideo,
@@ -16,8 +16,7 @@ static mut control_tid_id: [*const IID; 6] = unsafe {
         &raw const IID_IMediaEvent,
         &raw const IID_IMediaPosition,
         &raw const IID_IVideoWindow,
-    ]
-};
+    ];
 
 // WINE_DEFAULT_DEBUG_CHANNEL(quartz): token-paste macro that defines the
 // debug channel `__wine_dbch_quartz`; the crate's debug infrastructure supplies it.

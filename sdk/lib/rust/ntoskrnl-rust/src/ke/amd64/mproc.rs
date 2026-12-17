@@ -273,11 +273,11 @@ mod smp_impl {
             (*processor_state).SpecialRegisters.Gdtr.Base =
                 core::ptr::addr_of_mut!((*ap_info).Gdt) as PVOID;
             (*processor_state).SpecialRegisters.Gdtr.Limit =
-                (core::mem::size_of_val(&(*ap_info).Gdt) - 1) as u16;
+                (core::mem::size_of::<[ntkrnl_sys::ddk::_KGDTENTRY64; 128]>() - 1) as u16;
             (*processor_state).SpecialRegisters.Idtr.Base =
                 core::ptr::addr_of_mut!((*ap_info).Idt) as PVOID;
             (*processor_state).SpecialRegisters.Idtr.Limit =
-                (core::mem::size_of_val(&(*ap_info).Idt) - 1) as u16;
+                (core::mem::size_of::<[ntkrnl_sys::ddk::_KIDTENTRY64; 256]>() - 1) as u16;
 
             (*processor_state).SpecialRegisters.Tr = KGDT64_SYS_TSS;
             (*processor_state).SpecialRegisters.Ldtr = 0;

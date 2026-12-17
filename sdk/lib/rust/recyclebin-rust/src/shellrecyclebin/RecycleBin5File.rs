@@ -623,7 +623,7 @@ pub unsafe fn RecycleBin5File_ctor_body(this: *mut RecycleBin5File) -> () {
     (*this).m_ref = 1;
     (*this).m_recycleBin = core::ptr::null_mut();
     (*this).m_FullName = core::ptr::null_mut();
-    let size = core::mem::size_of_val(&(*this).m_deletedFile);
+    let size = core::mem::size_of::<_DELETED_FILE_RECORD>();
     ZeroMemory((&raw mut (*this).m_deletedFile) as *mut _, size);
 }
 

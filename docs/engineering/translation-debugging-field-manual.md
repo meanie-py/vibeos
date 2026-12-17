@@ -1010,6 +1010,13 @@ float pointers, float struct fields. Fixes:
 ### i386 symbol lookup and asm aliasing
 - **Three decoration schemes**: cdecl `_name`, stdcall `_name@N`, fastcall `@name@N`. A grep
   for the bare name finds nothing; try all four forms or use `qemu/sym2addr.sh`.
+- **`#[export_name = "\u{1}_f@8"]` vanishes from optimized builds.** LLVM's `\x01` prefix
+  (emit the name verbatim) is the obvious way to give an i386 stdcall export clang's exact
+  spelling, and it works at opt-level 0; from O1 rustc internalizes the definition and drops
+  it. framedyn's i386 link found none of its seven stdcall C++ exports. Keep Rust's own
+  decorated name and alias clang's onto it: `global_asm!(".globl \"X\"", ".set \"X\", _f@12")`
+  (rustconv `cpp_exports`, bebc1e927e4). `#[link_name = "\u{1}…"]` on an IMPORT is fine (an
+  undefined reference is never internalized). Guard: lint rule `export_name_prefix`, gated at zero.
 - **`extern "fastcall"` is i386-only** — cfg-split every fastcall block and every
   `#[no_mangle] extern "fastcall"` export (`@Name@N` is load-bearing for the cohab link); one
   private `_impl` + two thin cfg'd wrappers avoids duplicating bodies.
@@ -1626,6 +1633,9 @@ One of the two "declarations" need not be an `extern` block: a `use ntkrnl_sys::
 ### A kernel object initialized in a `MaybeUninit`, then moved out with `assume_init()`
 **Symptom:** 0x109 (or a garbage-thread unwait) the first time an event is SIGNALED, not waited on. The waitdep check names a user-mode-looking "thread" and `[KX-UNWAIT]` shows the event's wait list pointing at a self-linked entry a few bytes away. **Cause:** `KeInitializeEvent(Event.as_mut_ptr(), ..); let Event = Event.assume_init();` copies the object. An initialized KEVENT's empty wait list points at ITSELF (as do list heads, KTIMER, KMUTANT, KSEMAPHORE, ERESOURCE); the copy's list still points at the old slot, so it looks non-empty and `KeSetEvent` unwaits whatever bytes are there. `IoShutdownSystem` did this (mountmgr's completion bugchecked at the end of every install); pcix's capabilities query had the same code and never fired (optimizer-dependent). The move also hides in a constructor: `fn new_request() -> Req { let mut r = ..; KeInitializeEvent(&mut r.done, ..); r }` (NtCancelIoFileEx: 0x109 on i386, 0xA on amd64). **Fix:** declare the object (`let mut E: KEVENT = zeroed();`), initialize in place at its final address, pass `&mut E` from then on. Guard: lint rule `init_then_move` (`tools/vibeos-lint/src/rules/init_then_move.rs`) gates both shapes.
 
+### A C enum read from caller-supplied memory, typed as a Rust enum: rustc deletes the `default:`
+**Symptom:** a handle API's invalid-handle path never runs; a garbage handle is treated as one of the valid kinds (closes or frees whatever its fields point at) instead of failing with ERROR_INVALID_HANDLE. Seen statically as an `unreachable pattern` on the `_ =>` arm. **Cause:** kernel32's `FindClose` switches on `FindDataHandle->Type`, read from the caller's handle, and C's `default:` catches garbage. The translation declared `_FIND_DATA_TYPE` a fieldless `#[repr(C)] enum` (`FindFile = 1, FindStream = 2`); loading any other value into it is undefined behaviour, so rustc treats the match as exhaustive and drops `_`. The same applies to the `Type != FindFile` handle checks in FindNextFileW/FindNextStreamW. **Fix:** a C enum whose value comes from memory Rust does not control (a handle, a file, a packet, a caller's struct) is the C type, `int`, with the enumerators as consts (`pub type FIND_DATA_TYPE = c_int; pub const FindFile: FIND_DATA_TYPE = 1;`); same layout, and the `default:` survives. A Rust enum is right only for values Rust itself writes. conutils had the same shape with a GUARD instead of an arm: `ConStreamInit`/`ConStreamSetMode` take `Mode` from C console apps and validated it with `(Mode as i32) > UTF8Text as i32`, which rustc proves false for the enum and deletes. A single-variant placeholder enum on an export is the extreme case (vf-rust's `VF_FAILURE_CLASS`: every value but 0 a C driver passes is UB). **Witness:** `scan_bind_all_matches` reports the `_` arm as unreachable (2026-12-13); a deleted comparison leaves no warning. **Guard:** lint rule `foreign_enum` reports a fieldless enum that is an `extern fn` definition's parameter, an import's result or out-pointer, a `#[repr(C)]` field, or a transmute/pointer-cast target (baseline-ratcheted; the baselined rest are Rust-produced values whose enums include 0, so zeroed allocations are valid too).
+
 ### `return &p->field` over a NULL `p`: C does arithmetic, Rust has UB, LLVM deletes the NULL exits
 **Symptom:** access violation at address 0 inside an inlined list walk whose C source checks for NULL (riched20 i386, `editor_ensure_visible+0x23`, every test process at WM_SETTEXT); the disassembly loop (`mov 0x4(%edi),%edi; cmpl $0x5,(%edi); jne`) has no NULL test. **Cause:** `row_from_cursor` is `item = ME_FindItemBack(..); return &item->member.row;`. In C, NULL is fine (a near-NULL pointer the caller dereferences only once rows exist); Rust `addr_of_mut!((*item).member.row)` on NULL is UB, so LLVM takes `item` as non-null and the inlined `ME_FindItemBack`'s `while (di != NULL)` exit is deleted. **Fix:** `if item.is_null() { return null_mut(); }` before forming the place — same rule as the null-place `offsetof` spelling under `CONTAINING_RECORD`: a field projection is never "just an address" in Rust. Guard: lint rule `place_over_nullable` (`rules/place_over_nullable.rs`) gates `p = f(..); return place-of((*p).f)`; allocators/constructors skipped (the C writes through those unchecked too).
 
@@ -1831,6 +1841,41 @@ left, 0 applied).
   (`--expand-goto-macros`, with C's `#x` stringizing: imm32 `CHECK_IME_FN`, opengl32
   `DRV_LOAD`), and `port macros` never ports one. A TU that already has output keeps its banked
   question, so cmd/imm32/opengl32/mmc_new re-buys still see the macro and need the hand port.
+
+### A ported macro computes in its argument's narrow type: C's integer promotion is lost
+**Symptom:** a macro's every expansion fails with `cannot multiply u8 by c_int` / E0308
+(mcicda's `FRAME_OF_ADDR(a) ((a)[1] * CDFRAMES_PERMIN + ...)` over a `UCHAR[4]`: 140 of
+148 errors), or, worse, nothing fails: `u8 * u8`, `b << 8` on a byte and `(u16)a - (u16)b < 0`
+compile in Rust, compute in 8/16 bits and wrap (overflow-checks are off), where C promotes
+every operand narrower than `int` and then converts mixed operands to one common type
+(`-1 < 1u` is false).
+**Cause:** a `macro_rules!` parameter is an untyped `$x:expr`, so the port cannot spell the
+promotion with `as`: the operand's type is each CALLER's. The model was told to widen and
+could not know to what; sdk_macros.py's typed `_emit` promotes only operands whose C type the
+expansion names.
+**Fix (mechanized):** both lowerings end in `c_promotion.py`, which rewrites every operator
+with a parameter-derived, narrow-cast or already-converted operand into win32macros-rust
+`c_arith` (`c_mul(a, b)` is C's `a * b` for whatever types arrive; wrapping, `bool`
+comparisons). It runs at render, so a banked reply gets it on replay for $0, and
+`rustconv port macros-rerender [crate..]` applies it to blocks already in the tree. Pinned
+against the host C compiler in `c_arith.rs`'s tests and `tests/test_c_promotion.py`.
+- **Not in `const` context**: trait methods are not const on stable (E0015). A macro used in a
+  `const`/`static` initializer is hand-ported above the block with the promotion spelled out
+  (`as c_int` per operand), as mcicda's FRAME_OF_* and atapi's NUM_TO_BITMAP were.
+- **A C-typed result lands where Rust wants one type**: the rewrite adds C's implicit
+  conversion (`as _` on an assignment, typed `let`, call argument or struct field; `as usize`
+  on an index), restores a whole-body C cast the port dropped as redundant (jscript's GET_ARG
+  `(WORD)(..)`), spells a literal operand in C's type (`0x7fi32`: left unsuffixed, integer
+  fallback also turned the CALLER's `== 0` into `u32 == i32`), and gives both arms of a
+  ternary port one type by wrapping the `if` in `c_promote(..)` (crypt32's GET_LEN_BYTES
+  `{ 1 } else { c_add(..) }`: without it rustc checks the literal arm against the CALLER's
+  `BYTE` and reports E0308 inside the macro, where no call-site cast reaches). A caller that
+  stores the result in a narrower variable then gets E0308 at the CALL site, which
+  `crate-repair`'s `truncating_numeric_cast` fixes with the `as` C applied silently (ucx01000,
+  eventvwr, rapps, crypt32, wintrust in the 2026-12-12 sweep).
+- **Not covered:** a typed operand of a call or local the model wrote (`foo(x) + 1` with a
+  `u8` return), and a `!` that may be C's `!` (rewritten as `~` only where the C body has `~`
+  and no `!`).
 
 ### A UNICODE module inherits the ANSI TCHAR family from the `-sys` glob
 **Symptom:** every `LPTSTR`/`LPCTSTR`/`TCHAR` in a `set_module_type(<m> win32dll UNICODE)`
@@ -2984,14 +3029,17 @@ Finally, **check whether the truncation ships before ranking it:** cmlib's `cmin
 
 ### Setup's tables still name a driver the tree pruned, or never copy one it ships
 Only the install path reads `txtsetup.sif`'s copy and display tables; the livecd boots from an image laid down at build time, so drift is invisible to every other gate.
-- **A NO_CAB driver with no `[SourceDisksFiles]` row** is on the CD and nowhere on the installed disk: `usbxhci` is boot-start in hivesys.inf so the installed disk's first boot stopped at FreeLdr's "Cannot load boot driver" (waits for a key); `fltmgr` had the same gap.
+- **A NO_CAB driver with no `[SourceDisksFiles]` row** is on the CD and nowhere on the installed disk: `usbxhci` is boot-start in hivesys.inf so the installed disk's first boot stopped at FreeLdr's "Cannot load boot driver" (waits for a key); `fltmgr` had the same gap. **A service registered by a driver's own `add_registry_inf` fragment, not hivesys.inf, is the same gap one step removed:** `ucx01000` (Start=0, from the USB3 merge) had no row, so every amd64-bios install's first boot sat at the box (UEFI's FreeLdr drops the driver without asking, which is why the UEFI install kept passing). The guard missed it twice: it read only the source hivesys.inf, and the build's merged `build-*/boot/bootdata/registry.inf` is **UTF-16 with a BOM**, so a latin-1 read matches nothing.
 - **A `[Display]` row naming a pruned miniport:** rows named `vga`/`VgaSave` after the VGA miniports were dropped, so setup stopped at "failed to update display registry settings" (`ProcessDisplayRegistry` opens `Services\<service>`). They now name `arm64vid` with a `Device0` key for the mode.
 - **Boot-driver rows (media `x`) for drivers the CD no longer carries** (sacdrv, isapnp, floppy): setupldr's message box.
 - **An INF installing a pruned or never-copied driver as boot-start.** GUI setup's PnP pass runs after text setup: machine.inf installed `isapnp` for QEMU's PIIX3 ISA bridge and hdc.inf `atapi` for the IDE channels; the disk booted once then stopped at "Cannot load boot driver".
-Guard: `tests/qemu/test_install.py` checks all of these before booting (`_uninstalled_service_images` covers hivesys.inf and StartType=0 services in INFs, `_missing_display_services`, `_missing_boot_drivers`).
+Guard: `tests/qemu/test_install.py` checks all of these before booting (`_uninstalled_service_images` covers hivesys.inf, the build's registry.inf and StartType=0 services in INFs, `_missing_display_services`, `_missing_boot_drivers`).
 
 ### `ExitWindowsEx` returns TRUE and nothing shuts down
 A Win32 shutdown/reboot/logoff passes four hops and each failed silently. **user32 → CSR** `UserpExitWindowsEx`. **winsrv** `SrvExitWindowsEx` asks win32k with `NtUserSetInformationThread(UserThreadInitiateShutdown)`; winsrv had hand-copied `USERTHREADINFOCLASS` as 0..3 (header: 5/6/7/9), so win32k returned STATUS_NOT_IMPLEMENTED and `ExitWindowsEx` failed with error 1. **win32k** answers a non-winlogon caller by posting `WM_LOGONNOTIFY`/`LN_LOGOFF` to `hwndSAS` and returning STATUS_PENDING, so the caller sees success **whether or not a window exists**. **winlogon:** this fork's fast path never called `InitializeSAS` and ended in a bare wait with no message loop, so `hwndSAS` was NULL and the post went nowhere (GUI setup's reboot and every Win32-started shutdown ended there). Fixed: the fast path creates the SAS window and pumps it (skips only the screensaver notification). The `[WINSRV]`, `[WINLOGON] LN_LOGOFF` and `HandleShutdown` lines show which hop a request reached.
+
+### A reboot hangs after `PopShutdownSystem` with nothing more on serial
+Two causes look the same from the log, and the kernel now tells them apart: `PopSetSystemPowerStateTraverse` prints `[PO] SET_POWER(S5) -> <instance>` before each device's synchronous IRP. **The last line names a device:** that driver never completed its SET_POWER. **The walk finished (the last line is simply the tree's last devnode, `Root\sysfb\0000` on x86) and the machine still sits there:** the reset itself did nothing. The x86 HAL's `HalpReboot` reset only through the 8042 (0xFE to port 0x64), as the C does, so a machine with no keyboard controller halted forever: a guest with `-machine i8042=off` (`install-smoke --input xhci`, the USB-only board's layout) never rebooted after text setup, while the same disk with PS/2 rebooted in 153 s. It now falls back to the chipset reset register 0xCF9 (0x02, then 0x06) and then a triple fault. usbport's `USBPORT_SystemPowerState: UNIMPLEMENTED` just before the stop is noise: that handler passes the IRP down.
 
 ### A key the INF plainly declares is missing from the livecd hive
 **Symptom:** a service or DLL fails on one arch only with "not found" errors for a key `boot/bootdata/*.inf` clearly adds (amd64: localspl `_OpenEnvironment` failed 1805 `ERROR_INVALID_ENVIRONMENT`, `DllMain` returned FALSE, spooler never started). **Cause:** the key lives in an arch-decorated section such as `[AddReg.NTamd64]`; setup applies `AddReg` then `AddReg.NT<INF_ARCH>` (`base/setup/lib/registry.c`), but mkhive (builds the livecd hives) read only undecorated sections. **Fix:** mkhive takes `-a:<arch>`, passed by `create_registry_hives` (`x86`/`amd64`/`arm64`). Check a key directly: `grep -c "Windows x64" build-amd64/boot/bootdata/system` (key names are stored as ASCII).
@@ -3011,7 +3059,7 @@ Check the CASE of the first component first. The registry root is inserted into 
 **Upstream cause: an incomplete bindgen island `[§9.112]`.** A constant missing from the island is exactly the one a dispatcher matches on; completeness is a correctness property. Prophylactic: allowlist the header that *owns* any constant a `switch` dispatches on and run `python -m rustconv.profile_derive <module> --emit report`. Constants living only in a *secondary* `-sys` island need an explicit `use` (rtl8139's `CmResourceTypePort` is in `hal_bindgen_*.rs`); allowlisting the header does nothing. **A partial allowlist is the same bug:** msvcrt-sys carried 13 of errno.h's 39 codes and 9 of `msvcrt_set_errno`'s 18 targets were missing, including `EDEADLK` (36 in msvcrt, **35 in glibc**) and `ENOTEMPTY` (41 vs 39). Allowlist a header's whole family, not this wave's names.
 
 How a name goes missing (each ends in a binding):
-- **A C case label that ORs constants is ONE value; as a Rust pattern it is TWO.** treeview.c `case TVGN_CARET|TVSI_NOSINGLEEXPAND:` means 0x8009; translated verbatim it is an or-pattern matching 0x0009 or 0x8000. Fix: a guard `x if x == TVGN_CARET | TVSI_NOSINGLEEXPAND =>`. Gated by lint rule `case_bitor_pattern` and rustconv body checks (refused at translation). **Mirror:** C's `case (A | B):` is ONE value; the model keeps the parentheses and `|` is alternation (wined3d GLSL `sincos` `(WRITEMASK_0 | WRITEMASK_1)` meaning `.xy`; rustc flagged it only because earlier arms made it unreachable). `port integrate` (`_or_case_values`) turns a parenthesised label into a value guard.
+- **A C case label that ORs constants is ONE value; as a Rust pattern it is TWO.** treeview.c `case TVGN_CARET|TVSI_NOSINGLEEXPAND:` means 0x8009; translated verbatim it is an or-pattern matching 0x0009 or 0x8000. Fix: a guard `x if x == TVGN_CARET | TVSI_NOSINGLEEXPAND =>`. Gated by lint rule `case_bitor_pattern` and rustconv body checks (refused at translation). **Mirror:** C's `case (A | B):` is ONE value; the model keeps the parentheses and `|` is alternation (wined3d GLSL `sincos` `(WRITEMASK_0 | WRITEMASK_1)` meaning `.xy`; rustc flagged it only because earlier arms made it unreachable). `port integrate` (`_or_case_values`) turns a parenthesised label into a value guard. uxtheme's `draw_diag_edge` shipped 17 of them across two switches (`(BF_RIGHT | BF_LEFT)` = 4 or 1, not 5): diagonal edges with combined flags fell to `_ => {}` and drew no endpoints or fill. rustc warned only on the 14 alternatives that repeated an earlier arm, under a crate-wide allow, and `case_bitor_pattern`'s C-label cross-check read only unparenthesized arms (`A | B =>`), so it missed every one. It now also reports any arm alternative that is a bare parenthesized `|`-group, by shape alone (Rust never needs those parentheses). Fix: `const RIGHT_LEFT: UINT = BF_RIGHT | BF_LEFT;` and match the name. Found by `scan_bind_all_matches` (2026-12-13).
 - **An EMPTY catch-all inside a goto-elimination loop is an infinite spin.** C `switch`es with no `default:` become `'work: loop { match .. }` with `goto Exit`/`break` as `break 'work`; a `_ => {}` arm reaches the END of the loop body and re-matches the UNCHANGED scrutinee. classpnp `ClasspAccessAlignmentProperty` shipped this (arm64 emitted a literal `b .`: silent hang, no bugcheck, no serial). **Whenever the C switch has no `default:`, the Rust catch-all must be `_ => { break 'label; }`.** `scan_ud2`'s successor (lint rule `ud2`, tools/vibeos-lint/src/binary/ud2.rs) catches it post-link on arm64; a source scanner cannot (other arches merge the block). It stayed hidden because classpnp.sys is not in arm64's default target set.
 - **An enumerator exposed only as a prefixed name** (pciidex `BusQueryDeviceID =>` vs island `BUS_QUERY_ID_TYPE_BusQueryDeviceID` answered every PnP ID query with the device ID); `port resolve` now aliases bare enumerator names a pattern uses. **A C ENUM MEMBER is the likeliest to slip past:** bindgen prefixes each member with the enum's name, so fmifs `CALLBACKCOMMAND { PROGRESS, …, DONE }` is `CALLBACKCOMMAND_PROGRESS`/`_DONE` and shell32 `dialogs/drive.cpp`'s format callback was written against the bare spellings: `PROGRESS =>` as the FIRST arm ran for every command including `DONE` (reading a `PBOOLEAN` through a `PDWORD`; no completion box, no label, `Result` never set, every format `SHFMT_ERROR`). Only the later or-pattern arm failed, with E0408 ("variable is not bound in all patterns"), which reads as a syntax complaint. **Do not repair by transcribing ordinals from C declaration order** (`DONE` is 11, `DONEWITHSTRUCTURE` 1); take names from the island.
 - **A constant whose macro body is an EXPRESSION may not reach the island:** commctrl.h:137 `#define NM_CUSTOMDRAW (NM_FIRST-12)`; bindgen emitted `NM_FIRST` and not `NM_CUSTOMDRAW`, so desk's `NM_CUSTOMDRAW =>` bound every notification and seven arms below were dead. The header WAS allowlisted: allowlisting is necessary, not sufficient. `profile_derive` warns `SWITCH_CONST_EXPRESSION: <name> is a macro EXPRESSION; bindgen may not fold it`: treat it as a TODO with a verification step (grep the generated island for every flagged name). Define a missing one in the prelude **from the header's own macro** (`NM_FIRST.wrapping_sub(12)`), not as a pasted `0xFFFFFFF4`.
@@ -3420,6 +3468,23 @@ c2rust-transpile)` shows `libLLVM-14.so.1` vs our clang 19.1.7) is not needed fo
 
 The model does not only get things wrong — it omits them. Every entry here compiles.
 
+### A Rust format string in a wine debug macro prints braces and misreads every later argument
+
+**Symptom.** A trace line reads `iface {:p}, index {}.` literally, or prints garbage /
+faults in `vsnprintf` once a `%s` downstream picks up the wrong vararg. 42 sites were
+restored across ~30 crates (msxml3, dwrite, bcrypt, scrrun, evr, msi, d3dcompiler, ...).
+
+**Cause.** `__wine_dprintf!` hands its literal to the C printf with a NUL appended; the
+model wrote Rust's `{:p}`/`{}`/`{:#x}` where the C has `%p`/`%d`/`%#lx`. The arguments are
+still passed as varargs, so nothing fails to compile. Crates whose own TRACE is
+Rust-format-backed (ole32, oleaut32, explorer, win32k) are correct with `{}` — the class
+is only the printf-backed path.
+
+**Fix.** Restore the C twin's format verbatim (and its macro: msi's MsiBeginTransactionW is
+a `FIXME`, not a `TRACE`). The literal arm of `__wine_dprintf!` now carries
+`const _: () = ::core::assert!(!__fmt_is_rust_style($fmt), ..)` (one guard, landed by
+iedlls in 364 and by this lane in parallel), so the class is a compile error. It must be a `const _` ITEM — see "`cargo check` skips inline `const {}` blocks".
+
 ### A dropped call made a whole boot screen dead code (and a ULONG row step hid behind it)
 **Symptom:** no boot logo or progress bar on any arch; the bitmaps, `DisplayBootBitmap` and the
 rotating bar all existed in inbv-rust. **Cause:** `ExpInitializeExecutive`'s translation dropped
@@ -3610,6 +3675,126 @@ used by lookup, create and rename. Graded by modrun suite `samsrv`, whose probe 
 with no spare slot. **Generalize:** in any `*srv` RPC server, grep for `->Buffer` of an
 RPC-received string passed as a `PCWSTR`.
 
+### A counted kernel name can be shorter than its four-byte tag
+
+For a trusted, stable kernel UNICODE_STRING, check the descriptor before
+reading its fields. Pass Buffer, Length and MaximumLength in bytes to
+`kernel_safety::UnicodeParts`. Justify initialized storage, residency and
+absence of writers before the unsafe `with_units` call. Return owned results
+from the callback before releasing a lock or entering other code. Never use
+a null check or a user probe as a substitute for these guarantees.
+
+See `ob-rust/src/oblife.rs` at `ObCreateObjectType`. A single UTF-16 unit
+cannot supply an ULONG load. An ANSI conversion may allocate only Length + 1
+bytes. Form the tag in a local array and copy only the counted prefix.
+RtlCopyUnicodeString writes a whole WCHAR when any capacity remains, so give
+the destination a whole-unit capacity. The tests and contract are in
+[kernel safety design](kernel-safety-design.md).
+
+### A lookup or callout replaces the object or storage you were using
+
+A directory lookup can release the previous lookup context's object.
+In ob-rust, use `OBJECTS.acquire` while that hold is live to keep a nested
+link alive across lookups. Use `OBJECTS.adopt` for the count already
+returned by a successful handle lookup. Moving the guard moves the
+release obligation. Keep it through the last use and drop it outside
+locks that the delete procedure may reacquire. A raw pointer copied from
+`as_ptr()` does not extend the hold.
+
+For a stable kernel name needed beyond the initial read, use
+`NAMES.capture` and read the private copy via `units()`. Transfer with
+`into_parts()` only after the object header accepts the allocation.
+Failure before that point frees the tagged buffer automatically.
+Use the existing fault-tolerant capture path for user input. Lookaside
+storage and paths that parse callbacks can replace have different
+ownership rules.
+
+### Several exits free the same temporary pool buffer
+
+For one private initialized value, bind the original pool kind, tag and
+allocator pair and use `TaggedPool::try_boxed`. Verify the IRQL on every
+exit. In `ObOpenObjectByName`, the QoS and access-state fields can point
+into the buffer itself. Take their addresses after boxing, keep the
+contents in place, and finish foreign cleanup while the box is live.
+Restore any pointers lent to the caller before releasing their targets.
+The box frees its own allocation. Nested captures and lookup contexts
+still need their matching release operations.
+
+### A spin lock protects a pointer to pageable storage
+
+Check every allocation reachable from the locked data. In
+`ob-rust/src/inherit_list.rs`, the static slots were resident but the
+array read by `allows` came from paged pool. The lock raises IRQL to
+DISPATCH_LEVEL before that read. Keep the array resident or move the
+read outside the lock with a separate lifetime guarantee.
+
+Use `SpinLock::with` with the native `RunToken::acquire` adapter for an
+ordinary private spin lock. Move a removed item out of the callback and
+run potentially blocking cleanup after the original IRQL is restored.
+The [IRQL contract](kernel-safety-design.md#scoped-spin-locks-and-irql)
+also applies to implicit drops in the callback.
+
+For a lock owned by NT, use the matching
+[native scope](kernel-safety-design.md#native-lock-scopes) on `RunToken`.
+Push locks and executive resources include the critical region. Remove
+the matching manual enter and leave together. Handle a failed resource
+acquisition outside the callback. For a queued spin lock, keep the same
+in-stack node through release. Moving a filled handle into a returned
+guard can leave another CPU pointing at its former address. Use
+`with_queued_spin_lock` to keep the node in place for the whole call.
+
+A callback can return the allocation to pool before the submitting call
+returns. Snapshot work item fields before invoking a routine, including
+fields used only on error paths. For a single-shot timer, a false cancel
+result can mean expiry won but its DPC has yet to start. Leave the packet
+with that delivery. Queue depth excludes running routines. For multiple
+overlapping deliveries, reserve before insertion and join every accepted
+delivery before freeing shared state. See the
+[callback pilots](kernel-safety-design.md#deferred-ownership).
+
+Keep one atomic representation for every access to a shared counter,
+including barrier helpers. Use a single conditional reservation when
+the result governs admission. For local clock counters, obtain the PRCB
+inside `with_current_cpu`, copy the fields, then write foreign outputs
+after the mask is restored. Other CPUs can still access that memory.
+See [local CPU state](kernel-safety-design.md#interlocked-accounting-and-local-cpu-state).
+
+Use [`PushLock<T>` and `FastList<Role>`](kernel-safety-design.md#private-job-membership-and-saved-properties)
+when the module controls all accesses. Require Sync as well as Send
+for shared readers. Keep an intrusive head at a permanent address
+outside any value that a writer can replace. Capture variable-size
+values before acquiring the lock, lend the bytes only during the
+read, and release detached storage after the write scope.
+
+If a one-second I/O timer registers successfully but never ticks, check
+the function pointer passed to `KeInitializeDpc`. A local empty
+`IopTimerDispatch` once shadowed the real routine in another Rust module.
+Use the qualified function with the DDK callback type. The `IoTimer`
+kmtest verifies delivery and stop. Keep the device slot, link and enabled
+count under the same [queue lock](kernel-safety-design.md#spin-locked-lists-and-io-timers).
+Re-registering an attached timer must never insert its link a second time.
+
+Initialize a stack KEVENT at its pinned address. A successful submission
+can finish inline. Keep an issuer count through the last submission and
+join outstanding callbacks before returning, even on errors. Use
+[`with_reports`](kernel-safety-design.md#dispatcher-waits-and-stack-storage)
+for independent workers and `page_io` for a private locked paging MDL.
+A mapping flag alone cannot tell you who owns an unmap.
+
+Never turn an I/O port number into a Rust allocation or borrow user
+memory after a probe. Use integer offsets for ports and a volatile access
+for mapped device registers. For small syscall buffers, protect the copy
+itself and decode only a complete private copy. See
+[UART and caller buffers](kernel-safety-design.md#uart-registers-and-caller-buffers).
+
+For a cancellable intrusive IRP queue, prove three things separately.
+Under the queue lock, decide who can unlink and clear both attachment
+pointers. The cancel-slot exchange determines who can complete. Timer
+cancellation determines who can free the packet. A cancel callback must
+release the system cancel lock before taking the private lock. Remove
+each deferred link before completion can reuse the overlay or free the
+IRP. See [IRP ownership](kernel-safety-design.md#intrusive-membership-and-irp-ownership).
+
 ### A driver's `ERR`/`WARN` stripped before translation, so its error paths fail in silence
 **Symptom:** a driver fails with no message: on arm64 every AHCI port's `START` returned
 `0xC000009A` and the serial log said nothing; atapi's `AtaPortTimeout` printed nothing and the
@@ -3664,6 +3849,23 @@ Wine 11 wrapped every FreeType body in dwrite's `freetype.c` in `#ifdef SONAME_L
 fallbacks without a warning (glyph advances/bboxes zero; dwrite.dll 5.3 MB -> 2.3 MB). After a
 sync grep the new files for `#if.*\(HAVE_\|SONAME_\)` and compare the DLL's size with the one
 before.
+
+### A hand-ported Wine resync takes Wine's side of an `#ifdef __REACTOS__`
+**Symptom:** a control behaviour ReactOS fixed comes back after a Wine resync was ported into
+the Rust: `SetWindowLong(GWL_STYLE, ES_RIGHT)` on an edit no longer realigned it. **Cause:** porting
+a Wine sync diff by reading Wine's code invites taking the `#else` arm. user32 edit.rs's 11.11
+port (c0302a551d8) kept Wine's `style_change_mask` and lost 19b19ec3056's ES_LEFT/RIGHT/CENTER.
+**Fix/guard:** after porting a resync, list every `#if.*__REACTOS__` in the CURRENT C and check
+that the Rust takes the ReactOS side (and lacks `#ifndef __REACTOS__` code); 151 blocks over seven
+user32 files took three read-only agents about two minutes each, and found this one. That check
+cannot see the opposite case: a ReactOS block the SYNC DELETED, leaving Wine's code with no `#ifdef`
+behind. 39fee16a692 replaced listbox/edit's first-message fnid block with Wine's
+`NtUserSetWindowFNID` at creation, and the Rust kept the old block (research found it). So also
+diff `#if.*__REACTOS__` counts before and after the sync (edit: 43 -> 35) and read every one that
+disappeared. Also cite
+each upstream SHA you port in the commit or a comment: `tools/flipped_upstream_drift.py` marks a
+cited commit `(cited)` in the queue (a hand port never moves its port point). It marks, never
+drops: c0302a551d8 cited 39fee16a692 while recording its IME rework as owed.
 
 ### A bank or replay re-applies a body by NAME: re-translation and stale hand banks revert repairs and put back the OLD C
 **Symptom:** (a) A flipped, booted module is re-translated (better model, new seal flags) and the
@@ -6419,6 +6621,26 @@ island grew a name a local shim already had** (two items under one name via two 
 A whole family of bugs where the *verification* is wrong, so the code looks correct. These cost
 more than ordinary bugs because their output is trusted.
 
+### `cargo check` skips inline `const {}` blocks: a compile-time guard that only fires at link
+
+**Symptom.** A `const { assert!(..) }` guard passes `cargo check` on every crate, and the
+same crate fails E0080 hours later inside the cell link (`reactos-link` panics, "isolated
+compiler failed"). Seen with the wine-debug-format guard: evr's `{:p}` passed an i386
+check sweep of every changed crate and broke the arm64 build.
+
+**Cause.** An inline const block in a non-generic fn is evaluated during codegen
+(mono-item collection), which `cargo check` never runs. A `const _: () = ..;` item is
+evaluated during analysis, so check sees it. Reproduced in a 6-line scratch crate: inline
+block — check clean, build E0080; item — both E0080.
+
+**Same family:** an `[T; 0]` incomplete-array index is a build-time `unconditional_panic`
+check never runs either (bindgen section). Any error that needs codegen is invisible to check.
+
+**Fix.** Write compile-time guards in macros as `const _: () = ::core::assert!(..);`
+(`::core::` because crate preludes shadow `assert!` with a one-argument C ASSERT). And a
+sweep that claims "checks clean" for a guard proves nothing until the guard is known to
+fire under check — prove it on one known-bad site first.
+
 ### A before/after payload's C half silently ran the Rust: two media entries for one path
 **Symptom:** shlwapi's Wine suite gave identical results for the Rust and for the "pre-flip C"
 (`shlwapiwinetestc`), on i386 and amd64, though real parity was 82 failures apart.
@@ -9046,6 +9268,20 @@ valid in System but in no VAD. Related, different mechanism: FreeLDR identity PT
   held there too; a raise to DISPATCH right before the pop is the bug's signature, not its alibi.
   Guard: lint rule `scan_unlocked_list_pop`.
 
+### A helper needs a RunToken or a loop consumes one on its first wait
+
+Start with the caller's contract. Pass `&mut RunToken` for a scoped lock
+and take the token by value for a consuming wait. A resumed continuation
+gets its own lifetime. In a loop, consume the entry token with
+`into_waits()` before the loop and use one `step` per operation. Check
+that each iteration restores the same thread context and IRQL class.
+See `iomgr-rust/src/irq.rs` and `ntoskrnl-rust/src/mm/section.rs`.
+
+If `scan_token_entries` flags a helper, follow its callers back to the
+native entry and pass that token down. Only extend the review table for
+a genuine ABI boundary with an established IRQL contract. An exported
+name alone cannot establish that contract.
+
 ### On ONE CPU, a woken waiter that spins on its waker's lock waits out a whole quantum
 **Symptom.** A threadpool work item takes 0-470 ms to start on an idle guest, every sample near a
 multiple of the 15.6 ms tick (mfplat.c's "MFASYNC_CALLBACK_QUEUE_STANDARD is not blocked" 100 ms
@@ -10728,6 +10964,24 @@ phase markers at the suspect boundaries, then read the timestamps.
 
 ## Drivers & real-hardware bring-up
 
+### A boot driver never gets devices enumerated before it loaded: setup hangs on a real PCH
+**Symptom.** Text setup on a real Intel board (OptiPlex 9020) wedges right after `[UNIATA]
+HwInitialize done`, with `[SCSIPORT] connect intr: level=10` where the livecd shows `level=18`;
+`[DA] AddDevice ACPI\PNP0A08` appears only after uniata.sys has initialized. QEMU's i440fx passes,
+because its IDE uses ISA IRQs 14/15 and its PIRQs land on the very inputs the Interrupt Line names.
+**Cause.** `IopSetServiceEnumData` passed `RTL_DUPLICATE_UNICODE_STRING_ALLOCATE_NULL_STRING`
+alone to `RtlDuplicateUnicodeString`, an invalid flag set (0, NULL_TERMINATE or both are
+accepted, as in Windows). It returned STATUS_INVALID_PARAMETER for every device on every boot,
+so no devnode got its ServiceName and no service its volatile `Enum` key. `IopInitializeBuiltinDriver`
+finds a boot driver's waiting devices only through that key; in setup acpi.sys loads ahead of
+pci.sys, so the PCI root waited for a later full enumeration, and UNIATA's ScsiPort scan (in
+DriverEntry) connected the BIOS's 8259 Interrupt Line instead of the _PRT's GSI. The ReactOS C
+caller has the same bug. **Fix.** Pass NULL_TERMINATE | ALLOCATE_NULL_STRING. **Repro without
+hardware:** `install-smoke --arch amd64-bios --target sata` (q35's ICH9 AHCI): its stage-1 check
+fails on any storage `connect intr` below input 16. Side effect to expect: devices now reach
+their boot driver earlier, so disk order can change (the harness's virtio scratch disk came
+ahead of the AHCI disk; install-smoke now leaves the scratch off).
+
 ### The amd64 BIOS loader maps 1 GiB: an allocation past it resets the board
 **Symptom.** A real BIOS machine with lots of RAM resets to its firmware ~165 ms after some
 `[FLDR] phase:` line, every boot, no message; QEMU's `amd64-bios` smoke passes the same point; the
@@ -11725,9 +11979,12 @@ blaming the scheduler for a timing miss, diff per-thread CPU across the window.*
 buffer to `RtlQueryRegistryValues(RTL_REGISTRY_ABSOLUTE, ...)` (NUL-terminated PWSTR), and
 DriverEntry's RegistryPath pointed into a `KEY_NAME_INFORMATION` block with no terminator; whether
 the next pool WCHAR was 0 decided it. The C has the same bug.
-*Fix.* `IopUnloadDriver` queries through a terminated copy; `IopInitializeDriverModule` terminates
-RegistryPath in an extra WCHAR OUTSIDE `MaximumLength`, which Windows reports equal to `Length`
-(`:191` asserts it; counting the NUL in broke every arch). **Rule:** a row that flips on every arch
+*Fix.* `IopUnloadDriver` now opens the key by counted name. Keep the captured owner through
+the last use of the service suffix, including the default image path. Use
+[`TerminatedUnicode`](kernel-safety-design.md#driver-name-ownership-and-synchronous-system-work)
+when a counted name will also reach a PWSTR consumer. The extra WCHAR stays outside
+`MaximumLength` for RegistryPath and DriverName (`:191` and `:207`). The extension's
+ServiceKeyName includes it (`:199`). **Rule:** a row that flips on every arch
 with no second CPU is reading memory nobody wrote; probe the arguments before accepting noise.
 
 **A test that measures its own process sees a charge the harness made (`-smp 2` only).**

@@ -14,7 +14,7 @@ use win32k_sys::win32k::*;
 // until 2026-12-10. They forward to the crate's single Rust port of each header inline.
 #[inline(always)] unsafe fn w32r_KeSaveFloatingPointState(p: *mut core::ffi::c_void) -> NTSTATUS { crate::float::KeSaveFloatingPointState(p as _) as _ }
 #[inline(always)] unsafe fn w32r_KeRestoreFloatingPointState(p: *mut core::ffi::c_void) { crate::float::KeRestoreFloatingPointState(p as _); }
-#[inline(always)] unsafe fn w32r_RECTL_vSetRect(prcl: *mut RECTL, left: LONG, top: LONG, right: LONG, bottom: LONG) { crate::dib_helpers::RECTL_vSetRect(prcl as _, left as _, top as _, right as _, bottom as _); }
+use crate::rect::RECTL_vSetRect as w32r_RECTL_vSetRect;
 #[inline(always)] unsafe fn w32r_DC_pszlViewportExt(pdc: PDC) -> PSIZEL { crate::coord::DC_pszlViewportExt(pdc as _) as _ }
 #[inline(always)] unsafe fn w32r_pgef(n: i32) -> *mut FLOATOBJ { (match n { 1 => core::ptr::addr_of!(crate::floatobj::gef1), 2 => core::ptr::addr_of!(crate::floatobj::gef2), 16 => core::ptr::addr_of!(crate::floatobj::gef16), _ => core::ptr::addr_of!(crate::floatobj::gef0) }) as *mut FLOATOBJ }
 #[inline(always)] unsafe fn w32r_XFORMOBJ_vInit(pxo: *mut EXFORMOBJ, pmx: *mut MATRIX) { crate::coord::XFORMOBJ_vInit(pxo as _, pmx as _); }

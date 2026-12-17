@@ -164,7 +164,11 @@ def _sets_jump_flag(block: str, rest: str, label: str) -> bool:
     WM_COMMAND with `goto_default = true;` for `goto HandleDefaultMessage;`, and the
     DefWindowProc call sits in `if goto_default { .. }` after the match. Only a flag whose
     NAME says it is that jump (`goto` in it, or the label itself), and which the rest of the
-    function actually tests -- an arbitrary `done = true;` proves nothing."""
+    function actually tests -- an arbitrary `done = true;` proves nothing.
+
+    The mirror form is as faithful: `if !flag { .. }` around the code the `goto` SKIPS.
+    msxml3's xpath_debug_dump_step_op (wine-11.23) ends XPATH_OP_VALUE `goto finish;` past a
+    trailing MESSAGE("\\n"), lowered as `finish_needed = true;` + `if !finish_needed { .. }`."""
     stmts = _top_statements(block)
     if not stmts:
         return False
@@ -174,7 +178,7 @@ def _sets_jump_flag(block: str, rest: str, label: str) -> bool:
     flag = m.group(1)
     if "goto" not in flag.lower() and label.lower() not in flag.lower():
         return False
-    return re.search(rf"\bif\s+{re.escape(flag)}\s*\{{", rest) is not None
+    return re.search(rf"\bif\s+!?\s*{re.escape(flag)}\s*\{{", rest) is not None
 
 
 def scan(rust: str, decls: Mapping[str, _Decls]) -> list[Fallthrough]:

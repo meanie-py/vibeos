@@ -41,7 +41,7 @@ unsafe fn get_thread_slot() -> i32 {
     }
 
     let thread = (*NtCurrentTeb()).ClientId.UniqueThread;
-    let count = (core::mem::size_of_val(&*&raw const s_alloactions) / core::mem::size_of::<s_alloactions_entry>()) as i32;
+    let count = (core::mem::size_of::<[s_alloactions_entry; 32]>() / core::mem::size_of::<s_alloactions_entry>()) as i32;
     let mut i = 0;
     while i < count {
         if s_alloactions[i as usize].thread.is_null() {

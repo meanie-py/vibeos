@@ -20,21 +20,19 @@ static mut bscb_holderW: [WCHAR; 14] = unsafe {
     ::core::mem::transmute::<[u8; 28], [WCHAR; 14]>(*b"_\0B\0S\0C\0B\0_\0H\0o\0l\0d\0e\0r\0_\0\0\0")
 };
 
-static mut stgmed_stream_vtbl: stgmed_obj_vtbl = unsafe {
+static mut stgmed_stream_vtbl: stgmed_obj_vtbl =
     stgmed_obj_vtbl {
         release: stgmed_stream_release,
         fill_stgmed: stgmed_stream_fill_stgmed,
         get_result: stgmed_stream_get_result,
-    }
-};
+    };
 
-static mut stgmed_file_vtbl: stgmed_obj_vtbl = unsafe {
+static mut stgmed_file_vtbl: stgmed_obj_vtbl =
     stgmed_obj_vtbl {
         release: stgmed_file_release,
         fill_stgmed: stgmed_file_fill_stgmed,
         get_result: stgmed_file_get_result,
-    }
-};
+    };
 
 // WINE_DEFAULT_DEBUG_CHANNEL(urlmon); -- debug channel handled by the crate's logging macros.
 

@@ -25,7 +25,7 @@ use core::ffi::c_void;
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
 #[no_mangle]
-pub static mut wined3d_null_decoder_ops: wined3d_decoder_ops = unsafe {
+pub static mut wined3d_null_decoder_ops: wined3d_decoder_ops =
     wined3d_decoder_ops {
         get_profiles: Some(
             wined3d_null_decoder_get_profiles
@@ -38,10 +38,9 @@ pub static mut wined3d_null_decoder_ops: wined3d_decoder_ops = unsafe {
         create: None,
         destroy: None,
         decode: None,
-    }
-};
+    };
 #[no_mangle]
-pub static mut wined3d_decoder_vk_ops: wined3d_decoder_ops = unsafe {
+pub static mut wined3d_decoder_vk_ops: wined3d_decoder_ops =
     wined3d_decoder_ops {
         get_profiles: Some(
             wined3d_decoder_vk_get_profiles
@@ -72,11 +71,10 @@ pub static mut wined3d_decoder_vk_ops: wined3d_decoder_ops = unsafe {
                     ::core::ffi::c_uint,
                 ) -> (),
         ),
-    }
-};
+    };
 
 #[no_mangle]
-pub static mut wined3d_decoder_va_vk_ops: wined3d_decoder_ops = unsafe {
+pub static mut wined3d_decoder_va_vk_ops: wined3d_decoder_ops =
     wined3d_decoder_ops {
         get_profiles: Some(
             wined3d_decoder_va_vk_get_profiles
@@ -107,8 +105,7 @@ pub static mut wined3d_decoder_va_vk_ops: wined3d_decoder_ops = unsafe {
                     ::core::ffi::c_uint,
                 ) -> (),
         ),
-    }
-};
+    };
 #[derive(Copy, Clone)]
 #[repr(C)]
 pub struct wined3d_decoder {
@@ -1179,12 +1176,12 @@ unsafe extern "C" fn create_h264_params(decoder_vk: *mut wined3d_decoder_vk, con
     memcpy(
         core::ptr::addr_of_mut!(scaling_lists.ScalingList4x4) as *mut core::ffi::c_void,
         core::ptr::addr_of!((*matrices).bScalingLists4x4) as *const core::ffi::c_void,
-        core::mem::size_of_val(&(*matrices).bScalingLists4x4),
+        core::mem::size_of::<[[UCHAR; 16]; 6]>(),
     );
     memcpy(
         core::ptr::addr_of_mut!(scaling_lists.ScalingList8x8) as *mut core::ffi::c_void,
         core::ptr::addr_of!((*matrices).bScalingLists8x8) as *const core::ffi::c_void,
-        core::mem::size_of_val(&(*matrices).bScalingLists8x8),
+        core::mem::size_of::<[[UCHAR; 64]; 2]>(),
     );
 
     vr = ((*vk_info).vk_ops.vkCreateVideoSessionParametersKHR.unwrap_unchecked())(

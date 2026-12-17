@@ -173,7 +173,7 @@ pub use crate::apphelp::sdbstringtable::SdbpTableDestroy;
 // ==== end cross-TU definitions ====
 
 // ==== port macros: SDK header macros, lowered from the preprocessor's own expansion (generated -- re-run `rustconv port macros`) ====
-#[macro_export] macro_rules! IMAGE_ORDINAL { ($p0:expr $(,)?) => { ($p0 & 0xffff) }; }
+#[macro_export] macro_rules! IMAGE_ORDINAL { ($p0:expr $(,)?) => { (::win32macros_rust::c_arith::c_and($p0, 0xffffi32)) }; }
 #[macro_export] macro_rules! SdbAlloc { ($p0:expr $(,)?) => { SdbpAlloc((($p0) as _)) }; }
 #[macro_export] macro_rules! SdbFree { ($p0:expr $(,)?) => { SdbpFree((($p0) as _)) }; }
 #[macro_export] macro_rules! SdbReAlloc { ($p0:expr, $p1:expr, $p2:expr $(,)?) => { SdbpReAlloc((($p0) as _), (($p1) as _), (($p2) as _)) }; }

@@ -2864,22 +2864,22 @@ unsafe extern "C" fn alloc_key(
     memset(
         core::ptr::addr_of_mut!((*key).abKeyValue) as *mut ::core::ffi::c_void,
         0,
-        core::mem::size_of_val(&(*key).abKeyValue) as size_t,
+        core::mem::size_of::<[u8; 64]>() as size_t,
     );
     memset(
         core::ptr::addr_of_mut!((*key).abInitVector) as *mut ::core::ffi::c_void,
         0,
-        core::mem::size_of_val(&(*key).abInitVector) as size_t,
+        core::mem::size_of::<[u8; 24]>() as size_t,
     );
     memset(
         core::ptr::addr_of_mut!((*key).siSChannelInfo.saEncAlg) as *mut ::core::ffi::c_void,
         0,
-        core::mem::size_of_val(&(*key).siSChannelInfo.saEncAlg) as size_t,
+        core::mem::size_of::<_SCHANNEL_ALG>() as size_t,
     );
     memset(
         core::ptr::addr_of_mut!((*key).siSChannelInfo.saMACAlg) as *mut ::core::ffi::c_void,
         0,
-        core::mem::size_of_val(&(*key).siSChannelInfo.saMACAlg) as size_t,
+        core::mem::size_of::<_SCHANNEL_ALG>() as size_t,
     );
     init_data_blob(core::ptr::addr_of_mut!(
         (*key).siSChannelInfo.blobClientRandom
