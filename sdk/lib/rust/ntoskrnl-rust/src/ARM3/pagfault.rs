@@ -602,9 +602,9 @@ unsafe fn MiResolveDemandZeroFault(
     // TempPte.soft_protection() -- so name the caller and dump the software PTE
     // it read it out of. One line per boot; this is a hot path.
     if Protection & (ntkrnl_sys::mm::MM_PROTECT_ACCESS as ULONG) == 0 {
-        static mut DZ_REPORTED: bool = false;
-        if !DZ_REPORTED {
-            DZ_REPORTED = true;
+        static DZ_REPORTED: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+        // One-shot report: the atomic swap prints exactly once, no static mut.
+        if !DZ_REPORTED.swap(true, core::sync::atomic::Ordering::Relaxed) {
             let loc = core::panic::Location::caller();
             let mut buf = [0u8; 64];
             let src = loc.file().as_bytes();
@@ -1232,9 +1232,9 @@ unsafe fn MiResolveProtoPteFault(
         if Status < 0 {
             // One line per boot, so a soak can tell this path ran (kmtest MmMdl's
             // TestProtoFaultOutOfMemory aims at it, but cannot force it).
-            static mut PROTO_DZ_OOM_REPORTED: bool = false;
-            if !PROTO_DZ_OOM_REPORTED {
-                PROTO_DZ_OOM_REPORTED = true;
+            static PROTO_DZ_OOM_REPORTED: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+            // One-shot report: the atomic swap prints exactly once, no static mut.
+            if !PROTO_DZ_OOM_REPORTED.swap(true, core::sync::atomic::Ordering::Relaxed) {
                 ntkrnl_sys::driver_ddk::DbgPrint(
                     b"[MM] prototype demand-zero fault out of pages: Address=%p status=0x%08lX, failing the fault to MmAccessFault\n\0"
                         .as_ptr() as *const i8,
@@ -1527,9 +1527,9 @@ unsafe fn MiDispatchFault(
     if TempPte.soft_protection() & (ntkrnl_sys::mm::MM_PROTECT_ACCESS as ULONG) == 0
         || TempPte.Long != (*PointerPte).Long
     {
-        static mut SNAP_REPORTED: bool = false;
-        if !SNAP_REPORTED {
-            SNAP_REPORTED = true;
+        static SNAP_REPORTED: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+        // One-shot report: the atomic swap prints exactly once, no static mut.
+        if !SNAP_REPORTED.swap(true, core::sync::atomic::Ordering::Relaxed) {
             ntkrnl_sys::driver_ddk::DbgPrint(
                 b"[DZSNAP] Address=%p Pte=%p snapshot=0x%016llX live=0x%016llX                   snap_prot=%u live_prot=%u snap_proto=%u live_proto=%u\n\0"
                     .as_ptr() as *const i8,
