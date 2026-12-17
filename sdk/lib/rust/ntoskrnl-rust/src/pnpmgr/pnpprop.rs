@@ -12,12 +12,11 @@ use ntkrnl_sys::base::{APC_LEVEL, FALSE, NT_SUCCESS, STATUS_INSUFFICIENT_RESOURC
 use ntkrnl_sys::constants::*;
 use ntkrnl_sys::ddk::*;
 use ntkrnl_sys::inline::common::{
-    InsertTailList, RemoveEntryList, RtlEqualMemory, RtlInitEmptyUnicodeString,
+    RtlEqualMemory, RtlInitEmptyUnicodeString,
 };
-use ntkrnl_sys::inline::ex::{
-    ExAcquirePushLockExclusive, ExAcquirePushLockShared, ExReleasePushLockExclusive,
-    ExReleasePushLockShared,
-};
+use ntkrnl_sys::{locks, token};
+use token::{with_token, BelowDispatch};
+mod saved;
 use ntkrnl_sys::inline::ke::{KeEnterCriticalRegion, KeLeaveCriticalRegion};
 use ntkrnl_sys::bugcodes::PNP_DETECTED_FATAL_ERROR;
 use ntkrnl_sys::ke::KeGetCurrentIrql;
@@ -587,22 +586,15 @@ static PiPropTypeRules: [PIP_PROP_TYPE_RULE; MAX_DEVPROP_TYPE as usize + 1] = [
 
 // ---- Saved interrupt data ----
 
-#[repr(C)]
-struct PIP_PROP_SAVED_VALUE {
-    Link: LIST_ENTRY,
-    Pdo: PDEVICE_OBJECT,
-    Type: DEVPROPTYPE,
-    Size: ULONG,
-    Data: [UCHAR; 1], // ANYSIZE_ARRAY
-}
-type PPIP_PROP_SAVED_VALUE = *mut PIP_PROP_SAVED_VALUE;
+static SAVED: saved::SavedProperties = saved::SavedProperties::new();
 
-/// RTL_STATIC_LIST_HEAD(PiPropSavedValues)
-static mut PiPropSavedValues: LIST_ENTRY = LIST_ENTRY {
-    Flink: &raw mut PiPropSavedValues,
-    Blink: &raw mut PiPropSavedValues,
-};
-static mut PiPropSavedLock: EX_PUSH_LOCK = unsafe { ::core::mem::zeroed() };
+unsafe fn allocate_saved(layout: core::alloc::Layout) -> *mut u8 {
+    ExAllocatePoolWithTag(PagedPool, layout.size() as SIZE_T, TAG_PNP_PROPERTY).cast()
+}
+
+unsafe fn free_saved(value: *mut u8, _: core::alloc::Layout) {
+    ExFreePoolWithTag(value.cast(), TAG_PNP_PROPERTY);
+}
 
 // ---- Reading ----
 
@@ -1272,22 +1264,6 @@ unsafe extern "C" fn PiPropStoreDelete(ObjectKey: HANDLE, Name: PPIP_PROP_NAME) 
 
     Status
 }
-unsafe extern "C" fn PiPropFindSaved(Pdo: PDEVICE_OBJECT) -> PPIP_PROP_SAVED_VALUE {
-    let mut Saved: PPIP_PROP_SAVED_VALUE;
-    let mut Entry: PLIST_ENTRY;
-
-    Entry = (*(&raw mut PiPropSavedValues)).Flink;
-    while Entry != (&raw mut PiPropSavedValues) {
-        Saved = (Entry as *mut u8).sub(core::mem::offset_of!(PIP_PROP_SAVED_VALUE, Link))
-            as PPIP_PROP_SAVED_VALUE;
-        if (*Saved).Pdo == Pdo {
-            return Saved;
-        }
-        Entry = (*Entry).Flink;
-    }
-
-    core::ptr::null_mut()
-}
 unsafe extern "C" fn PiPropReplaceSaved(
     Pdo: PDEVICE_OBJECT,
     Type: DEVPROPTYPE,
@@ -1295,57 +1271,17 @@ unsafe extern "C" fn PiPropReplaceSaved(
     Size: ULONG,
     Replaced: PBOOLEAN,
 ) -> NTSTATUS {
-    let mut Fresh: PPIP_PROP_SAVED_VALUE = core::ptr::null_mut();
-    let mut Stale: PPIP_PROP_SAVED_VALUE;
-
-    if Type != DEVPROP_TYPE_EMPTY {
-        Fresh = ExAllocatePoolWithTag(
-            PagedPool,
-            (core::mem::offset_of!(PIP_PROP_SAVED_VALUE, Data) as SIZE_T) + (Size as SIZE_T),
-            TAG_PNP_PROPERTY,
-        ) as PPIP_PROP_SAVED_VALUE;
-        if Fresh.is_null() {
-            return STATUS_INSUFFICIENT_RESOURCES;
-        }
-
-        (*Fresh).Pdo = Pdo;
-        (*Fresh).Type = Type;
-        (*Fresh).Size = Size;
-        if Size != 0 {
-            core::ptr::copy_nonoverlapping(
-                Data as *const u8,
-                core::ptr::addr_of_mut!((*Fresh).Data) as *mut u8,
-                Size as usize,
-            );
-        }
-    }
-
-    KeEnterCriticalRegion();
-    ExAcquirePushLockExclusive(core::ptr::addr_of_mut!(PiPropSavedLock));
-
-    Stale = PiPropFindSaved(Pdo);
-    if !Stale.is_null() {
-        RemoveEntryList(core::ptr::addr_of_mut!((*Stale).Link));
-    }
-    if !Fresh.is_null() {
-        InsertTailList(
-            core::ptr::addr_of_mut!(PiPropSavedValues),
-            core::ptr::addr_of_mut!((*Fresh).Link),
-        );
-    }
-
-    ExReleasePushLockExclusive(core::ptr::addr_of_mut!(PiPropSavedLock));
-    KeLeaveCriticalRegion();
-
+    // The property entry points supply a stable input through capture.
+    // PiPropReleaseDevice retires this identity before the PDO goes away.
+    let input = (Type != DEVPROP_TYPE_EMPTY).then_some((Type, Data.cast_const().cast(), Size));
+    let replaced = with_token::<BelowDispatch, _>(|mut token| {
+        SAVED.replace(&mut token, Pdo.addr(), input)
+    });
+    let Some(replaced) = replaced else { return STATUS_INSUFFICIENT_RESOURCES };
     if !Replaced.is_null() {
-        *Replaced = (!Stale.is_null()) as u8;
+        *Replaced = replaced as BOOLEAN;
     }
-
-    if !Stale.is_null() {
-        ExFreePoolWithTag(Stale as PVOID, TAG_PNP_PROPERTY);
-    }
-
-    return STATUS_SUCCESS;
+    STATUS_SUCCESS
 }
 unsafe extern "C" fn PiPropBuiltinTable(
     Kind: PIP_PROP_OBJECT_KIND,
@@ -2021,32 +1957,31 @@ unsafe extern "C" fn PiPropReadFromSaved(
     Out: PPIP_PROP_OUTPUT,
     Status: PNTSTATUS,
 ) -> BOOLEAN {
-    let mut Saved: PPIP_PROP_SAVED_VALUE;
-
     if PiPropIsInterruptKey(Object, Name) == 0 {
         return FALSE;
     }
 
-    KeEnterCriticalRegion();
-    ExAcquirePushLockShared(core::ptr::addr_of_mut!(PiPropSavedLock));
-
-    Saved = PiPropFindSaved((*Object).Pdo);
-    if !Saved.is_null() {
-        *Status = PiPropCopyOut(
-            (*Saved).Type,
-            core::ptr::addr_of_mut!((*Saved).Data) as PVOID,
-            (*Saved).Size,
-            core::ptr::addr_of_mut!((*Out).Type),
-            (*Out).Data,
-            (*Out).Size,
-            core::ptr::addr_of_mut!((*Out).Required),
-        );
+    // Copy into the caller's output while the shared borrow is active.
+    // Only the status may outlive this acquisition.
+    let result = with_token::<BelowDispatch, _>(|mut token| {
+        SAVED.read(&mut token, (*Object).Pdo.addr(), |kind, bytes| {
+            PiPropCopyOut(
+                kind,
+                bytes.as_ptr().cast_mut().cast(),
+                bytes.len() as ULONG,
+                &raw mut (*Out).Type,
+                (*Out).Data,
+                (*Out).Size,
+                &raw mut (*Out).Required,
+            )
+        })
+    });
+    if let Some(status) = result {
+        *Status = status;
+        TRUE
+    } else {
+        FALSE
     }
-
-    ExReleasePushLockShared(core::ptr::addr_of_mut!(PiPropSavedLock));
-    KeLeaveCriticalRegion();
-
-    (!Saved.is_null()) as BOOLEAN
 }
 unsafe extern "C" fn PiPropGet(
     Object: PPIP_PROP_OBJECT,

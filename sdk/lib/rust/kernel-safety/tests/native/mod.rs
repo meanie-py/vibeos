@@ -229,3 +229,31 @@ pub(crate) mod intrusive;
 pub(crate) mod irp;
 #[path = "../../../iomgr-rust/src/iotimer/queue.rs"]
 pub(crate) mod timer_queue;
+
+#[path = "../../../ntoskrnl-rust/src/pnpmgr/pnpprop/saved.rs"]
+pub(crate) mod saved;
+
+extern crate std;
+use core::alloc::Layout;
+use core::sync::atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed};
+pub(crate) static FAIL_SAVED: AtomicBool = AtomicBool::new(false);
+pub(crate) static LIVE_SAVED: AtomicUsize = AtomicUsize::new(0);
+
+unsafe fn allocate_saved(layout: Layout) -> *mut u8 {
+    ddk::outside();
+    if FAIL_SAVED.swap(false, Relaxed) {
+        return core::ptr::null_mut();
+    }
+    // SAFETY: the saved-property header guarantees a nonempty layout.
+    let p = unsafe { self::std::alloc::alloc(layout) };
+    assert!(!p.is_null());
+    LIVE_SAVED.fetch_add(1, Relaxed);
+    p
+}
+
+unsafe fn free_saved(value: *mut u8, layout: Layout) {
+    ddk::outside();
+    assert!(LIVE_SAVED.fetch_sub(1, Relaxed) > 0);
+    // SAFETY: the shipping owner returns the matching base and layout.
+    unsafe { self::std::alloc::dealloc(value, layout) };
+}

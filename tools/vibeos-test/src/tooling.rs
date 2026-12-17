@@ -152,6 +152,7 @@ pub fn plan(repo: &Path, a: &Value) -> Result<Value> {
                 "--harness","models::pool_box_ownership",
                 "--harness","models::spin_scope",
                 "--harness","models::native_lock_scopes",
+                "--harness","models::protected_data",
                 "--harness","models::callback_ownership",
                 "--harness","models::dpc_accounting",
                 "--harness","models::byte_admission",

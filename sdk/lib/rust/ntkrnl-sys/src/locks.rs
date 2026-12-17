@@ -242,3 +242,58 @@ impl<T> FastMutex<T> {
         unsafe { token.with_fast_mutex(self.native.get().cast(), || body(&mut *self.data.get())) }
     }
 }
+
+/// An NT push lock and its private data. Unlike the foreign lock adapter,
+/// the acquisition mode fixes the kind of borrow available to the caller.
+pub struct PushLock<T> {
+    native: core::cell::UnsafeCell<MaybeUninit<ddk::EX_PUSH_LOCK>>,
+    data: core::cell::UnsafeCell<T>,
+}
+
+// SAFETY: writers can replace the value across CPUs (Send). Concurrent
+// readers can only share it (Sync). Both paths use the same private lock.
+unsafe impl<T: Send + Sync> Sync for PushLock<T> {}
+
+impl<T> PushLock<T> {
+    pub const fn new(value: T) -> Self {
+        Self {
+            // ExInitializePushLock sets the entire native word to zero.
+            native: core::cell::UnsafeCell::new(MaybeUninit::zeroed()),
+            data: core::cell::UnsafeCell::new(value),
+        }
+    }
+
+    /// # Safety
+    /// Keep the lock resident and obey push-lock ordering. No recursive
+    /// acquisition, upgrade, or callouts illegal in the critical region.
+    #[inline]
+    pub unsafe fn read<L: Waitable, R>(
+        &'static self,
+        token: &mut RunToken<'_, L>,
+        body: impl FnOnce(&T) -> R,
+    ) -> R {
+        // SAFETY: the stable initialized word excludes writers until the
+        // shared borrow ends. The result is independent of that borrow.
+        unsafe {
+            token.with_push_lock(self.native.get().cast(), Mode::Shared, || {
+                body(&*self.data.get())
+            })
+        }
+    }
+
+    /// # Safety
+    /// Same residency, ordering and critical-region rules as `read`.
+    #[inline]
+    pub unsafe fn write<L: Waitable, R>(
+        &'static self,
+        token: &mut RunToken<'_, L>,
+        body: impl FnOnce(&mut T) -> R,
+    ) -> R {
+        // SAFETY: no readers or other writers until the borrow ends.
+        unsafe {
+            token.with_push_lock(self.native.get().cast(), Mode::Exclusive, || {
+                body(&mut *self.data.get())
+            })
+        }
+    }
+}

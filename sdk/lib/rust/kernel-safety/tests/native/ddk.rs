@@ -3,6 +3,7 @@
 use core::ptr;
 use core::sync::atomic::{AtomicBool, AtomicPtr, AtomicU8, Ordering::Relaxed};
 
+pub type EX_PUSH_LOCK = usize;
 pub type PEX_PUSH_LOCK = *mut usize;
 pub type PERESOURCE = *mut usize;
 pub type FAST_MUTEX = usize;
@@ -74,7 +75,30 @@ pub fn KeLeaveCriticalRegion() {
     assert!(NORMAL.fetch_sub(1, Relaxed) == 2);
 }
 
+// A private lock has no raw accessor. Record its first address and
+// require every subsequent operation in the same case to match it.
+static DISCOVER: AtomicBool = AtomicBool::new(false);
+
+pub fn start_private(kind: u8, level: u8, address: *mut usize) {
+    start(kind, address, level, false, true);
+    DISCOVER.store(address.is_null(), Relaxed);
+}
+
+pub fn address() -> *mut usize {
+    let p = ADDRESS.load(Relaxed);
+    assert!(!p.is_null());
+    p
+}
+
+pub fn outside() {
+    assert!(!HELD.load(Relaxed) && NORMAL.load(Relaxed) == 1);
+}
+
 fn acquire(lock: *mut usize, kind: u8) -> u8 {
+    if DISCOVER.swap(false, Relaxed) {
+        assert!(!lock.is_null());
+        assert!(ADDRESS.swap(lock, Relaxed).is_null());
+    }
     assert!(KIND.load(Relaxed) == kind);
     assert!(ADDRESS.load(Relaxed) == lock);
     assert!(ATTEMPTS.fetch_add(1, Relaxed) == 0);

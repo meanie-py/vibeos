@@ -73,6 +73,20 @@ fn public_ownership_and_view_contracts() {
         ("static LOCK: native::locks::FastMutex<u8> = native::locks::FastMutex::new(0); let mut saved = None; unsafe { LOCK.with(&mut token, |v| saved = Some(v)) }; drop(saved);", Some("E0521")),
         ("fn shared<T: Sync>() {} shared::<native::locks::FastMutex<std::rc::Rc<()>>>();", Some("E0277")),
         ("let local = native::locks::FastMutex::new(0); unsafe { local.initialize(|_| ()) };", Some("E0597")),
+        ("static L: PushLock<u8> = PushLock::new(0); unsafe { L.read(&mut token, |x| *x = 1) };", Some("E0594")),
+        ("static L: PushLock<u8> = PushLock::new(0); let mut saved = None; unsafe { L.read(&mut token, |v| saved = Some(v)) }; drop(saved);", Some("E0521")),
+        ("static L: PushLock<u8> = PushLock::new(0); let mut saved = None; unsafe { L.write(&mut token, |v| saved = Some(v)) }; drop(saved);", Some("E0521")),
+        ("static L: PushLock<u8> = PushLock::new(0); unsafe { L.read(&mut token, |_| L.write(&mut token, |_| ())) };", Some("E0499")),
+        ("static L: PushLock<u8> = PushLock::new(0); let _ = L.data;", Some("E0616")),
+        ("static L: PushLock<u8> = PushLock::new(0); L.write(&mut token, |_| ());", Some("E0133")),
+        ("fn shared<T: Sync>() {} shared::<PushLock<std::cell::Cell<u32>>>();", Some("E0277")),
+        ("fn shared<T: Sync>() {} shared::<PushLock<std::sync::MutexGuard<'static, u32>>>();", Some("E0277")),
+        ("fn check(mut dpc: RunToken<'_,token::Dispatch>) { static L: PushLock<u8> = PushLock::new(0); unsafe { L.read(&mut dpc, |_| ()) }; }", Some("E0277")),
+        ("let local = PushLock::new(0); unsafe { local.write(&mut token, |_| ()) };", Some("E0597")),
+        ("static L: intrusive::FastList<()> = intrusive::FastList::new(); let _ = L.head;", Some("E0616")),
+        ("static L: intrusive::FastList<()> = intrusive::FastList::new(); let mut saved = None; unsafe { L.with(&mut token, |l| saved = Some(l)) }; drop(saved);", Some("E0521")),
+        ("fn check(mut dpc: RunToken<'_,token::Dispatch>) { static L: intrusive::FastList<()> = intrusive::FastList::new(); unsafe { L.with(&mut dpc, |_| ()) }; }", Some("E0277")),
+        ("fn check(mut t: RunToken<'_,token::BelowDispatch>) { static S: native::saved::SavedProperties = native::saved::SavedProperties::new(); let mut saved = None; unsafe { S.read(&mut t, 0, |_, b| saved = Some(b)) }; drop(saved); }", Some("E0521")),
         ("token.with_fast_mutex(word, || ());", Some("E0133")),
         ("unsafe { token.with_push_lock(word, Mode::Exclusive, || drop(token)) };", Some("E0505")),
         ("unsafe { token.with_resource(word, Mode::Shared, false, || drop(token)) };", Some("E0505")),
@@ -142,7 +156,7 @@ fn public_ownership_and_view_contracts() {
         fs::write(dir.join("client.rs"), format!(r#"
             #[path = "{native}"]
             mod native;
-            use native::{{base, constants, ddk, driver_ddk, guards, inline, intrusive, ke, probe, locks::Mode, token::{{self, Passive, RunToken}}}};
+            use native::{{base, constants, ddk, driver_ddk, guards, inline, intrusive, ke, probe, locks::{{Mode, PushLock}}, token::{{self, Passive, RunToken}}}};
             use kernel_safety::{{ObjectReferences, TaggedPool}};
             use std::ffi::c_void;
             fn require_send<T: Send>(_: T) {{}}
