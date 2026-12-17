@@ -167,7 +167,7 @@ storage. The unsafe caller supplies matched kernel callbacks and ensures
 that residency and IRQL permit access, destruction and free. A zero-sized
 value skips allocation. On exhaustion or insufficient alignment the input
 drops and construction returns `None`. A misaligned block goes back untouched.
-The same private allocation guard now owns the bytes for `CapturedUnicode`.
+The same allocation guard owns the bytes for `CapturedUnicode`.
 
 `PoolBox<T>` lends its value through Rust borrows. Drop destroys the value
 before the allocation guard frees the original base with its original tag.
@@ -182,6 +182,37 @@ resources still have their own cleanup rules. A failed QoS probe releases
 the descriptor already captured. A caller-supplied access state gets its
 previous descriptor back before capture cleanup unless a callout replaced
 the temporary one. Only a successfully created local state needs deletion.
+
+### Temporary native buffers
+
+`PoolBuffer<T>` is the storage owner underneath `PoolBox<T>`. Its unsafe
+`adopt` constructor accepts the allocation base, its tag and the matching
+free routine. Null produces `None`. T records the pointer type used by
+the caller. A USB request may allocate only the selected arm of a larger
+union, so even a shared reference to a complete T would overstate what
+the allocator provided. The owner exposes only `as_ptr()` and never runs
+a T destructor. Access still requires the native size, initialization,
+alignment and synchronization checks.
+
+The pilot keeps each free at its previous point with a consuming drop.
+An earlier return now drops the owner automatically. That is legal only
+after all borrowers have finished and at an IRQL suitable for the pool.
+Three examples illustrate what to verify when reviewing a caller.
+
+- `USBH_SyncSubmitUrb` waits for pending I/O on the IRP's completion event.
+  The separate timeout event alone would be insufficient.
+- `IssueUniqueIdChangeNotifyWorker` copies the identifier into the work
+  item's IRP buffer before submission. The worker can release its source.
+- `PiProcessSingleNotification` calls each subscriber synchronously.
+  The caller keeps the notification through the walk and releases the
+  guarded mutex before dropping the owner.
+
+The shared allocation model checks null, explicit drop and scope exit
+with a symbolic tag and a pointer type wider than the backing storage.
+Compiler tests reject direct dereference, reuse after drop, safe adoption
+and sending an owner to another thread. These checks assume the callback
+contract and cannot show that a device or native caller has stopped using
+an address.
 
 ### Scoped spin locks and IRQL
 

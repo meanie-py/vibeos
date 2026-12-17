@@ -579,22 +579,23 @@ pub unsafe extern "system" fn UniqueIdChangeNotifyWorker(
         1098149453u32,
     ) as *mut MOUNTDEV_UNIQUE_ID;
 
-    if NewUniqueId.is_null() {
+    // SAFETY: local tagged storage, released after the last native use.
+    let Some(NewUniqueId) = kernel_safety::PoolBuffer::adopt(NewUniqueId, 1098149453u32, ExFreePoolWithTag) else {
         ExFreePoolWithTag(OldUniqueId as *mut core::ffi::c_void, 1098149453u32);
         RemoveWorkItem(WorkItem);
         return;
-    }
+    };
 
-    (*NewUniqueId).UniqueIdLength = (*UniqueIdChange).NewUniqueIdLength;
+    (*NewUniqueId.as_ptr()).UniqueIdLength = (*UniqueIdChange).NewUniqueIdLength;
 
     let src = (UniqueIdChange as *const u8).add((*UniqueIdChange).NewUniqueIdOffset as usize) as *const u8;
-    let dst = &raw mut (*NewUniqueId).UniqueId as *mut u8;
+    let dst = &raw mut (*NewUniqueId.as_ptr()).UniqueId as *mut u8;
     core::ptr::copy_nonoverlapping(src, dst, (*UniqueIdChange).NewUniqueIdLength as usize);
 
-    MountMgrUniqueIdChangeRoutine(((*WorkItem).DeviceExtension as *mut c_void).cast(), OldUniqueId, NewUniqueId);
-    IssueUniqueIdChangeNotifyWorker(WorkItem, NewUniqueId);
+    MountMgrUniqueIdChangeRoutine(((*WorkItem).DeviceExtension as *mut c_void).cast(), OldUniqueId, NewUniqueId.as_ptr());
+    IssueUniqueIdChangeNotifyWorker(WorkItem, NewUniqueId.as_ptr());
 
-    ExFreePoolWithTag(NewUniqueId as *mut core::ffi::c_void, 1098149453u32);
+    drop(NewUniqueId);
     ExFreePoolWithTag(OldUniqueId as *mut core::ffi::c_void, 1098149453u32);
 }
 

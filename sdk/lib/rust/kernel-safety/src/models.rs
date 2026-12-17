@@ -347,6 +347,52 @@ fn pool_box_ownership() {
     box_case(kind, kani::any(), kani::any());
 }
 
+fn buffer_case(present: bool, early: bool, tag: u32) {
+    // A mock pool with one slot. Only the allocator knows the true layout.
+    // The native pointer type describes more bytes than this request owns.
+    struct Slot {
+        tag: u32,
+        freed: bool,
+    }
+    unsafe extern "system" fn free(base: *mut c_void, tag: u32) {
+        // SAFETY: the slot is exclusively lent to the model until free.
+        let slot = unsafe { &mut *base.cast::<Slot>() };
+        assert!(slot.tag == tag && !slot.freed);
+        slot.freed = true;
+    }
+    let mut slot = Slot { tag, freed: false };
+    let raw = if present {
+        ptr::from_mut(&mut slot).cast::<[u64; 8]>()
+    } else {
+        ptr::null_mut()
+    };
+    // SAFETY: only the returned owner can return the exact slot to free.
+    if let Some(owner) = unsafe { PoolBuffer::adopt(raw, tag, free) } {
+        assert!(present);
+        let moved = owner;
+        assert!(moved.as_ptr() == raw);
+        if !early {
+            drop(moved);
+        }
+    }
+    assert!(slot.freed == present);
+}
+
+#[test]
+fn native_buffer_lifetime() {
+    for present in [false, true] {
+        for early in [false, true] {
+            buffer_case(present, early, 0x5a5a);
+        }
+    }
+}
+
+#[cfg(kani)]
+#[kani::proof]
+fn native_buffer_ownership() {
+    buffer_case(kani::any(), kani::any(), kani::any());
+}
+
 fn spin_case(apc: bool, early: bool, value: u32) {
     use crate::ke;
     use crate::native::token::{with_token, Apc, Passive, RunToken, Waitable};

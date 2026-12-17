@@ -3720,6 +3720,16 @@ Restore any pointers lent to the caller before releasing their targets.
 The box frees its own allocation. Nested captures and lookup contexts
 still need their matching release operations.
 
+For a partial header or variable-length output, use
+[`PoolBuffer::adopt`](kernel-safety-design.md#temporary-native-buffers).
+Keep the original base and tag. A Rust forwarding function can have the
+wrong ABI for the free callback even when its signature looks identical.
+In Win32k's font and path modules the wrappers simply forwarded both
+arguments, so importing `ntkrnl_sys::ddk::ExFreePoolWithTag` directly
+preserves the system calling convention. Check the wrapper body first.
+Use `tools/codegen pool-codemod` to find local candidates. Review every
+callee that can queue, publish or retain the pointer.
+
 ### A spin lock protects a pointer to pageable storage
 
 Check every allocation reachable from the locked data. In
