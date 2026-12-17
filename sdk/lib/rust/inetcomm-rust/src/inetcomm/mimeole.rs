@@ -600,17 +600,15 @@ static mut base64_decode_table: [::core::ffi::c_schar; 128] = [
     -(1 as ::core::ffi::c_int) as ::core::ffi::c_schar,
 ];
 
-static mut mime_allocator: IMimeAllocator = unsafe {
+static mut mime_allocator: IMimeAllocator =
     IMimeAllocator {
         lpVtbl: &raw const mime_alloc_vtbl as *mut IMimeAllocatorVtbl,
-    }
-};
+    };
 
-static mut mime_obj: IUnknown = unsafe {
+static mut mime_obj: IUnknown =
     IUnknown {
         lpVtbl: &raw const mime_obj_vtbl,
-    }
-};
+    };
 
 pub type LPCSTR = *const i8;
 pub type DWORD = u32;
@@ -1859,7 +1857,7 @@ unsafe extern "system" fn MimeBody_GetProp(
     if hr == S_OK {
         hr = PropVariantChangeType(pValue, &mut (*header).value, 0, (*pValue).vt);
         if hr < 0 {
-            FIXME!("Conversion not currently supported ({}->{})\n", (*header).value.vt as core::ffi::c_uint, (*pValue).vt as core::ffi::c_uint);
+            FIXME!("Conversion not currently supported (%d->%d)\n", (*header).value.vt as core::ffi::c_uint, (*pValue).vt as core::ffi::c_uint);
         }
     }
 

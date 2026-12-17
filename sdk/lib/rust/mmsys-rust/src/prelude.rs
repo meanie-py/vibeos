@@ -265,7 +265,7 @@ pub use crate::{ComboBox_AddString, ComboBox_DeleteString, ComboBox_GetCount, Co
 #[allow(unused_macros)]
 macro_rules! CONST_STR_LEN {
     ($str:expr $(,)?) => {
-        (_countof!($str) - 1)
+        (::win32macros_rust::c_arith::c_sub(_countof!($str), 1i32))
     };
 }
 #[allow(unused_imports)]

@@ -60,7 +60,7 @@ static mut default_mt: AM_MEDIA_TYPE = _AMMediaType {
     pbFormat: ::core::ptr::null::<BYTE>() as *mut BYTE,
 };
 
-static mut filter_ops: strmbase_filter_ops = unsafe {
+static mut filter_ops: strmbase_filter_ops =
     strmbase_filter_ops {
         filter_get_pin: Some(
             async_reader_get_pin
@@ -85,10 +85,9 @@ static mut filter_ops: strmbase_filter_ops = unsafe {
         filter_stop_stream: None,
         filter_cleanup_stream: None,
         filter_wait_state: None,
-    }
-};
+    };
 
-static mut source_ops: strmbase_source_ops = unsafe {
+static mut source_ops: strmbase_source_ops =
     strmbase_source_ops {
         base: strmbase_pin_ops {
             pin_query_accept: Some(
@@ -118,8 +117,7 @@ static mut source_ops: strmbase_source_ops = unsafe {
         pfnDecideBufferSize: None,
         pfnDecideAllocator: None,
         source_disconnect: None,
-    }
-};
+    };
 
 // WINE_DEFAULT_DEBUG_CHANNEL(quartz): debug channel macro, not emitted.
 
@@ -439,7 +437,7 @@ pub unsafe extern "C" fn get_media_type(filename: *const WCHAR, majortype: *mut 
             break;
         }
 
-        if !(wcscmp(
+        if !(wcscmp( // nolint: cmp-polarity-vs-c (inverted branch: the C `continue`s on equal)
             &raw mut majortype_str as *mut WCHAR,
             RUSTCONV_WSTR_8A7837CAF8C9.as_ptr(),
         ) == 0)
@@ -523,7 +521,7 @@ pub unsafe extern "C" fn get_media_type(filename: *const WCHAR, majortype: *mut 
                                     break;
                                 }
 
-                                if !(wcscmp(
+                                if !(wcscmp( // nolint: cmp-polarity-vs-c (inverted branch: the C `continue`s on equal)
                                     &raw mut value_name as *mut WCHAR,
                                     RUSTCONV_WSTR_D63A45B97C77.as_ptr(),
                                 ) == 0)
@@ -983,7 +981,7 @@ unsafe extern "system" fn FileAsyncReader_RequestAllocator(
 
     (*filter).requests = calloc(
         ((*filter).max_requests as size_t) as _,
-        (core::mem::size_of_val(&*(*filter).requests.offset(0 as isize)) as size_t) as _,
+        (core::mem::size_of::<request>() as size_t) as _,
     ) as *mut request;
 
     if (*filter).requests.is_null() {

@@ -1,0 +1,1 @@
+sdk/lib/rust/fusion-rust/src/fusion/fusion.rs:68: GetProcAddress result typed `extern "C" fn`; a WINAPI/NTAPI export is stdcall on i386 and this unbalances the stack there: use `extern "system"` (or `// nolint: procaddr-cdecl` if the export is cdecl)

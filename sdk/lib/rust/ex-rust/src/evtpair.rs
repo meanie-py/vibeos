@@ -198,13 +198,17 @@ pub unsafe extern "system" fn NtSetHighEventPair(EventPairHandle: HANDLE) -> NTS
     );
 
     if Status >= 0 {
+        // SAFETY: the successful handle lookup transferred one reference.
+        let Some(EventPair) = crate::HANDLE_REFS.adopt(EventPair) else {
+            return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+        };
         KeSetEvent(
-            core::ptr::addr_of_mut!((*EventPair).HighEvent) as PVOID,
+            core::ptr::addr_of_mut!((*EventPair.as_ptr()).HighEvent) as PVOID,
             EVENT_INCREMENT,
             0u8,
         );
 
-        ObDereferenceObject(EventPair as PVOID);
+        drop(EventPair);
     }
 
     Status
@@ -226,21 +230,25 @@ pub unsafe extern "system" fn NtSetHighWaitLowEventPair(EventPairHandle: HANDLE)
     );
 
     if Status >= 0 {
+        // SAFETY: the successful handle lookup transferred one reference.
+        let Some(EventPair) = crate::HANDLE_REFS.adopt(EventPair) else {
+            return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+        };
         KeSetEvent(
-            core::ptr::addr_of_mut!((*EventPair).HighEvent) as PVOID,
+            core::ptr::addr_of_mut!((*EventPair.as_ptr()).HighEvent) as PVOID,
             EVENT_INCREMENT,
             0u8,
         );
 
         KeWaitForSingleObject(
-            core::ptr::addr_of_mut!((*EventPair).LowEvent) as PVOID,
+            core::ptr::addr_of_mut!((*EventPair.as_ptr()).LowEvent) as PVOID,
             _KWAIT_REASON_WrEventPair,
             PreviousMode,
             0u8,
             core::ptr::null_mut(),
         );
 
-        ObDereferenceObject(EventPair as PVOID);
+        drop(EventPair);
     }
 
     Status
@@ -262,13 +270,17 @@ pub unsafe extern "system" fn NtSetLowEventPair(EventPairHandle: HANDLE) -> NTST
     );
 
     if Status >= 0 {
+        // SAFETY: the successful handle lookup transferred one reference.
+        let Some(EventPair) = crate::HANDLE_REFS.adopt(EventPair) else {
+            return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+        };
         KeSetEvent(
-            core::ptr::addr_of_mut!((*EventPair).LowEvent) as PVOID,
+            core::ptr::addr_of_mut!((*EventPair.as_ptr()).LowEvent) as PVOID,
             EVENT_INCREMENT,
             0u8,
         );
 
-        ObDereferenceObject(EventPair as PVOID);
+        drop(EventPair);
     }
 
     Status
@@ -290,21 +302,25 @@ pub unsafe extern "system" fn NtSetLowWaitHighEventPair(EventPairHandle: HANDLE)
     );
 
     if Status >= 0 {
+        // SAFETY: the successful handle lookup transferred one reference.
+        let Some(EventPair) = crate::HANDLE_REFS.adopt(EventPair) else {
+            return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+        };
         KeSetEvent(
-            core::ptr::addr_of_mut!((*EventPair).LowEvent) as PVOID,
+            core::ptr::addr_of_mut!((*EventPair.as_ptr()).LowEvent) as PVOID,
             EVENT_INCREMENT,
             0u8,
         );
 
         KeWaitForSingleObject(
-            core::ptr::addr_of_mut!((*EventPair).HighEvent) as PVOID,
+            core::ptr::addr_of_mut!((*EventPair.as_ptr()).HighEvent) as PVOID,
             _KWAIT_REASON_WrEventPair,
             PreviousMode,
             0u8,
             core::ptr::null_mut(),
         );
 
-        ObDereferenceObject(EventPair as PVOID);
+        drop(EventPair);
     }
 
     Status
@@ -326,15 +342,19 @@ pub unsafe extern "system" fn NtWaitLowEventPair(EventPairHandle: HANDLE) -> NTS
     );
 
     if Status >= 0 {
+        // SAFETY: the successful handle lookup transferred one reference.
+        let Some(EventPair) = crate::HANDLE_REFS.adopt(EventPair) else {
+            return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+        };
         KeWaitForSingleObject(
-            core::ptr::addr_of_mut!((*EventPair).LowEvent) as PVOID,
+            core::ptr::addr_of_mut!((*EventPair.as_ptr()).LowEvent) as PVOID,
             _KWAIT_REASON_WrEventPair,
             PreviousMode,
             0u8,
             core::ptr::null_mut(),
         );
 
-        ObDereferenceObject(EventPair as PVOID);
+        drop(EventPair);
     }
 
     Status
@@ -356,15 +376,19 @@ pub unsafe extern "system" fn NtWaitHighEventPair(EventPairHandle: HANDLE) -> NT
     );
 
     if Status >= 0 {
+        // SAFETY: the successful handle lookup transferred one reference.
+        let Some(EventPair) = crate::HANDLE_REFS.adopt(EventPair) else {
+            return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+        };
         KeWaitForSingleObject(
-            core::ptr::addr_of_mut!((*EventPair).HighEvent) as PVOID,
+            core::ptr::addr_of_mut!((*EventPair.as_ptr()).HighEvent) as PVOID,
             _KWAIT_REASON_WrEventPair,
             PreviousMode,
             0u8,
             core::ptr::null_mut(),
         );
 
-        ObDereferenceObject(EventPair as PVOID);
+        drop(EventPair);
     }
 
     Status

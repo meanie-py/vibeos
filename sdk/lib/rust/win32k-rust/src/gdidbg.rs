@@ -712,7 +712,7 @@ pub unsafe extern "C" fn DbgInitDebugChannels() -> BOOL {
     let ppi: PPROCESSINFO = PsGetCurrentProcessWin32Process();
     RtlFillMemory(
         (*ppi).DbgChannelLevel.as_mut_ptr() as PVOID,
-        core::mem::size_of_val(&(*ppi).DbgChannelLevel),
+        core::mem::size_of::<[u8; 75]>(),
         ERR_LEVEL,
     );
 

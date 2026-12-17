@@ -42,7 +42,7 @@ static mut table_debug: CRITICAL_SECTION_DEBUG = unsafe { _RTL_CRITICAL_SECTION_
         __bindgen_anon_1: _RTL_CRITICAL_SECTION_DEBUG__bindgen_ty_1 { Spare: [0; 1] },
     }};
 
-static mut table_list_cs: CRITICAL_SECTION = unsafe {
+static mut table_list_cs: CRITICAL_SECTION =
     _RTL_CRITICAL_SECTION {
         DebugInfo: &raw const table_debug as PRTL_CRITICAL_SECTION_DEBUG,
         LockCount: -(1 as LONG),
@@ -50,8 +50,7 @@ static mut table_list_cs: CRITICAL_SECTION = unsafe {
         OwningThread: ::core::ptr::null::<::core::ffi::c_void>() as *mut ::core::ffi::c_void,
         LockSemaphore: ::core::ptr::null::<::core::ffi::c_void>() as *mut ::core::ffi::c_void,
         SpinCount: 0 as ULONG_PTR,
-    }
-};
+    };
 
 // COBJMACROS: flag-only #define with no value, no Rust constant emitted.
 // WINE_DEFAULT_DEBUG_CHANNEL(wbemprox): debug-channel macro, handled by the DPRINT!/ERR!/WARN! macros in the crate.

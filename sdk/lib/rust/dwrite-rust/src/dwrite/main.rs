@@ -1079,7 +1079,7 @@ unsafe extern "C" fn factory_cleanup_fontset(mut factory: *mut dwritefactory) {
     memset(
         core::ptr::addr_of_mut!((*factory).system_set) as *mut ::core::ffi::c_void,
         0 as ::core::ffi::c_int,
-        core::mem::size_of_val(&(*factory).system_set) as usize,
+        core::mem::size_of::<dwritefactory_system_set>() as usize,
     );
 }
 
@@ -1764,7 +1764,7 @@ unsafe extern "system" fn dwritefactory_CreateCustomRenderingParams(
     let mut hr: HRESULT;
 
     TRACE!(
-        "{:p}, {:.8e}, {:.8e}, {:.8e}, {}, {}, {:p}.\n",
+        "%p, %.8e, %.8e, %.8e, %d, %d, %p.\n",
         iface,
         gamma as core::ffi::c_double,
         enhancedContrast as core::ffi::c_double,

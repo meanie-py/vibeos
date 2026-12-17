@@ -5,9 +5,6 @@ use core::ffi::c_void;
 // on amd64+arm64. coord.c's FLOATOBJ_* (incl. Add/DivLong) come from here — the
 // LLM's local `extern "C"` decls were wrong ABI on i386 AND undefined on non-x86.
 use crate::floatobj::*;
-// EngMulDiv is glob-exported by BOTH win32k_sys and floatobj — explicit import
-// disambiguates (same underlying engine symbol).
-use win32k_sys::win32k::EngMulDiv;
 use ntkrnl_sys::base::STATUS_SUCCESS;
 const STATUS_ACCESS_VIOLATION: i32 = 0xC0000005_u32 as i32;
 use ntkrnl_sys::ddk::{ExAllocatePoolWithTag, ExFreePoolWithTag};
@@ -1337,20 +1334,20 @@ pub unsafe extern "system" fn IntGdiSetMapMode(dc: PDC, MapMode: i32) -> i32 {
             (*pdcattr).szlViewportExt.cy = -(*pdcattr).szlVirtualDevicePixel.cy;
         }
         MM_LOENGLISH => {
-            (*pdcattr).szlWindowExt.cx = EngMulDiv(1000, (*pdcattr).szlVirtualDeviceMm.cx, 254);
-            (*pdcattr).szlWindowExt.cy = EngMulDiv(1000, (*pdcattr).szlVirtualDeviceMm.cy, 254);
+            (*pdcattr).szlWindowExt.cx = crate::math::eng_mul_div(1000, (*pdcattr).szlVirtualDeviceMm.cx, 254);
+            (*pdcattr).szlWindowExt.cy = crate::math::eng_mul_div(1000, (*pdcattr).szlVirtualDeviceMm.cy, 254);
             (*pdcattr).szlViewportExt.cx = (*pdcattr).szlVirtualDevicePixel.cx;
             (*pdcattr).szlViewportExt.cy = -(*pdcattr).szlVirtualDevicePixel.cy;
         }
         MM_HIENGLISH => {
-            (*pdcattr).szlWindowExt.cx = EngMulDiv(10000, (*pdcattr).szlVirtualDeviceMm.cx, 254);
-            (*pdcattr).szlWindowExt.cy = EngMulDiv(10000, (*pdcattr).szlVirtualDeviceMm.cy, 254);
+            (*pdcattr).szlWindowExt.cx = crate::math::eng_mul_div(10000, (*pdcattr).szlVirtualDeviceMm.cx, 254);
+            (*pdcattr).szlWindowExt.cy = crate::math::eng_mul_div(10000, (*pdcattr).szlVirtualDeviceMm.cy, 254);
             (*pdcattr).szlViewportExt.cx = (*pdcattr).szlVirtualDevicePixel.cx;
             (*pdcattr).szlViewportExt.cy = -(*pdcattr).szlVirtualDevicePixel.cy;
         }
         MM_TWIPS => {
-            (*pdcattr).szlWindowExt.cx = EngMulDiv(14400, (*pdcattr).szlVirtualDeviceMm.cx, 254);
-            (*pdcattr).szlWindowExt.cy = EngMulDiv(14400, (*pdcattr).szlVirtualDeviceMm.cy, 254);
+            (*pdcattr).szlWindowExt.cx = crate::math::eng_mul_div(14400, (*pdcattr).szlVirtualDeviceMm.cx, 254);
+            (*pdcattr).szlWindowExt.cy = crate::math::eng_mul_div(14400, (*pdcattr).szlVirtualDeviceMm.cy, 254);
             (*pdcattr).szlViewportExt.cx = (*pdcattr).szlVirtualDevicePixel.cx;
             (*pdcattr).szlViewportExt.cy = -(*pdcattr).szlVirtualDevicePixel.cy;
         }
@@ -1838,7 +1835,6 @@ pub unsafe extern "system" fn GreGetDCPoint(
     iPoint: UINT,
     Point: PPOINTL,
 ) -> BOOL {
-    let mut Ret: BOOL = 1;
     let pdc: *mut DC;
     let mut Size: SIZE = core::mem::zeroed();
     let pszlViewportExt: PSIZEL;
@@ -1854,38 +1850,31 @@ pub unsafe extern "system" fn GreGetDCPoint(
         return 0;
     }
 
-    match iPoint {
+    let result = match iPoint {
         GdiGetViewPortExt => {
             pszlViewportExt = DC_pszlViewportExt(pdc);
-            (*Point).x = (*pszlViewportExt).cx;
-            (*Point).y = (*pszlViewportExt).cy;
+            POINTL { x: (*pszlViewportExt).cx, y: (*pszlViewportExt).cy }
         }
         GdiGetWindowExt => {
-            (*Point).x = (*(*pdc).pdcattr).szlWindowExt.cx;
-            (*Point).y = (*(*pdc).pdcattr).szlWindowExt.cy;
+            let extent = (*(*pdc).pdcattr).szlWindowExt;
+            POINTL { x: extent.cx, y: extent.cy }
         }
-        GdiGetViewPortOrg => {
-            *Point = (*(*pdc).pdcattr).ptlViewportOrg;
-        }
-        GdiGetWindowOrg => {
-            *Point = (*(*pdc).pdcattr).ptlWindowOrg;
-        }
-        GdiGetDCOrg => {
-            *Point = (*pdc).ptlDCOrig;
-        }
+        GdiGetViewPortOrg => (*(*pdc).pdcattr).ptlViewportOrg,
+        GdiGetWindowOrg => (*(*pdc).pdcattr).ptlWindowOrg,
+        GdiGetDCOrg => (*pdc).ptlDCOrig,
         GdiGetAspectRatioFilter => {
             DC_vGetAspectRatioFilter(pdc, &mut Size);
-            (*Point).x = Size.cx;
-            (*Point).y = Size.cy;
+            POINTL { x: Size.cx, y: Size.cy }
         }
         _ => {
             EngSetLastError(ERROR_INVALID_PARAMETER);
-            Ret = 0;
+            DC_UnlockDc(pdc);
+            return 0;
         }
-    }
-
+    };
+    unsafe { Point.write(result) };
     DC_UnlockDc(pdc);
-    Ret
+    1
 }
 #[no_mangle]
 pub unsafe extern "system" fn GreSetDCOrg(

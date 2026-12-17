@@ -2296,7 +2296,7 @@ pub unsafe extern "system" fn BCryptGenRandom(
     }
 
     if (flags & !supported_flags) != 0 {
-        FIXME!("unsupported flags {:#x}\n", flags & !supported_flags);
+        FIXME!("unsupported flags %#lx\n", flags & !supported_flags);
     }
 
     if !alg.is_null() {
@@ -3091,7 +3091,7 @@ unsafe extern "C" fn get_dh_parameters(
         SYMCRYPT_NUMBER_FORMAT_MSB_FIRST,
         core::ptr::null_mut(),
         (*key).__bindgen_anon_1.a.__bindgen_anon_1.dsa.seed.as_ptr() as *mut BYTE,
-        (core::mem::size_of_val(&(*key).__bindgen_anon_1.a.__bindgen_anon_1.dsa.seed) as UINT32) as SIZE_T,
+        (core::mem::size_of::<[u8; 20]>() as UINT32) as SIZE_T,
         &(*key).__bindgen_anon_1.a.__bindgen_anon_1.dsa.count as *const UINT32 as *mut UINT32,
     ) != 0
     {
@@ -6419,7 +6419,7 @@ unsafe extern "C" fn import_key_pair(
     {
         status = import_legacy_dsa_key((*alg).id, input, input_len, &raw mut key);
     } else {
-        ERR!("unsupported blob type {}", debugstr_w(type_));
+        FIXME!("unsupported blob type %s\n", debugstr_w(type_));
         return STATUS_NOT_SUPPORTED;
     }
 
@@ -7440,14 +7440,14 @@ unsafe extern "C" fn get_hash_from_desc(desc: *const BCryptBufferDesc) -> *const
             } else if wcscmp(str_, (BCRYPT_SHA512_ALGORITHM).as_ptr()) == 0 {
                 alg = get_alg_object(BCRYPT_SHA512_ALG_HANDLE);
             } else {
-                ERR!("hash {} not suported\n", debugstr_w(str_));
+                FIXME!("hash %s not suported\n", debugstr_w(str_));
                 return core::ptr::null();
             }
         } else if (*(*desc).pBuffers.offset(i as isize)).BufferType == KDF_SECRET_PREPEND {
             i = i.wrapping_add(1);
             continue;
         } else {
-            FIXME!("buffer type {} not supported\n", (*(*desc).pBuffers.offset(i as isize)).BufferType);
+            FIXME!("buffer type %lu not supported\n", (*(*desc).pBuffers.offset(i as isize)).BufferType);
         }
         i = i.wrapping_add(1);
     }

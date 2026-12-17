@@ -1605,7 +1605,7 @@ pub unsafe extern "system" fn KiDispatchException(
                     Arm64TraceImageName(
                         b"[KSTACK] Process=\0".as_ptr() as PCSTR,
                         (*process).ImageFileName.as_ptr(),
-                        core::mem::size_of_val(&(*process).ImageFileName),
+                        core::mem::size_of::<[i8; 16]>(),
                     );
                 }
                 ARM64_UART_TRACE_HEX(
@@ -1841,7 +1841,7 @@ pub unsafe extern "system" fn KiDispatchException(
             Arm64TraceImageName(
                 b"[UEXC-KILL] Proc=\0".as_ptr() as PCSTR,
                 (*(PsGetCurrentProcess() as *mut _EPROCESS)).ImageFileName.as_ptr(),
-                core::mem::size_of_val(&(*(PsGetCurrentProcess() as *mut _EPROCESS)).ImageFileName),
+                core::mem::size_of::<[i8; 16]>(),
             );
             if MmIsAddressValid((*ExceptionRecord).ExceptionAddress as PVOID) != 0 {
                 let instr = *((*ExceptionRecord).ExceptionAddress as *const ULONG);

@@ -285,6 +285,97 @@ pub unsafe extern "C" fn SH32_GetDetailsOfPKeyAsVariant(
         hr
     }
 }
+
+/// `SHELL_GetDetailsOfAsStringVariant(IShellFolder *pSF, ...)` — the IShellFolder OVERLOAD
+/// upstream c891aefdcff added beside the IShellFolder2 one. An overload is one C++ name with
+/// two symbols, which `EXTERN_C` cannot express, so the Rust gives it its own name; it has
+/// only Rust callers. Prefers IShellFolder2::GetDetailsOf and falls back to the folder's
+/// IShellDetails view object (the upstream `GetDetailsOfAsStringVariant<T>` template, whose
+/// IShellFolder2 instantiation is the exported function above).
+pub unsafe fn SHELL_GetDetailsOfAsStringVariantSF(
+    pSF: *mut IShellFolder,
+    pidl: PCUITEMID_CHILD,
+    Column: u32,
+    pVar: *mut VARIANT,
+) -> HRESULT {
+    let mut pSF2: *mut IShellFolder2 = core::ptr::null_mut();
+    let mut hr = ((*(*pSF).lpVtbl).QueryInterface)(
+        pSF,
+        core::ptr::addr_of!(IID_IShellFolder2).cast(),
+        core::ptr::addr_of_mut!(pSF2).cast(),
+    );
+    if hr >= 0 {
+        hr = SHELL_GetDetailsOfAsStringVariant(pSF2, pidl, Column, pVar);
+        ((*(*pSF2).lpVtbl).Release)(pSF2);
+        return hr;
+    }
+    let mut pSD: *mut crate::shellcom::IShellDetails = core::ptr::null_mut();
+    hr = ((*(*pSF).lpVtbl).CreateViewObject)(
+        pSF,
+        core::ptr::null_mut(),
+        core::ptr::addr_of!(IID_IShellDetails).cast(),
+        core::ptr::addr_of_mut!(pSD).cast(),
+    );
+    if hr >= 0 {
+        // The template body again, instantiated for IShellDetails.
+        V_VT!(pVar) = (VT_EMPTY) as VARTYPE;
+        let mut sd: SHELLDETAILS = core::mem::zeroed();
+        sd.str_.uType = STRRET_CSTR;
+        hr = ((*(*pSD).lpVtbl).GetDetailsOf)(pSD, pidl.cast(), Column, core::ptr::addr_of_mut!(sd).cast());
+        if hr >= 0 {
+            hr = StrRetToBSTR(core::ptr::addr_of_mut!(sd.str_), pidl, core::ptr::addr_of_mut!(V_BSTR!(pVar)));
+            if hr >= 0 {
+                V_VT!(pVar) = (VT_BSTR) as VARTYPE;
+            }
+        }
+        ((*(*pSD).lpVtbl).Release)(pSD);
+    }
+    hr
+}
+
+/// shlobj.h `IQueryInfo`. The island renders it as a bindgen C++ class with an opaque
+/// `vtable_`, which cannot be called through, so it gets the crate's `lpVtbl` shape here.
+#[repr(C)]
+pub struct IQueryInfo {
+    pub lpVtbl: *const IQueryInfoVtbl,
+}
+#[repr(C)]
+pub struct IQueryInfoVtbl {
+    pub QueryInterface: unsafe extern "system" fn(*mut IQueryInfo, REFIID, *mut *mut c_void) -> HRESULT,
+    pub AddRef: unsafe extern "system" fn(*mut IQueryInfo) -> ULONG,
+    pub Release: unsafe extern "system" fn(*mut IQueryInfo) -> ULONG,
+    pub GetInfoTip: unsafe extern "system" fn(*mut IQueryInfo, DWORD, *mut PWSTR) -> HRESULT,
+    pub GetInfoFlags: unsafe extern "system" fn(*mut IQueryInfo, *mut DWORD) -> HRESULT,
+}
+
+/// `SHELL_QueryInfoTipAlloc` (upstream c891aefdcff). S_FALSE when the item has an IQueryInfo
+/// but no tip: `GetInfoTip` may succeed and leave `*ppTip` NULL.
+pub unsafe fn SHELL_QueryInfoTipAlloc(
+    pSF: *mut IShellFolder,
+    dwFlags: DWORD,
+    pidl: LPCITEMIDLIST,
+    ppTip: *mut PWSTR,
+) -> HRESULT {
+    if pidl.is_null() {
+        return E_INVALIDARG;
+    }
+    let mut pQI: *mut IQueryInfo = core::ptr::null_mut();
+    let mut hr = ((*(*pSF).lpVtbl).GetUIObjectOf)(
+        pSF,
+        core::ptr::null_mut(),
+        1,
+        (&pidl as *const LPCITEMIDLIST).cast(),
+        core::ptr::addr_of!(IID_IQueryInfo).cast(),
+        core::ptr::null_mut(),
+        core::ptr::addr_of_mut!(pQI).cast(),
+    );
+    if hr < 0 {
+        return hr;
+    }
+    hr = ((*(*pQI).lpVtbl).GetInfoTip)(pQI, dwFlags, ppTip); // Note: *ppTip can be NULL if there is no tip
+    ((*(*pQI).lpVtbl).Release)(pQI);
+    if hr >= 0 && (*ppTip).is_null() { S_FALSE } else { hr }
+}
 #[no_mangle]
 pub unsafe extern "C" fn SHELL_CreateAbsolutePidl(
     pSF: *mut IShellFolder,

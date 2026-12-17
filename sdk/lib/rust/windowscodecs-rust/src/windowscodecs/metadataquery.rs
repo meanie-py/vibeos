@@ -539,7 +539,7 @@ static mut str2vt: [C2RustUnnamed_21; 16] = [
     },
 ];
 
-static mut guid2name: [C2RustUnnamed_19; 44] = unsafe {
+static mut guid2name: [C2RustUnnamed_19; 44] =
     [
         C2RustUnnamed_19 {
             guid: &raw const GUID_ContainerFormatBmp,
@@ -717,10 +717,9 @@ static mut guid2name: [C2RustUnnamed_19; 44] = unsafe {
             guid: &raw const GUID_MetadataFormatChunktIME,
             name: RUSTCONV_C2R_WSTR_402940C5A432.as_ptr() as *const WCHAR,
         },
-    ]
-};
+    ];
 
-static mut name2schema: [C2RustUnnamed_20; 26] = unsafe {
+static mut name2schema: [C2RustUnnamed_20; 26] =
     [
         C2RustUnnamed_20 {
             name: RUSTCONV_C2R_WSTR_F4C23EBF6AF2.as_ptr() as *const WCHAR,
@@ -826,8 +825,7 @@ static mut name2schema: [C2RustUnnamed_20; 26] = unsafe {
             name: RUSTCONV_C2R_WSTR_BC906D4E0350.as_ptr() as *const WCHAR,
             schema: RUSTCONV_C2R_WSTR_5076DB08C0A7.as_ptr() as *const WCHAR,
         },
-    ]
-};
+    ];
 
 #[repr(C)]
 pub struct QueryReader {

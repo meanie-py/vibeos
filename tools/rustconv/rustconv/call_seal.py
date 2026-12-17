@@ -49,6 +49,13 @@ class SealedCalls:
     macros: tuple[str, ...] = ()
 
 
+# What follows `NAME (` when NAME is the return type of a function-pointer declarator or
+# cast: an optional calling convention, one or more `*`, an optional declarator name (and
+# array suffix), `)`, then the parameter list's `(`. A real call cannot have this shape:
+# `f(*p)(x)` would call through f's result, which no C body here does.
+_FN_POINTER_DECLARATOR_RE = re.compile(
+    r"\s*(?:[A-Za-z_]\w*\s+)?\*+\s*(?:[A-Za-z_]\w*)?\s*(?:\[[^\]]*\]\s*)?\)\s*\("
+)
 _PLACEHOLDER_RE = re.compile(r"\b__RUSTCONV_CALL_[0-9]{4}__\b")
 # Superseded by `macro_authority.function_like_macros`, which derives this set from
 # the real preprocessor instead of remembering it. Kept as a floor for the two cases
@@ -200,14 +207,6 @@ def _defines_above(
     return frozenset()
 
 
-#: `RET ( [CC] * name ) (` -- what follows a return type in a function-pointer declarator.
-_FNPTR_DECLARATOR_RE = re.compile(
-    r"\s*\(\s*(?:(?:WINAPI|CALLBACK|APIENTRY|NTAPI|STDMETHODCALLTYPE|__stdcall|__cdecl|"
-    r"__fastcall|__RPC_USER|__RPC_STUB|WINAPIV|CDECL|PASCAL)\s*)?\*+\s*[A-Za-z_]\w*\s*"
-    r"(?:\[[^\]]*\]\s*)?\)\s*\("
-)
-
-
 def seal_calls(
     text: str,
     required_calls: set[str],
@@ -274,11 +273,12 @@ def seal_calls(
             continue
         if re.fullmatch(r"[A-Z_]\w*(?:\s*<[^;{}()]+>)?\s+\**\s*", prefix):
             continue
-        # A function-POINTER declarator is a type, not a call: mscoree's
-        # `UINT (WINAPI *pMsiOpenPackageW)(LPCWSTR,ULONG*);` sealed `UINT` as a callee, the
-        # model put the token in the Rust fn type's return slot AND in the transmute's, and
-        # the envelope rejected every reply as "not exactly once".
-        if _FNPTR_DECLARATOR_RE.match(masked, match.end(1)):
+        # A function-POINTER declarator or cast names its return TYPE before a `(`:
+        # `HRESULT (WINAPI *pRegInstall)(HMODULE, ...)`, `(BOOL (*)(void))p`. That `(` opens
+        # a declarator, not an argument list, so the name is a type. mshtml's register_server
+        # had `HRESULT` sealed as a call; the model rightly wrote the token in both type
+        # positions, and the exactly-once audit rejected a correct body.
+        if _FN_POINTER_DECLARATOR_RE.match(masked, match.end()):
             continue
         spans.append((match.start(1), match.end(1), name))
 
@@ -751,6 +751,36 @@ def _mask_turbofish_commas(text: str) -> str:
     return "".join(out)
 
 
+_DEBUG_CALL_RE = re.compile(
+    r"\b(?:ros_dbg_log|wine_dbg_log|(?:WINE_)?(?:TRACE|WARN|ERR|FIXME|MESSAGE)\s*!|DPRINT1?\s*!)\s*\("
+)
+
+
+def _tokens_in_debug_traces(exec_mask: str) -> list[str]:
+    """Tokens the Rust spells inside a debug trace's ARGUMENT LIST.
+
+    No sealed call can legitimately sit there: debug macros are stripped from the C before
+    sealing, and a call inside a kept ERR/WARN is a macro argument, which gets no token.
+    So a token inside a trace was MOVED there. ieframe's `InternetExplorer_GetProperty`
+    shows the shape: the C is `This = impl_from_IWebBrowser2(iface); FIXME(.., debugstr_w(
+    szProperty), ..)`, the c2rust anchor carries the FIXME, and the model wrote the real
+    site by NAME and hung the token on the trace's `debugstr_w` slot. Every other check
+    passes -- one token, used once, arity 1 both sides -- and unsealing produced
+    `impl_from_IWebBrowser2(szProperty)` in the trace: a trace that type-checks on luck or
+    not at all, and a call-token permutation no closed-set count can see. 17 ieframe
+    bodies shipped it.
+    """
+    found: list[str] = []
+    for match in _DEBUG_CALL_RE.finditer(exec_mask):
+        open_idx = match.end() - 1
+        try:
+            close = _match_paren(exec_mask, open_idx)
+        except ValueError:
+            continue
+        found.extend(_PLACEHOLDER_RE.findall(exec_mask[open_idx:close]))
+    return sorted(set(found))
+
+
 def _arity_disagreements(exec_mask: str, sealed: SealedCalls) -> list[str]:
     """Tokens whose Rust call site takes a different number of arguments than the C one.
 
@@ -1168,6 +1198,9 @@ def unseal_calls(rust: str, sealed: SealedCalls, *, dead_omissions: list[str] | 
         findings.append(
             "callee also written by NAME (one call more than the C): " + ", ".join(extra)
         )
+    in_traces = _tokens_in_debug_traces(exec_text)
+    if in_traces:
+        findings.append("token moved into a debug trace's arguments: " + ", ".join(in_traces))
     shifted = _arity_disagreements(exec_text, sealed)
     if shifted:
         findings.append("wrong call site (argument count): " + ", ".join(shifted))

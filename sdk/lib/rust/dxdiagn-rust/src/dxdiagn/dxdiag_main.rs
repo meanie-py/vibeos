@@ -26,13 +26,12 @@ pub static mut dxdiagn_instance: HINSTANCE = ::core::ptr::null::<HINSTANCE__>() 
 #[no_mangle]
 pub static mut DXDIAGN_refCount: LONG = 0 as LONG;
 
-static mut DXDiag_CF: IClassFactoryImpl = unsafe {
+static mut DXDiag_CF: IClassFactoryImpl =
     IClassFactoryImpl {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const DXDiagCF_Vtbl,
         },
-    }
-};
+    };
 
 // #define COBJMACROS: object-like macro with no value; no Rust declaration needed.
 

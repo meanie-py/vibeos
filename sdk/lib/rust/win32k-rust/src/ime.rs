@@ -1587,8 +1587,8 @@ unsafe fn UserGetImeInfoEx_impl(
                 && _wcsnicmp(
                     core::ptr::addr_of!((*(*pkl).piiex).wszImeFile) as *const _,
                     core::ptr::addr_of!((*pInfoEx).wszImeFile) as *const _,
-                    (core::mem::size_of_val(&(*(*pkl).piiex).wszImeFile)
-                        / core::mem::size_of_val(&(*(*pkl).piiex).wszImeFile[0]))
+                    (core::mem::size_of::<[u16; 80]>()
+                        / core::mem::size_of::<u16>())
                         as _,
                 ) == 0
             {

@@ -1254,7 +1254,7 @@ static mut resource_type_table: [wined3d_shader_resource_type; 5] = [
 ];
 
 #[no_mangle]
-pub static mut sm1_shader_frontend: wined3d_shader_frontend = unsafe {
+pub static mut sm1_shader_frontend: wined3d_shader_frontend =
     wined3d_shader_frontend {
         shader_init: Some(
             shader_sm1_init
@@ -1285,8 +1285,7 @@ pub static mut sm1_shader_frontend: wined3d_shader_frontend = unsafe {
             shader_sm1_is_end
                 as unsafe extern "C" fn(*mut ::core::ffi::c_void, *mut *const DWORD) -> BOOL,
         ),
-    }
-};
+    };
 
 pub const WINED3D_SM1_DCL_USAGE_SHIFT: u32 = 0;
 pub const WINED3D_SM1_DCL_USAGE_MASK: u32 = 0xf;

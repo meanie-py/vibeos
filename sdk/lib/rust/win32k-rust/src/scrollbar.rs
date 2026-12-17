@@ -393,7 +393,7 @@ unsafe fn IntCalculateThumb_impl(
         if cxy >= ThumbBox {
             if (*pSBData).page != 0 {
                 ThumbBox = core::cmp::max(
-                    EngMulDiv(cxy, (*pSBData).page, (*pSBData).posMax - (*pSBData).posMin + 1),
+                    crate::math::eng_mul_div(cxy, (*pSBData).page, (*pSBData).posMax - (*pSBData).posMin + 1),
                     ThumbBox,
                 );
             }
@@ -402,7 +402,7 @@ unsafe fn IntCalculateThumb_impl(
                 mx = (*pSBData).posMax - core::cmp::max((*pSBData).page - 1, 0);
                 if (*pSBData).posMin < mx {
                     ThumbPos = Thumb
-                        + EngMulDiv(
+                        + crate::math::eng_mul_div(
                             cxy - ThumbBox,
                             (*pSBData).pos - (*pSBData).posMin,
                             mx - (*pSBData).posMin,
@@ -610,7 +610,7 @@ unsafe fn co_IntSetScrollInfo_impl(
     if (*lpsi).cbSize as usize != core::mem::size_of::<SCROLLINFO>()
         && (*lpsi).cbSize as usize
             != (core::mem::size_of::<SCROLLINFO>()
-                - core::mem::size_of_val(&(*lpsi).nTrackPos))
+                - core::mem::size_of::<i32>())
     {
         EngSetLastError(ERROR_INVALID_PARAMETER);
         return 0;
@@ -912,7 +912,7 @@ unsafe fn co_IntSetScrollBarInfo_impl(
     RtlCopyMemory(
         core::ptr::addr_of_mut!((*sbi).rgstate) as *mut _,
         core::ptr::addr_of!((*psbi).rgstate) as *const _,
-        core::mem::size_of_val(&(*psbi).rgstate),
+        core::mem::size_of::<[u32; 6]>(),
     );
 
     1

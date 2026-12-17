@@ -4,7 +4,7 @@ use core::ffi::c_void;
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
 
-static mut dplay_cf: IClassFactoryImpl = unsafe {
+static mut dplay_cf: IClassFactoryImpl =
     IClassFactoryImpl {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const cf_vt,
@@ -13,10 +13,9 @@ static mut dplay_cf: IClassFactoryImpl = unsafe {
             dplay_create
                 as unsafe extern "C" fn(*const IID, *mut *mut ::core::ffi::c_void) -> HRESULT,
         ),
-    }
-};
+    };
 
-static mut dplaylobby_cf: IClassFactoryImpl = unsafe {
+static mut dplaylobby_cf: IClassFactoryImpl =
     IClassFactoryImpl {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const cf_vt,
@@ -25,8 +24,7 @@ static mut dplaylobby_cf: IClassFactoryImpl = unsafe {
             dplobby_create
                 as unsafe extern "C" fn(*const IID, *mut *mut ::core::ffi::c_void) -> HRESULT,
         ),
-    }
-};
+    };
 
 // COBJMACROS: object-like macro with no value, no Rust declaration needed.
 // WINE_DEFAULT_DEBUG_CHANNEL(dplay): debug channel declaration, handled by the crate's DPRINT macros.

@@ -127,14 +127,19 @@ about 40 s).
 - **Paid translation (`rustconv translate`/`submit`) bills per function.** Let a run finish
   before changing anything (killing it at 35/40 re-bills 35). Keep `.responses/` dirs with
   unintegrated work, and keep in-flight output in `~/vibeos-rust-staging/`, never `/tmp`.
+  **A branch isn't done while its paid output sits unintegrated in its worktree**: integrate
+  it, or park the `.responses/` dir in `~/vibeos-rust-staging/` and name it in your merge
+  request (`rustconv bank-audit` is the oracle). Five finished worktrees held 45G of paid
+  output that existed nowhere else (2026-12-13).
   Estimates are a floor (real cost runs 2–5×); watch the live counter, calibrate on a small TU,
   and pause on a cost that looks wrong. When a deterministic audit rejects a body repeatedly,
   read the rejected `.partial` against the C before paying again: a wrong checker bills on
   every retry (fixing one recovered five of six CDefView bodies at $0).
 - **Do the work yourself:** save, run, commit and install things rather than asking the user to.
 - **Rust is on pinned stable.** No `#![feature(...)]`, and no `RUSTC_BOOTSTRAP=1` in a
-  CMakeLists (it silently unlocks nightly); `scan_nightly_surface` gates both. The one nightly
+  CMakeLists (it silently unlocks nightly); `scan_nightly_surface` gates both. The one nightly build
   user is the i386 kernel-kind cell, which retires with the i386 kernel.
+- Miri and Kani may use their own pinned toolchains for host checks only. Keep them out of OS builds and keep `scan_nightly_surface` enabled.
 - **Translate a C debug macro as `macro_rules!`, never a no-op `fn`**: an out-of-line no-op is
   an optimization barrier that uncloaks ABI mismatches (`ud2`, BUGCHECK).
 - **Import `memcpy`/`memset`/`memmove`/`memcmp` from ntoskrnl; don't write them in Rust**: LLVM

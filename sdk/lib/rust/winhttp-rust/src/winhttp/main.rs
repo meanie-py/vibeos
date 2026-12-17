@@ -9,14 +9,13 @@ use core::ffi::c_void;
 #[no_mangle]
 pub static mut winhttp_instance: HINSTANCE = ::core::ptr::null::<HINSTANCE__>() as *mut HINSTANCE__;
 
-static mut request_cf: winhttp_cf = unsafe {
+static mut request_cf: winhttp_cf =
     winhttp_cf {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const winhttp_cf_vtbl,
         },
         pfnCreateInstance: Some(WinHttpRequest_create),
-    }
-};
+    };
 
 pub type fnCreateInstance = Option<unsafe extern "C" fn(obj: *mut PVOID) -> HRESULT>;
 

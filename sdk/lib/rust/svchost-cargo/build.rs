@@ -36,8 +36,6 @@ fn main() {
 
     Linker::new(target_json)
         .rust_staticlib("svchost-rust")
-        .c_from_compile_db("svchost_shims", &["base/services/svchost/security.cxx"])
-        .whole_c_objects("svchost_shims")
         .rc("base/services/svchost/svchost.rc", rc_includes, rc_flags, rc_defines)
         .delay_import_lib("dll/win32/netapi32/netapi32.spec", "netapi32.dll", "netapi32")
         .delay_import_lib("dll/win32/ole32/ole32.spec", "ole32.dll", "ole32")

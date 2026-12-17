@@ -148,6 +148,202 @@ pub const ProcessWow64Information: u32 = 26;
 
 pub const WOW64_ProcessExecuteFlags: u32 = 0x22;
 
+/// SystemProcessInformation (class 5), as the 64-bit kernel writes it and as a 32-bit caller
+/// reads it (ndk/extypes.h SYSTEM_PROCESS_INFORMATION + SYSTEM_THREAD_INFORMATION). Passed
+/// through, a 32-bit Toolhelp read the 64-bit layout: every pid, parent pid and image name was
+/// garbage, so appstorm32 could not find the windows of the apps it launched (osk, desk.cpl
+/// under rundll32) and counted them as no window (20261213-123810-NvoClS).
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct SPI64 {
+    NextEntryOffset: u32,
+    NumberOfThreads: u32,
+    WorkingSetPrivateSize: i64,
+    HardFaultCount: u32,
+    NumberOfThreadsHighWatermark: u32,
+    CycleTime: u64,
+    CreateTime: i64,
+    UserTime: i64,
+    KernelTime: i64,
+    ImageNameLength: u16,
+    ImageNameMaximumLength: u16,
+    ImageNameBuffer: u64,
+    BasePriority: i32,
+    UniqueProcessId: u64,
+    InheritedFromUniqueProcessId: u64,
+    HandleCount: u32,
+    SessionId: u32,
+    PageDirectoryBase: u64,
+    PeakVirtualSize: u64,
+    VirtualSize: u64,
+    PageFaultCount: u32,
+    Sizes: [u64; 9], // PeakWorkingSetSize .. PrivatePageCount, in header order
+    Io: [i64; 6],
+}
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct SPI32 {
+    NextEntryOffset: u32,
+    NumberOfThreads: u32,
+    WorkingSetPrivateSize: i64,
+    HardFaultCount: u32,
+    NumberOfThreadsHighWatermark: u32,
+    CycleTime: u64,
+    CreateTime: i64,
+    UserTime: i64,
+    KernelTime: i64,
+    ImageNameLength: u16,
+    ImageNameMaximumLength: u16,
+    ImageNameBuffer: u32,
+    BasePriority: i32,
+    UniqueProcessId: u32,
+    InheritedFromUniqueProcessId: u32,
+    HandleCount: u32,
+    SessionId: u32,
+    PageDirectoryBase: u32,
+    PeakVirtualSize: u32,
+    VirtualSize: u32,
+    PageFaultCount: u32,
+    Sizes: [u32; 9],
+    Io: [i64; 6],
+}
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct STI64 {
+    KernelTime: i64,
+    UserTime: i64,
+    CreateTime: i64,
+    WaitTime: u32,
+    StartAddress: u64,
+    UniqueProcess: u64,
+    UniqueThread: u64,
+    Priority: i32,
+    BasePriority: i32,
+    ContextSwitches: u32,
+    ThreadState: u32,
+    WaitReason: u32,
+    PadPadAlignment: u32,
+}
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct STI32 {
+    KernelTime: i64,
+    UserTime: i64,
+    CreateTime: i64,
+    WaitTime: u32,
+    StartAddress: u32,
+    UniqueProcess: u32,
+    UniqueThread: u32,
+    Priority: i32,
+    BasePriority: i32,
+    ContextSwitches: u32,
+    ThreadState: u32,
+    WaitReason: u32,
+    PadPadAlignment: u32,
+}
+const _: () = assert!(core::mem::size_of::<SPI32>() == 0xB8); // extypes.h C_ASSERT, !_WIN64
+const _: () = assert!(core::mem::size_of::<STI32>() == 0x40); // extypes.h C_ASSERT, !_WIN64
+const _: () = assert!(core::mem::size_of::<SPI64>() == 0x100);
+const _: () = assert!(core::mem::size_of::<STI64>() == 0x50);
+const _: () = assert!(core::mem::offset_of!(SPI64, UniqueProcessId) == 0x50);
+const _: () = assert!(core::mem::offset_of!(SPI32, UniqueProcessId) == 0x44);
+
+/// Converts the 64-bit class-5 list at `src` (`src_len` bytes, as the kernel returned it) into
+/// the 32-bit layout at `dst`, whose guest address is `dst_base`. Each record is followed by
+/// its threads and then its image name, 8-byte aligned, as the 32-bit kernel lays them out.
+/// Returns the bytes the 32-bit list needs; nothing past `dst_len` is written, so a short
+/// buffer still learns the size it needs.
+unsafe fn Wow64pProcessInfoTo32(src: *const u8, src_len: usize, dst: *mut u8, dst_len: usize, dst_base: u32) -> usize {
+    let mut at = 0usize; // offset in src
+    let mut out = 0usize; // offset in dst
+    let mut prev: Option<usize> = None;
+    loop {
+        if at + core::mem::size_of::<SPI64>() > src_len {
+            break;
+        }
+        let p: SPI64 = core::ptr::read_unaligned(src.add(at) as *const SPI64);
+        let threads = p.NumberOfThreads as usize;
+        let name_bytes = p.ImageNameMaximumLength.max(p.ImageNameLength) as usize;
+        let rec = core::mem::size_of::<SPI32>() + threads * core::mem::size_of::<STI32>();
+        let total = (rec + name_bytes + 7) & !7;
+        if out + total <= dst_len {
+            if let Some(pr) = prev {
+                (*(dst.add(pr) as *mut SPI32)).NextEntryOffset = (out - pr) as u32;
+            }
+            let q = SPI32 {
+                NextEntryOffset: 0,
+                NumberOfThreads: p.NumberOfThreads,
+                WorkingSetPrivateSize: p.WorkingSetPrivateSize,
+                HardFaultCount: p.HardFaultCount,
+                NumberOfThreadsHighWatermark: p.NumberOfThreadsHighWatermark,
+                CycleTime: p.CycleTime,
+                CreateTime: p.CreateTime,
+                UserTime: p.UserTime,
+                KernelTime: p.KernelTime,
+                ImageNameLength: p.ImageNameLength,
+                ImageNameMaximumLength: p.ImageNameMaximumLength,
+                ImageNameBuffer: if p.ImageNameBuffer != 0 && name_bytes != 0 {
+                    dst_base.wrapping_add((out + rec) as u32)
+                } else {
+                    0
+                },
+                BasePriority: p.BasePriority,
+                // Process ids are small numbers; a 32-bit HANDLE carries them as is.
+                UniqueProcessId: p.UniqueProcessId as u32,
+                InheritedFromUniqueProcessId: p.InheritedFromUniqueProcessId as u32,
+                HandleCount: p.HandleCount,
+                SessionId: p.SessionId,
+                PageDirectoryBase: p.PageDirectoryBase as u32,
+                // Sizes saturate rather than wrap: a 64-bit process can exceed 4 GB.
+                PeakVirtualSize: p.PeakVirtualSize.min(u32::MAX as u64) as u32,
+                VirtualSize: p.VirtualSize.min(u32::MAX as u64) as u32,
+                PageFaultCount: p.PageFaultCount,
+                Sizes: p.Sizes.map(|v| v.min(u32::MAX as u64) as u32),
+                Io: p.Io,
+            };
+            core::ptr::write_unaligned(dst.add(out) as *mut SPI32, q);
+            for t in 0..threads {
+                let ts = at + core::mem::size_of::<SPI64>() + t * core::mem::size_of::<STI64>();
+                if ts + core::mem::size_of::<STI64>() > src_len {
+                    break;
+                }
+                let s: STI64 = core::ptr::read_unaligned(src.add(ts) as *const STI64);
+                let d = STI32 {
+                    KernelTime: s.KernelTime,
+                    UserTime: s.UserTime,
+                    CreateTime: s.CreateTime,
+                    WaitTime: s.WaitTime,
+                    StartAddress: s.StartAddress as u32,
+                    UniqueProcess: s.UniqueProcess as u32,
+                    UniqueThread: s.UniqueThread as u32,
+                    Priority: s.Priority,
+                    BasePriority: s.BasePriority,
+                    ContextSwitches: s.ContextSwitches,
+                    ThreadState: s.ThreadState,
+                    WaitReason: s.WaitReason,
+                    PadPadAlignment: 0,
+                };
+                let td = out + core::mem::size_of::<SPI32>() + t * core::mem::size_of::<STI32>();
+                core::ptr::write_unaligned(dst.add(td) as *mut STI32, d);
+            }
+            if p.ImageNameBuffer != 0 && name_bytes != 0 {
+                // The kernel's name points into the same 64-bit buffer.
+                let off = (p.ImageNameBuffer as usize).wrapping_sub(src as usize);
+                if off < src_len && off + name_bytes <= src_len {
+                    core::ptr::copy_nonoverlapping(src.add(off), dst.add(out + rec), name_bytes);
+                }
+            }
+            prev = Some(out);
+        }
+        out += total;
+        if p.NextEntryOffset == 0 {
+            break;
+        }
+        at += p.NextEntryOffset as usize;
+    }
+    out
+}
+
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct WOW64_SYSTEM_BASIC_INFORMATION32 {
@@ -1358,6 +1554,84 @@ unsafe extern "C" fn Wow64Manual_NtQueryInformationProcess(a: *mut ULONG) -> NTS
         }
         return St;
     }
+    /* QUOTA_LIMITS and VM_COUNTERS(_EX) are SIZE_T records, so the guest's layout is narrower
+     * than the kernel's (32 vs 48 bytes, 44/48 vs 88/96). Passed straight through, the kernel
+     * rejected the guest's length with STATUS_INFO_LENGTH_MISMATCH and GlobalMemoryStatusEx
+     * failed in every 32-bit process: 32-bit dxdiag showed no memory or page file. Query the
+     * native record and narrow each SIZE_T (saturating, as Windows' WoW64 does for sizes). */
+    if Class == 1 /* ProcessQuotaLimits */ {
+        #[repr(C)]
+        struct Quota64 { f: [SIZE_T; 5], time: i64 }
+        #[repr(C)]
+        struct Quota32 { f: [ULONG; 5], _pad: ULONG, time: i64 }
+        if Len32 as usize != core::mem::size_of::<Quota32>() {
+            if !RetLen32.is_null() {
+                *RetLen32 = core::mem::size_of::<Quota32>() as ULONG;
+            }
+            return 0xC0000004 as ULONG as NTSTATUS;
+        }
+        let mut q: Quota64 = core::mem::zeroed();
+        let St: NTSTATUS = NtQueryInformationProcess(
+            Process,
+            Class,
+            core::ptr::addr_of_mut!(q) as PVOID,
+            core::mem::size_of::<Quota64>() as ULONG,
+            core::ptr::null_mut::<ULONG>(),
+        );
+        if St >= 0 as NTSTATUS {
+            let out = Buf32 as *mut Quota32;
+            for i in 0..5 {
+                (*out).f[i] = q.f[i].min(ULONG::MAX as SIZE_T) as ULONG;
+            }
+            (*out)._pad = 0;
+            (*out).time = q.time;
+            if !RetLen32.is_null() {
+                *RetLen32 = Len32;
+            }
+        }
+        return St;
+    }
+    if Class == 3 /* ProcessVmCounters */ {
+        /* VM_COUNTERS_EX: PeakVirtualSize, VirtualSize, PageFaultCount (ULONG), then nine
+         * SIZE_Ts; the plain VM_COUNTERS is the same minus the last (PrivateUsage). */
+        #[repr(C)]
+        struct Vm64 { a: [SIZE_T; 2], faults: ULONG, b: [SIZE_T; 9] }
+        let plain32 = 11 * 4usize;
+        let ex32 = 12 * 4usize;
+        if Len32 as usize != plain32 && Len32 as usize != ex32 {
+            if !RetLen32.is_null() {
+                *RetLen32 = plain32 as ULONG;
+            }
+            return 0xC0000004 as ULONG as NTSTATUS;
+        }
+        let mut v: Vm64 = core::mem::zeroed();
+        let len64 = if Len32 as usize == ex32 {
+            core::mem::size_of::<Vm64>()
+        } else {
+            core::mem::size_of::<Vm64>() - core::mem::size_of::<SIZE_T>()
+        };
+        let St: NTSTATUS = NtQueryInformationProcess(
+            Process,
+            Class,
+            core::ptr::addr_of_mut!(v) as PVOID,
+            len64 as ULONG,
+            core::ptr::null_mut::<ULONG>(),
+        );
+        if St >= 0 as NTSTATUS {
+            let out = Buf32 as *mut ULONG;
+            let narrow = |x: SIZE_T| x.min(ULONG::MAX as SIZE_T) as ULONG;
+            *out.add(0) = narrow(v.a[0]);
+            *out.add(1) = narrow(v.a[1]);
+            *out.add(2) = v.faults;
+            for i in 0..(Len32 as usize / 4 - 3) {
+                *out.add(3 + i) = narrow(v.b[i]);
+            }
+            if !RetLen32.is_null() {
+                *RetLen32 = Len32;
+            }
+        }
+        return St;
+    }
     /* Scalar / layout-identical classes (ProcessDefaultHardErrorMode,
      * ProcessCookie, ...): pass the guest buffer straight through. Log the
      * class so a pointer-bearing one we haven't special-cased is visible. */
@@ -1425,6 +1699,43 @@ unsafe extern "C" fn Wow64Manual_NtQuerySystemInformation(a: *mut ULONG) -> NTST
             *RetLen32 = core::mem::size_of::<WOW64_SYSTEM_BASIC_INFORMATION32>() as ULONG;
         }
         return St;
+    }
+    if Class == 5 as ULONG {
+        // SystemProcessInformation: query the 64-bit list, then lay it out for the caller.
+        let mut Size64: ULONG = Len32.max(0x4000).saturating_mul(2);
+        loop {
+            let Tmp = Wow64pIoctlAlloc(Size64 as SIZE_T) as *mut u8;
+            if Tmp.is_null() {
+                return 0xC0000017 as ULONG as NTSTATUS; // STATUS_NO_MEMORY
+            }
+            let mut Ret: ULONG = 0;
+            let St = NtQuerySystemInformation(Class, Tmp as PVOID, Size64, core::ptr::addr_of_mut!(Ret));
+            if St == 0xC0000004 as ULONG as NTSTATUS && Size64 < 0x4000000 {
+                Wow64pIoctlFree(Tmp as PVOID);
+                Size64 = Size64.max(Ret).saturating_mul(2);
+                continue;
+            }
+            if St < 0 {
+                Wow64pIoctlFree(Tmp as PVOID);
+                return St;
+            }
+            let Need = Wow64pProcessInfoTo32(
+                Tmp,
+                Ret.min(Size64) as usize,
+                Buf32 as *mut u8,
+                if Buf32.is_null() { 0 } else { Len32 as usize },
+                Buf32 as ULONG_PTR as u32,
+            );
+            Wow64pIoctlFree(Tmp as PVOID);
+            if !RetLen32.is_null() {
+                *RetLen32 = Need as ULONG;
+            }
+            return if Need > Len32 as usize {
+                0xC0000004 as ULONG as NTSTATUS // STATUS_INFO_LENGTH_MISMATCH
+            } else {
+                0
+            };
+        }
     }
     if Class == 50 as ULONG {
         // The host answers 8 bytes; the guest asks for its own ULONG_PTR, 4.
@@ -4020,7 +4331,7 @@ unsafe extern "C" fn Wow64Manual_NtGdiOpenDCW(a: *mut ULONG) -> NTSTATUS {
         *a.offset(2 as isize) as ULONG_PTR as *mut WOW64_UNICODE_STRING32_M;
     let IType: ULONG = *a.offset(3 as isize);
     let BDisplay: BOOL = *a.offset(4 as isize) as BOOL;
-    let HSpool: HANDLE = *a.offset(5 as isize) as ULONG_PTR as HANDLE;
+    let HSpool: HANDLE = *a.offset(5 as isize) as LONG as LONG_PTR as HANDLE;
     let UMdh32: *mut ULONG =
         *a.offset(6 as isize) as ULONG_PTR as *mut ULONG;
     let mut Dev64: WOW64_UNICODE_STRING64_M = WOW64_UNICODE_STRING64_M {
@@ -4561,8 +4872,8 @@ unsafe extern "C" fn Wow64Manual_NtUserGetKeyboardLayoutList(a: *mut ULONG) -> N
 }
 
 unsafe extern "C" fn Wow64Manual_NtUserBuildHwndList(a: *mut ULONG) -> NTSTATUS {
-    let hDesktop: HANDLE = *a.offset(0 as isize) as ULONG_PTR as HANDLE;
-    let hParent: HANDLE = *a.offset(1 as isize) as ULONG_PTR as HANDLE;
+    let hDesktop: HANDLE = *a.offset(0 as isize) as LONG as LONG_PTR as HANDLE;
+    let hParent: HANDLE = *a.offset(1 as isize) as LONG as LONG_PTR as HANDLE; // handles sign-extend: HWND_MESSAGE is -3
     let bChild: BOOLEAN = *a.offset(2 as isize) as BOOLEAN;
     let dwTid: ULONG = *a.offset(3 as isize);
     let cHwnd: ULONG = *a.offset(4 as isize);
@@ -4843,8 +5154,15 @@ unsafe extern "C" fn Wow64Manual_NtUserCreateWindowEx(a: *mut ULONG) -> NTSTATUS
         *a.offset(6 as isize) as LONG,
         *a.offset(7 as isize) as LONG,
         *a.offset(8 as isize) as LONG,
-        *a.offset(9 as isize) as ULONGLONG,
-        *a.offset(10 as isize) as ULONGLONG,
+        // hWndParent and hMenu are handles, so they sign-extend: HWND_MESSAGE is (HWND)-3,
+        // and zero-extended to 0xFFFFFFFD win32k took it for a real owner window and failed
+        // every 32-bit message-only window ("invalid owner window handle for
+        // OleMainThreadWndClass"), so no 32-bit COM apartment could start (desk.cpl and the
+        // other applets in appstorm32, 20261213-093810-lQJ0U1). Wine's wow64win reads both
+        // through get_handle, a sign-extending LONG. hInstance and lpParam are user
+        // addresses, which zero-extend.
+        *a.offset(9 as isize) as LONG as LONG_PTR as ULONGLONG,
+        *a.offset(10 as isize) as LONG as LONG_PTR as ULONGLONG,
         *a.offset(11 as isize) as ULONGLONG,
         *a.offset(12 as isize) as ULONGLONG,
         *a.offset(13 as isize),
@@ -5374,7 +5692,7 @@ unsafe extern "C" fn Wow64Manual_NtGdiCreateDIBSection(a: *mut ULONG) -> NTSTATU
     let mut Ret: HANDLE = core::ptr::null_mut();
 
     Ret = (NtGdiCreateDIBSection(
-        (*a.offset(0 as isize) as ULONG_PTR as HANDLE).cast(),
+        (*a.offset(0 as isize) as LONG as LONG_PTR as HANDLE).cast(),
         *a.offset(1 as isize) as LONG as LONG_PTR as HANDLE,
         *a.offset(2 as isize),
         (*a.offset(3 as isize) as ULONG_PTR as PVOID).cast(),

@@ -4151,7 +4151,7 @@ pub unsafe extern "C" fn GetConfigurationDataSynthesize(
     );
 
     validLength += (core::mem::offset_of!(GET_CONFIGURATION_HEADER, DataLength)
-        + core::mem::size_of_val(&(*header).DataLength)) as u32;
+        + core::mem::size_of::<[u8; 4]>()) as u32;
 
     validLength = core::cmp::min(validLength, InputBufferSize);
 
@@ -4215,7 +4215,7 @@ pub unsafe extern "C" fn GetConfigurationDataSynthesize(
     }
 
     let rtl_size = (core::mem::offset_of!(GET_CONFIGURATION_HEADER, DataLength)
-        + core::mem::size_of_val(&(*header).DataLength)) as usize;
+        + core::mem::size_of::<[u8; 4]>()) as usize;
 
     if transferedLength >= rtl_size {
         headerLength = (requiredLength as u32) - (rtl_size as u32);

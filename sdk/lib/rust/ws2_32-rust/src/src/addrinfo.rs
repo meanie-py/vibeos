@@ -303,7 +303,7 @@ unsafe extern "system" fn NewAddrInfo(
     core::ptr::write_bytes(
         core::ptr::addr_of_mut!((*SockAddress).sin_zero) as *mut u8,
         0,
-        core::mem::size_of_val(&(*SockAddress).sin_zero),
+        core::mem::size_of::<[CHAR; 8]>(),
     );
 
     (*AddrInfo).ai_family = (PF_INET as i32);
@@ -353,7 +353,7 @@ unsafe extern "system" fn NewAddrInfo(
     core::ptr::write_bytes(
         core::ptr::addr_of_mut!((*SockAddress).sin_zero) as *mut u8,
         0,
-        core::mem::size_of_val(&(*SockAddress).sin_zero),
+        core::mem::size_of::<[CHAR; 8]>(),
     );
 
     (*AddrInfo).ai_family = (PF_INET as i32);

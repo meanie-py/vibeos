@@ -1668,7 +1668,7 @@ pub unsafe extern "C" fn DiskGetDetectInfo(
         core::ptr::write_bytes(
             &raw mut (*DetectInfo).__bindgen_anon_1.__bindgen_anon_1.ExInt13 as *mut u8,
             0,
-            core::mem::size_of_val(&(*DetectInfo).__bindgen_anon_1.__bindgen_anon_1.ExInt13),
+            core::mem::size_of::<ntkrnl_sys::ddk::_DISK_EX_INT13_INFO>(),
         );
     }
 

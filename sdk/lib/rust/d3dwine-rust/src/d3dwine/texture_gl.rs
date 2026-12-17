@@ -3011,7 +3011,7 @@ pub unsafe extern "C" fn wined3d_texture_gl_bind(texture_gl: *mut wined3d_textur
     memset(
         core::ptr::addr_of_mut!((*gl_tex).sampler_desc.border_color) as *mut core::ffi::c_void,
         0,
-        core::mem::size_of_val(&(*gl_tex).sampler_desc.border_color),
+        core::mem::size_of::<[f32; 4]>(),
     );
     (*gl_tex).sampler_desc.mag_filter = WINED3D_TEXF_LINEAR;
     (*gl_tex).sampler_desc.min_filter = WINED3D_TEXF_POINT;
@@ -4388,7 +4388,7 @@ pub struct d3dfmt_alpha_fixup {
     pub conv_format_id: wined3d_format_id,
 }
 
-static mut fbo_blitter_ops: wined3d_blitter_ops = unsafe {
+static mut fbo_blitter_ops: wined3d_blitter_ops =
     wined3d_blitter_ops {
         blitter_destroy: Some(
             fbo_blitter_destroy
@@ -4429,10 +4429,9 @@ static mut fbo_blitter_ops: wined3d_blitter_ops = unsafe {
                     *const wined3d_format,
                 ) -> DWORD,
         ),
-    }
-};
+    };
 
-static mut ffp_blitter_ops: wined3d_blitter_ops = unsafe {
+static mut ffp_blitter_ops: wined3d_blitter_ops =
     wined3d_blitter_ops {
         blitter_destroy: Some(
             ffp_blitter_destroy
@@ -4473,8 +4472,7 @@ static mut ffp_blitter_ops: wined3d_blitter_ops = unsafe {
                     *const wined3d_format,
                 ) -> DWORD,
         ),
-    }
-};
+    };
 
 static mut formats_src_alpha_fixup: [d3dfmt_alpha_fixup; 3] = [
     d3dfmt_alpha_fixup {
@@ -4491,7 +4489,7 @@ static mut formats_src_alpha_fixup: [d3dfmt_alpha_fixup; 3] = [
     },
 ];
 
-static mut raw_blitter_ops: wined3d_blitter_ops = unsafe {
+static mut raw_blitter_ops: wined3d_blitter_ops =
     wined3d_blitter_ops {
         blitter_destroy: Some(
             raw_blitter_destroy
@@ -4532,10 +4530,9 @@ static mut raw_blitter_ops: wined3d_blitter_ops = unsafe {
                     *const wined3d_format,
                 ) -> DWORD,
         ),
-    }
-};
+    };
 
-static mut texture_gl_ops: wined3d_texture_ops = unsafe {
+static mut texture_gl_ops: wined3d_texture_ops =
     wined3d_texture_ops {
         texture_prepare_location: Some(
             wined3d_texture_gl_prepare_location
@@ -4597,5 +4594,4 @@ static mut texture_gl_ops: wined3d_texture_ops = unsafe {
                     ::core::ffi::c_uint,
                 ) -> (),
         ),
-    }
-};
+    };

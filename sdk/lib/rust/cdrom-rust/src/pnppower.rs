@@ -326,7 +326,7 @@ pub unsafe extern "C" fn PowerContextReuseRequest(DeviceExtension: *mut CDROM_DE
 
     // Zero SenseData
     {
-        let sense_data_size = core::mem::size_of_val(&(*DeviceExtension).PowerContext.SenseData);
+        let sense_data_size = core::mem::size_of::<_SENSE_DATA>();
         core::ptr::write_bytes(
             core::ptr::addr_of_mut!((*DeviceExtension).PowerContext.SenseData) as *mut u8,
             0,
@@ -335,7 +335,7 @@ pub unsafe extern "C" fn PowerContextReuseRequest(DeviceExtension: *mut CDROM_DE
     }
     // Zero Srb
     {
-        let srb_size = core::mem::size_of_val(&(*DeviceExtension).PowerContext.Srb);
+        let srb_size = core::mem::size_of::<_SCSI_REQUEST_BLOCK>();
         core::ptr::write_bytes(
             core::ptr::addr_of_mut!((*DeviceExtension).PowerContext.Srb) as *mut u8,
             0,
@@ -398,11 +398,11 @@ pub unsafe extern "C" fn PowerContextBeginUse(DeviceExtension: *mut CDROM_DEVICE
 
     RtlZeroMemory(
         core::ptr::addr_of_mut!((*DeviceExtension).PowerContext.Options) as *mut core::ffi::c_void,
-        core::mem::size_of_val(&(*DeviceExtension).PowerContext.Options)
+        core::mem::size_of::<_CDROM_POWER_OPTIONS>()
     );
     RtlZeroMemory(
         core::ptr::addr_of_mut!((*DeviceExtension).PowerContext.PowerChangeState) as *mut core::ffi::c_void,
-        core::mem::size_of_val(&(*DeviceExtension).PowerContext.PowerChangeState)
+        core::mem::size_of::<_CDROM_POWER_CONTEXT__bindgen_ty_1>()
     );
 
     status = PowerContextReuseRequest(DeviceExtension);

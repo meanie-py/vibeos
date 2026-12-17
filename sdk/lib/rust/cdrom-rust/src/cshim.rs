@@ -179,7 +179,7 @@ unsafe extern "C" fn CdromStoreTrackAddress(
     core::ptr::write_bytes(
         core::ptr::addr_of_mut!((*TrackData).Address) as *mut UCHAR,
         0,
-        core::mem::size_of_val(&(*TrackData).Address),
+        core::mem::size_of::<[u8; 4]>(),
     );
 
     if Msf != 0u8 {
@@ -413,7 +413,7 @@ unsafe extern "C" fn CdromScratchBufferBeginUse(
         core::ptr::write_bytes(
             core::ptr::addr_of_mut!((*History).ClassDriverUse) as *mut u8,
             0,
-            core::mem::size_of_val(&(*History).ClassDriverUse),
+            core::mem::size_of::<[ntkrnl_sys::ddk::ULONG_PTR; 4]>(),
         );
         (*History).UsedHistoryCount = 0;
     }
@@ -678,10 +678,11 @@ unsafe extern "C" fn CdromScratchBufferSetupReadWriteSrb(
     (*Srb).OriginalRequest = Irp as PVOID;
     (*Srb).TimeOutValue = (*DeviceExtension).TimeOutValue;
 
-    RtlZeroMemory(
-        core::ptr::addr_of_mut!((*Cdb).CDB10) as *mut _,
-        core::mem::size_of_val(&(*Cdb).CDB10),
-    );
+    // Bindgen represents CDB10 with a zero-sized marker at the union base.
+    // Clear the wire command and report the same length to the port driver.
+    const CDB10_LEN: usize = core::mem::size_of::<_CDB__CDB10>();
+    const _: () = assert!(CDB10_LEN == 10);
+    RtlZeroMemory(Cdb.cast(), CDB10_LEN);
     (*Cdb).CDB10.as_mut().LogicalBlockByte0 =
         (*(core::ptr::addr_of_mut!(LogicalBlockAddr.__bindgen_anon_1.LowPart) as PFOUR_BYTE)).__bindgen_anon_1.as_ref().Byte3;
     (*Cdb).CDB10.as_mut().LogicalBlockByte1 =
@@ -699,7 +700,7 @@ unsafe extern "C" fn CdromScratchBufferSetupReadWriteSrb(
     } else {
         (SCSIOP_WRITE as u8)
     };
-    (*Srb).CdbLength = core::mem::size_of_val(&(*Cdb).CDB10) as UCHAR;
+    (*Srb).CdbLength = CDB10_LEN as UCHAR;
 
     (*Srb).SrbFlags = (*DeviceExtension).SrbFlags;
     if ((TEST_FLAG((*OriginalIrp).Flags, IRP_PAGING_IO)) != 0)

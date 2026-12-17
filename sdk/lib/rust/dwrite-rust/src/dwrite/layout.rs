@@ -919,7 +919,7 @@ unsafe extern "C" fn layout_get_font_height(emsize: FLOAT, fontmetrics: *const D
 }
 
 unsafe extern "C" fn layout_initialize_text_source(layout: *mut dwrite_textlayout, offset: UINT32, length: UINT32) {
-    memset(core::ptr::addr_of_mut!((*layout).text_source) as *mut core::ffi::c_void, 0, core::mem::size_of_val(&(*layout).text_source));
+    memset(core::ptr::addr_of_mut!((*layout).text_source) as *mut core::ffi::c_void, 0, core::mem::size_of::<dwrite_textlayout_text_source>());
     (*layout).text_source.offset = offset;
     (*layout).text_source.length = length;
 }
@@ -930,7 +930,7 @@ unsafe extern "C" fn layout_cleanup_text_source(mut layout: *mut dwrite_textlayo
     memset(
         core::ptr::addr_of_mut!((*layout).text_source) as *mut core::ffi::c_void,
         0 as core::ffi::c_int,
-        core::mem::size_of_val(&(*layout).text_source),
+        core::mem::size_of::<dwrite_textlayout_text_source>(),
     );
 }
 
@@ -1343,7 +1343,7 @@ unsafe extern "C" fn layout_shape_clear_user_features_context(context: *mut shap
     memset(
         &raw mut (*context).user_features as *mut ::core::ffi::c_void,
         0,
-        core::mem::size_of_val(&(*context).user_features),
+        core::mem::size_of::<shaping_context_user_features>(),
     );
 }
 
@@ -2466,7 +2466,7 @@ unsafe extern "C" fn should_skip_transform(m: *const DWRITE_MATRIX, det: *mut FL
         m as *const core::ffi::c_void,
         core::ptr::addr_of!(identity) as *const core::ffi::c_void,
         core::mem::size_of::<DWRITE_MATRIX>(),
-    ) == 0)
+    ) != 0)
         || fabsf(*det) <= 1e-10f32) as BOOL;
 }
 
@@ -6681,7 +6681,7 @@ unsafe extern "system" fn dwritetextformat1_layout_GetLastLineWrapping(iface: *m
 
 unsafe extern "system" fn dwritetextformat1_layout_SetOpticalAlignment(iface: *mut IDWriteTextFormat3, alignment: DWRITE_OPTICAL_ALIGNMENT) -> HRESULT {
     let layout: *mut dwrite_textlayout = impl_from_IDWriteTextFormat3(iface);
-    TRACE!("{:p}, {}.\n", iface, alignment as u32);
+    TRACE!("%p, %d.\n", iface, alignment as u32);
     return format_set_optical_alignment(core::ptr::addr_of_mut!((*layout).format), alignment);
 }
 

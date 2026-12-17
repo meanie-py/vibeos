@@ -1288,7 +1288,7 @@ unsafe extern "C" fn QuickSearchFindHit(
 
             _ => {
                 let mut SearchLen: INT = (wcslen((*infoPtr).QuickSearchText.as_ptr())) as i32;
-                if SearchLen < (core::mem::size_of_val(&(*infoPtr).QuickSearchText) / core::mem::size_of::<WCHAR>()) as INT - 1 {
+                if SearchLen < (core::mem::size_of::<[WCHAR; 65]>() / core::mem::size_of::<WCHAR>()) as INT - 1 {
                     (*infoPtr).QuickSearchText[SearchLen as usize] = c;
                     SearchLen += 1;
                     (*infoPtr).QuickSearchText[SearchLen as usize] = 0u16;

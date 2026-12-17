@@ -1576,7 +1576,7 @@ pub unsafe fn CDrvDefExt_ExtraPageProc_body(this: *mut CDrvDefExt, hwndDlg: HWND
                         ) as usize <= 32
                         {
                             ERR!(
-                                "Failed to create defrag process {}\n",
+                                "Failed to create defrag process %ls\n",
                                 wszCmd.as_ptr()
                             );
                         }
@@ -1603,7 +1603,7 @@ pub unsafe fn CDrvDefExt_ExtraPageProc_body(this: *mut CDrvDefExt, hwndDlg: HWND
                         ) as usize <= 32
                         {
                             ERR!(
-                                "Failed to create backup process {}\n",
+                                "Failed to create backup process %ls\n",
                                 wszBuf.as_ptr()
                             );
                         }

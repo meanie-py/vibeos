@@ -37,77 +37,69 @@ pub union C2RustUnnamed_9 {
     pub c2rust_unnamed_0: C2RustUnnamed_10,
 }
 
-static mut audio_record_cf: class_factory = unsafe {
+static mut audio_record_cf: class_factory =
     class_factory {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const class_factory_vtbl,
         },
         create_instance: Some(audio_record_create),
-    }
-};
+    };
 
-static mut avi_compressor_cf: class_factory = unsafe {
+static mut avi_compressor_cf: class_factory =
     class_factory {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const class_factory_vtbl,
         },
         create_instance: Some(avi_compressor_create),
-    }
-};
+    };
 
-static mut avi_mux_cf: class_factory = unsafe {
+static mut avi_mux_cf: class_factory =
     class_factory {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const class_factory_vtbl,
         },
         create_instance: Some(avi_mux_create),
-    }
-};
+    };
 
-static mut capture_graph_cf: class_factory = unsafe {
+static mut capture_graph_cf: class_factory =
     class_factory {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const class_factory_vtbl,
         },
         create_instance: Some(capture_graph_create),
-    }
-};
+    };
 
-static mut file_writer_cf: class_factory = unsafe {
+static mut file_writer_cf: class_factory =
     class_factory {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const class_factory_vtbl,
         },
         create_instance: Some(file_writer_create),
-    }
-};
+    };
 
-static mut smart_tee_cf: class_factory = unsafe {
+static mut smart_tee_cf: class_factory =
     class_factory {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const class_factory_vtbl,
         },
         create_instance: Some(smart_tee_create),
-    }
-};
+    };
 
-static mut vfw_capture_cf: class_factory = unsafe {
+static mut vfw_capture_cf: class_factory =
     class_factory {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const class_factory_vtbl,
         },
         create_instance: Some(vfw_capture_create),
-    }
-};
+    };
 
-static mut reg_avi_mux_sink_mt: REGPINTYPES = unsafe {
+static mut reg_avi_mux_sink_mt: REGPINTYPES =
     __WIDL_strmif_generated_name_0000000E {
         clsMajorType: &raw const MEDIATYPE_Stream,
         clsMinorType: &raw const MEDIASUBTYPE_Avi,
-    }
-};
+    };
 
-static mut reg_avi_mux_pins: [REGFILTERPINS2; 1] = unsafe {
+static mut reg_avi_mux_pins: [REGFILTERPINS2; 1] =
     [__WIDL_strmif_generated_name_00000011 {
         dwFlags: 0,
         cInstances: 1 as UINT,
@@ -116,8 +108,7 @@ static mut reg_avi_mux_pins: [REGFILTERPINS2; 1] = unsafe {
         nMediums: 0,
         lpMedium: ::core::ptr::null::<REGPINMEDIUM>(),
         clsPinCategory: ::core::ptr::null::<CLSID>(),
-    }]
-};
+    }];
 
 static mut reg_avi_mux: REGFILTER2 = unsafe {
     { let mut __lit: __WIDL_strmif_generated_name_00000012 = core::mem::zeroed(); __lit.dwVersion = 2 as DWORD; __lit.dwMerit = MERIT_DO_NOT_USE as ::core::ffi::c_int as DWORD; __lit.__bindgen_anon_1.__bindgen_anon_2 = __WIDL_strmif_generated_name_00000012__bindgen_ty_1__bindgen_ty_2 {
@@ -126,14 +117,13 @@ static mut reg_avi_mux: REGFILTER2 = unsafe {
             }; __lit }
 };
 
-static mut reg_video_mt: REGPINTYPES = unsafe {
+static mut reg_video_mt: REGPINTYPES =
     __WIDL_strmif_generated_name_0000000E {
         clsMajorType: &raw const MEDIATYPE_Video,
         clsMinorType: &raw const GUID_NULL,
-    }
-};
+    };
 
-static mut reg_smart_tee_pins: [REGFILTERPINS2; 3] = unsafe {
+static mut reg_smart_tee_pins: [REGFILTERPINS2; 3] =
     [
         __WIDL_strmif_generated_name_00000011 {
             dwFlags: 0,
@@ -162,8 +152,7 @@ static mut reg_smart_tee_pins: [REGFILTERPINS2; 3] = unsafe {
             lpMedium: ::core::ptr::null::<REGPINMEDIUM>(),
             clsPinCategory: ::core::ptr::null::<CLSID>(),
         },
-    ]
-};
+    ];
 
 static mut reg_smart_tee: REGFILTER2 = unsafe {
     { let mut __lit: __WIDL_strmif_generated_name_00000012 = core::mem::zeroed(); __lit.dwVersion = 2 as DWORD; __lit.dwMerit = MERIT_DO_NOT_USE as ::core::ffi::c_int as DWORD; __lit.__bindgen_anon_1.__bindgen_anon_2 = __WIDL_strmif_generated_name_00000012__bindgen_ty_1__bindgen_ty_2 {
@@ -172,14 +161,13 @@ static mut reg_smart_tee: REGFILTER2 = unsafe {
             }; __lit }
 };
 
-static mut reg_file_writer_sink_mt: REGPINTYPES = unsafe {
+static mut reg_file_writer_sink_mt: REGPINTYPES =
     __WIDL_strmif_generated_name_0000000E {
         clsMajorType: &raw const GUID_NULL,
         clsMinorType: &raw const GUID_NULL,
-    }
-};
+    };
 
-static mut reg_file_writer_pins: [REGFILTERPINS2; 1] = unsafe {
+static mut reg_file_writer_pins: [REGFILTERPINS2; 1] =
     [__WIDL_strmif_generated_name_00000011 {
         dwFlags: 0,
         cInstances: 1 as UINT,
@@ -188,8 +176,7 @@ static mut reg_file_writer_pins: [REGFILTERPINS2; 1] = unsafe {
         nMediums: 0,
         lpMedium: ::core::ptr::null::<REGPINMEDIUM>(),
         clsPinCategory: ::core::ptr::null::<CLSID>(),
-    }]
-};
+    }];
 
 static mut reg_file_writer: REGFILTER2 = unsafe {
     { let mut __lit: __WIDL_strmif_generated_name_00000012 = core::mem::zeroed(); __lit.dwVersion = 2 as DWORD; __lit.dwMerit = MERIT_DO_NOT_USE as ::core::ffi::c_int as DWORD; __lit.__bindgen_anon_1.__bindgen_anon_2 = __WIDL_strmif_generated_name_00000012__bindgen_ty_1__bindgen_ty_2 {

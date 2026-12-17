@@ -4,13 +4,12 @@ use core::ffi::c_void;
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
 #[no_mangle]
-pub static mut d3d9_null_wined3d_parent_ops: wined3d_parent_ops = unsafe {
+pub static mut d3d9_null_wined3d_parent_ops: wined3d_parent_ops =
     wined3d_parent_ops {
         wined3d_object_destroyed: Some(
             d3d9_null_wined3d_object_destroyed,
         ),
-    }
-};
+    };
 
 static mut tss_lookup: [wined3d_texture_stage_state; 33] = [
     WINED3D_TSS_INVALID,
@@ -48,7 +47,7 @@ static mut tss_lookup: [wined3d_texture_stage_state; 33] = [
     WINED3D_TSS_CONSTANT,
 ];
 
-static mut d3d9_wined3d_device_parent_ops: wined3d_device_parent_ops = unsafe {
+static mut d3d9_wined3d_device_parent_ops: wined3d_device_parent_ops =
     wined3d_device_parent_ops {
         wined3d_device_created: Some(
             device_parent_wined3d_device_created
@@ -71,8 +70,7 @@ static mut d3d9_wined3d_device_parent_ops: wined3d_device_parent_ops = unsafe {
                     *mut *const wined3d_parent_ops,
                 ) -> HRESULT,
         ),
-    }
-};
+    };
 
 // WINE_DEFAULT_DEBUG_CHANNEL(d3d9): debug channel macro, no Rust declaration emitted.
 
@@ -2853,7 +2851,7 @@ unsafe extern "system" fn d3d9_device_GetLight(iface: *mut IDirect3DDevice9Ex, i
 unsafe extern "system" fn d3d9_device_LightEnable(iface: *mut IDirect3DDevice9Ex, index: DWORD, enable: BOOL) -> HRESULT {
     let mut device: *mut d3d9_device = impl_from_IDirect3DDevice9Ex(iface);
     let mut hr: HRESULT = 0;
-    TRACE!("iface {:p}, index {}, enable {:#x}.\n", iface, index, enable);
+    TRACE!("iface %p, index %lu, enable %#x.\n", iface, index, enable);
     wined3d_mutex_lock();
     hr = wined3d_stateblock_set_light_enable((*device).update_state, index as UINT, enable);
     wined3d_mutex_unlock();

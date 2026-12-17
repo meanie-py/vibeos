@@ -20,11 +20,10 @@ use core::ffi::c_void;
 // @c2rust file-scope data (compiler-exact tables/statics)
 
 #[no_mangle]
-pub static mut client_security: IClientSecurity = unsafe {
+pub static mut client_security: IClientSecurity =
     IClientSecurity {
         lpVtbl: &raw const client_security_vtbl,
-    }
-};
+    };
 
 // #define COBJMACROS: no value, nothing to emit.
 // WINE_DEFAULT_DEBUG_CHANNEL(wbemprox): function-like macro, skipped.

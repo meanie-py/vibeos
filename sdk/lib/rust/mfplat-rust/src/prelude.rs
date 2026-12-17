@@ -1300,7 +1300,7 @@ pub use crate::{IsEqualCLSID, IsEqualIID, MAKEFOURCC, PropVariantInit, max};
 #[allow(unused_macros)]
 macro_rules! ALIGN_SIZE {
     ($size:expr, $alignment:expr $(,)?) => {
-        ((($size) + ($alignment)) & !(($alignment)))
+        (::win32macros_rust::c_arith::c_and((::win32macros_rust::c_arith::c_add(($size), ($alignment))), ::win32macros_rust::c_arith::c_not((($alignment)))))
     };
 }
 #[allow(unused_imports)]

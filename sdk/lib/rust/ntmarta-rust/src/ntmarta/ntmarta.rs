@@ -99,20 +99,20 @@ unsafe extern "C" fn AccpGetAceStructureSize(AceHeader: PACE_HEADER) -> u32 {
             let Ace = AceHeader as PACCESS_ALLOWED_CALLBACK_OBJECT_ACE;
             Size = FIELD_OFFSET!(ACCESS_ALLOWED_CALLBACK_OBJECT_ACE, ObjectType) as DWORD;
             if (*Ace).Flags & ACE_OBJECT_TYPE_PRESENT != 0 {
-                Size += core::mem::size_of_val(&(*Ace).ObjectType) as u32;
+                Size += core::mem::size_of::<_GUID>() as u32;
             }
             if (*Ace).Flags & ACE_INHERITED_OBJECT_TYPE_PRESENT != 0 {
-                Size += core::mem::size_of_val(&(*Ace).InheritedObjectType) as u32;
+                Size += core::mem::size_of::<_GUID>() as u32;
             }
         }
         ACCESS_ALLOWED_OBJECT_ACE_TYPE | ACCESS_DENIED_OBJECT_ACE_TYPE => {
             let Ace = AceHeader as PACCESS_ALLOWED_OBJECT_ACE;
             Size = FIELD_OFFSET!(ACCESS_ALLOWED_OBJECT_ACE, ObjectType) as DWORD;
             if (*Ace).Flags & ACE_OBJECT_TYPE_PRESENT != 0 {
-                Size += core::mem::size_of_val(&(*Ace).ObjectType) as u32;
+                Size += core::mem::size_of::<_GUID>() as u32;
             }
             if (*Ace).Flags & ACE_INHERITED_OBJECT_TYPE_PRESENT != 0 {
-                Size += core::mem::size_of_val(&(*Ace).InheritedObjectType) as u32;
+                Size += core::mem::size_of::<_GUID>() as u32;
             }
         }
         SYSTEM_AUDIT_ACE_TYPE => {
@@ -125,20 +125,20 @@ unsafe extern "C" fn AccpGetAceStructureSize(AceHeader: PACE_HEADER) -> u32 {
             let Ace = AceHeader as PSYSTEM_AUDIT_CALLBACK_OBJECT_ACE;
             Size = FIELD_OFFSET!(SYSTEM_AUDIT_CALLBACK_OBJECT_ACE, ObjectType) as DWORD;
             if (*Ace).Flags & ACE_OBJECT_TYPE_PRESENT != 0 {
-                Size += core::mem::size_of_val(&(*Ace).ObjectType) as u32;
+                Size += core::mem::size_of::<_GUID>() as u32;
             }
             if (*Ace).Flags & ACE_INHERITED_OBJECT_TYPE_PRESENT != 0 {
-                Size += core::mem::size_of_val(&(*Ace).InheritedObjectType) as u32;
+                Size += core::mem::size_of::<_GUID>() as u32;
             }
         }
         SYSTEM_AUDIT_OBJECT_ACE_TYPE => {
             let Ace = AceHeader as PSYSTEM_AUDIT_OBJECT_ACE;
             Size = FIELD_OFFSET!(SYSTEM_AUDIT_OBJECT_ACE, ObjectType) as DWORD;
             if (*Ace).Flags & ACE_OBJECT_TYPE_PRESENT != 0 {
-                Size += core::mem::size_of_val(&(*Ace).ObjectType) as u32;
+                Size += core::mem::size_of::<_GUID>() as u32;
             }
             if (*Ace).Flags & ACE_INHERITED_OBJECT_TYPE_PRESENT != 0 {
-                Size += core::mem::size_of_val(&(*Ace).InheritedObjectType) as u32;
+                Size += core::mem::size_of::<_GUID>() as u32;
             }
         }
         SYSTEM_MANDATORY_LABEL_ACE_TYPE => {

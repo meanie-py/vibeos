@@ -1557,8 +1557,7 @@ unsafe extern "C" fn symt_enum_locals(pcs: *mut process, mask: *const WCHAR, se:
     let mut pc: DWORD_PTR = (*pcs).ctx_frame.InstructionOffset as DWORD_PTR;
 
     (*(*se).sym_info).SizeOfStruct = core::mem::size_of::<SYMBOL_INFO>() as ULONG;
-    (*(*se).sym_info).MaxNameLen = (core::mem::size_of_val(&(*se).buffer) as usize)
-        .wrapping_sub(core::mem::size_of::<SYMBOL_INFO>() as usize) as ULONG;
+    (*(*se).sym_info).MaxNameLen = MAX_SYM_NAME;
 
     pair.pcs = pcs;
     pair.requested = module_find_by_addr(pair.pcs, pc as DWORD64, DMT_UNKNOWN);
@@ -2672,7 +2671,7 @@ unsafe extern "C" fn und_name(
                     ) -> *mut ::core::ffi::c_char,
                 >,
             >(::core::mem::transmute::<FARPROC, *mut ::core::ffi::c_void>(
-                GetProcAddress(hMsvcrt as HINSTANCE, b"__unDName\0" as *const u8 as LPCSTR),
+                GetProcAddress(hMsvcrt as HINSTANCE, b"__unDName\0" as *const u8 as LPCSTR), // nolint: procaddr-cdecl (CDECL in the C)
             ));
         }
         if p_undname.is_none() {

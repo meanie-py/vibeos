@@ -52,7 +52,7 @@ static mut critsect_debug: CRITICAL_SECTION_DEBUG = unsafe { _RTL_CRITICAL_SECTI
         __bindgen_anon_1: _RTL_CRITICAL_SECTION_DEBUG__bindgen_ty_1 { Spare: [0; 1] },
     }};
 
-static mut cs_jsproxy: CRITICAL_SECTION = unsafe {
+static mut cs_jsproxy: CRITICAL_SECTION =
     _RTL_CRITICAL_SECTION {
         DebugInfo: &raw const critsect_debug as PRTL_CRITICAL_SECTION_DEBUG,
         LockCount: -(1 as ::core::ffi::c_int) as LONG,
@@ -60,8 +60,7 @@ static mut cs_jsproxy: CRITICAL_SECTION = unsafe {
         OwningThread: ::core::ptr::null::<::core::ffi::c_void>() as *mut ::core::ffi::c_void,
         LockSemaphore: ::core::ptr::null::<::core::ffi::c_void>() as *mut ::core::ffi::c_void,
         SpinCount: 0 as ULONG_PTR,
-    }
-};
+    };
 
 static mut pac_script: pac_script = pac_script {
     text: ::core::ptr::null::<WCHAR>() as *mut WCHAR,
@@ -69,17 +68,15 @@ static mut pac_script: pac_script = pac_script {
 
 static mut global_script: *mut pac_script = unsafe { &raw const pac_script as *mut pac_script };
 
-static mut global_dispex: IDispatchEx = unsafe {
+static mut global_dispex: IDispatchEx =
     IDispatchEx {
         lpVtbl: &raw const dispex_vtbl,
-    }
-};
+    };
 
-static mut script_site: IActiveScriptSite = unsafe {
+static mut script_site: IActiveScriptSite =
     IActiveScriptSite {
         lpVtbl: &raw const site_vtbl,
-    }
-};
+    };
 
 // WINE_DEFAULT_DEBUG_CHANNEL(jsproxy) expansion: debug channel record for this file.
 #[allow(non_upper_case_globals)]

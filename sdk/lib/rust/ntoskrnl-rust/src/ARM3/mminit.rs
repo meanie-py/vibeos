@@ -300,7 +300,7 @@ pub static mut MmThrottleBottom: ULONG = 0;
 // unique #[no_mangle] link symbol for config-rust's runtime CmControlVector assembler.
 #[no_mangle]
 pub static ARM3_MMINIT_CONTROL_VECTOR: ntkrnl_sys::SubVector<12> =
-    ntkrnl_sys::SubVector(unsafe { [
+    ntkrnl_sys::SubVector([
         ntkrnl_sys::cv!("Session Manager\\Memory Management", "MapAllocationFragment",
             core::ptr::addr_of_mut!(MmAllocationFragment)),
         ntkrnl_sys::cv!("Session Manager\\Memory Management", "PagedPoolSize",
@@ -325,7 +325,7 @@ pub static ARM3_MMINIT_CONTROL_VECTOR: ntkrnl_sys::SubVector<12> =
             core::ptr::addr_of_mut!(MmHeapDeCommitFreeBlockThreshold)),
         ntkrnl_sys::cv!("ProductOptions", "ProductType",
             core::ptr::addr_of_mut!(MmProductType)),
-    ] });
+    ]);
 
 unsafe fn MiScanMemoryDescriptors(loader_block: PLOADER_PARAMETER_BLOCK) {
     let mut list_entry: PLIST_ENTRY;

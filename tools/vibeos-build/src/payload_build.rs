@@ -377,11 +377,14 @@ fn unreferenced(build: &Path, path: &str) -> Result<bool> {
     } else if parts.len() >= 3
         && (parts[..2] == ["tools", "fex"]
             || parts[..2] == ["tools", "payloads"]
-            || parts[..2] == ["vendor", "fex"])
+            || parts[..2] == ["vendor", "fex"]
+            || parts[..2] == ["boot", "media"])
     {
         // Each named by its own path wherever a build reads it. A payload's sources build
         // through its own build.sh and vendored FEX is arm64's alone, so an edit to either
-        // made every arm64 payload iteration rebuild amd64 for nothing.
+        // made every arm64 payload iteration rebuild amd64 for nothing. A committed media
+        // list (boot/media/<arch>.json) is read by its own arch's build: writing amd64's
+        // made build-i386 "not built from this tree" and refused appstorm32 on amd64.
         format!("/{path}")
     } else {
         return Ok(false);
@@ -983,6 +986,7 @@ mod tests {
         // Payload sources and vendored FEX are judged by the records, as tools/fex is:
         // with none, nothing is proven.
         assert!(!unreferenced(tmp.path(), "tools/payloads/appstorm/appstorm.c").unwrap());
+        assert!(!unreferenced(tmp.path(), "boot/media/amd64.json").unwrap());
         assert!(!unreferenced(
             tmp.path(),
             "vendor/fex/FEXCore/Source/Interface/Core/Core.cpp"

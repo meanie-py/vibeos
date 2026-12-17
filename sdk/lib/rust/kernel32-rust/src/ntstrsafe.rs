@@ -66,11 +66,8 @@ unsafe fn length_worker_w(
     }
 
     if !pcch_length.is_null() {
-        if nt_success(status) {
-            *pcch_length = cch_max_prev - cch_max;
-        } else {
-            *pcch_length = 0;
-        }
+        let output_length: usize = if nt_success(status) { cch_max_prev - cch_max } else { 0 };
+        unsafe { pcch_length.write(output_length) };
     }
 
     status

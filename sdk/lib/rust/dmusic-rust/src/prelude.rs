@@ -281,7 +281,7 @@ pub static mut __wine_dbch___default: *mut __wine_debug_channel =
 // ==== end wine debug channels ====
 
 // ==== port macros: SDK header macros, lowered from the preprocessor's own expansion (generated -- re-run `rustconv port macros`) ====
-#[macro_export] macro_rules! DMUS_EVENT_SIZE { ($p0:expr $(,)?) => { (((core::mem::size_of::<DMUS_EVENTHEADER>() + $p0) + 7) & (!7)) }; } // gen:9e9f28d01efa
+#[macro_export] macro_rules! DMUS_EVENT_SIZE { ($p0:expr $(,)?) => { (::win32macros_rust::c_arith::c_and((::win32macros_rust::c_arith::c_add((::win32macros_rust::c_arith::c_add(core::mem::size_of::<DMUS_EVENTHEADER>(), $p0)), 7i32)), (!7i32))) }; } // gen:8e6d6f22876d
 #[macro_export] macro_rules! IDirectMusicLoader_GetObject { ($p0:expr, $p1:expr, $p2:expr, $p3:expr $(,)?) => { ((*(*$p0).lpVtbl)._GetObject).unwrap_unchecked()((($p0) as _), (($p1) as _), (($p2) as _), (($p3) as _)) }; } // gen:dc4a5b1fea1a
 #[macro_export] macro_rules! IsEqualCLSID { ($p0:expr, $p1:expr $(,)?) => { (((memcmp((($p0) as _), (($p1) as _), ((core::mem::size_of::<GUID>()) as _))) as isize == 0) as c_int) }; } // gen:f2d273a54bca
 #[macro_export] macro_rules! IsEqualIID { ($p0:expr, $p1:expr $(,)?) => { (((memcmp((($p0) as _), (($p1) as _), ((core::mem::size_of::<GUID>()) as _))) as isize == 0) as c_int) }; } // gen:aa85287a8771

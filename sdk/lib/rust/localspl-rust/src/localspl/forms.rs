@@ -728,7 +728,7 @@ pub static mut wszPRCEnvelope10Rotated: [WCHAR; 25] = unsafe {
 };
 
 #[no_mangle]
-pub static mut BuiltInForms: [FORM_INFO_1W; 44] = unsafe {
+pub static mut BuiltInForms: [FORM_INFO_1W; 44] =
     [
         _FORM_INFO_1W {
             Flags: FORM_USER as DWORD,
@@ -1346,8 +1346,7 @@ pub static mut BuiltInForms: [FORM_INFO_1W; 44] = unsafe {
                 bottom: 0 as LONG,
             },
         },
-    ]
-};
+    ];
 
 #[no_mangle]
 pub static mut hFormCKey: HKEY = ::core::ptr::null::<HKEY__>() as *mut HKEY__;

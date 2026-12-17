@@ -1139,7 +1139,7 @@ pub unsafe extern "C" fn BackgroundCopyJobConstructor(
     memset(
         &mut (*This).http_options as *mut _ as *mut _,
         0,
-        core::mem::size_of_val(&(*This).http_options),
+        core::mem::size_of::<BackgroundCopyJobImpl__bindgen_ty_1>(),
     );
 
     (*This).wait = CreateEventW(

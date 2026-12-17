@@ -464,7 +464,7 @@ pub unsafe extern "system" fn KdSendPacket(
             RtlCopyMemory(
                 KdContext as PVOID,
                 core::ptr::addr_of_mut!((*SendPktResult).KdContext) as PVOID,
-                core::mem::size_of_val(&(*SendPktResult).KdContext),
+                core::mem::size_of::<crate::kdvm_h::KDVM_CONTEXT>(),
             );
         }
 
@@ -567,7 +567,7 @@ pub unsafe extern "system" fn KdReceivePacket(
         RtlCopyMemory(
             KdContext as PVOID,
             core::ptr::addr_of!((*RecvPktResult).KdContext) as PVOID,
-            core::mem::size_of_val(&(*RecvPktResult).KdContext),
+            core::mem::size_of::<crate::kdvm_h::KDVM_CONTEXT>(),
         );
     }
 

@@ -245,11 +245,11 @@ pub use crate::{IsEqualIID, MAKELPARAM, MAKE_COMPARE_HRESULT, MAKE_HRESULT, min}
 // ==== end SDK header macros ====
 
 // ==== port macros: the module's own C macros (generated -- `rustconv port macros`) ====
-// dll/shellext/fontext/fontpidl.cpp:14: #define ALIGN_DWORD(size) (((size) + 3) & ~3) // gen:97f2096ebbc9
+// dll/shellext/fontext/fontpidl.cpp:14: #define ALIGN_DWORD(size) (((size) + 3) & ~3) // gen:f28910913caa
 #[allow(unused_macros)]
 macro_rules! ALIGN_DWORD {
     ($size:expr $(,)?) => {
-        ((($size) + 3) & !3)
+        (::win32macros_rust::c_arith::c_and((::win32macros_rust::c_arith::c_add(($size), 3i32)), !3i32))
     };
 }
 #[allow(unused_imports)]

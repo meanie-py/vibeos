@@ -230,7 +230,7 @@ static mut disallowed: [WCHAR; 11] = [
     0 as ::core::ffi::c_int as WCHAR,
 ];
 
-static mut defaultStoreList: [CertMgrStoreInfo; 6] = unsafe {
+static mut defaultStoreList: [CertMgrStoreInfo; 6] =
     [
         CertMgrStoreInfo {
             name: &raw const my as LPCWSTR,
@@ -262,10 +262,9 @@ static mut defaultStoreList: [CertMgrStoreInfo; 6] = unsafe {
             removeWarning: (IDS_WARN_REMOVE_DEFAULT as i32),
             removePluralWarning: 0,
         },
-    ]
-};
+    ];
 
-static mut publisherStoreList: [CertMgrStoreInfo; 3] = unsafe {
+static mut publisherStoreList: [CertMgrStoreInfo; 3] =
     [
         CertMgrStoreInfo {
             name: &raw const root as LPCWSTR,
@@ -282,8 +281,7 @@ static mut publisherStoreList: [CertMgrStoreInfo; 3] = unsafe {
             removeWarning: (IDS_WARN_REMOVE_PLURAL_DEFAULT as i32),
             removePluralWarning: 0,
         },
-    ]
-};
+    ];
 
 static mut oidMap: [OIDToString; 28] = [
     OIDToString {
@@ -400,7 +398,7 @@ static mut oidMap: [OIDToString; 28] = [
     },
 ];
 
-static mut v1_fields: [v1_field; 7] = unsafe {
+static mut v1_fields: [v1_field; 7] =
     [
         v1_field {
             id: (IDS_FIELD_VERSION as i32),
@@ -458,10 +456,9 @@ static mut v1_fields: [v1_field; 7] = unsafe {
                     as unsafe extern "C" fn(PCCERT_CONTEXT, *mut ::core::ffi::c_void) -> *mut WCHAR,
             ),
         },
-    ]
-};
+    ];
 
-static mut prop_id_map: [prop_id_to_string_id; 4] = unsafe {
+static mut prop_id_map: [prop_id_to_string_id; 4] =
     [
         prop_id_to_string_id {
             prop: CERT_HASH_PROP_ID as DWORD,
@@ -493,10 +490,9 @@ static mut prop_id_map: [prop_id_to_string_id; 4] = unsafe {
                     as unsafe extern "C" fn(*mut ::core::ffi::c_void, DWORD) -> *mut WCHAR,
             ),
         },
-    ]
-};
+    ];
 
-static mut listItems: [selection_list_item; 5] = unsafe {
+static mut listItems: [selection_list_item; 5] =
     [
         selection_list_item {
             id: (IDS_FIELDS_ALL as i32),
@@ -520,8 +516,7 @@ static mut listItems: [selection_list_item; 5] = unsafe {
             id: (IDS_FIELDS_PROPERTIES as i32),
             add: Some(add_properties as unsafe extern "C" fn(HWND, *mut detail_data) -> ()),
         },
-    ]
-};
+    ];
 
 static mut filter_cert: [WCHAR; 12] = [
     '*' as i32 as WCHAR,
@@ -602,7 +597,7 @@ static mut filter_all: [WCHAR; 4] = [
     0 as ::core::ffi::c_int as WCHAR,
 ];
 
-static mut import_filters: [C2RustUnnamed_39; 7] = unsafe {
+static mut import_filters: [C2RustUnnamed_39; 7] =
     [
         C2RustUnnamed_39 {
             id: (IDS_IMPORT_FILTER_CERT as i32),
@@ -639,8 +634,7 @@ static mut import_filters: [C2RustUnnamed_39; 7] = unsafe {
             allowFlags: 0 as DWORD,
             filter: &raw const filter_all as LPCWSTR,
         },
-    ]
-};
+    ];
 
 static mut export_filter_cert: [WCHAR; 6] = [
     '*' as i32 as WCHAR,

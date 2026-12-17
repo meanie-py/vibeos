@@ -4,14 +4,13 @@ use crate::k32_externs::{RtlCopyMemory, RtlZeroMemory, InitializeObjectAttribute
 use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
-#[repr(C)]
-#[derive(PartialEq)]
-pub enum _FIND_DATA_TYPE {
-    FindFile = 1,
-    FindStream = 2,
-}
-pub type FIND_DATA_TYPE = _FIND_DATA_TYPE;
-use _FIND_DATA_TYPE::{FindFile, FindStream};
+// C's enum is an `int`, and so is this. `Type` is read out of a CALLER-SUPPLIED handle
+// (FindClose, FindNextFileW, FindNextStreamW validate it), so it can hold any value: as a
+// Rust enum an out-of-range value is undefined behaviour, and rustc deleted FindClose's
+// `default:` (ERROR_INVALID_HANDLE) as unreachable (scan_bind_all_matches, 2026-12-13).
+pub type FIND_DATA_TYPE = core::ffi::c_int;
+pub const FindFile: FIND_DATA_TYPE = 1;
+pub const FindStream: FIND_DATA_TYPE = 2;
 
 extern "system" {
     fn Basep8BitStringToStaticUnicodeString(String: LPCSTR) -> PUNICODE_STRING;
@@ -90,7 +89,7 @@ unsafe fn CopyDeviceFindData(
         (*lpFindFileData).dwFileAttributes = FILE_ATTRIBUTE_ARCHIVE;
         RtlStringCbCopyNW(
             (*lpFindFileData).cFileName.as_mut_ptr(),
-            core::mem::size_of_val(&(*lpFindFileData).cFileName),
+            core::mem::size_of::<[u16; 260]>(),
             DeviceName,
             Length as usize,
         );
@@ -145,21 +144,21 @@ unsafe fn CopyFindData(
         if fInfoLevelId == FindExInfoStandard {
             RtlStringCbCopyNW(
                 (*lpFindFileData).cFileName.as_mut_ptr(),
-                core::mem::size_of_val(&(*lpFindFileData).cFileName),
+                core::mem::size_of::<[u16; 260]>(),
                 (*DirInfo.BothDirInfo).FileName.as_ptr(),
                 (*DirInfo.BothDirInfo).FileNameLength as usize,
             );
 
             RtlStringCbCopyNW(
                 (*lpFindFileData).cAlternateFileName.as_mut_ptr(),
-                core::mem::size_of_val(&(*lpFindFileData).cAlternateFileName),
+                core::mem::size_of::<[u16; 14]>(),
                 (*DirInfo.BothDirInfo).ShortName.as_ptr(),
                 (*DirInfo.BothDirInfo).ShortNameLength as usize,
             );
         } else if fInfoLevelId == FindExInfoBasic {
             RtlStringCbCopyNW(
                 (*lpFindFileData).cFileName.as_mut_ptr(),
-                core::mem::size_of_val(&(*lpFindFileData).cFileName),
+                core::mem::size_of::<[u16; 260]>(),
                 (*DirInfo.FullDirInfo).FileName.as_ptr(),
                 (*DirInfo.FullDirInfo).FileNameLength as usize,
             );
@@ -364,7 +363,7 @@ pub unsafe extern "system" fn FindNextFileW(
                     core::ptr::null_mut(),
                     &mut IoStatusBlock,
                     (*FindFileData).Buffer.as_mut_ptr() as *mut core::ffi::c_void,
-                    core::mem::size_of_val(&(*FindFileData).Buffer) as ULONG,
+                    FIND_DATA_SIZE as ULONG,
                     if InfoLevel == FindExInfoStandard {
                         FileBothDirectoryInformation
                     } else {
@@ -391,7 +390,7 @@ pub unsafe extern "system" fn FindNextFileW(
 
             if (*DirInfo.FullDirInfo).NextEntryOffset != 0 {
                 let BufferEnd: ULONG_PTR = ((*FindFileData).Buffer.as_ptr() as ULONG_PTR)
-                    + core::mem::size_of_val(&(*FindFileData).Buffer) as ULONG_PTR;
+                    + FIND_DATA_SIZE as ULONG_PTR;
                 let pFileName: PWSTR;
 
                 NextDirInfo.DirInfo = {
@@ -411,7 +410,7 @@ pub unsafe extern "system" fn FindNextFileW(
                 if BufferEnd < NextDirInfo.DirInfo as ULONG_PTR
                     || BufferEnd
                         < (&raw mut (*NextDirInfo.FullDirInfo).FileNameLength as ULONG_PTR)
-                            + core::mem::size_of_val(&(*NextDirInfo.FullDirInfo).FileNameLength)
+                            + core::mem::size_of::<u32>()
                                 as ULONG_PTR
                     || BufferEnd
                         <= (pFileName as ULONG_PTR

@@ -58,7 +58,7 @@ static mut szMonths: [CHAR; 37] = unsafe {
     ::core::mem::transmute::<[u8; 37], [CHAR; 37]>(*b"JANFEBMARAPRMAYJUNJULAUGSEPOCTNOVDEC\0")
 };
 
-static mut FTPFILEVtbl: object_vtbl_t = unsafe {
+static mut FTPFILEVtbl: object_vtbl_t =
     object_vtbl_t {
         Destroy: Some(FTPFILE_Destroy as unsafe extern "C" fn(*mut object_header_t) -> ()),
         CloseConnection: None,
@@ -116,10 +116,9 @@ static mut FTPFILEVtbl: object_vtbl_t = unsafe {
             FTPFILE_LockRequestFile
                 as unsafe extern "C" fn(*mut object_header_t, *mut *mut req_file_t) -> DWORD,
         ),
-    }
-};
+    };
 
-static mut FTPSESSIONVtbl: object_vtbl_t = unsafe {
+static mut FTPSESSIONVtbl: object_vtbl_t =
     object_vtbl_t {
         Destroy: Some(FTPSESSION_Destroy as unsafe extern "C" fn(*mut object_header_t) -> ()),
         CloseConnection: Some(
@@ -150,10 +149,9 @@ static mut FTPSESSIONVtbl: object_vtbl_t = unsafe {
         QueryDataAvailable: None,
         FindNextFileW: None,
         LockRequestFile: None,
-    }
-};
+    };
 
-static mut FTPFINDNEXTVtbl: object_vtbl_t = unsafe {
+static mut FTPFINDNEXTVtbl: object_vtbl_t =
     object_vtbl_t {
         Destroy: Some(FTPFINDNEXT_Destroy as unsafe extern "C" fn(*mut object_header_t) -> ()),
         CloseConnection: None,
@@ -185,8 +183,7 @@ static mut FTPFINDNEXTVtbl: object_vtbl_t = unsafe {
                 as unsafe extern "C" fn(*mut object_header_t, *mut ::core::ffi::c_void) -> DWORD,
         ),
         LockRequestFile: None,
-    }
-};
+    };
 
 #[repr(C)]
 pub struct ftp_file_t {

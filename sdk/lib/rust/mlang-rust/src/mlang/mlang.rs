@@ -1423,12 +1423,11 @@ pub struct font_list {
     pub charset: u32,
 }
 
-pub static mut font_cache: LIST_ENTRY = unsafe {
+pub static mut font_cache: LIST_ENTRY =
     LIST_ENTRY {
         Flink: core::ptr::null_mut(),
         Blink: core::ptr::null_mut(),
-    }
-};
+    };
 
 pub static mut font_cache_critical_debug: CRITICAL_SECTION_DEBUG = unsafe {
     CRITICAL_SECTION_DEBUG {
@@ -2588,8 +2587,8 @@ unsafe extern "C" fn fill_cp_info(ml_data: *const mlang_data, index: u32, mime_c
         src.description,
         -1,
         (*mime_cp_info).wszDescription.as_mut_ptr(),
-        (core::mem::size_of_val(&(*mime_cp_info).wszDescription)
-            / core::mem::size_of_val(&(*mime_cp_info).wszDescription[0])) as i32,
+        (core::mem::size_of::<[u16; 64]>()
+            / core::mem::size_of::<u16>()) as i32,
     );
     MultiByteToWideChar(
         CP_ACP,
@@ -2597,8 +2596,8 @@ unsafe extern "C" fn fill_cp_info(ml_data: *const mlang_data, index: u32, mime_c
         src.web_charset,
         -1,
         (*mime_cp_info).wszWebCharset.as_mut_ptr(),
-        (core::mem::size_of_val(&(*mime_cp_info).wszWebCharset)
-            / core::mem::size_of_val(&(*mime_cp_info).wszWebCharset[0])) as i32,
+        (core::mem::size_of::<[u16; 50]>()
+            / core::mem::size_of::<u16>()) as i32,
     );
     MultiByteToWideChar(
         CP_ACP,
@@ -2606,8 +2605,8 @@ unsafe extern "C" fn fill_cp_info(ml_data: *const mlang_data, index: u32, mime_c
         src.header_charset,
         -1,
         (*mime_cp_info).wszHeaderCharset.as_mut_ptr(),
-        (core::mem::size_of_val(&(*mime_cp_info).wszHeaderCharset)
-            / core::mem::size_of_val(&(*mime_cp_info).wszHeaderCharset[0])) as i32,
+        (core::mem::size_of::<[u16; 50]>()
+            / core::mem::size_of::<u16>()) as i32,
     );
     MultiByteToWideChar(
         CP_ACP,
@@ -2615,8 +2614,8 @@ unsafe extern "C" fn fill_cp_info(ml_data: *const mlang_data, index: u32, mime_c
         src.body_charset,
         -1,
         (*mime_cp_info).wszBodyCharset.as_mut_ptr(),
-        (core::mem::size_of_val(&(*mime_cp_info).wszBodyCharset)
-            / core::mem::size_of_val(&(*mime_cp_info).wszBodyCharset[0])) as i32,
+        (core::mem::size_of::<[u16; 50]>()
+            / core::mem::size_of::<u16>()) as i32,
     );
 
     MultiByteToWideChar(
@@ -2625,8 +2624,8 @@ unsafe extern "C" fn fill_cp_info(ml_data: *const mlang_data, index: u32, mime_c
         (*ml_data).fixed_font,
         -1,
         (*mime_cp_info).wszFixedWidthFont.as_mut_ptr(),
-        (core::mem::size_of_val(&(*mime_cp_info).wszFixedWidthFont)
-            / core::mem::size_of_val(&(*mime_cp_info).wszFixedWidthFont[0])) as i32,
+        (core::mem::size_of::<[u16; 32]>()
+            / core::mem::size_of::<u16>()) as i32,
     );
     MultiByteToWideChar(
         CP_ACP,
@@ -2634,8 +2633,8 @@ unsafe extern "C" fn fill_cp_info(ml_data: *const mlang_data, index: u32, mime_c
         (*ml_data).proportional_font,
         -1,
         (*mime_cp_info).wszProportionalFont.as_mut_ptr(),
-        (core::mem::size_of_val(&(*mime_cp_info).wszProportionalFont)
-            / core::mem::size_of_val(&(*mime_cp_info).wszProportionalFont[0])) as i32,
+        (core::mem::size_of::<[u16; 32]>()
+            / core::mem::size_of::<u16>()) as i32,
     );
 
     TRACE!(b"%08x %u %u %s %s %s %s %s %s %d\n\0".as_ptr() as *const i8, (*mime_cp_info).dwFlags, (*mime_cp_info).uiCodePage, (*mime_cp_info).uiFamilyCodePage, wine_dbgstr_w((*mime_cp_info).wszDescription.as_ptr()), wine_dbgstr_w((*mime_cp_info).wszWebCharset.as_ptr()), wine_dbgstr_w((*mime_cp_info).wszHeaderCharset.as_ptr()), wine_dbgstr_w((*mime_cp_info).wszBodyCharset.as_ptr()), wine_dbgstr_w((*mime_cp_info).wszFixedWidthFont.as_ptr()), wine_dbgstr_w((*mime_cp_info).wszProportionalFont.as_ptr()), (*mime_cp_info).bGDICharset as i32);

@@ -324,7 +324,7 @@ static mut keyIconTitleFont: [WCHAR; 14] = [
     0 as ::core::ffi::c_int as WCHAR,
 ];
 
-static mut backupSysParams: [BackupSysParam; 3] = unsafe {
+static mut backupSysParams: [BackupSysParam; 3] =
     [
         BackupSysParam {
             spiGet: (SPI_GETFLATMENU as i32),
@@ -341,8 +341,7 @@ static mut backupSysParams: [BackupSysParam; 3] = unsafe {
             spiSet: -(1 as ::core::ffi::c_int),
             keyName: ::core::ptr::null::<WCHAR>(),
         },
-    ]
-};
+    ];
 
 #[repr(C)]
 pub struct BackupSysParam {
@@ -1815,13 +1814,13 @@ pub unsafe extern "system" fn EnumThemeColors(
             (*pt).hTheme as HINSTANCE,
             resourceId,
             (*pszColorNames).szDisplayName.as_mut_ptr(),
-            (core::mem::size_of_val(&(*pszColorNames).szDisplayName) / core::mem::size_of::<WCHAR>()) as i32,
+            (core::mem::size_of::<[WCHAR; 261]>() / core::mem::size_of::<WCHAR>()) as i32,
         );
         LoadStringW(
             (*pt).hTheme as HINSTANCE,
             resourceId.wrapping_add(1000 as UINT),
             (*pszColorNames).szTooltip.as_mut_ptr(),
-            (core::mem::size_of_val(&(*pszColorNames).szTooltip) / core::mem::size_of::<WCHAR>()) as i32,
+            (core::mem::size_of::<[WCHAR; 261]>() / core::mem::size_of::<WCHAR>()) as i32,
         );
     } else {
         hr = E_PROP_ID_UNSUPPORTED as HRESULT;
@@ -1870,14 +1869,14 @@ pub unsafe extern "system" fn EnumThemeSizes(
             (*pt).hTheme as HINSTANCE,
             resourceId,
             core::ptr::addr_of_mut!((*pszSizeNames).szDisplayName) as LPWSTR,
-            (core::mem::size_of_val(&(*pszSizeNames).szDisplayName) / core::mem::size_of::<WCHAR>())
+            (core::mem::size_of::<[WCHAR; 261]>() / core::mem::size_of::<WCHAR>())
                 as core::ffi::c_int,
         );
         LoadStringW(
             (*pt).hTheme as HINSTANCE,
             resourceId.wrapping_add(1000 as UINT),
             core::ptr::addr_of_mut!((*pszSizeNames).szTooltip) as LPWSTR,
-            (core::mem::size_of_val(&(*pszSizeNames).szTooltip) / core::mem::size_of::<WCHAR>())
+            (core::mem::size_of::<[WCHAR; 261]>() / core::mem::size_of::<WCHAR>())
                 as core::ffi::c_int,
         );
     } else {

@@ -1641,7 +1641,7 @@ def test_a_drained_out_payload_captures_the_hang_before_it_fails():
 
     spec = {"test": {"launch_marker": "[KMTEST-SWEEP] done", "launch_drain_secs": 2}}
     with pytest.raises(AssertionError):
-        payload_mod.test_payload_launched(_StubVm(), "arm64", "kmtest", spec)  # type: ignore[arg-type]
+        payload_mod._launch(_StubVm(), "arm64", "kmtest", spec)  # type: ignore[arg-type]
     assert calls and "kmtest" in calls[0]
 
 
@@ -1664,7 +1664,7 @@ def test_a_crashed_payload_does_not_capture_a_hang():
 
     spec = {"test": {"launch_marker": "[KMTEST-SWEEP] done", "launch_drain_secs": 2}}
     with pytest.raises(AssertionError):
-        payload_mod.test_payload_launched(_StubVm(), "arm64", "kmtest", spec)  # type: ignore[arg-type]
+        payload_mod._launch(_StubVm(), "arm64", "kmtest", spec)  # type: ignore[arg-type]
     assert calls == []
 
 
@@ -3232,7 +3232,10 @@ def test_canon_ensure_toolchain_missing(tmp_path, monkeypatch):
     repo = tmp_path / "vibeos"
     repo.mkdir()
     monkeypatch.setenv("VIBEOS_ROOT", str(tmp_path))
-    assert canon_mod.ensure_toolchain(repo) is False
+    # Fails loudly naming the directories it searched (not a bare False the caller rewords).
+    with pytest.raises(Exception, match="no llvm-mingw toolchain") as exc:
+        canon_mod.ensure_toolchain(repo)
+    assert str(tmp_path.resolve()) in str(exc.value)
 
 
 # --- gate: parallel driver retry/verdict logic (no QEMU) -------------------

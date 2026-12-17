@@ -42,10 +42,10 @@ pub const AUTH_ALIGNMENT: u32 = 16;
 #[no_mangle]
 pub unsafe extern "C" fn RPCRT4_GetHeaderSize(Header: *const RpcPktHdr) -> DWORD {
     let header_sizes_local: [DWORD; 21] = [
-        core::mem::size_of_val(&(*Header).request) as DWORD, 0, core::mem::size_of_val(&(*Header).response) as DWORD,
-        core::mem::size_of_val(&(*Header).fault) as DWORD, 0, 0, 0, 0, 0, 0, 0, core::mem::size_of_val(&(*Header).bind) as DWORD,
-        core::mem::size_of_val(&(*Header).bind_ack) as DWORD, core::mem::size_of_val(&(*Header).bind_nack) as DWORD,
-        0, 0, core::mem::size_of_val(&(*Header).auth3) as DWORD, 0, 0, 0, core::mem::size_of_val(&(*Header).http) as DWORD
+        core::mem::size_of::<RpcPktRequestHdr>() as DWORD, 0, core::mem::size_of::<RpcPktResponseHdr>() as DWORD,
+        core::mem::size_of::<RpcPktFaultHdr>() as DWORD, 0, 0, 0, 0, 0, 0, 0, core::mem::size_of::<RpcPktBindHdr>() as DWORD,
+        core::mem::size_of::<RpcPktBindAckHdr>() as DWORD, core::mem::size_of::<RpcPktBindNAckHdr>() as DWORD,
+        0, 0, core::mem::size_of::<RpcPktAuth3Hdr>() as DWORD, 0, 0, 0, core::mem::size_of::<RpcPktHttpHdr>() as DWORD
     ];
     let mut ret: ULONG = 0;
 

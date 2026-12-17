@@ -258,40 +258,52 @@ fn store_served(
         format!("/cell-link-v1-{arch}-"),
         format!("-{arch}-cargo-link/"),
     ];
-    let mut actions: BTreeMap<String, String> = BTreeMap::new(); // key -> body
-    for e in entries.flatten() {
-        let p = e.path();
-        if p.extension().is_none_or(|x| x != "json") {
-            continue;
-        }
-        let text = fs::read_to_string(&p).map_err(|e| format!("store ref {}: {e}", p.display()))?;
-        if !text.contains(&lane_s) {
-            continue; // cheap pre-filter: most of the fleet's refs are other lanes'
-        }
-        let r: Value =
-            serde_json::from_str(&text).map_err(|e| format!("store ref {}: {e}", p.display()))?;
-        if r["lane"].as_str() != Some(lane_s.as_str()) {
-            continue;
-        }
-        let consumer = r["consumer"].as_str().unwrap_or("");
-        let Some(rest) = consumer.strip_prefix("cargo:") else {
-            continue;
-        };
-        let fields: Vec<&str> = rest.split('|').collect();
-        if fields.len() < 3 || !marks.iter().any(|m| fields[1].contains(m.as_str())) {
-            continue;
-        }
-        if !linked.contains(fields[1].trim_end_matches('/')) {
-            continue; // not what this arch's current build links
-        }
-        if local.contains(fields[2]) {
-            continue; // built in the lane this time: its fresh unit is read locally
-        }
-        let key = r["action_key"]
-            .as_str()
-            .ok_or_else(|| format!("store ref {} has no action_key", p.display()))?;
-        actions.insert(key.to_string(), fields[2].to_string());
-    }
+    // Every lane's refs share one directory (92,565 files / 372 MB on 2026-12-12), and the
+    // lane is only in the content, so each is read; in parallel, as one build's lint pass
+    // spent 50-70 s of mostly I/O wait here reading them one by one under fleet load.
+    // Owed: a per-lane ref index in the store so this reads only this lane's refs.
+    let paths: Vec<PathBuf> = entries
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|x| x == "json"))
+        .collect();
+    let found: Vec<Option<(String, String)>> = {
+        use rayon::prelude::*;
+        paths
+            .par_iter()
+            .map(|p| -> Result<Option<(String, String)>, String> {
+                let text =
+                    fs::read_to_string(p).map_err(|e| format!("store ref {}: {e}", p.display()))?;
+                if !text.contains(&lane_s) {
+                    return Ok(None); // cheap pre-filter: most of the fleet's refs are other lanes'
+                }
+                let r: Value = serde_json::from_str(&text)
+                    .map_err(|e| format!("store ref {}: {e}", p.display()))?;
+                if r["lane"].as_str() != Some(lane_s.as_str()) {
+                    return Ok(None);
+                }
+                let consumer = r["consumer"].as_str().unwrap_or("");
+                let Some(rest) = consumer.strip_prefix("cargo:") else {
+                    return Ok(None);
+                };
+                let fields: Vec<&str> = rest.split('|').collect();
+                if fields.len() < 3 || !marks.iter().any(|m| fields[1].contains(m.as_str())) {
+                    return Ok(None);
+                }
+                if !linked.contains(fields[1].trim_end_matches('/')) {
+                    return Ok(None); // not what this arch's current build links
+                }
+                if local.contains(fields[2]) {
+                    return Ok(None); // built in the lane this time: its fresh unit is read locally
+                }
+                let key = r["action_key"]
+                    .as_str()
+                    .ok_or_else(|| format!("store ref {} has no action_key", p.display()))?;
+                Ok(Some((key.to_string(), fields[2].to_string())))
+            })
+            .collect::<Result<_, String>>()?
+    };
+    let actions: BTreeMap<String, String> = found.into_iter().flatten().collect(); // key -> body
     let (mut sites, mut units, mut missing) = (vec![], 0, vec![]);
     for (key, body) in &actions {
         let path = store.join("v1/actions").join(format!("{key}.json"));

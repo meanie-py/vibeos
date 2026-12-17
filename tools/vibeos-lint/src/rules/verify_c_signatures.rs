@@ -363,16 +363,48 @@ fn c_fns(s: &str) -> BTreeMap<String, (String, Vec<String>)> {
     out
 }
 fn r_fns(s: &str) -> BTreeMap<String, (String, Vec<String>)> {
-    let re=crate::regexes::cached(r#"(?s)#\[no_mangle\]\s*\npub unsafe extern \"[^\"]+\" fn (\w+)\(([^)]*)\)\s*(?:->\s*([^{]+?))?\s*\{"#).unwrap();
+    // The parameter list is scanned for its BALANCED `)`, and split on top-level commas only:
+    // a function-pointer parameter (msxml3's `bind_url(.., onDataAvailable: Option<unsafe
+    // extern "C" fn(*mut c_void, *mut c_char, DWORD) -> HRESULT>, ..)`) has both, and a
+    // `[^)]*` list read its inner `-> HRESULT,` as bind_url's return type.
+    let head = crate::regexes::cached(
+        r#"#\[no_mangle\]\s*\npub unsafe extern \"[^\"]+\" fn (\w+)\("#,
+    )
+    .unwrap();
+    let tail = crate::regexes::cached(r#"^(?s)\s*(?:->\s*([^{]+?))?\s*\{"#).unwrap();
     let mut out = BTreeMap::new();
-    for c in re.captures_iter(s) {
-        let ps = c[2]
-            .split(',')
+    for c in head.captures_iter(s) {
+        let open = c.get(0).unwrap().end();
+        let b = s.as_bytes();
+        let (mut depth, mut k, mut cut, mut params) = (1i32, open, open, Vec::new());
+        while k < b.len() && depth > 0 {
+            match b[k] {
+                b'(' | b'<' | b'[' => depth += 1,
+                b'>' if k > 0 && b[k - 1] == b'-' => {} // `->` inside a fn-pointer type
+                b')' | b'>' | b']' => depth -= 1,
+                b',' if depth == 1 => {
+                    params.push(&s[cut..k]);
+                    cut = k + 1;
+                }
+                _ => {}
+            }
+            k += 1;
+        }
+        if depth != 0 {
+            continue;
+        }
+        params.push(&s[cut..k - 1]);
+        let Some(t) = tail.captures(&s[k..]) else { continue };
+        // A `// netlogon.c:113 — ..` note above a parameter is not part of it.
+        let comment = crate::regexes::cached(r"//[^\n]*").unwrap();
+        let ps = params
+            .iter()
+            .map(|p| comment.replace_all(p, ""))
             .filter_map(|p| p.split_once(':').map(|x| x.1.trim().to_owned()))
             .collect();
         out.insert(
             c[1].to_owned(),
-            (c.get(3).map_or("", |x| x.as_str()).trim().to_owned(), ps),
+            (t.get(1).map_or("", |x| x.as_str()).trim().to_owned(), ps),
         );
     }
     out
@@ -629,6 +661,21 @@ mod tests {
             r["Foo"],
             ("INT".into(), vec!["HANDLE".into(), "*mut PVOID".into()])
         );
+    }
+    #[test]
+    fn a_function_pointer_parameter_is_one_parameter_and_not_the_return_type() {
+        let r = r_fns(concat!(
+            "#[no_mangle]\npub unsafe extern \"C\" fn bind_url(mon: *mut IMoniker, cb: Option<\n",
+            "    unsafe extern \"C\" fn(*mut c_void, *mut c_char, DWORD) -> HRESULT,\n",
+            ">, obj: *mut c_void) -> HRESULT {\n    0\n}\n"
+        ));
+        assert_eq!(r["bind_url"].0, "HRESULT");
+        assert_eq!(r["bind_url"].1.len(), 3, "{:?}", r["bind_url"].1);
+        let r = r_fns(concat!(
+            "#[no_mangle]\npub unsafe extern \"system\" fn F(\n    a: DWORD,\n",
+            "    // f.c:113 — `LPSTR **SiteNames` (ANSI).\n    b: *mut *mut PSTR,\n) -> DWORD {\n}\n"
+        ));
+        assert_eq!(r["F"].1, vec!["DWORD".to_owned(), "*mut *mut PSTR".to_owned()]);
     }
     #[test]
     fn gdiplus_calling_convention_is_not_part_of_the_return_type() {

@@ -816,14 +816,16 @@ macro_rules! IsRecognizedPartition {
 /// `ntdef.h` / `obtypes.h` — `InitializeObjectAttributes(p, n, a, r, s)`, a BLOCK macro that
 /// fills an `OBJECT_ATTRIBUTES` field by field. It stays a macro: it writes through the
 /// destination pointer, so a function would need a `&mut` and change every call site. Hand
-/// ported into kernel32 and ntmarta before this. `Length` is `size_of_val` of the pointee, so
+/// ported into kernel32 and ntmarta before this. `Length` uses the inferred pointee type, so
 /// the body never names `OBJECT_ATTRIBUTES` (see the hygiene note at the top); `p` is
 /// evaluated once, where C evaluates it six times — the same for every side-effect-free `p`.
 #[macro_export]
 macro_rules! InitializeObjectAttributes {
     ($p:expr, $n:expr, $a:expr, $r:expr, $s:expr $(,)?) => {{
         let p = $p;
-        (*p).Length = core::mem::size_of_val(&*p) as _;
+        // The destination may still be uninitialized. Infer T without borrowing it.
+        fn object_size<T>(_: *const T) -> usize { core::mem::size_of::<T>() }
+        (*p).Length = object_size(p) as _;
         (*p).RootDirectory = $r;
         (*p).Attributes = $a as _;
         (*p).ObjectName = $n;
@@ -2342,6 +2344,25 @@ mod tests {
         assert_eq!(o.Attributes, 0x40);
         assert_eq!(o.RootDirectory, &mut root as *mut u8);
         assert!(o.SecurityQualityOfService.is_null());
+
+        // The macro is also the first initialization of a stack object.
+        let mut fresh = core::mem::MaybeUninit::<Oa>::uninit();
+        let initialized = unsafe {
+            InitializeObjectAttributes!(
+                fresh.as_mut_ptr(),
+                core::ptr::null_mut(),
+                0x80,
+                &mut root,
+                core::ptr::null_mut()
+            );
+            fresh.assume_init()
+        };
+        assert_eq!(initialized.Length as usize, core::mem::size_of::<Oa>());
+        assert_eq!(initialized.Attributes, 0x80);
+        assert_eq!(initialized.RootDirectory, &mut root as *mut u8);
+        assert!(initialized.ObjectName.is_null());
+        assert!(initialized.SecurityDescriptor.is_null());
+        assert!(initialized.SecurityQualityOfService.is_null());
     }
 
     #[test]
@@ -2349,6 +2370,15 @@ mod tests {
         assert_eq!(UNICODE_NULL, 0u16);
         assert_eq!(INVALID_HANDLE_VALUE as isize, -1);
     }
+}
+
+/// `InterlockedExchangeAdd`: adds `value` atomically and returns the PRIOR value
+/// (rtworkq's `if (InterlockedExchangeAdd(&startup_count, -1) == 1)`). Same atomic as
+/// [`InterlockedIncrement`].
+#[inline(always)]
+pub unsafe fn InterlockedExchangeAdd(addend: *mut i32, value: i32) -> i32 {
+    (*(addend as *const core::sync::atomic::AtomicI32))
+        .fetch_add(value, core::sync::atomic::Ordering::SeqCst)
 }
 
 /// `winnt.h` `InterlockedIncrement` / `InterlockedDecrement` — intrinsics under MSVC and
@@ -2394,6 +2424,27 @@ pub unsafe fn InterlockedDecrement64(addend: *mut i64) -> i64 {
 // `__wine_debug_channel` and `ros_dbg_log` are the consumer's own (port resolve writes the
 // channel storage; the extern comes from tree consensus). extrac32 spelled these and found
 // them defined nowhere. Class values are wine/debug.h's enum: FIXME 0, ERR 1, WARN 2, TRACE 3.
+/// True when a debug-macro format literal is a RUST format (`{}`, `{:p}`, `{:08x}`) and not
+/// the C printf one `ros_dbg_log` actually reads. The model writes these when it reaches for
+/// `format!` instead of the C's string; they compile, and the trace prints the braces
+/// literally while every argument goes unread (ieframe's `bind_to_object` logged
+/// `BindToObject failed: {:08x}` where the C said `%08lx`). `{%ld %ld}` stays C.
+#[doc(hidden)]
+pub const fn __fmt_is_rust_style(fmt: &str) -> bool {
+    let b = fmt.as_bytes();
+    let mut i = 0;
+    while i + 1 < b.len() {
+        if b[i] == b'{' && (b[i + 1] == b'}' || b[i + 1] == b':') {
+            return true;
+        }
+        i += 1;
+    }
+    false
+}
+const _: () = {
+    ::core::assert!(__fmt_is_rust_style("{:p}, {}.\n") && __fmt_is_rust_style("({})"));
+    ::core::assert!(!__fmt_is_rust_style("(%p)->(%s)\n") && !__fmt_is_rust_style("{%ld %ld}"));
+};
 #[doc(hidden)]
 // C's default argument promotions, for the printf behind __wine_dprintf: a `float` goes to a
 // variadic as `double`, and anything narrower than `int` as `int`. Rust refuses those types at
@@ -2474,10 +2525,18 @@ mod va_promote_tests {
 macro_rules! __wine_dprintf {
     // A translation keeps C's format as a Rust string literal (`WARN!("x %lu\n", e)`); the
     // callee is C printf, so it gets the NUL-terminated bytes.
-    ($cls:expr, $dbch:expr, $fmt:literal $(, $a:expr)* $(,)?) => {
+    ($cls:expr, $dbch:expr, $fmt:literal $(, $a:expr)* $(,)?) => {{
+        // A `const _` ITEM, not an inline `const {}` block: `cargo check` never evaluates an
+        // inline const in a non-generic fn (only codegen does), so the block form passed every
+        // check and failed at the cell link (qmgr.rs:122 in batch 363; evr on arm64).
+        // `::core::assert!`: some crate preludes shadow `assert!` with a one-argument C ASSERT.
+        const _: () = ::core::assert!(
+            !$crate::__fmt_is_rust_style($fmt),
+            "a Wine debug macro takes a C printf format (%p, %lu), not Rust's brace placeholders"
+        );
         $crate::__wine_dprintf!($cls, $dbch,
             concat!($fmt, "\0").as_ptr() as *const core::ffi::c_char $(, $a)*)
-    };
+    }};
     ($cls:expr, $dbch:expr, $fmt:expr $(, $a:expr)* $(,)?) => {{
         let __dbch: *mut __wine_debug_channel = $dbch;
         if (*__dbch).flags as core::ffi::c_int & (1 << $cls) != 0 {
@@ -2769,6 +2828,12 @@ pub fn lrintf(x: f32) -> i32 {
         (x as f64 + 0.5) as i32
     }
 }
+
+// C's integer promotion + usual arithmetic conversions for lowered macro bodies (c_arith.rs).
+pub mod c_arith;
+// The lowered bodies name `::win32macros_rust::c_arith`; this crate's own tests expand them.
+#[cfg(test)]
+extern crate self as win32macros_rust;
 
 // math.h's float/C99 inlines (sqrtf, roundf, fmin...): crt_math.rs says why they are not imports.
 mod crt_math;

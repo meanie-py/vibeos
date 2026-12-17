@@ -1533,7 +1533,7 @@ pub unsafe extern "C" fn QueryVolumeName(
 
     if FileName.is_null() {
         let mut reference: _UNICODE_STRING = core::mem::zeroed();
-        reference.Length = core::mem::size_of_val(&(*ReparsePointInformation).FileReference) as u16;
+        reference.Length = core::mem::size_of::<i64>() as u16;
         reference.MaximumLength = reference.Length;
         reference.Buffer = core::ptr::addr_of_mut!((*ReparsePointInformation).FileReference) as *mut u16;
 

@@ -712,7 +712,7 @@ pub type PTCH = LPWSTR;
 pub use crate::D3DRGBA;
 
 // ==== port macros: SDK header macros, lowered from the preprocessor's own expansion (generated -- re-run `rustconv port macros`) ====
-#[macro_export] macro_rules! WINED3D_TS_WORLD_MATRIX { ($p0:expr $(,)?) => { ((($p0 + 256)) as wined3d_transform_state) }; } // gen:874f862f4537
+#[macro_export] macro_rules! WINED3D_TS_WORLD_MATRIX { ($p0:expr $(,)?) => { (((::win32macros_rust::c_arith::c_add($p0, 256i32))) as wined3d_transform_state) }; } // gen:cdb572e68c77
 #[macro_export] macro_rules! max { ($p0:expr, $p1:expr $(,)?) => { (if ((($p0 > $p1) as c_int)) as isize != 0 { $p0 } else { $p1 }) }; } // gen:29bb71d79dfd
 #[macro_export] macro_rules! min { ($p0:expr, $p1:expr $(,)?) => { (if ((($p0 < $p1) as c_int)) as isize != 0 { $p0 } else { $p1 }) }; } // gen:fb1d8a90940a
 pub const CLASS_E_CLASSNOTAVAILABLE: HRESULT = ((0x80040111u32) as HRESULT); // gen:1197fd83f980
@@ -1103,7 +1103,7 @@ macro_rules! DD_STRUCT_COPY_BYSIZE {
 }
 #[allow(unused_imports)]
 pub(crate) use DD_STRUCT_COPY_BYSIZE;
-// dll/directx/wine/ddraw/ddraw_private.h:733: #define DD_STRUCT_COPY_BYSIZE_(to, from, to_size, from_size) do { DWORD __size = (to)->dwSize; DWORD __resetsize = min(to_size, sizeof(*to)); DWORD __copysize = min(__resetsize, from_size); assert(to != from); memcpy(to, from, __copysize); memset((char*)(to) + __copysize, 0, __resetsize - __copysize); (to)->dwSize = __size; } while (0) // gen:844046b02f97
+// dll/directx/wine/ddraw/ddraw_private.h:733: #define DD_STRUCT_COPY_BYSIZE_(to, from, to_size, from_size) do { DWORD __size = (to)->dwSize; DWORD __resetsize = min(to_size, sizeof(*to)); DWORD __copysize = min(__resetsize, from_size); assert(to != from); memcpy(to, from, __copysize); memset((char*)(to) + __copysize, 0, __resetsize - __copysize); (to)->dwSize = __size; } while (0) // gen:b5c82e46f265
 #[allow(unused_macros)]
 macro_rules! DD_STRUCT_COPY_BYSIZE_ {
     ($to:expr, $from:expr, $to_size:expr, $from_size:expr $(,)?) => {{
@@ -1115,27 +1115,27 @@ macro_rules! DD_STRUCT_COPY_BYSIZE_ {
         memset(
             ($to).cast::<u8>().add(__copysize as usize).cast(),
             0,
-            (__resetsize - __copysize) as usize,
+            (::win32macros_rust::c_arith::c_sub(__resetsize, __copysize)) as usize,
         );
         (*$to).dwSize = __size;
     }};
 }
 #[allow(unused_imports)]
 pub(crate) use DD_STRUCT_COPY_BYSIZE_;
-// dll/directx/wine/ddraw/ddraw_private.h:611: #define GET_TEXCOORD_SIZE_FROM_FVF(d3dvtVertexType, tex_num) (((((d3dvtVertexType) >> (16 + (2 * (tex_num)))) + 1) & 0x03) + 1) // gen:218213bc0da7
+// dll/directx/wine/ddraw/ddraw_private.h:611: #define GET_TEXCOORD_SIZE_FROM_FVF(d3dvtVertexType, tex_num) (((((d3dvtVertexType) >> (16 + (2 * (tex_num)))) + 1) & 0x03) + 1) // gen:065c32502806
 #[allow(unused_macros)]
 macro_rules! GET_TEXCOORD_SIZE_FROM_FVF {
     ($d3dvtVertexType:expr, $tex_num:expr $(,)?) => {
-        ((((($d3dvtVertexType) >> (16 + (2 * ($tex_num)))) + 1) & 0x03) + 1)
+        (::win32macros_rust::c_arith::c_add((::win32macros_rust::c_arith::c_and((::win32macros_rust::c_arith::c_add((::win32macros_rust::c_arith::c_shr(($d3dvtVertexType), (::win32macros_rust::c_arith::c_add(16i32, (::win32macros_rust::c_arith::c_mul(2i32, ($tex_num))))))), 1i32)), 0x03i32)), 1i32))
     };
 }
 #[allow(unused_imports)]
 pub(crate) use GET_TEXCOORD_SIZE_FROM_FVF;
-// dll/directx/wine/ddraw/ddraw_private.h:608: #define GET_TEXCOUNT_FROM_FVF(d3dvtVertexType) (((d3dvtVertexType) & D3DFVF_TEXCOUNT_MASK) >> D3DFVF_TEXCOUNT_SHIFT) // gen:c78dba90902b
+// dll/directx/wine/ddraw/ddraw_private.h:608: #define GET_TEXCOUNT_FROM_FVF(d3dvtVertexType) (((d3dvtVertexType) & D3DFVF_TEXCOUNT_MASK) >> D3DFVF_TEXCOUNT_SHIFT) // gen:aae93b65c0f0
 #[allow(unused_macros)]
 macro_rules! GET_TEXCOUNT_FROM_FVF {
     ($d3dvtVertexType:expr $(,)?) => {
-        ((($d3dvtVertexType) & D3DFVF_TEXCOUNT_MASK) >> D3DFVF_TEXCOUNT_SHIFT)
+        (::win32macros_rust::c_arith::c_shr((::win32macros_rust::c_arith::c_and(($d3dvtVertexType), D3DFVF_TEXCOUNT_MASK)), D3DFVF_TEXCOUNT_SHIFT))
     };
 }
 #[allow(unused_imports)]

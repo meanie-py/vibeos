@@ -1597,29 +1597,29 @@ winerbtree_rust::wine_rb_inlines!();
 pub use winerbtree_rust::{RB_ENTRY_VALUE, WINE_RB_ENTRY_VALUE};
 
 // ==== port macros: the module's own C macros (generated -- `rustconv port macros`) ====
-// dll/win32/windowscodecs/ddsformat.c:52: #define GET_RGB565_B(color) ((BYTE)(((color) >> 0) & 0x1F)) // gen:2dade31b38fc
+// dll/win32/windowscodecs/ddsformat.c:52: #define GET_RGB565_B(color) ((BYTE)(((color) >> 0) & 0x1F)) // gen:14272309aaef
 #[allow(unused_macros)]
 macro_rules! GET_RGB565_B {
     ($color:expr $(,)?) => {
-        ((((($color) >> 0) & 0x1F)) as u8)
+        (((::win32macros_rust::c_arith::c_and((::win32macros_rust::c_arith::c_shr(($color), 0i32)), 0x1Fi32))) as u8)
     };
 }
 #[allow(unused_imports)]
 pub(crate) use GET_RGB565_B;
-// dll/win32/windowscodecs/ddsformat.c:51: #define GET_RGB565_G(color) ((BYTE)(((color) >> 5) & 0x3F)) // gen:020aa9049396
+// dll/win32/windowscodecs/ddsformat.c:51: #define GET_RGB565_G(color) ((BYTE)(((color) >> 5) & 0x3F)) // gen:79e333d7af7d
 #[allow(unused_macros)]
 macro_rules! GET_RGB565_G {
     ($color:expr $(,)?) => {
-        ((((($color) >> 5) & 0x3F)) as u8)
+        (((::win32macros_rust::c_arith::c_and((::win32macros_rust::c_arith::c_shr(($color), 5i32)), 0x3Fi32))) as u8)
     };
 }
 #[allow(unused_imports)]
 pub(crate) use GET_RGB565_G;
-// dll/win32/windowscodecs/ddsformat.c:50: #define GET_RGB565_R(color) ((BYTE)(((color) >> 11) & 0x1F)) // gen:fc24a1624561
+// dll/win32/windowscodecs/ddsformat.c:50: #define GET_RGB565_R(color) ((BYTE)(((color) >> 11) & 0x1F)) // gen:230710022668
 #[allow(unused_macros)]
 macro_rules! GET_RGB565_R {
     ($color:expr $(,)?) => {
-        ((((($color) >> 11) & 0x1F)) as u8)
+        (((::win32macros_rust::c_arith::c_and((::win32macros_rust::c_arith::c_shr(($color), 11i32)), 0x1Fi32))) as u8)
     };
 }
 #[allow(unused_imports)]

@@ -260,7 +260,7 @@ unsafe extern "system" fn d3drm_frame_array_GetElement(
 ) -> HRESULT {
     let array: *mut d3drm_frame_array = impl_from_IDirect3DRMFrameArray(iface);
     TRACE!(
-        "iface {:p}, index {}, frame {:p}.\n",
+        "iface %p, index %lu, frame %p.\n",
         iface,
         index,
         frame

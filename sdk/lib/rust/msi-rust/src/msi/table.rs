@@ -100,7 +100,7 @@ pub struct column_info_tag {
     pub hash_table: *mut *mut column_hash_entry,
 }
 
-static mut _Columns_cols: [column_info_tag; 4] = unsafe {
+static mut _Columns_cols: [column_info_tag; 4] =
     [
         column_info_tag {
             tablename: RUSTCONV_C2R_WSTR_A614D98E5298.as_ptr() as LPCWSTR,
@@ -139,10 +139,9 @@ static mut _Columns_cols: [column_info_tag; 4] = unsafe {
             hash_table: ::core::ptr::null::<*mut column_hash_entry>()
                 as *mut *mut column_hash_entry,
         },
-    ]
-};
+    ];
 
-static mut _Tables_cols: [column_info_tag; 1] = unsafe {
+static mut _Tables_cols: [column_info_tag; 1] =
     [column_info_tag {
         tablename: RUSTCONV_C2R_WSTR_2AE68E0DF85B.as_ptr() as LPCWSTR,
         number: 1 as UINT,
@@ -150,10 +149,9 @@ static mut _Tables_cols: [column_info_tag; 1] = unsafe {
         type_: ((MSITYPE_VALID | MSITYPE_STRING | MSITYPE_KEY | (64 as ::core::ffi::c_int) as u32) as UINT),
         offset: 0 as UINT,
         hash_table: ::core::ptr::null::<*mut column_hash_entry>() as *mut *mut column_hash_entry,
-    }]
-};
+    }];
 
-static mut table_ops: MSIVIEWOPS = unsafe {
+static mut table_ops: MSIVIEWOPS =
     tagMSIVIEWOPS {
         fetch_int: Some(
             TABLE_fetch_int as unsafe extern "C" fn(*mut tagMSIVIEW, UINT, UINT, *mut UINT) -> UINT,
@@ -220,10 +218,9 @@ static mut table_ops: MSIVIEWOPS = unsafe {
         ),
         sort: None,
         drop: Some(TABLE_drop as unsafe extern "C" fn(*mut tagMSIVIEW) -> UINT),
-    }
-};
+    };
 
-static mut transform_view_ops: MSIVIEWOPS = unsafe {
+static mut transform_view_ops: MSIVIEWOPS =
     tagMSIVIEWOPS {
         fetch_int: Some(
             TransformView_fetch_int
@@ -273,8 +270,7 @@ static mut transform_view_ops: MSIVIEWOPS = unsafe {
         add_column: None,
         sort: None,
         drop: None,
-    }
-};
+    };
 
 pub const MSITABLE_HASH_TABLE_SIZE: u32 = 37;
 

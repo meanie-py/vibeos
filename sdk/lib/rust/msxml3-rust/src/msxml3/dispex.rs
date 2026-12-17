@@ -32,7 +32,7 @@ static mut cs_dispex_static_data_dbg: CRITICAL_SECTION_DEBUG = unsafe { _RTL_CRI
         __bindgen_anon_1: _RTL_CRITICAL_SECTION_DEBUG__bindgen_ty_1 { Spare: [0; 1] },
     }};
 
-static mut cs_dispex_static_data: CRITICAL_SECTION = unsafe {
+static mut cs_dispex_static_data: CRITICAL_SECTION =
     _RTL_CRITICAL_SECTION {
         DebugInfo: &raw const cs_dispex_static_data_dbg as PRTL_CRITICAL_SECTION_DEBUG,
         LockCount: -(1 as LONG),
@@ -40,22 +40,20 @@ static mut cs_dispex_static_data: CRITICAL_SECTION = unsafe {
         OwningThread: ::core::ptr::null::<::core::ffi::c_void>() as *mut ::core::ffi::c_void,
         LockSemaphore: ::core::ptr::null::<::core::ffi::c_void>() as *mut ::core::ffi::c_void,
         SpinCount: 0 as ULONG_PTR,
-    }
-};
+    };
 
-static mut dispex_data_list: list = unsafe {
+static mut dispex_data_list: list =
     list {
         next: &raw const dispex_data_list as *mut list,
         prev: &raw const dispex_data_list as *mut list,
-    }
-};
+    };
 
 static mut typelib: [*mut ITypeLib; 2] = [::core::ptr::null::<ITypeLib>() as *mut ITypeLib; 2];
 
-static mut typeinfos: [*mut ITypeInfo; 41] =
-    [::core::ptr::null::<ITypeInfo>() as *mut ITypeInfo; 41];
+static mut typeinfos: [*mut ITypeInfo; 43] =
+    [::core::ptr::null::<ITypeInfo>() as *mut ITypeInfo; 43];
 
-static mut lib_ids: [lib_id_t; 2] = unsafe {
+static mut lib_ids: [lib_id_t; 2] =
     [
         lib_id_t {
             iid: &raw const LIBID_MSXML,
@@ -65,10 +63,9 @@ static mut lib_ids: [lib_id_t; 2] = unsafe {
             iid: &raw const LIBID_MSXML2,
             major: 3 as ::core::ffi::c_ushort,
         },
-    ]
-};
+    ];
 
-static mut tid_ids: [tid_id_t; 41] = unsafe {
+static mut tid_ids: [tid_id_t; 43] =
     [
         tid_id_t {
             iid: &raw const GUID_NULL,
@@ -111,6 +108,10 @@ static mut tid_ids: [tid_id_t; 41] = unsafe {
             lib: LibXml2,
         },
         tid_id_t {
+            iid: &raw const IID_IXMLDOMEntity,
+            lib: LibXml2,
+        },
+        tid_id_t {
             iid: &raw const IID_IXMLDOMEntityReference,
             lib: LibXml2,
         },
@@ -128,6 +129,10 @@ static mut tid_ids: [tid_id_t; 41] = unsafe {
         },
         tid_id_t {
             iid: &raw const IID_IXMLDOMNodeList,
+            lib: LibXml2,
+        },
+        tid_id_t {
+            iid: &raw const IID_IXMLDOMNotation,
             lib: LibXml2,
         },
         tid_id_t {
@@ -155,11 +160,11 @@ static mut tid_ids: [tid_id_t; 41] = unsafe {
             lib: LibXml2,
         },
         tid_id_t {
-            iid: &raw const IID_IXMLElement,
+            iid: &raw const IID_IXMLElement2,
             lib: LibXml,
         },
         tid_id_t {
-            iid: &raw const IID_IXMLDocument,
+            iid: &raw const IID_IXMLDocument2,
             lib: LibXml,
         },
         tid_id_t {
@@ -234,37 +239,35 @@ static mut tid_ids: [tid_id_t; 41] = unsafe {
             iid: &raw const IID_IServerXMLHTTPRequest,
             lib: LibXml2,
         },
-    ]
-};
+    ];
 
-#[allow(non_upper_case_globals)]
-pub const LibXml: i32 = 0;
-#[allow(non_upper_case_globals)]
-pub const LibXml2: i32 = 1;
-#[allow(non_upper_case_globals)]
-pub const LibXml_Last: i32 = 2;
+pub type lib_version_t = i32;
+pub const LibXml: lib_version_t = 0;
+pub const LibXml2: lib_version_t = 1;
+pub const LibXml_Last: lib_version_t = 2;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct tid_id_t {
     pub iid: REFIID,
-    pub lib: i32,
+    pub lib: lib_version_t,
 }
-pub type PTID_ID_T = *mut tid_id_t;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct lib_id_t {
     pub iid: REFIID,
     pub major: u16,
 }
-pub type PLIB_ID_T = *mut lib_id_t;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct func_info_t {
     pub id: DISPID,
     pub name: BSTR,
     pub tid: tid_t,
 }
-pub type PFUNC_INFO_T = *mut func_info_t;
+
 
 #[no_mangle]
 pub unsafe extern "C" fn get_riid_from_tid(tid: tid_t) -> *const IID {
@@ -308,6 +311,7 @@ unsafe extern "C" fn get_typelib(lib: ::core::ffi::c_uint, tl: *mut *mut ITypeLi
 #[no_mangle]
 pub unsafe extern "C" fn get_typeinfo(tid: tid_t, typeinfo: *mut *mut ITypeInfo) -> HRESULT {
     let lib: ::core::ffi::c_uint = get_libid_from_tid(tid);
+    // C names this local `typelib`, shadowing the file-static array; Rust forbids that.
     let mut typelib_local: *mut ITypeLib = core::ptr::null_mut();
     let mut hres: HRESULT = 0;
 
@@ -844,14 +848,14 @@ unsafe extern "system" fn DispatchEx_DeleteMemberByName(
     bstrName: BSTR,
     grfdex: DWORD,
 ) -> HRESULT {
-    // TRACE("%p, %s, %lx.\n", iface, debugstr_w(bstrName), grfdex);
+    TRACE!("%p, %s, %lx.\n", iface, debugstr_w(bstrName), grfdex);
     E_NOTIMPL
 }
 unsafe extern "system" fn DispatchEx_DeleteMemberByDispID(
     iface: *mut IDispatchEx,
     id: DISPID,
 ) -> HRESULT {
-    // TRACE("%p, %ld.\n", iface, id);
+    TRACE!("%p, %ld.\n", iface, id);
     E_NOTIMPL
 }
 unsafe extern "system" fn DispatchEx_GetMemberProperties(
@@ -860,7 +864,7 @@ unsafe extern "system" fn DispatchEx_GetMemberProperties(
     grfdexFetch: DWORD,
     pgrfdex: *mut DWORD,
 ) -> HRESULT {
-    // TRACE("%p, %ld, %lx, %p.\n", iface, id, grfdexFetch, pgrfdex);
+    TRACE!("%p, %ld, %lx, %p.\n", iface, id, grfdexFetch, pgrfdex);
     E_NOTIMPL
 }
 unsafe extern "system" fn DispatchEx_GetMemberName(
@@ -868,7 +872,7 @@ unsafe extern "system" fn DispatchEx_GetMemberName(
     id: DISPID,
     pbstrName: *mut BSTR,
 ) -> HRESULT {
-    // TRACE("%p, %ld, %p.\n", iface, id, pbstrName);
+    TRACE!("%p, %ld, %p.\n", iface, id, pbstrName);
     E_NOTIMPL
 }
 unsafe extern "system" fn DispatchEx_GetNextDispID(
@@ -877,14 +881,14 @@ unsafe extern "system" fn DispatchEx_GetNextDispID(
     id: DISPID,
     pid: *mut DISPID,
 ) -> HRESULT {
-    // TRACE("%p, %lx, %ld, %p.\n", iface, grfdex, id, pid);
+    TRACE!("%p, %lx, %ld, %p.\n", iface, grfdex, id, pid);
     E_NOTIMPL
 }
 unsafe extern "system" fn DispatchEx_GetNameSpaceParent(
     iface: *mut IDispatchEx,
     ppunk: *mut *mut IUnknown,
 ) -> HRESULT {
-    // TRACE("%p, %p.\n", iface, ppunk);
+    TRACE!("%p, %p.\n", iface, ppunk);
     E_NOTIMPL
 }
 #[no_mangle]
@@ -950,7 +954,7 @@ pub unsafe extern "C" fn init_dispex(dispex: *mut DispatchEx, outer: *mut IUnkno
 }
 
 // COM vtable tables — generated from dispex.c by vtbl_gen.py
-/// dispex.c:581 `static const IDispatchExVtbl DispatchExVtbl`  (slot order: rust:types_amd64.rs)
+/// dispex.c:583 `static const IDispatchExVtbl DispatchExVtbl`  (slot order: rust:types_amd64.rs)
 pub static DispatchExVtbl: IDispatchExVtbl = IDispatchExVtbl {
     QueryInterface: Some(DispatchEx_QueryInterface),
     AddRef: Some(DispatchEx_AddRef),

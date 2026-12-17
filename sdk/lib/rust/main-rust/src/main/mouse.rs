@@ -306,7 +306,7 @@ pub static mut g_CursorData: [CURSOR_DATA; 15] = unsafe {
     ]
 };
 
-static mut PropPages: [C2RustUnnamed_7; 5] = unsafe {
+static mut PropPages: [C2RustUnnamed_7; 5] =
     [
         C2RustUnnamed_7 {
             idDlg: IDD_PAGE_BUTTON as WORD,
@@ -341,8 +341,7 @@ static mut PropPages: [C2RustUnnamed_7; 5] = unsafe {
             ),
             uiReplaceWith: 0 as UINT,
         },
-    ]
-};
+    ];
 
 pub const DEFAULT_DOUBLE_CLICK_SPEED: u32 = 500;
 

@@ -219,6 +219,12 @@ After modifying a `CMakeLists.txt` or `.cmake` file, re-run cmake before buildin
 bash ../tools/canon-run.sh cmake .          # Re-configure (from any build-*/ dir)
 ```
 
+**Build i386 before amd64** when building several arches. amd64's configure snapshots
+build-i386's modules for SysWOW64 and refuses an incomplete set (`WOW64 E4: SysWOW64 import
+closure INCOMPLETE ... UNRESOLVED import comctl32.dll`). After a change that relinks every
+cargo cell, build-i386 lacks those DLLs until i386 itself is rebuilt; the order
+arm64, amd64, i386 hit this on 2026-12-13.
+
 ### Long work gets DETACHED; the watcher is expendable
 
 Agent background tasks on this box are killed, often within minutes, with
@@ -854,6 +860,18 @@ Every source/binary scanner is a Rust rule in `tools/vibeos-lint/src/{rules,bina
 the front door. There are no standalone `scan_*.py` / `lint_kernel.py` / `verify_*.sh` scripts any
 more (do not add Python lint checkers); a rule's accepted debt lives in
 `tools/lint-baseline/<rule>.txt` and the gate is "0 NEW vs baseline".
+
+One rule is a numeric ratchet instead: `scan_unsafe_surface` holds each `sdk/lib/rust` crate's
+unsafe fns + outermost unsafe blocks outside unsafe fns (neutral to an
+`unsafe_op_in_unsafe_fn` rollout) at or below `tools/lint-baseline/unsafe_surface_counts.txt`.
+Growth fails with the delta; a new crate fails until it has a row. After a burn-down, or to
+add a new crate's row, run `tools/vibeos-lint`'s `vibeos-lint --root . --update-unsafe-counts`
+(about 4 s) and commit the file.
+
+A feature flavor that ships behind an escape hatch (no default build compiles it, e.g. hal's
+`--hal-pic`) is type-checked by `check-tooling`'s `rust:escape-hatch-flavors` check; when you add such
+an opt-out, add its (package, target, features) row to `ESCAPE_HATCH_FLAVORS` in
+`tools/vibeos-test/src/tooling.rs`, or it will rot unseen.
 
 ```bash
 ./vibeos-cli check                      # all source rules, 0-NEW-vs-baseline gate

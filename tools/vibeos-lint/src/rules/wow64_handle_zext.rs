@@ -1,0 +1,86 @@
+//! A 32-bit guest's handle widened by zero-extension in a WoW64 thunk.
+//!
+//! wow64-rust runs 64-bit and reads every guest argument as a 32-bit `ULONG`. A handle must
+//! sign-extend (`as LONG as LONG_PTR as HANDLE`), as Windows' and Wine's thunks do, because
+//! the special handles are negative: `HWND_MESSAGE` is -3, `HWND_TOPMOST` -1, the current
+//! process -1. `x as ULONG_PTR as HWND` turns -3 into 0xFFFFFFFD, a handle that does not
+//! exist. That shipped in NtUserCreateWindowEx (where the widen was `as ULONGLONG` into a
+//! ULONGLONG prototype, which no type-based scan sees): win32k took HWND_MESSAGE for an owner
+//! window and failed every 32-bit message-only window, so no 32-bit COM apartment started and
+//! appstorm32's applets opened nothing (20261213-093810-lQJ0U1). This catches the typed
+//! shape, which three more thunks had. Gated at zero.
+use crate::{Corpus, Rule};
+use regex::Regex;
+use std::sync::OnceLock;
+
+pub struct Wow64HandleZext;
+impl Rule for Wow64HandleZext {
+    fn name(&self) -> &'static str {
+        "scan_wow64_handle_zext"
+    }
+    fn run(&self, corpus: &Corpus) -> Result<Vec<String>, String> {
+        Ok(corpus
+            .rust_files()
+            .filter(|f| {
+                let p = f.path.to_string_lossy().replace('\\', "/");
+                p.contains("sdk/lib/rust/wow64-rust/src/") && !p.contains("/target/")
+            })
+            .flat_map(|f| {
+                scan_text(&f.text)
+                    .into_iter()
+                    .map(|(n, cast)| {
+                        format!(
+                            "{}:{n}: wow64-handle-zext `{cast}`: a guest handle zero-extends; \
+                             sign-extend it (as LONG as LONG_PTR as ...)",
+                            f.path.display()
+                        )
+                    })
+                    .collect::<Vec<_>>()
+            })
+            .collect())
+    }
+}
+fn scan_text(text: &str) -> Vec<(usize, String)> {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    let re = RE.get_or_init(|| {
+        Regex::new(
+            r"\bas\s+(?:ULONG_PTR|usize|SIZE_T|ULONG64|u64|ULONGLONG|DWORD_PTR|UINT_PTR)\s+as\s+(HANDLE|HWND|HMENU|HDC|HICON|HBITMAP|HGDIOBJ|HKL|HRGN|HBRUSH|HFONT|HPALETTE|HCURSOR|HMONITOR|HDESK|HWINSTA|HHOOK|HACCEL|HIMC|HKEY|HINSTANCE|HMODULE)\b",
+        )
+        .unwrap()
+    });
+    text.lines()
+        .enumerate()
+        .filter_map(|(i, line)| {
+            let code = line.split("//").next().unwrap_or("");
+            re.find(code).map(|m| {
+                (
+                    i + 1,
+                    m.as_str().split_whitespace().collect::<Vec<_>>().join(" "),
+                )
+            })
+        })
+        .filter(|(_, cast)| !cast.ends_with("HINSTANCE") && !cast.ends_with("HMODULE"))
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn _wow64_handle_zext_bad() {
+        let text = "    let hParent: HANDLE = *a.offset(1 as isize) as ULONG_PTR as HANDLE;\n\
+                    let w = x as usize as HWND;\n";
+        assert_eq!(scan_text(text).len(), 2);
+    }
+    #[test]
+    fn _wow64_handle_zext_good() {
+        // Sign-extended handles; module handles and pointers are addresses, which zero-extend;
+        // a comment quoting the bad shape.
+        let text =
+            "    let hParent: HANDLE = *a.offset(1 as isize) as LONG as LONG_PTR as HANDLE;\n\
+                    let m = x as ULONG_PTR as HMODULE;\n\
+                    let p = x as ULONG_PTR as PVOID;\n\
+                    // was: x as ULONG_PTR as HWND\n";
+        assert!(scan_text(text).is_empty(), "{:?}", scan_text(text));
+    }
+}

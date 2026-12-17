@@ -923,12 +923,35 @@ unsafe extern "system" fn Wow64pPrepareForExceptionHook(R: *mut EXCEPTION_RECORD
                 (*C).Edi,
                 (*C).Ebp,
             );
+            Wow64pLogGuestStack((*C).Esp);
         }
     }
     (*Ctx).Rip = Wow64pKiUserExceptionDispatcher32 as ULONG_PTR as DWORD64;
     (*Ctx).Rsp = Esp as DWORD64;
     (*Ctx).EFlags &= !(0x400 as DWORD); /* cld — fault may have been mid-rep-movs */
     NtContinue(Ctx, FALSE as BOOLEAN); /* resume in the guest dispatcher; never returns */
+}
+/// The top of the guest stack after a guest AV. A jump through a NULL pointer leaves eip=0 and
+/// nothing else naming the caller: `[esp]` is its return address, to match against the module
+/// bases. Read with NtReadVirtualMemory so a bad Esp cannot fault inside the fault handler.
+unsafe fn Wow64pLogGuestStack(Esp: DWORD) {
+    let mut Top: [ULONG; 8] = [0; 8];
+    let mut Got: SIZE_T = 0;
+    if NtReadVirtualMemory(
+        -1isize as HANDLE,
+        Esp as ULONG_PTR as PVOID,
+        Top.as_mut_ptr() as PVOID,
+        core::mem::size_of_val(&Top) as SIZE_T,
+        &mut Got,
+    ) >= 0
+        && Got == core::mem::size_of_val(&Top) as SIZE_T
+    {
+        DbgPrint(
+            b"[FEX-WOW64C]   stack @%08lx: %08lx %08lx %08lx %08lx %08lx %08lx %08lx %08lx\n\0".as_ptr()
+                as PCSTR,
+            Esp, Top[0], Top[1], Top[2], Top[3], Top[4], Top[5], Top[6], Top[7],
+        );
+    }
 }
 #[cfg(target_arch = "aarch64")] // `#ifdef _M_ARM64` in the C
 unsafe extern "C" fn Wow64pRedirectGuestFault(Info: *mut EXCEPTION_POINTERS) -> BOOLEAN {
@@ -1022,6 +1045,7 @@ unsafe extern "C" fn Wow64pRedirectGuestFault(Info: *mut EXCEPTION_POINTERS) -> 
                 (*C).Edi,
                 (*C).Ebp,
             );
+            Wow64pLogGuestStack((*C).Esp);
         }
     }
 

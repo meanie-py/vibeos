@@ -255,7 +255,12 @@ unsafe extern "C" fn GetDriveNumber(pidl: PCUITEMID_CHILD) -> i8 {
     if _ILIsDrive(pidl) == 0 {
         return -1;
     }
-    let letter = (*(*(pidl as *const PIDLDATA)).u.drive.as_ref()).szDriveName[0];
+    // ((PIDLDATA*)pidl->mkid.abID)->u.drive.szDriveName[0]: the item data starts after the
+    // SHITEMID's 2-byte cb. The translation cast `pidl` itself, so the "letter" came from inside
+    // cb, was never a-z, and every drive typed as DRIVE_UNKNOWN: My Computer drew C: and X: with
+    // the red-X "not connected" icon on every arch.
+    let data = core::ptr::addr_of!((*pidl).mkid.abID) as *const PIDLDATA;
+    let letter = (*(*data).u.drive.as_ref()).szDriveName[0];
     let number: BYTE = ((letter as BYTE) | 32).wrapping_sub(b'a');
     if number < 26 {
         number as i8
@@ -304,8 +309,11 @@ pub unsafe extern "C" fn GetDrivePath(pidl: PCUITEMID_CHILD, Path: PWSTR) -> i8 
         return number;
     }
     *Path.offset(0) = (b'A' as u16) + (number as u16);
-    *Path.offset(1) = 2 as u16;
-    *Path.offset(3) = b'\\' as u16;
+    // "X:\\" as the C builds it. The translation had written 2 for ':' and put the backslash
+    // in [3] before overwriting it with the NUL, so every caller got "X\x02" and a stale [2]:
+    // the drive icon's autorun.inf lookup and the floppy check never matched a real path.
+    *Path.offset(1) = b':' as u16;
+    *Path.offset(2) = b'\\' as u16;
     *Path.offset(3) = 0u16;
     return number;
 }

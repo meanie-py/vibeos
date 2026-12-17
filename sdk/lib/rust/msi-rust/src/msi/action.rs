@@ -1393,7 +1393,7 @@ static mut is_64bit: BOOL = (::core::mem::size_of::<*mut ::core::ffi::c_void>() 
     > ::core::mem::size_of::<::core::ffi::c_int>() as usize)
     as ::core::ffi::c_int;
 
-static mut StandardActions: [C2RustUnnamed_25; 79] = unsafe {
+static mut StandardActions: [C2RustUnnamed_25; 79] =
     [
         C2RustUnnamed_25 {
             action: RUSTCONV_C2R_WSTR_61A8823EC699.as_ptr() as *const WCHAR,
@@ -2008,8 +2008,7 @@ static mut StandardActions: [C2RustUnnamed_25; 79] = unsafe {
             handler: None,
             action_rollback: ::core::ptr::null::<WCHAR>(),
         },
-    ]
-};
+    ];
 
 // COBJMACROS: preprocessor flag only, no Rust declaration needed.
 
@@ -4452,7 +4451,7 @@ pub unsafe extern "C" fn MSI_SetFeatureStates(package: *mut MSIPACKAGE) -> UINT 
             == INSTALLSTATE_DEFAULT as ::core::ffi::c_int
         {
             TRACE!(
-                "{} was default, setting to local\n",
+                "%s was default, setting to local\n",
                 debugstr_w((*component).Component as *const WCHAR)
             );
             (*component).Action = INSTALLSTATE_LOCAL;
@@ -4482,7 +4481,7 @@ pub unsafe extern "C" fn MSI_SetFeatureStates(package: *mut MSIPACKAGE) -> UINT 
 
             if (*component).num_clients > 0 {
                 TRACE!(
-                    "multiple clients uses {} - disallowing uninstallation\n",
+                    "multiple clients uses %s - disallowing uninstallation\n",
                     debugstr_w((*component).Component as *const WCHAR)
                 );
                 (*component).Action = INSTALLSTATE_UNKNOWN;
@@ -4490,7 +4489,7 @@ pub unsafe extern "C" fn MSI_SetFeatureStates(package: *mut MSIPACKAGE) -> UINT 
         }
 
         TRACE!(
-            "component {} (installed {} request {} action {})\n",
+            "component %s (installed %d request %d action %d)\n",
             debugstr_w((*component).Component as *const WCHAR),
             (*component).Installed as ::core::ffi::c_int,
             (*component).ActionRequest as ::core::ffi::c_int,
