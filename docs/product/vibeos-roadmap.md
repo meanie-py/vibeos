@@ -112,10 +112,63 @@ retirement (§9), then the Rust 1.100 bump, which it unblocks ([`rust-1.100-bump
 translation tail (Tier 3, §7b). Upstream tracking (§7a) runs alongside all of it. After
 that, these eight items in this order:
 
-1. **Reduce `unsafe`, measured.** Make unsafe density the headline number once translation %
-   saturates. Put it on the progress dashboard, count it per crate and per subsystem, and burn
-   it down subsystem by subsystem. Absorbs SEH → `Result`/RAII idiomation (§3) and C-shaped →
-   idiomatic Rust (§2c).
+1. **Make the kernel safe by construction (the Rustification quest).** Started early, on
+   2026-12-14, in the weekday Codex lane; it runs in parallel with the Phase 0 tail.
+   Design: [`kernel-safety-design.md`](../engineering/kernel-safety-design.md).
+   - **Measure obligations removed, not the unsafe count.** A mechanical wave that moved
+     stores behind unchecked closures was rejected (kept as `rejected/unsafe-pointer-stores`
+     and as a census fixture): it cut dereference sites without making anything safer. The
+     metric is now manual obligations per subsystem that a type has taken over: reference
+     pairs, alloc/free pairs, lock pairs, raw string walks, `static mut`. Unsafe code is
+     *meant* to concentrate in `kernel-safety` and `ntkrnl-sys`. The headline unsafe count
+     only drops sharply at the ABI split (item 3), when migrated bodies become safe `fn`s.
+     Absorbs SEH → `Result`/RAII (§3) and C-shaped → idiomatic Rust (§2c).
+   - **Definition of done for each abstraction (four kinds of evidence):** compile-fail
+     misuse tests asserting rustc error codes; Miri under Stacked *and* Tree Borrows;
+     model proofs (Kani for arithmetic and resource balance; Loom for protocols we write
+     ourselves, compiled against the production source via `#[path]`); and real adoption
+     booted on all three arches.
+   - **Phase A, the vocabulary: piloted for every kernel seam family (2026-12-14..16,
+     batches 386–407):** counted strings (`UnicodeParts`, `CapturedUnicode`), `ObRef`,
+     `PoolBox`, the six NT lock families (`SpinLock<T>`, `FastMutex<T>`, `PushLock<T>`, plus
+     scoped guards for queued spin locks, ERESOURCE and guarded mutexes) with IRQL tokens,
+     work items, timers/DPCs and APCs (`DpcRundown`: cancelled or finished before reclaim),
+     interlocked accounting, a scoped PRCB view, dispatcher objects, typed PTE words with a
+     paging-I/O MDL guard, typed UART MMIO, user-buffer capture over the fault-protected
+     copy (with a `raw_user_access` lint), intrusive lists (insertion consumes a membership
+     ticket), and IRPs (scoped dispatch, checked stack locations, a cancel-safe queue).
+     About a dozen real bugs fell out, several inherited from the C (Ob name overreads, a
+     terminator overrun, a use-after-free on relative reparse, lost references to nested
+     link targets, a pageable read at DISPATCH_LEVEL, two accounting races).
+   - **Open in Phase A:** (a) IRQL tokens are still minted by unchecked `unsafe` claims (39
+     sites outside the library); verifying that mints happen only at real entry points is
+     in progress and strengthens every lock, wait and callback type. (b) IRP forwarding and
+     completion unwinding need their own designs. (c) The deep MM core (PFN database,
+     working sets, VADs) stays an audited `unsafe` core with Kani on top. Hold MM list and
+     page-table work until smp-bringup closes the amd64 teardown corruption (Known bugs).
+     (d) The four i386 `ExInterlocked` assertion failures.
+   - **Kernel-adjacent seams (Phase A, second ring).** These also need idioms before
+     migration:
+     - **win32k:** user-mode callbacks (`KeUserModeCallback`), where the classic Windows
+       bug is a window or menu freed while a callback is out, so callback re-entry must
+       re-validate typed handles; plus the USER lock and GDI handle, DC and surface
+       ownership.
+     - **The cache manager and file systems:** BCB pins and mappings (`CcPinRead`/
+       `CcUnpinData`), FCB/CCB lifetimes, and FsRtl locks.
+     - **Driver frameworks:** KMDF object parenting and lifetimes, NDIS
+       `NET_BUFFER`/`NET_BUFFER_LIST` ownership, SCSI SRBs and USB URBs.
+     - **Messaging:** LPC/ALPC message capture.
+     - **User mode:** ntdll's loader lock, PEB/TEB and heap; WoW64 thunk marshalling
+       (pointer width; `scan_wow64_handle_zext` covers handles).
+     - **The HAL:** interrupt objects and DMA adapters.
+   - **Phase B, adoption: next.** On 2026-12-16, adoption was about 1%: 1,423 manual
+     `ObDereferenceObject` against 6 `ObRef`, 2,970 `ExFreePool*` against 3 owned
+     allocations, and 541 raw spin-lock acquires against 16 scoped uses. Frontier models
+     design the idioms; then (1) a deterministic codemod in `tools/vibeos-codegen` rewrites
+     the local pairs, (2) Luna/Haiku fanouts take the non-local tail, (3) a lint rejects new
+     `unsafe` outside the library in migration batches, and (4) a frontier model reviews a
+     5–10% sample of each fanout batch before it lands (that review is what caught the
+     closure wave). Put the manual-versus-typed table on the progress dashboard.
 2. **Replace the vendored C with Rust crates.** Scoping: [`vendored-c-to-rust-crates-plan.md`](../engineering/vendored-c-to-rust-crates-plan.md). The 38 trees in `vendor.yaml` hold about
    1.5M lines of `.c`/`.cpp` on disk (2026-12-11; not all of it is built). The translation %
    does not count any of it. Use mature crates where they exist: zlib → zlib-rs, libpng →
@@ -132,19 +185,34 @@ that, these eight items in this order:
    Absorbs §10 (kill the VM-only shortcuts).
 5. **GPU acceleration.** Scoping: [`gpu-acceleration-design.md`](../engineering/gpu-acceleration-design.md). In VMs first: virtio-gpu with a Vulkan path (Mesa venus, then DXVK
    for Direct3D). Real GPUs are §12c.
-6. **Fuzz the parsers.** Scoping: [`parser-fuzzing-plan.md`](../engineering/parser-fuzzing-plan.md). The difftest host harnesses already build kernel and DLL code for
-   Linux, so cargo-fuzz is close to free. Targets: PE loader, registry hives, FAT/NTFS/CDFS,
-   the INF parser, fonts, image codecs. Each crash class becomes a static check (AGENTS.md
-   step 5).
+6. **Untrusted-data parsing: audit, then divide and conquer (expanded 2026-12-16).** A
+   project of its own, adjacent to item 1 and run in parallel with it. Its threat model is
+   attacker-controlled bytes, and its main tool is fuzzing. Once the translation tail is
+   done, this is where freed Claude lanes go: each format is an independent lane.
+   - **Step 1: audit (one lane, read-only, a good weekend task).** Inventory every parser
+     and rank it by where its bytes come from (network, disk image, user app, firmware), the
+     privilege it runs at (kernel, service, app), and whether it is vendored C.
+     Candidates: the PE loader, registry hives, FAT/CDFS/ext2 metadata, security
+     descriptors and ACLs, LPC messages, the INF parser, win32k font loading, image codecs,
+     tcpip/DHCP/DNS, ACPI tables, USB descriptors, SMBIOS. Scoping so far:
+     [`parser-fuzzing-plan.md`](../engineering/parser-fuzzing-plan.md).
+   - **Step 2: per-format lanes.** For translated parsers, build checked byte-view types over
+     `&[u8]` plus a cargo-fuzz target, and use differential fuzzing against the genuine C
+     where an oracle exists (PE, registry, FAT/CDFS, INF). Vendored C parsers (FreeType,
+     libpng/libjpeg, zlib, lwIP) are handled by **replacement** under item 2, not
+     hand-rolled views, so items 2 and 6 share the audit's inventory.
+   - cargo-fuzz needs nightly. That's a checking-tools-only exception like Miri's; add
+     cargo-fuzz to AGENTS.md's toolchain line when the first target lands. Each crash class
+     becomes a static check (AGENTS.md step 5).
 7. **Finish the Windows 11 retarget.** The NT 10.0 build 22631 flip landed 2026-10-31
    (`558865d4c44`). What remains is the API surface in
    [`../engineering/modern-windows-compat-roadmap.md`](../engineering/modern-windows-compat-roadmap.md),
    measured against the Windows 11 reference VM ([`../engineering/winref.md`](../engineering/winref.md)).
    Owner: the research lane ([`research-win11.md`](../engineering/active-lanes/research-win11.md)).
-8. **Miri.** Both aliasing models run on `kernel-safety` in `check-tooling`.
-   [The wider plan](../engineering/miri-plan.md) covers host-built Rust (the difftest and unit-test targets) under Miri, which
-   catches undefined behaviour in `unsafe` code as it executes. Pairs with item 1. Kani
-   (§4b) is the proof-based counterpart.
+8. **Miri: DONE for `kernel-safety` (2026-12-15).** Both aliasing models run in
+   `check-tooling` on a pinned checking-only nightly (`.rust-miri`), alongside Kani and Loom
+   for the same crate. Remaining: [the wider plan](../engineering/miri-plan.md), which covers
+   host-built Rust (the difftest and unit-test targets).
 
 Unranked backlog (kept, no slot yet): testing infrastructure (§4a, §4c), runtime invariant
 checks (§5a), boot-trace catalog (§5c), Linux-origin refresh (§7c), MSVC tail (§11), and the
@@ -6534,10 +6602,11 @@ Field-manual § pointers hold the full writeups. **Update on state change.**
 1. **Phase 0 remainder:** retire the i386 kernel (§9) → Rust 1.100 → the Wine/DirectX
    translation tail (Tier 3, §7b). Upstream tracking (§7a) runs throughout; Tier 4 debt is
    burned opportunistically.
-2. **Phase 1, in order:** reduce `unsafe` → replace vendored C with Rust crates →
+2. **Phase 1, in order:** safe by construction (Phase A vocabulary done; Phase B
+   adoption next, running alongside the Phase 0 tail) → replace vendored C with Rust crates →
    re-architect the kernel along Rust seams → real hardware as a daily driver, then
-   self-hosting → GPU acceleration → fuzz the parsers → finish the Windows 11 retarget →
-   Miri.
+   self-hosting → GPU acceleration → untrusted-data parsing (audit in parallel, early) →
+   finish the Windows 11 retarget → Miri (done for `kernel-safety`; the wider plan remains).
 3. **Unranked backlog:** §4a/§4c, §5a, §5c, §7c, §11's tail, the rest of §12.
 
 Dropped: SQLite registry (§1). Overtaken: translation-pipeline evolution (§2).
