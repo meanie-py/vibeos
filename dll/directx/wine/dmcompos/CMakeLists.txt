@@ -20,7 +20,10 @@ add_library(dmcompos_shims OBJECT
     # dmcompos_main.c  # replaced by Rust (sdk/lib/rust/dmcompos-rust/src/dmcompos/dmcompos_main.rs)
     # signposttrack.c  # replaced by Rust (sdk/lib/rust/dmcompos-rust/src/dmcompos/signposttrack.rs)
     rust_cohab_stub.c
-    ${REACTOS_SOURCE_DIR}/dll/directx/wine/dmusic/dmobject.c)
+    # ../dmusic's shared band.c / dmobject.c / wave.c are Rust: dmusic-rust's bodies, linked
+    # as engine:dmusicshared_rust (sdk/lib/rust/dmusicshared-rust); the .c stay inert here.
+    # ${REACTOS_SOURCE_DIR}/dll/directx/wine/dmusic/dmobject.c
+    )
 target_link_libraries(dmcompos_shims PRIVATE wine wine_dll_register wine_dll_canunload dxguid uuid oldnames libole32 libadvapi32 libmsvcrt libkernel32 libntdll)
 set_wine_module(dmcompos_shims)
 add_dependencies(dmcompos_shims wineheaders)

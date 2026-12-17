@@ -1468,6 +1468,7 @@ members = [
     "avifil32-rust",
     "d3d11-rust",
     "dmusic-rust",
+    "dmusicshared-rust",
     "strmbase-rust",
     "dplayx-rust",
     "d3drm-rust",

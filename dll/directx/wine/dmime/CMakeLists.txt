@@ -35,9 +35,12 @@ add_library(dmime_shims OBJECT
     # timesigtrack.c  # replaced by Rust (sdk/lib/rust/dmime-rust/src/dmime/timesigtrack.rs)
     # wavetrack.c  # replaced by Rust (sdk/lib/rust/dmime-rust/src/dmime/wavetrack.rs)
     rust_cohab_stub.c
-    ${REACTOS_SOURCE_DIR}/dll/directx/wine/dmusic/band.c
-    ${REACTOS_SOURCE_DIR}/dll/directx/wine/dmusic/dmobject.c
-    ${REACTOS_SOURCE_DIR}/dll/directx/wine/dmusic/wave.c)
+    # ../dmusic's shared band.c / dmobject.c / wave.c are Rust: dmusic-rust's bodies, linked
+    # as engine:dmusicshared_rust (sdk/lib/rust/dmusicshared-rust); the .c stay inert here.
+    # ${REACTOS_SOURCE_DIR}/dll/directx/wine/dmusic/band.c
+    # ${REACTOS_SOURCE_DIR}/dll/directx/wine/dmusic/dmobject.c
+    # ${REACTOS_SOURCE_DIR}/dll/directx/wine/dmusic/wave.c
+    )
 target_link_libraries(dmime_shims PRIVATE wine wine_dll_register wine_dll_canunload dxguid uuid oldnames libdsound libole32 libuser32 libadvapi32 libkernel32_vista libmsvcrt libkernel32 libntdll)
 set_wine_module(dmime_shims)
 add_dependencies(dmime_shims wineheaders)
