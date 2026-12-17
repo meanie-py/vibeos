@@ -509,7 +509,7 @@ pub static mut INSTALLPROPERTY_LOCALPACKAGEW: [WCHAR; 13] = [
     0 as ::core::ffi::c_int as WCHAR,
 ];
 
-static mut internal_errors: [C2RustUnnamed_39; 2] = unsafe {
+static mut internal_errors: [C2RustUnnamed_39; 2] =
     [
         C2RustUnnamed_39 {
             id: 2726 as ::core::ffi::c_int,
@@ -519,8 +519,7 @@ static mut internal_errors: [C2RustUnnamed_39; 2] = unsafe {
             id: 0 as ::core::ffi::c_int,
             text: ::core::ptr::null::<WCHAR>(),
         },
-    ]
-};
+    ];
 
 static mut is_64bit: BOOL = (::core::mem::size_of::<*mut ::core::ffi::c_void>() as usize
     > ::core::mem::size_of::<::core::ffi::c_int>() as usize)

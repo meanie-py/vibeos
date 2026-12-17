@@ -194,7 +194,7 @@ static mut PCM_Formats: [C2RustUnnamed_0; 36] = [
     },
 ];
 
-static mut PCM_ConvertKeepRate: [PCM_CONVERT_KEEP_RATE; 36] = unsafe {
+static mut PCM_ConvertKeepRate: [PCM_CONVERT_KEEP_RATE; 36] =
     [
         Some(
             cvtSS88K
@@ -400,10 +400,9 @@ static mut PCM_ConvertKeepRate: [PCM_CONVERT_KEEP_RATE; 36] = unsafe {
         None,
         None,
         None,
-    ]
-};
+    ];
 
-static mut PCM_ConvertChangeRate: [PCM_CONVERT_CHANGE_RATE; 36] = unsafe {
+static mut PCM_ConvertChangeRate: [PCM_CONVERT_CHANGE_RATE; 36] =
     [
         Some(
             cvtSS88C
@@ -641,8 +640,7 @@ static mut PCM_ConvertChangeRate: [PCM_CONVERT_CHANGE_RATE; 36] = unsafe {
                     *mut DWORD,
                 ) -> (),
         ),
-    ]
-};
+    ];
 
 // NOBITMAP: empty object-like macro, no value to emit.
 // WINE_DEFAULT_DEBUG_CHANNEL(msacm): debug-channel macro invocation, handled by the crate's DPRINT machinery.

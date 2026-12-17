@@ -17,7 +17,7 @@ pub static mut WdfDriverGlobals: PWDF_DRIVER_GLOBALS =
     ::core::ptr::null::<_WDF_DRIVER_GLOBALS>() as *mut _WDF_DRIVER_GLOBALS;
 
 #[no_mangle]
-pub static mut BindInfo: WDF_BIND_INFO = unsafe {
+pub static mut BindInfo: WDF_BIND_INFO =
     _WDF_BIND_INFO {
         Size: ::core::mem::size_of::<WDF_BIND_INFO>() as ULONG,
         Component: RUSTCONV_C2R_WSTR_D50216DB97F4.as_ptr() as PWCHAR,
@@ -29,8 +29,7 @@ pub static mut BindInfo: WDF_BIND_INFO = unsafe {
         FuncCount: WdfFunctionTableNumEntries as ::core::ffi::c_int as ULONG,
         FuncTable: &raw const WdfFunctions_01017 as *mut *const WDFFUNC as *mut WDFFUNC,
         Module: ::core::ptr::null::<_LIBRARY_MODULE>() as *mut _LIBRARY_MODULE,
-    }
-};
+    };
 
 #[no_mangle]
 pub static mut pOriginalUnload: PDRIVER_UNLOAD = None;

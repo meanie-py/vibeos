@@ -7,14 +7,13 @@ use core::ffi::c_void;
 pub static mut hApplet: HINSTANCE = ::core::ptr::null::<HINSTANCE__>() as *mut HINSTANCE__;
 
 #[no_mangle]
-pub static mut Applets: [APPLET; 1] = unsafe {
+pub static mut Applets: [APPLET; 1] =
     [_APPLET {
         idIcon: (IDI_CPLACCESS as i32),
         idName: (IDS_CPLSYSTEMNAME as i32),
         idDescription: (IDS_CPLSYSTEMDESCRIPTION as i32),
         AppletProc: Some(SystemApplet),
-    }]
-};
+    }];
 
 pub const NUM_APPLETS: usize = 1;
 

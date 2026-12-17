@@ -4,14 +4,13 @@ use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
-static mut MAPI_IMalloc: MAPI_IMALLOC = unsafe {
+static mut MAPI_IMalloc: MAPI_IMALLOC =
     MAPI_IMALLOC {
         IMalloc_iface: IMalloc {
             lpVtbl: &raw const MAPI_IMalloc_vt,
         },
         lRef: 0 as LONG,
-    }
-};
+    };
 
 #[repr(C)]
 #[derive(Copy, Clone)]

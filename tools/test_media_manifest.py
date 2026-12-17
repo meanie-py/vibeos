@@ -135,7 +135,7 @@ def test_a_build_carrying_payload_rostests_is_refused_not_filtered():
             "repo:build-i386/modules/rostests/winetests/user32/user32_winetest.exe",
         ]
     )
-    with pytest.raises(m.MediaError, match=r"winetests.*ENABLE_ROSTESTS_APITESTS=OFF"):
+    with pytest.raises(m.MediaError, match=r"winetests.*--reconcile-sticky"):
         m.committed(dirty, "amd64")
 
 

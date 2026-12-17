@@ -88,7 +88,7 @@ pub static RUSTCONV_C2R_WSTR_F3779F7E83F1: [u16; 13] = [
 pub static RUSTCONV_C2R_WSTR_F666D476A3AE: [u16; 6] = [0x0062u16, 0x006C, 0x0069, 0x006E, 0x006B, 0x0000];
 pub static RUSTCONV_C2R_WSTR_FD902BAC1E15: [u16; 8] = [0x0069u16, 0x0074, 0x0061, 0x006C, 0x0069, 0x0063, 0x0073, 0x0000];
 
-static mut String_props: [builtin_prop_t; 34] = unsafe {
+static mut String_props: [builtin_prop_t; 34] =
     [
         builtin_prop_t {
             name: RUSTCONV_C2R_WSTR_E9D61E87E2C3.as_ptr() as *const WCHAR,
@@ -665,8 +665,7 @@ static mut String_props: [builtin_prop_t; 34] = unsafe {
             getter: None,
             setter: None,
         },
-    ]
-};
+    ];
 
 static mut String_info: builtin_info_t = builtin_info_t {
         class: JSCLASS_STRING,
@@ -689,7 +688,7 @@ static mut String_info: builtin_info_t = builtin_info_t {
         gc_traverse: None,
     };
 
-static mut StringInst_props: [builtin_prop_t; 1] = unsafe {
+static mut StringInst_props: [builtin_prop_t; 1] =
     [builtin_prop_t {
         name: RUSTCONV_C2R_WSTR_44EB30BDA1AD.as_ptr() as *const WCHAR,
         invoke: None,
@@ -699,8 +698,7 @@ static mut StringInst_props: [builtin_prop_t; 1] = unsafe {
                 as unsafe extern "C" fn(*mut script_ctx_t, *mut jsdisp_t, *mut jsval_t) -> HRESULT,
         ),
         setter: None,
-    }]
-};
+    }];
 
 static mut StringInst_info: builtin_info_t = builtin_info_t {
         class: JSCLASS_STRING,
@@ -745,7 +743,7 @@ static mut StringInst_info: builtin_info_t = builtin_info_t {
         gc_traverse: None,
     };
 
-static mut StringConstr_props: [builtin_prop_t; 1] = unsafe {
+static mut StringConstr_props: [builtin_prop_t; 1] =
     [builtin_prop_t {
         name: RUSTCONV_C2R_WSTR_F3779F7E83F1.as_ptr() as *const WCHAR,
         invoke: Some(
@@ -762,8 +760,7 @@ static mut StringConstr_props: [builtin_prop_t; 1] = unsafe {
         flags: PROPF_METHOD as DWORD,
         getter: None,
         setter: None,
-    }]
-};
+    }];
 
 static mut StringConstr_info: builtin_info_t = builtin_info_t {
         class: JSCLASS_FUNCTION,

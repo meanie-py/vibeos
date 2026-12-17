@@ -38,7 +38,7 @@ use core::ffi::c_void;
 static mut ServiceName: [WCHAR; 9] =
     unsafe { ::core::mem::transmute::<[u8; 18], [WCHAR; 9]>(*b"E\0v\0e\0n\0t\0L\0o\0g\0\0\0") };
 
-static mut ServiceTable: [SERVICE_TABLE_ENTRYW; 2] = unsafe {
+static mut ServiceTable: [SERVICE_TABLE_ENTRYW; 2] =
     [
         _SERVICE_TABLE_ENTRYW {
             lpServiceName: &raw const ServiceName as LPWSTR,
@@ -48,8 +48,7 @@ static mut ServiceTable: [SERVICE_TABLE_ENTRYW; 2] = unsafe {
             lpServiceName: ::core::ptr::null::<WCHAR>() as *mut WCHAR,
             lpServiceProc: None,
         },
-    ]
-};
+    ];
 
 #[no_mangle]
 pub static mut ServiceStatus: SERVICE_STATUS = _SERVICE_STATUS {

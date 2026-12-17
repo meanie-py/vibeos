@@ -444,7 +444,7 @@ pub unsafe extern "C" fn CdUpdatePathEntryName(
     }
 
     // Decide whether to use embedded buffer or allocate
-    let namebuffer_size = core::mem::size_of_val(&(*PathEntry).NameBuffer) as u32;
+    let namebuffer_size = core::mem::size_of::<[WCHAR; 32]>() as u32;
     if ((*PathEntry).Flags & PATH_ENTRY_FLAG_ALLOC_BUFFER) == 0
         && Length <= namebuffer_size
     {

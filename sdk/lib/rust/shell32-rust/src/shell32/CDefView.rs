@@ -3087,15 +3087,15 @@ pub unsafe fn CDefView_ctor_body(this: *mut CDefView) -> () {
 
     ZeroMemory(
         core::ptr::addr_of_mut!((*this).m_FolderSettings) as *mut _,
-        core::mem::size_of_val(&(*this).m_FolderSettings)
+        core::mem::size_of::<__WIDL_shobjidl_generated_name_00000027>()
     );
     ZeroMemory(
         core::ptr::addr_of_mut!((*this).m_ptLastMousePos) as *mut _,
-        core::mem::size_of_val(&(*this).m_ptLastMousePos)
+        core::mem::size_of::<POINT>()
     );
     ZeroMemory(
         core::ptr::addr_of_mut!((*this).m_Category) as *mut _,
-        core::mem::size_of_val(&(*this).m_Category)
+        core::mem::size_of::<CLSID>()
     );
 
     (*this).m_viewinfo_data.clrText = CLR_INVALID;
@@ -4229,7 +4229,7 @@ pub unsafe fn CDefView_FillList_body(this: *mut CDefView, IsRefreshCommand: BOOL
         (*this).m_viewinfo_data.hbmBack = core::ptr::null_mut();
     }
 
-    (*this).m_viewinfo_data.cbSize = core::mem::size_of_val(&(*this).m_viewinfo_data) as _;
+    (*this).m_viewinfo_data.cbSize = core::mem::size_of::<SFVM_CUSTOMVIEWINFO_DATA>() as _;
     CDefView__DoFolderViewCB_body(this, SFVM_GET_CUSTOMVIEWINFO,
         0,
         &mut (*this).m_viewinfo_data as *mut _ as LPARAM,
@@ -5354,55 +5354,18 @@ pub unsafe fn CDefView_DoActivate_body(this: *mut CDefView, uState: UINT) -> () 
 }
 
 pub unsafe fn CDefView__DoCopyToMoveToFolder_body(this: *mut CDefView, bCopy: BOOL) -> () {
-    if CDefView_GetSelections_body(this) == 0 {
-        return;
+    // Upstream 16bb138e325: straight to CCopyMoveToMenu, with this view's drop target as
+    // the site, instead of invoking "copyto"/"moveto" on the folder's context menu.
+    if CDefView_GetSelections_body(this) != 0 {
+        crate::copy_to_menu::CCopyMoveToMenu_DoCopyMoveToFolder(
+            bCopy,
+            (*this).m_hWnd.cast(),
+            core::ptr::addr_of_mut!((*this).IDropTarget_iface).cast(),
+            (*this).m_pSFParent.cast(),
+            (*this).m_cidl,
+            (*this).m_apidl.cast(),
+        );
     }
-
-    let mut rfg: SFGAOF = SFGAO_CANCOPY | SFGAO_CANMOVE | SFGAO_FILESYSTEM;
-    let parent = (*this).m_pSFParent;
-    let mut hr: HRESULT = ((*(*parent).lpVtbl).GetAttributesOf)(
-        parent,
-        (*this).m_cidl,
-        (((*this).m_apidl) as _),
-        &mut rfg,
-    );
-    if ((hr) < 0) {
-        return;
-    }
-
-    if bCopy == 0 && (rfg & SFGAO_CANMOVE) == 0 {
-        return;
-    }
-    if bCopy != 0 && (rfg & SFGAO_CANCOPY) == 0 {
-        return;
-    }
-
-    let mut pCM: *mut IContextMenu = core::ptr::null_mut();
-    let _pCM_cpp_com_guard = CppComPtrGuard::new(core::ptr::addr_of_mut!(pCM));
-    hr = ((*(*parent).lpVtbl).GetUIObjectOf)(
-        parent,
-        (*this).m_hWnd.cast(),
-        (*this).m_cidl,
-        (*this).m_apidl,
-        &IID_IContextMenu,
-        core::ptr::null_mut(),
-        &mut pCM as *mut *mut IContextMenu as *mut *mut core::ffi::c_void,
-    );
-    if ((hr) < 0) {
-        return;
-    }
-
-    CDefView_InvokeContextMenuCommand_body(
-        this,
-        &mut pCM,
-        if bCopy != 0 {
-            b"copyto\0".as_ptr() as LPCSTR
-        } else {
-            b"moveto\0".as_ptr() as LPCSTR
-        },
-        core::ptr::null_mut(),
-        false,
-    );
 }
 
 pub unsafe fn CDefView_OnActivate_body(this: *mut CDefView, uMsg: UINT, wParam: WPARAM, lParam: LPARAM, bHandled: &mut BOOL) -> LRESULT {

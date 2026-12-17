@@ -291,7 +291,7 @@ pub unsafe extern "C" fn _tzset() {
             (*&raw const tzi).StandardName.as_ptr(),
             -1,
             MSVCRT__tzname[0],
-            core::mem::size_of_val(&*&raw const tzname_std) as c_int,
+            core::mem::size_of::<[i8; 64]>() as c_int,
             core::ptr::null_mut(),
             core::ptr::addr_of_mut!(error),
         ) == 0
@@ -305,7 +305,7 @@ pub unsafe extern "C" fn _tzset() {
             (*&raw const tzi).DaylightName.as_ptr(),
             -1,
             MSVCRT__tzname[1],
-            core::mem::size_of_val(&*&raw const tzname_dst) as c_int,
+            core::mem::size_of::<[i8; 64]>() as c_int,
             core::ptr::null_mut(),
             core::ptr::addr_of_mut!(error),
         ) == 0

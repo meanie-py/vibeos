@@ -137,7 +137,7 @@ pub static RUSTCONV_C2R_WSTR_F3258B3CC879: [u16; 21] = [
     0x0000,
 ];
 
-static mut Object_props: [builtin_prop_t; 8] = unsafe {
+static mut Object_props: [builtin_prop_t; 8] =
     [
         builtin_prop_t {
             name: RUSTCONV_C2R_WSTR_05D35ACF44B4.as_ptr() as *const WCHAR,
@@ -275,8 +275,7 @@ static mut Object_props: [builtin_prop_t; 8] = unsafe {
             getter: None,
             setter: None,
         },
-    ]
-};
+    ];
 
 static mut Object_info: builtin_info_t = builtin_info_t {
         class: JSCLASS_OBJECT,
@@ -318,7 +317,7 @@ static mut ObjectInst_info: builtin_info_t = builtin_info_t {
     gc_traverse: None,
 };
 
-static mut ObjectConstr_props: [builtin_prop_t; 13] = unsafe {
+static mut ObjectConstr_props: [builtin_prop_t; 13] =
     [
         builtin_prop_t {
             name: RUSTCONV_C2R_WSTR_675522AA76ED.as_ptr() as *const WCHAR,
@@ -541,8 +540,7 @@ static mut ObjectConstr_props: [builtin_prop_t; 13] = unsafe {
             getter: None,
             setter: None,
         },
-    ]
-};
+    ];
 
 static mut ObjectConstr_info: builtin_info_t = builtin_info_t {
         class: JSCLASS_FUNCTION,

@@ -708,7 +708,7 @@ pub unsafe extern "C" fn LDEVOBJ_bBuildDevmodeList(
 
             RtlStringCbCopyW(
                 core::ptr::addr_of_mut!((*pdm).dmDeviceName) as PWSTR,
-                core::mem::size_of_val(&(*pdm).dmDeviceName),
+                core::mem::size_of::<[u16; 32]>(),
                 pwsz
             );
 

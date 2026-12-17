@@ -157,24 +157,25 @@ pub unsafe extern "system" fn Ki386IdentityMapMakeValid(
 ) -> BOOLEAN {
     let IdentityMap = opaque_ptr(IdentityMap);
     let PageTable = opaque_ptr(PageTable);
-    let NewPage: ULONG;
-
-    if (*Pde).Valid() == 0 {
-        NewPage = Ki386AllocateContiguousMemory(IdentityMap, 1, 0u8) as ULONG;
-        if NewPage == 0 {
+    let allocated = if (*Pde).Valid() == 0 {
+        let new_page = Ki386AllocateContiguousMemory(IdentityMap, 1, 0u8) as ULONG;
+        if new_page == 0 {
             return 0u8;
         }
 
-        (*Pde).set_PageFrameNumber((NewPage >> PAGE_SHIFT) as _);
+        (*Pde).set_PageFrameNumber((new_page >> PAGE_SHIFT) as _);
         (*Pde).set_Valid(1);
-
-        if !PageTable.is_null() {
-            *PageTable = NewPage as PHARDWARE_PTE;
-        }
+        Some(new_page)
     } else {
-        if !PageTable.is_null() {
-            *PageTable = ((*Pde).PageFrameNumber() << PAGE_SHIFT) as PHARDWARE_PTE;
-        }
+        None
+    };
+
+    if !PageTable.is_null() {
+        let address = match allocated {
+            Some(page) => page,
+            None => (*Pde).PageFrameNumber() << PAGE_SHIFT,
+        };
+        unsafe { PageTable.write(address as PHARDWARE_PTE) };
     }
 
     1u8

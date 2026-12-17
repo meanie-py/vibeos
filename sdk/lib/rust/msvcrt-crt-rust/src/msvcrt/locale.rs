@@ -529,7 +529,7 @@ pub unsafe extern "C" fn locale_to_sname(locale: *const i8, codepage: *mut u16, 
         *sname_match = (is_sname) as i32;
     }
 
-    if strlen(locale) < core::mem::size_of_val(&(*data).cached_locale) {
+    if strlen(locale) < core::mem::size_of::<[i8; 131]>() {
         strcpy((*data).cached_locale.as_mut_ptr(), locale);
         (*data).cached_cp = (locale_cp as u16) as u32;
         (*data).cached_sname_match = (is_sname) as i32;

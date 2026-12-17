@@ -16,7 +16,7 @@ static mut node_ccp: ExternalCycleCollectionParticipant = ExternalCycleCollectio
     callbacks: ::core::ptr::null::<::core::ffi::c_void>() as *mut ::core::ffi::c_void,
 };
 
-static mut HTMLDOMChildrenCollection_dispex_vtbl: dispex_static_data_vtbl_t = unsafe {
+static mut HTMLDOMChildrenCollection_dispex_vtbl: dispex_static_data_vtbl_t =
     dispex_static_data_vtbl_t {
         value: None,
         get_dispid: Some(
@@ -39,20 +39,18 @@ static mut HTMLDOMChildrenCollection_dispex_vtbl: dispex_static_data_vtbl_t = un
         populate_props: None,
         get_event_target_ptr: None,
         bind_event: None,
-    }
-};
+    };
 
 static mut HTMLDOMChildrenCollection_iface_tids: [tid_t; 2] =
     [IHTMLDOMChildrenCollection_tid, NULL_tid];
 
-static mut HTMLDOMChildrenCollection_dispex: dispex_static_data_t = unsafe {
+static mut HTMLDOMChildrenCollection_dispex: dispex_static_data_t =
     dispex_static_data_t {
         vtbl: &raw const HTMLDOMChildrenCollection_dispex_vtbl,
         disp_tid: DispDOMChildrenCollection_tid,
         data: ::core::ptr::null::<dispex_data_t>() as *mut dispex_data_t,
         iface_tids: &raw const HTMLDOMChildrenCollection_iface_tids as *const tid_t,
-    }
-};
+    };
 
 static mut HTMLDOMNode_cpc: [cpc_entry_t; 1] = [cpc_entry_t {
     riid: ::core::ptr::null::<IID>(),
@@ -1416,7 +1414,7 @@ unsafe extern "system" fn HTMLDOMNode_delete_cycle_collectable(p: *mut core::ffi
 }
 #[no_mangle]
 pub unsafe extern "C" fn init_node_cc() {
-    static mut node_ccp_callback: CCObjCallback = unsafe {
+    static mut node_ccp_callback: CCObjCallback =
         CCObjCallback {
             traverse: Some(
                 HTMLDOMNode_traverse,
@@ -1427,8 +1425,7 @@ pub unsafe extern "C" fn init_node_cc() {
             delete_cycle_collectable: Some(
                 HTMLDOMNode_delete_cycle_collectable,
             ),
-        }
-    };
+        };
     (ccp_init.unwrap_unchecked())(
         core::ptr::addr_of_mut!(node_ccp),
         core::ptr::addr_of!(node_ccp_callback),

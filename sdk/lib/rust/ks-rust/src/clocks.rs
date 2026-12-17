@@ -174,7 +174,7 @@ unsafe extern "C" fn run_static_initializers() {
 
     ClockPropertySet[0].Set = &raw const KSPROPSETID_Clock;
     ClockPropertySet[0].PropertiesCount =
-        (core::mem::size_of_val(&*&raw const ClockPropertyTable) / core::mem::size_of::<KSPROPERTY_ITEM>())
+        (core::mem::size_of::<[KSPROPERTY_ITEM; 7]>() / core::mem::size_of::<KSPROPERTY_ITEM>())
             as ULONG;
     ClockPropertySet[0].PropertyItem = &raw const ClockPropertyTable[0];
 }

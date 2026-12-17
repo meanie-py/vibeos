@@ -85,7 +85,7 @@ unsafe extern "C" fn InitLogo(hwndDlg: HWND) {
             break 'Cleanup;
         }
 
-        ZeroMemory!(pImgInfo as *mut _ as *mut core::ffi::c_void, core::mem::size_of_val(&*pImgInfo));
+        ZeroMemory!(pImgInfo as *mut _ as *mut core::ffi::c_void, core::mem::size_of::<IMGINFO>());
         ZeroMemory!(&mut bmpi as *mut _ as *mut core::ffi::c_void, core::mem::size_of::<BITMAPINFO>());
 
         hLogo = LoadImageW(hApplet, MAKEINTRESOURCEW!(IDB_ROSBMP), IMAGE_BITMAP, 0, 0, LR_DEFAULTCOLOR) as HBITMAP;

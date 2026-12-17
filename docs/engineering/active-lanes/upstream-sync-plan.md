@@ -36,6 +36,48 @@ is a lead.
 
 ---
 
+> **Note for upstream / the next sync (2026-12-14, crashpad-nopool):** ReactOS's
+> `ntoskrnl/io/pnpmgr/devaction.c` `IopSetServiceEnumData` calls
+> `RtlDuplicateUnicodeString(RTL_DUPLICATE_UNICODE_STRING_ALLOCATE_NULL_STRING, ...)`. That flag
+> alone is rejected by their own `sdk/lib/rtl/unicode.c` (and by Windows) with
+> STATUS_INVALID_PARAMETER, so no devnode gets its ServiceName and no service its `Enum` key;
+> boot drivers loaded after their device was enumerated then miss it. Fixed on our side in
+> devaction.rs (NULL_TERMINATE | ALLOCATE_NULL_STRING). Worth reporting upstream; on a sync,
+> keep our fix if their C still has it.
+
+## RESUME HERE (2026-12-14, PARKED until Fri 12-19 evening; branch `upstream-sync-msxml3`, worktree `vibeos-d3dx9`)
+
+- **Landed:** msxml3 at wine-11.23, the 5 DX flips and the user-approved `xmlelem.rs` deletion
+  (`ee29de9b4d3`, batch 375, master `3a69ccf7b4a`; gate `20261213-230446-SrP5wm` all PASS).
+- **Gating at park time: `3ee1619f4e3` as batch 377, SOLO** (hive rows -- their first boot is the
+  integrator's smoke; my own gate hit BUILD_TIMEOUT under fleet load, `20261213-222121-KdVNfD`).
+  Contents:
+  - bootdata registry rows 28a26f3b664 dropped (.msc association, NetSh ifmon, CodePage 20932,
+    livecd EnableHexNumpad; skip reasons in the commit message; CRT keeps the DropHandler rows)
+  - the rapps `!flags & SECURE` precedence fix
+  - `restore_arm_prints` (30 d3dx9 prints)
+  - c_polarity reads only the compiled `__REACTOS__` arm
+  FIRST STEP on resume: `./vibeos-cli land-status --tip 3ee1619f4e3`; a boot failure there is
+  this lane's.
+- **Not yet sent:** `59371ff9de2` (scan_guid_values: a function-local `static mut` GUID is
+  storage; d3dxof waiver dropped) and `7a62f7801c9` (test isolation, below). Send after 377 lands.
+- **Incident, 2026-12-13/14:** `test_reject_spend_counts` (fake backend) wrote into the REAL
+  `.responses` because only the env var was set and six modules bind
+  `RUSTCONV_RESPONSES_DIR` at import. Its fake body overwrote the paid msdmo cache entry for
+  `impl_from_IEnumDMO`. Fixed in the test (7a62f7801c9). Cache repaired locally: real body
+  restored, poisoned manifest entry removed, fakes (10 runs, 30 attempts, 2 rejects) and a
+  pre-repair backup in `~/vibeos-rust-staging/quarantine-fake-dmoreg-20261214/`. Other
+  worktrees that ran check-tooling with 63af6bf92b6..f01abb7a827 may carry the same poison
+  in their own `.responses`. OWED: a tool guard, so that a test whose env points elsewhere
+  cannot write the repo bank (config could re-read the env, or the sink could assert).
+- **Still owed:**
+  - 11 d3dx9 dropped-print rows: `goto` arms, count mismatches, refusals.
+  - 36 `?` drift rows.
+  - crate-repair glob-mask guard.
+  - `port resolve` slowness.
+  - difftest/modrun suites for the five DX modules.
+- **Worktree `vibeos-upstream-sync`** (branch `upstream-sync-2`, fully merged) is removable.
+
 ## RESUME HERE (2026-12-13; branch `upstream-sync-msxml3`, worktree `vibeos-d3dx9`)
 
 - **SENT to the integrator: `upstream-sync-msxml3 @ 05d3ad0e28e`** (merged with master through
@@ -76,7 +118,7 @@ is a lead.
      certificate pinning (af730424724, below). The rest were correct inversions, stale, or
      two scanner false-positive classes: `/* */` comments counted as calls (fixed,
      c54b8c13baa) and the C read through its `#ifndef __REACTOS__` (Wine) arm (mpr,
-     regedit) -- still owed: c_polarity should take the `__REACTOS__` arm.
+     regedit) -- fixed too: c_polarity now reads only the arm this tree compiles.
   3a. ~~C++ apps missing from the drift queue~~ DONE (2026-12-13, 3cbb5a3f202):
      `tools/flipped_upstream_drift.py` now takes the `.rs` a flip comment names (cppapp's
      `*_cpp_h.rs`). That surfaced rapps' pinning (ported, af730424724) and netshell's
@@ -133,7 +175,12 @@ is a lead.
 - **Owed:**
   1. msxml3 at 11.23: adds xpath/xmlregexp/entity/notation, drops xmlelem. About $1.10.
   2. d3dx10_43. The template flip supports it now; watch for the same dxguid GUID trap.
-  3. Mid-body dropped prints: 18 d3dx9 functions are baselined in `scan_dropped_prints.txt`, about 60 prints. Extend `restore_leading_prints` to `if (...) { PRINT; return/goto }` arms, then drop those baseline rows.
+  3. ~~Mid-body dropped prints~~ PARTLY DONE (2026-12-13): `restore_arm_prints` (crate_integrate,
+     runs after `restore_leading_prints`) puts back a C error arm's print,
+     `if (...) { FIXME(...); return E; }`, when the C and Rust return E the same number of times.
+     30 d3dx9 prints restored, 7 of the 18 baselined functions clear. OWED: the other 11 are
+     `goto` arms, count mismatches, or prints the guards refuse (shadow-renamed names, pointer
+     arithmetic); hand-port them or teach the matcher `break 'label`.
   4. ~~host-jobs panic during amstream spec2def~~ ("comparison function does not correctly implement a total order"). Root-caused by lint-rs: the dispatch sort read the clock on every comparison, so a ticket crossing its 120 s aging boundary mid-sort broke the order. The fix is `dispatch-sort @ d545c2654c6`; rerun the build until it lands.
 
 ## RESUME HERE (2026-12-09; branch `upstream-sync-dx`, worktree `vibeos-dxsync`)

@@ -11,4 +11,5 @@ edition = "2021"
 crate-type = ["rlib"]
 
 [dependencies]
+kernel-safety = { path = "../kernel-safety" }
 ntkrnl-sys = { path = "../ntkrnl-sys" }

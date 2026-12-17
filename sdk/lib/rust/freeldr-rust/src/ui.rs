@@ -187,8 +187,8 @@ pub unsafe extern "C" fn UiInitialize(ShowUi: u8) -> u8 {
         }
 
         let Settings: [Setting; 21] = [
-            Setting { SettingName: b"TitleText\0".as_ptr() as PCSTR, SettingVar: &raw mut UiTitleBoxTitleText as *mut _ as *mut core::ffi::c_void, SettingSize: core::mem::size_of_val(&*&raw const UiTitleBoxTitleText), SettingType: 0 },
-            Setting { SettingName: b"TimeText\0".as_ptr() as PCSTR, SettingVar: &raw mut UiTimeText as *mut _ as *mut core::ffi::c_void, SettingSize: core::mem::size_of_val(&*&raw const UiTimeText), SettingType: 0 },
+            Setting { SettingName: b"TitleText\0".as_ptr() as PCSTR, SettingVar: &raw mut UiTitleBoxTitleText as *mut _ as *mut core::ffi::c_void, SettingSize: core::mem::size_of::<[i8; 260]>(), SettingType: 0 },
+            Setting { SettingName: b"TimeText\0".as_ptr() as PCSTR, SettingVar: &raw mut UiTimeText as *mut _ as *mut core::ffi::c_void, SettingSize: core::mem::size_of::<[i8; 260]>(), SettingType: 0 },
             Setting { SettingName: b"ShowTime\0".as_ptr() as PCSTR, SettingVar: &raw mut UiShowTime as *mut _ as *mut core::ffi::c_void, SettingSize: 0, SettingType: 1 },
             Setting { SettingName: b"MenuBox\0".as_ptr() as PCSTR, SettingVar: &raw mut UiMenuBox as *mut _ as *mut core::ffi::c_void, SettingSize: 0, SettingType: 1 },
             Setting { SettingName: b"CenterMenu\0".as_ptr() as PCSTR, SettingVar: &raw mut UiCenterMenu as *mut _ as *mut core::ffi::c_void, SettingSize: 0, SettingType: 1 },

@@ -137,8 +137,9 @@ about 40 s).
   every retry (fixing one recovered five of six CDefView bodies at $0).
 - **Do the work yourself:** save, run, commit and install things rather than asking the user to.
 - **Rust is on pinned stable.** No `#![feature(...)]`, and no `RUSTC_BOOTSTRAP=1` in a
-  CMakeLists (it silently unlocks nightly); `scan_nightly_surface` gates both. The one nightly
+  CMakeLists (it silently unlocks nightly); `scan_nightly_surface` gates both. The one nightly build
   user is the i386 kernel-kind cell, which retires with the i386 kernel.
+- Miri and Kani may use their own pinned toolchains for host checks only. Keep them out of OS builds and keep `scan_nightly_surface` enabled.
 - **Translate a C debug macro as `macro_rules!`, never a no-op `fn`**: an out-of-line no-op is
   an optimization barrier that uncloaks ABI mismatches (`ud2`, BUGCHECK).
 - **Import `memcpy`/`memset`/`memmove`/`memcmp` from ntoskrnl; don't write them in Rust**: LLVM

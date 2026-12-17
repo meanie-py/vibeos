@@ -24,7 +24,7 @@ use core::ffi::c_void;
 pub static RUSTCONV_C2R_WSTR_3A3C66DB9745: [u16; 10] = [0x0073u16, 0x0074, 0x0072, 0x0069, 0x006E, 0x0067, 0x0069, 0x0066, 0x0079, 0x0000];
 pub static RUSTCONV_C2R_WSTR_CCEF9BB368F1: [u16; 6] = [0x0070u16, 0x0061, 0x0072, 0x0073, 0x0065, 0x0000];
 
-static mut JSON_props: [builtin_prop_t; 2] = unsafe {
+static mut JSON_props: [builtin_prop_t; 2] =
     [
         builtin_prop_t {
             name: RUSTCONV_C2R_WSTR_CCEF9BB368F1.as_ptr() as *const WCHAR,
@@ -60,8 +60,7 @@ static mut JSON_props: [builtin_prop_t; 2] = unsafe {
             getter: None,
             setter: None,
         },
-    ]
-};
+    ];
 
 static mut JSON_info: builtin_info_t = builtin_info_t {
         class: JSCLASS_JSON,

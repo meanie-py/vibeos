@@ -3783,7 +3783,7 @@ unsafe extern "C" fn xpath_eval_collect_namespaces(ctxt: *mut xpath_parser_conte
     memset(
         core::ptr::addr_of_mut!((*ctxt).namespaces) as *mut core::ffi::c_void,
         0,
-        core::mem::size_of_val(&(*ctxt).namespaces),
+        core::mem::size_of::<xpath_parser_context_namespaces>(),
     );
 
     node = (*(*ctxt).context).node;
@@ -3834,7 +3834,7 @@ unsafe extern "C" fn xpath_next_namespace(
         memset(
             core::ptr::addr_of_mut!((*ctxt).namespaces) as *mut core::ffi::c_void,
             0,
-            core::mem::size_of_val(&(*ctxt).namespaces),
+            core::mem::size_of::<xpath_parser_context_namespaces>(),
         );
     }
 
@@ -7547,7 +7547,7 @@ unsafe extern "C" fn xslpattern_compile_filter_expr(ctxt: *mut xpath_parser_cont
 }
 
 unsafe extern "C" fn xslpattern_is_nodetype(mut name: *const WCHAR, mut type_0: *mut xpath_type) -> bool {
-    static mut types: [C2RustUnnamed_17; 8] = unsafe {
+    static mut types: [C2RustUnnamed_17; 8] =
         [
             C2RustUnnamed_17 { name: RUSTCONV_WSTR_8628E621E2C8.as_ptr(), type_0: (NODE_TYPE_NODE as u32) },
             C2RustUnnamed_17 { name: RUSTCONV_WSTR_ACE171ABF32A.as_ptr(), type_0: (NODE_TYPE_COMMENT) as u32 },
@@ -7557,8 +7557,7 @@ unsafe extern "C" fn xslpattern_is_nodetype(mut name: *const WCHAR, mut type_0: 
             C2RustUnnamed_17 { name: RUSTCONV_WSTR_D4DB961D65CA.as_ptr(), type_0: (NODE_TYPE_ELEMENT) as u32 },
             C2RustUnnamed_17 { name: RUSTCONV_WSTR_CD845AB7758B.as_ptr(), type_0: (NODE_TYPE_ATTRIBUTE) as u32 },
             C2RustUnnamed_17 { name: RUSTCONV_WSTR_BD802CF8CE57.as_ptr(), type_0: (NODE_TYPE_CDATA) as u32 },
-        ]
-    };
+        ];
     let mut i: ::core::ffi::c_int = 0;
     loop {
         if !((i as ::core::ffi::c_ulonglong)

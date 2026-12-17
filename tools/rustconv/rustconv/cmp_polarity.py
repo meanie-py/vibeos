@@ -27,6 +27,7 @@ import re
 from collections.abc import Mapping
 from typing import Protocol
 
+from .dead_regions import never_compiled_lines
 from .logical_not import _fn_bodies
 
 #: One comparator call: whether it tests for EQUAL, and the key of the statement it sits in
@@ -145,6 +146,16 @@ def _strip_c(body: str) -> str:
 
 def c_polarity(body_text: str) -> dict[str, tuple[Call, ...]]:
     """Per comparator callee, each call in source order: (tests for EQUAL, statement key)."""
+    # Only the arm this tree compiles: mpr's get_drive_connection keeps Wine's mount-manager
+    # body (`!strncmp(mount_point, "unc/", 4)`) under `#ifndef __REACTOS__` and ours under
+    # `#else`, and reading both refused a correct translation as "C 1 call, Rust 0".
+    # Directive lines go too: they are not statements, and the statement key would read
+    # `ifndef` as the context of the call after one.
+    dead = never_compiled_lines(body_text)
+    body_text = "\n".join(
+        "" if n in dead or ln.lstrip().startswith("#") else ln
+        for n, ln in enumerate(body_text.split("\n"), 1)
+    )
     code = _strip_c(body_text)
     out: dict[str, list[Call]] = {}
     for m in _CALL.finditer(code):

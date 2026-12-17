@@ -25,7 +25,7 @@ pub static szOID_CTL: [::core::ffi::c_char; 21] = unsafe {
     ::core::mem::transmute::<[u8; 21], [::core::ffi::c_char; 21]>(*b"1.3.6.1.4.1.311.10.1\0")
 };
 
-static mut ctl_vtbl: context_vtbl_t = unsafe {
+static mut ctl_vtbl: context_vtbl_t =
     context_vtbl_t {
         free: Some(CTL_free as unsafe extern "C" fn(*mut context_t) -> ()),
         clone: Some(
@@ -36,8 +36,7 @@ static mut ctl_vtbl: context_vtbl_t = unsafe {
                     BOOL,
                 ) -> *mut context_t,
         ),
-    }
-};
+    };
 
 // WINE_DEFAULT_DEBUG_CHANNEL(crypt): debug-channel macro, handled by the crate's DPRINT macros.
 

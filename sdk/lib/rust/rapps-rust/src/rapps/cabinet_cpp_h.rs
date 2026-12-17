@@ -6,7 +6,7 @@ pub static CPP_COM_WSTR_D9EC3BB1502E: [WCHAR; 12] = [0x0063, 0x0061, 0x0062, 0x0
 use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
-pub type fnFDICreate = Option<
+pub type fnFDICreate = Option< // nolint: procaddr-cdecl (FDI is DIAMONDAPI, cdecl)
     unsafe extern "C" fn(
         PFNALLOC,
         PFNFREE,
@@ -20,7 +20,7 @@ pub type fnFDICreate = Option<
     ) -> HFDI,
 >;
 
-pub type fnFDICopy = Option<
+pub type fnFDICopy = Option< // nolint: procaddr-cdecl (FDI is DIAMONDAPI, cdecl)
     unsafe extern "C" fn(
         HFDI,
         LPSTR,
@@ -32,7 +32,7 @@ pub type fnFDICopy = Option<
     ) -> BOOL,
 >;
 
-pub type fnFDIDestroy = Option<unsafe extern "C" fn(HFDI) -> BOOL>;
+pub type fnFDIDestroy = Option<unsafe extern "C" fn(HFDI) -> BOOL>; // nolint: procaddr-cdecl (FDI is DIAMONDAPI, cdecl)
 
 
 #[no_mangle]

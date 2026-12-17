@@ -20,6 +20,7 @@ extern "C" {
     fn release_profile(profile: *mut profile);
 }
 extern "C" {
+    fn cmsDeleteTransform(handle: *mut core::ffi::c_void);
     fn cmsCreateMultiprofileTransform(profiles: *const *mut core::ffi::c_void, nprofiles: u32, arg1: i32, arg2: i32, intent: u32, arg3: i32) -> *mut core::ffi::c_void;
     fn close_transform(handle: HTRANSFORM) -> BOOL;
 }
@@ -229,50 +230,62 @@ pub unsafe extern "system" fn CreateColorTransformW(
 
 #[no_mangle]
 pub unsafe extern "system" fn CreateMultiProfileTransform(
-    profiles: *mut isize,
+    profiles: *mut HPROFILE,
     nprofiles: u32,
     intents: *mut u32,
     nintents: u32,
     flags: u32,
     cmm: u32,
-) -> isize {
-    let mut ret: isize = 0;
-    // #ifdef HAVE_LCMS2 (dropped)
-    let cmsprofiles: *mut *mut core::ffi::c_void;
-    let mut transform: transform;
-    let profile0: *mut profile;
-    let profile1: *mut profile;
+) -> HTRANSFORM {
+    #[cfg(not(feature = "lcms2"))]
+    { core::ptr::null_mut() }
 
-    TRACE!(b"( %p, 0x%08x, %p, 0x%08x, 0x%08x, 0x%08x )\n\0".as_ptr() as *const i8, profiles as *mut core::ffi::c_void, nprofiles, intents as *mut core::ffi::c_void, nintents, flags, cmm);
+    #[cfg(feature = "lcms2")]
+    {
+        TRACE!(b"( %p, 0x%08x, %p, 0x%08x, 0x%08x, 0x%08x )\n\0".as_ptr() as *const i8,
+            profiles as *mut core::ffi::c_void, nprofiles, intents as *mut core::ffi::c_void,
+            nintents, flags, cmm);
+        if profiles.is_null() || intents.is_null() || nintents == 0 {
+            return core::ptr::null_mut();
+        }
+        if nprofiles > 2 {
+            unsafe { FIXME(b"more than 2 profiles not supported\n\0".as_ptr() as *const i8) };
+        }
+        // The C implementation reads profiles[1] even when nprofiles is one.
+        // This backend supports exactly two profiles and consumes one intent.
+        if nprofiles != 2 {
+            return core::ptr::null_mut();
+        }
 
-    if profiles.is_null() || nprofiles == 0 || intents.is_null() {
-        return 0;
+        let first = unsafe { grab_profile(*profiles) };
+        if first.is_null() {
+            return core::ptr::null_mut();
+        }
+        let second = unsafe { grab_profile(*profiles.add(1)) };
+        if second.is_null() {
+            unsafe { release_profile(first) };
+            return core::ptr::null_mut();
+        }
+
+        // Little CMS consumes this fixed-size array during the call.
+        let handles = unsafe { [(*first).cmsprofile, (*second).cmsprofile] };
+        let cms = unsafe { cmsCreateMultiprofileTransform(handles.as_ptr(), 2, 0, 0, *intents, 0) };
+        let mut result = core::ptr::null_mut();
+        if !cms.is_null() {
+            let mut entry = transform { cmstransform: cms };
+            result = unsafe { create_transform(&mut entry) };
+            if result.is_null() {
+                // The handle table takes ownership only on success.
+                unsafe { cmsDeleteTransform(cms) };
+            }
+        }
+        unsafe {
+            release_profile(first);
+            release_profile(second);
+        }
+        result
     }
-
-    if nprofiles > 2 {
-        FIXME(b"more than 2 profiles not supported\n\0".as_ptr() as *const i8);
-        return 0;
-    }
-
-    profile0 = grab_profile(*profiles);
-    if profile0.is_null() {
-        return 0;
-    }
-    profile1 = grab_profile(*profiles.offset(1));
-    if profile1.is_null() {
-        release_profile(profile0);
-        return 0;
-    }
-
-    cmsprofiles = HeapAlloc(
-        GetProcessHeap(),
-        0,
-        (nprofiles as usize + 1) * core::mem::size_of::<*mut core::ffi::c_void>(),
-    ) as *mut *mut core::ffi::c_void;
-
-    if !cmsprofiles.is_null() {
-        *cmsprofiles = (*profile0).cmsprofile;
-        *cmsprofiles.offset(1) = (*profile1).cmsprofile;
+}
 
 #[no_mangle]
 pub unsafe extern "system" fn DeleteColorTransform(handle: HTRANSFORM) -> BOOL {

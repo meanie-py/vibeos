@@ -10,7 +10,7 @@ use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
-static mut CollectionStoreVtbl: store_vtbl_t = unsafe {
+static mut CollectionStoreVtbl: store_vtbl_t =
     store_vtbl_t {
         addref: Some(Collection_addref as unsafe extern "C" fn(*mut WINECRYPT_CERTSTORE) -> ()),
         release: Some(
@@ -98,8 +98,7 @@ static mut CollectionStoreVtbl: store_vtbl_t = unsafe {
                     as unsafe extern "C" fn(*mut WINECRYPT_CERTSTORE, *mut context_t) -> BOOL,
             ),
         },
-    }
-};
+    };
 
 // WINE_DEFAULT_DEBUG_CHANNEL(crypt); (debug-channel macro, skipped)
 

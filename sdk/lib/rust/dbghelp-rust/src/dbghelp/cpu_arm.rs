@@ -20,7 +20,7 @@ use core::ffi::c_void;
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
 #[no_mangle]
-pub static mut cpu_arm: cpu = unsafe {
+pub static mut cpu_arm: cpu =
     cpu {
         machine: IMAGE_FILE_MACHINE_ARMNT as DWORD,
         word_size: 4 as DWORD,
@@ -71,8 +71,7 @@ pub static mut cpu_arm: cpu = unsafe {
                     ::core::ffi::c_uint,
                 ) -> BOOL,
         ),
-    }
-};
+    };
 
 pub const stm_start: u32 = 0;
 pub const stm_arm: u32 = 1;

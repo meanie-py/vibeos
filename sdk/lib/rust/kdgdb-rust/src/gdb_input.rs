@@ -295,7 +295,7 @@ unsafe fn handle_gdb_query() -> KDSTATUS {
         let Tid = hex_to_tid(strstr(gdb_input.as_mut_ptr().offset(13), b".\0".as_ptr() as *const i8).offset(1));
         KDDBGPRINT!(b" p%p.%p.\n\0".as_ptr() as *const i8, Pid, Tid);
         let Thread = find_thread(Pid, Tid);
-        return send_gdb_memory(core::ptr::addr_of!((*Thread).Tcb.Teb) as *const core::ffi::c_void, core::mem::size_of_val(&(*Thread).Tcb.Teb));
+        return send_gdb_memory(core::ptr::addr_of!((*Thread).Tcb.Teb) as *const core::ffi::c_void, core::mem::size_of::<*mut ntkrnl_sys::ddk::_TEB>());
     }
 
     if strncmp(gdb_input.as_mut_ptr(), b"qThreadExtraInfo,\0".as_ptr() as *const i8, 17) == 0 {

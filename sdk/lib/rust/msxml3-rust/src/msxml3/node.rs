@@ -3927,7 +3927,7 @@ unsafe extern "C" fn node_transform_bind_scripts(
                     &mut (*scripts).entries as *mut _ as *mut *mut core::ffi::c_void,
                     &mut (*scripts).capacity,
                     (*scripts).count + 1,
-                    core::mem::size_of_val(&*(*scripts).entries),
+                    core::mem::size_of::<xsl_scripts_entry>(),
                 );
 
                 (*(*scripts).entries.add((*scripts).count)).script = active_script;
@@ -5935,7 +5935,7 @@ unsafe extern "C" fn return_validation_error(
     memset(
         &raw mut (*ctxt).id as *mut ::core::ffi::c_void,
         0,
-        ::core::mem::size_of_val(&(*ctxt).id) as size_t,
+        ::core::mem::size_of::<validation_context__bindgen_ty_1>() as size_t,
     );
 
     let mut i_0: size_t = 0;
@@ -5947,7 +5947,7 @@ unsafe extern "C" fn return_validation_error(
     memset(
         &raw mut (*ctxt).idref as *mut ::core::ffi::c_void,
         0,
-        ::core::mem::size_of_val(&(*ctxt).idref) as size_t,
+        ::core::mem::size_of::<validation_context__bindgen_ty_2>() as size_t,
     );
 
     if !err.is_null() {

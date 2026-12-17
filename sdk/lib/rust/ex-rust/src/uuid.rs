@@ -1,14 +1,14 @@
+use ntkrnl_sys::locks::FastMutex;
+use ntkrnl_sys::token::{with_token, BelowDispatch};
 use ntkrnl_sys::base::*;
 use ntkrnl_sys::constants::*;
-use ntkrnl_sys::interlocked::*;
 use ntkrnl_sys::ob::*;
 
 use ntkrnl_sys::ddk::{
-    FAST_MUTEX, LARGE_INTEGER, ULARGE_INTEGER, LUID, UUID,
+    LARGE_INTEGER, ULARGE_INTEGER, LUID, UUID,
     PACCESS_TOKEN, SECURITY_SUBJECT_CONTEXT,
     PKEY_VALUE_PARTIAL_INFORMATION,
     _OBJECT_ATTRIBUTES, _UNICODE_STRING, HANDLE,
-    ExInitializeFastMutex, ExAcquireFastMutex, ExReleaseFastMutex,
     KeQueryPerformanceCounter,
     ExGetPreviousMode,
     ZwOpenKey, ZwQueryValueKey, ZwSetValueKey, ZwClose,
@@ -24,7 +24,6 @@ extern "system" {
     fn RtlEqualLuid(L1: *const LUID, L2: *const LUID) -> BOOLEAN;
 }
 extern "C" {
-    fn InterlockedExchangeAdd64(Addend: *mut i64, Value: i64) -> i64;
     fn SeQuerySubjectContextToken(SubjectContext: *mut SECURITY_SUBJECT_CONTEXT) -> PACCESS_TOKEN;
 }
 extern "system" {
@@ -40,69 +39,39 @@ const TICKS_15_OCT_1582_TO_1601: u64 = (SECS_15_OCT_1582_TO_1601 as u64) * (TICK
 const TIME_FRAME: i64 = 10000;
 const VALUE_BUFFER_SIZE: usize = 20;
 
-#[repr(C)]
-struct UUID_CACHED_VALUES_STRUCT {
-    Time: u64,
-    AllocatedCount: LONG,
-    GuidInit: [u8; 8],
+// The cache is private to this module. Take the sequence, time, count
+// and seed as a single snapshot under the allocator's existing mutex.
+struct UuidAllocator {
+    end_time: u64,
+    remaining: u32,
+    clock: [u8; 2],
+    seed: [u8; SEED_BUFFER_SIZE],
+    last_time: i64,
+    sequence: ULONG,
+    valid: bool,
+    dirty: bool,
 }
 
-impl UUID_CACHED_VALUES_STRUCT {
-    const fn new() -> Self {
-        Self {
-            Time: 0,
-            AllocatedCount: -1i32,
-            GuidInit: [0, 0, 0x80, 0x6E, 0x6F, 0x6E, 0x69, 0x63],
-        }
-    }
-
-    // GuidInit[] is the union's byte view of { ClockSeqHiAndReserved, ClockSeqLow,
-    // NodeId[6] } — see UUID_CACHED_VALUES_STRUCT in ntoskrnl/include/internal/ex.h.
-    // HiAndReserved is the FIRST byte: the union exists so GuidInit[0] lands on
-    // GUID.Data4[0], which RFC4122 defines as the variant-stamped byte. Transposing
-    // these two indices puts the raw sequence low byte in Data4[0] and breaks the
-    // (Data4[0] & 0xC0) == 0x80 variant invariant.
-    fn ClockSeqHiAndReserved(&self) -> u8 {
-        self.GuidInit[0]
-    }
-
-    fn set_ClockSeqHiAndReserved(&mut self, value: u8) {
-        self.GuidInit[0] = value;
-    }
-
-    fn ClockSeqLow(&self) -> u8 {
-        self.GuidInit[1]
-    }
-
-    fn set_ClockSeqLow(&mut self, value: u8) {
-        self.GuidInit[1] = value;
-    }
-
-    fn NodeId(&self) -> &[u8; 6] {
-        unsafe { &*(self.GuidInit[2..8].as_ptr() as *const [u8; 6]) }
-    }
-
-    fn NodeId_mut(&mut self) -> &mut [u8; 6] {
-        unsafe { &mut *(self.GuidInit[2..8].as_mut_ptr() as *mut [u8; 6]) }
-    }
-}
-
-static mut ExpUuidLock: FAST_MUTEX = unsafe { core::mem::zeroed() };
-static mut ExpUuidLastTimeAllocated: LARGE_INTEGER = unsafe { core::mem::zeroed() };
-static mut ExpUuidSequenceNumber: ULONG = 0;
-static mut ExpUuidSequenceNumberValid: BOOLEAN = 0;
-static mut ExpUuidSequenceNumberNotSaved: BOOLEAN = 0;
-static mut ExpUuidCachedValues: UUID_CACHED_VALUES_STRUCT = UUID_CACHED_VALUES_STRUCT::new();
-static mut ExpUuidCacheValid: BOOLEAN = 0;
-static mut ExpLuidIncrement: ULONG = 1;
-static mut ExpLuid: LARGE_INTEGER = unsafe { core::mem::transmute(0x3e9_u64) };
+static UUID_ALLOCATOR: FastMutex<UuidAllocator> = FastMutex::new(UuidAllocator {
+    end_time: 0,
+    remaining: 0,
+    clock: [0; 2],
+    seed: [0x80, b'n', b'o', b'n', b'i', b'c'],
+    last_time: 0,
+    sequence: 0,
+    valid: false,
+    dirty: false,
+});
+static NEXT_LUID: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0x3e9);
 
 // CODE_SEG("INIT")
 #[no_mangle]
 pub unsafe extern "system" fn ExpUuidInitialization() -> BOOLEAN {
-    ExInitializeFastMutex(core::ptr::addr_of_mut!(ExpUuidLock));
-    ExpUuidSequenceNumberValid = 0;
-    KeQuerySystemTime(core::ptr::addr_of_mut!(ExpUuidLastTimeAllocated));
+    UUID_ALLOCATOR.initialize(|state| {
+        let mut now: LARGE_INTEGER = core::mem::zeroed();
+        KeQuerySystemTime(&raw mut now);
+        state.last_time = now.QuadPart;
+    });
     1
 }
 
@@ -227,16 +196,17 @@ unsafe fn ExpUuidSaveSequenceNumber(Sequence: *const ULONG) -> NTSTATUS {
     Status
 }
 
-unsafe fn ExpUuidSaveSequenceNumberIf() {
-    if ExpUuidSequenceNumberNotSaved == 1 {
-        let Status = ExpUuidSaveSequenceNumber(core::ptr::addr_of!(ExpUuidSequenceNumber));
+unsafe fn ExpUuidSaveSequenceNumberIf(state: &mut UuidAllocator) {
+    if state.dirty {
+        let Status = ExpUuidSaveSequenceNumber(core::ptr::addr_of!(state.sequence));
         if Status >= 0 {
-            ExpUuidSequenceNumberNotSaved = 0;
+            state.dirty = false;
         }
     }
 }
 
 unsafe fn ExpAllocateUuids(
+    state: &mut UuidAllocator,
     Time: *mut ULARGE_INTEGER,
     Range: *mut ULONG,
     Sequence: *mut ULONG,
@@ -247,30 +217,30 @@ unsafe fn ExpAllocateUuids(
     let mut TimeDiff: LARGE_INTEGER = core::mem::zeroed();
     let mut ClockDiff: LARGE_INTEGER = core::mem::zeroed();
 
-    if ExpUuidSequenceNumberValid == 0 {
-        let Status = ExpUuidLoadSequenceNumber(core::ptr::addr_of_mut!(ExpUuidSequenceNumber));
+    if !state.valid {
+        let Status = ExpUuidLoadSequenceNumber(core::ptr::addr_of_mut!(state.sequence));
         if Status >= 0 {
-            ExpUuidSequenceNumber = ExpUuidSequenceNumber.wrapping_add(1);
+            state.sequence = state.sequence.wrapping_add(1);
         } else {
             Counter = KeQueryPerformanceCounter(core::ptr::addr_of_mut!(Frequency));
-            ExpUuidSequenceNumber ^= (&Status as *const _ as usize) as ULONG;
-            ExpUuidSequenceNumber ^= (Sequence as usize) as ULONG;
-            ExpUuidSequenceNumber ^= Counter.u.LowPart as ULONG;
-            ExpUuidSequenceNumber ^= Counter.u.HighPart as ULONG;
+            state.sequence ^= (&Status as *const _ as usize) as ULONG;
+            state.sequence ^= (Sequence as usize) as ULONG;
+            state.sequence ^= Counter.u.LowPart as ULONG;
+            state.sequence ^= Counter.u.HighPart as ULONG;
         }
 
-        ExpUuidSequenceNumberValid = 1;
-        ExpUuidSequenceNumberNotSaved = 1;
+        state.valid = true;
+        state.dirty = true;
     }
 
     KeQuerySystemTime(core::ptr::addr_of_mut!(CurrentTime));
-    TimeDiff.QuadPart = CurrentTime.QuadPart - ExpUuidLastTimeAllocated.QuadPart;
+    TimeDiff.QuadPart = CurrentTime.QuadPart - state.last_time;
 
     if TimeDiff.QuadPart < 0 {
-        ExpUuidSequenceNumber = ExpUuidSequenceNumber.wrapping_add(1);
+        state.sequence = state.sequence.wrapping_add(1);
         TimeDiff.QuadPart = 2 * TIME_FRAME;
-        ExpUuidSequenceNumberNotSaved = 1;
-        ExpUuidLastTimeAllocated.QuadPart = CurrentTime.QuadPart - 2 * TIME_FRAME;
+        state.dirty = true;
+        state.last_time = CurrentTime.QuadPart - 2 * TIME_FRAME;
     }
 
     if TimeDiff.QuadPart == 0 {
@@ -291,18 +261,19 @@ unsafe fn ExpAllocateUuids(
     }
 
     (*Time).QuadPart = (CurrentTime.QuadPart - (*Range as i64) - ClockDiff.QuadPart) as u64;
-    ExpUuidLastTimeAllocated.QuadPart = CurrentTime.QuadPart - ClockDiff.QuadPart;
-    *Sequence = ExpUuidSequenceNumber;
+    state.last_time = CurrentTime.QuadPart - ClockDiff.QuadPart;
+    *Sequence = state.sequence;
 
     STATUS_SUCCESS
 }
 
-unsafe fn ExpUuidGetValues(CachedValues: *mut UUID_CACHED_VALUES_STRUCT) -> NTSTATUS {
+unsafe fn ExpUuidGetValues(state: &mut UuidAllocator) -> NTSTATUS {
     let mut Time: ULARGE_INTEGER = core::mem::zeroed();
     let mut Range: ULONG = 0;
     let mut Sequence: ULONG = 0;
 
     let Status = ExpAllocateUuids(
+        state,
         core::ptr::addr_of_mut!(Time),
         core::ptr::addr_of_mut!(Range),
         core::ptr::addr_of_mut!(Sequence),
@@ -315,14 +286,10 @@ unsafe fn ExpUuidGetValues(CachedValues: *mut UUID_CACHED_VALUES_STRUCT) -> NTST
         return STATUS_NO_MEMORY;
     }
 
-    (*CachedValues).set_ClockSeqLow(Sequence as u8);
-    (*CachedValues).set_ClockSeqHiAndReserved(((Sequence & 0x3F00) >> 8) as u8);
-    let hi = (*CachedValues).ClockSeqHiAndReserved() | 0x80;
-    (*CachedValues).set_ClockSeqHiAndReserved(hi);
-    (*CachedValues).AllocatedCount = Range as LONG;
-
-    Time.QuadPart = Time.QuadPart.wrapping_add(TICKS_15_OCT_1582_TO_1601);
-    (*CachedValues).Time = Time.QuadPart.wrapping_add((Range as u64).wrapping_sub(1));
+    state.clock = [((Sequence >> 8) as u8 & 0x3f) | 0x80, Sequence as u8];
+    state.remaining = Range;
+    state.end_time = Time.QuadPart.wrapping_add(TICKS_15_OCT_1582_TO_1601)
+        .wrapping_add(u64::from(Range) - 1);
 
     STATUS_SUCCESS
 }
@@ -333,96 +300,63 @@ pub unsafe extern "system" fn ExLuidInitialization() -> BOOLEAN {
     1
 }
 
+fn next_luid() -> u64 {
+    NEXT_LUID.fetch_add(1, core::sync::atomic::Ordering::SeqCst)
+}
+
 #[no_mangle]
 pub unsafe extern "system" fn ExAllocateLocallyUniqueId(LocallyUniqueId: *mut LUID) {
     let LocallyUniqueId = opaque_ptr(LocallyUniqueId);
-    *(LocallyUniqueId as *mut i64) = InterlockedExchangeAdd64(
-        core::ptr::addr_of_mut!(ExpLuid.QuadPart),
-        ExpLuidIncrement as i64,
-    );
+    // InterlockedExchangeAdd64 returns the pre-increment value. A LUID
+    // requires only 32-bit alignment, so store it through its declared type.
+    let value = next_luid();
+    LocallyUniqueId.write(LUID { LowPart: value as u32, HighPart: (value >> 32) as i32 });
 }
 
 #[no_mangle]
 pub unsafe extern "system" fn NtAllocateLocallyUniqueId(LocallyUniqueId: *mut LUID) -> NTSTATUS {
     let LocallyUniqueId = opaque_ptr(LocallyUniqueId);
     let PreviousMode = ExGetPreviousMode();
-    if PreviousMode != 0 {
-        // C: _SEH2_TRY { ProbeForWrite } whose handler returns the exception code.
-        if let Err(status) = ntkrnl_sys::probe::probe_user_buffer_write(
-            LocallyUniqueId as PVOID,
-            core::mem::size_of::<LUID>(),
-            core::mem::align_of::<ULONG>(),
-            1,
-        ) {
-            return status;
-        }
-    }
-
-    // Divergence from the C, which hands the user pointer straight to
-    // ExAllocateLocallyUniqueId and stores OUTSIDE its __try: an unmap after the
-    // probe would fault there. Allocate into a local and copy it out fault-tolerantly.
-    let mut luid: LUID = core::mem::zeroed();
-    ExAllocateLocallyUniqueId(&mut luid);
-    if let Err(status) = ntkrnl_sys::probe::write_back(LocallyUniqueId, luid) {
-        return status;
-    }
-    STATUS_SUCCESS
+    // A LUID is two little-endian ULONGs, aligned to four bytes.
+    const _: () = assert!(core::mem::size_of::<LUID>() == 8);
+    with_token::<BelowDispatch, _>(|mut token| {
+        token.probe_write_bytes(LocallyUniqueId.cast(), core::mem::align_of::<ULONG>(), PreviousMode,
+            || next_luid().to_le_bytes()).err().unwrap_or(STATUS_SUCCESS)
+    })
 }
 
 #[no_mangle]
 pub unsafe extern "system" fn ExUuidCreate(Uuid: *mut UUID) -> NTSTATUS {
     let Uuid = opaque_ptr(Uuid);
-    let mut Status: NTSTATUS = STATUS_SUCCESS;
-
-    loop {
-        let mut Time: LARGE_INTEGER;
-        let mut Valid: BOOLEAN;
-        let mut AllocatedCount: LONG;
-
-        loop {
-            Time.QuadPart = ExpUuidCachedValues.Time as i64;
-
-            core::ptr::copy_nonoverlapping(
-                (*(&raw const ExpUuidCachedValues)).GuidInit.as_ptr(),
-                (*Uuid).Data4.as_mut_ptr(),
-                8,
-            );
-
-            Valid = ExpUuidCacheValid;
-            AllocatedCount = InterlockedDecrement(
-                core::ptr::addr_of_mut!(ExpUuidCachedValues.AllocatedCount) as *mut LONG
-            );
-
-            if Time.QuadPart == ExpUuidCachedValues.Time as i64 {
-                break;
+    let snapshot = with_token::<BelowDispatch, _>(|mut token| {
+        UUID_ALLOCATOR.with(&mut token, |state| {
+            if state.remaining == 0 {
+                let status = ExpUuidGetValues(state);
+                if status != STATUS_SUCCESS {
+                    return Err(status);
+                }
+                ExpUuidSaveSequenceNumberIf(state);
             }
-        }
-
-        if AllocatedCount >= 0 {
-            if Valid == 0 {
-                Status = 0x40020056u32 as NTSTATUS;
-            }
-
-            Time.QuadPart -= AllocatedCount as i64;
-            (*Uuid).Data1 = Time.u.LowPart;
-            (*Uuid).Data2 = Time.u.HighPart as u16;
-            (*Uuid).Data3 = ((Time.u.HighPart >> 16) & 0x0FFF) as u16 | 0x1000;
-
-            return Status;
-        }
-
-        ExAcquireFastMutex(core::ptr::addr_of_mut!(ExpUuidLock));
-        if Time.QuadPart == ExpUuidCachedValues.Time as i64 {
-            Status = ExpUuidGetValues(core::ptr::addr_of_mut!(ExpUuidCachedValues));
-            if Status != STATUS_SUCCESS {
-                ExReleaseFastMutex(core::ptr::addr_of_mut!(ExpUuidLock));
-                return Status;
-            }
-
-            ExpUuidSaveSequenceNumberIf();
-        }
-        ExReleaseFastMutex(core::ptr::addr_of_mut!(ExpUuidLock));
-    }
+            // A successful refill reserves at least one tick.
+            state.remaining -= 1;
+            Ok((state.end_time.wrapping_sub(u64::from(state.remaining)), state.clock, state.seed))
+        })
+    });
+    let (time, clock, seed) = match snapshot {
+        Ok(values) => values,
+        Err(status) => return status,
+    };
+    // Caller outputs are written only after restoring the entry IRQL.
+    let mut tail = [0; 8];
+    tail[..2].copy_from_slice(&clock);
+    tail[2..].copy_from_slice(&seed);
+    Uuid.write(UUID {
+        Data1: time as u32,
+        Data2: (time >> 32) as u16,
+        Data3: ((time >> 48) as u16 & 0x0fff) | 0x1000,
+        Data4: tail,
+    });
+    if seed[0] & 0x80 == 0 { STATUS_SUCCESS } else { 0x40020056u32 as NTSTATUS }
 }
 
 #[no_mangle]
@@ -439,6 +373,7 @@ pub unsafe extern "system" fn NtAllocateUuids(
     let mut IntTime: ULARGE_INTEGER = core::mem::zeroed();
     let mut IntRange: ULONG = 0;
     let mut IntSequence: ULONG = 0;
+    let mut seed = [0; SEED_BUFFER_SIZE];
 
     let PreviousMode = ExGetPreviousMode();
     if PreviousMode != 0 {
@@ -456,20 +391,19 @@ pub unsafe extern "system" fn NtAllocateUuids(
         }
     }
 
-    ExAcquireFastMutex(core::ptr::addr_of_mut!(ExpUuidLock));
-
-    let Status = ExpAllocateUuids(
-        core::ptr::addr_of_mut!(IntTime),
-        core::ptr::addr_of_mut!(IntRange),
-        core::ptr::addr_of_mut!(IntSequence),
-    );
+    let Status = with_token::<BelowDispatch, _>(|mut token| {
+        UUID_ALLOCATOR.with(&mut token, |state| {
+            let status = ExpAllocateUuids(state, &raw mut IntTime, &raw mut IntRange, &raw mut IntSequence);
+            if status >= 0 {
+                seed = state.seed;
+                ExpUuidSaveSequenceNumberIf(state);
+            }
+            status
+        })
+    });
     if Status < 0 {
-        ExReleaseFastMutex(core::ptr::addr_of_mut!(ExpUuidLock));
         return Status;
     }
-
-    ExpUuidSaveSequenceNumberIf();
-    ExReleaseFastMutex(core::ptr::addr_of_mut!(ExpUuidLock));
 
     // C: the write-back is under _SEH2_TRY, whose handler returns the code. The
     // pointers were probed above (user mode) or are trusted (kernel mode); the
@@ -480,7 +414,7 @@ pub unsafe extern "system" fn NtAllocateUuids(
         ntkrnl_sys::probe::write_user(Sequence, IntSequence, 0)?;
         ntkrnl_sys::probe::safe_copy_raw(
             Seed.cast(),
-            (*(&raw const ExpUuidCachedValues)).NodeId().as_ptr().cast(),
+            seed.as_ptr().cast(),
             SEED_BUFFER_SIZE,
         )
     };
@@ -500,7 +434,7 @@ pub unsafe extern "system" fn NtSetUuidSeed(Seed: *const u8) -> NTSTATUS {
     // C: one _SEH2_TRY whose handler stores the exception code in Status. Its
     // RtlRaiseStatus calls are how it reaches that handler; with no SEH they are
     // `Err` returns (raising would be an unhandled exception).
-    let result = (|| -> Result<(), NTSTATUS> {
+    let result = with_token::<BelowDispatch, _>(|mut token| -> Result<(), NTSTATUS> {
         SeCaptureSubjectContext(core::ptr::addr_of_mut!(SubjectContext));
         GotContext = 1;
 
@@ -518,20 +452,12 @@ pub unsafe extern "system" fn NtSetUuidSeed(Seed: *const u8) -> NTSTATUS {
             return Err(STATUS_ACCESS_DENIED);
         }
 
-        let node_id = (*(&raw mut ExpUuidCachedValues)).NodeId_mut().as_mut_ptr();
-        ntkrnl_sys::probe::safe_copy_from_user(
-            node_id.cast(),
-            Seed.cast(),
-            SEED_BUFFER_SIZE,
-            core::mem::align_of::<u8>(),
-            1,
-        )?;
-
-        // The C re-reads *Seed here; the byte just captured is the same one.
-        ExpUuidCacheValid = (!((*node_id >> 7) & 1)) & 1;
-
+        // This API always probes Seed as a user address. Capture before
+        // taking the allocator lock so a fault never publishes a prefix.
+        let seed = token.probe_capture_bytes::<SEED_BUFFER_SIZE>(Seed, 1, 1)?;
+        UUID_ALLOCATOR.with(&mut token, |state| state.seed = seed);
         Ok(())
-    })();
+    });
     let Status = match result {
         Ok(()) => STATUS_SUCCESS,
         Err(status) => status,

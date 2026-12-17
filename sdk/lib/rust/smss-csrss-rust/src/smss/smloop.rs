@@ -159,7 +159,7 @@ unsafe extern "system" fn SmpLoadDeferedSubsystem(
 
     if (*SmLoadDefered).Length <= 0
         || (*SmLoadDefered).Length
-            > (core::mem::size_of_val(&(*SmLoadDefered).Buffer) as LONG)
+            > (core::mem::size_of::<[u16; 32]>() as LONG)
                 .try_into()
                 .unwrap()
     {

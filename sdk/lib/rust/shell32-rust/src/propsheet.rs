@@ -34,7 +34,8 @@ pub unsafe extern "C" fn SHELL_GetShellExtensionRegCLSID(hKey: HKEY, KeyName: PC
         HRESULT_FROM_WIN32(err)
     }
 }
-unsafe extern "C" fn SHELL_InitializeExtension(
+// EXTERN_C and no longer static since upstream 16bb138e325: CCopyMoveToMenu uses it.
+pub unsafe extern "C" fn SHELL_InitializeExtension(
     clsid: REFCLSID,
     pidlFolder: PCIDLIST_ABSOLUTE,
     pDO: *mut IDataObject,

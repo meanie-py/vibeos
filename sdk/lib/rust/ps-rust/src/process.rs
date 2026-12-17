@@ -389,7 +389,7 @@ pub unsafe extern "system" fn PsChangeQuantumTable(
     core::ptr::copy_nonoverlapping(
         quantum_table as *const u8,
         (*(&raw mut PspForegroundQuantum)).as_mut_ptr() as *mut u8,
-        core::mem::size_of_val(&*(&raw const PspForegroundQuantum)),
+        core::mem::size_of::<[CHAR; 3]>(),
     );
 
     if immediate != 0 {

@@ -202,7 +202,7 @@ pub static mut NtosBootLoaders: [NTOS_BOOT_LOADER_FILES; 2] = unsafe {
     ]
 };
 
-static mut BootOptionNames: [[PCWSTR; 2]; 2] = unsafe {
+static mut BootOptionNames: [[PCWSTR; 2]; 2] =
     [
         [
             RUSTCONV_C2R_WSTR_855FBB324137.as_ptr(),
@@ -212,8 +212,7 @@ static mut BootOptionNames: [[PCWSTR; 2]; 2] = unsafe {
             RUSTCONV_C2R_WSTR_FD1F214427BD.as_ptr(),
             RUSTCONV_C2R_WSTR_72BDF4B795E9.as_ptr(),
         ],
-    ]
-};
+    ];
 
 pub const NTOS_OPTIONS_SIGNATURE: [::core::ffi::c_char; 9] =
     unsafe { ::core::mem::transmute::<[u8; 9], [::core::ffi::c_char; 9]>(*b"NTOS_5\0\0\0") };

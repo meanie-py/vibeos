@@ -39,14 +39,13 @@ pub static RUSTCONV_C2R_WSTR_EEF847A522C9: [u16; 37] = [
     0x0047, 0x004D, 0x002E, 0x0073, 0x0066, 0x0032, 0x0000,
 ];
 
-static mut system_default_gm_paths: [*const WCHAR; 2] = unsafe {
+static mut system_default_gm_paths: [*const WCHAR; 2] =
     [
         RUSTCONV_C2R_WSTR_EEF847A522C9.as_ptr(),
         RUSTCONV_C2R_WSTR_C01E0C5FD564.as_ptr(),
-    ]
-};
+    ];
 
-static mut classes: [*const GUID; CLASSES_LEN] = unsafe {
+static mut classes: [*const GUID; CLASSES_LEN] =
     [
         &raw const GUID_DirectMusicAllTypes,
         &raw const CLSID_DirectMusicAudioPathConfig,
@@ -60,8 +59,7 @@ static mut classes: [*const GUID; CLASSES_LEN] = unsafe {
         &raw const CLSID_DirectMusicStyle,
         &raw const CLSID_DirectMusicGraph,
         &raw const CLSID_DirectSoundWave,
-    ]
-};
+    ];
 
 // ARRAY_SIZE(classes): the C sizes `search_paths` by the table, so the table's own type is
 // spelled with this constant and the two cannot drift. (It once said 7 against a 12-entry

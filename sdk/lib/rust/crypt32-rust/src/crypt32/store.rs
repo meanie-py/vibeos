@@ -455,7 +455,7 @@ static mut gCTLInterface: WINE_CONTEXT_INTERFACE = unsafe {
 #[no_mangle]
 pub static mut pCTLInterface: *const WINE_CONTEXT_INTERFACE = unsafe { &raw const gCTLInterface };
 
-static mut MemStoreVtbl: store_vtbl_t = unsafe {
+static mut MemStoreVtbl: store_vtbl_t =
     store_vtbl_t {
         addref: Some(MemStore_addref as unsafe extern "C" fn(*mut WINECRYPT_CERTSTORE) -> ()),
         release: Some(
@@ -543,8 +543,7 @@ static mut MemStoreVtbl: store_vtbl_t = unsafe {
                     as unsafe extern "C" fn(*mut WINECRYPT_CERTSTORE, *mut context_t) -> BOOL,
             ),
         },
-    }
-};
+    };
 
 static mut msgProvFuncs: [*mut ::core::ffi::c_void; 1] = unsafe {
     [::core::mem::transmute::<
@@ -555,7 +554,7 @@ static mut msgProvFuncs: [*mut ::core::ffi::c_void; 1] = unsafe {
     ))]
 };
 
-static mut EmptyStoreVtbl: store_vtbl_t = unsafe {
+static mut EmptyStoreVtbl: store_vtbl_t =
     store_vtbl_t {
         addref: Some(EmptyStore_addref as unsafe extern "C" fn(*mut WINECRYPT_CERTSTORE) -> ()),
         release: Some(
@@ -643,8 +642,7 @@ static mut EmptyStoreVtbl: store_vtbl_t = unsafe {
                     as unsafe extern "C" fn(*mut WINECRYPT_CERTSTORE, *mut context_t) -> BOOL,
             ),
         },
-    }
-};
+    };
 
 #[no_mangle]
 pub static mut empty_store: WINECRYPT_CERTSTORE = WINE_CRYPTCERTSTORE {

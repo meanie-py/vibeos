@@ -37,7 +37,7 @@ static mut mmdriver_lock_debug: CRITICAL_SECTION_DEBUG = unsafe { _RTL_CRITICAL_
         },
     } };
 
-static mut mmdriver_lock: CRITICAL_SECTION = unsafe {
+static mut mmdriver_lock: CRITICAL_SECTION =
     _RTL_CRITICAL_SECTION {
         DebugInfo: &raw const mmdriver_lock_debug as PRTL_CRITICAL_SECTION_DEBUG,
         LockCount: -(1 as ::core::ffi::c_int) as LONG,
@@ -45,8 +45,7 @@ static mut mmdriver_lock: CRITICAL_SECTION = unsafe {
         OwningThread: ::core::ptr::null::<::core::ffi::c_void>() as *mut ::core::ffi::c_void,
         LockSemaphore: ::core::ptr::null::<::core::ffi::c_void>() as *mut ::core::ffi::c_void,
         SpinCount: 0 as ULONG_PTR,
-    }
-};
+    };
 
 static mut lpDrvItemList: LPWINE_DRIVER =
     ::core::ptr::null::<tagWINE_DRIVER>() as *mut tagWINE_DRIVER;

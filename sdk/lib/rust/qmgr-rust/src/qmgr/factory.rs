@@ -6,13 +6,12 @@ use core::ffi::c_void;
 // @c2rust file-scope data (compiler-exact tables/statics)
 
 #[no_mangle]
-pub static mut BITS_ClassFactory: ClassFactoryImpl = unsafe {
+pub static mut BITS_ClassFactory: ClassFactoryImpl =
     ClassFactoryImpl {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const BITS_IClassFactory_Vtbl,
         },
-    }
-};
+    };
 unsafe extern "system" fn BITS_IClassFactory_AddRef(iface: *mut IClassFactory) -> ULONG {
     2
 }

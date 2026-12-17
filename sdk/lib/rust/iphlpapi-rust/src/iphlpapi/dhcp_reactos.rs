@@ -59,7 +59,7 @@ pub unsafe extern "C" fn getDhcpInfoForAdapter(AdapterIndex: u32, ptr: *mut _IP_
         break 'done;
     }
 
-    dwSize = core::mem::size_of_val(&(*ptr).DhcpEnabled) as u32;
+    dwSize = core::mem::size_of::<u32>() as u32;
     let enable_dhcp_path: [u16; 11] = [
         0x0045,0x006E,0x0061,0x0062,0x006C,0x0065,
         0x0044,0x0048,0x0043,0x0050,0x0000,
@@ -78,7 +78,7 @@ pub unsafe extern "C" fn getDhcpInfoForAdapter(AdapterIndex: u32, ptr: *mut _IP_
 
     if (*ptr).DhcpEnabled != 0 {
         // LeaseObtainedTime
-        dwSize = core::mem::size_of_val(&(*ptr).LeaseObtained) as u32;
+        dwSize = core::mem::size_of::<time_t>() as u32;
         let lease_obtained_path: [u16; 18] = [
             0x004C,0x0065,0x0061,0x0073,0x0065,
             0x004F,0x0062,0x0074,0x0061,0x0069,0x006E,
@@ -118,7 +118,7 @@ pub unsafe extern "C" fn getDhcpInfoForAdapter(AdapterIndex: u32, ptr: *mut _IP_
         }
 
         // DhcpServer (Ansi)
-        dwSize = core::mem::size_of_val(&(*ptr).DhcpServer.IpAddress.String) as u32;
+        dwSize = core::mem::size_of::<[i8; 16]>() as u32;
         ret = (RegQueryValueExA(
             hKeyInterface,
             b"DhcpServer\0".as_ptr() as *const i8,

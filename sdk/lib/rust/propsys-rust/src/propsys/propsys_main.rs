@@ -16,17 +16,15 @@ use core::ffi::c_void;
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
 
-static mut InMemoryPropertyStoreFactory: IClassFactory = unsafe {
+static mut InMemoryPropertyStoreFactory: IClassFactory =
     IClassFactory {
         lpVtbl: &raw const InMemoryPropertyStoreFactoryVtbl,
-    }
-};
+    };
 
-static mut propsys: IPropertySystem = unsafe {
+static mut propsys: IPropertySystem =
     IPropertySystem {
         lpVtbl: &raw const propsysvtbl,
-    }
-};
+    };
 
 static mut hex2bin: [BYTE; 103] = [
     0 as ::core::ffi::c_int as BYTE,

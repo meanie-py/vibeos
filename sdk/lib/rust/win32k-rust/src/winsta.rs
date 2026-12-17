@@ -991,7 +991,7 @@ unsafe fn BuildUserModeWindowStationName(
      */
     Teb = NtCurrentTeb() as PTEB;
     if !Teb.is_null()
-        && (StrSize as usize <= core::mem::size_of_val(&(*Teb).StaticUnicodeBuffer))
+        && (StrSize as usize <= core::mem::size_of::<[u16; 261]>())
     {
         /* Remember the TEB's static unicode string address for later */
         *TebStaticUnicodeString = core::ptr::addr_of_mut!((*Teb).StaticUnicodeString);

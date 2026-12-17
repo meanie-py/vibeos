@@ -4,7 +4,7 @@ use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
-static mut dm_loader_CF: IClassFactoryImpl = unsafe {
+static mut dm_loader_CF: IClassFactoryImpl =
     IClassFactoryImpl {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const classfactory_vtbl,
@@ -13,10 +13,9 @@ static mut dm_loader_CF: IClassFactoryImpl = unsafe {
             create_dmloader
                 as unsafe extern "C" fn(*const IID, *mut *mut ::core::ffi::c_void) -> HRESULT,
         ),
-    }
-};
+    };
 
-static mut dm_container_CF: IClassFactoryImpl = unsafe {
+static mut dm_container_CF: IClassFactoryImpl =
     IClassFactoryImpl {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const classfactory_vtbl,
@@ -25,8 +24,7 @@ static mut dm_container_CF: IClassFactoryImpl = unsafe {
             create_dmcontainer
                 as unsafe extern "C" fn(*const IID, *mut *mut ::core::ffi::c_void) -> HRESULT,
         ),
-    }
-};
+    };
 
 // #define COBJMACROS: flag-only macro with no value, nothing to emit.
 

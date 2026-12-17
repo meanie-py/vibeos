@@ -118,7 +118,7 @@ unsafe extern "C" fn twain_add_onedriver(dsname: *const WCHAR) {
         }
         new_devices = realloc(
             devices as *mut ::core::ffi::c_void,
-            (core::mem::size_of_val(&*devices.offset(0 as isize)))
+            (core::mem::size_of::<all_devices>())
                 .wrapping_mul((nrdevices + 1) as usize),
         ) as *mut all_devices;
         if new_devices.is_null() {

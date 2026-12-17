@@ -1333,7 +1333,7 @@ pub unsafe fn CDefaultContextMenu_AddStaticEntriesForKey_body(this: *mut CDefaul
     }
 
     if (*this).m_DefVerbs[0] == 0 {
-        let mut cb: DWORD = core::mem::size_of_val(&(*this).m_DefVerbs) as DWORD;
+        let mut cb: DWORD = core::mem::size_of::<[u16; 260]>() as DWORD;
         RegGetValueW(hShellKey, core::ptr::null(), core::ptr::null(), RRF_RT_REG_SZ, core::ptr::null_mut(), (*this).m_DefVerbs.as_mut_ptr() as *mut _, &mut cb);
     }
 
@@ -2179,75 +2179,6 @@ pub unsafe fn CDefaultContextMenu_DoProperties_body(this: *mut CDefaultContextMe
 
 pub unsafe fn CDefaultContextMenu_DoUndo_body(this: *mut CDefaultContextMenu, lpcmi: LPCMINVOKECOMMANDINFOEX) -> HRESULT { E_NOTIMPL }
 
-pub unsafe fn CDefaultContextMenu_DoCopyToMoveToFolder_body(this: *mut CDefaultContextMenu, lpici: LPCMINVOKECOMMANDINFOEX, bCopy: BOOL) -> HRESULT {
-    let mut hr: HRESULT = E_FAIL;
-    if (*this).m_pDataObj.is_null() {
-        return hr;
-    }
-
-    let mut pContextMenu: *mut IContextMenu = core::ptr::null_mut();
-    let _pContextMenu_cpp_com_guard = CppComPtrGuard::new(core::ptr::addr_of_mut!(pContextMenu));
-    if bCopy != 0 {
-        hr = SHCoCreateInstance(
-            core::ptr::null_mut(),
-            core::ptr::from_ref(&CLSID_CopyToMenu).cast(),
-            core::ptr::null_mut(),
-            (core::ptr::addr_of!(IID_IContextMenu)).cast(), core::ptr::addr_of_mut!(pContextMenu).cast(),
-        );
-    } else {
-        hr = SHCoCreateInstance(
-            core::ptr::null_mut(),
-            core::ptr::from_ref(&CLSID_MoveToMenu).cast(),
-            core::ptr::null_mut(),
-            (core::ptr::addr_of!(IID_IContextMenu)).cast(), core::ptr::addr_of_mut!(pContextMenu).cast(),
-        );
-    }
-    if ((hr) < 0) {
-        return hr;
-    }
-    let pContextMenu_refcount = core::cell::Cell::new(1u32);
-
-    let mut pInit: *mut IShellExtInit = core::ptr::null_mut();
-    let _pInit_cpp_com_guard = CppComPtrGuard::new(core::ptr::addr_of_mut!(pInit));
-    hr = ((*(*pContextMenu).lpVtbl).QueryInterface)(
-        pContextMenu,
-        core::ptr::addr_of!(IID_IShellExtInit), core::ptr::addr_of_mut!(pInit).cast(),
-    );
-    if ((hr) < 0) {
-        ((*(*pContextMenu).lpVtbl).Release)(pContextMenu);
-        pContextMenu = core::ptr::null_mut();
-        return hr;
-    }
-    let pInit_refcount = core::cell::Cell::new(1u32);
-
-    hr = ((*(*pInit).lpVtbl).Initialize)(pInit, (*this).m_pidlFolder, (*this).m_pDataObj, core::ptr::null_mut());
-    if ((hr) < 0) {
-        ((*(*pInit).lpVtbl).Release)(pInit);
-        pInit = core::ptr::null_mut();
-        ((*(*pContextMenu).lpVtbl).Release)(pContextMenu);
-        pContextMenu = core::ptr::null_mut();
-        return hr;
-    }
-
-    if bCopy != 0 {
-        (*lpici).lpVerb = b"copyto\0".as_ptr() as *const i8;
-    } else {
-        (*lpici).lpVerb = b"moveto\0".as_ptr() as *const i8;
-    }
-
-    let result = ((*(*pContextMenu).lpVtbl).InvokeCommand)(
-        pContextMenu,
-        lpici as LPCMINVOKECOMMANDINFO,
-    );
-
-    ((*(*pInit).lpVtbl).Release)(pInit);
-    pInit = core::ptr::null_mut();
-    ((*(*pContextMenu).lpVtbl).Release)(pContextMenu);
-    pContextMenu = core::ptr::null_mut();
-
-    result
-}
-
 pub unsafe fn CDefaultContextMenu_GetDynamicEntry_body(this: *mut CDefaultContextMenu, idCmd: UINT) -> PDynamicShellEntry {
     let mut it = (*this).m_DynamicEntries.GetHeadPosition();
     while it != core::ptr::null_mut() {
@@ -2935,16 +2866,6 @@ pub unsafe fn CDefaultContextMenu_InvokeCommand_body(this: *mut CDefaultContextM
         FCIDM_SHVIEW_NEWFOLDER => CDefaultContextMenu_DoCreateNewFolder_body(
             this,
             &LocalInvokeInfo as *const CMINVOKECOMMANDINFOEX as LPCMINVOKECOMMANDINFOEX,
-        ),
-        FCIDM_SHVIEW_COPYTO => CDefaultContextMenu_DoCopyToMoveToFolder_body(
-            this,
-            &LocalInvokeInfo as *const CMINVOKECOMMANDINFOEX as LPCMINVOKECOMMANDINFOEX,
-            TRUE,
-        ),
-        FCIDM_SHVIEW_MOVETO => CDefaultContextMenu_DoCopyToMoveToFolder_body(
-            this,
-            &LocalInvokeInfo as *const CMINVOKECOMMANDINFOEX as LPCMINVOKECOMMANDINFOEX,
-            FALSE,
         ),
         FCIDM_SHVIEW_UNDO => CDefaultContextMenu_DoUndo_body(
             this,

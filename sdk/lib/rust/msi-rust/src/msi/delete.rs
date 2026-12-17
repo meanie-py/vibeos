@@ -4,7 +4,7 @@ use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
-static mut delete_ops: MSIVIEWOPS = unsafe {
+static mut delete_ops: MSIVIEWOPS =
     tagMSIVIEWOPS {
         fetch_int: Some(
             DELETE_fetch_int
@@ -49,8 +49,7 @@ static mut delete_ops: MSIVIEWOPS = unsafe {
         add_column: None,
         sort: None,
         drop: None,
-    }
-};
+    };
 
 // WINE_DEFAULT_DEBUG_CHANNEL(msidb): debug channel declaration, no Rust equivalent emitted.
 #[allow(non_camel_case_types)]

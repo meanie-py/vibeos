@@ -634,7 +634,7 @@ pub unsafe fn COpenWithList_Load_body(this: *mut COpenWithList) -> BOOL {
                         CPP_COM_WSTR_7834976A4E5E.as_ptr(),
                         wszName.as_ptr(),
                     );
-                    dwSize = core::mem::size_of_val(&(*pApp).wszCmd) as DWORD;
+                    dwSize = core::mem::size_of::<[WCHAR; MAX_PATH as usize]>() as DWORD;
                     if RegGetValueW(
                         hKey,
                         wszBuf.as_ptr(),
@@ -740,7 +740,7 @@ pub unsafe fn COpenWithList_GetName_body(this: *mut COpenWithList, pApp: *mut SA
         if COpenWithList_LoadInfo_body(this, pApp) == 0 {
             StringCbCopyW(
                 (*pApp).wszName.as_mut_ptr(),
-                core::mem::size_of_val(&(*pApp).wszName),
+                core::mem::size_of::<[u16; 256]>(),
                 (*pApp).wszFilename.as_ptr(),
             );
 
@@ -1179,7 +1179,7 @@ pub unsafe fn COpenWithList_LoadFromProgIdKey_body(this: *mut COpenWithList, hKe
         if !pApp.is_null() {
             StringCbCopyW(
                 (*pApp).wszCmd.as_mut_ptr(),
-                core::mem::size_of_val(&(*pApp).wszCmd),
+                core::mem::size_of::<[WCHAR; MAX_PATH as usize]>(),
                 wszCmd.as_ptr(),
             );
             COpenWithList_SetRecommended_body(this, pApp);

@@ -3169,7 +3169,7 @@ unsafe extern "C" fn d2d_device_context_reset_target(context: *mut d2d_device_co
     memset(
         core::ptr::addr_of_mut!((*context).target) as *mut core::ffi::c_void,
         0,
-        core::mem::size_of_val(&(*context).target) // C: sizeof(context->target),
+        core::mem::size_of::<d2d_device_context__bindgen_ty_1>() // C: sizeof(context->target),
     );
 
     /* Note that DPI settings are kept. */

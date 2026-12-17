@@ -32,7 +32,7 @@ static mut cs_dispex_static_data_dbg: CRITICAL_SECTION_DEBUG = unsafe { _RTL_CRI
         __bindgen_anon_1: _RTL_CRITICAL_SECTION_DEBUG__bindgen_ty_1 { Spare: [0; 1] },
     }};
 
-static mut cs_dispex_static_data: CRITICAL_SECTION = unsafe {
+static mut cs_dispex_static_data: CRITICAL_SECTION =
     _RTL_CRITICAL_SECTION {
         DebugInfo: &raw const cs_dispex_static_data_dbg as PRTL_CRITICAL_SECTION_DEBUG,
         LockCount: -(1 as LONG),
@@ -40,8 +40,7 @@ static mut cs_dispex_static_data: CRITICAL_SECTION = unsafe {
         OwningThread: ::core::ptr::null::<::core::ffi::c_void>() as *mut ::core::ffi::c_void,
         LockSemaphore: ::core::ptr::null::<::core::ffi::c_void>() as *mut ::core::ffi::c_void,
         SpinCount: 0 as ULONG_PTR,
-    }
-};
+    };
 
 static mut objectW: [WCHAR; 9] = [
     '[' as i32 as WCHAR,
@@ -60,14 +59,13 @@ static mut typelib: *mut ITypeLib = ::core::ptr::null::<ITypeLib>() as *mut ITyp
 static mut typeinfos: [*mut ITypeInfo; 140] =
     [::core::ptr::null::<ITypeInfo>() as *mut ITypeInfo; 140];
 
-static mut dispex_data_list: list = unsafe {
+static mut dispex_data_list: list =
     list {
         next: &raw const dispex_data_list as *mut list,
         prev: &raw const dispex_data_list as *mut list,
-    }
-};
+    };
 
-static mut tid_ids: [*const IID; 140] = unsafe {
+static mut tid_ids: [*const IID; 140] =
     [
         &raw const GUID_NULL,
         &raw const DIID_DispCEventObj,
@@ -209,10 +207,9 @@ static mut tid_ids: [*const IID; 140] = unsafe {
         &raw const IID_IHTMLXMLHttpRequestFactory,
         &raw const IID_IOmHistory,
         &raw const IID_IOmNavigator,
-    ]
-};
+    ];
 
-static mut function_dispex_vtbl: dispex_static_data_vtbl_t = unsafe {
+static mut function_dispex_vtbl: dispex_static_data_vtbl_t =
     dispex_static_data_vtbl_t {
         value: Some(
             function_value
@@ -231,19 +228,17 @@ static mut function_dispex_vtbl: dispex_static_data_vtbl_t = unsafe {
         populate_props: None,
         get_event_target_ptr: None,
         bind_event: None,
-    }
-};
+    };
 
 static mut function_iface_tids: [tid_t; 1] = [NULL_tid];
 
-static mut function_dispex: dispex_static_data_t = unsafe {
+static mut function_dispex: dispex_static_data_t =
     dispex_static_data_t {
         vtbl: &raw const function_dispex_vtbl,
         disp_tid: NULL_tid,
         data: (::core::ptr::null::<dispex_data_t>() as *mut dispex_data_t).cast(),
         iface_tids: &raw const function_iface_tids as *const tid_t,
-    }
-};
+    };
 
 pub const MAX_ARGS: i32 = 16;
 

@@ -14,6 +14,7 @@ use core::ffi::c_void;
 use crate::rect::{RECTL_bUnionRect, RECTL_vMakeWellOrdered};
 use crate::xformobj::{EXFORMOBJ_iSetXform, EXFORMOBJ_bApplyXform};
 use crate::error::SetLastNtError;
+use crate::gdiobj::GDI_HANDLE_GET_TYPE;
 
 // tags.h: TAG_REGION is GDITAG_HMGR_LOOKASIDE_RGN_TYPE ('Gla4'), not GDITAG_REGION ('ngrG').
 const TAG_REGION: u32 = 0x34616C47; // was 0x6E677247; win32ss/reactx/ntddraw/d3d.c compiles 0x34616C47 (scan_const_vs_clang)
@@ -45,7 +46,6 @@ extern "system" {
         && ((*r1).bottom > (*r2).top) && ((*r1).top < (*r2).bottom)) as i32
 }
 // GDI_HANDLE_GET_TYPE(h as HGDIOBJ) = ((ULONG_PTR)h) & GDI_HANDLE_TYPE_MASK (ntgdihdl.h)
-#[inline(always)] fn GDI_HANDLE_GET_TYPE(h: HGDIOBJ) -> u32 { ((h as usize) & 0x007f0000) as u32 }
 // RECTL_vSetEmptyRect is FORCEINLINE (rect.h): zero all four edges.
 #[inline(always)] unsafe fn RECTL_vSetEmptyRect(prcl: *mut RECTL) {
     (*prcl).left = 0; (*prcl).top = 0; (*prcl).right = 0; (*prcl).bottom = 0;

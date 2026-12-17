@@ -2341,8 +2341,8 @@ unsafe fn SpiCreatePortConfig(
         (*ConfigInfo).AtdiskSecondaryClaimed =
             (*DdkConfigInformation).AtDiskSecondaryAddressClaimed;
 
-        let initiator_len = core::mem::size_of_val(&(*ConfigInfo).InitiatorBusId)
-            / core::mem::size_of_val(&(*ConfigInfo).InitiatorBusId[0]);
+        let initiator_len = core::mem::size_of::<[UCHAR; 8]>()
+            / core::mem::size_of::<UCHAR>();
         for Bus in 0..initiator_len {
             (*ConfigInfo).InitiatorBusId[Bus] = (SP_UNINITIALIZED_VALUE as i8) as u8;
         }

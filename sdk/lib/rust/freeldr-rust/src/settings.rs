@@ -49,7 +49,7 @@ unsafe fn CmdLineParse(CmdLine: PCSTR) {
 
         RtlStringCbCopyNA(
             (*&raw mut DebugString).as_mut_ptr(),
-            core::mem::size_of_val(&*&raw const DebugString),
+            core::mem::size_of::<[i8; 256]>(),
             Setting as PCSTR,
             Length,
         );
@@ -85,7 +85,7 @@ unsafe fn CmdLineParse(CmdLine: PCSTR) {
 
         RtlStringCbCopyNA(
             (*&raw mut VideoOptions).as_mut_ptr(),
-            core::mem::size_of_val(&*&raw const VideoOptions),
+            core::mem::size_of::<[i8; 128]>(),
             Setting as PCSTR,
             Length,
         );
@@ -106,7 +106,7 @@ unsafe fn CmdLineParse(CmdLine: PCSTR) {
 
         RtlStringCbCopyNA(
             (*&raw mut DefaultOs).as_mut_ptr(),
-            core::mem::size_of_val(&*&raw const DefaultOs),
+            core::mem::size_of::<[i8; 256]>(),
             Setting as PCSTR,
             Length,
         );
@@ -180,7 +180,7 @@ pub unsafe extern "C" fn LoadSettings(CmdLine: PCSTR) {
     }
 
     if IniReadSettingByName(BootMgrInfo.FrLdrSection as ULONG_PTR, b"Debug\0".as_ptr() as PCSTR,
-                            (*&raw mut DebugString).as_mut_ptr(), core::mem::size_of_val(&*&raw const DebugString) as ULONG) != 0 {
+                            (*&raw mut DebugString).as_mut_ptr(), core::mem::size_of::<[i8; 256]>() as ULONG) != 0 {
         BootMgrInfo.DebugString = (*&raw const DebugString).as_ptr() as PCSTR;
     }
 
@@ -195,7 +195,7 @@ pub unsafe extern "C" fn LoadSettings(CmdLine: PCSTR) {
 
     if BootMgrInfo.DefaultOs.is_null() || *BootMgrInfo.DefaultOs == 0 {
         if IniReadSettingByName(BootMgrInfo.FrLdrSection as ULONG_PTR, b"DefaultOS\0".as_ptr() as PCSTR,
-                                (*&raw mut DefaultOs).as_mut_ptr(), core::mem::size_of_val(&*&raw const DefaultOs) as ULONG) != 0 {
+                                (*&raw mut DefaultOs).as_mut_ptr(), core::mem::size_of::<[i8; 256]>() as ULONG) != 0 {
             BootMgrInfo.DefaultOs = (*&raw const DefaultOs).as_ptr() as PCSTR;
         }
     }

@@ -32,7 +32,7 @@ static mut cs_dispex_static_data_dbg: CRITICAL_SECTION_DEBUG = unsafe { _RTL_CRI
         __bindgen_anon_1: _RTL_CRITICAL_SECTION_DEBUG__bindgen_ty_1 { Spare: [0; 1] },
     }};
 
-static mut cs_dispex_static_data: CRITICAL_SECTION = unsafe {
+static mut cs_dispex_static_data: CRITICAL_SECTION =
     _RTL_CRITICAL_SECTION {
         DebugInfo: &raw const cs_dispex_static_data_dbg as PRTL_CRITICAL_SECTION_DEBUG,
         LockCount: -(1 as LONG),
@@ -40,22 +40,20 @@ static mut cs_dispex_static_data: CRITICAL_SECTION = unsafe {
         OwningThread: ::core::ptr::null::<::core::ffi::c_void>() as *mut ::core::ffi::c_void,
         LockSemaphore: ::core::ptr::null::<::core::ffi::c_void>() as *mut ::core::ffi::c_void,
         SpinCount: 0 as ULONG_PTR,
-    }
-};
+    };
 
-static mut dispex_data_list: list = unsafe {
+static mut dispex_data_list: list =
     list {
         next: &raw const dispex_data_list as *mut list,
         prev: &raw const dispex_data_list as *mut list,
-    }
-};
+    };
 
 static mut typelib: [*mut ITypeLib; 2] = [::core::ptr::null::<ITypeLib>() as *mut ITypeLib; 2];
 
 static mut typeinfos: [*mut ITypeInfo; 43] =
     [::core::ptr::null::<ITypeInfo>() as *mut ITypeInfo; 43];
 
-static mut lib_ids: [lib_id_t; 2] = unsafe {
+static mut lib_ids: [lib_id_t; 2] =
     [
         lib_id_t {
             iid: &raw const LIBID_MSXML,
@@ -65,10 +63,9 @@ static mut lib_ids: [lib_id_t; 2] = unsafe {
             iid: &raw const LIBID_MSXML2,
             major: 3 as ::core::ffi::c_ushort,
         },
-    ]
-};
+    ];
 
-static mut tid_ids: [tid_id_t; 43] = unsafe {
+static mut tid_ids: [tid_id_t; 43] =
     [
         tid_id_t {
             iid: &raw const GUID_NULL,
@@ -242,8 +239,7 @@ static mut tid_ids: [tid_id_t; 43] = unsafe {
             iid: &raw const IID_IServerXMLHTTPRequest,
             lib: LibXml2,
         },
-    ]
-};
+    ];
 
 pub type lib_version_t = i32;
 pub const LibXml: lib_version_t = 0;

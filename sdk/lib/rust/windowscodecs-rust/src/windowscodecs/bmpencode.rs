@@ -10,7 +10,7 @@ use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
-static mut formats: [bmp_pixelformat; 11] = unsafe {
+static mut formats: [bmp_pixelformat; 11] =
     [
         bmp_pixelformat {
             guid: &raw const GUID_WICPixelFormat24bppBGR,
@@ -122,8 +122,7 @@ static mut formats: [bmp_pixelformat; 11] = unsafe {
             bluemask: 0,
             alphamask: 0,
         },
-    ]
-};
+    ];
 
 // #define COBJMACROS: no Rust equivalent, nothing emitted.
 // WINE_DEFAULT_DEBUG_CHANNEL(wincodecs): debug-channel registration, nothing emitted.

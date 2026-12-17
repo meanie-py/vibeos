@@ -297,7 +297,7 @@ pub static HalpSpecialDismissLevelTable: [PHAL_DISMISS_INTERRUPT; 16] = [
 
 // Dismiss handlers are defined later in this file with `extern "system"`
 // (= stdcall on i386).  But PHAL_DISMISS_INTERRUPT is
-// `Option<unsafe extern "stdcall" fn ...>` and Rust treats stdcall/system as
+// `Option<unsafe extern "system" fn ...>` and Rust treats stdcall/system as
 // different *types* even though the ABI is identical, so the `Some(fn)`
 // constructor would mismatch.  Switch the definitions below to extern
 // "stdcall" so the names line up — no transmute needed.
@@ -381,7 +381,7 @@ unsafe extern "system" {
 // HalpEndSoftwareInterrupt: defined in pic.S as `_HalpEndSoftwareInterrupt@8`
 // (NTAPI/stdcall) — it's a stdcall trampoline that calls HalpEndSoftwareInterrupt2
 // (fastcall) and conditionally tail-jumps into the returned handler ptr.
-unsafe extern "stdcall" {
+unsafe extern "system" {
     fn HalpEndSoftwareInterrupt(OldIrql: KIRQL, TrapFrame: PKTRAP_FRAME);
 }
 
@@ -753,7 +753,7 @@ unsafe fn _HalpDismissIrqGeneric(
 // HalpDismissIrqGeneric — pic.c:581-589.  Inside C `#ifndef _MINIHAL_`.
 #[cfg(not(feature = "minihal"))]
 #[no_mangle]
-pub unsafe extern "stdcall" fn HalpDismissIrqGeneric(
+pub unsafe extern "system" fn HalpDismissIrqGeneric(
     Irql: KIRQL,
     Irq: ULONG,
     OldIrql: PKIRQL,
@@ -764,7 +764,7 @@ pub unsafe extern "stdcall" fn HalpDismissIrqGeneric(
 // HalpDismissIrq15 — pic.c:591-624.  Inside C `#ifndef _MINIHAL_`.
 #[cfg(not(feature = "minihal"))]
 #[no_mangle]
-pub unsafe extern "stdcall" fn HalpDismissIrq15(
+pub unsafe extern "system" fn HalpDismissIrq15(
     Irql: KIRQL,
     Irq: ULONG,
     OldIrql: PKIRQL,
@@ -796,7 +796,7 @@ pub unsafe extern "stdcall" fn HalpDismissIrq15(
 // HalpDismissIrq13 — pic.c:626-638.  Inside C `#ifndef _MINIHAL_`.
 #[cfg(not(feature = "minihal"))]
 #[no_mangle]
-pub unsafe extern "stdcall" fn HalpDismissIrq13(
+pub unsafe extern "system" fn HalpDismissIrq13(
     Irql: KIRQL,
     Irq: ULONG,
     OldIrql: PKIRQL,
@@ -813,7 +813,7 @@ pub unsafe extern "stdcall" fn HalpDismissIrq13(
 // part of the dismiss machinery inside C `#ifndef _MINIHAL_`.
 #[cfg(not(feature = "minihal"))]
 #[no_mangle]
-pub unsafe extern "stdcall" fn HalpDismissIrq08(
+pub unsafe extern "system" fn HalpDismissIrq08(
     Irql: KIRQL,
     Irq: ULONG,
     OldIrql: PKIRQL,
@@ -830,7 +830,7 @@ pub unsafe extern "stdcall" fn HalpDismissIrq08(
 // HalpDismissIrq07 — pic.c:640-666.  Inside C `#ifndef _MINIHAL_`.
 #[cfg(not(feature = "minihal"))]
 #[no_mangle]
-pub unsafe extern "stdcall" fn HalpDismissIrq07(
+pub unsafe extern "system" fn HalpDismissIrq07(
     Irql: KIRQL,
     Irq: ULONG,
     OldIrql: PKIRQL,
@@ -918,7 +918,7 @@ unsafe fn _HalpDismissIrqLevel(
 // HalpDismissIrqLevel — pic.c:724-732.  Inside C `#ifndef _MINIHAL_`.
 #[cfg(not(feature = "minihal"))]
 #[no_mangle]
-pub unsafe extern "stdcall" fn HalpDismissIrqLevel(
+pub unsafe extern "system" fn HalpDismissIrqLevel(
     Irql: KIRQL,
     Irq: ULONG,
     OldIrql: PKIRQL,
@@ -929,7 +929,7 @@ pub unsafe extern "stdcall" fn HalpDismissIrqLevel(
 // HalpDismissIrq15Level — pic.c:734-767.  Inside C `#ifndef _MINIHAL_`.
 #[cfg(not(feature = "minihal"))]
 #[no_mangle]
-pub unsafe extern "stdcall" fn HalpDismissIrq15Level(
+pub unsafe extern "system" fn HalpDismissIrq15Level(
     Irql: KIRQL,
     Irq: ULONG,
     OldIrql: PKIRQL,
@@ -961,7 +961,7 @@ pub unsafe extern "stdcall" fn HalpDismissIrq15Level(
 // HalpDismissIrq13Level — pic.c:769-781.  Inside C `#ifndef _MINIHAL_`.
 #[cfg(not(feature = "minihal"))]
 #[no_mangle]
-pub unsafe extern "stdcall" fn HalpDismissIrq13Level(
+pub unsafe extern "system" fn HalpDismissIrq13Level(
     Irql: KIRQL,
     Irq: ULONG,
     OldIrql: PKIRQL,
@@ -978,7 +978,7 @@ pub unsafe extern "stdcall" fn HalpDismissIrq13Level(
 // family; part of the dismiss machinery inside C `#ifndef _MINIHAL_`.
 #[cfg(not(feature = "minihal"))]
 #[no_mangle]
-pub unsafe extern "stdcall" fn HalpDismissIrq08Level(
+pub unsafe extern "system" fn HalpDismissIrq08Level(
     Irql: KIRQL,
     Irq: ULONG,
     OldIrql: PKIRQL,
@@ -996,7 +996,7 @@ pub unsafe extern "stdcall" fn HalpDismissIrq08Level(
 // HalpDismissIrq07Level — pic.c:783-808.  Inside C `#ifndef _MINIHAL_`.
 #[cfg(not(feature = "minihal"))]
 #[no_mangle]
-pub unsafe extern "stdcall" fn HalpDismissIrq07Level(
+pub unsafe extern "system" fn HalpDismissIrq07Level(
     Irql: KIRQL,
     Irq: ULONG,
     OldIrql: PKIRQL,

@@ -113,7 +113,7 @@ unsafe extern "C" fn GetComputerNames(
                             &mut KeyHandle)) as u32;
     if dwError == ERROR_SUCCESS
     {
-        dwSize = core::mem::size_of_val(&(*pNetIdData).szHostName) as u32;
+        dwSize = core::mem::size_of::<[u16; 64]>() as u32;
         RegQueryValueExW(KeyHandle,
                          win32macros_rust::wide_bytes!(b"N\0V\0 \0H\0o\0s\0t\0N\0a\0m\0e\0\0\0") as *const u16,
                          core::ptr::null_mut(),
@@ -121,7 +121,7 @@ unsafe extern "C" fn GetComputerNames(
                          (*pNetIdData).szHostName.as_mut_ptr() as LPBYTE,
                          &mut dwSize);
 
-        dwSize = core::mem::size_of_val(&(*pNetIdData).szOldHostName) as u32;
+        dwSize = core::mem::size_of::<[u16; 64]>() as u32;
         RegQueryValueExW(KeyHandle,
                          win32macros_rust::wide_bytes!(b"H\0o\0s\0t\0N\0a\0m\0e\0\0\0") as *const u16,
                          core::ptr::null_mut(),
@@ -129,7 +129,7 @@ unsafe extern "C" fn GetComputerNames(
                          (*pNetIdData).szOldHostName.as_mut_ptr() as LPBYTE,
                          &mut dwSize);
 
-        dwSize = core::mem::size_of_val(&(*pNetIdData).szDomainName) as u32;
+        dwSize = core::mem::size_of::<[u16; 256]>() as u32;
         RegQueryValueExW(KeyHandle,
                          win32macros_rust::wide_bytes!(b"N\0V\0 \0D\0o\0m\0a\0i\0n\0\0\0") as *const u16,
                          core::ptr::null_mut(),
@@ -137,7 +137,7 @@ unsafe extern "C" fn GetComputerNames(
                          (*pNetIdData).szDomainName.as_mut_ptr() as LPBYTE,
                          &mut dwSize);
 
-        dwSize = core::mem::size_of_val(&(*pNetIdData).szOldDomainName) as u32;
+        dwSize = core::mem::size_of::<[u16; 256]>() as u32;
         RegQueryValueExW(KeyHandle,
                          win32macros_rust::wide_bytes!(b"D\0o\0m\0a\0i\0n\0\0\0") as *const u16,
                          core::ptr::null_mut(),
@@ -145,7 +145,7 @@ unsafe extern "C" fn GetComputerNames(
                          (*pNetIdData).szOldDomainName.as_mut_ptr() as LPBYTE,
                          &mut dwSize);
 
-        dwSize = core::mem::size_of_val(&(*pNetIdData).bSyncDomainWithMembership) as u32;
+        dwSize = core::mem::size_of::<i32>() as u32;
         if RegQueryValueExW(KeyHandle,
                              win32macros_rust::wide_bytes!(b"S\0y\0n\0c\0D\0o\0m\0a\0i\0n\0W\0i\0t\0h\0M\0e\0m\0b\0e\0r\0s\0h\0i\0p\0\0\0") as *const u16,
                              core::ptr::null_mut(),
@@ -166,7 +166,7 @@ unsafe extern "C" fn GetComputerNames(
                             &mut KeyHandle)) as u32;
     if dwError == ERROR_SUCCESS
     {
-        dwSize = core::mem::size_of_val(&(*pNetIdData).szComputerName) as u32;
+        dwSize = core::mem::size_of::<[u16; 16]>() as u32;
         RegQueryValueExW(KeyHandle,
                          win32macros_rust::wide_bytes!(b"C\0o\0m\0p\0u\0t\0e\0r\0N\0a\0m\0e\0\0\0") as *const u16,
                          core::ptr::null_mut(),
@@ -609,7 +609,7 @@ unsafe extern "C" fn NetworkDlg_OnOK(
                            0,
                            REG_DWORD,
                            core::ptr::addr_of_mut!((*pNetIdData).bSyncDomainWithMembership) as LPBYTE,
-                           core::mem::size_of_val(&(*pNetIdData).bSyncDomainWithMembership) as u32);
+                           core::mem::size_of::<i32>() as u32);
             RegCloseKey(KeyHandle);
         }
 

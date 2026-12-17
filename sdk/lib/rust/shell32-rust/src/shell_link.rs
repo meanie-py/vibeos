@@ -1878,7 +1878,7 @@ pub unsafe fn CShellLink_Reset_body(this: *mut CShellLink) -> HRESULT {
     (*this).m_sPath = core::ptr::null_mut();
     ZeroMemory(
         &raw mut (*this).volume as *mut _,
-        ::core::mem::size_of_val(&(*this).volume),
+        ::core::mem::size_of::<volume_info>(),
     );
 
     HeapFree(GetProcessHeap(), 0, (*this).m_sDescription);
@@ -1907,7 +1907,7 @@ pub unsafe fn CShellLink_Reset_body(this: *mut CShellLink) -> HRESULT {
 }
 
 pub unsafe fn CShellLink_ctor_body(this: *mut CShellLink) -> () {
-    (*this).m_Header.dwSize = core::mem::size_of_val(&(*this).m_Header) as u32;
+    (*this).m_Header.dwSize = core::mem::size_of::<SHELL_LINK_HEADER>() as u32;
     (*this).m_Header.clsid = CLSID_ShellLink;
     (*this).m_Header.dwFlags = 0;
 
@@ -1935,7 +1935,7 @@ pub unsafe fn CShellLink_ctor_body(this: *mut CShellLink) -> () {
     (*this).m_sPath = core::ptr::null_mut();
     ZeroMemory(
         core::ptr::addr_of_mut!((*this).volume) as *mut core::ffi::c_void,
-        core::mem::size_of_val(&(*this).volume),
+        core::mem::size_of::<volume_info>(),
     );
 
     (*this).m_sDescription = core::ptr::null_mut();

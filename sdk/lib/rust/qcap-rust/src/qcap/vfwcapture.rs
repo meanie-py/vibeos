@@ -7,7 +7,7 @@ use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
-static mut filter_ops: strmbase_filter_ops = unsafe {
+static mut filter_ops: strmbase_filter_ops =
     strmbase_filter_ops {
         filter_get_pin: Some(
             vfw_capture_get_pin
@@ -25,10 +25,9 @@ static mut filter_ops: strmbase_filter_ops = unsafe {
         filter_stop_stream: Some(vfw_capture_stop_stream),
         filter_cleanup_stream: Some(vfw_capture_cleanup_stream),
         filter_wait_state: Some(vfw_capture_wait_state),
-    }
-};
+    };
 
-static mut source_ops: strmbase_source_ops = unsafe {
+static mut source_ops: strmbase_source_ops =
     strmbase_source_ops {
         base: strmbase_pin_ops {
             pin_query_accept: Some(source_query_accept),
@@ -41,8 +40,7 @@ static mut source_ops: strmbase_source_ops = unsafe {
         ),
         pfnDecideAllocator: Some(BaseOutputPinImpl_DecideAllocator),
         source_disconnect: None,
-    }
-};
+    };
 
 // WINE_DEFAULT_DEBUG_CHANNEL(quartz): debug channel is handled by the crate's DPRINT macros.
 // V4L_CALL( func, params ): function-like macro, skipped.

@@ -2,6 +2,7 @@ use win32k_sys::win32k::*;
 use ntkrnl_sys::ddk::{ExAllocatePoolWithTag, ExFreePoolWithTag, PsGetCurrentThreadWin32Thread};
 use ntkrnl_sys::base::{NT_SUCCESS, STATUS_SUCCESS};
 use core::ffi::c_void;
+use crate::rect::RECTL_vSetRect;
 const STATUS_ACCESS_VIOLATION: i32 = 0xC0000005_u32 as i32;
 
 // LOWORD/HIWORD (minwindef.h).
@@ -163,10 +164,6 @@ unsafe fn RECTL_vOffsetRect(rect: *mut RECTL, cx: core::ffi::c_long, cy: core::f
 #[inline(always)]
 unsafe fn RECTL_bIsEmptyRect(prcl: *const RECTL) -> u8 {
     ((*prcl).left >= (*prcl).right || (*prcl).top >= (*prcl).bottom) as u8
-}
-#[inline(always)]
-unsafe fn RECTL_vSetRect(rect: *mut RECT, left: LONG, top: LONG, right: LONG, bottom: LONG) {
-    (*rect).left = left; (*rect).top = top; (*rect).right = right; (*rect).bottom = bottom;
 }
 #[inline(always)]
 fn HAS_DLGFRAME(style: u32, ex_style: u32) -> u8 {

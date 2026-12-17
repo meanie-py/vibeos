@@ -1107,7 +1107,7 @@ pub unsafe extern "system" fn FstubSetPartitionInformationEFI(
     RtlCopyMemory(
         (*(*Layout).PartitionEntry.as_mut_ptr().add(PartitionNumber as usize)).__bindgen_anon_1.Gpt.Name.as_mut_ptr() as *mut core::ffi::c_void,
         (*PartitionInfo).Name.as_ptr() as *const core::ffi::c_void,
-        core::mem::size_of_val(&(*PartitionInfo).Name),
+        core::mem::size_of::<[u16; 36]>(),
     );
 
     Status = IoWritePartitionTableEx((*Disk).DeviceObject, Layout);

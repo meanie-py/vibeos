@@ -140,7 +140,7 @@ static mut shift_glsl_tab: [*const ::core::ffi::c_char; 16] = [
     b"0.5 * \0" as *const u8 as *const ::core::ffi::c_char,
 ];
 
-static mut shader_glsl_instruction_handler_table: [SHADER_HANDLER; 239] = unsafe {
+static mut shader_glsl_instruction_handler_table: [SHADER_HANDLER; 239] =
     [
         Some(shader_glsl_map2gl as unsafe extern "C" fn(*const wined3d_shader_instruction) -> ()),
         Some(shader_glsl_binop as unsafe extern "C" fn(*const wined3d_shader_instruction) -> ()),
@@ -469,11 +469,10 @@ static mut shader_glsl_instruction_handler_table: [SHADER_HANDLER; 239] = unsafe
         Some(shader_glsl_binop as unsafe extern "C" fn(*const wined3d_shader_instruction) -> ()),
         Some(shader_glsl_to_float as unsafe extern "C" fn(*const wined3d_shader_instruction) -> ()),
         Some(shader_glsl_binop as unsafe extern "C" fn(*const wined3d_shader_instruction) -> ()),
-    ]
-};
+    ];
 
 #[no_mangle]
-pub static mut glsl_shader_backend: wined3d_shader_backend_ops = unsafe {
+pub static mut glsl_shader_backend: wined3d_shader_backend_ops =
     wined3d_shader_backend_ops {
         shader_handle_instruction: Some(
             shader_glsl_handle_instruction
@@ -550,8 +549,7 @@ pub static mut glsl_shader_backend: wined3d_shader_backend_ops = unsafe {
                     wined3d_shader_type,
                 ) -> uint64_t,
         ),
-    }
-};
+    };
 static mut glsl_vertex_pipe_vp_states: [wined3d_state_entry_template; 28] = [
         wined3d_state_entry_template {
             state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
@@ -1205,7 +1203,7 @@ static mut glsl_vertex_pipe_vp_states: [wined3d_state_entry_template; 28] = [
     ];
 
 #[no_mangle]
-pub static mut glsl_vertex_pipe: wined3d_vertex_pipe_ops = unsafe {
+pub static mut glsl_vertex_pipe: wined3d_vertex_pipe_ops =
     wined3d_vertex_pipe_ops {
         vp_apply_draw_state: Some(
             glsl_vertex_pipe_vp_apply_draw_state
@@ -1234,8 +1232,7 @@ pub static mut glsl_vertex_pipe: wined3d_vertex_pipe_ops = unsafe {
                 as unsafe extern "C" fn(*mut wined3d_device, *mut wined3d_context) -> (),
         ),
         vp_states: &raw const glsl_vertex_pipe_vp_states as *const wined3d_state_entry_template,
-    }
-};
+    };
 static mut glsl_fragment_pipe_state_template: [wined3d_state_entry_template; 85] = [
         wined3d_state_entry_template {
             state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
@@ -2684,7 +2681,7 @@ static mut glsl_fragment_pipe_state_template: [wined3d_state_entry_template; 85]
     ];
 
 #[no_mangle]
-pub static mut glsl_fragment_pipe: wined3d_fragment_pipe_ops = unsafe {
+pub static mut glsl_fragment_pipe: wined3d_fragment_pipe_ops =
     wined3d_fragment_pipe_ops {
         fp_apply_draw_state: Some(
             glsl_fragment_pipe_apply_draw_state
@@ -2724,10 +2721,9 @@ pub static mut glsl_fragment_pipe: wined3d_fragment_pipe_ops = unsafe {
             shader_glsl_color_fixup_supported as unsafe extern "C" fn(color_fixup_desc) -> BOOL,
         ),
         states: &raw const glsl_fragment_pipe_state_template as *const wined3d_state_entry_template,
-    }
-};
+    };
 
-static mut glsl_blitter_ops: wined3d_blitter_ops = unsafe {
+static mut glsl_blitter_ops: wined3d_blitter_ops =
     wined3d_blitter_ops {
         blitter_destroy: Some(
             glsl_blitter_destroy
@@ -2768,8 +2764,7 @@ static mut glsl_blitter_ops: wined3d_blitter_ops = unsafe {
                     *const wined3d_format,
                 ) -> DWORD,
         ),
-    }
-};
+    };
 
 pub const WINED3D_GLSL_SAMPLE_PROJECTED: u32 = 0x01;
 pub const WINED3D_GLSL_SAMPLE_LOD: u32 = 0x02;

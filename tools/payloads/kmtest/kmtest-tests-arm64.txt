@@ -89,6 +89,7 @@ IoFilesystem
 IoInterrupt
 IoIrp
 IoMdl
+IoTimer
 IoVolume
 # UN-QUARANTINED 2026-07-17: fixed. The vibeos "KD forced off" config disables KD WITHOUT setting
 # KdPitchDebugger, so KdRefreshDebuggerNotPresent (only early-outs on KdPitchDebugger) → KdExitDebugger
@@ -156,6 +157,7 @@ ObSecurity
 ObSymbolicLink
 ObType
 ObTypes
+PsJob
 PsNotify
 PsQuota
 RtlAvlTreeKM

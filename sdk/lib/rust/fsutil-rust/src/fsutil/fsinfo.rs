@@ -51,7 +51,7 @@ pub static RUSTCONV_C2R_WSTR_F487A5D29425: [u16; 29] = [
     0x0020, 0x0061, 0x0020, 0x0064, 0x0072, 0x0069, 0x0076, 0x0065, 0x0000,
 ];
 
-static mut HandlersList: [HandlerItem; 5] = unsafe {
+static mut HandlersList: [HandlerItem; 5] =
     [
         HandlerItem {
             Handler: Some(
@@ -108,8 +108,7 @@ static mut HandlersList: [HandlerItem; 5] = unsafe {
             Command: RUSTCONV_C2R_WSTR_3C78D9218DED.as_ptr() as *const TCHAR,
             Desc: RUSTCONV_C2R_WSTR_47E3C498A25A.as_ptr() as *const TCHAR,
         },
-    ]
-};
+    ];
 
 // Forward declarations `static HandlerProc DrivesMain;` etc. are C prototypes only.
 // The functions themselves are translated separately, so they are referenced by name below.
@@ -1021,8 +1020,8 @@ unsafe extern "C" fn PrintUsage(Command: *const TCHAR) {
         (&[0x0020, 0x0046, 0x0053, 0x0049, 0x004e, 0x0046, 0x004f, 0x0020, 0x0000u16]).as_ptr() /* _T " FSINFO " */,
         Command,
         core::ptr::addr_of_mut!(HandlersList) as *mut HandlerItem,
-        ((core::mem::size_of_val(&*core::ptr::addr_of!(HandlersList))
-            / core::mem::size_of_val(&(*core::ptr::addr_of!(HandlersList))[0]))) as i32
+        ((core::mem::size_of::<[HandlerItem; 5]>()
+            / core::mem::size_of::<HandlerItem>())) as i32
     );
 }
 #[no_mangle]
@@ -1031,11 +1030,8 @@ pub unsafe extern "C" fn FsInfoMain(mut argc: ::core::ffi::c_int, mut argv: *mut
         argc,
         argv,
         core::ptr::addr_of!(HandlersList) as *mut HandlerItem,
-        (core::mem::size_of_val(&*core::ptr::addr_of!(HandlersList))
-            / core::mem::size_of_val(
-                &*(core::ptr::addr_of!(HandlersList) as *const HandlerItem)
-                    .add(0),
-            )) as ::core::ffi::c_int,
+        (core::mem::size_of::<[HandlerItem; 5]>()
+            / core::mem::size_of::<HandlerItem>()) as ::core::ffi::c_int,
         Some(PrintUsage as unsafe extern "C" fn(*const TCHAR) -> ()),
     );
 }

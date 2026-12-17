@@ -447,7 +447,11 @@ unsafe extern "system" fn Arm64DmaMapTransfer(
     WriteToDevice: ddk::BOOLEAN,
 ) -> ddk::PHYSICAL_ADDRESS {
     let mut phys: ddk::PHYSICAL_ADDRESS = core::mem::zeroed();
-    if Mdl.is_null() || Length.is_null() || (*Length) == 0 {
+    if Mdl.is_null() || Length.is_null() {
+        return phys;
+    }
+    let requested = unsafe { *Length };
+    if requested == 0 {
         return phys;
     }
 
@@ -482,11 +486,12 @@ unsafe extern "system" fn Arm64DmaMapTransfer(
     if max_len > contiguous {
         max_len = contiguous;
     }
-    if (*Length) as usize > max_len {
-        *Length = max_len as ddk::ULONG;
+    let length = (requested as usize).min(max_len) as ddk::ULONG;
+    if length != requested {
+        unsafe { *Length = length };
     }
-    // Until FlushAdapterBuffers gives it back.
-    super::smmuv3::map(requester_of(DmaAdapter), phys.QuadPart as u64, *Length as u64);
+    // Map exactly the length reported to the caller.
+    super::smmuv3::map(requester_of(DmaAdapter), phys.QuadPart as u64, length as u64);
     phys
 }
 

@@ -43,7 +43,7 @@ pub static RUSTCONV_C2R_WSTR_F7780988033E: [u16; 13] = [
     0x0074, 0x0079, 0x0000,
 ];
 
-static mut encoder_option_properties: [PROPBAG2; 10] = unsafe {
+static mut encoder_option_properties: [PROPBAG2; 10] =
     [
         tagPROPBAG2 {
             dwType: PROPBAG2_TYPE_DATA as ::core::ffi::c_int as DWORD,
@@ -175,8 +175,7 @@ static mut encoder_option_properties: [PROPBAG2; 10] = unsafe {
                 Data4: [0; 8],
             },
         },
-    ]
-};
+    ];
 
 #[repr(C)]
 pub struct CommonEncoder {

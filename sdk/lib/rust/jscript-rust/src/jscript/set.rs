@@ -18,7 +18,7 @@ pub static RUSTCONV_C2R_WSTR_A9D51C582618: [u16; 5] = [0x0073u16, 0x0069, 0x007A
 pub static RUSTCONV_C2R_WSTR_ECCE2E89923E: [u16; 4] = [0x0067u16, 0x0065, 0x0074, 0x0000];
 pub static RUSTCONV_C2R_WSTR_FCABAF3CA758: [u16; 4] = [0x0073u16, 0x0065, 0x0074, 0x0000];
 
-static mut Map_prototype_props: [builtin_prop_t; 6] = unsafe {
+static mut Map_prototype_props: [builtin_prop_t; 6] =
     [
         builtin_prop_t {
             name: RUSTCONV_C2R_WSTR_2CFDEC158D4A.as_ptr() as *const WCHAR,
@@ -122,10 +122,9 @@ static mut Map_prototype_props: [builtin_prop_t; 6] = unsafe {
             getter: None,
             setter: None,
         },
-    ]
-};
+    ];
 
-static mut Map_props: [builtin_prop_t; 1] = unsafe {
+static mut Map_props: [builtin_prop_t; 1] =
     [builtin_prop_t {
         name: RUSTCONV_C2R_WSTR_A9D51C582618.as_ptr() as *const WCHAR,
         invoke: None,
@@ -138,8 +137,7 @@ static mut Map_props: [builtin_prop_t; 1] = unsafe {
             builtin_set_const
                 as unsafe extern "C" fn(*mut script_ctx_t, *mut jsdisp_t, jsval_t) -> HRESULT,
         ),
-    }]
-};
+    }];
 
 static mut Map_prototype_info: builtin_info_t = builtin_info_t {
         class: JSCLASS_OBJECT,
@@ -206,7 +204,7 @@ static mut Map_info: builtin_info_t = builtin_info_t {
         ),
     };
 
-static mut Set_prototype_props: [builtin_prop_t; 5] = unsafe {
+static mut Set_prototype_props: [builtin_prop_t; 5] =
     [
         builtin_prop_t {
             name: RUSTCONV_C2R_WSTR_09C488271038.as_ptr() as *const WCHAR,
@@ -293,8 +291,7 @@ static mut Set_prototype_props: [builtin_prop_t; 5] = unsafe {
             getter: None,
             setter: None,
         },
-    ]
-};
+    ];
 
 static mut Set_prototype_info: builtin_info_t = builtin_info_t {
         class: JSCLASS_OBJECT,
@@ -361,7 +358,7 @@ static mut Set_info: builtin_info_t = builtin_info_t {
         ),
     };
 
-static mut WeakMap_prototype_props: [builtin_prop_t; 5] = unsafe {
+static mut WeakMap_prototype_props: [builtin_prop_t; 5] =
     [
         builtin_prop_t {
             name: RUSTCONV_C2R_WSTR_2CFDEC158D4A.as_ptr() as *const WCHAR,
@@ -448,8 +445,7 @@ static mut WeakMap_prototype_props: [builtin_prop_t; 5] = unsafe {
             getter: None,
             setter: None,
         },
-    ]
-};
+    ];
 
 static mut WeakMap_prototype_info: builtin_info_t = builtin_info_t {
         class: JSCLASS_OBJECT,
@@ -482,7 +478,7 @@ static mut WeakMap_prototype_info: builtin_info_t = builtin_info_t {
         gc_traverse: None,
     };
 
-static mut WeakMap_info: builtin_info_t = unsafe {
+static mut WeakMap_info: builtin_info_t =
     builtin_info_t {
         class: JSCLASS_WEAKMAP,
         call: Some(
@@ -513,8 +509,7 @@ static mut WeakMap_info: builtin_info_t = unsafe {
             WeakMap_gc_traverse
                 as unsafe extern "C" fn(*mut gc_ctx, gc_traverse_op, *mut jsdisp_t) -> HRESULT,
         ),
-    }
-};
+    };
 
 
 #[repr(C)]

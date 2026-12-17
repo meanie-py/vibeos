@@ -21,12 +21,11 @@ pub union C2RustUnnamed_3 {
     pub c2rust_unnamed: C2RustUnnamed_4,
 }
 
-static mut install_list: list = unsafe {
+static mut install_list: list =
     list {
         next: &raw const install_list as *mut list,
         prev: &raw const install_list as *mut list,
-    }
-};
+    };
 
 static mut cs_install_list_dbg: CRITICAL_SECTION_DEBUG = unsafe { _RTL_CRITICAL_SECTION_DEBUG {
         Type: 0 as WORD,
@@ -41,7 +40,7 @@ static mut cs_install_list_dbg: CRITICAL_SECTION_DEBUG = unsafe { _RTL_CRITICAL_
         __bindgen_anon_1: _RTL_CRITICAL_SECTION_DEBUG__bindgen_ty_1 { Spare: [0; 1] },
     }};
 
-static mut cs_install_list: CRITICAL_SECTION = unsafe {
+static mut cs_install_list: CRITICAL_SECTION =
     _RTL_CRITICAL_SECTION {
         DebugInfo: &raw const cs_install_list_dbg as PRTL_CRITICAL_SECTION_DEBUG,
         LockCount: -(1 as LONG),
@@ -49,8 +48,7 @@ static mut cs_install_list: CRITICAL_SECTION = unsafe {
         OwningThread: ::core::ptr::null::<::core::ffi::c_void>() as *mut ::core::ffi::c_void,
         LockSemaphore: ::core::ptr::null::<::core::ffi::c_void>() as *mut ::core::ffi::c_void,
         SpinCount: 0 as ULONG_PTR,
-    }
-};
+    };
 
 #[repr(C)]
 #[derive(Copy, Clone)]

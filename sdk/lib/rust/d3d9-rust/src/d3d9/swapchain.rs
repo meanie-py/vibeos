@@ -4,22 +4,20 @@ use core::ffi::c_void;
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
 
-static mut d3d9_swapchain_wined3d_parent_ops: wined3d_parent_ops = unsafe {
+static mut d3d9_swapchain_wined3d_parent_ops: wined3d_parent_ops =
     wined3d_parent_ops {
         wined3d_object_destroyed: Some(
             d3d9_swapchain_wined3d_object_released,
         ),
-    }
-};
+    };
 
-static mut d3d9_swapchain_state_parent_ops: wined3d_swapchain_state_parent_ops = unsafe {
+static mut d3d9_swapchain_state_parent_ops: wined3d_swapchain_state_parent_ops =
     wined3d_swapchain_state_parent_ops {
         windowed_state_changed: Some(
             d3d9_swapchain_windowed_state_changed
                 as unsafe extern "C" fn(*mut wined3d_swapchain_state_parent, BOOL) -> (),
         ),
-    }
-};
+    };
 
 // WINE_DEFAULT_DEBUG_CHANNEL(d3d9): debug channel registration macro, no Rust declaration emitted here.
 // The dangling `static HRESULT WINAPI` line is an incomplete fragment of a function declarator and is not emitted.

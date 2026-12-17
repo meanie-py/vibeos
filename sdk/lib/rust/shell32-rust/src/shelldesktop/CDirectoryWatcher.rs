@@ -473,7 +473,7 @@ pub unsafe fn CDirectoryWatcher_RestartWatching_body(this: *mut CDirectoryWatche
     }
 
     ZeroMemory(s_buffer.as_mut_ptr().cast::<core::ffi::c_void>(), core::mem::size_of_val(&s_buffer));
-    ZeroMemory(core::ptr::addr_of_mut!((*this).m_overlapped).cast::<core::ffi::c_void>(), core::mem::size_of_val(&(*this).m_overlapped));
+    ZeroMemory(core::ptr::addr_of_mut!((*this).m_overlapped).cast::<core::ffi::c_void>(), core::mem::size_of::<OVERLAPPED>());
     (*this).m_overlapped.hEvent = this as HANDLE;
 
     let dwFilter: DWORD = GetFilterFromEvents_body(SHCNE_ALLEVENTS);

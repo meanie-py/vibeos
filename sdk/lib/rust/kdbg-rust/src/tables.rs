@@ -295,7 +295,8 @@ pub unsafe extern "C" fn KDB_ACCESS_TYPE_TO_STRING(t: KDB_ACCESS_TYPE) -> PCHAR 
         KdbAccessRead => b"read\0",
         KdbAccessWrite => b"write\0",
         KdbAccessReadWrite => b"rdwr\0",
-        KdbAccessExec => b"exec\0",
+        // C's macro: anything not read/write/rdwr is "exec".
+        _ => b"exec\0",
     };
     s.as_ptr() as PCHAR
 }
@@ -306,7 +307,8 @@ pub unsafe extern "C" fn KDB_ENTER_CONDITION_TO_STRING(cond: KDB_ENTER_CONDITION
         KdbDoNotEnter => b"never\0",
         KdbEnterAlways => b"always\0",
         KdbEnterFromKmode => b"kmode\0",
-        KdbEnterFromUmode => b"umode\0",
+        // C's macro: anything not never/always/kmode is "umode".
+        _ => b"umode\0",
     };
     s.as_ptr() as PCHAR
 }

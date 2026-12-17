@@ -378,7 +378,7 @@ unsafe extern "C" fn SettingsOnInitDialog(hwndDlg: HWND) {
         memset(
             (*pData).hSpectrumBitmaps.as_mut_ptr() as *mut core::ffi::c_void,
             0,
-            core::mem::size_of_val(&(*pData).hSpectrumBitmaps),
+            core::mem::size_of::<[HBITMAP; NUM_SPECTRUM_BITMAPS as usize]>(),
         );
         return;
     } else if Result == 1 {

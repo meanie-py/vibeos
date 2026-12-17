@@ -15,7 +15,7 @@ unsafe extern "C" fn GetVersionMajorMinor() -> WORD {
     return MAKEWORD!(HIBYTE!(version), LOBYTE!(version));
 }
 
-unsafe extern "C" fn SHInvokeCommandOnContextMenuInternal(hWnd: HWND, pUnk: *mut IUnknown, pCM: *mut IContextMenu, fCMIC: UINT, fCMF: UINT, pszVerb: LPCSTR, pwszDir: LPCWSTR, ForceQCM: bool) -> HRESULT {
+unsafe extern "C" fn SHInvokeCommandOnContextMenuInternal(hWnd: HWND, pUnk: *mut IUnknown, pCM: *mut IContextMenu, fCMIC: UINT, mut fCMF: UINT, pszVerb: LPCSTR, pwszDir: LPCWSTR, ForceQCM: bool) -> HRESULT {
     let mut info: CMINVOKECOMMANDINFOEX = CMINVOKECOMMANDINFOEX {
         cbSize: core::mem::size_of::<CMINVOKECOMMANDINFOEX>() as u32,
         fMask: fCMIC,
@@ -51,7 +51,8 @@ unsafe extern "C" fn SHInvokeCommandOnContextMenuInternal(hWnd: HWND, pUnk: *mut
         info.lpVerbW = MAKEINTRESOURCEW!(info.lpVerb);
     } else {
         if GetVersionMajorMinor() >= (_WIN32_WINNT_WIN7 as u16) {
-            info.fMask |= CMF_OPTIMIZEFORINVOKE;
+            // upstream a5f51269c88: the flag belongs to QueryContextMenu (fCMF), not info.fMask.
+            fCMF |= CMF_OPTIMIZEFORINVOKE;
         }
         if !pszVerb.is_null() && SHAnsiToUnicode(pszVerb, wideverb.as_mut_ptr(), (_countof!(wideverb)) as INT) != 0 {
             info.fMask |= CMIC_MASK_UNICODE;

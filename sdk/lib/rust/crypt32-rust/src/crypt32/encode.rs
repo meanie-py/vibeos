@@ -574,12 +574,11 @@ unsafe extern "system" fn CRYPT_AsnEncodeAlgorithmIdWithNullParams(
         ASN_NULL as BYTE,
         0 as BYTE,
     ];
-    static mut nullBlob: CRYPT_DATA_BLOB = unsafe {
+    static mut nullBlob: CRYPT_DATA_BLOB =
         _CRYPTOAPI_BLOB {
             cbData: ::core::mem::size_of::<[BYTE; 2]>() as DWORD,
             pbData: &raw const asn1Null as *const BYTE as *mut BYTE,
-        }
-    };
+        };
     let mut ret: BOOL = 0;
     let mut items: [AsnEncodeSequenceItem; 2] = [
         AsnEncodeSequenceItem {
@@ -2379,12 +2378,11 @@ unsafe extern "system" fn CRYPT_AsnEncodeCTLSubjectAlgorithm(
     let mut cItem: DWORD = 1 as DWORD;
     if !(*algo).pszObjId.is_null() {
         static mut asn1Null: [BYTE; 2] = [ASN_NULL as BYTE, 0 as BYTE];
-        static mut nullBlob: CRYPT_DATA_BLOB = unsafe {
+        static mut nullBlob: CRYPT_DATA_BLOB =
             _CRYPTOAPI_BLOB {
                 cbData: ::core::mem::size_of::<[BYTE; 2]>() as DWORD,
                 pbData: &raw const asn1Null as *const BYTE as *mut BYTE,
-            }
-        };
+            };
         if (*algo).Parameters.cbData != 0 {
             items[cItem as usize].pvStructInfo =
                 &raw const (*algo).Parameters as *const ::core::ffi::c_void;
