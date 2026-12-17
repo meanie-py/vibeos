@@ -848,17 +848,22 @@ Each bullet: idea, source, evidence it is still owed (checked against origin/mas
   (`/tmp/vibeos-cli/20261213-231558-4WLgbq-check-tooling-all`,
   `/tmp/vibeos-cli/20261214-004931-bRGXZi-check-tooling-all`); the same command re-run alone
   gives 0. A gate that hits it: re-run, don't bounce, and add the run dir here.
-- **arm64 kmtest MmMdl: BUGCHECK 0xBE ATTEMPTED_WRITE_TO_READONLY_MEMORY (OPEN, found
-  2026-12-16 by the integrator in batch 407's gate, 1 of 2 attempts; owner smp-bringup with the
-  MM teardown entry below).** The first arm64 conformance attempt of
-  `/tmp/vibeos-cli/20261216-232342-43aI8t-gate-i386+amd64+arm64` bugchecked inside `MmMdl`
-  (`0xBE (0xfffff67ffc50b000, 0x401, 0xffff8000043566d0, 0xc)`, LR `fffff800422bc09c`;
-  serial `/tmp/vibeos-cli/20261216-232956-oG6OYr-conformance-arm64/arm64_serial.log` line 4669),
-  so every later kmtest read "never launched"; the retry passed. P1 is a PTE-space address
-  (`fffff67f…`): a write through a read-only mapping of a page-table page. 407 changed no MM
-  code (pnpprop, ps job), but batch 402 (`61e3b92c4b2`) added the page_io MDL guard and
-  typed PTE inlines: check it first. Repro: `./vibeos-cli conformance --arch arm64 --repeat N`
-  (kmtest) and symbolize LR against that gate's arm64 ntoskrnl.
+- **arm64 kmtest MmMdl: BUGCHECK 0xBE after an unhandled OOM in the proto-PTE demand-zero
+  path (OPEN, found 2026-12-16 by the integrator in batch 407's gate, 1 of 2 attempts; root
+  cause by control-plane 2026-12-17; fix in progress on `mm-protofault-oom`; may share a root
+  with the amd64 teardown entry below, smp-bringup Friday).** The first arm64 conformance
+  attempt of `/tmp/vibeos-cli/20261216-232342-43aI8t-gate-i386+amd64+arm64` bugchecked inside
+  `MmMdl` (`0xBE (0xfffff67ffc50b000, 0x401, 0xffff8000043566d0, 0xc)`; serial
+  `/tmp/vibeos-cli/20261216-232956-oG6OYr-conformance-arm64/arm64_serial.log`). The 0xBE is
+  fallout. Six "[MM] repurposed standby section page" lines (pages under pressure) come
+  first, then `ASSERT FAILED: Status >= 0 at ARM3/pagfault.rs:1222`: the Rust
+  `MiResolveDemandZeroFault` returns STATUS_NO_MEMORY when no page is free (the C cannot
+  fail there), and its proto-PTE caller only ASSERTs (non-halting), so it continues.
+  `ASSERT FAILED: (*PointerProtoPte).valid() == 1 at :762` follows, and the stale proto PTE
+  ends in the read-only write. Batch 402 is cleared: its PTE bits match the bindgen layouts on
+  every arch, and page_io is not on this path. Rare and timed by memory pressure: master ran 8 of 8
+  clean arm64 conformance after it. Fix direction: propagate the failure (or wait for a page)
+  the way the C's contract requires, not continue past the ASSERT.
 - **amd64 pool corruption in process teardown: BUGCHECK 0x1E and 0x19 (OPEN, found
   2026-12-13 by fex; smp-bringup owns).** **2 of 6 boots** that ran the appstorm32 payload
   hit it; the 16 vdmprobe-only boots were all clean (22 payload-workload serial logs in all:
