@@ -251,8 +251,133 @@ TestMmBuildMdlForNonPagedPool(VOID)
     ExFreePoolWithTag(Page, 'Test');
 }
 
+/*
+ * vibeos: a kernel-mode write to a fresh page of a pagefile-backed section view,
+ * taken while physical memory is exhausted. That fault goes through the
+ * prototype-PTE demand-zero path, whose page allocation fails with
+ * STATUS_NO_MEMORY; MmAccessFault must wait for pages and retry instead of
+ * completing the fault on a never-validated prototype PTE (which double-released
+ * the PFN lock and ended in BUGCHECK 0xBE on arm64). The writer is started before
+ * the drain (a thread needs a stack), released once memory is gone, and must
+ * finish with its value in place after the pages are given back.
+ */
+typedef struct _OOM_PROTO_FAULT_CONTEXT
+{
+    PVOID View;
+    KEVENT Go;
+    volatile LONG Done;
+} OOM_PROTO_FAULT_CONTEXT, *POOM_PROTO_FAULT_CONTEXT;
+
+static KSTART_ROUTINE OomProtoFaultWorker;
+static
+VOID
+NTAPI
+OomProtoFaultWorker(
+    _In_ PVOID Context)
+{
+    POOM_PROTO_FAULT_CONTEXT Ctx = Context;
+
+    KeWaitForSingleObject(&Ctx->Go, Executive, KernelMode, FALSE, NULL);
+    *(volatile ULONG *)Ctx->View = 0x4F4F4D21;
+    InterlockedExchange(&Ctx->Done, 1);
+}
+
+#define OOM_MAX_MDLS 8192
+static PMDL OomMdls[OOM_MAX_MDLS];
+
+static
+VOID
+TestProtoFaultOutOfMemory(VOID)
+{
+    static const SIZE_T ChunkSizes[] = { 32 * 1024 * 1024, 64 * 1024, PAGE_SIZE };
+    PHYSICAL_ADDRESS LowAddress, HighAddress, SkipBytes;
+    OBJECT_ATTRIBUTES ObjectAttributes;
+    LARGE_INTEGER MaximumSize, Timeout;
+    OOM_PROTO_FAULT_CONTEXT Ctx;
+    PVOID SectionObject = NULL;
+    SIZE_T ViewSize = 0;
+    PKTHREAD Thread;
+    NTSTATUS Status;
+    ULONG Count = 0, i, c;
+    LONG DoneWhileDrained;
+
+    LowAddress.QuadPart = 0;
+    HighAddress.QuadPart = -1;
+    SkipBytes.QuadPart = 0;
+
+    InitializeObjectAttributes(&ObjectAttributes, NULL, OBJ_KERNEL_HANDLE, NULL, NULL);
+    MaximumSize.QuadPart = 4 * PAGE_SIZE;
+    Status = MmCreateSection(&SectionObject,
+                             SECTION_ALL_ACCESS,
+                             &ObjectAttributes,
+                             &MaximumSize,
+                             PAGE_READWRITE,
+                             SEC_COMMIT,
+                             NULL,
+                             NULL);
+    ok_eq_hex(Status, STATUS_SUCCESS);
+    if (skip(NT_SUCCESS(Status), "No section\n"))
+        return;
+
+    Ctx.View = NULL;
+    Status = MmMapViewInSystemSpace(SectionObject, &Ctx.View, &ViewSize);
+    ok_eq_hex(Status, STATUS_SUCCESS);
+    if (skip(NT_SUCCESS(Status), "No view\n"))
+    {
+        ObDereferenceObject(SectionObject);
+        return;
+    }
+
+    KeInitializeEvent(&Ctx.Go, NotificationEvent, FALSE);
+    Ctx.Done = 0;
+    Thread = KmtStartThread(OomProtoFaultWorker, &Ctx);
+    if (skip(Thread != NULL, "No thread\n"))
+    {
+        MmUnmapViewInSystemSpace(Ctx.View);
+        ObDereferenceObject(SectionObject);
+        return;
+    }
+
+    /* Take every page the allocator will give, big chunks first */
+    for (c = 0; c < sizeof(ChunkSizes) / sizeof(ChunkSizes[0]); c++)
+    {
+        while (Count < OOM_MAX_MDLS)
+        {
+            OomMdls[Count] = MmAllocatePagesForMdl(LowAddress, HighAddress, SkipBytes, ChunkSizes[c]);
+            if (OomMdls[Count] == NULL)
+                break;
+            Count++;
+        }
+    }
+    trace("Drained memory into %lu MDLs\n", Count);
+
+    /* Fault the fresh section page with no page to give it */
+    KeSetEvent(&Ctx.Go, IO_NO_INCREMENT, FALSE);
+    Timeout.QuadPart = -250 * 10 * 1000; /* 250 ms: keep the drained window short */
+    KeWaitForSingleObject(Thread, Executive, KernelMode, FALSE, &Timeout);
+    DoneWhileDrained = Ctx.Done;
+    trace("Write %s while memory was drained\n", DoneWhileDrained ? "completed" : "was waiting");
+
+    for (i = 0; i < Count; i++)
+    {
+        MmFreePagesFromMdl(OomMdls[i]);
+        ExFreePoolWithTag(OomMdls[i], 0);
+        OomMdls[i] = NULL;
+    }
+
+    /* The write must now complete (the fault retried) and stick */
+    KmtFinishThread(Thread, NULL);
+    ok_eq_long(Ctx.Done, 1L);
+    ok_eq_hex(*(volatile ULONG *)Ctx.View, 0x4F4F4D21UL);
+
+    Status = MmUnmapViewInSystemSpace(Ctx.View);
+    ok_eq_hex(Status, STATUS_SUCCESS);
+    ObDereferenceObject(SectionObject);
+}
+
 START_TEST(MmMdl)
 {
     TestMmAllocatePagesForMdl();
     TestMmBuildMdlForNonPagedPool();
+    TestProtoFaultOutOfMemory();
 }

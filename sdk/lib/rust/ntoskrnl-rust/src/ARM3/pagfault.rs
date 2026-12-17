@@ -695,6 +695,12 @@ unsafe fn MiResolveDemandZeroFault(
         }
     }
 
+    // Out of pages. The PTE is left exactly as it was (still invalid), and the PFN
+    // lock is released in BOTH modes: the one we took (OldIrql == MM_NOIRQL on entry)
+    // and the caller's (the prototype-PTE path hands its lock in). A caller that gets
+    // STATUS_NO_MEMORY back therefore holds no PFN lock and must not complete the
+    // fault; MmArmAccessFault rebalances and retries a kernel fault, and waits or
+    // fails a user one.
     if PageFrameNumber == 0 {
         MiReleasePfnLock(OldIrql);
         return STATUS_NO_MEMORY;
@@ -1211,6 +1217,22 @@ unsafe fn MiResolveProtoPteFault(
             Process,
             OldIrql,
         );
+
+        // DIVERGES from the C, which only ASSERTs success here although the resolver
+        // returns STATUS_NO_MEMORY when no page is free (an upstream ReactOS bug). With
+        // ASSERT non-fatal the C path fell through into MiCompleteProtoPteFault with
+        // the prototype PTE still invalid and the PFN lock already released: it built
+        // a hardware PTE from garbage and released the PFN lock a second time, which
+        // corrupted the IRQL/working-set state and ended in BUGCHECK 0xBE (arm64
+        // kmtest MmMdl, which drains physical memory while win32k faults a session
+        // page). On failure the resolver has released the PFN lock -- the same
+        // "returns unlocked" contract as every other exit of this function -- and left
+        // both PTEs untouched, so propagate: MiDispatchFault drops the OutPfn lock
+        // count, and MmArmAccessFault releases the working set and rebalances.
+        if Status < 0 {
+            return Status;
+        }
+
         #[cfg(feature = "MI_TRACE_PFNS")]
         {
             if !TrapInformation.is_null() {
@@ -1218,8 +1240,6 @@ unsafe fn MiResolveProtoPteFault(
                     (*(TrapInformation as PKTRAP_FRAME)).Eip as PVOID;
             }
         }
-
-        ASSERT!(Status >= 0);
     }
 
     ASSERT!(((*PointerPte).valid() as usize) == 0);
@@ -1280,7 +1300,11 @@ unsafe fn MiDispatchFault(
                 LockIrql,
                 TrapInformation,
             );
-            ASSERT!(Status == STATUS_SUCCESS);
+            // The C asserts STATUS_SUCCESS, but out of pages the demand-zero and
+            // copy-on-write resolvers fail with STATUS_NO_MEMORY, the PFN lock released
+            // and the PTE still invalid; MmArmAccessFault's kernel path rebalances and
+            // retries on exactly that status.
+            ASSERT!(Status == STATUS_SUCCESS || Status == STATUS_NO_MEMORY);
 
             ASSERT!(OldIrql == KeGetCurrentIrql());
             ASSERT!(OldIrql <= APC_LEVEL);
