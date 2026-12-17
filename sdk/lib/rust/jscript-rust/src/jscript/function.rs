@@ -35,7 +35,7 @@ pub static RUSTCONV_C2R_WSTR_BA604A4F9B54: [u16; 9] = [0x0074u16, 0x006F, 0x0053
 pub static RUSTCONV_C2R_WSTR_ED74286C50BB: [u16; 6] = [0x0061u16, 0x0070, 0x0070, 0x006C, 0x0079, 0x0000];
 pub static RUSTCONV_C2R_WSTR_FBFC33346A1E: [u16; 10] = [0x0061u16, 0x0072, 0x0067, 0x0075, 0x006D, 0x0065, 0x006E, 0x0074, 0x0073, 0x0000];
 
-static mut Arguments_props: [builtin_prop_t; 1] = unsafe {
+static mut Arguments_props: [builtin_prop_t; 1] =
     [builtin_prop_t {
         name: RUSTCONV_C2R_WSTR_99D1F7F85996.as_ptr() as *const WCHAR,
         invoke: None,
@@ -45,8 +45,7 @@ static mut Arguments_props: [builtin_prop_t; 1] = unsafe {
                 as unsafe extern "C" fn(*mut script_ctx_t, *mut jsdisp_t, *mut jsval_t) -> HRESULT,
         ),
         setter: None,
-    }]
-};
+    }];
 
 static mut Arguments_info: builtin_info_t = builtin_info_t {
         class: JSCLASS_ARGUMENTS,
@@ -107,7 +106,7 @@ static mut Arguments_info: builtin_info_t = builtin_info_t {
         ),
     };
 
-static mut Arguments_ES5_info: builtin_info_t = unsafe {
+static mut Arguments_ES5_info: builtin_info_t =
     builtin_info_t {
         class: JSCLASS_ARGUMENTS,
         call: Some(
@@ -163,10 +162,9 @@ static mut Arguments_ES5_info: builtin_info_t = unsafe {
             Arguments_gc_traverse
                 as unsafe extern "C" fn(*mut gc_ctx, gc_traverse_op, *mut jsdisp_t) -> HRESULT,
         ),
-    }
-};
+    };
 
-static mut Function_props: [builtin_prop_t; 7] = unsafe {
+static mut Function_props: [builtin_prop_t; 7] =
     [
         builtin_prop_t {
             name: RUSTCONV_C2R_WSTR_ED74286C50BB.as_ptr() as *const WCHAR,
@@ -278,8 +276,7 @@ static mut Function_props: [builtin_prop_t; 7] = unsafe {
             getter: None,
             setter: None,
         },
-    ]
-};
+    ];
 
 static mut Function_info: builtin_info_t = builtin_info_t {
         class: JSCLASS_FUNCTION,
@@ -315,7 +312,7 @@ static mut Function_info: builtin_info_t = builtin_info_t {
         ),
     };
 
-static mut FunctionInst_props: [builtin_prop_t; 3] = unsafe {
+static mut FunctionInst_props: [builtin_prop_t; 3] =
     [
         builtin_prop_t {
             name: RUSTCONV_C2R_WSTR_FBFC33346A1E.as_ptr() as *const WCHAR,
@@ -359,8 +356,7 @@ static mut FunctionInst_props: [builtin_prop_t; 3] = unsafe {
             ),
             setter: None,
         },
-    ]
-};
+    ];
 
 static mut FunctionInst_info: builtin_info_t = builtin_info_t {
         class: JSCLASS_FUNCTION,
@@ -396,7 +392,7 @@ static mut FunctionInst_info: builtin_info_t = builtin_info_t {
         ),
     };
 
-static mut NativeFunctionVtbl: function_vtbl_t = unsafe {
+static mut NativeFunctionVtbl: function_vtbl_t =
     _function_vtbl_t {
         call: Some(
             NativeFunction_call
@@ -429,10 +425,9 @@ static mut NativeFunctionVtbl: function_vtbl_t = unsafe {
                     *mut FunctionInstance,
                 ) -> HRESULT,
         ),
-    }
-};
+    };
 
-static mut InterpretedFunction_props: [builtin_prop_t; 4] = unsafe {
+static mut InterpretedFunction_props: [builtin_prop_t; 4] =
     [
         builtin_prop_t {
             name: RUSTCONV_C2R_WSTR_FBFC33346A1E.as_ptr() as *const WCHAR,
@@ -493,8 +488,7 @@ static mut InterpretedFunction_props: [builtin_prop_t; 4] = unsafe {
                     as unsafe extern "C" fn(*mut script_ctx_t, *mut jsdisp_t, jsval_t) -> HRESULT,
             ),
         },
-    ]
-};
+    ];
 
 static mut InterpretedFunction_info: builtin_info_t = builtin_info_t {
         class: JSCLASS_FUNCTION,
@@ -530,7 +524,7 @@ static mut InterpretedFunction_info: builtin_info_t = builtin_info_t {
         ),
     };
 
-static mut InterpretedFunctionVtbl: function_vtbl_t = unsafe {
+static mut InterpretedFunctionVtbl: function_vtbl_t =
     _function_vtbl_t {
         call: Some(
             InterpretedFunction_call
@@ -563,10 +557,9 @@ static mut InterpretedFunctionVtbl: function_vtbl_t = unsafe {
                     *mut FunctionInstance,
                 ) -> HRESULT,
         ),
-    }
-};
+    };
 
-static mut HostFunction_info: builtin_info_t = unsafe {
+static mut HostFunction_info: builtin_info_t =
     builtin_info_t {
         class: JSCLASS_FUNCTION,
         call: Some(
@@ -597,10 +590,9 @@ static mut HostFunction_info: builtin_info_t = unsafe {
             Function_gc_traverse
                 as unsafe extern "C" fn(*mut gc_ctx, gc_traverse_op, *mut jsdisp_t) -> HRESULT,
         ),
-    }
-};
+    };
 
-static mut HostFunctionVtbl: function_vtbl_t = unsafe {
+static mut HostFunctionVtbl: function_vtbl_t =
     _function_vtbl_t {
         call: Some(
             HostFunction_call
@@ -633,10 +625,9 @@ static mut HostFunctionVtbl: function_vtbl_t = unsafe {
                     *mut FunctionInstance,
                 ) -> HRESULT,
         ),
-    }
-};
+    };
 
-static mut HostConstructor_info: builtin_info_t = unsafe {
+static mut HostConstructor_info: builtin_info_t =
     builtin_info_t {
         class: JSCLASS_FUNCTION,
         call: Some(
@@ -675,10 +666,9 @@ static mut HostConstructor_info: builtin_info_t = unsafe {
             Function_gc_traverse
                 as unsafe extern "C" fn(*mut gc_ctx, gc_traverse_op, *mut jsdisp_t) -> HRESULT,
         ),
-    }
-};
+    };
 
-static mut HostConstructorVtbl: function_vtbl_t = unsafe {
+static mut HostConstructorVtbl: function_vtbl_t =
     _function_vtbl_t {
         call: Some(
             HostConstructor_call
@@ -711,10 +701,9 @@ static mut HostConstructorVtbl: function_vtbl_t = unsafe {
                     *mut FunctionInstance,
                 ) -> HRESULT,
         ),
-    }
-};
+    };
 
-static mut BindFunction_props: [builtin_prop_t; 3] = unsafe {
+static mut BindFunction_props: [builtin_prop_t; 3] =
     [
         builtin_prop_t {
             name: RUSTCONV_C2R_WSTR_FBFC33346A1E.as_ptr() as *const WCHAR,
@@ -758,8 +747,7 @@ static mut BindFunction_props: [builtin_prop_t; 3] = unsafe {
             ),
             setter: None,
         },
-    ]
-};
+    ];
 
 static mut BindFunction_info: builtin_info_t = builtin_info_t {
         class: JSCLASS_FUNCTION,
@@ -795,7 +783,7 @@ static mut BindFunction_info: builtin_info_t = builtin_info_t {
         ),
     };
 
-static mut BindFunctionVtbl: function_vtbl_t = unsafe {
+static mut BindFunctionVtbl: function_vtbl_t =
     _function_vtbl_t {
         call: Some(
             BindFunction_call
@@ -828,8 +816,7 @@ static mut BindFunctionVtbl: function_vtbl_t = unsafe {
                     *mut FunctionInstance,
                 ) -> HRESULT,
         ),
-    }
-};
+    };
 
 #[repr(C)]
 pub struct FunctionInstance {

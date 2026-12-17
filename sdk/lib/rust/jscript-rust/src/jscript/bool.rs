@@ -12,7 +12,7 @@ use core::ffi::c_void;
 pub static RUSTCONV_C2R_WSTR_8DC34E6D02C8: [u16; 8] = [0x0076u16, 0x0061, 0x006C, 0x0075, 0x0065, 0x004F, 0x0066, 0x0000];
 pub static RUSTCONV_C2R_WSTR_BA604A4F9B54: [u16; 9] = [0x0074u16, 0x006F, 0x0053, 0x0074, 0x0072, 0x0069, 0x006E, 0x0067, 0x0000];
 
-static mut Bool_props: [builtin_prop_t; 2] = unsafe {
+static mut Bool_props: [builtin_prop_t; 2] =
     [
         builtin_prop_t {
             name: RUSTCONV_C2R_WSTR_BA604A4F9B54.as_ptr() as *const WCHAR,
@@ -48,8 +48,7 @@ static mut Bool_props: [builtin_prop_t; 2] = unsafe {
             getter: None,
             setter: None,
         },
-    ]
-};
+    ];
 
 static mut Bool_info: builtin_info_t = builtin_info_t {
         class: JSCLASS_BOOLEAN,
@@ -82,7 +81,7 @@ static mut Bool_info: builtin_info_t = builtin_info_t {
         gc_traverse: None,
     };
 
-static mut BoolInst_info: builtin_info_t = unsafe {
+static mut BoolInst_info: builtin_info_t =
     builtin_info_t {
         class: JSCLASS_BOOLEAN,
         call: Some(
@@ -110,8 +109,7 @@ static mut BoolInst_info: builtin_info_t = unsafe {
         prop_config: None,
         to_string: None,
         gc_traverse: None,
-    }
-};
+    };
 
 #[repr(C)]
 pub struct BoolInstance {

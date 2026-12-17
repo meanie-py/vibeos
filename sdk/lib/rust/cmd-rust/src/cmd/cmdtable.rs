@@ -68,7 +68,7 @@ pub static RUSTCONV_C2R_WSTR_FA9FFEFCB3A3: [u16; 6] = [0x0074u16, 0x0069, 0x0074
 pub static RUSTCONV_C2R_WSTR_FCABAF3CA758: [u16; 4] = [0x0073u16, 0x0065, 0x0074, 0x0000];
 
 #[no_mangle]
-pub static mut cmds: [COMMAND; 58] = unsafe {
+pub static mut cmds: [COMMAND; 58] =
     [
         tagCOMMAND {
             name: RUSTCONV_C2R_WSTR_1B9E0FE7B740.as_ptr() as LPTSTR,
@@ -360,8 +360,7 @@ pub static mut cmds: [COMMAND; 58] = unsafe {
             flags: 0 as INT,
             func: None,
         },
-    ]
-};
+    ];
 
 // Assumes all INCLUDE_CMD_* and FEATURE_* conditionals are enabled.
 // CMD_BATCHONLY and CMD_SPECIAL are referenced by name; their values come from the caller's headers.

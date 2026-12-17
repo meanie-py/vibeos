@@ -62,6 +62,18 @@ _IDENT = re.compile(r"([A-Za-z_]\w*)\s*\(")
 
 
 _COMMENT = re.compile(r"/\*.*?\*/|//[^\n]*", re.S)
+_COMMENT_OR_LITERAL = re.compile(
+    r'"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\'|/\*.*?\*/|//[^\n]*', re.S
+)
+
+
+def strip_c_comments(text: str) -> str:
+    """C comments replaced by a space, with string and char literals lexed first: a bare
+    `//` pattern ate the rest of `L"http://xml.org/sax/features/..."` in msxml3's
+    saxreader.c (wine-11.23), and with it the line's closing brace."""
+    return _COMMENT_OR_LITERAL.sub(lambda m: m.group(0) if m.group(0)[0] in "\"'" else " ", text)
+
+
 _MACRO_CALL = re.compile(r"^[A-Z_][A-Z0-9_]*\(.*\)\s*$")
 
 
@@ -85,7 +97,7 @@ def functions(text: str) -> dict[str, str]:
             sig = "\n".join(sig_lines)
             # Name it from code only: a comment block above the definition ("perform the
             # conversion (rounding ...") named variant.c/vartype.c functions after words in it.
-            code = _COMMENT.sub(" ", sig)
+            code = strip_c_comments(sig)
             names = _IDENT.findall(code.split("=")[0]) if "(" in code else []
             j = i
             while j < len(lines) and not lines[j].startswith("}"):
@@ -661,14 +673,23 @@ def _balanced(text: str, i: int, open_: str, close: str) -> int:
     raise ValueError("unbalanced")
 
 
+_C_LITERAL = re.compile(r'"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\'')
+
+
 def c_tables(text: str) -> dict[str, str]:
-    """Top-level array initializers by name -> the `{...}` body, comments removed."""
-    text = _COMMENT.sub(" ", text)
+    """Top-level array initializers by name -> the `{...}` body, comments removed.
+
+    Brackets are matched on a copy with string and char literals blanked to the same
+    length: msxml3's wine-11.23 xpath.c and xmlregexp.c are parsers full of `'{'` and
+    `"}"`, and counting those crashed `residue` with "unbalanced". The body is still
+    sliced from the real text, so a table of strings compares by its strings."""
+    text = strip_c_comments(text)
+    scan = _C_LITERAL.sub(lambda m: " " * len(m.group(0)), text)
     out: dict[str, str] = {}
     for rx in (_C_TABLE, _C_FPTR_TABLE):
-        for m in rx.finditer(text):
+        for m in rx.finditer(scan):
             i = m.end() - 1
-            out[m.group(1)] = text[i : _balanced(text, i, "{", "}")]
+            out[m.group(1)] = text[i : _balanced(scan, i, "{", "}")]
     return out
 
 

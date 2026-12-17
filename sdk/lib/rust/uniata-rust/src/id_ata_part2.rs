@@ -480,12 +480,12 @@ unsafe fn issue_identify_once(
         j = 9; // don't send IDENTIFY, assume it is not supported
         RtlZeroMemory(
             (&mut (*deviceExtension).FullIdentifyData) as *mut _ as PVOID,
-            core::mem::size_of_val(&(*deviceExtension).FullIdentifyData),
+            core::mem::size_of::<_IDENTIFY_DATA>(),
         );
         RtlCopyMemory(
             (&mut (*deviceExtension).FullIdentifyData) as *mut _ as PVOID,
             (&(*LunExt).IdentifyData) as *const _ as PCVOID,
-            core::mem::size_of_val(&(*LunExt).IdentifyData),
+            core::mem::size_of::<_IDENTIFY_DATA>(),
         );
     } else if UniataIsSATARangeAvailable(deviceExtension, lChannel) != 0 {
         j = 4; // skip old-style checks
@@ -906,7 +906,7 @@ unsafe fn issue_identify_finish(
     ScsiPortMoveMemory(
         (&mut (*LunExt).IdentifyData) as *mut _ as PVOID,
         (&mut (*deviceExtension).FullIdentifyData) as *mut _ as PVOID,
-        core::mem::size_of_val(&(*deviceExtension).FullIdentifyData) as ULONG,
+        core::mem::size_of::<_IDENTIFY_DATA>() as ULONG,
     );
 
     InitBadBlocks(LunExt);

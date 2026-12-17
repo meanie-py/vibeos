@@ -31,11 +31,22 @@ impl Rule for ProcAddrCconv {
     }
 }
 
-/// Line numbers of statements that call `GetProcAddress(` and name an `extern "C" fn` type.
+const CDECL: &str = "extern \"C\" fn";
+const WAIVER: &str = "nolint: procaddr-cdecl";
+
+/// Line numbers of statements that call `GetProcAddress(` and give the result an `extern "C"`
+/// type. The type is found three ways: written in the statement itself; through a
+/// `type X = Option<extern "C" fn..>` alias in the same file (C2Rust's shape for a C typedef'd
+/// function pointer); or on the declaration of the assignment's target, as in
+/// `static mut pX: Option<extern "C" fn..> = None;` ... `pX = transmute(GetProcAddress(..));`,
+/// the shape every file-scope `static HRESULT (WINAPI *pX)(...)` translates to (Wine's fusion
+/// suite crashed on i386 through one). Aliases and declarations in other files are not seen.
+/// The waiver may sit on the call, the declaration or the alias.
 /// A statement runs from the previous `;`, `{` or `}` to the next `;`, which is enough for the
 /// shapes translations produce (`let f: Option<extern "C" fn..> = transmute(GetProcAddress(..))`,
 /// `GetProcAddress(..).map(|f| transmute::<_, extern "C" fn..>(f))`).
 fn cdecl_lookups(text: &str) -> Vec<usize> {
+    let aliases = cdecl_aliases(text);
     let mut out = Vec::new();
     let mut from = 0;
     while let Some(i) = text[from..].find("GetProcAddress(") {
@@ -59,7 +70,13 @@ fn cdecl_lookups(text: &str) -> Vec<usize> {
         let start = before.rfind([';', '{', '}']).map_or(0, |n| n + 1);
         let end = text[at..].find(';').map_or(text.len(), |n| at + n);
         let stmt = &text[start..end];
-        if !stmt.contains("extern \"C\" fn") || stmt.contains("nolint: procaddr-cdecl") {
+        if stmt.contains(WAIVER) {
+            continue;
+        }
+        let cdecl = stmt.contains(CDECL)
+            || aliases.iter().any(|a| has_word(stmt, a))
+            || assigned_name(stmt).is_some_and(|n| declared_cdecl(text, n, &aliases));
+        if !cdecl {
             continue;
         }
         let line = before.bytes().filter(|&b| b == b'\n').count() + 1;
@@ -68,6 +85,119 @@ fn cdecl_lookups(text: &str) -> Vec<usize> {
         }
     }
     out
+}
+
+/// `X` as a whole word, not inside a longer identifier.
+fn has_word(text: &str, word: &str) -> bool {
+    let ident = |c: char| c.is_alphanumeric() || c == '_';
+    text.match_indices(word).any(|(i, _)| {
+        !text[..i].chars().next_back().is_some_and(ident)
+            && !text[i + word.len()..].chars().next().is_some_and(ident)
+    })
+}
+
+/// A type from just after its `:` (or `=`) to where it ends: a `;`, `=`, `,`, `)` or `}` at
+/// bracket depth 0. `->` is not a closing angle bracket.
+fn type_extent(text: &str) -> &str {
+    let mut depth = 0i32;
+    let mut prev = ' ';
+    for (i, c) in text.char_indices() {
+        match c {
+            '(' | '<' | '[' => depth += 1,
+            '>' if prev == '-' => {}
+            ')' | '>' | ']' if depth > 0 => depth -= 1,
+            ';' | '=' | ',' | ')' | '}' if depth == 0 => return &text[..i],
+            _ => {}
+        }
+        prev = c;
+    }
+    text
+}
+
+/// The line `at` sits on.
+fn line_of(text: &str, at: usize) -> &str {
+    let start = text[..at].rfind('\n').map_or(0, |n| n + 1);
+    let end = text[at..].find('\n').map_or(text.len(), |n| at + n);
+    &text[start..end]
+}
+
+/// Names of `type X = ...extern "C" fn...;` aliases in the file that carry no waiver.
+fn cdecl_aliases(text: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    for (i, _) in text.match_indices("type ") {
+        if text[..i]
+            .chars()
+            .next_back()
+            .is_some_and(|c| c.is_alphanumeric() || c == '_')
+        {
+            continue;
+        }
+        let rest = &text[i + 5..];
+        let name_len = rest
+            .find(|c: char| !(c.is_alphanumeric() || c == '_'))
+            .unwrap_or(rest.len());
+        let name = &rest[..name_len];
+        let after = rest[name_len..].trim_start();
+        let Some(rhs) = after.strip_prefix('=') else {
+            continue;
+        };
+        let body = &rhs[..rhs.find(';').unwrap_or(rhs.len())];
+        if !name.is_empty() && body.contains(CDECL) && !line_of(text, i).contains(WAIVER) {
+            out.push(name);
+        }
+    }
+    out
+}
+
+/// The target of `<place> = ...`: the last identifier of the place (`pX`, `self.pX`,
+/// `(*p).pX`), or of an untyped `let [mut] x`. None for a typed `let` (its type is in the
+/// statement already) or a statement that is not an assignment.
+fn assigned_name(stmt: &str) -> Option<&str> {
+    let bytes = stmt.as_bytes();
+    let eq = (0..bytes.len()).find(|&i| {
+        bytes[i] == b'='
+            && !matches!(bytes.get(i + 1), Some(b'=' | b'>'))
+            && !matches!(
+                i.checked_sub(1).map(|j| bytes[j]),
+                Some(b'=' | b'!' | b'<' | b'>')
+            )
+    })?;
+    let place = stmt[..eq].trim_end();
+    if place.contains("GetProcAddress") || place.contains(':') && place.contains("let ") {
+        return None;
+    }
+    let tail = place
+        .rfind(|c: char| !(c.is_alphanumeric() || c == '_'))
+        .map_or(place, |n| &place[n + 1..]);
+    (!tail.is_empty() && !tail.starts_with(|c: char| c.is_ascii_digit())).then_some(tail)
+}
+
+/// Whether `name` is declared in the file (`static [mut] name:`, a field `[pub] name:`,
+/// `let [mut] name:`) with an `extern "C" fn` type, directly or through an alias, and no waiver.
+fn declared_cdecl(text: &str, name: &str, aliases: &[&str]) -> bool {
+    const LEAD: [&str; 6] = ["pub", "pub(crate)", "pub(super)", "static", "mut", "let"];
+    let ident = |c: char| c.is_alphanumeric() || c == '_';
+    text.match_indices(name).any(|(i, _)| {
+        if text[..i].chars().next_back().is_some_and(ident) {
+            return false;
+        }
+        let rest = &text[i + name.len()..];
+        let Some(ty) = rest.trim_start().strip_prefix(':') else {
+            return false;
+        };
+        if ty.starts_with(':') {
+            return false;
+        }
+        let line = line_of(text, i);
+        let head = text[..i]
+            .rfind('\n')
+            .map_or(&text[..i], |n| &text[n + 1..i]);
+        if !head.split_whitespace().all(|w| LEAD.contains(&w)) || line.contains(WAIVER) {
+            return false;
+        }
+        let ty = type_extent(ty);
+        ty.contains(CDECL) || aliases.iter().any(|a| has_word(ty, a))
+    })
 }
 
 #[cfg(test)]
@@ -103,6 +233,53 @@ unsafe extern \"C\" fn unrelated() {}\n\
 pub fn GetProcAddress(h: HMODULE, n: LPCSTR) -> FARPROC;\n\
 pub unsafe extern \"C\" fn sw_GetProcAddress(name: LPCSTR) -> PROC {}\n";
         assert!(cdecl_lookups(text).is_empty(), "{:?}", cdecl_lookups(text));
+    }
+
+    #[test]
+    fn the_fusion_static_shape_is_found() {
+        // Verbatim shape of fusion-rust before its fix: the type is on the static.
+        let text = "\
+static mut pGetCORVersion: Option<unsafe extern \"C\" fn(LPWSTR, DWORD, *mut DWORD) -> HRESULT> =\n\
+    None;\n\
+fn init() {\n\
+    pGetCORVersion = core::mem::transmute(GetProcAddress(\n\
+        hmscoree as HINSTANCE,\n\
+        b\"GetCORVersion\\0\".as_ptr() as *const i8,\n\
+    ));\n\
+}\n";
+        assert_eq!(cdecl_lookups(text), vec![4]);
+        let fixed = text.replace("extern \"C\"", "extern \"system\"");
+        assert!(
+            cdecl_lookups(&fixed).is_empty(),
+            "{:?}",
+            cdecl_lookups(&fixed)
+        );
+        let waived = text.replace("HRESULT> =", "HRESULT> = // nolint: procaddr-cdecl (cdecl)");
+        assert!(
+            cdecl_lookups(&waived).is_empty(),
+            "{:?}",
+            cdecl_lookups(&waived)
+        );
+    }
+
+    #[test]
+    fn fields_and_aliases_are_resolved() {
+        let text = "\
+pub type PFN_X = Option<unsafe extern \"C\" fn(HWND) -> BOOL>;\n\
+pub type PFN_OK = Option<unsafe extern \"system\" fn(HWND) -> BOOL>;\n\
+struct T {\n\
+    pub pFoo: Option<unsafe extern \"C\" fn(DWORD) -> DWORD>,\n\
+    pBar: PFN_OK,\n\
+}\n\
+fn f(t: *mut T) {\n\
+    (*t).pFoo = transmute(GetProcAddress(h, n));\n\
+    (*t).pBar = transmute(GetProcAddress(h, n));\n\
+    let a: PFN_X = transmute(GetProcAddress(h, n));\n\
+    let b = transmute::<_, PFN_X>(GetProcAddress(h, n));\n\
+    let c = GetProcAddress(h, n);\n\
+    if x == 1 { y = GetProcAddress(h, n); }\n\
+}\n";
+        assert_eq!(cdecl_lookups(text), vec![8, 10, 11]);
     }
 
     #[test]

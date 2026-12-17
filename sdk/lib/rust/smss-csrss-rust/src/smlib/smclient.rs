@@ -93,9 +93,9 @@ pub unsafe extern "system" fn SmSendMsgToSm(SmApiPort: HANDLE, SmApiMsg: PSM_API
     (*SmApiMsg).h.u2.ZeroInit = 0;
     // DataLength/TotalLength are CSHORT (i16) in PORT_MESSAGE.
     (*SmApiMsg).h.u1.s1.DataLength = (DataLength as usize + core::mem::offset_of!(SM_API_MSG, u)
-        - core::mem::size_of_val(&(*SmApiMsg).h)) as i16;
+        - core::mem::size_of::<ntdll_sys::nt::_PORT_MESSAGE>()) as i16;
     (*SmApiMsg).h.u1.s1.TotalLength =
-        (*SmApiMsg).h.u1.s1.DataLength + core::mem::size_of_val(&(*SmApiMsg).h) as i16;
+        (*SmApiMsg).h.u1.s1.DataLength + core::mem::size_of::<ntdll_sys::nt::_PORT_MESSAGE>() as i16;
 
     let Status = NtRequestWaitReplyPort(SmApiPort, &mut (*SmApiMsg).h, &mut (*SmApiMsg).h);
 

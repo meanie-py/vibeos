@@ -209,24 +209,22 @@ pub static mut CLSID_FileSystemObject: GUID = _GUID {
     ],
 };
 
-static mut FileSystemFactory: IClassFactory = unsafe {
+static mut FileSystemFactory: IClassFactory =
     IClassFactory {
         lpVtbl: &raw const scrruncf_vtbl,
-    }
-};
+    };
 
-static mut DictionaryFactory: IClassFactory = unsafe {
+static mut DictionaryFactory: IClassFactory =
     IClassFactory {
         lpVtbl: &raw const dictcf_vtbl,
-    }
-};
+    };
 
 static mut typelib: *mut ITypeLib = ::core::ptr::null::<ITypeLib>() as *mut ITypeLib;
 
 static mut typeinfos: [*mut ITypeInfo; 10] =
     [::core::ptr::null::<ITypeInfo>() as *mut ITypeInfo; 10];
 
-static mut tid_ids: [*const IID; 10] = unsafe {
+static mut tid_ids: [*const IID; 10] =
     [
         &raw const GUID_NULL,
         &raw const IID_IDictionary,
@@ -238,8 +236,7 @@ static mut tid_ids: [*const IID; 10] = unsafe {
         &raw const IID_IFolder,
         &raw const IID_IFolderCollection,
         &raw const IID_ITextStream,
-    ]
-};
+    ];
 
 #[allow(non_camel_case_types)]
 pub type fnCreateInstance = Option<unsafe extern "C" fn(ppObj: *mut LPVOID) -> HRESULT>;

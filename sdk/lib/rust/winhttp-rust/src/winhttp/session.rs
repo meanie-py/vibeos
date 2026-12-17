@@ -33,7 +33,7 @@ static mut http1_1: [WCHAR; 9] = [
     0 as ::core::ffi::c_int as WCHAR,
 ];
 
-static mut session_vtbl: object_vtbl = unsafe {
+static mut session_vtbl: object_vtbl =
     object_vtbl {
         destroy: Some(session_destroy as unsafe extern "C" fn(*mut object_header) -> ()),
         query_option: Some(
@@ -54,10 +54,9 @@ static mut session_vtbl: object_vtbl = unsafe {
                     DWORD,
                 ) -> BOOL,
         ),
-    }
-};
+    };
 
-static mut connect_vtbl: object_vtbl = unsafe {
+static mut connect_vtbl: object_vtbl =
     object_vtbl {
         destroy: Some(connect_destroy as unsafe extern "C" fn(*mut object_header) -> ()),
         query_option: Some(
@@ -70,10 +69,9 @@ static mut connect_vtbl: object_vtbl = unsafe {
                 ) -> BOOL,
         ),
         set_option: None,
-    }
-};
+    };
 
-static mut request_vtbl: object_vtbl = unsafe {
+static mut request_vtbl: object_vtbl =
     object_vtbl {
         destroy: Some(request_destroy as unsafe extern "C" fn(*mut object_header) -> ()),
         query_option: Some(
@@ -94,8 +92,7 @@ static mut request_vtbl: object_vtbl = unsafe {
                     DWORD,
                 ) -> BOOL,
         ),
-    }
-};
+    };
 
 static mut Connections: [WCHAR; 72] = [
     'S' as i32 as WCHAR,
@@ -203,7 +200,7 @@ static mut PROXY_USE_PAC_SCRIPT: DWORD = 4 as DWORD;
 
 static mut PROXY_AUTODETECT_SETTINGS: DWORD = 8 as DWORD;
 
-static mut proxy_resolver_vtbl: object_vtbl = unsafe {
+static mut proxy_resolver_vtbl: object_vtbl =
     object_vtbl {
         destroy: Some(proxy_resolver_destroy as unsafe extern "C" fn(*mut object_header) -> ()),
         query_option: Some(
@@ -224,8 +221,7 @@ static mut proxy_resolver_vtbl: object_vtbl = unsafe {
                     DWORD,
                 ) -> BOOL,
         ),
-    }
-};
+    };
 
 static mut wkday: [[WCHAR; 4]; 7] = [
     [

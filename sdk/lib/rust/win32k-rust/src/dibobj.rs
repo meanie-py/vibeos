@@ -5,6 +5,7 @@ use core::ffi::c_void;
 use crate::floatobj::*;
 use crate::surface::gajBitsPerFormat;
 use crate::dib_helpers::abs;
+use crate::rect::RECTL_vSetRect;
 
 // File-local, matching copy.rs / safe_user_io.rs in this crate.
 const STATUS_ACCESS_VIOLATION: NTSTATUS = 0xC0000005_u32 as NTSTATUS;
@@ -67,7 +68,6 @@ const TAG_GBMI: u32 = u32::from_le_bytes(*b"GBmi");
 #[inline(always)] unsafe fn NtCurrentProcess() -> HANDLE { (-1isize as usize) as HANDLE }
 #[inline(always)] unsafe fn PALETTE_ShareLockPalette(h: HPALETTE) -> PPALETTE { GDIOBJ_ShareLockObj(h as HGDIOBJ, GDI_OBJECT_TYPE_PALETTE as DWORD) as PPALETTE }
 #[inline(always)] fn ROP4_FROM_INDEX(index: u32) -> u32 { index | (index << 8) }
-#[inline(always)] unsafe fn RECTL_vSetRect(prcl: *mut RECTL, l: i32, t: i32, r: i32, b: i32) { (*prcl).left = l; (*prcl).top = t; (*prcl).right = r; (*prcl).bottom = b; }
 
 // ---- real exported symbols ----
 // BitmapFormat, SetLastNtError, RECTL_vMakeWellOrdered = FASTCALL.

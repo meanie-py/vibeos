@@ -6,7 +6,7 @@ use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
-static mut renderer_ops: strmbase_renderer_ops = unsafe {
+static mut renderer_ops: strmbase_renderer_ops =
     strmbase_renderer_ops {
         renderer_query_accept: Some(
             null_renderer_query_accept
@@ -26,8 +26,7 @@ static mut renderer_ops: strmbase_renderer_ops = unsafe {
         ),
         renderer_query_interface: None,
         renderer_pin_query_interface: None,
-    }
-};
+    };
 
 // #define COBJMACROS: object-like macro with no value, no Rust declaration emitted.
 

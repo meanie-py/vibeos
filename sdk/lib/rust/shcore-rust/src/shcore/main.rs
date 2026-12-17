@@ -151,7 +151,7 @@ static mut shcore_tls: DWORD = 0;
 
 static mut process_ref: *mut IUnknown = ::core::ptr::null::<IUnknown>() as *mut IUnknown;
 
-static mut dummyregstream: shstream = unsafe {
+static mut dummyregstream: shstream =
     shstream {
         IStream_iface: IStream {
             lpVtbl: &raw const dummystreamvtbl,
@@ -166,8 +166,7 @@ static mut dummyregstream: shstream = unsafe {
                 valuename: ::core::ptr::null::<WCHAR>() as *mut WCHAR,
             },
         },
-    }
-};
+    };
 
 // WINE_DEFAULT_DEBUG_CHANNEL(shcore);  (debug channel macro, no Rust declaration emitted)
 // COBJMACROS and WINSHLWAPI are empty feature defines, so they are not emitted.

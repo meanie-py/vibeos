@@ -610,7 +610,7 @@ unsafe fn co_IntSetScrollInfo_impl(
     if (*lpsi).cbSize as usize != core::mem::size_of::<SCROLLINFO>()
         && (*lpsi).cbSize as usize
             != (core::mem::size_of::<SCROLLINFO>()
-                - core::mem::size_of_val(&(*lpsi).nTrackPos))
+                - core::mem::size_of::<i32>())
     {
         EngSetLastError(ERROR_INVALID_PARAMETER);
         return 0;
@@ -912,7 +912,7 @@ unsafe fn co_IntSetScrollBarInfo_impl(
     RtlCopyMemory(
         core::ptr::addr_of_mut!((*sbi).rgstate) as *mut _,
         core::ptr::addr_of!((*psbi).rgstate) as *const _,
-        core::mem::size_of_val(&(*psbi).rgstate),
+        core::mem::size_of::<[u32; 6]>(),
     );
 
     1

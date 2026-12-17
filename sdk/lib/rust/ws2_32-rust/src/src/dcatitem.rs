@@ -186,9 +186,9 @@ pub unsafe extern "system" fn WsTcEntryInitializeFromRegistry(
     memcpy(
         (*CatalogEntry).DllPath.as_mut_ptr() as *mut core::ffi::c_void,
         Buf as *const core::ffi::c_void,
-        core::mem::size_of_val(&(*CatalogEntry).DllPath),
+        core::mem::size_of::<[CHAR; 260]>(),
     );
-    index = core::mem::size_of_val(&(*CatalogEntry).DllPath) as DWORD;
+    index = core::mem::size_of::<[CHAR; 260]>() as DWORD;
     if index < RegSize {
         memcpy(
             core::ptr::addr_of_mut!((*CatalogEntry).ProtocolInfo) as *mut core::ffi::c_void,

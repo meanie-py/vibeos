@@ -26,34 +26,31 @@ pub union C2RustUnnamed_3 {
     pub c2rust_unnamed: C2RustUnnamed_4,
 }
 
-static mut dinput_devices: [*const dinput_device; 5] = unsafe {
+static mut dinput_devices: [*const dinput_device; 5] =
     [
         &raw const mouse_device,
         &raw const keyboard_device,
         &raw const joystick_linuxinput_device,
         &raw const joystick_linux_device,
         &raw const joystick_osx_device,
-    ]
-};
+    ];
 
 #[no_mangle]
 pub static mut DINPUT_instance: HINSTANCE = ::core::ptr::null::<HINSTANCE__>() as *mut HINSTANCE__;
 
-static mut direct_input_list: list = unsafe {
+static mut direct_input_list: list =
     list {
         next: &raw const direct_input_list as *mut list,
         prev: &raw const direct_input_list as *mut list,
-    }
-};
+    };
 
-static mut DINPUT_CF: IClassFactoryImpl = unsafe {
+static mut DINPUT_CF: IClassFactoryImpl =
     IClassFactoryImpl {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const DICF_Vtbl,
         },
         ref_: 1 as LONG,
-    }
-};
+    };
 
 static mut hook_thread_id: DWORD = 0;
 
@@ -73,7 +70,7 @@ static mut dinput_critsect_debug: CRITICAL_SECTION_DEBUG = unsafe { _RTL_CRITICA
         __bindgen_anon_1: _RTL_CRITICAL_SECTION_DEBUG__bindgen_ty_1 { Spare: [0; 1] },
     }};
 
-static mut dinput_hook_crit: CRITICAL_SECTION = unsafe {
+static mut dinput_hook_crit: CRITICAL_SECTION =
     _RTL_CRITICAL_SECTION {
         DebugInfo: &raw const dinput_critsect_debug as PRTL_CRITICAL_SECTION_DEBUG,
         LockCount: -(1 as ::core::ffi::c_int) as LONG,
@@ -81,8 +78,7 @@ static mut dinput_hook_crit: CRITICAL_SECTION = unsafe {
         OwningThread: ::core::ptr::null::<::core::ffi::c_void>() as *mut ::core::ffi::c_void,
         LockSemaphore: ::core::ptr::null::<::core::ffi::c_void>() as *mut ::core::ffi::c_void,
         SpinCount: 0 as ULONG_PTR,
-    }
-};
+    };
 
 // WINE_DEFAULT_DEBUG_CHANNEL(dinput) -- debug-channel macro, no Rust declaration emitted
 // COBJMACROS / NONAMELESSUNION -- configuration defines, no declaration emitted
@@ -1377,7 +1373,7 @@ unsafe extern "system" fn IDirectInput8WImpl_EnumDevicesBySemantics(
     dwFlags: DWORD,
 ) -> HRESULT {
     static mut guids: [*const GUID; 2] =
-        unsafe { [&raw const GUID_SysKeyboard, &raw const GUID_SysMouse] };
+        [&raw const GUID_SysKeyboard, &raw const GUID_SysMouse];
     static mut actionMasks: [DWORD; 2] = [DIKEYBOARD_MASK as DWORD, DIMOUSE_MASK as DWORD];
     let mut This: *mut IDirectInputImpl = impl_from_IDirectInput8W(iface as *mut IDirectInput8W);
     let mut didevi: DIDEVICEINSTANCEW = core::mem::zeroed();

@@ -132,7 +132,7 @@ pub const REGISTRY_SETUP_USER: [::core::ffi::c_ushort; 38] = unsafe {
     )
 };
 
-pub static mut RootKeys: [ROOT_KEY; 4] = unsafe {
+pub static mut RootKeys: [ROOT_KEY; 4] =
     [
         _ROOT_KEY {
             Name: RUSTCONV_C2R_WSTR_8E490F9323D5.as_ptr() as PCWSTR,
@@ -154,10 +154,9 @@ pub static mut RootKeys: [ROOT_KEY; 4] = unsafe {
             MountPoint: REGISTRY_SETUP_USER.as_ptr() as PCWSTR,
             Handle: NULL,
         },
-    ]
-};
+    ];
 
-pub static mut RegistryHives: [HIVE_LIST_ENTRY; 3] = unsafe {
+pub static mut RegistryHives: [HIVE_LIST_ENTRY; 3] =
     [
         _HIVE_LIST_ENTRY {
             HiveName: RUSTCONV_C2R_WSTR_F9F36001AF87.as_ptr() as PCWSTR,
@@ -180,10 +179,9 @@ pub static mut RegistryHives: [HIVE_LIST_ENTRY; 3] = unsafe {
             RegSymLink: RUSTCONV_C2R_WSTR_68FC24CACD59.as_ptr() as PCWSTR,
             State: Create,
         },
-    ]
-};
+    ];
 
-pub static mut SecurityRegistryHives: [HIVE_LIST_ENTRY; 2] = unsafe {
+pub static mut SecurityRegistryHives: [HIVE_LIST_ENTRY; 2] =
     [
         _HIVE_LIST_ENTRY {
             HiveName: RUSTCONV_C2R_WSTR_F404B1D03968.as_ptr() as PCWSTR,
@@ -199,8 +197,7 @@ pub static mut SecurityRegistryHives: [HIVE_LIST_ENTRY; 2] = unsafe {
             RegSymLink: RUSTCONV_C2R_WSTR_BBB9AF422CDB.as_ptr() as PCWSTR,
             State: Create,
         },
-    ]
-};
+    ];
 
 pub const FLG_ADDREG_BINVALUETYPE: u32 = 0x00000001;
 pub const FLG_ADDREG_NOCLOBBER: u32 = 0x00000002;

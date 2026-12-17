@@ -14,6 +14,8 @@ pub unsafe extern "system" fn CreateColorTransformA(
     let mut spaceW: LOGCOLORSPACEW = core::mem::zeroed();
     let mut len: DWORD = 0;
 
+    TRACE!("( %p, %p, %p, 0x%08x )\n", space, dest, target, flags);
+
     if space.is_null() || dest.is_null() {
         return core::ptr::null_mut();
     }

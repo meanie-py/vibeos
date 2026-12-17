@@ -242,7 +242,7 @@ pub unsafe extern "C" fn WinLdrInitializePhase1(
     TRACE!("Options: '%s'\\n", (Options) as usize);
 
     (*LoaderBlock).ArcBootDeviceName = (*WinLdrSystemBlock).ArcBootDeviceName.as_mut_ptr();
-    RtlStringCbCopyA((*LoaderBlock).ArcBootDeviceName, core::mem::size_of_val(&(*WinLdrSystemBlock).ArcBootDeviceName), ArcBoot.as_ptr() as *const i8 );
+    RtlStringCbCopyA((*LoaderBlock).ArcBootDeviceName, core::mem::size_of::<[i8; 261]>(), ArcBoot.as_ptr() as *const i8 );
     (*LoaderBlock).ArcBootDeviceName = PaToVa((*LoaderBlock).ArcBootDeviceName as *mut core::ffi::c_void) as PSTR;
 
     if !(*LoaderBlock).SetupLdrBlock.is_null() {
@@ -260,27 +260,27 @@ pub unsafe extern "C" fn WinLdrInitializePhase1(
     (*LoaderBlock).ArcHalDeviceName = (*WinLdrSystemBlock).ArcHalDeviceName.as_mut_ptr();
     RtlStringCbCopyA(
         (*LoaderBlock).ArcHalDeviceName,
-        core::mem::size_of_val(&(*WinLdrSystemBlock).ArcHalDeviceName),
+        core::mem::size_of::<[i8; 261]>(),
         SystemPartition,
     );
     (*LoaderBlock).ArcHalDeviceName = PaToVa((*LoaderBlock).ArcHalDeviceName as *mut core::ffi::c_void) as PSTR;
 
     (*LoaderBlock).NtBootPathName = (*WinLdrSystemBlock).NtBootPathName.as_mut_ptr();
-    RtlStringCbCopyA((*LoaderBlock).NtBootPathName, core::mem::size_of_val(&(*WinLdrSystemBlock).NtBootPathName), SystemRoot);
+    RtlStringCbCopyA((*LoaderBlock).NtBootPathName, core::mem::size_of::<[i8; 261]>(), SystemRoot);
     (*LoaderBlock).NtBootPathName = PaToVa((*LoaderBlock).NtBootPathName as *mut core::ffi::c_void) as PSTR;
 
     (*LoaderBlock).NtHalPathName = (*WinLdrSystemBlock).NtHalPathName.as_mut_ptr();
-    RtlStringCbCopyA((*LoaderBlock).NtHalPathName, core::mem::size_of_val(&(*WinLdrSystemBlock).NtHalPathName), HalPath.as_ptr() as *const i8 );
+    RtlStringCbCopyA((*LoaderBlock).NtHalPathName, core::mem::size_of::<[i8; 261]>(), HalPath.as_ptr() as *const i8 );
     (*LoaderBlock).NtHalPathName = PaToVa((*LoaderBlock).NtHalPathName as *mut core::ffi::c_void) as PSTR;
 
     NewLoadOptions = (*WinLdrSystemBlock).LoadOptions.as_mut_ptr();
     LoadOptions = NewLoadOptions;
     (*LoaderBlock).LoadOptions = LoadOptions;
-    RtlStringCbCopyA((*LoaderBlock).LoadOptions, core::mem::size_of_val(&(*WinLdrSystemBlock).LoadOptions), Options);
+    RtlStringCbCopyA((*LoaderBlock).LoadOptions, core::mem::size_of::<[i8; 256]>(), Options);
     // If the loader's debug channel moved to an ACPI SPCR UART, KD must follow.
     // (rosload has no debug module; the BIOS second stage never takes SPCR.)
     #[cfg(not(feature = "rosload"))]
-    crate::debug::SpcrRewriteDebugPort((*LoaderBlock).LoadOptions, core::mem::size_of_val(&(*WinLdrSystemBlock).LoadOptions));
+    crate::debug::SpcrRewriteDebugPort((*LoaderBlock).LoadOptions, core::mem::size_of::<[i8; 256]>());
 
     loop {
         while *LoadOptions == ((b'/') as i8) {

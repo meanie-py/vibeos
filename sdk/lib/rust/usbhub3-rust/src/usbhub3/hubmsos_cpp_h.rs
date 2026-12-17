@@ -316,7 +316,7 @@ impl DeviceMachine {
                 LOCALE_NEUTRAL,
                 0,
                 DEVPROP_TYPE_GUID,
-                (core::mem::size_of_val(&*core::ptr::addr_of!((*(*Child).m_MsOs20.ModelId).ModelId))) as ULONG,
+                (core::mem::size_of::<[u8; 16]>()) as ULONG,
                 (core::ptr::addr_of!((*(*Child).m_MsOs20.ModelId).ModelId) as *mut u8).cast(),
             );
             if !NT_SUCCESS!(Status) {

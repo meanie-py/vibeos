@@ -332,7 +332,7 @@ pub unsafe extern "C" fn TIME_MMTimeStop() {
 
 #[no_mangle]
 pub unsafe extern "system" fn timeGetSystemTime(lpTime: LPMMTIME, wSize: UINT) -> MMRESULT {
-    if wSize as usize >= core::mem::size_of_val(&*lpTime) {
+    if wSize as usize >= core::mem::size_of::<MMTIME>() {
         (*lpTime).wType = TIME_MS;
         (*lpTime).u.ms = GetTickCount();
     }

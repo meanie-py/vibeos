@@ -219,13 +219,15 @@ pub unsafe extern "C" fn PathFindFileNameW(pszPath: PCWSTR) -> PWSTR {
 
 #[no_mangle]
 pub unsafe extern "C" fn PathIsRelativeW(lpszPath: LPCWSTR) -> i32 {
-    if lpszPath.is_null() || *lpszPath == 0 {
+    if lpszPath.is_null() {
         return 1;
     }
-    if *lpszPath == b'\\' as u16 || (!(*lpszPath == 0) && *lpszPath.offset(1) == b':' as u16) {
-        return 0;
+    // A non-null path is NUL-terminated. Only a nonempty path has a second unit.
+    let first = unsafe { *lpszPath };
+    if first == 0 {
+        return 1;
     }
-    return 1;
+    i32::from(first != b'\\' as u16 && unsafe { *lpszPath.add(1) } != b':' as u16)
 }
 
 #[no_mangle]

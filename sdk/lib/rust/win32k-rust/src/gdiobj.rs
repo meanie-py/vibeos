@@ -160,9 +160,10 @@ fn GDI_HANDLE_GET_INDEX(h: HANDLE) -> u32 {
     ((h as usize as u32) & GDI_HANDLE_INDEX_MASK) as u32
 }
 
-/// GDI_HANDLE_GET_TYPE(h) — ((ULONG_PTR)(h)) & GDI_HANDLE_TYPE_MASK (ntgdihdl.h).
+/// GDI_HANDLE_GET_TYPE(h) — ((ULONG_PTR)(h)) & GDI_HANDLE_TYPE_MASK (ntgdihdl.h). Generic over
+/// the handle's pointee (HGDIOBJ, HPEN, HCOLORSPACE, ...): the crate's one copy.
 #[inline(always)]
-fn GDI_HANDLE_GET_TYPE(h: HGDIOBJ) -> u32 {
+pub(crate) fn GDI_HANDLE_GET_TYPE<T>(h: *mut T) -> u32 {
     (h as usize as u32) & GDI_HANDLE_TYPE_MASK
 }
 

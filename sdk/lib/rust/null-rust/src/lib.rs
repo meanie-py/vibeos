@@ -22,7 +22,8 @@ use ntkrnl_sys::ddk::*;
 
 // STATUS_SUCCESS isn't in the constants module; the error codes are.
 const STATUS_SUCCESS: NTSTATUS = 0;
-use ntkrnl_sys::constants::{STATUS_END_OF_FILE, STATUS_INVALID_INFO_CLASS};
+use ntkrnl_sys::constants::STATUS_END_OF_FILE;
+use ntkrnl_sys::irp::{dispatch, Done, Request};
 
 // IRP major function codes + device flags — xdk #define macros, not bindgen.
 const IRP_MJ_CREATE: UCHAR = 0x00;
@@ -31,13 +32,9 @@ const IRP_MJ_READ: UCHAR = 0x03;
 const IRP_MJ_WRITE: UCHAR = 0x04;
 const IRP_MJ_QUERY_INFORMATION: UCHAR = 0x05;
 const IRP_MJ_LOCK_CONTROL: UCHAR = 0x11;
-const FO_SYNCHRONOUS_IO: ULONG = 0x0000_0002;
 const FILE_DEVICE_NULL: ULONG = 0x0000_0015;
 const FILE_DEVICE_SECURE_OPEN: ULONG = 0x0000_0100;
 const IO_NO_INCREMENT: CCHAR = 0;
-const FileStandardInformation: FILE_INFORMATION_CLASS =
-    _FILE_INFORMATION_CLASS_FileStandardInformation;
-
 // NTAPI imports from ntoskrnl (resolved via the ntoskrnl import lib).
 extern "system" {
     fn IoCreateDevice(
@@ -50,20 +47,7 @@ extern "system" {
         DeviceObject: *mut *mut _DEVICE_OBJECT,
     ) -> NTSTATUS;
     fn IoDeleteDevice(DeviceObject: *mut _DEVICE_OBJECT);
-    fn IoCompleteRequest(Irp: *mut _IRP, PriorityBoost: CCHAR);
     fn MmPageEntireDriver(AddressWithinSection: PVOID) -> PVOID;
-}
-
-/// FORCEINLINE `IoGetCurrentIrpStackLocation` — reads
-/// `Irp->Tail.Overlay.CurrentStackLocation` (bindgen anon-union path).
-#[inline(always)]
-unsafe fn IoGetCurrentIrpStackLocation(Irp: *mut _IRP) -> *mut _IO_STACK_LOCATION {
-    (*Irp)
-        .Tail
-        .Overlay
-        .__bindgen_anon_2
-        .__bindgen_anon_1
-        .CurrentStackLocation
 }
 
 #[inline(always)]
@@ -74,33 +58,6 @@ fn NT_SUCCESS(status: NTSTATUS) -> bool {
 /// Global fast-I/O dispatch table. Zero-initialised at load (the C global lives
 /// in BSS, then DriverEntry RtlZeroMemory's it again + fills two slots).
 static mut FAST_IO_DISPATCH: MaybeUninit<_FAST_IO_DISPATCH> = MaybeUninit::zeroed();
-
-unsafe extern "system" fn NullQueryFileInformation(
-    Buffer: PVOID,
-    Length: PULONG,
-    InformationClass: FILE_INFORMATION_CLASS,
-) -> NTSTATUS {
-    let StandardInfo = Buffer as *mut _FILE_STANDARD_INFORMATION;
-
-    // PAGED_CODE();
-
-    // We only support one class.
-    if InformationClass != FileStandardInformation {
-        return STATUS_INVALID_INFO_CLASS;
-    }
-
-    // Fill out the information.
-    core::ptr::write_bytes(
-        StandardInfo as *mut u8,
-        0,
-        size_of::<_FILE_STANDARD_INFORMATION>(),
-    );
-    (*StandardInfo).NumberOfLinks = 1;
-
-    // Return the length and success.
-    core::ptr::write_volatile(Length, size_of::<_FILE_STANDARD_INFORMATION>() as ULONG);
-    STATUS_SUCCESS
-}
 
 unsafe extern "system" fn NullRead(
     FileObject: *mut _FILE_OBJECT,
@@ -142,59 +99,20 @@ unsafe extern "system" fn NullDispatch(
     DeviceObject: *mut _DEVICE_OBJECT,
     Irp: *mut _IRP,
 ) -> NTSTATUS {
-    let IoStack = IoGetCurrentIrpStackLocation(Irp);
-
-    // PAGED_CODE();
-
-    // Get the file object and check what kind of request this is.
-    let FileObject = (*IoStack).FileObject;
-    match (*IoStack).MajorFunction {
-        IRP_MJ_CREATE | IRP_MJ_CLOSE => {
-            // Check if this is synch I/O.
-            if ((*FileObject).Flags & FO_SYNCHRONOUS_IO) != 0 {
-                // Set distinguished value for Cc.
-                (*FileObject).PrivateCacheMap = 1usize as PVOID;
-            }
-
-            // Complete successfully.
-            (*Irp).IoStatus.__bindgen_anon_1.Status = STATUS_SUCCESS;
-            (*Irp).IoStatus.Information = 0;
+    // The I/O manager delivers an exclusive leaf request. QueryFile is
+    // buffered. The driver neither pends nor forwards these requests.
+    dispatch(Irp, IO_NO_INCREMENT, |request| match request {
+        Request::Create(file) | Request::Close(file) => {
+            // Null owns this file object's cache marker on create/close.
+            file.mark_synchronous_non_cached();
+            Done::success()
         }
-        IRP_MJ_READ => {
-            // Return as if we read the entire file.
-            (*Irp).IoStatus.__bindgen_anon_1.Status = STATUS_END_OF_FILE;
-            (*Irp).IoStatus.Information = 0;
-        }
-        IRP_MJ_WRITE => {
-            // Return as if we wrote the entire request.
-            (*Irp).IoStatus.__bindgen_anon_1.Status = STATUS_SUCCESS;
-            (*Irp).IoStatus.Information =
-                (*IoStack).Parameters.Write.Length as ULONG_PTR;
-        }
-        IRP_MJ_LOCK_CONTROL => {
-            // Dummy.
-            (*Irp).IoStatus.__bindgen_anon_1.Status = STATUS_SUCCESS;
-            (*Irp).IoStatus.Information = 0;
-        }
-        IRP_MJ_QUERY_INFORMATION => {
-            // Get the length inputted and do the request.
-            let mut Length = (*IoStack).Parameters.QueryFile.Length;
-            (*Irp).IoStatus.__bindgen_anon_1.Status = NullQueryFileInformation(
-                (*Irp).AssociatedIrp.SystemBuffer,
-                &mut Length,
-                (*IoStack).Parameters.QueryFile.FileInformationClass,
-            );
-
-            // Return the actual length.
-            (*Irp).IoStatus.Information = Length as ULONG_PTR;
-        }
-        _ => {}
-    }
-
-    // Complete the request.
-    let Status = (*Irp).IoStatus.__bindgen_anon_1.Status;
-    IoCompleteRequest(Irp, IO_NO_INCREMENT);
-    Status
+        Request::Read => Done::eof(),
+        Request::Write(write) => write.accepted(),
+        Request::Query(query) => query.empty_file(),
+        Request::Lock => Done::success(),
+        Request::Other => Done::unsupported(),
+    })
 }
 
 unsafe extern "system" fn NullUnload(DriverObject: *mut _DRIVER_OBJECT) {

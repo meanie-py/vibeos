@@ -1949,7 +1949,7 @@ pub unsafe extern "system" fn USBH_PdoQueryId(
                     );
                 }
             } else {
-                Length = core::mem::size_of_val(&(*PortExtension).InstanceID)
+                Length = core::mem::size_of::<[u16; 4]>()
                     .wrapping_add(core::mem::size_of::<WCHAR>());
 
                 Id = ExAllocatePoolWithTag(PagedPool, Length, USB_HUB_TAG as ULONG) as PWCHAR;
@@ -1960,7 +1960,7 @@ pub unsafe extern "system" fn USBH_PdoQueryId(
                     core::ptr::copy_nonoverlapping(
                         core::ptr::addr_of!((*PortExtension).InstanceID) as *const u8,
                         Id as *mut u8,
-                        core::mem::size_of_val(&(*PortExtension).InstanceID),
+                        core::mem::size_of::<[u16; 4]>(),
                     );
                 }
             }

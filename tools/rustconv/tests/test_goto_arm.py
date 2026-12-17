@@ -107,3 +107,22 @@ def test_a_goto_flag_tested_after_the_match_is_the_jump():
     # A flag nobody tests, or one whose name says nothing about the jump, is still a fall.
     assert len(scan(rust("goto_complete", False), _decls())) == 1
     assert len(scan(rust("done", True), _decls())) == 1
+
+
+def test_a_negated_goto_flag_guarding_the_skipped_code_is_the_jump():
+    # msxml3's xpath_debug_dump_step_op: `goto finish;` past a trailing print, lowered as
+    # `finish_needed = true;` + `if !finish_needed { print }` after the match.
+    rust = (
+        'pub unsafe extern "C" fn PciIdeXFdoDispatchPnp(Fdo: PVOID, Irp: PIRP) -> NTSTATUS {\n'
+        "    let mut completeirp_needed: bool = false;\n"
+        "    match (*IoStack).MinorFunction {\n"
+        "        IRP_MN_START_DEVICE => {\n"
+        "            Status = PciIdeXFdoStartDevice(Fdo, Irp);\n"
+        "            completeirp_needed = true;\n"
+        "        }\n"
+        "        _ => {}\n"
+        "    }\n"
+        "    if !completeirp_needed {\n        IoSkipCurrentIrpStackLocation(Irp);\n    }\n"
+        "    return IoCallDriver(Lower, Irp);\n}\n"
+    )
+    assert scan(rust, _decls()) == []

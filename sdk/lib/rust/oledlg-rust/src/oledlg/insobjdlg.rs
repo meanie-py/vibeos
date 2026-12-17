@@ -50,7 +50,8 @@ pub struct InsertObjectDlgInfo {
     pub hwndResultDesc: HWND,
 }
 
-pub type DLLREGISTER = Option<unsafe extern "C" fn() -> HRESULT>;
+// The C typedef has no WINAPI, but DllRegisterServer is STDAPI (stdcall); the C is wrong, harmlessly with no arguments.
+pub type DLLREGISTER = Option<unsafe extern "system" fn() -> HRESULT>;
 
 #[no_mangle]
 

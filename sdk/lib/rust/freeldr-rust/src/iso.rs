@@ -363,7 +363,7 @@ unsafe fn IsoLookupFile(mut FileName: PCSTR, DeviceId: ULONG, IsoFileInfo: PISO_
     }
 
     (*IsoFileInfo).FileNameLength = strlen(PathPart) as ULONG;
-    (*IsoFileInfo).FileNameLength = min((*IsoFileInfo).FileNameLength, (core::mem::size_of_val(&(*IsoFileInfo).FileName) - 1) as ULONG);
+    (*IsoFileInfo).FileNameLength = min((*IsoFileInfo).FileNameLength, (core::mem::size_of::<[i8; 32]>() - 1) as ULONG);
     RtlCopyMemory((*IsoFileInfo).FileName.as_mut_ptr() as PVOID, PathPart as PVOID, ((*IsoFileInfo).FileNameLength) as usize );
 
     ESUCCESS
@@ -390,7 +390,7 @@ unsafe extern "C" fn IsoGetFileInformation(FileId: u32, Information: *mut FILEIN
 
     (*Information).Attributes = (*FileHandle).Attributes;
 
-    (*Information).FileNameLength = min((*FileHandle).FileNameLength, (core::mem::size_of_val(&(*Information).FileName) - 1) as u32);
+    (*Information).FileNameLength = min((*FileHandle).FileNameLength, (core::mem::size_of::<[i8; 32]>() - 1) as u32);
     RtlCopyMemory(
         (*Information).FileName.as_mut_ptr() as *mut core::ffi::c_void,
         (*FileHandle).FileName.as_ptr() as *const core::ffi::c_void,

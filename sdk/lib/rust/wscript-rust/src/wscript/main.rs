@@ -121,17 +121,15 @@ static mut timeout_cancel_event: HANDLE =
 static mut timeout_thread: HANDLE =
     ::core::ptr::null::<::core::ffi::c_void>() as *mut ::core::ffi::c_void;
 
-static mut script_site: IActiveScriptSite = unsafe {
+static mut script_site: IActiveScriptSite =
     IActiveScriptSite {
         lpVtbl: &raw const ActiveScriptSiteVtbl as *mut IActiveScriptSiteVtbl,
-    }
-};
+    };
 
-static mut script_site_window: IActiveScriptSiteWindow = unsafe {
+static mut script_site_window: IActiveScriptSiteWindow =
     IActiveScriptSiteWindow {
         lpVtbl: &raw const ActiveScriptSiteWindowVtbl,
-    }
-};
+    };
 
 #[no_mangle]
 pub static mut CLSID_DOMDocument30: GUID = _GUID {

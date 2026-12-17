@@ -336,6 +336,11 @@ fn launch(root: &Path, h: &mut dyn Host, a: &Value) -> Result<Value> {
         );
     }
     let fail = t["fail_marker"].as_str().unwrap_or("*** BUGCHECK");
+    // `launch_drain_secs` is how long THIS payload takes once it starts. Several payloads on
+    // one boot run one after another in the guest, in an order the tests do not share, so a
+    // payload may start only after the others have run: its budget also covers theirs
+    // (`cobooted_drain_secs`). Counted from boot alone, vdmprobe failed for finishing after
+    // appstorm32's 31-minute sweep (20261213-071932-3Y1zKu) though its marker was there.
     let mut out = s(a, "boot_output").to_owned();
     let observation = json!({"prefix":t["shot_prefix"],"artifact_dir":a["artifact_dir"]});
     let mut observer = Observer {
@@ -347,7 +352,7 @@ fn launch(root: &Path, h: &mut dyn Host, a: &Value) -> Result<Value> {
     if !out.contains(marker) {
         let result = drain(
             h,
-            &json!({"output":out,"marker":marker,"fail_marker":fail,"budget_secs":number(t,"launch_drain_secs",30.)?,"idle_secs":number(t,"launch_idle_secs",0.)?,"silence_secs":number(t,"silence_sample_secs",0.)?,"callback_clock":a["callback_clock"]}),
+            &json!({"output":out,"marker":marker,"fail_marker":fail,"budget_secs":number(t,"launch_drain_secs",30.)? + number(a,"cobooted_drain_secs",0.)?,"idle_secs":number(t,"launch_idle_secs",0.)?,"silence_secs":number(t,"silence_sample_secs",0.)?,"callback_clock":a["callback_clock"]}),
             Some(&mut observer),
         )?;
         out = s(&result, "output").into();
@@ -395,7 +400,35 @@ fn launch(root: &Path, h: &mut dyn Host, a: &Value) -> Result<Value> {
     if let Some(problem) = sweep_problem(&out, allow_timeouts) {
         return Err(assertion(format!("--payload {name}: {problem}")));
     }
-    if let Some(pass) = t["pass_marker"].as_str().filter(|v| !v.is_empty()) {
+    let ratchet = root
+        .join("tools/payloads")
+        .join(name)
+        // The harness's arch carries the firmware (amd64-uefi); a ratchet is per machine.
+        .join(format!(
+            "ratchet-{}.txt",
+            arch.split('-').next().unwrap_or(arch)
+        ));
+    if ratchet.is_file() {
+        let list = std::fs::read_to_string(&ratchet)
+            .map_err(|e| Error::new(format!("{}: {e}", ratchet.display())))?;
+        let tag = marker.find("] ").map_or("", |i| &marker[..i + 2]);
+        let (report, regressions) = grade_ratchet(&list, &out, tag);
+        say(
+            h,
+            format!(
+                "\n[payload] {name} ratchet ({}):\n{report}",
+                ratchet.display()
+            ),
+        )?;
+        if !regressions.is_empty() {
+            return Err(assertion(format!(
+                "--payload {name}: {} item(s) on {} no longer pass:\n{}",
+                regressions.len(),
+                ratchet.display(),
+                regressions.join("\n")
+            )));
+        }
+    } else if let Some(pass) = t["pass_marker"].as_str().filter(|v| !v.is_empty()) {
         if !out.contains(pass) {
             return Err(assertion(format!(
                 "--payload {name} finished but its output lacks {pass:?}: {:?}",
@@ -429,6 +462,66 @@ fn launch(root: &Path, h: &mut dyn Host, a: &Value) -> Result<Value> {
         }
     }
     Ok(json!({"status":"pass"}))
+}
+/// A payload whose sweep is not yet all green on an arch is graded against a committed list,
+/// `tools/payloads/<name>/ratchet-<arch>.txt`, in place of its `pass_marker`: every item
+/// listed must report PASS and never FAIL (an item that never reports is a regression too),
+/// while the items not listed are the known failures. A result line is `<tag><item> PASS|FAIL…`
+/// with the launch marker's `[TAG] `, e.g. `[APPSTORM] app notepad PASS windows=1`. New passes
+/// are reported as wins, to be added to the list. Returns (report, regressions).
+fn grade_ratchet(list: &str, out: &str, tag: &str) -> (String, Vec<String>) {
+    let mut seen: std::collections::BTreeMap<String, (bool, bool)> = Default::default();
+    for line in out.lines() {
+        let Some(rest) = line.strip_prefix(tag).filter(|_| !tag.is_empty()) else {
+            continue;
+        };
+        let words: Vec<&str> = rest.split_whitespace().collect();
+        let Some(at) = words.iter().position(|w| {
+            let w = w.trim_end_matches(':');
+            w == "PASS" || w == "FAIL" || w == "ABSENT"
+        }) else {
+            continue;
+        };
+        if at == 0 || words[0] == "done" {
+            continue;
+        }
+        let entry = seen.entry(words[..at].join(" ")).or_default();
+        if words[at] == "PASS" {
+            entry.0 = true;
+        } else {
+            entry.1 = true;
+        }
+    }
+    let listed: Vec<&str> = list
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty() && !l.starts_with('#'))
+        .collect();
+    let mut regressions = Vec::new();
+    for item in &listed {
+        match seen.get(*item) {
+            Some((true, false)) => {}
+            Some((_, true)) => regressions.push(format!("  {item}: FAIL")),
+            _ => regressions.push(format!("  {item}: never reported")),
+        }
+    }
+    let wins: Vec<&str> = seen
+        .iter()
+        .filter(|(k, (p, f))| *p && !*f && !listed.contains(&k.as_str()))
+        .map(|(k, _)| k.as_str())
+        .collect();
+    let report = format!(
+        "  {} of {} listed pass; {} known failure(s); wins (add them to the list): {}",
+        listed.len() - regressions.len(),
+        listed.len(),
+        seen.values().filter(|(_, f)| *f).count(),
+        if wins.is_empty() {
+            "none".to_string()
+        } else {
+            wins.join(", ")
+        }
+    );
+    (report, regressions)
 }
 /// The apitest sweep's own verdict on whether it ran anything. Its completion line
 /// (`[APITEST-SWEEP] done total= launched= subtests= failstart= timeouts=`) is the launch
@@ -988,6 +1081,64 @@ mod tests {
         let out=drain(&mut host,&json!({"callback_clock":true,"marker":"DONE","fail_marker":"*** BUGCHECK","budget_secs":7200.}),None).unwrap();
         assert_eq!(out["reason"], "fail");
         assert_eq!(host.reads, 1);
+    }
+    #[test]
+    fn the_ratchet_is_found_by_machine_whatever_the_firmware() {
+        // The harness passes "amd64-uefi"; the ratchet is ratchet-amd64.txt. Keyed on the
+        // whole string, the 20261213-123810-NvoClS sweep fell back to pass_marker and failed.
+        let tmp = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(tmp.path().join("tools/payloads/demo")).unwrap();
+        std::fs::write(
+            tmp.path().join("tools/payloads/demo/ratchet-amd64.txt"),
+            "app a\n",
+        )
+        .unwrap();
+        let spec = json!({"test":{"launch_marker":"[DEMO] done","pass_marker":"VERDICT=PASS","post_marker_secs":0}});
+        let boot = "[DEMO] app a PASS\n[DEMO] app b FAIL\n[DEMO] done VERDICT=FAIL\n";
+        let mut host = Script::new(1., &[]);
+        let a = json!({"spec":spec,"arch":"amd64-uefi","name":"demo","boot_output":boot,
+                       "artifact_dir":"/nonexistent","callback_clock":true});
+        assert_eq!(launch(tmp.path(), &mut host, &a).unwrap()["status"], "pass");
+        let a = json!({"spec":spec,"arch":"arm64","name":"demo","boot_output":boot,
+                       "artifact_dir":"/nonexistent","callback_clock":true});
+        assert!(
+            launch(tmp.path(), &mut host, &a).is_err(),
+            "no arm64 ratchet: pass_marker"
+        );
+    }
+    #[test]
+    fn a_ratchet_fails_only_on_a_listed_item_that_stops_passing() {
+        let out = "[APPSTORM] app notepad PASS windows=1\n[APPSTORM] app cmd FAIL windows=0\n\
+                   [APPSTORM] shell tray PASS\n[APPSTORM] app calc PASS\n\
+                   [APPSTORM] done VERDICT=FAIL pass=3 fail=1\n";
+        let list = "# known good\napp notepad\nshell tray\n";
+        let (report, bad) = grade_ratchet(list, out, "[APPSTORM] ");
+        assert!(bad.is_empty(), "{bad:?}");
+        assert!(
+            report.contains("2 of 2") && report.contains("app calc"),
+            "{report}"
+        );
+        let (_, bad) = grade_ratchet("app cmd\napp gone\n", out, "[APPSTORM] ");
+        assert_eq!(bad, vec!["  app cmd: FAIL", "  app gone: never reported"]);
+        // A listed item that passes once and fails once (a repeat sweep) is a regression.
+        let twice = "[APPSTORM] shell tray FAIL: hidden, 0 px thick\n[APPSTORM] shell tray PASS\n";
+        assert_eq!(grade_ratchet("shell tray", twice, "[APPSTORM] ").1.len(), 1);
+    }
+    #[test]
+    fn a_payload_booted_with_others_waits_for_their_runs_too() {
+        let spec = json!({"test":{"launch_marker":"[LATE] done","launch_drain_secs":5.}});
+        // The marker comes after 8 s of another payload's output: past its own 5 s.
+        let mut chunks = vec!["[OTHER] working\n"; 8];
+        chunks.push("[LATE] done\n");
+        let run = |cobooted: f64| {
+            let mut host = Script::new(1., &chunks);
+            let a = json!({"spec":spec,"arch":"amd64","name":"late","boot_output":"",
+                           "artifact_dir":"/nonexistent","callback_clock":true,
+                           "cobooted_drain_secs":cobooted});
+            launch(Path::new("."), &mut host, &a)
+        };
+        assert!(run(0.).is_err(), "alone, its own budget runs out first");
+        assert_eq!(run(30.).unwrap()["status"], "pass");
     }
     #[test]
     fn a_bugcheck_after_the_pass_marker_fails_the_payload() {

@@ -722,43 +722,43 @@ pub unsafe extern "system" fn BaseSrvCheckVDM(
         ApiMessage,
         core::ptr::addr_of_mut!((*CheckVdmRequest).CmdLine) as *mut PVOID,
         (*CheckVdmRequest).CmdLen as _,
-        core::mem::size_of_val(&*(*CheckVdmRequest).CmdLine) as _,
+        core::mem::size_of::<i8>() as _,
     ) == 0
         || CsrValidateMessageBuffer(
             ApiMessage,
             core::ptr::addr_of_mut!((*CheckVdmRequest).AppName) as *mut PVOID,
             (*CheckVdmRequest).AppLen as _,
-            core::mem::size_of_val(&*(*CheckVdmRequest).AppName) as _,
+            core::mem::size_of::<i8>() as _,
         ) == 0
         || CsrValidateMessageBuffer(
             ApiMessage,
             core::ptr::addr_of_mut!((*CheckVdmRequest).PifFile) as *mut PVOID,
             (*CheckVdmRequest).PifLen as _,
-            core::mem::size_of_val(&*(*CheckVdmRequest).PifFile) as _,
+            core::mem::size_of::<i8>() as _,
         ) == 0
         || CsrValidateMessageBuffer(
             ApiMessage,
             core::ptr::addr_of_mut!((*CheckVdmRequest).CurDirectory) as *mut PVOID,
             (*CheckVdmRequest).CurDirectoryLen as _,
-            core::mem::size_of_val(&*(*CheckVdmRequest).CurDirectory) as _,
+            core::mem::size_of::<i8>() as _,
         ) == 0
         || CsrValidateMessageBuffer(
             ApiMessage,
             core::ptr::addr_of_mut!((*CheckVdmRequest).Desktop) as *mut PVOID,
             (*CheckVdmRequest).DesktopLen as _,
-            core::mem::size_of_val(&*(*CheckVdmRequest).Desktop) as _,
+            core::mem::size_of::<i8>() as _,
         ) == 0
         || CsrValidateMessageBuffer(
             ApiMessage,
             core::ptr::addr_of_mut!((*CheckVdmRequest).Title) as *mut PVOID,
             (*CheckVdmRequest).TitleLen as _,
-            core::mem::size_of_val(&*(*CheckVdmRequest).Title) as _,
+            core::mem::size_of::<i8>() as _,
         ) == 0
         || CsrValidateMessageBuffer(
             ApiMessage,
             core::ptr::addr_of_mut!((*CheckVdmRequest).Reserved) as *mut PVOID,
             (*CheckVdmRequest).ReservedLen as _,
-            core::mem::size_of_val(&*(*CheckVdmRequest).Reserved) as _,
+            core::mem::size_of::<i8>() as _,
         ) == 0
     {
         return STATUS_INVALID_PARAMETER;

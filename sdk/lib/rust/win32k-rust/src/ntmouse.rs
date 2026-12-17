@@ -2,6 +2,7 @@
 use win32k_sys::win32k::*;
 use ntkrnl_sys::ddk::{PsGetCurrentThreadWin32Thread};
 use core::ffi::c_void;
+use crate::rect::RECTL_vSetRect;
 
 // Not in ntkrnl_sys::base; declared per-file, as the crate does elsewhere.
 const STATUS_ACCESS_VIOLATION: i32 = 0xC0000005_u32 as i32;
@@ -103,13 +104,6 @@ fn MAKELPARAM(l: WORD, h: WORD) -> LPARAM {
 }
 
 // RECTL_vSetRect — rect.h FORCEINLINE (no exported symbol).
-#[inline(always)]
-unsafe fn RECTL_vSetRect(prcl: *mut RECTL, left: i32, top: i32, right: i32, bottom: i32) {
-    (*prcl).left = left;
-    (*prcl).top = top;
-    (*prcl).right = right;
-    (*prcl).bottom = bottom;
-}
 
 // gpsi->ptCursor accessor. tagSERVERINFO ends with __bindgen_padding_0
 // representing the anonymous PERUSERSERVERINFO member; cast that tail to access

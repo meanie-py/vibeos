@@ -6,7 +6,7 @@ use core::ffi::c_void;
 #[no_mangle]
 pub static mut table_list: [*mut list; 5] = [::core::ptr::null::<list>() as *mut list; 5];
 
-static mut wbem_locator_cf: wbemprox_cf = unsafe {
+static mut wbem_locator_cf: wbemprox_cf =
     wbemprox_cf {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const wbemprox_cf_vtbl,
@@ -14,10 +14,9 @@ static mut wbem_locator_cf: wbemprox_cf = unsafe {
         pfnCreateInstance: Some(
             WbemLocator_create as unsafe extern "C" fn(*mut LPVOID, *const IID) -> HRESULT,
         ),
-    }
-};
+    };
 
-static mut wbem_context_cf: wbemprox_cf = unsafe {
+static mut wbem_context_cf: wbemprox_cf =
     wbemprox_cf {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const wbemprox_cf_vtbl,
@@ -26,8 +25,7 @@ static mut wbem_context_cf: wbemprox_cf = unsafe {
             WbemContext_create
                 as unsafe extern "C" fn(*mut *mut ::core::ffi::c_void, *const IID) -> HRESULT,
         ),
-    }
-};
+    };
 
 static mut instance: HINSTANCE = ::core::ptr::null::<HINSTANCE__>() as *mut HINSTANCE__;
 

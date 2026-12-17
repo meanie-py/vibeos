@@ -3,12 +3,11 @@ use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
-static mut image_list: LIST_ENTRY = unsafe {
+static mut image_list: LIST_ENTRY =
     _LIST_ENTRY {
         Flink: &raw const image_list as *mut _LIST_ENTRY,
         Blink: &raw const image_list as *mut _LIST_ENTRY,
-    }
-};
+    };
 
 
 

@@ -299,14 +299,18 @@ pub unsafe extern "system" fn NtGetContextThread(
     if status < 0 {
         return status;
     }
+    // SAFETY: the successful handle lookup transferred one reference.
+    let Some(thread) = crate::HANDLE_REFS.adopt(thread) else {
+        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+    };
 
-    if (*(thread as *mut _ETHREAD)).__bindgen_anon_7.__bindgen_anon_1.SystemThread() != 0 {
+    if (*(thread.as_ptr() as *mut _ETHREAD)).__bindgen_anon_7.__bindgen_anon_1.SystemThread() != 0 {
         status = STATUS_INVALID_HANDLE;
     } else {
-        status = PsGetContextThread(thread, thread_context, previous_mode);
+        status = PsGetContextThread(thread.as_ptr(), thread_context, previous_mode);
     }
 
-    ObfDereferenceObject(thread as PVOID);
+    drop(thread);
     status
 }
 
@@ -331,13 +335,17 @@ pub unsafe extern "system" fn NtSetContextThread(
     if status < 0 {
         return status;
     }
+    // SAFETY: the successful handle lookup transferred one reference.
+    let Some(thread) = crate::HANDLE_REFS.adopt(thread) else {
+        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+    };
 
-    if (*(thread as *mut _ETHREAD)).__bindgen_anon_7.__bindgen_anon_1.SystemThread() != 0 {
+    if (*(thread.as_ptr() as *mut _ETHREAD)).__bindgen_anon_7.__bindgen_anon_1.SystemThread() != 0 {
         status = STATUS_INVALID_HANDLE;
     } else {
-        status = PsSetContextThread(thread, thread_context, previous_mode);
+        status = PsSetContextThread(thread.as_ptr(), thread_context, previous_mode);
     }
 
-    ObfDereferenceObject(thread as PVOID);
+    drop(thread);
     status
 }

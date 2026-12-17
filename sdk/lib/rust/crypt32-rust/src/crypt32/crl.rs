@@ -30,7 +30,7 @@ pub static szOID_CRL_DIST_POINTS: [::core::ffi::c_char; 10] =
 pub static szOID_AUTHORITY_KEY_IDENTIFIER2: [::core::ffi::c_char; 10] =
     unsafe { ::core::mem::transmute::<[u8; 10], [::core::ffi::c_char; 10]>(*b"2.5.29.35\0") };
 
-static mut crl_vtbl: context_vtbl_t = unsafe {
+static mut crl_vtbl: context_vtbl_t =
     context_vtbl_t {
         free: Some(CRL_free as unsafe extern "C" fn(*mut context_t) -> ()),
         clone: Some(
@@ -41,8 +41,7 @@ static mut crl_vtbl: context_vtbl_t = unsafe {
                     BOOL,
                 ) -> *mut context_t,
         ),
-    }
-};
+    };
 
 // WINE_DEFAULT_DEBUG_CHANNEL(crypt): debug channel registration is handled by the DPRINT1!/WARN!/ERR! macros.
 

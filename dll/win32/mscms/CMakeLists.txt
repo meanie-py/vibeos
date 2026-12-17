@@ -20,3 +20,5 @@ add_cargo_module(mscms mscms-cargo mscms.dll
     BODY_CRATE mscms-rust
     DESTINATION reactos/system32
     EXTRA_DEPENDS mscms_shims psdk)
+
+include(c_oracle.cmake)  # the pre-flip C as <target>_c: python -m rustconv.c_oracle

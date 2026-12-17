@@ -341,7 +341,7 @@ pub unsafe extern "system" fn RtlpInitializeHeap(
     RtlClearAllBits(core::ptr::addr_of_mut!((*Heap).FreeHintBitmap));
     RtlZeroMemory(
         free_hint_slot(Heap, 0) as *mut _,
-        core::mem::size_of_val(&(*free_hint_slot(Heap, 0))) * DeCommitFreeBlockThreshold as usize,
+        core::mem::size_of::<PLIST_ENTRY>() * DeCommitFreeBlockThreshold as usize,
     );
 
     /* Initialise the Heap Virtual Allocated Blocks list */

@@ -548,7 +548,7 @@ pub unsafe extern "system" fn GetConsoleFontInfo(
         &mut ApiMessage as *mut CONSOLE_API_MESSAGE as PCSR_API_MESSAGE,
         CaptureBuffer,
         CSR_CREATE_API_NUMBER(CONSRV_SERVERDLL_INDEX, ConsolepGetFontInfo),
-        core::mem::size_of_val(&*GetFontInfoRequest) as u32,
+        core::mem::size_of::<winsrv_sys::winsrv::CONSOLE_GETFONTINFO>() as u32,
     );
     if !NT_SUCCESS(ApiMessage.Status) {
         BaseSetLastNTError(ApiMessage.Status);
@@ -1250,7 +1250,7 @@ unsafe fn IntAllocConsole(
             &mut ApiMessage as *mut _ as *mut _,
             CaptureBuffer,
             CSR_CREATE_API_NUMBER(CONSRV_SERVERDLL_INDEX, ConsolepAlloc),
-            core::mem::size_of_val(&*AllocConsoleRequest) as u32,
+            core::mem::size_of::<winsrv_sys::winsrv::CONSOLE_ALLOCCONSOLE>() as u32,
         );
         if !NT_SUCCESS(ApiMessage.Status) {
             BaseSetLastNTError(ApiMessage.Status);
@@ -2481,7 +2481,7 @@ unsafe fn IntAttachConsole(
             &mut ApiMessage as *mut CONSOLE_API_MESSAGE as PCSR_API_MESSAGE,
             CaptureBuffer,
             CSR_CREATE_API_NUMBER(CONSRV_SERVERDLL_INDEX, ConsolepAttach),
-            core::mem::size_of_val(&*AttachConsoleRequest) as u32,
+            core::mem::size_of::<winsrv_sys::winsrv::CONSOLE_ATTACHCONSOLE>() as u32,
         );
         if !NT_SUCCESS(ApiMessage.Status) {
             BaseSetLastNTError(ApiMessage.Status);
@@ -2841,7 +2841,7 @@ unsafe fn IntRegisterConsoleIME(
         &mut ApiMessage as *mut _ as *mut _,
         CaptureBuffer,
         CSR_CREATE_API_NUMBER(CONSRV_SERVERDLL_INDEX, ConsolepRegisterConsoleIME),
-        core::mem::size_of_val(&*RegisterConsoleIME) as u32,
+        core::mem::size_of::<winsrv_sys::winsrv::CONSOLE_REGISTERCONSOLEIME>() as u32,
     );
 
     CsrFreeCaptureBuffer(CaptureBuffer);

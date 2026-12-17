@@ -14,7 +14,7 @@ pub unsafe extern "system" fn CheckBitmapBits(
     callback: PBMCALLBACKFN,
     data: LPARAM,
 ) -> BOOL {
-    // FIXME( "( %p, %p, 0x%08x, 0x%08x, 0x%08x, 0x%08x, %p, %p, 0x%08lx ) stub\n", transform, srcbits, format, width, height, stride, result, callback, data );
+    FIXME!("( %p, %p, 0x%08x, 0x%08x, 0x%08x, 0x%08x, %p, %p, 0x%08lx ) stub\n", transform, srcbits, format, width, height, stride, result, callback, data);
     (FALSE as i32)
 }
 
@@ -26,7 +26,7 @@ pub unsafe extern "system" fn CheckColors(
     r#type: COLORTYPE,
     result: PBYTE,
 ) -> BOOL {
-    // FIXME( "( %p, %p, 0x%08x, 0x%08x, %p ) stub\n", transform, colors, number, type, result );
+    FIXME!("( %p, %p, 0x%08x, 0x%08x, %p ) stub\n", transform, colors, number, r#type, result);
     (FALSE as i32)
 }
 
@@ -37,7 +37,7 @@ pub unsafe extern "system" fn ConvertColorNameToIndex(
     index: PDWORD,
     count: DWORD,
 ) -> BOOL {
-    // FIXME( "( %p, %p, %p, 0x%08x ) stub\n", profile, name, index, count );
+    FIXME!("( %p, %p, %p, 0x%08x ) stub\n", profile, name, index, count);
     (FALSE as i32)
 }
 
@@ -48,7 +48,7 @@ pub unsafe extern "system" fn ConvertIndexToColorName(
     name: PCOLOR_NAME,
     count: DWORD,
 ) -> BOOL {
-    // FIXME( "( %p, %p, %p, 0x%08x ) stub\n", profile, index, name, count );
+    FIXME!("( %p, %p, %p, 0x%08x ) stub\n", profile, index, name, count);
     (FALSE as i32)
 }
 
@@ -62,7 +62,7 @@ pub unsafe extern "system" fn CreateDeviceLinkProfile(
     data: *mut PBYTE,
     index: DWORD,
 ) -> BOOL {
-    // FIXME( "( %p, 0x%08x, %p, 0x%08x, 0x%08x, %p, 0x%08x ) stub\n", profiles, nprofiles, intents, nintents, flags, data, index );
+    FIXME!("( %p, 0x%08x, %p, 0x%08x, 0x%08x, %p, 0x%08x ) stub\n", profiles, nprofiles, intents, nintents, flags, data, index);
     (FALSE as i32)
 }
 
@@ -71,7 +71,7 @@ pub unsafe extern "system" fn CreateProfileFromLogColorSpaceA(
     space: LPLOGCOLORSPACEA,
     buffer: *mut PBYTE,
 ) -> BOOL {
-    // FIXME( "( %p, %p ) stub\n", space, buffer );
+    FIXME!("( %p, %p ) stub\n", space, buffer);
     (FALSE as i32)
 }
 
@@ -80,7 +80,7 @@ pub unsafe extern "system" fn CreateProfileFromLogColorSpaceW(
     space: LPLOGCOLORSPACEW,
     buffer: *mut PBYTE,
 ) -> BOOL {
-    // FIXME( "( %p, %p ) stub\n", space, buffer );
+    FIXME!("( %p, %p ) stub\n", space, buffer);
     (FALSE as i32)
 }
 
@@ -96,13 +96,13 @@ pub unsafe extern "system" fn GenerateCopyFilePaths(
     targetdirsize: LPDWORD,
     flags: DWORD,
 ) -> DWORD {
-    // FIXME( "( %s, %s, %p, 0x%08x, %p, %p, %p, %p, 0x%08x ) stub\n", debugstr_w(printer), debugstr_w(directory), clientinfo, level, sourcedir, sourcedirsize, targetdir, targetdirsize, flags );
+    FIXME!("( %s, %s, %p, 0x%08x, %p, %p, %p, %p, 0x%08x ) stub\n", debugstr_w(printer), debugstr_w(directory), clientinfo, level, sourcedir, sourcedirsize, targetdir, targetdirsize, flags);
     ERROR_SUCCESS
 }
 
 #[no_mangle]
 pub unsafe extern "system" fn GetCMMInfo(transform: HTRANSFORM, info: DWORD) -> DWORD {
-    // FIXME( "( %p, 0x%08x ) stub\n", transform, info );
+    FIXME!("( %p, 0x%08x ) stub\n", transform, info);
     0
 }
 
@@ -111,7 +111,7 @@ pub unsafe extern "system" fn GetNamedProfileInfo(
     profile: HPROFILE,
     info: PNAMED_PROFILE_INFO,
 ) -> BOOL {
-    // FIXME( "( %p, %p ) stub\n", profile, info );
+    FIXME!("( %p, %p ) stub\n", profile, info);
     (FALSE as i32)
 }
 
@@ -123,7 +123,7 @@ pub unsafe extern "system" fn GetPS2ColorRenderingDictionary(
     size: PDWORD,
     binary: PBOOL,
 ) -> BOOL {
-    // FIXME( "( %p, 0x%08x, %p, %p, %p ) stub\n", profile, intent, buffer, size, binary );
+    FIXME!("( %p, 0x%08x, %p, %p, %p ) stub\n", profile, intent, buffer, size, binary);
     (FALSE as i32)
 }
 
@@ -134,7 +134,7 @@ pub unsafe extern "system" fn GetPS2ColorRenderingIntent(
     buffer: PBYTE,
     size: PDWORD,
 ) -> BOOL {
-    // FIXME( "( %p, 0x%08x, %p, %p ) stub\n", profile, intent, buffer, size );
+    FIXME!("( %p, 0x%08x, %p, %p ) stub\n", profile, intent, buffer, size);
     (FALSE as i32)
 }
 
@@ -147,7 +147,7 @@ pub unsafe extern "system" fn GetPS2ColorSpaceArray(
     size: PDWORD,
     binary: PBOOL,
 ) -> BOOL {
-    // FIXME( "( %p, 0x%08x, 0x%08x, %p, %p, %p ) stub\n", profile, intent, type, buffer, size, binary );
+    FIXME!("( %p, 0x%08x, 0x%08x, %p, %p, %p ) stub\n", profile, intent, r#type, buffer, size, binary);
     (FALSE as i32)
 }
 
@@ -177,7 +177,7 @@ pub unsafe extern "system" fn SetColorProfileElementReference(
     r#type: TAGTYPE,
     r#ref: TAGTYPE,
 ) -> BOOL {
-    // FIXME( "( %p, 0x%08x, 0x%08x ) stub\n", profile, type, ref );
+    FIXME!("( %p, 0x%08x, 0x%08x ) stub\n", profile, r#type, r#ref);
     (TRUE as i32)
 }
 
@@ -187,7 +187,7 @@ pub unsafe extern "system" fn SetColorProfileElementSize(
     r#type: TAGTYPE,
     size: DWORD,
 ) -> BOOL {
-    // FIXME( "( %p, 0x%08x, 0x%08x ) stub\n", profile, type, size );
+    FIXME!("( %p, 0x%08x, 0x%08x ) stub\n", profile, r#type, size);
     (FALSE as i32)
 }
 
@@ -197,7 +197,7 @@ pub unsafe extern "system" fn SetStandardColorSpaceProfileA(
     id: DWORD,
     profile: PSTR,
 ) -> BOOL {
-    // FIXME( "( 0x%08x, %p ) stub\n", id, profile );
+    FIXME!("( 0x%08x, %p ) stub\n", id, profile);
     (TRUE as i32)
 }
 
@@ -207,7 +207,7 @@ pub unsafe extern "system" fn SetStandardColorSpaceProfileW(
     id: DWORD,
     profile: PWSTR,
 ) -> BOOL {
-    // FIXME( "( 0x%08x, %p ) stub\n", id, profile );
+    FIXME!("( 0x%08x, %p ) stub\n", id, profile);
     (TRUE as i32)
 }
 
@@ -217,7 +217,7 @@ pub unsafe extern "system" fn SpoolerCopyFileEvent(
     key: LPWSTR,
     event: DWORD,
 ) -> BOOL {
-    // FIXME( "( %s, %s, 0x%08x ) stub\n", debugstr_w(printer), debugstr_w(key), event );
+    FIXME!("( %s, %s, 0x%08x ) stub\n", debugstr_w(printer), debugstr_w(key), event);
     (TRUE as i32)
 }
 

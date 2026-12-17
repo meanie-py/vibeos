@@ -29851,7 +29851,7 @@ static mut classWindow: [MSSTYLES_CLASS_MAP; 132] = [
     },
 ];
 
-static mut mapClass: [MSSTYLES_CLASS_NAME; 26] = unsafe {
+static mut mapClass: [MSSTYLES_CLASS_NAME; 26] =
     [
         _MSSTYLES_CLASS_NAME {
             lpMap: &raw const classGlobals as *const MSSTYLES_CLASS_MAP,
@@ -30295,8 +30295,7 @@ static mut mapClass: [MSSTYLES_CLASS_NAME; 26] = unsafe {
                 0,
             ],
         },
-    ]
-};
+    ];
 
 pub type PMSSTYLES_PROPERTY_MAP = *mut MSSTYLES_PROPERTY_MAP;
 

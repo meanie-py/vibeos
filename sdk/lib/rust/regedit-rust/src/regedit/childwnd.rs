@@ -75,11 +75,10 @@ pub static mut Suggestions: [WCHAR; 256] = [0; 256];
 #[no_mangle]
 
 #[no_mangle]
-pub static mut g_DummyEnumStrings: DummyEnumStrings = unsafe {
+pub static mut g_DummyEnumStrings: DummyEnumStrings =
     DummyEnumStrings {
         lpVtbl: &raw const g_DummyEnumStringsVtbl as *mut DummyEnumStringsVtbl,
-    }
-};
+    };
 
 #[repr(C)]
 #[allow(non_snake_case)]

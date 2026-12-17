@@ -339,7 +339,7 @@ unsafe extern "fastcall" fn ScrSetRegisters(Registers: *const VGA_REGISTERS) {
 
     /* Write CRT registers */
     i = 0;
-    while (i as usize) < core::mem::size_of_val(&(*Registers).CRT) {
+    while (i as usize) < core::mem::size_of::<[u8; 24]>() {
         WRITE_PORT_UCHAR(CRTC, (i) as UCHAR);
         WRITE_PORT_UCHAR(CRTCDATA, (*Registers).CRT[i as usize]);
         i = i.wrapping_add(1);
@@ -398,7 +398,7 @@ unsafe extern "C" fn ScrSetRegisters(Registers: *const VGA_REGISTERS) {
 
     /* Write CRT registers */
     i = 0;
-    while (i as usize) < core::mem::size_of_val(&(*Registers).CRT) {
+    while (i as usize) < core::mem::size_of::<[UCHAR; 24]>() {
         WRITE_PORT_UCHAR(CRTC, (i) as UCHAR);
         WRITE_PORT_UCHAR(CRTCDATA, (*Registers).CRT[i as usize]);
         i = i.wrapping_add(1);

@@ -106,7 +106,7 @@ pub static mut ConsInitialized: BOOL = 0;
 // C's BOOL (six, counting GuiSetScreenInfo). That call-compatibility happened to
 // hold on amd64/arm64 and broke i386: csrss died (BUGCHECK 0xF4) creating its
 // first GUI console.
-pub static mut GuiVtbl: FRONTEND_VTBL = unsafe { FRONTEND_VTBL {
+pub static mut GuiVtbl: FRONTEND_VTBL = FRONTEND_VTBL {
     InitFrontEnd: Some(GuiInitFrontEnd),
     DeinitFrontEnd: Some(GuiDeinitFrontEnd),
     DrawRegion: Some(GuiDrawRegion),
@@ -133,7 +133,7 @@ pub static mut GuiVtbl: FRONTEND_VTBL = unsafe { FRONTEND_VTBL {
     MenuControl: Some(GuiMenuControl),
     SetMenuClose: Some(GuiSetMenuClose),
     GetFontSize: Some(GuiGetFontSize),
-} };
+};
 
 pub unsafe fn GuiConsoleMoveWindow(GuiData: PGUI_CONSOLE_DATA) {
     if (*GuiData).GuiInfo.AutoPosition == 0 {
@@ -580,13 +580,13 @@ pub unsafe extern "system" fn GuiInitFrontEnd(This: PFRONTEND, Console: PCONSRV_
     core::ptr::write_bytes(
         core::ptr::addr_of_mut!((*GuiData).Selection) as *mut u8,
         0,
-        core::mem::size_of_val(&(*GuiData).Selection)
+        core::mem::size_of::<_CONSOLE_SELECTION_INFO>()
     );
     (*GuiData).Selection.dwFlags = CONSOLE_NO_SELECTION;
     core::ptr::write_bytes(
         core::ptr::addr_of_mut!((*GuiData).dwSelectionCursor) as *mut u8,
         0,
-        core::mem::size_of_val(&(*GuiData).dwSelectionCursor)
+        core::mem::size_of::<_COORD>()
     );
     (*GuiData).LineSelection = 0;
 

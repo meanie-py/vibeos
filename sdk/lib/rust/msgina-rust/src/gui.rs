@@ -1007,7 +1007,7 @@ unsafe fn DoChangePassword(pgContext: *mut _GINA_CONTEXT, hwndDlg: HWND) -> BOOL
         && wcscmp(OldPassword.as_ptr(), (*pgContext).Password.as_ptr()) == 0
     {
         SecureZeroMemory(core::ptr::addr_of_mut!((*pgContext).Password) as *mut core::ffi::c_void,
-                         core::mem::size_of_val(&(*pgContext).Password));
+                         core::mem::size_of::<[WCHAR; 256]>());
         wcscpy((*pgContext).Password.as_mut_ptr(), NewPassword1.as_ptr());
     }
 
@@ -1600,7 +1600,7 @@ unsafe fn DoLogon(
 
         SecureZeroMemory(
             (*pgContext).Password.as_mut_ptr() as *mut _,
-            core::mem::size_of_val(&(*pgContext).Password),
+            core::mem::size_of::<[WCHAR; 256]>(),
         );
         wcscpy((*pgContext).Password.as_mut_ptr(), Password);
 

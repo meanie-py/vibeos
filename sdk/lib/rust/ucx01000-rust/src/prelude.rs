@@ -560,13 +560,13 @@ macro_rules! UCX_FILL_SLOT {
 pub(crate) use UCX_FILL_SLOT;
 // ==== port macros: SDK header macros, lowered from the preprocessor's own expansion (generated -- re-run `rustconv port macros`) ====
 #[macro_export] macro_rules! GET_ISO_URB_SIZE { ($p0:expr $(,)?) => { (core::mem::size_of::<_URB_ISOCH_TRANSFER>() + (core::mem::size_of::<USBD_ISO_PACKET_DESCRIPTOR>() * (($p0) as usize))) }; } // gen:a9b834afe254
-#[macro_export] macro_rules! GET_SELECT_INTERFACE_REQUEST_SIZE { ($p0:expr $(,)?) => { (core::mem::size_of::<_URB_SELECT_INTERFACE>() + (((($p0 - 1)) as usize) * core::mem::size_of::<USBD_PIPE_INFORMATION>())) }; } // gen:5096e7b0ff95
+#[macro_export] macro_rules! GET_SELECT_INTERFACE_REQUEST_SIZE { ($p0:expr $(,)?) => { (core::mem::size_of::<_URB_SELECT_INTERFACE>() + ((((::win32macros_rust::c_arith::c_sub($p0, 1i32))) as usize) * core::mem::size_of::<USBD_PIPE_INFORMATION>())) }; } // gen:f99065a016c5
 #[macro_export] macro_rules! GET_USBD_INTERFACE_SIZE { ($p0:expr $(,)?) => { ((core::mem::size_of::<USBD_INTERFACE_INFORMATION>() + (core::mem::size_of::<USBD_PIPE_INFORMATION>() * (($p0) as usize))) - core::mem::size_of::<USBD_PIPE_INFORMATION>()) }; } // gen:61a472bfd242
 #[macro_export] macro_rules! MmGetMdlByteCount { ($p0:expr $(,)?) => { (*$p0).ByteCount }; } // gen:9656fbbe638e
 #[macro_export] macro_rules! MmGetMdlByteOffset { ($p0:expr $(,)?) => { (*$p0).ByteOffset }; } // gen:9238348a546f
 #[macro_export] macro_rules! SM_BREAK { ($p0:expr $(,)?) => { ntkrnl_sys::NT_ASSERTMSG!($p0, FALSE) }; } // gen:366f7b0f24f3
 #[macro_export] macro_rules! USBD_SUCCESS { ($p0:expr $(,)?) => { (((($p0) as USBD_STATUS) >= 0) as c_int) }; } // gen:b598decb5d30
-#[macro_export] macro_rules! USB_ENDPOINT_DIRECTION_IN { ($p0:expr $(,)?) => { ($p0 & 0x80) }; } // gen:4ba423d8bc41
+#[macro_export] macro_rules! USB_ENDPOINT_DIRECTION_IN { ($p0:expr $(,)?) => { (::win32macros_rust::c_arith::c_and($p0, 0x80i32)) }; } // gen:e9cb56a3cb0b
 #[macro_export] macro_rules! _SEH2_GetExceptionCode { () => { _SEH2_VolatileExceptionCode }; } // gen:ad4bfae2beee
 pub const STATUS_CONTINUE_COMPLETION: NTSTATUS = 0x0usize as NTSTATUS; // gen:a462ff67a0bb
 pub const STATUS_INTERNAL_ERROR: NTSTATUS = 0xc00000e5usize as NTSTATUS; // gen:93bcd036fd15
@@ -583,11 +583,11 @@ pub use crate::{GET_ISO_URB_SIZE, GET_SELECT_INTERFACE_REQUEST_SIZE, GET_USBD_IN
 // ==== end SDK header macros ====
 
 // ==== port macros: the module's own C macros (generated -- `rustconv port macros`) ====
-// drivers/usb/ucx01000/rhub.cpp:365: #define UCX_DIRECTION_IN(Type) (((Type) & 0x80) != 0) // gen:dc19f2987266
+// drivers/usb/ucx01000/rhub.cpp:365: #define UCX_DIRECTION_IN(Type) (((Type) & 0x80) != 0) // gen:5df942ddab8e
 #[allow(unused_macros)]
 macro_rules! UCX_DIRECTION_IN {
     ($type:expr $(,)?) => {
-        ((($type) & 0x80) != 0)
+        (::win32macros_rust::c_arith::c_ne((::win32macros_rust::c_arith::c_and(($type), 0x80i32)), 0i32))
     };
 }
 #[allow(unused_imports)]
@@ -601,20 +601,20 @@ macro_rules! UCX_KB {
 }
 #[allow(unused_imports)]
 pub(crate) use UCX_KB;
-// drivers/usb/ucx01000/rhub.cpp:363: #define UCX_RECIPIENT(Type) ((Type) & 0x03) // gen:2f46a1bfe90e
+// drivers/usb/ucx01000/rhub.cpp:363: #define UCX_RECIPIENT(Type) ((Type) & 0x03) // gen:4c3a7149625b
 #[allow(unused_macros)]
 macro_rules! UCX_RECIPIENT {
     ($type:expr $(,)?) => {
-        (($type) & 0x03)
+        (::win32macros_rust::c_arith::c_and(($type), 0x03i32))
     };
 }
 #[allow(unused_imports)]
 pub(crate) use UCX_RECIPIENT;
-// drivers/usb/ucx01000/rhub.cpp:364: #define UCX_REQUEST_TYPE(Type) (((Type) >> 5) & 0x03) // gen:439c98d3a5b3
+// drivers/usb/ucx01000/rhub.cpp:364: #define UCX_REQUEST_TYPE(Type) (((Type) >> 5) & 0x03) // gen:160340802c69
 #[allow(unused_macros)]
 macro_rules! UCX_REQUEST_TYPE {
     ($type:expr $(,)?) => {
-        ((($type) >> 5) & 0x03)
+        (::win32macros_rust::c_arith::c_and((::win32macros_rust::c_arith::c_shr(($type), 5i32)), 0x03i32))
     };
 }
 #[allow(unused_imports)]

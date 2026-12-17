@@ -24,7 +24,7 @@ use core::ffi::c_void;
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
 
-static mut HLink_cf: CFImpl = unsafe {
+static mut HLink_cf: CFImpl =
     CFImpl {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const hlcfvt,
@@ -37,10 +37,9 @@ static mut HLink_cf: CFImpl = unsafe {
                     *mut *mut ::core::ffi::c_void,
                 ) -> HRESULT,
         ),
-    }
-};
+    };
 
-static mut HLinkBrowseContext_cf: CFImpl = unsafe {
+static mut HLinkBrowseContext_cf: CFImpl =
     CFImpl {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const hlcfvt,
@@ -53,8 +52,7 @@ static mut HLinkBrowseContext_cf: CFImpl = unsafe {
                     *mut *mut ::core::ffi::c_void,
                 ) -> HRESULT,
         ),
-    }
-};
+    };
 
 pub const WINE_DEFAULT_DEBUG_CHANNEL_NAME: &[u8] = b"hlink\0";
 

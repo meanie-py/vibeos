@@ -300,7 +300,7 @@ pub unsafe extern "system" fn SepCreateToken(
     core::ptr::copy_nonoverlapping( // nolint: silent-failure (byte-array pointee — count==bytes)
         (*token_source).SourceName.as_ptr(),
         (*access_token).TokenSource.SourceName.as_mut_ptr(),
-        core::mem::size_of_val(&(*token_source).SourceName),
+        core::mem::size_of::<[i8; 8]>(),
     );
 
     (*access_token).ExpirationTime = *expiration_time;
@@ -523,7 +523,7 @@ pub unsafe extern "system" fn SepDuplicateToken(
     core::ptr::copy_nonoverlapping( // nolint: silent-failure (byte-array pointee — count==bytes)
         (*token).TokenSource.SourceName.as_ptr(),
         (*access_token).TokenSource.SourceName.as_mut_ptr(),
-        core::mem::size_of_val(&(*token).TokenSource.SourceName),
+        core::mem::size_of::<[i8; 8]>(),
     );
 
     (*access_token).AuthenticationId = (*token).AuthenticationId;
@@ -803,7 +803,7 @@ unsafe fn SepPerformTokenFiltering(
     core::ptr::copy_nonoverlapping( // nolint: silent-failure (byte-array pointee — count==bytes)
         (*token).TokenSource.SourceName.as_ptr(),
         (*access_token).TokenSource.SourceName.as_mut_ptr(),
-        core::mem::size_of_val(&(*token).TokenSource.SourceName),
+        core::mem::size_of::<[i8; 8]>(),
     );
 
     (*access_token).AuthenticationId = (*token).AuthenticationId;

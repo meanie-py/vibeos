@@ -1166,6 +1166,28 @@ unsafe extern "C" fn draw_diag_edge(hdc: HDC, theme: HTHEME, part: core::ffi::c_
     /* So, this might look a bit brute force here (and it is), but */
     /* it gets the job done;) */
 
+    // C's `case BF_RIGHT|BF_LEFT:` is ONE value, the bitwise OR. Written `(BF_RIGHT | BF_LEFT)`
+    // in a Rust pattern it is an or-pattern, "BF_RIGHT or BF_LEFT": each half repeated an
+    // earlier arm and the combined value fell through to `_ => {}`, leaving the endpoints
+    // and the fill polygon unset. Named consts are the stable way to match a computed value.
+    // (scan_bind_all_matches' unreachable patterns, 2026-12-13.)
+    const CASE_BOTTOMRIGHT_LEFT: UINT = BF_BOTTOMRIGHT | BF_LEFT;
+    const CASE_BOTTOMRIGHT_TOP: UINT = BF_BOTTOMRIGHT | BF_TOP;
+    const CASE_BOTTOM_TOP: UINT = BF_BOTTOM | BF_TOP;
+    const CASE_BOTTOM_TOP_LEFT: UINT = BF_BOTTOM | BF_TOP | BF_LEFT;
+    const CASE_DIAGONAL_BOTTOM: UINT = BF_DIAGONAL | BF_BOTTOM;
+    const CASE_DIAGONAL_BOTTOM_RIGHT_TOP: UINT = BF_DIAGONAL | BF_BOTTOM | BF_RIGHT | BF_TOP;
+    const CASE_DIAGONAL_BOTTOM_RIGHT_TOP_LEFT: UINT = BF_DIAGONAL | BF_BOTTOM | BF_RIGHT | BF_TOP | BF_LEFT;
+    const CASE_DIAGONAL_BOTTOM_TOP: UINT = BF_DIAGONAL | BF_BOTTOM | BF_TOP;
+    const CASE_DIAGONAL_BOTTOM_TOP_LEFT: UINT = BF_DIAGONAL | BF_BOTTOM | BF_TOP | BF_LEFT;
+    const CASE_DIAGONAL_LEFT: UINT = BF_DIAGONAL | BF_LEFT;
+    const CASE_DIAGONAL_RIGHT: UINT = BF_DIAGONAL | BF_RIGHT;
+    const CASE_DIAGONAL_RIGHT_LEFT: UINT = BF_DIAGONAL | BF_RIGHT | BF_LEFT;
+    const CASE_DIAGONAL_RIGHT_LEFT_BOTTOM: UINT = BF_DIAGONAL | BF_RIGHT | BF_LEFT | BF_BOTTOM;
+    const CASE_DIAGONAL_RIGHT_TOP_LEFT: UINT = BF_DIAGONAL | BF_RIGHT | BF_TOP | BF_LEFT;
+    const CASE_DIAGONAL_TOP: UINT = BF_DIAGONAL | BF_TOP;
+    const CASE_RIGHT_LEFT: UINT = BF_RIGHT | BF_LEFT;
+    const CASE_RIGHT_LEFT_TOP: UINT = BF_RIGHT | BF_LEFT | BF_TOP;
     match uFlags & BF_RECT {
         0 | BF_LEFT | BF_BOTTOM | BF_BOTTOMLEFT => {
             /* Left bottom endpoint */
@@ -1182,12 +1204,12 @@ unsafe extern "C" fn draw_diag_edge(hdc: HDC, theme: HTHEME, part: core::ffi::c_
             spy = epy + SmallDiam;
         }
         BF_TOP | BF_RIGHT | BF_TOPRIGHT
-        | (BF_RIGHT | BF_LEFT)
-        | (BF_RIGHT | BF_LEFT | BF_TOP)
-        | (BF_BOTTOM | BF_TOP)
-        | (BF_BOTTOM | BF_TOP | BF_LEFT)
-        | (BF_BOTTOMRIGHT | BF_LEFT)
-        | (BF_BOTTOMRIGHT | BF_TOP)
+        | CASE_RIGHT_LEFT
+        | CASE_RIGHT_LEFT_TOP
+        | CASE_BOTTOM_TOP
+        | CASE_BOTTOM_TOP_LEFT
+        | CASE_BOTTOMRIGHT_LEFT
+        | CASE_BOTTOMRIGHT_TOP
         | BF_RECT => {
             /* Right top endpoint */
             spx = (*rc).left as core::ffi::c_int;
@@ -1206,9 +1228,9 @@ unsafe extern "C" fn draw_diag_edge(hdc: HDC, theme: HTHEME, part: core::ffi::c_
 
     match uFlags & (BF_RECT | BF_DIAGONAL) {
         BF_DIAGONAL_ENDBOTTOMLEFT
-        | (BF_DIAGONAL | BF_BOTTOM)
+        | CASE_DIAGONAL_BOTTOM
         | BF_DIAGONAL
-        | (BF_DIAGONAL | BF_LEFT) => {
+        | CASE_DIAGONAL_LEFT => {
             MoveToEx(hdc, spx - 1, spy, core::ptr::null_mut());
             LineTo(hdc, epx, epy - 1);
             Points[0].x = (spx - add) as LONG;
@@ -1232,10 +1254,10 @@ unsafe extern "C" fn draw_diag_edge(hdc: HDC, theme: HTHEME, part: core::ffi::c_
             Points[3] = Points[2];
         }
 
-        (BF_DIAGONAL | BF_BOTTOM | BF_RIGHT | BF_TOP)
-        | (BF_DIAGONAL | BF_BOTTOM | BF_RIGHT | BF_TOP | BF_LEFT)
+        CASE_DIAGONAL_BOTTOM_RIGHT_TOP
+        | CASE_DIAGONAL_BOTTOM_RIGHT_TOP_LEFT
         | BF_DIAGONAL_ENDTOPRIGHT
-        | (BF_DIAGONAL | BF_RIGHT | BF_TOP | BF_LEFT) => {
+        | CASE_DIAGONAL_RIGHT_TOP_LEFT => {
             MoveToEx(hdc, spx + 1, spy, core::ptr::null_mut());
             LineTo(hdc, epx, epy + 1);
             Points[0].x = (epx - 1) as LONG;
@@ -1261,9 +1283,9 @@ unsafe extern "C" fn draw_diag_edge(hdc: HDC, theme: HTHEME, part: core::ffi::c_
             Points[3].y = (spy - add) as LONG;
         }
 
-        (BF_DIAGONAL | BF_TOP)
-        | (BF_DIAGONAL | BF_BOTTOM | BF_TOP)
-        | (BF_DIAGONAL | BF_BOTTOM | BF_TOP | BF_LEFT) => {
+        CASE_DIAGONAL_TOP
+        | CASE_DIAGONAL_BOTTOM_TOP
+        | CASE_DIAGONAL_BOTTOM_TOP_LEFT => {
             MoveToEx(hdc, spx + 1, spy - 1, core::ptr::null_mut());
             LineTo(hdc, epx, epy);
             Points[0].x = (epx - 1) as LONG;
@@ -1276,9 +1298,9 @@ unsafe extern "C" fn draw_diag_edge(hdc: HDC, theme: HTHEME, part: core::ffi::c_
             Points[3].y = (spy - add) as LONG;
         }
 
-        (BF_DIAGONAL | BF_RIGHT)
-        | (BF_DIAGONAL | BF_RIGHT | BF_LEFT)
-        | (BF_DIAGONAL | BF_RIGHT | BF_LEFT | BF_BOTTOM) => {
+        CASE_DIAGONAL_RIGHT
+        | CASE_DIAGONAL_RIGHT_LEFT
+        | CASE_DIAGONAL_RIGHT_LEFT_BOTTOM => {
             MoveToEx(hdc, spx, spy, core::ptr::null_mut());
             LineTo(hdc, epx - 1, epy + 1);
             Points[0].x = spx as LONG;

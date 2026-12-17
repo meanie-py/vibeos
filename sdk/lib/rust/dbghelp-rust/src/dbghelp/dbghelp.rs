@@ -54,15 +54,14 @@ pub static mut sysinfo: SYSTEM_INFO = _SYSTEM_INFO {
 
 static mut process_first: *mut process = ::core::ptr::null::<process>() as *mut process;
 
-static mut dbghelp_cpus: [*mut cpu; 5] = unsafe {
+static mut dbghelp_cpus: [*mut cpu; 5] =
     [
         &raw const cpu_i386 as *mut cpu,
         &raw const cpu_x86_64 as *mut cpu,
         &raw const cpu_arm as *mut cpu,
         &raw const cpu_arm64 as *mut cpu,
         ::core::ptr::null::<cpu>() as *mut cpu,
-    ]
-};
+    ];
 
 // dbghelp.c:169-181 picks the walker for the arch dbghelp is BUILT for, by `#if`. The
 // translation came from the arm64 preprocessing and hard-wired `cpu_arm64` everywhere, so on

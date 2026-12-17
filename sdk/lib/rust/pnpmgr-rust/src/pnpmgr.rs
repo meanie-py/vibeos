@@ -743,7 +743,7 @@ pub unsafe extern "system" fn IopInitiatePnpIrp(
         core::ptr::copy_nonoverlapping(
             core::ptr::addr_of!((*Stack).Parameters) as *const u8,
             core::ptr::addr_of_mut!(IoStackLocation.Parameters) as *mut u8,
-            core::mem::size_of_val(&(*Stack).Parameters),
+            core::mem::size_of::<ntkrnl_sys::ddk::_IO_STACK_LOCATION__bindgen_ty_1>(),
         );
     }
 

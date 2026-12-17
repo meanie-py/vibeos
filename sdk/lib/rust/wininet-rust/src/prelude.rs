@@ -638,7 +638,7 @@ pub unsafe fn WININET_find_data_WtoA(dataW: LPWIN32_FIND_DATAW, dataA: LPWIN32_F
         (*dataW).cFileName.as_ptr(),
         -1,
         (*dataA).cFileName.as_mut_ptr(),
-        core::mem::size_of_val(&(*dataA).cFileName) as ::core::ffi::c_int,
+        core::mem::size_of::<[i8; 260]>() as ::core::ffi::c_int,
         core::ptr::null_mut(),
         core::ptr::null_mut(),
     );
@@ -648,7 +648,7 @@ pub unsafe fn WININET_find_data_WtoA(dataW: LPWIN32_FIND_DATAW, dataA: LPWIN32_F
         (*dataW).cAlternateFileName.as_ptr(),
         -1,
         (*dataA).cAlternateFileName.as_mut_ptr(),
-        core::mem::size_of_val(&(*dataA).cAlternateFileName) as ::core::ffi::c_int,
+        core::mem::size_of::<[i8; 14]>() as ::core::ffi::c_int,
         core::ptr::null_mut(),
         core::ptr::null_mut(),
     );
@@ -758,32 +758,32 @@ macro_rules! DO16 {
 }
 #[allow(unused_imports)]
 pub(crate) use DO16;
-// dll/win32/wininet/inflate.c:58: #define DO2(buf, i) DO1(buf,i); DO1(buf,i+1); // gen:94ec47af602d
+// dll/win32/wininet/inflate.c:58: #define DO2(buf, i) DO1(buf,i); DO1(buf,i+1); // gen:1a87fe1336bb
 #[allow(unused_macros)]
 macro_rules! DO2 {
     ($buf:expr, $i:expr $(,)?) => {{
         DO1!($buf, $i);
-        DO1!($buf, ($i) + 1);
+        DO1!($buf, ::win32macros_rust::c_arith::c_add(($i), 1i32));
     }};
 }
 #[allow(unused_imports)]
 pub(crate) use DO2;
-// dll/win32/wininet/inflate.c:59: #define DO4(buf, i) DO2(buf,i); DO2(buf,i+2); // gen:9290e66b5ba6
+// dll/win32/wininet/inflate.c:59: #define DO4(buf, i) DO2(buf,i); DO2(buf,i+2); // gen:9139a578599a
 #[allow(unused_macros)]
 macro_rules! DO4 {
     ($buf:expr, $i:expr $(,)?) => {{
         DO2!($buf, $i);
-        DO2!($buf, ($i) + 2);
+        DO2!($buf, ::win32macros_rust::c_arith::c_add(($i), 2i32));
     }};
 }
 #[allow(unused_imports)]
 pub(crate) use DO4;
-// dll/win32/wininet/inflate.c:60: #define DO8(buf, i) DO4(buf,i); DO4(buf,i+4); // gen:38f40e45cb1c
+// dll/win32/wininet/inflate.c:60: #define DO8(buf, i) DO4(buf,i); DO4(buf,i+4); // gen:eb76c22cd9fc
 #[allow(unused_macros)]
 macro_rules! DO8 {
     ($buf:expr, $i:expr $(,)?) => {{
         DO4!($buf, $i);
-        DO4!($buf, ($i) + 4);
+        DO4!($buf, ::win32macros_rust::c_arith::c_add(($i), 4i32));
     }};
 }
 #[allow(unused_imports)]
@@ -799,11 +799,11 @@ macro_rules! DWORD_ALIGN {
 }
 #[allow(unused_imports)]
 pub(crate) use DWORD_ALIGN;
-// dll/win32/wininet/urlcache.c:68: #define FILE_SIZE(blocks) ((blocks) * BLOCKSIZE + ENTRY_START_OFFSET) // gen:8bf002e93a99
+// dll/win32/wininet/urlcache.c:68: #define FILE_SIZE(blocks) ((blocks) * BLOCKSIZE + ENTRY_START_OFFSET) // gen:a46955486450
 #[allow(unused_macros)]
 macro_rules! FILE_SIZE {
     ($blocks:expr $(,)?) => {(
-        (($blocks) * BLOCKSIZE + ENTRY_START_OFFSET)
+        (::win32macros_rust::c_arith::c_add(::win32macros_rust::c_arith::c_mul(($blocks), BLOCKSIZE), ENTRY_START_OFFSET))
     )};
 }
 #[allow(unused_imports)]

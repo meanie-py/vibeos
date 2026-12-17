@@ -1,0 +1,28 @@
+# mscms (dll/win32/mscms -> mscms-rust). Smoke never loads it. probes/mscms.c runs twice: as
+# mscms_c.exe against the pre-flip C (mscms_c.dll, from c_oracle.cmake), and as mscms_probe.exe
+# against the system mscms.dll. It guards a fix that a re-buy once dropped:
+# EnumColorProfilesW counts the list's final WCHAR in bytes. The C counts it as one byte and
+# then writes two, so a caller's buffer of the reported size overflows by one byte.
+module: mscms
+variants:
+  c: '%SystemRoot%\bin\modrun\mscms_c.exe'
+  rust: '%SystemRoot%\bin\modrun\mscms_probe.exe'
+ninja: [mscms_c]
+stage:
+  - {src: 'tools/payloads/modrun/probes/mscms-{arch}.exe', dest: bin/modrun/mscms_c.exe}
+  - {src: 'tools/payloads/modrun/probes/mscms-{arch}.exe', dest: bin/modrun/mscms_probe.exe}
+  - {src: 'build-{arch}/dll/win32/mscms/mscms_c.dll', dest: bin/modrun/mscms_c.dll}
+cases:
+  - id: enum
+    expect: ['enumw-null ret=0 err=122 number=0', 'enuma-null ret=0 size=1 number=0',
+             'enuma-exact ret=1 size=1 past=cc', 'probe done']
+    timeout: 120
+    diverge:
+      # The C's `totalsize++` counts the terminating WCHAR as one byte; the Rust counts two.
+      - why: 'EnumColorProfilesW reports the terminator in bytes'
+        c: '^enumw-size size=1$'
+        rust: '^enumw-size size=2$'
+      # The C writes that WCHAR one byte past the size it reported, and the Rust does not.
+      - why: 'EnumColorProfilesW does not write past the size it reports'
+        c: '^enumw-exact ret=1 size=1 past=00$'
+        rust: '^enumw-exact ret=1 size=2 past=cc$'

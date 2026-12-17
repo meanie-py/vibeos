@@ -884,8 +884,11 @@ pub unsafe extern "system" fn EnumColorProfilesA(
         (core::mem::size_of::<*mut core::ffi::c_char>() + 1) as SIZE_T,
     ) as *mut *mut core::ffi::c_char;
 
+    // DIVERGENCE: as in EnumColorProfilesW, a `goto exit` on an allocation failure returned a
+    // stale TRUE; every failure path sets FALSE first.
     'exit: {
         if profiles.is_null() {
+            ret = FALSE as BOOL; // allocation failure
             break 'exit;
         }
 
@@ -898,12 +901,14 @@ pub unsafe extern "system" fn EnumColorProfilesA(
             deviceW = strdupW((*record).pDeviceName as LPCSTR) as *mut WCHAR;
             recordW.pDeviceName = deviceW as PCWSTR;
             if recordW.pDeviceName.is_null() {
+                ret = FALSE as BOOL; // allocation failure
                 break 'exit;
             }
         }
 
         fileW = strdupW(core::ptr::addr_of_mut!(data.cFileName) as LPCSTR) as *mut WCHAR;
         if fileW.is_null() {
+            ret = FALSE as BOOL; // allocation failure
             break 'exit;
         }
 
@@ -925,6 +930,7 @@ pub unsafe extern "system" fn EnumColorProfilesA(
                 ) as *mut core::ffi::c_char;
 
                 if (*profiles.offset(count as isize)).is_null() {
+                    ret = FALSE as BOOL; // allocation failure
                     break 'exit;
                 } else {
                     lstrcpyA(
@@ -946,6 +952,7 @@ pub unsafe extern "system" fn EnumColorProfilesA(
         while FindNextFileA(find, core::ptr::addr_of_mut!(data)) != 0 {
             fileW = strdupW(core::ptr::addr_of_mut!(data.cFileName) as LPCSTR) as *mut WCHAR;
             if fileW.is_null() {
+                ret = FALSE as BOOL; // allocation failure
                 break 'exit;
             }
 
@@ -973,6 +980,7 @@ pub unsafe extern "system" fn EnumColorProfilesA(
                     ),
                 ) as *mut *mut core::ffi::c_char;
                 if tmp.is_null() {
+                    ret = FALSE as BOOL; // allocation failure
                     break 'exit;
                 } else {
                     profiles = tmp;
@@ -989,6 +997,7 @@ pub unsafe extern "system" fn EnumColorProfilesA(
                 ) as *mut core::ffi::c_char;
 
                 if (*profiles.offset(count as isize)).is_null() {
+                    ret = FALSE as BOOL; // allocation failure
                     break 'exit;
                 } else {
                     lstrcpyA(
@@ -1116,8 +1125,12 @@ pub unsafe extern "system" fn EnumColorProfilesW(
         (core::mem::size_of::<*mut WCHAR>() as SIZE_T).wrapping_add(1),
     ) as *mut *mut WCHAR;
 
+    // DIVERGENCE: each `goto exit` on an allocation failure returned whatever `ret` last held,
+    // often TRUE (from GetColorDirectoryW or header_from_file), so a caller saw success with
+    // *size and *number unset. Every failure path sets FALSE first (master e3ea464a210).
     'exit: {
         if profiles.is_null() {
+            ret = FALSE as BOOL; // allocation failure
             break 'exit;
         }
 
@@ -1139,6 +1152,7 @@ pub unsafe extern "system" fn EnumColorProfilesW(
                 ) as *mut WCHAR;
 
                 if (*profiles.offset(count as isize)).is_null() {
+                    ret = FALSE as BOOL; // allocation failure
                     break 'exit;
                 } else {
                     lstrcpyW(
@@ -1171,6 +1185,7 @@ pub unsafe extern "system" fn EnumColorProfilesW(
                     ),
                 ) as *mut *mut WCHAR;
                 if tmp.is_null() {
+                    ret = FALSE as BOOL; // allocation failure
                     break 'exit;
                 } else {
                     profiles = tmp;
@@ -1187,6 +1202,7 @@ pub unsafe extern "system" fn EnumColorProfilesW(
                 ) as *mut WCHAR;
 
                 if (*profiles.offset(count as isize)).is_null() {
+                    ret = FALSE as BOOL; // allocation failure
                     break 'exit;
                 } else {
                     lstrcpyW(
@@ -1199,7 +1215,10 @@ pub unsafe extern "system" fn EnumColorProfilesW(
             }
         }
 
-        totalsize = totalsize.wrapping_add(1);
+        // DIVERGENCE: the C adds 1 (`totalsize++`), but the terminator it writes below is a
+        // WCHAR, so a buffer sized exactly to the returned byte count overflowed by one
+        // byte. Count it in bytes (master e3ea464a210 made the same fix to the old body).
+        totalsize = totalsize.wrapping_add(core::mem::size_of::<WCHAR>() as DWORD);
         if !buffer.is_null() && *size >= totalsize {
             let mut p: *mut WCHAR = buffer as *mut WCHAR;
 

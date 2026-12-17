@@ -914,7 +914,7 @@ unsafe extern "C" fn CRYPT_AsnDecodeDerBlob(
 
     ret = CRYPT_GetLen(pbEncoded, cbEncoded, core::ptr::addr_of_mut!(dataLen));
     if ret != 0 {
-        let lenBytes: BYTE = GET_LEN_BYTES!(*pbEncoded.offset(1 as isize));
+        let lenBytes: BYTE = (GET_LEN_BYTES!(*pbEncoded.offset(1 as isize))) as u8;
         let mut bytesNeeded: DWORD = core::mem::size_of::<CRYPT_DER_BLOB>() as DWORD;
 
         if (dwFlags & (CRYPT_DECODE_NOCOPY_FLAG as DWORD)) == 0 {
@@ -1125,7 +1125,7 @@ unsafe extern "C" fn CRYPT_AsnDecodeCertVersion(
     let mut dataLen: DWORD = 0;
     ret = CRYPT_GetLen(pbEncoded, cbEncoded, core::ptr::addr_of_mut!(dataLen));
     if ret != 0 {
-        let lenBytes: BYTE = GET_LEN_BYTES!(*pbEncoded.offset(1 as isize));
+        let lenBytes: BYTE = (GET_LEN_BYTES!(*pbEncoded.offset(1 as isize))) as u8;
         ret = CRYPT_AsnDecodeIntInternal(
             pbEncoded
                 .offset(1 as isize)
@@ -1689,7 +1689,7 @@ unsafe extern "C" fn CRYPT_AsnDecodeCRLExtensions(
 
     ret = CRYPT_GetLen(pbEncoded, cbEncoded, core::ptr::addr_of_mut!(dataLen));
     if ret != 0 {
-        let lenBytes: BYTE = GET_LEN_BYTES!(*pbEncoded.offset(1 as isize));
+        let lenBytes: BYTE = (GET_LEN_BYTES!(*pbEncoded.offset(1 as isize))) as u8;
 
         ret = CRYPT_AsnDecodeCRLExtensionsInternal(
             pbEncoded
@@ -3101,7 +3101,7 @@ unsafe extern "C" fn CRYPT_FindEncodedLen(
             ret = CRYPT_GetLengthIndefinite(pbEncoded, cbEncoded, core::ptr::addr_of_mut!(dataLen));
             if ret != 0 {
                 let mut lenBytes: BYTE =
-                    GET_LEN_BYTES!(*pbEncoded.offset(1 as isize));
+                    (GET_LEN_BYTES!(*pbEncoded.offset(1 as isize))) as u8;
 
                 if dataLen == CMSG_INDEFINITE_LENGTH {
                     indefiniteNestingLevels = indefiniteNestingLevels.wrapping_add(1);
@@ -3389,7 +3389,7 @@ unsafe extern "C" fn CRYPT_AsnDecodeCTLExtensions(
 
     ret = CRYPT_GetLen(pbEncoded, cbEncoded, core::ptr::addr_of_mut!(dataLen));
     if ret != 0 {
-        let lenBytes: BYTE = GET_LEN_BYTES!(*pbEncoded.offset(1 as isize));
+        let lenBytes: BYTE = (GET_LEN_BYTES!(*pbEncoded.offset(1 as isize))) as u8;
 
         ret = CRYPT_AsnDecodeCTLExtensionsInternal(
             pbEncoded
@@ -7088,7 +7088,7 @@ unsafe extern "C" fn CRYPT_AsnDecodeBitsInternal(
     let mut ret: BOOL = 0;
     let mut bytesNeeded: DWORD = 0;
     let mut dataLen: DWORD = 0;
-    let mut lenBytes: BYTE = GET_LEN_BYTES!(*pbEncoded.offset(1 as isize));
+    let mut lenBytes: BYTE = (GET_LEN_BYTES!(*pbEncoded.offset(1 as isize))) as u8;
 
     ret = CRYPT_GetLen(pbEncoded, cbEncoded, core::ptr::addr_of_mut!(dataLen));
     if ret != 0 {
@@ -10778,7 +10778,7 @@ unsafe extern "C" fn CRYPT_AsnDecodeCertStatus(
             }
             ret = CRYPT_GetLen(pbEncoded, cbEncoded, core::ptr::addr_of_mut!(dataLen));
             if ret != 0 {
-                let mut lenBytes: BYTE = GET_LEN_BYTES!(*pbEncoded.add(1 as usize));
+                let mut lenBytes: BYTE = (GET_LEN_BYTES!(*pbEncoded.add(1 as usize))) as u8;
                 let mut bytesDecoded: DWORD = 0;
                 let mut size: DWORD;
                 let mut date: FILETIME = core::mem::zeroed::<FILETIME>();
@@ -11519,7 +11519,7 @@ pub unsafe extern "system" fn PFXIsPFXBlob(pPFX: *mut CRYPT_DATA_BLOB) -> BOOL {
 
         ret = CRYPT_GetLengthIndefinite((*pPFX).pbData, (*pPFX).cbData, core::ptr::addr_of_mut!(len));
         if ret != 0 {
-            let mut lenLen: BYTE = GET_LEN_BYTES!(*(*pPFX).pbData.offset(1 as isize));
+            let mut lenLen: BYTE = (GET_LEN_BYTES!(*(*pPFX).pbData.offset(1 as isize))) as u8;
 
             /* Need at least three bytes for the integer version */
             if (*pPFX).cbData < (1 + lenLen as DWORD + 3) {

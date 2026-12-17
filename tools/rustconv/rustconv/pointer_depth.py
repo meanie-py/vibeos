@@ -26,9 +26,9 @@ from __future__ import annotations
 import re
 from collections import Counter
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
-from . import goto_arm
+from . import cmp_polarity, goto_arm
 
 #: `pub type PFOO = *mut _FOO;` in a bindgen island.
 _PTR_TYPEDEF = re.compile(r"^pub type ([A-Za-z_]\w*) = \*(?:mut|const) ", re.M)
@@ -75,6 +75,9 @@ class CFunctionDecls:
     #: the C takes `sizeof` of a DEREFERENCE (`sizeof(*p)`, `sizeof *p`) somewhere in it -- the
     #: one shape a pointer-sized `size_of::<*mut T>()` can be a misreading of.
     sizeof_deref: bool = False
+    #: per comparator callee (`wcscmp`, `memcmp`, ..), whether each call in source order
+    #: tests for EQUAL (`!f(..)` / `f(..) == 0`), and the statement it sits in; see cmp_polarity.py.
+    cmp_polarity: Mapping[str, tuple[tuple[bool, str], ...]] = field(default_factory=dict)
 
 
 def _split_commas(text: str) -> list[str]:
@@ -176,6 +179,7 @@ def c_declarations(
         tuple(sorted(uses.items())),
         goto_arm.c_goto_arms(body),
         deref,
+        cmp_polarity.c_polarity(body_text),
     )
 
 

@@ -6574,7 +6574,7 @@ static mut rootcertauthority2011: [BYTE; 1521] = [
     0x47 as ::core::ffi::c_int as BYTE,
 ];
 
-static mut msRootCerts: [CONST_BLOB; 5] = unsafe {
+static mut msRootCerts: [CONST_BLOB; 5] =
     [
         CONST_BLOB {
             pb: &raw const authenticode as *const BYTE,
@@ -6596,8 +6596,7 @@ static mut msRootCerts: [CONST_BLOB; 5] = unsafe {
             pb: &raw const rootcertauthority2011 as *const BYTE,
             cb: ::core::mem::size_of::<[BYTE; 1521]>() as DWORD,
         },
-    ]
-};
+    ];
 
 #[allow(non_upper_case_globals)]
 

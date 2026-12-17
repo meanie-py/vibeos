@@ -11,6 +11,15 @@ use crate::def_view_support::IsEqualCLSID;
 use crate::shell_link::LCID;
 use crate::drv_def_ext::ShellObjectCreator;
 use crate::shellcom::USHORT;
+use crate::shell32::CEnumIDListBase::CEnumIDListBase_CreateFilteredInstance;
+use crate::shell32::CFolder::{CFolder_GetUIObjectFromVariant, HRESULT_FROM_WIN32_ERROR_NO_DATA};
+use crate::shell32::CFolderItemVerbs::{CFolderItemVerbs_CreateInstance, CFolderItemVerbs_InitFromContextMenu_body};
+use crate::shell32::folderitemverbs_support::ShellIContextMenu;
+use crate::shell32::prop::VT_DISPATCH;
+use crate::shell32::sdk_consts::CMIC_MASK_UNICODE;
+use crate::shell32::utils::SHELL_DisplayNameOf;
+use crate::shell_link::CMINVOKECOMMANDINFOEX;
+use crate::shellutils::SHILClone;
 // Deterministic from shldisp.h
 #[repr(C)]
 pub struct FolderItems {
@@ -172,6 +181,10 @@ pub struct CFolderItems {
     pub m_EnumIDList: *mut IEnumIDList,
     pub m_Folder: *mut Folder,
     pub m_Count: i32,
+    // upstream a5f51269c88 (FolderItems3::Filter): what to enumerate, and an optional
+    // PathMatchSpec filter (owned BSTR, NULL for "everything").
+    pub m_Contf: LONG,
+    pub m_bstrFilter: BSTR,
 }
 
 unsafe fn CFolderItems_cpp_com_assign_m_pTypeInfo(this: *mut CFolderItems, value: *mut ITypeInfo) {
@@ -277,7 +290,20 @@ unsafe extern "system" fn CFolderItems_FolderItems__NewEnum(This: *mut FolderIte
     CFolderItems__NewEnum_body(this, ppunk)
 }
 
-pub static CFOLDERITEMS_FOLDERITEMS_VTBL: FolderItemsVtbl = FolderItemsVtbl {
+unsafe extern "system" fn CFolderItems_FolderItems2_InvokeVerbEx(This: *mut FolderItems, vVerb: VARIANT, vArgs: VARIANT) -> HRESULT {
+    let this = (This as *mut u8).sub(core::mem::offset_of!(CFolderItems, FolderItems_iface)) as *mut CFolderItems;
+    CFolderItems_InvokeVerbEx_body(this, vVerb, vArgs)
+}
+unsafe extern "system" fn CFolderItems_FolderItems3_Filter(This: *mut FolderItems, grfFlags: LONG, bstrFilter: BSTR) -> HRESULT {
+    let this = (This as *mut u8).sub(core::mem::offset_of!(CFolderItems, FolderItems_iface)) as *mut CFolderItems;
+    CFolderItems_Filter_body(this, grfFlags, bstrFilter)
+}
+unsafe extern "system" fn CFolderItems_FolderItems3_get_Verbs(This: *mut FolderItems, ppfic: *mut *mut FolderItemVerbs) -> HRESULT {
+    let this = (This as *mut u8).sub(core::mem::offset_of!(CFolderItems, FolderItems_iface)) as *mut CFolderItems;
+    CFolderItems_get_Verbs_body(this, ppfic)
+}
+
+pub static CFOLDERITEMS_FOLDERITEMS_VTBL: FolderItems3Vtbl = FolderItems3Vtbl { base: FolderItemsVtbl {
     QueryInterface: CFolderItems_FolderItems_QueryInterface,
     AddRef: CFolderItems_FolderItems_AddRef,
     Release: CFolderItems_FolderItems_Release,
@@ -290,6 +316,10 @@ pub static CFOLDERITEMS_FOLDERITEMS_VTBL: FolderItemsVtbl = FolderItemsVtbl {
     get_Parent: CFolderItems_FolderItems_get_Parent,
     Item: CFolderItems_FolderItems_Item,
     _NewEnum: CFolderItems_FolderItems__NewEnum,
+},
+    InvokeVerbEx: CFolderItems_FolderItems2_InvokeVerbEx,
+    Filter: CFolderItems_FolderItems3_Filter,
+    get_Verbs: CFolderItems_FolderItems3_get_Verbs,
 };
 
 unsafe fn CFolderItems_QueryInterface(
@@ -298,6 +328,12 @@ unsafe fn CFolderItems_QueryInterface(
     if ppv.is_null() { return E_POINTER; }
     *ppv = core::ptr::null_mut();
     if cpp_com_iid_equal(riid, core::ptr::addr_of!(IID_IUnknown)) || cpp_com_iid_equal(riid, core::ptr::addr_of!(IID_FolderItems)) {
+        *ppv = core::ptr::addr_of_mut!((*this).FolderItems_iface) as *mut core::ffi::c_void;
+    }
+    // Diverges from the C: its COM map (upstream a5f51269c88) lists FolderItems2 and FolderItems3
+    // under IID_FolderItems, a copy-paste slip that makes both interfaces unreachable by QI even
+    // though the class implements them and dispatches through FolderItems3's type info.
+    else if cpp_com_iid_equal(riid, core::ptr::addr_of!(IID_FolderItems2)) || cpp_com_iid_equal(riid, core::ptr::addr_of!(IID_FolderItems3)) {
         *ppv = core::ptr::addr_of_mut!((*this).FolderItems_iface) as *mut core::ffi::c_void;
     }
     else if cpp_com_iid_equal(riid, core::ptr::addr_of!(IID_IDispatch)) {
@@ -339,7 +375,7 @@ unsafe fn cpp_com_iid_equal(left: REFIID, right: REFIID) -> bool {
 // shellutils.h ShellObjectCreator<T> or ATL's own _CreatorClass::CreateInstance, both of
 // which take (outer, riid, ppv) — the signature of this factory.
 pub unsafe fn CFolderItems_CreateInstance(
-    idlist: LPITEMIDLIST,
+    idlist: LPCITEMIDLIST,
     parent: *mut Folder,
     riid: REFIID, ppv: *mut *mut core::ffi::c_void,
 ) -> HRESULT {
@@ -348,13 +384,15 @@ pub unsafe fn CFolderItems_CreateInstance(
     let this = HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, core::mem::size_of::<CFolderItems>()) as *mut CFolderItems;
     if this.is_null() { return E_OUTOFMEMORY; }
     core::ptr::write(this, CFolderItems {
-        FolderItems_iface: FolderItems { lpVtbl: core::ptr::addr_of!(CFOLDERITEMS_FOLDERITEMS_VTBL) },
+        FolderItems_iface: FolderItems { lpVtbl: core::ptr::addr_of!(CFOLDERITEMS_FOLDERITEMS_VTBL.base) },
         ref_count: core::sync::atomic::AtomicI32::new(1),
         m_pTypeInfo: core::mem::zeroed(),
         m_idlist: core::mem::zeroed(),
         m_EnumIDList: core::mem::zeroed(),
         m_Folder: core::mem::zeroed(),
         m_Count: core::mem::zeroed(),
+        m_Contf: core::mem::zeroed(),
+        m_bstrFilter: core::mem::zeroed(),
     });
     Shell32RustObjectLock();
     CFolderItems_ctor_body(this);
@@ -493,8 +531,24 @@ extern "C" {
     pub static IID_FolderItemVerbs: IID;
 }
 
+// Deterministic from shldisp.h: `FolderItems2 : FolderItems` adds InvokeVerbEx, and
+// `FolderItems3 : FolderItems2` adds Filter and the Verbs property (upstream a5f51269c88).
+// Nested so the FolderItems thunks keep their receivers; #[repr(C)] keeps the C slot order.
+#[repr(C)]
+pub struct FolderItems3Vtbl {
+    pub base: FolderItemsVtbl,
+    pub InvokeVerbEx: unsafe extern "system" fn(This: *mut FolderItems, vVerb: VARIANT, vArgs: VARIANT) -> HRESULT,
+    pub Filter: unsafe extern "system" fn(This: *mut FolderItems, grfFlags: LONG, bstrFilter: BSTR) -> HRESULT,
+    pub get_Verbs: unsafe extern "system" fn(This: *mut FolderItems, ppfic: *mut *mut FolderItemVerbs) -> HRESULT,
+}
+extern "C" {
+    pub static IID_FolderItems2: IID;
+    pub static IID_FolderItems3: IID;
+}
+
 extern "system" {
     fn CoTaskMemFree(memory: LPVOID);
+    fn SysFreeString(bstrString: BSTR);
 }
 
 #[repr(transparent)]
@@ -547,8 +601,9 @@ pub unsafe fn CFolderItems_EnsureTILoaded_body(this: *mut CFolderItems, lcid: LC
     // ATL `IDispatchImpl<T, piid, plibid = &CAtlModule::m_libid, wMajor = 1,
     // wMinor = 0>` (atlcom.h:1508) -- these are TEMPLATE PARAMETERS, compile-time
     // constants, NOT members. This class is `IDispatchImpl<FolderItems, &IID_FolderItems>`,
-    // so piid is that IID and the other three take ATL's defaults.
-    let piid: *const GUID = &IID_FolderItems;
+    // so piid is that IID and the other three take ATL's defaults. Upstream a5f51269c88 made
+    // the class `IDispatchImpl<FolderItems3, &IID_FolderItems3>`.
+    let piid: *const GUID = &IID_FolderItems3;
     let plibid: *const GUID = core::ptr::addr_of!(LIBID_Shell32).cast();
     let wMajor: WORD = 1;
     let wMinor: WORD = 0;
@@ -618,51 +673,100 @@ pub unsafe fn CFolderItems_Invoke_v1_body(this: *mut CFolderItems, dispIdMember:
 
 pub unsafe fn CFolderItems_ctor_body(this: *mut CFolderItems) -> () {
     (*this).m_Count = -1 as _;
+    (*this).m_Contf = (SHCONTF_FOLDERS | SHCONTF_NONFOLDERS) as LONG;
+    (*this).m_bstrFilter = core::ptr::null_mut();
 }
 
-pub unsafe fn CFolderItems_dtor_body(this: *mut CFolderItems) -> () {}
+pub unsafe fn CFolderItems_dtor_body(this: *mut CFolderItems) -> () {
+    SysFreeString((*this).m_bstrFilter);
+}
 
-pub unsafe fn CFolderItems_Initialize_body(this: *mut CFolderItems, idlist: LPITEMIDLIST, parent: *mut Folder) -> HRESULT {
-    let mut psfDesktop: *mut IShellFolder = core::ptr::null_mut();
-    let mut psfTarget: *mut IShellFolder = core::ptr::null_mut();
-
-    (*this).m_idlist = ILClone(idlist).cast();
-
-    let mut hr: HRESULT = SHGetDesktopFolder(&mut psfDesktop);
-    if ((hr) < 0) {
-        return hr;
-    }
-
-    hr = ((*(*psfDesktop).lpVtbl).BindToObject)(
-        psfDesktop,
-        (*this).m_idlist.cast(),
-        core::ptr::null_mut(),
-        core::ptr::addr_of!(IID_IShellFolder).cast(), core::ptr::addr_of_mut!(psfTarget).cast(),
-    );
-    if ((hr) < 0) {
-        return hr;
-    }
-
-    hr = ((*(*psfTarget).lpVtbl).EnumObjects)(
-        psfTarget,
-        core::ptr::null_mut(),
-        SHCONTF_FOLDERS | SHCONTF_NONFOLDERS,
-        &mut (*this).m_EnumIDList,
-    );
-
-    if ((hr) < 0) {
-        return hr;
-    }
-
+pub unsafe fn CFolderItems_Initialize_body(this: *mut CFolderItems, idlist: LPCITEMIDLIST, parent: *mut Folder) -> HRESULT {
+    // upstream a5f51269c88: enumeration is deferred to EnumObjects(), so a later Filter() can
+    // still change what gets enumerated.
     CFolderItems_cpp_com_assign_m_Folder(this, parent);
-    return S_OK;
+    SHILClone(idlist, core::ptr::addr_of_mut!((*this).m_idlist).cast())
+}
+
+/// `void CFolderItems::ResetEnum()` (upstream a5f51269c88).
+unsafe fn CFolderItems_ResetEnum(this: *mut CFolderItems) {
+    CFolderItems_cpp_com_assign_m_EnumIDList(this, core::ptr::null_mut());
+    (*this).m_Count = -1;
+}
+
+/// `BOOL CFolderItems::IncludeItem(LPCITEMIDLIST pidl)` (upstream a5f51269c88): does the
+/// item's in-folder parsing name match the Filter() spec?
+unsafe fn CFolderItems_IncludeItem(this: *mut CFolderItems, pidl: LPCITEMIDLIST) -> BOOL {
+    if (*this).m_bstrFilter.is_null() {
+        return TRUE;
+    }
+
+    let mut pidlFull = CComHeapPtr::<ITEMIDLIST>::empty();
+    if SHILCombine((*this).m_idlist.cast(), pidl, pidlFull.as_mut_slot().cast()) < 0 {
+        return FALSE;
+    }
+    let mut pszPath = CComHeapPtr::<WCHAR>::empty();
+    if SHELL_DisplayNameOf(core::ptr::null_mut(), pidlFull.as_raw().cast(), (SHGDN_FORPARSING | SHGDN_INFOLDER) as u32, pszPath.as_mut_slot()) < 0 {
+        return FALSE;
+    }
+    PathMatchSpecW(pszPath.as_raw(), (*this).m_bstrFilter)
+}
+
+/// `static HRESULT CALLBACK CFolderItems::ItemsEnumFilter(void *Cookie, LPCITEMIDLIST pidl)`.
+unsafe extern "system" fn CFolderItems_ItemsEnumFilter(Cookie: *mut c_void, pidl: LPCITEMIDLIST) -> HRESULT {
+    if CFolderItems_IncludeItem(Cookie as *mut CFolderItems, pidl) != 0 { S_OK } else { S_FALSE }
+}
+
+/// `HRESULT CFolderItems::EnumObjects()` (upstream a5f51269c88): create the enumerator on first
+/// use, with the current SHCONTF flags and filter.
+unsafe fn CFolderItems_EnumObjects(this: *mut CFolderItems) -> HRESULT {
+    if !(*this).m_EnumIDList.is_null() {
+        return S_OK;
+    }
+
+    let mut psf: *mut IShellFolder = core::ptr::null_mut();
+    let _psf_cpp_com_guard = CppComPtrGuard::new(core::ptr::addr_of_mut!(psf));
+    let mut hr = SHBindToObject(core::ptr::null_mut(), (*this).m_idlist.cast(), core::ptr::addr_of!(IID_IShellFolder).cast(), core::ptr::addr_of_mut!(psf).cast());
+    if FAILED_UNEXPECTEDLY!(hr) {
+        return hr;
+    }
+
+    let mut pEnum: *mut IEnumIDList = core::ptr::null_mut();
+    let _pEnum_cpp_com_guard = CppComPtrGuard::new(core::ptr::addr_of_mut!(pEnum));
+    hr = ((*(*psf).lpVtbl).EnumObjects)(psf, core::ptr::null_mut(), (*this).m_Contf as DWORD, &mut pEnum);
+    if hr < 0 {
+        return hr;
+    }
+    hr = if !pEnum.is_null() { S_OK } else { E_UNEXPECTED };
+    if hr >= 0 && !(*this).m_bstrFilter.is_null() {
+        let mut pFilteredEnum: *mut IEnumIDList = core::ptr::null_mut();
+        hr = CEnumIDListBase_CreateFilteredInstance(
+            pEnum.cast(),
+            Some(CFolderItems_ItemsEnumFilter),
+            this.cast(),
+            core::ptr::addr_of_mut!(pFilteredEnum).cast(),
+        );
+        if hr >= 0 {
+            // `pEnum = pFilteredEnum`: the guard now owns the filtered one.
+            ((*(*pEnum).lpVtbl).Release)(pEnum);
+            pEnum = pFilteredEnum;
+        }
+    }
+
+    if hr < 0 {
+        return hr;
+    }
+    CFolderItems_cpp_com_assign_m_EnumIDList(this, pEnum);
+    S_OK
+}
+
+/// `HRESULT GetNext(LPITEMIDLIST *ppidl) { return m_EnumIDList->Next(1, ppidl, NULL); }`
+#[inline]
+unsafe fn CFolderItems_GetNext(this: *mut CFolderItems, ppidl: *mut LPITEMIDLIST) -> HRESULT {
+    ((*(*(*this).m_EnumIDList).lpVtbl).Next)((*this).m_EnumIDList, 1, ppidl.cast(), core::ptr::null_mut())
 }
 
 pub unsafe fn CFolderItems_get_Count_body(this: *mut CFolderItems, plCount: *mut LONG) -> HRESULT {
-    if (*this).m_EnumIDList.is_null() {
-        return E_FAIL;
-    }
-
     if plCount.is_null() {
         return E_POINTER;
     }
@@ -670,33 +774,26 @@ pub unsafe fn CFolderItems_get_Count_body(this: *mut CFolderItems, plCount: *mut
     if (*this).m_Count == -1 {
         let mut count: LONG = 0;
 
+        if CFolderItems_EnumObjects(this) < 0 {
+            return E_FAIL;
+        }
         let mut hr: HRESULT = ((*(*(*this).m_EnumIDList).lpVtbl).Reset)((*this).m_EnumIDList);
-        if ((hr) < 0) {
+        if FAILED_UNEXPECTEDLY!(hr) {
             return hr;
         }
 
-        let mut Pidl: *mut ITEMIDLIST = core::ptr::null_mut();
-        while {
-            hr = ((*(*(*this).m_EnumIDList).lpVtbl).Next)(
-                (*this).m_EnumIDList,
-                1,
-                core::ptr::addr_of_mut!(Pidl).cast(),
-                0 as *mut u32,
-            );
-            hr != S_FALSE
-        } {
-            count += 1;
-            if !Pidl.is_null() {
-                CoTaskMemFree(Pidl as *mut core::ffi::c_void);
-                Pidl = core::ptr::null_mut();
+        // upstream a5f51269c88: stop on anything but S_OK; the old `!= S_FALSE` loop spun
+        // forever on an enumerator that fails.
+        let mut Pidl = CComHeapPtr::<ITEMIDLIST>::empty();
+        loop {
+            hr = CFolderItems_GetNext(this, Pidl.as_mut_slot().cast());
+            if hr != S_OK {
+                break;
             }
+            count += 1;
+            Pidl.Attach(core::ptr::null_mut()); // `Pidl.Free()`
         }
         (*this).m_Count = count;
-
-        if !Pidl.is_null() {
-            CoTaskMemFree(Pidl as *mut core::ffi::c_void);
-            Pidl = core::ptr::null_mut();
-        }
     }
     *plCount = (*this).m_Count;
 
@@ -719,10 +816,6 @@ pub unsafe fn CFolderItems_Item_body(this: *mut CFolderItems, var: VARIANT, ppid
     let mut index: VARIANT = core::mem::zeroed();
     let mut hr: HRESULT;
 
-    if (*this).m_EnumIDList.is_null() {
-        return E_FAIL;
-    }
-
     hr = VariantCopyInd(&mut index, &var);
     if hr < 0 {
         return hr;
@@ -734,26 +827,41 @@ pub unsafe fn CFolderItems_Item_body(this: *mut CFolderItems, var: VARIANT, ppid
     }
 
     if V_VT!(&index) == VT_I4 as VARTYPE {
+        if CFolderItems_EnumObjects(this) < 0 {
+            return E_FAIL;
+        }
+
         let count = V_UI4!(&index);
 
         hr = ((*(*(*this).m_EnumIDList).lpVtbl).Reset)((*this).m_EnumIDList);
-        if ((hr) < 0) {
+        if FAILED_UNEXPECTEDLY!(hr) {
             return hr;
         }
 
         hr = ((*(*(*this).m_EnumIDList).lpVtbl).Skip)((*this).m_EnumIDList, count);
-        if ((hr) < 0) {
+        if FAILED_UNEXPECTEDLY!(hr) {
             return hr;
         }
 
-        let mut spPidl: *mut ITEMIDLIST = core::ptr::null_mut();
-        hr = ((*(*(*this).m_EnumIDList).lpVtbl).Next)((*this).m_EnumIDList, 1, core::ptr::addr_of_mut!(spPidl).cast(), 0 as *mut u32);
-        if ((hr) < 0) {
+        let mut pidlChild = CComHeapPtr::<ITEMIDLIST>::empty();
+        hr = CFolderItems_GetNext(this, pidlChild.as_mut_slot().cast());
+        if FAILED_UNEXPECTEDLY!(hr) {
             return hr;
         }
+        // upstream a5f51269c88: past the end is an error, not an item made from a NULL PIDL.
+        if hr != S_OK {
+            return E_INVALIDARG;
+        }
 
-        hr = CFolderItem_CreateInstance((*this).m_Folder.cast(), spPidl.cast(), core::ptr::addr_of!(IID_FolderItem), (ppid).cast());
-        if ((hr) < 0) {
+        // upstream c891aefdcff: the FolderItem gets the item's ABSOLUTE PIDL; it used to get the
+        // bare child PIDL (and leak it).
+        let mut pidlFull = CComHeapPtr::<ITEMIDLIST>::empty();
+        hr = SHILCombine((*this).m_idlist.cast(), pidlChild.as_raw().cast(), pidlFull.as_mut_slot().cast());
+        if FAILED_UNEXPECTEDLY!(hr) {
+            return hr;
+        }
+        hr = CFolderItem_CreateInstance((*this).m_Folder.cast(), pidlFull.as_raw().cast(), core::ptr::addr_of!(IID_FolderItem), (ppid).cast());
+        if FAILED_UNEXPECTEDLY!(hr) {
             return hr;
         }
         return hr;
@@ -763,7 +871,7 @@ pub unsafe fn CFolderItems_Item_body(this: *mut CFolderItems, var: VARIANT, ppid
         }
 
         hr = ((*(*(*this).m_Folder).lpVtbl).ParseName)((*this).m_Folder, V_BSTR!(&index), ppid);
-        if ((hr) < 0) {
+        if FAILED_UNEXPECTEDLY!(hr) {
             return hr;
         }
         return hr;
@@ -779,4 +887,173 @@ pub unsafe fn CFolderItems__NewEnum_body(this: *mut CFolderItems, ppunk: *mut *m
         &IID_FolderItems,
         ppunk as *mut *mut core::ffi::c_void
     )
+}
+
+// *** FolderItems2 / FolderItems3 methods *** (upstream a5f51269c88)
+
+/// `HRESULT SHELL_InvokeCommandOnContextMenu(HWND, IContextMenu*, PCWSTR pszVerb, UINT cVerbs,
+/// PCWSTR pszArgs, UINT fCMIC, UINT fCMF, IUnknown *pSite)` (upstream c891aefdcff). Not
+/// SHLWAPI's SHInvokeCommandOnContextMenu because that one has no arguments parameter. A NULL
+/// or integer `pszVerb` with `cVerbs == 0` runs the menu's default item.
+pub unsafe fn SHELL_InvokeCommandOnContextMenu(
+    hWnd: HWND,
+    pCM: *mut ShellIContextMenu,
+    pszVerb: LPCWSTR,
+    cVerbs: UINT,
+    pszArgs: LPCWSTR,
+    fCMIC: UINT,
+    fCMF: UINT,
+    pSite: *mut IUnknown,
+) -> HRESULT {
+    if pCM.is_null() {
+        return E_INVALIDARG;
+    }
+
+    let mut hr: HRESULT = S_OK;
+    let mut iDefItem: i32 = 0;
+    let mut hMenu: HMENU = core::ptr::null_mut();
+    let hOldCursor = SetCursor(LoadCursorW(core::ptr::null_mut(), IDC_WAIT));
+    let mut ici: CMINVOKECOMMANDINFOEX = core::mem::zeroed();
+    ici.cbSize = core::mem::size_of::<CMINVOKECOMMANDINFOEX>() as DWORD;
+    ici.fMask = fCMIC as DWORD;
+    ici.hwnd = hWnd.cast();
+    ici.nShow = SW_SHOWNORMAL as _;
+    let mut szVerb: [CHAR; MAX_PATH as usize] = [0; MAX_PATH as usize];
+    let mut szArgs: [CHAR; MAX_PATH as usize * 3] = [0; MAX_PATH as usize * 3];
+
+    if !pSite.is_null() {
+        IUnknown_SetSite(pCM.cast(), pSite.cast());
+    }
+
+    if (pszVerb as usize) >> 16 == 0 {
+        // IS_INTRESOURCE(pszVerb): MAKEINTRESOURCEA(pszVerb)
+        ici.lpVerb = pszVerb as usize as LPCSTR;
+        if cVerbs == 0 {
+            hMenu = CreatePopupMenu().cast();
+            if !hMenu.is_null() {
+                hr = ((*(*pCM).lpVtbl).QueryContextMenu)(pCM, hMenu.cast(), 0, 1, MAXSHORT, fCMF | CMF_DEFAULTONLY as UINT);
+                iDefItem = GetMenuDefaultItem(hMenu.cast(), 0, 0) as i32;
+                if iDefItem != -1 {
+                    ici.lpVerb = (iDefItem - 1) as usize as LPCSTR;
+                }
+            }
+        }
+        ici.lpVerbW = ici.lpVerb as usize as LPCWSTR;
+    } else {
+        ici.fMask |= CMIC_MASK_UNICODE as DWORD;
+        ici.lpVerbW = pszVerb;
+        if !pszVerb.is_null() && SHUnicodeToAnsi(pszVerb, szVerb.as_mut_ptr().cast(), szVerb.len() as INT) != 0 {
+            ici.lpVerb = szVerb.as_ptr().cast();
+        }
+    }
+
+    if !pszArgs.is_null() {
+        ici.fMask |= CMIC_MASK_UNICODE as DWORD;
+        ici.lpParametersW = pszArgs;
+        if SHUnicodeToAnsi(pszArgs, szArgs.as_mut_ptr().cast(), szArgs.len() as INT) != 0 {
+            ici.lpParameters = szArgs.as_ptr().cast();
+        }
+    }
+
+    SetCursor(hOldCursor);
+
+    if !FAILED_UNEXPECTEDLY!(hr) && (iDefItem != -1 || !ici.lpVerbW.is_null()) {
+        hr = ((*(*pCM).lpVtbl).InvokeCommand)(pCM, (&mut ici as *mut CMINVOKECOMMANDINFOEX).cast());
+    }
+    if !pSite.is_null() {
+        IUnknown_SetSite(pCM.cast(), core::ptr::null_mut());
+    }
+    if !hMenu.is_null() {
+        DestroyMenu(hMenu.cast());
+    }
+    hr
+}
+
+/// `static inline HRESULT GetUIObjectOfFolderItems(FolderItems*, REFIID, void**)`: the
+/// collection's items as one UI object (context menu, data object).
+#[inline]
+unsafe fn GetUIObjectOfFolderItems(pFI: *mut FolderItems, riid: *const GUID, ppv: *mut *mut c_void) -> HRESULT {
+    let mut v: VARIANT = core::mem::zeroed();
+    V_VT!(&mut v) = VT_DISPATCH as VARTYPE;
+    (*(&mut v as *mut VARIANT)).n1.n2.n3.pdispVal = pFI.cast();
+    CFolder_GetUIObjectFromVariant(&mut v, riid.cast(), ppv)
+}
+
+/// `static HRESULT CFolderItems::InvokeVerbHelper(HWND, IContextMenu &cm, VARIANT &vVerb,
+/// VARIANT &vArgs, IUnknown *pSite)`: a non-empty BSTR verb by name, else the default verb;
+/// failures are reported as S_FALSE, as script expects.
+pub unsafe fn CFolderItems_InvokeVerbHelper(
+    hWnd: HWND,
+    cm: *mut ShellIContextMenu,
+    vVerb: *mut VARIANT,
+    vArgs: *mut VARIANT,
+    pSite: *mut IUnknown,
+) -> HRESULT {
+    let pszVerb: LPCWSTR = if V_VT!(vVerb) == VT_BSTR as VARTYPE && !StrIsNullOrEmpty(V_BSTR!(vVerb)) { V_BSTR!(vVerb) } else { core::ptr::null() };
+    let pszArgs: LPCWSTR = if V_VT!(vArgs) == VT_BSTR as VARTYPE && !StrIsNullOrEmpty(V_BSTR!(vArgs)) { V_BSTR!(vArgs) } else { core::ptr::null() };
+    let hr = SHELL_InvokeCommandOnContextMenu(hWnd, cm, pszVerb, (!pszVerb.is_null()) as UINT, pszArgs, 0, 0, pSite);
+    if hr >= 0 { hr } else { S_FALSE }
+}
+
+pub unsafe fn CFolderItems_InvokeVerbEx_body(this: *mut CFolderItems, vVerb: VARIANT, vArgs: VARIANT) -> HRESULT {
+    let mut vVerb = vVerb;
+    let mut vArgs = vArgs;
+    let mut pCM: *mut ShellIContextMenu = core::ptr::null_mut();
+    let _pCM_cpp_com_guard = CppComPtrGuard::new(core::ptr::addr_of_mut!(pCM));
+    let hr = GetUIObjectOfFolderItems(core::ptr::addr_of_mut!((*this).FolderItems_iface), core::ptr::addr_of!(IID_IContextMenu).cast(), core::ptr::addr_of_mut!(pCM).cast());
+    if hr < 0 {
+        return if hr == HRESULT_FROM_WIN32_ERROR_NO_DATA { S_FALSE } else { hr };
+    }
+    CFolderItems_InvokeVerbHelper(core::ptr::null_mut() /* GetHwnd() */, pCM, &mut vVerb, &mut vArgs, core::ptr::null_mut() /* GetSite() */)
+}
+
+pub unsafe fn CFolderItems_Filter_body(this: *mut CFolderItems, grfFlags: LONG, bstrFilter: BSTR) -> HRESULT {
+    let mut bstrFilter = bstrFilter;
+    if !bstrFilter.is_null() {
+        if *bstrFilter == 0 {
+            bstrFilter = core::ptr::null_mut();
+        } else {
+            bstrFilter = SysAllocString(bstrFilter);
+            if bstrFilter.is_null() {
+                return E_OUTOFMEMORY;
+            }
+        }
+    }
+    CFolderItems_ResetEnum(this);
+    SysFreeString((*this).m_bstrFilter);
+    (*this).m_bstrFilter = bstrFilter;
+    (*this).m_Contf = grfFlags;
+    S_OK
+}
+
+pub unsafe fn CFolderItems_get_Verbs_body(this: *mut CFolderItems, ppfic: *mut *mut FolderItemVerbs) -> HRESULT {
+    if ppfic.is_null() {
+        return E_POINTER;
+    }
+
+    // Same refcount reasoning as CFolderItem::Verbs: the generated creator hands back 1.
+    let mut pVerbs: *mut FolderItemVerbs = core::ptr::null_mut();
+    let mut hr = CFolderItemVerbs_CreateInstance(
+        core::ptr::null_mut(),
+        core::ptr::addr_of!(IID_FolderItemVerbs).cast(),
+        core::ptr::addr_of_mut!(pVerbs).cast(),
+    );
+    if hr < 0 {
+        return hr;
+    }
+    let mut count: LONG = 0;
+    hr = CFolderItems_get_Count_body(this, &mut count);
+    if hr >= 0 && count != 0 {
+        let mut pCM: *mut ShellIContextMenu = core::ptr::null_mut();
+        let _pCM_cpp_com_guard = CppComPtrGuard::new(core::ptr::addr_of_mut!(pCM));
+        hr = GetUIObjectOfFolderItems(core::ptr::addr_of_mut!((*this).FolderItems_iface), core::ptr::addr_of!(IID_IContextMenu).cast(), core::ptr::addr_of_mut!(pCM).cast());
+        if hr >= 0 {
+            // `FolderItemVerbs_iface` is the first field, so the interface is the object.
+            hr = CFolderItemVerbs_InitFromContextMenu_body(pVerbs.cast(), pCM.cast());
+        }
+    }
+    // Like the C, an empty or failed menu still yields a (verb-less) collection.
+    let _ = hr;
+    *ppfic = pVerbs;
+    S_OK
 }

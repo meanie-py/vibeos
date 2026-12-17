@@ -43,12 +43,12 @@ pub static mut MmEnforceWriteProtection: BOOLEAN = 1u8;
 // CmControlVector by config::cmdata. See docs/engineering/cmdata-chopping-plan.md.
 #[no_mangle]
 pub static SYSLDR_CONTROL_VECTOR: ntkrnl_sys::SubVector<2> =
-    ntkrnl_sys::SubVector(unsafe { [
+    ntkrnl_sys::SubVector([
         ntkrnl_sys::cv!("Session Manager\\Memory Management", "EnforceWriteProtection",
             core::ptr::addr_of_mut!(MmEnforceWriteProtection)),
         ntkrnl_sys::cv!("Session Manager\\Memory Management", "MakeLowMemory",
             core::ptr::addr_of_mut!(MmMakeLowMemory)),
-    ] });
+    ]);
 
 static mut MiKernelResourceStartPte: PMMPTE = core::ptr::null_mut();
 static mut MiKernelResourceEndPte: PMMPTE = core::ptr::null_mut();
@@ -391,12 +391,9 @@ pub unsafe extern "system" fn RtlpFindExportedRoutineByName(
     let function_address = (image_base as ULONG_PTR) + (export_table.add(ordinal as usize).read_unaligned() as ULONG_PTR);
 
     if !is_forwarder.is_null() {
-        *is_forwarder = 0u8;
-        if (function_address > (export_directory as ULONG_PTR)) &&
-           (function_address < (export_directory as ULONG_PTR) + (export_size as ULONG_PTR))
-        {
-            *is_forwarder = 1u8;
-        }
+        let start = export_directory as ULONG_PTR;
+        let forwarded = function_address > start && function_address < start + export_size as ULONG_PTR;
+        unsafe { is_forwarder.write(u8::from(forwarded)) };
     }
 
     *function = function_address as PVOID;

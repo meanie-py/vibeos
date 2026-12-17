@@ -62,7 +62,7 @@ static mut KseIgnoreFreePoolTagHooksNT: [KSE_HOOK; 2] = [
         },
     ];
 
-static mut KseIgnoreFreePoolTagCollections: [KSE_HOOK_COLLECTION; 2] = unsafe {
+static mut KseIgnoreFreePoolTagCollections: [KSE_HOOK_COLLECTION; 2] =
     [
         _KSE_HOOK_COLLECTION {
             Type: KseCollectionNtExport as ULONG,
@@ -74,11 +74,10 @@ static mut KseIgnoreFreePoolTagCollections: [KSE_HOOK_COLLECTION; 2] = unsafe {
             ExportDriverName: ::core::ptr::null::<WCHAR>() as *mut WCHAR,
             HookArray: ::core::ptr::null::<_KSE_HOOK>() as *mut _KSE_HOOK,
         },
-    ]
-};
+    ];
 
 #[no_mangle]
-pub static mut KseIgnoreFreePoolTagShim: KSE_SHIM = unsafe {
+pub static mut KseIgnoreFreePoolTagShim: KSE_SHIM =
     _KSE_SHIM {
         Size: ::core::mem::size_of::<KSE_SHIM>() as ULONG,
         ShimGuid: &raw const KseIgnoreFreePoolTagGuid,
@@ -88,8 +87,7 @@ pub static mut KseIgnoreFreePoolTagShim: KSE_SHIM = unsafe {
         ShimmedDriverTargetedNotification: None,
         ShimmedDriverUntargetedNotification: None,
         HookCollectionsArray: &raw const KseIgnoreFreePoolTagCollections as PKSE_HOOK_COLLECTION,
-    }
-};
+    };
 unsafe extern "system" fn ShimExFreePoolWithTag(P: PVOID, mut Tag: ULONG) {
     let mut OriginalFunction: Option<unsafe extern "system" fn(PVOID, ULONG)>;
     OriginalFunction = core::mem::transmute::<PVOID, Option<unsafe extern "system" fn(PVOID, ULONG)>>(

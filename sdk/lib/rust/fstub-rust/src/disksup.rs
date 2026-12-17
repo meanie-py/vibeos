@@ -1434,11 +1434,12 @@ pub unsafe extern "system" fn HalpGetFullGeometry(
         core::mem::size_of::<KEVENT>() as _,
         TAG_FILE_SYSTEM,
     ) as PKEVENT;
-    if Event.is_null() {
+    // SAFETY: local tagged storage, released after the last native use.
+    let Some(Event) = kernel_safety::PoolBuffer::adopt(Event, TAG_FILE_SYSTEM, ExFreePoolWithTag) else {
         return STATUS_INSUFFICIENT_RESOURCES;
-    }
+    };
 
-    KeInitializeEvent(Event, 0, 0u8);
+    KeInitializeEvent(Event.as_ptr(), 0, 0u8);
 
     let Irp = IoBuildDeviceIoControlRequest(
         IOCTL_DISK_GET_DRIVE_GEOMETRY_EX,
@@ -1448,21 +1449,21 @@ pub unsafe extern "system" fn HalpGetFullGeometry(
         Geometry as *mut core::ffi::c_void,
         core::mem::size_of::<DISK_GEOMETRY_EX>() as u32,
         0u8,
-        Event,
+        Event.as_ptr(),
         core::ptr::addr_of_mut!(IoStatusBlock),
     );
     if Irp.is_null() {
-        ExFreePoolWithTag(Event as *mut core::ffi::c_void, TAG_FILE_SYSTEM);
+        drop(Event);
         return STATUS_INSUFFICIENT_RESOURCES;
     }
 
     Status = IoCallDriver(DeviceObject, Irp);
     if Status == STATUS_PENDING {
-        KeWaitForSingleObject(Event as *mut core::ffi::c_void, 0, 0i8, 0u8, core::ptr::null_mut());
+        KeWaitForSingleObject(Event.as_ptr() as *mut core::ffi::c_void, 0, 0i8, 0u8, core::ptr::null_mut());
         Status = IoStatusBlock.__bindgen_anon_1.Status;
     }
 
-    ExFreePoolWithTag(Event as *mut core::ffi::c_void, TAG_FILE_SYSTEM);
+    drop(Event);
     Status
 }
 

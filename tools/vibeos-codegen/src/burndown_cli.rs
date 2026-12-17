@@ -1,4 +1,6 @@
-//! Two tree-maintenance commands:
+//! Tree-maintenance commands:
+//! - `tools/codegen obref-codemod [--write] [--only NtName] FILE.rs ...` scopes handle lookups.
+//! - `tools/codegen pool-codemod [--write] [--only Function] FILE.rs ...` scopes tagged storage.
 //! - `tools/codegen ucrt-burndown [--arch A] [--top N] [--file SRC]`: how much of
 //!   ucrtbase.dll is still Microsoft's (vibeos_codegen::ucrt_burndown). A report: never
 //!   writes.
@@ -23,6 +25,9 @@ pub const NAMES: &[&str] = &[
     "cohab-census",
     "port-audit",
     "unsafe-census",
+    "obref-codemod",
+    "pool-codemod",
+    "unsafe-lower",
     "trampoline",
     "apply-rustc-suggestions",
     "warning-census",
@@ -38,6 +43,18 @@ pub const NAMES: &[&str] = &[
 ];
 
 pub fn run(args: Vec<String>) -> Result<u8, String> {
+    if let Some(at) = args.iter().position(|a| a == "pool-codemod") {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        return vibeos_codegen::pool_codemod::cli(&root, &args[at + 1..]);
+    }
+    if let Some(at) = args.iter().position(|a| a == "obref-codemod") {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        return vibeos_codegen::obref_codemod::cli(&root, &args[at + 1..]);
+    }
+    if let Some(at) = args.iter().position(|a| a == "unsafe-lower") {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        return vibeos_codegen::unsafe_lower::cli(&root, &args[at + 1..]);
+    }
     if let Some(at) = args.iter().position(|a| a == "trampoline") {
         let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
         return vibeos_codegen::trampoline::cli(&root, &args[at + 1..]);

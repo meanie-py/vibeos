@@ -295,13 +295,13 @@ unsafe fn InitDriveGeometry(
 
     RtlZeroMemory(
         core::ptr::addr_of_mut!((*DiskDrive).ExtGeometry) as PVOID,
-        core::mem::size_of_val(&(*DiskDrive).ExtGeometry) as SIZE_T,
+        core::mem::size_of::<EXTENDED_GEOMETRY>() as SIZE_T,
     );
     Success = DiskGetExtendedDriveParameters(
         DriveNumber,
         DiskDrive,
         core::ptr::addr_of_mut!((*DiskDrive).ExtGeometry) as PVOID,
-        core::mem::size_of_val(&(*DiskDrive).ExtGeometry) as USHORT,
+        core::mem::size_of::<EXTENDED_GEOMETRY>() as USHORT,
     );
     if Success != 0 {
         TRACE!("DiskGetExtendedDriveParameters(0x%x) returned:\nCylinders  : 0x%x\nHeads      : 0x%x\nSects/Track: 0x%x\nTotal Sects: 0x%llx\nBytes/Sect : 0x%x\n", (DriveNumber) as usize, ((*DiskDrive).ExtGeometry.Cylinders) as usize, ((*DiskDrive).ExtGeometry.Heads) as usize, ((*DiskDrive).ExtGeometry.SectorsPerTrack) as usize, ((*DiskDrive).ExtGeometry.Sectors) as usize, ((*DiskDrive).ExtGeometry.BytesPerSector) as usize);
@@ -309,7 +309,7 @@ unsafe fn InitDriveGeometry(
 
     RtlZeroMemory(
         core::ptr::addr_of_mut!((*DiskDrive).Geometry) as PVOID,
-        core::mem::size_of_val(&(*DiskDrive).Geometry) as SIZE_T,
+        core::mem::size_of::<_GEOMETRY>() as SIZE_T,
     );
 
     RegsIn.b.ah = 0x08;
@@ -556,7 +556,7 @@ pub unsafe extern "C" fn PcDiskGetDriveGeometry(DriveNumber: UCHAR, Geometry: PG
         return 0u8;
     }
 
-    if (*DiskDrive).ExtGeometry.Size == core::mem::size_of_val(&(*DiskDrive).ExtGeometry) as u16 {
+    if (*DiskDrive).ExtGeometry.Size == core::mem::size_of::<EXTENDED_GEOMETRY>() as u16 {
         (*Geometry).Cylinders = (*DiskDrive).ExtGeometry.Cylinders;
         (*Geometry).Heads = (*DiskDrive).ExtGeometry.Heads;
         (*Geometry).SectorsPerTrack = (*DiskDrive).ExtGeometry.SectorsPerTrack;
