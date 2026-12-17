@@ -14,7 +14,24 @@ impl Rule for ObRefcount {
     fn run(&self, c: &Corpus) -> Result<Vec<String>, String> {
         let mut out = Vec::new();
         for f in c.rust_files().filter(|f| !skip(f)) {
-            for (ln, k, _) in scan_file(f)? {
+            // Crate-qualified adoption is meaningful only with the real
+            // callback pair. Use the loaded corpus, so a partial scan with
+            // no crate root cannot silently assume the binding is good.
+            let mut handle_refs = false;
+            if f.text.contains("crate::HANDLE_REFS") {
+                let base = std::path::Path::new("sdk/lib/rust");
+                if let Ok(relative) = f.path.strip_prefix(base) {
+                    if let Some(krate) = relative.iter().next() {
+                        let lib = base.join(krate).join("src/lib.rs");
+                        if let Some(root) = c.file(&lib) {
+                            handle_refs =
+                                vibeos_codegen::obref_codemod::has_handle_refs(&root.text)
+                                    .map_err(|e| format!("{}: {e}", lib.display()))?;
+                        }
+                    }
+                }
+            }
+            for (ln, k, _) in scan_source(f, handle_refs)? {
                 out.push(format!("{}:{ln}: {k}", f.path.display()));
             }
         }
@@ -421,7 +438,7 @@ fn scan_body(
         Vec::new()
     }
 }
-fn scan_file(f: &SourceFile) -> Result<Vec<(usize, String, String)>, String> {
+fn scan_source(f: &SourceFile, handle_refs: bool) -> Result<Vec<(usize, String, String)>, String> {
     // A leaked reference requires one of these acquisition calls. The raw-text
     // test is conservative: comments and strings can only cause extra parsing.
     if !OUT.iter().any(|(name, _)| f.text.contains(name))
@@ -436,6 +453,9 @@ fn scan_file(f: &SourceFile) -> Result<Vec<(usize, String, String)>, String> {
     let lines: Vec<_> = f.text.split('\n').collect();
     let mut out = Vec::new();
     let mut bindings = HashSet::new();
+    if handle_refs {
+        bindings.insert("crate::HANDLE_REFS");
+    }
     if f.text.contains(".adopt") {
         for item in crate::syntax::preorder(t.root_node())
             .filter(|n| matches!(n.kind(), "const_item" | "static_item"))
@@ -468,6 +488,55 @@ fn scan_file(f: &SourceFile) -> Result<Vec<(usize, String, String)>, String> {
 mod tests {
     use super::*;
     use std::path::PathBuf;
+    fn scan_file(f: &SourceFile) -> Result<Vec<(usize, String, String)>, String> {
+        scan_source(f, false)
+    }
+    #[test]
+    fn qualified_adoption_checks_the_callers_crate() {
+        let binding = r#"pub(crate) const HANDLE_REFS: kernel_safety::ObjectReferences =
+            kernel_safety::ObjectReferences {
+                reference: ntkrnl_sys::ob::ObReferenceObject,
+                dereference: ntkrnl_sys::ob::ObDereferenceObject,
+            };"#;
+        let source = r#"unsafe fn complete() {
+            let status=ObReferenceObjectByHandle(h,0,t,m,&mut port,info);
+            if status < 0 {return status;}
+            let Some(port) = crate::HANDLE_REFS.adopt(port) else {return -1;};
+            if invalid(port.as_ptr()) {drop(port);return -2;}
+            drop(port);
+            ObDereferenceObject(thread);
+        }"#;
+        let check = |krate: &str, lib: &str, client: &str| {
+            let c = Corpus::new(
+                PathBuf::from("."),
+                vec![
+                    SourceFile::new(
+                        format!("sdk/lib/rust/{krate}/src/lib.rs").into(),
+                        lib.into(),
+                    ),
+                    SourceFile::new(
+                        "sdk/lib/rust/lpc-rust/src/complete.rs".into(),
+                        client.into(),
+                    ),
+                ],
+            );
+            ObRefcount.run(&c).unwrap()
+        };
+        assert!(check("lpc-rust", binding, source).is_empty());
+        assert!(!check("other-rust", binding, source).is_empty());
+        assert!(!check(
+            "lpc-rust",
+            &binding.replace("ObDereferenceObject", "other"),
+            source
+        )
+        .is_empty());
+        assert!(!check(
+            "lpc-rust",
+            binding,
+            &source.replace("adopt(port)", "adopt(thread)")
+        )
+        .is_empty());
+    }
     fn f(s: &str) -> SourceFile {
         SourceFile::new(PathBuf::from("sdk/lib/rust/test.rs"), s.into())
     }

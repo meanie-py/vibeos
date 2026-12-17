@@ -1,5 +1,5 @@
-//! Convert one shape of handle reference to scoped ownership. The output
-//! slot stays raw across the FFI call. Only the success arm shadows it with
+//! Convert ordinary handle lookups to scoped ownership. The output slot
+//! stays raw across the FFI call. Success shadows the slot with
 //! an ObRef. A named drop preserves the original unlock / write-back order.
 //! Review the native contracts and indirect callees before accepting edits.
 use std::{collections::BTreeSet, fs, ops::Range, path::Path};
@@ -18,7 +18,7 @@ fn children(n: Node) -> Vec<Node> {
         .collect()
 }
 
-fn walk(n: Node, f: &mut impl FnMut(Node)) {
+fn walk<'a>(n: Node<'a>, f: &mut impl FnMut(Node<'a>)) {
     f(n);
     let mut cursor = n.walk();
     for child in n.named_children(&mut cursor) {
@@ -60,24 +60,67 @@ fn lookup<'a>(stmt: Node, src: &'a str) -> Option<(&'a str, &'a str)> {
     while slot.kind() == "type_cast_expression" {
         slot = slot.child_by_field_name("value")?;
     }
-    if slot.kind() != "reference_expression" || !text(slot, src).starts_with("&mut ") {
-        return None;
-    }
-    let var = slot.child_by_field_name("value")?;
+    let var = match slot.kind() {
+        "reference_expression" if text(slot, src).starts_with("&mut ") => {
+            slot.child_by_field_name("value")?
+        }
+        "macro_invocation" => {
+            let tree = slot.named_child(1)?;
+            let id = tree.named_child(0)?;
+            if text(slot, src) != format!("core::ptr::addr_of_mut!({})", text(id, src)) {
+                return None;
+            }
+            id
+        }
+        _ => return None,
+    };
     (var.kind() == "identifier").then(|| (text(status, src), text(var, src)))
 }
 
-fn release(stmt: Node, src: &str, var: &str) -> Option<()> {
-    if stmt.kind() != "expression_statement" {
-        return None;
+fn release(stmt: Node, src: &str, var: &str) -> bool {
+    if stmt.kind() != "expression_statement" || text(stmt, src).contains('/') {
+        return false;
     }
-    let args = direct(stmt.named_child(0)?, src, "ObDereferenceObject")?;
-    let [arg] = args.as_slice() else { return None };
+    let Some(call) = stmt.named_child(0) else {
+        return false;
+    };
+    // Both spellings release exactly one ordinary pointer reference.
+    // The ntkrnl-sys wrapper selects the x86 fastcall ABI where needed.
+    let Some(args) = direct(call, src, "ObDereferenceObject")
+        .or_else(|| direct(call, src, "ObfDereferenceObject"))
+    else {
+        return false;
+    };
+    let [arg] = args.as_slice() else { return false };
     let value = text(*arg, src);
-    (value == var || value == format!("{var} as PVOID")).then_some(())
+    value == var
+        || value == format!("{var} as PVOID")
+        || value == format!("{var} as *mut core::ffi::c_void")
 }
 
-// The sole permitted early exit is a failed copy returning its own
+fn sibling(mut n: Node, next: bool) -> Option<Node> {
+    loop {
+        n = if next {
+            n.next_named_sibling()?
+        } else {
+            n.prev_named_sibling()?
+        };
+        if !matches!(n.kind(), "line_comment" | "block_comment") {
+            return Some(n);
+        }
+    }
+}
+
+fn plain_return<'a>(stmt: Node, src: &'a str) -> Option<&'a str> {
+    let ret = stmt.named_child(0)?;
+    if stmt.kind() != "expression_statement" || ret.kind() != "return_expression" {
+        return None;
+    }
+    let arg = ret.named_child(0)?;
+    (arg.kind() == "identifier").then(|| text(arg, src))
+}
+
+// A failed copy may exit without a manual release when it returns its own
 // status directly. The guard then discharges the lookup on that exit.
 // Require the check to be a direct statement in the success block, so
 // no nested critical section or other cleanup protocol is inferred.
@@ -91,7 +134,7 @@ fn copy_error(ret: Node, body: Node, src: &str) -> Option<()> {
         || test.child_by_field_name("consequence")? != block
         || test.child_by_field_name("alternative").is_some()
         || test.parent()?.kind() != "expression_statement"
-        || test.parent()?.parent()? != body
+        || !direct_or_optional_output(test.parent()?.parent()?, body, src)
     {
         return None;
     }
@@ -118,37 +161,130 @@ fn copy_error(ret: Node, body: Node, src: &str) -> Option<()> {
     .then_some(())
 }
 
-fn arm_edits(stmt: Node, src: &str, status: &str, var: &str) -> Option<Vec<Edit>> {
+fn direct_or_optional_output(block: Node, body: Node, src: &str) -> bool {
+    if block == body {
+        return true;
+    }
+    // Also handle one optional output guarded by if !out.is_null().
+    let Some(branch) = block.parent() else {
+        return false;
+    };
+    branch.kind() == "if_expression"
+        && branch.child_by_field_name("alternative").is_none()
+        && branch.child_by_field_name("consequence") == Some(block)
+        && branch.parent().and_then(|stmt| stmt.parent()) == Some(body)
+        && branch.child_by_field_name("condition").is_some_and(|cond| {
+            text(cond, src)
+                .strip_prefix('!')
+                .and_then(|s| s.strip_suffix(".is_null()"))
+                .is_some_and(|name| {
+                    !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+                })
+        })
+}
+
+// Either a positive arm, or the suffix after a direct failure return.
+// Only accept the latter in the outer function block. An inner block
+// might be one arm of a shared cleanup path.
+fn region<'a>(
+    stmt: Node<'a>,
+    function: Node<'a>,
+    src: &str,
+    status: &str,
+    prior: Option<&str>,
+) -> Option<(Node<'a>, usize)> {
     let branch = if stmt.kind() == "expression_statement" {
         stmt.named_child(0)?
     } else {
         stmt
     };
-    if branch.kind() != "if_expression"
-        || branch.child_by_field_name("alternative").is_some()
-        || text(branch.child_by_field_name("condition")?, src) != format!("{status} >= 0")
-    {
+    if branch.kind() != "if_expression" || branch.child_by_field_name("alternative").is_some() {
         return None;
     }
+    let cond = text(branch.child_by_field_name("condition")?, src);
     let body = branch.child_by_field_name("consequence")?;
-    let items = children(body);
-    let end = *items.iter().find(|n| release(**n, src, var).is_some())?;
-    // Decline attributes on the release, embedded comments that an edit
-    // could swallow, or a conditional, deferred or second discharge.
-    if text(end, src).contains('/')
-        || end
-            .prev_named_sibling()
-            .is_some_and(|n| n.kind() == "attribute_item")
+    if cond == format!("{status} >= 0") || cond == format!("NT_SUCCESS({status})") {
+        return prior.is_none().then_some((body, body.start_byte() + 1));
+    }
+    if cond != format!("{status} < 0")
+        && cond != format!("!NT_SUCCESS({status})")
+        && cond != format!("{status} != STATUS_SUCCESS")
     {
         return None;
     }
+    let items = children(body);
+    let ret = match (prior, items.as_slice()) {
+        (None, [ret]) => *ret,
+        (Some(first), [undo, ret]) if release(*undo, src, first) => *ret,
+        _ => return None,
+    };
+    let outer = function.child_by_field_name("body")?;
+    if stmt.parent() != Some(outer) || plain_return(ret, src)? != status {
+        return None;
+    }
+    Some((outer, stmt.end_byte()))
+}
+
+// For adjacent lookups both scopes must check out. The only extra
+// operations admitted in one scope are the other slot's exact lookup
+// and releases, which are independently checked in the other scope.
+fn scoped_edits(
+    body: Node,
+    start: usize,
+    src: &str,
+    var: &str,
+    peer: Option<(&str, Node)>,
+) -> Option<Vec<Edit>> {
+    let end = children(body)
+        .into_iter()
+        .find(|n| n.start_byte() >= start && release(*n, src, var))?;
+    // Allow a conditional release only when the next statement returns
+    // a plain status. Keep the exact release order relative to unlocks.
+    let mut releases = vec![end];
+    let mut exits = Vec::new();
+    walk(body, &mut |n| {
+        if n.start_byte() < start || n.start_byte() >= end.start_byte() || !release(n, src, var) {
+            return;
+        }
+        if let Some(mut next) = sibling(n, true) {
+            if peer.is_some_and(|(other, _)| release(next, src, other)) {
+                let Some(ret) = sibling(next, true) else {
+                    return;
+                };
+                next = ret;
+            }
+            if plain_return(next, src).is_some_and(|id| id != var)
+                && n.parent().is_some_and(|p| p.kind() == "block")
+            {
+                releases.push(n);
+                exits.push(next);
+            }
+        }
+    });
     let mut edits = vec![];
     let mut skip = false;
     walk(body, &mut |n| {
-        if end.byte_range().contains(&n.start_byte()) {
+        if n.start_byte() < start
+            || releases
+                .iter()
+                .any(|stmt| stmt.byte_range().contains(&n.start_byte()))
+        {
+            return;
+        }
+        // The suffix after the terminal release can return or do unrelated
+        // work. The old slot itself must stay dead through the end of scope.
+        if n.start_byte() >= end.end_byte() {
+            if matches!(
+                n.kind(),
+                "identifier" | "field_identifier" | "shorthand_field_identifier"
+            ) && text(n, src).trim_start_matches("r#") == var
+            {
+                skip = true;
+            }
             return;
         }
         match n.kind() {
+            "return_expression" if n.parent().is_some_and(|stmt| exits.contains(&stmt)) => {}
             "return_expression"
                 if n.start_byte() < end.start_byte() && copy_error(n, body, src).is_some() => {}
             "return_expression"
@@ -170,8 +306,19 @@ fn arm_edits(stmt: Node, src: &str, status: &str, var: &str) -> Option<Vec<Edit>
                     skip = true;
                 }
             }
-            "identifier" | "field_identifier" => {
+            "identifier" | "field_identifier" | "shorthand_field_identifier" => {
                 let name = text(n, src).trim_start_matches("r#");
+                if let Some((other, lookup)) = peer {
+                    if (name == "ObReferenceObjectByHandle"
+                        && lookup.byte_range().contains(&n.start_byte()))
+                        || (matches!(name, "ObDereferenceObject" | "ObfDereferenceObject")
+                            && n.parent()
+                                .and_then(|call| call.parent())
+                                .is_some_and(|stmt| release(stmt, src, other)))
+                    {
+                        return;
+                    }
+                }
                 if name.starts_with("ObDereference")
                     || name.starts_with("ObReference")
                     || name.starts_with("ObfDereference")
@@ -189,9 +336,23 @@ fn arm_edits(stmt: Node, src: &str, status: &str, var: &str) -> Option<Vec<Edit>
                 if n.start_byte() > end.start_byte()
                     || text(n, src) != var
                     || !(parent.kind() == "arguments"
+                        || (parent.kind() == "binary_expression"
+                            && peer.is_some_and(|(other, _)| {
+                                children(parent)
+                                    .into_iter()
+                                    .any(|id| text(id, src) == other)
+                            })
+                            && parent
+                                .child_by_field_name("operator")
+                                .is_some_and(|op| matches!(text(op, src), "==" | "!=")))
                         || (parent.kind() == "type_cast_expression"
                             && parent.parent().is_some_and(|p| {
                                 matches!(p.kind(), "let_declaration" | "arguments")
+                                    || (p.kind() == "parenthesized_expression"
+                                        && p.parent().is_some_and(|d| {
+                                            d.kind() == "unary_expression"
+                                                && text(d, src).starts_with('*')
+                                        }))
                             }))
                         || (parent.kind() == "token_tree"
                             && text(parent, src) == format!("(*{var})")
@@ -211,14 +372,15 @@ fn arm_edits(stmt: Node, src: &str, status: &str, var: &str) -> Option<Vec<Edit>
     if skip || edits.is_empty() {
         return None;
     }
-    let start = body.start_byte() + 1;
     let line = src[..end.start_byte()].rsplit('\n').next()?;
     if !line.trim().is_empty() {
         return None;
     }
     // Preserve the original release point even when another local has a
     // destructor. This consumes the guard, so an earlier exit also drops it.
-    edits.push((end.byte_range(), format!("drop({var});")));
+    for stmt in releases {
+        edits.push((stmt.byte_range(), format!("drop({var});")));
+    }
     let guard = format!(
         "\n{line}// SAFETY: the successful handle lookup transferred one reference.\
          \n{line}let Some({var}) = crate::HANDLE_REFS.adopt({var}) else {{\
@@ -283,25 +445,80 @@ fn plan(src: &str, only: &BTreeSet<String>) -> Result<Plan, String> {
                 }
                 parent = p.parent();
             }
-            for pair in children(block).windows(2) {
+            let items = children(block);
+            for (i, pair) in items.windows(2).enumerate() {
                 let Some((status, var)) = lookup(pair[0], src) else {
                     continue;
                 };
-                if pair[0]
-                    .prev_named_sibling()
-                    .is_some_and(|n| n.kind() == "attribute_item")
-                {
+                if sibling(pair[0], false).is_some_and(|n| n.kind() == "attribute_item") {
                     continue;
                 }
-                if let Some(edits) = arm_edits(pair[1], src, status, var) {
-                    plan.sites
-                        .push((pair[0].start_position().row + 1, name.into(), var.into()));
+                let Some((body, start)) = region(pair[1], function, src, status, None) else {
+                    continue;
+                };
+                // A later lookup can be the second half of a failed pair.
+                // Never rewrite it in isolation when an earlier lookup in
+                // this block could still own a count.
+                if items[..i].iter().any(|n| lookup(*n, src).is_some()) {
+                    continue;
+                }
+                let site = (pair[0].start_position().row + 1, name.into(), var.into());
+                if let Some(edits) = scoped_edits(body, start, src, var, None) {
+                    plan.sites.push(site);
                     plan.edits.extend(edits);
+                } else if body == block {
+                    if let Some((second, other, edits)) =
+                        paired(function, src, body, start, var, &items[i + 2..])
+                    {
+                        plan.sites.push(site);
+                        plan.sites.push((second, name.into(), other.into()));
+                        plan.edits.extend(edits);
+                    }
                 }
             }
         });
     }
     Ok(plan)
+}
+
+// The second failure must return the first count. Do not infer
+// transfers across arbitrary intervening statements or branches.
+fn paired<'s>(
+    function: Node,
+    src: &'s str,
+    body: Node,
+    start: usize,
+    first: &str,
+    rest: &[Node],
+) -> Option<(usize, &'s str, Vec<Edit>)> {
+    let (init, second, check) = match rest {
+        [second, check, ..] if lookup(*second, src).is_some() => (None, *second, *check),
+        [init, second, check, ..] if init.kind() == "let_declaration" => {
+            (Some(*init), *second, *check)
+        }
+        _ => return None,
+    };
+    let (status, other) = lookup(second, src)?;
+    if first == other {
+        return None;
+    }
+    if let Some(init) = init {
+        if text(init.child_by_field_name("pattern")?, src) != other
+            || text(init.child_by_field_name("value")?, src) != "core::ptr::null_mut()"
+        {
+            return None;
+        }
+    }
+    let (_, resume) = region(check, function, src, status, Some(first))?;
+    let mut edits = scoped_edits(body, start, src, first, Some((other, second)))?;
+    edits.extend(scoped_edits(
+        body,
+        resume,
+        src,
+        other,
+        Some((first, second)),
+    )?);
+    Some((second.start_position().row + 1, other, edits))
 }
 
 fn render(src: &str, mut edits: Vec<Edit>) -> Result<String, String> {
@@ -319,9 +536,9 @@ fn render(src: &str, mut edits: Vec<Edit>) -> Result<String, String> {
     Ok(out)
 }
 
-// Require a reviewed, untagged callback pair at the crate root. Matching
-// through a type alias or a glob would require actual name resolution.
-fn bound(lib: &str) -> Result<bool, String> {
+/// Shared with scan_ob_refcount. Require the ordinary callback pair at the
+/// crate root. Matching through aliases or globs needs name resolution.
+pub fn has_handle_refs(lib: &str) -> Result<bool, String> {
     let tree = parse(lib)?;
     let mut found = false;
     for item in children(tree.root_node()) {
@@ -403,7 +620,7 @@ pub fn cli(root: &Path, args: &[String]) -> Result<u8, String> {
         let out = render(&src, plan.edits)?;
         if write {
             let lib = fs::read_to_string(krate.join("src/lib.rs")).map_err(|e| e.to_string())?;
-            if !bound(&lib)? {
+            if !has_handle_refs(&lib)? {
                 return Err(format!(
                     "{file}: bind crate::HANDLE_REFS to the kernel ObjectReferences pair first"
                 ));
@@ -453,10 +670,12 @@ mod tests {
             reference: ntkrnl_sys::ob::ObReferenceObject,
             dereference: ntkrnl_sys::ob::ObDereferenceObject,
         };";
-        assert!(bound(binding).unwrap());
-        assert!(!bound(&binding.replace("ObDereferenceObject", "ObReferenceObject")).unwrap());
-        assert!(!bound(&format!("/* {binding} */")).unwrap());
-        assert!(!bound(&format!("mod m {{ {binding} }}")).unwrap());
+        assert!(has_handle_refs(binding).unwrap());
+        assert!(
+            !has_handle_refs(&binding.replace("ObDereferenceObject", "ObReferenceObject")).unwrap()
+        );
+        assert!(!has_handle_refs(&format!("/* {binding} */")).unwrap());
+        assert!(!has_handle_refs(&format!("mod m {{ {binding} }}")).unwrap());
     }
 
     #[test]
@@ -569,15 +788,105 @@ mod tests {
         assert!(plan("fn unterminated(", &BTreeSet::new()).is_err());
     }
 
+    const SINGLE: &str = r#"unsafe extern "system" fn NtCheck() -> NTSTATUS {
+    let s = ObReferenceObjectByHandle(h, a, t, m, core::ptr::addr_of_mut!(obj) as *mut PVOID, info);
+    if !NT_SUCCESS(s) { return s; }
+    if invalid(obj) {
+        unlock();
+        ObfDereferenceObject(obj as PVOID);
+        return INVALID;
+    }
+    read(obj);
+    if !out.is_null() {
+        if let Err(error) = write_user(out, value, mode) { return error; }
+    }
+    ObDereferenceObject(obj);
+    finish()
+}"#;
+
+    #[test]
+    fn failure_returns_and_multiple_release_paths() {
+        for condition in ["!NT_SUCCESS(s)", "s < 0", "s != STATUS_SUCCESS"] {
+            let src = SINGLE.replace("!NT_SUCCESS(s)", condition);
+            let p = plan(&src, &BTreeSet::new()).unwrap();
+            assert_eq!(p.sites.len(), 1);
+            let out = render(&src, p.edits).unwrap();
+            assert!(out.contains("return s; }\n    // SAFETY"));
+            assert!(out.contains("unlock();\n        drop(obj);\n        return INVALID"));
+            assert!(out.contains("drop(obj);\n    finish()"));
+            assert!(plan(&out, &BTreeSet::new()).unwrap().sites.is_empty());
+        }
+        for (from, to) in [
+            ("return s;", "return other;"),
+            ("!NT_SUCCESS(s)", "!NT_SUCCESS(other)"),
+            ("addr_of_mut!(obj)", "addr_of_mut!((*ptr).obj)"),
+            ("return INVALID;", "use_again(obj); return INVALID;"),
+            ("return INVALID;", "return publish(obj);"),
+            ("return INVALID;", "continue;"),
+            ("finish()", "finish(obj)"),
+            ("!out.is_null()", "locked()"),
+            ("ObfDereferenceObject", "ObDereferenceObjectDeferDelete"),
+            ("read(obj);", "let obj = new_owner();"),
+            ("read(obj);", "send!(obj);"),
+            ("read(obj);", "let same = obj == other;"),
+        ] {
+            assert!(
+                plan(&SINGLE.replace(from, to), &BTreeSet::new())
+                    .unwrap()
+                    .sites
+                    .is_empty(),
+                "{to}"
+            );
+        }
+    }
+
+    #[test]
+    fn two_counts_or_no_edit() {
+        let src = r#"unsafe extern "system" fn NtPair() -> NTSTATUS {
+    let mut s = ObReferenceObjectByHandle(h, a, t, m, &mut first, info);
+    if s < 0 { return s; }
+    let mut second: PVOID = core::ptr::null_mut();
+    s = ObReferenceObjectByHandle(g, a, t, m, &mut second, info);
+    if s < 0 { ObDereferenceObject(first); return s; }
+    let same = first == second;
+    ObDereferenceObject(second);
+    ObDereferenceObject(first);
+    s
+}"#;
+        let p = plan(src, &BTreeSet::new()).unwrap();
+        assert_eq!(p.sites.len(), 2);
+        let out = render(src, p.edits).unwrap();
+        assert!(out.contains("if s < 0 { drop(first); return s; }"));
+        assert!(out.contains("first.as_ptr() == second.as_ptr()"));
+        assert!(out.contains("drop(second);\n    drop(first);"));
+        assert!(plan(&out, &BTreeSet::new()).unwrap().sites.is_empty());
+        for bad in [
+            src.replace("ObDereferenceObject(first); return s;", "return s;"),
+            src.replace(
+                "ObDereferenceObject(first); return s;",
+                "ObDereferenceObject(second); return s;",
+            ),
+            src.replace("&mut second", "&mut first"),
+            src.replace("ObDereferenceObject(second);", "transfer(second);"),
+            src.replace("first == second", "first == unrelated"),
+            src.replace("core::ptr::null_mut()", "get_existing()"),
+        ] {
+            assert!(
+                plan(&bad, &BTreeSet::new()).unwrap().sites.is_empty(),
+                "{bad}"
+            );
+        }
+    }
+
     // Build and execute the generated code against the shipping owner.
     // The input deliberately has no manual release stub. A skipped edit
     // or a leftover raw release must not compile.
     #[test]
-    fn generated_owner_releases_once_on_copy_failure() {
+    fn generated_owners_balance_success_and_failure_paths() {
         use std::process::Command;
         let src = include_str!("obref_fixture.rs.in");
         let p = plan(src, &BTreeSet::new()).unwrap();
-        assert_eq!(p.sites.len(), 1);
+        assert_eq!(p.sites.len(), 4);
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap();

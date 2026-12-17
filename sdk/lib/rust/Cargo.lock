@@ -1549,6 +1549,7 @@ name = "config-rust"
 version = "0.1.0"
 dependencies = [
  "dbgprint-rust",
+ "kernel-safety",
  "ntkrnl-sys",
  "win32macros-rust",
 ]
@@ -2529,6 +2530,7 @@ dependencies = [
 name = "dbgk-rust"
 version = "0.1.0"
 dependencies = [
+ "kernel-safety",
  "ntkrnl-sys",
 ]
 
@@ -5869,6 +5871,7 @@ dependencies = [
 name = "lpc-rust"
 version = "0.1.0"
 dependencies = [
+ "kernel-safety",
  "ntkrnl-sys",
 ]
 
@@ -9999,6 +10002,7 @@ name = "se-rust"
 version = "0.1.0"
 dependencies = [
  "dbgprint-rust",
+ "kernel-safety",
  "ntkrnl-sys",
  "win32macros-rust",
 ]

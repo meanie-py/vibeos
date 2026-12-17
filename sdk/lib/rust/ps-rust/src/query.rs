@@ -873,8 +873,12 @@ pub unsafe extern "system" fn NtQueryInformationProcess(
                 core::ptr::null_mut(),
             );
             if Status >= 0 {
-                Status = PsReferenceProcessFilePointer(Process, &mut FileObject);
-                ObDereferenceObject(Process as PVOID);
+                // SAFETY: the successful handle lookup transferred one reference.
+                let Some(Process) = crate::HANDLE_REFS.adopt(Process) else {
+                    return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+                };
+                Status = PsReferenceProcessFilePointer(Process.as_ptr(), &mut FileObject);
+                drop(Process);
                 if Status >= 0 {
                     Status = IoQueryFileDosDeviceName(FileObject, &mut ObjectNameInfo);
                     ObDereferenceObject(FileObject as PVOID);
@@ -1034,9 +1038,13 @@ pub unsafe extern "system" fn NtQueryInformationProcess(
                     core::ptr::null_mut(),
                 );
                 if Status >= 0 {
-                    Status = DbgkOpenProcessDebugPort(Process, PreviousMode, &mut DebugPort);
+                    // SAFETY: the successful handle lookup transferred one reference.
+                    let Some(Process) = crate::HANDLE_REFS.adopt(Process) else {
+                        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+                    };
+                    Status = DbgkOpenProcessDebugPort(Process.as_ptr(), PreviousMode, &mut DebugPort);
 
-                    ObDereferenceObject(Process as PVOID);
+                    drop(Process);
 
                     if Status >= 0 {
                         if let Err(s) = probe_write_user::<PVOID>(ProcessInformation as *mut PVOID, DebugPort as PVOID, InfoMode) {
@@ -1909,9 +1917,13 @@ pub unsafe extern "system" fn NtSetInformationThread(
                     core::ptr::null_mut(),
                 );
                 if Status >= 0 {
-                    (*(Thread as *mut _ETHREAD)).Win32StartAddress = Address;
+                    // SAFETY: the successful handle lookup transferred one reference.
+                    let Some(Thread) = crate::HANDLE_REFS.adopt(Thread) else {
+                        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+                    };
+                    (*(Thread.as_ptr() as *mut _ETHREAD)).Win32StartAddress = Address;
 
-                    ObDereferenceObject(Thread as PVOID);
+                    drop(Thread);
                 }
             }
         }
@@ -2254,9 +2266,13 @@ pub unsafe extern "system" fn NtQueryInformationThread(
                     core::ptr::null_mut(),
                 );
                 if Status >= 0 {
-                    *(ThreadInformation as *mut PVOID) = (*(Thread as *mut _ETHREAD)).Win32StartAddress;
+                    // SAFETY: the successful handle lookup transferred one reference.
+                    let Some(Thread) = crate::HANDLE_REFS.adopt(Thread) else {
+                        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+                    };
+                    *(ThreadInformation as *mut PVOID) = (*(Thread.as_ptr() as *mut _ETHREAD)).Win32StartAddress;
 
-                    ObDereferenceObject(Thread as PVOID);
+                    drop(Thread);
                 }
             }
         }
@@ -2411,11 +2427,15 @@ pub unsafe extern "system" fn NtQueryInformationThread(
                     core::ptr::null_mut(),
                 );
                 if Status >= 0 {
-                    if let Err(s) = probe_write_user::<ULONG>(ThreadInformation as PULONG, (*(Thread as *mut _ETHREAD)).__bindgen_anon_7.__bindgen_anon_1.BreakOnTermination(), InfoMode) {
+                    // SAFETY: the successful handle lookup transferred one reference.
+                    let Some(Thread) = crate::HANDLE_REFS.adopt(Thread) else {
+                        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+                    };
+                    if let Err(s) = probe_write_user::<ULONG>(ThreadInformation as PULONG, (*(Thread.as_ptr() as *mut _ETHREAD)).__bindgen_anon_7.__bindgen_anon_1.BreakOnTermination(), InfoMode) {
                         return s;
                     }
 
-                    ObDereferenceObject(Thread as PVOID);
+                    drop(Thread);
                 }
             }
         }

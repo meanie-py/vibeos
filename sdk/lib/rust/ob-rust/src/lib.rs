@@ -40,3 +40,9 @@ fn unicode_parts(name: ntkrnl_sys::ddk::UNICODE_STRING) -> kernel_safety::Unicod
         maximum_length: name.MaximumLength,
     }
 }
+
+// One ordinary Object Manager pointer reference per successful handle lookup.
+pub(crate) const HANDLE_REFS: kernel_safety::ObjectReferences = kernel_safety::ObjectReferences {
+    reference: ntkrnl_sys::ob::ObReferenceObject,
+    dereference: ntkrnl_sys::ob::ObDereferenceObject,
+};

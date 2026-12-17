@@ -150,26 +150,34 @@ tools/codegen obref-codemod --write --only NtClearEvent sdk/lib/rust/ex-rust/src
 ```
 
 Before writing, bind `crate::HANDLE_REFS` to the ordinary reference and
-dereference functions as in `ex-rust/src/lib.rs`. The tool recognizes
-a single output slot, an immediately following success arm and one
-unconditional ordinary release. It shadows the slot with an `ObRef` in
-that arm. A direct failed copy can return its status while the guard
-still owns the reference. A normal exit consumes the guard at the old
-release point, preserving the order relative to waits and output writes.
-Success with a null output returns `STATUS_UNSUCCESSFUL`.
+dereference functions as in `ex-rust/src/lib.rs`. The tool shadows the
+output slot with an `ObRef` inside a success arm or after a top-level
+lookup failure check that returns immediately. It consumes the guard at
+the original release point, including cleanup just before a plain status
+return. This preserves the order relative to unlocks and output writes.
+A failed copy can return directly, even inside an optional output check.
+The guard releases the reference on that exit.
+
+Two adjacent lookups can be converted together when failure of the second
+releases the first and returns. Each successful lookup owns a separate
+count even when both handles resolve to the same address. Success with a
+null output returns `STATUS_UNSUCCESSFUL` and drops any earlier guard.
+Check that this defensive return cannot bypass other required cleanup.
 
 The tool only sees syntax. Inspect the actual handle type, callback pair,
 raw aliases, call contracts, other resources held on early exits and
 whether a release is legal there. Reject any arm with an ownership
 transfer or a deferred user of the reference. Macro arguments are opaque
 except for simple field addresses through core pointer macros. Hand
-review is still necessary for indirect operations. Tagged and batched
-releases, conditional cleanup and callbacks require separate rules.
+review is still necessary for indirect operations. Leave mixed borrowed
+and owned slots, tagged or batched releases and shared cleanup paths for
+separate review.
 
 The first pass covered 41 lookups, including 11 direct copy-error returns
-in the process and thread queries. Those counts describe source paths.
+in the process and thread queries. The second covered 31 lookups in
+25 entry points, including four pairs. Those counts describe source paths.
 The test fixture builds the generated code against `kernel-safety` and
-checks the number and timing of releases for four modeled outcomes.
+checks the number and timing of releases for 16 modeled outcomes.
 It does not establish which failures can occur on a running kernel.
 
 ### Project-wide triage

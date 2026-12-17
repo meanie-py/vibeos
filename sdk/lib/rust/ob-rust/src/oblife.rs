@@ -1136,9 +1136,13 @@ pub unsafe extern "system" fn NtMakeTemporaryObject(ObjectHandle: HANDLE) -> NTS
     if Status != STATUS_SUCCESS {
         return Status;
     }
+    // SAFETY: the successful handle lookup transferred one reference.
+    let Some(ObjectBody) = crate::HANDLE_REFS.adopt(ObjectBody) else {
+        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+    };
 
-    ObpSetPermanentObject(ObjectBody, 0u8);
-    ObDereferenceObject(ObjectBody);
+    ObpSetPermanentObject(ObjectBody.as_ptr(), 0u8);
+    drop(ObjectBody);
     STATUS_SUCCESS
 }
 
@@ -1168,6 +1172,10 @@ pub unsafe extern "system" fn NtCompareObjects(
     if status != STATUS_SUCCESS {
         return status;
     }
+    // SAFETY: the successful handle lookup transferred one reference.
+    let Some(first) = crate::HANDLE_REFS.adopt(first) else {
+        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+    };
     let status = ObReferenceObjectByHandle(
         opaque_ptr(SecondObjectHandle),
         0,
@@ -1177,13 +1185,17 @@ pub unsafe extern "system" fn NtCompareObjects(
         core::ptr::null_mut(),
     );
     if status != STATUS_SUCCESS {
-        ObDereferenceObject(first);
+        drop(first);
         return status;
     }
+    // SAFETY: the successful handle lookup transferred one reference.
+    let Some(second) = crate::HANDLE_REFS.adopt(second) else {
+        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+    };
 
-    let same = first == second;
-    ObDereferenceObject(second);
-    ObDereferenceObject(first);
+    let same = first.as_ptr() == second.as_ptr();
+    drop(second);
+    drop(first);
     if same { STATUS_SUCCESS } else { STATUS_NOT_SAME_OBJECT }
 }
 
@@ -1208,9 +1220,13 @@ pub unsafe extern "system" fn NtMakePermanentObject(ObjectHandle: HANDLE) -> NTS
     if Status != STATUS_SUCCESS {
         return Status;
     }
+    // SAFETY: the successful handle lookup transferred one reference.
+    let Some(ObjectBody) = crate::HANDLE_REFS.adopt(ObjectBody) else {
+        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+    };
 
-    ObpSetPermanentObject(ObjectBody, 1u8);
-    ObDereferenceObject(ObjectBody);
+    ObpSetPermanentObject(ObjectBody.as_ptr(), 1u8);
+    drop(ObjectBody);
     STATUS_SUCCESS
 }
 
@@ -1503,15 +1519,19 @@ pub unsafe extern "system" fn NtSetInformationObject(
                     core::ptr::null_mut(),
                 );
                 if NT_SUCCESS(Status) {
+                    // SAFETY: the successful handle lookup transferred one reference.
+                    let Some(Directory) = crate::HANDLE_REFS.adopt(Directory) else {
+                        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+                    };
                     let mut LookupContext: OBP_LOOKUP_CONTEXT = core::mem::zeroed();
                     ObpInitializeLookupContext(core::ptr::addr_of_mut!(LookupContext));
 
-                    ObpAcquireDirectoryLockExclusive(Directory, core::ptr::addr_of_mut!(LookupContext));
-                    (*Directory).SessionId = PsGetCurrentProcessSessionId();
-                    ObpReleaseDirectoryLock(Directory, core::ptr::addr_of_mut!(LookupContext));
+                    ObpAcquireDirectoryLockExclusive(Directory.as_ptr(), core::ptr::addr_of_mut!(LookupContext));
+                    (*Directory.as_ptr()).SessionId = PsGetCurrentProcessSessionId();
+                    ObpReleaseDirectoryLock(Directory.as_ptr(), core::ptr::addr_of_mut!(LookupContext));
 
                     ObpReleaseLookupContext(core::ptr::addr_of_mut!(LookupContext));
-                    ObDereferenceObject(Directory as PVOID);
+                    drop(Directory);
                 }
             }
         }

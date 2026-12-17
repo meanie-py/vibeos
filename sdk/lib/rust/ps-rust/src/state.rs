@@ -192,8 +192,12 @@ pub unsafe extern "system" fn NtAlertResumeThread(
     );
 
     if status >= 0 {
-        previous_state = KeAlertResumeThread(core::ptr::addr_of_mut!((*thread).Tcb) as PKTHREAD);
-        ObDereferenceObject(thread as PVOID);
+        // SAFETY: the successful handle lookup transferred one reference.
+        let Some(thread) = crate::HANDLE_REFS.adopt(thread) else {
+            return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+        };
+        previous_state = KeAlertResumeThread(core::ptr::addr_of_mut!((*thread.as_ptr()).Tcb) as PKTHREAD);
+        drop(thread);
 
         if !suspend_count.is_null() {
             if let Err(s) = probe_write_user(suspend_count, previous_state, previous_mode) {
@@ -234,8 +238,12 @@ pub unsafe extern "system" fn NtResumeThread(
     if status < 0 {
         return status;
     }
+    // SAFETY: the successful handle lookup transferred one reference.
+    let Some(thread) = crate::HANDLE_REFS.adopt(thread) else {
+        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+    };
 
-    status = PsResumeThread(thread, &mut prev);
+    status = PsResumeThread(thread.as_ptr(), &mut prev);
 
     if !suspend_count.is_null() {
         if let Err(s) = probe_write_user(suspend_count, prev, previous_mode) {
@@ -243,7 +251,7 @@ pub unsafe extern "system" fn NtResumeThread(
         }
     }
 
-    ObDereferenceObject(thread as PVOID);
+    drop(thread);
     status
 }
 
@@ -276,9 +284,13 @@ pub unsafe extern "system" fn NtSuspendThread(
     if status < 0 {
         return status;
     }
+    // SAFETY: the successful handle lookup transferred one reference.
+    let Some(thread) = crate::HANDLE_REFS.adopt(thread) else {
+        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+    };
 
-    status = PsSuspendThread(thread, &mut prev);
-    ObDereferenceObject(thread as PVOID);
+    status = PsSuspendThread(thread.as_ptr(), &mut prev);
+    drop(thread);
 
     if status < 0 {
         return status;
@@ -386,10 +398,14 @@ pub unsafe extern "system" fn NtQueueApcThreadEx(
     if status < 0 {
         return status;
     }
+    // SAFETY: the successful handle lookup transferred one reference.
+    let Some(thread) = crate::HANDLE_REFS.adopt(thread) else {
+        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+    };
 
-    if (*thread).__bindgen_anon_7.__bindgen_anon_1.SystemThread() != 0 {
+    if (*thread.as_ptr()).__bindgen_anon_7.__bindgen_anon_1.SystemThread() != 0 {
         status = STATUS_INVALID_HANDLE;
-        ObDereferenceObject(thread as PVOID);
+        drop(thread);
         return status;
     }
 
@@ -401,13 +417,13 @@ pub unsafe extern "system" fn NtQueueApcThreadEx(
 
     if apc.is_null() {
         status = STATUS_NO_MEMORY;
-        ObDereferenceObject(thread as PVOID);
+        drop(thread);
         return status;
     }
 
     KeInitializeApc(
         apc as PKAPC,
-        core::ptr::addr_of_mut!((*thread).Tcb) as PKTHREAD,
+        core::ptr::addr_of_mut!((*thread.as_ptr()).Tcb) as PKTHREAD,
         _KAPC_ENVIRONMENT_OriginalApcEnvironment,
         Some(PspQueueApcSpecialApc),
         None,
@@ -427,7 +443,7 @@ pub unsafe extern "system" fn NtQueueApcThreadEx(
         status = STATUS_UNSUCCESSFUL;
     }
 
-    ObDereferenceObject(thread as PVOID);
+    drop(thread);
     status
 }
 
