@@ -1,3 +1,5 @@
+use kernel_safety::DpcRundown;
+use ntkrnl_sys::token::{with_token, Dispatch, Passive as PassiveLevel, RunToken};
 use ntkrnl_sys::globals::*;
 use ntkrnl_sys::base::*;
 use ntkrnl_sys::constants::*;
@@ -31,12 +33,10 @@ use ntkrnl_sys::ddk::{
     KeInitializeDpc,
     KeInsertQueueDpc,
     KeRemoveQueueDpc,
-    KeFlushQueuedDpcs,
+    KeDelayExecutionThread,
     KeInitializeEvent,
     KeSetEvent,
     KeInitializeMutex,
-    KeReleaseMutex,
-    KeWaitForSingleObject,
     KeSetPriorityThread,
     PsGetCurrentThread,
     PsCreateSystemThread,
@@ -211,6 +211,7 @@ pub unsafe extern "system" fn IoDisconnectInterrupt(InterruptObject: PKINTERRUPT
 }
 
 unsafe fn IopConnectInterruptExFullySpecific(
+    token: RunToken<'_, PassiveLevel>,
     Parameters: PIO_CONNECT_INTERRUPT_PARAMETERS,
 ) -> NTSTATUS {
     // Irql == PASSIVE_LEVEL is Windows 8's passive-level line interrupt: KMDF asks for it this
@@ -236,7 +237,7 @@ unsafe fn IopConnectInterruptExFullySpecific(
             f.InterruptMode,
             f.ShareVector != 0,
         );
-        return match IopConnectPassive([source].into_iter(), None, f.ServiceRoutine, f.ServiceContext, f.FloatingSave) {
+        return match IopConnectPassive(token, [source].into_iter(), None, f.ServiceRoutine, f.ServiceContext, f.FloatingSave) {
             Ok(passive) => {
                 *f.InterruptObject = (*(*passive).trampolines).interrupt;
                 STATUS_SUCCESS
@@ -494,6 +495,7 @@ struct Passive {
     lock: KMUTEX,
     wake: KEVENT,
     dpc: KDPC,
+    deliveries: DpcRundown,
     /// The worker's ETHREAD, referenced, so disconnecting can wait for it to exit.
     thread: PVOID,
     stop: AtomicBool,
@@ -531,12 +533,22 @@ unsafe extern "system" fn IopPassiveInterruptService(_Interrupt: PKINTERRUPT, Co
         HalDisableSystemInterrupt(vector, irql);
     }
     (*t).pending.store(true, Ordering::Release);
-    KeInsertQueueDpc(&mut (*p).dpc, core::ptr::null_mut(), core::ptr::null_mut());
+    // Reserve before publication. A coalesced interrupt rolls back its
+    // reservation, while the existing DPC still owns its delivery.
+    (*p).deliveries.queue(|| {
+        KeInsertQueueDpc(&raw mut (*p).dpc, core::ptr::null_mut(), core::ptr::null_mut()) != 0
+    });
     1
 }
 
 unsafe extern "system" fn IopPassiveDpc(_Dpc: *mut KDPC, Context: PVOID, _A: PVOID, _B: PVOID) {
-    KeSetEvent(&mut (*(Context as *mut Passive)).wake, 0, 0);
+    let p = Context as *mut Passive;
+    // One reservation for this non-threaded DPC. No context use after run.
+    with_token::<Dispatch, _>(|_token| {
+        (*p).deliveries.run(|| {
+            KeSetEvent(&raw mut (*p).wake, 0, 0);
+        });
+    });
 }
 
 /// LOW_REALTIME_PRIORITY, as Windows runs its passive-level interrupt threads: above
@@ -544,11 +556,16 @@ unsafe extern "system" fn IopPassiveDpc(_Dpc: *mut KDPC, Context: PVOID, _A: PVO
 const PASSIVE_INTERRUPT_PRIORITY: i32 = 16;
 
 unsafe extern "system" fn IopPassiveWorker(Context: PVOID) {
+    with_token::<ntkrnl_sys::token::Passive, _>(|token| passive_worker(token, Context));
+}
+
+unsafe fn passive_worker(token: RunToken<'_, PassiveLevel>, Context: PVOID) {
+    let mut waits = token.into_waits();
     let p = Context as *mut Passive;
     // An ETHREAD begins with its KTHREAD (Tcb); KeGetCurrentThread is inline-only on amd64.
     KeSetPriorityThread(PsGetCurrentThread().cast(), PASSIVE_INTERRUPT_PRIORITY as _);
     loop {
-        KeWaitForSingleObject(&mut (*p).wake as *mut KEVENT as PVOID, 0, 0, 0, core::ptr::null_mut());
+        waits.step(|token| token.wait_event(&raw mut (*p).wake, |_| ()));
         if (*p).stop.load(Ordering::Acquire) {
             break;
         }
@@ -563,17 +580,20 @@ unsafe extern "system" fn IopPassiveWorker(Context: PVOID) {
                     continue;
                 }
                 again = true;
-                KeWaitForSingleObject(&mut (*p).lock as *mut KMUTEX as PVOID, 0, 0, 0, core::ptr::null_mut());
-                match ((*t).routine, (*t).line_routine) {
-                    (Some(routine), _) => {
-                        routine((*t).interrupt, (*t).context, (*t).message_id);
-                    }
-                    (None, Some(routine)) => {
-                        routine((*t).interrupt, (*t).context);
-                    }
-                    (None, None) => {}
-                }
-                KeReleaseMutex(&mut (*p).lock, 0);
+                waits.step(|token| {
+                    // The connection owns this KMUTEX until the worker is joined.
+                    token.with_mutant(&raw mut (*p).lock, |_, _| {
+                        match ((*t).routine, (*t).line_routine) {
+                            (Some(routine), _) => {
+                                routine((*t).interrupt, (*t).context, (*t).message_id);
+                            }
+                            (None, Some(routine)) => {
+                                routine((*t).interrupt, (*t).context);
+                            }
+                            (None, None) => {}
+                        }
+                    })
+                });
                 if let Some((vector, irql, mode)) = (*p).line {
                     HalEnableSystemInterrupt(vector, irql, mode);
                 }
@@ -596,12 +616,15 @@ pub unsafe extern "system" fn IopSynchronizePassiveInterrupt(
     let Some(p) = passive_of(Interrupt) else {
         return NOT_PASSIVE;
     };
-    KeWaitForSingleObject(&mut (*p).lock as *mut KMUTEX as PVOID, 0, 0, 0, core::ptr::null_mut());
-    let result = match Routine {
-        Some(routine) => routine(Context),
-        None => 0,
-    };
-    KeReleaseMutex(&mut (*p).lock, 0);
+    let result = with_token::<ntkrnl_sys::token::Passive, _>(|token| {
+        // The connection owns this KMUTEX until the worker is joined.
+        token.with_mutant(&raw mut (*p).lock, |_, _| {
+            match Routine {
+                Some(routine) => routine(Context),
+                None => 0,
+            }
+        })
+    });
     result as ULONG
 }
 
@@ -610,22 +633,40 @@ const NOT_PASSIVE: ULONG = u32::MAX;
 
 /// Undo a passive connection: the worker first, so it can unmask no line after the
 /// line is disconnected; then the interrupts; then any DPC they queued meanwhile.
-unsafe fn IopDisconnectPassive(p: *mut Passive) {
+unsafe fn IopDisconnectPassive(token: RunToken<'_, PassiveLevel>, p: *mut Passive) {
     if !(*p).thread.is_null() {
         (*p).stop.store(true, Ordering::Release);
-        KeSetEvent(&mut (*p).wake, 0, 0);
-        KeWaitForSingleObject((*p).thread, 0, 0, 0, core::ptr::null_mut());
-        ObfDereferenceObject((*p).thread);
+        KeSetEvent(&raw mut (*p).wake, 0, 0);
+        return ntkrnl_sys::token::wait_for(
+            token, (*p).thread, 0, 0, 0, core::ptr::null_mut(), |resumed, status| {
+                assert!(status == STATUS_SUCCESS);
+                ObfDereferenceObject((*p).thread);
+                retire_passive(resumed, p);
+            },
+        );
     }
+    retire_passive(token, p);
+}
+
+unsafe fn retire_passive(_token: RunToken<'_, PassiveLevel>, p: *mut Passive) {
     for id in 0..(*p).count {
         let object = (*(*p).trampolines.add(id)).interrupt;
         if !object.is_null() {
             IoDisconnectInterrupt(object);
         }
     }
-    KeRemoveQueueDpc(&mut (*p).dpc);
-    KeFlushQueuedDpcs();
-    ExFreePoolWithTag((*p).block as PVOID, TAG_IO_MESSAGE);
+    // The worker is joined and all interrupt sources disconnected. Removing
+    // a queued DPC cannot join an earlier invocation on another processor.
+    // KeFlushQueuedDpcs checks queue depths, which exclude running DPCs.
+    DpcRundown::retire(
+        &raw const (*p).deliveries,
+        || KeRemoveQueueDpc(&raw mut (*p).dpc) != 0,
+        || {
+            let mut interval = ntkrnl_sys::ddk::_LARGE_INTEGER { QuadPart: -10_000 };
+            KeDelayExecutionThread(0, 0, &raw mut interval);
+        },
+        || ExFreePoolWithTag((*p).block as PVOID, TAG_IO_MESSAGE),
+    );
 }
 
 /// One interrupt a passive connection takes: (vector, IRQL, affinity, mode, shared).
@@ -650,6 +691,7 @@ impl<I: Iterator> Iterator for Counted<I> {
 impl<I: Iterator> ExactSizeIterator for Counted<I> {}
 
 unsafe fn IopConnectPassive(
+    token: RunToken<'_, PassiveLevel>,
     sources: impl ExactSizeIterator<Item = PassiveSource> + Clone,
     message_routine: PKMESSAGE_SERVICE_ROUTINE,
     line_routine: PKSERVICE_ROUTINE,
@@ -670,8 +712,9 @@ unsafe fn IopConnectPassive(
         (*p).line = sources.clone().next().map(|(vector, irql, _, mode, _)| (vector, irql, mode));
     }
     KeInitializeMutex(&mut (*p).lock, 0);
-    KeInitializeEvent(&mut (*p).wake, _EVENT_TYPE_SynchronizationEvent, 0);
-    KeInitializeDpc(&mut (*p).dpc, Some(IopPassiveDpc), p as PVOID);
+    KeInitializeEvent(&raw mut (*p).wake, _EVENT_TYPE_SynchronizationEvent, 0);
+    (&raw mut (*p).deliveries).write(DpcRundown::new());
+    KeInitializeDpc(&raw mut (*p).dpc, Some(IopPassiveDpc), p as PVOID);
     for id in 0..count {
         let t = (*p).trampolines.add(id);
         (*t).routine = message_routine;
@@ -698,14 +741,22 @@ unsafe fn IopConnectPassive(
         return Err(status);
     }
     let status = ObReferenceObjectByHandle(handle, 0, core::ptr::null_mut(), 0, &mut (*p).thread, core::ptr::null_mut());
-    ZwClose(handle);
     if status < 0 {
-        // Unreachable with a handle just made; but without the object the worker
-        // could not be waited for, so it is told to stop and left to exit.
+        // No interrupt has been connected. Keep the creation handle until
+        // the worker has stopped using the allocation, even on this path.
         (*p).stop.store(true, Ordering::Release);
-        KeSetEvent(&mut (*p).wake, 0, 0);
+        KeSetEvent(&raw mut (*p).wake, 0, 0);
+        let joined = ntkrnl_sys::ddk::ZwWaitForSingleObject(handle, 0, core::ptr::null_mut());
+        ZwClose(handle);
+        if joined == STATUS_SUCCESS {
+            ExFreePoolWithTag(block.cast(), TAG_IO_MESSAGE);
+        } else {
+            // Without a confirmed join the worker may still access the block.
+            return Err(joined);
+        }
         return Err(status);
     }
+    ZwClose(handle);
 
     for (id, (vector, irql, affinity, mode, shared)) in sources.enumerate() {
         let t = (*p).trampolines.add(id);
@@ -723,14 +774,17 @@ unsafe fn IopConnectPassive(
             floating_save,
         );
         if status < 0 {
-            IopDisconnectPassive(p);
+            IopDisconnectPassive(token, p);
             return Err(status);
         }
     }
     Ok(p)
 }
 
-unsafe fn IopConnectInterruptExPassive(Parameters: PIO_CONNECT_INTERRUPT_PARAMETERS) -> NTSTATUS {
+unsafe fn IopConnectInterruptExPassive(
+    token: RunToken<'_, PassiveLevel>,
+    Parameters: PIO_CONNECT_INTERRUPT_PARAMETERS,
+) -> NTSTATUS {
     let p = &mut (*Parameters).__bindgen_anon_1.MessageBased;
     if !p.SpinLock.is_null() || p.SynchronizeIrql != 0 {
         return STATUS_INVALID_PARAMETER;
@@ -750,7 +804,7 @@ unsafe fn IopConnectInterruptExPassive(Parameters: PIO_CONNECT_INTERRUPT_PARAMET
             if line.Flags & CM_RESOURCE_INTERRUPT_LATCHED != 0 { LATCHED } else { LEVEL_SENSITIVE },
             line.ShareDisposition == CM_RESOURCE_SHARE_SHARED,
         );
-        return match IopConnectPassive([source].into_iter(), None, p.FallBackServiceRoutine, p.ServiceContext, p.FloatingSave) {
+        return match IopConnectPassive(token, [source].into_iter(), None, p.FallBackServiceRoutine, p.ServiceContext, p.FloatingSave) {
             Ok(passive) => {
                 *p.ConnectionContext.InterruptObject = (*(*passive).trampolines).interrupt;
                 (*Parameters).Version = CONNECT_LINE_BASED;
@@ -765,7 +819,7 @@ unsafe fn IopConnectInterruptExPassive(Parameters: PIO_CONNECT_INTERRUPT_PARAMET
 
     let sources = assigned_messages(p.PhysicalDeviceObject).map(|(vector, irql, affinity)| (vector, irql, affinity, LATCHED, false));
     let sources = Counted(sources, count);
-    let passive = match IopConnectPassive(sources.clone(), p.MessageServiceRoutine, None, p.ServiceContext, p.FloatingSave) {
+    let passive = match IopConnectPassive(token, sources.clone(), p.MessageServiceRoutine, None, p.ServiceContext, p.FloatingSave) {
         Ok(passive) => passive,
         Err(status) => return status,
     };
@@ -794,9 +848,9 @@ unsafe fn IopConnectInterruptExPassive(Parameters: PIO_CONNECT_INTERRUPT_PARAMET
 pub unsafe extern "system" fn IoConnectInterruptEx(
     Parameters: PIO_CONNECT_INTERRUPT_PARAMETERS,
 ) -> NTSTATUS {
-    match (*Parameters).Version {
+    with_token::<ntkrnl_sys::token::Passive, _>(|token| match (*Parameters).Version {
         CONNECT_FULLY_SPECIFIED | CONNECT_FULLY_SPECIFIED_GROUP => {
-            IopConnectInterruptExFullySpecific(Parameters)
+            IopConnectInterruptExFullySpecific(token, Parameters)
         }
         CONNECT_LINE_BASED => {
             let p = &(*Parameters).__bindgen_anon_1.LineBased;
@@ -811,21 +865,21 @@ pub unsafe extern "system" fn IoConnectInterruptEx(
             )
         }
         CONNECT_MESSAGE_BASED => IopConnectInterruptExMessageBased(Parameters),
-        CONNECT_MESSAGE_BASED_PASSIVE => IopConnectInterruptExPassive(Parameters),
+        CONNECT_MESSAGE_BASED_PASSIVE => IopConnectInterruptExPassive(token, Parameters),
         _ => STATUS_NOT_SUPPORTED,
-    }
+    })
 }
 
 #[no_mangle]
 pub unsafe extern "system" fn IoDisconnectInterruptEx(
     Parameters: PIO_DISCONNECT_INTERRUPT_PARAMETERS,
 ) {
-    match (*Parameters).Version {
+    with_token::<ntkrnl_sys::token::Passive, _>(|token| match (*Parameters).Version {
         CONNECT_MESSAGE_BASED | CONNECT_MESSAGE_BASED_PASSIVE => {
             let table = (*Parameters).ConnectionContext.InterruptMessageTable;
             if table.is_null() {
             } else if let Some(passive) = passive_of((*table).MessageInfo[0].InterruptObject) {
-                IopDisconnectPassive(passive);
+                IopDisconnectPassive(token, passive);
             } else {
                 IopDisconnectMessages(table);
             }
@@ -834,12 +888,12 @@ pub unsafe extern "system" fn IoDisconnectInterruptEx(
             let object = (*Parameters).ConnectionContext.InterruptObject;
             if let Some(passive) = passive_of(object) {
                 // A passive connection that fell back to the line.
-                IopDisconnectPassive(passive);
+                IopDisconnectPassive(token, passive);
             } else if !object.is_null() {
                 IoDisconnectInterrupt(object);
             }
         }
-    }
+    })
 }
 
 

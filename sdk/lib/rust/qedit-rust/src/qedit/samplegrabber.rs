@@ -9,7 +9,7 @@ use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
-static mut filter_ops: strmbase_filter_ops = unsafe {
+static mut filter_ops: strmbase_filter_ops =
     strmbase_filter_ops {
         filter_get_pin: Some(
             sample_grabber_get_pin
@@ -34,10 +34,9 @@ static mut filter_ops: strmbase_filter_ops = unsafe {
         filter_stop_stream: None,
         filter_cleanup_stream: None,
         filter_wait_state: None,
-    }
-};
+    };
 
-static mut sink_ops: strmbase_sink_ops = unsafe {
+static mut sink_ops: strmbase_sink_ops =
     strmbase_sink_ops {
         base: strmbase_pin_ops {
             pin_query_accept: Some(
@@ -68,10 +67,9 @@ static mut sink_ops: strmbase_sink_ops = unsafe {
         sink_begin_flush: None,
         sink_end_flush: None,
         sink_new_segment: None,
-    }
-};
+    };
 
-static mut source_ops: strmbase_source_ops = unsafe {
+static mut source_ops: strmbase_source_ops =
     strmbase_source_ops {
         base: strmbase_pin_ops {
             pin_query_accept: Some(
@@ -103,8 +101,7 @@ static mut source_ops: strmbase_source_ops = unsafe {
             sample_grabber_source_DecideAllocator,
         ),
         source_disconnect: None,
-    }
-};
+    };
 
 // #define COBJMACROS (no Rust equivalent; COM method calls are written out directly)
 // WINE_DEFAULT_DEBUG_CHANNEL(quartz);

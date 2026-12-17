@@ -379,7 +379,7 @@ unsafe extern "system" fn HubReadAlternateSettingFilter(Child: *mut HubChild, Ke
         return;
     }
 
-    (*Filter).Count = Size / (core::mem::size_of_val(&(*Filter).Entries[0]) as ULONG);
+    (*Filter).Count = Size / (core::mem::size_of::<HubAltSettingFilter__bindgen_ty_1>() as ULONG);
 }
 unsafe extern "system" fn HubQueryDeviceErrata(Child: *mut HubChild, Ids: *const HubIdStrings) -> NTSTATUS {
     let mut NameBuffer: [WCHAR; 32] = [0u16; 32];

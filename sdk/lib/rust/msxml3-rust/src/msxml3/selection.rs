@@ -11,17 +11,16 @@ use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
-static mut selection_enumvariant: enumvariant_funcs = unsafe {
+static mut selection_enumvariant: enumvariant_funcs =
     enumvariant_funcs {
         get_item: Some(
             selection_get_item
                 as unsafe extern "C" fn(*mut IUnknown, LONG, *mut VARIANT) -> HRESULT,
         ),
         next: Some(selection_next as unsafe extern "C" fn(*mut IUnknown) -> HRESULT),
-    }
-};
+    };
 
-static mut domselection_dispex_vtbl: dispex_static_data_vtbl_t = unsafe {
+static mut domselection_dispex_vtbl: dispex_static_data_vtbl_t =
     dispex_static_data_vtbl_t {
         get_dispid: Some(
             domselection_get_dispid
@@ -39,19 +38,17 @@ static mut domselection_dispex_vtbl: dispex_static_data_vtbl_t = unsafe {
                     *mut EXCEPINFO,
                 ) -> HRESULT,
         ),
-    }
-};
+    };
 
 static mut domselection_iface_tids: [tid_t; 2] = [IXMLDOMSelection_tid, NULL_tid];
 
-static mut domselection_dispex: dispex_static_data_t = unsafe {
+static mut domselection_dispex: dispex_static_data_t =
     dispex_static_data_t {
         vtbl: &raw const domselection_dispex_vtbl,
         disp_tid: IXMLDOMSelection_tid,
         data: ::core::ptr::null::<dispex_data_t>() as *mut dispex_data_t,
         iface_tids: &raw const domselection_iface_tids as *const tid_t,
-    }
-};
+    };
 
 // WINE_DEFAULT_DEBUG_CHANNEL(msxml): debug-channel macro, no Rust declaration emitted.
 

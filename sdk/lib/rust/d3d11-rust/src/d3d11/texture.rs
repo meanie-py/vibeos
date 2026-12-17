@@ -5,29 +5,26 @@ use core::ffi::c_void;
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
 
-static mut d3d_texture1d_wined3d_parent_ops: wined3d_parent_ops = unsafe {
+static mut d3d_texture1d_wined3d_parent_ops: wined3d_parent_ops =
     wined3d_parent_ops {
         wined3d_object_destroyed: Some(
             d3d_texture1d_wined3d_object_released,
         ),
-    }
-};
+    };
 
-static mut d3d_texture2d_wined3d_parent_ops: wined3d_parent_ops = unsafe {
+static mut d3d_texture2d_wined3d_parent_ops: wined3d_parent_ops =
     wined3d_parent_ops {
         wined3d_object_destroyed: Some(
             d3d_texture2d_wined3d_object_released,
         ),
-    }
-};
+    };
 
-static mut d3d_texture3d_wined3d_parent_ops: wined3d_parent_ops = unsafe {
+static mut d3d_texture3d_wined3d_parent_ops: wined3d_parent_ops =
     wined3d_parent_ops {
         wined3d_object_destroyed: Some(
             d3d_texture3d_wined3d_object_released,
         ),
-    }
-};
+    };
 unsafe extern "C" fn impl_from_ID3D11Texture1D(iface: *mut ID3D11Texture1D) -> *mut d3d_texture1d {
     (iface as *mut u8).wrapping_sub(core::mem::offset_of!(d3d_texture1d, ID3D11Texture1D_iface)) as *mut d3d_texture1d
 }

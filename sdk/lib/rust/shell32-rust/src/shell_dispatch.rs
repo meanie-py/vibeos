@@ -1078,7 +1078,6 @@ extern "system" {
     fn VariantInit(value: *mut VARIANT);
     fn VariantClear(value: *mut VARIANT) -> HRESULT;
     fn SHBrowseForFolderW(info: *mut BROWSEINFOW) -> LPITEMIDLIST;
-    fn CFolder_CreateFromPidl(pidl: LPCITEMIDLIST, riid: REFIID, out: *mut *mut c_void) -> HRESULT;
     fn ExitWindowsDialog(hwnd: HWND);
     fn SHGetRestriction(subkey: LPCWSTR, subname: LPCWSTR, value: LPCWSTR) -> DWORD;
     fn lstrcmpiW(left: LPCWSTR, right: LPCWSTR) -> INT;
@@ -1102,7 +1101,8 @@ extern "system" {
 #[inline] unsafe fn V_BOOL(value: *const VARIANT) -> VARIANT_BOOL { (*value).n1.n2.n3.boolVal }
 #[inline] unsafe fn V_BSTR(value: *const VARIANT) -> BSTR { (*value).n1.n2.n3.bstrVal }
 
-unsafe fn VariantToIdlist(value: *const VARIANT, idlist: *mut LPITEMIDLIST) -> HRESULT {
+/// Shared with CFolder through `shell32::prop` (upstream a5f51269c88 moved it to prop.cpp).
+pub unsafe fn VariantToIdlist(value: *const VARIANT, idlist: *mut LPITEMIDLIST) -> HRESULT {
     if V_VT(value) == VT_I4 {
         SHGetSpecialFolderLocation(core::ptr::null_mut(), V_I4(value), idlist)
     } else if V_VT(value) == VT_BSTR {
@@ -1259,7 +1259,9 @@ pub unsafe fn CShellDispatch_NameSpace_body(this: *mut CShellDispatch, mut vDir:
         return S_FALSE;
     }
 
-    CFolder_CreateFromPidl(idlist.as_ptr(), &IID_Folder, ppsdf.cast())
+    // upstream a5f51269c88: `CFolder::CreateInstance(idlist, this, ...)` -- the folder's
+    // Application is this object. IShellDispatch4_iface is first, so `this` is its IDispatch.
+    crate::shell32::CFolder::CFolder_CreateInstance(idlist.as_ptr().cast(), this.cast(), core::ptr::addr_of!(IID_Folder).cast(), ppsdf.cast())
 }
 
 pub unsafe fn is_optional_argument_body(arg: *const VARIANT) -> BOOL {
@@ -1296,7 +1298,8 @@ pub unsafe fn CShellDispatch_BrowseForFolder_body(this: *mut CShellDispatch, Hwn
     }
     let selection_needs_free = true;
 
-    let result = CFolder_CreateFromPidl(selection_raw, &IID_Folder, ppsdf.cast());
+    // upstream a5f51269c88: the folder's Application is this object, as in NameSpace.
+    let result = crate::shell32::CFolder::CFolder_CreateInstance(selection_raw.cast(), this.cast(), core::ptr::addr_of!(IID_Folder).cast(), ppsdf.cast());
 
     // Emulate RAII destruction order (selection first, then idlist)
     if selection_needs_free {

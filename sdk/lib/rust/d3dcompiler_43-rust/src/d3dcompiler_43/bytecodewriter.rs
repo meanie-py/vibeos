@@ -12,7 +12,7 @@ pub struct C2RustUnnamed_18 {
     pub backend: *const bytecode_backend,
 }
 
-static mut vs_1_x_handlers: [instr_handler_table; 27] = unsafe {
+static mut vs_1_x_handlers: [instr_handler_table; 27] =
     [
         instr_handler_table {
             opcode: BWRITERSIO_ADD as ::core::ffi::c_int as uint32_t,
@@ -304,10 +304,9 @@ static mut vs_1_x_handlers: [instr_handler_table; 27] = unsafe {
             opcode: BWRITERSIO_END as ::core::ffi::c_int as uint32_t,
             func: None,
         },
-    ]
-};
+    ];
 
-static mut vs_1_x_backend: bytecode_backend = unsafe {
+static mut vs_1_x_backend: bytecode_backend =
     bytecode_backend {
         header: Some(
             vs_1_x_header
@@ -352,10 +351,9 @@ static mut vs_1_x_backend: bytecode_backend = unsafe {
                 ) -> (),
         ),
         instructions: &raw const vs_1_x_handlers as *const instr_handler_table,
-    }
-};
+    };
 
-static mut ps_1_0123_handlers: [instr_handler_table; 26] = unsafe {
+static mut ps_1_0123_handlers: [instr_handler_table; 26] =
     [
         instr_handler_table {
             opcode: BWRITERSIO_ADD as ::core::ffi::c_int as uint32_t,
@@ -636,10 +634,9 @@ static mut ps_1_0123_handlers: [instr_handler_table; 26] = unsafe {
             opcode: BWRITERSIO_END as ::core::ffi::c_int as uint32_t,
             func: None,
         },
-    ]
-};
+    ];
 
-static mut ps_1_0123_backend: bytecode_backend = unsafe {
+static mut ps_1_0123_backend: bytecode_backend =
     bytecode_backend {
         header: Some(
             ps_1_x_header
@@ -684,10 +681,9 @@ static mut ps_1_0123_backend: bytecode_backend = unsafe {
                 ) -> (),
         ),
         instructions: &raw const ps_1_0123_handlers as *const instr_handler_table,
-    }
-};
+    };
 
-static mut ps_1_4_handlers: [instr_handler_table; 17] = unsafe {
+static mut ps_1_4_handlers: [instr_handler_table; 17] =
     [
         instr_handler_table {
             opcode: BWRITERSIO_ADD as ::core::ffi::c_int as uint32_t,
@@ -869,10 +865,9 @@ static mut ps_1_4_handlers: [instr_handler_table; 17] = unsafe {
             opcode: BWRITERSIO_END as ::core::ffi::c_int as uint32_t,
             func: None,
         },
-    ]
-};
+    ];
 
-static mut ps_1_4_backend: bytecode_backend = unsafe {
+static mut ps_1_4_backend: bytecode_backend =
     bytecode_backend {
         header: Some(
             ps_1_4_header
@@ -917,10 +912,9 @@ static mut ps_1_4_backend: bytecode_backend = unsafe {
                 ) -> (),
         ),
         instructions: &raw const ps_1_4_handlers as *const instr_handler_table,
-    }
-};
+    };
 
-static mut vs_2_0_handlers: [instr_handler_table; 46] = unsafe {
+static mut vs_2_0_handlers: [instr_handler_table; 46] =
     [
         instr_handler_table {
             opcode: BWRITERSIO_ADD as ::core::ffi::c_int as uint32_t,
@@ -1421,10 +1415,9 @@ static mut vs_2_0_handlers: [instr_handler_table; 46] = unsafe {
             opcode: BWRITERSIO_END as ::core::ffi::c_int as uint32_t,
             func: None,
         },
-    ]
-};
+    ];
 
-static mut vs_2_0_backend: bytecode_backend = unsafe {
+static mut vs_2_0_backend: bytecode_backend =
     bytecode_backend {
         header: Some(
             vs_2_header
@@ -1469,10 +1462,9 @@ static mut vs_2_0_backend: bytecode_backend = unsafe {
                 ) -> (),
         ),
         instructions: &raw const vs_2_0_handlers as *const instr_handler_table,
-    }
-};
+    };
 
-static mut vs_2_x_handlers: [instr_handler_table; 51] = unsafe {
+static mut vs_2_x_handlers: [instr_handler_table; 51] =
     [
         instr_handler_table {
             opcode: BWRITERSIO_ADD as ::core::ffi::c_int as uint32_t,
@@ -2028,10 +2020,9 @@ static mut vs_2_x_handlers: [instr_handler_table; 51] = unsafe {
             opcode: BWRITERSIO_END as ::core::ffi::c_int as uint32_t,
             func: None,
         },
-    ]
-};
+    ];
 
-static mut vs_2_x_backend: bytecode_backend = unsafe {
+static mut vs_2_x_backend: bytecode_backend =
     bytecode_backend {
         header: Some(
             vs_2_header
@@ -2076,10 +2067,9 @@ static mut vs_2_x_backend: bytecode_backend = unsafe {
                 ) -> (),
         ),
         instructions: &raw const vs_2_x_handlers as *const instr_handler_table,
-    }
-};
+    };
 
-static mut ps_2_0_handlers: [instr_handler_table; 35] = unsafe {
+static mut ps_2_0_handlers: [instr_handler_table; 35] =
     [
         instr_handler_table {
             opcode: BWRITERSIO_ADD as ::core::ffi::c_int as uint32_t,
@@ -2459,10 +2449,9 @@ static mut ps_2_0_handlers: [instr_handler_table; 35] = unsafe {
             opcode: BWRITERSIO_END as ::core::ffi::c_int as uint32_t,
             func: None,
         },
-    ]
-};
+    ];
 
-static mut ps_2_0_backend: bytecode_backend = unsafe {
+static mut ps_2_0_backend: bytecode_backend =
     bytecode_backend {
         header: Some(
             ps_2_header
@@ -2507,10 +2496,9 @@ static mut ps_2_0_backend: bytecode_backend = unsafe {
                 ) -> (),
         ),
         instructions: &raw const ps_2_0_handlers as *const instr_handler_table,
-    }
-};
+    };
 
-static mut ps_2_x_handlers: [instr_handler_table; 52] = unsafe {
+static mut ps_2_x_handlers: [instr_handler_table; 52] =
     [
         instr_handler_table {
             opcode: BWRITERSIO_ADD as ::core::ffi::c_int as uint32_t,
@@ -3077,10 +3065,9 @@ static mut ps_2_x_handlers: [instr_handler_table; 52] = unsafe {
             opcode: BWRITERSIO_END as ::core::ffi::c_int as uint32_t,
             func: None,
         },
-    ]
-};
+    ];
 
-static mut ps_2_x_backend: bytecode_backend = unsafe {
+static mut ps_2_x_backend: bytecode_backend =
     bytecode_backend {
         header: Some(
             ps_2_header
@@ -3125,10 +3112,9 @@ static mut ps_2_x_backend: bytecode_backend = unsafe {
                 ) -> (),
         ),
         instructions: &raw const ps_2_x_handlers as *const instr_handler_table,
-    }
-};
+    };
 
-static mut vs_3_handlers: [instr_handler_table; 52] = unsafe {
+static mut vs_3_handlers: [instr_handler_table; 52] =
     [
         instr_handler_table {
             opcode: BWRITERSIO_ADD as ::core::ffi::c_int as uint32_t,
@@ -3695,10 +3681,9 @@ static mut vs_3_handlers: [instr_handler_table; 52] = unsafe {
             opcode: BWRITERSIO_END as ::core::ffi::c_int as uint32_t,
             func: None,
         },
-    ]
-};
+    ];
 
-static mut vs_3_backend: bytecode_backend = unsafe {
+static mut vs_3_backend: bytecode_backend =
     bytecode_backend {
         header: Some(
             sm_3_header
@@ -3743,10 +3728,9 @@ static mut vs_3_backend: bytecode_backend = unsafe {
                 ) -> (),
         ),
         instructions: &raw const vs_3_handlers as *const instr_handler_table,
-    }
-};
+    };
 
-static mut ps_3_handlers: [instr_handler_table; 55] = unsafe {
+static mut ps_3_handlers: [instr_handler_table; 55] =
     [
         instr_handler_table {
             opcode: BWRITERSIO_ADD as ::core::ffi::c_int as uint32_t,
@@ -4346,10 +4330,9 @@ static mut ps_3_handlers: [instr_handler_table; 55] = unsafe {
             opcode: BWRITERSIO_END as ::core::ffi::c_int as uint32_t,
             func: None,
         },
-    ]
-};
+    ];
 
-static mut ps_3_backend: bytecode_backend = unsafe {
+static mut ps_3_backend: bytecode_backend =
     bytecode_backend {
         header: Some(
             sm_3_header
@@ -4394,10 +4377,9 @@ static mut ps_3_backend: bytecode_backend = unsafe {
                 ) -> (),
         ),
         instructions: &raw const ps_3_handlers as *const instr_handler_table,
-    }
-};
+    };
 
-static mut shader_backends: [C2RustUnnamed_18; 13] = unsafe {
+static mut shader_backends: [C2RustUnnamed_18; 13] =
     [
         C2RustUnnamed_18 {
             type_: ST_VERTEX,
@@ -4477,8 +4459,7 @@ static mut shader_backends: [C2RustUnnamed_18; 13] = unsafe {
             minor: 0 as ::core::ffi::c_uchar,
             backend: &raw const ps_3_backend,
         },
-    ]
-};
+    ];
 
 #[repr(C)]
 #[derive(Copy, Clone)]

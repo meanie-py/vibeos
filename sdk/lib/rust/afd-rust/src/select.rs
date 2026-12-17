@@ -476,7 +476,7 @@ pub unsafe extern "system" fn AfdEnumEvents(
     core::ptr::copy_nonoverlapping(
         (*FCB).PollStatus.as_ptr() as *const u8,
         (*EnumReq).EventStatus.as_mut_ptr() as *mut u8,
-        core::mem::size_of_val(&(*EnumReq).EventStatus)
+        core::mem::size_of::<[i32; 10]>()
     );
 
     (*FCB).EventSelectDisabled |= (*FCB).PollState & (*FCB).EventSelectTriggers;

@@ -49,7 +49,7 @@ static mut mib2IfNumber: [UINT; 8] = [
 
 static mut ifTable: PMIB_IFTABLE = ::core::ptr::null::<_MIB_IFTABLE>() as *mut _MIB_IFTABLE;
 
-static mut mib2IfEntryMap: [structToAsnValue; 21] = unsafe {
+static mut mib2IfEntryMap: [structToAsnValue; 21] =
     [
         structToAsnValue {
             offset: 512 as ::core::ffi::c_ulonglong as LONG as size_t,
@@ -180,8 +180,7 @@ static mut mib2IfEntryMap: [structToAsnValue; 21] = unsafe {
                 copyInt as unsafe extern "C" fn(*mut AsnAny, *mut ::core::ffi::c_void) -> DWORD,
             ),
         },
-    ]
-};
+    ];
 
 static mut mib2IfEntry: [UINT; 9] = [
     1 as ::core::ffi::c_int as UINT,
@@ -231,7 +230,7 @@ static mut ipStats: MIB_IPSTATS = _MIB_IPSTATS {
     dwNumRoutes: 0,
 };
 
-static mut mib2IpMap: [structToAsnValue; 23] = unsafe {
+static mut mib2IpMap: [structToAsnValue; 23] =
     [
         structToAsnValue {
             offset: 0 as ::core::ffi::c_ulonglong as LONG as size_t,
@@ -365,8 +364,7 @@ static mut mib2IpMap: [structToAsnValue; 23] = unsafe {
                 copyInt as unsafe extern "C" fn(*mut AsnAny, *mut ::core::ffi::c_void) -> DWORD,
             ),
         },
-    ]
-};
+    ];
 
 static mut mib2IpAddr: [UINT; 9] = [
     1 as ::core::ffi::c_int as UINT,
@@ -383,7 +381,7 @@ static mut mib2IpAddr: [UINT; 9] = [
 static mut ipAddrTable: PMIB_IPADDRTABLE =
     ::core::ptr::null::<_MIB_IPADDRTABLE>() as *mut _MIB_IPADDRTABLE;
 
-static mut mib2IpAddrMap: [structToAsnValue; 5] = unsafe {
+static mut mib2IpAddrMap: [structToAsnValue; 5] =
     [
         structToAsnValue {
             offset: 0 as ::core::ffi::c_ulonglong as LONG as size_t,
@@ -415,8 +413,7 @@ static mut mib2IpAddrMap: [structToAsnValue; 5] = unsafe {
                 copyInt as unsafe extern "C" fn(*mut AsnAny, *mut ::core::ffi::c_void) -> DWORD,
             ),
         },
-    ]
-};
+    ];
 
 static mut mib2IpRoute: [UINT; 9] = [
     1 as ::core::ffi::c_int as UINT,
@@ -433,7 +430,7 @@ static mut mib2IpRoute: [UINT; 9] = [
 static mut ipRouteTable: PMIB_IPFORWARDTABLE =
     ::core::ptr::null::<_MIB_IPFORWARDTABLE>() as *mut _MIB_IPFORWARDTABLE;
 
-static mut mib2IpRouteMap: [structToAsnValue; 12] = unsafe {
+static mut mib2IpRouteMap: [structToAsnValue; 12] =
     [
         structToAsnValue {
             offset: 0 as ::core::ffi::c_ulonglong as LONG as size_t,
@@ -507,8 +504,7 @@ static mut mib2IpRouteMap: [structToAsnValue; 12] = unsafe {
                 copyInt as unsafe extern "C" fn(*mut AsnAny, *mut ::core::ffi::c_void) -> DWORD,
             ),
         },
-    ]
-};
+    ];
 
 static mut mib2IpNet: [UINT; 9] = [
     1 as ::core::ffi::c_int as UINT,
@@ -525,7 +521,7 @@ static mut mib2IpNet: [UINT; 9] = [
 static mut ipNetTable: PMIB_IPNETTABLE =
     ::core::ptr::null::<_MIB_IPNETTABLE>() as *mut _MIB_IPNETTABLE;
 
-static mut mib2IpNetMap: [structToAsnValue; 4] = unsafe {
+static mut mib2IpNetMap: [structToAsnValue; 4] =
     [
         structToAsnValue {
             offset: 0 as ::core::ffi::c_ulonglong as LONG as size_t,
@@ -552,8 +548,7 @@ static mut mib2IpNetMap: [structToAsnValue; 4] = unsafe {
                 copyInt as unsafe extern "C" fn(*mut AsnAny, *mut ::core::ffi::c_void) -> DWORD,
             ),
         },
-    ]
-};
+    ];
 
 static mut mib2Icmp: [UINT; 7] = [
     1 as ::core::ffi::c_int as UINT,
@@ -600,7 +595,7 @@ static mut icmpStats: MIB_ICMP = _MIB_ICMP {
     },
 };
 
-static mut mib2IcmpMap: [structToAsnValue; 26] = unsafe {
+static mut mib2IcmpMap: [structToAsnValue; 26] =
     [
         structToAsnValue {
             offset: 0 as ::core::ffi::c_ulonglong as LONG as size_t,
@@ -758,8 +753,7 @@ static mut mib2IcmpMap: [structToAsnValue; 26] = unsafe {
                 copyInt as unsafe extern "C" fn(*mut AsnAny, *mut ::core::ffi::c_void) -> DWORD,
             ),
         },
-    ]
-};
+    ];
 
 static mut mib2Tcp: [UINT; 7] = [
     1 as ::core::ffi::c_int as UINT,
@@ -789,7 +783,7 @@ static mut tcpStats: MIB_TCPSTATS = _MIB_TCPSTATS {
     dwNumConns: 0,
 };
 
-static mut mib2TcpMap: [structToAsnValue; 15] = unsafe {
+static mut mib2TcpMap: [structToAsnValue; 15] =
     [
         structToAsnValue {
             offset: 0 as ::core::ffi::c_ulonglong as LONG as size_t,
@@ -881,8 +875,7 @@ static mut mib2TcpMap: [structToAsnValue; 15] = unsafe {
                 copyInt as unsafe extern "C" fn(*mut AsnAny, *mut ::core::ffi::c_void) -> DWORD,
             ),
         },
-    ]
-};
+    ];
 
 static mut mib2Udp: [UINT; 7] = [
     1 as ::core::ffi::c_int as UINT,
@@ -902,7 +895,7 @@ static mut udpStats: MIB_UDPSTATS = _MIB_UDPSTATS {
     dwNumAddrs: 0,
 };
 
-static mut mib2UdpMap: [structToAsnValue; 4] = unsafe {
+static mut mib2UdpMap: [structToAsnValue; 4] =
     [
         structToAsnValue {
             offset: 0 as ::core::ffi::c_ulonglong as LONG as size_t,
@@ -928,8 +921,7 @@ static mut mib2UdpMap: [structToAsnValue; 4] = unsafe {
                 copyInt as unsafe extern "C" fn(*mut AsnAny, *mut ::core::ffi::c_void) -> DWORD,
             ),
         },
-    ]
-};
+    ];
 
 static mut mib2UdpEntry: [UINT; 9] = [
     1 as ::core::ffi::c_int as UINT,
@@ -945,7 +937,7 @@ static mut mib2UdpEntry: [UINT; 9] = [
 
 static mut udpTable: PMIB_UDPTABLE = ::core::ptr::null::<_MIB_UDPTABLE>() as *mut _MIB_UDPTABLE;
 
-static mut mib2UdpEntryMap: [structToAsnValue; 2] = unsafe {
+static mut mib2UdpEntryMap: [structToAsnValue; 2] =
     [
         structToAsnValue {
             offset: 0 as ::core::ffi::c_ulonglong as LONG as size_t,
@@ -959,8 +951,7 @@ static mut mib2UdpEntryMap: [structToAsnValue; 2] = unsafe {
                 copyInt as unsafe extern "C" fn(*mut AsnAny, *mut ::core::ffi::c_void) -> DWORD,
             ),
         },
-    ]
-};
+    ];
 
 static mut supportedIDs: [mibImplementation; 10] = [
         mibImplementation {

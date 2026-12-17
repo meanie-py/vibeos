@@ -11,7 +11,7 @@ use ntkrnl_sys::ddk::{
     _IO_STATUS_BLOCK, KEY_VALUE_PARTIAL_INFORMATION, KSEMAPHORE,
     _OBJECT_ATTRIBUTES, PCUNICODE_STRING, PHANDLE, PMUP_PROVIDER_REGISTRATION_INFO,
     PUNICODE_STRING, MUP_PROVIDER_REGISTRATION_INFO,
-    IoCreateSymbolicLink, IoDeleteSymbolicLink, KeReleaseSemaphore, KeWaitForSingleObject,
+    IoCreateSymbolicLink, IoDeleteSymbolicLink,
     NtFsControlFile, NtWaitForSingleObject, RtlInitUnicodeString,
     ZwClose, ZwCreateFile, ZwLoadDriver, ZwOpenKey, ZwQueryValueKey,
     _UNICODE_STRING, HANDLE,
@@ -243,35 +243,30 @@ pub unsafe extern "system" fn FsRtlDeregisterUncProvider(Handle: HANDLE) {
         return;
     }
 
-    KeWaitForSingleObject(
-        &raw mut FsRtlpUncSemaphore as *mut KSEMAPHORE as PVOID,
-        0,
-        0,
-        0,
-        core::ptr::null_mut(),
-    );
+    // FsRtl initializes one permit. Every exit returns it once.
+    ntkrnl_sys::token::with_token::<ntkrnl_sys::token::Passive, _>(|token| {
+        token.with_permit(&raw mut FsRtlpUncSemaphore, |_| {
+            if Handle == FsRtlpDRD.NullHandle {
+                if !FsRtlpDRD.RedirectorDeviceName.Buffer.is_null() {
+                    ExFreePoolWithTag(FsRtlpDRD.RedirectorDeviceName.Buffer as PVOID, TAG_UNC);
+                    FsRtlpDRD.RedirectorDeviceName.Buffer = core::ptr::null_mut();
+                }
 
-    if Handle == FsRtlpDRD.NullHandle {
-        if !FsRtlpDRD.RedirectorDeviceName.Buffer.is_null() {
-            ExFreePoolWithTag(FsRtlpDRD.RedirectorDeviceName.Buffer as PVOID, TAG_UNC);
-            FsRtlpDRD.RedirectorDeviceName.Buffer = core::ptr::null_mut();
-        }
+                if FsRtlpDRD.MupHandle != INVALID_HANDLE_VALUE_PTR {
+                    ZwClose(FsRtlpDRD.MupHandle);
+                    FsRtlpDRD.MupHandle = INVALID_HANDLE_VALUE_PTR;
+                }
 
-        if FsRtlpDRD.MupHandle != INVALID_HANDLE_VALUE_PTR {
-            ZwClose(FsRtlpDRD.MupHandle);
-            FsRtlpDRD.MupHandle = INVALID_HANDLE_VALUE_PTR;
-        }
+                FsRtlpDRD.NullHandle = INVALID_HANDLE_VALUE_PTR;
+            }
 
-        FsRtlpDRD.NullHandle = INVALID_HANDLE_VALUE_PTR;
-    }
+            FsRtlpRedirs -= 1;
 
-    FsRtlpRedirs -= 1;
-
-    if FsRtlpRedirs == 0 {
-        FsRtlpSetSymbolicLink(core::ptr::null());
-    }
-
-    KeReleaseSemaphore(&raw mut FsRtlpUncSemaphore, 0, 1, 0);
+            if FsRtlpRedirs == 0 {
+                FsRtlpSetSymbolicLink(core::ptr::null());
+            }
+        })
+    })
 }
 
 #[no_mangle]
@@ -281,28 +276,145 @@ pub unsafe extern "system" fn FsRtlRegisterUncProvider(
     MailslotsSupported: BOOLEAN,
 ) -> NTSTATUS {
     let Handle = opaque_ptr(Handle);
-    let mut status: NTSTATUS;
-    let mut device_handle: HANDLE = core::ptr::null_mut();
-    let mut mup_string: _UNICODE_STRING = core::mem::zeroed();
+    // FsRtl initializes one permit. Every exit returns it once.
+    ntkrnl_sys::token::with_token::<ntkrnl_sys::token::Passive, _>(|token| {
+        token.with_permit(&raw mut FsRtlpUncSemaphore, |_| {
+            let mut status: NTSTATUS;
+            let mut device_handle: HANDLE = core::ptr::null_mut();
+            let mut mup_string: _UNICODE_STRING = core::mem::zeroed();
 
-    KeWaitForSingleObject(
-        &raw mut FsRtlpUncSemaphore as *mut KSEMAPHORE as PVOID,
-        0,
-        0,
-        0,
-        core::ptr::null_mut(),
-    );
+            if FsRtlpRedirs == 0 {
+                if FsRtlpIsDfsEnabled() != 0 {
+                    core::ptr::write_bytes(&raw mut FsRtlpDRD as *mut DRDData as *mut u8, 0, core::mem::size_of::<DRDData>());
+                    FsRtlpRedirs = 1;
+                }
+            }
 
-    if FsRtlpRedirs == 0 {
-        if FsRtlpIsDfsEnabled() != 0 {
-            core::ptr::write_bytes(&raw mut FsRtlpDRD as *mut DRDData as *mut u8, 0, core::mem::size_of::<DRDData>());
-            FsRtlpRedirs = 1;
-        }
-    }
+            if FsRtlpRedirs == 0 {
+                status = FsRtlpOpenDev(&mut device_handle, w!("\\Device\\Null").as_ptr() as PCWSTR);
+                if status < 0 {
+                    if status >= 0 {
+                        FsRtlpRedirs += 1;
+                        *Handle = device_handle;
+                    } else {
+                        if device_handle != INVALID_HANDLE_VALUE_PTR && !device_handle.is_null() {
+                            ZwClose(device_handle);
+                        }
 
-    if FsRtlpRedirs == 0 {
-        status = FsRtlpOpenDev(&mut device_handle, w!("\\Device\\Null").as_ptr() as PCWSTR);
-        if status < 0 {
+                        *Handle = INVALID_HANDLE_VALUE_PTR;
+                    }
+
+                    return status;
+                }
+
+                FsRtlpDRD.RedirectorDeviceName.Buffer = ExAllocatePoolWithTag(
+                    NonPagedPool,
+                    (*RedirectorDeviceName).MaximumLength as usize,
+                    TAG_UNC,
+                ) as *mut u16;
+                if FsRtlpDRD.RedirectorDeviceName.Buffer.is_null() {
+                    status = STATUS_INSUFFICIENT_RESOURCES;
+                    if status >= 0 {
+                        FsRtlpRedirs += 1;
+                        *Handle = device_handle;
+                    } else {
+                        if device_handle != INVALID_HANDLE_VALUE_PTR && !device_handle.is_null() {
+                            ZwClose(device_handle);
+                        }
+
+                        *Handle = INVALID_HANDLE_VALUE_PTR;
+                    }
+
+                    return status;
+                }
+
+                FsRtlpDRD.RedirectorDeviceName.Length = (*RedirectorDeviceName).Length;
+                FsRtlpDRD.RedirectorDeviceName.MaximumLength = (*RedirectorDeviceName).MaximumLength;
+                core::ptr::copy_nonoverlapping(
+                    (*RedirectorDeviceName).Buffer as *const u8,
+                    FsRtlpDRD.RedirectorDeviceName.Buffer as *mut u8,
+                    (*RedirectorDeviceName).MaximumLength as usize,
+                );
+
+                FsRtlpDRD.MupHandle = INVALID_HANDLE_VALUE_PTR;
+                FsRtlpDRD.MailslotsSupported = MailslotsSupported;
+                FsRtlpDRD.NullHandle = device_handle;
+
+                FsRtlpSetSymbolicLink(RedirectorDeviceName);
+            } else {
+                status = FsRtlpOpenDev(&mut device_handle, w!("\\Device\\Mup").as_ptr() as PCWSTR);
+                if status < 0 {
+                    RtlInitUnicodeString(
+                        &mut mup_string,
+                        w!("\\Registry\\Machine\\System\\CurrentControlSet\\Services\\Mup").as_ptr() as PCWSTR,
+                    );
+                    ZwLoadDriver(&mut mup_string);
+                    status = FsRtlpOpenDev(&mut device_handle, w!("\\Device\\Mup").as_ptr() as PCWSTR);
+                    if status < 0 {
+                        if status >= 0 {
+                            FsRtlpRedirs += 1;
+                            *Handle = device_handle;
+                        } else {
+                            if device_handle != INVALID_HANDLE_VALUE_PTR && !device_handle.is_null() {
+                                ZwClose(device_handle);
+                            }
+
+                            *Handle = INVALID_HANDLE_VALUE_PTR;
+                        }
+
+                        return status;
+                    }
+                }
+
+                if !FsRtlpDRD.RedirectorDeviceName.Buffer.is_null() {
+                    status = FsRtlpRegisterProviderWithMUP(
+                        device_handle,
+                        &raw const FsRtlpDRD.RedirectorDeviceName,
+                        FsRtlpDRD.MailslotsSupported,
+                    );
+                    if status < 0 {
+                        if status >= 0 {
+                            FsRtlpRedirs += 1;
+                            *Handle = device_handle;
+                        } else {
+                            if device_handle != INVALID_HANDLE_VALUE_PTR && !device_handle.is_null() {
+                                ZwClose(device_handle);
+                            }
+
+                            *Handle = INVALID_HANDLE_VALUE_PTR;
+                        }
+
+                        return status;
+                    }
+
+                    FsRtlpDRD.MupHandle = device_handle;
+
+                    ExFreePoolWithTag(FsRtlpDRD.RedirectorDeviceName.Buffer as PVOID, TAG_UNC);
+                    FsRtlpDRD.RedirectorDeviceName.Buffer = core::ptr::null_mut();
+
+                    status = FsRtlpOpenDev(&mut device_handle, w!("\\Device\\Mup").as_ptr() as PCWSTR);
+                    if status < 0 {
+                        if status >= 0 {
+                            FsRtlpRedirs += 1;
+                            *Handle = device_handle;
+                        } else {
+                            if device_handle != INVALID_HANDLE_VALUE_PTR && !device_handle.is_null() {
+                                ZwClose(device_handle);
+                            }
+
+                            *Handle = INVALID_HANDLE_VALUE_PTR;
+                        }
+
+                        return status;
+                    }
+                }
+
+                RtlInitUnicodeString(&mut mup_string, w!("\\Device\\Mup").as_ptr() as PCWSTR);
+                FsRtlpSetSymbolicLink(&mup_string);
+
+                status = FsRtlpRegisterProviderWithMUP(device_handle, RedirectorDeviceName, MailslotsSupported);
+            }
+
             if status >= 0 {
                 FsRtlpRedirs += 1;
                 *Handle = device_handle;
@@ -314,135 +426,9 @@ pub unsafe extern "system" fn FsRtlRegisterUncProvider(
                 *Handle = INVALID_HANDLE_VALUE_PTR;
             }
 
-            KeReleaseSemaphore(&raw mut FsRtlpUncSemaphore, 0, 1, 0);
-            return status;
-        }
-
-        FsRtlpDRD.RedirectorDeviceName.Buffer = ExAllocatePoolWithTag(
-            NonPagedPool,
-            (*RedirectorDeviceName).MaximumLength as usize,
-            TAG_UNC,
-        ) as *mut u16;
-        if FsRtlpDRD.RedirectorDeviceName.Buffer.is_null() {
-            status = STATUS_INSUFFICIENT_RESOURCES;
-            if status >= 0 {
-                FsRtlpRedirs += 1;
-                *Handle = device_handle;
-            } else {
-                if device_handle != INVALID_HANDLE_VALUE_PTR && !device_handle.is_null() {
-                    ZwClose(device_handle);
-                }
-
-                *Handle = INVALID_HANDLE_VALUE_PTR;
-            }
-
-            KeReleaseSemaphore(&raw mut FsRtlpUncSemaphore, 0, 1, 0);
-            return status;
-        }
-
-        FsRtlpDRD.RedirectorDeviceName.Length = (*RedirectorDeviceName).Length;
-        FsRtlpDRD.RedirectorDeviceName.MaximumLength = (*RedirectorDeviceName).MaximumLength;
-        core::ptr::copy_nonoverlapping(
-            (*RedirectorDeviceName).Buffer as *const u8,
-            FsRtlpDRD.RedirectorDeviceName.Buffer as *mut u8,
-            (*RedirectorDeviceName).MaximumLength as usize,
-        );
-
-        FsRtlpDRD.MupHandle = INVALID_HANDLE_VALUE_PTR;
-        FsRtlpDRD.MailslotsSupported = MailslotsSupported;
-        FsRtlpDRD.NullHandle = device_handle;
-
-        FsRtlpSetSymbolicLink(RedirectorDeviceName);
-    } else {
-        status = FsRtlpOpenDev(&mut device_handle, w!("\\Device\\Mup").as_ptr() as PCWSTR);
-        if status < 0 {
-            RtlInitUnicodeString(
-                &mut mup_string,
-                w!("\\Registry\\Machine\\System\\CurrentControlSet\\Services\\Mup").as_ptr() as PCWSTR,
-            );
-            ZwLoadDriver(&mut mup_string);
-            status = FsRtlpOpenDev(&mut device_handle, w!("\\Device\\Mup").as_ptr() as PCWSTR);
-            if status < 0 {
-                if status >= 0 {
-                    FsRtlpRedirs += 1;
-                    *Handle = device_handle;
-                } else {
-                    if device_handle != INVALID_HANDLE_VALUE_PTR && !device_handle.is_null() {
-                        ZwClose(device_handle);
-                    }
-
-                    *Handle = INVALID_HANDLE_VALUE_PTR;
-                }
-
-                KeReleaseSemaphore(&raw mut FsRtlpUncSemaphore, 0, 1, 0);
-                return status;
-            }
-        }
-
-        if !FsRtlpDRD.RedirectorDeviceName.Buffer.is_null() {
-            status = FsRtlpRegisterProviderWithMUP(
-                device_handle,
-                &raw const FsRtlpDRD.RedirectorDeviceName,
-                FsRtlpDRD.MailslotsSupported,
-            );
-            if status < 0 {
-                if status >= 0 {
-                    FsRtlpRedirs += 1;
-                    *Handle = device_handle;
-                } else {
-                    if device_handle != INVALID_HANDLE_VALUE_PTR && !device_handle.is_null() {
-                        ZwClose(device_handle);
-                    }
-
-                    *Handle = INVALID_HANDLE_VALUE_PTR;
-                }
-
-                KeReleaseSemaphore(&raw mut FsRtlpUncSemaphore, 0, 1, 0);
-                return status;
-            }
-
-            FsRtlpDRD.MupHandle = device_handle;
-
-            ExFreePoolWithTag(FsRtlpDRD.RedirectorDeviceName.Buffer as PVOID, TAG_UNC);
-            FsRtlpDRD.RedirectorDeviceName.Buffer = core::ptr::null_mut();
-
-            status = FsRtlpOpenDev(&mut device_handle, w!("\\Device\\Mup").as_ptr() as PCWSTR);
-            if status < 0 {
-                if status >= 0 {
-                    FsRtlpRedirs += 1;
-                    *Handle = device_handle;
-                } else {
-                    if device_handle != INVALID_HANDLE_VALUE_PTR && !device_handle.is_null() {
-                        ZwClose(device_handle);
-                    }
-
-                    *Handle = INVALID_HANDLE_VALUE_PTR;
-                }
-
-                KeReleaseSemaphore(&raw mut FsRtlpUncSemaphore, 0, 1, 0);
-                return status;
-            }
-        }
-
-        RtlInitUnicodeString(&mut mup_string, w!("\\Device\\Mup").as_ptr() as PCWSTR);
-        FsRtlpSetSymbolicLink(&mup_string);
-
-        status = FsRtlpRegisterProviderWithMUP(device_handle, RedirectorDeviceName, MailslotsSupported);
-    }
-
-    if status >= 0 {
-        FsRtlpRedirs += 1;
-        *Handle = device_handle;
-    } else {
-        if device_handle != INVALID_HANDLE_VALUE_PTR && !device_handle.is_null() {
-            ZwClose(device_handle);
-        }
-
-        *Handle = INVALID_HANDLE_VALUE_PTR;
-    }
-
-    KeReleaseSemaphore(&raw mut FsRtlpUncSemaphore, 0, 1, 0);
-    status
+            status
+        })
+    })
 }
 
 // ============================================================================

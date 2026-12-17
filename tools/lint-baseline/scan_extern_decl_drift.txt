@@ -1,6 +1,4 @@
 sdk/lib/rust/cdfs-rust/src/create.rs:84: CdAcquireFcbExclusive: RETURN NARROWED decl `-> u8` (1) drops bits of def `-> u32` (cdmacros.rs) (4)
-sdk/lib/rust/cdfs-rust/src/dirsup.rs:48: CdIsLegalName: RETURN NARROWED decl `-> BOOLEAN` (1) drops bits of def `-> i32` (namesup.rs) (4)
-sdk/lib/rust/cdfs-rust/src/fileinfo.rs:120: CdIs8dot3Name: RETURN NARROWED decl `-> BOOLEAN` (1) drops bits of def `-> i32` (namesup.rs) (4)
 sdk/lib/rust/cdfs-rust/src/namesup.rs:36: RtlEqualMemory: RETURN NARROWED decl `-> BOOLEAN` (1) drops bits of def `-> u32` (cdmacros.rs) (4)
 sdk/lib/rust/cdrom-rust/src/common.rs:100: RequestSenseInfoInterpret: RETURN NARROWED decl `-> BOOLEAN` (1) drops bits of def `-> i32` (sense.rs) (4)
 sdk/lib/rust/cdrom-rust/src/ioctl.rs:150: TEST_FLAG: RETURN NARROWED decl `-> bool` (1) drops bits of def `-> i32` (ddk_shims.rs) (4)

@@ -43,9 +43,9 @@ unsafe impl Sync for _StaticInvokeCommandMap_ {}
 // Verbs from the registry must not be listed here: "open" mapped to the never-implemented
 // DoOpenOrExplore (always E_FAIL), and "runas"/"print"/"preview" to IntVerb 0, so none of
 // them could reach the file type's registered verb (upstream 16bb138e325, CORE-20690).
-// "copyto"/"moveto" stay: upstream dropped them in the same commit only alongside moving
-// Copy To/Move To into CCopyMoveToMenu, which this tree has not taken.
-pub static g_StaticInvokeCmdMap: [_StaticInvokeCommandMap_; 10] = [
+// "copyto"/"moveto" went with them: CDefView calls CCopyMoveToMenu_DoCopyMoveToFolder, and
+// the verbs reach the registered CopyTo/MoveTo shellex handlers like any other.
+pub static g_StaticInvokeCmdMap: [_StaticInvokeCommandMap_; 8] = [
     _StaticInvokeCommandMap_ { szStringVerb: CMDSTR_NEWFOLDERA.as_ptr() as LPCSTR, IntVerb: FCIDM_SHVIEW_NEWFOLDER as u16, DfmCmd: DFM_CMD_NEWFOLDER as SHORT },
     _StaticInvokeCommandMap_ { szStringVerb: b"cut\0".as_ptr() as LPCSTR, IntVerb: FCIDM_SHVIEW_CUT as u16, DfmCmd: 0 },
     _StaticInvokeCommandMap_ { szStringVerb: b"copy\0".as_ptr() as LPCSTR, IntVerb: FCIDM_SHVIEW_COPY as u16, DfmCmd: DFM_CMD_COPY as SHORT },
@@ -54,8 +54,6 @@ pub static g_StaticInvokeCmdMap: [_StaticInvokeCommandMap_; 10] = [
     _StaticInvokeCommandMap_ { szStringVerb: b"delete\0".as_ptr() as LPCSTR, IntVerb: FCIDM_SHVIEW_DELETE as u16, DfmCmd: DFM_CMD_DELETE as SHORT },
     _StaticInvokeCommandMap_ { szStringVerb: b"properties\0".as_ptr() as LPCSTR, IntVerb: FCIDM_SHVIEW_PROPERTIES as u16, DfmCmd: DFM_CMD_PROPERTIES as SHORT },
     _StaticInvokeCommandMap_ { szStringVerb: b"rename\0".as_ptr() as LPCSTR, IntVerb: FCIDM_SHVIEW_RENAME as u16, DfmCmd: DFM_CMD_RENAME as SHORT },
-    _StaticInvokeCommandMap_ { szStringVerb: b"copyto\0".as_ptr() as LPCSTR, IntVerb: FCIDM_SHVIEW_COPYTO as u16, DfmCmd: 0 },
-    _StaticInvokeCommandMap_ { szStringVerb: b"moveto\0".as_ptr() as LPCSTR, IntVerb: FCIDM_SHVIEW_MOVETO as u16, DfmCmd: 0 },
 ];
 unsafe extern "C" fn SHELL_GetRegCLSID(hKey: HKEY, SubKey: PCWSTR, Value: PCWSTR, clsid: *mut CLSID) -> HRESULT {
     let mut buf: [u16; 42] = core::mem::zeroed();

@@ -5,13 +5,12 @@ use core::ffi::c_void;
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
 
-static mut d3d_input_layout_wined3d_parent_ops: wined3d_parent_ops = unsafe {
+static mut d3d_input_layout_wined3d_parent_ops: wined3d_parent_ops =
     wined3d_parent_ops {
         wined3d_object_destroyed: Some(
             d3d_input_layout_wined3d_object_destroyed,
         ),
-    }
-};
+    };
 unsafe extern "C" fn is_vs_sysval_semantic(e: *const vkd3d_shader_signature_element) -> BOOL {
     (stricmp((*e).semantic_name, b"sv_instanceid\0".as_ptr() as PCHAR) == 0
         || stricmp((*e).semantic_name, b"sv_vertexid\0".as_ptr() as PCHAR) == 0) as BOOL

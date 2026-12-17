@@ -777,11 +777,8 @@ pub unsafe fn TLB_size_instance(
     }
 
     if !align.is_null() {
-        if *size < 4 {
-            *align = *size as WORD;
-        } else {
-            *align = 4;
-        }
+        let instance_alignment: WORD = if *size < 4 { *size as WORD } else { 4 };
+        unsafe { align.write(instance_alignment) };
     }
 
     S_OK

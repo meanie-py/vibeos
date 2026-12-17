@@ -489,7 +489,7 @@ pub unsafe extern "system" fn pretty_print_option(
 
 // ---- parse_options ----
 unsafe fn parse_options(packet: *mut _packet) {
-    memset((*packet).options.as_mut_ptr() as *mut _, 0, core::mem::size_of_val(&(*packet).options));
+    memset((*packet).options.as_mut_ptr() as *mut _, 0, core::mem::size_of::<[option_data; 256]>());
     if memcmp((*(*packet).raw).options.as_ptr() as *const _, DHCP_OPTIONS_COOKIE.as_ptr() as *const _, 4) != 0 {
         (*packet).options_valid = 0;
         return;
@@ -504,14 +504,14 @@ unsafe fn parse_options(packet: *mut _packet) {
             parse_option_buffer(
                 packet,
                 core::ptr::addr_of_mut!((*(*packet).raw).file) as *mut u8,
-                core::mem::size_of_val(&(*(*packet).raw).file) as i32,
+                core::mem::size_of::<[::core::ffi::c_char; 128]>() as i32,
             );
         }
         if (*((*packet).options[DHO_DHCP_OPTION_OVERLOAD as usize].data)) & 2 != 0 {
             parse_option_buffer(
                 packet,
                 core::ptr::addr_of_mut!((*(*packet).raw).sname) as *mut u8,
-                core::mem::size_of_val(&(*(*packet).raw).sname) as i32,
+                core::mem::size_of::<[::core::ffi::c_char; 64]>() as i32,
             );
         }
     }
@@ -650,7 +650,7 @@ pub unsafe extern "C" fn do_packet(
 ) {
     let mut tp: _packet = core::mem::zeroed();
 
-    if (*packet).hlen > core::mem::size_of_val(&(*packet).chaddr) as u8 {
+    if (*packet).hlen > core::mem::size_of::<[::core::ffi::c_uchar; 16]>() as u8 {
         note(b"Discarding packet with invalid hlen.\0".as_ptr() as *const i8);
         return;
     }

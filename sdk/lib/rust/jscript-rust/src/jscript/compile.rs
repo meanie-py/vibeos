@@ -552,7 +552,7 @@ unsafe extern "C" fn remove_local_scope(ctx: *mut compiler_ctx_t, scope_index: u
     memmove(
         (*ctx).local_scopes.add(scope_index as usize) as *mut core::ffi::c_void,
         (*ctx).local_scopes.add(scope_index as usize + 1) as *const core::ffi::c_void,
-        core::mem::size_of_val(&*(*ctx).local_scopes)
+        core::mem::size_of::<crate::prelude::C2RustUnnamed_21>()
             .wrapping_mul((*ctx).local_scope_count.wrapping_sub(scope_index) as usize),
     );
     i = scope_index;

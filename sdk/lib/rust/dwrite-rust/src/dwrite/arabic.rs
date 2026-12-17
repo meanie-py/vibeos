@@ -263,7 +263,7 @@ static mut arabic_state_table: [[arabic_state_table_entry; 6]; 7] = [
 ];
 
 #[no_mangle]
-pub static mut arabic_shaper: shaper = unsafe {
+pub static mut arabic_shaper: shaper =
     shaper {
         collect_features: Some(
             arabic_collect_features
@@ -273,8 +273,7 @@ pub static mut arabic_shaper: shaper = unsafe {
             arabic_setup_masks
                 as unsafe extern "C" fn(*mut scriptshaping_context, *const shaping_features) -> (),
         ),
-    }
-};
+    };
 
 pub const ISOL: i32 = 0;
 pub const FINA: i32 = 1;

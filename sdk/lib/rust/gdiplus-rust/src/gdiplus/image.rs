@@ -896,7 +896,7 @@ pub static mut IID_IWICMetadataBlockReader: GUID = _GUID {
     ],
 };
 
-static mut pixel_formats: [C2RustUnnamed_19; 11] = unsafe {
+static mut pixel_formats: [C2RustUnnamed_19; 11] =
     [
         C2RustUnnamed_19 {
             wic_format: &raw const GUID_WICPixelFormat1bppIndexed,
@@ -953,10 +953,9 @@ static mut pixel_formats: [C2RustUnnamed_19; 11] = unsafe {
             gdip_format: 0,
             palette_type: WICBitmapPaletteTypeCustom,
         },
-    ]
-};
+    ];
 
-static mut image_format_dimensions: [image_format_dimension; 3] = unsafe {
+static mut image_format_dimensions: [image_format_dimension; 3] =
     [
         image_format_dimension {
             format: &raw const ImageFormatGIF,
@@ -970,8 +969,7 @@ static mut image_format_dimensions: [image_format_dimension; 3] = unsafe {
             format: ::core::ptr::null::<GUID>(),
             dimension: ::core::ptr::null::<GUID>(),
         },
-    ]
-};
+    ];
 
 static mut bmp_codecname: [WCHAR; 13] = unsafe {
     ::core::mem::transmute::<[u8; 26], [WCHAR; 13]>(*b"B\0u\0i\0l\0t\0-\0i\0n\0 \0B\0M\0P\0\0\0")
@@ -1209,7 +1207,7 @@ static mut ico_sig_mask: [BYTE; 4] = [
     0xff as ::core::ffi::c_int as BYTE,
 ];
 
-static mut codecs: [image_codec; 8] = unsafe {
+static mut codecs: [image_codec; 8] =
     [
         image_codec {
             info: ImageCodecInfo {
@@ -1687,8 +1685,7 @@ static mut codecs: [image_codec; 8] = unsafe {
                 select_frame_wic as unsafe extern "C" fn(*mut GpImage, UINT) -> GpStatus,
             ),
         },
-    ]
-};
+    ];
 
 pub const WMF_PLACEABLE_KEY: u32 = 0x9ac6cdd7;
 
@@ -4435,11 +4432,12 @@ pub unsafe extern "system" fn GdipGetImagePixelFormat(image: *mut GpImage, forma
     if image.is_null() || format.is_null() {
         return InvalidParameter;
     }
-    if (*image).type_ as u32 != ImageTypeBitmap as i32 as u32 {
-        *format = PixelFormat24bppRGB as PixelFormat;
+    let pixel_format: PixelFormat = if (*image).type_ as u32 != ImageTypeBitmap as i32 as u32 {
+        PixelFormat24bppRGB as PixelFormat
     } else {
-        *format = (*(image as *mut GpBitmap)).format;
-    }
+        (*(image as *mut GpBitmap)).format
+    };
+    unsafe { format.write(pixel_format) };
     return Ok_0;
 }
 
@@ -9188,9 +9186,7 @@ pub unsafe extern "system" fn GdipInitializePalette(
                 core::ptr::addr_of_mut!((*palette).Entries) as *mut ARGB as *mut core::ffi::c_void,
                 core::ptr::addr_of_mut!((*wic_palette).Entries) as *mut ARGB as *const core::ffi::c_void,
                 ((*wic_palette).Count as usize)
-                    .wrapping_mul(core::mem::size_of_val(
-                        &(*wic_palette).Entries[0 as usize],
-                    )),
+                    .wrapping_mul(core::mem::size_of::<u32>()),
             );
         } else {
             status = GenericError;

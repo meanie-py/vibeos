@@ -137,6 +137,15 @@ fn flag(args: &Value, key: &str) -> bool {
     }
 }
 
+/// Whether `stamp` was minted by a gate run in the worktree `repo` (paths compared
+/// canonically; a stamp with no `worktree` field proves nothing about where it ran).
+fn stamp_minted_in(stamp: &Value, repo: &Path) -> bool {
+    let canon = |p: &Path| fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+    stamp["worktree"]
+        .as_str()
+        .is_some_and(|w| canon(Path::new(w)) == canon(repo))
+}
+
 /// The shared git dir, where the gate stamps and premerge worktrees live.
 fn common_dir(repo: &Path) -> R<PathBuf> {
     let common = PathBuf::from(git(repo, &["rev-parse", "--git-common-dir"])?);
@@ -148,8 +157,21 @@ fn common_dir(repo: &Path) -> R<PathBuf> {
 }
 
 /// `fresh_full_stamp`: the gate stamp validating exactly `tree`, if one is fresh (<24h)
-/// and full-arch. The pre-push hook's acceptance rule.
-fn fresh_full_stamp(repo: &Path, tree: &str, now: f64) -> R<Option<Value>> {
+/// and full-arch. The pre-push hook's acceptance rule. With `minted_in`, only a stamp a
+/// gate minted in that worktree counts.
+///
+/// The integrator passes its own worktree. A lane that merges master into its branch
+/// before sending it produces the same tree as the integrator's merge, so the lane's own
+/// gate stamp "covers" the batch. But a lane gate can be warm or carry non-default config
+/// (an inherited KMTESTS setting, say), and the integrator's job is the independent cold
+/// verdict. Reusing the lane's stamp landed kernel-unicode-pilot (batch 389, 2026-12-15)
+/// with no integrator gate at all.
+fn fresh_full_stamp(
+    repo: &Path,
+    tree: &str,
+    now: f64,
+    minted_in: Option<&Path>,
+) -> R<Option<Value>> {
     let common = common_dir(repo)?;
     let mut candidates = Vec::new();
     if let Ok(rd) = fs::read_dir(common.join("vibeos-gate-stamps")) {
@@ -185,6 +207,9 @@ fn fresh_full_stamp(repo: &Path, tree: &str, now: f64) -> R<Option<Value>> {
             .filter_map(Value::as_str)
             .collect();
         if !FULL_ARCHES.iter().all(|a| arches.contains(a)) {
+            continue;
+        }
+        if minted_in.is_some_and(|w| !stamp_minted_in(&s, w)) {
             continue;
         }
         return Ok(Some(s));
@@ -1164,12 +1189,13 @@ fn merge_master(repo: &Path, run: &mut Run) -> R<String> {
     Ok(head)
 }
 
-/// `_direct_gate_skip`: a fresh full-gate stamp, or a docs-only delta vs origin/master
-/// (the pre-push hook's own exemption).
+/// `_direct_gate_skip`: a fresh full-gate stamp minted in THIS worktree, or a docs-only
+/// delta vs origin/master (the pre-push hook's own exemption). A lane's stamp on the same
+/// tree does not count: see `fresh_full_stamp`.
 fn direct_gate_skip(repo: &Path, tree: &str) -> R<Option<String>> {
-    if fresh_full_stamp(repo, tree, now())?.is_some() {
+    if fresh_full_stamp(repo, tree, now(), Some(repo))?.is_some() {
         return Ok(Some(format!(
-            "fresh green full-gate stamp already covers tree {}",
+            "fresh green full-gate stamp from this worktree already covers tree {}",
             short(tree)
         )));
     }
@@ -1285,7 +1311,7 @@ fn direct_body(repo: &Path, env: &Environment, args: &Value, run: &mut Run) -> R
     }
     let behind = git_ok(repo, &["merge-base", "--is-ancestor", &remote, &head]);
     let tree = git(repo, &["rev-parse", "HEAD^{tree}"])?;
-    let stamp = fresh_full_stamp(repo, &tree, now())?.is_some();
+    let stamp = fresh_full_stamp(repo, &tree, now(), None)?.is_some();
     run.add(Stage::new(
         "preflight",
         "ok",
@@ -1417,6 +1443,59 @@ mod tests {
         assert!(!is_inert("dll/CMakeLists.txt"));
         assert!(!docs_only([""]), "an empty delta is not docs-only");
         assert!(!docs_only(["a.md", "b.rs"]));
+    }
+
+    /// Batch 389: a lane merged master into its branch, so its tree equalled the
+    /// integrator's merge, and the lane's own gate stamp skipped the integrator's gate.
+    #[test]
+    fn a_lane_stamp_on_an_identical_tree_does_not_skip_the_direct_gate() {
+        let dir = tempfile::tempdir().unwrap();
+        let repo = dir.path();
+        let sh = |args: &[&str]| {
+            let ok = std::process::Command::new("git")
+                .args([
+                    "-c",
+                    "user.name=t",
+                    "-c",
+                    "user.email=t@t",
+                    "-c",
+                    "core.hooksPath=/dev/null",
+                ])
+                .args(args)
+                .current_dir(repo)
+                .status()
+                .unwrap()
+                .success();
+            assert!(ok, "git {args:?}");
+        };
+        sh(&["init", "-q"]);
+        fs::write(repo.join("ke.rs"), "fn main() {}\n").unwrap();
+        sh(&["add", "ke.rs"]);
+        sh(&["commit", "-q", "-m", "c"]);
+        let tree = git(repo, &["rev-parse", "HEAD^{tree}"]).unwrap();
+        let stamps = common_dir(repo).unwrap().join("vibeos-gate-stamps");
+        fs::create_dir_all(&stamps).unwrap();
+        let mint = |worktree: &Path| {
+            let s = json!({"tree": tree, "head": "lane", "time": now(),
+                           "arches": FULL_ARCHES, "worktree": worktree});
+            fs::write(stamps.join(format!("{tree}.json")), s.to_string()).unwrap();
+        };
+
+        let lane = tempfile::tempdir().unwrap();
+        mint(lane.path());
+        // The pre-push hook's rule still accepts it: it proves a full gate ran on the tree.
+        assert!(fresh_full_stamp(repo, &tree, now(), None)
+            .unwrap()
+            .is_some());
+        // The integrator's landing does not.
+        assert!(fresh_full_stamp(repo, &tree, now(), Some(repo))
+            .unwrap()
+            .is_none());
+        assert_eq!(direct_gate_skip(repo, &tree).unwrap(), None);
+
+        // A stamp the integrator's own gate minted still skips a re-gate of the same tree.
+        mint(repo);
+        assert!(direct_gate_skip(repo, &tree).unwrap().is_some());
     }
 
     #[test]

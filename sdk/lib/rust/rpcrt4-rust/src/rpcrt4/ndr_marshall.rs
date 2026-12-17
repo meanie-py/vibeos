@@ -12,7 +12,7 @@ use core::ffi::c_void;
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
 #[no_mangle]
-pub static mut NdrMarshaller: [NDR_MARSHALL; 128] = unsafe {
+pub static mut NdrMarshaller: [NDR_MARSHALL; 128] =
     [
         None,
         Some(
@@ -236,11 +236,10 @@ pub static mut NdrMarshaller: [NDR_MARSHALL; 128] = unsafe {
         None,
         None,
         None,
-    ]
-};
+    ];
 
 #[no_mangle]
-pub static mut NdrUnmarshaller: [NDR_UNMARSHALL; 128] = unsafe {
+pub static mut NdrUnmarshaller: [NDR_UNMARSHALL; 128] =
     [
         None,
         Some(
@@ -464,11 +463,10 @@ pub static mut NdrUnmarshaller: [NDR_UNMARSHALL; 128] = unsafe {
         None,
         None,
         None,
-    ]
-};
+    ];
 
 #[no_mangle]
-pub static mut NdrBufferSizer: [NDR_BUFFERSIZE; 128] = unsafe {
+pub static mut NdrBufferSizer: [NDR_BUFFERSIZE; 128] =
     [
         None,
         Some(
@@ -692,11 +690,10 @@ pub static mut NdrBufferSizer: [NDR_BUFFERSIZE; 128] = unsafe {
         None,
         None,
         None,
-    ]
-};
+    ];
 
 #[no_mangle]
-pub static mut NdrMemorySizer: [NDR_MEMORYSIZE; 128] = unsafe {
+pub static mut NdrMemorySizer: [NDR_MEMORYSIZE; 128] =
     [
         None,
         Some(
@@ -918,11 +915,10 @@ pub static mut NdrMemorySizer: [NDR_MEMORYSIZE; 128] = unsafe {
         None,
         None,
         None,
-    ]
-};
+    ];
 
 #[no_mangle]
-pub static mut NdrFreer: [NDR_FREE; 128] = unsafe {
+pub static mut NdrFreer: [NDR_FREE; 128] =
     [
         None,
         Some(
@@ -1136,8 +1132,7 @@ pub static mut NdrFreer: [NDR_FREE; 128] = unsafe {
         None,
         None,
         None,
-    ]
-};
+    ];
 
 // WINE_DEFAULT_DEBUG_CHANNEL(ole); -- debug-channel macro, no Rust declaration emitted.
 /// ndr_marshall.c `NDR_LOCAL_UINT32_READ` (every target here is little-endian): an unaligned

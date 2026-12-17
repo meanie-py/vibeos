@@ -431,7 +431,7 @@ static mut ps_3_reg_allowed: [allowed_reg_type; 13] = [
     },
 ];
 
-static mut parser_vs_1: asmparser_backend = unsafe {
+static mut parser_vs_1: asmparser_backend =
     asmparser_backend {
         constF: Some(
             asmparser_constF
@@ -519,10 +519,9 @@ static mut parser_vs_1: asmparser_backend = unsafe {
                     ::core::ffi::c_int,
                 ) -> (),
         ),
-    }
-};
+    };
 
-static mut parser_vs_2: asmparser_backend = unsafe {
+static mut parser_vs_2: asmparser_backend =
     asmparser_backend {
         constF: Some(
             asmparser_constF
@@ -610,10 +609,9 @@ static mut parser_vs_2: asmparser_backend = unsafe {
                     ::core::ffi::c_int,
                 ) -> (),
         ),
-    }
-};
+    };
 
-static mut parser_vs_3: asmparser_backend = unsafe {
+static mut parser_vs_3: asmparser_backend =
     asmparser_backend {
         constF: Some(
             asmparser_constF
@@ -701,10 +699,9 @@ static mut parser_vs_3: asmparser_backend = unsafe {
                     ::core::ffi::c_int,
                 ) -> (),
         ),
-    }
-};
+    };
 
-static mut parser_ps_1_0123: asmparser_backend = unsafe {
+static mut parser_ps_1_0123: asmparser_backend =
     asmparser_backend {
         constF: Some(
             asmparser_constF
@@ -792,10 +789,9 @@ static mut parser_ps_1_0123: asmparser_backend = unsafe {
                     ::core::ffi::c_int,
                 ) -> (),
         ),
-    }
-};
+    };
 
-static mut parser_ps_1_4: asmparser_backend = unsafe {
+static mut parser_ps_1_4: asmparser_backend =
     asmparser_backend {
         constF: Some(
             asmparser_constF
@@ -883,10 +879,9 @@ static mut parser_ps_1_4: asmparser_backend = unsafe {
                     ::core::ffi::c_int,
                 ) -> (),
         ),
-    }
-};
+    };
 
-static mut parser_ps_2: asmparser_backend = unsafe {
+static mut parser_ps_2: asmparser_backend =
     asmparser_backend {
         constF: Some(
             asmparser_constF
@@ -974,10 +969,9 @@ static mut parser_ps_2: asmparser_backend = unsafe {
                     ::core::ffi::c_int,
                 ) -> (),
         ),
-    }
-};
+    };
 
-static mut parser_ps_2_x: asmparser_backend = unsafe {
+static mut parser_ps_2_x: asmparser_backend =
     asmparser_backend {
         constF: Some(
             asmparser_constF
@@ -1065,10 +1059,9 @@ static mut parser_ps_2_x: asmparser_backend = unsafe {
                     ::core::ffi::c_int,
                 ) -> (),
         ),
-    }
-};
+    };
 
-static mut parser_ps_3: asmparser_backend = unsafe {
+static mut parser_ps_3: asmparser_backend =
     asmparser_backend {
         constF: Some(
             asmparser_constF
@@ -1156,8 +1149,7 @@ static mut parser_ps_3: asmparser_backend = unsafe {
                     ::core::ffi::c_int,
                 ) -> (),
         ),
-    }
-};
+    };
 
 // WINE_DEFAULT_DEBUG_CHANNEL(asmshader) / WINE_DECLARE_DEBUG_CHANNEL(parsed_shader):
 // debug-channel macros, no Rust equivalent emitted.

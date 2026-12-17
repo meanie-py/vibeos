@@ -8,22 +8,20 @@ use core::ffi::c_void;
 // @c2rust file-scope data (compiler-exact tables/statics)
 static mut instance: HINSTANCE = ::core::ptr::null::<HINSTANCE__>() as *mut HINSTANCE__;
 
-static mut winmgmts: IParseDisplayName = unsafe {
+static mut winmgmts: IParseDisplayName =
     IParseDisplayName {
         lpVtbl: &raw const WinMGMTSVtbl,
-    }
-};
+    };
 
-static mut swbem_locator_cf: factory = unsafe {
+static mut swbem_locator_cf: factory =
     factory {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const factory_vtbl,
         },
         fnCreateInstance: Some(SWbemLocator_create as unsafe extern "C" fn(*mut LPVOID) -> HRESULT),
-    }
-};
+    };
 
-static mut winmgmts_cf: factory = unsafe {
+static mut winmgmts_cf: factory =
     factory {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const factory_vtbl,
@@ -31,8 +29,7 @@ static mut winmgmts_cf: factory = unsafe {
         fnCreateInstance: Some(
             WinMGMTS_create as unsafe extern "C" fn(*mut *mut ::core::ffi::c_void) -> HRESULT,
         ),
-    }
-};
+    };
 
 #[repr(C)]
 #[derive(Copy, Clone)]

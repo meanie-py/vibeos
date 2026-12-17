@@ -215,6 +215,7 @@ list(APPEND KMTEST_DRV_SOURCE
     ntos_io/IoInterrupt.c
     ntos_io/IoIrp.c
     ntos_io/IoMdl.c
+    ntos_io/IoTimer.c
     ntos_io/IoVolume.c
     ntos_kd/KdSystemDebugControl.c
     ntos_ke/KeApc.c
@@ -243,6 +244,7 @@ list(APPEND KMTEST_DRV_SOURCE
     ntos_ob/ObType.cpp
     ntos_ob/ObTypes.cpp
     ntos_ob/ObWait.c
+    ntos_ps/PsJob.c
     ntos_ps/PsNotify.c
     ntos_ps/PsQuota.c
     ntos_se/SeHelpers.c

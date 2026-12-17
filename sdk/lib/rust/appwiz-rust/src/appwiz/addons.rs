@@ -31,7 +31,7 @@ const GECKO_FILE_NAME: &[u8] = b"wine_gecko-2.40-x86.msi\0";
 #[cfg(not(target_arch = "x86"))]
 const GECKO_FILE_NAME: &[u8] = b"wine_gecko-2.40-.msi\0";
 
-static mut addons_info: [addon_info_t; 1] = unsafe {
+static mut addons_info: [addon_info_t; 1] =
     [addon_info_t {
         version: GECKO_VERSION.as_ptr(),
         file_name: GECKO_FILE_NAME.as_ptr() as *const ::core::ffi::c_char,
@@ -40,8 +40,7 @@ static mut addons_info: [addon_info_t; 1] = unsafe {
         dir_config_key: b"GeckoCabDir\0" as *const u8 as *const ::core::ffi::c_char,
         dialog_template: (1200 as ::core::ffi::c_int as DWORD_PTR & 0xffff as DWORD_PTR) as WORD
             as ULONG_PTR as LPWSTR as LPCWSTR,
-    }]
-};
+    }];
 
 static mut addon: *const addon_info_t = ::core::ptr::null::<addon_info_t>();
 
@@ -92,11 +91,10 @@ static mut mshtml_keyA: [CHAR; 21] = [
     0 as ::core::ffi::c_int as CHAR,
 ];
 
-static mut InstallCallback: IBindStatusCallback = unsafe {
+static mut InstallCallback: IBindStatusCallback =
     IBindStatusCallback {
         lpVtbl: &raw const InstallCallbackVtbl,
-    }
-};
+    };
 
 #[repr(C)]
 pub struct addon_info_t {

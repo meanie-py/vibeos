@@ -1295,21 +1295,25 @@ pub unsafe extern "system" fn NtFlushKey(KeyHandle: HANDLE) -> NTSTATUS {
     if !NT_SUCCESS(Status) {
         return Status;
     }
+    // SAFETY: the successful handle lookup transferred one reference.
+    let Some(KeyObject) = crate::HANDLE_REFS.adopt(KeyObject) else {
+        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+    };
 
     CmpLockRegistry();
 
-    CmpAcquireKcbLockShared((*KeyObject).KeyControlBlock);
+    CmpAcquireKcbLockShared((*KeyObject.as_ptr()).KeyControlBlock);
 
-    if (*(*KeyObject).KeyControlBlock).__bindgen_anon_1.Delete() != 0 {
+    if (*(*KeyObject.as_ptr()).KeyControlBlock).__bindgen_anon_1.Delete() != 0 {
         Status = STATUS_KEY_DELETED;
     } else {
-        Status = CmFlushKey((*KeyObject).KeyControlBlock, 0u8);
+        Status = CmFlushKey((*KeyObject.as_ptr()).KeyControlBlock, 0u8);
     }
 
-    CmpReleaseKcbLock((*KeyObject).KeyControlBlock);
+    CmpReleaseKcbLock((*KeyObject.as_ptr()).KeyControlBlock);
     CmpUnlockRegistry();
 
-    ObDereferenceObject(KeyObject as PVOID);
+    drop(KeyObject);
     Status
 }
 

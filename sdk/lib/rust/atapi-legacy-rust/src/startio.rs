@@ -661,7 +661,7 @@ unsafe fn atapi_complete_request(
                 // Check to see if we at least get minimum number of bytes
                 if ((*srb).DataTransferLength - (*deviceExtension).WordsLeft)
                     > (core::mem::offset_of!(SENSE_DATA, AdditionalSenseLength) as ULONG
-                        + core::mem::size_of_val(&(*senseData).AdditionalSenseLength) as ULONG) {
+                        + core::mem::size_of::<u8>() as ULONG) {
                     status = SRB_STATUS_SUCCESS as ULONG;
                 }
             }

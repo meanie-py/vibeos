@@ -105,7 +105,7 @@ unsafe extern "C" fn AVIFILE_RemoveStream(This: *mut IAVIEditStreamImpl, nr: DWO
             (*This).pStreams.offset(nr as isize) as *mut core::ffi::c_void,
             (*This).pStreams.offset((nr + 1) as isize) as *const core::ffi::c_void,
             (((*This).nStreams - nr) as usize)
-                * ::core::mem::size_of_val(&*(*This).pStreams.offset(0 as isize)),
+                * ::core::mem::size_of::<_EditStreamTable>(),
         );
     }
     (*(*This).pStreams.offset((*This).nStreams as isize)).pStream = core::ptr::null_mut();
@@ -801,7 +801,7 @@ unsafe extern "system" fn IAVIEditStream_fnSetInfo(iface: *mut IAVIEditStream, a
     memcpy(
         core::ptr::addr_of_mut!((*This).sInfo.szName) as *mut core::ffi::c_void,
         core::ptr::addr_of!((*asi).szName) as *const core::ffi::c_void,
-        core::mem::size_of_val(&(*asi).szName),
+        core::mem::size_of::<[u16; 64]>(),
     );
     (*This).sInfo.dwEditCount = (*This).sInfo.dwEditCount.wrapping_add(1);
 

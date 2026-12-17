@@ -4,7 +4,7 @@ use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
-static mut distinct_ops: MSIVIEWOPS = unsafe {
+static mut distinct_ops: MSIVIEWOPS =
     tagMSIVIEWOPS {
         fetch_int: Some(
             DISTINCT_fetch_int
@@ -46,8 +46,7 @@ static mut distinct_ops: MSIVIEWOPS = unsafe {
         add_column: None,
         sort: None,
         drop: None,
-    }
-};
+    };
 
 // WINE_DEFAULT_DEBUG_CHANNEL(msidb): debug-channel macro, no Rust declaration emitted.
 

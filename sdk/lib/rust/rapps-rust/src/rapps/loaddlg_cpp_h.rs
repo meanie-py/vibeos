@@ -232,8 +232,11 @@ unsafe fn CertGetSubjectAndIssuer(hFile: HINTERNET, certInfo: &mut RappsCertInfo
         return (FALSE) as BOOL;
     }
 
-    // C: `if (!flags & SECURITY_FLAG_SECURE)` -- `(!flags) & 1`, true only when flags == 0.
-    if (((flags == 0) as DWORD) & SECURITY_FLAG_SECURE) != 0 {
+    // Diverges from the C, deliberately. The C writes `if (!flags & SECURITY_FLAG_SECURE)`,
+    // which parses as `(!flags) & 1` and so bails only when flags == 0. A connection with other
+    // flags but no SECURE bit went on to the chain query. The intent is "not secure -> no cert
+    // info". The caller then gives the same IDS_UNABLE_TO_QUERY_CERT prompt either way.
+    if flags & SECURITY_FLAG_SECURE == 0 {
         return (FALSE) as BOOL;
     }
 

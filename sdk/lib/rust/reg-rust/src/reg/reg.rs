@@ -78,7 +78,7 @@ pub struct C2RustUnnamed_11 {
     pub long_name: *const WCHAR,
 }
 
-static mut root_rels: [C2RustUnnamed_11; 5] = unsafe {
+static mut root_rels: [C2RustUnnamed_11; 5] =
     [
         C2RustUnnamed_11 {
             key: HKEY_LOCAL_MACHINE,
@@ -105,11 +105,10 @@ static mut root_rels: [C2RustUnnamed_11; 5] = unsafe {
             short_name: RUSTCONV_C2R_WSTR_BFE074CE3641.as_ptr() as *const WCHAR,
             long_name: RUSTCONV_C2R_WSTR_111FD57AB4CB.as_ptr() as *const WCHAR,
         },
-    ]
-};
+    ];
 
 #[no_mangle]
-pub static mut type_rels: [reg_type_rels; 8] = unsafe {
+pub static mut type_rels: [reg_type_rels; 8] =
     [
         reg_type_rels {
             type_: REG_NONE as DWORD,
@@ -143,8 +142,7 @@ pub static mut type_rels: [reg_type_rels; 8] = unsafe {
             type_: REG_MULTI_SZ as DWORD,
             name: RUSTCONV_C2R_WSTR_22559A0A7652.as_ptr() as *const WCHAR,
         },
-    ]
-};
+    ];
 
 // WINE_DEFAULT_DEBUG_CHANNEL(reg): debug channel declaration, handled by the DPRINT1!/WARN!/ERR! macros.
 

@@ -800,6 +800,17 @@ impl FnIndex {
                 .entry(f.function.name.clone())
                 .or_default()
                 .push(i);
+            // Cargo integration tests are separate binaries. A host mock
+            // cannot satisfy a production cross-crate call, even when
+            // the real definition lives in a skipped bindings crate.
+            if f.path
+                .to_string_lossy()
+                .rsplit_once("sdk/lib/rust/")
+                .and_then(|(_, rest)| rest.split('/').nth(1))
+                .is_some_and(|dir| dir == "tests")
+            {
+                continue;
+            }
             index
                 .global
                 .entry(f.function.name.clone())
@@ -992,6 +1003,23 @@ mod tests {
             "{SYSCALL}\n helper(P,Mode);\n 0\n}}\nunsafe fn helper(q:*mut ULONG, AccessMode:KPROCESSOR_MODE){{\n if AccessMode != 0 {{\n let _=write_back(q,0);\n }} else {{\n *q=0;\n }}\n}}"
         );
         assert!(rows(vec![source("sdk/lib/rust/x-rust/src/a.rs", &src)]).is_empty())
+    }
+    #[test]
+    fn integration_mocks_do_not_resolve_or_mask_kernel_calls() {
+        let call = format!("{SYSCALL} CopyResult(P); 0 }}");
+        let callee = "pub unsafe fn CopyResult(q:*mut ULONG) { *q=1; }";
+        let inputs = || {
+            vec![
+                source("sdk/lib/rust/x-rust/src/a.rs", &call),
+                source("sdk/lib/rust/demo/tests/native/mod.rs", callee),
+            ]
+        };
+        assert!(rows(inputs()).is_empty());
+        let mut files = inputs();
+        files.push(source("sdk/lib/rust/ob-rust/src/b.rs", callee));
+        assert_eq!(rows(files), vec![
+            "sdk/lib/rust/x-rust/src/a.rs: NtThing P  -> CopyResult(q) @sdk/lib/rust/ob-rust/src/b.rs"
+        ]);
     }
     #[test]
     fn cross_crate_unique_resolves_but_ambiguous_does_not() {

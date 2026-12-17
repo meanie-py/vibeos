@@ -315,15 +315,14 @@ static mut hash_assoc_values: [BYTE; 256] = [
     116 as ::core::ffi::c_int as BYTE,
 ];
 
-static mut schemacache_enumvariant: enumvariant_funcs = unsafe {
+static mut schemacache_enumvariant: enumvariant_funcs =
     enumvariant_funcs {
         get_item: Some(
             schema_cache_get_item
                 as unsafe extern "C" fn(*mut IUnknown, LONG, *mut VARIANT) -> HRESULT,
         ),
         next: None,
-    }
-};
+    };
 
 static mut DT_string_table: [C2RustUnnamed_18; 36] = unsafe {
     [
@@ -683,14 +682,13 @@ static mut _external_entity_loader: xmlExternalEntityLoader = None;
 
 static mut schemacache_iface_tids: [tid_t; 2] = [IXMLDOMSchemaCollection2_tid, NULL_tid];
 
-static mut schemacache_dispex: dispex_static_data_t = unsafe {
+static mut schemacache_dispex: dispex_static_data_t =
     dispex_static_data_t {
         vtbl: ::core::ptr::null::<dispex_static_data_vtbl_t>(),
         disp_tid: IXMLDOMSchemaCollection2_tid,
         data: ::core::ptr::null::<dispex_data_t>() as *mut dispex_data_t,
         iface_tids: &raw const schemacache_iface_tids as *const tid_t,
-    }
-};
+    };
 
 pub const DEFAULT_HASHTABLE_SIZE: i32 = 17;
 

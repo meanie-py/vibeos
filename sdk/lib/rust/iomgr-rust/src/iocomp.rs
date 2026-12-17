@@ -759,8 +759,12 @@ pub unsafe extern "system" fn NtSetIoCompletion(
     );
 
     if Status >= 0 {
+        // SAFETY: the successful handle lookup transferred one reference.
+        let Some(Queue) = crate::HANDLE_REFS.adopt(Queue) else {
+            return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+        };
         Status = IoSetIoCompletion(
-            Queue as PVOID,
+            Queue.as_ptr() as PVOID,
             CompletionKey,
             CompletionContext,
             CompletionStatus,
@@ -768,7 +772,7 @@ pub unsafe extern "system" fn NtSetIoCompletion(
             1u8,
         );
 
-        ObDereferenceObject(Queue as PVOID);
+        drop(Queue);
     }
 
     Status

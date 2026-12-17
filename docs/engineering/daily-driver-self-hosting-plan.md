@@ -18,15 +18,36 @@ checked. Dates are when the cited doc recorded the fact.
 
 ---
 
+## RESUME HERE (parked 2026-12-14 night; branch `crashpad-nopool`, worktree `vibeos-graviton`)
+
+1. **D2, the real USB install on the board: Friday, not before (control plane).** The user OK'd
+   wiping the Ventoy stick (2026-12-13, relayed by control plane). The setup hang that blocked it
+   is fixed: `IopSetServiceEnumData`'s `RtlDuplicateUnicodeString` flag (field manual, "A boot
+   driver never gets devices enumerated before it loaded"). Steps: power the OptiPlex on (Shelly
+   e8f60a, `tools/optiplex/power.sh on`), `tools/optiplex/netboot.sh build-setup` then
+   `stage-setup` (the real unattended image, `DestinationDiskBus = usb`; the hold image with
+   `UnattendSetupEnabled = no` is for debugging only), ESC at SeaBIOS via the Pico, entry 3
+   (NVMe → GRUB → iPXE netboot; the stick boots first otherwise). Confirm in serial: setup lists
+   exactly one disk (`[SETUP] disk N is on bus 7: the install disk`, the NVMe `left out: bus
+   17`), `connect intr: level=18`. Then boot the stick via SeaBIOS entry 2 three times with the
+   file-persistence check. The NVMe stays untouched (D3 needs the user's OK).
+2. **q35 second-boot AHCI stall** (roadmap Known bugs, 2026-12-14): `install-smoke --target
+   sata` passes stage 1 and boot 1, then boot 2 parks in the AHCI disk's START with the right
+   GSI. Deterministic (2/2). Until it is fixed the `sata` variant is red at stage 2; its stage-1
+   INTx check is what guards the setup fix.
+3. Owed small: `netboot.sh build_setup` adds `DestinationDiskBus` again when the CD already has
+   it (harmless duplicate; make it idempotent).
+
+
 ## 0. Which machine: the bench is a 9020, not a 7010
 
 The roadmap (item 4, §12) and `modern-windows-compat-roadmap.md` ("The test bench: OptiPlex
 7010") name an **OptiPlex 7010**. The board on the bench is a **Dell OptiPlex 9020 SFF**:
 Haswell i7-4770, Lynx Point PCH, I217-LM, Libreboot 25.06 with a SeaBIOS payload
 ([`optiplex-bench.md`](optiplex-bench.md) [M]). A 7010 is Ivy Bridge with an 82579LM NIC, and
-Libreboot does not list it. Every hardware fact below is about the 9020. Either "7010" is a
-mislabel, or a second box exists (the §12c HD 5450 card is said to sit "in the OptiPlex
-7010"). **Open question Q1.**
+Libreboot does not list it. Every hardware fact below is about the 9020. **Q1 settled
+2026-12-13:** the board's coreboot runs the `OptiPlex 9020` mainboard code and its iGPU reports
+subsystem 1028:05A5, so "7010" was a mislabel; the references are renamed.
 
 ## 1. Daily driver: what an install on the bench needs
 
@@ -74,9 +95,9 @@ NVMe.
 
 | # | Rung | Exit criterion | Where |
 |---|---|---|---|
-| D0 | Housekeeping: settle Q1 (7010 vs 9020), fix the stale sysfb "OptiPlex blocked" entry, run sysfb step 5 on the board | sysfbprobe PASS on the 9020 at 1920x1080 | bench, netboot |
-| D1 | **QEMU rehearsal of the real layout.** Give `install-smoke` a target-disk option (NVMe, USB) and an xHCI-only input option. Per AGENTS.md, that is a change to the tool, not a hand-run. Run it `-m 32G -smp 8` under SeaBIOS | `install-smoke --arch amd64-bios` installs onto an NVMe and a USB disk and boots them to Explorer | QEMU |
-| D2 | **Install onto a USB stick on the board.** Netboot a bootcd variant, which needs a `netboot.sh` mode that stages `bootcdregtest.iso` as the RAM-disk CD the same way it stages the livecd. Run setup unattended, then boot the stick from SeaBIOS | 3 plug-cycle boots from the stick reach `shell ready`; a file written in boot 1 reads back in boot 3 | bench |
+| D0 | **Done 2026-12-13.** Housekeeping: settle Q1 (7010 vs 9020: a 9020, references renamed), fix the stale sysfb "OptiPlex blocked" entry, run sysfb step 5 on the board | sysfbprobe PASS on the 9020 at 1920x1080 (met: `VERDICT=PASS (0 failures)`, VBE 0x192, serial `serial-20261213-154631`) | bench, netboot |
+| D1 | **QEMU rehearsal of the real layout.** Give `install-smoke` a target-disk option (NVMe, USB) and an xHCI-only input option. Per AGENTS.md, that is a change to the tool, not a hand-run. Run it `-m 32G -smp 8` under SeaBIOS | `install-smoke --arch amd64-bios` installs onto an NVMe and a USB disk and boots them to Explorer. **Status 2026-12-13:** the options exist (`--target ide\|nvme\|usb --input ps2\|xhci --memory --smp`, branch install-reboot-fixes). USB + xHCI at 32G/8 CPUs passes (`20261213-150422-2kzWBT`). NVMe reached Explorer twice (`20261213-144026-DKUznt`) but has not yet passed end to end: once the known PlugPlay START_PENDING flake, once a FAT left short of a file's cluster chain after text setup (roadmap bug registry). Fixes it needed: ucx01000 copied, HAL reboot without an 8042, the SeaBIOS NVMe BAR kept below 4G, setup waiting for a late USB disk and a new partition | QEMU |
+| D2 | **Install onto a USB stick on the board.** Netboot a bootcd variant, which needs a `netboot.sh` mode that stages `bootcdregtest.iso` as the RAM-disk CD the same way it stages the livecd. Run setup unattended, then boot the stick from SeaBIOS | 3 plug-cycle boots from the stick reach `shell ready`; a file written in boot 1 reads back in boot 3. **Status 2026-12-13:** tooling done and rehearsed, waiting on a stick in the board. `netboot.sh stage-setup` stages the bootcd as the RAM-disk CD with `DestinationDiskBus = usb` (setup lists only USB disks and installs onto the single one, so the NVMe is never in its list). `install-smoke --target usb --input xhci --decoy nvme` with `VIBEOS_INSTALL_CD=<that image>` passed (`20261213-163054-XXsOWm`): decoy NVMe at disk 0 byte-identical, installed stick to sysfbprobe PASS. Open: after setup the board netboots again unless SeaBIOS is told to boot the stick (Pico key at the boot menu) | bench |
 | D3 | **Install onto an NVMe partition** (after Q2), with a GRUB chainload entry | Same as D2, from NVMe, with netboot still working as the default GRUB entry | bench |
 | D4 | **Network as a daily driver**: measure I217 TCP bulk both ways (start from the Pi tests' 8 MiB echo, then 1 GiB), DNS, HTTPS (rapps works through mbedTLS, `smoltcp-netstack-design.md`) | 1 GiB transfer intact, SHA-256 checked, at a recorded rate; 24 h soak with the host pinging once a minute | bench, installed |
 | D5 | **USB completeness**: SuperSpeed hub support. Choosing between extending Rust usbhub (0x2A descriptor, SET_HUB_DEPTH, SS port status) and making usbxhci a UCX client so that `usbhub3`/`ucx01000` run is **Q5**. Do the §10a input migration alongside | The Renesas card's SuperSpeed hub (`2109:0815`) starts; a stick behind it reads and writes | QEMU (`usb-hub` on a USB 3 port), then bench |
@@ -193,7 +214,8 @@ are the place.
 ## 4. Open questions for the user
 
 1. **Q1.** The roadmap and modern-compat doc say OptiPlex **7010**; the bench is a **9020**
-   (i7-4770, I217-LM). Is there a 7010 at all? If not, rename the references.
+   (i7-4770, I217-LM). **Settled 2026-12-13:** coreboot runs the `OptiPlex 9020` mainboard
+   code and the iGPU's subsystem ID is 1028:05A5; "7010" was a mislabel, references renamed.
 2. **Q2.** Install target: may we repartition the bench NVMe to add a VibeOS partition and a
    GRUB chainload entry? Or add a SATA SSD? USB sticks are assumed disposable.
 3. **Q3.** What counts as "using it" as a daily driver? Terminal + editor + browser

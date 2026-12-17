@@ -19,7 +19,7 @@ pub static mut defaultReason: DWORD =
     (SHTDN_REASON_MAJOR_OTHER | SHTDN_REASON_MINOR_OTHER) as DWORD;
 
 #[no_mangle]
-pub static mut shutdownReason: [REASON; 29] = unsafe {
+pub static mut shutdownReason: [REASON; 29] =
     [
         _REASON {
             prefix: RUSTCONV_C2R_WSTR_0009EA1DF10E.as_ptr() as LPWSTR,
@@ -215,8 +215,7 @@ pub static mut shutdownReason: [REASON; 29] = unsafe {
             minor: 0 as ::core::ffi::c_int,
             flag: (SHTDN_REASON_MAJOR_POWER | SHTDN_REASON_MINOR_ENVIRONMENT) as DWORD,
         },
-    ]
-};
+    ];
 
 // Field names are assumed (the C REASON typedef is not in this preamble):
 // name = wide string, f1/f2 = the two small integers, reason = SHTDN_REASON_* flags.

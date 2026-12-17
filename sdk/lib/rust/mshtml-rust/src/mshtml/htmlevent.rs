@@ -805,14 +805,13 @@ static mut MouseEventW: [WCHAR; 11] = [
     0 as ::core::ffi::c_int as WCHAR,
 ];
 
-static mut event_types: [*const WCHAR; 4] = unsafe {
+static mut event_types: [*const WCHAR; 4] =
     [
         ::core::ptr::null::<WCHAR>(),
         &raw const HTMLEventsW as *const WCHAR,
         &raw const KeyboardEventW as *const WCHAR,
         &raw const MouseEventW as *const WCHAR,
-    ]
-};
+    ];
 
 static mut event_info: [event_info_t; 30] = [
         event_info_t {
@@ -1035,14 +1034,13 @@ static mut event_info: [event_info_t; 30] = [
 
 static mut HTMLEventObj_iface_tids: [tid_t; 2] = [IHTMLEventObj_tid, NULL_tid];
 
-static mut HTMLEventObj_dispex: dispex_static_data_t = unsafe {
+static mut HTMLEventObj_dispex: dispex_static_data_t =
     dispex_static_data_t {
         vtbl: ::core::ptr::null::<dispex_static_data_vtbl_t>(),
         disp_tid: DispCEventObj_tid,
         data: ::core::ptr::null::<dispex_data_t>() as *mut dispex_data_t,
         iface_tids: &raw const HTMLEventObj_iface_tids as *const tid_t,
-    }
-};
+    };
 
 #[repr(C)]
 #[derive(Copy, Clone)]

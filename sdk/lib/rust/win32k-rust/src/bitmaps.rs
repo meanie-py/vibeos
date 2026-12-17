@@ -4,6 +4,7 @@ use core::ffi::c_void;
 
 use crate::surface::gajBitsPerFormat;
 use crate::dib_helpers::abs;
+use crate::gdiobj::GDI_HANDLE_GET_TYPE;
 
 // surface.h macros / FORCEINLINE without exported symbols → reimplement inline.
 // Generic over Into<i64> so the mixed LONG(i32)/ULONG(u32) call sites all typecheck.
@@ -14,7 +15,6 @@ use crate::dib_helpers::abs;
 #[inline(always)] fn NT_SUCCESS(s: NTSTATUS) -> bool { s >= 0 }
 #[inline(always)] fn min<T: Ord>(a: T, b: T) -> T { if a < b { a } else { b } }
 // GDI handle macros (ntgdihdl.h)
-#[inline(always)] fn GDI_HANDLE_GET_TYPE(h: HGDIOBJ) -> u32 { (h as usize as u32) & GDI_HANDLE_TYPE_MASK }
 #[inline(always)] fn GDI_HANDLE_IS_STOCKOBJ(h: HGDIOBJ) -> BOOL { (((h as usize as u32) & 0x00800000) != 0) as BOOL }
 #[inline(always)] unsafe fn RtlCopyMemory(d: *mut c_void, s: *const c_void, n: usize) { core::ptr::copy(s as *const u8, d as *mut u8, n); }
 #[inline(always)] unsafe fn RtlZeroMemory(d: *mut c_void, n: usize) { core::ptr::write_bytes(d as *mut u8, 0, n); }

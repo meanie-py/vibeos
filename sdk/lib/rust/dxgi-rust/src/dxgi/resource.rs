@@ -360,7 +360,7 @@ pub unsafe extern "C" fn dxgi_resource_init(
 }
 
 // COM vtable tables — generated from resource.c by vtbl_gen.py
-static mut dxgi_surface_vtbl: IDXGISurface2Vtbl = unsafe {
+static mut dxgi_surface_vtbl: IDXGISurface2Vtbl =
     IDXGISurface2Vtbl {
         QueryInterface: Some(
             dxgi_surface_QueryInterface
@@ -440,10 +440,9 @@ static mut dxgi_surface_vtbl: IDXGISurface2Vtbl = unsafe {
                     *mut UINT,
                 ) -> HRESULT,
         ),
-    }
-};
+    };
 
-static mut dxgi_resource_vtbl: IDXGIResource1Vtbl = unsafe {
+static mut dxgi_resource_vtbl: IDXGIResource1Vtbl =
     IDXGIResource1Vtbl {
         QueryInterface: Some(
             dxgi_resource_QueryInterface
@@ -531,8 +530,7 @@ static mut dxgi_resource_vtbl: IDXGIResource1Vtbl = unsafe {
                     *mut HANDLE,
                 ) -> HRESULT,
         ),
-    }
-};
+    };
 
 /// resource.c:418 `static const IUnknownVtbl dxgi_resource_inner_unknown_vtbl`  (slot order: com-sys/bindgen_i386.rs)
 pub static dxgi_resource_inner_unknown_vtbl: IUnknownVtbl = IUnknownVtbl {

@@ -103,7 +103,7 @@ pub static mut IID_ITextHost2: GUID = _GUID {
 
 static mut typelib: *mut ITypeLib = ::core::ptr::null::<ITypeLib>() as *mut ITypeLib;
 
-static mut tid_ids: [*const IID; 6] = unsafe {
+static mut tid_ids: [*const IID; 6] =
     [
         &raw const GUID_NULL,
         &raw const IID_ITextDocument,
@@ -111,8 +111,7 @@ static mut tid_ids: [*const IID; 6] = unsafe {
         &raw const IID_ITextSelection,
         &raw const IID_ITextFont,
         &raw const IID_ITextPara,
-    ]
-};
+    ];
 
 static mut typeinfos: [*mut ITypeInfo; 6] = [::core::ptr::null::<ITypeInfo>() as *mut ITypeInfo; 6];
 

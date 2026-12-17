@@ -284,7 +284,7 @@ static mut semantic_names: [*const ::core::ffi::c_char; 14] = [
 ];
 
 #[no_mangle]
-pub static mut none_shader_backend: wined3d_shader_backend_ops = unsafe {
+pub static mut none_shader_backend: wined3d_shader_backend_ops =
     wined3d_shader_backend_ops {
         shader_handle_instruction: Some(
             shader_none_handle_instruction
@@ -361,8 +361,7 @@ pub static mut none_shader_backend: wined3d_shader_backend_ops = unsafe {
                     wined3d_shader_type,
                 ) -> uint64_t,
         ),
-    }
-};
+    };
 
 #[repr(C)]
 #[derive(Copy, Clone)]

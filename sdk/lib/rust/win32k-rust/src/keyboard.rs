@@ -360,15 +360,15 @@ unsafe extern "system" fn KeyboardDeviceCallout(
 pub unsafe extern "system" fn InitKeyboardImpl() -> NTSTATUS {
     RtlZeroMemory(
         core::ptr::addr_of_mut!(gafAsyncKeyState) as *mut core::ffi::c_void,
-        core::mem::size_of_val(&*(&raw const gafAsyncKeyState)),
+        core::mem::size_of::<[u8; 64]>(),
     );
     RtlZeroMemory(
         core::ptr::addr_of_mut!(gafAsyncKeyStateRecentDown) as *mut core::ffi::c_void,
-        core::mem::size_of_val(&*(&raw const gafAsyncKeyStateRecentDown)),
+        core::mem::size_of::<[u8; 32]>(),
     );
     RtlZeroMemory(
         core::ptr::addr_of_mut!(gKeyboardInfo) as *mut core::ffi::c_void,
-        core::mem::size_of_val(&*(&raw const gKeyboardInfo)),
+        core::mem::size_of::<win32k_sys::win32k::_KEYBOARD_ATTRIBUTES>(),
     );
     // AT-101 with 12 F-keys unless the firmware says otherwise. Upstream e67f8b0d72d dropped
     // these defaults, leaving Type 0 when the firmware lists no keyboard (UEFI, arm64).
@@ -497,9 +497,9 @@ pub unsafe extern "system" fn UserInitKeyboard(hKeyboardDevice: HANDLE) {
         // LEDs match what the keys will now do (upstream leaves that to its LED sync thread,
         // which needs the device-list RIT).
         gIndicators.UnitId = 0;
-        kbd_ioctl(hKeyboardDevice, IOCTL_KEYBOARD_SET_INDICATORS, core::ptr::addr_of_mut!(gIndicators) as *mut _, core::mem::size_of_val(&*(&raw const gIndicators)) as u32, core::ptr::null_mut(), 0);
+        kbd_ioctl(hKeyboardDevice, IOCTL_KEYBOARD_SET_INDICATORS, core::ptr::addr_of_mut!(gIndicators) as *mut _, core::mem::size_of::<win32k_sys::win32k::_KEYBOARD_INDICATOR_PARAMETERS>() as u32, core::ptr::null_mut(), 0);
     } else {
-        Status = kbd_ioctl(hKeyboardDevice, IOCTL_KEYBOARD_QUERY_INDICATORS, core::ptr::null_mut(), 0, core::ptr::addr_of_mut!(gIndicators) as *mut _, core::mem::size_of_val(&*(&raw const gIndicators)) as u32);
+        Status = kbd_ioctl(hKeyboardDevice, IOCTL_KEYBOARD_QUERY_INDICATORS, core::ptr::null_mut(), 0, core::ptr::addr_of_mut!(gIndicators) as *mut _, core::mem::size_of::<win32k_sys::win32k::_KEYBOARD_INDICATOR_PARAMETERS>() as u32);
         if !NT_SUCCESS(Status) {
             gIndicators.LedFlags = 0;
             gIndicators.UnitId = 0;
@@ -522,7 +522,7 @@ pub unsafe extern "system" fn UserInitKeyboard(hKeyboardDevice: HANDLE) {
         (gIndicators.LedFlags & KEYBOARD_SCROLL_LOCK_ON as u16) as i32,
     );
 
-    Status = kbd_ioctl(hKeyboardDevice, IOCTL_KEYBOARD_QUERY_ATTRIBUTES, core::ptr::null_mut(), 0, core::ptr::addr_of_mut!(gKeyboardInfo) as *mut _, core::mem::size_of_val(&*(&raw const gKeyboardInfo)) as u32);
+    Status = kbd_ioctl(hKeyboardDevice, IOCTL_KEYBOARD_QUERY_ATTRIBUTES, core::ptr::null_mut(), 0, core::ptr::addr_of_mut!(gKeyboardInfo) as *mut _, core::mem::size_of::<win32k_sys::win32k::_KEYBOARD_ATTRIBUTES>() as u32);
 
     if !NT_SUCCESS(Status) {}
 

@@ -24,12 +24,11 @@ static mut registered_classes_cs: CRITICAL_SECTION = _RTL_CRITICAL_SECTION {
     SpinCount: 0 as ULONG_PTR,
 };
 
-static mut registered_classes: list = unsafe {
+static mut registered_classes: list =
     list {
         next: &raw const registered_classes as *mut list,
         prev: &raw const registered_classes as *mut list,
-    }
-};
+    };
 
 // #define COBJMACROS: no declaration emitted.
 // #ifdef __REACTOS__ includes and ARRAY_SIZE function-like macro: omitted.

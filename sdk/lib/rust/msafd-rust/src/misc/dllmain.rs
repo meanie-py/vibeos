@@ -4765,9 +4765,9 @@ pub unsafe extern "C" fn SockProcessAsyncSelect(Socket: PSOCKET_INFORMATION, Asy
         core::ptr::addr_of_mut!((*AsyncData).IoStatusBlock),
         IOCTL_AFD_SELECT,
         core::ptr::addr_of_mut!((*AsyncData).AsyncSelectInfo) as PVOID,
-        core::mem::size_of_val(&(*AsyncData).AsyncSelectInfo) as ULONG,
+        core::mem::size_of::<_AFD_POLL_INFO>() as ULONG,
         core::ptr::addr_of_mut!((*AsyncData).AsyncSelectInfo) as PVOID,
-        core::mem::size_of_val(&(*AsyncData).AsyncSelectInfo) as ULONG,
+        core::mem::size_of::<_AFD_POLL_INFO>() as ULONG,
     );
 
     if NT_SUCCESS(Status) {

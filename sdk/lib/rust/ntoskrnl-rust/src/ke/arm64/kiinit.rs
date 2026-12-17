@@ -543,7 +543,7 @@ pub unsafe extern "system" fn KiInitializeKernel(
     core::ptr::copy_nonoverlapping(
         core::ptr::addr_of!(KeServiceDescriptorTable) as *const u8,
         core::ptr::addr_of_mut!(KeServiceDescriptorTableShadow) as *mut u8,
-        core::mem::size_of_val(&*&raw const KeServiceDescriptorTable),
+        core::mem::size_of::<[ntkrnl_sys::ddk::_KSERVICE_TABLE_DESCRIPTOR; 2]>(),
     );
 
     InitializeListHead(core::ptr::addr_of_mut!(KiProcessListHead));

@@ -9,14 +9,13 @@ pub static mut hApplet: HINSTANCE = ::core::ptr::null::<HINSTANCE__>() as *mut H
 #[no_mangle]
 pub static mut g_bRebootNeeded: BOOL = (FALSE) as i32;
 
-static mut Applets: [APPLET; 1] = unsafe {
+static mut Applets: [APPLET; 1] =
     [APPLET {
         idIcon: (IDI_CPLSYSTEM as i32),
         idName: (IDS_CPLSYSTEMNAME as i32),
         idDescription: (IDS_CPLSYSTEMDESCRIPTION as i32),
         AppletProc: Some(SystemApplet),
-    }]
-};
+    }];
 
 pub const NUM_APPLETS: usize = 1;
 

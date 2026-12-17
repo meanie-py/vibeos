@@ -475,7 +475,7 @@ static mut xorW: [WCHAR; 4] = [
     0 as ::core::ffi::c_int as WCHAR,
 ];
 
-static mut keywords: [C2RustUnnamed_16; 57] = unsafe {
+static mut keywords: [C2RustUnnamed_16; 57] =
     [
         C2RustUnnamed_16 {
             word: &raw const andW as *const WCHAR,
@@ -705,8 +705,7 @@ static mut keywords: [C2RustUnnamed_16; 57] = unsafe {
             word: &raw const xorW as *const WCHAR,
             token: tXOR as ::core::ffi::c_int,
         },
-    ]
-};
+    ];
 
 #[repr(C)]
 #[derive(Copy, Clone)]

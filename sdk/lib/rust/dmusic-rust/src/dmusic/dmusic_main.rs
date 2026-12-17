@@ -6,16 +6,15 @@ use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
-static mut DirectMusic_CF: IClassFactoryImpl = unsafe {
+static mut DirectMusic_CF: IClassFactoryImpl =
     IClassFactoryImpl {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const classfactory_vtbl,
         },
         create_instance: Some(music_create as unsafe extern "C" fn(*mut *mut IUnknown) -> HRESULT),
-    }
-};
+    };
 
-static mut Collection_CF: IClassFactoryImpl = unsafe {
+static mut Collection_CF: IClassFactoryImpl =
     IClassFactoryImpl {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const classfactory_vtbl,
@@ -23,8 +22,7 @@ static mut Collection_CF: IClassFactoryImpl = unsafe {
         create_instance: Some(
             collection_create as unsafe extern "C" fn(*mut *mut IUnknown) -> HRESULT,
         ),
-    }
-};
+    };
 
 
 #[repr(C)]

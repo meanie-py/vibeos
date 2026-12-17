@@ -32,7 +32,7 @@ impl Rule for DroppedProbes {
         Ok(out)
     }
 }
-const ALTS: &str = r"[A-Za-z0-9_]*ProbeFor[A-Za-z0-9_]*|[A-Za-z0-9_]*ProbeAndCapture[A-Za-z0-9_]*|[A-Za-z0-9_]*ProbeAndLock[A-Za-z0-9_]*|ProbeArrayFor[A-Za-z0-9_]*|ProbeAndZeroHandle|probe_user_buffer_write|probe_user_buffer|probe_read_user|probe_write_user|probe_read_ulong|probe_write_ulong|probe_write_handle|probe_write_boolean|probe_write_size_t|probe_read_generic|probe_write_generic|probe_capture_unicode_string_header|write_user_nofail|write_user|safe_copy_from_user|safe_copy_to_user|safe_copy_raw|mm_user_probe_address|probe_for_read|probe_for_write|copy_from_user|copy_to_user|capture_user|probe_and_capture_unicode_string|probe_or_done!";
+const ALTS: &str = r"[A-Za-z0-9_]*ProbeFor[A-Za-z0-9_]*|[A-Za-z0-9_]*ProbeAndCapture[A-Za-z0-9_]*|[A-Za-z0-9_]*ProbeAndLock[A-Za-z0-9_]*|ProbeArrayFor[A-Za-z0-9_]*|ProbeAndZeroHandle|probe_user_buffer_write|probe_user_buffer|probe_read_user|probe_write_user|probe_read_ulong|probe_write_ulong|probe_write_handle|probe_write_boolean|probe_write_size_t|probe_read_generic|probe_write_generic|probe_capture_unicode_string_header|probe_capture_bytes|probe_write_bytes|write_user_nofail|write_user|safe_copy_from_user|safe_copy_to_user|safe_copy_raw|mm_user_probe_address|probe_for_read|probe_for_write|copy_from_user|copy_to_user|capture_user|probe_and_capture_unicode_string|probe_or_done!";
 static PROBE: LazyLock<Regex> = LazyLock::new(|| {
     crate::regexes::cached(&format!(r"(?:{ALTS})\s*(?:::\s*<[^;{{}}()]*>\s*)?[({{]")).unwrap()
 });
@@ -44,8 +44,12 @@ static NOT: LazyLock<Regex> = LazyLock::new(|| {
 });
 static WRITE: LazyLock<Regex> =
     LazyLock::new(|| crate::regexes::cached(r"ProbeForWrite[A-Za-z0-9_]*\s*\(").unwrap());
-static RANGE: LazyLock<Regex> =
-    LazyLock::new(|| crate::regexes::cached(r"probe_user_buffer\s*\(").unwrap());
+static RANGE: LazyLock<Regex> = LazyLock::new(|| {
+    crate::regexes::cached(
+        r"(?:probe_user_buffer|probe_capture_bytes)\s*(?:::\s*<[^;{}()]*>\s*)?\(",
+    )
+    .unwrap()
+});
 static LIVE_WRITE: LazyLock<Regex> = LazyLock::new(|| {
     crate::regexes::cached(r"(?:probe_user_buffer_write|probe_write_[a-z_]+|write_user(?:_nofail)?|safe_copy_to_user|ProbeForWrite[A-Za-z0-9_]*|probe_for_write|copy_to_user)\s*(?:::\s*<[^;{}()]*>\s*)?\(").unwrap()
 });
@@ -122,7 +126,7 @@ fn first_arg(s: &str, start: usize) -> &str {
 }
 fn key(a: &str) -> Option<String> {
     let stripped = AS_CAST.replace(a, "");
-    ID.find_iter(&stripped)
+    ID.find_iter(stripped.trim_end().trim_end_matches(".cast()"))
         .map(|x| x.as_str())
         .filter(|x| !NO_KEY.contains(x))
         .last()
@@ -270,8 +274,6 @@ fn scan_file_paired(
     Ok((out, paired))
 }
 
-static TWIN_RANGE: LazyLock<Regex> =
-    LazyLock::new(|| crate::regexes::cached(r"probe_user_buffer\s*\(").unwrap());
 static TWIN_C_WRITE: LazyLock<Regex> =
     LazyLock::new(|| crate::regexes::cached(r"ProbeForWrite[A-Za-z0-9_]*\s*\(").unwrap());
 fn twin_generated(raw: &str) -> bool {
@@ -298,13 +300,13 @@ fn scan_twins_with_index(
 ) -> Vec<String> {
     let mut work = Vec::new();
     for f in files {
-        if !TWIN_RANGE.is_match(&f.text) || twin_generated(&f.text) {
+        if !RANGE.is_match(&f.text) || twin_generated(&f.text) {
             continue;
         }
         let blank = twins::blank_rust(&f.text);
         for fun in twins::rust_functions(&blank, &c.root.join(&f.path)) {
             if paired.contains(&(f.path.clone(), fun.name.clone()))
-                || !valid_calls(&fun.body, &TWIN_RANGE).iter().next().is_some()
+                || !valid_calls(&fun.body, &RANGE).iter().next().is_some()
             {
                 continue;
             }
@@ -341,7 +343,7 @@ fn scan_twins_with_index(
         for twin in &c_functions {
             c_write_keys.extend(twin_keys(&twin.body, &TWIN_C_WRITE));
         }
-        let range_keys = twin_keys(&fun.body, &TWIN_RANGE);
+        let range_keys = twin_keys(&fun.body, &RANGE);
         let live_write_keys = twin_keys(&fun.body, &LIVE_WRITE);
         let mut weak: Vec<_> = c_write_keys
             .intersection(&range_keys)
@@ -386,6 +388,17 @@ mod tests {
                 ),
             ],
         )
+    }
+    #[test]
+    fn scoped_byte_copies_probe_but_only_output_probes_for_write() {
+        let read = "token.probe_capture_bytes::<6>(Seed, 1, mode)?";
+        let write = "token.probe_write_bytes(Id.cast(), 4, mode, next_id)?";
+        assert_eq!(count(read), 1);
+        assert_eq!(count(write), 1);
+        assert!(keys(read, &LIVE_WRITE).is_empty());
+        assert_eq!(keys(read, &RANGE), HashSet::from(["Seed".to_string()]));
+        assert_eq!(keys(write, &LIVE_WRITE), HashSet::from(["Id".to_string()]));
+        assert_eq!(count("token.capture_bytes(Seed, 1, mode)"), 0);
     }
     #[test]
     fn hand_port_weak_write_probe_uses_same_module_c_twin() {

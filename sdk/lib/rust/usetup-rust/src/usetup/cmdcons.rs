@@ -27,7 +27,7 @@ extern "C" {
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
 #[no_mangle]
-pub static mut Commands: [COMMAND; 6] = unsafe {
+pub static mut Commands: [COMMAND; 6] =
     [
         tagCOMMAND {
             name: b"cls\0" as *const u8 as *const ::core::ffi::c_char as LPSTR,
@@ -65,8 +65,7 @@ pub static mut Commands: [COMMAND; 6] = unsafe {
             func: None,
             help: None,
         },
-    ]
-};
+    ];
 
 
 pub type LPCOMMAND = *mut tagCOMMAND;

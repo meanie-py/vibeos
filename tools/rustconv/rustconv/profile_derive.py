@@ -486,6 +486,10 @@ class DerivedProfile:
     late_inc: list[str] = field(default_factory=list)
     allow_reasons: dict[str, str] = field(default_factory=dict)
     excluded: dict[str, str] = field(default_factory=dict)
+    # Names to UNBLOCK beyond what opaque_types_to_unblock derives (state `island_unblock`):
+    # a C port whose C++ TU already has Rust names IStream there, but that TU is outside the
+    # island's own-code scan -- shimgvw's loader.cpp, bought before translate skipped C++.
+    extra_unblock: list[str] = field(default_factory=list)
     findings: list[Finding] = field(default_factory=list)
     compile_db_used: Path | None = None
     #: The BLOCKLIST_FUNCS evidence. None only for a kernel module, where the flag is not
@@ -5307,6 +5311,7 @@ def emit_profile(dp: DerivedProfile) -> str:
             out.append("        ;;")
         out.append("    esac")
     unblock = opaque_types_to_unblock(dp)
+    unblock += [n for n in dp.extra_unblock if n not in unblock]
     if m.is_usermode and m.unicode:
         # ntdll-sys is built WITHOUT UNICODE, so its glob says `TCHAR = c_char`, and a module
         # header's `TCHAR szPath[MAX_PATH]` field inherits it: half the bytes the C has

@@ -3448,7 +3448,7 @@ unsafe extern "C" fn wined3d_stateblock_invalidate_initial_states(stateblock: *m
     memset(
         core::ptr::addr_of_mut!((*stateblock).changed.transform) as *mut ::core::ffi::c_void,
         0xff as ::core::ffi::c_int,
-        core::mem::size_of_val(&(*stateblock).changed.transform),
+        core::mem::size_of::<[u32; 16]>(),
     );
     (*stateblock).changed.set_modelview_matrices(1 as uint32_t);
     (*stateblock).changed.set_point_scale(1 as uint32_t);
@@ -4775,7 +4775,7 @@ pub unsafe extern "C" fn wined3d_device_apply_stateblock(
             wined3d_device_context_push_constants(context,
                     WINED3D_PUSH_CONSTANTS_VS_FFP, WINED3D_SHADER_CONST_FFP_PROJ,
                     core::mem::offset_of!(wined3d_ffp_vs_constants, projection_matrix) as ::core::ffi::c_uint,
-                    core::mem::size_of_val(&(*state).transforms[WINED3D_TS_PROJECTION as usize]) as ::core::ffi::c_uint,
+                    core::mem::size_of::<wined3d_matrix>() as ::core::ffi::c_uint,
                     &(*state).transforms[WINED3D_TS_PROJECTION as usize] as *const _ as *const ::core::ffi::c_void);
         }
     }
@@ -4837,7 +4837,7 @@ pub unsafe extern "C" fn wined3d_device_apply_stateblock(
     if (*changed).material() != 0 {
         wined3d_device_context_push_constants(context, WINED3D_PUSH_CONSTANTS_VS_FFP, WINED3D_SHADER_CONST_FFP_MATERIAL,
                 core::mem::offset_of!(wined3d_ffp_vs_constants, material) as ::core::ffi::c_uint,
-                core::mem::size_of_val(&(*state).material) as ::core::ffi::c_uint, &(*state).material as *const _ as *const ::core::ffi::c_void);
+                core::mem::size_of::<wined3d_material>() as ::core::ffi::c_uint, &(*state).material as *const _ as *const ::core::ffi::c_void);
     }
 
     if (*changed).lights() != 0 {

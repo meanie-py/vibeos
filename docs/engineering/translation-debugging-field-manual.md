@@ -3029,14 +3029,17 @@ Finally, **check whether the truncation ships before ranking it:** cmlib's `cmin
 
 ### Setup's tables still name a driver the tree pruned, or never copy one it ships
 Only the install path reads `txtsetup.sif`'s copy and display tables; the livecd boots from an image laid down at build time, so drift is invisible to every other gate.
-- **A NO_CAB driver with no `[SourceDisksFiles]` row** is on the CD and nowhere on the installed disk: `usbxhci` is boot-start in hivesys.inf so the installed disk's first boot stopped at FreeLdr's "Cannot load boot driver" (waits for a key); `fltmgr` had the same gap.
+- **A NO_CAB driver with no `[SourceDisksFiles]` row** is on the CD and nowhere on the installed disk: `usbxhci` is boot-start in hivesys.inf so the installed disk's first boot stopped at FreeLdr's "Cannot load boot driver" (waits for a key); `fltmgr` had the same gap. **A service registered by a driver's own `add_registry_inf` fragment, not hivesys.inf, is the same gap one step removed:** `ucx01000` (Start=0, from the USB3 merge) had no row, so every amd64-bios install's first boot sat at the box (UEFI's FreeLdr drops the driver without asking, which is why the UEFI install kept passing). The guard missed it twice: it read only the source hivesys.inf, and the build's merged `build-*/boot/bootdata/registry.inf` is **UTF-16 with a BOM**, so a latin-1 read matches nothing.
 - **A `[Display]` row naming a pruned miniport:** rows named `vga`/`VgaSave` after the VGA miniports were dropped, so setup stopped at "failed to update display registry settings" (`ProcessDisplayRegistry` opens `Services\<service>`). They now name `arm64vid` with a `Device0` key for the mode.
 - **Boot-driver rows (media `x`) for drivers the CD no longer carries** (sacdrv, isapnp, floppy): setupldr's message box.
 - **An INF installing a pruned or never-copied driver as boot-start.** GUI setup's PnP pass runs after text setup: machine.inf installed `isapnp` for QEMU's PIIX3 ISA bridge and hdc.inf `atapi` for the IDE channels; the disk booted once then stopped at "Cannot load boot driver".
-Guard: `tests/qemu/test_install.py` checks all of these before booting (`_uninstalled_service_images` covers hivesys.inf and StartType=0 services in INFs, `_missing_display_services`, `_missing_boot_drivers`).
+Guard: `tests/qemu/test_install.py` checks all of these before booting (`_uninstalled_service_images` covers hivesys.inf, the build's registry.inf and StartType=0 services in INFs, `_missing_display_services`, `_missing_boot_drivers`).
 
 ### `ExitWindowsEx` returns TRUE and nothing shuts down
 A Win32 shutdown/reboot/logoff passes four hops and each failed silently. **user32 → CSR** `UserpExitWindowsEx`. **winsrv** `SrvExitWindowsEx` asks win32k with `NtUserSetInformationThread(UserThreadInitiateShutdown)`; winsrv had hand-copied `USERTHREADINFOCLASS` as 0..3 (header: 5/6/7/9), so win32k returned STATUS_NOT_IMPLEMENTED and `ExitWindowsEx` failed with error 1. **win32k** answers a non-winlogon caller by posting `WM_LOGONNOTIFY`/`LN_LOGOFF` to `hwndSAS` and returning STATUS_PENDING, so the caller sees success **whether or not a window exists**. **winlogon:** this fork's fast path never called `InitializeSAS` and ended in a bare wait with no message loop, so `hwndSAS` was NULL and the post went nowhere (GUI setup's reboot and every Win32-started shutdown ended there). Fixed: the fast path creates the SAS window and pumps it (skips only the screensaver notification). The `[WINSRV]`, `[WINLOGON] LN_LOGOFF` and `HandleShutdown` lines show which hop a request reached.
+
+### A reboot hangs after `PopShutdownSystem` with nothing more on serial
+Two causes look the same from the log, and the kernel now tells them apart: `PopSetSystemPowerStateTraverse` prints `[PO] SET_POWER(S5) -> <instance>` before each device's synchronous IRP. **The last line names a device:** that driver never completed its SET_POWER. **The walk finished (the last line is simply the tree's last devnode, `Root\sysfb\0000` on x86) and the machine still sits there:** the reset itself did nothing. The x86 HAL's `HalpReboot` reset only through the 8042 (0xFE to port 0x64), as the C does, so a machine with no keyboard controller halted forever: a guest with `-machine i8042=off` (`install-smoke --input xhci`, the USB-only board's layout) never rebooted after text setup, while the same disk with PS/2 rebooted in 153 s. It now falls back to the chipset reset register 0xCF9 (0x02, then 0x06) and then a triple fault. usbport's `USBPORT_SystemPowerState: UNIMPLEMENTED` just before the stop is noise: that handler passes the IRP down.
 
 ### A key the INF plainly declares is missing from the livecd hive
 **Symptom:** a service or DLL fails on one arch only with "not found" errors for a key `boot/bootdata/*.inf` clearly adds (amd64: localspl `_OpenEnvironment` failed 1805 `ERROR_INVALID_ENVIRONMENT`, `DllMain` returned FALSE, spooler never started). **Cause:** the key lives in an arch-decorated section such as `[AddReg.NTamd64]`; setup applies `AddReg` then `AddReg.NT<INF_ARCH>` (`base/setup/lib/registry.c`), but mkhive (builds the livecd hives) read only undecorated sections. **Fix:** mkhive takes `-a:<arch>`, passed by `create_registry_hives` (`x86`/`amd64`/`arm64`). Check a key directly: `grep -c "Windows x64" build-amd64/boot/bootdata/system` (key names are stored as ASCII).
@@ -3672,6 +3675,126 @@ used by lookup, create and rename. Graded by modrun suite `samsrv`, whose probe 
 with no spare slot. **Generalize:** in any `*srv` RPC server, grep for `->Buffer` of an
 RPC-received string passed as a `PCWSTR`.
 
+### A counted kernel name can be shorter than its four-byte tag
+
+For a trusted, stable kernel UNICODE_STRING, check the descriptor before
+reading its fields. Pass Buffer, Length and MaximumLength in bytes to
+`kernel_safety::UnicodeParts`. Justify initialized storage, residency and
+absence of writers before the unsafe `with_units` call. Return owned results
+from the callback before releasing a lock or entering other code. Never use
+a null check or a user probe as a substitute for these guarantees.
+
+See `ob-rust/src/oblife.rs` at `ObCreateObjectType`. A single UTF-16 unit
+cannot supply an ULONG load. An ANSI conversion may allocate only Length + 1
+bytes. Form the tag in a local array and copy only the counted prefix.
+RtlCopyUnicodeString writes a whole WCHAR when any capacity remains, so give
+the destination a whole-unit capacity. The tests and contract are in
+[kernel safety design](kernel-safety-design.md).
+
+### A lookup or callout replaces the object or storage you were using
+
+A directory lookup can release the previous lookup context's object.
+In ob-rust, use `OBJECTS.acquire` while that hold is live to keep a nested
+link alive across lookups. Use `OBJECTS.adopt` for the count already
+returned by a successful handle lookup. Moving the guard moves the
+release obligation. Keep it through the last use and drop it outside
+locks that the delete procedure may reacquire. A raw pointer copied from
+`as_ptr()` does not extend the hold.
+
+For a stable kernel name needed beyond the initial read, use
+`NAMES.capture` and read the private copy via `units()`. Transfer with
+`into_parts()` only after the object header accepts the allocation.
+Failure before that point frees the tagged buffer automatically.
+Use the existing fault-tolerant capture path for user input. Lookaside
+storage and paths that parse callbacks can replace have different
+ownership rules.
+
+### Several exits free the same temporary pool buffer
+
+For one private initialized value, bind the original pool kind, tag and
+allocator pair and use `TaggedPool::try_boxed`. Verify the IRQL on every
+exit. In `ObOpenObjectByName`, the QoS and access-state fields can point
+into the buffer itself. Take their addresses after boxing, keep the
+contents in place, and finish foreign cleanup while the box is live.
+Restore any pointers lent to the caller before releasing their targets.
+The box frees its own allocation. Nested captures and lookup contexts
+still need their matching release operations.
+
+### A spin lock protects a pointer to pageable storage
+
+Check every allocation reachable from the locked data. In
+`ob-rust/src/inherit_list.rs`, the static slots were resident but the
+array read by `allows` came from paged pool. The lock raises IRQL to
+DISPATCH_LEVEL before that read. Keep the array resident or move the
+read outside the lock with a separate lifetime guarantee.
+
+Use `SpinLock::with` with the native `RunToken::acquire` adapter for an
+ordinary private spin lock. Move a removed item out of the callback and
+run potentially blocking cleanup after the original IRQL is restored.
+The [IRQL contract](kernel-safety-design.md#scoped-spin-locks-and-irql)
+also applies to implicit drops in the callback.
+
+For a lock owned by NT, use the matching
+[native scope](kernel-safety-design.md#native-lock-scopes) on `RunToken`.
+Push locks and executive resources include the critical region. Remove
+the matching manual enter and leave together. Handle a failed resource
+acquisition outside the callback. For a queued spin lock, keep the same
+in-stack node through release. Moving a filled handle into a returned
+guard can leave another CPU pointing at its former address. Use
+`with_queued_spin_lock` to keep the node in place for the whole call.
+
+A callback can return the allocation to pool before the submitting call
+returns. Snapshot work item fields before invoking a routine, including
+fields used only on error paths. For a single-shot timer, a false cancel
+result can mean expiry won but its DPC has yet to start. Leave the packet
+with that delivery. Queue depth excludes running routines. For multiple
+overlapping deliveries, reserve before insertion and join every accepted
+delivery before freeing shared state. See the
+[callback pilots](kernel-safety-design.md#deferred-ownership).
+
+Keep one atomic representation for every access to a shared counter,
+including barrier helpers. Use a single conditional reservation when
+the result governs admission. For local clock counters, obtain the PRCB
+inside `with_current_cpu`, copy the fields, then write foreign outputs
+after the mask is restored. Other CPUs can still access that memory.
+See [local CPU state](kernel-safety-design.md#interlocked-accounting-and-local-cpu-state).
+
+Use [`PushLock<T>` and `FastList<Role>`](kernel-safety-design.md#private-job-membership-and-saved-properties)
+when the module controls all accesses. Require Sync as well as Send
+for shared readers. Keep an intrusive head at a permanent address
+outside any value that a writer can replace. Capture variable-size
+values before acquiring the lock, lend the bytes only during the
+read, and release detached storage after the write scope.
+
+If a one-second I/O timer registers successfully but never ticks, check
+the function pointer passed to `KeInitializeDpc`. A local empty
+`IopTimerDispatch` once shadowed the real routine in another Rust module.
+Use the qualified function with the DDK callback type. The `IoTimer`
+kmtest verifies delivery and stop. Keep the device slot, link and enabled
+count under the same [queue lock](kernel-safety-design.md#spin-locked-lists-and-io-timers).
+Re-registering an attached timer must never insert its link a second time.
+
+Initialize a stack KEVENT at its pinned address. A successful submission
+can finish inline. Keep an issuer count through the last submission and
+join outstanding callbacks before returning, even on errors. Use
+[`with_reports`](kernel-safety-design.md#dispatcher-waits-and-stack-storage)
+for independent workers and `page_io` for a private locked paging MDL.
+A mapping flag alone cannot tell you who owns an unmap.
+
+Never turn an I/O port number into a Rust allocation or borrow user
+memory after a probe. Use integer offsets for ports and a volatile access
+for mapped device registers. For small syscall buffers, protect the copy
+itself and decode only a complete private copy. See
+[UART and caller buffers](kernel-safety-design.md#uart-registers-and-caller-buffers).
+
+For a cancellable intrusive IRP queue, prove three things separately.
+Under the queue lock, decide who can unlink and clear both attachment
+pointers. The cancel-slot exchange determines who can complete. Timer
+cancellation determines who can free the packet. A cancel callback must
+release the system cancel lock before taking the private lock. Remove
+each deferred link before completion can reuse the overlay or free the
+IRP. See [IRP ownership](kernel-safety-design.md#intrusive-membership-and-irp-ownership).
+
 ### A driver's `ERR`/`WARN` stripped before translation, so its error paths fail in silence
 **Symptom:** a driver fails with no message: on arm64 every AHCI port's `START` returned
 `0xC000009A` and the serial log said nothing; atapi's `AtaPortTimeout` printed nothing and the
@@ -3726,6 +3849,23 @@ Wine 11 wrapped every FreeType body in dwrite's `freetype.c` in `#ifdef SONAME_L
 fallbacks without a warning (glyph advances/bboxes zero; dwrite.dll 5.3 MB -> 2.3 MB). After a
 sync grep the new files for `#if.*\(HAVE_\|SONAME_\)` and compare the DLL's size with the one
 before.
+
+### A hand-ported Wine resync takes Wine's side of an `#ifdef __REACTOS__`
+**Symptom:** a control behaviour ReactOS fixed comes back after a Wine resync was ported into
+the Rust: `SetWindowLong(GWL_STYLE, ES_RIGHT)` on an edit no longer realigned it. **Cause:** porting
+a Wine sync diff by reading Wine's code invites taking the `#else` arm. user32 edit.rs's 11.11
+port (c0302a551d8) kept Wine's `style_change_mask` and lost 19b19ec3056's ES_LEFT/RIGHT/CENTER.
+**Fix/guard:** after porting a resync, list every `#if.*__REACTOS__` in the CURRENT C and check
+that the Rust takes the ReactOS side (and lacks `#ifndef __REACTOS__` code); 151 blocks over seven
+user32 files took three read-only agents about two minutes each, and found this one. That check
+cannot see the opposite case: a ReactOS block the SYNC DELETED, leaving Wine's code with no `#ifdef`
+behind. 39fee16a692 replaced listbox/edit's first-message fnid block with Wine's
+`NtUserSetWindowFNID` at creation, and the Rust kept the old block (research found it). So also
+diff `#if.*__REACTOS__` counts before and after the sync (edit: 43 -> 35) and read every one that
+disappeared. Also cite
+each upstream SHA you port in the commit or a comment: `tools/flipped_upstream_drift.py` marks a
+cited commit `(cited)` in the queue (a hand port never moves its port point). It marks, never
+drops: c0302a551d8 cited 39fee16a692 while recording its IME rework as owed.
 
 ### A bank or replay re-applies a body by NAME: re-translation and stale hand banks revert repairs and put back the OLD C
 **Symptom:** (a) A flipped, booted module is re-translated (better model, new seal flags) and the
@@ -9128,6 +9268,20 @@ valid in System but in no VAD. Related, different mechanism: FreeLDR identity PT
   held there too; a raise to DISPATCH right before the pop is the bug's signature, not its alibi.
   Guard: lint rule `scan_unlocked_list_pop`.
 
+### A helper needs a RunToken or a loop consumes one on its first wait
+
+Start with the caller's contract. Pass `&mut RunToken` for a scoped lock
+and take the token by value for a consuming wait. A resumed continuation
+gets its own lifetime. In a loop, consume the entry token with
+`into_waits()` before the loop and use one `step` per operation. Check
+that each iteration restores the same thread context and IRQL class.
+See `iomgr-rust/src/irq.rs` and `ntoskrnl-rust/src/mm/section.rs`.
+
+If `scan_token_entries` flags a helper, follow its callers back to the
+native entry and pass that token down. Only extend the review table for
+a genuine ABI boundary with an established IRQL contract. An exported
+name alone cannot establish that contract.
+
 ### On ONE CPU, a woken waiter that spins on its waker's lock waits out a whole quantum
 **Symptom.** A threadpool work item takes 0-470 ms to start on an idle guest, every sample near a
 multiple of the 15.6 ms tick (mfplat.c's "MFASYNC_CALLBACK_QUEUE_STANDARD is not blocked" 100 ms
@@ -10810,6 +10964,24 @@ phase markers at the suspect boundaries, then read the timestamps.
 
 ## Drivers & real-hardware bring-up
 
+### A boot driver never gets devices enumerated before it loaded: setup hangs on a real PCH
+**Symptom.** Text setup on a real Intel board (OptiPlex 9020) wedges right after `[UNIATA]
+HwInitialize done`, with `[SCSIPORT] connect intr: level=10` where the livecd shows `level=18`;
+`[DA] AddDevice ACPI\PNP0A08` appears only after uniata.sys has initialized. QEMU's i440fx passes,
+because its IDE uses ISA IRQs 14/15 and its PIRQs land on the very inputs the Interrupt Line names.
+**Cause.** `IopSetServiceEnumData` passed `RTL_DUPLICATE_UNICODE_STRING_ALLOCATE_NULL_STRING`
+alone to `RtlDuplicateUnicodeString`, an invalid flag set (0, NULL_TERMINATE or both are
+accepted, as in Windows). It returned STATUS_INVALID_PARAMETER for every device on every boot,
+so no devnode got its ServiceName and no service its volatile `Enum` key. `IopInitializeBuiltinDriver`
+finds a boot driver's waiting devices only through that key; in setup acpi.sys loads ahead of
+pci.sys, so the PCI root waited for a later full enumeration, and UNIATA's ScsiPort scan (in
+DriverEntry) connected the BIOS's 8259 Interrupt Line instead of the _PRT's GSI. The ReactOS C
+caller has the same bug. **Fix.** Pass NULL_TERMINATE | ALLOCATE_NULL_STRING. **Repro without
+hardware:** `install-smoke --arch amd64-bios --target sata` (q35's ICH9 AHCI): its stage-1 check
+fails on any storage `connect intr` below input 16. Side effect to expect: devices now reach
+their boot driver earlier, so disk order can change (the harness's virtio scratch disk came
+ahead of the AHCI disk; install-smoke now leaves the scratch off).
+
 ### The amd64 BIOS loader maps 1 GiB: an allocation past it resets the board
 **Symptom.** A real BIOS machine with lots of RAM resets to its firmware ~165 ms after some
 `[FLDR] phase:` line, every boot, no message; QEMU's `amd64-bios` smoke passes the same point; the
@@ -11807,9 +11979,12 @@ blaming the scheduler for a timing miss, diff per-thread CPU across the window.*
 buffer to `RtlQueryRegistryValues(RTL_REGISTRY_ABSOLUTE, ...)` (NUL-terminated PWSTR), and
 DriverEntry's RegistryPath pointed into a `KEY_NAME_INFORMATION` block with no terminator; whether
 the next pool WCHAR was 0 decided it. The C has the same bug.
-*Fix.* `IopUnloadDriver` queries through a terminated copy; `IopInitializeDriverModule` terminates
-RegistryPath in an extra WCHAR OUTSIDE `MaximumLength`, which Windows reports equal to `Length`
-(`:191` asserts it; counting the NUL in broke every arch). **Rule:** a row that flips on every arch
+*Fix.* `IopUnloadDriver` now opens the key by counted name. Keep the captured owner through
+the last use of the service suffix, including the default image path. Use
+[`TerminatedUnicode`](kernel-safety-design.md#driver-name-ownership-and-synchronous-system-work)
+when a counted name will also reach a PWSTR consumer. The extra WCHAR stays outside
+`MaximumLength` for RegistryPath and DriverName (`:191` and `:207`). The extension's
+ServiceKeyName includes it (`:199`). **Rule:** a row that flips on every arch
 with no second CPU is reading memory nobody wrote; probe the arguments before accepting noise.
 
 **A test that measures its own process sees a charge the harness made (`-smp 2` only).**

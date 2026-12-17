@@ -60,72 +60,95 @@ pub fn NT_SUCCESS(s: NTSTATUS) -> bool {
 }
 pub use crate::{CONTAINING_RECORD, NT_SUCCESS};
 // The Win32 header macros, ported once in win32macros-rust, not per module.
-pub use win32macros_rust::{ALIGN_UP, ARRAYSIZE, ARRAY_SIZE, ASSERT, C_ASSERT, CopyMemory, DBG_UNREFERENCED_LOCAL_VARIABLE, DPRINT1, DWLP_DLGPROC, DWLP_MSGRESULT, DWLP_USER, FIELD_OFFSET, GET_WHEEL_DELTA_WPARAM, GET_X_LPARAM, GET_Y_LPARAM, GetAValue, GetBValue, GetGValue, GetRValue, HIBYTE, HIWORD, HandleToUlong, IDE_SET_ADVANCE_PIO_MODE, IDE_SET_DEFAULT_PIO_MODE, IDE_SET_MWDMA_MODE, IDE_SET_SWDMA_MODE, IDE_SET_UDMA_MODE, INVALID_HANDLE_VALUE, IS_INTRESOURCE, InitializeObjectAttributes, IntToPtr, InterlockedDecrement, InterlockedIncrement, IsContainerPartition, IsEqualGUID, IsFTPartition, IsRecognizedPartition, LANGIDFROMLCID, LOBYTE, LOWORD, LongToHandle, LongToPtr, MAKEINTATOM, MAKEINTRESOURCEA, MAKEINTRESOURCEW, MAKELANGID, MAKELCID, MAKELONG, MAKEWORD, MoveMemory, PAGE_ROUND_UP, PRIMARYLANGID, PtrToInt, PtrToLong, PtrToUint, PtrToUlong, RGB, RGBA, RTL_CONSTANT_STRING, RTL_CONTAINS_FIELD, RTL_FIELD_SIZE, RTL_NUMBER_OF, RTL_NUMBER_OF_FIELD, RTL_SIZEOF_THROUGH_FIELD, RtlCopyMemory, RtlFillMemory, RtlGetProcessHeap, RtlMoveMemory, RtlZeroMemory, SORTIDFROMLCID, SRB_STATUS, SUBLANGID, UIntToPtr, ULongToHandle, ULongToPtr, UNICODE_NULL, UNREFERENCED_PARAMETER, UintToPtr, UlongToHandle, UlongToPtr, ZeroMemory, _countof, debugstr_a, debugstr_an, debugstr_w, debugstr_wn, heap_alloc, heap_alloc_zero, heap_calloc, heap_free, heap_realloc, iswalnum, iswalpha, iswcntrl, iswdigit, iswgraph, iswlower, iswprint, iswpunct, iswspace, iswupper, iswxdigit, max, min, wide_bytes};
+pub use win32macros_rust::{ALIGN_UP, ARRAYSIZE, ARRAY_SIZE, ARRAY_SIZE_PACKED, ASSERT, C_ASSERT, CopyMemory, DBG_TYPECHECK, DBG_UNREFERENCED_LOCAL_VARIABLE, DECLARE_CONST_UNICODE_STRING, DPRINT1, DWLP_DLGPROC, DWLP_MSGRESULT, DWLP_USER, ERR_ON, FAILED_UNEXPECTEDLY, FD_SET, FD_ZERO, FIELD_OFFSET, FIXME_ON, GET_WHEEL_DELTA_WPARAM, GET_X_LPARAM, GET_Y_LPARAM, GetAValue, GetBValue, GetGValue, GetRValue, HIBYTE, HIWORD, HRESULT_FROM_WIN32, HandleToUlong, IDE_SET_ADVANCE_PIO_MODE, IDE_SET_DEFAULT_PIO_MODE, IDE_SET_MWDMA_MODE, IDE_SET_SWDMA_MODE, IDE_SET_UDMA_MODE, INVALID_HANDLE_VALUE, IS_INTRESOURCE, InitializeObjectAttributes, IntToPtr, InterlockedCompareExchange, InterlockedCompareExchangePointer, InterlockedDecrement, InterlockedDecrement64, InterlockedExchange, InterlockedExchangePointer, InterlockedIncrement, InterlockedIncrement64, IsContainerPartition, IsEqualGUID, IsFTPartition, IsRecognizedPartition, LANGIDFROMLCID, LOBYTE, LOWORD, LongToHandle, LongToPtr, MAKEINTATOM, MAKEINTRESOURCEA, MAKEINTRESOURCEW, MAKELANGID, MAKELCID, MAKELONG, MAKEWORD, MoveMemory, PAGE_ROUND_UP, PRIMARYLANGID, PtrToInt, PtrToLong, PtrToUint, PtrToUlong, RGB, RGBA, RTL_CONSTANT_STRING, RTL_CONTAINS_FIELD, RTL_FIELD_SIZE, RTL_NUMBER_OF, RTL_NUMBER_OF_FIELD, RTL_SIZEOF_THROUGH_FIELD, RtlCopyMemory, RtlFillMemory, RtlGetProcessHeap, RtlMoveMemory, RtlSecureZeroMemory, RtlZeroMemory, SORTIDFROMLCID, SRB_STATUS, SUBLANGID, SecureZeroMemory, TRACE_ON, UIntToPtr, ULongToHandle, ULongToPtr, UNICODE_NULL, UNIMPLEMENTED_DBGBREAK, UNREACHABLE, UNREFERENCED_PARAMETER, UintToPtr, UlongToHandle, UlongToPtr, WARN_ON, WINE_ERR, WINE_ERR_, WINE_FIXME, WINE_FIXME_, WINE_TRACE, WINE_TRACE_, WINE_UNIMPLEMENTED, WINE_WARN, WINE_WARN_, ZeroMemory, __FUNCTION__, __HRESULT_FROM_WIN32, __debugbreak, __p___argc, __p___argv, __p___wargv, __p__environ, __p__pgmptr, __p__wenviron, __p__wpgmptr, __va_call, __wine_dprintf, __wine_is_debug_on, _byteswap_uint64, _byteswap_ulong, _byteswap_ushort, _copysignf, _countof, acosf, array_len_raw, asinf, atan2f, atanf, ceilf, copysignf, cosf, coshf, debugstr_a, debugstr_an, debugstr_fourcc, debugstr_guid, debugstr_time, debugstr_variant, debugstr_vt, debugstr_w, debugstr_wn, expf, fabsf, floorf, fmax, fmaxf, fmin, fminf, fmodf, heap_alloc, heap_alloc_zero, heap_calloc, heap_free, heap_realloc, iswalnum, iswalpha, iswcntrl, iswdigit, iswgraph, iswlower, iswprint, iswpunct, iswspace, iswupper, iswxdigit, log10f, log2, log2f, logf, lrint, lrintf, powf, rint, rintf, round, roundf, sinf, sinhf, sqrtf, strlenW, tanf, tanhf, tolowerW, wide_bytes, wine_dbgstr_a, wine_dbgstr_fourcc, wine_dbgstr_guid, wine_dbgstr_longlong, wine_dbgstr_point, wine_dbgstr_rect, wine_dbgstr_variant, wine_dbgstr_vt, wine_dbgstr_w, wmemchr};
+// <assert.h>-style `assert!`: win32macros_rust's, forwarded so it beats core's prelude `assert!`.
+macro_rules! assert {
+    ($($t:tt)*) => { ::win32macros_rust::assert!($($t)*) };
+}
 
 // The island re-exports the base NT identity: pub use ntdll_sys::nt::*;
 
 // ==== port resolve: tree consensus (generated -- re-run `rustconv port resolve`) ====
-pub const CP_ACP: u32 = 0; // advapi32-sys/src/bindgen_amd64.rs
-pub const HKEY_LOCAL_MACHINE: HKEY = 0x8000_0002u32 as i32 as isize as HKEY; // console-rust/src/prelude.rs
-pub const LANG_USER_DEFAULT: u32 = 1024; // diskpart-rust/src/prelude.rs
-pub const LCMAP_LOWERCASE: u32 = 256; // appwiz-rust/src/types_amd64.rs
-pub const RPC_S_OK: RPC_STATUS = 0; // advapi32-rust/src/prelude.rs
+pub const CLSCTX_INPROC_SERVER: DWORD = 0x1; // acppage-rust/src/prelude.rs // gen:b43ac871f918
+pub const COINIT_DISABLE_OLE1DDE: DWORD = 0x4; // ole32-rust/src/compobj/com.rs // gen:9307b455263a
+pub const CP_ACP: u32 = 0; // advapi32-sys/src/bindgen_amd64.rs // gen:b2344a3cbdb6
+pub const LANG_USER_DEFAULT: u32 = 1024; // arp-rust/src/prelude.rs // gen:a9e42c89e747
+pub const LCMAP_LOWERCASE: u32 = 256; // advpack-rust/src/types_amd64.rs // gen:b8e0595817f1
+pub const NO_MULTIPLE_TRUSTEE: _MULTIPLE_TRUSTEE_OPERATION = _MULTIPLE_TRUSTEE_OPERATION_NO_MULTIPLE_TRUSTEE; // island enum // gen:cd876a7a4a4d
+pub const RPC_S_OK: RPC_STATUS = 0; // advapi32-rust/src/prelude.rs // gen:2cf5bd2da631
+pub const SET_ACCESS: _ACCESS_MODE = _ACCESS_MODE_SET_ACCESS; // island enum // gen:4e6b6078e096
+pub const TRUSTEE_IS_GROUP: _TRUSTEE_TYPE = _TRUSTEE_TYPE_TRUSTEE_IS_GROUP; // island enum // gen:1896d5053c78
+pub const TRUSTEE_IS_SID: _TRUSTEE_FORM = _TRUSTEE_FORM_TRUSTEE_IS_SID; // island enum // gen:435edb7cc893
 extern "C" {
-    pub fn wcscat(dst: *mut u16, src: *const u16) -> *mut u16; // advapi32-rust/src/wine/cred.rs
-    pub fn wcscpy(dst: *mut u16, src: *const u16) -> *mut u16; // advapi32-rust/src/prelude.rs
-    pub fn wcslen(s: *const u16) -> usize; // access-rust/src/prelude.rs
+    pub fn wcscat(dst: *mut u16, src: *const u16) -> *mut u16; // activeds-rust/src/prelude.rs // gen:587742793a2c
+    pub fn wcscpy(dst: *mut u16, src: *const u16) -> *mut u16; // activeds-rust/src/prelude.rs // gen:13391f57321c
+    pub fn wcslen(s: *const u16) -> usize; // access-rust/src/prelude.rs // gen:1246e81e5c62
+    pub static CLSID_GlobalOptions: CLSID; // evr-rust/src/types_amd64.rs // gen:2298dbe3d70d
+    pub static IID_IGlobalOptions: GUID; // aclui-rust/src/types_amd64.rs // gen:c97bad8e1d99
 }
 extern "system" {
-    pub fn ActivateActCtx(arg1: HANDLE, arg2: *mut ULONG_PTR) -> BOOL; // aclui-rust/src/types_amd64.rs
-    pub fn CreateActCtxW(arg1: PCACTCTXW) -> HANDLE; // aclui-rust/src/types_amd64.rs
-    pub fn DeactivateActCtx(arg1: DWORD, arg2: ULONG_PTR) -> BOOL; // aclui-rust/src/types_amd64.rs
-    pub fn DebugBreak(); // aclui-rust/src/types_amd64.rs
-    pub fn EnterCriticalSection(arg1: LPCRITICAL_SECTION); // aclui-rust/src/types_amd64.rs
-    pub fn ExitProcess(arg1: UINT) -> !; // aclui-rust/src/types_amd64.rs
-    pub fn ExpandEnvironmentStringsW(arg1: LPCWSTR, arg2: LPWSTR, arg3: DWORD) -> DWORD; // aclui-rust/src/types_amd64.rs
-    pub fn FreeLibrary(arg1: HMODULE) -> BOOL; // aclui-rust/src/types_amd64.rs
-    pub fn GetCommandLineW() -> LPWSTR; // aclui-rust/src/types_amd64.rs
-    pub fn GetCurrentProcessId() -> DWORD; // aclui-rust/src/types_amd64.rs
-    pub fn GetCurrentThreadId() -> DWORD; // aclui-rust/src/types_amd64.rs
-    pub fn GetLastError() -> DWORD; // aclui-rust/src/types_amd64.rs
-    pub fn GetProcAddress(arg1: HINSTANCE, arg2: LPCSTR) -> FARPROC; // aclui-rust/src/types_amd64.rs
-    pub fn GetProcessHeap() -> HANDLE; // aclui-rust/src/types_amd64.rs
-    pub fn HeapAlloc(arg1: HANDLE, arg2: DWORD, arg3: SIZE_T) -> PVOID; // aclui-rust/src/types_amd64.rs
-    pub fn HeapFree(hHeap: HANDLE, dwFlags: DWORD, lpMem: LPVOID) -> BOOL; // advapi32-rust/src/wine/security.rs
-    pub fn I_RpcMapWin32Status(Status: i32) -> NTSTATUS; // lsasrv-rust/src/lsasrv/lsarpc.rs
-    pub fn InitializeCriticalSection(arg1: LPCRITICAL_SECTION); // aclui-rust/src/types_amd64.rs
-    pub fn LCMapStringW( Locale: LCID, dwMapFlags: DWORD, lpSrcStr: LPCWSTR, cchSrc: ::core::ffi::c_int, lpDestStr: LPWSTR, cchDest: ::core::ffi::c_int, ) -> ::core::ffi::c_int; // desk-rust/src/types_amd64.rs
-    pub fn LeaveCriticalSection(arg1: LPCRITICAL_SECTION); // aclui-rust/src/types_amd64.rs
-    pub fn LoadLibraryExW(arg1: LPCWSTR, arg2: HANDLE, arg3: DWORD) -> HINSTANCE; // aclui-rust/src/types_amd64.rs
-    pub fn LocalAlloc(arg1: UINT, arg2: SIZE_T) -> HLOCAL; // aclui-rust/src/types_amd64.rs
-    pub fn LocalFree(arg1: HLOCAL) -> HLOCAL; // aclui-rust/src/types_amd64.rs
-    pub fn Netbios(ncb: PNCB) -> UCHAR; // netapi32-rust/src/netapi32/netbios.rs
-    pub fn RegCloseKey(hKey: HKEY) -> LSTATUS; // desk-rust/src/types_amd64.rs
-    pub fn RegOpenKeyExW( arg1: HKEY, arg2: LPCWSTR, arg3: DWORD, arg4: REGSAM, arg5: PHKEY, ) -> LSTATUS; // desk-rust/src/types_amd64.rs
-    pub fn RegQueryValueExW( hKey: HKEY, lpValueName: LPCWSTR, lpReserved: LPDWORD, lpType: LPDWORD, lpData: LPBYTE, lpcbData: LPDWORD, ) -> LSTATUS; // desk-rust/src/types_amd64.rs
-    pub fn RegisterServiceCtrlHandlerW( arg1: LPCWSTR, arg2: LPHANDLER_FUNCTION, ) -> SERVICE_STATUS_HANDLE; // syssetup-rust/src/types_amd64.rs
-    pub fn RegisterWaitForSingleObject( arg1: PHANDLE, arg2: HANDLE, arg3: WAITORTIMERCALLBACK, arg4: PVOID, arg5: ULONG, arg6: ULONG, ) -> BOOL; // aclui-rust/src/types_amd64.rs
-    pub fn ReleaseActCtx(arg1: HANDLE); // aclui-rust/src/types_amd64.rs
-    pub fn RpcMgmtSetServerStackSize(ThreadStackSize: ULONG) -> RPC_STATUS; // syssetup-rust/src/types_amd64.rs
-    pub fn RpcMgmtStopServerListening(Binding: RPC_BINDING_HANDLE) -> RPC_STATUS; // browser-rust/src/prelude.rs
-    pub fn RpcMgmtWaitServerListen() -> RPC_STATUS; // syssetup-rust/src/types_amd64.rs
-    pub fn RpcServerListen( MinimumCallThreads: ::core::ffi::c_uint, MaxCalls: ::core::ffi::c_uint, DontWait: ::core::ffi::c_uint, ) -> RPC_STATUS; // syssetup-rust/src/types_amd64.rs
-    pub fn RpcServerRegisterIf( IfSpec: RPC_IF_HANDLE, MgrTypeUuid: *mut UUID, MgrEpv: *mut ::core::ffi::c_void, ) -> RPC_STATUS; // syssetup-rust/src/types_amd64.rs
-    pub fn RpcServerUnregisterIf( IfSpec: RPC_IF_HANDLE, MgrTypeUuid: *mut UUID, WaitForCallsToComplete: ::core::ffi::c_uint, ) -> RPC_STATUS; // syssetup-rust/src/types_amd64.rs
-    pub fn RpcServerUnregisterIfEx( IfSpec: RPC_IF_HANDLE, MgrTypeUuid: *mut UUID, RundownContextHandles: ::core::ffi::c_int, ) -> RPC_STATUS; // syssetup-rust/src/types_amd64.rs
-    pub fn RpcServerUseProtseqEpW( Protseq: RPC_WSTR, MaxCalls: ::core::ffi::c_uint, Endpoint: RPC_WSTR, SecurityDescriptor: *mut ::core::ffi::c_void, ) -> RPC_STATUS; // syssetup-rust/src/types_amd64.rs
-    pub fn SetErrorMode(arg1: UINT) -> UINT; // aclui-rust/src/types_amd64.rs
-    pub fn SetServiceStatus(arg1: SERVICE_STATUS_HANDLE, arg2: LPSERVICE_STATUS) -> BOOL; // syssetup-rust/src/types_amd64.rs
-    pub fn SetUnhandledExceptionFilter( arg1: LPTOP_LEVEL_EXCEPTION_FILTER, ) -> LPTOP_LEVEL_EXCEPTION_FILTER; // aclui-rust/src/types_amd64.rs
-    pub fn StartServiceCtrlDispatcherW(arg1: *const SERVICE_TABLE_ENTRYW) -> BOOL; // syssetup-rust/src/types_amd64.rs
-    pub fn WideCharToMultiByte( arg1: UINT, arg2: DWORD, arg3: LPCWSTR, arg4: ::core::ffi::c_int, arg5: LPSTR, arg6: ::core::ffi::c_int, arg7: LPCSTR, arg8: LPBOOL, ) -> ::core::ffi::c_int; // desk-rust/src/types_amd64.rs
-    pub fn lstrcmpW(arg1: LPCWSTR, arg2: LPCWSTR) -> ::core::ffi::c_int; // aclui-rust/src/types_amd64.rs
-    pub fn lstrcmpiW(arg1: LPCWSTR, arg2: LPCWSTR) -> ::core::ffi::c_int; // aclui-rust/src/types_amd64.rs
-    pub fn lstrlenW(text: LPCWSTR) -> INT; // menuband-rust/src/enum_merged_folder.rs
+    pub fn ActivateActCtx(arg1: HANDLE, arg2: *mut ULONG_PTR) -> BOOL; // aclui-rust/src/types_i386.rs // gen:29ed4658ed7c
+    pub fn CoCreateInstance( rclsid: *const GUID, pUnkOuter: *mut c_void, dwClsContext: u32, riid: *const GUID, ppv: *mut LPVOID, ) -> HRESULT; // ifmon-rust/src/prelude.rs // gen:644cb71b42d0
+    pub fn CoInitializeEx(lpReserved: LPVOID, dwCoInit: DWORD) -> HRESULT; // aclui-rust/src/types_i386.rs // gen:2431352e9bcb
+    pub fn CreateActCtxW(arg1: PCACTCTXW) -> HANDLE; // aclui-rust/src/types_i386.rs // gen:d695af8d3c6d
+    pub fn DeactivateActCtx(arg1: DWORD, arg2: ULONG_PTR) -> BOOL; // aclui-rust/src/types_i386.rs // gen:9e27d03e160d
+    pub fn DebugBreak(); // aclui-rust/src/types_i386.rs // gen:f423611c3e66
+    pub fn EnterCriticalSection(arg1: LPCRITICAL_SECTION); // aclui-rust/src/types_i386.rs // gen:b4d73724c7aa
+    pub fn ExitProcess(arg1: UINT) -> !; // aclui-rust/src/types_i386.rs // gen:d346b8e3eada
+    pub fn ExpandEnvironmentStringsW(arg1: LPCWSTR, arg2: LPWSTR, arg3: DWORD) -> DWORD; // aclui-rust/src/types_i386.rs // gen:5d86047a10cc
+    pub fn FreeLibrary(arg1: HMODULE) -> BOOL; // aclui-rust/src/types_i386.rs // gen:fcc80d36382e
+    pub fn GetCommandLineW() -> LPWSTR; // aclui-rust/src/types_i386.rs // gen:127f73cc1f5f
+    pub fn GetCurrentProcess() -> HANDLE; // aclui-rust/src/types_i386.rs // gen:0dfc645e02a4
+    pub fn GetCurrentProcessId() -> DWORD; // aclui-rust/src/types_i386.rs // gen:5381fab34a2f
+    pub fn GetCurrentThread() -> HANDLE; // aclui-rust/src/types_i386.rs // gen:dde70d52bf8b
+    pub fn GetCurrentThreadId() -> DWORD; // aclui-rust/src/types_i386.rs // gen:b82f9257e472
+    pub fn GetLastError() -> DWORD; // aclui-rust/src/types_i386.rs // gen:50e246193424
+    pub fn GetProcAddress(arg1: HINSTANCE, arg2: LPCSTR) -> FARPROC; // aclui-rust/src/types_i386.rs // gen:2f213353c565
+    pub fn GetProcessHeap() -> HANDLE; // aclui-rust/src/types_i386.rs // gen:8b50fa1e44f3
+    pub fn GetTokenInformation( arg1: HANDLE, arg2: TOKEN_INFORMATION_CLASS, arg3: PVOID, arg4: DWORD, arg5: PDWORD, ) -> BOOL; // aclui-rust/src/types_i386.rs // gen:b5f5325287e0
+    pub fn HeapAlloc(arg1: HANDLE, arg2: DWORD, arg3: SIZE_T) -> PVOID; // aclui-rust/src/types_i386.rs // gen:3aaa7317691b
+    pub fn HeapFree(arg1: HANDLE, arg2: DWORD, arg3: PVOID) -> BOOL; // aclui-rust/src/types_i386.rs // gen:cd40b76d9b6b
+    pub fn I_RpcMapWin32Status(Status: i32) -> NTSTATUS; // lsasrv-rust/src/lsasrv/lsarpc.rs // gen:4de0b3a9eb12
+    pub fn InitializeCriticalSection(arg1: LPCRITICAL_SECTION); // aclui-rust/src/types_i386.rs // gen:4cc9a88dd118
+    pub fn InitializeSecurityDescriptor(arg1: PSECURITY_DESCRIPTOR, arg2: DWORD) -> BOOL; // aclui-rust/src/types_i386.rs // gen:729c1a54fbfc
+    pub fn LCMapStringW( Locale: LCID, dwMapFlags: DWORD, lpSrcStr: LPCWSTR, cchSrc: ::core::ffi::c_int, lpDestStr: LPWSTR, cchDest: ::core::ffi::c_int, ) -> ::core::ffi::c_int; // desk-rust/src/types_i386.rs // gen:33c4c994a423
+    pub fn LeaveCriticalSection(arg1: LPCRITICAL_SECTION); // aclui-rust/src/types_i386.rs // gen:d32c25758174
+    pub fn LoadLibraryExW(arg1: LPCWSTR, arg2: HANDLE, arg3: DWORD) -> HINSTANCE; // aclui-rust/src/types_i386.rs // gen:04330743bd1e
+    pub fn LocalAlloc(arg1: UINT, arg2: SIZE_T) -> HLOCAL; // aclui-rust/src/types_i386.rs // gen:68642d9620a9
+    pub fn LocalFree(arg1: HLOCAL) -> HLOCAL; // aclui-rust/src/types_i386.rs // gen:7fcc067b765c
+    pub fn Netbios(ncb: PNCB) -> UCHAR; // netapi32-rust/src/netapi32/netbios.rs // gen:ab4db9cceaf2
+    pub fn OpenProcessToken(arg1: HANDLE, arg2: DWORD, arg3: PHANDLE) -> BOOL; // aclui-rust/src/types_i386.rs // gen:b240d6950849
+    pub fn OpenThreadToken(arg1: HANDLE, arg2: DWORD, arg3: BOOL, arg4: PHANDLE) -> BOOL; // aclui-rust/src/types_i386.rs // gen:75794f5c2124
+    pub fn RegCloseKey(hKey: HKEY) -> LSTATUS; // ddraw-rust/src/types_i386.rs // gen:d83c13224bef
+    pub fn RegOpenKeyExW( arg1: HKEY, arg2: LPCWSTR, arg3: DWORD, arg4: REGSAM, arg5: PHKEY, ) -> LSTATUS; // ddraw-rust/src/types_i386.rs // gen:a5045db5aff0
+    pub fn RegQueryValueExW( hKey: HKEY, lpValueName: LPCWSTR, lpReserved: LPDWORD, lpType: LPDWORD, lpData: LPBYTE, lpcbData: LPDWORD, ) -> LSTATUS; // ddraw-rust/src/types_i386.rs // gen:cef016468a4f
+    pub fn RegisterServiceCtrlHandlerW( arg1: LPCWSTR, arg2: LPHANDLER_FUNCTION, ) -> SERVICE_STATUS_HANDLE; // setupapi-rust/src/types_i386.rs // gen:bb0e3340f7de
+    pub fn RegisterWaitForSingleObject( arg1: PHANDLE, arg2: HANDLE, arg3: WAITORTIMERCALLBACK, arg4: PVOID, arg5: ULONG, arg6: ULONG, ) -> BOOL; // aclui-rust/src/types_i386.rs // gen:fd015994accc
+    pub fn ReleaseActCtx(arg1: HANDLE); // aclui-rust/src/types_i386.rs // gen:8ef81952d246
+    pub fn RpcMgmtSetServerStackSize(ThreadStackSize: ULONG) -> RPC_STATUS; // syssetup-rust/src/types_i386.rs // gen:d8ab853b46c8
+    pub fn RpcMgmtStopServerListening(Binding: RPC_BINDING_HANDLE) -> RPC_STATUS; // syssetup-rust/src/types_i386.rs // gen:2585c0c65f67
+    pub fn RpcMgmtWaitServerListen() -> RPC_STATUS; // syssetup-rust/src/types_i386.rs // gen:19adde57e9e7
+    pub fn RpcServerListen( MinimumCallThreads: ::core::ffi::c_uint, MaxCalls: ::core::ffi::c_uint, DontWait: ::core::ffi::c_uint, ) -> RPC_STATUS; // syssetup-rust/src/types_i386.rs // gen:f113b1c69f58
+    pub fn RpcServerRegisterIf( IfSpec: *mut ::core::ffi::c_void, MgrTypeUuid: *mut UUID, MgrEpv: *mut ::core::ffi::c_void, ) -> RPC_STATUS; // syssetup-rust/src/types_i386.rs // gen:25d476dec417
+    pub fn RpcServerUnregisterIf( IfSpec: *mut ::core::ffi::c_void, MgrTypeUuid: *mut UUID, WaitForCallsToComplete: ::core::ffi::c_uint, ) -> RPC_STATUS; // syssetup-rust/src/types_i386.rs // gen:6ae32db90d8d
+    pub fn RpcServerUnregisterIfEx( IfSpec: *mut ::core::ffi::c_void, MgrTypeUuid: *mut UUID, RundownContextHandles: ::core::ffi::c_int, ) -> RPC_STATUS; // syssetup-rust/src/types_i386.rs // gen:7281928dc245
+    pub fn RpcServerUseProtseqEpW( Protseq: *mut ::core::ffi::c_ushort, MaxCalls: ::core::ffi::c_uint, Endpoint: *mut ::core::ffi::c_ushort, SecurityDescriptor: *mut ::core::ffi::c_void, ) -> RPC_STATUS; // syssetup-rust/src/types_i386.rs // gen:76a0c0af7f09
+    pub fn SetEntriesInAclW( cCountOfExplicitEntries: ULONG, pListOfExplicitEntries: PEXPLICIT_ACCESS_W, OldAcl: PACL, NewAcl: *mut PACL, ) -> DWORD; // setupapi-rust/src/types_i386.rs // gen:ab5a728304b7
+    pub fn SetErrorMode(arg1: UINT) -> UINT; // aclui-rust/src/types_i386.rs // gen:5d4cd40b4dce
+    pub fn SetSecurityDescriptorDacl( arg1: PSECURITY_DESCRIPTOR, arg2: BOOL, arg3: PACL, arg4: BOOL, ) -> BOOL; // aclui-rust/src/types_i386.rs // gen:f3432952b9cd
+    pub fn SetSecurityDescriptorGroup(arg1: PSECURITY_DESCRIPTOR, arg2: PSID, arg3: BOOL) -> BOOL; // aclui-rust/src/types_i386.rs // gen:059b271f394c
+    pub fn SetSecurityDescriptorOwner(arg1: PSECURITY_DESCRIPTOR, arg2: PSID, arg3: BOOL) -> BOOL; // aclui-rust/src/types_i386.rs // gen:35c910704961
+    pub fn SetServiceStatus(arg1: SERVICE_STATUS_HANDLE, arg2: LPSERVICE_STATUS) -> BOOL; // setupapi-rust/src/types_i386.rs // gen:416d3f8be204
+    pub fn SetUnhandledExceptionFilter( arg1: LPTOP_LEVEL_EXCEPTION_FILTER, ) -> LPTOP_LEVEL_EXCEPTION_FILTER; // aclui-rust/src/types_i386.rs // gen:c74b19a24bb2
+    pub fn StartServiceCtrlDispatcherW(arg1: *const SERVICE_TABLE_ENTRYW) -> BOOL; // setupapi-rust/src/types_i386.rs // gen:0d0957d9f8b6
+    pub fn WideCharToMultiByte( arg1: UINT, arg2: DWORD, arg3: LPCWSTR, arg4: ::core::ffi::c_int, arg5: LPSTR, arg6: ::core::ffi::c_int, arg7: LPCSTR, arg8: LPBOOL, ) -> ::core::ffi::c_int; // desk-rust/src/types_i386.rs // gen:0e129f7cfff2
+    pub fn lstrcmpW(arg1: LPCWSTR, arg2: LPCWSTR) -> ::core::ffi::c_int; // aclui-rust/src/types_i386.rs // gen:4862658b57c4
+    pub fn lstrcmpiW(arg1: LPCWSTR, arg2: LPCWSTR) -> ::core::ffi::c_int; // aclui-rust/src/types_i386.rs // gen:f3454dea79d1
+    pub fn lstrlenW(arg1: LPCWSTR) -> ::core::ffi::c_int; // aclui-rust/src/types_i386.rs // gen:244f3df56f54
 }
 // ==== end port resolve ====
-pub use strsafe_rust::{RtlStringCbPrintfA, RtlStringCbPrintfW, RtlStringCchPrintfA, RtlStringCchPrintfExA, RtlStringCchPrintfExW, RtlStringCchPrintfW, StringCbCatW, StringCbCopyNExW, StringCbCopyW, StringCbPrintfExW, StringCbPrintfW, StringCchCatNW, StringCchCatW, StringCchCopyNExW, StringCchCopyNW, StringCchCopyW, StringCchLengthW, StringCchPrintfW, StringCchVPrintfW};
-pub use strsafe_rust::ntstrsafe::{RtlStringCatNWorkerW, RtlStringCatWorkerW, RtlStringCbCatNW, RtlStringCbCatW, RtlStringCbCopyNA, RtlStringCbCopyNW, RtlStringCbCopyW, RtlStringCchCatNW, RtlStringCchCatW, RtlStringCchCopyA, RtlStringCchCopyNW, RtlStringCchCopyW, RtlStringCopyNWorkerW, RtlStringCopyWorkerA, RtlStringCopyWorkerW, RtlStringLengthWorkerW};
+pub use strsafe_rust::{RtlStringCbPrintfA, RtlStringCbPrintfExW, RtlStringCbPrintfW, RtlStringCchPrintfA, RtlStringCchPrintfExA, RtlStringCchPrintfExW, RtlStringCchPrintfW, RtlUnicodeStringPrintf, StringCbCatNW, StringCbCatW, StringCbCopyExW, StringCbCopyNExW, StringCbCopyNW, StringCbCopyW, StringCbLengthW, StringCbPrintfExW, StringCbPrintfW, StringCbVPrintfW, StringCchCatNW, StringCchCatW, StringCchCopyA, StringCchCopyExW, StringCchCopyNExW, StringCchCopyNW, StringCchCopyW, StringCchLengthA, StringCchLengthW, StringCchPrintfA, StringCchPrintfExA, StringCchPrintfExW, StringCchPrintfW, StringCchVPrintfA, StringCchVPrintfExA, StringCchVPrintfExW, StringCchVPrintfW};
+pub use strsafe_rust::ntstrsafe::{RtlStringCatNWorkerW, RtlStringCatWorkerW, RtlStringCbCatNW, RtlStringCbCatW, RtlStringCbCopyNA, RtlStringCbCopyNW, RtlStringCbCopyW, RtlStringCbLengthW, RtlStringCchCatNW, RtlStringCchCatW, RtlStringCchCopyA, RtlStringCchCopyNW, RtlStringCchCopyW, RtlStringCopyNWorkerW, RtlStringCopyWorkerA, RtlStringCopyWorkerW, RtlStringLengthWorkerW};
 
 // ==== port facts: constants evaluated by clang from the C headers (generated -- `rustconv port resolve`) ====
 pub const EOAC_DISABLE_AAA: i32 = 0x1000; // clang, svchost.c
@@ -188,7 +211,48 @@ macro_rules! DBG_TRACE {
 #[allow(unused_imports)]
 pub(crate) use {DBG_ERR, DBG_TRACE, SvchostDbgPrint};
 
-// security.cxx is C++ and stays C (linked alongside): svchost.h's prototype.
-extern "system" {
-    pub fn InitializeSecurity(dwParam: DWORD, dwAuthnLevel: DWORD, dwImpLevel: DWORD, dwCapabilities: DWORD) -> BOOL;
+// security.cxx (C in a .cxx file) is Rust too: svchost/security.rs.
+pub use crate::svchost::security::InitializeSecurity;
+
+// Hand-declared for security.rs: `port resolve` leaves these unresolved. The COM ones
+// are objidl.h/objbase.h items the C-mode island doesn't carry; HKEY_LOCAL_MACHINE
+// and E_FAIL it copied from tree consensus before but dropped silently (2026-12-12).
+pub const HKEY_LOCAL_MACHINE: HKEY = 0x8000_0002u32 as i32 as isize as HKEY; // winreg.h
+pub const E_FAIL: HRESULT = 0x8000_4005u32 as HRESULT; // winerror.h
+// objidl.h tagGLOBALOPT_PROPERTIES / tagGLOBALOPT_EH_VALUES (C enums: int-sized).
+pub type GLOBALOPT_PROPERTIES = c_int;
+pub const COMGLB_EXCEPTION_HANDLING: GLOBALOPT_PROPERTIES = 1;
+pub const COMGLB_EXCEPTION_DONOT_HANDLE_FATAL: ULONG_PTR = 1;
+pub const COMGLB_EXCEPTION_DONOT_HANDLE: ULONG_PTR = COMGLB_EXCEPTION_DONOT_HANDLE_FATAL;
+/// objidl.h's IGlobalOptions (IUnknown + Set/Query), the C `lpVtbl` layout.
+#[repr(C)]
+pub struct IGlobalOptionsVtbl {
+    pub QueryInterface: unsafe extern "system" fn(*mut IGlobalOptions, *const GUID, *mut *mut c_void) -> HRESULT,
+    pub AddRef: unsafe extern "system" fn(*mut IGlobalOptions) -> ULONG,
+    pub Release: unsafe extern "system" fn(*mut IGlobalOptions) -> ULONG,
+    pub Set: unsafe extern "system" fn(*mut IGlobalOptions, GLOBALOPT_PROPERTIES, ULONG_PTR) -> HRESULT,
+    pub Query: unsafe extern "system" fn(*mut IGlobalOptions, GLOBALOPT_PROPERTIES, *mut ULONG_PTR) -> HRESULT,
 }
+#[repr(C)]
+pub struct IGlobalOptions {
+    pub lpVtbl: *const IGlobalOptionsVtbl,
+}
+impl IGlobalOptions {
+    /// IGlobalOptions_Set (COBJMACROS).
+    pub unsafe fn Set(&mut self, property: GLOBALOPT_PROPERTIES, value: ULONG_PTR) -> HRESULT {
+        ((*self.lpVtbl).Set)(self, property, value)
+    }
+    /// IGlobalOptions_Release (COBJMACROS).
+    pub unsafe fn Release(&mut self) -> ULONG {
+        ((*self.lpVtbl).Release)(self)
+    }
+}
+extern "system" {
+    // objbase.h. asAuthSvc is SOLE_AUTHENTICATION_SERVICE*; svchost passes NULL.
+    pub fn CoInitializeSecurity(
+        pSecDesc: PSECURITY_DESCRIPTOR, cAuthSvc: LONG, asAuthSvc: *mut c_void, pReserved1: *mut c_void,
+        dwAuthnLevel: DWORD, dwImpLevel: DWORD, pReserved2: *mut c_void, dwCapabilities: DWORD,
+        pReserved3: *mut c_void,
+    ) -> HRESULT;
+}
+pub use conutils_h::{AnsiText, Binary, CON_STREAM, CON_STREAM_MODE, CON_WRITE_FUNC, ConInitStdStreams, ConInitStdStreamsAndMode, ConMsgPrintf, ConMsgPuts, ConPrintf, ConPrintfV, ConPuts, ConResMsgPrintf, ConResMsgPrintfEx, ConResPrintf, ConResPrintfEx, ConResPrintfV, ConResPuts, ConResPutsEx, ConSetThreadUILanguage, ConStdStreamsSetCacheCodePage, ConStreamGetOSHandle, ConStreamInit, ConStreamInitEx, ConStreamSetCacheCodePage, ConStreamSetMode, ConStreamSetOSHandle, ConStreamWrite, ConWrite, INVALID_CP, K32LoadStringW, PCON_STREAM, StdErr, StdIn, StdOut, UTF16Text, UTF8Text, WideText, csStdErr, csStdIn, csStdOut};

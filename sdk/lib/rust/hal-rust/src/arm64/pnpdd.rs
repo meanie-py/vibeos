@@ -190,7 +190,7 @@ struct PdoExtension {
     kind: ULONG,
     next: *mut PdoExtension,
     device: PDEVICE_OBJECT,
-    child: Child,
+    child: Child, // foreign-enum: rust-only (a Rust-invented tag; only Rust writes it)
     acpi: AcpiDevice,
     /// Mapped config window (Device memory), or null when the table names none.
     cfg: *mut u8,

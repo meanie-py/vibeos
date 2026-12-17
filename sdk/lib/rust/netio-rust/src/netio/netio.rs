@@ -62,7 +62,7 @@ const _: () = assert!(
         == core::mem::size_of::<WSK_PROVIDER_CONNECTION_DISPATCH>()
 );
 
-static mut UdpDispatch: WskProviderDatagramDispatch = unsafe {
+static mut UdpDispatch: WskProviderDatagramDispatch =
     WskProviderDatagramDispatch {
         Basic: _WSK_PROVIDER_BASIC_DISPATCH {
             WskControlSocket: Some(
@@ -87,10 +87,9 @@ static mut UdpDispatch: WskProviderDatagramDispatch = unsafe {
         WskGetLocalAddress: Some(
             WskGetLocalAddress,
         ),
-    }
-};
+    };
 
-static mut TcpDispatch: WskProviderConnectionDispatch = unsafe {
+static mut TcpDispatch: WskProviderConnectionDispatch =
     WskProviderConnectionDispatch {
         Basic: _WSK_PROVIDER_BASIC_DISPATCH {
             WskControlSocket: Some(
@@ -124,10 +123,9 @@ static mut TcpDispatch: WskProviderConnectionDispatch = unsafe {
         WskRelease: Some(
             WskReleaseTcp,
         ),
-    }
-};
+    };
 
-static mut provider_dispatch: WSK_PROVIDER_DISPATCH = unsafe {
+static mut provider_dispatch: WSK_PROVIDER_DISPATCH =
     _WSK_PROVIDER_DISPATCH {
         Version: 0 as USHORT,
         Reserved: 0 as USHORT,
@@ -140,8 +138,7 @@ static mut provider_dispatch: WSK_PROVIDER_DISPATCH = unsafe {
         WskControlClient: Some(
             WskControlClient,
         ),
-    }
-};
+    };
 
 pub const NDEBUG: i32 = 1; // nolint: const-contradiction (netio.c's own #define NDEBUG)
 

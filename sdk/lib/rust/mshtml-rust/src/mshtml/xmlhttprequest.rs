@@ -16,7 +16,7 @@ use core::ffi::c_void;
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
 
-static mut HTMLXMLHttpRequest_dispex_vtbl: dispex_static_data_vtbl_t = unsafe {
+static mut HTMLXMLHttpRequest_dispex_vtbl: dispex_static_data_vtbl_t =
     dispex_static_data_vtbl_t {
         value: None,
         get_dispid: None,
@@ -27,31 +27,28 @@ static mut HTMLXMLHttpRequest_dispex_vtbl: dispex_static_data_vtbl_t = unsafe {
             HTMLXMLHttpRequest_bind_event
                 as unsafe extern "C" fn(*mut DispatchEx, ::core::ffi::c_int) -> (),
         ),
-    }
-};
+    };
 
 static mut HTMLXMLHttpRequest_iface_tids: [tid_t; 2] = [IHTMLXMLHttpRequest_tid, NULL_tid];
 
-static mut HTMLXMLHttpRequest_dispex: dispex_static_data_t = unsafe {
+static mut HTMLXMLHttpRequest_dispex: dispex_static_data_t =
     dispex_static_data_t {
         vtbl: &raw const HTMLXMLHttpRequest_dispex_vtbl as *mut dispex_static_data_vtbl_t,
         disp_tid: DispHTMLXMLHttpRequest_tid,
         data: ::core::ptr::null::<dispex_data_t>() as *mut dispex_data_t,
         iface_tids: &raw const HTMLXMLHttpRequest_iface_tids as *const tid_t,
-    }
-};
+    };
 
 static mut HTMLXMLHttpRequestFactory_iface_tids: [tid_t; 2] =
     [IHTMLXMLHttpRequestFactory_tid, NULL_tid];
 
-static mut HTMLXMLHttpRequestFactory_dispex: dispex_static_data_t = unsafe {
+static mut HTMLXMLHttpRequestFactory_dispex: dispex_static_data_t =
     dispex_static_data_t {
         vtbl: ::core::ptr::null::<dispex_static_data_vtbl_t>(),
         disp_tid: IHTMLXMLHttpRequestFactory_tid,
         data: ::core::ptr::null::<dispex_data_t>() as *mut dispex_data_t,
         iface_tids: &raw const HTMLXMLHttpRequestFactory_iface_tids as *const tid_t,
-    }
-};
+    };
 
 #[repr(C)]
 #[derive(Copy, Clone)]

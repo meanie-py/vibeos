@@ -234,7 +234,7 @@ impl HubMachine {
         }
 
         (*(*this_).m_Hub).m_RootHubInfo.Info.Size =
-            core::mem::size_of_val(&(*(*this_).m_Hub).m_RootHubInfo) as _;
+            core::mem::size_of::<_UCXHUB_ROOTHUB_INFO>() as _;
 
         HubSendUcxIoctl(
             (*this_).m_Hub,

@@ -152,7 +152,7 @@ pub unsafe extern "C" fn IntGetIcdData(mut hdc: HDC) -> *mut ICD_Data {
             }
 
             dwInput =
-                core::mem::size_of_val(&*core::ptr::addr_of!(CustomDrvInfo.DriverName)) as DWORD;
+                core::mem::size_of::<[WCHAR; 261]>() as DWORD;
             ret = RegQueryValueExW(
                 CustomKey,
                 wide_bytes!(b"\0\0"),

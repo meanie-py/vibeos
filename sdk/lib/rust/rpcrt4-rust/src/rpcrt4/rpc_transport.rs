@@ -129,7 +129,7 @@ static mut auth_schemes: [C2RustUnnamed_26; 5] = [
         },
     ];
 
-static mut conn_protseq_list: [connection_ops; 4] = unsafe {
+static mut conn_protseq_list: [connection_ops; 4] =
     [
         connection_ops {
             name: b"ncacn_np\0" as *const u8 as *const ::core::ffi::c_char,
@@ -605,10 +605,9 @@ static mut conn_protseq_list: [connection_ops; 4] = unsafe {
             ),
             inquire_client_pid: None,
         },
-    ]
-};
+    ];
 
-static mut protseq_list: [protseq_ops; 3] = unsafe {
+static mut protseq_list: [protseq_ops; 3] =
     [
         protseq_ops {
             name: b"ncacn_np\0" as *const u8 as *const ::core::ffi::c_char,
@@ -717,8 +716,7 @@ static mut protseq_list: [protseq_ops; 3] = unsafe {
                     ) -> RPC_STATUS,
             ),
         },
-    ]
-};
+    ];
 
 pub const DEFAULT_NCACN_HTTP_TIMEOUT: i32 = 60 * 1000;
 

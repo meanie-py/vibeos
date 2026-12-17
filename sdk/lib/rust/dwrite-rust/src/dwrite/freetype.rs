@@ -13,7 +13,7 @@ static mut identity_2x2: MATRIX_2X2 = MATRIX_2X2 {
 static mut library: FT_Library = ::core::ptr::null::<FT_LibraryRec_>() as *mut FT_LibraryRec_;
 
 #[no_mangle]
-pub static mut __wine_unix_call_funcs: [unixlib_entry_t; 10] = unsafe {
+pub static mut __wine_unix_call_funcs: [unixlib_entry_t; 10] =
     [
         Some(process_attach as unsafe extern "C" fn(*mut ::core::ffi::c_void) -> NTSTATUS),
         Some(process_detach as unsafe extern "C" fn(*mut ::core::ffi::c_void) -> NTSTATUS),
@@ -27,11 +27,10 @@ pub static mut __wine_unix_call_funcs: [unixlib_entry_t; 10] = unsafe {
         Some(
             get_design_glyph_metrics as unsafe extern "C" fn(*mut ::core::ffi::c_void) -> NTSTATUS,
         ),
-    ]
-};
+    ];
 
 #[no_mangle]
-pub static mut __wine_unix_call_wow64_funcs: [unixlib_entry_t; 10] = unsafe {
+pub static mut __wine_unix_call_wow64_funcs: [unixlib_entry_t; 10] =
     [
         Some(process_attach as unsafe extern "C" fn(*mut ::core::ffi::c_void) -> NTSTATUS),
         Some(process_detach as unsafe extern "C" fn(*mut ::core::ffi::c_void) -> NTSTATUS),
@@ -50,8 +49,7 @@ pub static mut __wine_unix_call_wow64_funcs: [unixlib_entry_t; 10] = unsafe {
             wow64_get_design_glyph_metrics
                 as unsafe extern "C" fn(*mut ::core::ffi::c_void) -> NTSTATUS,
         ),
-    ]
-};
+    ];
 
 // WINE_DEFAULT_DEBUG_CHANNEL(dwrite)
 

@@ -390,21 +390,21 @@ pub unsafe extern "system" fn InitUserApiHook(hInstance: HINSTANCE, pfn: USERAPI
             core::ptr::addr_of_mut!(guah.DefWndProcArray),
             core::ptr::addr_of_mut!(uah.DefWndProcArray),
             (*(&raw mut grgbDwpLiteHookMsg)).as_mut_ptr() as *mut core::ffi::c_void,
-            core::mem::size_of_val(&*(&raw const grgbDwpLiteHookMsg)) as u32,
+            core::mem::size_of::<[u8; 128]>() as u32,
         );
 
         CopyMsgMask(
             core::ptr::addr_of_mut!(guah.WndProcArray),
             core::ptr::addr_of_mut!(uah.WndProcArray),
             (*(&raw mut grgbWndLiteHookMsg)).as_mut_ptr() as *mut core::ffi::c_void,
-            core::mem::size_of_val(&*(&raw const grgbWndLiteHookMsg)) as u32,
+            core::mem::size_of::<[u8; 128]>() as u32,
         );
 
         CopyMsgMask(
             core::ptr::addr_of_mut!(guah.DlgProcArray),
             core::ptr::addr_of_mut!(uah.DlgProcArray),
             (*(&raw mut grgbDlgLiteHookMsg)).as_mut_ptr() as *mut core::ffi::c_void,
-            core::mem::size_of_val(&*(&raw const grgbDlgLiteHookMsg)) as u32,
+            core::mem::size_of::<[u8; 128]>() as u32,
         );
     }
     RtlLeaveCriticalSection(&raw mut gcsUserApiHook);

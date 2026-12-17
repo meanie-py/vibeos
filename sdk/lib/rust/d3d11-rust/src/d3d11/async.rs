@@ -5,13 +5,12 @@ use core::ffi::c_void;
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
 
-static mut d3d_query_wined3d_parent_ops: wined3d_parent_ops = unsafe {
+static mut d3d_query_wined3d_parent_ops: wined3d_parent_ops =
     wined3d_parent_ops {
         wined3d_object_destroyed: Some(
             d3d_query_wined3d_object_destroyed,
         ),
-    }
-};
+    };
 
 // No file-scope declarations to emit: the WINE_DEFAULT_DEBUG_CHANNEL macro is a debug-channel invocation, and both vtables are COM vtable tables handled by vtbl_gen.py.
 unsafe extern "C" fn impl_from_ID3D11Query(iface: *mut ID3D11Query) -> *mut d3d_query {

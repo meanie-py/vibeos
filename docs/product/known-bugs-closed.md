@@ -2,6 +2,84 @@
 
 The closed half of the "Known bugs & flakes (live registry)" in [`vibeos-roadmap.md`](vibeos-roadmap.md). Entries were moved here **verbatim** on 2026-12-10 (docs audit) when their headline said FIXED / RESOLVED / DONE / CLOSED / RETRACTED, in their original registry order (roughly newest first). Entries the audit found fixed-but-unmarked carry a trailing "Closed by <commit> (verified 2026-12-10)" line. Nothing here is a work item; if one regresses, re-open it by moving it back to the live registry. Line numbers and "entry below/above" references inside the text refer to the old combined file.
 
+- **kmtest MmMdl: BUGCHECK 0xBE ATTEMPTED_WRITE_TO_READONLY_MEMORY (FIXED 2026-12-17 on
+  `mm-protofault-oom`; found 2026-12-16 in batch 407's gate).** Not page-table corruption: P1
+  (`fffff67f…`) is a system-space section view. While `MmMdl` held all physical memory, a
+  kernel write faulted a fresh page of that view; `MiResolveDemandZeroFault` returned
+  STATUS_NO_MEMORY with the PFN lock released, and `MiResolveProtoPteFault` (like upstream's C)
+  only ASSERTed success, so `MiCompleteProtoPteFault` mapped the still-invalid prototype PTE and
+  released the PFN lock again. It now propagates the status and MmArmAccessFault's kernel path
+  rebalances and retries. kmtest `MmMdl` `TestProtoFaultOutOfMemory` reproduces it on demand
+  (pre-fix arm64: the same 0xBE, 1/1; post-fix: the `[MM] prototype demand-zero fault out of
+  pages` line plus a clean pass, 8/8 arm64 rounds and i386).
+  Gates: the lane's `/tmp/vibeos-cli/20261217-010938-NyruZ3-gate-i386+amd64+arm64` and the
+  integrator's batch 410. The integrator's earlier OPEN text named batch 402 as first suspect;
+  that was wrong (402 is clear: P1 is a section view, not a page-table page).
+- **test_cached_binary_findings_equal_uncached races the gate's own rebuild of
+  `build-amd64/ntoskrnl.exe` (FIXED 2026-12-15 by the integrator, batch 395; found
+  2026-12-15 in batch 391, hit again in 394; owner was lint-rs).** `tools/test_lint_findings_cache.py` runs scan_ud2 on the live `build-amd64`
+  binary twice, cached then uncached, and asserts equal output. Inside `gate`, the tooling stage
+  runs concurrently with the builds, so the two scans can see different `ntoskrnl.exe`s
+  ("cached findings differ from uncached": the ud2 offsets moved). Run:
+  `/tmp/vibeos-cli/20261215-124439-KSKldB-gate-i386+amd64+arm64` (all boots and conformance
+  green; the re-run is the verdict). Fix: scan a snapshot copy taken once, or a committed
+  fixture binary, never a build dir another stage may rewrite.
+  Fixed in the test, not the rules: it now brackets the two cached passes with a second
+  uncached pass. If the uncached passes disagree, the inputs moved mid-test and nothing was
+  compared, so it retries (3 attempts) and then skips with a message naming the moved rules.
+  Only a cached result that differs from a stable uncached one fails. A snapshot would need
+  the whole build dir plus `sdk/lib/rust/target` (the rules read both), and nothing shows the
+  rules racing in a real gate: the gate's lint stages run after its builds; only
+  check-tooling's pytest overlaps them. The retry, skip and fail branches were checked
+  against faked scanner output.
+- **SHGetKnownFolderPath: every Vista-only FOLDERID is ERROR_FILE_NOT_FOUND (FIXED 2026-12-12,
+  msvcrt-homebrew, 99cd24e0b3b, landed in batch 355 / master 1f45c0f6341; found 2026-12-10).**
+  `FOLDERID_Downloads`, SavedGames, Links, Contacts, SavedSearches, LocalAppDataLow, Public, PublicDownloads and UserProfiles all return 80070002
+  on amd64 (`20261210-053416-iwAwZy-smoke-amd64`, modrun suite `shell32`, probes/knownfolders.c);
+  the classic CSIDLs are right. User-visible: browsers and installers ask for Downloads. Cause is
+  upstream drift, not the port: the C's SHGetKnownFolderPath is `csidl_from_id()` over
+  shellpath.c's CSIDL_Data, whose rows 0x3f.. were `#ifndef __REACTOS__` until upstream's
+  Wine-11.16 sync (fe98aaf5443, in the 2026-09-20 merge) compiled all 118 in and rewrote the
+  default-path algorithm (parent chains, %PUBLIC%/%ProgramData%). shell32-rust's shellpath.rs
+  still has the pre-sync 63-row table and algorithm. The FolderDescriptions read is NOT the C's
+  path here (only KnownFolderManager uses it, unreachable under ReactOS). Fix: port the synced
+  shellpath.c (re-translation or hand port, awaiting the user's choice); the suite's `vista`
+  case is the xfail that flips.
+  Closed by the re-port of the synced shellpath.c (the user chose re-translation): all 118
+  CSIDL_Data rows, the parent-chain default paths, and SHGetKnownFolderPath/IDList over
+  `csidl_from_id()` (Haiku, all seals, user-approved). The `vista` case's xfail is dropped:
+  all 9 folders return S_OK on amd64 (`20261212-003415-ohUQpG-smoke-amd64`, modrun
+  `shell32.vista`), and the 118-row table was diffed against the C's.
+- **hal-rust's i386 PIC flavor did not compile: 32 type errors (FIXED 2026-12-13, lint-rs).**
+  x86/pic_pic.rs defined its ten dismiss routines and one import block `extern "stdcall"`,
+  and put them in `extern "system"` fn-pointer tables (HalpSpecialDismiss{,Level}Table); the
+  two are distinct types to rustc on every toolchain we use (stable 1.92 and the kernel
+  cell's nightly). Same ABI on i386, so the fix is the spelling (`extern "system"`,
+  right on every arch). **Why no gate saw it:** i386's default HAL is the APIC flavor
+  (`apic` feature); PIC is the `--hal-pic` escape hatch, and the gate's builds are its only
+  type checking, so the flavor nobody builds rotted. Guard: check-tooling's
+  `rust:escape-hatch-flavors` check `cargo check`s every row of `ESCAPE_HATCH_FLAVORS`
+  (tools/vibeos-test/src/tooling.rs); add a row for any new opt-out.
+- **`--lockdep` / `--cswitchdep` kernels lacked the pushlock self-deadlock checks (FIXED
+  2026-12-13, lint-rs).** lockdep Phase A (0b90df06d64) put `lockdep_check_park` in the
+  pushlock's two blocking waits, in ntoskrnl-rust. The crate split (1a1189feabf,
+  2026-07-09) moved pushlock to ex-rust behind ex-rust's own `lockdep` feature, but
+  `kernel-rust/lockdep` kept forwarding only to ntoskrnl-rust, so from then on every lockdep
+  kernel compiled without the park checks (the Mm WS-pushlock wedge detector) and nothing
+  said so. Found by the escape-hatch audit: a `compile_error!` under ex-rust's lockdep cfg
+  did not fire in a lockdep check. Fix: kernel-rust forwards `ex-rust/lockdep`, and
+  cswitchdep implies kernel-rust's lockdep rather than ntoskrnl-rust's. Not boot-verified
+  (no `--lockdep` smoke); the default build is unchanged.
+- **Rust enums at a foreign boundary: scan_foreign_enum's 31 baselined sites (FIXED
+  2026-12-13, lint-rs).** A fieldless Rust enum given a value it does not list is UB, and
+  rustc deletes the default/range check. After kernel32 FindClose, conutils, vf and wmi
+  (enum-foreign), every site was either converted to what the C has (`i32` + consts:
+  rtl-except, pnpmgr, i8042prt x8, kdbg x4 types, inbv x2, kernel32 PROFILE.encoding) or
+  marked a reviewed `// foreign-enum: rust-only` exception (menuband's vtable-substitute
+  `ToolbarKind`, hal arm64's `Child`: Rust-invented tags only Rust writes). Converting put
+  back three defaults the C had and the enum had silently dropped: inbv BitBltAligned's
+  `default: return;` (both axes) and kdbg KdbpEnableBreakPoint's `default: ASSERT(0); return
+  TRUE;`. Baseline now empty; the rule gates at zero.
 - **The kernel RTL's string conversions were single-byte only, so DBCS code pages (932, 936,
   949, 950) broke FAT short names (FIXED 2026-12-04, research; found the same day by the new
   `dbcs932` payload).** The unicode.c converters sized buffers at one byte per character, so

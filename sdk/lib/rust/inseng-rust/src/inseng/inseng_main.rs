@@ -79,11 +79,10 @@ pub static mut CLSID_InstallEngine: GUID = _GUID {
 
 static mut instance: HINSTANCE = ::core::ptr::null::<HINSTANCE__>() as *mut HINSTANCE__;
 
-static mut InstallEngineCF: IClassFactory = unsafe {
+static mut InstallEngineCF: IClassFactory =
     IClassFactory {
         lpVtbl: &raw const InstallEngineCFVtbl,
-    }
-};
+    };
 
 // COBJMACROS: preprocessor flag, no declaration emitted.
 // WINE_DEFAULT_DEBUG_CHANNEL(inseng): debug-channel macro, no declaration emitted.

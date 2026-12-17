@@ -167,7 +167,7 @@ impl DumpData {
         (*this_).Event = core::ptr::null_mut();
         (*this_).FirstBPHit = false;
         {
-            memset(core::ptr::addr_of_mut!((*this_).ExceptionInfo) as *mut core::ffi::c_void, 0, core::mem::size_of_val(&(*this_).ExceptionInfo));
+            memset(core::ptr::addr_of_mut!((*this_).ExceptionInfo) as *mut core::ffi::c_void, 0, core::mem::size_of::<_EXCEPTION_DEBUG_INFO>());
         }
     }
 }

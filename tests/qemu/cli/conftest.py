@@ -43,3 +43,13 @@ def _land_lock_opt_out_does_not_leak_in(monkeypatch):
     land_lock() a no-op, six "must raise LandLockBusy" tests failed, and the merge train
     declared origin/master red (TOOLING_FAIL, 2026-10-03) on a tree that passes."""
     monkeypatch.delenv("VIBEOS_LAND_LOCK", raising=False)
+
+
+def pytest_collection_finish(session):
+    """Build the linter before any test's timeout starts (rustlints.prebuild)."""
+    from pathlib import Path
+
+    from tests.qemu.cli import rustlints
+
+    repo = Path(__file__).resolve().parents[3]
+    rustlints.prebuild([Path(str(item.path)) for item in session.items], repo)

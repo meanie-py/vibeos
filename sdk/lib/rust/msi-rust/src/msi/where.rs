@@ -15,7 +15,7 @@ use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
-static mut where_ops: MSIVIEWOPS = unsafe {
+static mut where_ops: MSIVIEWOPS =
     tagMSIVIEWOPS {
         fetch_int: Some(
             WHERE_fetch_int as unsafe extern "C" fn(*mut tagMSIVIEW, UINT, UINT, *mut UINT) -> UINT,
@@ -77,8 +77,7 @@ static mut where_ops: MSIVIEWOPS = unsafe {
         add_column: None,
         sort: Some(WHERE_sort as unsafe extern "C" fn(*mut tagMSIVIEW, *mut column_info) -> UINT),
         drop: None,
-    }
-};
+    };
 
 #[repr(C)]
 pub struct row_entry {

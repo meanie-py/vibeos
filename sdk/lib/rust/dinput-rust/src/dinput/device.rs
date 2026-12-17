@@ -307,7 +307,7 @@ pub unsafe extern "C" fn _dump_OBJECTINSTANCEW(mut ddoi: *const DIDEVICEOBJECTIN
 #[no_mangle]
 pub unsafe extern "C" fn _dump_dinput_GUID(mut guid: *const GUID) -> *const ::core::ffi::c_char {
     let mut i: ::core::ffi::c_uint = 0;
-    static mut guids: [C2RustUnnamed_3; 26] = unsafe {
+    static mut guids: [C2RustUnnamed_3; 26] =
         [
             C2RustUnnamed_3 {
                 guid: &raw const GUID_XAxis,
@@ -413,8 +413,7 @@ pub unsafe extern "C" fn _dump_dinput_GUID(mut guid: *const GUID) -> *const ::co
                 guid: &raw const GUID_CustomForce,
                 name: b"GUID_CustomForce\0" as *const u8 as *const ::core::ffi::c_char,
             },
-        ]
-    };
+        ];
     if guid.is_null() {
         return b"null GUID\0" as *const u8 as *const ::core::ffi::c_char;
     }

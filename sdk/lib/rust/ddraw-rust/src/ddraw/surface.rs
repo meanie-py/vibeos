@@ -6,29 +6,26 @@ use core::ffi::c_void;
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
 
-static mut ddraw_surface_wined3d_parent_ops: wined3d_parent_ops = unsafe {
+static mut ddraw_surface_wined3d_parent_ops: wined3d_parent_ops =
     wined3d_parent_ops {
         wined3d_object_destroyed: Some(
             ddraw_surface_wined3d_object_destroyed,
         ),
-    }
-};
+    };
 
-static mut ddraw_texture_wined3d_parent_ops: wined3d_parent_ops = unsafe {
+static mut ddraw_texture_wined3d_parent_ops: wined3d_parent_ops =
     wined3d_parent_ops {
         wined3d_object_destroyed: Some(
             ddraw_texture_wined3d_object_destroyed,
         ),
-    }
-};
+    };
 
-static mut ddraw_view_wined3d_parent_ops: wined3d_parent_ops = unsafe {
+static mut ddraw_view_wined3d_parent_ops: wined3d_parent_ops =
     wined3d_parent_ops {
         wined3d_object_destroyed: Some(
             view_wined3d_object_destroyed,
         ),
-    }
-};
+    };
 
 #[repr(C)]
 #[derive(Copy, Clone)]
