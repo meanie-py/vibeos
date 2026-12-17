@@ -379,7 +379,11 @@ pub unsafe extern "system" fn NtQueryInformationProcess(
                     core::ptr::null_mut(),
                 );
                 if Status >= 0 {
-                    let process = Process as *mut _EPROCESS;
+                    // SAFETY: the successful handle lookup transferred one reference.
+                    let Some(Process) = crate::HANDLE_REFS.adopt(Process) else {
+                        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+                    };
+                    let process = Process.as_ptr() as *mut _EPROCESS;
                     (*ProcessBasicInfo).ExitStatus = (*process).ExitStatus;
                     (*ProcessBasicInfo).PebBaseAddress = (*process).Peb;
                     (*ProcessBasicInfo).AffinityMask = (*process).Pcb.Affinity;
@@ -387,7 +391,7 @@ pub unsafe extern "system" fn NtQueryInformationProcess(
                     (*ProcessBasicInfo).InheritedFromUniqueProcessId = (*process).InheritedFromUniqueProcessId as ULONG_PTR;
                     (*ProcessBasicInfo).BasePriority = (*process).Pcb.BasePriority as LONG;
 
-                    ObDereferenceObject(Process as PVOID);
+                    drop(Process);
                 }
             }
         }
@@ -413,7 +417,11 @@ pub unsafe extern "system" fn NtQueryInformationProcess(
                     core::ptr::null_mut(),
                 );
                 if Status >= 0 {
-                    let process = Process as *mut _EPROCESS;
+                    // SAFETY: the successful handle lookup transferred one reference.
+                    let Some(Process) = crate::HANDLE_REFS.adopt(Process) else {
+                        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+                    };
+                    let process = Process.as_ptr() as *mut _EPROCESS;
                     Status = STATUS_SUCCESS;
 
                     RtlZeroMemory(&mut QuotaLimits as *mut _ as PVOID, core::mem::size_of::<QUOTA_LIMITS_EX>());
@@ -452,7 +460,7 @@ pub unsafe extern "system" fn NtQueryInformationProcess(
                         return s;
                     }
 
-                    ObDereferenceObject(Process as PVOID);
+                    drop(Process);
                 }
             }
         }
@@ -475,7 +483,11 @@ pub unsafe extern "system" fn NtQueryInformationProcess(
                     core::ptr::null_mut(),
                 );
                 if Status >= 0 {
-                    let process = Process as *mut _EPROCESS;
+                    // SAFETY: the successful handle lookup transferred one reference.
+                    let Some(Process) = crate::HANDLE_REFS.adopt(Process) else {
+                        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+                    };
+                    let process = Process.as_ptr() as *mut _EPROCESS;
                     KeQueryValuesProcess(
                         core::ptr::addr_of_mut!((*process).Pcb),
                         &mut ProcessValues,
@@ -493,7 +505,7 @@ pub unsafe extern "system" fn NtQueryInformationProcess(
 
                     Status = STATUS_SUCCESS;
 
-                    ObDereferenceObject(Process as PVOID);
+                    drop(Process);
                 }
             }
         }
@@ -517,14 +529,18 @@ pub unsafe extern "system" fn NtQueryInformationProcess(
                     core::ptr::null_mut(),
                 );
                 if Status >= 0 {
-                    let process = Process as *mut _EPROCESS;
+                    // SAFETY: the successful handle lookup transferred one reference.
+                    let Some(Process) = crate::HANDLE_REFS.adopt(Process) else {
+                        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+                    };
+                    let process = Process.as_ptr() as *mut _EPROCESS;
                     KernelTime = KeQueryRuntimeProcess(core::ptr::addr_of_mut!((*process).Pcb), &mut UserTime);
                     (*ProcessTime).CreateTime = (*process).CreateTime;
                     (*ProcessTime).UserTime.QuadPart = (UserTime as LONGLONG) * (KeMaximumIncrement as LONGLONG);
                     (*ProcessTime).KernelTime.QuadPart = (KernelTime as LONGLONG) * (KeMaximumIncrement as LONGLONG);
                     (*ProcessTime).ExitTime = (*process).ExitTime;
 
-                    ObDereferenceObject(Process as PVOID);
+                    drop(Process);
                 }
             }
         }
@@ -544,7 +560,11 @@ pub unsafe extern "system" fn NtQueryInformationProcess(
                     core::ptr::null_mut(),
                 );
                 if Status >= 0 {
-                    let process = Process as *mut _EPROCESS;
+                    // SAFETY: the successful handle lookup transferred one reference.
+                    let Some(Process) = crate::HANDLE_REFS.adopt(Process) else {
+                        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+                    };
+                    let process = Process.as_ptr() as *mut _EPROCESS;
                     let debug_handle = if !(*process).DebugPort.is_null() {
                         -1isize as HANDLE
                     } else {
@@ -554,7 +574,7 @@ pub unsafe extern "system" fn NtQueryInformationProcess(
                         return s;
                     }
 
-                    ObDereferenceObject(Process as PVOID);
+                    drop(Process);
                 }
             }
         }
@@ -576,13 +596,17 @@ pub unsafe extern "system" fn NtQueryInformationProcess(
                     core::ptr::null_mut(),
                 );
                 if Status >= 0 {
-                    HandleCount = ObGetProcessHandleCount(Process);
+                    // SAFETY: the successful handle lookup transferred one reference.
+                    let Some(Process) = crate::HANDLE_REFS.adopt(Process) else {
+                        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+                    };
+                    HandleCount = ObGetProcessHandleCount(Process.as_ptr());
 
                     if let Err(s) = probe_write_user::<ULONG>(ProcessInformation as PULONG, HandleCount, InfoMode) {
                         return s;
                     }
 
-                    ObDereferenceObject(Process as PVOID);
+                    drop(Process);
                 }
             }
         }
@@ -604,9 +628,13 @@ pub unsafe extern "system" fn NtQueryInformationProcess(
                     core::ptr::null_mut(),
                 );
                 if Status >= 0 {
-                    (*SessionInfo).SessionId = PsGetProcessSessionId(Process);
+                    // SAFETY: the successful handle lookup transferred one reference.
+                    let Some(Process) = crate::HANDLE_REFS.adopt(Process) else {
+                        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+                    };
+                    (*SessionInfo).SessionId = PsGetProcessSessionId(Process.as_ptr());
 
-                    ObDereferenceObject(Process as PVOID);
+                    drop(Process);
                 }
             }
         }
@@ -628,7 +656,11 @@ pub unsafe extern "system" fn NtQueryInformationProcess(
                     core::ptr::null_mut(),
                 );
                 if Status >= 0 {
-                    let process = Process as *mut _EPROCESS;
+                    // SAFETY: the successful handle lookup transferred one reference.
+                    let Some(Process) = crate::HANDLE_REFS.adopt(Process) else {
+                        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+                    };
+                    let process = Process.as_ptr() as *mut _EPROCESS;
                     (*VmCounters).PeakVirtualSize = (*process).PeakVirtualSize;
                     (*VmCounters).VirtualSize = (*process).VirtualSize;
                     (*VmCounters).PageFaultCount = (*process).Vm.PageFaultCount;
@@ -643,7 +675,7 @@ pub unsafe extern "system" fn NtQueryInformationProcess(
 
                     Length = ProcessInformationLength;
 
-                    ObDereferenceObject(Process as PVOID);
+                    drop(Process);
                 }
             }
         }
@@ -663,12 +695,16 @@ pub unsafe extern "system" fn NtQueryInformationProcess(
                     core::ptr::null_mut(),
                 );
                 if Status >= 0 {
-                    let process = Process as *mut _EPROCESS;
+                    // SAFETY: the successful handle lookup transferred one reference.
+                    let Some(Process) = crate::HANDLE_REFS.adopt(Process) else {
+                        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+                    };
+                    let process = Process.as_ptr() as *mut _EPROCESS;
                     if let Err(s) = probe_write_user::<ULONG>(ProcessInformation as PULONG, (*process).DefaultHardErrorProcessing, InfoMode) {
                         return s;
                     }
 
-                    ObDereferenceObject(Process as PVOID);
+                    drop(Process);
                 }
             }
         }
@@ -688,13 +724,17 @@ pub unsafe extern "system" fn NtQueryInformationProcess(
                     core::ptr::null_mut(),
                 );
                 if Status >= 0 {
-                    let process = Process as *mut _EPROCESS;
+                    // SAFETY: the successful handle lookup transferred one reference.
+                    let Some(Process) = crate::HANDLE_REFS.adopt(Process) else {
+                        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+                    };
+                    let process = Process.as_ptr() as *mut _EPROCESS;
                     let boost_val = if (*process).Pcb.__bindgen_anon_1.__bindgen_anon_1.DisableBoost() != 0 { 1u32 } else { 0u32 };
                     if let Err(s) = probe_write_user::<ULONG>(ProcessInformation as PULONG, boost_val, InfoMode) {
                         return s;
                     }
 
-                    ObDereferenceObject(Process as PVOID);
+                    drop(Process);
                 }
             }
         }
@@ -722,8 +762,12 @@ pub unsafe extern "system" fn NtQueryInformationProcess(
                         core::ptr::null_mut(),
                     );
                     if Status >= 0 {
-                        Status = ObQueryDeviceMapInformation(Process, ProcessInformation as PPROCESS_DEVICEMAP_INFORMATION, Flags);
-                        ObDereferenceObject(Process as PVOID);
+                        // SAFETY: the successful handle lookup transferred one reference.
+                        let Some(Process) = crate::HANDLE_REFS.adopt(Process) else {
+                            return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+                        };
+                        Status = ObQueryDeviceMapInformation(Process.as_ptr(), ProcessInformation as PPROCESS_DEVICEMAP_INFORMATION, Flags);
+                        drop(Process);
                     }
                 }
             } else {
@@ -742,8 +786,12 @@ pub unsafe extern "system" fn NtQueryInformationProcess(
                         core::ptr::null_mut(),
                     );
                     if Status >= 0 {
-                        Status = ObQueryDeviceMapInformation(Process, ProcessInformation as PPROCESS_DEVICEMAP_INFORMATION, Flags);
-                        ObDereferenceObject(Process as PVOID);
+                        // SAFETY: the successful handle lookup transferred one reference.
+                        let Some(Process) = crate::HANDLE_REFS.adopt(Process) else {
+                            return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+                        };
+                        Status = ObQueryDeviceMapInformation(Process.as_ptr(), ProcessInformation as PPROCESS_DEVICEMAP_INFORMATION, Flags);
+                        drop(Process);
                     }
                 }
             }
@@ -766,11 +814,15 @@ pub unsafe extern "system" fn NtQueryInformationProcess(
                     core::ptr::null_mut(),
                 );
                 if Status >= 0 {
-                    let process = Process as *mut _EPROCESS;
+                    // SAFETY: the successful handle lookup transferred one reference.
+                    let Some(Process) = crate::HANDLE_REFS.adopt(Process) else {
+                        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+                    };
+                    let process = Process.as_ptr() as *mut _EPROCESS;
                     (*PsPriorityClass).PriorityClass = (*process).PriorityClass;
                     (*PsPriorityClass).Foreground = 0u8;
 
-                    ObDereferenceObject(Process as PVOID);
+                    drop(Process);
                 }
             }
         }
@@ -870,13 +922,17 @@ pub unsafe extern "system" fn NtQueryInformationProcess(
                     core::ptr::null_mut(),
                 );
                 if Status >= 0 {
-                    let process = Process as *mut _EPROCESS;
+                    // SAFETY: the successful handle lookup transferred one reference.
+                    let Some(Process) = crate::HANDLE_REFS.adopt(Process) else {
+                        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+                    };
+                    let process = Process.as_ptr() as *mut _EPROCESS;
                     let debug_val = if (*process).__bindgen_anon_2.__bindgen_anon_1.NoDebugInherit() != 0 { 0u32 } else { 1u32 };
                     if let Err(s) = probe_write_user::<ULONG>(ProcessInformation as PULONG, debug_val, InfoMode) {
                         return s;
                     }
 
-                    ObDereferenceObject(Process as PVOID);
+                    drop(Process);
                 }
             }
         }
@@ -896,12 +952,16 @@ pub unsafe extern "system" fn NtQueryInformationProcess(
                     core::ptr::null_mut(),
                 );
                 if Status >= 0 {
-                    let process = Process as *mut _EPROCESS;
+                    // SAFETY: the successful handle lookup transferred one reference.
+                    let Some(Process) = crate::HANDLE_REFS.adopt(Process) else {
+                        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+                    };
+                    let process = Process.as_ptr() as *mut _EPROCESS;
                     if let Err(s) = probe_write_user::<ULONG>(ProcessInformation as PULONG, (*process).__bindgen_anon_2.__bindgen_anon_1.BreakOnTermination(), InfoMode) {
                         return s;
                     }
 
-                    ObDereferenceObject(Process as PVOID);
+                    drop(Process);
                 }
             }
         }
@@ -1022,12 +1082,16 @@ pub unsafe extern "system" fn NtQueryInformationProcess(
                     core::ptr::null_mut(),
                 );
                 if Status >= 0 {
-                    let process = Process as *mut _EPROCESS;
+                    // SAFETY: the successful handle lookup transferred one reference.
+                    let Some(Process) = crate::HANDLE_REFS.adopt(Process) else {
+                        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+                    };
+                    let process = Process.as_ptr() as *mut _EPROCESS;
                     if let Err(s) = probe_write_user::<ULONG>(ProcessInformation as PULONG, (*process).__bindgen_anon_2.__bindgen_anon_1.VdmAllowed(), InfoMode) {
                         return s;
                     }
 
-                    ObDereferenceObject(Process as PVOID);
+                    drop(Process);
                 }
             }
         }
@@ -1819,9 +1883,13 @@ pub unsafe extern "system" fn NtSetInformationThread(
                     core::ptr::null_mut(),
                 );
                 if Status >= 0 {
-                    Status = PsAssignImpersonationToken(Thread, TokenHandle);
+                    // SAFETY: the successful handle lookup transferred one reference.
+                    let Some(Thread) = crate::HANDLE_REFS.adopt(Thread) else {
+                        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+                    };
+                    Status = PsAssignImpersonationToken(Thread.as_ptr(), TokenHandle);
 
-                    ObDereferenceObject(Thread as PVOID);
+                    drop(Thread);
                 }
             }
         }
@@ -2008,13 +2076,17 @@ pub unsafe extern "system" fn NtSetInformationThread(
                         core::ptr::null_mut(),
                     );
                     if Status >= 0 {
+                        // SAFETY: the successful handle lookup transferred one reference.
+                        let Some(Thread) = crate::HANDLE_REFS.adopt(Thread) else {
+                            return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+                        };
                         if Break != 0 {
-                            PspSetCrossThreadFlag(Thread as *mut _ETHREAD, CT_BREAK_ON_TERMINATION_BIT);
+                            PspSetCrossThreadFlag(Thread.as_ptr() as *mut _ETHREAD, CT_BREAK_ON_TERMINATION_BIT);
                         } else {
-                            PspClearCrossThreadFlag(Thread as *mut _ETHREAD, CT_BREAK_ON_TERMINATION_BIT);
+                            PspClearCrossThreadFlag(Thread.as_ptr() as *mut _ETHREAD, CT_BREAK_ON_TERMINATION_BIT);
                         }
 
-                        ObDereferenceObject(Thread as PVOID);
+                        drop(Thread);
                     }
                 }
             }
@@ -2033,9 +2105,13 @@ pub unsafe extern "system" fn NtSetInformationThread(
                     core::ptr::null_mut(),
                 );
                 if Status >= 0 {
-                    PspSetCrossThreadFlag(Thread as *mut _ETHREAD, CT_HIDE_FROM_DEBUGGER_BIT);
+                    // SAFETY: the successful handle lookup transferred one reference.
+                    let Some(Thread) = crate::HANDLE_REFS.adopt(Thread) else {
+                        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+                    };
+                    PspSetCrossThreadFlag(Thread.as_ptr() as *mut _ETHREAD, CT_HIDE_FROM_DEBUGGER_BIT);
 
-                    ObDereferenceObject(Thread as PVOID);
+                    drop(Thread);
                 }
             }
         }
@@ -2111,7 +2187,11 @@ pub unsafe extern "system" fn NtQueryInformationThread(
                     core::ptr::null_mut(),
                 );
                 if Status >= 0 {
-                    let thread = Thread as *mut _ETHREAD;
+                    // SAFETY: the successful handle lookup transferred one reference.
+                    let Some(Thread) = crate::HANDLE_REFS.adopt(Thread) else {
+                        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+                    };
+                    let thread = Thread.as_ptr() as *mut _ETHREAD;
                     (*ThreadBasicInfo).ExitStatus = (*thread).__bindgen_anon_2.ExitStatus;
                     (*ThreadBasicInfo).TebBaseAddress = (*thread).Tcb.Teb as PVOID;
                     (*ThreadBasicInfo).ClientId = (*thread).Cid;
@@ -2119,7 +2199,7 @@ pub unsafe extern "system" fn NtQueryInformationThread(
                     (*ThreadBasicInfo).Priority = (*thread).Tcb.Priority as LONG;
                     (*ThreadBasicInfo).BasePriority = KeQueryBasePriorityThread(core::ptr::addr_of_mut!((*thread).Tcb));
 
-                    ObDereferenceObject(Thread as PVOID);
+                    drop(Thread);
                 }
             }
         }
@@ -2139,7 +2219,11 @@ pub unsafe extern "system" fn NtQueryInformationThread(
                     core::ptr::null_mut(),
                 );
                 if Status >= 0 {
-                    let thread = Thread as *mut _ETHREAD;
+                    // SAFETY: the successful handle lookup transferred one reference.
+                    let Some(Thread) = crate::HANDLE_REFS.adopt(Thread) else {
+                        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+                    };
+                    let thread = Thread.as_ptr() as *mut _ETHREAD;
                     (*ThreadTime).KernelTime.QuadPart = (kthread_kernel_time(thread) as LONGLONG) * (KeMaximumIncrement as LONGLONG);
                     (*ThreadTime).UserTime.QuadPart = (kthread_user_time(thread) as LONGLONG) * (KeMaximumIncrement as LONGLONG);
                     (*ThreadTime).CreateTime = (*thread).CreateTime;
@@ -2150,7 +2234,7 @@ pub unsafe extern "system" fn NtQueryInformationThread(
                         (*ThreadTime).ExitTime.QuadPart = 0;
                     }
 
-                    ObDereferenceObject(Thread as PVOID);
+                    drop(Thread);
                 }
             }
         }
@@ -2263,14 +2347,18 @@ pub unsafe extern "system" fn NtQueryInformationThread(
                     core::ptr::null_mut(),
                 );
                 if Status >= 0 {
+                    // SAFETY: the successful handle lookup transferred one reference.
+                    let Some(Thread) = crate::HANDLE_REFS.adopt(Thread) else {
+                        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+                    };
                     Status = PspQueryDescriptorThread(
-                        Thread,
+                        Thread.as_ptr(),
                         ThreadInformation,
                         ThreadInformationLength,
                         ReturnLength,
                     );
 
-                    ObDereferenceObject(Thread as PVOID);
+                    drop(Thread);
                 }
             }
             #[cfg(not(target_arch = "x86"))]
@@ -2294,12 +2382,16 @@ pub unsafe extern "system" fn NtQueryInformationThread(
                     core::ptr::null_mut(),
                 );
                 if Status >= 0 {
-                    let boost_val = if kthread_disable_boost(Thread as *mut _ETHREAD) != 0 { 1u32 } else { 0u32 };
+                    // SAFETY: the successful handle lookup transferred one reference.
+                    let Some(Thread) = crate::HANDLE_REFS.adopt(Thread) else {
+                        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+                    };
+                    let boost_val = if kthread_disable_boost(Thread.as_ptr() as *mut _ETHREAD) != 0 { 1u32 } else { 0u32 };
                     if let Err(s) = probe_write_user::<ULONG>(ThreadInformation as PULONG, boost_val, InfoMode) {
                         return s;
                     }
 
-                    ObDereferenceObject(Thread as PVOID);
+                    drop(Thread);
                 }
             }
         }
@@ -2343,14 +2435,18 @@ pub unsafe extern "system" fn NtQueryInformationThread(
                     core::ptr::null_mut(),
                 );
                 if Status >= 0 {
-                    ThreadTerminated = PsIsThreadTerminating(Thread) as ULONG;
+                    // SAFETY: the successful handle lookup transferred one reference.
+                    let Some(Thread) = crate::HANDLE_REFS.adopt(Thread) else {
+                        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+                    };
+                    ThreadTerminated = PsIsThreadTerminating(Thread.as_ptr()) as ULONG;
 
                     let term_val = if ThreadTerminated != 0 { 1u32 } else { 0u32 };
                     if let Err(s) = probe_write_user::<ULONG>(ThreadInformation as PULONG, term_val, InfoMode) {
                         return s;
                     }
 
-                    ObDereferenceObject(Thread as PVOID);
+                    drop(Thread);
                 }
             }
         }

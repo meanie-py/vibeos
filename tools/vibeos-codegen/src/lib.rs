@@ -27,6 +27,7 @@ pub mod module_offsets;
 pub mod marshal;
 pub mod messages;
 pub mod module_facts;
+pub mod obref_codemod;
 pub mod payload;
 pub mod port_audit;
 pub mod probe;

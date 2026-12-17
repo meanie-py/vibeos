@@ -424,10 +424,7 @@ const IMAGE_NAMES: TaggedPool = TaggedPool {
     tag: TAG_RTLREGISTRY,
     ..PAGED_NAMES
 };
-const DRIVER_REFS: ObjectReferences = ObjectReferences {
-    reference: ntkrnl_sys::ob::ObReferenceObject,
-    dereference: ntkrnl_sys::ob::ObDereferenceObject,
-};
+const DRIVER_REFS: ObjectReferences = crate::HANDLE_REFS;
 
 fn descriptor(parts: UnicodeParts) -> _UNICODE_STRING {
     _UNICODE_STRING {

@@ -154,8 +154,12 @@ pub unsafe extern "system" fn NtAlertThread(thread_handle: HANDLE) -> NTSTATUS {
     );
 
     if status >= 0 {
-        KeAlertThread(core::ptr::addr_of_mut!((*thread).Tcb) as PKTHREAD, previous_mode);
-        ObDereferenceObject(thread as PVOID);
+        // SAFETY: the successful handle lookup transferred one reference.
+        let Some(thread) = crate::HANDLE_REFS.adopt(thread) else {
+            return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+        };
+        KeAlertThread(core::ptr::addr_of_mut!((*thread.as_ptr()).Tcb) as PKTHREAD, previous_mode);
+        drop(thread);
     }
 
     status
@@ -305,8 +309,12 @@ pub unsafe extern "system" fn NtSuspendProcess(process_handle: HANDLE) -> NTSTAT
     );
 
     if status >= 0 {
-        status = PsSuspendProcess(process);
-        ObDereferenceObject(process as PVOID);
+        // SAFETY: the successful handle lookup transferred one reference.
+        let Some(process) = crate::HANDLE_REFS.adopt(process) else {
+            return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+        };
+        status = PsSuspendProcess(process.as_ptr());
+        drop(process);
     }
 
     status
@@ -328,8 +336,12 @@ pub unsafe extern "system" fn NtResumeProcess(process_handle: HANDLE) -> NTSTATU
     );
 
     if status >= 0 {
-        status = PsResumeProcess(process);
-        ObDereferenceObject(process as PVOID);
+        // SAFETY: the successful handle lookup transferred one reference.
+        let Some(process) = crate::HANDLE_REFS.adopt(process) else {
+            return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+        };
+        status = PsResumeProcess(process.as_ptr());
+        drop(process);
     }
 
     status
