@@ -106,7 +106,9 @@ impl Delivery {
 
     unsafe fn cancel(self) {
         if inline::tier1::IoSetCancelRoutine(self.2, None).is_some() {
-            let (right, _) = Queue::cancelled(self.2, |_| cancel_timer());
+            let (right, _) = token::with_token::<token::AtMostDispatch, _>(|mut t| {
+                Queue::cancelled(&mut t, self.2, |_| cancel_timer())
+            });
             right.complete(0, 0);
         }
     }

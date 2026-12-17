@@ -1,3 +1,4 @@
+use ntkrnl_sys::token::{with_token, BelowDispatch, RunToken};
 use ntkrnl_sys::globals::*;
 use ntkrnl_sys::base::*;
 use ntkrnl_sys::constants::*;
@@ -713,7 +714,12 @@ unsafe fn ImageSectionObjectFromSegment(Segment: PMM_SECTION_SEGMENT) -> PMM_IMA
     ) as PMM_IMAGE_SECTION_OBJECT
 }
 
-unsafe fn MiWritePage(Segment: PMM_SECTION_SEGMENT, SegOffset: i64, Page: PFN_NUMBER) -> NTSTATUS {
+unsafe fn MiWritePage(
+    token: RunToken<'_, BelowDispatch>,
+    Segment: PMM_SECTION_SEGMENT,
+    SegOffset: i64,
+    Page: PFN_NUMBER,
+) -> NTSTATUS {
     // The native PFN array immediately follows the aligned descriptor.
     #[repr(C)]
     struct SinglePage { mdl: MDL, pfn: PFN_NUMBER }
@@ -727,10 +733,8 @@ unsafe fn MiWritePage(Segment: PMM_SECTION_SEGMENT, SegOffset: i64, Page: PFN_NU
     MmBuildMdlFromPages(Mdl, core::ptr::addr_of!(Page));
     (*Mdl).MdlFlags |= 0x02; // MDL_PAGES_LOCKED — caller pre-locked the page
 
-    let Status = ntkrnl_sys::token::with_token::<ntkrnl_sys::token::BelowDispatch, _>(|token| {
-        token.page_io(Mdl, false, |mdl, event, iosb| {
-            IoSynchronousPageWrite(FileObject, mdl, &raw mut FileOffset, event, iosb)
-        })
+    let Status = token.page_io(Mdl, false, |mdl, event, iosb| {
+        IoSynchronousPageWrite(FileObject, mdl, &raw mut FileOffset, event, iosb)
     });
 
     if !NT_SUCCESS(Status) {
@@ -786,7 +790,9 @@ unsafe extern "C" fn FreeSegmentPage(Segment: PMM_SECTION_SEGMENT, Offset: PLARG
     MmUnlockSectionSegment(Segment as PVOID);
     let Page = PFN_FROM_SSE(Entry);
     if IS_DIRTY_SSE(Entry) {
-        MiWritePage(Segment, (*Offset).QuadPart, Page as PFN_NUMBER);
+        with_token::<BelowDispatch, _>(|token| {
+            MiWritePage(token, Segment, (*Offset).QuadPart, Page as PFN_NUMBER)
+        });
     }
     MmReleasePageMemoryConsumer(MC_USER, Page);
 }
@@ -902,6 +908,7 @@ unsafe fn MiCopyFromUserPage(DestPage: PFN_NUMBER, SrcAddress: *const core::ffi:
 }
 
 unsafe fn MmMakeSegmentResident(
+    token: RunToken<'_, BelowDispatch>,
     Segment: PMM_SECTION_SEGMENT, Offset: i64, Length: ULONG,
     _ValidDataLength: PLARGE_INTEGER, SetDirty: BOOLEAN
 ) -> NTSTATUS {
@@ -910,6 +917,7 @@ unsafe fn MmMakeSegmentResident(
     fn MmBuildMdlFromPages(Mdl: *mut MDL, Pages: *const PFN_NUMBER);
 }
 
+    let mut waits = token.into_waits();
     // Use 16K readahead chunks instead of 64K (workaround for IoPageRead hang with >=32K reads on i386 CDFS)
     const READAHEAD_CHUNK: usize = 16 * 1024;
     let mut RangeStart = Offset - (Offset % READAHEAD_CHUNK as i64);
@@ -1033,7 +1041,10 @@ unsafe fn MmMakeSegmentResident(
             // invalidation before unmapping, even for DMA. QEMU does not
             // model the Pi 4's split caches. Keep the MDL locked throughout.
             let executable = cfg!(target_arch = "aarch64") && (*Segment).SegFlags & MM_DATAFILE_SEGMENT == 0;
-            let mut Status = ntkrnl_sys::token::with_token::<ntkrnl_sys::token::Apc, _>(|token| {
+            // The entry bound remains true across the raise. Each chunk
+            // consumes its own brand even when completion is synchronous.
+            debug_assert!(ntkrnl_sys::ke::KeGetCurrentIrql() == APC_LEVEL as KIRQL);
+            let mut Status = waits.step(|token| {
                 token.page_io(Mdl, executable, |mdl, event, iosb| {
                     IoPageRead((*Segment).FileObject, mdl, &raw mut FileOffset, event, iosb)
                 })
@@ -1742,7 +1753,9 @@ pub unsafe extern "system" fn MmMakeDataSectionResident(
     let ValidDataLength = opaque_ptr(ValidDataLength);
     let segment = MiGrabDataSection(SectionObjectPointer);
 
-    let status = MmMakeSegmentResident(segment, Offset, Length, ValidDataLength, 0u8);
+    let status = with_token::<BelowDispatch, _>(|token| {
+        MmMakeSegmentResident(token, segment, Offset, Length, ValidDataLength, 0u8)
+    });
     MmDereferenceSegment(segment);
     status
 }
@@ -1926,7 +1939,9 @@ pub unsafe extern "system" fn MmCheckDirtySegment(
             }
 
             if status >= 0 {
-                status = MiWritePage(Segment, (*Offset).QuadPart, page);
+                status = with_token::<BelowDispatch, _>(|token| {
+                    MiWritePage(token, Segment, (*Offset).QuadPart, page)
+                });
             } else {
                 static REPORTED: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
                 if REPORTED.fetch_add(1, core::sync::atomic::Ordering::Relaxed) < 8 {
@@ -2375,7 +2390,10 @@ pub unsafe extern "system" fn MmNotPresentFaultSectionView(
 
         FsRtlAcquireFileExclusive((*Segment).FileObject);
         let FcbHeader = (*(*Segment).FileObject).FsContext as PFSRTL_COMMON_FCB_HEADER;
-        Status = MmMakeSegmentResident(Segment, Offset.QuadPart as i64, PAGE_SIZE as ULONG, core::ptr::addr_of_mut!((*FcbHeader).ValidDataLength), 0u8);
+        Status = with_token::<BelowDispatch, _>(|token| {
+            MmMakeSegmentResident(token, Segment, Offset.QuadPart as i64, PAGE_SIZE as ULONG,
+                &raw mut (*FcbHeader).ValidDataLength, 0u8)
+        });
         FsRtlReleaseFile((*Segment).FileObject);
 
         MmLockAddressSpace(AddressSpace);

@@ -45,9 +45,11 @@ pub unsafe extern "system" fn IopRemoveTimerFromTimerList(Timer: PIO_TIMER) {
 
 // IoDeleteDevice has exclusive disposal rights. Clear the slot and finish
 // any in-flight dispatch before freeing, with the lock already released.
-pub(crate) unsafe fn delete_device_timer(device: PDEVICE_OBJECT) {
-    let removed =
-        with_token::<AtMostDispatch, _>(|mut token| TIMERS.detach(&mut token, device, None));
+pub(crate) unsafe fn delete_device_timer(
+    token: &mut token::RunToken<'_, AtMostDispatch>,
+    device: PDEVICE_OBJECT,
+) {
+    let removed = TIMERS.detach(token, device, None);
     if let Some(timer) = removed {
         ExFreePoolWithTag(timer.cast(), TAG_IO_TIMER);
     }

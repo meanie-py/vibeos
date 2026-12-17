@@ -3,11 +3,9 @@
 #![deny(unsafe_op_in_unsafe_fn)]
 
 use crate::{
-    base::DISPATCH_LEVEL,
     ddk,
     inline::ke::{KeDisableInterrupts, KeGetCurrentPrcb, KeRestoreInterrupts},
-    ke::KeGetCurrentIrql,
-    token::{with_token, AtMostDispatch, Interrupt, Level, RunToken},
+    token::{AnyIrql, Level, RunToken},
 };
 use core::{
     marker::PhantomData,
@@ -112,20 +110,14 @@ impl<L: Level> RunToken<'_, L> {
     }
 }
 
-/// FFI entry for the two Ex queries, which may already be above DISPATCH.
+/// Both Ex queries are legal even above DISPATCH_LEVEL.
 ///
 /// # Safety
 /// The PRCB and its idle thread must be initialized with local clock
 /// accounting as required by `with_current_cpu`.
 #[inline]
-pub unsafe fn current_times() -> CpuTimes {
-    // SAFETY: neither class claims thread context. Only the copies are
-    // made while masked. Arithmetic and foreign output writes follow it.
-    unsafe {
-        if KeGetCurrentIrql() <= DISPATCH_LEVEL {
-            with_token::<AtMostDispatch, _>(|mut token| token.with_current_cpu(|cpu| cpu.times()))
-        } else {
-            with_token::<Interrupt, _>(|mut token| token.with_current_cpu(|cpu| cpu.times()))
-        }
-    }
+pub unsafe fn current_times(mut token: RunToken<'_, AnyIrql>) -> CpuTimes {
+    // SAFETY: the caller establishes local accounting. Only copies
+    // leave the masked scope. Foreign output writes follow it.
+    unsafe { token.with_current_cpu(|cpu| cpu.times()) }
 }

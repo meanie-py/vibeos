@@ -15,7 +15,7 @@ use ntkrnl_sys::inline::common::{
     RtlEqualMemory, RtlInitEmptyUnicodeString,
 };
 use ntkrnl_sys::{locks, token};
-use token::{with_token, BelowDispatch};
+use token::{with_token, BelowDispatch, RunToken};
 mod saved;
 use ntkrnl_sys::inline::ke::{KeEnterCriticalRegion, KeLeaveCriticalRegion};
 use ntkrnl_sys::bugcodes::PNP_DETECTED_FATAL_ERROR;
@@ -608,19 +608,18 @@ struct PIP_PROP_OUTPUT {
 type PPIP_PROP_OUTPUT = *mut PIP_PROP_OUTPUT;
 
 /// Returns TRUE when the source has the final answer in *Status
-type PIP_PROP_READER = Option<
-    unsafe extern "C" fn(
-        Object: PPIP_PROP_OBJECT,
-        Name: PPIP_PROP_NAME,
-        Out: PPIP_PROP_OUTPUT,
-        Status: PNTSTATUS,
-    ) -> BOOLEAN,
->;
+type PIP_PROP_READER = unsafe fn(
+    &mut RunToken<'_, BelowDispatch>,
+    PPIP_PROP_OBJECT,
+    PPIP_PROP_NAME,
+    PPIP_PROP_OUTPUT,
+    PNTSTATUS,
+) -> BOOLEAN;
 
 static PiPropReaders: [PIP_PROP_READER; 3] = [
-    Some(PiPropReadFromBuiltin),
-    Some(PiPropReadFromStore),
-    Some(PiPropReadFromSaved),
+    PiPropReadFromBuiltin,
+    PiPropReadFromStore,
+    PiPropReadFromSaved,
 ];
 
 // ---- Writing ----
@@ -1264,7 +1263,8 @@ unsafe extern "C" fn PiPropStoreDelete(ObjectKey: HANDLE, Name: PPIP_PROP_NAME) 
 
     Status
 }
-unsafe extern "C" fn PiPropReplaceSaved(
+unsafe fn PiPropReplaceSaved(
+    token: &mut RunToken<'_, BelowDispatch>,
     Pdo: PDEVICE_OBJECT,
     Type: DEVPROPTYPE,
     Data: PVOID,
@@ -1274,9 +1274,7 @@ unsafe extern "C" fn PiPropReplaceSaved(
     // The property entry points supply a stable input through capture.
     // PiPropReleaseDevice retires this identity before the PDO goes away.
     let input = (Type != DEVPROP_TYPE_EMPTY).then_some((Type, Data.cast_const().cast(), Size));
-    let replaced = with_token::<BelowDispatch, _>(|mut token| {
-        SAVED.replace(&mut token, Pdo.addr(), input)
-    });
+    let replaced = SAVED.replace(token, Pdo.addr(), input);
     let Some(replaced) = replaced else { return STATUS_INSUFFICIENT_RESOURCES };
     if !Replaced.is_null() {
         *Replaced = replaced as BOOLEAN;
@@ -1888,7 +1886,8 @@ unsafe extern "C" fn PiPropWriteBuiltin(
     ZwClose(ObjectKey);
     return Status;
 }
-unsafe extern "C" fn PiPropReadFromBuiltin(
+unsafe fn PiPropReadFromBuiltin(
+    _token: &mut RunToken<'_, BelowDispatch>,
     Object: PPIP_PROP_OBJECT,
     Name: PPIP_PROP_NAME,
     Out: PPIP_PROP_OUTPUT,
@@ -1928,7 +1927,8 @@ unsafe extern "C" fn PiPropReadFromBuiltin(
 
     return TRUE;
 }
-unsafe extern "C" fn PiPropReadFromStore(
+unsafe fn PiPropReadFromStore(
+    _token: &mut RunToken<'_, BelowDispatch>,
     Object: PPIP_PROP_OBJECT,
     Name: PPIP_PROP_NAME,
     Out: PPIP_PROP_OUTPUT,
@@ -1951,7 +1951,8 @@ unsafe extern "C" fn PiPropReadFromStore(
 
     (PiPropNormalizeStatus(*Status) != STATUS_OBJECT_NAME_NOT_FOUND) as BOOLEAN
 }
-unsafe extern "C" fn PiPropReadFromSaved(
+unsafe fn PiPropReadFromSaved(
+    token: &mut RunToken<'_, BelowDispatch>,
     Object: PPIP_PROP_OBJECT,
     Name: PPIP_PROP_NAME,
     Out: PPIP_PROP_OUTPUT,
@@ -1963,18 +1964,16 @@ unsafe extern "C" fn PiPropReadFromSaved(
 
     // Copy into the caller's output while the shared borrow is active.
     // Only the status may outlive this acquisition.
-    let result = with_token::<BelowDispatch, _>(|mut token| {
-        SAVED.read(&mut token, (*Object).Pdo.addr(), |kind, bytes| {
-            PiPropCopyOut(
-                kind,
-                bytes.as_ptr().cast_mut().cast(),
-                bytes.len() as ULONG,
-                &raw mut (*Out).Type,
-                (*Out).Data,
-                (*Out).Size,
-                &raw mut (*Out).Required,
-            )
-        })
+    let result = SAVED.read(token, (*Object).Pdo.addr(), |kind, bytes| {
+        PiPropCopyOut(
+            kind,
+            bytes.as_ptr().cast_mut().cast(),
+            bytes.len() as ULONG,
+            &raw mut (*Out).Type,
+            (*Out).Data,
+            (*Out).Size,
+            &raw mut (*Out).Required,
+        )
     });
     if let Some(status) = result {
         *Status = status;
@@ -1983,7 +1982,8 @@ unsafe extern "C" fn PiPropReadFromSaved(
         FALSE
     }
 }
-unsafe extern "C" fn PiPropGet(
+unsafe fn PiPropGet(
+    token: &mut RunToken<'_, BelowDispatch>,
     Object: PPIP_PROP_OBJECT,
     PropertyKey: *const DEVPROPKEY,
     Lcid: LCID,
@@ -2000,7 +2000,6 @@ unsafe extern "C" fn PiPropGet(
     };
     let mut Name: PIP_PROP_NAME = core::mem::zeroed();
     let mut Status: NTSTATUS;
-    let mut Index: ULONG;
 
     PAGED_CODE!();
 
@@ -2011,18 +2010,10 @@ unsafe extern "C" fn PiPropGet(
     Status = PiPropInitName(&raw mut Name, PropertyKey, Lcid);
     if NT_SUCCESS(Status) {
         Status = STATUS_OBJECT_NAME_NOT_FOUND;
-        Index = 0;
-        while (Index as usize) < RTL_NUMBER_OF!(PiPropReaders) {
-            if PiPropReaders[Index as usize].unwrap_unchecked()(
-                Object,
-                &raw mut Name,
-                &raw mut Out,
-                &raw mut Status,
-            ) != 0
-            {
+        for read in PiPropReaders {
+            if read(token, Object, &raw mut Name, &raw mut Out, &raw mut Status) != 0 {
                 break;
             }
-            Index = Index.wrapping_add(1);
         }
     }
 
@@ -2051,7 +2042,8 @@ unsafe extern "C" fn PiPropPickTarget(
         PipTargetStore
     }
 }
-unsafe extern "C" fn PiPropStoreApply(
+unsafe fn PiPropStoreApply(
+    token: &mut RunToken<'_, BelowDispatch>,
     Object: PPIP_PROP_OBJECT,
     Name: PPIP_PROP_NAME,
     Type: DEVPROPTYPE,
@@ -2078,13 +2070,13 @@ unsafe extern "C" fn PiPropStoreApply(
     }
 
     if NT_SUCCESS(Status) {
-        return PiPropReplaceSaved((*Object).Pdo, Type, Data, Size, core::ptr::null_mut());
+        return PiPropReplaceSaved(token, (*Object).Pdo, Type, Data, Size, core::ptr::null_mut());
     }
 
     if (Type == DEVPROP_TYPE_EMPTY)
         && (PiPropNormalizeStatus(Status) == STATUS_OBJECT_NAME_NOT_FOUND)
     {
-        PiPropReplaceSaved((*Object).Pdo, Type, core::ptr::null_mut(), 0, &mut Replaced);
+        PiPropReplaceSaved(token, (*Object).Pdo, Type, core::ptr::null_mut(), 0, &mut Replaced);
         if Replaced != 0u8 {
             Status = STATUS_SUCCESS;
         }
@@ -2100,7 +2092,8 @@ unsafe extern "C" fn PiPropShouldAnnounce(DeviceNode: PDEVICE_NODE) -> BOOLEAN {
         _ => return TRUE,
     }
 }
-unsafe extern "C" fn PiPropSet(
+unsafe fn PiPropSet(
+    token: &mut RunToken<'_, BelowDispatch>,
     Object: PPIP_PROP_OBJECT,
     PropertyKey: *const DEVPROPKEY,
     Lcid: LCID,
@@ -2144,7 +2137,7 @@ unsafe extern "C" fn PiPropSet(
     if Target == PipTargetBuiltin {
         Status = PiPropWriteBuiltin(Object, Builtin, Type, Data, Size);
     } else {
-        Status = PiPropStoreApply(Object, &mut Name, Type, Data, Size);
+        Status = PiPropStoreApply(token, Object, &mut Name, Type, Data, Size);
     }
 
     ExReleaseResourceLite(&raw mut PpRegistryDeviceResource);
@@ -2213,7 +2206,9 @@ unsafe extern "C" fn PiPropInitInterfaceObject(
 pub unsafe extern "C" fn PiPropReleaseDevice(DeviceObject: PDEVICE_OBJECT) {
     PAGED_CODE!();
 
-    PiPropReplaceSaved(DeviceObject, DEVPROP_TYPE_EMPTY as DEVPROPTYPE, core::ptr::null_mut(), 0 as ULONG, core::ptr::null_mut());
+    with_token::<BelowDispatch, _>(|mut token| {
+        PiPropReplaceSaved(&mut token, DeviceObject, DEVPROP_TYPE_EMPTY, core::ptr::null_mut(), 0, core::ptr::null_mut());
+    });
 }
 #[no_mangle]
 pub unsafe extern "system" fn IoSetDevicePropertyData(
@@ -2255,7 +2250,9 @@ pub unsafe extern "system" fn IoSetDevicePropertyData(
         Size = 0 as ULONG;
     }
 
-    return PiPropSet(&mut Object, PropertyKey, Lcid, Type, Size, Data);
+    with_token::<BelowDispatch, _>(|mut token| {
+        PiPropSet(&mut token, &mut Object, PropertyKey, Lcid, Type, Size, Data)
+    })
 }
 #[no_mangle]
 pub unsafe extern "system" fn IoGetDevicePropertyData(
@@ -2292,15 +2289,9 @@ pub unsafe extern "system" fn IoGetDevicePropertyData(
         return Status;
     }
 
-    return PiPropGet(
-        &raw mut Object,
-        PropertyKey,
-        Lcid,
-        Size,
-        Data,
-        RequiredSize,
-        Type,
-    );
+    with_token::<BelowDispatch, _>(|mut token| {
+        PiPropGet(&mut token, &raw mut Object, PropertyKey, Lcid, Size, Data, RequiredSize, Type)
+    })
 }
 #[no_mangle]
 pub unsafe extern "system" fn IoSetDeviceInterfacePropertyData(
@@ -2329,7 +2320,9 @@ pub unsafe extern "system" fn IoSetDeviceInterfacePropertyData(
         Size = 0;
     }
 
-    return PiPropSet(&raw mut Object, PropertyKey, Lcid, Type, Size, Data);
+    with_token::<BelowDispatch, _>(|mut token| {
+        PiPropSet(&mut token, &raw mut Object, PropertyKey, Lcid, Type, Size, Data)
+    })
 }
 
 #[no_mangle]
@@ -2355,15 +2348,9 @@ pub unsafe extern "system" fn IoGetDeviceInterfacePropertyData(
         return Status;
     }
 
-    return PiPropGet(
-        &raw mut Object,
-        PropertyKey,
-        Lcid,
-        Size,
-        Data,
-        RequiredSize,
-        Type,
-    );
+    with_token::<BelowDispatch, _>(|mut token| {
+        PiPropGet(&mut token, &raw mut Object, PropertyKey, Lcid, Size, Data, RequiredSize, Type)
+    })
 }
 
 

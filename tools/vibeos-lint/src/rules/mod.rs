@@ -152,6 +152,7 @@ pub mod duplicate_symbols;
 pub mod export_shadows;
 pub mod extern_decl_drift;
 pub mod irql_balance;
+pub mod token_entries;
 pub mod ob_refcount;
 pub mod unaligned_wide;
 pub mod proc_esrch;
@@ -1305,6 +1306,7 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // mid-critical-section → corruption (field manual §9.24). Tree is CLEAN
         // today, so the baseline is empty = a hard 0-gate; any new leak blocks.
         Box::new(irql_balance::IrqlBalance),
+        Box::new(token_entries::TokenEntries),
         // Ob-refcount balance — same held-set engine, next lifecycle class: an
         // early return between ObReferenceObject* and ObDereferenceObject. A ref
         // leak never crashes a boot (slow pool exhaustion), so no gate boot can

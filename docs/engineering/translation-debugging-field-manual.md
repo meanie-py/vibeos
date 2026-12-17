@@ -9268,6 +9268,20 @@ valid in System but in no VAD. Related, different mechanism: FreeLDR identity PT
   held there too; a raise to DISPATCH right before the pop is the bug's signature, not its alibi.
   Guard: lint rule `scan_unlocked_list_pop`.
 
+### A helper needs a RunToken or a loop consumes one on its first wait
+
+Start with the caller's contract. Pass `&mut RunToken` for a scoped lock
+and take the token by value for a consuming wait. A resumed continuation
+gets its own lifetime. In a loop, consume the entry token with
+`into_waits()` before the loop and use one `step` per operation. Check
+that each iteration restores the same thread context and IRQL class.
+See `iomgr-rust/src/irq.rs` and `ntoskrnl-rust/src/mm/section.rs`.
+
+If `scan_token_entries` flags a helper, follow its callers back to the
+native entry and pass that token down. Only extend the review table for
+a genuine ABI boundary with an established IRQL contract. An exported
+name alone cannot establish that contract.
+
 ### On ONE CPU, a woken waiter that spins on its waker's lock waits out a whole quantum
 **Symptom.** A threadpool work item takes 0-470 ms to start on an idle guest, every sample near a
 multiple of the 15.6 ms tick (mfplat.c's "MFASYNC_CALLBACK_QUEUE_STANDARD is not blocked" 100 ms
