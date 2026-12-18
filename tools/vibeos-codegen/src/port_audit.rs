@@ -616,7 +616,12 @@ pub fn shipped_nodes(ninja: &Path) -> Result<std::collections::HashSet<String>, 
             read.get(&e)
                 .is_some_and(|r| r.contains(d.rsplit('/').next().unwrap_or(d.as_str())))
         };
-        for d in main.iter().filter(|d| !(*phony && is_archive(d))).chain(
+        // An edge whose depfile records what it read is judged by it for EVERY archive input:
+        // add_cargo_module's EXTRA_DEPENDS land as implicit inputs of the reactos-link edge
+        // (build order for a cold build), so ntoskrnl.exe and ftfd.dll listed libsetjmp.a
+        // there and made the C vcruntime setjmp read as shipped on every arch.
+        let unread_input = |d: &&String| is_archive(d) && read.contains_key(&e) && !linked(d);
+        for d in main.iter().filter(|d| !(*phony && is_archive(d)) && !unread_input(d)).chain(
             order
                 .iter()
                 .filter(|d| *follow && !(is_archive(d) && (*phony || *packs || !linked(d)))),
@@ -1747,7 +1752,7 @@ mod tests {
         std::fs::create_dir_all(wt.join("lib")).unwrap();
         std::fs::create_dir_all(wt.join("build-x")).unwrap();
         std::fs::write(wt.join("CMakeLists.txt"), "project(x)\n").unwrap();
-        for f in ["dll.c", "shim.c", "eng.c", "dead.c", "ordered.c", "cabbed.c", "aliased.c", "orefd.c", "gen.c"] {
+        for f in ["dll.c", "shim.c", "eng.c", "dead.c", "ordered.c", "cabbed.c", "aliased.c", "orefd.c", "gen.c", "extra.c"] {
             std::fs::write(wt.join("lib").join(f), "int x;\n").unwrap();
         }
         let l = wt.join("lib").display().to_string();
@@ -1761,7 +1766,9 @@ mod tests {
         // orefd.c: the same add_dependencies as it lands on the reactos-link edge, after `||`
         // beside a real engine lib, but absent from the link's depfile. gen.c: shdocvw_v1.tlb's
         // shape, a code-generation CUSTOM_COMMAND (no depfile) that d.dll takes as an input
-        // and that carries d's add_dependencies archives after `||`; it links nothing.
+        // and that carries d's add_dependencies archives after `||`; it links nothing. extra.c:
+        // add_cargo_module's EXTRA_DEPENDS shape, an IMPLICIT input of the reactos-link edge that
+        // its depfile does not name (ntoskrnl.exe's libsetjmp.a).
         std::fs::write(
             wt.join("build-x/build.ninja"),
             format!(
@@ -1791,7 +1798,9 @@ mod tests {
                  build d/d_v1.tlb: CUSTOM_COMMAND d.idl || g/libgen.a\n\
                  build d/d.dll: C_SHARED_LIBRARY_LINKER__d d/CMakeFiles/d.dir/dll.c.obj d/d_v1.tlb || o/libord.a\n\
                  build s/s_shims: phony s/CMakeFiles/s_shims.dir/shim.c.obj\n\
-                 build s/s.dll | /w/s/s.dll: CUSTOM_COMMAND a.rs || s/s_shims e/libeng.a q/libq.a\n  \
+                 build k/CMakeFiles/k.dir/extra.c.obj: cc {l}/extra.c\n\
+                 build k/libk.a: AR k/CMakeFiles/k.dir/extra.c.obj\n\
+                 build s/s.dll | /w/s/s.dll: CUSTOM_COMMAND a.rs | k/libk.a || s/s_shims e/libeng.a q/libq.a\n  \
                  depfile = /tmp/vibeos/build-x/s/s.d\n\
                  build livecd: phony d/d s/s.dll boot/CMakeFiles/livecd\n"
             ),
@@ -1808,11 +1817,11 @@ mod tests {
         assert_eq!(shipped["x"], one(&["lib/dll.c", "lib/eng.c", "lib/shim.c"]));
         assert_eq!(
             unshipped["x"],
-            one(&["lib/aliased.c", "lib/cabbed.c", "lib/dead.c", "lib/gen.c", "lib/ordered.c", "lib/orefd.c"])
+            one(&["lib/aliased.c", "lib/cabbed.c", "lib/dead.c", "lib/extra.c", "lib/gen.c", "lib/ordered.c", "lib/orefd.c"])
         );
         assert!(tests["x"].is_empty());
         // --sources-json still means "compiled".
-        assert_eq!(compiled_sources(wt, &["x"]).unwrap()["x"].len(), 9);
+        assert_eq!(compiled_sources(wt, &["x"]).unwrap()["x"].len(), 10);
         // Without the depfile (a shipped link not run yet) the audit refuses rather than
         // counting every archive after `||` as shipped.
         std::fs::remove_file(wt.join("build-x/s/s.d")).unwrap();
