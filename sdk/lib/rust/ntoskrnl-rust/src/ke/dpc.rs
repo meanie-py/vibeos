@@ -1045,7 +1045,19 @@ pub unsafe extern "system" fn KeFlushQueuedDpcs() {
 
 #[no_mangle]
 pub unsafe extern "system" fn KeIsExecutingDpc() -> BOOLEAN {
-    (*KeGetCurrentPrcb()).DpcRoutineActive
+    // The C, `KeGetCurrentPrcb()->DpcRoutineActive`, is two steps here: fetch this
+    // CPU's PRCB, then load the flag. Below DISPATCH_LEVEL the thread can be
+    // preempted and migrated between them and read the flag of the CPU it LEFT, which
+    // may be running a DPC (Windows does it in one gs-relative load). A thread in an
+    // ordinary system call then saw "executing a DPC" and KeStackAttachProcess
+    // bugchecked 0x5, whose own re-read for P4 gave 0 (amd64 -smp 2, smoke
+    // 20261218-181339-lB5rFR run 3: win32k sysparams -> ObpCloseHandle of a kernel
+    // handle). At DISPATCH_LEVEL the thread cannot migrate, so pin it there for the read.
+    if ntkrnl_sys::guards::irql_current() >= DISPATCH_LEVEL as KIRQL {
+        return (*KeGetCurrentPrcb()).DpcRoutineActive;
+    }
+    let _pinned = ntkrnl_sys::guards::IrqlGuard::raise_to_dpc();
+    core::ptr::read_volatile(core::ptr::addr_of!((*KeGetCurrentPrcb()).DpcRoutineActive))
 }
 
 #[no_mangle]

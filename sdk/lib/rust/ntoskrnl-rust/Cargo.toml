@@ -10,6 +10,9 @@ crate-type = ["rlib"]
 # UNIMPLEMENTED! (debug.h's DBG=1 notice) and __FUNCTION__!.
 win32macros-rust = { path = "../win32macros-rust" }
 ntkrnl-sys = { path = "../ntkrnl-sys" }
+# Kernel-import-free decisions with host tests (the WoW64 TEB32 descriptor choice in
+# ke/amd64/thrdini.rs: kernel_safety::wow64::cmteb_base).
+kernel-safety = { path = "../kernel-safety" }
 ntprintf = { path = "../ntprintf" }
 ntprintf_w = { path = "../ntprintf_w" }
 # Debug-print infra (macros + dbgprint runtime), hoisted out of this crate into a
