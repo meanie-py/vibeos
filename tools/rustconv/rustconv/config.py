@@ -177,20 +177,31 @@ TOOLS_DIR = REACTOS_ROOT / "tools" / "rustconv"  # follows REACTOS_ROOT (invoked
 TEMPLATES_DIR = TOOLS_DIR / "templates"
 DATA_DIR = TOOLS_DIR / "data"
 
+
 # Durable archive for EVERY paid API response. Output is streamed here as it
 # arrives (see sink.py) so killing a translate mid-run never discards work you
 # already paid for. NEVER /tmp — this lives in-repo (gitignored) so the copy
 # survives reboots, tmp-reaping, and process kills. RUSTCONV_RESPONSES_DIR can
 # be overridden via env for tests.
-RUSTCONV_RESPONSES_DIR = Path(
-    os.environ.get(
-        "RUSTCONV_RESPONSES_DIR",
-        # A project that declares its bank in rustconv.toml gets exactly that path; the
-        # declaration is the point, since this is where the paid work lives. Only an
-        # anchorless checkout falls back to the tool-relative default.
-        str(PROJECT.responses if PROJECT is not None else TOOLS_DIR / ".responses"),
+def responses_dir() -> Path:
+    """The paid-response bank, read from the environment on EVERY call.
+
+    This was a module constant, and six modules each bound their own copy at import, so a
+    RUSTCONV_RESPONSES_DIR set later (by a test, mid-process) reached some of them and not
+    others. A fake-backend test then wrote into the real bank and overwrote a paid cache
+    entry (msdmo impl_from_IEnumDMO, 2026-12-13). There is deliberately no constant to import:
+    a stale binding cannot be written by accident.
+    """
+    return Path(
+        os.environ.get(
+            "RUSTCONV_RESPONSES_DIR",
+            # A project that declares its bank in rustconv.toml gets exactly that path; the
+            # declaration is the point, since this is where the paid work lives. Only an
+            # anchorless checkout falls back to the tool-relative default.
+            str(PROJECT.responses if PROJECT is not None else TOOLS_DIR / ".responses"),
+        )
     )
-)
+
 
 # ntkrnl-sys source files
 BINDGEN_FILES = {

@@ -1458,6 +1458,26 @@ else()
     message(FATAL_ERROR "spec2def Rust stubs: no rustc target for ARCH ${ARCH}")
 endif()
 
+# One standalone `.rs` -> one object, built by the spec stubs' pinned per-arch rustc above
+# (no cargo, so the source is `#![no_std]` and uses no crate). Sets OUT_VAR to the object for
+# a library's source list, so a C library's member goes Rust and stays a member: an archive
+# pulls it only when a link needs one of its symbols (sdk/lib/rust/libcntpr-objects/).
+function(add_rust_object OUT_VAR SRC)
+    get_filename_component(_name ${SRC} NAME)
+    set(_obj ${CMAKE_CURRENT_BINARY_DIR}/rust-objects/${_name}.obj)
+    add_custom_command(
+        OUTPUT ${_obj}
+        COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_CURRENT_BINARY_DIR}/rust-objects
+        COMMAND ${CMAKE_COMMAND} -E env ${SPEC_STUBS_RUSTC_ENV}
+            rustc ${SPEC_STUBS_RUSTC_FLAGS} ${SRC} -o ${_obj}
+        DEPENDS ${SRC} ${SPEC_STUBS_RUSTC_DEPENDS}
+        WORKING_DIRECTORY ${REACTOS_SOURCE_DIR}
+        COMMENT "Compiling ${_name}"
+        VERBATIM)
+    set_source_files_properties(${_obj} PROPERTIES EXTERNAL_OBJECT TRUE GENERATED TRUE)
+    set(${OUT_VAR} ${_obj} PARENT_SCOPE)
+endfunction()
+
 # Deferred to the end of the directory that called spec2def(): every module there
 # lists ${file}_stubs.c among its sources, and this swaps it for the Rust object, so
 # no module's CMakeLists has to change. A module in ANOTHER directory naming the .c
