@@ -163,6 +163,11 @@ fn a_waiting_wide_job_keeps_freed_slots_from_the_jobs_behind_it() {
     let mut late = spawn_wide(&f, "1", "late");
     thread::sleep(Duration::from_millis(150));
     assert!(!f.0.join("late").exists(), "late took a slot wide was gathering");
+    // The dispatcher says so: two slots held for `wide`, `late` waiting behind the hold.
+    let last = fs::read_to_string(f.0.join("dispatch-last.json")).unwrap();
+    assert!(last.contains("\"held_for_wide\":2,"), "{last}");
+    assert!(last.contains("\"behind_wide_hold\":1"), "{last}");
+    assert!(last.contains("\"free_cpus\":0,"), "held slots are not free: {last}");
     f.release("a", &mut a);
     thread::sleep(Duration::from_millis(150));
     assert!(!f.0.join("late").exists(), "late took the slot a freed");
