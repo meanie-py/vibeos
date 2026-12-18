@@ -1377,7 +1377,13 @@ fn run() -> io::Result<i32> {
         for f in locks.iter().chain(std::iter::once(&ticket.file)) {
             inherit(f.as_raw_fd())?;
         }
-        telemetry::execute(&mut cmd, &b.root, &ticket, &key, cached)
+        // A cargo cell edge compiles through RUSTC_WRAPPER=sccache, so its rustc runs in the
+        // cache server, outside the edge's process tree: a tree-only peak measures cargo and
+        // the sccache client (p50 0.26 GiB over 45,350 edges on 2026-12-17, none of them
+        // worker-attributed). Tag and sample its workers the way a cached compile's are, so
+        // the edge's learned peak is real and its 2 GiB floor can be lowered from it.
+        // Measurement only: no guardian fork, the edge supervises its own children.
+        telemetry::execute(&mut cmd, &b.root, &ticket, &key, cached || kind == "edge")
     }
 }
 /// A `link` ticket whose program is an ARCHIVER runs as `compile`. Callers file by tool
