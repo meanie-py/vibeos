@@ -317,7 +317,7 @@ extern "C" {
     pub fn mbedtls_ssl_conf_endpoint(conf: *mut mbedtls_ssl_config, endpoint: ::core::ffi::c_int); // schannel_mbedtls.c
     pub fn mbedtls_ssl_conf_rng(
         conf: *mut mbedtls_ssl_config,
-        f_rng: Option<mbedtls_f_rng_t>,
+        f_rng: mbedtls_f_rng_t,
         p_rng: *mut ::core::ffi::c_void,
     ); // schannel_mbedtls.c
     pub fn mbedtls_ssl_config_defaults(
@@ -348,9 +348,9 @@ extern "C" {
     pub fn mbedtls_ssl_set_bio(
         ssl: *mut mbedtls_ssl_context,
         p_bio: *mut ::core::ffi::c_void,
-        f_send: Option<mbedtls_ssl_send_t>,
-        f_recv: Option<mbedtls_ssl_recv_t>,
-        f_recv_timeout: Option<mbedtls_ssl_recv_timeout_t>,
+        f_send: mbedtls_ssl_send_t,
+        f_recv: mbedtls_ssl_recv_t,
+        f_recv_timeout: mbedtls_ssl_recv_timeout_t,
     ); // schannel_mbedtls.c
     pub fn mbedtls_ssl_set_hostname(
         ssl: *mut mbedtls_ssl_context,

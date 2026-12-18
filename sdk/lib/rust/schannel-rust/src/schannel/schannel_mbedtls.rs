@@ -130,7 +130,7 @@ pub unsafe extern "C" fn schan_imp_create_session(session: *mut schan_imp_sessio
     mbedtls_ssl_config_init(core::ptr::addr_of_mut!((*s).conf));
     mbedtls_ssl_config_defaults(core::ptr::addr_of_mut!((*s).conf), (MBEDTLS_SSL_IS_CLIENT as i32), (MBEDTLS_SSL_TRANSPORT_STREAM as i32), (MBEDTLS_SSL_PRESET_DEFAULT as i32));
 
-    mbedtls_ssl_set_bio(core::ptr::addr_of_mut!((*s).ssl), s as *mut core::ffi::c_void, Some(Some(schan_push_adapter)), Some(Some(schan_pull_adapter)), None);
+    mbedtls_ssl_set_bio(core::ptr::addr_of_mut!((*s).ssl), s as *mut core::ffi::c_void, Some(schan_push_adapter), Some(schan_pull_adapter), None);
 
     (*s).endpoint = if ((*cred).credential_use & (SECPKG_CRED_INBOUND as ULONG)) != 0 {
         (MBEDTLS_SSL_IS_SERVER as i32)
@@ -141,7 +141,7 @@ pub unsafe extern "C" fn schan_imp_create_session(session: *mut schan_imp_sessio
 
     mbedtls_ssl_conf_authmode(core::ptr::addr_of_mut!((*s).conf), (MBEDTLS_SSL_VERIFY_NONE as i32));
 
-    mbedtls_ssl_conf_rng(core::ptr::addr_of_mut!((*s).conf), Some(Some(mbedtls_ctr_drbg_random)), core::ptr::addr_of_mut!((*s).ctr_drbg) as *mut core::ffi::c_void);
+    mbedtls_ssl_conf_rng(core::ptr::addr_of_mut!((*s).conf), Some(mbedtls_ctr_drbg_random), core::ptr::addr_of_mut!((*s).ctr_drbg) as *mut core::ffi::c_void);
 
     mbedtls_ssl_conf_dbg(core::ptr::addr_of_mut!((*s).conf), Some(schan_imp_debug), (__iob_func() as *mut FILE).offset(1) as *mut FILE as *mut core::ffi::c_void);
 
