@@ -23,7 +23,7 @@ typedef BOOL(WINAPI *COLORDIRW)(PCWSTR, PWSTR, PDWORD);
 
 int main(void)
 {
-    WCHAR self[MAX_PATH], dir[MAX_PATH], dummy[MAX_PATH], *slash;
+    WCHAR self[MAX_PATH], dir[MAX_PATH], dummy[MAX_PATH], *slash, *p;
     DWORD len = GetModuleFileNameW(NULL, self, MAX_PATH), size, number;
     BYTE buf[16];
     HMODULE dll;
@@ -63,7 +63,16 @@ int main(void)
         printf("colordir failed %lu\n", GetLastError());
         return 1;
     }
-    CreateDirectoryW(dir, NULL); /* may exist */
+    /* The live media has no spool\drivers\color: create every component, as an installer
+     * would (CreateDirectoryW makes only the last one). Each may already exist. */
+    for (p = dir + 3; *p; p++)
+    {
+        if (*p != L'\\') continue;
+        *p = 0;
+        CreateDirectoryW(dir, NULL);
+        *p = L'\\';
+    }
+    CreateDirectoryW(dir, NULL);
     lstrcpyW(dummy, dir);
     lstrcatW(dummy, L"\\modrun_probe.icm");
     file = CreateFileW(dummy, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
