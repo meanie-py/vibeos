@@ -318,3 +318,8 @@ pub(crate) mod vad_access;
 pub(crate) mod ws_backend;
 #[path = "../../../ntoskrnl-rust/src/mm/working_set.rs"]
 pub(crate) mod working_set;
+
+#[path = "../../../ntoskrnl-rust/src/mm/pfn_view.rs"]
+pub(crate) mod pfn_view;
+#[cfg(any(test, kani))]
+mod pfn_cases;
