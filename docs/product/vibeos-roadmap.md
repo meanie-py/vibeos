@@ -217,6 +217,42 @@ that, these eight items in this order:
    `check-tooling` on a pinned checking-only nightly (`.rust-miri`), alongside Kani and Loom
    for the same crate. Remaining: [the wider plan](../engineering/miri-plan.md), which covers
    host-built Rust (the difftest and unit-test targets).
+9. **Retire the C from the tree: bindings, oracles, build tools (decided 2026-12-18).** Core
+   reached 99% on 2026-12-18 (17,172 live C lines on master `4764afc837f`), so what keeps C in
+   the tree is no longer translation work. Five things keep it, each with its own exit:
+   - **Type bindings (bindgen).** Rust can't read C headers, so every struct, constant and
+     signature shared with the rest of Windows needs a Rust definition with the exact C layout
+     per arch. Today that is `ntkrnl-sys` (about 82K generated lines per arch, guarded by
+     about 1,500 size and 9,500 offset assertions) plus about 1,600 per-module `types_*`
+     islands, which duplicate the same types hundreds of times, drift from their generator
+     (framedyn's SSE fix, 2026-12-17) and allow shadowing (the win32k `DIB_FUNCTIONS` stride
+     bug, 2026-12-18; the 72 grandfathered `scan_struct_vs_clang` rows). Exit: consolidate into a
+     few shared, checked-in sys crates per header family (NT/NDK, Win32 user, kernel/DDK,
+     COM/OLE) that are the source of truth, with the layout assertions kept. Generated files are
+     never hand-edited: hand-written types live in sibling modules, and the generator takes a
+     blocklist, not edit markers inside generated output. Regeneration is a deliberate act: a
+     tool clones the upstream source (ReactOS `sdk/include`, Wine `include/`) at a pinned commit
+     into a temp dir, runs bindgen, and shows the diff against the checked-in crate. Documented
+     Win32 API types may come from Microsoft's `windows-sys`/win32metadata; ReactOS-internal and
+     undocumented layouts (kernel internals, NDK) stay ours, and once we diverge from upstream
+     the Rust definition is the only source of truth for them. A codemod moves module imports
+     off their islands. The headers retire last, after this.
+   - **C oracles.** difftest, modrun and `c_oracle` grade Rust against the C it replaced. Exit:
+     build oracles from a pinned "C baseline" commit instead of the live tree, then delete a
+     module's translated C once its own tests stand alone. Deleting translated C changes the
+     cohab convention and is the user's call, stage by stage.
+   - **Upstream sync.** Tag a final C baseline (the ReactOS upstream commit it matches, plus the
+     Wine version per Wine-derived DLL), then sync by porting diffs: the tool clones upstream into
+     a temp dir for the full change, maps changed C files to Rust modules, and the port is graded.
+     ReactOS and Wine are separate streams with separate cursors. Owner: upstream-sync
+     (`active-lanes/upstream-sync-plan.md`).
+   - **C-era build tools.** spec2def, pefixup, `.mc`, widl, `.rc`, then the media tools.
+     Inventory and order: `active-lanes/tooling-rust-plan.md`, "Next lane: C-era build tools".
+     Owner: lint-rs, after its broker work. Together with the bindings, this is what lets the
+     build become a cargo workspace that emits PE files (clippy, rust-analyzer and LTO across
+     the OS; cargo-fuzz for the untrusted-data parsers of item 6; llvm-cov over the gates).
+   - **C-variadic trampolines.** Defining a C-variadic function is stable in Rust 1.100; the bump
+     waits on retiring the i386 kernel (§9). Vendored C is item 2.
 
 Unranked backlog (kept, no slot yet): testing infrastructure (§4a, §4c), runtime invariant
 checks (§5a), boot-trace catalog (§5c), Linux-origin refresh (§7c), MSVC tail (§11), and the
