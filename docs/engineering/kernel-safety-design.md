@@ -620,8 +620,9 @@ They cannot verify a driver or a hardware cache.
 
 #### MM core after the teardown investigation
 
-This is a proposed order for review. Keep the running MM implementation
-unchanged while smp-bringup investigates amd64 process teardown.
+The MM pilot hold has lifted. Review each step independently. Existing
+`PteWord` and `page_io` contracts cover entry words and paging I/O. Neither
+keeps a VAD insertion position valid or holds a physical page reference.
 
 1. Separate address arithmetic from mutation in `ARM3/vadnode.rs`.
    For `MiInsertVadEx`, represent a nonempty inclusive byte range. Check
@@ -647,9 +648,10 @@ unchanged while smp-bringup investigates amd64 process teardown.
    Release at the original IRQL and require a separate page reference for
    use across unlock. Keep list transitions and TLB maintenance in MM.
 
-After the hold, land each change independently. Repeat the original
-appstorm32 teardown workload alongside the normal guest tests. A green
-desktop smoke alone cannot establish that the reported race is gone.
+For each pilot, run the normal gates and the original amd64 `appstorm32`
+teardown workload. Count a kernel crash as a regression signal. Record a
+launcher hang separately as incomplete coverage until the launcher fix
+lands. A clean run cannot establish that the reported race is gone.
 
 ### UART registers and caller buffers
 
