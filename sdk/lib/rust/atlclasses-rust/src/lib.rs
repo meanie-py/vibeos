@@ -2380,7 +2380,11 @@ impl CStringW {
         while i + nOld <= n {
             if hit(i) {
                 out.append(core::slice::from_raw_parts(src.add(start), i - start));
-                out.append(core::slice::from_raw_parts(pszNew, nNew));
+                // A NULL pszNew is ATL's "replace with empty" (wide_len gives 0); and
+                // from_raw_parts(NULL, 0) is UB, so append only a real replacement.
+                if nNew > 0 {
+                    out.append(core::slice::from_raw_parts(pszNew, nNew));
+                }
                 i += nOld;
                 start = i;
                 count += 1;
@@ -3289,6 +3293,10 @@ mod cstring_tests {
             // ReactOS loops forever here; MS ATL (and this) answer 0.
             assert_eq!(s.ReplaceStr(w("").as_ptr(), w("y").as_ptr()), 0);
             assert_eq!(text(&s), "aaaaaa");
+            // A NULL replacement is ATL's "replace with empty", never from_raw_parts(NULL, 0).
+            let mut s = CStringW::from_ptr(w("a-b-c").as_ptr());
+            assert_eq!(s.ReplaceStr(w("-").as_ptr(), core::ptr::null()), 2);
+            assert_eq!(text(&s), "abc");
         }
     }
 
