@@ -3810,7 +3810,6 @@ sdk/lib/crt/CMakeLists.txt	1	# string/strnlen.c string/wcsnlen.c string/mbstowcs
 sdk/lib/crt/libcntpr.cmake	1	# (float feature). These are the AMD-libm math/libm_sse2/*f.c — amd64-ONLY
 sdk/lib/crt/libcntpr.cmake	1	# (i386 uses *_asm.s, REMOVE_ITEM'd from the asm list above so the
 sdk/lib/crt/libcntpr.cmake	1	# (iswctype) + is_wctype.c (is_wctype).
-sdk/lib/crt/libcntpr.cmake	1	# (no funcs; unused by the linked iswctype). winesup.c stays C but its
 sdk/lib/crt/libcntpr.cmake	1	# + mem/memicmp.c + stdlib/rand_nt.c + string/ctype.c + iswctype_nt.c +
 sdk/lib/crt/libcntpr.cmake	1	# NOT 80-bit here: gcc.cmake passes -mlong-double-64.) div.c is NOT here — it's
 sdk/lib/crt/libcntpr.cmake	1	# Wave SCANF: the kernel's variadic scanf shell. scanf.c (full C engine)
@@ -3821,6 +3820,7 @@ sdk/lib/crt/libcntpr.cmake	1	# appends printf/format_float.c + format_floatw.c �
 sdk/lib/crt/libcntpr.cmake	1	# arm64/{ldexp,logb}.c (logb.c holds both _logb and _logbf).
 sdk/lib/crt/libcntpr.cmake	1	# cabi/wcs.rs. The rest of wcs.c is #ifndef _LIBCNT_ (msvcrt-only:
 sdk/lib/crt/libcntpr.cmake	1	# cnt_v*scanf in libcntpr_rust.a. (CRT/msvcrt keeps the full C scanf.c.)
+sdk/lib/crt/libcntpr.cmake	1	# codegen unit, hence objects. (wctype.c, the wine_wctype_table data, is gone.)
 sdk/lib/crt/libcntpr.cmake	1	# compiled them; the C streamout.c/wstreamout.c are already Rust above.)
 sdk/lib/crt/libcntpr.cmake	1	# ctype.c (tables _ctype/_wctype + _pctype/_pwctype + _isctype + narrow
 sdk/lib/crt/libcntpr.cmake	1	# exp2 — cnt-rust has only the f64 exp2), _invoke_matherr.c, and the
@@ -3833,11 +3833,11 @@ sdk/lib/crt/libcntpr.cmake	1	# in libcntpr. Faithful port of the AMD-libm math/l
 sdk/lib/crt/libcntpr.cmake	1	# is*/_tolower/_toupper/toupper + wide isw*/towlower) + iswctype_nt.c
 sdk/lib/crt/libcntpr.cmake	1	# is_wctype.c are all-arch (Wave MEM2/RAND/CTYPE, cnt-difftest-gated).
 sdk/lib/crt/libcntpr.cmake	1	# math/*f.c in a different archive). The Rust reuses the f64 foundation
-sdk/lib/crt/libcntpr.cmake	1	# so they stay C. wctype.c is only the dead wine_wctype_table data
 sdk/lib/crt/libcntpr.cmake	1	# the i386 libm_sse2.c SSE-register wrappers, nexttowardf.c (an f32 return,
 sdk/lib/crt/libcntpr.cmake	1	# the portable math/sqrt.c fast-invsqrt approximation) — cnt-rust replaces
 sdk/lib/crt/libcntpr.cmake	1	# tiny scanf_trampoline.c — Rust can't DEFINE variadics on stable. It
 sdk/lib/crt/libcntpr.cmake	1	# uses *_asm.s, so REMOVE_ITEM is a harmless no-op there); mem/memccpy.c
+sdk/lib/crt/libcntpr.cmake	1	# wctype.c (wine_wctype_table, 17,152 u16 of generated data): nothing the kernel links reads
 sdk/lib/crt/libcntpr.cmake	1	# which the no-SSE kernel cell cannot compile), exp2f.c (f32
 sdk/lib/crt/math/math.cmake	1	# math/i386/atan2_asm.s, amd64 AMD libm_sse2 atan2.c with _handle_error/_invoke_matherr/
 sdk/lib/crt/math/math.cmake	1	# math/i386/fabs_asm.s # FIXME
@@ -3946,6 +3946,7 @@ sdk/lib/fslib/vfatlib/CMakeLists.txt	1	# fat32.c # replaced by Rust (sdk/lib/rus
 sdk/lib/fslib/vfatlib/CMakeLists.txt	1	# vfatlib.c # replaced by Rust (sdk/lib/rust/vfatlib-rust/src/vfatlib/vfatlib.rs)
 sdk/lib/fslib/vfatxlib/CMakeLists.txt	1	# fatx.c # replaced by Rust (sdk/lib/rust/vfatxlib-rust/src/vfatxlib/fatx.rs)
 sdk/lib/fslib/vfatxlib/CMakeLists.txt	1	# vfatxlib.c # replaced by Rust (sdk/lib/rust/vfatxlib-rust/src/vfatxlib/vfatxlib.rs)
+sdk/lib/libwine/CMakeLists.txt	1	# ${REACTOS_SOURCE_DIR}/sdk/lib/crt/string/wctype.c -- replaced by Rust: its one shipped
 sdk/lib/libwine/CMakeLists.txt	1	# string.c implements _stricmp, already shipped with crt
 sdk/lib/lsalib/CMakeLists.txt	1	# add_library(lsalib lsa.c) # body replaced by Rust (lsalib-rust); kept on disk
 sdk/lib/lsalib/CMakeLists.txt	1	# add_library(ntlsalib lsa.c) + _NTSYSTEM_ # body replaced by Rust; kept on disk
