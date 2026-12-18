@@ -610,6 +610,31 @@ fn land_top(path: &str) -> String {
     }
 }
 
+/// Rows a lane's diff ADDS to `tools/lint-baseline/*.txt`, as (rule, row), from a
+/// `git diff` with `-U0`. An added baseline row declares a finding acceptable. The
+/// integrator has to rule on each one, so the request must name them with a reason
+/// rather than leave them for the integrator to find in the diff.
+fn land_baseline_additions(diff: &str) -> Vec<(String, String)> {
+    let mut file = String::new();
+    let mut out = Vec::new();
+    for line in diff.lines() {
+        if let Some(path) = line.strip_prefix("+++ b/") {
+            file = path
+                .strip_prefix("tools/lint-baseline/")
+                .and_then(|f| f.strip_suffix(".txt"))
+                .unwrap_or("")
+                .to_owned();
+        } else if line.starts_with("+++ ") {
+            file.clear();
+        } else if let Some(row) = line.strip_prefix('+') {
+            if !file.is_empty() && !row.trim().is_empty() {
+                out.push((file.clone(), row.to_owned()));
+            }
+        }
+    }
+    out
+}
+
 /// `vibeos-cli land` without `--direct`: print the merge request for this lane's tip and
 /// refuse (exit 2). A lane that lands itself is the second pusher the integrator exists to
 /// remove, so the lane gets the message to send, filled in from git (a sha typed by hand
@@ -685,11 +710,28 @@ fn land(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
     if touches.is_empty() {
         touches = "nothing".into();
     }
+    let baseline_diff = git(
+        repo,
+        &["diff", "-U0", "origin/master...HEAD", "--", "tools/lint-baseline/"],
+    )?
+    .stdout;
+    let added = land_baseline_additions(&baseline_diff);
+    let mut baseline_note = String::new();
+    if !added.is_empty() {
+        baseline_note = format!(
+            "\n\nIt ADDS {} lint-baseline row(s). Append to the message why each finding is\n\
+             acceptable (what changed, and why it is benign); the integrator rules on each:\n",
+            added.len()
+        );
+        for (rule, row) in &added {
+            baseline_note += &format!("    [{rule}] {row}\n");
+        }
+    }
     println!(
         "Lanes do not land themselves: the integration session merges, gates and pushes\n\
          (docs/engineering/active-lanes/integration.md). Send it this, via SendMessage to\n\
          the integrator in ListAgents:\n\n    merge {} @ {head} — {what}; touches {touches}\n\n\
-         Then keep working. `./vibeos-cli land-status --tip <sha>` says when it is on master.",
+         Then keep working. `./vibeos-cli land-status --tip <sha>` says when it is on master.{baseline_note}",
         branch.stdout
     );
     Ok(2)
@@ -2197,6 +2239,24 @@ pub fn run(repo: &Path, argv: &[String]) -> u8 {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn land_names_the_baseline_rows_a_lane_adds() {
+        let diff = "diff --git a/tools/lint-baseline/scan_x.txt b/tools/lint-baseline/scan_x.txt\n\
+                    --- a/tools/lint-baseline/scan_x.txt\n\
+                    +++ b/tools/lint-baseline/scan_x.txt\n\
+                    @@ -3,0 +4 @@\n\
+                    +a.rs:1: finding one\n\
+                    -a.rs:9: a removed row is not an addition\n\
+                    diff --git a/docs/x.md b/docs/x.md\n\
+                    +++ b/docs/x.md\n\
+                    +not a baseline row\n";
+        assert_eq!(
+            land_baseline_additions(diff),
+            vec![("scan_x".to_owned(), "a.rs:1: finding one".to_owned())]
+        );
+        assert!(land_baseline_additions("").is_empty());
+    }
+
     #[test]
     fn the_integration_worktree_defaults_to_the_integration_class() {
         let lane = Path::new("/home/x/vibeos-lint");

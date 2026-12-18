@@ -153,6 +153,24 @@ pub const SURFACES: &[(&str, &str, &str, &str)] = &[
         "Header layout asserts",
         "compile-time only, links into nothing",
     ),
+    // genincdata.dll is compiled for the target only so the host tool native-geninc can read
+    // structure offsets out of it into asm.inc (sdk/include/asm/CMakeLists.txt); no image
+    // ships it. Rust takes the same offsets from bindgen.
+    (
+        "sdk/include/asm",
+        EXCLUDED,
+        "Host tools",
+        "build-time only, never ships",
+    ),
+    // The boot self-test of clang's NATIVE SEH lowering (`-fms-extensions`, and on i386
+    // `-fasync-exceptions` under -windows-msvc): C by design, since a Rust port would test
+    // nothing (core-residue-tail-plan, Piece 1 decision, 2026-12-12).
+    (
+        "base/system/sehtest",
+        EXCLUDED,
+        "Tests",
+        "apitests + winetests",
+    ),
     (
         "base/applications",
         APP,
@@ -290,6 +308,197 @@ pub fn is_cohab_plumbing(rel: &str) -> bool {
         name,
         "rust_cohab_stub.c" | "rust_cohab_stub.cpp" | "rust_varargs_shim.c" | "rust_variadic_shim.c"
     ) || name.ends_with("_rust_stub.c")
+        || HAND_NAMED_PLUMBING.iter().any(|(p, _)| *p == rel)
+}
+
+/// Plumbing written by hand before the file-name convention existed, each named with the
+/// reason it is C by design. Renaming them would ripple through CMake and the cargo cells
+/// that replay their compiles (scanf_trampoline.c alone is in five), so they are listed.
+/// Every entry is held to `plumbing_violation`, like the convention-named files: a listed
+/// file that grows real logic fails the survey instead of leaving the ledger quietly.
+pub const HAND_NAMED_PLUMBING: &[(&str, &str)] = &[
+    (
+        "base/shell/explorer/util_vararg.cpp",
+        "va_start trampoline: FormatMenuString -> explorer-rust FormatMenuStringV",
+    ),
+    (
+        "base/shell/explorer/settings_shim.cpp",
+        "Itanium-mangled TaskbarSettings::Save/Load entry points forwarding to explorer-rust",
+    ),
+    (
+        "dll/win32/netid/netid_varargs_shim.c",
+        "va_start trampoline: FormatMessageBox -> netid-rust",
+    ),
+    (
+        "drivers/bus/acpi/acpi_printf_shim.c",
+        "va_start trampoline: AcpiOsPrintf -> acpi-rust AcpiOsVprintf",
+    ),
+    (
+        "drivers/usb/usbxhci/rust_stub.c",
+        "placeholder TU (one typedef): the driver was written in Rust",
+    ),
+    (
+        "sdk/lib/rtl/rtl_vista_stub.c",
+        "placeholder TU for rtl_vista: its bodies are rtl-sync",
+    ),
+    (
+        "sdk/lib/rust/cnt-rust/src/cabi/scanf_trampoline.c",
+        "va_start trampolines (sscanf family) into cnt-rust, plus the va_arg accessor",
+    ),
+];
+
+/// Why `src` is NOT plumbing, or None when it is. Plumbing holds no logic of its own:
+/// declarations, typedefs and type definitions; file-scope data with a scalar literal (or a
+/// function name) as its initializer; and functions whose bodies are a straight line of
+/// local declarations, `va_*` macros, at most ONE call (the forward into Rust) and a return.
+/// Control flow, a second call, a nested block, compound assignment, `++`/`--`, arithmetic,
+/// a brace-initialized table or anything the parser cannot read are all logic or data that
+/// a translation owes. tree-sitter does the parsing, so comments and strings never confuse it.
+pub fn plumbing_violation(src: &str, cpp: bool) -> Option<String> {
+    use crate::rank_unused::{parse, Lang};
+    let bytes = src.as_bytes();
+    let tree = parse(if cpp { Lang::Cpp } else { Lang::C }, bytes);
+    let text = |n: tree_sitter::Node| String::from_utf8_lossy(&bytes[n.byte_range()]).into_owned();
+    let line = |n: tree_sitter::Node| n.start_position().row + 1;
+    // A generated export-anchor table (`{ &anchor_0, &anchor_1 }`) is addresses of extern
+    // symbols, so it is a list of scalars too; a table of anything else is data.
+    fn scalar(n: tree_sitter::Node, bytes: &[u8]) -> bool {
+        let lit = |e: tree_sitter::Node| &bytes[e.byte_range()];
+        if n.kind() == "initializer_list" {
+            let mut c = n.walk();
+            // Numbers in a list are a table (wctype.c, sqrt_data.c): only symbols qualify,
+            // plus the `0`/NULL that terminates a generated anchor list.
+            return n.named_children(&mut c).all(|e| {
+                matches!(e.kind(), "identifier" | "null")
+                    || (e.kind() == "number_literal" && lit(e) == b"0")
+                    || (e.kind() == "pointer_expression"
+                        && e.child_by_field_name("argument").is_some_and(|a| a.kind() == "identifier"))
+            });
+        }
+        matches!(
+            n.kind(),
+            "number_literal" | "null" | "nullptr" | "true" | "false" | "identifier" | "char_literal"
+        ) || (n.kind() == "unary_expression"
+            && n.child_by_field_name("argument").is_some_and(|a| a.kind() == "number_literal"))
+    }
+    const VA: &[&str] = &[
+        "va_start", "va_end", "va_copy", "va_arg", "__builtin_va_start", "__builtin_va_end",
+        "__builtin_va_copy", "__builtin_va_arg",
+    ];
+    // `va_arg(ap, void *)` takes a TYPE, which tree-sitter reads as an ERROR: an accessor's
+    // arguments are never code, so the walk does not descend into them.
+    fn walk<'a>(root: tree_sitter::Node<'a>, bytes: &[u8]) -> Vec<tree_sitter::Node<'a>> {
+        let text = |n: tree_sitter::Node| String::from_utf8_lossy(&bytes[n.byte_range()]).into_owned();
+        let mut out = vec![];
+        let mut stack = vec![root];
+        while let Some(n) = stack.pop() {
+            out.push(n);
+            let accessor = n.kind() == "call_expression"
+                && n.child_by_field_name("function")
+                    .is_some_and(|f| matches!(text(f).as_str(), "va_arg" | "__builtin_va_arg"));
+            if !accessor {
+                let mut c = n.walk();
+                let kids: Vec<_> = n.children(&mut c).collect();
+                stack.extend(kids.into_iter().rev());
+            }
+        }
+        out
+    }
+    let body_violation = |body: tree_sitter::Node| -> Option<String> {
+        let all = walk(body, bytes);
+        let mut calls = vec![];
+        for n in all.into_iter().skip(1) {
+            match n.kind() {
+                "if_statement" | "for_statement" | "for_range_loop" | "while_statement"
+                | "do_statement" | "switch_statement" | "goto_statement" | "case_statement"
+                | "conditional_expression" | "seh_try_statement" | "try_statement"
+                | "labeled_statement" => return Some(format!("control flow (`{}`)", n.kind())),
+                "compound_statement" => return Some("a nested block".into()),
+                "update_expression" | "binary_expression" => {
+                    return Some(format!("arithmetic `{}`", text(n)))
+                }
+                "assignment_expression"
+                    if n.child_by_field_name("operator").is_some_and(|o| text(o) != "=") =>
+                {
+                    return Some(format!("compound assignment `{}`", text(n)))
+                }
+                "ERROR" => return Some(format!("unparsed code `{}`", text(n))),
+                "call_expression" => {
+                    let f = n.child_by_field_name("function").map(text).unwrap_or_default();
+                    if !VA.contains(&f.as_str()) {
+                        calls.push(f);
+                    }
+                }
+                _ => {}
+            }
+        }
+        (calls.len() > 1).then(|| format!("{} calls ({})", calls.len(), calls.join(", ")))
+    };
+    fn items<'a>(n: tree_sitter::Node<'a>, out: &mut Vec<tree_sitter::Node<'a>>) {
+        let mut c = n.walk();
+        let kids: Vec<_> = n
+            .named_children(&mut c)
+            .enumerate()
+            // An `#if`'s condition and an `#ifdef`'s name are not items.
+            .filter(|(i, _)| !matches!(n.field_name_for_named_child(*i as u32), Some("condition" | "name")))
+            .map(|(_, ch)| ch)
+            .collect();
+        for ch in kids {
+            match ch.kind() {
+                // Conditional compilation and `extern "C" { }` only wrap more items.
+                k if k.starts_with("preproc_if") || k == "preproc_else" || k == "preproc_elif" => {
+                    items(ch, out)
+                }
+                "linkage_specification" => {
+                    if let Some(b) = ch.child_by_field_name("body") {
+                        if b.kind() == "declaration_list" {
+                            items(b, out)
+                        } else {
+                            out.push(b)
+                        }
+                    }
+                }
+                _ => out.push(ch),
+            }
+        }
+    }
+    let mut top = vec![];
+    items(tree.root_node(), &mut top);
+    for n in top {
+        let why = match n.kind() {
+            "comment" | "preproc_include" | "preproc_def" | "preproc_function_def"
+            | "preproc_call" | "type_definition" | "struct_specifier" | "union_specifier"
+            | "enum_specifier" | "class_specifier" | "alias_declaration" => None,
+            "declaration" => {
+                let mut c = n.walk();
+                let table = n
+                    .children_by_field_name("declarator", &mut c)
+                    .filter(|d| d.kind() == "init_declarator")
+                    .filter_map(|d| d.child_by_field_name("value"))
+                    .find(|v| !scalar(*v, bytes));
+                table.map(|v| {
+                    format!("initialized data `{}`", text(v).chars().take(40).collect::<String>())
+                })
+            }
+            "function_definition" => n
+                .child_by_field_name("body")
+                .and_then(body_violation)
+                .map(|w| {
+                    let name = n
+                        .child_by_field_name("declarator")
+                        .map(text)
+                        .unwrap_or_default();
+                    let name = name.split('(').next().unwrap_or("").trim().to_string();
+                    format!("{name}: {w}")
+                }),
+            "expression_statement" if text(n).trim() == ";" => None,
+            k => Some(format!("a top-level `{k}`")),
+        };
+        if let Some(w) = why {
+            return Some(format!("line {}: {w}", line(n)));
+        }
+    }
+    None
 }
 
 /// (bucket, surface, note). Vendored and cohab plumbing are the ONLY classes that remove a
@@ -908,6 +1117,26 @@ pub fn survey(
             rows.len() - 1
         }))
     };
+    // The plumbing class is chosen by name, so its content is the evidence: a file in it that
+    // carries logic is a measurement we cannot trust, the same as an unclassified source.
+    let mut bad: Vec<String> = live
+        .iter()
+        .filter(|rel| is_cohab_plumbing(rel) && !reg.is_vendored(rel))
+        .filter_map(|rel| {
+            let src = std::fs::read(repo.join(rel.as_str())).ok()?;
+            let cpp = rel.ends_with(".cpp") || rel.ends_with(".cxx") || rel.ends_with(".cc");
+            plumbing_violation(&String::from_utf8_lossy(&src), cpp).map(|w| format!("{rel}: {w}"))
+        })
+        .collect();
+    if !bad.is_empty() {
+        bad.sort();
+        return Err(format!(
+            "port_audit: {} file(s) classified as cohab plumbing hold code a translation owes \
+             (move the logic into Rust, or drop the file from HAND_NAMED_PLUMBING):\n  {}",
+            bad.len(),
+            bad.join("\n  ")
+        ));
+    }
     for rel in &live {
         // Only ledger C moves: a source already outside it (vendored, host tools, the
         // header-layout assert TUs that are compiled precisely so nothing links them) keeps
@@ -1590,6 +1819,65 @@ mod tests {
             CORE
         );
         assert_eq!(classify("dll/win32/kernel32/client/proc.c", &r).unwrap().0, CORE);
+    }
+
+    #[test]
+    fn plumbing_is_proved_by_content_not_name() {
+        // What plumbing looks like: a va_start trampoline, a method forwarder, a va_arg
+        // accessor, a placeholder, an anchor, and a function-pointer initializer.
+        for ok in [
+            "#include <stdarg.h>\nint body_v(int, void*);\nint __cdecl f(int a, ...)\n{\n  va_list ap;\n  int r;\n  va_start(ap, a);\n  r = body_v(a, &ap);\n  va_end(ap);\n  return r;\n}\n",
+            "int f(int a, ...) { va_list ap; va_start(ap, a); int r = g(a, &ap); va_end(ap); return r; }",
+            "int vibeos_va_arg_i32(va_list *ap) { return va_arg(*ap, int); }",
+            "typedef int usbxhci_rust_placeholder;\nconst int __x_placeholder = 0;\n",
+            "void __anchor(void) {}\nstatic void nop(void) {}\nvoid (*fp)(void) = nop;\n",
+            "#if defined(__i386__)\nextern char a0 __asm__(\"_F@4\");\n__attribute__((used)) static const void *const anchors[] = {\n    &a0,\n    0\n};\n#endif\n",
+        ] {
+            assert_eq!(plumbing_violation(ok, false), None, "{ok}");
+        }
+        assert_eq!(
+            plumbing_violation(
+                "extern \"C\" BOOL S(T*);\nBOOL T::Save()\n{\n    return S(this);\n}\n",
+                true
+            ),
+            None
+        );
+        // Logic a translation owes, each refused with a reason.
+        for (bad, why) in [
+            ("int f(int a) { if (a) return g(a); return 0; }", "control flow"),
+            ("int f(int a) { g(a); return h(a); }", "2 calls"),
+            ("int f(int a, ...) { va_list ap; va_start(ap, a); a &= ~4; int r = g(a, &ap); va_end(ap); return r; }", "compound assignment"),
+            ("int f(int a) { return g(a) + 1; }", "arithmetic"),
+            ("static const unsigned short tab[] = { 1, 2, 3 };", "initialized data"),
+            ("int f(int a) { { return g(a); } }", "nested block"),
+        ] {
+            let w = plumbing_violation(bad, false).unwrap_or_default();
+            assert!(w.contains(why), "{bad}: got `{w}`, want `{why}`");
+        }
+    }
+
+    #[test]
+    fn hand_named_plumbing_files_are_plumbing_as_they_stand() {
+        let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        for (rel, why) in HAND_NAMED_PLUMBING {
+            assert!(!why.is_empty(), "{rel}: give the reason it is C by design");
+            let src = std::fs::read_to_string(repo.join(rel)).unwrap_or_else(|e| panic!("{rel}: {e}"));
+            assert_eq!(plumbing_violation(&src, rel.ends_with(".cpp")), None, "{rel}");
+            assert!(is_cohab_plumbing(rel), "{rel}");
+        }
+        // A stub that IMPLEMENTS something (a constant return, an `if`) is code, listed or not.
+        let dllmain = std::fs::read_to_string(repo.join("dll/win32/kernel32/kernel32_vista/DllMain.c")).unwrap();
+        assert!(plumbing_violation(&dllmain, false).is_some());
+    }
+
+    #[test]
+    fn the_seh_self_test_and_geninc_data_are_not_core() {
+        let r = reg();
+        assert_eq!(classify("base/system/sehtest/sehtest.c", &r).unwrap().1, "Tests");
+        assert_eq!(classify("sdk/include/asm/genincdata.c", &r).unwrap().1, "Host tools");
+        // Their neighbours keep their surfaces.
+        assert_eq!(classify("base/system/smss/smss.c", &r).unwrap().0, CORE);
+        assert_eq!(classify("sdk/include/reactos/guid.c", &r).unwrap().0, CORE);
     }
 
     #[test]

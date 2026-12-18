@@ -45,6 +45,41 @@ is a lead.
 > devaction.rs (NULL_TERMINATE | ALLOCATE_NULL_STRING). Worth reporting upstream; on a sync,
 > keep our fix if their C still has it.
 
+## RESUME HERE (2026-12-18; branch `upstream-sync-msxml3`, worktree `vibeos-d3dx9`)
+
+- **Landed:**
+  - 426: the WOW64 CLI diagnostic.
+  - 427 (master `a01cce83c67`): rpcrt4 at wine-11.19, the size_fits bounds guards, and
+    wine_pin's moved-name fix.
+- **Next merge request (this batch):**
+  - rpcrt4:
+    - Wrapping-length end-to-end test (`43819710601`).
+    - Fragment-reassembly sum overflow fix (`5a510b71546`). This came from the untrusted-length
+      audit control-plane asked for; the guard list went to control-plane.
+  - rustconv `port resolve` (`db28abb65df`): root exports and oldnames aliases.
+  - msi, upstream Wine 10.0 -> 11.23 for every file except custom.c and dialog.c:
+    - Security fixes (`02b1b710b63`).
+    - Small fixes (`3a4c04fb7b4`).
+    - patch/registry (`7a5e0db821b`).
+    - table/msi (`ba2ff2056bb`).
+    - action (`f6187667b09`).
+    - assembly/files, with process-wide fusion caches held in atomics (`717679d2825`).
+    - package (`e3ceafa5100`).
+    - Lint follow-up (`39cda94e411`).
+  - Not taken, deliberately:
+    - 8cd69810 (caches sysdir in globals; no behaviour change).
+    - 7242e15e (fixes only 8cd69810's bug).
+  - Diff lists for each commit:
+    `/tmp/claude-1000/s/609209636234/scratchpad/msi-commits/` (scratch; regenerate from the GitLab
+    commits API with `path=dlls/msi/<file>` since 2025-01-20 if it is gone).
+- **msi DONE**: custom.c (`cd281156aac`) and dialog.c (`2c7938807d3`) followed; see the Tier-5 entry.
+- **Tooling:** `vibeos-cli land` lists added lint-baseline rows (`9d700f1394f`), the integrator's ask from batch 433.
+- **Owed, port resolve:**
+  - The assert! forwarder breaks `const` asserts in suminfo.rs (E0015).
+  - The consensus copy of RegisterTypeLib names `com_sys::ITypeLib` (E0433).
+  - Until these are fixed, hand-add prelude constants (`// hand:` lines).
+- **Still owed** (unchanged): see the list below.
+
 ## RESUME HERE (2026-12-14, PARKED until Fri 12-19 evening; branch `upstream-sync-msxml3`, worktree `vibeos-d3dx9`)
 
 - **Landed:**
@@ -227,7 +262,16 @@ is a lead.
 - **Tier 5 spend:** ole32 $0.0743, oleaut32 $0.0558, mlang $0, qcap $0.2892, devenum $0.1165, crypt32 $0.1325, propsys $0, comdlg32 $0.11.
 - **Next:**
   1. The rest of Tier 5 at wine-11.19. `python3 tools/wine_pin.py sweep` prints the worklist: every flipped Wine DLL not at the pin, measured from its Rust. Rerun 2026-12-08 16:30, after the baseline-floor fix (the earlier run undercounted):
-     - Real ports, in order: msi 33 + 60, dmusic 27, ddraw 27, sxs 20, ~~rpcrt4 16~~ (done), wmic 9, shlwapi 9 + 19, pdh 8, xcopy 5, ntdsapi 3, riched20 3 + 7.
+     - Real ports, in order: ~~msi 33 + 60~~ (done), dmusic 27, ddraw 27, sxs 20, ~~rpcrt4 16~~ (done), wmic 9, shlwapi 9 + 19, pdh 8, xcopy 5, ntdsapi 3, riched20 3 + 7.
+     - **msi DONE 2026-12-18**, Rust at wine-11.23. Every upstream msi commit from 2025-01-20 (our C: Wine-10.0) through 11.23 was read against the Rust, then ported or ruled out. Ported in `02b1b710b63` `3a4c04fb7b4` `7a5e0db821b` `ba2ff2056bb` `f6187667b09` `717679d2825` `e3ceafa5100` `cd281156aac` `2c7938807d3`, plus the lint follow-up `39cda94e411`. Not taken: 8cd69810 (caches sysdir in globals, no behaviour change) and 7242e15e (fixes only that). Where Wine's own fix was incomplete, the Rust goes further:
+       - st_find_free_entry left a dangling pointer.
+       - MsiDecomposeDescriptorW looked up by the caller's optional szProduct, and wrote outputs before failing.
+       - The combobox `text` use-after-free is ported in its fixed form.
+       - The fusion caches are atomics: Wine's plain globals race.
+       - The REG_MULTI_SZ descriptor was missing its second NUL.
+       - The machine-type attribute list was a fixed 1024-byte list with unchecked results.
+
+       `wine_pin baseline dll/win32/msi --rust sdk/lib/rust/msi-rust/src --c-was wine-10.0` (pin 11.19): every file is MATCH up to 11.19 or INDISTINGUISHABLE. Every function it lists as changed after 10.0 is one of the ports above.
      - **rpcrt4 DONE 2026-12-18** (1c6b4e911f2 + the validate_size commit). Ported: marshal-side buffer checks dropped (Wine 2df4819d, matches Windows); NdrRangeUnmarshall CHAR/UCHAR arms un-swapped (8023acff); unmarshal guards compare addresses (967ad7b0). The old `Buffer.add(size) < Buffer` guard let a wrapping size through in release builds, so that one was a real bounds bypass; a host test in rpcrt4-ndr-difftest proves it fails with the old guard. ndr_stubless `client_do_args` and the rest of ndr_marshall are equivalent restructures. The `cstub.c` OLDER_THAN_C was a false positive in `wine_pin baseline`: delegating_* moved to thunks.c at 9.8 and were counted as evidence of age. baseline now treats a function that moved between the module's files as a move. The files names can't place (ndr_clientserver, ndr_es, rpc_assoc, rpc_message, rpc_server, rpc_transport, rpcrt4_main) were checked by hand: every 9.3-9.8 body change is already in the Rust (InitializeCriticalSectionEx FORCE_DEBUG_INFO + Spare[0], fUnused2, I_RpcGetBuffer WARN, ndr_es FALSE). rpcrt4's Rust is at wine-11.19.
      - **comdlg32 `itemdlg.c` is NOT owed at 0x502.** The whole file is `#if (DLL_EXPORT_VERSION >= 0x600)`, we build 0x502, so `itemdlg.rs` is only its type preamble and the "22 changed" are compiled out on both sides. Raising the export version makes it a full 4.8k-line translation, not a forward port.
      - **Between a C sync and its Rust port, C-vs-Rust oracles show SYNC DRIFT, not Rust bugs.** The `<module>_c` oracle builds from the synced C, the shipping DLL is still the older Rust: don't chase a modrun/difftest diff in that window (comdlg32 was in it from 306063417e3 to its port).

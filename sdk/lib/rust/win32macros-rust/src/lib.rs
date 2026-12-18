@@ -1203,6 +1203,15 @@ macro_rules! HandleToUlong {
     };
 }
 
+/// `HandleToLong(h)` = `((LONG)(LONG_PTR)(h))`: sign-extending, so a predefined key such as
+/// `HKEY_CURRENT_USER` (0x80000001) round-trips through `LongToHandle` on 64-bit too.
+#[macro_export]
+macro_rules! HandleToLong {
+    ($h:expr $(,)?) => {
+        (($h) as isize as i32)
+    };
+}
+
 /// `ndk/mmtypes.h` — `PAGE_ROUND_UP(x)` = `(((ULONG_PTR)(x) + PAGE_SIZE - 1) & ~(PAGE_SIZE - 1))`.
 /// The arithmetic is `ULONG_PTR` (`usize`) and so is the result; `PAGE_SIZE` is the caller's.
 #[macro_export]

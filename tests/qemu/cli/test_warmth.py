@@ -235,3 +235,23 @@ def test_this_worktrees_build_ninja_counts_as_a_reference(repo, referenced):
     (repo / "tools" / "post.py").write_text("print('v2')\n")
     tree = _commit_all(repo)
     assert warmth.missing(repo, tree, ARCHES, _is_inert) == (list(ARCHES) if referenced else [])
+
+
+def test_land_names_the_baseline_rows_a_lane_adds():
+    """Mirrors cli_front.rs land_names_the_baseline_rows_a_lane_adds: the request must
+    name each finding a lane declares acceptable, not leave it for the integrator to dig."""
+    diff = "\n".join(
+        [
+            "diff --git a/tools/lint-baseline/scan_x.txt b/tools/lint-baseline/scan_x.txt",
+            "--- a/tools/lint-baseline/scan_x.txt",
+            "+++ b/tools/lint-baseline/scan_x.txt",
+            "@@ -3,0 +4 @@",
+            "+a.rs:1: finding one",
+            "-a.rs:9: a removed row is not an addition",
+            "diff --git a/docs/x.md b/docs/x.md",
+            "+++ b/docs/x.md",
+            "+not a baseline row",
+        ]
+    )
+    assert land_mod.baseline_additions(diff) == [("scan_x", "a.rs:1: finding one")]
+    assert land_mod.baseline_additions("") == []

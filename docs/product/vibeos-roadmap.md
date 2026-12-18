@@ -5402,7 +5402,11 @@ Field-manual § pointers hold the full writeups. **Update on state change.**
   seeded from N rounds and record a *distribution* (or the underlying nondeterminism is fixed),
   re-seeding is not a fix for any of these — it just re-rolls the dice.
   - amd64 also showed `MmMdl: OK -> NO-END` once in 16 (a hang, not a fail) — worth watching,
-    single occurrence, not yet a claim.
+    single occurrence, not yet a claim. **Second sighting 2026-12-18:** gate
+    `/tmp/vibeos-cli/20261218-093743-B6uF9L-gate-i386+amd64+arm64`, conf-amd64 first attempt:
+    `MmMdl: OK -> TIMEOUT`, and every kmtest after it (MmSection, MmReservedMapping*, Npfs*,
+    61 in all) went NO-END, i.e. the guest hung inside MmMdl. The retry passed. The branch
+    changed only user-mode msi/rpcrt4, and the host was under heavy multi-lane build load.
   Deterministic-vs-flaky is only separable because rounds are repeated on one frozen media and
   recorded per-round; a single sweep reports all five of these identically.
 - **arm64 sweep failures — SUPERSEDED by the `MmDeleteRmap` root cause below; kept only for the

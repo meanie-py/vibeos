@@ -107,7 +107,11 @@ fn plan_cells(root: &Path, cells: &[Cell], whole_wave: bool) -> Result<ApplyPlan
         };
         let rs = render::build_rs(cell)?;
         let toml = render::cargo_toml(cell)?;
-        let main = render::main_rs(cell)?;
+        let mut main = render::main_rs(cell)?;
+        // A versioned cell's generated per-version data (version-port) lives beside main.rs.
+        if dest.join("src/version_data.rs").is_file() {
+            main = crate::version_port::add_mod(&main);
+        }
         let member = format!("    \"{name}\",\n");
         if !workspace.contains(&member) {
             if !member_re.is_match(&workspace) {
