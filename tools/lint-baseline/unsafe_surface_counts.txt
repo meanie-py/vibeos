@@ -343,7 +343,7 @@ msacm32-rust 162
 msacm32drv-rust 45
 msadp32-rust 29
 msafd-rust 292
-mscms-rust 71
+mscms-rust 930
 msconfig-rust 812
 msctf-rust 2938
 msctfime-rust 1617
