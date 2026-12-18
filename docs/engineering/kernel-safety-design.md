@@ -641,7 +641,9 @@ keeps a VAD insertion position valid or holds a physical page reference.
    `VmDeleted` before issuing a thread-local `Address`. An invariant lifetime
    ties its `Position` to this acquisition. Insertion consumes both values
    and publishes under the same process's exclusive working set lock.
-   Release that inner lock before updating process accounting. The outer
+   Loom races insertion against deletion using this scope and modeled
+   mutexes. Teardown must see exactly the successful insertions.
+   Release the inner lock before updating process accounting. The outer
    scope releases the mutex even on deletion, a failed lookup or an abandoned
    insertion. Misuse builds reject escape, cross-process use, thread transfer
    and reuse. Kani checks the four outcomes with a synchronous model. This
