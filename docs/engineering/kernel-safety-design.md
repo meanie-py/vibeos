@@ -624,12 +624,17 @@ The MM pilot hold has lifted. Review each step independently. Existing
 `PteWord` and `page_io` contracts cover entry words and paging I/O. Neither
 keeps a VAD insertion position valid or holds a physical page reference.
 
-1. Separate address arithmetic from mutation in `ARM3/vadnode.rs`.
-   For `MiInsertVadEx`, represent a nonempty inclusive byte range. Check
-   page rounding, base alignment, `start + (length - 1)` and the applicable
-   address ceiling before deriving the two inclusive VPNs. Keep top-down
-   selection and fixed-base requests distinct. Prove containment and
-   rejection of wraparound with Kani for both 32- and 64-bit inputs.
+1. `MiInsertVadEx` uses `vad_range::Layout` and an inclusive `VadRange`.
+   Reject empty requests, unrepresentable page rounding and invalid alignment
+   before searching. Check a selected base without rounding it into another
+   gap. Automatic placement uses the lower of the search ceiling and
+   `MM_HIGHEST_VAD_ADDRESS`. Fixed callers already measure size from the
+   aligned base. They can reserve the shared user page at 0x7ffe0000 on
+   i386, above the search ceiling but below `MM_HIGHEST_USER_ADDRESS`.
+   The same checked endpoints supply the conflict lookup, inserted VPNs,
+   secured byte bounds and returned address. Kani compares the production
+   code at both widths with a wider arithmetic oracle. This does not prove
+   the AVL search or the caller's original size calculation.
 2. Bind a VAD search result to one process and one uninterrupted hold of
    its address creation lock. Recheck `VmDeleted` after acquisition. The
    insertion parent becomes invalid at unlock. Consume it once under the

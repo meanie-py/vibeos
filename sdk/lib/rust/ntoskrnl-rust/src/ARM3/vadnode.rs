@@ -164,6 +164,10 @@ pub unsafe extern "system" fn MiInsertVad(Vad: PMMVAD, VadRoot: PMM_AVL_TABLE) {
     MiInsertNode(VadRoot, Vad as PMMADDRESS_NODE, parent, result);
 }
 
+type VadWord = ULONG_PTR;
+#[path = "vad_range.rs"]
+mod vad_range;
+
 #[no_mangle]
 pub unsafe extern "system" fn MiInsertVadEx(
     Vad: PMMVAD,
@@ -175,15 +179,15 @@ pub unsafe extern "system" fn MiInsertVadEx(
 ) -> NTSTATUS {
     let Vad = opaque_ptr(Vad);
     let BaseAddress = opaque_ptr(BaseAddress);
-    let mut starting_address: ULONG_PTR = 0;
-    let mut ending_address: ULONG_PTR = 0;
+    let range;
     let current_process: PEPROCESS;
     let current_thread: PETHREAD;
     let mut result: TABLE_SEARCH_RESULT;
     let mut parent: PMMADDRESS_NODE = core::ptr::null_mut();
-    let mut view_size = ViewSize;
-
-    view_size = ALIGN_UP_BY(view_size, PAGE_SIZE);
+    let Some(layout) = vad_range::Layout::new(ViewSize, Alignment) else {
+        return STATUS_INVALID_PARAMETER;
+    };
+    let view_size = layout.bytes();
 
     current_process = PsGetCurrentProcess();
 
@@ -193,10 +197,17 @@ pub unsafe extern "system" fn MiInsertVadEx(
         return STATUS_PROCESS_IS_TERMINATING;
     }
 
-    if *BaseAddress == 0 {
+    let requested = *BaseAddress;
+    if requested == 0 {
+        let mut starting_address = 0;
         let mut highest_address = HighestAddress;
         if highest_address > MM_HIGHEST_VAD_ADDRESS as ULONG_PTR {
             highest_address = MM_HIGHEST_VAD_ADDRESS as ULONG_PTR;
+        }
+
+        if !layout.fits(highest_address) {
+            KeReleaseGuardedMutex(core::ptr::addr_of_mut!((*(current_process as *mut ntkrnl_sys::ddk::_EPROCESS)).AddressCreationLock).cast::<KGUARDED_MUTEX>());
+            return STATUS_NO_MEMORY;
         }
 
         if ((AllocationType & MEM_TOP_DOWN as ULONG) != 0) || ((*(current_process as *mut ntkrnl_sys::ddk::_EPROCESS)).__bindgen_anon_2.__bindgen_anon_1.VmTopDown() != 0) {
@@ -218,19 +229,25 @@ pub unsafe extern "system" fn MiInsertVadEx(
             );
         }
 
-        ending_address = starting_address + view_size - 1;
-
-        if (result == TableFoundNode) || (ending_address > highest_address) {
+        let Some(found) = layout.selected(starting_address, highest_address) else {
+            KeReleaseGuardedMutex(core::ptr::addr_of_mut!((*(current_process as *mut ntkrnl_sys::ddk::_EPROCESS)).AddressCreationLock).cast::<KGUARDED_MUTEX>());
+            return STATUS_NO_MEMORY;
+        };
+        if result == TableFoundNode {
             KeReleaseGuardedMutex(core::ptr::addr_of_mut!((*(current_process as *mut ntkrnl_sys::ddk::_EPROCESS)).AddressCreationLock).cast::<KGUARDED_MUTEX>());
             return STATUS_NO_MEMORY;
         }
+        range = found;
     } else {
-        starting_address = ALIGN_DOWN_BY(*BaseAddress, Alignment);
-        ending_address = starting_address + view_size - 1;
-
+        let Some(fixed) = layout.fixed(requested, MM_HIGHEST_USER_ADDRESS) else {
+            KeReleaseGuardedMutex(core::ptr::addr_of_mut!((*(current_process as *mut ntkrnl_sys::ddk::_EPROCESS)).AddressCreationLock).cast::<KGUARDED_MUTEX>());
+            return STATUS_CONFLICTING_ADDRESSES;
+        };
+        range = fixed;
+        let (first, last) = range.vpns();
         result = MiCheckForConflictingNode(
-            starting_address >> PAGE_SHIFT,
-            ending_address >> PAGE_SHIFT,
+            first,
+            last,
             &mut (*(current_process as *mut ntkrnl_sys::ddk::_EPROCESS)).VadRoot,
             &mut parent,
         );
@@ -240,8 +257,9 @@ pub unsafe extern "system" fn MiInsertVadEx(
         }
     }
 
-    (*Vad).StartingVpn = (starting_address >> PAGE_SHIFT) as _;
-    (*Vad).EndingVpn = (ending_address >> PAGE_SHIFT) as _;
+    let (first, last) = range.vpns();
+    (*Vad).StartingVpn = first as _;
+    (*Vad).EndingVpn = last as _;
 
     if ((*Vad).u.VadFlags.PrivateMemory() != 0 && (*Vad).u.VadFlags.MemCommit() != 0) ||
         ((*Vad).u.VadFlags.PrivateMemory() == 0 && ((*Vad).u.VadFlags.Protection() as ULONG & PAGE_WRITECOPY) != 0)
@@ -250,8 +268,8 @@ pub unsafe extern "system" fn MiInsertVadEx(
     }
 
     if (*Vad).u2.VadFlags2.OneSecured() != 0 {
-        (*(Vad as PMMVAD_LONG)).u3.Secured.StartVpn = starting_address as _;
-        (*(Vad as PMMVAD_LONG)).u3.Secured.EndVpn = ending_address as _;
+        (*(Vad as PMMVAD_LONG)).u3.Secured.StartVpn = range.first() as _;
+        (*(Vad as PMMVAD_LONG)).u3.Secured.EndVpn = range.last() as _;
     }
 
     current_thread = PsGetCurrentThread();
@@ -269,7 +287,7 @@ pub unsafe extern "system" fn MiInsertVadEx(
 
     KeReleaseGuardedMutex(core::ptr::addr_of_mut!((*(current_process as *mut ntkrnl_sys::ddk::_EPROCESS)).AddressCreationLock).cast::<KGUARDED_MUTEX>());
 
-    *BaseAddress = starting_address;
+    core::ptr::write_volatile(BaseAddress, range.first());
     return STATUS_SUCCESS;
 }
 
