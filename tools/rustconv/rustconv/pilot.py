@@ -18,7 +18,7 @@ from dataclasses import asdict
 from pathlib import Path
 
 from .attempts import CHECKER_FINGERPRINT, digest, durable_json, record_validation
-from .config import REACTOS_ROOT, RUSTCONV_RESPONSES_DIR
+from .config import REACTOS_ROOT, responses_dir
 from .cost_ledger import discover_banks
 from .fact_seal import SealedFact, SealedSource, fact_contract, seal_facts, unseal_facts
 from .lex_mask import mask_code
@@ -91,7 +91,7 @@ def generate(budget: Path, cap: str) -> Path:
             "Pilot source changed; review source, compiler manifest and grader before payment"
         )
     audit = prior_output_audit(REACTOS_ROOT)
-    directory = RUSTCONV_RESPONSES_DIR / "host-pilots/txt2nls"
+    directory = responses_dir() / "host-pilots/txt2nls"
     directory.mkdir(parents=True, exist_ok=True)
     # An exclusive durable claim prevents concurrent runs or a crash from repurchasing.
     durable_json(
@@ -186,7 +186,7 @@ def retry_empty(directory: Path) -> Path:
 
     purchase = json.loads((directory / "purchase-result.json").read_text())
     claim = json.loads((directory / "purchase.json").read_text())
-    attempt = RUSTCONV_RESPONSES_DIR / "attempts" / purchase["attempt_id"]
+    attempt = responses_dir() / "attempts" / purchase["attempt_id"]
     if (
         purchase["success"]
         or purchase["rust_code"].strip()

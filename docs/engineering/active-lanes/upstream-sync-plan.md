@@ -77,7 +77,7 @@ is a lead.
   at import that the test does not repoint; the cache namespace and `__rejected__` paths go
   through it. This is why the structural fix below beats repointing names one at a time:
   resolve the bank dir per call, or have the sink and cache refuse a fake-stamped run.
-- **Owed, FIRST on Friday** (control-plane asked): make the fix structural. The fake backend
+- **~~Owed, FIRST on Friday~~ DONE (2026-12-17):** the bank dir is resolved PER CALL (`config.responses_dir()`, `response_cache.responses_dir()`, `outcome_ledger.ledger_path()`); there is no importable constant left to go stale, so an import of the old name fails loudly. `tools/rustconv/tests/conftest.py` gives EVERY rustconv test a private tmp bank (autouse). The rest of this bullet was the original ask: The fake backend
   stamps its runs (model "fake"); the response cache refuses to serve or store a stamped body;
   bank-audit flags one. A future leak then cannot be served as bought.
 - **Owed: test race.** `tools/test_gen_suites.py:377` makes a TemporaryDirectory under

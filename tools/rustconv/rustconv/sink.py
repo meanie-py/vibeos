@@ -33,7 +33,7 @@ import uuid
 from datetime import datetime
 from pathlib import Path
 
-from .config import RUSTCONV_RESPONSES_DIR, cost_usd, model_pricing
+from .config import cost_usd, model_pricing, responses_dir
 
 
 def _slug(s: str) -> str:
@@ -111,9 +111,9 @@ class RunArchive:
     response as it streams. Survives kills, reboots, and tmp-reaping."""
 
     def __init__(self, label: str, model: str, target: str):
-        refuse_tmp_bank(RUSTCONV_RESPONSES_DIR)
+        refuse_tmp_bank(responses_dir())
         ts = datetime.now().strftime("%Y%m%d-%H%M%S")
-        self.dir = RUSTCONV_RESPONSES_DIR / f"{ts}-{_slug(label)}-run-{uuid.uuid4().hex[:12]}"
+        self.dir = responses_dir() / f"{ts}-{_slug(label)}-run-{uuid.uuid4().hex[:12]}"
         self.dir.mkdir(parents=True, exist_ok=False)
         self.model = model
         self.label = label
