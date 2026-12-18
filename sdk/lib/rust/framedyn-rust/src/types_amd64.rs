@@ -17064,81 +17064,6 @@ unsafe extern "C" {
     pub fn _get_heap_handle() -> isize;
 }
 unsafe extern "C" {
-    pub fn _mm_prefetch(p: *const ::core::ffi::c_char, i: ::core::ffi::c_int);
-}
-unsafe extern "C" {
-    pub fn _mm_shuffle_ps(a: __m128, b: __m128, imm8: ::core::ffi::c_uint) -> __m128;
-}
-unsafe extern "C" {
-    pub fn _mm_unpackhi_ps(a: __m128, b: __m128) -> __m128;
-}
-unsafe extern "C" {
-    pub fn _mm_unpacklo_ps(a: __m128, b: __m128) -> __m128;
-}
-unsafe extern "C" {
-    pub fn _mm_movehl_ps(a: __m128, b: __m128) -> __m128;
-}
-unsafe extern "C" {
-    pub fn _mm_movelh_ps(a: __m128, b: __m128) -> __m128;
-}
-unsafe extern "C" {
-    pub fn _mm_movemask_ps(a: __m128) -> ::core::ffi::c_int;
-}
-unsafe extern "C" {
-    pub fn _mm_getcsr() -> ::core::ffi::c_uint;
-}
-unsafe extern "C" {
-    pub fn _mm_setcsr(a: ::core::ffi::c_uint);
-}
-unsafe extern "C" {
-    pub fn _mm_load_ps1(p: *const f32) -> __m128;
-}
-unsafe extern "C" {
-    pub fn _mm_move_ss(a: __m128, b: __m128) -> __m128;
-}
-unsafe extern "C" {
-    pub fn _mm_sfence();
-}
-unsafe extern "C" {
-    pub fn _mm_slli_si128(a: __m128i, i: ::core::ffi::c_int) -> __m128i;
-}
-unsafe extern "C" {
-    pub fn _mm_srli_si128(a: __m128i, imm: ::core::ffi::c_int) -> __m128i;
-}
-unsafe extern "C" {
-    pub fn _mm_setl_epi64(q: __m128i) -> __m128i;
-}
-unsafe extern "C" {
-    pub fn _mm_clflush(p: *const ::core::ffi::c_void);
-}
-unsafe extern "C" {
-    pub fn _mm_lfence();
-}
-unsafe extern "C" {
-    pub fn _mm_mfence();
-}
-unsafe extern "C" {
-    pub fn _mm_extract_epi16(a: __m128i, imm: ::core::ffi::c_int) -> ::core::ffi::c_int;
-}
-unsafe extern "C" {
-    pub fn _mm_insert_epi16(a: __m128i, b: ::core::ffi::c_int, imm: ::core::ffi::c_int) -> __m128i;
-}
-unsafe extern "C" {
-    pub fn _mm_shuffle_epi32(a: __m128i, imm: ::core::ffi::c_int) -> __m128i;
-}
-unsafe extern "C" {
-    pub fn _mm_shufflelo_epi16(a: __m128i, imm: ::core::ffi::c_int) -> __m128i;
-}
-unsafe extern "C" {
-    pub fn _mm_shufflehi_epi16(a: __m128i, imm: ::core::ffi::c_int) -> __m128i;
-}
-unsafe extern "C" {
-    pub fn _mm_shuffle_pd(a: __m128d, b: __m128d, imm: ::core::ffi::c_int) -> __m128d;
-}
-unsafe extern "C" {
-    pub fn _mm_pause();
-}
-unsafe extern "C" {
     pub fn _xgetbv(arg1: ::core::ffi::c_uint) -> ::core::ffi::c_ulonglong;
 }
 unsafe extern "C" {
@@ -17490,12 +17415,6 @@ unsafe extern "C" {
     pub fn __vmx_vmptrst(arg1: *mut ::core::ffi::c_ulonglong);
 }
 unsafe extern "C" {
-    pub fn _m_prefetch(arg1: *mut ::core::ffi::c_void);
-}
-unsafe extern "C" {
-    pub fn _m_prefetchw(arg1: *const ::core::ffi::c_void);
-}
-unsafe extern "C" {
     pub fn inp(arg1: ::core::ffi::c_ushort) -> ::core::ffi::c_int;
 }
 unsafe extern "C" {
@@ -17759,12 +17678,6 @@ unsafe extern "C" {
         arg1: *mut ::core::ffi::c_longlong,
         arg2: ::core::ffi::c_longlong,
     ) -> ::core::ffi::c_uchar;
-}
-unsafe extern "C" {
-    pub fn _mm_crc32_u64(
-        arg1: ::core::ffi::c_ulonglong,
-        arg2: ::core::ffi::c_ulonglong,
-    ) -> ::core::ffi::c_ulonglong;
 }
 unsafe extern "C" {
     pub fn _InterlockedAnd64(

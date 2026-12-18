@@ -15933,8 +15933,13 @@ run_arch() {
     EXTRA_BL_ITEMS+=( 'ATL::CPropertyPageImpl.*' )
   fi
   for _it in "${EXTRA_BL_ITEMS[@]-}"; do [ -n "$_it" ] && ITEM_BL+=( --blocklist-item "$_it" ); done
-  local FN_BL=()
-  if [ "${BLOCKLIST_FUNCS:-0}" = 1 ]; then FN_BL=( --blocklist-function '.*' ); fi
+  # SSE/MMX/AVX intrinsics are never linkable functions. The PSDK's intrin headers declare them
+  # as prototypes, and bindgen then emits externs taking __m128/__m64 BY VALUE as
+  # [f32;4]/[f32;2] arrays: improper_ctypes in rust_ub_deny, and an ABI no import can satisfy.
+  # framedyn's island had 43 (i386) and 38 (amd64) of them (batch 420 bounced on it).
+  local FN_BL=( --blocklist-function '_mm_.*' --blocklist-function '_m_.*'
+                --blocklist-function '_mm256_.*' --blocklist-function '_mm512_.*' )
+  if [ "${BLOCKLIST_FUNCS:-0}" = 1 ]; then FN_BL+=( --blocklist-function '.*' ); fi
   # BLOCKLIST_FUNCS_FROM_CRATE: emit the header function surface, MINUS every function the
   # crate itself defines. A cohab crate needs both halves and they are not separable by hand:
   # the island must declare what the module IMPORTS (CreateDirectoryW, DPA_Create, Dde*) but
