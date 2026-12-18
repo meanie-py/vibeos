@@ -3730,6 +3730,16 @@ preserves the system calling convention. Check the wrapper body first.
 Use `tools/codegen pool-codemod` to find local candidates. Review every
 callee that can queue, publish or retain the pointer.
 
+### Removing a process notification hangs after removing a different callback
+
+Check every non-null `ExReferenceCallBackBlock` result, including
+lookups skipped on a routine mismatch or a lost compare-exchange.
+Each needs one `ExDereferenceCallBackBlock` with the original slot.
+The successful remover must release that lookup before it waits for
+rundown and frees the detached block. The `PsNotify` regression registers
+two distinct routines and removes the second first. A test with only
+one occupied slot misses the leak.
+
 ### A spin lock protects a pointer to pageable storage
 
 Check every allocation reachable from the locked data. In
