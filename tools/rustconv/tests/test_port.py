@@ -3674,6 +3674,21 @@ def test_a_rederive_keeps_the_hand_block_and_names_a_knob_it_drops(capsys):
     assert "WARNING" not in capsys.readouterr().err
 
 
+def test_require_built_accepts_add_subdirectory_arguments(tmp_path):
+    # dll/win32 configures the declined combase as `add_subdirectory(combase EXCLUDE_FROM_ALL)`
+    # under VIBEOS_PORT_UNBUILT; a commented-out one (`#add_subdirectory(liccpa)`) still refuses.
+    (tmp_path / "CMakeLists.txt").write_text(
+        "#add_subdirectory(liccpa)\nif(X)\n    add_subdirectory(combase EXCLUDE_FROM_ALL)\nendif()\n"
+        "add_subdirectory(combasex)\n"
+    )
+    for d in ("combase", "liccpa", "comb"):
+        (tmp_path / d).mkdir()
+    port.require_built(tmp_path / "combase")
+    for d in ("liccpa", "comb"):
+        with pytest.raises(port.PortError):
+            port.require_built(tmp_path / d)
+
+
 def test_wine_debug_storage_takes_every_attribute_of_the_struct(tmp_path):
     # vbscript_main.rs: derive_copy had put `#[derive(Copy, Clone)]` between `#[repr(C)]` and
     # the struct, and the strip left both on the next item -- E0774 on a `pub const`.

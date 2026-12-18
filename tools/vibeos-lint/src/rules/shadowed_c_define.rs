@@ -93,12 +93,17 @@ pub(crate) struct CDefines {
     /// `(path, name)` for every `#undef name` in a file: a header that undefines a
     /// shared name before redefining it OVERRIDES the shared header in the same TU.
     undefs: HashSet<(String, String)>,
+    /// Names some header defines only as a default, `#ifndef X` / `#define X v`: the module
+    /// may pass its own `-DX=` (atl builds `-D_ATL_VER=_ATL_VER_30` against atlbase.h's
+    /// `_ATL_VER_100`), which this rule cannot see, so the C value is not known.
+    defaults: HashSet<String>,
     memo: std::sync::Mutex<HashMap<(Option<Scope>, String), Option<i128>>>,
 }
 impl CDefines {
     pub(crate) fn collect<'a>(files: impl Iterator<Item = (&'a str, &'a str)>) -> Self {
         let mut raw: HashMap<String, Vec<(String, usize, String)>> = HashMap::new();
         let mut undefs = HashSet::new();
+        let mut defaults = HashSet::new();
         for (path, text) in files {
             if !text.contains("define") {
                 continue;
@@ -136,7 +141,8 @@ impl CDefines {
                     match &d[1] {
                         "ifdef" | "if" if asm => frames.push(Guard::Asm),
                         "ifndef" if asm => frames.push(Guard::NotAsm),
-                        "if" | "ifdef" | "ifndef" => frames.push(Guard::Other),
+                        "ifndef" => frames.push(Guard::Default(rest.to_string())),
+                        "if" | "ifdef" => frames.push(Guard::Other),
                         "else" | "elif" => {
                             if let Some(top) = frames.last_mut() {
                                 *top = match top {
@@ -161,6 +167,9 @@ impl CDefines {
                     continue;
                 }
                 if let Some(c) = DEFINE.captures(l) {
+                    if frames.last() == Some(&Guard::Default(c[1].to_string())) {
+                        defaults.insert(c[1].to_string());
+                    }
                     raw.entry(c[1].to_string()).or_default().push((
                         path.to_string(),
                         i + 1,
@@ -172,6 +181,7 @@ impl CDefines {
         Self {
             raw,
             undefs,
+            defaults,
             memo: Default::default(),
         }
     }
@@ -268,6 +278,8 @@ impl CDefines {
 enum Guard {
     Asm,
     NotAsm,
+    /// `#ifndef NAME`: a `#define NAME` directly inside is a default (`CDefines::defaults`).
+    Default(String),
     Other,
 }
 
@@ -392,6 +404,9 @@ fn scan_rust(text: &str, defines: &CDefines, scope: Option<&Scope>) -> Vec<Strin
             island: s.island,
         });
         let scope = narrowed.as_ref();
+        if defines.defaults.contains(&name) {
+            continue;
+        }
         let Some(c_value) = defines.value(&name, scope) else {
             continue;
         };
@@ -878,6 +893,15 @@ mod tests {
         let arm = crate_scope("sdk/lib/rust/ntoskrnl-rust/src/ke/bug.rs");
         assert!(scan_rust(src, &d, arm.as_ref()).is_empty());
         assert_eq!(rust_arches("ntkrnl-sys/src/inline/ke_amd64.rs"), AMD64);
+    }
+    #[test]
+    fn an_ifndef_guarded_default_is_not_judged() {
+        let d = CDefines::collect(
+            [("sdk/include/wine/atlbase.h", "#ifndef _ATL_VER\n#define _ATL_VER 0xa00\n#endif\n#ifndef OTHER\n#define B 2\n#endif\n")]
+                .into_iter(),
+        );
+        assert!(d.defaults.contains("_ATL_VER"));
+        assert!(!d.defaults.contains("B"));
     }
     #[test]
     fn assembler_only_defines_are_not_c() {
