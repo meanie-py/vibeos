@@ -63,6 +63,7 @@ pub struct _IRP {
     pub CurrentLocation: i8,
     pub StackCount: i8,
     pub Cancel: u8,
+    pub PendingReturned: u8,
     pub CancelIrql: u8,
     pub CancelRoutine: PDRIVER_CANCEL,
     pub Tail: Tail,
@@ -79,15 +80,21 @@ pub struct QueryArgs {
     pub FileInformationClass: u32,
 }
 pub struct Parameters {
+    pub Others: Others,
     pub Write: WriteArgs,
     pub QueryFile: QueryArgs,
 }
 #[repr(C)]
 pub struct _IO_STACK_LOCATION {
     pub MajorFunction: u8,
+    pub Flags: u8,
+    pub MinorFunction: u8,
+    pub DeviceObject: PDEVICE_OBJECT,
     pub Control: u8,
     pub FileObject: PFILE_OBJECT,
     pub Parameters: Parameters,
+    pub CompletionRoutine: Option<unsafe extern "system" fn(PDEVICE_OBJECT, PIRP, PVOID) -> i32>,
+    pub Context: PVOID,
 }
 #[repr(C)]
 pub struct Packet {
@@ -115,6 +122,7 @@ impl Packet {
 }
 
 pub mod constants {
+    pub const STATUS_PENDING: i32 = 0x103;
     pub const STATUS_INVALID_PARAMETER: i32 = 0xc000000du32 as i32;
     pub const STATUS_INFO_LENGTH_MISMATCH: i32 = 0xc0000004u32 as i32;
     pub const STATUS_INVALID_INFO_CLASS: i32 = 0xc0000003u32 as i32;
@@ -150,4 +158,34 @@ pub struct _IO_TIMER {
     pub TimerRoutine: Option<unsafe extern "system" fn(PDEVICE_OBJECT, PVOID)>,
     pub Context: PVOID,
     pub DeviceObject: PDEVICE_OBJECT,
+}
+
+pub struct Others {
+    pub Argument1: PVOID,
+    pub Argument2: PVOID,
+    pub Argument3: PVOID,
+    pub Argument4: PVOID,
+}
+pub unsafe fn irp_current_stack_location_slot(p: PIRP) -> *mut PIO_STACK_LOCATION {
+    // SAFETY: test supplies a live header.
+    unsafe { &raw mut (*p).stack }
+}
+pub unsafe fn IoSkipCurrentIrpStackLocation(p: PIRP) {
+    // SAFETY: the driver consumes a current frame before calling down.
+    unsafe {
+        (*p).CurrentLocation += 1;
+        (*p).stack = (*p).stack.add(1);
+    }
+}
+pub struct Lower(pub unsafe fn(PIRP) -> i32);
+pub unsafe fn IoCallDriver(device: PDEVICE_OBJECT, p: PIRP) -> i32 {
+    // SAFETY: mock devices point at a Lower, with one available frame.
+    // Like IofCallDriver, do not inspect p after invoking dispatch.
+    unsafe {
+        assert!((*p).CurrentLocation > 1);
+        (*p).CurrentLocation -= 1;
+        (*p).stack = (*p).stack.sub(1);
+        (*(*p).stack).DeviceObject = device;
+        ((*device.cast::<Lower>()).0)(p)
+    }
 }

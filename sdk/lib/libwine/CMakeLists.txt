@@ -6,7 +6,9 @@ list(APPEND SOURCE
     isfinite.c
     isnan.c
     loader.c
-    ${REACTOS_SOURCE_DIR}/sdk/lib/crt/string/wctype.c
+    # ${REACTOS_SOURCE_DIR}/sdk/lib/crt/string/wctype.c -- replaced by Rust: its one shipped
+    # reader is kernel32, whose get_char_typeW reads kernel32-rust string/wine_wctype_table.rs
+    # (`tools/codegen wine-wctype`, byte-identical to the C object on all three arches).
     path.c
     register.c
 #    string.c implements _stricmp, already shipped with crt

@@ -29,6 +29,19 @@ CreateProcessNotifyRoutine(
 
 static
 VOID
+NTAPI
+SecondProcessNotifyRoutine(
+    IN HANDLE ParentId,
+    IN HANDLE ProcessId,
+    IN BOOLEAN Create)
+{
+    UNREFERENCED_PARAMETER(ParentId);
+    UNREFERENCED_PARAMETER(ProcessId);
+    UNREFERENCED_PARAMETER(Create);
+}
+
+static
+VOID
 TestCreateProcessNotify(VOID)
 {
     NTSTATUS Status;
@@ -49,6 +62,13 @@ TestCreateProcessNotify(VOID)
     ok_eq_hex(Status, STATUS_PROCEDURE_NOT_FOUND);
 
     Status = PsSetCreateProcessNotifyRoutine(CreateProcessNotifyRoutine, FALSE);
+    ok_eq_hex(Status, STATUS_SUCCESS);
+
+    /* Removing a later slot must release the lookup on the first slot.
+     * Otherwise removing that first callback waits forever for rundown. */
+    Status = PsSetCreateProcessNotifyRoutine(SecondProcessNotifyRoutine, FALSE);
+    ok_eq_hex(Status, STATUS_SUCCESS);
+    Status = PsSetCreateProcessNotifyRoutine(SecondProcessNotifyRoutine, TRUE);
     ok_eq_hex(Status, STATUS_SUCCESS);
 
     /* TODO: test whether the callback is notified on process creation */

@@ -271,11 +271,9 @@ def test_a_legacy_whole_module_bank_with_a_newer_purchase_is_refused(tmp_path, m
     means replaying it would overwrite that purchase."""
     import os
 
-    from rustconv import response_cache
-
     monkeypatch.setattr(port, "REPO", tmp_path)
     monkeypatch.setattr(port, "STATE_ROOT", tmp_path / "state")
-    monkeypatch.setattr(response_cache, "RESPONSES_DIR", tmp_path / "responses")
+    monkeypatch.setenv("RUSTCONV_RESPONSES_DIR", str(tmp_path / "responses"))
     state = {"stem": "m", "crate": "m-rust", "stages": [], "tus": ["m/f.c"], "module_dir": "m"}
     hand = tmp_path / "state" / "m" / "hand"
     hand.mkdir(parents=True)
@@ -334,7 +332,7 @@ def test_a_legacy_hand_bank_with_a_newer_purchase_is_refused(tmp_path, monkeypat
     monkeypatch.setattr(port, "REPO", tmp_path)
     monkeypatch.setattr(port, "STATE_ROOT", tmp_path / "state")
     responses = tmp_path / "tools" / "rustconv" / ".responses"
-    monkeypatch.setattr("rustconv.response_cache.RESPONSES_DIR", responses)
+    monkeypatch.setenv("RUSTCONV_RESPONSES_DIR", str(responses))
     state = {"stem": "m", "crate": "m-rust", "stages": [], "tus": ["m/f.c"]}
     (tmp_path / "state" / "m" / "hand").mkdir(parents=True)
     (tmp_path / "state" / "m" / "state.json").write_text(json.dumps(state))
@@ -3674,6 +3672,21 @@ def test_a_rederive_keeps_the_hand_block_and_names_a_knob_it_drops(capsys):
     assert "DROPS UNBLOCK," in err and "REAL_UNIONS" not in err
     port.upsert_profile_arm(new, arm, "alpha")
     assert "WARNING" not in capsys.readouterr().err
+
+
+def test_require_built_accepts_add_subdirectory_arguments(tmp_path):
+    # dll/win32 configures the declined combase as `add_subdirectory(combase EXCLUDE_FROM_ALL)`
+    # under VIBEOS_PORT_UNBUILT; a commented-out one (`#add_subdirectory(liccpa)`) still refuses.
+    (tmp_path / "CMakeLists.txt").write_text(
+        "#add_subdirectory(liccpa)\nif(X)\n    add_subdirectory(combase EXCLUDE_FROM_ALL)\nendif()\n"
+        "add_subdirectory(combasex)\n"
+    )
+    for d in ("combase", "liccpa", "comb"):
+        (tmp_path / d).mkdir()
+    port.require_built(tmp_path / "combase")
+    for d in ("liccpa", "comb"):
+        with pytest.raises(port.PortError):
+            port.require_built(tmp_path / d)
 
 
 def test_wine_debug_storage_takes_every_attribute_of_the_struct(tmp_path):

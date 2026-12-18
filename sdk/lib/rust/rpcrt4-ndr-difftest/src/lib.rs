@@ -113,3 +113,29 @@ pub mod rpcrt4 {
     }
     pub mod ndr_marshall;
 }
+
+/// The unmarshal bounds guard on a size that wraps the address space. With the old
+/// `Buffer.add(size) < Buffer` the wrapped end passed as in bounds in release builds;
+/// `size_fits` compares addresses, so it must refuse.
+#[cfg(test)]
+mod bounds {
+    use crate::rpcrt4::ndr_marshall::size_fits;
+
+    fn fits(buffer: usize, end: usize, size: u32) -> bool {
+        size_fits(buffer as *const u8, end as *const u8, size)
+    }
+
+    #[test]
+    fn a_size_that_wraps_the_address_space_is_rejected() {
+        // `top + 0x20` wraps to 0x10, below `end`: only an address compare catches it
+        assert!(!fits(usize::MAX - 15, usize::MAX - 1, 0x20));
+        assert!(!fits(0x1000, 0x1010, u32::MAX));
+    }
+
+    #[test]
+    fn sizes_up_to_the_end_pass_and_past_it_fail() {
+        assert!(fits(0x1000, 0x1010, 0x10));
+        assert!(fits(0x1000, 0x1010, 0));
+        assert!(!fits(0x1000, 0x1010, 0x11));
+    }
+}

@@ -184,30 +184,31 @@ pub unsafe fn HidUsb_ResetInterruptPipe(DeviceObject: PDEVICE_OBJECT) -> NTSTATU
     // allocate urb
     //
     Urb = ExAllocatePoolWithTag(NonPagedPool, size_of::<_URB_PIPE_REQUEST>() as _, HIDUSB_URB_TAG) as PURB;
-    if Urb.is_null() {
+    // SAFETY: local tagged storage, released after the last native use.
+    let Some(Urb) = kernel_safety::PoolBuffer::adopt(Urb, HIDUSB_URB_TAG, ExFreePoolWithTag) else {
         //
         // no memory
         //
         return STATUS_INSUFFICIENT_RESOURCES;
-    }
+    };
 
     //
     // init urb
     //
-    RtlZeroMemory(Urb as PVOID, size_of::<_URB_PIPE_REQUEST>() as _);
-    (*Urb).__bindgen_anon_1.UrbHeader.Function = URB_FUNCTION_SYNC_RESET_PIPE_AND_CLEAR_STALL as u16;
-    (*Urb).__bindgen_anon_1.UrbHeader.Length = size_of::<_URB_PIPE_REQUEST>() as u16;
-    (*Urb).__bindgen_anon_1.UrbPipeRequest.PipeHandle = (*PipeInformation).PipeHandle;
+    RtlZeroMemory(Urb.as_ptr() as PVOID, size_of::<_URB_PIPE_REQUEST>() as _);
+    (*Urb.as_ptr()).__bindgen_anon_1.UrbHeader.Function = URB_FUNCTION_SYNC_RESET_PIPE_AND_CLEAR_STALL as u16;
+    (*Urb.as_ptr()).__bindgen_anon_1.UrbHeader.Length = size_of::<_URB_PIPE_REQUEST>() as u16;
+    (*Urb.as_ptr()).__bindgen_anon_1.UrbPipeRequest.PipeHandle = (*PipeInformation).PipeHandle;
 
     //
     // dispatch request
     //
-    Status = Hid_DispatchUrb(DeviceObject, Urb);
+    Status = Hid_DispatchUrb(DeviceObject, Urb.as_ptr());
 
     //
     // free urb
     //
-    ExFreePoolWithTag(Urb as PVOID, HIDUSB_URB_TAG);
+    drop(Urb);
 
     //
     // done
@@ -232,12 +233,13 @@ pub unsafe fn HidUsb_AbortPipe(DeviceObject: PDEVICE_OBJECT) -> NTSTATUS { unsaf
     // allocate urb
     //
     Urb = ExAllocatePoolWithTag(NonPagedPool, size_of::<_URB_PIPE_REQUEST>() as _, HIDUSB_URB_TAG) as PURB;
-    if Urb.is_null() {
+    // SAFETY: local tagged storage, released after the last native use.
+    let Some(Urb) = kernel_safety::PoolBuffer::adopt(Urb, HIDUSB_URB_TAG, ExFreePoolWithTag) else {
         //
         // no memory
         //
         return STATUS_INSUFFICIENT_RESOURCES;
-    }
+    };
 
     //
     // get pipe information
@@ -249,20 +251,20 @@ pub unsafe fn HidUsb_AbortPipe(DeviceObject: PDEVICE_OBJECT) -> NTSTATUS { unsaf
     //
     // init urb
     //
-    RtlZeroMemory(Urb as PVOID, size_of::<_URB_PIPE_REQUEST>() as _);
-    (*Urb).__bindgen_anon_1.UrbHeader.Function = URB_FUNCTION_ABORT_PIPE as u16;
-    (*Urb).__bindgen_anon_1.UrbHeader.Length = size_of::<_URB_PIPE_REQUEST>() as u16;
-    (*Urb).__bindgen_anon_1.UrbPipeRequest.PipeHandle = (*PipeInformation).PipeHandle;
+    RtlZeroMemory(Urb.as_ptr() as PVOID, size_of::<_URB_PIPE_REQUEST>() as _);
+    (*Urb.as_ptr()).__bindgen_anon_1.UrbHeader.Function = URB_FUNCTION_ABORT_PIPE as u16;
+    (*Urb.as_ptr()).__bindgen_anon_1.UrbHeader.Length = size_of::<_URB_PIPE_REQUEST>() as u16;
+    (*Urb.as_ptr()).__bindgen_anon_1.UrbPipeRequest.PipeHandle = (*PipeInformation).PipeHandle;
 
     //
     // dispatch request
     //
-    Status = Hid_DispatchUrb(DeviceObject, Urb);
+    Status = Hid_DispatchUrb(DeviceObject, Urb.as_ptr());
 
     //
     // free urb
     //
-    ExFreePoolWithTag(Urb as PVOID, HIDUSB_URB_TAG);
+    drop(Urb);
 
     //
     // done

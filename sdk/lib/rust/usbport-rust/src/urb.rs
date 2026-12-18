@@ -1,3 +1,4 @@
+use ntkrnl_sys::token::{with_token, AtMostDispatch};
 use crate::types::*;
 use crate::glue::*;
 use ntkrnl_sys::globals::*;
@@ -75,21 +76,15 @@ pub unsafe extern "system" fn USBPORT_HandleGetCurrentFrame(
 
     let FdoExtension: PUSBPORT_DEVICE_EXTENSION;
     let Packet: PUSBPORT_REGISTRATION_PACKET;
-    let FrameNumber: ULONG;
-    let mut OldIrql: KIRQL = 0;
 
     FdoExtension = (*FdoDevice).DeviceExtension as PUSBPORT_DEVICE_EXTENSION;
     Packet = core::ptr::addr_of_mut!((*(*FdoExtension).MiniPortInterface).Packet);
 
-    KeAcquireSpinLock(
-        (core::ptr::addr_of_mut!((*FdoExtension).MiniportSpinLock) as *mut usize),
-        core::ptr::addr_of_mut!(OldIrql),
-    );
-    FrameNumber = ((*Packet).Get32BitFrameNumber.unwrap())((*FdoExtension).MiniPortExt);
-    KeReleaseSpinLock(
-        (core::ptr::addr_of_mut!((*FdoExtension).MiniportSpinLock) as *mut usize),
-        OldIrql,
-    );
+    let FrameNumber = with_token::<AtMostDispatch, _>(|mut run| {
+        run.with_spin_lock((&raw mut (*FdoExtension).MiniportSpinLock).cast(), || {
+            ((*Packet).Get32BitFrameNumber.unwrap())((*FdoExtension).MiniPortExt)
+        })
+    });
 
     (*Urb).__bindgen_anon_1.UrbGetCurrentFrameNumber.FrameNumber = FrameNumber;
 

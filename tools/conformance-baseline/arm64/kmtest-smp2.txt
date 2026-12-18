@@ -59,6 +59,7 @@ Example OK pass=31 fail=15 skip=0 exit=0
     assert Example.c:33
     assert Example.c:34
 FeatureConfig OK pass=2 fail=0 skip=0 exit=0
+FsRtlContexts OK pass=18 fail=0 skip=0 exit=0
 FsRtlDissect OK pass=288 fail=0 skip=0 exit=0
 FsRtlExpression OK pass=266 fail=0 skip=0 exit=0
 FsRtlLegal OK pass=2528 fail=0 skip=0 exit=0
@@ -86,7 +87,7 @@ IoEvent OK pass=82 fail=10 skip=0 exit=0
     assert IoEvent.c:82
 IoFilesystem OK pass=361 fail=0 skip=0 exit=0
 IoInterrupt OK pass=2 fail=0 skip=1 exit=0
-IoIrp OK pass=22 fail=0 skip=0 exit=0
+IoIrp OK pass=58 fail=0 skip=0 exit=0
 IoMdl OK pass=11 fail=0 skip=0 exit=0
 IoTimer OK pass=6 fail=0 skip=0 exit=0
 IoVolume OK pass=7 fail=0 skip=0 exit=0
@@ -183,7 +184,7 @@ ObTypes OK pass=0 fail=2 skip=2 exit=0
     assert ObTypes.cpp:80
     assert ObTypes.cpp:81
 PsJob OK pass=10 fail=0 skip=0 exit=0
-PsNotify OK pass=24 fail=0 skip=0 exit=0
+PsNotify OK pass=26 fail=0 skip=0 exit=0
 PsQuota OK pass=12 fail=0 skip=0 exit=0
 RtlAvlTreeKM OK pass=139 fail=0 skip=0 exit=0
 RtlExceptionKM OK pass=33 fail=0 skip=0 exit=0

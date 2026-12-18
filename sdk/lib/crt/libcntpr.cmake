@@ -18,15 +18,13 @@ list(APPEND LIBCNTPR_SOURCE
 # libcntpr_rust.a below). REMOVE_ITEM here — NOT commenting the family
 # cmakes — because CRT_*_SOURCE (user-mode msvcrt) embeds the same
 # ${LIBCNTPR_*_SOURCE} vars; the swap must touch libcntpr alone.
-# Files kept on disk (never-delete rule). Kept C (NOT removed):
-# wctype/winesup/mbstrlen/exp2f/_invoke_matherr/fltused (UNCOVERED) +
-# atol (_atoldbl). bsearch/lfind are now Rust (Wave SEARCH below).
-# mbstrlen/exp2f/_invoke_matherr are kernel-dead (no callers) and each
-# carries a wrinkle (NlsLeadByteInfo global / no powf / static-mut+struct)
-# so they stay C. wctype.c is only the dead wine_wctype_table data
-# (no funcs; unused by the linked iswctype). winesup.c stays C but its
-# _internal_handle_float is now dead (the Rust scanf engine does its own
-# f64 synth — see the Wave SCANF block below).
+# Files kept on disk (never-delete rule). winesup/mbstrlen/exp2f/
+# _invoke_matherr/fltused/atol/vprintf are Rust objects now (add_library below). bsearch/lfind are now Rust (Wave SEARCH below).
+# They are kernel-dead (no callers) and each carries a wrinkle (NlsLeadByteInfo
+# global / no powf / static-mut+struct) that keeps it out of cnt-rust's single
+# codegen unit, hence objects. (wctype.c, the wine_wctype_table data, is gone.)
+# winesup's _internal_handle_float is dead too (the Rust scanf engine does its
+# own f64 synth — see the Wave SCANF block below).
 # Wave WCS flips the kernel (_LIBCNT_) slice of wcs.c — the 8 pure wide
 # leaves (_wcsnset/_wcsrev/wcscoll/wcspbrk/wcs{cpy,ncpy,cat,ncat}_s) →
 # cabi/wcs.rs. The rest of wcs.c is #ifndef _LIBCNT_ (msvcrt-only:
@@ -583,6 +581,29 @@ add_asm_files(libcntpr_asm ${LIBCNTPR_ASM_SOURCE})
 # cnt_v*scanf in libcntpr_rust.a. (CRT/msvcrt keeps the full C scanf.c.)
 list(APPEND LIBCNTPR_SOURCE
     ${CMAKE_SOURCE_DIR}/sdk/lib/rust/cnt-rust/src/cabi/scanf_trampoline.c)
+
+# wctype.c (wine_wctype_table, 17,152 u16 of generated data): nothing the kernel links reads
+# it (iswctype is cnt-rust's), and its one shipped reader anywhere is kernel32, which has the
+# table in kernel32-rust (string/wine_wctype_table.rs, `tools/codegen wine-wctype`).
+list(REMOVE_ITEM LIBCNTPR_SOURCE string/wctype.c)
+
+# The rest of the plain-C members, as Rust objects (sdk/lib/rust/libcntpr-objects/README.md):
+# one object per C file, so each stays a lazily pulled archive member as the C was.
+foreach(_pair
+        string/atol.c:atol
+        math/exp2f.c:exp2f
+        misc/fltused.c:fltused
+        math/_invoke_matherr.c:invoke_matherr
+        mbstring/mbstrlen.c:mbstrlen
+        printf/vprintf.c:vprintf
+        string/winesup.c:winesup)
+    string(REPLACE ":" ";" _pair ${_pair})
+    list(GET _pair 0 _c)
+    list(GET _pair 1 _rs)
+    list(REMOVE_ITEM LIBCNTPR_SOURCE ${_c})
+    add_rust_object(_obj ${CMAKE_SOURCE_DIR}/sdk/lib/rust/libcntpr-objects/${_rs}.rs)
+    list(APPEND LIBCNTPR_SOURCE ${_obj})
+endforeach()
 
 add_library(libcntpr STATIC ${LIBCNTPR_SOURCE} ${libcntpr_asm})
 target_compile_definitions(libcntpr

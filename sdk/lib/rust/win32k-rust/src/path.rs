@@ -51,10 +51,7 @@ use core::cmp::min;
 unsafe fn ExAllocatePoolWithTag(pool: POOL_TYPE, n: usize, tag: u32) -> PVOID {
     ntkrnl_sys::ddk::ExAllocatePoolWithTag(pool, n as _, tag)
 }
-#[inline(always)]
-unsafe fn ExFreePoolWithTag(p: PVOID, tag: u32) {
-    ntkrnl_sys::ddk::ExFreePoolWithTag(p, tag)
-}
+use ntkrnl_sys::ddk::ExFreePoolWithTag;
 #[inline(always)]
 unsafe fn RtlZeroMemory(d: *mut c_void, n: usize) {
     ntkrnl_sys::rtl::RtlZeroMemory(d, n as _)
@@ -1850,10 +1847,11 @@ unsafe fn PATH_PathToRegion_impl(
         (((*pPath).numEntriesUsed / 2) as usize) * core::mem::size_of::<ULONG>(),
         TAG_PATH,
     ) as PULONG;
-    if counts.is_null() {
+    // SAFETY: local tagged storage, released after the last native use.
+    let Some(counts) = kernel_safety::PoolBuffer::adopt(counts, TAG_PATH, ExFreePoolWithTag) else {
         EngSetLastError(ERROR_NOT_ENOUGH_MEMORY);
         return 0;
-    }
+    };
 
     pos = 0;
     polygons = 0;
@@ -1863,25 +1861,25 @@ unsafe fn PATH_PathToRegion_impl(
             i += 1;
             continue;
         }
-        *counts.offset(polygons as isize) = (i - pos) as ULONG;
+        *counts.as_ptr().offset(polygons as isize) = (i - pos) as ULONG;
         polygons += 1;
         pos = i;
         i += 1;
     }
     if i > pos + 1 {
-        *counts.offset(polygons as isize) = (i - pos) as ULONG;
+        *counts.as_ptr().offset(polygons as isize) = (i - pos) as ULONG;
         polygons += 1;
     }
 
     Ret = REGION_SetPolyPolygonRgn(
         Rgn,
         (*pPath).pPoints,
-        counts,
+        counts.as_ptr(),
         polygons as _,
         Mode,
     );
 
-    ExFreePoolWithTag(counts as *mut core::ffi::c_void, TAG_PATH);
+    drop(counts);
 
     Ret
 }
@@ -2646,26 +2644,27 @@ unsafe fn PATH_WidenPathEx_impl(dc: *mut DC, pPath: PPATH) -> PPATH {
     }
 
     elp = ExAllocatePoolWithTag(PagedPool, size as usize, TAG_PATH) as LPEXTLOGPEN;
-    if elp.is_null() {
+    // SAFETY: local tagged storage, released after the last native use.
+    let Some(elp) = kernel_safety::PoolBuffer::adopt(elp, TAG_PATH, ExFreePoolWithTag) else {
         EngSetLastError(ERROR_OUTOFMEMORY);
         return core::ptr::null_mut();
-    }
+    };
 
-    GreGetObject((*pdcattr).hpen, size, elp as *mut core::ffi::c_void);
+    GreGetObject((*pdcattr).hpen, size, elp.as_ptr() as *mut core::ffi::c_void);
 
     obj_type = w32r_GDI_HANDLE_GET_TYPE((*pdcattr).hpen);
     if obj_type == GDI_OBJECT_TYPE_PEN {
-        penStyle = (*(elp as *mut LOGPEN)).lopnStyle;
+        penStyle = (*(elp.as_ptr() as *mut LOGPEN)).lopnStyle;
     } else if obj_type == GDI_OBJECT_TYPE_EXTPEN {
-        penStyle = (*elp).elpPenStyle;
+        penStyle = (*elp.as_ptr()).elpPenStyle;
     } else {
         EngSetLastError(ERROR_CAN_NOT_COMPLETE);
-        ExFreePoolWithTag(elp as *mut core::ffi::c_void, TAG_PATH);
+        drop(elp);
         return core::ptr::null_mut();
     }
 
-    penWidth = (*elp).elpWidth;
-    ExFreePoolWithTag(elp as *mut core::ffi::c_void, TAG_PATH);
+    penWidth = (*elp.as_ptr()).elpWidth;
+    drop(elp);
 
     if obj_type == GDI_OBJECT_TYPE_EXTPEN && (PS_TYPE_MASK & penStyle) == PS_COSMETIC {
         EngSetLastError(ERROR_CAN_NOT_COMPLETE);

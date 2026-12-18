@@ -8,7 +8,8 @@ pub type PEX_PUSH_LOCK = *mut usize;
 pub type PERESOURCE = *mut usize;
 pub type FAST_MUTEX = usize;
 pub type PFAST_MUTEX = *mut usize;
-pub type PKGUARDED_MUTEX = *mut usize;
+pub type KGUARDED_MUTEX = usize;
+pub type PKGUARDED_MUTEX = *mut KGUARDED_MUTEX;
 pub type PKSPIN_LOCK = *mut usize;
 
 pub const PUSH_SHARED: u8 = 1;
@@ -156,6 +157,10 @@ pub fn ExReleaseFastMutex(p: PFAST_MUTEX) {
     release(p, FAST);
     super::ke::set_level(PRIOR.load(Relaxed));
     IRQL.store(PRIOR.load(Relaxed), Relaxed);
+}
+pub fn KeInitializeGuardedMutex(p: PKGUARDED_MUTEX) {
+    assert!(!p.is_null());
+    start(GUARDED, p, 0, false, true);
 }
 pub fn KeAcquireGuardedMutex(p: PKGUARDED_MUTEX) {
     acquire(p, GUARDED);
