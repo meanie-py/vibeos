@@ -1575,6 +1575,7 @@ members = [
     "inseng-rust",
     "d3d10_1-rust",
     "mscms-rust",
+    "framedyn-rust",
     "shimgvw-rust",
 ]
 resolver = "2"
