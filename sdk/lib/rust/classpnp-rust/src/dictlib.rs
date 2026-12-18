@@ -1,3 +1,4 @@
+use ntkrnl_sys::token::{with_token, AtMostDispatch};
 use ntkrnl_sys::globals::*;
 use ntkrnl_sys::constants::*;
 use ntkrnl_sys::base::*;
@@ -56,33 +57,21 @@ pub unsafe extern "C" fn GetDictionaryEntry(
     Dictionary: PDICTIONARY,
     Key: ULONGLONG,
 ) -> PVOID {
-    let mut entry: PDICTIONARY_HEADER;
-    let mut data: PVOID;
-    let mut oldIrql: KIRQL = 0;
-
-    data = core::ptr::null_mut::<core::ffi::c_void>();
-    KeAcquireSpinLock(
-        (core::ptr::addr_of_mut!((*Dictionary).SpinLock)).cast(),
-        core::ptr::addr_of_mut!(oldIrql),
-    );
-    entry = ((*Dictionary).List).cast();
-    while !entry.is_null() {
-        if (*entry).Key == Key {
-            data = core::ptr::addr_of_mut!((*entry).Data).cast::<core::ffi::c_void>();
-            break;
-        } else {
-            entry = (*entry).Next;
-        }
-    }
-    KeReleaseSpinLock(
-        (core::ptr::addr_of_mut!((*Dictionary).SpinLock)).cast(),
-        oldIrql,
-    );
-    data
+    with_token::<AtMostDispatch, _>(|mut run| {
+        run.with_spin_lock((&raw mut (*Dictionary).SpinLock).cast(), || {
+            let mut entry: PDICTIONARY_HEADER = (*Dictionary).List.cast();
+            while !entry.is_null() {
+                if (*entry).Key == Key {
+                    return (&raw mut (*entry).Data).cast();
+                }
+                entry = (*entry).Next;
+            }
+            core::ptr::null_mut()
+        })
+    })
 }
-// AllocateDictionaryEntry — hand-translated (uses ReactOS PSEH TRY/LEAVE/FINALLY, which the
-// tree-sitter cataloger truncates on). Under DUMMY_PSEH the TRY block is linear; LEAVE → break,
-// FINALLY → fallthrough cleanup. Mirrors dictlib.c:77.
+
+// Check for a duplicate and link under the same lock. Free rejected allocations after release.
 #[no_mangle]
 pub unsafe extern "C" fn AllocateDictionaryEntry(
     Dictionary: PDICTIONARY,
@@ -91,56 +80,37 @@ pub unsafe extern "C" fn AllocateDictionaryEntry(
     Tag: ULONG,
     Entry: *mut PVOID,
 ) -> NTSTATUS {
-    let mut header: PDICTIONARY_HEADER;
-    let mut oldIrql: KIRQL = 0;
-    let mut entry: *mut PDICTIONARY_HEADER;
-    let mut status: NTSTATUS = STATUS_SUCCESS;
-
     *Entry = core::ptr::null_mut();
 
-    header = ExAllocatePoolWithTag(
-        NonPagedPoolNx,
-        (Size as usize + core::mem::size_of::<DICTIONARY_HEADER>()) as _,
-        Tag,
-    ) as PDICTIONARY_HEADER;
+    // The inline payload and header must fit in one allocation even on i386.
+    let Some(bytes) = core::mem::size_of::<DICTIONARY_HEADER>().checked_add(Size as usize) else {
+        return STATUS_INSUFFICIENT_RESOURCES;
+    };
+    let mut header = ExAllocatePoolWithTag(NonPagedPoolNx, bytes as _, Tag) as PDICTIONARY_HEADER;
     if header.is_null() {
         return STATUS_INSUFFICIENT_RESOURCES;
     }
 
-    core::ptr::write_bytes(
-        header as *mut u8,
-        0,
-        core::mem::size_of::<DICTIONARY_HEADER>() + Size as usize,
-    );
+    core::ptr::write_bytes(header.cast::<u8>(), 0, bytes);
     (*header).Key = Key;
 
-    KeAcquireSpinLock(
-        core::ptr::addr_of_mut!((*Dictionary).SpinLock).cast(),
-        core::ptr::addr_of_mut!(oldIrql),
-    );
-
-    // TRY { ... LEAVE ... }
-    'try_block: {
-        entry = core::ptr::addr_of_mut!((*Dictionary).List) as *mut PDICTIONARY_HEADER;
-        while !(*entry).is_null() {
-            if (**entry).Key == Key {
-                // Dictionary must have unique keys.
-                status = STATUS_OBJECT_NAME_COLLISION;
-                break 'try_block;
-            } else if (**entry).Key < Key {
-                break;
-            } else {
-                entry = core::ptr::addr_of_mut!((**entry).Next) as *mut PDICTIONARY_HEADER;
+    let status = with_token::<AtMostDispatch, _>(|mut run| {
+        run.with_spin_lock((&raw mut (*Dictionary).SpinLock).cast(), || {
+            let mut entry = (&raw mut (*Dictionary).List).cast::<PDICTIONARY_HEADER>();
+            while !(*entry).is_null() {
+                if (**entry).Key == Key {
+                    return STATUS_OBJECT_NAME_COLLISION;
+                }
+                if (**entry).Key < Key {
+                    break;
+                }
+                entry = &raw mut (**entry).Next;
             }
-        }
-        (*header).Next = *entry;
-        *entry = header;
-    }
-    // FINALLY
-    KeReleaseSpinLock(
-        core::ptr::addr_of_mut!((*Dictionary).SpinLock).cast(),
-        oldIrql,
-    );
+            (*header).Next = *entry;
+            *entry = header;
+            STATUS_SUCCESS
+        })
+    });
     if status < 0 {
         FREE_POOL!(header);
     } else {
@@ -151,34 +121,24 @@ pub unsafe extern "C" fn AllocateDictionaryEntry(
 
 #[no_mangle]
 pub unsafe extern "C" fn FreeDictionaryEntry(Dictionary: *mut DICTIONARY, Entry: *mut core::ffi::c_void) {
-    let mut header: *mut DICTIONARY_HEADER = core::ptr::null_mut();
-    let mut entry: *mut *mut DICTIONARY_HEADER = core::ptr::null_mut();
-    let mut oldIrql: KIRQL = 0;
-    let mut found: u8 = 0;
-
-    found = 0u8;
-    // CONTAINING_RECORD macro expansion
-    header = (Entry as usize)
-        .wrapping_sub(core::mem::offset_of!(DICTIONARY_HEADER, Data))
-        as *mut DICTIONARY_HEADER;
-
-    KeAcquireSpinLock((core::ptr::addr_of_mut!((*Dictionary).SpinLock)).cast(), core::ptr::addr_of_mut!(oldIrql));
-
-    entry = core::ptr::addr_of_mut!((*Dictionary).List) as *mut *mut DICTIONARY_HEADER;
-    while !(*entry).is_null() {
-        if *entry == header {
-            *entry = (*header).Next;
-            found = 1u8;
-            break;
-        } else {
-            entry = core::ptr::addr_of_mut!((**entry).Next) as *mut *mut DICTIONARY_HEADER;
-        }
-    }
-
-    KeReleaseSpinLock((core::ptr::addr_of_mut!((*Dictionary).SpinLock)).cast(), oldIrql);
+    let header = Entry.wrapping_byte_sub(core::mem::offset_of!(DICTIONARY_HEADER, Data))
+        .cast::<DICTIONARY_HEADER>();
+    let found = with_token::<AtMostDispatch, _>(|mut run| {
+        run.with_spin_lock((&raw mut (*Dictionary).SpinLock).cast(), || {
+            let mut entry = (&raw mut (*Dictionary).List).cast::<PDICTIONARY_HEADER>();
+            while !(*entry).is_null() {
+                if *entry == header {
+                    *entry = (*header).Next;
+                    return true;
+                }
+                entry = &raw mut (**entry).Next;
+            }
+            false
+        })
+    });
 
     // NT_ASSERT(found)
-    if found == 0 {
+    if !found {
         {
             DbgPrint(
                 (b"Assertion failed at %s(%d): %s\n\0".as_ptr() as *const u8).cast(),
@@ -191,7 +151,7 @@ pub unsafe extern "C" fn FreeDictionaryEntry(Dictionary: *mut DICTIONARY, Entry:
         #[cfg(target_arch = "aarch64")] core::arch::asm!("brk #0");
     }
 
-    if found != 0 {
+    if found {
         if !header.is_null() {
             ExFreePool(header as *mut core::ffi::c_void);
         }
