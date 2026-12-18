@@ -629,18 +629,23 @@ keeps a VAD insertion position valid or holds a physical page reference.
    before searching. Check a selected base without rounding it into another
    gap. Automatic placement uses the lower of the search ceiling and
    `MM_HIGHEST_VAD_ADDRESS`. Fixed callers already measure size from the
-   aligned base. They can reserve the shared user page at 0x7ffe0000 on
-   i386, above the search ceiling but below `MM_HIGHEST_USER_ADDRESS`.
+   aligned base. The i386 layout places shared user data at 0x7ffe0000,
+   above the search ceiling but below `MM_HIGHEST_USER_ADDRESS`. This is
+   a host boundary test. The explicit shared-page VAD call in `procsup`
+   currently runs only on amd64 and ARM64.
    The same checked endpoints supply the conflict lookup, inserted VPNs,
    secured byte bounds and returned address. Kani compares the production
    code at both widths with a wider arithmetic oracle. This does not prove
    the AVL search or the caller's original size calculation.
-2. Bind a VAD search result to one process and one uninterrupted hold of
-   its address creation lock. Recheck `VmDeleted` after acquisition. The
-   insertion parent becomes invalid at unlock. Consume it once under the
-   same process's exclusive working set lock, in the order used by
-   `MiInsertVadEx`. Test compile failures for escaping a parent, mixing
-   processes and inserting through a shared view.
+2. `vad_access::with_live` takes the address creation mutex and checks
+   `VmDeleted` before issuing a thread-local `Address`. An invariant lifetime
+   ties its `Position` to this acquisition. Insertion consumes both values
+   and publishes under the same process's exclusive working set lock.
+   Release that inner lock before updating process accounting. The outer
+   scope releases the mutex even on deletion, a failed lookup or an abandoned
+   insertion. Misuse builds reject escape, cross-process use, thread transfer
+   and reuse. Kani checks the four outcomes with a synchronous model. This
+   depends on native tree exclusion and normal return through the scope.
 3. Pair each working set acquisition with the corresponding native release
    in `ntkrnl-sys/src/inline/mm.rs`. Preserve the guarded region and
    thread ownership flags. Treat fault handling and the already-guarded

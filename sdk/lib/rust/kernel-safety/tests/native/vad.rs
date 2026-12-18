@@ -101,3 +101,79 @@ fn shared_data_is_a_fixed_mapping_above_the_i386_search_limit() {
     assert!(page.selected(0x7ffe0000, 0x7ffdffff).is_none());
     assert!(page.fixed(0x7ffe0000, 0x7ffeffff).is_some());
 }
+
+#[cfg(any(test, kani))]
+mod ownership {
+    use super::super::vad_access::{with_live, Backend};
+    use core::cell::Cell;
+    struct Model<'a> {
+        stage: &'a Cell<u8>,
+        live: bool,
+        found: bool,
+    }
+
+    // SAFETY: a synchronous single-thread model, with no native storage.
+    unsafe impl Backend for Model<'_> {
+        type Cursor = u8;
+        type Error = ();
+        type Output = u8;
+        unsafe fn enter_and_check(&self) -> bool {
+            assert_eq!(self.stage.replace(1), 0);
+            self.live
+        }
+        unsafe fn leave(&self) {
+            let before = self.stage.get();
+            assert!(before == 1 || before == 2);
+            self.stage.set(before + 2);
+        }
+        unsafe fn search(&self) -> Result<u8, ()> {
+            assert_eq!(self.stage.get(), 1);
+            assert!(self.live);
+            self.found.then_some(42).ok_or(())
+        }
+        unsafe fn publish(&self, cursor: u8) -> u8 {
+            assert_eq!(cursor, 42);
+            assert_eq!(self.stage.replace(2), 1);
+            7
+        }
+    }
+
+    fn run(live: bool, found: bool, insert: bool) {
+        let stage = Cell::new(0);
+        let model = Model {
+            stage: &stage,
+            live,
+            found,
+        };
+        // SAFETY: the local model is never touched outside this scope.
+        let result = unsafe {
+            with_live(model, |address| {
+                let cursor = address.search()?;
+                if insert {
+                    Ok(address.insert(cursor))
+                } else {
+                    Err(())
+                }
+            })
+        };
+        assert_eq!(stage.get(), if live && found && insert { 4 } else { 3 });
+        assert_eq!(
+            result,
+            live.then_some(if found && insert { Ok(7) } else { Err(()) })
+        );
+    }
+
+    #[test]
+    fn delete_miss_abandon_insert() {
+        run(false, true, true);
+        run(true, false, true);
+        run(true, true, false);
+        run(true, true, true);
+    }
+
+    #[cfg(kani)]
+    #[kani::proof]
+    fn vad_lifetime_balance() {
+        run(kani::any(), kani::any(), kani::any());
+    }
+}

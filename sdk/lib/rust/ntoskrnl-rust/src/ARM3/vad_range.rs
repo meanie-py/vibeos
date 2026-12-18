@@ -27,6 +27,10 @@ impl Layout {
         })
     }
 
+    pub(crate) fn alignment(self) -> Word {
+        self.align
+    }
+
     pub(crate) fn bytes(self) -> Word {
         self.bytes
     }

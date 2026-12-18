@@ -9,7 +9,7 @@ use ntkrnl_sys::ddk::{
     PsGetCurrentThread,
     _KGUARDED_MUTEX, PKGUARDED_MUTEX,
     MM_AVL_TABLE, PMM_AVL_TABLE, PMMADDRESS_NODE, PMMVAD, PMMVAD_LONG,
-    PETHREAD, PSECTION, KPROCESSOR_MODE,
+    PSECTION, KPROCESSOR_MODE,
     MiCheckForConflictingNode as ddk_MiCheckForConflictingNode,
     MiCheckSecuredVad as ddk_MiCheckSecuredVad,
     MiFindEmptyAddressRangeDownBasedTree as ddk_MiFindEmptyAddressRangeDownBasedTree,
@@ -168,6 +168,113 @@ type VadWord = ULONG_PTR;
 #[path = "vad_range.rs"]
 mod vad_range;
 
+#[path = "vad_access.rs"]
+mod vad_access;
+
+struct NativeVad {
+    process: ntkrnl_sys::ddk::PEPROCESS,
+    vad: PMMVAD,
+    base: *mut ULONG_PTR,
+    layout: vad_range::Layout,
+    highest: ULONG_PTR,
+    top_down: bool,
+}
+
+struct VadCursor {
+    range: vad_range::VadRange,
+    parent: PMMADDRESS_NODE,
+    result: TABLE_SEARCH_RESULT,
+}
+
+// SAFETY: MiInsertVadEx binds the current process and a fresh VAD for the
+// duration of the call. AddressCreationLock excludes insertions and removal.
+// The native search routines inspect that process's tree without callbacks.
+unsafe impl vad_access::Backend for NativeVad {
+    type Cursor = VadCursor;
+    type Error = NTSTATUS;
+    type Output = ULONG_PTR;
+
+    unsafe fn enter_and_check(&self) -> bool {
+        KeAcquireGuardedMutex((&raw mut (*self.process).AddressCreationLock).cast());
+        (*self.process).__bindgen_anon_2.__bindgen_anon_1.VmDeleted() == 0
+    }
+
+    unsafe fn leave(&self) {
+        KeReleaseGuardedMutex((&raw mut (*self.process).AddressCreationLock).cast());
+    }
+
+    unsafe fn search(&self) -> Result<VadCursor, NTSTATUS> {
+        let tree = &raw mut (*self.process).VadRoot;
+        let mut parent = core::ptr::null_mut();
+        let requested = *self.base;
+        let (range, result) = if requested == 0 {
+            let limit = self.highest.min(MM_HIGHEST_VAD_ADDRESS);
+            if !self.layout.fits(limit) {
+                return Err(STATUS_NO_MEMORY);
+            }
+            let mut start = 0;
+            let bytes = self.layout.bytes();
+            let alignment = self.layout.alignment();
+            let result = if self.top_down
+                || (*self.process).__bindgen_anon_2.__bindgen_anon_1.VmTopDown() != 0
+            {
+                MiFindEmptyAddressRangeDownTree(
+                    bytes, limit, alignment, tree, &mut start, &mut parent,
+                )
+            } else {
+                MiFindEmptyAddressRangeInTree(bytes, alignment, tree, &mut parent, &mut start)
+            };
+            if result == TableFoundNode {
+                return Err(STATUS_NO_MEMORY);
+            }
+            let range = self.layout.selected(start, limit).ok_or(STATUS_NO_MEMORY)?;
+            (range, result)
+        } else {
+            let range = self.layout.fixed(requested, MM_HIGHEST_USER_ADDRESS)
+                .ok_or(STATUS_CONFLICTING_ADDRESSES)?;
+            let (first, last) = range.vpns();
+            let result = MiCheckForConflictingNode(first, last, tree, &mut parent);
+            if result == TableFoundNode {
+                return Err(STATUS_CONFLICTING_ADDRESSES);
+            }
+            (range, result)
+        };
+        Ok(VadCursor { range, parent, result })
+    }
+
+    unsafe fn publish(&self, cursor: VadCursor) -> ULONG_PTR {
+        let VadCursor { range, parent, result } = cursor;
+        let vad = self.vad;
+        let process = self.process;
+        let view_size = self.layout.bytes();
+        let (first, last) = range.vpns();
+        (*vad).StartingVpn = first as _;
+        (*vad).EndingVpn = last as _;
+        if ((*vad).u.VadFlags.PrivateMemory() != 0 && (*vad).u.VadFlags.MemCommit() != 0)
+            || ((*vad).u.VadFlags.PrivateMemory() == 0
+                && ((*vad).u.VadFlags.Protection() as ULONG & PAGE_WRITECOPY) != 0)
+        {
+            (*vad).u.VadFlags.set_CommitCharge((view_size / PAGE_SIZE) as _);
+        }
+        if (*vad).u2.VadFlags2.OneSecured() != 0 {
+            (*(vad as PMMVAD_LONG)).u3.Secured.StartVpn = range.first() as _;
+            (*(vad as PMMVAD_LONG)).u3.Secured.EndVpn = range.last() as _;
+        }
+
+        let thread = PsGetCurrentThread();
+        MiLockProcessWorkingSetUnsafe(process, thread);
+        (*process).VadRoot.NodeHint = vad.cast();
+        MiInsertNode(&raw mut (*process).VadRoot, vad.cast(), parent, result);
+        MiUnlockProcessWorkingSetUnsafe(process, thread);
+
+        (*process).VirtualSize += view_size as ntkrnl_sys::ddk::SIZE_T;
+        if (*process).VirtualSize > (*process).PeakVirtualSize {
+            (*process).PeakVirtualSize = (*process).VirtualSize;
+        }
+        range.first()
+    }
+}
+
 #[no_mangle]
 pub unsafe extern "system" fn MiInsertVadEx(
     Vad: PMMVAD,
@@ -179,116 +286,31 @@ pub unsafe extern "system" fn MiInsertVadEx(
 ) -> NTSTATUS {
     let Vad = opaque_ptr(Vad);
     let BaseAddress = opaque_ptr(BaseAddress);
-    let range;
-    let current_process: PEPROCESS;
-    let current_thread: PETHREAD;
-    let mut result: TABLE_SEARCH_RESULT;
-    let mut parent: PMMADDRESS_NODE = core::ptr::null_mut();
     let Some(layout) = vad_range::Layout::new(ViewSize, Alignment) else {
         return STATUS_INVALID_PARAMETER;
     };
-    let view_size = layout.bytes();
-
-    current_process = PsGetCurrentProcess();
-
-    KeAcquireGuardedMutex(core::ptr::addr_of_mut!((*(current_process as *mut ntkrnl_sys::ddk::_EPROCESS)).AddressCreationLock).cast::<KGUARDED_MUTEX>());
-    if (*(current_process as *mut ntkrnl_sys::ddk::_EPROCESS)).__bindgen_anon_2.__bindgen_anon_1.VmDeleted() != 0 {
-        KeReleaseGuardedMutex(core::ptr::addr_of_mut!((*(current_process as *mut ntkrnl_sys::ddk::_EPROCESS)).AddressCreationLock).cast::<KGUARDED_MUTEX>());
-        return STATUS_PROCESS_IS_TERMINATING;
-    }
-
-    let requested = *BaseAddress;
-    if requested == 0 {
-        let mut starting_address = 0;
-        let mut highest_address = HighestAddress;
-        if highest_address > MM_HIGHEST_VAD_ADDRESS as ULONG_PTR {
-            highest_address = MM_HIGHEST_VAD_ADDRESS as ULONG_PTR;
-        }
-
-        if !layout.fits(highest_address) {
-            KeReleaseGuardedMutex(core::ptr::addr_of_mut!((*(current_process as *mut ntkrnl_sys::ddk::_EPROCESS)).AddressCreationLock).cast::<KGUARDED_MUTEX>());
-            return STATUS_NO_MEMORY;
-        }
-
-        if ((AllocationType & MEM_TOP_DOWN as ULONG) != 0) || ((*(current_process as *mut ntkrnl_sys::ddk::_EPROCESS)).__bindgen_anon_2.__bindgen_anon_1.VmTopDown() != 0) {
-            result = MiFindEmptyAddressRangeDownTree(
-                view_size,
-                highest_address,
-                Alignment,
-                &mut (*(current_process as *mut ntkrnl_sys::ddk::_EPROCESS)).VadRoot,
-                &mut starting_address,
-                &mut parent,
-            );
-        } else {
-            result = MiFindEmptyAddressRangeInTree(
-                view_size,
-                Alignment,
-                &mut (*(current_process as *mut ntkrnl_sys::ddk::_EPROCESS)).VadRoot,
-                &mut parent,
-                &mut starting_address,
-            );
-        }
-
-        let Some(found) = layout.selected(starting_address, highest_address) else {
-            KeReleaseGuardedMutex(core::ptr::addr_of_mut!((*(current_process as *mut ntkrnl_sys::ddk::_EPROCESS)).AddressCreationLock).cast::<KGUARDED_MUTEX>());
-            return STATUS_NO_MEMORY;
-        };
-        if result == TableFoundNode {
-            KeReleaseGuardedMutex(core::ptr::addr_of_mut!((*(current_process as *mut ntkrnl_sys::ddk::_EPROCESS)).AddressCreationLock).cast::<KGUARDED_MUTEX>());
-            return STATUS_NO_MEMORY;
-        }
-        range = found;
-    } else {
-        let Some(fixed) = layout.fixed(requested, MM_HIGHEST_USER_ADDRESS) else {
-            KeReleaseGuardedMutex(core::ptr::addr_of_mut!((*(current_process as *mut ntkrnl_sys::ddk::_EPROCESS)).AddressCreationLock).cast::<KGUARDED_MUTEX>());
-            return STATUS_CONFLICTING_ADDRESSES;
-        };
-        range = fixed;
-        let (first, last) = range.vpns();
-        result = MiCheckForConflictingNode(
-            first,
-            last,
-            &mut (*(current_process as *mut ntkrnl_sys::ddk::_EPROCESS)).VadRoot,
-            &mut parent,
-        );
-        if result == TableFoundNode {
-            KeReleaseGuardedMutex(core::ptr::addr_of_mut!((*(current_process as *mut ntkrnl_sys::ddk::_EPROCESS)).AddressCreationLock).cast::<KGUARDED_MUTEX>());
-            return STATUS_CONFLICTING_ADDRESSES;
+    let request = NativeVad {
+        process: PsGetCurrentProcess().cast(),
+        vad: Vad,
+        base: BaseAddress,
+        layout,
+        highest: HighestAddress,
+        top_down: AllocationType & MEM_TOP_DOWN as ULONG != 0,
+    };
+    // SAFETY: the MM caller provides a private VAD and a live kernel output
+    // slot. Stay attached to this process throughout the non-raising search.
+    let placement = vad_access::with_live(request, |space| {
+        let position = space.search()?;
+        Ok(space.insert(position))
+    });
+    match placement {
+        None => STATUS_PROCESS_IS_TERMINATING,
+        Some(Err(status)) => status,
+        Some(Ok(address)) => {
+            core::ptr::write_volatile(BaseAddress, address);
+            STATUS_SUCCESS
         }
     }
-
-    let (first, last) = range.vpns();
-    (*Vad).StartingVpn = first as _;
-    (*Vad).EndingVpn = last as _;
-
-    if ((*Vad).u.VadFlags.PrivateMemory() != 0 && (*Vad).u.VadFlags.MemCommit() != 0) ||
-        ((*Vad).u.VadFlags.PrivateMemory() == 0 && ((*Vad).u.VadFlags.Protection() as ULONG & PAGE_WRITECOPY) != 0)
-    {
-        (*Vad).u.VadFlags.set_CommitCharge((view_size / PAGE_SIZE) as _);
-    }
-
-    if (*Vad).u2.VadFlags2.OneSecured() != 0 {
-        (*(Vad as PMMVAD_LONG)).u3.Secured.StartVpn = range.first() as _;
-        (*(Vad as PMMVAD_LONG)).u3.Secured.EndVpn = range.last() as _;
-    }
-
-    current_thread = PsGetCurrentThread();
-    MiLockProcessWorkingSetUnsafe(current_process as ntkrnl_sys::ddk::PEPROCESS, current_thread as ntkrnl_sys::ddk::PETHREAD);
-
-    (*(current_process as *mut ntkrnl_sys::ddk::_EPROCESS)).VadRoot.NodeHint = Vad as PVOID;
-    MiInsertNode(&mut (*(current_process as *mut ntkrnl_sys::ddk::_EPROCESS)).VadRoot, Vad as PMMADDRESS_NODE, parent, result);
-
-    MiUnlockProcessWorkingSetUnsafe(current_process as ntkrnl_sys::ddk::PEPROCESS, current_thread as ntkrnl_sys::ddk::PETHREAD);
-
-    (*(current_process as *mut ntkrnl_sys::ddk::_EPROCESS)).VirtualSize += view_size as ntkrnl_sys::ddk::SIZE_T;
-    if (*(current_process as *mut ntkrnl_sys::ddk::_EPROCESS)).VirtualSize > (*(current_process as *mut ntkrnl_sys::ddk::_EPROCESS)).PeakVirtualSize {
-        (*(current_process as *mut ntkrnl_sys::ddk::_EPROCESS)).PeakVirtualSize = (*(current_process as *mut ntkrnl_sys::ddk::_EPROCESS)).VirtualSize;
-    }
-
-    KeReleaseGuardedMutex(core::ptr::addr_of_mut!((*(current_process as *mut ntkrnl_sys::ddk::_EPROCESS)).AddressCreationLock).cast::<KGUARDED_MUTEX>());
-
-    core::ptr::write_volatile(BaseAddress, range.first());
-    return STATUS_SUCCESS;
 }
 
 #[no_mangle]
