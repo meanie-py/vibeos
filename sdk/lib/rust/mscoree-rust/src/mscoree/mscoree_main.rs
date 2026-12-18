@@ -1045,14 +1045,14 @@ unsafe extern "C" fn get_support_msi(mono_path: LPCWSTR, msi_path: LPWSTR) -> BO
     0x0069, 0x006E, 0x0065, 0x006D, 0x006F, 0x006E, 0x006F, 0x002D, 0x0073, 0x0075,
     0x0070, 0x0070, 0x006F, 0x0072, 0x0074, 0x002E, 0x006D, 0x0073, 0x0069, 0x0000,
 ];
-    let mut pMsiOpenPackageW: unsafe extern "C" fn(LPCWSTR, *mut ULONG) -> UINT;
-    let mut pMsiGetProductPropertyA: unsafe extern "C" fn(
+    let mut pMsiOpenPackageW: unsafe extern "system" fn(LPCWSTR, *mut ULONG) -> UINT;
+    let mut pMsiGetProductPropertyA: unsafe extern "system" fn(
         ULONG,
         LPCSTR,
         LPSTR,
         LPDWORD,
     ) -> UINT;
-    let mut pMsiCloseHandle: unsafe extern "C" fn(ULONG) -> UINT;
+    let mut pMsiCloseHandle: unsafe extern "system" fn(ULONG) -> UINT;
     let mut hmsi: HMODULE = core::ptr::null_mut();
     let mut versionstringbuf: [::core::ffi::c_char; 15] =
         [0; 15];
@@ -1068,7 +1068,7 @@ unsafe extern "C" fn get_support_msi(mono_path: LPCWSTR, msi_path: LPWSTR) -> BO
 
     pMsiOpenPackageW = core::mem::transmute::<
         FARPROC,
-        unsafe extern "C" fn(LPCWSTR, *mut ULONG) -> UINT,
+        unsafe extern "system" fn(LPCWSTR, *mut ULONG) -> UINT,
     >(GetProcAddress(
         hmsi as HINSTANCE,
         b"MsiOpenPackageW\0" as *const u8 as LPCSTR,
@@ -1081,7 +1081,7 @@ unsafe extern "C" fn get_support_msi(mono_path: LPCWSTR, msi_path: LPWSTR) -> BO
 
         pMsiGetProductPropertyA = core::mem::transmute::<
             FARPROC,
-            unsafe extern "C" fn(
+            unsafe extern "system" fn(
                 ULONG,
                 LPCSTR,
                 LPSTR,
@@ -1099,7 +1099,7 @@ unsafe extern "C" fn get_support_msi(mono_path: LPCWSTR, msi_path: LPWSTR) -> BO
             &raw mut buffer_size,
         );
 
-        pMsiCloseHandle = core::mem::transmute::<FARPROC, unsafe extern "C" fn(ULONG) -> UINT>(
+        pMsiCloseHandle = core::mem::transmute::<FARPROC, unsafe extern "system" fn(ULONG) -> UINT>(
             GetProcAddress(hmsi as HINSTANCE, b"MsiCloseHandle\0" as *const u8 as LPCSTR),
         );
 

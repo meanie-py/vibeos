@@ -101,12 +101,12 @@ pub static mut is_mono_started: BOOL = 0;
 static mut is_mono_shutdown: BOOL = 0;
 
 #[no_mangle]
-pub static mut mono_assembly_get_image: Option<
+pub static mut mono_assembly_get_image: Option< // nolint: procaddr-cdecl (Mono's embedding API is CDECL: metahost.c)
     unsafe extern "C" fn(*mut MonoAssembly) -> *mut MonoImage,
 > = None;
 
 #[no_mangle]
-pub static mut mono_assembly_load_from: Option<
+pub static mut mono_assembly_load_from: Option< // nolint: procaddr-cdecl (Mono's embedding API is CDECL: metahost.c)
     unsafe extern "C" fn(
         *mut MonoImage,
         *const ::core::ffi::c_char,
@@ -115,36 +115,36 @@ pub static mut mono_assembly_load_from: Option<
 > = None;
 
 #[no_mangle]
-pub static mut mono_assembly_name_get_name: Option<
+pub static mut mono_assembly_name_get_name: Option< // nolint: procaddr-cdecl (Mono's embedding API is CDECL: metahost.c)
     unsafe extern "C" fn(*mut MonoAssemblyName) -> *const ::core::ffi::c_char,
 > = None;
 
 #[no_mangle]
-pub static mut mono_assembly_name_get_culture: Option<
+pub static mut mono_assembly_name_get_culture: Option< // nolint: procaddr-cdecl (Mono's embedding API is CDECL: metahost.c)
     unsafe extern "C" fn(*mut MonoAssemblyName) -> *const ::core::ffi::c_char,
 > = None;
 
 #[no_mangle]
-pub static mut mono_assembly_name_get_version: Option<
+pub static mut mono_assembly_name_get_version: Option< // nolint: procaddr-cdecl (Mono's embedding API is CDECL: metahost.c)
     unsafe extern "C" fn(*mut MonoAssemblyName, *mut WORD, *mut WORD, *mut WORD) -> WORD,
 > = None;
 
 #[no_mangle]
-pub static mut mono_assembly_open: Option<
+pub static mut mono_assembly_open: Option< // nolint: procaddr-cdecl (Mono's embedding API is CDECL: metahost.c)
     unsafe extern "C" fn(*const ::core::ffi::c_char, *mut MonoImageOpenStatus) -> *mut MonoAssembly,
 > = None;
 
 #[no_mangle]
-pub static mut mono_callspec_set_assembly: Option<unsafe extern "C" fn(*mut MonoAssembly) -> ()> =
+pub static mut mono_callspec_set_assembly: Option<unsafe extern "C" fn(*mut MonoAssembly) -> ()> = // nolint: procaddr-cdecl (Mono's embedding API is CDECL: metahost.c)
     None;
 
 #[no_mangle]
-pub static mut mono_class_from_mono_type: Option<
+pub static mut mono_class_from_mono_type: Option< // nolint: procaddr-cdecl (Mono's embedding API is CDECL: metahost.c)
     unsafe extern "C" fn(*mut MonoType) -> *mut MonoClass,
 > = None;
 
 #[no_mangle]
-pub static mut mono_class_from_name: Option<
+pub static mut mono_class_from_name: Option< // nolint: procaddr-cdecl (Mono's embedding API is CDECL: metahost.c)
     unsafe extern "C" fn(
         *mut MonoImage,
         *const ::core::ffi::c_char,
@@ -153,7 +153,7 @@ pub static mut mono_class_from_name: Option<
 > = None;
 
 #[no_mangle]
-pub static mut mono_class_get_method_from_name: Option<
+pub static mut mono_class_get_method_from_name: Option< // nolint: procaddr-cdecl (Mono's embedding API is CDECL: metahost.c)
     unsafe extern "C" fn(
         *mut MonoClass,
         *const ::core::ffi::c_char,
@@ -161,21 +161,21 @@ pub static mut mono_class_get_method_from_name: Option<
     ) -> *mut MonoMethod,
 > = None;
 
-static mut mono_config_parse: Option<unsafe extern "C" fn(*const ::core::ffi::c_char) -> ()> = None;
+static mut mono_config_parse: Option<unsafe extern "C" fn(*const ::core::ffi::c_char) -> ()> = None; // nolint: procaddr-cdecl (Mono's embedding API is CDECL: metahost.c)
 
 #[no_mangle]
-pub static mut mono_domain_get: Option<unsafe extern "C" fn() -> *mut MonoDomain> = None;
+pub static mut mono_domain_get: Option<unsafe extern "C" fn() -> *mut MonoDomain> = None; // nolint: procaddr-cdecl (Mono's embedding API is CDECL: metahost.c)
 
 #[no_mangle]
-pub static mut mono_domain_get_by_id: Option<
+pub static mut mono_domain_get_by_id: Option< // nolint: procaddr-cdecl (Mono's embedding API is CDECL: metahost.c)
     unsafe extern "C" fn(::core::ffi::c_int) -> *mut MonoDomain,
 > = None;
 
 #[no_mangle]
-pub static mut mono_domain_set: Option<unsafe extern "C" fn(*mut MonoDomain, BOOL) -> BOOL> = None;
+pub static mut mono_domain_set: Option<unsafe extern "C" fn(*mut MonoDomain, BOOL) -> BOOL> = None; // nolint: procaddr-cdecl (Mono's embedding API is CDECL: metahost.c)
 
 #[no_mangle]
-pub static mut mono_domain_set_config: Option<
+pub static mut mono_domain_set_config: Option< // nolint: procaddr-cdecl (Mono's embedding API is CDECL: metahost.c)
     unsafe extern "C" fn(
         *mut MonoDomain,
         *const ::core::ffi::c_char,
@@ -183,17 +183,17 @@ pub static mut mono_domain_set_config: Option<
     ) -> (),
 > = None;
 
-static mut mono_free: Option<unsafe extern "C" fn(*mut ::core::ffi::c_void) -> ()> = None;
+static mut mono_free: Option<unsafe extern "C" fn(*mut ::core::ffi::c_void) -> ()> = None; // nolint: procaddr-cdecl (Mono's embedding API is CDECL: metahost.c)
 
 #[no_mangle]
-pub static mut mono_get_corlib: Option<unsafe extern "C" fn() -> *mut MonoImage> = None;
+pub static mut mono_get_corlib: Option<unsafe extern "C" fn() -> *mut MonoImage> = None; // nolint: procaddr-cdecl (Mono's embedding API is CDECL: metahost.c)
 
-static mut mono_image_open: Option<
+static mut mono_image_open: Option< // nolint: procaddr-cdecl (Mono's embedding API is CDECL: metahost.c)
     unsafe extern "C" fn(*const ::core::ffi::c_char, *mut MonoImageOpenStatus) -> *mut MonoImage,
 > = None;
 
 #[no_mangle]
-pub static mut mono_image_open_from_module_handle: Option<
+pub static mut mono_image_open_from_module_handle: Option< // nolint: procaddr-cdecl (Mono's embedding API is CDECL: metahost.c)
     unsafe extern "C" fn(
         HMODULE,
         *mut ::core::ffi::c_char,
@@ -202,12 +202,12 @@ pub static mut mono_image_open_from_module_handle: Option<
     ) -> *mut MonoImage,
 > = None;
 
-static mut mono_install_assembly_preload_hook: Option<
+static mut mono_install_assembly_preload_hook: Option< // nolint: procaddr-cdecl (Mono's embedding API is CDECL: metahost.c)
     unsafe extern "C" fn(MonoAssemblyPreLoadFunc, *mut ::core::ffi::c_void) -> (),
 > = None;
 
 #[no_mangle]
-pub static mut mono_jit_exec: Option<
+pub static mut mono_jit_exec: Option< // nolint: procaddr-cdecl (Mono's embedding API is CDECL: metahost.c)
     unsafe extern "C" fn(
         *mut MonoDomain,
         *mut MonoAssembly,
@@ -217,60 +217,60 @@ pub static mut mono_jit_exec: Option<
 > = None;
 
 #[no_mangle]
-pub static mut mono_jit_init_version: Option<
+pub static mut mono_jit_init_version: Option< // nolint: procaddr-cdecl (Mono's embedding API is CDECL: metahost.c)
     unsafe extern "C" fn(*const ::core::ffi::c_char, *const ::core::ffi::c_char) -> *mut MonoDomain,
 > = None;
 
-static mut mono_jit_set_aot_mode: Option<unsafe extern "C" fn(MonoAotMode) -> ()> = None;
+static mut mono_jit_set_aot_mode: Option<unsafe extern "C" fn(MonoAotMode) -> ()> = None; // nolint: procaddr-cdecl (Mono's embedding API is CDECL: metahost.c)
 
-static mut mono_jit_set_trace_options: Option<
+static mut mono_jit_set_trace_options: Option< // nolint: procaddr-cdecl (Mono's embedding API is CDECL: metahost.c)
     unsafe extern "C" fn(*const ::core::ffi::c_char) -> ::core::ffi::c_int,
 > = None;
 
 #[no_mangle]
-pub static mut mono_marshal_get_vtfixup_ftnptr: Option<
+pub static mut mono_marshal_get_vtfixup_ftnptr: Option< // nolint: procaddr-cdecl (Mono's embedding API is CDECL: metahost.c)
     unsafe extern "C" fn(*mut MonoImage, DWORD, WORD) -> *mut ::core::ffi::c_void,
 > = None;
 
 #[no_mangle]
-pub static mut mono_object_get_domain: Option<
+pub static mut mono_object_get_domain: Option< // nolint: procaddr-cdecl (Mono's embedding API is CDECL: metahost.c)
     unsafe extern "C" fn(*mut MonoObject) -> *mut MonoDomain,
 > = None;
 
 #[no_mangle]
-pub static mut mono_object_get_virtual_method: Option<
+pub static mut mono_object_get_virtual_method: Option< // nolint: procaddr-cdecl (Mono's embedding API is CDECL: metahost.c)
     unsafe extern "C" fn(*mut MonoObject, *mut MonoMethod) -> *mut MonoMethod,
 > = None;
 
 #[no_mangle]
-pub static mut mono_object_new: Option<
+pub static mut mono_object_new: Option< // nolint: procaddr-cdecl (Mono's embedding API is CDECL: metahost.c)
     unsafe extern "C" fn(*mut MonoDomain, *mut MonoClass) -> *mut MonoObject,
 > = None;
 
 #[no_mangle]
-pub static mut mono_object_unbox: Option<
+pub static mut mono_object_unbox: Option< // nolint: procaddr-cdecl (Mono's embedding API is CDECL: metahost.c)
     unsafe extern "C" fn(*mut MonoObject) -> *mut ::core::ffi::c_void,
 > = None;
 
-static mut mono_profiler_create: Option<
+static mut mono_profiler_create: Option< // nolint: procaddr-cdecl (Mono's embedding API is CDECL: metahost.c)
     unsafe extern "C" fn(*mut MonoProfiler) -> MonoProfilerHandle,
 > = None;
 
-static mut mono_profiler_install: Option<
+static mut mono_profiler_install: Option< // nolint: procaddr-cdecl (Mono's embedding API is CDECL: metahost.c)
     unsafe extern "C" fn(*mut MonoProfiler, MonoProfileFunc) -> (),
 > = None;
 
-static mut mono_profiler_set_runtime_shutdown_begin_callback: Option<
+static mut mono_profiler_set_runtime_shutdown_begin_callback: Option< // nolint: procaddr-cdecl (Mono's embedding API is CDECL: metahost.c)
     unsafe extern "C" fn(MonoProfilerHandle, MonoProfilerRuntimeShutdownBeginCallback) -> (),
 > = None;
 
 #[no_mangle]
-pub static mut mono_reflection_type_from_name: Option<
+pub static mut mono_reflection_type_from_name: Option< // nolint: procaddr-cdecl (Mono's embedding API is CDECL: metahost.c)
     unsafe extern "C" fn(*mut ::core::ffi::c_char, *mut MonoImage) -> *mut MonoType,
 > = None;
 
 #[no_mangle]
-pub static mut mono_runtime_invoke: Option<
+pub static mut mono_runtime_invoke: Option< // nolint: procaddr-cdecl (Mono's embedding API is CDECL: metahost.c)
     unsafe extern "C" fn(
         *mut MonoMethod,
         *mut ::core::ffi::c_void,
@@ -280,51 +280,51 @@ pub static mut mono_runtime_invoke: Option<
 > = None;
 
 #[no_mangle]
-pub static mut mono_runtime_object_init: Option<unsafe extern "C" fn(*mut MonoObject) -> ()> = None;
+pub static mut mono_runtime_object_init: Option<unsafe extern "C" fn(*mut MonoObject) -> ()> = None; // nolint: procaddr-cdecl (Mono's embedding API is CDECL: metahost.c)
 
 #[no_mangle]
-pub static mut mono_runtime_quit: Option<unsafe extern "C" fn() -> ()> = None;
+pub static mut mono_runtime_quit: Option<unsafe extern "C" fn() -> ()> = None; // nolint: procaddr-cdecl (Mono's embedding API is CDECL: metahost.c)
 
-static mut mono_set_crash_chaining: Option<unsafe extern "C" fn(BOOL) -> ()> = None;
+static mut mono_set_crash_chaining: Option<unsafe extern "C" fn(BOOL) -> ()> = None; // nolint: procaddr-cdecl (Mono's embedding API is CDECL: metahost.c)
 
-static mut mono_set_dirs: Option<
+static mut mono_set_dirs: Option< // nolint: procaddr-cdecl (Mono's embedding API is CDECL: metahost.c)
     unsafe extern "C" fn(*const ::core::ffi::c_char, *const ::core::ffi::c_char) -> (),
 > = None;
 
-static mut mono_set_verbose_level: Option<unsafe extern "C" fn(DWORD) -> ()> = None;
+static mut mono_set_verbose_level: Option<unsafe extern "C" fn(DWORD) -> ()> = None; // nolint: procaddr-cdecl (Mono's embedding API is CDECL: metahost.c)
 
 #[no_mangle]
-pub static mut mono_string_new: Option<
+pub static mut mono_string_new: Option< // nolint: procaddr-cdecl (Mono's embedding API is CDECL: metahost.c)
     unsafe extern "C" fn(*mut MonoDomain, *const ::core::ffi::c_char) -> *mut MonoString,
 > = None;
 
-static mut mono_stringify_assembly_name: Option<
+static mut mono_stringify_assembly_name: Option< // nolint: procaddr-cdecl (Mono's embedding API is CDECL: metahost.c)
     unsafe extern "C" fn(*mut MonoAssemblyName) -> *mut ::core::ffi::c_char,
 > = None;
 
 #[no_mangle]
-pub static mut mono_thread_attach: Option<
+pub static mut mono_thread_attach: Option< // nolint: procaddr-cdecl (Mono's embedding API is CDECL: metahost.c)
     unsafe extern "C" fn(*mut MonoDomain) -> *mut MonoThread,
 > = None;
 
 #[no_mangle]
-pub static mut mono_thread_manage: Option<unsafe extern "C" fn() -> ()> = None;
+pub static mut mono_thread_manage: Option<unsafe extern "C" fn() -> ()> = None; // nolint: procaddr-cdecl (Mono's embedding API is CDECL: metahost.c)
 
 #[no_mangle]
-pub static mut mono_trace_set_print_handler: Option<unsafe extern "C" fn(MonoPrintCallback) -> ()> =
+pub static mut mono_trace_set_print_handler: Option<unsafe extern "C" fn(MonoPrintCallback) -> ()> = // nolint: procaddr-cdecl (Mono's embedding API is CDECL: metahost.c)
     None;
 
 #[no_mangle]
-pub static mut mono_trace_set_printerr_handler: Option<
+pub static mut mono_trace_set_printerr_handler: Option< // nolint: procaddr-cdecl (Mono's embedding API is CDECL: metahost.c)
     unsafe extern "C" fn(MonoPrintCallback) -> (),
 > = None;
 
 #[no_mangle]
-pub static mut mono_trace_set_log_handler: Option<
+pub static mut mono_trace_set_log_handler: Option< // nolint: procaddr-cdecl (Mono's embedding API is CDECL: metahost.c)
     unsafe extern "C" fn(MonoLogCallback, *mut ::core::ffi::c_void) -> (),
 > = None;
 
-static mut wine_mono_assembly_load_from_gac: Option<
+static mut wine_mono_assembly_load_from_gac: Option< // nolint: procaddr-cdecl (Mono's embedding API is CDECL: metahost.c)
     unsafe extern "C" fn(
         *mut MonoAssemblyName,
         *mut MonoImageOpenStatus,
@@ -332,11 +332,11 @@ static mut wine_mono_assembly_load_from_gac: Option<
     ) -> *mut MonoAssembly,
 > = None;
 
-static mut wine_mono_install_assembly_preload_hook: Option<
+static mut wine_mono_install_assembly_preload_hook: Option< // nolint: procaddr-cdecl (Mono's embedding API is CDECL: metahost.c)
     unsafe extern "C" fn(WineMonoAssemblyPreLoadFunc, *mut ::core::ffi::c_void) -> (),
 > = None;
 
-static mut wine_mono_install_assembly_preload_hook_v2: Option<
+static mut wine_mono_install_assembly_preload_hook_v2: Option< // nolint: procaddr-cdecl (Mono's embedding API is CDECL: metahost.c)
     unsafe extern "C" fn(WineMonoAssemblyPreLoadFunc, *mut ::core::ffi::c_void) -> (),
 > = None;
 
