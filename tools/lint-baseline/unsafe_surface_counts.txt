@@ -202,6 +202,7 @@ fontext-rust 291
 fontview-rust 29
 format-rust 8
 framebuf-rust 24
+framedyn-rust 353
 freeldr-cargo 2
 freeldr-rust 1102
 fs_rec-rust 41
@@ -511,6 +512,7 @@ runonce-rust 4
 samlib-rust 59
 samsrv-rust 238
 sc-rust 47
+schannel-rust 101
 schannel-tls-difftest 2
 schedsvc-rust 23
 schtasks-rust 18
