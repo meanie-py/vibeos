@@ -646,11 +646,17 @@ keeps a VAD insertion position valid or holds a physical page reference.
    insertion. Misuse builds reject escape, cross-process use, thread transfer
    and reuse. Kani checks the four outcomes with a synchronous model. This
    depends on native tree exclusion and normal return through the scope.
-3. Pair each working set acquisition with the corresponding native release
-   in `ntkrnl-sys/src/inline/mm.rs`. Preserve the guarded region and
-   thread ownership flags. Treat fault handling and the already-guarded
-   `Unsafe` variant separately. On unlock and retry, discard borrowed
-   views and look up the mapping again.
+3. `mm::working_set` pairs each process acquisition with its native
+   release in `ntkrnl-sys/src/inline/mm.rs`. Shared fault lookup copies
+   only the VAD classification. Exclusive removal runs after all callbacks
+   and before process detach. Insertion uses the already-guarded variant
+   under the address creation mutex. The view supplies the process for
+   every tree edit. Membership and the right to edit remain unsafe.
+   `MiMakeSystemAddressValid` temporarily releases an existing native hold
+   outside any borrowed view, replays the captured mode and checks the
+   address again. Kani checks the mode, ownership and guarded-region model.
+   The compiler rejects mutation through a shared view, scope escape and
+   thread transfer. The system-cache working set has separate rules.
 4. Start PFN access with copied fields under the PFN lock. Preserve
    `MiGetPfnEntry`'s physical limit and bitmap hole check. Check the bitmap
    index width before conversion. Keep early initialization separate while

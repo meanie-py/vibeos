@@ -6,7 +6,6 @@ use ntkrnl_sys::mm::*;
 use ntkrnl_sys::ps::*;
 
 use ntkrnl_sys::ddk::{
-    PsGetCurrentThread,
     _KGUARDED_MUTEX, PKGUARDED_MUTEX,
     MM_AVL_TABLE, PMM_AVL_TABLE, PMMADDRESS_NODE, PMMVAD, PMMVAD_LONG,
     PSECTION, KPROCESSOR_MODE,
@@ -24,7 +23,6 @@ use ntkrnl_sys::ddk::{
     MiLocateAddress as ddk_MiLocateAddress,
     MiLocateVad as ddk_MiLocateVad,
     MiRemoveNode as ddk_MiRemoveNode,
-    MiLockProcessWorkingSetUnsafe, MiUnlockProcessWorkingSetUnsafe,
 };
 use ntkrnl_sys::{opaque_ptr, opaque_ptr_const};
 
@@ -261,11 +259,11 @@ unsafe impl vad_access::Backend for NativeVad {
             (*(vad as PMMVAD_LONG)).u3.Secured.EndVpn = range.last() as _;
         }
 
-        let thread = PsGetCurrentThread();
-        MiLockProcessWorkingSetUnsafe(process, thread);
-        (*process).VadRoot.NodeHint = vad.cast();
-        MiInsertNode(&raw mut (*process).VadRoot, vad.cast(), parent, result);
-        MiUnlockProcessWorkingSetUnsafe(process, thread);
+        // AddressCreationLock already disabled APCs. Insert into exactly
+        // the working set whose address tree produced this cursor.
+        crate::mm::working_set::already_guarded(process, |exclusive| {
+            exclusive.insert(vad.cast(), parent, result);
+        });
 
         (*process).VirtualSize += view_size as ntkrnl_sys::ddk::SIZE_T;
         if (*process).VirtualSize > (*process).PeakVirtualSize {
