@@ -35,3 +35,61 @@ ticket use. Miri exercises nested restoration, stale identity and partial
 acquisition. Kani checks callback sizes and reply bounds. Loom models
 destruction by a competing thread under a substitute USER mutex. It
 assumes the native reference list and USER lock implement their contracts.
+
+## Cache pins and filesystem fast I/O
+
+A raised status can bypass Rust destructors. In `cc-rust`, `try_resident`
+catches the status before handing it to `with_resident_bcb`. A hit publishes
+one acquired reference. Both a miss and a raise run the matching rollback
+and clear both outputs before a possible re-raise. Pinning rolls back with
+`CcUnpinData`, mapping with `CcpDereferenceBcb`. The caller must supply live
+BCB and VACB references, writable outputs and a permitted wait policy.
+
+The three CDFS fast information queries keep `FastQuery` in the caller's
+native SEH state. It remembers the exact resource that was acquired before
+the visitor can fault. The finally callback releases that resource, if held,
+then leaves the critical region. File dispatch must keep the FCB alive.
+Keep captures free of destructors and release on the entering thread.
+
+Kani varies the residency result and resource acquisition. Host tests
+exercise the same policy with callbacks. SEH delivery, actual resource
+ownership and legality of a wait remain native obligations.
+
+## NDIS buffer and list ownership
+
+* `NdisCopyBuffer` uses `build_partial` to reject ranges outside the source
+  descriptor and resolve length zero to the entire suffix before allocating
+  PFN storage. Allocation and initialization use the same length. The source
+  pages must remain locked until the partial MDL is retired.
+* The NDIS 6 send shim adopts the combined NB/NBL block. It consumes
+  `SendList` before calling the miniport, which may complete inline.
+  Completion adopts each returned allocation once, saves its successor
+  and packet status, and retires the block before calling the protocol.
+  The original packet owns the MDLs throughout. A miniport must return
+  each submitted list once, with a finite, valid chain.
+* The receive shim finishes synchronous lookahead and indication completion
+  before returning the intact chain. With RESOURCES the miniport already
+  owns it. Adapter lifetime and callback registration remain native.
+
+The misuse test rejects a second handoff. Kani checks partial descriptor
+lengths, allocation failure, synchronous send retirement and receive return
+policy. These checks assume correct delivery by the miniport.
+
+## Storage requests and USB transfers
+
+* SCSI port's `SensePacket` keeps the secondary SRB and original request
+  pointer in one allocation with compile-time layout checks. `dispatch`
+  releases a partial allocation before reporting failure. Both allocation
+  failures complete the original request and honor its queue-freeze policy.
+  Only a fully constructed pair reaches the lower call, which may complete
+  inline. The original sense buffer stays live through completion.
+* `MdlSlot` couples a USB transfer's MDL to its port-ownership bit. Only
+  port-created MDLs are detached and freed. Handle failed setup before
+  returning the URB and handle queued transfers after the final DMA flush.
+  A pending return never inspects the URB again. The port requires exclusive
+  setup or completion rights and a nonpaged buffer for the transfer.
+
+Retire the sense MDL before completing the original request. Its owner can
+release the buffer during completion. Kani checks submission and rollback
+on allocation failures and the ownership bit across repeated USB cleanup.
+The host models assume the native completion and DMA ordering contracts.

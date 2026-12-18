@@ -26,3 +26,6 @@ ntkrnl-sys = { path = "../ntkrnl-sys" }
 # C-variadic entry points -> drivers/storage/port/scsiport/rust_varargs_shim.c (stable
 # Rust cannot DEFINE one, nor va_arg); VaArgs reads the va_list it hands over.
 varargs-rust = { path = "../varargs-rust" }
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)'] }

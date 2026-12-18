@@ -58,8 +58,8 @@ cacls-rust 14
 calc-rust 169
 cardlib-rust 96
 cards-rust 8
-cc-rust 118
-cdfs-rust 395
+cc-rust 119
+cdfs-rust 396
 cdrom-rust 394
 certmgr-rust 182
 certutil-rust 28
@@ -401,7 +401,7 @@ ncpa-rust 3
 ncrypt-rust 45
 nddeapi-rust 28
 ndfapi-rust 6
-ndis-rust 553
+ndis-rust 561
 ndisuio-rust 47
 net-rust 68
 netapi32-rust 349
@@ -541,7 +541,7 @@ schtasks-rust 18
 scrnsave-rust 8
 scrrun-rust 323
 scsidisk-rust 4
-scsiport-rust 155
+scsiport-rust 158
 sdbinst-rust 21
 sdhc-rust 44
 se-rust 262
@@ -652,7 +652,7 @@ usbehci-rust 109
 usbhub-rust 190
 usbhub3-rust 3936
 usbohci-rust 82
-usbport-rust 326
+usbport-rust 328
 usbstor-rust 104
 usbuhci-rust 98
 usbxhci-rust 108

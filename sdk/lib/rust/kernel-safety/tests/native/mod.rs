@@ -276,3 +276,21 @@ unsafe fn free_saved(value: *mut u8) {
 
 #[path = "../../../win32k-rust/src/scoped.rs"]
 pub(crate) mod gui;
+
+#[path = "../../../cc-rust/src/bcb.rs"]
+pub(crate) mod bcb;
+
+#[path = "../../../cdfs-rust/src/fast_query.rs"]
+pub(crate) mod fast_query;
+
+#[path = "../../../ndis-rust/src/ndis/list_owner.rs"]
+pub(crate) mod list_owner;
+
+#[path = "../../../ndis-rust/src/ndis/partial_mdl.rs"]
+pub(crate) mod partial_mdl;
+
+#[path = "../../../scsiport-rust/src/sense_request.rs"]
+pub(crate) mod sense_request;
+
+#[path = "../../../usbport-rust/src/urb_mdl.rs"]
+pub(crate) mod urb_mdl;
