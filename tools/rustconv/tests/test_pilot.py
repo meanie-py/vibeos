@@ -38,7 +38,7 @@ def test_replay_does_not_rescue_missing_tokens_by_spelling(monkeypatch, tmp_path
 
 @pytest.mark.parametrize("code,stream", [("fn f() {}", ""), ("", "partial")])
 def test_empty_retry_refuses_any_existing_code(monkeypatch, tmp_path, code, stream):
-    monkeypatch.setattr(pilot, "RUSTCONV_RESPONSES_DIR", tmp_path)
+    monkeypatch.setenv("RUSTCONV_RESPONSES_DIR", str(tmp_path))
     directory = tmp_path / "pilot"
     directory.mkdir()
     (directory / "purchase.json").write_text("{}")

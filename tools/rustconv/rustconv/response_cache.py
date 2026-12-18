@@ -21,6 +21,7 @@ still resume. `--no-resume` ignores the cache entirely (force fresh).
 
 from __future__ import annotations
 
+import functools
 import hashlib
 import json
 import os
@@ -28,11 +29,11 @@ import re
 import sys
 from pathlib import Path
 
-from .config import RUSTCONV_RESPONSES_DIR
+from . import config
 from .outcome_ledger import lexical_fingerprint
 
 
-def _resolve_responses_dir() -> Path:
+def responses_dir() -> Path:
     """The ONE durable home for paid responses — project-anchored, never module-anchored.
 
     This used to be `Path(__file__).parent.parent / ".responses"`, which agreed with
@@ -56,9 +57,16 @@ def _resolve_responses_dir() -> Path:
     its own, and failing there would break the whole fleet to warn about the normal case.
     Divergence is only a problem when it would cost money.
     """
-    active = RUSTCONV_RESPONSES_DIR
+    active = config.responses_dir()
     if os.environ.get("RUSTCONV_RESPONSES_DIR"):
         return active  # explicitly chosen — the caller means it
+    _refuse_stranded(active)
+    return active
+
+
+@functools.cache
+def _refuse_stranded(active: Path) -> None:
+    """Resolved on every call, so this check is memoized per bank: it walks the filesystem."""
 
     def _has_work(path: Path) -> bool:
         return path.is_dir() and any(path.iterdir())
@@ -74,10 +82,7 @@ def _resolve_responses_dir() -> Path:
             f"  RUSTCONV_RESPONSES_DIR={legacy} <your command>\n"
             f"or move the bank to the active path. Refusing to re-bill silently."
         )
-    return active
 
-
-RESPONSES_DIR = _resolve_responses_dir()
 
 PREAMBLE_KEY = "__preamble__"
 
@@ -90,7 +95,7 @@ def require_no_namespace_rebuy(base_key: str, selected_key: str) -> None:
     old body passed a new audit. Replay with the original flags, or migrate/review it.
     """
     conflicts = []
-    for directory in RESPONSES_DIR.glob(_safe_filename(base_key) + "*"):
+    for directory in responses_dir().glob(_safe_filename(base_key) + "*"):
         if not directory.is_dir() or directory.name == _safe_filename(selected_key):
             continue
         if directory.name != base_key and not directory.name.startswith(base_key + "__"):
@@ -262,7 +267,7 @@ def bank_base(subsystem: str, c_file: Path, suffix: str, root: Path) -> str:
     legacy = f"{subsystem}__{c_file.stem}"
     candidates = [legacy, f"{c_file.resolve().parent.parent.name}__{legacy}"]
     for base in candidates:
-        claim = RESPONSES_DIR / _safe_filename(base + suffix) / SOURCE_CLAIM
+        claim = responses_dir() / _safe_filename(base + suffix) / SOURCE_CLAIM
         owner = claim.read_text().strip() if claim.is_file() else None
         if owner in (None, mine):
             return base
@@ -274,7 +279,7 @@ def bank_base(subsystem: str, c_file: Path, suffix: str, root: Path) -> str:
 
 def claim_bank(key: str, c_file: Path, root: Path) -> None:
     """Record which C file a namespace belongs to (first writer wins; never rewritten)."""
-    d = RESPONSES_DIR / _safe_filename(key)
+    d = responses_dir() / _safe_filename(key)
     claim = d / SOURCE_CLAIM
     if claim.exists():
         return
@@ -290,7 +295,7 @@ class ResponseCache:
     """One directory per translated file; one .rs per function + a manifest."""
 
     def __init__(self, key: str):
-        self.dir = RESPONSES_DIR / _safe_filename(key)
+        self.dir = responses_dir() / _safe_filename(key)
         self.manifest_path = self.dir / "manifest.json"
         self._manifest: dict[str, dict] = {}
         if self.manifest_path.exists():
@@ -520,7 +525,7 @@ class ExactBodyTranslationMemory:
     """
 
     def __init__(self, root: Path | None = None):
-        self.dir = root or (RESPONSES_DIR / "translation-memory-exact-v1")
+        self.dir = root or (responses_dir() / "translation-memory-exact-v1")
         self.manifest_path = self.dir / "manifest.json"
         try:
             self._manifest = json.loads(self.manifest_path.read_text())

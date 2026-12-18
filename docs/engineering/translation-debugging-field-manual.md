@@ -1020,6 +1020,14 @@ float pointers, float struct fields. Fixes:
 - **`extern "fastcall"` is i386-only** — cfg-split every fastcall block and every
   `#[no_mangle] extern "fastcall"` export (`@Name@N` is load-bearing for the cohab link); one
   private `_impl` + two thin cfg'd wrappers avoids duplicating bodies.
+- **Never DEFINE an export as `#[export_name = "\u{1}..."]`** (LLVM's no-mangle prefix, used
+  to pick an exact i386 decoration). Symptom: i386-only `ld.lld: undefined symbol:
+  __Foo@8` from the `.def`, while every other export resolves. Cause: the symbol is in the
+  IR at opt-level 0, but from opt-level 1 rustc internalizes it and drops it. framedyn's 7
+  stdcall C++ exports all vanished this way. Fix: keep Rust's own decorated name and alias
+  the spelling you need: `core::arch::global_asm!(".globl \"__Foo@8\"", ".set \"__Foo@8\",
+  ___shim@12");`. `link_name = "\u{1}..."` on an IMPORT is fine, since nothing internalizes
+  an undefined reference.
 - **A `global_asm!` `.set _X, _X@0` alias must live in the crate that defines the target** —
   GAS evaluates it at assembly time, so across rlibs it emits an undefined reference.
 - **LLVM COFF-i386 rejects `push offset <label>`** ("unsupported relocation type"); `mov reg,
