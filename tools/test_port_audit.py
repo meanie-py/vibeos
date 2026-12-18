@@ -56,9 +56,12 @@ def _fixture_tree(root: Path) -> Path:
     return root
 
 
-def _run(root: Path, *args: str) -> subprocess.CompletedProcess:
+def _run(root: Path, *args: str, root_first: bool = False) -> subprocess.CompletedProcess:
+    cmd = ["port-audit", "--root", str(root)]
+    if root_first:  # `codegen --root X port-audit` must audit X too, not this checkout
+        cmd = ["--root", str(root), "port-audit"]
     return subprocess.run(
-        [str(REPO / "tools/codegen"), "port-audit", "--root", str(root), *args],
+        [str(REPO / "tools/codegen"), *cmd, *args],
         capture_output=True,
         text=True,
     )
@@ -73,8 +76,8 @@ def test_the_tool_classifies_every_compiled_source_of_a_built_tree(tmp_path):
 def test_a_shipped_link_without_its_depfile_refuses_and_names_the_target(tmp_path):
     root = _fixture_tree(tmp_path)
     (root / "build-i386/s/s.d").unlink()
-    for args in (("--check",), ("--write-doc",)):
-        proc = _run(root, *args)
+    for args, root_first in ((("--check",), False), (("--check",), True), (("--write-doc",), False)):
+        proc = _run(root, *args, root_first=root_first)
         assert proc.returncode == 2, (args, proc.stdout, proc.stderr)
         assert "have no depfile yet" in proc.stderr, proc.stderr
         assert "./vibeos-cli build --arch i386 --extra-target s/s.dll" in proc.stderr, proc.stderr
