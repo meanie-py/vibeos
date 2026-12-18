@@ -1,5 +1,6 @@
 #[allow(unused_imports)] use crate::{NT_ASSERT};
 use crate::types::*;
+use core::sync::atomic::{AtomicI32, Ordering};
 use crate::glue::*;
 use core::ffi::{c_char, c_int, c_long, c_uchar, c_uint, c_ushort};
 use ntkrnl_sys::globals::*;
@@ -84,7 +85,7 @@ pub static mut DiskReregHead: SINGLE_LIST_ENTRY = SINGLE_LIST_ENTRY {
 
 pub static mut DiskReregSpinlock: KSPIN_LOCK = 0;
 
-pub static mut DiskReregWorkItems: LONG = 0;
+static DiskReregWorkItems: AtomicI32 = AtomicI32::new(0);
 
 #[no_mangle] // referenced cross-file via the types_* extern decl — needs the C symbol name
 pub static mut DiskWmiFdoGuidList: [GUIDREGINFO; 7] = [
@@ -1664,8 +1665,8 @@ pub unsafe extern "system" fn DiskReregWorker(
             );
         }
 
-        // while (InterlockedDecrement(&DiskReregWorkItems))
-        if InterlockedDecrement(&raw mut DiskReregWorkItems as *mut i32) == 0 {
+        // fetch_sub returns the old count. The last request retires the worker.
+        if DiskReregWorkItems.fetch_sub(1, Ordering::SeqCst) == 1 {
             break;
         }
     }
@@ -1723,7 +1724,8 @@ pub unsafe extern "system" fn DiskPostReregisterRequest(
             &raw mut (*reregRequest).Next as *mut _,
             &raw mut DiskReregSpinlock as ntkrnl_sys::ddk::PKSPIN_LOCK,
         );
-        if InterlockedIncrement(&raw mut DiskReregWorkItems) == 1 {
+        // Only the transition from zero queues a worker.
+        if DiskReregWorkItems.fetch_add(1, Ordering::SeqCst) == 0 {
             IoQueueWorkItem(
                 workItem,
                 core::mem::transmute::<Option<unsafe extern "system" fn(PDEVICE_OBJECT, PVOID)>, PIO_WORKITEM_ROUTINE>(Some(DiskReregWorker as unsafe extern "system" fn(PDEVICE_OBJECT, PVOID))),

@@ -2943,8 +2943,11 @@ unsafe extern "system" fn EnumEventsThread(lpParameter: LPVOID) -> DWORD {
             g_RecordPtrs = HeapAlloc(
                 hProcessHeap,
                 HEAP_ZERO_MEMORY,
+                // `sizeof(*g_RecordPtrs)`: the cache holds one PEVENTLOGRECORD POINTER per
+                // record (each record is HeapAlloc'd on its own below), not a record. The
+                // translation sized `_EVENTLOGRECORD`, 7-14x too much (sizeof-vs-c, 2026-12-17).
                 (dwTotalRecords as SIZE_T)
-                    .wrapping_mul(core::mem::size_of::<_EVENTLOGRECORD>() as SIZE_T),
+                    .wrapping_mul(core::mem::size_of::<PEVENTLOGRECORD>() as SIZE_T),
             ) as *mut PEVENTLOGRECORD;
             if g_RecordPtrs.is_null() {
                 // ShowWin32Error(GetLastError());

@@ -11,6 +11,7 @@ autobenches = false
 crate-type = ["staticlib"]
 
 [dependencies]
+kernel-safety = { path = "../kernel-safety" }
 panic-common = { path = "../panic-common", features = ["kernel"] }
 ntkrnl-sys = { path = "../ntkrnl-sys" }
 hid-sys = { path = "../hid-sys" }

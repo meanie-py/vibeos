@@ -140,20 +140,12 @@ fn main() {
 
     // libcntpr (cntpr C floor, sdk/lib/crt/libcntpr.cmake) compiled in-cargo via
     // c_from_compile_db — was the reused cmake liblibcntpr.a (cmake-off WS1 DEEP).
-    // The common C set (math _invoke_matherr/exp2f, mbstring, misc fltused, vprintf, string atol/wctype/winesup, scanf_trampoline); i386 adds the
+    // The common C set is scanf_trampoline alone: libcntpr's other plain-C members are Rust objects (sdk/lib/rust/libcntpr-objects) that no loader pulls, and atol comes from cnt-rust; i386 adds the
     // x87 math wrappers (ci*/libm_sse2/nexttowardf), amd64 adds ehandler.c. Source
     // list is a subset of the cmake `libcntpr` target's objects (with no cmake build,
     // their lines of clibs/<arch>/libcntpr.recipe). asm intrinsics are
     // GC'd (gnu target) — no asm_archive.
     let mut libcntpr_c: Vec<&str> = vec![
-        "sdk/lib/crt/math/_invoke_matherr.c",
-        "sdk/lib/crt/math/exp2f.c",
-        "sdk/lib/crt/mbstring/mbstrlen.c",
-        "sdk/lib/crt/misc/fltused.c",
-        "sdk/lib/crt/printf/vprintf.c",
-        "sdk/lib/crt/string/atol.c",
-        "sdk/lib/crt/string/wctype.c",
-        "sdk/lib/crt/string/winesup.c",
         "sdk/lib/rust/cnt-rust/src/cabi/scanf_trampoline.c",
     ];
     match arch.as_str() {

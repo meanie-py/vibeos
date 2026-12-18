@@ -33,7 +33,7 @@ RUST = "unsafe fn f() -> i32 { Helper(&IID_I, &mut p) }"
 
 
 def _cache(tmp_path, monkeypatch, name="sub__stem"):
-    monkeypatch.setattr(response_cache, "RESPONSES_DIR", tmp_path)
+    monkeypatch.setenv("RUSTCONV_RESPONSES_DIR", str(tmp_path))
     return ResponseCache(name)
 
 

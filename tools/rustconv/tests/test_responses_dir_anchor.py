@@ -4,7 +4,7 @@ These lock the fix for the divergence that extraction would have armed: Response
 resolved `.responses` module-relative while everything else resolved it project-relative.
 They agreed only because the package happens to sit at `tools/rustconv/rustconv/`.
 Import rustconv from anywhere else and the bank silently relocates -> every function is a
-cache miss and is re-billed, with no error. See response_cache._resolve_responses_dir.
+cache miss and is re-billed, with no error. See response_cache.responses_dir.
 
 NB: these deliberately never `importlib.reload(config)`. Reloading rebuilds the `Target`
 class, so every other module still holding the OLD class fails isinstance/identity checks
@@ -39,10 +39,10 @@ def test_module_location_never_wins(monkeypatch, tmp_path):
     (fake_install / "pkg").mkdir(parents=True)
 
     monkeypatch.delenv("RUSTCONV_RESPONSES_DIR", raising=False)
-    monkeypatch.setattr(rc, "RUSTCONV_RESPONSES_DIR", active)
+    monkeypatch.setattr(rc.config, "responses_dir", lambda: active)
     monkeypatch.setattr(rc, "__file__", str(fake_install / "pkg" / "response_cache.py"))
 
-    assert rc._resolve_responses_dir() == active
+    assert rc.responses_dir() == active
 
 
 def test_explicit_env_is_honoured_even_with_a_stranded_bank(monkeypatch, tmp_path):
@@ -57,10 +57,10 @@ def test_explicit_env_is_honoured_even_with_a_stranded_bank(monkeypatch, tmp_pat
     chosen.mkdir()
 
     monkeypatch.setenv("RUSTCONV_RESPONSES_DIR", str(chosen))
-    monkeypatch.setattr(rc, "RUSTCONV_RESPONSES_DIR", chosen)
+    monkeypatch.setattr(rc.config, "responses_dir", lambda: chosen)
     monkeypatch.setattr(rc, "__file__", str(fake_install / "pkg" / "response_cache.py"))
 
-    assert rc._resolve_responses_dir() == chosen
+    assert rc.responses_dir() == chosen
 
 
 def test_stranded_bank_hard_fails(monkeypatch, tmp_path):
@@ -75,11 +75,11 @@ def test_stranded_bank_hard_fails(monkeypatch, tmp_path):
     active.mkdir(parents=True)
 
     monkeypatch.delenv("RUSTCONV_RESPONSES_DIR", raising=False)
-    monkeypatch.setattr(rc, "RUSTCONV_RESPONSES_DIR", active)
+    monkeypatch.setattr(rc.config, "responses_dir", lambda: active)
     monkeypatch.setattr(rc, "__file__", str(fake_install / "pkg" / "response_cache.py"))
 
     with pytest.raises(RuntimeError) as excinfo:
-        rc._resolve_responses_dir()
+        rc.responses_dir()
     msg = str(excinfo.value)
     assert "stranded" in msg
     assert str(legacy) in msg  # the message must name the bank so recovery is copy-pasteable
@@ -94,10 +94,10 @@ def test_empty_legacy_dir_is_not_a_strand(monkeypatch, tmp_path):
     active.mkdir(parents=True)
 
     monkeypatch.delenv("RUSTCONV_RESPONSES_DIR", raising=False)
-    monkeypatch.setattr(rc, "RUSTCONV_RESPONSES_DIR", active)
+    monkeypatch.setattr(rc.config, "responses_dir", lambda: active)
     monkeypatch.setattr(rc, "__file__", str(fake_install / "pkg" / "response_cache.py"))
 
-    assert rc._resolve_responses_dir() == active
+    assert rc.responses_dir() == active
 
 
 def test_populated_active_bank_is_never_a_strand(monkeypatch, tmp_path):
@@ -112,14 +112,15 @@ def test_populated_active_bank_is_never_a_strand(monkeypatch, tmp_path):
     active = _bank_with_work(tmp_path / "worktree")
 
     monkeypatch.delenv("RUSTCONV_RESPONSES_DIR", raising=False)
-    monkeypatch.setattr(rc, "RUSTCONV_RESPONSES_DIR", active)
+    monkeypatch.setattr(rc.config, "responses_dir", lambda: active)
     monkeypatch.setattr(rc, "__file__", str(fake_install / "pkg" / "response_cache.py"))
 
-    assert rc._resolve_responses_dir() == active
+    assert rc.responses_dir() == active
 
 
 def test_live_tree_agrees(monkeypatch):
     """In the real vibeos checkout the two resolutions must actually coincide."""
     import rustconv.config as config
 
-    assert rc.RESPONSES_DIR == config.RUSTCONV_RESPONSES_DIR
+    monkeypatch.delenv("RUSTCONV_RESPONSES_DIR", raising=False)  # conftest points it at tmp
+    assert rc.responses_dir() == config.responses_dir()

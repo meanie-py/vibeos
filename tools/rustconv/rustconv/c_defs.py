@@ -45,7 +45,7 @@ _C_LINE_COMMENT = re.compile(r"//[^\n]*")
 _CPP_DIRECTIVE = re.compile(r"^[ \t]*#.*(?:\\\n.*)*$", re.M)
 # ReactOS style puts the return type on its own line, so a definition's NAME starts a line;
 # the one-line form (`static BOOL Foo(`, `VOID WINAPI Bar(`) puts it last before the `(`.
-_C_CANDIDATE = re.compile(r"^(?:[A-Za-z_][\w \t\*]*?[ \t\*])?([A-Za-z_]\w*)[ \t]*\(", re.M)
+_C_CANDIDATE = re.compile(r"^(?:[A-Za-z_][\w \t\*&]*?[ \t\*&])?([A-Za-z_]\w*)[ \t]*\(", re.M)
 
 
 def _strip_if_zero(text: str) -> str:

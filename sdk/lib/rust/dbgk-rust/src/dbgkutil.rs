@@ -28,7 +28,7 @@ extern "C" {
 
     static PspSystemDllBase: PVOID;
     static PsNtDllPathName: _UNICODE_STRING;
-    static PsImageNotifyEnabled: BOOLEAN;
+    static PsImageNotifyEnabled: core::sync::atomic::AtomicU8;
 }
 extern "system" {
     #[link_name = "IoGetCurrentProcess"]
@@ -144,7 +144,9 @@ pub unsafe extern "system" fn DbgkCreateThread(Thread: PETHREAD, StartAddress: P
         PSF_CREATE_REPORTED_BIT | PSF_IMAGE_NOTIFY_DONE_BIT,
     );
 
-    if (process_flags & PSF_IMAGE_NOTIFY_DONE_BIT) == 0 && PsImageNotifyEnabled != 0 {
+    if (process_flags & PSF_IMAGE_NOTIFY_DONE_BIT) == 0
+        && PsImageNotifyEnabled.load(core::sync::atomic::Ordering::SeqCst) != 0
+    {
         image_info.__bindgen_anon_1.Properties = 0;
         image_info.__bindgen_anon_1.__bindgen_anon_1.set_ImageAddressingMode(IMAGE_ADDRESSING_MODE_32BIT);
         image_info.ImageBase = (*process_ptr).SectionBaseAddress;
