@@ -166,7 +166,7 @@ Large(
     SaveState(NewState);                                                    \
 } while (0)
 
-#if defined(__GNUC__) && defined(_M_IX86)
+#if (defined(__GNUC__) || defined(__clang__)) && defined(_M_IX86)
 /* In the four-argument fastcall the compiler used EDI to prepare the
  * comparand after SaveState. Sample both sides of the call in one block.
  * Keep the native result in EDX:EAX and restore our caller's registers
@@ -195,11 +195,19 @@ ProbeExchange64(PROCESSOR_STATE *Before, PROCESSOR_STATE *After,
         "popl %edi\n\tpopl %esi\n\tpopl %ebx\n\tpopl %ebp\n\tretl");
 }
 
+#ifdef _MSC_VER
+/* CheckState already checks EBX on the MS ABI. */
+#define CheckExtraExchangeState() ok_eq_hex(OldState.esi, NewState.esi)
+#else
+#define CheckExtraExchangeState() do { \
+    ok_eq_hex(OldState.esi, NewState.esi); \
+    ok_eq_hex(OldState.ebx, NewState.ebx); \
+} while (0)
+#endif
 #define CaptureExport(Ret, Function, ...) do                                \
 {                                                                           \
     Ret = ProbeExchange64(&OldState, &NewState, Function, __VA_ARGS__);    \
-    ok_eq_hex(OldState.esi, NewState.esi);                                  \
-    ok_eq_hex(OldState.ebx, NewState.ebx);                                  \
+    CheckExtraExchangeState();                                              \
 } while (0)
 #else
 #define CaptureExport CaptureIndirect
