@@ -36,6 +36,8 @@
 #[cfg(feature = "bstr")]
 pub mod bstr;
 pub mod com;
+#[cfg(feature = "com")]
+pub mod connpt;
 #[cfg(feature = "dll")]
 pub mod dll;
 #[cfg(feature = "variant")]
@@ -666,24 +668,28 @@ impl<T> CSimpleArray<T> {
 
     /// ATL's `Add`: append, growing geometrically. Returns FALSE if the allocation failed —
     /// ATL's contract, and the call sites check it.
-    pub unsafe fn Add(&mut self, t: T) -> BOOL {
-        if self.m_nSize == self.m_nAllocSize {
-            // ATL grows by max(alloc/2, 1); the first growth lands on 1.
-            let grow = if self.m_nAllocSize / 2 > 1 {
-                self.m_nAllocSize / 2
-            } else {
-                1
-            };
-            let n = self.m_nAllocSize + grow;
-            let bytes = (n as usize).wrapping_mul(core::mem::size_of::<T>());
-            let p = CCRTAllocator::Reallocate(self.m_aT as *mut c_void, bytes) as *mut T;
-            if p.is_null() {
-                return 0;
+    pub fn Add(&mut self, t: T) -> BOOL {
+        // SAFETY: m_aT is this array's CRT block of m_nAllocSize elements, the first m_nSize
+        // initialized (the fields are private and change only here and in RemoveAt/RemoveAll).
+        unsafe {
+            if self.m_nSize == self.m_nAllocSize {
+                // ATL grows by max(alloc/2, 1); the first growth lands on 1.
+                let grow = if self.m_nAllocSize / 2 > 1 {
+                    self.m_nAllocSize / 2
+                } else {
+                    1
+                };
+                let n = self.m_nAllocSize + grow;
+                let bytes = (n as usize).wrapping_mul(core::mem::size_of::<T>());
+                let p = CCRTAllocator::Reallocate(self.m_aT as *mut c_void, bytes) as *mut T;
+                if p.is_null() {
+                    return 0;
+                }
+                self.m_aT = p;
+                self.m_nAllocSize = n;
             }
-            self.m_aT = p;
-            self.m_nAllocSize = n;
+            core::ptr::write(self.m_aT.add(self.m_nSize as usize), t);
         }
-        core::ptr::write(self.m_aT.add(self.m_nSize as usize), t);
         self.m_nSize += 1;
         1
     }
@@ -691,21 +697,42 @@ impl<T> CSimpleArray<T> {
     /// ATL's `RemoveAt`: drop the element, then shift the tail down. The `drop_in_place`
     /// matters for an owning element (`CSimpleMap<CStringW, CStringW>`); ATL runs the
     /// destructor here too, and `copy` alone would leak the removed value's buffer.
-    pub unsafe fn RemoveAt(&mut self, nIndex: i32) -> BOOL {
+    pub fn RemoveAt(&mut self, nIndex: i32) -> BOOL {
         if nIndex < 0 || nIndex >= self.m_nSize {
             return 0;
         }
-        core::ptr::drop_in_place(self.m_aT.add(nIndex as usize));
-        let remaining = (self.m_nSize - nIndex - 1) as usize;
-        if remaining > 0 {
-            core::ptr::copy(
-                self.m_aT.add(nIndex as usize + 1),
-                self.m_aT.add(nIndex as usize),
-                remaining,
-            );
+        // SAFETY: nIndex < m_nSize, so the element and the tail behind it are initialized;
+        // the size drops by one once the hole is closed.
+        unsafe {
+            core::ptr::drop_in_place(self.m_aT.add(nIndex as usize));
+            let remaining = (self.m_nSize - nIndex - 1) as usize;
+            if remaining > 0 {
+                core::ptr::copy(
+                    self.m_aT.add(nIndex as usize + 1),
+                    self.m_aT.add(nIndex as usize),
+                    remaining,
+                );
+            }
         }
         self.m_nSize -= 1;
         1
+    }
+
+    /// The initialized elements.
+    fn as_slice(&self) -> &[T] {
+        if self.m_aT.is_null() {
+            return &[];
+        }
+        // SAFETY: the first m_nSize elements of m_aT are initialized (see `Add`).
+        unsafe { core::slice::from_raw_parts(self.m_aT, self.m_nSize as usize) }
+    }
+
+    fn as_mut_slice(&mut self) -> &mut [T] {
+        if self.m_aT.is_null() {
+            return &mut [];
+        }
+        // SAFETY: as `as_slice`; `&mut self` makes the borrow exclusive.
+        unsafe { core::slice::from_raw_parts_mut(self.m_aT, self.m_nSize as usize) }
     }
 
     pub fn GetSize(&self) -> i32 {
@@ -736,8 +763,8 @@ impl<T: Clone> Clone for CSimpleArray<T> {
     /// copies. Assigning the clone drops the old contents first, as the C++'s RemoveAll does.
     fn clone(&self) -> Self {
         let mut out = CSimpleArray::new();
-        for i in 0..self.m_nSize as usize {
-            unsafe { out.Add(self[i].clone()) };
+        for t in self.as_slice() {
+            out.Add(t.clone());
         }
         out
     }
@@ -745,24 +772,23 @@ impl<T: Clone> Clone for CSimpleArray<T> {
 
 impl<T> core::ops::Index<usize> for CSimpleArray<T> {
     type Output = T;
-    /// `T& operator[](int nIndex)` (atlsimpcoll.h): unchecked, as the C++ is; its
-    /// `ATLASSERT(0 <= nIndex && nIndex < m_nCount)` is this debug assertion.
+    /// `T& operator[](int nIndex)` (atlsimpcoll.h). The C++ is unchecked behind an
+    /// `ATLASSERT(0 <= nIndex && nIndex < m_nCount)`; out of range here is a panic, not a read
+    /// past the block.
     fn index(&self, i: usize) -> &T {
-        debug_assert!(i < self.m_nSize as usize);
-        unsafe { &*self.m_aT.add(i) }
+        &self.as_slice()[i]
     }
 }
 
 impl<T> core::ops::IndexMut<usize> for CSimpleArray<T> {
     fn index_mut(&mut self, i: usize) -> &mut T {
-        debug_assert!(i < self.m_nSize as usize);
-        unsafe { &mut *self.m_aT.add(i) }
+        &mut self.as_mut_slice()[i]
     }
 }
 
 impl<T: PartialEq> CSimpleArray<T> {
     /// `Find(const T& t)` — atlsimpcoll.h: the index of the first equal element, or -1.
-    pub unsafe fn Find(&self, t: &T) -> i32 {
+    pub fn Find(&self, t: &T) -> i32 {
         self.FindWith(t, |a, b| a == b)
     }
 }
@@ -771,13 +797,8 @@ impl<T> CSimpleArray<T> {
     /// `Find` with the array's `TEqual` spelled out, for an element type with no Rust
     /// `PartialEq`: the island's `GUID` (shellbars' `CSimpleArray<GUID>`, whose
     /// CSimpleArrayEqualHelper is GUID's `operator==`, i.e. IsEqualGUID).
-    pub unsafe fn FindWith(&self, t: &T, equal: impl Fn(&T, &T) -> bool) -> i32 {
-        for i in 0..self.m_nSize {
-            if equal(&*self.m_aT.add(i as usize), t) {
-                return i;
-            }
-        }
-        -1
+    pub fn FindWith(&self, t: &T, equal: impl Fn(&T, &T) -> bool) -> i32 {
+        self.as_slice().iter().position(|e| equal(e, t)).map_or(-1, |i| i as i32)
     }
 }
 
@@ -801,11 +822,12 @@ impl<T> Drop for CSimpleArray<T> {
 /// no-op in a release build, and a null deref faults at the site instead of silently
 /// reading whatever follows the allocation.
 impl<T> CSimpleArray<T> {
-    pub unsafe fn GetAt(&self, nIndex: i32) -> *mut T {
+    pub fn GetAt(&self, nIndex: i32) -> *mut T {
         if nIndex < 0 || nIndex >= self.m_nSize {
             return core::ptr::null_mut();
         }
-        self.m_aT.add(nIndex as usize)
+        // In bounds (checked above); derived from m_aT so the caller may write through it.
+        self.m_aT.wrapping_add(nIndex as usize)
     }
 }
 
@@ -835,19 +857,23 @@ impl<T> CAtlArray<T> {
         Self { m_pData: core::ptr::null_mut(), m_Size: 0, m_AllocatedSize: 0 }
     }
 
-    pub unsafe fn Add(&mut self, element: T) -> usize {
-        if self.m_Size >= self.m_AllocatedSize {
-            let n = (self.m_AllocatedSize + self.m_AllocatedSize / 2).max(self.m_Size + 1);
-            let bytes = n.wrapping_mul(core::mem::size_of::<T>());
-            let p = CCRTAllocator::Reallocate(self.m_pData as *mut c_void, bytes) as *mut T;
-            if p.is_null() {
-                drop(element);
-                return usize::MAX;
+    pub fn Add(&mut self, element: T) -> usize {
+        // SAFETY: m_pData is this array's CRT block of m_AllocatedSize elements, the first
+        // m_Size initialized (private fields, changed only by Add/SetCount/RemoveAll).
+        unsafe {
+            if self.m_Size >= self.m_AllocatedSize {
+                let n = (self.m_AllocatedSize + self.m_AllocatedSize / 2).max(self.m_Size + 1);
+                let bytes = n.wrapping_mul(core::mem::size_of::<T>());
+                let p = CCRTAllocator::Reallocate(self.m_pData as *mut c_void, bytes) as *mut T;
+                if p.is_null() {
+                    drop(element);
+                    return usize::MAX;
+                }
+                self.m_pData = p;
+                self.m_AllocatedSize = n;
             }
-            self.m_pData = p;
-            self.m_AllocatedSize = n;
+            core::ptr::write(self.m_pData.add(self.m_Size), element);
         }
-        core::ptr::write(self.m_pData.add(self.m_Size), element);
         self.m_Size += 1;
         self.m_Size - 1
     }
@@ -859,28 +885,31 @@ impl<T> CAtlArray<T> {
     /// `SetCount(nNewSize)`: grow (new elements value-initialized -- ATL's placement `new E`
     /// leaves a POD indeterminate; zipfldr reads every byte only after unzip fills it) or
     /// shrink (the removed elements destroyed). FALSE when the allocation fails.
-    pub unsafe fn SetCount(&mut self, nNewSize: usize) -> bool
+    pub fn SetCount(&mut self, nNewSize: usize) -> bool
     where
         T: Default,
     {
-        if nNewSize < self.m_Size {
-            for i in nNewSize..self.m_Size {
-                core::ptr::drop_in_place(self.m_pData.add(i));
+        // SAFETY: as `Add`: the first m_Size of m_AllocatedSize elements are initialized.
+        unsafe {
+            if nNewSize < self.m_Size {
+                for i in nNewSize..self.m_Size {
+                    core::ptr::drop_in_place(self.m_pData.add(i));
+                }
+                self.m_Size = nNewSize;
+                return true;
             }
-            self.m_Size = nNewSize;
-            return true;
-        }
-        if nNewSize > self.m_AllocatedSize {
-            let bytes = nNewSize.wrapping_mul(core::mem::size_of::<T>());
-            let p = CCRTAllocator::Reallocate(self.m_pData as *mut c_void, bytes) as *mut T;
-            if p.is_null() {
-                return false;
+            if nNewSize > self.m_AllocatedSize {
+                let bytes = nNewSize.wrapping_mul(core::mem::size_of::<T>());
+                let p = CCRTAllocator::Reallocate(self.m_pData as *mut c_void, bytes) as *mut T;
+                if p.is_null() {
+                    return false;
+                }
+                self.m_pData = p;
+                self.m_AllocatedSize = nNewSize;
             }
-            self.m_pData = p;
-            self.m_AllocatedSize = nNewSize;
-        }
-        for i in self.m_Size..nNewSize {
-            core::ptr::write(self.m_pData.add(i), T::default());
+            for i in self.m_Size..nNewSize {
+                core::ptr::write(self.m_pData.add(i), T::default());
+            }
         }
         self.m_Size = nNewSize;
         true
@@ -891,11 +920,12 @@ impl<T> CAtlArray<T> {
     }
 
     /// `operator[]` as a pointer; null out of range (ATL asserts, a no-op in release).
-    pub unsafe fn GetAt(&self, iElement: usize) -> *mut T {
+    pub fn GetAt(&self, iElement: usize) -> *mut T {
         if iElement >= self.m_Size {
             return core::ptr::null_mut();
         }
-        self.m_pData.add(iElement)
+        // In bounds (checked above); derived from m_pData so the caller may write through it.
+        self.m_pData.wrapping_add(iElement)
     }
 
     pub fn GetData(&self) -> *mut T {
@@ -980,12 +1010,13 @@ impl<K, V, E> CSimpleMap<K, V, E> {
     /// `&GetValueAt(index)`: the stored value in place, or null when out of range. ATL's
     /// `GetValueAt` returns a reference, and a caller that hands it to `VariantCopy` must not
     /// go through a by-value copy first (that copy can fail and would be lost).
-    pub unsafe fn GetValuePtrAt(&self, index: i32) -> *mut V {
+    pub fn GetValuePtrAt(&self, index: i32) -> *mut V {
         let pair = self.m_Pairs.GetAt(index);
         if pair.is_null() {
             return core::ptr::null_mut();
         }
-        core::ptr::addr_of_mut!((*pair).val)
+        // The field's address inside the element, keeping the array block's provenance.
+        pair.wrapping_byte_add(core::mem::offset_of!(CSimpleMapPair<K, V>, val)).cast()
     }
 
     pub fn GetSize(&self) -> i32 {
@@ -993,7 +1024,7 @@ impl<K, V, E> CSimpleMap<K, V, E> {
     }
 
     /// ATL's `Add`: append. Returns FALSE when the array's allocation failed.
-    pub unsafe fn Add(&mut self, key: K, val: V) -> BOOL {
+    pub fn Add(&mut self, key: K, val: V) -> BOOL {
         self.m_Pairs.Add(CSimpleMapPair { key, val })
     }
 
@@ -1005,50 +1036,33 @@ impl<K, V, E> CSimpleMap<K, V, E> {
 impl<K, V, E: CSimpleMapEqual<K>> CSimpleMap<K, V, E> {
     /// Index of the first pair with this key, or -1, compared by `E::IsEqualKey(stored, key)`
     /// in ATL's argument order.
-    pub unsafe fn FindKey(&self, key: &K) -> i32 {
-        let count = self.m_Pairs.GetSize();
-        for index in 0..count {
-            let pair = self.m_Pairs.GetAt(index);
-            if !pair.is_null() && E::IsEqualKey(&(*pair).key, key) {
-                return index;
-            }
-        }
-        -1
+    pub fn FindKey(&self, key: &K) -> i32 {
+        let pairs = self.m_Pairs.as_slice();
+        pairs.iter().position(|pair| E::IsEqualKey(&pair.key, key)).map_or(-1, |i| i as i32)
     }
 
     /// Pointer to the stored value for this key, or null when absent. This is the form that
     /// keeps the "missing" case distinguishable; `Lookup` is the ATL-faithful one.
-    pub unsafe fn FindValue(&self, key: &K) -> *mut V {
-        let index = self.FindKey(key);
-        if index < 0 {
-            return core::ptr::null_mut();
-        }
-        let pair = self.m_Pairs.GetAt(index);
-        if pair.is_null() {
-            return core::ptr::null_mut();
-        }
-        core::ptr::addr_of_mut!((*pair).val)
+    pub fn FindValue(&self, key: &K) -> *mut V {
+        self.GetValuePtrAt(self.FindKey(key))
+    }
+
+    /// The stored value for this key, in place.
+    fn value_mut(&mut self, key: &K) -> Option<&mut V> {
+        let index = usize::try_from(self.FindKey(key)).ok()?;
+        Some(&mut self.m_Pairs.as_mut_slice()[index].val)
     }
 }
 
 impl<K, V: Copy + Default, E: CSimpleMapEqual<K>> CSimpleMap<K, V, E> {
     /// ATL's `Lookup`: the stored value, or a value-initialized one when the key is absent.
-    pub unsafe fn Lookup(&self, key: K) -> V {
-        let val = self.FindValue(&key);
-        if val.is_null() {
-            return V::default();
-        }
-        *val
+    pub fn Lookup(&self, key: K) -> V {
+        self.GetValueAt(self.FindKey(&key))
     }
 
     /// ATL's `SetAt`: overwrite in place when present, append otherwise.
-    pub unsafe fn SetAt(&mut self, key: K, val: V) -> BOOL {
-        let existing = self.FindValue(&key);
-        if existing.is_null() {
-            return self.Add(key, val);
-        }
-        *existing = val;
-        1
+    pub fn SetAt(&mut self, key: K, val: V) -> BOOL {
+        self.SetAtOwned(key, val)
     }
 }
 
@@ -1059,39 +1073,32 @@ impl<K, V: Copy + Default, E: CSimpleMapEqual<K>> CSimpleMap<K, V, E> {
 impl<K, V: Clone + Default, E: CSimpleMapEqual<K>> CSimpleMap<K, V, E> {
     /// `SetAt` for an owning value: overwrite in place when present, append otherwise. The
     /// overwrite DROPS the old value, which is what `operator=` does in ATL.
-    pub unsafe fn SetAtOwned(&mut self, key: K, val: V) -> BOOL {
-        let existing = self.FindValue(&key);
-        if existing.is_null() {
-            return self.Add(key, val);
+    pub fn SetAtOwned(&mut self, key: K, val: V) -> BOOL {
+        match self.value_mut(&key) {
+            Some(existing) => {
+                *existing = val;
+                1
+            }
+            None => self.Add(key, val),
         }
-        *existing = val;
-        1
     }
 
     /// `GetValueAt(index)` — ATL returns a value-initialized V when out of range.
-    pub unsafe fn GetValueAt(&self, index: i32) -> V {
-        let pair = self.m_Pairs.GetAt(index);
-        if pair.is_null() {
-            V::default()
-        } else {
-            (*pair).val.clone()
-        }
+    pub fn GetValueAt(&self, index: i32) -> V {
+        let pair = usize::try_from(index).ok().and_then(|i| self.m_Pairs.as_slice().get(i));
+        pair.map_or_else(V::default, |p| p.val.clone())
     }
 }
 
 impl<K: Clone + Default, V, E: CSimpleMapEqual<K>> CSimpleMap<K, V, E> {
     /// `GetKeyAt(index)` — ATL returns a value-initialized K when out of range.
-    pub unsafe fn GetKeyAt(&self, index: i32) -> K {
-        let pair = self.m_Pairs.GetAt(index);
-        if pair.is_null() {
-            K::default()
-        } else {
-            (*pair).key.clone()
-        }
+    pub fn GetKeyAt(&self, index: i32) -> K {
+        let pair = usize::try_from(index).ok().and_then(|i| self.m_Pairs.as_slice().get(i));
+        pair.map_or_else(K::default, |p| p.key.clone())
     }
 
     /// `Remove(key)` — ATL removes the first pair with this key, returning FALSE when absent.
-    pub unsafe fn Remove(&mut self, key: &K) -> BOOL {
+    pub fn Remove(&mut self, key: &K) -> BOOL {
         let index = self.FindKey(key);
         if index < 0 {
             return 0;
@@ -1416,7 +1423,7 @@ impl<T> CAtlList<T> {
     /// `Find(const E& element, POSITION posStartAfter = NULL)` — atlcoll.h, for the callers
     /// that test the returned `POSITION` for truth (`if (!list.Find(key))`). One that keeps
     /// the position (rapps' `CMainWindow::ItemCheckStateChanged`) uses `FindPos`.
-    pub unsafe fn Find(&self, element: &T) -> bool
+    pub fn Find(&self, element: &T) -> bool
     where
         T: PartialEq,
     {
@@ -1425,11 +1432,27 @@ impl<T> CAtlList<T> {
 
     /// `Find(element)` returning the node's `POSITION`, null when no element compares equal.
     /// mmc_new's `UnregisterView` keeps it and hands it to `RemoveAt`.
-    pub unsafe fn FindPos(&self, element: &T) -> POSITION
+    pub fn FindPos(&self, element: &T) -> POSITION
     where
         T: PartialEq,
     {
-        self.FindPosAfter(element, core::ptr::null_mut())
+        self.nodes().find(|&(_, e)| e == element).map_or(core::ptr::null_mut(), |(n, _)| n.cast())
+    }
+
+    /// The nodes head to tail, each with its element.
+    fn nodes(&self) -> impl Iterator<Item = (*mut CAtlListNode<T>, &T)> + '_ {
+        let mut node = self.head;
+        core::iter::from_fn(move || {
+            if node.is_null() {
+                return None;
+            }
+            let cur = node;
+            // SAFETY: every node reachable from `head` is a live node of this list (the links
+            // are private), and `&self` keeps the list from changing while the element is lent.
+            let (next, element) = unsafe { ((*cur).next, &(*cur).element) };
+            node = next;
+            Some((cur, element))
+        })
     }
 
     /// `Find(element, posStartAfter)`: the search starts after `posStartAfter` (null: from
@@ -1453,29 +1476,23 @@ impl<T> CAtlList<T> {
     }
 
     /// Null when the index is out of range, matching the `POSITION` the C++ then tests.
-    pub unsafe fn FindIndex(&self, iElement: i32) -> POSITION {
-        if iElement < 0 {
+    pub fn FindIndex(&self, iElement: i32) -> POSITION {
+        let Ok(i) = usize::try_from(iElement) else {
             return core::ptr::null_mut();
-        }
-        let mut node = self.head;
-        let mut i = 0i32;
-        while !node.is_null() {
-            if i == iElement {
-                return node.cast();
-            }
-            node = (*node).next;
-            i += 1;
-        }
-        core::ptr::null_mut()
+        };
+        self.nodes().nth(i).map_or(core::ptr::null_mut(), |(n, _)| n.cast())
     }
 
-    pub unsafe fn RemoveAll(&mut self) {
+    pub fn RemoveAll(&mut self) {
         let mut node = self.head;
         while !node.is_null() {
-            let next = (*node).next;
-            core::ptr::drop_in_place(core::ptr::addr_of_mut!((*node).element));
-            CCRTAllocator::Free(node as *mut c_void);
-            node = next;
+            // SAFETY: a live node of this list; it is unlinked for good below.
+            unsafe {
+                let next = (*node).next;
+                core::ptr::drop_in_place(core::ptr::addr_of_mut!((*node).element));
+                CCRTAllocator::Free(node as *mut c_void);
+                node = next;
+            }
         }
         self.head = core::ptr::null_mut();
         self.tail = core::ptr::null_mut();
@@ -1491,7 +1508,7 @@ impl<T> Default for CAtlList<T> {
 
 impl<T> Drop for CAtlList<T> {
     fn drop(&mut self) {
-        unsafe { self.RemoveAll() }
+        self.RemoveAll()
     }
 }
 
@@ -1515,14 +1532,18 @@ impl<T> Drop for CAtlList<T> {
 // ATL's `CWin32Heap` uses, because this crate is `#![no_std]` with no allocator and LocalAlloc
 // is already the module's own allocation policy for owned buffers.
 //
-// INVARIANT: `m_pszData` is either null (empty) or a NUL-terminated buffer of `m_nAlloc`
-// WCHARs holding `m_nLength` characters. `GetString`/`as_ptr` never returns null — ATL's
+// LAYOUT IS ATL'S: the object is ONE pointer, `m_pszData`, to the characters, and the lengths
+// live in a `CStringData` header in front of them (atlsimpstr.h). A C++ class embedding a
+// CString (browseui's AC_THREAD, shellfind's _SearchData, rapps' DownloadInfo) is laid out
+// with that one word; a three-word string here moved every later member.
+//
+// INVARIANT: `m_pszData` is either null (empty) or a NUL-terminated buffer of
+// `nAllocLength + 1` WCHARs holding `nDataLength` characters, behind its CStringData. `GetString`/`as_ptr` never returns null — ATL's
 // `PCXSTR` conversion yields `L""` for an empty string, and call sites pass it straight to
 // `PathFileExistsW`/`StringCchCopyW`, which would fault on null.
+#[repr(C)]
 pub struct CStringW {
     m_pszData: *mut WCHAR,
-    m_nLength: i32,
-    m_nAlloc: i32,
 }
 
 /// cstringt.h `DefaultTrimChars()`: `{ ' ', '\t', '\r', '\n', 0 }`. ATL tests membership with
@@ -1556,6 +1577,225 @@ unsafe fn wide_span(p: *const WCHAR, set: *const WCHAR, including: bool) -> i32 
     }
 }
 
+/// atlsimpstr.h's `CStringData`, the header ATL keeps in front of a string's characters.
+/// This port has no string manager and no sharing (every copy is deep), so `pStringMgr` is
+/// null and `nRefs` stays 1; the fields are ATL's so the block reads as ATL's would.
+#[repr(C)]
+struct CStringData {
+    pStringMgr: *mut c_void,
+    /// Characters the buffer holds, the terminator NOT included (ATL's meaning).
+    nAllocLength: i32,
+    nDataLength: i32,
+    nRefs: i32,
+}
+
+/// The header in front of `data` (a CString's `m_pszData`); null for the empty string. Only
+/// address arithmetic: reading through the result is the caller's business.
+#[inline]
+fn string_data<T>(data: *mut T) -> *mut CStringData {
+    if data.is_null() {
+        core::ptr::null_mut()
+    } else {
+        (data as *mut CStringData).wrapping_sub(1)
+    }
+}
+
+/// Grow `*data` to hold `need` characters, terminator included, keeping its contents and
+/// header (null `*data`: a fresh block whose length is 0). False when the allocator fails,
+/// with `*data` untouched.
+unsafe fn string_reserve<T>(data: &mut *mut T, need: i32) -> bool {
+    let old = string_data(*data);
+    let bytes = core::mem::size_of::<CStringData>() + need as usize * core::mem::size_of::<T>();
+    let p = <CLocalAllocator as CAllocator>::Reallocate(old as *mut c_void, bytes)
+        as *mut CStringData;
+    if p.is_null() {
+        return false;
+    }
+    if old.is_null() {
+        p.write(CStringData {
+            pStringMgr: core::ptr::null_mut(),
+            nAllocLength: 0,
+            nDataLength: 0,
+            nRefs: 1,
+        });
+    }
+    (*p).nAllocLength = need - 1;
+    *data = p.add(1) as *mut T;
+    true
+}
+
+/// Release a string's block (header and characters); null is the empty string.
+unsafe fn string_free<T>(data: *mut T) {
+    let h = string_data(data);
+    if !h.is_null() {
+        <CLocalAllocator as CAllocator>::Free(h as *mut c_void);
+    }
+}
+
+/// The storage both CString flavours share, and every safe operation on it: the header's
+/// lengths, the allocation as a slice, growth, and whole-slice copies in and out. The unsafe
+/// reads are here once; the ATL methods are written over these.
+///
+/// # Safety
+/// `data()` returns the string's own `m_pszData` and `data_mut()` the place holding it, and
+/// that pointer keeps the INVARIANT above: null, or a `string_reserve` block whose header has
+/// `0 <= nDataLength <= nAllocLength`, whose `nAllocLength + 1` elements are all initialized
+/// (`reserve` zeroes what the allocator hands back), and with a NUL at `nDataLength`. Only
+/// `CStringW` and `CStringA` implement it, and nothing outside this file sees their pointer.
+unsafe trait StringStorage {
+    type Ch: Copy + Default + PartialEq;
+    fn data(&self) -> *mut Self::Ch;
+    fn data_mut(&mut self) -> &mut *mut Self::Ch;
+
+    /// The `CStringData` in front of the characters; None for the empty string.
+    #[inline]
+    fn header(&self) -> Option<&CStringData> {
+        // SAFETY: a non-null m_pszData has its header right in front (the trait contract).
+        unsafe { string_data(self.data()).as_ref() }
+    }
+    #[inline]
+    fn header_mut(&mut self) -> Option<&mut CStringData> {
+        // SAFETY: as `header`; `&mut self` makes the access exclusive.
+        unsafe { string_data(self.data()).as_mut() }
+    }
+    /// `GetLength()`'s storage.
+    #[inline]
+    fn data_len(&self) -> i32 {
+        self.header().map_or(0, |h| h.nDataLength)
+    }
+    /// The capacity, terminator included; 0 with no buffer.
+    #[inline]
+    fn alloc_len(&self) -> i32 {
+        self.header().map_or(0, |h| h.nAllocLength + 1)
+    }
+    /// The length's setter: a no-op with no buffer, whose length is 0 by definition.
+    #[inline]
+    fn set_data_len(&mut self, n: i32) {
+        if let Some(h) = self.header_mut() {
+            h.nDataLength = n;
+        }
+    }
+    /// The whole allocation, the terminator's slot included; empty with no buffer.
+    #[inline]
+    fn alloc_slice(&self) -> &[Self::Ch] {
+        let (p, n) = (self.data(), self.alloc_len() as usize);
+        if p.is_null() {
+            return &[];
+        }
+        // SAFETY: `n` initialized elements behind a non-null m_pszData (the trait contract).
+        unsafe { core::slice::from_raw_parts(p, n) }
+    }
+    #[inline]
+    fn alloc_slice_mut(&mut self) -> &mut [Self::Ch] {
+        let (p, n) = (self.data(), self.alloc_len() as usize);
+        if p.is_null() {
+            return &mut [];
+        }
+        // SAFETY: as `alloc_slice`; `&mut self` makes the borrow exclusive.
+        unsafe { core::slice::from_raw_parts_mut(p, n) }
+    }
+    /// The characters, the terminator excluded.
+    #[inline]
+    fn chars(&self) -> &[Self::Ch] {
+        &self.alloc_slice()[..self.data_len() as usize]
+    }
+    /// Room for `n` characters plus the terminator; false when the allocator fails, with the
+    /// buffer untouched. Never shrinks: `GetBuffer` hands out a raw pointer that must stay
+    /// valid. A failed grow used to be seen only as "still null", so a string that already
+    /// had a smaller buffer was written past its end.
+    fn reserve(&mut self, n: i32) -> bool {
+        let have = self.alloc_len();
+        if n < have {
+            return true;
+        }
+        let data = self.data_mut();
+        // SAFETY: `*data` is this string's m_pszData (the trait contract). LocalAlloc hands
+        // back indeterminate memory: the new elements are zeroed, which keeps the whole block
+        // initialized and terminates a fresh string.
+        unsafe {
+            if !string_reserve(data, n + 1) {
+                return false;
+            }
+            core::ptr::write_bytes((*data).add(have as usize), 0, (n + 1 - have) as usize);
+        }
+        true
+    }
+    /// ATL's `SetLength` as `ReleaseBufferSetLength` uses it: held to what the buffer holds,
+    /// then terminated there. A no-op with no buffer.
+    fn set_len(&mut self, n: i32) {
+        let cap = self.alloc_len();
+        if cap == 0 {
+            return;
+        }
+        let n = n.clamp(0, cap - 1);
+        self.set_data_len(n);
+        self.alloc_slice_mut()[n as usize] = Self::Ch::default();
+    }
+    /// `ReleaseBuffer()`'s "measure to the NUL", within the allocation (a buffer written full,
+    /// terminator slot included, is cut at its last element instead of read past).
+    fn set_len_measured(&mut self) {
+        let b = self.alloc_slice();
+        let n = b.iter().position(|&c| c == Self::Ch::default()).unwrap_or(b.len().saturating_sub(1));
+        self.set_len(n as i32);
+    }
+    /// `SetString` from a slice: exactly these characters, terminated.
+    fn assign(&mut self, src: &[Self::Ch]) {
+        if src.is_empty() {
+            self.set_len(0);
+            return;
+        }
+        if !self.reserve(src.len() as i32) {
+            return;
+        }
+        let b = self.alloc_slice_mut();
+        b[..src.len()].copy_from_slice(src);
+        b[src.len()] = Self::Ch::default();
+        self.set_data_len(src.len() as i32);
+    }
+    /// `Append` from a slice: these characters onto the end (NULs included), terminated.
+    fn append(&mut self, src: &[Self::Ch]) {
+        if src.is_empty() {
+            return;
+        }
+        let len = self.data_len() as usize;
+        let new_len = len + src.len();
+        if !self.reserve(new_len as i32) {
+            return;
+        }
+        let b = self.alloc_slice_mut();
+        b[len..new_len].copy_from_slice(src);
+        b[new_len] = Self::Ch::default();
+        self.set_data_len(new_len as i32);
+    }
+}
+
+// SAFETY: `m_pszData` is private to this file and changes only through `StringStorage` and
+// the unsafe methods below that keep its invariant.
+unsafe impl StringStorage for CStringW {
+    type Ch = WCHAR;
+    fn data(&self) -> *mut WCHAR {
+        self.m_pszData
+    }
+    fn data_mut(&mut self) -> &mut *mut WCHAR {
+        &mut self.m_pszData
+    }
+}
+
+// SAFETY: as CStringW's.
+unsafe impl StringStorage for CStringA {
+    type Ch = u8;
+    fn data(&self) -> *mut u8 {
+        self.m_pszData
+    }
+    fn data_mut(&mut self) -> &mut *mut u8 {
+        &mut self.m_pszData
+    }
+}
+
+// ATL's CStringT is its one `m_pszData` pointer, on every target.
+const _: () = assert!(core::mem::size_of::<CStringW>() == core::mem::size_of::<*mut u8>());
+const _: () = assert!(core::mem::size_of::<CStringA>() == core::mem::size_of::<*mut u8>());
+
 /// The `L""` every empty `CStringW` hands out, so `as_ptr()` is never null.
 static EMPTY_WSTR: [WCHAR; 1] = [0];
 
@@ -1564,8 +1804,6 @@ impl CStringW {
     pub const fn new() -> Self {
         Self {
             m_pszData: core::ptr::null_mut(),
-            m_nLength: 0,
-            m_nAlloc: 0,
         }
     }
 
@@ -1593,6 +1831,14 @@ impl CStringW {
         s
     }
 
+    /// `CStringW(PCXSTR pch, int nLength)` — cstringt.h: exactly `nLength` characters, NULs
+    /// included (no resource-id branch: that is only the one-argument constructor's).
+    pub unsafe fn from_ptr_len(pszSrc: *const WCHAR, nLength: i32) -> Self {
+        let mut s = Self::new();
+        s.SetString(pszSrc, nLength);
+        s
+    }
+
     /// `operator PCXSTR()` / `GetString()` — cstringt.h. NEVER null; see the invariant above.
     pub fn as_ptr(&self) -> *const WCHAR {
         if self.m_pszData.is_null() {
@@ -1609,12 +1855,12 @@ impl CStringW {
 
     /// `GetLength()` — in CHARACTERS, not bytes.
     pub fn GetLength(&self) -> i32 {
-        self.m_nLength
+        self.data_len()
     }
 
     /// `IsEmpty()`.
     pub fn IsEmpty(&self) -> bool {
-        self.m_nLength == 0
+        self.data_len() == 0
     }
 
     /// `Compare(psz)` — `StringTraits::StringCompare(GetString(), psz)`, `wcscmp` for the W
@@ -1630,43 +1876,20 @@ impl CStringW {
         _wcsicmp(self.as_ptr(), psz)
     }
 
-    /// Grow the buffer to hold at least `nChars` characters plus the terminator. Never
-    /// shrinks: `GetBuffer`/`ReleaseBuffer` hand out a raw pointer that must stay valid.
-    unsafe fn Reserve(&mut self, nChars: i32) {
-        if nChars < self.m_nAlloc {
-            return;
-        }
-        let need = nChars + 1;
-        let p = <CLocalAllocator as CAllocator>::Reallocate(
-            self.m_pszData as *mut c_void,
-            need as usize * core::mem::size_of::<WCHAR>(),
-        ) as *mut WCHAR;
-        if p.is_null() {
-            return;
-        }
-        self.m_pszData = p;
-        self.m_nAlloc = need;
-        *self.m_pszData.add(self.m_nLength as usize) = 0;
-    }
-
     /// `SetString(PCXSTR pszSrc, int nLength)` — cstringt.h. Copies `nLength` characters and
     /// terminates; the source need not be NUL-terminated at that point (`shlexec` calls this
     /// with a length measured to an embedded quote).
     pub unsafe fn SetString(&mut self, pszSrc: *const WCHAR, nLength: i32) {
         if pszSrc.is_null() || nLength <= 0 {
-            self.m_nLength = 0;
-            if !self.m_pszData.is_null() {
-                *self.m_pszData = 0;
-            }
+            self.set_len(0);
             return;
         }
-        self.Reserve(nLength);
-        if self.m_pszData.is_null() {
+        if !self.reserve(nLength) {
             return;
         }
         core::ptr::copy_nonoverlapping(pszSrc, self.m_pszData, nLength as usize);
         *self.m_pszData.add(nLength as usize) = 0;
-        self.m_nLength = nLength;
+        self.set_data_len(nLength);
     }
 
     /// `CStringT(const char *pszSrc)` — cstringt.h's CONVERTING constructor, the one behind
@@ -1701,13 +1924,12 @@ impl CStringW {
         if n <= 0 {
             return s;
         }
-        s.Reserve(n);
-        if s.m_pszData.is_null() {
+        if !s.reserve(n) {
             return s;
         }
         MultiByteToWideChar(cp, 0, pszSrc, -1, s.m_pszData, n + 1);
         *s.m_pszData.add(n as usize) = 0;
-        s.m_nLength = n;
+        s.set_data_len(n);
         s
     }
 
@@ -1718,28 +1940,21 @@ impl CStringW {
     /// no string manager, and its `Reserve` never shrinks by design (GetBuffer hands out a raw
     /// pointer that must stay valid) -- so the locked branch is the one consistent with the
     /// model here: length to zero, terminator written, allocation kept.
-    pub unsafe fn Empty(&mut self) {
-        self.m_nLength = 0;
-        if !self.m_pszData.is_null() {
-            *self.m_pszData = 0;
-        }
+    pub fn Empty(&mut self) {
+        self.set_len(0);
     }
 
     /// `GetBuffer(int nMinBufferLength)` — cstringt.h. Returns a writable buffer of at least
     /// that many characters. Must be paired with `ReleaseBuffer`.
-    pub unsafe fn GetBuffer(&mut self, nMinBufferLength: i32) -> *mut WCHAR {
-        self.Reserve(nMinBufferLength);
+    pub fn GetBuffer(&mut self, nMinBufferLength: i32) -> *mut WCHAR {
+        self.reserve(nMinBufferLength);
         self.m_pszData
     }
 
     /// `ReleaseBuffer(int nNewLength = -1)` — cstringt.h. -1 means "measure to the NUL",
     /// which is what every shell32 call site relies on after writing through `GetBuffer`.
-    pub unsafe fn ReleaseBuffer(&mut self) {
-        if self.m_pszData.is_null() {
-            self.m_nLength = 0;
-            return;
-        }
-        self.m_nLength = wide_len(self.m_pszData) as i32;
+    pub fn ReleaseBuffer(&mut self) {
+        self.set_len_measured();
     }
 
     /// `ReleaseBufferSetLength(int nNewLength)` — atlsimpstr.h; also `ReleaseBuffer(n)` with
@@ -1749,60 +1964,47 @@ impl CStringW {
     /// ATL's ReleaseBuffer does before calling this. acppage's `ReleaseBuffer(Length)` gets
     /// LB_ERR (-1) for no selection; taken as given, it wrote the NUL one element before the
     /// buffer.
-    pub unsafe fn ReleaseBufferSetLength(&mut self, nNewLength: i32) {
-        if self.m_pszData.is_null() {
-            self.m_nLength = 0;
-            return;
-        }
+    pub fn ReleaseBufferSetLength(&mut self, nNewLength: i32) {
         if nNewLength < 0 {
             return self.ReleaseBuffer();
         }
         // ATL's SetLength throws past the allocation (AtlThrow); nothing here unwinds, and
         // the caller's length is usually a registry size that outran the buffer (fontext's
         // ERROR_MORE_DATA loop), so it is held to what the buffer holds, never a NUL past it.
-        let n = nNewLength.min((self.m_nAlloc - 1).max(0));
-        self.m_nLength = n;
-        *self.m_pszData.add(n as usize) = 0;
+        self.set_len(nNewLength);
     }
 
     /// `Left(int nCount)` — cstringt.h:776. ATL clamps: negative yields empty, over-long
     /// yields the whole string.
-    pub unsafe fn Left(&self, nCount: i32) -> Self {
-        let n = if nCount < 0 {
-            0
-        } else if nCount > self.m_nLength {
-            self.m_nLength
-        } else {
-            nCount
-        };
+    pub fn Left(&self, nCount: i32) -> Self {
+        let n = nCount.clamp(0, self.data_len()) as usize;
         let mut s = Self::new();
-        s.SetString(self.as_ptr(), n);
+        s.assign(&self.chars()[..n]);
         s
     }
 
     /// `Right(nCount)` -- the last `nCount` characters (clamped as `Left` clamps).
-    pub unsafe fn Right(&self, nCount: i32) -> Self {
-        let n = nCount.clamp(0, self.m_nLength);
+    pub fn Right(&self, nCount: i32) -> Self {
+        let n = nCount.clamp(0, self.data_len()) as usize;
+        let c = self.chars();
         let mut s = Self::new();
-        s.SetString(self.as_ptr().add((self.m_nLength - n) as usize), n);
+        s.assign(&c[c.len() - n..]);
         s
     }
 
     /// `Mid(int iFirst)` — cstringt.h: from `iFirst` to the end (`Mid(iFirst, GetLength() -
     /// iFirst)`). ATL clamps a negative `iFirst` to 0.
-    pub unsafe fn Mid(&self, iFirst: i32) -> Self {
-        self.Mid__1(iFirst, self.m_nLength - iFirst)
+    pub fn Mid(&self, iFirst: i32) -> Self {
+        self.Mid__1(iFirst, self.data_len() - iFirst)
     }
 
     /// `Mid(int iFirst, int nCount)` — cstringt.h. ATL clamps: a negative `iFirst` or `nCount`
     /// is 0, `iFirst` past the end is the end, and the count stops at the end of the string.
-    pub unsafe fn Mid__1(&self, iFirst: i32, nCount: i32) -> Self {
-        let first = iFirst.clamp(0, self.m_nLength);
-        let count = nCount.clamp(0, self.m_nLength - first);
+    pub fn Mid__1(&self, iFirst: i32, nCount: i32) -> Self {
+        let first = iFirst.clamp(0, self.data_len()) as usize;
+        let count = nCount.clamp(0, self.data_len() - first as i32) as usize;
         let mut s = Self::new();
-        if count > 0 {
-            s.SetString(self.as_ptr().add(first as usize), count);
-        }
+        s.assign(&self.chars()[first..first + count]);
         s
     }
 
@@ -1814,16 +2016,16 @@ impl CStringW {
             return Self::new(); // ATL throws E_INVALIDARG; no unwinding here
         }
         if pszTokens.is_null() || *pszTokens == 0 {
-            if *iStart < self.m_nLength {
+            if *iStart < self.data_len() {
                 return self.Mid(*iStart);
             }
             *iStart = -1;
             return Self::new();
         }
-        if *iStart < self.m_nLength {
+        if *iStart < self.data_len() {
             let rest = self.as_ptr().add(*iStart as usize);
             let iRangeOffset = wide_span(rest, pszTokens, true);
-            if iRangeOffset + *iStart < self.m_nLength {
+            if iRangeOffset + *iStart < self.data_len() {
                 let iNewStart = *iStart + iRangeOffset;
                 let nCount = wide_span(self.as_ptr().add(iNewStart as usize), pszTokens, false);
                 *iStart = iNewStart + nCount + 1;
@@ -1836,118 +2038,71 @@ impl CStringW {
 
     /// `Trim()` — cstringt.h: `TrimRight().TrimLeft()` of `DefaultTrimChars()`, in place,
     /// returning the string itself as ATL's `CStringT&` does.
-    pub unsafe fn Trim(&mut self) -> &mut Self {
+    pub fn Trim(&mut self) -> &mut Self {
         self.TrimRight().TrimLeft()
     }
 
     /// `TrimLeft()` — cstringt.h:1001 over `DefaultTrimChars()` (` \t\r\n`).
-    pub unsafe fn TrimLeft(&mut self) -> &mut Self {
-        let nLength = self.m_nLength;
-        if self.m_pszData.is_null() {
-            return self;
-        }
-        let pszBuffer = self.m_pszData;
-        let mut nCount = 0;
-        while nCount < nLength && is_trim_char(*pszBuffer.add(nCount as usize)) {
-            nCount += 1;
-        }
+    pub fn TrimLeft(&mut self) -> &mut Self {
+        let nLength = self.chars().len();
+        let nCount = self.chars().iter().take_while(|&&c| is_trim_char(c)).count();
         if nCount > 0 {
-            core::ptr::copy(
-                pszBuffer.add(nCount as usize),
-                pszBuffer,
-                (nLength - nCount) as usize,
-            );
+            self.alloc_slice_mut().copy_within(nCount..nLength, 0);
         }
-        self.ReleaseBufferSetLength(nLength - nCount);
+        self.ReleaseBufferSetLength((nLength - nCount) as i32);
         self
     }
 
     /// `TrimRight()` — cstringt.h:1032 over `DefaultTrimChars()`.
-    pub unsafe fn TrimRight(&mut self) -> &mut Self {
-        let mut nLength = self.m_nLength;
-        if self.m_pszData.is_null() {
-            return self;
-        }
-        while nLength > 0 && is_trim_char(*self.m_pszData.add(nLength as usize - 1)) {
-            nLength -= 1;
-        }
-        self.ReleaseBufferSetLength(nLength);
+    pub fn TrimRight(&mut self) -> &mut Self {
+        let trail = self.chars().iter().rev().take_while(|&&c| is_trim_char(c)).count();
+        self.ReleaseBufferSetLength(self.data_len() - trail as i32);
         self
     }
 
     /// `ReverseFind(XCHAR ch)` — cstringt.h: the index of the LAST `ch`, or -1.
     pub fn ReverseFind(&self, ch: WCHAR) -> i32 {
-        let mut i = self.m_nLength - 1;
-        while i >= 0 {
-            if unsafe { *self.as_ptr().add(i as usize) } == ch {
-                return i;
-            }
-            i -= 1;
-        }
-        -1
+        self.chars().iter().rposition(|&c| c == ch).map_or(-1, |i| i as i32)
     }
 
     /// `operator+=(XCHAR ch)` — cstringt.h. Appends the character **even when it is NUL**,
     /// growing the length by one; `shlexec`'s `PathProcessCommandW` relies on exactly that
     /// (its C++ carries a "Remove excessive '\0'" comment at the matching ReleaseBuffer).
-    pub unsafe fn AppendChar(&mut self, ch: WCHAR) {
-        let newLen = self.m_nLength + 1;
-        self.Reserve(newLen);
-        if self.m_pszData.is_null() {
-            return;
-        }
-        *self.m_pszData.add(self.m_nLength as usize) = ch;
-        *self.m_pszData.add(newLen as usize) = 0;
-        self.m_nLength = newLen;
+    pub fn AppendChar(&mut self, ch: WCHAR) {
+        self.append(&[ch]);
     }
 
     /// `operator[](int iChar)` — cstringt.h. ATL indexes the buffer directly and asserts
     /// `iChar <= GetLength()`; `PathProcessCommandW` reads at an index that can sit past the
     /// current length but inside a `GetBuffer(MAX_PATH)` allocation, so read the allocation
     /// and yield NUL beyond it rather than running off the end.
-    pub unsafe fn GetAt(&self, iChar: i32) -> WCHAR {
-        if self.m_pszData.is_null() || iChar < 0 || iChar >= self.m_nAlloc {
-            return 0;
-        }
-        *self.m_pszData.add(iChar as usize)
+    pub fn GetAt(&self, iChar: i32) -> WCHAR {
+        usize::try_from(iChar).ok().and_then(|i| self.alloc_slice().get(i)).copied().unwrap_or(0)
     }
 
     /// `operator+=(PCXSTR)` — cstringt.h. Appending to self is not a case the call sites
     /// produce, and the realloc would invalidate `pszSrc`, so it is not supported.
     pub unsafe fn Append(&mut self, pszSrc: *const WCHAR) {
-        let add = wide_len(pszSrc) as i32;
+        let add = wide_len(pszSrc);
         if add == 0 {
             return;
         }
-        let newLen = self.m_nLength + add;
-        self.Reserve(newLen);
-        if self.m_pszData.is_null() {
-            return;
-        }
-        core::ptr::copy_nonoverlapping(
-            pszSrc,
-            self.m_pszData.add(self.m_nLength as usize),
-            add as usize,
-        );
-        *self.m_pszData.add(newLen as usize) = 0;
-        self.m_nLength = newLen;
+        self.append(core::slice::from_raw_parts(pszSrc, add));
     }
 
     /// `CStringT::LoadString(UINT nID)` — cstringt.h. Loads from **shell32's own** resources,
     /// not the process image: `GetModuleHandleW(NULL)` would read explorer's string table.
     /// ATL returns FALSE and leaves the string untouched when the ID is absent.
-    pub unsafe fn LoadStringW(&mut self, nID: UINT) -> BOOL {
+    pub fn LoadStringW(&mut self, nID: UINT) -> BOOL {
         let mut stack: [WCHAR; 512] = [0; 512];
-        let n = LoadStringW(
-            resource_instance(),
-            nID,
-            stack.as_mut_ptr(),
-            stack.len() as INT,
-        );
+        // SAFETY: the module's own instance and a stack buffer of the size passed.
+        let n = unsafe {
+            LoadStringW(resource_instance(), nID, stack.as_mut_ptr(), stack.len() as INT)
+        };
         if n <= 0 {
             return 0;
         }
-        self.SetString(stack.as_ptr(), n);
+        self.assign(&stack[..n as usize]);
         1
     }
 
@@ -1959,13 +2114,13 @@ impl CStringW {
         if n <= 0 {
             return 0;
         }
-        self.SetString(stack.as_ptr(), n);
+        self.assign(&stack[..n as usize]);
         1
     }
 
     /// `CStringT(UINT nID)`-shaped helper for the `Format(UINT nFormatID, ...)` overload,
     /// which loads the format string from resources before formatting.
-    pub unsafe fn from_resource(nID: UINT) -> Self {
+    pub fn from_resource(nID: UINT) -> Self {
         let mut s = Self::new();
         s.LoadStringW(nID);
         s
@@ -1982,13 +2137,13 @@ impl CStringW {
     /// concrete arities instead of one variadic `macro_rules!` — a macro would re-expand each
     /// argument expression at both sites and evaluate the caller's side effects twice.
     #[doc(hidden)]
-    pub unsafe fn format_begin_pub(&mut self, need: INT) -> *mut WCHAR {
+    pub fn format_begin_pub(&mut self, need: INT) -> *mut WCHAR {
         self.format_begin(need)
     }
 
-    unsafe fn format_begin(&mut self, need: INT) -> *mut WCHAR {
+    fn format_begin(&mut self, need: INT) -> *mut WCHAR {
         if need < 0 {
-            self.SetString(EMPTY_WSTR.as_ptr(), 0);
+            self.Empty();
             return core::ptr::null_mut();
         }
         self.GetBuffer(need)
@@ -1997,41 +2152,26 @@ impl CStringW {
     /// `Replace(XCHAR chOld, XCHAR chNew)` -- cstringt.h:925, line for line. FindChar is
     /// `wcschr`: it stops at the terminator, so a `|` -> NUL pass (mspaint's file filter
     /// strings) works left to right and the length stays nLength, embedded NULs included.
-    pub unsafe fn Replace(&mut self, chOld: WCHAR, chNew: WCHAR) -> i32 {
-        unsafe fn find_char(mut p: *mut WCHAR, ch: WCHAR) -> *mut WCHAR {
-            loop {
-                if *p == ch {
-                    return p;
-                }
-                if *p == 0 {
-                    return core::ptr::null_mut();
-                }
-                p = p.add(1);
-            }
-        }
-        if self.m_pszData.is_null() {
-            return 0; // GetString() is L"": nothing to find
-        }
-        let pszString = self.m_pszData;
-        let mut pszFirst = find_char(pszString, chOld);
-        if pszFirst.is_null() {
-            return 0;
-        }
-        let nLength = self.m_nLength;
+    ///
+    /// FindChar checks for `chOld` before it checks for the end, so a NUL `chOld` replaces the
+    /// first NUL and keeps going; ATL's then runs past the buffer, this stops at the
+    /// terminator's slot, which ReleaseBufferSetLength(nLength) re-terminates either way.
+    pub fn Replace(&mut self, chOld: WCHAR, chNew: WCHAR) -> i32 {
+        let nLength = self.data_len();
+        // An empty buffer is L"" (nothing to find); else the terminator's slot is the last.
+        let b = self.alloc_slice_mut();
         let mut nCount = 0;
-        let pszBuffer = self.GetBuffer(nLength);
-        pszFirst = pszBuffer.offset(pszFirst.offset_from(pszString));
-        loop {
-            *pszFirst = chNew;
-            nCount += 1;
-            pszFirst = find_char(pszFirst.add(1), chOld);
-            if pszFirst.is_null() {
+        for c in b.iter_mut().take(nLength as usize + 1) {
+            if *c == chOld {
+                *c = chNew;
+                nCount += 1;
+            } else if *c == 0 {
                 break;
             }
         }
-        // ReleaseBufferSetLength(nLength)
-        self.m_nLength = nLength;
-        *self.m_pszData.add(nLength as usize) = 0;
+        if nCount > 0 {
+            self.ReleaseBufferSetLength(nLength);
+        }
         nCount
     }
 
@@ -2041,13 +2181,12 @@ impl CStringW {
     /// pointer on all three Windows targets), as C passes it.
     pub unsafe fn FormatV(&mut self, pszFormat: *const WCHAR, args: *mut c_void) {
         let n_length = _vscwprintf(pszFormat, args);
-        let buf = self.GetBuffer(n_length);
-        _vswprintf(buf, pszFormat, args);
-        // ReleaseBufferSetLength(nLength): the length is the count, not a re-measure.
-        self.m_nLength = n_length.max(0);
-        if !buf.is_null() {
-            *buf.add(self.m_nLength as usize) = 0;
+        if !self.reserve(n_length) {
+            return;
         }
+        _vswprintf(self.m_pszData, pszFormat, args);
+        // ReleaseBufferSetLength(nLength): the length is the count, not a re-measure.
+        self.set_len(n_length);
     }
 
     /// `Format(PCXSTR pszFormat, <one %s>)`.
@@ -2170,21 +2309,11 @@ extern "C" {
 impl PartialEq for CStringW {
     /// ATL compares CString by VALUE (`operator==` → `Compare() == 0`), not by buffer
     /// identity — which is what makes it usable as a CSimpleMap key.
+    /// `wcscmp`: up to the first NUL, an embedded one included.
     fn eq(&self, other: &Self) -> bool {
-        unsafe {
-            let (a, b) = (self.as_ptr(), other.as_ptr());
-            let mut i = 0usize;
-            loop {
-                let (x, y) = (*a.add(i), *b.add(i));
-                if x != y {
-                    return false;
-                }
-                if x == 0 {
-                    return true;
-                }
-                i += 1;
-            }
-        }
+        let upto_nul = |s: &[WCHAR]| -> usize { s.iter().position(|&c| c == 0).unwrap_or(s.len()) };
+        let (a, b) = (self.chars(), other.chars());
+        a[..upto_nul(a)] == b[..upto_nul(b)]
     }
 }
 
@@ -2203,19 +2332,16 @@ impl CStringW {
     /// `Find(XCHAR ch, int nStart = 0)` — cstringt.h. Index of the first occurrence at or
     /// after `nStart`, or -1. Rust has no default arguments, so every caller spells the
     /// start; ATL returns -1 rather than clamping when `nStart` is past the end.
-    pub unsafe fn Find(&self, ch: WCHAR, nStart: i32) -> i32 {
+    pub fn Find(&self, ch: WCHAR, nStart: i32) -> i32 {
         if nStart < 0 || nStart > self.GetLength() {
             return -1;
         }
-        let p = self.as_ptr();
-        let mut i = nStart as usize;
-        while *p.add(i) != 0 {
-            if *p.add(i) == ch {
-                return i as i32;
-            }
-            i += 1;
-        }
-        -1
+        // The C scans to the first NUL (an embedded one stops it, and a NUL `ch` never hits).
+        self.chars()[nStart as usize..]
+            .iter()
+            .take_while(|&&c| c != 0)
+            .position(|&c| c == ch)
+            .map_or(-1, |i| nStart + i as i32)
     }
 
     /// `FindOneOf(PCXSTR pszCharSet)` — cstringt.h (`wcspbrk`): the index of the first
@@ -2242,19 +2368,19 @@ impl CStringW {
     /// returns 0 as MS ATL does; ReactOS's loop finds `L""` at the same place forever.
     pub unsafe fn ReplaceStr(&mut self, pszOld: *const WCHAR, pszNew: *const WCHAR) -> i32 {
         let nOld = wide_len(pszOld);
-        if nOld == 0 || self.m_nLength == 0 {
+        if nOld == 0 || self.data_len() == 0 {
             return 0;
         }
         let nNew = wide_len(pszNew);
         let src = self.as_ptr();
-        let n = self.m_nLength as usize;
+        let n = self.data_len() as usize;
         let hit = |i: usize| (0..nOld).all(|k| *src.add(i + k) == *pszOld.add(k));
         let mut out = CStringW::new();
         let (mut i, mut start, mut count) = (0usize, 0usize, 0);
         while i + nOld <= n {
             if hit(i) {
-                out.append_n(src.add(start), (i - start) as i32);
-                out.append_n(pszNew, nNew as i32);
+                out.append(core::slice::from_raw_parts(src.add(start), i - start));
+                out.append(core::slice::from_raw_parts(pszNew, nNew));
                 i += nOld;
                 start = i;
                 count += 1;
@@ -2265,24 +2391,9 @@ impl CStringW {
         if count == 0 {
             return 0;
         }
-        out.append_n(src.add(start), (n - start) as i32);
+        out.append(core::slice::from_raw_parts(src.add(start), n - start));
         *self = out;
         count
-    }
-
-    /// `n` characters of `p` (not necessarily terminated) onto the end.
-    unsafe fn append_n(&mut self, p: *const WCHAR, n: i32) {
-        if n <= 0 {
-            return;
-        }
-        let newLen = self.m_nLength + n;
-        self.Reserve(newLen);
-        if self.m_pszData.is_null() {
-            return;
-        }
-        core::ptr::copy_nonoverlapping(p, self.m_pszData.add(self.m_nLength as usize), n as usize);
-        *self.m_pszData.add(newLen as usize) = 0;
-        self.m_nLength = newLen;
     }
 
     /// `GetEnvironmentVariable(PCXSTR pszVar)` — cstringt.h:658: the variable's value, TRUE;
@@ -2328,7 +2439,7 @@ impl core::ops::AddAssign<WCHAR> for CStringW {
     /// `CSimpleStringT::operator+=(XCHAR)` — atlsimpstr.h, i.e. `AppendChar`
     /// (mydocs: `strSrcList += L'|'`).
     fn add_assign(&mut self, ch: WCHAR) {
-        unsafe { self.AppendChar(ch) }
+        self.AppendChar(ch)
     }
 }
 
@@ -2453,30 +2564,24 @@ impl Default for CStringW {
 
 impl Clone for CStringW {
     fn clone(&self) -> Self {
-        unsafe {
-            let mut s = Self::new();
-            s.SetString(self.as_ptr(), self.m_nLength);
-            s
-        }
+        let mut s = Self::new();
+        s.assign(self.chars());
+        s
     }
 }
 
 /// `CStringA` (`CStringT<char, ..>`), as far as modules use it: built from a WIDE string
 /// (cstringt.h's ChTraitsCRT<char>::ConvertToBaseType: WideCharToMultiByte with
 /// `_AtlGetConversionACP()`, CP_THREAD_ACP) and read back as an `LPCSTR`.
+#[repr(C)]
 pub struct CStringA {
     m_pszData: *mut u8,
-    m_nLength: i32,
-    /// Characters the buffer holds, terminator included (0 while `m_pszData` is null).
-    m_nAlloc: i32,
 }
 
 impl CStringA {
     pub fn new() -> Self {
         CStringA {
             m_pszData: core::ptr::null_mut(),
-            m_nLength: 0,
-            m_nAlloc: 0,
         }
     }
 
@@ -2529,11 +2634,10 @@ impl CStringA {
         if n < 0 {
             return s;
         }
-        let p = <CLocalAllocator as CAllocator>::Reallocate(core::ptr::null_mut(), n as usize + 1)
-            as *mut u8;
-        if p.is_null() {
+        if !s.reserve(n) {
             return s;
         }
+        let p = s.m_pszData;
         WideCharToMultiByte(
             cp,
             0,
@@ -2545,46 +2649,22 @@ impl CStringA {
             core::ptr::null_mut(),
         );
         *p.add(n as usize) = 0;
-        s.m_pszData = p;
-        s.m_nLength = n;
-        s.m_nAlloc = n + 1;
+        s.set_data_len(n);
         s
-    }
-
-    /// Grow the buffer to hold `nChars` characters plus the terminator (CStringW's Reserve).
-    unsafe fn Reserve(&mut self, nChars: i32) {
-        if nChars < self.m_nAlloc {
-            return;
-        }
-        let need = nChars + 1;
-        let p = <CLocalAllocator as CAllocator>::Reallocate(
-            self.m_pszData as *mut c_void,
-            need as usize,
-        ) as *mut u8;
-        if p.is_null() {
-            return;
-        }
-        self.m_pszData = p;
-        self.m_nAlloc = need;
-        *self.m_pszData.add(self.m_nLength as usize) = 0;
     }
 
     /// `SetString(PCXSTR, int nLength)`: copy `nLength` chars and terminate.
     pub unsafe fn SetString(&mut self, pszSrc: *const c_char, nLength: i32) {
         if pszSrc.is_null() || nLength <= 0 {
-            self.m_nLength = 0;
-            if !self.m_pszData.is_null() {
-                *self.m_pszData = 0;
-            }
+            self.set_len(0);
             return;
         }
-        self.Reserve(nLength);
-        if self.m_pszData.is_null() {
+        if !self.reserve(nLength) {
             return;
         }
         core::ptr::copy_nonoverlapping(pszSrc as *const u8, self.m_pszData, nLength as usize);
         *self.m_pszData.add(nLength as usize) = 0;
-        self.m_nLength = nLength;
+        self.set_data_len(nLength);
     }
 
     /// `Append(PCXSTR)` / `operator+=` — atlsimpstr.h. Appending to self is not supported
@@ -2597,40 +2677,18 @@ impl CStringA {
         while *pszSrc.add(add) != 0 {
             add += 1;
         }
-        if add == 0 {
-            return;
-        }
-        let newLen = self.m_nLength + add as i32;
-        self.Reserve(newLen);
-        if self.m_pszData.is_null() {
-            return;
-        }
-        core::ptr::copy_nonoverlapping(
-            pszSrc as *const u8,
-            self.m_pszData.add(self.m_nLength as usize),
-            add,
-        );
-        *self.m_pszData.add(newLen as usize) = 0;
-        self.m_nLength = newLen;
+        self.append(core::slice::from_raw_parts(pszSrc as *const u8, add));
     }
 
     /// `GetBuffer(int nMinBufferLength)` — atlsimpstr.h: writable, at least that many chars.
-    pub unsafe fn GetBuffer(&mut self, nMinBufferLength: i32) -> *mut c_char {
-        self.Reserve(nMinBufferLength.max(self.m_nLength));
+    pub fn GetBuffer(&mut self, nMinBufferLength: i32) -> *mut c_char {
+        self.reserve(nMinBufferLength.max(self.data_len()));
         self.m_pszData as *mut c_char
     }
 
     /// `ReleaseBuffer(int nNewLength = -1)`: measured to the NUL.
-    pub unsafe fn ReleaseBuffer(&mut self) {
-        if self.m_pszData.is_null() {
-            self.m_nLength = 0;
-            return;
-        }
-        let mut n = 0;
-        while *self.m_pszData.add(n) != 0 {
-            n += 1;
-        }
-        self.m_nLength = n as i32;
+    pub fn ReleaseBuffer(&mut self) {
+        self.set_len_measured();
     }
 
     /// `ReleaseBufferSetLength(int nNewLength)`: the caller's length, terminated there.
@@ -2639,61 +2697,45 @@ impl CStringA {
     /// ATL's ReleaseBuffer does before calling this. acppage's `ReleaseBuffer(Length)` gets
     /// LB_ERR (-1) for no selection; taken as given, it wrote the NUL one element before the
     /// buffer.
-    pub unsafe fn ReleaseBufferSetLength(&mut self, nNewLength: i32) {
-        if self.m_pszData.is_null() {
-            self.m_nLength = 0;
-            return;
-        }
+    pub fn ReleaseBufferSetLength(&mut self, nNewLength: i32) {
         if nNewLength < 0 {
             return self.ReleaseBuffer();
         }
         // ATL's SetLength throws past the allocation (AtlThrow); nothing here unwinds, and
         // the caller's length is usually a registry size that outran the buffer (fontext's
         // ERROR_MORE_DATA loop), so it is held to what the buffer holds, never a NUL past it.
-        let n = nNewLength.min((self.m_nAlloc - 1).max(0));
-        self.m_nLength = n;
-        *self.m_pszData.add(n as usize) = 0;
+        self.set_len(nNewLength);
     }
 
     /// `GetAllocLength()` — atlsimpstr.h: the characters the buffer can hold, NOT counting
     /// the terminator (ATL's `nAllocLength`).
     pub fn GetAllocLength(&self) -> i32 {
-        (self.m_nAlloc - 1).max(0)
+        (self.alloc_len() - 1).max(0)
     }
 
     /// `GetAt(int iChar)` — atlsimpstr.h; ATL asserts `iChar` is in range.
-    pub unsafe fn GetAt(&self, iChar: i32) -> c_char {
-        if self.m_pszData.is_null() || iChar < 0 || iChar >= self.m_nLength {
-            return 0;
-        }
-        *self.m_pszData.add(iChar as usize) as c_char
+    pub fn GetAt(&self, iChar: i32) -> c_char {
+        usize::try_from(iChar).ok().and_then(|i| self.chars().get(i)).map_or(0, |&c| c as c_char)
     }
 
     /// `Mid(int iFirst)` — cstringt.h, clamped as CStringW's.
-    pub unsafe fn Mid(&self, iFirst: i32) -> Self {
-        let first = iFirst.clamp(0, self.m_nLength);
+    pub fn Mid(&self, iFirst: i32) -> Self {
+        let first = iFirst.clamp(0, self.data_len()) as usize;
         let mut s = Self::new();
-        s.SetString(
-            (self.GetString() as *const c_char).add(first as usize),
-            self.m_nLength - first,
-        );
+        s.assign(&self.chars()[first..]);
         s
     }
 
     /// `Replace(XCHAR chOld, XCHAR chNew)` — cstringt.h:925: every `chOld` up to the first
     /// NUL (FindChar is `strchr`), the count replaced.
-    pub unsafe fn Replace(&mut self, chOld: c_char, chNew: c_char) -> i32 {
-        if self.m_pszData.is_null() {
-            return 0;
-        }
+    pub fn Replace(&mut self, chOld: c_char, chNew: c_char) -> i32 {
         let mut nCount = 0;
-        let mut p = self.m_pszData as *mut c_char;
-        while *p != 0 {
-            if *p == chOld {
-                *p = chNew;
+        let len = self.data_len() as usize;
+        for c in self.alloc_slice_mut()[..len].iter_mut().take_while(|c| **c != 0) {
+            if *c as c_char == chOld {
+                *c = chNew as u8;
                 nCount += 1;
             }
-            p = p.add(1);
         }
         // A NUL `chOld`: ATL's strchr finds the terminator, overwrites it and then searches
         // past the end of the buffer. Not reproduced -- the string is left terminated.
@@ -2710,7 +2752,7 @@ impl CStringA {
     }
 
     pub fn GetLength(&self) -> i32 {
-        self.m_nLength
+        self.data_len()
     }
 }
 
@@ -2723,7 +2765,7 @@ impl CStringA {
     }
 
     pub fn IsEmpty(&self) -> bool {
-        self.m_nLength == 0
+        self.data_len() == 0
     }
 }
 
@@ -2731,26 +2773,25 @@ impl core::ops::Add<CStringA> for CStringA {
     type Output = CStringA;
     /// `operator+(const CStringT&, const CStringT&)`.
     fn add(mut self, rhs: CStringA) -> CStringA {
-        unsafe { self.Append(rhs.GetString() as *const c_char) };
+        // Append stops at rhs's first NUL, as the C++'s strlen-measured append does.
+        let r = rhs.chars();
+        self.append(&r[..r.iter().position(|&c| c == 0).unwrap_or(r.len())]);
         self
     }
 }
 
 impl Clone for CStringA {
     fn clone(&self) -> Self {
-        unsafe { Self::from_ptr_len(self.m_pszData as *const c_char, self.m_nLength) }
+        let mut s = Self::new();
+        s.assign(self.chars());
+        s
     }
 }
 
 impl PartialEq for CStringA {
     /// `operator==` — a byte compare (cstringt.h's StringCompare is `strcmp`).
     fn eq(&self, other: &Self) -> bool {
-        self.m_nLength == other.m_nLength
-            && (self.m_nLength == 0
-                || unsafe {
-                    core::slice::from_raw_parts(self.m_pszData, self.m_nLength as usize)
-                        == core::slice::from_raw_parts(other.m_pszData, other.m_nLength as usize)
-                })
+        self.chars() == other.chars()
     }
 }
 
@@ -2774,9 +2815,7 @@ impl Default for CStringA {
 impl Drop for CStringA {
     fn drop(&mut self) {
         unsafe {
-            if !self.m_pszData.is_null() {
-                <CLocalAllocator as CAllocator>::Free(self.m_pszData as *mut c_void);
-            }
+            string_free(self.m_pszData);
         }
     }
 }
@@ -2826,9 +2865,13 @@ impl CPath {
         }
     }
 
-    /// `CPathT(const StringType&)` through `PCXSTR`: a copy of the string.
-    pub unsafe fn from_cstring(s: &CStringW) -> Self {
-        Self::from_ptr(s.GetString())
+    /// `CPathT(const StringType&)` through `PCXSTR`: a copy of the string up to its first NUL
+    /// (a CString's pointer is never a resource ID, so `from_ptr`'s other branch cannot apply).
+    pub fn from_cstring(s: &CStringW) -> Self {
+        let c = s.chars();
+        let mut m_strPath = CStringW::new();
+        m_strPath.assign(&c[..c.iter().position(|&ch| ch == 0).unwrap_or(c.len())]);
+        CPath { m_strPath }
     }
 
     /// `AddBackslash()`.
@@ -2951,9 +2994,7 @@ impl core::ops::AddAssign<&CStringW> for CPath {
 impl Drop for CStringW {
     fn drop(&mut self) {
         unsafe {
-            if !self.m_pszData.is_null() {
-                <CLocalAllocator as CAllocator>::Free(self.m_pszData as *mut c_void);
-            }
+            string_free(self.m_pszData);
         }
     }
 }
@@ -2990,23 +3031,19 @@ mod collection_tests {
     #[test]
     fn simple_array_find_is_the_first_equal_index() {
         let mut a: CSimpleArray<u32> = CSimpleArray::new();
-        unsafe {
-            a.Add(7);
-            a.Add(9);
-            a.Add(7);
-            assert_eq!(a.Find(&7), 0);
-            assert_eq!(a.Find(&9), 1);
-            assert_eq!(a.Find(&3), -1);
-        }
+        a.Add(7);
+        a.Add(9);
+        a.Add(7);
+        assert_eq!(a.Find(&7), 0);
+        assert_eq!(a.Find(&9), 1);
+        assert_eq!(a.Find(&3), -1);
     }
 
     #[test]
     fn simple_array_clone_is_a_deep_copy() {
         let mut a: CSimpleArray<u32> = CSimpleArray::new();
-        unsafe {
-            a.Add(1);
-            a.Add(2);
-        }
+        a.Add(1);
+        a.Add(2);
         let mut b = a.clone();
         b[0] = 5;
         assert_eq!((a[0], a.GetSize(), b[0], b[1], b.GetSize()), (1, 2, 5, 2, 2));
@@ -3015,13 +3052,11 @@ mod collection_tests {
     #[test]
     fn simple_array_index_reads_and_writes_in_place() {
         let mut a: CSimpleArray<u32> = CSimpleArray::new();
-        unsafe {
-            a.Add(7);
-            a.Add(9);
-        }
+        a.Add(7);
+        a.Add(9);
         assert_eq!(a[1], 9);
         a[0] = 4;
-        assert_eq!(unsafe { a.Find(&4) }, 0);
+        assert_eq!(a.Find(&4), 0);
     }
 
     #[test]
@@ -3197,7 +3232,35 @@ mod cstring_tests {
         s.encode_utf16().chain([0]).collect()
     }
     fn text(s: &CStringW) -> String {
-        unsafe { String::from_utf16(core::slice::from_raw_parts(s.as_ptr(), s.GetLength() as usize)).unwrap() }
+        String::from_utf16(s.chars()).unwrap()
+    }
+
+    #[test]
+    fn a_cstring_is_one_pointer_with_atls_header_in_front() {
+        // AC_THREAD/_SearchData embed CStrings by value: ATL's object is m_pszData alone.
+        assert_eq!(core::mem::size_of::<CStringW>(), core::mem::size_of::<usize>());
+        assert_eq!(core::mem::size_of::<CStringA>(), core::mem::size_of::<usize>());
+        unsafe {
+            let mut s = CStringW::new();
+            assert!(s.m_pszData.is_null() && s.GetLength() == 0 && *s.as_ptr() == 0);
+            // Growing through several reallocations keeps the text and the header's counts.
+            for i in 0..100u16 {
+                s.AppendChar(b'a' as u16 + i % 26);
+            }
+            let h = string_data(s.m_pszData);
+            assert_eq!(((*h).nDataLength, (*h).nRefs), (100, 1));
+            assert!((*h).nAllocLength >= 100);
+            assert_eq!(*s.as_ptr().add(100), 0);
+            assert_eq!(&text(&s)[..3], "abc");
+            let c = s.clone();
+            assert_eq!(text(&c), text(&s));
+            s.Empty();
+            assert_eq!((s.GetLength(), c.GetLength()), (0, 100));
+            let mut a = CStringA::from_ptr(b"hello\0".as_ptr() as *const c_char);
+            assert_eq!(a.GetLength(), 5);
+            a.Append(b" world\0".as_ptr() as *const c_char);
+            assert_eq!((*string_data(a.m_pszData)).nDataLength, 11);
+        }
     }
 
     #[test]
@@ -3344,6 +3407,12 @@ mod zipfldr_surface_tests {
             let x = CStringA::from_ptr_len(b"abcdef\0".as_ptr() as *const c_char, 3);
             assert!(x == x.clone() && !x.IsEmpty() && x.GetLength() == 3);
             assert!(CStringA::new().IsEmpty());
+            // `CStringW(pch, nLength)`: exactly nLength characters, a NUL inside included
+            // (ACLCustomMRU passes QueryStringValue's count, terminator and all).
+            let src = w("abc\0de");
+            let y = CStringW::from_ptr_len(src.as_ptr(), 4);
+            assert_eq!(y.GetLength(), 4);
+            assert_eq!(*y.as_ptr().add(2), b'c' as u16);
         }
     }
 }

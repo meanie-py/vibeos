@@ -26,7 +26,7 @@ at-rust 17
 atapi-legacy-rust 47
 atapi-rust 345
 atl-rust 241
-atlclasses-rust 407
+atlclasses-rust 404
 attrib-rust 7
 audio-convert-difftest 15
 audiosrv-rust 25
@@ -47,6 +47,7 @@ bmfd-rust 39
 bootok-rust 1
 bootvid-rust 52
 browser-rust 21
+browseui-rust 2925
 bthprops-rust 7
 buslogic-rust 38
 bwfm-rust 44
@@ -558,8 +559,10 @@ sfc-rust 6
 sfc_os-rust 7
 shcore-rust 110
 shdocvw-rust 63
+shdocvw_sublib-rust 859
 shell32-rust 6061
 shellbars-rust 556
+shellfind-rust 401
 shimgvw-rust 137
 shimlib-rust 12
 shlwapi-rust 764
