@@ -826,7 +826,7 @@ impl atl_rust::win::MessageMap for CNSCBand {
     unsafe fn hwnd_slot(&mut self) -> *mut atl_rust::win::HWND {
         core::ptr::addr_of_mut!(self.__base0.m_hWnd) as *mut atl_rust::win::HWND
     }
-    unsafe fn on_final_message(&mut self, hwnd: atl_rust::win::HWND) { self.OnFinalMessage(hwnd as _) }
+    fn on_final_message(&mut self, hwnd: atl_rust::win::HWND) { unsafe { self.OnFinalMessage(hwnd as _) } }
 }
 impl CNSCBand {
     /// ATL `DefWindowProc(uMsg, wParam, lParam)`: the superclass procedure, else the default.

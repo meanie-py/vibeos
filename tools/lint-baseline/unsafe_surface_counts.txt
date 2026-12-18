@@ -26,7 +26,7 @@ arp-rust 66
 at-rust 17
 atapi-legacy-rust 12851
 atapi-rust 20109
-atlclasses-rust 407
+atlclasses-rust 404
 attrib-rust 13
 audio-convert-difftest 15
 audiosrv-rust 49

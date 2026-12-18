@@ -2905,12 +2905,14 @@ def _property_page_glue(cls: ClassModel, idd: str, base: str) -> list[str]:
     for name, (hook, params, args, ret) in _PROPERTY_PAGE_HOOKS.items():
         if not cls.method(name):
             continue
-        sig = f"    unsafe fn {hook}(&mut self{params})"
+        # Safe trait methods (atl_rust's defaults do nothing unsafe); the class's translated
+        # handler is called in the override's own `unsafe` block.
+        sig = f"    fn {hook}(&mut self{params})"
         call = f"self.{_handler(cls, name, 1 if args else 0)}({args})"
         if ret is None:
-            lines.append(f"{sig} {{ {call}; }}")
+            lines.append(f"{sig} {{ unsafe {{ {call}; }} }}")
         else:
-            lines.append(f"{sig} -> {ret} {{ {call} as {ret} }}")
+            lines.append(f"{sig} -> {ret} {{ unsafe {{ {call} as {ret} }} }}")
     return lines
 
 
@@ -3218,21 +3220,25 @@ def _render_atl_glue(cls: ClassModel, h: Hierarchy, model: ModuleModel, win: Atl
     ]
     if cls.method("OnFinalMessage"):
         lines.append(
-            "    unsafe fn on_final_message(&mut self, hwnd: atl_rust::win::HWND) "
-            f"{{ self.{_handler(cls, 'OnFinalMessage', 1)}(hwnd as _) }}"
+            "    fn on_final_message(&mut self, hwnd: atl_rust::win::HWND) "
+            f"{{ unsafe {{ self.{_handler(cls, 'OnFinalMessage', 1)}(hwnd as _) }} }}"
         )
     own_proc = any(m.name == "GetWindowProc" and not m.static for m in cls.methods)
     if own_proc:
         # ATL's StartWindowProc asks the virtual GetWindowProc() once and thunks to it with
         # `this` in the HWND slot; atl_rust asks here and calls it the same way. Before it
         # runs, the superclass procedure is put where ATL keeps it.
+        # The trait methods are safe (atl_rust's defaults do nothing unsafe); the override's
+        # translated calls are its own `unsafe` block.
         lines += [
-            "    unsafe fn get_window_proc(&mut self) -> Option<atl_rust::win::WndProc> {",
-            f"        if self.{ATL_WINDOW_STATE_FIELD}.m_pfnSuperWindowProc.is_none() {{",
-            f"            self.{ATL_WINDOW_STATE_FIELD}.m_pfnSuperWindowProc = "
+            "    fn get_window_proc(&mut self) -> Option<atl_rust::win::WndProc> {",
+            "        unsafe {",
+            f"            if self.{ATL_WINDOW_STATE_FIELD}.m_pfnSuperWindowProc.is_none() {{",
+            f"                self.{ATL_WINDOW_STATE_FIELD}.m_pfnSuperWindowProc = "
             f"core::mem::transmute(atl_rust::win::super_window_proc(self.{base}.m_hWnd as _));",
+            "            }",
+            "            core::mem::transmute(self.GetWindowProc())",
             "        }",
-            "        core::mem::transmute(self.GetWindowProc())",
             "    }",
         ]
     lines.append("}")

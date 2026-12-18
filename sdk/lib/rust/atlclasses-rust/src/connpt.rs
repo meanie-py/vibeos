@@ -41,8 +41,9 @@ pub static IID_ICONNECTIONPOINT: [u8; 16] = ocidl_iid(0x86);
 pub static IID_IENUMCONNECTIONS: [u8; 16] = ocidl_iid(0x87);
 const IID_IUNKNOWN: [u8; 16] = [0, 0, 0, 0, 0, 0, 0, 0, 0xC0, 0, 0, 0, 0, 0, 0, 0x46];
 
-unsafe fn iid_eq(a: *const c_void, b: *const u8) -> bool {
-    core::slice::from_raw_parts(a as *const u8, 16) == core::slice::from_raw_parts(b, 16)
+/// The 16 bytes of the IID at `riid` (a `REFIID`, so never null in a COM call).
+unsafe fn iid_at(riid: *const c_void) -> [u8; 16] {
+    core::ptr::read_unaligned(riid as *const [u8; 16])
 }
 
 extern "C" {
@@ -56,10 +57,13 @@ const DEFAULT_VECTORLENGTH: i32 = 4;
 
 /// `CComDynamicUnkArray`: the sinks of one connection point, cookie = index + 1. A removed
 /// sink leaves a NULL hole that `Add` reuses, so cookies stay stable.
+///
+/// The fields are ATL's (protected there, private here): `m_ppUnk` is null or a CRT block of
+/// `m_nSize` slots, every one initialized (null or a sink), and only these methods change it.
 #[repr(C)]
 pub struct CComDynamicUnkArray {
-    pub m_nSize: i32,
-    pub m_ppUnk: *mut *mut c_void,
+    m_nSize: i32,
+    m_ppUnk: *mut *mut c_void,
 }
 
 impl Default for CComDynamicUnkArray {
@@ -81,18 +85,31 @@ impl CComDynamicUnkArray {
         if self.m_ppUnk.is_null() {
             return self.m_ppUnk;
         }
-        unsafe { self.m_ppUnk.add(self.m_nSize as usize) }
+        self.m_ppUnk.wrapping_add(self.m_nSize as usize)
     }
 
-    pub unsafe fn GetAt(&self, nIndex: i32) -> *mut c_void {
-        if nIndex >= 0 && nIndex < self.m_nSize {
-            *self.m_ppUnk.add(nIndex as usize)
-        } else {
-            null_mut()
+    /// The slots, holes included.
+    fn slots(&self) -> &[*mut c_void] {
+        if self.m_ppUnk.is_null() {
+            return &[];
         }
+        // SAFETY: m_nSize initialized slots behind m_ppUnk (see the struct).
+        unsafe { core::slice::from_raw_parts(self.m_ppUnk, self.m_nSize as usize) }
     }
 
-    pub unsafe fn GetUnknown(&self, dwCookie: u32) -> *mut c_void {
+    fn slots_mut(&mut self) -> &mut [*mut c_void] {
+        if self.m_ppUnk.is_null() {
+            return &mut [];
+        }
+        // SAFETY: as `slots`; `&mut self` makes the borrow exclusive.
+        unsafe { core::slice::from_raw_parts_mut(self.m_ppUnk, self.m_nSize as usize) }
+    }
+
+    pub fn GetAt(&self, nIndex: i32) -> *mut c_void {
+        usize::try_from(nIndex).ok().and_then(|i| self.slots().get(i).copied()).unwrap_or(null_mut())
+    }
+
+    pub fn GetUnknown(&self, dwCookie: u32) -> *mut c_void {
         if dwCookie != 0 && dwCookie <= self.m_nSize as u32 {
             self.GetAt(dwCookie as i32 - 1)
         } else {
@@ -159,14 +176,15 @@ impl CComDynamicUnkArray {
 
     /// Clears the slot (no Release: the caller owns the reference); FALSE for a bad or empty
     /// cookie.
-    pub unsafe fn Remove(&mut self, dwCookie: u32) -> i32 {
-        let index = dwCookie.wrapping_sub(1);
-        if index < dwCookie && index < self.m_nSize as u32 && !(*self.m_ppUnk.add(index as usize)).is_null()
-        {
-            *self.m_ppUnk.add(index as usize) = null_mut();
-            return 1;
+    pub fn Remove(&mut self, dwCookie: u32) -> i32 {
+        // Cookie 0 wraps to an index no array reaches.
+        match self.slots_mut().get_mut(dwCookie.wrapping_sub(1) as usize) {
+            Some(slot) if !slot.is_null() => {
+                *slot = null_mut();
+                1
+            }
+            _ => 0,
         }
-        0
     }
 }
 
@@ -216,7 +234,8 @@ pub unsafe fn cp_loc_query_interface(
     if ppv.is_null() {
         return E_POINTER;
     }
-    if iid_eq(riid, IID_ICONNECTIONPOINT.as_ptr()) || iid_eq(riid, IID_IUNKNOWN.as_ptr()) {
+    let iid = iid_at(riid);
+    if iid == IID_ICONNECTIONPOINT || iid == IID_IUNKNOWN {
         *ppv = this as *mut c_void;
         com_add_ref(this as *mut c_void);
         S_OK
@@ -351,7 +370,7 @@ pub unsafe fn cp_enum_connections(
         }
         x = x.add(1);
     }
-    ComEnum::create(Kind::Connections, buf as *mut u8, count, ppEnum)
+    ComEnum::create(KIND_CONNECTIONS, buf as *mut u8, count, ppEnum)
 }
 
 /// atlbase.h `AtlAdvise`: the container's point for `iid`, advised with `pUnk`.
@@ -408,8 +427,9 @@ unsafe fn with_point(
 /// (`offsetofclass(_ICPLocator<&iid>, T) - offsetofclass(IConnectionPointContainerImpl<T>, T)`).
 pub type ConnMapEntry = isize;
 
-unsafe fn point_at(container: *mut c_void, off: ConnMapEntry) -> *mut c_void {
-    (container as *mut u8).offset(off) as *mut c_void
+/// Address arithmetic only: the point `off` bytes from the container subobject.
+fn point_at(container: *mut c_void, off: ConnMapEntry) -> *mut c_void {
+    (container as *mut u8).wrapping_offset(off) as *mut c_void
 }
 
 /// `FindConnectionPoint`: the point whose `GetConnectionInterface` (slot 3) is `riid`,
@@ -430,7 +450,7 @@ pub unsafe fn cpc_find_connection_point(
         let mut iid = [0u8; 16];
         let vtbl = *(cp as *const *const GetIface);
         if (*vtbl.add(3))(cp, iid.as_mut_ptr() as *mut c_void) >= 0
-            && iid_eq(riid, iid.as_ptr())
+            && iid_at(riid) == iid
         {
             *ppCP = cp;
             com_add_ref(cp);
@@ -460,7 +480,7 @@ pub unsafe fn cpc_enum_connection_points(
         com_add_ref(cp);
         *buf.add(i) = cp;
     }
-    let hr = ComEnum::create(Kind::Points, buf as *mut u8, map.len(), ppEnum);
+    let hr = ComEnum::create(KIND_POINTS, buf as *mut u8, map.len(), ppEnum);
     hr
 }
 
@@ -468,33 +488,36 @@ pub unsafe fn cpc_enum_connection_points(
 // CComObject<CComEnum<IEnumX, &IID_IEnumX, T, Copy>>
 // -------------------------------------------------------------------------------------------
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Kind {
-    /// IEnumConnections over CONNECTDATA, `_Copy<CONNECTDATA>` (copy AddRefs pUnk).
-    Connections,
-    /// IEnumConnectionPoints over IConnectionPoint*, `_CopyInterface` (copy AddRefs).
-    Points,
-}
+/// What a `ComEnum` enumerates: a plain integer in the `#[repr(C)]` object, as a C field
+/// would be (an enum there makes any other value UB). Only these two are ever stored.
+type Kind = u32;
+/// IEnumConnections over CONNECTDATA, `_Copy<CONNECTDATA>` (copy AddRefs pUnk).
+const KIND_CONNECTIONS: Kind = 0;
+/// IEnumConnectionPoints over IConnectionPoint*, `_CopyInterface` (copy AddRefs).
+const KIND_POINTS: Kind = 1;
 
-impl Kind {
-    fn size(self) -> usize {
-        match self {
-            Kind::Connections => core::mem::size_of::<CONNECTDATA>(),
-            Kind::Points => core::mem::size_of::<*mut c_void>(),
-        }
+/// The element size.
+fn kind_size(kind: Kind) -> usize {
+    if kind == KIND_CONNECTIONS {
+        core::mem::size_of::<CONNECTDATA>()
+    } else {
+        core::mem::size_of::<*mut c_void>()
     }
-    fn iid(self) -> *const u8 {
-        match self {
-            Kind::Connections => IID_IENUMCONNECTIONS.as_ptr(),
-            Kind::Points => IID_IENUMCONNECTIONPOINTS.as_ptr(),
-        }
+}
+/// The enumerator's own IID.
+fn kind_iid(kind: Kind) -> &'static [u8; 16] {
+    if kind == KIND_CONNECTIONS {
+        &IID_IENUMCONNECTIONS
+    } else {
+        &IID_IENUMCONNECTIONPOINTS
     }
-    /// The interface pointer an element holds.
-    unsafe fn unk(self, p: *const u8) -> *mut c_void {
-        match self {
-            Kind::Connections => (*(p as *const CONNECTDATA)).pUnk,
-            Kind::Points => *(p as *const *mut c_void),
-        }
+}
+/// The interface pointer an element holds.
+unsafe fn kind_unk(kind: Kind, p: *const u8) -> *mut c_void {
+    if kind == KIND_CONNECTIONS {
+        (*(p as *const CONNECTDATA)).pUnk
+    } else {
+        *(p as *const *mut c_void)
     }
 }
 
@@ -540,16 +563,16 @@ impl ComEnum {
     /// A new owning enumerator over `buf[..n]`, QueryInterface'd into `*ppEnum`. On failure
     /// the buffer's elements are released and the buffer freed.
     unsafe fn create(kind: Kind, buf: *mut u8, n: usize, ppEnum: *mut *mut c_void) -> HRESULT {
-        let end = buf.add(n * kind.size());
+        let end = buf.add(n * kind_size(kind));
         let e = malloc(core::mem::size_of::<ComEnum>()) as *mut ComEnum;
         if e.is_null() {
             let mut p = buf;
             while p < end {
-                let u = kind.unk(p);
+                let u = kind_unk(kind, p);
                 if !u.is_null() {
                     com_release(u);
                 }
-                p = p.add(kind.size());
+                p = p.add(kind_size(kind));
             }
             free(buf as *mut c_void);
             return E_OUTOFMEMORY;
@@ -565,7 +588,7 @@ impl ComEnum {
             iter: buf,
         });
         module_lock(); // CComObject's constructor
-        enum_query_interface(e, kind.iid() as *const c_void, ppEnum)
+        enum_query_interface(e, kind_iid(kind).as_ptr() as *const c_void, ppEnum)
     }
 }
 
@@ -577,7 +600,8 @@ unsafe extern "system" fn enum_query_interface(
     if ppv.is_null() {
         return E_POINTER;
     }
-    if iid_eq(riid, IID_IUNKNOWN.as_ptr()) || iid_eq(riid, (*this).kind.iid()) {
+    let iid = iid_at(riid);
+    if iid == IID_IUNKNOWN || iid == *kind_iid((*this).kind) {
         *ppv = this as *mut c_void;
         enum_add_ref(this);
         S_OK
@@ -598,11 +622,11 @@ unsafe extern "system" fn enum_release(this: *mut ComEnum) -> u32 {
         if e.owns {
             let mut p = e.begin;
             while p < e.end {
-                let u = e.kind.unk(p);
+                let u = kind_unk(e.kind, p);
                 if !u.is_null() {
                     com_release(u);
                 }
-                p = p.add(e.kind.size());
+                p = p.add(kind_size(e.kind));
             }
             free(e.begin as *mut c_void);
         }
@@ -634,7 +658,7 @@ unsafe extern "system" fn enum_next(
     if e.begin.is_null() || e.end.is_null() || e.iter.is_null() {
         return E_FAIL;
     }
-    let sz = e.kind.size();
+    let sz = kind_size(e.kind);
     let available = ((e.end as usize - e.iter as usize) / sz) as u32;
     let fetch = celt.min(available);
     if !pceltFetched.is_null() {
@@ -643,7 +667,7 @@ unsafe extern "system" fn enum_next(
     for i in 0..fetch as usize {
         // Copy::copy: the element, its interface AddRef'd for the caller.
         core::ptr::copy_nonoverlapping(e.iter, rgelt.add(i * sz), sz);
-        let u = e.kind.unk(e.iter);
+        let u = kind_unk(e.kind, e.iter);
         if !u.is_null() {
             com_add_ref(u);
         }
@@ -661,7 +685,7 @@ unsafe extern "system" fn enum_skip(this: *mut ComEnum, celt: u32) -> HRESULT {
     if celt == 0 {
         return E_INVALIDARG;
     }
-    let sz = e.kind.size();
+    let sz = kind_size(e.kind);
     let available = if e.iter.is_null() { 0 } else { ((e.end as usize - e.iter as usize) / sz) as u32 };
     e.iter = e.iter.wrapping_add(celt.min(available) as usize * sz);
     if available < celt {
@@ -703,7 +727,7 @@ unsafe extern "system" fn enum_clone(this: *mut ComEnum, ppEnum: *mut *mut c_voi
         iter: e.iter,
     });
     module_lock();
-    enum_query_interface(c, e.kind.iid() as *const c_void, ppEnum)
+    enum_query_interface(c, kind_iid(e.kind).as_ptr() as *const c_void, ppEnum)
 }
 
 #[cfg(test)]
@@ -752,8 +776,8 @@ mod tests {
         refs: AtomicU32,
     }
     static IID_SINK: [u8; 16] = [7; 16];
-    unsafe fn obj_of_cp(cp: *mut c_void) -> *mut Obj {
-        (cp as *mut u8).sub(core::mem::offset_of!(Obj, cp)) as *mut Obj
+    fn obj_of_cp(cp: *mut c_void) -> *mut Obj {
+        (cp as *mut u8).wrapping_sub(core::mem::offset_of!(Obj, cp)) as *mut Obj
     }
     unsafe extern "system" fn cp_qi(t: *mut c_void, r: *const c_void, p: *mut *mut c_void) -> HRESULT {
         cp_loc_query_interface(t as *mut IConnectionPointImpl, r, p)
@@ -835,7 +859,7 @@ mod tests {
         unsafe {
             /// A sink that answers ONLY IDispatch, as a dispinterface sink does.
             unsafe extern "system" fn d_qi(t: *mut Sink, r: *const c_void, p: *mut *mut c_void) -> HRESULT {
-                if iid_eq(r, IID_IDISPATCH.as_ptr()) {
+                if iid_at(r) == IID_IDISPATCH {
                     *p = t as *mut c_void;
                     s_add(t);
                     S_OK

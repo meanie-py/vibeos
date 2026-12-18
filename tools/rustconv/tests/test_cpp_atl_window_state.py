@@ -111,7 +111,7 @@ def test_a_window_with_its_own_procedure_carries_the_state_and_hands_atl_rust_it
     assert "    pub __atl_win: CWindowImplState," in rs
     assert "pub struct CWindowImplState {" in rs
     assert "pub const WINSTATE_DESTROYED: DWORD = 0x00000001;" in rs
-    assert "unsafe fn get_window_proc(&mut self) -> Option<atl_rust::win::WndProc> {" in rs
+    assert "    fn get_window_proc(&mut self) -> Option<atl_rust::win::WndProc> {" in rs
     assert "atl_rust::win::super_window_proc(self.__base0.m_hWnd as _)" in rs
     # Called by name from the class's own procedure: BEGIN_MSG_MAP's dispatcher and ATL's
     # default OnFinalMessage, which the class does not override.

@@ -3131,7 +3131,7 @@ impl atl_rust::win::MessageMap for CAutoComplete {
     unsafe fn hwnd_slot(&mut self) -> *mut atl_rust::win::HWND {
         core::ptr::addr_of_mut!(self.__base2.m_hWnd) as *mut atl_rust::win::HWND
     }
-    unsafe fn on_final_message(&mut self, hwnd: atl_rust::win::HWND) { self.OnFinalMessage__body(hwnd as _) }
+    fn on_final_message(&mut self, hwnd: atl_rust::win::HWND) { unsafe { self.OnFinalMessage__body(hwnd as _) } }
 }
 impl CAutoComplete {
     /// ATL `DefWindowProc(uMsg, wParam, lParam)`: the superclass procedure, else the default.
@@ -6008,11 +6008,13 @@ impl atl_rust::win::MessageMap for CShellBrowser {
     unsafe fn hwnd_slot(&mut self) -> *mut atl_rust::win::HWND {
         core::ptr::addr_of_mut!(self.__base0.m_hWnd) as *mut atl_rust::win::HWND
     }
-    unsafe fn get_window_proc(&mut self) -> Option<atl_rust::win::WndProc> {
-        if self.__atl_win.m_pfnSuperWindowProc.is_none() {
-            self.__atl_win.m_pfnSuperWindowProc = core::mem::transmute(atl_rust::win::super_window_proc(self.__base0.m_hWnd as _));
+    fn get_window_proc(&mut self) -> Option<atl_rust::win::WndProc> {
+        unsafe {
+            if self.__atl_win.m_pfnSuperWindowProc.is_none() {
+                self.__atl_win.m_pfnSuperWindowProc = core::mem::transmute(atl_rust::win::super_window_proc(self.__base0.m_hWnd as _));
+            }
+            core::mem::transmute(self.GetWindowProc())
         }
-        core::mem::transmute(self.GetWindowProc())
     }
 }
 impl CShellBrowser {

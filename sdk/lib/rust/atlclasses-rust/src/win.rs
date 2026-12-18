@@ -200,13 +200,13 @@ pub trait MessageMap {
     /// The object's `m_hWnd` (its `CWindow` base), which this module sets and clears.
     unsafe fn hwnd_slot(&mut self) -> *mut HWND;
     /// ATL's `OnFinalMessage`, after `WM_NCDESTROY`. A no-op unless the class defines it.
-    unsafe fn on_final_message(&mut self, _hwnd: HWND) {}
+    fn on_final_message(&mut self, _hwnd: HWND) {}
     /// ATL's virtual `GetWindowProc()`, for a class that overrides it with a procedure of
     /// its own (CShellBrowser's `WindowProc`, which lets the menu band translate each message
     /// first). ATL thunks to it with `this` in the HWND slot, and so does [`window_proc`];
     /// that procedure then owns the dispatch, `DefWindowProc`, `m_hWnd` and
     /// `OnFinalMessage`, exactly as ATL's default one would have. `None`: the default.
-    unsafe fn get_window_proc(&mut self) -> Option<WndProc> {
+    fn get_window_proc(&mut self) -> Option<WndProc> {
         None
     }
 }
@@ -221,8 +221,8 @@ pub struct WndClassInfo {
 
 unsafe impl Sync for WndClassInfo {}
 
-unsafe fn object<T>(hwnd: HWND) -> *mut T {
-    GetPropW(hwnd, PROP_THIS.as_ptr()) as *mut T
+fn object<T>(hwnd: HWND) -> *mut T {
+    User32.get_prop(hwnd, &PROP_THIS) as *mut T
 }
 
 unsafe fn route<T: MessageMap>(
@@ -282,8 +282,8 @@ unsafe fn own_procedure<A: WinApi, T>(
 ) -> LRESULT {
     let r = own(this as HWND, msg, w, l);
     if msg == WM_NCDESTROY {
-        api.remove_prop(hwnd, PROP_THIS.as_ptr());
-        api.remove_prop(hwnd, PROP_SUPER.as_ptr());
+        api.remove_prop(hwnd, &PROP_THIS);
+        api.remove_prop(hwnd, &PROP_SUPER);
     }
     r
 }
@@ -301,11 +301,15 @@ pub unsafe fn super_window_proc(hwnd: HWND) -> Option<WndProc> {
 
 /// The user32 calls the routing below makes, behind a trait so that the routing itself is
 /// tested on the host (`tests`) against a fake window manager.
+///
+/// The property and GWLP_WNDPROC reads are safe for any handle value (user32 validates it, and
+/// a property is only a stored word); installing a procedure or calling one is not.
 trait WinApi {
-    unsafe fn get_prop(&self, h: HWND, name: *const u16) -> *mut c_void;
-    unsafe fn set_prop(&self, h: HWND, name: *const u16, v: *mut c_void) -> bool;
-    unsafe fn remove_prop(&self, h: HWND, name: *const u16) -> *mut c_void;
-    unsafe fn get_wndproc(&self, h: HWND) -> isize;
+    /// `name` is NUL-terminated (one of the `PROP_*` names).
+    fn get_prop(&self, h: HWND, name: &[u16]) -> *mut c_void;
+    fn set_prop(&self, h: HWND, name: &[u16], v: *mut c_void) -> bool;
+    fn remove_prop(&self, h: HWND, name: &[u16]) -> *mut c_void;
+    fn get_wndproc(&self, h: HWND) -> isize;
     unsafe fn set_wndproc(&self, h: HWND, p: isize) -> isize;
     /// `CallWindowProc(p, ..)`; `None` is `DefWindowProc`.
     unsafe fn call_proc(&self, p: Option<WndProc>, h: HWND, m: u32, w: WPARAM, l: LPARAM)
@@ -317,18 +321,26 @@ trait WinApi {
 }
 
 struct User32;
+/// A property name as user32 takes it: refused (None) unless NUL-terminated.
+fn prop_name(name: &[u16]) -> Option<*const u16> {
+    (name.last() == Some(&0)).then_some(name.as_ptr())
+}
 impl WinApi for User32 {
-    unsafe fn get_prop(&self, h: HWND, name: *const u16) -> *mut c_void {
-        GetPropW(h, name)
+    fn get_prop(&self, h: HWND, name: &[u16]) -> *mut c_void {
+        // SAFETY: a NUL-terminated name; user32 validates the handle.
+        prop_name(name).map_or(core::ptr::null_mut(), |n| unsafe { GetPropW(h, n) })
     }
-    unsafe fn set_prop(&self, h: HWND, name: *const u16, v: *mut c_void) -> bool {
-        SetPropW(h, name, v) != 0
+    fn set_prop(&self, h: HWND, name: &[u16], v: *mut c_void) -> bool {
+        // SAFETY: as get_prop; the value is only stored.
+        prop_name(name).is_some_and(|n| unsafe { SetPropW(h, n, v) } != 0)
     }
-    unsafe fn remove_prop(&self, h: HWND, name: *const u16) -> *mut c_void {
-        RemovePropW(h, name)
+    fn remove_prop(&self, h: HWND, name: &[u16]) -> *mut c_void {
+        // SAFETY: as get_prop.
+        prop_name(name).map_or(core::ptr::null_mut(), |n| unsafe { RemovePropW(h, n) })
     }
-    unsafe fn get_wndproc(&self, h: HWND) -> isize {
-        GetWindowLongPtrW(h, GWLP_WNDPROC)
+    fn get_wndproc(&self, h: HWND) -> isize {
+        // SAFETY: a read of the window's procedure word; user32 validates the handle.
+        unsafe { GetWindowLongPtrW(h, GWLP_WNDPROC) }
     }
     unsafe fn set_wndproc(&self, h: HWND, p: isize) -> isize {
         SetWindowLongPtrW(h, GWLP_WNDPROC, p)
@@ -428,16 +440,16 @@ unsafe fn contained_subclass<A: WinApi>(api: &A, this: *mut CContainedWindow, hw
     if hwnd.is_null() || !(*this).m_hWnd.is_null() {
         return false;
     }
-    if !api.get_prop(hwnd, PROP_CONTAINED.as_ptr()).is_null() {
+    if !api.get_prop(hwnd, &PROP_CONTAINED).is_null() {
         return false;
     }
-    if !api.set_prop(hwnd, PROP_CONTAINED.as_ptr(), this as *mut c_void) {
+    if !api.set_prop(hwnd, &PROP_CONTAINED, this as *mut c_void) {
         return false;
     }
     let old = api.set_wndproc(hwnd, api.contained_proc_addr());
     if old == 0 {
         // Not a window (ATL returns FALSE here too); leave nothing of ours on it.
-        api.remove_prop(hwnd, PROP_CONTAINED.as_ptr());
+        api.remove_prop(hwnd, &PROP_CONTAINED);
         return false;
     }
     (*this).m_pfnSuperWindowProc = if old == api.def_proc_addr() {
@@ -466,7 +478,7 @@ unsafe fn contained_unsubclass<A: WinApi>(
         None => api.def_proc_addr(),
     };
     api.set_wndproc(old, restore);
-    api.remove_prop(old, PROP_CONTAINED.as_ptr());
+    api.remove_prop(old, &PROP_CONTAINED);
     (*this).m_pfnSuperWindowProc = None;
     (*this).m_hWnd = core::ptr::null_mut();
     old
@@ -489,7 +501,7 @@ unsafe fn contained_route<A: WinApi>(
     w: WPARAM,
     l: LPARAM,
 ) -> LRESULT {
-    let this = api.get_prop(hwnd, PROP_CONTAINED.as_ptr()) as *mut CContainedWindow;
+    let this = api.get_prop(hwnd, &PROP_CONTAINED) as *mut CContainedWindow;
     // ATL: `if (pThis == NULL || pThis->m_hWnd == NULL || pThis->m_pObject == NULL) return 0;`
     if this.is_null() || (*this).m_hWnd.is_null() || (*this).m_pObject.is_null() {
         return 0;
@@ -516,7 +528,7 @@ unsafe fn contained_route<A: WinApi>(
     }
     if msg == WM_NCDESTROY {
         // The window is going; a property must not outlive it.
-        api.remove_prop(hwnd, PROP_CONTAINED.as_ptr());
+        api.remove_prop(hwnd, &PROP_CONTAINED);
     }
     result
 }
@@ -911,44 +923,45 @@ extern "system" {
 
 /// ReactOS `CPropertyPageImpl<T>` (rosdlgs.h): the overridables its callback and its
 /// `WM_NOTIFY` handler dispatch to. Each default is the C++ base's; `cpp_app` overrides the
-/// ones the module's class declares.
+/// ones the module's class declares. Safe methods: the defaults do nothing unsafe, and an
+/// override that calls translated code says so in its own `unsafe` block.
 #[allow(unused_variables)]
 pub trait PropertyPage: MessageMap {
-    unsafe fn on_page_create(&mut self) -> i32 {
+    fn on_page_create(&mut self) -> i32 {
         1
     }
-    unsafe fn on_page_add_ref(&mut self) {}
-    unsafe fn on_page_release(&mut self) {}
-    unsafe fn on_set_active(&mut self) -> i32 {
+    fn on_page_add_ref(&mut self) {}
+    fn on_page_release(&mut self) {}
+    fn on_set_active(&mut self) -> i32 {
         0
     }
-    unsafe fn on_kill_active(&mut self) -> i32 {
+    fn on_kill_active(&mut self) -> i32 {
         0
     }
-    unsafe fn on_apply(&mut self) -> i32 {
+    fn on_apply(&mut self) -> i32 {
         0 // PSNRET_NOERROR
     }
-    unsafe fn on_reset(&mut self) {}
-    unsafe fn on_help(&mut self) {}
-    unsafe fn on_wizard_back(&mut self) -> i32 {
+    fn on_reset(&mut self) {}
+    fn on_help(&mut self) {}
+    fn on_wizard_back(&mut self) -> i32 {
         0
     }
-    unsafe fn on_wizard_next(&mut self) -> i32 {
+    fn on_wizard_next(&mut self) -> i32 {
         0
     }
-    unsafe fn on_wizard_finish(&mut self) -> i32 {
+    fn on_wizard_finish(&mut self) -> i32 {
         0
     }
-    unsafe fn on_query_cancel(&mut self) -> i32 {
+    fn on_query_cancel(&mut self) -> i32 {
         0
     }
-    unsafe fn on_get_object(&mut self, notify: LPARAM) -> i32 {
+    fn on_get_object(&mut self, notify: LPARAM) -> i32 {
         0
     }
-    unsafe fn on_translate_accelerator(&mut self, msg: LPARAM) -> i32 {
+    fn on_translate_accelerator(&mut self, msg: LPARAM) -> i32 {
         0 // PSNRET_NOERROR
     }
-    unsafe fn on_query_initial_focus(&mut self, focus: HWND) -> HWND {
+    fn on_query_initial_focus(&mut self, focus: HWND) -> HWND {
         core::ptr::null_mut()
     }
 }
@@ -965,7 +978,7 @@ pub unsafe fn create_property_page<T: PropertyPage>(
 
 /// What `CPropertyPageImpl(LPCTSTR lpszTitle)` puts in `m_psp`, for a class that keeps it as
 /// a member (cpp_app gives every CPropertyPageImpl class one) and edits it before `Create`.
-pub unsafe fn property_page_init<T: PropertyPage>(
+pub fn property_page_init<T: PropertyPage>(
     this: *mut T,
     idd: u16,
     title: *const u16,
@@ -1117,17 +1130,17 @@ mod tests {
     const DEF: isize = 0xdef;
     const CONTAINED: isize = 0xc0de;
     impl WinApi for Fake {
-        unsafe fn get_prop(&self, h: HWND, n: *const u16) -> *mut c_void {
-            *self.props.borrow().get(&(h as usize, n as usize)).unwrap_or(&0) as *mut c_void
+        fn get_prop(&self, h: HWND, n: &[u16]) -> *mut c_void {
+            *self.props.borrow().get(&(h as usize, n.as_ptr() as usize)).unwrap_or(&0) as *mut c_void
         }
-        unsafe fn set_prop(&self, h: HWND, n: *const u16, v: *mut c_void) -> bool {
-            self.props.borrow_mut().insert((h as usize, n as usize), v as usize);
+        fn set_prop(&self, h: HWND, n: &[u16], v: *mut c_void) -> bool {
+            self.props.borrow_mut().insert((h as usize, n.as_ptr() as usize), v as usize);
             true
         }
-        unsafe fn remove_prop(&self, h: HWND, n: *const u16) -> *mut c_void {
-            self.props.borrow_mut().remove(&(h as usize, n as usize)).unwrap_or(0) as *mut c_void
+        fn remove_prop(&self, h: HWND, n: &[u16]) -> *mut c_void {
+            self.props.borrow_mut().remove(&(h as usize, n.as_ptr() as usize)).unwrap_or(0) as *mut c_void
         }
-        unsafe fn get_wndproc(&self, h: HWND) -> isize {
+        fn get_wndproc(&self, h: HWND) -> isize {
             *self.procs.borrow().get(&(h as usize)).unwrap_or(&0)
         }
         unsafe fn set_wndproc(&self, h: HWND, p: isize) -> isize {
@@ -1173,7 +1186,7 @@ mod tests {
         }
     }
 
-    unsafe extern "system" fn old_proc(_: HWND, _: u32, _: WPARAM, _: LPARAM) -> LRESULT {
+    extern "system" fn old_proc(_: HWND, _: u32, _: WPARAM, _: LPARAM) -> LRESULT {
         0
     }
 
@@ -1234,7 +1247,7 @@ mod tests {
             assert!(contained_unsubclass(&api, &mut *cw, false).is_null());
             assert_eq!(contained_unsubclass(&api, &mut *cw, true), hwnd);
             assert_eq!(api.get_wndproc(hwnd), old_proc as usize as isize);
-            assert!(api.get_prop(hwnd, PROP_CONTAINED.as_ptr()).is_null());
+            assert!(api.get_prop(hwnd, &PROP_CONTAINED).is_null());
             assert!(cw.m_hWnd.is_null() && cw.m_pfnSuperWindowProc.is_none());
         }
     }
@@ -1247,7 +1260,7 @@ mod tests {
             assert_eq!(contained_route(&api, hwnd, WM_NCDESTROY, 0, 0), -7);
             assert_eq!(api.get_wndproc(hwnd), old_proc as usize as isize);
             assert!(cw.m_hWnd.is_null());
-            assert!(api.get_prop(hwnd, PROP_CONTAINED.as_ptr()).is_null());
+            assert!(api.get_prop(hwnd, &PROP_CONTAINED).is_null());
         }
     }
 
@@ -1269,7 +1282,7 @@ mod tests {
     thread_local! {
         static OWN_SEEN: RefCell<Vec<(usize, u32)>> = const { RefCell::new(Vec::new()) };
     }
-    unsafe extern "system" fn own(h: HWND, m: u32, _: WPARAM, _: LPARAM) -> LRESULT {
+    extern "system" fn own(h: HWND, m: u32, _: WPARAM, _: LPARAM) -> LRESULT {
         OWN_SEEN.with(|s| s.borrow_mut().push((h as usize, m)));
         9
     }
@@ -1281,16 +1294,16 @@ mod tests {
             let hwnd = 0x77usize as HWND;
             let mut obj = 5u32;
             let this: *mut u32 = &mut obj;
-            api.set_prop(hwnd, PROP_THIS.as_ptr(), this as *mut c_void);
-            api.set_prop(hwnd, PROP_SUPER.as_ptr(), 1usize as *mut c_void);
+            api.set_prop(hwnd, &PROP_THIS, this as *mut c_void);
+            api.set_prop(hwnd, &PROP_SUPER, 1usize as *mut c_void);
             assert_eq!(own_procedure(&api, this, own, hwnd, 0x100, 0, 0), 9);
-            assert!(!api.get_prop(hwnd, PROP_THIS.as_ptr()).is_null());
+            assert!(!api.get_prop(hwnd, &PROP_THIS).is_null());
             assert_eq!(own_procedure(&api, this, own, hwnd, WM_NCDESTROY, 0, 0), 9);
             OWN_SEEN.with(|s| {
                 assert_eq!(*s.borrow(), vec![(this as usize, 0x100), (this as usize, WM_NCDESTROY)])
             });
-            assert!(api.get_prop(hwnd, PROP_THIS.as_ptr()).is_null());
-            assert!(api.get_prop(hwnd, PROP_SUPER.as_ptr()).is_null());
+            assert!(api.get_prop(hwnd, &PROP_THIS).is_null());
+            assert!(api.get_prop(hwnd, &PROP_SUPER).is_null());
         }
     }
 }

@@ -1013,7 +1013,7 @@ def test_a_property_page_gets_rosdlgs_glue_and_its_overrides():
     assert "atl_rust::win::property_page_init(this_, 101 as u16, core::ptr::null())" in rs
     assert "atl_rust::win::create_property_page_from(&self.m_psp)" in rs
     assert "impl atl_rust::win::PropertyPage for P {" in rs
-    assert "unsafe fn on_apply(&mut self) -> i32 { self.OnApply() as i32 }" in rs
+    assert "    fn on_apply(&mut self) -> i32 { unsafe { self.OnApply() as i32 } }" in rs
     # A hook the class does not declare keeps the C++ base's default (the trait's).
     assert "on_set_active" not in rs
     assert "atl_rust::win::property_page_map(self as *mut Self, hwnd, msg, l, result)" in rs
