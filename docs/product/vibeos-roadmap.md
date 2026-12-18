@@ -140,13 +140,17 @@ that, these eight items in this order:
      About a dozen real bugs fell out, several inherited from the C (Ob name overreads, a
      terminator overrun, a use-after-free on relative reparse, lost references to nested
      link targets, a pageable read at DISPATCH_LEVEL, two accounting races).
-   - **Open in Phase A:** (a) IRQL tokens are still minted by unchecked `unsafe` claims (39
-     sites outside the library); verifying that mints happen only at real entry points is
-     in progress and strengthens every lock, wait and callback type. (b) IRP forwarding and
-     completion unwinding need their own designs. (c) The deep MM core (PFN database,
-     working sets, VADs) stays an audited `unsafe` core with Kani on top. Hold MM list and
-     page-table work until smp-bringup closes the amd64 teardown corruption (Known bugs).
-     (d) The four i386 `ExInterlocked` assertion failures.
+   - **Phase A follow-up.** `scan_token_entries` restricts IRQL token creation to
+     reviewed entry points. Native callers must still meet the actual IRQL contract.
+     The keyboard and mouse class drivers use consuming pass-through. The I/O manager
+     uses checked synchronous forwarding and completion unwinding. Extend these only
+     where the lower stack obeys the same ownership contract. The i386 `ExInterlocked`
+     export probe now measures register preservation around the call itself.
+   - **MM core remains on hold.** The PFN database, working sets and VADs need a
+     separately reviewed pilot after smp-bringup closes the amd64 teardown corruption
+     (Known bugs). See the proposed order and proof targets in
+     [kernel safety design](../engineering/kernel-safety-design.md#mm-core-after-the-teardown-investigation).
+     Keep MM lists and page tables unchanged during that investigation.
    - **Kernel-adjacent seams (Phase A, second ring).** These also need idioms before
      migration:
      - **win32k:** user-mode callbacks (`KeUserModeCallback`), where the classic Windows

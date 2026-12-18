@@ -3738,6 +3738,27 @@ preserves the system calling convention. Check the wrapper body first.
 Use `tools/codegen pool-codemod` to find local candidates. Review every
 callee that can queue, publish or retain the pointer.
 
+### ExInterlockedCompareExchange64 reports a changed EDI on i386
+
+Disassemble the test object through the indirect fastcall. In the old
+`ExInterlocked` probe Clang loaded the comparand address into EDI between
+`SaveState` and the call. The test compared its own register allocation
+across the two snapshots. Keep argument setup and both snapshots in the
+same assembly routine. The exported four-argument function takes ECX,
+EDX and two callee-popped stack arguments. Check ESI, EDI, EBX, EBP and
+ESP while preserving the 64-bit result in EDX and EAX. The Clang MS ABI
+build defines `__clang__` without `__GNUC__`. Verify that the compiled
+object actually calls the probe.
+
+### IRP completion stops at a driver callback
+
+Publish the caller's frame before the callback. After
+`STATUS_MORE_PROCESSING_REQUIRED` even logging an IRP field can touch a
+packet that the callback has released. If a retaining driver resumes at
+`StackCount + 1`, there is no frame to read. The terminal cursor at
+`StackCount + 2` is beyond one-past. Preserve its address with wrapping
+arithmetic and never use that address to access a frame.
+
 ### Removing a process notification hangs after removing a different callback
 
 Check every non-null `ExReferenceCallBackBlock` result, including
