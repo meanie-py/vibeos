@@ -1,0 +1,15 @@
+# d3dx10_34-rust — the Rust body of d3dx10_34.dll (dll/directx/wine/d3dx10_34/d3dx10_34_main.c).
+[package]
+name = "d3dx10_34-rust"
+version = "0.1.0"
+edition = "2021"
+autobins = false
+
+[lib]
+name = "d3dx10_34_rust"
+path = "src/lib.rs"
+crate-type = ["staticlib"]
+
+# Windows only, so `cargo test` builds the crate for the host.
+[target.'cfg(target_os = "windows")'.dependencies]
+panic-common = { path = "../panic-common", features = ["user"] }

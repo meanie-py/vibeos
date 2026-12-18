@@ -4,6 +4,7 @@
 #![cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 
 use crate::types::*;
+use core::sync::atomic::{AtomicI32, Ordering};
 use crate::glue::*;
 use core::ffi::{c_char, c_int, c_long, c_uchar, c_uint, c_ushort};
 use ntkrnl_sys::globals::*;
@@ -82,14 +83,13 @@ pub const PARTITION_TABLE_OFFSET: usize = 0x1be / 2;
 pub const BOOT_SIGNATURE_OFFSET: usize = (0x200 / 2) - 1;
 pub const BOOT_RECORD_SIGNATURE: u16 = 0xaa55;
 
-// geometry.c file-scope globals (BIOS Int13 disk-detection state). `static mut`
-// matches the C mutable file-statics; no Sync needed.
+// BIOS Int13 disk-detection state. The interlocked usage count also has concurrent readers.
 #[no_mangle]
 pub static mut DetectInfoList: PDISK_DETECT_INFO = core::ptr::null_mut();
 #[no_mangle]
 pub static mut DetectInfoCount: ULONG = 0;
 #[no_mangle]
-pub static mut DetectInfoUsedCount: LONG = 0;
+pub static DetectInfoUsedCount: AtomicI32 = AtomicI32::new(0);
 
 
 const APC_LEVEL: u32 = 1;
@@ -1025,7 +1025,7 @@ pub unsafe extern "system" fn DiskUpdateGeometry(
         (*diskData).GeometrySource = DiskGeometryFromBios;
         (*diskInfo).Device = (*FdoExtension).__bindgen_anon_1.CommonExtension.as_ref().DeviceObject;
 
-        InterlockedIncrement(core::ptr::addr_of_mut!(DetectInfoUsedCount) as *mut i32);
+        DetectInfoUsedCount.fetch_add(1, Ordering::SeqCst);
     } else {
         StorDebugPrint(
             2,
@@ -1386,13 +1386,14 @@ pub unsafe extern "C" fn DiskDriverReinitialization(
         return;
     }
 
-    if (DetectInfoCount as u32).wrapping_sub(DetectInfoUsedCount as u32) != 1 {
+    let used = DetectInfoUsedCount.load(Ordering::SeqCst);
+    if (DetectInfoCount as u32).wrapping_sub(used as u32) != 1 {
         TracePrint(
             3,
             TRACE_FLAG_GENERAL,
             b"DiskDriverReinitialization: %d of %d geometry entries used - will not attempt match\n\0"
                 .as_ptr() as *const i8,
-            DetectInfoUsedCount,
+            used,
             DetectInfoCount,
         );
         return;

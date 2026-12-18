@@ -77,6 +77,14 @@ static INNER_LOCATION: LazyLock<Regex> = LazyLock::new(|| {
         r"(?P<f>[\w./+-]+\.(?:rs|c|h|cpp|hpp|py|md|txt|cmake|spec|toml|sh|S|s|asm|inc)):\d+(?::\d+)?\b",
     )
 });
+// scan_struct_vs_clang's provenance: `(C `struct X` in <tu>, defined in <hdr>; flags ...)`.
+// The TU is whichever candidate answered the layout probe first, and that depends on tree
+// state (d3d.c on master, safe_user_io.c on a branch that adds a TU), so keyed on it a
+// grandfathered row flipped to "new" (research's A/B, 2026-12-18). The identity is the Rust
+// site, the C type and the size/offset diffs per arch; where clang found it is information.
+static STRUCT_VS_CLANG_PROVENANCE: LazyLock<Regex> = LazyLock::new(|| {
+    re(r"^(?P<head>.*\bstruct-vs-clang .*\(C `[^`]*`) in [^)]*\)$")
+});
 static CRASH: LazyLock<Regex> =
     LazyLock::new(|| re(r"(?m)^(?:Traceback \(most recent call last\):|FATAL:)"));
 
@@ -168,9 +176,9 @@ fn finding_key_outer(line: &str) -> String {
     line.to_owned()
 }
 pub fn finding_key(line: &str) -> String {
-    INNER_LOCATION
-        .replace_all(&finding_key_outer(line), "$f")
-        .into_owned()
+    let key = finding_key_outer(line);
+    let key = STRUCT_VS_CLANG_PROVENANCE.replace(&key, "$head)");
+    INNER_LOCATION.replace_all(&key, "$f").into_owned()
 }
 
 /// Current lines whose key the baseline does not cover, keeping their real locations.
@@ -575,6 +583,17 @@ mod tests {
             "qemu/lib/common.sh:120:3: SC2034 SLOT_INDEX unused",
         ]);
         assert_eq!(new_findings(&two, &base).len(), 1);
+    }
+    #[test]
+    fn struct_vs_clang_keys_ignore_which_tu_answered() {
+        let on = |tu: &str, sizes: &str| {
+            format!("r/a.rs:60: struct-vs-clang d3d-rust X: size_of {sizes} on i386 (C `struct _X` in {tu}, defined in h/x.h)")
+        };
+        let master = on("dll/d3d/d3d.c", "48 (rust) vs 144 (C)");
+        assert_eq!(finding_key(&master), finding_key(&on("dll/u/safe_user_io.c; flags derived from its CMakeLists", "48 (rust) vs 144 (C)")));
+        assert_eq!(finding_key(&master), "r/a.rs: struct-vs-clang d3d-rust X: size_of 48 (rust) vs 144 (C) on i386 (C `struct _X`)");
+        assert_ne!(finding_key(&master), finding_key(&on("dll/d3d/d3d.c", "48 (rust) vs 152 (C)")));
+        assert_ne!(finding_key(&master), finding_key(&master.replace("`struct _X`", "`struct _Y`")));
     }
     #[test]
     fn every_location_shape_drops_only_the_line() {

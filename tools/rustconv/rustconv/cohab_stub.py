@@ -58,7 +58,11 @@ def _i386_symbol(entry: SpecEntry) -> str:
         return f"_{name}@{size}"
     if entry.convention == "fastcall":
         return f"@{name}@{size}"
-    return f"_{name}"
+    # Any other convention is not decorated by spec2def: the .def names the symbol exactly
+    # as the spec spells it, and the i386 link adds only the `_`. framedyn's thiscall row
+    # for the static stdcall `CHString::Release` names `_ZN8CHString7ReleaseEP12CHStringData@4`;
+    # stripping that as a pre-decoration anchored `_ZN8...Data`, which nothing defines.
+    return f"_{entry.symbol}"
 
 
 def _symbols(spec: Path, arch: str) -> list[str]:

@@ -1957,7 +1957,7 @@ def stage_cppapp(stem: str, own: list[str] | None = None) -> None:
     compiles it (`--via`, the `port headers` mechanism), and `assemble` moves each
     translated `<Class>__<name>` into its class. `src/<stem>/cpp_classes.rs` holds the
     layout, vtables and constructors, generated from clang's class model (cpp_app)."""
-    from . import cpp_app, cpp_model
+    from . import cpp_app, cpp_exports, cpp_model
 
     state = load_state(stem)
     started = time.time()
@@ -2047,6 +2047,11 @@ def stage_cppapp(stem: str, own: list[str] | None = None) -> None:
             for f in sorted((crate_src / "guid").glob("*.rs"))
             for m in re.findall(r"#\[no_mangle\]\s*pub static mut (\w+)", f.read_text())
         ),
+        spec_exports=[
+            e
+            for spec in sorted(module_dir.glob("*.spec"))
+            for e in cpp_exports.parse_spec(spec.read_text(errors="replace"))
+        ],
     )
     (crate_src / "cpp_classes.rs").write_text(generated)
 
@@ -2944,6 +2949,21 @@ def stage_translate(
     picked = _without_cxx_lane(
         state, [t for t in _units(state) if not only or Path(t).name in only], only
     )
+    if skip_fn:
+        # Checked BEFORE paying: a name no TU defines (by the inventory skips_for_tu uses)
+        # was silently dropped, and the body was bought anyway -- framedyn's eleven
+        # `const CHString & CHString__op_assign__N(..)`, whose `&` return the inventory
+        # did not read.
+        defined: set[str] = set()
+        for t in _units(state):
+            defined |= c_functions((REPO / t).read_text(errors="replace"))
+        unknown = sorted(set(skip_fn) - defined)
+        if unknown:
+            raise PortError(
+                f"--skip-fn: no TU of {stem} defines {', '.join(unknown)} -- nothing would be "
+                "skipped and each would be bought. fix: the name as the unit spells it "
+                "(`grep -n 'NAME(' ~/vibeos-rust-staging/port/<m>/cppapp/*.hpp`)"
+            )
     vias: dict[str, str] = state.get("header_tus", {})
     # An escalation pass revisits TUs that already have output: their good bodies replay
     # for $0 and only rejected / audit-failing functions are bought again, with thinking.
