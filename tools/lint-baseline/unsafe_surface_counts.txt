@@ -372,7 +372,7 @@ msgina-rust 139
 msgsm32-rust 9
 mshta-rust 1
 mshtml-rust 5908
-msi-rust 1768
+msi-rust 1767
 msiexec-rust 35
 mspaint-rust 1430
 mspatcha-rust 27
