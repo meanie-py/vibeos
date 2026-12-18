@@ -148,6 +148,38 @@ fn a_weighted_job_holds_its_width_and_others_wait_for_whole_slots() {
     f.release("z", &mut z);
 }
 #[test]
+fn a_waiting_wide_job_keeps_freed_slots_from_the_jobs_behind_it() {
+    // Without the hold, `late` takes a free slot at once and every slot that frees goes to
+    // whatever is behind `wide`, so under load it only ever starts narrowed, at aging.
+    let f = Fixture::new();
+    let mut a = spawn_wide(&f, "1", "a");
+    f.wait("a");
+    let mut b = spawn_wide(&f, "1", "b");
+    f.wait("b");
+    // 2 of 4 busy: the 4-wide job waits, holding the two free slots.
+    let mut wide = spawn_wide(&f, "4", "wide");
+    thread::sleep(Duration::from_millis(150));
+    assert!(!f.0.join("wide").exists(), "wide started narrowed before aging");
+    let mut late = spawn_wide(&f, "1", "late");
+    thread::sleep(Duration::from_millis(150));
+    assert!(!f.0.join("late").exists(), "late took a slot wide was gathering");
+    f.release("a", &mut a);
+    thread::sleep(Duration::from_millis(150));
+    assert!(!f.0.join("late").exists(), "late took the slot a freed");
+    f.release("b", &mut b);
+    f.wait("wide");
+    assert_eq!(
+        fs::read_to_string(f.0.join("wide.width")).unwrap().trim(),
+        "4 4",
+        "wide gathered its full width"
+    );
+    thread::sleep(Duration::from_millis(150));
+    assert!(!f.0.join("late").exists(), "late started over the slot budget");
+    f.release("wide", &mut wide);
+    f.wait("late");
+    f.release("late", &mut late);
+}
+#[test]
 fn capacity_and_link_wait_does_not_consume_cpu() {
     let f = Fixture::new();
     let mut a = f.spawn("link", "a");

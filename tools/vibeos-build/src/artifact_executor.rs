@@ -1945,6 +1945,21 @@ mod tests {
     }
 
     #[test]
+    fn broker_demand_counts_running_and_waiting_weight_per_slot() {
+        let status = json!({"cpu_slots": 18, "jobs": [
+            {"state": "active", "cpu_weight": 4},
+            {"state": "granted"},
+            {"state": "waiting", "cpu_weight": 8},
+            {"state": "waiting"},
+            {"state": "exited", "cpu_weight": 8},
+        ]});
+        // 4 + 1 + 8 + 1 = 14 of 18; an exited row is no demand.
+        assert_eq!(demand_of(&status), Some(14.0 / 18.0));
+        assert_eq!(demand_of(&json!({"cpu_slots": 0, "jobs": []})), None);
+        assert_eq!(demand_of(&json!({"jobs": []})), None);
+    }
+
+    #[test]
     fn a_load_scaled_deadline_extends_once_by_the_load_it_measures() {
         // 0.3s budget, 0.7s of work, host at 4x: extended to 1.2s, so it finishes.
         let (code, timed_out, ext) = spool(sleep("0.7"), 300, Some(4.0));
@@ -3180,6 +3195,34 @@ pub fn oversubscription() -> f64 {
     }
     let cpus = std::thread::available_parallelism().map_or(1, |n| n.get());
     load[0] / cpus as f64
+}
+
+/// CPU demand on the host-jobs broker per slot: the CPU weight of its running AND waiting
+/// tickets over its CPU slots, from `host-jobs --status` (the repo's built broker; `None`
+/// when it is absent, errors, or reports no slots).
+///
+/// Load average alone cannot see a queue: the broker caps what runs, so the host reads
+/// about 1.0 while 50-120 tickets wait. That is how three builds that were making progress
+/// hit their stage budgets on 2026-12-13 (an upstream-sync gate at 3600 s, an amd64
+/// `--lockdep` build twice at ninja 390/430, a cold i386 build): `oversubscription` said
+/// the host was fine, so nothing was granted.
+pub fn broker_demand(root: &Path) -> Option<f64> {
+    let broker = root.join(".cache/host-jobs/host-jobs");
+    let out = Command::new(broker).arg("--status").output().ok()?;
+    out.status.success().then_some(())?;
+    demand_of(&serde_json::from_slice(&out.stdout).ok()?)
+}
+
+/// `broker_demand` over a parsed `--status` document.
+pub fn demand_of(status: &Value) -> Option<f64> {
+    let slots = status["cpu_slots"].as_u64().filter(|n| *n > 0)?;
+    let weight: u64 = status["jobs"]
+        .as_array()?
+        .iter()
+        .filter(|j| matches!(j["state"].as_str(), Some("active" | "granted" | "waiting")))
+        .map(|j| j["cpu_weight"].as_u64().unwrap_or(1).max(1))
+        .sum();
+    Some(weight as f64 / slots as f64)
 }
 
 /// Extra time to grant a deadline of `limit` that expired at `factor` oversubscription.
