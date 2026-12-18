@@ -8,17 +8,15 @@ use core::ffi::c_void;
 // @c2rust file-scope data (compiler-exact tables/statics)
 static mut vbscript_hinstance: HINSTANCE = ::core::ptr::null::<HINSTANCE__>() as *mut HINSTANCE__;
 
-static mut VBScriptFactory: IClassFactory = unsafe {
+static mut VBScriptFactory: IClassFactory =
     IClassFactory {
         lpVtbl: &raw const VBScriptFactoryVtbl,
-    }
-};
+    };
 
-static mut VBScriptRegExpFactory: IClassFactory = unsafe {
+static mut VBScriptRegExpFactory: IClassFactory =
     IClassFactory {
         lpVtbl: &raw const VBScriptRegExpFactoryVtbl,
-    }
-};
+    };
 
 
 // WINE_DEFAULT_DEBUG_CHANNEL(vbscript)

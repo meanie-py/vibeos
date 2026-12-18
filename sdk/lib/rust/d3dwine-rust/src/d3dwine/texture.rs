@@ -52,7 +52,7 @@ static mut WINED3D_READ_ONLY_ACCESS_FLAGS: VkAccessFlags =
 
 static mut wined3d_texture_sysmem_locations: uint32_t =
     (WINED3D_LOCATION_SYSMEM | WINED3D_LOCATION_BUFFER) as uint32_t;
-static mut texture_resource_ops: wined3d_resource_ops = unsafe {
+static mut texture_resource_ops: wined3d_resource_ops =
     wined3d_resource_ops {
         resource_incref: Some(
             texture_resource_incref as unsafe extern "C" fn(*mut wined3d_resource) -> ULONG,
@@ -101,10 +101,9 @@ static mut texture_resource_ops: wined3d_resource_ops = unsafe {
             texture_resource_sub_resource_unmap
                 as unsafe extern "C" fn(*mut wined3d_resource, ::core::ffi::c_uint) -> HRESULT,
         ),
-    }
-};
+    };
 
-static mut wined3d_texture_no3d_ops: wined3d_texture_ops = unsafe {
+static mut wined3d_texture_no3d_ops: wined3d_texture_ops =
     wined3d_texture_ops {
         texture_prepare_location: Some(
             wined3d_texture_no3d_prepare_location
@@ -166,8 +165,7 @@ static mut wined3d_texture_no3d_ops: wined3d_texture_ops = unsafe {
                     ::core::ffi::c_uint,
                 ) -> (),
         ),
-    }
-};
+    };
 // WINE_DEFAULT_DEBUG_CHANNEL(d3d);
 // WINE_DECLARE_DEBUG_CHANNEL(d3d_perf);
 // WINE_DECLARE_DEBUG_CHANNEL(winediag);

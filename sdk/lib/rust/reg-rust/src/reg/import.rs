@@ -29,7 +29,7 @@ use core::ffi::c_void;
 // @c2rust file-scope data (compiler-exact tables/statics)
 static mut get_line: Option<unsafe extern "C" fn(*mut FILE) -> *mut WCHAR> = None;
 
-static mut parser_funcs: [parser_state_func; 17] = unsafe {
+static mut parser_funcs: [parser_state_func; 17] =
     [
         Some(header_state as unsafe extern "C" fn(*mut parser, *mut WCHAR) -> *mut WCHAR),
         Some(parse_win31_line_state as unsafe extern "C" fn(*mut parser, *mut WCHAR) -> *mut WCHAR),
@@ -52,8 +52,7 @@ static mut parser_funcs: [parser_state_func; 17] = unsafe {
         Some(hex_multiline_state as unsafe extern "C" fn(*mut parser, *mut WCHAR) -> *mut WCHAR),
         Some(unknown_data_state as unsafe extern "C" fn(*mut parser, *mut WCHAR) -> *mut WCHAR),
         Some(set_value_state as unsafe extern "C" fn(*mut parser, *mut WCHAR) -> *mut WCHAR),
-    ]
-};
+    ];
 
 pub const HEADER: parser_state = 0;
 pub const PARSE_WIN31_LINE: parser_state = 1;
@@ -240,7 +239,7 @@ unsafe extern "C" fn convert_hex_csv_to_hex(
 }
 
 unsafe extern "C" fn parse_data_type(mut parser: *mut parser, mut line: *mut *mut WCHAR) -> BOOL {
-    static mut data_types: [data_type; 5] = unsafe {
+    static mut data_types: [data_type; 5] =
         [
             data_type {
                 tag: RUSTCONV_WSTR_1B9334FEECE6.as_ptr(),
@@ -272,8 +271,7 @@ unsafe extern "C" fn parse_data_type(mut parser: *mut parser, mut line: *mut *mu
                 type_: 0,
                 parse_type: 0,
             },
-        ]
-    };
+        ];
     let mut ptr: *const data_type = core::ptr::null::<data_type>();
     ptr = core::ptr::addr_of!(data_types) as *const data_type;
     while !(*ptr).tag.is_null() {

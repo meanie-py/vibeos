@@ -3,7 +3,7 @@ use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
-static mut ScriptAutoImplSegment_CF: IClassFactoryImpl = unsafe {
+static mut ScriptAutoImplSegment_CF: IClassFactoryImpl =
     IClassFactoryImpl {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const classfactory_vtbl,
@@ -16,10 +16,9 @@ static mut ScriptAutoImplSegment_CF: IClassFactoryImpl = unsafe {
                     *mut IUnknown,
                 ) -> HRESULT,
         ),
-    }
-};
+    };
 
-static mut ScriptTrack_CF: IClassFactoryImpl = unsafe {
+static mut ScriptTrack_CF: IClassFactoryImpl =
     IClassFactoryImpl {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const classfactory_vtbl,
@@ -32,10 +31,9 @@ static mut ScriptTrack_CF: IClassFactoryImpl = unsafe {
                     *mut IUnknown,
                 ) -> HRESULT,
         ),
-    }
-};
+    };
 
-static mut AudioVBScript_CF: IClassFactoryImpl = unsafe {
+static mut AudioVBScript_CF: IClassFactoryImpl =
     IClassFactoryImpl {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const classfactory_vtbl,
@@ -48,10 +46,9 @@ static mut AudioVBScript_CF: IClassFactoryImpl = unsafe {
                     *mut IUnknown,
                 ) -> HRESULT,
         ),
-    }
-};
+    };
 
-static mut Script_CF: IClassFactoryImpl = unsafe {
+static mut Script_CF: IClassFactoryImpl =
     IClassFactoryImpl {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const classfactory_vtbl,
@@ -64,10 +61,9 @@ static mut Script_CF: IClassFactoryImpl = unsafe {
                     *mut IUnknown,
                 ) -> HRESULT,
         ),
-    }
-};
+    };
 
-static mut ScriptAutoImplPerformance_CF: IClassFactoryImpl = unsafe {
+static mut ScriptAutoImplPerformance_CF: IClassFactoryImpl =
     IClassFactoryImpl {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const classfactory_vtbl,
@@ -80,10 +76,9 @@ static mut ScriptAutoImplPerformance_CF: IClassFactoryImpl = unsafe {
                     *mut IUnknown,
                 ) -> HRESULT,
         ),
-    }
-};
+    };
 
-static mut ScriptSourceCodeLoader_CF: IClassFactoryImpl = unsafe {
+static mut ScriptSourceCodeLoader_CF: IClassFactoryImpl =
     IClassFactoryImpl {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const classfactory_vtbl,
@@ -96,10 +91,9 @@ static mut ScriptSourceCodeLoader_CF: IClassFactoryImpl = unsafe {
                     *mut IUnknown,
                 ) -> HRESULT,
         ),
-    }
-};
+    };
 
-static mut ScriptAutoImplSegmentState_CF: IClassFactoryImpl = unsafe {
+static mut ScriptAutoImplSegmentState_CF: IClassFactoryImpl =
     IClassFactoryImpl {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const classfactory_vtbl,
@@ -112,10 +106,9 @@ static mut ScriptAutoImplSegmentState_CF: IClassFactoryImpl = unsafe {
                     *mut IUnknown,
                 ) -> HRESULT,
         ),
-    }
-};
+    };
 
-static mut ScriptAutoImplAudioPathConfig_CF: IClassFactoryImpl = unsafe {
+static mut ScriptAutoImplAudioPathConfig_CF: IClassFactoryImpl =
     IClassFactoryImpl {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const classfactory_vtbl,
@@ -128,10 +121,9 @@ static mut ScriptAutoImplAudioPathConfig_CF: IClassFactoryImpl = unsafe {
                     *mut IUnknown,
                 ) -> HRESULT,
         ),
-    }
-};
+    };
 
-static mut ScriptAutoImplAudioPath_CF: IClassFactoryImpl = unsafe {
+static mut ScriptAutoImplAudioPath_CF: IClassFactoryImpl =
     IClassFactoryImpl {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const classfactory_vtbl,
@@ -144,10 +136,9 @@ static mut ScriptAutoImplAudioPath_CF: IClassFactoryImpl = unsafe {
                     *mut IUnknown,
                 ) -> HRESULT,
         ),
-    }
-};
+    };
 
-static mut ScriptAutoImplSong_CF: IClassFactoryImpl = unsafe {
+static mut ScriptAutoImplSong_CF: IClassFactoryImpl =
     IClassFactoryImpl {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const classfactory_vtbl,
@@ -160,8 +151,7 @@ static mut ScriptAutoImplSong_CF: IClassFactoryImpl = unsafe {
                     *mut IUnknown,
                 ) -> HRESULT,
         ),
-    }
-};
+    };
 
 #[repr(C)]
 pub struct IClassFactoryImpl {

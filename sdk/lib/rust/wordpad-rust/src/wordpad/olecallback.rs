@@ -6,13 +6,12 @@ use core::ffi::c_void;
 #[no_mangle]
 
 #[no_mangle]
-pub static mut olecallback: IRichEditOleCallbackImpl = unsafe {
+pub static mut olecallback: IRichEditOleCallbackImpl =
     IRichEditOleCallbackImpl {
         vtbl: &raw const olecallbackVtbl as *mut IRichEditOleCallbackVtbl,
         stg: ::core::ptr::null::<IStorage>() as *mut IStorage,
         item_num: 0 as ::core::ffi::c_int,
-    }
-};
+    };
 
 // #define COBJMACROS / WIN32_NO_STATUS / WIN32_LEAN_AND_MEAN: no Rust declarations needed.
 

@@ -4,22 +4,20 @@ use core::ffi::c_void;
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
 
-static mut d3d8_swapchain_wined3d_parent_ops: wined3d_parent_ops = unsafe {
+static mut d3d8_swapchain_wined3d_parent_ops: wined3d_parent_ops =
     wined3d_parent_ops {
         wined3d_object_destroyed: Some(
             d3d8_swapchain_wined3d_object_released,
         ),
-    }
-};
+    };
 
-static mut d3d8_swapchain_state_parent_ops: wined3d_swapchain_state_parent_ops = unsafe {
+static mut d3d8_swapchain_state_parent_ops: wined3d_swapchain_state_parent_ops =
     wined3d_swapchain_state_parent_ops {
         windowed_state_changed: Some(
             d3d8_swapchain_windowed_state_changed
                 as unsafe extern "C" fn(*mut wined3d_swapchain_state_parent, BOOL) -> (),
         ),
-    }
-};
+    };
 
 // WINE_DEFAULT_DEBUG_CHANNEL(d3d8): debug channel is supplied by the crate's trace macros.
 

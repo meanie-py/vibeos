@@ -394,7 +394,7 @@ pub unsafe extern "system" fn NtReplyPort(
     }
 
     if (captured_reply_message.u1.s1.TotalLength as ULONG > (*port).MaxMessageLength as ULONG)
-        || (captured_reply_message.u1.s1.TotalLength as ULONG
+        || ((captured_reply_message.u1.s1.TotalLength as ULONG)
             <= captured_reply_message.u1.s1.DataLength as ULONG)
     {
         ObDereferenceObject(port as PVOID);
@@ -608,7 +608,7 @@ pub unsafe extern "system" fn NtReplyWaitReceivePortEx(
 
     if !ReplyMessage.is_null() {
         if (captured_reply_message.u1.s1.TotalLength as ULONG > (*port).MaxMessageLength as ULONG)
-            || (captured_reply_message.u1.s1.TotalLength as ULONG
+            || ((captured_reply_message.u1.s1.TotalLength as ULONG)
                 <= captured_reply_message.u1.s1.DataLength as ULONG)
         {
             ObDereferenceObject(port as PVOID);

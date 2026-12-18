@@ -59,7 +59,7 @@ unsafe fn IntReadConsole(
      */
     (*ReadConsoleRequest).ExeLength = GetCurrentExeName(
         (*ReadConsoleRequest).StaticBuffer.as_mut_ptr() as *mut u16,
-        core::mem::size_of_val(&(*ReadConsoleRequest).StaticBuffer) as u16,
+        core::mem::size_of::<[i8; 80]>() as u16,
     );
 
     /*** For DEBUGGING purposes ***/
@@ -89,7 +89,7 @@ unsafe fn IntReadConsole(
      * bytes are read. Otherwise a new buffer is allocated.
      * This behaviour is also expected in the server-side.
      */
-    if SizeBytes <= core::mem::size_of_val(&(*ReadConsoleRequest).StaticBuffer) as ULONG {
+    if SizeBytes <= core::mem::size_of::<[i8; 80]>() as ULONG {
         (*ReadConsoleRequest).Buffer = (*ReadConsoleRequest).StaticBuffer.as_mut_ptr() as *mut core::ffi::c_void;
         // CaptureBuffer = NULL;
     } else {
@@ -184,7 +184,7 @@ unsafe fn IntReadConsole(
         &mut ApiMessage as *mut CONSOLE_API_MESSAGE as PCSR_API_MESSAGE,
         CaptureBuffer,
         CSR_CREATE_API_NUMBER(CONSRV_SERVERDLL_INDEX, ConsolepReadConsole),
-        core::mem::size_of_val(&*ReadConsoleRequest) as u32,
+        core::mem::size_of::<winsrv_sys::winsrv::CONSOLE_READCONSOLE>() as u32,
     );
 
     /* Check for success */
@@ -275,7 +275,7 @@ unsafe fn IntGetConsoleInput(
      * This behaviour is also expected in the server-side.
      */
     if nLength
-        <= (core::mem::size_of_val(&(*GetInputRequest).RecordStaticBuffer) as ULONG)
+        <= (core::mem::size_of::<[INPUT_RECORD; 5]>() as ULONG)
             / (core::mem::size_of::<INPUT_RECORD>() as ULONG)
     {
         (*GetInputRequest).RecordBufPtr = (*GetInputRequest).RecordStaticBuffer.as_mut_ptr();
@@ -304,7 +304,7 @@ unsafe fn IntGetConsoleInput(
         &mut ApiMessage as *mut CONSOLE_API_MESSAGE as PCSR_API_MESSAGE,
         CaptureBuffer,
         CSR_CREATE_API_NUMBER(CONSRV_SERVERDLL_INDEX, ConsolepGetConsoleInput),
-        core::mem::size_of_val(&*GetInputRequest) as ULONG,
+        core::mem::size_of::<winsrv_sys::winsrv::CONSOLE_GETINPUT>() as ULONG,
     );
 
     /* Check for success */
@@ -513,7 +513,7 @@ unsafe fn IntReadConsoleOutputCode(
     }
     SizeBytes = nLength * CodeSize;
 
-    if SizeBytes <= core::mem::size_of_val(&(*ReadOutputCodeRequest).CodeStaticBuffer) as ULONG {
+    if SizeBytes <= core::mem::size_of::<[i8; 80]>() as ULONG {
         (*ReadOutputCodeRequest).pCode = (*ReadOutputCodeRequest).CodeStaticBuffer.as_mut_ptr() as PVOID;
         // CaptureBuffer = NULL;
     } else {
@@ -615,7 +615,7 @@ unsafe fn IntWriteConsole(
      * bytes are written. Otherwise a new buffer is allocated.
      * This behaviour is also expected in the server-side.
      */
-    if SizeBytes <= core::mem::size_of_val(&(*WriteConsoleRequest).StaticBuffer) as ULONG {
+    if SizeBytes <= core::mem::size_of::<[i8; 80]>() as ULONG {
         (*WriteConsoleRequest).Buffer = (*WriteConsoleRequest).StaticBuffer.as_mut_ptr() as PVOID;
         // CaptureBuffer = NULL;
         (*WriteConsoleRequest).UsingStaticBuffer = 1;
@@ -1012,7 +1012,7 @@ unsafe fn IntWriteConsoleOutputCode(
      * bytes are written. Otherwise a new buffer is allocated.
      * This behaviour is also expected in the server-side.
      */
-    if SizeBytes <= core::mem::size_of_val(&(*WriteOutputCodeRequest).CodeStaticBuffer) as ULONG {
+    if SizeBytes <= core::mem::size_of::<[i8; 80]>() as ULONG {
         (*WriteOutputCodeRequest).pCode = (*WriteOutputCodeRequest).CodeStaticBuffer.as_mut_ptr() as *mut VOID;
         // CaptureBuffer = NULL;
 

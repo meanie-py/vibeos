@@ -415,7 +415,7 @@ pub unsafe extern "system" fn IopStartRamdisk(
         RtlInitEmptyUnicodeString(
             &mut NtSystemRoot,
             (*usd).NtSystemRoot.as_mut_ptr(),
-            core::mem::size_of_val(&(*usd).NtSystemRoot) as u16,
+            core::mem::size_of::<[u16; 260]>() as u16,
         );
         Status = RtlAnsiStringToUnicodeString(&mut NtSystemRoot, &mut AnsiPath, 0u8);
         if Status < 0 {

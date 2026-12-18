@@ -606,28 +606,29 @@ unsafe fn IopQueryBusDescription(
     }
 
     FullInformation = ExAllocatePoolWithTag(PagedPool, LenFullInformation as usize, TAG_IO_RESOURCE) as PKEY_FULL_INFORMATION;
-    if FullInformation.is_null() {
+    // SAFETY: local tagged storage, released after the last native use.
+    let Some(FullInformation) = kernel_safety::PoolBuffer::adopt(FullInformation, TAG_IO_RESOURCE, ExFreePoolWithTag) else {
         return STATUS_INSUFFICIENT_RESOURCES;
-    }
+    };
 
     Status = ZwQueryKey(
         RootKeyHandle,
         2, // KeyFullInformation
-        FullInformation as PVOID,
+        FullInformation.as_ptr() as PVOID,
         LenFullInformation,
         &mut LenFullInformation,
     );
     if Status >= 0 {
-        LenBasicInformation = (*FullInformation).MaxNameLen + core::mem::size_of::<KEY_BASIC_INFORMATION>() as ULONG;
+        LenBasicInformation = (*FullInformation.as_ptr()).MaxNameLen + core::mem::size_of::<KEY_BASIC_INFORMATION>() as ULONG;
 
         BasicInformation = ExAllocatePoolWithTag(PagedPool, LenBasicInformation as usize, TAG_IO_RESOURCE) as PKEY_BASIC_INFORMATION;
         if BasicInformation.is_null() {
-            ExFreePoolWithTag(FullInformation as PVOID, TAG_IO_RESOURCE);
+            drop(FullInformation);
             return STATUS_INSUFFICIENT_RESOURCES;
         }
     }
 
-    ExFreePoolWithTag(FullInformation as PVOID, TAG_IO_RESOURCE);
+    drop(FullInformation);
 
     BusLoop = 0;
     while Status >= 0 {

@@ -470,13 +470,13 @@ unsafe fn acpi_create_registry_table(
     ptr::copy_nonoverlapping( // nolint: silent-failure (byte-array pointee — count==bytes)
         (*OutTable).OemId.as_ptr(),
         OemId.as_mut_ptr(),
-        core::mem::size_of_val(&(*OutTable).OemId),
+        core::mem::size_of::<[i8; 6]>(),
     );
     // RtlCopyMemory(OemTableId, OutTable->OemTableId, sizeof(OutTable->OemTableId)); (8 bytes)
     ptr::copy_nonoverlapping( // nolint: silent-failure (byte-array pointee — count==bytes)
         (*OutTable).OemTableId.as_ptr(),
         OemTableId.as_mut_ptr(),
-        core::mem::size_of_val(&(*OutTable).OemTableId),
+        core::mem::size_of::<[i8; 8]>(),
     );
 
     // Create table subkey

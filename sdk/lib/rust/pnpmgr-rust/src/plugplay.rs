@@ -1031,11 +1031,11 @@ unsafe fn IopGetDeviceProperty(
         BufferSize = 0;
         Status = STATUS_NOT_IMPLEMENTED;
     } else if Property == PNP_PROPERTY_REMOVAL_POLICY_HARDWARE_DEFAULT {
-        if BufferSize < core::mem::size_of_val(&(*DeviceNode).HardwareRemovalPolicy) as ULONG {
+        if BufferSize < core::mem::size_of::<u8>() as ULONG {
             BufferSize = 0;
             Status = STATUS_BUFFER_TOO_SMALL;
         } else {
-            BufferSize = core::mem::size_of_val(&(*DeviceNode).HardwareRemovalPolicy) as ULONG;
+            BufferSize = core::mem::size_of::<u8>() as ULONG;
             core::ptr::copy_nonoverlapping(
                 core::ptr::addr_of!((*DeviceNode).HardwareRemovalPolicy) as *const u8,
                 Buffer as *mut u8,

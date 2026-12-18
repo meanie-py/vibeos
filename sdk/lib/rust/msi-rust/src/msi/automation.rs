@@ -23,7 +23,7 @@ use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
-static mut tid_ids: [tid_id; 7] = unsafe {
+static mut tid_ids: [tid_id; 7] =
     [
         tid_id {
             riid: &raw const DIID_Database,
@@ -137,8 +137,7 @@ static mut tid_ids: [tid_id; 7] = unsafe {
                     ) -> HRESULT,
             fn_free: None,
         },
-    ]
-};
+    ];
 
 static mut typelib: *mut ITypeLib = ::core::ptr::null::<ITypeLib>() as *mut ITypeLib;
 

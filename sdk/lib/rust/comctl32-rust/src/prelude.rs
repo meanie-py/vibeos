@@ -1447,7 +1447,7 @@ pub(crate) use CB_DISABLED;
 #[allow(unused_macros)]
 macro_rules! CB_GETTYPE {
     ($lphc:expr $(,)?) => {
-        ((*$lphc).dwStyle & (CBS_DROPDOWNLIST))
+        (::win32macros_rust::c_arith::c_and((*$lphc).dwStyle, (CBS_DROPDOWNLIST)))
     };
 }
 #[allow(unused_imports)]
@@ -1456,7 +1456,7 @@ pub(crate) use CB_GETTYPE;
 #[allow(unused_macros)]
 macro_rules! CB_HASSTRINGS {
     ($lphc:expr $(,)?) => {
-        ((*$lphc).dwStyle & CBS_HASSTRINGS)
+        (::win32macros_rust::c_arith::c_and((*$lphc).dwStyle, CBS_HASSTRINGS))
     };
 }
 #[allow(unused_imports)]
@@ -1474,7 +1474,7 @@ pub(crate) use CB_NOTIFY;
 #[allow(unused_macros)]
 macro_rules! CB_OWNERDRAWN {
     ($lphc:expr $(,)?) => {
-        ((*$lphc).dwStyle & (CBS_OWNERDRAWFIXED | CBS_OWNERDRAWVARIABLE))
+        (::win32macros_rust::c_arith::c_and((*$lphc).dwStyle, (CBS_OWNERDRAWFIXED | CBS_OWNERDRAWVARIABLE)))
     };
 }
 #[allow(unused_imports)]
@@ -1600,7 +1600,7 @@ pub(crate) use GETTXTCOLOR;
 #[allow(unused_macros)]
 macro_rules! HAS_STRINGS {
     ($descr:expr $(,)?) => {
-        ((IS_OWNERDRAW!($descr) == false) || (((*$descr).style & LBS_HASSTRINGS) != 0))
+        ((IS_OWNERDRAW!($descr) == false) || (::win32macros_rust::c_arith::c_ne((::win32macros_rust::c_arith::c_and((*$descr).style, LBS_HASSTRINGS)), 0i32)))
     };
 }
 #[allow(unused_imports)]
@@ -1618,7 +1618,7 @@ pub(crate) use ISVISIBLE;
 #[allow(unused_macros)]
 macro_rules! IS_MULTISELECT {
     ($descr:expr $(,)?) => {
-        ((((*$descr).style & (LBS_MULTIPLESEL | LBS_EXTENDEDSEL)) != 0) && (((*$descr).style & LBS_NOSEL) == 0))
+        ((::win32macros_rust::c_arith::c_ne((::win32macros_rust::c_arith::c_and((*$descr).style, (LBS_MULTIPLESEL | LBS_EXTENDEDSEL))), 0i32)) && (::win32macros_rust::c_arith::c_eq((::win32macros_rust::c_arith::c_and((*$descr).style, LBS_NOSEL)), 0i32)))
     };
 }
 #[allow(unused_imports)]
@@ -1627,7 +1627,7 @@ pub(crate) use IS_MULTISELECT;
 #[allow(unused_macros)]
 macro_rules! IS_OWNERDRAW {
     ($descr:expr $(,)?) => {
-        ((((*$descr).style & (LBS_OWNERDRAWFIXED | LBS_OWNERDRAWVARIABLE))) != 0)
+        (::win32macros_rust::c_arith::c_ne(((::win32macros_rust::c_arith::c_and((*$descr).style, (LBS_OWNERDRAWFIXED | LBS_OWNERDRAWVARIABLE)))), 0i32))
     };
 }
 #[allow(unused_imports)]
@@ -1657,7 +1657,7 @@ pub(crate) use NATIVEFONT_GetInfoPtr;
 #[allow(unused_macros)]
 macro_rules! REBARSPACE {
     ($a:expr $(,)?) => {
-        (if ((*$a).fStyle & RBBS_CHILDEDGE) != 0 { 2 * REBAR_DIVIDER } else { 0 })
+        (if ::win32macros_rust::c_arith::c_ne((::win32macros_rust::c_arith::c_and((*$a).fStyle, RBBS_CHILDEDGE)), 0i32) { 2 * REBAR_DIVIDER } else { 0 })
     };
 }
 #[allow(unused_imports)]

@@ -139,7 +139,7 @@ pub unsafe extern "system" fn PanEnablePDEV(
     RtlCopyMemory(
         (*pandev).apfn.as_mut_ptr() as PVOID,
         (*(*ppdev).pldev).__bindgen_anon_1.apfn.as_ptr() as *const core::ffi::c_void,
-        core::mem::size_of_val(&(*pandev).apfn),
+        core::mem::size_of::<[PFN; INDEX_LAST as usize]>(),
     );
 
     underlyingDevmode = *pdm;

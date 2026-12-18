@@ -733,7 +733,7 @@ pub unsafe extern "system" fn EngpRegisterGraphicsDevice(
     // Copy the device name.
     RtlStringCbCopyNW(
         (*pGraphicsDevice).szNtDeviceName.as_mut_ptr(),
-        core::mem::size_of_val(&(*pGraphicsDevice).szNtDeviceName),
+        core::mem::size_of::<[u16; 16]>(),
         (*pustrDeviceName).Buffer,
         (*pustrDeviceName).Length as usize,
     );

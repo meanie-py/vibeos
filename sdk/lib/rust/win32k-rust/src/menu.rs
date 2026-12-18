@@ -5,6 +5,7 @@ use ntkrnl_sys::ob::ObDereferenceObject;
 use ntkrnl_sys::ps::PsGetCurrentProcess;
 use ntkrnl_sys::base::{NT_SUCCESS, STATUS_SUCCESS};
 use core::ffi::c_void;
+use crate::rect::RECTL_vSetRect;
 
 // Not in ntkrnl_sys::base; declared per-file, as the rest of the crate does.
 const STATUS_ACCESS_VIOLATION: i32 = 0xC0000005_u32 as i32;
@@ -144,10 +145,6 @@ extern "C" {
     fn VerifyWnd(pWnd: PWND) -> PWND;
 }
 // RECTL_vSetRect (rect.h inline).
-#[inline(always)]
-unsafe fn RECTL_vSetRect(rect: *mut RECT, left: LONG, top: LONG, right: LONG, bottom: LONG) {
-    (*rect).left = left; (*rect).top = top; (*rect).right = right; (*rect).bottom = bottom;
-}
 extern "C" {
     // _MmCopyToCaller / _MmCopyFromCaller — C macros forward to these cdecl fns
     // (mmcopy.h); provided by copy.rs. Wrapped below.

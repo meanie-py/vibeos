@@ -214,7 +214,7 @@ pub unsafe extern "system" fn KseVersionLieInitialize() -> NTSTATUS {
     let mut Status: NTSTATUS = 0;
     let mut Result: NTSTATUS = STATUS_SUCCESS;
     let mut n: ULONG = 0 as ULONG;
-    while (n as usize) < core::mem::size_of_val(&*core::ptr::addr_of!(KseVersionLieShims)) / core::mem::size_of::<KSE_SHIM>() {
+    while (n as usize) < core::mem::size_of::<[_KSE_SHIM; 1]>() / core::mem::size_of::<KSE_SHIM>() {
         let shim: *mut KSE_SHIM = (&raw mut KseVersionLieShims as *mut KSE_SHIM).offset(n as isize);
         Status = KseRegisterShim(
             shim as PKSE_SHIM,

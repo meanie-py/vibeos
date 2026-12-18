@@ -1,3 +1,4 @@
+use ntkrnl_sys::{locks::Mode, token::{with_token, AnyIrql, BelowDispatch}};
 use ntkrnl_sys::globals::*;
 // Cross-crate ke/mm/ARM3 globals+recorders as link symbols (all #[no_mangle]
 // in ntoskrnl-rust). crate-split Phase 1b.
@@ -44,10 +45,8 @@ use ntkrnl_sys::ddk::{
     EXHANDLE,
     EX_PUSH_LOCK,
     ExAcquirePushLockShared,
-    ExAcquireResourceExclusiveLite,
     ExGetPoolTagInfo,
     ExReleasePushLockShared,
-    ExReleaseResourceLite,
     ExSystemExceptionFilter,
     ExUnlockHandleTableEntry,
     ExpLockHandleTableEntry,
@@ -884,7 +883,7 @@ unsafe fn ExpGetAcpiTable(
         let mut n: ULONG = 0;
         ExpForEachAcpiTable(|sig, _| {
             let at = n * core::mem::size_of::<ULONG>() as ULONG;
-            if at + core::mem::size_of::<ULONG>() as ULONG <= DataBufSize {
+            if at + (core::mem::size_of::<ULONG>() as ULONG) <= DataBufSize {
                 core::ptr::write_unaligned(out.add(at as usize) as *mut ULONG, sig);
             }
             n += 1;
@@ -978,14 +977,8 @@ unsafe fn ExpCopyLookasideInformation(
 #[no_mangle]
 pub unsafe extern "system" fn ExGetCurrentProcessorCpuUsage(CpuUsage: *mut ULONG) {
     let CpuUsage = opaque_ptr(CpuUsage);
-    let Prcb = KeGetCurrentPrcb() as *mut ntkrnl_sys::ddk::_KPRCB;
-    let ScaledIdle = (idle_thread_kernel_time(Prcb) as ULONGLONG) * 100;
-    let TotalTime = (*Prcb).KernelTime + (*Prcb).UserTime;
-    if TotalTime != 0 {
-        *CpuUsage = (100 - (ScaledIdle / TotalTime as ULONGLONG)) as ULONG;
-    } else {
-        *CpuUsage = 0;
-    }
+    let sample = with_token::<AnyIrql, _>(|token| ntkrnl_sys::cpu::current_times(token));
+    core::ptr::write_volatile(CpuUsage, sample.usage());
 }
 
 #[no_mangle]
@@ -997,10 +990,11 @@ pub unsafe extern "system" fn ExGetCurrentProcessorCounts(
     let IdleTime = opaque_ptr(IdleTime);
     let KernelAndUserTime = opaque_ptr(KernelAndUserTime);
     let ProcessorNumber = opaque_ptr(ProcessorNumber);
-    let Prcb = KeGetCurrentPrcb() as *mut ntkrnl_sys::ddk::_KPRCB;
-    *IdleTime = idle_thread_kernel_time(Prcb);
-    *KernelAndUserTime = (*Prcb).KernelTime + (*Prcb).UserTime;
-    *ProcessorNumber = (*Prcb).Number as ULONG;
+    // Write through caller pointers only after restoring interrupt state.
+    let sample = with_token::<AnyIrql, _>(|token| ntkrnl_sys::cpu::current_times(token));
+    core::ptr::write_volatile(IdleTime, sample.idle);
+    core::ptr::write_volatile(KernelAndUserTime, sample.total);
+    core::ptr::write_volatile(ProcessorNumber, sample.number);
 }
 
 #[no_mangle]
@@ -1129,12 +1123,13 @@ pub unsafe extern "system" fn NtQuerySystemEnvironmentValue(
     }
 
     let AnsiValueBuffer = ExAllocatePoolWithTag(0, MAX_ENVVAL_SIZE as usize, u32::from_le_bytes(*b"rvnE")) as PCHAR;
-    if AnsiValueBuffer.is_null() {
+    // SAFETY: local tagged storage, released after the last native use.
+    let Some(AnsiValueBuffer) = kernel_safety::PoolBuffer::adopt(AnsiValueBuffer, u32::from_le_bytes(*b"rvnE"), ExFreePoolWithTag) else {
         RtlFreeAnsiString(&mut AName);
         return STATUS_INSUFFICIENT_RESOURCES;
-    }
+    };
 
-    let Result = HalGetEnvironmentVariable(AName.Buffer, MAX_ENVVAL_SIZE, AnsiValueBuffer);
+    let Result = HalGetEnvironmentVariable(AName.Buffer, MAX_ENVVAL_SIZE, AnsiValueBuffer.as_ptr());
     RtlFreeAnsiString(&mut AName);
 
     if Result == ESUCCESS {
@@ -1142,7 +1137,7 @@ pub unsafe extern "system" fn NtQuerySystemEnvironmentValue(
         // _SEH2_TRY. Convert into a pool copy and copy it out fault-tolerantly.
         Status = match ntkrnl_sys::probe::OutputBounce::new(ValueBuffer as PVOID, ValueBufferLength as usize, PreviousMode) {
             Ok(bounce) => {
-                RtlInitAnsiString(&mut AValue, AnsiValueBuffer);
+                RtlInitAnsiString(&mut AValue, AnsiValueBuffer.as_ptr());
                 RtlInitEmptyUnicodeString(&mut WValue, bounce.buffer() as PWSTR, ValueBufferLength as USHORT);
                 let mut status = RtlAnsiStringToUnicodeString(&mut WValue, &AValue, 0u8);
                 if let Err(s) = bounce.finish(status) {
@@ -1160,7 +1155,7 @@ pub unsafe extern "system" fn NtQuerySystemEnvironmentValue(
         Status = STATUS_UNSUCCESSFUL;
     }
 
-    ExFreePoolWithTag(AnsiValueBuffer as PVOID, u32::from_le_bytes(*b"rvnE"));
+    drop(AnsiValueBuffer);
     Status
 }
 
@@ -1733,18 +1728,18 @@ unsafe extern "C" fn QSI_SystemCallTimeInformation(_Buffer: PVOID, _Size: ULONG,
 
 // Class 11
 unsafe extern "C" fn QSI_SystemModuleInformation(Buffer: PVOID, Size: ULONG, ReqSize: *mut ULONG) -> NTSTATUS {
-    KeEnterCriticalRegion();
-    ExAcquireResourceExclusiveLite(&raw mut PsLoadedModuleResource, 1u8);
-    let Status = ExpQueryModuleInformation(
-        &raw mut PsLoadedModuleList,
-        &raw mut MmLoadedUserImageList,
-        Buffer as PRTL_PROCESS_MODULES,
-        Size,
-        ReqSize,
-    );
-    ExReleaseResourceLite(&raw mut PsLoadedModuleResource);
-    KeLeaveCriticalRegion();
-    Status
+    // The module lists are readable only after successful acquisition.
+    with_token::<BelowDispatch, _>(|mut token| {
+        token.with_resource(&raw mut PsLoadedModuleResource, Mode::Exclusive, true, || {
+            ExpQueryModuleInformation(
+                &raw mut PsLoadedModuleList,
+                &raw mut MmLoadedUserImageList,
+                Buffer as PRTL_PROCESS_MODULES,
+                Size,
+                ReqSize,
+            )
+        }).unwrap_or(STATUS_INSUFFICIENT_RESOURCES)
+    })
 }
 
 // Class 12

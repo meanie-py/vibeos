@@ -248,7 +248,7 @@ static mut uri_char_table: [::core::ffi::c_int; 128] = [
     0 as ::core::ffi::c_int,
 ];
 
-static mut JSGlobal_props: [builtin_prop_t; 17] = unsafe {
+static mut JSGlobal_props: [builtin_prop_t; 17] =
     [
         builtin_prop_t {
             name: RUSTCONV_C2R_WSTR_77390723A17C.as_ptr() as *const WCHAR,
@@ -539,8 +539,7 @@ static mut JSGlobal_props: [builtin_prop_t; 17] = unsafe {
             getter: None,
             setter: None,
         },
-    ]
-};
+    ];
 
 static mut JSGlobal_info: builtin_info_t = builtin_info_t {
         class: JSCLASS_GLOBAL,

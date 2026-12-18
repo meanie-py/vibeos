@@ -7505,7 +7505,7 @@ unsafe extern "system" fn verify_ms_root_policy(
         core::mem::zeroed()
     };
     let mut i: DWORD = 0;
-    static mut keyBlobs: [CRYPT_DATA_BLOB; 4] = unsafe {
+    static mut keyBlobs: [CRYPT_DATA_BLOB; 4] =
         [
             _CRYPTOAPI_BLOB {
                 cbData: ::core::mem::size_of::<[BYTE; 270]>() as DWORD,
@@ -7523,14 +7523,12 @@ unsafe extern "system" fn verify_ms_root_policy(
                 cbData: ::core::mem::size_of::<[BYTE; 526]>() as DWORD,
                 pbData: &raw const msPubKey4 as *mut BYTE,
             },
-        ]
-    };
-    static mut keyBlobs_approot: [CRYPT_DATA_BLOB; 1] = unsafe {
+        ];
+    static mut keyBlobs_approot: [CRYPT_DATA_BLOB; 1] =
         [_CRYPTOAPI_BLOB {
             cbData: ::core::mem::size_of::<[BYTE; 526]>() as DWORD,
             pbData: &raw const msPubKey5 as *mut BYTE,
-        }]
-    };
+        }];
     let mut rootChain: PCERT_SIMPLE_CHAIN = *(*pChainContext)
         .rgpChain
         .offset((*pChainContext).cChain.wrapping_sub(1 as DWORD) as isize);

@@ -44,7 +44,7 @@ pub unsafe extern "C" fn MiniTuiInitialize() -> BOOLEAN {
 
     RtlStringCbCopyA(
         (*&raw mut UiTimeText).as_mut_ptr(),
-        core::mem::size_of_val(&*&raw const UiTimeText),
+        core::mem::size_of::<[i8; 260]>(),
         (b"Seconds until highlighted choice will be started automatically:\0".as_ptr()) as *const i8 ,
     );
 

@@ -442,6 +442,10 @@ pub unsafe extern "system" fn NtStopProfile(ProfileHandle: HANDLE) -> NTSTATUS {
     if Status < 0 {
         return Status;
     }
+    // SAFETY: the successful handle lookup transferred one reference.
+    let Some(Profile) = crate::HANDLE_REFS.adopt(Profile) else {
+        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+    };
 
     KeWaitForSingleObject(
         core::ptr::addr_of_mut!(ExpProfileMutex) as PVOID,
@@ -451,21 +455,21 @@ pub unsafe extern "system" fn NtStopProfile(ProfileHandle: HANDLE) -> NTSTATUS {
         core::ptr::null_mut(),
     );
 
-    if (*Profile).LockedBufferAddress.is_null() {
+    if (*Profile.as_ptr()).LockedBufferAddress.is_null() {
         Status = STATUS_PROFILING_NOT_STARTED;
     } else {
-        KeStopProfile((*Profile).ProfileObject);
+        KeStopProfile((*Profile.as_ptr()).ProfileObject);
 
-        MmUnmapLockedPages((*Profile).LockedBufferAddress, (*Profile).Mdl);
-        MmUnlockPages((*Profile).Mdl);
-        IoFreeMdl((*Profile).Mdl);
-        ExFreePoolWithTag((*Profile).ProfileObject as PVOID, TAG_PROFILE);
+        MmUnmapLockedPages((*Profile.as_ptr()).LockedBufferAddress, (*Profile.as_ptr()).Mdl);
+        MmUnlockPages((*Profile.as_ptr()).Mdl);
+        IoFreeMdl((*Profile.as_ptr()).Mdl);
+        ExFreePoolWithTag((*Profile.as_ptr()).ProfileObject as PVOID, TAG_PROFILE);
 
-        (*Profile).LockedBufferAddress = core::ptr::null_mut();
+        (*Profile.as_ptr()).LockedBufferAddress = core::ptr::null_mut();
     }
 
     KeReleaseMutex(core::ptr::addr_of_mut!(ExpProfileMutex), 0u8);
-    ObDereferenceObject(Profile as PVOID);
+    drop(Profile);
     Status
 }
 

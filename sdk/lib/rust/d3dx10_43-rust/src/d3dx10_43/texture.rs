@@ -26,7 +26,7 @@ pub struct C2RustUnnamed_26 {
     pub d3dx_file_format: D3DX10_IMAGE_FILE_FORMAT,
 }
 
-static mut file_formats: [C2RustUnnamed_26; 7] = unsafe {
+static mut file_formats: [C2RustUnnamed_26; 7] =
     [
         C2RustUnnamed_26 {
             wic_container_guid: &raw const GUID_ContainerFormatBmp,
@@ -56,10 +56,9 @@ static mut file_formats: [C2RustUnnamed_26; 7] = unsafe {
             wic_container_guid: &raw const GUID_ContainerFormatWmp,
             d3dx_file_format: D3DX10_IFF_WMP,
         },
-    ]
-};
+    ];
 
-static mut wic_pixel_formats: [C2RustUnnamed_24; 17] = unsafe {
+static mut wic_pixel_formats: [C2RustUnnamed_24; 17] =
     [
         C2RustUnnamed_24 {
             wic_guid: &raw const GUID_WICPixelFormatBlackWhite,
@@ -129,8 +128,7 @@ static mut wic_pixel_formats: [C2RustUnnamed_24; 17] = unsafe {
             wic_guid: &raw const GUID_WICPixelFormat128bppRGBAFloat,
             dxgi_format: DXGI_FORMAT_R32G32B32A32_FLOAT,
         },
-    ]
-};
+    ];
 
 // texture.c file-scope preamble: no declarations emitted.
 // - `#define COBJMACROS`: flag-only macro with no value, nothing to emit.

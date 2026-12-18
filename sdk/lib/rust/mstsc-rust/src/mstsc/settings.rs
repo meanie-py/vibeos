@@ -55,7 +55,7 @@ pub static RUSTCONV_C2R_WSTR_D8EF2D6777E6: [u16; 14] = [
 ];
 
 #[no_mangle]
-pub static mut lpSettings: [LPWSTR; 6] = unsafe {
+pub static mut lpSettings: [LPWSTR; 6] =
     [
         RUSTCONV_C2R_WSTR_97F575EF508B.as_ptr() as LPWSTR,
         RUSTCONV_C2R_WSTR_D8EF2D6777E6.as_ptr() as LPWSTR,
@@ -63,8 +63,7 @@ pub static mut lpSettings: [LPWSTR; 6] = unsafe {
         RUSTCONV_C2R_WSTR_8F802E85B5A5.as_ptr() as LPWSTR,
         RUSTCONV_C2R_WSTR_993EF02FC0D2.as_ptr() as LPWSTR,
         RUSTCONV_C2R_WSTR_76E86BF0A91D.as_ptr() as LPWSTR,
-    ]
-};
+    ];
 
 static mut OPEN_RDP_FILE_UNUSED: i32 = 0;
 #[no_mangle]

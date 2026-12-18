@@ -19,14 +19,13 @@ use core::ffi::c_void;
 pub static mut hApplet: HINSTANCE = ::core::ptr::null::<HINSTANCE__>() as *mut HINSTANCE__;
 
 #[no_mangle]
-pub static mut Applets: [APPLET; 1] = unsafe {
+pub static mut Applets: [APPLET; 1] =
     [APPLET {
         idIcon: IDC_CPLICON as UINT,
         idName: IDS_CPLNAME as UINT,
         idDescription: IDS_CPLDESCRIPTION as UINT,
         AppletProc: Some(Applet),
-    }]
-};
+    }];
 
 pub const NUM_APPLETS: usize = 1;
 

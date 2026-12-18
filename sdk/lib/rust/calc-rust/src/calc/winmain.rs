@@ -937,7 +937,7 @@ static mut operator_codes: [WORD; 15] = [
     IDC_BUTTON_XrY as WORD,
 ];
 
-static mut function_table: [function_table_t; 24] = unsafe {
+static mut function_table: [function_table_t; 24] =
     [
         function_table_t {
             idc: IDC_BUTTON_SIN as WORD,
@@ -1155,8 +1155,7 @@ static mut function_table: [function_table_t; 24] = unsafe {
             hyperb: None,
             inv_hyp: None,
         },
-    ]
-};
+    ];
 
 #[no_mangle]
 pub static mut calc: calc_t = calc_t {

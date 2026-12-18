@@ -259,7 +259,7 @@ pub unsafe extern "C" fn WhoamiSetTable(pTable: *mut WhoamiTable, Entry: *mut WC
         GetProcessHeap(),
         HEAP_ZERO_MEMORY,
         ((wcslen(Entry) as SIZE_T) + (1 as SIZE_T))
-            * (core::mem::size_of_val(&*Entry.offset(0 as isize)) as SIZE_T),
+            * (core::mem::size_of::<u16>() as SIZE_T),
     ) as LPWSTR;
     if Target.is_null() {
         ConPuts(StdErr, RUSTCONV_WSTR_41D8181DCDB8.as_ptr());

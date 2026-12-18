@@ -265,7 +265,7 @@ static mut _InputList: *mut INPUT_LIST_NODE =
     ::core::ptr::null::<INPUT_LIST_NODE>() as *mut INPUT_LIST_NODE;
 
 #[no_mangle]
-pub static mut LatinFonts: [MUI_SUBFONT; 29] = unsafe {
+pub static mut LatinFonts: [MUI_SUBFONT; 29] =
     [
         MUI_SUBFONT {
             FontName: RUSTCONV_C2R_WSTR_051ED686C82A.as_ptr() as PWCHAR,
@@ -383,11 +383,10 @@ pub static mut LatinFonts: [MUI_SUBFONT; 29] = unsafe {
             FontName: ::core::ptr::null::<WCHAR>() as *mut WCHAR,
             SubFontName: ::core::ptr::null::<WCHAR>() as *mut WCHAR,
         },
-    ]
-};
+    ];
 
 #[no_mangle]
-pub static mut CyrillicFonts: [MUI_SUBFONT; 29] = unsafe {
+pub static mut CyrillicFonts: [MUI_SUBFONT; 29] =
     [
         MUI_SUBFONT {
             FontName: RUSTCONV_C2R_WSTR_051ED686C82A.as_ptr() as PWCHAR,
@@ -505,11 +504,10 @@ pub static mut CyrillicFonts: [MUI_SUBFONT; 29] = unsafe {
             FontName: ::core::ptr::null::<WCHAR>() as *mut WCHAR,
             SubFontName: ::core::ptr::null::<WCHAR>() as *mut WCHAR,
         },
-    ]
-};
+    ];
 
 #[no_mangle]
-pub static mut GreekFonts: [MUI_SUBFONT; 29] = unsafe {
+pub static mut GreekFonts: [MUI_SUBFONT; 29] =
     [
         MUI_SUBFONT {
             FontName: RUSTCONV_C2R_WSTR_051ED686C82A.as_ptr() as PWCHAR,
@@ -627,11 +625,10 @@ pub static mut GreekFonts: [MUI_SUBFONT; 29] = unsafe {
             FontName: ::core::ptr::null::<WCHAR>() as *mut WCHAR,
             SubFontName: ::core::ptr::null::<WCHAR>() as *mut WCHAR,
         },
-    ]
-};
+    ];
 
 #[no_mangle]
-pub static mut HebrewFonts: [MUI_SUBFONT; 29] = unsafe {
+pub static mut HebrewFonts: [MUI_SUBFONT; 29] =
     [
         MUI_SUBFONT {
             FontName: RUSTCONV_C2R_WSTR_051ED686C82A.as_ptr() as PWCHAR,
@@ -749,11 +746,10 @@ pub static mut HebrewFonts: [MUI_SUBFONT; 29] = unsafe {
             FontName: ::core::ptr::null::<WCHAR>() as *mut WCHAR,
             SubFontName: ::core::ptr::null::<WCHAR>() as *mut WCHAR,
         },
-    ]
-};
+    ];
 
 #[no_mangle]
-pub static mut ChineseSimplifiedFonts: [MUI_SUBFONT; 40] = unsafe {
+pub static mut ChineseSimplifiedFonts: [MUI_SUBFONT; 40] =
     [
         MUI_SUBFONT {
             FontName: RUSTCONV_C2R_WSTR_051ED686C82A.as_ptr() as PWCHAR,
@@ -915,11 +911,10 @@ pub static mut ChineseSimplifiedFonts: [MUI_SUBFONT; 40] = unsafe {
             FontName: ::core::ptr::null::<WCHAR>() as *mut WCHAR,
             SubFontName: ::core::ptr::null::<WCHAR>() as *mut WCHAR,
         },
-    ]
-};
+    ];
 
 #[no_mangle]
-pub static mut ChineseTraditionalFonts: [MUI_SUBFONT; 40] = unsafe {
+pub static mut ChineseTraditionalFonts: [MUI_SUBFONT; 40] =
     [
         MUI_SUBFONT {
             FontName: RUSTCONV_C2R_WSTR_051ED686C82A.as_ptr() as PWCHAR,
@@ -1081,11 +1076,10 @@ pub static mut ChineseTraditionalFonts: [MUI_SUBFONT; 40] = unsafe {
             FontName: ::core::ptr::null::<WCHAR>() as *mut WCHAR,
             SubFontName: ::core::ptr::null::<WCHAR>() as *mut WCHAR,
         },
-    ]
-};
+    ];
 
 #[no_mangle]
-pub static mut JapaneseFonts: [MUI_SUBFONT; 39] = unsafe {
+pub static mut JapaneseFonts: [MUI_SUBFONT; 39] =
     [
         MUI_SUBFONT {
             FontName: RUSTCONV_C2R_WSTR_051ED686C82A.as_ptr() as PWCHAR,
@@ -1243,11 +1237,10 @@ pub static mut JapaneseFonts: [MUI_SUBFONT; 39] = unsafe {
             FontName: ::core::ptr::null::<WCHAR>() as *mut WCHAR,
             SubFontName: ::core::ptr::null::<WCHAR>() as *mut WCHAR,
         },
-    ]
-};
+    ];
 
 #[no_mangle]
-pub static mut KoreanFonts: [MUI_SUBFONT; 47] = unsafe {
+pub static mut KoreanFonts: [MUI_SUBFONT; 47] =
     [
         MUI_SUBFONT {
             FontName: RUSTCONV_C2R_WSTR_051ED686C82A.as_ptr() as PWCHAR,
@@ -1437,11 +1430,10 @@ pub static mut KoreanFonts: [MUI_SUBFONT; 47] = unsafe {
             FontName: ::core::ptr::null::<WCHAR>() as *mut WCHAR,
             SubFontName: ::core::ptr::null::<WCHAR>() as *mut WCHAR,
         },
-    ]
-};
+    ];
 
 #[no_mangle]
-pub static mut UnicodeFonts: [MUI_SUBFONT; 25] = unsafe {
+pub static mut UnicodeFonts: [MUI_SUBFONT; 25] =
     [
         MUI_SUBFONT {
             FontName: RUSTCONV_C2R_WSTR_051ED686C82A.as_ptr() as PWCHAR,
@@ -1543,8 +1535,7 @@ pub static mut UnicodeFonts: [MUI_SUBFONT; 25] = unsafe {
             FontName: ::core::ptr::null::<WCHAR>() as *mut WCHAR,
             SubFontName: ::core::ptr::null::<WCHAR>() as *mut WCHAR,
         },
-    ]
-};
+    ];
 
 #[repr(C)]
 pub struct MUI_SUBFONT {

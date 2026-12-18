@@ -110,7 +110,7 @@ unsafe extern "system" fn HubBillboardModeCount(Caps: PUSB_DEVICE_CAPABILITY_BIL
     }
 
     Room = ((*Caps).bLength as ULONG - First)
-        / (core::mem::size_of_val(&*core::ptr::addr_of!((*Caps).AlternateMode[0])) as ULONG);
+        / (core::mem::size_of::<_USB_DEVICE_CAPABILITY_BILLBOARD_DESCRIPTOR__bindgen_ty_2>() as ULONG);
     return min(Room, (*Caps).bNumberOfAlternateModes as ULONG) as UCHAR;
 }
 #[no_mangle]
@@ -145,7 +145,7 @@ unsafe extern "system" fn HubKeepBillboardData(Child: *mut HubChild, Caps: PUSB_
     /* Readers walk every mode the descriptor claims, which may run past bLength */
     Size = core::mem::offset_of!(USB_DEVICE_CAPABILITY_BILLBOARD_DESCRIPTOR, AlternateMode) as ULONG
         + (*Caps).bNumberOfAlternateModes as ULONG
-            * core::mem::size_of_val(&(*Caps).AlternateMode[0]) as ULONG;
+            * core::mem::size_of::<_USB_DEVICE_CAPABILITY_BILLBOARD_DESCRIPTOR__bindgen_ty_2>() as ULONG;
     Size = max(Size, (*Caps).bLength as ULONG);
 
     (*Billboard).Descriptor = ExAllocatePoolZero(NonPagedPool,
@@ -169,7 +169,7 @@ unsafe extern "system" fn HubCacheSublinkSpeeds(
     let mut Count: ULONG = (*Caps).bmAttributes.SublinkSpeedAttrCount() as ULONG + 1;
     let Room: ULONG = if (*Caps).bLength as ULONG > First {
         ((*Caps).bLength as ULONG - First)
-            / core::mem::size_of_val(&(*Caps).bmSublinkSpeedAttr[0]) as ULONG
+            / core::mem::size_of::<_USB_DEVICE_CAPABILITY_SUPERSPEEDPLUS_SPEED>() as ULONG
     } else {
         0
     };
@@ -180,7 +180,7 @@ unsafe extern "system" fn HubCacheSublinkSpeeds(
         return TRUE;
     }
 
-    Size = Count * core::mem::size_of_val(&(*Caps).bmSublinkSpeedAttr[0]) as ULONG;
+    Size = Count * core::mem::size_of::<_USB_DEVICE_CAPABILITY_SUPERSPEEDPLUS_SPEED>() as ULONG;
     (*Child).m_SublinkSpeedAttr = ExAllocatePoolWithTag(
         NonPagedPool,
         Size as SIZE_T,
@@ -910,7 +910,7 @@ impl DeviceMachine {
     }
     pub unsafe fn QualifierValid(&mut self) -> BOOLEAN {
         let this_: *mut Self = self;
-        if (HubDeviceBytesReturned((*this_).m_Device) as usize) < core::mem::size_of_val(&(*(*this_).m_Device).m_Qualifier) {
+        if (HubDeviceBytesReturned((*this_).m_Device) as usize) < core::mem::size_of::<_USB_DEVICE_QUALIFIER_DESCRIPTOR>() {
             DPRINT1!("Device %p qualifier read returned %lu bytes\n", (*this_).m_Device, HubDeviceBytesReturned((*this_).m_Device));
             (*(*this_).m_Device).m_EnumMessageId = HUB_ENUM_BAD_QUALIFIER;
             return FALSE;

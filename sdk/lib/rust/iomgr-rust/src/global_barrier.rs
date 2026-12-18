@@ -4,14 +4,9 @@
 //! pulled into the link via kernel-rust's `extern crate iomgr_rust`. Relocated from
 //! ntoskrnl-rust/src/global_barrier.rs during the crate-split (Phase 1b).
 //!
-//! 55 entries — transcribed 1:1 from the monolith global_barrier.rs iomgr block
-//! (IopAutoReboot was the 56th; it relocated to ntoskrnl-rust cmdata.rs — the const
-//! CmControlVector table needs its in-crate address, so it's barriered there)
-//! (the `iomgr::` path segment dropped since these now live at this crate's root).
-//! NOTE: iomgr defines 66 `#[no_mangle]` statics total; only these 56 were in the
-//! monolith barrier (the other 10 are non-zero-init / const-safe and were never
-//! barrier-listed). Preserve the 56-entry set exactly; do not add the missing 10
-//! without evidence they need the barrier.
+//! The I/O timer list, enabled count and lock now live in one private
+//! SpinList. Only the native KTIMER and KDPC still need barrier entries.
+//! Preserve the remaining monolith barriers unless the globals go away.
 //!
 //! Hand-written for the crate-split. When `tools/gen_global_barrier.py` is made
 //! crate-aware this becomes generated output — see
@@ -46,7 +41,8 @@ pub unsafe extern "C" fn _iomgr_global_write_barrier() {
     write_volatile(addr_of_mut!(crate::driver::IopHardwareDatabaseKey), read_volatile(addr_of!(crate::driver::IopHardwareDatabaseKey)));
     write_volatile(addr_of_mut!(crate::driver::IoDriverObjectType), read_volatile(addr_of!(crate::driver::IoDriverObjectType)));
     // error.rs
-    write_volatile(addr_of_mut!(crate::error::IopTotalLogSize), read_volatile(addr_of!(crate::error::IopTotalLogSize)));
+    // Preserve the write barrier without mixing atomic and plain accesses.
+    crate::error::IopTotalLogSize.fetch_or(0, core::sync::atomic::Ordering::Relaxed);
     write_volatile(addr_of_mut!(crate::error::IopErrorLogListHead), read_volatile(addr_of!(crate::error::IopErrorLogListHead)));
     write_volatile(addr_of_mut!(crate::error::IopLogListLock), read_volatile(addr_of!(crate::error::IopLogListLock)));
     write_volatile(addr_of_mut!(crate::error::IopErrorLogWorkItem), read_volatile(addr_of!(crate::error::IopErrorLogWorkItem)));
@@ -77,11 +73,8 @@ pub unsafe extern "C" fn _iomgr_global_write_barrier() {
     write_volatile(addr_of_mut!(crate::iomgr::IopSecurityResource), read_volatile(addr_of!(crate::iomgr::IopSecurityResource)));
     write_volatile(addr_of_mut!(crate::iomgr::IopLoaderBlock), read_volatile(addr_of!(crate::iomgr::IopLoaderBlock)));
     // iotimer.rs
-    write_volatile(addr_of_mut!(crate::iotimer::IopTimerLock), read_volatile(addr_of!(crate::iotimer::IopTimerLock)));
-    write_volatile(addr_of_mut!(crate::iotimer::IopTimerQueueHead), read_volatile(addr_of!(crate::iotimer::IopTimerQueueHead)));
     write_volatile(addr_of_mut!(crate::iotimer::IopTimerDpc), read_volatile(addr_of!(crate::iotimer::IopTimerDpc)));
     write_volatile(addr_of_mut!(crate::iotimer::IopTimer), read_volatile(addr_of!(crate::iotimer::IopTimer)));
-    write_volatile(addr_of_mut!(crate::iotimer::IopTimerCount), read_volatile(addr_of!(crate::iotimer::IopTimerCount)));
     // irp.rs
     write_volatile(addr_of_mut!(crate::irp::IopReserveIrpAllocator), read_volatile(addr_of!(crate::irp::IopReserveIrpAllocator)));
     // volume.rs

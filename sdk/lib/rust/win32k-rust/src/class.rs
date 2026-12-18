@@ -571,21 +571,12 @@ pub unsafe extern "C" fn LookupFnIdToiCls(FnId: i32, iCls: *mut i32) -> BOOL {
 }
 
 unsafe fn LookupFnIdToiCls_impl(FnId: i32, iCls: *mut i32) -> BOOL {
-    let count = FnidToiCls.len();
-    let mut i = 0;
-    while i < count {
-        if FnidToiCls[i].FnId == FnId {
-            if !iCls.is_null() {
-                *iCls = FnidToiCls[i].ClsId;
-            }
-            return 1;
-        }
-        i += 1;
-    }
+    let entry = FnidToiCls.iter().find(|entry| entry.FnId == FnId);
     if !iCls.is_null() {
-        *iCls = 0;
+        // Optional output can point to uninitialized storage.
+        unsafe { iCls.write(entry.map_or(0, |entry| entry.ClsId)) };
     }
-    0
+    i32::from(entry.is_some())
 }
 
 unsafe fn IntDestroyClass(Class: PCLS) {

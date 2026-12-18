@@ -5,13 +5,12 @@ use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
-static mut dxgi_null_wined3d_parent_ops: wined3d_parent_ops = unsafe {
+static mut dxgi_null_wined3d_parent_ops: wined3d_parent_ops =
     wined3d_parent_ops {
         wined3d_object_destroyed: Some(
             dxgi_null_wined3d_object_destroyed,
         ),
-    }
-};
+    };
 unsafe extern "system" fn dxgi_null_wined3d_object_destroyed(parent: *mut core::ffi::c_void) {}
 
 unsafe extern "C" fn impl_from_IWineDXGIDevice(iface: *mut IWineDXGIDevice) -> *mut dxgi_device {

@@ -8,8 +8,8 @@ include_directories(
 
 spec2def(winsrv.dll winsrv.spec)
 
-# The components (consrv + usersrv stay C — built as libconsrv.a/libusersrv.a
-# component static libs the cargo link reuses).
+# The components' include dirs and defines (consrv + usersrv are all Rust, in
+# winsrv-rust; neither has a cmake target any more).
 include(consrv.cmake)
 include(usersrv.cmake)
 
@@ -22,13 +22,10 @@ include(usersrv.cmake)
 # + DllMain); libwinsrv_rust.a is now built by cargo (.rust_staticlib) — the
 # cmake add_custom_command that used to build it is retired.
 #
-# Axis B: the consrv/usersrv/concfg C residue (one shim/stub TU each) is now
-# compiled IN-cargo via c_from_compile_db (replaying the consrv/usersrv/concfg
-# cmake compile commands), and the 8 import libs are self-hosted from each .spec
-# via .import_lib — so neither the component lib<x>.a nor the import lib<dll>.a
-# are reused here anymore. The consrv/usersrv/concfg cmake targets stay (they
-# still build their .a for compile_commands.json + other consumers; never delete
-# the C). Only the genuine shared leaf/runtime statics remain reused below.
+# Axis B: no component lib<x>.a and no import lib<dll>.a is reused here: the 8
+# import libs are self-hosted from each .spec via .import_lib. consrv and usersrv
+# are all Rust and have no cmake target (2026-12-12); concfg's target stays for
+# console.dll. Only the genuine shared leaf/runtime statics remain reused below.
 
 # The shared leaf/runtime .a the cargo link still reuses, as FILE paths for
 # parallel-build ordering (the cargo custom target is otherwise opaque to
@@ -41,10 +38,9 @@ set(WINSRV_REUSED
     ${CMAKE_BINARY_DIR}/subsystems/win/basesrv/CMakeFiles/libbasesrv.dir/libbasesrv.a
     ${CMAKE_BINARY_DIR}/subsystems/csr/csrsrv/CMakeFiles/libcsrsrv.dir/libcsrsrv.a)
 
-# consrv/usersrv/concfg targets are EXTRA_DEPENDS so their compile_commands.json
-# entries (which c_from_compile_db replays) are produced before the cargo link.
+# concfg is an EXTRA_DEPENDS for its libconcfg_rust.a (WINSRV_REUSED).
 add_cargo_module(winsrv winsrv-cargo winsrv.dll
     KIND win32dll
     BODY_CRATE winsrv-rust
     DESTINATION reactos/system32
-    EXTRA_DEPENDS consrv usersrv concfg ${WINSRV_REUSED})
+    EXTRA_DEPENDS concfg ${WINSRV_REUSED})

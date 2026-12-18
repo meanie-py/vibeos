@@ -18,7 +18,7 @@ use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
-static mut renderer_ops: strmbase_renderer_ops = unsafe {
+static mut renderer_ops: strmbase_renderer_ops =
     strmbase_renderer_ops {
         renderer_query_accept: Some(
             vmr_query_accept
@@ -61,10 +61,9 @@ static mut renderer_ops: strmbase_renderer_ops = unsafe {
                     *mut *mut ::core::ffi::c_void,
                 ) -> HRESULT,
         ),
-    }
-};
+    };
 
-static mut window_ops: video_window_ops = unsafe {
+static mut window_ops: video_window_ops =
     video_window_ops {
         get_default_rect: Some(
             vmr_get_default_rect as unsafe extern "C" fn(*mut video_window, *mut RECT) -> (),
@@ -73,8 +72,7 @@ static mut window_ops: video_window_ops = unsafe {
             vmr_get_current_image
                 as unsafe extern "C" fn(*mut video_window, *mut LONG, *mut LONG) -> HRESULT,
         ),
-    }
-};
+    };
 
 #[repr(C)]
 pub struct quartz_vmr {
@@ -517,7 +515,7 @@ unsafe extern "C" fn allocate_surfaces(mut filter: *mut quartz_vmr, mut mt: *con
     let mut i: ::core::ffi::c_uint;
     let bmiheader: *const BITMAPINFOHEADER = get_bitmap_header(mt);
 
-    static mut formats: [C2RustUnnamed_46; 11] = unsafe {
+    static mut formats: [C2RustUnnamed_46; 11] =
         [
             C2RustUnnamed_46 {
                 subtype: &raw const MEDIASUBTYPE_ARGB1555,
@@ -574,8 +572,7 @@ unsafe extern "C" fn allocate_surfaces(mut filter: *mut quartz_vmr, mut mt: *con
                 format: MAKEFOURCC!('Y', 'V', '1', '2') as D3DFORMAT,
                 flags: VMR9AllocFlag_OffscreenSurface as DWORD,
             },
-        ]
-    };
+        ];
 
     if (*filter).mode as u32 == VMR9Mode_Windowless as u32 && (*filter).clipping_window.is_null() {
         return S_OK;
@@ -1306,11 +1303,12 @@ unsafe extern "system" fn VMR9FilterConfig_GetRenderingMode(iface: *mut IVMRFilt
         return E_POINTER;
     }
 
-    if (*This).mode as u64 != 0 {
-        *mode = (*This).mode as DWORD;
+    let rendering_mode: DWORD = if (*This).mode as u64 != 0 {
+        (*This).mode as DWORD
     } else {
-        *mode = VMR9Mode_Windowed as DWORD;
-    }
+        VMR9Mode_Windowed as DWORD
+    };
+    unsafe { mode.write(rendering_mode) };
 
     return S_OK;
 }

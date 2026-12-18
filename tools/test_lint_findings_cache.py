@@ -27,19 +27,50 @@ def _invoke(cache: str):
     return run
 
 
-# Three full passes of four rules over a whole build dir (67 s in all on a quiet host, but
-# one run at fleet peak took 2,166 s), plus a possible vibeos-lint bootstrap.
+# The build tree is live: inside `gate`, check-tooling runs while the same worktree's
+# builds rewrite build-<arch> (batches 391 and 394, 2026-12-15: the ud2 offsets moved
+# between the uncached and cached passes). So bracket the cached passes with a second
+# uncached pass. If the two uncached passes disagree, the inputs moved mid-test and
+# nothing was compared: try again, then skip and say so. Only a cached result that differs
+# from a STABLE uncached result is a cache bug.
+ATTEMPTS = 3
+
+
+def _triple(cp: subprocess.CompletedProcess):
+    return (cp.returncode, cp.stdout, cp.stderr)
+
+
+# Four full passes of four rules over a whole build dir per attempt (about 90 s on a
+# quiet host, but one three-pass run at fleet peak took 2,166 s), plus a possible
+# vibeos-lint bootstrap.
 @pytest.mark.timeout(7200)
 def test_cached_binary_findings_equal_uncached():
-    arch = next((a for a in ("amd64", "i386", "arm64") if (REPO / f"build-{a}").is_dir()), None)
-    assert arch, "needs a provisioned build dir: ./vibeos-cli build --arch amd64"
+    # A built tree, not just a build dir: `build --headers-only` (which `check` needs)
+    # makes build-<arch> with no binaries, and every binary rule then dies FATAL.
+    built = [a for a in ("amd64", "i386", "arm64") if (REPO / f"build-{a}/ntoskrnl").is_dir()]
+    arch = next((a for a in built if (REPO / f"build-{a}/ntoskrnl/ntoskrnl.exe").is_file()), None)
+    assert arch, "needs a built tree (ntoskrnl.exe): ./vibeos-cli build --arch amd64"
     names = [n for n in MEMOIZED if n in rustlints.binary_names(arch)]
-    uncached = rustlints.run_binary(REPO, arch, names, _invoke("0"))
-    filling = rustlints.run_binary(REPO, arch, names, _invoke("1"))
-    hitting = rustlints.run_binary(REPO, arch, names, _invoke("1"))
-    for name in names:
-        expected = (uncached[name].returncode, uncached[name].stdout, uncached[name].stderr)
-        assert "FATAL" not in uncached[name].stderr, uncached[name].stderr
-        for run in (filling, hitting):
-            got = (run[name].returncode, run[name].stdout, run[name].stderr)
-            assert got == expected, f"{arch} {name}: cached findings differ from uncached"
+    moved: list[str] = []
+    for _ in range(ATTEMPTS):
+        before = rustlints.run_binary(REPO, arch, names, _invoke("0"))
+        filling = rustlints.run_binary(REPO, arch, names, _invoke("1"))
+        hitting = rustlints.run_binary(REPO, arch, names, _invoke("1"))
+        after = rustlints.run_binary(REPO, arch, names, _invoke("0"))
+        for name in names:
+            assert "FATAL" not in before[name].stderr, before[name].stderr
+        moved = [n for n in names if _triple(before[n]) != _triple(after[n])]
+        if moved:
+            continue
+        for name in names:
+            expected = _triple(before[name])
+            for run in (filling, hitting):
+                assert _triple(run[name]) == expected, (
+                    f"{arch} {name}: cached findings differ from uncached"
+                )
+        return
+    pytest.skip(
+        f"build-{arch} changed under every one of {ATTEMPTS} attempts (uncached passes "
+        f"disagreed: {', '.join(moved)}); a concurrent build is rewriting it. Re-run on a "
+        "quiet tree."
+    )

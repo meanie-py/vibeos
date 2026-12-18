@@ -75,7 +75,7 @@ pub struct C2RustUnnamed_25 {
     pub min_version: ::core::ffi::c_uint,
 }
 
-static mut keywords: [C2RustUnnamed_25; 32] = unsafe {
+static mut keywords: [C2RustUnnamed_25; 32] =
     [
         C2RustUnnamed_25 {
             word: RUSTCONV_C2R_WSTR_181997B11A82.as_ptr() as *const WCHAR,
@@ -269,8 +269,7 @@ static mut keywords: [C2RustUnnamed_25; 32] = unsafe {
             no_nl: 0,
             min_version: 0,
         },
-    ]
-};
+    ];
 
 #[repr(C)]
 pub struct keyword_t {

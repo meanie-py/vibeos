@@ -610,16 +610,17 @@ pub unsafe extern "system" fn USBH_Transact(
         USB_HUB_TAG,
     ) as *mut _URB_CONTROL_VENDOR_OR_CLASS_REQUEST;
 
-    if Urb.is_null() {
+    // SAFETY: local tagged storage, released after the last native use.
+    let Some(Urb) = kernel_safety::PoolBuffer::adopt(Urb, USB_HUB_TAG, ExFreePoolWithTag) else {
         if !Buffer.is_null() {
             ExFreePoolWithTag(Buffer, USB_HUB_TAG);
         }
 
         return STATUS_INSUFFICIENT_RESOURCES;
-    }
+    };
 
     RtlZeroMemory(
-        Urb as PVOID,
+        Urb.as_ptr() as PVOID,
         core::mem::size_of::<_URB_CONTROL_VENDOR_OR_CLASS_REQUEST>(),
     );
 
@@ -637,22 +638,22 @@ pub unsafe extern "system" fn USBH_Transact(
         TransferFlags = USBD_TRANSFER_DIRECTION_OUT;
     }
 
-    (*Urb).Hdr.Length = core::mem::size_of::<_URB_CONTROL_VENDOR_OR_CLASS_REQUEST>() as USHORT;
-    (*Urb).Hdr.Function = Function as USHORT;
-    (*Urb).Hdr.UsbdDeviceHandle = core::ptr::null_mut();
+    (*Urb.as_ptr()).Hdr.Length = core::mem::size_of::<_URB_CONTROL_VENDOR_OR_CLASS_REQUEST>() as USHORT;
+    (*Urb.as_ptr()).Hdr.Function = Function as USHORT;
+    (*Urb.as_ptr()).Hdr.UsbdDeviceHandle = core::ptr::null_mut();
 
-    (*Urb).TransferFlags = TransferFlags;
-    (*Urb).TransferBuffer = if BufferLen != 0 { Buffer } else { core::ptr::null_mut() };
-    (*Urb).TransferBufferLength = BufferLen;
-    (*Urb).TransferBufferMDL = core::ptr::null_mut();
-    (*Urb).UrbLink = core::ptr::null_mut();
+    (*Urb.as_ptr()).TransferFlags = TransferFlags;
+    (*Urb.as_ptr()).TransferBuffer = if BufferLen != 0 { Buffer } else { core::ptr::null_mut() };
+    (*Urb.as_ptr()).TransferBufferLength = BufferLen;
+    (*Urb.as_ptr()).TransferBufferMDL = core::ptr::null_mut();
+    (*Urb.as_ptr()).UrbLink = core::ptr::null_mut();
 
-    (*Urb).RequestTypeReservedBits = *RequestType.B.as_ref();
-    (*Urb).Request = Request as UCHAR;
-    (*Urb).Value = RequestValue;
-    (*Urb).Index = RequestIndex;
+    (*Urb.as_ptr()).RequestTypeReservedBits = *RequestType.B.as_ref();
+    (*Urb.as_ptr()).Request = Request as UCHAR;
+    (*Urb.as_ptr()).Value = RequestValue;
+    (*Urb.as_ptr()).Index = RequestIndex;
 
-    Status = USBH_FdoSyncSubmitUrb((*HubExtension).Common.SelfDevice, Urb as PURB);
+    Status = USBH_FdoSyncSubmitUrb((*HubExtension).Common.SelfDevice, Urb.as_ptr() as PURB);
 
     if IsDeviceToHost != 0 && BufferLen != 0 {
         RtlCopyMemory(TransferBuffer, Buffer, BufferLen as usize);
@@ -662,7 +663,7 @@ pub unsafe extern "system" fn USBH_Transact(
         ExFreePoolWithTag(Buffer, USB_HUB_TAG);
     }
 
-    ExFreePoolWithTag(Urb as PVOID, USB_HUB_TAG);
+    drop(Urb);
 
     return Status;
 }
@@ -1117,26 +1118,27 @@ pub unsafe extern "system" fn USBH_GetDeviceDescriptor(
         USB_HUB_TAG,
     ) as *mut _URB_CONTROL_DESCRIPTOR_REQUEST;
 
-    if Urb.is_null() {
+    // SAFETY: local tagged storage, released after the last native use.
+    let Some(Urb) = kernel_safety::PoolBuffer::adopt(Urb, USB_HUB_TAG, ExFreePoolWithTag) else {
         // DPRINT1("USBH_SyncGetDeviceHandle: Urb - NULL!\n");
         return STATUS_INSUFFICIENT_RESOURCES;
-    }
+    };
 
     RtlZeroMemory(
-        Urb as *mut core::ffi::c_void,
+        Urb.as_ptr() as *mut core::ffi::c_void,
         core::mem::size_of::<_URB_CONTROL_DESCRIPTOR_REQUEST>(),
     );
 
-    (*Urb).Hdr.Function = URB_FUNCTION_GET_DESCRIPTOR_FROM_DEVICE as USHORT;
-    (*Urb).Hdr.Length = core::mem::size_of::<_URB_CONTROL_DESCRIPTOR_REQUEST>() as u16;
+    (*Urb.as_ptr()).Hdr.Function = URB_FUNCTION_GET_DESCRIPTOR_FROM_DEVICE as USHORT;
+    (*Urb.as_ptr()).Hdr.Length = core::mem::size_of::<_URB_CONTROL_DESCRIPTOR_REQUEST>() as u16;
 
-    (*Urb).TransferBufferLength = core::mem::size_of::<USB_DEVICE_DESCRIPTOR>() as u32;
-    (*Urb).TransferBuffer = HubDeviceDescriptor as *mut core::ffi::c_void;
-    (*Urb).DescriptorType = USB_DEVICE_DESCRIPTOR_TYPE as UCHAR;
+    (*Urb.as_ptr()).TransferBufferLength = core::mem::size_of::<USB_DEVICE_DESCRIPTOR>() as u32;
+    (*Urb.as_ptr()).TransferBuffer = HubDeviceDescriptor as *mut core::ffi::c_void;
+    (*Urb.as_ptr()).DescriptorType = USB_DEVICE_DESCRIPTOR_TYPE as UCHAR;
 
-    Status = USBH_FdoSyncSubmitUrb(DeviceObject, Urb as PURB);
+    Status = USBH_FdoSyncSubmitUrb(DeviceObject, Urb.as_ptr() as PURB);
 
-    ExFreePoolWithTag(Urb as *mut core::ffi::c_void, USB_HUB_TAG);
+    drop(Urb);
 
     return Status;
 }
@@ -1243,7 +1245,7 @@ pub unsafe extern "system" fn USBH_GetConfigurationDescriptor(
 
         *OutDescriptor = ConfigDescriptor;
 
-        if (*ConfigDescriptor).wTotalLength as SIZE_T <= DescriptorLen {
+        if ((*ConfigDescriptor).wTotalLength as SIZE_T) <= DescriptorLen {
             break;
         }
 
@@ -1353,7 +1355,7 @@ pub unsafe extern "system" fn USBH_SyncGetHubDescriptor(
                 Retry += 1;
             }
 
-            if (*HubDescriptor).bDescriptorLength as ULONG <= NumberOfBytes {
+            if ((*HubDescriptor).bDescriptorLength as ULONG) <= NumberOfBytes {
                 break;
             }
 
@@ -1486,41 +1488,42 @@ pub unsafe extern "system" fn USBH_SyncGetStringDescriptor(
         USB_HUB_TAG,
     ) as *mut _URB_CONTROL_DESCRIPTOR_REQUEST;
 
-    if Urb.is_null() {
+    // SAFETY: local tagged storage, released after the last native use.
+    let Some(Urb) = kernel_safety::PoolBuffer::adopt(Urb, USB_HUB_TAG, ExFreePoolWithTag) else {
         return STATUS_INSUFFICIENT_RESOURCES;
-    }
+    };
 
     core::ptr::write_bytes(
-        Urb as *mut u8,
+        Urb.as_ptr() as *mut u8,
         0,
         core::mem::size_of::<_URB_CONTROL_DESCRIPTOR_REQUEST>(),
     );
 
-    (*Urb).Hdr.Function = URB_FUNCTION_GET_DESCRIPTOR_FROM_DEVICE as USHORT;
-    (*Urb).Hdr.Length = core::mem::size_of::<_URB_CONTROL_DESCRIPTOR_REQUEST>() as USHORT;
+    (*Urb.as_ptr()).Hdr.Function = URB_FUNCTION_GET_DESCRIPTOR_FROM_DEVICE as USHORT;
+    (*Urb.as_ptr()).Hdr.Length = core::mem::size_of::<_URB_CONTROL_DESCRIPTOR_REQUEST>() as USHORT;
 
-    (*Urb).TransferBuffer = Descriptor as PVOID;
-    (*Urb).TransferBufferLength = NumberOfBytes;
+    (*Urb.as_ptr()).TransferBuffer = Descriptor as PVOID;
+    (*Urb.as_ptr()).TransferBufferLength = NumberOfBytes;
 
-    (*Urb).Index = Index;
-    (*Urb).DescriptorType = USB_STRING_DESCRIPTOR_TYPE as UCHAR;
-    (*Urb).LanguageId = LanguageId;
+    (*Urb.as_ptr()).Index = Index;
+    (*Urb.as_ptr()).DescriptorType = USB_STRING_DESCRIPTOR_TYPE as UCHAR;
+    (*Urb.as_ptr()).LanguageId = LanguageId;
 
-    Status = USBH_SyncSubmitUrb(DeviceObject, Urb as PURB);
+    Status = USBH_SyncSubmitUrb(DeviceObject, Urb.as_ptr() as PURB);
 
     if !NT_SUCCESS(Status) {
-        ExFreePoolWithTag(Urb as PVOID, USB_HUB_TAG);
+        drop(Urb);
         return Status;
     }
 
-    TransferedLength = (*Urb).TransferBufferLength;
+    TransferedLength = (*Urb.as_ptr()).TransferBufferLength;
 
     if TransferedLength > NumberOfBytes {
         Status = STATUS_DEVICE_DATA_ERROR;
     }
 
     if !NT_SUCCESS(Status) {
-        ExFreePoolWithTag(Urb as PVOID, USB_HUB_TAG);
+        drop(Urb);
         return Status;
     }
 
@@ -1532,7 +1535,7 @@ pub unsafe extern "system" fn USBH_SyncGetStringDescriptor(
         Status = STATUS_DEVICE_DATA_ERROR;
     }
 
-    ExFreePoolWithTag(Urb as PVOID, USB_HUB_TAG);
+    drop(Urb);
 
     return Status;
 }
@@ -1554,27 +1557,28 @@ pub unsafe extern "system" fn USBH_SyncGetStatus(
         USB_HUB_TAG,
     ) as *mut _URB_CONTROL_GET_STATUS_REQUEST;
 
-    if Urb.is_null() {
+    // SAFETY: local tagged storage, released after the last native use.
+    let Some(Urb) = kernel_safety::PoolBuffer::adopt(Urb, USB_HUB_TAG, ExFreePoolWithTag) else {
         return STATUS_INSUFFICIENT_RESOURCES;
-    }
+    };
 
     RtlZeroMemory(
-        Urb as *mut core::ffi::c_void,
+        Urb.as_ptr() as *mut core::ffi::c_void,
         core::mem::size_of::<_URB_CONTROL_GET_STATUS_REQUEST>(),
     );
 
-    (*Urb).Hdr.Length = core::mem::size_of::<_URB_CONTROL_GET_STATUS_REQUEST>() as USHORT;
-    (*Urb).Hdr.Function = Function as USHORT;
+    (*Urb.as_ptr()).Hdr.Length = core::mem::size_of::<_URB_CONTROL_GET_STATUS_REQUEST>() as USHORT;
+    (*Urb.as_ptr()).Hdr.Function = Function as USHORT;
 
-    (*Urb).TransferBuffer = core::ptr::addr_of_mut!(UsbStatus) as PVOID;
-    (*Urb).TransferBufferLength = core::mem::size_of::<USHORT>() as ULONG;
-    (*Urb).Index = RequestIndex;
+    (*Urb.as_ptr()).TransferBuffer = core::ptr::addr_of_mut!(UsbStatus) as PVOID;
+    (*Urb.as_ptr()).TransferBufferLength = core::mem::size_of::<USHORT>() as ULONG;
+    (*Urb.as_ptr()).Index = RequestIndex;
 
-    NtStatus = USBH_FdoSyncSubmitUrb(DeviceObject, Urb as PURB);
+    NtStatus = USBH_FdoSyncSubmitUrb(DeviceObject, Urb.as_ptr() as PURB);
 
     *OutStatus = UsbStatus;
 
-    ExFreePoolWithTag(Urb as *mut core::ffi::c_void, USB_HUB_TAG);
+    drop(Urb);
 
     return NtStatus;
 }
@@ -1750,7 +1754,7 @@ pub unsafe extern "system" fn USBH_SyncPowerOnPorts(
     NumberOfPorts = (*HubDescriptor).bNumberOfPorts;
 
     Port = 1;
-    while Port as UCHAR <= NumberOfPorts {
+    while (Port as UCHAR) <= NumberOfPorts {
         Status = USBH_SyncPowerOnPort(HubExtension, Port, 0);
 
         if !NT_SUCCESS(Status) {
@@ -2015,7 +2019,7 @@ pub unsafe extern "system" fn USBH_ChangeIndicationQueryChange(
 
     (*Urb).TransferFlags = (USBD_SHORT_TRANSFER_OK | USBD_TRANSFER_DIRECTION_IN) as u32;
     (*Urb).TransferBuffer = core::ptr::addr_of_mut!((*HubExtension).PortStatus) as PVOID;
-    (*Urb).TransferBufferLength = core::mem::size_of_val(&(*HubExtension).PortStatus) as u32;
+    (*Urb).TransferBufferLength = core::mem::size_of::<_USB_PORT_STATUS_AND_CHANGE>() as u32;
     (*Urb).TransferBufferMDL = core::ptr::null_mut();
     (*Urb).UrbLink = core::ptr::null_mut();
 
@@ -4413,17 +4417,18 @@ pub unsafe extern "system" fn USBH_CheckDeviceLanguage(
         USB_HUB_TAG,
     ) as PUSB_STRING_DESCRIPTOR;
 
-    if Descriptor.is_null() {
+    // SAFETY: local tagged storage, released after the last native use.
+    let Some(Descriptor) = kernel_safety::PoolBuffer::adopt(Descriptor, USB_HUB_TAG, ExFreePoolWithTag) else {
         return STATUS_INSUFFICIENT_RESOURCES;
-    }
+    };
 
-    RtlZeroMemory(Descriptor as *mut _, MAXIMUM_USB_STRING_LENGTH as usize);
+    RtlZeroMemory(Descriptor.as_ptr() as *mut _, MAXIMUM_USB_STRING_LENGTH as usize);
 
     Status = USBH_SyncGetStringDescriptor(
         DeviceObject,
         0,
         0,
-        Descriptor,
+        Descriptor.as_ptr(),
         MAXIMUM_USB_STRING_LENGTH as ULONG,
         core::ptr::addr_of_mut!(Length),
         1,
@@ -4437,7 +4442,7 @@ pub unsafe extern "system" fn USBH_CheckDeviceLanguage(
         NumSymbols = (Length - core::mem::offset_of!(USB_STRING_DESCRIPTOR, bString) as ULONG)
             / core::mem::size_of::<WCHAR>() as ULONG;
 
-        pSymbol = core::ptr::addr_of_mut!((*Descriptor).bString).cast();
+        pSymbol = core::ptr::addr_of_mut!((*Descriptor.as_ptr()).bString).cast();
 
         ix = 1;
         while ix < NumSymbols {
@@ -4458,7 +4463,7 @@ pub unsafe extern "system" fn USBH_CheckDeviceLanguage(
         break;
     }
 
-    ExFreePoolWithTag(Descriptor as *mut _, USB_HUB_TAG);
+    drop(Descriptor);
     return Status;
 }
 
@@ -4487,11 +4492,12 @@ pub unsafe extern "system" fn USBH_GetSerialNumberString(
         USB_HUB_TAG,
     ) as PUSB_STRING_DESCRIPTOR;
 
-    if Descriptor.is_null() {
+    // SAFETY: local tagged storage, released after the last native use.
+    let Some(Descriptor) = kernel_safety::PoolBuffer::adopt(Descriptor, USB_HUB_TAG, ExFreePoolWithTag) else {
         return STATUS_INSUFFICIENT_RESOURCES;
-    }
+    };
 
-    RtlZeroMemory(Descriptor as *mut core::ffi::c_void, MAXIMUM_USB_STRING_LENGTH as SIZE_T);
+    RtlZeroMemory(Descriptor.as_ptr() as *mut core::ffi::c_void, MAXIMUM_USB_STRING_LENGTH as SIZE_T);
 
     Status = USBH_CheckDeviceLanguage(DeviceObject, LanguageId);
 
@@ -4504,20 +4510,20 @@ pub unsafe extern "system" fn USBH_GetSerialNumberString(
             DeviceObject,
             Index,
             LanguageId,
-            Descriptor,
+            Descriptor.as_ptr(),
             MAXIMUM_USB_STRING_LENGTH as ULONG,
             core::ptr::null_mut(),
             1,
         );
 
         if !NT_SUCCESS(Status)
-            || ((*Descriptor).bLength as usize) <= core::mem::size_of::<USB_COMMON_DESCRIPTOR>()
+            || ((*Descriptor.as_ptr()).bLength as usize) <= core::mem::size_of::<USB_COMMON_DESCRIPTOR>()
         {
             Status = STATUS_INSUFFICIENT_RESOURCES;
             break;
         }
 
-        StringLength = ((*Descriptor).bLength as usize
+        StringLength = ((*Descriptor.as_ptr()).bLength as usize
             - core::mem::offset_of!(USB_STRING_DESCRIPTOR, bString)) as UCHAR;
 
         Length = (StringLength as usize + core::mem::size_of::<WCHAR>()) as UCHAR;
@@ -4532,7 +4538,7 @@ pub unsafe extern "system" fn USBH_GetSerialNumberString(
         RtlZeroMemory(SerialNumberBuffer as *mut core::ffi::c_void, Length as SIZE_T);
         RtlCopyMemory(
             SerialNumberBuffer as *mut core::ffi::c_void,
-            core::ptr::addr_of!((*Descriptor).bString) as *const core::ffi::c_void,
+            core::ptr::addr_of!((*Descriptor.as_ptr()).bString) as *const core::ffi::c_void,
             StringLength as SIZE_T,
         );
 
@@ -4542,7 +4548,7 @@ pub unsafe extern "system" fn USBH_GetSerialNumberString(
         break;
     }
 
-    ExFreePoolWithTag(Descriptor as *mut core::ffi::c_void, USB_HUB_TAG);
+    drop(Descriptor);
     return Status;
 }
 
@@ -4931,9 +4937,9 @@ pub unsafe extern "system" fn USBH_ResetDevice(
                 HubExtension,
                 *DeviceHandle,
                 core::ptr::addr_of_mut!((*PortExtension).DeviceDescriptor.bLength),
-                core::mem::size_of_val(&(*PortExtension).DeviceDescriptor) as ULONG,
+                core::mem::size_of::<_USB_DEVICE_DESCRIPTOR>() as ULONG,
                 core::ptr::addr_of_mut!((*PortExtension).ConfigDescriptor.bLength),
-                core::mem::size_of_val(&(*PortExtension).ConfigDescriptor) as ULONG,
+                core::mem::size_of::<_USB_CONFIGURATION_DESCRIPTOR>() as ULONG,
             );
 
             if NT_SUCCESS(Status) {

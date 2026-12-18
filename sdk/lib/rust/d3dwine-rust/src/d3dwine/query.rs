@@ -18,7 +18,7 @@ use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
-static mut event_query_ops: wined3d_query_ops = unsafe {
+static mut event_query_ops: wined3d_query_ops =
     wined3d_query_ops {
         query_poll: Some(
             wined3d_event_query_ops_poll
@@ -31,10 +31,9 @@ static mut event_query_ops: wined3d_query_ops = unsafe {
         query_destroy: Some(
             wined3d_event_query_ops_destroy as unsafe extern "C" fn(*mut wined3d_query) -> (),
         ),
-    }
-};
+    };
 
-static mut occlusion_query_ops: wined3d_query_ops = unsafe {
+static mut occlusion_query_ops: wined3d_query_ops =
     wined3d_query_ops {
         query_poll: Some(
             wined3d_occlusion_query_ops_poll
@@ -47,10 +46,9 @@ static mut occlusion_query_ops: wined3d_query_ops = unsafe {
         query_destroy: Some(
             wined3d_occlusion_query_ops_destroy as unsafe extern "C" fn(*mut wined3d_query) -> (),
         ),
-    }
-};
+    };
 
-static mut timestamp_query_ops: wined3d_query_ops = unsafe {
+static mut timestamp_query_ops: wined3d_query_ops =
     wined3d_query_ops {
         query_poll: Some(
             wined3d_timestamp_query_ops_poll
@@ -63,10 +61,9 @@ static mut timestamp_query_ops: wined3d_query_ops = unsafe {
         query_destroy: Some(
             wined3d_timestamp_query_ops_destroy as unsafe extern "C" fn(*mut wined3d_query) -> (),
         ),
-    }
-};
+    };
 
-static mut timestamp_disjoint_query_ops: wined3d_query_ops = unsafe {
+static mut timestamp_disjoint_query_ops: wined3d_query_ops =
     wined3d_query_ops {
         query_poll: Some(
             wined3d_timestamp_disjoint_query_ops_poll
@@ -80,10 +77,9 @@ static mut timestamp_disjoint_query_ops: wined3d_query_ops = unsafe {
             wined3d_timestamp_disjoint_query_ops_destroy
                 as unsafe extern "C" fn(*mut wined3d_query) -> (),
         ),
-    }
-};
+    };
 
-static mut so_statistics_query_ops: wined3d_query_ops = unsafe {
+static mut so_statistics_query_ops: wined3d_query_ops =
     wined3d_query_ops {
         query_poll: Some(
             wined3d_so_statistics_query_ops_poll
@@ -97,10 +93,9 @@ static mut so_statistics_query_ops: wined3d_query_ops = unsafe {
             wined3d_so_statistics_query_ops_destroy
                 as unsafe extern "C" fn(*mut wined3d_query) -> (),
         ),
-    }
-};
+    };
 
-static mut pipeline_query_ops: wined3d_query_ops = unsafe {
+static mut pipeline_query_ops: wined3d_query_ops =
     wined3d_query_ops {
         query_poll: Some(
             wined3d_pipeline_query_ops_poll
@@ -113,10 +108,9 @@ static mut pipeline_query_ops: wined3d_query_ops = unsafe {
         query_destroy: Some(
             wined3d_pipeline_query_ops_destroy as unsafe extern "C" fn(*mut wined3d_query) -> (),
         ),
-    }
-};
+    };
 
-static mut wined3d_query_vk_ops: wined3d_query_ops = unsafe {
+static mut wined3d_query_vk_ops: wined3d_query_ops =
     wined3d_query_ops {
         query_poll: Some(
             wined3d_query_vk_poll as unsafe extern "C" fn(*mut wined3d_query, uint32_t) -> BOOL,
@@ -127,10 +121,9 @@ static mut wined3d_query_vk_ops: wined3d_query_ops = unsafe {
         query_destroy: Some(
             wined3d_query_vk_destroy as unsafe extern "C" fn(*mut wined3d_query) -> (),
         ),
-    }
-};
+    };
 
-static mut wined3d_query_event_vk_ops: wined3d_query_ops = unsafe {
+static mut wined3d_query_event_vk_ops: wined3d_query_ops =
     wined3d_query_ops {
         query_poll: Some(
             wined3d_query_event_vk_poll
@@ -143,10 +136,9 @@ static mut wined3d_query_event_vk_ops: wined3d_query_ops = unsafe {
         query_destroy: Some(
             wined3d_query_vk_destroy as unsafe extern "C" fn(*mut wined3d_query) -> (),
         ),
-    }
-};
+    };
 
-static mut wined3d_query_timestamp_vk_ops: wined3d_query_ops = unsafe {
+static mut wined3d_query_timestamp_vk_ops: wined3d_query_ops =
     wined3d_query_ops {
         query_poll: Some(
             wined3d_query_vk_poll as unsafe extern "C" fn(*mut wined3d_query, uint32_t) -> BOOL,
@@ -158,10 +150,9 @@ static mut wined3d_query_timestamp_vk_ops: wined3d_query_ops = unsafe {
         query_destroy: Some(
             wined3d_query_vk_destroy as unsafe extern "C" fn(*mut wined3d_query) -> (),
         ),
-    }
-};
+    };
 
-static mut wined3d_query_timestamp_disjoint_vk_ops: wined3d_query_ops = unsafe {
+static mut wined3d_query_timestamp_disjoint_vk_ops: wined3d_query_ops =
     wined3d_query_ops {
         query_poll: Some(
             wined3d_timestamp_disjoint_query_ops_poll
@@ -174,8 +165,7 @@ static mut wined3d_query_timestamp_disjoint_vk_ops: wined3d_query_ops = unsafe {
         query_destroy: Some(
             wined3d_query_vk_destroy as unsafe extern "C" fn(*mut wined3d_query) -> (),
         ),
-    }
-};
+    };
 
 // WINE_DEFAULT_DEBUG_CHANNEL(d3d): debug-channel declaration macro, no Rust equivalent emitted here.
 
@@ -198,14 +188,14 @@ unsafe extern "C" fn wined3d_query_create_buffer_object(context_gl: *mut wined3d
     ((*gl_info).gl_ops.ext.p_glBindBuffer.unwrap_unchecked())(GL_QUERY_BUFFER as GLenum, buffer_object);
     ((*gl_info).gl_ops.ext.p_glBufferStorage.unwrap_unchecked())(
         GL_QUERY_BUFFER as GLenum,
-        (core::mem::size_of_val(&*(*query).map_ptr.add(0 as usize)) * 2 as usize) as GLsizeiptr,
+        (core::mem::size_of::<UINT64>() * 2 as usize) as GLsizeiptr,
         core::ptr::null::<core::ffi::c_void>(),
         map_flags as GLbitfield,
     );
     (*query).map_ptr = ((*gl_info).gl_ops.ext.p_glMapBufferRange.unwrap_unchecked())(
         GL_QUERY_BUFFER as GLenum,
         0 as GLintptr,
-        (core::mem::size_of_val(&*(*query).map_ptr.add(0 as usize)) * 2 as usize) as GLsizeiptr,
+        (core::mem::size_of::<UINT64>() * 2 as usize) as GLsizeiptr,
         map_flags as GLbitfield,
     ) as *mut UINT64;
     ((*gl_info).gl_ops.ext.p_glBindBuffer.unwrap_unchecked())(GL_QUERY_BUFFER as GLenum, 0 as GLuint);
@@ -269,7 +259,7 @@ unsafe extern "C" fn wined3d_query_buffer_queue_result(
     ((*gl_info).gl_ops.ext.p_glGetQueryObjectui64v.unwrap_unchecked())(
         id,
         GL_QUERY_RESULT as GLenum,
-        core::mem::size_of_val(&*(*query).map_ptr)
+        core::mem::size_of::<UINT64>()
             as *mut ::core::ffi::c_void as *mut GLuint64,
     );
     ((*gl_info).gl_ops.ext.p_glBindBuffer.unwrap_unchecked())(

@@ -72,7 +72,9 @@ fn split_top(s: &str) -> Vec<String> {
 }
 
 pub fn parse_vtbls(src: &str) -> Result<Vec<Interface>, String> {
-    let vr = Regex::new(r"pub struct (I[A-Za-z0-9_]*)Vtbl\s*\{").unwrap();
+    // `nsI*`: Gecko's XPCOM interfaces (mshtml's widl-generated nsiface.h) have the same
+    // lpVtbl shape as COM's, and mshtml calls ~1000 `nsIFoo_Method` wrappers.
+    let vr = Regex::new(r"pub struct ((?:ns)?I[A-Za-z0-9_]*)Vtbl\s*\{").unwrap();
     let fr =
         Regex::new(r"pub\s+([A-Za-z_][A-Za-z0-9_]*)\s*:\s*::core::option::Option\s*<").unwrap();
     let mut out = Vec::new();
@@ -263,5 +265,13 @@ mod tests {
         assert!(generate(s, Some("INope"))
             .unwrap_err()
             .contains("not in bindgen"));
+    }
+    #[test]
+    fn an_xpcom_ns_interface_is_parsed_like_a_com_one() {
+        let s = r#"pub struct nsIDOMNodeVtbl { pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut nsIDOMNode) -> nsrefcnt>, }"#;
+        let v = parse_vtbls(s).unwrap();
+        assert_eq!(v.len(), 1);
+        assert_eq!(v[0].name, "nsIDOMNode");
+        assert_eq!(v[0].methods[0].ret.as_deref(), Some("nsrefcnt"));
     }
 }

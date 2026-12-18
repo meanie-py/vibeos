@@ -302,7 +302,8 @@ The status table in the roadmap is frozen at 2026-10-05 and shows every row as "
   `20261210-050135-Fr7BJB-smoke-amd64`). Rung 4, the sandbox, is an active quest:
   `active-lanes/chrome-sandbox-quest.md` has 13 steps, the latest fixed 2026-12-04, and recent
   commits `d0003133856` and `abacd92cf40`. Rung 5 (GPU) waits on 12c.
-- **"Blocked by: amd64 booting on real hardware at all (the 7010)" is stale.** The bench is an
+- **"Blocked by: amd64 booting on real hardware at all (the 7010)" is stale** (fixed in the roadmap
+  2026-12-13). The bench is an
   **OptiPlex 9020**, not a 7010 (`docs/engineering/optiplex-bench.md`; it took over the bench on
   2026-10-09). It boots amd64 to `shell ready` in about 2 minutes, measured 2026-10-10, with 32 GB
   in use, and also with `pcix.sys` since 2026-10-12.
@@ -365,7 +366,7 @@ The status table in the roadmap is frozen at 2026-10-05 and shows every row as "
 9. §12 status table "Status (2026-10-05): proposed" on every row: 12a's tool is built
    (2026-10-10); 12b has NVMe, NDIS 6 and WDI Wi-Fi working; 12d's rungs 1–3 pass (2026-12-10)
    and rung 4 is an active quest.
-10. §12 and Phase 1 item 4: "OptiPlex 7010". The bench is an OptiPlex 9020
+10. §12 and Phase 1 item 4: "OptiPlex 7010" (renamed 2026-12-13). The bench is an OptiPlex 9020
     (`optiplex-bench.md`). "Blocked by: amd64 booting on real hardware at all" is false: it
     boots to `shell ready` (2026-10-10).
 11. Check-back ledger line 696: "Win10 import-gap census (12a…) … not done". It was done:

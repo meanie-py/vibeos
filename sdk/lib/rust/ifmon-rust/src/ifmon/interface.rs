@@ -31,7 +31,7 @@ use core::ffi::c_void;
 // @c2rust file-scope data (compiler-exact tables/statics)
 pub static RUSTCONV_C2R_WSTR_1A94C3A3FBF9: [u16; 10] = [0x0069u16, 0x006E, 0x0074, 0x0065, 0x0072, 0x0066, 0x0061, 0x0063, 0x0065, 0x0000];
 
-static mut InterfaceShowCommands: [CMD_ENTRY; 1] = unsafe {
+static mut InterfaceShowCommands: [CMD_ENTRY; 1] =
     [(_CMD_ENTRY {
         pwszCmdToken: RUSTCONV_C2R_WSTR_1A94C3A3FBF9.as_ptr() as LPCWSTR,
         pfnCmdHandler: Some(
@@ -41,8 +41,7 @@ static mut InterfaceShowCommands: [CMD_ENTRY; 1] = unsafe {
         dwCmdHlpToken: IDS_HLP_INTERFACE_SHOW_INTERFACE_EX as DWORD,
         dwFlags: 0 as DWORD,
         pOsVersionCheck: None,
-    })]
-};
+    })];
 
 static mut InterfaceGroups: [CMD_GROUP_ENTRY; 1] = [(_CMD_GROUP_ENTRY {
         pwszCmdGroupToken: { static W: [u16; 5] = unsafe { ::core::mem::transmute::<[u8; 10], [u16; 5]>(*b"s\0h\0o\0w\0\0\0") }; W.as_ptr() } as LPCWSTR,

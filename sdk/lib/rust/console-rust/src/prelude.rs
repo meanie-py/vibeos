@@ -184,12 +184,12 @@ pub use crate::prelude::SetWindowLongPtrW as SetWindowLongPtr; // sdk alias
 // ==== end port externs ====
 
 // ==== port macros: SDK header macros, lowered from the preprocessor's own expansion (generated -- re-run `rustconv port macros`) ====
-#[macro_export] macro_rules! BkgdAttribFromAttrib { ($p0:expr $(,)?) => { (if ((((($p0 & 0x4000)) as isize == 0) as c_int)) as isize != 0 { (($p0 >> 4) & 0xF) } else { ($p0 & 0xF) }) }; }
+#[macro_export] macro_rules! BkgdAttribFromAttrib { ($p0:expr $(,)?) => { (if (((((::win32macros_rust::c_arith::c_and($p0, 0x4000i32))) as isize == 0) as c_int)) as isize != 0 { (::win32macros_rust::c_arith::c_and((::win32macros_rust::c_arith::c_shr($p0, 4i32)), 0xFi32)) } else { (::win32macros_rust::c_arith::c_and($p0, 0xFi32)) }) }; }
 #[macro_export] macro_rules! DialogBoxW { ($p0:expr, $p1:expr, $p2:expr, $p3:expr $(,)?) => { DialogBoxParamW((($p0) as _), (($p1) as _), (($p2) as _), $p3, ((0) as _)) }; }
 #[macro_export] macro_rules! MAKEWPARAM { ($p0:expr, $p1:expr $(,)?) => { (((((((((((((($p0) as DWORD_PTR) & 0xffff)) as WORD)) as DWORD) | (((((((($p1) as DWORD_PTR) & 0xffff)) as WORD)) as DWORD) << 16))) as LONG)) as DWORD)) as WPARAM) }; }
-#[macro_export] macro_rules! MakeAttrib { ($p0:expr, $p1:expr $(,)?) => { ((((($p1 & 0xF) << 4) | ($p0 & 0xF))) as USHORT) }; }
+#[macro_export] macro_rules! MakeAttrib { ($p0:expr, $p1:expr $(,)?) => { (((::win32macros_rust::c_arith::c_or((::win32macros_rust::c_arith::c_shl((::win32macros_rust::c_arith::c_and($p1, 0xFi32)), 4i32)), (::win32macros_rust::c_arith::c_and($p0, 0xFi32))))) as USHORT) }; }
 #[macro_export] macro_rules! PropSheet_Changed { ($p0:expr, $p1:expr $(,)?) => { SendMessageW((($p0) as _), (((1024 + 104)) as _), (($p1) as WPARAM), ((0) as _)) }; }
-#[macro_export] macro_rules! TextAttribFromAttrib { ($p0:expr $(,)?) => { (if ((((($p0 & 0x4000)) as isize == 0) as c_int)) as isize != 0 { ($p0 & 0xF) } else { (($p0 >> 4) & 0xF) }) }; }
+#[macro_export] macro_rules! TextAttribFromAttrib { ($p0:expr $(,)?) => { (if (((((::win32macros_rust::c_arith::c_and($p0, 0x4000i32))) as isize == 0) as c_int)) as isize != 0 { (::win32macros_rust::c_arith::c_and($p0, 0xFi32)) } else { (::win32macros_rust::c_arith::c_and((::win32macros_rust::c_arith::c_shr($p0, 4i32)), 0xFi32)) }) }; }
 pub use crate::{BkgdAttribFromAttrib, DialogBoxW, MAKEWPARAM, MakeAttrib, PropSheet_Changed, TextAttribFromAttrib};
 // ==== end SDK header macros ====
 

@@ -292,7 +292,7 @@ pub unsafe extern "system" fn DllMain(
                         NtQuerySystemInformation(
                             SystemBasicInformation,
                             core::ptr::addr_of_mut!((*fallback).SysInfo) as *mut core::ffi::c_void,
-                            core::mem::size_of_val(&(*fallback).SysInfo) as u32,
+                            core::mem::size_of::<ntdll_sys::nt::_SYSTEM_BASIC_INFORMATION>() as u32,
                             core::ptr::null_mut(),
                         );
                         RtlInitUnicodeString(
@@ -380,7 +380,7 @@ pub unsafe extern "system" fn DllMain(
                     NtQuerySystemInformation(
                         SystemBasicInformation,
                         core::ptr::addr_of_mut!((*fallback).SysInfo) as *mut core::ffi::c_void,
-                        core::mem::size_of_val(&(*fallback).SysInfo) as u32,
+                        core::mem::size_of::<ntdll_sys::nt::_SYSTEM_BASIC_INFORMATION>() as u32,
                         core::ptr::null_mut(),
                     );
                     RtlInitUnicodeString(

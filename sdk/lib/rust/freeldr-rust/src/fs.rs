@@ -198,7 +198,7 @@ unsafe fn DumpFileTable() {
     DbgPrint(b"\n== Dumping ARC files table ==\n\0".as_ptr() as PCHAR);
 
     i = 0;
-    while i < (core::mem::size_of_val(&*&raw const FileData) / core::mem::size_of::<FILEDATA>()) as ULONG {
+    while i < (core::mem::size_of::<[FILEDATA; MAX_FDS]>() / core::mem::size_of::<FILEDATA>()) as ULONG {
         let pFileData: *mut FILEDATA = &mut FileData[i as usize];
         let FuncTable: *const DEVVTBL;
 
@@ -704,7 +704,7 @@ pub unsafe extern "C" fn FsGetDeviceSpecific(FileId: ULONG) -> PVOID {
 
 #[no_mangle]
 pub unsafe extern "C" fn FsGetDeviceId(FileId: ULONG) -> ULONG {
-    if FileId >= (core::mem::size_of_val(&*&raw const FileData) / core::mem::size_of::<FILEDATA>()) as ULONG {
+    if FileId >= (core::mem::size_of::<[FILEDATA; MAX_FDS]>() / core::mem::size_of::<FILEDATA>()) as ULONG {
         return INVALID_FILE_ID;
     }
     FileData[FileId as usize].DeviceId
@@ -726,7 +726,7 @@ pub unsafe extern "C" fn FsInit() {
     core::ptr::write_bytes(
         (*&raw mut FileData).as_mut_ptr() as *mut u8,
         0,
-        core::mem::size_of_val(&*&raw const FileData),
+        core::mem::size_of::<[FILEDATA; MAX_FDS]>(),
     );
     i = 0;
     while i < (*&raw const FileData).len() as u32 {

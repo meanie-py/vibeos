@@ -141,7 +141,7 @@ pub unsafe extern "system" fn GuiConsoleShowConsoleProperties(
         core::ptr::copy_nonoverlapping(
             (*Console).Colors.as_ptr() as *const u8,
             (*pSharedInfo).ColorTable.as_mut_ptr() as *mut u8,
-            core::mem::size_of_val(&(*Console).Colors),
+            core::mem::size_of::<[u32; 16]>(),
         );
 
         // ConsoleTitle is a C flexible array (`WCHAR ConsoleTitle[ANYSIZE_ARRAY]`,

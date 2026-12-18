@@ -559,7 +559,7 @@ unsafe fn PspExitThread(exit_status: NTSTATUS) {
         Arm64TraceImageName(
             b"[PS] PspExitThread: Image=\0".as_ptr() as PCSTR,
             (*(current_process as *mut _EPROCESS)).ImageFileName.as_ptr(),
-            core::mem::size_of_val(&(*(current_process as *mut _EPROCESS)).ImageFileName),
+            core::mem::size_of::<[i8; 16]>(),
         );
     }
 

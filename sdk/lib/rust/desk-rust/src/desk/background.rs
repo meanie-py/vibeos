@@ -493,7 +493,7 @@ unsafe extern "C" fn OnColorButton(hwndDlg: HWND, pData: *mut BACKGROUND_DATA) {
 
     if res == (ERROR_SUCCESS) as i32 {
         let mut dwType: u32 = REG_BINARY;
-        let mut cbData: u32 = core::mem::size_of_val(&(*pData).custom_colors) as u32;
+        let mut cbData: u32 = core::mem::size_of::<[COLORREF; 16]>() as u32;
         res = RegQueryValueEx(
             hKey,
             w!("CustomColors"),
@@ -548,7 +548,7 @@ unsafe extern "C" fn OnColorButton(hwndDlg: HWND, pData: *mut BACKGROUND_DATA) {
                 0,
                 REG_BINARY,
                 (*pData).custom_colors.as_mut_ptr() as LPBYTE,
-                core::mem::size_of_val(&(*pData).custom_colors) as u32
+                core::mem::size_of::<[COLORREF; 16]>() as u32
             );
             RegCloseKey(hKey);
             hKey = core::ptr::null_mut();

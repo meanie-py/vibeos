@@ -1,0 +1,9 @@
+[package]
+name = "kernel-safety-loom"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dev-dependencies]
+kernel-safety = { path = "../kernel-safety" }
+loom = "0.7"

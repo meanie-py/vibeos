@@ -48,7 +48,7 @@ static mut ClbColumns: [WCHAR; 24] = unsafe {
     )
 };
 
-static mut ClbsSupportedStyles: [CLBS_INFO; 8] = unsafe {
+static mut ClbsSupportedStyles: [CLBS_INFO; 8] =
     [
         _CLBS_INFO {
             Style: CLBS_NOTIFY as DWORD,
@@ -90,8 +90,7 @@ static mut ClbsSupportedStyles: [CLBS_INFO; 8] = unsafe {
             Unknown: 0 as DWORD,
             StyleName: RUSTCONV_C2R_WSTR_EDF4AF44844D.as_ptr() as LPCWSTR,
         },
-    ]
-};
+    ];
 
 #[repr(C)]
 pub struct CLB_PRIVATEDATA {

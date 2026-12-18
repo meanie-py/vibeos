@@ -34,7 +34,7 @@ pub static KSSTRING_Allocator: [::core::ffi::c_ushort; 39] = unsafe {
     )
 };
 
-static mut DispatchTable: KSDISPATCH_TABLE = unsafe {
+static mut DispatchTable: KSDISPATCH_TABLE =
     KSDISPATCH_TABLE {
         DeviceIoControl: Some(
             Dispatch_fnDeviceIoControl,
@@ -64,8 +64,7 @@ static mut DispatchTable: KSDISPATCH_TABLE = unsafe {
         FastWrite: Some(
             KsDispatchFastReadFailure,
         ),
-    }
-};
+    };
 
 #[no_mangle]
 pub unsafe extern "system" fn Dispatch_fnDeviceIoControl(

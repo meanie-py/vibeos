@@ -244,14 +244,14 @@ unsafe fn registry_read_credential(hkey: HKEY, credential: PCREDENTIALW, key_dat
         return ERROR_SUCCESS;
     }
 
-    count = core::mem::size_of_val(&(*credential).Flags) as u32;
+    count = core::mem::size_of::<DWORD>() as u32;
     ret = (RegQueryValueExW(hkey, wszFlagsValue.as_ptr(), core::ptr::null_mut(), &mut type_, core::ptr::addr_of_mut!((*credential).Flags) as LPBYTE, &mut count)) as u32;
     if ret != ERROR_SUCCESS {
         return ret;
     } else if type_ != REG_DWORD {
         return ERROR_REGISTRY_CORRUPT;
     }
-    count = core::mem::size_of_val(&(*credential).Type) as u32;
+    count = core::mem::size_of::<DWORD>() as u32;
     ret = (RegQueryValueExW(hkey, wszTypeValue.as_ptr(), core::ptr::null_mut(), &mut type_, core::ptr::addr_of_mut!((*credential).Type) as LPBYTE, &mut count)) as u32;
     if ret != ERROR_SUCCESS {
         return ret;
@@ -259,14 +259,14 @@ unsafe fn registry_read_credential(hkey: HKEY, credential: PCREDENTIALW, key_dat
         return ERROR_REGISTRY_CORRUPT;
     }
 
-    count = core::mem::size_of_val(&(*credential).LastWritten) as u32;
+    count = core::mem::size_of::<advapi32_sys::_FILETIME>() as u32;
     ret = (RegQueryValueExW(hkey, wszLastWrittenValue.as_ptr(), core::ptr::null_mut(), &mut type_, core::ptr::addr_of_mut!((*credential).LastWritten) as LPBYTE, &mut count)) as u32;
     if ret != ERROR_SUCCESS {
         return ret;
     } else if type_ != REG_BINARY {
         return ERROR_REGISTRY_CORRUPT;
     }
-    count = core::mem::size_of_val(&(*credential).Persist) as u32;
+    count = core::mem::size_of::<DWORD>() as u32;
     ret = (RegQueryValueExW(hkey, wszPersistValue.as_ptr(), core::ptr::null_mut(), &mut type_, core::ptr::addr_of_mut!((*credential).Persist) as LPBYTE, &mut count)) as u32;
     if ret == ERROR_SUCCESS && type_ != REG_DWORD {
         return ERROR_REGISTRY_CORRUPT;
@@ -601,7 +601,7 @@ unsafe fn registry_write_credential(
         0,
         REG_DWORD,
         core::ptr::addr_of!((*credential).Flags) as *const BYTE,
-        core::mem::size_of_val(&(*credential).Flags) as DWORD,
+        core::mem::size_of::<DWORD>() as DWORD,
     )) as u32;
     if ret != ERROR_SUCCESS {
         return ret;
@@ -612,7 +612,7 @@ unsafe fn registry_write_credential(
         0,
         REG_DWORD,
         core::ptr::addr_of!((*credential).Type) as *const BYTE,
-        core::mem::size_of_val(&(*credential).Type) as DWORD,
+        core::mem::size_of::<DWORD>() as DWORD,
     )) as u32;
     if ret != ERROR_SUCCESS {
         return ret;
@@ -658,7 +658,7 @@ unsafe fn registry_write_credential(
         0,
         REG_DWORD,
         core::ptr::addr_of!((*credential).Persist) as *const BYTE,
-        core::mem::size_of_val(&(*credential).Persist) as DWORD,
+        core::mem::size_of::<DWORD>() as DWORD,
     )) as u32;
     if ret != ERROR_SUCCESS {
         return ret;
@@ -2165,7 +2165,7 @@ pub unsafe extern "system" fn CredMarshalCredentialW(
 
     match type_ {
         CertCredential => {
-            size = (core::mem::size_of_val(&(*cert).rgbHashOfCert) as u32 + 2) * 4 / 3;
+            size = (core::mem::size_of::<[UCHAR; 20]>() as u32 + 2) * 4 / 3;
             p = heap_alloc(((size + 4) as usize * core::mem::size_of::<WCHAR>()) as _) as *mut WCHAR;
             if p.is_null() {
                 return 0;
@@ -2175,7 +2175,7 @@ pub unsafe extern "system" fn CredMarshalCredentialW(
             *p.offset(2) = (b'A' as u32 + type_ as u32) as WCHAR;
             len = cred_encode(
                 core::ptr::addr_of!((*cert).rgbHashOfCert) as *const core::ffi::c_char,
-                core::mem::size_of_val(&(*cert).rgbHashOfCert) as core::ffi::c_uint,
+                core::mem::size_of::<[UCHAR; 20]>() as core::ffi::c_uint,
                 p.offset(3),
             );
             *p.offset(len as isize + 3) = 0;
@@ -2341,7 +2341,7 @@ pub unsafe extern "system" fn CredUnmarshalCredentialW(
             memcpy(
                 core::ptr::addr_of_mut!((*cert).rgbHashOfCert) as *mut core::ffi::c_void,
                 hash.as_ptr() as *const core::ffi::c_void,
-                core::mem::size_of_val(&(*cert).rgbHashOfCert),
+                core::mem::size_of::<[UCHAR; 20]>(),
             );
             (*cert).cbSize = core::mem::size_of::<CERT_CREDENTIAL_INFO>() as DWORD;
             *out = cert as PVOID;

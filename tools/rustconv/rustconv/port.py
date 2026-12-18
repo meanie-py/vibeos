@@ -798,6 +798,7 @@ def stage_derive(
         )
     for d in {id(dp): dp, id(island_dp): island_dp}.values():
         _add_island_headers(d, load_state(stem).get("island_headers", {}))
+        d.extra_unblock = list(load_state(stem).get("island_unblock", []))
     arm = pd.emit_profile(island_dp)
     if not arm.lstrip().startswith(f"{stem})") and "|" not in arm.split(")", 1)[0]:
         raise PortError(f"derived arm is not labelled {stem!r}:\n{arm[:200]}")
@@ -2602,17 +2603,40 @@ def _guid_values(name: str, files: list[Path]) -> set[tuple[str, str, str, str]]
                 re.M,
             )
         }
+        ole_d4 = "0xC0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x46"
+        d4_of = dict.fromkeys(wrappers, ole_d4)
+        # ...and one spelled as DEFINE_GUID of its parameters plus eight constant bytes: vfw.h's
+        # `#define DEFINE_AVIGUID(name, l, w1, w2) \ DEFINE_GUID(name, l, w1, w2, 0xC0,0,..,0x46)`
+        # gave IID_IGetFrame/IAVIEditStream/IAVIStreaming no value, and avifil32 failed to link.
+        for w in re.finditer(
+            r"^\s*#\s*define\s+(\w+)\s*\(\s*(\w+)\s*,\s*(\w+)\s*,\s*(\w+)\s*,\s*(\w+)\s*\)"
+            r"(?:\s|\\\n)*DEFINE_GUID\s*\(\s*\2\s*,\s*\3\s*,\s*\4\s*,\s*\5\s*,"
+            r"((?:\s*(?:0x)?[0-9A-Fa-f]+[uUlL]*\s*,){7}\s*(?:0x)?[0-9A-Fa-f]+[uUlL]*)\s*\)",
+            text,
+            re.M,
+        ):
+            d4_of[w.group(1)] = ", ".join(
+                hex(int(_guid_num(x), 0)) for x in re.findall(_GUID_NUM, w.group(6))
+            )
         ole = re.compile(
-            rf"^\s*(?:{'|'.join(map(re.escape, sorted(wrappers)))})\(\s*(\w+)\s*,"
+            rf"^\s*({'|'.join(map(re.escape, sorted(d4_of)))})\(\s*(\w+)\s*,"
             r"\s*((?:0x)?[0-9A-Fa-f]+)[uUlL]*\s*,\s*((?:0x)?[0-9A-Fa-f]+)[uUlL]*\s*,"
             r"\s*((?:0x)?[0-9A-Fa-f]+)[uUlL]*\s*\)",
             re.M,
         )
         for m in ole.finditer(text):
-            if m.group(1) in spelled:
-                hx = [hex(int(g, 0)) for g in m.group(2, 3, 4)]
-                values.add((hx[0], hx[1], hx[2], "0xC0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x46"))
-    return values
+            if m.group(2) in spelled:
+                hx = [hex(int(g, 0)) for g in m.group(3, 4, 5)]
+                values.add((hx[0], hx[1], hx[2], d4_of[m.group(1)]))
+
+    # One spelling per value: `0xC0, 0x00` (a DEFINE_GUID) and `0xc0, 0x0` (a wrapper) are the
+    # same GUID, not two candidates that refuse it.
+    def h(x: str) -> str:
+        return f"0x{int(x.strip(), 0):X}"
+
+    return {
+        (h(d1), h(d2), h(d3), ", ".join(h(b) for b in d4.split(","))) for d1, d2, d3, d4 in values
+    }
 
 
 def initguid_storage(state: dict, crate: Path, modules_dir: Path) -> tuple[str, list[str]]:
@@ -2671,6 +2695,14 @@ def initguid_storage(state: dict, crate: Path, modules_dir: Path) -> tuple[str, 
     want = {n for n in declared if re.search(rf"\b{n}\b", body)} - own
     # ...and what a static library the target links needs the C TU's INITGUID copy for.
     want |= linked_library_guid_refs(module_dir / "CMakeLists.txt") - own
+    # ...and a GUID the module EXPORTS as data (`@ extern CLSID_AVISimpleUnMarshal` in
+    # avifil32.spec): nothing in the Rust names it, but the export needs its storage.
+    for spec in sorted(module_dir.glob("*.spec")):
+        want |= {
+            n
+            for n in re.findall(r"^\s*@\s+extern\s+(?:-\S+\s+)*(\w+)", spec.read_text(), re.M)
+            if re.match(r"(?:IID|CLSID|DIID|LIBID|GUID|FMTID|CATID|SID)_", n)
+        } - own
     # A GUID uuid.lib already defines is that library's, when the target links it: the C's
     # INITGUID copy is DECLSPEC_SELECTANY and folds into uuid's at link, but a Rust
     # `#[no_mangle]` static is a strong second definition (msctfime: GUID_TFCAT_TIP_KEYBOARD,
@@ -2699,6 +2731,11 @@ def initguid_storage(state: dict, crate: Path, modules_dir: Path) -> tuple[str, 
             check=False,
         ).stdout.split()
         values = _guid_values(name, [REPO / f for f in files])
+        if len(values) > 1 and state.get("usermode"):
+            # A user-mode module never includes the kernel DDK's headers, and punknown.h spells
+            # IID_IUnknown's Data4 differently from unknown.h: avifil32 got no IID_IUnknown.
+            user = [REPO / f for f in files if not f.startswith("sdk/include/ddk/")]
+            values = _guid_values(name, user) or values
         if not values:
             # A MIDL-generated header exists only in this worktree's build tree: msctf_undoc.h
             # (msctf_undoc.idl: IID_ITfRangeAnchor) under sdk/include, and the module's OWN
@@ -2904,7 +2941,9 @@ def stage_translate(
     if skip_fn:
         state["skip_fn"] = sorted(set(state.get("skip_fn", [])) | set(skip_fn))
         _record(state, "skip-fn", started, names=state["skip_fn"])
-    picked = [t for t in _units(state) if not only or Path(t).name in only]
+    picked = _without_cxx_lane(
+        state, [t for t in _units(state) if not only or Path(t).name in only], only
+    )
     vias: dict[str, str] = state.get("header_tus", {})
     # An escalation pass revisits TUs that already have output: their good bodies replay
     # for $0 and only rejected / audit-failing functions are bought again, with thinking.
@@ -3338,27 +3377,72 @@ def apply_hand_bodies(crate: Path, stem: str) -> list[str]:
     banked body and, if that body does not parse, blinds resolve and crate-repair for the
     whole crate (atapi's AtaCreateIdeDirectory hid 2,100 errors that way). The file holds the
     complete item; it replaces the item of the same name wherever the module defines it.
+
+    `hand/<module>/<Fn>.rs` targets that one module only. Two C files may each define a
+    static function of the same name over different types (mshtml's `impl_from_IEnumVARIANT`
+    in two TUs), and a crate-wide `hand/<Fn>.rs` can only ever replace the first.
     """
     hand = crate / "hand"
     applied: list[str] = []
     if not hand.is_dir():
         return applied
-    modules = sorted((crate / "src" / stem).glob("*.rs"))
+    src = crate / "src" / stem
+    modules = sorted(src.glob("*.rs"))
+
+    def overlay(mod: Path, name: str, body: str) -> bool:
+        text = mod.read_text()
+        span = _fn_item_span(text, name)
+        if span is None:
+            return False
+        new = text[: span[0]] + body.rstrip("\n") + text[span[1] :]
+        if new != text:
+            mod.write_text(new)
+        return True
+
+    def calls(mod: Path, name: str) -> bool:
+        return re.search(rf"\b{re.escape(name)}\s*\(", mod.read_text()) is not None
+
+    def append(mod: Path, body: str) -> None:
+        text = mod.read_text().rstrip("\n")
+        mod.write_text(text + "\n\n" + body)
+
     for override in sorted(hand.glob("*.rs")):
         name = override.stem
         body = override.read_text().strip("\n") + "\n"
-        for mod in modules:
-            text = mod.read_text()
-            span = _fn_item_span(text, name)
-            if span is None:
-                continue
-            new = text[: span[0]] + body.rstrip("\n") + text[span[1] :]
-            if new != text:
-                mod.write_text(new)
+        if any(overlay(mod, name, body) for mod in modules):
             applied.append(name)
-            break
+            continue
+        # No module defines it: `translate --skip-fn` left it out for a hand port. It goes
+        # where it is CALLED, provided that is one module -- a name called nowhere is a typo,
+        # and two callers need `hand/<module>/` to say which one owns the static.
+        callers = [mod for mod in modules if calls(mod, name)]
+        if len(callers) != 1:
+            raise PortError(
+                f"hand/{override.name}: no module of {stem} defines `fn {name}`, and "
+                + (
+                    "none calls it"
+                    if not callers
+                    else f"{len(callers)} call it ({', '.join(m.stem for m in callers)}); "
+                    f"put it in hand/<module>/{override.name}"
+                )
+            )
+        append(callers[0], body)
+        applied.append(f"{name} (added to {callers[0].stem})")
+    for override in sorted(hand.glob("*/*.rs")):
+        module, name = override.parent.name, override.stem
+        mod = src / f"{module}.rs"
+        if not mod.is_file():
+            raise PortError(f"hand/{module}/{override.name}: {stem} has no module `{module}`")
+        body = override.read_text().strip("\n") + "\n"
+        if overlay(mod, name, body):
+            applied.append(f"{module}::{name}")
+        elif calls(mod, name):
+            append(mod, body)  # a --skip-fn body: the module calls it and defines nothing
+            applied.append(f"{module}::{name} (added)")
         else:
-            raise PortError(f"hand/{override.name}: no module of {stem} defines `fn {name}`")
+            raise PortError(
+                f"hand/{module}/{override.name}: {module}.rs neither defines nor calls `fn {name}`"
+            )
     return applied
 
 
@@ -3413,6 +3497,35 @@ def _explode_inline_sources(cml: str, target: str) -> str:
     first = " ".join([head + args[0], *keep])
     body = "".join(f"\n{indent}    {a}" for a in rest)
     return cml[: m.start()] + f"{first}{body})" + cml[m.end() :]
+
+
+def _without_cxx_lane(state: dict, picked: list[str], only: list[str] | None) -> list[str]:
+    """`picked` minus a C port's C++ TUs that have no output yet: those are the C++ lane's
+    (`_cxx_lane_tus`) and stay compiled through the flip, and this port's island is C, where
+    a C++ header's classes do not exist. shimgvw's derive said "the C++ lane keeps
+    loader.cpp" and translate bought it anyway. Naming one with --only is refused, never
+    skipped: buying C++ against a C island is the request that is wrong."""
+    if state.get("cppapp"):
+        return picked
+    cxx = [
+        t
+        for t in picked
+        if t.lower().endswith((".cpp", ".cc", ".cxx")) and not _has_body(_tu_output(state, t))
+    ]
+    asked = [t for t in cxx if only and Path(t).name in only]
+    if asked:
+        raise PortError(
+            f"translate: {', '.join(Path(t).name for t in asked)} is C++ in a C port of "
+            f"{state.get('stem', '?')}: its island is C, so a C++ header's classes are not in it.\n"
+            f"fix: leave it to the C++ lane (it stays compiled through the flip), or port the "
+            f"module through `port cppapp`"
+        )
+    if cxx:
+        print(
+            "translate: the C++ lane keeps (not bought by this C port): "
+            + ", ".join(Path(t).name for t in cxx)
+        )
+    return [t for t in picked if t not in cxx]
 
 
 def _cxx_lane_tus(state: dict) -> list[str]:
@@ -3728,13 +3841,42 @@ def _live_shim_sources(cml: str, target: str) -> list[str]:
             item = item.replace("${CMAKE_CURRENT_SOURCE_DIR}/", "")
             if item.startswith(_REPO_SRC_PREFIXES):
                 # Outside the module dir, kept verbatim: the caller maps it to a repo path.
-                if re.fullmatch(r"[\w./-]+\.(?:c|cpp)", item.split("}/", 1)[1]):
+                if re.fullmatch(_SHIM_SOURCE, item.split("}/", 1)[1]):
                     out.append(item)
-            elif re.fullmatch(r"[\w./-]+\.(?:c|cpp)", item):
+            elif re.fullmatch(_SHIM_SOURCE, item):
                 out.append(item)
         if closes:
             break
     return out
+
+
+# What a shims OBJECT library compiles that the cell must keep compiling: C, C++ and
+# assembly. `.S` was missing, so win32u's flip dropped sys-stubs.S -- every export of the
+# DLL -- and the arm64 link failed with all 1,400 NtGdi*/NtUser* stubs undefined.
+_SHIM_SOURCE = r"[\w./-]+\.(?:c|cpp|cc|cxx|S|s)"
+
+_NTOSKRNL_IMPORT = '        .import_lib("ntoskrnl/ntoskrnl.spec", "ntoskrnl.exe", "ntoskrnl")\n'
+
+
+def _kernel_body_imports_ntoskrnl(out: str) -> str:
+    """A kernel body needs ntoskrnl even when its C did not: the Rust panic handler
+    (panic-common: KeBugCheckEx, DbgPrint, RtlWalkFrameChain) and the compiler's
+    memcpy/memset calls bind there. dxgthk's C imported only win32k, so its flip linked
+    with five undefined symbols. Adds the import library and `import:ntoskrnl` right after
+    `"body"` in each arch's link order (the other kernel cells' order). Idempotent."""
+    if '"ntoskrnl/ntoskrnl.spec"' not in out:
+        anchor = "        .rust_user_target()\n"
+        if anchor not in out:
+            raise PortError("flip: a kernel cell without `.rust_user_target()` to anchor ntoskrnl")
+        out = out.replace(anchor, anchor + _NTOSKRNL_IMPORT, 1)
+
+    def add(m: re.Match[str]) -> str:
+        items = m.group(2)
+        if '"body"' not in items or '"import:ntoskrnl"' in items:
+            return m.group(0)
+        return m.group(1) + items.replace('"body"', '"body", "import:ntoskrnl"', 1) + m.group(3)
+
+    return re.sub(_ARCH_LIST, add, out)
 
 
 _SSE_BODY_HEAD = (
@@ -3801,7 +3943,8 @@ def _flip_cell_build_rs(build_rs: str, state: dict, cml: str) -> str:
     # TU live (rpcrt4's twice-listed cstub.c) is corrected by flipping again, not by hand.
     out = c_call.sub(lambda m: m.group(1) + listed + m.group(2), build_rs, count=1)
     if f'.rust_staticlib("{crate}")' in out:
-        return out
+        # A re-flip repairs what an earlier flip got wrong (see _kernel_body_imports_ntoskrnl).
+        return _kernel_body_imports_ntoskrnl(out) if state.get("usermode", True) is False else out
     out = out.replace(
         "//! The module is C, compiled and linked by reactos-link: there is no Rust body.",
         f"//! The body is {crate}; reactos-link builds the PE.",
@@ -3851,6 +3994,8 @@ def _flip_cell_build_rs(build_rs: str, state: dict, cml: str) -> str:
     out = re.sub(
         _ARCH_LIST, lambda m: _insert_body(m) if '"body"' in m.group(2) else m.group(0), out
     )
+    if state.get("usermode", True) is False:
+        out = _kernel_body_imports_ntoskrnl(out)
     return out
 
 
@@ -7849,6 +7994,32 @@ def _private_types(item: prelude_resolve.Item, visible: set[str]) -> set[str]:
     return own
 
 
+def _cast_macro_report(stem: str, state: dict, cast_macros: set[str]) -> str:
+    """The line naming the cast-topped SDK macros resolve leaves to `port macros`.
+
+    Resolve never copies these (see stage_resolve), so each one is unresolved until the
+    macros stage lowers it; a summary that omits them hides a declaration the model then
+    invents."""
+    stages = state.get("stages", [])
+    ran = any(s.get("stage") == "macros" for s in stages)
+    names = sorted(cast_macros)
+    shown = ", ".join(names[:12]) + (" ..." if len(names) > 12 else "")
+    if not ran:
+        return (
+            f"resolve: {len(names)} name(s) are macros, and `port macros {stem}` has "
+            f"never run -- run it, then integrate: {shown}"
+        )
+    if not _macros_ran_since_integrate(stages):
+        return (
+            f"resolve: {len(names)} name(s) are macros, and `port macros {stem}` has not "
+            f"run since the last integrate -- run it, then integrate: {shown}"
+        )
+    return (
+        f"resolve: {len(names)} name(s) are SDK cast macros that `port macros` has not "
+        f"lowered (code added since its last run?) -- re-run `port macros {stem}`: {shown}"
+    )
+
+
 def _cast_topped_sdk_macros(state: dict, names: set[str]) -> set[str]:
     """The constant-looking `names` that are SDK object macros whose expansion is a cast
     (`((HKEY)(LONG_PTR)(LONG)0x80000000)`), agreed on every arch -- see stage_resolve.
@@ -7989,6 +8160,37 @@ def _arch_link_names(state: dict, prelude: Path) -> list[str]:
     return sorted(set(done))
 
 
+def round_stalled(before: int, after: int, floor: float = 0.01) -> bool:
+    """True when a resolve round cut the unresolved count by less than `floor` of what it
+    started with. mshtml's rounds went 1413 -> 1378 -> 1372 -> 1369: each one a 20-minute
+    cargo check for about three names. Such a round is not converging, so resolve stops and
+    prints what it cannot do, instead of asking for another round."""
+    if before <= 0:
+        return True
+    return (before - after) / before < floor
+
+
+def _require_static_archives(state: dict) -> None:
+    """Stop before resolving when a static library the module links is configured but not
+    built: its exports are read off the archive, so every name it defines would be refused
+    as a header inline and resolve would still exit 0 (prelude_resolve.unbuilt_ninja_archives).
+    Building is left to the caller -- a ninja run in a shared build dir is not resolve's to
+    start -- so the error names the exact command."""
+    missing = prelude_resolve.unbuilt_ninja_archives(REPO / state["module_dir"], REPO)
+    if not missing:
+        return
+    cmds = "\n".join(
+        f"  cd build-{arch} && bash ../tools/canon-run.sh ninja {target}"
+        for _lib, arch, target in missing
+    )
+    raise PortError(
+        f"resolve: static librar{'y' if len(missing) == 1 else 'ies'} "
+        f"{', '.join(lib for lib, _a, _t in missing)} linked by {state['module_dir']} "
+        "configured but not built (a --headers-only build dir?), so their exports are "
+        f"invisible and every name they define would be refused. Build, then re-run:\n{cmds}"
+    )
+
+
 def stage_resolve(stem: str, max_passes: int = 4) -> None:
     """Fill the prelude with what the tree already agrees on (prelude_resolve.py).
 
@@ -8000,6 +8202,7 @@ def stage_resolve(stem: str, max_passes: int = 4) -> None:
     """
     workspace = REPO / "sdk" / "lib" / "rust"
     _ensure_integrated(stem)
+    _require_static_archives(load_state(stem))
     prelude = _crate_dir(load_state(stem)) / "src" / "prelude.rs"
     # A callee inside a prelude `macro_rules!` body is a use like any other, but rustc sees it
     # only where a module INVOKES the macro -- and `port macros` (which writes the SDK macro
@@ -8067,9 +8270,12 @@ def _probe_written(prelude: Path, names: set[str]):
 def _stage_resolve_rounds(stem: str, max_passes: int, workspace: Path) -> set[str]:
     """stage_resolve's rounds; returns what is still unresolved after the last one."""
     seen: set[str] = set()
+    before: int | None = None
     left: set[str] = set()
     # Each round can uncover only the NEXT catch-all arm (the earlier one hid it), so a
-    # long switch needs several; the loop stops as soon as a round uncovers nothing new.
+    # long switch needs several; the loop stops as soon as a round uncovers nothing new, or
+    # when a round stops making progress (round_stalled): the names left are then the ones
+    # resolve cannot place itself, and they are printed as the exit summary.
     for _round in range(8):
         _stage_resolve_once(stem, max_passes, extra=seen)
         state = load_state(stem)
@@ -8082,11 +8288,34 @@ def _stage_resolve_rounds(stem: str, max_passes: int, workspace: Path) -> set[st
         left |= _undefined_arm_names(
             state, prelude_resolve._visible_value_names(workspace, state["crate"])
         )
-        if not left or left <= seen:
+        if not left:
             return left
+        if left <= seen:
+            # A fixed point WITH names left: say which, so a round that resolved nothing new
+            # never reads as "done" (svchost's HKEY_LOCAL_MACHINE/E_FAIL went unmentioned).
+            print(_still_unresolved_report(left))
+            return left
+        if before is not None and round_stalled(before, len(left)):
+            print(
+                f"resolve: stopping, the last round left {len(left)} of {before} unresolved "
+                f"(under 1% progress). Still unresolved, needs a port or an allowlist change: "
+                f"{', '.join(sorted(left))}"
+            )
+            return left
+        before = len(left)
         seen |= left
         print(f"resolve: another round for what the last one uncovered: {', '.join(sorted(left))}")
+    else:
+        print(_still_unresolved_report(left))
     return left
+
+
+def _still_unresolved_report(left: set[str]) -> str:
+    """The last line of a resolve that stopped with names rustc still cannot find."""
+    return (
+        f"resolve: STILL UNRESOLVED after the last round ({len(left)}), hand-declare them "
+        f"or fix their source: {', '.join(sorted(left))}"
+    )
 
 
 def _stage_resolve_once(stem: str, max_passes: int = 4, extra: set[str] | None = None) -> None:
@@ -8384,17 +8613,14 @@ def _stage_resolve_once(stem: str, max_passes: int = 4, extra: set[str] | None =
         # ...which leaves them unresolved, in silence, if that stage never ran: jscript and
         # wininet sat at 729 E0425 for S_OK (`_HRESULT_TYPEDEF_(0)`) through three resolve
         # passes, and wininet's own strdupAtoW/ZALLOC with it, until `port macros` was run.
-        # "Ran" means ran over the integrated bodies: macros reads the crate, so a pass made
-        # before the first integrate saw no bodies, recorded "nothing to port", and satisfied a
-        # bare ever-ran test -- fleet9's six crates sat on their HRESULTs that way.
-        if cast_macros and not _macros_ran_since_integrate(state.get("stages", [])):
-            ran = any(s.get("stage") == "macros" for s in state.get("stages", []))
-            when = "has not run since the last integrate" if ran else "has never run"
-            print(
-                f"resolve: {len(cast_macros)} name(s) are macros, and `port macros {stem}` "
-                f"{when} -- run it, then integrate: {', '.join(sorted(cast_macros)[:12])}"
-                + (" ..." if len(cast_macros) > 12 else "")
-            )
+        # ...and just as silent when it ran BEFORE the code that uses them existed: svchost's
+        # macros stage predated security.rs, so HKEY_LOCAL_MACHINE and E_FAIL (both used
+        # there) were dropped from every round and the summary said nothing. "Ran" also means
+        # ran over the integrated bodies: a pass made before the first integrate saw no bodies
+        # (fleet9's six crates sat on their HRESULTs). Every such name is named, every round;
+        # _cast_macro_report says which of the three cases it is.
+        if cast_macros:
+            print(_cast_macro_report(stem, state, cast_macros))
         # Plus every enum member a C `case` label names (derive's SWITCH_CONST_ENUM_PREFIXED):
         # in a Rust pattern the bare name is a BINDING, never unresolved, so it would never
         # reach this alias step on its own. diskpart's FormatCallback matched `PROGRESS` and
@@ -9155,6 +9381,18 @@ def _split_top(params: str) -> list[str]:
     return [p.strip() for p in out if p.strip()]
 
 
+def _same_signature(new_params: str, new_ret: str | None, params: str, ret: str | None) -> bool:
+    """Whether two Rust parameter lists and return types differ only in layout."""
+
+    def norm(t: str | None) -> str:
+        return re.sub(r",\s*$", "", re.sub(r"\s+", " ", t or "").strip()).replace("( ", "(")
+
+    def plist(t: str) -> list[str]:
+        return [norm(p) for p in _split_top(t) if p.strip()]
+
+    return plist(new_params) == plist(params) and norm(new_ret) == norm(ret)
+
+
 def align_definition_returns(state: dict) -> dict[str, list[str]]:
     """Give a crate-defined function the signature its C prototype names.
 
@@ -9251,7 +9489,10 @@ def align_definition_returns(state: dict) -> dict[str, list[str]]:
             new_ret = c_ret
         elif c_ret and re.fullmatch(r"[A-Za-z_]\w*", c_ret) and not _PRIMITIVE_RET.match(c_ret):
             new_ret = c_ret
-        if (new_params, new_ret) == (params, ret):
+        # Compared as tokens: the rebuilt list is one line, so a definition written over
+        # several lines (or with a trailing comma) read as changed when every type agreed,
+        # and each resolve flattened svchost's untouched modules (2026-12-12).
+        if _same_signature(new_params, new_ret, params, ret):
             continue
         text = texts[path]
         head = re.search(
@@ -10123,6 +10364,8 @@ def _sdk_macros(state: dict, crate: Path, prelude: Path, unresolved: set[str]) -
         macro_names |= set(re.findall(r"macro_rules!\s+(\w+)", rs.read_text(errors="replace")))
     lowered, self_ref = sdk_macros.bang_macro_calls(lowered, macro_names)
     refused.update(self_ref)
+    lowered, unpromoted = sdk_macros.promote(lowered)
+    refused.update(unpromoted)
     fresh = sdk_macros.render_items(lowered, items)
     kept = generated_items.preserve(
         prelude,
@@ -10430,12 +10673,18 @@ def _stage_macros(
         )
         for n, text in ported.items()
     }
+    from .c_promotion import PromotionError
+
+    try:
+        rendered = local_macros.render_items(ported, macros)
+    except PromotionError as e:
+        raise PortError(f"macros: {e}") from e
     items = generated_items.preserve(
         prelude,
         local_macros.BEGIN,
         local_macros.END,
         local_macros.split_block,
-        local_macros.render_items(ported, macros),
+        rendered,
     )
     changed = local_macros.write_block(prelude, local_macros.render_block(items))
     _record(
@@ -11874,6 +12123,10 @@ def _hold(name: str):
 def main(args) -> int:
     if args.port_stage == "status":  # read-only: never waits on, or blocks, a running stage
         return _main(args)
+    if args.port_stage == "macros-rerender":  # works on preludes, not on a port's state
+        from . import macro_rerender
+
+        return macro_rerender.main(REPO / "sdk" / "lib" / "rust", args.crates, args.check)
     # derive's --stem NAMES a new port; every other stage's stem must already exist.
     stem = getattr(args, "stem", None) if args.port_stage != "derive" else None
     if stem and not _state_path(stem).is_file():
@@ -12189,6 +12442,15 @@ def add_parser(sub) -> None:
     q.add_argument("--cost-cap", type=float, default=0.30)
     q.add_argument("--dry-run", action="store_true")
     q.add_argument("--thinking", choices=("on", "off"), default="on")
+    q = stages.add_parser(
+        "macros-rerender",
+        help="re-apply `port macros`' render-time rewrites (C integer promotion) to the "
+        "generated macro blocks already in the tree, for $0 (macro_rerender.py)",
+    )
+    q.add_argument("crates", nargs="*", help="crate directories under sdk/lib/rust (default: all)")
+    q.add_argument(
+        "--check", action="store_true", help="write nothing; exit 1 if anything would change"
+    )
     q = stages.add_parser(
         "bank-import",
         help="copy this module's paid response banks from sibling worktrees (missing files "

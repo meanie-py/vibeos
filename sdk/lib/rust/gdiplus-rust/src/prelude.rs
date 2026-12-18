@@ -979,20 +979,20 @@ pub unsafe extern "C" fn deg2rad(degrees: REAL) -> REAL {
 }
 
 // ==== port macros: the module's own C macros (generated -- `rustconv port macros`) ====
-// dll/win32/gdiplus/gdiplus_private.h:52: #define PIXELFORMATBPP(x) ((x) ? ((x) >> 8) & 255 : 24) // gen:0ef885665a53
+// dll/win32/gdiplus/gdiplus_private.h:52: #define PIXELFORMATBPP(x) ((x) ? ((x) >> 8) & 255 : 24) // gen:3d44cb5ba2d2
 #[allow(unused_macros)]
 macro_rules! PIXELFORMATBPP {
     ($x:expr $(,)?) => {
-        (if ($x) != 0 { (($x) >> 8) & 255 } else { 24 })
+        (if ($x) != 0 { ::win32macros_rust::c_arith::c_and((::win32macros_rust::c_arith::c_shr(($x), 8i32)), 255i32) } else { 24i32 })
     };
 }
 #[allow(unused_imports)]
 pub(crate) use PIXELFORMATBPP;
-// dll/win32/gdiplus/gdiplus_private.h:44: #define VALID_MAGIC(x) (((x) & 0xfffff000) == 0xdbc01000) // gen:367608331204
+// dll/win32/gdiplus/gdiplus_private.h:44: #define VALID_MAGIC(x) (((x) & 0xfffff000) == 0xdbc01000) // gen:36acad2a9c0e
 #[allow(unused_macros)]
 macro_rules! VALID_MAGIC {
     ($x:expr $(,)?) => {
-        ((($x) & 0xfffff000) == 0xdbc01000)
+        (::win32macros_rust::c_arith::c_eq((::win32macros_rust::c_arith::c_and(($x), 0xfffff000u32)), 0xdbc01000u32))
     };
 }
 #[allow(unused_imports)]

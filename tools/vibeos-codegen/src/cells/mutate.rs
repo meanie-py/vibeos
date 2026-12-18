@@ -391,7 +391,7 @@ pub fn own_c(root: &Path, crates: Option<&[String]>) -> Result<Plan> {
         };
         let name = m[1].to_owned();
         let start = m.get(0).unwrap().start();
-        if ["rtl", "blrtl", "libcntpr", "win32k_residue"].contains(&name.as_str()) {
+        if ["rtl", "blrtl", "libcntpr"].contains(&name.as_str()) {
             continue;
         }
         let plain = rx(&format!(

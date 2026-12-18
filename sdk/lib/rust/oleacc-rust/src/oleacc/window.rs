@@ -9,7 +9,7 @@ pub static WC_LISTBOXW: [::core::ffi::c_ushort; 8] = unsafe {
     ::core::mem::transmute::<[u8; 16], [::core::ffi::c_ushort; 8]>(*b"L\0i\0s\0t\0B\0o\0x\0\0\0")
 };
 
-static mut classes: [win_class_data; 3] = unsafe {
+static mut classes: [win_class_data; 3] =
     [
         win_class_data {
             name: WC_LISTBOXW.as_ptr() as *const WCHAR,
@@ -29,8 +29,7 @@ static mut classes: [win_class_data; 3] = unsafe {
             stub: 0,
             vtbl: ::core::ptr::null::<::core::ffi::c_void>(),
         },
-    ]
-};
+    ];
 
 // WINE_DEFAULT_DEBUG_CHANNEL(oleacc);
 #[repr(C)]

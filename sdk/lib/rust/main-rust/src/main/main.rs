@@ -8,7 +8,7 @@ use core::ffi::c_void;
 pub static mut hApplet: HINSTANCE = ::core::ptr::null::<HINSTANCE__>() as *mut HINSTANCE__;
 
 #[no_mangle]
-pub static mut Applets: [APPLET; 2] = unsafe {
+pub static mut Applets: [APPLET; 2] =
     [
         _APPLET {
             idIcon: IDC_CPLICON_1 as UINT,
@@ -26,8 +26,7 @@ pub static mut Applets: [APPLET; 2] = unsafe {
                 KeyboardApplet,
             ),
         },
-    ]
-};
+    ];
 
 pub const NUM_APPLETS: usize = 2;
 

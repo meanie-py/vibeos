@@ -60,7 +60,7 @@ static mut dispex_info: builtin_info_t = builtin_info_t {
     gc_traverse: None,
 };
 
-static mut HostObject_info: builtin_info_t = unsafe {
+static mut HostObject_info: builtin_info_t =
     builtin_info_t {
         class: JSCLASS_HOST,
         call: None,
@@ -116,8 +116,7 @@ static mut HostObject_info: builtin_info_t = unsafe {
                 as unsafe extern "C" fn(*mut jsdisp_t, *mut *mut jsstr_t) -> HRESULT,
         ),
         gc_traverse: None,
-    }
-};
+    };
 
 pub const __WINE_DEFAULT_DEBUG_CHANNEL: &str = "jscript";
 

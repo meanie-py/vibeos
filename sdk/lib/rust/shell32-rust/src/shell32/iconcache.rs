@@ -1118,11 +1118,8 @@ pub unsafe extern "system" fn ExtractAssociatedIconW(hInst: HINSTANCE, lpIconPat
             }
         }
 
-        if (h_icon as usize) == (1 as usize) {
-            *lpi_icon = 2;
-        } else {
-            *lpi_icon = 6;
-        }
+        let fallback_icon = if (h_icon as usize) == (1 as usize) { 2 } else { 6 };
+        unsafe { lpi_icon.write(fallback_icon) };
 
         if GetModuleFileNameW(hInst, lpIconPath, (MAX_PATH) as u32) != 0 {
             h_icon = LoadIconW(hInst, MAKEINTRESOURCEW(((*lpi_icon) as i32) as u32));

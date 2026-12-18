@@ -11,15 +11,14 @@ use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
-static mut default_shaper: shaper = unsafe {
+static mut default_shaper: shaper =
     shaper {
         collect_features: None,
         setup_masks: Some(
             default_shaper_setup_masks
                 as unsafe extern "C" fn(*mut scriptshaping_context, *const shaping_features) -> (),
         ),
-    }
-};
+    };
 
 // COBJMACROS: feature flag with no value; no Rust declaration needed.
 // WINE_DEFAULT_DEBUG_CHANNEL(dwrite): function-like debug-channel macro; no declaration emitted.

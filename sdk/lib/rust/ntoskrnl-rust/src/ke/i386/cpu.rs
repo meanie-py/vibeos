@@ -1304,14 +1304,21 @@ pub unsafe extern "system" fn KiRestoreProcessorState(
 ) {
     let Prcb = KeGetCurrentPrcb();
 
-    // KernelMode: the freeze/thaw path only ever restores a kernel-mode
-    // capture (i386 KTRAP_FRAME has no PreviousMode field to consult).
+    // The freeze IPI can interrupt user code. Recover the mode from the
+    // original trap before KeContextToTrapFrame sanitizes CS. Forcing ring
+    // zero there makes KiEspToTrapFrame compare a saved user ESP with the
+    // kernel stack. Match KiDispatchExceptionFromTrapFrame for V86 too.
+    let interrupted_mode = if (*TrapFrame).EFlags & super::exp::EFLAGS_V86_MASK != 0 {
+        -1i8
+    } else {
+        ntkrnl_sys::inline::ke_i386::KiUserTrap(TrapFrame) as i8
+    };
     ntkrnl_sys::ddk::KeContextToTrapFrame(
         &mut (*Prcb).ProcessorState.ContextFrame,
         core::ptr::null_mut(),
         TrapFrame,
         (*Prcb).ProcessorState.ContextFrame.ContextFlags,
-        0, // KernelMode
+        interrupted_mode,
     );
 
     KiRestoreProcessorControlState(&mut (*Prcb).ProcessorState);

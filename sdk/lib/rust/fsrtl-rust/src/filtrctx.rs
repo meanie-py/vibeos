@@ -1,8 +1,10 @@
+use ntkrnl_sys::intrusive::{Detached, List};
+use ntkrnl_sys::token::{with_token, BelowDispatch, RunToken};
 use ntkrnl_sys::globals::*;
 use ntkrnl_sys::constants::*;
 use ntkrnl_sys::base::*;
 use ntkrnl_sys::ddk::{
-    ExAcquireFastMutex, ExInitializeFastMutex, ExReleaseFastMutex, FSRTL_PER_FILEOBJECT_CONTEXT,
+    ExInitializeFastMutex, FSRTL_PER_FILEOBJECT_CONTEXT,
     FSRTL_PER_STREAM_CONTEXT, IoChangeFileObjectFilterContext, IoGetFileObjectFilterContext,
     LOGICAL, MmIsFileObjectAPagingFile, PFILE_OBJECT, PFSRTL_ADVANCED_FCB_HEADER,
     PFSRTL_PER_FILEOBJECT_CONTEXT, PFSRTL_PER_STREAM_CONTEXT, _FAST_MUTEX, _LIST_ENTRY,
@@ -62,6 +64,57 @@ pub unsafe extern "system" fn FsRtlIsPagingFile(FileObject: PFILE_OBJECT) -> LOG
     MmIsFileObjectAPagingFile(FileObject) as LOGICAL
 }
 
+// These NT entries require thread context at <= APC_LEVEL. The caller
+// keeps the file/stream header and its initialized mutex alive. Each list
+// is changed only under its own fast mutex. Membership pins the record
+// until removal, but a lookup alone gives no lifetime after unlock.
+unsafe fn with_file_contexts<R>(
+    token: &mut RunToken<'_, BelowDispatch>,
+    file: PFILE_OBJECT_FILTER_CONTEXTS,
+    body: impl for<'a> FnOnce(&mut List<'a, FSRTL_PER_FILEOBJECT_CONTEXT>) -> R,
+) -> R {
+    token.with_fast_mutex(&raw mut (*file).FilterContextsMutex, || {
+        List::with_exclusive(&raw mut (*file).FilterContexts, body)
+    })
+}
+
+unsafe fn with_stream_contexts<R>(
+    token: &mut RunToken<'_, BelowDispatch>,
+    header: PFSRTL_ADVANCED_FCB_HEADER,
+    body: impl for<'a> FnOnce(&mut List<'a, FSRTL_PER_STREAM_CONTEXT>) -> R,
+) -> R {
+    token.with_fast_mutex((*header).FastMutex, || {
+        List::with_exclusive(&raw mut (*header).FilterContexts, body)
+    })
+}
+
+// Links is the first field in both native records. Keep the two list
+// roles distinct even though their selection rules are identical.
+const _: () = assert!(core::mem::offset_of!(FSRTL_PER_FILEOBJECT_CONTEXT, Links) == 0);
+const _: () = assert!(core::mem::offset_of!(FSRTL_PER_STREAM_CONTEXT, Links) == 0);
+
+fn select_context<T>(
+    list: &mut List<'_, T>,
+    remove: bool,
+    matches: impl Fn(*mut T) -> bool,
+) -> *mut T {
+    if remove {
+        return list
+            .take_first_native(|entry| matches(entry.as_ptr().cast()))
+            .map_or(core::ptr::null_mut(), |node| node.into_raw().cast());
+    }
+    let mut result = core::ptr::null_mut();
+    list.visit_while(|entry| {
+        let ptr = entry.as_ptr().cast();
+        if matches(ptr) {
+            result = ptr;
+            return false;
+        }
+        true
+    });
+    result
+}
+
 #[no_mangle]
 pub unsafe extern "system" fn FsRtlLookupPerFileObjectContext(
     FileObject: PFILE_OBJECT,
@@ -71,48 +124,23 @@ pub unsafe extern "system" fn FsRtlLookupPerFileObjectContext(
     let FileObject = opaque_ptr(FileObject);
     let OwnerId = opaque_ptr(OwnerId);
     let InstanceId = opaque_ptr(InstanceId);
-    let mut next_entry: PLIST_ENTRY;
-    let mut fo_context: PFILE_OBJECT_FILTER_CONTEXTS = core::ptr::null_mut();
-    let mut tmp_per_fo_context: PFSRTL_PER_FILEOBJECT_CONTEXT;
-    let mut per_fo_context: PFSRTL_PER_FILEOBJECT_CONTEXT = core::ptr::null_mut();
-
     if FileObject.is_null() {
         return core::ptr::null_mut();
     }
-
-    fo_context = IoGetFileObjectFilterContext(FileObject) as PFILE_OBJECT_FILTER_CONTEXTS;
-    if fo_context.is_null() {
+    let file = IoGetFileObjectFilterContext(FileObject) as PFILE_OBJECT_FILTER_CONTEXTS;
+    if file.is_null() {
         return core::ptr::null_mut();
     }
 
-    ExAcquireFastMutex(core::ptr::addr_of_mut!((*fo_context).FilterContextsMutex));
-
-    if !IsListEmpty(core::ptr::addr_of_mut!((*fo_context).FilterContexts) as PLIST_ENTRY) {
-        next_entry = (*fo_context).FilterContexts.Flink;
-        while next_entry != core::ptr::addr_of_mut!((*fo_context).FilterContexts) as PLIST_ENTRY {
-            if OwnerId.is_null() && InstanceId.is_null() {
-                per_fo_context = next_entry as PFSRTL_PER_FILEOBJECT_CONTEXT;
-                break;
-            } else {
-                tmp_per_fo_context = (next_entry as usize
-                    - core::mem::offset_of!(FSRTL_PER_FILEOBJECT_CONTEXT, Links))
-                    as PFSRTL_PER_FILEOBJECT_CONTEXT;
-                if (!InstanceId.is_null()
-                    && (*tmp_per_fo_context).InstanceId == InstanceId
-                    && (*tmp_per_fo_context).OwnerId == OwnerId)
-                    || (!OwnerId.is_null() && (*tmp_per_fo_context).OwnerId == OwnerId)
-                {
-                    per_fo_context = tmp_per_fo_context;
-                    break;
-                }
-            }
-            next_entry = (*next_entry).Flink;
-        }
-    }
-
-    ExReleaseFastMutex(core::ptr::addr_of_mut!((*fo_context).FilterContextsMutex));
-
-    per_fo_context
+    with_token::<BelowDispatch, _>(|mut token| {
+        with_file_contexts(&mut token, file, |list| {
+            select_context(list, false, |p| {
+                (OwnerId.is_null() && InstanceId.is_null())
+                    || (!InstanceId.is_null() && (*p).InstanceId == InstanceId && (*p).OwnerId == OwnerId)
+                    || (!OwnerId.is_null() && (*p).OwnerId == OwnerId)
+            })
+        })
+    })
 }
 
 #[no_mangle]
@@ -123,42 +151,19 @@ pub unsafe extern "system" fn FsRtlLookupPerStreamContextInternal(
 ) -> PFSRTL_PER_STREAM_CONTEXT {
     let OwnerId = opaque_ptr(OwnerId);
     let InstanceId = opaque_ptr(InstanceId);
-    let mut next_entry: PLIST_ENTRY;
-    let mut tmp_per_stream_context: PFSRTL_PER_STREAM_CONTEXT;
-    let mut per_stream_context: PFSRTL_PER_STREAM_CONTEXT = core::ptr::null_mut();
-
     if AdvFcbHeader.is_null() {
         return core::ptr::null_mut();
     }
 
-    ExAcquireFastMutex((*AdvFcbHeader).FastMutex);
-
-    if !IsListEmpty(core::ptr::addr_of_mut!((*AdvFcbHeader).FilterContexts) as PLIST_ENTRY) {
-        next_entry = (*AdvFcbHeader).FilterContexts.Flink;
-        while next_entry != core::ptr::addr_of_mut!((*AdvFcbHeader).FilterContexts) as PLIST_ENTRY {
-            if OwnerId.is_null() && InstanceId.is_null() {
-                per_stream_context = next_entry as PFSRTL_PER_STREAM_CONTEXT;
-                break;
-            } else {
-                tmp_per_stream_context = (next_entry as usize
-                    - core::mem::offset_of!(FSRTL_PER_STREAM_CONTEXT, Links))
-                    as PFSRTL_PER_STREAM_CONTEXT;
-                if (!InstanceId.is_null()
-                    && (*tmp_per_stream_context).InstanceId == InstanceId
-                    && (*tmp_per_stream_context).OwnerId == OwnerId)
-                    || (!OwnerId.is_null() && (*tmp_per_stream_context).OwnerId == OwnerId)
-                {
-                    per_stream_context = tmp_per_stream_context;
-                    break;
-                }
-            }
-            next_entry = (*next_entry).Flink;
-        }
-    }
-
-    ExReleaseFastMutex((*AdvFcbHeader).FastMutex);
-
-    per_stream_context
+    with_token::<BelowDispatch, _>(|mut token| {
+        with_stream_contexts(&mut token, AdvFcbHeader, |list| {
+            select_context(list, false, |p| {
+                (OwnerId.is_null() && InstanceId.is_null())
+                    || (!InstanceId.is_null() && (*p).InstanceId == InstanceId && (*p).OwnerId == OwnerId)
+                    || (!OwnerId.is_null() && (*p).OwnerId == OwnerId)
+            })
+        })
+    })
 }
 
 #[no_mangle]
@@ -207,13 +212,12 @@ pub unsafe extern "system" fn FsRtlInsertPerFileObjectContext(
         }
     }
 
-    ExAcquireFastMutex(core::ptr::addr_of_mut!((*fo_context).FilterContextsMutex));
-    InsertHeadList(
-        core::ptr::addr_of_mut!((*fo_context).FilterContexts) as PLIST_ENTRY,
-        core::ptr::addr_of_mut!((*Ptr).Links) as PLIST_ENTRY,
-    );
-    ExReleaseFastMutex(core::ptr::addr_of_mut!((*fo_context).FilterContextsMutex));
-
+    // Insertion transfers the caller's detached link to the file.
+    with_token::<BelowDispatch, _>(|mut token| {
+        with_file_contexts(&mut token, fo_context, |list| {
+            list.push_front(Detached::adopt(&raw mut (*Ptr).Links));
+        })
+    });
     STATUS_SUCCESS
 }
 
@@ -226,12 +230,12 @@ pub unsafe extern "system" fn FsRtlInsertPerStreamContext(
         return STATUS_INVALID_DEVICE_REQUEST;
     }
 
-    ExAcquireFastMutex((*AdvFcbHeader).FastMutex);
-    InsertHeadList(
-        core::ptr::addr_of_mut!((*AdvFcbHeader).FilterContexts) as PLIST_ENTRY,
-        core::ptr::addr_of_mut!((*PerStreamContext).Links) as PLIST_ENTRY,
-    );
-    ExReleaseFastMutex((*AdvFcbHeader).FastMutex);
+    // Insertion transfers the caller's detached link to the stream.
+    with_token::<BelowDispatch, _>(|mut token| {
+        with_stream_contexts(&mut token, AdvFcbHeader, |list| {
+            list.push_front(Detached::adopt(&raw mut (*PerStreamContext).Links));
+        })
+    });
     STATUS_SUCCESS
 }
 
@@ -244,52 +248,23 @@ pub unsafe extern "system" fn FsRtlRemovePerFileObjectContext(
     let FileObject = opaque_ptr(FileObject);
     let OwnerId = opaque_ptr(OwnerId);
     let InstanceId = opaque_ptr(InstanceId);
-    let mut next_entry: PLIST_ENTRY;
-    let mut fo_context: PFILE_OBJECT_FILTER_CONTEXTS = core::ptr::null_mut();
-    let mut tmp_per_fo_context: PFSRTL_PER_FILEOBJECT_CONTEXT;
-    let mut per_fo_context: PFSRTL_PER_FILEOBJECT_CONTEXT = core::ptr::null_mut();
-
     if FileObject.is_null() {
         return core::ptr::null_mut();
     }
-
-    fo_context = IoGetFileObjectFilterContext(FileObject) as PFILE_OBJECT_FILTER_CONTEXTS;
-    if fo_context.is_null() {
+    let file = IoGetFileObjectFilterContext(FileObject) as PFILE_OBJECT_FILTER_CONTEXTS;
+    if file.is_null() {
         return core::ptr::null_mut();
     }
 
-    ExAcquireFastMutex(core::ptr::addr_of_mut!((*fo_context).FilterContextsMutex));
-
-    if !IsListEmpty(core::ptr::addr_of_mut!((*fo_context).FilterContexts) as PLIST_ENTRY) {
-        next_entry = (*fo_context).FilterContexts.Flink;
-        while next_entry != core::ptr::addr_of_mut!((*fo_context).FilterContexts) as PLIST_ENTRY {
-            if OwnerId.is_null() && InstanceId.is_null() {
-                per_fo_context = next_entry as PFSRTL_PER_FILEOBJECT_CONTEXT;
-                break;
-            } else {
-                tmp_per_fo_context = (next_entry as usize
-                    - core::mem::offset_of!(FSRTL_PER_FILEOBJECT_CONTEXT, Links))
-                    as PFSRTL_PER_FILEOBJECT_CONTEXT;
-                if (!InstanceId.is_null()
-                    && (*tmp_per_fo_context).InstanceId == InstanceId
-                    && (*tmp_per_fo_context).OwnerId == OwnerId)
-                    || (!OwnerId.is_null() && (*tmp_per_fo_context).OwnerId == OwnerId)
-                {
-                    per_fo_context = tmp_per_fo_context;
-                    break;
-                }
-            }
-            next_entry = (*next_entry).Flink;
-        }
-
-        if !per_fo_context.is_null() {
-            RemoveEntryList(core::ptr::addr_of_mut!((*per_fo_context).Links) as PLIST_ENTRY);
-        }
-    }
-
-    ExReleaseFastMutex(core::ptr::addr_of_mut!((*fo_context).FilterContextsMutex));
-
-    per_fo_context
+    with_token::<BelowDispatch, _>(|mut token| {
+        with_file_contexts(&mut token, file, |list| {
+            select_context(list, true, |p| {
+                (OwnerId.is_null() && InstanceId.is_null())
+                    || (!InstanceId.is_null() && (*p).InstanceId == InstanceId && (*p).OwnerId == OwnerId)
+                    || (!OwnerId.is_null() && (*p).OwnerId == OwnerId)
+            })
+        })
+    })
 }
 
 #[no_mangle]
@@ -300,78 +275,37 @@ pub unsafe extern "system" fn FsRtlRemovePerStreamContext(
 ) -> PFSRTL_PER_STREAM_CONTEXT {
     let OwnerId = opaque_ptr(OwnerId);
     let InstanceId = opaque_ptr(InstanceId);
-    let mut next_entry: PLIST_ENTRY;
-    let mut tmp_per_stream_context: PFSRTL_PER_STREAM_CONTEXT;
-    let mut per_stream_context: PFSRTL_PER_STREAM_CONTEXT = core::ptr::null_mut();
-
     if AdvFcbHeader.is_null() || ((*AdvFcbHeader).Flags2 & FSRTL_FLAG2_SUPPORTS_FILTER_CONTEXTS) == 0 {
         return core::ptr::null_mut();
     }
 
-    ExAcquireFastMutex((*AdvFcbHeader).FastMutex);
-    if !IsListEmpty(core::ptr::addr_of_mut!((*AdvFcbHeader).FilterContexts) as PLIST_ENTRY) {
-        next_entry = (*AdvFcbHeader).FilterContexts.Flink;
-        while next_entry != core::ptr::addr_of_mut!((*AdvFcbHeader).FilterContexts) as PLIST_ENTRY {
-            if OwnerId.is_null() && InstanceId.is_null() {
-                per_stream_context = next_entry as PFSRTL_PER_STREAM_CONTEXT;
-                break;
-            } else {
-                tmp_per_stream_context = (next_entry as usize
-                    - core::mem::offset_of!(FSRTL_PER_STREAM_CONTEXT, Links))
-                    as PFSRTL_PER_STREAM_CONTEXT;
-                if (!InstanceId.is_null()
-                    && (*tmp_per_stream_context).InstanceId == InstanceId
-                    && (*tmp_per_stream_context).OwnerId == OwnerId)
-                    || (!OwnerId.is_null() && (*tmp_per_stream_context).OwnerId == OwnerId)
-                {
-                    per_stream_context = tmp_per_stream_context;
-                    break;
-                }
-            }
-            next_entry = (*next_entry).Flink;
-        }
-
-        if !per_stream_context.is_null() {
-            RemoveEntryList(core::ptr::addr_of_mut!((*per_stream_context).Links) as PLIST_ENTRY);
-        }
-    }
-    ExReleaseFastMutex((*AdvFcbHeader).FastMutex);
-
-    per_stream_context
+    with_token::<BelowDispatch, _>(|mut token| {
+        with_stream_contexts(&mut token, AdvFcbHeader, |list| {
+            select_context(list, true, |p| {
+                (OwnerId.is_null() && InstanceId.is_null())
+                    || (!InstanceId.is_null() && (*p).InstanceId == InstanceId && (*p).OwnerId == OwnerId)
+                    || (!OwnerId.is_null() && (*p).OwnerId == OwnerId)
+            })
+        })
+    })
 }
 
 #[no_mangle]
 pub unsafe extern "system" fn FsRtlTeardownPerStreamContexts(
     AdvFcbHeader: PFSRTL_ADVANCED_FCB_HEADER,
 ) {
-    let mut next_entry: PLIST_ENTRY;
-    let mut is_mutex_locked: BOOLEAN = 0u8;
-    let per_stream_context: PFSRTL_PER_STREAM_CONTEXT;
-
-    ExAcquireFastMutex((*AdvFcbHeader).FastMutex);
-    is_mutex_locked = 1u8;
-
-    while !IsListEmpty(core::ptr::addr_of_mut!((*AdvFcbHeader).FilterContexts) as PLIST_ENTRY) {
-        next_entry =
-            RemoveHeadList(core::ptr::addr_of_mut!((*AdvFcbHeader).FilterContexts) as PLIST_ENTRY);
-        let per_stream_context = (next_entry as usize
-            - core::mem::offset_of!(FSRTL_PER_STREAM_CONTEXT, Links))
-            as PFSRTL_PER_STREAM_CONTEXT;
-
-        ExReleaseFastMutex((*AdvFcbHeader).FastMutex);
-        is_mutex_locked = 0u8;
-
-        if let Some(callback) = (*per_stream_context).FreeCallback {
-            callback(per_stream_context as PVOID);
+    with_token::<BelowDispatch, _>(|mut token| {
+        // The callback may free the record or reenter the list. Release
+        // before calling out and start a new scan under the mutex each time.
+        while let Some(node) = with_stream_contexts(&mut token, AdvFcbHeader, |list| {
+            list.take_first_native(|_| true)
+        }) {
+            let context = node.into_raw().cast::<FSRTL_PER_STREAM_CONTEXT>();
+            if let Some(callback) = (*context).FreeCallback {
+                callback(context.cast());
+            }
         }
-
-        ExAcquireFastMutex((*AdvFcbHeader).FastMutex);
-        is_mutex_locked = 1u8;
-    }
-
-    if is_mutex_locked != 0 {
-        ExReleaseFastMutex((*AdvFcbHeader).FastMutex);
-    }
+    })
 }
 
 // ============================================================================

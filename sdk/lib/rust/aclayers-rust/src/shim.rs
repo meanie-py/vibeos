@@ -235,11 +235,8 @@ unsafe fn StringLengthWorkerA(mut psz: *const c_char, mut cchMax: usize, pcchLen
         hr = STRSAFE_E_INVALID_PARAMETER;
     }
     if !pcchLength.is_null() {
-        if hr >= 0 {
-            *pcchLength = cchMaxPrev - cchMax;
-        } else {
-            *pcchLength = 0;
-        }
+        let output_length: usize = if hr >= 0 { cchMaxPrev - cchMax } else { 0 };
+        unsafe { pcchLength.write(output_length) };
     }
     hr
 }
