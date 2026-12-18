@@ -949,43 +949,6 @@ pub unsafe extern "C" fn MSIREG_DeleteUserFeaturesKey(szProduct: LPCWSTR) -> UIN
     return RegDeleteTreeW(HKEY_CURRENT_USER, keypath.as_mut_ptr() as LPCWSTR) as UINT;
 }
 
-unsafe extern "C" fn MSIREG_OpenInstallerFeaturesKey(
-    mut szProduct: LPCWSTR,
-    mut key: *mut HKEY,
-    mut create: BOOL,
-) -> UINT {
-    let mut access: REGSAM = (KEY_WOW64_64KEY | KEY_ALL_ACCESS) as REGSAM;
-    let mut squashed_pc: [WCHAR; (SQUASHED_GUID_SIZE as _)] = [0; (SQUASHED_GUID_SIZE as _)];
-    let mut keypath: [WCHAR; 0x200] = [0; 0x200];
-
-    if squash_guid(szProduct, &raw mut squashed_pc as LPWSTR) == 0 {
-        return ERROR_FUNCTION_FAILED as UINT;
-    }
-
-    lstrcpyW(&raw mut keypath as LPWSTR, RUSTCONV_WSTR_146103F64FEE.as_ptr());
-    lstrcatW(&raw mut keypath as LPWSTR, &raw mut squashed_pc as *mut WCHAR as LPCWSTR);
-
-    if create != 0 {
-        return RegCreateKeyExW(
-            HKEY_LOCAL_MACHINE as HKEY,
-            &raw mut keypath as *mut WCHAR as LPCWSTR,
-            0 as DWORD,
-            ::core::ptr::null_mut::<WCHAR>(),
-            0 as DWORD,
-            access,
-            ::core::ptr::null_mut::<_SECURITY_ATTRIBUTES>(),
-            key as PHKEY,
-            ::core::ptr::null_mut::<DWORD>(),
-        ) as UINT;
-    }
-    return RegOpenKeyExW(
-        HKEY_LOCAL_MACHINE as HKEY,
-        &raw mut keypath as *mut WCHAR as LPCWSTR,
-        0 as DWORD,
-        access,
-        key as PHKEY,
-    ) as UINT;
-}
 #[no_mangle]
 pub unsafe extern "C" fn MSIREG_OpenUserDataFeaturesKey(
     szProduct: LPCWSTR,
@@ -2017,12 +1980,19 @@ pub unsafe extern "system" fn MsiDecomposeDescriptorW(
         }
     }
     if !szFeature.is_null() {
-        memcpy(
-            szFeature as *mut core::ffi::c_void,
-            szDescriptor.add(20 as usize) as *const core::ffi::c_void,
-            (len as usize) * core::mem::size_of::<WCHAR>(),
-        );
-        *szFeature.add(len as usize) = 0 as WCHAR;
+        if len == 0 {
+            // a single feature is not encoded: look it up (Wine cf976704)
+            if MsiEnumFeaturesW(szProduct as LPCWSTR, 0, szFeature, core::ptr::null_mut()) != ERROR_SUCCESS as UINT {
+                return ERROR_INVALID_PARAMETER;
+            }
+        } else {
+            memcpy(
+                szFeature as *mut core::ffi::c_void,
+                szDescriptor.add(20 as usize) as *const core::ffi::c_void,
+                (len as usize) * core::mem::size_of::<WCHAR>(),
+            );
+            *szFeature.add(len as usize) = 0 as WCHAR;
+        }
     }
 
     len = (p.offset_from(szDescriptor) + 1 as isize) as UINT;
@@ -2226,8 +2196,18 @@ pub unsafe extern "system" fn MsiEnumFeaturesW(
         return ERROR_INVALID_PARAMETER;
     }
 
-    r = MSIREG_OpenInstallerFeaturesKey(
+    // The features live under the product's install context, not the per-machine
+    // Installer\Features key alone (Wine e3e7f463).
+    let mut context: MSIINSTALLCONTEXT = 0 as MSIINSTALLCONTEXT;
+    r = crate::msi::msi::msi_locate_product(szProduct as LPCWSTR, core::ptr::addr_of_mut!(context)) as DWORD;
+    if r != ERROR_SUCCESS as DWORD {
+        return r as UINT;
+    }
+
+    r = MSIREG_OpenUserDataFeaturesKey(
         szProduct as LPCWSTR,
+        core::ptr::null(),
+        context,
         core::ptr::addr_of_mut!(hkeyProduct),
         (FALSE) as BOOL,
     ) as DWORD;
