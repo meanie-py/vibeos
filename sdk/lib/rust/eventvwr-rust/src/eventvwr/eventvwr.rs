@@ -140,13 +140,12 @@ static mut EVNTVWR_PARAM_KEY: LPCWSTR = unsafe {
     RUSTCONV_C2R_WSTR_0DC053ABF082.as_ptr() as LPCWSTR
 };
 
-static mut SystemLogs: [LPCWSTR; 3] = unsafe {
+static mut SystemLogs: [LPCWSTR; 3] =
     [
         RUSTCONV_C2R_WSTR_0C7319B93B0B.as_ptr(),
         RUSTCONV_C2R_WSTR_B4271F29F828.as_ptr(),
         RUSTCONV_C2R_WSTR_E9A72DDF42EB.as_ptr(),
-    ]
-};
+    ];
 
 pub const EVENT_DLL_SEPARATOR: [::core::ffi::c_ushort; 2] =
     unsafe { ::core::mem::transmute::<[u8; 4], [::core::ffi::c_ushort; 2]>(*b";\0\0\0") };

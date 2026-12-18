@@ -144,7 +144,7 @@ pub static RUSTCONV_C2R_WSTR_F32E9C993F42: [u16; 13] = [
     0x0035, 0x0035, 0x0000,
 ];
 
-static mut xml_encoding_map: [xml_encoding_data; 21] = unsafe {
+static mut xml_encoding_map: [xml_encoding_data; 21] =
     [
         xml_encoding_data {
             encoding: RUSTCONV_C2R_WSTR_856A36E7BC4D.as_ptr() as *const WCHAR,
@@ -230,8 +230,7 @@ static mut xml_encoding_map: [xml_encoding_data; 21] = unsafe {
             encoding: RUSTCONV_C2R_WSTR_53EB35CFA6D9.as_ptr() as *const WCHAR,
             enc: XmlEncoding_windows_1258,
         },
-    ]
-};
+    ];
 
 static mut encoding_to_cp_map: [UINT; 21] = [
     0,
@@ -259,25 +258,23 @@ static mut encoding_to_cp_map: [UINT; 21] = [
 
 static mut mxwriter_iface_tids: [tid_t; 2] = [IMXWriter_tid, NULL_tid];
 
-static mut mxwriter_dispex: dispex_static_data_t = unsafe {
+static mut mxwriter_dispex: dispex_static_data_t =
     dispex_static_data_t {
         vtbl: ::core::ptr::null::<dispex_static_data_vtbl_t>(),
         disp_tid: IMXWriter_tid,
         data: ::core::ptr::null::<dispex_data_t>() as *mut dispex_data_t,
         iface_tids: &raw const mxwriter_iface_tids as *const tid_t,
-    }
-};
+    };
 
 static mut mxattrs_iface_tids: [tid_t; 2] = [IMXAttributes_tid, NULL_tid];
 
-static mut mxattrs_dispex: dispex_static_data_t = unsafe {
+static mut mxattrs_dispex: dispex_static_data_t =
     dispex_static_data_t {
         vtbl: ::core::ptr::null::<dispex_static_data_vtbl_t>(),
         disp_tid: IMXAttributes_tid,
         data: ::core::ptr::null::<dispex_data_t>() as *mut dispex_data_t,
         iface_tids: &raw const mxattrs_iface_tids as *const tid_t,
-    }
-};
+    };
 
 // xml_encoding (C enum)
 pub type xml_encoding = i32;

@@ -196,7 +196,7 @@ pub static RUSTCONV_C2R_WSTR_F225179E056E: [u16; 13] = [
 ];
 pub static RUSTCONV_C2R_WSTR_F5EF53659DDA: [u16; 9] = [0x0067u16, 0x0065, 0x0074, 0x0048, 0x006F, 0x0075, 0x0072, 0x0073, 0x0000];
 
-static mut Date_props: [builtin_prop_t; 45] = unsafe {
+static mut Date_props: [builtin_prop_t; 45] =
     [
         builtin_prop_t {
             name: RUSTCONV_C2R_WSTR_B27F235A3FDD.as_ptr() as *const WCHAR,
@@ -963,8 +963,7 @@ static mut Date_props: [builtin_prop_t; 45] = unsafe {
             getter: None,
             setter: None,
         },
-    ]
-};
+    ];
 
 static mut Date_info: builtin_info_t = builtin_info_t {
         class: JSCLASS_DATE,
@@ -1006,7 +1005,7 @@ static mut DateInst_info: builtin_info_t = builtin_info_t {
     gc_traverse: None,
 };
 
-static mut DateConstr_props: [builtin_prop_t; 3] = unsafe {
+static mut DateConstr_props: [builtin_prop_t; 3] =
     [
         builtin_prop_t {
             name: RUSTCONV_C2R_WSTR_0F1CE9F221F0.as_ptr() as *const WCHAR,
@@ -1059,8 +1058,7 @@ static mut DateConstr_props: [builtin_prop_t; 3] = unsafe {
             getter: None,
             setter: None,
         },
-    ]
-};
+    ];
 
 static mut DateConstr_info: builtin_info_t = builtin_info_t {
         class: JSCLASS_FUNCTION,

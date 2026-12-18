@@ -16,7 +16,6 @@ extern "system" {
 
 // ---- macro reimpls (no exported symbol) ----
 // GDI_HANDLE_GET_TYPE(h) = type bits of a GDI handle.
-#[inline(always)] unsafe fn GDI_HANDLE_GET_TYPE(handle: HCOLORSPACE) -> u32 { ((handle as usize) & 0x007f0000) as u32 }
 // COLORSPACEOBJ_* (color.h) over GDIOBJ_* primitives.
 #[inline(always)] unsafe fn COLORSPACEOBJ_AllocCSWithHandle() -> PCOLORSPACE {
     GDIOBJ_AllocObjWithHandle(GDI_OBJECT_TYPE_COLORSPACE as ULONG, core::mem::size_of::<COLORSPACE>() as ULONG) as PCOLORSPACE
@@ -29,6 +28,7 @@ extern "system" {
 // ---- dropped-preamble helpers ----
 use ntkrnl_sys::base::{STATUS_SUCCESS, STATUS_NO_MEMORY};
 use ntkrnl_sys::ddk::{ExAllocatePoolWithTag, ExFreePoolWithTag};
+use crate::gdiobj::GDI_HANDLE_GET_TYPE;
 // PALETTE_Share{Lock,Unlock}Palette macros (palette.h) over GDIOBJ_* primitives.
 #[inline(always)] unsafe fn PALETTE_ShareLockPalette(h: HPALETTE) -> PPALETTE { GDIOBJ_ShareLockObj(h as HGDIOBJ, GDI_OBJECT_TYPE_PALETTE as DWORD) as PPALETTE }
 #[inline(always)] unsafe fn PALETTE_ShareUnlockPalette(p: PPALETTE) { GDIOBJ_vDereferenceObject(core::ptr::addr_of_mut!((*p).BaseObject)); }

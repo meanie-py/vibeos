@@ -50,12 +50,11 @@ static mut urlcache_ver_prefix: [::core::ffi::c_char; 19] = unsafe {
 static mut urlcache_ver: [::core::ffi::c_char; 10] =
     unsafe { ::core::mem::transmute::<[u8; 10], [::core::ffi::c_char; 10]>(*b"0.2012001\0") };
 
-static mut UrlContainers: list = unsafe {
+static mut UrlContainers: list =
     list {
         next: &raw const UrlContainers as *mut list,
         prev: &raw const UrlContainers as *mut list,
-    }
-};
+    };
 
 #[no_mangle]
 pub static mut bDefaultContainersAdded: BOOL = (FALSE as i32);

@@ -1454,7 +1454,7 @@ pub unsafe fn StorageUtl_ReadGUID(buffer: *const BYTE, offset: ULONG, value: *mu
     core::ptr::copy_nonoverlapping( // nolint: silent-failure (element type IS u8 — GUID.Data4 is [u8; 8] — so elements == bytes)
         buffer.add(offset.wrapping_add(8) as usize),
         (*value).Data4.as_mut_ptr(),
-        core::mem::size_of_val(&(*value).Data4),
+        core::mem::size_of::<[u8; 8]>(),
     );
 }
 
@@ -1602,7 +1602,7 @@ pub unsafe fn StorageUtl_WriteGUID(buffer: *mut BYTE, offset: ULONG, value: *con
     core::ptr::copy_nonoverlapping( // nolint: silent-failure (element type IS u8 — GUID.Data4 is [u8; 8] — so elements == bytes)
         (*value).Data4.as_ptr(),
         buffer.add(offset as usize + 8),
-        core::mem::size_of_val(&(*value).Data4)
+        core::mem::size_of::<[u8; 8]>()
     );
 }
 
@@ -5989,7 +5989,7 @@ unsafe fn StorageImpl_Refresh(This: *mut StorageImpl, new_object: BOOL, create: 
         core::ptr::write_bytes(
             (*This).bigBlockDepotStart.as_mut_ptr() as *mut u8,
             BLOCK_UNUSED as u8,
-            core::mem::size_of_val(&(*This).bigBlockDepotStart),
+            core::mem::size_of::<[u32; 109]>(),
         );
 
         (*This).bigBlockDepotCount = 1;
@@ -9735,9 +9735,9 @@ unsafe fn OLECONVERT_LoadOLE10(
                     dwSize = ((*(*pOleStream).lpstbl).Get.unwrap_unchecked())(
                         pOleStream,
                         (*pData).strUnknown.as_mut_ptr() as *mut i8,
-                        (core::mem::size_of_val(&(*pData).strUnknown)) as DWORD,
+                        (core::mem::size_of::<[i8; 8]>()) as DWORD,
                     );
-                    if dwSize != core::mem::size_of_val(&(*pData).strUnknown) as DWORD {
+                    if dwSize != core::mem::size_of::<[i8; 8]>() as DWORD {
                         hRes = CONVERT10_E_OLESTREAM_GET;
                     }
                 }

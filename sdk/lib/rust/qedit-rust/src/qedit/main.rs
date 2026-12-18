@@ -35,7 +35,7 @@ pub union C2RustUnnamed_9 {
     pub s2: C2RustUnnamed_10,
 }
 
-static mut object_creation: [object_creation_info; 4] = unsafe {
+static mut object_creation: [object_creation_info; 4] =
     [
         object_creation_info {
             clsid: &raw const CLSID_AMTimeline,
@@ -65,17 +65,15 @@ static mut object_creation: [object_creation_info; 4] = unsafe {
                     as unsafe extern "C" fn(*mut IUnknown, *mut *mut IUnknown) -> HRESULT,
             ),
         },
-    ]
-};
+    ];
 
-static mut reg_null_mt: REGPINTYPES = unsafe {
+static mut reg_null_mt: REGPINTYPES =
     __WIDL_strmif_generated_name_0000000E {
         clsMajorType: &raw const GUID_NULL,
         clsMinorType: &raw const GUID_NULL,
-    }
-};
+    };
 
-static mut reg_sample_grabber_pins: [REGFILTERPINS2; 2] = unsafe {
+static mut reg_sample_grabber_pins: [REGFILTERPINS2; 2] =
     [
         __WIDL_strmif_generated_name_00000011 {
             dwFlags: 0,
@@ -95,10 +93,9 @@ static mut reg_sample_grabber_pins: [REGFILTERPINS2; 2] = unsafe {
             lpMedium: ::core::ptr::null::<REGPINMEDIUM>(),
             clsPinCategory: ::core::ptr::null::<CLSID>(),
         },
-    ]
-};
+    ];
 
-static mut reg_sample_grabber: REGFILTER2 = unsafe {
+static mut reg_sample_grabber: REGFILTER2 =
     __WIDL_strmif_generated_name_00000012 {
         dwVersion: 2 as DWORD,
         dwMerit: MERIT_DO_NOT_USE as ::core::ffi::c_int as DWORD,
@@ -108,10 +105,9 @@ static mut reg_sample_grabber: REGFILTER2 = unsafe {
                 rgPins2: &raw const reg_sample_grabber_pins as *const REGFILTERPINS2,
             },
         },
-    }
-};
+    };
 
-static mut reg_null_renderer_pins: [REGFILTERPINS2; 1] = unsafe {
+static mut reg_null_renderer_pins: [REGFILTERPINS2; 1] =
     [__WIDL_strmif_generated_name_00000011 {
         dwFlags: REG_PINFLAG_B_OUTPUT as ::core::ffi::c_int as DWORD,
         cInstances: 1 as UINT,
@@ -120,10 +116,9 @@ static mut reg_null_renderer_pins: [REGFILTERPINS2; 1] = unsafe {
         nMediums: 0,
         lpMedium: ::core::ptr::null::<REGPINMEDIUM>(),
         clsPinCategory: ::core::ptr::null::<CLSID>(),
-    }]
-};
+    }];
 
-static mut reg_null_renderer: REGFILTER2 = unsafe {
+static mut reg_null_renderer: REGFILTER2 =
     __WIDL_strmif_generated_name_00000012 {
         dwVersion: 2 as DWORD,
         dwMerit: MERIT_DO_NOT_USE as ::core::ffi::c_int as DWORD,
@@ -133,8 +128,7 @@ static mut reg_null_renderer: REGFILTER2 = unsafe {
                 rgPins2: &raw const reg_null_renderer_pins as *const REGFILTERPINS2,
             },
         },
-    }
-};
+    };
 
 // WINE_NO_NAMELESS_EXTENSION: valueless feature-flag define, no Rust constant emitted.
 // WINE_DEFAULT_DEBUG_CHANNEL(quartz): debug-channel macro invocation, no declaration emitted.

@@ -499,7 +499,7 @@ unsafe extern "C" fn thread_detach() {
 unsafe extern "C" fn free_strings() {
     let mut i: core::ffi::c_uint = 0 as core::ffi::c_uint;
     while (i as usize)
-        < core::mem::size_of_val(&*core::ptr::addr_of!(status_strings))
+        < core::mem::size_of::<[*mut WCHAR; 2]>()
             / core::mem::size_of::<*mut WCHAR>()
     {
         heap_free(status_strings[i as usize] as *mut core::ffi::c_void);

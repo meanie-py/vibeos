@@ -16,14 +16,13 @@ static mut domentityref_se_tids: [tid_t; 3] =
 
 static mut domentityref_iface_tids: [tid_t; 2] = [IXMLDOMEntityReference_tid, NULL_tid];
 
-static mut domentityref_dispex: dispex_static_data_t = unsafe {
+static mut domentityref_dispex: dispex_static_data_t =
     dispex_static_data_t {
         vtbl: ::core::ptr::null::<dispex_static_data_vtbl_t>(),
         disp_tid: IXMLDOMEntityReference_tid,
         data: ::core::ptr::null::<dispex_data_t>() as *mut dispex_data_t,
         iface_tids: &raw const domentityref_iface_tids as *const tid_t,
-    }
-};
+    };
 
 #[repr(C)]
 #[derive(Copy, Clone)]

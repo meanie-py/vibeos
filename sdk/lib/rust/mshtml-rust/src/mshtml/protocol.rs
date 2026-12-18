@@ -4,7 +4,7 @@ use core::ffi::c_void;
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
 
-static mut AboutProtocolFactory: ProtocolFactory = unsafe {
+static mut AboutProtocolFactory: ProtocolFactory =
     ProtocolFactory {
         IInternetProtocolInfo_iface: IInternetProtocolInfo {
             lpVtbl: &raw const AboutProtocolInfoVtbl,
@@ -12,10 +12,9 @@ static mut AboutProtocolFactory: ProtocolFactory = unsafe {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const AboutProtocolFactoryVtbl,
         },
-    }
-};
+    };
 
-static mut ResProtocolFactory: ProtocolFactory = unsafe {
+static mut ResProtocolFactory: ProtocolFactory =
     ProtocolFactory {
         IInternetProtocolInfo_iface: IInternetProtocolInfo {
             lpVtbl: &raw const ResProtocolInfoVtbl,
@@ -23,10 +22,9 @@ static mut ResProtocolFactory: ProtocolFactory = unsafe {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const ResProtocolFactoryVtbl,
         },
-    }
-};
+    };
 
-static mut JSProtocolFactory: ProtocolFactory = unsafe {
+static mut JSProtocolFactory: ProtocolFactory =
     ProtocolFactory {
         IInternetProtocolInfo_iface: IInternetProtocolInfo {
             lpVtbl: &raw const JSProtocolInfoVtbl,
@@ -34,8 +32,7 @@ static mut JSProtocolFactory: ProtocolFactory = unsafe {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const JSProtocolFactoryVtbl,
         },
-    }
-};
+    };
 
 #[repr(C)]
 #[derive(Copy, Clone)]

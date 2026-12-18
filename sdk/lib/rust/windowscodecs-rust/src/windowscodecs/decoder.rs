@@ -203,11 +203,8 @@ unsafe extern "system" fn CommonDecoder_GetFrameCount(iface: *mut IWICBitmapDeco
         return E_INVALIDARG;
     }
 
-    if !(*This).stream.is_null() {
-        *pCount = (*This).file_info.frame_count;
-    } else {
-        *pCount = 0;
-    }
+    let result_count: UINT = if !(*This).stream.is_null() { (*This).file_info.frame_count } else { 0 };
+    unsafe { pCount.write(result_count) };
 
     return S_OK;
 }

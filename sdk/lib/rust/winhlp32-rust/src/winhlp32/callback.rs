@@ -4,7 +4,7 @@ use core::ffi::c_void;
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
 #[no_mangle]
-pub static mut Callbacks: winhelp_callbacks = unsafe {
+pub static mut Callbacks: winhelp_callbacks =
     winhelp_callbacks {
         GetFSError: Some(WHD_GetFSError),
         HfsOpenSz: Some(WHD_Open),
@@ -27,8 +27,7 @@ pub static mut Callbacks: winhelp_callbacks = unsafe {
         ErrorSz: Some(WHD_ErrorString),
         GetInfo: Some(WHD_GetInfo),
         API: Some(WHD_API),
-    }
-};
+    };
 
 // #define WIN32_LEAN_AND_MEAN (no value; build-configuration flag, no Rust declaration)
 

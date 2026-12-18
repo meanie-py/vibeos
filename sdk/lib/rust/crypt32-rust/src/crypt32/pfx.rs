@@ -461,7 +461,7 @@ unsafe extern "C" fn export_capi_key(
     }
 
     /* Build BCRYPT_RSAFULLPRIVATE_BLOB. */
-    let pubexp_size = core::mem::size_of_val(&(*rsakey).pubexp) as DWORD;
+    let pubexp_size = core::mem::size_of::<u32>() as DWORD;
     *out_size = core::mem::size_of::<BCRYPT_RSAKEY_BLOB>() as DWORD
         + pubexp_size
         + mod_len * 2

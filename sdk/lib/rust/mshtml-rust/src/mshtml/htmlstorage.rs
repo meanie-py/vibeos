@@ -9,14 +9,13 @@ use core::ffi::c_void;
 
 static mut HTMLStorage_iface_tids: [tid_t; 2] = [IHTMLStorage_tid, NULL_tid];
 
-static mut HTMLStorage_dispex: dispex_static_data_t = unsafe {
+static mut HTMLStorage_dispex: dispex_static_data_t =
     dispex_static_data_t {
         vtbl: ::core::ptr::null::<dispex_static_data_vtbl_t>(),
         disp_tid: IHTMLStorage_tid,
         data: ::core::ptr::null::<dispex_data_t>() as *mut dispex_data_t,
         iface_tids: &raw const HTMLStorage_iface_tids as *const tid_t,
-    }
-};
+    };
 
 #[repr(C)]
 #[derive(Copy, Clone)]

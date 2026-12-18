@@ -1736,7 +1736,7 @@ pub unsafe extern "system" fn UniataAhciSoftReset(
     /* pull reset active */
     RtlZeroMemory(
         (*AHCI_CMD).cfis.as_mut_ptr() as PVOID,
-        core::mem::size_of_val(&(*AHCI_CMD).cfis),
+        core::mem::size_of::<[u8; 64]>(),
     );
     (*AHCI_CMD).cfis[0] = AHCI_FIS_TYPE_ATA_H2D as UCHAR;
     (*AHCI_CMD).cfis[1] = (DeviceNumber as UCHAR) & 0x0f;
@@ -1755,7 +1755,7 @@ pub unsafe extern "system" fn UniataAhciSoftReset(
     /* pull reset inactive */
     RtlZeroMemory(
         (*AHCI_CMD).cfis.as_mut_ptr() as PVOID,
-        core::mem::size_of_val(&(*AHCI_CMD).cfis),
+        core::mem::size_of::<[u8; 64]>(),
     );
     (*AHCI_CMD).cfis[0] = AHCI_FIS_TYPE_ATA_H2D as UCHAR;
     (*AHCI_CMD).cfis[1] = (DeviceNumber as UCHAR) & 0x0f;
@@ -2224,7 +2224,7 @@ pub unsafe extern "system" fn UniataAhciReadPM(
 
     RtlZeroMemory(
         (*AHCI_CMD).cfis.as_mut_ptr() as PVOID,
-        core::mem::size_of_val(&(*AHCI_CMD).cfis),
+        core::mem::size_of::<[u8; 64]>(),
     );
     (*AHCI_CMD).cfis[0] = AHCI_FIS_TYPE_ATA_H2D as UCHAR;
     (*AHCI_CMD).cfis[1] = AHCI_FIS_COMM_PM;
@@ -2271,7 +2271,7 @@ pub unsafe extern "system" fn UniataAhciWritePM(
 
     RtlZeroMemory(
         (*AHCI_CMD).cfis.as_mut_ptr() as PVOID,
-        core::mem::size_of_val(&(*AHCI_CMD).cfis),
+        core::mem::size_of::<[u8; 64]>(),
     );
     (*AHCI_CMD).cfis[0] = AHCI_FIS_TYPE_ATA_H2D as UCHAR;
     (*AHCI_CMD).cfis[1] = AHCI_FIS_COMM_PM;

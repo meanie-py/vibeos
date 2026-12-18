@@ -638,7 +638,7 @@ pub unsafe fn WININET_find_data_WtoA(dataW: LPWIN32_FIND_DATAW, dataA: LPWIN32_F
         (*dataW).cFileName.as_ptr(),
         -1,
         (*dataA).cFileName.as_mut_ptr(),
-        core::mem::size_of_val(&(*dataA).cFileName) as ::core::ffi::c_int,
+        core::mem::size_of::<[i8; 260]>() as ::core::ffi::c_int,
         core::ptr::null_mut(),
         core::ptr::null_mut(),
     );
@@ -648,7 +648,7 @@ pub unsafe fn WININET_find_data_WtoA(dataW: LPWIN32_FIND_DATAW, dataA: LPWIN32_F
         (*dataW).cAlternateFileName.as_ptr(),
         -1,
         (*dataA).cAlternateFileName.as_mut_ptr(),
-        core::mem::size_of_val(&(*dataA).cAlternateFileName) as ::core::ffi::c_int,
+        core::mem::size_of::<[i8; 14]>() as ::core::ffi::c_int,
         core::ptr::null_mut(),
         core::ptr::null_mut(),
     );

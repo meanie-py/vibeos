@@ -33,7 +33,7 @@ pub static RUSTCONV_C2R_WSTR_E1A736CB31A2: [u16; 4] = [0x006Du16, 0x0069, 0x006E
 pub static RUSTCONV_C2R_WSTR_F2555C8284E5: [u16; 4] = [0x0070u16, 0x006F, 0x0077, 0x0000];
 pub static RUSTCONV_C2R_WSTR_FBD7BC8A2EAA: [u16; 4] = [0x006Du16, 0x0061, 0x0078, 0x0000];
 
-static mut Math_props: [builtin_prop_t; 18] = unsafe {
+static mut Math_props: [builtin_prop_t; 18] =
     [
         builtin_prop_t {
             name: RUSTCONV_C2R_WSTR_B60FDD981A58.as_ptr() as *const WCHAR,
@@ -341,8 +341,7 @@ static mut Math_props: [builtin_prop_t; 18] = unsafe {
             getter: None,
             setter: None,
         },
-    ]
-};
+    ];
 
 static mut Math_info: builtin_info_t = builtin_info_t {
         class: JSCLASS_MATH,

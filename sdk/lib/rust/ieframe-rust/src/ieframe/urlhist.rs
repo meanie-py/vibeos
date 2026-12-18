@@ -4,11 +4,10 @@ use core::ffi::c_void;
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
 
-static mut UrlHistoryStg2: IUrlHistoryStg2 = unsafe {
+static mut UrlHistoryStg2: IUrlHistoryStg2 =
     IUrlHistoryStg2 {
         lpVtbl: &raw const UrlHistoryStg2Vtbl,
-    }
-};
+    };
 
 unsafe extern "system" fn UrlHistoryStg_QueryInterface(iface: *mut IUrlHistoryStg2, riid: REFIID, ppv: *mut *mut core::ffi::c_void) -> HRESULT {
     *ppv = core::ptr::null_mut();

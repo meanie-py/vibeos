@@ -9,9 +9,15 @@ crate-type = ["staticlib"]
 [features]
 # sync-instrumentation §4: pushlock self-deadlock detector (Tier-2 opt-in via
 # -DVIBEOS_LOCKDEP=ON → ntoskrnl-cargo/ntkrnlmp-cargo build.rs → rust_features).
-lockdep = ["ntoskrnl-rust/lockdep"]
-# cswitchdep-design.md: context-switch verifier (-DVIBEOS_CSWITCHDEP=ON).
-cswitchdep = ["ntoskrnl-rust/cswitchdep"]
+# ex-rust carries the pushlock park checks (lockdep_check_park in ExfAcquirePushLock*),
+# and nothing else forwards to it: when the 2026-07-09 crate split moved pushlock out of
+# ntoskrnl-rust, every lockdep kernel lost those checks unnoticed until 2026-12-13.
+# check-tooling's rust:flavor:kernel-rust rows now compile this feature.
+lockdep = ["ntoskrnl-rust/lockdep", "ex-rust/lockdep"]
+# cswitchdep-design.md: context-switch verifier (-DVIBEOS_CSWITCHDEP=ON). Implies
+# lockdep (it reads lockdep's tables), so through this crate's lockdep, not just
+# ntoskrnl-rust's, or ex-rust's half goes missing again.
+cswitchdep = ["lockdep", "ntoskrnl-rust/cswitchdep"]
 # CONFIG_SMP for the Rust kernel body — the umbrella feature the ntkrnlmp-cargo
 # link enables (rust_features(&["smp"])), mirroring the asm's -DCONFIG_SMP.
 # The UP ntoskrnl-cargo link never sets it; default kernel stays UP.

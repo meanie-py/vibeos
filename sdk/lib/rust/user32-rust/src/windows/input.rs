@@ -925,7 +925,7 @@ pub unsafe extern "system" fn GetKeyboardType(nTypeFlag: core::ffi::c_int) -> co
 
 #[no_mangle]
 pub unsafe extern "system" fn GetLastInputInfo(plii: PLASTINPUTINFO) -> i32 {
-    if (*plii).cbSize as usize != core::mem::size_of_val(&*plii) {
+    if (*plii).cbSize as usize != core::mem::size_of::<LASTINPUTINFO>() {
         SetLastError(ERROR_INVALID_PARAMETER);
         return 0;
     }

@@ -22,6 +22,7 @@ pub mod svchost {
     pub mod rpcsrv;
     pub mod netbios;
     pub mod svchost;
+    pub mod security;
 }
 
 // staticlib needs a panic handler + eh personality (no_std cohab); std supplies them under test.

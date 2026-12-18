@@ -130,7 +130,7 @@ pub unsafe extern "system" fn SmpAcquirePrivilege(
     (*(*State).NewPrivileges).Privileges[0].Luid = RtlConvertUlongToLuid(Privilege);
     (*(*State).NewPrivileges).Privileges[0].Attributes = SE_PRIVILEGE_ENABLED;
 
-    Size = core::mem::size_of_val(&(*State).OldBuffer) as ULONG;
+    Size = core::mem::size_of::<[u8; 1024]>() as ULONG;
     Status = NtAdjustPrivilegesToken(
         (*State).TokenHandle,
         0u8,

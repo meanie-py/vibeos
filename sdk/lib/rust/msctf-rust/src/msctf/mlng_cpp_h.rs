@@ -561,7 +561,7 @@ impl MLNGINFO {
     }
     pub unsafe fn SetDesc(&mut self, pszDesc: LPCWSTR) {
         let this_: *mut Self = self;
-        StringCchCopyW((*this_).m_szDesc.as_mut_ptr(), (core::mem::size_of_val(&(*this_).m_szDesc) / core::mem::size_of::<WCHAR>()) as usize, pszDesc);
+        StringCchCopyW((*this_).m_szDesc.as_mut_ptr(), (core::mem::size_of::<[WCHAR; 128]>() / core::mem::size_of::<WCHAR>()) as usize, pszDesc);
     }
 }
 

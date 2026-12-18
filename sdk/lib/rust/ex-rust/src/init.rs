@@ -669,9 +669,9 @@ unsafe fn ExpLoadInitialProcess(
     if (NtInitialUserProcessBufferType != 1) ||
        ((NtInitialUserProcessBufferLength != 0xFFFFFFFF) &&
         ((NtInitialUserProcessBufferLength < 2) ||
-         (NtInitialUserProcessBufferLength > (core::mem::size_of_val(&*(&raw const NtInitialUserProcessBuffer)) - 2) as ULONG)))
+         (NtInitialUserProcessBufferLength > (core::mem::size_of::<[u16; 128]>() - 2) as ULONG)))
     {
-        KeBugCheckEx(ntkrnl_sys::bugcodes::SESSION2_INITIALIZATION_FAILED, 0xC000000D, NtInitialUserProcessBufferType as ULONG_PTR, NtInitialUserProcessBufferLength as ULONG_PTR, core::mem::size_of_val(&*(&raw const NtInitialUserProcessBuffer)));
+        KeBugCheckEx(ntkrnl_sys::bugcodes::SESSION2_INITIALIZATION_FAILED, 0xC000000D, NtInitialUserProcessBufferType as ULONG_PTR, NtInitialUserProcessBufferLength as ULONG_PTR, core::mem::size_of::<[u16; 128]>());
     }
 
     p = (*(&raw mut NtInitialUserProcessBuffer)).as_mut_ptr();
@@ -1067,7 +1067,7 @@ pub unsafe extern "system" fn ExpInitializeExecutive(
     RtlInitEmptyUnicodeString(
         &raw mut NtSystemRoot,
         (*SharedUserData).NtSystemRoot.as_mut_ptr(),
-        (core::mem::size_of_val(&(*SharedUserData).NtSystemRoot)) as USHORT,
+        (core::mem::size_of::<[WCHAR; 260]>()) as USHORT,
     );
 
     Status = RtlAnsiStringToUnicodeString(&raw mut NtSystemRoot, &mut AnsiPath, 0u8);

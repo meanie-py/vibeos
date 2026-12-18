@@ -3971,7 +3971,7 @@ pub static mut misc_state_template_gl: [wined3d_state_entry_template; 54] = [
     ];
 
 #[no_mangle]
-pub static mut none_vertex_pipe: wined3d_vertex_pipe_ops = unsafe {
+pub static mut none_vertex_pipe: wined3d_vertex_pipe_ops =
     wined3d_vertex_pipe_ops {
         vp_apply_draw_state: Some(
             none_pipe_apply_draw_state
@@ -3997,11 +3997,10 @@ pub static mut none_vertex_pipe: wined3d_vertex_pipe_ops = unsafe {
             none_free as unsafe extern "C" fn(*mut wined3d_device, *mut wined3d_context) -> (),
         ),
         vp_states: ::core::ptr::null::<wined3d_state_entry_template>(),
-    }
-};
+    };
 
 #[no_mangle]
-pub static mut none_fragment_pipe: wined3d_fragment_pipe_ops = unsafe {
+pub static mut none_fragment_pipe: wined3d_fragment_pipe_ops =
     wined3d_fragment_pipe_ops {
         fp_apply_draw_state: Some(
             none_pipe_apply_draw_state
@@ -4036,8 +4035,7 @@ pub static mut none_fragment_pipe: wined3d_fragment_pipe_ops = unsafe {
             fp_none_color_fixup_supported as unsafe extern "C" fn(color_fixup_desc) -> BOOL,
         ),
         states: ::core::ptr::null::<wined3d_state_entry_template>(),
-    }
-};
+    };
 
 // WINE_DEFAULT_DEBUG_CHANNEL(d3d): debug-channel setup macro, handled by the crate's DPRINT/WARN/ERR macros.
 

@@ -407,26 +407,26 @@ unsafe fn DiskGetBootPath(IsPxe: BOOLEAN) -> BOOLEAN {
     if IsPxe != 0 {
         RtlStringCbCopyA(
             (*&raw mut FrLdrBootPath).as_mut_ptr(),
-            core::mem::size_of_val(&*&raw const FrLdrBootPath),
+            core::mem::size_of::<[CHAR; MAX_PATH]>(),
             b"net(0)\0".as_ptr() as *const i8,
         );
     } else if FrldrBootDrive == 0x49 {
         RtlStringCbCopyA(
             (*&raw mut FrLdrBootPath).as_mut_ptr(),
-            core::mem::size_of_val(&*&raw const FrLdrBootPath),
+            core::mem::size_of::<[CHAR; MAX_PATH]>(),
             b"ramdisk(0)\0".as_ptr() as *const i8,
         );
     } else if FrldrBootDrive < FIRST_BIOS_DISK {
         RtlStringCbPrintfA(
             (*&raw mut FrLdrBootPath).as_mut_ptr(),
-            core::mem::size_of_val(&*&raw const FrLdrBootPath),
+            core::mem::size_of::<[CHAR; MAX_PATH]>(),
             b"multi(0)disk(0)fdisk(%u)\0".as_ptr() as *const i8,
             FrldrBootDrive as u32,
         );
     } else if FrldrBootPartition == 0xFF {
         RtlStringCbPrintfA(
             (*&raw mut FrLdrBootPath).as_mut_ptr(),
-            core::mem::size_of_val(&*&raw const FrLdrBootPath),
+            core::mem::size_of::<[CHAR; MAX_PATH]>(),
             b"multi(0)disk(0)cdrom(%u)\0".as_ptr() as *const i8,
             (FrldrBootDrive - FIRST_BIOS_DISK) as u32,
         );
@@ -443,7 +443,7 @@ unsafe fn DiskGetBootPath(IsPxe: BOOLEAN) -> BOOLEAN {
 
         RtlStringCbPrintfA(
             (*&raw mut FrLdrBootPath).as_mut_ptr(),
-            core::mem::size_of_val(&*&raw const FrLdrBootPath),
+            core::mem::size_of::<[CHAR; MAX_PATH]>(),
             b"multi(0)disk(0)rdisk(%u)partition(%lu)\0".as_ptr() as *const i8,
             (FrldrBootDrive - FIRST_BIOS_DISK) as u32,
             FrldrBootPartition,

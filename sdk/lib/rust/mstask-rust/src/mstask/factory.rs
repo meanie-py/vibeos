@@ -5,14 +5,13 @@ use core::ffi::c_void;
 // @c2rust file-scope data (compiler-exact tables/statics)
 
 #[no_mangle]
-pub static mut MSTASK_ClassFactory: ClassFactoryImpl = unsafe {
+pub static mut MSTASK_ClassFactory: ClassFactoryImpl =
     ClassFactoryImpl {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const IClassFactory_Vtbl,
         },
         ref_: 0,
-    }
-};
+    };
 
 // WINE_DEFAULT_DEBUG_CHANNEL(mstask): debug-channel macro, no Rust declaration emitted.
 

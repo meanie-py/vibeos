@@ -7,7 +7,7 @@ use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
-static mut wic_classes: [classinfo; 31] = unsafe {
+static mut wic_classes: [classinfo; 31] =
     [
         classinfo {
             classid: &raw const CLSID_WICImagingFactory,
@@ -223,8 +223,7 @@ static mut wic_classes: [classinfo; 31] = unsafe {
             classid: ::core::ptr::null::<CLSID>(),
             constructor: None,
         },
-    ]
-};
+    ];
 
 
 

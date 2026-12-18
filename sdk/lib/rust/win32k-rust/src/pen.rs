@@ -10,6 +10,7 @@ use crate::brushbody::pbrushbody;
 use crate::floatobj::FLOATOBJ_SetLong;
 use ntkrnl_sys::base::STATUS_SUCCESS;
 use ntkrnl_sys::ddk::{ExAllocatePoolWithTag, ExFreePoolWithTag};
+use crate::gdiobj::GDI_HANDLE_GET_TYPE;
 
 // SafeProbeForRead is NTAPI (win32ss/safe_user_io.c) — stdcall on i386.
 extern "system" {
@@ -25,8 +26,6 @@ extern "C" { fn SetLastNtError(Status: NTSTATUS); }
 // is 'ytsG' (tags.h) — pool tags are stored little-endian, so b"Gsty".
 #[inline(always)]
 fn NT_SUCCESS(s: NTSTATUS) -> bool { s >= 0 }
-#[inline(always)]
-fn GDI_HANDLE_GET_TYPE(h: HPEN) -> u32 { ((h as usize) & 0x007f0000) as u32 }
 const GDITAG_PENSTYLE: u32 = u32::from_le_bytes(*b"Gsty");
 
 // PEN_UnlockPen(p)      = GDIOBJ_vUnlockObject((POBJ)p)        (pen.h macro)

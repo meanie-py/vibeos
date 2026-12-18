@@ -34,7 +34,7 @@ static mut maxCheckState: [WORD; 16] = [
     BST_UNCHECKED as WORD,
 ];
 
-static mut btnPaintFunc: [pfPaint; 16] = unsafe {
+static mut btnPaintFunc: [pfPaint; 16] =
     [
         Some(PB_Paint as unsafe extern "C" fn(*const BUTTON_INFO, HDC, UINT) -> ()),
         Some(PB_Paint as unsafe extern "C" fn(*const BUTTON_INFO, HDC, UINT) -> ()),
@@ -52,10 +52,9 @@ static mut btnPaintFunc: [pfPaint; 16] = unsafe {
         Some(PB_Paint as unsafe extern "C" fn(*const BUTTON_INFO, HDC, UINT) -> ()),
         Some(PB_Paint as unsafe extern "C" fn(*const BUTTON_INFO, HDC, UINT) -> ()),
         Some(PB_Paint as unsafe extern "C" fn(*const BUTTON_INFO, HDC, UINT) -> ()),
-    ]
-};
+    ];
 
-static mut btnThemedPaintFunc: [pfThemedPaint; 16] = unsafe {
+static mut btnThemedPaintFunc: [pfThemedPaint; 16] =
     [
         Some(
             PB_ThemedPaint
@@ -172,8 +171,7 @@ static mut btnThemedPaintFunc: [pfThemedPaint; 16] = unsafe {
         None,
         None,
         None,
-    ]
-};
+    ];
 
 pub const BUTTON_NSTATES: i32 = 0x0F;
 

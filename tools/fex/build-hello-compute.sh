@@ -305,6 +305,27 @@ for M in aarch64:arm64 x86_64:amd64; do
         -o "$HARNESS_BUILD/xinject-${M##*:}.exe" "$HARNESS_SRC/XInject.c" -lkernel32 -lntdll
 done
 
+# spawn32/spawn64 rung 16's images: a DOS .COM, an MZ-only DOS exe and a 16-bit Windows NE
+# exe, which CreateProcess must refuse with ERROR_BAD_EXE_FORMAT. Built here and staged beside
+# the guests because the livecd is read-only (file32 skips its own write rung for that reason).
+python3 - "$HARNESS_BUILD" <<'PYEOF'
+import struct, sys
+out = sys.argv[1]
+code = bytes([0xB8, 0x07, 0x4C, 0xCD, 0x21])            # mov ax,4C07h; int 21h
+mz = bytearray(0x20)
+struct.pack_into("<HHHHHHHHH", mz, 0, 0x5A4D, 0x20 + len(code), 1, 0, 2, 0, 0xFFFF, 0, 0x100)
+mz += code                                              # e_magic e_cblp e_cp e_crlc e_cparhdr e_minalloc e_maxalloc e_ss e_sp
+ne = bytearray(0x100)
+ne[:len(mz)] = mz
+struct.pack_into("<HH", ne, 2, 0, 2)                    # e_cblp, e_cp
+struct.pack_into("<H", ne, 0x18, 0x40)                  # e_lfarlc
+struct.pack_into("<I", ne, 0x3C, 0x80)                  # e_lfanew
+ne[0x80:0x82] = b"NE"
+ne[0x80 + 0x36] = 2                                     # ne_exetyp: Windows (STATUS_INVALID_IMAGE_WIN_16)
+for name, data in (("vdmdos.com", code), ("vdmmz.exe", bytes(mz)), ("vdmne16.exe", bytes(ne))):
+    open(f"{out}/{name}", "wb").write(data)
+PYEOF
+
 echo
 echo "Built:"
 ls -la "$HARNESS_BUILD"/fexprobe.exe "$HARNESS_BUILD"/wow64probe.exe "$HARNESS_BUILD"/hello32.exe "$HARNESS_BUILD"/gui32.exe "$HARNESS_BUILD"/win32.exe "$HARNESS_BUILD"/file32.exe "$HARNESS_BUILD"/marshal32.exe "$HARNESS_BUILD"/hello64.exe "$HARNESS_BUILD"/wowx64fex/libwowx64fex.dll 2>/dev/null || true

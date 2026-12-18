@@ -1,3 +1,4 @@
+use ntkrnl_sys::token::{with_token, BelowDispatch};
 use ntkrnl_sys::base::*;
 use ntkrnl_sys::constants::*;
 use ntkrnl_sys::macros::*;
@@ -78,19 +79,16 @@ pub unsafe extern "system" fn ObpInsertEntryDirectory(
 pub unsafe extern "system" fn ObpGetShadowDirectory(
     Directory: POBJECT_DIRECTORY,
 ) -> POBJECT_DIRECTORY {
-    let DeviceMap: PDEVICE_MAP;
-    let mut GlobalDosDirectory: POBJECT_DIRECTORY = core::ptr::null_mut();
-
-    KeAcquireGuardedMutex(core::ptr::addr_of_mut!(ObpDeviceMapLock) as PKGUARDED_MUTEX);
-
-    DeviceMap = (*Directory).DeviceMap;
-    if !DeviceMap.is_null() {
-        GlobalDosDirectory = (*DeviceMap).GlobalDosDevicesDirectory;
-    }
-
-    KeReleaseGuardedMutex(core::ptr::addr_of_mut!(ObpDeviceMapLock) as PKGUARDED_MUTEX);
-
-    GlobalDosDirectory
+    with_token::<BelowDispatch, _>(|mut token| {
+        token.with_guarded_mutex(&raw mut ObpDeviceMapLock as PKGUARDED_MUTEX, || {
+            let map = (*Directory).DeviceMap;
+            if map.is_null() {
+                core::ptr::null_mut()
+            } else {
+                (*map).GlobalDosDevicesDirectory
+            }
+        })
+    })
 }
 
 #[no_mangle]

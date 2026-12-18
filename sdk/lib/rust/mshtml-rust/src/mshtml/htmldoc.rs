@@ -163,7 +163,7 @@ static mut respectvisibilityindesignW: [WCHAR; 26] = [
     0 as ::core::ffi::c_int as WCHAR,
 ];
 
-static mut command_names: [C2RustUnnamed_19; 10] = unsafe {
+static mut command_names: [C2RustUnnamed_19; 10] =
     [
         C2RustUnnamed_19 {
             name: &raw const copyW as *const WCHAR,
@@ -205,10 +205,9 @@ static mut command_names: [C2RustUnnamed_19; 10] = unsafe {
             name: &raw const respectvisibilityindesignW as *const WCHAR,
             id: 2405 as OLECMDID,
         },
-    ]
-};
+    ];
 
-static mut HTMLDocumentEvents_data: cp_static_data_t = unsafe {
+static mut HTMLDocumentEvents_data: cp_static_data_t =
     _cp_static_data_t {
         tid: HTMLDocumentEvents_tid,
         on_advise: Some(
@@ -218,10 +217,9 @@ static mut HTMLDocumentEvents_data: cp_static_data_t = unsafe {
         pass_event_arg: 0,
         id_cnt: 0,
         ids: ::core::ptr::null::<DISPID>() as *mut DISPID,
-    }
-};
+    };
 
-static mut HTMLDocument_cpc: [cpc_entry_t; 5] = unsafe {
+static mut HTMLDocument_cpc: [cpc_entry_t; 5] =
     [
         cpc_entry_t {
             riid: &raw const IID_IDispatch,
@@ -243,10 +241,9 @@ static mut HTMLDocument_cpc: [cpc_entry_t; 5] = unsafe {
             riid: ::core::ptr::null::<IID>(),
             desc: ::core::ptr::null::<cp_static_data_t>() as *mut cp_static_data_t,
         },
-    ]
-};
+    ];
 
-static mut HTMLDocumentNode_dispex_vtbl: dispex_static_data_vtbl_t = unsafe {
+static mut HTMLDocumentNode_dispex_vtbl: dispex_static_data_vtbl_t =
     dispex_static_data_vtbl_t {
         value: None,
         get_dispid: None,
@@ -269,8 +266,7 @@ static mut HTMLDocumentNode_dispex_vtbl: dispex_static_data_vtbl_t = unsafe {
             HTMLDocumentNode_bind_event
                 as unsafe extern "C" fn(*mut DispatchEx, ::core::ffi::c_int) -> (),
         ),
-    }
-};
+    };
 
 static mut HTMLDocumentNode_iface_tids: [tid_t; 7] = [
     IHTMLDOMNode_tid,
@@ -282,14 +278,13 @@ static mut HTMLDocumentNode_iface_tids: [tid_t; 7] = [
     NULL_tid,
 ];
 
-static mut HTMLDocumentNode_dispex: dispex_static_data_t = unsafe {
+static mut HTMLDocumentNode_dispex: dispex_static_data_t =
     dispex_static_data_t {
         vtbl: &raw const HTMLDocumentNode_dispex_vtbl,
         disp_tid: DispHTMLDocument_tid,
         data: ::core::ptr::null::<dispex_data_t>() as *mut dispex_data_t,
         iface_tids: &raw const HTMLDocumentNode_iface_tids as *const tid_t,
-    }
-};
+    };
 
 static mut HTMLDocumentObj_iface_tids: [tid_t; 5] = [
     IHTMLDocument2_tid,
@@ -299,14 +294,13 @@ static mut HTMLDocumentObj_iface_tids: [tid_t; 5] = [
     NULL_tid,
 ];
 
-static mut HTMLDocumentObj_dispex: dispex_static_data_t = unsafe {
+static mut HTMLDocumentObj_dispex: dispex_static_data_t =
     dispex_static_data_t {
         vtbl: ::core::ptr::null::<dispex_static_data_vtbl_t>(),
         disp_tid: DispHTMLDocument_tid,
         data: ::core::ptr::null::<dispex_data_t>() as *mut dispex_data_t,
         iface_tids: &raw const HTMLDocumentObj_iface_tids as *const tid_t,
-    }
-};
+    };
 
 #[repr(C)]
 #[derive(Copy, Clone)]

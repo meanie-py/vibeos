@@ -21,13 +21,12 @@ pub static mut MSIde_PortDeviceInfo_GUID: GUID = _GUID {
     ],
 };
 
-static mut AtapWmiGuidList: [WMIGUIDREGINFO; 1] = unsafe {
+static mut AtapWmiGuidList: [WMIGUIDREGINFO; 1] =
     [_WMIGUIDREGINFO {
         Guid: &raw const MSIde_PortDeviceInfo_GUID,
         InstanceCount: 1 as ULONG,
         Flags: 0 as ULONG,
-    }]
-};
+    }];
 unsafe extern "system" fn AtaQueryWmiRegInfo(mut DeviceObject: PDEVICE_OBJECT, mut RegFlags: PULONG, mut InstanceName: PUNICODE_STRING, mut RegistryPath: *mut PUNICODE_STRING, mut MofResourceName: PUNICODE_STRING, mut Pdo: *mut PDEVICE_OBJECT) -> NTSTATUS {
     let mut DevExt: PATAPORT_DEVICE_EXTENSION =
         (*DeviceObject).DeviceExtension as PATAPORT_DEVICE_EXTENSION;

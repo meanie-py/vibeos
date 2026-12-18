@@ -816,14 +816,16 @@ macro_rules! IsRecognizedPartition {
 /// `ntdef.h` / `obtypes.h` — `InitializeObjectAttributes(p, n, a, r, s)`, a BLOCK macro that
 /// fills an `OBJECT_ATTRIBUTES` field by field. It stays a macro: it writes through the
 /// destination pointer, so a function would need a `&mut` and change every call site. Hand
-/// ported into kernel32 and ntmarta before this. `Length` is `size_of_val` of the pointee, so
+/// ported into kernel32 and ntmarta before this. `Length` uses the inferred pointee type, so
 /// the body never names `OBJECT_ATTRIBUTES` (see the hygiene note at the top); `p` is
 /// evaluated once, where C evaluates it six times — the same for every side-effect-free `p`.
 #[macro_export]
 macro_rules! InitializeObjectAttributes {
     ($p:expr, $n:expr, $a:expr, $r:expr, $s:expr $(,)?) => {{
         let p = $p;
-        (*p).Length = core::mem::size_of_val(&*p) as _;
+        // The destination may still be uninitialized. Infer T without borrowing it.
+        fn object_size<T>(_: *const T) -> usize { core::mem::size_of::<T>() }
+        (*p).Length = object_size(p) as _;
         (*p).RootDirectory = $r;
         (*p).Attributes = $a as _;
         (*p).ObjectName = $n;
@@ -2342,6 +2344,25 @@ mod tests {
         assert_eq!(o.Attributes, 0x40);
         assert_eq!(o.RootDirectory, &mut root as *mut u8);
         assert!(o.SecurityQualityOfService.is_null());
+
+        // The macro is also the first initialization of a stack object.
+        let mut fresh = core::mem::MaybeUninit::<Oa>::uninit();
+        let initialized = unsafe {
+            InitializeObjectAttributes!(
+                fresh.as_mut_ptr(),
+                core::ptr::null_mut(),
+                0x80,
+                &mut root,
+                core::ptr::null_mut()
+            );
+            fresh.assume_init()
+        };
+        assert_eq!(initialized.Length as usize, core::mem::size_of::<Oa>());
+        assert_eq!(initialized.Attributes, 0x80);
+        assert_eq!(initialized.RootDirectory, &mut root as *mut u8);
+        assert!(initialized.ObjectName.is_null());
+        assert!(initialized.SecurityDescriptor.is_null());
+        assert!(initialized.SecurityQualityOfService.is_null());
     }
 
     #[test]

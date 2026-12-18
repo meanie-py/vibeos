@@ -82,7 +82,7 @@ static mut wined3d_cs_debug: CRITICAL_SECTION_DEBUG = unsafe { _RTL_CRITICAL_SEC
         __bindgen_anon_1: _RTL_CRITICAL_SECTION_DEBUG__bindgen_ty_1 { Spare: [0; 1] },
     }};
 
-static mut wined3d_cs: CRITICAL_SECTION = unsafe {
+static mut wined3d_cs: CRITICAL_SECTION =
     _RTL_CRITICAL_SECTION {
         DebugInfo: &raw const wined3d_cs_debug as PRTL_CRITICAL_SECTION_DEBUG,
         LockCount: -(1 as LONG),
@@ -90,8 +90,7 @@ static mut wined3d_cs: CRITICAL_SECTION = unsafe {
         OwningThread: ::core::ptr::null::<::core::ffi::c_void>() as *mut ::core::ffi::c_void,
         LockSemaphore: ::core::ptr::null::<::core::ffi::c_void>() as *mut ::core::ffi::c_void,
         SpinCount: 0 as ULONG_PTR,
-    }
-};
+    };
 
 static mut wined3d_wndproc_cs_debug: CRITICAL_SECTION_DEBUG = unsafe { _RTL_CRITICAL_SECTION_DEBUG {
         Type: 0 as WORD,
@@ -106,7 +105,7 @@ static mut wined3d_wndproc_cs_debug: CRITICAL_SECTION_DEBUG = unsafe { _RTL_CRIT
         __bindgen_anon_1: _RTL_CRITICAL_SECTION_DEBUG__bindgen_ty_1 { Spare: [0; 1] },
     }};
 
-static mut wined3d_wndproc_cs: CRITICAL_SECTION = unsafe {
+static mut wined3d_wndproc_cs: CRITICAL_SECTION =
     _RTL_CRITICAL_SECTION {
         DebugInfo: &raw const wined3d_wndproc_cs_debug as PRTL_CRITICAL_SECTION_DEBUG,
         LockCount: -(1 as LONG),
@@ -114,11 +113,10 @@ static mut wined3d_wndproc_cs: CRITICAL_SECTION = unsafe {
         OwningThread: ::core::ptr::null::<::core::ffi::c_void>() as *mut ::core::ffi::c_void,
         LockSemaphore: ::core::ptr::null::<::core::ffi::c_void>() as *mut ::core::ffi::c_void,
         SpinCount: 0 as ULONG_PTR,
-    }
-};
+    };
 
 #[no_mangle]
-pub static mut wined3d_command_cs: CRITICAL_SECTION = unsafe {
+pub static mut wined3d_command_cs: CRITICAL_SECTION =
     _RTL_CRITICAL_SECTION {
         DebugInfo: &raw const wined3d_command_cs_debug as PRTL_CRITICAL_SECTION_DEBUG,
         LockCount: -(1 as LONG),
@@ -126,8 +124,7 @@ pub static mut wined3d_command_cs: CRITICAL_SECTION = unsafe {
         OwningThread: ::core::ptr::null::<::core::ffi::c_void>() as *mut ::core::ffi::c_void,
         LockSemaphore: ::core::ptr::null::<::core::ffi::c_void>() as *mut ::core::ffi::c_void,
         SpinCount: 0 as ULONG_PTR,
-    }
-};
+    };
 
 static mut wined3d_command_cs_debug: CRITICAL_SECTION_DEBUG = unsafe { _RTL_CRITICAL_SECTION_DEBUG {
         Type: 0 as WORD,

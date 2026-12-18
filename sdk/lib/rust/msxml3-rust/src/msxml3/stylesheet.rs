@@ -8,25 +8,23 @@ use core::ffi::c_void;
 // @c2rust file-scope data (compiler-exact tables/statics)
 static mut xsltemplate_iface_tids: [tid_t; 2] = [IXSLTemplate_tid, NULL_tid];
 
-static mut xsltemplate_dispex: dispex_static_data_t = unsafe {
+static mut xsltemplate_dispex: dispex_static_data_t =
     dispex_static_data_t {
         vtbl: ::core::ptr::null::<dispex_static_data_vtbl_t>(),
         disp_tid: IXSLTemplate_tid,
         data: ::core::ptr::null::<dispex_data_t>() as *mut dispex_data_t,
         iface_tids: &raw const xsltemplate_iface_tids as *const tid_t,
-    }
-};
+    };
 
 static mut xslprocessor_iface_tids: [tid_t; 2] = [IXSLProcessor_tid, NULL_tid];
 
-static mut xslprocessor_dispex: dispex_static_data_t = unsafe {
+static mut xslprocessor_dispex: dispex_static_data_t =
     dispex_static_data_t {
         vtbl: ::core::ptr::null::<dispex_static_data_vtbl_t>(),
         disp_tid: IXSLProcessor_tid,
         data: ::core::ptr::null::<dispex_data_t>() as *mut dispex_data_t,
         iface_tids: &raw const xslprocessor_iface_tids as *const tid_t,
-    }
-};
+    };
 
 #[allow(non_camel_case_types)]
 #[repr(C)]

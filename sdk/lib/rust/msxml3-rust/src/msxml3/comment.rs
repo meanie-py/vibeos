@@ -13,14 +13,13 @@ static mut domcomment_se_tids: [tid_t; 3] = [IXMLDOMNode_tid, IXMLDOMComment_tid
 
 static mut domcomment_iface_tids: [tid_t; 2] = [IXMLDOMComment_tid, NULL_tid];
 
-static mut domcomment_dispex: dispex_static_data_t = unsafe {
+static mut domcomment_dispex: dispex_static_data_t =
     dispex_static_data_t {
         vtbl: ::core::ptr::null::<dispex_static_data_vtbl_t>(),
         disp_tid: IXMLDOMComment_tid,
         data: ::core::ptr::null::<dispex_data_t>() as *mut dispex_data_t,
         iface_tids: &raw const domcomment_iface_tids as *const tid_t,
-    }
-};
+    };
 
 // WINE_DEFAULT_DEBUG_CHANNEL(msxml): debug-channel macro, expanded by the crate's debug machinery.
 

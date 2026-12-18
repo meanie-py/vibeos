@@ -437,7 +437,7 @@ unsafe extern "system" fn d3dx9_skin_info_GetDeclaration(
     memcpy(
         declaration as *mut ::core::ffi::c_void,
         &raw mut (*skin).vertex_declaration as *mut D3DVERTEXELEMENT9 as *const ::core::ffi::c_void,
-        (count as usize).wrapping_mul(core::mem::size_of_val(&*declaration.add(0))),
+        (count as usize).wrapping_mul(core::mem::size_of::<D3DVERTEXELEMENT9>()),
     );
     return D3D_OK as HRESULT;
 }

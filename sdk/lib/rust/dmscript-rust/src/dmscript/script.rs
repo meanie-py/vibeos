@@ -366,7 +366,7 @@ unsafe extern "system" fn IPersistStreamImpl_Load(iface: *mut IPersistStream, pS
                                 read_field(
                                     pStm,
                                     core::ptr::addr_of_mut!((*This).dmobj.desc.guidObject) as *mut c_void,
-                                    core::mem::size_of_val(&(*This).dmobj.desc.guidObject),
+                                    core::mem::size_of::<_GUID>(),
                                     Chunk.dwSize,
                                 );
                             }
@@ -376,7 +376,7 @@ unsafe extern "system" fn IPersistStreamImpl_Load(iface: *mut IPersistStream, pS
                                 read_field(
                                     pStm,
                                     core::ptr::addr_of_mut!((*This).dmobj.desc.vVersion) as *mut c_void,
-                                    core::mem::size_of_val(&(*This).dmobj.desc.vVersion),
+                                    core::mem::size_of::<_DMUS_VERSION>(),
                                     Chunk.dwSize,
                                 );
                             }
@@ -386,7 +386,7 @@ unsafe extern "system" fn IPersistStreamImpl_Load(iface: *mut IPersistStream, pS
                                 read_field(
                                     pStm,
                                     core::ptr::addr_of_mut!((*This).dmobj.desc.wszCategory) as *mut c_void,
-                                    core::mem::size_of_val(&(*This).dmobj.desc.wszCategory),
+                                    core::mem::size_of::<[u16; 64]>(),
                                     Chunk.dwSize,
                                 );
                             }
@@ -482,7 +482,7 @@ unsafe extern "system" fn IPersistStreamImpl_Load(iface: *mut IPersistStream, pS
                                                     read_field(
                                                         pStm,
                                                         core::ptr::addr_of_mut!((*This).dmobj.desc.wszName) as *mut c_void,
-                                                        core::mem::size_of_val(&(*This).dmobj.desc.wszName),
+                                                        core::mem::size_of::<[u16; 64]>(),
                                                         Chunk.dwSize,
                                                     );
                                                 }

@@ -3,6 +3,7 @@
 
 use core::ptr::{addr_of, addr_of_mut, null_mut};
 
+use ntkrnl_sys::token::{AtMostDispatch, RunToken};
 use ntkrnl_sys::base::{NT_SUCCESS, InitializeListHead, InsertHeadList, InsertTailList, RemoveEntryList, RemoveHeadList, RemoveTailList, IsListEmpty};
 use ntkrnl_sys::ddk::*;
 use ntkrnl_sys::driver_ddk::IoCompleteRequest;
@@ -23,7 +24,8 @@ use crate::statesup::NpSetClosingPipeState;
 // npfs.h: NPFS_BUGCHECK_CLEANUP — used by the (here unused) NpBugCheck macro.
 const NPFS_BUGCHECK_FILE_ID: ULONG = NPFS_BUGCHECK_CLEANUP;
 
-pub unsafe extern "system" fn NpCommonCleanup(
+pub(crate) unsafe fn NpCommonCleanup(
+    token: &mut RunToken<'_, AtMostDispatch>,
     DeviceObject: PDEVICE_OBJECT,
     Irp: PIRP,
 ) -> NTSTATUS {
@@ -51,7 +53,7 @@ pub unsafe extern "system" fn NpCommonCleanup(
             (*(*Ccb).Fcb).ServerOpenCount -= 1;
         }
 
-        NpSetClosingPipeState(Ccb, Irp, NamedPipeEnd, addr_of_mut!(DeferredList));
+        NpSetClosingPipeState(token, Ccb, Irp, NamedPipeEnd, addr_of_mut!(DeferredList));
     }
 
     NpReleaseVcb();
@@ -69,7 +71,9 @@ pub unsafe extern "system" fn NpFsdCleanup(
 
     FsRtlEnterFileSystem();
 
-    Status = NpCommonCleanup(DeviceObject, Irp);
+    Status = ntkrnl_sys::token::with_token::<AtMostDispatch, _>(|mut token| {
+        NpCommonCleanup(&mut token, DeviceObject, Irp)
+    });
 
     FsRtlExitFileSystem();
 

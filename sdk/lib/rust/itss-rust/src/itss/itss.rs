@@ -74,7 +74,7 @@ pub static mut CLSID_ITSProtocol: GUID = _GUID {
 #[no_mangle]
 pub static mut dll_count: LONG = 0 as LONG;
 
-static mut ITStorage_factory: IClassFactoryImpl = unsafe {
+static mut ITStorage_factory: IClassFactoryImpl =
     IClassFactoryImpl {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const ITSSCF_Vtbl,
@@ -82,10 +82,9 @@ static mut ITStorage_factory: IClassFactoryImpl = unsafe {
         pfnCreateInstance: Some(
             ITSS_create as unsafe extern "C" fn(*mut IUnknown, *mut LPVOID) -> HRESULT,
         ),
-    }
-};
+    };
 
-static mut MSITStore_factory: IClassFactoryImpl = unsafe {
+static mut MSITStore_factory: IClassFactoryImpl =
     IClassFactoryImpl {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const ITSSCF_Vtbl,
@@ -94,10 +93,9 @@ static mut MSITStore_factory: IClassFactoryImpl = unsafe {
             ITS_IParseDisplayName_create
                 as unsafe extern "C" fn(*mut IUnknown, *mut LPVOID) -> HRESULT,
         ),
-    }
-};
+    };
 
-static mut ITSProtocol_factory: IClassFactoryImpl = unsafe {
+static mut ITSProtocol_factory: IClassFactoryImpl =
     IClassFactoryImpl {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const ITSSCF_Vtbl,
@@ -105,8 +103,7 @@ static mut ITSProtocol_factory: IClassFactoryImpl = unsafe {
         pfnCreateInstance: Some(
             ITSProtocol_create as unsafe extern "C" fn(*mut IUnknown, *mut LPVOID) -> HRESULT,
         ),
-    }
-};
+    };
 
 // WINE_DEFAULT_DEBUG_CHANNEL(itss): debug channel declaration (macro, no Rust equivalent emitted here)
 

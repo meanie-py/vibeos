@@ -187,7 +187,7 @@ static mut process_features_cs_dbg: CRITICAL_SECTION_DEBUG = unsafe { _RTL_CRITI
         __bindgen_anon_1: _RTL_CRITICAL_SECTION_DEBUG__bindgen_ty_1 { Spare: [0; 1] },
     }};
 
-static mut process_features_cs: CRITICAL_SECTION = unsafe {
+static mut process_features_cs: CRITICAL_SECTION =
     _RTL_CRITICAL_SECTION {
         DebugInfo: &raw const process_features_cs_dbg as PRTL_CRITICAL_SECTION_DEBUG,
         LockCount: -(1 as ::core::ffi::c_int) as LONG,
@@ -195,10 +195,9 @@ static mut process_features_cs: CRITICAL_SECTION = unsafe {
         OwningThread: ::core::ptr::null::<::core::ffi::c_void>() as *mut ::core::ffi::c_void,
         LockSemaphore: ::core::ptr::null::<::core::ffi::c_void>() as *mut ::core::ffi::c_void,
         SpinCount: 0 as ULONG_PTR,
-    }
-};
+    };
 
-static mut process_feature_controls: [feature_control; 28] = unsafe {
+static mut process_feature_controls: [feature_control; 28] =
     [
         feature_control {
             feature_name: RUSTCONV_C2R_WSTR_C5DC71F107CB.as_ptr() as LPCWSTR,
@@ -340,8 +339,7 @@ static mut process_feature_controls: [feature_control; 28] = unsafe {
             enabled: (FALSE as i32),
             check_registry: (TRUE as i32),
         },
-    ]
-};
+    ];
 
 // WINE_DEFAULT_DEBUG_CHANNEL(urlmon): debug-channel macro, no Rust declaration emitted.
 

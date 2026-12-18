@@ -61,7 +61,7 @@ use core::ffi::c_void;
 /// MF_SOURCE_READER_D3D_MANAGER and keeps its own name, as `#g` stringizes it unexpanded.
 #[no_mangle]
 pub unsafe extern "C" fn debugstr_attr(guid: *const GUID) -> *const ::core::ffi::c_char {
-    static mut guid_defs: [guid_def; 390] = unsafe {
+    static mut guid_defs: [guid_def; 390] =
         [
             guid_def { guid: &raw const MF_READWRITE_MMCSS_CLASS, name: b"MF_READWRITE_MMCSS_CLASS\0" as *const u8 as *const ::core::ffi::c_char },
             guid_def { guid: &raw const MF_TOPONODE_MARKIN_HERE, name: b"MF_TOPONODE_MARKIN_HERE\0" as *const u8 as *const ::core::ffi::c_char },
@@ -453,8 +453,7 @@ pub unsafe extern "C" fn debugstr_attr(guid: *const GUID) -> *const ::core::ffi:
             guid_def { guid: &raw const MF_AUDIO_RENDERER_ATTRIBUTE_ENDPOINT_ROLE, name: b"MF_AUDIO_RENDERER_ATTRIBUTE_ENDPOINT_ROLE\0" as *const u8 as *const ::core::ffi::c_char },
             guid_def { guid: &raw const MF_MT_VIDEO_3D_LEFT_IS_BASE, name: b"MF_MT_VIDEO_3D_LEFT_IS_BASE\0" as *const u8 as *const ::core::ffi::c_char },
             guid_def { guid: &raw const MF_TOPONODE_WORKQUEUE_MMCSS_TASKID, name: b"MF_TOPONODE_WORKQUEUE_MMCSS_TASKID\0" as *const u8 as *const ::core::ffi::c_char },
-        ]
-    };
+        ];
     let mut ret: *mut guid_def = ::core::ptr::null_mut::<guid_def>();
     if !guid.is_null() {
         ret = bsearch(
@@ -829,19 +828,17 @@ static mut local_handlers_section: CRITICAL_SECTION = _RTL_CRITICAL_SECTION {
     SpinCount: 0 as ULONG_PTR,
 };
 
-static mut local_scheme_handlers: list = unsafe {
+static mut local_scheme_handlers: list =
     list {
         next: &raw const local_scheme_handlers as *mut list,
         prev: &raw const local_scheme_handlers as *mut list,
-    }
-};
+    };
 
-static mut local_bytestream_handlers: list = unsafe {
+static mut local_bytestream_handlers: list =
     list {
         next: &raw const local_bytestream_handlers as *mut list,
         prev: &raw const local_bytestream_handlers as *mut list,
-    }
-};
+    };
 
 static mut local_mfts_section: CRITICAL_SECTION = _RTL_CRITICAL_SECTION {
     DebugInfo: ::core::ptr::null::<_RTL_CRITICAL_SECTION_DEBUG>()
@@ -853,12 +850,11 @@ static mut local_mfts_section: CRITICAL_SECTION = _RTL_CRITICAL_SECTION {
     SpinCount: 0 as ULONG_PTR,
 };
 
-static mut local_mfts: list = unsafe {
+static mut local_mfts: list =
     list {
         next: &raw const local_mfts as *mut list,
         prev: &raw const local_mfts as *mut list,
-    }
-};
+    };
 
 static mut transform_keyW: [WCHAR; 27] = unsafe {
     ::core::mem::transmute::<[u8; 54], [WCHAR; 27]>(
@@ -1134,18 +1130,16 @@ static mut guid_conv_table: [BYTE; 256] = [
     0,
 ];
 
-static mut plugin_control: IMFPluginControl = unsafe {
+static mut plugin_control: IMFPluginControl =
     IMFPluginControl {
         lpVtbl: &raw const MFPluginControlVtbl,
-    }
-};
+    };
 
-static mut async_create_file_results: list = unsafe {
+static mut async_create_file_results: list =
     list {
         next: &raw const async_create_file_results as *mut list,
         prev: &raw const async_create_file_results as *mut list,
-    }
-};
+    };
 
 static mut async_create_file_cs: CRITICAL_SECTION = _RTL_CRITICAL_SECTION {
     DebugInfo: ::core::ptr::null::<_RTL_CRITICAL_SECTION_DEBUG>()
@@ -3891,7 +3885,7 @@ unsafe extern "C" fn debug_compare_guid(a: *const core::ffi::c_void, b: *const c
 }
 #[no_mangle]
 pub unsafe extern "C" fn debugstr_mf_guid(mut guid: *const GUID) -> *const ::core::ffi::c_char {
-    static mut guid_defs: [guid_def; 127] = unsafe {
+    static mut guid_defs: [guid_def; 127] =
         [
             guid_def { guid: &raw const MFAudioFormat_ADTS, name: b"MFAudioFormat_ADTS\0" as *const u8 as *const ::core::ffi::c_char },
             guid_def { guid: &raw const MFAudioFormat_PCM, name: b"MFAudioFormat_PCM\0" as *const u8 as *const ::core::ffi::c_char },
@@ -4020,8 +4014,7 @@ pub unsafe extern "C" fn debugstr_mf_guid(mut guid: *const GUID) -> *const ::cor
             guid_def { guid: &raw const MFVideoFormat_H264_ES, name: b"MFVideoFormat_H264_ES\0" as *const u8 as *const ::core::ffi::c_char },
             guid_def { guid: &raw const MFMediaType_Perception, name: b"MFMediaType_Perception\0" as *const u8 as *const ::core::ffi::c_char },
             guid_def { guid: &raw const MFT_CATEGORY_VIDEO_PROCESSOR, name: b"MFT_CATEGORY_VIDEO_PROCESSOR\0" as *const u8 as *const ::core::ffi::c_char },
-        ]
-    };
+        ];
     let mut ret: *mut guid_def = ::core::ptr::null_mut::<guid_def>();
     if !guid.is_null() {
         ret = bsearch(
@@ -12212,7 +12205,7 @@ unsafe extern "system" fn property_store_SetValue(iface: *mut IPropertyStore, ke
         core::ptr::addr_of_mut!((*store).values) as *mut *mut core::ffi::c_void,
         core::ptr::addr_of_mut!((*store).capacity),
         (*store).count.wrapping_add(1 as usize),
-        core::mem::size_of_val(&*(*store).values) as usize,
+        core::mem::size_of::<property_store_value>() as usize,
     ) == 0
     {
         LeaveCriticalSection(core::ptr::addr_of_mut!((*store).cs));

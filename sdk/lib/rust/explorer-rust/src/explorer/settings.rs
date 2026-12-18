@@ -48,7 +48,7 @@ pub unsafe extern "C" fn TaskbarSettings_Save(this: *mut TaskbarSettings) -> i32
         w!("EnableAutotray").as_ptr(),
         REG_DWORD,
         core::ptr::addr_of_mut!((*this).bHideInactiveIcons) as *const core::ffi::c_void,
-        core::mem::size_of_val(&(*this).bHideInactiveIcons) as u32,
+        core::mem::size_of::<BOOL>() as u32,
     );
     SHSetValueW(
         hkExplorer,
@@ -56,7 +56,7 @@ pub unsafe extern "C" fn TaskbarSettings_Save(this: *mut TaskbarSettings) -> i32
         w!("PreferDateOverWeekday").as_ptr(),
         REG_DWORD,
         core::ptr::addr_of_mut!((*this).bPreferDate) as *const core::ffi::c_void,
-        core::mem::size_of_val(&(*this).bPreferDate) as u32,
+        core::mem::size_of::<BOOL>() as u32,
     );
     SHSetValueW(
         hkExplorer,
@@ -64,7 +64,7 @@ pub unsafe extern "C" fn TaskbarSettings_Save(this: *mut TaskbarSettings) -> i32
         w!("ShowSeconds").as_ptr(),
         REG_DWORD,
         core::ptr::addr_of_mut!((*this).bShowSeconds) as *const core::ffi::c_void,
-        core::mem::size_of_val(&(*this).bShowSeconds) as u32,
+        core::mem::size_of::<BOOL>() as u32,
     );
     SHSetValueW(
         hkExplorer,
@@ -72,7 +72,7 @@ pub unsafe extern "C" fn TaskbarSettings_Save(this: *mut TaskbarSettings) -> i32
         w!("TaskbarGlomming").as_ptr(),
         REG_DWORD,
         core::ptr::addr_of_mut!((*this).bGroupButtons) as *const core::ffi::c_void,
-        core::mem::size_of_val(&(*this).bGroupButtons) as u32,
+        core::mem::size_of::<BOOL>() as u32,
     );
     let mut bAllowSizeMove = if (*this).bLock != 0 { 0 } else { 1 };
     SHSetValueW(
@@ -90,7 +90,7 @@ pub unsafe extern "C" fn TaskbarSettings_Save(this: *mut TaskbarSettings) -> i32
         w!("TaskbarSmallIcons").as_ptr(),
         REG_DWORD,
         core::ptr::addr_of_mut!((*this).bSmallIcons) as *const core::ffi::c_void,
-        core::mem::size_of_val(&(*this).bSmallIcons) as u32,
+        core::mem::size_of::<BOOL>() as u32,
     );
     SHSetValueW(
         hkExplorer,
@@ -98,7 +98,7 @@ pub unsafe extern "C" fn TaskbarSettings_Save(this: *mut TaskbarSettings) -> i32
         w!("TaskbarSd").as_ptr(),
         REG_DWORD,
         core::ptr::addr_of_mut!((*this).bShowDesktopButton) as *const core::ffi::c_void,
-        core::mem::size_of_val(&(*this).bShowDesktopButton) as u32,
+        core::mem::size_of::<BOOL>() as u32,
     );
     SHSetValueW(
         hkExplorer,
@@ -106,7 +106,7 @@ pub unsafe extern "C" fn TaskbarSettings_Save(this: *mut TaskbarSettings) -> i32
         w!("Settings").as_ptr(),
         REG_BINARY,
         core::ptr::addr_of_mut!((*this).sr) as *const core::ffi::c_void,
-        core::mem::size_of_val(&(*this).sr) as u32,
+        core::mem::size_of::<explorer_sys::types::TW_STRUCKRECTS2>() as u32,
     );
     1
 }

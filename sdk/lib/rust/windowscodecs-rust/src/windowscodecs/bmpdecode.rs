@@ -3,7 +3,7 @@ use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
-static mut bitfields_formats: [bitfields_format; 7] = unsafe {
+static mut bitfields_formats: [bitfields_format; 7] =
     [
         bitfields_format {
             bitcount: 16 as WORD,
@@ -80,8 +80,7 @@ static mut bitfields_formats: [bitfields_format; 7] = unsafe {
             pixelformat: ::core::ptr::null::<WICPixelFormatGUID>(),
             read_data_func: None,
         },
-    ]
-};
+    ];
 
 // WINE_DEFAULT_DEBUG_CHANNEL(wincodecs): debug-channel macro, expanded by the crate's macros.
 // COBJMACROS: flag-only define, no Rust equivalent.

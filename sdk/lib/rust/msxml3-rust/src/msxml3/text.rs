@@ -25,14 +25,13 @@ use core::ffi::c_void;
 
 static mut domtext_iface_tids: [tid_t; 2] = [IXMLDOMText_tid, NULL_tid];
 
-static mut domtext_dispex: dispex_static_data_t = unsafe {
+static mut domtext_dispex: dispex_static_data_t =
     dispex_static_data_t {
         vtbl: ::core::ptr::null::<dispex_static_data_vtbl_t>(),
         disp_tid: IXMLDOMText_tid,
         data: ::core::ptr::null::<dispex_data_t>() as *mut dispex_data_t,
         iface_tids: &raw const domtext_iface_tids as *const tid_t,
-    }
-};
+    };
 
 // WINE_DEFAULT_DEBUG_CHANNEL(msxml): debug-channel registration, handled by the DPRINT macros.
 

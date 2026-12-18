@@ -98,7 +98,7 @@ pub union C2RustUnnamed_6 {
     pub c2rust_unnamed: C2RustUnnamed_7,
 }
 
-static mut categories: [category; 6] = unsafe {
+static mut categories: [category; 6] =
     [
         category {
             type_: WICDecoder,
@@ -145,10 +145,9 @@ static mut categories: [category; 6] = unsafe {
             catid: ::core::ptr::null::<GUID>(),
             constructor: None,
         },
-    ]
-};
+    ];
 
-static mut component_info_cache: rb_tree = unsafe {
+static mut component_info_cache: rb_tree =
     rb_tree {
         compare: Some(
             ComponentInfo_Compare
@@ -158,8 +157,7 @@ static mut component_info_cache: rb_tree = unsafe {
                 ) -> ::core::ffi::c_int,
         ),
         root: ::core::ptr::null::<rb_entry>() as *mut rb_entry,
-    }
-};
+    };
 
 static mut component_info_cache_cs_dbg: CRITICAL_SECTION_DEBUG = unsafe { _RTL_CRITICAL_SECTION_DEBUG {
         Type: 0 as WORD,
@@ -174,7 +172,7 @@ static mut component_info_cache_cs_dbg: CRITICAL_SECTION_DEBUG = unsafe { _RTL_C
         __bindgen_anon_1: _RTL_CRITICAL_SECTION_DEBUG__bindgen_ty_1 { Spare: [0; 1] },
     }};
 
-static mut component_info_cache_cs: CRITICAL_SECTION = unsafe {
+static mut component_info_cache_cs: CRITICAL_SECTION =
     _RTL_CRITICAL_SECTION {
         DebugInfo: &raw const component_info_cache_cs_dbg as PRTL_CRITICAL_SECTION_DEBUG,
         LockCount: -(1 as ::core::ffi::c_int) as LONG,
@@ -182,8 +180,7 @@ static mut component_info_cache_cs: CRITICAL_SECTION = unsafe {
         OwningThread: ::core::ptr::null::<::core::ffi::c_void>() as *mut ::core::ffi::c_void,
         LockSemaphore: ::core::ptr::null::<::core::ffi::c_void>() as *mut ::core::ffi::c_void,
         SpinCount: 0 as ULONG_PTR,
-    }
-};
+    };
 
 // #define COBJMACROS: no value, nothing to emit.
 // WINE_DEFAULT_DEBUG_CHANNEL(wincodecs): debug-channel macro, not emitted here.

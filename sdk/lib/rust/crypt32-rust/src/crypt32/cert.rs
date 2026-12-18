@@ -105,7 +105,7 @@ pub const szOID_AUTHORITY_KEY_IDENTIFIER2: [::core::ffi::c_char; 10] =
 pub const szOID_ENHANCED_KEY_USAGE: [::core::ffi::c_char; 10] =
     unsafe { ::core::mem::transmute::<[u8; 10], [::core::ffi::c_char; 10]>(*b"2.5.29.37\0") };
 
-static mut cert_vtbl: context_vtbl_t = unsafe {
+static mut cert_vtbl: context_vtbl_t =
     context_vtbl_t {
         free: Some(Cert_free as unsafe extern "C" fn(*mut context_t) -> ()),
         clone: Some(
@@ -116,8 +116,7 @@ static mut cert_vtbl: context_vtbl_t = unsafe {
                     BOOL,
                 ) -> *mut context_t,
         ),
-    }
-};
+    };
 
 // WIN32_NO_STATUS: feature-gate define, no Rust declaration emitted.
 // CRYPT_OID_INFO_HAS_EXTRA_FIELDS: feature-gate define, no Rust declaration emitted.

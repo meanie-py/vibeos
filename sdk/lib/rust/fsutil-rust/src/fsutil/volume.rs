@@ -19,7 +19,7 @@ pub static RUSTCONV_C2R_WSTR_0E9A807B7FD0: [u16; 30] = [
 pub static RUSTCONV_C2R_WSTR_15B4329BA100: [u16; 9] = [0x0064u16, 0x0069, 0x0073, 0x006B, 0x0066, 0x0072, 0x0065, 0x0065, 0x0000];
 pub static RUSTCONV_C2R_WSTR_E8F3862CD9F2: [u16; 9] = [0x0064u16, 0x0069, 0x0073, 0x006D, 0x006F, 0x0075, 0x006E, 0x0074, 0x0000];
 
-static mut HandlersList: [HandlerItem; 2] = unsafe {
+static mut HandlersList: [HandlerItem; 2] =
     [
         HandlerItem {
             Handler: Some(
@@ -43,8 +43,7 @@ static mut HandlersList: [HandlerItem; 2] = unsafe {
             Command: RUSTCONV_C2R_WSTR_15B4329BA100.as_ptr() as *const TCHAR,
             Desc: RUSTCONV_C2R_WSTR_0E9A807B7FD0.as_ptr() as *const TCHAR,
         },
-    ]
-};
+    ];
 
 #[allow(non_snake_case)]
 #[repr(C)]
@@ -189,8 +188,8 @@ unsafe extern "C" fn PrintUsage(Command: *const TCHAR) {
         [' ' as u16, 'V' as u16, 'O' as u16, 'L' as u16, 'U' as u16, 'M' as u16, 'E' as u16, ' ' as u16, 0u16].as_ptr() as *const TCHAR,
         Command,
         core::ptr::addr_of_mut!(HandlersList) as *mut HandlerItem,
-        (core::mem::size_of_val(&*core::ptr::addr_of!(HandlersList))
-            / core::mem::size_of_val(&(*core::ptr::addr_of!(HandlersList))[0])) as i32,
+        (core::mem::size_of::<[HandlerItem; 2]>()
+            / core::mem::size_of::<HandlerItem>()) as i32,
     );
 }
 #[no_mangle]
@@ -199,8 +198,8 @@ pub unsafe extern "C" fn VolumeMain(argc: ::core::ffi::c_int, argv: *mut *const 
         argc,
         argv,
         core::ptr::addr_of_mut!(HandlersList) as *mut HandlerItem,
-        (core::mem::size_of_val(&*core::ptr::addr_of!(HandlersList))
-            / core::mem::size_of_val(&*core::ptr::addr_of!(HandlersList[0])))
+        (core::mem::size_of::<[HandlerItem; 2]>()
+            / core::mem::size_of::<HandlerItem>())
             as i32,
         Some(PrintUsage as unsafe extern "C" fn(*const TCHAR) -> ()),
     );

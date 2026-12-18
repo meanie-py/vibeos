@@ -31,7 +31,7 @@ pub static mut IID_CMetaBitmapRenderTarget: GUID = _GUID {
     ],
 };
 
-static mut pixel_fmt_map: [C2RustUnnamed_21; 21] = unsafe {
+static mut pixel_fmt_map: [C2RustUnnamed_21; 21] =
     [
         C2RustUnnamed_21 {
             WIC_format: &raw const GUID_WICPixelFormatDontCare,
@@ -117,8 +117,7 @@ static mut pixel_fmt_map: [C2RustUnnamed_21; 21] = unsafe {
             WIC_format: &raw const GUID_WICPixelFormat32bppCMYK,
             enum_format: 0x1c as ::core::ffi::c_int,
         },
-    ]
-};
+    ];
 
 // #define COBJMACROS: flag-only macro, no declaration emitted.
 

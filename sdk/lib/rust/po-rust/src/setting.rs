@@ -41,8 +41,9 @@ pub unsafe extern "system" fn PoRegisterPowerSettingCallback(
     if reg.is_null() {
         return STATUS_INSUFFICIENT_RESOURCES;
     }
-    reg.write(PowerSettingRegistration { device: DeviceObject, setting: *SettingGuid, callback: Callback, context: Context });
-    let g = &*SettingGuid;
+    // Log the same GUID we registered without borrowing the caller's storage.
+    let g = unsafe { *SettingGuid };
+    reg.write(PowerSettingRegistration { device: DeviceObject, setting: g, callback: Callback, context: Context });
     DbgPrint(
         b"PoRegisterPowerSettingCallback: {%08lx-%04x-%04x-...} registered; no power-setting store, so it is never called\n\0".as_ptr() as *const i8,
         g.Data1, g.Data2 as u32, g.Data3 as u32,

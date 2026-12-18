@@ -11,37 +11,34 @@ use core::ffi::c_void;
 static mut HTMLStyleSheetRulesCollection_iface_tids: [tid_t; 2] =
     [IHTMLStyleSheetRulesCollection_tid, NULL_tid];
 
-static mut HTMLStyleSheetRulesCollection_dispex: dispex_static_data_t = unsafe {
+static mut HTMLStyleSheetRulesCollection_dispex: dispex_static_data_t =
     dispex_static_data_t {
         vtbl: ::core::ptr::null::<dispex_static_data_vtbl_t>(),
         disp_tid: DispHTMLStyleSheetRulesCollection_tid,
         data: ::core::ptr::null::<dispex_data_t>() as *mut dispex_data_t,
         iface_tids: &raw const HTMLStyleSheetRulesCollection_iface_tids as *const tid_t,
-    }
-};
+    };
 
 static mut HTMLStyleSheetsCollection_iface_tids: [tid_t; 2] =
     [IHTMLStyleSheetsCollection_tid, NULL_tid];
 
-static mut HTMLStyleSheetsCollection_dispex: dispex_static_data_t = unsafe {
+static mut HTMLStyleSheetsCollection_dispex: dispex_static_data_t =
     dispex_static_data_t {
         vtbl: ::core::ptr::null::<dispex_static_data_vtbl_t>(),
         disp_tid: DispHTMLStyleSheetsCollection_tid,
         data: ::core::ptr::null::<dispex_data_t>() as *mut dispex_data_t,
         iface_tids: &raw const HTMLStyleSheetsCollection_iface_tids as *const tid_t,
-    }
-};
+    };
 
 static mut HTMLStyleSheet_iface_tids: [tid_t; 2] = [IHTMLStyleSheet_tid, NULL_tid];
 
-static mut HTMLStyleSheet_dispex: dispex_static_data_t = unsafe {
+static mut HTMLStyleSheet_dispex: dispex_static_data_t =
     dispex_static_data_t {
         vtbl: ::core::ptr::null::<dispex_static_data_vtbl_t>(),
         disp_tid: DispHTMLStyleSheet_tid,
         data: ::core::ptr::null::<dispex_data_t>() as *mut dispex_data_t,
         iface_tids: &raw const HTMLStyleSheet_iface_tids as *const tid_t,
-    }
-};
+    };
 
 #[repr(C)]
 #[derive(Copy, Clone)]

@@ -7,7 +7,7 @@ use core::ffi::c_void;
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
 
-static mut HTMLElementColection_dispex_vtbl: dispex_static_data_vtbl_t = unsafe {
+static mut HTMLElementColection_dispex_vtbl: dispex_static_data_vtbl_t =
     dispex_static_data_vtbl_t {
         value: None,
         get_dispid: Some(
@@ -30,19 +30,17 @@ static mut HTMLElementColection_dispex_vtbl: dispex_static_data_vtbl_t = unsafe 
         populate_props: None,
         get_event_target_ptr: None,
         bind_event: None,
-    }
-};
+    };
 
 static mut HTMLElementCollection_iface_tids: [tid_t; 2] = [IHTMLElementCollection_tid, NULL_tid];
 
-static mut HTMLElementCollection_dispex: dispex_static_data_t = unsafe {
+static mut HTMLElementCollection_dispex: dispex_static_data_t =
     dispex_static_data_t {
         vtbl: &raw const HTMLElementColection_dispex_vtbl,
         disp_tid: DispHTMLElementCollection_tid,
         data: ::core::ptr::null::<dispex_data_t>() as *mut dispex_data_t,
         iface_tids: &raw const HTMLElementCollection_iface_tids as *const tid_t,
-    }
-};
+    };
 
 #[repr(C)]
 #[derive(Copy, Clone)]

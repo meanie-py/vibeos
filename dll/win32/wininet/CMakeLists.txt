@@ -10,7 +10,9 @@ add_definitions(
 
 spec2def(wininet.dll wininet.spec ADD_IMPORTLIB)
 
-add_library(wininet_inflate OBJECT inflate.c)
+# inflate.c is Rust (wininet-rust); this object feeds only the C oracle (wininet_c in
+# c_oracle.cmake, EXCLUDE_FROM_ALL), so it builds only when the oracle does.
+add_library(wininet_inflate OBJECT EXCLUDE_FROM_ALL inflate.c)
 add_dependencies(wininet_inflate psdk)
 
 add_message_headers(UNICODE winineterror.mc)

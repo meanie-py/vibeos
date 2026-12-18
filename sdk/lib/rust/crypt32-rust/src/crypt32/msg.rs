@@ -5407,7 +5407,7 @@ pub unsafe extern "system" fn CryptMsgOpenToDecode(
         memset(
             core::ptr::addr_of_mut!((*msg).u) as *mut ::core::ffi::c_void,
             0 as ::core::ffi::c_int,
-            core::mem::size_of_val(&(*msg).u) as size_t,
+            core::mem::size_of::<CDecodeMsgU>() as size_t,
         );
         (*msg).msg_data.cbData = 0 as DWORD;
         (*msg).msg_data.pbData = core::ptr::null_mut::<BYTE>();

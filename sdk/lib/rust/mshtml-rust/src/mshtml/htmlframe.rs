@@ -21,14 +21,13 @@ static mut HTMLFrameElement_iface_tids: [tid_t; 10] = [
     NULL_tid,
 ];
 
-static mut HTMLFrameElement_dispex: dispex_static_data_t = unsafe {
+static mut HTMLFrameElement_dispex: dispex_static_data_t =
     dispex_static_data_t {
         vtbl: ::core::ptr::null::<dispex_static_data_vtbl_t>(),
         disp_tid: DispHTMLFrameElement_tid,
         data: ::core::ptr::null::<dispex_data_t>() as *mut dispex_data_t,
         iface_tids: &raw const HTMLFrameElement_iface_tids as *const tid_t,
-    }
-};
+    };
 
 #[repr(C)]
 #[derive(Copy, Clone)]

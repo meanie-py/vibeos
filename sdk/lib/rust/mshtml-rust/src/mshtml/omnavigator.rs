@@ -9,59 +9,54 @@ use core::ffi::c_void;
 
 static mut HTMLDOMImplementation_iface_tids: [tid_t; 2] = [IHTMLDOMImplementation_tid, NULL_tid];
 
-static mut HTMLDOMImplementation_dispex: dispex_static_data_t = unsafe {
+static mut HTMLDOMImplementation_dispex: dispex_static_data_t =
     dispex_static_data_t {
         vtbl: ::core::ptr::null::<dispex_static_data_vtbl_t>(),
         disp_tid: IHTMLDOMImplementation_tid,
         data: ::core::ptr::null::<dispex_data_t>() as *mut dispex_data_t,
         iface_tids: &raw const HTMLDOMImplementation_iface_tids as *const tid_t,
-    }
-};
+    };
 
 static mut OmHistory_iface_tids: [tid_t; 2] = [IOmHistory_tid, NULL_tid];
 
-static mut OmHistory_dispex: dispex_static_data_t = unsafe {
+static mut OmHistory_dispex: dispex_static_data_t =
     dispex_static_data_t {
         vtbl: ::core::ptr::null::<dispex_static_data_vtbl_t>(),
         disp_tid: DispHTMLHistory_tid,
         data: ::core::ptr::null::<dispex_data_t>() as *mut dispex_data_t,
         iface_tids: &raw const OmHistory_iface_tids as *const tid_t,
-    }
-};
+    };
 
 static mut HTMLPluginsCollection_iface_tids: [tid_t; 2] = [IHTMLPluginsCollection_tid, NULL_tid];
 
-static mut HTMLPluginsCollection_dispex: dispex_static_data_t = unsafe {
+static mut HTMLPluginsCollection_dispex: dispex_static_data_t =
     dispex_static_data_t {
         vtbl: ::core::ptr::null::<dispex_static_data_vtbl_t>(),
         disp_tid: DispCPlugins_tid,
         data: ::core::ptr::null::<dispex_data_t>() as *mut dispex_data_t,
         iface_tids: &raw const HTMLPluginsCollection_iface_tids as *const tid_t,
-    }
-};
+    };
 
 static mut HTMLMimeTypesCollection_iface_tids: [tid_t; 2] =
     [IHTMLMimeTypesCollection_tid, NULL_tid];
 
-static mut HTMLMimeTypesCollection_dispex: dispex_static_data_t = unsafe {
+static mut HTMLMimeTypesCollection_dispex: dispex_static_data_t =
     dispex_static_data_t {
         vtbl: ::core::ptr::null::<dispex_static_data_vtbl_t>(),
         disp_tid: IHTMLMimeTypesCollection_tid,
         data: ::core::ptr::null::<dispex_data_t>() as *mut dispex_data_t,
         iface_tids: &raw const HTMLMimeTypesCollection_iface_tids as *const tid_t,
-    }
-};
+    };
 
 static mut OmNavigator_iface_tids: [tid_t; 2] = [IOmNavigator_tid, NULL_tid];
 
-static mut OmNavigator_dispex: dispex_static_data_t = unsafe {
+static mut OmNavigator_dispex: dispex_static_data_t =
     dispex_static_data_t {
         vtbl: ::core::ptr::null::<dispex_static_data_vtbl_t>(),
         disp_tid: DispHTMLNavigator_tid,
         data: ::core::ptr::null::<dispex_data_t>() as *mut dispex_data_t,
         iface_tids: &raw const OmNavigator_iface_tids as *const tid_t,
-    }
-};
+    };
 
 pub unsafe extern "system" fn LCIDToLocaleName_(lcid: LCID, name: LPWSTR, count: INT, flags: DWORD) -> INT {
     if flags != 0 {

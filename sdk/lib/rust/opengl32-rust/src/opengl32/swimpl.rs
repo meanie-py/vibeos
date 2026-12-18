@@ -2751,7 +2751,7 @@ static mut pixel_formats_8: [pixel_format; 36] = [
     },
 ];
 
-static mut sw_api_table: GLCLTPROCTABLE = unsafe {
+static mut sw_api_table: GLCLTPROCTABLE =
     _GLCLTPROCTABLE {
         cEntries: (OPENGL_VERSION_110_ENTRIES as i32),
         glDispatchTable: __GLdispatchTableRec {
@@ -3352,8 +3352,7 @@ static mut sw_api_table: GLCLTPROCTABLE = unsafe {
                 _mesa_PushClientAttrib,
             ),
         },
-    }
-};
+    };
 
 
 pub const SB_FLAGS: u32 = PFD_DRAW_TO_BITMAP | PFD_SUPPORT_GDI | PFD_SUPPORT_OPENGL | PFD_GENERIC_FORMAT;

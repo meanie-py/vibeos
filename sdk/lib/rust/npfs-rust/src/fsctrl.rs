@@ -4,6 +4,7 @@
 
 use core::ptr::{addr_of, addr_of_mut, null_mut};
 
+use ntkrnl_sys::token::{AtMostDispatch, RunToken};
 use ntkrnl_sys::base::{
     BOOLEAN, LONG, NTSTATUS, NT_SUCCESS, PVOID, SIZE_T, UCHAR, ULONG, ULONG_PTR, USHORT,
 };
@@ -454,7 +455,8 @@ pub unsafe extern "system" fn NpDisconnect(
     Status
 }
 
-pub unsafe extern "system" fn NpListen(
+pub(crate) unsafe fn NpListen(
+    token: &mut RunToken<'_, AtMostDispatch>,
     DeviceObject: PDEVICE_OBJECT,
     Irp: PIRP,
     List: *mut LIST_ENTRY,
@@ -473,7 +475,7 @@ pub unsafe extern "system" fn NpListen(
         if NamedPipeEnd == FILE_PIPE_SERVER_END {
             ExAcquireResourceExclusiveLite(addr_of_mut!((*(*Ccb).NonPagedCcb).Lock), TRUE);
 
-            Status = NpSetListeningPipeState(Ccb, Irp, List);
+            Status = NpSetListeningPipeState(token, Ccb, Irp, List);
 
             NpUninitializeSecurity(Ccb);
 
@@ -818,7 +820,8 @@ pub unsafe extern "system" fn NpTransceive(
     Status
 }
 
-pub unsafe extern "system" fn NpWaitForNamedPipe(
+pub(crate) unsafe fn NpWaitForNamedPipe(
+    token: &mut RunToken<'_, AtMostDispatch>,
     DeviceObject: PDEVICE_OBJECT,
     Irp: PIRP,
 ) -> NTSTATUS {
@@ -931,6 +934,7 @@ pub unsafe extern "system" fn NpWaitForNamedPipe(
         Status = STATUS_SUCCESS;
     } else {
         Status = NpAddWaiter(
+            token,
             addr_of_mut!((*NpVcb).WaitQueue),
             (*Fcb).Timeout,
             Irp,
@@ -949,7 +953,8 @@ pub unsafe extern "system" fn NpWaitForNamedPipe(
     Status
 }
 
-pub unsafe extern "system" fn NpCommonFileSystemControl(
+pub(crate) unsafe fn NpCommonFileSystemControl(
+    token: &mut RunToken<'_, AtMostDispatch>,
     DeviceObject: PDEVICE_OBJECT,
     Irp: PIRP,
 ) -> NTSTATUS {
@@ -1006,7 +1011,7 @@ pub unsafe extern "system" fn NpCommonFileSystemControl(
         }
         FSCTL_PIPE_LISTEN => {
             NpAcquireSharedVcb();
-            Status = NpListen(DeviceObject, Irp, addr_of_mut!(DeferredList));
+            Status = NpListen(token, DeviceObject, Irp, addr_of_mut!(DeferredList));
         }
         FSCTL_PIPE_QUERY_EVENT => {
             NpAcquireExclusiveVcb();
@@ -1014,7 +1019,7 @@ pub unsafe extern "system" fn NpCommonFileSystemControl(
         }
         FSCTL_PIPE_WAIT => {
             NpAcquireExclusiveVcb();
-            Status = NpWaitForNamedPipe(DeviceObject, Irp);
+            Status = NpWaitForNamedPipe(token, DeviceObject, Irp);
         }
         FSCTL_PIPE_IMPERSONATE => {
             NpAcquireExclusiveVcb();
@@ -1052,7 +1057,9 @@ pub unsafe extern "system" fn NpFsdFileSystemControl(
 
     FsRtlEnterFileSystem();
 
-    Status = NpCommonFileSystemControl(DeviceObject, Irp);
+    Status = ntkrnl_sys::token::with_token::<AtMostDispatch, _>(|mut token| {
+        NpCommonFileSystemControl(&mut token, DeviceObject, Irp)
+    });
 
     FsRtlExitFileSystem();
 

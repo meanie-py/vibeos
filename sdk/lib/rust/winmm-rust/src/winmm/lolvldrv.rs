@@ -716,8 +716,8 @@ unsafe extern "C" fn MMDRV_ExitPerType(mut lpDrv: LPWINE_MM_DRIVER, mut type_0: 
 pub unsafe extern "C" fn MMDRV_Exit() {
     let mut i: core::ffi::c_uint = 0 as core::ffi::c_uint;
     TRACE!(b"()\n\0".as_ptr() as PCHAR);
-    let mm_len: usize = core::mem::size_of_val(&*core::ptr::addr_of!(MM_MLDrvs))
-        / core::mem::size_of_val(&(*core::ptr::addr_of!(MM_MLDrvs))[0 as usize]);
+    let mm_len: usize = core::mem::size_of::<[LPWINE_MLD; 40]>()
+        / core::mem::size_of::<LPWINE_MLD>();
     while (i as usize) < mm_len {
         if !(*core::ptr::addr_of!(MM_MLDrvs))[i as usize].is_null() {
             FIXME!(b"Closing while ll-driver open\n\0".as_ptr() as PCHAR);

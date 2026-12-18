@@ -578,12 +578,12 @@ unsafe extern "C" fn xmlRegEpxFromParse(ctxt: *mut xmlregex_parser_context) -> *
     memset(
         &raw mut (*ctxt).states as *mut ::core::ffi::c_void,
         0 as ::core::ffi::c_int,
-        ::core::mem::size_of_val(&(*ctxt).states) as size_t,
+        ::core::mem::size_of::<xmlregex_parser_context_states>() as size_t,
     );
     memset(
         &raw mut (*ctxt).atoms as *mut ::core::ffi::c_void,
         0 as ::core::ffi::c_int,
-        ::core::mem::size_of_val(&(*ctxt).atoms) as size_t,
+        ::core::mem::size_of::<xmlregex_parser_context_atoms>() as size_t,
     );
     (*ctxt).nbCounters = 0 as ::core::ffi::c_int;
     (*ctxt).counters = ::core::ptr::null_mut::<xmlregex_counter>();
@@ -2221,12 +2221,12 @@ pub unsafe extern "C" fn xmlregex_is_determinist(mut comp: *mut xmlregex) -> ::c
     memset(
         &raw mut (*ctxt).atoms as *mut ::core::ffi::c_void,
         0 as ::core::ffi::c_int,
-        ::core::mem::size_of_val(&(*ctxt).atoms) as size_t,
+        ::core::mem::size_of::<xmlregex_parser_context_atoms>() as size_t,
     );
     memset(
         &raw mut (*ctxt).states as *mut ::core::ffi::c_void,
         0 as ::core::ffi::c_int,
-        ::core::mem::size_of_val(&(*ctxt).states) as size_t,
+        ::core::mem::size_of::<xmlregex_parser_context_states>() as size_t,
     );
     xmlregex_free_parser_context(ctxt);
     (*comp).determinist = ret;

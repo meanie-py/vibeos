@@ -5,13 +5,12 @@ use core::ffi::c_void;
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
 
-static mut d2d_hwnd_render_target_ops: d2d_device_context_ops = unsafe {
+static mut d2d_hwnd_render_target_ops: d2d_device_context_ops =
     d2d_device_context_ops {
         device_context_present: Some(
             d2d_hwnd_render_target_present as unsafe extern "C" fn(*mut IUnknown) -> HRESULT,
         ),
-    }
-};
+    };
 
 const __WINE_DBCL_TRACE: i32 = 3;
 

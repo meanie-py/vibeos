@@ -172,7 +172,7 @@ static mut sizeW: [WCHAR; 5] = [
 ];
 
 #[no_mangle]
-pub static mut editmode_cmds: [cmdtable_t; 20] = unsafe {
+pub static mut editmode_cmds: [cmdtable_t; 20] =
     [
         cmdtable_t {
             id: IDM_DELETE as DWORD,
@@ -471,8 +471,7 @@ pub static mut editmode_cmds: [cmdtable_t; 20] = unsafe {
             query: None,
             exec: None,
         },
-    ]
-};
+    ];
 
 pub const NSCMD_INSERTLINKNOUI: &[u8] = b"cmd_insertLinkNoUI\0";
 

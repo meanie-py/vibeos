@@ -2670,6 +2670,40 @@ def test_a_body_less_kernel_driver_flips_with_its_body_linked(tmp_path, monkeypa
     assert port._flip_cell_build_rs(out, state, new) == out
 
 
+def test_a_kernel_body_imports_ntoskrnl_even_when_its_c_did_not(tmp_path, monkeypatch):
+    # dxgthk: the C imported only win32k; the Rust body's panic handler and memcpy bind in
+    # ntoskrnl, so the flipped link had KeBugCheckEx/DbgPrint/RtlWalkFrameChain undefined.
+    monkeypatch.setattr(port, "REPO", tmp_path)
+    state = {"stem": "x", "crate": "x-rust", "target": "x", "module_dir": "win32ss/x"}
+    state |= {"tus": ["win32ss/x/main.c"], "usermode": False}
+    new = "add_library(x_shims OBJECT\n    # main.c  # replaced by Rust (r)\n    rust_cohab_stub.c\n    )\n"
+    build_rs = (
+        "    let link_order: &[&str] = match arch.as_str() {\n"
+        '        "x86" => &["import:win32k"],\n'
+        "        _ => unreachable!(),\n"
+        "    };\n"
+        "    Linker::new(target_json)\n"
+        '        .c_from_compile_db("x_shims", &["win32ss/x/main.c"])\n'
+        '        .import_lib("win32ss/win32k.spec", "win32k.sys", "win32k")\n'
+    )
+    out = port._flip_cell_build_rs(build_rs, state, new)
+    assert '"x86" => &["body", "import:ntoskrnl", "import:win32k"]' in out
+    assert '.import_lib("ntoskrnl/ntoskrnl.spec", "ntoskrnl.exe", "ntoskrnl")' in out
+    assert port._flip_cell_build_rs(out, state, new) == out
+    # ...and a re-flip repairs a cell an earlier flip left without it.
+    broken = out.replace(port._NTOSKRNL_IMPORT, "").replace('"import:ntoskrnl", ', "")
+    assert port._flip_cell_build_rs(broken, state, new) == out
+
+
+def test_an_assembly_shim_stays_in_the_cell():
+    # win32u: sys-stubs.S is every export; the flip's live list held only C and dropped it.
+    cml = (
+        "add_library(win32u_shims OBJECT\n    # main.c  # replaced by Rust (r)\n"
+        "    rust_cohab_stub.c\n    sys-stubs.S)\n"
+    )
+    assert port._live_shim_sources(cml, "win32u") == ["rust_cohab_stub.c", "sys-stubs.S"]
+
+
 def test_a_dead_tu_is_recorded_not_a_module_wide_refusal(capsys):
     # dinput: four joystick/effect TUs >90% inside a FALSE `#if`. translate already scoped
     # DEAD_TU to its own file (24dad9bc219); derive refused every TU in the module.
@@ -2952,6 +2986,37 @@ def test_a_module_own_cast_macro_is_not_left_to_the_sdk_lowering(monkeypatch):
     }
 
 
+def test_resolve_names_cast_macros_even_after_the_macros_stage_ran():
+    # svchost: `port macros` ran before security.rs existed, so the HKEY_LOCAL_MACHINE and
+    # E_FAIL it used were cast macros resolve would not copy -- and nothing named them.
+    names = {"HKEY_LOCAL_MACHINE", "E_FAIL"}
+    never = port._cast_macro_report("svchost", {"stages": []}, names)
+    ran = port._cast_macro_report("svchost", {"stages": [{"stage": "macros"}]}, names)
+    for line in (never, ran):
+        assert "E_FAIL" in line and "HKEY_LOCAL_MACHINE" in line
+        assert "port macros svchost" in line
+    assert "never run" in never and "re-run" in ran
+    # fleet9: a macros pass made before the last integrate saw no bodies.
+    stale = port._cast_macro_report(
+        "svchost", {"stages": [{"stage": "macros"}, {"stage": "integrate"}]}, names
+    )
+    assert "since the last integrate" in stale
+
+
+def test_a_multiline_signature_with_the_same_types_is_not_rewritten():
+    # svchost: every resolve flattened ScDomainIdToSid's three-line signature to one line.
+    multi = "\n    SourceSid: PSID,\n    DomainId: ULONG,\n    DestinationSid: *mut PSID,\n"
+    one = "SourceSid: PSID, DomainId: ULONG, DestinationSid: *mut PSID"
+    assert port._same_signature(one, "NTSTATUS", multi, "NTSTATUS")
+    assert not port._same_signature(one.replace("ULONG", "DWORD"), "NTSTATUS", multi, "NTSTATUS")
+    assert not port._same_signature(one, "BOOL", multi, "NTSTATUS")
+
+
+def test_resolve_reports_what_its_last_round_left():
+    line = port._still_unresolved_report({"HKEY_LOCAL_MACHINE", "E_FAIL"})
+    assert "STILL UNRESOLVED" in line and "E_FAIL, HKEY_LOCAL_MACHINE" in line
+
+
 def test_a_macros_pass_made_before_integrate_does_not_count_as_ran():
     # fleet9: translate -> macros ("nothing to port": no bodies yet) -> integrate -> resolve.
     # A bare ever-ran test was satisfied, and every HRESULT stayed unresolved in silence.
@@ -2961,6 +3026,21 @@ def test_a_macros_pass_made_before_integrate_does_not_count_as_ran():
     assert port._macros_ran_since_integrate(st("integrate", "resolve", "macros", "resolve"))
     assert port._macros_ran_since_integrate(st("resolve", "macros"))  # replay, mid-sequence
     assert not port._macros_ran_since_integrate([])
+
+
+def test_a_c_port_does_not_buy_its_cxx_lane(tmp_path, monkeypatch):
+    # shimgvw: derive kept loader.cpp out of the C island, and translate bought it anyway.
+    state = {"stem": "shimgvw", "tus": ["m/loader.cpp", "m/util.c", "m/old.cpp"]}
+    monkeypatch.setattr(port, "_tu_output", lambda st, tu: tmp_path / Path(tu).name)
+    (tmp_path / "old.cpp").write_text("x")  # already has output: nothing to buy, not skipped
+    monkeypatch.setattr(port, "_has_body", lambda p: p.is_file())
+    picked = list(state["tus"])
+    assert port._without_cxx_lane(state, picked, None) == ["m/util.c", "m/old.cpp"]
+    # Naming it is the request that is wrong: refused, never quietly dropped.
+    with pytest.raises(port.PortError, match="cppapp"):
+        port._without_cxx_lane(state, ["m/loader.cpp"], ["loader.cpp"])
+    # A cppapp port owns its C++ TUs.
+    assert port._without_cxx_lane({**state, "cppapp": True}, picked, None) == picked
 
 
 def test_a_fn_pointer_alias_takes_its_c_typedefs_convention(tmp_path, monkeypatch):

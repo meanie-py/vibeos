@@ -69,7 +69,7 @@ static mut strWineFontData_a: [WCHAR; 21] = unsafe {
 
 static mut himlTT: HIMAGELIST = ::core::ptr::null::<_IMAGELIST>() as *mut _IMAGELIST;
 
-static mut sample_lang_text: [*const WCHAR; 25] = unsafe {
+static mut sample_lang_text: [*const WCHAR; 25] =
     [
         RUSTCONV_C2R_WSTR_265A5F3FE7E1.as_ptr(),
         RUSTCONV_C2R_WSTR_0B7EC92DAFB3.as_ptr(),
@@ -96,8 +96,7 @@ static mut sample_lang_text: [*const WCHAR; 25] = unsafe {
         RUSTCONV_C2R_WSTR_82A2CD5C184D.as_ptr(),
         RUSTCONV_C2R_WSTR_82A2CD5C184D.as_ptr(),
         RUSTCONV_C2R_WSTR_82A2CD5C184D.as_ptr(),
-    ]
-};
+    ];
 static mut CHARSET_ORDER: [BYTE; 256] = [
     (200 as ::core::ffi::c_int - (IDS_CHARSET_ANSI as i32)) as BYTE,
     0 as ::core::ffi::c_int as BYTE,

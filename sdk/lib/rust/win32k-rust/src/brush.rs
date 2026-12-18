@@ -504,18 +504,19 @@ pub unsafe extern "system" fn NtGdiCreateDIBBrush(
 
     /* Allocate a buffer for the packed DIB */
     let pv_packed_dib = ExAllocatePoolWithTag(PagedPool, cj as SIZE_T, GDITAG_TEMP);
-    if pv_packed_dib.is_null() {
+    // SAFETY: local tagged storage, released after the last native use.
+    let Some(pv_packed_dib) = kernel_safety::PoolBuffer::adopt(pv_packed_dib, GDITAG_TEMP, ExFreePoolWithTag) else {
         // ERR("Failed to allocate temp buffer of %u bytes\n", cj);
         return core::ptr::null_mut();
-    }
+    };
 
     let mut hbr: HBRUSH = core::ptr::null_mut();
 
     /* Probe and copy the packed DIB */
     // C: _SEH2_TRY { ProbeForRead(pv, cj, 1); RtlCopyMemory(..); }
     //    _SEH2_EXCEPT { goto cleanup; } -- free the temp buffer, return NULL.
-    if crate::safe_user_io::copy_from_user(pv_packed_dib, pv as *const core::ffi::c_void, cj as usize, 1).is_err() {
-        ExFreePoolWithTag(pv_packed_dib, GDITAG_TEMP);
+    if crate::safe_user_io::copy_from_user(pv_packed_dib.as_ptr(), pv as *const core::ffi::c_void, cj as usize, 1).is_err() {
+        drop(pv_packed_dib);
         return hbr;
     }
 
@@ -534,14 +535,14 @@ pub unsafe extern "system" fn NtGdiCreateDIBBrush(
     }
 
     /* Create a bitmap from the DIB */
-    let hbm = GreCreateDIBitmapFromPackedDIB(pv_packed_dib, cj, u_usage as ULONG);
+    let hbm = GreCreateDIBitmapFromPackedDIB(pv_packed_dib.as_ptr(), cj, u_usage as ULONG);
     if !hbm.is_null() {
         /* Call the internal function (will delete hbm on failure) */
         hbr = create_brush_internal(fl_attrs, 0, 0, hbm, pvClient);
     }
 
     /* cleanup: */
-    ExFreePoolWithTag(pv_packed_dib, GDITAG_TEMP);
+    drop(pv_packed_dib);
 
     hbr
 }

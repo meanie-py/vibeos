@@ -22,57 +22,49 @@ static mut typelib: *mut ITypeLib = ::core::ptr::null::<ITypeLib>() as *mut ITyp
 
 static mut typeinfos: [*mut ITypeInfo; 3] = [::core::ptr::null::<ITypeInfo>() as *mut ITypeInfo; 3];
 
-static mut tid_ids: [*const IID; 3] = unsafe {
+static mut tid_ids: [*const IID; 3] =
     [
         &raw const CLSID_WebBrowser,
         &raw const CLSID_WebBrowser_V1,
         &raw const IID_IWebBrowser2,
-    ]
-};
+    ];
 
-static mut WebBrowserFactory: IClassFactory = unsafe {
+static mut WebBrowserFactory: IClassFactory =
     IClassFactory {
         lpVtbl: &raw const WebBrowserFactoryVtbl,
-    }
-};
+    };
 
-static mut WebBrowserV1Factory: IClassFactory = unsafe {
+static mut WebBrowserV1Factory: IClassFactory =
     IClassFactory {
         lpVtbl: &raw const WebBrowserV1FactoryVtbl,
-    }
-};
+    };
 
-static mut InternetShortcutFactory: IClassFactory = unsafe {
+static mut InternetShortcutFactory: IClassFactory =
     IClassFactory {
         lpVtbl: &raw const InternetShortcutFactoryVtbl,
-    }
-};
+    };
 
-static mut CUrlHistoryFactory: IClassFactory = unsafe {
+static mut CUrlHistoryFactory: IClassFactory =
     IClassFactory {
         lpVtbl: &raw const CUrlHistoryFactoryVtbl,
-    }
-};
+    };
 
-static mut CInternetFolderFactory: IClassFactory = unsafe {
+static mut CInternetFolderFactory: IClassFactory =
     IClassFactory {
         lpVtbl: &raw const CInternetFolderFactoryVtbl,
-    }
-};
+    };
 
 #[no_mangle]
-pub static mut InternetExplorerFactory: IClassFactory = unsafe {
+pub static mut InternetExplorerFactory: IClassFactory =
     IClassFactory {
         lpVtbl: &raw const InternetExplorerFactoryVtbl,
-    }
-};
+    };
 
 #[no_mangle]
-pub static mut InternetExplorerManagerFactory: IClassFactory = unsafe {
+pub static mut InternetExplorerManagerFactory: IClassFactory =
     IClassFactory {
         lpVtbl: &raw const InternetExplorerManagerFactoryVtbl,
-    }
-};
+    };
 
 // WINE_DEFAULT_DEBUG_CHANNEL(ieframe);
 

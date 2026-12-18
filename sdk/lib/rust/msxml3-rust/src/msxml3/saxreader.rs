@@ -355,7 +355,7 @@ pub static mut IID_ISAXXMLReaderExtension: GUID = _GUID {
     ],
 };
 
-static mut saxreader_feature_map: [saxreader_feature_pair; 10] = unsafe {
+static mut saxreader_feature_map: [saxreader_feature_pair; 10] =
     [
         saxreader_feature_pair {
             feature: ExhaustiveErrors,
@@ -397,21 +397,19 @@ static mut saxreader_feature_map: [saxreader_feature_pair; 10] = unsafe {
             feature: SchemaValidation,
             name: RUSTCONV_C2R_WSTR_E064D5EFEAC8.as_ptr() as *const WCHAR,
         },
-    ]
-};
+    ];
 
 static mut empty_str: WCHAR = 0;
 
 static mut saxreader_iface_tids: [tid_t; 2] = [IVBSAXXMLReader_tid, NULL_tid];
 
-static mut saxreader_dispex: dispex_static_data_t = unsafe {
+static mut saxreader_dispex: dispex_static_data_t =
     dispex_static_data_t {
         vtbl: ::core::ptr::null::<dispex_static_data_vtbl_t>(),
         disp_tid: IVBSAXXMLReader_tid,
         data: ::core::ptr::null::<dispex_data_t>() as *mut dispex_data_t,
         iface_tids: &raw const saxreader_iface_tids as *const tid_t,
-    }
-};
+    };
 
 // WINE_DEFAULT_DEBUG_CHANNEL(msxml): debug-channel macro, no Rust declaration emitted.
 

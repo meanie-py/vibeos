@@ -617,33 +617,37 @@ pub unsafe extern "system" fn NtCompleteConnectPort(port_handle: HANDLE) -> NTST
     if status < 0 {
         return status;
     }
+    // SAFETY: the successful handle lookup transferred one reference.
+    let Some(port) = crate::HANDLE_REFS.adopt(port) else {
+        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+    };
 
-    if ((*port).Flags & LPCP_PORT_TYPE_MASK) != LPCP_COMMUNICATION_PORT {
-        ObDereferenceObject(port as PVOID);
+    if ((*port.as_ptr()).Flags & LPCP_PORT_TYPE_MASK) != LPCP_COMMUNICATION_PORT {
+        drop(port);
         return STATUS_INVALID_PORT_HANDLE;
     }
 
     KeAcquireGuardedMutex(&raw mut LpcpLock);
 
-    if (*port).ClientThread.is_null() {
+    if (*port.as_ptr()).ClientThread.is_null() {
         KeReleaseGuardedMutex(&raw mut LpcpLock);
-        ObDereferenceObject(port as PVOID);
+        drop(port);
         return STATUS_INVALID_PARAMETER;
     }
 
-    thread = (*port).ClientThread;
+    thread = (*port.as_ptr()).ClientThread;
 
     if LpcpGetMessageFromThread(thread).is_null() {
         KeReleaseGuardedMutex(&raw mut LpcpLock);
-        ObDereferenceObject(port as PVOID);
+        drop(port);
         return STATUS_SUCCESS;
     }
 
-    (*port).ClientThread = core::ptr::null_mut();
+    (*port.as_ptr()).ClientThread = core::ptr::null_mut();
     LpcpPrepareToWakeClient(thread);
     KeReleaseGuardedMutex(&raw mut LpcpLock);
     LpcpCompleteWait(core::ptr::addr_of_mut!((*thread).__bindgen_anon_4.LpcReplySemaphore) as PVOID);
-    ObDereferenceObject(port as PVOID);
+    drop(port);
     ObDereferenceObject(thread as PVOID);
     status
 }

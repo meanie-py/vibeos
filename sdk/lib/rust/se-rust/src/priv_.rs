@@ -618,9 +618,13 @@ pub unsafe extern "system" fn NtPrivilegeCheck(
     if status < 0 {
         return status;
     }
+    // SAFETY: the successful handle lookup transferred one reference.
+    let Some(token) = crate::HANDLE_REFS.adopt(token) else {
+        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+    };
 
-    if (*token).TokenType == 2 && (*token).ImpersonationLevel < 1 {
-        ObDereferenceObject(token as PVOID);
+    if (*token.as_ptr()).TokenType == 2 && (*token.as_ptr()).ImpersonationLevel < 1 {
+        drop(token);
         return STATUS_BAD_IMPERSONATION_LEVEL;
     }
 
@@ -636,19 +640,19 @@ pub unsafe extern "system" fn NtPrivilegeCheck(
         &mut length,
     );
     if status < 0 {
-        ObDereferenceObject(token as PVOID);
+        drop(token);
         return status;
     }
 
     check_result = SepPrivilegeCheck(
-        token,
+        token.as_ptr(),
         privileges,
         privilege_count,
         privilege_control,
         previous_mode,
     );
 
-    ObDereferenceObject(token as PVOID);
+    drop(token);
 
     if let Err(s) = safe_copy_to_user(
         core::ptr::addr_of_mut!((*required_privileges).Privilege[0]) as *mut _,

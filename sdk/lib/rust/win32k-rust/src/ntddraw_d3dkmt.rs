@@ -1,14 +1,13 @@
 use win32k_sys::win32k::*;
 use ntkrnl_sys::constants::STATUS_INVALID_PARAMETER;
 use ntkrnl_sys::base::STATUS_SUCCESS;
+use crate::gdiobj::GDI_HANDLE_GET_TYPE;
 
 #[cfg(target_arch = "x86")]
 extern "fastcall" { fn BitmapFormat(cBits: u32, iCompression: u32) -> u32; }
 #[cfg(not(target_arch = "x86"))]
 extern "C" { fn BitmapFormat(cBits: u32, iCompression: u32) -> u32; }
 
-#[inline(always)]
-unsafe fn GDI_HANDLE_GET_TYPE(h: HGDIOBJ) -> u32 { ((h as usize) & 0x007f0000) as u32 }
 
 #[inline(always)]
 unsafe fn PALETTE_ShareUnlockPalette(p: PPALETTE) { GDIOBJ_vDereferenceObject(core::ptr::addr_of_mut!((*p).BaseObject)); }

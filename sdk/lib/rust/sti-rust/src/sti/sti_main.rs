@@ -56,7 +56,7 @@ pub static mut IID_IStillImageA: GUID = _GUID {
     ],
 };
 
-static mut the_sti_cf: sti_cf = unsafe {
+static mut the_sti_cf: sti_cf =
     sti_cf {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const sti_cf_vtbl,
@@ -64,8 +64,7 @@ static mut the_sti_cf: sti_cf = unsafe {
         pfnCreateInstance: Some(
             sti_create as unsafe extern "C" fn(*const IID, *mut IUnknown, *mut LPVOID) -> HRESULT,
         ),
-    }
-};
+    };
 
 // #define COBJMACROS: no Rust counterpart.
 

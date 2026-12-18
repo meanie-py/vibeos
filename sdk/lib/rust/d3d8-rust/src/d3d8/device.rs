@@ -11,13 +11,12 @@ pub union C2RustUnnamed_19 {
 }
 
 #[no_mangle]
-pub static mut d3d8_null_wined3d_parent_ops: wined3d_parent_ops = unsafe {
+pub static mut d3d8_null_wined3d_parent_ops: wined3d_parent_ops =
     wined3d_parent_ops {
         wined3d_object_destroyed: Some(
             d3d8_null_wined3d_object_destroyed,
         ),
-    }
-};
+    };
 
 static mut tss_lookup: [tss_lookup; 29] = [
     tss_lookup {
@@ -196,7 +195,7 @@ static mut tss_lookup: [tss_lookup; 29] = [
     },
 ];
 
-static mut d3d8_wined3d_device_parent_ops: wined3d_device_parent_ops = unsafe {
+static mut d3d8_wined3d_device_parent_ops: wined3d_device_parent_ops =
     wined3d_device_parent_ops {
         wined3d_device_created: Some(
             device_parent_wined3d_device_created
@@ -219,8 +218,7 @@ static mut d3d8_wined3d_device_parent_ops: wined3d_device_parent_ops = unsafe {
                     *mut *const wined3d_parent_ops,
                 ) -> HRESULT,
         ),
-    }
-};
+    };
 
 // WINE_DEFAULT_DEBUG_CHANNEL(d3d8): debug-channel macro, no declaration emitted.
 

@@ -254,7 +254,7 @@ unsafe extern "C" fn GetPossibleCharacters(ch: *mut WCHAR, chLen: INT, codePageI
     let mut j: INT = 0;
     ZeroMemory!(
         ch as *mut core::ffi::c_void,
-        core::mem::size_of_val(&*ch.add(0 as usize)) * (chLen as usize),
+        core::mem::size_of::<WCHAR>() * (chLen as usize),
     );
     if codePageIdx <= 0 || codePageIdx > SIZEOF!(codePages) as INT {
         /* this is unicode, so just load up the first MAX_GLYPHS characters
@@ -290,7 +290,7 @@ unsafe extern "C" fn GetPossibleCharacters(ch: *mut WCHAR, chLen: INT, codePageI
             memset(
                 ch as *mut core::ffi::c_void,
                 0 as core::ffi::c_int,
-                core::mem::size_of_val(&*ch.add(0 as usize)) * (chLen as usize),
+                core::mem::size_of::<WCHAR>() * (chLen as usize),
             );
         }
     }

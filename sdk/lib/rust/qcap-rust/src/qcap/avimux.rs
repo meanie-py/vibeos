@@ -11,7 +11,7 @@ use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
-static mut filter_ops: strmbase_filter_ops = unsafe {
+static mut filter_ops: strmbase_filter_ops =
     strmbase_filter_ops {
         filter_get_pin: Some(
             avi_mux_get_pin
@@ -27,10 +27,9 @@ static mut filter_ops: strmbase_filter_ops = unsafe {
         filter_stop_stream: None,
         filter_cleanup_stream: Some(avi_mux_cleanup_stream),
         filter_wait_state: None,
-    }
-};
+    };
 
-static mut source_ops: strmbase_source_ops = unsafe {
+static mut source_ops: strmbase_source_ops =
     strmbase_source_ops {
         base: strmbase_pin_ops {
             pin_query_accept: Some(source_query_accept),
@@ -45,10 +44,9 @@ static mut source_ops: strmbase_source_ops = unsafe {
             AviMuxOut_DecideAllocator,
         ),
         source_disconnect: None,
-    }
-};
+    };
 
-static mut sink_ops: strmbase_sink_ops = unsafe {
+static mut sink_ops: strmbase_sink_ops =
     strmbase_sink_ops {
         base: strmbase_pin_ops {
             pin_query_accept: Some(sink_query_accept),
@@ -66,8 +64,7 @@ static mut sink_ops: strmbase_sink_ops = unsafe {
         sink_begin_flush: None,
         sink_end_flush: None,
         sink_new_segment: None,
-    }
-};
+    };
 
 
 pub const MAX_PIN_NO: usize = 128;
@@ -664,7 +661,7 @@ unsafe extern "C" fn avi_mux_cleanup_stream(iface: *mut strmbase_filter) -> HRES
                     .cast::<_avisuperindex__avisuperindex_entry>();
                 let cur = entries.add(n);
                 (*cur).qwOffset = (*avimuxin).ix_off as DWORDLONG;
-                (*cur).dwSize = ::core::mem::size_of_val(&(*avimuxin).ix_data) as DWORD;
+                (*cur).dwSize = ::core::mem::size_of::<[u8; 32032]>() as DWORD;
                 (*cur).dwDuration = (*avimuxin).strh.dwLength;
                 if n != 0 {
                     (*cur).dwDuration =

@@ -20,6 +20,20 @@ const DROPEFFECT_NONE: DWORD = 0;
 const DROPEFFECT_COPY: DWORD = 1;
 const SW_SHOWNORMAL: INT = 1;
 const MAX_PATH: usize = 260;
+const MK_RBUTTON: DWORD = 2; // winuser.h
+const MF_BYCOMMAND: UINT = 0;
+const MF_BYPOSITION: UINT = 0x400;
+const MF_STRING: UINT = 0;
+const IDOK: INT = 1;
+const IDS_OPEN_WITH: UINT = 142; // shresdef.h:132
+const IDM_DRAGFILE: UINT = 0xce; // shresdef.h:916-919
+const IDM_COPYHERE: UINT = 0x7;
+const IDM_MOVEHERE: UINT = 0x8;
+const IDM_LINKHERE: UINT = 0xB;
+use crate::island::{DeleteMenu, DestroyMenu, GetSubMenu, InsertMenuW, LoadMenuW, LoadStringW, SetMenuDefaultItem};
+extern "C" {
+    static mut shell32_hInstance: HINSTANCE;
+}
 
 pub use crate::island::POINTL;
 
@@ -139,6 +153,9 @@ pub struct CExeDropHandler {
     pub ref_count: core::sync::atomic::AtomicI32,
     pub pclsid: *mut CLSID,
     pub sPathTarget: LPWSTR,
+    // m_grfKeyState (upstream 763ce84cf55): DragEnter/DragOver record it so Drop can tell a
+    // right-button drag, which gets the "Open with" menu.
+    pub m_grfKeyState: DWORD,
 }
 
 unsafe fn from_persist(this: *mut IPersist) -> *mut CExeDropHandler {
@@ -347,23 +364,26 @@ unsafe fn release(this: *mut CExeDropHandler) -> ULONG {
 }
 
 unsafe fn drag_enter(
-    _this: *mut CExeDropHandler,
+    this: *mut CExeDropHandler,
     _data: *mut IDataObject,
-    _keys: DWORD,
+    keys: DWORD,
     _point: POINTL,
     effect: *mut DWORD,
 ) -> HRESULT {
-    if *effect != DROPEFFECT_NONE {
-        *effect = DROPEFFECT_COPY;
+    if *effect == DROPEFFECT_NONE {
+        return S_OK;
     }
+    (*this).m_grfKeyState = keys;
+    *effect = DROPEFFECT_COPY;
     S_OK
 }
 unsafe fn drag_over(
-    _this: *mut CExeDropHandler,
-    _keys: DWORD,
+    this: *mut CExeDropHandler,
+    keys: DWORD,
     _point: POINTL,
     effect: *mut DWORD,
 ) -> HRESULT {
+    (*this).m_grfKeyState = keys;
     *effect = DROPEFFECT_COPY;
     S_OK
 }
@@ -408,7 +428,7 @@ unsafe fn drop_files(
     this: *mut CExeDropHandler,
     data: *mut IDataObject,
     _keys: DWORD,
-    _point: POINTL,
+    point: POINTL,
     _effect: *mut DWORD,
 ) -> HRESULT {
     let mut format: FORMATETC = core::mem::zeroed();
@@ -417,6 +437,30 @@ unsafe fn drop_files(
     let mut buffer = [0u16; MAX_PATH * 2 + 8];
     let mut end = buffer.as_mut_ptr();
     let mut remaining = buffer.len();
+
+    // Right-button drag (upstream 763ce84cf55, bat/cmd drop target): offer the drag menu with
+    // only "Open with" in it; dismissing it cancels the drop.
+    if (*this).m_grfKeyState & MK_RBUTTON != 0 {
+        let hmenu = LoadMenuW(shell32_hInstance, IDM_DRAGFILE as usize as LPCWSTR);
+        if hmenu.is_null() {
+            return E_OUTOFMEMORY;
+        }
+        let hpopupmenu = GetSubMenu(hmenu, 0);
+        DeleteMenu(hpopupmenu, IDM_COPYHERE, MF_BYCOMMAND);
+        DeleteMenu(hpopupmenu, IDM_MOVEHERE, MF_BYCOMMAND);
+        DeleteMenu(hpopupmenu, IDM_LINKHERE, MF_BYCOMMAND);
+        LoadStringW(shell32_hInstance, IDS_OPEN_WITH, buffer.as_mut_ptr(), buffer.len() as INT);
+        InsertMenuW(hpopupmenu, 0, MF_BYPOSITION | MF_STRING, IDOK as UINT_PTR, buffer.as_ptr());
+        SetMenuDefaultItem(hpopupmenu, IDOK as UINT, MF_BYCOMMAND);
+        let cmd = crate::fs_drop_target::CFSDropTarget_TrackPopupMenu(hpopupmenu, &point);
+        DestroyMenu(hmenu);
+        if cmd == 0 {
+            return S_OK;
+        }
+        // The C loads the menu label into wszBuf, the argument buffer. When GetData then fails,
+        // nothing overwrites it and the label is passed as the target's command line; clear it.
+        buffer[0] = 0;
+    }
 
     if ((*(*data).lpVtbl).GetData)(
         data,
@@ -535,6 +579,7 @@ pub unsafe extern "system" fn CExeDropHandler_CreateInstance(
             ref_count: core::sync::atomic::AtomicI32::new(1),
             pclsid: core::ptr::addr_of!(CLSID_ExeDropHandler) as *mut CLSID,
             sPathTarget: core::ptr::null_mut(),
+            m_grfKeyState: 0,
         },
     );
     Shell32RustObjectLock();

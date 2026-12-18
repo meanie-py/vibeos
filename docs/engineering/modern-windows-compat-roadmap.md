@@ -792,7 +792,7 @@ far it got before starting ours.
 
 ### The ladder
 
-The test card is a Radeon HD 5450 (AMD, ~19 W, fanless) in the OptiPlex 7010.
+The test card is a Radeon HD 5450 (AMD, ~19 W, fanless) in the OptiPlex 9020.
 
 1. **XDDM driver: AMD's XP x64 Catalyst.** It uses the driver model we already have.
    amd64 needs the XP x64 driver; the i386 build would take the 32-bit XP one. Old NVIDIA
@@ -1077,13 +1077,14 @@ kernel's own print.
 
 ---
 
-## The test bench: OptiPlex 7010 (homelab)
+## The test bench: OptiPlex 9020 (homelab)
 
 - Has an **NVMe drive on a PCIe adapter**, booted through **Libreboot** (owner flashed
   it). So the NVMe miniport gets real hardware from day one.
 - Libreboot's payload is SeaBIOS, not UEFI. **amd64 boots from legacy BIOS again**
   (restored 2026-10-05, gated as `smoke:amd64-bios`; see `bios-boot.md`). That was
-  built for the owner's OptiPlex 9020, which runs Libreboot with SeaBIOS.
+  built for this board, which runs Libreboot with SeaBIOS. (Earlier drafts called it a
+  7010; coreboot's mainboard code and the iGPU subsystem ID 1028:05A5 say 9020, 2026-12-13.)
 - First milestone: amd64 boots on it at all, using the integrated Intel graphics through a
   firmware framebuffer. We have only ever booted x86 in QEMU.
 - To make it an agent bench like the Pi 4 (`pi4-bench.md`): **remote power** (a smart
@@ -1094,7 +1095,7 @@ kernel's own print.
 
 ## Order of attack
 
-1. Bench bring-up: amd64 boots on the 7010 with firmware graphics.
+1. Bench bring-up: amd64 boots on the 9020 with firmware graphics.
 2. Rung 0: the import-gap census tool and the Windows 10 export surface it ranks.
 3. In parallel, by owner priority:
    - **Chrome rungs 1–3** (mostly Wine plumbing; the cheapest big demo)

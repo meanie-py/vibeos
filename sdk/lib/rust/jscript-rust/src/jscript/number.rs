@@ -27,7 +27,7 @@ pub static RUSTCONV_C2R_WSTR_C506D7FCBCF8: [u16; 14] = [
     0x0069, 0x0061, 0x006C, 0x0000,
 ];
 
-static mut Number_props: [builtin_prop_t; 6] = unsafe {
+static mut Number_props: [builtin_prop_t; 6] =
     [
         builtin_prop_t {
             name: RUSTCONV_C2R_WSTR_C506D7FCBCF8.as_ptr() as *const WCHAR,
@@ -131,8 +131,7 @@ static mut Number_props: [builtin_prop_t; 6] = unsafe {
             getter: None,
             setter: None,
         },
-    ]
-};
+    ];
 
 static mut Number_info: builtin_info_t = builtin_info_t {
         class: JSCLASS_NUMBER,
