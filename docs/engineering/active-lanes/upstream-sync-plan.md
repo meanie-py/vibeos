@@ -121,6 +121,13 @@ The four blockers, ranked:
    - Fix: twins are read from the oracle root. In addition, a flipped module that has no twin is a finding, never a silent pass. This must land **before** the first deletion.
 4. **`port_audit` coverage** (`port_audit.rs` reads twin line counts from disk). The headline translation percentage would collapse to about 0. Fix: freeze each module's twin line count into the baseline manifest.
 
+**Prerequisites with owners.** No C is deleted until both have landed:
+
+- **Blocker 3:** a missing twin for a flipped module becomes a finding, and the twin root comes from `VIBEOS_C_ORACLE_ROOT`. Owner: **lint-rs**. Filed in `tooling-rust-plan.md` under "Owed lint fixes".
+- **Blocker 4:** the coverage metric is redefined so it does not depend on dead C being on disk. Owner: **CRT**, which just rewrote port_audit. The candidates:
+  - twin line counts measured from the baseline tag's C and frozen into `baseline.toml`;
+  - or coverage restated as live C compiled per surface, with 0 as the goal.
+
 Smaller items:
 
 - **Upstream-sync tooling and merges:**
