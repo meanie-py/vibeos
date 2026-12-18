@@ -1,0 +1,16 @@
+# stdunk-rust — sdk/lib/drivers/sound/stdunk (cunknown.cpp), the kernel-mode COM CUnknown base
+# class and pool operator new/delete that the C++ audio drivers (ac97, cmipci) link. See src/lib.rs.
+[package]
+name = "stdunk-rust"
+version = "0.1.0"
+edition = "2021"
+autobins = false
+
+[lib]
+name = "stdunk_rust"
+path = "src/lib.rs"
+crate-type = ["staticlib"]
+
+# Windows only, so `cargo test` builds the crate for the host.
+[target.'cfg(target_os = "windows")'.dependencies]
+panic-common = { path = "../panic-common", features = ["kernel"] }
