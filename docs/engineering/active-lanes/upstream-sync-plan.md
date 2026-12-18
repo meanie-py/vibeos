@@ -124,9 +124,13 @@ The four blockers, ranked:
 **Prerequisites with owners.** No C is deleted until both have landed:
 
 - **Blocker 3:** a missing twin for a flipped module becomes a finding, and the twin root comes from `VIBEOS_C_ORACLE_ROOT`. Owner: **lint-rs**. Filed in `tooling-rust-plan.md` under "Owed lint fixes".
-- **Blocker 4:** the coverage metric is redefined so it does not depend on dead C being on disk. Owner: **CRT**, which just rewrote port_audit. The candidates:
-  - twin line counts measured from the baseline tag's C and frozen into `baseline.toml`;
-  - or coverage restated as live C compiled per surface, with 0 as the goal.
+- **Blocker 4:** port_audit's coverage is restated as **live C per surface, with 0 as the goal**. It is counted from link evidence: a TU counts only if a livecd/bootcd link reads its archive. It needs no twin denominator, so deleting flipped C cannot move it. Owner: **CRT** (queued 2026-12-18), with a fixture test that removes an out-of-build .c and checks the number does not move.
+
+**Status of the tool.** `tools/codegen upstream fetch|pending|show` exists (2026-12-18):
+- The clones are 111M (ReactOS) and 129M (Wine) under `~/.cache/vibeos/upstream/`, and fetching both takes about 5 minutes.
+- `pending --stream wine --module dll/win32/riched20` reproduces the hand-found riched20 list: 8 commits to port into Rust, plus 3 test commits mapped to our winetests directory.
+- `pending --stream reactos --since 539b424a612` lists 49 commits, 36 of their paths owned by Rust (e.g. d352c31cca0's TIF_SYSTEMTHREAD in win32k csr/input/main/painting).
+- Next: `ledger`/`advance`, then `map.toml`/`baseline.toml` generation, then `oracle`.
 
 Smaller items:
 
