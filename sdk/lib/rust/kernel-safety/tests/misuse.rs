@@ -55,6 +55,7 @@ fn public_ownership_and_view_contracts() {
         ("let mut saved = None; let _ = unsafe { pool.try_name_with(1, |s| { saved = Some(s); Ok(()) }) };", Some("E0521")),
         ("fn send(x: native::fast_query::FastQuery<usize>) { require_send(x); }", Some("E0277")),
         ("fn twice(l: native::list_owner::SendList<u8>) { l.handoff(); l.handoff(); }", Some("E0382")),
+        ("fn overlap(f: &mut u32, p: &mut *mut u8) { let m = native::urb_mdl::MdlSlot::<u8, 1>::new(f,p); *p=core::ptr::null_mut(); drop(m); }", Some("E0506")),
         ("fn send(x: native::gui::LocalOwner<u8>) { require_send(x); }", Some("E0277")),
         ("fn twice(x: native::gui::LocalOwner<u8>) { drop(x); drop(x); }", Some("E0382")),
         ("fn stale(x: native::gui::WindowTicket<'_,u8,usize>, f: unsafe fn(usize) -> *mut u8) { x.revalidate(f); }", Some("E0133")),

@@ -519,7 +519,7 @@ schtasks-rust 42
 scrnsave-rust 14
 scrrun-rust 578
 scsidisk-rust 4
-scsiport-rust 12734
+scsiport-rust 12737
 sdbinst-rust 27
 sdhc-rust 44
 se-rust 262
@@ -627,7 +627,7 @@ usbehci-rust 3415
 usbhub-rust 1408
 usbhub3-rust 7143
 usbohci-rust 4267
-usbport-rust 2057
+usbport-rust 2059
 usbstor-rust 12878
 usbuhci-rust 3039
 usbxhci-rust 1212

@@ -74,3 +74,22 @@ ownership and legality of a wait remain native obligations.
 The misuse test rejects a second handoff. Kani checks partial descriptor
 lengths, allocation failure, synchronous send retirement and receive return
 policy. These checks assume correct delivery by the miniport.
+
+## Storage requests and USB transfers
+
+* SCSI port's `SensePacket` keeps the secondary SRB and original request
+  pointer in one allocation with compile-time layout checks. `dispatch`
+  releases a partial allocation before reporting failure. Both allocation
+  failures complete the original request and honor its queue-freeze policy.
+  Only a fully constructed pair reaches the lower call, which may complete
+  inline. The original sense buffer stays live through completion.
+* `MdlSlot` couples a USB transfer's MDL to its port-ownership bit. Only
+  port-created MDLs are detached and freed. Handle failed setup before
+  returning the URB and handle queued transfers after the final DMA flush.
+  A pending return never inspects the URB again. The port requires exclusive
+  setup or completion rights and a nonpaged buffer for the transfer.
+
+Retire the sense MDL before completing the original request. Its owner can
+release the buffer during completion. Kani checks submission and rollback
+on allocation failures and the ownership bit across repeated USB cleanup.
+The host models assume the native completion and DMA ordering contracts.
