@@ -1265,6 +1265,10 @@ pub unsafe extern "C" fn marshal_record(handle: MSIHANDLE) -> *mut wire_record {
             ((*rec).count as SIZE_T).wrapping_mul(core::mem::size_of::<wire_field>() as SIZE_T),
         ),
     ) as *mut wire_record;
+    if ret.is_null() {
+        msiobj_release(core::ptr::addr_of_mut!((*rec).hdr));
+        return core::ptr::null_mut();
+    }
     (*ret).count = (*rec).count as ::core::ffi::c_uint;
     (*ret).cookie = (*rec).cookie;
 

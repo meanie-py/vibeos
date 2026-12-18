@@ -125,7 +125,7 @@ unsafe extern "C" fn get_type(uiProperty: UINT) -> UINT {
         PID_SUBJECT | PID_AUTHOR | PID_KEYWORDS | PID_COMMENTS | PID_TEMPLATE | PID_LASTAUTHOR | PID_REVNUMBER | PID_APPNAME | PID_TITLE => {
             return VT_LPSTR;
         }
-        PID_LASTPRINTED | PID_CREATE_DTM | PID_LASTSAVE_DTM => {
+        PID_LASTPRINTED | PID_CREATE_DTM | PID_LASTSAVE_DTM | PID_EDITTIME => {
             return VT_FILETIME;
         }
         PID_WORDCOUNT | PID_CHARCOUNT | PID_PAGECOUNT => {
@@ -269,6 +269,11 @@ unsafe extern "C" fn read_properties_from_data(
 
         property.vt = (*propdata).type_ as VARTYPE;
         if (*propdata).type_ == VT_LPSTR {
+            // a zero length made `str[len - 1] = 0` write before the block (Wine e6eac2d1)
+            if (*(&raw mut (*propdata).u.str as *mut property_data_u_str)).len == 0 {
+                WARN!("zero length string\n");
+                break;
+            }
             let mut str: *mut ::core::ffi::c_char =
                 malloc((*(&raw mut (*propdata).u.str as *mut property_data_u_str)).len as size_t) as *mut ::core::ffi::c_char;
             memcpy(

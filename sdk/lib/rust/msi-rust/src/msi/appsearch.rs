@@ -156,6 +156,10 @@ unsafe extern "C" fn get_signature(package: *mut MSIPACKAGE, sig: *mut signature
 
     /* get properties */
     (*sig).File = msi_dup_record_field(row, 2) as LPWSTR;
+    if (*sig).File.is_null() {
+        msiobj_release(core::ptr::addr_of_mut!((*row).hdr));
+        return ERROR_SUCCESS as UINT;
+    }
     p = wcschr((*sig).File as *const WCHAR, '|' as u16) as *mut WCHAR;
     if !p.is_null() {
         p = p.offset(1);
