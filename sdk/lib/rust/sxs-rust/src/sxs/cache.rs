@@ -1,5 +1,6 @@
 // Deterministic UTF-16 literals, generated from the C by rustconv (--seal-wide); the model never saw the bytes.
 use crate::prelude::*;
+use crate::sxs::name::RUSTCONV_WSTR_LANGUAGE;
 pub static RUSTCONV_WSTR_0033B53065C4: [u16; 15] = [
     0x0070u16, 0x0075, 0x0062, 0x006C, 0x0069, 0x0063, 0x004B, 0x0065, 0x0079, 0x0054,
     0x006F, 0x006B, 0x0065, 0x006E, 0x0000,
@@ -110,6 +111,7 @@ pub struct assembly {
     pub version: BSTR,
     pub arch: BSTR,
     pub token: BSTR,
+    pub language: BSTR, // Wine de4e0205
     pub files: list,
 }
 
@@ -179,41 +181,82 @@ unsafe extern "C" fn build_sxs_path(path: *mut WCHAR) -> c_uint {
     return len + ARRAY_SIZE!(winsxsW) as c_uint - 1;
 }
 
+/// The NUL-terminated wide string at `p` as a slice, or `dflt` when `p` is NULL.
+macro_rules! wslice {
+    ($p:expr, $dflt:expr) => {{
+        let p: *const WCHAR = $p;
+        if p.is_null() { $dflt } else { core::slice::from_raw_parts(p, lstrlenW(p) as usize) }
+    }};
+}
+
+const NONE_W: [u16; 4] = [0x6E, 0x6F, 0x6E, 0x65]; // "none"
+
+/// Wine bf491dcf's append_string: `str` filtered to [-.0-9A-Za-z] and lowercased; past
+/// `maxlen` it keeps the first and last `maxlen/2 - 1` characters around "..". Then '_'.
+/// An empty `str` appends nothing, not even the '_'.
+fn append_name_part(out: &mut [u16], n: &mut usize, str: &[u16], maxlen: usize) {
+    if str.is_empty() {
+        return;
+    }
+    let start = *n;
+    for &c in str {
+        if c < 0x80 && (c as u8 == b'-' || c as u8 == b'.' || (c as u8).is_ascii_alphanumeric()) {
+            out[*n] = (c as u8).to_ascii_lowercase() as u16;
+            *n += 1;
+        }
+    }
+    let len = *n - start;
+    if len > maxlen {
+        let pos = maxlen / 2;
+        out[start + pos - 1] = b'.' as u16;
+        out[start + pos] = b'.' as u16;
+        out.copy_within(start + len - pos + 1..start + len, start + pos + 1);
+        *n = start + maxlen;
+    }
+    out[*n] = b'_' as u16;
+    *n += 1;
+}
+
+/// `<arch>_<name>_<token>_<version>_<language>_deadbeef`, the WinSxS directory and manifest
+/// name (Wine c6578664 + bf491dcf): NULL arch/token/language read as "none"; arch, name
+/// and language are filtered, lowercased and truncated to 16/40/8; token and version are
+/// copied verbatim (Wine stopped lowercasing them).
 unsafe extern "C" fn build_assembly_name(
     arch: *const WCHAR,
     name: *const WCHAR,
     token: *const WCHAR,
     version: *const WCHAR,
+    language: *const WCHAR,
     len: *mut ::core::ffi::c_uint,
 ) -> *mut WCHAR {
-    static fmtW: [WCHAR; 26] = [
-    0x0025u16, 0x0073, 0x005F, 0x0025, 0x0073, 0x005F, 0x0025, 0x0073, 0x005F, 0x0025,
-    0x0073, 0x005F, 0x006E, 0x006F, 0x006E, 0x0065, 0x005F, 0x0064, 0x0065, 0x0061,
-    0x0064, 0x0062, 0x0065, 0x0065, 0x0066, 0x0000,
-];
-    let mut buflen: ::core::ffi::c_uint = ARRAY_SIZE!(fmtW) as ::core::ffi::c_uint;
-    let mut ret: *mut WCHAR;
-
-    buflen = buflen.wrapping_add(lstrlenW(arch as LPCWSTR) as ::core::ffi::c_uint);
-    buflen = buflen.wrapping_add(lstrlenW(name as LPCWSTR) as ::core::ffi::c_uint);
-    buflen = buflen.wrapping_add(lstrlenW(token as LPCWSTR) as ::core::ffi::c_uint);
-    buflen = buflen.wrapping_add(lstrlenW(version as LPCWSTR) as ::core::ffi::c_uint);
-    ret = malloc(
-        (buflen as usize).wrapping_mul(::core::mem::size_of::<WCHAR>() as usize),
-    ) as *mut WCHAR;
+    let arch = wslice!(arch, &NONE_W[..]);
+    let name = wslice!(name, &[][..]);
+    let token = wslice!(token, &NONE_W[..]);
+    let version = wslice!(version, &[][..]);
+    let language = wslice!(language, &NONE_W[..]);
+    let buflen = 20 + arch.len() + name.len() + token.len() + version.len() + language.len() + 5;
+    let ret = malloc(buflen * core::mem::size_of::<WCHAR>()) as *mut WCHAR;
     if ret.is_null() {
-        return ::core::ptr::null_mut::<WCHAR>();
+        return ret;
     }
-    *len = swprintf(
-        ret as *mut wchar_t,
-        buflen as usize,
-        core::ptr::addr_of!(fmtW) as *const wchar_t,
-        arch,
-        name,
-        token,
-        version,
-    ) as ::core::ffi::c_uint;
-    return wcslwr(ret as *mut wchar_t) as *mut WCHAR;
+    let out = core::slice::from_raw_parts_mut(ret, buflen);
+    let mut n = 0usize;
+    append_name_part(out, &mut n, arch, 16);
+    append_name_part(out, &mut n, name, 40);
+    for part in [token, version] {
+        out[n..n + part.len()].copy_from_slice(part);
+        n += part.len();
+        out[n] = b'_' as u16;
+        n += 1;
+    }
+    append_name_part(out, &mut n, language, 8);
+    for b in b"deadbeef" {
+        out[n] = *b as u16;
+        n += 1;
+    }
+    out[n] = 0;
+    *len = n as ::core::ffi::c_uint;
+    return ret;
 }
 
 unsafe extern "C" fn build_dll_path(
@@ -221,13 +264,24 @@ unsafe extern "C" fn build_dll_path(
     name: *const WCHAR,
     token: *const WCHAR,
     version: *const WCHAR,
+    mut language: *const WCHAR,
 ) -> *mut WCHAR {
     let mut path: *mut WCHAR = core::ptr::null_mut();
     let mut ret: *mut WCHAR;
     let mut sxsdir: [WCHAR; (MAX_PATH) as _] = [0; (MAX_PATH) as _];
     let mut len: core::ffi::c_uint = core::mem::zeroed();
 
-    path = build_assembly_name(arch, name, token, version, core::ptr::addr_of_mut!(len));
+    // Wine de4e0205/c6578664: "neutral" (any case) and "*" mean no language
+    {
+        let l = wslice!(language, &[][..]);
+        let neutral = b"neutral";
+        if l.len() == neutral.len() && l.iter().zip(neutral).all(|(c, b)| *c < 0x80 && (*c as u8).eq_ignore_ascii_case(b))
+            || l == [b'*' as u16]
+        {
+            language = core::ptr::null();
+        }
+    }
+    path = build_assembly_name(arch, name, token, version, language, core::ptr::addr_of_mut!(len));
     if path.is_null() {
         return core::ptr::null_mut();
     }
@@ -248,82 +302,6 @@ unsafe extern "C" fn build_dll_path(
     );
     lstrcatW(ret as LPWSTR, path as LPCWSTR);
     lstrcatW(ret as LPWSTR, RUSTCONV_WSTR_B7FC02907B1F.as_ptr());
-    free(path as *mut core::ffi::c_void);
-    return ret;
-}
-
-unsafe extern "C" fn build_policy_name(
-    arch: *const WCHAR,
-    name: *const WCHAR,
-    token: *const WCHAR,
-    len: *mut ::core::ffi::c_uint,
-) -> *mut WCHAR {
-    static fmtW: [u16; 23] = [
-    0x0025u16, 0x0073, 0x005F, 0x0025, 0x0073, 0x005F, 0x0025, 0x0073, 0x005F, 0x006E,
-    0x006F, 0x006E, 0x0065, 0x005F, 0x0064, 0x0065, 0x0061, 0x0064, 0x0062, 0x0065,
-    0x0065, 0x0066, 0x0000,
-];
-    let mut buflen: ::core::ffi::c_uint = ARRAY_SIZE!(fmtW) as ::core::ffi::c_uint;
-    let mut ret: *mut WCHAR = ::core::ptr::null_mut::<WCHAR>();
-
-    buflen = buflen.wrapping_add(lstrlenW(arch as LPCWSTR) as ::core::ffi::c_uint);
-    buflen = buflen.wrapping_add(lstrlenW(name as LPCWSTR) as ::core::ffi::c_uint);
-    buflen = buflen.wrapping_add(lstrlenW(token as LPCWSTR) as ::core::ffi::c_uint);
-    ret = malloc(
-        (buflen as usize).wrapping_mul(::core::mem::size_of::<WCHAR>()),
-    ) as *mut WCHAR;
-    if ret.is_null() {
-        return ::core::ptr::null_mut::<WCHAR>();
-    }
-    *len = swprintf(
-        ret as *mut wchar_t,
-        buflen as usize,
-        ::core::ptr::addr_of!(fmtW) as *const wchar_t,
-        arch,
-        name,
-        token,
-    ) as ::core::ffi::c_uint;
-    return wcslwr(ret as *mut wchar_t) as *mut WCHAR;
-}
-
-unsafe extern "C" fn build_policy_path(
-    arch: *const WCHAR,
-    name: *const WCHAR,
-    token: *const WCHAR,
-    version: *const WCHAR,
-) -> *mut WCHAR {
-    static fmtW: [u16; 24] = [
-    0x0025u16, 0x0073, 0x0070, 0x006F, 0x006C, 0x0069, 0x0063, 0x0069, 0x0065, 0x0073,
-    0x005C, 0x0025, 0x0073, 0x005C, 0x0025, 0x0073, 0x002E, 0x0070, 0x006F, 0x006C,
-    0x0069, 0x0063, 0x0079, 0x0000,
-];
-    let mut path: *mut WCHAR = core::ptr::null_mut();
-    let mut ret: *mut WCHAR;
-    let mut sxsdir: [WCHAR; (MAX_PATH) as _] = [0 as WCHAR; (MAX_PATH) as _];
-    let mut len: core::ffi::c_uint = core::mem::zeroed();
-
-    path = build_policy_name(arch, name, token, core::ptr::addr_of_mut!(len));
-    if path.is_null() {
-        return core::ptr::null_mut();
-    }
-    len = len.wrapping_add(ARRAY_SIZE!(fmtW) as core::ffi::c_uint);
-    len = len.wrapping_add(build_sxs_path(core::ptr::addr_of_mut!(sxsdir) as *mut WCHAR));
-    len = len.wrapping_add(lstrlenW(version as LPCWSTR) as core::ffi::c_uint);
-    ret = malloc(
-        (len as usize).wrapping_mul(core::mem::size_of::<WCHAR>()),
-    ) as *mut WCHAR;
-    if ret.is_null() {
-        free(path as *mut core::ffi::c_void);
-        return core::ptr::null_mut();
-    }
-    swprintf(
-        ret,
-        len as usize,
-        core::ptr::addr_of!(fmtW) as *const WCHAR,
-        core::ptr::addr_of_mut!(sxsdir) as *mut WCHAR,
-        path,
-        version,
-    );
     free(path as *mut core::ffi::c_void);
     return ret;
 }
@@ -349,6 +327,7 @@ unsafe extern "system" fn cache_QueryAssemblyInfo(
     let mut token: *const WCHAR = core::ptr::null();
     let mut type_0: *const WCHAR = core::ptr::null();
     let mut version: *const WCHAR = core::ptr::null();
+    let mut language: *const WCHAR = core::ptr::null();
     let mut path: *mut WCHAR = core::ptr::null_mut();
     let mut len: ::core::ffi::c_uint = 0;
     let mut hr: HRESULT = 0;
@@ -375,6 +354,7 @@ unsafe extern "system" fn cache_QueryAssemblyInfo(
     token = get_name_attribute(name_obj, NAME_ATTR_ID_TOKEN);
     type_0 = get_name_attribute(name_obj, NAME_ATTR_ID_TYPE);
     version = get_name_attribute(name_obj, NAME_ATTR_ID_VERSION);
+    language = get_name_attribute(name_obj, NAME_ATTR_ID_LANGUAGE);
     if arch.is_null() || name.is_null() || token.is_null() || type_0.is_null() || version.is_null() {
         IAssemblyName_Release(name_obj);
         return HRESULT_FROM_WIN32!(ERROR_SXS_MISSING_ASSEMBLY_IDENTITY_ATTRIBUTE);
@@ -383,21 +363,21 @@ unsafe extern "system" fn cache_QueryAssemblyInfo(
         IAssemblyName_Release(name_obj);
         return S_OK;
     }
-    cache_lock(cache);
-
     'done: {
-        if wcscmp(type_0 as *const u16, RUSTCONV_WSTR_F1E571B21BA5.as_ptr()) == 0 {
-            path = build_dll_path(arch, name, token, version);
-        } else if wcscmp(type_0 as *const u16, RUSTCONV_WSTR_4FBE0E5339AB.as_ptr()) == 0 {
-            path = build_policy_path(arch, name, token, version);
-        } else {
+        // Wine 1a185df4: a policy lives at the same place as an ordinary manifest
+        if wcscmp(type_0 as *const u16, RUSTCONV_WSTR_F1E571B21BA5.as_ptr()) != 0
+            && wcscmp(type_0 as *const u16, RUSTCONV_WSTR_4FBE0E5339AB.as_ptr()) != 0
+        {
             hr = HRESULT_FROM_WIN32!(ERROR_SXS_INVALID_IDENTITY_ATTRIBUTE_VALUE);
             break 'done;
         }
+        path = build_dll_path(arch, name, token, version, language);
         if path.is_null() {
             hr = E_OUTOFMEMORY;
             break 'done;
         }
+
+        cache_lock(cache);
         hr = S_OK;
         if GetFileAttributesW(path as LPCWSTR) != INVALID_FILE_ATTRIBUTES {
             /* FIXME: better check */
@@ -413,12 +393,12 @@ unsafe extern "system" fn cache_QueryAssemblyInfo(
                 lstrcpyW((*info).pszCurrentAssemblyPathBuf, path as LPCWSTR);
             }
         }
+        cache_unlock(cache);
     }
 
     // done:
     free(path as *mut ::core::ffi::c_void);
     IAssemblyName_Release(name_obj);
-    cache_unlock(cache);
     return hr;
 }
 unsafe extern "system" fn cache_CreateAssemblyCacheItem(
@@ -498,6 +478,7 @@ unsafe extern "C" fn free_assembly(assembly: *mut assembly) {
     SysFreeString((*assembly).version);
     SysFreeString((*assembly).arch);
     SysFreeString((*assembly).token);
+    SysFreeString((*assembly).language);
     item = (*assembly).files.next;
     cursor = (*item).next;
     while item != core::ptr::addr_of_mut!((*assembly).files) {
@@ -634,6 +615,7 @@ unsafe extern "C" fn parse_assembly(doc: *mut IXMLDOMDocument, assembly: *mut *m
         (*a).version = get_attribute_value(attrs, RUSTCONV_WSTR_7C60158E705C.as_ptr());
         (*a).arch = get_attribute_value(attrs, RUSTCONV_WSTR_6778843CDE2A.as_ptr());
         (*a).token = get_attribute_value(attrs, RUSTCONV_WSTR_0033B53065C4.as_ptr());
+        (*a).language = get_attribute_value(attrs, RUSTCONV_WSTR_LANGUAGE.as_ptr());
 
         if (*a).type_.is_null()
             || (wcscmp((*a).type_ as *const u16, RUSTCONV_WSTR_F1E571B21BA5.as_ptr()) != 0
@@ -669,79 +651,6 @@ unsafe extern "C" fn parse_assembly(doc: *mut IXMLDOMDocument, assembly: *mut *m
     return hr;
 }
 
-unsafe extern "C" fn build_policy_filename(
-    arch: *const WCHAR,
-    name: *const WCHAR,
-    token: *const WCHAR,
-    version: *const WCHAR,
-) -> *mut WCHAR {
-    static policiesW: [WCHAR; 10] = [0x0070u16, 0x006F, 0x006C, 0x0069, 0x0063, 0x0069, 0x0065, 0x0073, 0x005C, 0x0000];
-    static suffixW: [WCHAR; 8] = [0x002Eu16, 0x0070, 0x006F, 0x006C, 0x0069, 0x0063, 0x0079, 0x0000];
-    let mut sxsdir: [WCHAR; (MAX_PATH) as _] = [0; (MAX_PATH) as _];
-    let mut ret: *mut WCHAR = core::ptr::null_mut();
-    let mut fullname: *mut WCHAR;
-    let mut len: u32;
-
-    len = 0;
-    fullname = build_policy_name(arch, name, token, core::ptr::addr_of_mut!(len));
-    if fullname.is_null() {
-        return core::ptr::null_mut();
-    }
-    len = len.wrapping_add(build_sxs_path(core::ptr::addr_of_mut!(sxsdir) as *mut WCHAR) as u32);
-    len = len.wrapping_add(
-        (ARRAY_SIZE!(policiesW) - 1) as u32,
-    );
-    len = len.wrapping_add(lstrlenW(version as LPCWSTR) as u32);
-    len = len.wrapping_add(
-        (ARRAY_SIZE!(suffixW) - 1) as u32,
-    );
-    ret = malloc(
-        (len.wrapping_add(1) as usize)
-            .wrapping_mul(core::mem::size_of::<WCHAR>()),
-    ) as *mut WCHAR;
-    if ret.is_null() {
-        free(fullname as *mut core::ffi::c_void);
-        return core::ptr::null_mut();
-    }
-    lstrcpyW(ret, core::ptr::addr_of_mut!(sxsdir) as *mut WCHAR as LPCWSTR);
-    lstrcatW(ret, core::ptr::addr_of!(policiesW) as LPCWSTR);
-    CreateDirectoryW(ret, core::ptr::null_mut());
-    lstrcatW(ret, name as LPCWSTR);
-    CreateDirectoryW(ret, core::ptr::null_mut());
-    lstrcatW(ret, RUSTCONV_WSTR_B7FC02907B1F.as_ptr());
-    lstrcatW(ret, version as LPCWSTR);
-    lstrcatW(ret, core::ptr::addr_of!(suffixW) as LPCWSTR);
-
-    free(fullname as *mut core::ffi::c_void);
-    return ret;
-}
-
-unsafe extern "C" fn install_policy(manifest: *const WCHAR, assembly: *mut assembly) -> HRESULT {
-    let mut dst: *mut WCHAR = core::ptr::null_mut();
-    let mut ret: BOOL = 0;
-
-    /* FIXME: handle catalog file */
-
-    dst = build_policy_filename(
-        (*assembly).arch as *const WCHAR,
-        (*assembly).name as *const WCHAR,
-        (*assembly).token as *const WCHAR,
-        (*assembly).version as *const WCHAR,
-    );
-    if dst.is_null() {
-        return E_OUTOFMEMORY;
-    }
-
-    ret = CopyFileW(manifest as LPCWSTR, dst as LPCWSTR, (FALSE) as BOOL);
-    free(dst as *mut core::ffi::c_void);
-    if ret == 0 {
-        let hr: HRESULT = HRESULT_FROM_WIN32!(GetLastError());
-        WARN!("failed to copy policy manifest file 0x%08lx\n", hr);
-        return hr;
-    }
-    return S_OK;
-}
-
 unsafe extern "C" fn build_source_filename(manifest: *const WCHAR, file: *mut file) -> *mut WCHAR {
     let mut src: *mut WCHAR = core::ptr::null_mut();
     let mut p: *const WCHAR = core::ptr::null();
@@ -773,7 +682,7 @@ unsafe extern "C" fn build_source_filename(manifest: *const WCHAR, file: *mut fi
     return src;
 }
 
-unsafe extern "C" fn build_manifest_filename(arch: *const WCHAR, name: *const WCHAR, token: *const WCHAR, version: *const WCHAR) -> *mut WCHAR {
+unsafe extern "C" fn build_manifest_filename(arch: *const WCHAR, name: *const WCHAR, token: *const WCHAR, version: *const WCHAR, language: *const WCHAR) -> *mut WCHAR {
     static manifestsW: [WCHAR; 11] = [
     0x006Du16, 0x0061, 0x006E, 0x0069, 0x0066, 0x0065, 0x0073, 0x0074, 0x0073, 0x005C,
     0x0000,
@@ -784,7 +693,7 @@ unsafe extern "C" fn build_manifest_filename(arch: *const WCHAR, name: *const WC
     let mut fullname: *mut WCHAR;
     let mut len: u32 = 0;
 
-    fullname = build_assembly_name(arch, name, token, version, core::ptr::addr_of_mut!(len));
+    fullname = build_assembly_name(arch, name, token, version, language, core::ptr::addr_of_mut!(len));
     if fullname.is_null() {
         return core::ptr::null_mut();
     }
@@ -856,6 +765,7 @@ unsafe extern "C" fn install_assembly(manifest: *const WCHAR, assembly: *mut ass
         (*assembly).name as *const WCHAR,
         (*assembly).token as *const WCHAR,
         (*assembly).version as *const WCHAR,
+        (*assembly).language as *const WCHAR,
     );
     if dst.is_null() {
         return E_OUTOFMEMORY;
@@ -880,6 +790,7 @@ unsafe extern "C" fn install_assembly(manifest: *const WCHAR, assembly: *mut ass
         (*assembly).name as *const WCHAR,
         (*assembly).token as *const WCHAR,
         (*assembly).version as *const WCHAR,
+        (*assembly).language as *const WCHAR,
         core::ptr::addr_of_mut!(len_name),
     );
     if name.is_null() {
@@ -1004,11 +915,7 @@ unsafe extern "system" fn cache_InstallAssembly(
 
         /* FIXME: verify name attributes */
 
-        if wcscmp((*assembly).type_ as *const u16, RUSTCONV_WSTR_4FBE0E5339AB.as_ptr()) == 0 {
-            hr = install_policy(path, assembly);
-        } else {
-            hr = install_assembly(path, assembly);
-        }
+        hr = install_assembly(path, assembly); // Wine 1a185df4: policies too
     }
 
     // done:
@@ -1039,6 +946,7 @@ unsafe extern "C" fn uninstall_assembly(assembly: *mut assembly) -> HRESULT {
         (*assembly).name,
         (*assembly).token,
         (*assembly).version,
+        (*assembly).language,
         core::ptr::addr_of_mut!(len_name),
     );
     if name.is_null() {
@@ -1114,6 +1022,7 @@ unsafe extern "system" fn cache_UninstallAssembly(
     let mut token: *const WCHAR = core::ptr::null();
     let mut type_0: *const WCHAR = core::ptr::null();
     let mut version: *const WCHAR = core::ptr::null();
+    let mut language: *const WCHAR = core::ptr::null();
     let mut p: *mut WCHAR = core::ptr::null_mut();
     let mut path: *mut WCHAR = core::ptr::null_mut();
 
@@ -1139,16 +1048,21 @@ unsafe extern "system" fn cache_UninstallAssembly(
         token = get_name_attribute(name_obj, NAME_ATTR_ID_TOKEN);
         type_0 = get_name_attribute(name_obj, NAME_ATTR_ID_TYPE);
         version = get_name_attribute(name_obj, NAME_ATTR_ID_VERSION);
+        language = get_name_attribute(name_obj, NAME_ATTR_ID_LANGUAGE);
         if arch.is_null() || name.is_null() || token.is_null() || type_0.is_null() || version.is_null() {
             hr = E_INVALIDARG;
             break 'done;
         }
-        if wcscmp(type_0, RUSTCONV_WSTR_F1E571B21BA5.as_ptr()) == 0 {
-            path = build_manifest_filename(arch, name, token, version);
-        } else if wcscmp(type_0, RUSTCONV_WSTR_4FBE0E5339AB.as_ptr()) == 0 {
-            path = build_policy_filename(arch, name, token, version);
-        } else {
+        if wcscmp(type_0, RUSTCONV_WSTR_F1E571B21BA5.as_ptr()) != 0
+            && wcscmp(type_0, RUSTCONV_WSTR_4FBE0E5339AB.as_ptr()) != 0
+        {
             hr = E_INVALIDARG;
+            break 'done;
+        }
+        path = build_manifest_filename(arch, name, token, version, language);
+        if path.is_null() {
+            // Wine 1a185df4 hands a NULL path on to load_manifest; fail as the OOM it is
+            hr = E_OUTOFMEMORY;
             break 'done;
         }
 
@@ -1229,6 +1143,62 @@ pub unsafe extern "system" fn CreateAssemblyCache(
     }
     *obj = core::ptr::addr_of_mut!((*cache).IAssemblyCache_iface);
     return S_OK;
+}
+
+/// SxspGenerateManifestPathOnAssemblyIdentity (SXS.@), Wine c6578664 + bf491dcf: the
+/// WinSxS name `identity` installs under. Unlike the cache paths, a missing arch or token
+/// reads as "none" and the language is used as given.
+#[no_mangle]
+pub unsafe extern "system" fn SxspGenerateManifestPathOnAssemblyIdentity(
+    identity: *const WCHAR,
+    buffer: *mut WCHAR,
+    size: *mut DWORD,
+    _unknown: *mut c_void,
+) -> BOOL {
+    let mut name_obj: *mut IAssemblyName = core::ptr::null_mut();
+    let mut path: *mut WCHAR = core::ptr::null_mut();
+    let mut retlen: ::core::ffi::c_uint = 0;
+    let mut ret: BOOL = FALSE as BOOL;
+
+    if CreateAssemblyNameObject(&mut name_obj, identity, CANOF_PARSE_DISPLAY_NAME as DWORD, core::ptr::null_mut()) < 0 {
+        SetLastError(ERROR_INVALID_PARAMETER as DWORD);
+        return FALSE as BOOL;
+    }
+    let arch = get_name_attribute(name_obj, NAME_ATTR_ID_ARCH);
+    let name = get_name_attribute(name_obj, NAME_ATTR_ID_NAME);
+    let token = get_name_attribute(name_obj, NAME_ATTR_ID_TOKEN);
+    let version = get_name_attribute(name_obj, NAME_ATTR_ID_VERSION);
+    let language = get_name_attribute(name_obj, NAME_ATTR_ID_LANGUAGE);
+    'done: {
+        if name.is_null() || version.is_null() {
+            SetLastError(ERROR_INVALID_PARAMETER as DWORD);
+            break 'done;
+        }
+        if lstrlenW(version) > 103 || (!token.is_null() && lstrlenW(token) > 100) {
+            SetLastError(ERROR_INSUFFICIENT_BUFFER as DWORD);
+            break 'done;
+        }
+        path = build_assembly_name(arch, name, token, version, language, &mut retlen);
+        if path.is_null() {
+            SetLastError(ERROR_OUTOFMEMORY as DWORD);
+            break 'done;
+        }
+        // Wine dereferences `size` unchecked; a NULL one is the caller's invalid parameter
+        if size.is_null() {
+            SetLastError(ERROR_INVALID_PARAMETER as DWORD);
+            break 'done;
+        }
+        if *size <= retlen as DWORD || buffer.is_null() {
+            *size = retlen as DWORD + 1;
+            SetLastError(ERROR_INSUFFICIENT_BUFFER as DWORD);
+        } else {
+            lstrcpyW(buffer, path);
+            ret = TRUE as BOOL;
+        }
+    }
+    IAssemblyName_Release(name_obj);
+    free(path as *mut c_void);
+    ret
 }
 
 // COM vtable tables — generated from cache.c by vtbl_gen.py

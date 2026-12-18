@@ -73,6 +73,7 @@ is a lead.
     `/tmp/claude-1000/s/609209636234/scratchpad/msi-commits/` (scratch; regenerate from the GitLab
     commits API with `path=dlls/msi/<file>` since 2025-01-20 if it is gone).
 - **msi DONE**: custom.c (`cd281156aac`) and dialog.c (`2c7938807d3`) followed; see the Tier-5 entry.
+- **sxs DONE** at wine-11.23 (Rust + oracle C); ddraw confirmed current. See the Tier-5 entries. Next: wmic, shlwapi, pdh, xcopy, ntdsapi, riched20.
 - **Tooling:** `vibeos-cli land` lists added lint-baseline rows (`9d700f1394f`), the integrator's ask from batch 433.
 - **Owed, port resolve:**
   - The assert! forwarder breaks `const` asserts in suminfo.rs (E0015).
@@ -262,7 +263,9 @@ is a lead.
 - **Tier 5 spend:** ole32 $0.0743, oleaut32 $0.0558, mlang $0, qcap $0.2892, devenum $0.1165, crypt32 $0.1325, propsys $0, comdlg32 $0.11.
 - **Next:**
   1. The rest of Tier 5 at wine-11.19. `python3 tools/wine_pin.py sweep` prints the worklist: every flipped Wine DLL not at the pin, measured from its Rust. Rerun 2026-12-08 16:30, after the baseline-floor fix (the earlier run undercounted):
-     - Real ports, in order: ~~msi 33 + 60~~ (done), dmusic 27, ddraw 27, sxs 20, ~~rpcrt4 16~~ (done), wmic 9, shlwapi 9 + 19, pdh 8, xcopy 5, ntdsapi 3, riched20 3 + 7.
+     - Real ports, in order: ~~msi 33 + 60~~ (done), dmusic 27 (rustconv-speedrun's), ~~ddraw 27~~ (current), ~~sxs 20~~ (done), ~~rpcrt4 16~~ (done), wmic 9, shlwapi 9 + 19, pdh 8, xcopy 5, ntdsapi 3, riched20 3 + 7.
+     - **sxs DONE 2026-12-18**, Rust and oracle C both at wine-11.23. All six upstream commits since our Wine-10.0 sync ported by hand ($0): manifest-name `language` (d3456332, de4e0205), XML escaping of display names (88119343), policies installed as ordinary manifests (1a185df4), and the new `SxspGenerateManifestPathOnAssemblyIdentity` export with Windows' truncated name parts (c6578664, bf491dcf). The escape/unescape and name-building helpers are safe slice code, checked on the host against every display-name and manifest-name vector in Wine 11.23's `dlls/sxs/tests/name.c` (hash suffix excluded, as in Wine's own test). The Rust goes further than Wine in three places: GetDisplayName escapes straight into the caller's buffer (no six heap copies to fail), UninstallAssembly fails E_OUTOFMEMORY instead of passing a NULL path on, and the new export checks `size`/`buffer`. The oracle C is the 11.23 files plus our one ReactOS `<wchar.h>` include; WINESYNC says 11.23.
+     - **ddraw is current at wine-11.23; the "27" was stale.** The DirectX re-intake at 11.23 (`73b8de1dff2`) covered it, and `wine_pin baseline` shows 0 changed. Its one "disagree", surface.c `is_render_target`, is a pin-window false positive: at 11.19 it was a helper function, at 11.23 a parameter, and both the Rust and our C match 11.23.
      - **msi DONE 2026-12-18**, Rust at wine-11.23. Every upstream msi commit from 2025-01-20 (our C: Wine-10.0) through 11.23 was read against the Rust, then ported or ruled out. Ported in `02b1b710b63` `3a4c04fb7b4` `7a5e0db821b` `ba2ff2056bb` `f6187667b09` `717679d2825` `e3ceafa5100` `cd281156aac` `2c7938807d3`, plus the lint follow-up `39cda94e411`. Not taken: 8cd69810 (caches sysdir in globals, no behaviour change) and 7242e15e (fixes only that). Where Wine's own fix was incomplete, the Rust goes further:
        - st_find_free_entry left a dangling pointer.
        - MsiDecomposeDescriptorW looked up by the caller's optional szProduct, and wrote outputs before failing.
