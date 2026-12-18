@@ -793,6 +793,18 @@ Each bullet: idea, source, evidence it is still owed (checked against origin/mas
 
 > **Closed entries (FIXED / RESOLVED / DONE / RETRACTED) live in [`known-bugs-closed.md`](known-bugs-closed.md)** (moved verbatim 2026-12-10). This section holds open, owed, partly-fixed and unproven entries only; when one closes, move it there.
 
+- **shlobj.h declares every shobjidl interface and shtypes type at pack 1 (OPEN, owed, no lane
+  yet; found 2026-12-18 by msvcrt-homebrew for conformance).** `sdk/include/psdk/shlobj.h:39`
+  opens `<pshpack1.h>` and only then includes `<shtypes.h>` and `<shobjidl.h>` (Wine does the
+  same). In a TU where shlobj.h is the first includer, an interface struct is alignment 1, so a C
+  impl struct `{ IFoo iface; LONG ref; }` is 12 bytes on 64-bit where Rust and natural layout say
+  16. Seen as struct_vs_clang findings for shell32's IApplicationDestinationsImpl /
+  IApplicationDocumentListsImpl (baselined on winedlls11, f9ab2e8994b); benign while such
+  structs stay TU-private. Fix = move those includes above the pshpack1, but that changes
+  interface and shtypes (STRRET, SHITEMID) alignment in every shell module: check the MS SDK's
+  shlobj_core.h first, then run it as its own lane with a full gate and drop the baselines. Field
+  manual: "C 12 vs Rust 16 for a COM impl struct".
+
 - **q35: the installed disk's second boot stalls starting the AHCI disk (OPEN, found 2026-12-14
   by crashpad-nopool, 2 of 2 runs, with and without the IopSetServiceEnumData fix).**
   `install-smoke --arch amd64-bios --target sata`: text setup and the first installed boot
