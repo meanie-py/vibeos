@@ -4100,8 +4100,20 @@ dependencies = [
 name = "framedyn-cargo"
 version = "0.1.0"
 dependencies = [
- "panic-lean",
+ "panic-common",
  "reactos-link",
+]
+
+[[package]]
+name = "framedyn-rust"
+version = "0.1.0"
+dependencies = [
+ "atlclasses-rust",
+ "conutils-h",
+ "ntdll-sys",
+ "panic-common",
+ "strsafe-rust",
+ "win32macros-rust",
 ]
 
 [[package]]
@@ -6745,8 +6757,19 @@ dependencies = [
 name = "mscms-cargo"
 version = "0.1.0"
 dependencies = [
- "panic-lean",
+ "panic-common",
  "reactos-link",
+]
+
+[[package]]
+name = "mscms-rust"
+version = "0.1.0"
+dependencies = [
+ "conutils-h",
+ "ntdll-sys",
+ "panic-common",
+ "strsafe-rust",
+ "win32macros-rust",
 ]
 
 [[package]]
@@ -9877,8 +9900,20 @@ dependencies = [
 name = "schannel-cargo"
 version = "0.1.0"
 dependencies = [
- "panic-lean",
+ "panic-common",
  "reactos-link",
+]
+
+[[package]]
+name = "schannel-rust"
+version = "0.1.0"
+dependencies = [
+ "conutils-h",
+ "ntdll-sys",
+ "panic-common",
+ "strsafe-rust",
+ "win32macros-rust",
+ "winelist-rust",
 ]
 
 [[package]]

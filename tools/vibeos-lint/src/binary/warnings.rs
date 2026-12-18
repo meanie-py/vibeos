@@ -241,12 +241,20 @@ fn linked_out_dirs(build: &Path) -> BTreeSet<String> {
 /// ref in place at the same OUT_DIR. Live case, 2026-11-29: rtl-vista-rust built privately
 /// in body-storage while its 11-28 ref (pre-diagnostics action) still named ntdll_vista's
 /// OUT_DIR, and failed the gate for an action this build never linked.
+///
+/// A body that is not a package in this tree is not read either: the consumer cell can
+/// outlive it at the same OUT_DIR. Live case, 2026-12-17: the integrator gated a branch
+/// that made framedyn-cargo and schannel-cargo link new framedyn-rust/schannel-rust
+/// bodies, bounced it, and gated the next batch on master, where both cells link C again.
+/// Their OUT_DIRs were unchanged, so the bounced build's refs still counted and failed
+/// that batch's gate on all three arches for crates its tree does not contain.
 fn store_served(
     lane: &Path,
     build: &Path,
     arch: &str,
     store: &Path,
     local: &BTreeSet<String>,
+    packages: &BTreeMap<String, PathBuf>,
 ) -> Result<(Vec<Site>, usize, usize), String> {
     let linked = linked_out_dirs(build);
     let refs = store.join("v1/refs");
@@ -295,6 +303,9 @@ fn store_served(
                 }
                 if local.contains(fields[2]) {
                     return Ok(None); // built in the lane this time: its fresh unit is read locally
+                }
+                if !packages.contains_key(fields[2]) {
+                    return Ok(None); // a body this tree no longer has: an old build's ref
                 }
                 let key = r["action_key"]
                     .as_str()
@@ -452,7 +463,7 @@ fn run_with(ctx: &BinaryContext, store: &Path) -> Result<CheckOutput, String> {
     }
     let mut sites = merge_sites(&units);
     let (served, served_units, served_actions) =
-        store_served(&ctx.root, &ctx.build_dir, &arch, store, &fresh)?;
+        store_served(&ctx.root, &ctx.build_dir, &arch, store, &fresh, &packages)?;
     let seen: BTreeSet<_> = sites.iter().map(Site::key).collect();
     let mut extra_sites: Vec<Site> = served
         .into_iter()
@@ -598,8 +609,12 @@ mod tests {
         reference("served", &lane, 1, "beep", &key('a'));
         reference("unlinked", &lane, 2, "old", &key('b')); // an old shard: not linked now
         reference("other-lane", &root.join("elsewhere"), 1, "beep", &key('b'));
+        let packages: BTreeMap<String, PathBuf> = ["beep-rust", "nod-rust", "old-rust"]
+            .iter()
+            .map(|p| (p.to_string(), lane.join(p)))
+            .collect();
         let (sites, units, actions) =
-            store_served(&lane, &build, "amd64", &store, &BTreeSet::new()).unwrap();
+            store_served(&lane, &build, "amd64", &store, &BTreeSet::new(), &packages).unwrap();
         assert_eq!((units, actions), (2, 1));
         assert_eq!(sites.len(), 1);
         assert_eq!(
@@ -608,7 +623,7 @@ mod tests {
         );
         assert_eq!(sites[0].lint, "static_mut_refs");
         assert!(
-            store_served(&lane, &build, "i386", &store, &BTreeSet::new())
+            store_served(&lane, &build, "i386", &store, &BTreeSet::new(), &packages)
                 .unwrap()
                 .0
                 .is_empty()
@@ -616,7 +631,8 @@ mod tests {
         // a LINKED body served before diagnostics existed is an error, not "0 warnings"
         action(&key('c'), false);
         reference("pre-diagnostics", &lane, 3, "nod", &key('c'));
-        let err = store_served(&lane, &build, "amd64", &store, &BTreeSet::new()).unwrap_err();
+        let err =
+            store_served(&lane, &build, "amd64", &store, &BTreeSet::new(), &packages).unwrap_err();
         assert!(
             err.contains("nod-rust") && err.contains("no diagnostics record"),
             "{err}"
@@ -624,9 +640,29 @@ mod tests {
         // ...unless this build compiled nod-rust itself: then that old ref is superseded
         let local = BTreeSet::from(["nod-rust".to_string()]);
         assert_eq!(
-            store_served(&lane, &build, "amd64", &store, &local)
+            store_served(&lane, &build, "amd64", &store, &local, &packages)
                 .unwrap()
                 .2,
+            1
+        );
+        // ...and so it is when nod-rust is no longer in the tree: the consumer cell still
+        // sits at the same linked OUT_DIR, but what it links now is not that body
+        let without_nod: BTreeMap<String, PathBuf> = packages
+            .iter()
+            .filter(|(k, _)| k.as_str() != "nod-rust")
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect();
+        assert_eq!(
+            store_served(
+                &lane,
+                &build,
+                "amd64",
+                &store,
+                &BTreeSet::new(),
+                &without_nod
+            )
+            .unwrap()
+            .2,
             1
         );
         assert!(

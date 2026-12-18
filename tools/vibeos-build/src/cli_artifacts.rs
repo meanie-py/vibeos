@@ -685,8 +685,15 @@ pub fn command(a: &Value) -> Result<Value> {
         })
         .transpose()?;
     let started = mono();
-    // `load_scaled`: the timeout is an idle-host budget, re-measured once at expiry.
-    let measure: &dyn Fn() -> f64 = &crate::artifact_executor::oversubscription;
+    // `load_scaled`: the timeout is an idle-host budget, re-measured once at expiry, as the
+    // larger of the host's load per CPU and the broker's queued demand per slot (a queue
+    // does not show in the load average: `broker_demand`).
+    let broker_root = PathBuf::from(a["repo"].as_str().unwrap_or("."));
+    let measure = move || {
+        let load = crate::artifact_executor::oversubscription();
+        crate::artifact_executor::broker_demand(&broker_root).map_or(load, |d| load.max(d))
+    };
+    let measure: &dyn Fn() -> f64 = &measure;
     let result = crate::artifact_executor::supervised_spool_scaled(
         &mut cmd,
         File::create(&out_path)?,
