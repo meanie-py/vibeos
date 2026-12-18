@@ -1553,7 +1553,6 @@ members = [
     "inetcomm-rust",
     "d3dx9_36-rust",
     "bcryptprimitives-rust",
-    "atl80-rust",
     "bluetoothapis-rust",
     "bthci-rust",
     "clusapi-rust",

@@ -1,3 +1,5 @@
+// atl80.dll's own TU (dll/win32/atl80/atl80.c), built only with the `atl80` feature.
+use crate::atl::atl::{AtlRegisterClassCategoriesHelper, AtlRegisterTypeLib};
 use crate::prelude::*;
 use core::ffi::c_void;
 

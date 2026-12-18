@@ -1456,7 +1456,13 @@ dll/win32/atl/CMakeLists.txt	1	# atl.c # replaced by Rust (sdk/lib/rust/atl-rust
 dll/win32/atl/CMakeLists.txt	1	# atl30.c # replaced by Rust (sdk/lib/rust/atl-rust/src/atl/atl30.rs)
 dll/win32/atl/CMakeLists.txt	1	# atl_ax.c # replaced by Rust (sdk/lib/rust/atl-rust/src/atl/atl_ax.rs)
 dll/win32/atl/CMakeLists.txt	1	# registrar.c # replaced by Rust (sdk/lib/rust/atl-rust/src/atl/registrar.rs)
-dll/win32/atl80/CMakeLists.txt	1	# atl80.c # replaced by Rust (sdk/lib/rust/atl80-rust/src/atl80/atl80.rs)
+dll/win32/atl100/CMakeLists.txt	1	# ${REACTOS_SOURCE_DIR}/dll/win32/atl/atl.c # replaced by Rust (sdk/lib/rust/atl-rust/src/atl/atl.rs)
+dll/win32/atl100/CMakeLists.txt	1	# ${REACTOS_SOURCE_DIR}/dll/win32/atl/atl_ax.c # replaced by Rust (sdk/lib/rust/atl-rust/src/atl/atl_ax.rs)
+dll/win32/atl100/CMakeLists.txt	1	# ${REACTOS_SOURCE_DIR}/dll/win32/atl/registrar.c # replaced by Rust (sdk/lib/rust/atl-rust/src/atl/registrar.rs)
+dll/win32/atl80/CMakeLists.txt	1	# ${REACTOS_SOURCE_DIR}/dll/win32/atl/atl.c # replaced by Rust (sdk/lib/rust/atl-rust/src/atl/atl.rs)
+dll/win32/atl80/CMakeLists.txt	1	# ${REACTOS_SOURCE_DIR}/dll/win32/atl/atl_ax.c # replaced by Rust (sdk/lib/rust/atl-rust/src/atl/atl_ax.rs)
+dll/win32/atl80/CMakeLists.txt	1	# ${REACTOS_SOURCE_DIR}/dll/win32/atl/registrar.c # replaced by Rust (sdk/lib/rust/atl-rust/src/atl/registrar.rs)
+dll/win32/atl80/CMakeLists.txt	1	# atl80.c # replaced by Rust (sdk/lib/rust/atl-rust/src/atl80/atl80.rs)
 dll/win32/authz/CMakeLists.txt	1	# add_pch dropped with precomp.h: the only C left is the generated authz_stubs.c, which does
 dll/win32/authz/CMakeLists.txt	1	# authz.c
 dll/win32/authz/CMakeLists.txt	1	# authz.c clictx.c resman.c → authz-rust

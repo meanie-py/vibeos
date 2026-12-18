@@ -1,4 +1,4 @@
-/* atl80 is Rust (sdk/lib/rust/atl80-rust); a CMake target needs one TU. */
+/* atl80 is Rust (sdk/lib/rust/atl-rust); a CMake target needs one TU. */
 typedef int atl80_rust_cohab_placeholder;
 /* Every export the .spec requires, referenced from this OBJECT so the module's own
    archive defines it before an import library can (rustconv/cohab_stub.py). */

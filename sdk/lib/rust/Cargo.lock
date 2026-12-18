@@ -472,7 +472,7 @@ dependencies = [
 name = "atl100-cargo"
 version = "0.1.0"
 dependencies = [
- "panic-lean",
+ "panic-common",
  "reactos-link",
 ]
 
@@ -482,17 +482,6 @@ version = "0.1.0"
 dependencies = [
  "panic-common",
  "reactos-link",
-]
-
-[[package]]
-name = "atl80-rust"
-version = "0.1.0"
-dependencies = [
- "conutils-h",
- "ntdll-sys",
- "panic-common",
- "strsafe-rust",
- "win32macros-rust",
 ]
 
 [[package]]
