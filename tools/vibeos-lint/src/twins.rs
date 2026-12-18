@@ -299,7 +299,27 @@ fn words(text: &str, excluded: &[&str]) -> HashSet<String> {
 /// shdocvw/mrulist.cpp's (affinity 1, through "cpp") and inherited a null guard its own C never
 /// had. misc.cpp's in-class definition is not indexed, so the right answer there is no twin.
 const EXTENSION_WORDS: &[&str] = &["c", "cc", "cpp", "cxx", "h", "hpp", "hxx", "inl", "s"];
+/// The repo-relative spelling of a Rust path. Callers pass the ABSOLUTE path
+/// (`root.join(file.path)`), and the checkout's own directory then counted as module words:
+/// in a worktree named `vibeos-framedyn`, mi-rust's `delete` had affinity 1 with
+/// `dll/win32/framedyn/chstring.cpp`'s `operator delete`, and its "dropped null guard" was
+/// a finding in that one worktree only. A twin's path is repo-relative, so this one must be.
+fn repo_relative(path: &Path) -> PathBuf {
+    if let Some(rel) = ROOT.get().and_then(|root| path.strip_prefix(root).ok()) {
+        return rel.to_path_buf();
+    }
+    if path.is_absolute() {
+        // No root recorded (a unit test, or a path from another checkout): the tree's own
+        // layout starts at its first top-level directory a Rust crate can live under.
+        let parts: Vec<_> = path.components().collect();
+        if let Some(i) = parts.iter().position(|c| c.as_os_str() == "sdk") {
+            return parts[i..].iter().collect();
+        }
+    }
+    path.to_path_buf()
+}
 pub fn affinity(rust_path: &Path, twin: &Function) -> usize {
+    let rust_path = &repo_relative(rust_path);
     let mut common = words(
         &rust_path.to_string_lossy(),
         &["", "src", "rust", "rs", "sdk", "lib"],
@@ -605,5 +625,12 @@ mod tests {
             0
         );
         assert_eq!(index.in_file(Path::new("dll/a.c"), "callback").len(), 1);
+    }
+    #[test]
+    fn the_checkouts_own_directory_is_not_module_affinity() {
+        let rust = Path::new("/home/u/vibeos-framedyn/sdk/lib/rust/mi-rust/src/options.rs");
+        assert_eq!(affinity(rust, &function("dll/win32/framedyn/chstring.cpp")), 0);
+        let rel = Path::new("sdk/lib/rust/mi-rust/src/options.rs");
+        assert_eq!(affinity(rel, &function("dll/win32/framedyn/chstring.cpp")), 0);
     }
 }

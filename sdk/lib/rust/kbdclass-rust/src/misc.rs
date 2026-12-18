@@ -6,7 +6,6 @@ use ntkrnl_sys::rtl::*;
 use ntkrnl_sys::driver_ddk::*;
 use ntkrnl_sys::ddk::{PCUNICODE_STRING, PDEVICE_OBJECT, PIRP, _UNICODE_STRING};
 use ntkrnl_sys::ddk::ExAllocatePoolWithTag;
-use ntkrnl_sys::inline::tier1::IoSkipCurrentIrpStackLocation;
 
 #[no_mangle]
 pub unsafe extern "system" fn ForwardIrpAndForget(
@@ -16,8 +15,9 @@ pub unsafe extern "system" fn ForwardIrpAndForget(
     let LowerDevice: PDEVICE_OBJECT =
         (*((*DeviceObject).DeviceExtension as PPORT_DEVICE_EXTENSION)).LowerDevice;
 
-    IoSkipCurrentIrpStackLocation(Irp);
-    IoCallDriver(LowerDevice, Irp)
+    // This dispatch owns no pending mark or completion routine. The lower
+    // driver may complete and free the IRP before returning.
+    ntkrnl_sys::forward::with_lower(LowerDevice, Irp, |request| request.pass())
 }
 
 pub unsafe fn DuplicateUnicodeString(

@@ -78,6 +78,7 @@ pub const GENERATORS: &[&str] = &[
     "nls",
     "msvcrt-errlist",
     "unorm",
+    "wine-wctype",
 ];
 
 pub struct Output {
@@ -229,6 +230,10 @@ pub fn generate(
             "dll/win32/msvcrt/errno.c",
             "sdk/lib/rust/msvcrt-crt-rust/src/msvcrt/errno.rs",
         ),
+        "wine-wctype" => (
+            "sdk/lib/crt/string/wctype.c",
+            "sdk/lib/rust/kernel32-rust/src/string/wine_wctype_table.rs",
+        ),
         _ => unreachable!(),
     };
     let path = output
@@ -260,6 +265,7 @@ pub fn generate(
             tables::winerror_consts(&read(&source_path)?, &headers)?
         }
         "lcid" => tables::lcid(&read(&source_path)?)?,
+        "wine-wctype" => tables::wine_wctype(&read(&source_path)?)?,
         "ssdt" => data::ssdt(&read(&source_path)?)?,
         "msvcrt-errlist" => replace_block(
             &read(&path)?,

@@ -46,7 +46,17 @@ pub fn generate_target_from_json(
         .as_array()
         .ok_or("gen_cflags: compile_commands.json must be an array")?;
     let repo = repo.canonicalize().unwrap_or_else(|_| repo.to_path_buf());
-    generate_entries(entries, arch, &repo, &format!("CMakeFiles/{target}.dir"))
+    let direct = generate_entries(entries, arch, &repo, &format!("CMakeFiles/{target}.dir"))?;
+    if target != "genincdata" {
+        return Ok(direct);
+    }
+    // sdk/include/asm builds the DLL through Cargo. The C object belongs
+    // to genincdata_shims, but the committed flags still name the DLL.
+    let shim = generate_entries(entries, arch, &repo, "CMakeFiles/genincdata_shims.dir")?;
+    if direct.is_some() && shim.is_some() && direct != shim {
+        return Err("gen_cflags: conflicting genincdata and genincdata_shims flags".into());
+    }
+    Ok(direct.or(shim))
 }
 
 fn validate_component(label: &str, value: &str) -> Result<(), String> {
@@ -229,6 +239,30 @@ mod tests {
         .unwrap()
         .unwrap();
         assert_eq!(got, "-DCMAKEFILES=\n-I{REPO}/sdk\n-O2\n");
+    }
+    #[test]
+    fn genincdata_uses_its_c_object_target_only() {
+        let shim = entry(
+            "clang -O2 -c /src/genincdata.c -o CMakeFiles/genincdata_shims.dir/genincdata.c.obj",
+            "/src/genincdata.c",
+        );
+        let db = serde_json::json!([shim]);
+        let generate = |db: &Value, name| {
+            generate_target_from_json(&db.to_string(), "arm64", name, Path::new("/src"))
+        };
+        assert_eq!(
+            generate(&db, "genincdata").unwrap().as_deref(),
+            Some("-O2\n-c\n")
+        );
+        assert_eq!(generate(&db, "geninc").unwrap(), None);
+        let direct = entry(
+            "clang -O0 -c /src/genincdata.c -o CMakeFiles/genincdata.dir/genincdata.c.obj",
+            "/src/genincdata.c",
+        );
+        let both = serde_json::json!([shim, direct]);
+        assert!(generate(&both, "genincdata")
+            .unwrap_err()
+            .contains("conflicting"));
     }
     #[test]
     fn arguments_vector_preserves_quoted_single_arg() {

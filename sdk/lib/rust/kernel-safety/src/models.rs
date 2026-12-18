@@ -437,12 +437,15 @@ fn spin_case(apc: bool, early: bool, value: u32) {
     }
 }
 
-fn foreign_spin_case(level: u8) {
+fn foreign_spin_case(level: u8, pending: bool, cancel_owns: bool) {
     use crate::{
         ke,
         token::{with_token, AtMostDispatch},
     };
     let mut word = 0;
+    // Model the USB wake path. A return from the critical section only
+    // exits that closure. The owner must reach the outer completion path.
+    let mut slot = pending.then_some(level);
     ke::enter(level);
     // SAFETY: the model is the only owner of this word and enters at
     // PASSIVE, APC or DISPATCH. The native guard uses its KE callbacks.
@@ -450,12 +453,17 @@ fn foreign_spin_case(level: u8) {
         with_token::<AtMostDispatch, _>(|mut token| {
             token.with_spin_lock(&raw mut word, || {
                 ke::check(2, true, 0);
-                level
+                if slot.is_none() || cancel_owns {
+                    return None;
+                }
+                slot.take()
             })
         })
     };
     ke::check(level, false, 1);
-    assert!(observed == level && word == 0);
+    assert!(word == 0);
+    assert!(observed == (pending && !cancel_owns).then_some(level));
+    assert!(slot == (pending && cancel_owns).then_some(level));
 }
 
 #[test]
@@ -467,7 +475,11 @@ fn spin_scope_restores_entry_context() {
     #[cfg(not(kani))]
     timer_publication();
     for level in 0..=2 {
-        foreign_spin_case(level);
+        for pending in [false, true] {
+            for cancel_owns in [false, true] {
+                foreign_spin_case(level, pending, cancel_owns);
+            }
+        }
     }
     for apc in [false, true] {
         for early in [false, true] {
@@ -481,7 +493,7 @@ fn spin_scope_restores_entry_context() {
 fn spin_scope() {
     let level = kani::any();
     kani::assume(level <= 2);
-    foreign_spin_case(level);
+    foreign_spin_case(level, kani::any(), kani::any());
     spin_case(kani::any(), kani::any(), kani::any());
 }
 
@@ -850,6 +862,53 @@ fn local_sample() {
     );
 }
 
+#[cfg(test)]
+#[path = "forward_tests.rs"]
+mod forward_tests;
+
+#[cfg(kani)]
+#[kani::proof]
+fn completion_unwind() {
+    use native::forward::{unwind, Unwind};
+    unsafe extern "system" fn stop(_: ddk::PDEVICE_OBJECT, _: ddk::PIRP, _: ddk::PVOID) -> i32 {
+        0xc0000016u32 as i32
+    }
+    let status: i32 = kani::any();
+    let cancel: bool = kani::any();
+    let control: u8 = kani::any();
+    let mut packet = ddk::Packet::zeroed();
+    // SAFETY: two live frames. The only callback always keeps ownership.
+    unsafe {
+        let p = ddk::Packet::initialize(&raw mut packet);
+        let top = (*p).stack;
+        let lower = top.sub(1);
+        (*p).CurrentLocation = 1;
+        (*p).stack = lower;
+        (*p).Cancel = u8::from(cancel);
+        (*p).IoStatus.__bindgen_anon_1.Status = status;
+        (*lower).Control = control;
+        (*lower).CompletionRoutine = Some(stop);
+        let called = (status >= 0 && control & 0x40 != 0)
+            || (status < 0 && control & 0x80 != 0)
+            || (cancel && control & 0x20 != 0);
+        match unwind(p) {
+            Unwind::Stopped => {
+                assert!(called && (*p).stack == top && (*p).CurrentLocation == 2);
+                assert!((*top).Control == 0);
+            }
+            Unwind::Finish(q) => {
+                assert!(!called && q == p && (*p).CurrentLocation == 4);
+                assert!((*p).stack == top.wrapping_add(2));
+            }
+            Unwind::Invalid | Unwind::AlreadyComplete => panic!("valid stack rejected"),
+        }
+        // If no routine ran, the upper frame received the pending bit.
+        // Otherwise the stopping callback saw it in the header.
+        assert!((*p).PendingReturned == control & 1);
+    }
+}
+
+
 #[test]
 fn dispatcher_scopes() {
     use native::dispatcher::Acquisition;
@@ -924,6 +983,9 @@ fn dispatcher_scopes() {
             if let Some(worker) = ddk::queue::WORKER.lock().unwrap().take() {
                 worker.join().unwrap();
             }
+        }
+        for mode in 0..=4 {
+            with_token::<Passive, _>(|token| forward_tests::synchronous_case(token, mode));
         }
         ddk::EVENT.store(ptr::null_mut(), Ordering::Relaxed);
     }

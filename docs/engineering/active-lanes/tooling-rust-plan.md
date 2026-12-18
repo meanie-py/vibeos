@@ -81,6 +81,14 @@ Control-plane's order (2026-12-13): **admission → prune → edge tickets.**
 
 Owed: a per-lane refs index in the artifact store for `rust_ub_deny` (it reads all 92,565
 fleet refs, ~26 s); the lane-side freshness false-stale.
+- Make it per BUILD, not per lane (2026-12-18, after the integrator's ca30db16717). When
+  the store serves a body, record (lane, build dir, arch, action_key), and have
+  `store_served` read only this build's own served keys. Today it matches refs by linked
+  OUT_DIR (from the .d files), and an OUT_DIR names the consumer cell, not the body it
+  linked. ca30db16717 drops refs whose body crate is absent from the tree (a bounced
+  framedyn/schannel batch false-redded 421 on all three arches). A body still in the tree
+  but no longer linked by its cell still counts: the common cohab state, a revert-to-C
+  branch or a swapped body. Per-build served keys are exact identity and remove the scan.
 
 ## Earlier RESUME (2026-12-11 night)
 

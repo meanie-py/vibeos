@@ -28,6 +28,60 @@ const CORE: &str = "ntkrnl-sys/src/token.rs";
 // entry points from callbacks installed by address. Keep both lists closed.
 fn reviewed(path: &str, name: &str, abi: &str) -> Option<(&'static str, bool)> {
     let level = match (path, name, abi) {
+        ("iomgr-rust/src/irp.rs", "IoForwardIrpSynchronously", "system") => "BelowDispatch",
+        // Ordinary driver spin locks. Cancel paths enter these scopes only
+        // after releasing the I/O manager's cancel lock.
+        (
+            "classpnp-rust/src/clntirp.rs",
+            "EnqueueDeferredClientIrp" | "ClasspDequeueIdleRequest",
+            "C",
+        ) => "AtMostDispatch",
+        ("classpnp-rust/src/debug.rs", "DbgLogSendPacket" | "DbgLogReturnPacket", "C") => {
+            "AtMostDispatch"
+        }
+        (
+            "classpnp-rust/src/dictlib.rs",
+            "GetDictionaryEntry" | "AllocateDictionaryEntry" | "FreeDictionaryEntry",
+            "C",
+        ) => "AtMostDispatch",
+        (
+            "classpnp-rust/src/utils.rs",
+            "ClasspPerfIncrementErrorCount" | "ClasspPerfIncrementSuccessfulIo",
+            "C",
+        ) => "AtMostDispatch",
+        ("classpnp-rust/src/xferpkt.rs", "DestroyTransferPacket", "C") => "AtMostDispatch",
+        (
+            "usbstor-rust/src/error.rs",
+            "USBSTOR_ResetDeviceWorkItemRoutine" | "USBSTOR_QueueResetDevice",
+            "system",
+        ) => "AtMostDispatch",
+        (
+            "usbstor-rust/src/queue.rs",
+            "USBSTOR_RemoveIrp" | "USBSTOR_QueueTerminateRequest" | "USBSTOR_QueueRelease",
+            "C",
+        ) => "AtMostDispatch",
+        ("usbstor-rust/src/queue.rs", "USBSTOR_StartIo", "system") => "AtMostDispatch",
+        (
+            "usbport-rust/src/device.rs",
+            "USBPORT_RemoveDeviceHandle" | "USBPORT_ValidateDeviceHandle",
+            "system",
+        ) => "AtMostDispatch",
+        ("usbport-rust/src/iface.rs", "USBHI_RootHubInitNotification", "system") => {
+            "AtMostDispatch"
+        }
+        ("usbport-rust/src/urb.rs", "USBPORT_HandleGetCurrentFrame", "system") => "AtMostDispatch",
+        (
+            "usbport-rust/src/usbport.rs",
+            "USBPORT_RemoveUSBxFdo" | "USBPORT_SignalWorkerThread" | "USBPORT_FindMiniPort",
+            "system",
+        ) => "AtMostDispatch",
+        (
+            "usbport-rust/src/power.rs",
+            "USBPORT_CompletePdoWaitWake"
+            | "USBPORT_CancelPendingWakeIrp"
+            | "USBPORT_DoIdleNotificationCallback",
+            "system",
+        ) => "AtMostDispatch",
         ("ex-rust/src/handle.rs", "ExCreateHandle", "system") => "BelowDispatch",
         (
             "ex-rust/src/resource.rs",

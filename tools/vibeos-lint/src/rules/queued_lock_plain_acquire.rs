@@ -13,7 +13,7 @@ use std::sync::LazyLock;
 
 pub struct QueuedLockPlainAcquire;
 
-const PLAIN: &str = r"\b(?:SpinLockGuard|DpcSpinLockGuard)::acquire\s*\(|\b(?:KeAcquireSpinLock|KeAcquireSpinLockAtDpcLevel|KeAcquireSpinLockRaiseToDpc|KeTryToAcquireSpinLockAtDpcLevel|KeReleaseSpinLock|KeReleaseSpinLockFromDpcLevel|KxAcquireSpinLock|KxReleaseSpinLock)\s*\(";
+const PLAIN: &str = r"(?:\.|::)with_spin_lock\s*\(|\b(?:SpinLockGuard|DpcSpinLockGuard)::acquire\s*\(|\b(?:KeAcquireSpinLock|KeAcquireSpinLockAtDpcLevel|KeAcquireSpinLockRaiseToDpc|KeTryToAcquireSpinLockAtDpcLevel|KeReleaseSpinLock|KeReleaseSpinLockFromDpcLevel|KxAcquireSpinLock|KxReleaseSpinLock)\s*\(";
 const QUEUED: &str = r"\b(ApcQueueLock|ProcessLock)\b";
 
 #[cfg(test)]
@@ -23,8 +23,8 @@ fn scan(text: &str) -> Vec<(usize, String)> {
     scan_code(&blank_noise(text))
 }
 
-/// Each plain call's argument list (to its balancing `)`) is checked for a
-/// queued-lock field name. Returns (1-based line, lock name).
+/// Check plain calls for a queued-lock field name. Scoped calls also take
+/// a closure, whose independent lock operations are checked separately.
 fn scan_code(code: &str) -> Vec<(usize, String)> {
     static PLAIN_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(PLAIN).unwrap());
     static QUEUED_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(QUEUED).unwrap());
@@ -36,12 +36,27 @@ fn scan_code(code: &str) -> Vec<(usize, String)> {
         if before.ends_with("fn") {
             continue;
         }
+        // Method syntax has one argument before the body. Associated
+        // function syntax also takes the token as the first argument.
+        let mut before_body = if m.as_str().starts_with(".with_spin_lock") {
+            1
+        } else if m.as_str().starts_with("::with_spin_lock") {
+            2
+        } else {
+            0
+        };
         let mut depth = 1i32;
         let mut end = m.end();
         while end < bytes.len() && depth > 0 {
             match bytes[end] {
                 b'(' => depth += 1,
                 b')' => depth -= 1,
+                b',' if depth == 1 && before_body > 0 => {
+                    before_body -= 1;
+                    if before_body == 0 {
+                        break;
+                    }
+                }
                 _ => {}
             }
             end += 1;
@@ -88,6 +103,15 @@ mod tests {
     fn multiline_ke_acquire_on_process_lock_fires() {
         let src = "fn f() {\n    KeAcquireSpinLock(\n        &mut (*process).ProcessLock,\n        &mut irql,\n    );\n}\n";
         assert_eq!(scan(src), vec![(2, "ProcessLock".to_string())]);
+    }
+    #[test]
+    fn scope_checks_lock_argument_but_not_body() {
+        let bad = "run.with_spin_lock((&raw mut (*t).ApcQueueLock).cast(), || {});";
+        assert_eq!(scan(bad), vec![(1, "ApcQueueLock".to_string())]);
+        let direct = "RunToken::with_spin_lock(&mut run, &raw mut (*p).ProcessLock, || {});";
+        assert_eq!(scan(direct), vec![(1, "ProcessLock".to_string())]);
+        let ok = "run.with_spin_lock(&raw mut x.Lock, || { run_queued(&raw mut p.ProcessLock) });";
+        assert!(scan(ok).is_empty());
     }
     #[test]
     fn queued_helpers_do_not_fire() {

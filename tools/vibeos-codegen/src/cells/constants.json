@@ -99,6 +99,7 @@
     "sdk/lib/dmoguids/libdmoguids.a": "engine:dmoguids",
     "sdk/lib/tzlib/libtzlib.a": "engine:c:tzlib",
     "sdk/lib/tzlib/libtzlib_rust.a": "engine:tzlib_rust",
+    "sdk/lib/drivers/sound/stdunk/libstdunk_rust.a": "engine:stdunk_rust",
     "sdk/lib/scrnsave/libscrnsave.a": "engine:c:scrnsave",
     "dll/appcompat/shims/shimlib/libshimlib.a": "engine:c:shimlib",
     "win32ss/user/winsrv/concfg/libconcfg.a": "engine:c:concfg",

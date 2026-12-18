@@ -121,7 +121,7 @@ from .config import Target
 from .dup_census import behavior_source
 from .outcome_ledger import lexical_fingerprint
 from .resolver import ResolveResult
-from .response_cache import RESPONSES_DIR
+from .response_cache import responses_dir
 from .scanner import CFunction
 
 SCHEMA = "c-exact-v1"
@@ -621,7 +621,7 @@ class CExactBodyTranslationMemory:
     """
 
     def __init__(self, root: Path | None = None):
-        self.dir = root or (RESPONSES_DIR / f"translation-memory-{SCHEMA}")
+        self.dir = root or (responses_dir() / f"translation-memory-{SCHEMA}")
         self.manifest_path = self.dir / "manifest.json"
         try:
             self._manifest: dict[str, dict] = json.loads(self.manifest_path.read_text())

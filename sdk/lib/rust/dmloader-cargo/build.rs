@@ -15,9 +15,9 @@ fn main() {
     };
 
     let link_order: &[&str] = match arch.as_str() {
-        "x86" => &["dll/directx/wine/dmloader/dmloader_r.o", "engine:wine", "engine:c:wine_dll_register", "engine:c:wine_dll_canunload", "engine:dxguid", "engine:uuid", "engine:oldnames", "body", "import:ole32", "import:advapi32", "import:msvcrt", "import:kernel32", "import:ntdll"],
-        "x86_64" => &["dll/directx/wine/dmloader/dmloader_r.o", "engine:wine", "engine:c:wine_dll_register", "engine:c:wine_dll_canunload", "engine:dxguid", "engine:uuid", "engine:oldnames", "body", "import:ole32", "import:advapi32", "import:msvcrt", "import:kernel32", "import:ntdll"],
-        "aarch64" => &["dll/directx/wine/dmloader/dmloader_r.o", "engine:wine", "engine:c:wine_dll_register", "engine:c:wine_dll_canunload", "engine:dxguid", "engine:uuid", "engine:oldnames", "body", "import:ole32", "import:advapi32", "import:msvcrt", "import:kernel32", "import:ntdll"],
+        "x86" => &["dll/directx/wine/dmloader/dmloader_r.o", "engine:wine", "engine:c:wine_dll_register", "engine:c:wine_dll_canunload", "engine:dxguid", "engine:uuid", "engine:oldnames", "body", "engine:dmusicshared_rust", "import:ole32", "import:advapi32", "import:msvcrt", "import:kernel32", "import:ntdll"],
+        "x86_64" => &["dll/directx/wine/dmloader/dmloader_r.o", "engine:wine", "engine:c:wine_dll_register", "engine:c:wine_dll_canunload", "engine:dxguid", "engine:uuid", "engine:oldnames", "body", "engine:dmusicshared_rust", "import:ole32", "import:advapi32", "import:msvcrt", "import:kernel32", "import:ntdll"],
+        "aarch64" => &["dll/directx/wine/dmloader/dmloader_r.o", "engine:wine", "engine:c:wine_dll_register", "engine:c:wine_dll_canunload", "engine:dxguid", "engine:uuid", "engine:oldnames", "body", "engine:dmusicshared_rust", "import:ole32", "import:advapi32", "import:msvcrt", "import:kernel32", "import:ntdll"],
         _ => unreachable!(),
     };
 
@@ -51,7 +51,7 @@ fn main() {
 
     Linker::new(target_json)
         .rust_staticlib("dmloader-rust")
-        .c_from_compile_db("dmloader_shims", &["dll/directx/wine/dmloader/rust_cohab_stub.c", "dll/directx/wine/dmusic/dmobject.c"])
+        .c_from_compile_db("dmloader_shims", &["dll/directx/wine/dmloader/rust_cohab_stub.c"])
         .rc("dll/directx/wine/dmloader/version.rc", rc_includes, rc_flags, rc_defines)
         .spec2def("dll/directx/wine/dmloader/dmloader.spec", "dmloader.dll")
         .import_lib("dll/win32/ole32/ole32.spec", "ole32.dll", "ole32")

@@ -1,3 +1,4 @@
+use ntkrnl_sys::token::{with_token, AtMostDispatch};
 use crate::types::*;
 use crate::glue::*;
 use crate::cb;
@@ -608,23 +609,18 @@ pub unsafe extern "system" fn USBHI_RootHubInitNotification(
     let mut PdoExtension: PUSBPORT_RHDEVICE_EXTENSION;
     let mut FdoDevice: PDEVICE_OBJECT;
     let mut FdoExtension: PUSBPORT_DEVICE_EXTENSION;
-    let mut OldIrql: KIRQL = 0;
 
     PdoDevice = BusContext as PDEVICE_OBJECT;
     PdoExtension = (*PdoDevice).DeviceExtension as PUSBPORT_RHDEVICE_EXTENSION;
     FdoDevice = (*PdoExtension).FdoDevice;
     FdoExtension = (*FdoDevice).DeviceExtension as PUSBPORT_DEVICE_EXTENSION;
 
-    KeAcquireSpinLock(
-        (core::ptr::addr_of_mut!((*FdoExtension).RootHubCallbackSpinLock) as *mut usize),
-        core::ptr::addr_of_mut!(OldIrql),
-    );
-    (*PdoExtension).RootHubInitContext = CallbackContext;
-    (*PdoExtension).RootHubInitCallback = CallbackFunction;
-    KeReleaseSpinLock(
-        (core::ptr::addr_of_mut!((*FdoExtension).RootHubCallbackSpinLock) as *mut usize),
-        OldIrql,
-    );
+    with_token::<AtMostDispatch, _>(|mut run| {
+        run.with_spin_lock((&raw mut (*FdoExtension).RootHubCallbackSpinLock).cast(), || {
+            (*PdoExtension).RootHubInitContext = CallbackContext;
+            (*PdoExtension).RootHubInitCallback = CallbackFunction;
+        })
+    });
 
     return STATUS_SUCCESS;
 }

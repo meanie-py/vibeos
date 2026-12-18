@@ -463,6 +463,15 @@ fn ninja_words(s: &str) -> Vec<String> {
     out
 }
 
+/// The edges that pack an image rather than link a module: `boot/CMakeFiles/<iso>` (mkisofs),
+/// the cab (`reactos.cab`, `reactos.inf`, `CMakeFiles/reactos_cab`) and its package list
+/// (`boot/bootdata/packages/...`).
+fn is_packaging(out: &str) -> bool {
+    out.starts_with("boot/CMakeFiles/")
+        || out.starts_with("boot/bootdata/packages/")
+        || matches!(out, "reactos.cab" | "reactos.inf" | "CMakeFiles/reactos_cab")
+}
+
 /// Every node of `build.ninja` a [`SHIP_ROOTS`] target reaches: an object file outside it
 /// is compiled into nothing that ships. A source being COMPILED is not the same as it being
 /// in the product: shell32's `evalcmd` static lib and sdk/lib/pathcch's `pathcch_static`
@@ -475,13 +484,53 @@ fn ninja_words(s: &str) -> Vec<String> {
 /// its `<m>_shims` OBJECT library and the `engine:` static libs reactos-link replays (they
 /// sit after `||` on the reactos-link edge), and how an ISO's file list pulls its modules.
 /// A compile or ordinary link edge's order-only inputs are build ORDER (generated headers,
-/// `add_dependencies`), not content.
+/// `add_dependencies`), not content. So is a STATIC ARCHIVE after `||` on an image-PACKAGING
+/// edge ([`is_packaging`]: the ISO, cab, inf and dff steps): each carries every built archive
+/// order-only (48-60 per arch, among them msvcrt's unlinked reference libs msvcrt_shared and
+/// msvcrt_static), while what an image carries is its explicit file list -- mkisofs and cabman
+/// pack no `.a`. Nor does a PHONY edge link anything: CMake writes a target's
+/// `add_dependencies` as explicit inputs of its alias, so `dll/win32/msvcrt/msvcrt: phony ...
+/// libmsvcrt_static.a` and ucrtbase's `msvcrt_shared crtmath vcruntime ...` ("build-order only,
+/// nothing is linked", ucrtbase/CMakeLists.txt) made reference libs read as shipped. An archive
+/// that really ships is reached through the edge that links it: a C link edge's inputs, or a
+/// cargo cell's reactos-link CUSTOM_COMMAND (engine libs after `||`). That edge's `||` also
+/// carries its target's `add_dependencies` (`add_dependencies(msvcrt msvcrt_static)`), so
+/// there the link's own `depfile` decides: reactos-link retargets cargo's dep-info into it,
+/// and it names every archive the link read (msvcrt.dll's: libmemcmp.a and its Rust body, not
+/// libmsvcrt_static.a). Matched by FILE NAME: a cell links its own copy of an engine lib
+/// (`<cell>/out/objs/libstdunk.a` for ac97.sys's `sdk/lib/drivers/sound/stdunk/libstdunk.a`).
+/// An edge whose depfile is not written yet keeps every archive.
 pub fn shipped_nodes(ninja: &Path) -> Result<std::collections::HashSet<String>, String> {
     let text = std::fs::read_to_string(ninja).map_err(|e| format!("{}: {e}", ninja.display()))?;
     // output -> (follow order-only?, explicit+implicit inputs, order-only inputs)
     let mut edges: HashMap<String, usize> = HashMap::new();
-    let mut ins: Vec<(Vec<String>, Vec<String>, bool)> = vec![];
+    let mut ins: Vec<(Vec<String>, Vec<String>, bool, bool, bool)> = vec![];
+    // edge -> file names of the archives its depfile says it read (absent: no depfile, or not
+    // written yet)
+    let mut read: HashMap<usize, std::collections::HashSet<String>> = HashMap::new();
+    let dir = ninja.parent().unwrap_or(Path::new("."));
+    let canon = format!(
+        "/tmp/vibeos/{}/",
+        dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
+    );
+    let local = |p: &str| -> String {
+        p.strip_prefix(&canon).unwrap_or(p).to_string()
+    };
     for line in text.lines() {
+        if let Some(dep) = line.strip_prefix("  depfile = ") {
+            let Some(e) = ins.len().checked_sub(1) else { continue };
+            let path = dir.join(local(dep.trim()));
+            if let Ok(body) = std::fs::read_to_string(&path) {
+                let archives = body
+                    .split_whitespace()
+                    .map(|w| w.trim_end_matches(':'))
+                    .filter(|w| w.ends_with(".a") || w.ends_with(".lib"))
+                    .map(|w| w.rsplit('/').next().unwrap_or(w).to_string())
+                    .collect();
+                read.insert(e, archives);
+            }
+            continue;
+        }
         let Some(rest) = line.strip_prefix("build ") else {
             continue;
         };
@@ -516,7 +565,11 @@ pub fn shipped_nodes(ninja: &Path) -> Result<std::collections::HashSet<String>, 
             }
         }
         let follow = rule == "phony" || rule == "CUSTOM_COMMAND";
-        ins.push((main, order, follow));
+        // Archives this edge does not link: any on a phony alias, order-only ones on a
+        // packaging edge.
+        let phony = rule == "phony";
+        let packs = outs.iter().any(|o| is_packaging(o));
+        ins.push((main, order, follow, phony, packs));
         for o in outs {
             if o != "|" {
                 edges.insert(o, ins.len() - 1);
@@ -539,8 +592,18 @@ pub fn shipped_nodes(ninja: &Path) -> Result<std::collections::HashSet<String>, 
     let mut todo: Vec<String> = seen.iter().cloned().collect();
     while let Some(n) = todo.pop() {
         let Some(&e) = edges.get(&n) else { continue };
-        let (main, order, follow) = &ins[e];
-        for d in main.iter().chain(order.iter().filter(|_| *follow)) {
+        let (main, order, follow, phony, packs) = &ins[e];
+        let is_archive = |d: &&String| d.ends_with(".a") || d.ends_with(".lib");
+        let linked = |d: &&String| {
+            read.get(&e)
+                .is_none_or(|r| r.contains(d.rsplit('/').next().unwrap_or(d.as_str())))
+        };
+        for d in main.iter().filter(|d| !(*phony && is_archive(d))).chain(
+            order
+                .iter()
+                .filter(|d| *follow && !(is_archive(d) && (*phony || *packs || !linked(d)))),
+        )
+        {
             if seen.insert(d.clone()) {
                 todo.push(d.clone());
             }
@@ -1643,14 +1706,19 @@ mod tests {
         std::fs::create_dir_all(wt.join("lib")).unwrap();
         std::fs::create_dir_all(wt.join("build-x")).unwrap();
         std::fs::write(wt.join("CMakeLists.txt"), "project(x)\n").unwrap();
-        for f in ["dll.c", "shim.c", "eng.c", "dead.c", "ordered.c"] {
+        for f in ["dll.c", "shim.c", "eng.c", "dead.c", "ordered.c", "cabbed.c", "aliased.c", "orefd.c"] {
             std::fs::write(wt.join("lib").join(f), "int x;\n").unwrap();
         }
         let l = wt.join("lib").display().to_string();
         // dll.c: linked into a dll the ISO carries. shim.c/eng.c: the cargo shape -- an OBJECT
         // lib and an engine static lib sitting after `||` on the reactos-link CUSTOM_COMMAND.
         // dead.c: evalcmd's shape, a static lib nothing links. ordered.c: a lib that a shipped
-        // dll's ordinary link edge depends on only for ORDER (add_dependencies).
+        // dll's ordinary link edge depends on only for ORDER (add_dependencies). cabbed.c:
+        // msvcrt_static's shape, an archive only the image-packaging edges order (the ISO
+        // and the cab list every built archive after `||`). aliased.c: msvcrt_static's other
+        // path, `add_dependencies(msvcrt msvcrt_static)`, an explicit input of the alias.
+        // orefd.c: the same add_dependencies as it lands on the reactos-link edge, after `||`
+        // beside a real engine lib, but absent from the link's depfile.
         std::fs::write(
             wt.join("build-x/build.ninja"),
             format!(
@@ -1662,16 +1730,29 @@ mod tests {
                  build e/CMakeFiles/eng.dir/eng.c.obj: cc {l}/eng.c\n\
                  build x/CMakeFiles/dead.dir/dead.c.obj: cc {l}/dead.c\n\
                  build o/CMakeFiles/ord.dir/ordered.c.obj: cc {l}/ordered.c\n\
+                 build m/CMakeFiles/cab.dir/cabbed.c.obj: cc {l}/cabbed.c\n\
+                 build m/libcabbed.a: AR m/CMakeFiles/cab.dir/cabbed.c.obj\n\
+                 build r/CMakeFiles/ref.dir/aliased.c.obj: cc {l}/aliased.c\n\
+                 build r/libref.a: AR r/CMakeFiles/ref.dir/aliased.c.obj\n\
+                 build d/d: phony d/d.dll r/libref.a e/libeng.a\n\
+                 build q/CMakeFiles/q.dir/orefd.c.obj: cc {l}/orefd.c\n\
+                 build q/libq.a: AR q/CMakeFiles/q.dir/orefd.c.obj\n\
+                 build reactos.cab: CUSTOM_COMMAND d/d.dll || m/libcabbed.a d/d.dll\n\
+                 build CMakeFiles/reactos_cab: phony reactos.cab || m/libcabbed.a d/d.dll\n\
+                 build boot/CMakeFiles/livecd: CUSTOM_COMMAND || CMakeFiles/reactos_cab m/libcabbed.a s/s.dll\n\
                  build e/libeng.a: AR e/CMakeFiles/eng.dir/eng.c.obj\n\
                  build x/libdead.a: AR x/CMakeFiles/dead.dir/dead.c.obj\n\
                  build o/libord.a: AR o/CMakeFiles/ord.dir/ordered.c.obj\n\
                  build d/d.dll: C_SHARED_LIBRARY_LINKER__d d/CMakeFiles/d.dir/dll.c.obj || o/libord.a\n\
                  build s/s_shims: phony s/CMakeFiles/s_shims.dir/shim.c.obj\n\
-                 build s/s.dll | /w/s/s.dll: CUSTOM_COMMAND a.rs || s/s_shims e/libeng.a\n\
-                 build livecd: phony d/d.dll s/s.dll\n"
+                 build s/s.dll | /w/s/s.dll: CUSTOM_COMMAND a.rs || s/s_shims e/libeng.a q/libq.a\n  \
+                 depfile = /tmp/vibeos/build-x/s/s.d\n\
+                 build livecd: phony d/d s/s.dll boot/CMakeFiles/livecd\n"
             ),
         )
         .unwrap();
+        std::fs::create_dir_all(wt.join("build-x/s")).unwrap();
+        std::fs::write(wt.join("build-x/s/s.d"), "s/s.dll: \\\n  a.rs \\\n  /w/target/s-cargo/out/objs/libeng.a /abs/libbody.a\n").unwrap();
         let (shipped, tests, unshipped) = compiled_sources_split(wt, &["x"]).unwrap();
         let one = |v: &[&str]| {
             v.iter()
@@ -1679,10 +1760,17 @@ mod tests {
                 .collect::<BTreeSet<String>>()
         };
         assert_eq!(shipped["x"], one(&["lib/dll.c", "lib/eng.c", "lib/shim.c"]));
-        assert_eq!(unshipped["x"], one(&["lib/dead.c", "lib/ordered.c"]));
+        assert_eq!(
+            unshipped["x"],
+            one(&["lib/aliased.c", "lib/cabbed.c", "lib/dead.c", "lib/ordered.c", "lib/orefd.c"])
+        );
         assert!(tests["x"].is_empty());
         // --sources-json still means "compiled".
-        assert_eq!(compiled_sources(wt, &["x"]).unwrap()["x"].len(), 5);
+        assert_eq!(compiled_sources(wt, &["x"]).unwrap()["x"].len(), 8);
+        // Without the depfile (a link not run yet) the edge keeps every archive after `||`.
+        std::fs::remove_file(wt.join("build-x/s/s.d")).unwrap();
+        let (shipped, _, _) = compiled_sources_split(wt, &["x"]).unwrap();
+        assert!(shipped["x"].contains("lib/orefd.c"));
     }
 
     #[test]
