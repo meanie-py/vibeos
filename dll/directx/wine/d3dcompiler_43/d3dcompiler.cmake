@@ -27,7 +27,7 @@ function(add_d3dcompiler_target VERSION)
         # ${_srcdir}/reflection.c  # replaced by Rust (sdk/lib/rust/d3dcompiler_43-rust/src/d3dcompiler_43/reflection.rs)
         # ${_srcdir}/utils.c  # replaced by Rust (sdk/lib/rust/d3dcompiler_43-rust/src/d3dcompiler_43/utils.rs)
         ${_srcdir}/rust_cohab_stub.c
-        ${_srcdir}/compiler_version.c
+        # ${_srcdir}/compiler_version.c  # replaced by Rust (generated per version: tools/codegen version-port, into each cell's src/version_data.rs)
         ${CMAKE_CURRENT_BINARY_DIR}/asmshader.yy.c
         ${CMAKE_CURRENT_BINARY_DIR}/asmshader.tab.c)
     target_link_libraries(${_target}_shims PRIVATE wine dxguid uuid oldnames libd3dwine libmsvcrt libkernel32 libntdll)

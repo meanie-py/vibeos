@@ -16,8 +16,8 @@ function(add_d3dx9_target VERSION)
         # ${_srcdir}/d3dx_helpers.c  # replaced by Rust (sdk/lib/rust/d3dx9_36-rust/src/d3dx9_36/d3dx_helpers.rs)
         # ${_srcdir}/effect.c  # replaced by Rust (sdk/lib/rust/d3dx9_36-rust/src/d3dx9_36/effect.rs)
         # ${_srcdir}/font.c  # replaced by Rust (sdk/lib/rust/d3dx9_36-rust/src/d3dx9_36/font.rs)
-        ${_srcdir}/guid.c
-        ${_srcdir}/sdk_version.c
+        # ${_srcdir}/guid.c  # replaced by Rust (generated: tools/codegen guid-port d3dx9_24-cargo, into the body's guid_data.rs)
+        # ${_srcdir}/sdk_version.c  # replaced by Rust (generated per version: tools/codegen version-port, into each cell's src/version_data.rs)
         # ${_srcdir}/line.c  # replaced by Rust (sdk/lib/rust/d3dx9_36-rust/src/d3dx9_36/line.rs)
         # ${_srcdir}/main.c  # replaced by Rust (sdk/lib/rust/d3dx9_36-rust/src/d3dx9_36/main.rs)
         # ${_srcdir}/math.c  # replaced by Rust (sdk/lib/rust/d3dx9_36-rust/src/d3dx9_36/math.rs)

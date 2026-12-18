@@ -15,7 +15,7 @@ function(add_d3dx11_target VERSION)
         # ${_srcdir}/main.c  # replaced by Rust (sdk/lib/rust/d3dx11_43-rust/src/d3dx11_43/main.rs)
         # ${_srcdir}/texture.c  # replaced by Rust (sdk/lib/rust/d3dx11_43-rust/src/d3dx11_43/texture.rs)
         ${_srcdir}/rust_cohab_stub.c
-        ${_srcdir}/sdk_version.c
+        # ${_srcdir}/sdk_version.c  # replaced by Rust (generated per version: tools/codegen version-port, into each cell's src/version_data.rs)
         )
     target_link_libraries(${_target}_shims PRIVATE wine dxguid uuid libd3dcompiler_47 libmsvcrt libkernel32 libntdll)
     target_compile_definitions(${_target}_shims PRIVATE
