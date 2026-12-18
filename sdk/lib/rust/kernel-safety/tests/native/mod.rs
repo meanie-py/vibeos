@@ -294,3 +294,18 @@ pub(crate) mod sense_request;
 
 #[path = "../../../usbport-rust/src/urb_mdl.rs"]
 pub(crate) mod urb_mdl;
+
+#[path = "../../../lpc-rust/src/capture.rs"]
+pub(crate) mod port_capture;
+
+#[path = "../../../ntdll-rust/src/ldr/resources.rs"]
+pub(crate) mod loader_resources;
+
+#[path = "../../../wow64-rust/src/wow64/wait_handles.rs"]
+pub(crate) mod wait_handles;
+
+#[path = "../../../hal-rust/src/x86/interrupt.rs"]
+pub(crate) mod hal_interrupt;
+
+#[path = "../../../hal-rust/src/arm64/common_buffer.rs"]
+pub(crate) mod dma_common_buffer;

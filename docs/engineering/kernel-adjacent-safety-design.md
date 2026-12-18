@@ -93,3 +93,58 @@ Retire the sense MDL before completing the original request. Its owner can
 release the buffer during completion. Kani checks submission and rollback
 on allocation failures and the ownership bit across repeated USB cleanup.
 The host models assume the native completion and DMA ordering contracts.
+
+## LPC and ALPC flat messages
+
+`NtRequestPort` and `NtReplyPort` capture a single fault-protected
+`PORT_MESSAGE` header in the caller's mode. Validate signed lengths,
+address extent, port limit and the actual lookaside allocation before
+copying the payload. The bounded value is consumed by the copy. Copy
+only declared data, clear the remainder through both the logical end
+and the DWORD-rounded copy end, and discard a failed destination before
+publication. No caller slice escapes and the two reads need no atomic
+snapshot of the source. A successful copy can still contain arbitrary data.
+
+Host tests and Kani exercise both 24-byte and 40-byte header layouts,
+including fault outcomes and padding. The misuse test rejects copying
+the same bounded capture twice. This is the shared flat envelope only.
+`NtAlpcSendWaitReceivePort` remains a stub in the export specifications.
+A future ALPC implementation needs its own attribute, handle and section
+policies. Data-info arrays and the other LPC entry points remain separate.
+
+## Native loader, heap and guest calls
+
+- `LdrGetDllHandleEx` uses a thread-bound guard for a successful blocking
+  loader-lock acquisition. Initialization bypasses acquisition. A process
+  heap owner remembers the original allocation and heap even when a native
+  string descriptor changes. It frees the temporary name before unlocking.
+  The lookup no longer reads a terminator beyond a counted name or wraps the
+  byte count for the terminator. Normal Rust exits run cleanup. Nonlocal SEH
+  transfers still require native handling.
+- The WoW64 `NtWaitForMultipleObjects` thunk validates the entire array extent
+  in 32-bit guest space, captures each unaligned word once, and sign-extends
+  handles while zero-extending addresses. Guest memory must remain readable
+  during capture. Bounds checks cannot establish that condition.
+
+The misuse suite rejects sending either owner to another thread. Kani
+models cleanup order and checks name capacity, guest extent and sign
+extension. Native fault handling and lock internals remain outside it.
+
+## HAL interrupt and DMA ownership
+
+- Both APIC clock IPI handlers scope the returning service between accepted
+  begin and end, retaining the interrupted IRQL. A spurious begin already
+  acknowledged the interrupt. Keep the nonreturning i386 trap exit outside
+  that scope. The native backend owns CPU affinity, interrupt masking,
+  hardware acknowledgement and the lifetime of the trap frame.
+- ARM64 common buffers pair contiguous storage with one requester and physical
+  range. Allocation transfers both duties to the driver. The driver must
+  quiesce DMA, preserve the adapter and domain, and return the exact tuple
+  once. Table exhaustion unwinds only the prefix actually mapped. Failed
+  private revocation logs and retains storage to prevent reuse. This assumes
+  correct hardware completion reporting, and device quiescence on the shared
+  identity map. Scatter/gather and MapTransfer retain their existing policy.
+
+Host tests and Kani exercise interrupt acceptance and the DMA ownership
+transitions with modeled native callbacks. Neither simulates hardware
+delivery, page table writes or SMMU completion.
