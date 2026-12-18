@@ -1576,6 +1576,12 @@ unsafe extern "C" fn open_package(
 
     localpath = msi_reg_get_val_str(props, RUSTCONV_WSTR_D1FCC83071E3.as_ptr());
     if !localpath.is_null() {
+        // a registry LocalPackage longer than MAX_PATH overflowed sourcepath (Wine 59c2487e)
+        if lstrlenW(localpath as LPCWSTR) as usize >= ARRAY_SIZE!(sourcepath) as usize {
+            free(localpath as *mut core::ffi::c_void);
+            RegCloseKey(props);
+            return ERROR_INSTALL_SOURCE_ABSENT as UINT;
+        }
         lstrcpyW(
             core::ptr::addr_of_mut!(sourcepath) as *mut WCHAR as LPWSTR,
             localpath as LPCWSTR,
@@ -1694,8 +1700,8 @@ pub unsafe extern "system" fn MsiConfigureProductExW(
         return r;
     }
 
-    sz = (lstrlenW(RUSTCONV_WSTR_8F170A2594E0.as_ptr())
-        + 1 as ::core::ffi::c_int) as DWORD;
+    // " Installed=1" is never appended: room for it was dead (Wine d18e3b55)
+    sz = 1 as DWORD;
 
     if !szCommandLine.is_null() {
         sz = sz.wrapping_add(lstrlenW(szCommandLine) as DWORD);
@@ -3034,6 +3040,10 @@ pub unsafe extern "system" fn MsiGetPatchInfoA(
     if patch.is_null() || attr.is_null() {
         return ERROR_INVALID_PARAMETER as UINT;
     }
+    // a buffer without a length to bound it (Wine 2bb2c9aa)
+    if !buffer.is_null() && buflen.is_null() {
+        return ERROR_INVALID_PARAMETER as UINT;
+    }
 
     'done: {
         patchW = strdupAtoW(patch) as LPWSTR;
@@ -3118,6 +3128,10 @@ pub unsafe extern "system" fn MsiGetPatchInfoW(
     let mut index: DWORD;
 
     if patch.is_null() || attr.is_null() {
+        return ERROR_INVALID_PARAMETER as UINT;
+    }
+    // a buffer without a length to bound it (Wine 2bb2c9aa)
+    if !buffer.is_null() && buflen.is_null() {
         return ERROR_INVALID_PARAMETER as UINT;
     }
 
@@ -3916,6 +3930,9 @@ pub unsafe extern "system" fn MsiLoadStringA(
     let mut len: INT;
 
     bufW = malloc((nBufferMax as usize).wrapping_mul(core::mem::size_of::<WCHAR>())) as LPWSTR;
+    if bufW.is_null() {
+        return 0; // Wine 95092a62
+    }
     r = MsiLoadStringW(handle, id, bufW as *mut WCHAR, nBufferMax, lang);
     if r != 0 {
         len = WideCharToMultiByte(
