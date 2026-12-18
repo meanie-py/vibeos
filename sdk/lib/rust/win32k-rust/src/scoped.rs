@@ -145,7 +145,7 @@ mod tests {
             let mut source = Item(&order, 3);
             // SAFETY: each successful claim represents one local acquisition.
             unsafe {
-                let _bitmap = LocalOwner::claim(&raw mut bitmap, release);
+                let _bitmap_owner = LocalOwner::claim(&raw mut bitmap, release);
                 let _dst = LocalOwner::claim(
                     if missing & 1 != 0 {
                         core::ptr::null_mut()
