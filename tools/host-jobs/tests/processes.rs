@@ -180,6 +180,27 @@ fn a_waiting_wide_job_keeps_freed_slots_from_the_jobs_behind_it() {
     f.release("late", &mut late);
 }
 #[test]
+fn an_edge_tags_its_children_so_its_cache_workers_are_measured() {
+    // sccache forwards the request's environment to the compiler it runs in its server, so
+    // the marker is what attributes that worker's memory to this edge.
+    let f = Fixture::new();
+    for kind in ["edge", "lint"] {
+        let out = f.0.join(format!("{kind}.marker"));
+        let status = f
+            .command()
+            .args(["--kind", kind, "--", "sh", "-c"])
+            .arg(format!(
+                "printf %s \"$VIBEOS_HOST_MEMORY_REQUEST\" > '{}'",
+                out.display()
+            ))
+            .status()
+            .unwrap();
+        assert!(status.success());
+        let marker = fs::read_to_string(&out).unwrap();
+        assert_eq!(!marker.is_empty(), kind == "edge", "{kind}: {marker:?}");
+    }
+}
+#[test]
 fn capacity_and_link_wait_does_not_consume_cpu() {
     let f = Fixture::new();
     let mut a = f.spawn("link", "a");
