@@ -942,6 +942,7 @@ members = [
     "pseh-rust",
     "pseh-rt",
     "delayimp-rust",
+    "crtheap-rust",
     "delayimp-rt",
     "atan2-rust",
     "delayimp-rust/hooks/notify",

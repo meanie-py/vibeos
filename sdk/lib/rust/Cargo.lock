@@ -1711,6 +1711,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "crtheap-rust"
+version = "0.1.0"
+dependencies = [
+ "panic-common",
+]
+
+[[package]]
 name = "crypt32-cargo"
 version = "0.1.0"
 dependencies = [
