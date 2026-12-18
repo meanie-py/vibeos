@@ -861,8 +861,20 @@ dependencies = [
 name = "browseui-cargo"
 version = "0.1.0"
 dependencies = [
- "panic-lean",
+ "panic-common",
  "reactos-link",
+]
+
+[[package]]
+name = "browseui-rust"
+version = "0.1.0"
+dependencies = [
+ "atlclasses-rust",
+ "conutils-h",
+ "ntdll-sys",
+ "panic-common",
+ "strsafe-rust",
+ "win32macros-rust",
 ]
 
 [[package]]
@@ -4384,6 +4396,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "gcc-compat-rust"
+version = "0.1.0"
+dependencies = [
+ "panic-common",
+ "strsafe-rust",
+]
+
+[[package]]
 name = "gdi32-cargo"
 version = "0.1.0"
 dependencies = [
@@ -5502,6 +5522,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "kdstub-rust"
+version = "0.1.0"
+
+[[package]]
 name = "kdvm-cargo"
 version = "0.1.0"
 dependencies = [
@@ -6192,6 +6216,14 @@ version = "0.1.0"
 dependencies = [
  "panic-lean",
  "reactos-link",
+]
+
+[[package]]
+name = "mbedtls-reactos-rust"
+version = "0.1.0"
+dependencies = [
+ "panic-common",
+ "strsafe-rust",
 ]
 
 [[package]]
@@ -10548,6 +10580,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "shdocvw_sublib-rust"
+version = "0.1.0"
+dependencies = [
+ "atlclasses-rust",
+ "conutils-h",
+ "ntdll-sys",
+ "panic-common",
+ "strsafe-rust",
+ "win32macros-rust",
+ "winelist-rust",
+]
+
+[[package]]
 name = "shell32-cargo"
 version = "0.1.0"
 dependencies = [
@@ -10570,6 +10615,18 @@ dependencies = [
 
 [[package]]
 name = "shellbars-rust"
+version = "0.1.0"
+dependencies = [
+ "atlclasses-rust",
+ "conutils-h",
+ "ntdll-sys",
+ "panic-common",
+ "strsafe-rust",
+ "win32macros-rust",
+]
+
+[[package]]
+name = "shellfind-rust"
 version = "0.1.0"
 dependencies = [
  "atlclasses-rust",

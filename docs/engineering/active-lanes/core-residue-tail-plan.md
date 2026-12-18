@@ -180,6 +180,21 @@ Next: the per-piece queue (CRT math/printf leftovers, sehtest, then the owed ite
   port would test nothing.
 - **Plumbing, not translation targets:** most of the remaining per-module "leftovers" are
   generated `rust_cohab_stub.c` export anchors, `const int` stubs and varargs trampolines.
-  port-audit should classify these separately (owed).
+  port-audit should classify these separately (done: the name rule, then the content guard below).
+- **Plumbing is proved by content (2026-12-17, research lane).** The class was chosen by file
+  name alone, so nothing stopped a convention-named file from holding real code.
+  `plumbing_violation` (port_audit.rs, tree-sitter) now holds every file in it to "no
+  logic": declarations, literal or address-list data, and bodies of local declarations,
+  `va_*`, at most one call and a return. Control flow, a second call, arithmetic, compound
+  assignment or a numeric table fails the survey, like an unclassified source. All 229 pass.
+  Seven hand-named shims that predate the naming convention are listed in
+  `HAND_NAMED_PLUMBING`, each with its reason, instead of being renamed (scanf_trampoline.c
+  alone is in five cargo cells). sehtest now sits under Tests (the 2026-12-12 decision had
+  never reached the tool), and sdk/include/asm/genincdata.c under Host tools (only
+  native-geninc reads it). Core: 267 TUs / 108,135 lines -> 258 / 107,514. Left out on
+  purpose: ole32 rpcss_seh.c / stubmanager_seh.c and windowscodecs rust_setjmp_shim.c have
+  real control flow around their guard; conutils_variadic_shims.c masks a flag and
+  dbgprint_variadic.c formats. Those are owed as translations of their logic, with only the
+  `...` entry left in C.
 - **Still in the queue:** printui, ntprint, msctf/msctfime/msutb, ntgdi, dxapi, normaliz,
   shimlib, the shell extensions.

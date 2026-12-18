@@ -28,3 +28,6 @@ def test_catlstringw_is_atl_rusts_cstringw_not_the_islands():
     assert "pub type CAtlString " not in glue
     # A genuinely island-only ATL type is still aliased.
     assert "pub type CWndClassInfo = ATL_CWndClassInfo;" in glue
+    # ... with a size check `cargo check` evaluates: atl_rust registers from these bytes.
+    assert "size_of::<atl_rust::win::CWndClassInfo>()" in glue
+    assert glue.index("pub type CWndClassInfo") < glue.index("size_of::<CWndClassInfo>()")

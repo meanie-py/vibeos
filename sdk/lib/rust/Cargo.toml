@@ -337,6 +337,9 @@ members = [
     "msftedit-cargo",
     "modemui-cargo",
     "midimap-cargo",
+    "kdstub-rust",
+    "gcc-compat-rust",
+    "mbedtls-reactos-rust",
     "kdstub-cargo",
     "dxgthk-cargo",
     "dxapi-cargo",
@@ -1552,6 +1555,9 @@ members = [
     "hnetcfg-rust",
     "inetcomm-rust",
     "d3dx9_36-rust",
+    "browseui-rust",
+    "shellfind-rust",
+    "shdocvw_sublib-rust",
     "l3codeca-rust",
     "msgsm32-rust",
     "msadp32-rust",
@@ -2065,6 +2071,9 @@ overflow-checks = false
 debug-assertions = true
 overflow-checks = false
 [profile.release.package.kdcom-rust]
+debug-assertions = true
+overflow-checks = false
+[profile.release.package.kdstub-rust]
 debug-assertions = true
 overflow-checks = false
 [profile.release.package.kdcom-serial-rust]

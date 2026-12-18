@@ -221,7 +221,12 @@ pub fn reshell(root: &Path, targets: &[String], baseline: &Path) -> Result<Reshe
         );
         let main = crate_dir.join("src/main.rs");
         local(root, &main)?;
-        plan.edits.insert(main, render::main_rs(&cell)?);
+        // A versioned cell's generated per-version data (version-port) lives beside main.rs.
+        let mut rendered = render::main_rs(&cell)?;
+        if crate_dir.join("src/version_data.rs").is_file() {
+            rendered = crate::version_port::add_mod(&rendered);
+        }
+        plan.edits.insert(main, rendered);
         let kind = if panics.values().all(|v| *v) {
             "full".to_owned()
         } else if panics.values().all(|v| !*v) {

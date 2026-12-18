@@ -11,14 +11,21 @@
 //!
 //! `tools/codegen guid-port (--survey | CELL... [--write]) [--root DIR] [--arches A,B,C]`: retire
 //! a cargo cell's `guid.c` (vibeos_codegen::guid_port). Without `--write` it prints the plan.
+//!
+//! `tools/codegen version-port CELL... [--write] [--root DIR] [--arches A,B,C]`: retire a
+//! versioned cell's `sdk_version.c` / `compiler_version.c` into its own `src/version_data.rs`
+//! (vibeos_codegen::version_port). Without `--write` it prints each version's data.
 use std::path::PathBuf;
 use vibeos_codegen::guidlib::{
     defs_path, drift, format_guid, generate, read, render, Layout, CRATES,
 };
 
-pub const NAMES: &[&str] = &["guid-lib", "guid-port"];
+pub const NAMES: &[&str] = &["guid-lib", "guid-port", "version-port"];
 
 pub fn run(args: Vec<String>) -> Result<u8, String> {
+    if args.iter().any(|a| a == "version-port") {
+        return run_version_port(args);
+    }
     if args.iter().any(|a| a == "guid-port") {
         return run_port(args);
     }
@@ -171,15 +178,19 @@ fn run_port(args: Vec<String>) -> Result<u8, String> {
                     .map(|(l, n)| format!("engine:{l} ({})", n.len()))
                     .collect();
                 println!(
-                    "{cell}: {} defines {} GUIDs; keeps {} via {} + {} local{}{}",
+                    "{cell}: {} defines {} GUIDs; keeps {} via {} + {} already in {} + {} local{}{}",
                     p.tu,
                     p.defined,
-                    p.engine.values().map(|n| n.len()).sum::<usize>() + p.local.len(),
+                    p.engine.values().map(|n| n.len()).sum::<usize>()
+                        + p.in_body.len()
+                        + p.local.len(),
                     if engine.is_empty() {
                         "no engine library".into()
                     } else {
                         engine.join(", ")
                     },
+                    p.in_body.len(),
+                    p.body,
                     p.local.len(),
                     if p.local.is_empty() {
                         String::new()
@@ -217,4 +228,60 @@ fn run_port(args: Vec<String>) -> Result<u8, String> {
         }
     }
     Ok(failed)
+}
+
+fn run_version_port(args: Vec<String>) -> Result<u8, String> {
+    use vibeos_codegen::guidlib::format_guid;
+    use vibeos_codegen::version_port;
+    let mut root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut arches = vec!["i386".to_string(), "amd64".to_string(), "arm64".to_string()];
+    let (mut cells, mut write) = (Vec::new(), false);
+    let mut it = args.into_iter();
+    while let Some(a) = it.next() {
+        match a.as_str() {
+            "version-port" => {}
+            "--root" => root = it.next().ok_or("--root requires DIR")?.into(),
+            "--arches" => {
+                arches = it
+                    .next()
+                    .ok_or("--arches requires a list")?
+                    .split(',')
+                    .map(String::from)
+                    .collect()
+            }
+            "--write" => write = true,
+            s if s.starts_with('-') => {
+                return Err(format!("unexpected version-port argument: {s}"))
+            }
+            c => cells.push(c.to_string()),
+        }
+    }
+    if cells.is_empty() {
+        return Err("usage: version-port CELL... [--write] [--root DIR] [--arches A,B,C]".into());
+    }
+    let arches: Vec<&str> = arches.iter().map(String::as_str).collect();
+    // Plan every cell before writing any: the cells share one CMake template.
+    let mut plans = Vec::new();
+    for c in &cells {
+        plans.push(version_port::plan(&root, &arches, c)?);
+    }
+    for p in &plans {
+        let vals: Vec<String> = p
+            .data
+            .iter()
+            .map(|(n, b)| match b.len() {
+                4 => format!("{n}={}", u32::from_le_bytes([b[0], b[1], b[2], b[3]])),
+                _ => format!("{n}={}", format_guid(b.as_slice().try_into().expect("16"))),
+            })
+            .collect();
+        println!("{}: {} ({}): {}", p.cell, p.tu, p.arches.join("/"), vals.join(" "));
+    }
+    if write {
+        for p in &plans {
+            for t in version_port::write(&root, p)? {
+                println!("  wrote {}", t.display());
+            }
+        }
+    }
+    Ok(0)
 }
