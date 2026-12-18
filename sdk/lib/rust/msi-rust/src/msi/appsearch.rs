@@ -241,22 +241,12 @@ unsafe extern "C" fn search_file(package: *mut MSIPACKAGE, path: *mut WCHAR, sig
         return core::ptr::null_mut();
     }
 
-    size = msi_get_file_version_info(package, path, 0, core::ptr::null_mut()) as UINT;
-    if size == 0 {
+    buffer = msi_get_file_version_info(package, path) as LPBYTE;
+    if buffer.is_null() {
         return wcsdup(path);
     }
 
-    buffer = malloc(size as usize) as LPBYTE;
-    if buffer.is_null() {
-        return core::ptr::null_mut();
-    }
-
     'done: {
-        size = msi_get_file_version_info(package, path, size, buffer) as UINT;
-        if size == 0 {
-            break 'done;
-        }
-
         if VerQueryValueW(
             buffer as LPCVOID,
             RUSTCONV_WSTR_B7FC02907B1F.as_ptr(),
@@ -897,26 +887,18 @@ unsafe extern "C" fn file_version_matches(
     let mut len: UINT = 0;
     let mut version: *mut core::ffi::c_void = core::ptr::null_mut();
     let mut info: *mut VS_FIXEDFILEINFO = core::ptr::null_mut();
-    let size: DWORD = msi_get_file_version_info(package, filePath, 0, core::ptr::null_mut());
-
     *matches = (FALSE as i32);
 
-    if size == 0 {
+    version = msi_get_file_version_info(package, filePath) as *mut core::ffi::c_void;
+    if version.is_null() {
         return ERROR_SUCCESS;
     }
-    version = malloc(size as usize);
-    if version.is_null() {
-        return ERROR_OUTOFMEMORY;
-    }
-
-    if msi_get_file_version_info(package, filePath, size, version as *mut BYTE) != 0 {
-        VerQueryValueW(
-            version as LPCVOID,
-            RUSTCONV_WSTR_B7FC02907B1F.as_ptr(),
-            &raw mut info as *mut LPVOID,
-            &raw mut len,
-        );
-    }
+    VerQueryValueW(
+        version as LPCVOID,
+        RUSTCONV_WSTR_B7FC02907B1F.as_ptr(),
+        &raw mut info as *mut LPVOID,
+        &raw mut len,
+    );
 
     if !info.is_null() {
         TRACE!(

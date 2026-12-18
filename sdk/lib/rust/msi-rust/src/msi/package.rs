@@ -27,7 +27,6 @@ use crate::msi::handle::alloc_msi_remote_handle;
 use crate::msi::handle::alloc_msihandle;
 use crate::msi::handle::alloc_msiobject;
 use crate::msi::format::deformat_string;
-use crate::msi::assembly::msi_destroy_assembly_caches;
 use crate::msi::dialog::msi_dialog_destroy;
 use crate::msi::dialog::msi_event_cleanup_all_subscriptions;
 use crate::msi::dialog::msi_event_fire;
@@ -935,8 +934,6 @@ unsafe extern "C" fn free_package_structures(package: *mut MSIPACKAGE) {
 unsafe extern "C" fn MSI_FreePackage(arg: *mut MSIOBJECTHDR) {
     let package: *mut MSIPACKAGE = arg as *mut MSIPACKAGE;
 
-    msi_destroy_assembly_caches(package);
-
     if !(*package).dialog.is_null() {
         msi_dialog_destroy((*package).dialog as _);
     }
@@ -947,9 +944,8 @@ unsafe extern "C" fn MSI_FreePackage(arg: *mut MSIOBJECTHDR) {
     if (*package).rpc_server_started() != 0 {
         RpcServerUnregisterIf(s_IWineMsiRemote_v0_0_s_ifspec, core::ptr::null_mut(), FALSE);
     }
-    if !rpc_handle.is_null() {
-        RpcBindingFree(&raw mut rpc_handle);
-    }
+    // rpc_handle is process-wide: it is freed at DLL detach, not with the first package
+    // to close, which left any other open package with a dangling binding (Wine d1c23af1)
     if !(*package).custom_server_32_process.is_null() {
         custom_stop_server((*package).custom_server_32_process, (*package).custom_server_32_pipe);
     }

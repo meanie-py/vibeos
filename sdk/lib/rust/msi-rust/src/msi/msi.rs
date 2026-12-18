@@ -4557,6 +4557,19 @@ unsafe extern "C" fn MSI_GetComponentPath(szProduct: *const WCHAR, szComponent: 
         state = INSTALLSTATE_NOTUSED;
     }
 
+    // A component path of `<\<display name>` names a .NET assembly in the GAC:
+    // report where the cache keeps it (Wine 60677668).
+    if wcslen(path) > 2 && *path == '<' as WCHAR && *path.add(1) == '\\' as WCHAR {
+        let assembly_path = crate::msi::assembly::msi_get_assembly_path(path.add(2));
+        if !assembly_path.is_null() {
+            free(path as *mut core::ffi::c_void);
+            path = assembly_path;
+            if GetFileAttributesW(path) != INVALID_FILE_ATTRIBUTES {
+                state = INSTALLSTATE_LOCAL;
+            }
+        }
+    }
+
     if msi_strcpy_to_awstring(path, -1, lpPathBuf, pcchBuf) == ERROR_MORE_DATA {
         state = INSTALLSTATE_MOREDATA;
     }
