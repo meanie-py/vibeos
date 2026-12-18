@@ -1,3 +1,4 @@
+use ntkrnl_sys::token::{with_token, AtMostDispatch};
 use crate::types::*;
 use crate::glue::*;
 use crate::cb;
@@ -161,16 +162,14 @@ pub unsafe extern "system" fn USBPORT_AddUSB2Fdo(FdoDevice: PDEVICE_OBJECT) {
 #[no_mangle]
 pub unsafe extern "system" fn USBPORT_RemoveUSBxFdo(FdoDevice: PDEVICE_OBJECT) {
     let mut FdoExtension: PUSBPORT_DEVICE_EXTENSION;
-    let mut OldIrql: KIRQL = 0;
 
     FdoExtension = (*FdoDevice).DeviceExtension as PUSBPORT_DEVICE_EXTENSION;
 
-    KeAcquireSpinLock(
-        core::ptr::addr_of_mut!(USBPORT_SpinLock),
-        core::ptr::addr_of_mut!(OldIrql),
-    );
-    RemoveEntryList(core::ptr::addr_of_mut!((*FdoExtension).ControllerLink));
-    KeReleaseSpinLock(core::ptr::addr_of_mut!(USBPORT_SpinLock), OldIrql);
+    with_token::<AtMostDispatch, _>(|mut run| {
+        run.with_spin_lock((&raw mut USBPORT_SpinLock).cast(), || {
+            RemoveEntryList(core::ptr::addr_of_mut!((*FdoExtension).ControllerLink));
+        })
+    });
 
     (*FdoExtension).Flags &= !(USBPORT_FLAG_REGISTERED_FDO as u32);
 
@@ -1283,25 +1282,20 @@ pub unsafe extern "system" fn USBPORT_InterruptService(
 #[no_mangle]
 pub unsafe extern "system" fn USBPORT_SignalWorkerThread(FdoDevice: PDEVICE_OBJECT) {
     let mut FdoExtension: PUSBPORT_DEVICE_EXTENSION;
-    let mut OldIrql: KIRQL = 0;
 
     DPRINT_CORE!(b"USBPORT_SignalWorkerThread ...\n\0".as_ptr() as *const i8);
 
     FdoExtension = (*FdoDevice).DeviceExtension as PUSBPORT_DEVICE_EXTENSION;
 
-    KeAcquireSpinLock(
-        (core::ptr::addr_of_mut!((*FdoExtension).WorkerThreadEventSpinLock) as *mut usize),
-        core::ptr::addr_of_mut!(OldIrql),
-    );
-    KeSetEvent(
-        (core::ptr::addr_of_mut!((*FdoExtension).WorkerThreadEvent) as *mut c_void),
-        EVENT_INCREMENT as KPRIORITY,
-        FALSE as BOOLEAN,
-    );
-    KeReleaseSpinLock(
-        (core::ptr::addr_of_mut!((*FdoExtension).WorkerThreadEventSpinLock) as *mut usize),
-        OldIrql,
-    );
+    with_token::<AtMostDispatch, _>(|mut run| {
+        run.with_spin_lock((&raw mut (*FdoExtension).WorkerThreadEventSpinLock).cast(), || {
+            KeSetEvent(
+                (core::ptr::addr_of_mut!((*FdoExtension).WorkerThreadEvent) as *mut c_void),
+                EVENT_INCREMENT as KPRIORITY,
+                FALSE as BOOLEAN,
+            );
+        })
+    });
 }
 
 #[no_mangle]
@@ -2057,38 +2051,23 @@ pub unsafe extern "system" fn USBPORT_FreeCommonBuffer(
 pub unsafe extern "system" fn USBPORT_FindMiniPort(
     DriverObject: PDRIVER_OBJECT,
 ) -> PUSBPORT_MINIPORT_INTERFACE {
-    let mut OldIrql: KIRQL = 0;
-    let mut List: PLIST_ENTRY;
-    let mut MiniPortInterface: PUSBPORT_MINIPORT_INTERFACE =
-        core::ptr::null_mut();
-    let mut IsFound: BOOLEAN = 0;
+    with_token::<AtMostDispatch, _>(|mut run| {
+        run.with_spin_lock((&raw mut USBPORT_SpinLock).cast(), || {
+            let mut List = USBPORT_MiniPortDrivers.Flink;
+            while List != core::ptr::addr_of_mut!(USBPORT_MiniPortDrivers) {
+                let MiniPortInterface = (List as usize).wrapping_sub(
+                    core::mem::offset_of!(USBPORT_MINIPORT_INTERFACE, DriverLink),
+                ) as *mut USBPORT_MINIPORT_INTERFACE;
 
-    KeAcquireSpinLock(
-        core::ptr::addr_of_mut!(USBPORT_SpinLock),
-        core::ptr::addr_of_mut!(OldIrql),
-    );
+                if (*MiniPortInterface).DriverObject == DriverObject {
+                    return MiniPortInterface;
+                }
 
-    List = USBPORT_MiniPortDrivers.Flink;
-    while List != core::ptr::addr_of_mut!(USBPORT_MiniPortDrivers) {
-        MiniPortInterface = (List as usize).wrapping_sub(
-            core::mem::offset_of!(USBPORT_MINIPORT_INTERFACE, DriverLink),
-        ) as *mut USBPORT_MINIPORT_INTERFACE;
-
-        if (*MiniPortInterface).DriverObject == DriverObject {
-            IsFound = 1;
-            break;
-        }
-
-        List = (*List).Flink;
-    }
-
-    KeReleaseSpinLock(core::ptr::addr_of_mut!(USBPORT_SpinLock), OldIrql);
-
-    if IsFound != 0 {
-        return MiniPortInterface;
-    } else {
-        return core::ptr::null_mut();
-    }
+                List = (*List).Flink;
+            }
+            core::ptr::null_mut()
+        })
+    })
 }
 
 #[no_mangle]

@@ -288,6 +288,15 @@ are legal while held. In particular, never mix queued and ordinary spin
 operations on one lock. Raw access to foreign data still needs independent
 lifetime and aliasing guarantees.
 
+The storage class, USB storage and USB port drivers use ordinary
+`with_spin_lock` scopes on existing native lock words. Return the
+decision or claimed IRP from the scope. In particular, a successful
+USB wake claim detaches the IRP while locked, then completes it after
+release. A missing cancel routine leaves completion to the cancel path.
+The cancel lock and locks acquired at DPC level have separate release
+rules. The scope guarantees release and IRQL restoration. Raw lookup
+results still require their own lifetime contract after unlock.
+
 ### Where execution tokens come from
 
 The only public entry constructor, `with_token`, lends the caller a
@@ -515,6 +524,20 @@ is a terminal hook when invoked. It cannot replace normal kernel APC
 delivery at thread exit, where this kernel checks for pending APCs.
 
 ### Interlocked accounting and local CPU state
+
+For published NT counters, match the field width at every reader and
+writer, including external declarations. Use sequentially consistent
+operations for native interlocked transitions. Rust fetch operations
+return the old value. A disk worker therefore queues on an increment
+from zero and retires on a decrement from one. ClassPnP success counts
+can change outside the spin lock, so the locked recheck and reset also
+use atomics. A concurrent completion must recheck the threshold after
+acquisition before reducing the error count.
+
+PS notification counts are fast-path hints. The EX slot exchange
+determines removal ownership and a lookup holds its own rundown
+reference. Keep references to shared slots raw even while dispatching
+callbacks. A registration or removal can run concurrently.
 
 The LUID counter uses a private AtomicU64 with sequentially consistent
 fetch-add. Only the counter requires eight-byte alignment. The output

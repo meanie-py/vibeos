@@ -437,12 +437,15 @@ fn spin_case(apc: bool, early: bool, value: u32) {
     }
 }
 
-fn foreign_spin_case(level: u8) {
+fn foreign_spin_case(level: u8, pending: bool, cancel_owns: bool) {
     use crate::{
         ke,
         token::{with_token, AtMostDispatch},
     };
     let mut word = 0;
+    // Model the USB wake path. A return from the critical section only
+    // exits that closure. The owner must reach the outer completion path.
+    let mut slot = pending.then_some(level);
     ke::enter(level);
     // SAFETY: the model is the only owner of this word and enters at
     // PASSIVE, APC or DISPATCH. The native guard uses its KE callbacks.
@@ -450,12 +453,17 @@ fn foreign_spin_case(level: u8) {
         with_token::<AtMostDispatch, _>(|mut token| {
             token.with_spin_lock(&raw mut word, || {
                 ke::check(2, true, 0);
-                level
+                if slot.is_none() || cancel_owns {
+                    return None;
+                }
+                slot.take()
             })
         })
     };
     ke::check(level, false, 1);
-    assert!(observed == level && word == 0);
+    assert!(word == 0);
+    assert!(observed == (pending && !cancel_owns).then_some(level));
+    assert!(slot == (pending && cancel_owns).then_some(level));
 }
 
 #[test]
@@ -467,7 +475,11 @@ fn spin_scope_restores_entry_context() {
     #[cfg(not(kani))]
     timer_publication();
     for level in 0..=2 {
-        foreign_spin_case(level);
+        for pending in [false, true] {
+            for cancel_owns in [false, true] {
+                foreign_spin_case(level, pending, cancel_owns);
+            }
+        }
     }
     for apc in [false, true] {
         for early in [false, true] {
@@ -481,7 +493,7 @@ fn spin_scope_restores_entry_context() {
 fn spin_scope() {
     let level = kani::any();
     kani::assume(level <= 2);
-    foreign_spin_case(level);
+    foreign_spin_case(level, kani::any(), kani::any());
     spin_case(kani::any(), kani::any(), kani::any());
 }
 
