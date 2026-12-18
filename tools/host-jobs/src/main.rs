@@ -627,6 +627,8 @@ impl Broker {
         rows.sort_by_cached_key(|r| (dispatch_order(&r.4, r.2, r.1, sorted_at), r.0.clone()));
         // The first aged ticket memory alone holds back, and what was admitted behind it.
         let mut blocked_head: Option<usize> = None;
+        // Whether a wide ticket already holds the free slots it saw (`holds_slots`).
+        let mut slot_head = false;
         let mut behind_head = 0usize;
         // Every running or granted job created AFTER a given ticket was admitted while that
         // ticket waited: a backfill. They count against the head across dispatches, not just
@@ -680,6 +682,18 @@ impl Broker {
                 .min(usable.len());
                 let aged = now().saturating_sub(born) >= 120_000 && !is_nested(&body);
                 let Some(w) = granted_width(requested_w, room, aged) else {
+                    let fits_memory = admission::admits(
+                        admission::requested(&body),
+                        reserved,
+                        unconsumed,
+                        policy,
+                        available,
+                    );
+                    if !slot_head && holds_slots(requested_w, is_nested(&body), fits_memory) {
+                        slot_head = true;
+                        usable.truncate(room);
+                        cpus.retain(|i| !usable.contains(i));
+                    }
                     continue;
                 };
                 usable.truncate(w);
@@ -1115,6 +1129,22 @@ fn granted_width(want: usize, room: usize, aged: bool) -> Option<usize> {
         None
     }
 }
+/// May a waiting ticket that `granted_width` turned away keep the free slots it saw, so the
+/// tickets behind it cannot take them (only the first such ticket in dispatch order does)?
+/// A wide one may, when memory would admit it; a nested or one-slot ticket never needs to.
+///
+/// Without it a wide ticket never gathers its width under build load: every slot that
+/// frees goes to the sub-second compile or few-second edge behind it, so it waits out the
+/// 120 s aging line and is then narrowed to whatever is free at that instant, for its whole
+/// run. 2026-12-17 (five lanes building): 30 of 52 whole-tree lints (`--cpus 8`) took that
+/// path, queueing 8,284 s and then running at a median width of 3.5 (one at 0.3) for
+/// 13,136 s; the 22 that fitted ran at 6.1. Holding costs at most `want - 1` idle slots,
+/// and only until the slots it waits on free (edges p50 3.4 s, compiles 0.01 s that day)
+/// or it ages and narrows as before. Landing tickets sort ahead of any lane ticket, so a
+/// lane head never holds slots from the gate (the 2026-12-08 stall `granted_width` notes).
+fn holds_slots(want: usize, nested: bool, fits_memory: bool) -> bool {
+    want > 1 && !nested && fits_memory
+}
 /// Dispatch order: nested tickets (their parents hold grants and wait on them), then by
 /// effective rank, then a landing ticket ahead of lane tickets of the same rank, then oldest
 /// first. Landing already ranks 0, but so does every AGED lane ticket, and by age alone an
@@ -1471,6 +1501,13 @@ mod tests {
     fn aging() {
         assert_eq!(effective_rank(2, 0, 119999), 2);
         assert_eq!(effective_rank(2, 0, 120000), 0);
+    }
+    #[test]
+    fn only_a_wide_unnested_ticket_memory_admits_holds_slots() {
+        assert!(holds_slots(8, false, true));
+        assert!(!holds_slots(1, false, true), "a one-slot ticket fits any freed slot");
+        assert!(!holds_slots(8, true, true), "a nested ticket runs on its parent's slot");
+        assert!(!holds_slots(8, false, false), "memory holds it back: slots would idle");
     }
     #[test]
     fn landing_ranks_first_and_unknown_classes_are_refused() {

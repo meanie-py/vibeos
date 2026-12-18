@@ -6,6 +6,28 @@ import pytest
 pytest_plugins = "pytester"
 
 
+def test_broker_demand_counts_running_and_waiting_weight_per_slot():
+    status = {
+        "cpu_slots": 18,
+        "jobs": [
+            {"state": "active", "cpu_weight": 4},
+            {"state": "granted"},
+            {"state": "waiting", "cpu_weight": 8},
+            {"state": "waiting"},
+            {"state": "exited", "cpu_weight": 8},
+        ],
+    }
+    assert host_budget.demand_of(status) == 14 / 18
+    assert host_budget.demand_of({"cpu_slots": 0, "jobs": []}) is None
+    assert host_budget.demand_of({"jobs": []}) is None
+
+
+def test_a_queued_broker_extends_a_host_whose_load_looks_idle(monkeypatch):
+    monkeypatch.setattr(host_budget.os, "getloadavg", lambda: (0.0, 0.0, 0.0))
+    monkeypatch.setattr(host_budget, "broker_demand", lambda: 4.5)
+    assert host_budget.oversubscription() == 4.5
+
+
 def test_an_idle_host_gets_no_extension():
     assert host_budget.extension(300, 0.5) == 0
     assert host_budget.extension(300, 1.0) == 0
