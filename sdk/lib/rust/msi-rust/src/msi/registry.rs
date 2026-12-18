@@ -1961,6 +1961,18 @@ pub unsafe extern "system" fn MsiDecomposeDescriptorW(
         }
     }
 
+    // A product with a single feature leaves it out of the descriptor: look it up
+    // (Wine cf976704). Do it before any output is written, so a failure leaves the
+    // caller's buffers untouched. Look up by our own copy of the product code: Wine
+    // passed szProduct, which the caller may leave NULL.
+    if !szFeature.is_null() && len == 0 {
+        let mut product_code: [WCHAR; 39] = [0; 39];
+        StringFromGUID2(core::ptr::addr_of_mut!(product), product_code.as_mut_ptr(), 39);
+        if MsiEnumFeaturesW(product_code.as_ptr(), 0, szFeature, core::ptr::null_mut()) != ERROR_SUCCESS as UINT {
+            return ERROR_INVALID_PARAMETER;
+        }
+    }
+
     if !szProduct.is_null() {
         StringFromGUID2(
             core::ptr::addr_of_mut!(product),
@@ -1980,12 +1992,7 @@ pub unsafe extern "system" fn MsiDecomposeDescriptorW(
         }
     }
     if !szFeature.is_null() {
-        if len == 0 {
-            // a single feature is not encoded: look it up (Wine cf976704)
-            if MsiEnumFeaturesW(szProduct as LPCWSTR, 0, szFeature, core::ptr::null_mut()) != ERROR_SUCCESS as UINT {
-                return ERROR_INVALID_PARAMETER;
-            }
-        } else {
+        if len != 0 {
             memcpy(
                 szFeature as *mut core::ffi::c_void,
                 szDescriptor.add(20 as usize) as *const core::ffi::c_void,
