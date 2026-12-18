@@ -229,3 +229,4 @@ mod irp_model;
 use irp_model::{ddk, driver_ddk, inline, token};
 
 mod window_model;
+mod vad_model;
