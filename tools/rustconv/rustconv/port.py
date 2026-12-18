@@ -274,7 +274,10 @@ def require_built(module_dir: Path) -> None:
     if not parent.is_file():
         return
     live = re.sub(r"#[^\n]*", "", parent.read_text(errors="replace"))
-    if re.search(rf"\badd_subdirectory\(\s*{re.escape(module_dir.resolve().name)}\s*\)", live):
+    # `add_subdirectory(combase EXCLUDE_FROM_ALL)` configures the module too: the declined COM
+    # split is configured (never built) under VIBEOS_PORT_UNBUILT so it can be ported.
+    name = re.escape(module_dir.resolve().name)
+    if re.search(rf"\badd_subdirectory\(\s*{name}(?:\s+[^)]*)?\s*\)", live):
         return
     if re.search(r"\badd_subdirectory\(", live):
         raise PortError(
@@ -12153,7 +12156,8 @@ def stage_check(stem: str, rendered: bool = False) -> dict:
         # The errors themselves, so triage needs no second cargo run: one line per site,
         # each printed once across the arches (most errors are the same on all three).
         for d in diags:
-            if not cr.is_error_diagnostic(d) or "file not found for module" in str(
+            catch = (d.get("code") or {}).get("code") == "unreachable_patterns"
+            if not (cr.is_error_diagnostic(d) or catch) or "file not found for module" in str(
                 d.get("message")
             ):
                 continue

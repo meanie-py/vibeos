@@ -140,13 +140,17 @@ that, these eight items in this order:
      About a dozen real bugs fell out, several inherited from the C (Ob name overreads, a
      terminator overrun, a use-after-free on relative reparse, lost references to nested
      link targets, a pageable read at DISPATCH_LEVEL, two accounting races).
-   - **Open in Phase A:** (a) IRQL tokens are still minted by unchecked `unsafe` claims (39
-     sites outside the library); verifying that mints happen only at real entry points is
-     in progress and strengthens every lock, wait and callback type. (b) IRP forwarding and
-     completion unwinding need their own designs. (c) The deep MM core (PFN database,
-     working sets, VADs) stays an audited `unsafe` core with Kani on top. Hold MM list and
-     page-table work until smp-bringup closes the amd64 teardown corruption (Known bugs).
-     (d) The four i386 `ExInterlocked` assertion failures.
+   - **Phase A follow-up.** `scan_token_entries` restricts IRQL token creation to
+     reviewed entry points. Native callers must still meet the actual IRQL contract.
+     The keyboard and mouse class drivers use consuming pass-through. The I/O manager
+     uses checked synchronous forwarding and completion unwinding. Extend these only
+     where the lower stack obeys the same ownership contract. The i386 `ExInterlocked`
+     export probe now measures register preservation around the call itself.
+   - **MM core remains on hold.** The PFN database, working sets and VADs need a
+     separately reviewed pilot after smp-bringup closes the amd64 teardown corruption
+     (Known bugs). See the proposed order and proof targets in
+     [kernel safety design](../engineering/kernel-safety-design.md#mm-core-after-the-teardown-investigation).
+     Keep MM lists and page tables unchanged during that investigation.
    - **Kernel-adjacent seams (Phase A, second ring).** These also need idioms before
      migration:
      - **win32k:** user-mode callbacks (`KeUserModeCallback`), where the classic Windows
@@ -793,6 +797,22 @@ Each bullet: idea, source, evidence it is still owed (checked against origin/mas
 
 > **Closed entries (FIXED / RESOLVED / DONE / RETRACTED) live in [`known-bugs-closed.md`](known-bugs-closed.md)** (moved verbatim 2026-12-10). This section holds open, owed, partly-fixed and unproven entries only; when one closes, move it there.
 
+- **schannel has no live TLS handshake test (OPEN, filed 2026-12-17 by rustconv-speedrun).**
+  Smoke and `schannel-tls-difftest` never set up a TLS session, so `mbedtls_ssl_set_bio` /
+  `mbedtls_ssl_conf_rng` / `mbedtls_ssl_handshake` have no runtime coverage. Batch 420 showed
+  the cost: the prelude declared those callbacks as `Option<Option<fn>>` (two words where the
+  C passes one pointer). Every argument after the first callback would have been mis-passed on
+  the first TLS session; only `rust_ub_deny`'s improper_ctypes caught it (fixed in
+  e0a5098f559). Owed: a modrun suite (or a host difftest over a loopback BIO) that completes a
+  client/server handshake and one encrypted round trip through InitializeSecurityContext /
+  AcceptSecurityContext, C oracle against Rust.
+- **framedyn's committed bindgen island has drifted from its generator (OPEN, filed 2026-12-17
+  by rustconv-speedrun).** A fresh `tools/rustconv/gen_driver_types.sh framedyn` adds
+  `CHString` / `Provider` / `CHStringData` / `CHeap_Exception` layouts and drops other items
+  relative to the committed `types_{i386,amd64,arm64}.rs`. 89d5239abd2 therefore removed only
+  the SSE/MMX intrinsic prototypes by hand instead of taking the regen. Owed: reconcile as a
+  reviewed change. Diff a regen into `OUT_CRATE_DIR`, and check the C++ class layouts against
+  the crate's own CHString/Provider before replacing the island.
 - **q35: the installed disk's second boot stalls starting the AHCI disk (OPEN, found 2026-12-14
   by crashpad-nopool, 2 of 2 runs, with and without the IopSetServiceEnumData fix).**
   `install-smoke --arch amd64-bios --target sata`: text setup and the first installed boot
