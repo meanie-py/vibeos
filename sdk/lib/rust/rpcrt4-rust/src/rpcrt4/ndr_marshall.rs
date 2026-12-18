@@ -1564,14 +1564,29 @@ unsafe extern "C" fn safe_multiply(a: ULONG, b: ULONG) -> ULONG {
     return ret as ULONG;
 }
 
+/// Whether `size` bytes from `buffer` stay at or below `end`.
+///
+/// The arithmetic is on addresses, not pointers. `Buffer.add(size) < Buffer` is UB once it
+/// leaves the allocation, and in release builds the wraparound guard did not hold: a hostile
+/// wire size near the top of the address space wrapped below `end` and passed. Wine
+/// 967ad7b0 / validate_size fixed the same thing in the C by comparing as ULONG_PTR.
+pub(crate) fn size_fits(buffer: *const u8, end: *const u8, size: ULONG) -> bool {
+    matches!((buffer as usize).checked_add(size as usize), Some(last) if last <= end as usize)
+}
+
+macro_rules! validate_size {
+    ($msg:expr, $end:expr, $size:expr) => {{
+        let (msg, end, size): (*mut MIDL_STUB_MESSAGE, *mut u8, ULONG) = ($msg, $end, $size);
+        if !size_fits((*msg).Buffer, end, size) {
+            ERR!("buffer overflow - Buffer = %p, end = %p, size = %lu\n", (*msg).Buffer, end, size);
+            RpcRaiseException((RPC_X_BAD_STUB_DATA) as RPC_STATUS);
+        }
+    }};
+}
+
 unsafe extern "C" fn safe_buffer_increment(pStubMsg: *mut MIDL_STUB_MESSAGE, size: ULONG) {
-    if (*pStubMsg).Buffer.add(size as usize) < (*pStubMsg).Buffer
-        || (*pStubMsg).Buffer.add(size as usize)
-            > ((*(*pStubMsg).RpcMsg).Buffer as *mut u8)
-                .add((*pStubMsg).BufferLength as usize)
-    {
-        RpcRaiseException((RPC_X_BAD_STUB_DATA) as RPC_STATUS);
-    }
+    let end = ((*(*pStubMsg).RpcMsg).Buffer as *mut u8).wrapping_add((*pStubMsg).BufferLength as usize);
+    validate_size!(pStubMsg, end, size);
     (*pStubMsg).Buffer = (*pStubMsg).Buffer.add(size as usize);
 }
 
@@ -1588,22 +1603,12 @@ unsafe extern "C" fn safe_buffer_length_increment(pStubMsg: *mut MIDL_STUB_MESSA
 }
 
 unsafe extern "C" fn safe_copy_from_buffer(pStubMsg: *mut MIDL_STUB_MESSAGE, p: *mut core::ffi::c_void, size: ULONG) {
-    if (*pStubMsg).Buffer.offset(size as isize) < (*pStubMsg).Buffer
-        || (*pStubMsg).Buffer.offset(size as isize) > (*pStubMsg).BufferEnd
-    {
-        ERR!(
-            "buffer overflow - Buffer = %p, BufferEnd = %p, size = %lu\n",
-            (*pStubMsg).Buffer,
-            (*pStubMsg).BufferEnd,
-            size
-        );
-        RpcRaiseException((RPC_X_BAD_STUB_DATA) as RPC_STATUS);
-    }
+    validate_size!(pStubMsg, (*pStubMsg).BufferEnd, size);
     if p == (*pStubMsg).Buffer as *mut core::ffi::c_void {
         ERR!("pointer is the same as the buffer\n");
     }
     memcpy(p, (*pStubMsg).Buffer as *const core::ffi::c_void, size as usize);
-    (*pStubMsg).Buffer = (*pStubMsg).Buffer.offset(size as isize);
+    (*pStubMsg).Buffer = (*pStubMsg).Buffer.add(size as usize);
 }
 
 // Marshalling does NOT validate the buffer: Windows doesn't. Wine 2df4819d dropped the check
@@ -1619,17 +1624,7 @@ unsafe extern "C" fn validate_string_data(pStubMsg: *mut MIDL_STUB_MESSAGE, bufs
     let mut i: ULONG;
 
     /* verify the buffer is safe to access */
-    if (*pStubMsg).Buffer.offset(bufsize as isize) < (*pStubMsg).Buffer
-        || (*pStubMsg).Buffer.offset(bufsize as isize) > (*pStubMsg).BufferEnd
-    {
-        ERR!(
-            "bufsize 0x%lx exceeded buffer end %p of buffer %p\n",
-            bufsize,
-            (*pStubMsg).BufferEnd,
-            (*pStubMsg).Buffer
-        );
-        RpcRaiseException((RPC_X_BAD_STUB_DATA) as RPC_STATUS);
-    }
+    validate_size!(pStubMsg, (*pStubMsg).BufferEnd, bufsize);
 
     /* strings must always have null terminating bytes */
     if bufsize < esize {
