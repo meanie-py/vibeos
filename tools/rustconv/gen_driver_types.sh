@@ -15805,6 +15805,42 @@ case "$DRIVER" in
     LATE_INC=( -I"${SRC}/sdk/include/winrt" -I"${SRC}/vendor/opengl-headers/include" -I"${SRC}/vendor/libdxg/include" -I"${SRC}/.build-tools/llvm-mingw/lib/clang/19/include" -I"${SRC}/.build-tools/llvm-mingw/i686-w64-mingw32/include/c++/v1" )
     VER_DEFS=( -DWINVER=0x502 -D_WIN32_WINNT=0x502 -DNTDDI_VERSION=0x05020400 -D_WIN32_WINDOWS=0x502 -D_WIN32_IE=0x603 -DD3D_UMD_INTERFACE_VERSION=0x000C -DDXGKDDI_INTERFACE_VERSION=0x1052 -DUNICODE -D_CRT_DECLARE_NONSTDC_NAMES=1 -D_CRT_NONSTDC_NO_DEPRECATE -D_DLL -D_UNICODE -D__USE_CRTIMP -DUNICODE -D_UNICODE -D_CRT_NO_POSIX_ERROR_CODES )
     ;;
+  schannel)
+    # AUTO-DERIVED by rustconv.profile_derive on 2026-12-13 from dll/win32/schannel/CMakeLists.txt
+    # (7 compiled TU(s), 242 headers in the include closure, 70 switch constant(s)).
+    # WRAPPER_INC mirrors the TUs' real include prologues verbatim (§9.108: if the .c compiles,
+    # that exact sequence is bindgen-able). Review the WHY notes in the report.
+    USERMODE=1
+    REAL_UNIONS=1
+    # BLOCKLIST_FUNCS, MEASURED: 54 external prototype(s) declared by the include closure, 11 called but declared nowhere in it.
+    # The count does NOT settle the flag — island it both ways and run one cargo check each. See the report.
+    BLOCKLIST_FUNCS=1
+    DRIVER_DIR="${SRC}/dll/win32/schannel"
+    WRAPPER_INC=$'#include "config.h"\n#include "wine/port.h"\n#include "precomp.h"\n#include <assert.h>\n#include <wine/config.h>\n#define MBEDTLS_ALLOW_PRIVATE_ACCESS\n#include <mbedtls/ssl.h>\n#include <mbedtls/net_sockets.h>\n#include <mbedtls/entropy.h>\n#include <mbedtls/ctr_drbg.h>\n#include <mbedtls/ssl_ciphersuites.h>\n#include <stdarg.h>\n#include "ntstatus.h"\n#define WIN32_NO_STATUS\n#include "windef.h"\n#include "winbase.h"\n#include "sspi.h"\n#include "ntsecapi.h"\n#include "ntsecpkg.h"\n#include "schannel.h"\n#include "wine/debug.h"\n#include <wine/list.h>\n#include "schannel_priv.h"'
+    ALLOW_FILES=( --allowlist-file '.*[/\\]config\.h' --allowlist-file '.*[/\\]mbedtls[/\\]cipher\.h'
+                  --allowlist-file '.*[/\\]mbedtls[/\\]ctr_drbg\.h'
+                  --allowlist-file '.*[/\\]mbedtls[/\\]entropy\.h'
+                  --allowlist-file '.*[/\\]mbedtls[/\\]md\.h'
+                  --allowlist-file '.*[/\\]mbedtls[/\\]net_sockets\.h'
+                  --allowlist-file '.*[/\\]mbedtls[/\\]ssl\.h'
+                  --allowlist-file '.*[/\\]mbedtls[/\\]ssl_ciphersuites\.h'
+                  --allowlist-file '.*[/\\]ntsecapi\.h'
+                  --allowlist-file '.*[/\\]ntsecpkg\.h'
+                  --allowlist-file '.*[/\\]schannel\.h'
+                  --allowlist-file '.*[/\\]sspi\.h'
+                  --allowlist-file '.*[/\\]wincrypt\.h'
+                  --allowlist-file '.*[/\\]winnls\.h'
+                  --allowlist-file '.*[/\\]winreg\.h'
+                  --allowlist-file '.*schannel[/\\].*\.h' )
+    # wine/list.h: `struct list` and its helpers are winelist-rust's.
+    EXTRA_RAW_LINES=( 'pub use winelist_rust::*;' )
+    EXTRA_BL_ITEMS=( list )
+    EXTRA_INC=( -I"${SRC}/dll/win32/schannel" -I"${SRC}/build-i386/dll/win32/schannel" -I"${SRC}/sdk/include/wine" )
+    # LOWER priority than the standard SDK dirs -- the real compile lists these
+    # after them, and hoisting one ahead swaps which header an include resolves to.
+    LATE_INC=( -I"${SRC}/vendor/mbedtls/include" -I"${SRC}/vendor/mbedtls/include/mbedtls" -I"${SRC}/sdk/include/winrt" -I"${SRC}/vendor/opengl-headers/include" -I"${SRC}/vendor/libdxg/include" -I"${SRC}/.build-tools/llvm-mingw/lib/clang/19/include" )
+    VER_DEFS=( -DWINVER=0x502 -D_WIN32_WINNT=0x502 -DNTDDI_VERSION=0x05020400 -D_WIN32_WINDOWS=0x502 -D_WIN32_IE=0x603 -DD3D_UMD_INTERFACE_VERSION=0x000C -DDXGKDDI_INTERFACE_VERSION=0x1052 -D_CRT_DECLARE_NONSTDC_NAMES=1 -D_CRT_NONSTDC_NO_DEPRECATE -D_DLL -D_WINE -D__USE_CRTIMP -D_CRT_NO_POSIX_ERROR_CODES )
+    ;;
   shimgvw)
     # AUTO-DERIVED by rustconv.profile_derive on 2026-12-13 from dll/win32/shimgvw/CMakeLists.txt
     # (4 compiled TU(s), 189 headers in the include closure, 53 switch constant(s)).
