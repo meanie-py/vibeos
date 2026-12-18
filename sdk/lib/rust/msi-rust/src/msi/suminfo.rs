@@ -248,6 +248,11 @@ unsafe extern "C" fn read_properties_from_data(
             as *mut property_data;
 
         /* check we don't run off the end of the data */
+        // `sz - dwOffset - 4` below underflowed for an offset past the end (Wine 4e576414).
+        if ((*idofs.offset(i as isize)).dwOffset as u64) + (::core::mem::size_of::<DWORD>() as u64) > sz as u64 {
+            ERR!("not enough data\n");
+            break;
+        }
         size = (sz.wrapping_sub((*idofs.offset(i as isize)).dwOffset) as usize)
             .wrapping_sub(::core::mem::size_of::<DWORD>() as usize) as DWORD;
         if ::core::mem::size_of::<DWORD>() as usize > size as usize

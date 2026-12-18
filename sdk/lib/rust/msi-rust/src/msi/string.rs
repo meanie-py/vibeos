@@ -125,15 +125,18 @@ unsafe extern "C" fn st_find_free_entry(st: *mut string_table) -> ::core::ffi::c
         0 as ::core::ffi::c_int,
         (sz.wrapping_sub((*st).maxcount) as usize).wrapping_mul(::core::mem::size_of::<msistring>()),
     );
+    // realloc freed the old block: `strings` must take `p` before anything can fail, or it
+    // dangles (Wine 98b5e601). Wine then still free()s `p` when the second realloc fails,
+    // which leaves `strings` dangling all the same. Keep `p` instead: it is a valid, larger
+    // block and maxcount is unchanged, so the table stays consistent.
+    (*st).strings = p;
     s = realloc(
         (*st).sorted as *mut ::core::ffi::c_void,
         (sz as usize).wrapping_mul(::core::mem::size_of::<UINT>()),
     ) as *mut UINT;
     if s.is_null() {
-        free(p as *mut ::core::ffi::c_void);
         return -(1 as ::core::ffi::c_int);
     }
-    (*st).strings = p;
     (*st).sorted = s;
     (*st).freeslot = (*st).maxcount;
     (*st).maxcount = sz;

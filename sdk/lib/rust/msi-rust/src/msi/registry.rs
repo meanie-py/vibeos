@@ -481,15 +481,17 @@ pub unsafe extern "C" fn decode_base85_guid(str: LPCWSTR, guid: *mut GUID) -> BO
             val = 0 as DWORD;
             base = 1 as DWORD;
         }
-        val = val.wrapping_add(
-            (table_dec85[*str.offset(i as isize) as usize] as DWORD).wrapping_mul(base),
-        );
+        // Validate the character BEFORE indexing the table with it: the C read past the
+        // table, the Rust indexing panicked on a non-ASCII GUID (Wine c66be984).
         if *str.offset(i as isize) as DWORD >= 0x80 as DWORD {
             return (FALSE) as BOOL;
         }
         if table_dec85[*str.offset(i as isize) as usize] as DWORD == 0xff as DWORD {
             return (FALSE) as BOOL;
         }
+        val = val.wrapping_add(
+            (table_dec85[*str.offset(i as isize) as usize] as DWORD).wrapping_mul(base),
+        );
         if i.wrapping_rem(5 as DWORD) == 4 as DWORD {
             *p.offset(i.wrapping_div(5 as DWORD) as isize) = val;
         }

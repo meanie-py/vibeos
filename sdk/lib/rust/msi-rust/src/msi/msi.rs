@@ -5599,7 +5599,10 @@ unsafe extern "C" fn MSI_GetUserInfo(
     'done: {
         if !pcchUserNameBuf.is_null() {
             if !lpUserNameBuf.is_null() && user.is_null() {
-                *pcchUserNameBuf = (*pcchUserNameBuf).wrapping_sub(1);
+                // a zero count wrapped to 0xFFFFFFFF (Wine 5a34ae54)
+                if *pcchUserNameBuf != 0 {
+                    *pcchUserNameBuf = (*pcchUserNameBuf).wrapping_sub(1);
+                }
                 break 'done;
             }
 
@@ -5635,7 +5638,9 @@ unsafe extern "C" fn MSI_GetUserInfo(
 
         if !pcchSerialBuf.is_null() {
             if serial.is_null() {
-                *pcchSerialBuf = (*pcchSerialBuf).wrapping_sub(1);
+                if *pcchSerialBuf != 0 {
+                    *pcchSerialBuf = (*pcchSerialBuf).wrapping_sub(1);
+                }
                 break 'done;
             }
 
