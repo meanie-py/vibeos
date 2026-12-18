@@ -133,11 +133,18 @@ pub fn execute(
         return Err(e);
     } // never abandon a live child on telemetry I/O failure
     let mut profile = (None, None);
-    if observed > 0 {
+    let profiles_root = root.join("memory-profiles");
+    let records = !ticket.meta.contains("\"kind\":\"edge\"")
+        || edge_records(
+            observed,
+            cache_worker_pids,
+            profiles::load_peak(&profiles_root, key)?,
+        );
+    if observed > 0 && records {
         // A learned peak may fall by at most the host's headroom per run (profiles.rs).
         let headroom = super::number(&ticket.meta, "memory_headroom_kib").unwrap_or(0);
         let (before, after) =
-            profiles::record_peak(&root.join("memory-profiles"), key, observed, headroom)?;
+            profiles::record_peak(&profiles_root, key, observed, headroom)?;
         profile = (before, Some(after));
         // Which build wrote this reading: an oversize head whose tool has changed since may
         // be re-estimated without it (main.rs reestimate).
@@ -145,8 +152,8 @@ pub fn execute(
             .chain(cmd.get_args())
             .map(ToOwned::to_owned)
             .collect();
-        profiles::record_tool(&root.join("memory-profiles"), key, &argv)?;
-        profiles::maybe_prune(&root.join("memory-profiles"), key);
+        profiles::record_tool(&profiles_root, key, &argv)?;
+        profiles::maybe_prune(&profiles_root, key);
     }
     let after = memory::snapshot()?;
     let pressure_after = pressure()?;
@@ -176,6 +183,18 @@ pub fn execute(
 /// always seen at least as a candidate. `none_long` is therefore the suspicious bucket:
 /// near zero means unmatched requests are hits or short misses, and the learned peaks
 /// can be trusted.
+/// Whether an edge's peak may enter its profile. A cell's rustc runs in the sccache server, so
+/// only a run that measured a compiling worker saw the compile; a cache hit saw cargo and the
+/// client (0.26 GiB p50). Hits outnumber compiles ~17:1, so if they counted, a cell's window
+/// would fill with hits and its next compile, often all cells at once after a master merge,
+/// would run 1-2 GiB over what it reserved. A hit may still RAISE the profile (a PE link runs
+/// in the edge's own tree and is measured either way), and with no profile yet, only past the
+/// floor the edge already reserves.
+pub(crate) fn edge_records(observed: usize, workers: usize, profile: Option<usize>) -> bool {
+    workers > 0
+        || observed > profile.unwrap_or(crate::admission::CELL_EDGE_FLOOR)
+}
+
 pub(crate) fn cache_observation(matched: usize, exited: usize, elapsed_ms: u128) -> &'static str {
     match (matched, exited) {
         (1.., _) => "worker",
@@ -269,6 +288,13 @@ fn pressure() -> io::Result<String> {
 mod tests {
     #[test]
     fn a_cached_request_names_what_its_daemon_side_showed() {
+        let floor = crate::admission::CELL_EDGE_FLOOR;
+        assert!(edge_records(300_000, 1, None), "a compile starts the profile");
+        assert!(edge_records(300_000, 1, Some(2_000_000)), "and may lower it");
+        assert!(!edge_records(300_000, 0, None), "a hit cannot start a profile below the floor");
+        assert!(!edge_records(300_000, 0, Some(900_000)), "or lower one");
+        assert!(edge_records(floor + 1, 0, None), "but a hit over the floor is real memory");
+        assert!(edge_records(950_000, 0, Some(900_000)), "and so is one over the profile");
         assert_eq!(cache_observation(2, 0, 50), "worker");
         assert_eq!(cache_observation(1, 3, 9000), "worker");
         assert_eq!(cache_observation(0, 2, 9000), "exited");

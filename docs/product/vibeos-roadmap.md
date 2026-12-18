@@ -797,6 +797,22 @@ Each bullet: idea, source, evidence it is still owed (checked against origin/mas
 
 > **Closed entries (FIXED / RESOLVED / DONE / RETRACTED) live in [`known-bugs-closed.md`](known-bugs-closed.md)** (moved verbatim 2026-12-10). This section holds open, owed, partly-fixed and unproven entries only; when one closes, move it there.
 
+- **schannel has no live TLS handshake test (OPEN, filed 2026-12-17 by rustconv-speedrun).**
+  Smoke and `schannel-tls-difftest` never set up a TLS session, so `mbedtls_ssl_set_bio` /
+  `mbedtls_ssl_conf_rng` / `mbedtls_ssl_handshake` have no runtime coverage. Batch 420 showed
+  the cost: the prelude declared those callbacks as `Option<Option<fn>>` (two words where the
+  C passes one pointer). Every argument after the first callback would have been mis-passed on
+  the first TLS session; only `rust_ub_deny`'s improper_ctypes caught it (fixed in
+  e0a5098f559). Owed: a modrun suite (or a host difftest over a loopback BIO) that completes a
+  client/server handshake and one encrypted round trip through InitializeSecurityContext /
+  AcceptSecurityContext, C oracle against Rust.
+- **framedyn's committed bindgen island has drifted from its generator (OPEN, filed 2026-12-17
+  by rustconv-speedrun).** A fresh `tools/rustconv/gen_driver_types.sh framedyn` adds
+  `CHString` / `Provider` / `CHStringData` / `CHeap_Exception` layouts and drops other items
+  relative to the committed `types_{i386,amd64,arm64}.rs`. 89d5239abd2 therefore removed only
+  the SSE/MMX intrinsic prototypes by hand instead of taking the regen. Owed: reconcile as a
+  reviewed change. Diff a regen into `OUT_CRATE_DIR`, and check the C++ class layouts against
+  the crate's own CHString/Provider before replacing the island.
 - **shlobj.h declares every shobjidl interface and shtypes type at pack 1 (OPEN, owed, no lane
   yet; found 2026-12-18 by msvcrt-homebrew for conformance).** `sdk/include/psdk/shlobj.h:39`
   opens `<pshpack1.h>` and only then includes `<shtypes.h>` and `<shobjidl.h>` (Wine does the

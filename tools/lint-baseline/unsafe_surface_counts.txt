@@ -25,6 +25,7 @@ arp-rust 9
 at-rust 17
 atapi-legacy-rust 47
 atapi-rust 345
+atl-rust 241
 atlclasses-rust 407
 attrib-rust 7
 audio-convert-difftest 15
@@ -78,6 +79,7 @@ cnt-ctype 38
 cnt-difftest 377
 cnt-rust 307
 cnt-rust-lib 2
+combase-rust 630
 comctl32-rust 2155
 comdlg32-rust 379
 comp-rust 3
@@ -110,12 +112,23 @@ ctfmon-rust 1044
 d2d1-rust 1494
 d3d10-rust 781
 d3d10_1-rust 19
+d3d10core-rust 2
 d3d11-rust 1175
 d3d8-rust 365
 d3d9-rust 504
 d3dcompiler_43-rust 207
 d3drm-rust 1311
 d3dwine-rust 2579
+d3dx10_33-rust 2
+d3dx10_34-rust 2
+d3dx10_35-rust 2
+d3dx10_36-rust 2
+d3dx10_37-rust 2
+d3dx10_38-rust 2
+d3dx10_39-rust 2
+d3dx10_40-rust 2
+d3dx10_41-rust 2
+d3dx10_42-rust 2
 d3dx10_43-rust 229
 d3dx11_43-rust 34
 d3dx9_36-rust 1498
@@ -150,6 +163,7 @@ dmloader-rust 134
 dmscript-rust 76
 dmstyle-rust 197
 dmusic-rust 349
+dmusicshared-rust 89
 dns-wire-difftest 1
 dnsapi-rust 207
 dnslib-rust 48
@@ -157,6 +171,7 @@ dnsrslvr-rust 34
 doskey-rust 10
 dplayx-rust 541
 dpnet-rust 191
+dpnhupnp-rust 2
 dpvoice-rust 58
 dpwsockx-rust 42
 drmk-rust 7
@@ -344,6 +359,7 @@ msadp32-rust 23
 msafd-rust 76
 mscms-rust 69
 msconfig-rust 23
+mscoree-rust 383
 msctf-rust 2119
 msctfime-rust 1563
 msdmo-rust 35
@@ -564,6 +580,7 @@ spoolss-rust 90
 spoolsv-rust 112
 sptilib-rust 27
 srvsvc-rust 66
+stdunk-rust 15
 sti-rust 44
 stobject-rust 135
 storahci-rust 51
@@ -612,6 +629,7 @@ ucrt-rust 2205
 ucx01000-rust 1116
 udmihelp-rust 5
 uefildr-cargo 3
+uiautomationcore-rust 780
 umandlg-rust 17
 umpnpmgr-rust 131
 uniata-rust 295
