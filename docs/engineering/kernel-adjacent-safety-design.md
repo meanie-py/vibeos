@@ -111,3 +111,21 @@ the same bounded capture twice. This is the shared flat envelope only.
 `NtAlpcSendWaitReceivePort` remains a stub in the export specifications.
 A future ALPC implementation needs its own attribute, handle and section
 policies. Data-info arrays and the other LPC entry points remain separate.
+
+## Native loader, heap and guest calls
+
+- `LdrGetDllHandleEx` uses a thread-bound guard for a successful blocking
+  loader-lock acquisition. Initialization bypasses acquisition. A process
+  heap owner remembers the original allocation and heap even when a native
+  string descriptor changes. It frees the temporary name before unlocking.
+  The lookup no longer reads a terminator beyond a counted name or wraps the
+  byte count for the terminator. Normal Rust exits run cleanup. Nonlocal SEH
+  transfers still require native handling.
+- The WoW64 `NtWaitForMultipleObjects` thunk validates the entire array extent
+  in 32-bit guest space, captures each unaligned word once, and sign-extends
+  handles while zero-extending addresses. Guest memory must remain readable
+  during capture. Bounds checks cannot establish that condition.
+
+The misuse suite rejects sending either owner to another thread. Kani
+models cleanup order and checks name capacity, guest extent and sign
+extension. Native fault handling and lock internals remain outside it.
