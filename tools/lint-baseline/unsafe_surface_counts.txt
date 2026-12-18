@@ -25,6 +25,7 @@ arp-rust 9
 at-rust 17
 atapi-legacy-rust 47
 atapi-rust 345
+atl-rust 241
 atlclasses-rust 407
 attrib-rust 7
 audio-convert-difftest 15
@@ -78,6 +79,7 @@ cnt-ctype 38
 cnt-difftest 377
 cnt-rust 307
 cnt-rust-lib 2
+combase-rust 630
 comctl32-rust 2155
 comdlg32-rust 379
 comp-rust 3
@@ -344,6 +346,7 @@ msadp32-rust 23
 msafd-rust 76
 mscms-rust 69
 msconfig-rust 23
+mscoree-rust 383
 msctf-rust 2119
 msctfime-rust 1563
 msdmo-rust 35
@@ -612,6 +615,7 @@ ucrt-rust 2205
 ucx01000-rust 1116
 udmihelp-rust 5
 uefildr-cargo 3
+uiautomationcore-rust 780
 umandlg-rust 17
 umpnpmgr-rust 131
 uniata-rust 295
