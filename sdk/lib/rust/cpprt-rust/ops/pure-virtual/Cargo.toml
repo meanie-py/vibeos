@@ -1,0 +1,8 @@
+# `__cxa_pure_virtual` alone, as sdk/lib/cpprt/__cxa_pure_virtual.cpp was: see ../../src/lib.rs.
+[package]
+name = "cpprt-pure-virtual"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+path = "src/lib.rs"

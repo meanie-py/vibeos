@@ -14,10 +14,14 @@ fn main() {
         o => panic!("d2d1-cargo: unsupported arch {o}"),
     };
 
+    // No engine:c:vcstartup, which cmake's link had through libucrtbase's INTERFACE link
+    // (an exe's mainCRTStartup): lld's map of this link (VIBEOS_LINK_MAP=1, 2026-12-18) pulled
+    // no member of it on i386, amd64 or arm64. The DLL entry and the GS cookie come from
+    // crt-dllmain-rust / crt-startup-rust in the body.
     let link_order: &[&str] = match arch.as_str() {
-        "x86" => &["body", "import:dwrite", "import:xmllite", "import:ole32", "engine:wine", "engine:dxguid", "engine:dx10guid", "engine:uuid", "engine:oldnames", "engine:chkstk", "import:d3d10_1", "import:d3dcompiler_47", "import:gdi32", "import:advapi32", "import:advapi32_vista", "import:user32", "import:ucrtbase", "import:kernel32", "import:kernel32_vista", "import:ntdll", "engine:delayimp_rust", "engine:c:vcstartup", "engine:pseh"],
-        "x86_64" => &["body", "import:dwrite", "import:xmllite", "import:ole32", "engine:wine", "engine:dxguid", "engine:dx10guid", "engine:uuid", "engine:oldnames", "engine:chkstk", "import:d3d10_1", "import:d3dcompiler_47", "import:gdi32", "import:advapi32", "import:advapi32_vista", "import:user32", "import:ucrtbase", "import:kernel32", "import:kernel32_vista", "import:ntdll", "engine:delayimp_rust", "engine:c:vcstartup", "engine:pseh"],
-        "aarch64" => &["body", "import:dwrite", "import:xmllite", "import:ole32", "engine:wine", "engine:dxguid", "engine:dx10guid", "engine:uuid", "engine:oldnames", "engine:chkstk", "import:d3d10_1", "import:d3dcompiler_47", "import:gdi32", "import:advapi32", "import:advapi32_vista", "import:user32", "import:ucrtbase", "import:kernel32", "import:kernel32_vista", "import:ntdll", "engine:delayimp_rust", "engine:c:vcstartup", "engine:pseh"],
+        "x86" => &["body", "import:dwrite", "import:xmllite", "import:ole32", "engine:wine", "engine:dxguid", "engine:dx10guid", "engine:uuid", "engine:oldnames", "engine:chkstk", "import:d3d10_1", "import:d3dcompiler_47", "import:gdi32", "import:advapi32", "import:advapi32_vista", "import:user32", "import:ucrtbase", "import:kernel32", "import:kernel32_vista", "import:ntdll", "engine:delayimp_rust", "engine:pseh"],
+        "x86_64" => &["body", "import:dwrite", "import:xmllite", "import:ole32", "engine:wine", "engine:dxguid", "engine:dx10guid", "engine:uuid", "engine:oldnames", "engine:chkstk", "import:d3d10_1", "import:d3dcompiler_47", "import:gdi32", "import:advapi32", "import:advapi32_vista", "import:user32", "import:ucrtbase", "import:kernel32", "import:kernel32_vista", "import:ntdll", "engine:delayimp_rust", "engine:pseh"],
+        "aarch64" => &["body", "import:dwrite", "import:xmllite", "import:ole32", "engine:wine", "engine:dxguid", "engine:dx10guid", "engine:uuid", "engine:oldnames", "engine:chkstk", "import:d3d10_1", "import:d3dcompiler_47", "import:gdi32", "import:advapi32", "import:advapi32_vista", "import:user32", "import:ucrtbase", "import:kernel32", "import:kernel32_vista", "import:ntdll", "engine:delayimp_rust", "engine:pseh"],
         _ => unreachable!(),
     };
 
