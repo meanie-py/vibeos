@@ -1,6 +1,18 @@
 # smp-bringup lane
 
-## RESUME HERE (2026-12-14)
+## RESUME HERE (2026-12-18)
+
+- **MM-teardown corruption: not reproduced on current master (0/12 base, 0/12 with the fix),
+  likely fixed by batch 410.** Landed with this: the `MmGetSegmentRmap` INDELETE fix and the
+  `scan_stubbed_condition` lint. The roadmap entry has the numbers and the re-farm command MM
+  batches use as their regression check.
+- **New, found doing it: the appstorm32 launcher FS/TEB hang**, 7 of 24 boots (roadmap Known
+  bugs, "the launcher wedges in CreateProcess"). Owner unassigned (WoW64/FEX). If it comes back
+  to this lane: log the 32-bit FS base vs TEB32 at WoW64 entry and on context switch.
+- **Still owed:** the SMP soak (amd64/arm64 `--smp 4`) and the amd64-bios `--smp 2`
+  re-judgement (recipe below, PARKED 2026-12-14).
+
+## Earlier RESUME HERE (2026-12-14)
 
 - **TOP, owned from 2026-12-14 (start Friday): amd64 pool corruption in MM process teardown.**
   Assigned by control-plane, because it is corruption and this lane has the tripwire and IRP
