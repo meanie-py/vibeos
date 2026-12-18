@@ -4895,9 +4895,7 @@ def derive(
         # mbedTLS 3.x name a field `cipher` instead of `private_cipher`. Carried ahead of the
         # includes, in source order; a function-like one is code, not configuration.
         early = [
-            line
-            for n, line in defines
-            if n < last and not re.match(r"#\s*define\s+\w+\(", line)
+            line for n, line in defines if n < last and not re.match(r"#\s*define\s+\w+\(", line)
         ]
         return early + carried if carried else carried
 
