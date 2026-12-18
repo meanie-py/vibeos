@@ -3334,7 +3334,7 @@ def _unit_paths(state: dict) -> list[Path]:
 
 def stage_bank_import(stem: str, *, sources: list[Path] | None, dry_run: bool) -> None:
     """Merge this module's banks from sibling worktrees into this one's (see bank_import)."""
-    from .response_cache import RESPONSES_DIR
+    from .response_cache import responses_dir
 
     state = load_state(stem)
     banks = (
@@ -3348,7 +3348,7 @@ def stage_bank_import(stem: str, *, sources: list[Path] | None, dry_run: bool) -
     for bank in banks:
         if not bank.is_dir():
             raise PortError(f"bank-import: {bank} is not a response bank")
-        rep = bank_import.import_banks(units, bank, RESPONSES_DIR, REPO, dry_run=dry_run)
+        rep = bank_import.import_banks(units, bank, responses_dir(), REPO, dry_run=dry_run)
         root = bank.parent.parent.parent
         verb = "would copy" if dry_run else "copied"
         print(
@@ -11116,7 +11116,7 @@ def pin_legacy_hand(stem: str) -> dict[str, list[str]]:
 def _bought_since(state: dict, fname: str, name: str, since: float) -> str | None:
     """A purchase of `name` (or of `F` for a banked twin `F_v`) for the unit `fname`
     translates, made after `since`: the archived `<key>_<name>.rs` path, else None."""
-    from .response_cache import RESPONSES_DIR
+    from .response_cache import responses_dir
 
     if "tus" not in state:
         return None
@@ -11124,7 +11124,7 @@ def _bought_since(state: dict, fname: str, name: str, since: float) -> str | Non
     if unit is None:
         return None
     names = {name, name[:-2]} if name.endswith("_v") else {name}
-    for run in Path(RESPONSES_DIR).glob(f"*-{Path(unit).name}-run-*"):
+    for run in responses_dir().glob(f"*-{Path(unit).name}-run-*"):
         for n in names:
             # A whole-module bank (`*`) covers every function of the unit: ANY newer purchase.
             for body in run.glob("*.rs" if n == "*" else f"*_{n}.rs"):

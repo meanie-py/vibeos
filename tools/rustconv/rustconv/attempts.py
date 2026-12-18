@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from .config import RUSTCONV_RESPONSES_DIR, cost_usd
+from .config import cost_usd, responses_dir
 from .sink import ResponseSink
 
 
@@ -40,7 +40,7 @@ def durable_json(path: Path, value: Any) -> None:
 class Attempt:
     def __init__(self, request: dict, root: Path | None = None, downstream=None):
         self.id = uuid.uuid4().hex
-        self.path = (root or RUSTCONV_RESPONSES_DIR / "attempts") / self.id
+        self.path = (root or responses_dir() / "attempts") / self.id
         self.path.mkdir(parents=True, exist_ok=False)
         self.started = time.monotonic()
         self.downstream = downstream
@@ -111,7 +111,7 @@ class Attempt:
 def record_validation(attempt_id: str | None, *, checker: str, verdict: str, **fields) -> None:
     if not attempt_id:
         return
-    path = RUSTCONV_RESPONSES_DIR / "attempts" / attempt_id
+    path = responses_dir() / "attempts" / attempt_id
     if not path.is_dir():
         raise ValueError(f"Missing immutable attempt {attempt_id}; cannot attach validation")
     durable_json(
