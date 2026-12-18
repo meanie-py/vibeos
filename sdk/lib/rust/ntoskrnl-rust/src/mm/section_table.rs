@@ -58,6 +58,13 @@ struct _CACHE_SECTION_PAGE_TABLE {
 }
 type PCACHE_SECTION_PAGE_TABLE = *mut _CACHE_SECTION_PAGE_TABLE;
 
+/// The owning segment's flags (`*Segment->Flags`). rmap.rs's `MmGetSegmentRmap` needs them to
+/// refuse a segment that is being deleted, and the page-table struct is private to this file.
+pub(crate) unsafe fn MiSectionPageTableSegmentFlags(page_table: PVOID) -> ULONG {
+    let pt = page_table as PCACHE_SECTION_PAGE_TABLE;
+    *(*(*pt).Segment).Flags
+}
+
 // SSE (Section Segment Entry) bit-encoding helpers. See ntoskrnl/include/internal/mm.h.
 #[inline] fn IS_SWAP_FROM_SSE(e: ULONG_PTR) -> bool { (e & 0x1) != 0 }
 #[inline] fn IS_DIRTY_SSE(e: ULONG_PTR) -> bool    { (e & 0x2) != 0 }
