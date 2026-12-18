@@ -42,7 +42,7 @@ impl<'a, T, const OWNED: u32> MdlSlot<'a, T, OWNED> {
 
 #[cfg(any(test, kani))]
 fn check(other_flags: u32, caller_supplied: bool, available: bool) {
-    const PORT: u32 = 2;
+    const TEST_PORT_MDL_FLAG: u32 = 2;
     let mut caller_mdl = 1;
     let mut port_mdl = 2;
     let caller = &raw mut caller_mdl;
@@ -53,15 +53,15 @@ fn check(other_flags: u32, caller_supplied: bool, available: bool) {
         ptr::null_mut()
     };
     let mut slot = initial;
-    let mut flags = other_flags & !PORT;
-    let mut binding = MdlSlot::<_, PORT>::new(&mut flags, &mut slot);
+    let mut flags = other_flags & !TEST_PORT_MDL_FLAG;
+    let mut binding = MdlSlot::<_, TEST_PORT_MDL_FLAG>::new(&mut flags, &mut slot);
     let installed = binding.install(|| {
         assert!(!caller_supplied);
         available.then_some(port)
     });
     assert_eq!(installed, !caller_supplied && available);
     if installed {
-        assert_eq!(*binding.flags, other_flags | PORT);
+        assert_eq!(*binding.flags, other_flags | TEST_PORT_MDL_FLAG);
         assert_eq!(*binding.slot, port.as_ptr());
         assert!(!binding.install(|| panic!()));
     }
@@ -73,7 +73,7 @@ fn check(other_flags: u32, caller_supplied: bool, available: bool) {
     binding.release(|_| panic!());
     assert_eq!(frees, i32::from(installed));
     assert_eq!(slot, initial);
-    assert_eq!(flags, other_flags & !PORT);
+    assert_eq!(flags, other_flags & !TEST_PORT_MDL_FLAG);
 }
 
 #[cfg(test)]
