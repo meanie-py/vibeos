@@ -56,4 +56,5 @@ Nereye:\n\
 [/D | /D:m-d-y] Yeni dosyaları veya onların verilen tarihten sonra değiştirilmişlerini kopyalar.\n\
 \t\tBir tarih verilmemişse yalnızca hedef kaynaktan eskiyse kopyalar.\n\n"
 
+    STRING_NOCOPYTOSELF, "File cannot be copied onto itself.\n"
 }
