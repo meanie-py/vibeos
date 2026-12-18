@@ -525,7 +525,7 @@ unsafe extern "C" fn RuntimeHost_VirtualInvoke(
     method = (mono_object_get_virtual_method.unwrap_unchecked())(obj, method);
     if method.is_null() {
         ERR!(
-            "Object {:p} does not support method {}.{}:{}\n",
+            "Object %p does not support method %s.%s:%s\n",
             obj,
             namespace,
             typename,
@@ -538,7 +538,7 @@ unsafe extern "C" fn RuntimeHost_VirtualInvoke(
     hr = RuntimeHost_DoInvoke(This, domain, methodname, method, obj, args, result);
     if hr < 0 {
         ERR!(
-            "Method {}.{}:{} raised an exception, hr={:x}\n",
+            "Method %s.%s:%s raised an exception, hr=%lx\n",
             namespace,
             typename,
             methodname,

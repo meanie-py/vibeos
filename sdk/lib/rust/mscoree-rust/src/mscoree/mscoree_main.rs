@@ -404,7 +404,7 @@ pub unsafe extern "system" fn DllMain(hinstDLL: HINSTANCE, fdwReason: DWORD, lpv
 
 #[no_mangle]
 pub unsafe extern "system" fn _CorExeMain2(ptrMemory: PBYTE, cntMemory: DWORD, imageName: LPWSTR, loaderName: LPWSTR, cmdLine: LPWSTR) -> i32 {
-    TRACE!("({:p}, {}, {}, {}, {})\n", ptrMemory, cntMemory, debugstr_w(imageName as *const WCHAR), debugstr_w(loaderName as *const WCHAR), debugstr_w(cmdLine as *const WCHAR));
+    TRACE!("(%p, %lu, %s, %s, %s)\n", ptrMemory, cntMemory, debugstr_w(imageName as *const WCHAR), debugstr_w(loaderName as *const WCHAR), debugstr_w(cmdLine as *const WCHAR));
     FIXME!("Directly running .NET applications not supported.\n");
     return -1;
 }

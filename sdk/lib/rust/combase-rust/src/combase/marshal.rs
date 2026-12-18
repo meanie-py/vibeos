@@ -966,7 +966,7 @@ pub unsafe extern "system" fn CoUnmarshalInterface(
         if ((IsEqualIID!(riid, &raw const IID_NULL)) == 0) && ((IsEqualIID!(riid, &raw const iid)) == 0) {
             hr = IUnknown_QueryInterface(object, riid, ppv);
             if hr != S_OK {
-                ERR!("Couldn't query for interface {}, hr %#lx\n", debugstr_guid(riid), hr);
+                ERR!("Couldn't query for interface %s, hr %#lx\n", debugstr_guid(riid), hr);
             }
             IUnknown_Release(object);
         } else {
@@ -1206,7 +1206,7 @@ unsafe extern "system" fn ClientIdentity_QueryMultipleInterfaces(iface: *mut IMu
                 if hrobj == S_OK {
                     successful_mqis = successful_mqis.wrapping_add(1);
                 } else {
-                    ERR!("Failed to get pointer to interface {}\n", debugstr_guid((*pMQIs.offset(index as isize)).pIID));
+                    ERR!("Failed to get pointer to interface %s\n", debugstr_guid((*pMQIs.offset(index as isize)).pIID));
                 }
                 (*pMQIs.offset(index as isize)).hr = hrobj;
                 i = i.wrapping_add(1);

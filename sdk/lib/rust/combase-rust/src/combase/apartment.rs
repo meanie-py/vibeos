@@ -864,7 +864,7 @@ unsafe extern "C" fn apartment_getclassobject(apt: *mut apartment, dllpath: LPCW
         hr = (p_ole32_DllGetClassObject.unwrap_unchecked())(rclsid, riid, ppv);
 
         if hr != S_OK {
-            ERR!("DllGetClassObject returned error %#lx for dll {}\n", hr, debugstr_w(dllpath));
+            ERR!("DllGetClassObject returned error %#lx for dll %s\n", hr, debugstr_w(dllpath));
         }
 
         return hr;
@@ -909,7 +909,7 @@ unsafe extern "C" fn apartment_getclassobject(apt: *mut apartment, dllpath: LPCW
         hr = (*(*apartment_loaded_dll).dll).DllGetClassObject.unwrap_unchecked()(rclsid, riid, ppv);
 
         if hr != S_OK {
-            ERR!("DllGetClassObject returned error %#lx for dll {}\n", hr, debugstr_w(dllpath));
+            ERR!("DllGetClassObject returned error %#lx for dll %s\n", hr, debugstr_w(dllpath));
         }
     }
 

@@ -1182,7 +1182,7 @@ pub unsafe extern "C" fn navigate_uia_node(node: *mut uia_node, nav_dir: ::core:
             }
         }
         _ => {
-            WARN!("Invalid NavigateDirection {}\n", nav_dir);
+            WARN!("Invalid NavigateDirection %d\n", nav_dir);
             return E_INVALIDARG;
         }
     }

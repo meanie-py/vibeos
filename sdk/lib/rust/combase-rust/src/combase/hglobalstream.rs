@@ -181,7 +181,7 @@ unsafe extern "system" fn stream_Write(iface: *mut IStream, pv: *const core::ffi
 
         buffer = GlobalLock((*(*stream).handle).hglobal) as *mut i8;
         if buffer.is_null() {
-            WARN!("write to invalid hglobal {:p}\n", (*(*stream).handle).hglobal);
+            WARN!("write to invalid hglobal %p\n", (*(*stream).handle).hglobal);
             return S_OK;
         }
 
