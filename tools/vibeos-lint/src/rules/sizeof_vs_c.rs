@@ -117,6 +117,40 @@ fn declared_deref(name: &str, texts: &[&str]) -> Option<(CType, usize)> {
     declared_with(name, texts, r"[;=,)\[]|$").map(|(t, s, a)| (CType::Named(t), s + usize::from(a)))
 }
 
+/// Whether any declaration of `name` appears in `texts`, agreeing or not.
+fn declared_anywhere(name: &str, texts: &[&str]) -> bool {
+    let pat = format!(
+        r"(?:^|[;{{}}(,]|\bconst|\bstruct|\bunion|\benum|\bstatic)\s*(?:const\s+)?(?:struct\s+|union\s+)?([A-Za-z_]\w*)\s*(?:\*\s*(?:const\s*)?)*\b{}\s*(?:[;=,)\[]|$)",
+        regex::escape(name)
+    );
+    let re = Regex::new(&pat).unwrap();
+    texts.iter().any(|t| {
+        re.captures_iter(t)
+            .any(|c| !matches!(&c[1], "return" | "sizeof" | "else" | "case" | "goto"))
+    })
+}
+
+/// `file` with every brace's contents blanked (braces and offsets kept): file scope only, so a
+/// global's declaration is seen and no function's local or struct's field is.
+fn file_scope(file: &str) -> String {
+    let mut depth = 0usize;
+    file.chars()
+        .map(|ch| match ch {
+            '{' => {
+                depth += 1;
+                if depth == 1 { ch } else { ' ' }
+            }
+            '}' => {
+                depth = depth.saturating_sub(1);
+                if depth == 0 { ch } else { ' ' }
+            }
+            '\n' => ch,
+            _ if depth > 0 => ' ',
+            _ => ch,
+        })
+        .collect()
+}
+
 /// A struct field's declaration: a statement ending in `;` (or an array), never a parameter.
 fn declared_field(name: &str, file: &str) -> Option<(CType, usize)> {
     declared_with(name, &[file], r";|\[").map(|(t, s, a)| (CType::Named(t), s + usize::from(a)))
@@ -322,7 +356,14 @@ fn deref_type(
         .map(|p| p.trim_end_matches('-').trim())
         .filter(|p| !p.is_empty())
         .collect();
-    let (mut ty, mut stars) = declared_deref(parts[0], &[c_params, c_body])?;
+    // The function's own declarations first. Only a name the function never declares falls
+    // back to the file's globals (`static struct schan_handle *schan_handle_table;`): a
+    // conflict inside the function stays unknown, and other functions' locals cannot answer.
+    let (mut ty, mut stars) = if declared_anywhere(parts[0], &[c_params, c_body]) {
+        declared_deref(parts[0], &[c_params, c_body])?
+    } else {
+        declared_deref(parts[0], &[&file_scope(file)])?
+    };
     for field in &parts[1..] {
         let found = match &ty {
             CType::Anon(body) => field_in(field, body),
@@ -830,6 +871,25 @@ mod tests {
         let c = "static void f(WCHAR *buf, DWORD n)\n{\n    memset(buf, 0, n * sizeof(*buf));\n}\n";
         let r = "fn f(buf: *mut WCHAR, n: DWORD) {\n    memset(buf as _, 0, n as usize * size_of::<u16>());\n}\n";
         assert!(scan(r, p, &index(c), nowhere()).is_empty());
+    }
+
+    #[test]
+    fn a_global_table_sized_by_deref_is_not_read_as_a_swap() {
+        // schannel's SECUR32_initSchannelSP: `64 * sizeof(*schan_handle_table)` of a
+        // file-scope global, then `sizeof(info)/sizeof(info[0])`. The Rust sizes
+        // `schan_handle` and spells the second as size_of_val. Unresolved, the global's deref
+        // dropped out and `schan_handle` vs `SecPkgInfoW` read as a one-for-one swap.
+        let rs = Path::new("sdk/lib/rust/crypt32-rust/src/crypt32/chain.rs");
+        let c = "struct schan_handle { void *object; int type; };\nstatic struct schan_handle *schan_handle_table;\nvoid SECUR32_initSchannelSP(void)\n{\n    const SecPkgInfoW info[] = { { 1 } };\n    schan_handle_table = HeapAlloc(GetProcessHeap(), 0, 64 * sizeof(*schan_handle_table));\n    SECUR32_addPackages(provider, sizeof(info) / sizeof(info[0]), NULL, info);\n}\n";
+        let rust = "pub unsafe extern \"C\" fn SECUR32_initSchannelSP() {\n    let info: [SecPkgInfoW; 2] = [zeroed(), zeroed()];\n    schan_handle_table = HeapAlloc(GetProcessHeap(), 0, (64 as SIZE_T).wrapping_mul(core::mem::size_of::<schan_handle>() as SIZE_T)) as *mut schan_handle;\n    SECUR32_addPackages(provider, (core::mem::size_of_val(&info) / core::mem::size_of_val(&info[0])) as _, null_mut(), info.as_ptr() as *mut SecPkgInfoW);\n}\n";
+        let got = scan(rust, rs, &index(c), nowhere());
+        assert!(got.is_empty(), "{got:?}");
+        // The global's deref now resolves, so sizing it as the wrong struct is caught.
+        let c1 = "struct schan_handle { void *object; int type; };\nstatic struct schan_handle *schan_handle_table;\nvoid grow(void)\n{\n    schan_handle_table = HeapAlloc(GetProcessHeap(), 0, 64 * sizeof(*schan_handle_table));\n}\n";
+        let good = "unsafe fn grow() {\n    schan_handle_table = HeapAlloc(GetProcessHeap(), 0, 64 * size_of::<schan_handle>()) as *mut schan_handle;\n}\n";
+        assert!(scan(good, rs, &index(c1), nowhere()).is_empty());
+        let wrong = good.replace("size_of::<schan_handle>", "size_of::<SecPkgInfoA>");
+        assert_eq!(scan(&wrong, rs, &index(c1), nowhere()).len(), 1);
     }
 
     #[test]
