@@ -1452,6 +1452,10 @@ dll/win32/advpack/CMakeLists.txt	1	# advpack.c # replaced by Rust (sdk/lib/rust/
 dll/win32/advpack/CMakeLists.txt	1	# files.c # replaced by Rust (sdk/lib/rust/advpack-rust/src/advpack/files.rs)
 dll/win32/advpack/CMakeLists.txt	1	# install.c # replaced by Rust (sdk/lib/rust/advpack-rust/src/advpack/install.rs)
 dll/win32/advpack/CMakeLists.txt	1	# reg.c # replaced by Rust (sdk/lib/rust/advpack-rust/src/advpack/reg.rs)
+dll/win32/atl/CMakeLists.txt	1	# atl.c # replaced by Rust (sdk/lib/rust/atl-rust/src/atl/atl.rs)
+dll/win32/atl/CMakeLists.txt	1	# atl30.c # replaced by Rust (sdk/lib/rust/atl-rust/src/atl/atl30.rs)
+dll/win32/atl/CMakeLists.txt	1	# atl_ax.c # replaced by Rust (sdk/lib/rust/atl-rust/src/atl/atl_ax.rs)
+dll/win32/atl/CMakeLists.txt	1	# registrar.c # replaced by Rust (sdk/lib/rust/atl-rust/src/atl/registrar.rs)
 dll/win32/authz/CMakeLists.txt	1	# add_pch dropped with precomp.h: the only C left is the generated authz_stubs.c, which does
 dll/win32/authz/CMakeLists.txt	1	# authz.c
 dll/win32/authz/CMakeLists.txt	1	# authz.c clictx.c resman.c → authz-rust
@@ -1954,6 +1958,15 @@ dll/win32/mscms/CMakeLists.txt	1	# mscms_main.c # replaced by Rust (sdk/lib/rust
 dll/win32/mscms/CMakeLists.txt	1	# profile.c # replaced by Rust (sdk/lib/rust/mscms-rust/src/mscms/profile.rs)
 dll/win32/mscms/CMakeLists.txt	1	# stub.c # replaced by Rust (sdk/lib/rust/mscms-rust/src/mscms/stub.rs)
 dll/win32/mscms/CMakeLists.txt	1	# transform.c # replaced by Rust (sdk/lib/rust/mscms-rust/src/mscms/transform.rs)
+dll/win32/mscoree/CMakeLists.txt	1	# assembly.c # replaced by Rust (sdk/lib/rust/mscoree-rust/src/mscoree/assembly.rs)
+dll/win32/mscoree/CMakeLists.txt	1	# config.c # replaced by Rust (sdk/lib/rust/mscoree-rust/src/mscoree/config.rs)
+dll/win32/mscoree/CMakeLists.txt	1	# cordebug.c # replaced by Rust (sdk/lib/rust/mscoree-rust/src/mscoree/cordebug.rs)
+dll/win32/mscoree/CMakeLists.txt	1	# corruntimehost.c # replaced by Rust (sdk/lib/rust/mscoree-rust/src/mscoree/corruntimehost.rs)
+dll/win32/mscoree/CMakeLists.txt	1	# guid.c # replaced by Rust (sdk/lib/rust/mscoree-rust/src/mscoree/guid.rs)
+dll/win32/mscoree/CMakeLists.txt	1	# metadata.c # replaced by Rust (sdk/lib/rust/mscoree-rust/src/mscoree/metadata.rs)
+dll/win32/mscoree/CMakeLists.txt	1	# metahost.c # replaced by Rust (sdk/lib/rust/mscoree-rust/src/mscoree/metahost.rs)
+dll/win32/mscoree/CMakeLists.txt	1	# mscoree_main.c # replaced by Rust (sdk/lib/rust/mscoree-rust/src/mscoree/mscoree_main.rs)
+dll/win32/mscoree/CMakeLists.txt	1	# reactos.c # replaced by Rust (sdk/lib/rust/mscoree-rust/src/mscoree/reactos.rs)
 dll/win32/msg711.acm/CMakeLists.txt	1	# msg711.c # replaced by Rust (sdk/lib/rust/msg711-rust/src/msg711/msg711.rs)
 dll/win32/msgina/CMakeLists.txt	1	# (never-delete rule). dimmedwindow.cpp is now Rust too (dimmedwindow.rs); the
 dll/win32/msgina/CMakeLists.txt	1	# dimmedwindow.cpp — replaced by Rust (sdk/lib/rust/msgina-rust/src/dimmedwindow.rs)

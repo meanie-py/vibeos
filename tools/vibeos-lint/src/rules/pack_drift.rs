@@ -58,6 +58,20 @@ fn packed(text: &str) -> Vec<(String, BTreeSet<String>)> {
             }
         }
     }
+    // A name the same file ALSO defines outside every pack region is an arch-conditional
+    // twin: mscoree's corruntimehost.c packs `vtable_fixup_thunk` for i386/x86_64 and has a
+    // natural-layout `#else` arm, whose faithful `#[repr(C)]` Rust arm was reported as drift.
+    // The rule matches by name only, so it cannot tell the arms apart; leave both unjudged.
+    let outside = REGION.replace_all(&text, "");
+    let unpacked: BTreeSet<String> = TYPEDEF
+        .captures_iter(&outside)
+        .flat_map(|c| [c.get(1), c.get(2)].into_iter().flatten().map(|m| m.as_str().to_owned()))
+        .chain(TAGGED.captures_iter(&outside).map(|c| c[1].to_owned()))
+        .collect();
+    for (_, names) in &mut out {
+        names.retain(|n| !unpacked.contains(n));
+    }
+    out.retain(|(_, names)| !names.is_empty());
     out
 }
 /// Every field is a byte (or an array of bytes), so the struct's alignment is already 1 and
@@ -217,6 +231,14 @@ mod tests {
                 assert_eq!(rows[0],"base/system/dp/partlist.c: pack-drift _PARTITION_SECTOR is pshpack1 in the C, #[repr(C)] in the Rust");
             }
         }
+    }
+    #[test]
+    fn an_arch_conditional_unpacked_twin_is_not_judged() {
+        let c = "#if defined(__i386__)\n#include <pshpack1.h>\nstruct T { BYTE a; DWORD b; };\n\
+                 #include <poppack.h>\n#else\nstruct T { void *p; };\n#endif\n\
+                 #include <pshpack1.h>\nstruct U { BYTE a; DWORD b; };\n#include <poppack.h>";
+        let names: Vec<_> = packed(c).into_iter().flat_map(|(_, n)| n).collect();
+        assert_eq!(names, ["U"]);
     }
     #[test]
     fn comments_and_tag_only_structs() {
