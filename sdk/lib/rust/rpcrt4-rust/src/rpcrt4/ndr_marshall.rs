@@ -1606,19 +1606,11 @@ unsafe extern "C" fn safe_copy_from_buffer(pStubMsg: *mut MIDL_STUB_MESSAGE, p: 
     (*pStubMsg).Buffer = (*pStubMsg).Buffer.offset(size as isize);
 }
 
-unsafe extern "C" fn safe_copy_to_buffer(pStubMsg: *mut MIDL_STUB_MESSAGE, p: *const core::ffi::c_void, size: ULONG) {
-    if (*pStubMsg).Buffer.wrapping_add(size as usize) < (*pStubMsg).Buffer
-        || (*pStubMsg).Buffer.wrapping_add(size as usize)
-            > ((*(*pStubMsg).RpcMsg).Buffer as *mut u8).add((*pStubMsg).BufferLength as usize)
-    {
-        ERR!(
-            "buffer overflow - Buffer = %p, BufferEnd = %p, size = %lu\n",
-            (*pStubMsg).Buffer,
-            ((*(*pStubMsg).RpcMsg).Buffer as *mut u8).add((*pStubMsg).BufferLength as usize),
-            size
-        );
-        RpcRaiseException(RPC_X_BAD_STUB_DATA as RPC_STATUS);
-    }
+// Marshalling does NOT validate the buffer: Windows doesn't. Wine 2df4819d dropped the check
+// with a conformance test that marshals into RpcMsg->Buffer = 0xdeadbeef, BufferLength = 1 and
+// expects success. The check raised RPC_X_BAD_STUB_DATA where Windows succeeds. The sizing pass
+// is what bounds this buffer; unmarshalling keeps its checks.
+unsafe extern "C" fn copy_to_buffer(pStubMsg: *mut MIDL_STUB_MESSAGE, p: *const core::ffi::c_void, size: ULONG) {
     memcpy((*pStubMsg).Buffer as *mut core::ffi::c_void, p, size as usize);
     (*pStubMsg).Buffer = (*pStubMsg).Buffer.add(size as usize);
 }
@@ -2622,7 +2614,7 @@ pub unsafe extern "system" fn NdrPointerMarshall(
     if (*pFormat) as u32 != FC_RP {
         align_pointer_clear(core::ptr::addr_of_mut!((*pStubMsg).Buffer), 4);
         Buffer = (*pStubMsg).Buffer;
-        safe_buffer_increment(pStubMsg, 4);
+        (*pStubMsg).Buffer = (*pStubMsg).Buffer.add(4); // unchecked, as on Windows (Wine 2df4819d)
     } else {
         Buffer = (*pStubMsg).Buffer;
     }
@@ -2796,7 +2788,7 @@ pub unsafe extern "system" fn NdrSimpleStructMarshall(
     );
 
     (*pStubMsg).BufferMark = (*pStubMsg).Buffer;
-    safe_copy_to_buffer(pStubMsg as *mut MIDL_STUB_MESSAGE, pMemory as *const core::ffi::c_void, size as ULONG);
+    copy_to_buffer(pStubMsg as *mut MIDL_STUB_MESSAGE, pMemory as *const core::ffi::c_void, size as ULONG);
 
     if *pFormat.offset(0 as isize) as i32 != FC_STRUCT as i32 {
         EmbeddedPointerMarshall(pStubMsg, pMemory, pFormat.offset(4 as isize));
@@ -3142,7 +3134,7 @@ unsafe extern "C" fn array_write_variance_and_marshall(
             if fHasPointers != 0 {
                 (*pStubMsg).BufferMark = (*pStubMsg).Buffer;
             }
-            safe_copy_to_buffer(
+            copy_to_buffer(
                 pStubMsg as *mut MIDL_STUB_MESSAGE,
                 pMemory as *const ::core::ffi::c_void,
                 size as ULONG,
@@ -3169,7 +3161,7 @@ unsafe extern "C" fn array_write_variance_and_marshall(
             if fHasPointers != 0 {
                 (*pStubMsg).BufferMark = (*pStubMsg).Buffer;
             }
-            safe_copy_to_buffer(
+            copy_to_buffer(
                 pStubMsg as *mut MIDL_STUB_MESSAGE,
                 pMemory.offset((*pStubMsg).Offset as isize) as *const ::core::ffi::c_void,
                 size as ULONG,
@@ -3189,7 +3181,7 @@ unsafe extern "C" fn array_write_variance_and_marshall(
             WriteVariance(pStubMsg as *mut MIDL_STUB_MESSAGE);
 
             size = safe_multiply(esize as ULONG, (*pStubMsg).ActualCount as ULONG) as DWORD;
-            safe_copy_to_buffer(
+            copy_to_buffer(
                 pStubMsg as *mut MIDL_STUB_MESSAGE,
                 pMemory as *const ::core::ffi::c_void,
                 size as ULONG,
@@ -3886,7 +3878,7 @@ pub unsafe extern "system" fn NdrNonConformantStringMarshall(
     WriteVariance(pStubMsg as *mut MIDL_STUB_MESSAGE);
 
     size = safe_multiply(esize, (*pStubMsg).ActualCount);
-    safe_copy_to_buffer(
+    copy_to_buffer(
         pStubMsg as *mut MIDL_STUB_MESSAGE,
         pMemory as *const ::core::ffi::c_void,
         size,
@@ -4105,13 +4097,13 @@ unsafe extern "C" fn ComplexMarshall(
             match (*pFormat as ::core::ffi::c_int) as u32 {
                 FC_BYTE | FC_CHAR | FC_SMALL | FC_USMALL => {
                     TRACE!("byte=%d <= %p\n", *(pMemory as *mut WORD) as core::ffi::c_uint, pMemory);
-                    safe_copy_to_buffer(pStubMsg, pMemory as *const ::core::ffi::c_void, 1);
+                    copy_to_buffer(pStubMsg, pMemory as *const ::core::ffi::c_void, 1);
                     pMemory = pMemory.offset(1 as isize);
                     break 'sw;
                 }
                 FC_WCHAR | FC_SHORT | FC_USHORT => {
                     TRACE!("short=%d <= %p\n", *(pMemory as *mut WORD) as core::ffi::c_uint, pMemory);
-                    safe_copy_to_buffer(pStubMsg, pMemory as *const ::core::ffi::c_void, 2);
+                    copy_to_buffer(pStubMsg, pMemory as *const ::core::ffi::c_void, 2);
                     pMemory = pMemory.offset(2 as isize);
                     break 'sw;
                 }
@@ -4120,7 +4112,7 @@ unsafe extern "C" fn ComplexMarshall(
                     if 32767 < *(pMemory as *mut DWORD) {
                         RpcRaiseException((RPC_X_ENUM_VALUE_OUT_OF_RANGE) as RPC_STATUS);
                     }
-                    safe_copy_to_buffer(
+                    copy_to_buffer(
                         pStubMsg,
                         core::ptr::addr_of_mut!(val) as *const ::core::ffi::c_void,
                         2,
@@ -4130,14 +4122,14 @@ unsafe extern "C" fn ComplexMarshall(
                 }
                 FC_LONG | FC_ULONG | FC_ENUM32 => {
                     TRACE!("long=%ld <= %p\n", *(pMemory as *mut DWORD), pMemory);
-                    safe_copy_to_buffer(pStubMsg, pMemory as *const ::core::ffi::c_void, 4);
+                    copy_to_buffer(pStubMsg, pMemory as *const ::core::ffi::c_void, 4);
                     pMemory = pMemory.offset(4 as isize);
                     break 'sw;
                 }
                 FC_INT3264 | FC_UINT3264 => {
                     let mut val_0: UINT = *(pMemory as *mut UINT_PTR) as UINT;
                     TRACE!("int3264=%Id <= %p\n", *(pMemory as *mut UINT_PTR), pMemory);
-                    safe_copy_to_buffer(
+                    copy_to_buffer(
                         pStubMsg,
                         core::ptr::addr_of_mut!(val_0) as *const ::core::ffi::c_void,
                         core::mem::size_of::<UINT>() as ULONG,
@@ -4147,7 +4139,7 @@ unsafe extern "C" fn ComplexMarshall(
                 }
                 FC_FLOAT => {
                     TRACE!("float=%f <= %p\n", *(pMemory as *mut f32) as f64, pMemory);
-                    safe_copy_to_buffer(
+                    copy_to_buffer(
                         pStubMsg,
                         pMemory as *const ::core::ffi::c_void,
                         core::mem::size_of::<f32>() as ULONG,
@@ -4161,13 +4153,13 @@ unsafe extern "C" fn ComplexMarshall(
                         wine_dbgstr_longlong(*(pMemory as *mut ULONGLONG)),
                         pMemory
                     );
-                    safe_copy_to_buffer(pStubMsg, pMemory as *const ::core::ffi::c_void, 8);
+                    copy_to_buffer(pStubMsg, pMemory as *const ::core::ffi::c_void, 8);
                     pMemory = pMemory.offset(8 as isize);
                     break 'sw;
                 }
                 FC_DOUBLE => {
                     TRACE!("double=%f <= %p\n", *(pMemory as *mut f64), pMemory);
-                    safe_copy_to_buffer(
+                    copy_to_buffer(
                         pStubMsg,
                         pMemory as *const ::core::ffi::c_void,
                         core::mem::size_of::<f64>() as ULONG,
@@ -6121,7 +6113,7 @@ pub unsafe extern "system" fn NdrConformantStructMarshall(
     }
     /* copy constant sized part of struct */
     (*pStubMsg).BufferMark = (*pStubMsg).Buffer;
-    safe_copy_to_buffer(
+    copy_to_buffer(
         pStubMsg,
         pMemory as *const core::ffi::c_void,
         ((*pCStructFormat).memory_size as ULONG).wrapping_add(bufsize),
@@ -6369,7 +6361,7 @@ pub unsafe extern "system" fn NdrConformantVaryingStructMarshall(
 
     /* write constant sized part */
     (*pStubMsg).BufferMark = (*pStubMsg).Buffer;
-    safe_copy_to_buffer(
+    copy_to_buffer(
         pStubMsg,
         pMemory as *const core::ffi::c_void,
         (*pCVStructFormat).memory_size as ULONG,
@@ -6633,7 +6625,7 @@ pub unsafe extern "system" fn NdrFixedArrayMarshall(
     }
 
     (*pStubMsg).BufferMark = (*pStubMsg).Buffer;
-    safe_copy_to_buffer(pStubMsg, pMemory as *const ::core::ffi::c_void, total_size);
+    copy_to_buffer(pStubMsg, pMemory as *const ::core::ffi::c_void, total_size);
 
     pFormat = EmbeddedPointerMarshall(pStubMsg, pMemory, pFormat) as PFORMAT_STRING;
 
@@ -6863,7 +6855,7 @@ pub unsafe extern "system" fn NdrVaryingArrayMarshall(
 
     bufsize = safe_multiply(esize as ULONG, (*pStubMsg).ActualCount);
     (*pStubMsg).BufferMark = (*pStubMsg).Buffer;
-    safe_copy_to_buffer(
+    copy_to_buffer(
         pStubMsg,
         pMemory.offset((*pStubMsg).Offset as isize) as *const ::core::ffi::c_void,
         bufsize,
@@ -8012,31 +8004,9 @@ pub unsafe extern "system" fn NdrRangeUnmarshall(
     TRACE!("base_type = 0x%02x, low_value = %ld, high_value = %ld\n", base_type as i32, (*pRange).low_value, (*pRange).high_value);
 
     match (base_type) as u32 {
+        // FC_CHAR / FC_SMALL are SIGNED: the C had CHAR and UCHAR swapped between these two
+        // arms, so a range like -10..10 rejected every negative value (Wine 8023acff).
         FC_CHAR | FC_SMALL => {
-            align_pointer(core::ptr::addr_of_mut!((*pStubMsg).Buffer), core::mem::size_of::<UCHAR>() as u32);
-            if fMustAlloc == 0 && (*ppMemory).is_null() {
-                fMustAlloc = 1;
-            }
-            if fMustAlloc != 0 {
-                *ppMemory = NdrAllocate(pStubMsg, core::mem::size_of::<UCHAR>() as SIZE_T) as *mut u8;
-            }
-            if (*pStubMsg).Buffer.offset(core::mem::size_of::<UCHAR>() as usize as isize) > (*pStubMsg).BufferEnd {
-                ERR!("buffer overflow - Buffer = %p, BufferEnd = %p\n", (*pStubMsg).Buffer, ((*(*pStubMsg).RpcMsg).Buffer as *mut u8).offset((*pStubMsg).BufferLength as isize));
-                RpcRaiseException((RPC_X_BAD_STUB_DATA) as RPC_STATUS);
-            }
-            if (*((*pStubMsg).Buffer as *mut UCHAR) as UCHAR) < ((*pRange).low_value as UCHAR)
-                || (*((*pStubMsg).Buffer as *mut UCHAR) as UCHAR) > ((*pRange).high_value as UCHAR)
-            {
-                ERR!("value exceeded bounds: %d, low: %d, high: %d\n", *((*pStubMsg).Buffer as *mut UCHAR) as i32, (*pRange).low_value as UCHAR as i32, (*pRange).high_value as UCHAR as i32);
-                RpcRaiseException((RPC_S_INVALID_BOUND) as RPC_STATUS);
-                return core::ptr::null_mut();
-            }
-            TRACE!("*ppMemory: %p\n", *ppMemory);
-            **(ppMemory as *mut *mut UCHAR) = *((*pStubMsg).Buffer as *mut UCHAR) as UCHAR;
-            (*pStubMsg).Buffer = (*pStubMsg).Buffer.offset(core::mem::size_of::<UCHAR>() as usize as isize);
-            TRACE!("value: 0x%02x\n", **ppMemory as i32);
-        }
-        FC_BYTE | FC_USMALL => {
             align_pointer(core::ptr::addr_of_mut!((*pStubMsg).Buffer), core::mem::size_of::<CHAR>() as u32);
             if fMustAlloc == 0 && (*ppMemory).is_null() {
                 fMustAlloc = 1;
@@ -8051,13 +8021,37 @@ pub unsafe extern "system" fn NdrRangeUnmarshall(
             if (*((*pStubMsg).Buffer as *mut CHAR) as CHAR) < ((*pRange).low_value as CHAR)
                 || (*((*pStubMsg).Buffer as *mut CHAR) as CHAR) > ((*pRange).high_value as CHAR)
             {
-                ERR!("value exceeded bounds: %u, low: %u, high: %u\n", *((*pStubMsg).Buffer as *mut CHAR) as i32, (*pRange).low_value as CHAR as i32, (*pRange).high_value as CHAR as i32);
+                ERR!("value exceeded bounds: %d, low: %d, high: %d\n", *((*pStubMsg).Buffer as *mut CHAR) as i32, (*pRange).low_value as CHAR as i32, (*pRange).high_value as CHAR as i32);
                 RpcRaiseException((RPC_S_INVALID_BOUND) as RPC_STATUS);
                 return core::ptr::null_mut();
             }
             TRACE!("*ppMemory: %p\n", *ppMemory);
             **(ppMemory as *mut *mut CHAR) = *((*pStubMsg).Buffer as *mut CHAR) as CHAR;
             (*pStubMsg).Buffer = (*pStubMsg).Buffer.offset(core::mem::size_of::<CHAR>() as usize as isize);
+            TRACE!("value: 0x%02x\n", **ppMemory as i32);
+        }
+        FC_BYTE | FC_USMALL => {
+            align_pointer(core::ptr::addr_of_mut!((*pStubMsg).Buffer), core::mem::size_of::<UCHAR>() as u32);
+            if fMustAlloc == 0 && (*ppMemory).is_null() {
+                fMustAlloc = 1;
+            }
+            if fMustAlloc != 0 {
+                *ppMemory = NdrAllocate(pStubMsg, core::mem::size_of::<UCHAR>() as SIZE_T) as *mut u8;
+            }
+            if (*pStubMsg).Buffer.offset(core::mem::size_of::<UCHAR>() as usize as isize) > (*pStubMsg).BufferEnd {
+                ERR!("buffer overflow - Buffer = %p, BufferEnd = %p\n", (*pStubMsg).Buffer, ((*(*pStubMsg).RpcMsg).Buffer as *mut u8).offset((*pStubMsg).BufferLength as isize));
+                RpcRaiseException((RPC_X_BAD_STUB_DATA) as RPC_STATUS);
+            }
+            if (*((*pStubMsg).Buffer as *mut UCHAR) as UCHAR) < ((*pRange).low_value as UCHAR)
+                || (*((*pStubMsg).Buffer as *mut UCHAR) as UCHAR) > ((*pRange).high_value as UCHAR)
+            {
+                ERR!("value exceeded bounds: %u, low: %u, high: %u\n", *((*pStubMsg).Buffer as *mut UCHAR) as i32, (*pRange).low_value as UCHAR as i32, (*pRange).high_value as UCHAR as i32);
+                RpcRaiseException((RPC_S_INVALID_BOUND) as RPC_STATUS);
+                return core::ptr::null_mut();
+            }
+            TRACE!("*ppMemory: %p\n", *ppMemory);
+            **(ppMemory as *mut *mut UCHAR) = *((*pStubMsg).Buffer as *mut UCHAR) as UCHAR;
+            (*pStubMsg).Buffer = (*pStubMsg).Buffer.offset(core::mem::size_of::<UCHAR>() as usize as isize);
             TRACE!("value: 0x%02x\n", **ppMemory as i32);
         }
         FC_WCHAR | FC_USHORT => {
@@ -8235,27 +8229,27 @@ unsafe extern "system" fn NdrBaseTypeMarshall(
 ) -> *mut u8 {
     match (*pFormat as ::core::ffi::c_int) as u32 {
         FC_BYTE | FC_CHAR | FC_SMALL | FC_USMALL => {
-            safe_copy_to_buffer(pStubMsg, pMemory as *const ::core::ffi::c_void, core::mem::size_of::<UCHAR>() as ULONG);
+            copy_to_buffer(pStubMsg, pMemory as *const ::core::ffi::c_void, core::mem::size_of::<UCHAR>() as ULONG);
         }
         FC_WCHAR | FC_SHORT | FC_USHORT => {
             align_pointer_clear(core::ptr::addr_of_mut!((*pStubMsg).Buffer), core::mem::size_of::<USHORT>() as ULONG);
-            safe_copy_to_buffer(pStubMsg, pMemory as *const ::core::ffi::c_void, core::mem::size_of::<USHORT>() as ULONG);
+            copy_to_buffer(pStubMsg, pMemory as *const ::core::ffi::c_void, core::mem::size_of::<USHORT>() as ULONG);
         }
         FC_LONG | FC_ULONG | FC_ERROR_STATUS_T | FC_ENUM32 => {
             align_pointer_clear(core::ptr::addr_of_mut!((*pStubMsg).Buffer), core::mem::size_of::<ULONG>() as ULONG);
-            safe_copy_to_buffer(pStubMsg, pMemory as *const ::core::ffi::c_void, core::mem::size_of::<ULONG>() as ULONG);
+            copy_to_buffer(pStubMsg, pMemory as *const ::core::ffi::c_void, core::mem::size_of::<ULONG>() as ULONG);
         }
         FC_FLOAT => {
             align_pointer_clear(core::ptr::addr_of_mut!((*pStubMsg).Buffer), core::mem::size_of::<f32>() as ULONG);
-            safe_copy_to_buffer(pStubMsg, pMemory as *const ::core::ffi::c_void, core::mem::size_of::<f32>() as ULONG);
+            copy_to_buffer(pStubMsg, pMemory as *const ::core::ffi::c_void, core::mem::size_of::<f32>() as ULONG);
         }
         FC_DOUBLE => {
             align_pointer_clear(core::ptr::addr_of_mut!((*pStubMsg).Buffer), core::mem::size_of::<f64>() as ULONG);
-            safe_copy_to_buffer(pStubMsg, pMemory as *const ::core::ffi::c_void, core::mem::size_of::<f64>() as ULONG);
+            copy_to_buffer(pStubMsg, pMemory as *const ::core::ffi::c_void, core::mem::size_of::<f64>() as ULONG);
         }
         FC_HYPER => {
             align_pointer_clear(core::ptr::addr_of_mut!((*pStubMsg).Buffer), core::mem::size_of::<ULONGLONG>() as ULONG);
-            safe_copy_to_buffer(pStubMsg, pMemory as *const ::core::ffi::c_void, core::mem::size_of::<ULONGLONG>() as ULONG);
+            copy_to_buffer(pStubMsg, pMemory as *const ::core::ffi::c_void, core::mem::size_of::<ULONGLONG>() as ULONG);
         }
         FC_ENUM16 => {
             let mut val: USHORT = *(pMemory as *mut UINT) as USHORT;
@@ -8264,12 +8258,12 @@ unsafe extern "system" fn NdrBaseTypeMarshall(
                 RpcRaiseException((RPC_X_ENUM_VALUE_OUT_OF_RANGE) as RPC_STATUS);
             }
             align_pointer_clear(core::ptr::addr_of_mut!((*pStubMsg).Buffer), core::mem::size_of::<USHORT>() as ULONG);
-            safe_copy_to_buffer(pStubMsg, core::ptr::addr_of_mut!(val) as *const ::core::ffi::c_void, core::mem::size_of::<USHORT>() as ULONG);
+            copy_to_buffer(pStubMsg, core::ptr::addr_of_mut!(val) as *const ::core::ffi::c_void, core::mem::size_of::<USHORT>() as ULONG);
         }
         FC_INT3264 | FC_UINT3264 => {
             let mut val: UINT = *(pMemory as *mut UINT_PTR) as UINT;
             align_pointer_clear(core::ptr::addr_of_mut!((*pStubMsg).Buffer), core::mem::size_of::<UINT>() as ULONG);
-            safe_copy_to_buffer(pStubMsg, core::ptr::addr_of_mut!(val) as *const ::core::ffi::c_void, core::mem::size_of::<UINT>() as ULONG);
+            copy_to_buffer(pStubMsg, core::ptr::addr_of_mut!(val) as *const ::core::ffi::c_void, core::mem::size_of::<UINT>() as ULONG);
         }
         FC_IGNORE => {}
         _ => {
