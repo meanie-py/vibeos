@@ -26,14 +26,11 @@ struct FileNameInfoHdr {
 // extern decl has no backing). Local def (shadows the glob import) so the call inlines
 // instead of referencing a nonexistent `_RtlInitEmptyUnicodeString`.
 #[inline]
-unsafe fn RtlInitEmptyUnicodeString(
-    UnicodeString: PUNICODE_STRING,
-    Buffer: PWSTR,
-    BufferSize: USHORT,
-) {
-    (*UnicodeString).Length = 0;
-    (*UnicodeString).MaximumLength = BufferSize;
-    (*UnicodeString).Buffer = Buffer;
+// Safe: it only stores the pointer, so it takes the string by reference.
+fn RtlInitEmptyUnicodeString(UnicodeString: &mut UNICODE_STRING, Buffer: PWSTR, BufferSize: USHORT) {
+    UnicodeString.Length = 0;
+    UnicodeString.MaximumLength = BufferSize;
+    UnicodeString.Buffer = Buffer;
 }
 
 unsafe fn QueryDosVolumeNameForNtDeviceName(

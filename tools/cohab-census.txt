@@ -1819,11 +1819,11 @@ dll/win32/kernel32/CMakeLists.txt	1	#client/sysinfoansi.c
 dll/win32/kernel32/CMakeLists.txt	1	#client/versionansi.c
 dll/win32/kernel32/CMakeLists.txt	1	#winnls/string/lcformatansi.c
 dll/win32/kernel32/CMakeLists.txt	1	#winnls/string/localeansi.c
+dll/win32/kernel32/kernel32_vista/CMakeLists.txt	1	# DllMain.c # replaced by Rust (sdk/lib/rust/kernel32-vista-rust/src/dllmain.rs, feature `dllmain`)
 dll/win32/kernel32/kernel32_vista/CMakeLists.txt	1	# GetFinalPathNameByHandle.c GetNamedPipeClientProcessId.c GetTickCount64.c
 dll/win32/kernel32/kernel32_vista/CMakeLists.txt	1	# GetUserDefaultLocaleName.c InitOnce.c IsValidLocaleName.c LCIDToLocaleName.c
 dll/win32/kernel32/kernel32_vista/CMakeLists.txt	1	# LocaleNameToLCID.c SetThreadDescription.c sync.c vista.c
 dll/win32/kernel32/kernel32_vista/CMakeLists.txt	1	# NT6 console support (client/console/vista.c) is still C and only compiled when NT6
-dll/win32/kernel32/kernel32_vista/CMakeLists.txt	1	# built in the parent CMakeLists). DllMain.c stays C (the module entrypoint).
 dll/win32/kernel32/kernel32_vista/CMakeLists.txt	1	# firmware.c EnumSystemLocalesEx.c GetLocaleInfoEx.c GetFileInformationByHandleEx.c
 dll/win32/kernel32/kernel32_vista/CMakeLists.txt	1	# threadpool.c (upstream, post-fork) — replaced by Rust (kernel32-vista-rust threadpool.rs):
 dll/win32/kernelbase/CMakeLists.txt	1	# Import libs for the local C in dllmain.c (RtlWaitOnAddress -> ntdll_vista, the 0x600
@@ -2937,6 +2937,7 @@ drivers/base/kdgdb/CMakeLists.txt	1	# gdb_input.c gdb_receive.c gdb_send.c kdcom
 drivers/base/kdgdb/CMakeLists.txt	1	# i386_sup.c / amd64_sup.c -- replaced by Rust (kdgdb-rust); kept on disk.
 drivers/base/kdrosdbg/CMakeLists.txt	1	# (pulls rust_cport → libcport_rust.a, cport.c now being Rust) + memcmp — so
 drivers/base/kdrosdbg/CMakeLists.txt	1	# kdrosdbg.c is translated to Rust (sdk/lib/rust/kdcom-rust, kept on disk per
+drivers/base/kdstub/CMakeLists.txt	1	# kdstub.c # replaced by Rust (sdk/lib/rust/kdstub-rust/src/lib.rs)
 drivers/base/kdvm/CMakeLists.txt	1	# backdoor port-I/O `KdVmExchange` (kdvbox_asm.S) is rendered as a cfg-gated
 drivers/base/kdvm/CMakeLists.txt	1	# kdvm.c / kdvbox.c (+ kdvbox_asm.S) are translated to Rust
 drivers/base/kdvm/CMakeLists.txt	1	# kdvm.c kdvbox.c kdvbox_asm.S -- replaced by Rust (kdvm-rust); kept on disk.
@@ -3946,6 +3947,11 @@ sdk/lib/fslib/vfatlib/CMakeLists.txt	1	# fat32.c # replaced by Rust (sdk/lib/rus
 sdk/lib/fslib/vfatlib/CMakeLists.txt	1	# vfatlib.c # replaced by Rust (sdk/lib/rust/vfatlib-rust/src/vfatlib/vfatlib.rs)
 sdk/lib/fslib/vfatxlib/CMakeLists.txt	1	# fatx.c # replaced by Rust (sdk/lib/rust/vfatxlib-rust/src/vfatxlib/fatx.rs)
 sdk/lib/fslib/vfatxlib/CMakeLists.txt	1	# vfatxlib.c # replaced by Rust (sdk/lib/rust/vfatxlib-rust/src/vfatxlib/vfatxlib.rs)
+sdk/lib/gcc-compat/CMakeLists.txt	1	# StringCchCopyNA.c # replaced by Rust (sdk/lib/rust/gcc-compat-rust/src/string_cch_copy_na.rs)
+sdk/lib/gcc-compat/CMakeLists.txt	1	# __mingw_vsprintf.c # replaced by Rust (sdk/lib/rust/gcc-compat-rust/src/mingw_vsprintf.rs)
+sdk/lib/gcc-compat/CMakeLists.txt	1	# guard_check_icall.c # replaced by Rust (sdk/lib/rust/gcc-compat-rust/src/guard_check_icall.rs)
+sdk/lib/gcc-compat/CMakeLists.txt	1	# rand_s.c # replaced by Rust (sdk/lib/rust/gcc-compat-rust/src/rand_s.rs, feature `rand_s`)
+sdk/lib/gcc-compat/CMakeLists.txt	1	# ucrt_compat.c # replaced by Rust (sdk/lib/rust/gcc-compat-rust/src/ucrt_compat.rs)
 sdk/lib/libwine/CMakeLists.txt	1	# string.c implements _stricmp, already shipped with crt
 sdk/lib/lsalib/CMakeLists.txt	1	# add_library(lsalib lsa.c) # body replaced by Rust (lsalib-rust); kept on disk
 sdk/lib/lsalib/CMakeLists.txt	1	# add_library(ntlsalib lsa.c) + _NTSYSTEM_ # body replaced by Rust; kept on disk
@@ -4146,6 +4152,8 @@ vendor/libxslt/CMakeLists.txt	1	# Pre-defining HAVE_STAT here makes security.c's
 vendor/libxslt/CMakeLists.txt	1	# This tree supplies its own CRT, so security.c's HAVE__STAT->stat()->_stat()
 vendor/mbedtls/CMakeLists.txt	1	# 3.x rewrote aesni.c from inline asm to AES-NI/PCLMUL intrinsics, which the compiler
 vendor/mbedtls/CMakeLists.txt	1	# behind -DHAVE_HARDCLOCK. 3.x deleted hardclock from timing.c outright, so both the
+vendor/mbedtls/CMakeLists.txt	1	# entropy_hardware_poll.c # replaced by Rust (sdk/lib/rust/mbedtls-reactos-rust/src/entropy_hardware_poll.rs)
+vendor/mbedtls/CMakeLists.txt	1	# strsafe_wrapper.c # replaced by Rust (sdk/lib/rust/mbedtls-reactos-rust/src/strsafe_wrapper.rs)
 vendor/mbedtls/CMakeLists.txt	1	# timing_hardclock.c USED to be listed here too, supplying mbedtls_timing_hardclock
 vendor/wdf/CMakeLists.txt	1	# shared/support/fxdeviceinterface.cpp # obsolete. KM/UM files are compiled instead of this one
 vendor/wdf/CMakeLists.txt	1	# shared/support/km/fxtelemetrykm.cpp

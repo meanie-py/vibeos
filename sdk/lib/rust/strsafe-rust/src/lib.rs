@@ -93,27 +93,33 @@ pub(crate) static EMPTY: [WCHAR; 1] = [0];
 // strsafe.h's `*WorkerW` functions, ported verbatim. Not exported: the header does not export
 // them either, and every public entry point below is a thin bound-check plus a worker call.
 
-/// strsafe.h `StringCopyWorkerW`
-unsafe fn StringCopyWorkerW(
-    mut pszDest: *mut WCHAR,
+/// strsafe.h's `StringCopyWorker{A,W}` and `StringCopyN{A,W}Worker`, which are one algorithm
+/// over the character type: copy at most `cchToCopy` characters (the unbounded copies pass
+/// `usize::MAX`), always terminating; a destination that fills is truncated and reported
+/// INSUFFICIENT_BUFFER. One generic body instead of the header's four copies.
+unsafe fn string_copy_n_worker<T: Copy + Default + PartialEq>(
+    mut pszDest: *mut T,
     mut cchDest: usize,
-    mut pszSrc: *const WCHAR,
+    mut pszSrc: *const T,
+    mut cchToCopy: usize,
 ) -> HRESULT {
-    let mut hr: HRESULT = S_OK;
+    let nul = T::default();
+    let mut hr = S_OK;
     if cchDest == 0 {
         hr = STRSAFE_E_INVALID_PARAMETER;
     } else {
-        while cchDest != 0 && *pszSrc != 0 {
+        while cchDest != 0 && cchToCopy != 0 && *pszSrc != nul {
             *pszDest = *pszSrc;
             pszDest = pszDest.add(1);
             pszSrc = pszSrc.add(1);
             cchDest -= 1;
+            cchToCopy -= 1;
         }
         if cchDest == 0 {
             pszDest = pszDest.sub(1);
             hr = STRSAFE_E_INSUFFICIENT_BUFFER;
         }
-        *pszDest = 0;
+        *pszDest = nul;
     }
     hr
 }
@@ -144,7 +150,7 @@ unsafe fn StringCatWorkerW(pszDest: *mut WCHAR, cchDest: usize, pszSrc: *const W
     let mut cchDestLength: usize = 0;
     let mut hr = StringLengthWorkerW(pszDest, cchDest, &mut cchDestLength);
     if hr >= 0 {
-        hr = StringCopyWorkerW(pszDest.add(cchDestLength), cchDest - cchDestLength, pszSrc);
+        hr = string_copy_n_worker(pszDest.add(cchDestLength), cchDest - cchDestLength, pszSrc, usize::MAX);
     }
     hr
 }
@@ -286,7 +292,7 @@ pub unsafe extern "system" fn StringCbCopyNW(
     if cchDest > STRSAFE_MAX_CCH || cchToCopy > STRSAFE_MAX_CCH {
         return STRSAFE_E_INVALID_PARAMETER;
     }
-    StringCopyNWorkerW(pszDest, cchDest, pszSrc, cchToCopy)
+    string_copy_n_worker(pszDest, cchDest, pszSrc, cchToCopy)
 }
 
 /// strsafe.h:1646 `StringVPrintfExWorkerW`.
@@ -422,7 +428,7 @@ pub unsafe extern "system" fn StringCchCopyW(
     if cchDest > STRSAFE_MAX_CCH {
         return STRSAFE_E_INVALID_PARAMETER;
     }
-    StringCopyWorkerW(pszDest, cchDest, pszSrc)
+    string_copy_n_worker(pszDest, cchDest, pszSrc, usize::MAX)
 }
 
 #[no_mangle]
@@ -435,7 +441,7 @@ pub unsafe extern "system" fn StringCbCopyW(
     if cchDest > STRSAFE_MAX_CCH {
         return STRSAFE_E_INVALID_PARAMETER;
     }
-    StringCopyWorkerW(pszDest, cchDest, pszSrc)
+    string_copy_n_worker(pszDest, cchDest, pszSrc, usize::MAX)
 }
 
 #[no_mangle]
@@ -530,34 +536,6 @@ pub unsafe extern "system" fn StringCchLengthA(
     StringLengthWorkerA(psz, cchMax, pcchLength)
 }
 
-/// strsafe.h:1083 `StringCopyNWorkerW` -- copy at most `cchToCopy` characters, always
-/// terminating; a destination that fills is truncated and reported INSUFFICIENT_BUFFER.
-unsafe fn StringCopyNWorkerW(
-    mut pszDest: *mut WCHAR,
-    mut cchDest: usize,
-    mut pszSrc: *const WCHAR,
-    mut cchToCopy: usize,
-) -> HRESULT {
-    let mut hr = S_OK;
-    if cchDest == 0 {
-        hr = STRSAFE_E_INVALID_PARAMETER;
-    } else {
-        while cchDest != 0 && cchToCopy != 0 && *pszSrc != 0 {
-            *pszDest = *pszSrc;
-            pszDest = pszDest.add(1);
-            pszSrc = pszSrc.add(1);
-            cchDest -= 1;
-            cchToCopy -= 1;
-        }
-        if cchDest == 0 {
-            pszDest = pszDest.sub(1);
-            hr = STRSAFE_E_INSUFFICIENT_BUFFER;
-        }
-        *pszDest = 0;
-    }
-    hr
-}
-
 /// strsafe.h:236 `StringCchCopyNW` (console.cpl).
 #[no_mangle]
 pub unsafe extern "system" fn StringCchCopyNW(
@@ -569,7 +547,7 @@ pub unsafe extern "system" fn StringCchCopyNW(
     if cchDest > STRSAFE_MAX_CCH || cchToCopy > STRSAFE_MAX_CCH {
         return STRSAFE_E_INVALID_PARAMETER;
     }
-    StringCopyNWorkerW(pszDest, cchDest, pszSrc, cchToCopy)
+    string_copy_n_worker(pszDest, cchDest, pszSrc, cchToCopy)
 }
 
 /// strsafe.h:996 `StringCopyExWorkerW` -- copy until the source's NUL, with the Ex flags.
@@ -704,7 +682,7 @@ unsafe fn StringCatNWorkerW(
     let mut cchDestLength: usize = 0;
     let mut hr = StringLengthWorkerW(pszDest, cchDest, &mut cchDestLength);
     if hr >= 0 {
-        hr = StringCopyNWorkerW(
+        hr = string_copy_n_worker(
             pszDest.add(cchDestLength),
             cchDest - cchDestLength,
             pszSrc,
@@ -996,31 +974,6 @@ macro_rules! StringCchPrintfA {
     }};
 }
 
-/// strsafe.h `StringCopyWorkerA`.
-unsafe fn StringCopyWorkerA(
-    mut pszDest: *mut core::ffi::c_char,
-    mut cchDest: usize,
-    mut pszSrc: *const core::ffi::c_char,
-) -> HRESULT {
-    let mut hr: HRESULT = S_OK;
-    if cchDest == 0 {
-        hr = STRSAFE_E_INVALID_PARAMETER;
-    } else {
-        while cchDest != 0 && *pszSrc != 0 {
-            *pszDest = *pszSrc;
-            pszDest = pszDest.add(1);
-            pszSrc = pszSrc.add(1);
-            cchDest -= 1;
-        }
-        if cchDest == 0 {
-            pszDest = pszDest.sub(1);
-            hr = STRSAFE_E_INSUFFICIENT_BUFFER;
-        }
-        *pszDest = 0;
-    }
-    hr
-}
-
 /// strsafe.h:145 `StringCchCopyA` (winspool). `static __inline` there, so not exported.
 pub unsafe fn StringCchCopyA(
     pszDest: *mut core::ffi::c_char,
@@ -1030,35 +983,7 @@ pub unsafe fn StringCchCopyA(
     if cchDest > STRSAFE_MAX_CCH {
         return STRSAFE_E_INVALID_PARAMETER;
     }
-    StringCopyWorkerA(pszDest, cchDest, pszSrc)
-}
-
-/// strsafe.h `StringCopyNWorkerA` -- `StringCopyNWorkerW` on bytes: copy at most `cchSrc`
-/// characters, always terminating; a destination that fills is truncated and reported.
-unsafe fn StringCopyNWorkerA(
-    mut pszDest: *mut core::ffi::c_char,
-    mut cchDest: usize,
-    mut pszSrc: *const core::ffi::c_char,
-    mut cchSrc: usize,
-) -> HRESULT {
-    let mut hr = S_OK;
-    if cchDest == 0 {
-        hr = STRSAFE_E_INVALID_PARAMETER;
-    } else {
-        while cchDest != 0 && cchSrc != 0 && *pszSrc != 0 {
-            *pszDest = *pszSrc;
-            pszDest = pszDest.add(1);
-            pszSrc = pszSrc.add(1);
-            cchDest -= 1;
-            cchSrc -= 1;
-        }
-        if cchDest == 0 {
-            pszDest = pszDest.sub(1);
-            hr = STRSAFE_E_INSUFFICIENT_BUFFER;
-        }
-        *pszDest = 0;
-    }
-    hr
+    string_copy_n_worker(pszDest, cchDest, pszSrc, usize::MAX)
 }
 
 /// strsafe.h:230 `StringCchCopyNA`. `STRSAFEAPI` inline there, so not exported here; a
@@ -1072,7 +997,7 @@ pub unsafe fn StringCchCopyNA(
     if cchDest > STRSAFE_MAX_CCH || cchToCopy > STRSAFE_MAX_CCH {
         return STRSAFE_E_INVALID_PARAMETER;
     }
-    StringCopyNWorkerA(pszDest, cchDest, pszSrc, cchToCopy)
+    string_copy_n_worker(pszDest, cchDest, pszSrc, cchToCopy)
 }
 
 /// strsafe.h `StringCbCatNW` (apphelp): the byte counts become WCHAR counts exactly as the
