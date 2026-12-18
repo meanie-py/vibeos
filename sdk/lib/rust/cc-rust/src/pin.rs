@@ -297,7 +297,7 @@ unsafe fn CcpPinData(
         ),
         |pin| {
             *bcb = core::ptr::addr_of_mut!((*pin).PFCB) as PVOID;
-            *buffer = ((*(*pin).Vacb).BaseAddress as usize + vacb_offset as usize) as PVOID;
+            *buffer = (*(*pin).Vacb).BaseAddress.cast::<u8>().wrapping_add(vacb_offset as usize).cast();
         },
         |pin| {
             CcUnpinData(core::ptr::addr_of_mut!((*pin).PFCB) as PVOID);
@@ -383,12 +383,13 @@ pub unsafe extern "system" fn CcMapData(
         ),
         |pin| {
             core::ptr::write_volatile(p_bcb, core::ptr::addr_of_mut!((*pin).PFCB) as PVOID);
-            *p_buffer = ((*(*pin).Vacb).BaseAddress as usize + vacb_offset as usize) as PVOID;
+            let base = (*(*pin).Vacb).BaseAddress.cast::<u8>();
+            core::ptr::write_volatile(p_buffer, base.wrapping_add(vacb_offset as usize).cast());
         },
         |pin| {
             CcpDereferenceBcb(shared_cache_map, pin);
             core::ptr::write_volatile(p_bcb, core::ptr::null_mut());
-            *p_buffer = core::ptr::null_mut();
+            core::ptr::write_volatile(p_buffer, core::ptr::null_mut());
         },
     ).unwrap_or_else(|code| ExRaiseStatus(code))
 }
