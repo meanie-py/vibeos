@@ -435,6 +435,49 @@ pub unsafe extern "C" fn CdCommonSetInfo(
     CdCompleteRequest((IrpContext).cast(), Irp, Status);
     Status
 }
+
+#[path = "fast_query.rs"]
+mod fast_query;
+
+/// SEH may bypass destructors. Keep the obligations outside the raising body
+/// and capture only Copy values (file and output pointers) in the visitor.
+///
+/// # Safety
+/// The file object pins its FCB for this dispatch. The caller must permit
+/// shared acquisition with the requested wait policy. The visitor may read
+/// the verified FCB while held and may raise when touching output buffers.
+unsafe fn fast_query_info(file: PFILE_OBJECT, wait: BOOLEAN, fill: impl FnOnce(PFCB) + Copy) -> bool {
+    let mut query = fast_query::FastQuery::enter(|| FsRtlEnterFileSystem());
+    let mut success = false;
+    ntkrnl_sys::seh::try_finally(
+        &mut query,
+        |query| {
+            let mut fcb: PFCB = core::ptr::null_mut();
+            let kind = CdFastDecodeFileObject(file, &mut fcb);
+            if kind != UserFileOpen
+                && (kind != UserDirectoryOpen || FlagOn((*fcb).FcbState, FCB_STATE_INITIALIZED) == 0)
+            {
+                return;
+            }
+            query.with_shared(
+                (*cd_fcb_header(fcb)).Resource,
+                |&resource| ExAcquireResourceSharedLite(resource, wait) != 0,
+                || {
+                    if CdVerifyFcbOperation(core::ptr::null_mut(), fcb) != 0 {
+                        fill(fcb);
+                        success = true;
+                    }
+                },
+            );
+        },
+        |query, _| query.finish(
+            |resource| ExReleaseResourceLite(resource),
+            || FsRtlExitFileSystem(),
+        ),
+    );
+    success
+}
+
 #[no_mangle]
 pub unsafe extern "system" fn CdFastQueryBasicInfo(
     FileObject: PFILE_OBJECT,
@@ -443,51 +486,20 @@ pub unsafe extern "system" fn CdFastQueryBasicInfo(
     IoStatus: PIO_STATUS_BLOCK,
     DeviceObject: PDEVICE_OBJECT,
 ) -> i32 {
-    let mut Result: i32 = 0;
-    let TypeOfOpen: u32;
-    let mut Fcb: PFCB = core::ptr::null_mut();
-
-    UNREFERENCED_PARAMETER!(DeviceObject as *mut core::ffi::c_void);
+    let _ = DeviceObject;
     ASSERT_FILE_OBJECT!(FileObject);
-    FsRtlEnterFileSystem();
-
-    TypeOfOpen = CdFastDecodeFileObject(FileObject, core::ptr::addr_of_mut!(Fcb));
-
-    if TypeOfOpen != UserFileOpen && (TypeOfOpen != UserDirectoryOpen || FlagOn((*Fcb).FcbState, FCB_STATE_INITIALIZED) == 0) {
-        FsRtlExitFileSystem();
-        return 0;
-    }
-
-    if ExAcquireResourceSharedLite((*cd_fcb_header(Fcb)).Resource, Wait as BOOLEAN) == 0 {
-        FsRtlExitFileSystem();
-        return 0;
-    }
-
-    // try { ... } finally { ... }: a real __finally (ntkrnl_sys::seh), so a raise
-    // inside the body still runs the cleanup on its way to the handler.
-    ntkrnl_sys::seh::try_finally(
-        &mut (),
-        |_| {
-            if CdVerifyFcbOperation(core::ptr::null_mut(), Fcb) != 0 {
-                let creation: i64 = (*Fcb).CreationTime;
-                (*Buffer).CreationTime.QuadPart = creation;
-                (*Buffer).LastWriteTime.QuadPart = creation;
-                (*Buffer).ChangeTime.QuadPart = creation;
-                (*Buffer).LastAccessTime.QuadPart = 0;
-                (*Buffer).FileAttributes = (*Fcb).FileAttributes;
-                (*IoStatus).__bindgen_anon_1.Status = STATUS_SUCCESS;
-                (*IoStatus).Information = core::mem::size_of::<FILE_BASIC_INFORMATION>() as _;
-                Result = 1;
-            }
-        },
-        |_, _| {
-            ExReleaseResourceLite((*cd_fcb_header(Fcb)).Resource);
-            FsRtlExitFileSystem();
-        },
-    );
-
-    return Result;
+    fast_query_info(FileObject, Wait as BOOLEAN, |Fcb| {
+        let creation: i64 = (*Fcb).CreationTime;
+        (*Buffer).CreationTime.QuadPart = creation;
+        (*Buffer).LastWriteTime.QuadPart = creation;
+        (*Buffer).ChangeTime.QuadPart = creation;
+        (*Buffer).LastAccessTime.QuadPart = 0;
+        (*Buffer).FileAttributes = (*Fcb).FileAttributes;
+        (*IoStatus).__bindgen_anon_1.Status = STATUS_SUCCESS;
+        (*IoStatus).Information = core::mem::size_of::<FILE_BASIC_INFORMATION>() as _;
+    }) as i32
 }
+
 #[no_mangle]
 pub unsafe extern "system" fn CdFastQueryStdInfo(
     file_object: PFILE_OBJECT,
@@ -496,66 +508,26 @@ pub unsafe extern "system" fn CdFastQueryStdInfo(
     io_status: PIO_STATUS_BLOCK,
     _device_object: PDEVICE_OBJECT,
 ) -> u8 {
-    let mut result: u8 = 0;
-    let mut fcb: PFCB = core::ptr::null_mut();
-
-    // PAGED_CODE();
-    // UNREFERENCED_PARAMETER( device_object );
-
     ASSERT_FILE_OBJECT!(file_object);
+    fast_query_info(file_object, wait as BOOLEAN, |fcb| {
+        if FlagOn((*fcb).FileAttributes, FILE_ATTRIBUTE_DIRECTORY) != 0 {
+            (*buffer).AllocationSize.QuadPart = 0;
+            (*buffer).EndOfFile.QuadPart = 0;
+            (*buffer).Directory = 1;
+        } else {
+            (*buffer).AllocationSize.QuadPart = (*cd_fcb_header(fcb)).AllocationSize.QuadPart;
+            (*buffer).EndOfFile.QuadPart = (*cd_fcb_header(fcb)).FileSize.QuadPart;
+            (*buffer).Directory = 0;
+        }
 
-    FsRtlEnterFileSystem();
+        (*buffer).NumberOfLinks = 1;
+        (*buffer).DeletePending = 0;
 
-    let type_of_open = CdFastDecodeFileObject(file_object, core::ptr::addr_of_mut!(fcb));
-
-    if (type_of_open != UserFileOpen) &&
-       ((type_of_open != UserDirectoryOpen) || FlagOn((*fcb).FcbState, FCB_STATE_INITIALIZED) == 0) {
-        FsRtlExitFileSystem();
-        return 0;
-    }
-
-    if ExAcquireResourceSharedLite((*cd_fcb_header(fcb)).Resource, wait as BOOLEAN) == 0 {
-        FsRtlExitFileSystem();
-        return 0;
-    }
-
-    // _SEH2_TRY block
-    // try { ... } finally { ... }: a real __finally (ntkrnl_sys::seh), so a raise
-    // inside the body still runs the cleanup on its way to the handler.
-    ntkrnl_sys::seh::try_finally(
-        &mut (),
-        |_| {
-            {
-                if CdVerifyFcbOperation(core::ptr::null_mut(), fcb) != 0 {
-                    if FlagOn((*fcb).FileAttributes, FILE_ATTRIBUTE_DIRECTORY) != 0 {
-                        (*buffer).AllocationSize.QuadPart = 0;
-                        (*buffer).EndOfFile.QuadPart = 0;
-                        (*buffer).Directory = 1;
-                    } else {
-                        (*buffer).AllocationSize.QuadPart = (*cd_fcb_header(fcb)).AllocationSize.QuadPart;
-                        (*buffer).EndOfFile.QuadPart = (*cd_fcb_header(fcb)).FileSize.QuadPart;
-                        (*buffer).Directory = 0;
-                    }
-
-                    (*buffer).NumberOfLinks = 1;
-                    (*buffer).DeletePending = 0;
-
-                    (*io_status).__bindgen_anon_1.Status = STATUS_SUCCESS;
-                    (*io_status).Information = core::mem::size_of::<FILE_STANDARD_INFORMATION>() as _;
-
-                    result = 1;
-                }
-            }
-        },
-        |_, _| {
-            ExReleaseResourceLite((*cd_fcb_header(fcb)).Resource);
-            FsRtlExitFileSystem();
-        },
-    );
-
-
-    result
+        (*io_status).__bindgen_anon_1.Status = STATUS_SUCCESS;
+        (*io_status).Information = core::mem::size_of::<FILE_STANDARD_INFORMATION>() as _;
+    }) as u8
 }
+
 #[no_mangle]
 pub unsafe extern "system" fn CdFastQueryNetworkInfo(
     FileObject: PFILE_OBJECT,
@@ -564,70 +536,30 @@ pub unsafe extern "system" fn CdFastQueryNetworkInfo(
     IoStatus: PIO_STATUS_BLOCK,
     DeviceObject: PDEVICE_OBJECT,
 ) -> i32 {
-    let mut result: i32 = 0;
-    let type_of_open: u32;
-    let mut fcb: PFCB = core::ptr::null_mut();
-
     let _ = DeviceObject;
-
     ASSERT_FILE_OBJECT!(FileObject);
+    fast_query_info(FileObject, Wait as BOOLEAN, |fcb| {
+        let time = (*fcb).CreationTime;
+        (*Buffer).CreationTime.QuadPart = time;
+        (*Buffer).LastWriteTime.QuadPart = time;
+        (*Buffer).ChangeTime.QuadPart = time;
+        (*Buffer).LastAccessTime.QuadPart = 0;
 
-    FsRtlEnterFileSystem();
+        (*Buffer).FileAttributes = (*fcb).FileAttributes;
 
-    type_of_open = CdFastDecodeFileObject(FileObject, &mut fcb);
+        if FlagOn((*fcb).FileAttributes, FILE_ATTRIBUTE_DIRECTORY) != 0 {
+            (*Buffer).AllocationSize.QuadPart = 0;
+            (*Buffer).EndOfFile.QuadPart = 0;
+        } else {
+            (*Buffer).AllocationSize.QuadPart = (*cd_fcb_header(fcb)).AllocationSize.QuadPart;
+            (*Buffer).EndOfFile.QuadPart = (*cd_fcb_header(fcb)).FileSize.QuadPart;
+        }
 
-    if (type_of_open != UserFileOpen)
-        && !(type_of_open == UserDirectoryOpen && FlagOn((*fcb).FcbState, FCB_STATE_INITIALIZED) != 0)
-    {
-        FsRtlExitFileSystem();
-        return 0;
-    }
-
-    if ntkrnl_sys::ddk::ExAcquireResourceSharedLite((*cd_fcb_header(fcb)).Resource, Wait as BOOLEAN) == 0 {
-        FsRtlExitFileSystem();
-        return 0;
-    }
-
-    // _SEH2_TRY
-    // try { ... } finally { ... }: a real __finally (ntkrnl_sys::seh), so a raise
-    // inside the body still runs the cleanup on its way to the handler.
-    ntkrnl_sys::seh::try_finally(
-        &mut (),
-        |_| {
-            loop {
-                if CdVerifyFcbOperation(core::ptr::null_mut(), fcb) != 0 {
-                    let time = (*fcb).CreationTime;
-                    (*Buffer).CreationTime.QuadPart = time;
-                    (*Buffer).LastWriteTime.QuadPart = time;
-                    (*Buffer).ChangeTime.QuadPart = time;
-                    (*Buffer).LastAccessTime.QuadPart = 0;
-
-                    (*Buffer).FileAttributes = (*fcb).FileAttributes;
-
-                    if FlagOn((*fcb).FileAttributes, FILE_ATTRIBUTE_DIRECTORY) != 0 {
-                        (*Buffer).AllocationSize.QuadPart = 0;
-                        (*Buffer).EndOfFile.QuadPart = 0;
-                    } else {
-                        (*Buffer).AllocationSize.QuadPart = (*cd_fcb_header(fcb)).AllocationSize.QuadPart;
-                        (*Buffer).EndOfFile.QuadPart = (*cd_fcb_header(fcb)).FileSize.QuadPart;
-                    }
-
-                    (*IoStatus).__bindgen_anon_1.Status = ntkrnl_sys::base::STATUS_SUCCESS;
-                    (*IoStatus).Information = core::mem::size_of::<ntkrnl_sys::ddk::FILE_NETWORK_OPEN_INFORMATION>() as _;
-                    result = 1;
-                }
-                break;
-            }
-        },
-        |_, _| {
-            ntkrnl_sys::ddk::ExReleaseResourceLite((*cd_fcb_header(fcb)).Resource);
-            FsRtlExitFileSystem();
-        },
-    );
-
-
-    result
+        (*IoStatus).__bindgen_anon_1.Status = ntkrnl_sys::base::STATUS_SUCCESS;
+        (*IoStatus).Information = core::mem::size_of::<ntkrnl_sys::ddk::FILE_NETWORK_OPEN_INFORMATION>() as _;
+    }) as i32
 }
+
 #[no_mangle]
 pub unsafe extern "C" fn CdQueryBasicInfo(
     IrpContext: *mut IRP_CONTEXT,

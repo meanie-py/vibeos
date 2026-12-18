@@ -970,7 +970,7 @@ pub unsafe extern "C" fn CcRosEnsureVacbResident(
                 // WAIT caller "would block": fastfat's mount of an EMPTY floppy (BIOS machines)
                 // got STATUS_NO_MEDIA_IN_DEVICE turned into STATUS_CANT_WAIT on a waitable
                 // IrpContext -- its NT_ASSERT, then VERIFY_REQUIRED on the verify thread.
-                // Callers that hold a BCB/VACB release it through `ensure_resident_or`.
+                // Callers that hold a BCB/VACB release it after `try_resident` catches the status.
                 ExRaiseStatus(status);
             }
         }
@@ -990,18 +990,34 @@ pub(crate) unsafe fn ensure_resident_or<F: FnOnce()>(
     length: ULONG,
     undo: F,
 ) -> BOOLEAN {
-    let mut resident = 0u8;
-    match ntkrnl_sys::seh::try_except(
-        &mut resident,
-        |r| *r = CcRosEnsureVacbResident(vacb as PROS_VACB, wait, no_read, offset, length),
-        |_, _| ntkrnl_sys::seh::EXCEPTION_EXECUTE_HANDLER,
-    ) {
-        Ok(()) => resident,
+    match try_resident(vacb, wait, no_read, offset, length) {
+        Ok(resident) => resident,
         Err(code) => {
             undo();
             ExRaiseStatus(code)
         }
     }
+}
+
+/// Catch here so BCB owners can resolve both a miss and a raise in one place.
+///
+/// # Safety
+/// Hold the VACB reference across this call. The byte interval must lie in
+/// its mapping, and the calling context must permit the requested wait.
+pub(crate) unsafe fn try_resident(
+    vacb: *mut core::ffi::c_void,
+    wait: BOOLEAN,
+    no_read: BOOLEAN,
+    offset: ULONG,
+    length: ULONG,
+) -> Result<BOOLEAN, NTSTATUS> {
+    let mut resident = 0u8;
+    ntkrnl_sys::seh::try_except(
+        &mut resident,
+        |r| *r = CcRosEnsureVacbResident(vacb as PROS_VACB, wait, no_read, offset, length),
+        |_, _| ntkrnl_sys::seh::EXCEPTION_EXECUTE_HANDLER,
+    )?;
+    Ok(resident)
 }
 
 #[no_mangle]

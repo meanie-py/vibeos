@@ -35,3 +35,22 @@ ticket use. Miri exercises nested restoration, stale identity and partial
 acquisition. Kani checks callback sizes and reply bounds. Loom models
 destruction by a competing thread under a substitute USER mutex. It
 assumes the native reference list and USER lock implement their contracts.
+
+## Cache pins and filesystem fast I/O
+
+A raised status can bypass Rust destructors. In `cc-rust`, `try_resident`
+catches the status before handing it to `with_resident_bcb`. A hit publishes
+one acquired reference. Both a miss and a raise run the matching rollback
+and clear both outputs before a possible re-raise. Pinning rolls back with
+`CcUnpinData`, mapping with `CcpDereferenceBcb`. The caller must supply live
+BCB and VACB references, writable outputs and a permitted wait policy.
+
+The three CDFS fast information queries keep `FastQuery` in the caller's
+native SEH state. It remembers the exact resource that was acquired before
+the visitor can fault. The finally callback releases that resource, if held,
+then leaves the critical region. File dispatch must keep the FCB alive.
+Keep captures free of destructors and release on the entering thread.
+
+Kani varies the residency result and resource acquisition. Host tests
+exercise the same policy with callbacks. SEH delivery, actual resource
+ownership and legality of a wait remain native obligations.

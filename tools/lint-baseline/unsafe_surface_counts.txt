@@ -57,8 +57,8 @@ cacls-rust 14
 calc-rust 175
 cardlib-rust 96
 cards-rust 14
-cc-rust 118
-cdfs-rust 1004
+cc-rust 119
+cdfs-rust 1005
 cdrom-rust 16576
 certmgr-rust 2267
 certutil-rust 34
