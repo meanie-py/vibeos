@@ -303,3 +303,9 @@ pub(crate) mod loader_resources;
 
 #[path = "../../../wow64-rust/src/wow64/wait_handles.rs"]
 pub(crate) mod wait_handles;
+
+#[path = "../../../hal-rust/src/x86/interrupt.rs"]
+pub(crate) mod hal_interrupt;
+
+#[path = "../../../hal-rust/src/arm64/common_buffer.rs"]
+pub(crate) mod dma_common_buffer;

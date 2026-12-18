@@ -151,8 +151,10 @@ that, these eight items in this order:
      (Known bugs). See the proposed order and proof targets in
      [kernel safety design](../engineering/kernel-safety-design.md#mm-core-after-the-teardown-investigation).
      Keep MM lists and page tables unchanged during that investigation.
-   - **Kernel-adjacent seams (Phase A, second ring).** These also need idioms before
-     migration:
+   - **Kernel-adjacent seams (Phase A, second ring).** The
+     [first pilots and remaining obligations](../engineering/kernel-adjacent-safety-design.md)
+     cover selected paths in each family. Broader adoption, KMDF parenting,
+     ALPC-specific attributes and full adapter rundown remain open.
      - **win32k:** user-mode callbacks (`KeUserModeCallback`), where the classic Windows
        bug is a window or menu freed while a callback is out, so callback re-entry must
        re-validate typed handles; plus the USER lock and GDI handle, DC and surface

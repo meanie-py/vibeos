@@ -218,7 +218,7 @@ gdiplus-rust 1078
 gendib-difftest 13
 generictable 51
 getopt-rust 16
-hal-rust 1043
+hal-rust 1058
 handle 6
 hdaudbus-rust 66
 hdwwiz-rust 21

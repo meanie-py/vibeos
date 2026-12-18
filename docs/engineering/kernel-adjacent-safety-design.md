@@ -129,3 +129,22 @@ policies. Data-info arrays and the other LPC entry points remain separate.
 The misuse suite rejects sending either owner to another thread. Kani
 models cleanup order and checks name capacity, guest extent and sign
 extension. Native fault handling and lock internals remain outside it.
+
+## HAL interrupt and DMA ownership
+
+- Both APIC clock IPI handlers scope the returning service between accepted
+  begin and end, retaining the interrupted IRQL. A spurious begin already
+  acknowledged the interrupt. Keep the nonreturning i386 trap exit outside
+  that scope. The native backend owns CPU affinity, interrupt masking,
+  hardware acknowledgement and the lifetime of the trap frame.
+- ARM64 common buffers pair contiguous storage with one requester and physical
+  range. Allocation transfers both duties to the driver. The driver must
+  quiesce DMA, preserve the adapter and domain, and return the exact tuple
+  once. Table exhaustion unwinds only the prefix actually mapped. Failed
+  private revocation logs and retains storage to prevent reuse. This assumes
+  correct hardware completion reporting, and device quiescence on the shared
+  identity map. Scatter/gather and MapTransfer retain their existing policy.
+
+Host tests and Kani exercise interrupt acceptance and the DMA ownership
+transitions with modeled native callbacks. Neither simulates hardware
+delivery, page table writes or SMMU completion.
