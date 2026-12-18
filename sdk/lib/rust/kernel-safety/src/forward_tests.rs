@@ -2,7 +2,7 @@
 //! synchronous destruction, before completion, or after a racing signal.
 use super::*;
 use native::forward::{unwind, with_lower, Unwind};
-use token::{with_token, Passive};
+use token::{Passive, RunToken};
 
 const STOP: i32 = 0xc0000016u32 as i32;
 
@@ -78,7 +78,7 @@ fn forward_may_free_before_call_returns() {
 }
 
 // Shares the single modeled dispatcher event with dispatcher_scopes.
-pub(super) fn synchronous_cases() {
+pub(super) fn synchronous_case(token: RunToken<'_, Passive>, mode: u8) {
     use std::thread::{self, JoinHandle};
     unsafe fn dispatch(p: ddk::PIRP) -> i32 {
         // SAFETY: synchronous_cases supplies the live worker slot.
@@ -116,41 +116,37 @@ pub(super) fn synchronous_cases() {
         }
     }
     let mut lower = ddk::Lower(dispatch);
-    for mode in 0..=4 {
-        let mut packet = ddk::Packet::zeroed();
-        let mut worker: Option<JoinHandle<()>> = None;
-        ddk::WAITING.store(false, Ordering::Relaxed);
-        // SAFETY: live thread-mode packet. No competing owner other than
-        // the lower stack, whose last access precedes the event signal.
-        unsafe {
-            let p = ddk::Packet::initialize(&raw mut packet);
-            let top = (*p).stack;
-            (*top).Parameters.Others.Argument1 = (&raw mut worker).cast();
-            (*top).MinorFunction = mode;
-            (*top).Flags = 42;
-            (*top).Control = 0x80;
-            (*top).CompletionRoutine = Some(stop_at_top);
-            if mode == 4 {
-                (*p).stack = top.sub(1);
-                (*p).CurrentLocation = 1;
-            }
-            let result = with_token::<Passive, _>(|token| {
-                with_lower((&raw mut lower).cast(), p, |x| x.synchronous(token))
-            });
-            assert_eq!(result, mode != 4);
-            assert_eq!(ddk::WAITING.load(Ordering::Relaxed), mode == 2 || mode == 3);
-            assert!((*top).Control == 0x80 && (*top).Flags == 42);
-            if mode != 4 {
-                assert!((*p).CurrentLocation == 2 && (*p).stack == top);
-                assert_eq!(
-                    (*p).IoStatus.__bindgen_anon_1.Status,
-                    if mode == 1 { -1 } else { 0 }
-                );
-            }
+    let mut packet = ddk::Packet::zeroed();
+    let mut worker: Option<JoinHandle<()>> = None;
+    ddk::WAITING.store(false, Ordering::Relaxed);
+    // SAFETY: live thread-mode packet. No competing owner other than
+    // the lower stack, whose last access precedes the event signal.
+    unsafe {
+        let p = ddk::Packet::initialize(&raw mut packet);
+        let top = (*p).stack;
+        (*top).Parameters.Others.Argument1 = (&raw mut worker).cast();
+        (*top).MinorFunction = mode;
+        (*top).Flags = 42;
+        (*top).Control = 0x80;
+        (*top).CompletionRoutine = Some(stop_at_top);
+        if mode == 4 {
+            (*p).stack = top.sub(1);
+            (*p).CurrentLocation = 1;
         }
-        if let Some(worker) = worker {
-            worker.join().unwrap();
+        let result = with_lower((&raw mut lower).cast(), p, |x| x.synchronous(token));
+        assert_eq!(result, mode != 4);
+        assert_eq!(ddk::WAITING.load(Ordering::Relaxed), mode == 2 || mode == 3);
+        assert!((*top).Control == 0x80 && (*top).Flags == 42);
+        if mode != 4 {
+            assert!((*p).CurrentLocation == 2 && (*p).stack == top);
+            assert_eq!(
+                (*p).IoStatus.__bindgen_anon_1.Status,
+                if mode == 1 { -1 } else { 0 }
+            );
         }
+    }
+    if let Some(worker) = worker {
+        assert!(worker.join().is_ok());
     }
 }
 

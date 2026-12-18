@@ -18,12 +18,12 @@ use core::{
     ptr,
 };
 
-const PENDING: u8 = 0x01;
-const ERROR_RETURNED: u8 = 0x02;
-const CANCEL: u8 = 0x20;
-const SUCCESS: u8 = 0x40;
-const ERROR: u8 = 0x80;
-const STOP: i32 = 0xc0000016_u32 as i32; // STATUS_MORE_PROCESSING_REQUIRED
+const SL_PENDING_RETURNED: u8 = 0x01;
+const SL_ERROR_RETURNED: u8 = 0x02;
+const SL_INVOKE_ON_CANCEL: u8 = 0x20;
+const SL_INVOKE_ON_SUCCESS: u8 = 0x40;
+const SL_INVOKE_ON_ERROR: u8 = 0x80;
+const STATUS_MORE_PROCESSING_REQUIRED: i32 = 0xc0000016_u32 as i32;
 
 type Brand<'a> = PhantomData<fn(&'a ()) -> &'a ()>;
 
@@ -98,7 +98,7 @@ impl<'a> Forward<'a> {
             );
             (*dst).CompletionRoutine = Some(reclaim);
             (*dst).Context = event.cast();
-            (*dst).Control = SUCCESS | ERROR | CANCEL;
+            (*dst).Control = SL_INVOKE_ON_SUCCESS | SL_INVOKE_ON_ERROR | SL_INVOKE_ON_CANCEL;
             if IoCallDriver(self.device, irp) == STATUS_PENDING {
                 // A notification event also covers completion before wait.
                 token.wait_event(event, |_| ());
@@ -119,7 +119,7 @@ unsafe extern "system" fn reclaim(
     unsafe {
         ddk::KeSetEvent(context.cast(), 0, 0);
     }
-    STOP
+    STATUS_MORE_PROCESSING_REQUIRED
 }
 
 #[must_use]
@@ -135,8 +135,14 @@ pub enum Unwind {
 }
 
 fn invoke(control: u8, status: i32, cancel: u8) -> bool {
-    control & (if status >= 0 { SUCCESS } else { ERROR }) != 0
-        || (cancel != 0 && control & CANCEL != 0)
+    control
+        & (if status >= 0 {
+            SL_INVOKE_ON_SUCCESS
+        } else {
+            SL_INVOKE_ON_ERROR
+        })
+        != 0
+        || (cancel != 0 && control & SL_INVOKE_ON_CANCEL != 0)
 }
 
 /// # Safety
@@ -167,7 +173,7 @@ pub unsafe fn unwind(irp: ddk::PIRP) -> Unwind {
         if IoGetCurrentIrpStackLocation(irp) != frame {
             return Unwind::Invalid;
         }
-        let mut last_error = if location <= count && (*base).Control & ERROR_RETURNED != 0 {
+        let mut last_error = if location <= count && (*base).Control & SL_ERROR_RETURNED != 0 {
             (*base).Parameters.Others.Argument4 as usize as i32
         } else {
             0
@@ -176,13 +182,13 @@ pub unsafe fn unwind(irp: ddk::PIRP) -> Unwind {
         while location <= count {
             let control = (*frame).Control;
             let status = (*irp).IoStatus.__bindgen_anon_1.Status;
-            (*irp).PendingReturned = control & PENDING;
+            (*irp).PendingReturned = control & SL_PENDING_RETURNED;
             if status < 0 && status != last_error {
                 last_error = status;
-                (*frame).Control |= ERROR_RETURNED;
+                (*frame).Control |= SL_ERROR_RETURNED;
                 (*base).Parameters.Others.Argument4 =
                     ptr::without_provenance_mut(status as u32 as usize);
-                (*base).Control |= ERROR_RETURNED;
+                (*base).Control |= SL_ERROR_RETURNED;
             }
             let call = invoke(control, status, (*irp).Cancel);
             location += 1;
@@ -194,7 +200,7 @@ pub unsafe fn unwind(irp: ddk::PIRP) -> Unwind {
             // history across a stopped and later resumed completion.
             (*frame).MinorFunction = 0;
             (*frame).Flags = 0;
-            (*frame).Control &= ERROR_RETURNED;
+            (*frame).Control &= SL_ERROR_RETURNED;
             (*frame).Parameters.Others.Argument1 = ptr::null_mut();
             (*frame).Parameters.Others.Argument2 = ptr::null_mut();
             (*frame).Parameters.Others.Argument3 = ptr::null_mut();
@@ -208,7 +214,7 @@ pub unsafe fn unwind(irp: ddk::PIRP) -> Unwind {
                 } else {
                     ptr::null_mut()
                 };
-                if routine(device, irp, (*frame).Context) == STOP {
+                if routine(device, irp, (*frame).Context) == STATUS_MORE_PROCESSING_REQUIRED {
                     return Unwind::Stopped;
                 }
                 if (*irp).CurrentLocation != location
@@ -217,8 +223,8 @@ pub unsafe fn unwind(irp: ddk::PIRP) -> Unwind {
                 {
                     return Unwind::Invalid;
                 }
-            } else if location <= count && control & PENDING != 0 {
-                (*caller).Control |= PENDING;
+            } else if location <= count && control & SL_PENDING_RETURNED != 0 {
+                (*caller).Control |= SL_PENDING_RETURNED;
             }
             frame = caller;
         }

@@ -984,7 +984,9 @@ fn dispatcher_scopes() {
                 worker.join().unwrap();
             }
         }
-        forward_tests::synchronous_cases();
+        for mode in 0..=4 {
+            with_token::<Passive, _>(|token| forward_tests::synchronous_case(token, mode));
+        }
         ddk::EVENT.store(ptr::null_mut(), Ordering::Relaxed);
     }
 }
