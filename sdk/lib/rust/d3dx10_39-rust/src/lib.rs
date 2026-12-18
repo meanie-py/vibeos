@@ -6,8 +6,28 @@
 
 /// `D3D10_SDK_VERSION` (sdk/include/psdk/d3d10.idl).
 const D3D10_SDK_VERSION: u32 = 29;
-/// The D3DX10 SDK version this DLL implements: its name.
-const D3DX10_SDK_VERSION: u32 = 39;
+/// The DLL's own number. The C gets it from CMake: `add_d3dx10_forwarder(NN)` builds d3dx10_NN
+/// with `-DD3DX10_SDK_VERSION=NN`. Here it comes from the same place, the target name
+/// (`d3dx10_NN-rust`), so every forwarder crate has the same source.
+const D3DX10_SDK_VERSION: u32 = version_from_name(env!("CARGO_PKG_NAME"));
+
+/// `d3dx10_NN-rust` -> NN, at compile time; any other name fails the build.
+const fn version_from_name(name: &str) -> u32 {
+    let b = name.as_bytes();
+    let prefix = b"d3dx10_";
+    let mut i = 0;
+    while i < prefix.len() {
+        assert!(b[i] == prefix[i], "crate is not named d3dx10_NN-rust");
+        i += 1;
+    }
+    let mut v = 0u32;
+    while i < b.len() && b[i].is_ascii_digit() {
+        v = v * 10 + (b[i] - b'0') as u32;
+        i += 1;
+    }
+    assert!(i > prefix.len() && b[i] == b'-', "crate is not named d3dx10_NN-rust");
+    v
+}
 
 /// `BOOL WINAPI D3DX10CheckVersion(UINT d3dsdkvers, UINT d3dxsdkvers)`: whether the caller
 /// was compiled against the matching d3d and d3dx libraries.
@@ -22,10 +42,11 @@ mod tests {
 
     #[test]
     fn only_the_matching_pair_checks_out() {
+        assert_eq!(D3DX10_SDK_VERSION, 39);
         unsafe {
-            assert_eq!(D3DX10CheckVersion(29, 39), 1);
-            assert_eq!(D3DX10CheckVersion(29, 39 + 1), 0);
-            assert_eq!(D3DX10CheckVersion(28, 39), 0);
+            assert_eq!(D3DX10CheckVersion(29, D3DX10_SDK_VERSION), 1);
+            assert_eq!(D3DX10CheckVersion(29, D3DX10_SDK_VERSION + 1), 0);
+            assert_eq!(D3DX10CheckVersion(28, D3DX10_SDK_VERSION), 0);
             assert_eq!(D3DX10CheckVersion(0, 0), 0);
         }
     }
