@@ -28,6 +28,7 @@ const CORE: &str = "ntkrnl-sys/src/token.rs";
 // entry points from callbacks installed by address. Keep both lists closed.
 fn reviewed(path: &str, name: &str, abi: &str) -> Option<(&'static str, bool)> {
     let level = match (path, name, abi) {
+        ("iomgr-rust/src/irp.rs", "IoForwardIrpSynchronously", "system") => "BelowDispatch",
         // Ordinary driver spin locks. Cancel paths enter these scopes only
         // after releasing the I/O manager's cancel lock.
         (
