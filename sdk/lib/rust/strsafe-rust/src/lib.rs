@@ -1033,6 +1033,48 @@ pub unsafe fn StringCchCopyA(
     StringCopyWorkerA(pszDest, cchDest, pszSrc)
 }
 
+/// strsafe.h `StringCopyNWorkerA` -- `StringCopyNWorkerW` on bytes: copy at most `cchSrc`
+/// characters, always terminating; a destination that fills is truncated and reported.
+unsafe fn StringCopyNWorkerA(
+    mut pszDest: *mut core::ffi::c_char,
+    mut cchDest: usize,
+    mut pszSrc: *const core::ffi::c_char,
+    mut cchSrc: usize,
+) -> HRESULT {
+    let mut hr = S_OK;
+    if cchDest == 0 {
+        hr = STRSAFE_E_INVALID_PARAMETER;
+    } else {
+        while cchDest != 0 && cchSrc != 0 && *pszSrc != 0 {
+            *pszDest = *pszSrc;
+            pszDest = pszDest.add(1);
+            pszSrc = pszSrc.add(1);
+            cchDest -= 1;
+            cchSrc -= 1;
+        }
+        if cchDest == 0 {
+            pszDest = pszDest.sub(1);
+            hr = STRSAFE_E_INSUFFICIENT_BUFFER;
+        }
+        *pszDest = 0;
+    }
+    hr
+}
+
+/// strsafe.h:230 `StringCchCopyNA`. `STRSAFEAPI` inline there, so not exported here; a
+/// module that must export the name (gcc-compat's libc++ shim) wraps it.
+pub unsafe fn StringCchCopyNA(
+    pszDest: *mut core::ffi::c_char,
+    cchDest: usize,
+    pszSrc: *const core::ffi::c_char,
+    cchToCopy: usize,
+) -> HRESULT {
+    if cchDest > STRSAFE_MAX_CCH || cchToCopy > STRSAFE_MAX_CCH {
+        return STRSAFE_E_INVALID_PARAMETER;
+    }
+    StringCopyNWorkerA(pszDest, cchDest, pszSrc, cchToCopy)
+}
+
 /// strsafe.h `StringCbCatNW` (apphelp): the byte counts become WCHAR counts exactly as the
 /// header does, then it is `StringCchCatNW`.
 pub unsafe fn StringCbCatNW(

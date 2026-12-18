@@ -4249,6 +4249,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "gcc-compat-rust"
+version = "0.1.0"
+dependencies = [
+ "panic-common",
+ "strsafe-rust",
+]
+
+[[package]]
 name = "gdi32-cargo"
 version = "0.1.0"
 dependencies = [
@@ -5367,6 +5375,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "kdstub-rust"
+version = "0.1.0"
+
+[[package]]
 name = "kdvm-cargo"
 version = "0.1.0"
 dependencies = [
@@ -6057,6 +6069,14 @@ version = "0.1.0"
 dependencies = [
  "panic-lean",
  "reactos-link",
+]
+
+[[package]]
+name = "mbedtls-reactos-rust"
+version = "0.1.0"
+dependencies = [
+ "panic-common",
+ "strsafe-rust",
 ]
 
 [[package]]
