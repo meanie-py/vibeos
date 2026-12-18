@@ -18,7 +18,7 @@ use ntkrnl_sys::ddk::{
     PETHREAD, PKAPC, PKEVENT, PMDL, PKPRCB, PNPAGED_LOOKASIDE_LIST,
     PP_NPAGED_LOOKASIDE_NUMBER, PREPARSE_DATA_BUFFER, PIO_ERROR_LOG_PACKET,
     PEPROCESS, PIO_STATUS_BLOCK, PCHAR, CCHAR,
-    KPROCESSOR_MODE, HANDLE, PKNORMAL_ROUTINE, PDRIVER_CANCEL, PIO_COMPLETION_ROUTINE,
+    KPROCESSOR_MODE, HANDLE, PKNORMAL_ROUTINE, PDRIVER_CANCEL,
     IoAllocateErrorLogEntry, IoWriteErrorLogEntry, IoFreeMdl,
     KeReadStateEvent, KeDelayExecutionThread, KeWaitForSingleObject,
     KeInitializeApc, KeInsertQueueApc, MmUnlockPages,
@@ -29,7 +29,7 @@ use ntkrnl_sys::ddk::{
     _IO_PAGING_PRIORITY, IO_PAGING_PRIORITY,
     _PP_NPAGED_LOOKASIDE_NUMBER_LookasideSmallIrpList, _PP_NPAGED_LOOKASIDE_NUMBER_LookasideLargeIrpList,
     _EVENT_TYPE_NotificationEvent, _EVENT_TYPE_SynchronizationEvent,
-    _KWAIT_REASON_Executive, _KWAIT_REASON_Suspended,
+    _KWAIT_REASON_Executive,
     _KAPC_ENVIRONMENT_CurrentApcEnvironment, _KAPC_ENVIRONMENT_OriginalApcEnvironment,
     _KAPC_ENVIRONMENT_AttachedApcEnvironment,
     _LOCK_OPERATION_IoWriteAccess, _LOCK_OPERATION_IoReadAccess,
@@ -74,13 +74,6 @@ const IRP_CLASS_CACHE_OPERATION: ULONG = 0x00008000;
 const IRP_QUOTA_CHARGED: UCHAR = 0x01;
 const IRP_ALLOCATED_FIXED_SIZE: UCHAR = 0x04;
 const IRP_LOOKASIDE_ALLOCATION: UCHAR = 0x08;
-
-// Stack location control flags
-const SL_PENDING_RETURNED: UCHAR = 0x01;
-const SL_ERROR_RETURNED: UCHAR = 0x02;
-const SL_INVOKE_ON_CANCEL: UCHAR = 0x20;
-const SL_INVOKE_ON_SUCCESS: UCHAR = 0x40;
-const SL_INVOKE_ON_ERROR: UCHAR = 0x80;
 
 // File object flags
 const FO_SYNCHRONOUS_IO: ULONG = 0x00000002;
@@ -130,7 +123,6 @@ const CANCEL_STATE_IN_COMPLETED_IRP: ULONG = 0x48;
 
 // Missing status codes
 const STATUS_VERIFY_REQUIRED: NTSTATUS = 0x80000016_u32 as i32;
-const STATUS_MORE_PROCESSING_REQUIRED: NTSTATUS = 0xC0000016_u32 as i32;
 const STATUS_IO_REPARSE_TAG_NOT_HANDLED: NTSTATUS = 0xC0000279_u32 as i32;
 
 // Pool flag
@@ -273,27 +265,12 @@ unsafe fn IO_METHOD_FROM_CTL_CODE(code: ULONG) -> ULONG {
     code & 3
 }
 
-unsafe fn IopClearStackLocation(stack: PIO_STACK_LOCATION) {
-    (*stack).MinorFunction = 0;
-    (*stack).Flags = 0;
-    (*stack).Control &= SL_ERROR_RETURNED;
-    (*stack).Parameters.Others.Argument1 = null_mut();
-    (*stack).Parameters.Others.Argument2 = null_mut();
-    (*stack).Parameters.Others.Argument3 = null_mut();
-    (*stack).FileObject = null_mut();
-}
-
 unsafe fn IoGetCurrentIrpStackLocation(irp: PIRP) -> PIO_STACK_LOCATION {
     get_current_stack_location(irp)
 }
 
 unsafe fn IoGetNextIrpStackLocation(irp: PIRP) -> PIO_STACK_LOCATION {
     stack_location_add(get_current_stack_location(irp), -1)
-}
-
-unsafe fn IoMarkIrpPending(irp: PIRP) {
-    let stack = IoGetCurrentIrpStackLocation(irp);
-    (*stack).Control |= SL_PENDING_RETURNED;
 }
 
 // An atomic exchange, as the DDK's InterlockedExchangePointer is: the exchange is what decides
@@ -325,41 +302,8 @@ unsafe fn IoReleaseCancelSpinLock(irql: KIRQL) {
     IoReleaseCancelSpinLock(irql)
 }
 
-unsafe fn IoCopyCurrentIrpStackLocationToNext(irp: PIRP) {
-    let src = IoGetCurrentIrpStackLocation(irp);
-    let dst = IoGetNextIrpStackLocation(irp);
-    core::ptr::copy_nonoverlapping(src, dst, 1);
-}
-
-unsafe fn IoSetCompletionRoutine(
-    irp: PIRP,
-    routine: PIO_COMPLETION_ROUTINE,
-    context: PVOID,
-    on_success: bool,
-    on_error: bool,
-    on_cancel: bool,
-) {
-    let stack = IoGetNextIrpStackLocation(irp);
-    (*stack).CompletionRoutine = routine;
-    (*stack).Context = context;
-    (*stack).Control = 0;
-    if on_success {
-        (*stack).Control |= SL_INVOKE_ON_SUCCESS;
-    }
-    if on_error {
-        (*stack).Control |= SL_INVOKE_ON_ERROR;
-    }
-    if on_cancel {
-        (*stack).Control |= SL_INVOKE_ON_CANCEL;
-    }
-}
-
 unsafe fn PtrToUlong(p: PVOID) -> ULONG {
     p as usize as ULONG
-}
-
-unsafe fn UlongToPtr(u: ULONG) -> PVOID {
-    u as usize as PVOID
 }
 
 unsafe extern "system" fn IopFreeIrpKernelApc(
@@ -1691,7 +1635,7 @@ unsafe fn irp_trace_report(irp: PIRP) {
             rec.ret[0], rec.ret[1], rec.ret[2], rec.ret[3], rec.ret[4], rec.ret[5],
         );
     }
-    // After completion CurrentLocation is StackCount + 1, so the "current" location lies one
+    // At the last callback CurrentLocation is StackCount + 1, so the "current" location lies one
     // past the IRP. Under special pool that is the guard page: reading it faulted (0x1E in
     // this report, i386 2026-12-12). Read it only while it is inside the IRP.
     let major = if (*irp).CurrentLocation >= 1 && (*irp).CurrentLocation <= (*irp).StackCount {
@@ -1725,76 +1669,30 @@ pub unsafe extern "fastcall" fn IofCompleteRequest(Irp: PIRP, PriorityBoost: CCH
 }
 #[inline(always)]
 unsafe fn IofCompleteRequestInner(Irp: PIRP, PriorityBoost: CCHAR) {
-    let mut StackPtr: PIO_STACK_LOCATION;
-    let LastStackPtr: PIO_STACK_LOCATION;
-    let mut DeviceObject: PDEVICE_OBJECT;
     let FileObject: PFILE_OBJECT;
     let Thread: PETHREAD;
-    let mut Status: NTSTATUS;
     let mut Mdl: PMDL;
     let mut NextMdl: PMDL;
     let MasterCount: ULONG;
     let MasterIrp: PIRP;
     let Flags: ULONG;
-    let mut ErrorCode: NTSTATUS = STATUS_SUCCESS;
     let mut DataBuffer: PREPARSE_DATA_BUFFER = null_mut();
 
-    if (*Irp).CurrentLocation > ((*Irp).StackCount + 1) as i8 {
-        if irp_trace_armed() {
-            irp_trace_report(Irp);
+    // A stopping completion routine may have already destroyed the packet.
+    // Only the finish path returns an IRP to the I/O manager.
+    let Irp = match ntkrnl_sys::forward::unwind(Irp) {
+        ntkrnl_sys::forward::Unwind::Finish(packet) => packet,
+        ntkrnl_sys::forward::Unwind::Stopped => return,
+        ntkrnl_sys::forward::Unwind::AlreadyComplete => {
+            if irp_trace_armed() {
+                irp_trace_report(Irp);
+            }
+            KeBugCheckEx(MULTIPLE_IRP_COMPLETE_REQUESTS, Irp as usize, 0, 0, 0);
         }
-        KeBugCheckEx(MULTIPLE_IRP_COMPLETE_REQUESTS, Irp as usize, 0, 0, 0);
-    }
-
-    LastStackPtr = first_stack_location(Irp);
-    if ((*LastStackPtr).Control & SL_ERROR_RETURNED) != 0 {
-        ErrorCode = PtrToUlong((*LastStackPtr).Parameters.Others.Argument4) as NTSTATUS;
-    }
-
-    StackPtr = IoGetCurrentIrpStackLocation(Irp);
-    (*Irp).CurrentLocation += 1;
-    set_current_stack_location(Irp, stack_location_add(get_current_stack_location(Irp), 1));
-
-    while (*Irp).CurrentLocation <= ((*Irp).StackCount + 1) as i8 {
-        (*Irp).PendingReturned = if ((*StackPtr).Control & SL_PENDING_RETURNED) != 0 { 1u8 } else { 0u8 };
-
-        if !NT_SUCCESS((*Irp).IoStatus.__bindgen_anon_1.Status) {
-            if (*Irp).IoStatus.__bindgen_anon_1.Status != ErrorCode {
-                ErrorCode = (*Irp).IoStatus.__bindgen_anon_1.Status;
-                (*StackPtr).Control |= SL_ERROR_RETURNED;
-                (*LastStackPtr).Parameters.Others.Argument4 = UlongToPtr(ErrorCode as ULONG);
-                (*LastStackPtr).Control |= SL_ERROR_RETURNED;
-            }
+        ntkrnl_sys::forward::Unwind::Invalid => {
+            KeBugCheckEx(NO_MORE_IRP_STACK_LOCATIONS, Irp as usize, 0, 0, 0);
         }
-
-        if (NT_SUCCESS((*Irp).IoStatus.__bindgen_anon_1.Status) && ((*StackPtr).Control & SL_INVOKE_ON_SUCCESS) != 0)
-            || (!NT_SUCCESS((*Irp).IoStatus.__bindgen_anon_1.Status) && ((*StackPtr).Control & SL_INVOKE_ON_ERROR) != 0)
-            || ((*Irp).Cancel != 0 && ((*StackPtr).Control & SL_INVOKE_ON_CANCEL) != 0)
-        {
-            IopClearStackLocation(StackPtr);
-
-            if (*Irp).CurrentLocation == ((*Irp).StackCount + 1) as i8 {
-                DeviceObject = null_mut();
-            } else {
-                DeviceObject = (*IoGetCurrentIrpStackLocation(Irp)).DeviceObject;
-            }
-
-            Status = ((*StackPtr).CompletionRoutine.unwrap())(DeviceObject, Irp, (*StackPtr).Context);
-
-            if Status == STATUS_MORE_PROCESSING_REQUIRED {
-                return;
-            }
-        } else {
-            if (*Irp).CurrentLocation <= (*Irp).StackCount as i8 && (*Irp).PendingReturned != 0 {
-                IoMarkIrpPending(Irp);
-            }
-            IopClearStackLocation(StackPtr);
-        }
-
-        StackPtr = stack_location_add(StackPtr, 1);
-        (*Irp).CurrentLocation += 1;
-        set_current_stack_location(Irp, stack_location_add(get_current_stack_location(Irp), 1));
-    }
+    };
 
     if ((*Irp).Flags & IRP_ASSOCIATED_IRP) != 0 {
         MasterIrp = (*Irp).AssociatedIrp.MasterIrp;
@@ -1907,17 +1805,6 @@ unsafe fn IofCompleteRequestInner(Irp: PIRP, PriorityBoost: CCHAR) {
     }
 }
 
-unsafe extern "system" fn IopSynchronousCompletion(
-    _DeviceObject: PDEVICE_OBJECT,
-    Irp: PIRP,
-    Context: PVOID,
-) -> NTSTATUS {
-    if (*Irp).PendingReturned != 0 {
-        KeSetEvent(Context as PVOID, IO_NO_INCREMENT, 0u8);
-    }
-    STATUS_MORE_PROCESSING_REQUIRED
-}
-
 #[no_mangle]
 pub unsafe extern "system" fn IoForwardIrpSynchronously(
     DeviceObject: PDEVICE_OBJECT,
@@ -1925,30 +1812,11 @@ pub unsafe extern "system" fn IoForwardIrpSynchronously(
 ) -> BOOLEAN {
     let DeviceObject = opaque_ptr(DeviceObject);
     let Irp = opaque_ptr(Irp);
-    let mut Event: _KEVENT = zeroed();
-    let mut Status: NTSTATUS;
-
-    if (*Irp).CurrentLocation > (*Irp).StackCount as i8 || (*Irp).CurrentLocation <= 1 {
-        return 0u8;
-    }
-
-    KeInitializeEvent(addr_of_mut!(Event), _EVENT_TYPE_NotificationEvent, 0u8);
-    IoCopyCurrentIrpStackLocationToNext(Irp);
-    IoSetCompletionRoutine(Irp, Some(IopSynchronousCompletion), addr_of_mut!(Event) as PVOID, true, true, true);
-
-    Status = IoCallDriver(DeviceObject, Irp);
-
-    if Status == STATUS_PENDING {
-        KeWaitForSingleObject(
-            addr_of_mut!(Event) as PVOID,
-            _KWAIT_REASON_Suspended,
-            0i8,
-            0u8,
-            null_mut(),
-        );
-    }
-
-    1u8
+    // The synchronous forwarding contract permits a non-alertable kernel
+    // wait. A false result leaves both the cursor and the packet untouched.
+    ntkrnl_sys::token::with_token::<ntkrnl_sys::token::BelowDispatch, _>(|token| {
+        ntkrnl_sys::forward::with_lower(DeviceObject, Irp, |request| request.synchronous(token)) as BOOLEAN
+    })
 }
 
 #[no_mangle]

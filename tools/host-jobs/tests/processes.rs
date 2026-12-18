@@ -163,6 +163,11 @@ fn a_waiting_wide_job_keeps_freed_slots_from_the_jobs_behind_it() {
     let mut late = spawn_wide(&f, "1", "late");
     thread::sleep(Duration::from_millis(150));
     assert!(!f.0.join("late").exists(), "late took a slot wide was gathering");
+    // The dispatcher says so: two slots held for `wide`, `late` waiting behind the hold.
+    let last = fs::read_to_string(f.0.join("dispatch-last.json")).unwrap();
+    assert!(last.contains("\"held_for_wide\":2,"), "{last}");
+    assert!(last.contains("\"behind_wide_hold\":1"), "{last}");
+    assert!(last.contains("\"free_cpus\":0,"), "held slots are not free: {last}");
     f.release("a", &mut a);
     thread::sleep(Duration::from_millis(150));
     assert!(!f.0.join("late").exists(), "late took the slot a freed");
@@ -1248,6 +1253,36 @@ fn a_waiting_ticket_picks_up_a_profile_corrected_while_it_waits() {
         row.matches("\"profile\":").count(),
         1,
         "one profile field: {row}"
+    );
+}
+
+#[test]
+fn a_profiled_edge_reserves_its_profile_not_the_floor() {
+    let f = Fixture::new();
+    let run = || {
+        let status = f
+            .command()
+            .env_remove("VIBEOS_HOST_JOB_MEMORY_MIB")
+            .env("VIBEOS_HOST_MEMORY_MIB", "4096")
+            .args(["--kind", "edge", "--", "cargo", "--version"])
+            .status()
+            .unwrap();
+        assert!(status.success());
+    };
+    run();
+    let log = fs::read_to_string(f.0.join("job-metrics.jsonl")).unwrap();
+    let first = log.lines().last().unwrap();
+    assert!(first.contains("\"memory_kib\":2097152,"), "unprofiled: the floor: {first}");
+    assert!(first.contains("\"profile_after_kib\":null"), "a hit starts no profile: {first}");
+    let key = first.split("\"profile_key\":\"").nth(1).unwrap().split('"').next().unwrap();
+    fs::create_dir_all(f.0.join("memory-profiles")).unwrap();
+    fs::write(f.0.join("memory-profiles").join(key), "400000\n").unwrap();
+    run();
+    let log = fs::read_to_string(f.0.join("job-metrics.jsonl")).unwrap();
+    let second = log.lines().last().unwrap();
+    assert!(
+        second.contains(&format!("\"memory_kib\":{},", 400000 + 400000 / 4 + 64 * 1024)),
+        "profiled: its compile peak: {second}"
     );
 }
 

@@ -1,0 +1,22 @@
+# gcc-compat-rust — Rust translation of sdk/lib/gcc-compat (the `stdc++compat` static library):
+# the C runtime names llvm-mingw's libc++/libc++abi expect and ReactOS's msvcrt lacks.
+# staticlib → libgcc_compat_rust.a; consumers link it as `engine:crate:gcc-compat-rust::TRUE`.
+
+[package]
+name = "gcc-compat-rust"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+name = "gcc_compat_rust"
+path = "src/lib.rs"
+crate-type = ["staticlib"]
+
+[features]
+default = ["rand_s"]
+# rand_s.c is only compiled when DLL_EXPORT_VERSION < 0x600 (msvcrt has no rand_s before NT6).
+rand_s = []
+
+[dependencies]
+strsafe-rust = { path = "../strsafe-rust" }
+panic-common = { path = "../panic-common", features = ["user"] }

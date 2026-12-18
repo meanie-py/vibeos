@@ -96,7 +96,7 @@ fn main() {
     }
     // The unmutated copy must agree too, or the mutant verdicts below mean nothing.
     for (i, &c) in cases.iter().enumerate() {
-        unsafe { ndr::mutant::SITE = 0 };
+        ndr::mutant::select(0);
         if run(&mutant, c) != golden[i] {
             fails.push(format!("mutant engine with no site selected differs from C on {c:?}"));
         }
@@ -104,14 +104,14 @@ fn main() {
     let names = ["EmbeddedPointerMarshall", "EmbeddedPointerUnmarshall", "EmbeddedPointerBufferSize",
                  "EmbeddedPointerMemorySize", "EmbeddedPointerFree"];
     for (k, name) in names.iter().enumerate() {
-        unsafe { ndr::mutant::SITE = k as u32 + 1 };
+        ndr::mutant::select(k as u32 + 1);
         let killed = cases.iter().enumerate().filter(|(i, &c)| run(&mutant, c) != golden[*i]).count();
         println!("mutant {} ({name} `u += 8`): killed by {killed}/{} cases", k + 1, cases.len());
         if killed == 0 {
             fails.push(format!("mutant {} ({name} `u += 8`) SURVIVED: no case tells it from the C", k + 1));
         }
     }
-    unsafe { ndr::mutant::SITE = 0 };
+    ndr::mutant::select(0);
     println!("rpcrt4 NDR FC_PP/FC_VARIABLE_REPEAT, {width}-bit: {} cases x 5 stages, Rust vs C: {} differ",
              cases.len(), fails.len());
     if !fails.is_empty() {

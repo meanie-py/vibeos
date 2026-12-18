@@ -25,6 +25,7 @@ arp-rust 9
 at-rust 17
 atapi-legacy-rust 47
 atapi-rust 345
+atl-rust 241
 atlclasses-rust 407
 attrib-rust 7
 audio-convert-difftest 15
@@ -78,6 +79,7 @@ cnt-ctype 38
 cnt-difftest 377
 cnt-rust 307
 cnt-rust-lib 2
+combase-rust 630
 comctl32-rust 2155
 comdlg32-rust 379
 comp-rust 3
@@ -225,6 +227,7 @@ fsutil-rust 34
 ftfd-rust 51
 ftp-rust 192
 fusion-rust 99
+gcc-compat-rust 10
 gdi32-rust 584
 gdi32_vista-rust 14
 gdiplus-rust 1078
@@ -266,7 +269,7 @@ inseng-rust 230
 installfreeldr-rust 7
 interlck 7
 intl-rust 99
-iomgr-rust 539
+iomgr-rust 533
 ipconfig-rust 22
 iphlpapi-rust 262
 itss-rust 195
@@ -285,10 +288,11 @@ kdbg-rust 167
 kdcom-rust 9
 kdcom-serial-rust 22
 kdgdb-rust 80
+kdstub-rust 1
 kdvm-rust 21
 ke-inlines 92
 ke-macros 50
-kernel-safety 110
+kernel-safety 124
 kernel-safety-loom 9
 kernel32-rust 1675
 kernel32-shared-rust 6
@@ -319,6 +323,7 @@ luid 13
 magnify-rust 16
 main-rust 32
 mapi32-rust 168
+mbedtls-reactos-rust 3
 mciavi32-rust 52
 mcicda-rust 40
 mciqtz32-rust 63
@@ -357,6 +362,7 @@ msadp32-rust 23
 msafd-rust 76
 mscms-rust 69
 msconfig-rust 23
+mscoree-rust 383
 msctf-rust 2119
 msctfime-rust 1563
 msdmo-rust 35
@@ -417,7 +423,7 @@ nt-rust 3
 ntdll-rust 329
 ntdll-sys 20
 ntdsapi-rust 10
-ntkrnl-sys 818
+ntkrnl-sys 823
 ntlanman-rust 17
 ntmarta-rust 29
 ntobjshex-rust 527
@@ -587,7 +593,7 @@ stortest-rust 10
 streamci-rust 4
 strmbase-rust 283
 strsafe-difftest 10
-strsafe-rust 93
+strsafe-rust 92
 subst-rust 6
 svcctl-stub 6
 svchost-rust 47
@@ -626,6 +632,7 @@ ucrt-rust 2205
 ucx01000-rust 1116
 udmihelp-rust 5
 uefildr-cargo 3
+uiautomationcore-rust 780
 umandlg-rust 17
 umpnpmgr-rust 131
 uniata-rust 295

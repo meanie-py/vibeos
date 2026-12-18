@@ -15,9 +15,9 @@ fn main() {
     };
 
     let link_order: &[&str] = match arch.as_str() {
-        "x86" => &["body", "engine:uuid", "engine:c:cpprt", "import:cryptui", "import:crypt32", "import:ole32", "import:user32", "import:msvcrt", "import:kernel32", "import:ntdll", "toolchain:libc++.a", "toolchain:libc++abi.a", "toolchain:libunwind.a", "toolchain:libwinpthread.a", "engine:c:stdc++compat", "engine:oldnames", "import:kernel32_vista", "engine:pseh", "engine:chkstk"],
-        "x86_64" => &["body", "engine:uuid", "engine:c:cpprt", "import:cryptui", "import:crypt32", "import:ole32", "import:user32", "import:msvcrt", "import:kernel32", "import:ntdll", "toolchain:libc++.a", "toolchain:libc++abi.a", "toolchain:libunwind.a", "toolchain:libwinpthread.a", "engine:c:stdc++compat", "engine:oldnames", "import:kernel32_vista", "engine:pseh"],
-        "aarch64" => &["body", "engine:uuid", "engine:c:cpprt", "import:cryptui", "import:crypt32", "import:ole32", "import:user32", "import:msvcrt", "import:kernel32", "import:ntdll", "toolchain:libc++.a", "toolchain:libc++abi.a", "toolchain:libunwind.a", "toolchain:libwinpthread.a", "engine:c:stdc++compat", "engine:oldnames", "import:kernel32_vista", "engine:pseh", "engine:chkstk"],
+        "x86" => &["body", "engine:uuid", "engine:c:cpprt", "import:cryptui", "import:crypt32", "import:ole32", "import:user32", "import:msvcrt", "import:kernel32", "import:ntdll", "toolchain:libc++.a", "toolchain:libc++abi.a", "toolchain:libunwind.a", "toolchain:libwinpthread.a", "engine:c:stdc++compat", "engine:crate:gcc-compat-rust::TRUE", "engine:oldnames", "import:kernel32_vista", "engine:pseh", "engine:chkstk"],
+        "x86_64" => &["body", "engine:uuid", "engine:c:cpprt", "import:cryptui", "import:crypt32", "import:ole32", "import:user32", "import:msvcrt", "import:kernel32", "import:ntdll", "toolchain:libc++.a", "toolchain:libc++abi.a", "toolchain:libunwind.a", "toolchain:libwinpthread.a", "engine:c:stdc++compat", "engine:crate:gcc-compat-rust::TRUE", "engine:oldnames", "import:kernel32_vista", "engine:pseh"],
+        "aarch64" => &["body", "engine:uuid", "engine:c:cpprt", "import:cryptui", "import:crypt32", "import:ole32", "import:user32", "import:msvcrt", "import:kernel32", "import:ntdll", "toolchain:libc++.a", "toolchain:libc++abi.a", "toolchain:libunwind.a", "toolchain:libwinpthread.a", "engine:c:stdc++compat", "engine:crate:gcc-compat-rust::TRUE", "engine:oldnames", "import:kernel32_vista", "engine:pseh", "engine:chkstk"],
         _ => unreachable!(),
     };
 

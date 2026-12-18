@@ -695,8 +695,9 @@ unsafe extern "C" fn read_table_from_storage(
     let mut j: UINT = 0;
     let mut row_size: UINT = 0;
     let mut row_size_mem: UINT = 0;
+    let mut bytes_per_strref: UINT = (*db).bytes_per_strref;
 
-    row_size = table_get_row_size(db, (*t).colinfo, (*t).col_count, (*db).bytes_per_strref);
+    row_size = table_get_row_size(db, (*t).colinfo, (*t).col_count, bytes_per_strref);
     row_size_mem = table_get_row_size(db, (*t).colinfo, (*t).col_count, LONG_STR_BYTES);
 
     /* if we can't read the table, just assume that it's empty */
@@ -712,9 +713,33 @@ unsafe extern "C" fn read_table_from_storage(
     }
 
     'err: {
+        // A transform can change the string pool's ref width without re-encoding every
+        // table stream: data that only divides evenly at 2-byte refs was written with them
+        // (Wine e0130972).
+        if rawsize.wrapping_rem(row_size) != 0 && bytes_per_strref == LONG_STR_BYTES {
+            let alt_row_size: UINT = table_get_row_size(
+                db,
+                (*t).colinfo,
+                (*t).col_count,
+                ::core::mem::size_of::<USHORT>() as UINT,
+            );
+            if alt_row_size != row_size && rawsize.wrapping_rem(alt_row_size) == 0 {
+                WARN!("Table %s: data uses %u-byte string refs, not %u\n",
+                    debugstr_w(core::ptr::addr_of_mut!((*t).name) as *mut WCHAR as LPCWSTR),
+                    ::core::mem::size_of::<USHORT>() as UINT, bytes_per_strref);
+                bytes_per_strref = ::core::mem::size_of::<USHORT>() as UINT;
+                row_size = alt_row_size;
+            }
+        }
         if rawsize.wrapping_rem(row_size) != 0 {
-            WARN!("Table size is invalid %d/%d\n", rawsize, row_size);
-            break 'err;
+            // up to 3 trailing pad bytes are tolerated, as native does (Wine 24bbf46c)
+            let padding: UINT = rawsize.wrapping_rem(row_size);
+            if padding < 4 {
+                rawsize = rawsize.wrapping_sub(padding);
+            } else {
+                WARN!("Table size is invalid %d/%d\n", rawsize, row_size);
+                break 'err;
+            }
         }
 
         (*t).row_count = rawsize.wrapping_div(row_size);
@@ -753,7 +778,7 @@ unsafe extern "C" fn read_table_from_storage(
                 let n: UINT = bytes_per_column(
                     db,
                     (*t).colinfo.offset(j as isize),
-                    (*db).bytes_per_strref,
+                    bytes_per_strref,
                 );
                 let mut k: UINT;
 
@@ -3603,8 +3628,9 @@ unsafe extern "C" fn TransformView_add_column(tv: *mut table_view, rec: *mut MSI
     }
 
     if (qlen as usize) > ARRAY_SIZE!(buf) as usize {
-        query = malloc((len as usize).wrapping_mul(core::mem::size_of::<WCHAR>())) as *mut WCHAR;
-        qlen = len as UINT;
+        // size it from the TOTAL query length: `len` was only the last field's, so the
+        // fields copied below overran the block (Wine 3eae4b79, heap overflow)
+        query = malloc((qlen as usize).wrapping_mul(core::mem::size_of::<WCHAR>())) as *mut WCHAR;
         if query.is_null() {
             return ERROR_OUTOFMEMORY;
         }
@@ -3906,7 +3932,8 @@ unsafe extern "C" fn TransformView_delete_row(view: *mut MSIVIEW, row: UINT) -> 
     if len > (ARRAY_SIZE!(buf) as UINT) {
         query = malloc((len as usize) * core::mem::size_of::<WCHAR>()) as *mut WCHAR;
         if query.is_null() {
-            free(tv as *mut core::ffi::c_void);
+            // `tv` is the view, owned by the caller: freeing it here was a use-after-free
+            // for whoever releases the view next (Wine 21a62a10)
             free(key as *mut core::ffi::c_void);
             return ERROR_OUTOFMEMORY;
         }

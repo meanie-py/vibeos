@@ -40,7 +40,6 @@ pub struct drop_view {
     pub db: *mut MSIDATABASE,
     pub table: *mut MSIVIEW,
     pub colinfo: *mut column_info,
-    pub hold: INT,
 }
 
 unsafe extern "C" fn DROP_execute(mut view: *mut tagMSIVIEW, mut record: *mut MSIRECORD) -> UINT {

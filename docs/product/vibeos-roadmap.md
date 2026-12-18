@@ -140,13 +140,17 @@ that, these eight items in this order:
      About a dozen real bugs fell out, several inherited from the C (Ob name overreads, a
      terminator overrun, a use-after-free on relative reparse, lost references to nested
      link targets, a pageable read at DISPATCH_LEVEL, two accounting races).
-   - **Open in Phase A:** (a) IRQL tokens are still minted by unchecked `unsafe` claims (39
-     sites outside the library); verifying that mints happen only at real entry points is
-     in progress and strengthens every lock, wait and callback type. (b) IRP forwarding and
-     completion unwinding need their own designs. (c) The deep MM core (PFN database,
-     working sets, VADs) stays an audited `unsafe` core with Kani on top. Hold MM list and
-     page-table work until smp-bringup closes the amd64 teardown corruption (Known bugs).
-     (d) The four i386 `ExInterlocked` assertion failures.
+   - **Phase A follow-up.** `scan_token_entries` restricts IRQL token creation to
+     reviewed entry points. Native callers must still meet the actual IRQL contract.
+     The keyboard and mouse class drivers use consuming pass-through. The I/O manager
+     uses checked synchronous forwarding and completion unwinding. Extend these only
+     where the lower stack obeys the same ownership contract. The i386 `ExInterlocked`
+     export probe now measures register preservation around the call itself.
+   - **MM core remains on hold.** The PFN database, working sets and VADs need a
+     separately reviewed pilot after smp-bringup closes the amd64 teardown corruption
+     (Known bugs). See the proposed order and proof targets in
+     [kernel safety design](../engineering/kernel-safety-design.md#mm-core-after-the-teardown-investigation).
+     Keep MM lists and page tables unchanged during that investigation.
    - **Kernel-adjacent seams (Phase A, second ring).** These also need idioms before
      migration:
      - **win32k:** user-mode callbacks (`KeUserModeCallback`), where the classic Windows
@@ -5386,7 +5390,11 @@ Field-manual § pointers hold the full writeups. **Update on state change.**
   seeded from N rounds and record a *distribution* (or the underlying nondeterminism is fixed),
   re-seeding is not a fix for any of these — it just re-rolls the dice.
   - amd64 also showed `MmMdl: OK -> NO-END` once in 16 (a hang, not a fail) — worth watching,
-    single occurrence, not yet a claim.
+    single occurrence, not yet a claim. **Second sighting 2026-12-18:** gate
+    `/tmp/vibeos-cli/20261218-093743-B6uF9L-gate-i386+amd64+arm64`, conf-amd64 first attempt:
+    `MmMdl: OK -> TIMEOUT`, and every kmtest after it (MmSection, MmReservedMapping*, Npfs*,
+    61 in all) went NO-END, i.e. the guest hung inside MmMdl. The retry passed. The branch
+    changed only user-mode msi/rpcrt4, and the host was under heavy multi-lane build load.
   Deterministic-vs-flaky is only separable because rounds are repeated on one frozen media and
   recorded per-round; a single sweep reports all five of these identically.
 - **arm64 sweep failures — SUPERSEDED by the `MmDeleteRmap` root cause below; kept only for the

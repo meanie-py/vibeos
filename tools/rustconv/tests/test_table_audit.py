@@ -278,3 +278,30 @@ def test_a_comment_opener_inside_a_string_literal_is_data(tmp_path):
         '    { L"a/*b", L"c" },\n};\n'
     )
     assert len(parse_c_tables(c)["data_qfe"]) == 2
+
+
+_PER_ARCH = (
+    "#ifdef __i386__\nstatic const BYTE t[2] = { 1, 2 };\n"
+    "#elif defined(__x86_64__)\nstatic const BYTE t[2] = { 3, 4 };\n"
+    "#else\nstatic const BYTE t[1] = { 5 };\n#endif\n"
+)
+
+
+def test_per_arch_if_arms_are_alternatives_not_a_collision(tmp_path):
+    # mscoree metahost.c: `libmono2_arch_dll` once per arch arm. Each arm needs a Rust twin.
+    c = _c(tmp_path, _PER_ARCH)
+    rust_all = (
+        '#[cfg(target_arch = "x86")]\nstatic t: [u8; 2] = [1, 2];\n'
+        '#[cfg(target_arch = "x86_64")]\nstatic t: [u8; 2] = [3, 4];\n'
+        '#[cfg(target_arch = "aarch64")]\nstatic t: [u8; 1] = [5];\n'
+    )
+    assert [d.kind for d in audit_tables(c, rust_all)] == ["ok"]
+    # An arm with no matching Rust definition is still a finding.
+    (d,) = audit_tables(c, rust_all.replace("[3, 4]", "[3, 9]"))
+    assert d.kind == "value"
+
+
+def test_same_arm_repeat_still_raises(tmp_path):
+    c = _c(tmp_path, "#if FOO > 1\nstatic const BYTE t[1] = { 1 };\nstatic const BYTE t[1] = { 2 };\n#endif\n")
+    with pytest.raises(TableParseError, match="refusing to guess"):
+        parse_c_tables(c)

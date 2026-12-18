@@ -453,8 +453,19 @@ dependencies = [
 name = "atl-cargo"
 version = "0.1.0"
 dependencies = [
- "panic-lean",
+ "panic-common",
  "reactos-link",
+]
+
+[[package]]
+name = "atl-rust"
+version = "0.1.0"
+dependencies = [
+ "conutils-h",
+ "ntdll-sys",
+ "panic-common",
+ "strsafe-rust",
+ "win32macros-rust",
 ]
 
 [[package]]
@@ -1427,6 +1438,18 @@ dependencies = [
 [[package]]
 name = "com-sys"
 version = "0.1.0"
+
+[[package]]
+name = "combase-rust"
+version = "0.1.0"
+dependencies = [
+ "conutils-h",
+ "ntdll-sys",
+ "panic-common",
+ "strsafe-rust",
+ "win32macros-rust",
+ "winelist-rust",
+]
 
 [[package]]
 name = "comcat-cargo"
@@ -4361,6 +4384,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "gcc-compat-rust"
+version = "0.1.0"
+dependencies = [
+ "panic-common",
+ "strsafe-rust",
+]
+
+[[package]]
 name = "gdi32-cargo"
 version = "0.1.0"
 dependencies = [
@@ -5479,6 +5510,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "kdstub-rust"
+version = "0.1.0"
+
+[[package]]
 name = "kdvm-cargo"
 version = "0.1.0"
 dependencies = [
@@ -6169,6 +6204,14 @@ version = "0.1.0"
 dependencies = [
  "panic-lean",
  "reactos-link",
+]
+
+[[package]]
+name = "mbedtls-reactos-rust"
+version = "0.1.0"
+dependencies = [
+ "panic-common",
+ "strsafe-rust",
 ]
 
 [[package]]
@@ -6875,8 +6918,20 @@ dependencies = [
 name = "mscoree-cargo"
 version = "0.1.0"
 dependencies = [
- "panic-lean",
+ "panic-common",
  "reactos-link",
+]
+
+[[package]]
+name = "mscoree-rust"
+version = "0.1.0"
+dependencies = [
+ "conutils-h",
+ "ntdll-sys",
+ "panic-common",
+ "strsafe-rust",
+ "win32macros-rust",
+ "winelist-rust",
 ]
 
 [[package]]
@@ -11934,6 +11989,19 @@ version = "0.1.0"
 dependencies = [
  "panic-lean",
  "reactos-link",
+]
+
+[[package]]
+name = "uiautomationcore-rust"
+version = "0.1.0"
+dependencies = [
+ "conutils-h",
+ "ntdll-sys",
+ "panic-common",
+ "strsafe-rust",
+ "win32macros-rust",
+ "winelist-rust",
+ "winerbtree-rust",
 ]
 
 [[package]]
