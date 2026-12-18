@@ -6,7 +6,8 @@
 //! kernel32-vista-rust — Rust translation of dll/win32/kernel32/kernel32_vista/*.c
 //! (the kernel32_vista_static NT6/Vista+ API set). staticlib → libkernel32_vista_rust.a,
 //! linked into BOTH kernel32.dll and kernel32_vista.dll (C kernel32_vista_static dropped).
-//! kernel32_vista's DllMain.c stays C (collision: this .a links into kernel32.dll too).
+//! kernel32_vista's DllMain is `dllmain.rs`, behind the `dllmain` feature that only
+//! kernel32_vista.dll's link sets (this .a links into kernel32.dll too, which has its own).
 //! See docs/engineering/kernel32-shared-vista-rust-plan.md.
 
 // Crate-wide `w!("...")` — compile-time NUL-terminated UTF-16 literal (same as kernel32-rust).
@@ -29,6 +30,8 @@ macro_rules! w {
 }
 
 pub mod common;
+#[cfg(feature = "dllmain")]
+pub mod dllmain;
 pub mod localenametolcid_table;
 
 pub mod enumlocales;

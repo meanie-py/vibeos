@@ -618,6 +618,39 @@ I/O failure. Borrowed mappings, partial MDLs and pool MDLs are excluded.
 Host models vary submission, completion, mapping and cache maintenance.
 They cannot verify a driver or a hardware cache.
 
+#### MM core after the teardown investigation
+
+This is a proposed order for review. Keep the running MM implementation
+unchanged while smp-bringup investigates amd64 process teardown.
+
+1. Separate address arithmetic from mutation in `ARM3/vadnode.rs`.
+   For `MiInsertVadEx`, represent a nonempty inclusive byte range. Check
+   page rounding, base alignment, `start + (length - 1)` and the applicable
+   address ceiling before deriving the two inclusive VPNs. Keep top-down
+   selection and fixed-base requests distinct. Prove containment and
+   rejection of wraparound with Kani for both 32- and 64-bit inputs.
+2. Bind a VAD search result to one process and one uninterrupted hold of
+   its address creation lock. Recheck `VmDeleted` after acquisition. The
+   insertion parent becomes invalid at unlock. Consume it once under the
+   same process's exclusive working set lock, in the order used by
+   `MiInsertVadEx`. Test compile failures for escaping a parent, mixing
+   processes and inserting through a shared view.
+3. Pair each working set acquisition with the corresponding native release
+   in `ntkrnl-sys/src/inline/mm.rs`. Preserve the guarded region and
+   thread ownership flags. Treat fault handling and the already-guarded
+   `Unsafe` variant separately. On unlock and retry, discard borrowed
+   views and look up the mapping again.
+4. Start PFN access with copied fields under the PFN lock. Preserve
+   `MiGetPfnEntry`'s physical limit and bitmap hole check. Check the bitmap
+   index width before conversion. Keep early initialization separate while
+   the bitmap is absent. A valid number alone gives no ownership of a page.
+   Release at the original IRQL and require a separate page reference for
+   use across unlock. Keep list transitions and TLB maintenance in MM.
+
+After the hold, land each change independently. Repeat the original
+appstorm32 teardown workload alongside the normal guest tests. A green
+desktop smoke alone cannot establish that the reported race is gone.
+
 ### UART registers and caller buffers
 
 The Cport NS16550 bank bounds eight byte registers. Read and write enums
@@ -724,6 +757,55 @@ Forwarding to another device, stack copying and skipping, completion
 routine unwind, partial transfers, direct I/O and METHOD_NEITHER are
 separate contracts. Do not apply this leaf interface to those operations.
 Keep fast I/O on its independent ABI.
+
+#### Forwarding and completion
+
+The keyboard and mouse class drivers use `ntkrnl_sys::forward::with_lower`
+for pass-through. The unsafe caller provides the live target, an initialized
+packet, exclusive dispatch rights and the lower stack's completion contract.
+It must have no competing cancel routine or pending obligation. The scoped
+`Forward` value can produce a matching result only by consuming itself.
+The caller still has a raw pointer at the ABI boundary and must respect the
+transfer.
+
+* `pass` reuses the frame. The lower call can free the packet before
+  returning. Only its status comes back.
+* `synchronous` requires a waitable token and a context where blocking
+  permits progress. It rejects a missing or inconsistent frame before
+  changing the IRP, copies the DDK prefix into the spare frame and replaces
+  its control bits, callback and context. The upper registration survives.
+  The private callback stops completion on success, error and cancellation.
+  It signals a resident notification event as its last access, regardless
+  of the pending bit. A pending return waits even if completion raced ahead.
+  The wait uses the standard Executive reason, KernelMode, no alert and no
+  timeout. A non-pending return requires inline completion. True hands the
+  packet back even on failure. Read the actual result from IoStatus.
+
+`IofCompleteRequest` uses `forward::unwind` for the shared stack walk.
+The unsafe caller supplies an allocation of the declared size and live
+callback registrations. The walker checks the contiguous frame extent,
+the stored cursor and room for both final positions in the signed location
+byte. It advances before calling out and clears the retired arguments
+except for Argument4, which retains error history in the bottom frame.
+A skipped callback propagates pending to the next active frame. An invoked
+callback owns that decision and may change status for the next frame.
+
+A callback returning `STATUS_MORE_PROCESSING_REQUIRED` may have freed the
+packet. The walker stops without another load. A continuing callback must
+leave the packet and cursor valid. Only `Finish` hands the packet to final
+I/O processing. The last callback sees a null device and a one-past
+cursor. Resuming there retires no further frames. The completed sentinel
+is formed with wrapping pointer arithmetic and never dereferenced.
+
+Compiler tests reject reuse, escape, cross-thread transfer and blocking
+at dispatch level. Both Miri models exercise inline destruction, delayed
+completion, status changes and stop/resume. Kani checks callback selection
+and pending propagation on two modeled frames over all statuses, control
+bytes and cancellation states. Guest `IoIrp` uses the real dispatch and
+completion paths with a private lower driver. Arbitrary asynchronous
+callback lifetimes, device removal, cancellation races and lower-driver
+conformance remain native obligations. No general driver rewrite follows
+from the two forwarding patterns.
 
 #### Evidence and limits
 

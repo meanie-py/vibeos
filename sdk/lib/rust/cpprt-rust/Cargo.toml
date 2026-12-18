@@ -1,0 +1,28 @@
+# cpprt-rust — sdk/lib/cpprt (the C++ runtime stubs a C++ module links) as Rust. Each symbol is
+# a crate under ops/, so each is its own member of this archive and is pulled only to resolve
+# an undefined reference: a module that defines one itself keeps its own, which is the
+# override the C got from `__attribute__((weak))` on arm64. Per symbol, not per family:
+# shdocvw defines operator new but not new[], stdunk delete but not delete[].
+[package]
+name = "cpprt-rust"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+panic-common = { path = "../panic-common", features = ["user"] }
+cpprt-pure-virtual = { path = "ops/pure-virtual" }
+
+# arm64 only, as cpprt.cpp is: clang's other targets get these from elsewhere.
+[target.'cfg(target_arch = "aarch64")'.dependencies]
+cpprt-new = { path = "ops/new" }
+cpprt-new-array = { path = "ops/new-array" }
+cpprt-delete = { path = "ops/delete" }
+cpprt-delete-array = { path = "ops/delete-array" }
+cpprt-delete-sized = { path = "ops/delete-sized" }
+cpprt-delete-array-sized = { path = "ops/delete-array-sized" }
+cpprt-guard-acquire = { path = "ops/guard-acquire" }
+cpprt-guard-release = { path = "ops/guard-release" }
+cpprt-guard-abort = { path = "ops/guard-abort" }

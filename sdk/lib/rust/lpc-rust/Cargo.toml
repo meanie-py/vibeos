@@ -20,3 +20,6 @@ kernel-safety = { path = "../kernel-safety" }
 # Default features to match ntoskrnl-rust so workspace feature unification is a
 # no-op.
 ntkrnl-sys = { path = "../ntkrnl-sys" }
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)'] }

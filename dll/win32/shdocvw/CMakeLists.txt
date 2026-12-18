@@ -6,13 +6,15 @@ spec2def(shdocvw.dll shdocvw.spec ADD_IMPORTLIB)
 add_typelib(res/shdocvw_v1.idl)
 
 add_library(shdocvw_sublib OBJECT
-    CExplorerBand.cpp
-    CFavBand.cpp
-    CNSCBand.cpp
-    mrulist.cpp
-    objects.cpp
-    utility.cpp
-    winlist.cpp)
+    # CExplorerBand.cpp  # replaced by Rust (sdk/lib/rust/shdocvw_sublib-rust/src/shdocvw_sublib/CExplorerBand_cpp_h.rs)
+    # CFavBand.cpp  # replaced by Rust (sdk/lib/rust/shdocvw_sublib-rust/src/shdocvw_sublib/CFavBand_cpp_h.rs)
+    # CNSCBand.cpp  # replaced by Rust (sdk/lib/rust/shdocvw_sublib-rust/src/shdocvw_sublib/CNSCBand_cpp_h.rs)
+    # mrulist.cpp  # replaced by Rust (sdk/lib/rust/shdocvw_sublib-rust/src/shdocvw_sublib/mrulist_cpp_h.rs)
+    # objects.cpp  # replaced by Rust (sdk/lib/rust/shdocvw_sublib-rust/src/shdocvw_sublib/objects_cpp_h.rs)
+    # utility.cpp  # replaced by Rust (sdk/lib/rust/shdocvw_sublib-rust/src/shdocvw_sublib/utility_cpp_h.rs)
+    # winlist.cpp  # replaced by Rust (sdk/lib/rust/shdocvw_sublib-rust/src/shdocvw_sublib/winlist_cpp_h.rs)
+    rust_cohab_stub.cpp
+    )
 target_link_libraries(shdocvw_sublib PRIVATE atl_classes)
 target_compile_definitions(shdocvw_sublib PRIVATE $<TARGET_PROPERTY:shdocvw_shims,COMPILE_DEFINITIONS>)
 target_compile_options(shdocvw_sublib PRIVATE $<TARGET_PROPERTY:shdocvw_shims,COMPILE_OPTIONS>)
@@ -38,6 +40,7 @@ add_cargo_module(shdocvw shdocvw-cargo shdocvw.dll
     BODY_CRATE shdocvw-rust
     DESTINATION reactos/system32
     DELAY_IMPORTS
+    BODY_CRATES shdocvw_sublib-rust
     EXTRA_DEPENDS shdocvw_shims psdk ${CMAKE_CURRENT_BINARY_DIR}/shdocvw_v1.tlb uuid_sources xdk shdocvw_sublib)
 
 include(c_oracle.cmake)  # the pre-flip C as <target>_c: python -m rustconv.c_oracle

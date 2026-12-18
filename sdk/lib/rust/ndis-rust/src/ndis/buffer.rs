@@ -928,6 +928,9 @@ pub unsafe extern "system" fn NdisUnchainBufferAtFront(Packet: PNDIS_PACKET, Buf
 
     *Buffer = NdisBuffer;
 }
+#[path = "partial_mdl.rs"]
+mod partial_mdl;
+
 #[no_mangle]
 pub unsafe extern "system" fn NdisCopyBuffer(
     Status: PNDIS_STATUS,
@@ -937,38 +940,37 @@ pub unsafe extern "system" fn NdisCopyBuffer(
     Offset: UINT,
     Length: UINT,
 ) {
-    let mut CurrentVa: PVOID = (MmGetMdlVirtualAddress!(MemoryDescriptor as PNDIS_BUFFER) as PUCHAR)
-        .add(Offset as usize) as PVOID;
-
     NDIS_DbgPrint!(MAX_TRACE, b"Called\n\0".as_ptr() as PCSTR);
 
-    *Buffer = IoAllocateMdl(
-        CurrentVa,
-        Length as ULONG,
-        FALSE,
-        FALSE,
-        core::ptr::null_mut(),
-    ) as PNDIS_BUFFER;
-    if (*Buffer).is_null() {
+    // The caller supplies a stable, locked source MDL. Compute only an
+    // address here. The validated extent determines both MDL operations.
+    let source = MemoryDescriptor as PNDIS_BUFFER;
+    let va = (MmGetMdlVirtualAddress!(source) as PUCHAR).wrapping_add(Offset as usize) as PVOID;
+    let target = partial_mdl::build_partial(
+        MmGetMdlByteCount!(source),
+        Offset,
+        Length,
+        |length| core::ptr::NonNull::new(IoAllocateMdl(
+            va, length, FALSE, FALSE, core::ptr::null_mut(),
+        )),
+        |mdl, length| {
+            IoBuildPartialMdl(source as PMDL, mdl.as_ptr(), va, length);
+            (*mdl.as_ptr()).Next = core::ptr::null_mut();
+        },
+    );
+    if let Some(mdl) = target {
+        *Buffer = mdl.as_ptr() as PNDIS_BUFFER;
+        *Status = NDIS_STATUS_SUCCESS;
+    } else {
         NDIS_DbgPrint!(
             MIN_TRACE,
-            b"IoAllocateMdl failed (%x, %lx)\n\0".as_ptr() as PCSTR,
-            CurrentVa,
+            b"Cannot build partial MDL (%p, %lx)\n\0".as_ptr() as PCSTR,
+            va,
             Length,
         );
+        *Buffer = core::ptr::null_mut();
         *Status = NDIS_STATUS_FAILURE;
-        return;
     }
-
-    IoBuildPartialMdl(
-        MemoryDescriptor as PMDL,
-        *Buffer as PMDL,
-        CurrentVa,
-        Length as ULONG,
-    );
-
-    (**Buffer).Next = core::ptr::null_mut();
-    *Status = NDIS_STATUS_SUCCESS;
 }
 #[no_mangle]
 pub unsafe extern "system" fn NdisGetPoolFromPacket(Packet: PNDIS_PACKET) -> NDIS_HANDLE {

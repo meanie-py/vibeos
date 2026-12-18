@@ -325,6 +325,17 @@ pub unsafe extern "system" fn ScsiPortDispatchScsi(
     return Status;
 }
 
+#[path = "sense_request.rs"]
+mod sense_request;
+type SensePacket = sense_request::SensePacket<SCSI_REQUEST_BLOCK>;
+
+// The completion context is the SRB address and the trailing pointer follows
+// the whole SRB on every target, matching the port's existing ABI.
+const _: () = {
+    assert!(core::mem::offset_of!(SensePacket, srb) == 0);
+    assert!(core::mem::offset_of!(SensePacket, original) == core::mem::size_of::<SCSI_REQUEST_BLOCK>());
+};
+
 #[no_mangle]
 pub unsafe extern "system" fn SpiSenseCompletionRoutine(
     DeviceObject: ntkrnl_sys::ddk::PDEVICE_OBJECT,
@@ -333,10 +344,8 @@ pub unsafe extern "system" fn SpiSenseCompletionRoutine(
 ) -> ntkrnl_sys::base::NTSTATUS {
     let ioStack = IoGetNextIrpStackLocation(Irp);
     let lunExt = (*(*ioStack).DeviceObject).DeviceExtension as crate::types::PSCSI_PORT_LUN_EXTENSION;
-    let portExt = (*(*lunExt).Common.LowerDevice).DeviceExtension as crate::types::PSCSI_PORT_DEVICE_EXTENSION;
     let Srb: crate::types::PSCSI_REQUEST_BLOCK = Context as crate::types::PSCSI_REQUEST_BLOCK;
     let InitialSrb: crate::types::PSCSI_REQUEST_BLOCK;
-    let InitialIrp: ntkrnl_sys::ddk::PIRP;
 
     if (*Srb).Function as i32 == (SRB_FUNCTION_RESET_BUS) as i32
         || (*Srb).Function as i32 == (SRB_FUNCTION_ABORT_COMMAND) as i32
@@ -346,8 +355,8 @@ pub unsafe extern "system" fn SpiSenseCompletionRoutine(
         return STATUS_MORE_PROCESSING_REQUIRED;
     }
 
-    InitialSrb = *(Srb.add(1) as *mut ntkrnl_sys::ddk::PVOID) as crate::types::PSCSI_REQUEST_BLOCK;
-    InitialIrp = (*InitialSrb).OriginalRequest as ntkrnl_sys::ddk::PIRP;
+    // Only REQUEST SENSE contexts have the trailing pointer.
+    InitialSrb = (*Context.cast::<SensePacket>()).original;
 
     if ((*Srb).SrbStatus as i32 & (!(SRB_STATUS_AUTOSENSE_VALID | SRB_STATUS_QUEUE_FROZEN)) as i32) == (SRB_STATUS_SUCCESS) as i32
         || ((*Srb).SrbStatus as i32 & (!(SRB_STATUS_AUTOSENSE_VALID | SRB_STATUS_QUEUE_FROZEN)) as i32) == (SRB_STATUS_DATA_OVERRUN) as i32
@@ -355,36 +364,6 @@ pub unsafe extern "system" fn SpiSenseCompletionRoutine(
         (*InitialSrb).SrbStatus = ((*InitialSrb).SrbStatus as i32 | SRB_STATUS_AUTOSENSE_VALID as i32) as u8;
         (*InitialSrb).SenseInfoBufferLength = (*Srb).DataTransferLength as u8;
     }
-
-    if (*InitialSrb).SrbStatus as i32 & (SRB_STATUS_QUEUE_FROZEN) as i32 == 0 {
-        RtlAssert(
-            b"InitialSrb->SrbStatus & SRB_STATUS_QUEUE_FROZEN\0".as_ptr() as *mut core::ffi::c_void,
-            b"drivers/storage/port/scsiport/scsi.c\0".as_ptr() as *mut core::ffi::c_void,
-            496 as u32,
-            core::ptr::null_mut::<i8>(),
-        );
-    }
-
-    if (*InitialSrb).SrbFlags & SRB_FLAGS_NO_QUEUE_FREEZE != 0
-        && (*InitialSrb).SrbStatus as i32 & (SRB_STATUS_QUEUE_FROZEN) as i32 != 0
-    {
-        let mut irql: ntkrnl_sys::base::KIRQL = 0;
-        KeAcquireSpinLock((&raw mut (*portExt).SpinLock).cast(), &raw mut irql);
-        if (*lunExt).Flags & LUNEX_FROZEN_QUEUE == 0 {
-            RtlAssert(
-                b"lunExt->Flags & LUNEX_FROZEN_QUEUE\0".as_ptr() as *mut core::ffi::c_void,
-                b"drivers/storage/port/scsiport/scsi.c\0".as_ptr() as *mut core::ffi::c_void,
-                506 as u32,
-                core::ptr::null_mut::<i8>(),
-            );
-        }
-        (*lunExt).Flags &= !LUNEX_FROZEN_QUEUE;
-        (*lunExt).Flags &= !LUNEX_NEED_REQUEST_SENSE;
-        SpiGetNextRequestFromLun(portExt, lunExt, &raw mut irql);
-        (*InitialSrb).SrbStatus = ((*InitialSrb).SrbStatus as i32 & (!SRB_STATUS_QUEUE_FROZEN) as i32) as u8;
-    }
-
-    IoCompleteRequest(InitialIrp, IO_DISK_INCREMENT as i8);
 
     ExFreePool(Srb as ntkrnl_sys::ddk::PVOID);
 
@@ -395,43 +374,107 @@ pub unsafe extern "system" fn SpiSenseCompletionRoutine(
     }
 
     IoFreeIrp(Irp);
+    // Completing the original can release the sense buffer immediately.
+    // Retire the secondary MDL and IRP before returning that ownership.
+    finish_sense(lunExt, InitialSrb, true);
     return STATUS_MORE_PROCESSING_REQUIRED;
+}
+
+/// # Safety
+/// The original request is live, frozen and ours to complete. The LUN is
+/// still attached. Completion may immediately free the original SRB.
+unsafe fn finish_sense(lunExt: PSCSI_PORT_LUN_EXTENSION, InitialSrb: PSCSI_REQUEST_BLOCK, submitted: bool) {
+    let InitialIrp = (*InitialSrb).OriginalRequest as PIRP;
+    if (*InitialSrb).SrbStatus as i32 & (SRB_STATUS_QUEUE_FROZEN) as i32 == 0 {
+        RtlAssert(
+            b"InitialSrb->SrbStatus & SRB_STATUS_QUEUE_FROZEN\0".as_ptr() as *mut core::ffi::c_void,
+            b"drivers/storage/port/scsiport/scsi.c\0".as_ptr() as *mut core::ffi::c_void,
+            496 as u32,
+            core::ptr::null_mut::<i8>(),
+        );
+    }
+
+    let thaw = (*InitialSrb).SrbFlags & SRB_FLAGS_NO_QUEUE_FREEZE != 0
+        && (*InitialSrb).SrbStatus & SRB_STATUS_QUEUE_FROZEN != 0;
+    if !submitted || thaw {
+        let portExt = (*(*lunExt).Common.LowerDevice).DeviceExtension as PSCSI_PORT_DEVICE_EXTENSION;
+        let mut irql: ntkrnl_sys::base::KIRQL = 0;
+        KeAcquireSpinLock((&raw mut (*portExt).SpinLock).cast(), &raw mut irql);
+        if (*lunExt).Flags & LUNEX_FROZEN_QUEUE == 0 {
+            RtlAssert(
+                b"lunExt->Flags & LUNEX_FROZEN_QUEUE\0".as_ptr() as *mut core::ffi::c_void,
+                b"drivers/storage/port/scsiport/scsi.c\0".as_ptr() as *mut core::ffi::c_void,
+                506 as u32,
+                core::ptr::null_mut::<i8>(),
+            );
+        }
+        // Normally cleared by ScsiPortStartPacket. No packet starts if an
+        // allocation fails, even when the caller wants the queue left frozen.
+        (*lunExt).Flags &= !LUNEX_NEED_REQUEST_SENSE;
+        if thaw {
+            (*lunExt).Flags &= !LUNEX_FROZEN_QUEUE;
+            SpiGetNextRequestFromLun(portExt, lunExt, &raw mut irql); // releases the lock
+            (*InitialSrb).SrbStatus &= !SRB_STATUS_QUEUE_FROZEN;
+        } else {
+            KeReleaseSpinLock((&raw mut (*portExt).SpinLock).cast(), irql);
+        }
+    }
+
+    IoCompleteRequest(InitialIrp, IO_DISK_INCREMENT as i8);
 }
 
 unsafe fn SpiSendRequestSense(
     LunExtension: PSCSI_PORT_LUN_EXTENSION,
     InitialSrb: PSCSI_REQUEST_BLOCK,
 ) {
-    let mut Srb: PSCSI_REQUEST_BLOCK;
-    let mut Cdb: PCDB;
-    let mut Irp: PIRP;
-    let mut IrpStack: PIO_STACK_LOCATION;
-    let mut LargeInt: LARGE_INTEGER = core::mem::zeroed();
-    let mut Ptr: *mut PVOID;
-
-    Srb = ExAllocatePoolWithTag(
+    // The C zeroes the SRB before checking for failure and registers a
+    // completion on an unchecked IRP. Never publish either partial result.
+    let packet = ExAllocatePoolWithTag(
         NonPagedPool,
-        ((core::mem::size_of::<SCSI_REQUEST_BLOCK>() as u32)
-            .wrapping_add(core::mem::size_of::<PVOID>() as u32)) as usize,
+        core::mem::size_of::<SensePacket>(),
         TAG_SCSIPORT,
-    ) as PSCSI_REQUEST_BLOCK;
-
-    core::ptr::write_bytes(
-        Srb as *mut core::ffi::c_void,
-        0,
-        core::mem::size_of::<SCSI_REQUEST_BLOCK>(),
+    ).cast::<SensePacket>();
+    sense_request::dispatch(
+        core::ptr::NonNull::new(packet),
+        || {
+            let mut offset = LARGE_INTEGER { QuadPart: 1 };
+            core::ptr::NonNull::new(IoBuildAsynchronousFsdRequest(
+                IRP_MJ_READ as u32,
+                (*LunExtension).Common.DeviceObject,
+                (*InitialSrb).SenseInfoBuffer,
+                (*InitialSrb).SenseInfoBufferLength as u32,
+                &raw mut offset,
+                core::ptr::null_mut(),
+            ))
+        },
+        |packet| ExFreePool(packet.as_ptr().cast()),
+        |packet, irp| {
+            let packet = packet.as_ptr();
+            let srb = core::ptr::addr_of_mut!((*packet).srb);
+            srb.write_bytes(0, 1);
+            (*packet).original = InitialSrb;
+            submit_sense(LunExtension, InitialSrb, srb, irp.as_ptr());
+        },
+        || {
+            (*InitialSrb).SrbStatus = SRB_STATUS_REQUEST_SENSE_FAILED | SRB_STATUS_QUEUE_FROZEN;
+            (*InitialSrb).ScsiStatus = 0;
+            finish_sense(LunExtension, InitialSrb, false);
+        },
     );
+}
 
-    LargeInt.QuadPart = 1;
-    Irp = IoBuildAsynchronousFsdRequest(
-        IRP_MJ_READ as u32,
-        (*LunExtension).Common.DeviceObject,
-        (*InitialSrb).SenseInfoBuffer,
-        (*InitialSrb).SenseInfoBufferLength as u32,
-        &raw mut LargeInt,
-        core::ptr::null_mut(),
-    );
-
+/// # Safety
+/// The fresh, zeroed secondary SRB is the first field of a SensePacket.
+/// Its original request backs the sense buffer up to completion. The fresh
+/// IRP belongs to this dispatch until IoCallDriver hands it off.
+unsafe fn submit_sense(
+    LunExtension: PSCSI_PORT_LUN_EXTENSION,
+    InitialSrb: PSCSI_REQUEST_BLOCK,
+    Srb: PSCSI_REQUEST_BLOCK,
+    Irp: PIRP,
+) {
+    let Cdb: PCDB;
+    let IrpStack: PIO_STACK_LOCATION;
     IoSetCompletionRoutine(
         Irp,
         Some(core::mem::transmute(SpiSenseCompletionRoutine as *const ())),
@@ -441,18 +484,11 @@ unsafe fn SpiSendRequestSense(
         1u8,
     );
 
-    if Srb.is_null() {
-        return;
-    }
-
     IrpStack = IoGetNextIrpStackLocation(Irp);
     (*IrpStack).MajorFunction = IRP_MJ_SCSI;
     (*IrpStack).Parameters.Others.Argument1 = Srb as PVOID;
 
     (*Srb).OriginalRequest = Irp as PVOID;
-
-    Ptr = Srb.offset(1) as *mut PVOID;
-    *Ptr = InitialSrb as PVOID;
 
     (*Srb).CdbLength = 6;
     Cdb = &raw mut (*Srb).Cdb as *mut u8 as PCDB;

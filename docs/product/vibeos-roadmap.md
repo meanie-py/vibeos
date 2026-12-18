@@ -140,15 +140,21 @@ that, these eight items in this order:
      About a dozen real bugs fell out, several inherited from the C (Ob name overreads, a
      terminator overrun, a use-after-free on relative reparse, lost references to nested
      link targets, a pageable read at DISPATCH_LEVEL, two accounting races).
-   - **Open in Phase A:** (a) IRQL tokens are still minted by unchecked `unsafe` claims (39
-     sites outside the library); verifying that mints happen only at real entry points is
-     in progress and strengthens every lock, wait and callback type. (b) IRP forwarding and
-     completion unwinding need their own designs. (c) The deep MM core (PFN database,
-     working sets, VADs) stays an audited `unsafe` core with Kani on top. Hold MM list and
-     page-table work until smp-bringup closes the amd64 teardown corruption (Known bugs).
-     (d) The four i386 `ExInterlocked` assertion failures.
-   - **Kernel-adjacent seams (Phase A, second ring).** These also need idioms before
-     migration:
+   - **Phase A follow-up.** `scan_token_entries` restricts IRQL token creation to
+     reviewed entry points. Native callers must still meet the actual IRQL contract.
+     The keyboard and mouse class drivers use consuming pass-through. The I/O manager
+     uses checked synchronous forwarding and completion unwinding. Extend these only
+     where the lower stack obeys the same ownership contract. The i386 `ExInterlocked`
+     export probe now measures register preservation around the call itself.
+   - **MM core remains on hold.** The PFN database, working sets and VADs need a
+     separately reviewed pilot after smp-bringup closes the amd64 teardown corruption
+     (Known bugs). See the proposed order and proof targets in
+     [kernel safety design](../engineering/kernel-safety-design.md#mm-core-after-the-teardown-investigation).
+     Keep MM lists and page tables unchanged during that investigation.
+   - **Kernel-adjacent seams (Phase A, second ring).** The
+     [first pilots and remaining obligations](../engineering/kernel-adjacent-safety-design.md)
+     cover selected paths in each family. Broader adoption, KMDF parenting,
+     ALPC-specific attributes and full adapter rundown remain open.
      - **win32k:** user-mode callbacks (`KeUserModeCallback`), where the classic Windows
        bug is a window or menu freed while a callback is out, so callback re-entry must
        re-validate typed handles; plus the USER lock and GDI handle, DC and surface
@@ -213,6 +219,42 @@ that, these eight items in this order:
    `check-tooling` on a pinned checking-only nightly (`.rust-miri`), alongside Kani and Loom
    for the same crate. Remaining: [the wider plan](../engineering/miri-plan.md), which covers
    host-built Rust (the difftest and unit-test targets).
+9. **Retire the C from the tree: bindings, oracles, build tools (decided 2026-12-18).** Core
+   reached 99% on 2026-12-18 (17,172 live C lines on master `4764afc837f`), so what keeps C in
+   the tree is no longer translation work. Five things keep it, each with its own exit:
+   - **Type bindings (bindgen).** Rust can't read C headers, so every struct, constant and
+     signature shared with the rest of Windows needs a Rust definition with the exact C layout
+     per arch. Today that is `ntkrnl-sys` (about 82K generated lines per arch, guarded by
+     about 1,500 size and 9,500 offset assertions) plus about 1,600 per-module `types_*`
+     islands, which duplicate the same types hundreds of times, drift from their generator
+     (framedyn's SSE fix, 2026-12-17) and allow shadowing (the win32k `DIB_FUNCTIONS` stride
+     bug, 2026-12-18; the 72 grandfathered `scan_struct_vs_clang` rows). Exit: consolidate into a
+     few shared, checked-in sys crates per header family (NT/NDK, Win32 user, kernel/DDK,
+     COM/OLE) that are the source of truth, with the layout assertions kept. Generated files are
+     never hand-edited: hand-written types live in sibling modules, and the generator takes a
+     blocklist, not edit markers inside generated output. Regeneration is a deliberate act: a
+     tool clones the upstream source (ReactOS `sdk/include`, Wine `include/`) at a pinned commit
+     into a temp dir, runs bindgen, and shows the diff against the checked-in crate. Documented
+     Win32 API types may come from Microsoft's `windows-sys`/win32metadata; ReactOS-internal and
+     undocumented layouts (kernel internals, NDK) stay ours, and once we diverge from upstream
+     the Rust definition is the only source of truth for them. A codemod moves module imports
+     off their islands. The headers retire last, after this.
+   - **C oracles.** difftest, modrun and `c_oracle` grade Rust against the C it replaced. Exit:
+     build oracles from a pinned "C baseline" commit instead of the live tree, then delete a
+     module's translated C once its own tests stand alone. Deleting translated C changes the
+     cohab convention and is the user's call, stage by stage.
+   - **Upstream sync.** Tag a final C baseline (the ReactOS upstream commit it matches, plus the
+     Wine version per Wine-derived DLL), then sync by porting diffs: the tool clones upstream into
+     a temp dir for the full change, maps changed C files to Rust modules, and the port is graded.
+     ReactOS and Wine are separate streams with separate cursors. Owner: upstream-sync
+     (`active-lanes/upstream-sync-plan.md`).
+   - **C-era build tools.** spec2def, pefixup, `.mc`, widl, `.rc`, then the media tools.
+     Inventory and order: `active-lanes/tooling-rust-plan.md`, "Next lane: C-era build tools".
+     Owner: lint-rs, after its broker work. Together with the bindings, this is what lets the
+     build become a cargo workspace that emits PE files (clippy, rust-analyzer and LTO across
+     the OS; cargo-fuzz for the untrusted-data parsers of item 6; llvm-cov over the gates).
+   - **C-variadic trampolines.** Defining a C-variadic function is stable in Rust 1.100; the bump
+     waits on retiring the i386 kernel (§9). Vendored C is item 2.
 
 Unranked backlog (kept, no slot yet): testing infrastructure (§4a, §4c), runtime invariant
 checks (§5a), boot-trace catalog (§5c), Linux-origin refresh (§7c), MSVC tail (§11), and the
@@ -805,6 +847,34 @@ Each bullet: idea, source, evidence it is still owed (checked against origin/mas
   from a WoW64 caller, so suspect a DC or font object the 32-bit path left NULL or stale, or a
   thunked `FONTSIGNATURE` pointer. The other 11 boots ran wordpad clean. Next step: symbolize
   `+0xD098D` against that run's win32k.sys and read `_impl` for the faulting dereference.
+- **schannel has no live TLS handshake test (OPEN, filed 2026-12-17 by rustconv-speedrun).**
+  Smoke and `schannel-tls-difftest` never set up a TLS session, so `mbedtls_ssl_set_bio` /
+  `mbedtls_ssl_conf_rng` / `mbedtls_ssl_handshake` have no runtime coverage. Batch 420 showed
+  the cost: the prelude declared those callbacks as `Option<Option<fn>>` (two words where the
+  C passes one pointer). Every argument after the first callback would have been mis-passed on
+  the first TLS session; only `rust_ub_deny`'s improper_ctypes caught it (fixed in
+  e0a5098f559). Owed: a modrun suite (or a host difftest over a loopback BIO) that completes a
+  client/server handshake and one encrypted round trip through InitializeSecurityContext /
+  AcceptSecurityContext, C oracle against Rust.
+- **framedyn's committed bindgen island has drifted from its generator (OPEN, filed 2026-12-17
+  by rustconv-speedrun).** A fresh `tools/rustconv/gen_driver_types.sh framedyn` adds
+  `CHString` / `Provider` / `CHStringData` / `CHeap_Exception` layouts and drops other items
+  relative to the committed `types_{i386,amd64,arm64}.rs`. 89d5239abd2 therefore removed only
+  the SSE/MMX intrinsic prototypes by hand instead of taking the regen. Owed: reconcile as a
+  reviewed change. Diff a regen into `OUT_CRATE_DIR`, and check the C++ class layouts against
+  the crate's own CHString/Provider before replacing the island.
+- **shlobj.h declares every shobjidl interface and shtypes type at pack 1 (OPEN, owed, no lane
+  yet; found 2026-12-18 by msvcrt-homebrew for conformance).** `sdk/include/psdk/shlobj.h:39`
+  opens `<pshpack1.h>` and only then includes `<shtypes.h>` and `<shobjidl.h>` (Wine does the
+  same). In a TU where shlobj.h is the first includer, an interface struct is alignment 1, so a C
+  impl struct `{ IFoo iface; LONG ref; }` is 12 bytes on 64-bit where Rust and natural layout say
+  16. Seen as struct_vs_clang findings for shell32's IApplicationDestinationsImpl /
+  IApplicationDocumentListsImpl (baselined on winedlls11, f9ab2e8994b); benign while such
+  structs stay TU-private. Fix = move those includes above the pshpack1, but that changes
+  interface and shtypes (STRRET, SHITEMID) alignment in every shell module: check the MS SDK's
+  shlobj_core.h first, then run it as its own lane with a full gate and drop the baselines. Field
+  manual: "C 12 vs Rust 16 for a COM impl struct".
+
 - **q35: the installed disk's second boot stalls starting the AHCI disk (OPEN, found 2026-12-14
   by crashpad-nopool, 2 of 2 runs, with and without the IopSetServiceEnumData fix).**
   `install-smoke --arch amd64-bios --target sata`: text setup and the first installed boot
@@ -5382,7 +5452,11 @@ Field-manual § pointers hold the full writeups. **Update on state change.**
   seeded from N rounds and record a *distribution* (or the underlying nondeterminism is fixed),
   re-seeding is not a fix for any of these — it just re-rolls the dice.
   - amd64 also showed `MmMdl: OK -> NO-END` once in 16 (a hang, not a fail) — worth watching,
-    single occurrence, not yet a claim.
+    single occurrence, not yet a claim. **Second sighting 2026-12-18:** gate
+    `/tmp/vibeos-cli/20261218-093743-B6uF9L-gate-i386+amd64+arm64`, conf-amd64 first attempt:
+    `MmMdl: OK -> TIMEOUT`, and every kmtest after it (MmSection, MmReservedMapping*, Npfs*,
+    61 in all) went NO-END, i.e. the guest hung inside MmMdl. The retry passed. The branch
+    changed only user-mode msi/rpcrt4, and the host was under heavy multi-lane build load.
   Deterministic-vs-flaky is only separable because rounds are repeated on one frozen media and
   recorded per-round; a single sweep reports all five of these identically.
 - **arm64 sweep failures — SUPERSEDED by the `MmDeleteRmap` root cause below; kept only for the

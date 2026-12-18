@@ -630,6 +630,17 @@ impl Broker {
         // Whether a wide ticket already holds the free slots it saw (`holds_slots`).
         let mut slot_head = false;
         let mut behind_head = 0usize;
+        // Why each waiting ticket did not start this pass (`dispatch-last.json`): idle slots
+        // with work waiting can come from memory, the landing reserve, a wide ticket's hold,
+        // an aged memory head, slot locks held outside the queue, or an oversize drain, and
+        // only the dispatcher knows which. Sampling --status could not tell them apart.
+        let mut why: std::collections::BTreeMap<&'static str, usize> = Default::default();
+        let mut held_for_wide = 0usize;
+        let waiting_total = rows
+            .iter()
+            .filter(|r| r.4.contains("\"state\":\"waiting\""))
+            .count();
+        let mut seen = 0usize;
         // Every running or granted job created AFTER a given ticket was admitted while that
         // ticket waited: a backfill. They count against the head across dispatches, not just
         // within this one -- otherwise each dispatch starts from zero and a stream of small
@@ -643,6 +654,7 @@ impl Broker {
             if !body.contains("\"state\":\"waiting\"") {
                 continue;
             }
+            seen += 1;
             let cpu_limit =
                 number(&body, "cpu_limit").unwrap_or(self.slots) * (leases - held) / leases;
             let link_limit = number(&body, "link_limit").unwrap_or(self.links);
@@ -655,6 +667,7 @@ impl Broker {
                 .take(requested_w)
                 .collect();
             if kind == "link" && active_links >= link_limit {
+                *why.entry("link_cap").or_default() += 1;
                 continue;
             }
             // make's jobserver token: a nested ticket's parent holds a slot and waits on
@@ -671,15 +684,15 @@ impl Broker {
                 usable = vec![slot];
                 1
             } else {
-                let room = cpu_room(
+                let lane_room = cpu_room(
                     active_cpu,
                     active_lanes,
                     cpu_limit,
                     reserve,
                     landing,
                     land_present,
-                )
-                .min(usable.len());
+                );
+                let room = lane_room.min(usable.len());
                 let aged = now().saturating_sub(born) >= 120_000 && !is_nested(&body);
                 let Some(w) = granted_width(requested_w, room, aged) else {
                     let fits_memory = admission::admits(
@@ -689,9 +702,21 @@ impl Broker {
                         policy,
                         available,
                     );
+                    let free_now = cpu_limit.saturating_sub(active_cpu);
+                    let reason = if slot_head {
+                        "behind_wide_hold"
+                    } else if lane_room < free_now {
+                        "land_reserve"
+                    } else if usable.len() < free_now.min(requested_w) {
+                        "slot_locks_outside_queue"
+                    } else {
+                        "cpus_full"
+                    };
+                    *why.entry(reason).or_default() += 1;
                     if !slot_head && holds_slots(requested_w, is_nested(&body), fits_memory) {
                         slot_head = true;
                         usable.truncate(room);
+                        held_for_wide = usable.len();
                         cpus.retain(|i| !usable.contains(i));
                     }
                     continue;
@@ -702,7 +727,10 @@ impl Broker {
             let link_pos = if kind == "link" {
                 match links.iter().position(|i| *i < link_limit) {
                     Some(p) => Some(p),
-                    None => continue,
+                    None => {
+                        *why.entry("link_slot").or_default() += 1;
+                        continue;
+                    }
                 }
             } else {
                 None
@@ -721,6 +749,7 @@ impl Broker {
                     policy,
                     available,
                 ) {
+                    *why.entry("behind_memory_head").or_default() += 1;
                     continue;
                 }
                 behind_head = behind_head.saturating_add(weight);
@@ -741,6 +770,9 @@ impl Broker {
                                     fs::write(path, format!("{open},{OVERSIZE_HEAD}}}"))?;
                                 }
                             }
+                            *why.entry("oversize_head").or_default() += 1;
+                            *why.entry("behind_oversize_head").or_default() +=
+                                waiting_total - seen;
                             break;
                         }
                         if holds_memory_head(landing, now().saturating_sub(born), drain_after_ms) {
@@ -752,9 +784,11 @@ impl Broker {
                                 .sum();
                         }
                     }
+                    *why.entry("memory").or_default() += 1;
                     continue;
                 }
             }
+            *why.entry("granted").or_default() += 1;
             reserved = reserved.saturating_add(weight);
             unconsumed = unconsumed.saturating_add(weight);
             if lend.is_none() {
@@ -803,6 +837,17 @@ impl Broker {
                     active_lanes += w;
                 }
             }
+        }
+        let reasons: Vec<String> = why.iter().map(|(k, v)| format!("\"{k}\":{v}")).collect();
+        let last = format!(
+            "{{\"ms\":{},\"free_cpus\":{},\"held_for_wide\":{held_for_wide},\"reasons\":{{{}}}}}",
+            now(),
+            cpus.len(),
+            reasons.join(",")
+        );
+        let tmp = self.root.join(format!("dispatch-last.json.{}", std::process::id()));
+        if fs::write(&tmp, last).is_ok() {
+            let _ = fs::rename(&tmp, self.root.join("dispatch-last.json"));
         }
         self.wakeup
             .state()
@@ -960,8 +1005,13 @@ impl Broker {
         let rows = self.rows()?;
         let (policy, reserved, unconsumed) = self.memory_usage(&rows, None);
         let available = memory::snapshot()?.available_kib;
+        // Written by the last dispatch pass of a broker that has it (older ones do not).
+        let last_dispatch = fs::read_to_string(self.root.join("dispatch-last.json"))
+            .ok()
+            .filter(|t| t.starts_with('{') && t.ends_with('}'))
+            .unwrap_or_else(|| "null".into());
         println!(
-            "{{\"cpu_slots\":{},\"link_slots\":{},\"legacy_adjusted_cpu_slots\":{},\"memory_budget_kib\":{},\"memory_reserved_kib\":{},\"memory_unconsumed_kib\":{},\"memory_available_kib\":{},\"memory_headroom_kib\":{},\"metrics_path\":{},\"jobs\":[{}]}}",
+            "{{\"cpu_slots\":{},\"link_slots\":{},\"legacy_adjusted_cpu_slots\":{},\"memory_budget_kib\":{},\"memory_reserved_kib\":{},\"memory_unconsumed_kib\":{},\"memory_available_kib\":{},\"memory_headroom_kib\":{},\"metrics_path\":{},\"last_dispatch\":{last_dispatch},\"jobs\":[{}]}}",
             self.slots,
             self.links,
             self.legacy_budget()?,

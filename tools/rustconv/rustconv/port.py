@@ -274,7 +274,10 @@ def require_built(module_dir: Path) -> None:
     if not parent.is_file():
         return
     live = re.sub(r"#[^\n]*", "", parent.read_text(errors="replace"))
-    if re.search(rf"\badd_subdirectory\(\s*{re.escape(module_dir.resolve().name)}\s*\)", live):
+    # `add_subdirectory(combase EXCLUDE_FROM_ALL)` configures the module too: the declined COM
+    # split is configured (never built) under VIBEOS_PORT_UNBUILT so it can be ported.
+    name = re.escape(module_dir.resolve().name)
+    if re.search(rf"\badd_subdirectory\(\s*{name}(?:\s+[^)]*)?\s*\)", live):
         return
     if re.search(r"\badd_subdirectory\(", live):
         raise PortError(
@@ -1766,8 +1769,38 @@ def _defer_island_classes(src: Path, stem: str, generated: str) -> list[str]:
         text = re.sub(
             rf"^pub use crate::{re.escape(stem)}::(\w+)::(\w+);[^\n]*$", _follow, text, flags=re.M
         )
-        island.write_text(text)
+        island.write_text(_drop_copy_over_non_copy(text))
     return sorted(done)
+
+
+def _drop_copy_over_non_copy(text: str) -> str:
+    """bindgen derives `Copy, Clone` on a C++ struct whose field is a template it lays out
+    WITHOUT them: shdocvw's `CNSCBand::CItemData { absolutePidl: ATL_CComHeapPtr<ITEMIDLIST> }`
+    (E0204 + E0277 on every arch). The struct is not trivially copyable in C++ either (the
+    CComHeapPtr frees on destruction), so the derive goes, to a fixpoint: a struct holding
+    one that lost it loses it too. Only types the island itself lays out are judged."""
+    struct_re = re.compile(
+        r"^((?:#\[[^\n]*\]\n)*)pub struct (\w+)(?:<[^>{]*>)?\s*\{(.*?)^\}", re.M | re.S
+    )
+    while True:
+        non_copy = {m.group(2) for m in struct_re.finditer(text) if "Copy" not in m.group(1)}
+        changed = False
+
+        def fix(m: re.Match[str], non_copy: set[str] = non_copy) -> str:
+            nonlocal changed
+            attrs, body = m.group(1), m.group(3)
+            if "Copy" not in attrs:
+                return m.group(0)
+            if not any(re.search(rf"\b{re.escape(n)}\b", body) for n in non_copy):
+                return m.group(0)
+            changed = True
+            attrs = re.sub(r"^#\[derive\(Copy, Clone\)\]\n", "", attrs, flags=re.M)
+            attrs = re.sub(r"\bCopy, Clone, ", "", attrs)
+            return attrs + m.group(0)[len(m.group(1)) :]
+
+        text = struct_re.sub(fix, text)
+        if not changed:
+            return text
 
 
 def _dep_classes(crate_dir: Path) -> dict[str, str]:
@@ -1949,7 +1982,66 @@ def _local_raii_args(tu: Path) -> list[str]:
     ]
 
 
-def stage_cppapp(stem: str, own: list[str] | None = None) -> None:
+def _add_atl_features(cargo_toml: Path, feats: tuple[str, ...]) -> bool:
+    """Add `feats` to the crate's `atlclasses-rust` dependency line. True when it changed."""
+    text = cargo_toml.read_text()
+    m = re.search(r'^atlclasses-rust\s*=\s*\{\s*path\s*=\s*"[^"]+"(.*)\}\s*$', text, re.M)
+    if m is None:
+        raise PortError(f"{cargo_toml}: no `atlclasses-rust = {{ path = .. }}` dependency")
+    have = re.findall(r'"([\w-]+)"', m.group(1))
+    want = sorted(set(have) | set(feats))
+    if want == sorted(have):
+        return False
+    path = re.search(r'path\s*=\s*"([^"]+)"', m.group(0))
+    assert path is not None
+    line = (
+        f'atlclasses-rust = {{ path = "{path.group(1)}", features = ['
+        + ", ".join(f'"{f}"' for f in want)
+        + "] }"
+    )
+    cargo_toml.write_text(text[: m.start()] + line + text[m.end() :])
+    return True
+
+
+def _extern_class_spec(state: dict) -> dict[str, dict]:
+    """`--extern-class` as fold_extern_classes takes it: each `CLASS=SYMBOL@CRATE` with the
+    creator's arity read from the crate that exports it (`#[no_mangle]` + `extern "system"`),
+    so a row never calls a creator with the wrong shape. A symbol the crate does not export
+    (yet) is refused: run its stem's cppapp with `--export-creator` first."""
+    from tools.source_walk import source_files  # prunes target/ before descent
+
+    out = {}
+    for cls, where in sorted(state.get("cpp_extern_classes", {}).items()):
+        sym, _, crate = where.partition("@")
+        src = REPO / "sdk" / "lib" / "rust" / crate / "src"
+        if not sym or not crate or not src.is_dir():
+            raise PortError(f"--extern-class {cls}={where}: want CLASS=SYMBOL@CRATE (a crate dir)")
+        sig = None
+        for f in sorted(source_files(src)):
+            m = re.search(
+                rf'#\[no_mangle\]\s*pub\s+unsafe\s+extern\s+"system"\s+fn\s+{re.escape(sym)}'
+                r"\s*\(([^)]*)\)",
+                f.read_text(errors="replace"),
+            )
+            if m:
+                sig = m.group(1)
+                break
+        if sig is None:
+            raise PortError(
+                f'--extern-class {cls}: {crate} exports no `#[no_mangle] extern "system" fn '
+                f"{sym}` (run its cppapp with --export-creator {cls})"
+            )
+        arity = len([p for p in sig.split(",") if p.strip()])
+        out[cls] = {"symbol": sym, "arity": arity, "crate": crate}
+    return out
+
+
+def stage_cppapp(
+    stem: str,
+    own: list[str] | None = None,
+    extern_classes: list[str] | None = None,
+    export_creators: list[str] | None = None,
+) -> None:
     """Render a C++ module's classes and lower every body into synthetic headers, $0.
 
     The module's `.cpp` TUs stop being translation units: each body file becomes one
@@ -1996,6 +2088,19 @@ def stage_cppapp(stem: str, own: list[str] | None = None) -> None:
             raise PortError(f"{stem}: --own: no such file: {', '.join(missing)}")
         state["cpp_own"] = sorted(set(own) | set(state.get("cpp_own", [])))
         _save_state(state)  # remembered even when this run fails further on
+    if extern_classes:
+        ext = dict(state.get("cpp_extern_classes", {}))
+        for item in extern_classes:
+            cls, _, where = item.partition("=")
+            ext[cls.strip()] = where.strip()
+        state["cpp_extern_classes"] = ext
+        _save_state(state)
+    if export_creators:
+        state["cpp_export_creators"] = sorted(
+            set(export_creators) | set(state.get("cpp_export_creators", []))
+        )
+        _save_state(state)
+    extern_spec = _extern_class_spec(state)
     model = cpp_model.extract(
         REPO,
         module_dir,
@@ -2014,6 +2119,14 @@ def stage_cppapp(stem: str, own: list[str] | None = None) -> None:
     crtp = cpp_app.inherit_crtp_com_maps(model)
     if crtp:
         print(f"cppapp: COM map(s) of a CRTP base given to the class they name: {', '.join(crtp)}")
+    gone = cpp_app.fold_extern_classes(model, extern_spec)
+    if gone:
+        print(f"cppapp: another crate implements, not rendered: {', '.join(gone)}")
+    cps = cpp_app.fold_connpt_templates(model)
+    if cps:
+        print(
+            f"cppapp: connection point template(s) atl_rust ports, not rendered: {', '.join(cps)}"
+        )
     folded = cpp_app.fold_module_subclasses(model)
     if folded:
         print(f"cppapp: CComModule subclass(es) folded into the module: {', '.join(folded)}")
@@ -2042,6 +2155,7 @@ def stage_cppapp(stem: str, own: list[str] | None = None) -> None:
         hand_names=hand_names,
         substrate=substrate,
         kernel=state.get("usermode") is False,
+        exported_creators=tuple(state.get("cpp_export_creators", [])),
         data_names=frozenset(
             m
             for f in sorted((crate_src / "guid").glob("*.rs"))
@@ -2054,6 +2168,11 @@ def stage_cppapp(stem: str, own: list[str] | None = None) -> None:
         ],
     )
     (crate_src / "cpp_classes.rs").write_text(generated)
+    # A guest of another DLL's object map: atl_rust::dll's creators, and the host's lock.
+    if state.get("cpp_export_creators") and _add_atl_features(
+        _crate_dir(state) / "Cargo.toml", ("dll", "guest-module-lock")
+    ):
+        print("cppapp: atlclasses-rust gains dll + guest-module-lock (a guest crate)")
 
     deferred = _defer_island_classes(_crate_dir(state) / "src", stem, generated)
     if deferred:
@@ -3699,6 +3818,8 @@ def flip_cmake(cml: str, state: dict) -> str:
     stem, crate, target = state["stem"], state["crate"], state["target"]
     if _body_less_cell(cml, target):
         return _flip_cell_cmake(cml, state)
+    if _hosting_cell(cml, target):
+        return _flip_sublib_cmake(cml, state)
     text = _comment_out_tus(cml, state, target)
     variant = f"{stem}_rust"
     if f"rust_staticlib_variant({variant} " not in text:
@@ -3796,6 +3917,99 @@ def _cell_compiles_translated_tus(cml: str, state: dict) -> bool:
     return bool(names & live)
 
 
+def _hosting_cell(cml: str, target: str) -> tuple[str, str] | None:
+    """`(cell target, cell crate)` when `target` is an OBJECT library a cargo cell of the same
+    CMakeLists links BESIDE its own `<cell>_shims` (an `EXTRA_DEPENDS` it replays): shdocvw's
+    `shdocvw_sublib`, the seven ATL .cpp files shdocvw-cargo compiles next to the .c shims.
+    The classic flip gave it `rust_staticlib_variant` + `target_link_libraries`, which no
+    cell reads: the cell went on compiling the C++ it no longer had."""
+    if not re.search(rf"^[ \t]*add_library\(\s*{re.escape(target)}\s+OBJECT\b", cml, re.M):
+        return None
+    for m in re.finditer(r"^[ \t]*add_cargo_module\(\s*(\w+)\s+(\S+-cargo)\b([^)]*)\)", cml, re.M):
+        cell, crate, args = m.group(1), m.group(2), m.group(3)
+        if cell == target or target == f"{cell}_shims":
+            continue
+        deps = re.search(r"\bEXTRA_DEPENDS\b(.*)", args, re.S)
+        if deps and re.search(rf"(?<![\w-]){re.escape(target)}(?![\w-])", deps.group(1)):
+            return cell, crate
+    return None
+
+
+def _flip_sublib_cmake(cml: str, state: dict) -> str:
+    """A cell's sublib flip, cmake half: the TUs leave the sublib's list (its stub keeps the
+    target, whose compile the cell still replays) and the cell names the crate in
+    BODY_CRATES -- beside any BODY_CRATE the module's own port declares, never instead of it
+    (shdocvw: shdocvw-rust ports the .c shims, shdocvw_sublib-rust the .cpp sublib)."""
+    target, crate = state["target"], state["crate"]
+    host = _hosting_cell(cml, target)
+    assert host is not None
+    text = _comment_out_tus(cml, state, target)
+    m = re.search(
+        rf"^[ \t]*add_cargo_module\(\s*{re.escape(host[0])}(?!\w)[^)]*\)", text, re.M | re.S
+    )
+    if m is None:
+        raise PortError(f"flip: no add_cargo_module({host[0]}) in the CMakeLists")
+    call = m.group(0)
+    if re.search(rf"\bBODY_CRATES?\b[^\n]*(?<![\w-]){re.escape(crate)}(?![\w-])", call):
+        return text
+    many = re.search(r"^([ \t]*BODY_CRATES\b[^\n]*)$", call, re.M)
+    if many is not None:
+        at = m.start() + many.end()
+        return text[:at] + f" {crate}" + text[at:]
+    lines = list(
+        re.finditer(r"^(\s*)(?:KIND|BODY_CRATE|DESTINATION|DELAY_IMPORTS)\b[^\n]*$", call, re.M)
+    )
+    if not lines:
+        raise PortError(f"flip: add_cargo_module({host[0]}) has no KIND line to follow")
+    last = lines[-1]
+    at = m.start() + last.end()
+    return text[:at] + f"\n{last.group(1)}BODY_CRATES {crate}" + text[at:]
+
+
+def _flip_sublib_build_rs(build_rs: str, state: dict, cml: str) -> str:
+    """A cell's sublib flip, cell half: the sublib's `c_from_compile_db` keeps only what its
+    list still compiles, and the crate links as a SIBLING body (`rust_lib`), so the module's
+    main body (`rust_staticlib`, if any) is left alone. `"body"` goes where the generator
+    puts it (_insert_body)."""
+    target, crate = state["target"], state["crate"]
+    module_rel = state["module_dir"]
+    live = [
+        src.split("}/", 1)[1] if src.startswith(_REPO_SRC_PREFIXES) else f"{module_rel}/{src}"
+        for src in _live_object_sources(cml, target)
+    ]
+    if not live:
+        raise PortError(f"flip: {target} lists no live source after the flip")
+    c_call = re.compile(rf'(\.c_from_compile_db\("{re.escape(target)}", &\[)[^\]]*(\]\))')
+    m = c_call.search(build_rs)
+    if m is None:
+        raise PortError(f"flip: the cell has no c_from_compile_db({target}, ..)")
+    listed = ", ".join(f'"{p}"' for p in live)
+    out = c_call.sub(lambda mm: mm.group(1) + listed + mm.group(2), build_rs, count=1)
+    if f'.rust_lib("{crate}"' in out or f'.rust_staticlib("{crate}")' in out:
+        return out
+    # The substitution starts where the match did, so `m` still locates the call in `out`.
+    line_start = out.rfind("\n", 0, m.start()) + 1
+    line = out[line_start:]
+    indent = line[: len(line) - len(line.lstrip(" \t"))]
+    sibling = (
+        f"{indent}// {target}'s translation units are Rust ({crate}, `rustconv port`): a\n"
+        f"{indent}// SIBLING body, linked in the `body` slot beside the module's own crate.\n"
+        f'{indent}.rust_lib("{crate}", &[], true)\n'
+    )
+    out = out[:line_start] + sibling + out[line_start:]
+    out = out.replace(
+        "//! The module is C, compiled and linked by reactos-link: there is no Rust body.",
+        f"//! The module's C and its sibling Rust body ({crate}) are linked by reactos-link.",
+    )
+    block = re.search(
+        r"let link_order: &\[&str\] = match arch\.as_str\(\) \{.*?\n    \};", out, re.S
+    )
+    if block is not None:
+        fixed = re.sub(_ARCH_LIST, _insert_body, block.group(0))
+        out = out[: block.start()] + fixed + out[block.end() :]
+    return out
+
+
 def _flip_cell_cmake(cml: str, state: dict) -> str:
     """The body-less flip, cmake half: the TUs leave the shims list, the cell names its
     BODY_CRATE (what gcc.cmake's DEPENDS closure and the cell generator both read). The
@@ -3815,7 +4029,9 @@ def _flip_cell_cmake(cml: str, state: dict) -> str:
     if m is None:
         raise PortError(f"flip: no add_cargo_module({target}) in the CMakeLists")
     call = m.group(0)
-    if re.search(r"\bBODY_CRATES?\b", call):
+    # BODY_CRATES (plural) is sibling bodies -- a sublib's (shdocvw_sublib-rust) -- which the
+    # module's own BODY_CRATE goes beside.
+    if re.search(r"\bBODY_CRATE\b", call):
         if not re.search(rf"\bBODY_CRATE\s+{re.escape(crate)}\b", call):
             raise PortError(f"flip: add_cargo_module({target}) already names another body")
         return text
@@ -3830,6 +4046,11 @@ _REPO_SRC_PREFIXES = ("${REACTOS_SOURCE_DIR}/", "${CMAKE_SOURCE_DIR}/")
 
 
 def _live_shim_sources(cml: str, target: str) -> list[str]:
+    """`_live_object_sources` of the cell's own `<target>_shims` list."""
+    return _live_object_sources(cml, f"{target}_shims")
+
+
+def _live_object_sources(cml: str, lib: str) -> list[str]:
     r"""The sources a flipped `<target>_shims OBJECT` list still compiles, module-relative.
 
     The flip explodes the list one source per line and comments each flipped TU as
@@ -3846,7 +4067,7 @@ def _live_shim_sources(cml: str, target: str) -> list[str]:
     without the C their Rust calls. The `add_library` itself may be indented (inside an `if()`).
     """
     lines = cml.splitlines()
-    head = re.compile(rf"^[ \t]*add_library\(\s*{re.escape(target)}_shims\s+OBJECT\b(.*)$")
+    head = re.compile(rf"^[ \t]*add_library\(\s*{re.escape(lib)}\s+OBJECT\b(.*)$")
     start = next((i for i, ln in enumerate(lines) if head.match(ln)), None)
     if start is None:
         return []
@@ -4530,7 +4751,12 @@ def stage_flip(stem: str) -> None:
     # re-run as "already a cargo cell".
     own_cell = _body_less_cell(new, state["target"])
     cell_rs: tuple[Path, str, str] | None = None
-    if own_cell:
+    host = None if own_cell else _hosting_cell(cml.read_text(), state["target"])
+    if host is not None:
+        build_rs = REPO / "sdk" / "lib" / "rust" / host[1] / "build.rs"
+        text = build_rs.read_text()
+        cell_rs = (build_rs, text, _flip_sublib_build_rs(text, state, new))
+    elif own_cell:
         build_rs = REPO / "sdk" / "lib" / "rust" / own_cell / "build.rs"
         text = build_rs.read_text()
         cell_rs = (build_rs, text, _flip_cell_build_rs(text, state, new))
@@ -4557,7 +4783,8 @@ def stage_flip(stem: str) -> None:
             build_rs.write_text(flipped)
             print(f"flip: {build_rs.relative_to(REPO)} now links {state['crate']}")
         cargo_toml, main_rs = build_rs.parent / "Cargo.toml", build_rs.parent / "src" / "main.rs"
-        if cargo_toml.is_file() and main_rs.is_file():
+        # A sublib's crate is a sibling body; the cell's handler is the module's own flip's.
+        if host is None and cargo_toml.is_file() and main_rs.is_file():
             usermode = state.get("usermode", True) is not False
             toml_new, main_new = _flip_cell_panic_handler(
                 cargo_toml.read_text(), main_rs.read_text(), usermode
@@ -11929,7 +12156,8 @@ def stage_check(stem: str, rendered: bool = False) -> dict:
         # The errors themselves, so triage needs no second cargo run: one line per site,
         # each printed once across the arches (most errors are the same on all three).
         for d in diags:
-            if not cr.is_error_diagnostic(d) or "file not found for module" in str(
+            catch = (d.get("code") or {}).get("code") == "unreachable_patterns"
+            if not (cr.is_error_diagnostic(d) or catch) or "file not found for module" in str(
                 d.get("message")
             ):
                 continue
@@ -12214,7 +12442,7 @@ def _main(args) -> int:
         elif args.port_stage == "island":
             stage_island(args.stem)
         elif args.port_stage == "cppapp":
-            stage_cppapp(args.stem, args.own)
+            stage_cppapp(args.stem, args.own, args.extern_class, args.export_creator)
         elif args.port_stage == "scaffold":
             stage_scaffold(_module(args.module), args.target)
         elif args.port_stage == "translate":
@@ -12422,6 +12650,21 @@ def add_parser(sub) -> None:
         metavar="HEADER",
         help="repo-relative headers outside the module dir whose C++ (classes, templates, "
         "inline bodies) the module owns; remembered in the port state",
+    )
+    q.add_argument(
+        "--extern-class",
+        nargs="+",
+        metavar="CLASS=SYMBOL@CRATE",
+        help="an object-map class another crate implements and exports a creator for "
+        "(browseui's CFindFolder=CFindFolder_CreatorClass_CreateInstance@shellfind-rust); "
+        "its headers' classes are not rendered here. Remembered",
+    )
+    q.add_argument(
+        "--export-creator",
+        nargs="+",
+        metavar="CLASS",
+        help="export CLASS's ATL creator as <CLASS>_CreatorClass_CreateInstance for the DLL "
+        "whose object map names it (the --extern-class side). Remembered",
     )
     stages.add_parser(
         "oracle", help="the pre-flip C as <target>_c, for modrun's runtime diff (c_oracle)"

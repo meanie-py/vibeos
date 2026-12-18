@@ -1,3 +1,5 @@
+# The C heap shims. Shipped shcore links their Rust port (sdk/lib/rust/crtheap-rust); this
+# library is the shcore_c oracle's (dll/win32/shcore/c_oracle.cmake).
 
 add_library(crtheap STATIC
     _msize.c

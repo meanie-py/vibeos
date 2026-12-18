@@ -37,6 +37,10 @@ pub fn identity(kind: &str, args: &[std::ffi::OsString]) -> String {
 
     let mut a = FNV_OFFSET_A;
     let mut b = FNV_OFFSET_B;
+    // An edge's profile holds compile peaks only (telemetry::edge_records). Profiles written
+    // before its workers were measured hold cargo + the sccache client (0.26 GiB where a
+    // compile is 1-2 GiB), so edges start over under a key of their own.
+    let kind = if kind == "edge" { "edge+workers" } else { kind };
     feed(&mut a, &mut b, kind.as_bytes());
     feed(&mut a, &mut b, normalized_cwd.as_bytes());
     let mut temp_value = false;

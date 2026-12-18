@@ -426,3 +426,21 @@ def test_an_extern_guess_at_a_sibling_function_is_dropped_for_the_import(tmp_pat
     # Idempotent: a second integrate neither re-adds nor drops it.
     again, _ = integrate(out, tmp_path, module="user")
     assert again == out
+
+
+def test_enum_alias_glob_is_dropped():
+    # mscoree config.rs: the Rust-enum `use E::*` idiom on an integer alias is E0432, and a
+    # failed glob hides every unresolved name in the file.
+    from rustconv.crate_integrate import drop_enum_alias_globs
+
+    src = (
+        "pub type parse_state = ::core::ffi::c_uint;\n"
+        "pub const STATE_ROOT: parse_state = 1;\n"
+        "\n"
+        "pub use parse_state::*;\n"
+        "pub use ntdll_sys::nt::*;\n"
+    )
+    out, dropped = drop_enum_alias_globs(src)
+    assert dropped == ["parse_state"]
+    assert "parse_state::*" not in out
+    assert "pub use ntdll_sys::nt::*;" in out

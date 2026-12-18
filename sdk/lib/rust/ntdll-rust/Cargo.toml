@@ -30,3 +30,6 @@ panic-common = { path = "../panic-common", features = ["user"] }
 ntdll-sys = { path = "../ntdll-sys" }
 # Unicode normalization (rtl/normalize.rs), shared with kernel32 and normaliz.
 unorm-rust = { path = "../unorm-rust" }
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)'] }

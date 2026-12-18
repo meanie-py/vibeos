@@ -1,0 +1,8 @@
+# `__cxa_guard_abort` alone, as one weak definition of sdk/lib/cpprt/arm64/cpprt.cpp was: see ../../src/lib.rs.
+[package]
+name = "cpprt-guard-abort"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+path = "src/lib.rs"

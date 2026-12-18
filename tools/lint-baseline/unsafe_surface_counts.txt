@@ -25,7 +25,8 @@ arp-rust 9
 at-rust 17
 atapi-legacy-rust 47
 atapi-rust 345
-atlclasses-rust 407
+atl-rust 241
+atlclasses-rust 404
 attrib-rust 7
 audio-convert-difftest 15
 audiosrv-rust 25
@@ -46,6 +47,7 @@ bmfd-rust 39
 bootok-rust 1
 bootvid-rust 52
 browser-rust 21
+browseui-rust 2925
 bthprops-rust 7
 buslogic-rust 38
 bwfm-rust 44
@@ -56,8 +58,8 @@ cacls-rust 14
 calc-rust 169
 cardlib-rust 96
 cards-rust 8
-cc-rust 118
-cdfs-rust 395
+cc-rust 119
+cdfs-rust 396
 cdrom-rust 394
 certmgr-rust 182
 certutil-rust 28
@@ -78,6 +80,7 @@ cnt-ctype 38
 cnt-difftest 377
 cnt-rust 307
 cnt-rust-lib 2
+combase-rust 630
 comctl32-rust 2155
 comdlg32-rust 379
 comp-rust 3
@@ -92,6 +95,7 @@ control-rust 8
 conutils-h 3
 conutils-rust 42
 cport-rust 14
+cpprt-rust 10
 crc32 1
 credui-rust 30
 crt-dllmain-rust 1
@@ -99,6 +103,7 @@ crt-portable-rust 14
 crt-shared-rust 225
 crt-startup-rust 93
 crt0-rust 2
+crtheap-rust 6
 crypt32-rust 1463
 cryptdlg-rust 32
 cryptext-rust 3
@@ -110,12 +115,23 @@ ctfmon-rust 1044
 d2d1-rust 1494
 d3d10-rust 781
 d3d10_1-rust 19
+d3d10core-rust 2
 d3d11-rust 1175
 d3d8-rust 365
 d3d9-rust 504
 d3dcompiler_43-rust 207
 d3drm-rust 1311
 d3dwine-rust 2579
+d3dx10_33-rust 2
+d3dx10_34-rust 2
+d3dx10_35-rust 2
+d3dx10_36-rust 2
+d3dx10_37-rust 2
+d3dx10_38-rust 2
+d3dx10_39-rust 2
+d3dx10_40-rust 2
+d3dx10_41-rust 2
+d3dx10_42-rust 2
 d3dx10_43-rust 229
 d3dx11_43-rust 34
 d3dx9_36-rust 1498
@@ -150,6 +166,7 @@ dmloader-rust 134
 dmscript-rust 76
 dmstyle-rust 197
 dmusic-rust 349
+dmusicshared-rust 89
 dns-wire-difftest 1
 dnsapi-rust 207
 dnslib-rust 48
@@ -157,6 +174,7 @@ dnsrslvr-rust 34
 doskey-rust 10
 dplayx-rust 541
 dpnet-rust 191
+dpnhupnp-rust 2
 dpvoice-rust 58
 dpwsockx-rust 42
 drmk-rust 7
@@ -212,13 +230,14 @@ fsutil-rust 34
 ftfd-rust 51
 ftp-rust 192
 fusion-rust 99
+gcc-compat-rust 10
 gdi32-rust 584
 gdi32_vista-rust 14
 gdiplus-rust 1078
 gendib-difftest 13
 generictable 51
 getopt-rust 16
-hal-rust 1043
+hal-rust 1058
 handle 6
 hdaudbus-rust 66
 hdwwiz-rust 21
@@ -253,7 +272,7 @@ inseng-rust 230
 installfreeldr-rust 7
 interlck 7
 intl-rust 99
-iomgr-rust 539
+iomgr-rust 533
 ipconfig-rust 22
 iphlpapi-rust 262
 itss-rust 195
@@ -272,11 +291,12 @@ kdbg-rust 167
 kdcom-rust 9
 kdcom-serial-rust 22
 kdgdb-rust 80
+kdstub-rust 1
 kdvm-rust 21
 ke-inlines 92
 ke-macros 50
-kernel-safety 110
-kernel-safety-loom 9
+kernel-safety 124
+kernel-safety-loom 13
 kernel32-rust 1675
 kernel32-shared-rust 6
 kernel32-vista-rust 76
@@ -297,7 +317,7 @@ lodctr-rust 1
 logoff-rust 3
 logon-rust 4
 logonui-rust 10
-lpc-rust 51
+lpc-rust 55
 lpk-rust 40
 lsalib-rust 6
 lsasrv-rust 283
@@ -306,6 +326,7 @@ luid 13
 magnify-rust 16
 main-rust 32
 mapi32-rust 168
+mbedtls-reactos-rust 3
 mciavi32-rust 52
 mcicda-rust 40
 mciqtz32-rust 63
@@ -344,6 +365,7 @@ msadp32-rust 23
 msafd-rust 76
 mscms-rust 69
 msconfig-rust 23
+mscoree-rust 383
 msctf-rust 2119
 msctfime-rust 1563
 msdmo-rust 35
@@ -353,7 +375,7 @@ msgina-rust 139
 msgsm32-rust 9
 mshta-rust 1
 mshtml-rust 5908
-msi-rust 1768
+msi-rust 1767
 msiexec-rust 35
 mspaint-rust 1430
 mspatcha-rust 27
@@ -379,7 +401,7 @@ ncpa-rust 3
 ncrypt-rust 45
 nddeapi-rust 28
 ndfapi-rust 6
-ndis-rust 553
+ndis-rust 561
 ndisuio-rust 47
 net-rust 68
 netapi32-rust 349
@@ -404,7 +426,7 @@ nt-rust 3
 ntdll-rust 329
 ntdll-sys 20
 ntdsapi-rust 10
-ntkrnl-sys 818
+ntkrnl-sys 823
 ntlanman-rust 17
 ntmarta-rust 29
 ntobjshex-rust 527
@@ -519,7 +541,7 @@ schtasks-rust 18
 scrnsave-rust 8
 scrrun-rust 323
 scsidisk-rust 4
-scsiport-rust 155
+scsiport-rust 158
 sdbinst-rust 21
 sdhc-rust 44
 se-rust 262
@@ -539,8 +561,10 @@ sfc-rust 6
 sfc_os-rust 7
 shcore-rust 110
 shdocvw-rust 63
+shdocvw_sublib-rust 859
 shell32-rust 6061
 shellbars-rust 556
+shellfind-rust 401
 shimgvw-rust 137
 shimlib-rust 12
 shlwapi-rust 764
@@ -564,6 +588,7 @@ spoolss-rust 90
 spoolsv-rust 112
 sptilib-rust 27
 srvsvc-rust 66
+stdunk-rust 15
 sti-rust 44
 stobject-rust 135
 storahci-rust 51
@@ -573,7 +598,7 @@ stortest-rust 10
 streamci-rust 4
 strmbase-rust 283
 strsafe-difftest 10
-strsafe-rust 93
+strsafe-rust 92
 subst-rust 6
 svcctl-stub 6
 svchost-rust 47
@@ -612,6 +637,7 @@ ucrt-rust 2205
 ucx01000-rust 1116
 udmihelp-rust 5
 uefildr-cargo 3
+uiautomationcore-rust 780
 umandlg-rust 17
 umpnpmgr-rust 131
 uniata-rust 295
@@ -626,7 +652,7 @@ usbehci-rust 109
 usbhub-rust 190
 usbhub3-rust 3936
 usbohci-rust 82
-usbport-rust 326
+usbport-rust 328
 usbstor-rust 104
 usbuhci-rust 98
 usbxhci-rust 108
@@ -668,7 +694,7 @@ wevtapi-rust 17
 where-rust 21
 whoami-rust 17
 whois-rust 5
-win32k-rust 5646
+win32k-rust 5660
 win32macros-rust 91
 win32u-rust 1
 windowscodecs-rust 1569

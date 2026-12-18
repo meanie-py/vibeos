@@ -107,7 +107,11 @@ fn plan_cells(root: &Path, cells: &[Cell], whole_wave: bool) -> Result<ApplyPlan
         };
         let rs = render::build_rs(cell)?;
         let toml = render::cargo_toml(cell)?;
-        let main = render::main_rs(cell)?;
+        let mut main = render::main_rs(cell)?;
+        // A versioned cell's generated per-version data (version-port) lives beside main.rs.
+        if dest.join("src/version_data.rs").is_file() {
+            main = crate::version_port::add_mod(&main);
+        }
         let member = format!("    \"{name}\",\n");
         if !workspace.contains(&member) {
             if !member_re.is_match(&workspace) {
@@ -476,7 +480,10 @@ pub fn orphan_recipes(root: &Path, plan: &RecipePlan) -> Vec<PathBuf> {
 /// shipped. So is everything under modules/rostests: test modules, configured only where
 /// ENABLE_ROSTESTS_* is on (the gate's kmtest conformance tree), so they would read as new
 /// findings there and not elsewhere. The arches are left out of the line so a tree with fewer build dirs does not
-/// read as new findings.
+/// read as new findings. A target outside ninja's `all` (an `EXCLUDE_FROM_ALL` subdirectory)
+/// is configured but never built or shipped: dll/win32's VIBEOS_PORT_UNBUILT configures the
+/// declined combase and uiautomationcore only so `rustconv port` has their compile commands,
+/// and they read as new findings in every tree that turned it on.
 pub fn cmake_linked(root: &Path) -> Result<Vec<String>> {
     stale_configures(root)?;
     let edge = Regex::new(
@@ -492,9 +499,13 @@ pub fn cmake_linked(root: &Path) -> Result<Vec<String>> {
         }
         configured += 1;
         let text = read(&local(root, &ninja)?)?;
+        let built = reachable_from_all(&text);
         for c in edge.captures_iter(&text) {
             // Ninja's rule names escape a target's `.` as `.2e` (activeds.tlb).
             if c[1].starts_with("modules/rostests/") {
+                continue;
+            }
+            if built.as_ref().is_some_and(|b| !b.contains(&c[1])) {
                 continue;
             }
             let t = c[2].replace(".2e", ".");
@@ -512,6 +523,37 @@ pub fn cmake_linked(root: &Path) -> Result<Vec<String>> {
         .into_iter()
         .map(|t| format!("{t}: linked by cmake, not a cargo cell"))
         .collect())
+}
+/// Every output reachable from ninja's `all` through `phony` edges (cmake's per-directory
+/// `<dir>/all` chain), or None when the file has no `all` phony to judge by.
+fn reachable_from_all(ninja: &str) -> Option<BTreeSet<String>> {
+    let phony = Regex::new(r"(?m)^build (\S+): phony(.*)$").expect("valid phony regex");
+    let mut edges: std::collections::BTreeMap<&str, Vec<&str>> = Default::default();
+    for c in phony.captures_iter(ninja) {
+        let (out, deps) = (c.get(1)?.as_str(), c.get(2)?.as_str());
+        edges.entry(out).or_default().extend(deps.split_whitespace().filter(|d| *d != "||"));
+    }
+    edges.get("all")?;
+    let mut seen = BTreeSet::new();
+    let mut todo = vec!["all"];
+    while let Some(n) = todo.pop() {
+        if seen.insert(n.to_string()) {
+            todo.extend(edges.get(n).into_iter().flatten().copied());
+        }
+    }
+    Some(seen)
+}
+#[cfg(test)]
+mod cmake_linked_tests {
+    #[test]
+    fn exclude_from_all_targets_are_not_built() {
+        let n = "build all: phony dll/all\nbuild dll/all: phony dll/a/all\n\
+                 build dll/a/all: phony dll/a/a.dll\nbuild dll/b/all: phony dll/b/b.dll\n";
+        let r = super::reachable_from_all(n).unwrap();
+        assert!(r.contains("dll/a/a.dll"));
+        assert!(!r.contains("dll/b/b.dll"));
+        assert!(super::reachable_from_all("build x: phony y\n").is_none());
+    }
 }
 pub fn recipe_drift(root: &Path) -> Result<Vec<String>> {
     let p = clib_recipes(root)?;
