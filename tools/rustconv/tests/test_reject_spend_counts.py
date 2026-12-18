@@ -25,24 +25,6 @@ SUBJECT = "dll/directx/wine/msdmo/dmoreg.c"  # 22 paid functions, sealed calls i
 def test_rejected_replies_count_toward_the_cost_cap(tmp_path, monkeypatch):
     monkeypatch.chdir(REPO_ROOT)
     monkeypatch.setenv("RUSTCONV_RESPONSES_DIR", str(tmp_path / "responses"))
-    # The env var is read once, at import: every module that bound the constant must be
-    # repointed too, or the fake run's archive lands in the repo's real .responses (it did,
-    # 14 dmoreg.c run dirs from check-tooling).
-    import importlib
-
-    for mod in (
-        "config",
-        "sink",
-        "attempts",
-        "candidate_oracle",
-        "outcome_ledger",
-        "pilot",
-        "response_cache",
-        "__main__",
-    ):
-        m = importlib.import_module(f"rustconv.{mod}")
-        if hasattr(m, "RUSTCONV_RESPONSES_DIR"):
-            monkeypatch.setattr(m, "RUSTCONV_RESPONSES_DIR", tmp_path / "responses")
     monkeypatch.setenv("RUSTCONV_ALLOW_TMP_BANK", "1")
     monkeypatch.setenv("ANTHROPIC_API_KEY", "unused")
     monkeypatch.delenv("RUSTCONV_BUDGET_FILE", raising=False)

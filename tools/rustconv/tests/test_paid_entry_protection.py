@@ -15,7 +15,7 @@ def test_legacy_paid_entries_require_explicit_opt_out(command):
 
 
 def test_changed_seal_namespace_does_not_rebuy(tmp_path, monkeypatch):
-    monkeypatch.setattr(response_cache, "RESPONSES_DIR", tmp_path)
+    monkeypatch.setenv("RUSTCONV_RESPONSES_DIR", str(tmp_path))
     old = tmp_path / "sysaudio__pin"
     old.mkdir()
     (old / "GetConnectRequest.rs").write_text("fn GetConnectRequest() {}")
@@ -26,7 +26,7 @@ def test_changed_seal_namespace_does_not_rebuy(tmp_path, monkeypatch):
 
 
 def test_changed_body_and_reject_are_not_fresh_purchases(tmp_path, monkeypatch):
-    monkeypatch.setattr(response_cache, "RESPONSES_DIR", tmp_path)
+    monkeypatch.setenv("RUSTCONV_RESPONSES_DIR", str(tmp_path))
     cache = response_cache.ResponseCache("pilot")
     cache.put("Kept", "old C body", "fn Kept() {}")
     assert cache.get("Kept", "new C body") is None

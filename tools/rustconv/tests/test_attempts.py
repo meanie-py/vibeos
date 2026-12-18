@@ -9,7 +9,7 @@ from rustconv.spend_guard import Budget, BudgetExceeded
 
 
 def setup_budget(monkeypatch, tmp_path, cap="5"):
-    monkeypatch.setattr(attempts, "RUSTCONV_RESPONSES_DIR", tmp_path / "responses")
+    monkeypatch.setenv("RUSTCONV_RESPONSES_DIR", str(tmp_path / "responses"))
     monkeypatch.setenv("RUSTCONV_BUDGET_FILE", str(tmp_path / "budget.json"))
     monkeypatch.setenv("RUSTCONV_BUDGET_USD", cap)
     return Budget(tmp_path / "budget.json", cap)
@@ -88,7 +88,7 @@ def test_partial_response_and_reservation_survive_exception(monkeypatch, tmp_pat
 def test_archive_same_label_and_unit_do_not_overwrite(monkeypatch, tmp_path):
     from rustconv import sink
 
-    monkeypatch.setattr(sink, "RUSTCONV_RESPONSES_DIR", tmp_path)
+    monkeypatch.setenv("RUSTCONV_RESPONSES_DIR", str(tmp_path))
     monkeypatch.setenv("RUSTCONV_ALLOW_TMP_BANK", "1")
     a = sink.RunArchive("same", "deepseek-v4-pro", "target")
     b = sink.RunArchive("same", "deepseek-v4-pro", "target")
@@ -227,6 +227,6 @@ def test_run_archive_refuses_a_tmp_bank(tmp_path, monkeypatch):
     from rustconv import sink
 
     monkeypatch.delenv("RUSTCONV_ALLOW_TMP_BANK", raising=False)
-    monkeypatch.setattr(sink, "RUSTCONV_RESPONSES_DIR", Path("/tmp") / tmp_path.name)
+    monkeypatch.setenv("RUSTCONV_RESPONSES_DIR", str(Path("/tmp") / tmp_path.name))
     with pytest.raises(RuntimeError, match="temp dir"):
         sink.RunArchive("x", "haiku", "target")
