@@ -94,6 +94,7 @@ control-rust 8
 conutils-h 3
 conutils-rust 42
 cport-rust 14
+cpprt-rust 10
 crc32 1
 credui-rust 30
 crt-dllmain-rust 1
@@ -101,6 +102,7 @@ crt-portable-rust 14
 crt-shared-rust 225
 crt-startup-rust 93
 crt0-rust 2
+crtheap-rust 6
 crypt32-rust 1463
 cryptdlg-rust 32
 cryptext-rust 3
