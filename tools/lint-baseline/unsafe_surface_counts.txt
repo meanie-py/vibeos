@@ -297,7 +297,7 @@ lodctr-rust 1
 logoff-rust 3
 logon-rust 4
 logonui-rust 10
-lpc-rust 51
+lpc-rust 55
 lpk-rust 40
 lsalib-rust 6
 lsasrv-rust 283

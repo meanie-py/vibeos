@@ -93,3 +93,21 @@ Retire the sense MDL before completing the original request. Its owner can
 release the buffer during completion. Kani checks submission and rollback
 on allocation failures and the ownership bit across repeated USB cleanup.
 The host models assume the native completion and DMA ordering contracts.
+
+## LPC and ALPC flat messages
+
+`NtRequestPort` and `NtReplyPort` capture a single fault-protected
+`PORT_MESSAGE` header in the caller's mode. Validate signed lengths,
+address extent, port limit and the actual lookaside allocation before
+copying the payload. The bounded value is consumed by the copy. Copy
+only declared data, clear the remainder through both the logical end
+and the DWORD-rounded copy end, and discard a failed destination before
+publication. No caller slice escapes and the two reads need no atomic
+snapshot of the source. A successful copy can still contain arbitrary data.
+
+Host tests and Kani exercise both 24-byte and 40-byte header layouts,
+including fault outcomes and padding. The misuse test rejects copying
+the same bounded capture twice. This is the shared flat envelope only.
+`NtAlpcSendWaitReceivePort` remains a stub in the export specifications.
+A future ALPC implementation needs its own attribute, handle and section
+policies. Data-info arrays and the other LPC entry points remain separate.

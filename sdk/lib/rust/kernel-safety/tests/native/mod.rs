@@ -294,3 +294,6 @@ pub(crate) mod sense_request;
 
 #[path = "../../../usbport-rust/src/urb_mdl.rs"]
 pub(crate) mod urb_mdl;
+
+#[path = "../../../lpc-rust/src/capture.rs"]
+pub(crate) mod port_capture;
