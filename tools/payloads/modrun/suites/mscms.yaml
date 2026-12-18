@@ -12,6 +12,8 @@ stage:
   - {src: 'tools/payloads/modrun/probes/mscms-{arch}.exe', dest: bin/modrun/mscms_c.exe}
   - {src: 'tools/payloads/modrun/probes/mscms-{arch}.exe', dest: bin/modrun/mscms_probe.exe}
   - {src: 'build-{arch}/dll/win32/mscms/mscms_c.dll', dest: bin/modrun/mscms_c.dll}
+  # FindFirstFile needs one *.icm to enumerate; the x86 media is read-only, so it ships here.
+  - {src: 'tools/payloads/modrun/data/modrun_probe.icm', dest: system32/spool/drivers/color/modrun_probe.icm}
 cases:
   - id: enum
     expect: ['enumw-null ret=0 err=122 number=0', 'enuma-null ret=0 size=1 number=0',

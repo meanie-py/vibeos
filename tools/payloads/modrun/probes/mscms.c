@@ -4,8 +4,8 @@
  * under any other name the system mscms.dll (mscms-rust).
  *
  * This build has no lcms2, so OpenColorProfileW opens nothing and EnumColorProfiles matches no
- * profile. FindFirstFile still needs one *.icm in the color directory, so the probe drops a
- * dummy one there for the run. What is left is the size of the empty list, which is exactly the
+ * profile. FindFirstFile still needs one *.icm in the color directory, so the suite stages a
+ * dummy one there (the x86 media is read-only). What is left is the size of the empty list, which is exactly the
  * terminator, and that is the point. EnumColorProfilesW's C counts the final WCHAR as ONE byte
  * (`totalsize++`) but writes two, so a buffer of the size it reports overflows by a byte. The
  * Rust counts it in bytes (master e3ea464a210; carried into the sealed re-buy by hand). A
@@ -23,7 +23,7 @@ typedef BOOL(WINAPI *COLORDIRW)(PCWSTR, PWSTR, PDWORD);
 
 int main(void)
 {
-    WCHAR self[MAX_PATH], dir[MAX_PATH], dummy[MAX_PATH], *slash, *p;
+    WCHAR self[MAX_PATH], dir[MAX_PATH], dummy[MAX_PATH], *slash;
     DWORD len = GetModuleFileNameW(NULL, self, MAX_PATH), size, number;
     BYTE buf[16];
     HMODULE dll;
@@ -32,7 +32,6 @@ int main(void)
     COLORDIRW pDirW;
     ENUMTYPEW recW;
     ENUMTYPEA recA;
-    HANDLE file;
     BOOL ret;
 
     if (len > 6 && !lstrcmpiW(self + len - 6, L"_c.exe"))
@@ -63,26 +62,15 @@ int main(void)
         printf("colordir failed %lu\n", GetLastError());
         return 1;
     }
-    /* The live media has no spool\drivers\color: create every component, as an installer
-     * would (CreateDirectoryW makes only the last one). Each may already exist. */
-    for (p = dir + 3; *p; p++)
-    {
-        if (*p != L'\\') continue;
-        *p = 0;
-        CreateDirectoryW(dir, NULL);
-        *p = L'\\';
-    }
-    CreateDirectoryW(dir, NULL);
+    /* The suite stages system32\spool\drivers\color\modrun_probe.icm: the x86 live media is
+     * a read-only volume, so the probe cannot create it (it failed with error 3, both sides). */
     lstrcpyW(dummy, dir);
     lstrcatW(dummy, L"\\modrun_probe.icm");
-    file = CreateFileW(dummy, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
-    if (file == INVALID_HANDLE_VALUE)
+    if (GetFileAttributesW(dummy) == INVALID_FILE_ATTRIBUTES)
     {
-        printf("dummy profile failed %lu\n", GetLastError());
+        printf("dummy profile missing %lu\n", GetLastError());
         return 1;
     }
-    WriteFile(file, "not an icc profile", 18, &len, NULL);
-    CloseHandle(file);
 
     memset(&recW, 0, sizeof(recW));
     recW.dwSize = sizeof(recW);
@@ -118,7 +106,6 @@ int main(void)
         ret = pEnumA(NULL, &recA, buf, &size, &number);
         printf("enuma-exact ret=%d size=%lu past=%02x\n", ret, size, buf[size]);
     }
-    DeleteFileW(dummy);
     printf("probe done\n");
     return 0;
 }
