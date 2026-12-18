@@ -1,3 +1,4 @@
+use ntkrnl_sys::token::{with_token, AtMostDispatch};
 use crate::types::*;
 use crate::glue::*;
 use crate::cb;
@@ -30,38 +31,27 @@ pub unsafe extern "system" fn USBPORT_CompletePdoWaitWake(FdoDevice: PDEVICE_OBJ
     let mut FdoExtension: PUSBPORT_DEVICE_EXTENSION = core::ptr::null_mut();
     let mut PdoDevice: PDEVICE_OBJECT = core::ptr::null_mut();
     let mut PdoExtension: PUSBPORT_RHDEVICE_EXTENSION = core::ptr::null_mut();
-    let mut Irp: PIRP = core::ptr::null_mut();
-    let mut OldIrql: KIRQL = 0;
 
     FdoExtension = (*FdoDevice).DeviceExtension as PUSBPORT_DEVICE_EXTENSION;
     PdoDevice = (*FdoExtension).RootHubPdo;
     PdoExtension = (*PdoDevice).DeviceExtension as PUSBPORT_RHDEVICE_EXTENSION;
 
-    KeAcquireSpinLock(
-        (core::ptr::addr_of_mut!((*FdoExtension).PowerWakeSpinLock) as *mut usize),
-        core::ptr::addr_of_mut!(OldIrql),
-    );
-
-    Irp = (*PdoExtension).WakeIrp;
-
-    if !Irp.is_null() && !IoSetCancelRoutine(Irp, None).is_none() {
-        (*PdoExtension).WakeIrp = core::ptr::null_mut();
-        KeReleaseSpinLock(
-            (core::ptr::addr_of_mut!((*FdoExtension).PowerWakeSpinLock) as *mut usize),
-            OldIrql,
-        );
-
-        (*Irp).IoStatus.__bindgen_anon_1.Status = STATUS_SUCCESS;
-        (*Irp).IoStatus.Information = (0 as _);
-        IoCompleteRequest(Irp, IO_NO_INCREMENT as CCHAR);
-
-        return;
+    let claimed = with_token::<AtMostDispatch, _>(|mut run| {
+        run.with_spin_lock((&raw mut (*FdoExtension).PowerWakeSpinLock).cast(), || {
+            let irp = (*PdoExtension).WakeIrp;
+            if irp.is_null() || IoSetCancelRoutine(irp, None).is_none() {
+                return None;
+            }
+            (*PdoExtension).WakeIrp = core::ptr::null_mut();
+            Some(irp)
+        })
+    });
+    // Complete only after dropping the wake lock. Cancellation may own the IRP.
+    if let Some(irp) = claimed {
+        (*irp).IoStatus.__bindgen_anon_1.Status = STATUS_SUCCESS;
+        (*irp).IoStatus.Information = 0;
+        IoCompleteRequest(irp, IO_NO_INCREMENT as CCHAR);
     }
-
-    KeReleaseSpinLock(
-        (core::ptr::addr_of_mut!((*FdoExtension).PowerWakeSpinLock) as *mut usize),
-        OldIrql,
-    );
 }
 
 #[no_mangle]
@@ -310,26 +300,19 @@ pub unsafe extern "system" fn USBPORT_CancelPendingWakeIrp(
     Irp: PIRP,
 ) {
     let mut FdoExtension: PUSBPORT_DEVICE_EXTENSION = core::ptr::null_mut();
-    let mut OldIrql: KIRQL = 0;
     let mut PdoExtension: PUSBPORT_RHDEVICE_EXTENSION = core::ptr::null_mut();
 
     IoReleaseCancelSpinLock((*Irp).CancelIrql);
     PdoExtension = (*PdoDevice).DeviceExtension as PUSBPORT_RHDEVICE_EXTENSION;
     FdoExtension = (*(*PdoExtension).FdoDevice).DeviceExtension as PUSBPORT_DEVICE_EXTENSION;
 
-    KeAcquireSpinLock(
-        (core::ptr::addr_of_mut!((*FdoExtension).PowerWakeSpinLock) as *mut usize),
-        core::ptr::addr_of_mut!(OldIrql),
-    );
-
-    if (*PdoExtension).WakeIrp == Irp {
-        (*PdoExtension).WakeIrp = core::ptr::null_mut();
-    }
-
-    KeReleaseSpinLock(
-        (core::ptr::addr_of_mut!((*FdoExtension).PowerWakeSpinLock) as *mut usize),
-        OldIrql,
-    );
+    with_token::<AtMostDispatch, _>(|mut run| {
+        run.with_spin_lock((&raw mut (*FdoExtension).PowerWakeSpinLock).cast(), || {
+            if (*PdoExtension).WakeIrp == Irp {
+                (*PdoExtension).WakeIrp = core::ptr::null_mut();
+            }
+        })
+    });
 
     (*Irp).IoStatus.__bindgen_anon_1.Status = STATUS_CANCELLED;
     (*Irp).IoStatus.Information = 0;
@@ -585,7 +568,6 @@ pub unsafe extern "system" fn USBPORT_DoIdleNotificationCallback(Context: PVOID)
     let IdleQueueItem: PTIMER_WORK_QUEUE_ITEM;
     let PdoDevice: PDEVICE_OBJECT;
     let mut IdleCallbackInfo: PUSB_IDLE_CALLBACK_INFO;
-    let mut OldIrql: KIRQL = 0;
 
     IdleQueueItem = Context as PTIMER_WORK_QUEUE_ITEM;
 
@@ -640,15 +622,11 @@ pub unsafe extern "system" fn USBPORT_DoIdleNotificationCallback(Context: PVOID)
         }
     }
 
-    KeAcquireSpinLock(
-        (core::ptr::addr_of_mut!((*FdoExtension).TimerFlagsSpinLock) as *mut usize),
-        core::ptr::addr_of_mut!(OldIrql),
-    );
-    (*FdoExtension).TimerFlags &= !(USBPORT_TMFLAG_IDLE_QUEUEITEM_ON as u32);
-    KeReleaseSpinLock(
-        (core::ptr::addr_of_mut!((*FdoExtension).TimerFlagsSpinLock) as *mut usize),
-        OldIrql,
-    );
+    with_token::<AtMostDispatch, _>(|mut run| {
+        run.with_spin_lock((&raw mut (*FdoExtension).TimerFlagsSpinLock).cast(), || {
+            (*FdoExtension).TimerFlags &= !(USBPORT_TMFLAG_IDLE_QUEUEITEM_ON as u32);
+        })
+    });
 
     ExFreePoolWithTag(IdleQueueItem as PVOID, USB_PORT_TAG as u32);
 }

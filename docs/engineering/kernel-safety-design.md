@@ -167,7 +167,7 @@ storage. The unsafe caller supplies matched kernel callbacks and ensures
 that residency and IRQL permit access, destruction and free. A zero-sized
 value skips allocation. On exhaustion or insufficient alignment the input
 drops and construction returns `None`. A misaligned block goes back untouched.
-The same private allocation guard now owns the bytes for `CapturedUnicode`.
+The same allocation guard owns the bytes for `CapturedUnicode`.
 
 `PoolBox<T>` lends its value through Rust borrows. Drop destroys the value
 before the allocation guard frees the original base with its original tag.
@@ -182,6 +182,37 @@ resources still have their own cleanup rules. A failed QoS probe releases
 the descriptor already captured. A caller-supplied access state gets its
 previous descriptor back before capture cleanup unless a callout replaced
 the temporary one. Only a successfully created local state needs deletion.
+
+### Temporary native buffers
+
+`PoolBuffer<T>` is the storage owner underneath `PoolBox<T>`. Its unsafe
+`adopt` constructor accepts the allocation base, its tag and the matching
+free routine. Null produces `None`. T records the pointer type used by
+the caller. A USB request may allocate only the selected arm of a larger
+union, so even a shared reference to a complete T would overstate what
+the allocator provided. The owner exposes only `as_ptr()` and never runs
+a T destructor. Access still requires the native size, initialization,
+alignment and synchronization checks.
+
+The pilot keeps each free at its previous point with a consuming drop.
+An earlier return now drops the owner automatically. That is legal only
+after all borrowers have finished and at an IRQL suitable for the pool.
+Three examples illustrate what to verify when reviewing a caller.
+
+- `USBH_SyncSubmitUrb` waits for pending I/O on the IRP's completion event.
+  The separate timeout event alone would be insufficient.
+- `IssueUniqueIdChangeNotifyWorker` copies the identifier into the work
+  item's IRP buffer before submission. The worker can release its source.
+- `PiProcessSingleNotification` calls each subscriber synchronously.
+  The caller keeps the notification through the walk and releases the
+  guarded mutex before dropping the owner.
+
+The shared allocation model checks null, explicit drop and scope exit
+with a symbolic tag and a pointer type wider than the backing storage.
+Compiler tests reject direct dereference, reuse after drop, safe adoption
+and sending an owner to another thread. These checks assume the callback
+contract and cannot show that a device or native caller has stopped using
+an address.
 
 ### Scoped spin locks and IRQL
 
@@ -257,6 +288,15 @@ are legal while held. In particular, never mix queued and ordinary spin
 operations on one lock. Raw access to foreign data still needs independent
 lifetime and aliasing guarantees.
 
+The storage class, USB storage and USB port drivers use ordinary
+`with_spin_lock` scopes on existing native lock words. Return the
+decision or claimed IRP from the scope. In particular, a successful
+USB wake claim detaches the IRP while locked, then completes it after
+release. A missing cancel routine leaves completion to the cancel path.
+The cancel lock and locks acquired at DPC level have separate release
+rules. The scope guarantees release and IRQL restoration. Raw lookup
+results still require their own lifetime contract after unlock.
+
 ### Where execution tokens come from
 
 The only public entry constructor, `with_token`, lends the caller a
@@ -312,6 +352,39 @@ The debug checks deliberately exercise both bad token entry paths. The
 private mutex shares the native Kani harness. The unsafe baseline grows
 by three in ntkrnl-sys (construction and two mutex methods) and three in
 the host tests. Review the separate `Sync` implementation as well.
+
+### Guarded data and native filter lists
+
+`GuardedMutex<T>` and `FastMutex<T>` share one-time initialization in
+permanent storage. A failed initializer cannot publish data. Only the
+guarded variant disables special kernel APCs without raising IRQL. Its
+caller must supply a waitable thread, resident lock storage, legal lock
+order and no reentry. The lock lends a mutable borrow to the callback.
+The lock and its value cannot be accessed independently.
+
+The security reference monitor keeps both logon database heads in one
+guarded value. The command thread uses a fresh wait-sequence step for each
+create or delete after LPC returns. Deletion splices the incoming link
+only after all checks and directory cleanup succeed. Final dereference
+copies the LUID and takes the device map under the mutex. Subsequent
+cleanup owns that map reference and needs no live session pointer.
+The session model exercises the shipping chain including failed removal,
+immediate free and a second lookup. It assumes serialized access and
+models neither the object manager nor LPC.
+
+Foreign locks retain their native layout. Large MCB operations take the
+mutex from the same MCB as the base passed to the operation. A caller
+that already serializes reset bypasses acquisition. Device-map operations
+serialize reference changes and hand off final destruction after unlock.
+
+The filter manager supplies separate list roles for file and stream
+contexts. The native protocol inserts at the front and removes only the
+first match. `take_first_native` leaves both link words unchanged for the
+recipient, unlike the self-linking removal used on private lists.
+Teardown detaches one node per acquisition, releases the mutex, then calls
+the filter. Lookups return raw addresses with no guarantee of continued
+membership after release. The `FsRtlContexts` guest test checks order,
+link preservation and mutex availability during the callbacks.
 
 ### Private job membership and saved properties
 
@@ -451,6 +524,20 @@ is a terminal hook when invoked. It cannot replace normal kernel APC
 delivery at thread exit, where this kernel checks for pending APCs.
 
 ### Interlocked accounting and local CPU state
+
+For published NT counters, match the field width at every reader and
+writer, including external declarations. Use sequentially consistent
+operations for native interlocked transitions. Rust fetch operations
+return the old value. A disk worker therefore queues on an increment
+from zero and retires on a decrement from one. ClassPnP success counts
+can change outside the spin lock, so the locked recheck and reset also
+use atomics. A concurrent completion must recheck the threshold after
+acquisition before reducing the error count.
+
+PS notification counts are fast-path hints. The EX slot exchange
+determines removal ownership and a lookup holds its own rundown
+reference. Keep references to shared slots raw even while dispatching
+callbacks. A registration or removal can run concurrently.
 
 The LUID counter uses a private AtomicU64 with sequentially consistent
 fetch-add. Only the counter requires eight-byte alignment. The output

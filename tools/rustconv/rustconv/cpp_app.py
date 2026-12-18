@@ -31,7 +31,7 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import atl_contract, cpp_templates
+from . import atl_contract, cpp_exports, cpp_templates
 from .cpp_core import c_type_to_rust
 from .cpp_model import (
     ATL_IMPL_METHODS,
@@ -40,6 +40,7 @@ from .cpp_model import (
     ClassModel,
     Field,
     FreeFunc,
+    GlobalVar,
     Method,
     ModuleModel,
     _is_interface,
@@ -1051,6 +1052,7 @@ def _render_classes(
     kernel: bool = False,
     data_names: frozenset[str] = frozenset(),
     exported_creators: tuple[str, ...] = (),
+    spec_exports: list[cpp_exports.SpecExport] | None = None,
 ) -> str:
     """`island_structs`: names the crate's bindgen island already lays out. A plain struct
     (no methods, no bases, no vtable) the island has is the island's -- its C layout is the
@@ -1088,6 +1090,15 @@ def _render_classes(
         "",
         _KM_HELPERS if kernel else _HELPERS,
         _allocator_helpers(model, kernel=kernel),
+        # The module's .spec exports of its C++ members: none of them has a symbol until
+        # a shim gives it one (framedyn exports 80 CHString/Provider members).
+        cpp_exports.render(
+            model,
+            spec_exports or [],
+            params_of=lambda m: _params(m, model),
+            rust_type=lambda c: rust_type(c, model),
+            is_virtual=h.is_virtual,
+        ),
     ]
     # A plain enum's member is bare in C++ and here. A SCOPED one never is: C++ names it only
     # through its enum, and a glob-exported bare constant shadows every binding of that name
@@ -4548,6 +4559,10 @@ def _render_globals(model: ModuleModel, h: Hierarchy) -> str:
         cls = h.by_short.get(short(g.c_type.replace("*", "").strip()))
         if cls is None or "*" in g.c_type:
             continue
+        const = constant_initializer(g, h, model)
+        if const is not None:
+            out.append(const)
+            continue
         out.append(f"pub static mut {g.name}: {cls.name} = unsafe {{ core::mem::zeroed() }};")
     return "\n".join(out)
 
@@ -4855,6 +4870,9 @@ def synthetic_tus(model: ModuleModel, island: str = "") -> dict[str, str]:
     for render_classes: a COM interface method is a plain body, not a `__body` behind a
     dispatcher -- the two must agree or assemble's names miss the vtable's."""
     h = Hierarchy(model, parse_com_vtbls(island))
+    # constant_initializer must answer here as it does in render_classes: a global it
+    # renders as data must not ALSO be constructed in the synthetic __cxx_global_init.
+    h.island_enum_consts = island_enum_constants(island)
     h.island_fields = island_struct_fields(island)
     h.island_anon = island_anon_holders(island)
     # The signature/body renames (_synthetic_method) need the island's type names.
@@ -5161,6 +5179,12 @@ def _global_init_calls(model: ModuleModel, h: Hierarchy) -> list[tuple[str, int,
         cls = h.by_short.get(short(g.c_type))
         if cls is None or "*" in g.c_type or "[" in g.c_type:
             continue
+        if constant_initializer(g, h, model) is not None:
+            continue  # data, not a constructor call: see constant_initializer
+        if g.init and g.init.lstrip().startswith("{") and aggregate_static(g, h, model) is not None:
+            # `CHStringData afxNullData = {0, 0, 0};` is aggregate initialization, rendered
+            # field by field in cpp_classes.rs; there is no constructor to call.
+            continue
         ctors = [m for m in cls.methods if m.kind == "ctor"]
         if (
             g.init is None
@@ -5173,6 +5197,71 @@ def _global_init_calls(model: ModuleModel, h: Hierarchy) -> list[tuple[str, int,
         idx = _match_ctor(cls, arg) if ctors else 0
         calls.append((g.name, idx, arg))
     return calls
+
+
+def _constant_value(text: str, cls: ClassModel, model: ModuleModel, h: Hierarchy) -> str | None:
+    """An argument C++ can evaluate at compile time, as a Rust constant expression: a literal,
+    or an enumerator (`CHeap_Exception::E_ALLOCATION_ERROR`, bare or qualified) -- a module
+    enum's value, a class constant, or the island's const for a header enum
+    (`CHeap_Exception_HEAP_ERROR_E_ALLOCATION_ERROR`)."""
+    t = text.strip()
+    if re.fullmatch(r"-?(?:0[xX][0-9a-fA-F]+|\d+)[uUlL]*", t):
+        return str(int(t.rstrip("uUlL"), 0))
+    member = t.rsplit("::", 1)[-1]
+    for e in model.enums:
+        for name, value in e.members:
+            if name == member:
+                return str(value)
+    const = next((v for k, v in cls.constants if k == member), None)
+    if const is not None:
+        return str(const)
+    return h.island_enum_consts.get(member)
+
+
+def constant_initializer(g: GlobalVar, h: Hierarchy, model: ModuleModel) -> str | None:
+    """The Rust literal for a global C++ CONSTANT-initializes, or None.
+
+    `CHeap_Exception HeapException(CHeap_Exception::E_ALLOCATION_ERROR);` calls a constructor
+    whose whole effect is `m_Error(e)`: the compiler evaluates that at compile time and emits
+    no dynamic initializer ([basic.start.static]). Rendering it as data keeps it out of
+    `__cxx_global_init`, which a module whose entry point is C (framedyn's main.c) has no
+    Rust place to call from. Only the plain case: no vtable, no bases, an empty constructor
+    body, and every field set by an initializer of a constant argument."""
+    cls = h.by_short.get(short(g.c_type))
+    if cls is None or "*" in g.c_type or "[" in g.c_type or not g.init:
+        return None
+    if cls.polymorphic or cls.bases or not g.init.startswith("("):
+        return None
+    ctors = [m for m in cls.methods if m.kind == "ctor"]
+    if not ctors:
+        return None
+    ctor = ctors[_match_ctor(cls, g.init)]
+    if ctor.body is None or not _empty_body(ctor):
+        return None
+    args = _split(g.init.strip()[1:-1]) if g.init.strip() != "()" else []
+    if len(args) != len(ctor.params):
+        return None
+    bound = {p.name: a for p, a in zip(ctor.params, args, strict=True)}
+    inits = dict(ctor.lowered_inits or ctor.inits)
+    fields = [f for f in cls.fields if not f.static]
+    if not fields:
+        return None  # nothing to render as data: the constructor call costs nothing
+    sets = []
+    for f in fields:
+        text = inits.get(f.name)
+        if text is None:
+            return None
+        text = text.strip()
+        if text.startswith("(") and text.endswith(")"):
+            text = text[1:-1].strip()
+        value = _constant_value(bound.get(text, text), cls, model, h)
+        if value is None:
+            return None
+        sets.append(f"{f.name}: {value} as _")
+    return (
+        f"// {g.c_type} {g.name}{g.init}: constant-initialized, as C++ does it\n"
+        f"pub static mut {g.name}: {cls.name} = {cls.name} {{ {', '.join(sets)} }};"
+    )
 
 
 def _global_init_is_rendered(calls: list[tuple[str, int, str]]) -> bool:

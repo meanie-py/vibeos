@@ -382,7 +382,10 @@ def test_a_com_slot_picks_the_same_arity_overload_whose_types_match():
     )
     c = ClassModel("W", "W", "class", "w.h", polymorphic=True)
     c.bases = [Base("IA", "public")]
-    for params, virtual in (([("c", "long"), ("p", "OLECMD *")], False), ([("c", "long"), ("s", "long")], True)):
+    for params, virtual in (
+        ([("c", "long"), ("p", "OLECMD *")], False),
+        ([("c", "long"), ("s", "long")], True),
+    ):
         c.methods.append(
             _m(
                 "SetState",
@@ -1521,7 +1524,11 @@ def test_a_redeclared_base_method_overrides_its_slot_and_adds_none():
     model = ModuleModel(classes={"IWinEventHandler": _iwineventhandler()})
     h = cpp_app.Hierarchy(model, cpp_app.parse_com_vtbls(_IUNKNOWN_ISLAND))
     assert [s.name for s in h.com["IWinEventHandler"]] == [
-        "QueryInterface", "AddRef", "Release", "OnWinEvent", "IsWindowOwner"
+        "QueryInterface",
+        "AddRef",
+        "Release",
+        "OnWinEvent",
+        "IsWindowOwner",
     ]
 
 
@@ -2191,14 +2198,14 @@ def test_a_dropped_generated_static_takes_its_attributes():
         "pub static CLSID_X: GUID = GUID { Data1: 1, Data4: [0; 8] };\n"
         "\n"
         "#[no_mangle]\n"
-        "pub unsafe extern \"system\" fn Keep() {}\n"
+        'pub unsafe extern "system" fn Keep() {}\n'
     )
     got = cpp_app.drop_generated_statics(text, {"CLSID_X"})
     assert got == (
         "// ---- file-scope preamble (translated) ----\n"
         "\n"
         "#[no_mangle]\n"
-        "pub unsafe extern \"system\" fn Keep() {}\n"
+        'pub unsafe extern "system" fn Keep() {}\n'
     )
 
 
@@ -2346,8 +2353,16 @@ def test_a_macro_that_spells_two_reference_arguments_is_left_to_its_expansion(tm
     )
     ast = json.loads(
         subprocess.run(
-            ["clang", "--target=i686-w64-mingw32", "-x", "c++", "-fsyntax-only", "-Xclang",
-             "-ast-dump=json", str(src)],
+            [
+                "clang",
+                "--target=i686-w64-mingw32",
+                "-x",
+                "c++",
+                "-fsyntax-only",
+                "-Xclang",
+                "-ast-dump=json",
+                str(src),
+            ],
             capture_output=True,
             text=True,
             check=True,
@@ -2361,3 +2376,76 @@ def test_a_macro_that_spells_two_reference_arguments_is_left_to_its_expansion(tm
     (body,) = [m.lowered for m in ex.model.classes["Bar"].methods if m.name == "Get"]
     assert "&(IID_PPV_ARG)" not in body
     assert "&IID_IShellBrowser, (void**)(pp)" in body
+
+
+def _heap_exception_model() -> ModuleModel:
+    """framedyn's provexce.h/chstring.cpp: `CHeap_Exception(HEAP_ERROR e) : m_Error(e) {}`,
+    `CHeap_Exception HeapException(CHeap_Exception::E_ALLOCATION_ERROR);`, and an aggregate
+    `CHStringData afxNullData = {0, 0, 0};` -- with the module's entry point in a C TU."""
+    ex = ClassModel("CHeap_Exception", "CHeap_Exception", "class", "provexce.h")
+    ex.fields = [Field("m_Error", "HEAP_ERROR", access="private")]
+    ex.methods = [
+        _m("CHeap_Exception", "ctor", params=[("e", "HEAP_ERROR")], body=("provexce.h", 0, 1),
+           lowered="{}", inits=[("m_Error", "e")], lowered_inits=[("m_Error", "e")]),
+    ]  # fmt: skip
+    data = ClassModel("CHStringData", "CHStringData", "struct", "chstring.h")
+    data.fields = [
+        Field("nRefs", "long"),
+        Field("nDataLength", "int"),
+        Field("nAllocLength", "int"),
+    ]
+    m = ModuleModel()
+    m.classes = {ex.qualified: ex, data.qualified: data}
+    m.globals = [
+        GlobalVar("HeapException", "CHeap_Exception", "chstring.cpp",
+                  "(CHeap_Exception::E_ALLOCATION_ERROR)"),
+        GlobalVar("afxNullData", "CHStringData", "chstring.cpp", "{0, 0, 0}"),
+    ]  # fmt: skip
+    return m
+
+
+ISLAND_HEAP_ERROR = (
+    "pub type CHeap_Exception_HEAP_ERROR = ::core::ffi::c_int;\n"
+    "pub const CHeap_Exception_HEAP_ERROR_E_ALLOCATION_ERROR: CHeap_Exception_HEAP_ERROR = 0;\n"
+)
+
+
+def test_a_constant_evaluable_global_is_data_not_a_constructor_call():
+    """C++ constant-initializes `HeapException` (its constructor only stores its argument):
+    no dynamic initializer, so none is owed -- framedyn's entry point is C, and asking for
+    `__cxx_global_init` there refused the port. The aggregate needs no constructor either."""
+    m = _heap_exception_model()
+    rs = cpp_app.render_classes(m, island=ISLAND_HEAP_ERROR)
+    assert (
+        "pub static mut HeapException: CHeap_Exception = CHeap_Exception "
+        "{ m_Error: CHeap_Exception_HEAP_ERROR_E_ALLOCATION_ERROR as _ };"
+    ) in rs
+    assert "__cxx_global_init" not in rs
+    assert "__cxx_global_init" not in "".join(cpp_app.synthetic_tus(m, ISLAND_HEAP_ERROR).values())
+
+
+def test_a_constructor_with_a_body_is_still_run_at_startup():
+    m = _heap_exception_model()
+    m.classes["CHeap_Exception"].methods[0].lowered = "{ Log(e); }"
+    h = cpp_app.Hierarchy(m)
+    h.island_enum_consts = cpp_app.island_enum_constants(ISLAND_HEAP_ERROR)
+    assert [c[0] for c in cpp_app._global_init_calls(m, h)] == ["HeapException"]
+
+
+def test_overloaded_operators_get_distinct_names():
+    """framedyn's seven CHString::operator= all became `op_assign`: seven C functions of one
+    name in the synthetic TU (the stitch lost one) and seven methods of one name."""
+    c = ClassModel("CHString", "CHString", "class", "chstring.h")
+    c.methods = [
+        _m("operator=", "operator", params=[("ch", "char")], ret="const CHString &"),
+        _m("operator=", "operator", params=[("lpsz", "LPCSTR")], ret="const CHString &"),
+        _m("operator+=", "operator", params=[("ch", "char")], ret="const CHString &"),
+        _m("operator[]", "operator", params=[("i", "int")], ret="WCHAR"),
+    ]
+    _assign_names(c)
+    assert [m.rust_name for m in c.methods] == [
+        "op_assign__0",
+        "op_assign__1",
+        "op_add_assign",
+        "op_index",
+    ]

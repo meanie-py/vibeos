@@ -122,9 +122,10 @@ unsafe extern "C" fn ArbpSeedRangeList(
             .wrapping_mul(core::mem::size_of::<ARBITER_SEED_WINDOW>() as SIZE_T),
         TAG_ARBITER,
     ) as PARBITER_SEED_WINDOW;
-    if Windows.is_null() {
+    // SAFETY: local tagged storage, released after the last native use.
+    let Some(Windows) = kernel_safety::PoolBuffer::adopt(Windows, TAG_ARBITER, ExFreePoolWithTag) else {
         return STATUS_INSUFFICIENT_RESOURCES;
-    }
+    };
 
     Index = 0;
     while Index < ResourceCount {
@@ -146,15 +147,15 @@ unsafe extern "C" fn ArbpSeedRangeList(
             if Length != 0 {
                 Insert = WindowCount;
                 while Insert > 0 {
-                    if (*Windows.add((Insert - 1) as usize)).Start <= Start {
+                    if (*Windows.as_ptr().add((Insert - 1) as usize)).Start <= Start {
                         break;
                     }
-                    *Windows.add(Insert as usize) =
-                        *Windows.add((Insert - 1) as usize);
+                    *Windows.as_ptr().add(Insert as usize) =
+                        *Windows.as_ptr().add((Insert - 1) as usize);
                     Insert -= 1;
                 }
-                (*Windows.add(Insert as usize)).Start = Start;
-                (*Windows.add(Insert as usize)).End =
+                (*Windows.as_ptr().add(Insert as usize)).Start = Start;
+                (*Windows.as_ptr().add(Insert as usize)).End =
                     Start + Length - 1;
                 WindowCount += 1;
             }
@@ -163,7 +164,7 @@ unsafe extern "C" fn ArbpSeedRangeList(
     }
 
     if WindowCount == 0 {
-        ExFreePoolWithTag(Windows as PVOID, TAG_ARBITER);
+        drop(Windows);
         return STATUS_SUCCESS;
     }
 
@@ -171,11 +172,11 @@ unsafe extern "C" fn ArbpSeedRangeList(
 
     Index = 0;
     while Index < WindowCount {
-        if (*Windows.add(Index as usize)).Start > Next {
+        if (*Windows.as_ptr().add(Index as usize)).Start > Next {
             RtlAddRange(
                 RangeList,
                 Next,
-                (*Windows.add(Index as usize)).Start - 1,
+                (*Windows.as_ptr().add(Index as usize)).Start - 1,
                 0 as UCHAR,
                 RTL_RANGE_LIST_ADD_IF_CONFLICT as ULONG,
                 core::ptr::null_mut(),
@@ -183,12 +184,12 @@ unsafe extern "C" fn ArbpSeedRangeList(
             );
         }
 
-        if (*Windows.add(Index as usize)).End >= Next {
-            Next = (*Windows.add(Index as usize)).End + 1;
+        if (*Windows.as_ptr().add(Index as usize)).End >= Next {
+            Next = (*Windows.as_ptr().add(Index as usize)).End + 1;
         }
 
-        if (*Windows.add(Index as usize)).End == ARBITER_MAXIMUM_ADDRESS {
-            ExFreePoolWithTag(Windows as PVOID, TAG_ARBITER);
+        if (*Windows.as_ptr().add(Index as usize)).End == ARBITER_MAXIMUM_ADDRESS {
+            drop(Windows);
             return STATUS_SUCCESS;
         }
         Index += 1;
@@ -204,7 +205,7 @@ unsafe extern "C" fn ArbpSeedRangeList(
         core::ptr::null_mut(),
     );
 
-    ExFreePoolWithTag(Windows as PVOID, TAG_ARBITER);
+    drop(Windows);
 
     return STATUS_SUCCESS;
 }

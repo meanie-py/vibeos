@@ -17,9 +17,12 @@ Mirrors tools/test-budget (the Rust tests' budget). Loaded by `vibeos-cli check-
 with `-p host_budget`.
 """
 
+import json
 import os
 import signal
+import subprocess
 import threading
+from pathlib import Path
 
 import pytest
 
@@ -28,13 +31,42 @@ import pytest
 MAX_FACTOR = 4.0
 
 
-def oversubscription() -> float:
-    """Runnable work per CPU right now; 1.0 or less means the host is not the bottleneck."""
+def demand_of(status: dict) -> float | None:
+    """CPU weight of the broker's running and waiting tickets per CPU slot."""
+    slots = status.get("cpu_slots")
+    jobs = status.get("jobs")
+    if not isinstance(slots, int) or slots <= 0 or not isinstance(jobs, list):
+        return None
+    live = ("active", "granted", "waiting")
+    weight = sum(max(1, j.get("cpu_weight") or 1) for j in jobs if j.get("state") in live)
+    return weight / slots
+
+
+def broker_demand() -> float | None:
+    """`demand_of` the repo's host-jobs broker, None when it is absent or errors.
+
+    The load average cannot see a queue: the broker caps what runs, so the host reads about
+    1.0 while 50-120 tickets wait. That is how seven codegen cases (real compiles, through
+    the broker) hit 300 s together in one gate while a lane's full build ran
+    (/tmp/vibeos-cli/20261215-130531-9UL42O-gate-i386+amd64+arm64).
+    """
+    broker = Path(__file__).resolve().parents[2] / ".cache/host-jobs/host-jobs"
     try:
-        load = os.getloadavg()[0]
+        out = subprocess.run([broker, "--status"], capture_output=True, timeout=30, check=True)
+        return demand_of(json.loads(out.stdout))
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return None
+
+
+def oversubscription() -> float:
+    """Work per CPU right now, the larger of the host's load average and the broker's queued
+    demand; 1.0 or less means the host is not the bottleneck."""
+    try:
+        load = os.getloadavg()[0] / max(1, os.cpu_count() or 1)
     except OSError:
-        return 1.0
-    return load / max(1, os.cpu_count() or 1)
+        load = 1.0
+    demand = broker_demand()
+    return load if demand is None else max(load, demand)
 
 
 def narrowing() -> float:
@@ -73,8 +105,8 @@ def pytest_timeout_set_timer(item, settings):
         more = extension(timeout, factor)
         if more:
             item.config.get_terminal_writer().line(
-                f"[host_budget] {item.nodeid}: {timeout:.0f}s expired at "
-                f"{factor:.2f} load/CPU; re-measured, extending {more:.0f}s once"
+                f"[host_budget] {item.nodeid}: {timeout:.0f}s expired at {factor:.2f} "
+                f"load or broker demand per CPU; re-measured, extending {more:.0f}s once"
             )
         return more
 

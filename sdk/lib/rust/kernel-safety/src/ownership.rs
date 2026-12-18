@@ -93,18 +93,50 @@ pub struct TaggedPool {
     pub free: unsafe extern "system" fn(*mut c_void, u32),
 }
 
-/// Owns only the allocation. The outer owner handles initialized elements.
-/// Keeping this separate also releases the bytes if a host destructor unwinds.
-struct PoolAllocation<T> {
+/// Owns the base and free obligation of a tagged pool allocation. T records
+/// the native pointer type only. The allocation may contain a partial header
+/// or uninitialized storage. No Deref, slice, or element destructor.
+#[must_use]
+pub struct PoolBuffer<T> {
     base: NonNull<T>,
     tag: u32,
     free: unsafe extern "system" fn(*mut c_void, u32),
 }
 
-impl<T> Drop for PoolAllocation<T> {
+impl<T> PoolBuffer<T> {
+    /// Take ownership of a native allocation. Null transfers nothing.
+    ///
+    /// # Safety
+    /// A non-null pointer must be the original base of a live allocation
+    /// with exactly one free obligation, transferred here. Supply its tag
+    /// and matching non-unwinding free callback. All native uses must end
+    /// before drop. Keep the pool resident and free legal at every exit
+    /// (IRQL and locks). No element may require destruction by this owner.
+    #[inline]
+    pub unsafe fn adopt(
+        base: *mut T,
+        tag: u32,
+        free: unsafe extern "system" fn(*mut c_void, u32),
+    ) -> Option<Self> {
+        Some(Self {
+            base: NonNull::new(base)?,
+            tag,
+            free,
+        })
+    }
+
+    /// The caller still checks size, alignment and initialization before
+    /// accessing any data. The address expires with this owner.
+    #[inline]
+    pub fn as_ptr(&self) -> *mut T {
+        self.base.as_ptr()
+    }
+}
+
+impl<T> Drop for PoolBuffer<T> {
     fn drop(&mut self) {
-        // SAFETY: allocate_for installs the exact base, tag and matching
-        // free. No element can still be borrowed when its owner drops.
+        // SAFETY: construction pairs the exact base and tag with its free.
+        // The owner's contract excludes outstanding access at destruction.
         unsafe { (self.free)(self.base.as_ptr().cast(), self.tag) }
     }
 }
@@ -114,7 +146,7 @@ impl<T> Drop for PoolAllocation<T> {
 /// guarantee for T, which a mutable borrower can replace. Not Send or Sync.
 #[must_use]
 pub struct PoolBox<T> {
-    allocation: PoolAllocation<T>,
+    allocation: PoolBuffer<T>,
 }
 
 impl TaggedPool {
@@ -125,18 +157,16 @@ impl TaggedPool {
     /// base and tag even if the address is insufficiently aligned for T.
     /// Residency and IRQL must permit every access and the final free.
     #[inline]
-    unsafe fn allocate_for<T>(&self, bytes: usize) -> Option<PoolAllocation<T>> {
+    unsafe fn allocate_for<T>(&self, bytes: usize) -> Option<PoolBuffer<T>> {
         // Raw byte offsets must fit isize, including on the 32-bit target.
         if bytes == 0 || bytes > isize::MAX as usize {
             return None;
         }
         // SAFETY: nonzero request to the caller's matched pool operations.
         let raw = unsafe { (self.allocate)(self.kind, bytes, self.tag) };
-        let allocation = PoolAllocation {
-            base: NonNull::new(raw.cast::<T>())?,
-            tag: self.tag,
-            free: self.free,
-        };
+        // SAFETY: the matched pair accepts the original allocation even
+        // if we have to release it immediately for insufficient alignment.
+        let allocation = unsafe { PoolBuffer::adopt(raw.cast::<T>(), self.tag, self.free) }?;
         // Reject over-aligned requests the pool could not satisfy. Drop
         // frees the unmodified allocation without ever writing a T.
         if !allocation.base.as_ptr().is_aligned() {
@@ -290,7 +320,7 @@ impl<H: 'static, T: Send + 'static> Callback<H, T> {
             let tag = (*base.as_ptr()).tag;
             let free = (*base.as_ptr()).release;
             Self(PoolBox {
-                allocation: PoolAllocation { base, tag, free },
+                allocation: PoolBuffer { base, tag, free },
             })
         }
     }
@@ -306,7 +336,7 @@ pub enum CaptureError {
 /// is rounded down to whole WCHARs and zeroed. Only the count is text.
 #[must_use]
 pub struct CapturedUnicode {
-    allocation: Option<PoolAllocation<u16>>,
+    allocation: Option<PoolBuffer<u16>>,
     length: u16,
     capacity: u16,
 }

@@ -427,9 +427,10 @@ pub unsafe extern "C" fn DIB_32BPP_BitBltSrcCopy(BltInfo: PBLTINFO) -> u8 {
 
                     if (bLeftToRight != 0) && (DestWidth > 1) {
                         let store = ExAllocatePoolWithTag(NonPagedPool, ((DestWidth + 1) * 4) as SIZE_T, TAG_DIB);
-                        if store == core::ptr::null_mut() {
+                        // SAFETY: local tagged storage, released after the last native use.
+                        let Some(store) = kernel_safety::PoolBuffer::adopt(store, TAG_DIB, ExFreePoolWithTag) else {
                             return 0u8;
-                        }
+                        };
 
                         SourceBits = ((*(*BltInfo).SourceSurface).pvScan0 as PBYTE)
                             .offset((((*BltInfo).SourcePoint.y + DestHeight - 1) * (*(*BltInfo).SourceSurface).lDelta) as isize)
@@ -448,7 +449,7 @@ pub unsafe extern "C" fn DIB_32BPP_BitBltSrcCopy(BltInfo: PBLTINFO) -> u8 {
 
                             i = (*BltInfo).DestRect.right - 1;
                             while (*BltInfo).DestRect.left <= i {
-                                *(store as PDWORD).offset(Index as isize) = *Source32;
+                                *(store.as_ptr() as PDWORD).offset(Index as isize) = *Source32;
                                 Source32 = Source32.offset(1);
                                 Index += 1;
                                 i -= 1;
@@ -458,7 +459,7 @@ pub unsafe extern "C" fn DIB_32BPP_BitBltSrcCopy(BltInfo: PBLTINFO) -> u8 {
 
                             i = (*BltInfo).DestRect.right - 1;
                             while (*BltInfo).DestRect.left <= i {
-                                *Dest32 = *(store as PDWORD).offset(Index as isize);
+                                *Dest32 = *(store.as_ptr() as PDWORD).offset(Index as isize);
                                 Dest32 = Dest32.offset(-1);
                                 Index += 1;
                                 i -= 1;
@@ -467,15 +468,16 @@ pub unsafe extern "C" fn DIB_32BPP_BitBltSrcCopy(BltInfo: PBLTINFO) -> u8 {
                             DestBits = DestBits.offset(-((*(*BltInfo).DestSurface).lDelta as isize));
                             j -= 1;
                         }
-                        ExFreePoolWithTag(store, TAG_DIB);
+                        drop(store);
                         TopToBottomDone = 1u8;
                     }
 
                     if (bTopToBottom != 0) && (DestHeight > 1) {
                         let store = ExAllocatePoolWithTag(NonPagedPool, ((DestWidth + 1) * 4) as SIZE_T, TAG_DIB);
-                        if store == core::ptr::null_mut() {
+                        // SAFETY: local tagged storage, released after the last native use.
+                        let Some(store) = kernel_safety::PoolBuffer::adopt(store, TAG_DIB, ExFreePoolWithTag) else {
                             return 0u8;
-                        }
+                        };
 
                         DestBitsT = ((*(*BltInfo).DestSurface).pvScan0 as PBYTE)
                             .offset(((*BltInfo).DestRect.top * (*(*BltInfo).DestSurface).lDelta) as isize)
@@ -534,9 +536,9 @@ pub unsafe extern "C" fn DIB_32BPP_BitBltSrcCopy(BltInfo: PBLTINFO) -> u8 {
 
                         j = 0;
                         while j < DestHeight / 2 {
-                            core::ptr::copy(SourceBitsB, store as PBYTE, (4 * DestWidth) as usize); // C: RtlMoveMemory
+                            core::ptr::copy(SourceBitsB, store.as_ptr() as PBYTE, (4 * DestWidth) as usize); // C: RtlMoveMemory
                             core::ptr::copy(SourceBitsT, DestBitsB, (4 * DestWidth) as usize); // C: RtlMoveMemory
-                            core::ptr::copy(store as PBYTE, DestBitsT, (4 * DestWidth) as usize); // C: RtlMoveMemory
+                            core::ptr::copy(store.as_ptr() as PBYTE, DestBitsT, (4 * DestWidth) as usize); // C: RtlMoveMemory
 
                             SourceBitsT = SourceBitsT.offset((*(*BltInfo).SourceSurface).lDelta as isize);
                             SourceBitsB = SourceBitsB.offset(-((*(*BltInfo).SourceSurface).lDelta as isize));
@@ -548,7 +550,7 @@ pub unsafe extern "C" fn DIB_32BPP_BitBltSrcCopy(BltInfo: PBLTINFO) -> u8 {
                         if DestHeight % 2 != 0 {
                             core::ptr::copy(SourceBitsT, DestBitsB, (4 * DestWidth) as usize); // C: RtlMoveMemory
                         }
-                        ExFreePoolWithTag(store, TAG_DIB);
+                        drop(store);
                     }
                 }
             }

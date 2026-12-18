@@ -1,0 +1,57 @@
+#![allow(non_snake_case)]
+use std::ffi::c_void;
+use std::sync::atomic::{AtomicPtr, AtomicUsize, Ordering::SeqCst};
+
+const TAG: u32 = 0x11223344;
+static BASE: AtomicPtr<c_void> = AtomicPtr::new(std::ptr::null_mut());
+static FREES: AtomicUsize = AtomicUsize::new(0);
+static BUSY: AtomicUsize = AtomicUsize::new(0);
+
+unsafe fn ExAllocatePoolWithTag(case: usize, bytes: usize, tag: u32) -> *mut c_void {
+    assert_eq!((bytes, tag), (2, TAG));
+    if case == 0 {
+        return std::ptr::null_mut();
+    }
+    let p = Box::into_raw(Box::new([0u8; 2])).cast();
+    assert!(BASE.swap(p, SeqCst).is_null());
+    p
+}
+
+unsafe extern "system" fn ExFreePoolWithTag(p: *mut c_void, tag: u32) {
+    assert_eq!(BUSY.load(SeqCst), 0);
+    assert_eq!(tag, TAG);
+    assert!(!p.is_null());
+    assert_eq!(BASE.swap(std::ptr::null_mut(), SeqCst), p);
+    drop(Box::from_raw(p.cast::<[u8; 2]>()));
+    FREES.fetch_add(1, SeqCst);
+}
+
+// Native header is wider than the two bytes requested here. No typed
+// borrow of a complete header may be required to own the storage.
+unsafe fn query(case: usize) -> usize {
+    let slot: *mut u64;
+    slot = ExAllocatePoolWithTag(case, 2, TAG) as *mut u64;
+    if slot.is_null() {
+        return 0;
+    }
+    BUSY.store(1, SeqCst);
+    *(slot as *mut u8).add(1) = 42;
+    BUSY.store(0, SeqCst);
+    if case == 1 {
+        ExFreePoolWithTag(slot as *mut core::ffi::c_void, TAG);
+        return 1;
+    }
+    let result = *(slot as *mut u8).add(1);
+    ExFreePoolWithTag(slot as *mut core::ffi::c_void, TAG);
+    assert!(BASE.load(SeqCst).is_null());
+    result as usize
+}
+
+fn main() {
+    for (case, result, frees) in [(0, 0, 0), (1, 1, 1), (2, 42, 1)] {
+        FREES.store(0, SeqCst);
+        assert_eq!(unsafe { query(case) }, result);
+        assert!(BASE.load(SeqCst).is_null());
+        assert_eq!(FREES.load(SeqCst), frees);
+    }
+}
