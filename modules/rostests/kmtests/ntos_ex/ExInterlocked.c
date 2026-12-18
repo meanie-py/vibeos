@@ -159,7 +159,54 @@ Large(
     ok_eq_print(Value##Type, ExpectedValue, Print);                         \
 } while (0)
 
-#define CheckInterlockedCmpXchgI(Function, Type, Print, Val, Cmp, Xchg,     \
+#define CaptureIndirect(Ret, Function, ...) do                              \
+{                                                                           \
+    SaveState(OldState);                                                    \
+    Ret = Function(__VA_ARGS__);                                            \
+    SaveState(NewState);                                                    \
+} while (0)
+
+#if defined(__GNUC__) && defined(_M_IX86)
+/* In the four-argument fastcall the compiler used EDI to prepare the
+ * comparand after SaveState. Sample both sides of the call in one block.
+ * Keep the native result in EDX:EAX and restore our caller's registers
+ * even if a preservation check fails. */
+static __attribute__((naked, noinline)) LONGLONG __cdecl
+ProbeExchange64(PROCESSOR_STATE *Before, PROCESSOR_STATE *After,
+                __typeof__(&ExInterlockedCompareExchange64) Target,
+                volatile LONGLONG *Value, LONGLONG *Exchange,
+                LONGLONG *Compare, void *Lock)
+{
+    __asm__ volatile(
+        "pushl %ebp\n\tpushl %ebx\n\tpushl %esi\n\tpushl %edi\n\t"
+        /* After four pushes, the first cdecl argument is at ESP+20. */
+        "movl 20(%esp), %eax\n\t"
+        "movl %esi, 0(%eax)\n\tmovl %edi, 4(%eax)\n\t"
+        "movl %ebx, 8(%eax)\n\tmovl %ebp, 12(%eax)\n\t"
+        "movl %esp, 16(%eax)\n\t"
+        "movl 32(%esp), %ecx\n\tmovl 36(%esp), %edx\n\t"
+        /* Lock, then Compare. Each push shifts the next offset by four.
+         * The fastcall callee removes both arguments. */
+        "pushl 44(%esp)\n\tpushl 44(%esp)\n\tcall *36(%esp)\n\t"
+        "movl 24(%esp), %ecx\n\t"
+        "movl %esi, 0(%ecx)\n\tmovl %edi, 4(%ecx)\n\t"
+        "movl %ebx, 8(%ecx)\n\tmovl %ebp, 12(%ecx)\n\t"
+        "movl %esp, 16(%ecx)\n\t"
+        "popl %edi\n\tpopl %esi\n\tpopl %ebx\n\tpopl %ebp\n\tretl");
+}
+
+#define CaptureExport(Ret, Function, ...) do                                \
+{                                                                           \
+    Ret = ProbeExchange64(&OldState, &NewState, Function, __VA_ARGS__);    \
+    ok_eq_hex(OldState.esi, NewState.esi);                                  \
+    ok_eq_hex(OldState.ebx, NewState.ebx);                                  \
+} while (0)
+#else
+#define CaptureExport CaptureIndirect
+#endif
+
+#define CheckInterlockedCmpXchgI(...) CheckIndirect(CaptureIndirect, __VA_ARGS__)
+#define CheckIndirect(Capture, Function, Type, Print, Val, Cmp, Xchg,       \
                                 ExpectedValue, ExpectedRet, ...) do         \
 {                                                                           \
     Type Ret##Type = 0;                                                     \
@@ -168,10 +215,8 @@ Large(
     Type Exchange##Type = Xchg;                                             \
     Status = STATUS_SUCCESS;                                                \
     _SEH2_TRY {                                                             \
-        SaveState(OldState);                                                \
-        Ret##Type = Function(&Value##Type, &Exchange##Type,                 \
-                                &Compare##Type, ##__VA_ARGS__);             \
-        SaveState(NewState);                                                \
+        Capture(Ret##Type, Function, &Value##Type, &Exchange##Type,         \
+                &Compare##Type, ##__VA_ARGS__);                             \
         CheckState(&OldState, &NewState);                                   \
     } _SEH2_EXCEPT(EXCEPTION_EXECUTE_HANDLER) {                             \
         Status = _SEH2_GetExceptionCode();                                  \
@@ -293,8 +338,8 @@ TestInterlockedFunctional(VOID)
     CheckInterlockedCmpXchgI(ExInterlockedCompareExchange64, LONGLONG, "%I64d", 17, 17LL, 21LL, 21LL, 17LL, pSpinLock);
 #ifdef _M_IX86
     /* exported function */
-    CheckInterlockedCmpXchgI((ExInterlockedCompareExchange64), LONGLONG, "%I64d", 17, 4LL, 20LL, 17LL, 17LL, pSpinLock);
-    CheckInterlockedCmpXchgI((ExInterlockedCompareExchange64), LONGLONG, "%I64d", 17, 17LL, 21LL, 21LL, 17LL, pSpinLock);
+    CheckIndirect(CaptureExport, (ExInterlockedCompareExchange64), LONGLONG, "%I64d", 17, 4LL, 20LL, 17LL, 17LL, pSpinLock);
+    CheckIndirect(CaptureExport, (ExInterlockedCompareExchange64), LONGLONG, "%I64d", 17, 17LL, 21LL, 21LL, 17LL, pSpinLock);
     /* fastcall version */
     CheckInterlockedCmpXchgI(ExfInterlockedCompareExchange64, LONGLONG, "%I64d", 17, 4LL, 20LL, 17LL, 17LL);
     CheckInterlockedCmpXchgI(ExfInterlockedCompareExchange64, LONGLONG, "%I64d", 17, 17LL, 21LL, 21LL, 17LL);
