@@ -1,4 +1,5 @@
 use crate::msi::action::msi_get_component_action;
+use core::sync::atomic::{AtomicPtr, Ordering};
 use crate::msi::action::msi_get_loaded_feature;
 use crate::msi::action::msi_get_loaded_file;
 // Deterministic UTF-16 literals, generated from the C by rustconv (--seal-wide); the model never saw the bytes.
@@ -116,15 +117,22 @@ pub static RUSTCONV_C2R_WSTR_6B04803ED4D0: [u16; 11] = [
     0x0000,
 ];
 
-static mut clr_version: [*const WCHAR; 4] =
-    [
-        RUSTCONV_C2R_WSTR_2968A8384EC9.as_ptr(),
-        RUSTCONV_C2R_WSTR_0A34A2FCEB1B.as_ptr(),
-        RUSTCONV_C2R_WSTR_3C40C364AEC0.as_ptr(),
-        RUSTCONV_C2R_WSTR_6B04803ED4D0.as_ptr(),
-    ];
+/// Each `cache_net`/`clr_version` slot's runtime name, as GetFileVersion reports it.
+static CLR_VERSION_NAMES: [&[u16]; 4] = [
+    &RUSTCONV_C2R_WSTR_2968A8384EC9,
+    &RUSTCONV_C2R_WSTR_0A34A2FCEB1B,
+    &RUSTCONV_C2R_WSTR_3C40C364AEC0,
+    &RUSTCONV_C2R_WSTR_6B04803ED4D0,
+];
 
-// #define COBJMACROS: flag-only object-like macro with no value, nothing to emit.
+/// The runtime each fusion.dll is shimmed from, in CLR_VERSION order. v1.1 loads as
+/// "v1.1.4322" although GetFileVersion names it "v1.2.4322", as in the C.
+static SHIM_VERSIONS: [&[u16]; 4] = [
+    &RUSTCONV_WSTR_2968A8384EC9,
+    &RUSTCONV_WSTR_06CE3B723CD4,
+    &RUSTCONV_WSTR_3C40C364AEC0,
+    &RUSTCONV_WSTR_6B04803ED4D0,
+];
 
 // WINE_DEFAULT_DEBUG_CHANNEL(msi): declares the default debug channel for this file.
 
@@ -137,144 +145,192 @@ pub struct assembly_name {
 
 const msidbAssemblyAttributesWin32: DWORD = 1;
 
-unsafe extern "C" fn load_fusion_dlls(mut package: *mut MSIPACKAGE) {
-    let mut path: [WCHAR; (MAX_PATH) as _] = [0; (MAX_PATH) as _];
-    let len: DWORD = GetSystemDirectoryW(core::ptr::addr_of_mut!(path) as *mut WCHAR, MAX_PATH) as DWORD;
+type RawProc = *mut core::ffi::c_void;
+type GetFileVersionFn = unsafe extern "system" fn(*const WCHAR, *mut WCHAR, DWORD, *mut DWORD) -> HRESULT;
+type CreateAssemblyNameObjectFn =
+    unsafe extern "system" fn(*mut *mut IAssemblyName, *const WCHAR, DWORD, *mut core::ffi::c_void) -> HRESULT;
+type CreateAssemblyEnumFn = unsafe extern "system" fn(
+    *mut *mut IAssemblyEnum,
+    *mut IUnknown,
+    *mut IAssemblyName,
+    DWORD,
+    *mut core::ffi::c_void,
+) -> HRESULT;
+type CreateAssemblyCacheFn = unsafe extern "system" fn(*mut *mut IAssemblyCache, DWORD) -> HRESULT;
+type LoadLibraryShimFn =
+    unsafe extern "system" fn(*const WCHAR, *const WCHAR, *mut core::ffi::c_void, *mut HMODULE) -> HRESULT;
 
-    lstrcpyW((core::ptr::addr_of_mut!(path) as *mut WCHAR).offset(len as isize), RUSTCONV_WSTR_2D600709D440.as_ptr());
-    if (*package).hmscoree.is_null() {
-        (*package).hmscoree = LoadLibraryW(core::ptr::addr_of_mut!(path) as *mut WCHAR as LPCWSTR) as HMODULE;
-        if (*package).hmscoree.is_null() {
-            return;
+/// The fusion/mscoree state, process-wide (Wine 138d9da3 moved it off MSIPACKAGE so
+/// MSI_GetComponentPath can resolve a .NET assembly with no package open). The MSIPACKAGE
+/// fields it replaced stay in the struct, dead: msipriv.h is still shared with the C
+/// grammars, so dropping them is a layout change for a later regen.
+///
+/// Atomics, not `static mut`. Two packages initialising at once each publish with a
+/// compare-exchange and the loser releases its copy. Wine's plain globals leak or
+/// double-free in that race.
+struct Fusion {
+    hfusion: [AtomicPtr<core::ffi::c_void>; 4],
+    hmscoree: AtomicPtr<core::ffi::c_void>,
+    get_file_version: AtomicPtr<core::ffi::c_void>,
+    create_assembly_name_object: AtomicPtr<core::ffi::c_void>,
+    create_assembly_enum: AtomicPtr<core::ffi::c_void>,
+    cache_net: [AtomicPtr<IAssemblyCache>; 4],
+    cache_sxs: AtomicPtr<IAssemblyCache>,
+}
+
+static FUSION: Fusion = Fusion {
+    hfusion: [const { AtomicPtr::new(core::ptr::null_mut()) }; 4],
+    hmscoree: AtomicPtr::new(core::ptr::null_mut()),
+    get_file_version: AtomicPtr::new(core::ptr::null_mut()),
+    create_assembly_name_object: AtomicPtr::new(core::ptr::null_mut()),
+    create_assembly_enum: AtomicPtr::new(core::ptr::null_mut()),
+    cache_net: [const { AtomicPtr::new(core::ptr::null_mut()) }; 4],
+    cache_sxs: AtomicPtr::new(core::ptr::null_mut()),
+};
+
+/// Installs `new` into an empty slot. False means another thread won the race, and the
+/// caller must release `new`.
+fn publish<T>(slot: &AtomicPtr<T>, new: *mut T) -> bool {
+    slot.compare_exchange(core::ptr::null_mut(), new, Ordering::AcqRel, Ordering::Acquire).is_ok()
+}
+
+/// GetProcAddress with a null module looks the name up in the EXE. The C passed a null
+/// hmscoree when mscoree was absent; this answers null instead.
+/// (A macro rather than a fn so it adds no unsafe surface: it expands inside the
+/// callers' unsafe bodies.)
+macro_rules! proc_address {
+    ($module:expr, $name:expr) => {{
+        let module: *mut core::ffi::c_void = $module;
+        if module.is_null() {
+            core::ptr::null_mut::<core::ffi::c_void>()
+        } else {
+            core::mem::transmute::<FARPROC, RawProc>(GetProcAddress(
+                module as HINSTANCE,
+                ($name as &core::ffi::CStr).as_ptr() as LPCSTR,
+            ))
         }
-    }
-    let raw_proc: *mut core::ffi::c_void = core::mem::transmute::<FARPROC, *mut core::ffi::c_void>(
-        GetProcAddress((*package).hmscoree as HINSTANCE, b"LoadLibraryShim\0" as *const u8 as LPCSTR),
-    );
-    if raw_proc.is_null() {
-        FreeLibrary((*package).hmscoree);
-        (*package).hmscoree = core::ptr::null_mut();
+    }};
+}
+
+unsafe extern "C" fn load_fusion_dlls() {
+    let mut path: [WCHAR; (MAX_PATH) as _] = [0; (MAX_PATH) as _];
+    let len = GetSystemDirectoryW(path.as_mut_ptr(), MAX_PATH) as usize;
+    // On failure the C appended to an unset prefix. A result too long for the suffix
+    // would also have overflowed `path`.
+    if len == 0 || len + RUSTCONV_WSTR_2D600709D440.len() > path.len() {
         return;
     }
-    let pLoadLibraryShim: unsafe extern "system" fn(
-        *const WCHAR,
-        *const WCHAR,
-        *mut core::ffi::c_void,
-        *mut HMODULE,
-    ) -> HRESULT = core::mem::transmute(raw_proc);
+    lstrcpyW(path.as_mut_ptr().add(len), RUSTCONV_WSTR_2D600709D440.as_ptr());
 
-    if (*package).hfusion10.is_null() {
-        pLoadLibraryShim(RUSTCONV_WSTR_DFE522255E55.as_ptr(), RUSTCONV_WSTR_2968A8384EC9.as_ptr(), core::ptr::null_mut(), core::ptr::addr_of_mut!((*package).hfusion10));
-    }
-    if (*package).hfusion11.is_null() {
-        pLoadLibraryShim(RUSTCONV_WSTR_DFE522255E55.as_ptr(), RUSTCONV_WSTR_06CE3B723CD4.as_ptr(), core::ptr::null_mut(), core::ptr::addr_of_mut!((*package).hfusion11));
-    }
-    if (*package).hfusion20.is_null() {
-        pLoadLibraryShim(RUSTCONV_WSTR_DFE522255E55.as_ptr(), RUSTCONV_WSTR_3C40C364AEC0.as_ptr(), core::ptr::null_mut(), core::ptr::addr_of_mut!((*package).hfusion20));
-    }
-    if (*package).hfusion40.is_null() {
-        pLoadLibraryShim(RUSTCONV_WSTR_DFE522255E55.as_ptr(), RUSTCONV_WSTR_6B04803ED4D0.as_ptr(), core::ptr::null_mut(), core::ptr::addr_of_mut!((*package).hfusion40));
-    }
-}
-
-unsafe extern "C" fn init_assembly_caches(mut package: *mut MSIPACKAGE) -> BOOL {
-    // `HRESULT (WINAPI *pCreateAssemblyCache)(..)`, also reused for the fusion entry points: `extern "system"`.
-    let mut pCreateAssemblyCache: unsafe extern "system" fn(*mut *mut IAssemblyCache, DWORD) -> HRESULT = ::core::mem::transmute::<*mut ::core::ffi::c_void, _>(::core::ptr::null_mut());
-    if (*package).cache_sxs.is_null()
-        && CreateAssemblyCache(&raw mut (*package).cache_sxs, 0 as DWORD) != S_OK
-    {
-        return (FALSE) as BOOL;
-    }
-    load_fusion_dlls(package);
-    (*package).pGetFileVersion = ::core::mem::transmute::<*mut ::core::ffi::c_void, _>(
-        ::core::mem::transmute::<FARPROC, *mut ::core::ffi::c_void>(
-            GetProcAddress((*package).hmscoree as HINSTANCE, b"GetFileVersion\0" as *const u8 as LPCSTR),
-        ),
-    );
-    if !(*package).hfusion10.is_null() && (*package).cache_net[CLR_VERSION_V10 as usize].is_null() {
-        pCreateAssemblyCache = ::core::mem::transmute::<*mut ::core::ffi::c_void, _>(
-            ::core::mem::transmute::<FARPROC, *mut ::core::ffi::c_void>(
-                GetProcAddress((*package).hfusion10 as HINSTANCE, b"CreateAssemblyCache\0" as *const u8 as LPCSTR),
-            ),
-        );
-        pCreateAssemblyCache(
-            (&raw mut (*package).cache_net[CLR_VERSION_V10 as usize]) as *mut *mut IAssemblyCache,
-            0 as DWORD,
-        );
-    }
-    if !(*package).hfusion11.is_null() && (*package).cache_net[CLR_VERSION_V11 as usize].is_null() {
-        pCreateAssemblyCache = ::core::mem::transmute::<*mut ::core::ffi::c_void, _>(
-            ::core::mem::transmute::<FARPROC, *mut ::core::ffi::c_void>(
-                GetProcAddress((*package).hfusion11 as HINSTANCE, b"CreateAssemblyCache\0" as *const u8 as LPCSTR),
-            ),
-        );
-        pCreateAssemblyCache(
-            (&raw mut (*package).cache_net[CLR_VERSION_V11 as usize]) as *mut *mut IAssemblyCache,
-            0 as DWORD,
-        );
-    }
-    if !(*package).hfusion20.is_null() && (*package).cache_net[CLR_VERSION_V20 as usize].is_null() {
-        pCreateAssemblyCache = ::core::mem::transmute::<*mut ::core::ffi::c_void, _>(
-            ::core::mem::transmute::<FARPROC, *mut ::core::ffi::c_void>(
-                GetProcAddress((*package).hfusion20 as HINSTANCE, b"CreateAssemblyCache\0" as *const u8 as LPCSTR),
-            ),
-        );
-        pCreateAssemblyCache(
-            (&raw mut (*package).cache_net[CLR_VERSION_V20 as usize]) as *mut *mut IAssemblyCache,
-            0 as DWORD,
-        );
-    }
-    if !(*package).hfusion40.is_null() && (*package).cache_net[CLR_VERSION_V40 as usize].is_null() {
-        pCreateAssemblyCache = ::core::mem::transmute::<*mut ::core::ffi::c_void, _>(
-            ::core::mem::transmute::<FARPROC, *mut ::core::ffi::c_void>(
-                GetProcAddress((*package).hfusion40 as HINSTANCE, b"CreateAssemblyCache\0" as *const u8 as LPCSTR),
-            ),
-        );
-        pCreateAssemblyCache(
-            (&raw mut (*package).cache_net[CLR_VERSION_V40 as usize]) as *mut *mut IAssemblyCache,
-            0 as DWORD,
-        );
-        (*package).pCreateAssemblyNameObject = ::core::mem::transmute::<*mut ::core::ffi::c_void, _>(
-            ::core::mem::transmute::<FARPROC, *mut ::core::ffi::c_void>(
-                GetProcAddress((*package).hfusion40 as HINSTANCE, b"CreateAssemblyNameObject\0" as *const u8 as LPCSTR),
-            ),
-        );
-        (*package).pCreateAssemblyEnum = ::core::mem::transmute::<*mut ::core::ffi::c_void, _>(
-            ::core::mem::transmute::<FARPROC, *mut ::core::ffi::c_void>(
-                GetProcAddress((*package).hfusion40 as HINSTANCE, b"CreateAssemblyEnum\0" as *const u8 as LPCSTR),
-            ),
-        );
-    }
-    return TRUE as BOOL;
-}
-#[no_mangle]
-pub unsafe extern "C" fn msi_destroy_assembly_caches(package: *mut MSIPACKAGE) {
-    let mut i: UINT;
-    if !(*package).cache_sxs.is_null() {
-        IAssemblyCache_Release((*package).cache_sxs);
-        (*package).cache_sxs = core::ptr::null_mut();
-    }
-    i = 0 as UINT;
-    while i < CLR_VERSION_MAX as UINT {
-        if !(*package).cache_net[i as usize].is_null() {
-            IAssemblyCache_Release((*package).cache_net[i as usize]);
-            (*package).cache_net[i as usize] = core::ptr::null_mut();
+    let mut hmscoree = FUSION.hmscoree.load(Ordering::Acquire);
+    if hmscoree.is_null() {
+        let loaded = LoadLibraryW(path.as_ptr()) as *mut core::ffi::c_void;
+        if loaded.is_null() {
+            return;
         }
-        i = i.wrapping_add(1);
+        if !publish(&FUSION.hmscoree, loaded) {
+            FreeLibrary(loaded as HMODULE);
+        }
+        hmscoree = FUSION.hmscoree.load(Ordering::Acquire);
     }
-    (*package).pGetFileVersion = None;
-    (*package).pCreateAssemblyNameObject = None;
-    (*package).pCreateAssemblyEnum = None;
-    FreeLibrary((*package).hfusion10);
-    FreeLibrary((*package).hfusion11);
-    FreeLibrary((*package).hfusion20);
-    FreeLibrary((*package).hfusion40);
-    FreeLibrary((*package).hmscoree);
-    (*package).hfusion10 = core::ptr::null_mut();
-    (*package).hfusion11 = core::ptr::null_mut();
-    (*package).hfusion20 = core::ptr::null_mut();
-    (*package).hfusion40 = core::ptr::null_mut();
-    (*package).hmscoree = core::ptr::null_mut();
+    let raw = proc_address!(hmscoree, c"LoadLibraryShim");
+    if raw.is_null() {
+        // only the thread that clears the slot frees the module
+        if FUSION
+            .hmscoree
+            .compare_exchange(hmscoree, core::ptr::null_mut(), Ordering::AcqRel, Ordering::Acquire)
+            .is_ok()
+        {
+            FreeLibrary(hmscoree as HMODULE);
+        }
+        return;
+    }
+    let shim: LoadLibraryShimFn = core::mem::transmute(raw);
+
+    for (slot, version) in FUSION.hfusion.iter().zip(SHIM_VERSIONS) {
+        if !slot.load(Ordering::Acquire).is_null() {
+            continue;
+        }
+        let mut module: HMODULE = core::ptr::null_mut();
+        shim(RUSTCONV_WSTR_DFE522255E55.as_ptr(), version.as_ptr(), core::ptr::null_mut(), &mut module);
+        if !module.is_null() && !publish(slot, module as *mut core::ffi::c_void) {
+            FreeLibrary(module);
+        }
+    }
+}
+
+unsafe extern "C" fn init_assembly_caches() -> BOOL {
+    if FUSION.cache_sxs.load(Ordering::Acquire).is_null() {
+        let mut cache: *mut IAssemblyCache = core::ptr::null_mut();
+        if CreateAssemblyCache(&mut cache, 0 as DWORD) != S_OK {
+            return FALSE as BOOL;
+        }
+        if !publish(&FUSION.cache_sxs, cache) {
+            IAssemblyCache_Release(cache);
+        }
+    }
+
+    load_fusion_dlls();
+    let hmscoree = FUSION.hmscoree.load(Ordering::Acquire);
+    /* missing from v1.0.3705 */
+    FUSION.get_file_version.store(proc_address!(hmscoree, c"GetFileVersion"), Ordering::Release);
+
+    for (i, slot) in FUSION.hfusion.iter().enumerate() {
+        let module = slot.load(Ordering::Acquire);
+        if module.is_null() || !FUSION.cache_net[i].load(Ordering::Acquire).is_null() {
+            continue;
+        }
+        // The C called through this pointer unchecked: a fusion.dll without the export crashed.
+        let create = proc_address!(module, c"CreateAssemblyCache");
+        if !create.is_null() {
+            let create: CreateAssemblyCacheFn = core::mem::transmute(create);
+            let mut cache: *mut IAssemblyCache = core::ptr::null_mut();
+            create(&mut cache, 0 as DWORD);
+            if !cache.is_null() && !publish(&FUSION.cache_net[i], cache) {
+                IAssemblyCache_Release(cache);
+            }
+        }
+        if i == CLR_VERSION_V40 as usize {
+            FUSION
+                .create_assembly_name_object
+                .store(proc_address!(module, c"CreateAssemblyNameObject"), Ordering::Release);
+            FUSION.create_assembly_enum.store(proc_address!(module, c"CreateAssemblyEnum"), Ordering::Release);
+        }
+    }
+    TRUE as BOOL
+}
+
+/// Runs at DLL_PROCESS_DETACH (msi_main.rs), not per package: the caches are process-wide.
+#[no_mangle]
+pub unsafe extern "C" fn msi_destroy_assembly_caches() {
+    for slot in FUSION.cache_net.iter().chain(core::iter::once(&FUSION.cache_sxs)) {
+        let cache = slot.swap(core::ptr::null_mut(), Ordering::AcqRel);
+        if !cache.is_null() {
+            IAssemblyCache_Release(cache);
+        }
+    }
+    for f in [&FUSION.get_file_version, &FUSION.create_assembly_name_object, &FUSION.create_assembly_enum] {
+        f.store(core::ptr::null_mut(), Ordering::Release);
+    }
+    for slot in FUSION.hfusion.iter().chain(core::iter::once(&FUSION.hmscoree)) {
+        let module = slot.swap(core::ptr::null_mut(), Ordering::AcqRel);
+        if !module.is_null() {
+            FreeLibrary(module as HMODULE);
+        }
+    }
+}
+
+/// .NET 4 has its own cache. Older assemblies go to the newest pre-4 runtime present
+/// (Wine ee6edca4), instead of failing when their exact runtime is missing.
+fn get_net_cache(version: clr_version) -> *mut IAssemblyCache {
+    if version == CLR_VERSION_V40 {
+        return FUSION.cache_net[CLR_VERSION_V40 as usize].load(Ordering::Acquire);
+    }
+    (CLR_VERSION_V10 as usize..=CLR_VERSION_V20 as usize)
+        .rev()
+        .map(|i| FUSION.cache_net[i].load(Ordering::Acquire))
+        .find(|c| !c.is_null())
+        .unwrap_or(core::ptr::null_mut())
 }
 
 unsafe extern "C" fn get_assembly_record(package: *mut MSIPACKAGE, comp: *const WCHAR) -> *mut MSIRECORD {
@@ -436,15 +492,15 @@ unsafe extern "C" fn get_assembly_display_name(
     return display_name;
 }
 #[no_mangle]
-pub unsafe extern "C" fn msi_get_assembly_path(package: *mut MSIPACKAGE, displayname: *const WCHAR) -> *mut WCHAR {
+pub unsafe extern "C" fn msi_get_assembly_path(displayname: *const WCHAR) -> *mut WCHAR {
     let mut hr: HRESULT;
     let mut info: ASSEMBLY_INFO = core::mem::zeroed();
     let mut cache: *mut IAssemblyCache;
 
-    if init_assembly_caches(package) == 0 {
+    if init_assembly_caches() == 0 {
         return core::ptr::null_mut();
     }
-    cache = (*package).cache_net[CLR_VERSION_V40 as usize];
+    cache = FUSION.cache_net[CLR_VERSION_V40 as usize].load(Ordering::Acquire);
     if cache.is_null() {
         return core::ptr::null_mut();
     }
@@ -486,21 +542,25 @@ pub unsafe extern "C" fn msi_get_assembly_path(package: *mut MSIPACKAGE, display
     info.pszCurrentAssemblyPathBuf
 }
 #[no_mangle]
-pub unsafe extern "C" fn msi_create_assembly_enum(package: *mut MSIPACKAGE, displayname: *const WCHAR) -> *mut IAssemblyEnum {
+pub unsafe extern "C" fn msi_create_assembly_enum(displayname: *const WCHAR) -> *mut IAssemblyEnum {
     let mut hr: HRESULT = 0;
     let mut name: *mut IAssemblyName = core::ptr::null_mut();
     let mut ret: *mut IAssemblyEnum = core::ptr::null_mut();
     let mut str: *mut WCHAR = core::ptr::null_mut();
     let mut len: DWORD = 0;
 
-    if init_assembly_caches(package) == 0
-        || (*package).pCreateAssemblyNameObject.is_none()
-        || (*package).pCreateAssemblyEnum.is_none()
-    {
+    if init_assembly_caches() == 0 {
         return core::ptr::null_mut();
     }
+    let create_name = FUSION.create_assembly_name_object.load(Ordering::Acquire);
+    let create_enum = FUSION.create_assembly_enum.load(Ordering::Acquire);
+    if create_name.is_null() || create_enum.is_null() {
+        return core::ptr::null_mut();
+    }
+    let create_name: CreateAssemblyNameObjectFn = core::mem::transmute(create_name);
+    let create_enum: CreateAssemblyEnumFn = core::mem::transmute(create_enum);
 
-    hr = (*package).pCreateAssemblyNameObject.unwrap_unchecked()(
+    hr = create_name(
         core::ptr::addr_of_mut!(name),
         displayname,
         CANOF_PARSE_DISPLAY_NAME as DWORD,
@@ -530,7 +590,7 @@ pub unsafe extern "C" fn msi_create_assembly_enum(package: *mut MSIPACKAGE, disp
         return core::ptr::null_mut();
     }
 
-    hr = (*package).pCreateAssemblyNameObject.unwrap_unchecked()(
+    hr = create_name(
         core::ptr::addr_of_mut!(name),
         str,
         0 as DWORD,
@@ -541,7 +601,7 @@ pub unsafe extern "C" fn msi_create_assembly_enum(package: *mut MSIPACKAGE, disp
         return core::ptr::null_mut();
     }
 
-    hr = (*package).pCreateAssemblyEnum.unwrap_unchecked()(
+    hr = create_enum(
         core::ptr::addr_of_mut!(ret),
         core::ptr::null_mut(),
         name,
@@ -592,20 +652,17 @@ pub unsafe extern "C" fn msi_load_assembly(package: *mut MSIPACKAGE, comp: *mut 
     return a;
 }
 
-unsafe extern "C" fn get_clr_version(
-    mut package: *mut MSIPACKAGE,
-    mut filename: *const WCHAR,
-) -> clr_version {
+unsafe extern "C" fn get_clr_version(mut filename: *const WCHAR) -> clr_version {
     let mut len: DWORD = 0;
     let mut hr: HRESULT = 0;
     let mut version: clr_version = CLR_VERSION_V11;
     let mut strW: *mut WCHAR = ::core::ptr::null_mut::<WCHAR>();
-    if (*package).pGetFileVersion.is_none() {
+    let get_file_version = FUSION.get_file_version.load(Ordering::Acquire);
+    if get_file_version.is_null() {
         return CLR_VERSION_V10;
     }
-    hr = (*package)
-        .pGetFileVersion
-        .unwrap_unchecked()(
+    let get_file_version: GetFileVersionFn = core::mem::transmute(get_file_version);
+    hr = get_file_version(
         filename,
         ::core::ptr::null_mut::<WCHAR>(),
         0 as DWORD,
@@ -618,14 +675,12 @@ unsafe extern "C" fn get_clr_version(
         (len as size_t).wrapping_mul(::core::mem::size_of::<WCHAR>() as size_t),
     ) as *mut WCHAR;
     if !strW.is_null() {
-        hr = (*package)
-            .pGetFileVersion
-            .unwrap_unchecked()(filename, strW, len, &raw mut len);
+        hr = get_file_version(filename, strW, len, &raw mut len);
         if hr == S_OK {
             let mut i: UINT = 0;
             i = 0 as UINT;
             while i < CLR_VERSION_MAX as UINT {
-                if wcscmp(strW, clr_version[i as usize]) == 0 {
+                if wcscmp(strW, CLR_VERSION_NAMES[i as usize].as_ptr()) == 0 {
                     version = i as clr_version;
                 }
                 i = i.wrapping_add(1);
@@ -644,7 +699,7 @@ pub unsafe extern "C" fn msi_install_assembly(package: *mut MSIPACKAGE, comp: *m
     let mut feature: *mut MSIFEATURE = core::ptr::null_mut();
 
     // C: if (!init_assembly_caches(..)). `!` on the int BOOL was a bitwise not: always true.
-    if init_assembly_caches(package) == 0 {
+    if init_assembly_caches() == 0 {
         return ERROR_FUNCTION_FAILED as UINT;
     }
 
@@ -660,17 +715,22 @@ pub unsafe extern "C" fn msi_install_assembly(package: *mut MSIPACKAGE, comp: *m
     }
 
     if (*assembly).attributes == msidbAssemblyAttributesWin32 as DWORD {
-        if (*assembly).manifest.is_null() {
-            WARN!("no manifest\n");
+        // a manifest naming no loaded file was a NULL dereference (Wine 80c7a427)
+        let file = msi_get_loaded_file(package, (*assembly).manifest as *const WCHAR);
+        if file.is_null() {
+            WARN!("no matching file for %s\n", debugstr_w((*assembly).manifest as *const WCHAR));
             return ERROR_FUNCTION_FAILED as UINT;
         }
-        manifest = (*msi_get_loaded_file(package, (*assembly).manifest as *const WCHAR)).TargetPath
-            as *const WCHAR;
-        cache = (*package).cache_sxs;
+        manifest = (*file).TargetPath as *const WCHAR;
+        cache = FUSION.cache_sxs.load(Ordering::Acquire);
     } else {
-        manifest = (*msi_get_loaded_file(package, (*comp).KeyPath as *const WCHAR)).TargetPath
-            as *const WCHAR;
-        cache = (*package).cache_net[get_clr_version(package, manifest) as usize];
+        let file = msi_get_loaded_file(package, (*comp).KeyPath as *const WCHAR);
+        if file.is_null() {
+            WARN!("no matching file for %s\n", debugstr_w((*comp).KeyPath as *const WCHAR));
+            return ERROR_FUNCTION_FAILED as UINT;
+        }
+        manifest = (*file).TargetPath as *const WCHAR;
+        cache = get_net_cache(get_clr_version(manifest));
         if cache.is_null() {
             return ERROR_SUCCESS as UINT;
         }
@@ -698,7 +758,7 @@ pub unsafe extern "C" fn msi_uninstall_assembly(mut package: *mut MSIPACKAGE, mu
     let mut assembly: *mut MSIASSEMBLY = (*comp).assembly;
     let mut feature: *mut MSIFEATURE = core::ptr::null_mut::<MSIFEATURE>();
 
-    if init_assembly_caches(package) == 0 {
+    if init_assembly_caches() == 0 {
         return ERROR_FUNCTION_FAILED;
     }
 
@@ -714,7 +774,7 @@ pub unsafe extern "C" fn msi_uninstall_assembly(mut package: *mut MSIPACKAGE, mu
     }
 
     if (*assembly).attributes == msidbAssemblyAttributesWin32 {
-        cache = (*package).cache_sxs;
+        cache = FUSION.cache_sxs.load(Ordering::Acquire);
         hr = IAssemblyCache_UninstallAssembly(
             cache,
             0,
@@ -730,7 +790,7 @@ pub unsafe extern "C" fn msi_uninstall_assembly(mut package: *mut MSIPACKAGE, mu
         i = 0;
         while i < CLR_VERSION_MAX {
             if !((*assembly).clr_version[i as usize] == 0) {
-                cache = (*package).cache_net[i as usize];
+                cache = FUSION.cache_net[i as usize].load(Ordering::Acquire);
                 if !cache.is_null() {
                     hr = IAssemblyCache_UninstallAssembly(
                         cache,
@@ -878,6 +938,13 @@ pub unsafe extern "C" fn ACTION_MsiPublishAssemblies(mut package: *mut MSIPACKAG
         return msi_schedule_action(package, (SCRIPT_INSTALL) as UINT, RUSTCONV_WSTR_C27AFAFE4601.as_ptr());
     }
 
+    // C: list_count(&package->features) >= 2
+    let has_several_features = {
+        let head = core::ptr::addr_of_mut!((*package).features);
+        let first = (*head).next;
+        first != head && (*first).next != head
+    };
+
     comp = ((*package).components.next as *mut u8)
         .offset(-(core::mem::offset_of!(MSICOMPONENT, entry) as isize))
         as *mut MSICOMPONENT;
@@ -887,7 +954,6 @@ pub unsafe extern "C" fn ACTION_MsiPublishAssemblies(mut package: *mut MSIPACKAG
             let mut hkey: HKEY = core::ptr::null_mut();
             let mut guid: GUID = core::mem::zeroed();
             let mut size: DWORD = 0;
-            let mut buffer: [WCHAR; 43] = [0; 43];
             let mut uirow: *mut MSIRECORD = core::ptr::null_mut();
             let mut assembly: *mut MSIASSEMBLY = (*comp).assembly;
             let mut win32: BOOL = 0;
@@ -901,18 +967,42 @@ pub unsafe extern "C" fn ACTION_MsiPublishAssemblies(mut package: *mut MSIPACKAG
                 break 'body;
             }
 
+            // The descriptor is <product><feature>'>'<component>, double-NUL for REG_MULTI_SZ.
+            // With two or more features the feature must be named, or
+            // MsiProvideAssembly can't tell which one to install (Wine db8f8967). The C
+            // value had only one NUL, an unterminated REG_MULTI_SZ.
+            let feature: *const WCHAR = if has_several_features && !(*assembly).feature.is_null() {
+                (*assembly).feature as *const WCHAR
+            } else {
+                core::ptr::null()
+            };
+            let feature_len: usize = if feature.is_null() { 0 } else { wcslen(feature) as usize };
+            let buffer_len: usize = 20 + feature_len + 1 + 20 + 2;
+            size = (buffer_len * core::mem::size_of::<WCHAR>()) as DWORD;
+            let buffer = malloc(size as usize) as *mut WCHAR;
+            if buffer.is_null() {
+                return ERROR_OUTOFMEMORY as UINT;
+            }
+            let mut i: usize = 0;
             CLSIDFromString((*package).ProductCode as LPCOLESTR, core::ptr::addr_of_mut!(guid));
-            encode_base85_guid(
-                core::ptr::addr_of_mut!(guid),
-                addr_of_mut!(buffer) as *mut WCHAR,
-            );
-            buffer[20 as usize] = '>' as WCHAR;
+            encode_base85_guid(core::ptr::addr_of_mut!(guid), buffer);
+            i += 20;
+            if !feature.is_null() {
+                memcpy(
+                    buffer.add(i) as *mut core::ffi::c_void,
+                    feature as *const core::ffi::c_void,
+                    feature_len * core::mem::size_of::<WCHAR>(),
+                );
+                i += feature_len;
+            }
+            *buffer.add(i) = '>' as WCHAR;
+            i += 1;
             CLSIDFromString((*comp).ComponentId as LPCOLESTR, core::ptr::addr_of_mut!(guid));
-            encode_base85_guid(
-                core::ptr::addr_of_mut!(guid),
-                (addr_of_mut!(buffer) as *mut WCHAR).offset(21 as isize),
-            );
-            buffer[42 as usize] = 0 as WCHAR;
+            encode_base85_guid(core::ptr::addr_of_mut!(guid), buffer.add(i));
+            i += 20;
+            *buffer.add(i) = 0;
+            *buffer.add(i + 1) = 0;
+            debug_assert!(i + 2 == buffer_len);
 
             win32 = ((*assembly).attributes & msidbAssemblyAttributesWin32) as BOOL;
             if !(*assembly).application.is_null() {
@@ -923,6 +1013,7 @@ pub unsafe extern "C" fn ACTION_MsiPublishAssemblies(mut package: *mut MSIPACKAG
                         "no matching file %s for local assembly\n",
                         debugstr_w((*assembly).application as *const WCHAR)
                     );
+                    free(buffer as *mut core::ffi::c_void);
                     break 'body;
                 }
                 res = open_local_assembly_key(
@@ -933,6 +1024,7 @@ pub unsafe extern "C" fn ACTION_MsiPublishAssemblies(mut package: *mut MSIPACKAG
                 );
                 if res != 0 {
                     WARN!("failed to open local assembly key %ld\n", res);
+                    free(buffer as *mut core::ffi::c_void);
                     return ERROR_FUNCTION_FAILED;
                 }
             } else {
@@ -943,23 +1035,24 @@ pub unsafe extern "C" fn ACTION_MsiPublishAssemblies(mut package: *mut MSIPACKAG
                 );
                 if res != 0 {
                     WARN!("failed to open global assembly key %ld\n", res);
+                    free(buffer as *mut core::ffi::c_void);
                     return ERROR_FUNCTION_FAILED;
                 }
             }
 
-            size = ::core::mem::size_of::<[WCHAR; 43]>() as DWORD;
             res = RegSetValueExW(
                 hkey,
                 (*assembly).display_name as LPCWSTR,
                 0 as DWORD,
                 REG_MULTI_SZ as DWORD,
-                addr_of_mut!(buffer) as *mut WCHAR as *const BYTE,
+                buffer as *const BYTE,
                 size,
             ) as LONG;
             if res != 0 {
                 WARN!("failed to set assembly value %ld\n", res);
             }
             RegCloseKey(hkey);
+            free(buffer as *mut core::ffi::c_void);
 
             uirow = MSI_CreateRecord(2);
             MSI_RecordSetStringW(uirow, 2, (*assembly).display_name as LPCWSTR);

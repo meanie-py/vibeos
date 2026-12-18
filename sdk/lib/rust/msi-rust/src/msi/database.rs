@@ -152,6 +152,9 @@ unsafe extern "C" fn free_streams(db: *mut MSIDATABASE) {
 pub unsafe extern "C" fn append_storage_to_db(db: *mut MSIDATABASE, stg: *mut IStorage) {
     let mut t: *mut MSITRANSFORM = core::ptr::null_mut();
     t = malloc(core::mem::size_of::<MSITRANSFORM>()) as *mut MSITRANSFORM;
+    if t.is_null() {
+        return;
+    }
     (*t).stg = stg;
     IStorage_AddRef(stg);
     list_add_head(core::ptr::addr_of_mut!((*db).transforms), core::ptr::addr_of_mut!((*t).entry));
@@ -519,7 +522,8 @@ unsafe extern "C" fn read_text_archive(path: *const WCHAR, len: *mut DWORD) -> *
             break 'done;
         }
 
-        while *data.offset(size.wrapping_sub(1) as isize) == 0 {
+        // an empty (or all-NUL) file read data[-1] (Wine abde1dbc)
+        while size != 0 && *data.offset(size.wrapping_sub(1) as isize) == 0 {
             size = size.wrapping_sub(1);
         }
         *len = MultiByteToWideChar(
@@ -859,6 +863,10 @@ unsafe extern "C" fn build_createsql_postlude(mut primary_keys: *mut *mut WCHAR,
     let mut ptr: LPWSTR = core::ptr::null_mut();
     let mut size: DWORD = 0;
     let mut i: DWORD = 0;
+    // a table with no primary key has no postlude (Wine f961136f)
+    if num_keys == 0 {
+        return core::ptr::null_mut();
+    }
     i = 0 as DWORD;
     size = 1 as DWORD;
     while i < num_keys {
@@ -931,14 +939,16 @@ unsafe extern "C" fn add_table_to_db(
             num_labels.wrapping_sub(1 as DWORD),
         ) as LPWSTR;
 
-        if prelude.is_null() || columns_sql.is_null() || postlude.is_null() {
+        // a NULL postlude is a table without primary keys, not a failure (Wine f961136f)
+        if prelude.is_null() || columns_sql.is_null() {
             break 'done;
         }
 
-        size = (lstrlenW(prelude as LPCWSTR)
-            + lstrlenW(columns_sql as LPCWSTR)
-            + lstrlenW(postlude as LPCWSTR)
-            + 1 as ::core::ffi::c_int) as DWORD;
+        size = (lstrlenW(prelude as LPCWSTR) + lstrlenW(columns_sql as LPCWSTR) + 1 as ::core::ffi::c_int)
+            as DWORD;
+        if !postlude.is_null() {
+            size = size.wrapping_add(lstrlenW(postlude as LPCWSTR) as DWORD);
+        }
         create_sql = malloc(
             (size as size_t).wrapping_mul(core::mem::size_of::<WCHAR>() as size_t),
         ) as LPWSTR;
@@ -948,7 +958,9 @@ unsafe extern "C" fn add_table_to_db(
 
         lstrcpyW(create_sql, prelude as LPCWSTR);
         lstrcatW(create_sql, columns_sql as LPCWSTR);
-        lstrcatW(create_sql, postlude as LPCWSTR);
+        if !postlude.is_null() {
+            lstrcatW(create_sql, postlude as LPCWSTR);
+        }
 
         r = MSI_DatabaseOpenViewW(db, create_sql as LPCWSTR, &raw mut view);
         if r != ERROR_SUCCESS as UINT {
