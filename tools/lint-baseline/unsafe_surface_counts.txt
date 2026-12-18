@@ -380,7 +380,7 @@ ncpa-rust 9
 ncrypt-rust 51
 nddeapi-rust 28
 ndfapi-rust 12
-ndis-rust 1450
+ndis-rust 1458
 ndisuio-rust 878
 net-rust 68
 netapi32-rust 874

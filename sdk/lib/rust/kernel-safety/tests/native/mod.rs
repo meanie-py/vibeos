@@ -282,3 +282,9 @@ pub(crate) mod bcb;
 
 #[path = "../../../cdfs-rust/src/fast_query.rs"]
 pub(crate) mod fast_query;
+
+#[path = "../../../ndis-rust/src/ndis/list_owner.rs"]
+pub(crate) mod list_owner;
+
+#[path = "../../../ndis-rust/src/ndis/partial_mdl.rs"]
+pub(crate) mod partial_mdl;
