@@ -11,7 +11,7 @@ from datetime import datetime
 from difflib import SequenceMatcher
 from pathlib import Path
 
-from .config import REACTOS_ROOT, RUST_TARGETS, RUSTCONV_RESPONSES_DIR
+from .config import REACTOS_ROOT, RUST_TARGETS, responses_dir
 
 
 class CandidateOracleError(RuntimeError):
@@ -371,7 +371,7 @@ def run_oracle(
     """
     candidates, types_path, shellcom_path = load_manifest(manifest)
     timestamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
-    output = RUSTCONV_RESPONSES_DIR / "candidate-oracles" / timestamp
+    output = responses_dir() / "candidate-oracles" / timestamp
     module_paths, repairs = build_oracle_crate(
         candidates, types_path, shellcom_path, output, repair=repair
     )

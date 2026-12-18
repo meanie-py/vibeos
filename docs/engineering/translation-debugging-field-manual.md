@@ -1020,6 +1020,14 @@ float pointers, float struct fields. Fixes:
 - **`extern "fastcall"` is i386-only** — cfg-split every fastcall block and every
   `#[no_mangle] extern "fastcall"` export (`@Name@N` is load-bearing for the cohab link); one
   private `_impl` + two thin cfg'd wrappers avoids duplicating bodies.
+- **Never DEFINE an export as `#[export_name = "\u{1}..."]`** (LLVM's no-mangle prefix, used
+  to pick an exact i386 decoration). Symptom: i386-only `ld.lld: undefined symbol:
+  __Foo@8` from the `.def`, while every other export resolves. Cause: the symbol is in the
+  IR at opt-level 0, but from opt-level 1 rustc internalizes it and drops it. framedyn's 7
+  stdcall C++ exports all vanished this way. Fix: keep Rust's own decorated name and alias
+  the spelling you need: `core::arch::global_asm!(".globl \"__Foo@8\"", ".set \"__Foo@8\",
+  ___shim@12");`. `link_name = "\u{1}..."` on an IMPORT is fine, since nothing internalizes
+  an undefined reference.
 - **A `global_asm!` `.set _X, _X@0` alias must live in the crate that defines the target** —
   GAS evaluates it at assembly time, so across rlibs it emits an undefined reference.
 - **LLVM COFF-i386 rejects `push offset <label>`** ("unsupported relocation type"); `mov reg,
@@ -3745,6 +3753,27 @@ arguments, so importing `ntkrnl_sys::ddk::ExFreePoolWithTag` directly
 preserves the system calling convention. Check the wrapper body first.
 Use `tools/codegen pool-codemod` to find local candidates. Review every
 callee that can queue, publish or retain the pointer.
+
+### ExInterlockedCompareExchange64 reports a changed EDI on i386
+
+Disassemble the test object through the indirect fastcall. In the old
+`ExInterlocked` probe Clang loaded the comparand address into EDI between
+`SaveState` and the call. The test compared its own register allocation
+across the two snapshots. Keep argument setup and both snapshots in the
+same assembly routine. The exported four-argument function takes ECX,
+EDX and two callee-popped stack arguments. Check ESI, EDI, EBX, EBP and
+ESP while preserving the 64-bit result in EDX and EAX. The Clang MS ABI
+build defines `__clang__` without `__GNUC__`. Verify that the compiled
+object actually calls the probe.
+
+### IRP completion stops at a driver callback
+
+Publish the caller's frame before the callback. After
+`STATUS_MORE_PROCESSING_REQUIRED` even logging an IRP field can touch a
+packet that the callback has released. If a retaining driver resumes at
+`StackCount + 1`, there is no frame to read. The terminal cursor at
+`StackCount + 2` is beyond one-past. Preserve its address with wrapping
+arithmetic and never use that address to access a frame.
 
 ### Removing a process notification hangs after removing a different callback
 

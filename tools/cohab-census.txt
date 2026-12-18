@@ -1605,6 +1605,9 @@ dll/win32/fmifs/CMakeLists.txt	1	# format.c # replaced by Rust (sdk/lib/rust/fmi
 dll/win32/fmifs/CMakeLists.txt	1	# init.c # replaced by Rust (sdk/lib/rust/fmifs-rust/src/fmifs/init.rs)
 dll/win32/fmifs/CMakeLists.txt	1	# media.c # replaced by Rust (sdk/lib/rust/fmifs-rust/src/fmifs/media.rs)
 dll/win32/fmifs/CMakeLists.txt	1	# query.c # replaced by Rust (sdk/lib/rust/fmifs-rust/src/fmifs/query.rs)
+dll/win32/framedyn/CMakeLists.txt	1	# chstring.cpp # replaced by Rust (sdk/lib/rust/framedyn-rust/src/framedyn/chstring_cpp_h.rs)
+dll/win32/framedyn/CMakeLists.txt	1	# main.c # replaced by Rust (sdk/lib/rust/framedyn-rust/src/framedyn/main.rs)
+dll/win32/framedyn/CMakeLists.txt	1	# provider.cpp # replaced by Rust (sdk/lib/rust/framedyn-rust/src/framedyn/provider_cpp_h.rs)
 dll/win32/fusion/CMakeLists.txt	1	# asmcache.c # replaced by Rust (sdk/lib/rust/fusion-rust/src/fusion/asmcache.rs)
 dll/win32/fusion/CMakeLists.txt	1	# asmenum.c # replaced by Rust (sdk/lib/rust/fusion-rust/src/fusion/asmenum.rs)
 dll/win32/fusion/CMakeLists.txt	1	# asmname.c # replaced by Rust (sdk/lib/rust/fusion-rust/src/fusion/asmname.rs)
@@ -1924,6 +1927,12 @@ dll/win32/msafd/CMakeLists.txt	1	# misc/event.c — replaced by Rust (msafd-rust
 dll/win32/msafd/CMakeLists.txt	1	# misc/helpers.c — replaced by Rust (msafd-rust/src/misc/helpers.rs); helper-DLL load/transport list
 dll/win32/msafd/CMakeLists.txt	1	# misc/sndrcv.c — replaced by Rust (msafd-rust/src/misc/sndrcv.rs); WSPSend/Recv/AsyncSelect
 dll/win32/msafd/CMakeLists.txt	1	# misc/stubs.c — replaced by Rust (msafd-rust/src/misc/stubs.rs); WSPAcceptEx/DisconnectEx/... stubs
+dll/win32/mscms/CMakeLists.txt	1	# handle.c # replaced by Rust (sdk/lib/rust/mscms-rust/src/mscms/handle.rs)
+dll/win32/mscms/CMakeLists.txt	1	# icc.c # replaced by Rust (sdk/lib/rust/mscms-rust/src/mscms/icc.rs)
+dll/win32/mscms/CMakeLists.txt	1	# mscms_main.c # replaced by Rust (sdk/lib/rust/mscms-rust/src/mscms/mscms_main.rs)
+dll/win32/mscms/CMakeLists.txt	1	# profile.c # replaced by Rust (sdk/lib/rust/mscms-rust/src/mscms/profile.rs)
+dll/win32/mscms/CMakeLists.txt	1	# stub.c # replaced by Rust (sdk/lib/rust/mscms-rust/src/mscms/stub.rs)
+dll/win32/mscms/CMakeLists.txt	1	# transform.c # replaced by Rust (sdk/lib/rust/mscms-rust/src/mscms/transform.rs)
 dll/win32/msg711.acm/CMakeLists.txt	1	# msg711.c # replaced by Rust (sdk/lib/rust/msg711-rust/src/msg711/msg711.rs)
 dll/win32/msgina/CMakeLists.txt	1	# (never-delete rule). dimmedwindow.cpp is now Rust too (dimmedwindow.rs); the
 dll/win32/msgina/CMakeLists.txt	1	# dimmedwindow.cpp — replaced by Rust (sdk/lib/rust/msgina-rust/src/dimmedwindow.rs)
@@ -2355,6 +2364,13 @@ dll/win32/samsrv/CMakeLists.txt	1	# security.c — replaced by Rust (samsrv-rust
 dll/win32/samsrv/CMakeLists.txt	1	# setup.c — replaced by Rust (samsrv-rust/src/samsrv/setup.rs)
 dll/win32/samsrv/CMakeLists.txt	1	# user.c — replaced by Rust (samsrv-rust/src/samsrv/user.rs)
 dll/win32/samsrv/CMakeLists.txt	1	# utils.c — replaced by Rust (samsrv-rust/src/samsrv/utils.rs)
+dll/win32/schannel/CMakeLists.txt	1	# lsamode.c # replaced by Rust (sdk/lib/rust/schannel-rust/src/schannel/lsamode.rs)
+dll/win32/schannel/CMakeLists.txt	1	# schannel_main.c # replaced by Rust (sdk/lib/rust/schannel-rust/src/schannel/schannel_main.rs)
+dll/win32/schannel/CMakeLists.txt	1	# schannel_mbedtls.c # replaced by Rust (sdk/lib/rust/schannel-rust/src/schannel/schannel_mbedtls.rs)
+dll/win32/schannel/CMakeLists.txt	1	# schannel_wine.c # replaced by Rust (sdk/lib/rust/schannel-rust/src/schannel/schannel_wine.rs)
+dll/win32/schannel/CMakeLists.txt	1	# secur32_wine.c # replaced by Rust (sdk/lib/rust/schannel-rust/src/schannel/secur32_wine.rs)
+dll/win32/schannel/CMakeLists.txt	1	# stubs.c # replaced by Rust (sdk/lib/rust/schannel-rust/src/schannel/stubs.rs)
+dll/win32/schannel/CMakeLists.txt	1	# usermode.c # replaced by Rust (sdk/lib/rust/schannel-rust/src/schannel/usermode.rs)
 dll/win32/scrrun/CMakeLists.txt	1	# dictionary.c # replaced by Rust (sdk/lib/rust/scrrun-rust/src/scrrun/dictionary.rs)
 dll/win32/scrrun/CMakeLists.txt	1	# filesystem.c # replaced by Rust (sdk/lib/rust/scrrun-rust/src/scrrun/filesystem.rs)
 dll/win32/scrrun/CMakeLists.txt	1	# guid.c # replaced by Rust (sdk/lib/rust/scrrun-rust/src/scrrun/guid.rs)

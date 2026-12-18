@@ -140,13 +140,17 @@ that, these eight items in this order:
      About a dozen real bugs fell out, several inherited from the C (Ob name overreads, a
      terminator overrun, a use-after-free on relative reparse, lost references to nested
      link targets, a pageable read at DISPATCH_LEVEL, two accounting races).
-   - **Open in Phase A:** (a) IRQL tokens are still minted by unchecked `unsafe` claims (39
-     sites outside the library); verifying that mints happen only at real entry points is
-     in progress and strengthens every lock, wait and callback type. (b) IRP forwarding and
-     completion unwinding need their own designs. (c) The deep MM core (PFN database,
-     working sets, VADs) stays an audited `unsafe` core with Kani on top. Hold MM list and
-     page-table work until smp-bringup closes the amd64 teardown corruption (Known bugs).
-     (d) The four i386 `ExInterlocked` assertion failures.
+   - **Phase A follow-up.** `scan_token_entries` restricts IRQL token creation to
+     reviewed entry points. Native callers must still meet the actual IRQL contract.
+     The keyboard and mouse class drivers use consuming pass-through. The I/O manager
+     uses checked synchronous forwarding and completion unwinding. Extend these only
+     where the lower stack obeys the same ownership contract. The i386 `ExInterlocked`
+     export probe now measures register preservation around the call itself.
+   - **MM core remains on hold.** The PFN database, working sets and VADs need a
+     separately reviewed pilot after smp-bringup closes the amd64 teardown corruption
+     (Known bugs). See the proposed order and proof targets in
+     [kernel safety design](../engineering/kernel-safety-design.md#mm-core-after-the-teardown-investigation).
+     Keep MM lists and page tables unchanged during that investigation.
    - **Kernel-adjacent seams (Phase A, second ring).** These also need idioms before
      migration:
      - **win32k:** user-mode callbacks (`KeUserModeCallback`), where the classic Windows
@@ -840,20 +844,6 @@ Each bullet: idea, source, evidence it is still owed (checked against origin/mas
   (`/tmp/vibeos-cli/20261214-001640-LLKGxp-check-all`). The blind spot is the real bug: find
   why those TUs fail under master's command, and make "unevaluable" count against a ratchet
   rather than pass silently.
-- **Stage time budgets count time spent queued in the host-jobs broker (OPEN, found
-  2026-12-13 by control-plane; lint-rs owns).** With 50-120 jobs waiting, three builds hit their
-  budget and were killed while making progress: upstream-sync's gate (all three builds at
-  3600 s, `/tmp/vibeos-cli/20261213-222121-KdVNfD-gate-i386+amd64+arm64`), lint-rs's amd64
-  `--lockdep` build (twice, ninja 390/430), and smp-bringup's cold i386 build (3 h). Budgets
-  should measure running time, not waiting time, or scale with the broker queue.
-- **Codegen pytest cases hit the 300 s pytest-timeout under concurrent host load (OPEN, found
-  2026-12-15 by the integrator, batch 392; owner lint-rs).** Seven unrelated cases
-  (test_resource_codegen, test_binding_codegen, test_module_codegen, test_gen_suites,
-  test_gen_ctype_tables, test_compiler_codegen, …) timed out together in a 46-minute gate while
-  a lane's full build ran alongside: `/tmp/vibeos-cli/20261215-130531-9UL42O-gate-i386+amd64+arm64`.
-  Same family as the stage-budget entry above: a wall-clock budget that counts waiting for CPU
-  as the test's own time. Fix: budget under the broker (or scale with its queue), or make the
-  slow cases cheaper; a flat 300 s is not a property of the code under test.
 - **pyright sometimes can't resolve rustconv's sibling imports under load (OPEN, unproven
   cause, seen twice 2026-12-13/14 by conformance).** `cpp_cohort`'s `from host_provenance
   import` / `from macro_contract import` give 5 errors in check-tooling

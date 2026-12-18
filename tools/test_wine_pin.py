@@ -126,6 +126,24 @@ def test_baseline_reports_functions_upstream_removed():
     assert r["removed_in_pin"] == ["b"]
 
 
+def test_a_function_moved_to_another_file_is_not_evidence_of_age():
+    """rpcrt4: delegating_* moved cstub.c -> thunks.c at wine-9.8 and the Rust followed; the
+    crate-wide names pinned cstub.rs to 9.0..9.7, a false OLDER_THAN_C."""
+    tags = ["wine-1.0", "wine-1.1", "wine-1.2"]
+    table = {"wine-1.0": _V2, "wine-1.1": _V1, "wine-1.2": _V1}  # `b` leaves x.c at 1.1
+    other = {"wine-1.0": set(), "wine-1.1": {"b"}, "wine-1.2": {"b"}}  # ...into another file
+    r = wine_pin.file_baseline("dlls/x/x.c", tags, {"a", "b"}, _fetch(table), _V1, None, other)
+    assert r["verdict"] == "INDISTINGUISHABLE"
+    # with `c` deciding it, the moved `b` still does not drag the placement back
+    table = {"wine-1.0": _V2, "wine-1.1": _V1, "wine-1.2": _V4}
+    r = wine_pin.file_baseline("dlls/x/x.c", tags, {"a", "b", "c"}, _fetch(table), _V4, None, other)
+    assert r["tags"] == ["wine-1.2", "wine-1.2"]
+    assert r["moved"] == ["b"] and r["removed_in_pin"] == []
+    # without the other file's names, `b` is (wrongly) evidence: today's behaviour
+    r = wine_pin.file_baseline("dlls/x/x.c", tags, {"a", "b", "c"}, _fetch(table), _V4)
+    assert r["mismatches"] == 1
+
+
 def test_indistinguishable_file_lists_last_changes_and_ignores_respellings():
     tags = ["wine-1.0", "wine-1.1", "wine-1.2"]
     v2 = _V2.replace("return 2;", "return 22;")

@@ -47,36 +47,50 @@ is a lead.
 
 ## RESUME HERE (2026-12-14, PARKED until Fri 12-19 evening; branch `upstream-sync-msxml3`, worktree `vibeos-d3dx9`)
 
-- **Landed:** msxml3 at wine-11.23, the 5 DX flips and the user-approved `xmlelem.rs` deletion
-  (`ee29de9b4d3`, batch 375, master `3a69ccf7b4a`; gate `20261213-230446-SrP5wm` all PASS).
-- **Gating at park time: `3ee1619f4e3` as batch 377, SOLO** (hive rows -- their first boot is the
-  integrator's smoke; my own gate hit BUILD_TIMEOUT under fleet load, `20261213-222121-KdVNfD`).
-  Contents:
-  - bootdata registry rows 28a26f3b664 dropped (.msc association, NetSh ifmon, CodePage 20932,
-    livecd EnableHexNumpad; skip reasons in the commit message; CRT keeps the DropHandler rows)
-  - the rapps `!flags & SECURE` precedence fix
-  - `restore_arm_prints` (30 d3dx9 prints)
-  - c_polarity reads only the compiled `__REACTOS__` arm
-  FIRST STEP on resume: `./vibeos-cli land-status --tip 3ee1619f4e3`; a boot failure there is
-  this lane's.
-- **Not yet sent:** `59371ff9de2` (scan_guid_values: a function-local `static mut` GUID is
-  storage; d3dxof waiver dropped) and `7a62f7801c9` (test isolation, below). Send after 377 lands.
+- **Landed:**
+  - 375 (`ee29de9b4d3`, master `3a69ccf7b4a`): msxml3 at wine-11.23, the 5 DX flips, the
+    user-approved `xmlelem.rs` deletion.
+  - 377 (`3ee1619f4e3`, master `5623e79847e`, gate `20261214-015709-VF0sKo` all PASS, so the
+    restored hive rows boot on all three arches): bootdata rows that 28a26f3b664 dropped (.msc
+    association, NetSh ifmon, CodePage 20932, livecd EnableHexNumpad; skip reasons in the commit;
+    CRT keeps the DropHandler rows), the rapps `!flags & SECURE` precedence fix,
+    `restore_arm_prints` (30 d3dx9 prints), c_polarity reading only the compiled `__REACTOS__` arm.
+- **Sent at park time: `b045b0d9ade`** (check-tooling OK `20261214-022921-cnMZaB`, check WARN 0 new
+  `20261214-022354-Oock7t`): the `.responses` leak fix (7a62f7801c9) and the scan_guid_values
+  function-local `static mut` class fix (59371ff9de2). FIRST STEP on resume:
+  `./vibeos-cli land-status --tip b045b0d9ade`, then send this doc commit.
 - **Incident, 2026-12-13/14:** `test_reject_spend_counts` (fake backend) wrote into the REAL
-  `.responses` because only the env var was set and six modules bind
-  `RUSTCONV_RESPONSES_DIR` at import. Its fake body overwrote the paid msdmo cache entry for
-  `impl_from_IEnumDMO`. Fixed in the test (7a62f7801c9). Cache repaired locally: real body
-  restored, poisoned manifest entry removed, fakes (10 runs, 30 attempts, 2 rejects) and a
-  pre-repair backup in `~/vibeos-rust-staging/quarantine-fake-dmoreg-20261214/`. Other
-  worktrees that ran check-tooling with 63af6bf92b6..f01abb7a827 may carry the same poison
-  in their own `.responses`. OWED: a tool guard, so that a test whose env points elsewhere
-  cannot write the repo bank (config could re-read the env, or the sink could assert).
+  `.responses`: only the env var was set, and six modules bind `RUSTCONV_RESPONSES_DIR` at
+  import. Its fake body overwrote the paid msdmo cache entry for `impl_from_IEnumDMO`.
+  - Mine is repaired: real body restored, poisoned manifest entry removed, fakes (10 runs,
+    30 attempts, 2 rejects) and a pre-repair backup in
+    `~/vibeos-rust-staging/quarantine-fake-dmoreg-20261214/`.
+  - Elsewhere: fake run dirs in integration (the integrator quarantines its own),
+    rustconv-speedrun, winedlls11 and shimgvw. shimgvw also has a poisoned
+    `msdmo__dmoreg__*` with no real body behind it. Those lanes clean their own trees.
+  - Staging copies (conformance, iedlls, fleet9, smp) were scanned: clean.
+- **The leak fix is PARTIAL (landed 379, master `431c1ade8bb`).** After it, the integration
+  gate's tooling stage still rewrote `msdmo__dmoreg__*/__rejected__/{array_reserve,GUIDToString,
+  string_to_guid}.rs` and `.source` in the integration tree's REAL `.responses` (quarantined:
+  `~/vibeos-rust-staging/quarantine-fake-dmoreg-integration-20261214/`). It does not reproduce in
+  `vibeos-d3dx9`. Prime suspect: `response_cache.RESPONSES_DIR` (line 80), a SECOND name resolved
+  at import that the test does not repoint; the cache namespace and `__rejected__` paths go
+  through it. This is why the structural fix below beats repointing names one at a time:
+  resolve the bank dir per call, or have the sink and cache refuse a fake-stamped run.
+- **~~Owed, FIRST on Friday~~ DONE (2026-12-17):** the bank dir is resolved PER CALL (`config.responses_dir()`, `response_cache.responses_dir()`, `outcome_ledger.ledger_path()`); there is no importable constant left to go stale, so an import of the old name fails loudly. `tools/rustconv/tests/conftest.py` gives EVERY rustconv test a private tmp bank (autouse). The rest of this bullet was the original ask: The fake backend
+  stamps its runs (model "fake"); the response cache refuses to serve or store a stamped body;
+  bank-audit flags one. A future leak then cannot be served as bought.
+- **Owed: test race.** `tools/test_gen_suites.py:377` makes a TemporaryDirectory under
+  `REPO/.cache`. A concurrent `tools/codegen vendored` inventory walk then fails on the vanished
+  dir (`test_vendored`, flaked once at b045b0d9ade, passes 61/61 alone). Fix: the inventory
+  skips or tolerates vanished `.cache` entries, or the test uses tmp_path.
 - **Still owed:**
   - 11 d3dx9 dropped-print rows: `goto` arms, count mismatches, refusals.
   - 36 `?` drift rows.
   - crate-repair glob-mask guard.
   - `port resolve` slowness.
   - difftest/modrun suites for the five DX modules.
-- **Worktree `vibeos-upstream-sync`** (branch `upstream-sync-2`, fully merged) is removable.
+- **Worktree `vibeos-upstream-sync`** (branch `upstream-sync-2`, fully merged): removed at park.
 
 ## RESUME HERE (2026-12-13; branch `upstream-sync-msxml3`, worktree `vibeos-d3dx9`)
 
@@ -213,8 +227,8 @@ is a lead.
 - **Tier 5 spend:** ole32 $0.0743, oleaut32 $0.0558, mlang $0, qcap $0.2892, devenum $0.1165, crypt32 $0.1325, propsys $0, comdlg32 $0.11.
 - **Next:**
   1. The rest of Tier 5 at wine-11.19. `python3 tools/wine_pin.py sweep` prints the worklist: every flipped Wine DLL not at the pin, measured from its Rust. Rerun 2026-12-08 16:30, after the baseline-floor fix (the earlier run undercounted):
-     - Real ports, in order: msi 33 + 60, dmusic 27, ddraw 27, sxs 20, rpcrt4 16, wmic 9, shlwapi 9 + 19, pdh 8, xcopy 5, ntdsapi 3, riched20 3 + 7.
-     - **OLDER_THAN_C (REAL):** rpcrt4 `cstub.c`. Same shape as stg_prop: the Rust lacks fixes our C had.
+     - Real ports, in order: msi 33 + 60, dmusic 27, ddraw 27, sxs 20, ~~rpcrt4 16~~ (done), wmic 9, shlwapi 9 + 19, pdh 8, xcopy 5, ntdsapi 3, riched20 3 + 7.
+     - **rpcrt4 DONE 2026-12-18** (1c6b4e911f2 + the validate_size commit). Ported: marshal-side buffer checks dropped (Wine 2df4819d, matches Windows); NdrRangeUnmarshall CHAR/UCHAR arms un-swapped (8023acff); unmarshal guards compare addresses (967ad7b0). The old `Buffer.add(size) < Buffer` guard let a wrapping size through in release builds, so that one was a real bounds bypass; a host test in rpcrt4-ndr-difftest proves it fails with the old guard. ndr_stubless `client_do_args` and the rest of ndr_marshall are equivalent restructures. The `cstub.c` OLDER_THAN_C was a false positive in `wine_pin baseline`: delegating_* moved to thunks.c at 9.8 and were counted as evidence of age. baseline now treats a function that moved between the module's files as a move. The files names can't place (ndr_clientserver, ndr_es, rpc_assoc, rpc_message, rpc_server, rpc_transport, rpcrt4_main) were checked by hand: every 9.3-9.8 body change is already in the Rust (InitializeCriticalSectionEx FORCE_DEBUG_INFO + Spare[0], fUnused2, I_RpcGetBuffer WARN, ndr_es FALSE). rpcrt4's Rust is at wine-11.19.
      - **comdlg32 `itemdlg.c` is NOT owed at 0x502.** The whole file is `#if (DLL_EXPORT_VERSION >= 0x600)`, we build 0x502, so `itemdlg.rs` is only its type preamble and the "22 changed" are compiled out on both sides. Raising the export version makes it a full 4.8k-line translation, not a forward port.
      - **Between a C sync and its Rust port, C-vs-Rust oracles show SYNC DRIFT, not Rust bugs.** The `<module>_c` oracle builds from the synced C, the shipping DLL is still the older Rust: don't chase a modrun/difftest diff in that window (comdlg32 was in it from 306063417e3 to its port).
      - **d3d11: 347 changed + 51, real.** Its C (and the Rust translated from it in b619f803169) is the wine-10.0 directx reimport `4513c2d95a3`. The drift follows wined3d's API, and wined3d is untranslated C, also at 10.0. So it needs a wined3d/dxgi/d3d* reimport together, which is control-plane's call. It is not in this queue.
