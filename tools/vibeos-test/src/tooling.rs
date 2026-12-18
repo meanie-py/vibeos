@@ -141,30 +141,14 @@ pub fn plan(repo: &Path, a: &Value) -> Result<Value> {
         // The ordinary test above always exercises the concrete resource
         // models. Explicit opt-in adds symbolic verification with Kani's
         // separate toolchain. A missing verifier must fail the stage.
+        // Let Kani discover the full library. A fixed --harness list silently
+        // skipped newly added proofs, even with the stage enabled.
         if a["kani"] == true {
             checks.push(json!({"label":"rust:kernel-safety-kani","cmd":[
                 "env","CARGO_NET_OFFLINE=true","cargo","kani","--lib",
                 "--manifest-path","sdk/lib/rust/Cargo.toml","-p","kernel-safety",
                 "--target-dir",repo.join(".cache/kernel-safety/kani-target"),
-                "--output-format","terse","--exact",
-                "--harness","models::descriptor_shape",
-                "--harness","models::reference_balance",
-                "--harness","models::pool_box_ownership",
-                "--harness","models::spin_scope",
-                "--harness","models::native_lock_scopes",
-                "--harness","models::protected_data",
-                "--harness","models::callback_ownership",
-                "--harness","models::dpc_accounting",
-                "--harness","models::byte_admission",
-                "--harness","models::local_sample",
-                "--harness","models::pte_publication",
-                "--harness","models::worker_accounting",
-                "--harness","models::irp_frame_bounds",
-                "--harness","models::intrusive_membership",
-                "--harness","models::timer_membership",
-                "--harness","models::terminated_name_layout",
-                "--harness","models::terminated_name_capture",
-                "--harness","models::capture_balance_and_contents"]}));
+                "--output-format","terse"]}));
         }
         // The wall-clock budget helper every waiting test goes through
         // (`wall_clock_test_asserts`): its re-measure-once contract is tested here.
@@ -283,6 +267,24 @@ fn tooling_schedules_both_miri_models_by_default() {
         .unwrap()
         .iter()
         .any(|c| s(c, "label", "").starts_with("rust:kernel-safety")));
+}
+
+#[test]
+fn kani_discovers_all_kernel_safety_proofs_when_enabled() {
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let checks = plan(&repo, &json!({"kani":true})).unwrap();
+    let cmd = checks["checks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["label"] == "rust:kernel-safety-kani")
+        .expect("missing Kani stage")["cmd"]
+        .as_array()
+        .unwrap();
+    for arg in ["kani", "--lib", "kernel-safety"] {
+        assert!(cmd.iter().any(|v| v == arg), "missing {arg}");
+    }
+    assert!(!cmd.iter().any(|v| v == "--harness" || v == "--exact"));
 }
 
 /// (package, target, features): flavors that ship behind an escape hatch and that no

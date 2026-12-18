@@ -2169,3 +2169,76 @@ def test_an_aggregatable_creator_class_lowers_to_the_aggregating_creator():
     )
     with pytest.raises(cpp_app.CppAppError, match="DECLARE_ONLY_AGGREGATABLE"):
         cpp_app.lower_creator_class(rust.replace("CBandSite", "COnly"), model)
+
+
+def _heap_exception_model() -> ModuleModel:
+    """framedyn's provexce.h/chstring.cpp: `CHeap_Exception(HEAP_ERROR e) : m_Error(e) {}`,
+    `CHeap_Exception HeapException(CHeap_Exception::E_ALLOCATION_ERROR);`, and an aggregate
+    `CHStringData afxNullData = {0, 0, 0};` -- with the module's entry point in a C TU."""
+    ex = ClassModel("CHeap_Exception", "CHeap_Exception", "class", "provexce.h")
+    ex.fields = [Field("m_Error", "HEAP_ERROR", access="private")]
+    ex.methods = [
+        _m("CHeap_Exception", "ctor", params=[("e", "HEAP_ERROR")], body=("provexce.h", 0, 1),
+           lowered="{}", inits=[("m_Error", "e")], lowered_inits=[("m_Error", "e")]),
+    ]  # fmt: skip
+    data = ClassModel("CHStringData", "CHStringData", "struct", "chstring.h")
+    data.fields = [
+        Field("nRefs", "long"),
+        Field("nDataLength", "int"),
+        Field("nAllocLength", "int"),
+    ]
+    m = ModuleModel()
+    m.classes = {ex.qualified: ex, data.qualified: data}
+    m.globals = [
+        GlobalVar("HeapException", "CHeap_Exception", "chstring.cpp",
+                  "(CHeap_Exception::E_ALLOCATION_ERROR)"),
+        GlobalVar("afxNullData", "CHStringData", "chstring.cpp", "{0, 0, 0}"),
+    ]  # fmt: skip
+    return m
+
+
+ISLAND_HEAP_ERROR = (
+    "pub type CHeap_Exception_HEAP_ERROR = ::core::ffi::c_int;\n"
+    "pub const CHeap_Exception_HEAP_ERROR_E_ALLOCATION_ERROR: CHeap_Exception_HEAP_ERROR = 0;\n"
+)
+
+
+def test_a_constant_evaluable_global_is_data_not_a_constructor_call():
+    """C++ constant-initializes `HeapException` (its constructor only stores its argument):
+    no dynamic initializer, so none is owed -- framedyn's entry point is C, and asking for
+    `__cxx_global_init` there refused the port. The aggregate needs no constructor either."""
+    m = _heap_exception_model()
+    rs = cpp_app.render_classes(m, island=ISLAND_HEAP_ERROR)
+    assert (
+        "pub static mut HeapException: CHeap_Exception = CHeap_Exception "
+        "{ m_Error: CHeap_Exception_HEAP_ERROR_E_ALLOCATION_ERROR as _ };"
+    ) in rs
+    assert "__cxx_global_init" not in rs
+    assert "__cxx_global_init" not in "".join(cpp_app.synthetic_tus(m, ISLAND_HEAP_ERROR).values())
+
+
+def test_a_constructor_with_a_body_is_still_run_at_startup():
+    m = _heap_exception_model()
+    m.classes["CHeap_Exception"].methods[0].lowered = "{ Log(e); }"
+    h = cpp_app.Hierarchy(m)
+    h.island_enum_consts = cpp_app.island_enum_constants(ISLAND_HEAP_ERROR)
+    assert [c[0] for c in cpp_app._global_init_calls(m, h)] == ["HeapException"]
+
+
+def test_overloaded_operators_get_distinct_names():
+    """framedyn's seven CHString::operator= all became `op_assign`: seven C functions of one
+    name in the synthetic TU (the stitch lost one) and seven methods of one name."""
+    c = ClassModel("CHString", "CHString", "class", "chstring.h")
+    c.methods = [
+        _m("operator=", "operator", params=[("ch", "char")], ret="const CHString &"),
+        _m("operator=", "operator", params=[("lpsz", "LPCSTR")], ret="const CHString &"),
+        _m("operator+=", "operator", params=[("ch", "char")], ret="const CHString &"),
+        _m("operator[]", "operator", params=[("i", "int")], ret="WCHAR"),
+    ]
+    _assign_names(c)
+    assert [m.rust_name for m in c.methods] == [
+        "op_assign__0",
+        "op_assign__1",
+        "op_add_assign",
+        "op_index",
+    ]

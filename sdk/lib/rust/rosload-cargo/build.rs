@@ -108,14 +108,6 @@ fn main() {
     // `libcntpr` target objects (with no cmake build, clibs/<arch>/libcntpr.recipe).
     // asm intrinsics GC'd (gnu target) — no asm_archive. (rosload is i386/amd64.)
     let mut libcntpr_c: Vec<&str> = vec![
-        "sdk/lib/crt/math/_invoke_matherr.c",
-        "sdk/lib/crt/math/exp2f.c",
-        "sdk/lib/crt/mbstring/mbstrlen.c",
-        "sdk/lib/crt/misc/fltused.c",
-        "sdk/lib/crt/printf/vprintf.c",
-        "sdk/lib/crt/string/atol.c",
-        "sdk/lib/crt/string/wctype.c",
-        "sdk/lib/crt/string/winesup.c",
         "sdk/lib/rust/cnt-rust/src/cabi/scanf_trampoline.c",
     ];
     match arch.as_str() {

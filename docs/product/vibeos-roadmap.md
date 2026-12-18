@@ -844,20 +844,6 @@ Each bullet: idea, source, evidence it is still owed (checked against origin/mas
   (`/tmp/vibeos-cli/20261214-001640-LLKGxp-check-all`). The blind spot is the real bug: find
   why those TUs fail under master's command, and make "unevaluable" count against a ratchet
   rather than pass silently.
-- **Stage time budgets count time spent queued in the host-jobs broker (OPEN, found
-  2026-12-13 by control-plane; lint-rs owns).** With 50-120 jobs waiting, three builds hit their
-  budget and were killed while making progress: upstream-sync's gate (all three builds at
-  3600 s, `/tmp/vibeos-cli/20261213-222121-KdVNfD-gate-i386+amd64+arm64`), lint-rs's amd64
-  `--lockdep` build (twice, ninja 390/430), and smp-bringup's cold i386 build (3 h). Budgets
-  should measure running time, not waiting time, or scale with the broker queue.
-- **Codegen pytest cases hit the 300 s pytest-timeout under concurrent host load (OPEN, found
-  2026-12-15 by the integrator, batch 392; owner lint-rs).** Seven unrelated cases
-  (test_resource_codegen, test_binding_codegen, test_module_codegen, test_gen_suites,
-  test_gen_ctype_tables, test_compiler_codegen, …) timed out together in a 46-minute gate while
-  a lane's full build ran alongside: `/tmp/vibeos-cli/20261215-130531-9UL42O-gate-i386+amd64+arm64`.
-  Same family as the stage-budget entry above: a wall-clock budget that counts waiting for CPU
-  as the test's own time. Fix: budget under the broker (or scale with its queue), or make the
-  slow cases cheaper; a flat 300 s is not a property of the code under test.
 - **pyright sometimes can't resolve rustconv's sibling imports under load (OPEN, unproven
   cause, seen twice 2026-12-13/14 by conformance).** `cpp_cohort`'s `from host_provenance
   import` / `from macro_contract import` give 5 errors in check-tooling

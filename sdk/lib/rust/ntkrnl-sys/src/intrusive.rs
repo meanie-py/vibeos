@@ -59,6 +59,19 @@ impl<Role> List<'_, Role> {
         })
     }
 
+    pub fn push_front(&mut self, node: Detached<Role>) {
+        let link = node.into_raw();
+        // SAFETY: the ticket is unique, and the old first link (possibly
+        // the sentinel itself) remains live under this exclusive borrow.
+        unsafe {
+            let first = (*self.head).Flink;
+            (*link).Flink = first;
+            (*link).Blink = self.head;
+            (*first).Blink = link;
+            (*self.head).Flink = link;
+        }
+    }
+
     pub fn push_back(&mut self, node: Detached<Role>) {
         let link = node.into_raw();
         // SAFETY: consuming the detached ticket prevents a second insert.
@@ -72,7 +85,7 @@ impl<Role> List<'_, Role> {
         }
     }
 
-    /// Visit in FIFO order. Select with a temporary view, unlink, then
+    /// Visit from the front. Select with a temporary view, unlink, then
     /// transfer the ticket. The consumer can immediately reuse the link
     /// or release the record. No cursor into that record survives.
     pub fn extract_if(
@@ -94,10 +107,30 @@ impl<Role> List<'_, Role> {
         }
     }
 
+    /// Match RemoveEntryList for native owners that receive the original
+    /// link words back. They are stale after removal and confer no rights
+    /// to access former neighbors. Stop as soon as the first match is out.
+    pub fn take_first_native(
+        &mut self,
+        mut select: impl for<'a> FnMut(Linked<'a, Role>) -> bool,
+    ) -> Option<Detached<Role>> {
+        let mut found = None;
+        self.visit_while(|view| {
+            let link = view.as_ptr();
+            if select(view) {
+                found = Some(link);
+                return false;
+            }
+            true
+        });
+        // SAFETY: the scan proved membership, and the caller cannot
+        // change the links between selection and detachment.
+        found.map(|link| unsafe { self.detach(link) })
+    }
+
     /// # Safety
-    /// Prove live membership of this exact list under this lock. Used
-    /// for constant-time cancellation with a protected membership slot.
-    pub(crate) unsafe fn unlink_member(&mut self, link: PLIST_ENTRY) -> Detached<Role> {
+    /// The link must be a live non-sentinel member of this exact list.
+    unsafe fn detach(&mut self, link: PLIST_ENTRY) -> Detached<Role> {
         // SAFETY: the two neighbors may be identical (one element).
         // Use raw stores, never simultaneous exclusive references.
         unsafe {
@@ -105,9 +138,20 @@ impl<Role> List<'_, Role> {
             let next = (*link).Flink;
             (*prev).Flink = next;
             (*next).Blink = prev;
+            Detached(link, PhantomData)
+        }
+    }
+
+    /// # Safety
+    /// Prove live membership of this exact list under this lock. Used
+    /// for constant-time cancellation with a protected membership slot.
+    pub(crate) unsafe fn unlink_member(&mut self, link: PLIST_ENTRY) -> Detached<Role> {
+        // SAFETY: the detached ticket now owns both link words.
+        unsafe {
+            let ticket = self.detach(link);
             (*link).Flink = link;
             (*link).Blink = link;
-            Detached(link, PhantomData)
+            ticket
         }
     }
 }

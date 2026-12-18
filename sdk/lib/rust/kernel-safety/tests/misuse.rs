@@ -37,6 +37,8 @@ fn public_ownership_and_view_contracts() {
         ("fn shared<T: Sync>() {} shared::<intrusive::SpinList<(),std::rc::Rc<()>>>();", Some("E0277")),
         ("fn local(mut t: RunToken<'_, Passive>) { let q = intrusive::SpinList::<(),_>::new(0); unsafe { q.with(&mut t, |_, _| ()) } }", Some("E0597")),
         ("fn twice(l: &mut intrusive::List<'_, ()>, n: intrusive::Detached<()>) { l.push_back(n); l.push_back(n); }", Some("E0382")),
+        ("fn twice(l: &mut intrusive::List<'_, ()>, n: intrusive::Detached<()>) { l.push_front(n); l.push_front(n); }", Some("E0382")),
+        ("fn escape(l: &mut intrusive::List<'_, ()>) { let mut saved = None; l.take_first_native(|v| { saved = Some(v); false }); drop(saved); }", Some("E0521")),
         ("fn wrong(l: &mut intrusive::List<'_, u8>, n: intrusive::Detached<u16>) { l.push_back(n); }", Some("E0308")),
         ("fn escape(l: &mut intrusive::List<'_, ()>) { let mut saved = None; l.extract_if(|v| { saved = Some(v); false }, |_| ()); drop(saved); }", Some("E0521")),
         ("fn mutate(l: &mut intrusive::List<'_, ()>) { l.extract_if(|_| true, |n| l.push_back(n)); }", Some("E0501")),
@@ -73,6 +75,10 @@ fn public_ownership_and_view_contracts() {
         ("static LOCK: native::locks::FastMutex<u8> = native::locks::FastMutex::new(0); let mut saved = None; unsafe { LOCK.with(&mut token, |v| saved = Some(v)) }; drop(saved);", Some("E0521")),
         ("fn shared<T: Sync>() {} shared::<native::locks::FastMutex<std::rc::Rc<()>>>();", Some("E0277")),
         ("let local = native::locks::FastMutex::new(0); unsafe { local.initialize(|_| ()) };", Some("E0597")),
+        ("let local = native::locks::GuardedMutex::new(0); unsafe { local.initialize() };", Some("E0597")),
+        ("fn shared<T: Sync>() {} shared::<native::locks::GuardedMutex<std::rc::Rc<()>>>();", Some("E0277")),
+        ("static L: native::locks::GuardedMutex<u8> = native::locks::GuardedMutex::new(0); let mut saved = None; unsafe { L.with(&mut token, |v| saved = Some(v)) }; drop(saved);", Some("E0521")),
+        ("fn check(mut dpc: RunToken<'_,token::Dispatch>) { static L: native::locks::GuardedMutex<u8> = native::locks::GuardedMutex::new(0); unsafe { L.with(&mut dpc, |_| ()) }; }", Some("E0277")),
         ("static L: PushLock<u8> = PushLock::new(0); unsafe { L.read(&mut token, |x| *x = 1) };", Some("E0594")),
         ("static L: PushLock<u8> = PushLock::new(0); let mut saved = None; unsafe { L.read(&mut token, |v| saved = Some(v)) }; drop(saved);", Some("E0521")),
         ("static L: PushLock<u8> = PushLock::new(0); let mut saved = None; unsafe { L.write(&mut token, |v| saved = Some(v)) }; drop(saved);", Some("E0521")),
@@ -142,6 +148,11 @@ fn public_ownership_and_view_contracts() {
         ("let _ = pool.capture(p);", Some("E0133")),
         ("*boxed += 1; let moved = boxed; assert_eq!(*moved, 10);", None),
         ("let _ = pool.try_boxed(9u16);", Some("E0133")),
+        ("let moved = buffer; assert_eq!(moved.as_ptr(), raw);", None),
+        ("let _ = kernel_safety::PoolBuffer::adopt(std::ptr::null_mut::<u8>(), 1, free);", Some("E0133")),
+        ("drop(buffer); let _ = buffer.as_ptr();", Some("E0382")),
+        ("let _ = *buffer;", Some("E0614")),
+        ("require_send(buffer);", Some("E0277")),
         ("drop(boxed); drop(boxed);", Some("E0382")),
         ("require_send(boxed);", Some("E0277")),
         ("let view = &*boxed; drop(boxed); assert_eq!(*view, 9);", Some("E0505")),
@@ -186,6 +197,8 @@ fn public_ownership_and_view_contracts() {
                 let pool = TaggedPool {{ kind: 1, tag: 1, allocate, free }};
                 let name = unsafe {{ pool.capture(p) }}.unwrap();
                 let mut boxed = unsafe {{ pool.try_boxed(9u16) }}.unwrap();
+                let raw = allocate(1, 2, 1).cast::<u16>();
+                let buffer = unsafe {{ kernel_safety::PoolBuffer::adopt(raw, 1, free) }}.unwrap();
                 let objects = ObjectReferences {{ reference: |_| {{}}, dereference: |_| {{}} }};
                 let mut value = 0u8;
                 let object = std::ptr::addr_of_mut!(value);

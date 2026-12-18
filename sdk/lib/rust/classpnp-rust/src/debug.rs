@@ -1,3 +1,4 @@
+use ntkrnl_sys::token::{with_token, AtMostDispatch};
 use ntkrnl_sys::globals::*;
 use ntkrnl_sys::constants::*;
 use ntkrnl_sys::base::*;
@@ -352,7 +353,6 @@ pub unsafe extern "C" fn DbgCheckReturnedPkt(Pkt: *mut TRANSFER_PACKET) {
 pub unsafe extern "C" fn DbgLogSendPacket(Pkt: *mut TRANSFER_PACKET) {
     let fdoExt: PFUNCTIONAL_DEVICE_EXTENSION = ((*Pkt).Fdo.read().DeviceExtension).cast();
     let fdoData: PCLASS_PRIVATE_FDO_DATA = (*fdoExt).PrivateFdoData;
-    let mut oldIrql: KIRQL = 0;
 
     if !(*Pkt).OriginalIrp.is_null() {
         (*Pkt).DbgOriginalIrpCopy = *(*Pkt).OriginalIrp ;
@@ -364,28 +364,31 @@ pub unsafe extern "C" fn DbgLogSendPacket(Pkt: *mut TRANSFER_PACKET) {
     KeQueryTickCount((&raw mut (*Pkt).DbgTimeSent as *mut i64).cast());
     (*Pkt).DbgTimeReturned.QuadPart = 0;
 
-    KeAcquireSpinLock((&raw mut (*fdoData).SpinLock).cast(), &raw mut oldIrql);
-    let idx = (*fdoData).DbgPacketLogNextIndex as usize;
-    core::ptr::copy_nonoverlapping(Pkt, &mut (*fdoData).DbgPacketLogs[idx], 1);
-    (*fdoData).DbgPacketLogNextIndex = (*fdoData).DbgPacketLogNextIndex.wrapping_add(1);
-    (*fdoData).DbgPacketLogNextIndex = (*fdoData).DbgPacketLogNextIndex.wrapping_rem(DBG_NUM_PACKET_LOG_ENTRIES);
-    KeReleaseSpinLock((&raw mut (*fdoData).SpinLock).cast(), oldIrql);
+    with_token::<AtMostDispatch, _>(|mut run| {
+        run.with_spin_lock((&raw mut (*fdoData).SpinLock).cast(), || {
+            let idx = (*fdoData).DbgPacketLogNextIndex as usize;
+            core::ptr::copy_nonoverlapping(Pkt, &raw mut (*fdoData).DbgPacketLogs[idx], 1);
+            (*fdoData).DbgPacketLogNextIndex = (*fdoData).DbgPacketLogNextIndex.wrapping_add(1);
+            (*fdoData).DbgPacketLogNextIndex = (*fdoData).DbgPacketLogNextIndex.wrapping_rem(DBG_NUM_PACKET_LOG_ENTRIES);
+        })
+    });
 }
 #[no_mangle]
 pub unsafe extern "C" fn DbgLogReturnPacket(Pkt: *mut TRANSFER_PACKET) {
     let fdoExt = (*(*Pkt).Fdo).DeviceExtension as PFUNCTIONAL_DEVICE_EXTENSION;
     let fdoData = (*fdoExt).PrivateFdoData;
-    let mut oldIrql: KIRQL = 0;
 
     KeQueryTickCount((core::ptr::addr_of_mut!((*Pkt).DbgTimeReturned.QuadPart)).cast());
 
-    KeAcquireSpinLock((core::ptr::addr_of_mut!((*fdoData).SpinLock)).cast(), core::ptr::addr_of_mut!(oldIrql));
-    let idx = (*fdoData).DbgPacketLogNextIndex as usize;
-    core::ptr::copy_nonoverlapping(Pkt, &mut (*fdoData).DbgPacketLogs[idx], 1);
-    (*fdoData).DbgPacketLogNextIndex = (*fdoData).DbgPacketLogNextIndex.wrapping_add(1);
-    (*fdoData).DbgPacketLogNextIndex = ((*fdoData).DbgPacketLogNextIndex as usize)
-        .wrapping_rem((DBG_NUM_PACKET_LOG_ENTRIES) as usize) as ULONG;
-    KeReleaseSpinLock((core::ptr::addr_of_mut!((*fdoData).SpinLock)).cast(), oldIrql);
+    with_token::<AtMostDispatch, _>(|mut run| {
+        run.with_spin_lock((&raw mut (*fdoData).SpinLock).cast(), || {
+            let idx = (*fdoData).DbgPacketLogNextIndex as usize;
+            core::ptr::copy_nonoverlapping(Pkt, &raw mut (*fdoData).DbgPacketLogs[idx], 1);
+            (*fdoData).DbgPacketLogNextIndex = (*fdoData).DbgPacketLogNextIndex.wrapping_add(1);
+            (*fdoData).DbgPacketLogNextIndex = ((*fdoData).DbgPacketLogNextIndex as usize)
+                .wrapping_rem((DBG_NUM_PACKET_LOG_ENTRIES) as usize) as ULONG;
+        })
+    });
 }
 
 unsafe fn DbgSafeInc(pValue: *mut u32) {

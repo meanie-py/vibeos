@@ -1,3 +1,4 @@
+use ntkrnl_sys::token::{with_token, AtMostDispatch};
 use crate::types::*;
 use crate::glue::*;
 use ntkrnl_sys::globals::*;
@@ -874,19 +875,14 @@ pub unsafe extern "system" fn USBPORT_RemoveDeviceHandle(
     DeviceHandle: PUSBPORT_DEVICE_HANDLE,
 ) {
     let FdoExtension: PUSBPORT_DEVICE_EXTENSION;
-    let mut OldIrql: KIRQL = 0;
 
     FdoExtension = (*FdoDevice).DeviceExtension as PUSBPORT_DEVICE_EXTENSION;
 
-    KeAcquireSpinLock(
-        (core::ptr::addr_of_mut!((*FdoExtension).DeviceHandleSpinLock) as *mut usize),
-        core::ptr::addr_of_mut!(OldIrql),
-    );
-    RemoveEntryList(core::ptr::addr_of_mut!((*DeviceHandle).DeviceHandleLink));
-    KeReleaseSpinLock(
-        (core::ptr::addr_of_mut!((*FdoExtension).DeviceHandleSpinLock) as *mut usize),
-        OldIrql,
-    );
+    with_token::<AtMostDispatch, _>(|mut run| {
+        run.with_spin_lock((&raw mut (*FdoExtension).DeviceHandleSpinLock).cast(), || {
+            RemoveEntryList(core::ptr::addr_of_mut!((*DeviceHandle).DeviceHandleLink));
+        })
+    });
 }
 
 #[no_mangle]
@@ -895,39 +891,29 @@ pub unsafe extern "system" fn USBPORT_ValidateDeviceHandle(
     DeviceHandle: PUSBPORT_DEVICE_HANDLE,
 ) -> BOOLEAN {
     let FdoExtension: PUSBPORT_DEVICE_EXTENSION;
-    let mut OldIrql: KIRQL = 0;
-    let mut HandleList: PLIST_ENTRY;
-    let CurrentHandle: PUSBPORT_DEVICE_HANDLE;
-    let mut Result: BOOLEAN = 0;
 
     FdoExtension = (*FdoDevice).DeviceExtension as PUSBPORT_DEVICE_EXTENSION;
 
-    KeAcquireSpinLock(
-        (core::ptr::addr_of_mut!((*FdoExtension).DeviceHandleSpinLock) as *mut usize),
-        core::ptr::addr_of_mut!(OldIrql),
-    );
-    if !DeviceHandle.is_null() {
-        HandleList = (*FdoExtension).DeviceHandleList.Flink;
+    with_token::<AtMostDispatch, _>(|mut run| {
+        run.with_spin_lock((&raw mut (*FdoExtension).DeviceHandleSpinLock).cast(), || {
+            if !DeviceHandle.is_null() {
+                let mut HandleList = (*FdoExtension).DeviceHandleList.Flink;
 
-        while HandleList != core::ptr::addr_of_mut!((*FdoExtension).DeviceHandleList) {
-            let CurrentHandle = (HandleList as *mut u8)
-                .offset(-(core::mem::offset_of!(USBPORT_DEVICE_HANDLE, DeviceHandleLink) as isize))
-                as PUSBPORT_DEVICE_HANDLE;
+                while HandleList != core::ptr::addr_of_mut!((*FdoExtension).DeviceHandleList) {
+                    let CurrentHandle = (HandleList as *mut u8)
+                        .offset(-(core::mem::offset_of!(USBPORT_DEVICE_HANDLE, DeviceHandleLink) as isize))
+                        as PUSBPORT_DEVICE_HANDLE;
 
-            if CurrentHandle == DeviceHandle {
-                Result = 1;
-                break;
+                    if CurrentHandle == DeviceHandle {
+                        return 1;
+                    }
+
+                    HandleList = (*HandleList).Flink;
+                }
             }
-
-            HandleList = (*HandleList).Flink;
-        }
-    }
-    KeReleaseSpinLock(
-        (core::ptr::addr_of_mut!((*FdoExtension).DeviceHandleSpinLock) as *mut usize),
-        OldIrql,
-    );
-
-    return Result;
+            0
+        })
+    })
 }
 
 #[no_mangle]

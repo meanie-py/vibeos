@@ -1,3 +1,4 @@
+use ntkrnl_sys::token::{with_token, BelowDispatch, RunToken};
 use ntkrnl_sys::globals::*;
 use ntkrnl_sys::base::*;
 use ntkrnl_sys::constants::*;
@@ -214,6 +215,20 @@ pub unsafe extern "system" fn FsRtlAddBaseMcbEntry(
     result
 }
 
+// Large MCB operations require a live, initialized MCB at <= APC_LEVEL.
+// The caller excludes uninitialization. Use that MCB's own nonpaged mutex
+// and pass only its base to the synchronous operation while held.
+#[inline]
+unsafe fn with_locked_base<R>(
+    token: &mut RunToken<'_, BelowDispatch>,
+    mcb: PLARGE_MCB,
+    body: impl FnOnce(PBASE_MCB) -> R,
+) -> R {
+    token.with_guarded_mutex((*mcb).GuardedMutex.cast(), || {
+        body(&raw mut (*mcb).BaseMcb)
+    })
+}
+
 #[no_mangle]
 pub unsafe extern "system" fn FsRtlAddLargeMcbEntry(
     Mcb: PLARGE_MCB,
@@ -221,10 +236,11 @@ pub unsafe extern "system" fn FsRtlAddLargeMcbEntry(
     Lbn: LONGLONG,
     SectorCount: LONGLONG,
 ) -> BOOLEAN {
-    KeAcquireGuardedMutex((*Mcb).GuardedMutex as PKGUARDED_MUTEX);
-    let result = FsRtlAddBaseMcbEntry(&mut (*Mcb).BaseMcb, Vbn, Lbn, SectorCount);
-    KeReleaseGuardedMutex((*Mcb).GuardedMutex as PKGUARDED_MUTEX);
-    result
+    with_token::<BelowDispatch, _>(|mut token| {
+        with_locked_base(&mut token, Mcb, |base| {
+            FsRtlAddBaseMcbEntry(base, Vbn, Lbn, SectorCount)
+        })
+    })
 }
 
 #[no_mangle]
@@ -284,10 +300,11 @@ pub unsafe extern "system" fn FsRtlGetNextLargeMcbEntry(
     Lbn: PLONGLONG,
     SectorCount: PLONGLONG,
 ) -> BOOLEAN {
-    KeAcquireGuardedMutex((*Mcb).GuardedMutex as PKGUARDED_MUTEX);
-    let result = FsRtlGetNextBaseMcbEntry(&mut (*Mcb).BaseMcb, RunIndex, Vbn, Lbn, SectorCount);
-    KeReleaseGuardedMutex((*Mcb).GuardedMutex as PKGUARDED_MUTEX);
-    result
+    with_token::<BelowDispatch, _>(|mut token| {
+        with_locked_base(&mut token, Mcb, |base| {
+            FsRtlGetNextBaseMcbEntry(base, RunIndex, Vbn, Lbn, SectorCount)
+        })
+    })
 }
 
 #[no_mangle]
@@ -429,18 +446,19 @@ pub unsafe extern "system" fn FsRtlLookupLargeMcbEntry(
     Index: *mut ULONG,
 ) -> BOOLEAN {
     let Index = opaque_ptr(Index);
-    KeAcquireGuardedMutex((*Mcb).GuardedMutex as PKGUARDED_MUTEX);
-    let result = FsRtlLookupBaseMcbEntry(
-        &mut (*Mcb).BaseMcb,
-        Vbn,
-        Lbn,
-        SectorCountFromLbn,
-        StartingLbn,
-        SectorCountFromStartingLbn,
-        Index,
-    );
-    KeReleaseGuardedMutex((*Mcb).GuardedMutex as PKGUARDED_MUTEX);
-    result
+    with_token::<BelowDispatch, _>(|mut token| {
+        with_locked_base(&mut token, Mcb, |base| {
+            FsRtlLookupBaseMcbEntry(
+                base,
+                Vbn,
+                Lbn,
+                SectorCountFromLbn,
+                StartingLbn,
+                SectorCountFromStartingLbn,
+                Index,
+            )
+        })
+    })
 }
 
 unsafe fn FsRtlLookupLastLargeMcbEntryAndIndex_internal(
@@ -505,11 +523,11 @@ pub unsafe extern "system" fn FsRtlLookupLastLargeMcbEntryAndIndex(
     Index: *mut ULONG,
 ) -> BOOLEAN {
     let Index = opaque_ptr(Index);
-    KeAcquireGuardedMutex((*OpaqueMcb).GuardedMutex as PKGUARDED_MUTEX);
-    let result =
-        FsRtlLookupLastBaseMcbEntryAndIndex(&mut (*OpaqueMcb).BaseMcb, LargeVbn, LargeLbn, Index);
-    KeReleaseGuardedMutex((*OpaqueMcb).GuardedMutex as PKGUARDED_MUTEX);
-    result
+    with_token::<BelowDispatch, _>(|mut token| {
+        with_locked_base(&mut token, OpaqueMcb, |base| {
+            FsRtlLookupLastBaseMcbEntryAndIndex(base, LargeVbn, LargeLbn, Index)
+        })
+    })
 }
 
 #[no_mangle]
@@ -528,10 +546,11 @@ pub unsafe extern "system" fn FsRtlLookupLastLargeMcbEntry(
     Vbn: PLONGLONG,
     Lbn: PLONGLONG,
 ) -> BOOLEAN {
-    KeAcquireGuardedMutex((*Mcb).GuardedMutex as PKGUARDED_MUTEX);
-    let result = FsRtlLookupLastBaseMcbEntry(&mut (*Mcb).BaseMcb, Vbn, Lbn);
-    KeReleaseGuardedMutex((*Mcb).GuardedMutex as PKGUARDED_MUTEX);
-    result
+    with_token::<BelowDispatch, _>(|mut token| {
+        with_locked_base(&mut token, Mcb, |base| {
+            FsRtlLookupLastBaseMcbEntry(base, Vbn, Lbn)
+        })
+    })
 }
 
 #[no_mangle]
@@ -555,10 +574,11 @@ pub unsafe extern "system" fn FsRtlNumberOfRunsInBaseMcb(OpaqueMcb: PBASE_MCB) -
 
 #[no_mangle]
 pub unsafe extern "system" fn FsRtlNumberOfRunsInLargeMcb(Mcb: PLARGE_MCB) -> ULONG {
-    KeAcquireGuardedMutex((*Mcb).GuardedMutex as PKGUARDED_MUTEX);
-    let number_of_runs = FsRtlNumberOfRunsInBaseMcb(&mut (*Mcb).BaseMcb);
-    KeReleaseGuardedMutex((*Mcb).GuardedMutex as PKGUARDED_MUTEX);
-    number_of_runs
+    with_token::<BelowDispatch, _>(|mut token| {
+        with_locked_base(&mut token, Mcb, |base| {
+            FsRtlNumberOfRunsInBaseMcb(base)
+        })
+    })
 }
 
 #[no_mangle]
@@ -667,9 +687,11 @@ pub unsafe extern "system" fn FsRtlRemoveLargeMcbEntry(
     Vbn: LONGLONG,
     SectorCount: LONGLONG,
 ) {
-    KeAcquireGuardedMutex((*Mcb).GuardedMutex as PKGUARDED_MUTEX);
-    FsRtlRemoveBaseMcbEntry(&mut (*Mcb).BaseMcb, Vbn, SectorCount);
-    KeReleaseGuardedMutex((*Mcb).GuardedMutex as PKGUARDED_MUTEX);
+    with_token::<BelowDispatch, _>(|mut token| {
+        with_locked_base(&mut token, Mcb, |base| {
+            FsRtlRemoveBaseMcbEntry(base, Vbn, SectorCount);
+        })
+    })
 }
 
 #[no_mangle]
@@ -691,15 +713,14 @@ pub unsafe extern "system" fn FsRtlResetBaseMcb(OpaqueMcb: PBASE_MCB) {
 
 #[no_mangle]
 pub unsafe extern "system" fn FsRtlResetLargeMcb(Mcb: PLARGE_MCB, SelfSynchronized: BOOLEAN) {
-    if SelfSynchronized == 0 {
-        KeAcquireGuardedMutex((*Mcb).GuardedMutex as PKGUARDED_MUTEX);
+    if SelfSynchronized != 0 {
+        // The caller already serializes the base. Do not reacquire.
+        FsRtlResetBaseMcb(&raw mut (*Mcb).BaseMcb);
+        return;
     }
-
-    FsRtlResetBaseMcb(&mut (*Mcb).BaseMcb);
-
-    if SelfSynchronized == 0 {
-        KeReleaseGuardedMutex((*Mcb).GuardedMutex as PKGUARDED_MUTEX);
-    }
+    with_token::<BelowDispatch, _>(|mut token| {
+        with_locked_base(&mut token, Mcb, |base| FsRtlResetBaseMcb(base))
+    })
 }
 
 #[no_mangle]
@@ -752,10 +773,11 @@ pub unsafe extern "system" fn FsRtlSplitLargeMcb(
     Vbn: LONGLONG,
     Amount: LONGLONG,
 ) -> BOOLEAN {
-    KeAcquireGuardedMutex((*Mcb).GuardedMutex as PKGUARDED_MUTEX);
-    let result = FsRtlSplitBaseMcb(&mut (*Mcb).BaseMcb, Vbn, Amount);
-    KeReleaseGuardedMutex((*Mcb).GuardedMutex as PKGUARDED_MUTEX);
-    result
+    with_token::<BelowDispatch, _>(|mut token| {
+        with_locked_base(&mut token, Mcb, |base| {
+            FsRtlSplitBaseMcb(base, Vbn, Amount)
+        })
+    })
 }
 
 #[no_mangle]
@@ -765,9 +787,11 @@ pub unsafe extern "system" fn FsRtlTruncateBaseMcb(OpaqueMcb: PBASE_MCB, Vbn: LO
 
 #[no_mangle]
 pub unsafe extern "system" fn FsRtlTruncateLargeMcb(Mcb: PLARGE_MCB, Vbn: LONGLONG) {
-    KeAcquireGuardedMutex((*Mcb).GuardedMutex as PKGUARDED_MUTEX);
-    FsRtlTruncateBaseMcb(&mut (*Mcb).BaseMcb, Vbn);
-    KeReleaseGuardedMutex((*Mcb).GuardedMutex as PKGUARDED_MUTEX);
+    with_token::<BelowDispatch, _>(|mut token| {
+        with_locked_base(&mut token, Mcb, |base| {
+            FsRtlTruncateBaseMcb(base, Vbn)
+        })
+    })
 }
 
 #[no_mangle]

@@ -10,6 +10,7 @@ autobins = false
 crate-type = ["rlib"]
 
 [dependencies]
+kernel-safety = { path = "../kernel-safety" }
 win32macros-rust = { path = "../win32macros-rust" }
 strsafe-rust = { path = "../strsafe-rust" }
 win32k-sys = { path = "../win32k-sys" }
