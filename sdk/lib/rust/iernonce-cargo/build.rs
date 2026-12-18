@@ -15,9 +15,9 @@ fn main() {
     };
 
     let link_order: &[&str] = match arch.as_str() {
-        "x86" => &["body", "import:advapi32", "import:msvcrt", "import:gdi32", "import:ole32", "import:shell32", "import:shlwapi", "import:kernel32", "import:user32", "import:ntdll", "toolchain:libc++.a", "toolchain:libc++abi.a", "toolchain:libunwind.a", "engine:c:stdc++compat", "import:kernel32_vista", "toolchain:libmingwex.a", "engine:oldnames", "engine:pseh", "engine:chkstk"],
-        "x86_64" => &["body", "import:advapi32", "import:msvcrt", "import:gdi32", "import:ole32", "import:shell32", "import:shlwapi", "import:kernel32", "import:user32", "import:ntdll", "toolchain:libc++.a", "toolchain:libc++abi.a", "toolchain:libunwind.a", "engine:c:stdc++compat", "import:kernel32_vista", "toolchain:libmingwex.a", "engine:oldnames", "engine:pseh"],
-        "aarch64" => &["body", "import:advapi32", "import:msvcrt", "import:gdi32", "import:ole32", "import:shell32", "import:shlwapi", "import:kernel32", "import:user32", "import:ntdll", "toolchain:libc++.a", "toolchain:libc++abi.a", "toolchain:libunwind.a", "engine:c:stdc++compat", "import:kernel32_vista", "toolchain:libmingwex.a", "engine:oldnames", "engine:pseh", "engine:chkstk"],
+        "x86" => &["body", "import:advapi32", "import:msvcrt", "import:gdi32", "import:ole32", "import:shell32", "import:shlwapi", "import:kernel32", "import:user32", "import:ntdll", "toolchain:libc++.a", "toolchain:libc++abi.a", "toolchain:libunwind.a", "engine:c:stdc++compat", "engine:crate:gcc-compat-rust::TRUE", "import:kernel32_vista", "toolchain:libmingwex.a", "engine:oldnames", "engine:pseh", "engine:chkstk"],
+        "x86_64" => &["body", "import:advapi32", "import:msvcrt", "import:gdi32", "import:ole32", "import:shell32", "import:shlwapi", "import:kernel32", "import:user32", "import:ntdll", "toolchain:libc++.a", "toolchain:libc++abi.a", "toolchain:libunwind.a", "engine:c:stdc++compat", "engine:crate:gcc-compat-rust::TRUE", "import:kernel32_vista", "toolchain:libmingwex.a", "engine:oldnames", "engine:pseh"],
+        "aarch64" => &["body", "import:advapi32", "import:msvcrt", "import:gdi32", "import:ole32", "import:shell32", "import:shlwapi", "import:kernel32", "import:user32", "import:ntdll", "toolchain:libc++.a", "toolchain:libc++abi.a", "toolchain:libunwind.a", "engine:c:stdc++compat", "engine:crate:gcc-compat-rust::TRUE", "import:kernel32_vista", "toolchain:libmingwex.a", "engine:oldnames", "engine:pseh", "engine:chkstk"],
         _ => unreachable!(),
     };
 

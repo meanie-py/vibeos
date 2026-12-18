@@ -34,7 +34,7 @@ impl<T> StdVector<T> {
 
     /// Grow to hold at least `n`. libstdc++ doubles; an allocation failure is `std::bad_alloc`,
     /// which nothing in the callers catches, so it terminates -- as here.
-    unsafe fn reserve_for(&mut self, n: usize) {
+    fn reserve_for(&mut self, n: usize) {
         if n <= self.cap {
             return;
         }
@@ -43,7 +43,8 @@ impl<T> StdVector<T> {
         let Some(bytes) = cap.checked_mul(core::mem::size_of::<T>().max(1)) else {
             panic!("std::length_error: vector too long");
         };
-        let p = CCRTAllocator::Reallocate(self.data as *mut c_void, bytes) as *mut T;
+        // SAFETY: `data` is this vector's own CRT block (or null); realloc keeps the elements.
+        let p = unsafe { CCRTAllocator::Reallocate(self.data as *mut c_void, bytes) } as *mut T;
         if p.is_null() {
             panic!("std::bad_alloc");
         }
@@ -51,9 +52,10 @@ impl<T> StdVector<T> {
         self.cap = cap;
     }
 
-    pub unsafe fn push_back(&mut self, t: T) {
+    pub fn push_back(&mut self, t: T) {
         self.reserve_for(self.len + 1);
-        core::ptr::write(self.data.add(self.len), t);
+        // SAFETY: reserve_for made room for slot `len`, which is past the initialized ones.
+        unsafe { core::ptr::write(self.data.add(self.len), t) };
         self.len += 1;
     }
 
@@ -75,7 +77,8 @@ impl<T> StdVector<T> {
         if i >= self.len {
             return core::ptr::null_mut();
         }
-        unsafe { self.data.add(i) }
+        // In bounds (checked above); derived from `data` so the caller may write through it.
+        self.data.wrapping_add(i)
     }
 
     pub fn as_slice(&self) -> &[T] {
@@ -137,7 +140,7 @@ impl<T: Clone> Clone for StdVector<T> {
     fn clone(&self) -> Self {
         let mut v = Self::new();
         for t in self.as_slice() {
-            unsafe { v.push_back(t.clone()) };
+            v.push_back(t.clone());
         }
         v
     }
@@ -234,12 +237,20 @@ impl<C: StdChar> StdBasicString<C> {
         if n == 0 {
             return;
         }
+        self.append_chars(core::slice::from_raw_parts(s, n));
+    }
+
+    /// `append(first, last)` over characters already in hand.
+    fn append_chars(&mut self, s: &[C]) {
+        if s.is_empty() {
+            return;
+        }
         if !self.buf.empty() {
             self.buf.len -= 1; // drop the NUL; re-added below
         }
-        self.buf.reserve_for(self.buf.size() + n + 1);
-        for i in 0..n {
-            self.buf.push_back(*s.add(i));
+        self.buf.reserve_for(self.buf.size() + s.len() + 1);
+        for &c in s {
+            self.buf.push_back(c);
         }
         self.buf.push_back(C::default());
     }
@@ -272,7 +283,9 @@ impl<C: StdChar> StdBasicString<C> {
             panic!("std::out_of_range: basic_string::substr");
         }
         let end = pos.saturating_add(n).min(s.len());
-        unsafe { Self::from_ptr_len(s.as_ptr().add(pos), end - pos) }
+        let mut out = Self::new();
+        out.append_chars(&s[pos..end]);
+        out
     }
 }
 
@@ -281,16 +294,13 @@ impl<C: StdChar> StdBasicString<C> {
     /// `size()`, so the `&s[0]`-as-an-out-buffer idiom (drwtsn32: `resize(MAX_PATH)`, then
     /// `GetModuleFileNameExA(.., &s[0], s.size())`, then `resize(len)`) has `n + 1` writable
     /// chars, exactly as libstdc++'s.
-    pub unsafe fn resize(&mut self, n: usize) {
+    pub fn resize(&mut self, n: usize) {
         let cur = self.size();
         if n == cur {
             return;
         }
         if n < cur {
-            for i in n..self.buf.len {
-                core::ptr::drop_in_place(self.buf.data.add(i)); // Copy chars: a no-op
-            }
-            self.buf.len = n;
+            self.buf.len = n; // Copy chars: nothing to drop
             self.buf.push_back(C::default());
             return;
         }
@@ -330,7 +340,7 @@ impl<C: StdChar> core::ops::Index<usize> for StdBasicString<C> {
 impl<C: StdChar> core::ops::IndexMut<usize> for StdBasicString<C> {
     fn index_mut(&mut self, i: usize) -> &mut C {
         assert!(i < self.size(), "basic_string index out of range");
-        unsafe { &mut *self.buf.at(i) }
+        &mut self.buf.as_mut_slice()[i]
     }
 }
 
@@ -349,8 +359,7 @@ impl<C: StdChar> core::ops::AddAssign<*mut C> for StdBasicString<C> {
 
 impl<C: StdChar> core::ops::AddAssign<&StdBasicString<C>> for StdBasicString<C> {
     fn add_assign(&mut self, t: &StdBasicString<C>) {
-        let c = t.chars();
-        unsafe { self.append_n(c.as_ptr(), c.len()) }
+        self.append_chars(t.chars())
     }
 }
 
@@ -427,13 +436,19 @@ impl<K: Ord, V> StdMap<K, V> {
     /// `find(k)`: the element's value, or null for `end()`.
     pub fn find(&self, k: &K) -> *mut V {
         match self.search(k) {
-            Ok(i) => unsafe { &mut (*self.items.at(i)).second as *mut V },
+            Ok(i) => self.value_ptr(i),
             Err(_) => core::ptr::null_mut(),
         }
     }
 
+    /// Element `i`'s value, as a pointer derived from the buffer (callers write through it).
+    fn value_ptr(&self, i: usize) -> *mut V {
+        let pair = self.items.at(i);
+        pair.wrapping_byte_add(core::mem::offset_of!(StdPair<K, V>, second)).cast()
+    }
+
     /// `insert({k, v})`: keeps an existing value (C++ returns `{it, false}`); true if inserted.
-    pub unsafe fn insert(&mut self, k: K, v: V) -> bool {
+    pub fn insert(&mut self, k: K, v: V) -> bool {
         match self.search(&k) {
             Ok(_) => false,
             Err(i) => {
@@ -449,7 +464,7 @@ impl<K: Ord, V> StdMap<K, V> {
         }
     }
 
-    unsafe fn insert_at(&mut self, i: usize, p: StdPair<K, V>) {
+    fn insert_at(&mut self, i: usize, p: StdPair<K, V>) {
         self.items.push_back(p);
         // rotate the new last element down into place
         self.items.as_mut_slice()[i..].rotate_right(1);
@@ -458,9 +473,9 @@ impl<K: Ord, V> StdMap<K, V> {
     /// `m[k] = v` where V's default constructor has no effect beyond zeroing (drwtsn32's
     /// `Threads[id] = ThreadData(h)`): C++ default-constructs then assigns; this stores `v`.
     /// C++17's `insert_or_assign`, which is what that statement means.
-    pub unsafe fn insert_or_assign(&mut self, k: K, v: V) {
+    pub fn insert_or_assign(&mut self, k: K, v: V) {
         match self.search(&k) {
-            Ok(i) => (*self.items.at(i)).second = v,
+            Ok(i) => self.items.as_mut_slice()[i].second = v,
             Err(i) => self.insert_at(
                 i,
                 StdPair {
@@ -501,7 +516,7 @@ impl<K: Ord, V> StdMap<K, V> {
 
 impl<K: Ord, V: Default> StdMap<K, V> {
     /// `m[k]`: the value, default-constructed and inserted first if absent.
-    pub unsafe fn index(&mut self, k: K) -> *mut V {
+    pub fn index(&mut self, k: K) -> *mut V {
         let i = match self.search(&k) {
             Ok(i) => i,
             Err(i) => {
@@ -515,7 +530,7 @@ impl<K: Ord, V: Default> StdMap<K, V> {
                 i
             }
         };
-        &mut (*self.items.at(i)).second as *mut V
+        self.value_ptr(i)
     }
 }
 
@@ -591,7 +606,7 @@ mod tests {
     fn vector_sort_by_less_orders_like_std_sort() {
         let mut v = StdVector::new();
         for x in [5u32, 1, 4, 1, 3] {
-            unsafe { v.push_back(x) };
+            v.push_back(x);
         }
         v.sort_by_less(|a, b| a < b);
         assert_eq!(v.as_slice(), &[1, 1, 3, 4, 5]);

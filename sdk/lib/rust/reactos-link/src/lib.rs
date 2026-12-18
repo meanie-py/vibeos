@@ -2665,9 +2665,11 @@ impl Linker {
             // shell32's menuband and recyclebin, wdf01000's usbdex.
             "cardlib_rust" => self.engine_crate("cardlib-rust", &[], true),
             "menuband_rust" => self.engine_crate("menuband-rust", &[], true),
-            // browseui's shellbars object library in Rust, for rshell (browseui's own object
-            // map still instantiates the C++ classes, so browseui keeps compiling those).
+            // browseui's shellbars and shellfind object libraries in Rust. rshell links
+            // shellbars; browseui (all Rust since its flip) links both, and its object map
+            // reaches their classes through their RSHELL_*/`_CreatorClass` exports.
             "shellbars_rust" => self.engine_crate("shellbars-rust", &[], true),
+            "shellfind_rust" => self.engine_crate("shellfind-rust", &[], true),
             "recyclebin_rust" => self.engine_crate("recyclebin-rust", &[], true),
             "usbdex_rust" => self.engine_crate("usbdex-rust", &[], true),
             "ntoskrnl_vista_rust" => self.engine_crate("ntoskrnl_vista-rust", &[], true),

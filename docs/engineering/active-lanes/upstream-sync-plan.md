@@ -45,6 +45,47 @@ is a lead.
 > devaction.rs (NULL_TERMINATE | ALLOCATE_NULL_STRING). Worth reporting upstream; on a sync,
 > keep our fix if their C still has it.
 
+## RESUME HERE (2026-12-18; branch `upstream-sync-msxml3`, worktree `vibeos-d3dx9`)
+
+- **Landed:**
+  - 426: the WOW64 CLI diagnostic.
+  - 427 (master `a01cce83c67`): rpcrt4 at wine-11.19, the size_fits bounds guards, and
+    wine_pin's moved-name fix.
+- **Next merge request (this batch):**
+  - rpcrt4:
+    - Wrapping-length end-to-end test (`43819710601`).
+    - Fragment-reassembly sum overflow fix (`5a510b71546`). This came from the untrusted-length
+      audit control-plane asked for; the guard list went to control-plane.
+  - rustconv `port resolve` (`db28abb65df`): root exports and oldnames aliases.
+  - msi, upstream Wine 10.0 -> 11.23 for every file except custom.c and dialog.c:
+    - Security fixes (`02b1b710b63`).
+    - Small fixes (`3a4c04fb7b4`).
+    - patch/registry (`7a5e0db821b`).
+    - table/msi (`ba2ff2056bb`).
+    - action (`f6187667b09`).
+    - assembly/files, with process-wide fusion caches held in atomics (`717679d2825`).
+    - package (`e3ceafa5100`).
+    - Lint follow-up (`39cda94e411`).
+  - Not taken, deliberately:
+    - 8cd69810 (caches sysdir in globals; no behaviour change).
+    - 7242e15e (fixes only 8cd69810's bug).
+  - Diff lists for each commit:
+    `/tmp/claude-1000/s/609209636234/scratchpad/msi-commits/` (scratch; regenerate from the GitLab
+    commits API with `path=dlls/msi/<file>` since 2025-01-20 if it is gone).
+- **Owed, msi:**
+  - custom.c: 10 commits, incl. a1e2ee08.
+  - dialog.c, in this order:
+    - 21b98df4 and ab22fef3.
+    - Combobox 3bc60211, 46e5cabc, d2432859.
+    - Then 1b7689ef, ported in its fixed form.
+    - Then 2d9a31a5 and a9659622.
+  - Then flip the msi row to 11.23 in the drift table.
+- **Owed, port resolve:**
+  - The assert! forwarder breaks `const` asserts in suminfo.rs (E0015).
+  - The consensus copy of RegisterTypeLib names `com_sys::ITypeLib` (E0433).
+  - Until these are fixed, hand-add prelude constants (`// hand:` lines).
+- **Still owed** (unchanged): see the list below.
+
 ## RESUME HERE (2026-12-14, PARKED until Fri 12-19 evening; branch `upstream-sync-msxml3`, worktree `vibeos-d3dx9`)
 
 - **Landed:**

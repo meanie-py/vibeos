@@ -99,6 +99,10 @@ unsafe extern "C" fn UPDATE_execute(view: *mut tagMSIVIEW, record: *mut MSIRECOR
         }
 
         cols_count = i;
+        // more SET columns than record fields: `r - i` underflowed (Wine 7b48b54c)
+        if cols_count > r {
+            return ERROR_FUNCTION_FAILED as UINT;
+        }
         where_count = r.wrapping_sub(i);
 
         if where_count > 0 {
