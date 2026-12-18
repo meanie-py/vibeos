@@ -134,6 +134,9 @@ unsafe extern "C" fn change_media(mut package: *mut MSIPACKAGE, mut mi: *mut MSI
     let mut r: UINT = IDRETRY as UINT;
 
     source_dir = msi_dup_property((*package).db, RUSTCONV_WSTR_1645A6D77C8B.as_ptr()) as LPWSTR;
+    if source_dir.is_null() {
+        return ERROR_INSTALL_SOURCE_ABSENT as UINT;
+    }
     record = MSI_CreateRecord(2 as UINT) as *mut MSIRECORD;
 
     while r == IDRETRY as UINT && source_matches_volume(mi, source_dir as LPCWSTR) == 0 {
@@ -564,7 +567,10 @@ unsafe extern "C" fn cabinet_copy_file(fdint: FDINOTIFICATIONTYPE, pfdin: PFDINO
 
                 tmppathW = wcsdup(path);
                 if tmppathW.is_null() {
-                    return ERROR_OUTOFMEMORY as INT_PTR;
+                    // a handle-returning callback: -1 is the error, and `path` is ours to free
+                    // (Wine 1f02a18e)
+                    free(path as *mut core::ffi::c_void);
+                    return -1;
                 }
                 p = wcsrchr(tmppathW, '\\' as WCHAR) as *mut WCHAR;
                 if !p.is_null() {
@@ -574,7 +580,8 @@ unsafe extern "C" fn cabinet_copy_file(fdint: FDINOTIFICATIONTYPE, pfdin: PFDINO
                 tmpfileW = malloc((len as usize).wrapping_mul(core::mem::size_of::<WCHAR>())) as *mut WCHAR;
                 if tmpfileW.is_null() {
                     free(tmppathW as *mut core::ffi::c_void);
-                    return ERROR_OUTOFMEMORY as INT_PTR;
+                    free(path as *mut core::ffi::c_void);
+                    return -1;
                 }
                 if msi_get_temp_file_name(
                     (*data).package,

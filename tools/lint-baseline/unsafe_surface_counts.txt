@@ -26,7 +26,7 @@ at-rust 17
 atapi-legacy-rust 47
 atapi-rust 345
 atl-rust 241
-atlclasses-rust 407
+atlclasses-rust 404
 attrib-rust 7
 audio-convert-difftest 15
 audiosrv-rust 25
@@ -47,6 +47,7 @@ bmfd-rust 39
 bootok-rust 1
 bootvid-rust 52
 browser-rust 21
+browseui-rust 2925
 bthprops-rust 7
 buslogic-rust 38
 bwfm-rust 44
@@ -227,6 +228,7 @@ fsutil-rust 34
 ftfd-rust 51
 ftp-rust 192
 fusion-rust 99
+gcc-compat-rust 10
 gdi32-rust 584
 gdi32_vista-rust 14
 gdiplus-rust 1078
@@ -287,6 +289,7 @@ kdbg-rust 167
 kdcom-rust 9
 kdcom-serial-rust 22
 kdgdb-rust 80
+kdstub-rust 1
 kdvm-rust 21
 ke-inlines 92
 ke-macros 50
@@ -321,6 +324,7 @@ luid 13
 magnify-rust 16
 main-rust 32
 mapi32-rust 168
+mbedtls-reactos-rust 3
 mciavi32-rust 52
 mcicda-rust 40
 mciqtz32-rust 63
@@ -555,8 +559,10 @@ sfc-rust 6
 sfc_os-rust 7
 shcore-rust 110
 shdocvw-rust 63
+shdocvw_sublib-rust 859
 shell32-rust 6061
 shellbars-rust 556
+shellfind-rust 401
 shimgvw-rust 137
 shimlib-rust 12
 shlwapi-rust 764
@@ -590,7 +596,7 @@ stortest-rust 10
 streamci-rust 4
 strmbase-rust 283
 strsafe-difftest 10
-strsafe-rust 93
+strsafe-rust 92
 subst-rust 6
 svcctl-stub 6
 svchost-rust 47

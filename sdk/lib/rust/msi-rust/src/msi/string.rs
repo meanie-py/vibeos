@@ -125,15 +125,18 @@ unsafe extern "C" fn st_find_free_entry(st: *mut string_table) -> ::core::ffi::c
         0 as ::core::ffi::c_int,
         (sz.wrapping_sub((*st).maxcount) as usize).wrapping_mul(::core::mem::size_of::<msistring>()),
     );
+    // realloc freed the old block: `strings` must take `p` before anything can fail, or it
+    // dangles (Wine 98b5e601). Wine then still free()s `p` when the second realloc fails,
+    // which leaves `strings` dangling all the same. Keep `p` instead: it is a valid, larger
+    // block and maxcount is unchanged, so the table stays consistent.
+    (*st).strings = p;
     s = realloc(
         (*st).sorted as *mut ::core::ffi::c_void,
         (sz as usize).wrapping_mul(::core::mem::size_of::<UINT>()),
     ) as *mut UINT;
     if s.is_null() {
-        free(p as *mut ::core::ffi::c_void);
         return -(1 as ::core::ffi::c_int);
     }
-    (*st).strings = p;
     (*st).sorted = s;
     (*st).freeslot = (*st).maxcount;
     (*st).maxcount = sz;
@@ -504,10 +507,27 @@ pub unsafe extern "C" fn msi_string2id(st: *const string_table, str: *const WCHA
     return ERROR_INVALID_PARAMETER as UINT;
 }
 
+/// One past the highest persistent string id (at least 1).
+///
+/// Trailing slots with no persistent reference are not saved. Counting them pushed a table
+/// past 0xffff entries into LONG_STR_BYTES string refs that the saved data did not need
+/// (Wine fd1a09b8).
+unsafe fn max_persistent(st: *const string_table) -> UINT {
+    let mut i = (*st).maxcount.wrapping_sub(1);
+    while i > 0 && i < (*st).maxcount {
+        if (*(*st).strings.add(i as usize)).persistent_refcount != 0 {
+            return i + 1;
+        }
+        i -= 1;
+    }
+    1
+}
+
 unsafe extern "C" fn string_totalsize(
     st: *const string_table,
     datasize: *mut UINT,
     poolsize: *mut UINT,
+    count: *mut UINT,
 ) {
     let mut i: UINT = 0;
     let mut len: UINT = 0;
@@ -521,8 +541,9 @@ unsafe extern "C" fn string_totalsize(
     *poolsize = 4;
     *datasize = 0;
     holesize = 0;
+    *count = max_persistent(st);
     i = 1;
-    while i < (*st).maxcount {
+    while i < *count {
         if (*(*st).strings.add(i as usize)).persistent_refcount == 0 {
             *poolsize = (*poolsize).wrapping_add(4);
         } else if !(*(*st).strings.add(i as usize)).data.is_null() {
@@ -714,12 +735,18 @@ pub unsafe extern "C" fn msi_save_string_table(st: *const string_table, storage:
     let mut r: UINT = 0;
     let mut codepage: UINT = 0;
     let mut n: UINT = 0;
+    let mut count: UINT = 0;
     let mut ret: UINT = ERROR_FUNCTION_FAILED;
     let mut data: *mut CHAR = core::ptr::null_mut();
     let mut pool: *mut USHORT = core::ptr::null_mut();
 
     /* construct the new table in memory first */
-    string_totalsize(st, core::ptr::addr_of_mut!(datasize), core::ptr::addr_of_mut!(poolsize));
+    string_totalsize(
+        st,
+        core::ptr::addr_of_mut!(datasize),
+        core::ptr::addr_of_mut!(poolsize),
+        core::ptr::addr_of_mut!(count),
+    );
 
     pool = malloc(poolsize as usize) as *mut USHORT;
     if pool.is_null() {
@@ -743,7 +770,7 @@ pub unsafe extern "C" fn msi_save_string_table(st: *const string_table, storage:
         codepage = (*st).codepage;
         *pool.add(0 as usize) = (codepage & 0xffff) as USHORT;
         *pool.add(1 as usize) = (codepage >> 16) as USHORT;
-        if (*st).maxcount > 0xffff {
+        if count > 0xffff {
             *pool.add(1 as usize) |= 0x8000 as USHORT;
             *bytes_per_strref = LONG_STR_BYTES;
         } else {
@@ -752,7 +779,7 @@ pub unsafe extern "C" fn msi_save_string_table(st: *const string_table, storage:
 
         n = 1;
         i = 1;
-        while i < (*st).maxcount {
+        while i < count {
             'body: {
                 if (*(*st).strings.add(i as usize)).persistent_refcount == 0 {
                     *pool.add(((n * 2) as usize)) = 0 as USHORT;
