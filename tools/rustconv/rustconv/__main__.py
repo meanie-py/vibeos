@@ -73,7 +73,6 @@ from .config import (
     NTOSKRNL_DIR,
     REACTOS_ROOT,
     RUST_DIR,
-    RUSTCONV_RESPONSES_DIR,
     SHELL32_ISLAND_FILES,
     TARGETS,
     cost_usd,
@@ -81,6 +80,7 @@ from .config import (
     detect_target,
     make_user_dll_target,
 )
+from .config import responses_dir as config_responses_dir
 from .cpp_bridge import validate_reference, write_bridge
 from .cpp_com import (
     KEPT_DIAGNOSTICS_STRIPPED,
@@ -172,7 +172,6 @@ from .resolver import print_resolve_result, resolve
 from .resolver import resolve as file_resolve
 from .response_cache import (
     PREAMBLE_KEY,
-    RESPONSES_DIR,
     ExactBodyTranslationMemory,
     ResponseCache,
     bank_base,
@@ -180,6 +179,7 @@ from .response_cache import (
     require_no_namespace_rebuy,
 )
 from .response_cache import _hash as _response_body_hash
+from .response_cache import responses_dir as response_cache_dir
 from .scanner import _CPP_SUFFIXES, print_scan_result, scan_file
 from .seh_classifier import classify_directory, classify_file, print_classification, to_json
 from .sink import (
@@ -3764,7 +3764,7 @@ def cmd_translate(args):
         partial_replayed: set[str] = set()
         partial_rejects: dict[str, str] = {}
         if cpp_com_mode and not no_resume:
-            run_dirs = sorted(RESPONSES_DIR.glob(f"*-{c_file.name}"), reverse=True)
+            run_dirs = sorted(response_cache_dir().glob(f"*-{c_file.name}"), reverse=True)
             for dep in sorted_deps:
                 if (
                     dep.name in deterministic_workers
@@ -5548,7 +5548,7 @@ def cmd_body_audit(args):
 
 def cmd_bank_audit(args):
     """Report paid translation output that never made it into the tree."""
-    responses = Path(args.responses) if args.responses else RUSTCONV_RESPONSES_DIR
+    responses = Path(args.responses) if args.responses else config_responses_dir()
     rust_root = Path(args.tree) if args.tree else RUST_DIR
     if not responses.is_dir():
         raise ValueError(f"no response bank at {responses}")

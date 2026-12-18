@@ -28,7 +28,7 @@ pub(crate) fn frame_offset(size: u16, count: i8, current: i8) -> Option<usize> {
 /// # Safety
 /// A live initialized IRP with its actual packet size, exclusive dispatch
 /// ownership of the current frame, no concurrent stack movement.
-unsafe fn current(irp: ddk::PIRP) -> Option<ddk::PIO_STACK_LOCATION> {
+pub(crate) unsafe fn current(irp: ddk::PIRP) -> Option<ddk::PIO_STACK_LOCATION> {
     // SAFETY: the native allocation extends through Size bytes. Use the
     // allocation's provenance, even if the stored frame pointer is stale.
     unsafe {

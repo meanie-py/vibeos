@@ -180,6 +180,36 @@ The test fixture builds the generated code against `kernel-safety` and
 checks the number and timing of releases for 16 modeled outcomes.
 It does not establish which failures can occur on a running kernel.
 
+### Tagged pool temporaries
+
+Run `tools/codegen pool-codemod` on explicit Rust files. It reports
+function names and local slots by default. Inspect the lifetime through
+every call, then select reviewed functions using repeated `--only` flags.
+
+```sh
+tools/codegen pool-codemod sdk/lib/rust/hidusb-rust/src/urb.rs
+tools/codegen pool-codemod --write --only HidUsb_AbortPipe sdk/lib/rust/hidusb-rust/src/urb.rs
+```
+
+The crate must depend on `../kernel-safety` before writing. Eligible sites
+allocate with `ExAllocatePoolWithTag`, return on null and end with a
+matching unconditional `ExFreePoolWithTag`. Additional frees immediately
+before simple returns are supported. The rewrite keeps the original
+allocation, shadows the pointer with a [storage owner](kernel-safety-design.md#temporary-native-buffers)
+and consumes it at the old cleanup points. A parse error or unmatched
+requested function stops the run before writes.
+
+This is a syntax filter. Check that each tag is constant, that the free
+routine has the system ABI and that drop is legal on every path. Exclude
+ownership transfers, deferred consumers and aliases that can outlive
+cleanup. Test a second pass for zero changes.
+
+The first review covered 34 allocation sites and 43 frees across 11
+caller crates. The two architecture variants of the font query count as
+separate source sites. The unsafe baseline moves from 105 to 108 in
+`kernel-safety` (one constructor and two model sites) and from 5,648 to
+5,646 in Win32k (two redundant wrappers). The other callers stay level.
+
 ### Project-wide triage
 
 Use the project mode to look beyond the kernel census. Run it from a Git

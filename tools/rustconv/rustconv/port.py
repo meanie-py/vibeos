@@ -1978,7 +1978,7 @@ def stage_cppapp(stem: str, own: list[str] | None = None) -> None:
     compiles it (`--via`, the `port headers` mechanism), and `assemble` moves each
     translated `<Class>__<name>` into its class. `src/<stem>/cpp_classes.rs` holds the
     layout, vtables and constructors, generated from clang's class model (cpp_app)."""
-    from . import cpp_app, cpp_model
+    from . import cpp_app, cpp_exports, cpp_model
 
     state = load_state(stem)
     started = time.time()
@@ -2068,6 +2068,11 @@ def stage_cppapp(stem: str, own: list[str] | None = None) -> None:
             for f in sorted((crate_src / "guid").glob("*.rs"))
             for m in re.findall(r"#\[no_mangle\]\s*pub static mut (\w+)", f.read_text())
         ),
+        spec_exports=[
+            e
+            for spec in sorted(module_dir.glob("*.spec"))
+            for e in cpp_exports.parse_spec(spec.read_text(errors="replace"))
+        ],
     )
     (crate_src / "cpp_classes.rs").write_text(generated)
 
@@ -2965,6 +2970,21 @@ def stage_translate(
     picked = _without_cxx_lane(
         state, [t for t in _units(state) if not only or Path(t).name in only], only
     )
+    if skip_fn:
+        # Checked BEFORE paying: a name no TU defines (by the inventory skips_for_tu uses)
+        # was silently dropped, and the body was bought anyway -- framedyn's eleven
+        # `const CHString & CHString__op_assign__N(..)`, whose `&` return the inventory
+        # did not read.
+        defined: set[str] = set()
+        for t in _units(state):
+            defined |= c_functions((REPO / t).read_text(errors="replace"))
+        unknown = sorted(set(skip_fn) - defined)
+        if unknown:
+            raise PortError(
+                f"--skip-fn: no TU of {stem} defines {', '.join(unknown)} -- nothing would be "
+                "skipped and each would be bought. fix: the name as the unit spells it "
+                "(`grep -n 'NAME(' ~/vibeos-rust-staging/port/<m>/cppapp/*.hpp`)"
+            )
     vias: dict[str, str] = state.get("header_tus", {})
     # An escalation pass revisits TUs that already have output: their good bodies replay
     # for $0 and only rejected / audit-failing functions are bought again, with thinking.
@@ -3335,7 +3355,7 @@ def _unit_paths(state: dict) -> list[Path]:
 
 def stage_bank_import(stem: str, *, sources: list[Path] | None, dry_run: bool) -> None:
     """Merge this module's banks from sibling worktrees into this one's (see bank_import)."""
-    from .response_cache import RESPONSES_DIR
+    from .response_cache import responses_dir
 
     state = load_state(stem)
     banks = (
@@ -3349,7 +3369,7 @@ def stage_bank_import(stem: str, *, sources: list[Path] | None, dry_run: bool) -
     for bank in banks:
         if not bank.is_dir():
             raise PortError(f"bank-import: {bank} is not a response bank")
-        rep = bank_import.import_banks(units, bank, RESPONSES_DIR, REPO, dry_run=dry_run)
+        rep = bank_import.import_banks(units, bank, responses_dir(), REPO, dry_run=dry_run)
         root = bank.parent.parent.parent
         verb = "would copy" if dry_run else "copied"
         print(
@@ -11127,7 +11147,7 @@ def pin_legacy_hand(stem: str) -> dict[str, list[str]]:
 def _bought_since(state: dict, fname: str, name: str, since: float) -> str | None:
     """A purchase of `name` (or of `F` for a banked twin `F_v`) for the unit `fname`
     translates, made after `since`: the archived `<key>_<name>.rs` path, else None."""
-    from .response_cache import RESPONSES_DIR
+    from .response_cache import responses_dir
 
     if "tus" not in state:
         return None
@@ -11135,7 +11155,7 @@ def _bought_since(state: dict, fname: str, name: str, since: float) -> str | Non
     if unit is None:
         return None
     names = {name, name[:-2]} if name.endswith("_v") else {name}
-    for run in Path(RESPONSES_DIR).glob(f"*-{Path(unit).name}-run-*"):
+    for run in responses_dir().glob(f"*-{Path(unit).name}-run-*"):
         for n in names:
             # A whole-module bank (`*`) covers every function of the unit: ANY newer purchase.
             for body in run.glob("*.rs" if n == "*" else f"*_{n}.rs"):

@@ -6,7 +6,7 @@ from rustconv import response_cache as rc
 
 
 def test_a_second_file_with_the_same_dir_and_stem_gets_its_own_namespace(tmp_path, monkeypatch):
-    monkeypatch.setattr(rc, "RESPONSES_DIR", tmp_path / "bank")
+    monkeypatch.setenv("RUSTCONV_RESPONSES_DIR", str(tmp_path / "bank"))
     root = tmp_path / "repo"
     lib = root / "base/setup/lib/spapisup/fileqsup.c"
     use = root / "base/setup/usetup/spapisup/fileqsup.c"
@@ -22,7 +22,7 @@ def test_a_second_file_with_the_same_dir_and_stem_gets_its_own_namespace(tmp_pat
 
 
 def test_an_unclaimed_existing_bank_stays_addressable(tmp_path, monkeypatch):
-    monkeypatch.setattr(rc, "RESPONSES_DIR", tmp_path / "bank")
+    monkeypatch.setenv("RUSTCONV_RESPONSES_DIR", str(tmp_path / "bank"))
     (tmp_path / "bank" / "dir__x__s").mkdir(parents=True)
     c = tmp_path / "repo" / "m" / "dir" / "x.c"
     c.parent.mkdir(parents=True)

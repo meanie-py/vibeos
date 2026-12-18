@@ -353,6 +353,7 @@ dependencies = [
 name = "arbiter-rust"
 version = "0.1.0"
 dependencies = [
+ "kernel-safety",
  "ntkrnl-sys",
  "panic-common",
  "win32macros-rust",
@@ -4199,8 +4200,20 @@ dependencies = [
 name = "framedyn-cargo"
 version = "0.1.0"
 dependencies = [
- "panic-lean",
+ "panic-common",
  "reactos-link",
+]
+
+[[package]]
+name = "framedyn-rust"
+version = "0.1.0"
+dependencies = [
+ "atlclasses-rust",
+ "conutils-h",
+ "ntdll-sys",
+ "panic-common",
+ "strsafe-rust",
+ "win32macros-rust",
 ]
 
 [[package]]
@@ -4249,6 +4262,7 @@ name = "fstub-rust"
 version = "0.1.0"
 dependencies = [
  "dbgprint-rust",
+ "kernel-safety",
  "ntkrnl-sys",
 ]
 
@@ -4692,6 +4706,7 @@ name = "hidusb-rust"
 version = "0.1.0"
 dependencies = [
  "hid-sys",
+ "kernel-safety",
  "ntkrnl-sys",
  "panic-common",
  "usb-sys",
@@ -6753,6 +6768,7 @@ dependencies = [
 name = "mountmgr-rust"
 version = "0.1.0"
 dependencies = [
+ "kernel-safety",
  "ntkrnl-sys",
  "panic-common",
 ]
@@ -6899,8 +6915,19 @@ dependencies = [
 name = "mscms-cargo"
 version = "0.1.0"
 dependencies = [
- "panic-lean",
+ "panic-common",
  "reactos-link",
+]
+
+[[package]]
+name = "mscms-rust"
+version = "0.1.0"
+dependencies = [
+ "conutils-h",
+ "ntdll-sys",
+ "panic-common",
+ "strsafe-rust",
+ "win32macros-rust",
 ]
 
 [[package]]
@@ -8775,6 +8802,7 @@ dependencies = [
 name = "partmgr-rust"
 version = "0.1.0"
 dependencies = [
+ "kernel-safety",
  "ntkrnl-sys",
  "panic-common",
 ]
@@ -8939,6 +8967,7 @@ name = "pnpmgr-rust"
 version = "0.1.0"
 dependencies = [
  "dbgprint-rust",
+ "kernel-safety",
  "ntkrnl-sys",
  "win32macros-rust",
 ]
@@ -10217,8 +10246,20 @@ dependencies = [
 name = "schannel-cargo"
 version = "0.1.0"
 dependencies = [
- "panic-lean",
+ "panic-common",
  "reactos-link",
+]
+
+[[package]]
+name = "schannel-rust"
+version = "0.1.0"
+dependencies = [
+ "conutils-h",
+ "ntdll-sys",
+ "panic-common",
+ "strsafe-rust",
+ "win32macros-rust",
+ "winelist-rust",
 ]
 
 [[package]]
@@ -12460,6 +12501,7 @@ name = "usbhub-rust"
 version = "0.1.0"
 dependencies = [
  "drvtrace-shim",
+ "kernel-safety",
  "ntkrnl-sys",
  "panic-common",
  "varargs-rust",
@@ -13231,6 +13273,7 @@ dependencies = [
 name = "win32k-rust"
 version = "0.1.0"
 dependencies = [
+ "kernel-safety",
  "ntkrnl-sys",
  "ntprintf",
  "ntprintf_w",

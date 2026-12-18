@@ -2,6 +2,18 @@
 
 The closed half of the "Known bugs & flakes (live registry)" in [`vibeos-roadmap.md`](vibeos-roadmap.md). Entries were moved here **verbatim** on 2026-12-10 (docs audit) when their headline said FIXED / RESOLVED / DONE / CLOSED / RETRACTED, in their original registry order (roughly newest first). Entries the audit found fixed-but-unmarked carry a trailing "Closed by <commit> (verified 2026-12-10)" line. Nothing here is a work item; if one regresses, re-open it by moving it back to the live registry. Line numbers and "entry below/above" references inside the text refer to the old combined file.
 
+- **Stage budgets and pytest timeouts counted time queued in the host-jobs broker (FIXED
+  2026-12-17, lint-rs; confirm under the next loaded gate).** Both re-measure the host once at
+  expiry and extend by its oversubscription, but they read only the load average, and the
+  broker caps what runs, so the host read about 1.0 while 50-120 tickets waited. Three builds
+  that were making progress died at their stage budget on 2026-12-13 (an upstream-sync gate at
+  3600 s; lint-rs's amd64 `--lockdep` build twice at ninja 390/430; a cold i386 build), and
+  seven codegen pytest cases hit 300 s together in one gate
+  (`/tmp/vibeos-cli/20261215-130531-9UL42O-gate-i386+amd64+arm64`). Now the factor is the larger
+  of load per CPU and the broker's demand: CPU weight of running and waiting tickets per slot,
+  from `host-jobs --status` (`broker_demand` in tools/vibeos-build/src/artifact_executor.rs, and
+  its mirror in tools/pytest_plugins/host_budget.py). Live reading at the fix: 4.5-6.1 with
+  the load average near 1. Still once, still capped at 4x, so a real hang still fails.
 - **kmtest MmMdl: BUGCHECK 0xBE ATTEMPTED_WRITE_TO_READONLY_MEMORY (FIXED 2026-12-17 on
   `mm-protofault-oom`; found 2026-12-16 in batch 407's gate).** Not page-table corruption: P1
   (`fffff67f…`) is a system-space section view. While `MmMdl` held all physical memory, a

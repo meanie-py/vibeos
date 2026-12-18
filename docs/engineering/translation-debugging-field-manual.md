@@ -1020,6 +1020,14 @@ float pointers, float struct fields. Fixes:
 - **`extern "fastcall"` is i386-only** — cfg-split every fastcall block and every
   `#[no_mangle] extern "fastcall"` export (`@Name@N` is load-bearing for the cohab link); one
   private `_impl` + two thin cfg'd wrappers avoids duplicating bodies.
+- **Never DEFINE an export as `#[export_name = "\u{1}..."]`** (LLVM's no-mangle prefix, used
+  to pick an exact i386 decoration). Symptom: i386-only `ld.lld: undefined symbol:
+  __Foo@8` from the `.def`, while every other export resolves. Cause: the symbol is in the
+  IR at opt-level 0, but from opt-level 1 rustc internalizes it and drops it. framedyn's 7
+  stdcall C++ exports all vanished this way. Fix: keep Rust's own decorated name and alias
+  the spelling you need: `core::arch::global_asm!(".globl \"__Foo@8\"", ".set \"__Foo@8\",
+  ___shim@12");`. `link_name = "\u{1}..."` on an IMPORT is fine, since nothing internalizes
+  an undefined reference.
 - **A `global_asm!` `.set _X, _X@0` alias must live in the crate that defines the target** —
   GAS evaluates it at assembly time, so across rlibs it emits an undefined reference.
 - **LLVM COFF-i386 rejects `push offset <label>`** ("unsupported relocation type"); `mov reg,
@@ -3719,6 +3727,47 @@ contents in place, and finish foreign cleanup while the box is live.
 Restore any pointers lent to the caller before releasing their targets.
 The box frees its own allocation. Nested captures and lookup contexts
 still need their matching release operations.
+
+For a partial header or variable-length output, use
+[`PoolBuffer::adopt`](kernel-safety-design.md#temporary-native-buffers).
+Keep the original base and tag. A Rust forwarding function can have the
+wrong ABI for the free callback even when its signature looks identical.
+In Win32k's font and path modules the wrappers simply forwarded both
+arguments, so importing `ntkrnl_sys::ddk::ExFreePoolWithTag` directly
+preserves the system calling convention. Check the wrapper body first.
+Use `tools/codegen pool-codemod` to find local candidates. Review every
+callee that can queue, publish or retain the pointer.
+
+### ExInterlockedCompareExchange64 reports a changed EDI on i386
+
+Disassemble the test object through the indirect fastcall. In the old
+`ExInterlocked` probe Clang loaded the comparand address into EDI between
+`SaveState` and the call. The test compared its own register allocation
+across the two snapshots. Keep argument setup and both snapshots in the
+same assembly routine. The exported four-argument function takes ECX,
+EDX and two callee-popped stack arguments. Check ESI, EDI, EBX, EBP and
+ESP while preserving the 64-bit result in EDX and EAX. The Clang MS ABI
+build defines `__clang__` without `__GNUC__`. Verify that the compiled
+object actually calls the probe.
+
+### IRP completion stops at a driver callback
+
+Publish the caller's frame before the callback. After
+`STATUS_MORE_PROCESSING_REQUIRED` even logging an IRP field can touch a
+packet that the callback has released. If a retaining driver resumes at
+`StackCount + 1`, there is no frame to read. The terminal cursor at
+`StackCount + 2` is beyond one-past. Preserve its address with wrapping
+arithmetic and never use that address to access a frame.
+
+### Removing a process notification hangs after removing a different callback
+
+Check every non-null `ExReferenceCallBackBlock` result, including
+lookups skipped on a routine mismatch or a lost compare-exchange.
+Each needs one `ExDereferenceCallBackBlock` with the original slot.
+The successful remover must release that lookup before it waits for
+rundown and frees the detached block. The `PsNotify` regression registers
+two distinct routines and removes the second first. A test with only
+one occupied slot misses the leak.
 
 ### A spin lock protects a pointer to pageable storage
 
@@ -9434,6 +9483,17 @@ release finds a tail not its own and waits forever. On one CPU both only raise I
 (plain spinlock call on `ApcQueueLock` or `ProcessLock`). No `[CENSUS]`, `[RQRUNNING]` or watchdog
 line names this: disassemble at the stuck RIP and read which loop it is (`vibeos-cli sym`).
 
+### The last release still needs a field from the retired record
+
+When a reference count reaches zero under a mutex, deletion may start as
+soon as the mutex drops. In `se-rust/src/srm.rs`, even the LUID argument
+could point inside the logon session. Transfer the device map reference
+and copy the LUID while locked, then run the final cleanup with those
+values. Check the independent deletion path too. A singly linked list
+must update the incoming link, including the head case, before freeing the
+record. The host test `native::logon::release_before_deletion` frees each
+removed node immediately and searches again under Miri.
+
 ### An object linked into a shared list before it is initialized
 **Symptom.** amd64 `-smp 2`, up to 1 boot in 5: BUGCHECK 0x1E reading NULL+0x90 in win32k
 `ProcessTimers` on the raw input thread after the desktop is up. **Cause.** `CreateTimer` linked a
@@ -9619,6 +9679,17 @@ loop re-checks `NextThread` and its DPC queue. Keep the 0x2F request (it preempt
 once its IRQL drops). Don't filter the wake to CPUs in `KiTbLazyIdleSet`: the idle loop joins that
 set after its `NextThread` check, so a filtered wake races. A wake interrupt must be deliverable at
 the IRQL the sleeper sleeps at.
+
+### i386 stops with SET_OF_INVALID_CONTEXT during processor thaw
+
+If `KdSystemDebugControl` intermittently stops an SMP sweep with bugcheck
+`0x30`, symbolize the MP kernel. A user ESP as the first parameter and
+a kernel stack address as the second, with `KiRestoreProcessorState` above
+`KeContextToTrapFrame`, point to the interrupted mode. A freeze IPI can
+interrupt user code. Passing a constant KernelMode clears the privilege
+bits of CS before `KiEspToTrapFrame` chooses which stack to restore.
+Read the original trap's CS and V86 flag before restoring any registers.
+Keep the invalid-stack check intact. A single-CPU run misses this path.
 
 ### The machine keeps running after a BUGCHECK: the other CPUs were never frozen
 **Symptom** (MP, amd64 and arm64): serial carries thread exits, network self-tests and DLL loads

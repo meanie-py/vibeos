@@ -311,9 +311,10 @@ pub unsafe extern "C" fn DIB_24BPP_BitBltSrcCopy(BltInfo: PBLTINFO) -> u8 {
                             (((*BltInfo).DestRect.right - (*BltInfo).DestRect.left + 1) * 4) as SIZE_T,
                             0x20424944
                         ) as PDWORD;
-                        if store == core::ptr::null_mut() {
+                        // SAFETY: local tagged storage, released after the last native use.
+                        let Some(store) = kernel_safety::PoolBuffer::adopt(store, 0x20424944, ExFreePoolWithTag) else {
                             return 0u8;
-                        }
+                        };
 
                         sx = (*BltInfo).SourcePoint.x;
                         sy = (*BltInfo).SourcePoint.y;
@@ -326,7 +327,7 @@ pub unsafe extern "C" fn DIB_24BPP_BitBltSrcCopy(BltInfo: PBLTINFO) -> u8 {
 
                             i = (*BltInfo).DestRect.left;
                             while i < (*BltInfo).DestRect.right {
-                                *store.offset(Index as isize) = DIB_24BPP_GetPixel((*BltInfo).SourceSurface, sx, sy);
+                                *store.as_ptr().offset(Index as isize) = DIB_24BPP_GetPixel((*BltInfo).SourceSurface, sx, sy);
                                 Index += 1;
                                 sx -= 1;
                                 i += 1;
@@ -336,14 +337,14 @@ pub unsafe extern "C" fn DIB_24BPP_BitBltSrcCopy(BltInfo: PBLTINFO) -> u8 {
 
                             i = (*BltInfo).DestRect.left;
                             while i < (*BltInfo).DestRect.right {
-                                DIB_24BPP_PutPixel((*BltInfo).DestSurface, i, j, XLATEOBJ_iXlate((*BltInfo).XlateSourceToDest, *store.offset(Index as isize)));
+                                DIB_24BPP_PutPixel((*BltInfo).DestSurface, i, j, XLATEOBJ_iXlate((*BltInfo).XlateSourceToDest, *store.as_ptr().offset(Index as isize)));
                                 Index += 1;
                                 i += 1;
                             }
                             sy += 1;
                             j += 1;
                         }
-                        ExFreePoolWithTag(store as *mut core::ffi::c_void, 0x20424944);
+                        drop(store);
                         TopToBottomDone = 1u8;
                     }
 
@@ -354,9 +355,10 @@ pub unsafe extern "C" fn DIB_24BPP_BitBltSrcCopy(BltInfo: PBLTINFO) -> u8 {
                             (((*BltInfo).DestRect.bottom - (*BltInfo).DestRect.top + 1) * 4) as SIZE_T,
                             0x20424944
                         ) as PDWORD;
-                        if store == core::ptr::null_mut() {
+                        // SAFETY: local tagged storage, released after the last native use.
+                        let Some(store) = kernel_safety::PoolBuffer::adopt(store, 0x20424944, ExFreePoolWithTag) else {
                             return 0u8;
-                        }
+                        };
 
                         if TopToBottomDone != 0 {
                             sx = (*BltInfo).DestRect.left;
@@ -376,9 +378,9 @@ pub unsafe extern "C" fn DIB_24BPP_BitBltSrcCopy(BltInfo: PBLTINFO) -> u8 {
                             j = (*BltInfo).DestRect.top;
                             while j < (*BltInfo).DestRect.bottom {
                                 if TopToBottomDone != 0 {
-                                    *store.offset(Index as isize) = DIB_24BPP_GetPixel((*BltInfo).DestSurface, sx, sy);
+                                    *store.as_ptr().offset(Index as isize) = DIB_24BPP_GetPixel((*BltInfo).DestSurface, sx, sy);
                                 } else {
-                                    *store.offset(Index as isize) = DIB_24BPP_GetPixel((*BltInfo).SourceSurface, sx, sy);
+                                    *store.as_ptr().offset(Index as isize) = DIB_24BPP_GetPixel((*BltInfo).SourceSurface, sx, sy);
                                 }
                                 Index += 1;
                                 sy -= 1;
@@ -389,14 +391,14 @@ pub unsafe extern "C" fn DIB_24BPP_BitBltSrcCopy(BltInfo: PBLTINFO) -> u8 {
 
                             j = (*BltInfo).DestRect.top;
                             while j < (*BltInfo).DestRect.bottom {
-                                DIB_24BPP_PutPixel((*BltInfo).DestSurface, i, j, XLATEOBJ_iXlate((*BltInfo).XlateSourceToDest, *store.offset(Index as isize)));
+                                DIB_24BPP_PutPixel((*BltInfo).DestSurface, i, j, XLATEOBJ_iXlate((*BltInfo).XlateSourceToDest, *store.as_ptr().offset(Index as isize)));
                                 Index += 1;
                                 j += 1;
                             }
                             sx += 1;
                             i += 1;
                         }
-                        ExFreePoolWithTag(store as *mut core::ffi::c_void, 0x20424944);
+                        drop(store);
                     }
                 }
             }

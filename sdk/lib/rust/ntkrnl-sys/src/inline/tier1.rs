@@ -65,7 +65,7 @@ const SL_PENDING_RETURNED: u8 = 0x01;
 // CompletionRoutine, hunt for a reintroduced copy of these.
 
 #[inline]
-unsafe fn irp_current_stack_location_slot(irp: ddk::PIRP) -> *mut ddk::PIO_STACK_LOCATION {
+pub(crate) unsafe fn irp_current_stack_location_slot(irp: ddk::PIRP) -> *mut ddk::PIO_STACK_LOCATION {
     core::ptr::addr_of_mut!(
         (*irp)
             .Tail

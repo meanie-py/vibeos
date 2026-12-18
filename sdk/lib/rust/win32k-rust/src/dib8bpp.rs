@@ -223,9 +223,10 @@ pub unsafe extern "C" fn DIB_8BPP_BitBltSrcCopy(BltInfo: PBLTINFO) -> u8 {
 
                     if bLeftToRight != 0 {
                         let store = ExAllocatePoolWithTag(NonPagedPool as u32, ((*BltInfo).DestRect.right - (*BltInfo).DestRect.left + 1) as SIZE_T, TAG_DIB) as *mut u8;
-                        if store.is_null() {
+                        // SAFETY: local tagged storage, released after the last native use.
+                        let Some(store) = kernel_safety::PoolBuffer::adopt(store, TAG_DIB, ExFreePoolWithTag) else {
                             return 0u8;
-                        }
+                        };
                         let mut Index: u16;
 
                         SourceLine = ((*(*BltInfo).SourceSurface).pvScan0 as PBYTE)
@@ -247,7 +248,7 @@ pub unsafe extern "C" fn DIB_8BPP_BitBltSrcCopy(BltInfo: PBLTINFO) -> u8 {
 
                             i = (*BltInfo).DestRect.left;
                             while i < (*BltInfo).DestRect.right {
-                                *store.offset(Index as isize) = XLATEOBJ_iXlate((*BltInfo).XlateSourceToDest, *SourceBits as u32) as u8;
+                                *store.as_ptr().offset(Index as isize) = XLATEOBJ_iXlate((*BltInfo).XlateSourceToDest, *SourceBits as u32) as u8;
                                 SourceBits = SourceBits.offset(-1);
                                 Index += 1;
                                 i += 1;
@@ -257,7 +258,7 @@ pub unsafe extern "C" fn DIB_8BPP_BitBltSrcCopy(BltInfo: PBLTINFO) -> u8 {
 
                             i = (*BltInfo).DestRect.left;
                             while i < (*BltInfo).DestRect.right {
-                                *DestBits = *store.offset(Index as isize);
+                                *DestBits = *store.as_ptr().offset(Index as isize);
                                 DestBits = DestBits.offset(1);
                                 Index += 1;
                                 i += 1;
@@ -267,7 +268,7 @@ pub unsafe extern "C" fn DIB_8BPP_BitBltSrcCopy(BltInfo: PBLTINFO) -> u8 {
                             DestLine = DestLine.offset((*(*BltInfo).DestSurface).lDelta as isize);
                             j += 1;
                         }
-                        ExFreePoolWithTag(store as *mut core::ffi::c_void, TAG_DIB);
+                        drop(store);
                         OneDone = 1u8;
                     }
 
@@ -275,9 +276,10 @@ pub unsafe extern "C" fn DIB_8BPP_BitBltSrcCopy(BltInfo: PBLTINFO) -> u8 {
                         let mut Index: u32;
 
                         let store = ExAllocatePoolWithTag(NonPagedPool as u32, ((*BltInfo).DestRect.bottom - (*BltInfo).DestRect.top + 1) as SIZE_T, TAG_DIB) as *mut u8;
-                        if store.is_null() {
+                        // SAFETY: local tagged storage, released after the last native use.
+                        let Some(store) = kernel_safety::PoolBuffer::adopt(store, TAG_DIB, ExFreePoolWithTag) else {
                             return 0u8;
-                        }
+                        };
 
                         if OneDone != 0 {
                             SourceLine = ((*(*BltInfo).DestSurface).pvScan0 as PBYTE)
@@ -314,7 +316,7 @@ pub unsafe extern "C" fn DIB_8BPP_BitBltSrcCopy(BltInfo: PBLTINFO) -> u8 {
                             while j < (*BltInfo).DestRect.bottom {
                                 // Already dest-format on the OneDone pass; translating twice
                                 // double-maps the palette (upstream ae0e4ee305).
-                                *store.offset(Index as isize) = if OneDone != 0 {
+                                *store.as_ptr().offset(Index as isize) = if OneDone != 0 {
                                     *SourceBits
                                 } else {
                                     XLATEOBJ_iXlate((*BltInfo).XlateSourceToDest, *SourceBits as u32) as u8
@@ -328,7 +330,7 @@ pub unsafe extern "C" fn DIB_8BPP_BitBltSrcCopy(BltInfo: PBLTINFO) -> u8 {
 
                             j = (*BltInfo).DestRect.top;
                             while j < (*BltInfo).DestRect.bottom {
-                                *DestBits = *store.offset(Index as isize);
+                                *DestBits = *store.as_ptr().offset(Index as isize);
                                 DestBits = DestBits.offset((*(*BltInfo).DestSurface).lDelta as isize);
                                 Index += 1;
                                 j += 1;
@@ -337,7 +339,7 @@ pub unsafe extern "C" fn DIB_8BPP_BitBltSrcCopy(BltInfo: PBLTINFO) -> u8 {
                             DestLine = DestLine.offset(1);
                             i += 1;
                         }
-                        ExFreePoolWithTag(store as *mut core::ffi::c_void, TAG_DIB);
+                        drop(store);
                     }
                 }
             }

@@ -108,7 +108,10 @@ pub(crate) mod cpu;
 
 pub(crate) mod inline {
     pub(crate) mod tier1 {
-        pub use super::super::ddk::{IoGetCurrentIrpStackLocation, IoMarkIrpPending, IoSetCancelRoutine};
+        pub use super::super::ddk::{
+            irp_current_stack_location_slot, IoGetCurrentIrpStackLocation, IoMarkIrpPending,
+            IoSetCancelRoutine, IoSkipCurrentIrpStackLocation,
+        };
     }
     pub(crate) mod ke {
         pub use super::super::ddk::KeInitializeSpinLock;
@@ -219,14 +222,18 @@ pub(crate) mod probe {
 }
 
 pub(crate) mod driver;
+#[cfg(any(test, kani))]
+pub(crate) mod logon;
 pub(crate) use driver::constants;
 pub(crate) mod driver_ddk {
-    pub use super::ddk::IoCompleteRequest;
+    pub use super::ddk::{IoCallDriver, IoCompleteRequest};
 }
 #[path = "../../../ntkrnl-sys/src/intrusive.rs"]
 pub(crate) mod intrusive;
 #[path = "../../../ntkrnl-sys/src/irp.rs"]
 pub(crate) mod irp;
+#[path = "../../../ntkrnl-sys/src/forward.rs"]
+pub(crate) mod forward;
 #[path = "../../../iomgr-rust/src/iotimer/queue.rs"]
 pub(crate) mod timer_queue;
 

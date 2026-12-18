@@ -1,3 +1,5 @@
+use ntkrnl_sys::locks::GuardedMutex;
+use ntkrnl_sys::token::{with_token, BelowDispatch, Passive, RunToken, Waitable};
 use ntkrnl_sys::ddk::*;
 use ntkrnl_sys::base::{STATUS_SUCCESS, STATUS_INSUFFICIENT_RESOURCES, STATUS_NO_MEMORY, NT_SUCCESS, TRUE, FALSE, PAGE_SIZE, PAGE_READWRITE};
 use ntkrnl_sys::constants::*;
@@ -93,9 +95,12 @@ static mut SepAdtMaxListLength: ULONG = 0x3000;
 const POLICY_AUDIT_EVENT_TYPE_COUNT: usize = 9;
 static mut SeAuditingState: [UCHAR; POLICY_AUDIT_EVENT_TYPE_COUNT] = [0u8; POLICY_AUDIT_EVENT_TYPE_COUNT];
 
-static mut SepRmDbLock: KGUARDED_MUTEX = unsafe { core::mem::zeroed() };
-static mut SepLogonSessions: PSEP_LOGON_SESSION_REFERENCES = core::ptr::null_mut();
-static mut SepLogonNotifications: PSEP_LOGON_SESSION_TERMINATED_NOTIFICATION = core::ptr::null_mut();
+mod logons;
+use logons::LogonDb;
+
+// The session and notification chains use one resident guarded mutex.
+// Database entries require a thread at or below APC_LEVEL.
+static LOGONS: GuardedMutex<LogonDb> = GuardedMutex::new(LogonDb::new());
 
 #[no_mangle]
 pub unsafe extern "system" fn SepRegQueryHelper(
@@ -177,19 +182,14 @@ pub unsafe extern "system" fn SepRegQueryHelper(
 
 #[no_mangle]
 pub unsafe extern "system" fn SeRmInitPhase0() -> BOOLEAN {
-    KeInitializeGuardedMutex(&raw mut SepRmDbLock);
-
-    let mut Status = SepRmCreateLogonSession(&raw mut SeSystemAuthenticationId);
-    if Status < 0 {
-        return 0u8;
-    }
-
-    Status = SepRmCreateLogonSession(&raw mut SeAnonymousAuthenticationId);
-    if Status < 0 {
-        return 0u8;
-    }
-
-    1u8
+    // Phase zero initializes the resident mutex at its final address.
+    LOGONS.initialize();
+    with_token::<BelowDispatch, _>(|mut run| {
+        if SepRmCreateLogonSession(&mut run, &raw mut SeSystemAuthenticationId) < 0 {
+            return 0;
+        }
+        u8::from(SepRmCreateLogonSession(&mut run, &raw mut SeAnonymousAuthenticationId) >= 0)
+    })
 }
 
 #[no_mangle]
@@ -304,47 +304,34 @@ pub unsafe extern "system" fn SepRmInsertLogonSessionIntoToken(Token: PTOKEN) ->
     let Token = opaque_ptr(Token);
     ntkrnl_sys::ASSERT!(!Token.is_null());
 
-    KeAcquireGuardedMutex(&raw mut SepRmDbLock);
+    with_token::<BelowDispatch, _>(|mut run| {
+        LOGONS.with(&mut run, |db| {
+            let LogonSession = db.find(&raw mut (*Token).AuthenticationId);
+            if LogonSession.is_null() {
+                return STATUS_NO_SUCH_LOGON_SESSION;
+            }
 
-    let mut LogonSession = SepLogonSessions;
-    while !LogonSession.is_null() {
-        if RtlEqualLuid(
-            core::ptr::addr_of_mut!((*LogonSession).LogonId),
-            core::ptr::addr_of_mut!((*Token).AuthenticationId),
-        ) != 0
-        {
-            break;
-        }
-        LogonSession = (*LogonSession).Next;
-    }
+            (*Token).LogonSession = ExAllocatePoolWithTag(
+                PagedPool,
+                core::mem::size_of::<SEP_LOGON_SESSION_REFERENCES>() as SIZE_T,
+                TAG_LOGON_SESSION,
+            ) as PSEP_LOGON_SESSION_REFERENCES;
+            if (*Token).LogonSession.is_null() {
+                return STATUS_INSUFFICIENT_RESOURCES;
+            }
 
-    if LogonSession.is_null() {
-        KeReleaseGuardedMutex(&raw mut SepRmDbLock);
-        return STATUS_NO_SUCH_LOGON_SESSION;
-    }
-
-    (*Token).LogonSession = ExAllocatePoolWithTag(
-        PagedPool,
-        core::mem::size_of::<SEP_LOGON_SESSION_REFERENCES>() as SIZE_T,
-        TAG_LOGON_SESSION,
-    ) as PSEP_LOGON_SESSION_REFERENCES;
-    if (*Token).LogonSession.is_null() {
-        KeReleaseGuardedMutex(&raw mut SepRmDbLock);
-        return STATUS_INSUFFICIENT_RESOURCES;
-    }
-
-    (*(*Token).LogonSession).Next = (*LogonSession).Next;
-    (*(*Token).LogonSession).LogonId = (*LogonSession).LogonId;
-    (*(*Token).LogonSession).ReferenceCount = (*LogonSession).ReferenceCount;
-    (*(*Token).LogonSession).Flags = (*LogonSession).Flags;
-    (*(*Token).LogonSession).pDeviceMap = (*LogonSession).pDeviceMap;
-    InsertHeadList(
-        core::ptr::addr_of_mut!((*LogonSession).TokenList) as PLIST_ENTRY,
-        core::ptr::addr_of_mut!((*(*Token).LogonSession).TokenList) as PLIST_ENTRY,
-    );
-
-    KeReleaseGuardedMutex(&raw mut SepRmDbLock);
-    STATUS_SUCCESS
+            (*(*Token).LogonSession).Next = (*LogonSession).Next;
+            (*(*Token).LogonSession).LogonId = (*LogonSession).LogonId;
+            (*(*Token).LogonSession).ReferenceCount = (*LogonSession).ReferenceCount;
+            (*(*Token).LogonSession).Flags = (*LogonSession).Flags;
+            (*(*Token).LogonSession).pDeviceMap = (*LogonSession).pDeviceMap;
+            InsertHeadList(
+                core::ptr::addr_of_mut!((*LogonSession).TokenList) as PLIST_ENTRY,
+                core::ptr::addr_of_mut!((*(*Token).LogonSession).TokenList) as PLIST_ENTRY,
+            );
+            STATUS_SUCCESS
+        })
+    })
 }
 
 #[no_mangle]
@@ -352,33 +339,21 @@ pub unsafe extern "system" fn SepRmRemoveLogonSessionFromToken(Token: PTOKEN) ->
     let Token = opaque_ptr(Token);
     ntkrnl_sys::ASSERT!(!Token.is_null());
 
-    KeAcquireGuardedMutex(&raw mut SepRmDbLock);
+    with_token::<BelowDispatch, _>(|mut run| {
+        LOGONS.with(&mut run, |db| {
+            let LogonSession = db.find(&raw mut (*Token).AuthenticationId);
+            if LogonSession.is_null() {
+                return STATUS_NO_SUCH_LOGON_SESSION;
+            }
 
-    let mut LogonSession = SepLogonSessions;
-    while !LogonSession.is_null() {
-        if RtlEqualLuid(
-            core::ptr::addr_of_mut!((*LogonSession).LogonId),
-            core::ptr::addr_of_mut!((*Token).AuthenticationId),
-        ) != 0
-        {
-            break;
-        }
-        LogonSession = (*LogonSession).Next;
-    }
-
-    if LogonSession.is_null() {
-        KeReleaseGuardedMutex(&raw mut SepRmDbLock);
-        return STATUS_NO_SUCH_LOGON_SESSION;
-    }
-
-    RemoveEntryList(core::ptr::addr_of_mut!((*(*Token).LogonSession).TokenList) as PLIST_ENTRY);
-    ExFreePoolWithTag((*Token).LogonSession as PVOID, TAG_LOGON_SESSION);
-
-    KeReleaseGuardedMutex(&raw mut SepRmDbLock);
-    STATUS_SUCCESS
+            RemoveEntryList(core::ptr::addr_of_mut!((*(*Token).LogonSession).TokenList) as PLIST_ENTRY);
+            ExFreePoolWithTag((*Token).LogonSession as PVOID, TAG_LOGON_SESSION);
+            STATUS_SUCCESS
+        })
+    })
 }
 
-unsafe fn SepRmCreateLogonSession(LogonLuid: PLUID) -> NTSTATUS {
+unsafe fn SepRmCreateLogonSession<L: Waitable>(run: &mut RunToken<'_, L>, LogonLuid: PLUID) -> NTSTATUS {
     let NewSession = ExAllocatePoolWithTag(
         PagedPool,
         core::mem::size_of::<SEP_LOGON_SESSION_REFERENCES>() as SIZE_T,
@@ -394,96 +369,54 @@ unsafe fn SepRmCreateLogonSession(LogonLuid: PLUID) -> NTSTATUS {
     (*NewSession).pDeviceMap = core::ptr::null_mut();
     InitializeListHead(core::ptr::addr_of_mut!((*NewSession).TokenList) as PLIST_ENTRY);
 
-    KeAcquireGuardedMutex(&raw mut SepRmDbLock);
-
-    let mut CurrentSession = SepLogonSessions;
-    while !CurrentSession.is_null() {
-        if RtlEqualLuid(core::ptr::addr_of_mut!((*CurrentSession).LogonId), LogonLuid) != 0 {
-            KeReleaseGuardedMutex(&raw mut SepRmDbLock);
-            ExFreePoolWithTag(NewSession as PVOID, TAG_LOGON_SESSION);
-            return STATUS_LOGON_SESSION_EXISTS;
-        }
-        CurrentSession = (*CurrentSession).Next;
+    let inserted = LOGONS.with(run, |db| db.insert(NewSession));
+    if !inserted {
+        ExFreePoolWithTag(NewSession as PVOID, TAG_LOGON_SESSION);
+        return STATUS_LOGON_SESSION_EXISTS;
     }
-
-    (*NewSession).Next = SepLogonSessions;
-    SepLogonSessions = NewSession;
-
-    KeReleaseGuardedMutex(&raw mut SepRmDbLock);
-
     STATUS_SUCCESS
 }
 
-unsafe fn SepRmDeleteLogonSession(LogonLuid: PLUID) -> NTSTATUS {
-    KeAcquireGuardedMutex(&raw mut SepRmDbLock);
-
-    let mut SessionToDelete = SepLogonSessions;
-    while !SessionToDelete.is_null() {
-        if RtlEqualLuid(core::ptr::addr_of_mut!((*SessionToDelete).LogonId), LogonLuid) != 0 {
-            if RtlEqualLuid(
-                core::ptr::addr_of_mut!((*SessionToDelete).LogonId),
-                &raw mut SeSystemAuthenticationId,
-            ) != 0
-                || RtlEqualLuid(
-                    core::ptr::addr_of_mut!((*SessionToDelete).LogonId),
-                    &raw mut SeAnonymousAuthenticationId,
-                ) != 0
+unsafe fn SepRmDeleteLogonSession(run: &mut RunToken<'_, Passive>, LogonLuid: PLUID) -> NTSTATUS {
+    LOGONS.with(run, |db| {
+        let removed = db.remove(LogonLuid, |map| {
+            if RtlEqualLuid(LogonLuid, &raw const SeSystemAuthenticationId) != 0
+                || RtlEqualLuid(LogonLuid, &raw const SeAnonymousAuthenticationId) != 0
             {
-                KeReleaseGuardedMutex(&raw mut SepRmDbLock);
-                return STATUS_BAD_LOGON_SESSION_STATE;
-            } else {
-                break;
+                return Err(STATUS_BAD_LOGON_SESSION_STATE);
+            }
+            if !map.is_null() {
+                let status = SepCleanupLUIDDeviceMapDirectory(LogonLuid);
+                if status < 0 {
+                    return Err(status);
+                }
+                ObfDereferenceDeviceMap(map);
+            }
+            Ok(())
+        });
+        match removed {
+            Err(status) => status,
+            Ok(session) => {
+                ExFreePoolWithTag(session.cast(), TAG_LOGON_SESSION);
+                STATUS_SUCCESS
             }
         }
-        SessionToDelete = (*SessionToDelete).Next;
-    }
-
-    if SessionToDelete.is_null() {
-        KeReleaseGuardedMutex(&raw mut SepRmDbLock);
-        return STATUS_NO_SUCH_LOGON_SESSION;
-    }
-
-    if (*SessionToDelete).ReferenceCount != 0 {
-        KeReleaseGuardedMutex(&raw mut SepRmDbLock);
-        return STATUS_BAD_LOGON_SESSION_STATE;
-    }
-
-    if !(*SessionToDelete).pDeviceMap.is_null() {
-        let Status = SepCleanupLUIDDeviceMapDirectory(LogonLuid);
-        if Status < 0 {
-            KeReleaseGuardedMutex(&raw mut SepRmDbLock);
-            return Status;
-        }
-
-        ObfDereferenceDeviceMap((*SessionToDelete).pDeviceMap);
-    }
-
-    let Status = STATUS_SUCCESS;
-    ExFreePoolWithTag(SessionToDelete as PVOID, TAG_LOGON_SESSION);
-
-    KeReleaseGuardedMutex(&raw mut SepRmDbLock);
-    Status
+    })
 }
 
 #[no_mangle]
 pub unsafe extern "C" fn SepRmReferenceLogonSession(LogonLuid: PLUID) -> NTSTATUS {
     let LogonLuid = opaque_ptr(LogonLuid);
-    KeAcquireGuardedMutex(&raw mut SepRmDbLock);
-
-    let mut CurrentSession = SepLogonSessions;
-    while !CurrentSession.is_null() {
-        if RtlEqualLuid(core::ptr::addr_of_mut!((*CurrentSession).LogonId), LogonLuid) != 0 {
-            (*CurrentSession).ReferenceCount += 1;
-
-            KeReleaseGuardedMutex(&raw mut SepRmDbLock);
-            return STATUS_SUCCESS;
-        }
-        CurrentSession = (*CurrentSession).Next;
-    }
-
-    KeReleaseGuardedMutex(&raw mut SepRmDbLock);
-
-    STATUS_NO_SUCH_LOGON_SESSION
+    with_token::<BelowDispatch, _>(|mut run| {
+        LOGONS.with(&mut run, |db| {
+            let session = db.find(LogonLuid);
+            if session.is_null() {
+                return STATUS_NO_SUCH_LOGON_SESSION;
+            }
+            (*session).ReferenceCount += 1;
+            STATUS_SUCCESS
+        })
+    })
 }
 
 unsafe fn SepCleanupLUIDDeviceMapDirectory(LogonLuid: PLUID) -> NTSTATUS {
@@ -651,33 +584,20 @@ unsafe fn SepCleanupLUIDDeviceMapDirectory(LogonLuid: PLUID) -> NTSTATUS {
 #[no_mangle]
 pub unsafe extern "C" fn SepRmDereferenceLogonSession(LogonLuid: PLUID) -> NTSTATUS {
     let LogonLuid = opaque_ptr(LogonLuid);
-    KeAcquireGuardedMutex(&raw mut SepRmDbLock);
+    with_token::<BelowDispatch, _>(|mut run| dereference_session(&mut run, LogonLuid))
+}
 
-    let mut CurrentSession = SepLogonSessions;
-    while !CurrentSession.is_null() {
-        if RtlEqualLuid(core::ptr::addr_of_mut!((*CurrentSession).LogonId), LogonLuid) != 0 {
-            (*CurrentSession).ReferenceCount -= 1;
-            let RefCount = (*CurrentSession).ReferenceCount;
-
-            KeReleaseGuardedMutex(&raw mut SepRmDbLock);
-
-            if RefCount == 0 {
-                let DeviceMap = (*CurrentSession).pDeviceMap;
-                if !DeviceMap.is_null() {
-                    (*CurrentSession).pDeviceMap = core::ptr::null_mut();
-                    SepCleanupLUIDDeviceMapDirectory(LogonLuid);
-                    ObfDereferenceDeviceMap(DeviceMap);
-                }
-            }
-
-            return STATUS_SUCCESS;
+unsafe fn dereference_session(run: &mut RunToken<'_, BelowDispatch>, luid: PLUID) -> NTSTATUS {
+    let cleanup = LOGONS.with(run, |db| db.release(luid));
+    match cleanup {
+        Err(status) => return status,
+        Ok(Some((mut id, map))) => {
+            SepCleanupLUIDDeviceMapDirectory(&mut id);
+            ObfDereferenceDeviceMap(map);
         }
-        CurrentSession = (*CurrentSession).Next;
+        Ok(None) => {}
     }
-
-    KeReleaseGuardedMutex(&raw mut SepRmDbLock);
-
-    STATUS_NO_SUCH_LOGON_SESSION
+    STATUS_SUCCESS
 }
 
 unsafe fn SepRmCommandServerThreadInit() -> BOOLEAN {
@@ -790,6 +710,14 @@ unsafe extern "system" fn SepRmCommandServerThread(_StartContext: PVOID) {
         return;
     }
 
+    // PsCreateSystemThread starts this callback at PASSIVE_LEVEL.
+    // Each LPC wait returns on this thread. Lend a fresh context only
+    // for the duration of one command after the wait.
+    with_token::<Passive, _>(|run| command_loop(run));
+}
+
+unsafe fn command_loop(run: RunToken<'_, Passive>) {
+    let mut commands = run.into_waits();
     let mut Message: SEP_RM_API_MESSAGE = core::mem::zeroed();
     let mut ReplyMessage: PPORT_MESSAGE = core::ptr::null_mut();
     let mut DummyPortHandle: HANDLE = core::ptr::null_mut();
@@ -838,8 +766,12 @@ unsafe extern "system" fn SepRmCommandServerThread(_StartContext: PVOID) {
         // password failed STATUS_NO_SUCH_LOGON_SESSION (found by modrun's logon suite).
         let ResultStatus = match Message.ApiNumber as _RM_API_NUMBER {
             _RM_API_NUMBER_RmAuditSetCommand => SepRmSetAuditEvent(&mut Message),
-            _RM_API_NUMBER_RmCreateLogonSession => SepRmCreateLogonSession(&mut Message.u.LogonLuid),
-            _RM_API_NUMBER_RmDeleteLogonSession => SepRmDeleteLogonSession(&mut Message.u.LogonLuid),
+            _RM_API_NUMBER_RmCreateLogonSession => commands.step(|mut run| {
+                SepRmCreateLogonSession(&mut run, &mut Message.u.LogonLuid)
+            }),
+            _RM_API_NUMBER_RmDeleteLogonSession => commands.step(|mut run| {
+                SepRmDeleteLogonSession(&mut run, &mut Message.u.LogonLuid)
+            }),
             _ => {
                 ReplyMessage = core::ptr::null_mut();
                 STATUS_INVALID_PARAMETER
@@ -866,33 +798,35 @@ pub unsafe extern "system" fn SeGetLogonIdDeviceMap(
         return STATUS_INVALID_PARAMETER;
     }
 
-    KeAcquireGuardedMutex(&raw mut SepRmDbLock);
+    with_token::<BelowDispatch, _>(|mut run| get_device_map(&mut run, LogonId, DeviceMap))
+}
 
-    let mut CurrentSession = SepLogonSessions;
-    while !CurrentSession.is_null() {
-        if RtlEqualLuid(core::ptr::addr_of_mut!((*CurrentSession).LogonId), LogonId) != 0 {
-            break;
+unsafe fn get_device_map(
+    run: &mut RunToken<'_, BelowDispatch>,
+    LogonId: PLUID,
+    DeviceMap: *mut PDEVICE_MAP,
+) -> NTSTATUS {
+    let pending = LOGONS.with(run, |db| {
+        let session = db.find(LogonId);
+        if session.is_null() {
+            return Err(STATUS_NO_SUCH_LOGON_SESSION);
         }
-        CurrentSession = (*CurrentSession).Next;
-    }
-
-    if CurrentSession.is_null() {
-        KeReleaseGuardedMutex(&raw mut SepRmDbLock);
-        return STATUS_NO_SUCH_LOGON_SESSION;
-    }
-
-    if !(*CurrentSession).pDeviceMap.is_null() {
-        *DeviceMap = (*CurrentSession).pDeviceMap;
-        KeReleaseGuardedMutex(&raw mut SepRmDbLock);
-        return STATUS_SUCCESS;
-    }
+        if !(*session).pDeviceMap.is_null() {
+            *DeviceMap = (*session).pDeviceMap;
+            return Ok(None);
+        }
+        // Pin the record across directory creation without holding the
+        // database mutex. The matching release below uses a copied ID.
+        (*session).ReferenceCount += 1;
+        Ok(Some((session, (*session).LogonId)))
+    });
+    let (session, mut id) = match pending {
+        Err(status) => return status,
+        Ok(None) => return STATUS_SUCCESS,
+        Ok(Some(pending)) => pending,
+    };
 
     let mut LocalMap: PDEVICE_MAP = core::ptr::null_mut();
-
-    (*CurrentSession).ReferenceCount += 1;
-
-    KeReleaseGuardedMutex(&raw mut SepRmDbLock);
-
     let mut Buffer: [u16; 63] = [0; 63];
     let mut DirectoryName: _UNICODE_STRING = core::mem::zeroed();
     RtlInitUnicodeString(&mut DirectoryName, Buffer.as_ptr());
@@ -935,49 +869,36 @@ pub unsafe extern "system" fn SeGetLogonIdDeviceMap(
         ZwClose(DirectoryHandle);
     }
 
-    KeAcquireGuardedMutex(&raw mut SepRmDbLock);
-
-    if Status >= 0 {
-        if !(*CurrentSession).pDeviceMap.is_null() {
-            ObfDereferenceDeviceMap(LocalMap);
+    LOGONS.with(run, |_| {
+        if Status >= 0 {
+            if !(*session).pDeviceMap.is_null() {
+                ObfDereferenceDeviceMap(LocalMap);
+            } else {
+                (*session).pDeviceMap = LocalMap;
+            }
+            *DeviceMap = (*session).pDeviceMap;
         } else {
-            (*CurrentSession).pDeviceMap = LocalMap;
+            *DeviceMap = core::ptr::null_mut();
         }
+    });
 
-        *DeviceMap = (*CurrentSession).pDeviceMap;
-    } else {
-        *DeviceMap = core::ptr::null_mut();
-    }
-
-    KeReleaseGuardedMutex(&raw mut SepRmDbLock);
-
-    SepRmDereferenceLogonSession(core::ptr::addr_of_mut!((*CurrentSession).LogonId));
-
+    dereference_session(run, &mut id);
     Status
 }
 
 #[no_mangle]
 pub unsafe extern "system" fn SeMarkLogonSessionForTerminationNotification(LogonId: PLUID) -> NTSTATUS {
     let LogonId = opaque_ptr(LogonId);
-    KeAcquireGuardedMutex(&raw mut SepRmDbLock);
-
-    let mut SessionToMark = SepLogonSessions;
-    while !SessionToMark.is_null() {
-        if RtlEqualLuid(core::ptr::addr_of_mut!((*SessionToMark).LogonId), LogonId) != 0 {
-            break;
-        }
-        SessionToMark = (*SessionToMark).Next;
-    }
-
-    if SessionToMark.is_null() {
-        KeReleaseGuardedMutex(&raw mut SepRmDbLock);
-        return STATUS_NOT_FOUND;
-    }
-
-    (*SessionToMark).Flags |= 0x1; // SEP_LOGON_SESSION_TERMINATION_NOTIFY
-
-    KeReleaseGuardedMutex(&raw mut SepRmDbLock);
-    STATUS_SUCCESS
+    with_token::<BelowDispatch, _>(|mut run| {
+        LOGONS.with(&mut run, |db| {
+            let session = db.find(LogonId);
+            if session.is_null() {
+                return STATUS_NOT_FOUND;
+            }
+            (*session).Flags |= 0x1; // SEP_LOGON_SESSION_TERMINATION_NOTIFY
+            STATUS_SUCCESS
+        })
+    })
 }
 
 #[no_mangle]
@@ -997,15 +918,13 @@ pub unsafe extern "system" fn SeRegisterLogonSessionTerminatedRoutine(
         return STATUS_INSUFFICIENT_RESOURCES;
     }
 
-    KeAcquireGuardedMutex(&raw mut SepRmDbLock);
-
-    (*Notification).CallbackRoutine = CallbackRoutine;
-
-    (*Notification).Next = SepLogonNotifications;
-    SepLogonNotifications = Notification;
-
-    KeReleaseGuardedMutex(&raw mut SepRmDbLock);
-
+    with_token::<BelowDispatch, _>(|mut run| {
+        LOGONS.with(&mut run, |db| {
+            (*Notification).CallbackRoutine = CallbackRoutine;
+            (*Notification).Next = db.notifications;
+            db.notifications = Notification;
+        })
+    });
     STATUS_SUCCESS
 }
 
@@ -1018,35 +937,21 @@ pub unsafe extern "system" fn SeUnregisterLogonSessionTerminatedRoutine(
         return STATUS_INVALID_PARAMETER;
     }
 
-    KeAcquireGuardedMutex(&raw mut SepRmDbLock);
-
-    let mut Current = SepLogonNotifications;
-    let mut Previous: PSEP_LOGON_SESSION_TERMINATED_NOTIFICATION = core::ptr::null_mut();
-    while !Current.is_null() {
-        if (*Current).CallbackRoutine == CallbackRoutine {
-            break;
-        }
-        Previous = Current;
-        Current = (*Current).Next;
-    }
-
-    let Status = if Current.is_null() {
-        STATUS_NOT_FOUND
-    } else {
-        if Previous.is_null() {
-            SepLogonNotifications = (*Current).Next;
-        } else {
-            (*Previous).Next = (*Current).Next;
-        }
-
-        ExFreePoolWithTag(Current as PVOID, TAG_LOGON_NOTIFICATION);
-
-        STATUS_SUCCESS
-    };
-
-    KeReleaseGuardedMutex(&raw mut SepRmDbLock);
-
-    Status
+    with_token::<BelowDispatch, _>(|mut run| {
+        LOGONS.with(&mut run, |db| {
+            let mut link = &raw mut db.notifications;
+            while !(*link).is_null() {
+                let current = *link;
+                if (*current).CallbackRoutine == CallbackRoutine {
+                    *link = (*current).Next;
+                    ExFreePoolWithTag(current.cast(), TAG_LOGON_NOTIFICATION);
+                    return STATUS_SUCCESS;
+                }
+                link = &raw mut (*current).Next;
+            }
+            STATUS_NOT_FOUND
+        })
+    })
 }
 
 

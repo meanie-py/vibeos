@@ -201,6 +201,7 @@ list(APPEND KMTEST_DRV_SOURCE
     rtl/RtlUtf8KM.c
     ntos_ex/ExTimer.c
     ntos_ex/ExUuid.c
+    ntos_fsrtl/FsRtlContexts.c
     ntos_fsrtl/FsRtlDissect.c
     ntos_fsrtl/FsRtlExpression.c
     ntos_fsrtl/FsRtlLegal.c

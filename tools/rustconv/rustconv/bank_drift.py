@@ -32,7 +32,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 
 from .config import REACTOS_ROOT
-from .response_cache import RESPONSES_DIR, SOURCE_CLAIM
+from .response_cache import SOURCE_CLAIM, responses_dir
 from .scanner import scan_file
 
 _C_SUFFIXES = (".c", ".cpp", ".cc", ".cxx")
@@ -135,11 +135,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--json", type=Path, help="write every finding here")
     args = ap.parse_args(argv)
     root = Path(REACTOS_ROOT)
-    roots = [RESPONSES_DIR]
+    bank = responses_dir()
+    roots = [bank]
     if args.fleet:
-        roots += sorted(
-            p for p in root.parent.glob("*/tools/rustconv/.responses") if p != RESPONSES_DIR
-        )
+        roots += sorted(p for p in root.parent.glob("*/tools/rustconv/.responses") if p != bank)
     banks = [d for r in roots if r.is_dir() for d in sorted(r.iterdir()) if d.is_dir()]
     checked, drifts, unresolved = audit(banks, root, set(args.c) or None)
     per_file: dict[str, list[Drift]] = defaultdict(list)

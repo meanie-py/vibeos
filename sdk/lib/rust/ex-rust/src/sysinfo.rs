@@ -883,7 +883,7 @@ unsafe fn ExpGetAcpiTable(
         let mut n: ULONG = 0;
         ExpForEachAcpiTable(|sig, _| {
             let at = n * core::mem::size_of::<ULONG>() as ULONG;
-            if at + core::mem::size_of::<ULONG>() as ULONG <= DataBufSize {
+            if at + (core::mem::size_of::<ULONG>() as ULONG) <= DataBufSize {
                 core::ptr::write_unaligned(out.add(at as usize) as *mut ULONG, sig);
             }
             n += 1;
@@ -1123,12 +1123,13 @@ pub unsafe extern "system" fn NtQuerySystemEnvironmentValue(
     }
 
     let AnsiValueBuffer = ExAllocatePoolWithTag(0, MAX_ENVVAL_SIZE as usize, u32::from_le_bytes(*b"rvnE")) as PCHAR;
-    if AnsiValueBuffer.is_null() {
+    // SAFETY: local tagged storage, released after the last native use.
+    let Some(AnsiValueBuffer) = kernel_safety::PoolBuffer::adopt(AnsiValueBuffer, u32::from_le_bytes(*b"rvnE"), ExFreePoolWithTag) else {
         RtlFreeAnsiString(&mut AName);
         return STATUS_INSUFFICIENT_RESOURCES;
-    }
+    };
 
-    let Result = HalGetEnvironmentVariable(AName.Buffer, MAX_ENVVAL_SIZE, AnsiValueBuffer);
+    let Result = HalGetEnvironmentVariable(AName.Buffer, MAX_ENVVAL_SIZE, AnsiValueBuffer.as_ptr());
     RtlFreeAnsiString(&mut AName);
 
     if Result == ESUCCESS {
@@ -1136,7 +1137,7 @@ pub unsafe extern "system" fn NtQuerySystemEnvironmentValue(
         // _SEH2_TRY. Convert into a pool copy and copy it out fault-tolerantly.
         Status = match ntkrnl_sys::probe::OutputBounce::new(ValueBuffer as PVOID, ValueBufferLength as usize, PreviousMode) {
             Ok(bounce) => {
-                RtlInitAnsiString(&mut AValue, AnsiValueBuffer);
+                RtlInitAnsiString(&mut AValue, AnsiValueBuffer.as_ptr());
                 RtlInitEmptyUnicodeString(&mut WValue, bounce.buffer() as PWSTR, ValueBufferLength as USHORT);
                 let mut status = RtlAnsiStringToUnicodeString(&mut WValue, &AValue, 0u8);
                 if let Err(s) = bounce.finish(status) {
@@ -1154,7 +1155,7 @@ pub unsafe extern "system" fn NtQuerySystemEnvironmentValue(
         Status = STATUS_UNSUCCESSFUL;
     }
 
-    ExFreePoolWithTag(AnsiValueBuffer as PVOID, u32::from_le_bytes(*b"rvnE"));
+    drop(AnsiValueBuffer);
     Status
 }
 

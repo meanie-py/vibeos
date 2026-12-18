@@ -1,3 +1,4 @@
+use ntkrnl_sys::token::{with_token, AtMostDispatch};
 use crate::types::*;
 use crate::glue::*;
 use ntkrnl_sys::globals::*;
@@ -205,7 +206,6 @@ pub unsafe extern "system" fn USBSTOR_ResetDeviceWorkItemRoutine(
     let mut FDODeviceExtension: PFDO_DEVICE_EXTENSION;
     let mut ix: UINT32;
     let mut Status: NTSTATUS;
-    let mut OldIrql: KIRQL = 0;
 
     FDODeviceExtension = (*FdoDevice).DeviceExtension as PFDO_DEVICE_EXTENSION;
 
@@ -238,15 +238,11 @@ pub unsafe extern "system" fn USBSTOR_ResetDeviceWorkItemRoutine(
         ix = ix.wrapping_add(1);
     }
 
-    KeAcquireSpinLock(
-        core::ptr::addr_of_mut!((*FDODeviceExtension).CommonLock) as PKSPIN_LOCK,
-        core::ptr::addr_of_mut!(OldIrql),
-    );
-    (*FDODeviceExtension).Flags &= !USBSTOR_FDO_FLAGS_DEVICE_RESETTING as core::ffi::c_ulong;
-    KeReleaseSpinLock(
-        core::ptr::addr_of_mut!((*FDODeviceExtension).CommonLock) as PKSPIN_LOCK,
-        OldIrql,
-    );
+    with_token::<AtMostDispatch, _>(|mut run| {
+        run.with_spin_lock((&raw mut (*FDODeviceExtension).CommonLock).cast(), || {
+            (*FDODeviceExtension).Flags &= !USBSTOR_FDO_FLAGS_DEVICE_RESETTING as core::ffi::c_ulong;
+        })
+    });
 
     USBSTOR_QueueNextRequest(FdoDevice);
 }
@@ -268,17 +264,12 @@ pub unsafe extern "system" fn USBSTOR_QueueResetPipe(FDODeviceExtension: PFDO_DE
 
 #[no_mangle]
 pub unsafe extern "system" fn USBSTOR_QueueResetDevice(FDODeviceExtension: PFDO_DEVICE_EXTENSION) {
-    let mut OldIrql: KIRQL = 0;
 
-    KeAcquireSpinLock(
-        core::ptr::addr_of_mut!((*FDODeviceExtension).CommonLock) as PKSPIN_LOCK,
-        core::ptr::addr_of_mut!(OldIrql),
-    );
-    (*FDODeviceExtension).Flags |= USBSTOR_FDO_FLAGS_DEVICE_RESETTING as u32;
-    KeReleaseSpinLock(
-        core::ptr::addr_of_mut!((*FDODeviceExtension).CommonLock) as PKSPIN_LOCK,
-        OldIrql,
-    );
+    with_token::<AtMostDispatch, _>(|mut run| {
+        run.with_spin_lock((&raw mut (*FDODeviceExtension).CommonLock).cast(), || {
+            (*FDODeviceExtension).Flags |= USBSTOR_FDO_FLAGS_DEVICE_RESETTING as u32;
+        })
+    });
 
     IoQueueWorkItem(
         (*FDODeviceExtension).ResetDeviceWorkItem,

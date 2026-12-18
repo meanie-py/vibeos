@@ -271,11 +271,9 @@ def test_a_legacy_whole_module_bank_with_a_newer_purchase_is_refused(tmp_path, m
     means replaying it would overwrite that purchase."""
     import os
 
-    from rustconv import response_cache
-
     monkeypatch.setattr(port, "REPO", tmp_path)
     monkeypatch.setattr(port, "STATE_ROOT", tmp_path / "state")
-    monkeypatch.setattr(response_cache, "RESPONSES_DIR", tmp_path / "responses")
+    monkeypatch.setenv("RUSTCONV_RESPONSES_DIR", str(tmp_path / "responses"))
     state = {"stem": "m", "crate": "m-rust", "stages": [], "tus": ["m/f.c"], "module_dir": "m"}
     hand = tmp_path / "state" / "m" / "hand"
     hand.mkdir(parents=True)
@@ -334,7 +332,7 @@ def test_a_legacy_hand_bank_with_a_newer_purchase_is_refused(tmp_path, monkeypat
     monkeypatch.setattr(port, "REPO", tmp_path)
     monkeypatch.setattr(port, "STATE_ROOT", tmp_path / "state")
     responses = tmp_path / "tools" / "rustconv" / ".responses"
-    monkeypatch.setattr("rustconv.response_cache.RESPONSES_DIR", responses)
+    monkeypatch.setenv("RUSTCONV_RESPONSES_DIR", str(responses))
     state = {"stem": "m", "crate": "m-rust", "stages": [], "tus": ["m/f.c"]}
     (tmp_path / "state" / "m" / "hand").mkdir(parents=True)
     (tmp_path / "state" / "m" / "state.json").write_text(json.dumps(state))
