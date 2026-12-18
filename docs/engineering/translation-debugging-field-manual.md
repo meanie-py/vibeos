@@ -3742,6 +3742,15 @@ ESP while preserving the 64-bit result in EDX and EAX. The Clang MS ABI
 build defines `__clang__` without `__GNUC__`. Verify that the compiled
 object actually calls the probe.
 
+### Paint dispatch resumes after a window callback
+
+A window procedure can destroy its own HWND while USER is released.
+`VerifyWnd` reads the window state. Passing an old pointer to it does
+not establish lifetime. Hold a thread reference through the call,
+resolve the saved handle under USER, validate the new lookup and
+compare identity. Restore the TEB callback record even on a failed
+callout. See [the USER and GDI pilot](kernel-adjacent-safety-design.md).
+
 ### IRP completion stops at a driver callback
 
 Publish the caller's frame before the callback. After

@@ -273,3 +273,6 @@ unsafe fn free_saved(value: *mut u8) {
     // SAFETY: the pool ledger supplies the original layout for this base.
     unsafe { self::std::alloc::dealloc(value, layout) };
 }
+
+#[path = "../../../win32k-rust/src/scoped.rs"]
+pub(crate) mod gui;
