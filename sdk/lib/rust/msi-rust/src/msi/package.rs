@@ -1195,6 +1195,8 @@ unsafe extern "C" fn get_fusion_filename(package: *mut MSIPACKAGE) -> LPWSTR {
                 (len as usize).wrapping_mul(core::mem::size_of::<WCHAR>()),
             ) as *mut WCHAR;
             if filename.is_null() {
+                RegCloseKey(hkey); // Wine 542fcc55
+                RegCloseKey(netsetup);
                 return core::ptr::null_mut();
             }
 
@@ -1384,7 +1386,13 @@ unsafe extern "C" fn set_installer_properties(package: *mut MSIPACKAGE) {
     lstrcatW(core::ptr::addr_of_mut!(pth) as LPWSTR, RUSTCONV_WSTR_B7FC02907B1F.as_ptr());
     msi_set_property((*package).db, RUSTCONV_WSTR_1115485D2694.as_ptr(), core::ptr::addr_of_mut!(pth) as *mut WCHAR, -1);
 
-    SHGetFolderPathW(core::ptr::null_mut(), (CSIDL_DESKTOP as i32), core::ptr::null_mut(), 0, core::ptr::addr_of_mut!(pth) as LPWSTR);
+    // a per-machine install (ALLUSERS=1) puts shortcuts on the common desktop (Wine 13d2b5d8)
+    let desktop = if msi_get_property_int((*package).db, RUSTCONV_WSTR_1C43BDCFB361.as_ptr(), 0) == 1 {
+        CSIDL_COMMON_DESKTOPDIRECTORY as i32
+    } else {
+        CSIDL_DESKTOP as i32
+    };
+    SHGetFolderPathW(core::ptr::null_mut(), desktop, core::ptr::null_mut(), 0, core::ptr::addr_of_mut!(pth) as LPWSTR);
     lstrcatW(core::ptr::addr_of_mut!(pth) as LPWSTR, RUSTCONV_WSTR_B7FC02907B1F.as_ptr());
     msi_set_property((*package).db, RUSTCONV_WSTR_4C94DEC0CE8B.as_ptr(), core::ptr::addr_of_mut!(pth) as *mut WCHAR, -1);
 
@@ -2040,10 +2048,6 @@ unsafe extern "C" fn get_product_code(db: *mut MSIDATABASE) -> *mut WCHAR {
     return get_property(db, RUSTCONV_WSTR_7C445E840EBC.as_ptr() as *const WCHAR as *const u16) as *mut WCHAR;
 }
 
-unsafe extern "C" fn get_product_version(db: *mut MSIDATABASE) -> *mut WCHAR {
-    return get_property(db, RUSTCONV_WSTR_6D1579B9C364.as_ptr());
-}
-
 unsafe extern "C" fn get_registered_local_package(
     product: *const WCHAR,
     localfile: *mut WCHAR,
@@ -2218,7 +2222,9 @@ pub unsafe extern "C" fn MSI_OpenPackageW(szPackage: LPCWSTR, dwOptions: DWORD, 
             return ERROR_INVALID_HANDLE as UINT;
         }
     } else {
-        let mut product_version: *mut WCHAR = core::ptr::null_mut();
+        // The cached copy must be the same PACKAGE, not merely the same product version:
+        // a rebuilt package of one version was run from the stale cache (Wine 16a2532a).
+        let mut package_code: *mut WCHAR = core::ptr::null_mut();
 
         if UrlIsW(szPackage, URLIS_URL) != 0 {
             r = msi_download_file(szPackage, core::ptr::addr_of_mut!(cachefile) as *mut WCHAR as LPWSTR);
@@ -2269,28 +2275,26 @@ pub unsafe extern "C" fn MSI_OpenPackageW(szPackage: LPCWSTR, dwOptions: DWORD, 
                 return r;
             }
         } else {
-            product_version = get_product_version(db);
+            package_code = msi_get_package_code(db);
         }
         msiobj_release(core::ptr::addr_of_mut!((*db).hdr));
 
         r = MSI_OpenDatabaseW(core::ptr::addr_of_mut!(localfile) as *mut WCHAR as LPCWSTR, MSIDBOPEN_TRANSACT, core::ptr::addr_of_mut!(db));
         if r != ERROR_SUCCESS as UINT {
-            free(product_version as *mut core::ffi::c_void);
+            free(package_code as *mut core::ffi::c_void);
             return r;
         }
 
-        if !product_version.is_null() {
-            let mut cache_version: *mut WCHAR = get_product_version(db);
-            if (product_version.is_null() as i32) != (cache_version.is_null() as i32)
-                || (!product_version.is_null() && wcscmp(product_version, cache_version) != 0)
-            {
+        if !package_code.is_null() {
+            let cache_code: *mut WCHAR = msi_get_package_code(db);
+            if cache_code.is_null() || wcsicmp(package_code, cache_code) != 0 {
                 msiobj_release(core::ptr::addr_of_mut!((*db).hdr));
-                free(product_version as *mut core::ffi::c_void);
-                free(cache_version as *mut core::ffi::c_void);
+                free(package_code as *mut core::ffi::c_void);
+                free(cache_code as *mut core::ffi::c_void);
                 return ERROR_PRODUCT_VERSION as UINT;
             }
-            free(product_version as *mut core::ffi::c_void);
-            free(cache_version as *mut core::ffi::c_void);
+            free(package_code as *mut core::ffi::c_void);
+            free(cache_code as *mut core::ffi::c_void);
         }
     }
     package = MSI_CreatePackage(db);
