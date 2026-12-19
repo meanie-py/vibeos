@@ -51,6 +51,7 @@ pub mod unorm;
 mod unsafe_boundaries;
 pub mod unsafe_census;
 pub mod unsafe_lower;
+pub mod upstream;
 pub mod vendor_audit;
 pub mod vendored_cli;
 pub mod vendor_registry;

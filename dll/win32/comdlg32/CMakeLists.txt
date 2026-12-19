@@ -12,7 +12,6 @@ endif()
 # The C still compiled, in an OBJECT library whose compile the cargo link replays.
 # How cmake compiled the target's sources, now on the OBJECT libraries.
 add_library(comdlg32_shims OBJECT
-    autocomp.cpp
     # cdlg32.c  # replaced by Rust (sdk/lib/rust/comdlg32-rust/src/comdlg32/cdlg32.rs)
     # colordlg.c  # replaced by Rust (sdk/lib/rust/comdlg32-rust/src/comdlg32/colordlg.rs)
     # filedlg.c  # replaced by Rust (sdk/lib/rust/comdlg32-rust/src/comdlg32/filedlg.rs)
@@ -26,9 +25,13 @@ add_library(comdlg32_shims OBJECT
     )
 target_link_libraries(comdlg32_shims PRIVATE uuid wine wine_dll_register wine_dll_canunload oldnames libshell32 libshlwapi libcomctl32 libwinspool libuser32 libgdi32 libadvapi32 libmsvcrt libkernel32 libntdll)
 set_wine_module_fixme(comdlg32_shims) # CORE-5743: No ARRAY_SIZE and CONST_VTABLE
+# autocomp.cpp, the one C++ TU, is its own crate (comdlg32_autocomp-rust, `port cppapp`'s;
+# the shlwapi_autocomp design in docs/engineering/active-lanes/cpp-cluster-plan.md), linked
+# as a second body crate beside the landed C port in comdlg32-rust. The C++ stays on disk:
+# autocomp.cpp  # replaced by Rust (sdk/lib/rust/comdlg32_autocomp-rust/src/comdlg32_autocomp/autocomp_cpp_h.rs)
 add_cargo_module(comdlg32 comdlg32-cargo comdlg32.dll
     KIND win32dll
-    BODY_CRATE comdlg32-rust
+    BODY_CRATES comdlg32-rust comdlg32_autocomp-rust
     DESTINATION reactos/system32
     DELAY_IMPORTS
     EXTRA_DEPENDS comdlg32_shims psdk $<TARGET_NAME_IF_EXISTS:comdlg32_r> uuid_sources)

@@ -49,9 +49,9 @@ fn main() {
     };
 
     let link_order: &[&str] = match arch.as_str() {
-        "x86" => &["body", "engine:c:freetype", "engine:c:libcntpr", "engine:c:setjmp", "engine:pseh", "import:win32k", "engine:cntpr_rust", "engine:chkstk"],
-        "x86_64" => &["body", "engine:c:freetype", "engine:c:libcntpr", "engine:c:setjmp", "engine:pseh", "import:win32k", "engine:cntpr_rust"],
-        "aarch64" => &["body", "engine:c:freetype", "engine:c:libcntpr", "engine:c:setjmp", "engine:pseh", "import:win32k", "engine:cntpr_rust", "engine:chkstk"],
+        "x86" => &["body", "engine:c:freetype", "engine:c:libcntpr", "engine:crate:setjmp-rust:seh-unwind:TRUE", "engine:pseh", "import:win32k", "engine:cntpr_rust", "engine:chkstk"],
+        "x86_64" => &["body", "engine:c:freetype", "engine:c:libcntpr", "engine:crate:setjmp-rust:seh-unwind:TRUE", "engine:pseh", "import:win32k", "engine:cntpr_rust"],
+        "aarch64" => &["body", "engine:c:freetype", "engine:c:libcntpr", "engine:crate:setjmp-rust:seh-unwind:TRUE", "engine:pseh", "import:win32k", "engine:cntpr_rust", "engine:chkstk"],
         _ => unreachable!(),
     };
 

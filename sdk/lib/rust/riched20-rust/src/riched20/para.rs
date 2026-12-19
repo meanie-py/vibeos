@@ -1411,7 +1411,7 @@ pub unsafe extern "C" fn ME_DumpParaStyleToBuf(pFmt: *const PARAFORMAT2, buf: *m
             p,
             b"%-22s%u\n\0" as *const u8 as *const ::core::ffi::c_char,
             b"Numbering Tab:\0" as *const u8 as *const ::core::ffi::c_char,
-            (*pFmt).wNumberingStyle as ::core::ffi::c_int,
+            (*pFmt).wNumberingTab as ::core::ffi::c_int,
         ) as isize);
     } else {
         p = p.offset(sprintf(

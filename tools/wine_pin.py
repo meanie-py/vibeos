@@ -648,6 +648,13 @@ def late_changes(row: dict, floor: str) -> list[tuple[str, str]]:
 
 
 def cmd_baseline(args) -> int:
+    if args.c_was:
+        # Take --c-was as WINESYNC spells it too (WineStaging-4.0, Wine-10.0): an unmapped
+        # spelling crashed deep in the tag sort instead of saying what was wrong.
+        tag = c_was_tag(args.c_was)
+        if tag is None:
+            sys.exit(f"wine_pin baseline: --c-was {args.c_was!r} is not a Wine tag (wine-X.Y)")
+        args.c_was = tag
     pin_tag = _pin_tag(args.pin)
     tags = release_tags(args.since, pin_tag)
     rows = measure(args.module, args.rust, args.pin, tags, args.c_was, fetch_tag_file)

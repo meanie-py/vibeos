@@ -387,7 +387,15 @@ suite on all three arches before the flip, as the .c half was graded.
 Shell extensions (DONE): zipfldr, fontext, netshell, stobject, acppage, cabview, mydocs,
 sendmail, ntobjshex, mmcshext. Then devmgr, ksproxy + the DirectShow DLLs, telnet, portcls, hdaudbus,
 browseui (C++ part), framedyn, iernonce, shimgvw, tftpd, rshell. (explorer.exe is already
-Rust — don't requeue it.)
+Rust — don't requeue it.) iernonce and comdlg32's autocomp.cpp FLIPPED 2026-12-12 (winedlls11).
+
+- **framedyn is blocked on a missing mechanism, not on spend.** framedyn.spec exports 1,240
+  names; 435 are `CHString` members exported as `thiscall` under their GCC/Itanium symbol
+  (`?AllocBuffer@CHString@@IAEXH@Z` -> `_ZN8CHString11AllocBufferEi`), which the C++ build
+  defines. cppapp renders a class's methods as Rust methods, so the flip would export none of
+  them. Needed first: cppapp emitting an `#[export_name = "<itanium>"]` thiscall shim per
+  spec-exported member (the spec carries both names), checked against the spec by a lint.
+  Then derive -> cppapp -> translate (~$0.01 floor, chstring.cpp 1,426 lines + provider.cpp).
 
 ## Owed
 

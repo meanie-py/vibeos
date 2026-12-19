@@ -4,6 +4,22 @@ pub static RUSTCONV_WSTR_69A283E639E4: [u16; 3] = [0x0025u16, 0x0075, 0x0000];
 
 use core::ffi::c_void;
 
+/// Wine's strdupAtoW: a malloc'd CP_ACP conversion of `str`, NULL for NULL or no memory.
+macro_rules! strdup_a_to_w {
+    ($str:expr) => {{
+        let s: LPCSTR = $str;
+        let mut ret: *mut WCHAR = core::ptr::null_mut();
+        if !s.is_null() {
+            let len = MultiByteToWideChar(CP_ACP, 0, s as *const i8, -1, core::ptr::null_mut(), 0);
+            ret = malloc(len as usize * core::mem::size_of::<WCHAR>()) as *mut WCHAR;
+            if !ret.is_null() {
+                MultiByteToWideChar(CP_ACP, 0, s as *const i8, -1, ret, len);
+            }
+        }
+        ret
+    }};
+}
+
 #[no_mangle]
 pub unsafe extern "system" fn DsBindA(
     controller: LPCSTR,
@@ -57,6 +73,22 @@ pub unsafe extern "system" fn DsMakeSpnW(svc_class: LPCWSTR, svc_name: LPCWSTR, 
         new_spn_length = new_spn_length.wrapping_add(
             (1 as DWORD).wrapping_add(lstrlenW(svc_name) as DWORD),
         );
+    }
+    // Wine 6003c687: the referrer is appended only when the service name is an IP address
+    let mut ref_ = ref_;
+    if !ref_.is_null() {
+        let mut ip4 = [0u8; 4];
+        let mut ip6 = [0u8; 16];
+        let mut scope_id: u32 = 0;
+        let mut port: u16 = 0;
+        if RtlIpv4StringToAddressExW(svc_name, 1, ip4.as_mut_ptr() as *mut c_void, &mut port) != 0
+            && RtlIpv6StringToAddressExW(svc_name, ip6.as_mut_ptr() as *mut c_void, &mut scope_id, &mut port) != 0
+        {
+            ref_ = core::ptr::null();
+        }
+        if !ref_.is_null() {
+            new_spn_length = new_spn_length.wrapping_add(1 + lstrlenW(ref_) as DWORD);
+        }
     }
 
     if *spn_length < new_spn_length {
@@ -115,6 +147,19 @@ pub unsafe extern "system" fn DsMakeSpnW(svc_class: LPCWSTR, svc_name: LPCWSTR, 
         *p = 0 as WCHAR;
     }
 
+    if !ref_.is_null() {
+        *p = '/' as WCHAR;
+        p = p.offset(1);
+        len = lstrlenW(ref_) as INT;
+        memcpy(
+            p as *mut core::ffi::c_void,
+            ref_ as *const core::ffi::c_void,
+            (len as usize).wrapping_mul(core::mem::size_of::<WCHAR>()),
+        );
+        p = p.offset(len as isize);
+        *p = 0 as WCHAR;
+    }
+
     return ERROR_SUCCESS as DWORD;
 }
 
@@ -128,8 +173,51 @@ pub unsafe extern "system" fn DsMakeSpnA(
     spn_length: *mut DWORD,
     spn: LPSTR,
 ) -> DWORD {
-    // FIXME("(%s,%s,%s,%d,%s,%p,%p): stub!\n", debugstr_a(svc_class), debugstr_a(svc_name), debugstr_a(inst_name), inst_port, debugstr_a(ref), spn_length, spn);
-    ERROR_CALL_NOT_IMPLEMENTED
+    // Wine 8897651b: convert, build with DsMakeSpnW, convert back. Wine let an allocation
+    // failure through as a NULL string (or a NULL output buffer); here it is
+    // ERROR_NOT_ENOUGH_MEMORY.
+    let svc_class_w = strdup_a_to_w!(svc_class);
+    let svc_name_w = strdup_a_to_w!(svc_name);
+    let inst_name_w = strdup_a_to_w!(inst_name);
+    let ref_w = strdup_a_to_w!(r#ref);
+    let mut ret: DWORD;
+    if (!svc_class.is_null() && svc_class_w.is_null())
+        || (!svc_name.is_null() && svc_name_w.is_null())
+        || (!inst_name.is_null() && inst_name_w.is_null())
+        || (!r#ref.is_null() && ref_w.is_null())
+    {
+        ret = ERROR_NOT_ENOUGH_MEMORY as DWORD;
+    } else {
+        let mut len_w: DWORD = 0;
+        ret = DsMakeSpnW(svc_class_w, svc_name_w, inst_name_w, inst_port, ref_w, &mut len_w, core::ptr::null_mut());
+        if ret == ERROR_BUFFER_OVERFLOW as DWORD {
+            let spn_w = malloc(len_w as usize * core::mem::size_of::<WCHAR>()) as *mut WCHAR;
+            if spn_w.is_null() {
+                ret = ERROR_NOT_ENOUGH_MEMORY as DWORD;
+            } else {
+                ret = DsMakeSpnW(svc_class_w, svc_name_w, inst_name_w, inst_port, ref_w, &mut len_w, spn_w);
+                if ret == 0 {
+                    let len = WideCharToMultiByte(CP_ACP, 0, spn_w, len_w as i32, core::ptr::null_mut(), 0, core::ptr::null(), core::ptr::null_mut());
+                    if len as DWORD > *spn_length {
+                        ret = ERROR_BUFFER_OVERFLOW as DWORD;
+                    } else {
+                        WideCharToMultiByte(CP_ACP, 0, spn_w, len_w as i32, spn as *mut i8, *spn_length as i32, core::ptr::null(), core::ptr::null_mut());
+                    }
+                    if len == 0 {
+                        ret = GetLastError();
+                    } else {
+                        *spn_length = len as DWORD;
+                    }
+                }
+                free(spn_w as *mut c_void);
+            }
+        }
+    }
+    free(ref_w as *mut c_void);
+    free(inst_name_w as *mut c_void);
+    free(svc_name_w as *mut c_void);
+    free(svc_class_w as *mut c_void);
+    ret
 }
 
 #[no_mangle]
