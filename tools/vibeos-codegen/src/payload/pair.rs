@@ -53,9 +53,15 @@ pub struct Pair {
     #[serde(default)]
     pub also_stage: Vec<String>,
     /// Forwarder DLLs (`msxml4` -> its alias) whose `<m>.Export` forwarders must reach the
-    /// C: each is copied with its forwarders renamed and registered beside it.
+    /// C: each is copied with its forwarders renamed and staged beside it. A `com` pair
+    /// registers the copies; an `import` pair renames the exe's references to each forwarder
+    /// too (xinput1_3's suite LoadLibrary's xinput1_1/xinput1_2, which forward to it), so an
+    /// import forwarder's alias must be as long as the forwarder's own name.
     #[serde(default)]
     pub forwarders: BTreeMap<String, String>,
+    /// The built module's file extension when it is not `dll`: `ocx` for a win32ocx module
+    /// (wshom.ocx builds `wshom_c.ocx`). The copy is staged as `<alias>.dll` regardless.
+    pub suffix: Option<String>,
     /// The C half tolerates suite timeouts; the text says why. The Rust half never does.
     pub c_timeouts: Option<String>,
     /// `<m>winetest/skips.txt` exists (read from the tree, not the manifest).
@@ -144,6 +150,18 @@ pub fn render(p: &Pair) -> Result<Vec<(String, String)>, String> {
                  distinct from {m} and its alias {a}"
             ));
         }
+    }
+    if p.reach == Reach::Import {
+        if let Some((fwd, fa)) = p.forwarders.iter().find(|(f, fa)| f.len() != fa.len()) {
+            return Err(format!(
+                "{m}: forwarder {fwd} -> {fa}: an import pair renames the exe's {fwd} in place, \
+                 so the alias must be as long as {fwd}"
+            ));
+        }
+    }
+    let suffix = p.suffix.as_deref().unwrap_or("dll");
+    if suffix.is_empty() || !suffix.chars().all(|c| c.is_ascii_alphanumeric()) {
+        return Err(format!("{m}: suffix wants a bare extension like \"ocx\": {suffix:?}"));
     }
     if p.reach == Reach::Replace {
         if p.why.is_none() {
@@ -243,8 +261,9 @@ pub fn render(p: &Pair) -> Result<Vec<(String, String)>, String> {
         String::new()
     } else {
         format!(
-            "\nForwarders {} export `{m}.<fn>` entries; their copies here forward to {a} instead.",
-            p.forwarders.iter().map(|(f, fa)| format!("{f}->{fa}")).collect::<Vec<_>>().join(", ")
+            "\nForwarders {} export `{m}.<fn>` entries; their copies here forward to {a} instead{}.",
+            p.forwarders.iter().map(|(f, fa)| format!("{f}->{fa}")).collect::<Vec<_>>().join(", "),
+            if p.reach == Reach::Import { ",\nand the exe loads each by its alias" } else { "" }
         )
     };
     let how = comment(&format!("{how}{fwd_note}"), "");
@@ -292,11 +311,18 @@ pub fn render(p: &Pair) -> Result<Vec<(String, String)>, String> {
             register.join(",")
         ));
     }
-    c_body.push_str(&format!("cp \"$ROOT/build-$A/{dll_dir}/{m}_c.dll\" \"$HERE/{m}_c-$A.dll\"\n"));
+    c_body.push_str(&format!("cp \"$ROOT/build-$A/{dll_dir}/{m}_c.{suffix}\" \"$HERE/{m}_c-$A.dll\"\n"));
     match p.reach {
-        Reach::Import => c_body.push_str(&format!(
-            "python3 \"$ROOT/tools/payloads/rename_module_refs.py\" \"$EXE\" \"$HERE/{m}_winetest_c-$A.exe\" {m} {a}\n"
-        )),
+        Reach::Import => {
+            c_body.push_str(&format!(
+                "python3 \"$ROOT/tools/payloads/rename_module_refs.py\" \"$EXE\" \"$HERE/{m}_winetest_c-$A.exe\" {m} {a}\n"
+            ));
+            for (fwd, fa) in &p.forwarders {
+                c_body.push_str(&format!(
+                    "python3 \"$ROOT/tools/payloads/rename_module_refs.py\" \"$HERE/{m}_winetest_c-$A.exe\" \"$HERE/{m}_winetest_c-$A.exe\" {fwd} {fa}\n"
+                ));
+            }
+        }
         Reach::Com => {
             c_body.push_str("cp \"$ROOT/build-$A/base/system/regsvr32/regsvr32.exe\" \"$HERE/regsvr32-$A.exe\"\n");
             // A COM suite may never name its module (itss, msxml3): nothing to rename is fine.
@@ -427,6 +453,32 @@ mod tests {
         assert!(file(&f, "msxml3winetestc/.gitignore").contains("msxmlf-*.dll\n"));
         p.forwarders.insert("msxml2".into(), "msxmlc".into());
         assert!(render(&p).is_err(), "a forwarder alias equal to the module's own alias");
+    }
+
+    #[test]
+    fn import_forwarders_are_renamed_in_the_exe_too() {
+        let mut p = pair("xinput1_3", Reach::Import);
+        p.forwarders = [("xinput1_1".to_owned(), "xinput1_a".to_owned())].into();
+        let f = render(&p).unwrap();
+        assert!(file(&f, "xinput1_3winetestc/payload.yaml").contains("dest: bin/xinput1_a.dll"));
+        let sh = file(&f, "xinput1_3winetestc/build.sh");
+        assert!(sh.contains("dll/win32/xinput1_1/xinput1_1.dll\" \"$HERE/xinput1_a-$A.dll\" xinput1_3 xinput1_c"));
+        let exe = "\"$HERE/xinput1_3_winetest_c-$A.exe\"";
+        assert!(sh.contains(&format!("rename_module_refs.py\" {exe} {exe} xinput1_1 xinput1_a\n")));
+        // The exe is renamed from the stock build first, then in place for each forwarder.
+        assert!(sh.find("\"$EXE\" ").unwrap() < sh.find(&format!("{exe} {exe}")).unwrap());
+        p.forwarders = [("xinput9_1_0".to_owned(), "xinput1_a".to_owned())].into();
+        assert!(render(&p).is_err(), "an import forwarder alias of another length");
+    }
+
+    #[test]
+    fn a_suffix_names_the_built_file_but_stages_a_dll() {
+        let p = Pair { suffix: Some("ocx".into()), dll_dir: Some("dll/win32/wshom.ocx".into()), ..pair("wshom", Reach::Com) };
+        let f = render(&p).unwrap();
+        assert!(file(&f, "wshomwinetestc/build.sh")
+            .contains("cp \"$ROOT/build-$A/dll/win32/wshom.ocx/wshom_c.ocx\" \"$HERE/wshom_c-$A.dll\""));
+        assert!(file(&f, "wshomwinetestc/payload.yaml").contains("dest: bin/wshoc.dll"));
+        assert!(render(&Pair { suffix: Some(".ocx".into()), ..p }).is_err());
     }
 
     #[test]

@@ -511,22 +511,14 @@ pub const fn PRIMARYLANGID(lgid: WORD) -> WORD { lgid & 0x3FF }
 // Forward declarations for NT/Win32 APIs (resolved at link time)
 // ============================================================================
 
-// Minimal TEB exposing only NtCurrentTeb().CurrentLocale. The field offset is
-// pointer-width-dependent: 0xC0 on i386, 0x108 on amd64/arm64 (64-bit TEB layout).
+// `TEB.CurrentLocale`'s offset, from the NDK's layout asserts
+// (sdk/include/ndk/tests/win10_x86.c / win10_x64.c: C_ASSERT_FIELD(TEB, .., CurrentLocale)).
+// Only this one field is read, so it is read at its offset from the TEB pointer rather than
+// through a prefix struct named `TEB`: a 200-byte `TEB` would claim the 4096-byte layout.
 #[cfg(target_arch = "x86")]
-#[repr(C)]
-pub struct TEB {
-    // CurrentLocale sits at TEB+0xC4 on i386 (NT_TIB 0x1C + fields up through
-    // WOW32Reserved). 0xC0 (the prior value) read WOW32Reserved instead.
-    _pad: [u8; 0xC4],
-    pub CurrentLocale: u32,
-}
+const TEB_CURRENT_LOCALE: usize = 0x0C4;
 #[cfg(not(target_arch = "x86"))]
-#[repr(C)]
-pub struct TEB {
-    _pad: [u8; 0x108],
-    pub CurrentLocale: u32,
-}
+const TEB_CURRENT_LOCALE: usize = 0x108;
 
 // Wine debug channel for TRACE_ON(__wine_dbch_ver)
 pub const __wine_dbch_ver: u32 = 0;
@@ -535,7 +527,7 @@ pub const __wine_dbch_ver: u32 = 0;
 // thread register), NOT an exported symbol on amd64/arm64 — provide it inline.
 // TEB self-pointer lives at NT_TIB.Self: fs:[0x18] (i386), gs:[0x30] (amd64), x18 (arm64).
 #[inline(always)]
-pub unsafe fn NtCurrentTeb() -> *mut TEB {
+pub unsafe fn NtCurrentTeb() -> *mut u8 {
     let teb: usize;
     #[cfg(target_arch = "x86")]
     core::arch::asm!("mov {}, fs:[0x18]", out(reg) teb, options(nostack, pure, readonly));
@@ -543,7 +535,7 @@ pub unsafe fn NtCurrentTeb() -> *mut TEB {
     core::arch::asm!("mov {}, gs:[0x30]", out(reg) teb, options(nostack, pure, readonly));
     #[cfg(target_arch = "aarch64")]
     core::arch::asm!("mov {}, x18", out(reg) teb, options(nostack, pure, readonly));
-    teb as *mut TEB
+    teb as *mut u8
 }
 
 extern "system" {
@@ -910,7 +902,7 @@ unsafe fn find_entry_language(
 
     if flags & FILE_VER_GET_LOCALISED != 0 {
         pos = push_language(list.as_mut_ptr(), pos, MAKELANGID(LANG_NEUTRAL, SUBLANG_NEUTRAL));
-        pos = push_language(list.as_mut_ptr(), pos, LANGIDFROMLCID((*NtCurrentTeb()).CurrentLocale));
+        pos = push_language(list.as_mut_ptr(), pos, LANGIDFROMLCID(core::ptr::read(NtCurrentTeb().add(TEB_CURRENT_LOCALE) as *const u32)));
         pos = push_language(list.as_mut_ptr(), pos, GetUserDefaultLangID());
         pos = push_language(
             list.as_mut_ptr(),
