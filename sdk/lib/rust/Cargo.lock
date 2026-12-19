@@ -2910,6 +2910,7 @@ name = "disk-rust"
 version = "0.1.0"
 dependencies = [
  "drvtrace-shim",
+ "kernel-safety",
  "ntkrnl-sys",
  "panic-common",
  "win32macros-rust",
@@ -4697,6 +4698,7 @@ dependencies = [
 name = "i8042prt-rust"
 version = "0.1.0"
 dependencies = [
+ "kernel-safety",
  "ntkrnl-sys",
  "panic-common",
 ]
