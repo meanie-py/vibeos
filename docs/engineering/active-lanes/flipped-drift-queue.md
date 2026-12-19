@@ -560,7 +560,7 @@ Neither the cohab registry, `<stem>.rs`, nor a symbol search of the crate the fl
 | `dll/win32/netcfgx/rust_strsafe_shim.c` | `strsafe-rust`, `netcfgx-rust` |  |  |
 | `dll/win32/netid/netid_varargs_shim.c` | `netid-rust` |  |  |
 | `dll/win32/ole32/pointermoniker.c` | `ole32-rust` | cosmetic: 0 fns changed after wine-10.0 (`wine_pin baseline`) | upstream-sync |
-| `dll/win32/oleaut32/thunks.c` | `oleaut32-rust` |  |  |
+| `dll/win32/oleaut32/thunks.c` | `oleaut32-rust` | mirrored: e05d78ede06 (1831a945fda, aa58c280a4d; read for citation only) | upstream-sync |
 | `dll/win32/shell32/CShellItem.cpp` | `shell32-rust` |  | fsaudit-2 |
 | `dll/win32/shell32/droptargets/CexeDropHandler.cpp` | `shell32-rust` | REAL, ported 67dbbbf4ff8 (exe_drop_handler.rs; + hivecls.inf keys the 28a26f3b664 merge dropped) | msvcrt-homebrew |
 | `dll/win32/shell32/rust_strsafe_shim.c` | `shell32-rust` |  |  |
@@ -635,8 +635,8 @@ Neither the cohab registry, `<stem>.rs`, nor a symbol search of the crate the fl
 | `ntoskrnl/ke/amd64/mproc.c` | none |  |  |
 | `ntoskrnl/ke/arm64/trap.c` | none |  |  |
 | `ntoskrnl/ke/i386/mproc.c` | none |  |  |
-| `ntoskrnl/ke/x86x64/cacheinfo.c` | none |  |  |
-| `ntoskrnl/ke/x86x64/cpuinfo.c` | `ntoskrnl-rust` |  |  |
+| `ntoskrnl/ke/x86x64/cacheinfo.c` | none | mirrored: 83a6af0773b (ke/x86x64/cacheinfo.rs) | upstream-sync |
+| `ntoskrnl/ke/x86x64/cpuinfo.c` | `ntoskrnl-rust` | REAL, ported: bc0a1de8b26 vendor strings (ke/x86x64/cpuinfo.rs); 0e95a343b33 was mirrored; d3109a8ec95 not read | upstream-sync |
 | `ntoskrnl/mm/ARM3/expool.c` | `ntoskrnl-rust` |  |  |
 | `ntoskrnl/mm/ARM3/pool.c` | `ntoskrnl-rust` |  |  |
 | `ntoskrnl/ps/i386/psldt.c` | `ntoskrnl-rust` |  |  |

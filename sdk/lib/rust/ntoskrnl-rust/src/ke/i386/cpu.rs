@@ -304,17 +304,18 @@ unsafe fn KiGetCpuVendor() -> ULONG {
     );
     (*Prcb).VendorString[12] = 0;
 
-    if strcmp((*Prcb).VendorString.as_ptr(), CMP_INTEL_ID.as_ptr() as *const i8) == 0 {
+    let Core = crate::ke::x86x64::cpuinfo::core_vendor((*Prcb).VendorString.map(|c| c as u8));
+    if strcmp(Core.as_ptr() as *const i8, CMP_INTEL_ID.as_ptr() as *const i8) == 0 {
         return CPU_INTEL;
-    } else if strcmp((*Prcb).VendorString.as_ptr(), CMP_AMD_ID.as_ptr() as *const i8) == 0 {
+    } else if strcmp(Core.as_ptr() as *const i8, CMP_AMD_ID.as_ptr() as *const i8) == 0 {
         return CPU_AMD;
-    } else if strcmp((*Prcb).VendorString.as_ptr(), CMP_CYRIX_ID.as_ptr() as *const i8) == 0 {
+    } else if strcmp(Core.as_ptr() as *const i8, CMP_CYRIX_ID.as_ptr() as *const i8) == 0 {
         return CPU_CYRIX;
-    } else if strcmp((*Prcb).VendorString.as_ptr(), CMP_TRANSMETA_ID.as_ptr() as *const i8) == 0 {
+    } else if strcmp(Core.as_ptr() as *const i8, CMP_TRANSMETA_ID.as_ptr() as *const i8) == 0 {
         return CPU_TRANSMETA;
-    } else if strcmp((*Prcb).VendorString.as_ptr(), CMP_CENTAUR_ID.as_ptr() as *const i8) == 0 {
+    } else if strcmp(Core.as_ptr() as *const i8, CMP_CENTAUR_ID.as_ptr() as *const i8) == 0 {
         return CPU_CENTAUR;
-    } else if strcmp((*Prcb).VendorString.as_ptr(), CMP_RISE_ID.as_ptr() as *const i8) == 0 {
+    } else if strcmp(Core.as_ptr() as *const i8, CMP_RISE_ID.as_ptr() as *const i8) == 0 {
         return CPU_RISE;
     }
 

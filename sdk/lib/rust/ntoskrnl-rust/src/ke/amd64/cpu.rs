@@ -201,11 +201,12 @@ unsafe fn KiGetCpuVendor() -> ULONG {
     *((*Prcb).VendorString.as_mut_ptr().add(8) as *mut ULONG) = CpuInfo.Ecx;
     (*Prcb).VendorString[12] = 0;
 
-    if strcmp((*Prcb).VendorString.as_ptr() as *const i8, CmpIntelID.as_ptr() as *const i8) == 0 {
+    let Core = crate::ke::x86x64::cpuinfo::core_vendor((*Prcb).VendorString);
+    if strcmp(Core.as_ptr() as *const i8, CmpIntelID.as_ptr() as *const i8) == 0 {
         (*Prcb).CpuVendor = CPU_INTEL as UCHAR;
-    } else if strcmp((*Prcb).VendorString.as_ptr() as *const i8, CmpAmdID.as_ptr() as *const i8) == 0 {
+    } else if strcmp(Core.as_ptr() as *const i8, CmpAmdID.as_ptr() as *const i8) == 0 {
         (*Prcb).CpuVendor = CPU_AMD as UCHAR;
-    } else if strcmp((*Prcb).VendorString.as_ptr() as *const i8, CmpCentaurID.as_ptr() as *const i8) == 0 {
+    } else if strcmp(Core.as_ptr() as *const i8, CmpCentaurID.as_ptr() as *const i8) == 0 {
         (*Prcb).CpuVendor = CPU_VIA as UCHAR;
     } else {
         (*Prcb).CpuVendor = CPU_UNKNOWN as UCHAR;
