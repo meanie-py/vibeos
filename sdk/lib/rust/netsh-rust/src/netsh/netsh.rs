@@ -5,6 +5,7 @@ use crate::netsh::alias::DestroyAliases;
 use crate::netsh::wmi::GetWmiVersionInfo;
 use crate::netsh::alias::InitAliases;
 use crate::netsh::interpreter::InterpretInteractive;
+use crate::netsh::interpreter::InterpretCommand;
 use crate::netsh::interpreter::InterpretLine;
 use crate::netsh::helper::LoadHelpers;
 use crate::netsh::helper::UnloadHelpers;
@@ -118,7 +119,9 @@ pub unsafe extern "C" fn wmain(
     let mut pszScriptFileName: LPCWSTR = core::ptr::null();
     let mut pszAliasFileName: LPCWSTR = core::ptr::null();
     let mut pszContext: LPCWSTR = core::ptr::null();
-    let mut pszCommand: LPWSTR = core::ptr::null_mut();
+    let mut ppCommandArgv: *mut LPWSTR = core::ptr::null_mut();
+    let mut dwCommandArgc: DWORD = 0;
+    let mut bDone: BOOL = 0;
     let mut index: ::core::ffi::c_int;
     let mut dwError: DWORD = ERROR_SUCCESS;
 
@@ -236,19 +239,12 @@ pub unsafe extern "C" fn wmain(
                     dwError = ERROR_INVALID_SYNTAX;
                     break 'done;
                 }
-                else if pszCommand.is_null()
+                else if ppCommandArgv.is_null()
                 {
-                    pszCommand = MergeStrings(
-                        argv.offset(index as isize) as *mut LPWSTR,
-                        (argc - index) as UINT,
-                    );
-                    if pszCommand.is_null()
-                    {
-                        dwError = ERROR_NOT_ENOUGH_MEMORY;
-                        PrintError(g_hModule as HANDLE, dwError);
-                        break 'done;
-                    }
-
+                    /* Keep the CRT's argv: joining and resplitting the line drops the quotes
+                     * around values with spaces (upstream ffc14c5149). */
+                    ppCommandArgv = argv.offset(index as isize) as *mut LPWSTR;
+                    dwCommandArgc = (argc - index) as DWORD;
                     break;
                 }
             }
@@ -280,9 +276,9 @@ pub unsafe extern "C" fn wmain(
         {
             dwError = RunScript(pszScriptFileName);
         }
-        else if !pszCommand.is_null()
+        else if !ppCommandArgv.is_null()
         {
-            dwError = InterpretLine(pszCommand);
+            dwError = InterpretCommand(ppCommandArgv, dwCommandArgc, &mut bDone);
         }
         else
         {
@@ -294,11 +290,6 @@ pub unsafe extern "C" fn wmain(
     if !g_pszMachine.is_null()
     {
         HeapFree(GetProcessHeap(), 0, (g_pszMachine).cast());
-    }
-
-    if !pszCommand.is_null()
-    {
-        HeapFree(GetProcessHeap(), 0, (pszCommand).cast());
     }
 
     CleanupContext();

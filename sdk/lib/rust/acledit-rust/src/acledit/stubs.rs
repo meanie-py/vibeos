@@ -1,6 +1,14 @@
 use crate::prelude::*;
 use core::ffi::c_void;
 
+// The flags are BOOLEANs packed after ucVersion (upstream d23b007a88); as BOOLs every later
+// field was misplaced.
+const _: () = {
+    core::assert!(core::mem::offset_of!(ACL_DLG_CONTROL, bIsContainer) == 1);
+    core::assert!(core::mem::offset_of!(ACL_DLG_CONTROL, bMapSpecificToGeneric) == 3);
+    core::assert!(core::mem::offset_of!(ACL_DLG_CONTROL, lpdwGenericAccessMap) == core::mem::size_of::<*mut c_void>());
+};
+
 // ---- file-scope preamble (translated) ----
 // No file-scope declarations to emit. `DbgPrint` is already imported from `ntkrnl_sys::driver_ddk`, and `UNIMPLEMENTED` is a function-like macro that the functions inline.
 
@@ -47,8 +55,8 @@ pub unsafe extern "system" fn SedDiscretionaryAclEditor(
     pChangeCallback: PACL_CHANGE,
     pChangeCallbackContext: PVOID,
     pObjectSecurity: PSECURITY_DESCRIPTOR,
-    bNoReadPermission: BOOL,
-    bReadOnly: BOOL,
+    bNoReadPermission: BOOLEAN,
+    bReadOnly: BOOLEAN,
     lpdwChangeContextStatus: LPDWORD,
     Reserved: DWORD,
 ) -> DWORD {
@@ -80,8 +88,8 @@ pub unsafe extern "system" fn SedTakeOwnership(
     pChangeCallback: PACL_CHANGE,
     pChangeCallbackContext: PVOID,
     pObjectSecurity: PSECURITY_DESCRIPTOR,
-    bNoReadPermission: BOOL,
-    bNoOwnerChange: BOOL,
+    bNoReadPermission: BOOLEAN,
+    bNoOwnerChange: BOOLEAN,
     lpdwChangeContextStatus: LPDWORD,
     pHelpInfo: PACL_HELP_CONTROL,
     Reserved: DWORD,
@@ -115,7 +123,7 @@ pub unsafe extern "system" fn SedSystemAclEditor(
     pChangeCallback: PACL_CHANGE,
     pChangeCallbackContext: PVOID,
     pObjectSecurity: PSECURITY_DESCRIPTOR,
-    bNoReadPermission: BOOL,
+    bNoReadPermission: BOOLEAN,
     lpdwChangeContextStatus: LPDWORD,
     Reserved: DWORD,
 ) -> DWORD {

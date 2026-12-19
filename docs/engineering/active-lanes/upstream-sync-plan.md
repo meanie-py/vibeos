@@ -306,8 +306,8 @@ is a lead.
       the first device popped its own link, leaving the channel's list pointing at it.
     - Nothing to port: a9f9b6b356 (our pool has no second check), c3f1155194 (NT6 export level
       only), e5473c12b9 (our KiIpiHandlerAmd64 already lowers the IRQL before it returns).
-    - Read, real, not ported yet: d23b007a88 (acledit BOOLEAN layout), 710bdd139a and ffc14c5149
-      (netsh). Owed: the rest of the range.
+    - Ported: d23b007a88 (acledit BOOLEAN layout), 710bdd139a and ffc14c5149 (netsh).
+    - Owed: the rest of the range.
 - **Worktree `vibeos-upstream-sync`** (branch `upstream-sync-2`, fully merged): removed at park.
 
 ## RESUME HERE (2026-12-13; branch `upstream-sync-msxml3`, worktree `vibeos-d3dx9`)
