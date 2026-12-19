@@ -45,9 +45,7 @@ use ntkrnl_sys::ddk::{
     _ETHREAD,
     EXHANDLE,
     EX_PUSH_LOCK,
-    ExAcquirePushLockShared,
     ExGetPoolTagInfo,
-    ExReleasePushLockShared,
     ExSystemExceptionFilter,
     ExUnlockHandleTableEntry,
     ExpLockHandleTableEntry,
@@ -65,9 +63,7 @@ use ntkrnl_sys::ddk::{
     IoWMIQueryAllData,
     KAFFINITY,
     KPROCESSOR_MODE,
-    KeEnterCriticalRegion,
     KeGetCurrentProcessorNumber,
-    KeLeaveCriticalRegion,
     KeQueryRuntimeProcess,
     KeQueryTimeIncrement,
     LARGE_INTEGER,
@@ -1446,6 +1442,17 @@ unsafe extern "C" fn QSI_SystemPathInformation(_Buffer: PVOID, _Size: ULONG, _Re
 // walks Pcb.ThreadListHead. Original C body is wrapped in _SEH2_TRY/_SEH2_EXCEPT
 // (caller-supplied buffer); under DUMMY_PSEH the handler is dead so we omit it.
 unsafe extern "C" fn QSI_SystemProcessInformation(Buffer: PVOID, Size: ULONG, ReqSize: *mut ULONG) -> NTSTATUS {
+    with_token::<BelowDispatch, _>(|mut run| {
+        query_process_information(&mut run, Buffer, Size, ReqSize)
+    })
+}
+
+unsafe fn query_process_information(
+    run: &mut ntkrnl_sys::token::RunToken<'_, BelowDispatch>,
+    Buffer: PVOID,
+    Size: ULONG,
+    ReqSize: *mut ULONG,
+) -> NTSTATUS {
     let proc_size = core::mem::size_of::<_SYSTEM_PROCESS_INFORMATION>() as ULONG;
     let thread_size = core::mem::size_of::<_SYSTEM_THREAD_INFORMATION>() as ULONG;
 
@@ -1467,22 +1474,21 @@ unsafe extern "C" fn QSI_SystemProcessInformation(Buffer: PVOID, Size: ULONG, Re
     loop {
         SpiCurrent = Current as PSYSTEM_PROCESS_INFORMATION;
 
-        KeEnterCriticalRegion();
-        ExAcquirePushLockShared(core::ptr::addr_of_mut!((*Process).ProcessLock) as *mut _);
+        // The idle process is permanent. PsGetNextProcess retains each
+        // subsequent process until we advance outside this scope.
+        run.with_push_lock((&raw mut (*Process).ProcessLock).cast(), Mode::Shared, || {
+            let pcb_thread_list_head = core::ptr::addr_of_mut!((*Process).Pcb.ThreadListHead);
+            let zombie = (*Process).__bindgen_anon_2.__bindgen_anon_1.ProcessExiting() != 0
+                && (*Process).Pcb.Header.SignalState != 0
+                && (*Process).ActiveThreads == 0
+                && (*pcb_thread_list_head).Flink == pcb_thread_list_head;
+            let mut ProcessImageName: PUNICODE_STRING = core::ptr::null_mut();
 
-        let pcb_thread_list_head = core::ptr::addr_of_mut!((*Process).Pcb.ThreadListHead);
-        let zombie = (*Process).__bindgen_anon_2.__bindgen_anon_1.ProcessExiting() != 0
-            && (*Process).Pcb.Header.SignalState != 0
-            && (*Process).ActiveThreads == 0
-            && (*pcb_thread_list_head).Flink == pcb_thread_list_head;
-        let mut ProcessImageName: PUNICODE_STRING = core::ptr::null_mut();
-
-        if zombie {
-            CurrentSize = 0;
-            ImageNameMaximumLength = 0;
-            ExReleasePushLockShared(core::ptr::addr_of_mut!((*Process).ProcessLock) as *mut _);
-            KeLeaveCriticalRegion();
-        } else {
+            if zombie {
+                CurrentSize = 0;
+                ImageNameMaximumLength = 0;
+                return;
+            }
             let mut ThreadsCount: ULONG = 0;
             let mut entry = (*pcb_thread_list_head).Flink;
             while entry != pcb_thread_list_head {
@@ -1620,10 +1626,7 @@ unsafe extern "C" fn QSI_SystemProcessInformation(Buffer: PVOID, Size: ULONG, Re
             if !ProcessImageName.is_null() {
                 ExFreePoolWithTag(ProcessImageName as PVOID, TAG_SEPA);
             }
-
-            ExReleasePushLockShared(core::ptr::addr_of_mut!((*Process).ProcessLock) as *mut _);
-            KeLeaveCriticalRegion();
-        }
+        });
 
         // Skip:
         if Process == PsIdleProcess {

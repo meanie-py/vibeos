@@ -1718,7 +1718,6 @@ pub unsafe extern "system" fn NtSetInformationThread(
     let mut TokenHandle: HANDLE = core::ptr::null_mut();
     let mut Priority: KPRIORITY = 0;
     let mut Affinity: KAFFINITY = 0;
-    let mut CombinedAffinity: KAFFINITY;
     let mut Address: PVOID = core::ptr::null_mut();
     let mut Process: PEPROCESS;
     let mut DisableBoost: ULONG_PTR = 0;
@@ -1862,18 +1861,24 @@ pub unsafe extern "system" fn NtSetInformationThread(
                         Process = (*(Thread.as_ptr() as *mut _ETHREAD)).ThreadsProcess as PEPROCESS;
 
                         if ExAcquireRundownProtection(core::ptr::addr_of_mut!((*(Process as *mut _EPROCESS)).RundownProtect)) != 0 {
-                            KeEnterCriticalRegion();
-                            ExAcquirePushLockShared(core::ptr::addr_of_mut!((*(Process as *mut _EPROCESS)).ProcessLock));
-
-                            CombinedAffinity = Affinity & (*(Process as *mut _EPROCESS)).Pcb.Affinity;
-                            if CombinedAffinity != Affinity {
-                                Status = STATUS_INVALID_PARAMETER;
-                            } else {
-                                KeSetAffinityThread(core::ptr::addr_of_mut!((*(Thread.as_ptr() as *mut _ETHREAD)).Tcb), CombinedAffinity);
-                            }
-
-                            ExReleasePushLockShared(core::ptr::addr_of_mut!((*(Process as *mut _EPROCESS)).ProcessLock));
-                            KeLeaveCriticalRegion();
+                            // The thread reference and process rundown outlive this shared hold.
+                            with_token::<BelowDispatch, _>(|mut run| {
+                                run.with_push_lock(
+                                    &raw mut (*(Process as *mut _EPROCESS)).ProcessLock,
+                                    ntkrnl_sys::locks::Mode::Shared,
+                                    || {
+                                        let combined = Affinity & (*(Process as *mut _EPROCESS)).Pcb.Affinity;
+                                        if combined != Affinity {
+                                            Status = STATUS_INVALID_PARAMETER;
+                                        } else {
+                                            KeSetAffinityThread(
+                                                &raw mut (*(Thread.as_ptr() as *mut _ETHREAD)).Tcb,
+                                                combined,
+                                            );
+                                        }
+                                    },
+                                )
+                            });
                             ExReleaseRundownProtection(core::ptr::addr_of_mut!((*(Process as *mut _EPROCESS)).RundownProtect));
                         } else {
                             Status = STATUS_PROCESS_IS_TERMINATING;
