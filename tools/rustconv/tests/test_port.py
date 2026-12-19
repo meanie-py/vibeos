@@ -1943,7 +1943,11 @@ def test_guid_libraries_are_every_sdk_lib_the_target_links(tmp_path):
     )
     libs = port.guid_libraries(cm)
     assert {"uuid", "dmoguids", "mfuuid", "strmiids", "dxguid"} <= set(libs)
-    assert "wine" not in libs and "oldnames" not in libs  # sdk/lib/<name> must exist
+    # libwine's C lives in sdk/lib/libwine (no sdk/lib/wine), but `wine` is Rust now:
+    # sdk/lib/rust/wine-rust defines the registrar GUIDs register.c's ATL_INITGUID include
+    # used to, so a module linking it must not define them again.
+    assert "wine" in libs
+    assert "oldnames" not in libs  # neither sdk/lib/oldnames nor oldnames-rust exists
 
 
 def test_an_object_librarys_guid_libraries_are_its_consumers(tmp_path, monkeypatch):

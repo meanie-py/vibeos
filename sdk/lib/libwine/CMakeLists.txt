@@ -27,12 +27,11 @@ add_dependencies(wine psdk)
 target_compile_definitions(wine PRIVATE __WINESRC__ _WINE)
 target_include_directories(wine BEFORE PRIVATE ${REACTOS_SOURCE_DIR}/sdk/include/wine)
 
-add_library(wineldr rust_cohab_stub.c)  # loader.c: replaced by Rust (wine-rust/src/loader.rs)
+# loader.c  # replaced by Rust (sdk/lib/rust/wine-rust/src/loader.rs). wineldr has no C
+# left: it is an INTERFACE name for the Rust staticlib, for its CMake consumers (oleaut32).
+add_library(wineldr INTERFACE)
 add_dependencies(wineldr rust_wine_rust)
-target_link_libraries(wineldr ${wine_rust_LIB})
-add_dependencies(wineldr xdk)
-target_compile_definitions(wineldr PRIVATE __WINESRC__)
-target_include_directories(wineldr BEFORE PRIVATE ${REACTOS_SOURCE_DIR}/sdk/include/wine)
+target_link_libraries(wineldr INTERFACE ${wine_rust_LIB})
 
 # dll_register.c  # replaced by Rust (sdk/lib/rust/wine-dll-register-rust/src/lib.rs)
 add_library(wine_dll_register ${SOURCE})

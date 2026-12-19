@@ -4119,6 +4119,7 @@ sdk/lib/libwine/CMakeLists.txt	1	# dll_register.c # replaced by Rust (sdk/lib/ru
 sdk/lib/libwine/CMakeLists.txt	1	# entry points stay C, in rust_varargs_shim.c (stable Rust cannot define one).
 sdk/lib/libwine/CMakeLists.txt	1	# isinf.c, isfinite.c, isnan.c compile to nothing here (msvcrt has all three), so they
 sdk/lib/libwine/CMakeLists.txt	1	# loader.c # replaced by Rust (sdk/lib/rust/wine-rust/src/loader.rs)
+sdk/lib/libwine/CMakeLists.txt	1	# loader.c # replaced by Rust (sdk/lib/rust/wine-rust/src/loader.rs). wineldr has no C
 sdk/lib/libwine/CMakeLists.txt	1	# path.c # replaced by Rust (sdk/lib/rust/wine-rust/src/path.rs)
 sdk/lib/libwine/CMakeLists.txt	1	# register.c # replaced by Rust (sdk/lib/rust/wine-rust/src/register.rs + guids.rs)
 sdk/lib/libwine/CMakeLists.txt	1	# string.c implements _stricmp, already shipped with crt
