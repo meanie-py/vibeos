@@ -97,9 +97,9 @@ extern "C" {
 }
 
 #[path = "key_name.rs"]
-mod key_name;
+pub(crate) mod key_name;
 
-fn key_parts(name: _UNICODE_STRING) -> kernel_safety::UnicodeParts {
+pub(crate) fn key_parts(name: _UNICODE_STRING) -> kernel_safety::UnicodeParts {
     kernel_safety::UnicodeParts {
         buffer: name.Buffer,
         length: name.Length,
