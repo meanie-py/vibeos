@@ -2,7 +2,7 @@
 // Translated from drivers/hid/mouhid/mouhid.c
 
 use ntkrnl_sys::base::*;
-use ntkrnl_sys::driver_ddk::{PoCallDriver, PoStartNextPowerIrp, IoCallDriver};
+use ntkrnl_sys::driver_ddk::{PoCallDriver, PoStartNextPowerIrp};
 use ntkrnl_sys::inline::tier1::{IoSkipCurrentIrpStackLocation};
 use ntkrnl_sys::ddk::{
     PDEVICE_OBJECT,
@@ -33,8 +33,8 @@ pub unsafe extern "system" fn MouHid_SystemControl(
     Irp: *mut ntkrnl_sys::ddk::_IRP,
 ) -> NTSTATUS {
     let DeviceExtension: PMOUHID_DEVICE_EXTENSION = (*DeviceObject).DeviceExtension as _;
-    let ext = &*DeviceExtension;
+    let lower = (*DeviceExtension).NextDeviceObject;
 
-    IoSkipCurrentIrpStackLocation(Irp);
-    IoCallDriver(ext.NextDeviceObject, Irp)
+    // SAFETY: this is system control. The power path uses PoCallDriver.
+    ntkrnl_sys::forward::with_lower(lower, Irp, |request| request.pass())
 }
