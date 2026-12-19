@@ -4845,6 +4845,16 @@ or returns a float by value.
 **Lint.** `scan_self_recursive` only knew a function whose first instruction jumps to itself. It
 now also reports a loop made only of register compares and branches, which can never end.
 
+### A `sizeof` argument translated as 0
+
+**Symptom.** A heap crash in a later, unrelated free (d3dx9's D3DXCreateText corrupted the heap
+and the next device teardown died), or a struct that keeps stale fields.
+**Cause.** `sizeof(array->items[0])` became a literal `0`: `realloc(p, n * 0)` hands back an empty
+block that is then written to, and `memset(p, 0, 0)` clears nothing. It compiles without a warning.
+A sweep pairing 130,846 call groups with the C found three: d3dx9 `add_vertex_index`, dwrite
+`opentype_get_font_properties`, mpr `WNetAddConnectionW`.
+**Fix.** Use `size_of`. When a heap is corrupted, compare each size argument with the C first.
+
 ### A C function-pointer typedef came back as a bare `fn` type
 
 **Symptom.** `no method named is_none found for fn pointer`, `expected fn pointer, found
