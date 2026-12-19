@@ -11045,6 +11045,8 @@ def _repair(stem: str, crate: str) -> str:
                 rules[e.rule] = rules.get(e.rule, 0) + 1
             top = ", ".join(f"{r} {n}" for r, n in sorted(rules.items(), key=lambda kv: -kv[1])[:4])
             print(f"  repair pass {ps.index}: {ps.error_counts} applied {len(ps.applied)} ({top})")
+        if session.status in ("masked", "regressed"):
+            print(f"  repair {session.status}: {session.detail}")
         last = sum(session.passes[-1].error_counts.values()) if session.passes else 0
         if session.status != "max_passes" or (best is not None and last >= best):
             break
@@ -12171,7 +12173,7 @@ def stage_check(stem: str, rendered: bool = False) -> dict:
                 untranslated += 1
                 continue
             per_file[where] = per_file.get(where, 0) + 1
-        globs = _masking_glob(diags)
+        globs = cr.masking_globs(diags)
         # A C `case` constant that became a catch-all BINDING compiles with a warning only,
         # and is the one defect here that is a silent wrong answer (input's TVN_SELCHANGED
         # swallowed every WM_NOTIFY: OK never saved). Counted as an error so "clean" means it.
@@ -12326,19 +12328,6 @@ def _undefined_arm_names(state: dict, visible: set[str]) -> set[str]:
             for name in re.split(r"\s*\|\s*", m.group(1)):
                 if name and name not in visible:
                     out.add(name)
-    return out
-
-
-def _masking_glob(diags: list[dict]) -> list[str]:
-    """`file:line` of each failed GLOB import (E0432 whose `use` ends in `::*`)."""
-    out = []
-    for d in diags:
-        if (d.get("code") or {}).get("code") != "E0432":
-            continue
-        primary = next((sp for sp in d.get("spans") or [] if sp.get("is_primary")), None)
-        src = ((primary or {}).get("text") or [{}])[0].get("text", "")
-        if primary and re.search(r"::\s*\*\s*;", src):
-            out.append(f"{primary['file_name']}:{primary['line_start']}")
     return out
 
 

@@ -283,7 +283,8 @@ is a lead.
 - **Still owed:**
   - 11 d3dx9 dropped-print rows: `goto` arms, count mismatches, refusals.
   - 36 `?` drift rows.
-  - crate-repair glob-mask guard.
+  - ~~crate-repair glob-mask guard~~ DONE 2026-12-19: a failed glob import stops the run as
+    `masked`, and `port check` now sees grouped and E0433 globs too.
   - `port resolve` slowness.
   - difftest/modrun suites for the five DX modules.
 - **Worktree `vibeos-upstream-sync`** (branch `upstream-sync-2`, fully merged): removed at park.
