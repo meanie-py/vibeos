@@ -311,8 +311,12 @@ is a lead.
     - Ported: 538afdde7f and 10f851ef8e (HAL APIC line vectors, self interrupts).
     - Nothing to port: 8e11bc8c3f (VGA bootvid comments and a local; our bootvid is the
       framebuffer driver), e968f78df8 (a bootvid helper split, same output).
-    - Read in outline only, not ported: 8307f1ef7c (ISA interrupt translator), 6d8c8fff62
-      (PCIe MMCONFIG windows), e1774fe3d5 (legacy PC interrupt translators).
+    - Waits for the pcix flip: 6d8c8fff62 (the HAL publishes the PCIe MMCONFIG windows). Only
+      pcix.sys reads `MmConfigRange`, and pci.sys is the driver we boot. Nothing writes the
+      value on x86 today, so pcix would run without ECAM: port this with the flip.
+    - 8307f1ef7c (ISA interrupt translator): ported only the swapped Size/Version arguments of
+      HalpQueryInterface. Owed: the translator, HalConvertDeviceIdtToIrql, and all SCI
+      interrupts in HalpQueryResources. Read in outline only: e1774fe3d5 (legacy translators).
     - Owed: the rest of the range.
 - **Worktree `vibeos-upstream-sync`** (branch `upstream-sync-2`, fully merged): removed at park.
 
