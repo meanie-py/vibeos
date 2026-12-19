@@ -301,9 +301,13 @@ is a lead.
       (TIF_SYSTEMTHREAD on all system threads), 50901ab3ff5 (`file.txt:stream` titles),
       d1a2948f95 (netstack-rust answers STATUS_ADDRESS_NOT_ASSOCIATED for a connection with no
       address; it used to report success with port 0).
+    - Ported: 68f7531d27 (ATAPI/PCIIDEX): name buffers, PIO flag, 64-bit DMA flag, early exit on an
+      empty AHCI port, device removal by identity. Also fixed here, still wrong upstream: removing
+      the first device popped its own link, leaving the channel's list pointing at it.
     - Nothing to port: a9f9b6b356 (our pool has no second check), c3f1155194 (NT6 export level
       only), e5473c12b9 (our KiIpiHandlerAmd64 already lowers the IRQL before it returns).
-    - Owed: the rest of the range.
+    - Read, real, not ported yet: d23b007a88 (acledit BOOLEAN layout), 710bdd139a and ffc14c5149
+      (netsh). Owed: the rest of the range.
 - **Worktree `vibeos-upstream-sync`** (branch `upstream-sync-2`, fully merged): removed at park.
 
 ## RESUME HERE (2026-12-13; branch `upstream-sync-msxml3`, worktree `vibeos-d3dx9`)

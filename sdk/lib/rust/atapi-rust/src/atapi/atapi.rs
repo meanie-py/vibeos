@@ -183,7 +183,7 @@ pub unsafe extern "C" fn AtaGetRegistryKey(
     DefaultValue: ULONG,
 ) {
     unsafe {
-        let mut Buffer: [u8; 20] = [0; 20];
+        let mut Buffer = [0u32; 5]; // KEY_VALUE_PARTIAL_INFORMATION is ULONG-aligned
         let mut HwKeyHandle: HANDLE = core::ptr::null_mut();
         let mut TargetKeyHandle: HANDLE = core::ptr::null_mut();
         let mut ValueName: _UNICODE_STRING = core::mem::zeroed();
@@ -717,7 +717,7 @@ pub unsafe extern "system" fn AtaAddChannel(
     let mut Fdo: PDEVICE_OBJECT = core::ptr::null_mut();
     let mut DeviceName: _UNICODE_STRING = core::mem::zeroed();
     let mut ChanExt: *mut ATAPORT_CHANNEL_EXTENSION = core::ptr::null_mut();
-    let mut DeviceNameBuffer: [u16; 25] = [0; 25];
+    let mut DeviceNameBuffer = [0u16; 30]; // \Device\Ide\IdePort4294967295
     DECLARE_PAGED_WSTRING!(FdoFormat, RUSTCONV_WSTR_01D8877A5F07);
     static mut AtapFdoNumber: u32 = 0;
 
@@ -725,7 +725,7 @@ pub unsafe extern "system" fn AtaAddChannel(
 
     Status = RtlStringCbPrintfW!(
         DeviceNameBuffer.as_mut_ptr(),
-        core::mem::size_of::<[u16; 25]>(),
+        core::mem::size_of_val(&DeviceNameBuffer),
         FdoFormat.as_ptr(),
         AtapFdoNumber,
     );
