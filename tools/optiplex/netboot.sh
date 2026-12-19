@@ -179,7 +179,15 @@ case "${1:-stage}" in
         put "$script" optiplex.ipxe >/dev/null
         rm -f "$script"
         sum=$(put "$iso" vibeos-amd64.iso)
-        echo "staged $(du -h "$iso" | cut -f1) RAM-disk image as $OPTIPLEX_PAYLOAD/vibeos-amd64.iso ($sum), with optiplex.ipxe"
+        # The board chains optiplex.ipxe from the bench HTTP server (Windows side; it does
+        # not survive a host reboot). With it down, iPXE only prints "Connection timed out"
+        # on HDMI and retries forever, which reads as a hung board. Start it (idempotent)
+        # and prove it serves what was just staged.
+        http=$("$ROOT/vibeos-cli" pi4 services http 2>&1 | sed -n 's/^http server on \([0-9.:]*\) .*/\1/p')
+        [ -n "$http" ] || { echo "netboot: could not start the bench HTTP server (vibeos-cli pi4 services http)" >&2; exit 1; }
+        code=$(curl -s -o /dev/null -m 5 -w '%{http_code}' "http://$http/optiplex.ipxe" || true)
+        [ "$code" = 200 ] || { echo "netboot: http://$http/optiplex.ipxe answered '$code', not 200" >&2; exit 1; }
+        echo "staged $(du -h "$iso" | cut -f1) RAM-disk image as $OPTIPLEX_PAYLOAD/vibeos-amd64.iso ($sum), with optiplex.ipxe, served at http://$http/"
         ;;
     *)
         echo "usage: $0 [stage|build|stage-setup|build-setup]" >&2

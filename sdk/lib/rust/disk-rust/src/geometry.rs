@@ -1131,7 +1131,10 @@ pub unsafe extern "system" fn DiskUpdateRemovableGeometry(
     }
 
     // NT_ASSERT(TEST_FLAG(FdoExtension->DeviceObject->Characteristics, FILE_REMOVABLE_MEDIA))
-    if ((*(*FdoExtension).LowerPdo).Characteristics as u32 & 0x1u32) == 0 {
+    // The FDO's own flags, as the C reads them: this once read LowerPdo (the port driver's PDO,
+    // which never carries FILE_REMOVABLE_MEDIA), so every removable disk (a real USB stick)
+    // tripped the assertion on each capacity read.
+    if ((*(*commonExtension).DeviceObject).Characteristics as u32 & 0x1u32) == 0 {
         DbgPrint(
             b"Assertion failed at %s(%d): %s\n\0".as_ptr() as *const i8,
             b"drivers/storage/class/disk/geometry.c\0"

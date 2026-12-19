@@ -40,6 +40,20 @@ bytes differ from the stock image (the option bit and the CMOS checksum).
 
 ## Pico notes
 
+- **SeaBIOS's boot menu: `tools/optiplex/bootmenu.sh <entry> [cold|now]`** (2026-12-18).
+  Entries: 1 DVD, 2 the USB stick, 3 the NVMe (its GRUB netboots VibeOS), 4-6 payloads.
+  SeaBIOS boots a bootable stick ahead of the NVMe, so netbooting with a bootable stick in the
+  board needs the menu. One `pico.sh key ESC`, or one long `--repeat`, misses it: the reset
+  stops the host polling the Pico (`host_not_polling`, `usb_reset`, and the rest of the repeat
+  is dropped), and SeaBIOS starts polling only after the handoff. The script waits for
+  coreboot's `Jumping to boot code` on serial, sends short ESC bursts for 3 s, then the entry's
+  digit until 8 s (the menu was up at handoff+4..7 s and timed out to the stick by +9).
+  `now` is for a reboot you started yourself (Ventoy's F5 > Power > Reboot keeps the Pico
+  powered). Stray digits stop GRUB's countdown: press ENTER on its entry.
+- **The bench HTTP server does not survive a host reboot.** With it down, iPXE prints
+  `Connection timed out` for `optiplex.ipxe` and retries forever, which looks like a hung
+  board. `netboot.sh stage` / `stage-setup` now start it (`vibeos-cli pi4 services http`,
+  idempotent) and fail unless `optiplex.ipxe` answers 200.
 - **The Pico drives SeaBIOS and Ventoy since picousb `0f43f4f`** (2026-10-09). A
   BIOS polls only the boot keyboard; the old firmware queued a mouse release per
   control session that never completed and then blocked its single HID FIFO, so
