@@ -1275,8 +1275,8 @@ pub unsafe extern "system" fn StrRetToBufA(src: LPSTRRET, pidl: *const ITEMIDLIS
 	  }
 
 	  _ => {
-	    FIXME!("unknown type!\n");
-	    return E_NOTIMPL;
+	    WARN!("unknown type!\n");
+	    return E_FAIL; // Wine 5e80f096
 	  }
 	}
 	return S_OK;
@@ -1349,8 +1349,8 @@ pub unsafe extern "system" fn StrRetToBufW(src: LPSTRRET, pidl: *const ITEMIDLIS
         }
 
         _ => {
-            FIXME!("unknown type!\n");
-            return E_NOTIMPL;
+            WARN!("unknown type!\n");
+            return E_FAIL; // Wine 5e80f096
         }
     }
 

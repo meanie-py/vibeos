@@ -3,8 +3,8 @@
 //! (usermode module type `None`).
 //!
 //! Module map mirrors the CMakeLists source list exactly — the 7 TU(s)
-//! the build actually compiles. Generated sources (asmshader.yy.c, asmshader.tab.c)
-//! stay C and link alongside.
+//! the build actually compiles, plus `asmshader`: the bison/flex front end (asmshader.y /
+//! asmshader.l), hand-ported as the asmshader-rust crate.
 #![cfg_attr(not(test), no_std)]
 #![allow(non_snake_case, non_camel_case_types, non_upper_case_globals)]
 #![allow(dead_code, unused_imports, unused_variables, unused_parens, unused_mut)]
@@ -18,6 +18,7 @@ pub mod prelude; // the ONE import surface: types glob + debug macros + CRT exte
 #[allow(clippy::module_inception)]
 pub mod d3dcompiler_43 {
     pub mod asmparser;
+    pub mod asmshader; // asmshader.l + asmshader.y, over asmshader-rust
     pub mod blob;
     pub mod bytecodewriter;
     pub mod compiler;
