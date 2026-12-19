@@ -21,11 +21,25 @@ pub struct _TIMEZONE_ENTRY {
     pub Description: [WCHAR; 128],
     pub StandardName: [WCHAR; 32],
     pub DaylightName: [WCHAR; 32],
+    pub TimeZoneKeyName: [WCHAR; 128],
     pub TimezoneInfo: REG_TZI_FORMAT,
     pub Index: ULONG,
 }
 pub type TIMEZONE_ENTRY = _TIMEZONE_ENTRY;
 pub type PTIMEZONE_ENTRY = *mut _TIMEZONE_ENTRY;
+
+/// winbase.h `DYNAMIC_TIME_ZONE_INFORMATION`: a zone, its `Time Zones` key and the daylight switch.
+#[repr(C)]
+struct DYNAMIC_TIME_ZONE_INFORMATION {
+    Zone: TIME_ZONE_INFORMATION,
+    TimeZoneKeyName: [WCHAR; 128],
+    DynamicDaylightTimeDisabled: BOOLEAN,
+}
+const _: () = core::assert!(core::mem::size_of::<DYNAMIC_TIME_ZONE_INFORMATION>() == 432);
+
+unsafe extern "system" {
+    fn SetDynamicTimeZoneInformation(lpTimeZoneInformation: *const DYNAMIC_TIME_ZONE_INFORMATION) -> BOOL;
+}
 
 // wizard.c:381
 pub static s_szProductOptions: [WCHAR; 48] = wide!("SYSTEM\\CurrentControlSet\\Control\\ProductOptions");
@@ -2198,6 +2212,7 @@ unsafe extern "C" fn GetLargerTimeZoneEntry(SetupData: PSETUPDATA, Index: DWORD)
 }
 unsafe extern "C" fn RetrieveTimeZone(
     hZoneKey: HKEY,
+    TimeZoneKeyName: LPCWSTR,
     Context: PVOID,
 ) -> LONG {
     let mut lError: LONG;
@@ -2212,6 +2227,11 @@ unsafe extern "C" fn RetrieveTimeZone(
     if Entry == core::ptr::null_mut()
     {
         return (ERROR_NOT_ENOUGH_MEMORY) as i32;
+    }
+
+    let cchKeyName = lstrlenW(TimeZoneKeyName) as usize;
+    if cchKeyName < 128 {
+        core::ptr::copy_nonoverlapping(TimeZoneKeyName, (*Entry).TimeZoneKeyName.as_mut_ptr(), cchKeyName);
     }
 
     DescriptionSize = core::mem::size_of::<[u16; 128]>() as ULONG;
@@ -2371,7 +2391,7 @@ unsafe fn UpdateAutoDaylightCheckbox(hwndDlg: HWND, Entry: PTIMEZONE_ENTRY) {
     SetAutoDaylightCheckbox(hwndDlg, !Entry.is_null() && HasDaylightSavingTime(Entry));
 }
 
-unsafe extern "C" fn SetLocalTimeZone(hwnd: HWND, SetupData: PSETUPDATA) {
+unsafe extern "C" fn SetLocalTimeZone(hwnd: HWND, SetupData: PSETUPDATA, AutoDaylight: bool) {
     let mut TimeZoneInformation: TIME_ZONE_INFORMATION = core::mem::zeroed();
     let mut Entry: PTIMEZONE_ENTRY;
     let dwIndex: DWORD;
@@ -2393,6 +2413,9 @@ unsafe extern "C" fn SetLocalTimeZone(hwnd: HWND, SetupData: PSETUPDATA) {
 
         i += 1;
         Entry = (*Entry).Next;
+    }
+    if Entry.is_null() {
+        return; /* an empty list: the C dereferences it */
     }
 
     wcscpy(
@@ -2419,7 +2442,11 @@ unsafe extern "C" fn SetLocalTimeZone(hwnd: HWND, SetupData: PSETUPDATA) {
         core::mem::size_of::<SYSTEMTIME>()
     );
 
-    SetTimeZoneInformation(core::ptr::addr_of_mut!(TimeZoneInformation));
+    SetDynamicTimeZoneInformation(&DYNAMIC_TIME_ZONE_INFORMATION {
+        Zone: TimeZoneInformation,
+        TimeZoneKeyName: (*Entry).TimeZoneKeyName,
+        DynamicDaylightTimeDisabled: !AutoDaylight as BOOLEAN,
+    });
 }
 unsafe extern "C" fn GetLocalSystemTime(hwnd: HWND, SetupData: PSETUPDATA) -> BOOL {
     let mut Date: SYSTEMTIME = core::mem::zeroed();
@@ -2462,12 +2489,9 @@ unsafe extern "C" fn WriteDateTimeSettings(hwndDlg: HWND, SetupData: PSETUPDATA)
 
     GetLocalSystemTime(hwndDlg, SetupData);
     SetLocalTimeZone(GetDlgItem(hwndDlg, (IDC_TIMEZONELIST) as i32),
-                     SetupData);
-
-    SetAutoDaylight(
-        (SendDlgItemMessage(hwndDlg, (IDC_AUTODAYLIGHT) as i32, (BM_GETCHECK) as u32, 0, 0)
-            != BST_UNCHECKED as LRESULT) as BOOL,
-    );
+                     SetupData,
+                     SendDlgItemMessage(hwndDlg, (IDC_AUTODAYLIGHT) as i32, (BM_GETCHECK) as u32, 0, 0)
+                         != BST_UNCHECKED as LRESULT);
     if SetSystemLocalTime(hwndDlg, SetupData) == 0 {
         if 0 == LoadStringW(hDllInstance, (IDS_REACTOS_SETUP) as u32, Title.as_mut_ptr(), (ARRAYSIZE!(Title)) as i32) {
             wcscpy(Title.as_mut_ptr(), w!("ReactOS Setup") as LPWSTR);

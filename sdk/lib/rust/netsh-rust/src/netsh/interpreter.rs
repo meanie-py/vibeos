@@ -121,7 +121,7 @@ unsafe extern "C" fn GetContextSubContext(
     return core::ptr::null_mut::<_CONTEXT_ENTRY>();
 }
 
-unsafe extern "C" fn InterpretCommand(
+pub unsafe extern "C" fn InterpretCommand(
     argv: *mut LPWSTR,
     dwArgCount: DWORD,
     bDone: PBOOL,

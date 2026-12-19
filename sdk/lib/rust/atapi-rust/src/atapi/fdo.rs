@@ -28,7 +28,7 @@ unsafe extern "C" fn AtaFdoCreateSymLinks(
     let mut ChannelName: _UNICODE_STRING = core::mem::zeroed();
     let mut ScsiAdapter: u32;
     let mut ScsiPortCount: u32;
-    let mut ChannelNameBuffer: [u16; 28] = [0; 28];
+    let mut ChannelNameBuffer = [0u16; 30]; // \Device\Ide\IdePort4294967295
     let mut Status: NTSTATUS;
     let FdoFormat: *const u16 = RUSTCONV_WSTR_01D8877A5F07.as_ptr();
 
@@ -40,7 +40,7 @@ unsafe extern "C" fn AtaFdoCreateSymLinks(
 
     Status = RtlStringCbPrintfW!(
         ChannelNameBuffer.as_mut_ptr(),
-        core::mem::size_of::<[u16; 28]>() as u32,
+        core::mem::size_of_val(&ChannelNameBuffer) as u32,
         FdoFormat,
         (*ChanExt).DeviceObjectNumber,
     );
@@ -52,12 +52,12 @@ unsafe extern "C" fn AtaFdoCreateSymLinks(
 
     ScsiAdapter = 0;
     while ScsiAdapter <= ScsiPortCount {
-        let mut SymLinkNameBuffer: [u16; 24] = [0; 24];
+        let mut SymLinkNameBuffer = [0u16; 28]; // \DosDevices\Scsi4294967295:
         let mut SymLinkName: _UNICODE_STRING = core::mem::zeroed();
 
         Status = RtlStringCbPrintfW!(
             SymLinkNameBuffer.as_mut_ptr(),
-            core::mem::size_of::<[u16; 24]>() as u32,
+            core::mem::size_of_val(&SymLinkNameBuffer) as u32,
             AtapDevSymLinkFormat,
             ScsiAdapter,
         );
@@ -79,7 +79,7 @@ unsafe extern "C" fn AtaFdoCreateSymLinks(
 
         Status = RtlStringCbPrintfW!(
             SymLinkNameBuffer.as_mut_ptr(),
-            core::mem::size_of::<[u16; 24]>() as u32,
+            core::mem::size_of_val(&SymLinkNameBuffer) as u32,
             AtapDosSymLinkFormat,
             ScsiAdapter,
         );
@@ -224,7 +224,7 @@ unsafe extern "C" fn AtaFdoRemoveSymLinks(
 ) {
     let mut Status: NTSTATUS;
     let mut SymLinkName: _UNICODE_STRING = core::mem::zeroed();
-    let mut SymLinkNameBuffer: [u16; 22] = [0; 22];
+    let mut SymLinkNameBuffer = [0u16; 28]; // \DosDevices\Scsi4294967295:
 
     PAGED_CODE!();
 
@@ -235,7 +235,7 @@ unsafe extern "C" fn AtaFdoRemoveSymLinks(
     /* Delete the '\DosDevices\\ScsiX:' symbolic link */
     Status = RtlStringCbPrintfW!(
         SymLinkNameBuffer.as_mut_ptr(),
-        core::mem::size_of::<[u16; 22]>() as usize,
+        core::mem::size_of_val(&SymLinkNameBuffer) as usize,
         AtapDevSymLinkFormat,
         (*ChanExt).ScsiPortNumber,
     );
@@ -250,7 +250,7 @@ unsafe extern "C" fn AtaFdoRemoveSymLinks(
     /* Delete the '\Device\\ScsiPortX' symbolic link */
     Status = RtlStringCbPrintfW!(
         SymLinkNameBuffer.as_mut_ptr(),
-        core::mem::size_of::<[u16; 22]>() as usize,
+        core::mem::size_of_val(&SymLinkNameBuffer) as usize,
         AtapDosSymLinkFormat,
         (*ChanExt).ScsiPortNumber,
     );
@@ -815,7 +815,8 @@ pub unsafe extern "C" fn AtaFdoDeviceListInsert(
                 break;
             }
         } else {
-            if (*CurrentDevExt).Device.AtaScsiAddress.AsULONG == Address {
+            // By identity (upstream 68f7531d27): a replacement device can share the address.
+            if CurrentDevExt == DevExt {
                 break;
             }
         }
@@ -824,7 +825,9 @@ pub unsafe extern "C" fn AtaFdoDeviceListInsert(
         Entry = (*Entry).Next;
     }
 
-    if !PrevEntry.is_null() {
+    if DoInsert == 0 && Entry.is_null() {
+        // Not on the list: nothing to unlink.
+    } else if !PrevEntry.is_null() {
         if DoInsert != 0 {
             (*DevExt).ListEntry.Next = (*PrevEntry).Next;
             (*PrevEntry).Next = &mut (*DevExt).ListEntry;
@@ -835,7 +838,8 @@ pub unsafe extern "C" fn AtaFdoDeviceListInsert(
         if DoInsert != 0 {
             PushEntryList(&mut (*ChanExt).PdoList, &mut (*DevExt).ListEntry);
         } else {
-            PopEntryList(&mut (*DevExt).ListEntry);
+            // The C pops DevExt's own link, so the channel keeps pointing at the removed device.
+            PopEntryList(&mut (*ChanExt).PdoList);
         }
     }
 

@@ -91,9 +91,9 @@ pub struct property_data {
 
 pub const SECT_HDR_SIZE: usize = core::mem::size_of::<property_section_header>();
 const _: () = {
-    assert!(core::mem::size_of::<property_set_header>() == 28);
-    assert!(core::mem::size_of::<format_id_offset>() == 20);
-    assert!(core::mem::size_of::<property_data>() == 12);
+    core::assert!(core::mem::size_of::<property_set_header>() == 28);
+    core::assert!(core::mem::size_of::<format_id_offset>() == 20);
+    core::assert!(core::mem::size_of::<property_data>() == 12);
 };
 
 pub const PID_DICTIONARY_MSI: u32 = 0;

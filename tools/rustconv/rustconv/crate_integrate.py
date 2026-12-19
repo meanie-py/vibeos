@@ -110,6 +110,9 @@ def split_decls(block: str) -> list[str]:
     return decls
 
 
+_BRACE_RE = re.compile(r"[{}]")
+
+
 def extern_block_spans(src: str) -> list[tuple[int, int, str, str]]:
     """-> [(start, end, body, abi)] for each `extern "<abi>" { ... }` block.
 
@@ -127,15 +130,13 @@ def extern_block_spans(src: str) -> list[tuple[int, int, str, str]]:
         if "//" in src[line_start : m.start()]:
             continue
         brace = src.index("{", m.end() - 1)
-        i, depth = brace, 0
-        while i < len(src):
-            if src[i] == "{":
-                depth += 1
-            elif src[i] == "}":
-                depth -= 1
-                if depth == 0:
-                    break
-            i += 1
+        # Brace to brace, not char by char: a bindgen island is megabytes of extern block.
+        i, depth = len(src), 0
+        for b in _BRACE_RE.finditer(src, brace):
+            depth += 1 if b.group() == "{" else -1
+            if depth == 0:
+                i = b.start()
+                break
         spans.append((m.start(), i + 1, src[brace + 1 : i], m.group(1)))
     return spans
 

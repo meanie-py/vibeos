@@ -710,15 +710,32 @@ unsafe fn ExpMoveFreeHandles(HandleTable: PHANDLE_TABLE) -> ULONG {
     }
 
     if ht_strictfifo(HandleTable) == 0 {
-        if InterlockedCompareExchange(
-            core::ptr::addr_of_mut!((*HandleTable).FirstFree) as *mut LONG,
-            LastFree as LONG,
-            0,
-        ) == 0 {
+        let head = &raw mut (*HandleTable).FirstFree as *mut LONG;
+        let mut first = InterlockedCompareExchange(head, LastFree as LONG, 0);
+        if first == 0 {
             return LastFree;
+        }
+
+        // Another thread installed a free list first (upstream b68e5b81b6). Returning here would
+        // leak every handle on ours, so find our last entry and link their list after it.
+        let mut Handle: EXHANDLE = core::mem::zeroed();
+        Handle.Value = LastFree as _;
+        let mut tail = ExpLookupHandleTableEntry(HandleTable, Handle);
+        while hte_nextfree(tail) != 0 {
+            Handle.Value = hte_nextfree(tail) as ULONG as _;
+            tail = ExpLookupHandleTableEntry(HandleTable, Handle);
+        }
+        loop {
+            hte_set_nextfree(tail, first);
+            let seen = InterlockedCompareExchange(head, LastFree as LONG, first);
+            if seen == first {
+                return LastFree;
+            }
+            first = seen;
         }
     }
 
+    // Strict FIFO would have to reverse the entries. The C asserts here; nothing sets StrictFIFO.
     LastFree
 }
 

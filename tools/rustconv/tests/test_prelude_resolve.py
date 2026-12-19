@@ -222,6 +222,25 @@ def test_a_core_prelude_macro_is_forwarded_not_reexported(tmp_path):
     assert p.read_text() == text
 
 
+def test_a_const_assert_names_core_under_the_forwarder(tmp_path):
+    """The forwarder calls the CRT's `_assert`: E0015 in msi suminfo.rs's layout checks."""
+    body = "fn f(p: *const u8) { assert!(!p.is_null()); }\n"
+    (tmp_path / "m.rs").write_text(
+        "// don't open a \"string\n"
+        "const _: () = {\n    assert!(A == 1);\n    core::assert!(B == 2);\n};\n"
+        "const T: [u8; 2] = { assert!(C == ';' as u8); [0; 2] };\n"
+        "fn g() { const { assert!(D) }; assert!(x); }\n" + body
+    )
+    assert pr.qualify_crate_const_asserts(tmp_path) == []  # no forwarder, nothing to fix
+    (tmp_path / "prelude.rs").write_text("macro_rules! assert {\n    () => {};\n}\n")
+    assert pr.qualify_crate_const_asserts(tmp_path) == [tmp_path / "m.rs"]
+    text = (tmp_path / "m.rs").read_text()
+    for const in ("A == 1", "B == 2", "C == ';' as u8", "D"):
+        assert f" core::assert!({const})" in text
+    assert "}; assert!(x); }" in text and body in text
+    assert pr.qualify_crate_const_asserts(tmp_path) == []
+
+
 def test_a_sibling_definition_is_imported_and_promoted(tmp_path):
     mods = tmp_path / "setuplib"
     mods.mkdir()

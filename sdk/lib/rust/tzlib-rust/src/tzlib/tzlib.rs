@@ -5,11 +5,17 @@ pub static RUSTCONV_WSTR_0D644A93E8FC: [u16; 4] = [0x0054u16, 0x005A, 0x0049, 0x
 pub static RUSTCONV_WSTR_19D2AA1F9941: [u16; 4] = [0x0053u16, 0x0074, 0x0064, 0x0000];
 pub static RUSTCONV_WSTR_39CDE5D97C33: [u16; 8] = [0x0044u16, 0x0065, 0x0066, 0x0061, 0x0075, 0x006C, 0x0074, 0x0000];
 pub static RUSTCONV_WSTR_3D611D143C84: [u16; 6] = [0x0049u16, 0x006E, 0x0064, 0x0065, 0x0078, 0x0000];
-pub static RUSTCONV_WSTR_9A3585C3EC10: [u16; 27] = [
-    0x0044u16, 0x0069, 0x0073, 0x0061, 0x0062, 0x006C, 0x0065, 0x0041, 0x0075, 0x0074,
-    0x006F, 0x0044, 0x0061, 0x0079, 0x006C, 0x0069, 0x0067, 0x0068, 0x0074, 0x0054,
-    0x0069, 0x006D, 0x0065, 0x0053, 0x0065, 0x0074, 0x0000,
-];
+/// "DynamicDaylightTimeDisabled", the name since Vista (was "DisableAutoDaylightTimeSet").
+static DYNAMIC_DAYLIGHT_TIME_DISABLED: [u16; 28] = {
+    let name = b"DynamicDaylightTimeDisabled\0";
+    let mut wide = [0u16; 28];
+    let mut i = 0;
+    while i < wide.len() {
+        wide[i] = name[i] as u16;
+        i += 1;
+    }
+    wide
+};
 pub static RUSTCONV_WSTR_A55FEFE44CAF: [u16; 53] = [
     0x0053u16, 0x0059, 0x0053, 0x0054, 0x0045, 0x004D, 0x005C, 0x0043, 0x0075, 0x0072,
     0x0072, 0x0065, 0x006E, 0x0074, 0x0043, 0x006F, 0x006E, 0x0074, 0x0072, 0x006F,
@@ -336,7 +342,7 @@ pub unsafe extern "C" fn EnumerateTimeZoneList(
             }
 
             /* Call the user-provided callback */
-            lError = (Callback.unwrap_unchecked())(hZoneKey, Context) as LONG;
+            lError = (Callback.unwrap_unchecked())(hZoneKey, core::ptr::addr_of!(szKeyName) as LPCWSTR, Context) as LONG;
             // lError = QueryTimeZoneData(hZoneKey, Context);
 
             RegCloseKey(hZoneKey);
@@ -363,10 +369,9 @@ pub unsafe extern "C" fn GetAutoDaylight() -> BOOL {
         return FALSE as BOOL;
     }
 
-    // NOTE: On Vista+: REG_DWORD "DynamicDaylightTimeDisabled"
     dwValueSize = core::mem::size_of::<DWORD>() as DWORD;
     lError = RegQueryValueExW(hKey,
-                              RUSTCONV_WSTR_9A3585C3EC10.as_ptr() as LPCWSTR,
+                              DYNAMIC_DAYLIGHT_TIME_DISABLED.as_ptr() as LPCWSTR,
                               core::ptr::null_mut(),
                               core::ptr::addr_of_mut!(dwType),
                               core::ptr::addr_of_mut!(dwDisabled) as LPBYTE,
@@ -404,16 +409,15 @@ pub unsafe extern "C" fn SetAutoDaylight(mut EnableAutoDaylightTime: BOOL) {
 
     if EnableAutoDaylightTime == 0 {
         /* Auto-Daylight disabled: set the value to TRUE */
-        // NOTE: On Vista+: REG_DWORD "DynamicDaylightTimeDisabled"
         RegSetValueExW(hKey,
-                       RUSTCONV_WSTR_9A3585C3EC10.as_ptr(),
+                       DYNAMIC_DAYLIGHT_TIME_DISABLED.as_ptr(),
                        0,
                        REG_DWORD,
                        core::ptr::addr_of_mut!(dwDisabled) as LPBYTE,
                        core::mem::size_of::<DWORD>() as DWORD);
     } else {
         /* Auto-Daylight enabled: just delete the value */
-        RegDeleteValueW(hKey, RUSTCONV_WSTR_9A3585C3EC10.as_ptr());
+        RegDeleteValueW(hKey, DYNAMIC_DAYLIGHT_TIME_DISABLED.as_ptr());
     }
 
     RegCloseKey(hKey);
