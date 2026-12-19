@@ -807,9 +807,9 @@ Two things it will not do. It **hard-fails** on a missing build dir or a graph o
 a CMakeLists edit, rather than reporting the smaller tree a partial answer produces (fix:
 `./vibeos-cli build --arch <a>`); and `--check` **fails on a compiled source that matches
 no rule**, so a new top-level area has to be classified before the ledger prints at all —
-the same ratchet `vendored.py --check` applies to a new vendor drop. Coverage is computed
-from the `Rust twin` column (the module has a crate in `sdk/lib/rust/`), never from
-"out of build", because out-of-build also holds upstream C this port never compiled.
+the same ratchet `vendored.py --check` applies to a new vendor drop. The figure to drive
+to zero is `Live C` per surface; there is no coverage percentage, and C outside every build
+graph is not read (so deleting translated C cannot move a number).
 
 It is a LINE ledger, not a symbol one: for who backs a specific export ask
 `tools/codegen export-census`, and for whether a flip took at the symbol level ask
