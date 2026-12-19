@@ -326,40 +326,17 @@ unsafe fn KiGetCpuVendor() -> ULONG {
 #[no_mangle]
 pub unsafe extern "system" fn KiSetProcessorType() {
     let mut CpuInfo: _CPU_INFO = core::mem::zeroed();
-    let mut Stepping: ULONG;
-    let mut Type: ULONG;
-    let mut ExtendModel: BOOLEAN;
+
+    // Fills in the PRCB's VendorString.
+    KiGetCpuVendor();
 
     KiCpuId(&mut CpuInfo, 1);
+    let (Type, Step) = crate::ke::x86x64::cpuinfo::type_and_step(CpuInfo.__bindgen_anon_1.Eax);
 
-    let CpuSignature = CpuInfo.__bindgen_anon_1.Eax;
-    let Step = CpuSignature & 0xF;
-    let Model = (CpuSignature >> 4) & 0xF;
-    let Family = (CpuSignature >> 8) & 0xF;
-    let ExtendedModel = (CpuSignature >> 16) & 0xF;
-    let ExtendedFamily = (CpuSignature >> 20) & 0xFF;
-
-    Stepping = Model;
-    ExtendModel = if Family == 15 { 1 } else { 0 };
-
-    if Family == 6 {
-        let Vendor = KiGetCpuVendor();
-        ExtendModel |= if Vendor == CPU_INTEL { 1 } else { 0 };
-    }
-
-    if ExtendModel != 0 {
-        Stepping |= ExtendedModel << 4;
-    }
-    Stepping = (Stepping << 8) | Step;
-
-    Type = Family;
-    if Family == 15 {
-        Type += core::cmp::min(ExtendedFamily, 0xF0);
-    }
-
-    (*KeGetCurrentPrcb()).CpuID = 1;
-    (*KeGetCurrentPrcb()).CpuType = Type as UCHAR;
-    (*KeGetCurrentPrcb()).CpuStep = Stepping as USHORT;
+    let Prcb = KeGetCurrentPrcb();
+    (*Prcb).CpuID = 1;
+    (*Prcb).CpuType = Type as UCHAR;
+    (*Prcb).CpuStep = Step as USHORT;
 }
 
 // CODE_SEG("INIT")

@@ -609,7 +609,7 @@ Neither the cohab registry, `<stem>.rs`, nor a symbol search of the crate the fl
 | `drivers/wdm/audio/backpln/portcls/guid.cpp` | `portcls-rust` |  |  |
 | `hal/halx86/apic/apic.c` | `hal-rust` | mirrored: 4e98ffc52b0 (69368bf7fcb, hal-rust x86/apic.rs) | upstream-sync |
 | `hal/halx86/apic/rtctimer.c` | `hal-rust` | mirrored: 7b2cd533bb0 (hal-rust x86/rtctimer.rs) | upstream-sync |
-| `hal/halx86/generic/spinlock.c` | none |  |  |
+| `hal/halx86/generic/spinlock.c` | none | cosmetic: d4a3ad83961 | upstream-sync |
 | `hal/halx86/minihal/halinit.c` | none |  |  |
 | `modules/rostests/apitests/shell32/CUserNotification.cpp` | `shell32-rust` |  |  |
 | `modules/rostests/apitests/shell32/OpenAs_RunDLL.cpp` | `shell32-rust` |  |  |
@@ -636,20 +636,20 @@ Neither the cohab registry, `<stem>.rs`, nor a symbol search of the crate the fl
 | `ntoskrnl/ke/arm64/trap.c` | none |  |  |
 | `ntoskrnl/ke/i386/mproc.c` | none |  |  |
 | `ntoskrnl/ke/x86x64/cacheinfo.c` | none | mirrored: 83a6af0773b (ke/x86x64/cacheinfo.rs) | upstream-sync |
-| `ntoskrnl/ke/x86x64/cpuinfo.c` | `ntoskrnl-rust` | REAL, ported: bc0a1de8b26 vendor strings (ke/x86x64/cpuinfo.rs); 0e95a343b33 was mirrored; d3109a8ec95 not read | upstream-sync |
+| `ntoskrnl/ke/x86x64/cpuinfo.c` | `ntoskrnl-rust` | REAL, ported: bc0a1de8b26 vendor strings (ke/x86x64/cpuinfo.rs); d3109a8ec95 extended model for every family 6; 0e95a343b33 was mirrored | upstream-sync |
 | `ntoskrnl/mm/ARM3/expool.c` | `ntoskrnl-rust` |  |  |
-| `ntoskrnl/mm/ARM3/pool.c` | `ntoskrnl-rust` |  |  |
+| `ntoskrnl/mm/ARM3/pool.c` | `ntoskrnl-rust` | cosmetic: 34d5a35b74e whitespace | upstream-sync |
 | `ntoskrnl/ps/i386/psldt.c` | `ntoskrnl-rust` |  |  |
-| `sdk/lib/conutils/instream.c` | `conutils-rust` |  |  |
+| `sdk/lib/conutils/instream.c` | `conutils-rust` | cosmetic: 2d07d8a7cdc include order | upstream-sync |
 | `sdk/lib/crt/printf/streamout.c` | none |  |  |
 | `sdk/lib/crt/printf/wvsprintfA.c` | none |  |  |
-| `sdk/lib/crt/recalloc.c` | none |  |  |
+| `sdk/lib/crt/recalloc.c` | none | still C: msvcrtex.cmake builds it | upstream-sync |
 | `sdk/lib/crt/string/strnlen.c` | none |  |  |
-| `sdk/lib/delayimp/pfnDliNotifyHook2.c` | `delayimp-rust` |  |  |
+| `sdk/lib/delayimp/pfnDliNotifyHook2.c` | `delayimp-rust` | cosmetic: 3ac86990e34 explicit NULL initialiser | upstream-sync |
 | `sdk/lib/dnslib/debug.c` | `dnslib-rust` |  |  |
 | `sdk/lib/libwine/string.c` | none |  |  |
 | `sdk/lib/rtl/priv.c` | `rtl-strings`, `rtl-rust` |  |  |
-| `sdk/lib/rtl/processor.c` | `rtl-strings`, `rtl-rust` |  |  |
+| `sdk/lib/rtl/processor.c` | `rtl-strings`, `rtl-rust` | mirrored: ed51a5d1e22 (rtl-strings cabi) | upstream-sync |
 | `sdk/lib/rtl/runonce.c` | `rtl-rust` |  |  |
 | `sdk/lib/rtl/security.c` | `rtl-strings`, `rtl-rust` |  |  |
 | `sdk/lib/rtl/unicode.c` | `rtl-strings`, `rtl-rust` | mirrored: 1cf31524d50 C-only swprintf rename; 3518663767d moved RtlCompareUnicodeStrings to unicode_vista.c (Rust cabi/mod.rs:1435, ntdll exports it unconditionally) | msvcrt-homebrew |
