@@ -296,6 +296,14 @@ is a lead.
     a first ask from 72 s to 56 s, with identical output. Owed: re-time a whole resolve (4441
     recorded runs took 235 h; mshtml's worst was 3.6 h) and profile what is left of it.
   - difftest/modrun suites for the five DX modules.
+  - ReactOS commits past the cursor (539b424a612..d352c31cca0, 49 commits): STARTED 2026-12-19.
+    - Ported: b68e5b81b6 (handle free list; ours leaked the losing list), d352c31cca0
+      (TIF_SYSTEMTHREAD on all system threads), 50901ab3ff5 (`file.txt:stream` titles).
+    - Nothing to port: a9f9b6b356 (our pool has no second check), c3f1155194 (NT6 export level
+      only), d1a2948f95 (upstream's tcpip is not in this tree; netstack-rust's answer for an
+      unassociated connection is unread).
+    - Owed: e5473c12b9 (amd64 trap.S: lower IRQL in KiIpiInterrupt; check every other TF_IRQL
+      user first) and the rest of the range.
 - **Worktree `vibeos-upstream-sync`** (branch `upstream-sync-2`, fully merged): removed at park.
 
 ## RESUME HERE (2026-12-13; branch `upstream-sync-msxml3`, worktree `vibeos-d3dx9`)
