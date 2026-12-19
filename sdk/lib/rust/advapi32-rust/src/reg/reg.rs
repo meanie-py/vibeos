@@ -64,6 +64,100 @@ pub unsafe extern "system" fn RegOverridePredefKey(hKey: HKEY, mut hNewHKey: HKE
     ErrorCode
 }
 
+const TIME_ZONES: PCWSTR =
+    w!("SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Time Zones").as_ptr() as PCWSTR;
+
+unsafe extern "system" {
+    fn GetTimeZoneInformationForYear(
+        wYear: USHORT,
+        pdtzi: PDYNAMIC_TIME_ZONE_INFORMATION,
+        ptzi: *mut TIME_ZONE_INFORMATION,
+    ) -> BOOL;
+}
+
+/// The `index`th zone in the registry, with its current rule.
+#[no_mangle]
+pub unsafe extern "system" fn EnumDynamicTimeZoneInformation(
+    index: DWORD,
+    info: PDYNAMIC_TIME_ZONE_INFORMATION,
+) -> DWORD {
+    if info.is_null() {
+        return ERROR_INVALID_PARAMETER as DWORD;
+    }
+    let mut tz: DYNAMIC_TIME_ZONE_INFORMATION = core::mem::zeroed();
+    let mut zones: HKEY = core::ptr::null_mut();
+    let mut ret = RegOpenKeyExW(HKEY_LOCAL_MACHINE, TIME_ZONES, 0, KEY_READ, &mut zones);
+    if ret != ERROR_SUCCESS as LONG {
+        return ret as DWORD;
+    }
+    let mut size = tz.TimeZoneKeyName.len() as DWORD;
+    ret = RegEnumKeyExW(
+        zones,
+        index,
+        tz.TimeZoneKeyName.as_mut_ptr(),
+        &mut size,
+        core::ptr::null_mut(),
+        core::ptr::null_mut(),
+        core::ptr::null_mut(),
+        core::ptr::null_mut(),
+    );
+    RegCloseKey(zones);
+    if ret != ERROR_SUCCESS as LONG {
+        return ret as DWORD;
+    }
+    tz.DynamicDaylightTimeDisabled = 1; // the current rule, not one year's
+    if GetTimeZoneInformationForYear(0, &mut tz, info as *mut TIME_ZONE_INFORMATION) == 0 {
+        return GetLastError();
+    }
+    (*info).TimeZoneKeyName = tz.TimeZoneKeyName;
+    (*info).DynamicDaylightTimeDisabled = 0;
+    ERROR_SUCCESS as DWORD
+}
+
+/// The first and last year a zone has its own rule for.
+#[no_mangle]
+pub unsafe extern "system" fn GetDynamicTimeZoneInformationEffectiveYears(
+    info: *const DYNAMIC_TIME_ZONE_INFORMATION,
+    first: *mut DWORD,
+    last: *mut DWORD,
+) -> DWORD {
+    if info.is_null() || first.is_null() || last.is_null() {
+        return ERROR_INVALID_PARAMETER as DWORD;
+    }
+    let mut zones: HKEY = core::ptr::null_mut();
+    let mut zone: HKEY = core::ptr::null_mut();
+    let mut years: HKEY = core::ptr::null_mut();
+    let mut found = false;
+    if RegOpenKeyExW(HKEY_LOCAL_MACHINE, TIME_ZONES, 0, KEY_READ, &mut zones) == 0 {
+        if RegOpenKeyExW(zones, (*info).TimeZoneKeyName.as_ptr(), 0, KEY_READ, &mut zone) == 0 {
+            if RegOpenKeyExW(zone, w!("Dynamic DST").as_ptr() as PCWSTR, 0, KEY_READ, &mut years) == 0 {
+                found = [(w!("FirstEntry").as_ptr() as PCWSTR, first), (w!("LastEntry").as_ptr() as PCWSTR, last)]
+                    .into_iter()
+                    .all(|(name, year)| {
+                        let (mut kind, mut value, mut size) = (0, 0u32, 4);
+                        let ret = RegQueryValueExW(
+                            years,
+                            name,
+                            core::ptr::null_mut(),
+                            &mut kind,
+                            (&raw mut value).cast(),
+                            &mut size,
+                        );
+                        let good = ret == 0 && kind == REG_DWORD as DWORD;
+                        if good {
+                            *year = value;
+                        }
+                        good
+                    });
+                RegCloseKey(years);
+            }
+            RegCloseKey(zone);
+        }
+        RegCloseKey(zones);
+    }
+    if found { ERROR_SUCCESS as DWORD } else { ERROR_FILE_NOT_FOUND as DWORD }
+}
+
 #[no_mangle]
 pub unsafe extern "system" fn RegCloseKey(hKey: HKEY) -> LONG {
     let Status: NTSTATUS;

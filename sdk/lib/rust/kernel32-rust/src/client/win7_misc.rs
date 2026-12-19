@@ -8,6 +8,7 @@ use crate::prelude::*;
 use crate::wine::timezone::{
     GetTimeZoneInformation, RtlQueryDynamicTimeZoneInformation, RTL_DYNAMIC_TIME_ZONE_INFORMATION,
 };
+use crate::string::locale::NLS_RegOpenKey;
 use core::ffi::c_void;
 
 const FALSE: BOOL = 0;
@@ -100,27 +101,144 @@ pub unsafe extern "system" fn GetDynamicTimeZoneInformation(
     ret
 }
 
+/// A value of a `Time Zones` key and its length, if it has this type and fits.
+fn zone_value(Key: HANDLE, Name: &[WCHAR], Type: ULONG) -> Option<([u8; 128], usize)> {
+    let mut ValueName = UNICODE_STRING {
+        Length: core::mem::size_of_val(Name) as USHORT,
+        MaximumLength: core::mem::size_of_val(Name) as USHORT,
+        Buffer: Name.as_ptr() as *mut WCHAR,
+    };
+    // KEY_VALUE_PARTIAL_INFORMATION: TitleIndex, Type, DataLength, then the data.
+    let mut Info = [0u32; 3 + 32];
+    let mut Length: ULONG = 0;
+    // SAFETY: every pointer is to a local that outlives the call, with its true size; the
+    // kernel validates the handle.
+    let Status = unsafe {
+        NtQueryValueKey(
+            Key,
+            &mut ValueName,
+            KeyValuePartialInformation,
+            Info.as_mut_ptr() as PVOID,
+            core::mem::size_of_val(&Info) as ULONG,
+            &mut Length,
+        )
+    };
+    if !NT_SUCCESS(Status) || Info[1] != Type {
+        return None;
+    }
+    let mut Data = [0u8; 128];
+    for (Bytes, Word) in Data.chunks_exact_mut(4).zip(&Info[3..]) {
+        Bytes.copy_from_slice(&Word.to_le_bytes());
+    }
+    Some((Data, (Info[2] as usize).min(128)))
+}
+
+/// A zone's `Std` or `Dlt` name, always NUL-terminated.
+fn zone_name(Key: HANDLE, Name: &[WCHAR]) -> Option<[WCHAR; 32]> {
+    let (Data, Length) = zone_value(Key, Name, REG_SZ as ULONG)?;
+    let mut Text = [0; 32];
+    for (Unit, Bytes) in Text[..31].iter_mut().zip(Data[..Length].chunks_exact(2)) {
+        *Unit = WCHAR::from_le_bytes([Bytes[0], Bytes[1]]);
+    }
+    Some(Text)
+}
+
+/// The rule in a REG_TZI_FORMAT value (`TZI`, or a year under `Dynamic DST`), without names.
+fn zone_rule(Key: HANDLE, Name: &[WCHAR]) -> Option<TIME_ZONE_INFORMATION> {
+    let (Data, 44) = zone_value(Key, Name, REG_BINARY as ULONG)? else {
+        return None;
+    };
+    let bias = |at: usize| LONG::from_le_bytes([Data[at], Data[at + 1], Data[at + 2], Data[at + 3]]);
+    let date = |at: usize| {
+        let word = |n: usize| WORD::from_le_bytes([Data[at + 2 * n], Data[at + 2 * n + 1]]);
+        SYSTEMTIME {
+            wYear: word(0),
+            wMonth: word(1),
+            wDayOfWeek: word(2),
+            wDay: word(3),
+            wHour: word(4),
+            wMinute: word(5),
+            wSecond: word(6),
+            wMilliseconds: word(7),
+        }
+    };
+    Some(TIME_ZONE_INFORMATION {
+        Bias: bias(0),
+        StandardName: [0; 32],
+        StandardDate: date(12),
+        StandardBias: bias(4),
+        DaylightName: [0; 32],
+        DaylightDate: date(28),
+        DaylightBias: bias(8),
+    })
+}
+
+/// The decimal digits of a year, the name of its value under `Dynamic DST`.
+fn year_digits(Year: USHORT, Digits: &mut [WCHAR; 5]) -> &[WCHAR] {
+    let mut Rest = Year;
+    let mut At = Digits.len();
+    loop {
+        At -= 1;
+        Digits[At] = b'0' as WCHAR + Rest % 10;
+        Rest /= 10;
+        if Rest == 0 {
+            return &Digits[At..];
+        }
+    }
+}
+
+/// The rule a zone had in a year, from `Time Zones`. A zone set without a key name has no rule
+/// table, so its own rule applies to every year.
 #[no_mangle]
 pub unsafe extern "system" fn GetTimeZoneInformationForYear(
     wYear: USHORT,
     pdtzi: PDYNAMIC_TIME_ZONE_INFORMATION,
     ptzi: LPTIME_ZONE_INFORMATION,
 ) -> BOOL {
-    let _ = wYear; // We have no per-year rule tables; the standard rule applies to every year.
     if ptzi.is_null() {
         SetLastError(ERROR_INVALID_PARAMETER);
         return FALSE;
     }
-    if pdtzi.is_null() {
-        GetTimeZoneInformation(ptzi);
+    let mut Zone: DYNAMIC_TIME_ZONE_INFORMATION = core::mem::zeroed();
+    if !pdtzi.is_null() {
+        Zone = *pdtzi;
+    } else if GetDynamicTimeZoneInformation(&mut Zone) == TIME_ZONE_ID_INVALID as DWORD {
+        return FALSE;
+    }
+    if Zone.TimeZoneKeyName[0] == 0 {
+        *ptzi = *(&raw const Zone as *const TIME_ZONE_INFORMATION);
         return TRUE;
     }
-    // Copy the TIME_ZONE_INFORMATION prefix out of the dynamic structure.
-    core::ptr::copy_nonoverlapping(
-        pdtzi as *const TIME_ZONE_INFORMATION,
-        ptzi,
-        1,
-    );
+
+    let Zones = w!("\\Registry\\Machine\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Time Zones\\");
+    let ZonesLen = Zones.len() - 1;
+    let mut Path = [0 as WCHAR; 256];
+    Path[..ZonesLen].copy_from_slice(&Zones[..ZonesLen]);
+    Path[ZonesLen..ZonesLen + 127].copy_from_slice(&Zone.TimeZoneKeyName[..127]);
+    let Key = NLS_RegOpenKey(core::ptr::null_mut(), Path.as_ptr());
+    if Key.is_null() {
+        SetLastError(ERROR_FILE_NOT_FOUND as DWORD);
+        return FALSE;
+    }
+
+    let mut Rule = None;
+    if Zone.DynamicDaylightTimeDisabled == 0 {
+        let Years = NLS_RegOpenKey(Key, w!("Dynamic DST").as_ptr());
+        if !Years.is_null() {
+            Rule = zone_rule(Years, year_digits(wYear, &mut [0; 5]));
+            NtClose(Years);
+        }
+    }
+    let name = |n: &[WCHAR]| zone_name(Key, &n[..n.len() - 1]);
+    let Rule = Rule.or_else(|| zone_rule(Key, &w!("TZI")[..3]));
+    let Names = (name(w!("Std")), name(w!("Dlt")));
+    NtClose(Key);
+
+    let (Some(Rule), (Some(StandardName), Some(DaylightName))) = (Rule, Names) else {
+        SetLastError(ERROR_FILE_NOT_FOUND as DWORD);
+        return FALSE;
+    };
+    *ptzi = TIME_ZONE_INFORMATION { StandardName, DaylightName, ..Rule };
     TRUE
 }
 

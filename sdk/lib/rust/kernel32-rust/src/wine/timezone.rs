@@ -140,7 +140,7 @@ pub unsafe fn LL2FILETIME(ll: u64, pft: *mut FILETIME) {
 pub unsafe fn FILETIME2LL(pft: *const FILETIME) -> i64 {
     ((((*pft).dwHighDateTime as i64) << 32) + (*pft).dwLowDateTime as i64)
 }
-unsafe fn IsLeapYear(Year: i32) -> i32 {
+fn IsLeapYear(Year: i32) -> i32 {
     return if Year % 4 == 0 && (Year % 100 != 0 || Year % 400 == 0) {
         1
     } else {

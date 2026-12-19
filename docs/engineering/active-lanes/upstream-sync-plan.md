@@ -317,9 +317,11 @@ is a lead.
     - Ported, the dynamic time zone part of 3765bf7b6f, 37986cf6e6 and 4854504c03:
       RtlQuery/RtlSetDynamicTimeZoneInformation, SetDynamicTimeZoneInformation, the zone key
       name and daylight switch in GetDynamicTimeZoneInformation, and both callers (timedate,
-      syssetup). Owed from it: system information class 102 (our table stops at 90; kernel32
-      sets the zone through class 44), per-year rules in GetTimeZoneInformationForYear,
-      EnumDynamicTimeZoneInformation, GetDynamicTimeZoneInformationEffectiveYears.
+      syssetup). GetTimeZoneInformationForYear reads the
+      zone's own rule for that year; EnumDynamicTimeZoneInformation and
+      GetDynamicTimeZoneInformationEffectiveYears are in advapi32. Owed from it: system
+      information class 102 (our table stops at 90; kernel32 sets the zone through class 44),
+      and zone data: our media has no `Dynamic DST` keys, so every year gets the current rule.
     - Owed as one block, the NLS feature: 7643c12fd8, 71b2fa00c8, 62674d3dca, 324297e43f, the
       rest of 37986cf6e6, 2324a9e888, with the cleanups that depend on it (ef45d475c5,
       2136695aef, dd5470a366, e9abfe53ef). The NLS system calls are stubs in ntdll here, and

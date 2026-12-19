@@ -23,7 +23,7 @@ pub(crate) static mut DefaultHandlesDisabled: BOOLEAN = 0u8;
 pub(crate) static mut DefaultHandleHKUDisabled: BOOLEAN = 0u8;
 pub(crate) static mut DllInitialized: BOOLEAN = 0u8;
 
-pub(crate) unsafe fn is_string(r#type: DWORD) -> core::ffi::c_int {
+pub(crate) fn is_string(r#type: DWORD) -> core::ffi::c_int {
     ((r#type == REG_SZ) || (r#type == REG_EXPAND_SZ) || (r#type == REG_MULTI_SZ)) as core::ffi::c_int
 }
 #[no_mangle]
