@@ -242,8 +242,9 @@ while your lane sits in its queue.
   Run `vibeos-lint --root . --update-unsafe-counts` (in `tools/vibeos-lint`) on the merged tree
   and commit the result. The metric changed on 2026-12-18 (batch 423: checked-in bindgen output
   no longer counts, total 679K → 117K), so a row computed before that merge is in the old unit
-  and a 3-way merge of two counts is meaningless either way. The ratchet only lets a row fall;
-  a rise is yours to explain in the request.
+  and a 3-way merge of two counts is meaningless either way. The ratchet only lets a row fall,
+  and a burn-down that leaves its row high fails `check` until you re-record; a rise is yours to
+  explain in the request.
 - **Compose the request from `./vibeos-cli land`'s output, in a later step than the commit.** A
   SHA typed in the same batch as the commit is a guess; three requests named SHAs that did not
   exist.

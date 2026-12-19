@@ -3846,6 +3846,21 @@ CONTROLS: list[Control] = [
             "tools/lint-baseline/unsafe_surface_counts.txt": "w-rust 0\n",
         },
     ),
+    # The other direction: a row above the actual count is headroom a regression spends unseen
+    # (sxs-rust was recorded at 64 with 61 real, batch 442).
+    Control(
+        name="scan_unsafe_surface",
+        script="tools/scan_unsafe_surface.py",
+        argv=["--lint"],
+        bad={
+            "sdk/lib/rust/w-rust/src/lib.rs": _UNSAFE_SURFACE_BAD,
+            "tools/lint-baseline/unsafe_surface_counts.txt": "w-rust 3\n",
+        },
+        good={
+            "sdk/lib/rust/w-rust/src/lib.rs": _UNSAFE_SURFACE_BAD,
+            "tools/lint-baseline/unsafe_surface_counts.txt": "w-rust 1\n",
+        },
+    ),
     Control(
         name="scan_foreign_enum",
         script="tools/scan_foreign_enum.py",
