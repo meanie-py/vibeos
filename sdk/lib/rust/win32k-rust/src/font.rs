@@ -1126,7 +1126,21 @@ pub unsafe extern "system" fn NtGdiGetGlyphOutline(
     let dc: PDC;
     let mut pvBuf: *mut core::ffi::c_void = core::ptr::null_mut();
     let mut gm: GLYPHMETRICS = core::mem::zeroed();
+    let mut mat2: MAT2 = core::mem::zeroed();
     let mut Status: i32 = STATUS_SUCCESS;
+
+    // Divergence from the C, which hands the caller's matrix pointer to the renderer unprobed and
+    // lets it write the metrics through a NULL pgm: either one faults in the kernel.
+    if !pmat2.is_null()
+        && !crate::copy::capture_from_user(
+            core::ptr::addr_of_mut!(mat2) as *mut core::ffi::c_void,
+            pmat2 as *const core::ffi::c_void,
+            core::mem::size_of::<MAT2>(),
+        )
+    {
+        EngSetLastError(ERROR_INVALID_PARAMETER);
+        return GDI_ERROR;
+    }
 
     dc = DC_LockDc(hdc);
     if dc.is_null() {
@@ -1147,14 +1161,10 @@ pub unsafe extern "system" fn NtGdiGetGlyphOutline(
             dc,
             wch,
             iFormat,
-            if !pgm.is_null() {
-                core::ptr::addr_of_mut!(gm)
-            } else {
-                core::ptr::null_mut()
-            },
+            core::ptr::addr_of_mut!(gm),
             cjBuf,
             pvBuf,
-            pmat2,
+            if pmat2.is_null() { core::ptr::null() } else { core::ptr::addr_of!(mat2) },
             bIgnoreRotation,
         );
 
@@ -1213,7 +1223,21 @@ pub unsafe extern "system" fn NtGdiGetGlyphOutline(
     let dc: PDC;
     let mut pvBuf: *mut core::ffi::c_void = core::ptr::null_mut();
     let mut gm: GLYPHMETRICS = core::mem::zeroed();
+    let mut mat2: MAT2 = core::mem::zeroed();
     let mut Status: i32 = STATUS_SUCCESS;
+
+    // Divergence from the C, which hands the caller's matrix pointer to the renderer unprobed and
+    // lets it write the metrics through a NULL pgm: either one faults in the kernel.
+    if !pmat2.is_null()
+        && !crate::copy::capture_from_user(
+            core::ptr::addr_of_mut!(mat2) as *mut core::ffi::c_void,
+            pmat2 as *const core::ffi::c_void,
+            core::mem::size_of::<MAT2>(),
+        )
+    {
+        EngSetLastError(ERROR_INVALID_PARAMETER);
+        return GDI_ERROR;
+    }
 
     dc = DC_LockDc(hdc);
     if dc.is_null() {
@@ -1234,14 +1258,10 @@ pub unsafe extern "system" fn NtGdiGetGlyphOutline(
             dc,
             wch,
             iFormat,
-            if !pgm.is_null() {
-                core::ptr::addr_of_mut!(gm)
-            } else {
-                core::ptr::null_mut()
-            },
+            core::ptr::addr_of_mut!(gm),
             cjBuf,
             pvBuf,
-            pmat2,
+            if pmat2.is_null() { core::ptr::null() } else { core::ptr::addr_of!(mat2) },
             bIgnoreRotation,
         );
 

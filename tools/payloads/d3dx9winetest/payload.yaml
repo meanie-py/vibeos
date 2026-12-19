@@ -9,7 +9,8 @@
 # Most suites need a Direct3D device. wined3d refuses the system opengl32 (GL 1.1, no shaders), and
 # a suite without a device SKIPS and still exits 0, so Mesa softpipe is staged beside the exe
 # (tools/mesa/build-mesa.sh). Check the summary lines for "0 tests executed" before trusting a run.
-# asm.c:284 is todo_wine upstream: Wine's C fails it too, and the sweep does not apply todo.
+# WINETEST_PLATFORM=reactos is set, so todo_wine checks (which Wine's C fails too) count as todo; a
+# "Test succeeded inside todo block" line is us doing better than Wine, not a defect.
 name: d3dx9winetest
 description: Wine d3dx9_36 conformance suites under the apitest sweep runner
 
@@ -27,6 +28,8 @@ binaries:
     dest: bin/apitest-cwd.txt
   - src: build-{arch}/modules/rostests/winetests/d3dx9_36/d3dx9_36_winetest.exe
     dest: bin/d3dx9_36_winetest.exe
+  - src: build-{arch}/base/applications/cmdutils/reg/reg.exe
+    dest: bin/reg.exe
   - src: .cache/mesa/{arch}/opengl32.dll
     dest: bin/opengl32.dll
   - src: .cache/mesa/{arch}/libgallium_wgl.dll

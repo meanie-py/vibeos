@@ -1017,8 +1017,8 @@ unsafe extern "C" fn wined3d_state_record_lights(
     /* Lights... For a recorded state block, we just had a chain of actions
      * to perform, so we need to walk that chain and update any actions which
      * differ. */
-    dst = (rb_head((*dst_state).lights_tree.root) as *mut u8).offset(-232isize) as *mut wined3d_light_info;
-    while dst != (core::ptr::null_mut::<u8>().offset(-232isize)) as *mut wined3d_light_info {
+    dst = (rb_head((*dst_state).lights_tree.root) as *mut u8).offset(-(core::mem::offset_of!(wined3d_light_info, entry) as isize)) as *mut wined3d_light_info;
+    while dst != (core::ptr::null_mut::<u8>().offset(-(core::mem::offset_of!(wined3d_light_info, entry) as isize))) as *mut wined3d_light_info {
         src = wined3d_light_state_get_light(src_state, (*dst).OriginalIndex) as *const wined3d_light_info;
         if !src.is_null() {
             (*dst).OriginalParms = (*src).OriginalParms;
@@ -1047,7 +1047,7 @@ unsafe extern "C" fn wined3d_state_record_lights(
                 (*dst).glIndex = -1;
             }
         }
-        dst = (rb_next(core::ptr::addr_of_mut!((*dst).entry)) as *mut u8).offset(-232isize)
+        dst = (rb_next(core::ptr::addr_of_mut!((*dst).entry)) as *mut u8).offset(-(core::mem::offset_of!(wined3d_light_info, entry) as isize))
             as *mut wined3d_light_info;
     }
 }

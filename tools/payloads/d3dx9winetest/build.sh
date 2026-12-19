@@ -7,7 +7,11 @@
 # reads the suite names out of d3dx9_36_winetest.exe, so this builds that exe first: the
 # compiler runs payloads before the main ninja pass, so on a fresh arch it does not exist yet.
 # Skips come from skips.txt, each with its reason.
-# It also fetches the Mesa that payload.yaml stages, and raises the suites' 120s limit.
+# It also fetches the Mesa that payload.yaml stages, raises the suites' 120s limit, and sets the
+# platform so that todo_wine applies (our test.h, built with USE_WINE_TODOS, keys it on "reactos",
+# not "wine"): what Wine's C fails too is not reported as ours.
+# D3DX9_PAGEHEAP="mesh effect" runs those suites once more at the end with page heap on, so a heap
+# overrun faults at the store that did it instead of later, in ntdll's free lists.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -27,4 +31,8 @@ done < <(grep -v '^[[:space:]]*\(#\|$\)' "$HERE/skips.txt")
 
 cd "$ROOT"
 python3 tools/payloads/olewinetest/gen_suites.py --arch "$A" --suites d3dx9_36 --register '' "${SKIPS[@]}" --out-dir "$HERE"
-sed -i '0,/^[^#]/s//timeout d3dx9_36_winetest.exe 900\n&/' "$HERE/winetest-suites-$A.txt"
+sed -i '0,/^[^#]/s//set WINETEST_PLATFORM=reactos\ntimeout d3dx9_36_winetest.exe 900\n&/' "$HERE/winetest-suites-$A.txt"
+if [ -n "${D3DX9_PAGEHEAP:-}" ]; then
+  echo 'reg.exe add "HKLM\Software\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\d3dx9_36_winetest.exe" /v GlobalFlag /t REG_DWORD /d 0x02000000 /f' >> "$HERE/winetest-suites-$A.txt"
+  for suite in $D3DX9_PAGEHEAP; do echo "d3dx9_36_winetest.exe $suite" >> "$HERE/winetest-suites-$A.txt"; done
+fi
