@@ -5,7 +5,9 @@
 //! mechanism the function says so and fails with ERROR_NOT_SUPPORTED instead of faking it.
 use ntdll_sys::nt::*;
 use crate::prelude::*;
-use crate::wine::timezone::GetTimeZoneInformation;
+use crate::wine::timezone::{
+    GetTimeZoneInformation, RtlQueryDynamicTimeZoneInformation, RTL_DYNAMIC_TIME_ZONE_INFORMATION,
+};
 use core::ffi::c_void;
 
 const FALSE: BOOL = 0;
@@ -83,13 +85,18 @@ pub unsafe extern "system" fn GetDynamicTimeZoneInformation(
     // The TIME_ZONE_INFORMATION prefix of DYNAMIC_TIME_ZONE_INFORMATION is layout-
     // compatible (SDK definition), so the base query fills it in place.
     let ret = GetTimeZoneInformation(pTimeZoneInformation as LPTIME_ZONE_INFORMATION);
-    // No registry time zone key name is exposed by the base query.
-    core::ptr::write_bytes(
-        core::ptr::addr_of_mut!((*pTimeZoneInformation).TimeZoneKeyName) as *mut u8,
-        0,
-        core::mem::size_of::<[WCHAR; 128]>(),
-    );
-    (*pTimeZoneInformation).DynamicDaylightTimeDisabled = FALSE as BOOLEAN;
+    if ret == TIME_ZONE_ID_INVALID as DWORD {
+        return ret;
+    }
+    // The zone's key name and the daylight switch live in the registry only.
+    let mut Stored: RTL_DYNAMIC_TIME_ZONE_INFORMATION = core::mem::zeroed();
+    let Status = RtlQueryDynamicTimeZoneInformation(&mut Stored);
+    if !NT_SUCCESS(Status) {
+        BaseSetLastNTError(Status);
+        return TIME_ZONE_ID_INVALID as DWORD;
+    }
+    (*pTimeZoneInformation).TimeZoneKeyName = Stored.TimeZoneKeyName;
+    (*pTimeZoneInformation).DynamicDaylightTimeDisabled = Stored.DynamicDaylightTimeDisabled;
     ret
 }
 

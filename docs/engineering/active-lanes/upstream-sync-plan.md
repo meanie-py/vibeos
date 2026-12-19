@@ -314,11 +314,16 @@ is a lead.
     - Ported: 28ba7f12fd (Sami Extended keyboard layout names).
     - Ported, and more than upstream: 7d2e566488 (RegLoadMUIStringW takes a directory; upstream
       only silences the warning, ours resolves the DLL path against it).
-    - Owed as one block, the dynamic time zones and NLS feature: 7643c12fd8, 71b2fa00c8,
-      62674d3dca, 324297e43f, 37986cf6e6, 2324a9e888, 3765bf7b6f, 4854504c03, with the cleanups
-      that depend on it (ef45d475c5, 2136695aef, dd5470a366, e9abfe53ef). ntdll exports the
-      dynamic time zone and NLS calls as stubs here, and the kernel has neither system call nor
-      information class 102. GetDynamicTimeZoneInformation exists but has no zone key name.
+    - Ported, the dynamic time zone part of 3765bf7b6f, 37986cf6e6 and 4854504c03:
+      RtlQuery/RtlSetDynamicTimeZoneInformation, SetDynamicTimeZoneInformation, the zone key
+      name and daylight switch in GetDynamicTimeZoneInformation, and both callers (timedate,
+      syssetup). Owed from it: system information class 102 (our table stops at 90; kernel32
+      sets the zone through class 44), per-year rules in GetTimeZoneInformationForYear,
+      EnumDynamicTimeZoneInformation, GetDynamicTimeZoneInformationEffectiveYears.
+    - Owed as one block, the NLS feature: 7643c12fd8, 71b2fa00c8, 62674d3dca, 324297e43f, the
+      rest of 37986cf6e6, 2324a9e888, with the cleanups that depend on it (ef45d475c5,
+      2136695aef, dd5470a366, e9abfe53ef). The NLS system calls are stubs in ntdll here, and
+      the kernel does not have them.
     - For the user to decide: 2ef7a87bd2 makes Pacific time the default zone; ours is Greenwich.
     - Nothing to port: 995c7663fb and b300d75d2b (MSVC-only ARM64 msvcrt assembly).
     - Not built here, so not synced: ed501b191a, b77e6ea766 and ec1f4c06a9 (acpi_new, the uACPI
