@@ -1641,9 +1641,17 @@ pub unsafe extern "C" fn RPCRT4_ReceiveWithAuth(Connection: *mut RpcConnection, 
             data_length = ((*CurrentHeader).common.frag_len as DWORD)
                 .wrapping_sub(hdr_length)
                 .wrapping_sub(header_auth_len as DWORD) as ULONG;
-            if data_length.wrapping_add(buffer_length) > (*pMsg).BufferLength as ULONG {
+            // The reassembled size is the SUM of wire fragment lengths: a wrap of this u32 sum
+            // skipped the realloc below and the memcpy ran up to 64 KiB past the buffer (a
+            // 64-bit host can hold ~4 GiB of fragments). The C and Wine have the same gap.
+            let Some(total) = data_length.checked_add(buffer_length) else {
+                WARN!("reassembled message length overflows\n");
+                status = (RPC_S_PROTOCOL_ERROR) as RPC_STATUS;
+                break 'fail;
+            };
+            if total > (*pMsg).BufferLength as ULONG {
                 /* allocation hint exceeded */
-                (*pMsg).BufferLength = data_length.wrapping_add(buffer_length) as ::core::ffi::c_uint;
+                (*pMsg).BufferLength = total as ::core::ffi::c_uint;
                 status = I_RpcReAllocateBuffer(pMsg);
                 if status != RPC_S_OK {
                     break 'fail;

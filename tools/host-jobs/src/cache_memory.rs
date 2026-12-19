@@ -271,13 +271,21 @@ for c in children: c.wait()
         let own: u32 = lines.next().unwrap().unwrap().parse().unwrap();
         let other: u32 = lines.next().unwrap().unwrap().parse().unwrap();
         let readable_other: u32 = lines.next().unwrap().unwrap().parse().unwrap();
+        let mut finder = super::Workers::new(&token, &[]);
+        finder.extend(&mut HashSet::new(), 0);
+        let found = finder.servers.contains(&server.id());
+        // Only this server from here on: discovery finds every sccache server on the host,
+        // and another lane's compile exiting mid-scan counted as `exited` (1 run in 60).
         let mut workers = super::Workers::new(&token, &[]);
+        workers.servers = vec![server.id()];
+        workers.discovery = std::time::Instant::now();
         let mut pids = HashSet::from([server.id()]);
         workers.extend(&mut pids, 0);
         // Matched workers are charged by their own VmHWM, outside the client's RSS set.
         let hwm = crate::memory::process_hwm_kib(&workers.live());
         drop(server.stdin.take());
         assert!(server.wait().unwrap().success());
+        assert!(found, "discovery finds a server by its name");
         assert_eq!(workers.matched, HashSet::from([own]));
         assert!(!workers.matched.contains(&other) && !workers.matched.contains(&readable_other));
         assert!(!pids.contains(&server.id()));

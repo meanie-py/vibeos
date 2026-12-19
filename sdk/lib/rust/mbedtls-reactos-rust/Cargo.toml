@@ -1,0 +1,17 @@
+# mbedtls-reactos-rust — Rust translation of sdk/lib/mbedtls_reactos, ReactOS's two adapters
+# for the vendored mbedTLS (vendor/mbedtls stays C). staticlib → libmbedtls_reactos_rust.a,
+# linked into mbedtls.dll by mbedtls-cargo.
+
+[package]
+name = "mbedtls-reactos-rust"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+name = "mbedtls_reactos_rust"
+path = "src/lib.rs"
+crate-type = ["staticlib"]
+
+[dependencies]
+strsafe-rust = { path = "../strsafe-rust" }
+panic-common = { path = "../panic-common", features = ["user"] }

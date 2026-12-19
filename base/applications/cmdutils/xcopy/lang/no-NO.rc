@@ -55,4 +55,5 @@ Where:\n\
 \t\tHvis ingen dato oppgis kopieres bare de filene som er\n\
 \t\teldre i målet enn i kilden\n\n"
 
+    STRING_NOCOPYTOSELF, "File cannot be copied onto itself.\n"
 }

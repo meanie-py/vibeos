@@ -143,6 +143,7 @@ unsafe extern "C" fn append_productcode(
         (len as usize).wrapping_mul(core::mem::size_of::<WCHAR>()),
     ) as *mut WCHAR;
     if newprop.is_null() {
+        free(prop as *mut core::ffi::c_void);
         return;
     }
     if !prop.is_null() {
@@ -189,6 +190,10 @@ unsafe extern "C" fn ITERATE_FindRelatedProducts(mut rec: *mut MSIRECORD, mut pa
     }
 
     uirow = MSI_CreateRecord(1 as UINT);
+    if uirow.is_null() {
+        RegCloseKey(hkey);
+        return ERROR_OUTOFMEMORY as UINT;
+    }
     attributes = MSI_RecordGetInteger(rec, 5 as UINT) as DWORD;
 
     while rc == ERROR_SUCCESS as UINT {

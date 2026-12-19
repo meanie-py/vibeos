@@ -1049,9 +1049,9 @@ impl CExtractSettingsPage {
     }
 }
 impl atl_rust::win::PropertyPage for CExtractSettingsPage {
-    unsafe fn on_set_active(&mut self) -> i32 { self.OnSetActive() as i32 }
-    unsafe fn on_wizard_next(&mut self) -> i32 { self.OnWizardNext() as i32 }
-    unsafe fn on_query_cancel(&mut self) -> i32 { self.OnQueryCancel() as i32 }
+    fn on_set_active(&mut self) -> i32 { unsafe { self.OnSetActive() as i32 } }
+    fn on_wizard_next(&mut self) -> i32 { unsafe { self.OnWizardNext() as i32 } }
+    fn on_query_cancel(&mut self) -> i32 { unsafe { self.OnQueryCancel() as i32 } }
 }
 pub unsafe fn CExtractSettingsPage__zeroed() -> CExtractSettingsPage { core::mem::zeroed() }
 pub unsafe fn CExtractSettingsPage__make_0(extract: *mut CZipExtract, password: *mut CStringA) -> CExtractSettingsPage { let mut __obj = CExtractSettingsPage__zeroed(); __obj.__ctor_0(extract, password); __obj }
@@ -1157,8 +1157,8 @@ impl CCompleteSettingsPage {
     }
 }
 impl atl_rust::win::PropertyPage for CCompleteSettingsPage {
-    unsafe fn on_set_active(&mut self) -> i32 { self.OnSetActive() as i32 }
-    unsafe fn on_wizard_finish(&mut self) -> i32 { self.OnWizardFinish() as i32 }
+    fn on_set_active(&mut self) -> i32 { unsafe { self.OnSetActive() as i32 } }
+    fn on_wizard_finish(&mut self) -> i32 { unsafe { self.OnWizardFinish() as i32 } }
 }
 pub unsafe fn CCompleteSettingsPage__zeroed() -> CCompleteSettingsPage { core::mem::zeroed() }
 pub unsafe fn CCompleteSettingsPage__make_0(extract: *mut CZipExtract) -> CCompleteSettingsPage { let mut __obj = CCompleteSettingsPage__zeroed(); __obj.__ctor_0(extract); __obj }

@@ -83,6 +83,24 @@ extern "C" {
 }
 pub use crate::prelude::_vsnwprintf as vsnprintfW; // sdk alias
 
+// hand: wmic at wine-11.23 (interactive mode, /value, the CRT-free output path)
+extern "C" {
+    pub fn malloc(size: usize) -> *mut c_void;
+    pub fn free(p: *mut c_void);
+}
+extern "system" {
+    pub fn GetConsoleMode(h: HANDLE, mode: *mut DWORD) -> BOOL;
+    pub fn GetFileType(h: HANDLE) -> DWORD;
+    pub fn ReadConsoleW(h: HANDLE, buf: *mut c_void, n: DWORD, read: *mut DWORD, ctl: *mut c_void) -> BOOL;
+    pub fn ReadFile(h: HANDLE, buf: *mut c_void, n: DWORD, read: *mut DWORD, ov: *mut c_void) -> BOOL;
+    pub fn WideCharToMultiByte(cp: u32, flags: u32, src: *const u16, srclen: i32, dst: *mut i8, dstlen: i32, default_char: *const i8, used_default: *mut i32) -> i32;
+    pub fn MultiByteToWideChar(cp: u32, flags: u32, src: *const i8, srclen: i32, dst: *mut u16, dstlen: i32) -> i32;
+    pub fn LocalFree(h: *mut c_void) -> *mut c_void;
+    pub fn CommandLineToArgvW(cmdline: *const u16, argc: *mut i32) -> *mut *mut u16;
+    pub fn SafeArrayAccessData(sa: *mut SAFEARRAY, data: *mut *mut c_void) -> HRESULT;
+    pub fn SafeArrayUnaccessData(sa: *mut SAFEARRAY) -> HRESULT;
+}
+
 // ==== port resolve: tree consensus (generated -- re-run `rustconv port resolve`) ====
 pub const CLSCTX_INPROC_SERVER: DWORD = 0x1; // cleanmgr-rust/src/prelude.rs
 pub const EOAC_NONE: DWORD = 0; // netsh-rust/src/prelude.rs

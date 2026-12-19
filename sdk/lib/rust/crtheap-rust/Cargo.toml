@@ -1,0 +1,13 @@
+# crtheap-rust — sdk/lib/crtheap's six heap shims (malloc/free/calloc/realloc/_msize/
+# _recalloc over the process heap) for a module that links no CRT DLL. Linked by the
+# shcore cell (.rust_lib); sdk/lib/crtheap's C stays as the shcore_c oracle's library.
+[package]
+name = "crtheap-rust"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+panic-common = { path = "../panic-common", features = ["user"] }

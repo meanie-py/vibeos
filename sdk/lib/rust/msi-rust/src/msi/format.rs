@@ -990,7 +990,13 @@ unsafe extern "C" fn replace_stack(
 unsafe extern "C" fn verify_format(mut data: LPWSTR) -> BOOL {
     let mut count: i32 = 0;
     while *data != 0 {
-        if *data == '[' as u16 && *data.offset(-(1 as isize)) != '\\' as u16 {
+        // An escaped `\[` is skipped as a pair. Looking back at data[-1] read before the
+        // start of the string for a leading `[` (Wine 4a40d91b).
+        if *data == '\\' as u16 && *data.offset(1) == '[' as u16 {
+            data = data.offset(2);
+            continue;
+        }
+        if *data == '[' as u16 {
             count += 1;
         } else if *data == ']' as u16 {
             count -= 1;
@@ -1309,15 +1315,15 @@ pub unsafe extern "system" fn MsiFormatRecordA(
     }
 
     r = MSI_FormatRecordW(package, rec, core::ptr::null_mut(), core::ptr::addr_of_mut!(len));
-    if r != ERROR_SUCCESS as UINT {
-        return r;
-    }
-
-    len = len.wrapping_add(1);
-    value = malloc(
-        (len as size_t).wrapping_mul(::core::mem::size_of::<WCHAR>() as size_t),
-    ) as LPWSTR;
     'done: {
+        // the sizing call failing must still release rec and package (Wine 4c6b477c)
+        if r != ERROR_SUCCESS as UINT {
+            break 'done;
+        }
+        len = len.wrapping_add(1);
+        value = malloc(
+            (len as size_t).wrapping_mul(::core::mem::size_of::<WCHAR>() as size_t),
+        ) as LPWSTR;
         if value.is_null() {
             break 'done;
         }

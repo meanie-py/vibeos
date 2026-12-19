@@ -162,6 +162,9 @@ unsafe extern "C" fn DISTINCT_execute(view: *mut tagMSIVIEW, record: *mut MSIREC
     }
 
     /* build it */
+    // A re-execute starts a fresh translation array: a stale row_count indexed past it
+    // (Wine 04d87dcc, heap overflow).
+    (*dv).row_count = 0;
     i = 0 as UINT;
     while i < r_count {
         let mut x: *mut *mut distinct_set = core::ptr::addr_of_mut!(rowset);
