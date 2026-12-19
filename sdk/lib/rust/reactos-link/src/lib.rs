@@ -1664,8 +1664,9 @@ impl Linker {
         if !self.target.is_json() {
             let mut memcmp_a = self.build_dir.join("sdk/lib/crt/libmemcmp.a");
             if cmake_off_forced() || !memcmp_a.exists() {
-                // No cmake build: compile it from its recipe, as `engine:c:memcmp` does.
-                memcmp_a = self.compile_recipe("memcmp", &ar);
+                // No cmake build: the same Rust body as the cells' engine:crate:memcmp-rust
+                // (cmake's libmemcmp is that one file compiled alone).
+                memcmp_a = self.engine_crate("memcmp-rust", &[], true);
             }
             if !memcmp_a.exists() {
                 panic!(
