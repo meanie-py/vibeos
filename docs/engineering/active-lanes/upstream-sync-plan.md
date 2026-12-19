@@ -307,6 +307,7 @@ is a lead.
     - Nothing to port: a9f9b6b356 (our pool has no second check), c3f1155194 (NT6 export level
       only), e5473c12b9 (our KiIpiHandlerAmd64 already lowers the IRQL before it returns).
     - Ported: d23b007a88 (acledit BOOLEAN layout), 710bdd139a and ffc14c5149 (netsh).
+    - Ported: 0336b34609 (SetupQueryInfVersionInformationA/W), 30b22592d2 (bn-BD keyboard layout).
     - Owed: the rest of the range.
 - **Worktree `vibeos-upstream-sync`** (branch `upstream-sync-2`, fully merged): removed at park.
 
