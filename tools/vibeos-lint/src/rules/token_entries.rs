@@ -28,6 +28,19 @@ const CORE: &str = "ntkrnl-sys/src/token.rs";
 // entry points from callbacks installed by address. Keep both lists closed.
 fn reviewed(path: &str, name: &str, abi: &str) -> Option<(&'static str, bool)> {
     let level = match (path, name, abi) {
+        // Handle and process management entries use resident push locks in thread
+        // context. The security routines retain the PspLock* field and mode.
+        ("ex-rust/src/handle.rs", "ExCreateHandleTable" | "ExRemoveHandleTable", "system")
+        | ("ps-rust/src/process.rs", "PsGetNextProcessThread" | "PsSetProcessWin32Process", "system")
+        | ("ps-rust/src/query.rs", "NtSetInformationProcess", "system")
+        | ("ps-rust/src/kill.rs", "PspDeleteThread", "system")
+        | ("ps-rust/src/security.rs", "PsReferencePrimaryToken" | "PsRevertThreadToSelf"
+            | "PsImpersonateClient" | "PsReferenceImpersonationToken"
+            | "PsDisableImpersonation" | "PsRestoreImpersonation", "system")
+        | ("config-rust/src/cmapi.rs", "CmDeleteKey", "system")
+        | ("ob-rust/src/obsdcach.rs", "ObDereferenceSecurityDescriptor", "system") => "BelowDispatch",
+        // NtQuerySystemInformation table slots 16 and 64, after buffer locking.
+        ("ex-rust/src/sysinfo.rs", "QSI_SystemHandleInformation" | "QSI_SystemExtendedHandleInformation", "C") => return Some(("BelowDispatch", false)),
         // Pageable named-pipe filesystem dispatch registered in npfs/main.rs.
         ("npfs-rust/src/create.rs", "NpFsdCreate", "system")
         | ("npfs-rust/src/fileinfo.rs", "NpFsdSetInformation" | "NpFsdQueryInformation", "system")
