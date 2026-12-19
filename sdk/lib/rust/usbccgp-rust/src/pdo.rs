@@ -7,7 +7,7 @@ use ntkrnl_sys::driver_ddk::*;
 use ntkrnl_sys::mm::*;
 use ntkrnl_sys::ob::*;
 use ntkrnl_sys::rtl::*;
-use ntkrnl_sys::ddk::{_BUS_QUERY_ID_TYPE_BusQueryCompatibleIDs as BusQueryCompatibleIDs, _BUS_QUERY_ID_TYPE_BusQueryDeviceID as BusQueryDeviceID, _BUS_QUERY_ID_TYPE_BusQueryHardwareIDs as BusQueryHardwareIDs, _BUS_QUERY_ID_TYPE_BusQueryInstanceID as BusQueryInstanceID, DEVICE_CAPABILITIES, DEVICE_RELATIONS, _DEVICE_TEXT_TYPE_DeviceTextDescription as DeviceTextDescription, ExFreePool, IoDeleteDevice, IoForwardIrpSynchronously, IoGetCurrentIrpStackLocation, IoSkipCurrentIrpStackLocation, KeBugCheck, LPWSTR, PDEVICE_OBJECT, PDEVICE_RELATIONS, PIO_STACK_LOCATION, PIRP, PUNICODE_STRING, _DEVICE_RELATION_TYPE_TargetDeviceRelation as TargetDeviceRelation};
+use ntkrnl_sys::ddk::{_BUS_QUERY_ID_TYPE_BusQueryCompatibleIDs as BusQueryCompatibleIDs, _BUS_QUERY_ID_TYPE_BusQueryDeviceID as BusQueryDeviceID, _BUS_QUERY_ID_TYPE_BusQueryHardwareIDs as BusQueryHardwareIDs, _BUS_QUERY_ID_TYPE_BusQueryInstanceID as BusQueryInstanceID, DEVICE_CAPABILITIES, DEVICE_RELATIONS, _DEVICE_TEXT_TYPE_DeviceTextDescription as DeviceTextDescription, ExFreePool, IoDeleteDevice, IoForwardIrpSynchronously, IoGetCurrentIrpStackLocation, KeBugCheck, LPWSTR, PDEVICE_OBJECT, PDEVICE_RELATIONS, PIO_STACK_LOCATION, PIRP, PUNICODE_STRING, _DEVICE_RELATION_TYPE_TargetDeviceRelation as TargetDeviceRelation};
 use ntkrnl_sys::ddk::LANGID;
 use core::ffi::c_void;
 
@@ -500,11 +500,12 @@ pub unsafe extern "C" fn PDO_HandlePnp(
             Status = STATUS_SUCCESS;
         }
         IRP_MN_QUERY_INTERFACE => {
-            //
-            // forward to lower device object
-            //
-            IoSkipCurrentIrpStackLocation(Irp);
-            return IoCallDriver((*PDODeviceExtension).NextDeviceObject, Irp);
+            // SAFETY: the parent FDO handles this interface query.
+            return ntkrnl_sys::forward::with_lower(
+                (*PDODeviceExtension).NextDeviceObject,
+                Irp,
+                |request| request.pass(),
+            );
         }
         _ => {
             //
@@ -1196,28 +1197,23 @@ pub unsafe extern "C" fn PDO_HandleInternalDeviceControl(
                 return Status;
             }
         } else {
-            IoSkipCurrentIrpStackLocation(Irp);
-            Status = IoCallDriver((*PDODeviceExtension).NextDeviceObject, Irp);
-            return Status;
+            // SAFETY: the unhandled URB still belongs to this dispatch.
+            return ntkrnl_sys::forward::with_lower(
+                (*PDODeviceExtension).NextDeviceObject,
+                Irp,
+                |request| request.pass(),
+            );
         }
-    } else if (*IoStack).Parameters.DeviceIoControl.IoControlCode
-        == IOCTL_INTERNAL_USB_GET_PORT_STATUS as u32
+    } else if (*IoStack).Parameters.DeviceIoControl.IoControlCode == IOCTL_INTERNAL_USB_GET_PORT_STATUS as u32
+        || (*IoStack).Parameters.DeviceIoControl.IoControlCode == IOCTL_INTERNAL_USB_RESET_PORT as u32
+        || (*IoStack).Parameters.DeviceIoControl.IoControlCode == IOCTL_INTERNAL_USB_CYCLE_PORT as u32
     {
-        IoSkipCurrentIrpStackLocation(Irp);
-        Status = IoCallDriver((*PDODeviceExtension).NextDeviceObject, Irp);
-        return Status;
-    } else if (*IoStack).Parameters.DeviceIoControl.IoControlCode
-        == IOCTL_INTERNAL_USB_RESET_PORT as u32
-    {
-        IoSkipCurrentIrpStackLocation(Irp);
-        Status = IoCallDriver((*PDODeviceExtension).NextDeviceObject, Irp);
-        return Status;
-    } else if (*IoStack).Parameters.DeviceIoControl.IoControlCode
-        == IOCTL_INTERNAL_USB_CYCLE_PORT as u32
-    {
-        IoSkipCurrentIrpStackLocation(Irp);
-        Status = IoCallDriver((*PDODeviceExtension).NextDeviceObject, Irp);
-        return Status;
+        // SAFETY: port controls pass directly to the parent, with no PDO completion.
+        return ntkrnl_sys::forward::with_lower(
+            (*PDODeviceExtension).NextDeviceObject,
+            Irp,
+            |request| request.pass(),
+        );
     }
 
     // ASSERT(FALSE);

@@ -4,7 +4,7 @@
 use ntkrnl_sys::base::*;
 use ntkrnl_sys::constants::*;
 use ntkrnl_sys::driver_ddk::*;
-use ntkrnl_sys::inline::tier1::{IoGetCurrentIrpStackLocation, IoSkipCurrentIrpStackLocation};
+use ntkrnl_sys::inline::tier1::{IoGetCurrentIrpStackLocation};
 use ntkrnl_sys::ddk::{
     PDEVICE_OBJECT, PIRP,
 };
@@ -153,11 +153,8 @@ pub unsafe extern "system" fn MouHid_DeviceControl(
     Irp: *mut ntkrnl_sys::ddk::_IRP,
 ) -> NTSTATUS {
     let DeviceExtension: PMOUHID_DEVICE_EXTENSION = (*DeviceObject).DeviceExtension as _;
-    let ext = &*DeviceExtension;
+    let lower = (*DeviceExtension).NextDeviceObject;
 
-    // skip stack location
-    IoSkipCurrentIrpStackLocation(Irp);
-
-    // pass and forget
-    IoCallDriver(ext.NextDeviceObject, Irp)
+    // SAFETY: this dispatch owns no completion or pending obligation.
+    ntkrnl_sys::forward::with_lower(lower, Irp, |request| request.pass())
 }

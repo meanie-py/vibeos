@@ -307,8 +307,12 @@ unsafe fn PdoHandleQueryProperty(
                 }
             }
             StorageAdapterProperty => {
-                IoSkipCurrentIrpStackLocation(Irp);
-                return IoCallDriver((*lunExt).Common.LowerDevice, Irp);
+                // SAFETY: adapter queries belong to the port. No PDO completion is pending.
+                return ntkrnl_sys::forward::with_lower(
+                    (*lunExt).Common.LowerDevice,
+                    Irp,
+                    |request| request.pass(),
+                );
             }
             StorageDeviceIdProperty | _ => {
                 status = STATUS_NOT_IMPLEMENTED;
@@ -571,8 +575,12 @@ pub unsafe extern "system" fn ScsiPortDeviceControl(
         }
         266272 /* IOCTL_SCSI_GET_DUMP_POINTERS */ => {
             if (*comExt).IsFDO == 0 {
-                IoSkipCurrentIrpStackLocation(Irp);
-                return IoCallDriver((*comExt).LowerDevice, Irp);
+                // SAFETY: the port completes the request without further LUN access.
+                return ntkrnl_sys::forward::with_lower(
+                    (*comExt).LowerDevice,
+                    Irp,
+                    |request| request.pass(),
+                );
             }
             let dumpPointers: PDUMP_POINTERS = (*Irp).AssociatedIrp.SystemBuffer as PDUMP_POINTERS;
             if VerifyIrpOutBufferSize(Irp, core::mem::size_of::<DUMP_POINTERS>() as usize) == 0 {
