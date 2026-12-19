@@ -52,21 +52,26 @@ pub unsafe extern "C" fn roundf(arg: f32) -> f32 {
     }
 }
 
-// math/exp2[f].c — the base lives in a `static mut` (the Rust analogue of
-// the C `static const TWO`): LLVM won't const-propagate a mutable static, so
-// it can't fold pow(2,x) back into exp2 (→ self recursion). `black_box`
-// can't be used here — its by-value f64/f32 ABI needs SSE, which i386 lacks.
-static mut TWO_F64: f64 = 2.0;
-static mut TWO_F32: f32 = 2.0;
+// math/exp2[f].c — LLVM rewrites pow(2, x) as exp2(x), which here is a call to the function
+// itself. The base must therefore be unknown to it. A `static` is not enough, `mut` or not:
+// nothing in this crate writes it, so LLVM proves it constant, and the resulting endless
+// recursion is undefined behaviour it then deletes (exp2 returned 0 on i386 and x on x64, and
+// spun for large x: dsound was silent, calc's 2^x was wrong). Only a volatile read hides the
+// value. It reads the bits, because i386 has no SSE
+// and `black_box`, `read_volatile::<f64>` and `from_bits` all pass or return a float by value.
+static TWO_F64: u64 = 2.0f64.to_bits();
+static TWO_F32: u32 = 2.0f32.to_bits();
 
 #[no_mangle]
 pub unsafe extern "C" fn exp2(x: f64) -> f64 {
-    pow(TWO_F64, x)
+    let two = core::ptr::read_volatile(&raw const TWO_F64);
+    pow(*(&raw const two as *const f64), x)
 }
 
 #[no_mangle]
 pub unsafe extern "C" fn exp2f(x: f32) -> f32 {
-    powf(TWO_F32, x)
+    let two = core::ptr::read_volatile(&raw const TWO_F32);
+    powf(*(&raw const two as *const f32), x)
 }
 
 // math/i386/sqrtf.c
