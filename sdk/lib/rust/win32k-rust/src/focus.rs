@@ -2180,7 +2180,6 @@ pub unsafe extern "system" fn NtUserGetForegroundWindow() -> HWND {
 }
 #[no_mangle]
 pub unsafe extern "system" fn NtUserSetActiveWindow(hWnd: HWND) -> HWND {
-    let mut Ref: USER_REFERENCE_ENTRY = core::mem::zeroed();
     let hWndPrev: HWND;
     let mut Window: PWND;
     let pwndPrev: PWND;
@@ -2206,12 +2205,13 @@ pub unsafe extern "system" fn NtUserSetActiveWindow(hWnd: HWND) -> HWND {
             } else {
                 core::ptr::null_mut()
             };
-            if !Window.is_null() {
-                UserRefObjectCo(Window, core::ptr::addr_of_mut!(Ref));
-            }
-            UserSetActiveWindow(Window);
-            if !Window.is_null() {
-                UserDerefObjectCo(Window);
+            if let Some(original) = core::ptr::NonNull::new(Window) {
+                crate::scoped::with_window(
+                    hWnd, original, core::mem::zeroed(), UserRefObjectCo, UserDerefObjectCo,
+                    |_| UserSetActiveWindow(Window),
+                );
+            } else {
+                UserSetActiveWindow(Window);
             }
             Ret = if !hWndPrev.is_null() && IntIsWindow(hWndPrev) != 0 {
                 hWndPrev
@@ -2238,7 +2238,6 @@ pub unsafe extern "system" fn NtUserSetCapture(hWnd: HWND) -> HWND {
 #[no_mangle]
 pub unsafe extern "system" fn NtUserSetFocus(hWnd: HWND) -> HWND {
     let mut Window: PWND;
-    let mut Ref: USER_REFERENCE_ENTRY = core::mem::zeroed();
     let mut ret: HWND = core::ptr::null_mut();
 
     UserEnterExclusive();
@@ -2246,13 +2245,12 @@ pub unsafe extern "system" fn NtUserSetFocus(hWnd: HWND) -> HWND {
     'exit: {
         if !hWnd.is_null() {
             Window = UserGetWindowObject(hWnd);
-            if Window.is_null() {
-                break 'exit;
-            }
+            let Some(original) = core::ptr::NonNull::new(Window) else { break 'exit; };
 
-            UserRefObjectCo(Window, &mut Ref);
-            ret = co_UserSetFocus(Window);
-            UserDerefObjectCo(Window);
+            ret = crate::scoped::with_window(
+                hWnd, original, core::mem::zeroed(), UserRefObjectCo, UserDerefObjectCo,
+                |_| co_UserSetFocus(Window),
+            );
         } else {
             ret = co_UserSetFocus(core::ptr::null_mut());
         }
