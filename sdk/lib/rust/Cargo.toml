@@ -1472,6 +1472,7 @@ members = [
     "d3d11-rust",
     "dmusic-rust",
     "dmusicshared-rust",
+    "asmshader-rust",
     "stdunk-rust",
     "d3d10core-rust",
     "dpnhupnp-rust",
