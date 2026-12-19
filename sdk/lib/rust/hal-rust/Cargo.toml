@@ -48,3 +48,6 @@ apic = []
 # (each is undefined there). Declared so a misspelt cfg is an error, not a silent false.
 sarch_xbox = []
 sarch_pc98 = []
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)'] }

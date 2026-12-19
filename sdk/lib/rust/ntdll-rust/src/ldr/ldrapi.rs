@@ -3,6 +3,7 @@
 #![allow(static_mut_refs)]
 
 use ntdll_sys::nt::*;
+use super::resources::{name_capacity, HeapBlock, LoaderLock};
 
 // ===========================================================================
 // Prelude — ntdllp.h / ntstatus.h / intrin surface absent from the ntdll-sys
@@ -29,9 +30,6 @@ const DPFLTR_LDR_ID: ULONG = 85;
 const LDRP_UPDATE_REFCOUNT: ULONG = 1;
 const LDRP_UPDATE_DEREFCOUNT: ULONG = 2;
 const LDRP_UPDATE_PIN: ULONG = 3;
-
-// ntrtl.h: maximum byte length of a UNICODE_STRING (USHORT count, even).
-const UNICODE_STRING_MAX_BYTES: USHORT = 65534;
 
 // ntdllp.h: PLDR_APP_COMPAT_DLL_REDIRECTION_CALLBACK_FUNCTION typedef.
 pub type PLDR_APP_COMPAT_DLL_REDIRECTION_CALLBACK_FUNCTION = Option<
@@ -518,11 +516,12 @@ pub unsafe extern "system" fn LdrGetDllHandleEx(
     let mut p1: PWCHAR;
     let mut p2: PWCHAR;
     let p3: PWCHAR;
-    let mut Locked: BOOLEAN;
+    // Reverse declaration order frees the temporary name before unlocking,
+    // after DynamicString cleanup. Neither guard exists on validation failure.
+    let _loader;
+    let raw_storage;
     let mut RedirectedDll: BOOLEAN;
-    let mut Cookie: ULONG_PTR;
     let LoadFlag: ULONG;
-    let _Length: ULONG;
 
     RtlInitEmptyUnicodeString(core::ptr::addr_of_mut!(DynamicString), core::ptr::null_mut(), 0);
     RtlInitEmptyUnicodeString(core::ptr::addr_of_mut!(RawDllName), core::ptr::null_mut(), 0);
@@ -530,9 +529,6 @@ pub unsafe extern "system" fn LdrGetDllHandleEx(
     pRedirectName = core::ptr::addr_of_mut!(RedirectName);
 
     RedirectedDll = 0u8;
-    Locked = 0u8;
-    LdrEntry = core::ptr::null_mut();
-    Cookie = 0;
 
     if !DllHandle.is_null() {
         *DllHandle = core::ptr::null_mut();
@@ -546,13 +542,22 @@ pub unsafe extern "system" fn LdrGetDllHandleEx(
             break 'quickie;
         }
 
-        if LdrpInLdrInit == 0 {
-            Status = LdrLockLoaderLock(0, core::ptr::null_mut(), core::ptr::addr_of_mut!(Cookie));
-            if !NT_SUCCESS(Status) {
-                break 'quickie;
-            }
-            Locked = 1u8;
-        }
+        // SAFETY: blocking acquisition on this thread, no TRY_ONLY.
+        // Keep the original raise-on-unlock-error policy and cookie width.
+        _loader = match LoaderLock::acquire(
+            LdrpInLdrInit != 0,
+            || {
+                let mut cookie: ULONG_PTR = 0;
+                let status = LdrLockLoaderLock(0, core::ptr::null_mut(), &mut cookie);
+                if NT_SUCCESS(status) { Ok(cookie as usize) } else { Err(status) }
+            },
+            |cookie| {
+                LdrUnlockLoaderLock(LDR_UNLOCK_LOADER_LOCK_FLAG_RAISE_ON_ERRORS, cookie as ULONG_PTR);
+            },
+        ) {
+            Ok(guard) => guard,
+            Err(status) => return status,
+        };
 
         Status = LdrpApplyFileNameRedirection(
             pRedirectName,
@@ -598,46 +603,40 @@ pub unsafe extern "system" fn LdrGetDllHandleEx(
             p1 = p1.add(1);
             if ch == '.' as WCHAR {
                 p2 = p1;
-            } else if *p1 == '\\' as WCHAR {
+            } else if p1 != p3 && *p1 == '\\' as WCHAR {
                 p2 = core::ptr::null_mut();
             }
         }
 
-        if p2.is_null() || *p2 == '\\' as WCHAR || *p2 == '/' as WCHAR {
-            let total_len = (*pRedirectName).Length as ULONG
-                + LdrApiDefaultExtension.Length as ULONG
-                + core::mem::size_of::<WCHAR>() as ULONG;
-            if total_len >= UNICODE_STRING_MAX_BYTES as ULONG {
-                Status = STATUS_NAME_TOO_LONG;
-                break 'quickie;
-            }
+        // A counted input need not have a readable terminator. A trailing
+        // dot suppresses the default extension and is stripped below.
+        let append = p2.is_null() || (p2 != p3 && (*p2 == '\\' as WCHAR || *p2 == '/' as WCHAR));
+        if !append && p2 == p3 {
+            (*pRedirectName).Length -= core::mem::size_of::<WCHAR>() as u16;
+        }
+        let extra = if append { Some(LdrApiDefaultExtension.Length) } else { None };
+        let Some(capacity) = name_capacity((*pRedirectName).Length, extra) else {
+            Status = STATUS_NAME_TOO_LONG;
+            break 'quickie;
+        };
+        RawDllName.MaximumLength = capacity;
 
-            RawDllName.MaximumLength = total_len as u16;
-            RawDllName.Buffer = RtlAllocateHeap(RtlGetProcessHeap(), 0, RawDllName.MaximumLength as SIZE_T) as PWSTR;
-            if RawDllName.Buffer.is_null() {
-                Status = STATUS_NO_MEMORY;
-                break 'quickie;
-            }
-
-            RtlCopyUnicodeString(core::ptr::addr_of_mut!(RawDllName), pRedirectName);
+        // SAFETY: this process heap stays live through drop. The lookup only
+        // borrows the buffer and neither keeps it nor frees it.
+        let Some(storage) = HeapBlock::allocate(
+            RtlGetProcessHeap(),
+            RawDllName.MaximumLength,
+            |heap, bytes| RtlAllocateHeap(heap, 0, bytes as SIZE_T),
+            |heap, base| { RtlFreeHeap(heap, 0, base); },
+        ) else {
+            Status = STATUS_NO_MEMORY;
+            break 'quickie;
+        };
+        raw_storage = storage;
+        RawDllName.Buffer = raw_storage.as_ptr().cast();
+        RtlCopyUnicodeString(core::ptr::addr_of_mut!(RawDllName), pRedirectName);
+        if append {
             RtlAppendUnicodeStringToString(core::ptr::addr_of_mut!(RawDllName), core::ptr::addr_of_mut!(LdrApiDefaultExtension));
-        } else {
-            let plen = (*pRedirectName).Length;
-            if plen != 0 {
-                let idx = (plen as usize) / core::mem::size_of::<WCHAR>() - 1;
-                if *(*pRedirectName).Buffer.add(idx) == '.' as WCHAR {
-                    (*pRedirectName).Length -= core::mem::size_of::<WCHAR>() as u16;
-                }
-            }
-
-            RawDllName.MaximumLength = (*pRedirectName).Length + core::mem::size_of::<WCHAR>() as u16;
-            RawDllName.Buffer = RtlAllocateHeap(RtlGetProcessHeap(), 0, RawDllName.MaximumLength as SIZE_T) as PWSTR;
-            if RawDllName.Buffer.is_null() {
-                Status = STATUS_NO_MEMORY;
-                break 'quickie;
-            }
-
-            RtlCopyUnicodeString(core::ptr::addr_of_mut!(RawDllName), pRedirectName);
         }
 
         if LdrpCheckForLoadedDll(
@@ -677,15 +676,6 @@ pub unsafe extern "system" fn LdrGetDllHandleEx(
 
     if !DynamicString.Buffer.is_null() {
         RtlFreeUnicodeString(core::ptr::addr_of_mut!(DynamicString));
-    }
-
-    if !RawDllName.Buffer.is_null() {
-        RtlFreeHeap(RtlGetProcessHeap(), 0, RawDllName.Buffer as PVOID);
-        RawDllName.Buffer = core::ptr::null_mut();
-    }
-
-    if Locked != 0 {
-        LdrUnlockLoaderLock(LDR_UNLOCK_LOADER_LOCK_FLAG_RAISE_ON_ERRORS, Cookie);
     }
 
     Status
