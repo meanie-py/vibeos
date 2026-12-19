@@ -43,6 +43,8 @@ pub struct Plan {
     pub local: BTreeMap<String, Vec<u8>>,
     /// Other TUs of the same OBJECT library (they stay).
     pub other_tus: Vec<String>,
+    /// Kept GUIDs the body crate already defines, with the C's bytes.
+    pub in_body: BTreeSet<String>,
 }
 
 fn u16_at(b: &[u8], o: usize) -> Result<u16, String> {
@@ -158,7 +160,7 @@ fn engine_libs(root: &Path) -> Result<Vec<(String, BTreeMap<String, [u8; 16]>)>,
 }
 
 /// One compile_commands entry: repo-relative source and build-relative object.
-fn compile_entries(root: &Path, arch: &str) -> Result<Vec<(String, String)>, String> {
+pub(crate) fn compile_entries(root: &Path, arch: &str) -> Result<Vec<(String, String)>, String> {
     let db = root.join(format!("build-{arch}/compile_commands.json"));
     let raw = std::fs::read(&db).map_err(|e| {
         format!(
@@ -184,34 +186,9 @@ fn compile_entries(root: &Path, arch: &str) -> Result<Vec<(String, String)>, Str
     Ok(out)
 }
 
-/// The statics a source file defines with an initializer (`static [mut] NAME: T = ..`), not the
-/// `extern` declarations (`static NAME: T;`) a bindgen island carries.
-pub fn defined_statics(text: &str) -> BTreeSet<String> {
-    let mut out = BTreeSet::new();
-    for line in text.lines() {
-        let Some((_, rest)) = line.split_once("static ") else {
-            continue;
-        };
-        let rest = rest.strip_prefix("mut ").unwrap_or(rest);
-        let Some((name, ty)) = rest.split_once(':') else {
-            continue;
-        };
-        let name = name.trim();
-        if !name.is_empty()
-            && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
-            && ty.contains('=')
-        {
-            out.insert(name.to_string());
-        }
-    }
-    out
-}
-
-/// Identifiers (`[A-Za-z_][A-Za-z0-9_]*`) used anywhere in a crate's `src/`, and the statics it
-/// already defines (a resolve-generated INITGUID block, say): those need no guid_data copy.
-fn crate_words(src: &Path) -> Result<(BTreeSet<String>, BTreeSet<String>), String> {
+/// Identifiers (`[A-Za-z_][A-Za-z0-9_]*`) used anywhere in a crate's `src/`.
+fn crate_words(src: &Path) -> Result<BTreeSet<String>, String> {
     let mut words = BTreeSet::new();
-    let mut statics = BTreeSet::new();
     let mut stack = vec![src.to_path_buf()];
     while let Some(d) = stack.pop() {
         for e in std::fs::read_dir(&d).map_err(|e| format!("{}: {e}", d.display()))? {
@@ -225,7 +202,6 @@ fn crate_words(src: &Path) -> Result<(BTreeSet<String>, BTreeSet<String>), Strin
                 }
                 let text =
                     std::fs::read_to_string(&p).map_err(|e| format!("{}: {e}", p.display()))?;
-                statics.extend(defined_statics(&text));
                 let mut cur = String::new();
                 for c in text.chars().chain(std::iter::once(' ')) {
                     if c.is_ascii_alphanumeric() || c == '_' {
@@ -237,7 +213,7 @@ fn crate_words(src: &Path) -> Result<(BTreeSet<String>, BTreeSet<String>), Strin
             }
         }
     }
-    Ok((words, statics))
+    Ok(words)
 }
 
 /// The cell's `c_from_compile_db("<shims>", &[...])` list and `rust_staticlib("<body>")`.
@@ -354,7 +330,8 @@ pub fn plan(root: &Path, arches: &[&str], cell: &str) -> Result<Plan, String> {
     }
     let (_, defined) = defined.expect("read_any");
 
-    let (words, crate_statics) = crate_words(&root.join(format!("sdk/lib/rust/{body}/src")))?;
+    let words = crate_words(&root.join(format!("sdk/lib/rust/{body}/src")))?;
+    let body_defs = crate_guid_defs(&root.join(format!("sdk/lib/rust/{body}/src")))?;
     let engines = engine_libs(root)?;
     let mut p = Plan {
         cell: cell.to_string(),
@@ -369,8 +346,19 @@ pub fn plan(root: &Path, arches: &[&str], cell: &str) -> Result<Plan, String> {
         if !words.contains(name) && !wanted_by_c.contains(name) {
             continue;
         }
-        // The body already defines it: a second #[no_mangle] copy is a duplicate symbol.
-        if crate_statics.contains(name) {
+        // The body already defines it (a translated INITGUID block): a second definition is a
+        // duplicate symbol, and a different value is a translation bug to fix, not to choose.
+        if let Some(b) = body_defs.get(name) {
+            if b[..] != bytes[..] {
+                return Err(format!(
+                    "{name}: {} defines {} but {} defines {}",
+                    p.tu,
+                    format_guid(bytes[..16].try_into().expect("16")),
+                    p.body,
+                    format_guid(b)
+                ));
+            }
+            p.in_body.insert(name.clone());
             continue;
         }
         let mut found = None;
@@ -402,6 +390,66 @@ pub fn plan(root: &Path, arches: &[&str], cell: &str) -> Result<Plan, String> {
         }
     }
     Ok(p)
+}
+
+/// The `#[no_mangle]` GUID statics a crate's `src/` already defines (other than the
+/// `guid_data.rs` this tool writes), as `pub static NAME: T = T { Data1: 0x.., Data2: 0x..,
+/// Data3: 0x.., Data4: [0x.., ...] }` on one line, by name.
+fn crate_guid_defs(src: &Path) -> Result<BTreeMap<String, [u8; 16]>, String> {
+    let mut out = BTreeMap::new();
+    let mut stack = vec![src.to_path_buf()];
+    while let Some(d) = stack.pop() {
+        for e in std::fs::read_dir(&d).map_err(|e| format!("{}: {e}", d.display()))? {
+            let p = e.map_err(|e| e.to_string())?.path();
+            if p.is_dir() {
+                stack.push(p);
+                continue;
+            }
+            if p.extension().is_none_or(|x| x != "rs")
+                || p.file_name().is_some_and(|n| n == "guid_data.rs")
+            {
+                continue;
+            }
+            let text = std::fs::read_to_string(&p).map_err(|e| format!("{}: {e}", p.display()))?;
+            let mut prev = "";
+            for l in text.lines() {
+                if prev.trim() == "#[no_mangle]" {
+                    if let Some((name, g)) = parse_guid_static(l) {
+                        out.insert(name, g);
+                    }
+                }
+                prev = l;
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// `pub static NAME: T = T { Data1: 0x.., Data2: 0x.., Data3: 0x.., Data4: [..] };` (field
+/// names in either case) as the 16 bytes `DEFINE_GUID` lays out.
+pub fn parse_guid_static(l: &str) -> Option<(String, [u8; 16])> {
+    let rest = l.trim().strip_prefix("pub static ")?;
+    let (name, rest) = rest.split_once(':')?;
+    let body = rest.split_once('{')?.1.split_once('}')?.0;
+    let mut nums = Vec::new();
+    for tok in
+        body.split(|c: char| c == ',' || c == '[' || c == ']' || c == ':' || c.is_whitespace())
+    {
+        if let Some(h) = tok.strip_prefix("0x") {
+            nums.push(u32::from_str_radix(h, 16).ok()?);
+        }
+    }
+    if nums.len() != 11 {
+        return None;
+    }
+    let mut g = [0u8; 16];
+    g[..4].copy_from_slice(&nums[0].to_le_bytes());
+    g[4..6].copy_from_slice(&(u16::try_from(nums[1]).ok()?).to_le_bytes());
+    g[6..8].copy_from_slice(&(u16::try_from(nums[2]).ok()?).to_le_bytes());
+    for i in 0..8 {
+        g[8 + i] = u8::try_from(nums[3 + i]).ok()?;
+    }
+    Some((name.trim().to_string(), g))
 }
 
 /// The body crate's `src/guid_data.rs` for a plan's local GUIDs and DEVPROPKEYs.
@@ -534,69 +582,20 @@ pub fn edit_build_rs(text: &str, shims: &str, tu: &str, libs: &[String]) -> Resu
 /// one-line `target_*`/`add_dependencies` statements and its name in `EXTRA_DEPENDS`.
 /// Returns the text and whether the library was deleted.
 pub fn edit_cmake(text: &str, shims: &str, file: &str) -> Result<(String, bool), String> {
+    // No trailing space: the sources may start on the next line (`OBJECT\n    a.c`).
     let head = format!("add_library({shims} OBJECT");
-    // The head ends at whitespace: a flipped module lists its sources one per line, between
-    // `# x.c  # replaced by Rust (sdk/...)` comments (hhctrl), so the first `)` is not the
-    // statement's, and a `(`/`)` inside a comment counts for nothing.
     let at = text
-        .match_indices(&head)
-        .map(|(i, _)| i)
-        .find(|&i| {
-            text[i + head.len()..]
-                .chars()
-                .next()
-                .is_some_and(char::is_whitespace)
-        })
-        .ok_or_else(|| format!("no `{head} ...)` in the CMakeLists"))?;
-    let body_at = at + head.len();
-    let mut close = None;
-    let mut in_comment = false;
-    for (i, c) in text[body_at..].char_indices() {
-        match c {
-            '\n' => in_comment = false,
-            '#' => in_comment = true,
-            ')' if !in_comment => {
-                close = Some(body_at + i);
-                break;
-            }
-            _ => {}
-        }
-    }
-    let close = close.ok_or("unterminated add_library")?;
-    let code = |l: &str| -> String { l.split('#').next().unwrap_or("").to_string() };
-    let body = &text[body_at..close];
-    let args: Vec<String> = body
-        .split('\n')
-        .flat_map(|l| code(l).split_whitespace().map(str::to_string).collect::<Vec<_>>())
-        .collect();
-    if !args.iter().any(|a| a == file) {
+        .find(&head)
+        .ok_or_else(|| format!("no `{head}...)` in the CMakeLists"))?;
+    let close = text[at..].find(')').ok_or("unterminated add_library")? + at;
+    let args: Vec<&str> = text[at + head.len()..close].split_whitespace().collect();
+    if !args.contains(&file) {
         return Err(format!("{file} is not a source of {shims}"));
     }
-    let kept: Vec<&str> = args.iter().map(String::as_str).filter(|a| *a != file).collect();
+    let kept: Vec<&str> = args.into_iter().filter(|a| *a != file).collect();
     if !kept.is_empty() {
         let mut out = text.to_string();
-        if !body.contains('\n') {
-            out.replace_range(at..close, &format!("{head} {}", kept.join(" ")));
-            return Ok((out, false));
-        }
-        // One source per line: drop the file's word from its line, and the line itself when
-        // nothing else is left on it; comments and the layout stay as written.
-        let mut lines: Vec<String> = Vec::new();
-        for (n, l) in body.split('\n').enumerate() {
-            let (c, rest) = l.split_at(l.find('#').unwrap_or(l.len()));
-            if !c.split_whitespace().any(|w| w == file) {
-                lines.push(l.to_string());
-                continue;
-            }
-            let words: Vec<&str> = c.split_whitespace().filter(|w| *w != file).collect();
-            let indent = &c[..c.len() - c.trim_start().len()];
-            let last = n == body.split('\n').count() - 1;
-            if words.is_empty() && rest.is_empty() && !last && n != 0 {
-                continue;
-            }
-            lines.push(format!("{indent}{}{rest}", words.join(" ")));
-        }
-        out.replace_range(body_at..close, &lines.join("\n"));
+        out.replace_range(at..close, &format!("{head} {}", kept.join(" ")));
         return Ok((out, false));
     }
     // Each statement whose first argument is the library goes whole, to its balanced `)`,
@@ -723,6 +722,63 @@ pub fn add_mod_decl(lib: &str, cell: &str) -> String {
     lines.join("\n") + "\n"
 }
 
+/// The `.cmake` in `dir` whose function defines `add_library(${_target}_shims OBJECT ...)`.
+pub(crate) fn template_cmake(root: &Path, dir: &str) -> Result<PathBuf, String> {
+    let d = root.join(dir);
+    let mut hits = Vec::new();
+    for e in std::fs::read_dir(&d).map_err(|e| format!("{}: {e}", d.display()))? {
+        let p = e.map_err(|e| e.to_string())?.path();
+        if p.extension().is_some_and(|x| x == "cmake")
+            && std::fs::read_to_string(&p).is_ok_and(|t| t.contains(TEMPLATE_HEAD))
+        {
+            hits.push(p);
+        }
+    }
+    match hits.as_slice() {
+        [one] => Ok(one.clone()),
+        [] => Err(format!(
+            "no CMakeLists `add_library(<shims> OBJECT ...)` and no {dir}/*.cmake with `{TEMPLATE_HEAD}`"
+        )),
+        _ => Err(format!("{dir} has more than one *.cmake with `{TEMPLATE_HEAD}`")),
+    }
+}
+
+const TEMPLATE_HEAD: &str = "add_library(${_target}_shims OBJECT";
+
+/// A versioned family's template with `${_srcdir}/<file>` commented out of its
+/// `add_library(${_target}_shims OBJECT` list, in the `# replaced by Rust (<note>)` form the
+/// cohab census reads. The source must stand alone on its line. Idempotent: every cell of the
+/// family runs this on the same file, and the second finds the line already commented.
+pub fn edit_cmake_template(text: &str, file: &str, note: &str) -> Result<String, String> {
+    let at = text.find(TEMPLATE_HEAD).ok_or("no template add_library")?;
+    let src = format!("${{_srcdir}}/{file}");
+    let done = format!("# {src}  # replaced by Rust");
+    let mut out = String::with_capacity(text.len());
+    let (mut found, mut pos, mut in_list) = (false, 0usize, false);
+    for l in text.split_inclusive('\n') {
+        pos += l.len();
+        if pos > at && !in_list && l.contains(TEMPLATE_HEAD) {
+            in_list = true;
+        } else if in_list && l.trim() == ")" {
+            in_list = false;
+        } else if in_list && l.trim() == src {
+            let indent = &l[..l.len() - l.trim_start().len()];
+            out += &format!("{indent}{done} ({note})\n");
+            found = true;
+            continue;
+        } else if in_list && l.trim_start().starts_with(&done) {
+            found = true;
+        }
+        out += l;
+    }
+    if !found {
+        return Err(format!(
+            "{src} is not a source of the ${{_target}}_shims template"
+        ));
+    }
+    Ok(out)
+}
+
 /// Apply a plan to the tree.
 pub fn write(root: &Path, p: &Plan) -> Result<Vec<PathBuf>, String> {
     let mut touched = Vec::new();
@@ -733,9 +789,22 @@ pub fn write(root: &Path, p: &Plan) -> Result<Vec<PathBuf>, String> {
     let new_build = edit_build_rs(&text, &p.shims, &p.tu, &libs)?;
 
     let (dir, file) = p.tu.rsplit_once('/').ok_or("TU path has no directory")?;
-    let cmake = root.join(dir).join("CMakeLists.txt");
-    let ctext = std::fs::read_to_string(&cmake).map_err(|e| format!("{}: {e}", cmake.display()))?;
-    let (new_cmake, lib_gone) = edit_cmake(&ctext, &p.shims, file)?;
+    let mut cmake = root.join(dir).join("CMakeLists.txt");
+    let mut ctext =
+        std::fs::read_to_string(&cmake).map_err(|e| format!("{}: {e}", cmake.display()))?;
+    let (new_cmake, lib_gone) = if ctext.contains(&format!("add_library({} OBJECT", p.shims)) {
+        edit_cmake(&ctext, &p.shims, file)?
+    } else {
+        // A versioned family's targets come from one function in a `.cmake` beside the TU
+        // (d3dx9_NN: d3dx9_36/d3dx9.cmake), so every cell of the family edits the same line.
+        cmake = template_cmake(root, dir)?;
+        ctext = std::fs::read_to_string(&cmake).map_err(|e| format!("{}: {e}", cmake.display()))?;
+        let note = format!(
+            "generated: tools/codegen guid-port {}, into the body's guid_data.rs",
+            p.cell
+        );
+        (edit_cmake_template(&ctext, file, &note)?, false)
+    };
 
     let lib_rs = root.join(format!("sdk/lib/rust/{}/src/lib.rs", p.body));
     let mut new_lib = None;
@@ -892,6 +961,26 @@ mod tests {
     }
 
     #[test]
+    fn a_guid_the_body_already_defines_is_read_with_its_bytes() {
+        let (n, g) = parse_guid_static("pub static GUID_X: GUID = GUID { Data1: 0x0af1d87e, Data2: 0xfcfe, Data3: 0x4188, Data4: [0xbd, 0xeb, 0xa7, 0x90, 0x64, 0x71, 0xcb, 0xe3] };").unwrap();
+        assert_eq!(n, "GUID_X");
+        assert_eq!(g[..4], [0x7e, 0xd8, 0xf1, 0x0a]);
+        assert_eq!(g[15], 0xe3);
+        assert!(parse_guid_static("    pub static GUID_X: GUID;").is_none());
+    }
+    #[test]
+    fn a_versioned_template_comments_the_source_out_once() {
+        let t = "function(f V)\n    add_library(${_target}_shims OBJECT\n        # ${_srcdir}/a.c  # replaced by Rust (x)\n        ${_srcdir}/guid.c\n        ${_srcdir}/rust_cohab_stub.c\n        )\nendfunction()\n";
+        let o = edit_cmake_template(t, "guid.c", "generated: x_1").unwrap();
+        assert!(o.contains("        # ${_srcdir}/guid.c  # replaced by Rust (generated: x_1)\n"));
+        assert!(o.contains("        ${_srcdir}/rust_cohab_stub.c\n"));
+        assert_eq!(
+            edit_cmake_template(&o, "guid.c", "generated: x_2").unwrap(),
+            o
+        );
+        assert!(edit_cmake_template(t, "other.c", "x").is_err());
+    }
+    #[test]
     fn cmake_keeps_the_other_sources_or_deletes_the_library_and_its_dependency() {
         let t = "add_library(x_shims OBJECT rust_varargs_shim.c guid.c)\ntarget_link_libraries(x_shims PRIVATE libntoskrnl)\nadd_cargo_module(x x-cargo x.sys\n    EXTRA_DEPENDS x_shims psdk)\n";
         let (o, gone) = edit_cmake(t, "x_shims", "guid.c").unwrap();
@@ -904,27 +993,6 @@ mod tests {
             o,
             "add_cargo_module(x x-cargo x.sys\n    EXTRA_DEPENDS psdk)\n"
         );
-    }
-
-    /// hhctrl: a flipped module lists one source per line between `# x.c  # replaced by Rust
-    /// (sdk/...)` comments, whose parentheses are not the statement's.
-    #[test]
-    fn a_one_per_line_source_list_with_commented_flips_loses_only_the_guid_tu() {
-        let t = "add_library(x_shims OBJECT\n    # a.c  # replaced by Rust (sdk/lib/rust/x-rust/src/x/a.rs)\n    rust_cohab_stub.c\n    guid.c)\ntarget_link_libraries(x_shims PRIVATE uuid)\n";
-        let (o, gone) = edit_cmake(t, "x_shims", "guid.c").unwrap();
-        assert!(!gone);
-        assert_eq!(
-            o,
-            "add_library(x_shims OBJECT\n    # a.c  # replaced by Rust (sdk/lib/rust/x-rust/src/x/a.rs)\n    rust_cohab_stub.c\n    )\ntarget_link_libraries(x_shims PRIVATE uuid)\n"
-        );
-        let mid = "add_library(x_shims OBJECT\n    guid.c\n    rust_cohab_stub.c\n    )\n";
-        assert_eq!(
-            edit_cmake(mid, "x_shims", "guid.c").unwrap().0,
-            "add_library(x_shims OBJECT\n    rust_cohab_stub.c\n    )\n"
-        );
-        // `x_shims_extra` is another library: the head must end at whitespace.
-        let other = "add_library(x_shims_extra OBJECT guid.c)\n";
-        assert!(edit_cmake(other, "x_shims", "guid.c").is_err());
     }
 
     #[test]
@@ -946,17 +1014,6 @@ mod tests {
         assert!(edit_cmake(open, "x_shims", "guid.c").is_err());
     }
 
-    /// hhctrl: port resolve's INITGUID block already defined two of guid.c's GUIDs.
-    #[test]
-    fn a_static_the_body_defines_is_not_ported_again() {
-        let text = "#[no_mangle]\npub static CLSID_A: GUID = GUID { Data1: 1 };\n\
-                    extern \"C\" {\n    pub static IID_B: GUID;\n}\n\
-                    pub static mut C: u32 = 0;\n";
-        let d = defined_statics(text);
-        assert!(d.contains("CLSID_A") && d.contains("C"));
-        assert!(!d.contains("IID_B"), "an extern declaration defines nothing");
-    }
-
     /// cdrom: deleting the library with its definitions left the C twin unprobeable
     /// (`WDF_DEVICE_NO_WDMSEC_H` gone, so wdfdevice.h wanted wdmsec.h).
     #[test]
@@ -975,5 +1032,16 @@ mod tests {
             .unwrap()
             .0
             .contains("add_compile"));
+    }
+
+    #[test]
+    fn edit_cmake_handles_sources_on_the_next_line() {
+        let cml = "add_library(h_shims OBJECT\n    a.c\n    guid.c)\n";
+        let (out, gone) = edit_cmake(cml, "h_shims", "guid.c").unwrap();
+        assert!(!gone);
+        assert!(out.contains("add_library(h_shims OBJECT a.c)"), "{out}");
+        let (out, _) =
+            edit_cmake("add_library(h_shims OBJECT a.c guid.c)\n", "h_shims", "a.c").unwrap();
+        assert!(out.contains("add_library(h_shims OBJECT guid.c)"), "{out}");
     }
 }

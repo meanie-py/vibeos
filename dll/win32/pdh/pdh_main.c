@@ -87,7 +87,7 @@ struct counter
 
 #define PDH_MAGIC_COUNTER   0x50444831 /* 'PDH1' */
 
-/* The PSDK pdh.h carries no formatted counter array items; layout as in the SDK. */
+/* The PSDK pdh.h carries no counter array items; layout as in the SDK. */
 typedef struct _PDH_FMT_COUNTERVALUE_ITEM_A
 {
     LPSTR szName;
@@ -100,6 +100,17 @@ typedef struct _PDH_FMT_COUNTERVALUE_ITEM_W
     PDH_FMT_COUNTERVALUE FmtValue;
 } PDH_FMT_COUNTERVALUE_ITEM_W, *PPDH_FMT_COUNTERVALUE_ITEM_W;
 
+typedef struct _PDH_RAW_COUNTER_ITEM_A
+{
+    LPSTR szName;
+    PDH_RAW_COUNTER RawValue;
+} PDH_RAW_COUNTER_ITEM_A, *PPDH_RAW_COUNTER_ITEM_A;
+
+typedef struct _PDH_RAW_COUNTER_ITEM_W
+{
+    LPWSTR szName;
+    PDH_RAW_COUNTER RawValue;
+} PDH_RAW_COUNTER_ITEM_W, *PPDH_RAW_COUNTER_ITEM_W;
 
 static struct counter *create_counter( void )
 {
@@ -381,7 +392,7 @@ PDH_STATUS WINAPI PdhCloseQuery( PDH_HQUERY handle )
     TRACE("%p\n", handle);
 
     EnterCriticalSection( &pdh_handle_cs );
-    if (!query || query->magic != PDH_MAGIC_QUERY)
+    if (IsBadReadPtr( query, sizeof(*query) ) || query->magic != PDH_MAGIC_QUERY)
     {
         LeaveCriticalSection( &pdh_handle_cs );
         return PDH_INVALID_HANDLE;
@@ -779,6 +790,7 @@ PDH_STATUS WINAPI PdhGetFormattedCounterValue( PDH_HCOUNTER handle, DWORD format
     return ret;
 }
 
+/* caller must hold counter lock; PDH_FMT_COUNTERVALUE_ITEM_A and _W share the same layout */
 static PDH_STATUS get_formatted_counter_array( PDH_HCOUNTER handle, DWORD format,
                                                 LPDWORD bufsize, LPDWORD count, void *buffer, BOOL wide )
 {
@@ -787,7 +799,6 @@ static PDH_STATUS get_formatted_counter_array( PDH_HCOUNTER handle, DWORD format
     PDH_FMT_COUNTERVALUE value;
     DWORD needed = sizeof(PDH_FMT_COUNTERVALUE_ITEM_W) + (wide ? sizeof(WCHAR) : sizeof(CHAR));
 
-    /* Only single-instance counters exist here, so the array always has one item. */
     *count = 1;
 
     if (!buffer || *bufsize < needed)
@@ -825,15 +836,14 @@ PDH_STATUS WINAPI PdhGetFormattedCounterArrayW( PDH_HCOUNTER handle, DWORD forma
                                                  PPDH_FMT_COUNTERVALUE_ITEM_W buffer )
 {
     PDH_STATUS ret;
-    struct counter *counter;
+    struct counter *counter = handle;
 
     TRACE("%p %lx %p %p %p\n", handle, format, bufsize, count, buffer);
 
-    if (!bufsize || !count) return PDH_INVALID_ARGUMENT;
+    if (!bufsize || !count || !handle) return PDH_INVALID_ARGUMENT;
 
     EnterCriticalSection( &pdh_handle_cs );
-    counter = handle;
-    if (!counter || counter->magic != PDH_MAGIC_COUNTER)
+    if (counter->magic != PDH_MAGIC_COUNTER)
     {
         LeaveCriticalSection( &pdh_handle_cs );
         return PDH_INVALID_HANDLE;
@@ -858,15 +868,14 @@ PDH_STATUS WINAPI PdhGetFormattedCounterArrayA( PDH_HCOUNTER handle, DWORD forma
                                                  PPDH_FMT_COUNTERVALUE_ITEM_A buffer )
 {
     PDH_STATUS ret;
-    struct counter *counter;
+    struct counter *counter = handle;
 
     TRACE("%p %lx %p %p %p\n", handle, format, bufsize, count, buffer);
 
-    if (!bufsize || !count) return PDH_INVALID_ARGUMENT;
+    if (!bufsize || !count || !handle) return PDH_INVALID_ARGUMENT;
 
     EnterCriticalSection( &pdh_handle_cs );
-    counter = handle;
-    if (!counter || counter->magic != PDH_MAGIC_COUNTER)
+    if (counter->magic != PDH_MAGIC_COUNTER)
     {
         LeaveCriticalSection( &pdh_handle_cs );
         return PDH_INVALID_HANDLE;
@@ -1409,5 +1418,43 @@ PDH_STATUS WINAPI PdhBindInputDataSourceW(PDH_HLOG *source, const WCHAR *filenam
 PDH_STATUS WINAPI PdhConnectMachineA(const char *name)
 {
     FIXME("%s: stub\n", debugstr_a(name));
+    return PDH_NOT_IMPLEMENTED;
+}
+
+/***********************************************************************
+ *              PdhEnumObjectsA   (PDH.@)
+ */
+PDH_STATUS WINAPI PdhEnumObjectsA(const char *source, const char *machine, char *list,
+                                  DWORD *size, DWORD detail, BOOL refresh)
+{
+    FIXME("%s %s %p %p %lu %d: stub\n", debugstr_a(source),debugstr_a(machine), list, size, detail, refresh);
+    return PDH_NOT_IMPLEMENTED;
+}
+
+/***********************************************************************
+ *              PdhEnumObjectsW   (PDH.@)
+ */
+PDH_STATUS WINAPI PdhEnumObjectsW(const WCHAR *source, const WCHAR *machine, WCHAR *list,
+                                  DWORD *size, DWORD detail, BOOL refresh)
+{
+    FIXME("%s %s %p %p %lu %d: stub\n", debugstr_w(source),debugstr_w(machine), list, size, detail, refresh);
+    return PDH_NOT_IMPLEMENTED;
+}
+
+/***********************************************************************
+ *              PdhGetRawCounterArrayA   (PDH.@)
+ */
+PDH_STATUS WINAPI PdhGetRawCounterArrayA(PDH_HCOUNTER counter, DWORD *size, DWORD *count, PDH_RAW_COUNTER_ITEM_A *buffer)
+{
+    FIXME("%p %p %p %p: stub\n", counter, size, count, buffer);
+    return PDH_NOT_IMPLEMENTED;
+}
+
+/***********************************************************************
+ *              PdhGetRawCounterArrayW   (PDH.@)
+ */
+PDH_STATUS WINAPI PdhGetRawCounterArrayW(PDH_HCOUNTER counter, DWORD *size, DWORD *count, PDH_RAW_COUNTER_ITEM_W *buffer)
+{
+    FIXME("%p %p %p %p: stub\n", counter, size, count, buffer);
     return PDH_NOT_IMPLEMENTED;
 }

@@ -1,0 +1,185 @@
+//! Thread-local loader resources. Native calls supply the lock and heap.
+//! Drop covers normal Rust exits, including early returns. It cannot recover
+//! a resource across a non-local SEH transfer, process termination or abort.
+
+use core::{ffi::c_void, marker::PhantomData, ptr::NonNull};
+
+/// One successful blocking loader-lock call. Recursive calls each owe their
+/// own unlock with the exact cookie. Never move it to a different thread.
+#[must_use]
+pub(crate) struct LoaderLock<F: FnMut(usize)> {
+    cookie: usize,
+    unlock: F,
+    thread: PhantomData<*mut ()>,
+}
+
+impl<F: FnMut(usize)> LoaderLock<F> {
+    /// Initialization already serializes loader access. Otherwise the
+    /// blocking, non-TRY_ONLY call must succeed before release is armed.
+    /// A zero cookie is passed back unchanged (the native no-op).
+    #[inline]
+    pub(crate) fn acquire(
+        initializing: bool,
+        lock: impl FnOnce() -> Result<usize, i32>,
+        unlock: F,
+    ) -> Result<Option<Self>, i32> {
+        if initializing {
+            return Ok(None);
+        }
+        Ok(Some(Self {
+            cookie: lock()?,
+            unlock,
+            thread: PhantomData,
+        }))
+    }
+}
+
+impl<F: FnMut(usize)> Drop for LoaderLock<F> {
+    #[inline]
+    fn drop(&mut self) {
+        (self.unlock)(self.cookie);
+    }
+}
+
+/// Count the terminator in bytes. The extension path historically rejects
+/// equality with UNICODE_STRING_MAX_BYTES, while a complete name may use
+/// the whole even USHORT range. Neither may wrap the allocation size.
+#[inline]
+pub(crate) fn name_capacity(bytes: u16, extension: Option<u16>) -> Option<u16> {
+    const MAX_BYTES: u16 = u16::MAX - 1;
+    let total = bytes.checked_add(extension.unwrap_or(0))?.checked_add(2)?;
+    (total < MAX_BYTES || (total == MAX_BYTES && extension.is_none())).then_some(total)
+}
+
+/// Retain the original allocation base even when a native function edits
+/// the string descriptor. The buffer is uninitialized and has no Rust view.
+#[must_use]
+pub(crate) struct HeapBlock<F: FnMut(*mut c_void, *mut c_void)> {
+    heap: *mut c_void,
+    base: NonNull<c_void>,
+    free: F,
+}
+
+impl<F: FnMut(*mut c_void, *mut c_void)> HeapBlock<F> {
+    /// Bind the allocating heap to its matching free. Null transfers nothing.
+    /// Native users of the pointer must finish before this owner goes away.
+    #[inline]
+    pub(crate) fn allocate(
+        heap: *mut c_void,
+        bytes: u16,
+        alloc: impl FnOnce(*mut c_void, u16) -> *mut c_void,
+        free: F,
+    ) -> Option<Self> {
+        Some(Self {
+            heap,
+            base: NonNull::new(alloc(heap, bytes))?,
+            free,
+        })
+    }
+
+    #[inline]
+    pub(crate) fn as_ptr(&self) -> *mut c_void {
+        self.base.as_ptr()
+    }
+}
+
+impl<F: FnMut(*mut c_void, *mut c_void)> Drop for HeapBlock<F> {
+    #[inline]
+    fn drop(&mut self) {
+        (self.free)(self.heap, self.base.as_ptr());
+    }
+}
+
+#[cfg(any(test, kani))]
+fn lookup(initializing: bool, status: i32, cookie: usize, oom: bool) {
+    use core::{cell::Cell, ptr};
+    let locked = Cell::new(false);
+    let freed = Cell::new(false);
+    let released = Cell::new(false);
+    let mut heap_id = 0u8;
+    let mut storage = [0u16; 5];
+    let heap = ptr::from_mut(&mut heap_id).cast();
+    let base = storage.as_mut_ptr().cast();
+    let result = (|| {
+        let _lock = LoaderLock::acquire(
+            initializing,
+            || {
+                assert!(!initializing);
+                if status < 0 {
+                    return Err(status);
+                }
+                locked.set(true);
+                Ok(cookie)
+            },
+            |got| {
+                assert_eq!(got, cookie);
+                assert!(locked.replace(false));
+                assert!(!released.replace(true));
+                assert_eq!(freed.get(), !oom);
+            },
+        )?;
+        let block = HeapBlock::allocate(
+            heap,
+            10,
+            |h, bytes| {
+                assert_eq!(locked.get(), !initializing);
+                assert_eq!((h, bytes), (heap, 10));
+                if oom {
+                    ptr::null_mut()
+                } else {
+                    base
+                }
+            },
+            |h, p| {
+                assert_eq!((h, p), (heap, base));
+                assert_eq!(locked.get(), !initializing);
+                assert!(!freed.replace(true));
+            },
+        );
+        Ok(block.as_ref().map(|b| b.as_ptr() == base))
+    })();
+    if !initializing && status < 0 {
+        assert_eq!(result, Err(status));
+    } else {
+        assert_eq!(result, Ok((!oom).then_some(true)));
+    }
+    assert!(!locked.get());
+    assert_eq!(released.get(), !initializing && status >= 0);
+    assert_eq!(freed.get(), !oom && (initializing || status >= 0));
+}
+
+#[cfg(test)]
+#[test]
+fn loader_cleanup_order() {
+    lookup(false, 0, 123, false);
+    lookup(false, 1, 0, true);
+    lookup(false, -1, 123, false);
+    lookup(true, -1, 123, false);
+}
+
+#[cfg(kani)]
+#[kani::proof]
+fn loader_cleanup_on_every_result() {
+    lookup(kani::any(), kani::any(), kani::any(), kani::any());
+}
+
+#[cfg(test)]
+#[test]
+fn loader_terminator_fits_allocation() {
+    assert_eq!(name_capacity(65532, None), Some(65534));
+    assert_eq!(name_capacity(65534, None), None);
+    assert_eq!(name_capacity(65524, Some(8)), None);
+    assert_eq!(name_capacity(65522, Some(8)), Some(65532));
+}
+
+#[cfg(kani)]
+#[kani::proof]
+fn loader_allocation_never_truncates() {
+    let (bytes, extension): (u16, Option<u16>) = kani::any();
+    let total = u32::from(bytes) + u32::from(extension.unwrap_or(0)) + 2;
+    let limit = if extension.is_some() { 65533 } else { 65534 };
+    assert_eq!(
+        name_capacity(bytes, extension).map(u32::from),
+        (total <= limit).then_some(total)
+    );
+}

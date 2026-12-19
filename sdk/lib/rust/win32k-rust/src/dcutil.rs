@@ -161,64 +161,41 @@ pub unsafe extern "C" fn GreLPtoDP(hdc: HDC, lpPoints: LPPOINT, nCount: i32) -> 
     return 1;
 }
 
+unsafe fn lock_dc(hdc: HDC) -> Option<crate::scoped::LocalOwner<_DC>> {
+    unsafe fn unlock(p: PDC) { DC_UnlockDc(p) }
+    let owner = crate::scoped::LocalOwner::claim(DC_LockDc(hdc), unlock);
+    if owner.is_none() {
+        EngSetLastError(ERROR_INVALID_HANDLE);
+    }
+    owner
+}
+
 #[cfg(target_arch = "x86")]
 #[no_mangle]
 pub unsafe extern "fastcall" fn GreGetBkMode(hdc: HDC) -> i32 {
-    let dc: PDC;
-    let lBkMode: i32;
-    dc = DC_LockDc(hdc);
-    if dc.is_null() {
-        EngSetLastError(ERROR_INVALID_HANDLE);
-        return CLR_INVALID as _;
-    }
-    lBkMode = (*(*dc).pdcattr).lBkMode;
-    DC_UnlockDc(dc);
-    return lBkMode;
+    let Some(dc) = lock_dc(hdc) else { return CLR_INVALID as _ };
+    (*(*dc.raw()).pdcattr).lBkMode
 }
 
 #[cfg(not(target_arch = "x86"))]
 #[no_mangle]
 pub unsafe extern "C" fn GreGetBkMode(hdc: HDC) -> i32 {
-    let dc: PDC;
-    let lBkMode: i32;
-    dc = DC_LockDc(hdc);
-    if dc.is_null() {
-        EngSetLastError(ERROR_INVALID_HANDLE);
-        return CLR_INVALID as _;
-    }
-    lBkMode = (*(*dc).pdcattr).lBkMode;
-    DC_UnlockDc(dc);
-    return lBkMode;
+    let Some(dc) = lock_dc(hdc) else { return CLR_INVALID as _ };
+    (*(*dc.raw()).pdcattr).lBkMode
 }
 
 #[cfg(target_arch = "x86")]
 #[no_mangle]
 pub unsafe extern "fastcall" fn GreGetBkColor(hdc: HDC) -> COLORREF {
-    let dc: PDC;
-    let crBk: COLORREF;
-    dc = DC_LockDc(hdc);
-    if dc.is_null() {
-        EngSetLastError(ERROR_INVALID_HANDLE);
-        return CLR_INVALID as _;
-    }
-    crBk = (*(*dc).pdcattr).ulBackgroundClr;
-    DC_UnlockDc(dc);
-    return crBk;
+    let Some(dc) = lock_dc(hdc) else { return CLR_INVALID as _ };
+    (*(*dc.raw()).pdcattr).ulBackgroundClr
 }
 
 #[cfg(not(target_arch = "x86"))]
 #[no_mangle]
 pub unsafe extern "C" fn GreGetBkColor(hdc: HDC) -> COLORREF {
-    let dc: PDC;
-    let crBk: COLORREF;
-    dc = DC_LockDc(hdc);
-    if dc.is_null() {
-        EngSetLastError(ERROR_INVALID_HANDLE);
-        return CLR_INVALID as _;
-    }
-    crBk = (*(*dc).pdcattr).ulBackgroundClr;
-    DC_UnlockDc(dc);
-    return crBk;
+    let Some(dc) = lock_dc(hdc) else { return CLR_INVALID as _ };
+    (*(*dc.raw()).pdcattr).ulBackgroundClr
 }
 
 #[cfg(target_arch = "x86")]

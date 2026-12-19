@@ -708,7 +708,9 @@ fn is_packaging(out: &str) -> bool {
 /// and it names every archive the link read (msvcrt.dll's: libmemcmp.a and its Rust body, not
 /// libmsvcrt_static.a). Matched by FILE NAME: a cell links its own copy of an engine lib
 /// (`<cell>/out/objs/libstdunk.a` for ac97.sys's `sdk/lib/drivers/sound/stdunk/libstdunk.a`).
-/// An edge whose depfile is not written yet keeps every archive.
+/// A shipped link whose depfile is not written yet (the tree was configured but that cell never
+/// linked) is an ERROR, not a fallback: keeping every archive it is ordered after silently
+/// counted msvcrt's 43K reference lines as shipped on any tree not built since its cells.
 pub fn shipped_nodes(ninja: &Path) -> Result<std::collections::HashSet<String>, String> {
     let text = std::fs::read_to_string(ninja).map_err(|e| format!("{}: {e}", ninja.display()))?;
     // output -> (follow order-only?, explicit+implicit inputs, order-only inputs)
@@ -717,6 +719,10 @@ pub fn shipped_nodes(ninja: &Path) -> Result<std::collections::HashSet<String>, 
     // edge -> file names of the archives its depfile says it read (absent: no depfile, or not
     // written yet)
     let mut read: HashMap<usize, std::collections::HashSet<String>> = HashMap::new();
+    // edge -> the depfile it declares but that does not exist yet
+    let mut missing: HashMap<usize, String> = HashMap::new();
+    // edge -> its first output, for naming it
+    let mut names: Vec<String> = vec![];
     let dir = ninja.parent().unwrap_or(Path::new("."));
     let canon = format!(
         "/tmp/vibeos/{}/",
@@ -737,6 +743,8 @@ pub fn shipped_nodes(ninja: &Path) -> Result<std::collections::HashSet<String>, 
                     .map(|w| w.rsplit('/').next().unwrap_or(w).to_string())
                     .collect();
                 read.insert(e, archives);
+            } else {
+                missing.insert(e, dep.trim().to_string());
             }
             continue;
         }
@@ -778,6 +786,7 @@ pub fn shipped_nodes(ninja: &Path) -> Result<std::collections::HashSet<String>, 
         // packaging edge.
         let phony = rule == "phony";
         let packs = outs.iter().any(|o| is_packaging(o));
+        names.push(outs.first().cloned().unwrap_or_default());
         ins.push((main, order, follow, phony, packs));
         for o in outs {
             if o != "|" {
@@ -799,10 +808,14 @@ pub fn shipped_nodes(ninja: &Path) -> Result<std::collections::HashSet<String>, 
     }
     let mut seen: std::collections::HashSet<String> = roots.iter().map(|r| r.to_string()).collect();
     let mut todo: Vec<String> = seen.iter().cloned().collect();
+    let mut unread: std::collections::BTreeSet<String> = Default::default();
     while let Some(n) = todo.pop() {
         let Some(&e) = edges.get(&n) else { continue };
         let (main, order, follow, phony, packs) = &ins[e];
         let is_archive = |d: &&String| d.ends_with(".a") || d.ends_with(".lib");
+        if missing.contains_key(&e) && *follow && !*phony && !*packs && order.iter().any(|d| is_archive(&d)) {
+            unread.insert(names[e].clone());
+        }
         let linked = |d: &&String| {
             read.get(&e)
                 .is_none_or(|r| r.contains(d.rsplit('/').next().unwrap_or(d.as_str())))
@@ -817,6 +830,29 @@ pub fn shipped_nodes(ninja: &Path) -> Result<std::collections::HashSet<String>, 
                 todo.push(d.clone());
             }
         }
+    }
+    if !unread.is_empty() {
+        let arch = dir
+            .file_name()
+            .map(|n| n.to_string_lossy().trim_start_matches("build-").to_string())
+            .unwrap_or_default();
+        let some: Vec<&str> = unread.iter().take(3).map(String::as_str).collect();
+        // A few unread links on a built tree are ones the default build skips (bootcd's
+        // reactos.exe / usetup.exe): name them as extra targets. Many mean an unbuilt tree.
+        let extra: String = if unread.len() <= 5 {
+            unread.iter().map(|o| format!(" --extra-target {o}")).collect()
+        } else {
+            String::new()
+        };
+        return Err(format!(
+            "{} shipped link(s) in {} have no depfile yet ({}{}), so which archives they read \
+             is unknown, and counting every archive ordered before them would report \
+             reference C as shipped\n  fix: ./vibeos-cli build --arch {arch}{extra}",
+            unread.len(),
+            dir.display(),
+            some.join(", "),
+            if unread.len() > 3 { ", ..." } else { "" },
+        ));
     }
     Ok(seen)
 }
@@ -2055,10 +2091,13 @@ mod tests {
         assert!(tests["x"].is_empty());
         // --sources-json still means "compiled".
         assert_eq!(compiled_sources(wt, &["x"]).unwrap()["x"].len(), 8);
-        // Without the depfile (a link not run yet) the edge keeps every archive after `||`.
+        // Without the depfile (a shipped link not run yet) the audit refuses rather than
+        // counting every archive after `||` as shipped.
         std::fs::remove_file(wt.join("build-x/s/s.d")).unwrap();
-        let (shipped, _, _) = compiled_sources_split(wt, &["x"]).unwrap();
-        assert!(shipped["x"].contains("lib/orefd.c"));
+        let err = compiled_sources_split(wt, &["x"]).unwrap_err();
+        assert!(err.contains("1 shipped link(s)"), "{err}");
+        assert!(err.contains("s/s.dll"), "{err}");
+        assert!(err.contains("fix: ./vibeos-cli build --arch x --extra-target s/s.dll"), "{err}");
     }
 
     #[test]

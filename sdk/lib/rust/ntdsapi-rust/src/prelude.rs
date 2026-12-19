@@ -65,6 +65,22 @@ pub use win32macros_rust::{ALIGN_UP, ARRAYSIZE, ARRAY_SIZE, ASSERT, C_ASSERT, Co
 
 // The island re-exports the base NT identity: pub use ntdll_sys::nt::*;
 
+// hand: DsMakeSpnA/W at wine-11.23 (8897651b, 6003c687)
+pub const CP_ACP: u32 = 0;
+extern "C" {
+    pub fn malloc(size: usize) -> *mut c_void;
+    pub fn free(p: *mut c_void);
+}
+extern "system" {
+    pub fn GetLastError() -> u32;
+    pub fn MultiByteToWideChar(cp: u32, flags: u32, src: *const i8, srclen: i32, dst: *mut u16, dstlen: i32) -> i32;
+    pub fn WideCharToMultiByte(cp: u32, flags: u32, src: *const u16, srclen: i32, dst: *mut i8, dstlen: i32, default_char: *const i8, used_default: *mut i32) -> i32;
+    /// `addr` is an IN_ADDR (4 bytes); returns NTSTATUS
+    pub fn RtlIpv4StringToAddressExW(s: *const u16, strict: u8, addr: *mut c_void, port: *mut u16) -> i32;
+    /// `addr` is an IN6_ADDR (16 bytes); returns NTSTATUS
+    pub fn RtlIpv6StringToAddressExW(s: *const u16, addr: *mut c_void, scope_id: *mut u32, port: *mut u16) -> i32;
+}
+
 // ==== port resolve: tree consensus (generated -- re-run `rustconv port resolve`) ====
 extern "C" {
     pub fn wsprintfW(arg1: LPWSTR, arg2: LPCWSTR, ...) -> ::core::ffi::c_int; // aclui-rust/src/types_i386.rs
