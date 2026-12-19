@@ -5,6 +5,7 @@ mod build_policy;
 mod cache_memory;
 mod memory;
 mod profiles;
+mod steps;
 mod telemetry;
 use std::{
     collections::HashMap,
