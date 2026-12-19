@@ -520,14 +520,14 @@ Neither the cohab registry, `<stem>.rs`, nor a symbol search of the crate the fl
 | `base/applications/msconfig_new/startuppage.c` | none |  |  |
 | `base/applications/sndrec32/audio_producer.cpp` | `sndrec32-rust` |  |  |
 | `base/applications/sndrec32/audio_receiver.cpp` | `sndrec32-rust` |  |  |
-| `base/services/dhcpcsvc/dhcp/api.c` | `dhcpcsvc-rust` |  |  |
+| `base/services/dhcpcsvc/dhcp/api.c` | `dhcpcsvc-rust` | mirrored: the Rust Server_RequestParams follows the later c00b0a40358 / 1d6dae3bb24, which supersede the fb47d37a497 and 2e13f97a62c stubs | upstream-sync |
 | `base/shell/explorer/appbar.cpp` | `explorer-rust` |  |  |
 | `base/shell/explorer/traydeskbtn.cpp` | `explorer-rust` |  |  |
 | `base/shell/filebrowser/filebrowser.c` | `filebrowser-rust` |  |  |
 | `base/system/services/services_rust_stub.c` | `services-rust` |  |  |
 | `base/system/smss/smss_rust_stub.c` | none |  |  |
 | `base/system/winlogon/winlogon_rust_stub.c` | `winlogon-rust` |  |  |
-| `boot/freeldr/freeldr/arch/uefi/uefildr.c` | none | mirrored in part: 2a74f5e794d cold reset (freeldr-rust uefildr.rs); 7a80c49e561 memory-stack refactor not read | upstream-sync |
+| `boot/freeldr/freeldr/arch/uefi/uefildr.c` | none | mirrored in part: 2a74f5e794d cold reset (freeldr-rust uefildr.rs); 7a80c49e561 loader-stack allocation check (same file) | upstream-sync |
 | `boot/freeldr/freeldr/lib/strsafe_shim.c` | none |  |  |
 | `boot/freeldr/freeldr/lib/strsafe_shim.c` | none |  |  |
 | `boot/freeldr/freeldr/ntldr/advopts.c` | `cmboot-rust` |  |  |
@@ -610,7 +610,7 @@ Neither the cohab registry, `<stem>.rs`, nor a symbol search of the crate the fl
 | `hal/halx86/apic/apic.c` | `hal-rust` | mirrored: 4e98ffc52b0 (69368bf7fcb, hal-rust x86/apic.rs) | upstream-sync |
 | `hal/halx86/apic/rtctimer.c` | `hal-rust` | mirrored: 7b2cd533bb0 (hal-rust x86/rtctimer.rs) | upstream-sync |
 | `hal/halx86/generic/spinlock.c` | none | cosmetic: d4a3ad83961 | upstream-sync |
-| `hal/halx86/minihal/halinit.c` | none |  |  |
+| `hal/halx86/minihal/halinit.c` | none | nothing to port: d4a3ad83961 removes its stubs and leaves the C file empty | upstream-sync |
 | `modules/rostests/apitests/shell32/CUserNotification.cpp` | `shell32-rust` |  |  |
 | `modules/rostests/apitests/shell32/OpenAs_RunDLL.cpp` | `shell32-rust` |  |  |
 | `modules/rostests/apitests/shell32/ShellExec_RunDLL.cpp` | `shell32-rust` |  |  |
