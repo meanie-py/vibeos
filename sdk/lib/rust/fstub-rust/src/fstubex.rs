@@ -661,92 +661,74 @@ pub unsafe extern "system" fn FstubGetDiskGeometry(
     DeviceObject: PDEVICE_OBJECT,
     Geometry: PDISK_GEOMETRY_EX,
 ) -> NTSTATUS {
-    let mut Status: NTSTATUS;
-    let mut Irp: PIRP;
-    let mut Event: PKEVENT = core::ptr::null_mut();
-    let mut DiskGeometry: PDISK_GEOMETRY_EX = core::ptr::null_mut();
-    let mut IoStatusBlock: PIO_STATUS_BLOCK = core::ptr::null_mut();
+    // SAFETY: these nonpaged allocations belong to this single request.
+    // The non-alertable wait ends all IRP borrows before the owners drop.
+    let DiskGeometry = ExAllocatePoolWithTag(
+        NonPagedPool,
+        core::mem::size_of::<DISK_GEOMETRY_EX>() as SIZE_T,
+        TAG_FSTUB,
+    ) as PDISK_GEOMETRY_EX;
+    let Some(DiskGeometry) = kernel_safety::PoolBuffer::adopt(DiskGeometry, TAG_FSTUB, ExFreePoolWithTag) else {
+        return STATUS_INSUFFICIENT_RESOURCES;
+    };
 
-    'Cleanup: loop {
-        DiskGeometry = ExAllocatePoolWithTag(
-            NonPagedPool,
-            core::mem::size_of::<DISK_GEOMETRY_EX>() as SIZE_T,
-            TAG_FSTUB,
-        ) as PDISK_GEOMETRY_EX;
-        if DiskGeometry.is_null() {
-            Status = STATUS_INSUFFICIENT_RESOURCES;
-            break 'Cleanup;
-        }
+    let IoStatusBlock = ExAllocatePoolWithTag(
+        NonPagedPool,
+        core::mem::size_of::<_IO_STATUS_BLOCK>() as SIZE_T,
+        TAG_FSTUB,
+    ) as PIO_STATUS_BLOCK;
+    let Some(IoStatusBlock) = kernel_safety::PoolBuffer::adopt(IoStatusBlock, TAG_FSTUB, ExFreePoolWithTag) else {
+        return STATUS_INSUFFICIENT_RESOURCES;
+    };
 
-        IoStatusBlock = ExAllocatePoolWithTag(
-            NonPagedPool,
-            core::mem::size_of::<_IO_STATUS_BLOCK>() as SIZE_T,
-            TAG_FSTUB,
-        ) as PIO_STATUS_BLOCK;
-        if IoStatusBlock.is_null() {
-            Status = STATUS_INSUFFICIENT_RESOURCES;
-            break 'Cleanup;
-        }
+    let Event = ExAllocatePoolWithTag(
+        NonPagedPool,
+        core::mem::size_of::<KEVENT>() as SIZE_T,
+        TAG_FSTUB,
+    ) as PKEVENT;
+    let Some(Event) = kernel_safety::PoolBuffer::adopt(Event, TAG_FSTUB, ExFreePoolWithTag) else {
+        drop(DiskGeometry);
+        return STATUS_INSUFFICIENT_RESOURCES;
+    };
 
-        Event = ExAllocatePoolWithTag(
-            NonPagedPool,
-            core::mem::size_of::<KEVENT>() as SIZE_T,
-            TAG_FSTUB,
-        ) as PKEVENT;
-        if Event.is_null() {
-            Status = STATUS_INSUFFICIENT_RESOURCES;
-            break 'Cleanup;
-        }
+    KeInitializeEvent(Event.as_ptr(), _EVENT_TYPE_NotificationEvent, 0u8);
 
-        KeInitializeEvent(Event, _EVENT_TYPE_NotificationEvent, 0u8);
+    let Irp = IoBuildDeviceIoControlRequest(
+        IOCTL_DISK_GET_DRIVE_GEOMETRY_EX,
+        DeviceObject,
+        core::ptr::null_mut(),
+        0,
+        DiskGeometry.as_ptr() as *mut core::ffi::c_void,
+        core::mem::size_of::<DISK_GEOMETRY_EX>() as u32,
+        0u8,
+        Event.as_ptr(),
+        IoStatusBlock.as_ptr(),
+    );
+    if Irp.is_null() {
+        drop(DiskGeometry);
+        drop(IoStatusBlock);
+        return STATUS_INSUFFICIENT_RESOURCES;
+    }
 
-        Irp = IoBuildDeviceIoControlRequest(
-            IOCTL_DISK_GET_DRIVE_GEOMETRY_EX,
-            DeviceObject,
-            core::ptr::null_mut(),
-            0,
-            DiskGeometry as *mut core::ffi::c_void,
-            core::mem::size_of::<DISK_GEOMETRY_EX>() as u32,
+    let mut Status = IoCallDriver(DeviceObject, Irp);
+    if Status == STATUS_PENDING {
+        KeWaitForSingleObject(
+            Event.as_ptr() as *mut core::ffi::c_void,
+            _KWAIT_REASON_Executive,
+            0i8,
             0u8,
-            Event,
-            IoStatusBlock,
+            core::ptr::null_mut(),
         );
-        if Irp.is_null() {
-            Status = STATUS_INSUFFICIENT_RESOURCES;
-            break 'Cleanup;
-        }
-
-        Status = IoCallDriver(DeviceObject, Irp);
-        if Status == STATUS_PENDING {
-            KeWaitForSingleObject(
-                Event as *mut core::ffi::c_void,
-                _KWAIT_REASON_Executive,
-                0i8,
-                0u8,
-                core::ptr::null_mut(),
-            );
-            Status = (*IoStatusBlock).__bindgen_anon_1.Status;
-        }
-
-        if NT_SUCCESS(Status) {
-            *Geometry = *DiskGeometry;
-        }
-
-        break 'Cleanup;
+        Status = (*IoStatusBlock.as_ptr()).__bindgen_anon_1.Status;
     }
 
-    if !DiskGeometry.is_null() {
-        ExFreePoolWithTag(DiskGeometry as *mut core::ffi::c_void, TAG_FSTUB);
+    if NT_SUCCESS(Status) {
+        *Geometry = *DiskGeometry.as_ptr();
     }
 
-    if !IoStatusBlock.is_null() {
-        ExFreePoolWithTag(IoStatusBlock as *mut core::ffi::c_void, TAG_FSTUB);
-    }
-
-    if !Event.is_null() {
-        ExFreePoolWithTag(Event as *mut core::ffi::c_void, TAG_FSTUB);
-    }
-
+    drop(DiskGeometry);
+    drop(IoStatusBlock);
+    drop(Event);
     Status
 }
 
@@ -806,9 +788,10 @@ pub unsafe extern "system" fn FstubReadHeaderEFI(
         (*Disk).SectorSize as SIZE_T,
         TAG_FSTUB
     ) as PUCHAR;
-    if Sector.is_null() {
+    // SAFETY: the CRC scratch sector is distinct from the returned disk header.
+    let Some(Sector) = kernel_safety::PoolBuffer::adopt(Sector, TAG_FSTUB, ExFreePoolWithTag) else {
         return STATUS_INSUFFICIENT_RESOURCES;
-    }
+    };
 
     SectoredPartitionEntriesSize = ((*EFIHeader).NumberOfEntries * PARTITION_ENTRY_SIZE) / (*Disk).SectorSize;
     i = 0;
@@ -818,14 +801,14 @@ pub unsafe extern "system" fn FstubReadHeaderEFI(
             (*Disk).DeviceObject,
             (*Disk).SectorSize,
             (*EFIHeader).PartitionEntryLBA + i as ULONGLONG,
-            Sector as PVOID
+            Sector.as_ptr() as PVOID
         );
         if !NT_SUCCESS(Status) {
-            ExFreePoolWithTag(Sector as PVOID, TAG_FSTUB);
+            drop(Sector);
             return Status;
         }
 
-        PreviousCRC32 = RtlComputeCrc32(PreviousCRC32, Sector as *const u8, (*Disk).SectorSize);
+        PreviousCRC32 = RtlComputeCrc32(PreviousCRC32, Sector.as_ptr() as *const u8, (*Disk).SectorSize);
         i += 1;
     }
 
@@ -835,10 +818,10 @@ pub unsafe extern "system" fn FstubReadHeaderEFI(
             (*Disk).DeviceObject,
             (*Disk).SectorSize,
             (*EFIHeader).PartitionEntryLBA + i as ULONGLONG,
-            Sector as PVOID
+            Sector.as_ptr() as PVOID
         );
         if !NT_SUCCESS(Status) {
-            ExFreePoolWithTag(Sector as PVOID, TAG_FSTUB);
+            drop(Sector);
             return Status;
         }
 
@@ -846,14 +829,14 @@ pub unsafe extern "system" fn FstubReadHeaderEFI(
         while i < LonelyPartitions {
             PreviousCRC32 = RtlComputeCrc32(
                 PreviousCRC32,
-                Sector.add((i * PARTITION_ENTRY_SIZE) as usize) as *const u8,
+                Sector.as_ptr().add((i * PARTITION_ENTRY_SIZE) as usize) as *const u8,
                 PARTITION_ENTRY_SIZE
             );
             i += 1;
         }
     }
 
-    ExFreePoolWithTag(Sector as PVOID, TAG_FSTUB);
+    drop(Sector);
 
     if PreviousCRC32 == (*EFIHeader).PartitionEntryCRC32 {
         *HeaderBuffer = EFIHeader;
@@ -1137,16 +1120,17 @@ pub unsafe extern "system" fn FstubVerifyPartitionTableEFI(
         core::mem::size_of::<EFI_PARTITION_HEADER>() as SIZE_T,
         TAG_FSTUB,
     ) as PEFI_PARTITION_HEADER;
-    if EFIHeader.is_null() {
+    // SAFETY: the disk reads finish and only header values are passed to the repair code.
+    let Some(EFIHeader) = kernel_safety::PoolBuffer::adopt(EFIHeader, TAG_FSTUB, ExFreePoolWithTag) else {
         return STATUS_INSUFFICIENT_RESOURCES;
-    }
+    };
 
     Status = FstubReadHeaderEFI(Disk, 0u8, &mut ReadEFIHeader);
     if NT_SUCCESS(Status) {
         PrimaryValid = 1u8;
         core::ptr::copy_nonoverlapping(
             ReadEFIHeader as *const u8,
-            EFIHeader as *mut u8,
+            EFIHeader.as_ptr() as *mut u8,
             core::mem::size_of::<EFI_PARTITION_HEADER>(),
         );
     }
@@ -1156,22 +1140,22 @@ pub unsafe extern "system" fn FstubVerifyPartitionTableEFI(
         BackupValid = 1u8;
         core::ptr::copy_nonoverlapping(
             ReadEFIHeader as *const u8,
-            EFIHeader as *mut u8,
+            EFIHeader.as_ptr() as *mut u8,
             core::mem::size_of::<EFI_PARTITION_HEADER>(),
         );
     }
 
     if PrimaryValid != 0 && BackupValid != 0 {
-        ExFreePoolWithTag(EFIHeader as PVOID, TAG_FSTUB);
+        drop(EFIHeader);
         return STATUS_SUCCESS;
     }
 
     if (PrimaryValid == 0 && BackupValid == 0) || FixErrors == 0 {
-        ExFreePoolWithTag(EFIHeader as PVOID, TAG_FSTUB);
+        drop(EFIHeader);
         return STATUS_DISK_CORRUPT_ERROR;
     }
 
-    SectorsForPartitions = (((*EFIHeader).NumberOfEntries as ULONGLONG)
+    SectorsForPartitions = (((*EFIHeader.as_ptr()).NumberOfEntries as ULONGLONG)
         .wrapping_mul(PARTITION_ENTRY_SIZE as ULONGLONG)
         .wrapping_add((*Disk).SectorSize as ULONGLONG)
         .wrapping_sub(1))
@@ -1194,11 +1178,11 @@ pub unsafe extern "system" fn FstubVerifyPartitionTableEFI(
             Status = FstubWriteHeaderEFI(
                 Disk,
                 SectorsForPartitions as ULONG,
-                (*EFIHeader).DiskGUID,
-                (*EFIHeader).NumberOfEntries,
-                (*EFIHeader).FirstUsableLBA,
-                (*EFIHeader).LastUsableLBA,
-                (*EFIHeader).PartitionEntryCRC32,
+                (*EFIHeader.as_ptr()).DiskGUID,
+                (*EFIHeader.as_ptr()).NumberOfEntries,
+                (*EFIHeader.as_ptr()).FirstUsableLBA,
+                (*EFIHeader.as_ptr()).LastUsableLBA,
+                (*EFIHeader.as_ptr()).PartitionEntryCRC32,
                 WriteBackup,
             );
 
@@ -1236,18 +1220,18 @@ pub unsafe extern "system" fn FstubVerifyPartitionTableEFI(
         Status = FstubWriteHeaderEFI(
             Disk,
             SectorsForPartitions as ULONG,
-            (*EFIHeader).DiskGUID,
-            (*EFIHeader).NumberOfEntries,
-            (*EFIHeader).FirstUsableLBA,
-            (*EFIHeader).LastUsableLBA,
-            (*EFIHeader).PartitionEntryCRC32,
+            (*EFIHeader.as_ptr()).DiskGUID,
+            (*EFIHeader.as_ptr()).NumberOfEntries,
+            (*EFIHeader.as_ptr()).FirstUsableLBA,
+            (*EFIHeader.as_ptr()).LastUsableLBA,
+            (*EFIHeader.as_ptr()).PartitionEntryCRC32,
             WriteBackup,
         );
 
         break 'Cleanup;
     }
 
-    ExFreePoolWithTag(EFIHeader as PVOID, TAG_FSTUB);
+    drop(EFIHeader);
     Status
 }
 
@@ -1916,22 +1900,23 @@ pub unsafe extern "system" fn IoReadDiskSignature(
     }
 
     Buffer = ExAllocatePoolWithTag(NonPagedPoolCacheAligned, BytesPerSector as SIZE_T, TAG_FSTUB) as PUCHAR;
-    if Buffer.is_null() {
+    // SAFETY: synchronous disk reads and signature copies finish before release.
+    let Some(Buffer) = kernel_safety::PoolBuffer::adopt(Buffer, TAG_FSTUB, ExFreePoolWithTag) else {
         return STATUS_NO_MEMORY;
-    }
+    };
 
     Status = FstubReadSector(
         DeviceObject,
         BytesPerSector,
         0u64,
-        Buffer as PVOID
+        Buffer.as_ptr() as PVOID
     );
     if !NT_SUCCESS(Status) {
-        ExFreePoolWithTag(Buffer as PVOID, TAG_FSTUB);
+        drop(Buffer);
         return Status;
     }
 
-    PartitionDescriptor = Buffer.add(PARTITION_TABLE_OFFSET) as PPARTITION_DESCRIPTOR;
+    PartitionDescriptor = Buffer.as_ptr().add(PARTITION_TABLE_OFFSET) as PPARTITION_DESCRIPTOR;
     if (*PartitionDescriptor.add(0)).PartitionType == EFI_PMBR_OSTYPE_EFI &&
         (*PartitionDescriptor.add(1)).PartitionType == 0 &&
         (*PartitionDescriptor.add(2)).PartitionType == 0 &&
@@ -1941,28 +1926,28 @@ pub unsafe extern "system" fn IoReadDiskSignature(
             DeviceObject,
             BytesPerSector,
             1u64,
-            Buffer as PVOID
+            Buffer.as_ptr() as PVOID
         );
         if !NT_SUCCESS(Status) {
-            ExFreePoolWithTag(Buffer as PVOID, TAG_FSTUB);
+            drop(Buffer);
             return Status;
         }
 
-        EFIHeader = Buffer as PEFI_PARTITION_HEADER;
+        EFIHeader = Buffer.as_ptr() as PEFI_PARTITION_HEADER;
 
         if (*EFIHeader).Signature != EFI_HEADER_SIGNATURE ||
             (*EFIHeader).Revision != EFI_HEADER_REVISION_1 ||
             (*EFIHeader).HeaderSize != core::mem::size_of::<EFI_PARTITION_HEADER>() as ULONG {
             Status = STATUS_DISK_CORRUPT_ERROR;
-            ExFreePoolWithTag(Buffer as PVOID, TAG_FSTUB);
+            drop(Buffer);
             return Status;
         }
 
         HeaderCRC32 = (*EFIHeader).HeaderCRC32;
         (*EFIHeader).HeaderCRC32 = 0;
-        if RtlComputeCrc32(0, Buffer as *const u8, core::mem::size_of::<EFI_PARTITION_HEADER>() as ULONG) != HeaderCRC32 {
+        if RtlComputeCrc32(0, Buffer.as_ptr() as *const u8, core::mem::size_of::<EFI_PARTITION_HEADER>() as ULONG) != HeaderCRC32 {
             Status = STATUS_DISK_CORRUPT_ERROR;
-            ExFreePoolWithTag(Buffer as PVOID, TAG_FSTUB);
+            drop(Buffer);
             return Status;
         }
 
@@ -1972,17 +1957,17 @@ pub unsafe extern "system" fn IoReadDiskSignature(
         i = 0;
         CheckSum = 0;
         while i < 512 {
-            CheckSum = CheckSum.wrapping_add(*(Buffer.add(i as usize) as PUINT32));
+            CheckSum = CheckSum.wrapping_add(*(Buffer.as_ptr().add(i as usize) as PUINT32));
             i += core::mem::size_of::<UINT32>() as ULONG;
         }
         CheckSum = (!CheckSum).wrapping_add(1);
 
         (*Signature).PartitionStyle = PARTITION_STYLE_MBR;
-        (*Signature).__bindgen_anon_1.Mbr.Signature = *(Buffer.add(DISK_SIGNATURE_OFFSET) as PUINT32);
+        (*Signature).__bindgen_anon_1.Mbr.Signature = *(Buffer.as_ptr().add(DISK_SIGNATURE_OFFSET) as PUINT32);
         (*Signature).__bindgen_anon_1.Mbr.CheckSum = CheckSum;
     }
 
-    ExFreePoolWithTag(Buffer as PVOID, TAG_FSTUB);
+    drop(Buffer);
     Status
 }
 
