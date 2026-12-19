@@ -54,4 +54,5 @@ Gdzie:\n\
 \t\tJeżeli nie podano żadnej daty, to kopiowane są pliki, które są\n\
 \t\tnowsze niż w katalogu docelowym\n\n"
 
+    STRING_NOCOPYTOSELF, "File cannot be copied onto itself.\n"
 }

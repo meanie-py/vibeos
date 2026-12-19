@@ -787,6 +787,13 @@ pub unsafe extern "system" fn NdisAllocateMemoryWithTagPriority(_NdisHandle: NDI
 
 // ---- send ------------------------------------------------------------------------------------
 
+#[path = "list_owner.rs"]
+mod list_owner;
+
+unsafe fn retire_send(list: *mut NetBufferList) {
+    NdisFreeNetBufferList(list);
+}
+
 unsafe fn mdl_va(mdl: PMDL) -> *mut u8 {
     MmGetSystemAddressForMdl!(mdl) as *mut u8
 }
@@ -805,24 +812,27 @@ unsafe extern "system" fn shim_send_packets(context: NDIS_HANDLE, PacketArray: P
             m = (*m).Next;
         }
         let nbl = NdisAllocateNetBufferAndNetBufferList((*a6).send_pool as NDIS_HANDLE, 0, 0, head, 0, len);
-        if nbl.is_null() {
+        // SAFETY: the wrapper owns the fresh NB/NBL block. The packet
+        // and MDLs stay with the protocol until MiniSendComplete.
+        let Some(owned) = list_owner::SendList::adopt(nbl, retire_send) else {
             MiniSendComplete(adapter as NDIS_HANDLE, packet, NDIS_STATUS_RESOURCES);
             continue;
-        }
+        };
+        let nbl = owned.as_ptr();
         (*nbl).NdisReserved.0[0] = packet as PVOID;
         (*nbl).SourceHandle = adapter as NDIS_HANDLE;
-        ((*(*a6).drv).chars.SendNetBufferListsHandler.unwrap_unchecked())((*a6).ctx, nbl, 0, flags);
+        ((*(*a6).drv).chars.SendNetBufferListsHandler.unwrap_unchecked())((*a6).ctx, owned.handoff(), 0, flags);
     }
 }
 
 #[no_mangle]
 pub unsafe extern "system" fn NdisMSendNetBufferListsComplete(MiniportAdapterHandle: NDIS_HANDLE, NetBufferList: *mut NetBufferList, _SendCompleteFlags: u32) {
     let mut nbl = NetBufferList;
-    while !nbl.is_null() {
-        let next = (*nbl).u.h.Next;
-        let packet = (*nbl).NdisReserved.0[0] as PNDIS_PACKET;
-        let status = (*nbl).Status;
-        NdisFreeNetBufferList(nbl);
+    // SAFETY: completion returns each member of this finite chain once.
+    while let Some(owned) = list_owner::SendList::adopt(nbl, retire_send) {
+        let (next, packet, status) = owned.finish(|p| {
+            ((*p).u.h.Next, (*p).NdisReserved.0[0] as PNDIS_PACKET, (*p).Status)
+        });
         MiniSendComplete(MiniportAdapterHandle, packet, status);
         nbl = next;
     }
@@ -871,33 +881,34 @@ pub unsafe extern "system" fn NdisMIndicateReceiveNetBufferLists(
     let filter = (*adapter).NdisMiniportBlock.__bindgen_anon_1.EthDB;
     let hdr = (*adapter).MediumHeaderSize as usize;
     let mut frame = [0u8; 1536];
-    let mut nbl = NetBufferList;
-    let mut any = false;
-    while !nbl.is_null() {
-        let mut nb = (*nbl).u.h.FirstNetBuffer;
-        while !nb.is_null() {
-            let len = copy_nb(nb, &mut frame);
-            if len >= hdr && !filter.is_null() {
-                let mut ind = Indicated { frame: frame.as_ptr(), len };
-                let p = frame.as_mut_ptr();
-                EthFilterDprIndicateReceive(filter, addr_of_mut!(ind) as NDIS_HANDLE, p as PCHAR, p as PVOID,
-                    hdr as UINT, p.add(hdr) as PVOID, (len - hdr) as UINT, (len - hdr) as UINT);
-                any = true;
+    list_owner::indicate(NetBufferList, ReceiveFlags & NDIS_RECEIVE_FLAGS_RESOURCES != 0, |chain| {
+        let mut nbl = chain;
+        let mut any = false;
+        while !nbl.is_null() {
+            let mut nb = (*nbl).u.h.FirstNetBuffer;
+            while !nb.is_null() {
+                let len = copy_nb(nb, &mut frame);
+                if len >= hdr && !filter.is_null() {
+                    let mut ind = Indicated { frame: frame.as_ptr(), len };
+                    let p = frame.as_mut_ptr();
+                    EthFilterDprIndicateReceive(filter, addr_of_mut!(ind) as NDIS_HANDLE, p as PCHAR, p as PVOID,
+                        hdr as UINT, p.add(hdr) as PVOID, (len - hdr) as UINT, (len - hdr) as UINT);
+                    any = true;
+                }
+                nb = (*nb).u.h.Next;
             }
-            nb = (*nb).u.h.Next;
+            (*nbl).Status = NDIS_STATUS_SUCCESS;
+            nbl = (*nbl).u.h.Next;
         }
-        (*nbl).Status = NDIS_STATUS_SUCCESS;
-        nbl = (*nbl).u.h.Next;
-    }
-    if any && !filter.is_null() {
-        EthFilterDprIndicateReceiveComplete(filter);
-    }
-    // Every frame was copied out, so the NBLs go straight back, unless the miniport said they
-    // were its last (RESOURCES), in which case they were never ours to return.
-    if ReceiveFlags & NDIS_RECEIVE_FLAGS_RESOURCES == 0 && !a6.is_null() {
-        let rflags = if KeGetCurrentIrql() as u32 >= DISPATCH_LEVEL as u32 { NDIS_RETURN_FLAGS_DISPATCH_LEVEL } else { 0 };
-        ((*(*a6).drv).chars.ReturnNetBufferListsHandler.unwrap_unchecked())((*a6).ctx, NetBufferList, rflags);
-    }
+        if any && !filter.is_null() {
+            EthFilterDprIndicateReceiveComplete(filter);
+        }
+    }, |chain| {
+        if !a6.is_null() {
+            let rflags = if KeGetCurrentIrql() as u32 >= DISPATCH_LEVEL as u32 { NDIS_RETURN_FLAGS_DISPATCH_LEVEL } else { 0 };
+            ((*(*a6).drv).chars.ReturnNetBufferListsHandler.unwrap_unchecked())((*a6).ctx, chain, rflags);
+        }
+    });
 }
 
 /// A protocol that wants more than the lookahead: the whole frame was the lookahead, so this

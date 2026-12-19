@@ -81,13 +81,13 @@ unsafe fn KiEndInterrupt(Irql: KIRQL, TrapFrame: PKTRAP_FRAME) {
     #[cfg(target_arch = "x86_64")]
     ntkrnl_sys::ASSERT!((*TrapFrame).__bindgen_anon_4.ErrorCode == 0xc10c4);
     core::arch::asm!("cli", options(nomem, nostack));
-    HalEndSystemInterrupt(Irql as u32, TrapFrame as _);
+    HalEndSystemInterrupt(Irql, TrapFrame);
 }
 
 unsafe extern "system" {
     // Provided by another hal-rust module (apic.rs).  NTAPI/stdcall on i386.
     fn HalEnableSystemInterrupt(Vector: ULONG, Irql: KIRQL, Mode: u32) -> u8;
-    fn HalEndSystemInterrupt(Irql: ULONG, TrapFrame: PKTRAP_FRAME);
+    fn HalEndSystemInterrupt(Irql: KIRQL, TrapFrame: PKTRAP_FRAME);
 }
 
 // HalpBroadcastClockIpi is FASTCALL taking a UCHAR vector (up.rs UP stub /
@@ -433,20 +433,24 @@ pub unsafe extern "fastcall" fn HalpClockInterruptHandler(TrapFrame: PKTRAP_FRAM
 // IPI handler for the broadcast clock IPI.
 // ----------------------------------------------------------------------------
 
+// SAFETY: caller entered the local clock IPI trap. The frame is live
+// through the returning KeUpdateRunTime and KiEndInterrupt. An accepted
+// interrupt must restore the saved IRQL and EOI before any trap exit.
+#[inline(always)]
+unsafe fn service_clock_ipi(frame: PKTRAP_FRAME) {
+    super::interrupt::service_interrupt(
+        |old| HalBeginSystemInterrupt(CLOCK_LEVEL as KIRQL, CLOCK_IPI_VECTOR, old) != 0,
+        |old| KeUpdateRunTime(frame, old),
+        |old| KiEndInterrupt(old, frame),
+    );
+}
+
 #[cfg(target_arch = "x86_64")]
 #[no_mangle]
 pub unsafe extern "C" fn HalpClockIpiHandler(TrapFrame: PKTRAP_FRAME) {
-    let mut Irql: KIRQL = 0;
-
     KiEnterInterruptTrap(TrapFrame);
     (*TrapFrame).__bindgen_anon_4.ErrorCode = 0xc10c4;
-
-    if HalBeginSystemInterrupt(CLOCK_LEVEL as KIRQL, CLOCK_IPI_VECTOR, &raw mut Irql) == 0 {
-        return; // Spurious
-    }
-
-    KeUpdateRunTime(TrapFrame, Irql);
-    KiEndInterrupt(Irql, TrapFrame);
+    service_clock_ipi(TrapFrame);
 }
 
 // i386 (C-faithful, rtctimer.c:199-227): FASTCALL; KeUpdateRunTime returns on
@@ -461,18 +465,8 @@ pub unsafe extern "C" fn HalpClockIpiHandler(TrapFrame: PKTRAP_FRAME) {
 #[cfg(target_arch = "x86")]
 #[no_mangle]
 pub unsafe extern "fastcall" fn HalpClockIpiHandler(TrapFrame: PKTRAP_FRAME) {
-    let mut Irql: KIRQL = 0;
-
     KiEnterInterruptTrap(TrapFrame);
-
-    if HalBeginSystemInterrupt(CLOCK_LEVEL as KIRQL, CLOCK_IPI_VECTOR, &raw mut Irql) == 0 {
-        // Spurious: lazy-IRQL path already EOI'd + re-queued; just exit.
-        KiEoiHelper(TrapFrame);
-    }
-
-    KeUpdateRunTime(TrapFrame, Irql);
-
-    KiEndInterrupt(Irql, TrapFrame);
+    service_clock_ipi(TrapFrame);
     KiEoiHelper(TrapFrame);
 }
 

@@ -345,6 +345,7 @@ pub mod misc;
 pub mod nonclient;
 // [ntuser wave 28 — callback]
 pub mod callback;
+mod scoped;
 // [ntuser wave 29 — ntuser/mouse]
 pub mod ntmouse;
 // [ntuser wave 30 — input]
