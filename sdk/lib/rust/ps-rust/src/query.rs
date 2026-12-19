@@ -982,11 +982,10 @@ pub unsafe extern "system" fn NtQueryInformationProcess(
                 if Cookie == 0 {
                     let mut SystemTime: LARGE_INTEGER = core::mem::zeroed();
                     let NewCookie: ULONG;
-                    let Prcb: *mut _KPRCB;
 
                     KeQuerySystemTime(&mut SystemTime);
-                    Prcb = KeGetCurrentPrcb();
-                    NewCookie = (*Prcb).KeSystemCalls ^ (*Prcb).InterruptTime ^
+                    let (calls, interrupts) = ntkrnl_sys::cpu::current_activity();
+                    NewCookie = calls ^ interrupts ^
                                 SystemTime.QuadPart as ULONG ^ (SystemTime.QuadPart >> 32) as ULONG;
 
                     Cookie = InterlockedCompareExchange(
