@@ -311,6 +311,7 @@ is a lead.
     - Ported: 538afdde7f and 10f851ef8e (HAL APIC line vectors, self interrupts).
     - Nothing to port: 8e11bc8c3f (VGA bootvid comments and a local; our bootvid is the
       framebuffer driver), e968f78df8 (a bootvid helper split, same output).
+    - Ported: 28ba7f12fd (Sami Extended keyboard layout names).
     - Waits for the pcix flip: 6d8c8fff62 (the HAL publishes the PCIe MMCONFIG windows). Only
       pcix.sys reads `MmConfigRange`, and pci.sys is the driver we boot. Nothing writes the
       value on x86 today, so pcix would run without ECAM: port this with the flip.
