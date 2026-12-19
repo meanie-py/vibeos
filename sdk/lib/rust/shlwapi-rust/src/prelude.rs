@@ -534,6 +534,13 @@ extern "system" {
 }
 // ==== end port resolve ====
 
+// hand: ShellMessageBoxA (Wine 40807ae7)
+extern "system" {
+    pub fn LoadStringA(hInstance: HINSTANCE, uID: UINT, lpBuffer: LPSTR, cchBufferMax: ::core::ffi::c_int) -> ::core::ffi::c_int;
+    pub fn FormatMessageA(dwFlags: DWORD, lpSource: LPCVOID, dwMessageId: DWORD, dwLanguageId: DWORD, lpBuffer: LPSTR, nSize: DWORD, Arguments: *mut va_list) -> DWORD;
+    pub fn MessageBoxA(hWnd: HWND, lpText: LPCSTR, lpCaption: LPCSTR, uType: UINT) -> ::core::ffi::c_int;
+}
+
 // ==== port resolve: cross-TU definitions (generated) ====
 pub use crate::shlwapi::path::PathCombineA;
 pub use crate::shlwapi::path::PathCombineW;
