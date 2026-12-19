@@ -174,7 +174,6 @@ pub unsafe extern "system" fn FstubAllocateDiskInformation(
     DiskBuffer: *mut PDISK_INFORMATION,
     DiskGeometry: PDISK_GEOMETRY_EX,
 ) -> NTSTATUS {
-    let mut Status: NTSTATUS;
     let DiskInformation: PDISK_INFORMATION;
 
     DiskInformation = ExAllocatePoolWithTag(
@@ -187,13 +186,12 @@ pub unsafe extern "system" fn FstubAllocateDiskInformation(
     }
 
     if DiskGeometry.is_null() {
-        Status = FstubGetDiskGeometry(
-            DeviceObject,
-            core::ptr::addr_of_mut!((*DiskInformation).DiskGeometry),
-        );
-        if !NT_SUCCESS(Status) {
-            ExFreePoolWithTag(DiskInformation as *mut core::ffi::c_void, TAG_FSTUB);
-            return Status;
+        match FstubGetDiskGeometry(DeviceObject) {
+            Ok(geometry) => (*DiskInformation).DiskGeometry = geometry,
+            Err(status) => {
+                ExFreePoolWithTag(DiskInformation.cast(), TAG_FSTUB);
+                return status;
+            }
         }
     } else {
         core::ptr::copy_nonoverlapping(
@@ -656,11 +654,7 @@ pub unsafe extern "system" fn FstubFreeDiskInformation(DiskBuffer: PDISK_INFORMA
     }
 }
 
-#[no_mangle]
-pub unsafe extern "system" fn FstubGetDiskGeometry(
-    DeviceObject: PDEVICE_OBJECT,
-    Geometry: PDISK_GEOMETRY_EX,
-) -> NTSTATUS {
+unsafe fn FstubGetDiskGeometry(DeviceObject: PDEVICE_OBJECT) -> Result<DISK_GEOMETRY_EX, NTSTATUS> {
     // SAFETY: these nonpaged allocations belong to this single request.
     // The non-alertable wait ends all IRP borrows before the owners drop.
     let DiskGeometry = ExAllocatePoolWithTag(
@@ -669,7 +663,7 @@ pub unsafe extern "system" fn FstubGetDiskGeometry(
         TAG_FSTUB,
     ) as PDISK_GEOMETRY_EX;
     let Some(DiskGeometry) = kernel_safety::PoolBuffer::adopt(DiskGeometry, TAG_FSTUB, ExFreePoolWithTag) else {
-        return STATUS_INSUFFICIENT_RESOURCES;
+        return Err(STATUS_INSUFFICIENT_RESOURCES);
     };
 
     let IoStatusBlock = ExAllocatePoolWithTag(
@@ -678,7 +672,7 @@ pub unsafe extern "system" fn FstubGetDiskGeometry(
         TAG_FSTUB,
     ) as PIO_STATUS_BLOCK;
     let Some(IoStatusBlock) = kernel_safety::PoolBuffer::adopt(IoStatusBlock, TAG_FSTUB, ExFreePoolWithTag) else {
-        return STATUS_INSUFFICIENT_RESOURCES;
+        return Err(STATUS_INSUFFICIENT_RESOURCES);
     };
 
     let Event = ExAllocatePoolWithTag(
@@ -688,9 +682,12 @@ pub unsafe extern "system" fn FstubGetDiskGeometry(
     ) as PKEVENT;
     let Some(Event) = kernel_safety::PoolBuffer::adopt(Event, TAG_FSTUB, ExFreePoolWithTag) else {
         drop(DiskGeometry);
-        return STATUS_INSUFFICIENT_RESOURCES;
+        return Err(STATUS_INSUFFICIENT_RESOURCES);
     };
 
+    // A successful response may omit the optional Data tail. Initialize
+    // that storage too before reading back a complete Rust value.
+    DiskGeometry.as_ptr().write_bytes(0, 1);
     KeInitializeEvent(Event.as_ptr(), _EVENT_TYPE_NotificationEvent, 0u8);
 
     let Irp = IoBuildDeviceIoControlRequest(
@@ -707,7 +704,7 @@ pub unsafe extern "system" fn FstubGetDiskGeometry(
     if Irp.is_null() {
         drop(DiskGeometry);
         drop(IoStatusBlock);
-        return STATUS_INSUFFICIENT_RESOURCES;
+        return Err(STATUS_INSUFFICIENT_RESOURCES);
     }
 
     let mut Status = IoCallDriver(DeviceObject, Irp);
@@ -722,14 +719,10 @@ pub unsafe extern "system" fn FstubGetDiskGeometry(
         Status = (*IoStatusBlock.as_ptr()).__bindgen_anon_1.Status;
     }
 
-    if NT_SUCCESS(Status) {
-        *Geometry = *DiskGeometry.as_ptr();
+    if !NT_SUCCESS(Status) {
+        return Err(Status);
     }
-
-    drop(DiskGeometry);
-    drop(IoStatusBlock);
-    drop(Event);
-    Status
+    Ok(DiskGeometry.as_ptr().read())
 }
 
 #[no_mangle]
