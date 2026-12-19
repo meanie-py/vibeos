@@ -351,6 +351,7 @@ function(add_cd_file)
         # manage dependency
         if(_CD_TARGET)
             add_dependencies(livecd ${_CD_TARGET} registry_inf)
+            set_property(GLOBAL APPEND PROPERTY VIBEOS_LIVECD_TARGETS ${_CD_TARGET})
         endif()
         foreach(item ${_CD_FILE})
             if(_CD_NAME_ON_CD)
@@ -968,4 +969,32 @@ function(set_target_cpp_properties _target)
     if (_CPP_WITH_RTTI)
         set_target_properties(${_target} PROPERTIES WITH_CXX_RTTI TRUE)
     endif()
+endfunction()
+
+# `usermode`: every livecd target except kernel-mode ones (KERNEL_MODULE_TYPES), with no
+# media image. It is what another arch consumes from this tree -- amd64's SysWOW64 closure
+# and system32 twins, the ladder guests, arm64's FEX staging all read build-i386's user-mode
+# PEs -- so i386 can be built without its kernel (x64-primary-plan.md, Cut plan step 2).
+# Deferred to the end of the top-level directory: it needs every add_cd_file seen and every
+# module's REACTOS_MODULE_TYPE set.
+function(vibeos_add_usermode_target)
+    get_property(_targets GLOBAL PROPERTY VIBEOS_LIVECD_TARGETS)
+    list(REMOVE_DUPLICATES _targets)
+    set(_keep)
+    set(_untyped)
+    foreach(_t ${_targets})
+        get_target_property(_type ${_t} REACTOS_MODULE_TYPE)
+        if(_type AND _type IN_LIST KERNEL_MODULE_TYPES)
+            continue()
+        endif()
+        if(NOT _type)
+            list(APPEND _untyped ${_t})
+        endif()
+        list(APPEND _keep ${_t})
+    endforeach()
+    add_custom_target(usermode)
+    add_dependencies(usermode registry_inf ${_keep})
+    list(LENGTH _keep _n)
+    file(WRITE ${CMAKE_BINARY_DIR}/usermode-targets.txt "${_keep}\n# untyped: ${_untyped}\n")
+    message(STATUS "usermode: ${_n} livecd targets (kernel-mode excluded); list in usermode-targets.txt")
 endfunction()
