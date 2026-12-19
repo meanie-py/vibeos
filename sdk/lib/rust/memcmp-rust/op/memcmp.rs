@@ -1,3 +1,6 @@
+//! ORPHAN-BY-DESIGN: a standalone object as well as a crate root: Cargo reaches it through
+//! op/Cargo.toml's `[lib] path`, which scan_orphan_modules does not read, and add_rust_object
+//! compiles it alone (sdk/cmake/gcc.cmake), like ../../libcntpr-objects/*.rs.
 //! sdk/lib/crt/mem/memcmp.c as Rust. One file, two builds that cannot drift: the crate root
 //! of memcmp-op (the cargo cells' engine:crate:memcmp-rust) and, compiled alone by
 //! add_rust_object, cmake's libmemcmp (sdk/lib/crt/mem/mem.cmake).

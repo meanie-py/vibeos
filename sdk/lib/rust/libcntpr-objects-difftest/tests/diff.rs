@@ -92,11 +92,16 @@ fn diff_nexttowardf(r: &mut Rng) -> (usize, usize) {
 fn main() {
     let mut r = Rng(0x9E37_79B9_7F4A_7C15);
     let mut failed = false;
+    let mut passed = 0usize;
     for (name, (cases, bad)) in [("memcmp", diff_memcmp(&mut r)), ("nexttowardf", diff_nexttowardf(&mut r))] {
         println!("{name}: {cases} cases, {bad} mismatches");
         failed |= bad != 0 || cases == 0;
+        passed += cases - bad;
     }
     if failed {
         std::process::exit(1);
     }
+    // The form `vibeos-cli difftest` grades (tools/vibeos-test/src/difftest.rs `graded`):
+    // without it a green run reports "graded NOTHING" and fails the stage.
+    println!("difftest result: ok. {passed} passed");
 }
