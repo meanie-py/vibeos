@@ -116,14 +116,21 @@ pub unsafe extern "system" fn CmpGetNextName(
     let RemainingName = opaque_ptr(RemainingName);
     let NextName = opaque_ptr(NextName);
     let LastName = opaque_ptr(LastName);
-    let mut remaining = *RemainingName;
+    use ntkrnl_sys::probe::{probe_read_user, probe_write_user};
+
+    // Only the native entry needs to copy descriptors across this boundary.
+    // All three pointers are kernel arguments. Advance the cursor last.
+    let Ok(mut remaining) = probe_read_user(RemainingName, 0i8) else {
+        return 0;
+    };
     let mut next = core::mem::zeroed();
     let (valid, last) = next_component(&mut remaining, &mut next);
-    if ntkrnl_sys::probe::probe_write_user(LastName, last, 0i8).is_err() {
+    if probe_write_user(LastName, last, 0i8).is_err()
+        || probe_write_user(NextName, next, 0i8).is_err()
+        || probe_write_user(RemainingName, remaining, 0i8).is_err()
+    {
         return 0;
     }
-    *NextName = next;
-    *RemainingName = remaining;
     valid
 }
 
