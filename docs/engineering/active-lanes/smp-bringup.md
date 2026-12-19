@@ -7,8 +7,11 @@
   `scan_stubbed_condition` lint. The roadmap entry has the numbers and the re-farm command MM
   batches use as their regression check.
 - **New, found doing it: the appstorm32 launcher FS/TEB hang**, 7 of 24 boots (roadmap Known
-  bugs, "the launcher wedges in CreateProcess"). Owner unassigned (WoW64/FEX). If it comes back
-  to this lane: log the 32-bit FS base vs TEB32 at WoW64 entry and on context switch.
+  bugs, "the launcher wedges in CreateProcess"). Root-caused and fixed by fex (`e9d08277659`);
+  re-farm appstorm32 once it is on master.
+- **In progress: the PRCB-migration class** (branch `prcb-pin`). The audit of 181
+  `KeGetCurrentPrcb()` sites is `~/vibeos-rust-staging/prcb-audit-2026-12-18.tsv`. The race
+  fixes are `780e28e1111`; next are `pinned_prcb()`, its lint, and converting the safe sites.
 - **Still owed:** the SMP soak (amd64/arm64 `--smp 4`) and the amd64-bios `--smp 2`
   re-judgement (recipe below, PARKED 2026-12-14).
 

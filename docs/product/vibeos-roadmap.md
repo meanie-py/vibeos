@@ -855,7 +855,8 @@ Each bullet: idea, source, evidence it is still owed (checked against origin/mas
   `/tmp/vibeos-cli/20261214-004931-bRGXZi-check-tooling-all`); the same command re-run alone
   gives 0. A gate that hits it: re-run, don't bounce, and add the run dir here.
 - **amd64 appstorm32: the launcher wedges in CreateProcess, its 32-bit FS base pointing past
-  its TEB (OPEN, found 2026-12-18 by smp-bringup; owner unassigned, WoW64/FEX).** 7 of 24 boots
+  its TEB (ROOT-CAUSED by fex, fix `e9d08277659` on `wow64-syswow64-exes`, not yet on master
+  2026-12-18; found the same day by smp-bringup; fex owns).** 7 of 24 boots
   of amd64 `--smp 2` appstorm32 hit `PAYLOAD_FAIL` after the suite's 2h timeout: 2 of 12 on
   `67d73577b78` (`~/vibeos-flake-farm/fails/20261218-022528-amd64-PAYLOAD_FAIL`,
   `20261218-034223-…`) and 5 of 12 on `3b3cd1a7a6c` (`20261218-065836-…`, `072311-…`,
@@ -869,16 +870,15 @@ Each bullet: idea, source, evidence it is still owed (checked against origin/mas
     The 32-bit SEH dispatch then faults on the same address in
     `ntdll!RtlEnterCriticalSection+0x8` (`7e0400c8`), and the log stops. Both CPUs then sit in
     the idle HLT (same RIP 5 s apart): every thread blocked, nothing spins.
-  - **Reading:** `+0x18` is `TEB->Self`, the first thing `NtCurrentTeb()` reads through `fs:`.
-    So the launcher thread's 32-bit FS base points at a TEB32-shaped page that is not mapped in
-    its process. The suspects are whatever loads the 32-bit FS base on a context switch or WoW64
-    entry under SMP: a stale base from another thread, or a TEB32 freed or unmapped under it.
+  - **Root cause (fex, `e9d08277659`):** `+0x18` is `TEB->Self`, read through `fs:`.
+    `KiSwapContextResume` asked `ApcState.Process` (the ATTACHED process) whether the incoming
+    thread is WoW64. CreateProcess attaches the parent's thread to the child before the child's
+    `Wow64Process` is set, so a switch-in inside that window skipped the CMTEB descriptor rewrite
+    and the thread ran on the previous thread's TEB32 base. The fix keys it on the owning process.
   - **Discriminator:** the `eip=7c567e76` fault appears in exactly the hung boots, and in none of
     the 17 clean ones across both farms.
-  - **Next:** log the 32-bit FS base each thread resumes with vs its TEB32, at WoW64 entry and on
-    context switch, and farm it. Check whether the `0x7ffeX000` page was ever a TEB32 in the
-    launcher (a previous thread's, now freed). The suite takes 2h to notice a wedged launcher;
-    a launch watchdog would cut each hung boot to minutes.
+  - **To close:** once the fix is on master, re-farm appstorm32 (the command in the next entry)
+    and expect no `eip=7c567e76`. The same commit fails a stalled appstorm32 after 300 s, not 2 h.
 - **amd64 pool corruption in process teardown: BUGCHECK 0x1E and 0x19 (NOT REPRODUCED since
   2026-12-18, likely fixed by batch 410; not closed; found 2026-12-13 by fex; smp-bringup owns).** **2 of 6 boots** that ran the appstorm32 payload
   hit it; the 16 vdmprobe-only boots were all clean (22 payload-workload serial logs in all:
@@ -903,6 +903,11 @@ Each bullet: idea, source, evidence it is still owed (checked against origin/mas
     rejects that shape. Why special pool can't see an rmap use-after-free: `MrMp` entries recycle
     through an NPAGED lookaside (depth 50) and never reach ExFreePool, so arming `pMrM` needs a
     lookaside bypass first (as IoAllocateIrp has for `Irp `).
+  - **Another candidate cause, not shown to be this one (2026-12-18):** the amd64 and i386 TLB
+    shootdowns could skip a CPU. `KeInvalidateTlbEntry` / `KeFlushProcessTb` flush locally, then
+    call the shootdown at the caller's IRQL; a thread that migrated in between never flushed the
+    CPU it was now on (and amd64, reading its CPU mask before raising, could skip the one it
+    left). Fix: branch `prcb-pin`, `780e28e1111`.
   - `0x1E` (`/tmp/vibeos-cli/20261213-085903-xTfllu-smoke-amd64`, vdmprobe+appstorm32,
     as vdmprobe.exe exited): `MmCleanProcessAddressSpace` → `MiRosCleanupMemoryArea` →
     `MiRosUnmapViewOfSection` → `MmUnmapViewOfSegment` → `ExFreePoolWithTag(TAG_MM_REGION)`
