@@ -28,6 +28,70 @@ const CORE: &str = "ntkrnl-sys/src/token.rs";
 // entry points from callbacks installed by address. Keep both lists closed.
 fn reviewed(path: &str, name: &str, abi: &str) -> Option<(&'static str, bool)> {
     let level = match (path, name, abi) {
+        (
+            "mountmgr-rust/src/mountmgr.rs",
+            "MountMgrSendSyncDeviceIoCtl" | "MountMgrMountedDeviceRemoval",
+            "C",
+        ) => "BelowDispatch",
+        // Synchronous PnP, shutdown and I/O joins. None of the new
+        // event waits allow a timeout, an alert or user-mode stack swap.
+        ("acpi-rust/src/buspdo.rs", "Bus_GetDeviceCapabilities", "C")
+        | ("atapi-rust/src/atapi/atapi.rs", "AtaPnpQueryInterface" | "AtaPnpRepeatRequest", "C")
+        | ("cc-rust/src/view.rs", "CcRosInitializeFileCache", "C")
+        | (
+            "cdrom-rust/src/zpodd.rs",
+            "DeviceQueryD3ColdInterface"
+            | "DeviceSendEnableIdlePowerIoctl"
+            | "DeviceZPODDGetPowerupReason",
+            "C",
+        )
+        | ("disk-rust/src/diskwmi.rs", "DiskPerformSmartCommand", "C")
+        | ("disk-rust/src/diskwmi.rs", "DiskSendFailurePredictIoctl", "system")
+        | ("disk-rust/src/geometry.rs", "DiskGetPortGeometry", "system")
+        | ("disk-rust/src/geometry.rs", "DiskIsNT4Geometry", "C")
+        | (
+            "fs_rec-rust/src/blockdev.rs",
+            "FsRecGetDeviceSectors" | "FsRecGetDeviceSectorSize" | "FsRecReadBlock",
+            "system",
+        )
+        | ("fsrtl-rust/src/fastio.rs", "FsRtlGetFileSize", "system")
+        | ("iomgr-rust/src/driver.rs", "IopReinitializeBootDrivers", "system")
+        | ("iomgr-rust/src/ramdisk.rs", "IopStartRamdisk", "system")
+        | ("iomgr-rust/src/remlock.rs", "IoReleaseRemoveLockAndWaitEx", "system")
+        | ("ks-rust/src/irp.rs", "KsQueryInformationFile" | "KsSetInformationFile", "system")
+        | ("pcix-rust/src/usage.rs", "PciSendDeviceUsageToParent", "system")
+        | ("pnpmgr-rust/src/pnpirp.rs", "IopSynchronousCall", "C")
+        | ("pnpmgr-rust/src/pnpreport.rs", "IoReportTargetDeviceChange", "system")
+        | ("usbaudio-rust/src/usbaudio.rs", "SubmitUrbSync", "C")
+        | ("usbccgp-rust/src/function.rs", "USBCCGP_QueryInterface", "C")
+        | ("usbccgp-rust/src/misc.rs", "USBCCGP_SyncUrbRequest", "C")
+        | ("usbstor-rust/src/misc.rs", "USBSTOR_GetBusInterface", "system")
+        | ("usbstor-rust/src/misc.rs", "USBSTOR_SyncUrbRequest", "C") => "BelowDispatch",
+        // KS device, filter and pin KMUTEX waits in thread context.
+        (
+            "ks-rust/src/bag.rs",
+            "KsAddItemToObjectBag"
+            | "KsRemoveItemFromObjectBag"
+            | "KsCopyObjectBagItems"
+            | "KsFreeObjectBag"
+            | "_KsEdit",
+            "system",
+        )
+        | (
+            "ks-rust/src/filter.rs",
+            "IKsProcessingObject_fnReset"
+            | "IKsFilter_fnAddProcessPin"
+            | "IKsFilter_fnRemoveProcessPin"
+            | "IKsFilter_DispatchCreatePin",
+            "system",
+        )
+        | (
+            "ks-rust/src/pin.rs",
+            "IKsPin_PinStatePropertyHandler"
+            | "IKsPin_PinAllocatorFramingPropertyHandler"
+            | "IKsPin_PinDataFormatPropertyHandler",
+            "system",
+        ) => "BelowDispatch",
         // Nonpaged driver list operations and ClassPnP cache snapshots.
         ("classpnp-rust/src/class.rs", "ServiceTransferRequest", "C")
         | ("classpnp-rust/src/class_part_b.rs", "ClassInterpretSenseInfo", "system")

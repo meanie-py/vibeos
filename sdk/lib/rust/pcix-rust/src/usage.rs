@@ -1,6 +1,7 @@
 // usage.c -> Rust (Haiku 5.5, 2026-12-07 buy; integrated 2026-12-09).
 // DeviceUsageTypeHibernation was missing from the generated import, so its `match` arm was a
 // BINDING that caught every non-paging type: DumpFile and Boot unreachable. Imported.
+use ntkrnl_sys::token::{with_token, BelowDispatch};
 use crate::types::*;
 use ntkrnl_sys::globals::*;
 use ntkrnl_sys::base::*;
@@ -61,7 +62,8 @@ pub unsafe extern "system" fn PciSendDeviceUsageToParent(
     let mut TopDevice: PDEVICE_OBJECT = core::ptr::null_mut();
     let mut NextStack: PIO_STACK_LOCATION = core::ptr::null_mut();
     let mut IoStatus: _IO_STATUS_BLOCK = core::mem::zeroed();
-    let mut Event: KEVENT = core::mem::zeroed();
+    let storage = core::pin::pin!(core::cell::UnsafeCell::<KEVENT>::new(core::mem::zeroed()));
+    let event_ptr = storage.get();
     let mut Status: NTSTATUS;
     let mut Irp: PIRP;
 
@@ -69,14 +71,14 @@ pub unsafe extern "system" fn PciSendDeviceUsageToParent(
 
     TopDevice = IoGetAttachedDeviceReference((*ParentFdoExtension).PhysicalDeviceObject);
 
-    KeInitializeEvent(&raw mut Event, _EVENT_TYPE_SynchronizationEvent, FALSE);
+    KeInitializeEvent(event_ptr, _EVENT_TYPE_SynchronizationEvent, FALSE);
     Irp = IoBuildSynchronousFsdRequest(
         IRP_MJ_PNP as ULONG,
         TopDevice,
         core::ptr::null_mut(),
         0,
         core::ptr::null_mut(),
-        &raw mut Event,
+        event_ptr,
         &raw mut IoStatus,
     );
     if Irp.is_null() {
@@ -94,13 +96,9 @@ pub unsafe extern "system" fn PciSendDeviceUsageToParent(
 
     Status = IoCallDriver(TopDevice, Irp);
     if Status == STATUS_PENDING {
-        KeWaitForSingleObject(
-            &raw mut Event as PVOID,
-            _KWAIT_REASON_Executive,
-            ntkrnl_sys::ddk::_MODE_KernelMode as ntkrnl_sys::ddk::KPROCESSOR_MODE,
-            FALSE,
-            core::ptr::null_mut(),
-        );
+        with_token::<BelowDispatch, _>(|token| {
+            token.wait_event(event_ptr.cast(), |_| ())
+        });
         Status = IoStatus.__bindgen_anon_1.Status;
     }
 
