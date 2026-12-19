@@ -1,6 +1,7 @@
 //! read.rs — read.c: Pipes Reading (NpCommonRead, NpFsdRead, NpFastRead).
 #![allow(non_snake_case, non_camel_case_types, dead_code, unused_imports, unused_variables, unused_mut, unused_parens, unused_assignments)]
 
+use core::sync::atomic::{AtomicI32, Ordering::SeqCst};
 use ntkrnl_sys::token::{with_token, BelowDispatch};
 use core::ptr::{addr_of, addr_of_mut, null_mut};
 
@@ -33,7 +34,7 @@ const IO_NO_INCREMENT: LONG = 0; // (KeSetEvent's Increment arg is KPRIORITY = L
 
 /* GLOBALS ********************************************************************/
 
-pub static mut NpSlowReadCalls: LONG = 0;
+pub static NpSlowReadCalls: AtomicI32 = AtomicI32::new(0);
 pub static mut NpFastReadTrue: ULONG = 0;
 pub static mut NpFastReadFalse: ULONG = 0;
 
@@ -196,7 +197,7 @@ pub unsafe extern "system" fn NpFsdRead(DeviceObject: PDEVICE_OBJECT, Irp: PIRP)
     let IoStack: PIO_STACK_LOCATION;
     let mut IoStatus: IO_STATUS_BLOCK = core::mem::zeroed();
     // PAGED_CODE();
-    NpSlowReadCalls += 1;
+    NpSlowReadCalls.fetch_add(1, SeqCst);
 
     IoStack = IoGetCurrentIrpStackLocation(Irp);
 

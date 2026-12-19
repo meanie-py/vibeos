@@ -282,12 +282,12 @@ const IOP_WRITE_TRANSFER: u32 = 1;
 
 extern "C" {
     static mut IoCountOperations: u8; // BOOLEAN
-    static mut IoReadOperationCount: u32;
-    static mut IoWriteOperationCount: u32;
-    static mut IoOtherOperationCount: u32;
-    static mut IoReadTransferCount: i64; // LARGE_INTEGER (QuadPart-equivalent)
-    static mut IoWriteTransferCount: i64;
-    static mut IoOtherTransferCount: i64;
+    static IoReadOperationCount: AtomicU32;
+    static IoWriteOperationCount: AtomicU32;
+    static IoOtherOperationCount: AtomicU32;
+    static IoReadTransferCount: AtomicI64; // LARGE_INTEGER (QuadPart-equivalent)
+    static IoWriteTransferCount: AtomicI64;
+    static IoOtherTransferCount: AtomicI64;
 }
 
 /// PsGetCurrentProcess replicated locally — same cross-crate inline-asm dodge
@@ -346,9 +346,8 @@ unsafe fn add_large_statistic(addend: *mut i64, increment: i32) {
 }
 
 /// IopUpdateOperationCount — `static __inline` in `io_x.h`. When operation
-/// counting is enabled, bump the global Read/Write/Other counter (32-bit,
-/// non-atomic — matches the C body) and the per-process LARGE_INTEGER
-/// counter atomically.
+/// counting is enabled, update the global ULONG and the per-process
+/// LARGE_INTEGER atomically. Other CPUs sample the globals without a lock.
 #[no_mangle]
 pub unsafe extern "system" fn IopUpdateOperationCount_shim(transfer_type: u32) {
     if IoCountOperations == 0 {
@@ -356,13 +355,13 @@ pub unsafe extern "system" fn IopUpdateOperationCount_shim(transfer_type: u32) {
     }
     let process = ps_get_current_process();
     let count_to_change: *mut i64 = if transfer_type == IOP_READ_TRANSFER {
-        IoReadOperationCount = IoReadOperationCount.wrapping_add(1);
+        IoReadOperationCount.fetch_add(1, Ordering::SeqCst);
         core::ptr::addr_of_mut!((*process).ReadOperationCount.QuadPart)
     } else if transfer_type == IOP_WRITE_TRANSFER {
-        IoWriteOperationCount = IoWriteOperationCount.wrapping_add(1);
+        IoWriteOperationCount.fetch_add(1, Ordering::SeqCst);
         core::ptr::addr_of_mut!((*process).WriteOperationCount.QuadPart)
     } else {
-        IoOtherOperationCount = IoOtherOperationCount.wrapping_add(1);
+        IoOtherOperationCount.fetch_add(1, Ordering::SeqCst);
         core::ptr::addr_of_mut!((*process).OtherOperationCount.QuadPart)
     };
     add_large_statistic(count_to_change, 1);
@@ -376,25 +375,25 @@ pub unsafe extern "system" fn IopUpdateTransferCount_shim(transfer_type: u32, tr
         return;
     }
     let process = ps_get_current_process();
-    let (count_to_change, transfer_to_change): (*mut i64, *mut i64) =
+    let (count_to_change, transfer_to_change): (*mut i64, &AtomicI64) =
         if transfer_type == IOP_READ_TRANSFER {
             (
                 core::ptr::addr_of_mut!((*process).ReadTransferCount.QuadPart),
-                core::ptr::addr_of_mut!(IoReadTransferCount),
+                &IoReadTransferCount,
             )
         } else if transfer_type == IOP_WRITE_TRANSFER {
             (
                 core::ptr::addr_of_mut!((*process).WriteTransferCount.QuadPart),
-                core::ptr::addr_of_mut!(IoWriteTransferCount),
+                &IoWriteTransferCount,
             )
         } else {
             (
                 core::ptr::addr_of_mut!((*process).OtherTransferCount.QuadPart),
-                core::ptr::addr_of_mut!(IoOtherTransferCount),
+                &IoOtherTransferCount,
             )
         };
     add_large_statistic(count_to_change, transfer_count as i32);
-    add_large_statistic(transfer_to_change, transfer_count as i32);
+    transfer_to_change.fetch_add(i64::from(transfer_count as i32), Ordering::SeqCst);
 }
 
 // ============================================================================

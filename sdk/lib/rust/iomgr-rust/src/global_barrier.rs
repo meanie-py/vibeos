@@ -60,12 +60,12 @@ pub unsafe extern "C" fn _iomgr_global_write_barrier() {
     write_volatile(addr_of_mut!(crate::iomgr::IoDeviceObjectType), read_volatile(addr_of!(crate::iomgr::IoDeviceObjectType)));
     write_volatile(addr_of_mut!(crate::iomgr::IoFileObjectType), read_volatile(addr_of!(crate::iomgr::IoFileObjectType)));
     write_volatile(addr_of_mut!(crate::iomgr::IoCountOperations), read_volatile(addr_of!(crate::iomgr::IoCountOperations)));
-    write_volatile(addr_of_mut!(crate::iomgr::IoReadOperationCount), read_volatile(addr_of!(crate::iomgr::IoReadOperationCount)));
-    write_volatile(addr_of_mut!(crate::iomgr::IoReadTransferCount), read_volatile(addr_of!(crate::iomgr::IoReadTransferCount)));
-    write_volatile(addr_of_mut!(crate::iomgr::IoWriteOperationCount), read_volatile(addr_of!(crate::iomgr::IoWriteOperationCount)));
-    write_volatile(addr_of_mut!(crate::iomgr::IoWriteTransferCount), read_volatile(addr_of!(crate::iomgr::IoWriteTransferCount)));
-    write_volatile(addr_of_mut!(crate::iomgr::IoOtherOperationCount), read_volatile(addr_of!(crate::iomgr::IoOtherOperationCount)));
-    write_volatile(addr_of_mut!(crate::iomgr::IoOtherTransferCount), read_volatile(addr_of!(crate::iomgr::IoOtherTransferCount)));
+    crate::iomgr::IoReadOperationCount.fetch_or(0, core::sync::atomic::Ordering::Relaxed);
+    crate::iomgr::IoReadTransferCount.fetch_or(0, core::sync::atomic::Ordering::Relaxed);
+    crate::iomgr::IoWriteOperationCount.fetch_or(0, core::sync::atomic::Ordering::Relaxed);
+    crate::iomgr::IoWriteTransferCount.fetch_or(0, core::sync::atomic::Ordering::Relaxed);
+    crate::iomgr::IoOtherOperationCount.fetch_or(0, core::sync::atomic::Ordering::Relaxed);
+    crate::iomgr::IoOtherTransferCount.fetch_or(0, core::sync::atomic::Ordering::Relaxed);
     write_volatile(addr_of_mut!(crate::iomgr::IoStatisticsLock), read_volatile(addr_of!(crate::iomgr::IoStatisticsLock)));
     // IopAutoReboot relocated to ntoskrnl-rust (cmdata.rs) — barriered there.
     write_volatile(addr_of_mut!(crate::iomgr::IopNumTriageDumpDataBlocks), read_volatile(addr_of!(crate::iomgr::IopNumTriageDumpDataBlocks)));

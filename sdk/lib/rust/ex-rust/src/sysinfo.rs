@@ -1,3 +1,4 @@
+use core::sync::atomic::{AtomicI64, AtomicU32, Ordering::SeqCst};
 use ntkrnl_sys::{locks::Mode, token::{with_token, AnyIrql, BelowDispatch}};
 use ntkrnl_sys::globals::*;
 // Cross-crate ke/mm/ARM3 globals+recorders as link symbols (all #[no_mangle]
@@ -126,15 +127,15 @@ use ntkrnl_sys::ddk::{
 // cc statics now live in cc-rust (crate-split Phase 1b) — reach them by symbol
 // (statics have no calling convention, so any extern block is fine).
 extern "C" {
-    static mut CcMapDataNoWait: ULONG;
-    static mut CcMapDataWait: ULONG;
-    static mut CcPinMappedDataCount: ULONG;
-    static mut CcPinReadNoWait: ULONG;
-    static mut CcPinReadWait: ULONG;
-    static mut CcLazyWriteIos: ULONG;
-    static mut CcLazyWritePages: ULONG;
-    static mut CcDataFlushes: ULONG;
-    static mut CcDataPages: ULONG;
+    static CcMapDataNoWait: AtomicU32;
+    static CcMapDataWait: AtomicU32;
+    static CcPinMappedDataCount: AtomicU32;
+    static CcPinReadNoWait: AtomicU32;
+    static CcPinReadWait: AtomicU32;
+    static CcLazyWriteIos: AtomicU32;
+    static CcLazyWritePages: AtomicU32;
+    static CcDataFlushes: AtomicU32;
+    static CcDataPages: AtomicU32;
 }
 use crate::init::NtGlobalFlag;
 use crate::lookas::{
@@ -161,12 +162,12 @@ extern "system" {
     fn RtlMoveMemory(Destination: PVOID, Source: PVOID, Length: usize);
     static mut HandleTableListHead: LIST_ENTRY;
     static mut HandleTableListLock: EX_PUSH_LOCK;
-    static mut IoReadTransferCount: LARGE_INTEGER;
-    static mut IoWriteTransferCount: LARGE_INTEGER;
-    static mut IoOtherTransferCount: LARGE_INTEGER;
-    static mut IoReadOperationCount: ULONG;
-    static mut IoWriteOperationCount: ULONG;
-    static mut IoOtherOperationCount: ULONG;
+    static IoReadTransferCount: AtomicI64;
+    static IoWriteTransferCount: AtomicI64;
+    static IoOtherTransferCount: AtomicI64;
+    static IoReadOperationCount: AtomicU32;
+    static IoWriteOperationCount: AtomicU32;
+    static IoOtherOperationCount: AtomicU32;
     static mut ExpTimeZoneBias: LARGE_INTEGER;
     static mut ExpTimeZoneId: ULONG;
     static mut KiTimeAdjustmentEnabled: BOOLEAN;
@@ -1297,12 +1298,12 @@ unsafe extern "C" fn QSI_SystemPerformanceInformation(Buffer: PVOID, Size: ULONG
     let mut IdleUser: ULONG = 0;
     let IdleKernel = KeQueryRuntimeProcess(&mut (*TheIdleProcess).Pcb, &mut IdleUser);
     (*Spi).IdleProcessTime.QuadPart = UInt32x32To64(IdleKernel, KeMaximumIncrement) as i64;
-    (*Spi).IoReadTransferCount = IoReadTransferCount;
-    (*Spi).IoWriteTransferCount = IoWriteTransferCount;
-    (*Spi).IoOtherTransferCount = IoOtherTransferCount;
-    (*Spi).IoReadOperationCount = IoReadOperationCount;
-    (*Spi).IoWriteOperationCount = IoWriteOperationCount;
-    (*Spi).IoOtherOperationCount = IoOtherOperationCount;
+    (*Spi).IoReadTransferCount.QuadPart = IoReadTransferCount.load(SeqCst);
+    (*Spi).IoWriteTransferCount.QuadPart = IoWriteTransferCount.load(SeqCst);
+    (*Spi).IoOtherTransferCount.QuadPart = IoOtherTransferCount.load(SeqCst);
+    (*Spi).IoReadOperationCount = IoReadOperationCount.load(SeqCst);
+    (*Spi).IoWriteOperationCount = IoWriteOperationCount.load(SeqCst);
+    (*Spi).IoOtherOperationCount = IoOtherOperationCount.load(SeqCst);
 
     for i in 0..KeNumberProcessors as usize {
         let Prcb = KiProcessorBlock[i];
@@ -1370,13 +1371,13 @@ unsafe extern "C" fn QSI_SystemPerformanceInformation(Buffer: PVOID, Size: ULONG
     (*Spi).CcFastMdlReadWait = 0;
     (*Spi).CcFastMdlReadResourceMiss = 0;
     (*Spi).CcFastMdlReadNotPossible = 0;
-    (*Spi).CcMapDataNoWait = CcMapDataNoWait;
-    (*Spi).CcMapDataWait = CcMapDataWait;
+    (*Spi).CcMapDataNoWait = CcMapDataNoWait.load(SeqCst);
+    (*Spi).CcMapDataWait = CcMapDataWait.load(SeqCst);
     (*Spi).CcMapDataNoWaitMiss = 0;
     (*Spi).CcMapDataWaitMiss = 0;
-    (*Spi).CcPinMappedDataCount = CcPinMappedDataCount;
-    (*Spi).CcPinReadNoWait = CcPinReadNoWait;
-    (*Spi).CcPinReadWait = CcPinReadWait;
+    (*Spi).CcPinMappedDataCount = CcPinMappedDataCount.load(SeqCst);
+    (*Spi).CcPinReadNoWait = CcPinReadNoWait.load(SeqCst);
+    (*Spi).CcPinReadWait = CcPinReadWait.load(SeqCst);
     (*Spi).CcPinReadNoWaitMiss = 0;
     (*Spi).CcPinReadWaitMiss = 0;
     (*Spi).CcCopyReadNoWait = 0;
@@ -1388,10 +1389,10 @@ unsafe extern "C" fn QSI_SystemPerformanceInformation(Buffer: PVOID, Size: ULONG
     (*Spi).CcMdlReadNoWaitMiss = 0;
     (*Spi).CcMdlReadWaitMiss = 0;
     (*Spi).CcReadAheadIos = 0;
-    (*Spi).CcLazyWriteIos = CcLazyWriteIos;
-    (*Spi).CcLazyWritePages = CcLazyWritePages;
-    (*Spi).CcDataFlushes = CcDataFlushes;
-    (*Spi).CcDataPages = CcDataPages;
+    (*Spi).CcLazyWriteIos = CcLazyWriteIos.load(SeqCst);
+    (*Spi).CcLazyWritePages = CcLazyWritePages.load(SeqCst);
+    (*Spi).CcDataFlushes = CcDataFlushes.load(SeqCst);
+    (*Spi).CcDataPages = CcDataPages.load(SeqCst);
 
     (*Spi).ContextSwitches = 0;
     (*Spi).FirstLevelTbFills = 0;
