@@ -4205,6 +4205,22 @@ CONTROLS: list[Control] = [
             "    fn swprintf(buffer: *mut u16, n: usize, format: *const u16, ...) -> i32;\n}\n"
         },
     ),
+    Control(
+        # MmGetSegmentRmap (2026-12-18): the C's MM_SEGMENT_INDELETE test was parked in a comment
+        # beside a literal `false`, so page-out could revive a segment that was being freed. The
+        # good half keeps a bare `if false`, which is usually a faithful `if (0)`.
+        name="scan_stubbed_condition",
+        script="tools/vibeos-lint/src/rules/stubbed_condition.rs",
+        bad={
+            "rmap.rs": "fn f() -> u32 {\n"
+            "    if /* TODO: _CACHE_SECTION_PAGE_TABLE not in bindgen */ false {\n"
+            "        return 0;\n    }\n    1\n}\n"
+        },
+        good={
+            "rmap.rs": "fn f(flags: u32) -> u32 {\n    if flags & 4 != 0 {\n"
+            "        return 0;\n    }\n    if false {\n        return 2;\n    }\n    1\n}\n"
+        },
+    ),
 ]
 
 # Lints deliberately NOT fixture-driven, each with the reason. Anything absent

@@ -51,3 +51,6 @@ ntddi_vista = []
 pae = []
 # Rust-side debug switch (raw UART trace on arm64); off by default.
 arm64_uart_trace = []
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)'] }

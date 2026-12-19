@@ -295,8 +295,8 @@ kdstub-rust 1
 kdvm-rust 21
 ke-inlines 92
 ke-macros 50
-kernel-safety 124
-kernel-safety-loom 13
+kernel-safety 149
+kernel-safety-loom 18
 kernel32-rust 1675
 kernel32-shared-rust 6
 kernel32-vista-rust 76
@@ -430,7 +430,7 @@ ntkrnl-sys 823
 ntlanman-rust 17
 ntmarta-rust 29
 ntobjshex-rust 527
-ntoskrnl-rust 2267
+ntoskrnl-rust 2302
 ntoskrnl-vista-rust 4
 ntoskrnl_vista-rust 41
 ntprint-rust 6
@@ -603,7 +603,7 @@ subst-rust 6
 svcctl-stub 6
 svchost-rust 47
 swenum-rust 9
-sxs-rust 64
+sxs-rust 61
 sysaudio-difftest 6
 sysaudio-rust 47
 sysdm-rust 145

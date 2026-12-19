@@ -1,5 +1,63 @@
 # smp-bringup lane
 
+## RESUME HERE (2026-12-18)
+
+- **MM-teardown corruption: not reproduced on current master (0/12 base, 0/12 with the fix),
+  likely fixed by batch 410.** Landed with this: the `MmGetSegmentRmap` INDELETE fix and the
+  `scan_stubbed_condition` lint. The roadmap entry has the numbers and the re-farm command MM
+  batches use as their regression check.
+- **New, found doing it: the appstorm32 launcher FS/TEB hang**, 7 of 24 boots (roadmap Known
+  bugs, "the launcher wedges in CreateProcess"). Root-caused and fixed by fex (`e9d08277659`);
+  re-farm appstorm32 once it is on master.
+- **In progress: the PRCB-migration class** (branch `prcb-pin`). The audit of 181
+  `KeGetCurrentPrcb()` sites is `~/vibeos-rust-staging/prcb-audit-2026-12-18.tsv`. The race
+  fixes are `780e28e1111`; next are `pinned_prcb()`, its lint, and converting the safe sites.
+- **Still owed:** the SMP soak (amd64/arm64 `--smp 4`) and the amd64-bios `--smp 2`
+  re-judgement (recipe below, PARKED 2026-12-14).
+
+## Earlier RESUME HERE (2026-12-14)
+
+- **TOP, owned from 2026-12-14 (start Friday): amd64 pool corruption in MM process teardown.**
+  Assigned by control-plane, because it is corruption and this lane has the tripwire and IRP
+  tooling. Found by fex. The shape:
+  `MmCleanProcessAddressSpace` → `MiRosCleanupMemoryArea` → `MiRosUnmapViewOfSection` →
+  `MmUnmapViewOfSegment` → `ExFreePoolWithTag(TAG_MM_REGION)` faults as a process exits.
+  - **Rate and catch status, from fex's report to control-plane:** 0x1E and 0x19 (the 0x19 is
+    in the `MmDeleteRmap` neighbourhood), 2 in ~13 boots, and neither `SPECIALPOOL=MRGN` nor
+    `SPECIALPOOL=*` caught it. fex is updating the roadmap entry to match.
+  - **fex's roadmap entry** (on `wow64-syswow64-exes` @ `35eb6f921fa`, not yet on master when
+    this was written) still says 1 in 9 boots with only 0x1E. Its first hit was
+    `/tmp/vibeos-cli/20261213-085903-xTfllu-smoke-amd64`.
+  - **Repro recipe (from that entry):** amd64 `-smp 2` (ntkrnlmp, so symbolize against the
+    MP kernel), payloads vdmprobe+appstorm32, crashing as vdmprobe.exe exits. vdmprobe alone
+    did not reproduce in 8 boots.
+  - **First moves:**
+    1. Re-read the entry on master for anything fex added after `35eb6f921fa`.
+    2. Farm the recipe with no tripwire, to get a base rate on current master.
+    3. Special pool missed a corruption on a pool block, so the stray store may hit a
+       *non*-pool page, or the bad free may be a double free of a valid MRGN block. Check the
+       region list's ownership under SMP before assuming an overrun: is the working-set or
+       address-space lock held across the region walk vs a concurrent `MmDeleteRmap`?
+  - **Did this lane's soak ever hit it? No.** The 2026-12-13 daytime soak (amd64 + arm64
+    `--smp 4`, `SPECIALPOOL=Irp IRPTRACE=1`, media `e89220fcd5b`) ran 27 boots, all ok
+    (amd64 13, arm64 14). Those were plain smoke boots without appstorm32, so they do not
+    exercise the repro. A null result is not evidence against the bug.
+- **SMP soak: PARKED 2026-12-14 for the fleet's week-long pause; relaunch Friday.** It never
+  ran overnight. The fresh worktree's cold i386 build hit the 3h `VIBEOS_BUILD_TIMEOUT`, and
+  amd64 can't stage WoW64 without `build-i386`. Then control-plane stopped it so the integrator
+  had the host. Friday's recipe, worktree `vibeos-smp-soak` (branch `smp-soak`):
+  1. `git merge origin/master`.
+  2. Build in order, i386 first (amd64 media copies SysWOW64 from it):
+     `VIBEOS_BUILD_TIMEOUT=21600 ./vibeos-cli build --arch i386`, then amd64, then arm64.
+     The i386 build is cold-ish, so it needs more than 3h.
+  3. Farms, side by side:
+     - `farm --arches amd64,arm64 --smp 4 --minutes 600 --tripwire "SPECIALPOOL=Irp IRPTRACE=1"`;
+     - `farm --arches amd64-bios --smp 2 --minutes 600 --tripwire "IRPTRACE=1"` (the
+       re-judgement below);
+     - **plus the MM-teardown repro above**: amd64 `--smp 2` with the vdmprobe + appstorm32
+       payloads. First a base rate with no tripwire, then armed.
+  4. Then farm-report, and fix the top cluster.
+
 ## RESUME HERE (2026-12-12)
 
 - **usb-starve, reworked after the batch-334 bounce:** idle stealing is ON for amd64 and arm64
