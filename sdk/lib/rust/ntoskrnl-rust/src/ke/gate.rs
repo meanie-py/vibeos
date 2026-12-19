@@ -165,7 +165,7 @@ unsafe fn KeWaitForGateImpl(
 
             KiReleaseApcLockFromSynchLevel(core::ptr::addr_of_mut!(ApcLock));
 
-            Status = KiSwapThread(Thread, KeGetCurrentPrcb()) as isize;
+            Status = KiSwapThread(Thread, ntkrnl_sys::cpu::pinned_prcb()) as isize;
 
             if Status == STATUS_SUCCESS as isize {
                 // synctrace §3: the parked wait was satisfied.
@@ -276,7 +276,7 @@ unsafe fn KeSignalGateBoostPriorityImpl(Gate: PKGATE) {
             (*WaitThread).WaitStatus = STATUS_SUCCESS as _;
 
             *kt_State(WaitThread) = DeferredReady as u8;
-            (*WaitThread).__bindgen_anon_1.__bindgen_anon_1.DeferredProcessor = (*KeGetCurrentPrcb()).Number as u8;
+            (*WaitThread).__bindgen_anon_1.__bindgen_anon_1.DeferredProcessor = (*ntkrnl_sys::cpu::pinned_prcb()).Number as u8;
 
             KiReleaseDispatcherObject(core::ptr::addr_of_mut!((*Gate).Header));
 

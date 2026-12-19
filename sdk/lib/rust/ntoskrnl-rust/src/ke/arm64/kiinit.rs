@@ -367,6 +367,7 @@ pub unsafe extern "system" fn KiSystemStartup(
 #[no_mangle]
 pub unsafe extern "system" fn KiSystemStartupBootStack() -> ! {
     let LoaderBlock = KeLoaderBlock;
+    // PRCB: boot, KiSystemStartupBootStack: per-CPU startup before idle loop
     let Prcb = KeGetCurrentPrcb();
     let Thread = (*KeLoaderBlock).Thread as PKTHREAD;
     let Process = (*Thread).__bindgen_anon_1.ApcState.Process as PKPROCESS;

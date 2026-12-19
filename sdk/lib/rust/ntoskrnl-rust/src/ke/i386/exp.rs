@@ -756,6 +756,7 @@ pub unsafe extern "system" fn KiDispatchException(
     let mut context = core::mem::zeroed::<CONTEXT>();
     let mut local_except_record = core::mem::zeroed::<EXCEPTION_RECORD>();
 
+    // PRCB: stale-ok, statistics only: a migrated thread counts on the CPU it left
     (*KeGetCurrentPrcb()).KeExceptionDispatchCount += 1;
 
     context.ContextFlags = CONTEXT_FULL | CONTEXT_DEBUG_REGISTERS;

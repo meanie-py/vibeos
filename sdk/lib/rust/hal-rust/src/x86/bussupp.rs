@@ -236,6 +236,7 @@ pub unsafe extern "system" fn HalpAllocateBusHandler(
 #[no_mangle]
 pub unsafe extern "system" fn HalpRegisterInternalBusHandlers() {
     unsafe {
+        // PRCB: boot, HalInitSystem(1), before KeStartAllProcessors
         if (*KeGetCurrentPrcb()).Number != 0 {
             return;
         }

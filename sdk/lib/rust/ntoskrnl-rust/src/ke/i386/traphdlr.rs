@@ -319,7 +319,7 @@ pub unsafe extern "fastcall" fn KiNpxHandler(
         cr0 |= (*SaveArea).Cr0NpxState;
         __writecr0((cr0) as ULONG_PTR);
         (*Thread).NpxState = NPX_STATE_NOT_LOADED as UCHAR;
-        (*KeGetCurrentPrcb()).NpxThread = core::ptr::null_mut();
+        (*ntkrnl_sys::cpu::pinned_prcb()).NpxThread = core::ptr::null_mut();
     }
     (*SaveArea).Cr0NpxState &= !CR0_TS;
     _enable();
@@ -527,7 +527,7 @@ pub unsafe extern "fastcall" fn KiTrap07Handler(TrapFrame: PKTRAP_FRAME) -> ! {
         if (*thread).NpxState != NPX_STATE_LOADED as UCHAR {
             cr0 &= !(CR0_MP | CR0_EM | CR0_TS);
             __writecr0((cr0) as ULONG_PTR);
-            let npx_thread = (*KeGetCurrentPrcb()).NpxThread;
+            let npx_thread = (*ntkrnl_sys::cpu::pinned_prcb()).NpxThread;
             if !npx_thread.is_null() {
                 let npx_save_area = KiGetThreadNpxArea(npx_thread);
                 Ke386SaveFpuState(npx_save_area);
@@ -535,7 +535,7 @@ pub unsafe extern "fastcall" fn KiTrap07Handler(TrapFrame: PKTRAP_FRAME) -> ! {
             }
             Ke386LoadFpuState(save_area);
             (*thread).NpxState = NPX_STATE_LOADED as UCHAR;
-            (*KeGetCurrentPrcb()).NpxThread = thread;
+            (*ntkrnl_sys::cpu::pinned_prcb()).NpxThread = thread;
             _enable();
             if (*save_area).Cr0NpxState == 0 {
                 KiEoiHelper(TrapFrame);
@@ -941,7 +941,7 @@ pub unsafe extern "fastcall" fn KiTrap10Handler(TrapFrame: PKTRAP_FRAME) -> ! {
     KiEnterTrap(TrapFrame);
     let thread = KeGetCurrentThread() as PKTHREAD;
     let save_area = KiGetThreadNpxArea(thread);
-    if thread != (*KeGetCurrentPrcb()).NpxThread {
+    if thread != (*ntkrnl_sys::cpu::pinned_prcb()).NpxThread {
         _enable();
         (*save_area).Cr0NpxState |= CR0_TS;
         KiEoiHelper(TrapFrame);
@@ -960,7 +960,7 @@ pub unsafe extern "fastcall" fn KiTrap11Handler(TrapFrame: PKTRAP_FRAME) -> ! {
 pub unsafe extern "fastcall" fn KiTrap13Handler(TrapFrame: PKTRAP_FRAME) -> ! {
     KiEnterTrap(TrapFrame);
     let thread = KeGetCurrentThread() as PKTHREAD;
-    if thread != (*KeGetCurrentPrcb()).NpxThread {
+    if thread != (*ntkrnl_sys::cpu::pinned_prcb()).NpxThread {
         KeBugCheckWithTf(TRAP_CAUSE_UNKNOWN, 13, thread as u32, 0, 0, TrapFrame);
     }
     let save_area = KiGetThreadNpxArea(thread);
@@ -975,7 +975,7 @@ pub unsafe extern "fastcall" fn KiTrap13Handler(TrapFrame: PKTRAP_FRAME) -> ! {
     cr0 |= (*save_area).Cr0NpxState;
     __writecr0((cr0) as ULONG_PTR);
     (*thread).NpxState = NPX_STATE_NOT_LOADED as UCHAR;
-    (*KeGetCurrentPrcb()).NpxThread = core::ptr::null_mut();
+    (*ntkrnl_sys::cpu::pinned_prcb()).NpxThread = core::ptr::null_mut();
     (*save_area).Cr0NpxState &= !CR0_TS;
     _enable();
     let mxcsr_mask = !((*save_area).U.FxArea.MXCsr as USHORT >> 7) as ULONG;
@@ -1116,6 +1116,7 @@ pub unsafe extern "fastcall" fn KiSystemServiceHandler(
             KeGdiFlushUserBatch();
         }
     }
+    // PRCB: stale-ok, statistics only: a migrated thread counts on the CPU it left
     (*KeGetCurrentPrcb()).KeSystemCalls += 1;
     let stack_bytes = *(*descriptor_table).Number.add(id as usize);
     let handler = *(*descriptor_table).Base.add(id as usize) as PVOID;

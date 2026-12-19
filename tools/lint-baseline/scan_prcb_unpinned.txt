@@ -1,0 +1,20 @@
+ntoskrnl/ke/arm64/ctxswitch.S:135: [PCR_FETCH_ARM64] raw PCR fetch, latent until arm64 preempts kernel code -- use KeGetCurrentThread / cpu::pinned_prcb, or one segment-relative load of the field
+ntoskrnl/ke/arm64/zwdispatch.S:33: [PCR_FETCH_ARM64] raw PCR fetch, latent until arm64 preempts kernel code -- use KeGetCurrentThread / cpu::pinned_prcb, or one segment-relative load of the field
+sdk/lib/rust/hal-rust/src/arm64/halstubs.rs:99: [PCR_FETCH_ARM64] raw PCR fetch, latent until arm64 preempts kernel code -- use KeGetCurrentThread / cpu::pinned_prcb, or one segment-relative load of the field
+sdk/lib/rust/hal-rust/src/x86/pcr.rs:20: [PCR_FETCH] raw PCR fetch, a private copy of the PCR accessor -- use KeGetCurrentThread / cpu::pinned_prcb, or one segment-relative load of the field
+sdk/lib/rust/hal-rust/src/x86/pcr.rs:34: [PCR_FETCH] raw PCR fetch, a private copy of the PCR accessor -- use KeGetCurrentThread / cpu::pinned_prcb, or one segment-relative load of the field
+sdk/lib/rust/hal-rust/src/x86/pic_pic.rs:322: [PCR_FETCH] raw PCR fetch, a private copy of the PCR accessor -- use KeGetCurrentThread / cpu::pinned_prcb, or one segment-relative load of the field
+sdk/lib/rust/kd64-rust/src/kdinit.rs:51: [PCR_FETCH] raw PCR fetch, a private copy of the PCR accessor -- use KeGetCurrentThread / cpu::pinned_prcb, or one segment-relative load of the field
+sdk/lib/rust/ke-inlines/src/lib.rs:354: [PCR_FETCH] raw PCR fetch, a private copy of the PCR accessor -- use KeGetCurrentThread / cpu::pinned_prcb, or one segment-relative load of the field
+sdk/lib/rust/ke-inlines/src/lib.rs:363: [PCR_FETCH] raw PCR fetch, a private copy of the PCR accessor -- use KeGetCurrentThread / cpu::pinned_prcb, or one segment-relative load of the field
+sdk/lib/rust/ke-inlines/src/lib.rs:372: [PCR_FETCH_ARM64] raw PCR fetch, latent until arm64 preempts kernel code -- use KeGetCurrentThread / cpu::pinned_prcb, or one segment-relative load of the field
+sdk/lib/rust/ke-macros/src/lib.rs:65: [PCR_FETCH] raw PCR fetch, a private copy of the PCR accessor -- use KeGetCurrentThread / cpu::pinned_prcb, or one segment-relative load of the field
+sdk/lib/rust/ke-macros/src/lib.rs:74: [PCR_FETCH] raw PCR fetch, a private copy of the PCR accessor -- use KeGetCurrentThread / cpu::pinned_prcb, or one segment-relative load of the field
+sdk/lib/rust/ke-macros/src/lib.rs:83: [PCR_FETCH_ARM64] raw PCR fetch, latent until arm64 preempts kernel code -- use KeGetCurrentThread / cpu::pinned_prcb, or one segment-relative load of the field
+sdk/lib/rust/ntkrnl-sys/src/mm.rs:2349: [PCR_FETCH_ARM64] raw PCR fetch, latent until arm64 preempts kernel code -- use KeGetCurrentThread / cpu::pinned_prcb, or one segment-relative load of the field
+sdk/lib/rust/ntoskrnl-rust/src/ARM3/helpers.rs:1544: [PCR_FETCH_ARM64] raw PCR fetch, latent until arm64 preempts kernel code -- use KeGetCurrentThread / cpu::pinned_prcb, or one segment-relative load of the field
+sdk/lib/rust/ntoskrnl-rust/src/ARM3/helpers.rs:1552: [PCR_FETCH] raw PCR fetch, a private copy of the PCR accessor -- use KeGetCurrentThread / cpu::pinned_prcb, or one segment-relative load of the field
+sdk/lib/rust/ntoskrnl-rust/src/ARM3/helpers.rs:1560: [PCR_FETCH] raw PCR fetch, a private copy of the PCR accessor -- use KeGetCurrentThread / cpu::pinned_prcb, or one segment-relative load of the field
+sdk/lib/rust/ntoskrnl-rust/src/ke/amd64/cpu.rs:185: [PCR_FETCH] raw PCR fetch, a private copy of the PCR accessor -- use KeGetCurrentThread / cpu::pinned_prcb, or one segment-relative load of the field
+sdk/lib/rust/rtlk-rust/src/libsupp.rs:42: [PCR_FETCH] raw PCR fetch, a private copy of the PCR accessor -- use KeGetCurrentThread / cpu::pinned_prcb, or one segment-relative load of the field
+sdk/lib/rust/rtlk-rust/src/libsupp.rs:56: [PCR_FETCH_ARM64] raw PCR fetch, latent until arm64 preempts kernel code -- use KeGetCurrentThread / cpu::pinned_prcb, or one segment-relative load of the field

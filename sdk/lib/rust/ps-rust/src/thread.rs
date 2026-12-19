@@ -238,6 +238,7 @@ unsafe extern "system" fn PspUserThreadStartup(StartRoutine: PKSTART_ROUTINE, St
         let Prcb: *mut _KPRCB;
 
         KeQuerySystemTime(&mut SystemTime);
+        // PRCB: stale-ok, entropy mixing for SharedUserData->Cookie; any CPU's values are fine
         Prcb = KeGetCurrentPrcb() as *mut _KPRCB;
         NewCookie = ((*Prcb).MmPageFaultCount as ULONG) ^ (*Prcb).InterruptTime
             ^ SystemTime.u.LowPart ^ (SystemTime.u.HighPart as ULONG)

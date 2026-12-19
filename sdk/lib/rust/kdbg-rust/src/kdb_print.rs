@@ -41,6 +41,7 @@ unsafe fn KdbPrintStringWorker(
 
     (*DebugIo).ApiNumber = ApiNumber;
     (*DebugIo).ProcessorLevel = 0;
+    // PRCB: stale-ok, the number only labels a debug I/O packet
     (*DebugIo).Processor = (*KeGetCurrentPrcb()).Number as USHORT;
 
     if ApiNumber == DbgKdPrintStringApi {

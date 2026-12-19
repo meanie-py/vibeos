@@ -570,6 +570,12 @@ instructions, LPC consumers and kernel scheduling remain outside those
 models. This step adds four ntkrnl-sys unsafe sites for the local scope,
 one shared I/O cleanup function and one host model site.
 
+Raw PRCB reads go through `cpu::pinned_prcb()`, which bugchecks (0x9, P4 `PRCB`) unless IRQL is at
+least DISPATCH_LEVEL or interrupts are off. `scan_prcb_unpinned` rejects a bare `KeGetCurrentPrcb()`
+without a `// PRCB: stale-ok` or `// PRCB: boot` reason. Adoption item: move its callers to the
+token form (`with_current_cpu`, or a PRCB view borrowed from an IRQL guard), so the condition is
+checked at compile time and the run-time check can go.
+
 ### Worker queues and DPC stacks
 
 `WorkerCounts` borrows the three atomic words of a resident executive

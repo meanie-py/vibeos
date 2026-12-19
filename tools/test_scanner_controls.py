@@ -4206,6 +4206,14 @@ CONTROLS: list[Control] = [
             "        return 0;\n    }\n    if false {\n        return 2;\n    }\n    1\n}\n"
         },
     ),
+    Control(
+        # KeIsExecutingDpc (2026-12-18): the PRCB fetch and the field read are two steps, so a
+        # thread migrated between them read another CPU's DpcRoutineActive -> BUGCHECK 0x5.
+        name="scan_prcb_unpinned",
+        script="tools/vibeos-lint/src/rules/prcb_unpinned.rs",
+        bad={"dpc.rs": "unsafe fn f() -> u8 {\n    (*KeGetCurrentPrcb()).DpcRoutineActive\n}\n"},
+        good={"dpc.rs": "unsafe fn f() -> u8 {\n    (*pinned_prcb()).DpcRoutineActive\n}\n"},
+    ),
 ]
 
 # Lints deliberately NOT fixture-driven, each with the reason. Anything absent

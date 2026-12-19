@@ -1419,6 +1419,7 @@ unsafe fn hal_inst_release(h: ddk::PKLOCK_QUEUE_HANDLE) {
 #[inline(always)]
 unsafe fn queue_lock(number: ddk::KSPIN_LOCK_QUEUE_NUMBER) -> ddk::PKSPIN_LOCK {
     unsafe {
+        // PRCB: stale-ok, LockQueue[N].Lock is the same global lock in every PRCB
         let prcb = ntkrnl_sys::inline::ke::KeGetCurrentPrcb();
         (*prcb).LockQueue[number as usize].Lock
     }

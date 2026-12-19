@@ -191,6 +191,7 @@ unsafe fn KiCpuId(CpuInfo: *mut CPU_INFO, function: u32) {
 }
 
 unsafe fn KiGetCpuVendor() -> ULONG {
+    // PRCB: boot, per-CPU init under KiInitializeCpu
     let Prcb = KeGetCurrentPrcb() as *mut _KPRCB;
     let mut CpuInfo: CPU_INFO = core::mem::zeroed();
 
@@ -246,6 +247,7 @@ pub unsafe extern "C" fn KiSetProcessorType() {
         Type += core::cmp::min(ExtFamily, 0xF0);
     }
 
+    // PRCB: boot, KiSetProcessorType from KiInitializeCpu (amd64 kiinit.rs:399)
     let Prcb = KeGetCurrentPrcb() as *mut _KPRCB;
     (*Prcb).CpuID = 1i8;
     (*Prcb).CpuType = Type as CHAR;
@@ -254,6 +256,7 @@ pub unsafe extern "C" fn KiSetProcessorType() {
 
 #[no_mangle]
 pub unsafe extern "C" fn KiGetFeatureBits() -> ULONG64 {
+    // PRCB: boot, KiGetFeatureBits from KiInitializeCpu (amd64 kiinit.rs:401)
     let Prcb = KeGetCurrentPrcb() as *mut _KPRCB;
     let Vendor: ULONG;
     let mut FeatureBits: ULONG64 = 0;
@@ -392,6 +395,7 @@ pub unsafe extern "C" fn KiGetCacheInformation() {
     // Upstream 83a6af0773b: the descriptors come from the shared x86/x64 enumeration
     // (ke/x86x64/cacheinfo.rs), which reads leaf 4 / 0x8000001D and falls back to leaf 2
     // or AMD's legacy 0x80000005/6; this only picks out L2 for the PCR.
+    // PRCB: boot, KiGetCacheInformation: INIT-time (krnlinit), per CPU
     let Prcb = KeGetCurrentPrcb() as *mut _KPRCB;
     let Pcr = KeGetPcr() as PKIPCR;
 
@@ -484,7 +488,7 @@ pub unsafe extern "C" fn KiSaveProcessorState(
     // CONTEXT + special registers over the PRCB HEADER (MxCsr/CurrentThread/…)
     // on the SMP freeze path, and Restore then loaded CR0/CR3/CR4 from those
     // same PRCB header bytes.
-    let Prcb = KeGetCurrentPrcb() as *mut _KPRCB;
+    let Prcb = ntkrnl_sys::cpu::pinned_prcb() as *mut _KPRCB;
     let State = core::ptr::addr_of_mut!((*Prcb).ProcessorState) as *mut _KPROCESSOR_STATE;
 
     (*State).ContextFrame.ContextFlags = CONTEXT_ALL;
@@ -499,7 +503,7 @@ pub unsafe extern "C" fn KiRestoreProcessorState(
     ExceptionFrame: PKEXCEPTION_FRAME,
 ) {
     // See KiSaveProcessorState: use Prcb->ProcessorState, not a PRCB cast.
-    let Prcb = KeGetCurrentPrcb() as *mut _KPRCB;
+    let Prcb = ntkrnl_sys::cpu::pinned_prcb() as *mut _KPRCB;
     let State = core::ptr::addr_of_mut!((*Prcb).ProcessorState) as *mut _KPROCESSOR_STATE;
 
     KeContextToTrapFrame(

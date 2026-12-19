@@ -19,7 +19,7 @@ pub unsafe extern "C" fn KiProcessorFreezeHandler(
     TrapFrame: PKTRAP_FRAME,
     ExceptionFrame: PKEXCEPTION_FRAME,
 ) -> BOOLEAN {
-    let CurrentPrcb = KeGetCurrentPrcb();
+    let CurrentPrcb = ntkrnl_sys::cpu::pinned_prcb();
 
     if (*CurrentPrcb).IpiFrozen != IPI_FROZEN_STATE_TARGET_FREEZE {
         return 0u8;
@@ -53,7 +53,7 @@ pub unsafe extern "C" fn KiProcessorFreezeHandler(
 
 #[no_mangle]
 pub unsafe extern "system" fn KxFreezeExecution() {
-    let CurrentPrcb = KeGetCurrentPrcb();
+    let CurrentPrcb = ntkrnl_sys::cpu::pinned_prcb();
 
     if KiFreezeOwner == CurrentPrcb {
         return;
@@ -95,7 +95,7 @@ pub unsafe extern "system" fn KxFreezeExecution() {
 
 #[no_mangle]
 pub unsafe extern "system" fn KxThawExecution() {
-    let CurrentPrcb = KeGetCurrentPrcb();
+    let CurrentPrcb = ntkrnl_sys::cpu::pinned_prcb();
 
     for i in 0..KeNumberProcessors {
         let TargetPrcb = *(core::ptr::addr_of!(KiProcessorBlock) as *const PKPRCB).add(i as usize);
@@ -124,7 +124,7 @@ pub unsafe extern "system" fn KxThawExecution() {
 
 #[no_mangle]
 pub unsafe extern "system" fn KxSwitchKdProcessor(ProcessorIndex: ULONG) -> KCONTINUE_STATUS {
-    let CurrentPrcb = KeGetCurrentPrcb();
+    let CurrentPrcb = ntkrnl_sys::cpu::pinned_prcb();
 
     (*CurrentPrcb).IpiFrozen &= !IPI_FROZEN_FLAG_ACTIVE;
 

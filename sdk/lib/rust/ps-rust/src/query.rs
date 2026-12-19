@@ -985,6 +985,7 @@ pub unsafe extern "system" fn NtQueryInformationProcess(
                     let Prcb: *mut _KPRCB;
 
                     KeQuerySystemTime(&mut SystemTime);
+                    // PRCB: stale-ok, entropy mixing for the process cookie; any CPU's values are fine
                     Prcb = KeGetCurrentPrcb();
                     NewCookie = (*Prcb).KeSystemCalls ^ (*Prcb).InterruptTime ^
                                 SystemTime.QuadPart as ULONG ^ (SystemTime.QuadPart >> 32) as ULONG;

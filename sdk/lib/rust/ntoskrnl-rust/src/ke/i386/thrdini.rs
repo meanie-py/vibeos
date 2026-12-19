@@ -290,7 +290,7 @@ pub unsafe extern "system" fn KiInitializeContextThread(
 
 #[no_mangle]
 pub unsafe extern "C" fn KiIdleLoop() -> ! {
-    let Prcb = KeGetCurrentPrcb();
+    let Prcb = ntkrnl_sys::cpu::pinned_prcb();
     let mut OldThread: PKTHREAD;
     let mut NewThread: PKTHREAD;
 

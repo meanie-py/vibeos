@@ -835,6 +835,13 @@ Each bullet: idea, source, evidence it is still owed (checked against origin/mas
 
 > **Closed entries (FIXED / RESOLVED / DONE / RETRACTED) live in [`known-bugs-closed.md`](known-bugs-closed.md)** (moved verbatim 2026-12-10). This section holds open, owed, partly-fixed and unproven entries only; when one closes, move it there.
 
+- **Prerequisites for arm64 kernel preemption (OPEN, latent, filed 2026-12-18 by smp-bringup).**
+  arm64 never switches threads inside kernel code (`KiIrqEntry` returns with no switch point), so
+  per-CPU reads that take two loads (`mrs tpidr_el1`, then the field) are safe today and become
+  races the day it does. The worst are the HAL's IRQL (`halp_irql_slot`, so `KfRaiseIrql` could set
+  another CPU's IRQL) and the software-interrupt paths that keep `halp_cpu_state()` across a lower.
+  The full list is the `PCR_FETCH_ARM64` rows in `tools/lint-baseline/scan_prcb_unpinned.txt`;
+  clear it first. `pinned_prcb()` already checks its callers on arm64.
 - **schannel has no live TLS handshake test (OPEN, filed 2026-12-17 by rustconv-speedrun).**
   Smoke and `schannel-tls-difftest` never set up a TLS session, so `mbedtls_ssl_set_bio` /
   `mbedtls_ssl_conf_rng` / `mbedtls_ssl_handshake` have no runtime coverage. Batch 420 showed
@@ -958,6 +965,12 @@ Each bullet: idea, source, evidence it is still owed (checked against origin/mas
     call the shootdown at the caller's IRQL; a thread that migrated in between never flushed the
     CPU it was now on (and amd64, reading its CPU mask before raising, could skip the one it
     left). Fix: branch `prcb-pin`, `780e28e1111`.
+  - **Second candidate cause, also not shown to be this one (2026-12-18):** iomgr's I/O counters
+    (`IopUpdateOperationCount` / `IopUpdateTransferCount`, every read, write and ioctl) walked
+    PCR → PRCB → thread → process in separate loads, so on amd64 and i386 a thread migrated partway
+    added to the counters of another process, possibly one being freed. Fixed with the
+    `pinned_prcb()` conversion. If the next teardown farm is clean, the attribution is
+    "TLB or iomgr race, unattributed".
   - `0x1E` (`/tmp/vibeos-cli/20261213-085903-xTfllu-smoke-amd64`, vdmprobe+appstorm32,
     as vdmprobe.exe exited): `MmCleanProcessAddressSpace` → `MiRosCleanupMemoryArea` →
     `MiRosUnmapViewOfSection` → `MmUnmapViewOfSegment` → `ExFreePoolWithTag(TAG_MM_REGION)`
