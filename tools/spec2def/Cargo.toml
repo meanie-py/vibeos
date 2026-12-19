@@ -1,0 +1,22 @@
+# spec2def in Rust: a module's .spec to its .def (export or import library) and its stub
+# bodies (.rs, or .c for relay tracing). A port of sdk/tools/spec2def/spec2def.c that
+# writes byte-identical output (`spec2def-oracle` checks every invocation in a build).
+#
+# Dependency-free, because two kinds of caller use it: cmake runs the `spec2def` binary
+# (host-tools), and every cargo cell's build script calls the library through reactos-link,
+# which until now compiled the C tool with the host cc in each cell.
+[package]
+name = "spec2def"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "spec2def"
+path = "src/main.rs"
+
+# Standalone: not a member of sdk/lib/rust's workspace (reactos-link uses it by path).
+[workspace]
