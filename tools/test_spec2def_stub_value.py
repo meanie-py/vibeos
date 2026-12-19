@@ -26,8 +26,19 @@ def spec2def() -> Path:
     target = REPO / "tools/spec2def/target"
     manifest = REPO / "tools/spec2def/Cargo.toml"
     subprocess.run(
-        [CARGO, "build", "--locked", "--offline", "--quiet", "--bin", "spec2def",
-         "--manifest-path", str(manifest), "--target-dir", str(target)],
+        [
+            CARGO,
+            "build",
+            "--locked",
+            "--offline",
+            "--quiet",
+            "--bin",
+            "spec2def",
+            "--manifest-path",
+            str(manifest),
+            "--target-dir",
+            str(target),
+        ],
         check=True,
         capture_output=True,
     )
