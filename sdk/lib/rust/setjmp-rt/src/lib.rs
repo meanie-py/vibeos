@@ -6,8 +6,9 @@
 //! __longjmp_*.s,longjmp.c}. Two consumers: the amd64 kernel's SEH unwind path
 //! (pseh-rust/setjmp-rust's `kernel` build) and, since 2026-10-04, the vcruntime library and
 //! the CRT DLLs' own Rust archives (all three arches) -- the CRT
-//! DLLs no longer compile the .s/.c. `_seh_longjmp_unwind` (i386) is not here:
-//! crt-shared-rust's except_i386.rs already provides it.
+//! DLLs no longer compile the .s/.c. `_seh_longjmp_unwind` (i386) is here only behind the
+//! `seh-unwind` feature (ftfd.dll's setjmp-rust): the CRT DLLs get it from crt-shared-rust's
+//! except_i386.rs.
 //!
 //! The register save/restore is irreducible machine code, so it lives in
 //! `global_asm!` (transcribed verbatim from the .s) — but every `_JUMP_BUFFER`
@@ -344,6 +345,30 @@ mod i386 {
         UnwindFunc = const offset_of!(JumpBuffer, UnwindFunc),
         UnwindData = const offset_of!(JumpBuffer, UnwindData),
         COOKIE = const JUMP_BUFFER_COOKIE,
+    );
+
+    // `void __stdcall _seh_longjmp_unwind(_JUMP_BUFFER*)` -- i386/_seh_longjmp_unwind.s, for
+    // a standalone consumer (ftfd.dll). Behind `seh-unwind` because the CRT DLLs whole-archive
+    // this crate and already get it from crt-shared-rust's except_i386.rs. Runs the
+    // termination handlers with _local_unwind2; the handlers see ebp just past the
+    // registration node, as _except_handler3 passes it, not the jmp_buf's Ebp (the two match
+    // in an MSVC frame, but clang addresses a realigned SEH frame's locals from node + 16).
+    #[cfg(feature = "seh-unwind")]
+    core::arch::global_asm!(
+        ".globl \"__seh_longjmp_unwind@4\"",
+        "\"__seh_longjmp_unwind@4\":",
+        "    push ebp",
+        "    mov eax, [esp + 8]",
+        "    push dword ptr [eax + {TryLevel}]",
+        "    push dword ptr [eax + {Registration}]",
+        "    mov ebp, [eax + {Registration}]",
+        "    add ebp, 16",
+        "    call __local_unwind2",
+        "    add esp, 8",
+        "    pop ebp",
+        "    ret 4",
+        Registration = const offset_of!(JumpBuffer, Registration),
+        TryLevel = const offset_of!(JumpBuffer, TryLevel),
     );
 
     extern "C" {

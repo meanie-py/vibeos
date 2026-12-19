@@ -40,22 +40,75 @@ pub static mut MmtotalCommitLimitMaximum: usize = 0;
 static mut FirstUserLRUPfn: PMMPFN = core::ptr::null_mut();
 static mut LastUserLRUPfn: PMMPFN = core::ptr::null_mut();
 
+#[path = "pfn_view.rs"]
+mod pfn_view;
+
+struct RuntimePfns(crate::ARM3::helpers::PfnLockGuard);
+
+impl RuntimePfns {
+    /// # Safety
+    /// Runtime MM only, at or below DISPATCH_LEVEL with the PFN lock free.
+    unsafe fn acquire() -> Self {
+        Self(crate::ARM3::helpers::PfnLockGuard::acquire())
+    }
+}
+
+// SAFETY: the guard holds the database through all reads and references.
+// The boot memory-run bitmap and database base are stable in runtime MM.
+unsafe impl pfn_view::Locked for RuntimePfns {
+    type Entry = MMPFN;
+    fn base(&self) -> PMMPFN {
+        unsafe { MmPfnDatabase }
+    }
+    fn highest(&self) -> usize {
+        unsafe { MmHighestPhysicalPage }
+    }
+    fn bitmap_bits(&self) -> Option<u32> {
+        let bitmap = &raw const crate::ARM3::mminit::MiPfnBitMap;
+        unsafe { (!(*bitmap).Buffer.is_null()).then_some((*bitmap).SizeOfBitMap) }
+    }
+    fn present(&self, bit: u32) -> bool {
+        let bitmap = &raw mut crate::ARM3::mminit::MiPfnBitMap;
+        unsafe { ntkrnl_sys::rtl::RtlTestBit(bitmap.cast(), bit) != 0 }
+    }
+    unsafe fn swap(&self, entry: core::ptr::NonNull<MMPFN>) -> usize {
+        entry.as_ref().swap_entry()
+    }
+    unsafe fn references(&self, entry: core::ptr::NonNull<MMPFN>) -> u16 {
+        entry.as_ref().reference_count()
+    }
+    unsafe fn next(&self, entry: core::ptr::NonNull<MMPFN>) -> PMMPFN {
+        entry.as_ref().next_lru()
+    }
+    unsafe fn reference(&self, number: usize) {
+        MmReferencePage(number)
+    }
+}
+
+// These internal ABIs have no error channel. Zero means a valid empty
+// result. Report inconsistent runtime metadata before using the entry.
+unsafe fn invalid_user_pfn(value: usize) -> ! {
+    KeBugCheckEx(
+        PFN_LIST_CORRUPT,
+        u32::from_le_bytes(*b"PFNv") as usize,
+        value,
+        MmHighestPhysicalPage,
+        MmPfnDatabase as usize,
+    )
+}
+
 #[no_mangle]
 pub unsafe extern "system" fn MmGetLRUFirstUserPage() -> PFN_NUMBER {
-    // [guard] let old_irql = MiAcquirePfnLock();
-    let pfn_guard = unsafe { crate::ARM3::helpers::PfnLockGuard::acquire() };
-
-    if FirstUserLRUPfn.is_null() {
-        // [guard-drop] MiReleasePfnLock(old_irql);
-        return 0;
-    }
-
-    let page = MiGetPfnEntryIndex(FirstUserLRUPfn);
-    MmReferencePage(page);
-
-    // [guard-drop] MiReleasePfnLock(old_irql);
-
-    page
+    pfn_view::with_pages(RuntimePfns::acquire(), |pages| {
+        let first = FirstUserLRUPfn;
+        match pages.link(first) {
+            Ok(None) => 0,
+            Ok(Some(page)) => page
+                .reference_for_return()
+                .unwrap_or_else(|| invalid_user_pfn(first as usize)),
+            Err(()) => invalid_user_pfn(first as usize),
+        }
+    })
 }
 
 pub(crate) unsafe fn MmInsertLRULastUserPage(page: PFN_NUMBER) {
@@ -100,29 +153,28 @@ pub unsafe extern "system" fn MmGetLRUNextUserPage(
     previous_page: PFN_NUMBER,
     move_to_last: BOOLEAN,
 ) -> PFN_NUMBER {
-    let mut page: PFN_NUMBER = 0;
-
-    // [guard] let old_irql = MiAcquirePfnLock();
-    let pfn_guard = unsafe { crate::ARM3::helpers::PfnLockGuard::acquire() };
-
-    let previous_pfn = MiGetPfnEntry(previous_page);
-    let next_pfn = (*previous_pfn).next_lru();
-
-    if (move_to_last != 0) && (MmGetReferenceCountPage(previous_page) > 1) {
-        MmRemoveLRUUserPage(previous_page);
-        MmInsertLRULastUserPage(previous_page);
-    }
-
-    if !next_pfn.is_null() {
-        page = MiGetPfnEntryIndex(next_pfn);
-        MmReferencePage(page);
-    }
-
-    MmDereferencePage(previous_page);
-
-    drop(pfn_guard);
-
-    page
+    pfn_view::with_pages(RuntimePfns::acquire(), |pages| {
+        let Some(previous) = pages.frame(previous_page) else {
+            invalid_user_pfn(previous_page)
+        };
+        // Capture the successor before moving the current page. As in
+        // the native walk, take its reference before dropping the old one.
+        let Ok(next) = previous.next_user() else {
+            invalid_user_pfn(previous_page)
+        };
+        if move_to_last != 0 && previous.references() > 1 {
+            MmRemoveLRUUserPage(previous_page);
+            MmInsertLRULastUserPage(previous_page);
+        }
+        let page = match next {
+            None => 0,
+            Some(frame) => frame
+                .reference_for_return()
+                .unwrap_or_else(|| invalid_user_pfn(previous_page)),
+        };
+        MmDereferencePage(previous_page);
+        page
+    })
 }
 
 #[no_mangle]
@@ -357,14 +409,14 @@ pub unsafe extern "system" fn MmSetSavedSwapEntryPage(pfn: PFN_NUMBER, swap_entr
 
 #[no_mangle]
 pub unsafe extern "system" fn MmGetSavedSwapEntryPage(pfn: PFN_NUMBER) -> ULONG_PTR {
-    let pfn1 = MiGetPfnEntry(pfn);
-
-    // [guard] let old_irql = MiAcquirePfnLock();
-    let pfn_guard = unsafe { crate::ARM3::helpers::PfnLockGuard::acquire() };
-    let swap_entry = (*pfn1).swap_entry();
-    drop(pfn_guard);
-
-    swap_entry
+    // The caller supplies a page in the saved-swap role. Only the
+    // copied union field survives release of the database lock.
+    pfn_view::with_pages(RuntimePfns::acquire(), |pages| {
+        let Some(frame) = pages.frame(pfn) else {
+            invalid_user_pfn(pfn)
+        };
+        frame.swap_entry()
+    })
 }
 
 #[no_mangle]

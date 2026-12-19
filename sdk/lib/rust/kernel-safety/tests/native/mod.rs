@@ -309,3 +309,17 @@ pub(crate) mod hal_interrupt;
 
 #[path = "../../../hal-rust/src/arm64/common_buffer.rs"]
 pub(crate) mod dma_common_buffer;
+
+pub(crate) mod vad;
+
+#[path = "../../../ntoskrnl-rust/src/ARM3/vad_access.rs"]
+pub(crate) mod vad_access;
+
+pub(crate) mod ws_backend;
+#[path = "../../../ntoskrnl-rust/src/mm/working_set.rs"]
+pub(crate) mod working_set;
+
+#[path = "../../../ntoskrnl-rust/src/mm/pfn_view.rs"]
+pub(crate) mod pfn_view;
+#[cfg(any(test, kani))]
+mod pfn_cases;

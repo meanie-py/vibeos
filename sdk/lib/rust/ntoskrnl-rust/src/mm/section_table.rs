@@ -49,8 +49,9 @@ const RMAP_SEGMENT_MASK: ULONG_PTR = !0xFFusize;
 // NonPagedPool — POOL_TYPE variant 0. Bindgen renders POOL_TYPE as i32.
 const NON_PAGED_POOL: ntkrnl_sys::ddk::POOL_TYPE = 0;
 
+// pub(crate): rmap.rs's MmGetSegmentRmap reads Segment->Flags through it, as the C does.
 #[repr(C)]
-struct _CACHE_SECTION_PAGE_TABLE {
+pub(crate) struct _CACHE_SECTION_PAGE_TABLE {
     pub FileOffset: ntkrnl_sys::ddk::LARGE_INTEGER,
     pub Segment: PMM_SECTION_SEGMENT,
     pub Refcount: ULONG,
