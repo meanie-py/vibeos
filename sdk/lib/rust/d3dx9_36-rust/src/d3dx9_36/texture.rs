@@ -906,6 +906,7 @@ pub unsafe extern "system" fn D3DXCreateTextureFromFileInMemoryEx(
             pool,
         );
         if hr < 0 {
+            FIXME!("Couldn't find suitable texture parameters.\n");
             break 'err;
         }
 
@@ -922,6 +923,7 @@ pub unsafe extern "system" fn D3DXCreateTextureFromFileInMemoryEx(
             && (usage & D3DUSAGE_DYNAMIC) != 0)
             as core::ffi::c_int as BOOL;
         if pool == D3DPOOL_DEFAULT && dynamic_texture == 0 {
+            TRACE!("Creating staging texture.\n");
             hr = D3DXCreateTexture(
                 device,
                 width,
@@ -947,9 +949,11 @@ pub unsafe extern "system" fn D3DXCreateTextureFromFileInMemoryEx(
         }
 
         if hr < 0 {
+            FIXME!("Texture creation failed.\n");
             break 'err;
         }
 
+        TRACE!("Texture created correctly. Now loading the texture data into it.\n");
         dst_fmt_desc = get_format_info(format);
         src_fmt_desc = get_d3dx_pixel_format_info(image.format);
         loaded_miplevels = min!(
@@ -1016,6 +1020,7 @@ pub unsafe extern "system" fn D3DXCreateTextureFromFileInMemoryEx(
         }
 
         if hr < 0 {
+            FIXME!("Texture loading failed.\n");
             break 'err;
         }
 
@@ -1026,6 +1031,7 @@ pub unsafe extern "system" fn D3DXCreateTextureFromFileInMemoryEx(
             mipfilter,
         );
         if hr < 0 {
+            FIXME!("Texture filtering failed.\n");
             break 'err;
         }
 
@@ -1772,7 +1778,7 @@ pub unsafe extern "system" fn D3DXCreateVolumeTextureFromFileInMemoryEx(
     let mut src_fmt_desc: *const pixel_format_desc = core::ptr::null();
     let mut dst_fmt_desc: *const pixel_format_desc = core::ptr::null();
 
-    if device.is_null() || data.is_null() || data_size == (D3DERR_INVALIDCALL) as u32 || volume_texture.is_null() {
+    if device.is_null() || data.is_null() || data_size == 0 || volume_texture.is_null() {
         return D3DERR_INVALIDCALL;
     }
 
@@ -1787,6 +1793,7 @@ pub unsafe extern "system" fn D3DXCreateVolumeTextureFromFileInMemoryEx(
     mip_filter = d3dx9_get_mip_filter_value(mip_filter as uint32_t, &raw mut skip_levels) as DWORD;
     hr = d3dx_image_init(data, data_size as uint32_t, &raw mut image, skip_levels, 0);
     if hr < 0 {
+        FIXME!("Unrecognized file format, returning failure.\n");
         return hr;
     }
 
@@ -1827,6 +1834,7 @@ pub unsafe extern "system" fn D3DXCreateVolumeTextureFromFileInMemoryEx(
 
         hr = D3DXCheckVolumeTextureRequirements(device, &raw mut width, &raw mut height, &raw mut depth, &raw mut mip_levels, usage, &raw mut format, pool);
         if hr < 0 {
+            FIXME!("Couldn't find suitable texture parameters.\n");
             break 'body;
         }
 
@@ -1842,6 +1850,7 @@ pub unsafe extern "system" fn D3DXCreateVolumeTextureFromFileInMemoryEx(
 
         dynamic_texture = ((caps.Caps2 & D3DCAPS2_DYNAMICTEXTURES) != 0 && (usage & D3DUSAGE_DYNAMIC) != 0) as BOOL;
         if pool == D3DPOOL_DEFAULT && dynamic_texture == 0 {
+            TRACE!("Creating staging texture.\n");
             hr = D3DXCreateVolumeTexture(device, width, height, depth, mip_levels, 0, format, D3DPOOL_SYSTEMMEM, &raw mut staging_tex);
             tex = staging_tex;
         } else {
@@ -1849,9 +1858,11 @@ pub unsafe extern "system" fn D3DXCreateVolumeTextureFromFileInMemoryEx(
         }
 
         if hr < 0 {
+            FIXME!("Texture creation failed.\n");
             break 'body;
         }
 
+        TRACE!("Texture created correctly. Now loading the texture data into it.\n");
         dst_fmt_desc = get_format_info(format);
         src_fmt_desc = get_d3dx_pixel_format_info(image.format);
         loaded_miplevels = min!(image_info.MipLevels, IDirect3DVolumeTexture9_GetLevelCount(tex)) as uint32_t;
@@ -1896,11 +1907,13 @@ pub unsafe extern "system" fn D3DXCreateVolumeTextureFromFileInMemoryEx(
         }
 
         if hr < 0 {
+            FIXME!("Texture loading failed.\n");
             break 'body;
         }
 
         hr = D3DXFilterTexture(tex as *mut IDirect3DBaseTexture9, palette, (loaded_miplevels as UINT).wrapping_sub(1), mip_filter);
         if hr < 0 {
+            FIXME!("Texture filtering failed.\n");
             break 'body;
         }
 
@@ -2134,6 +2147,7 @@ pub unsafe extern "system" fn D3DXCreateCubeTextureFromFileInMemoryEx(
 
         hr = D3DXCheckCubeTextureRequirements(device, &raw mut size, &raw mut mip_levels, usage, &raw mut format, pool);
         if hr < 0 {
+            FIXME!("Couldn't find suitable texture parameters.\n");
             break 'err;
         }
 
@@ -2149,6 +2163,7 @@ pub unsafe extern "system" fn D3DXCreateCubeTextureFromFileInMemoryEx(
 
         dynamic_texture = ((caps.Caps2 & D3DCAPS2_DYNAMICTEXTURES) != 0 && (usage & D3DUSAGE_DYNAMIC) != 0) as BOOL;
         if pool == D3DPOOL_DEFAULT && dynamic_texture == 0 {
+            TRACE!("Creating staging texture.\n");
             hr = D3DXCreateCubeTexture(
                 device,
                 size,
@@ -2164,9 +2179,11 @@ pub unsafe extern "system" fn D3DXCreateCubeTextureFromFileInMemoryEx(
         }
 
         if hr < 0 {
+            FIXME!("Texture creation failed.\n");
             break 'err;
         }
 
+        TRACE!("Texture created correctly. Now loading the texture data into it.\n");
         dst_fmt_desc = get_format_info(format);
         src_fmt_desc = get_d3dx_pixel_format_info(image.format);
         loaded_miplevels = min!(img_info.MipLevels, IDirect3DCubeTexture9_GetLevelCount(tex)) as uint32_t;
@@ -2241,6 +2258,7 @@ pub unsafe extern "system" fn D3DXCreateCubeTextureFromFileInMemoryEx(
         }
 
         if hr < 0 {
+            FIXME!("Texture loading failed.\n");
             break 'err;
         }
 
@@ -2251,6 +2269,7 @@ pub unsafe extern "system" fn D3DXCreateCubeTextureFromFileInMemoryEx(
             mip_filter,
         );
         if hr < 0 {
+            FIXME!("Texture filtering failed.\n");
             break 'err;
         }
 

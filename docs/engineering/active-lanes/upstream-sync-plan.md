@@ -281,7 +281,10 @@ is a lead.
 - **~~Owed: test race~~ DONE** (`5e76ac4bb80`): the vendor inventory no longer descends into
   `.cache`, where `test_gen_suites.py` makes and removes its scratch dir.
 - **Still owed:**
-  - 11 d3dx9 dropped-print rows: `goto` arms, count mismatches, refusals.
+  - ~~11 d3dx9 dropped-print rows~~ DONE 2026-12-19, hand-ported; no d3dx9 rows are left in the
+    baseline. Reading them turned up a bug class: a C `!x` guard translated as `x == <the error it
+    returns>`. Five fixed (d3dx9, combase, jscript, netcfgx, setupapi); the lint
+    `scan_guard_compares_own_error` now catches it.
   - ~~36 `?` drift rows~~ By 2026-12-19 these were 174 UNLOCATED rows; now 34. The drift tool reads a
     target's `BODY_CRATE`, and an unlocated file is listed only if upstream changed it since the
     first Rust landed. Owed: regenerate `flipped-drift-queue.md` on a quiet host (the scan takes
