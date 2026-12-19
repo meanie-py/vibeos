@@ -447,8 +447,9 @@ unsafe extern "system" fn d3dx9_keyframed_animation_GetPeriodicPosition(iface: *
 }
 
 unsafe extern "system" fn d3dx9_keyframed_animation_GetNumAnimations(iface: *mut ID3DXKeyframedAnimationSet) -> UINT {
-    let _set: *mut d3dx9_keyframed_animation_set = impl_from_ID3DXKeyframedAnimationSet(iface);
+    let set: *mut d3dx9_keyframed_animation_set = impl_from_ID3DXKeyframedAnimationSet(iface);
 
+    FIXME!("set %p stub.\n", set);
     return 0;
 }
 unsafe extern "system" fn d3dx9_keyframed_animation_GetAnimationNameByIndex(iface: *mut ID3DXKeyframedAnimationSet, index: UINT, name: *mut *const core::ffi::c_char) -> HRESULT {
@@ -531,8 +532,9 @@ unsafe extern "system" fn d3dx9_keyframed_animation_GetRotationKeys(
     animation: UINT,
     rotation_keys: *mut D3DXKEY_QUATERNION,
 ) -> HRESULT {
-    let _set: *mut d3dx9_keyframed_animation_set = impl_from_ID3DXKeyframedAnimationSet(iface);
-    let _ = (animation, rotation_keys);
+    let set: *mut d3dx9_keyframed_animation_set = impl_from_ID3DXKeyframedAnimationSet(iface);
+
+    FIXME!("set %p, animation %u, rotation_keys %p stub.\n", set, animation, rotation_keys);
     return E_NOTIMPL;
 }
 

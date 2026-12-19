@@ -236,10 +236,11 @@ is a lead.
 - **msi DONE**: custom.c (`cd281156aac`) and dialog.c (`2c7938807d3`) followed; see the Tier-5 entry.
 - **sxs DONE** at wine-11.23 (Rust + oracle C); ddraw confirmed current. See the Tier-5 entries. Next: wmic, shlwapi, pdh, xcopy, ntdsapi, riched20.
 - **Tooling:** `vibeos-cli land` lists added lint-baseline rows (`9d700f1394f`), the integrator's ask from batch 433.
-- **Owed, port resolve:**
-  - The assert! forwarder breaks `const` asserts in suminfo.rs (E0015).
-  - The consensus copy of RegisterTypeLib names `com_sys::ITypeLib` (E0433).
-  - Until these are fixed, hand-add prelude constants (`// hand:` lines).
+- **DONE, port resolve (2026-12-19):**
+  - A bare `assert!` in a const context is spelled `core::assert!` wherever the prelude forwards
+    `assert!` to the CRT's (was E0015 in msi's suminfo.rs).
+  - A copied extern may not name a crate the target does not depend on (was E0433: shell32's
+    `RegisterTypeLib` over `com_sys::ITypeLib`, copied into msi).
 - **Still owed** (unchanged): see the list below.
 
 ## RESUME HERE (2026-12-14, PARKED until Fri 12-19 evening; branch `upstream-sync-msxml3`, worktree `vibeos-d3dx9`)
@@ -277,16 +278,72 @@ is a lead.
 - **~~Owed, FIRST on Friday~~ DONE (2026-12-17):** the bank dir is resolved PER CALL (`config.responses_dir()`, `response_cache.responses_dir()`, `outcome_ledger.ledger_path()`); there is no importable constant left to go stale, so an import of the old name fails loudly. `tools/rustconv/tests/conftest.py` gives EVERY rustconv test a private tmp bank (autouse). The rest of this bullet was the original ask: The fake backend
   stamps its runs (model "fake"); the response cache refuses to serve or store a stamped body;
   bank-audit flags one. A future leak then cannot be served as bought.
-- **Owed: test race.** `tools/test_gen_suites.py:377` makes a TemporaryDirectory under
-  `REPO/.cache`. A concurrent `tools/codegen vendored` inventory walk then fails on the vanished
-  dir (`test_vendored`, flaked once at b045b0d9ade, passes 61/61 alone). Fix: the inventory
-  skips or tolerates vanished `.cache` entries, or the test uses tmp_path.
+- **~~Owed: test race~~ DONE** (`5e76ac4bb80`): the vendor inventory no longer descends into
+  `.cache`, where `test_gen_suites.py` makes and removes its scratch dir.
 - **Still owed:**
-  - 11 d3dx9 dropped-print rows: `goto` arms, count mismatches, refusals.
-  - 36 `?` drift rows.
-  - crate-repair glob-mask guard.
-  - `port resolve` slowness.
+  - ~~11 d3dx9 dropped-print rows~~ DONE 2026-12-19, hand-ported; no d3dx9 rows are left in the
+    baseline. Reading them turned up a bug class: a C `!x` guard translated as `x == <the error it
+    returns>`. Five fixed (d3dx9, combase, jscript, netcfgx, setupapi); the lint
+    `scan_guard_compares_own_error` now catches it.
+  - ~~36 `?` drift rows~~ By 2026-12-19 these were 174 UNLOCATED rows; now 34. The drift tool reads a
+    target's `BODY_CRATE`, and an unlocated file is listed only if upstream changed it since the
+    first Rust landed. Owed: regenerate `flipped-drift-queue.md` on a quiet host (the scan takes
+    over 100 CPU-minutes) and read the rest of the 34.
+  - ~~crate-repair glob-mask guard~~ DONE 2026-12-19: a failed glob import stops the run as
+    `masked`, and `port check` now sees grouped and E0433 globs too.
+  - `port resolve` slowness: PARTLY DONE 2026-12-19. The tree harvest (`workspace_items`) now
+    answers each name once per process: at mshtml's 1967 names a repeat went from 72 s to 0 s and
+    a first ask from 72 s to 56 s, with identical output. Owed: re-time a whole resolve (4441
+    recorded runs took 235 h; mshtml's worst was 3.6 h) and profile what is left of it.
   - difftest/modrun suites for the five DX modules.
+  - ReactOS commits past the cursor (539b424a612..d352c31cca0, 49 commits): STARTED 2026-12-19.
+    - Ported: b68e5b81b6 (handle free list; ours leaked the losing list), d352c31cca0
+      (TIF_SYSTEMTHREAD on all system threads), 50901ab3ff5 (`file.txt:stream` titles),
+      d1a2948f95 (netstack-rust answers STATUS_ADDRESS_NOT_ASSOCIATED for a connection with no
+      address; it used to report success with port 0).
+    - Ported: 68f7531d27 (ATAPI/PCIIDEX): name buffers, PIO flag, 64-bit DMA flag, early exit on an
+      empty AHCI port, device removal by identity. Also fixed here, still wrong upstream: removing
+      the first device popped its own link, leaving the channel's list pointing at it.
+    - Nothing to port: a9f9b6b356 (our pool has no second check), c3f1155194 (NT6 export level
+      only), e5473c12b9 (our KiIpiHandlerAmd64 already lowers the IRQL before it returns).
+    - Ported: d23b007a88 (acledit BOOLEAN layout), 710bdd139a and ffc14c5149 (netsh).
+    - Ported: 0336b34609 (SetupQueryInfVersionInformationA/W), 30b22592d2 (bn-BD keyboard layout).
+    - Ported: 538afdde7f and 10f851ef8e (HAL APIC line vectors, self interrupts).
+    - Nothing to port: 8e11bc8c3f (VGA bootvid comments and a local; our bootvid is the
+      framebuffer driver), e968f78df8 (a bootvid helper split, same output).
+    - Ported: 28ba7f12fd (Sami Extended keyboard layout names).
+    - Ported, and more than upstream: 7d2e566488 (RegLoadMUIStringW takes a directory; upstream
+      only silences the warning, ours resolves the DLL path against it).
+    - Ported, the dynamic time zone part of 3765bf7b6f, 37986cf6e6 and 4854504c03:
+      RtlQuery/RtlSetDynamicTimeZoneInformation, SetDynamicTimeZoneInformation, the zone key
+      name and daylight switch in GetDynamicTimeZoneInformation, and both callers (timedate,
+      syssetup). GetTimeZoneInformationForYear reads the
+      zone's own rule for that year; EnumDynamicTimeZoneInformation and
+      GetDynamicTimeZoneInformationEffectiveYears are in advapi32. Owed from it: system
+      information class 102 (our table stops at 90; kernel32 sets the zone through class 44),
+      and zone data: our media has no `Dynamic DST` keys, so every year gets the current rule.
+    - Owed as one block, the NLS feature: 7643c12fd8, 71b2fa00c8, 62674d3dca, 324297e43f, the
+      rest of 37986cf6e6, 2324a9e888, with the cleanups that depend on it (ef45d475c5,
+      2136695aef, dd5470a366, e9abfe53ef). The NLS system calls are stubs in ntdll here, and
+      the kernel does not have them.
+    - For the user to decide: 2ef7a87bd2 makes Pacific time the default zone; ours is Greenwich.
+    - Nothing to port: 995c7663fb and b300d75d2b (MSVC-only ARM64 msvcrt assembly).
+    - Not built here, so not synced: ed501b191a, b77e6ea766 and ec1f4c06a9 (acpi_new, the uACPI
+      driver; ours is older than all three). f963749e5e (VGA text-mode bootvid) is a new driver
+      we do not have: take it only if someone wants it.
+    - No OS code to port: 3d4bf4c910 (whitespace), f931465ce5 (winesync), 631dfe4358 (MSVC
+      prefetch declarations), 57f246028d (spec2def paths). Test-only, owed with the rostests
+      sync: 96ee7797ab, b35e84f17f, 26619c9ac8.
+    - Waits for the pcix flip: 6d8c8fff62 (the HAL publishes the PCIe MMCONFIG windows). Only
+      pcix.sys reads `MmConfigRange`, and pci.sys is the driver we boot. Nothing writes the
+      value on x86 today, so pcix would run without ECAM: port this with the flip.
+    - 8307f1ef7c (ISA interrupt translator): ported only the swapped Size/Version arguments of
+      HalpQueryInterface. The rest waits for the pcix and acpi_new flips: no driver we load
+      asks the HAL for a translator (only pcix does), and the block of IDT vectors it hands
+      the ACPI driver is meant for acpi_new. With it: HalConvertDeviceIdtToIrql and reporting
+      every interrupt in HalpQueryResources. Read in outline only: e1774fe3d5 (legacy
+      translators), which has the same consumer.
+    - Owed: the rest of the range.
 - **Worktree `vibeos-upstream-sync`** (branch `upstream-sync-2`, fully merged): removed at park.
 
 ## RESUME HERE (2026-12-13; branch `upstream-sync-msxml3`, worktree `vibeos-d3dx9`)

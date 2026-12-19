@@ -1113,21 +1113,151 @@ pub unsafe extern "system" fn SetupQueryInfOriginalFileInformationW(
     return (TRUE) as BOOL;
 }
 
+// Upstream 0336b34609. With no key, the answer is a multi-sz of every Version name and value;
+// with one, the first value of that key. Sizes are in characters and count the terminators.
 #[no_mangle]
-pub unsafe extern "system" fn SetupQueryInfVersionInformationA(info: *mut SP_INF_INFORMATION, index: UINT, key: *const core::ffi::c_char, buff: *mut core::ffi::c_char, size: DWORD, req_size: *mut DWORD) -> BOOL {
-    SetLastError(ERROR_CALL_NOT_IMPLEMENTED);
-    return (FALSE) as BOOL;
+pub unsafe extern "system" fn SetupQueryInfVersionInformationA(
+    InfInformation: *mut SP_INF_INFORMATION,
+    InfIndex: UINT,
+    Key: *const core::ffi::c_char,
+    ReturnBuffer: *mut core::ffi::c_char,
+    ReturnBufferSize: DWORD,
+    RequiredSize: *mut DWORD,
+) -> BOOL {
+    TRACE!("(%p, %u, %s, %p, %lu, %p)\n", InfInformation, InfIndex, debugstr_a(Key as _), ReturnBuffer, ReturnBufferSize, RequiredSize);
+
+    let mut keyW: *mut WCHAR = core::ptr::null_mut();
+    let mut bufW: *mut WCHAR = core::ptr::null_mut();
+    let mut sizeW: DWORD = 0;
+    let mut ret: BOOL = FALSE as BOOL;
+
+    'done: {
+        if !Key.is_null() {
+            keyW = strdupAtoW(Key);
+            if keyW.is_null() {
+                SetLastError(ERROR_NOT_ENOUGH_MEMORY);
+                break 'done;
+            }
+        }
+
+        if SetupQueryInfVersionInformationW(InfInformation, InfIndex, keyW, core::ptr::null_mut(), 0, &mut sizeW) == 0 {
+            break 'done;
+        }
+
+        bufW = HeapAlloc(GetProcessHeap(), 0, sizeW as SIZE_T * core::mem::size_of::<WCHAR>() as SIZE_T) as *mut WCHAR;
+        if bufW.is_null() {
+            SetLastError(ERROR_NOT_ENOUGH_MEMORY);
+            break 'done;
+        }
+
+        if SetupQueryInfVersionInformationW(InfInformation, InfIndex, keyW, bufW, sizeW, core::ptr::null_mut()) == 0 {
+            break 'done;
+        }
+
+        let bytes = WideCharToMultiByte(CP_ACP as UINT, 0, bufW as LPCWSTR, sizeW as _, core::ptr::null_mut(), 0, core::ptr::null(), core::ptr::null_mut());
+        if !RequiredSize.is_null() {
+            *RequiredSize = bytes as DWORD;
+        }
+        if !ReturnBuffer.is_null() {
+            if bytes as DWORD > ReturnBufferSize {
+                SetLastError(ERROR_INSUFFICIENT_BUFFER);
+                break 'done;
+            }
+            WideCharToMultiByte(CP_ACP as UINT, 0, bufW as LPCWSTR, sizeW as _, ReturnBuffer as LPSTR, ReturnBufferSize as _, core::ptr::null(), core::ptr::null_mut());
+        }
+        ret = TRUE as BOOL;
+    }
+
+    HeapFree(GetProcessHeap(), 0, bufW as PVOID);
+    HeapFree(GetProcessHeap(), 0, keyW as PVOID);
+    ret
 }
 
 #[no_mangle]
 pub unsafe extern "system" fn SetupQueryInfVersionInformationW(
-    info: *mut SP_INF_INFORMATION,
-    index: UINT,
-    key: *const WCHAR,
-    buff: *mut WCHAR,
-    size: DWORD,
-    req_size: *mut DWORD,
+    InfInformation: *mut SP_INF_INFORMATION,
+    InfIndex: UINT,
+    Key: *const WCHAR,
+    ReturnBuffer: *mut WCHAR,
+    ReturnBufferSize: DWORD,
+    RequiredSize: *mut DWORD,
 ) -> BOOL {
-    SetLastError(ERROR_CALL_NOT_IMPLEMENTED);
-    return (FALSE) as BOOL;
+    const VERSION: [WCHAR; 8] = [b'V' as _, b'e' as _, b'r' as _, b's' as _, b'i' as _, b'o' as _, b'n' as _, 0];
+
+    TRACE!("(%p, %u, %s, %p, %lu, %p)\n", InfInformation, InfIndex, debugstr_w(Key as _), ReturnBuffer, ReturnBufferSize, RequiredSize);
+
+    if InfInformation.is_null() {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE as BOOL;
+    }
+    if InfIndex >= (*InfInformation).InfCount {
+        SetLastError(ERROR_NO_MORE_ITEMS);
+        return FALSE as BOOL;
+    }
+
+    /* We currently only store the filename in VersionData */
+    let hInf = SetupOpenInfFileW(
+        core::ptr::addr_of!((*InfInformation).VersionData) as _,
+        core::ptr::null(),
+        INF_STYLE_WIN4 as _,
+        core::ptr::null_mut(),
+    );
+    if hInf as isize == -1 {
+        return FALSE as BOOL;
+    }
+
+    let mut needed: DWORD = 0;
+    let mut written: DWORD = 0;
+    let mut fits = true;
+    let mut found = false;
+    // Append `len` characters, or remember that the buffer is too small.
+    let mut append = |text: *const WCHAR, len: DWORD| {
+        needed += len;
+        fits = fits && len <= ReturnBufferSize - written;
+        if fits && !ReturnBuffer.is_null() {
+            core::ptr::copy_nonoverlapping(text, ReturnBuffer.add(written as usize), len as usize);
+            written += len;
+        }
+    };
+
+    let mut ctx: INFCONTEXT = core::mem::zeroed();
+    let mut more = SetupFindFirstLineW(hInf, VERSION.as_ptr(), Key, &mut ctx) != 0;
+    while more {
+        let mut name = [0 as WCHAR; MAX_PATH as usize];
+        let mut value = [0 as WCHAR; MAX_PATH as usize];
+        let (mut namelen, mut valuelen): (DWORD, DWORD) = (0, 0);
+        if SetupGetStringFieldW(&mut ctx, 0, name.as_mut_ptr(), name.len() as DWORD, &mut namelen) != 0
+            && SetupGetStringFieldW(&mut ctx, 1, value.as_mut_ptr(), value.len() as DWORD, &mut valuelen) != 0
+        {
+            found = true;
+            if Key.is_null() {
+                append(name.as_ptr(), namelen);
+            }
+            append(value.as_ptr(), valuelen);
+            if !Key.is_null() {
+                break; /* First match is enough */
+            }
+        }
+        let current: *mut INFCONTEXT = &mut ctx;
+        more = SetupFindNextMatchLineW(current, Key, current) != 0;
+    }
+    SetupCloseInfFile(hInf);
+
+    /* Key not found fails even for a size query */
+    if !Key.is_null() && !found {
+        SetLastError(ERROR_INVALID_DATA);
+        return FALSE as BOOL;
+    }
+    if Key.is_null() {
+        append(&0, 1); /* Final extra null of the multi-sz */
+    }
+
+    if !RequiredSize.is_null() {
+        *RequiredSize = needed;
+    }
+    if !ReturnBuffer.is_null() && !fits {
+        SetLastError(ERROR_INSUFFICIENT_BUFFER);
+        return FALSE as BOOL;
+    }
+    TRUE as BOOL
 }
