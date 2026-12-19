@@ -74,3 +74,18 @@ def test_a_com_vtable_table_is_vacuous():
     # an exported (non-static) table, or one that is not a vtable, still goes to the model
     assert real("const struct IFooVtbl foo_vtbl = { a, b };\n")
     assert real("static const struct foo_ops ops = { a, b };\n")
+
+
+def test_a_specifier_macro_that_only_heads_function_definitions_is_vacuous():
+    # loadperf stubs.c: `#define LOADPERF_FUNCTION DWORD WINAPI`, used only as the head of
+    # each stub's definition; the model said "no declarations to emit" in prose, twice
+    tu = (
+        "#define LOADPERF_FUNCTION DWORD WINAPI\n"
+        "LOADPERF_FUNCTION\nBackupPerfRegistryToFileW(IN LPCWSTR a)\n{\n}\n"
+        "LOADPERF_FUNCTION\nLoadMofFromInstalledServiceA(IN LPCSTR a)\n{\n}\n"
+    )
+    assert not real("#define LOADPERF_FUNCTION DWORD WINAPI\n", tu)
+    # used anywhere else (a value, a cast), the macro is content
+    assert real("#define X DWORD WINAPI\n", "X Foo(void);\nint y = X;\n")
+    assert real("#define BUFSZ 256\n", "char b[BUFSZ];\n")
+    assert real("#define LOADPERF_FUNCTION DWORD WINAPI\n"), "without the TU text it is content"

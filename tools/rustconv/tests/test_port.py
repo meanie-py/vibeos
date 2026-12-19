@@ -3832,6 +3832,20 @@ def test_replay_never_names_a_model_its_caller_did_not(monkeypatch):
     assert seen and set(seen) == {"haiku"}, seen
 
 
+def test_live_shim_sources_keeps_assembly():
+    """wow64cpu's flipped shims keep wow64cpu.S; the flipped build.rs must compile it too."""
+    cml = (
+        'if(ARCH STREQUAL "amd64")\n'
+        "    add_library(wow64cpu_shims OBJECT\n"
+        "        # wow64cpu.c  # replaced by Rust (sdk/lib/rust/wow64cpu-rust/src/wow64cpu/"
+        "wow64cpu.rs)\n"
+        "        rust_cohab_stub.c\n"
+        "        wow64cpu.S)\n"
+        "endif()\n"
+    )
+    assert port._live_shim_sources(cml, "wow64cpu") == ["rust_cohab_stub.c", "wow64cpu.S"]
+
+
 def test_island_struct_over_a_non_copy_template_loses_its_copy_derive():
     island = (
         "#[repr(C)]\n#[derive(Debug)]\npub struct ATL_CComHeapPtr<T> {\n"

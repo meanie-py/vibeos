@@ -11,10 +11,7 @@ use std::{
     env,
     fs::{self, File, OpenOptions},
     io::{self, Write},
-    os::{
-        fd::{AsRawFd, RawFd},
-        unix::process::ExitStatusExt,
-    },
+    os::{fd::AsRawFd, unix::process::ExitStatusExt},
     path::{Path, PathBuf},
     process::{Command, ExitCode},
     rc::Rc,
@@ -24,7 +21,6 @@ use std::{
 };
 unsafe extern "C" {
     fn flock(fd: i32, op: i32) -> i32;
-    fn fcntl(fd: i32, cmd: i32, ...) -> i32;
     fn fork() -> i32;
     fn waitpid(pid: i32, status: *mut i32, options: i32) -> i32;
     fn _exit(code: i32) -> !;
@@ -167,13 +163,6 @@ fn lock(f: &File, nonblock: bool) -> io::Result<bool> {
         Ok(false)
     } else {
         Err(e)
-    }
-}
-fn inherit(fd: RawFd) -> io::Result<()> {
-    if unsafe { fcntl(fd, 2, 0) } < 0 {
-        Err(io::Error::last_os_error())
-    } else {
-        Ok(())
     }
 }
 fn positive(key: &str, default: usize) -> io::Result<usize> {
@@ -1000,9 +989,83 @@ impl Broker {
             self.wakeup.wait(observed)?;
         }
     }
+    /// CPU slots locked with no ticket behind them, and who has the lock file open:
+    /// `[{"slot":N,"holders":[{"pid":P,"comm":"sccache"}]}]`. Call under the queue mutex: the
+    /// dispatcher probes slot locks while it holds it. An empty `holders` means the process
+    /// could not be read. /proc/locks is no use here: it omits a lock whose taker has exited,
+    /// which is exactly the leaked kind.
+    fn foreign_slots(&self, rows: &[(PathBuf, u64, u8, String, String)]) -> io::Result<String> {
+        let ticketed: Vec<usize> = rows.iter().flat_map(|r| held_slots(&r.4)).collect();
+        let locked = |index: &usize| -> io::Result<bool> {
+            Ok(!ticketed.contains(index) && self.slot_at("cpu", *index)?.is_none())
+        };
+        let mut slots = Vec::new();
+        for index in 0..self.slots {
+            if locked(&index)? {
+                slots.push(index);
+            }
+        }
+        if !slots.is_empty() {
+            // A job that is just exiting drops its ticket and its locks a moment apart.
+            std::thread::sleep(std::time::Duration::from_millis(50));
+            let mut still = Vec::new();
+            for index in slots {
+                if locked(&index)? {
+                    still.push(index);
+                }
+            }
+            slots = still;
+        }
+        if slots.is_empty() {
+            return Ok("[]".into());
+        }
+        use std::os::unix::fs::MetadataExt;
+        let mut files = HashMap::new();
+        for &index in &slots {
+            let m = fs::metadata(self.root.join(format!("job-cpu-{index:03}")))?;
+            files.insert((m.dev(), m.ino()), index);
+        }
+        let mut holders: HashMap<usize, Vec<String>> = HashMap::new();
+        for process in fs::read_dir("/proc")?.flatten() {
+            let Some(pid) = process
+                .file_name()
+                .to_str()
+                .and_then(|s| s.parse::<u32>().ok())
+                .filter(|pid| *pid != std::process::id())
+            else {
+                continue;
+            };
+            let Ok(fds) = fs::read_dir(process.path().join("fd")) else {
+                continue;
+            };
+            let mut open: Vec<usize> = fds
+                .flatten()
+                .filter_map(|fd| fs::metadata(fd.path()).ok())
+                .filter_map(|m| files.get(&(m.dev(), m.ino())).copied())
+                .collect();
+            open.sort_unstable();
+            open.dedup();
+            let comm = fs::read_to_string(process.path().join("comm")).unwrap_or_default();
+            for index in open {
+                holders.entry(index).or_default().push(format!(
+                    "{{\"pid\":{pid},\"comm\":{}}}",
+                    quote(comm.trim_end())
+                ));
+            }
+        }
+        let list: Vec<String> = slots
+            .iter()
+            .map(|i| {
+                let who = holders.get(i).map(|h| h.join(",")).unwrap_or_default();
+                format!("{{\"slot\":{i},\"holders\":[{who}]}}")
+            })
+            .collect();
+        Ok(format!("[{}]", list.join(",")))
+    }
     fn status(&self) -> io::Result<()> {
         let _guard = self.mutex()?;
         let rows = self.rows()?;
+        let foreign = self.foreign_slots(&rows)?;
         let (policy, reserved, unconsumed) = self.memory_usage(&rows, None);
         let available = memory::snapshot()?.available_kib;
         // Written by the last dispatch pass of a broker that has it (older ones do not).
@@ -1011,7 +1074,7 @@ impl Broker {
             .filter(|t| t.starts_with('{') && t.ends_with('}'))
             .unwrap_or_else(|| "null".into());
         println!(
-            "{{\"cpu_slots\":{},\"link_slots\":{},\"legacy_adjusted_cpu_slots\":{},\"memory_budget_kib\":{},\"memory_reserved_kib\":{},\"memory_unconsumed_kib\":{},\"memory_available_kib\":{},\"memory_headroom_kib\":{},\"metrics_path\":{},\"last_dispatch\":{last_dispatch},\"jobs\":[{}]}}",
+            "{{\"cpu_slots\":{},\"link_slots\":{},\"legacy_adjusted_cpu_slots\":{},\"memory_budget_kib\":{},\"memory_reserved_kib\":{},\"memory_unconsumed_kib\":{},\"memory_available_kib\":{},\"memory_headroom_kib\":{},\"metrics_path\":{},\"last_dispatch\":{last_dispatch},\"foreign_slots\":{foreign},\"jobs\":[{}]}}",
             self.slots,
             self.links,
             self.legacy_budget()?,
@@ -1376,65 +1439,63 @@ fn run() -> io::Result<i32> {
         // (tools/pytest_plugins/host_budget.py), and nested jobs inherit both.
         .env("VIBEOS_HOST_JOB_CPUS_REQUESTED", cpus.to_string());
     cmd.env("VIBEOS_HOST_JOB_HELD", "1");
-    if cached {
-        // Cache daemons retain inherited descriptors. A separate guardian keeps
-        // CLOEXEC leases alive while the cache client runs, even if our parent
-        // is killed. No lease descriptor reaches the persistent cache server.
-        let guardian = unsafe { fork() };
-        if guardian < 0 {
-            return Err(io::Error::last_os_error());
-        }
-        if guardian == 0 {
-            let result = (|| -> io::Result<i32> {
-                let _guard = b.mutex()?;
-                use std::io::Seek;
-                ticket.file.set_len(0)?;
-                ticket.file.rewind()?;
-                write!(
-                    ticket.file,
-                    "{{{},\"state\":\"active\",\"guardian_pid\":{}}}",
-                    ticket.meta,
-                    std::process::id()
-                )?;
-                drop(_guard);
-                telemetry::execute(&mut cmd, &b.root, &ticket, &key, cached)
-            })();
-            let exit = match result {
-                Ok(c) => c,
-                Err(e) => {
-                    eprintln!("host-jobs guardian: {e}");
-                    125
-                }
-            };
-            // _exit bypasses destructors: release leases before notifying
-            // waiters, including when the original supervisor was killed.
-            drop(locks);
-            drop(ticket);
-            unsafe { _exit(exit) }
-        }
-        let mut status = 0;
-        loop {
-            if unsafe { waitpid(guardian, &mut status, 0) } >= 0 {
-                break;
-            }
-            let e = io::Error::last_os_error();
-            if e.kind() != io::ErrorKind::Interrupted {
-                return Err(e);
-            }
-        }
-        Ok(code(std::process::ExitStatus::from_raw(status)))
-    } else {
-        for f in locks.iter().chain(std::iter::once(&ticket.file)) {
-            inherit(f.as_raw_fd())?;
-        }
-        // A cargo cell edge compiles through RUSTC_WRAPPER=sccache, so its rustc runs in the
-        // cache server, outside the edge's process tree: a tree-only peak measures cargo and
-        // the sccache client (p50 0.26 GiB over 45,350 edges on 2026-12-17, none of them
-        // worker-attributed). Tag and sample its workers the way a cached compile's are, so
-        // the edge's learned peak is real and its 2 GiB floor can be lowered from it.
-        // Measurement only: no guardian fork, the edge supervises its own children.
-        telemetry::execute(&mut cmd, &b.root, &ticket, &key, cached || kind == "edge")
+    // Daemons retain inherited descriptors, and any command may start one: a cargo cell edge
+    // or a `cargo build` reaches sccache through RUSTC_WRAPPER, and the server it spawns
+    // outlives it (2026-12-18: nine of 18 slots locked by idle sccache servers, with 115
+    // tickets waiting). So no lease descriptor reaches any command. A separate guardian keeps
+    // the CLOEXEC leases while the command runs, even if our parent is killed.
+    let guardian = unsafe { fork() };
+    if guardian < 0 {
+        return Err(io::Error::last_os_error());
     }
+    if guardian == 0 {
+        let result = (|| -> io::Result<i32> {
+            let _guard = b.mutex()?;
+            use std::io::Seek;
+            ticket.file.set_len(0)?;
+            ticket.file.rewind()?;
+            write!(
+                ticket.file,
+                "{{{},\"state\":\"active\",\"guardian_pid\":{}}}",
+                ticket.meta,
+                std::process::id()
+            )?;
+            drop(_guard);
+            // A cargo cell edge compiles through RUSTC_WRAPPER=sccache, so its rustc runs in
+            // the cache server, outside the edge's process tree: a tree-only peak measures
+            // cargo and the sccache client (p50 0.26 GiB over 45,350 edges on 2026-12-17, none
+            // of them worker-attributed). Tag and sample its workers the way a cached
+            // compile's are, so the edge's learned peak is real and its 2 GiB floor can be
+            // lowered from it.
+            telemetry::execute(&mut cmd, &b.root, &ticket, &key, cached || kind == "edge")
+        })();
+        let exit = match result {
+            Ok(c) => c,
+            Err(e) => {
+                eprintln!("host-jobs guardian: {e}");
+                125
+            }
+        };
+        // _exit bypasses destructors: release leases before notifying
+        // waiters, including when the original supervisor was killed.
+        drop(locks);
+        drop(ticket);
+        unsafe { _exit(exit) }
+    }
+    // The guardian alone owns the leases: our copies would keep a slot locked after it has
+    // released it and woken the next waiter.
+    drop(locks);
+    let mut status = 0;
+    loop {
+        if unsafe { waitpid(guardian, &mut status, 0) } >= 0 {
+            break;
+        }
+        let e = io::Error::last_os_error();
+        if e.kind() != io::ErrorKind::Interrupted {
+            return Err(e);
+        }
+    }
+    Ok(code(std::process::ExitStatus::from_raw(status)))
 }
 /// A `link` ticket whose program is an ARCHIVER runs as `compile`. Callers file by tool
 /// family (reactos-link's cell builds send `*-ar rcs`, cmake's launcher sends every static

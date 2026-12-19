@@ -2809,7 +2809,11 @@ def split_block(body: str) -> dict[str, str]:
     lines above it (`#[link_name]`), never the `extern "ABI" {` / `}` that wrap them."""
     out: dict[str, str] = {}
     pending: list[str] = []
-    for line in body.splitlines():
+    lines = body.splitlines()
+    i = 0
+    while i < len(lines):
+        line = lines[i]
+        i += 1
         s = line.strip()
         if s.startswith("#["):
             pending.append(line)
@@ -2817,9 +2821,22 @@ def split_block(body: str) -> dict[str, str]:
         if re.match(r'^extern "[^"]+" \{$', s) or s == "}":
             pending = []
             continue
-        m = _ITEM_NAME.search(generated_items.unstamp(s).partition(" // ")[0])
+        code = generated_items.unstamp(s).partition(" // ")[0]
+        m = _ITEM_NAME.search(code)
         if m:
-            out[m.group(1)] = "\n".join([*pending, line])
+            item = [*pending, line]
+            # A multi-line item (a consensus-copied `pub fn RtlUlongByteSwap(..) -> u32 {`
+            # whose body follows) is ONE item through its closing brace. Split per line,
+            # its header alone missed the whole-item stamp, was "hand-edited", and was moved
+            # out of the block without its body (bluetoothapis: an unclosed delimiter).
+            depth = code.count("{") - code.count("}")
+            while depth > 0 and i < len(lines):
+                nxt = lines[i]
+                i += 1
+                item.append(nxt)
+                c = generated_items.unstamp(nxt.strip()).partition(" // ")[0]
+                depth += c.count("{") - c.count("}")
+            out[m.group(1)] = "\n".join(item)
         pending = []
     return out
 
