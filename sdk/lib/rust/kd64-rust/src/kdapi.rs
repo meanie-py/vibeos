@@ -561,7 +561,7 @@ unsafe fn KdpSetCommonState(
 
     (*wait_state_change).NewState = new_state;
     (*wait_state_change).ProcessorLevel = KeProcessorLevel;
-    (*wait_state_change).Processor = (*(ntkrnl_sys::cpu::pinned_prcb() as *mut _KPRCB)).Number as u16;
+    (*wait_state_change).Processor = ntkrnl_sys::cpu::current_number() as u16;
     (*wait_state_change).NumberProcessors = KeNumberProcessors as ULONG;
     (*wait_state_change).Thread = KeGetCurrentThread() as u64;
     (*wait_state_change).ProgramCounter = KeGetContextPc(context) as u64;
@@ -819,7 +819,7 @@ unsafe fn KdpGetContext(state: PDBGKD_MANIPULATE_STATE64, data: PSTRING, context
     header.Buffer = state as PCHAR;
 
     if ((*state).Processor as ULONG) < KeNumberProcessors as ULONG {
-        let target_context = if (*state).Processor == (*(ntkrnl_sys::cpu::pinned_prcb() as *mut _KPRCB)).Number as u16 {
+        let target_context = if (*state).Processor == ntkrnl_sys::cpu::current_number() as u16 {
             context
         } else {
             let prcb_ptr = (core::ptr::addr_of!(KiProcessorBlock) as *const *mut KPRCB).add((*state).Processor as usize);
@@ -850,7 +850,7 @@ unsafe fn KdpSetContext(state: PDBGKD_MANIPULATE_STATE64, data: PSTRING, context
     header.Buffer = state as PCHAR;
 
     if ((*state).Processor as ULONG) < KeNumberProcessors as ULONG && KdpContextSent != 0 {
-        let target_context = if (*state).Processor == (*(ntkrnl_sys::cpu::pinned_prcb() as *mut _KPRCB)).Number as u16 {
+        let target_context = if (*state).Processor == ntkrnl_sys::cpu::current_number() as u16 {
             context
         } else {
             let prcb_ptr = (core::ptr::addr_of!(KiProcessorBlock) as *const *mut KPRCB).add((*state).Processor as usize);
@@ -881,7 +881,7 @@ unsafe fn KdpGetContextEx(state: PDBGKD_MANIPULATE_STATE64, data: PSTRING, conte
     if ((*state).Processor as ULONG) < KeNumberProcessors as ULONG
         && ((*context_ex).Offset + (*context_ex).ByteCount) <= core::mem::size_of::<CONTEXT>() as u32
     {
-        let target_context = if (*state).Processor == (*(ntkrnl_sys::cpu::pinned_prcb() as *mut _KPRCB)).Number as u16 {
+        let target_context = if (*state).Processor == ntkrnl_sys::cpu::current_number() as u16 {
             context
         } else {
             let prcb_ptr = (core::ptr::addr_of!(KiProcessorBlock) as *const *mut KPRCB).add((*state).Processor as usize);
@@ -923,7 +923,7 @@ unsafe fn KdpSetContextEx(state: PDBGKD_MANIPULATE_STATE64, data: PSTRING, conte
         && (((*context_ex).Offset + (*context_ex).ByteCount) <= core::mem::size_of::<CONTEXT>() as u32)
         && (KdpContextSent != 0)
     {
-        let target_context = if (*state).Processor == (*(ntkrnl_sys::cpu::pinned_prcb() as *mut _KPRCB)).Number as u16 {
+        let target_context = if (*state).Processor == ntkrnl_sys::cpu::current_number() as u16 {
             context
         } else {
             let prcb_ptr = (core::ptr::addr_of!(KiProcessorBlock) as *const *mut KPRCB).add((*state).Processor as usize);

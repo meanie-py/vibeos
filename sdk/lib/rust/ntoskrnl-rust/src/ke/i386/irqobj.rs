@@ -157,7 +157,7 @@ pub unsafe extern "fastcall" fn KiUnexpectedInterruptTailHandler(TrapFrame: PKTR
 
     KiEnterInterruptTrap(TrapFrame);
 
-    (*ntkrnl_sys::cpu::pinned_prcb()).InterruptCount += 1;
+    ntkrnl_sys::cpu::CpuCounter::Interrupt.increment();
 
     if HalBeginSystemInterrupt(HIGH_LEVEL, (*TrapFrame).ErrCode as ULONG, &mut OldIrql) != 0 {
         KiExitInterrupt(TrapFrame, OldIrql, 0);
@@ -172,7 +172,7 @@ unsafe extern "C" fn KiUnexpectedInterruptTailHandler(TrapFrame: PKTRAP_FRAME) -
 
     KiEnterInterruptTrap(TrapFrame);
 
-    (*ntkrnl_sys::cpu::pinned_prcb()).InterruptCount += 1;
+    ntkrnl_sys::cpu::CpuCounter::Interrupt.increment();
 
     if HalBeginSystemInterrupt(HIGH_LEVEL, (*TrapFrame).ErrCode as ULONG, &mut OldIrql) != 0 {
         KiExitInterrupt(TrapFrame, OldIrql, 0);
@@ -191,7 +191,7 @@ unsafe extern "fastcall" fn KiInterruptDispatch(
 ) -> ! {
     let mut OldIrql: KIRQL = 0;
 
-    (*ntkrnl_sys::cpu::pinned_prcb()).InterruptCount += 1;
+    ntkrnl_sys::cpu::CpuCounter::Interrupt.increment();
 
     if HalBeginSystemInterrupt(
         (*Interrupt).SynchronizeIrql,
@@ -215,7 +215,7 @@ unsafe extern "fastcall" fn KiInterruptDispatch(
 unsafe extern "C" fn KiInterruptDispatch(TrapFrame: PKTRAP_FRAME, Interrupt: PKINTERRUPT) -> ! {
     let mut OldIrql: KIRQL = 0;
 
-    (*ntkrnl_sys::cpu::pinned_prcb()).InterruptCount += 1;
+    ntkrnl_sys::cpu::CpuCounter::Interrupt.increment();
 
     if HalBeginSystemInterrupt(
         (*Interrupt).SynchronizeIrql,
@@ -247,7 +247,7 @@ unsafe extern "fastcall" fn KiChainedDispatch(
     let ListHead: PLIST_ENTRY;
     let mut CurrentInterrupt = Interrupt;
 
-    (*ntkrnl_sys::cpu::pinned_prcb()).InterruptCount += 1;
+    ntkrnl_sys::cpu::CpuCounter::Interrupt.increment();
 
     if HalBeginSystemInterrupt(
         (*CurrentInterrupt).Irql,
@@ -313,7 +313,7 @@ unsafe extern "C" fn KiChainedDispatch(TrapFrame: PKTRAP_FRAME, Interrupt: PKINT
     let ListHead: PLIST_ENTRY;
     let mut CurrentInterrupt = Interrupt;
 
-    (*ntkrnl_sys::cpu::pinned_prcb()).InterruptCount += 1;
+    ntkrnl_sys::cpu::CpuCounter::Interrupt.increment();
 
     if HalBeginSystemInterrupt(
         (*CurrentInterrupt).Irql,

@@ -514,8 +514,7 @@ pub unsafe extern "system" fn KiDispatchException(
 ) {
     let mut Context: CONTEXT = core::mem::zeroed();
     
-    // PRCB: stale-ok, statistics only: a migrated thread counts on the CPU it left
-    (*KeGetCurrentPrcb()).KeExceptionDispatchCount += 1;
+    ntkrnl_sys::cpu::CpuCounter::ExceptionDispatch.increment();
     
     core::ptr::write_bytes(core::ptr::addr_of_mut!(Context) as *mut u8, 0, core::mem::size_of::<CONTEXT>());
     

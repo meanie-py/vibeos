@@ -23,7 +23,6 @@ extern "system" {
     fn KiConvertToGuiThread() -> NTSTATUS;
     fn _enable();
     fn _disable();
-    fn __addgsdword(offset: ULONG, value: ULONG);
     fn __debugbreak();
     static MmUserProbeAddress: ULONG64;
 }
@@ -48,7 +47,6 @@ const TABLE_NUMBER_BITS: ULONG = 0x1;
 const SERVICE_NUMBER_MASK: ULONG = 0xFFF;
 const WIN32K_SERVICE_INDEX: ULONG = 1;
 const MAX_SYSCALL_PARAMS: usize = 16;
-const FIELD_OFFSET_KIPCR_PRCB_KESYSTEMCALLS: ULONG = core::mem::offset_of!(KIPCR, Prcb) as ULONG;
 
 #[repr(u8)]
 enum KTHREAD_STATE {
@@ -207,7 +205,8 @@ pub unsafe extern "system" fn KiSystemCallHandler(TrapFrame: PKTRAP_FRAME) -> PV
     let Count: ULONG;
     let mut UserRsp: ULONG64;
 
-    __addgsdword(FIELD_OFFSET_KIPCR_PRCB_KESYSTEMCALLS, 1);
+    // The PRCB starts with MxCsr. Address the nested statistic, not the base.
+    ntkrnl_sys::cpu::CpuCounter::SystemCall.increment();
 
     Thread = PsGetCurrentThread();
 

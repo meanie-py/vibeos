@@ -165,10 +165,8 @@ pub unsafe fn KeGetCurrentProcessorNumber() -> ULONG {
 #[cfg(feature = "smp")]
 #[inline]
 pub unsafe fn KeGetCurrentProcessorNumber() -> ULONG {
-    // KPRCB.Number is CHAR/UCHAR-sized on x86 and USHORT on amd64/arm64 in
-    // the NT layouts; the bindgen field is typed per arch — widen to ULONG.
-    // PRCB: stale-ok, a processor number is only a hint below DISPATCH
-    (*KeGetCurrentPrcb()).Number as ULONG
+    // The CPU accessor accounts for each architecture’s Number width.
+    crate::cpu::current_number() as ULONG
 }
 
 // ============================================================================
@@ -1363,7 +1361,7 @@ pub unsafe fn KiRescheduleThread(_new_thread: BOOLEAN, _cpu: ULONG) {}
 #[cfg(feature = "smp")]
 #[inline]
 pub unsafe fn KiRescheduleThread(new_thread: BOOLEAN, cpu: ULONG) {
-    if new_thread != 0 && (*crate::cpu::pinned_prcb()).Number as ULONG != cpu {
+    if new_thread != 0 && crate::cpu::current_number() as ULONG != cpu {
         ddk::KiIpiSend(1 << cpu, IPI_DPC);
     }
 }
@@ -1466,7 +1464,7 @@ pub unsafe fn KiRequestApcInterrupt(_need_apc: BOOLEAN, _processor: UCHAR) {}
 #[inline]
 pub unsafe fn KiRequestApcInterrupt(need_apc: BOOLEAN, processor: UCHAR) {
     if need_apc != 0 {
-        if (*crate::cpu::pinned_prcb()).Number as UCHAR != processor {
+        if crate::cpu::current_number() as UCHAR != processor {
             ddk::KiIpiSend(1 << processor, IPI_APC);
         } else {
             ddk::HalRequestSoftwareInterrupt(APC_LEVEL);

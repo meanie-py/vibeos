@@ -61,7 +61,6 @@ use crate::x86::isabus::HalpTranslateIsaBusAddress;
 use crate::x86::cmosbus::{HalpcGetCmosData, HalpcSetCmosData};
 #[cfg(not(feature = "minihal"))]
 use crate::x86::memory::{HalpMapPhysicalMemory64, HalpUnmapVirtualAddress};
-use crate::x86::pcr::KeGetCurrentPrcb;
 
 // HalDispatchTable / HalPrivateDispatchTable:
 //
@@ -236,8 +235,7 @@ pub unsafe extern "system" fn HalpAllocateBusHandler(
 #[no_mangle]
 pub unsafe extern "system" fn HalpRegisterInternalBusHandlers() {
     unsafe {
-        // PRCB: boot, HalInitSystem(1), before KeStartAllProcessors
-        if (*KeGetCurrentPrcb()).Number != 0 {
+        if ntkrnl_sys::cpu::current_number() != 0 {
             return;
         }
 
