@@ -4830,6 +4830,21 @@ heap, so the overrun faults at the culprit store (crypt32 `CRYPT_CopyChainToElem
 allocated the wrong struct). Use a separate file: the payload compiler regenerates the generated
 suite list whenever the manifest is newer.
 
+### `pow(2, x)` in an `exp2` body calls itself, and a `static mut` base does not stop it
+
+**Symptom.** A thread spins at 100% in `exp2` inside the module itself; or code that scales by a
+power of two gets 0 (i386) or the exponent back (x64). d3dx9's `exp` preshader op hung, calc's
+shift by a fraction was wrong, dsound computed a volume factor of 0.
+**Cause.** LLVM rewrites `pow(2, x)` as `exp2(x)`. crt-startup-rust kept the base in a `static mut`
+that nothing writes, so LLVM knows it is 2; the endless recursion is then undefined behaviour and
+most of it is deleted. The C had the same bug with `static const` and was fixed with `volatile`;
+the translation dropped the qualifier's reason along with the qualifier.
+**Fix.** `read_volatile` of the base's BITS, reinterpreted through a pointer: on i386 (no SSE)
+`black_box`, `read_volatile::<f64>` and `f64::from_bits` all fail to compile, because each passes
+or returns a float by value.
+**Lint.** `scan_self_recursive` only knew a function whose first instruction jumps to itself. It
+now also reports a loop made only of register compares and branches, which can never end.
+
 ### A C function-pointer typedef came back as a bare `fn` type
 
 **Symptom.** `no method named is_none found for fn pointer`, `expected fn pointer, found
