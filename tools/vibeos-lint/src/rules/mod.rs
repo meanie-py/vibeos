@@ -55,6 +55,7 @@ pub mod inert_crate_allow;
 pub mod kernel_feature_mode;
 pub mod swallowing_debug_macro;
 pub mod export_name_prefix;
+pub mod missing_c_twin;
 pub mod foreign_enum;
 pub mod unsafe_surface;
 pub mod or_pattern_bitor;
@@ -888,6 +889,9 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // down (counts in tools/lint-baseline/unsafe_surface_counts.txt). The metric is
         // neutral to an unsafe_op_in_unsafe_fn rollout.
         Box::new(unsafe_surface::UnsafeSurface),
+        // A flipped TU whose C twin is nowhere to be read: the ~42 rules that compare with the
+        // C would pass with nothing to check once flipped C is deleted.
+        Box::new(missing_c_twin::MissingCTwin),
         // An inline `const { assert!(..) }` (or an associated `const X: () = assert!`) is
         // evaluated only by codegen, so `cargo check` passed guards that failed at the cell
         // link (win32macros' format guard, batch 363) or never fired at all in a generic fn
