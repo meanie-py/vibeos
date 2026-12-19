@@ -79,3 +79,19 @@ def test_local_block_round_trips_and_keeps_an_edit(tmp_path):
     assert lm.hand_ported(p) == {"SetDlgItemFont"} and lm.existing(p) == {"ShowDlgItem"}
     head, block = p.read_text().split(lm.BEGIN)
     assert "SetWindowFont!($h" in head and "SetDlgItemFont" not in block
+
+
+def test_consensus_split_keeps_a_multiline_fn_whole():
+    """A tree-consensus copy of a hand-written `fn` spans lines; split per line, its header
+    missed the whole-item stamp, was taken for a hand edit and moved out without its body."""
+    from rustconv import prelude_resolve as pr
+
+    fn = (
+        "#[inline(always)]\npub fn RtlUlongByteSwap(source: u32) -> u32 {\n"
+        "    source.swap_bytes()\n}"
+    )
+    stamped = gi.stamp(fn)
+    body = f"{stamped}\npub const K: u32 = 1; // gen:{gi.digest('pub const K: u32 = 1;')}\n"
+    got = pr.split_block(body)
+    assert got["RtlUlongByteSwap"] == stamped and not gi.edited(got["RtlUlongByteSwap"], None)
+    assert set(got) == {"RtlUlongByteSwap", "K"}
