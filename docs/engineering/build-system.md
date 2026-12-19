@@ -889,6 +889,9 @@ merge conductor when an interactive agent pauses.
 
 `vibeos-cli host-status` reports both legacy reservations and runnable jobs, and prints
 `LEAKED slot N held by pid P (name), no ticket` for a slot lock no ticket accounts for.
+A build that starts stops its own worktree's sccache server if that server is idle, holds
+such a slot, and no other job of the worktree is queued or running; other holders are only
+reported.
 `--json` includes each job's command, state, class, checkout, owner build PID,
 artifact directory, submitting launcher PID, and guardian PID.
 This makes a detached integration build visible independently of whether its submitting agent is currently active.
