@@ -1403,11 +1403,13 @@ pub unsafe extern "system" fn CmpBuildHashStackAndLookupCache(
     let mut MatchRemainingSubkeys: ULONG = 0;
     let mut HashCacheStack: [CM_HASH_CACHE_STACK; CMP_SUBKEY_LEVELS_DEPTH_LIMIT] = core::mem::zeroed();
 
+    // No KCB lock belongs to the caller until a successful lookup publishes
+    // the array. This also covers failure to reference an empty path's KCB.
+    *LockedKcbs = core::ptr::null_mut();
     CmpLockRegistry();
 
     ConvKey = (**Kcb).__bindgen_anon_2.__bindgen_anon_1.ConvKey;
     let Ok(SubkeysInTotal) = CmpComputeHashValue(*Current, ConvKey, &mut HashCacheStack) else {
-        *LockedKcbs = core::ptr::null_mut();
         return STATUS_INVALID_PARAMETER;
     };
 
@@ -1416,7 +1418,6 @@ pub unsafe extern "system" fn CmpBuildHashStackAndLookupCache(
             b"The key path has too many subkeys - %lu\n\0",
             SubkeysInTotal
         );
-        *LockedKcbs = core::ptr::null_mut();
         return 0xC0000106u32 as i32;
     }
     let RemainingSubkeysInTotal = SubkeysInTotal;
@@ -1458,7 +1459,6 @@ pub unsafe extern "system" fn CmpBuildHashStackAndLookupCache(
     if !NT_SUCCESS(Status) {
         if Status != 0xC000022Du32 as i32 {
             crate::dbg_print!(b"CmpLookInCache() failed (Status 0x%lx)\n\0", Status);
-            *LockedKcbs = core::ptr::null_mut();
             return Status;
         }
 
@@ -1477,7 +1477,6 @@ pub unsafe extern "system" fn CmpBuildHashStackAndLookupCache(
                 b"CmpLookInCache() failed after retry (Status 0x%lx)\n\0",
                 Status
             );
-            *LockedKcbs = core::ptr::null_mut();
             return Status;
         }
     }
