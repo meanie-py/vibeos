@@ -7,7 +7,7 @@ def test_names_only_the_types_a_body_uses():
     assert atl_contract.contract("int x = 0; return x;") == ""
     block = atl_contract.contract("CAtlStringW Message; Message.LoadString(IDS_X);")
     assert "`CStringW`:" in block and "`CComPtr`:" not in block
-    assert "pub unsafe fn LoadStringW(&mut self, nID: UINT) -> BOOL" in block
+    assert "pub fn LoadStringW(&mut self, nID: UINT) -> BOOL" in block
 
 
 def test_signatures_come_from_the_crate_not_a_copy():

@@ -273,3 +273,39 @@ unsafe fn free_saved(value: *mut u8) {
     // SAFETY: the pool ledger supplies the original layout for this base.
     unsafe { self::std::alloc::dealloc(value, layout) };
 }
+
+#[path = "../../../win32k-rust/src/scoped.rs"]
+pub(crate) mod gui;
+
+#[path = "../../../cc-rust/src/bcb.rs"]
+pub(crate) mod bcb;
+
+#[path = "../../../cdfs-rust/src/fast_query.rs"]
+pub(crate) mod fast_query;
+
+#[path = "../../../ndis-rust/src/ndis/list_owner.rs"]
+pub(crate) mod list_owner;
+
+#[path = "../../../ndis-rust/src/ndis/partial_mdl.rs"]
+pub(crate) mod partial_mdl;
+
+#[path = "../../../scsiport-rust/src/sense_request.rs"]
+pub(crate) mod sense_request;
+
+#[path = "../../../usbport-rust/src/urb_mdl.rs"]
+pub(crate) mod urb_mdl;
+
+#[path = "../../../lpc-rust/src/capture.rs"]
+pub(crate) mod port_capture;
+
+#[path = "../../../ntdll-rust/src/ldr/resources.rs"]
+pub(crate) mod loader_resources;
+
+#[path = "../../../wow64-rust/src/wow64/wait_handles.rs"]
+pub(crate) mod wait_handles;
+
+#[path = "../../../hal-rust/src/x86/interrupt.rs"]
+pub(crate) mod hal_interrupt;
+
+#[path = "../../../hal-rust/src/arm64/common_buffer.rs"]
+pub(crate) mod dma_common_buffer;

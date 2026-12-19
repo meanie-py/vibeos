@@ -323,6 +323,9 @@ pub const STGTY_STORAGE: tagSTGTY = tagSTGTY_STGTY_STORAGE; // island enum // ge
 pub const STGTY_STREAM: tagSTGTY = tagSTGTY_STGTY_STREAM; // island enum // gen:1482e1c27697
 pub const STREAM_SEEK_END: tagSTREAM_SEEK = tagSTREAM_SEEK_STREAM_SEEK_END; // island enum // gen:3e0fe9a07122
 pub const STREAM_SEEK_SET: tagSTREAM_SEEK = tagSTREAM_SEEK_STREAM_SEEK_SET; // island enum // gen:81c4d98412a0
+#[repr(C)]
+pub struct STARTUPINFOEXW { pub StartupInfo: STARTUPINFOW, pub lpAttributeList: *mut ::core::ffi::c_void } // hand: winbase.h, for custom.rs (Wine a1e2ee08)
+pub const PROC_THREAD_ATTRIBUTE_MACHINE_TYPE: usize = 25 | 0x0002_0000; // hand: ProcThreadAttributeMachineType | PROC_THREAD_ATTRIBUTE_INPUT (winbase.h)
 pub const SYS_WIN32: tagSYSKIND = tagSYSKIND_SYS_WIN32; // hand: action.rs's !_WIN64 arm, which amd64-only resolve never saw
 pub const SYS_WIN64: tagSYSKIND = tagSYSKIND_SYS_WIN64; // island enum // gen:71f2d5282877
 pub const Session_tid: tid_t = tid_t_Session_tid; // island enum // gen:e7e97f52742f
@@ -620,6 +623,9 @@ extern "system" {
     pub fn IsValidCodePage(arg1: UINT) -> BOOL; // desk-rust/src/types_i386.rs // gen:e8a32f7ae3a7
     pub fn IsValidLocale(arg1: LCID, arg2: DWORD) -> BOOL; // desk-rust/src/types_i386.rs // gen:da6ddf7bf167
     pub fn IsWow64Process(arg1: HANDLE, arg2: PBOOL) -> BOOL; // aclui-rust/src/types_i386.rs // gen:6144d25fd435
+    pub fn IsWow64Process2(process: HANDLE, process_machine: *mut USHORT, native_machine: *mut USHORT) -> BOOL; // hand: custom.rs custom_start_server (Wine a1e2ee08)
+    pub fn InitializeProcThreadAttributeList(list: *mut ::core::ffi::c_void, count: DWORD, flags: DWORD, size: *mut SIZE_T) -> BOOL; // hand: as IsWow64Process2
+    pub fn UpdateProcThreadAttribute(list: *mut ::core::ffi::c_void, flags: DWORD, attribute: usize, value: *mut ::core::ffi::c_void, size: SIZE_T, previous: *mut ::core::ffi::c_void, return_size: *mut SIZE_T) -> BOOL; // hand: as IsWow64Process2
     pub fn LeaveCriticalSection(arg1: LPCRITICAL_SECTION); // aclui-rust/src/types_i386.rs // gen:d32c25758174
     pub fn LoadBitmapW(arg1: HINSTANCE, arg2: LPCWSTR) -> HBITMAP; // aclui-rust/src/types_i386.rs // gen:acaecfe97ea7
     pub fn LoadCursorW(arg1: HINSTANCE, arg2: LPCWSTR) -> HCURSOR; // aclui-rust/src/types_i386.rs // gen:88639451dc1c

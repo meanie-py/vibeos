@@ -87,6 +87,8 @@ pub mod pic_pic;
 pub mod processor;
 pub mod reboot;
 #[cfg(any(target_arch = "x86_64", all(target_arch = "x86", feature = "apic")))]
+mod interrupt;
+#[cfg(any(target_arch = "x86_64", all(target_arch = "x86", feature = "apic")))]
 pub mod rtctimer;
 // portio: i386 port-I/O PCI config — needed by BOTH flavors (bus/IO, not
 // interrupt-controller), so it stays keyed on the arch, not the flavor.

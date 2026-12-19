@@ -151,8 +151,10 @@ that, these eight items in this order:
      (Known bugs). See the proposed order and proof targets in
      [kernel safety design](../engineering/kernel-safety-design.md#mm-core-after-the-teardown-investigation).
      Keep MM lists and page tables unchanged during that investigation.
-   - **Kernel-adjacent seams (Phase A, second ring).** These also need idioms before
-     migration:
+   - **Kernel-adjacent seams (Phase A, second ring).** The
+     [first pilots and remaining obligations](../engineering/kernel-adjacent-safety-design.md)
+     cover selected paths in each family. Broader adoption, KMDF parenting,
+     ALPC-specific attributes and full adapter rundown remain open.
      - **win32k:** user-mode callbacks (`KeUserModeCallback`), where the classic Windows
        bug is a window or menu freed while a callback is out, so callback re-entry must
        re-validate typed handles; plus the USER lock and GDI handle, DC and surface
@@ -217,6 +219,42 @@ that, these eight items in this order:
    `check-tooling` on a pinned checking-only nightly (`.rust-miri`), alongside Kani and Loom
    for the same crate. Remaining: [the wider plan](../engineering/miri-plan.md), which covers
    host-built Rust (the difftest and unit-test targets).
+9. **Retire the C from the tree: bindings, oracles, build tools (decided 2026-12-18).** Core
+   reached 99% on 2026-12-18 (17,172 live C lines on master `4764afc837f`), so what keeps C in
+   the tree is no longer translation work. Five things keep it, each with its own exit:
+   - **Type bindings (bindgen).** Rust can't read C headers, so every struct, constant and
+     signature shared with the rest of Windows needs a Rust definition with the exact C layout
+     per arch. Today that is `ntkrnl-sys` (about 82K generated lines per arch, guarded by
+     about 1,500 size and 9,500 offset assertions) plus about 1,600 per-module `types_*`
+     islands, which duplicate the same types hundreds of times, drift from their generator
+     (framedyn's SSE fix, 2026-12-17) and allow shadowing (the win32k `DIB_FUNCTIONS` stride
+     bug, 2026-12-18; the 72 grandfathered `scan_struct_vs_clang` rows). Exit: consolidate into a
+     few shared, checked-in sys crates per header family (NT/NDK, Win32 user, kernel/DDK,
+     COM/OLE) that are the source of truth, with the layout assertions kept. Generated files are
+     never hand-edited: hand-written types live in sibling modules, and the generator takes a
+     blocklist, not edit markers inside generated output. Regeneration is a deliberate act: a
+     tool clones the upstream source (ReactOS `sdk/include`, Wine `include/`) at a pinned commit
+     into a temp dir, runs bindgen, and shows the diff against the checked-in crate. Documented
+     Win32 API types may come from Microsoft's `windows-sys`/win32metadata; ReactOS-internal and
+     undocumented layouts (kernel internals, NDK) stay ours, and once we diverge from upstream
+     the Rust definition is the only source of truth for them. A codemod moves module imports
+     off their islands. The headers retire last, after this.
+   - **C oracles.** difftest, modrun and `c_oracle` grade Rust against the C it replaced. Exit:
+     build oracles from a pinned "C baseline" commit instead of the live tree, then delete a
+     module's translated C once its own tests stand alone. Deleting translated C changes the
+     cohab convention and is the user's call, stage by stage.
+   - **Upstream sync.** Tag a final C baseline (the ReactOS upstream commit it matches, plus the
+     Wine version per Wine-derived DLL), then sync by porting diffs: the tool clones upstream into
+     a temp dir for the full change, maps changed C files to Rust modules, and the port is graded.
+     ReactOS and Wine are separate streams with separate cursors. Owner: upstream-sync
+     (`active-lanes/upstream-sync-plan.md`).
+   - **C-era build tools.** spec2def, pefixup, `.mc`, widl, `.rc`, then the media tools.
+     Inventory and order: `active-lanes/tooling-rust-plan.md`, "Next lane: C-era build tools".
+     Owner: lint-rs, after its broker work. Together with the bindings, this is what lets the
+     build become a cargo workspace that emits PE files (clippy, rust-analyzer and LTO across
+     the OS; cargo-fuzz for the untrusted-data parsers of item 6; llvm-cov over the gates).
+   - **C-variadic trampolines.** Defining a C-variadic function is stable in Rust 1.100; the bump
+     waits on retiring the i386 kernel (§9). Vendored C is item 2.
 
 Unranked backlog (kept, no slot yet): testing infrastructure (§4a, §4c), runtime invariant
 checks (§5a), boot-trace catalog (§5c), Linux-origin refresh (§7c), MSVC tail (§11), and the
@@ -813,6 +851,18 @@ Each bullet: idea, source, evidence it is still owed (checked against origin/mas
   the SSE/MMX intrinsic prototypes by hand instead of taking the regen. Owed: reconcile as a
   reviewed change. Diff a regen into `OUT_CRATE_DIR`, and check the C++ class layouts against
   the crate's own CHString/Provider before replacing the island.
+- **shlobj.h declares every shobjidl interface and shtypes type at pack 1 (OPEN, owed, no lane
+  yet; found 2026-12-18 by msvcrt-homebrew for conformance).** `sdk/include/psdk/shlobj.h:39`
+  opens `<pshpack1.h>` and only then includes `<shtypes.h>` and `<shobjidl.h>` (Wine does the
+  same). In a TU where shlobj.h is the first includer, an interface struct is alignment 1, so a C
+  impl struct `{ IFoo iface; LONG ref; }` is 12 bytes on 64-bit where Rust and natural layout say
+  16. Seen as struct_vs_clang findings for shell32's IApplicationDestinationsImpl /
+  IApplicationDocumentListsImpl (baselined on winedlls11, f9ab2e8994b); benign while such
+  structs stay TU-private. Fix = move those includes above the pshpack1, but that changes
+  interface and shtypes (STRRET, SHITEMID) alignment in every shell module: check the MS SDK's
+  shlobj_core.h first, then run it as its own lane with a full gate and drop the baselines. Field
+  manual: "C 12 vs Rust 16 for a COM impl struct".
+
 - **q35: the installed disk's second boot stalls starting the AHCI disk (OPEN, found 2026-12-14
   by crashpad-nopool, 2 of 2 runs, with and without the IopSetServiceEnumData fix).**
   `install-smoke --arch amd64-bios --target sata`: text setup and the first installed boot
