@@ -40,9 +40,9 @@ fn main() {
         .c_from_compile_db(
             "kernel32_shims",
             match arch.as_str() {
-                "x86" => &["dll/win32/kernel32/client/dep.c", "dll/win32/kernel32/client/i386/fiber.S", "dll/win32/kernel32/client/i386/thread.S"],
-                "x86_64" => &["dll/win32/kernel32/client/dep.c"],
-                "aarch64" => &["dll/win32/kernel32/client/dep.c"],
+                "x86" => &["dll/win32/kernel32/client/i386/fiber.S", "dll/win32/kernel32/client/i386/thread.S"],
+                "x86_64" => &[],
+                "aarch64" => &[],
                 _ => unreachable!(),
             },
         )

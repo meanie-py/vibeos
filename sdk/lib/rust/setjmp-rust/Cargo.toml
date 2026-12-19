@@ -5,7 +5,7 @@
 # irreducible asm → `global_asm!` (offsets derived from a repr(C) _JUMP_BUFFER
 # via offset_of! so they can't drift); `longjmp` (the RtlUnwind glue) is Rust.
 # crate-type staticlib+rlib → .rust_lib("setjmp-rust") into ntkrnlmp/ntoskrnl on
-# amd64. C kept on disk (never-delete) for hal/ftfd cmake consumers.
+# amd64, and `engine:crate:setjmp-rust:seh-unwind` into ftfd.dll's cell (all arches).
 [package]
 name = "setjmp-rust"
 version = "0.1.0"
@@ -25,3 +25,4 @@ setjmp-rt = { path = "../setjmp-rt" }
 default = ["kernel"]
 kernel = ["panic-common/kernel"]
 user = ["panic-common/user"]
+seh-unwind = ["setjmp-rt/seh-unwind"]

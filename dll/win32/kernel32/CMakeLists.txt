@@ -173,9 +173,10 @@ add_asm_files(kernel32_asm ${ASM_SOURCE})
 #client/versionansi.c
 #winnls/string/lcformatansi.c
 #winnls/string/localeansi.c
-# dep.c is genuinely new code (extracted from proc.c upstream) with no Rust twin;
-# The C still compiled, in an OBJECT library whose compile the cargo link replays.
-set(KERNEL32_SHIMS client/dep.c)
+# client/dep.c  # replaced by Rust (sdk/lib/rust/kernel32-rust/src/client/dep.rs)
+# Only i386's fiber/thread asm still compiles, in an OBJECT library whose compile the cargo
+# link replays; amd64 and arm64 compile nothing here.
+set(KERNEL32_SHIMS)
 if(ARCH STREQUAL "i386")
     list(APPEND KERNEL32_SHIMS client/i386/fiber.S client/i386/thread.S)
 endif()

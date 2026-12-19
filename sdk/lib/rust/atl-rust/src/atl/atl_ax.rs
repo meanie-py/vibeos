@@ -54,16 +54,23 @@ unsafe extern "system" fn AtlAxWin_wndproc(hWnd: HWND, wMsg: UINT, wParam: WPARA
 #[no_mangle]
 pub unsafe extern "system" fn AtlAxWinInit() -> BOOL {
     let mut wcex: WNDCLASSEXW = core::mem::zeroed();
-    // ATL_NAME_SUFFIX is EMPTY at this module's _ATL_VER (_ATL_VER_30, CMakeLists.txt); the
-    // suffixed names belong to atl80/atl100, which stay C.
+    // `L"AtlAxWin" ATL_NAME_SUFFIX`: the suffix is the version, empty at <= 3.0 (atl.dll),
+    // "80" for atl80, "100" for atl100. (The C's 9.0/11.0 arms have no DLL here.)
+    #[cfg(not(any(feature = "atl80", feature = "atl100")))]
     static AtlAxWinW: [u16; 9] = ['A' as u16, 't' as u16, 'l' as u16, 'A' as u16, 'x' as u16, 'W' as u16, 'i' as u16, 'n' as u16, 0];
+    #[cfg(feature = "atl80")]
+    static AtlAxWinW: [u16; 11] = ['A' as u16, 't' as u16, 'l' as u16, 'A' as u16, 'x' as u16, 'W' as u16, 'i' as u16, 'n' as u16, '8' as u16, '0' as u16, 0];
+    #[cfg(feature = "atl100")]
+    static AtlAxWinW: [u16; 12] = ['A' as u16, 't' as u16, 'l' as u16, 'A' as u16, 'x' as u16, 'W' as u16, 'i' as u16, 'n' as u16, '1' as u16, '0' as u16, '0' as u16, 0];
+
+    FIXME!("version %04x semi-stub\n", ATL_VER);
 
     if (OleInitialize(core::ptr::null_mut()) as i32) < 0 {
         return (FALSE) as BOOL;
     }
 
     wcex.cbSize = core::mem::size_of::<WNDCLASSEXW>() as u32;
-    wcex.style = CS_GLOBALCLASS | (if _ATL_VER > (_ATL_VER_30 as i32) { CS_DBLCLKS } else { 0 });
+    wcex.style = CS_GLOBALCLASS | (if ATL_VER > _ATL_VER_30 { CS_DBLCLKS } else { 0 });
     wcex.cbClsExtra = 0;
     wcex.cbWndExtra = 0;
     wcex.hInstance = GetModuleHandleW(core::ptr::null()) as HINSTANCE;
@@ -79,8 +86,15 @@ pub unsafe extern "system" fn AtlAxWinInit() -> BOOL {
         return (FALSE) as BOOL;
     }
 
-    if _ATL_VER > (_ATL_VER_30 as i32) {
+    if ATL_VER > _ATL_VER_30 {
+        // `L"AtlAxWinLic" ATL_NAME_SUFFIX`. The translation (built at 3.0) had dropped the
+        // suffix; at 3.0 this block never runs.
+        #[cfg(not(any(feature = "atl80", feature = "atl100")))]
         static AtlAxWinLicW: [u16; 12] = ['A' as u16, 't' as u16, 'l' as u16, 'A' as u16, 'x' as u16, 'W' as u16, 'i' as u16, 'n' as u16, 'L' as u16, 'i' as u16, 'c' as u16, 0];
+        #[cfg(feature = "atl80")]
+        static AtlAxWinLicW: [u16; 14] = ['A' as u16, 't' as u16, 'l' as u16, 'A' as u16, 'x' as u16, 'W' as u16, 'i' as u16, 'n' as u16, 'L' as u16, 'i' as u16, 'c' as u16, '8' as u16, '0' as u16, 0];
+        #[cfg(feature = "atl100")]
+        static AtlAxWinLicW: [u16; 15] = ['A' as u16, 't' as u16, 'l' as u16, 'A' as u16, 'x' as u16, 'W' as u16, 'i' as u16, 'n' as u16, 'L' as u16, 'i' as u16, 'c' as u16, '1' as u16, '0' as u16, '0' as u16, 0];
 
         wcex.lpszClassName = AtlAxWinLicW.as_ptr();
         if RegisterClassExW(&mut wcex) == 0 {
