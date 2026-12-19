@@ -1468,78 +1468,96 @@ unsafe fn IntDispatchMessage_impl(pMsg: PMSG) -> LRESULT {
         }
     }
 
-    if Window.is_null() {
-        return 0;
-    }
+    let Some(original) = core::ptr::NonNull::new(Window) else { return 0 };
+    // Retain the object through all re-entry. Native thread rundown can
+    // drain the stack entry if a callback never returns.
+    crate::scoped::with_window(
+        (*pMsg).hwnd, original, core::mem::zeroed(), UserRefObjectCo, UserDerefObjectCo,
+        |ticket| {
+            if (*pMsg).message == WM_PAINT {
+                (*Window).state |= WNDS_PAINTNOTPROCESSED;
+            }
 
-    if (*pMsg).message == WM_PAINT {
-        (*Window).state |= WNDS_PAINTNOTPROCESSED;
-    }
+            let server = (*Window).state & WNDS_SERVERSIDEWINDOWPROC != 0;
+            if server {
+                TRACE!(b"Dispatch: Server Side Window Procedure\n\0".as_ptr() as *const i8);
+                match (*Window).fnid as u32 {
+                    FNID_DESKTOP => {
+                        DoCallBack = (DesktopWindowProc(
+                            Window,
+                            (*pMsg).message,
+                            (*pMsg).wParam,
+                            (*pMsg).lParam,
+                            core::ptr::addr_of_mut!(retval),
+                        ) == 0) as BOOL;
+                    }
+                    FNID_MESSAGEWND => {
+                        DoCallBack = (UserMessageWindowProc(
+                            Window,
+                            (*pMsg).message,
+                            (*pMsg).wParam,
+                            (*pMsg).lParam,
+                            core::ptr::addr_of_mut!(retval),
+                        ) == 0) as BOOL;
+                    }
+                    FNID_MENU => {
+                        DoCallBack = (PopupMenuWndProc(
+                            Window,
+                            (*pMsg).message,
+                            (*pMsg).wParam,
+                            (*pMsg).lParam,
+                            core::ptr::addr_of_mut!(retval),
+                        ) == 0) as BOOL;
+                    }
+                    _ => {}
+                }
+            }
 
-    if (*Window).state & WNDS_SERVERSIDEWINDOWPROC != 0 {
-        TRACE!(b"Dispatch: Server Side Window Procedure\n\0".as_ptr() as *const i8);
-        match (*Window).fnid as u32 {
-            FNID_DESKTOP => {
-                DoCallBack = (DesktopWindowProc(
-                    Window,
+            if DoCallBack != 0 {
+                // A server-side procedure may itself have called out. Resolve the
+                // saved HWND again before reading the procedure or its ANSI flag.
+                if server && ticket.revalidate(dispatch_window).is_none() {
+                    return retval;
+                }
+                retval = co_IntCallWindowProc(
+                    (*Window).lpfnWndProc,
+                    u8::from((*Window).Unicode() == 0),
+                    (*pMsg).hwnd,
                     (*pMsg).message,
                     (*pMsg).wParam,
                     (*pMsg).lParam,
-                    core::ptr::addr_of_mut!(retval),
-                ) == 0) as BOOL;
+                    -1,
+                );
             }
-            FNID_MESSAGEWND => {
-                DoCallBack = (UserMessageWindowProc(
-                    Window,
-                    (*pMsg).message,
-                    (*pMsg).wParam,
-                    (*pMsg).lParam,
-                    core::ptr::addr_of_mut!(retval),
-                ) == 0) as BOOL;
+
+            if (*pMsg).message != WM_PAINT {
+                return retval;
             }
-            FNID_MENU => {
-                DoCallBack = (PopupMenuWndProc(
-                    Window,
-                    (*pMsg).message,
-                    (*pMsg).wParam,
-                    (*pMsg).lParam,
-                    core::ptr::addr_of_mut!(retval),
-                ) == 0) as BOOL;
+            let Some(live) = ticket.revalidate(dispatch_window) else { return retval };
+            let Window = live.as_ptr();
+            if (*Window).state & WNDS_PAINTNOTPROCESSED != 0 {
+                (*Window).state2 &= !WNDS2_WMPAINTSENT;
+                ERR!(
+                    "Message WM_PAINT count %d Internal Paint Set? %s\n",
+                    (*head_pti(Window)).cPaintsReady,
+                    if (*Window).state & WNDS_INTERNALPAINT != 0 {
+                        b"TRUE\0".as_ptr()
+                    } else {
+                        b"FALSE\0".as_ptr()
+                    },
+                );
+                IntPaintWindow(Window);
             }
-            _ => {}
-        }
-    }
 
-    if DoCallBack != 0 {
-        retval = co_IntCallWindowProc(
-            (*Window).lpfnWndProc,
-            (((*Window).Unicode() == 0) as BOOL).try_into().unwrap(),
-            (*pMsg).hwnd,
-            (*pMsg).message,
-            (*pMsg).wParam,
-            (*pMsg).lParam,
-            -1,
-        );
-    }
+            retval
+        },
+    )
+}
 
-    if (*pMsg).message == WM_PAINT
-        && VerifyWnd(Window) != core::ptr::null_mut()
-        && (*Window).state & WNDS_PAINTNOTPROCESSED != 0
-    {
-        (*Window).state2 &= !WNDS2_WMPAINTSENT;
-        ERR!(
-            "Message WM_PAINT count %d Internal Paint Set? %s\n",
-            (*head_pti(Window)).cPaintsReady,
-            if (*Window).state & WNDS_INTERNALPAINT != 0 {
-                b"TRUE\0".as_ptr()
-            } else {
-                b"FALSE\0".as_ptr()
-            },
-        );
-        IntPaintWindow(Window);
-    }
+unsafe fn dispatch_window(hwnd: HWND) -> PWND {
+    let current = UserGetObjectNoErr(gHandleTable, hwnd.cast(), TYPE_WINDOW as _) as PWND;
+    VerifyWnd(current)
 
-    retval
 }
 
 /// The C's `GotMessage:` label, which every successful path of co_IntPeekMessage jumps to:

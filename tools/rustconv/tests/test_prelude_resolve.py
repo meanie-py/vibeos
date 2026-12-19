@@ -965,3 +965,36 @@ def test_a_bit31_status_clang_read_unsigned_still_renders_as_ntstatus():
     assert "STATUS_INVALID_PARAMETER: NTSTATUS = 0xC000000D_u32 as NTSTATUS;" in block
     assert "E_FAIL: HRESULT = 0x80004005_u32 as HRESULT;" in block
     assert "SMALL: i32 = 0x10;" in block
+
+
+def test_shared_provides_counts_a_submodule_only_for_its_exported_macros(tmp_path):
+    """win32macros' `pub mod c_arith;` holds `pub fn c_neg`: reachable as
+    `win32macros_rust::c_arith::c_neg`, not from the root. Re-exporting it from the root
+    broke every crate `port resolve` touched (E0432); a glob re-export and an exported
+    macro DO reach the root."""
+    src = tmp_path / "win32macros-rust" / "src"
+    src.mkdir(parents=True)
+    (src / "lib.rs").write_text(
+        "pub mod c_arith;\nmod crt_math;\npub use crt_math::*;\npub fn debugstr_w() {}\n"
+    )
+    (src / "c_arith.rs").write_text(
+        "pub fn c_neg() {}\n#[macro_export]\nmacro_rules! C_SHOUT { () => {} }\n"
+    )
+    (src / "crt_math.rs").write_text("pub fn ceilf() {}\n")
+    names = pr.shared_provides(tmp_path)[("win32macros_rust", "")]
+    assert {"debugstr_w", "ceilf", "C_SHOUT"} <= names
+    assert "c_neg" not in names
+
+
+def test_oldnames_aliases_count_as_linked(tmp_path):
+    """oldnames is a dlltool import lib built from a .def (no lib<name>.a, no .spec).
+    Missing it, `port resolve` dropped msi's wcsdup/wcsupr externs as unlinkable."""
+    d = tmp_path / "sdk" / "lib" / "crt"
+    d.mkdir(parents=True)
+    (d / "moldname-msvcrt.def").write_text(
+        "LIBRARY msvcrt.dll\n\nEXPORTS\nwcsdup==_wcsdup\ndaylight==_daylight DATA\n; c\n"
+    )
+    syms = pr._static_lib_symbols(
+        "target_link_libraries(msi_shims PRIVATE uuid oldnames)", tmp_path, "amd64"
+    )
+    assert {"wcsdup", "daylight"} <= syms

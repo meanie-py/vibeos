@@ -9,7 +9,7 @@ use ntkrnl_sys::ex::*;
 use ntkrnl_sys::interlocked::*;
 use ntkrnl_sys::ke::*;
 use ntkrnl_sys::rtl::*;
-use ntkrnl_sys::ddk::{IoAllocateMdl, IoCsqInsertIrp, IoMarkIrpPending, MmBuildMdlForNonPagedPool, PDEVICE_OBJECT, PIRP, PMDL};
+use ntkrnl_sys::ddk::{IoAllocateMdl, IoFreeMdl, IoCsqInsertIrp, IoMarkIrpPending, MmBuildMdlForNonPagedPool, PDEVICE_OBJECT, PIRP};
 use core::ffi::c_void;
 use crate::usbport::{USBPORT_AllocateTransfer, USBPORT_USBDStatusToNtStatus};
 
@@ -35,7 +35,43 @@ extern "C" {
 // #define NDEBUG_USBPORT_URB  (empty macro, skipped)
 
 
-const USBD_FLAG_ALLOCATED_MDL: u32 = 0x00000002; // FIXED 2026-07-05: translation invented 0x1; verified vs usbport.h/usbmport.h
+#[path = "urb_mdl.rs"]
+mod urb_mdl;
+const _: () = assert!(USBD_FLAG_ALLOCATED_MDL.is_power_of_two());
+
+/// # Safety
+/// The caller owns an unqueued transfer URB and provides a nonpaged buffer
+/// of the declared length for the full duration of the transfer.
+pub(crate) unsafe fn build_port_mdl(urb: PURB) -> bool {
+    let transfer = core::ptr::addr_of_mut!((*urb).__bindgen_anon_1.UrbControlTransfer);
+    let buffer = (*transfer).TransferBuffer;
+    let length = (*transfer).TransferBufferLength;
+    urb_mdl::MdlSlot::<_, USBD_FLAG_ALLOCATED_MDL>::new(
+        &mut (*transfer).Hdr.UsbdFlags,
+        &mut (*transfer).TransferBufferMDL,
+    ).install(|| {
+        let mdl = core::ptr::NonNull::new(IoAllocateMdl(buffer, length, 0, 0, core::ptr::null_mut()))?;
+        MmBuildMdlForNonPagedPool(mdl.as_ptr());
+        Some(mdl)
+    })
+}
+
+/// # Safety
+/// Caller owns the URB before queueing or after the final DMA flush.
+/// Only the port can set its allocation bit, and the MDL must stay attached
+/// until this function clears that bit.
+pub(crate) unsafe fn release_port_mdl(urb: PURB) {
+    // Non-transfer URBs may be shorter. Inspect only the common header
+    // until the port's own flag establishes that the MDL field exists.
+    if (*urb).__bindgen_anon_1.UrbHeader.UsbdFlags & USBD_FLAG_ALLOCATED_MDL == 0 {
+        return;
+    }
+    let transfer = core::ptr::addr_of_mut!((*urb).__bindgen_anon_1.UrbControlTransfer);
+    urb_mdl::MdlSlot::<_, USBD_FLAG_ALLOCATED_MDL>::new(
+        &mut (*transfer).Hdr.UsbdFlags,
+        &mut (*transfer).TransferBufferMDL,
+    ).release(|mdl| IoFreeMdl(mdl.as_ptr()));
+}
 
 #[no_mangle]
 pub unsafe extern "system" fn USBPORT_HandleGetConfiguration(Urb: PURB) -> NTSTATUS {
@@ -658,7 +694,6 @@ pub unsafe extern "system" fn USBPORT_HandleGetSetDescriptor(
 #[no_mangle]
 pub unsafe extern "system" fn USBPORT_ValidateTransferParametersURB(Urb: PURB) -> NTSTATUS {
     let UrbRequest: *mut _URB_CONTROL_TRANSFER;
-    let Mdl: PMDL;
 
     DPRINT_URB!(b"USBPORT_ValidateTransferParametersURB: Urb - %p\n\0".as_ptr() as *const i8, Urb);
 
@@ -692,25 +727,11 @@ pub unsafe extern "system" fn USBPORT_ValidateTransferParametersURB(Urb: PURB) -
             (*UrbRequest).TransferBufferLength,
         );
 
-        Mdl = IoAllocateMdl(
-            (*UrbRequest).TransferBuffer,
-            (*UrbRequest).TransferBufferLength,
-            0,
-            0,
-            core::ptr::null_mut(),
-        );
-
-        if Mdl.is_null() {
-            // DPRINT removed
+        if !build_port_mdl(Urb) {
             return STATUS_INSUFFICIENT_RESOURCES;
         }
 
-        MmBuildMdlForNonPagedPool(Mdl);
-
-        (*UrbRequest).TransferBufferMDL = Mdl;
-        (*Urb).__bindgen_anon_1.UrbHeader.UsbdFlags |= USBD_FLAG_ALLOCATED_MDL;
-
-        DPRINT_URB!(b"USBPORT_ValidateTransferParametersURB: Mdl - %p\n\0".as_ptr() as *const i8, Mdl);
+        DPRINT_URB!(b"USBPORT_ValidateTransferParametersURB: Mdl - %p\n\0".as_ptr() as *const i8, (*UrbRequest).TransferBufferMDL);
     }
 
     return STATUS_SUCCESS;
@@ -1033,6 +1054,10 @@ pub unsafe extern "system" fn USBPORT_HandleSubmitURB(
         (*Urb).__bindgen_anon_1.UrbHeader.UsbdFlags &= !USBD_FLAG_ALLOCATED_TRANSFER;
         ExFreePoolWithTag(Transfer as *mut core::ffi::c_void, USB_PORT_TAG);
     }
+
+    // Includes a successful MDL allocation followed by failed transfer
+    // allocation. Pending requests already returned to their completion owner.
+    release_port_mdl(Urb);
 
     InterlockedDecrement(core::ptr::addr_of_mut!((*DeviceHandle).DeviceHandleLock));
 

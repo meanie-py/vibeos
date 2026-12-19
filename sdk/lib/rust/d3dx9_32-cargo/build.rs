@@ -63,7 +63,7 @@ fn main() {
     }
     link
         .rust_staticlib("d3dx9_36-rust")
-        .c_from_compile_db("d3dx9_32_shims", &["dll/directx/wine/d3dx9_36/guid.c", "dll/directx/wine/d3dx9_36/sdk_version.c", "dll/directx/wine/d3dx9_36/rust_cohab_stub.c"])
+        .c_from_compile_db("d3dx9_32_shims", &["dll/directx/wine/d3dx9_36/rust_cohab_stub.c"])
         .rc("dll/directx/wine/d3dx9_32/version.rc", rc_includes, rc_flags, rc_defines)
         .spec2def("dll/directx/wine/d3dx9_32/d3dx9_32.spec", "d3dx9_32.dll")
         .spec_stubs()

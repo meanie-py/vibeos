@@ -85,9 +85,14 @@ pub unsafe extern "system" fn DllMain(hinstDLL: HINSTANCE, fdwReason: DWORD, lpv
         if !lpvReserved.is_null() {
         } else {
             msi_dialog_unregister_class();
+            // the fusion caches are process-wide since Wine 138d9da3
+            crate::msi::assembly::msi_destroy_assembly_caches();
             msi_free_handle_table();
             free(gszLogFile as *mut ::core::ffi::c_void);
             release_typelib();
+            if !rpc_handle.is_null() {
+                RpcBindingFree(&raw mut rpc_handle); // Wine d1c23af1
+            }
         }
     }
     return (TRUE) as BOOL;

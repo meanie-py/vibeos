@@ -108,7 +108,9 @@ unsafe extern "C" fn DELETE_execute(view: *mut tagMSIVIEW, record: *mut MSIRECOR
     while i < rows {
         (*(*(*dv).table).ops)
             .delete_row
-            .unwrap_unchecked()((*dv).table as *mut tagMSIVIEW, i);
+            // every delete shifts the rest up: delete row 0 `rows` times, not rows 0..rows,
+            // which skipped every other row and indexed past the end (Wine b393e597)
+            .unwrap_unchecked()((*dv).table as *mut tagMSIVIEW, 0);
         i = i.wrapping_add(1);
     }
     return ERROR_SUCCESS;

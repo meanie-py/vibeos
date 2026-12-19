@@ -49,7 +49,7 @@ fn main() {
 
     Linker::new(target_json)
         .rust_staticlib("d3dx11_43-rust")
-        .c_from_compile_db("d3dx11_43_shims", &["dll/directx/wine/d3dx11_43/rust_cohab_stub.c", "dll/directx/wine/d3dx11_43/sdk_version.c"])
+        .c_from_compile_db("d3dx11_43_shims", &["dll/directx/wine/d3dx11_43/rust_cohab_stub.c"])
         .rc("dll/directx/wine/d3dx11_43/version.rc", rc_includes, rc_flags, rc_defines)
         .spec2def("dll/directx/wine/d3dx11_43/d3dx11_43.spec", "d3dx11_43.dll")
         .spec_stubs()

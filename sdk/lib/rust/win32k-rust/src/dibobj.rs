@@ -298,8 +298,6 @@ unsafe fn IntSetDIBits_impl(
     ColorUse: u32,
 ) -> i32 {
     let SourceBitmap: HBITMAP;
-    let psurfDst: PSURFACE;
-    let psurfSrc: PSURFACE;
     let mut result: i32 = 0;
     let mut rcDst: RECT = core::mem::zeroed();
     let mut ptSrc: POINTL = core::mem::zeroed();
@@ -339,19 +337,21 @@ unsafe fn IntSetDIBits_impl(
         Bits as *mut core::ffi::c_void,
         0,
     );
-    if SourceBitmap.is_null() {
+    // Acquire the temporary bitmap first. Its two surface holds retire
+    // in reverse order before deletion, including either partial failure.
+    unsafe fn delete_bitmap(h: HBITMAP) { GreDeleteObject(h.cast()); }
+    use crate::scoped::LocalOwner;
+    let Some(bitmap) = LocalOwner::claim(SourceBitmap, delete_bitmap) else {
         EngSetLastError(ERROR_NO_SYSTEM_RESOURCES);
         return 0;
-    }
-
-    psurfDst = SURFACE_ShareLockSurface(hBitmap);
-    psurfSrc = SURFACE_ShareLockSurface(SourceBitmap);
+    };
+    let Some(dst) = LocalOwner::claim(SURFACE_ShareLockSurface(hBitmap), SURFACE_ShareUnlockSurface)
+        else { return 0 };
+    let Some(src) = LocalOwner::claim(SURFACE_ShareLockSurface(bitmap.raw()), SURFACE_ShareUnlockSurface)
+        else { return 0 };
+    let (psurfDst, psurfSrc) = (dst.raw(), src.raw());
 
     'cleanup: {
-        if !(!psurfSrc.is_null() && !psurfDst.is_null()) {
-            break 'cleanup;
-        }
-
         ppalDIB = CreateDIBPalette(bmi, DC, ColorUse);
         if ppalDIB.is_null() {
             EngSetLastError(ERROR_NO_SYSTEM_RESOURCES);
@@ -392,14 +392,6 @@ unsafe fn IntSetDIBits_impl(
     if !ppalDIB.is_null() {
         PALETTE_ShareUnlockPalette(ppalDIB);
     }
-    if !psurfSrc.is_null() {
-        SURFACE_ShareUnlockSurface(psurfSrc);
-    }
-    if !psurfDst.is_null() {
-        SURFACE_ShareUnlockSurface(psurfDst);
-    }
-    GreDeleteObject(SourceBitmap as *mut core::ffi::c_void);
-
     result
 }
 

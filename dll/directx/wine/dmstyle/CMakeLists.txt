@@ -24,7 +24,10 @@ add_library(dmstyle_shims OBJECT
     # style.c  # replaced by Rust (sdk/lib/rust/dmstyle-rust/src/dmstyle/style.rs)
     # styletrack.c  # replaced by Rust (sdk/lib/rust/dmstyle-rust/src/dmstyle/styletrack.rs)
     rust_cohab_stub.c
-    ${REACTOS_SOURCE_DIR}/dll/directx/wine/dmusic/dmobject.c)
+    # ../dmusic's shared band.c / dmobject.c / wave.c are Rust: dmusic-rust's bodies, linked
+    # as engine:dmusicshared_rust (sdk/lib/rust/dmusicshared-rust); the .c stay inert here.
+    # ${REACTOS_SOURCE_DIR}/dll/directx/wine/dmusic/dmobject.c
+    )
 target_link_libraries(dmstyle_shims PRIVATE wine wine_dll_register wine_dll_canunload dxguid uuid oldnames libole32 libadvapi32 libmsvcrt libkernel32 libntdll)
 set_wine_module(dmstyle_shims)
 add_dependencies(dmstyle_shims wineheaders)

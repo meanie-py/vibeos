@@ -64,10 +64,15 @@ pub mod externs {
 
 /// Which FC_PP repeat step the mutant engine breaks (0 = none). Single-threaded test.
 pub mod mutant {
-    pub static mut SITE: u32 = 0;
+    use core::sync::atomic::{AtomicU32, Ordering};
+    static SITE: AtomicU32 = AtomicU32::new(0);
+    /// Select the broken site (0 = none).
+    pub fn select(k: u32) {
+        SITE.store(k, Ordering::Relaxed);
+    }
     #[inline(never)]
     pub fn step(k: u32) -> u32 {
-        if unsafe { SITE } == k { 8 } else { 1 }
+        if SITE.load(Ordering::Relaxed) == k { 8 } else { 1 }
     }
 }
 
@@ -112,4 +117,76 @@ pub mod rpcrt4 {
         include!(concat!(env!("OUT_DIR"), "/ndr_marshall_mutant.rs"));
     }
     pub mod ndr_marshall;
+}
+
+/// The unmarshal bounds guard on a size that wraps the address space. With the old
+/// `Buffer.add(size) < Buffer` the wrapped end passed as in bounds in release builds;
+/// `size_fits` compares addresses, so it must refuse.
+#[cfg(test)]
+mod bounds {
+    use crate::rpcrt4::ndr_marshall::size_fits;
+    use core::ffi::{c_ulong, c_void};
+
+    extern "C" {
+        fn ndr_try(f: unsafe extern "C" fn(*mut c_void), arg: *mut c_void) -> c_ulong;
+    }
+
+    fn fits(buffer: usize, end: usize, size: u32) -> bool {
+        size_fits(buffer as *const u8, end as *const u8, size)
+    }
+
+    #[test]
+    fn a_size_that_wraps_the_address_space_is_rejected() {
+        // `top + 0x20` wraps to 0x10, below `end`: only an address compare catches it
+        assert!(!fits(usize::MAX - 15, usize::MAX - 1, 0x20));
+        assert!(!fits(0x1000, 0x1010, u32::MAX));
+    }
+
+    /// End to end: a conformant string whose wire counts say 0xFFFFFFF0 bytes, in a 16-byte
+    /// buffer, through the shipping NdrConformantStringUnmarshall. On i686 that length wraps
+    /// the buffer pointer; on x86_64 it runs far past the end. Either way the unmarshaller
+    /// must raise RPC_X_BAD_STUB_DATA before touching memory, never read past the buffer.
+    #[test]
+    fn a_wrapping_wire_string_length_is_refused() {
+        assert_eq!(unsafe { unmarshal_cstring(0xFFFF_FFF0) }, 1783); // RPC_X_BAD_STUB_DATA
+        assert_eq!(unsafe { unmarshal_cstring(4) }, 0); // the same buffer, honest counts
+    }
+
+    /// Unmarshal `[max][offset=0][actual]` + "abc\0" as FC_C_CSTRING; the raised status, or 0.
+    unsafe fn unmarshal_cstring(count: u32) -> c_ulong {
+        use crate::rpcrt4::ndr_marshall::NdrConformantStringUnmarshall;
+        use crate::types::{MIDL_STUB_MESSAGE, RPC_MESSAGE};
+        struct Arg {
+            msg: MIDL_STUB_MESSAGE,
+            out: *mut u8,
+        }
+        unsafe extern "C" fn run(a: *mut c_void) {
+            static FMT: [u8; 2] = [0x22, 0x5c]; // FC_C_CSTRING, FC_PAD
+            let a = &mut *(a as *mut Arg);
+            NdrConformantStringUnmarshall(&mut a.msg, &mut a.out, FMT.as_ptr(), 0);
+        }
+        let mut wire = [0u8; 16];
+        wire[0..4].copy_from_slice(&count.to_le_bytes()); // MaxCount
+        wire[8..12].copy_from_slice(&count.to_le_bytes()); // ActualCount
+        wire[12..16].copy_from_slice(b"abc\0");
+        let mut rpc: RPC_MESSAGE = core::mem::zeroed();
+        rpc.Buffer = wire.as_mut_ptr() as *mut c_void;
+        rpc.BufferLength = wire.len() as _;
+        let mut arg = Arg { msg: core::mem::zeroed(), out: core::ptr::null_mut() };
+        arg.msg.RpcMsg = &mut rpc;
+        arg.msg.Buffer = wire.as_mut_ptr();
+        arg.msg.BufferStart = wire.as_mut_ptr();
+        arg.msg.BufferEnd = wire.as_mut_ptr().add(wire.len());
+        arg.msg.IsClient = 1;
+        let mut out = [0u8; 8];
+        arg.out = out.as_mut_ptr();
+        ndr_try(run, &mut arg as *mut Arg as *mut c_void)
+    }
+
+    #[test]
+    fn sizes_up_to_the_end_pass_and_past_it_fail() {
+        assert!(fits(0x1000, 0x1010, 0x10));
+        assert!(fits(0x1000, 0x1010, 0));
+        assert!(!fits(0x1000, 0x1010, 0x11));
+    }
 }
