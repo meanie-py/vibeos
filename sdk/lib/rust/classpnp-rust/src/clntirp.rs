@@ -69,15 +69,16 @@ pub unsafe extern "C" fn DequeueDeferredClientIrp(Fdo: PDEVICE_OBJECT) -> PIRP {
     if IsListEmpty(&raw mut (*fdoData).DeferredClientIrpList) {
         irp = core::ptr::null_mut();
     } else {
-        let listEntry: PLIST_ENTRY;
-        let mut oldIrql: KIRQL = 0;
-        KeAcquireSpinLock((&raw mut (*fdoData).SpinLock).cast(), &mut oldIrql);
-        if IsListEmpty(&raw mut (*fdoData).DeferredClientIrpList) {
-            listEntry = core::ptr::null_mut();
-        } else {
-            listEntry = RemoveHeadList(&raw mut (*fdoData).DeferredClientIrpList);
-        }
-        KeReleaseSpinLock((&raw mut (*fdoData).SpinLock).cast(), oldIrql);
+        // Only the unlinked entry can leave this scope.
+        let listEntry = with_token::<AtMostDispatch, _>(|mut run| {
+            run.with_spin_lock((&raw mut (*fdoData).SpinLock).cast(), || {
+                if IsListEmpty(&raw mut (*fdoData).DeferredClientIrpList) {
+                    core::ptr::null_mut()
+                } else {
+                    RemoveHeadList(&raw mut (*fdoData).DeferredClientIrpList)
+                }
+            })
+        });
         if listEntry.is_null() {
             irp = core::ptr::null_mut();
         } else {

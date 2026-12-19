@@ -31,7 +31,7 @@ use ntkrnl_sys::driver_ddk::{
     IRP_MN_CANCEL_STOP_DEVICE, IRP_MN_QUERY_REMOVE_DEVICE,
 };
 use ntkrnl_sys::inline::tier1::{
-    IoGetCurrentIrpStackLocation, IoSkipCurrentIrpStackLocation,
+    IoGetCurrentIrpStackLocation,
     IoCopyCurrentIrpStackLocationToNext, IoSetCompletionRoutine,
 };
 use hid_sys::{PHIDP_PREPARSED_DATA, HidP_Input};
@@ -282,8 +282,12 @@ pub unsafe extern "system" fn KbdHid_Pnp(
             KbdHid_FreeResources(DeviceObject);
             /* fall through */
             (*Irp).IoStatus.__bindgen_anon_1.Status = STATUS_SUCCESS;
-            IoSkipCurrentIrpStackLocation(Irp);
-            IoCallDriver((*DeviceExtension).NextDeviceObject, Irp)
+            // SAFETY: the private report IRP is separate from this PnP dispatch.
+            ntkrnl_sys::forward::with_lower(
+                (*DeviceExtension).NextDeviceObject,
+                Irp,
+                |request| request.pass(),
+            )
         }
 
         m if m == IRP_MN_CANCEL_REMOVE_DEVICE
@@ -293,10 +297,11 @@ pub unsafe extern "system" fn KbdHid_Pnp(
         {
             /* indicate success */
             (*Irp).IoStatus.__bindgen_anon_1.Status = STATUS_SUCCESS;
-            /* skip irp stack location */
-            IoSkipCurrentIrpStackLocation(Irp);
-            /* dispatch to lower device */
-            IoCallDriver((*DeviceExtension).NextDeviceObject, Irp)
+            ntkrnl_sys::forward::with_lower(
+                (*DeviceExtension).NextDeviceObject,
+                Irp,
+                |request| request.pass(),
+            )
         }
 
         m if m == IRP_MN_REMOVE_DEVICE => {
@@ -311,11 +316,12 @@ pub unsafe extern "system" fn KbdHid_Pnp(
             /* indicate success */
             (*Irp).IoStatus.__bindgen_anon_1.Status = STATUS_SUCCESS;
 
-            /* skip irp stack location */
-            IoSkipCurrentIrpStackLocation(Irp);
-
-            /* dispatch to lower device */
-            let Status = IoCallDriver((*DeviceExtension).NextDeviceObject, Irp);
+            // SAFETY: only the private report IRP is freed after forwarding.
+            let Status = ntkrnl_sys::forward::with_lower(
+                (*DeviceExtension).NextDeviceObject,
+                Irp,
+                |request| request.pass(),
+            );
 
             IoFreeIrp((*DeviceExtension).Irp);
             IoDetachDevice((*DeviceExtension).NextDeviceObject);
@@ -375,10 +381,11 @@ pub unsafe extern "system" fn KbdHid_Pnp(
         }
 
         _ => {
-            /* skip irp stack location */
-            IoSkipCurrentIrpStackLocation(Irp);
-            /* dispatch to lower device */
-            IoCallDriver((*DeviceExtension).NextDeviceObject, Irp)
+            ntkrnl_sys::forward::with_lower(
+                (*DeviceExtension).NextDeviceObject,
+                Irp,
+                |request| request.pass(),
+            )
         }
     }
 }

@@ -1710,7 +1710,7 @@ def cmd_crate_repair(args):
         features=args.features.split(",") if args.features else (),
     )
     crate_repair.print_session(session, as_json=args.json)
-    if session.status in ("regressed", "max_passes"):
+    if session.status in ("regressed", "masked", "max_passes"):
         sys.exit(1)
 
 

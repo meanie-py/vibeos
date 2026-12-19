@@ -263,13 +263,16 @@ pub unsafe extern "system" fn KdpCommandString(
     TrapFrame: PKTRAP_FRAME,
     ExceptionFrame: PKEXCEPTION_FRAME,
 ) {
-    let prcb = KeGetCurrentPrcb() as *mut _KPRCB;
-
     if PreviousMode != 0 || KdDebuggerNotPresent != 0 {
         return;
     }
 
     let enable = KdEnterDebugger(TrapFrame.cast(), ExceptionFrame.cast());
+    // Only now: KdEnterDebugger raised IRQL, disabled interrupts and froze the other CPUs, so
+    // this thread cannot migrate. The C fetches it at entry, where a thread that moved before
+    // the freeze would write its CONTEXT into a frozen CPU's ProcessorState, which that CPU
+    // then loads when it thaws.
+    let prcb = KeGetCurrentPrcb() as *mut _KPRCB;
 
     KiSaveProcessorControlState(core::ptr::addr_of_mut!((*prcb).ProcessorState));
     KdpMoveMemory(
@@ -304,13 +307,16 @@ pub unsafe extern "system" fn KdpSymbol(
     TrapFrame: PKTRAP_FRAME,
     ExceptionFrame: PKEXCEPTION_FRAME,
 ) {
-    let prcb = KeGetCurrentPrcb() as *mut _KPRCB;
-
     if PreviousMode != 0 || KdDebuggerNotPresent != 0 {
         return;
     }
 
     let enable = KdEnterDebugger(TrapFrame.cast(), ExceptionFrame.cast());
+    // Only now: KdEnterDebugger raised IRQL, disabled interrupts and froze the other CPUs, so
+    // this thread cannot migrate. The C fetches it at entry, where a thread that moved before
+    // the freeze would write its CONTEXT into a frozen CPU's ProcessorState, which that CPU
+    // then loads when it thaws.
+    let prcb = KeGetCurrentPrcb() as *mut _KPRCB;
 
     KiSaveProcessorControlState(core::ptr::addr_of_mut!((*prcb).ProcessorState));
     KdpMoveMemory(

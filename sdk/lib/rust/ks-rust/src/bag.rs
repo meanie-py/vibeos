@@ -1,3 +1,4 @@
+use ntkrnl_sys::token::{with_token, BelowDispatch};
 use crate::types::*;
 use crate::glue::*;
 use ntkrnl_sys::globals::*;
@@ -5,7 +6,12 @@ use ntkrnl_sys::base::*;
 use ntkrnl_sys::constants::*;
 use ntkrnl_sys::interlocked::*;
 use ntkrnl_sys::mm::*;
-use ntkrnl_sys::ddk::{ExFreePool, _KWAIT_REASON_Executive, KeReleaseMutex, KeWaitForSingleObject};
+use ntkrnl_sys::ddk::ExFreePool;
+
+// Each bag borrows a live device KMUTEX. The owner keeps it resident
+// through release, including recursive calls during copy and edit.
+// As before, either ownership result grants one acquisition. These kernel
+// mutexes require callers to return on the acquiring thread.
 use crate::misc::{AllocateItem, FreeItem};
 use core::ffi::c_void;
 
@@ -73,45 +79,36 @@ pub unsafe extern "system" fn KsAddItemToObjectBag(
 ) -> NTSTATUS {
     let Bag = ObjectBag as PKSIOBJECT_BAG;
 
-    KeWaitForSingleObject(
-        (*Bag).BagMutex as PVOID,
-        _KWAIT_REASON_Executive,
-        0i32 as KPROCESSOR_MODE,
-        FALSE as BOOLEAN,
-        core::ptr::null_mut(),
-    );
+    with_token::<BelowDispatch, _>(|token| {
+        token.with_mutant((*Bag).BagMutex.cast(), |_, _| {
+            let BagEntry = KspFindObjectBagItem(&raw mut (*Bag).ObjectList, Item);
 
-    let BagEntry = KspFindObjectBagItem(&raw mut (*Bag).ObjectList, Item);
+            if !BagEntry.is_null() {
+                InterlockedIncrement(&raw mut (*BagEntry).References as PLONG);
+                return STATUS_SUCCESS;
+            }
 
-    if !BagEntry.is_null() {
-        InterlockedIncrement(&raw mut (*BagEntry).References as PLONG);
-        KeReleaseMutex((*Bag).BagMutex, FALSE as BOOLEAN);
-        return STATUS_SUCCESS;
-    }
+            let BagEntry = AllocateItem(
+                NonPagedPool,
+                core::mem::size_of::<KSIOBJECT_BAG_ENTRY>() as SIZE_T,
+            ) as PKSIOBJECT_BAG_ENTRY;
 
-    let BagEntry = AllocateItem(
-        NonPagedPool,
-        core::mem::size_of::<KSIOBJECT_BAG_ENTRY>() as SIZE_T,
-    ) as PKSIOBJECT_BAG_ENTRY;
+            if BagEntry.is_null() {
+                return STATUS_INSUFFICIENT_RESOURCES;
+            }
 
-    if BagEntry.is_null() {
-        KeReleaseMutex((*Bag).BagMutex, FALSE as BOOLEAN);
-        return STATUS_INSUFFICIENT_RESOURCES;
-    }
+            (*BagEntry).References = 1;
+            (*BagEntry).Item = Item;
+            if Free.is_some() {
+                (*BagEntry).Free = Free;
+            } else {
+                (*BagEntry).Free = cb!(ExFreePool);
+            }
 
-    (*BagEntry).References = 1;
-    (*BagEntry).Item = Item;
-    if Free.is_some() {
-        (*BagEntry).Free = Free;
-    } else {
-        (*BagEntry).Free = cb!(ExFreePool);
-    }
-
-    InsertTailList(&raw mut (*Bag).ObjectList, &raw mut (*BagEntry).Entry);
-
-    KeReleaseMutex((*Bag).BagMutex, FALSE as BOOLEAN);
-
-    STATUS_SUCCESS
+            InsertTailList(&raw mut (*Bag).ObjectList, &raw mut (*BagEntry).Entry);
+            STATUS_SUCCESS
+        })
+    })
 }
 #[no_mangle]
 pub unsafe extern "C" fn KspGetObjectItemReferenceCount(
@@ -143,51 +140,42 @@ pub unsafe extern "system" fn KsRemoveItemFromObjectBag(
     Free: BOOLEAN,
 ) -> ULONG {
     let Bag = ObjectBag as PKSIOBJECT_BAG;
-    let BagEntry: PKSIOBJECT_BAG_ENTRY;
-    let mut TotalRefs: ULONG;
+    with_token::<BelowDispatch, _>(|token| {
+        token.with_mutant((*Bag).BagMutex.cast(), |_, _| {
+            let BagEntry: PKSIOBJECT_BAG_ENTRY;
+            let mut TotalRefs: ULONG;
+            BagEntry = KspFindObjectBagItem(&mut (*Bag).ObjectList, Item);
 
-    KeWaitForSingleObject(
-        (*Bag).BagMutex as PVOID,
-        _KWAIT_REASON_Executive,
-        0i32 as KPROCESSOR_MODE,
-        FALSE,
-        core::ptr::null_mut(),
-    );
-
-    BagEntry = KspFindObjectBagItem(&mut (*Bag).ObjectList, Item);
-
-    if BagEntry.is_null() {
-        KeReleaseMutex((*Bag).BagMutex, FALSE);
-        return 0;
-    }
-
-    TotalRefs = (*BagEntry).References;
-    TotalRefs = TotalRefs.wrapping_add(KspGetObjectItemReferenceCount(
-        (*Bag).DeviceHeader as PKSIDEVICE_HEADER,
-        Item,
-    ));
-
-    InterlockedDecrement(&mut (*BagEntry).References as *mut ULONG as PLONG);
-
-    if (*BagEntry).References == 0 {
-        RemoveEntryList(&mut (*BagEntry).Entry);
-    }
-
-    if TotalRefs == 1 {
-        if Free != 0 {
-            if let Some(free_fn) = (*BagEntry).Free {
-                free_fn((*BagEntry).Item);
+            if BagEntry.is_null() {
+                return 0;
             }
-        }
-    }
 
-    if (*BagEntry).References == 0 {
-        FreeItem(BagEntry as PVOID);
-    }
+            TotalRefs = (*BagEntry).References;
+            TotalRefs = TotalRefs.wrapping_add(KspGetObjectItemReferenceCount(
+                (*Bag).DeviceHeader as PKSIDEVICE_HEADER,
+                Item,
+            ));
 
-    KeReleaseMutex((*Bag).BagMutex, FALSE);
+            InterlockedDecrement(&mut (*BagEntry).References as *mut ULONG as PLONG);
 
-    TotalRefs
+            if (*BagEntry).References == 0 {
+                RemoveEntryList(&mut (*BagEntry).Entry);
+            }
+
+            if TotalRefs == 1 {
+                if Free != 0 {
+                    if let Some(free_fn) = (*BagEntry).Free {
+                        free_fn((*BagEntry).Item);
+                    }
+                }
+            }
+
+            if (*BagEntry).References == 0 {
+                FreeItem(BagEntry as PVOID);
+            }
+            TotalRefs
+        })
+    })
 }
 
 #[no_mangle]
@@ -198,24 +186,30 @@ pub unsafe extern "system" fn KsCopyObjectBagItems(
     let ObjectBagSrc = ObjectBagSource as PKSIOBJECT_BAG;
     let ObjectBagDest = ObjectBagDestination as PKSIOBJECT_BAG;
 
-    KeWaitForSingleObject(
-        (*ObjectBagSrc).BagMutex as PVOID,
-        _KWAIT_REASON_Executive,
-        0i32 as KPROCESSOR_MODE,
-        FALSE as BOOLEAN,
-        core::ptr::null_mut(),
-    );
+    // The source remains held across any destination acquisition. If
+    // both bags use the same mutex only one outer hold is required.
+    with_token::<BelowDispatch, _>(|token| {
+        let source = (*ObjectBagSrc).BagMutex;
+        token.with_mutant(source.cast(), |next, _| {
+            let destination = (*ObjectBagDest).BagMutex;
+            if source == destination {
+                copy_locked_bag(ObjectBagSrc, ObjectBagDestination)
+            } else {
+                next.with_mutant(destination.cast(), |_, _| {
+                    copy_locked_bag(ObjectBagSrc, ObjectBagDestination)
+                })
+            }
+        })
+    })
+}
 
-    if (*ObjectBagSrc).BagMutex != (*ObjectBagDest).BagMutex {
-        KeWaitForSingleObject(
-            (*ObjectBagDest).BagMutex as PVOID,
-            _KWAIT_REASON_Executive,
-            0i32 as KPROCESSOR_MODE,
-            FALSE as BOOLEAN,
-            core::ptr::null_mut(),
-        );
-    }
-
+/// # Safety
+/// The caller holds both live bag mutexes (possibly the same mutex).
+/// KsAddItemToObjectBag acquires the destination recursively.
+unsafe fn copy_locked_bag(
+    ObjectBagSrc: PKSIOBJECT_BAG,
+    ObjectBagDestination: KSOBJECT_BAG,
+) -> NTSTATUS {
     let mut Entry = (*ObjectBagSrc).ObjectList.Flink;
     let mut Status = STATUS_SUCCESS;
 
@@ -232,13 +226,6 @@ pub unsafe extern "system" fn KsCopyObjectBagItems(
 
         Entry = (*Entry).Flink;
     }
-
-    if (*ObjectBagSrc).BagMutex != (*ObjectBagDest).BagMutex {
-        KeReleaseMutex((*ObjectBagDest).BagMutex, FALSE);
-    }
-
-    KeReleaseMutex((*ObjectBagSrc).BagMutex, FALSE);
-
     Status
 }
 
@@ -246,42 +233,35 @@ pub unsafe extern "system" fn KsCopyObjectBagItems(
 pub unsafe extern "system" fn KsFreeObjectBag(
     ObjectBag: KSOBJECT_BAG,
 ) {
-    let mut Entry: PLIST_ENTRY;
-    let mut Bag: PKSIOBJECT_BAG;
-    let mut BagEntry: PKSIOBJECT_BAG_ENTRY;
-    let mut TotalRefs: ULONG;
+    let Bag = ObjectBag as PKSIOBJECT_BAG;
+    // Unlink under the device mutex. Release before freeing the bag itself.
+    with_token::<BelowDispatch, _>(|token| {
+        token.with_mutant((*Bag).BagMutex.cast(), |_, _| {
+            let mut Entry: PLIST_ENTRY;
+            let mut BagEntry: PKSIOBJECT_BAG_ENTRY;
+            let mut TotalRefs: ULONG;
+            while !IsListEmpty(&mut (*Bag).ObjectList) {
+                Entry = RemoveHeadList(&mut (*Bag).ObjectList);
+                BagEntry = (Entry as usize)
+                    .wrapping_sub(core::mem::offset_of!(KSIOBJECT_BAG_ENTRY, Entry))
+                    as *mut KSIOBJECT_BAG_ENTRY;
 
-    Bag = ObjectBag as PKSIOBJECT_BAG;
+                TotalRefs = KspGetObjectItemReferenceCount(
+                    (*Bag).DeviceHeader as PKSIDEVICE_HEADER,
+                    &raw mut (*BagEntry).Item as PVOID,
+                );
 
-    KeWaitForSingleObject(
-        (*Bag).BagMutex as PVOID,
-        _KWAIT_REASON_Executive,
-        0i32 as KPROCESSOR_MODE,
-        0u8,
-        core::ptr::null_mut(),
-    );
+                if TotalRefs == 0 {
+                    let free_fn = (*BagEntry).Free;
+                    free_fn.expect("non-null function pointer")((*BagEntry).Item);
+                }
 
-    while !IsListEmpty(&mut (*Bag).ObjectList) {
-        Entry = RemoveHeadList(&mut (*Bag).ObjectList);
-        BagEntry = (Entry as usize)
-            .wrapping_sub(core::mem::offset_of!(KSIOBJECT_BAG_ENTRY, Entry))
-            as *mut KSIOBJECT_BAG_ENTRY;
+                FreeItem(BagEntry as PVOID);
+            }
 
-        TotalRefs = KspGetObjectItemReferenceCount(
-            (*Bag).DeviceHeader as PKSIDEVICE_HEADER,
-            &raw mut (*BagEntry).Item as PVOID,
-        );
-
-        if TotalRefs == 0 {
-            let free_fn = (*BagEntry).Free;
-            free_fn.expect("non-null function pointer")((*BagEntry).Item);
-        }
-
-        FreeItem(BagEntry as PVOID);
-    }
-
-    RemoveEntryList(&mut (*Bag).Entry);
-    KeReleaseMutex((*Bag).BagMutex, 0u8);
+            RemoveEntryList(&mut (*Bag).Entry);
+        })
+    });
     FreeItem(Bag as PVOID);
 }
 
@@ -294,63 +274,54 @@ pub unsafe extern "system" fn _KsEdit(
     Tag: ULONG,
 ) -> NTSTATUS {
     let Bag = ObjectBag as PKSIOBJECT_BAG;
-    let mut BagEntry: PKSIOBJECT_BAG_ENTRY;
-    let mut Item: PVOID;
-    let mut Status: NTSTATUS;
-
-    KeWaitForSingleObject(
-        (*Bag).BagMutex as PVOID,
-        _KWAIT_REASON_Executive,
-        0i32 as KPROCESSOR_MODE,
-        FALSE as BOOLEAN,
-        core::ptr::null_mut(),
-    );
-
-    if !(*PointerToPointerToItem).is_null() {
-        BagEntry = KspFindObjectBagItem(&mut (*Bag).ObjectList, *PointerToPointerToItem);
-    } else {
-        BagEntry = core::ptr::null_mut();
-    }
-
-    if BagEntry.is_null() || NewSize > OldSize {
-        Item = AllocateItem(NonPagedPool, NewSize as usize);
-        if Item.is_null() {
-            KeReleaseMutex((*Bag).BagMutex, FALSE);
-            return STATUS_INSUFFICIENT_RESOURCES;
-        }
-
-        Status = KsAddItemToObjectBag(Bag as KSOBJECT_BAG, Item, None);
-        if !NT_SUCCESS(Status) {
-            FreeItem(Item);
-            KeReleaseMutex((*Bag).BagMutex, FALSE);
-            return Status;
-        }
-
-        if !(*PointerToPointerToItem).is_null() {
-            if OldSize >= NewSize {
-                core::ptr::copy(
-                    *PointerToPointerToItem as *const u8,
-                    Item as *mut u8,
-                    NewSize as usize,
-                );
+    with_token::<BelowDispatch, _>(|token| {
+        token.with_mutant((*Bag).BagMutex.cast(), |_, _| {
+            let mut BagEntry: PKSIOBJECT_BAG_ENTRY;
+            let mut Item: PVOID;
+            let mut Status: NTSTATUS;
+            if !(*PointerToPointerToItem).is_null() {
+                BagEntry = KspFindObjectBagItem(&mut (*Bag).ObjectList, *PointerToPointerToItem);
             } else {
-                core::ptr::copy(
-                    *PointerToPointerToItem as *const u8,
-                    Item as *mut u8,
-                    OldSize as usize,
-                );
+                BagEntry = core::ptr::null_mut();
             }
-        }
 
-        if !BagEntry.is_null() {
-            KsRemoveItemFromObjectBag(ObjectBag, (*BagEntry).Item, TRUE);
-        }
+            if BagEntry.is_null() || NewSize > OldSize {
+                Item = AllocateItem(NonPagedPool, NewSize as usize);
+                if Item.is_null() {
+                    return STATUS_INSUFFICIENT_RESOURCES;
+                }
 
-        *PointerToPointerToItem = Item;
-    }
+                Status = KsAddItemToObjectBag(Bag as KSOBJECT_BAG, Item, None);
+                if !NT_SUCCESS(Status) {
+                    FreeItem(Item);
+                    return Status;
+                }
 
-    KeReleaseMutex((*Bag).BagMutex, FALSE);
-    STATUS_SUCCESS
+                if !(*PointerToPointerToItem).is_null() {
+                    if OldSize >= NewSize {
+                        core::ptr::copy(
+                            *PointerToPointerToItem as *const u8,
+                            Item as *mut u8,
+                            NewSize as usize,
+                        );
+                    } else {
+                        core::ptr::copy(
+                            *PointerToPointerToItem as *const u8,
+                            Item as *mut u8,
+                            OldSize as usize,
+                        );
+                    }
+                }
+
+                if !BagEntry.is_null() {
+                    KsRemoveItemFromObjectBag(ObjectBag, (*BagEntry).Item, TRUE);
+                }
+
+                *PointerToPointerToItem = Item;
+            }
+            STATUS_SUCCESS
+        })
+    })
 }
 
 

@@ -141,14 +141,22 @@ def test_unlocated_flips_get_their_own_section_and_keep_their_claims(tmp_path, m
     monkeypatch.setattr(f, "REPO", tmp_path)
     monkeypatch.setattr(f, "_WINE_SYNCED", set())
     doc = tmp_path / "queue.md"
-    gone = [{"c": "sdk/lib/rtl/foo.c", "crates": ["rtl-rust"], "dated": "UNLOCATED"}]
+    gone = [
+        {
+            "c": "sdk/lib/rtl/foo.c",
+            "crates": ["rtl-rust"],
+            "dated": "UNLOCATED",
+            "commits": [("ed51a5d1e22" + "0" * 29, 12)],
+            "lines": 12,
+        }
+    ]
     f.emit_doc(doc, [], "539b424a612", gone)
     text = doc.read_text()
     assert "## UNLOCATED: no Rust found (1 files)" in text
-    assert "| `sdk/lib/rtl/foo.c` | `rtl-rust` |  |  |" in text
-    doc.write_text(text.replace("| `rtl-rust` |  |  |", "| `rtl-rust` | mapped by hand | CRT |"))
+    assert "| `sdk/lib/rtl/foo.c` | `rtl-rust` | ed51a5d1e22 | 12 |  |  |" in text
+    doc.write_text(text.replace("| 12 |  |  |", "| 12 | mapped by hand | CRT |"))
     f.emit_doc(doc, [], "539b424a612", gone)
-    assert "| `rtl-rust` | mapped by hand | CRT |" in doc.read_text()
+    assert "| 12 | mapped by hand | CRT |" in doc.read_text()
 
 
 def test_a_flip_comment_naming_its_rs_is_the_owner(tmp_path, monkeypatch):
@@ -170,3 +178,35 @@ def test_a_flip_comment_naming_its_rs_is_the_owner(tmp_path, monkeypatch):
     # Without the path in the comment, the crate search still finds `<stem>_cpp_h.rs`.
     cm.write_text("# loaddlg.cpp  # replaced by Rust (rapps-rust)\n")
     assert f.rust_files(c, "base/applications/rapps/CMakeLists.txt", {}) == (want, "rust")
+
+
+def test_a_targets_only_body_crate_is_searched_last(tmp_path, monkeypatch):
+    """pciidex's flip block names the crate in its header comment, not beside each file."""
+    monkeypatch.setattr(f, "REPO", tmp_path)
+    for crate in ("pciidex-rust", "other-rust"):
+        (tmp_path / "sdk/lib/rust" / crate).mkdir(parents=True)
+    cmake = tmp_path / "CMakeLists.txt"
+    cmake.write_text("#     chipset/hpt.c\nrust_cell(pciidex\n    BODY_CRATE pciidex-rust\n)\n")
+    found = f.candidate_crates("chipset/hpt.c", "CMakeLists.txt", {})
+    assert [r.name for r in found] == ["pciidex-rust"]
+    # Two targets in one file: nothing says which one owns the C.
+    cmake.write_text(cmake.read_text() + "rust_cell(o\n    BODY_CRATE other-rust\n)\n")
+    assert f.candidate_crates("chipset/hpt.c", "CMakeLists.txt", {}) == []
+
+
+def test_an_unlocated_flip_counts_changes_since_the_first_rust(monkeypatch):
+    monkeypatch.setattr(f, "rust_files", lambda *_: ([], "unlocated"))
+    monkeypatch.setattr(f, "candidate_crates", lambda *_: [])
+    monkeypatch.setattr(f, "first_rust", lambda: "first")
+    monkeypatch.setattr(f, "real_lines", lambda h, _c: {"real": 7, "cosmetic": 0}[h])
+    revs = {"a.c": "real\ncosmetic", "b.c": "cosmetic", "c.c": ""}
+
+    def git(*args):
+        assert args[:3] == ("rev-list", "--no-merges", "first..base")
+        return revs[args[-1]]
+
+    monkeypatch.setattr(f, "git", git)
+    row = f.drift("CMakeLists.txt", "a.c", "base", {})
+    assert row and (row["commits"], row["lines"], row["cosmetic"]) == ([("real", 7)], 7, 1)
+    assert f.drift("CMakeLists.txt", "b.c", "base", {}) is None
+    assert f.drift("CMakeLists.txt", "c.c", "base", {}) is None

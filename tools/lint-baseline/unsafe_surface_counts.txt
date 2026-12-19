@@ -71,7 +71,7 @@ charmap-rust 47
 chcp-rust 1
 chkdsk-rust 6
 cicero-rust 2166
-classpnp-rust 458
+classpnp-rust 459
 clb-rust 9
 cleanmgr-rust 174
 clip-rust 3
@@ -306,7 +306,7 @@ kdstub-rust 1
 kdvm-rust 21
 ke-inlines 92
 ke-macros 50
-kernel-safety 149
+kernel-safety 150
 kernel-safety-loom 18
 kernel32-rust 1678
 kernel32-shared-rust 6
@@ -314,7 +314,7 @@ kernel32-vista-rust 76
 kernelbase-rust 2
 kmdf-sys 425
 kmixer-rust 44
-ks-rust 528
+ks-rust 529
 ksecdd-rust 77
 ksuser-rust 10
 l3codeca-rust 15
@@ -450,10 +450,10 @@ notepad-rust 94
 npfs-rust 127
 nslookup-rust 56
 nt-rust 3
-ntdll-rust 329
+ntdll-rust 330
 ntdll-sys 20
 ntdsapi-rust 10
-ntkrnl-sys 823
+ntkrnl-sys 831
 ntlanman-rust 17
 ntmarta-rust 29
 ntobjshex-rust 527
@@ -504,7 +504,7 @@ processr-rust 9
 profmap-rust 3
 progman-rust 70
 propsys-rust 113
-ps-rust 318
+ps-rust 319
 psapi-rust 34
 pstorec-rust 28
 qcap-rust 426
@@ -738,7 +738,7 @@ wevtapi-rust 17
 where-rust 21
 whoami-rust 17
 whois-rust 5
-win32k-rust 5660
+win32k-rust 5661
 win32macros-rust 91
 win32u-rust 1
 windowscodecs-rust 1569

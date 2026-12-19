@@ -236,12 +236,9 @@ pub unsafe extern "system" fn ACPIDispatchCreateClose(
     DeviceObject: PDEVICE_OBJECT,
     Irp: PIRP,
 ) -> NTSTATUS {
-    (*Irp).IoStatus.__bindgen_anon_1.Status = STATUS_SUCCESS;
-    (*Irp).IoStatus.Information = 0;
-
-    IoCompleteRequest(Irp, IO_NO_INCREMENT);
-
-    STATUS_SUCCESS
+    // SAFETY: only create and close reach this leaf. Both own a live file
+    // and complete immediately without a cancellation or pending obligation.
+    ntkrnl_sys::irp::dispatch(Irp, IO_NO_INCREMENT, |_| ntkrnl_sys::irp::Done::success())
 }
 
 // ===========================================================================

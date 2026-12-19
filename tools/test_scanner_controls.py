@@ -3265,6 +3265,21 @@ mod tests {
 
 CONTROLS: list[Control] = [
     Control(
+        # combase WindowsTrimStringEnd never rejected an empty string (2026-12-19).
+        name="scan_guard_compares_own_error",
+        script="tools/vibeos-lint/src/rules/guard_compares_own_error.rs",
+        bad={
+            "sdk/lib/rust/w-rust/src/string.rs": "pub fn trim(len: u32) -> i32 {\n"
+            "    if len == E_INVALIDARG as u32 {\n        return E_INVALIDARG;\n    }\n"
+            "    S_OK\n}\n"
+        },
+        good={
+            "sdk/lib/rust/w-rust/src/string.rs": "pub fn trim(len: u32, hr: i32) -> i32 {\n"
+            "    if len == 0 {\n        return E_INVALIDARG;\n    }\n"
+            "    if hr == E_NOINTERFACE {\n        return E_NOINTERFACE;\n    }\n    S_OK\n}\n"
+        },
+    ),
+    Control(
         # rshell's POST_BUILD copy on its cargo target ran every build (2026-12-06).
         name="build_event_on_custom_target",
         script="tools/vibeos-lint/src/rules/build_event_on_custom_target.rs",

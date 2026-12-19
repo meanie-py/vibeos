@@ -426,12 +426,17 @@ unsafe extern "C" fn AtaAhciPhyWaitForReady(ChanData: PCHANNEL_DATA_AHCI) -> BOO
     );
 }
 
+/// Seconds of PxTFD.STS = 0xFF before a port is taken to be empty (upstream 68f7531d27): a Port
+/// Multiplier with no drives can hold that value for the whole timeout.
+const AHCI_READY_DRIVE_RETRY_COUNT: ULONG = 3;
+
 unsafe extern "C" fn AtaAhciWaitForDeviceReady(
     mut ChanData: PCHANNEL_DATA_AHCI,
     mut TimeOut: ULONG,
 ) -> BOOLEAN {
     let mut i: ULONG = 0;
     let mut TaskFileData: ULONG = 0;
+    let mut SecondsDisconnected: ULONG = 0;
     i = 0;
     while i < 10 {
         TaskFileData = AHCI_PORT_READ((*ChanData).IoBase, PxTaskFileData);
@@ -447,6 +452,9 @@ unsafe extern "C" fn AtaAhciWaitForDeviceReady(
         if TaskFileData & (IDE_STATUS_BUSY | IDE_STATUS_DRQ) == 0 {
             return TRUE;
         }
+        if TaskFileData & AHCI_PXTFD_STATUS_MASK != 0xFF {
+            SecondsDisconnected = 0;
+        }
         if i.wrapping_rem(AHCI_DELAY_1_SECOND) == 0 && i != 0 {
             if AtaAhciIsHbaHotRemoved(ChanData) != 0 {
                 return FALSE;
@@ -458,6 +466,16 @@ unsafe extern "C" fn AtaAhciWaitForDeviceReady(
                 TaskFileData,
                 i,
             );
+
+            SecondsDisconnected += 1;
+            if SecondsDisconnected >= AHCI_READY_DRIVE_RETRY_COUNT {
+                WARN!(
+                    b"CH %lu: Nothing connected? %08lx\n\0".as_ptr() as *const i8,
+                    (*ChanData).__bindgen_anon_1.Channel,
+                    AHCI_PORT_READ((*ChanData).IoBase, PxSataStatus),
+                );
+                return FALSE;
+            }
 
             AHCI_PORT_WRITE((*ChanData).IoBase, PxSataError, 0xFFFFFFFF);
         }

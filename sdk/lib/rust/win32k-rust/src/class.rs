@@ -1919,22 +1919,23 @@ pub unsafe extern "C" fn UserGetClassName(
             let TempBufCap = BufLen.max(1);
             let TempBuf: PWSTR =
                 ExAllocatePoolWithTag(PagedPool, TempBufCap as SIZE_T, USERTAG_CLASS) as PWSTR;
-            if TempBuf.is_null() {
+            // SAFETY: the atom query fills private scratch space copied out before release.
+            let Some(TempBuf) = kernel_safety::PoolBuffer::adopt(TempBuf, USERTAG_CLASS, ExFreePoolWithTag) else {
                 EngSetLastError(ERROR_NOT_ENOUGH_MEMORY);
                 break 'leave;
-            }
+            };
 
             Status = RtlQueryAtomInAtomTable(
                 gAtomTable as _,
                 if Atom != 0 { Atom } else { (*Class).atomNVClassName },
                 core::ptr::null_mut(),
                 core::ptr::null_mut(),
-                TempBuf,
+                TempBuf.as_ptr(),
                 &mut BufLen,
             );
 
             if !NT_SUCCESS(Status) {
-                ExFreePoolWithTag(TempBuf as *mut c_void, USERTAG_CLASS);
+                drop(TempBuf);
                 SetLastNtError(Status);
                 break 'leave;
             }
@@ -1945,19 +1946,19 @@ pub unsafe extern "C" fn UserGetClassName(
             // whatever the caller's buffer held past the name (a zeroed buffer hid it).
             let mut CopyLen = BufLen.min(TempBufCap) as usize;
             if CopyLen + core::mem::size_of::<WCHAR>() <= TempBufCap as usize {
-                *TempBuf.add(CopyLen / core::mem::size_of::<WCHAR>()) = 0;
+                *TempBuf.as_ptr().add(CopyLen / core::mem::size_of::<WCHAR>()) = 0;
                 CopyLen += core::mem::size_of::<WCHAR>();
             }
             if let Err(_st) = ntkrnl_sys::probe::safe_copy_raw(
                 (*ClassName).Buffer as *mut c_void,
-                TempBuf as *const c_void,
+                TempBuf.as_ptr() as *const c_void,
                 CopyLen,
             ) {
-                ExFreePoolWithTag(TempBuf as *mut c_void, USERTAG_CLASS);
+                drop(TempBuf);
                 SetLastNtError(STATUS_ACCESS_VIOLATION);
                 break 'leave;
             }
-            ExFreePoolWithTag(TempBuf as *mut c_void, USERTAG_CLASS);
+            drop(TempBuf);
 
             Ret = (BufLen / core::mem::size_of::<WCHAR>() as ULONG) as INT;
         }

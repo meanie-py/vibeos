@@ -2115,6 +2115,7 @@ pub const IDS_OPEN_FAILED: u32 = 102;
 pub const IDS_THIS_COMMANDS: u32 = 103;
 pub const IDS_CONTEXT_COMMANDS: u32 = 104;
 pub const IDS_ALIAS_NOT_FOUND: u32 = 105;
+pub const IDS_ALIAS_NO_BUILTIN: u32 = 106;
 pub const IDS_HELP_HEADER: u32 = 200;
 pub const IDS_HELP_FOOTER: u32 = 201;
 pub const IDS_SUBCONTEXT_HEADER: u32 = 202;
