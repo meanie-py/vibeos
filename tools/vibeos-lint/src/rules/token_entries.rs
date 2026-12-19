@@ -28,6 +28,61 @@ const CORE: &str = "ntkrnl-sys/src/token.rs";
 // entry points from callbacks installed by address. Keep both lists closed.
 fn reviewed(path: &str, name: &str, abi: &str) -> Option<(&'static str, bool)> {
     let level = match (path, name, abi) {
+        // Nonpaged driver list operations and ClassPnP cache snapshots.
+        ("classpnp-rust/src/class.rs", "ServiceTransferRequest", "C")
+        | ("classpnp-rust/src/class_part_b.rs", "ClassInterpretSenseInfo", "system")
+        | ("classpnp-rust/src/class_part_c.rs", "ClasspBlockLimitsDataSnapshot", "C")
+        | ("classpnp-rust/src/class_part_d.rs", "ClasspRefreshFunctionSupportInfo", "C")
+        | ("classpnp-rust/src/clntirp.rs", "DequeueDeferredClientIrp", "C")
+        | ("classpnp-rust/src/utils.rs", "ClassDeviceHwFirmwareGetInfoProcess", "C")
+        | ("classpnp-rust/src/xferpkt.rs", "NewTransferPacket", "C")
+        | (
+            "usbport-rust/src/endpoint.rs",
+            "USBPORT_EndpointHasQueuedTransfers"
+            | "USBPORT_NukeAllEndpoints"
+            | "USBPORT_DeleteEndpoint"
+            | "USBPORT_ClosePipe",
+            "system",
+        )
+        | (
+            "usbport-rust/src/queue.rs",
+            "USBPORT_QueueActiveUrbToEndpoint" | "USBPORT_AbortEndpoint",
+            "system",
+        )
+        | (
+            "usbport-rust/src/usbport.rs",
+            "USBPORT_FindUSB2Controller" | "USBPORT_FlushDoneTransfers",
+            "system",
+        ) => "AtMostDispatch",
+        // KeInitializeDpc installs the event producer. Only the receiver waits.
+        ("acpi-rust/src/bus.rs", "acpi_bus_generate_event_dpc", "system") => "Dispatch",
+        (
+            "acpi-rust/src/bus.rs",
+            "acpi_bus_receive_event" | "acpi_bus_register_driver" | "acpi_bus_unregister_driver",
+            "C",
+        )
+        | ("acpi-rust/src/pnp.rs", "Bus_InitializePdo", "C")
+        | ("classpnp-rust/src/power.rs", "ClasspEnableIdlePower", "C")
+        | (
+            "fltmgr-rust/src/Messaging.rs",
+            "FltCreateCommunicationPort" | "FltpServerPortClose",
+            "system",
+        )
+        | ("fltmgr-rust/src/Messaging.rs", "FltpMsgCreate" | "FltpDisconnectPort", "C")
+        | (
+            "config-rust/src/cmalloc.rs",
+            "CmpFreeKeyControlBlock"
+            | "CmpAllocateKeyControlBlock"
+            | "CmpAllocateDelayItem"
+            | "CmpFreeDelayItem",
+            "system",
+        )
+        | (
+            "config-rust/src/cmdelay.rs",
+            "CmpDelayDerefKeyControlBlock" | "CmpAddToDelayedClose" | "CmpRemoveFromDelayedClose",
+            "system",
+        )
+        | ("config-rust/src/cmhook.rs", "CmRegisterCallback", "system") => "BelowDispatch",
         ("iomgr-rust/src/irp.rs", "IoForwardIrpSynchronously", "system") => "BelowDispatch",
         // Ordinary driver spin locks. Cancel paths enter these scopes only
         // after releasing the I/O manager's cancel lock.

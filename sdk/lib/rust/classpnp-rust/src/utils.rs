@@ -3090,13 +3090,13 @@ pub unsafe extern "C" fn ClasspDeviceTrimProcess(
                         }
                     }
 
-                    let blockLimitsData: CLASS_VPD_B0_DATA = zeroed();
-                    let generationCount: u32 = 0;
+                    let mut blockLimitsData: CLASS_VPD_B0_DATA = zeroed();
+                    let mut generationCount: u32 = 0;
                     ClasspBlockLimitsDataSnapshot(
                         fdoExtension,
                         0u8,
-                        &blockLimitsData as *const CLASS_VPD_B0_DATA as *mut CLASS_VPD_B0_DATA,
-                        &generationCount as *const u32 as *mut u32,
+                        &raw mut blockLimitsData,
+                        &raw mut generationCount,
                     );
 
                     let granularityInBlocks: u32;
@@ -6057,24 +6057,22 @@ pub unsafe extern "C" fn ClassDeviceHwFirmwareGetInfoProcess(
 
     // Exit_Firmware_Get_Info: copy cached data if successful
     if copy_data != 0 {
-        let mut lock_handle: KLOCK_QUEUE_HANDLE = core::mem::zeroed();
-        KeAcquireInStackQueuedSpinLock(
-            &mut (* (*fdo_extension).FunctionSupportInfo).SyncLock,
-            &mut lock_handle,
-        );
+        // Copy the nonpaged firmware cache into the buffered IRP before releasing SyncLock.
+        let data_length = with_token::<AtMostDispatch, _>(|mut run| {
+            run.with_queued_spin_lock((&raw mut (*(*fdo_extension).FunctionSupportInfo).SyncLock).cast(), || {
+                let data_length = min(
+                    (*irp_stack).Parameters.DeviceIoControl.OutputBufferLength,
+                    (*(*(*fdo_extension).FunctionSupportInfo).HwFirmwareInfo).Size,
+                );
 
-        let data_length = min(
-            (*irp_stack).Parameters.DeviceIoControl.OutputBufferLength,
-            (*(*(*fdo_extension).FunctionSupportInfo).HwFirmwareInfo).Size,
-        );
-
-        core::ptr::copy_nonoverlapping(
-            (*(*fdo_extension).FunctionSupportInfo).HwFirmwareInfo as *const u8,
-            (*Irp).AssociatedIrp.SystemBuffer as *mut u8,
-            data_length as usize,
-        );
-
-        KeReleaseInStackQueuedSpinLock(&mut lock_handle);
+                core::ptr::copy_nonoverlapping(
+                    (*(*fdo_extension).FunctionSupportInfo).HwFirmwareInfo as *const u8,
+                    (*Irp).AssociatedIrp.SystemBuffer as *mut u8,
+                    data_length as usize,
+                );
+                data_length
+            })
+        });
         (*Irp).IoStatus.Information = (data_length as ULONG_PTR) as _;
     }
 

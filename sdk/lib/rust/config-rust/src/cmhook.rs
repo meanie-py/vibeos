@@ -1,3 +1,4 @@
+use ntkrnl_sys::token::{with_token, BelowDispatch};
 use ntkrnl_sys::base::*;
 use ntkrnl_sys::constants::*;
 use ntkrnl_sys::ex::*;
@@ -124,17 +125,19 @@ pub unsafe extern "system" fn CmRegisterCallback(
     (*Callback).Context = Context;
     (*Callback).PendingDelete = 0u8;
 
-    ExAcquireFastMutex(core::ptr::addr_of_mut!(CmiCallbackLock));
+    // Copy the cookie while the new entry is still protected. Publish it after unlock.
+    let cookie = with_token::<BelowDispatch, _>(|mut run| {
+        run.with_fast_mutex(&raw mut CmiCallbackLock, || {
+            (*Callback).Cookie.QuadPart = Callback as ULONG_PTR as i64;
+            InsertTailList(
+                core::ptr::addr_of_mut!(CmiCallbackHead),
+                core::ptr::addr_of_mut!((*Callback).ListEntry),
+            );
+            (*Callback).Cookie
+        })
+    });
 
-    (*Callback).Cookie.QuadPart = Callback as ULONG_PTR as i64;
-    InsertTailList(
-        core::ptr::addr_of_mut!(CmiCallbackHead),
-        core::ptr::addr_of_mut!((*Callback).ListEntry),
-    );
-
-    ExReleaseFastMutex(core::ptr::addr_of_mut!(CmiCallbackLock));
-
-    *Cookie = (*Callback).Cookie;
+    *Cookie = cookie;
     STATUS_SUCCESS
 }
 

@@ -1,5 +1,6 @@
 //! class_part_c.rs — translated class.c/obsolete.c gap functions (rustconv 2026-06-10)
 #![allow(non_snake_case, unused_imports, unused_variables, dead_code, unused_mut)]
+use ntkrnl_sys::token::{with_token, AtMostDispatch};
 use ntkrnl_sys::globals::*;
 use ntkrnl_sys::base::*;
 use ntkrnl_sys::constants::*;
@@ -787,17 +788,16 @@ pub unsafe extern "C" fn ClasspBlockLimitsDataSnapshot(
     GenerationCount: *mut ULONG
 ) -> NTSTATUS {
     let status: NTSTATUS;
-    let mut lockHandle: KLOCK_QUEUE_HANDLE = core::mem::zeroed();
 
     status = ClasspRefreshFunctionSupportInfo(FdoExtension, ForceQuery);
 
-    KeAcquireInStackQueuedSpinLock(
-        core::ptr::addr_of_mut!((*(*FdoExtension).FunctionSupportInfo).SyncLock),
-        &mut lockHandle
-    );
-    *BlockLimitsData = core::ptr::read(core::ptr::addr_of!((*(*FdoExtension).FunctionSupportInfo).BlockLimitsData));
-    *GenerationCount = (*(*FdoExtension).FunctionSupportInfo).GenerationCount;
-    KeReleaseInStackQueuedSpinLock(&mut lockHandle);
+    // The callers supply stack outputs. Read the limits and generation together.
+    with_token::<AtMostDispatch, _>(|mut run| {
+        run.with_queued_spin_lock((&raw mut (*(*FdoExtension).FunctionSupportInfo).SyncLock).cast(), || {
+            *BlockLimitsData = core::ptr::read(core::ptr::addr_of!((*(*FdoExtension).FunctionSupportInfo).BlockLimitsData));
+            *GenerationCount = (*(*FdoExtension).FunctionSupportInfo).GenerationCount;
+        })
+    });
 
     status
 }
