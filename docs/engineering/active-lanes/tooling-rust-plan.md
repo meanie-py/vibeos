@@ -90,6 +90,56 @@ fleet refs, ~26 s); the lane-side freshness false-stale.
   but no longer linked by its cell still counts: the common cohab state, a revert-to-C
   branch or a swapped body. Per-build served keys are exact identity and remove the scan.
 
+## Next lane: C-era build tools, toward a pure cargo workspace (inventory 2026-12-18)
+
+Asked by the user (via control-plane): after the broker queue, retire the build tools that
+still need a C-era program, so the build can become a pure cargo workspace. Inventory taken
+on master b9fb31f0322. Module counts are CMakeLists that call the wrapper, from `git grep`.
+"Cells" means the cargo cell path (`sdk/lib/rust/reactos-link`), which today repeats each
+of these outside cmake.
+
+| Tool (in-tree C lines) | Invoked by | Users | Rust today |
+|---|---|---|---|
+| spec2def (2,053) | `spec2def()` in cmake; reactos-link `.spec2def()` compiles `sdk/tools/spec2def/spec2def.c` with the host cc per cell | 487 CMakeLists, 687 `.spec` | none. export_census/payload_pe only READ specs |
+| pefixup (708) | gcc.cmake post-link (`--dll/--exe`, `--delayimport`) | every PE module | none |
+| windmc (binutils) | `add_message_headers` (`COMMAND_MC`), plus `mc_rc_numeric_type.cmake` working around llvm-rc's lack of MESSAGETABLE | 11 CMakeLists, 25 `.mc` | `messages.rs`: bugcodes.mc to a Rust header only |
+| windres (binutils / llvm-mingw), with wpp (3,083) and utf16le (315) | `CMAKE_RC_COMPILER`; reactos-link `rc.rs` replays cmake's command token for token | 157 CMakeLists, 5,159 `.rc` (most are per-language includes) | `resources.rs` drives windres for 4 kernel `-res` crates; no Rust RC compiler |
+| widl (26,092) | `add_idl_headers` 30, `add_rpc_files` 28, `add_typelib` 22, `generate_idl_iids` 12, `add_iid_library` 2 | 73 CMakeLists, 414 `.idl` | `widl_rust`: an RPC SERVER stub `_s.c` to Rust over midl-rt; `guidlib`: IID libraries from the built archives. Headers, proxies (`_p.c`), client stubs and typelibs still come from C widl |
+| Media/image: mkhive (2,908), cabman (801), mkisofs (248), isohybrid (1,357), fatten (6,544), mkshelllink (797), xml2sdb (6,025), txt2nls (548), hpp (688), hhpcomp (594), kbdtool (3,101) | registry hives, CAB/ISO/FAT media, shell links, the shim DB, NLS tables, header preprocessing, help, keyboard layouts | 1-7 call sites each; `add_cd_file` 118 | `gendib` (ported), `sortdefault`/`unorm` NLS tables |
+| Codegen helpers: bin2c (180), geninc (229), obj2bin (179), asmpp (1,485), rsym (2,970, i386 only) | a few cmake rules (5 or fewer each) | small | none; rsym retires with the i386 kernel |
+| unicode (123,288, mostly tables) | wine-derived table generator | build-time tables | `unorm` covers normalization |
+
+**Proposed order.** By leverage over effort, each step proven byte-identical on all three
+arches before cmake switches:
+
+1. **spec2def → Rust**, as a library both `vibeos-codegen` and reactos-link call. It has
+   the largest reach (487 modules, and every cell compiles the C tool today), is small, and
+   is pure text in, text out. The oracle is free: run C spec2def and the port over all 687
+   specs × 3 arches and diff the `.def`/stub output.
+   **Done 2026-12-19:** `tools/spec2def` (library plus binary) is what cmake and reactos-link
+   run. Its output matched the C tool's byte for byte on all 1,140 commands of a real build
+   and on 30,909 of 30,915 sweep cases. In the other six the C tool crashes (a buffer
+   overflow on `vssapi.spec`, with flags no build uses on it) and the port does not.
+   `spec2def.c` stays in the tree as the oracle (`spec2def-oracle`).
+2. **pefixup → Rust**: every PE goes through it, and the code is small. It edits PE headers,
+   so the oracle is byte compares of fixed-up images. It fits in `vibeos-build`, next to
+   payload_pe.
+3. **Message tables (.mc) → Rust**: generalize `messages.rs` to emit the `.h`, `.rc` and
+   `.bin` windmc does. The set is small (25 files), and it also removes the llvm-rc
+   MESSAGETABLE workaround.
+4. **widl, in slices**: (a) IID/GUID data (`generate_idl_iids`, `add_iid_library`), next to
+   guidlib; (b) client/proxy stubs, extending widl_rust past server stubs; (c) headers,
+   where the large consumer is C. As modules turn Rust, a header is needed only while a C
+   consumer remains, so it shrinks on its own. Typelibs last. This is the biggest port,
+   so it goes slice by slice.
+5. **Resources (.rc → .res)**: a Rust RC compiler means a preprocessor, the RC grammar,
+   codepages and every resource type. windres is a toolchain program like the linker, not
+   an in-tree C tool, so it can stay longest. Revisit once 1-4 are done, or replace it by
+   committing `.res` outputs where a module's resources never change.
+6. **Media/image tools**: these run after linking, in `vibeos-build`'s media stage, not in
+   a module's build, so they do not block a cargo workspace. Port each one when it is next
+   touched. mkhive and cabman come first, since every boot medium needs them.
+
 ## Earlier RESUME (2026-12-11 night)
 
 Branches, and where each stood (confirm with `./vibeos-cli land-status --tip <sha>`, not this

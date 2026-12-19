@@ -2890,7 +2890,7 @@ unsafe extern "C" fn Date_setUTCFullYear(ctx: *mut script_ctx_t, vthis: jsval_t,
         return JS_E_DATE_EXPECTED;
     }
 
-    if argc == JS_E_MISSING_ARG as core::ffi::c_uint {
+    if argc == 0 {
         return JS_E_MISSING_ARG;
     }
 

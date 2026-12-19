@@ -245,24 +245,28 @@ pub unsafe extern "system" fn NtQueryMutant(
     );
 
     if Status >= 0 {
+        // SAFETY: the successful handle lookup transferred one reference.
+        let Some(Mutant) = crate::HANDLE_REFS.adopt(Mutant) else {
+            return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+        };
         let result = 'seh: {
             if let Err(e) = write_user(
                 core::ptr::addr_of_mut!((*BasicInfo).CurrentCount),
-                KeReadStateMutant(Mutant),
+                KeReadStateMutant(Mutant.as_ptr()),
                 PreviousMode,
             ) {
                 break 'seh e;
             }
             if let Err(e) = write_user(
                 core::ptr::addr_of_mut!((*BasicInfo).OwnedByCaller),
-                ((*Mutant).OwnerThread == KeGetCurrentThread() as *mut _) as BOOLEAN,
+                ((*Mutant.as_ptr()).OwnerThread == KeGetCurrentThread() as *mut _) as BOOLEAN,
                 PreviousMode,
             ) {
                 break 'seh e;
             }
             if let Err(e) = write_user(
                 core::ptr::addr_of_mut!((*BasicInfo).AbandonedState),
-                (*Mutant).Abandoned,
+                (*Mutant.as_ptr()).Abandoned,
                 PreviousMode,
             ) {
                 break 'seh e;
@@ -279,7 +283,7 @@ pub unsafe extern "system" fn NtQueryMutant(
             STATUS_SUCCESS
         };
 
-        ObDereferenceObject(Mutant as PVOID);
+        drop(Mutant);
 
         if result != STATUS_SUCCESS {
             return result;
@@ -320,13 +324,17 @@ pub unsafe extern "system" fn NtReleaseMutant(
     );
 
     if Status >= 0 {
+        // SAFETY: the successful handle lookup transferred one reference.
+        let Some(Mutant) = crate::HANDLE_REFS.adopt(Mutant) else {
+            return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+        };
         /* KeReleaseMutant RAISES STATUS_MUTANT_NOT_OWNED (or STATUS_ABANDONED) by contract;
          * the C catches it here with ExSystemExceptionFilter. Without the catch, releasing a
          * mutex another thread owns bugchecked the kernel. */
         let mut Prev: LONG = 0;
         match ntkrnl_sys::seh::try_except(
             &mut Prev,
-            |prev| *prev = KeReleaseMutant(Mutant, 1, 0u8, 0u8),
+            |prev| *prev = KeReleaseMutant(Mutant.as_ptr(), 1, 0u8, 0u8),
             |_, _| crate::harderr::ExSystemExceptionFilter(),
         ) {
             Ok(()) => {
@@ -337,7 +345,7 @@ pub unsafe extern "system" fn NtReleaseMutant(
             Err(code) => Status = code,
         }
 
-        ObDereferenceObject(Mutant as PVOID);
+        drop(Mutant);
     }
 
     Status

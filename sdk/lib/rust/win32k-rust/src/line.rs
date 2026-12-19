@@ -570,16 +570,17 @@ unsafe fn IntGdiPolyBezierTo_impl(dc: *mut DC, pt: LPPOINT, Count: u32) -> BOOL 
             (core::mem::size_of::<POINT>() * (Count as usize + 1)) as SIZE_T,
             crate::bezier::TAG_BEZIER
         ) as *mut POINT;
-        if !npt.is_null() {
-            (*npt.offset(0)).x = (*pdcattr).ptlCurrent.x;
-            (*npt.offset(0)).y = (*pdcattr).ptlCurrent.y;
+        // SAFETY: the drawing call consumes the point data synchronously.
+        if let Some(npt) = kernel_safety::PoolBuffer::adopt(npt, crate::bezier::TAG_BEZIER, ExFreePoolWithTag) {
+            (*npt.as_ptr().offset(0)).x = (*pdcattr).ptlCurrent.x;
+            (*npt.as_ptr().offset(0)).y = (*pdcattr).ptlCurrent.y;
             memcpy(
-                npt.offset(1) as *mut core::ffi::c_void,
+                npt.as_ptr().offset(1) as *mut core::ffi::c_void,
                 pt as *const core::ffi::c_void,
                 core::mem::size_of::<POINT>() * Count as usize
             );
-            ret = IntGdiPolyBezier(dc, npt, Count + 1);
-            ExFreePoolWithTag(npt as *mut core::ffi::c_void, crate::bezier::TAG_BEZIER);
+            ret = IntGdiPolyBezier(dc, npt.as_ptr(), Count + 1);
+            drop(npt);
         }
     }
     if ret != 0 {
@@ -783,16 +784,17 @@ pub unsafe extern "fastcall" fn IntGdiPolylineTo(dc: *mut DC, pt: LPPOINT, Count
             (core::mem::size_of::<POINT>() * (Count as usize + 1)) as SIZE_T,
             TAG_SHAPE
         ) as *mut POINT;
-        if !pts.is_null() {
-            (*pts.offset(0)).x = (*pdcattr).ptlCurrent.x;
-            (*pts.offset(0)).y = (*pdcattr).ptlCurrent.y;
+        // SAFETY: the drawing call consumes the point data synchronously.
+        if let Some(pts) = kernel_safety::PoolBuffer::adopt(pts, TAG_SHAPE, ExFreePoolWithTag) {
+            (*pts.as_ptr().offset(0)).x = (*pdcattr).ptlCurrent.x;
+            (*pts.as_ptr().offset(0)).y = (*pdcattr).ptlCurrent.y;
             memcpy(
-                pts.offset(1) as *mut core::ffi::c_void,
+                pts.as_ptr().offset(1) as *mut core::ffi::c_void,
                 pt as *const core::ffi::c_void,
                 core::mem::size_of::<POINT>() * Count as usize
             );
-            ret = IntGdiPolyline(dc, pts, (Count + 1) as i32);
-            ExFreePoolWithTag(pts as *mut core::ffi::c_void, TAG_SHAPE);
+            ret = IntGdiPolyline(dc, pts.as_ptr(), (Count + 1) as i32);
+            drop(pts);
         }
     }
     if ret != 0 {
@@ -820,16 +822,17 @@ pub unsafe extern "C" fn IntGdiPolylineTo(dc: *mut DC, pt: LPPOINT, Count: u32) 
             (core::mem::size_of::<POINT>() * (Count as usize + 1)) as SIZE_T,
             TAG_SHAPE
         ) as *mut POINT;
-        if !pts.is_null() {
-            (*pts.offset(0)).x = (*pdcattr).ptlCurrent.x;
-            (*pts.offset(0)).y = (*pdcattr).ptlCurrent.y;
+        // SAFETY: the drawing call consumes the point data synchronously.
+        if let Some(pts) = kernel_safety::PoolBuffer::adopt(pts, TAG_SHAPE, ExFreePoolWithTag) {
+            (*pts.as_ptr().offset(0)).x = (*pdcattr).ptlCurrent.x;
+            (*pts.as_ptr().offset(0)).y = (*pdcattr).ptlCurrent.y;
             memcpy(
-                pts.offset(1) as *mut core::ffi::c_void,
+                pts.as_ptr().offset(1) as *mut core::ffi::c_void,
                 pt as *const core::ffi::c_void,
                 core::mem::size_of::<POINT>() * Count as usize
             );
-            ret = IntGdiPolyline(dc, pts, (Count + 1) as i32);
-            ExFreePoolWithTag(pts as *mut core::ffi::c_void, TAG_SHAPE);
+            ret = IntGdiPolyline(dc, pts.as_ptr(), (Count + 1) as i32);
+            drop(pts);
         }
     }
     if ret != 0 {
@@ -1152,13 +1155,14 @@ pub unsafe extern "system" fn NtGdiPolyDraw(
     cjSizePt = (cpt as usize) * core::mem::size_of::<POINT>();
 
     pjBuffer = ExAllocatePoolWithTag(PagedPool, (cjSizePt + cpt as usize) as SIZE_T, TAG_SHAPE) as PBYTE;
-    if pjBuffer.is_null() {
+    // SAFETY: the drawing call consumes the point data synchronously.
+    let Some(pjBuffer) = kernel_safety::PoolBuffer::adopt(pjBuffer, TAG_SHAPE, ExFreePoolWithTag) else {
         ERR!("Failed to allocate buffer\n");
         return 0;
-    }
+    };
 
-    pptSafe = pjBuffer as PPOINT;
-    pjSafe = pjBuffer.add(cjSizePt);
+    pptSafe = pjBuffer.as_ptr() as PPOINT;
+    pjSafe = pjBuffer.as_ptr().add(cjSizePt);
 
     // C: _SEH2_TRY { ProbeArrayForRead(ppt, sizeof(POINT), cpt, sizeof(LONG));
     // ProbeArrayForRead(pjAttr, sizeof(BYTE), cpt, sizeof(BYTE)); RtlCopyMemory x2; }
@@ -1187,7 +1191,7 @@ pub unsafe extern "system" fn NtGdiPolyDraw(
         }
     };
 
-    ExFreePoolWithTag(pjBuffer as *mut core::ffi::c_void, TAG_SHAPE);
+    drop(pjBuffer);
 
     bResult
 }

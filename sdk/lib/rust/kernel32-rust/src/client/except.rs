@@ -25,13 +25,13 @@ const STATUS_ALERTED: NTSTATUS = 0x00000101;
 // (fixed VA 0x7FFE0000). KUSER_SHARED_DATA is not in bindgen; read the field
 // directly (offset verified against <ndk/ketypes.h>).
 #[inline]
-unsafe fn SharedUserData_NtSystemRoot() -> *const u16 {
+fn SharedUserData_NtSystemRoot() -> *const u16 {
     (K32_USER_SHARED_DATA + 0x30) as *const u16
 }
 
 // wcslen — not in the substrate.
 #[inline]
-unsafe fn wcslen(mut s: *const u16) -> usize {
+pub(crate) unsafe fn wcslen(mut s: *const u16) -> usize {
     let mut n = 0usize;
     while *s != 0 {
         s = s.add(1);

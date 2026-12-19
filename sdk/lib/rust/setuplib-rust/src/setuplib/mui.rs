@@ -2965,7 +2965,7 @@ pub static mut bgBGLayouts: [MUI_LAYOUTS; 5] = [
 pub static mut bnBDLayouts: [MUI_LAYOUTS; 2] = [
     MUI_LAYOUTS {
         LangID: 0x845 as LANGID,
-        LayoutID: 0x845 as KLID,
+        LayoutID: 0x445 as KLID, // no 00000845 layout exists (upstream 30b22592d2)
     },
     MUI_LAYOUTS {
         LangID: 0 as LANGID,

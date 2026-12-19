@@ -40,6 +40,7 @@ pub mod bindgen_padding_index;
 pub mod bare_pushf;
 pub mod prcb_unpinned;
 pub mod stubbed_condition;
+pub mod guard_compares_own_error;
 pub mod bitwise_not_bool;
 pub mod com_vtbl_c_abi;
 pub mod flag_word_raw_hex;
@@ -1275,6 +1276,10 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // A bare `pushf` in asm!, 16-bit on i386: two bytes pushed, four popped. pinned_prcb() shipped
         // it and every i386 boot died at kernel handoff; amd64 assembles the same text correctly.
         Box::new(bare_pushf::BarePushf),
+        // `if (!len) return E_X;` translated as `if len == E_X as u32 { return E_X; }`, so the empty
+        // case is never rejected. Five shipped (d3dx9, combase, jscript, netcfgx, setupapi).
+        // Baseline EMPTY.
+        Box::new(guard_compares_own_error::GuardComparesOwnError),
         // A Rust `extern static` read wider than the C that defines it through __asm__("NAME").
         // fastfat read the shim's 4-byte MAX_LFN_CHARACTERS as usize; on arm64 the high half was
         // the next datum, every rename buffer pointer went non-canonical, and every rename

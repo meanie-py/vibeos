@@ -1,3 +1,4 @@
+use ntkrnl_sys::token::{with_token, BelowDispatch};
 use crate::types::*;
 use crate::glue::*;
 use ntkrnl_sys::globals::*;
@@ -322,7 +323,8 @@ pub unsafe extern "system" fn KsQueryInformationFile(
     let Irp: PIRP;
     let IoStack: PIO_STACK_LOCATION;
     let mut IoStatusBlock: _IO_STATUS_BLOCK = core::mem::zeroed();
-    let mut Event: KEVENT = core::mem::zeroed();
+    let storage = core::pin::pin!(core::cell::UnsafeCell::<KEVENT>::new(core::mem::zeroed()));
+    let event_ptr = storage.get();
     let mut Offset: LARGE_INTEGER = core::mem::zeroed();
     let mut Status: NTSTATUS;
 
@@ -358,7 +360,7 @@ pub unsafe extern "system" fn KsQueryInformationFile(
     }
 
     KeClearEvent(&mut (*FileObject).Event as *mut _ as _);
-    KeInitializeEvent(&mut Event, _EVENT_TYPE_NotificationEvent, 0u8);
+    KeInitializeEvent(event_ptr, _EVENT_TYPE_NotificationEvent, 0u8);
     Offset.QuadPart = 0i64;
 
     Irp = IoBuildSynchronousFsdRequest(
@@ -367,7 +369,7 @@ pub unsafe extern "system" fn KsQueryInformationFile(
         core::ptr::null_mut(),
         0,
         &mut Offset,
-        &mut Event,
+        event_ptr,
         &mut IoStatusBlock,
     );
     if Irp.is_null() {
@@ -382,7 +384,9 @@ pub unsafe extern "system" fn KsQueryInformationFile(
     Status = IoCallDriver(IoGetRelatedDeviceObject(FileObject), Irp);
 
     if Status == STATUS_PENDING {
-        KeWaitForSingleObject(&mut Event as *mut _ as _, _KWAIT_REASON_Executive, 0i8, 0u8, core::ptr::null_mut());
+        with_token::<BelowDispatch, _>(|token| {
+            token.wait_event(event_ptr.cast(), |_| ())
+        });
         if (*FileObject).Flags & FO_SYNCHRONOUS_IO != 0 {
             Status = (*FileObject).FinalStatus;
         } else {
@@ -403,7 +407,8 @@ pub unsafe extern "system" fn KsSetInformationFile(
     let DeviceObject: PDEVICE_OBJECT;
     let Irp: PIRP;
     let Buffer: PVOID;
-    let mut Event: KEVENT = core::mem::zeroed();
+    let storage = core::pin::pin!(core::cell::UnsafeCell::<KEVENT>::new(core::mem::zeroed()));
+    let event_ptr = storage.get();
     let mut Offset: LARGE_INTEGER = core::mem::zeroed();
     let mut IoStatus: _IO_STATUS_BLOCK = core::mem::zeroed();
     let mut Status: NTSTATUS;
@@ -430,7 +435,7 @@ pub unsafe extern "system" fn KsSetInformationFile(
         return Status;
     }
 
-    KeInitializeEvent(&mut Event, _EVENT_TYPE_SynchronizationEvent, FALSE);
+    KeInitializeEvent(event_ptr, _EVENT_TYPE_SynchronizationEvent, FALSE);
     Offset.QuadPart = 0i64;
 
     Irp = IoBuildSynchronousFsdRequest(
@@ -439,7 +444,7 @@ pub unsafe extern "system" fn KsSetInformationFile(
         core::ptr::null_mut(),
         0,
         &mut Offset,
-        &mut Event,
+        event_ptr,
         &mut IoStatus,
     );
     if Irp.is_null() {
@@ -456,13 +461,9 @@ pub unsafe extern "system" fn KsSetInformationFile(
 
     Status = IoCallDriver(DeviceObject, Irp);
     if Status == STATUS_PENDING {
-        KeWaitForSingleObject(
-            &mut Event as *mut _ as _,
-            _KWAIT_REASON_Executive,
-            0i8,
-            FALSE,
-            core::ptr::null_mut(),
-        );
+        with_token::<BelowDispatch, _>(|token| {
+            token.wait_event(event_ptr.cast(), |_| ())
+        });
         if (*FileObject).Flags & FO_SYNCHRONOUS_IO != 0 {
             Status = (*FileObject).FinalStatus;
         } else {

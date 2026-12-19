@@ -6,6 +6,7 @@
 //! Bus_InitializePdo.
 #![allow(non_snake_case, non_camel_case_types, non_upper_case_globals, unused)]
 
+use ntkrnl_sys::token::{with_token, BelowDispatch};
 use crate::shared::*;
 use core::ffi::{c_char, c_int, c_void};
 use core::ptr::{addr_of_mut, null_mut};
@@ -526,10 +527,12 @@ pub unsafe extern "C" fn Bus_InitializePdo(Pdo: PDEVICE_OBJECT, FdoData: PFDO_DE
         }
     }
 
-    ExAcquireFastMutex(addr_of_mut!((*FdoData).Mutex));
-    InsertTailList(addr_of_mut!((*FdoData).ListOfPDOs), addr_of_mut!((*pdoData).Link));
-    (*FdoData).NumPDOs += 1;
-    ExReleaseFastMutex(addr_of_mut!((*FdoData).Mutex));
+    with_token::<BelowDispatch, _>(|mut run| {
+        run.with_fast_mutex(addr_of_mut!((*FdoData).Mutex).cast(), || {
+            InsertTailList(addr_of_mut!((*FdoData).ListOfPDOs), addr_of_mut!((*pdoData).Link));
+            (*FdoData).NumPDOs += 1;
+        })
+    });
 
     // This should be the last step in initialization.
     (*Pdo).Flags &= !DO_DEVICE_INITIALIZING;

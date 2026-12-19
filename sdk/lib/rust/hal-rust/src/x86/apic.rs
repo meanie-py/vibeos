@@ -29,7 +29,7 @@
 
 use ntkrnl_sys::hal_ddk::{
     BOOLEAN, KAFFINITY, KIRQL, PKAFFINITY, PKIRQL, PKTRAP_FRAME, UCHAR, ULONG, ULONG_PTR,
-    _KINTERRUPT_MODE_LevelSensitive as LEVEL_SENSITIVE, _KIPCR,
+    _KINTERRUPT_MODE_LevelSensitive as LEVEL_SENSITIVE, _KIPCR, PROFILE_LEVEL,
 };
 
 // DISPATCH_LEVEL / CLOCK_LEVEL differ per arch (16-level amd64 vs 32-level
@@ -160,6 +160,9 @@ const APIC_DM_PHYSICAL: u32 = 0;
 const APIC_DM_LOGICAL: u32 = 1;
 
 const APIC_DSH_SELF: u32 = 1;
+
+// ICR level bit: only an INIT de-asserts.
+const APIC_LEVEL_ASSERT: u32 = 1;
 
 const APIC_DF_FLAT: ULONG = 0xFFFFFFFF;
 
@@ -647,17 +650,20 @@ unsafe fn apic_read_io_redirection_entry(input: u32) -> IoApicRedir {
 // ---------------------------------------------------------------------------
 
 #[inline]
-unsafe fn apic_request_self_interrupt(vector: UCHAR, trigger_mode: UCHAR) {
+unsafe fn apic_request_self_interrupt(vector: UCHAR) {
+    // A fixed command has to assert: some implementations drop a de-asserting one, which
+    // would leave the IRR wait below spinning (upstream 10f851ef8e).
     // Pre-compute the IRR register and bit for this vector.
     let vector_high = vector as ULONG / 32;
     let vector_low = vector as ULONG % 32;
     let irr = APIC_IRR + 0x10 * vector_high;
     let irr_bit = 1u32 << vector_low;
 
-    // Build the ICR value: vector + MT_Fixed + trigger_mode + DSH_Self.
+    // Build the ICR value: vector + MT_Fixed + assert + edge + DSH_Self.
     let icr: u64 = (vector as u64)
         | ((APIC_MT_FIXED as u64) << 8)
-        | ((trigger_mode as u64) << 15)
+        | ((APIC_LEVEL_ASSERT as u64) << 14)
+        | ((APIC_TGM_EDGE as u64) << 15)
         | ((APIC_DSH_SELF as u64) << 18);
     let icr_lo = icr as ULONG;
     let icr_hi = (icr >> 32) as ULONG;
@@ -951,10 +957,16 @@ pub unsafe extern "system" fn HalpGetRootInterruptVector(
         'outer: for offset in 0u32..15 {
             let mut irql = (CLOCK_LEVEL as KIRQL).wrapping_sub(1);
             while irql >= CMCI_LEVEL {
-                let cand = (irql_to_tpr(irql) + offset) as UCHAR;
-                if HalpVectorToIrq(cand) == APIC_FREE_VECTOR {
+                // Profile level is not a device level, and on i386 several device IRQLs share
+                // one priority: try each priority once (upstream 538afdde7f).
+                let priority = irql_to_tpr(irql);
+                let device_level = priority < irql_to_tpr(PROFILE_LEVEL as KIRQL)
+                    && priority != irql_to_tpr(irql + 1);
+                let cand = (priority + offset) as UCHAR;
+                if device_level && HalpVectorToIrq(cand) == APIC_FREE_VECTOR {
                     vector = HalpAllocateSystemInterrupt(BusInterruptLevel as UCHAR, cand);
-                    core::ptr::write_volatile(OutIrql, irql);
+                    // The IRQL the vector's priority maps to, as later lookups report.
+                    core::ptr::write_volatile(OutIrql, HalpVectorToIrql(vector));
                     found = true;
                     break 'outer;
                 }
@@ -1426,7 +1438,7 @@ pub unsafe extern "system" fn HalpInitializePICs(EnableInterrupts: BOOLEAN) {
 crate::fastcall_fn! {
 #[unsafe(no_mangle)]
 pub unsafe fn HalRequestSoftwareInterrupt(Irql: KIRQL) {
-    apic_request_self_interrupt(irql_to_soft_vector(Irql), APIC_TGM_EDGE as UCHAR);
+    apic_request_self_interrupt(irql_to_soft_vector(Irql));
 }
 }
 
@@ -1519,13 +1531,16 @@ pub unsafe extern "system" fn HalBeginSystemInterrupt(
         apic_write(APIC_TPR, irql_to_tpr(current));
         (*pcr).IRR = current as ULONG;
         apic_send_eoi();
-        let index = HalpVectorToIndex[Vector as usize];
-        if (index as ULONG) < HalpMaxGsi {
-            let redir = apic_read_io_redirection_entry(index as u32);
-            apic_request_self_interrupt(Vector as UCHAR, redir.trigger_mode() as UCHAR);
-        } else {
-            // Reserved (software) vector — edge-triggered self-IPI.
-            apic_request_self_interrupt(Vector as UCHAR, APIC_TGM_EDGE as UCHAR);
+        // A level input still asserted after the EOI is delivered again by its I/O APIC, to be
+        // handled once the IRQL allows it. An edge is gone, so re-request that one here. Doing
+        // it for a level input too (upstream 10f851ef8e) marks the vector edge-triggered: its
+        // final EOI is then not broadcast, the I/O APIC's remote IRR stays set and the line is
+        // dead. The i386 USB boot hung that way.
+        let index = HalpVectorToIndex[Vector as usize] as ULONG;
+        let level = index < HalpMaxGsi
+            && apic_read_io_redirection_entry(index).trigger_mode() == APIC_TGM_LEVEL;
+        if !level {
+            apic_request_self_interrupt(Vector as UCHAR);
         }
         return 0; // FALSE — pretend spurious
     }

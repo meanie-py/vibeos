@@ -1,3 +1,4 @@
+use ntkrnl_sys::token::{with_token, AtMostDispatch};
 use ntkrnl_sys::globals::*;
 use ntkrnl_sys::base::*;
 use ntkrnl_sys::constants::*;
@@ -1947,7 +1948,6 @@ pub unsafe extern "system" fn ClassInterpretSenseInfo(
     let mut readSector: ULONGLONG;
     let mut index: ULONG = 0;
     let mut retryInterval: ULONG = 0;
-    let mut oldIrql: KIRQL = 0;
     let cdb = SrbGetCdb((Srb).cast());
     let mut cdbOpcode: UCHAR = 0;
     let cdbLength = SrbGetCdbLength((Srb).cast());
@@ -3253,15 +3253,18 @@ pub unsafe extern "system" fn ClassInterpretSenseInfo(
         }
 
         if logErrorInternal != 0 {
-            KeAcquireSpinLock((core::ptr::addr_of_mut!((*fdoData).SpinLock)).cast(), &mut oldIrql);
-            core::ptr::copy_nonoverlapping(
-                core::ptr::addr_of!(staticErrLogData),
-                core::ptr::addr_of_mut!((*fdoData).ErrorLogs[(*fdoData).ErrorLogNextIndex as usize]),
-                1,
-            );
-            (*fdoData).ErrorLogNextIndex = (*fdoData).ErrorLogNextIndex + 1;
-            (*fdoData).ErrorLogNextIndex = (*fdoData).ErrorLogNextIndex % NUM_ERROR_LOG_ENTRIES;
-            KeReleaseSpinLock((core::ptr::addr_of_mut!((*fdoData).SpinLock)).cast(), oldIrql);
+            // Publish the nonpaged error slot and advance its index in one acquisition.
+            with_token::<AtMostDispatch, _>(|mut run| {
+                run.with_spin_lock((&raw mut (*fdoData).SpinLock).cast(), || {
+                    core::ptr::copy_nonoverlapping(
+                        core::ptr::addr_of!(staticErrLogData),
+                        core::ptr::addr_of_mut!((*fdoData).ErrorLogs[(*fdoData).ErrorLogNextIndex as usize]),
+                        1,
+                    );
+                    (*fdoData).ErrorLogNextIndex = (*fdoData).ErrorLogNextIndex + 1;
+                    (*fdoData).ErrorLogNextIndex = (*fdoData).ErrorLogNextIndex % NUM_ERROR_LOG_ENTRIES;
+                })
+            });
         }
 
         if IS_SCSIOP_READWRITE(cdbOpcode) == 0 || retry == 0 || (RetryCount != 0) {

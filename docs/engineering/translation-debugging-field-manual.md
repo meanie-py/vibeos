@@ -11537,6 +11537,18 @@ took the memory range and the memory window was written back closed.
 **Fix.** Read IOBase. The walk also skips a slot of the other space (I/O vs memory), so one missing
 requirement can no longer shift every slot after it.
 
+### A level-triggered line goes dead after a self-IPI: the final EOI is not broadcast
+
+- **Symptom:** an i386 APIC boot idles forever while a PCI device starts (`IDLE-BLOCKED`, the boot
+  thread in an Executive wait). The plain smoke passes; only a boot with that device hangs (the
+  `stortest` USB stick, 3 of 3).
+- **Cause:** with lazy IRQL, `HalBeginSystemInterrupt` EOIs an interrupt that came too early and
+  re-requested it with an edge self-IPI. The local APIC keeps one trigger-mode bit per vector, so
+  the self-IPI turns the level vector into an edge one. Its real EOI is then not broadcast, the
+  I/O APIC's remote IRR stays set, and the line never fires again.
+- **Fix:** re-request only edge inputs. A level input that is still asserted is delivered again by
+  the I/O APIC after the EOI.
+
 ### An interrupt storm while PCI enumerates, from a driver already running the device
 **Symptom.** About one OptiPlex boot in five: endless `[UNIATA] ch=N: SATA hotplug` on every port,
 starting exactly as pcix dumps 00:1f.2 (the AHCI controller), and boot never goes further.

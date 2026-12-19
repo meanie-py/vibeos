@@ -628,7 +628,9 @@ pub fn smoke(root: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     c.update(json!({"extra":{"invocation":{
         "args": crate::smoke_like::record(options),
         "media": crate::smoke_like::identity(&media),
-    }}}))?;
+    },
+        "media_source": vibeos_build::provenance::media_source(root, text(options, "arch"), &media),
+    }}))?;
     let raw_arch = text(options, "arch");
     let arch = base_arch(raw_arch);
     let boot_arch = vm_arch(raw_arch)?;

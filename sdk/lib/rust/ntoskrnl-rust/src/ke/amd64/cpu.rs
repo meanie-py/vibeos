@@ -43,22 +43,6 @@ static CmpIntelID: &[u8] = b"GenuineIntel\0";
 static CmpAmdID: &[u8] = b"AuthenticAMD\0";
 static CmpCentaurID: &[u8] = b"CentaurHauls\0";
 
-/// CPUID leaf 1 EAX. The C union's `Fields` is a BITFIELD struct (Step:4, Model:4, Family:4,
-/// Unused:2, ExtendedModel:4, ExtendedFamily:8, Unused2:4); it was translated as seven u32
-/// fields, so writing `AsULONG` filled only `Step` and Model/Family read 0. Every amd64 boot
-/// reported "AMD64 Family 0 Model 0" (the CPU's PnP id, so its install failed) and
-/// KeProcessorLevel 0.
-#[derive(Copy, Clone)]
-struct CpuSig(u32);
-
-impl CpuSig {
-    fn step(self) -> u32 { self.0 & 0xF }
-    fn model(self) -> u32 { (self.0 >> 4) & 0xF }
-    fn family(self) -> u32 { (self.0 >> 8) & 0xF }
-    fn extended_model(self) -> u32 { (self.0 >> 16) & 0xF }
-    fn extended_family(self) -> u32 { (self.0 >> 20) & 0xFF }
-}
-
 #[repr(C)]
 struct CPU_INFO {
     Eax: u32,
@@ -202,11 +186,12 @@ unsafe fn KiGetCpuVendor() -> ULONG {
     *((*Prcb).VendorString.as_mut_ptr().add(8) as *mut ULONG) = CpuInfo.Ecx;
     (*Prcb).VendorString[12] = 0;
 
-    if strcmp((*Prcb).VendorString.as_ptr() as *const i8, CmpIntelID.as_ptr() as *const i8) == 0 {
+    let Core = crate::ke::x86x64::cpuinfo::core_vendor((*Prcb).VendorString);
+    if strcmp(Core.as_ptr() as *const i8, CmpIntelID.as_ptr() as *const i8) == 0 {
         (*Prcb).CpuVendor = CPU_INTEL as UCHAR;
-    } else if strcmp((*Prcb).VendorString.as_ptr() as *const i8, CmpAmdID.as_ptr() as *const i8) == 0 {
+    } else if strcmp(Core.as_ptr() as *const i8, CmpAmdID.as_ptr() as *const i8) == 0 {
         (*Prcb).CpuVendor = CPU_AMD as UCHAR;
-    } else if strcmp((*Prcb).VendorString.as_ptr() as *const i8, CmpCentaurID.as_ptr() as *const i8) == 0 {
+    } else if strcmp(Core.as_ptr() as *const i8, CmpCentaurID.as_ptr() as *const i8) == 0 {
         (*Prcb).CpuVendor = CPU_VIA as UCHAR;
     } else {
         (*Prcb).CpuVendor = CPU_UNKNOWN as UCHAR;
@@ -218,40 +203,18 @@ unsafe fn KiGetCpuVendor() -> ULONG {
 #[no_mangle]
 pub unsafe extern "C" fn KiSetProcessorType() {
     let mut CpuInfo: CPU_INFO = core::mem::zeroed();
-    let mut ExtendModel: BOOLEAN;
-    let mut Stepping: ULONG;
-    let Type: ULONG;
-    let Vendor: ULONG;
 
-    Vendor = KiGetCpuVendor();
+    // Fills in the PRCB's VendorString and CpuVendor.
+    KiGetCpuVendor();
 
     KiCpuId(&mut CpuInfo, 1);
-
-    let CpuSignature = CpuSig(CpuInfo.Eax);
-    Stepping = (CpuSignature.model() & 0x0F) as ULONG;
-    ExtendModel = if (CpuSignature.family() & 0x0F) == 15 { 1u8 } else { 0u8 };
-    
-    if (CpuSignature.family() & 0x0F) == 6 {
-        ExtendModel |= if Vendor == CPU_INTEL { 1u8 } else { 0u8 };
-    }
-    
-    if ExtendModel != 0 {
-        Stepping |= ((CpuSignature.extended_model() & 0x0F) << 4) as ULONG;
-    }
-    
-    Stepping = (Stepping << 8) | (CpuSignature.step() & 0x0F) as ULONG;
-    let mut Type = (CpuSignature.family() & 0x0F) as ULONG;
-    
-    if (CpuSignature.family() & 0x0F) == 15 {
-        let ExtFamily = (CpuSignature.extended_family() & 0xFF) as ULONG;
-        Type += core::cmp::min(ExtFamily, 0xF0);
-    }
+    let (Type, Step) = crate::ke::x86x64::cpuinfo::type_and_step(CpuInfo.Eax);
 
     // PRCB: boot, KiSetProcessorType from KiInitializeCpu (amd64 kiinit.rs:399)
     let Prcb = KeGetCurrentPrcb() as *mut _KPRCB;
     (*Prcb).CpuID = 1i8;
     (*Prcb).CpuType = Type as CHAR;
-    (*Prcb).CpuStep = Stepping as USHORT;
+    (*Prcb).CpuStep = Step;
 }
 
 #[no_mangle]
