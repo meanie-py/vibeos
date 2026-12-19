@@ -81,6 +81,11 @@ def render_status(state: dict) -> str:
             f"{state['memory_headroom_kib'] / 1048576:.1f} GiB headroom"
         )
         lines.append(f"  job observations: {state['metrics_path']}")
+    for slot in state.get("foreign_slots") or []:
+        who = ", ".join(f"pid {h['pid']} ({h['comm']})" for h in slot["holders"])
+        lines.append(
+            f"  LEAKED slot {slot['slot']} held by {who or 'an unreadable process'}, no ticket"
+        )
     for row in rows[:12]:
         lines.append(
             f"  {row['state']} {row['kind']}"

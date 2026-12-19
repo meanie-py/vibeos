@@ -10,3 +10,8 @@ edition = "2021"
 
 [lib]
 path = "src/lib.rs"
+
+[features]
+# i386 `_seh_longjmp_unwind` (i386/_seh_longjmp_unwind.s), for a consumer with no CRT DLL
+# runtime (ftfd.dll). Off for the CRT DLLs: crt-shared-rust defines it there.
+seh-unwind = []

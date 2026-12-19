@@ -329,43 +329,28 @@ pub unsafe extern "system" fn MiMakeSystemAddressValid(
 ) -> ULONG {
     let PageTableVirtualAddress = opaque_ptr(PageTableVirtualAddress);
     let CurrentProcess = opaque_ptr(CurrentProcess);
-    let mut Status: NTSTATUS;
-    let mut WsShared: BOOLEAN = 0;
-    let mut WsSafe: BOOLEAN = 0;
     let mut LockChange = 0u32;
-    let CurrentThread = PsGetCurrentThread() as PETHREAD;
 
+    // No lookup result may survive a fault. Retry the actual address
+    // after the original working set mode has been restored.
     while MmIsAddressValid(PageTableVirtualAddress) == 0 {
-        MiUnlockProcessWorkingSetForFault(
-            CurrentProcess,
-            CurrentThread,
-            core::ptr::addr_of_mut!(WsSafe),
-            core::ptr::addr_of_mut!(WsShared),
-        );
-
-        Status = MmAccessFault(0u32, PageTableVirtualAddress, 0i8, core::ptr::null_mut());
-        // Out of pages is a wait, not an in-page error: the C bugchecks on any
-        // failure ("should not fail"), which turned an exhausted VM into 0x7A.
-        // The while re-tests validity after the wait.
-        if Status == STATUS_NO_MEMORY {
-            MmRebalanceMemoryConsumersAndWait();
-        } else if Status < 0 {
-            KeBugCheckEx(
-                ntkrnl_sys::bugcodes::KERNEL_DATA_INPAGE_ERROR,
-                1,
-                Status as ULONG_PTR,
-                CurrentProcess as ULONG_PTR,
-                PageTableVirtualAddress as ULONG_PTR,
-            );
-        }
-
-        MiLockProcessWorkingSetForFault(
-            CurrentProcess,
-            CurrentThread,
-            WsSafe,
-            WsShared,
-        );
-
+        crate::mm::working_set::for_fault(CurrentProcess, || {
+            let Status = MmAccessFault(0u32, PageTableVirtualAddress, 0i8, core::ptr::null_mut());
+            // Out of pages is a wait, not an in-page error: the C bugchecks on any
+            // failure ("should not fail"), which turned an exhausted VM into 0x7A.
+            // The while re-tests validity after the wait.
+            if Status == STATUS_NO_MEMORY {
+                MmRebalanceMemoryConsumersAndWait();
+            } else if Status < 0 {
+                KeBugCheckEx(
+                    ntkrnl_sys::bugcodes::KERNEL_DATA_INPAGE_ERROR,
+                    1,
+                    Status as ULONG_PTR,
+                    CurrentProcess as ULONG_PTR,
+                    PageTableVirtualAddress as ULONG_PTR,
+                );
+            }
+        });
         LockChange = 1;
     }
 

@@ -879,16 +879,18 @@ starts. This avoids a convoy where every waiter rescans the entire queue under
 one lock and the next eligible compiler waits behind those scans. No persistent
 broker daemon is required.
 
-Flocks represent ownership. Compiler children inherit direct execution leases.
-Cache clients instead use a short-lived guardian: sccache daemons demonstrably
-retain inherited descriptors, which would otherwise leak slots indefinitely.
-The guardian holds close-on-exec descriptors until the cache client finishes,
+Flocks represent ownership, and no command inherits one. Daemons retain inherited
+descriptors, and any job can start one: a cargo edge or `cargo build` reaches sccache
+through `RUSTC_WRAPPER`, and the server it spawns outlives it (2026-12-18: nine of 18
+slots were locked by idle sccache servers). Every job therefore has a short-lived
+guardian, which holds close-on-exec descriptors until the command finishes,
 even if the original launcher dies. This does not attempt to cancel a detached
 merge conductor when an interactive agent pauses.
 
-`vibeos-cli host-status` reports both legacy reservations and runnable jobs.
+`vibeos-cli host-status` reports both legacy reservations and runnable jobs, and prints
+`LEAKED slot N held by pid P (name), no ticket` for a slot lock no ticket accounts for.
 `--json` includes each job's command, state, class, checkout, owner build PID,
-artifact directory, submitting launcher PID, and guardian PID when applicable.
+artifact directory, submitting launcher PID, and guardian PID.
 This makes a detached integration build visible independently of whether its submitting agent is currently active.
 
 ### Migration

@@ -197,6 +197,8 @@ def test_c_was_tag_and_summarize():
     assert wine_pin.c_was_tag("wine-10.1-dev (b00c7619f1b)") == "wine-10.1"
     assert wine_pin.c_was_tag("WineStaging-4.18") == "wine-4.18"
     assert wine_pin.c_was_tag("our own fork") is None
+    assert wine_pin.c_was_tag("WineStaging-4.0") == "wine-4.0"
+    assert wine_pin.c_was_tag("wine-10.0") == "wine-10.0"
     rows = [
         {
             "verdict": "MATCH",

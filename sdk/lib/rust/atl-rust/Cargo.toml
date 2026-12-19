@@ -16,3 +16,11 @@ strsafe-rust = { path = "../strsafe-rust" }
 panic-common = { path = "../panic-common", features = ["user"] }
 ntdll-sys = { path = "../ntdll-sys" }
 win32macros-rust = { path = "../win32macros-rust" }
+
+[features]
+# atl.c, atl_ax.c and registrar.c are shared by three DLLs, each compiling them with its own
+# _ATL_VER (dll/win32/atl*/CMakeLists.txt). No feature: atl.dll, _ATL_VER_30 (plus atl30.c).
+# `atl80`: atl80.dll, _ATL_VER_80 (plus dll/win32/atl80/atl80.c); atl80-cargo turns it on.
+# `atl100`: atl100.dll, _ATL_VER_100; atl100-cargo turns it on. Mutually exclusive.
+atl80 = []
+atl100 = []
