@@ -1,0 +1,3 @@
+# d3dx9winetest skip list: one SUITE:SUBTEST per line, then '#' and WHY. build.sh passes each
+# to gen_suites.py as --skip. A subtest belongs here only when the C (the oracle run) cannot run
+# it either: never to hide a Rust failure.
