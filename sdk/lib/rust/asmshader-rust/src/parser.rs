@@ -56,15 +56,23 @@ impl<B: Backend> Parser<'_, '_, B> {
     }
 
     fn peek(&mut self) -> Tok {
-        if self.la.is_none() {
-            self.la = Some(self.lex.next(self.be));
+        match self.la {
+            Some(t) => t,
+            None => {
+                let t = self.lex.next(self.be);
+                self.la = Some(t);
+                t
+            }
         }
-        self.la.unwrap()
     }
 
-    /// Consume the lookahead (which must have been peeked).
+    /// Consume the next token: the lookahead when one was peeked (every caller peeks first,
+    /// so the lexer's side effects stay where bison has them), else a fresh one.
     fn bump(&mut self) -> Tok {
-        self.la.take().expect("bump without peek")
+        match self.la.take() {
+            Some(t) => t,
+            None => self.lex.next(self.be),
+        }
     }
 
     /// `yyerror("syntax error")`.
@@ -78,7 +86,8 @@ impl<B: Backend> Parser<'_, '_, B> {
         Err(())
     }
 
-    fn expect(&mut self, t: Tok) -> PResult<()> {
+    /// A required token: anything else is the syntax error.
+    fn require(&mut self, t: Tok) -> PResult<()> {
         if self.peek() == t {
             self.bump();
             Ok(())
@@ -154,7 +163,7 @@ impl<B: Backend> Parser<'_, '_, B> {
             _ => return self.syntax_error(),
         }
         let sw = self.swizzle_checked()?;
-        self.expect(Tok::Punct(b')'))?;
+        self.require(Tok::Punct(b')'))?;
         Ok(Reg {
             ty: RegType::Predicate,
             regnum: 0,
@@ -174,7 +183,7 @@ impl<B: Backend> Parser<'_, '_, B> {
             // INSTR omods dreg ',' sregs
             let (m, s) = self.omods();
             let d = self.dreg()?;
-            self.expect(Tok::Punct(b','))?;
+            self.require(Tok::Punct(b','))?;
             let srcs = self.sregs()?;
             self.be.instr(op, m, s, None, Some(&d), Some(&srcs), n);
             return Ok(());
@@ -231,7 +240,7 @@ impl<B: Backend> Parser<'_, '_, B> {
                     _ => return self.syntax_error(),
                 };
                 let d = self.dreg()?;
-                self.expect(Tok::Punct(b','))?;
+                self.require(Tok::Punct(b','))?;
                 let srcs = self.sregs()?;
                 self.be
                     .instr(Op::SetP, 0, 0, Some(c), Some(&d), Some(&srcs), 2);
@@ -264,7 +273,7 @@ impl<B: Backend> Parser<'_, '_, B> {
                 };
                 let mut v = [0f32; 4];
                 for x in &mut v {
-                    self.expect(Tok::Punct(b','))?;
+                    self.require(Tok::Punct(b','))?;
                     *x = self.signed_float()?;
                 }
                 self.be.const_f(r, v[0], v[1], v[2], v[3]);
@@ -280,7 +289,7 @@ impl<B: Backend> Parser<'_, '_, B> {
                 };
                 let mut v = [0i32; 4];
                 for x in &mut v {
-                    self.expect(Tok::Punct(b','))?;
+                    self.require(Tok::Punct(b','))?;
                     let v = self.signed_integer()?;
                     *x = self.to_int(v);
                 }
@@ -295,7 +304,7 @@ impl<B: Backend> Parser<'_, '_, B> {
                     }
                     _ => return self.syntax_error(),
                 };
-                self.expect(Tok::Punct(b','))?;
+                self.require(Tok::Punct(b','))?;
                 let b = match self.peek() {
                     Tok::Immbool(b) => {
                         self.bump();
@@ -682,7 +691,7 @@ impl<B: Backend> Parser<'_, '_, B> {
             // IMMVAL '-' sreg_name rel_reg [smod] swizzle: "1 - reg", D3DSPSM_COMP
             Tok::Immval { val, integer } => {
                 self.bump();
-                self.expect(Tok::Punct(b'-'))?;
+                self.require(Tok::Punct(b'-'))?;
                 let mut r = self.sreg_name()?;
                 let rel = self.rel_reg()?;
                 set_rel_reg(&mut r, rel);
@@ -896,7 +905,7 @@ impl<B: Backend> Parser<'_, '_, B> {
             }
             offset = Some(acc);
         }
-        self.expect(Tok::Punct(b']'))?;
+        self.require(Tok::Punct(b']'))?;
         // D4: through i32, so a negative offset wraps the same way on every arch.
         let additional_offset = match offset {
             Some(v) => self.to_int(v) as u32,
