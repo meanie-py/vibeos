@@ -3028,34 +3028,40 @@ mod tests {
     }
     #[test]
     fn a_lease_leak_names_the_process_holding_it_not_the_departed_locker() {
+        use std::io::{Read, Write};
+        use std::process::Stdio;
+
         let temp = tempfile::tempdir().unwrap();
         let lease = temp.path().join("lease.lock");
-        // flock(1) takes the lock and exits; the shell forks a sleeper that inherits the
-        // open file description and exits too. /proc/locks keeps flock(1)'s pid.
-        let status = Command::new("sh")
-            .arg("-c")
-            .arg("exec 9>>\"$1\"; flock -x 9; sleep 600 9>&9 & echo $! > \"$1.pid\"")
+        // Both flock(1) and the shell exit, leaving the lock with an orphan.
+        // Keep a copy of stdin on fd 8 because background jobs get /dev/null.
+        let mut shell = Command::new("sh")
+            .arg("-ec")
+            .arg(r#"exec 8<&0 9>>"$1"; flock -x 9; cat <&8 & echo $! > "$1.pid""#)
             .arg("sh")
             .arg(&lease)
-            .status()
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
             .unwrap();
-        assert!(status.success());
+        let mut input = shell.stdin.take().unwrap();
+        assert!(shell.wait().unwrap().success());
         let holder: u32 = fs::read_to_string(temp.path().join("lease.lock.pid"))
             .unwrap()
             .trim()
             .parse()
             .unwrap();
-        // An orphan, not our child: kill it by pid however the assertion goes.
-        struct Kill(u32);
-        impl Drop for Kill {
-            fn drop(&mut self) {
-                unsafe { libc::kill(self.0 as i32, libc::SIGKILL) };
-            }
-        }
-        let _kill = Kill(holder);
+
+        // Wait for exec before scanning /proc. Closing the pipe releases the
+        // holder even on panic, regardless of how long the scan takes.
+        input.write_all(b"x").unwrap();
+        let mut echo = [0];
+        shell.stdout.take().unwrap().read_exact(&mut echo).unwrap();
+        assert_eq!(echo, *b"x");
         let report = lease_holders(&lease);
+        drop(input);
         assert!(
-            report.contains(&format!("pid {holder} ")) && report.contains("sleep 600"),
+            report.contains(&format!("pid {holder} ")) && report.contains("): cat"),
             "{report}"
         );
     }
