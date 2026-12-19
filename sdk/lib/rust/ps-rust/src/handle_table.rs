@@ -59,6 +59,10 @@ pub unsafe fn query_process_handle_table(
         return status;
     }
 
+    // SAFETY: the successful handle lookup transferred one reference.
+    let Some(process) = crate::HANDLE_REFS.adopt(process) else {
+        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+    };
     let capacity = (length as usize / core::mem::size_of::<ULONG>()).min(MAX_ENTRIES);
     let entries = if capacity == 0 {
         core::ptr::null_mut()
@@ -66,20 +70,20 @@ pub unsafe fn query_process_handle_table(
         ExAllocatePoolWithTag(PagedPool, (capacity * core::mem::size_of::<ULONG>()) as SIZE_T, TAG_HANDLE_LIST) as *mut ULONG
     };
     if capacity != 0 && entries.is_null() {
-        ObDereferenceObject(process);
+        drop(process);
         return STATUS_INSUFFICIENT_RESOURCES;
     }
 
     let mut c = Collect { entries, capacity, count: 0 };
-    let table = ObReferenceProcessHandleTable(process as PEPROCESS);
+    let table = ObReferenceProcessHandleTable(process.as_ptr() as PEPROCESS);
     let mut status = if table.is_null() {
         STATUS_PROCESS_IS_TERMINATING
     } else {
         ExEnumHandleTable(table, Some(collect), &mut c as *mut Collect as PVOID, core::ptr::null_mut());
-        ObDereferenceProcessHandleTable(process as PEPROCESS);
+        ObDereferenceProcessHandleTable(process.as_ptr() as PEPROCESS);
         STATUS_SUCCESS
     };
-    ObDereferenceObject(process);
+    drop(process);
 
     let needed = c.count * core::mem::size_of::<ULONG>();
     if status >= 0 {

@@ -437,12 +437,16 @@ pub unsafe extern "system" fn PsOpenTokenOfProcess(
         PROCESS_QUERY_INFORMATION,
         PsProcessType as POBJECT_TYPE,
         ExGetPreviousMode(),
-        &Process as *const _ as *mut PVOID,
+        core::ptr::addr_of_mut!(Process) as *mut PVOID,
         core::ptr::null_mut(),
     );
     if Status >= 0 {
-        *Token = PsReferencePrimaryToken(Process);
-        ObDereferenceObject(Process as PVOID);
+        // SAFETY: the successful handle lookup transferred one reference.
+        let Some(Process) = crate::HANDLE_REFS.adopt(Process) else {
+            return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+        };
+        *Token = PsReferencePrimaryToken(Process.as_ptr());
+        drop(Process);
     }
 
     Status
@@ -469,23 +473,27 @@ pub unsafe extern "system" fn PsAssignImpersonationToken(
         TOKEN_IMPERSONATE,
         SeTokenObjectType as POBJECT_TYPE,
         ExGetPreviousMode(),
-        &Token as *const _ as *mut PVOID,
+        core::ptr::addr_of_mut!(Token) as *mut PVOID,
         core::ptr::null_mut(),
     );
     if Status < 0 {
         return Status;
     }
 
-    if SeTokenType(Token) != TokenImpersonation {
-        ObDereferenceObject(Token as PVOID);
+    // SAFETY: the successful handle lookup transferred one reference.
+    let Some(Token) = crate::HANDLE_REFS.adopt(Token) else {
+        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+    };
+    if SeTokenType(Token.as_ptr()) != TokenImpersonation {
+        drop(Token);
         return STATUS_BAD_TOKEN_TYPE;
     }
 
-    ImpersonationLevel = SeTokenImpersonationLevel(Token);
+    ImpersonationLevel = SeTokenImpersonationLevel(Token.as_ptr());
 
-    Status = PsImpersonateClient(Thread, Token, 0u8, 0u8, ImpersonationLevel);
+    Status = PsImpersonateClient(Thread, Token.as_ptr(), 0u8, 0u8, ImpersonationLevel);
 
-    ObDereferenceObject(Token as PVOID);
+    drop(Token);
     Status
 }
 
@@ -860,36 +868,44 @@ pub unsafe extern "system" fn NtImpersonateThread(
         THREAD_DIRECT_IMPERSONATION,
         PsThreadType as POBJECT_TYPE,
         PreviousMode,
-        &Thread as *const _ as *mut PVOID,
+        core::ptr::addr_of_mut!(Thread) as *mut PVOID,
         core::ptr::null_mut(),
     );
     if Status >= 0 {
+        // SAFETY: the successful handle lookup transferred one reference.
+        let Some(Thread) = crate::HANDLE_REFS.adopt(Thread) else {
+            return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+        };
         Status = ObReferenceObjectByHandle(
             ThreadToImpersonateHandle,
             THREAD_IMPERSONATE,
             PsThreadType as POBJECT_TYPE,
             PreviousMode,
-            &ThreadToImpersonate as *const _ as *mut PVOID,
+            core::ptr::addr_of_mut!(ThreadToImpersonate) as *mut PVOID,
             core::ptr::null_mut(),
         );
         if Status >= 0 {
+            // SAFETY: the successful handle lookup transferred one reference.
+            let Some(ThreadToImpersonate) = crate::HANDLE_REFS.adopt(ThreadToImpersonate) else {
+                return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+            };
             Status = SeCreateClientSecurity(
-                ThreadToImpersonate,
+                ThreadToImpersonate.as_ptr(),
                 SecurityQualityOfService,
                 0u8,
                 &mut ClientContext,
             );
             if Status >= 0 {
-                SeImpersonateClient(&mut ClientContext, Thread);
+                SeImpersonateClient(&mut ClientContext, Thread.as_ptr());
                 if !ClientContext.ClientToken.is_null() {
                     ObDereferenceObject(ClientContext.ClientToken as PVOID);
                 }
             }
 
-            ObDereferenceObject(ThreadToImpersonate as PVOID);
+            drop(ThreadToImpersonate);
         }
 
-        ObDereferenceObject(Thread as PVOID);
+        drop(Thread);
     }
 
     Status
