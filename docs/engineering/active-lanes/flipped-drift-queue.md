@@ -519,30 +519,30 @@ Neither the cohab registry, `<stem>.rs`, nor a symbol search of the crate the fl
 |---|---|---|---|---|---|
 | `base/services/dhcpcsvc/dhcp/api.c` | `dhcpcsvc-rust` | 1d6dae3bb24 c00b0a40358 2e13f97a62c fb47d37a497 cbfc755c2f8 +3 | 337 | mirrored: the Rust Server_RequestParams follows the later c00b0a40358 / 1d6dae3bb24, which supersede the fb47d37a497 and 2e13f97a62c stubs | upstream-sync |
 | `boot/freeldr/freeldr/arch/uefi/uefildr.c` | none | f9943c75564 2a74f5e794d 7a80c49e561 c8907598f58 | 34 | mirrored in part: 2a74f5e794d cold reset (freeldr-rust uefildr.rs); 7a80c49e561 loader-stack allocation check (same file) | upstream-sync |
-| `boot/freeldr/freeldr/ntldr/advopts.c` | `cmboot-rust` | bac97c58e25 03de1f932f7 9ff4e4b9ef4 | 360 |  |  |
-| `dll/directx/wine/dwrite/bracket.c` | `dwrite-rust` | 4513c2d95a3 | 76 |  |  |
-| `dll/directx/wine/dwrite/direction.c` | `dwrite-rust` | 4513c2d95a3 | 728 |  |  |
-| `dll/directx/wine/dwrite/linebreak.c` | `dwrite-rust` | 4513c2d95a3 | 1310 |  |  |
-| `dll/directx/wine/dwrite/mirror.c` | `dwrite-rust` | 4513c2d95a3 | 184 |  |  |
-| `dll/directx/wine/dwrite/scripts.c` | `dwrite-rust` | 4513c2d95a3 | 1302 |  |  |
-| `dll/directx/wine/dwrite/shapers/arabic_table.c` | `dwrite-rust` | 4513c2d95a3 | 456 |  |  |
-| `dll/win32/kernelbase/wine/path.c` | none | 4ba2db3c6e6 | 25 |  |  |
+| `boot/freeldr/freeldr/ntldr/advopts.c` | `cmboot-rust` | bac97c58e25 03de1f932f7 9ff4e4b9ef4 | 360 | mirrored: f448e65f6bd (freeldr-rust advopts.rs), read against bac97c58e25 | upstream-sync |
+| `dll/directx/wine/dwrite/bracket.c` | `dwrite-rust` | 4513c2d95a3 | 76 | mirrored: every table value equals the C (compared 2026-12-19) | upstream-sync |
+| `dll/directx/wine/dwrite/direction.c` | `dwrite-rust` | 4513c2d95a3 | 728 | mirrored: every table value equals the C (compared 2026-12-19) | upstream-sync |
+| `dll/directx/wine/dwrite/linebreak.c` | `dwrite-rust` | 4513c2d95a3 | 1310 | mirrored: every table value equals the C (compared 2026-12-19) | upstream-sync |
+| `dll/directx/wine/dwrite/mirror.c` | `dwrite-rust` | 4513c2d95a3 | 184 | mirrored: every table value equals the C (compared 2026-12-19) | upstream-sync |
+| `dll/directx/wine/dwrite/scripts.c` | `dwrite-rust` | 4513c2d95a3 | 1302 | mirrored: every table value equals the C (compared 2026-12-19) | upstream-sync |
+| `dll/directx/wine/dwrite/shapers/arabic_table.c` | `dwrite-rust` | 4513c2d95a3 | 456 | mirrored: every table value equals the C (compared 2026-12-19) | upstream-sync |
+| `dll/win32/kernelbase/wine/path.c` | none | 4ba2db3c6e6 | 25 | still C for sdk/lib/pathcch (pathcch_static builds it); 4ba2db3c6e6 only reworks its preprocessor guards | upstream-sync |
 | `dll/win32/ole32/pointermoniker.c` | `ole32-rust` | 5f6b295cb90 | 602 | cosmetic: 0 fns changed after wine-10.0 (`wine_pin baseline`) | upstream-sync |
 | `dll/win32/oleaut32/thunks.c` | `oleaut32-rust` | e05d78ede06 | 148 | mirrored: e05d78ede06 (1831a945fda, aa58c280a4d; read for citation only) | upstream-sync |
-| `dll/win32/shell32/CShellItem.cpp` | `shell32-rust` | 52eaf78aa02 fe98aaf5443 095860df576 | 404 |  | fsaudit-2 |
+| `dll/win32/shell32/CShellItem.cpp` | `shell32-rust` | 52eaf78aa02 fe98aaf5443 095860df576 | 404 | mirrored: shell_item.rs has IShellItem2 (52eaf78aa02), SHCreateItemInKnownFolder (fe98aaf5443) and every 095860df576 export | upstream-sync |
 | `dll/win32/shell32/droptargets/CexeDropHandler.cpp` | `shell32-rust` | 763ce84cf55 | 29 | REAL, ported 67dbbbf4ff8 (exe_drop_handler.rs; + hivecls.inf keys the 28a26f3b664 merge dropped) | msvcrt-homebrew |
-| `dll/win32/shell32/shellrecyclebin/recyclebin_generic.cpp` | `menuband-rust` | 1cf31524d50 | 4 |  |  |
+| `dll/win32/shell32/shellrecyclebin/recyclebin_generic.cpp` | `menuband-rust` | 1cf31524d50 | 4 | cosmetic: C-only swprintf rename | upstream-sync |
 | `dll/win32/syssetup/addons.c` | `syssetup-rust` | 0a2244b0b54 d7aa4ad3f3b 6117b1bdefe | 137 | not built here (syssetup CMakeLists.txt) | upstream-sync |
-| `drivers/usb/ucx01000/guid.cpp` | `ucx01000-rust` | 065abb35f5e | 3 |  |  |
-| `drivers/usb/usbhub3/guid.cpp` | `usbhub3-rust` | 065abb35f5e | 3 |  |  |
+| `drivers/usb/ucx01000/guid.cpp` | `ucx01000-rust` | 065abb35f5e | 3 | nothing to port: the file only instantiates GUIDs | upstream-sync |
+| `drivers/usb/usbhub3/guid.cpp` | `usbhub3-rust` | 065abb35f5e | 3 | nothing to port: the file only instantiates GUIDs | upstream-sync |
 | `hal/halx86/apic/apic.c` | `hal-rust` | 4e98ffc52b0 | 300 | mirrored: 4e98ffc52b0 (69368bf7fcb, hal-rust x86/apic.rs) | upstream-sync |
 | `hal/halx86/apic/rtctimer.c` | `hal-rust` | 7b2cd533bb0 | 5 | mirrored: 7b2cd533bb0 (hal-rust x86/rtctimer.rs) | upstream-sync |
 | `hal/halx86/generic/spinlock.c` | none | d4a3ad83961 | 8 | cosmetic: d4a3ad83961 | upstream-sync |
 | `hal/halx86/minihal/halinit.c` | none | d4a3ad83961 | 44 | nothing to port: d4a3ad83961 removes its stubs and leaves the C file empty | upstream-sync |
-| `modules/rostests/apitests/win32u/ntgdi/NtGdiFlushUserBatch.c` | none | 9b8bca32f0e | 4 |  |  |
-| `modules/rostests/apitests/win32u/ntgdi/NtGdiGetFontResourceInfoInternalW.c` | none | ef8bcd3fbe7 | 1 |  |  |
-| `ntoskrnl/config/cmboot.c` | `freeldr-rust`, `config-rust` | 440e1f6d54a | 1 |  |  |
-| `ntoskrnl/io/pnpmgr/pnpprop.c` | `pnpmgr-rust` | 3cc9aa99292 | 1510 |  |  |
+| `modules/rostests/apitests/win32u/ntgdi/NtGdiFlushUserBatch.c` | none | 9b8bca32f0e | 4 | test only: comes with the rostests sync | upstream-sync |
+| `modules/rostests/apitests/win32u/ntgdi/NtGdiGetFontResourceInfoInternalW.c` | none | ef8bcd3fbe7 | 1 | test only: comes with the rostests sync | upstream-sync |
+| `ntoskrnl/config/cmboot.c` | `freeldr-rust`, `config-rust` | 440e1f6d54a | 1 | cosmetic: 440e1f6d54a drops a local extern | upstream-sync |
+| `ntoskrnl/io/pnpmgr/pnpprop.c` | `pnpmgr-rust` | 3cc9aa99292 | 1510 | mirrored: translated from 3cc9aa99292 (8d10b0b5ed7, ntoskrnl-rust pnpmgr/pnpprop.rs) | upstream-sync |
 | `ntoskrnl/ke/x86x64/cacheinfo.c` | none | 83a6af0773b | 331 | mirrored: 83a6af0773b (ke/x86x64/cacheinfo.rs) | upstream-sync |
 | `sdk/lib/conutils/instream.c` | `conutils-rust` | 2d07d8a7cdc | 3 | cosmetic: 2d07d8a7cdc include order | upstream-sync |
 | `sdk/lib/crt/recalloc.c` | none | b6cb53569d4 | 25 | still C: msvcrtex.cmake builds it | upstream-sync |
