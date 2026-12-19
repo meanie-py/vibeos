@@ -37,6 +37,7 @@ const STATUS_IO_TIMEOUT: NTSTATUS = 0xC000_00B5u32 as NTSTATUS;
 const CONNECT_TIMEOUT_MS: i64 = 21_000;
 const STATUS_CONNECTION_RESET: NTSTATUS = 0xC000_020Du32 as NTSTATUS;
 /// What a request gets once there is no engine to carry it (WSAENETUNREACH).
+const STATUS_ADDRESS_NOT_ASSOCIATED: NTSTATUS = 0xC000_0239u32 as NTSTATUS;
 const STATUS_NETWORK_UNREACHABLE: NTSTATUS = 0xC000_023Cu32 as NTSTATUS;
 
 /// Identifier the management ICMP socket binds to (distinct from the boot
@@ -133,14 +134,15 @@ pub fn published_endpoint(id: u64) -> Option<([u8; 4], u16)> {
 
 /// The local endpoint of object `id`, as getsockname reports it: a connection's socket
 /// endpoint, or before it has one, its address object's; an address object's bound ip and
-/// port (127.0.0.1 for a loopback bind, 0.0.0.0 for a wildcard one).
+/// port (127.0.0.1 for a loopback bind, 0.0.0.0 for a wildcard one). None for a connection
+/// with neither.
 fn local_endpoint(id: u64, iface: &Interface, sockets: &SocketSet<'static>, state: &TdiState) -> Option<([u8; 4], u16)> {
     let bound = |aid: u64| state.addrs.iter().find(|a| a.id == aid).map(|a| (a.local_ip, a.local_port));
     if let Some(c) = state.conns.iter().find(|c| c.id == id) {
-        Some(match c.handle.and_then(|h| sockets.get::<tcp::Socket>(h).local_endpoint()) {
-            Some(e) => (ip_octets(e.addr, iface), e.port),
-            None => bound(c.addr_id).unwrap_or((iface_ipv4(iface), 0)),
-        })
+        match c.handle.and_then(|h| sockets.get::<tcp::Socket>(h).local_endpoint()) {
+            Some(e) => Some((ip_octets(e.addr, iface), e.port)),
+            None => bound(c.addr_id),
+        }
     } else {
         bound(id)
     }
@@ -753,11 +755,15 @@ fn apply(cmd: Cmd, iface: &mut Interface, sockets: &mut SocketSet<'static>, stat
             // one, the address object it is associated with. An address object reports
             // what was bound, as Windows' getsockname does: 127.0.0.1 for a loopback bind
             // and 0.0.0.0 for a wildcard one, with the port picked at bind time. ids are
-            // unique across both tables (single allocator), so a lookup miss is benign.
+            // unique across both tables (single allocator), so a miss has no address.
             // Only an object the worker had not yet published gets here (tdidev answers the
             // rest inline); a brand-new socket has no other IRP whose completion could
             // block this one.
-            let (ip, port) = local_endpoint(id, iface, sockets, state).unwrap_or((iface_ipv4(iface), 0));
+            let Some((ip, port)) = local_endpoint(id, iface, sockets, state) else {
+                // Upstream d1a2948f95's tcpip answer; this used to succeed with port 0.
+                unsafe { complete(irp, STATUS_ADDRESS_NOT_ASSOCIATED, 0) };
+                return;
+            };
             let info = crate::tdi::TdiAddressInfo::new(ip, port);
             let need = core::mem::size_of::<crate::tdi::TdiAddressInfo>();
             if out != 0 && out_len >= need {

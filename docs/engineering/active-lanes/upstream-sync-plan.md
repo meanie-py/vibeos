@@ -298,12 +298,12 @@ is a lead.
   - difftest/modrun suites for the five DX modules.
   - ReactOS commits past the cursor (539b424a612..d352c31cca0, 49 commits): STARTED 2026-12-19.
     - Ported: b68e5b81b6 (handle free list; ours leaked the losing list), d352c31cca0
-      (TIF_SYSTEMTHREAD on all system threads), 50901ab3ff5 (`file.txt:stream` titles).
+      (TIF_SYSTEMTHREAD on all system threads), 50901ab3ff5 (`file.txt:stream` titles),
+      d1a2948f95 (netstack-rust answers STATUS_ADDRESS_NOT_ASSOCIATED for a connection with no
+      address; it used to report success with port 0).
     - Nothing to port: a9f9b6b356 (our pool has no second check), c3f1155194 (NT6 export level
-      only), d1a2948f95 (upstream's tcpip is not in this tree; netstack-rust's answer for an
-      unassociated connection is unread).
-    - Owed: e5473c12b9 (amd64 trap.S: lower IRQL in KiIpiInterrupt; check every other TF_IRQL
-      user first) and the rest of the range.
+      only), e5473c12b9 (our KiIpiHandlerAmd64 already lowers the IRQL before it returns).
+    - Owed: the rest of the range.
 - **Worktree `vibeos-upstream-sync`** (branch `upstream-sync-2`, fully merged): removed at park.
 
 ## RESUME HERE (2026-12-13; branch `upstream-sync-msxml3`, worktree `vibeos-d3dx9`)
