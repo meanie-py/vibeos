@@ -717,3 +717,24 @@ def test_a_method_of_a_class_with_no_rust_type_ships_as_a_free_fn(tmp_path):
     )
     assert not res["CFontExtModule__Term"].integrated
     assert not res["audio__thing"].integrated
+
+
+def test_a_va_entry_export_defines_its_name(tmp_path):
+    """usetup's ten C-variadics ship as `varargs_rust::va_entry!(Name => ..)`: a naked
+    `#[no_mangle]` thunk no `fn Name` spells, and the audit called them unintegrated."""
+    from rustconv.bank_audit import index_tree
+
+    _write(
+        tmp_path,
+        "usetup-rust/src/consup.rs",
+        'extern "C" {\n    pub fn CONSOLE_PrintTextXY(x: i16, y: i16, fmt: *const u8, ...);\n}\n'
+        "mod CONSOLE_PrintTextXY_export {\n"
+        "    varargs_rust::va_entry!(CONSOLE_PrintTextXY => |a| -> () { let _ = a; });\n"
+        "}\n"
+        "// varargs_rust::va_entry!(CommentedOut => |a| -> () {});\n"
+        "varargs_rust::va_entry!(usetup_static_USetupErrorRoutine => |a| -> () {});\n",
+    )
+    idx = index_tree(tmp_path)
+    assert "CONSOLE_PrintTextXY" in idx.fns
+    assert "USetupErrorRoutine" in idx.fns  # a static variadic, bound by link_name
+    assert "CommentedOut" not in idx.fns

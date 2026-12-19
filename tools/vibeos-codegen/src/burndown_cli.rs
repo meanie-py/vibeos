@@ -42,25 +42,35 @@ pub const NAMES: &[&str] = &[
     "ucrt-refset",
 ];
 
+/// The `--root` given before the command (main sets it; see `global_root`), else this
+/// checkout. A `--root` after the command still overrides it where the command takes one.
+pub static GLOBAL_ROOT: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+fn default_root() -> PathBuf {
+    GLOBAL_ROOT
+        .get()
+        .cloned()
+        .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../.."))
+}
+
 pub fn run(args: Vec<String>) -> Result<u8, String> {
     if let Some(at) = args.iter().position(|a| a == "pool-codemod") {
-        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let root = default_root();
         return vibeos_codegen::pool_codemod::cli(&root, &args[at + 1..]);
     }
     if let Some(at) = args.iter().position(|a| a == "obref-codemod") {
-        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let root = default_root();
         return vibeos_codegen::obref_codemod::cli(&root, &args[at + 1..]);
     }
     if let Some(at) = args.iter().position(|a| a == "unsafe-lower") {
-        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let root = default_root();
         return vibeos_codegen::unsafe_lower::cli(&root, &args[at + 1..]);
     }
     if let Some(at) = args.iter().position(|a| a == "trampoline") {
-        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let root = default_root();
         return vibeos_codegen::trampoline::cli(&root, &args[at + 1..]);
     }
     if let Some(at) = args.iter().position(|a| a == "unsafe-census") {
-        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let root = default_root();
         return vibeos_codegen::unsafe_census::cli(&root, &args[at + 1..]);
     }
     if args.iter().any(|a| a == "strip-msvc-cmake") {
@@ -68,7 +78,7 @@ pub fn run(args: Vec<String>) -> Result<u8, String> {
     }
     if let Some(at) = args.iter().position(|a| a == "rank-unused-assignments") {
         let mut rest = args[at + 1..].to_vec();
-        let mut root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let mut root = default_root();
         if let Some(i) = rest.iter().position(|a| a == "--root") {
             root = rest.get(i + 1).ok_or("--root requires a directory")?.into();
             rest.drain(i..i + 2);
@@ -80,7 +90,7 @@ pub fn run(args: Vec<String>) -> Result<u8, String> {
     }
     if let Some(at) = args.iter().position(|a| a == "apply-dead-assignments") {
         let mut rest = args[at + 1..].to_vec();
-        let mut root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let mut root = default_root();
         if let Some(i) = rest.iter().position(|a| a == "--root") {
             root = rest.get(i + 1).ok_or("--root requires a directory")?.into();
             rest.drain(i..i + 2);
@@ -98,7 +108,7 @@ pub fn run(args: Vec<String>) -> Result<u8, String> {
     }
     if let Some(at) = args.iter().position(|a| a == "apply-rustc-suggestions") {
         let mut rest = args[at + 1..].to_vec();
-        let mut root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let mut root = default_root();
         if let Some(i) = rest.iter().position(|a| a == "--root") {
             root = rest.get(i + 1).ok_or("--root requires a directory")?.into();
             rest.drain(i..i + 2);
@@ -110,7 +120,7 @@ pub fn run(args: Vec<String>) -> Result<u8, String> {
     }
     if let Some(at) = args.iter().position(|a| a == "port-audit") {
         let mut rest = args[at + 1..].to_vec();
-        let mut root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let mut root = default_root();
         if let Some(i) = rest.iter().position(|a| a == "--root") {
             root = rest.get(i + 1).ok_or("--root requires a directory")?.into();
             rest.drain(i..i + 2);
@@ -138,7 +148,7 @@ pub fn run(args: Vec<String>) -> Result<u8, String> {
     for (word, run) in rooted {
         if let Some(at) = args.iter().position(|a| a == word) {
             let mut rest = args[at + 1..].to_vec();
-            let mut root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+            let mut root = default_root();
             if let Some(i) = rest.iter().position(|a| a == "--root") {
                 root = rest.get(i + 1).ok_or("--root requires a directory")?.into();
                 rest.drain(i..i + 2);
@@ -151,14 +161,14 @@ pub fn run(args: Vec<String>) -> Result<u8, String> {
     }
     // tools/codegen passes `--root <repo>` first; the command word follows it.
     if let Some(at) = args.iter().position(|a| a == "win10-surface") {
-        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let root = default_root();
         let root = root
             .canonicalize()
             .map_err(|e| format!("{}: {e}", root.display()))?;
         return Ok(vibeos_codegen::win10_surface::cli(&root, &args[at + 1..]));
     }
     if let Some(at) = args.iter().position(|a| a == "ucrt-refset") {
-        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let root = default_root();
         let root = root
             .canonicalize()
             .map_err(|e| format!("{}: {e}", root.display()))?;
@@ -166,13 +176,13 @@ pub fn run(args: Vec<String>) -> Result<u8, String> {
     }
     // Last: a bare word, so no other command's argument may be routed here.
     if let Some(at) = args.iter().position(|a| a == "vendored") {
-        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let root = default_root();
         let root = root
             .canonicalize()
             .map_err(|e| format!("{}: {e}", root.display()))?;
         return vibeos_codegen::vendored_cli::cli(&root, &args[at + 1..]);
     }
-    let mut root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut root = default_root();
     let (mut arch, mut top, mut file) = ("i386".to_string(), 20usize, None);
     let mut it = args.into_iter();
     while let Some(a) = it.next() {
@@ -197,7 +207,7 @@ pub fn run(args: Vec<String>) -> Result<u8, String> {
 }
 
 fn strip(args: Vec<String>) -> Result<u8, String> {
-    let mut root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut root = default_root();
     let (mut write, mut paths) = (false, vec![]);
     let mut it = args.into_iter();
     while let Some(a) = it.next() {
@@ -222,7 +232,7 @@ fn strip(args: Vec<String>) -> Result<u8, String> {
 }
 
 fn census(args: Vec<String>) -> Result<u8, String> {
-    let mut root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut root = default_root();
     let (mut write, mut file) = (false, None);
     let mut it = args.into_iter();
     while let Some(a) = it.next() {

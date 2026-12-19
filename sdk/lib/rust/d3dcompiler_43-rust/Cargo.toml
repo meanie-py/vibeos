@@ -17,3 +17,5 @@ winelist-rust = { path = "../winelist-rust" }
 panic-common = { path = "../panic-common", features = ["user"] }
 ntdll-sys = { path = "../ntdll-sys" }
 win32macros-rust = { path = "../win32macros-rust" }
+asmshader-rust = { path = "../asmshader-rust" }
+varargs-rust = { path = "../varargs-rust" }

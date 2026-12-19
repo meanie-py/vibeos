@@ -55,4 +55,5 @@ Where:\n\
 \t\tI만약 어떠한 날짜도 지정되지 않으면,오직 원본보다\n\
 \t\t대상이 오래된 것만 복사\n\n"
 
+    STRING_NOCOPYTOSELF, "File cannot be copied onto itself.\n"
 }

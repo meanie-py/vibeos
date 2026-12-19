@@ -312,7 +312,7 @@ impl CCleanMgrProperties {
     }
 }
 impl atl_rust::win::PropertyPage for CCleanMgrProperties {
-    unsafe fn on_apply(&mut self) -> i32 { self.OnApply() as i32 }
+    fn on_apply(&mut self) -> i32 { unsafe { self.OnApply() as i32 } }
 }
 pub unsafe fn CCleanMgrProperties__zeroed() -> CCleanMgrProperties { core::mem::zeroed() }
 pub unsafe fn CCleanMgrProperties__make_0(Drive: WCHAR, TotalSpaceUsed: DWORDLONG, handlerList: *mut CCleanupHandlerList) -> CCleanMgrProperties { let mut __obj = CCleanMgrProperties__zeroed(); __obj.__ctor_0(Drive, TotalSpaceUsed, handlerList); __obj }

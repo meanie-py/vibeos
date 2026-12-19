@@ -15,9 +15,9 @@ fn main() {
     };
 
     let link_order: &[&str] = match arch.as_str() {
-        "x86" => &["dll/directx/wine/dmime/dmime_r.o", "engine:wine", "engine:c:wine_dll_register", "engine:c:wine_dll_canunload", "engine:dxguid", "engine:uuid", "engine:oldnames", "body", "import:dsound", "import:ole32", "import:user32", "import:advapi32", "import:kernel32_vista", "import:msvcrt", "import:kernel32", "import:ntdll"],
-        "x86_64" => &["dll/directx/wine/dmime/dmime_r.o", "engine:wine", "engine:c:wine_dll_register", "engine:c:wine_dll_canunload", "engine:dxguid", "engine:uuid", "engine:oldnames", "body", "import:dsound", "import:ole32", "import:user32", "import:advapi32", "import:kernel32_vista", "import:msvcrt", "import:kernel32", "import:ntdll"],
-        "aarch64" => &["dll/directx/wine/dmime/dmime_r.o", "engine:wine", "engine:c:wine_dll_register", "engine:c:wine_dll_canunload", "engine:dxguid", "engine:uuid", "engine:oldnames", "body", "import:dsound", "import:ole32", "import:user32", "import:advapi32", "import:kernel32_vista", "import:msvcrt", "import:kernel32", "import:ntdll"],
+        "x86" => &["dll/directx/wine/dmime/dmime_r.o", "engine:wine", "engine:c:wine_dll_register", "engine:c:wine_dll_canunload", "engine:dxguid", "engine:uuid", "engine:oldnames", "body", "engine:dmusicshared_rust", "import:dsound", "import:ole32", "import:user32", "import:advapi32", "import:kernel32_vista", "import:msvcrt", "import:kernel32", "import:ntdll"],
+        "x86_64" => &["dll/directx/wine/dmime/dmime_r.o", "engine:wine", "engine:c:wine_dll_register", "engine:c:wine_dll_canunload", "engine:dxguid", "engine:uuid", "engine:oldnames", "body", "engine:dmusicshared_rust", "import:dsound", "import:ole32", "import:user32", "import:advapi32", "import:kernel32_vista", "import:msvcrt", "import:kernel32", "import:ntdll"],
+        "aarch64" => &["dll/directx/wine/dmime/dmime_r.o", "engine:wine", "engine:c:wine_dll_register", "engine:c:wine_dll_canunload", "engine:dxguid", "engine:uuid", "engine:oldnames", "body", "engine:dmusicshared_rust", "import:dsound", "import:ole32", "import:user32", "import:advapi32", "import:kernel32_vista", "import:msvcrt", "import:kernel32", "import:ntdll"],
         _ => unreachable!(),
     };
 
@@ -60,7 +60,7 @@ fn main() {
     }
     link
         .rust_staticlib("dmime-rust")
-        .c_from_compile_db("dmime_shims", &["dll/directx/wine/dmime/rust_cohab_stub.c", "dll/directx/wine/dmusic/band.c", "dll/directx/wine/dmusic/dmobject.c", "dll/directx/wine/dmusic/wave.c"])
+        .c_from_compile_db("dmime_shims", &["dll/directx/wine/dmime/rust_cohab_stub.c"])
         .rc("dll/directx/wine/dmime/version.rc", rc_includes, rc_flags, rc_defines)
         .spec2def("dll/directx/wine/dmime/dmime.spec", "dmime.dll")
         .import_lib("dll/directx/wine/dsound/dsound.spec", "dsound.dll", "dsound")

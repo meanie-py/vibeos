@@ -17,8 +17,11 @@ add_library(dmband_shims OBJECT
     # bandtrack.c  # replaced by Rust (sdk/lib/rust/dmband-rust/src/dmband/bandtrack.rs)
     # dmband_main.c  # replaced by Rust (sdk/lib/rust/dmband-rust/src/dmband/dmband_main.rs)
     rust_cohab_stub.c
-    ${REACTOS_SOURCE_DIR}/dll/directx/wine/dmusic/band.c
-    ${REACTOS_SOURCE_DIR}/dll/directx/wine/dmusic/dmobject.c)
+    # ../dmusic's shared band.c / dmobject.c / wave.c are Rust: dmusic-rust's bodies, linked
+    # as engine:dmusicshared_rust (sdk/lib/rust/dmusicshared-rust); the .c stay inert here.
+    # ${REACTOS_SOURCE_DIR}/dll/directx/wine/dmusic/band.c
+    # ${REACTOS_SOURCE_DIR}/dll/directx/wine/dmusic/dmobject.c
+    )
 target_link_libraries(dmband_shims PRIVATE wine wine_dll_register wine_dll_canunload dxguid uuid oldnames libole32 libadvapi32 libmsvcrt libkernel32 libntdll)
 set_wine_module(dmband_shims)
 add_dependencies(dmband_shims wineheaders)

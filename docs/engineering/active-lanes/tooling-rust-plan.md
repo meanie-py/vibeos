@@ -81,6 +81,14 @@ Control-plane's order (2026-12-13): **admission → prune → edge tickets.**
 
 Owed: a per-lane refs index in the artifact store for `rust_ub_deny` (it reads all 92,565
 fleet refs, ~26 s); the lane-side freshness false-stale.
+- Make it per BUILD, not per lane (2026-12-18, after the integrator's ca30db16717). When
+  the store serves a body, record (lane, build dir, arch, action_key), and have
+  `store_served` read only this build's own served keys. Today it matches refs by linked
+  OUT_DIR (from the .d files), and an OUT_DIR names the consumer cell, not the body it
+  linked. ca30db16717 drops refs whose body crate is absent from the tree (a bounced
+  framedyn/schannel batch false-redded 421 on all three arches). A body still in the tree
+  but no longer linked by its cell still counts: the common cohab state, a revert-to-C
+  branch or a swapped body. Per-build served keys are exact identity and remove the scan.
 
 ## Earlier RESUME (2026-12-11 night)
 
@@ -998,6 +1006,22 @@ have an explicit external-API reason.
 
 ### Owed lint fixes (lint-rs)
 
+- **A flipped module whose C twin is missing must be a finding, not a silent pass (filed
+  2026-12-18 by upstream-sync, a prerequisite for deleting flipped C).**
+  - `vibeos-lint/src/lib.rs` collects C twins with git ls-files, and a missing file hits
+    `NotFound => {}` and is skipped.
+  - About 42 of about 210 rules read the twin, and would pass with nothing to check once the C
+    is gone:
+    - the 20 `needs_c_twins` rules;
+    - about 17 that read .c source sets directly (res_id_vs_c, extern_decl_drift,
+      verify_translation_literals, varargs_shim_parity, …).
+  - Only const_vs_clang, struct_vs_clang and comment_named_literals already fail visibly.
+  - Wanted:
+    1. A missing twin for a flipped TU (cohab registry / flip comment) is a finding.
+    2. The twin root comes from `VIBEOS_C_ORACLE_ROOT` when it is set, which is the
+       `tools/codegen upstream oracle` temp root holding our baseline C.
+  - This must land before the first deletion. Plan and inventory:
+    `upstream-sync-plan.md`, "What blocks deleting the C".
 - **Boot-verify the ex-rust lockdep forwarding (owed, 2026-12-14).** kernel-rust's
   `lockdep` now reaches ex-rust's pushlock park checks (escape-hatch audit). Proven at compile
   time (a `compile_error!` under the cfg), never booted. An amd64 `--lockdep` build in the

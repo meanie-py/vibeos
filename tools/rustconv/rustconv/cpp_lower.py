@@ -36,6 +36,11 @@ ATL_IMPL_METHODS = frozenset(
     {
         "Create",
         "DefWindowProc",
+        # What clang names the member: winuser.h's `#define DefWindowProc DefWindowProcW`
+        # renames ATL's declaration too, so a MemberExpr says DefWindowProcW whichever way
+        # the source spells it (addressband's `DefWindowProc(WM_SIZE, ..)` went to the flat
+        # IInputObject base as `__base5.DefWindowProc`).
+        "DefWindowProcW",
         "SubclassWindow",
         "UnsubclassWindow",
         "DoModal",
@@ -47,6 +52,11 @@ ATL_IMPL_METHODS = frozenset(
         "SetWizardButtons",
         "GetWndClassInfo",
         "GetWindowProc",
+        # CShellBrowser's own WindowProc calls both on `pThis`: BEGIN_MSG_MAP's dispatcher and
+        # ATL's virtual no-op. They are the class's glue, never a base's (the walk sent
+        # OnFinalMessage to the flat IShellBrowserService base).
+        "ProcessWindowMessage",
+        "OnFinalMessage",
     }
 )
 
@@ -81,6 +91,17 @@ def com_object_create(text: str) -> str:
     invented a `_CComObject_CFolderViewCB` type and a bare `CreateInstance`."""
     text = _COM_OBJECT_CREATE.sub(lambda m: f"ComObject_CreateInstance<{m.group(1)}>(", text)
     return _COM_OBJECT_TYPE.sub(lambda m: m.group(1), text)
+
+
+_BASE_QUALIFIER = re.compile(r"(?:\b[A-Za-z_]\w*(?:\s*<[^;{}()]*?>)?\s*::\s*)+(?=this_->)")
+
+
+def drop_base_qualifiers(text: str) -> str:
+    """`IConnectionPointImpl<CFindFolder, &DIID_X>::m_vec` names a base's member through an
+    implicit `this`; the lowering inserts the path in front of the member token, AFTER the
+    written qualifier (`IConnectionPointImpl<..>::this_->__base5.m_vec`). The path already
+    says which base, so the qualifier goes (a dependent `T::` was the same, for templates)."""
+    return _BASE_QUALIFIER.sub("", text)
 
 
 def atl_qualified_glue(text: str) -> str:
@@ -366,6 +387,20 @@ class Lowerer:
         self.ctor_index = {}  # (class short, ctorType qualType) -> N
         self._span: tuple[str, int, int] = ("", 0, 0)
 
+    def _qualified_base_path(self, n: dict, this_class: str) -> str:
+        """The path for a member written `Base<..>::m_vec` through an implicit `this`: the
+        qualifier names the base (CFindFolder's `IConnectionPointImpl<CFindFolder, &DIID_X>
+        ::m_vec`, one of nine bases, eight of them outside the module). "" when unqualified."""
+        f, lo, hi = self._span
+        b = _tok(n.get("range", {}).get("begin", {}), f, lo, hi)
+        e = _tok(n.get("range", {}).get("end", {}), f, lo, hi)
+        if b is None or e is None or e[0] <= b[0]:
+            return ""
+        m = re.search(r"(\w+)\s*(?:<[^;{}()]*>)?\s*::\s*$", cdp_text(f, b[0], e[0]))
+        if m is None or m.group(1) == this_class.split("::")[-1]:
+            return ""
+        return self.base_path(this_class.split("::")[-1], m.group(1))
+
     def _token_text(self, loc: dict) -> str | None:
         f, lo, hi = self._span
         t = _tok(loc, f, lo, hi)
@@ -501,7 +536,8 @@ class Lowerer:
                 path = (
                     ""
                     if name in ATL_IMPL_METHODS
-                    else self.base_path(this_class.split("::")[-1], "\0external")
+                    else self._qualified_base_path(n, this_class)
+                    or self.base_path(this_class.split("::")[-1], "\0external")
                 )
                 put(n["range"]["end"], 0, "this_->" + path, name)
             return
@@ -584,7 +620,14 @@ class Lowerer:
         static_type = self._ty(obj.get("type", {}).get("qualType", ""))
         if not static_type or self._class(static_type) is None:
             return False
-        target = self._ty(base.get("type", {}).get("qualType", ""))
+        cast_type = base.get("type", {}).get("qualType", "")
+        target = self._ty(cast_type)
+        if target.endswith(">"):
+            # A template base that is no module instance (`ATL::CWindowImplRoot<ATL::CWindow>`
+            # for CShellBrowser's `pThis->m_pCurrentMsg`): _strip_type split INSIDE its
+            # arguments and named "CWindow>", which no base is, so the walk fell through to a
+            # flat interface base (`__base6.m_pCurrentMsg`). The template's own name is it.
+            target = _strip_type(cast_type.split("<")[0])
         path = self.base_path(static_type, target, deep=True) or self.base_path(
             static_type, "\0external", deep=True
         )
@@ -873,8 +916,16 @@ class Lowerer:
         if m is None:
             return
         params = [p.strip() for p in _split_top_commas(m.group(1))]
+        # Two arguments from ONE macro (shellutils.h's `IID_PPV_ARG(IShellBrowser, &pSB)` is
+        # the `riid, ppv` pair) share its source span; wrapping that span as one argument
+        # made `&(IID_PPV_ARG)(..)`, and the model dropped an argument from every
+        # IUnknown_QueryService in shellfind. ppv_arg_macros spells such a macro out.
+        spans = [_node_span(a, f, lo, hi) for a in inner[1:]]
+        shared = {sp for sp in spans if sp is not None and spans.count(sp) > 1}
         for i, arg in enumerate(inner[1:]):
             if i >= len(params) or not re.search(r"[^&]&$", params[i]):
+                continue
+            if spans[i] in shared:
                 continue
             # A NAMED object only: a materialized temporary (`CStringA(name)` converted in
             # place) or a string literal is an lvalue to clang too, but it is a value in the
@@ -1312,7 +1363,13 @@ def _apply(text: str, edits: list[tuple[int, int, str]]) -> str:
         seen.add(e)
         kept.append(e)
     edits = kept
-    for i in sorted(range(len(edits)), key=lambda i: (edits[i][0], i), reverse=True):
+    # At one offset a REPLACEMENT goes before any insertion there (right to left: it is
+    # applied first), so the insertion lands in front of the replaced text. The other order
+    # had the replacement eat the inserted text: shdocvw's `IUnknown_QueryService(m_pSite,
+    # SID_SWebBrowserApp, ..)` -- an object-like macro inlined in place AND wrapped `&( )` as
+    # a reference argument -- lowered to `(IID_IWebBrowserApp)pp)`.
+    order = sorted(range(len(edits)), key=lambda i: (edits[i][0], edits[i][1] > 0, i))
+    for i in reversed(order):
         off, length, repl = edits[i]
         out = out[:off] + repl + out[off + length :]
     return out

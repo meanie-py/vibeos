@@ -1501,12 +1501,24 @@ def shared_provides(workspace: Path) -> dict[tuple[str, str], set[str]]:
     for ident, dirname, paths in SHARED_CRATES:
         src = workspace / dirname / "src"
         files = sorted(src.glob("*.rs")) if src.is_dir() else []
+        lib = src / "lib.rs"
+        # What reaches the crate ROOT: lib.rs, and a file lib.rs glob-re-exports. Any other
+        # file is a module (`pub mod c_arith;`): its items live at `crate::c_arith::x`, and
+        # only its #[macro_export] macros reach the root. Counting its `pub fn`s re-exported
+        # c_neg/c_not/c_shl... from the root, and every resolved crate stopped building (E0432).
+        at_root = {"lib"}
+        if lib.is_file():
+            at_root |= set(re.findall(r"^pub use (\w+)::\*;", lib.read_text(), re.M))
         for module, pattern in paths:
             names = out.setdefault((ident, module), set())
             for f in files:
                 if module and f.stem != module:
                     continue
-                for groups in re.findall(pattern, f.read_text(), re.M):
+                if not module and f.stem not in at_root:
+                    pattern_here = _EXPORTED_MACRO
+                else:
+                    pattern_here = pattern
+                for groups in re.findall(pattern_here, f.read_text(), re.M):
                     names.update(
                         g for g in (groups if isinstance(groups, tuple) else (groups,)) if g
                     )
@@ -2278,6 +2290,31 @@ def _cargo_cell_static_libs(cmake_text: str, repo: Path) -> list[str]:
         return []
 
 
+#: Link libraries dlltool builds from a .def (no `lib<name>.a`, no .spec): their exports are
+#: the .def's EXPORTS. oldnames maps `wcsdup` -> msvcrt's `_wcsdup`; missing it, `port resolve`
+#: dropped msi's wcsdup/wcsicmp/wcsnicmp/wcsupr externs as unlinkable and broke the crate.
+_DEF_IMPORT_LIBS = {"oldnames": "sdk/lib/crt/moldname-msvcrt.def"}
+
+
+def _def_exports(path: Path) -> set[str]:
+    """The exported names of a .def file: `name`, `name==target`, `name = target`, `DATA`."""
+    out: set[str] = set()
+    in_exports = False
+    for raw in path.read_text(errors="replace").splitlines():
+        line = raw.split(";", 1)[0].strip()
+        if not line:
+            continue
+        if re.fullmatch(r"EXPORTS", line, re.I):
+            in_exports = True
+            continue
+        if re.match(r"(LIBRARY|NAME|SECTIONS|VERSION)\b", line, re.I):
+            in_exports = False
+            continue
+        if in_exports and (m := re.match(r"([A-Za-z_]\w*)", line)):
+            out.add(m.group(1))
+    return out
+
+
 def _static_lib_symbols(
     cmake_text: str, repo: Path, arch: str, extra: list[str] | None = None
 ) -> set[str]:
@@ -2286,13 +2323,16 @@ def _static_lib_symbols(
     built archive with llvm-nm, never guessed; an archive not built yet contributes nothing
     (the name then stays unresolved, loudly)."""
     nm = repo / ".build-tools" / "llvm-mingw" / "bin" / "llvm-nm"
-    if not nm.is_file():
-        return set()
     out: set[str] = set()
     linked = [lib for m in _LINKLIBS.finditer(cmake_text) for lib in m.group(1).split()]
     for lib in [*linked, *(extra or [])]:
         if not re.fullmatch(r"[\w-]+", lib):
             continue
+        if lib in _DEF_IMPORT_LIBS and (repo / _DEF_IMPORT_LIBS[lib]).is_file():
+            out |= _def_exports(repo / _DEF_IMPORT_LIBS[lib])
+            continue
+        if not nm.is_file():
+            continue  # an archive needs nm; a .def above does not
         libdir = repo / f"build-{arch}" / "sdk" / "lib"
         hits = sorted(libdir.glob(f"**/lib{lib}.a"))
         if not hits:
@@ -2716,7 +2756,11 @@ def split_block(body: str) -> dict[str, str]:
     lines above it (`#[link_name]`), never the `extern "ABI" {` / `}` that wrap them."""
     out: dict[str, str] = {}
     pending: list[str] = []
-    for line in body.splitlines():
+    lines = body.splitlines()
+    i = 0
+    while i < len(lines):
+        line = lines[i]
+        i += 1
         s = line.strip()
         if s.startswith("#["):
             pending.append(line)
@@ -2724,9 +2768,22 @@ def split_block(body: str) -> dict[str, str]:
         if re.match(r'^extern "[^"]+" \{$', s) or s == "}":
             pending = []
             continue
-        m = _ITEM_NAME.search(generated_items.unstamp(s).partition(" // ")[0])
+        code = generated_items.unstamp(s).partition(" // ")[0]
+        m = _ITEM_NAME.search(code)
         if m:
-            out[m.group(1)] = "\n".join([*pending, line])
+            item = [*pending, line]
+            # A multi-line item (a consensus-copied `pub fn RtlUlongByteSwap(..) -> u32 {`
+            # whose body follows) is ONE item through its closing brace. Split per line,
+            # its header alone missed the whole-item stamp, was "hand-edited", and was moved
+            # out of the block without its body (bluetoothapis: an unclosed delimiter).
+            depth = code.count("{") - code.count("}")
+            while depth > 0 and i < len(lines):
+                nxt = lines[i]
+                i += 1
+                item.append(nxt)
+                c = generated_items.unstamp(nxt.strip()).partition(" // ")[0]
+                depth += c.count("{") - c.count("}")
+            out[m.group(1)] = "\n".join(item)
         pending = []
     return out
 

@@ -1,0 +1,19 @@
+# d3d10core-rust — the Rust body of d3d10core.dll, hand-ported (see src/lib.rs).
+[package]
+name = "d3d10core-rust"
+version = "0.1.0"
+edition = "2021"
+autobins = false
+
+[lib]
+name = "d3d10core_rust"
+path = "src/lib.rs"
+crate-type = ["staticlib"]
+
+[dependencies]
+winedebug-rust = { path = "../winedebug-rust" }
+win32macros-rust = { path = "../win32macros-rust" }
+
+# Windows only, so `cargo test` builds the crate for the host.
+[target.'cfg(target_os = "windows")'.dependencies]
+panic-common = { path = "../panic-common", features = ["user"] }

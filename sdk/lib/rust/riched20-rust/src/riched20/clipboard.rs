@@ -357,7 +357,7 @@ unsafe extern "system" fn ME_AppendToHGLOBAL(mut dwCookie: DWORD_PTR, mut lpBuff
     let mut nMaxSize: i32;
     let mut pDest: *mut u8;
     nMaxSize = GlobalSize((*pData).hData) as i32;
-    if (*pData).nLength + cb + 1 >= cb {
+    if (*pData).nLength + cb + 1 >= nMaxSize {
         /* round up to 2^17 */
         let nNewSize: i32 = ((((nMaxSize + cb + 1) | 0x1FFFF) + 1) as u32 & 0xFFFE0000) as i32;
         (*pData).hData = GlobalReAlloc((*pData).hData, (nNewSize) as SIZE_T, GMEM_MOVEABLE as u32);

@@ -715,7 +715,9 @@ unsafe extern "C" fn set_target_path(
     if target_path.is_null() {
         return;
     }
-    if wcscmp(target_path, (*folder).ResolvedTarget as *const WCHAR) != 0 {
+    if (*folder).ResolvedTarget.is_null()
+        || wcscmp(target_path, (*folder).ResolvedTarget as *const WCHAR) != 0
+    {
         free((*folder).ResolvedTarget as *mut core::ffi::c_void);
         (*folder).ResolvedTarget = target_path as LPWSTR;
         msi_set_property(
@@ -931,7 +933,8 @@ pub unsafe extern "system" fn MsiSetMode(hInstall: MSIHANDLE, iRunMode: MSIRUNMO
 
         remote = msi_get_remote(hInstall);
         if remote == 0 {
-            return FALSE;
+            // MsiSetMode returns a UINT error code, not a BOOL (Wine acce3b0c)
+            return ERROR_INVALID_HANDLE as UINT;
         }
 
         {

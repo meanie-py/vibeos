@@ -22,7 +22,11 @@ extern "system" {
     fn VariantClear(pvarg: *mut c_void) -> HRESULT;
     fn VariantCopy(dest: *mut c_void, src: *const c_void) -> HRESULT;
     fn VariantChangeType(dest: *mut c_void, src: *const c_void, flags: u16, vt: u16) -> HRESULT;
+    fn SysAllocString(psz: *const u16) -> *mut u16;
 }
+
+/// `VT_BSTR`.
+const VT_BSTR: u16 = 8;
 
 /// `VT_EMPTY`.
 const VT_EMPTY: u16 = 0;
@@ -51,6 +55,17 @@ impl CComVariant {
             data: [core::ptr::null_mut(); 2],
         };
         unsafe { VariantInit(v.as_mut_ptr()) };
+        v
+    }
+
+    /// `CComVariant(LPCOLESTR lpStr)` (atlcomcli.h): VT_BSTR holding `SysAllocString(lpStr)`.
+    /// ReactOS's ATL sets no VT_ERROR on an allocation failure, so neither does this: the
+    /// variant is then a VT_BSTR with a null BSTR, which oleaut32 reads as the empty string.
+    /// shellfind's `CComVariant searchBar(wszGuid)` (CFindFolder.cpp).
+    pub unsafe fn from_olestr(lpStr: *const u16) -> Self {
+        let mut v = Self::new();
+        v.vt = VT_BSTR;
+        v.data[0] = SysAllocString(lpStr) as *mut c_void;
         v
     }
 

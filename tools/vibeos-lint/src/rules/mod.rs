@@ -37,6 +37,7 @@ pub mod variadic_array_arg;
 
 pub mod assert_to_ub;
 pub mod bindgen_padding_index;
+pub mod stubbed_condition;
 pub mod bitwise_not_bool;
 pub mod com_vtbl_c_abi;
 pub mod flag_word_raw_hex;
@@ -1261,6 +1262,10 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // THRDESKHEAD's [u64; 3] into [u8; 24], user32's `head.__bindgen_padding_0[2]` became one
         // byte of the handle, and every posted message went undispatched. Baseline EMPTY.
         Box::new(bindgen_padding_index::BindgenPaddingIndex),
+        // A translated condition replaced by a bare bool literal, the real test parked in a
+        // comment (`if /* TODO: X not in bindgen */ false {`). mm/rmap.rs's MmGetSegmentRmap lost
+        // the C's MM_SEGMENT_INDELETE check that way: page-out could revive a segment mid-free.
+        Box::new(stubbed_condition::StubbedCondition),
         // A Rust `extern static` read wider than the C that defines it through __asm__("NAME").
         // fastfat read the shim's 4-byte MAX_LFN_CHARACTERS as usize; on arm64 the high half was
         // the next datum, every rename buffer pointer went non-canonical, and every rename

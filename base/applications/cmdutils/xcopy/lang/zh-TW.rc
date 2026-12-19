@@ -64,4 +64,5 @@ XCOPY 來源 [目的地] [/I] [/S] [/Q] [/F] [/L] [/W] [/T] [/N] [/U]\n\
 \t\t如果沒有給定日期，則只有目的地檔案\n\
 \t\t比來源檔案舊時才複製。\n\n"
 
+    STRING_NOCOPYTOSELF, "File cannot be copied onto itself.\n"
 }

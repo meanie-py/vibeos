@@ -116,30 +116,52 @@ pub unsafe extern "system" fn CmpGetNextName(
     let RemainingName = opaque_ptr(RemainingName);
     let NextName = opaque_ptr(NextName);
     let LastName = opaque_ptr(LastName);
-    // The object manager owns the captured path, or CmpWalkPath owns the
-    // boot-time path. No slice survives the cursor update or a hive lookup.
-    let name = *RemainingName;
+    use ntkrnl_sys::probe::{probe_read_user, probe_write_user};
+
+    // Only the native entry needs to copy descriptors across this boundary.
+    // All three pointers are kernel arguments. Advance the cursor last.
+    let Ok(mut remaining) = probe_read_user(RemainingName, 0i8) else {
+        return 0;
+    };
+    let mut next = core::mem::zeroed();
+    let (valid, last) = next_component(&mut remaining, &mut next);
+    if probe_write_user(LastName, last, 0i8).is_err()
+        || probe_write_user(NextName, next, 0i8).is_err()
+        || probe_write_user(RemainingName, remaining, 0i8).is_err()
+    {
+        return 0;
+    }
+    valid
+}
+
+/// Advance local descriptors and return (valid length, last component).
+/// # Safety
+/// The object manager or CmpWalkPath must keep the counted text initialized
+/// and stable through this scan. No slice survives the cursor update.
+pub(crate) unsafe fn next_component(
+    remaining: &mut _UNICODE_STRING,
+    next: &mut _UNICODE_STRING,
+) -> (u8, u8) {
+    let name = *remaining;
     let result = key_parts(name).with_units(key_name::next_name);
     let Ok(Some(range)) = result else {
-        *LastName = 1;
-        (*NextName).Buffer = core::ptr::null_mut();
-        (*NextName).Length = 0;
-        (*NextName).MaximumLength = 0;
-        return result.is_ok() as u8;
+        next.Buffer = core::ptr::null_mut();
+        next.Length = 0;
+        next.MaximumLength = 0;
+        return (result.is_ok() as u8, 1);
     };
 
     // Both byte counts are bounded by the checked u16 Length. Native output
     // pointers are derived from the original buffer, never from the slice.
     let length = (range.len() * 2) as u16;
     let consumed = (range.end * 2) as u16;
-    (*NextName).Buffer = name.Buffer.wrapping_add(range.start);
-    (*NextName).Length = length;
-    (*NextName).MaximumLength = length;
-    (*RemainingName).Buffer = name.Buffer.wrapping_add(range.end);
-    (*RemainingName).Length = name.Length - consumed;
-    (*RemainingName).MaximumLength = name.MaximumLength - consumed;
-    *LastName = (consumed == name.Length) as u8;
-    (length <= 512) as u8
+    next.Buffer = name.Buffer.wrapping_add(range.start);
+    next.Length = length;
+    next.MaximumLength = length;
+    remaining.Buffer = name.Buffer.wrapping_add(range.end);
+    remaining.Length = name.Length - consumed;
+    remaining.MaximumLength = name.MaximumLength - consumed;
+    ((length <= 512) as u8, (consumed == name.Length) as u8)
 }
 
 #[no_mangle]
@@ -1381,11 +1403,13 @@ pub unsafe extern "system" fn CmpBuildHashStackAndLookupCache(
     let mut MatchRemainingSubkeys: ULONG = 0;
     let mut HashCacheStack: [CM_HASH_CACHE_STACK; CMP_SUBKEY_LEVELS_DEPTH_LIMIT] = core::mem::zeroed();
 
+    // No KCB lock belongs to the caller until a successful lookup publishes
+    // the array. This also covers failure to reference an empty path's KCB.
+    *LockedKcbs = core::ptr::null_mut();
     CmpLockRegistry();
 
     ConvKey = (**Kcb).__bindgen_anon_2.__bindgen_anon_1.ConvKey;
     let Ok(SubkeysInTotal) = CmpComputeHashValue(*Current, ConvKey, &mut HashCacheStack) else {
-        *LockedKcbs = core::ptr::null_mut();
         return STATUS_INVALID_PARAMETER;
     };
 
@@ -1394,7 +1418,6 @@ pub unsafe extern "system" fn CmpBuildHashStackAndLookupCache(
             b"The key path has too many subkeys - %lu\n\0",
             SubkeysInTotal
         );
-        *LockedKcbs = core::ptr::null_mut();
         return 0xC0000106u32 as i32;
     }
     let RemainingSubkeysInTotal = SubkeysInTotal;
@@ -1436,7 +1459,6 @@ pub unsafe extern "system" fn CmpBuildHashStackAndLookupCache(
     if !NT_SUCCESS(Status) {
         if Status != 0xC000022Du32 as i32 {
             crate::dbg_print!(b"CmpLookInCache() failed (Status 0x%lx)\n\0", Status);
-            *LockedKcbs = core::ptr::null_mut();
             return Status;
         }
 
@@ -1455,7 +1477,6 @@ pub unsafe extern "system" fn CmpBuildHashStackAndLookupCache(
                 b"CmpLookInCache() failed after retry (Status 0x%lx)\n\0",
                 Status
             );
-            *LockedKcbs = core::ptr::null_mut();
             return Status;
         }
     }
@@ -3599,11 +3620,7 @@ unsafe fn CmpParseKeyInner(
     // Check if this is a symlink.
     if ((*Kcb).__bindgen_anon_5.Flags() & KEY_SYM_LINK_LOCAL) != 0 {
         // Get the next name.
-        Result = CmpGetNextName(
-            core::ptr::addr_of_mut!(Current),
-            core::ptr::addr_of_mut!(NextName),
-            core::ptr::addr_of_mut!(Last),
-        );
+        (Result, Last) = next_component(&mut Current, &mut NextName);
         let _ = Result;
         Current.Buffer = NextName.Buffer;
 
@@ -3677,11 +3694,7 @@ unsafe fn CmpParseKeyInner(
     Status = STATUS_NOT_IMPLEMENTED;
     'parse_loop: loop {
         // Get the next component.
-        Result = CmpGetNextName(
-            core::ptr::addr_of_mut!(Current),
-            core::ptr::addr_of_mut!(NextName),
-            core::ptr::addr_of_mut!(Last),
-        );
+        (Result, Last) = next_component(&mut Current, &mut NextName);
 
         if Result != 0 && NextName.Length != 0 {
             // See if this is a sym link.

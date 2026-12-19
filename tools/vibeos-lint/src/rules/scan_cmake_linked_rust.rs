@@ -1793,8 +1793,14 @@ add_custom_target(rust_foo DEPENDS ${{LIB}})
         let libs = engine_table().unwrap();
         let deps = engine_deps_table().unwrap();
         // 48/24, plus the GUID data libraries that became crates: strmiids, mfuuid, dmoguids
-        // and dx10guid now have explicit `engine:<lib>` entries (dx10guid one in deps too).
-        assert_eq!(libs.len(), 52);
+        // and dx10guid now have explicit `engine:<lib>` entries (dx10guid one in deps too),
+        // and stdunk's archive maps to engine:stdunk_rust (hand-ported, 2026-12-18).
+        assert_eq!(libs.len(), 53);
+        assert_eq!(
+            libs.get("sdk/lib/drivers/sound/stdunk/libstdunk_rust.a")
+                .map(String::as_str),
+            Some("engine:stdunk_rust")
+        );
         assert_eq!(deps.len(), 25);
         assert_eq!(
             libs.get("sdk/lib/conutils/libconutils.a")

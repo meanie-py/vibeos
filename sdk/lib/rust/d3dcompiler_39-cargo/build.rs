@@ -60,7 +60,7 @@ fn main() {
     }
     link
         .rust_staticlib("d3dcompiler_43-rust")
-        .c_from_compile_db("d3dcompiler_39_shims", &["dll/directx/wine/d3dcompiler_43/rust_cohab_stub.c", "dll/directx/wine/d3dcompiler_43/compiler_version.c", "dll/directx/wine/d3dcompiler_39/asmshader.yy.c", "dll/directx/wine/d3dcompiler_39/asmshader.tab.c"])
+        .c_from_compile_db("d3dcompiler_39_shims", &["dll/directx/wine/d3dcompiler_43/rust_cohab_stub.c"])
         .rc("dll/directx/wine/d3dcompiler_39/version.rc", rc_includes, rc_flags, rc_defines)
         .spec2def("dll/directx/wine/d3dcompiler_39/d3dcompiler_39.spec", "d3dcompiler_39.dll")
         .spec_stubs()

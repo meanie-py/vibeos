@@ -15,14 +15,16 @@ fn main() {
     };
 
     let link_order: &[&str] = match arch.as_str() {
-        "x86" => &["body", "engine:c:crtheap", "engine:wine", "engine:c:wine_dll_canunload", "import:ole32", "import:advapi32", "import:advapi32_vista", "import:kernel32", "import:ntdll"],
-        "x86_64" => &["body", "engine:c:crtheap", "engine:wine", "engine:c:wine_dll_canunload", "import:ole32", "import:advapi32", "import:advapi32_vista", "import:kernel32", "import:ntdll"],
-        "aarch64" => &["body", "engine:c:crtheap", "engine:wine", "engine:c:wine_dll_canunload", "import:ole32", "import:advapi32", "import:advapi32_vista", "import:kernel32", "import:ntdll"],
+        "x86" => &["body", "engine:wine", "engine:c:wine_dll_canunload", "import:ole32", "import:advapi32", "import:advapi32_vista", "import:kernel32", "import:ntdll"],
+        "x86_64" => &["body", "engine:wine", "engine:c:wine_dll_canunload", "import:ole32", "import:advapi32", "import:advapi32_vista", "import:kernel32", "import:ntdll"],
+        "aarch64" => &["body", "engine:wine", "engine:c:wine_dll_canunload", "import:ole32", "import:advapi32", "import:advapi32_vista", "import:kernel32", "import:ntdll"],
         _ => unreachable!(),
     };
 
     Linker::new(target_json)
         .rust_staticlib("shcore-rust")
+        // sdk/lib/crtheap's heap shims, in Rust (was engine:c:crtheap, right after the body).
+        .rust_lib("crtheap-rust", &[], true)
         .c_from_compile_db("shcore_shims", &["dll/win32/shcore/rust_cohab_stub.c"])
         .spec2def("dll/win32/shcore/shcore.spec", "shcore.dll")
         .spec_stubs()

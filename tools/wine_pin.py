@@ -501,6 +501,7 @@ def file_baseline(
     fetch: Fetch,
     pin_text: str,
     floor: str | None = None,
+    elsewhere: dict[str, set[str]] | None = None,
 ) -> dict:
     """Score every tag's version of one C file against the Rust's fn names.
 
@@ -508,7 +509,13 @@ def file_baseline(
     without adding or dropping a name is invisible to them. So the worklist (`changed_to_pin`)
     is measured from the OLDEST tag in the range at or after *floor* (the tag our C was synced
     from), never from the newest: crypt32's cert.rs placed at wine-9.0..11.12, and measuring
-    from 11.12 silently dropped four functions changed in 10.13-11.10 from the work."""
+    from 11.12 silently dropped four functions changed in 10.13-11.10 from the work.
+
+    *elsewhere* maps a tag to the names the module's OTHER files define there. A name that
+    leaves this file while another file defines it was moved, not dropped, and says nothing
+    about the Rust's age: rpcrt4's delegating_* moved cstub.c -> thunks.c at wine-9.8, the
+    Rust followed, and the crate-wide name set pinned cstub.rs to wine-9.0..9.7, a false
+    OLDER_THAN_C."""
     per_tag: dict[str, dict[str, str]] = {}
     for tag in tags:
         text = fetch(tag, path)
@@ -519,6 +526,14 @@ def file_baseline(
     sets = {t: set(f) for t, f in per_tag.items()}
     informative = set.union(*sets.values()) - set.intersection(*sets.values())
     present = [t for t in tags if t in sets]  # `tags` is in release order
+    moved: set[str] = set()
+    if elsewhere:
+        moved = {
+            n
+            for n in informative
+            if any(n not in sets[t] and n in elsewhere.get(t, ()) for t in present)
+        }
+        informative -= moved
     # When the body of a function last changed, over the tags that have the file: for a
     # file whose names never move this is the whole answer -- the short list to check
     # against the Rust by hand, instead of every function the old C differs in.
@@ -558,7 +573,9 @@ def file_baseline(
         "disagree": sorted(n for n in informative if (n in sets[base]) != (n in rust)),
         "changed_to_pin": changed,
         # dropped upstream after the baseline: the Rust still carries it
-        "removed_in_pin": sorted(base_fns.keys() - pin_fns.keys()),
+        "removed_in_pin": sorted(base_fns.keys() - pin_fns.keys() - moved),
+        # left this file for another of the module's files: not evidence, not owed here
+        "moved": sorted(moved),
         "last_changed": last_changed,
     }
 
@@ -574,13 +591,32 @@ def baseline(
     upstream = pin_dir(module, pin)
     rel = upstream.relative_to(pin)
     rust = rust_fn_names(rust_dir)
-    out = []
+    files = [c for c in sorted(upstream.glob("*.c")) if (module / c.name).is_file()]
+    # Every file's names at every tag (the fetch is cached on disk), so a function that moved
+    # between two of the module's files is told apart from one that was dropped.
+    names: dict[str, dict[str, set[str]]] = {}
     for c in sorted(upstream.glob("*.c")):
-        if not (module / c.name).is_file():
-            continue
+        per: dict[str, set[str]] = {}
+        for tag in tags:
+            text = fetch(tag, f"{rel}/{c.name}")
+            if text is not None:
+                per[tag] = set(functions(text))
+        names[c.name] = per
+    out = []
+    for c in files:
+        elsewhere = {
+            t: set().union(*(per.get(t, set()) for n, per in names.items() if n != c.name))
+            for t in tags
+        }
         out.append(
             file_baseline(
-                f"{rel}/{c.name}", tags, rust, fetch, c.read_text(errors="replace"), floor
+                f"{rel}/{c.name}",
+                tags,
+                rust,
+                fetch,
+                c.read_text(errors="replace"),
+                floor,
+                elsewhere,
             )
         )
     return out
@@ -612,6 +648,13 @@ def late_changes(row: dict, floor: str) -> list[tuple[str, str]]:
 
 
 def cmd_baseline(args) -> int:
+    if args.c_was:
+        # Take --c-was as WINESYNC spells it too (WineStaging-4.0, Wine-10.0): an unmapped
+        # spelling crashed deep in the tag sort instead of saying what was wrong.
+        tag = c_was_tag(args.c_was)
+        if tag is None:
+            sys.exit(f"wine_pin baseline: --c-was {args.c_was!r} is not a Wine tag (wine-X.Y)")
+        args.c_was = tag
     pin_tag = _pin_tag(args.pin)
     tags = release_tags(args.since, pin_tag)
     rows = measure(args.module, args.rust, args.pin, tags, args.c_was, fetch_tag_file)

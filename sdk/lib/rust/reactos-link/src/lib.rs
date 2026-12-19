@@ -2665,9 +2665,11 @@ impl Linker {
             // shell32's menuband and recyclebin, wdf01000's usbdex.
             "cardlib_rust" => self.engine_crate("cardlib-rust", &[], true),
             "menuband_rust" => self.engine_crate("menuband-rust", &[], true),
-            // browseui's shellbars object library in Rust, for rshell (browseui's own object
-            // map still instantiates the C++ classes, so browseui keeps compiling those).
+            // browseui's shellbars and shellfind object libraries in Rust. rshell links
+            // shellbars; browseui (all Rust since its flip) links both, and its object map
+            // reaches their classes through their RSHELL_*/`_CreatorClass` exports.
             "shellbars_rust" => self.engine_crate("shellbars-rust", &[], true),
+            "shellfind_rust" => self.engine_crate("shellfind-rust", &[], true),
             "recyclebin_rust" => self.engine_crate("recyclebin-rust", &[], true),
             "usbdex_rust" => self.engine_crate("usbdex-rust", &[], true),
             "ntoskrnl_vista_rust" => self.engine_crate("ntoskrnl_vista-rust", &[], true),
@@ -2688,6 +2690,17 @@ impl Linker {
                 self.build_rust_crate_as("atan2-rust", &[], true, stem, false, flags, true)
             }
             "tzlib_rust" => self.engine_crate("tzlib-rust", &[], true),
+            // sdk/lib/drivers/sound/stdunk: CUnknown + pool operator new/delete for the C++
+            // audio drivers (ac97, cmipci).
+            "stdunk_rust" => self.engine_crate("stdunk-rust", &[], true),
+            // dmusic's band/dmobject/wave bodies, which the six DirectMusic siblings (dmband,
+            // dmime, dmcompos, dmloader, dmstyle, dmscript) compiled as C from ../dmusic. Built
+            // with the flags dmusic-cargo gives its own body: +sse,+sse2 on i386.
+            "dmusicshared_rust" => {
+                let flags = i386.then_some("-C target-feature=+sse,+sse2");
+                let stem = self.arch.rust_user_target;
+                self.build_rust_crate_as("dmusicshared-rust", &[], true, stem, false, flags, true)
+            }
             // concfg-rust is an rlib (winsrv-rust's dependency); cmake builds the
             // console CPL's archive with `cargo rustc --crate-type staticlib
             // --features standalone`, and on i386 RUSTFLAGS `-sse,-sse2

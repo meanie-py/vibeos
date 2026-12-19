@@ -1476,6 +1476,11 @@ def parse_cmakelists(
             target = next(iter(targets))
         elif module_dir.name in targets:
             target = module_dir.name
+        elif module_dir.suffix and module_dir.stem in targets:
+            # An .ocx/.acm/.drv module's directory carries the binary's extension, its cargo
+            # target does not: dll/win32/msisys.ocx is `add_cargo_module(msisys ...)` beside
+            # `msisys_shims`, and read as ambiguous every .ocx port needed --target spelled out.
+            target = module_dir.stem
         else:
             raise ProfileDeriveError(
                 f"{cmake}: {len(targets)} targets ({', '.join(sorted(targets))}); "
@@ -1557,7 +1562,11 @@ def parse_cmakelists(
         name=target,
         target_kind=target_kind,
         module_type=mt[0] if mt else None,
-        unicode=bool(mt and mt[1]),
+        # set_module_type(.. UNICODE), or the compile's own -DUNICODE: a static library has no
+        # set_module_type, and shellfind (`add_definitions(-DUNICODE -D_UNICODE)`) and
+        # shdocvw_sublib derived as ANSI, so their islands kept ntdll-sys's `TCHAR = c_char`
+        # and ATL's CWndClassInfo came out 12 bytes short of the WCHAR one atl_rust registers.
+        unicode=bool(mt and mt[1]) or ("-DUNICODE" in definitions and "-DUNICODE" not in removed),
         entries=entries,
         definitions=definitions,
         removed_definitions=removed,
@@ -5990,7 +5999,7 @@ def _kernel_panic(m: CMakeModule) -> str:
     return "kernel"
 
 
-_SHELLUTILS_SHARED = {
+_SHELLUTILS_SHARED: dict[str, str | tuple[str, ...]] = {
     "CCoInit": "CCoInit",
     "COleInit": "COleInit",
     "CDataObjectHIDA": "hida_clipformat",
@@ -6006,6 +6015,16 @@ _SHELLUTILS_SHARED = {
     "DumpIdList": "DumpIdList",
     "ShellFolderImpl_CompareItemIDs": "ShellFolderImpl_CompareItemIDs",
     "ShellFolderImpl_CompareItemColumn": "ShellFolderImpl_CompareItemColumn",
+    "SHILCombine": "SHILCombine",
+    "SHELL_GetDisplayNameOf": "SHELL_GetDisplayNameOf",
+    "SHELL_GetAbsolutePidl": "SHELL_GetAbsolutePidl",
+    # The C++ overloads it on (psf, pidlChild, query) / (pidl, query); Rust spells the
+    # second SHELL_GetAttributesOfAbsolute, as shellutils.h's own name for it.
+    "SHELL_GetAttributesOf": ("SHELL_GetAttributesOf", "SHELL_GetAttributesOfAbsolute"),
+    "SHELL_GetAttributesOfAbsolute": "SHELL_GetAttributesOfAbsolute",
+    "ReleaseCComPtrExpectZero": ("ReleaseCComPtrExpectZero", "ReleaseCComPtrExpectZeroForce"),
+    # browseui's CBandSite.h inline, shared the same way.
+    "_ILIsDesktop": "_ILIsDesktop",
 }
 # shellutils.h's overloaded/templated helpers, as atl_rust macros (crate root): by name.
 _SHELLUTILS_MACROS = ("SHSetStrRet", "ShellObjectCreatorInit", "ShellObjectCreatorIid")
@@ -6014,7 +6033,12 @@ _SHELLUTILS_MACROS = ("SHSetStrRet", "ShellObjectCreatorInit", "ShellObjectCreat
 def _shellutils_uses(texts: list[str]) -> str:
     """`pub use atl_rust::shellutils::{..};` for the shellutils.h names the module uses."""
     names = sorted(
-        {v for k, v in _SHELLUTILS_SHARED.items() if any(re.search(rf"\b{k}\b", t) for t in texts)}
+        {
+            n
+            for k, v in _SHELLUTILS_SHARED.items()
+            if any(re.search(rf"\b{k}\b", t) for t in texts)
+            for n in ((v,) if isinstance(v, str) else v)
+        }
     )
     out = f"pub use atl_rust::shellutils::{{{', '.join(names)}}};\n" if names else ""
     # atl_contract spells `ShellObjectCreator<T>(riid, ppv)` as ShellObjectCreatorIid!, a
@@ -6111,6 +6135,14 @@ def scaffold_crate(
         texts = [f.read_text(errors="replace") for f in sorted(sources)]
         # CComHeapPtr (the task allocator) and shellutils.h's CCoInit/COleInit: ole32.
         com = any(re.search(r"\b(?:CComHeapPtr|CCoInit|COleInit)\b", t) for t in texts)
+        # atlcom.h's connection points (atl_rust::connpt, feature "com"): CFindFolder's body
+        # walks `IConnectionPointImpl<..>::m_vec`, a CComDynamicUnkArray; CSearchBar and
+        # browseui's bands call AtlAdvise/AtlUnadvise.
+        connpt = any(
+            re.search(r"\b(?:IConnectionPointImpl|CComDynamicUnkArray|AtlAdvise|AtlUnadvise)\b", t)
+            for t in texts
+        )
+        com = com or connpt
         # atlpath.h's typedefs: CPath is CPathT<CString>, CPathW CPathT<CStringW> (rapps).
         path = any(re.search(r"\bCPathW?\b", t) for t in texts)
         # The C++ standard library containers (atl_rust::stl). drwtsn32 declares its
@@ -6170,6 +6202,11 @@ def scaffold_crate(
             "pub use atl_rust::CStringW as CAtlStringW;\n"
             "pub use atl_rust::CStringW as CAtlString;\n"
             + ("pub use atl_rust::CComHeapPtr;\n" if com else "")
+            + (
+                "pub use atl_rust::connpt::{AtlAdvise, AtlUnadvise, CComDynamicUnkArray};\n"
+                if connpt
+                else ""
+            )
             + ("pub use atl_rust::bstr::CComBSTR;\n" if bstr else "")
             + ("pub use atl_rust::CComVariant;\n" if variant else "")
             + ("pub use atl_rust::CPath;\npub use atl_rust::CPath as CPathW;\n" if path else "")

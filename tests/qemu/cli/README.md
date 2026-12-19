@@ -469,9 +469,10 @@ flowing at the deadline) with **no** kernel census/lockdep wedge self-report.
   cap 4). A landing gate (`VIBEOS_JOB_CLASS=integration`) ranks ahead of a
   lane's own `build` (`interactive`), and while any gate job is present the top half
   of the slots are gate-only (`VIBEOS_HOST_JOB_LAND_RESERVE`, default slots/2, 0
-  disables it, and it never takes a lane's last slot);
-  every class still ages to top rank after 120 s, so a lane is delayed by a gate,
-  never starved. Before 2026-10-09 the order was the reverse, and a gate that took
+  disables it). In return, while a lane job waits that could start, the gate leaves
+  lanes 2 of the 18 slots (`LANE_FLOOR`), so a lane is delayed by a gate, never
+  starved; ageing to top rank after 120 s does not do that, because a gate's own
+  tickets still sort first. Before 2026-10-09 the order was the reverse, and a gate that took
   530 s on a quiet host took 1500-2100 s whenever 15-20 lane builds overlapped it —
   which the whole queue then paid per landing (submit-to-verdict median 39 min).
 - **Builds and source lint share memory admission.** The same broker reserves
