@@ -213,6 +213,7 @@ list(APPEND KMTEST_DRV_SOURCE
     ntos_io/IoPnpEventStorm.c
     ntos_io/IoEvent.c
     ntos_io/IoFilesystem.c
+    ntos_io/IoFsRegistration.c
     ntos_io/IoInterrupt.c
     ntos_io/IoIrp.c
     ntos_io/IoMdl.c

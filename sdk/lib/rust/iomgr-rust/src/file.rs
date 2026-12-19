@@ -1,3 +1,4 @@
+use ntkrnl_sys::{locks::Mode, token::{with_token, BelowDispatch}};
 use ntkrnl_sys::globals::*;
 use ntkrnl_sys::base::*;
 use ntkrnl_sys::constants::*;
@@ -1539,6 +1540,7 @@ unsafe fn IopGetDevicePDO(DeviceObject: PDEVICE_OBJECT) -> PDEVICE_OBJECT {
 }
 
 unsafe fn IopSetDeviceSecurityDescriptor(
+    run: &mut ntkrnl_sys::token::RunToken<'_, BelowDispatch>,
     DeviceObject: PDEVICE_OBJECT,
     SecurityInformation: *mut u32,
     SecurityDescriptor: PSECURITY_DESCRIPTOR,
@@ -1546,16 +1548,15 @@ unsafe fn IopSetDeviceSecurityDescriptor(
     GenericMapping: PGENERIC_MAPPING,
 ) -> NTSTATUS {
     loop {
-        KeEnterCriticalRegion();
-        ExAcquireResourceSharedLite(&raw mut IopSecurityResource, 1);
-
-        let OldSecurityDescriptor = (*DeviceObject).SecurityDescriptor;
-        if !OldSecurityDescriptor.is_null() {
-            ObReferenceSecurityDescriptor(OldSecurityDescriptor, 1);
-        }
-
-        ExReleaseResourceLite(&raw mut IopSecurityResource);
-        KeLeaveCriticalRegion();
+        let Some(OldSecurityDescriptor) = run.with_resource(&raw mut IopSecurityResource, Mode::Shared, true, || {
+            let OldSecurityDescriptor = (*DeviceObject).SecurityDescriptor;
+            if !OldSecurityDescriptor.is_null() {
+                ObReferenceSecurityDescriptor(OldSecurityDescriptor, 1);
+            }
+            OldSecurityDescriptor
+        }) else {
+            return STATUS_INSUFFICIENT_RESOURCES;
+        };
 
         let mut NewSecurityDescriptor = OldSecurityDescriptor;
         let Status = SeSetSecurityDescriptorInfo(
@@ -1578,28 +1579,38 @@ unsafe fn IopSetDeviceSecurityDescriptor(
         let Status = ObLogSecurityDescriptor(NewSecurityDescriptor, &mut CachedSecurityDescriptor, 1);
         ExFreePool(NewSecurityDescriptor as PVOID);
         if Status < 0 {
-            ObDereferenceSecurityDescriptor(OldSecurityDescriptor, 1);
+            if !OldSecurityDescriptor.is_null() {
+                ObDereferenceSecurityDescriptor(OldSecurityDescriptor, 1);
+            }
             return Status;
         }
 
-        KeEnterCriticalRegion();
-        ExAcquireResourceExclusiveLite(&raw mut IopSecurityResource, 1);
-        if (*DeviceObject).SecurityDescriptor == OldSecurityDescriptor {
-            (*DeviceObject).SecurityDescriptor = CachedSecurityDescriptor;
-            ExReleaseResourceLite(&raw mut IopSecurityResource);
-            KeLeaveCriticalRegion();
-            ObDereferenceSecurityDescriptor(OldSecurityDescriptor, 2);
+        let replaced = run.with_resource(&raw mut IopSecurityResource, Mode::Exclusive, true, || {
+            if (*DeviceObject).SecurityDescriptor == OldSecurityDescriptor {
+                (*DeviceObject).SecurityDescriptor = CachedSecurityDescriptor;
+                true
+            } else {
+                false
+            }
+        });
+        // Release the snapshot reference after unlocking. A successful swap
+        // also retires the old device reference. A null snapshot owned neither.
+        if !OldSecurityDescriptor.is_null() {
+            let count = if replaced == Some(true) { 2 } else { 1 };
+            ObDereferenceSecurityDescriptor(OldSecurityDescriptor, count);
+        }
+        if replaced == Some(true) {
             return Status;
         }
-        ExReleaseResourceLite(&raw mut IopSecurityResource);
-        KeLeaveCriticalRegion();
-
-        ObDereferenceSecurityDescriptor(OldSecurityDescriptor, 1);
         ObDereferenceSecurityDescriptor(CachedSecurityDescriptor, 1);
+        if replaced.is_none() {
+            return STATUS_INSUFFICIENT_RESOURCES;
+        }
     }
 }
 
 unsafe fn IopSetDeviceSecurityDescriptors(
+    run: &mut ntkrnl_sys::token::RunToken<'_, BelowDispatch>,
     UpperDeviceObject: PDEVICE_OBJECT,
     PhysicalDeviceObject: PDEVICE_OBJECT,
     SecurityInformation: *mut u32,
@@ -1613,6 +1624,7 @@ unsafe fn IopSetDeviceSecurityDescriptors(
 
     loop {
         let TmpStatus = IopSetDeviceSecurityDescriptor(
+            run,
             CurrentDO,
             SecurityInformation,
             SecurityDescriptor,
@@ -1640,6 +1652,26 @@ unsafe fn IopSetDeviceSecurityDescriptors(
 // Equivalent: the security procedure only ever receives a file or a device object.
 #[no_mangle]
 pub unsafe extern "system" fn IopGetSetSecurityObject( // nolint: compare-const-vs-c
+    ObjectBody: PVOID,
+    OperationCode: u32,
+    SecurityInformation: *mut u32,
+    SecurityDescriptor: PSECURITY_DESCRIPTOR,
+    BufferLength: *mut ULONG,
+    OldSecurityDescriptor: *mut PSECURITY_DESCRIPTOR,
+    PoolType: u32,
+    GenericMapping: PGENERIC_MAPPING,
+    _AccessMode: KPROCESSOR_MODE,
+) -> NTSTATUS {
+    with_token::<BelowDispatch, _>(|mut run| {
+        get_set_security_object(
+            &mut run, ObjectBody, OperationCode, SecurityInformation, SecurityDescriptor,
+            BufferLength, OldSecurityDescriptor, PoolType, GenericMapping, _AccessMode,
+        )
+    })
+}
+
+unsafe fn get_set_security_object(
+    run: &mut ntkrnl_sys::token::RunToken<'_, BelowDispatch>,
     ObjectBody: PVOID,
     OperationCode: u32,
     SecurityInformation: *mut u32,
@@ -1691,11 +1723,12 @@ pub unsafe extern "system" fn IopGetSetSecurityObject( // nolint: compare-const-
                 let mut CachedSecurityDescriptor: PSECURITY_DESCRIPTOR = null_mut();
                 Status = ObLogSecurityDescriptor(SecurityDescriptor, &mut CachedSecurityDescriptor, 1);
                 if Status >= 0 {
-                    KeEnterCriticalRegion();
-                    ExAcquireResourceExclusiveLite(&raw mut IopSecurityResource, 1);
-                    (*DeviceObject).SecurityDescriptor = CachedSecurityDescriptor;
-                    ExReleaseResourceLite(&raw mut IopSecurityResource);
-                    KeLeaveCriticalRegion();
+                    if run.with_resource(&raw mut IopSecurityResource, Mode::Exclusive, true, || {
+                        (*DeviceObject).SecurityDescriptor = CachedSecurityDescriptor;
+                    }).is_none() {
+                        ObDereferenceSecurityDescriptor(CachedSecurityDescriptor, 1);
+                        return STATUS_INSUFFICIENT_RESOURCES;
+                    }
                 }
             }
             return Status;
@@ -1703,6 +1736,7 @@ pub unsafe extern "system" fn IopGetSetSecurityObject( // nolint: compare-const-
             let PDO = IopGetDevicePDO(DeviceObject);
             let Status = if !PDO.is_null() {
                 let s = IopSetDeviceSecurityDescriptors(
+                    run,
                     DeviceObject,
                     PDO,
                     SecurityInformation,
@@ -1714,6 +1748,7 @@ pub unsafe extern "system" fn IopGetSetSecurityObject( // nolint: compare-const-
                 s
             } else {
                 IopSetDeviceSecurityDescriptor(
+                    run,
                     DeviceObject,
                     SecurityInformation,
                     SecurityDescriptor,

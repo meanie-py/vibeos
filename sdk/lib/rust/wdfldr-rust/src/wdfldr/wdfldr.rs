@@ -22,6 +22,7 @@ pub static RUSTCONV_WSTR_A0602B8678A9: [u16; 11] = [
     0x0000,
 ];
 
+use ntkrnl_sys::{locks::Mode, token::{with_token, BelowDispatch}};
 use crate::prelude::*;
 use ntkrnl_sys::ddk::{ExDeleteResourceLite, ExInitializeResourceLite, _OBJECT_ATTRIBUTES, PCUNICODE_STRING, PDRIVER_OBJECT, POSVERSIONINFOW, PUNICODE_STRING, RtlFreeUnicodeString, RtlGetVersion, ZwClose, ZwOpenKey};
 use core::ffi::c_void;
@@ -414,45 +415,48 @@ pub unsafe extern "system" fn WdfRegisterLibrary(
      */
     DllInitialize(core::ptr::null_mut());
 
-    FxLdrAcquireLoadedModuleLock();
-    pLibModule = FindLibraryByServicePathLocked(ServicePath as PCUNICODE_STRING);
+    if with_token::<BelowDispatch, _>(|mut run| {
+        run.with_resource(&raw mut WdfLdrGlobals.LoadedModulesListLock, Mode::Exclusive, true, || {
+            pLibModule = FindLibraryByServicePathLocked(ServicePath as PCUNICODE_STRING);
 
-    if !pLibModule.is_null() {
-        // This happens when a driver which uses KMDF library is loaded before the library itself.
-        // In such case, LibraryCreate(NULL, ...) was called in from WdfVersionBind
+            if !pLibModule.is_null() {
+                // This happens when a driver which uses KMDF library is loaded before the library itself.
+                // In such case, LibraryCreate(NULL, ...) was called in from WdfVersionBind
 
-        ASSERT!((*pLibModule).ImplicitlyLoaded == TRUE);
-        ASSERT!((*pLibModule).LibraryInfo.is_null());
+                ASSERT!((*pLibModule).ImplicitlyLoaded == TRUE);
+                ASSERT!((*pLibModule).LibraryInfo.is_null());
 
-        (*pLibModule).Version = (*LibraryInfo).Version;
-        (*pLibModule).LibraryInfo = LibraryInfo;
+                (*pLibModule).Version = (*LibraryInfo).Version;
+                (*pLibModule).LibraryInfo = LibraryInfo;
 
-        status = GetImageInfo(
-            core::ptr::addr_of_mut!((*pLibModule).ImageName) as PCUNICODE_STRING,
-            core::ptr::addr_of_mut!((*pLibModule).ImageAddress),
-            core::ptr::addr_of_mut!((*pLibModule).ImageSize),
-        );
-        if !NT_SUCCESS!(status) {
-            __DBGPRINT!((
-                "ERROR: GetImageInfo(%wZ) failed with status 0x%x\n",
-                (*pLibModule).ImageName,
-                status
-            ));
-        }
-    } else {
-        status = LibraryCreate(
-            LibraryInfo,
-            ServicePath as PCUNICODE_STRING,
-            core::ptr::addr_of_mut!(pLibModule),
-        );
+                status = GetImageInfo(
+                    core::ptr::addr_of_mut!((*pLibModule).ImageName) as PCUNICODE_STRING,
+                    core::ptr::addr_of_mut!((*pLibModule).ImageAddress),
+                    core::ptr::addr_of_mut!((*pLibModule).ImageSize),
+                );
+                if !NT_SUCCESS!(status) {
+                    __DBGPRINT!((
+                        "ERROR: GetImageInfo(%wZ) failed with status 0x%x\n",
+                        (*pLibModule).ImageName,
+                        status
+                    ));
+                }
+            } else {
+                status = LibraryCreate(
+                    LibraryInfo,
+                    ServicePath as PCUNICODE_STRING,
+                    core::ptr::addr_of_mut!(pLibModule),
+                );
+            }
+
+            // Reference the library while we're working on it
+            if !pLibModule.is_null() {
+                InterlockedIncrement(core::ptr::addr_of_mut!((*pLibModule).LibraryRefCount));
+            }
+        })
+    }).is_none() {
+        return STATUS_INSUFFICIENT_RESOURCES;
     }
-
-    // Reference the library while we're working on it
-    if !pLibModule.is_null() {
-        InterlockedIncrement(core::ptr::addr_of_mut!((*pLibModule).LibraryRefCount));
-    }
-
-    FxLdrReleaseLoadedModuleLock();
 
     if pLibModule.is_null() {
         __DBGPRINT!((
@@ -801,58 +805,62 @@ pub unsafe extern "system" fn WdfRegisterClassLibrary(
     ObjectName: PUNICODE_STRING,
 ) -> NTSTATUS {
     let mut status: NTSTATUS;
-    let mut pClassModule: PCLASS_MODULE;
     let mut fnClassLibInit: PFN_CLASS_LIBRARY_INIT;
     let mut libModule: PLIBRARY_MODULE = core::ptr::null_mut();
 
     PAGED_CODE!();
 
     status = STATUS_SUCCESS;
-    FxLdrAcquireLoadedModuleLock();
+    let Some(mut pClassModule) = with_token::<BelowDispatch, _>(|mut run| {
+        run.with_resource(&raw mut WdfLdrGlobals.LoadedModulesListLock, Mode::Exclusive, true, || {
+            let mut pClassModule: PCLASS_MODULE;
+            // First, try to find an existing class module
+            pClassModule = FindClassByServiceNameLocked(SourceString, core::ptr::addr_of_mut!(libModule));
 
-    // First, try to find an existing class module
-    pClassModule = FindClassByServiceNameLocked(SourceString, core::ptr::addr_of_mut!(libModule));
-
-    if !pClassModule.is_null() {
-        /* Another behavior you can observe by running UCX */
-        (*pClassModule).ClassLibraryInfo = ClassLibInfo;
-    } else {
-        status = FindModuleByClientService(SourceString, core::ptr::addr_of_mut!(libModule));
-        if !NT_SUCCESS!(status) {
-            if WdfLdrDiags.__bindgen_anon_1.DiagFlags & DIAGFLAG_ENABLED != 0 {
-                DPRINT_VERBOSE!(
-                    b"No library found for class module %wZ, status 0x%x\n\0".as_ptr() as PCSTR,
-                    SourceString,
-                    status,
-                );
-            }
-
-            /*
-             * This ensures class modules are always searchable through library class lists
-             * The behavior here can be observed from UCX
-             */
-            if IsListEmpty(core::ptr::addr_of_mut!(WdfLdrGlobals.LoadedModulesList)) == 0 {
-                let mut entry: PLIST_ENTRY = WdfLdrGlobals.LoadedModulesList.Flink;
-                libModule = CONTAINING_RECORD!(entry, LIBRARY_MODULE, LibraryListEntry);
-                DPRINT!(
-                    b"Using default WDF library %wZ for class module %wZ\n\0".as_ptr() as PCSTR,
-                    core::ptr::addr_of_mut!((*libModule).ServicePath),
-                    SourceString,
-                );
+            if !pClassModule.is_null() {
+                /* Another behavior you can observe by running UCX */
+                (*pClassModule).ClassLibraryInfo = ClassLibInfo;
             } else {
-                libModule = core::ptr::null_mut();
-            }
-        }
+                status = FindModuleByClientService(SourceString, core::ptr::addr_of_mut!(libModule));
+                if !NT_SUCCESS!(status) {
+                    if WdfLdrDiags.__bindgen_anon_1.DiagFlags & DIAGFLAG_ENABLED != 0 {
+                        DPRINT_VERBOSE!(
+                            b"No library found for class module %wZ, status 0x%x\n\0".as_ptr() as PCSTR,
+                            SourceString,
+                            status,
+                        );
+                    }
 
-        pClassModule = ClassCreate(ClassLibInfo, libModule, SourceString);
-        if !pClassModule.is_null() {
-            if !libModule.is_null() {
-                LibraryAddToClassListLocked(libModule, pClassModule);
+                    /*
+                     * This ensures class modules are always searchable through library class lists
+                     * The behavior here can be observed from UCX
+                     */
+                    if IsListEmpty(core::ptr::addr_of_mut!(WdfLdrGlobals.LoadedModulesList)) == 0 {
+                        let mut entry: PLIST_ENTRY = WdfLdrGlobals.LoadedModulesList.Flink;
+                        libModule = CONTAINING_RECORD!(entry, LIBRARY_MODULE, LibraryListEntry);
+                        DPRINT!(
+                            b"Using default WDF library %wZ for class module %wZ\n\0".as_ptr() as PCSTR,
+                            core::ptr::addr_of_mut!((*libModule).ServicePath),
+                            SourceString,
+                        );
+                    } else {
+                        libModule = core::ptr::null_mut();
+                    }
+                }
+
+                pClassModule = ClassCreate(ClassLibInfo, libModule, SourceString);
+                if !pClassModule.is_null() {
+                    if !libModule.is_null() {
+                        LibraryAddToClassListLocked(libModule, pClassModule);
+                    }
+                    ClassAddReference(pClassModule);
+                }
             }
-            ClassAddReference(pClassModule);
-        }
-    }
-    FxLdrReleaseLoadedModuleLock();
+            pClassModule
+        })
+    }) else {
+        return STATUS_INSUFFICIENT_RESOURCES;
+    };
 
     if pClassModule.is_null() {
         return STATUS_INSUFFICIENT_RESOURCES;

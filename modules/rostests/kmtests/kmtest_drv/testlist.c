@@ -44,6 +44,7 @@ KMT_TESTFUNC Test_IoPnpEventStorm;
 KMT_TESTFUNC Test_IoPnpEventStormPaced;
 KMT_TESTFUNC Test_IoEvent;
 KMT_TESTFUNC Test_IoFilesystem;
+KMT_TESTFUNC Test_IoFsRegistration;
 KMT_TESTFUNC Test_IoInterrupt;
 KMT_TESTFUNC Test_IoIrp;
 KMT_TESTFUNC Test_IoMdl;
@@ -146,6 +147,7 @@ const KMT_TEST TestList[] =
     { "IoPnpEventStormPaced",               Test_IoPnpEventStormPaced },
     { "IoEvent",                            Test_IoEvent },
     { "IoFilesystem",                       Test_IoFilesystem },
+    { "IoFsRegistration",                   Test_IoFsRegistration },
     { "IoInterrupt",                        Test_IoInterrupt },
     { "IoIrp",                              Test_IoIrp },
     { "IoMdl",                              Test_IoMdl },
