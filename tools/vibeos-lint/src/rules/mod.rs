@@ -37,6 +37,7 @@ pub mod variadic_array_arg;
 
 pub mod assert_to_ub;
 pub mod bindgen_padding_index;
+pub mod bare_pushf;
 pub mod prcb_unpinned;
 pub mod stubbed_condition;
 pub mod bitwise_not_bool;
@@ -1271,6 +1272,9 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // the CPU it left. KeIsExecutingDpc bugchecked 0x5 that way, and iomgr's private copy of the
         // accessor charged another process's I/O counters.
         Box::new(prcb_unpinned::PrcbUnpinned),
+        // A bare `pushf` in asm!, 16-bit on i386: two bytes pushed, four popped. pinned_prcb() shipped
+        // it and every i386 boot died at kernel handoff; amd64 assembles the same text correctly.
+        Box::new(bare_pushf::BarePushf),
         // A Rust `extern static` read wider than the C that defines it through __asm__("NAME").
         // fastfat read the shim's 4-byte MAX_LFN_CHARACTERS as usize; on arm64 the high half was
         // the next datum, every rename buffer pointer went non-canonical, and every rename

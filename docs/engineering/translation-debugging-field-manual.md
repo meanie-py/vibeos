@@ -1564,7 +1564,8 @@ bytes out of place (`Ebp=47550003 Esp=00034522`). amd64 boots.
 **Cause.** Rust's `asm!` is Intel syntax, where `pushf` on i386 is the 16-bit `pushfw` (`66 9c`). The
 `pop` after it takes four bytes, so ESP ends two too high and a later `ret` goes nowhere. On amd64 the
 same text is `pushfq`, so only i386 breaks, and a type-check says nothing.
-**Fix.** Write `pushfd` / `popfd` on i386 and `pushfq` / `popfq` on amd64. To check a build:
+**Fix.** Write `pushfd` / `popfd` on i386 and `pushfq` / `popfq` on amd64; vibeos-lint
+`scan_bare_pushf` rejects the bare form. To check a build:
 `llvm-objdump -d ntoskrnl.exe | grep -A1 pushfw`; a `popl %reg` right after one is this bug.
 
 ## LLVM folds: ud2, captures(none), and the CGU lottery
