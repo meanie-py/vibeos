@@ -39,7 +39,7 @@ pub fn cmteb_base(t: SwitchIn, teb32_offset: usize) -> Option<u32> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    const OFF: usize = 0x2000;
+    const WOW64_TEB32_OFFSET: usize = 0x2000;
     fn switch_in(owner: bool, attached: bool) -> SwitchIn {
         SwitchIn {
             teb: 0x7ffe_c000,
@@ -52,8 +52,11 @@ mod tests {
     fn a_wow64_thread_attached_to_a_child_not_yet_wow64_still_gets_its_teb32() {
         // The launcher hang: the parent's thread is attached to a child whose Wow64Process is
         // not set yet. The old predicate asked the attached process and wrote nothing.
-        assert_eq!(cmteb_base(switch_in(true, false), OFF), Some(0x7ffe_e000));
-        let old_predicate = |t: SwitchIn| t.attached_is_wow64.then(|| t.teb + OFF);
+        assert_eq!(
+            cmteb_base(switch_in(true, false), WOW64_TEB32_OFFSET),
+            Some(0x7ffe_e000)
+        );
+        let old_predicate = |t: SwitchIn| t.attached_is_wow64.then(|| t.teb + WOW64_TEB32_OFFSET);
         assert_eq!(
             old_predicate(switch_in(true, false)),
             None,
@@ -65,18 +68,24 @@ mod tests {
     fn a_native_thread_attached_to_a_wow64_process_leaves_the_descriptor() {
         // KeStackAttachProcess from a 64-bit or system thread into a WoW64 process: its TEB
         // has no TEB32 beside it, so writing teb + 0x2000 would aim fs at unrelated memory.
-        assert_eq!(cmteb_base(switch_in(false, true), OFF), None);
+        assert_eq!(cmteb_base(switch_in(false, true), WOW64_TEB32_OFFSET), None);
     }
 
     #[test]
     fn unattached_threads_and_system_threads() {
-        assert_eq!(cmteb_base(switch_in(true, true), OFF), Some(0x7ffe_e000));
-        assert_eq!(cmteb_base(switch_in(false, false), OFF), None);
+        assert_eq!(
+            cmteb_base(switch_in(true, true), WOW64_TEB32_OFFSET),
+            Some(0x7ffe_e000)
+        );
+        assert_eq!(
+            cmteb_base(switch_in(false, false), WOW64_TEB32_OFFSET),
+            None
+        );
         let system = SwitchIn {
             teb: 0,
             ..switch_in(true, true)
         };
-        assert_eq!(cmteb_base(system, OFF), None);
+        assert_eq!(cmteb_base(system, WOW64_TEB32_OFFSET), None);
     }
 
     #[test]
@@ -85,14 +94,14 @@ mod tests {
             teb: 0xffff_f000,
             ..switch_in(true, false)
         };
-        assert_eq!(cmteb_base(high, OFF), None);
+        assert_eq!(cmteb_base(high, WOW64_TEB32_OFFSET), None);
         assert_eq!(
             cmteb_base(
                 SwitchIn {
                     teb: usize::MAX,
                     ..high
                 },
-                OFF
+                WOW64_TEB32_OFFSET
             ),
             None
         );
