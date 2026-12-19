@@ -276,7 +276,7 @@ unsafe fn KeSignalGateBoostPriorityImpl(Gate: PKGATE) {
             (*WaitThread).WaitStatus = STATUS_SUCCESS as _;
 
             *kt_State(WaitThread) = DeferredReady as u8;
-            (*WaitThread).__bindgen_anon_1.__bindgen_anon_1.DeferredProcessor = (*KeGetCurrentPrcb()).Number as u8;
+            (*WaitThread).__bindgen_anon_1.__bindgen_anon_1.DeferredProcessor = ntkrnl_sys::cpu::current_number() as u8;
 
             KiReleaseDispatcherObject(core::ptr::addr_of_mut!((*Gate).Header));
 
