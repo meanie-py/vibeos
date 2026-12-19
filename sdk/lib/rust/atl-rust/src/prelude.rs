@@ -376,7 +376,7 @@ pub use strsafe_rust::ntstrsafe::{RtlStringCatNWorkerW, RtlStringCatWorkerW, Rtl
 pub use conutils_h::{AnsiText, Binary, CON_STREAM, CON_STREAM_MODE, CON_WRITE_FUNC, ConInitStdStreams, ConInitStdStreamsAndMode, ConMsgPrintf, ConMsgPuts, ConPrintf, ConPrintfV, ConPuts, ConResMsgPrintf, ConResMsgPrintfEx, ConResPrintf, ConResPrintfEx, ConResPrintfV, ConResPuts, ConResPutsEx, ConSetThreadUILanguage, ConStdStreamsSetCacheCodePage, ConStreamGetOSHandle, ConStreamInit, ConStreamInitEx, ConStreamSetCacheCodePage, ConStreamSetMode, ConStreamSetOSHandle, ConStreamWrite, ConWrite, INVALID_CP, K32LoadStringW, PCON_STREAM, StdErr, StdIn, StdOut, UTF16Text, UTF8Text, WideText, csStdErr, csStdIn, csStdOut};
 
 // ==== port facts: constants evaluated by clang from the C headers (generated -- `rustconv port resolve`) ====
-pub const _ATL_VER: i32 = 0x300; // clang, atl.c
+// _ATL_VER is not a fixed fact here: it depends on the DLL being built (ATL_VER below).
 // ==== end port facts ====
 
 // ==== port local types: types the module's .c files define, laid out by c2rust (generated -- `rustconv port resolve`) ====
@@ -423,3 +423,39 @@ pub static mut __wine_dbch_atl: __wine_debug_channel = __wine_debug_channel {
 pub static mut __wine_dbch___default: *mut __wine_debug_channel =
     unsafe { &raw mut __wine_dbch_atl };
 // ==== end wine debug channels ====
+
+// ==== _ATL_VER: per DLL, chosen by cargo feature (hand-written) ====
+// The CMakeLists each compiled atl.c/atl_ax.c/registrar.c with -D_ATL_VER=_ATL_VER_<n>; the
+// values are wine/atlbase.h's `_ATL_VER_*` (the bindgen island's `_ATL_VER_30` etc.).
+#[cfg(not(any(feature = "atl80", feature = "atl100")))]
+pub const ATL_VER: u32 = _ATL_VER_30;
+#[cfg(feature = "atl80")]
+pub const ATL_VER: u32 = _ATL_VER_80;
+#[cfg(feature = "atl100")]
+pub const ATL_VER: u32 = _ATL_VER_100;
+
+// The bindgen island was generated at _ATL_VER_30, and atlbase.h/atlcom.h (ab)use _ATL_VER for
+// struct layout. These items shadow the island's glob-imported ones for the later versions.
+// atlbase.h: `#if _ATL_VER >= _ATL_VER_70` the module structs are the 7.0 ones.
+#[cfg(any(feature = "atl80", feature = "atl100"))]
+pub type _ATL_MODULE = _ATL_MODULE70;
+#[cfg(any(feature = "atl80", feature = "atl100"))]
+pub type _ATL_WIN_MODULE = _ATL_WIN_MODULE70;
+// atlbase.h: `#if _ATL_VER >= _ATL_VER_110` _ATL_COM_MODULE holds _ATL_OBJMAP_ENTRY_EX
+// pointers; no feature builds 11.0, so the island's (pre-11.0) _ATL_COM_MODULE70 is right.
+// atlcom.h: `#if _ATL_VER < _ATL_VER_100` is the island's layout; 10.0 reorders and adds.
+#[cfg(feature = "atl100")]
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct ATL_PROPMAP_ENTRY {
+    pub szDesc: LPCOLESTR,
+    pub pclsidPropPage: *const CLSID,
+    pub piidDispatch: *const IID,
+    pub rgclsidAllowed: *mut ::core::ffi::c_void,
+    pub cclsidAllowed: DWORD,
+    pub dispid: DISPID,
+    pub dwOffsetData: DWORD,
+    pub dwSizeData: DWORD,
+    pub vt: VARTYPE,
+}
+// ==== end _ATL_VER ====
