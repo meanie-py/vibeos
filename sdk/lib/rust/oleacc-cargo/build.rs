@@ -15,9 +15,9 @@ fn main() {
     };
 
     let link_order: &[&str] = match arch.as_str() {
-        "x86" => &["dll/win32/oleacc/oleacc_classes_t.o", "dll/win32/oleacc/oleacc_classes_r.o", "body", "engine:uuid", "engine:wine", "engine:pseh", "engine:oldnames", "import:oleaut32", "import:ole32", "import:user32", "import:rpcrt4", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:chkstk"],
-        "x86_64" => &["dll/win32/oleacc/oleacc_classes_t.o", "dll/win32/oleacc/oleacc_classes_r.o", "body", "engine:uuid", "engine:wine", "engine:pseh", "engine:oldnames", "import:oleaut32", "import:ole32", "import:user32", "import:rpcrt4", "import:msvcrt", "import:kernel32", "import:ntdll"],
-        "aarch64" => &["dll/win32/oleacc/oleacc_classes_t.o", "dll/win32/oleacc/oleacc_classes_r.o", "body", "engine:uuid", "engine:wine", "engine:pseh", "engine:oldnames", "import:oleaut32", "import:ole32", "import:user32", "import:rpcrt4", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:chkstk"],
+        "x86" => &["dll/win32/oleacc/oleacc_classes_t.o", "dll/win32/oleacc/oleacc_classes_r.o", "body", "engine:uuid", "engine:wine", "engine:crate:wine-rust::TRUE", "engine:pseh", "engine:oldnames", "import:oleaut32", "import:ole32", "import:user32", "import:rpcrt4", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:chkstk"],
+        "x86_64" => &["dll/win32/oleacc/oleacc_classes_t.o", "dll/win32/oleacc/oleacc_classes_r.o", "body", "engine:uuid", "engine:wine", "engine:crate:wine-rust::TRUE", "engine:pseh", "engine:oldnames", "import:oleaut32", "import:ole32", "import:user32", "import:rpcrt4", "import:msvcrt", "import:kernel32", "import:ntdll"],
+        "aarch64" => &["dll/win32/oleacc/oleacc_classes_t.o", "dll/win32/oleacc/oleacc_classes_r.o", "body", "engine:uuid", "engine:wine", "engine:crate:wine-rust::TRUE", "engine:pseh", "engine:oldnames", "import:oleaut32", "import:ole32", "import:user32", "import:rpcrt4", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:chkstk"],
         _ => unreachable!(),
     };
 

@@ -19,9 +19,9 @@ fn main() {
     // same names (IID_ID3DXMesh 0x4020e5c2 vs 0xccae5c3b, IID_ID3DXEffect). The C's
     // selectany definitions won by coming first; behind dxguid the link took dxguid's.
     let link_order: &[&str] = match arch.as_str() {
-        "x86" => &["engine:wine", "body", "engine:dxguid", "engine:uuid", "engine:oldnames", "import:d3d9", "import:d3dcompiler_47", "import:d3dwine", "import:d3dxof", "import:ole32", "import:gdi32", "import:user32", "import:usp10", "import:kernel32_vista", "import:msvcrt", "import:kernel32", "import:ntdll", "import:windowscodecs", "engine:delayimp_rust"],
-        "x86_64" => &["engine:wine", "body", "engine:dxguid", "engine:uuid", "engine:oldnames", "import:d3d9", "import:d3dcompiler_47", "import:d3dwine", "import:d3dxof", "import:ole32", "import:gdi32", "import:user32", "import:usp10", "import:kernel32_vista", "import:msvcrt", "import:kernel32", "import:ntdll", "import:windowscodecs", "engine:delayimp_rust"],
-        "aarch64" => &["engine:wine", "body", "engine:dxguid", "engine:uuid", "engine:oldnames", "import:d3d9", "import:d3dcompiler_47", "import:d3dwine", "import:d3dxof", "import:ole32", "import:gdi32", "import:user32", "import:usp10", "import:kernel32_vista", "import:msvcrt", "import:kernel32", "import:ntdll", "import:windowscodecs", "engine:delayimp_rust"],
+        "x86" => &["engine:wine", "engine:crate:wine-rust::TRUE", "body", "engine:dxguid", "engine:uuid", "engine:oldnames", "import:d3d9", "import:d3dcompiler_47", "import:d3dwine", "import:d3dxof", "import:ole32", "import:gdi32", "import:user32", "import:usp10", "import:kernel32_vista", "import:msvcrt", "import:kernel32", "import:ntdll", "import:windowscodecs", "engine:delayimp_rust"],
+        "x86_64" => &["engine:wine", "engine:crate:wine-rust::TRUE", "body", "engine:dxguid", "engine:uuid", "engine:oldnames", "import:d3d9", "import:d3dcompiler_47", "import:d3dwine", "import:d3dxof", "import:ole32", "import:gdi32", "import:user32", "import:usp10", "import:kernel32_vista", "import:msvcrt", "import:kernel32", "import:ntdll", "import:windowscodecs", "engine:delayimp_rust"],
+        "aarch64" => &["engine:wine", "engine:crate:wine-rust::TRUE", "body", "engine:dxguid", "engine:uuid", "engine:oldnames", "import:d3d9", "import:d3dcompiler_47", "import:d3dwine", "import:d3dxof", "import:ole32", "import:gdi32", "import:user32", "import:usp10", "import:kernel32_vista", "import:msvcrt", "import:kernel32", "import:ntdll", "import:windowscodecs", "engine:delayimp_rust"],
         _ => unreachable!(),
     };
 

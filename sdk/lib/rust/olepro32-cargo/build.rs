@@ -15,9 +15,9 @@ fn main() {
     };
 
     let link_order: &[&str] = match arch.as_str() {
-        "x86" => &["dll/win32/olepro32/olepro_t.o", "engine:wine", "engine:c:wine_dll_register", "engine:c:wine_dll_canunload", "import:oleaut32", "import:msvcrt", "import:kernel32", "import:ntdll", "body", "engine:oldnames"],
-        "x86_64" => &["dll/win32/olepro32/olepro_t.o", "engine:wine", "engine:c:wine_dll_register", "engine:c:wine_dll_canunload", "import:oleaut32", "import:msvcrt", "import:kernel32", "import:ntdll", "body", "engine:oldnames"],
-        "aarch64" => &["dll/win32/olepro32/olepro_t.o", "engine:wine", "engine:c:wine_dll_register", "engine:c:wine_dll_canunload", "import:oleaut32", "import:msvcrt", "import:kernel32", "import:ntdll", "body", "engine:oldnames"],
+        "x86" => &["dll/win32/olepro32/olepro_t.o", "engine:wine", "engine:crate:wine-rust::TRUE", "engine:c:wine_dll_register", "engine:crate:wine-dll-register-rust::TRUE", "engine:c:wine_dll_canunload", "engine:crate:wine-dll-canunload-rust::TRUE", "import:oleaut32", "import:msvcrt", "import:kernel32", "import:ntdll", "body", "engine:oldnames"],
+        "x86_64" => &["dll/win32/olepro32/olepro_t.o", "engine:wine", "engine:crate:wine-rust::TRUE", "engine:c:wine_dll_register", "engine:crate:wine-dll-register-rust::TRUE", "engine:c:wine_dll_canunload", "engine:crate:wine-dll-canunload-rust::TRUE", "import:oleaut32", "import:msvcrt", "import:kernel32", "import:ntdll", "body", "engine:oldnames"],
+        "aarch64" => &["dll/win32/olepro32/olepro_t.o", "engine:wine", "engine:crate:wine-rust::TRUE", "engine:c:wine_dll_register", "engine:crate:wine-dll-register-rust::TRUE", "engine:c:wine_dll_canunload", "engine:crate:wine-dll-canunload-rust::TRUE", "import:oleaut32", "import:msvcrt", "import:kernel32", "import:ntdll", "body", "engine:oldnames"],
         _ => unreachable!(),
     };
 

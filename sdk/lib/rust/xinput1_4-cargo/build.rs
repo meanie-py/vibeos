@@ -15,9 +15,9 @@ fn main() {
     };
 
     let link_order: &[&str] = match arch.as_str() {
-        "x86" => &["engine:wine", "import:hid", "import:setupapi", "import:advapi32", "import:user32", "import:msvcrt", "import:kernel32", "import:kernel32_vista", "import:ntdll", "body", "engine:oldnames"],
-        "x86_64" => &["engine:wine", "import:hid", "import:setupapi", "import:advapi32", "import:user32", "import:msvcrt", "import:kernel32", "import:kernel32_vista", "import:ntdll", "body", "engine:oldnames"],
-        "aarch64" => &["engine:wine", "import:hid", "import:setupapi", "import:advapi32", "import:user32", "import:msvcrt", "import:kernel32", "import:kernel32_vista", "import:ntdll", "body", "engine:oldnames"],
+        "x86" => &["engine:wine", "engine:crate:wine-rust::TRUE", "import:hid", "import:setupapi", "import:advapi32", "import:user32", "import:msvcrt", "import:kernel32", "import:kernel32_vista", "import:ntdll", "body", "engine:oldnames"],
+        "x86_64" => &["engine:wine", "engine:crate:wine-rust::TRUE", "import:hid", "import:setupapi", "import:advapi32", "import:user32", "import:msvcrt", "import:kernel32", "import:kernel32_vista", "import:ntdll", "body", "engine:oldnames"],
+        "aarch64" => &["engine:wine", "engine:crate:wine-rust::TRUE", "import:hid", "import:setupapi", "import:advapi32", "import:user32", "import:msvcrt", "import:kernel32", "import:kernel32_vista", "import:ntdll", "body", "engine:oldnames"],
         _ => unreachable!(),
     };
 

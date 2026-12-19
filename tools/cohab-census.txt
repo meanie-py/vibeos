@@ -3969,6 +3969,15 @@ sdk/lib/gcc-compat/CMakeLists.txt	1	# guard_check_icall.c # replaced by Rust (sd
 sdk/lib/gcc-compat/CMakeLists.txt	1	# rand_s.c # replaced by Rust (sdk/lib/rust/gcc-compat-rust/src/rand_s.rs, feature `rand_s`)
 sdk/lib/gcc-compat/CMakeLists.txt	1	# ucrt_compat.c # replaced by Rust (sdk/lib/rust/gcc-compat-rust/src/ucrt_compat.rs)
 sdk/lib/libwine/CMakeLists.txt	1	# ${REACTOS_SOURCE_DIR}/sdk/lib/crt/string/wctype.c -- replaced by Rust: its one shipped
+sdk/lib/libwine/CMakeLists.txt	1	# config.c # replaced by Rust (sdk/lib/rust/wine-rust/src/config.rs)
+sdk/lib/libwine/CMakeLists.txt	1	# debug_ros.c # replaced by Rust (sdk/lib/rust/wine-rust/src/debug.rs, with debug.c)
+sdk/lib/libwine/CMakeLists.txt	1	# dll_canunload.c # replaced by Rust (sdk/lib/rust/wine-dll-canunload-rust/src/lib.rs)
+sdk/lib/libwine/CMakeLists.txt	1	# dll_register.c # replaced by Rust (sdk/lib/rust/wine-dll-register-rust/src/lib.rs)
+sdk/lib/libwine/CMakeLists.txt	1	# entry points stay C, in rust_varargs_shim.c (stable Rust cannot define one).
+sdk/lib/libwine/CMakeLists.txt	1	# isinf.c, isfinite.c, isnan.c compile to nothing here (msvcrt has all three), so they
+sdk/lib/libwine/CMakeLists.txt	1	# loader.c # replaced by Rust (sdk/lib/rust/wine-rust/src/loader.rs)
+sdk/lib/libwine/CMakeLists.txt	1	# path.c # replaced by Rust (sdk/lib/rust/wine-rust/src/path.rs)
+sdk/lib/libwine/CMakeLists.txt	1	# register.c # replaced by Rust (sdk/lib/rust/wine-rust/src/register.rs + guids.rs)
 sdk/lib/libwine/CMakeLists.txt	1	# string.c implements _stricmp, already shipped with crt
 sdk/lib/lsalib/CMakeLists.txt	1	# add_library(lsalib lsa.c) # body replaced by Rust (lsalib-rust); kept on disk
 sdk/lib/lsalib/CMakeLists.txt	1	# add_library(ntlsalib lsa.c) + _NTSYSTEM_ # body replaced by Rust; kept on disk
