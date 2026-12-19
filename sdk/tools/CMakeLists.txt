@@ -15,7 +15,24 @@ add_host_tool(geninc geninc/geninc.c)
 add_host_tool(obj2bin obj2bin/obj2bin.c)
 target_link_libraries(obj2bin PRIVATE host_includes)
 
-add_host_tool(spec2def spec2def/spec2def.c)
+# spec2def is Rust (tools/spec2def). spec2def/spec2def.c stays only as the reference its
+# oracle grades the port against (`spec2def-oracle`, byte equality on every invocation).
+# Its own target dir, so host-tools never shares cargo's lock with a lane's dev builds.
+set(_spec2def_target ${CMAKE_CURRENT_BINARY_DIR}/spec2def-cargo)
+file(GLOB_RECURSE _spec2def_srcs CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/tools/spec2def/src/*.rs)
+add_custom_command(
+    OUTPUT ${TOOLS_FOLDER}/spec2def${CMAKE_EXECUTABLE_SUFFIX}
+    COMMAND cargo build --release --locked --offline --quiet --bin spec2def
+            --manifest-path ${CMAKE_SOURCE_DIR}/tools/spec2def/Cargo.toml
+            --target-dir ${_spec2def_target}
+    COMMAND ${CMAKE_COMMAND} -E copy ${_spec2def_target}/release/spec2def${CMAKE_EXECUTABLE_SUFFIX}
+            ${TOOLS_FOLDER}/spec2def${CMAKE_EXECUTABLE_SUFFIX}
+    DEPENDS ${_spec2def_srcs}
+            ${CMAKE_SOURCE_DIR}/tools/spec2def/Cargo.toml
+            ${CMAKE_SOURCE_DIR}/tools/spec2def/Cargo.lock
+    COMMENT "cargo: spec2def"
+    VERBATIM)
+add_custom_target(spec2def ALL DEPENDS ${TOOLS_FOLDER}/spec2def${CMAKE_EXECUTABLE_SUFFIX})
 add_host_tool(utf16le utf16le/utf16le.cpp)
 
 add_subdirectory(asmpp)

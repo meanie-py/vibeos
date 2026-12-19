@@ -1226,6 +1226,59 @@ impl Stamp {
         Ok(path)
     }
 }
+/// What the media a run boots was built from, for its summary.json: media can lag HEAD.
+/// `{commit, dirty, built_ts}` from the build stamp, or `commit: null` with a `why` when no
+/// stamp vouches for this file. Null when the media does not exist.
+pub fn media_source(repo: &Path, arch: &str, media: &Path) -> Value {
+    if !media.is_file() {
+        return Value::Null;
+    }
+    let unknown = |why: String| json!({"commit": null, "dirty": null, "why": why});
+    let stem = media.file_stem().unwrap_or_default().to_string_lossy();
+    let sidecar = media.with_file_name(format!("{stem}.provenance.json"));
+    if sidecar.is_file() {
+        let source = fs::read(&sidecar)
+            .ok()
+            .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
+            .map_or(Value::Null, |v| v["source"].clone());
+        let mut out = unknown(format!(
+            "{} names a source tree hash only",
+            pathstr(&sidecar)
+        ));
+        out["source_tree"] = source;
+        return out;
+    }
+    let build = build_dir(repo, arch);
+    let Some(stamp) = Stamp::read(&build) else {
+        return unknown(format!(
+            "no build stamp in {}: the last build did not finish, or was headers-only",
+            pathstr(&build)
+        ));
+    };
+    if stamp.head_sha.is_empty() {
+        return unknown("the build stamp predates head_sha".into());
+    }
+    let same = |a: &Path, b: &Path| match (resolve(a), resolve(b)) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => false,
+    };
+    if !same(media, &repo.join(&stamp.boot_media)) {
+        return unknown(format!(
+            "the build stamp is for {}, not this media",
+            stamp.boot_media
+        ));
+    }
+    match (mt(media), mt(&build.join(STAMP_NAME))) {
+        (Ok(image), Ok(stamped)) if image <= stamped => {}
+        _ => return unknown("the media is newer than its build stamp".into()),
+    }
+    // The fingerprint of an unscoped clean tree is HEAD with an empty diff and status.
+    let mut clean = Sha256::new();
+    clean.update(&stamp.head_sha);
+    clean.update([0, 0]);
+    json!({"commit": stamp.head_sha, "dirty": format!("{:x}", clean.finalize()) != stamp.git_fingerprint,
+           "built_ts": stamp.ts})
+}
 /// Repo paths the build DECLARES it reads, from this build dir: every input of every
 /// build.ninja edge (explicit, implicit and order-only, the CMake regeneration edge included)
 /// and every path the cargo link depfiles beside outputs (`<pe>.d`, `<pe>.cargo.d`) name.
@@ -2380,5 +2433,85 @@ mod arm64_media_dir {
         fs::remove_file(build.join(STAMP_NAME)).unwrap();
         fs::write(&sidecar, b"{\"build_stamp_sha256\": \"\"}").unwrap();
         assert_eq!(mastered_from_reasons(&build, &media).len(), 1);
+    }
+}
+
+#[cfg(test)]
+mod media_source_tests {
+    use super::*;
+    fn git(repo: &Path, args: &[&str]) {
+        let ok = std::process::Command::new("git")
+            .arg("-C")
+            .arg(repo)
+            .args(["-c", "user.name=t", "-c", "user.email=t@t"])
+            .args(["-c", "core.hooksPath=/dev/null"])
+            .args(args)
+            .status()
+            .unwrap()
+            .success();
+        assert!(ok, "git {args:?}");
+    }
+    /// A committed tree whose build-amd64/livecd.iso was just stamped.
+    fn built(edit: bool) -> (tempfile::TempDir, PathBuf, String) {
+        let t = tempfile::tempdir().unwrap();
+        let repo = t.path();
+        git(repo, &["init", "-q"]);
+        fs::write(repo.join(".gitignore"), "build-*\n").unwrap();
+        git(repo, &["add", "-A"]);
+        git(repo, &["commit", "-qm", "one"]);
+        if edit {
+            fs::write(repo.join("edit.rs"), "x").unwrap();
+        }
+        let media = repo.join("build-amd64/livecd.iso");
+        fs::create_dir_all(media.parent().unwrap()).unwrap();
+        fs::write(&media, "iso").unwrap();
+        let head = git_head(repo).unwrap();
+        let stamp: Stamp = serde_json::from_value(json!({"arch":"amd64","ts":7,
+            "git_fingerprint":git_fingerprint(repo, &[]).unwrap(),"rust_src_hash":"",
+            "boot_media":"build-amd64/livecd.iso","boot_media_sha":"","cold":false,"head_sha":head}))
+        .unwrap();
+        stamp.write(media.parent().unwrap()).unwrap();
+        (t, media, head)
+    }
+    #[test]
+    fn media_names_the_commit_it_was_built_from_not_head() {
+        let (t, media, built_from) = built(false);
+        git(t.path(), &["commit", "-qm", "two", "--allow-empty"]);
+        assert_ne!(git_head(t.path()).unwrap(), built_from);
+        assert_eq!(
+            media_source(t.path(), "amd64-uefi", &media),
+            json!({"commit": built_from, "dirty": false, "built_ts": 7})
+        );
+        let (t, media, _) = built(true);
+        assert_eq!(media_source(t.path(), "amd64", &media)["dirty"], true);
+    }
+    #[test]
+    fn media_no_stamp_vouches_for_has_no_commit() {
+        let why = |t: &Path, m: &Path| {
+            let v = media_source(t, "amd64", m);
+            assert!(v["commit"].is_null(), "{v}");
+            v["why"].as_str().unwrap().to_owned()
+        };
+        let (t, media, _) = built(false);
+        let other = media.with_file_name("other.iso");
+        fs::write(&other, "iso").unwrap();
+        assert!(why(t.path(), &other).contains("not this media"));
+        let later = std::time::SystemTime::now() + std::time::Duration::from_secs(60);
+        let file = fs::File::options().write(true).open(&media).unwrap();
+        file.set_modified(later).unwrap();
+        assert!(why(t.path(), &media).contains("newer than its build stamp"));
+        fs::remove_file(media.with_file_name(STAMP_NAME)).unwrap();
+        assert!(why(t.path(), &media).contains("no build stamp"));
+        fs::write(
+            media.with_file_name("livecd.provenance.json"),
+            r#"{"source":"abc"}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            media_source(t.path(), "amd64", &media)["source_tree"],
+            "abc"
+        );
+        assert!(why(t.path(), &media).contains("source tree hash only"));
+        assert!(media_source(t.path(), "amd64", &t.path().join("none.iso")).is_null());
     }
 }

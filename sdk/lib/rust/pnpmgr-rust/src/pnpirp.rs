@@ -1,3 +1,4 @@
+use ntkrnl_sys::token::{with_token, BelowDispatch};
 use ntkrnl_sys::globals::*;
 use ntkrnl_sys::base::*;
 use ntkrnl_sys::constants::*;
@@ -48,7 +49,8 @@ pub unsafe extern "C" fn IopSynchronousCall(
     let mut Irp: PIRP;
     let mut IrpStack: PIO_STACK_LOCATION;
     let mut IoStatusBlock: _IO_STATUS_BLOCK = core::mem::zeroed();
-    let mut Event: _KEVENT = core::mem::zeroed();
+    let storage = core::pin::pin!(core::cell::UnsafeCell::<_KEVENT>::new(core::mem::zeroed()));
+    let event_ptr = storage.get();
     let mut Status: NTSTATUS;
     let TopDeviceObject: PDEVICE_OBJECT;
 
@@ -73,13 +75,13 @@ pub unsafe extern "C" fn IopSynchronousCall(
     }
 
     KeInitializeEvent(
-        core::ptr::addr_of_mut!(Event),
+        event_ptr,
         ntkrnl_sys::ddk::_EVENT_TYPE_SynchronizationEvent as _,
         0u8,
     );
 
     (*Irp).UserIosb = core::ptr::addr_of_mut!(IoStatusBlock);
-    (*Irp).UserEvent = core::ptr::addr_of_mut!(Event);
+    (*Irp).UserEvent = event_ptr;
 
     (*Irp).Tail.Overlay.Thread = PsGetCurrentThread();
     IoQueueThreadIrp(Irp);
@@ -90,13 +92,10 @@ pub unsafe extern "C" fn IopSynchronousCall(
     Status = IofCallDriver(TopDeviceObject, Irp);
 
     if Status == STATUS_PENDING {
-        KeWaitForSingleObject(
-            core::ptr::addr_of_mut!(Event) as PVOID,
-            0u32,
-            0i8,
-            0u8,
-            core::ptr::null_mut(),
-        );
+        // I/O completion writes the IOSB before signaling the stack event.
+        with_token::<BelowDispatch, _>(|token| {
+            token.wait_event(event_ptr.cast(), |_| ())
+        });
         Status = IoStatusBlock.__bindgen_anon_1.Status;
     }
 

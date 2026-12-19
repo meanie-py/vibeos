@@ -774,8 +774,12 @@ unsafe fn FdoHandleDeviceRelations(
         (*Irp).IoStatus.Information = (deviceRelations as ULONG_PTR) as _;
         (*Irp).IoStatus.__bindgen_anon_1.Status = STATUS_SUCCESS;
     }
-    IoSkipCurrentIrpStackLocation(Irp);
-    IoCallDriver((*PortExtension).Common.LowerDevice, Irp)
+    // SAFETY: the completed relations buffer travels with the request.
+    ntkrnl_sys::forward::with_lower(
+        (*PortExtension).Common.LowerDevice,
+        Irp,
+        |request| request.pass(),
+    )
 }
 
 unsafe fn FdoHandleQueryCompatibleId(PwIds: *mut *mut u16) -> NTSTATUS {

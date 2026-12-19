@@ -462,8 +462,12 @@ pub unsafe extern "system" fn IKsDevice_Pnp(
             return IoCallDriver((*DeviceHeader).KsDevice.NextDeviceObject, Irp);
         }
         IRP_MN_QUERY_DEVICE_RELATIONS => {
-            IoSkipCurrentIrpStackLocation(Irp);
-            return IoCallDriver((*DeviceHeader).KsDevice.NextDeviceObject, Irp);
+            // SAFETY: no KS callback ran on this pass-through branch.
+            return ntkrnl_sys::forward::with_lower(
+                (*DeviceHeader).KsDevice.NextDeviceObject,
+                Irp,
+                |request| request.pass(),
+            );
         }
         IRP_MN_FILTER_RESOURCE_REQUIREMENTS => {
             Status = (*Irp).IoStatus.__bindgen_anon_1.Status;
@@ -471,12 +475,18 @@ pub unsafe extern "system" fn IKsDevice_Pnp(
             return Status;
         }
         IRP_MN_QUERY_RESOURCE_REQUIREMENTS => {
-            IoSkipCurrentIrpStackLocation(Irp);
-            return IoCallDriver((*DeviceHeader).KsDevice.NextDeviceObject, Irp);
+            return ntkrnl_sys::forward::with_lower(
+                (*DeviceHeader).KsDevice.NextDeviceObject,
+                Irp,
+                |request| request.pass(),
+            );
         }
         _ => {
-            IoSkipCurrentIrpStackLocation(Irp);
-            return IoCallDriver((*DeviceHeader).KsDevice.NextDeviceObject, Irp);
+            return ntkrnl_sys::forward::with_lower(
+                (*DeviceHeader).KsDevice.NextDeviceObject,
+                Irp,
+                |request| request.pass(),
+            );
         }
     }
 }

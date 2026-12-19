@@ -4204,17 +4204,18 @@ pub unsafe fn FontFamilyFillInfo(
         return;
     }
     Otm = ExAllocatePoolWithTag(PagedPool, Size as usize, GDITAG_TEXT) as *mut OUTLINETEXTMETRICW;
-    if Otm.is_null() {
+    // SAFETY: all metric fields and embedded names are copied before release.
+    let Some(Otm) = kernel_safety::PoolBuffer::adopt(Otm, GDITAG_TEXT, ntkrnl_sys::ddk::ExFreePoolWithTag) else {
         return;
-    }
-    Size = IntGetOutlineTextMetrics(FontGDI, Size, Otm, 1) as u32;
+    };
+    Size = IntGetOutlineTextMetrics(FontGDI, Size, Otm.as_ptr(), 1) as u32;
     if Size == 0 {
-        ExFreePoolWithTag(Otm as *mut _, GDITAG_TEXT);
+        drop(Otm);
         return;
     }
 
     Lf = core::ptr::addr_of_mut!((*Info).EnumLogFontEx.elfLogFont);
-    TM = core::ptr::addr_of_mut!((*Otm).otmTextMetrics);
+    TM = core::ptr::addr_of_mut!((*Otm.as_ptr()).otmTextMetrics);
 
     (*Lf).lfHeight = (*TM).tmHeight;
     (*Lf).lfWidth = (*TM).tmAveCharWidth;
@@ -4269,7 +4270,7 @@ pub unsafe fn FontFamilyFillInfo(
 
     /* face name */
     if FaceName.is_null() {
-        FaceName = (Otm as usize + (*Otm).otmpFamilyName as usize) as LPCWSTR;
+        FaceName = (Otm.as_ptr() as usize + (*Otm.as_ptr()).otmpFamilyName as usize) as LPCWSTR;
     }
 
     strsafe_rust::ntstrsafe::RtlStringCbCopyW(
@@ -4280,7 +4281,7 @@ pub unsafe fn FontFamilyFillInfo(
 
     /* full name */
     if FullName.is_null() {
-        FullName = (Otm as usize + (*Otm).otmpFaceName as usize) as LPCWSTR;
+        FullName = (Otm.as_ptr() as usize + (*Otm.as_ptr()).otmpFaceName as usize) as LPCWSTR;
     }
 
     strsafe_rust::ntstrsafe::RtlStringCbCopyW(
@@ -4294,7 +4295,7 @@ pub unsafe fn FontFamilyFillInfo(
     StyleW.MaximumLength = core::mem::size_of_val(&(*Info).EnumLogFontEx.elfStyle) as u16;
     status = RtlAnsiStringToUnicodeString(&mut StyleW, &mut StyleA, 0);
     if !NT_SUCCESS(status) {
-        ExFreePoolWithTag(Otm as *mut _, GDITAG_TEXT);
+        drop(Otm);
         return;
     }
     (*Info).EnumLogFontEx.elfScript[0] = 0;
@@ -4302,16 +4303,16 @@ pub unsafe fn FontFamilyFillInfo(
     pOS2 = FT_Get_Sfnt_Table(Face, ft_sfnt_os2) as *mut TT_OS2;
 
     if pOS2.is_null() {
-        ExFreePoolWithTag(Otm as *mut _, GDITAG_TEXT);
+        drop(Otm);
         return;
     }
 
-    (*Ntm).ntmSizeEM = (*Otm).otmEMSquare;
+    (*Ntm).ntmSizeEM = (*Otm.as_ptr()).otmEMSquare;
     (*Ntm).ntmCellHeight =
         ((*pOS2).usWinAscent as FT_Short as i32 + (*pOS2).usWinDescent as FT_Short as i32) as _;
     (*Ntm).ntmAvgWidth = 0;
 
-    ExFreePoolWithTag(Otm as *mut _, GDITAG_TEXT);
+    drop(Otm);
 
     fs.fsCsb[0] = (*pOS2).ulCodePageRange1;
     fs.fsCsb[1] = (*pOS2).ulCodePageRange2;
@@ -7551,12 +7552,13 @@ pub unsafe extern "system" fn NtGdiGetFontFamilyInfo(
         return -1;
     }
     Info = ExAllocatePoolWithTag(PagedPool, DataSize as usize, GDITAG_TEXT) as PFONTFAMILYINFO;
-    if Info.is_null() {
+    // SAFETY: the family query borrows the result array only until the copy out.
+    let Some(Info) = kernel_safety::PoolBuffer::adopt(Info, GDITAG_TEXT, ntkrnl_sys::ddk::ExFreePoolWithTag) else {
         EngSetLastError(ERROR_NOT_ENOUGH_MEMORY);
         return -1;
-    }
+    };
 
-    AvailCount = IntGetFontFamilyInfo(Dc, core::ptr::addr_of!(LogFont), Info, SafeInfoCount);
+    AvailCount = IntGetFontFamilyInfo(Dc, core::ptr::addr_of!(LogFont), Info.as_ptr(), SafeInfoCount);
     GotCount = if AvailCount < SafeInfoCount { AvailCount } else { SafeInfoCount };
     SafeInfoCount = AvailCount;
 
@@ -7567,17 +7569,17 @@ pub unsafe extern "system" fn NtGdiGetFontFamilyInfo(
             core::ptr::addr_of_mut!(DataSize),
         );
         if !NT_SUCCESS(Status) || DataSize as LONG_MAX_TYPE > LONG_MAX as LONG_MAX_TYPE {
-            ExFreePoolWithTag(Info as *mut core::ffi::c_void, GDITAG_TEXT);
+            drop(Info);
             EngSetLastError(ERROR_INVALID_PARAMETER);
             return -1;
         }
         Status = MmCopyToCaller(
             UnsafeInfo as *mut core::ffi::c_void,
-            Info as *const core::ffi::c_void,
+            Info.as_ptr() as *const core::ffi::c_void,
             DataSize,
         );
         if !NT_SUCCESS(Status) {
-            ExFreePoolWithTag(Info as *mut core::ffi::c_void, GDITAG_TEXT);
+            drop(Info);
             EngSetLastError(ERROR_INVALID_PARAMETER);
             return -1;
         }
@@ -7587,13 +7589,13 @@ pub unsafe extern "system" fn NtGdiGetFontFamilyInfo(
             core::mem::size_of::<LONG>() as ULONG,
         );
         if !NT_SUCCESS(Status) {
-            ExFreePoolWithTag(Info as *mut core::ffi::c_void, GDITAG_TEXT);
+            drop(Info);
             EngSetLastError(ERROR_INVALID_PARAMETER);
             return -1;
         }
     }
 
-    ExFreePoolWithTag(Info as *mut core::ffi::c_void, GDITAG_TEXT);
+    drop(Info);
 
     GotCount
 }

@@ -192,6 +192,7 @@ impl Bindings<'_> {
                     "artifact_root": std::env::var("VIBEOS_ARTIFACT_ROOT")
                         .unwrap_or_else(|_| "/tmp/vibeos-cli".into()),
                     "command": a["command"], "arch": a["arch"], "owner": std::process::id(),
+                    "repo": self.repo,
                 }))?;
                 Ok(created["dir"].clone())
             }
@@ -334,7 +335,17 @@ pub fn run_controller(
     arch: &str,
     extra: Value,
 ) -> Result<u8> {
-    let run = Run::new(command, arch)?;
+    let mut run = Run::new(command, arch)?;
+    if command == "farm" {
+        // Per lane, what the media it soaks was built from (smoke records its own).
+        let lanes = args["arches"].as_str().filter(|s| !s.trim().is_empty());
+        let lanes = lanes.unwrap_or("amd64"); // farm's own default
+        for lane in lanes.split(',').map(str::trim).filter(|s| !s.is_empty()) {
+            let media = crate::smoke_like::media_path(repo, lane, env);
+            run.extra["media_source"][lane] =
+                vibeos_build::provenance::media_source(repo, lane, &media);
+        }
+    }
     let mut options = request_options(repo, args, env, Some(&run))?;
     for (k, v) in extra.as_object().into_iter().flatten() {
         options[k] = v.clone();

@@ -1,3 +1,4 @@
+use ntkrnl_sys::token::{with_token, BelowDispatch};
 use ntkrnl_sys::ex::ExRaiseStatus;
 use ntkrnl_sys::base::*;
 use ntkrnl_sys::constants::*;
@@ -1292,14 +1293,18 @@ pub unsafe extern "C" fn CcRosInitializeFileCache(
         (*(*file_object).SectionObjectPointer).SharedCacheMap = shared_cache_map as PVOID;
     } else if (*shared_cache_map).Flags & SHARED_CACHE_MAP_IN_CREATION != 0 {
         let previous_waiter = (*shared_cache_map).CreateEvent;
-        let mut waiter: _KEVENT = core::mem::zeroed();
+        let storage = core::pin::pin!(core::cell::UnsafeCell::<_KEVENT>::new(core::mem::zeroed()));
+        let event_ptr = storage.get();
 
-        KeInitializeEvent(&mut waiter, 0, 0u8);
-        (*shared_cache_map).CreateEvent = &mut waiter;
+        KeInitializeEvent(event_ptr, 0, 0u8);
+        (*shared_cache_map).CreateEvent = event_ptr;
 
         KeReleaseQueuedSpinLock(LockQueueMasterLock as _, old_irql);
 
-        KeWaitForSingleObject(&mut waiter as *mut _ as PVOID, 0, 0i8, 0u8, core::ptr::null_mut());
+        // Keep the waiter pinned until signaled. Wake its predecessor after joining.
+        with_token::<BelowDispatch, _>(|token| {
+            token.wait_event(event_ptr.cast(), |_| ())
+        });
 
         if !previous_waiter.is_null() {
             KeSetEvent(previous_waiter, 0, 0u8);

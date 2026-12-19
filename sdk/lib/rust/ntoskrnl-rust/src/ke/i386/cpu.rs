@@ -1714,6 +1714,10 @@ unsafe fn KiIpiStallOnPacketTargets(Prcb: ntkrnl_sys::ddk::PKPRCB, Subcode: ULON
 #[no_mangle]
 pub unsafe extern "C" fn KiTbShootdownSingle(Address: u64) {
     let OldIrql = KeRaiseIrqlToSynchLevel();
+    // Callers flush their local TLB and then come here at their own IRQL; a thread that
+    // migrated in between flushed the CPU it LEFT, and "everyone but me" below would skip the
+    // one it is on now. Pinned at SYNCH_LEVEL, flush THIS CPU again before the rest.
+    core::arch::asm!("invlpg [{}]", in(reg) Address as usize, options(nostack, preserves_flags));
     let Prcb = KeGetCurrentPrcb();
     let TargetAffinity = KeActiveProcessors & !(*Prcb).SetMember;
     if TargetAffinity != 0 {
@@ -1733,6 +1737,10 @@ pub unsafe extern "C" fn KiTbShootdownSingle(Address: u64) {
 #[no_mangle]
 pub unsafe extern "C" fn KiTbShootdownBroadcast() {
     let OldIrql = KeRaiseIrqlToSynchLevel();
+    // Callers flush their local TLB and then come here at their own IRQL; a thread that
+    // migrated in between flushed the CPU it LEFT, and "everyone but me" below would skip the
+    // one it is on now. Pinned at SYNCH_LEVEL, flush THIS CPU again before the rest.
+    core::arch::asm!("mov {t}, cr3", "mov cr3, {t}", t = out(reg) _, options(nostack));
     let Prcb = KeGetCurrentPrcb();
     let TargetAffinity = KeActiveProcessors & !(*Prcb).SetMember;
     if TargetAffinity != 0 {

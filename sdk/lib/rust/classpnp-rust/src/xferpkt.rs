@@ -610,16 +610,17 @@ pub unsafe extern "C" fn NewTransferPacket(Fdo: PDEVICE_OBJECT) -> PTRANSFER_PAC
 
     // enqueue the packet or clean up on failure
     if status >= 0 && !newPkt.is_null() {
-        let mut oldIrql: KIRQL = 0;
         (*newPkt).Fdo = Fdo;
         (*newPkt).DbgPktId = InterlockedIncrement(&raw mut (*fdoData).DbgMaxPktId as *mut i32) as ULONG;
 
-        KeAcquireSpinLock(&mut (*fdoData).SpinLock as *mut _ as *mut usize, &mut oldIrql);
-        InsertTailList(
-            &raw mut (*fdoData).AllTransferPacketsList,
-            &raw mut (*newPkt).AllPktsListEntry,
-        );
-        KeReleaseSpinLock(&mut (*fdoData).SpinLock as *mut _ as *mut usize, oldIrql);
+        with_token::<AtMostDispatch, _>(|mut run| {
+            run.with_spin_lock((&raw mut (*fdoData).SpinLock).cast(), || {
+                InsertTailList(
+                    &raw mut (*fdoData).AllTransferPacketsList,
+                    &raw mut (*newPkt).AllPktsListEntry,
+                );
+            })
+        });
     } else {
         // free all resources in reverse order
         if !newPkt.is_null() {

@@ -1701,6 +1701,10 @@ pub unsafe extern "system" fn NtGetNextThread(
         return status;
     }
 
+    // SAFETY: the successful handle lookup transferred one reference.
+    let Some(process) = crate::HANDLE_REFS.adopt(process) else {
+        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+    };
     if !ThreadHandle.is_null() {
         status = ObReferenceObjectByHandle(
             ThreadHandle,
@@ -1711,14 +1715,14 @@ pub unsafe extern "system" fn NtGetNextThread(
             core::ptr::null_mut(),
         );
         if status < 0 {
-            ObDereferenceObject(process as PVOID);
+            drop(process);
             return status;
         }
     }
 
     // Drops the reference on `thread`.
-    let next = PsGetNextProcessThread(process, thread);
-    ObDereferenceObject(process as PVOID);
+    let next = PsGetNextProcessThread(process.as_ptr(), thread);
+    drop(process);
     if next.is_null() {
         return STATUS_NO_MORE_ENTRIES;
     }

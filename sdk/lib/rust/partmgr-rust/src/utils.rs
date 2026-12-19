@@ -36,8 +36,8 @@ pub unsafe extern "system" fn ForwardIrpAndForget(
         );
     }
 
-    IoSkipCurrentIrpStackLocation(Irp);
-    IoCallDriver(lower_device, Irp)
+    // SAFETY: both extension layouts supply the attached lower device.
+    ntkrnl_sys::forward::with_lower(lower_device, Irp, |request| request.pass())
 }
 #[no_mangle]
 pub unsafe extern "C" fn IssueSyncIoControlRequest(

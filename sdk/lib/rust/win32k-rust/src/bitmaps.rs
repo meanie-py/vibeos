@@ -25,6 +25,15 @@ use crate::gdiobj::GDI_HANDLE_GET_TYPE;
 #[inline(always)] unsafe fn PALETTE_ShareLockPalette(h: HGDIOBJ) -> PPALETTE { GDIOBJ_ShareLockObj(h, GDI_OBJECT_TYPE_PALETTE as DWORD) as PPALETTE }
 #[inline(always)] unsafe fn PALETTE_ShareUnlockPalette(p: PPALETTE) { GDIOBJ_vDereferenceObject(core::ptr::addr_of_mut!((*p).BaseObject)); }
 
+/// # Safety
+/// Stay on this thread in a context that permits both a shared lookup
+/// and its matching dereference. Finish all native uses before drop.
+unsafe fn share_bitmap(bitmap: HBITMAP) -> Option<crate::scoped::LocalOwner<SURFACE>> {
+    // SAFETY: a successful shared lookup transfers one reference, never
+    // an exclusive surface lock. Selection and deletion are separate.
+    crate::scoped::LocalOwner::claim(SURFACE_ShareLockSurface(bitmap), SURFACE_ShareUnlockSurface)
+}
+
 // BitmapFormat — real FASTCALL export (surface.rs). DecompressBitmap — cdecl VOID (rlecomp.c).
 #[cfg(target_arch = "x86")] extern "fastcall" { fn BitmapFormat(cBits: ULONG, iCompression: ULONG) -> ULONG; }
 #[cfg(not(target_arch = "x86"))] extern "C" { fn BitmapFormat(cBits: ULONG, iCompression: ULONG) -> ULONG; }
@@ -555,7 +564,6 @@ pub unsafe extern "system" fn NtGdiCreateCompatibleBitmap(
     Height: INT,
 ) -> HBITMAP {
     let Bmp: HBITMAP;
-    let Dc: PDC;
 
     if (Width <= 0) || (Height <= 0) || ((Width * Height) > 0x3FFFFFFF) {
         EngSetLastError(ERROR_INVALID_PARAMETER);
@@ -566,16 +574,11 @@ pub unsafe extern "system" fn NtGdiCreateCompatibleBitmap(
         return GreCreateBitmap(Width as ULONG, Height as ULONG, 1, 1, core::ptr::null_mut());
     }
 
-    Dc = DC_LockDc(hDC);
+    let Some(Dc) = crate::dcutil::lock_dc(hDC) else { return core::ptr::null_mut(); };
 
-    if Dc.is_null() {
-        EngSetLastError(ERROR_INVALID_HANDLE);
-        return core::ptr::null_mut();
-    }
+    Bmp = IntCreateCompatibleBitmap(Dc.raw(), Width, Height, 0, 0);
 
-    Bmp = IntCreateCompatibleBitmap(Dc, Width, Height, 0, 0);
-
-    DC_UnlockDc(Dc);
+    drop(Dc);
     Bmp
 }
 #[no_mangle]
@@ -588,15 +591,14 @@ pub unsafe extern "system" fn GreGetBitmapDimension(
         return 0;
     }
 
-    let psurfBmp = SURFACE_ShareLockSurface(hBitmap);
-    if psurfBmp == core::ptr::null_mut() {
+    let Some(psurfBmp) = share_bitmap(hBitmap) else {
         EngSetLastError(ERROR_INVALID_HANDLE);
         return 0;
-    }
+    };
 
-    *psizDim = (*psurfBmp).sizlDim;
+    *psizDim = (*psurfBmp.raw()).sizlDim;
 
-    SURFACE_ShareUnlockSurface(psurfBmp);
+    drop(psurfBmp);
 
     1
 }
@@ -695,7 +697,6 @@ pub unsafe extern "system" fn NtGdiGetBitmapBits(
     pUnsafeBits: PBYTE,
 ) -> i32 {
 
-    let psurf: PSURFACE;
     let cjSize: u32;
     let ret: i32;
 
@@ -703,19 +704,18 @@ pub unsafe extern "system" fn NtGdiGetBitmapBits(
         return 0;
     }
 
-    psurf = SURFACE_ShareLockSurface(hBitmap);
-    if psurf.is_null() {
+    let Some(psurf) = share_bitmap(hBitmap) else {
         EngSetLastError(ERROR_INVALID_HANDLE);
         return 0;
-    }
+    };
 
     cjSize = WIDTH_BYTES_ALIGN16(
-        (*psurf).SurfObj.sizlBitmap.cx,
-        BitsPerFormat((*psurf).SurfObj.iBitmapFormat),
-    ) * (*psurf).SurfObj.sizlBitmap.cy as u32;
+        (*psurf.raw()).SurfObj.sizlBitmap.cx,
+        BitsPerFormat((*psurf.raw()).SurfObj.iBitmapFormat),
+    ) * (*psurf.raw()).SurfObj.sizlBitmap.cy as u32;
 
     if pUnsafeBits.is_null() {
-        SURFACE_ShareUnlockSurface(psurf);
+        drop(psurf);
         return cjSize as i32;
     }
 
@@ -727,11 +727,11 @@ pub unsafe extern "system" fn NtGdiGetBitmapBits(
     //                ret = UnsafeGetBitmapBits(..); }
     //      _SEH2_EXCEPT { ret = 0; } -- then unlock either way.
     ret = match crate::safe_user_io::probe_for_write(pUnsafeBits as *mut core::ffi::c_void, cjBuffer as usize, 1) {
-        Ok(()) => UnsafeGetBitmapBits(psurf, cjBuffer, pUnsafeBits),
+        Ok(()) => UnsafeGetBitmapBits(psurf.raw(), cjBuffer, pUnsafeBits),
         Err(_) => 0,
     };
 
-    SURFACE_ShareUnlockSurface(psurf);
+    drop(psurf);
 
     ret
 }
@@ -743,7 +743,6 @@ pub unsafe extern "system" fn NtGdiSetBitmapBits(
 ) -> LONG {
 
     let mut ret: LONG;
-    let psurf: PSURFACE;
 
     if pUnsafeBits.is_null() || Bytes == 0 {
         return 0;
@@ -753,17 +752,16 @@ pub unsafe extern "system" fn NtGdiSetBitmapBits(
         return 0;
     }
 
-    psurf = SURFACE_ShareLockSurface(hBitmap);
-    if psurf.is_null() {
+    let Some(psurf) = share_bitmap(hBitmap) else {
         EngSetLastError(ERROR_INVALID_HANDLE);
         return 0;
-    }
+    };
 
-    if ((*psurf).flags & API_BITMAP) == 0
-        || (*psurf).SurfObj.iBitmapFormat > BMF_32BPP
+    if ((*psurf.raw()).flags & API_BITMAP) == 0
+        || (*psurf.raw()).SurfObj.iBitmapFormat > BMF_32BPP
     {
         EngSetLastError(ERROR_INVALID_HANDLE);
-        SURFACE_ShareUnlockSurface(psurf);
+        drop(psurf);
         return 0;
     }
 
@@ -777,17 +775,17 @@ pub unsafe extern "system" fn NtGdiSetBitmapBits(
         Bytes as usize,
         1,
     )) {
-        SURFACE_ShareUnlockSurface(psurf);
+        drop(psurf);
         return 0;
     }
 
     // Same shape as NtGdiCreateBitmap above; here the C's handler set ret = 0.
-    ret = UnsafeSetBitmapBits(psurf, Bytes, pUnsafeBits as *const core::ffi::c_void);
+    ret = UnsafeSetBitmapBits(psurf.raw(), Bytes, pUnsafeBits as *const core::ffi::c_void);
     if ret == UNSAFE_SET_BITMAP_BITS_FAULTED {
         ret = 0;
     }
 
-    SURFACE_ShareUnlockSurface(psurf);
+    drop(psurf);
 
     ret
 }
@@ -799,7 +797,6 @@ pub unsafe extern "system" fn NtGdiSetBitmapDimension(
     Size: LPSIZE,
 ) -> u32 {
 
-    let psurf: PSURFACE;
     let mut Ret: u32 = 1;
     let Status: i32;
 
@@ -807,11 +804,10 @@ pub unsafe extern "system" fn NtGdiSetBitmapDimension(
         return 0;
     }
 
-    psurf = SURFACE_ShareLockSurface(hBitmap);
-    if psurf.is_null() {
+    let Some(psurf) = share_bitmap(hBitmap) else {
         EngSetLastError(ERROR_INVALID_HANDLE);
         return 0;
-    }
+    };
 
     if !Size.is_null() {
         Status = SafeProbeForWrite(Size as *mut core::ffi::c_void, core::mem::size_of::<SIZE>(), 1);
@@ -819,7 +815,7 @@ pub unsafe extern "system" fn NtGdiSetBitmapDimension(
             Ret = 0;
         } else if !crate::copy::publish_to_user(
             Size as *mut core::ffi::c_void,
-            core::ptr::addr_of!((*psurf).sizlDim) as *const core::ffi::c_void,
+            core::ptr::addr_of!((*psurf.raw()).sizlDim) as *const core::ffi::c_void,
             core::mem::size_of::<SIZE>(),
         ) {
             // Probe is validate-only; the C had probe AND store in one _SEH2_TRY.
@@ -827,10 +823,10 @@ pub unsafe extern "system" fn NtGdiSetBitmapDimension(
         }
     }
 
-    (*psurf).sizlDim.cx = Width;
-    (*psurf).sizlDim.cy = Height;
+    (*psurf.raw()).sizlDim.cx = Width;
+    (*psurf.raw()).sizlDim.cy = Height;
 
-    SURFACE_ShareUnlockSurface(psurf);
+    drop(psurf);
 
     Ret
 }
@@ -850,48 +846,44 @@ pub unsafe extern "C" fn BITMAP_CopyBitmap(hBitmap: HBITMAP) -> HBITMAP {
 unsafe fn BITMAP_CopyBitmap_impl(hBitmap: HBITMAP) -> HBITMAP {
 
     let mut hbmNew: HBITMAP;
-    let psurfSrc: *mut SURFACE;
-    let psurfNew: *mut SURFACE;
 
     if hBitmap.is_null() {
         return core::ptr::null_mut();
     }
 
-    psurfSrc = SURFACE_ShareLockSurface(hBitmap);
-    if psurfSrc.is_null() {
+    let Some(psurfSrc) = share_bitmap(hBitmap) else {
         return core::ptr::null_mut();
-    }
+    };
 
     hbmNew = GreCreateBitmapEx(
-        (*psurfSrc).SurfObj.sizlBitmap.cx as ULONG,
-        (*psurfSrc).SurfObj.sizlBitmap.cy as ULONG,
-        abs((*psurfSrc).SurfObj.lDelta) as ULONG,
-        (*psurfSrc).SurfObj.iBitmapFormat,
-        ((*psurfSrc).SurfObj.fjBitmap as u32 & BMF_TOPDOWN) as USHORT,
-        (*psurfSrc).SurfObj.cjBits,
+        (*psurfSrc.raw()).SurfObj.sizlBitmap.cx as ULONG,
+        (*psurfSrc.raw()).SurfObj.sizlBitmap.cy as ULONG,
+        abs((*psurfSrc.raw()).SurfObj.lDelta) as ULONG,
+        (*psurfSrc.raw()).SurfObj.iBitmapFormat,
+        ((*psurfSrc.raw()).SurfObj.fjBitmap as u32 & BMF_TOPDOWN) as USHORT,
+        (*psurfSrc.raw()).SurfObj.cjBits,
         core::ptr::null_mut(),
-        (*psurfSrc).flags,
+        (*psurfSrc.raw()).flags,
     );
 
     if !hbmNew.is_null() {
-        psurfNew = SURFACE_ShareLockSurface(hbmNew);
-        if !psurfNew.is_null() {
+        if let Some(psurfNew) = share_bitmap(hbmNew) {
             RtlCopyMemory(
-                (*psurfNew).SurfObj.pvBits,
-                (*psurfSrc).SurfObj.pvBits,
-                (*psurfNew).SurfObj.cjBits as usize,
+                (*psurfNew.raw()).SurfObj.pvBits,
+                (*psurfSrc.raw()).SurfObj.pvBits,
+                (*psurfNew.raw()).SurfObj.cjBits as usize,
             );
 
-            SURFACE_vSetPalette(psurfNew, (*psurfSrc).ppal);
+            SURFACE_vSetPalette(psurfNew.raw(), (*psurfSrc.raw()).ppal);
 
-            SURFACE_ShareUnlockSurface(psurfNew);
+            drop(psurfNew);
         } else {
             GreDeleteObject(hbmNew as _);
             hbmNew = core::ptr::null_mut();
         }
     }
 
-    SURFACE_ShareUnlockSurface(psurfSrc);
+    drop(psurfSrc);
     hbmNew
 }
 #[no_mangle]
@@ -985,10 +977,9 @@ pub unsafe extern "system" fn BITMAP_GetObject(
 #[no_mangle]
 pub unsafe extern "system" fn NtGdiGetDCforBitmap(hsurf: HBITMAP) -> HDC {
     let mut hdc: HDC = core::ptr::null_mut();
-    let psurf: PSURFACE = SURFACE_ShareLockSurface(hsurf);
-    if !psurf.is_null() {
-        hdc = (*psurf).hdc;
-        SURFACE_ShareUnlockSurface(psurf);
+    if let Some(psurf) = share_bitmap(hsurf) {
+        hdc = (*psurf.raw()).hdc;
+        drop(psurf);
     }
     hdc
 }

@@ -40,6 +40,11 @@ tooling:
    `/tmp/vibeos-cli/<ts>-<cmd>-<arch>/` with `summary.json` (machine-true,
    re-readable — never scrape stdout), `full.log`, `commands.jsonl`, plus any
    screenshot/serial/debugcon captured.
+   `summary.json` says what the run proves: `worktree`, `commit` (full HEAD SHA) and
+   `dirty` (anything uncommitted, with `dirty_paths`) as they were when the run STARTED,
+   plus `commit_end` / `dirty_end` if they changed under it. Media can lag HEAD, so
+   commands that boot it (smoke, farm, stress, conformance) add `media_source`: the commit
+   the media was built from, or `commit: null` and `why` when no build stamp vouches for it.
 
 The CLI is also a *control plane*, not a reimplementation: the `debug` verbs
 **wrap the proven `qemu/*.sh` toolkit** rather than re-porting it. Use whichever

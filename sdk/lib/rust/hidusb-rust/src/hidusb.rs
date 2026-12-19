@@ -678,15 +678,12 @@ pub unsafe extern "system" fn HidSystemControl(DeviceObject: PDEVICE_OBJECT, Irp
     //
     DeviceExtension = (*DeviceObject).DeviceExtension as PHID_DEVICE_EXTENSION;
 
-    //
-    // skip stack location
-    //
-    IoSkipCurrentIrpStackLocation(Irp);
-
-    //
-    // submit request
-    //
-    IoCallDriver((*DeviceExtension).NextDeviceObject, Irp)
+    // SAFETY: system control reuses the current frame without a local callback.
+    ntkrnl_sys::forward::with_lower(
+        (*DeviceExtension).NextDeviceObject,
+        Irp,
+        |request| request.pass(),
+    )
 }}
 
 pub unsafe extern "system" fn HidPnp(DeviceObject: PDEVICE_OBJECT, Irp: PIRP) -> NTSTATUS { unsafe {
@@ -715,39 +712,34 @@ pub unsafe extern "system" fn HidPnp(DeviceObject: PDEVICE_OBJECT, Irp: PIRP) ->
         //
         Hid_DisableConfiguration(DeviceObject);
 
-        //
-        // pass request onto lower driver
-        //
-        IoSkipCurrentIrpStackLocation(Irp);
-        Status = IoCallDriver((*DeviceExtension).NextDeviceObject, Irp);
-
-        Status
+        // SAFETY: configuration cleanup used a separate request.
+        ntkrnl_sys::forward::with_lower(
+            (*DeviceExtension).NextDeviceObject,
+            Irp,
+            |request| request.pass(),
+        )
     } else if minor == IRP_MN_QUERY_PNP_DEVICE_STATE {
         //
         // device can not be disabled
         //
         (*Irp).IoStatus.Information |= PNP_DEVICE_NOT_DISABLEABLE as ntkrnl_sys::ddk::ULONG_PTR;
 
-        //
-        // pass request to next request
-        //
-        IoSkipCurrentIrpStackLocation(Irp);
-        Status = IoCallDriver((*DeviceExtension).NextDeviceObject, Irp);
-
-        Status
+        ntkrnl_sys::forward::with_lower(
+            (*DeviceExtension).NextDeviceObject,
+            Irp,
+            |request| request.pass(),
+        )
     } else if minor == IRP_MN_QUERY_STOP_DEVICE || minor == IRP_MN_QUERY_REMOVE_DEVICE {
         //
         // we're fine with it
         //
         (*Irp).IoStatus.__bindgen_anon_1.Status = STATUS_SUCCESS;
 
-        //
-        // pass request to next driver
-        //
-        IoSkipCurrentIrpStackLocation(Irp);
-        Status = IoCallDriver((*DeviceExtension).NextDeviceObject, Irp);
-
-        Status
+        ntkrnl_sys::forward::with_lower(
+            (*DeviceExtension).NextDeviceObject,
+            Irp,
+            |request| request.pass(),
+        )
     } else if minor == IRP_MN_STOP_DEVICE {
         //
         // unconfigure device
@@ -870,11 +862,11 @@ pub unsafe extern "system" fn HidPnp(DeviceObject: PDEVICE_OBJECT, Irp: PIRP) ->
         IoCompleteRequest(Irp, IO_NO_INCREMENT);
         Status
     } else {
-        //
-        // forward and forget request
-        //
-        IoSkipCurrentIrpStackLocation(Irp);
-        IoCallDriver((*DeviceExtension).NextDeviceObject, Irp)
+        ntkrnl_sys::forward::with_lower(
+            (*DeviceExtension).NextDeviceObject,
+            Irp,
+            |request| request.pass(),
+        )
     }
 }}
 

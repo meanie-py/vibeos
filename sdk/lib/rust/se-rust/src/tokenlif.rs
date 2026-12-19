@@ -1544,25 +1544,30 @@ pub unsafe extern "system" fn NtDuplicateToken(
         return status;
     }
 
-    if (*token).TokenType == TOKEN_TYPE_TokenImpersonation {
-        if qos_present != 0 && (*captured_security_quality_of_service).ImpersonationLevel > (*token).ImpersonationLevel {
-            ObDereferenceObject(token as PVOID);
+    // SAFETY: the successful handle lookup transferred one reference.
+    let Some(token) = crate::HANDLE_REFS.adopt(token) else {
+        SepReleaseSecurityQualityOfService(captured_security_quality_of_service, previous_mode, 0);
+        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+    };
+    if (*token.as_ptr()).TokenType == TOKEN_TYPE_TokenImpersonation {
+        if qos_present != 0 && (*captured_security_quality_of_service).ImpersonationLevel > (*token.as_ptr()).ImpersonationLevel {
+            drop(token);
             SepReleaseSecurityQualityOfService(captured_security_quality_of_service, previous_mode, 0);
             return STATUS_BAD_IMPERSONATION_LEVEL;
         }
     }
 
-    if (*token).TokenType == TOKEN_TYPE_TokenImpersonation
+    if (*token.as_ptr()).TokenType == TOKEN_TYPE_TokenImpersonation
         && token_type == TOKEN_TYPE_TokenPrimary
-        && (*token).ImpersonationLevel < SECURITY_IMPERSONATION_LEVEL_SecurityImpersonation
+        && (*token.as_ptr()).ImpersonationLevel < SECURITY_IMPERSONATION_LEVEL_SecurityImpersonation
     {
-        ObDereferenceObject(token as PVOID);
+        drop(token);
         SepReleaseSecurityQualityOfService(captured_security_quality_of_service, previous_mode, 0);
         return STATUS_BAD_IMPERSONATION_LEVEL;
     }
 
     status = SepDuplicateToken(
-        token,
+        token.as_ptr(),
         object_attributes,
         effective_only,
         token_type,
@@ -1571,7 +1576,7 @@ pub unsafe extern "system" fn NtDuplicateToken(
         &mut new_token,
     );
 
-    ObDereferenceObject(token as PVOID);
+    drop(token);
 
     if status >= 0 {
         let granted_access = if desired_access != 0 {
@@ -1686,6 +1691,10 @@ pub unsafe extern "system" fn NtFilterToken(
         return status;
     }
 
+    // SAFETY: the successful handle lookup transferred one reference.
+    let Some(token) = crate::HANDLE_REFS.adopt(token) else {
+        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+    };
     if !sids_to_disable.is_null() {
         status = SeCaptureSidAndAttributesArray(
             core::ptr::addr_of_mut!((*sids_to_disable).Groups) as *mut _,
@@ -1699,7 +1708,7 @@ pub unsafe extern "system" fn NtFilterToken(
             &mut result_length,
         );
         if status < 0 {
-            ObDereferenceObject(token as PVOID);
+            drop(token);
             if !captured_sids.is_null() {
                 SeReleaseSidAndAttributesArray(captured_sids, previous_mode, 1);
             }
@@ -1726,7 +1735,7 @@ pub unsafe extern "system" fn NtFilterToken(
             &mut result_length,
         );
         if status < 0 {
-            ObDereferenceObject(token as PVOID);
+            drop(token);
             if !captured_sids.is_null() {
                 SeReleaseSidAndAttributesArray(captured_sids, previous_mode, 1);
             }
@@ -1753,7 +1762,7 @@ pub unsafe extern "system" fn NtFilterToken(
             &mut result_length,
         );
         if status < 0 {
-            ObDereferenceObject(token as PVOID);
+            drop(token);
             if !captured_sids.is_null() {
                 SeReleaseSidAndAttributesArray(captured_sids, previous_mode, 1);
             }
@@ -1768,7 +1777,7 @@ pub unsafe extern "system" fn NtFilterToken(
     }
 
     status = SepPerformTokenFiltering(
-        token,
+        token.as_ptr(),
         captured_privileges,
         captured_sids,
         captured_restricted_sids,
@@ -1780,7 +1789,7 @@ pub unsafe extern "system" fn NtFilterToken(
         &mut filtered_token,
     );
     if status < 0 {
-        ObDereferenceObject(token as PVOID);
+        drop(token);
         if !captured_sids.is_null() {
             SeReleaseSidAndAttributesArray(captured_sids, previous_mode, 1);
         }
@@ -1808,7 +1817,7 @@ pub unsafe extern "system" fn NtFilterToken(
         &mut filtered_token_handle,
     );
     if status < 0 {
-        ObDereferenceObject(token as PVOID);
+        drop(token);
         if !captured_sids.is_null() {
             SeReleaseSidAndAttributesArray(captured_sids, previous_mode, 1);
         }
@@ -1825,7 +1834,7 @@ pub unsafe extern "system" fn NtFilterToken(
         status = s;
     }
 
-    ObDereferenceObject(token as PVOID);
+    drop(token);
 
     if !captured_sids.is_null() {
         SeReleaseSidAndAttributesArray(captured_sids, previous_mode, 1);

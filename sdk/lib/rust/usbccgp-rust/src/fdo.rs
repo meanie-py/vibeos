@@ -506,8 +506,12 @@ pub unsafe extern "C" fn FDO_HandlePnp(
 
             /* Send the IRP down the stack */
             (*Irp).IoStatus.__bindgen_anon_1.Status = STATUS_SUCCESS;
-            IoSkipCurrentIrpStackLocation(Irp);
-            Status = IoCallDriver((*FDODeviceExtension).NextDeviceObject, Irp);
+            // SAFETY: only device teardown follows. The lower stack owns the IRP.
+            Status = ntkrnl_sys::forward::with_lower(
+                (*FDODeviceExtension).NextDeviceObject,
+                Irp,
+                |request| request.pass(),
+            );
 
             /* Detach from the device stack */
             IoDetachDevice((*FDODeviceExtension).NextDeviceObject);
@@ -528,9 +532,12 @@ pub unsafe extern "C" fn FDO_HandlePnp(
             if !NT_SUCCESS(Status) {
                 /* break */
             } else {
-                /* Forward irp to next device object */
-                IoSkipCurrentIrpStackLocation(Irp);
-                return IoCallDriver((*FDODeviceExtension).NextDeviceObject, Irp);
+                // SAFETY: FDO_DeviceRelations returned without completing the IRP.
+                return ntkrnl_sys::forward::with_lower(
+                    (*FDODeviceExtension).NextDeviceObject,
+                    Irp,
+                    |request| request.pass(),
+                );
             }
         }
         IRP_MN_QUERY_CAPABILITIES => {
@@ -554,14 +561,18 @@ pub unsafe extern "C" fn FDO_HandlePnp(
             /* Sure */
             (*Irp).IoStatus.__bindgen_anon_1.Status = STATUS_SUCCESS;
 
-            /* Forward irp to next device object */
-            IoSkipCurrentIrpStackLocation(Irp);
-            return IoCallDriver((*FDODeviceExtension).NextDeviceObject, Irp);
+            return ntkrnl_sys::forward::with_lower(
+                (*FDODeviceExtension).NextDeviceObject,
+                Irp,
+                |request| request.pass(),
+            );
         }
         _ => {
-            /* Forward irp to next device object */
-            IoSkipCurrentIrpStackLocation(Irp);
-            return IoCallDriver((*FDODeviceExtension).NextDeviceObject, Irp);
+            return ntkrnl_sys::forward::with_lower(
+                (*FDODeviceExtension).NextDeviceObject,
+                Irp,
+                |request| request.pass(),
+            );
         }
     }
 
@@ -708,9 +719,12 @@ pub unsafe extern "C" fn FDO_HandleInternalDeviceControl(
         return Status;
     }
 
-    /* Forward and forget request */
-    IoSkipCurrentIrpStackLocation(Irp);
-    return IoCallDriver((*FDODeviceExtension).NextDeviceObject, Irp);
+    // SAFETY: reset and cycle requests already returned through their own path.
+    return ntkrnl_sys::forward::with_lower(
+        (*FDODeviceExtension).NextDeviceObject,
+        Irp,
+        |request| request.pass(),
+    );
 }
 #[no_mangle]
 pub unsafe extern "C" fn FDO_HandleSystemControl(
@@ -731,9 +745,12 @@ pub unsafe extern "C" fn FDO_HandleSystemControl(
     } else {
     }
 
-    /* Forward and forget request */
-    IoSkipCurrentIrpStackLocation(Irp);
-    return IoCallDriver((*FDODeviceExtension).NextDeviceObject, Irp);
+    // SAFETY: system control has no local completion or cancel handler.
+    return ntkrnl_sys::forward::with_lower(
+        (*FDODeviceExtension).NextDeviceObject,
+        Irp,
+        |request| request.pass(),
+    );
 }
 #[no_mangle]
 pub unsafe extern "C" fn FDO_Dispatch(

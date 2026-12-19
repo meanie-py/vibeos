@@ -2242,6 +2242,7 @@ pub fn run(repo: &Path, argv: &[String]) -> u8 {
     // A reader that stops early (`| head`) must end us the Unix way, quietly. Rust ignores
     // SIGPIPE by default, which turns the next println! into a panic and a stack trace.
     unsafe { libc::signal(libc::SIGPIPE, libc::SIG_DFL) };
+    crate::cli_run::serve(repo);
     let rc = match dispatch(repo, argv) {
         Ok(rc) => rc,
         Err(e) => {

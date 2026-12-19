@@ -373,31 +373,32 @@ pub unsafe extern "C" fn CreateNoDriveLetterEntry(UniqueId: *mut MOUNTDEV_UNIQUE
     let size = (GuidString.Length as usize)
         .wrapping_add((2 as usize).wrapping_mul(core::mem::size_of::<u16>()));
     String = ExAllocatePoolWithTag(PagedPool, size, 1098149453u32) as *mut u16;
-    if String.is_null() {
+    // SAFETY: the registry write consumes this temporary name synchronously.
+    let Some(String) = kernel_safety::PoolBuffer::adopt(String, 1098149453u32, ExFreePoolWithTag) else {
         ExFreePoolWithTag(GuidString.Buffer as *mut core::ffi::c_void, 0);
         return;
-    }
+    };
 
-    *String = '#' as u16;
+    *String.as_ptr() = '#' as u16;
     core::ptr::copy_nonoverlapping(
         GuidString.Buffer as *const u8,
-        (String as *mut u8).add(core::mem::size_of::<u16>()),
+        (String.as_ptr() as *mut u8).add(core::mem::size_of::<u16>()),
         GuidString.Length as usize,
     );
-    *String.add(GuidString.Length as usize / core::mem::size_of::<u16>()) = UNICODE_NULL;
+    *String.as_ptr().add(GuidString.Length as usize / core::mem::size_of::<u16>()) = UNICODE_NULL;
 
     ExFreePoolWithTag(GuidString.Buffer as *mut core::ffi::c_void, 0);
 
     RtlWriteRegistryValue(
         RTL_REGISTRY_ABSOLUTE as u32,
         DatabasePath as *const u16,
-        String as *const u16,
+        String.as_ptr() as *const u16,
         REG_BINARY as u32,
         &raw mut (*UniqueId).UniqueId as *mut u8 as *mut core::ffi::c_void,
         (*UniqueId).UniqueIdLength as u32,
     );
 
-    ExFreePoolWithTag(String as *mut core::ffi::c_void, 1098149453u32);
+    drop(String);
 }
 
 #[no_mangle]
