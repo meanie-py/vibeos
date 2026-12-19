@@ -1210,7 +1210,7 @@ pub unsafe extern "system" fn NtPowerInformation(
             let mut PowerInformation: PROCESSOR_POWER_INFORMATION = core::mem::zeroed();
             PowerInformation.Number = 0;
             PowerInformation.MaxMhz = 1000;
-            PowerInformation.CurrentMhz = (*(KeGetCurrentPrcb() as *mut _KPRCB)).MHz;
+            PowerInformation.CurrentMhz = ntkrnl_sys::cpu::current_mhz();
             PowerInformation.MhzLimit = 1000;
             PowerInformation.MaxIdleState = 0;
             PowerInformation.CurrentIdleState = 0;

@@ -275,7 +275,7 @@ kdgdb-rust 80
 kdvm-rust 21
 ke-inlines 92
 ke-macros 50
-kernel-safety 149
+kernel-safety 150
 kernel-safety-loom 18
 kernel32-rust 1675
 kernel32-shared-rust 6
@@ -404,7 +404,7 @@ nt-rust 3
 ntdll-rust 329
 ntdll-sys 20
 ntdsapi-rust 10
-ntkrnl-sys 823
+ntkrnl-sys 831
 ntlanman-rust 17
 ntmarta-rust 29
 ntobjshex-rust 527

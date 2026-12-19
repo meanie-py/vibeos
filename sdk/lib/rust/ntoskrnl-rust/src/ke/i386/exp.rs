@@ -756,7 +756,7 @@ pub unsafe extern "system" fn KiDispatchException(
     let mut context = core::mem::zeroed::<CONTEXT>();
     let mut local_except_record = core::mem::zeroed::<EXCEPTION_RECORD>();
 
-    (*KeGetCurrentPrcb()).KeExceptionDispatchCount += 1;
+    ntkrnl_sys::cpu::CpuCounter::ExceptionDispatch.increment();
 
     context.ContextFlags = CONTEXT_FULL | CONTEXT_DEBUG_REGISTERS;
 

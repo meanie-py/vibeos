@@ -198,6 +198,13 @@ pub unsafe fn KeReleaseInStackQueuedSpinLock(handle: *mut KLOCK_QUEUE_HANDLE) {
 // Only the fields read by the shipping CPU adapter. The actual layouts
 // and architecture-specific field selection are compiled by the OS builds.
 pub struct _KPRCB {
+    pub DpcTime: u32,
+    pub MmPageFaultCount: i32,
+    pub InterruptCount: u32,
+    pub KeSystemCalls: u32,
+    pub KeExceptionDispatchCount: u32,
+    pub InterruptTime: u32,
+    pub MHz: u32,
     pub DpcRoutineActive: u8,
     pub DpcStack: *mut core::ffi::c_void,
     pub IdleThread: *mut Idle,
