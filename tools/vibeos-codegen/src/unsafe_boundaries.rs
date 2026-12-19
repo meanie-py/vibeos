@@ -66,7 +66,7 @@ fn deref_place(mut n: Node, s: &str) -> bool {
     }
 }
 
-fn callee<'s>(mut f: Node, s: &'s str) -> Option<&'s str> {
+pub(crate) fn callee<'s>(mut f: Node, s: &'s str) -> Option<&'s str> {
     loop {
         match f.kind() {
             "generic_function" => f = f.child_by_field_name("function")?,
