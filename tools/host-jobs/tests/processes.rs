@@ -338,6 +338,30 @@ fn cache_guardian_survives_supervisor_and_does_not_leak_into_daemon() {
         .contains("\"jobs\":[]"));
 }
 
+/// A command that is not itself a cache client can still start one (a cargo cell edge and a
+/// `lint -- cargo build` both reach sccache through RUSTC_WRAPPER), and the server outlives
+/// it. On 2026-12-18 nine of the host's 18 slots were locked by idle sccache servers.
+#[test]
+fn a_daemon_started_below_a_job_keeps_no_slot() {
+    let f = Fixture::new();
+    for kind in ["edge", "lint"] {
+        let left = f
+            .command()
+            .args(["--kind", kind, "--", "sh", "-c"])
+            .arg("sleep 60 >/dev/null 2>&1 &")
+            .status()
+            .unwrap();
+        assert!(left.success());
+    }
+    // Both daemons are alive; both slots must still be grantable at once.
+    let mut a = f.spawn("compile", "a");
+    let mut b = f.spawn("compile", "b");
+    f.wait("a");
+    f.wait("b");
+    f.release("a", &mut a);
+    f.release("b", &mut b);
+}
+
 #[test]
 fn respects_existing_legacy_lease_without_mutating_it() {
     use std::{fs::OpenOptions, os::fd::AsRawFd};

@@ -11,10 +11,7 @@ use std::{
     env,
     fs::{self, File, OpenOptions},
     io::{self, Write},
-    os::{
-        fd::{AsRawFd, RawFd},
-        unix::process::ExitStatusExt,
-    },
+    os::{fd::AsRawFd, unix::process::ExitStatusExt},
     path::{Path, PathBuf},
     process::{Command, ExitCode},
     rc::Rc,
@@ -24,7 +21,6 @@ use std::{
 };
 unsafe extern "C" {
     fn flock(fd: i32, op: i32) -> i32;
-    fn fcntl(fd: i32, cmd: i32, ...) -> i32;
     fn fork() -> i32;
     fn waitpid(pid: i32, status: *mut i32, options: i32) -> i32;
     fn _exit(code: i32) -> !;
@@ -167,13 +163,6 @@ fn lock(f: &File, nonblock: bool) -> io::Result<bool> {
         Ok(false)
     } else {
         Err(e)
-    }
-}
-fn inherit(fd: RawFd) -> io::Result<()> {
-    if unsafe { fcntl(fd, 2, 0) } < 0 {
-        Err(io::Error::last_os_error())
-    } else {
-        Ok(())
     }
 }
 fn positive(key: &str, default: usize) -> io::Result<usize> {
@@ -1376,65 +1365,60 @@ fn run() -> io::Result<i32> {
         // (tools/pytest_plugins/host_budget.py), and nested jobs inherit both.
         .env("VIBEOS_HOST_JOB_CPUS_REQUESTED", cpus.to_string());
     cmd.env("VIBEOS_HOST_JOB_HELD", "1");
-    if cached {
-        // Cache daemons retain inherited descriptors. A separate guardian keeps
-        // CLOEXEC leases alive while the cache client runs, even if our parent
-        // is killed. No lease descriptor reaches the persistent cache server.
-        let guardian = unsafe { fork() };
-        if guardian < 0 {
-            return Err(io::Error::last_os_error());
-        }
-        if guardian == 0 {
-            let result = (|| -> io::Result<i32> {
-                let _guard = b.mutex()?;
-                use std::io::Seek;
-                ticket.file.set_len(0)?;
-                ticket.file.rewind()?;
-                write!(
-                    ticket.file,
-                    "{{{},\"state\":\"active\",\"guardian_pid\":{}}}",
-                    ticket.meta,
-                    std::process::id()
-                )?;
-                drop(_guard);
-                telemetry::execute(&mut cmd, &b.root, &ticket, &key, cached)
-            })();
-            let exit = match result {
-                Ok(c) => c,
-                Err(e) => {
-                    eprintln!("host-jobs guardian: {e}");
-                    125
-                }
-            };
-            // _exit bypasses destructors: release leases before notifying
-            // waiters, including when the original supervisor was killed.
-            drop(locks);
-            drop(ticket);
-            unsafe { _exit(exit) }
-        }
-        let mut status = 0;
-        loop {
-            if unsafe { waitpid(guardian, &mut status, 0) } >= 0 {
-                break;
-            }
-            let e = io::Error::last_os_error();
-            if e.kind() != io::ErrorKind::Interrupted {
-                return Err(e);
-            }
-        }
-        Ok(code(std::process::ExitStatus::from_raw(status)))
-    } else {
-        for f in locks.iter().chain(std::iter::once(&ticket.file)) {
-            inherit(f.as_raw_fd())?;
-        }
-        // A cargo cell edge compiles through RUSTC_WRAPPER=sccache, so its rustc runs in the
-        // cache server, outside the edge's process tree: a tree-only peak measures cargo and
-        // the sccache client (p50 0.26 GiB over 45,350 edges on 2026-12-17, none of them
-        // worker-attributed). Tag and sample its workers the way a cached compile's are, so
-        // the edge's learned peak is real and its 2 GiB floor can be lowered from it.
-        // Measurement only: no guardian fork, the edge supervises its own children.
-        telemetry::execute(&mut cmd, &b.root, &ticket, &key, cached || kind == "edge")
+    // Daemons retain inherited descriptors, and any command may start one: a cargo cell edge
+    // or a `cargo build` reaches sccache through RUSTC_WRAPPER, and the server it spawns
+    // outlives it (2026-12-18: nine of 18 slots locked by idle sccache servers, with 115
+    // tickets waiting). So no lease descriptor reaches any command. A separate guardian keeps
+    // the CLOEXEC leases while the command runs, even if our parent is killed.
+    let guardian = unsafe { fork() };
+    if guardian < 0 {
+        return Err(io::Error::last_os_error());
     }
+    if guardian == 0 {
+        let result = (|| -> io::Result<i32> {
+            let _guard = b.mutex()?;
+            use std::io::Seek;
+            ticket.file.set_len(0)?;
+            ticket.file.rewind()?;
+            write!(
+                ticket.file,
+                "{{{},\"state\":\"active\",\"guardian_pid\":{}}}",
+                ticket.meta,
+                std::process::id()
+            )?;
+            drop(_guard);
+            // A cargo cell edge compiles through RUSTC_WRAPPER=sccache, so its rustc runs in
+            // the cache server, outside the edge's process tree: a tree-only peak measures
+            // cargo and the sccache client (p50 0.26 GiB over 45,350 edges on 2026-12-17, none
+            // of them worker-attributed). Tag and sample its workers the way a cached
+            // compile's are, so the edge's learned peak is real and its 2 GiB floor can be
+            // lowered from it.
+            telemetry::execute(&mut cmd, &b.root, &ticket, &key, cached || kind == "edge")
+        })();
+        let exit = match result {
+            Ok(c) => c,
+            Err(e) => {
+                eprintln!("host-jobs guardian: {e}");
+                125
+            }
+        };
+        // _exit bypasses destructors: release leases before notifying
+        // waiters, including when the original supervisor was killed.
+        drop(locks);
+        drop(ticket);
+        unsafe { _exit(exit) }
+    }
+    let mut status = 0;
+    loop {
+        if unsafe { waitpid(guardian, &mut status, 0) } >= 0 {
+            break;
+        }
+        let e = io::Error::last_os_error();
+        if e.kind() != io::ErrorKind::Interrupted {
+            return Err(e);
+        }
+    }
+    Ok(code(std::process::ExitStatus::from_raw(status)))
 }
 /// A `link` ticket whose program is an ARCHIVER runs as `compile`. Callers file by tool
 /// family (reactos-link's cell builds send `*-ar rcs`, cmake's launcher sends every static
