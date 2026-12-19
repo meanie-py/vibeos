@@ -620,21 +620,34 @@ They cannot verify a driver or a hardware cache.
 
 #### MM core after the teardown investigation
 
-This is a proposed order for review. Keep the running MM implementation
-unchanged while smp-bringup investigates amd64 process teardown.
+The MM pilot hold has lifted. Review each step independently. Existing
+`PteWord` and `page_io` contracts cover entry words and paging I/O. Neither
+keeps a VAD insertion position valid or holds a physical page reference.
 
-1. Separate address arithmetic from mutation in `ARM3/vadnode.rs`.
-   For `MiInsertVadEx`, represent a nonempty inclusive byte range. Check
-   page rounding, base alignment, `start + (length - 1)` and the applicable
-   address ceiling before deriving the two inclusive VPNs. Keep top-down
-   selection and fixed-base requests distinct. Prove containment and
-   rejection of wraparound with Kani for both 32- and 64-bit inputs.
-2. Bind a VAD search result to one process and one uninterrupted hold of
-   its address creation lock. Recheck `VmDeleted` after acquisition. The
-   insertion parent becomes invalid at unlock. Consume it once under the
-   same process's exclusive working set lock, in the order used by
-   `MiInsertVadEx`. Test compile failures for escaping a parent, mixing
-   processes and inserting through a shared view.
+1. `MiInsertVadEx` uses `vad_range::Layout` and an inclusive `VadRange`.
+   Reject empty requests, unrepresentable page rounding and invalid alignment
+   before searching. Check a selected base without rounding it into another
+   gap. Automatic placement uses the lower of the search ceiling and
+   `MM_HIGHEST_VAD_ADDRESS`. Fixed callers already measure size from the
+   aligned base. The i386 layout places shared user data at 0x7ffe0000,
+   above the search ceiling but below `MM_HIGHEST_USER_ADDRESS`. This is
+   a host boundary test. The explicit shared-page VAD call in `procsup`
+   currently runs only on amd64 and ARM64.
+   The same checked endpoints supply the conflict lookup, inserted VPNs,
+   secured byte bounds and returned address. Kani compares the production
+   code at both widths with a wider arithmetic oracle. This does not prove
+   the AVL search or the caller's original size calculation.
+2. `vad_access::with_live` takes the address creation mutex and checks
+   `VmDeleted` before issuing a thread-local `Address`. An invariant lifetime
+   ties its `Position` to this acquisition. Insertion consumes both values
+   and publishes under the same process's exclusive working set lock.
+   Loom races insertion against deletion using this scope and modeled
+   mutexes. Teardown must see exactly the successful insertions.
+   Release the inner lock before updating process accounting. The outer
+   scope releases the mutex even on deletion, a failed lookup or an abandoned
+   insertion. Misuse builds reject escape, cross-process use, thread transfer
+   and reuse. Kani checks the four outcomes with a synchronous model. This
+   depends on native tree exclusion and normal return through the scope.
 3. Pair each working set acquisition with the corresponding native release
    in `ntkrnl-sys/src/inline/mm.rs`. Preserve the guarded region and
    thread ownership flags. Treat fault handling and the already-guarded
@@ -647,9 +660,10 @@ unchanged while smp-bringup investigates amd64 process teardown.
    Release at the original IRQL and require a separate page reference for
    use across unlock. Keep list transitions and TLB maintenance in MM.
 
-After the hold, land each change independently. Repeat the original
-appstorm32 teardown workload alongside the normal guest tests. A green
-desktop smoke alone cannot establish that the reported race is gone.
+For each pilot, run the normal gates and the original amd64 `appstorm32`
+teardown workload. Count a kernel crash as a regression signal. Record a
+launcher hang separately as incomplete coverage until the launcher fix
+lands. A clean run cannot establish that the reported race is gone.
 
 ### UART registers and caller buffers
 

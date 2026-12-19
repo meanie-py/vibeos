@@ -309,3 +309,8 @@ pub(crate) mod hal_interrupt;
 
 #[path = "../../../hal-rust/src/arm64/common_buffer.rs"]
 pub(crate) mod dma_common_buffer;
+
+pub(crate) mod vad;
+
+#[path = "../../../ntoskrnl-rust/src/ARM3/vad_access.rs"]
+pub(crate) mod vad_access;
