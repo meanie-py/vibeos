@@ -312,6 +312,21 @@ is a lead.
     - Nothing to port: 8e11bc8c3f (VGA bootvid comments and a local; our bootvid is the
       framebuffer driver), e968f78df8 (a bootvid helper split, same output).
     - Ported: 28ba7f12fd (Sami Extended keyboard layout names).
+    - Ported, and more than upstream: 7d2e566488 (RegLoadMUIStringW takes a directory; upstream
+      only silences the warning, ours resolves the DLL path against it).
+    - Owed as one block, the dynamic time zones and NLS feature: 7643c12fd8, 71b2fa00c8,
+      62674d3dca, 324297e43f, 37986cf6e6, 2324a9e888, 3765bf7b6f, 4854504c03, with the cleanups
+      that depend on it (ef45d475c5, 2136695aef, dd5470a366, e9abfe53ef). ntdll exports the
+      dynamic time zone and NLS calls as stubs here, and the kernel has neither system call nor
+      information class 102. GetDynamicTimeZoneInformation exists but has no zone key name.
+    - For the user to decide: 2ef7a87bd2 makes Pacific time the default zone; ours is Greenwich.
+    - Nothing to port: 995c7663fb and b300d75d2b (MSVC-only ARM64 msvcrt assembly).
+    - Not built here, so not synced: ed501b191a, b77e6ea766 and ec1f4c06a9 (acpi_new, the uACPI
+      driver; ours is older than all three). f963749e5e (VGA text-mode bootvid) is a new driver
+      we do not have: take it only if someone wants it.
+    - No OS code to port: 3d4bf4c910 (whitespace), f931465ce5 (winesync), 631dfe4358 (MSVC
+      prefetch declarations), 57f246028d (spec2def paths). Test-only, owed with the rostests
+      sync: 96ee7797ab, b35e84f17f, 26619c9ac8.
     - Waits for the pcix flip: 6d8c8fff62 (the HAL publishes the PCIe MMCONFIG windows). Only
       pcix.sys reads `MmConfigRange`, and pci.sys is the driver we boot. Nothing writes the
       value on x86 today, so pcix would run without ECAM: port this with the flip.

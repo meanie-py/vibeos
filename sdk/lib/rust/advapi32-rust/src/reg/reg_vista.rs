@@ -818,16 +818,12 @@ pub unsafe extern "system" fn RegLoadMUIStringW(
     let mut cbData: DWORD = 0;
     let mut pwszTempBuffer: LPWSTR = core::ptr::null_mut();
     let mut pwszExpandedBuffer: LPWSTR = core::ptr::null_mut();
+    let mut pwszFullPath: LPWSTR = core::ptr::null_mut();
     let mut result: LONG;
 
     'cleanup: loop {
         /* Parameter sanity checks. */
         if hKey.is_null() || pszOutBuf.is_null() {
-            return ERROR_INVALID_PARAMETER as LONG;
-        }
-
-        if !pszDirectory.is_null() && *pszDirectory != 0 {
-            FIXME!("BaseDir parameter not yet supported!\n");
             return ERROR_INVALID_PARAMETER as LONG;
         }
 
@@ -866,19 +862,24 @@ pub unsafe extern "system" fn RegLoadMUIStringW(
 
         /* Expand environment variables, if appropriate, or copy the original string over. */
         if dwValueType == REG_EXPAND_SZ {
-            cbData = ExpandEnvironmentStringsW(pwszTempBuffer, core::ptr::null_mut(), 0)
-                * core::mem::size_of::<u16>() as DWORD;
-            if cbData == 0 {
+            let cchExpanded = ExpandEnvironmentStringsW(pwszTempBuffer, core::ptr::null_mut(), 0);
+            if cchExpanded == 0 {
+                result = GetLastError() as LONG; /* the C reports success with no string */
                 break 'cleanup;
             }
+            cbData = cchExpanded * core::mem::size_of::<u16>() as DWORD;
             pwszExpandedBuffer = HeapAlloc(GetProcessHeap(), 0, cbData as SIZE_T) as LPWSTR;
             if pwszExpandedBuffer.is_null() {
                 result = ERROR_NOT_ENOUGH_MEMORY as LONG;
                 break 'cleanup;
             }
-            ExpandEnvironmentStringsW(pwszTempBuffer, pwszExpandedBuffer, cbData);
+            ExpandEnvironmentStringsW(pwszTempBuffer, pwszExpandedBuffer, cchExpanded);
         } else {
             pwszExpandedBuffer = HeapAlloc(GetProcessHeap(), 0, cbData as SIZE_T) as LPWSTR;
+            if pwszExpandedBuffer.is_null() {
+                result = ERROR_NOT_ENOUGH_MEMORY as LONG;
+                break 'cleanup;
+            }
             memcpy(
                 pwszExpandedBuffer as *mut core::ffi::c_void,
                 pwszTempBuffer as *const core::ffi::c_void,
@@ -909,8 +910,35 @@ pub unsafe extern "system" fn RegLoadMUIStringW(
             uiStringId = _wtoi(pComma.add(2)) as UINT;
             *pComma = 0;
 
+            /* A relative DLL path is relative to pszDirectory. Upstream ignores the directory. */
+            let mut pwszModule: LPWSTR = pwszExpandedBuffer.add(1);
+            let absolute = *pwszModule == b'\\' as u16
+                || (*pwszModule != 0 && *pwszModule.add(1) == b':' as u16);
+            if !pszDirectory.is_null() && *pszDirectory != 0 && !absolute {
+                let cchDirectory = lstrlenW(pszDirectory) as usize;
+                let cchModule = lstrlenW(pwszModule) as usize;
+                /* directory, separator, module, terminator */
+                pwszFullPath = HeapAlloc(
+                    GetProcessHeap(),
+                    0,
+                    ((cchDirectory + cchModule + 2) * core::mem::size_of::<WCHAR>()) as SIZE_T,
+                ) as LPWSTR;
+                if pwszFullPath.is_null() {
+                    result = ERROR_NOT_ENOUGH_MEMORY as LONG;
+                    break 'cleanup;
+                }
+                core::ptr::copy_nonoverlapping(pszDirectory, pwszFullPath, cchDirectory);
+                *pwszFullPath.add(cchDirectory) = b'\\' as u16;
+                core::ptr::copy_nonoverlapping(
+                    pwszModule,
+                    pwszFullPath.add(cchDirectory + 1),
+                    cchModule + 1,
+                );
+                pwszModule = pwszFullPath;
+            }
+
             hModule = LoadLibraryExW(
-                pwszExpandedBuffer.add(1),
+                pwszModule,
                 core::ptr::null_mut(),
                 LOAD_LIBRARY_AS_DATAFILE,
             );
@@ -932,6 +960,7 @@ pub unsafe extern "system" fn RegLoadMUIStringW(
 
     HeapFree(GetProcessHeap(), 0, pwszTempBuffer as *mut core::ffi::c_void);
     HeapFree(GetProcessHeap(), 0, pwszExpandedBuffer as *mut core::ffi::c_void);
+    HeapFree(GetProcessHeap(), 0, pwszFullPath as *mut core::ffi::c_void);
     result
 }
 
