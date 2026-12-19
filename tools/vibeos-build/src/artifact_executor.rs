@@ -2967,7 +2967,8 @@ mod tests {
     /// holds the inherited fd. `/proc/locks` cannot either: for an flock its pid is the
     /// process that TOOK the lock, which in the inherited-lease case may have exited while a
     /// child keeps the open file description. So scan every process's fds for the file's
-    /// (dev, inode), skipping this test's own handle.
+    /// (dev, inode), skipping this test's own handle. Links first: following each one to its
+    /// file took 40 s on a host with 80,000 descriptors, some on /mnt/c (2026-12-19).
     fn lease_holders(path: &Path) -> String {
         use std::os::unix::fs::MetadataExt;
         let Ok(meta) = fs::metadata(path) else {
@@ -2991,8 +2992,9 @@ mod tests {
                 .flatten()
                 .flatten()
                 .any(|fd| {
-                    fs::metadata(fd.path())
-                        .is_ok_and(|m| m.dev() == meta.dev() && m.ino() == meta.ino())
+                    fs::read_link(fd.path()).is_ok_and(|to| to.file_name() == path.file_name())
+                        && fs::metadata(fd.path())
+                            .is_ok_and(|m| m.dev() == meta.dev() && m.ino() == meta.ino())
                 });
             if holds {
                 let stat = fs::read_to_string(proc_entry.path().join("stat")).unwrap_or_default();
@@ -3032,7 +3034,7 @@ mod tests {
         // open file description and exits too. /proc/locks keeps flock(1)'s pid.
         let status = Command::new("sh")
             .arg("-c")
-            .arg("exec 9>>\"$1\"; flock -x 9; sleep 30 9>&9 & echo $! > \"$1.pid\"")
+            .arg("exec 9>>\"$1\"; flock -x 9; sleep 600 9>&9 & echo $! > \"$1.pid\"")
             .arg("sh")
             .arg(&lease)
             .status()
@@ -3053,7 +3055,7 @@ mod tests {
         let _kill = Kill(holder);
         let report = lease_holders(&lease);
         assert!(
-            report.contains(&format!("pid {holder} ")) && report.contains("sleep 30"),
+            report.contains(&format!("pid {holder} ")) && report.contains("sleep 600"),
             "{report}"
         );
     }
