@@ -16,3 +16,8 @@ strsafe-rust = { path = "../strsafe-rust" }
 panic-common = { path = "../panic-common", features = ["user"] }
 ntdll-sys = { path = "../ntdll-sys" }
 win32macros-rust = { path = "../win32macros-rust" }
+
+[features]
+# xinput1_4.dll: the same main.c plus dll/win32/xinput1_4/audio.c (XInputGetAudioDeviceIds,
+# exported by xinput1_4.spec only). xinput1_4-cargo turns it on.
+xinput1_4 = []

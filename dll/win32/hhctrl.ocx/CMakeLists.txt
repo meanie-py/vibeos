@@ -20,7 +20,7 @@ add_library(hhctrl_shims OBJECT
     # stream.c  # replaced by Rust (sdk/lib/rust/hhctrl-rust/src/hhctrl/stream.rs)
     # webbrowser.c  # replaced by Rust (sdk/lib/rust/hhctrl-rust/src/hhctrl/webbrowser.rs)
     rust_cohab_stub.c
-    guid.c)
+    )
 target_link_libraries(hhctrl_shims PRIVATE uuid wine wine_dll_register wine_dll_canunload oldnames libadvapi32 libcomctl32 libshlwapi libole32 liboleaut32 libuser32 libgdi32 libmsvcrt libkernel32 libntdll)
 set_wine_module_fixme(hhctrl_shims)
 add_dependencies(hhctrl_shims stdole2 wineheaders)

@@ -1863,6 +1863,59 @@ unsafe extern "C" fn ME_RTFReadParnumGroup(mut info: *mut RTF_Info) {
     RTFRouteToken(info);
 }
 
+/// The `\pntext` destination: the paragraph number exactly as written (Wine 44054259),
+/// kept in `info.pntext` until the paragraph ends.
+unsafe extern "C" fn ME_RTFReadPntextGroup(info: *mut RTF_Info) {
+    let mut level = 1;
+    let mut buf = [0 as WCHAR; 256];
+    let mut buf_len = 0usize;
+
+    ME_DestroyString((*info).pntext);
+    (*info).pntext = core::ptr::null_mut();
+
+    loop {
+        RTFGetToken(info);
+
+        if (*info).rtfClass == rtfEOF as i32 {
+            return;
+        }
+        if RTFCheckCM(info, rtfGroup as i32, rtfBeginGroup as i32) != 0 {
+            level += 1;
+            continue;
+        }
+        if RTFCheckCM(info, rtfGroup as i32, rtfEndGroup as i32) != 0 {
+            level -= 1;
+            if level == 0 {
+                break;
+            }
+            continue;
+        }
+        if buf_len >= buf.len() - 1 {
+            continue;
+        }
+        if (*info).rtfClass == rtfText as i32 {
+            buf[buf_len] = (*info).rtfMajor as u8 as WCHAR;
+            buf_len += 1;
+        } else if (*info).rtfClass == rtfControl as i32 && (*info).rtfMajor == rtfSpecialChar as i32 {
+            let c: WCHAR = match (*info).rtfMinor as u32 {
+                rtfTab => '\t' as WCHAR,
+                rtfBullet => 0x2022,
+                rtfNoBrkSpace => 0x00A0,
+                rtfNoBrkHyphen => 0x2011,
+                _ => 0,
+            };
+            if c != 0 {
+                buf[buf_len] = c;
+                buf_len += 1;
+            }
+        }
+    }
+
+    (*info).pntext = ME_MakeStringN(buf.as_ptr(), buf_len as i32);
+
+    RTFRouteToken(info);
+}
+
 unsafe extern "C" fn ME_RTFReadHook(info: *mut RTF_Info) {
     match ((*info).rtfClass) as u32 {
         rtfGroup => {
@@ -2058,6 +2111,11 @@ unsafe extern "C" fn ME_StreamIn(
                 core::ptr::addr_of_mut!(parser),
                 (rtfParNumbering as i32),
                 Some(ME_RTFReadParnumGroup as unsafe extern "C" fn(*mut RTF_Info) -> ()),
+            );
+            RTFSetDestinationCallback(
+                core::ptr::addr_of_mut!(parser),
+                (rtfParNumText as i32),
+                Some(ME_RTFReadPntextGroup as unsafe extern "C" fn(*mut RTF_Info) -> ()),
             );
             if (*parser.editor).bEmulateVersion10() == 0 /* v4.1 */ {
                 RTFSetDestinationCallback(
@@ -4965,11 +5023,28 @@ pub unsafe extern "C" fn editor_handle_message(
                     let mut end_ofs: ::core::ffi::c_int;
                     let mut cursor: ME_Cursor = core::mem::zeroed();
 
-                    if wParam > ME_GetTextLength(editor) as WPARAM {
-                        return 0 as LRESULT;
-                    }
                     if wParam == (0 as WPARAM).wrapping_sub(1) {
-                        /* (blank) */
+                        let mut from: LONG = 0;
+                        let mut to: LONG = 0;
+                        ME_GetSelectionOfs(editor, &mut from, &mut to);
+
+                        cursor_from_char_ofs(editor, from, &raw mut cursor);
+                        row = row_from_cursor(&raw mut cursor);
+                        row_first_cursor(row, &raw mut cursor);
+                        let line_start = ME_GetCursorOfs(&raw mut cursor);
+
+                        cursor_from_char_ofs(editor, to, &raw mut cursor);
+                        row = row_from_cursor(&raw mut cursor);
+                        row_first_cursor(row, &raw mut cursor);
+                        let line_end = ME_GetCursorOfs(&raw mut cursor);
+                        row_end_cursor(row, &raw mut cursor, FALSE as BOOL);
+                        let line_len = ME_GetCursorOfs(&raw mut cursor) - line_end;
+
+                        let result = (from - line_start) + (line_end + line_len - to);
+                        WINE_TRACE!("EM_LINELENGTH(-1): sel=%ld..%ld result=%d\n", from, to, result);
+                        return result as LRESULT;
+                    }
+                    if wParam > ME_GetTextLength(editor) as WPARAM {
                         return 0 as LRESULT;
                     }
                     cursor_from_char_ofs(editor, wParam as ::core::ffi::c_int, &raw mut cursor);

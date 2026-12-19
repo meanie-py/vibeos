@@ -410,6 +410,23 @@ pub fn render_jobs(state: &Value) -> String {
             py_str(&state["metrics_path"])
         ));
     }
+    for slot in state["foreign_slots"].as_array().unwrap_or(&empty) {
+        let who: Vec<String> = slot["holders"]
+            .as_array()
+            .unwrap_or(&empty)
+            .iter()
+            .map(|h| format!("pid {} ({})", py_str(&h["pid"]), py_str(&h["comm"])))
+            .collect();
+        let who = if who.is_empty() {
+            "an unreadable process".to_string()
+        } else {
+            who.join(", ")
+        };
+        lines.push(format!(
+            "  LEAKED slot {} held by {who}, no ticket",
+            py_str(&slot["slot"])
+        ));
+    }
     for row in rows.iter().take(12) {
         let place = if py_truthy(&row["repo"]) {
             &row["repo"]
@@ -2325,6 +2342,10 @@ mod tests {
             "memory_budget_kib": 2_097_152, "memory_reserved_kib": 1_048_576,
             "memory_available_kib": 3_145_728, "memory_headroom_kib": 524_288,
             "metrics_path": "/x/metrics.jsonl",
+            "foreign_slots": [
+                {"slot": 3, "holders": [{"pid": 77, "comm": "sccache"}]},
+                {"slot": 5, "holders": []},
+            ],
             "jobs": [
                 {"state":"active","kind":"build","pid":10,"owner_pid":9,
                  "job_class":"lane","repo":"/r","cwd":"/c"},
@@ -2342,6 +2363,8 @@ mod tests {
              \x20 old-lane reservations leave 6 job slots\n\
              \x20 memory: 1.0/2.0 GiB reserved; 3.0 GiB available, 0.5 GiB headroom\n\
              \x20 job observations: /x/metrics.jsonl\n\
+             \x20 LEAKED slot 3 held by pid 77 (sccache), no ticket\n\
+             \x20 LEAKED slot 5 held by an unreadable process, no ticket\n\
              \x20 active build pid=10 owner=9 lane /r\n\
              \x20 waiting cargo pid=11 owner=None integration /c\n\
              \x20 active lint cpus=4 pid=12 owner=9 lane /r"
