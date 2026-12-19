@@ -870,9 +870,10 @@ is in neither place. Before deleting flipped C, regenerate the registry
 
 One rule is a numeric ratchet instead: `scan_unsafe_surface` holds each `sdk/lib/rust` crate's
 unsafe fns + outermost unsafe blocks outside unsafe fns (neutral to an
-`unsafe_op_in_unsafe_fn` rollout) at or below `tools/lint-baseline/unsafe_surface_counts.txt`.
-Growth fails with the delta; a new crate fails until it has a row. After a burn-down, or to
-add a new crate's row, run `tools/vibeos-lint`'s `vibeos-lint --root . --update-unsafe-counts`
+`unsafe_op_in_unsafe_fn` rollout) at exactly its row in
+`tools/lint-baseline/unsafe_surface_counts.txt`. Growth fails with the delta, and so does a row
+above the actual count (hidden headroom); a new crate with no row is admitted, unguarded, with
+an INFO line. After a burn-down, or to add a new crate's row, run `tools/vibeos-lint`'s `vibeos-lint --root . --update-unsafe-counts`
 (about 4 s) and commit the file.
 
 A feature flavor that ships behind an escape hatch (no default build compiles it, e.g. hal's
