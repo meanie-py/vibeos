@@ -1294,6 +1294,25 @@ def test_a_copy_naming_its_source_crates_private_type_is_refused(tmp_path, monke
     assert port._private_types(rel, set()) == {"super::super::CntCmpFn"}
 
 
+def test_a_copy_naming_a_crate_the_target_lacks_is_refused(tmp_path):
+    # msi got shell32's `RegisterTypeLib(tlib: *mut com_sys::ITypeLib, ..)`: E0433.
+    from rustconv.prelude_resolve import Item
+
+    item = Item(
+        "fn",
+        "pub fn RegisterTypeLib(tlib: *mut com_sys::ITypeLib, n: ::core::ffi::c_int);",
+        '"system"',
+        "shell32-rust/src/registration.rs",
+    )
+    (tmp_path / "Cargo.toml").write_text(
+        '[package]\nname = "x"\n[dependencies]\nntdll-sys = { path = "../ntdll-sys" }\n'
+    )
+    deps = port._dependency_idents(tmp_path)
+    assert deps == {"ntdll_sys"}
+    assert port._private_types(item, {"ITypeLib"}, deps) == {"com_sys::ITypeLib"}
+    assert port._private_types(item, {"ITypeLib"}, deps | {"com_sys"}) == set()
+
+
 def test_a_negative_fact_of_an_unsigned_type_is_its_bit_pattern():
     # calc: clang evaluated _UI64_MAX to -1; `pub const _UI64_MAX: u64 = -1;` is E0600.
     from rustconv.prelude_resolve import render_facts

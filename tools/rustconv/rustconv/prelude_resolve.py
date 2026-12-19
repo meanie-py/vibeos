@@ -1597,6 +1597,59 @@ def refresh_shared_crates(crate_dir: Path, workspace: Path) -> list[str]:
     return changed
 
 
+_CONST_CONTEXT = re.compile(r"\bconst\s+[A-Za-z_]\w*\s*:(?:\[[^\]]*\]|[^=;{\[])*=|\bconst\s*\{")
+# One alternation, so a quote in a comment opens no string and `//` in a string no comment.
+_RUST_NONCODE = re.compile(
+    r"//[^\n]*|/\*.*?\*/|b?\"(?:[^\"\\]|\\.)*\"|b?'(?:[^'\\\n]|\\[^\n])'", re.S
+)
+
+
+def qualify_const_asserts(text: str) -> tuple[str, int]:
+    """Bare `assert!` inside a const item or `const { .. }` block, spelled `core::assert!`.
+
+    The prelude's textual `assert!` forwarder (CORE_PRELUDE_MACROS) reaches every module, and
+    calls the CRT's `_assert`: right in a body, E0015 in a const (msi's suminfo.rs layout
+    checks). A const assert is a Rust one, never the C's, so it names core's macro.
+    """
+    masked = _RUST_NONCODE.sub(lambda m: re.sub(r"[^\n]", " ", m.group(0)), text)
+    sites: set[int] = set()
+    for m in _CONST_CONTEXT.finditer(masked):
+        block = m.group(0).endswith("{")
+        depth, i = (1 if block else 0), m.end()
+        while i < len(masked):
+            c = masked[i]
+            if c in "([{":
+                depth += 1
+            elif c in ")]}":
+                depth -= 1
+                if depth < 0 or (block and depth == 0):
+                    break
+            elif c == ";" and depth == 0:
+                break
+            i += 1
+        sites |= {
+            m.end() + a.start() for a in re.finditer(r"(?<![\w:])assert!", masked[m.end() : i])
+        }
+    for at in sorted(sites, reverse=True):
+        text = text[:at] + "core::" + text[at:]
+    return text, len(sites)
+
+
+def qualify_crate_const_asserts(src: Path) -> list[Path]:
+    """`qualify_const_asserts` over a crate whose prelude forwards `assert!`; files changed."""
+    prelude = src / "prelude.rs"
+    if not prelude.is_file() or not re.search(r"^macro_rules! assert\b", prelude.read_text(), re.M):
+        return []
+    changed = []
+    for rs in sorted(src.rglob("*.rs")):  # unpruned-walk: intentional (src/ only)
+        text = rs.read_text()
+        fixed, n = qualify_const_asserts(text)
+        if n:
+            rs.write_text(fixed)
+            changed.append(rs)
+    return changed
+
+
 def _shared_crate_macro_names(workspace: Path, ident: str) -> set[str]:
     src = workspace / ident.replace("_", "-") / "src"
     out: set[str] = set()

@@ -236,10 +236,11 @@ is a lead.
 - **msi DONE**: custom.c (`cd281156aac`) and dialog.c (`2c7938807d3`) followed; see the Tier-5 entry.
 - **sxs DONE** at wine-11.23 (Rust + oracle C); ddraw confirmed current. See the Tier-5 entries. Next: wmic, shlwapi, pdh, xcopy, ntdsapi, riched20.
 - **Tooling:** `vibeos-cli land` lists added lint-baseline rows (`9d700f1394f`), the integrator's ask from batch 433.
-- **Owed, port resolve:**
-  - The assert! forwarder breaks `const` asserts in suminfo.rs (E0015).
-  - The consensus copy of RegisterTypeLib names `com_sys::ITypeLib` (E0433).
-  - Until these are fixed, hand-add prelude constants (`// hand:` lines).
+- **DONE, port resolve (2026-12-19):**
+  - A bare `assert!` in a const context is spelled `core::assert!` wherever the prelude forwards
+    `assert!` to the CRT's (was E0015 in msi's suminfo.rs).
+  - A copied extern may not name a crate the target does not depend on (was E0433: shell32's
+    `RegisterTypeLib` over `com_sys::ITypeLib`, copied into msi).
 - **Still owed** (unchanged): see the list below.
 
 ## RESUME HERE (2026-12-14, PARKED until Fri 12-19 evening; branch `upstream-sync-msxml3`, worktree `vibeos-d3dx9`)
@@ -277,10 +278,8 @@ is a lead.
 - **~~Owed, FIRST on Friday~~ DONE (2026-12-17):** the bank dir is resolved PER CALL (`config.responses_dir()`, `response_cache.responses_dir()`, `outcome_ledger.ledger_path()`); there is no importable constant left to go stale, so an import of the old name fails loudly. `tools/rustconv/tests/conftest.py` gives EVERY rustconv test a private tmp bank (autouse). The rest of this bullet was the original ask: The fake backend
   stamps its runs (model "fake"); the response cache refuses to serve or store a stamped body;
   bank-audit flags one. A future leak then cannot be served as bought.
-- **Owed: test race.** `tools/test_gen_suites.py:377` makes a TemporaryDirectory under
-  `REPO/.cache`. A concurrent `tools/codegen vendored` inventory walk then fails on the vanished
-  dir (`test_vendored`, flaked once at b045b0d9ade, passes 61/61 alone). Fix: the inventory
-  skips or tolerates vanished `.cache` entries, or the test uses tmp_path.
+- **~~Owed: test race~~ DONE** (`5e76ac4bb80`): the vendor inventory no longer descends into
+  `.cache`, where `test_gen_suites.py` makes and removes its scratch dir.
 - **Still owed:**
   - 11 d3dx9 dropped-print rows: `goto` arms, count mismatches, refusals.
   - 36 `?` drift rows.
