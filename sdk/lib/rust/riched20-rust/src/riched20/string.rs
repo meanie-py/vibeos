@@ -1,7 +1,8 @@
 use crate::prelude::*;
 use core::ffi::c_void;
 
-unsafe extern "C" fn ME_GetOptimalBuffer(nLen: ::core::ffi::c_int) -> ::core::ffi::c_int {
+// Pure arithmetic: safe (and private, so no C ABI needed).
+fn ME_GetOptimalBuffer(nLen: ::core::ffi::c_int) -> ::core::ffi::c_int {
     return (((::core::mem::size_of::<WCHAR>() as ::core::ffi::c_int).wrapping_mul(nLen))
         .wrapping_add(128)
         & !63);

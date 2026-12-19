@@ -3710,6 +3710,9 @@ unsafe extern "system" fn TextPara_SetStyle(iface: *mut ITextPara, value: LONG) 
 unsafe extern "system" fn TextPara_GetAlignment(iface: *mut ITextPara, value: *mut LONG) -> HRESULT {
     let mut This: *mut ITextParaImpl = impl_from_ITextPara(iface);
     WINE_FIXME!("(%p)->(%p)\n", This, value);
+    if !value.is_null() {
+        *value = 0;
+    }
     return E_NOTIMPL;
 }
 

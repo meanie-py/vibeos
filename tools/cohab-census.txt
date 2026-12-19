@@ -1033,6 +1033,8 @@ dll/directx/wine/d3dcompiler_43/d3dcompiler.cmake	1	# ${_srcdir}/compiler_versio
 dll/directx/wine/d3dcompiler_43/d3dcompiler.cmake	1	# ${_srcdir}/linker.c # replaced by Rust (sdk/lib/rust/d3dcompiler_43-rust/src/d3dcompiler_43/linker.rs)
 dll/directx/wine/d3dcompiler_43/d3dcompiler.cmake	1	# ${_srcdir}/reflection.c # replaced by Rust (sdk/lib/rust/d3dcompiler_43-rust/src/d3dcompiler_43/reflection.rs)
 dll/directx/wine/d3dcompiler_43/d3dcompiler.cmake	1	# ${_srcdir}/utils.c # replaced by Rust (sdk/lib/rust/d3dcompiler_43-rust/src/d3dcompiler_43/utils.rs)
+dll/directx/wine/d3dcompiler_43/d3dcompiler.cmake	1	# asmshader.tab.c # replaced by Rust (asmshader.y: sdk/lib/rust/asmshader-rust/src/parser.rs)
+dll/directx/wine/d3dcompiler_43/d3dcompiler.cmake	1	# asmshader.yy.c # replaced by Rust (asmshader.l: sdk/lib/rust/asmshader-rust/src/lexer.rs)
 dll/directx/wine/d3drm/CMakeLists.txt	1	# d3drm.c # replaced by Rust (sdk/lib/rust/d3drm-rust/src/d3drm/d3drm.rs)
 dll/directx/wine/d3drm/CMakeLists.txt	1	# d3drm_main.c # replaced by Rust (sdk/lib/rust/d3drm-rust/src/d3drm/d3drm_main.rs)
 dll/directx/wine/d3drm/CMakeLists.txt	1	# device.c # replaced by Rust (sdk/lib/rust/d3drm-rust/src/d3drm/device.rs)

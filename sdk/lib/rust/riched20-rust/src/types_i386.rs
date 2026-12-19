@@ -19070,6 +19070,7 @@ pub struct _RTF_Info {
     pub canInheritInTbl: BOOL,
     pub borderType: ::core::ffi::c_int,
     pub fmt: PARAFORMAT2,
+    pub pntext: *mut ME_String,
 }
 #[derive(Copy, Clone)]
 #[repr(C)]

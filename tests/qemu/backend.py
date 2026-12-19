@@ -14,6 +14,13 @@ from tools.qemu_infra_compat import DedicatedSession, call
 INTEROP_LAUNCH_FAILURE = "UtilAcceptVsock"
 
 
+def interop_launch_failed(cp: subprocess.CompletedProcess) -> bool:
+    """WSL interop failed to start the Windows program (nothing ran there), as opposed to the
+    program failing. Only that signature: anything else is the program's own answer."""
+    err = cp.stderr.decode(errors="replace") if isinstance(cp.stderr, bytes) else cp.stderr
+    return cp.returncode != 0 and INTEROP_LAUNCH_FAILURE in (err or "")
+
+
 def run_interop(cmd, **kwargs) -> subprocess.CompletedProcess:
     """`subprocess.run` a Windows program through WSL interop, once more when interop failed
     to launch it. Safe even for a non-idempotent script, because the failed attempt never
@@ -21,8 +28,7 @@ def run_interop(cmd, **kwargs) -> subprocess.CompletedProcess:
     Needs captured stderr to see the signature; without it this is one plain run."""
     check = kwargs.pop("check", False)
     cp = subprocess.run(cmd, **kwargs)
-    err = cp.stderr.decode(errors="replace") if isinstance(cp.stderr, bytes) else cp.stderr
-    if cp.returncode != 0 and INTEROP_LAUNCH_FAILURE in (err or ""):
+    if interop_launch_failed(cp):
         cp = subprocess.run(cmd, **kwargs)
     if check and cp.returncode != 0:
         raise subprocess.CalledProcessError(cp.returncode, cmd, cp.stdout, cp.stderr)

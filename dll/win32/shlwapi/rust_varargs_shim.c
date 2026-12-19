@@ -56,6 +56,19 @@ int __cdecl ShellMessageBoxWrapW(void * hInstance, void * hWnd, void * lpText, v
     return r;
 }
 
+/* ShellMessageBoxA -- C definition in ordinal.c; logic in Rust `ShellMessageBoxA_v`. */
+extern int ShellMessageBoxA_v(void * hInstance, void * hWnd, void * lpText, void * lpCaption, unsigned int uType, void *ap);
+
+int __cdecl ShellMessageBoxA(void * hInstance, void * hWnd, void * lpText, void * lpCaption, unsigned int uType, ...)
+{
+    va_list ap;
+    int r;
+    va_start(ap, uType);
+    r = ShellMessageBoxA_v(hInstance, hWnd, lpText, lpCaption, uType, (void *)&ap);
+    va_end(ap);
+    return r;
+}
+
 /* wnsprintfA -- C definition in wsprintf.c; logic in Rust `wnsprintfA_v`. */
 extern int wnsprintfA_v(void * lpOut, int cchLimitIn, void * lpFmt, void *ap);
 
