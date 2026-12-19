@@ -911,7 +911,9 @@ Done:
 
 ## Cut plan: what still needs the i386 kernel, and the order to cut it (2026-12-18)
 
-**Status: PROPOSED, awaiting the user's sign-off. Nothing has been deleted.** Owner:
+**Status: D1 and D2 APPROVED by the user, 2026-12-18 (via control-plane). Nothing deleted yet.**
+Order fixed: steps 1-2 first, then P1-P3; step 4 waits on control-plane reviewing the P3 evidence.
+The bump plan's §3a prep goes to CRT. Owner:
 conformance lane (control-plane, 2026-12-18). It is on the critical path: Rust 1.100
 hard-errors on `-C target-feature=-sse,-sse2` (`rust-1.100-bump-plan.md` §3b), and the bump
 retires the C-variadic trampolines, the last cohab C. Inventory taken on master `7f4a5f52b35`;
@@ -940,11 +942,11 @@ ladder guests, `mkramdisk.sh`'s FEX staging for arm64, and the `build_arch: i386
 
 ### Decisions for the user
 
-- **D1. Retire the native i386 boot.** No more `smoke:i386`, no i386 livecd, no i386 kernel,
+- **D1. Retire the native i386 boot.** APPROVED 2026-12-18 ("we don't need to boot it if we don't have a kernel"). No more `smoke:i386`, no i386 livecd, no i386 kernel,
   HAL or freeldr. As accepted on 2026-09-13: no native boot on 32-bit-only hardware, and no
   32-bit kernel drivers. Visible to users: `build --arch i386` stops producing `livecd.iso`
   and `smoke --arch i386` goes away.
-- **D2. i386 user mode may assume SSE2** (Pentium 4 / 2001 and later). Every WoW64 host
+- **D2. i386 user mode may assume SSE2.** APPROVED 2026-12-18 ("basically every 64-bit CPU has SSE2 or emulates it"). (Pentium 4 / 2001 and later). Every WoW64 host
   (amd64, and FEX on arm64) has it, and Windows 8+ itself requires it. This is what lets
   `-sse,-sse2` go from the 13 shared sites and spec-stubs move to the stable builtin triple,
   which ends nightly. The cost is behaviour, not features: LLVM starts emitting SSE2 in i386
