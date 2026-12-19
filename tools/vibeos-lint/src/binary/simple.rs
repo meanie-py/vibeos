@@ -250,9 +250,10 @@ pub fn self_recursive(ctx: &BinaryContext) -> Result<CheckOutput, String> {
     Ok(CheckOutput::new(out, if !new.is_empty() { 1 } else { 0 }))
 }
 
-fn exports_of(headers: &str) -> BTreeSet<String> {
+/// Exported name -> the RVA it resolves to.
+fn exports_of(headers: &str) -> BTreeMap<String, u64> {
     static EXPORT: OnceLock<Regex> = OnceLock::new();
-    let mut names = BTreeSet::new();
+    let mut names = BTreeMap::new();
     let mut inside = false;
     for line in headers.lines() {
         if line.starts_with("Export Table:") {
@@ -260,8 +261,8 @@ fn exports_of(headers: &str) -> BTreeSet<String> {
             continue;
         }
         if inside {
-            if let Some(m) = re(&EXPORT, r"^\s+\d+\s+0x[0-9a-f]+\s+(\S+)$").captures(line) {
-                names.insert(m[1].to_owned());
+            if let Some(m) = re(&EXPORT, r"^\s+\d+\s+0x([0-9a-f]+)\s+(\S+)$").captures(line) {
+                names.insert(m[2].to_owned(), u64::from_str_radix(&m[1], 16).unwrap_or(0));
             } else if line.trim().is_empty() && !names.is_empty() {
                 break;
             }
@@ -322,7 +323,7 @@ fn image_base(headers: &str) -> Option<u64> {
 
 fn self_thunks(
     disasm: &str,
-    exports: &BTreeSet<String>,
+    exports: &BTreeMap<String, u64>,
     iat: &BTreeMap<u64, String>,
     base: Option<u64>,
 ) -> Vec<String> {
@@ -332,16 +333,23 @@ fn self_thunks(
     let rows: Vec<&str> = disasm.lines().collect();
     let mut hits = BTreeSet::new();
     for (i, line) in rows.iter().enumerate() {
-        let Some(m) = re(&SYM, r"^[0-9a-f]+ <([^>]+)>:").captures(line) else {
+        let Some(m) = re(&SYM, r"^([0-9a-f]+) <([^>]+)>:").captures(line) else {
             continue;
         };
-        let sym = m[1].to_owned();
+        let sym = m[2].to_owned();
         let bare = normalized(&sym);
-        if !exports.contains(&sym) && !exports.contains(&bare) {
+        let Some(&export) = exports.get(&sym).or_else(|| exports.get(&bare)) else {
+            continue;
+        };
+        // An import library's thunk can share an export's name without being it: shlwapi
+        // exports ShellMessageBoxW as an alias of its own body, and a dead shell32 thunk of
+        // that name sits elsewhere in the image.
+        let at = u64::from_str_radix(&m[1], 16).ok();
+        if base.zip(at).is_some_and(|(b, at)| at.wrapping_sub(b) != export) {
             continue;
         }
         for next in rows.iter().skip(i + 1).take(3) {
-            if re(&SYM, r"^[0-9a-f]+ <([^>]+)>:").is_match(next) {
+            if re(&SYM, r"^([0-9a-f]+) <([^>]+)>:").is_match(next) {
                 break;
             }
             // The slot's name from the import table first; the symbol annotation only when
@@ -628,6 +636,15 @@ mod fixtures {
             self_thunks(dis, &exports, &iat, image_base(headers)),
             vec!["DllGetClassObject"]
         );
+    }
+    #[test]
+    fn a_thunk_the_export_does_not_point_at_is_clean() {
+        // shlwapi.dll: ShellMessageBoxW=ShellMessageBoxWrapW, plus shell32's unused thunk.
+        let dis = "0000000180054993 <ShellMessageBoxW>:\n180054993: jmpq *0x77857(%rip) # 0x1800cc1f0\n";
+        let iat = BTreeMap::from([(0xcc1f0, "ShellMessageBoxW".to_owned())]);
+        let at = |rva: &str| exports_of(&format!("Export Table:\n     860  {rva}  ShellMessageBoxW\n\nData"));
+        assert!(self_thunks(dis, &at("0x491f0"), &iat, Some(0x180000000)).is_empty());
+        assert_eq!(self_thunks(dis, &at("0x54993"), &iat, Some(0x180000000)), vec!["ShellMessageBoxW"]);
     }
     #[test]
     fn ebx_swap_dereference_detected_but_fixed_operand_is_clean() {
