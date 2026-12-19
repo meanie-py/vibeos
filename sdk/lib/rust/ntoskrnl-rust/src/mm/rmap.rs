@@ -680,7 +680,8 @@ pub unsafe extern "system" fn MmGetSegmentRmap(Page: PFN_NUMBER, RawOffset: *mut
             // The segment rmap stays on the page until that is done, so page-out on another CPU
             // still finds it here, and MmGetSectionAssociation would take the refcount 0 -> 1
             // on memory that is being freed.
-            if crate::mm::section_table::MiSectionPageTableSegmentFlags(Result) & MM_SEGMENT_INDELETE != 0 {
+            let page_table = Result as *mut crate::mm::section_table::_CACHE_SECTION_PAGE_TABLE;
+            if *(*(*page_table).Segment).Flags & MM_SEGMENT_INDELETE != 0 {
                 return core::ptr::null_mut();
             }
 

@@ -49,21 +49,15 @@ const RMAP_SEGMENT_MASK: ULONG_PTR = !0xFFusize;
 // NonPagedPool — POOL_TYPE variant 0. Bindgen renders POOL_TYPE as i32.
 const NON_PAGED_POOL: ntkrnl_sys::ddk::POOL_TYPE = 0;
 
+// pub(crate): rmap.rs's MmGetSegmentRmap reads Segment->Flags through it, as the C does.
 #[repr(C)]
-struct _CACHE_SECTION_PAGE_TABLE {
+pub(crate) struct _CACHE_SECTION_PAGE_TABLE {
     pub FileOffset: ntkrnl_sys::ddk::LARGE_INTEGER,
     pub Segment: PMM_SECTION_SEGMENT,
     pub Refcount: ULONG,
     pub PageEntries: [ULONG_PTR; ENTRIES_PER_ELEMENT],
 }
 type PCACHE_SECTION_PAGE_TABLE = *mut _CACHE_SECTION_PAGE_TABLE;
-
-/// The owning segment's flags (`*Segment->Flags`). rmap.rs's `MmGetSegmentRmap` needs them to
-/// refuse a segment that is being deleted, and the page-table struct is private to this file.
-pub(crate) unsafe fn MiSectionPageTableSegmentFlags(page_table: PVOID) -> ULONG {
-    let pt = page_table as PCACHE_SECTION_PAGE_TABLE;
-    *(*(*pt).Segment).Flags
-}
 
 // SSE (Section Segment Entry) bit-encoding helpers. See ntoskrnl/include/internal/mm.h.
 #[inline] fn IS_SWAP_FROM_SSE(e: ULONG_PTR) -> bool { (e & 0x1) != 0 }
