@@ -437,7 +437,7 @@ netlogon-rust 58
 netplwiz-rust 14
 netsh-rust 98
 netshell-rust 398
-netstack-rust 280
+netstack-rust 279
 netstat-rust 14
 netutils-rust 4
 network 35

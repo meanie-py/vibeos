@@ -759,23 +759,25 @@ fn apply(cmd: Cmd, iface: &mut Interface, sockets: &mut SocketSet<'static>, stat
             // Only an object the worker had not yet published gets here (tdidev answers the
             // rest inline); a brand-new socket has no other IRP whose completion could
             // block this one.
-            let Some((ip, port)) = local_endpoint(id, iface, sockets, state) else {
+            let (status, written) = match local_endpoint(id, iface, sockets, state) {
+                Some((ip, port)) => {
+                    let info = crate::tdi::TdiAddressInfo::new(ip, port);
+                    let need = core::mem::size_of::<crate::tdi::TdiAddressInfo>();
+                    if out != 0 && out_len >= need {
+                        with_pending(irp, || unsafe {
+                            core::ptr::copy_nonoverlapping(
+                                &info as *const _ as *const u8,
+                                out as *mut u8,
+                                need,
+                            );
+                        });
+                    }
+                    (STATUS_SUCCESS, need)
+                }
                 // Upstream d1a2948f95's tcpip answer; this used to succeed with port 0.
-                unsafe { complete(irp, STATUS_ADDRESS_NOT_ASSOCIATED, 0) };
-                return;
+                None => (STATUS_ADDRESS_NOT_ASSOCIATED, 0),
             };
-            let info = crate::tdi::TdiAddressInfo::new(ip, port);
-            let need = core::mem::size_of::<crate::tdi::TdiAddressInfo>();
-            if out != 0 && out_len >= need {
-                with_pending(irp, || unsafe {
-                    core::ptr::copy_nonoverlapping(
-                        &info as *const _ as *const u8,
-                        out as *mut u8,
-                        need,
-                    );
-                });
-            }
-            unsafe { complete(irp, STATUS_SUCCESS, need) };
+            unsafe { complete(irp, status, written) };
         }
         Cmd::SetDefaultRoute { gw, add } => {
             if add {
