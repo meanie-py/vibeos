@@ -314,7 +314,7 @@ kernel32-vista-rust 76
 kernelbase-rust 2
 kmdf-sys 425
 kmixer-rust 44
-ks-rust 528
+ks-rust 529
 ksecdd-rust 77
 ksuser-rust 10
 l3codeca-rust 15
@@ -450,7 +450,7 @@ notepad-rust 94
 npfs-rust 127
 nslookup-rust 56
 nt-rust 3
-ntdll-rust 329
+ntdll-rust 330
 ntdll-sys 20
 ntdsapi-rust 10
 ntkrnl-sys 831

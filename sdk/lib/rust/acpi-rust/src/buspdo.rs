@@ -1,3 +1,4 @@
+use ntkrnl_sys::token::{with_token, BelowDispatch};
 use ntkrnl_sys::base::*;
 // One declaration per external symbol: the variant matching the C prototype.
 use crate::pnp::PoSetPowerState;
@@ -2123,7 +2124,8 @@ pub unsafe extern "C" fn Bus_GetDeviceCapabilities(
     DeviceCapabilities: PDEVICE_CAPABILITIES,
 ) -> NTSTATUS {
     let mut ioStatus: _IO_STATUS_BLOCK = core::mem::zeroed();
-    let mut pnpEvent: KEVENT = core::mem::zeroed();
+    let storage = core::pin::pin!(core::cell::UnsafeCell::<KEVENT>::new(core::mem::zeroed()));
+    let event_ptr = storage.get();
     let mut status: NTSTATUS;
     let targetObject: PDEVICE_OBJECT;
     let irpStack: PIO_STACK_LOCATION;
@@ -2135,7 +2137,7 @@ pub unsafe extern "C" fn Bus_GetDeviceCapabilities(
     (*DeviceCapabilities).Address = !0u32;
     (*DeviceCapabilities).UINumber = !0u32;
 
-    KeInitializeEvent(&mut pnpEvent, _EVENT_TYPE_NotificationEvent, 0u8);
+    KeInitializeEvent(event_ptr, _EVENT_TYPE_NotificationEvent, 0u8);
 
     targetObject = IoGetAttachedDeviceReference(DeviceObject);
 
@@ -2145,7 +2147,7 @@ pub unsafe extern "C" fn Bus_GetDeviceCapabilities(
         core::ptr::null_mut(),
         0,
         core::ptr::null_mut(),
-        &mut pnpEvent,
+        event_ptr,
         &mut ioStatus,
     );
 
@@ -2163,13 +2165,9 @@ pub unsafe extern "C" fn Bus_GetDeviceCapabilities(
 
         status = IoCallDriver(targetObject, pnpIrp);
         if status == STATUS_PENDING {
-            KeWaitForSingleObject(
-                &mut pnpEvent as *mut _ as *mut core::ffi::c_void,
-                _KWAIT_REASON_Executive,
-                0i8,
-                0u8,
-                core::ptr::null_mut(),
-            );
+            with_token::<BelowDispatch, _>(|token| {
+                token.wait_event(event_ptr.cast(), |_| ())
+            });
             status = ioStatus.__bindgen_anon_1.Status;
         }
     }

@@ -1,3 +1,4 @@
+use ntkrnl_sys::token::{with_token, BelowDispatch};
 use ntkrnl_sys::globals::*;
 use ntkrnl_sys::base::*;
 use ntkrnl_sys::constants::*;
@@ -621,7 +622,8 @@ pub unsafe extern "system" fn FsRtlGetFileSize(
     };
     let DeviceObject: PDEVICE_OBJECT;
     let FastDispatch: PFAST_IO_DISPATCH;
-    let mut Event: KEVENT = core::mem::zeroed();
+    let storage = core::pin::pin!(core::cell::UnsafeCell::<KEVENT>::new(core::mem::zeroed()));
+    let event_ptr = storage.get();
     let Irp: PIRP;
     let OldHardError: BOOLEAN;
 
@@ -638,7 +640,7 @@ pub unsafe extern "system" fn FsRtlGetFileSize(
             }
         }
     {
-        KeInitializeEvent(&mut Event, NotificationEvent, 0u8);
+        KeInitializeEvent(event_ptr, NotificationEvent, 0u8);
 
         Irp = IoAllocateIrp((*DeviceObject).StackSize as i8, 0u8);
 
@@ -649,7 +651,7 @@ pub unsafe extern "system" fn FsRtlGetFileSize(
         OldHardError = IoSetThreadHardErrorMode(0u8);
 
         (*Irp).UserIosb = &mut IoStatus;
-        (*Irp).UserEvent = &mut Event;
+        (*Irp).UserEvent = event_ptr;
         (*Irp).Tail.Overlay.Thread = PsGetCurrentThread() as *mut _ETHREAD;
         (*Irp).Flags = IRP_SYNCHRONOUS_PAGING_IO | IRP_PAGING_IO;
         (*Irp).RequestorMode = 0i8;
@@ -666,13 +668,9 @@ pub unsafe extern "system" fn FsRtlGetFileSize(
         Status = IofCallDriver(DeviceObject, Irp);
 
         if Status == STATUS_PENDING {
-            KeWaitForSingleObject(
-                &mut Event as *mut _ as PVOID,
-                Executive,
-                0i8,
-                0u8,
-                core::ptr::null_mut(),
-            );
+            with_token::<BelowDispatch, _>(|token| {
+                token.wait_event(event_ptr.cast(), |_| ())
+            });
         }
 
         if Status < 0 {

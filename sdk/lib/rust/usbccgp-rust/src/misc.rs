@@ -1,3 +1,4 @@
+use ntkrnl_sys::token::{with_token, BelowDispatch};
 use crate::types::*;
 use crate::glue::*;
 use ntkrnl_sys::globals::*;
@@ -45,7 +46,8 @@ pub unsafe extern "C" fn USBCCGP_SyncUrbRequest(
     const KernelMode: i8 = 0;
 
     let mut Status: NTSTATUS;
-    let mut Event: KEVENT = core::mem::zeroed();
+    let storage = core::pin::pin!(core::cell::UnsafeCell::<KEVENT>::new(core::mem::zeroed()));
+    let event_ptr = storage.get();
 
     /* Allocate irp */
     let Irp: PIRP = IoAllocateIrp((*DeviceObject).StackSize, 0 as BOOLEAN);
@@ -56,7 +58,7 @@ pub unsafe extern "C" fn USBCCGP_SyncUrbRequest(
 
     /* Initialize event */
     KeInitializeEvent(
-        core::ptr::addr_of_mut!(Event),
+        event_ptr,
         _EVENT_TYPE_NotificationEvent,
         0 as BOOLEAN,
     );
@@ -78,7 +80,7 @@ pub unsafe extern "C" fn USBCCGP_SyncUrbRequest(
         core::mem::transmute::<_, ntkrnl_sys::ddk::PIO_COMPLETION_ROUTINE>(
             USBSTOR_SyncForwardIrpCompletionRoutine as *const (),
         ),
-        core::ptr::addr_of_mut!(Event) as PVOID,
+        event_ptr as PVOID,
         1 as BOOLEAN,
         1 as BOOLEAN,
         1 as BOOLEAN,
@@ -90,13 +92,10 @@ pub unsafe extern "C" fn USBCCGP_SyncUrbRequest(
     /* Check if request is pending */
     if Status == STATUS_PENDING {
         /* Wait for completion */
-        KeWaitForSingleObject(
-            core::ptr::addr_of_mut!(Event) as PVOID,
-            _KWAIT_REASON_Executive,
-            KernelMode,
-            0 as BOOLEAN,
-            core::ptr::null_mut(),
-        );
+        // Completion retains the IRP and signals before the issuer can free it.
+        with_token::<BelowDispatch, _>(|token| {
+            token.wait_event(event_ptr.cast(), |_| ())
+        });
         /* Update status */
         Status = (*Irp).IoStatus.__bindgen_anon_1.Status;
     }

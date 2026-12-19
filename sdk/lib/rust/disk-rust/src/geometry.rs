@@ -3,6 +3,7 @@
 // are x86/amd64-only; arm64 bindgen omits them. Gate the entire module accordingly.
 #![cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 
+use ntkrnl_sys::token::{with_token, BelowDispatch};
 use crate::types::*;
 use core::sync::atomic::{AtomicI32, Ordering};
 use crate::glue::*;
@@ -1165,7 +1166,8 @@ pub unsafe extern "system" fn DiskGetPortGeometry(
         core::ptr::addr_of_mut!((*FdoExtension).__bindgen_anon_1.CommonExtension) as *mut COMMON_DEVICE_EXTENSION;
     let mut irp: *mut IRP = core::ptr::null_mut();
     let mut irpStack: *mut IO_STACK_LOCATION;
-    let mut event: KEVENT = core::mem::zeroed();
+    let storage = core::pin::pin!(core::cell::UnsafeCell::<KEVENT>::new(core::mem::zeroed()));
+    let event_ptr = storage.get();
     let mut status: NTSTATUS = 0;
 
     // PAGED_CODE() expansion
@@ -1196,24 +1198,21 @@ pub unsafe extern "system" fn DiskGetPortGeometry(
     (*irpStack).Parameters.DeviceIoControl.OutputBufferLength =
         core::mem::size_of::<DISK_GEOMETRY>() as u32;
     (*irp).AssociatedIrp.SystemBuffer = Geometry as *mut core::ffi::c_void;
-    KeInitializeEvent(&mut event as *mut KEVENT, _EVENT_TYPE_SynchronizationEvent, 0u8);
+    KeInitializeEvent(event_ptr, _EVENT_TYPE_SynchronizationEvent, 0u8);
     IoSetCompletionRoutine(
         irp,
         Some(ClassSignalCompletion),
-        &mut event as *mut KEVENT as *mut core::ffi::c_void,
+        event_ptr.cast(),
         1u8,
         1u8,
         1u8,
     );
     status = IoCallDriver((*commonExtension).LowerDeviceObject, irp);
     if status == STATUS_PENDING {
-        KeWaitForSingleObject(
-            &mut event as *mut KEVENT as *mut core::ffi::c_void,
-            _KWAIT_REASON_Executive,
-            (0u8) as KPROCESSOR_MODE,
-            0u8,
-            core::ptr::null_mut(),
-        );
+        // ClassSignalCompletion stops completion and signals the caller before IoFreeIrp.
+        with_token::<BelowDispatch, _>(|token| {
+            token.wait_event(event_ptr.cast(), |_| ())
+        });
         status = (*irp).IoStatus.__bindgen_anon_1.Status;
     }
     IoFreeIrp(irp);
@@ -1258,8 +1257,9 @@ pub unsafe extern "C" fn DiskIsNT4Geometry(
     ) as PUSHORT;
 
     if !readBuffer.is_null() {
-        let mut event: KEVENT = core::mem::zeroed();
-        KeInitializeEvent(&raw mut event, _EVENT_TYPE_NotificationEvent, 0);
+        let storage = core::pin::pin!(core::cell::UnsafeCell::<KEVENT>::new(core::mem::zeroed()));
+        let event_ptr = storage.get();
+        KeInitializeEvent(event_ptr, _EVENT_TYPE_NotificationEvent, 0);
 
         let mut diskOffset: LARGE_INTEGER = core::mem::zeroed();
         diskOffset.QuadPart = 0 as LONGLONG;
@@ -1273,7 +1273,7 @@ pub unsafe extern "C" fn DiskIsNT4Geometry(
             readBuffer as *mut core::ffi::c_void,
             (*FdoExtension).DiskGeometry.BytesPerSector,
             &raw mut diskOffset,
-            &raw mut event,
+            event_ptr,
             &raw mut ioStatus,
         );
 
@@ -1285,13 +1285,9 @@ pub unsafe extern "C" fn DiskIsNT4Geometry(
             status = IoCallDriver((*FdoExtension).__bindgen_anon_1.CommonExtension.as_ref().DeviceObject, irp);
 
             if status == STATUS_PENDING {
-                KeWaitForSingleObject(
-                    &raw mut event as *mut _,
-                    _KWAIT_REASON_Executive,
-                    (0i32) as i8,
-                    0,
-                    core::ptr::null_mut(),
-                );
+                with_token::<BelowDispatch, _>(|token| {
+                    token.wait_event(event_ptr.cast(), |_| ())
+                });
                 status = ioStatus.__bindgen_anon_1.Status;
             }
 
