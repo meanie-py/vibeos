@@ -55,12 +55,14 @@ pub fn inputs(raw: &str, artifact: &Path, workspace: &Path) -> Result<BTreeSet<P
             if !seen.insert(parent.to_path_buf()) {
                 break;
             }
+            // The workspace's own manifest is the caller's (workspace_inputs::watch): whole,
+            // it would relink every cell whenever any crate is added.
+            if parent == workspace {
+                break;
+            }
             let manifest = parent.join("Cargo.toml");
             if manifest.is_file() {
                 manifests.insert(manifest);
-            }
-            if parent == workspace {
-                break;
             }
         }
     }

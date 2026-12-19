@@ -27,6 +27,7 @@ use std::sync::{Arc, Mutex};
 
 mod cmake_config;
 mod ccdb_shard;
+mod workspace_inputs;
 
 /// One link argument for THIS link: `rustc-link-arg`, or `rustc-link-arg-bin=<bin>=`
 /// when the Linker drives one bin of a family package (see `Linker::for_bin`).
@@ -1375,9 +1376,8 @@ impl Linker {
 
         // Workspace resolution/configuration affects every nested invocation.
         let workspace_root = self.repo_root.join("sdk/lib/rust");
-        for input in ["Cargo.toml", "Cargo.lock", ".cargo/config.toml"] {
-            println!("cargo:rerun-if-changed={}", workspace_root.join(input).display());
-        }
+        workspace_inputs::watch(&self.build_dir, &workspace_root);
+        println!("cargo:rerun-if-changed={}", workspace_root.join(".cargo/config.toml").display());
 
         // Watch every C SHIM too — SAME false-fresh bug as the note above, one input
         // further out. The shims (ntoskrnl/kmsafecopy.c, ntoskrnl/seh_poc.c, the
@@ -2426,6 +2426,7 @@ impl Linker {
         }
         // Read the matching depfile while the shard remains locked too.
         cargo_deps::watch(&a.with_extension("d"), &a, &workspace);
+        workspace_inputs::watch(&self.build_dir, &workspace);
         // An rlib-only crate links under an `.a` name: link_guard's shell-less filter drops
         // every `*.rlib` argument as rustc's own input, so a GUID rlib passed as itself vanished
         // from rshell.dll's link (every IID undefined). Same bytes: an rlib is an ar archive.

@@ -111,6 +111,7 @@ pub mod arm64_media;
 pub mod cargo;
 pub mod ccdb_shards;
 pub mod cell_manifest;
+pub mod code_identity;
 pub mod depfile;
 pub mod helper_api;
 pub mod json;
@@ -149,13 +150,16 @@ pub mod media_stage;
 pub mod cargo_orchestrate;
 
 pub mod build_policy;
+pub mod build_reporting;
 pub mod diskspace;
 pub mod prune;
 pub mod repro;
 pub mod retention;
 pub mod run_retention;
+pub mod stage_supervision;
 pub mod trim;
 pub mod warmth;
+pub mod workspace_inputs;
 
 pub mod build_bench;
 
