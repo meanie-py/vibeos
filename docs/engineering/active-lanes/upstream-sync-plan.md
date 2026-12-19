@@ -308,6 +308,11 @@ is a lead.
       only), e5473c12b9 (our KiIpiHandlerAmd64 already lowers the IRQL before it returns).
     - Ported: d23b007a88 (acledit BOOLEAN layout), 710bdd139a and ffc14c5149 (netsh).
     - Ported: 0336b34609 (SetupQueryInfVersionInformationA/W), 30b22592d2 (bn-BD keyboard layout).
+    - Ported: 538afdde7f and 10f851ef8e (HAL APIC line vectors, self interrupts).
+    - Nothing to port: 8e11bc8c3f (VGA bootvid comments and a local; our bootvid is the
+      framebuffer driver), e968f78df8 (a bootvid helper split, same output).
+    - Read in outline only, not ported: 8307f1ef7c (ISA interrupt translator), 6d8c8fff62
+      (PCIe MMCONFIG windows), e1774fe3d5 (legacy PC interrupt translators).
     - Owed: the rest of the range.
 - **Worktree `vibeos-upstream-sync`** (branch `upstream-sync-2`, fully merged): removed at park.
 
