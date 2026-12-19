@@ -271,6 +271,11 @@ impl Door<'_> {
             "cpu_wait_s": 0.0, "builddir_wait_s": start.elapsed().as_secs_f64(),
             "cpu_granted": false, "builddir_granted": true});
         vibeos_build::cargo_orchestrate::ensure_host_jobs(self.repo())?;
+        // With the broker current and nothing compiled yet. A cleanup: it never stops a build.
+        match vibeos_build::build_policy::release_leaked_sccache(self.repo()) {
+            Ok(lines) => lines.iter().for_each(|l| println!("[host-jobs] {l}")),
+            Err(e) => println!("[host-jobs] WARNING: could not check for a leaked CPU slot: {}", e.message),
+        }
         Ok(json!({"admission": admission}))
     }
 
