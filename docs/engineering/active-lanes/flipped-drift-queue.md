@@ -527,7 +527,7 @@ Neither the cohab registry, `<stem>.rs`, nor a symbol search of the crate the fl
 | `base/system/services/services_rust_stub.c` | `services-rust` |  |  |
 | `base/system/smss/smss_rust_stub.c` | none |  |  |
 | `base/system/winlogon/winlogon_rust_stub.c` | `winlogon-rust` |  |  |
-| `boot/freeldr/freeldr/arch/uefi/uefildr.c` | none |  |  |
+| `boot/freeldr/freeldr/arch/uefi/uefildr.c` | none | mirrored in part: 2a74f5e794d cold reset (freeldr-rust uefildr.rs); 7a80c49e561 memory-stack refactor not read | upstream-sync |
 | `boot/freeldr/freeldr/lib/strsafe_shim.c` | none |  |  |
 | `boot/freeldr/freeldr/lib/strsafe_shim.c` | none |  |  |
 | `boot/freeldr/freeldr/ntldr/advopts.c` | `cmboot-rust` |  |  |
@@ -569,7 +569,7 @@ Neither the cohab registry, `<stem>.rs`, nor a symbol search of the crate the fl
 | `dll/win32/shell32/shellrecyclebin/recyclebin_generic_enumerator.cpp` | `menuband-rust` |  |  |
 | `dll/win32/shell32/shellrecyclebin/recyclebin_v5.cpp` | `menuband-rust` |  |  |
 | `dll/win32/shell32/shellrecyclebin/recyclebin_v5_enumerator.cpp` | `menuband-rust` |  |  |
-| `dll/win32/syssetup/addons.c` | `syssetup-rust` |  |  |
+| `dll/win32/syssetup/addons.c` | `syssetup-rust` | not built here (syssetup CMakeLists.txt) | upstream-sync |
 | `dll/win32/userenv/userenv_rust_shims.c` | `userenv-rust` |  |  |
 | `drivers/base/bootvid/framebuf/bootvid.c` | `framebuf-rust` | cosmetic: e2aa54321af parameter rename (Rust is bootvid-rust/src/bootvid.rs); rpi-bringup asked to confirm | msvcrt-homebrew |
 | `drivers/bus/pcix/guid.c` | `pcix-rust` |  |  |
@@ -607,8 +607,8 @@ Neither the cohab registry, `<stem>.rs`, nor a symbol search of the crate the fl
 | `drivers/usb/usbaudio/guid.c` | `usbaudio-rust` |  |  |
 | `drivers/usb/usbhub3/guid.cpp` | `usbhub3-rust` |  |  |
 | `drivers/wdm/audio/backpln/portcls/guid.cpp` | `portcls-rust` |  |  |
-| `hal/halx86/apic/apic.c` | `hal-rust` |  |  |
-| `hal/halx86/apic/rtctimer.c` | `hal-rust` |  |  |
+| `hal/halx86/apic/apic.c` | `hal-rust` | mirrored: 4e98ffc52b0 (69368bf7fcb, hal-rust x86/apic.rs) | upstream-sync |
+| `hal/halx86/apic/rtctimer.c` | `hal-rust` | mirrored: 7b2cd533bb0 (hal-rust x86/rtctimer.rs) | upstream-sync |
 | `hal/halx86/generic/spinlock.c` | none |  |  |
 | `hal/halx86/minihal/halinit.c` | none |  |  |
 | `modules/rostests/apitests/shell32/CUserNotification.cpp` | `shell32-rust` |  |  |
@@ -687,7 +687,7 @@ Neither the cohab registry, `<stem>.rs`, nor a symbol search of the crate the fl
 | `win32ss/user/winsrv/consrv/frontends/gui/text.c` | `wcwidth-rust` |  |  |
 | `win32ss/user/winsrv/consrv/frontends/input.c` | `wcwidth-rust` |  |  |
 | `win32ss/user/winsrv/consrv/frontends/serial/serialterm.c` | `wcwidth-rust`, `serial-rust` |  |  |
-| `win32ss/user/winsrv/consrv/frontends/terminal.c` | `wcwidth-rust` |  |  |
+| `win32ss/user/winsrv/consrv/frontends/terminal.c` | `wcwidth-rust` | REAL, ported: 9533ad790a9 CJK redraw (winsrv-rust consrv/frontends/terminal.rs) | upstream-sync |
 | `win32ss/user/winsrv/consrv/frontends/tui/tuiterm.c` | `wcwidth-rust` |  |  |
 | `win32ss/user/winsrv/usersrv/usersrv_rust_stub.c` | none |  |  |
 | `win32ss/win32u/main.c` | `win32u-rust` |  |  |
