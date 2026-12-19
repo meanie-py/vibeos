@@ -603,7 +603,7 @@ subst-rust 6
 svcctl-stub 6
 svchost-rust 47
 swenum-rust 9
-sxs-rust 64
+sxs-rust 61
 sysaudio-difftest 6
 sysaudio-rust 47
 sysdm-rust 145
