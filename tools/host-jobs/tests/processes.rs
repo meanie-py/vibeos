@@ -338,6 +338,55 @@ fn cache_guardian_survives_supervisor_and_does_not_leak_into_daemon() {
         .contains("\"jobs\":[]"));
 }
 
+/// A gate that holds every slot still lets a waiting lane job in: the next slot to free goes to
+/// the lane, though the gate's own ticket sorts first, and the gate gets the one after.
+#[test]
+fn a_gate_holding_every_slot_leaves_the_next_one_to_a_waiting_lane() {
+    let f = Fixture::new();
+    let spawn = |class: &str, name: &str| {
+        f.command()
+            .env("VIBEOS_HOST_JOB_SLOTS", "8")
+            .env("VIBEOS_JOB_CLASS", class)
+            .args(["--kind", "compile", "--", "sh", "-c"])
+            .arg(format!(
+                "touch '{}'; while test ! -f '{}'; do sleep .02; done",
+                f.0.join(name).display(),
+                f.0.join(format!("release-{name}")).display()
+            ))
+            .spawn()
+            .unwrap()
+    };
+    // No lane is waiting: the gate takes all eight.
+    let mut gate: Vec<Child> = (0..8)
+        .map(|i| spawn("integration", &format!("g{i}")))
+        .collect();
+    for i in 0..8 {
+        f.wait(&format!("g{i}"));
+    }
+    let mut more = spawn("integration", "more");
+    let mut lane = spawn("interactive", "lane");
+    let mut end = test_budget::fixed(Duration::from_secs(10));
+    loop {
+        let out = f.command().arg("--status").output().unwrap();
+        let s = String::from_utf8(out.stdout).unwrap();
+        if s.matches("\"state\":\"waiting\"").count() == 2 {
+            break;
+        }
+        end.check(|| format!("two waiting tickets: {s}"));
+        thread::sleep(Duration::from_millis(10));
+    }
+    f.release("g0", &mut gate[0]);
+    f.wait("lane");
+    assert!(!f.0.join("more").exists(), "the gate took the lane's slot");
+    f.release("g1", &mut gate[1]);
+    f.wait("more");
+    f.release("lane", &mut lane);
+    f.release("more", &mut more);
+    for (i, g) in gate.iter_mut().enumerate().skip(2) {
+        f.release(&format!("g{i}"), g);
+    }
+}
+
 /// A slot lock with no ticket behind it is named in --status with the process holding it.
 #[test]
 fn status_names_a_slot_held_without_a_ticket() {
