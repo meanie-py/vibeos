@@ -66,8 +66,8 @@ impl<F: FnMut(*mut c_void, *mut c_void)> HeapBlock<F> {
     #[inline]
     pub(crate) fn allocate(
         heap: *mut c_void,
-        bytes: u16,
-        alloc: impl FnOnce(*mut c_void, u16) -> *mut c_void,
+        bytes: usize,
+        alloc: impl FnOnce(*mut c_void, usize) -> *mut c_void,
         free: F,
     ) -> Option<Self> {
         Some(Self {
@@ -161,6 +161,24 @@ fn loader_cleanup_order() {
 #[kani::proof]
 fn loader_cleanup_on_every_result() {
     lookup(kani::any(), kani::any(), kani::any(), kani::any());
+}
+
+#[cfg(test)]
+#[test]
+fn registry_buffer_uses_native_size() {
+    // The syscall returns a ULONG size. A registry value is not limited
+    // to the USHORT byte count of a loader name.
+    let heap = core::ptr::null_mut();
+    assert!(HeapBlock::allocate(
+        heap,
+        0x1_000c,
+        |_, bytes| {
+            assert_eq!(bytes, 0x1_000c);
+            core::ptr::null_mut()
+        },
+        |_, _| panic!("allocation failed"),
+    )
+    .is_none());
 }
 
 #[cfg(test)]
