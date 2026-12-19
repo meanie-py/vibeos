@@ -117,9 +117,10 @@ arches before cmake switches:
    is pure text in, text out. The oracle is free: run C spec2def and the port over all 687
    specs × 3 arches and diff the `.def`/stub output.
    **Done 2026-12-19:** `tools/spec2def` (library plus binary) is what cmake and reactos-link
-   run. Its output matched the C tool's byte for byte on all 1,124 commands of a real build
-   and on a 30,915-case sweep. `spec2def.c` stays in the tree as the oracle
-   (`spec2def-oracle`).
+   run. Its output matched the C tool's byte for byte on all 1,140 commands of a real build
+   and on 30,909 of 30,915 sweep cases. In the other six the C tool crashes (a buffer
+   overflow on `vssapi.spec`, with flags no build uses on it) and the port does not.
+   `spec2def.c` stays in the tree as the oracle (`spec2def-oracle`).
 2. **pefixup → Rust**: every PE goes through it, and the code is small. It edits PE headers,
    so the oracle is byte compares of fixed-up images. It fits in `vibeos-build`, next to
    payload_pe.
