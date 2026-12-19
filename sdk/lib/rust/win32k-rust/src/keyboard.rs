@@ -1968,11 +1968,12 @@ unsafe fn NtUserToUnicodeEx_impl(
     }
 
     pwszBuff = ExAllocatePoolWithTag(NonPagedPool, (core::mem::size_of::<WCHAR>() as INT * cchBuff) as _, TAG_STRING) as PWCHAR;
-    if pwszBuff.is_null() {
+    // SAFETY: the translation writes this scratch buffer and the caller receives a copy.
+    let Some(pwszBuff) = kernel_safety::PoolBuffer::adopt(pwszBuff, TAG_STRING, ExFreePoolWithTag) else {
         ERR!("ExAllocatePoolWithTag failed\n");
         return 0;
-    }
-    RtlZeroMemory(pwszBuff as *mut c_void, core::mem::size_of::<WCHAR>() * cchBuff as usize);
+    };
+    RtlZeroMemory(pwszBuff.as_ptr() as *mut c_void, core::mem::size_of::<WCHAR>() * cchBuff as usize);
 
     UserEnterExclusive(); // Note: We modify wchDead static variable
 
@@ -1988,18 +1989,18 @@ unsafe fn NtUserToUnicodeEx_impl(
     if !pKl.is_null() {
         iRet = IntToUnicodeEx(
             wVirtKey, wScanCode, afKeyState.as_mut_ptr(),
-            pwszBuff, cchBuff, wFlags, (*(*pKl).spkf).pKbdTbl,
+            pwszBuff.as_ptr(), cchBuff, wFlags, (*(*pKl).spkf).pKbdTbl,
         );
 
         if iRet != 0 {
-            Status = _MmCopyToCaller(pwszBuffUnsafe as *mut c_void, pwszBuff as *const c_void, (cchBuff * core::mem::size_of::<WCHAR>() as INT) as ULONG);
+            Status = _MmCopyToCaller(pwszBuffUnsafe as *mut c_void, pwszBuff.as_ptr() as *const c_void, (cchBuff * core::mem::size_of::<WCHAR>() as INT) as ULONG);
         }
     } else {
         ERR!("No keyboard layout ?!\n");
         Status = STATUS_INVALID_HANDLE;
     }
 
-    ExFreePoolWithTag(pwszBuff as *mut c_void, TAG_STRING);
+    drop(pwszBuff);
 
     if !NT_SUCCESS(Status) {
         iRet = 0;

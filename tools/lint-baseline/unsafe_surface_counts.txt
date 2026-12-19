@@ -71,7 +71,7 @@ charmap-rust 47
 chcp-rust 1
 chkdsk-rust 6
 cicero-rust 2166
-classpnp-rust 458
+classpnp-rust 459
 clb-rust 9
 cleanmgr-rust 174
 clip-rust 3
@@ -504,7 +504,7 @@ processr-rust 9
 profmap-rust 3
 progman-rust 70
 propsys-rust 113
-ps-rust 318
+ps-rust 319
 psapi-rust 34
 pstorec-rust 28
 qcap-rust 426
@@ -738,7 +738,7 @@ wevtapi-rust 17
 where-rust 21
 whoami-rust 17
 whois-rust 5
-win32k-rust 5660
+win32k-rust 5659
 win32macros-rust 91
 win32u-rust 1
 windowscodecs-rust 1569
