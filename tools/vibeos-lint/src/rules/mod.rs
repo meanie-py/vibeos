@@ -56,6 +56,7 @@ pub mod inert_crate_allow;
 pub mod kernel_feature_mode;
 pub mod swallowing_debug_macro;
 pub mod export_name_prefix;
+pub mod missing_c_twin;
 pub mod foreign_enum;
 pub mod unsafe_surface;
 pub mod or_pattern_bitor;
@@ -889,6 +890,9 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // down (counts in tools/lint-baseline/unsafe_surface_counts.txt). The metric is
         // neutral to an unsafe_op_in_unsafe_fn rollout.
         Box::new(unsafe_surface::UnsafeSurface),
+        // A flipped TU whose C twin is nowhere to be read: the ~42 rules that compare with the
+        // C would pass with nothing to check once flipped C is deleted.
+        Box::new(missing_c_twin::MissingCTwin),
         // An inline `const { assert!(..) }` (or an associated `const X: () = assert!`) is
         // evaluated only by codegen, so `cargo check` passed guards that failed at the cell
         // link (win32macros' format guard, batch 363) or never fired at all in a generic fn
@@ -1024,7 +1028,9 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // crate (stable; private types included). scan_pack_drift only sees a LOST pack and
         // hand-written structs are not island-checked, so upstream-sync checked oleaut32's 16
         // SLTG structs by hand (2026-12-06). No C record / generic / bit-field / anonymous
-        // member: LISTED (`struct-vs-clang unevaluable:` / `no-c-match:`), never failed.
+        // member: LISTED (`struct-vs-clang unevaluable:` / `no-c-match:`), never failed. A type
+        // it should compare and could not (either side does not compile) IS a finding, and a
+        // build.ninja older than its CMake inputs is an error.
         // Deferred: reads build-<arch>/compile_commands.json and runs cargo check per arch.
         Box::new(struct_vs_clang::StructVsClang),
         // An integer literal labelled with a constant's name (`= 0x4D014; // IOCTL_SCSI_EXECUTE_IN`,
