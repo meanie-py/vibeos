@@ -91,7 +91,8 @@ macro_rules! wz {
     }};
 }
 
-const MAX_STRING: usize = 4096;
+/// Wine's MAX_STRING: one interactive line, NUL included (renamed: doskey's MAX_STRING is 2000).
+const MAX_LINE_CHARS: usize = 4096;
 const FILE_TYPE_DISK: DWORD = 1;
 const STD_INPUT_HANDLE_: DWORD = -10i32 as DWORD;
 const CP_ACP_: u32 = 0;
@@ -684,21 +685,21 @@ pub unsafe extern "C" fn wmain(argc: c_int, argv: *mut *mut WCHAR) -> c_int {
     let stdin = GetStdHandle(STD_INPUT_HANDLE_);
     let mut mode: DWORD = 0;
     let console = GetConsoleMode(stdin, &mut mode) != 0;
-    let mut cmd = [0u16; MAX_STRING];
+    let mut cmd = [0u16; MAX_LINE_CHARS];
     let mut ret = 0;
 
     write_out(false, prompt);
     loop {
-        // fgetws: one line, at most MAX_STRING - 1 characters
+        // fgetws: one line, at most MAX_LINE_CHARS - 1 characters
         let mut len = 0usize;
         if console {
             let mut read: DWORD = 0;
-            if ReadConsoleW(stdin, cmd.as_mut_ptr() as *mut c_void, (MAX_STRING - 1) as DWORD, &mut read, core::ptr::null_mut()) == 0 || read == 0 {
+            if ReadConsoleW(stdin, cmd.as_mut_ptr() as *mut c_void, (MAX_LINE_CHARS - 1) as DWORD, &mut read, core::ptr::null_mut()) == 0 || read == 0 {
                 break;
             }
             len = read as usize;
         } else {
-            let mut bytes = [0u8; MAX_STRING];
+            let mut bytes = [0u8; MAX_LINE_CHARS];
             let mut nbytes = 0usize;
             loop {
                 let mut got: DWORD = 0;
@@ -706,14 +707,14 @@ pub unsafe extern "C" fn wmain(argc: c_int, argv: *mut *mut WCHAR) -> c_int {
                     break;
                 }
                 nbytes += 1;
-                if bytes[nbytes - 1] == b'\n' || nbytes == MAX_STRING - 1 {
+                if bytes[nbytes - 1] == b'\n' || nbytes == MAX_LINE_CHARS - 1 {
                     break;
                 }
             }
             if nbytes == 0 {
                 break;
             }
-            len = MultiByteToWideChar(CP_ACP_, 0, bytes.as_ptr() as *const i8, nbytes as i32, cmd.as_mut_ptr(), (MAX_STRING - 1) as i32).max(0) as usize;
+            len = MultiByteToWideChar(CP_ACP_, 0, bytes.as_ptr() as *const i8, nbytes as i32, cmd.as_mut_ptr(), (MAX_LINE_CHARS - 1) as i32).max(0) as usize;
         }
         // Wine dropped the last character as the '\n'; drop only an actual line ending
         while len > 0 && (cmd[len - 1] == b'\n' as u16 || cmd[len - 1] == b'\r' as u16) {
