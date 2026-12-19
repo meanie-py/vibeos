@@ -1901,6 +1901,18 @@ against the host C compiler in `c_arith.rs`'s tests and `tests/test_c_promotion.
   `u8` return), and a `!` that may be C's `!` (rewritten as `~` only where the C body has `~`
   and no `!`).
 
+### A negative float cast to an unsigned type is 0 in Rust
+**Symptom:** signed (SNORM) pixel formats come out with every negative channel 0: d3dx9's surface
+suite got `0x43000070` for `0x43bbce70`, `0x00000000` for `0x82828282`.
+**Cause:** the C assigns a float to a `DWORD` and masks it (`v = clamp(x, -1, 1) * max + 0.5f`),
+relying on the conversion wrapping. Rust's float casts saturate, so `-126.5f32 as u32` is 0.
+**Second face, the low byte:** dsound's float-to-24-bit converter wrote `(v * 8388608.0f32) as BYTE`
+for C's "keep the low byte"; every byte came out 0 or 255, so 24-bit output was noise.
+**Fix:** go through the signed type: `(expr) as i32 as DWORD` (or `as BYTE`). Values that fit the
+unsigned type are fine as they are, and where the C meant a clamp (dxva2's YUV colours) saturating
+is the better answer. Not gated: the value's range is not in the text. On 2026-12-19 the casts whose
+line shows a float call or an `f32`/`f64` were read (109 lines); these two were the only wrong ones.
+
 ### A UNICODE module inherits the ANSI TCHAR family from the `-sys` glob
 **Symptom:** every `LPTSTR`/`LPCTSTR`/`TCHAR` in a `set_module_type(<m> win32dll UNICODE)`
 module silently means the NARROW type (aclui: `*mut i8` into `SetDlgItemTextW`, loud only by
@@ -3000,6 +3012,13 @@ Class: the translator re-declares a name it needs as a local `const NAME: T = <v
 - **Full set (C as oracle):** `uefidisk.rs` `0x4B534944` for `TAG_HW_DISK_CONTEXT`; `iso.rs` `0x49736F46` (`"IsoF"`) for `TAG_ISO_FILE` (`"FosI"`), byte-reversed, one assertion per file loaded; `RtlAllocateHeap` allocated with `0x20746C52` while `RtlFreeHeap` freed with `0x206C7452` (C passes `' ltR'` to BOTH); `TAG_HW_RESOURCE_LIST` in **seven** spellings, two of them function-local consts in `machpc.rs` shadowing the correct glob import (`machpc.c:172` frees with that tag).
 - **Not only pool tags: a reversed ACPI method name fails silently.** pciidex's `_GTM`/`_SDD` were `'M' | 'T'<<8 | 'G'<<16 | '_'<<24` and `0x5F534444` (C's `'MTG_'`/`'DDS_'` byte-reversed), asking ACPI for methods `MTG_`/`DDS_`, so every PATA channel ran as if firmware had no timing data (`_STM`/`_GTF`, sealed as decimals, were right). No rendezvous exists (the other half is firmware AML): check `MethodNameAsUlong` against the C literal by value.
 - **A gate can have a hole shaped like the family it most needed to cover.** `const_contradictions`' `CONST_RE` matched only integer literals, so every `u32::from_*_bytes(*b"..")` constant was invisible; teaching it surfaced **75** divergences at once (`TAG_CM` 4 values in `config-rust`, `TAG_HW_RESOURCE_LIST` 5 in `freeldr-rust`). When a scanner reports zero for a population you know is duplicated, check it can PARSE that population.
+
+**The literal whose comment names a constant it is not.** `format != 1 /* ft_glyph_format_outline */`
+in win32k's `ftGdiGetGlyphOutline`: the constant is the tag `'outl'` (0x6f75746c), so every outline
+and grey-scale `GetGlyphOutline` returned GDI_ERROR. It looked like d3dx9 crashing on a NULL
+texture and mesh (`D3DXCreateText`, `ID3DXFont`). Lint rule `comment_named_literals` checks this
+shape, but takes the value from the module's C, so a module whose C is gone is NOT covered: grep
+it for `[!=]= <number> /* NAME */` and check each against the header.
 
 **The constant that ACCUSES ITSELF in its own comment.** `const FAT_MAX_IO_RUNS_ON_STACK: usize = 10; // Guessed value; adjust as needed`, `EA_NEED_EA_FLAG: u32 = 0x80; // placeholder, actual value unknown`, `LZX_NUM_CHARS: u32 = 0; // Placeholder`. A constant with exactly ONE definition never disagrees with itself, so `const_contradictions` cannot see it; lint rule `invented_constants` covers it. Fix: resolve against the C and reword the comment (a verified value still saying `// placeholder` is indistinguishable from an unverified one).
 - **About a third of the labelled constants are CORRECT** (65 of 209): the annotation is a *search key*, never a defect list.
