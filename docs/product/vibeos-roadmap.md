@@ -146,11 +146,13 @@ that, these eight items in this order:
      uses checked synchronous forwarding and completion unwinding. Extend these only
      where the lower stack obeys the same ownership contract. The i386 `ExInterlocked`
      export probe now measures register preservation around the call itself.
-   - **MM core remains on hold.** The PFN database, working sets and VADs need a
-     separately reviewed pilot after smp-bringup closes the amd64 teardown corruption
-     (Known bugs). See the proposed order and proof targets in
-     [kernel safety design](../engineering/kernel-safety-design.md#mm-core-after-the-teardown-investigation).
-     Keep MM lists and page tables unchanged during that investigation.
+   - **MM core is open for individual pilots.** Start in `MiInsertVadEx`
+     with checked address ranges. Then scope VAD search results to the locked
+     process, distinguish working set lock modes and pilot read-only PFN access.
+     See the [order and proof targets](../engineering/kernel-safety-design.md#mm-core-after-the-teardown-investigation).
+     Keep these paths out of automated migration until each pilot has passed.
+     Repeat amd64 `appstorm32` alongside the normal gates. Record crashes
+     separately from launcher hangs. Keep the teardown investigation open.
    - **Kernel-adjacent seams (Phase A, second ring).** The
      [first pilots and remaining obligations](../engineering/kernel-adjacent-safety-design.md)
      cover selected paths in each family. Broader adoption, KMDF parenting,
@@ -163,9 +165,15 @@ that, these eight items in this order:
        `CcUnpinData`), FCB/CCB lifetimes, and FsRtl locks.
      - **Driver frameworks:** KMDF object parenting and lifetimes, NDIS
        `NET_BUFFER`/`NET_BUFFER_LIST` ownership, SCSI SRBs and USB URBs.
-     - **Messaging:** LPC/ALPC message capture.
+     - **Messaging.** LPC exercises the flat envelope. The ALPC send/receive
+       exports (`NtAlpcSendWaitReceivePort` and `ZwAlpcSendWaitReceivePort`)
+       are stubs. Track native transport, attribute and handle capture and a
+       guest round trip before claiming ALPC coverage.
      - **User mode:** ntdll's loader lock, PEB/TEB and heap; WoW64 thunk marshalling
        (pointer width; `scan_wow64_handle_zext` covers handles).
+       Track the [ARM64 WoW64 staging gap](#known-bugs--flakes-live-registry).
+       Require a staged guest manifest and observed guest results to count
+       the ordinary ARM64 ladder as covered. Report FEX separately.
      - **The HAL:** interrupt objects and DMA adapters.
    - **Phase B, adoption: next.** On 2026-12-16, adoption was about 1%: 1,423 manual
      `ObDereferenceObject` against 6 `ObRef`, 2,970 `ExFreePool*` against 3 owned
