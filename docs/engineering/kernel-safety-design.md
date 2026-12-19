@@ -648,17 +648,30 @@ keeps a VAD insertion position valid or holds a physical page reference.
    insertion. Misuse builds reject escape, cross-process use, thread transfer
    and reuse. Kani checks the four outcomes with a synchronous model. This
    depends on native tree exclusion and normal return through the scope.
-3. Pair each working set acquisition with the corresponding native release
-   in `ntkrnl-sys/src/inline/mm.rs`. Preserve the guarded region and
-   thread ownership flags. Treat fault handling and the already-guarded
-   `Unsafe` variant separately. On unlock and retry, discard borrowed
-   views and look up the mapping again.
-4. Start PFN access with copied fields under the PFN lock. Preserve
-   `MiGetPfnEntry`'s physical limit and bitmap hole check. Check the bitmap
-   index width before conversion. Keep early initialization separate while
-   the bitmap is absent. A valid number alone gives no ownership of a page.
-   Release at the original IRQL and require a separate page reference for
-   use across unlock. Keep list transitions and TLB maintenance in MM.
+3. `mm::working_set` pairs each process acquisition with its native
+   release in `ntkrnl-sys/src/inline/mm.rs`. Shared fault lookup copies
+   only the VAD classification. Exclusive removal runs after all callbacks
+   and before process detach. Insertion uses the already-guarded variant
+   under the address creation mutex. The view supplies the process for
+   every tree edit. Membership and the right to edit remain unsafe.
+   `MiMakeSystemAddressValid` temporarily releases an existing native hold
+   outside any borrowed view, replays the captured mode and checks the
+   address again. Kani checks the mode, ownership and guarded-region model.
+   The compiler rejects mutation through a shared view, scope escape and
+   thread transfer. The system-cache working set has separate rules.
+4. `mm::freelist::pfn_view` holds the PFN lock from lookup through the
+   saved-swap copy or LRU handoff. Validate the physical limit, bitmap
+   width, presence and entry geometry before deriving a pointer from the
+   database base. A null link ends the walk. Invalid metadata or a handoff
+   of page zero or a zero or saturated count raises `PFN_LIST_CORRUPT`
+   with tag `PFNv` because these ABIs reserve zero for an empty result.
+   Take the successor's reference before releasing the previous page and
+   restoring IRQL. The caller owes a matching release for each handoff.
+   Native MM still establishes the active union member, LRU membership
+   and lock discipline. Keep boot before bitmap initialization, list edits
+   and TLB maintenance separate. Misuse builds reject escaping views.
+   Kani checks bitmap narrowing, link arithmetic for the modeled strides
+   and one reference before unlock in a model of the database.
 
 For each pilot, run the normal gates and the original amd64 `appstorm32`
 teardown workload. Count a kernel crash as a regression signal. Record a
