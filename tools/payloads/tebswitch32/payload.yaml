@@ -5,10 +5,11 @@
 # deterministic red proof is the kernel_safety::wow64 host test. Needs -smp >= 2.
 #   tools/payloads/tebswitch32/build.sh i386
 #   ./vibeos-cli smoke --arch amd64 --payload tebswitch32 --smp 2
-# The gate co-boots it with kmtest in the amd64/arm64 conformance stage (gate_child.rs).
+# The gate co-boots it with kmtest in the amd64 conformance stage (conformance_run.rs
+# cobooted). amd64 only: the descriptor is amd64's, and arm64 base media has no syswow64.
 name: tebswitch32
 description: "WoW64: fs:[0x18] is the thread's own TEB32 after syscalls, migrations and CreateProcess"
-arches: [amd64, arm64]
+arches: [amd64]
 
 build_hint: "tools/payloads/tebswitch32/build.sh {arch}"
 

@@ -106,11 +106,13 @@ pub fn cache_bools(path: &Path) -> BTreeMap<String, bool> {
 }
 /// Probes the conformance boot carries beside kmtest, per arch. They are independent
 /// payloads graded from the same serial log, never parsed as kmtest rows, so no baseline
-/// moves for them. tebswitch32 guards the WoW64 fs/TEB32 switch fix (ke/amd64/thrdini.rs):
-/// the appstorm32 launcher hang it caught cost 7 of 24 boots at -smp 2.
+/// moves for them. tebswitch32 checks the amd64 WoW64 TEB32 descriptor end to end
+/// (ke/amd64/thrdini.rs; the appstorm32 launcher hang, 7 of 24 boots at -smp 2). amd64
+/// only: that descriptor is amd64's, and arm64 base media stages no syswow64, so there the
+/// probe dies loading syswow64\ntdll.dll (conformance 20261219-125941-UF7YhS).
 pub fn cobooted(arch: &str) -> &'static [&'static str] {
     match arch {
-        "amd64" | "arm64" => &["tebswitch32"],
+        "amd64" => &["tebswitch32"],
         _ => &[],
     }
 }
@@ -1016,8 +1018,11 @@ mod tests {
         };
         assert_eq!(conformance_payloads("amd64"), "kmtest,tebswitch32");
         assert_eq!(conformance_payloads("i386"), "kmtest");
+        assert_eq!(conformance_payloads("arm64"), "kmtest");
         assert!(with(r#"["kmtest","tebswitch32"]"#, "amd64", true).is_none());
-        assert!(with(r#"["tebswitch32","kmtest"]"#, "arm64", true).is_none());
+        assert!(with(r#"["tebswitch32","kmtest"]"#, "amd64", true).is_none());
+        assert!(with(r#"["kmtest"]"#, "arm64", true).is_none());
+        assert!(with(r#"["kmtest","tebswitch32"]"#, "arm64", false).is_some());
         // A bare kmtest image is fine by hand, but the gate must carry the guard.
         assert!(with(r#"["kmtest"]"#, "amd64", false).is_none());
         assert!(with(r#"["kmtest"]"#, "amd64", true).is_some());
@@ -1200,14 +1205,17 @@ mod controller_fixture_tests {
     }
     impl Fixture {
         fn new(baseline: Option<&str>, serials: Vec<String>) -> Self {
+            Self::for_arch("arm64", baseline, serials)
+        }
+        fn for_arch(arch: &str, baseline: Option<&str>, serials: Vec<String>) -> Self {
             let tmp = tempfile::tempdir().unwrap();
             let repo = tmp.path().join("repo");
-            let build = repo.join("build-arm64");
+            let build = repo.join(format!("build-{arch}"));
             fs::create_dir_all(&build).unwrap();
             fs::create_dir_all(repo.join(".build-tools/llvm-mingw")).unwrap();
             fs::create_dir_all(repo.join("tools/payloads/kmtest")).unwrap();
             fs::write(
-                repo.join("tools/payloads/kmtest/kmtest-sweep-arm64.exe"),
+                repo.join(format!("tools/payloads/kmtest/kmtest-sweep-{arch}.exe")),
                 b"fixture",
             )
             .unwrap();
@@ -1218,12 +1226,15 @@ mod controller_fixture_tests {
             fs::write(repo.join("source.c"), "int fixture;\n").unwrap();
             fs::write(repo.join(".gitignore"), "build-*/\n.build-tools/\n").unwrap();
             fs::write(build.join("livecd.iso"), b"fixture media").unwrap();
+            // What the gate builds for this arch: kmtest plus its co-booted probes.
+            let wanted = conformance_payloads(arch);
+            let media: Vec<&str> = wanted.split(',').collect();
             fs::write(
                 build.join("payload-selection.json"),
-                r#"{"payloads":["kmtest","tebswitch32"]}"#,
+                json!({ "payloads": media }).to_string(),
             )
             .unwrap();
-            let bp = repo.join("tools/conformance-baseline/arm64/kmtest.txt");
+            let bp = repo.join(format!("tools/conformance-baseline/{arch}/kmtest.txt"));
             if let Some(text) = baseline {
                 fs::create_dir_all(bp.parent().unwrap()).unwrap();
                 fs::write(&bp, text).unwrap();
@@ -1238,14 +1249,14 @@ mod controller_fixture_tests {
                 "VIBEOS_ARTIFACT_STORE_ROOT".into(),
                 tmp.path().join("store").to_string_lossy().into_owned(),
             );
-            let cfg = json!({"boot_media_rel":"build-arm64/livecd.iso","staged_bins_rel":[],"needs_mkramdisk":false});
-            let stamp=vibeos_build::provenance::dispatch(&repo,&json!({"op":"provenance_make_stamp","kwargs":{"repo":repo,"arch":"arm64","cfg":cfg,"cold":true,"ts":1,"env":env}})).unwrap();
+            let cfg = json!({"boot_media_rel":format!("build-{arch}/livecd.iso"),"staged_bins_rel":[],"needs_mkramdisk":false});
+            let stamp=vibeos_build::provenance::dispatch(&repo,&json!({"op":"provenance_make_stamp","kwargs":{"repo":repo,"arch":arch,"cfg":cfg,"cold":true,"ts":1,"env":env}})).unwrap();
             vibeos_build::provenance::dispatch(
                 &repo,
                 &json!({"op":"provenance_stamp_write","kwargs":{"build_dir":build,"stamp":stamp}}),
             )
             .unwrap();
-            let options = json!({"args":{"arch":"arm64","no_build":true,"repeat":1,"timeout":1,"write_baseline":false,"smp":0,"gate":true},"env":env,"cfgs":{"arm64":cfg},"farm_dir":tmp.path().join("farm")});
+            let options = json!({"args":{"arch":arch,"no_build":true,"repeat":1,"timeout":1,"write_baseline":false,"smp":0,"gate":true},"env":env,"cfgs":{arch:cfg},"farm_dir":tmp.path().join("farm")});
             let outputs = tmp.path().join("outputs");
             fs::create_dir(&outputs).unwrap();
             Self {
@@ -1285,10 +1296,7 @@ mod controller_fixture_tests {
         let args = f.host.commands[0]["argv"].as_array().unwrap();
         assert!(args.contains(&json!("--kmtests")));
         assert!(!args.contains(&json!("--up-kernel")));
-        assert_eq!(
-            f.host.commands[0]["env"]["VIBEOS_PAYLOAD"],
-            "kmtest,tebswitch32"
-        );
+        assert_eq!(f.host.commands[0]["env"]["VIBEOS_PAYLOAD"], "kmtest");
         assert!(f.host.ledgers.is_empty());
     }
     #[test]
@@ -1336,11 +1344,11 @@ mod controller_fixture_tests {
     #[test]
     fn a_hung_cobooted_probe_fails_the_stage_without_touching_the_kmtest_ratchet() {
         let floor = "A OK pass=10 fail=0 skip=0\n";
-        let green = Fixture::new(Some(floor), vec![serial("A", 10, 0)]).run();
+        let green = Fixture::for_arch("amd64", Some(floor), vec![serial("A", 10, 0)]).run();
         assert_eq!(green["code"], 0);
         // The fs bug's shape: the probe starts and never finishes; kmtest is clean.
         let hung = serial("A", 10, 0).replace("[TEBSWITCH] done PASS checks=1\n", "");
-        let mut f = Fixture::new(Some(floor), vec![hung]);
+        let mut f = Fixture::for_arch("amd64", Some(floor), vec![hung]);
         let r = f.run();
         assert_eq!(r["code"], 1);
         assert_eq!(r["rounds"][0]["regressions"], json!([]));
