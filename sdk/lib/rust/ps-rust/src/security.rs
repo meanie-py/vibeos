@@ -366,7 +366,6 @@ pub unsafe extern "system" fn NtOpenProcessTokenEx(
 ) -> NTSTATUS {
     let ProcessHandle = opaque_ptr(ProcessHandle);
     let TokenHandle = opaque_ptr(TokenHandle);
-    let mut Token: PACCESS_TOKEN = core::ptr::null_mut();
     let mut hToken: HANDLE = core::ptr::null_mut();
     let PreviousMode = ExGetPreviousMode();
     let mut Status: NTSTATUS;
@@ -379,23 +378,23 @@ pub unsafe extern "system" fn NtOpenProcessTokenEx(
 
     let HandleAttributes = ObpValidateAttributes(HandleAttributes, PreviousMode);
 
-    Status = PsOpenTokenOfProcess(ProcessHandle, &Token as *const _ as *mut PACCESS_TOKEN);
+    let token = match reference_process_token(ProcessHandle) {
+        Ok((_, token)) => token,
+        Err(status) => return status,
+    };
+    Status = ObOpenObjectByPointer(
+        token.as_ptr(),
+        HandleAttributes,
+        core::ptr::null_mut(),
+        DesiredAccess,
+        SeTokenObjectType as POBJECT_TYPE,
+        PreviousMode,
+        &mut hToken,
+    );
+    drop(token);
     if Status >= 0 {
-        Status = ObOpenObjectByPointer(
-            Token as PVOID,
-            HandleAttributes,
-            core::ptr::null_mut(),
-            DesiredAccess,
-            SeTokenObjectType as POBJECT_TYPE,
-            PreviousMode,
-            &mut hToken,
-        );
-        ObDereferenceObject(Token as PVOID);
-
-        if Status >= 0 {
-            if let Err(s) = probe_write_user(TokenHandle, hToken, PreviousMode) {
-                return s;
-            }
+        if let Err(s) = probe_write_user(TokenHandle, hToken, PreviousMode) {
+            return s;
         }
     }
 
@@ -429,6 +428,22 @@ pub unsafe extern "system" fn PsOpenTokenOfProcess(
 ) -> NTSTATUS {
     let ProcessHandle = opaque_ptr(ProcessHandle);
     let Token = opaque_ptr(Token);
+    let (status, token) = match reference_process_token(ProcessHandle) {
+        Ok(result) => result,
+        Err(error) => return error,
+    };
+    // This internal PS ABI takes kernel storage even for user-mode handle
+    // lookups. Transfer the reference only after a successful output copy.
+    if let Err(error) = probe_write_user(Token, token.as_ptr(), KernelMode) {
+        return error;
+    }
+    let _ = token.into_raw();
+    status
+}
+
+unsafe fn reference_process_token(
+    ProcessHandle: HANDLE,
+) -> Result<(NTSTATUS, kernel_safety::ObRef<core::ffi::c_void>), NTSTATUS> {
     let mut Process: PEPROCESS = core::ptr::null_mut();
     let Status: NTSTATUS;
 
@@ -440,16 +455,15 @@ pub unsafe extern "system" fn PsOpenTokenOfProcess(
         core::ptr::addr_of_mut!(Process) as *mut PVOID,
         core::ptr::null_mut(),
     );
-    if Status >= 0 {
-        // SAFETY: the successful handle lookup transferred one reference.
-        let Some(Process) = crate::HANDLE_REFS.adopt(Process) else {
-            return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
-        };
-        *Token = PsReferencePrimaryToken(Process.as_ptr());
-        drop(Process);
+    if Status < 0 {
+        return Err(Status);
     }
-
-    Status
+    // SAFETY: each successful lookup transfers one ordinary OB count.
+    let process = crate::HANDLE_REFS.adopt(Process)
+        .ok_or(ntkrnl_sys::constants::STATUS_UNSUCCESSFUL)?;
+    let token = crate::HANDLE_REFS.adopt(PsReferencePrimaryToken(process.as_ptr()))
+        .ok_or(ntkrnl_sys::constants::STATUS_NO_TOKEN)?;
+    Ok((Status, token))
 }
 
 #[no_mangle]
