@@ -124,9 +124,13 @@ The four blockers, ranked:
 **Prerequisites with owners.** No C is deleted until both have landed:
 
 - **Blocker 3:** a missing twin for a flipped module becomes a finding, and the twin root comes from `VIBEOS_C_ORACLE_ROOT`. Owner: **lint-rs**. Filed in `tooling-rust-plan.md` under "Owed lint fixes".
-- **Blocker 4:** the coverage metric is redefined so it does not depend on dead C being on disk. Owner: **CRT**, which just rewrote port_audit. The candidates:
-  - twin line counts measured from the baseline tag's C and frozen into `baseline.toml`;
-  - or coverage restated as live C compiled per surface, with 0 as the goal.
+- **Blocker 4:** port_audit's coverage is restated as **live C per surface, with 0 as the goal**. It is counted from link evidence: a TU counts only if a livecd/bootcd link reads its archive. It needs no twin denominator, so deleting flipped C cannot move it. Owner: **CRT** (queued 2026-12-18), with a fixture test that removes an out-of-build .c and checks the number does not move.
+
+**Status of the tool.** `tools/codegen upstream fetch|pending|show` exists (2026-12-18):
+- The clones are 111M (ReactOS) and 129M (Wine) under `~/.cache/vibeos/upstream/`, and fetching both takes about 5 minutes.
+- `pending --stream wine --module dll/win32/riched20` reproduces the hand-found riched20 list: 8 commits to port into Rust, plus 3 test commits mapped to our winetests directory.
+- `pending --stream reactos --since 539b424a612` lists 49 commits, 36 of their paths owned by Rust (e.g. d352c31cca0's TIF_SYSTEMTHREAD in win32k csr/input/main/painting).
+- Next: `ledger`/`advance`, then `map.toml`/`baseline.toml` generation, then `oracle`.
 
 Smaller items:
 
@@ -230,6 +234,7 @@ is a lead.
     `/tmp/claude-1000/s/609209636234/scratchpad/msi-commits/` (scratch; regenerate from the GitLab
     commits API with `path=dlls/msi/<file>` since 2025-01-20 if it is gone).
 - **msi DONE**: custom.c (`cd281156aac`) and dialog.c (`2c7938807d3`) followed; see the Tier-5 entry.
+- **sxs DONE** at wine-11.23 (Rust + oracle C); ddraw confirmed current. See the Tier-5 entries. Next: wmic, shlwapi, pdh, xcopy, ntdsapi, riched20.
 - **Tooling:** `vibeos-cli land` lists added lint-baseline rows (`9d700f1394f`), the integrator's ask from batch 433.
 - **Owed, port resolve:**
   - The assert! forwarder breaks `const` asserts in suminfo.rs (E0015).
@@ -419,7 +424,15 @@ is a lead.
 - **Tier 5 spend:** ole32 $0.0743, oleaut32 $0.0558, mlang $0, qcap $0.2892, devenum $0.1165, crypt32 $0.1325, propsys $0, comdlg32 $0.11.
 - **Next:**
   1. The rest of Tier 5 at wine-11.19. `python3 tools/wine_pin.py sweep` prints the worklist: every flipped Wine DLL not at the pin, measured from its Rust. Rerun 2026-12-08 16:30, after the baseline-floor fix (the earlier run undercounted):
-     - Real ports, in order: ~~msi 33 + 60~~ (done), dmusic 27, ddraw 27, sxs 20, ~~rpcrt4 16~~ (done), wmic 9, shlwapi 9 + 19, pdh 8, xcopy 5, ntdsapi 3, riched20 3 + 7.
+     - Real ports, in order: ~~msi 33 + 60~~ (done), dmusic 27 (rustconv-speedrun's), ~~ddraw 27~~ (current), ~~sxs 20~~ (done), ~~rpcrt4 16~~ (done), ~~wmic 9~~ (done), ~~shlwapi 9 + 19~~ (done 2026-12-19: since 10.0 only StrRetToBuf E_FAIL and the ShellMessageBoxA/W exports change behaviour; the rest of the count was wide-literal edits; our C stays at WineStaging-3.3 plus these), ~~pdh 8~~ (done), ~~xcopy 5~~ (done), ~~ntdsapi 3~~ (done), ~~riched20 3 + 7~~ (done 2026-12-18; `upstream pending --module dll/win32/riched20` lists the 8 ported commits).
+     - **sxs DONE 2026-12-18**, Rust and oracle C both at wine-11.23. All six upstream commits since our Wine-10.0 sync ported by hand ($0): manifest-name `language` (d3456332, de4e0205), XML escaping of display names (88119343), policies installed as ordinary manifests (1a185df4), and the new `SxspGenerateManifestPathOnAssemblyIdentity` export with Windows' truncated name parts (c6578664, bf491dcf). The escape/unescape and name-building helpers are safe slice code, checked on the host against every display-name and manifest-name vector in Wine 11.23's `dlls/sxs/tests/name.c` (hash suffix excluded, as in Wine's own test). The Rust goes further than Wine in three places: GetDisplayName escapes straight into the caller's buffer (no six heap copies to fail), UninstallAssembly fails E_OUTOFMEMORY instead of passing a NULL path on, and the new export checks `size`/`buffer`. The oracle C is the 11.23 files plus our one ReactOS `<wchar.h>` include; WINESYNC says 11.23.
+     - **ntdsapi, pdh, xcopy DONE 2026-12-18**, Rust at wine-11.23 ($0, hand ports; the upstream commits are listed in each commit message):
+       - ntdsapi: DsMakeSpnA implemented over DsMakeSpnW; the referrer is appended only when the service name is an IP address. Oracle C synced to 11.23.
+       - pdh: PdhEnumObjectsA/W and PdhGetRawCounterArrayA/W exported as stubs; PdhCloseQuery refuses an unreadable handle. PdhGetFormattedCounterArray was already in the Rust (the baseline's "disagree"). Oracle C synced to 11.23 plus the PSDK item structs.
+       - xcopy: Wine 11.23's command-line parser (switches split at '/', concatenated switches, quotes stripped only from paths, the /EXCLUDE: bounds fix) and copy-to-self handling (new STRING_NOCOPYTOSELF, English in all 19 language files). An error now stops the walk without leaking the find handle. The C stays at WineStaging-3.17 (heavily ReactOS-modified), so xcopy's C oracle shows sync drift.
+       - `wine_pin baseline --c-was` now takes WINESYNC's spellings (WineStaging-4.0); it crashed on them.
+     - **wmic DONE 2026-12-18**, Rust and oracle C at wine-11.23. The Rust had been the WineStaging-4.0 program (`wine_pin baseline` placed it at 9.0-9.5 by function names alone; the bodies were the old single-property `find_prop` design), so this was a front-end port of all 13 upstream commits: interactive mode, property lists across arguments, `/value`, `/?`, non-system properties only, VT_I4 shown unsigned, and the baseboard/csproduct/qfe/systemenclosure aliases. Wine now writes through the CRT; the Rust keeps Win32 I/O and reproduces it (console UTF-16; a redirected stdout file gets a BOM then UTF-16; pipes get the ANSI code page; CRLF off the console). wmic.exe now imports shell32 (CommandLineToArgvW), as Wine's does. Beyond Wine: the property list is sized for its added commas (Wine's overran by one per argument), `/value` no longer sticks for the rest of an interactive session, `wmic bios` no longer compares argv[argc], and a NULL BSTR array element prints as "".
+     - **ddraw is current at wine-11.23; the "27" was stale.** The DirectX re-intake at 11.23 (`73b8de1dff2`) covered it, and `wine_pin baseline` shows 0 changed. Its one "disagree", surface.c `is_render_target`, is a pin-window false positive: at 11.19 it was a helper function, at 11.23 a parameter, and both the Rust and our C match 11.23.
      - **msi DONE 2026-12-18**, Rust at wine-11.23. Every upstream msi commit from 2025-01-20 (our C: Wine-10.0) through 11.23 was read against the Rust, then ported or ruled out. Ported in `02b1b710b63` `3a4c04fb7b4` `7a5e0db821b` `ba2ff2056bb` `f6187667b09` `717679d2825` `e3ceafa5100` `cd281156aac` `2c7938807d3`, plus the lint follow-up `39cda94e411`. Not taken: 8cd69810 (caches sysdir in globals, no behaviour change) and 7242e15e (fixes only that). Where Wine's own fix was incomplete, the Rust goes further:
        - st_find_free_entry left a dangling pointer.
        - MsiDecomposeDescriptorW looked up by the caller's optional szProduct, and wrote outputs before failing.

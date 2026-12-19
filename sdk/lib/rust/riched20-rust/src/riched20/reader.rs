@@ -1,4 +1,6 @@
 use crate::riched20::para::editor_set_selection_para_fmt;
+use crate::riched20::para::{para_mark_rewrap, para_num_clear};
+use crate::riched20::string::ME_DestroyString;
 use crate::prelude::*;
 use core::ffi::c_void;
 
@@ -3344,13 +3346,13 @@ static mut rtfKey: [RTFKey; 692] = [
     RTFKey {
         rtfKMajor: (rtfObjAttr as i32),
         rtfKMinor: (rtfObjLock as i32),
-        rtfKStr: b"objupdate\0" as *const u8 as *const ::core::ffi::c_char,
+        rtfKStr: b"objlock\0" as *const u8 as *const ::core::ffi::c_char,
         rtfKHash: 0 as ::core::ffi::c_int,
     },
     RTFKey {
         rtfKMajor: (rtfObjAttr as i32),
         rtfKMinor: (rtfObjUpdate as i32),
-        rtfKStr: b"objlock\0" as *const u8 as *const ::core::ffi::c_char,
+        rtfKStr: b"objupdate\0" as *const u8 as *const ::core::ffi::c_char,
         rtfKHash: 0 as ::core::ffi::c_int,
     },
     RTFKey {
@@ -4258,6 +4260,7 @@ pub unsafe extern "C" fn RTFDestroy(info: *mut RTF_Info) {
 	}
 	RTFDestroyAttrs(info);
 	free((*info).cpOutputBuffer as *mut core::ffi::c_void);
+	ME_DestroyString((*info).pntext);
 	while !(*info).tableDef.is_null() {
 		let tableDef: *mut RTFTable = (*info).tableDef;
 		(*info).tableDef = (*tableDef).parent;
@@ -4372,6 +4375,7 @@ pub unsafe extern "C" fn RTFInit(info: *mut RTF_Info) {
     (*info).nestingLevel = 0 as ::core::ffi::c_int;
     (*info).canInheritInTbl = FALSE as BOOL;
     (*info).borderType = 0 as ::core::ffi::c_int;
+    (*info).pntext = ::core::ptr::null_mut();
 
     memset(
         core::ptr::addr_of_mut!((*info).fmt) as *mut ::core::ffi::c_void,
@@ -5485,7 +5489,19 @@ unsafe extern "C" fn SpecialChar(mut info: *mut RTF_Info) {
         }
         rtfPage | rtfSect | rtfPar => {
             RTFFlushOutputBuffer(info);
+            let pntext = (*info).pntext;
+            if ((*info).fmt.dwMask & PFM_NUMBERING as DWORD) != 0 && pntext.is_null() {
+                (*info).fmt.wNumbering = 0;
+            }
+            if !pntext.is_null() && (*pntext).nLen != 0 && *(*pntext).szData.add((*pntext).nLen as usize - 1) == '\t' as WCHAR {
+                (*pntext).nLen -= 1;
+                *(*pntext).szData.add((*pntext).nLen as usize) = 0;
+                if ((*info).fmt.dwMask & PFM_NUMBERINGTAB as DWORD) != 0 && (*info).fmt.wNumberingTab == 0 {
+                    (*info).fmt.wNumberingTab = lDefaultTab as WORD;
+                }
+            }
             editor_set_selection_para_fmt((*info).editor, core::ptr::addr_of_mut!((*info).fmt));
+            let para: *mut ME_Paragraph = (*(*info).editor).pCursors.read().para;
             memset(
                 core::ptr::addr_of_mut!((*info).fmt) as *mut core::ffi::c_void,
                 0,
@@ -5495,6 +5511,16 @@ unsafe extern "C" fn SpecialChar(mut info: *mut RTF_Info) {
             RTFPutUnicodeChar(info, '\r' as i32);
             if (*(*info).editor).bEmulateVersion10() != 0 {
                 RTFPutUnicodeChar(info, '\n' as i32);
+            }
+            if !(*info).pntext.is_null() {
+                if (*(*info).pntext).nLen != 0 && (*para).fmt.wNumbering != 0 {
+                    para_num_clear(&raw mut (*para).para_num);
+                    (*para).para_num.text = (*info).pntext;
+                    (*info).pntext = ::core::ptr::null_mut();
+                    para_mark_rewrap((*info).editor, para);
+                }
+                ME_DestroyString((*info).pntext);
+                (*info).pntext = ::core::ptr::null_mut();
             }
         }
         rtfNoBrkSpace => {

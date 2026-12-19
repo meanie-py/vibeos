@@ -16,4 +16,4 @@ add_cargo_module(ftfd ftfd-cargo ftfd.dll
     KIND kerneldll
     BODY_CRATE ftfd-rust
     DESTINATION reactos/system32
-    EXTRA_DEPENDS asm psdk freetype libcntpr setjmp libwin32k)
+    EXTRA_DEPENDS asm psdk freetype libcntpr libwin32k)

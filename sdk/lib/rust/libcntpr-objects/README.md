@@ -16,7 +16,10 @@ which have neither.
 | exp2f.rs | sdk/lib/crt/math/exp2f.c |
 | fltused.rs | sdk/lib/crt/misc/fltused.c |
 | invoke_matherr.rs | sdk/lib/crt/math/_invoke_matherr.c |
+| math_invalid.rs | sdk/lib/crt/math/__math_invalid.c (arm64) |
 | mbstrlen.rs | sdk/lib/crt/mbstring/mbstrlen.c |
+| nexttowardf.rs | sdk/lib/crt/math/nexttowardf.c (i386; cnt-rust has it on amd64/arm64) |
+| sqrt_data.rs | sdk/lib/crt/math/sqrt_data.c (arm64) |
 | vprintf.rs | sdk/lib/crt/printf/vprintf.c |
 | winesup.rs | sdk/lib/crt/string/winesup.c (`_LIBCNT_` build) |
 

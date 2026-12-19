@@ -338,6 +338,103 @@ fn cache_guardian_survives_supervisor_and_does_not_leak_into_daemon() {
         .contains("\"jobs\":[]"));
 }
 
+/// A gate that holds every slot still lets a waiting lane job in: the next slot to free goes to
+/// the lane, though the gate's own ticket sorts first, and the gate gets the one after.
+#[test]
+fn a_gate_holding_every_slot_leaves_the_next_one_to_a_waiting_lane() {
+    let f = Fixture::new();
+    let spawn = |class: &str, name: &str| {
+        f.command()
+            .env("VIBEOS_HOST_JOB_SLOTS", "8")
+            .env("VIBEOS_JOB_CLASS", class)
+            .args(["--kind", "compile", "--", "sh", "-c"])
+            .arg(format!(
+                "touch '{}'; while test ! -f '{}'; do sleep .02; done",
+                f.0.join(name).display(),
+                f.0.join(format!("release-{name}")).display()
+            ))
+            .spawn()
+            .unwrap()
+    };
+    // No lane is waiting: the gate takes all eight.
+    let mut gate: Vec<Child> = (0..8)
+        .map(|i| spawn("integration", &format!("g{i}")))
+        .collect();
+    for i in 0..8 {
+        f.wait(&format!("g{i}"));
+    }
+    let mut more = spawn("integration", "more");
+    let mut lane = spawn("interactive", "lane");
+    let mut end = test_budget::fixed(Duration::from_secs(10));
+    loop {
+        let out = f.command().arg("--status").output().unwrap();
+        let s = String::from_utf8(out.stdout).unwrap();
+        if s.matches("\"state\":\"waiting\"").count() == 2 {
+            break;
+        }
+        end.check(|| format!("two waiting tickets: {s}"));
+        thread::sleep(Duration::from_millis(10));
+    }
+    f.release("g0", &mut gate[0]);
+    f.wait("lane");
+    assert!(!f.0.join("more").exists(), "the gate took the lane's slot");
+    f.release("g1", &mut gate[1]);
+    f.wait("more");
+    f.release("lane", &mut lane);
+    f.release("more", &mut more);
+    for (i, g) in gate.iter_mut().enumerate().skip(2) {
+        f.release(&format!("g{i}"), g);
+    }
+}
+
+/// A slot lock with no ticket behind it is named in --status with the process holding it.
+#[test]
+fn status_names_a_slot_held_without_a_ticket() {
+    let f = Fixture::new();
+    let status = || {
+        let out = f.command().arg("--status").output().unwrap();
+        String::from_utf8(out.stdout).unwrap()
+    };
+    let mut a = f.spawn("compile", "a");
+    f.wait("a");
+    assert!(status().contains("\"foreign_slots\":[]"), "a ticketed slot");
+    f.release("a", &mut a);
+    let slot = fs::File::open(f.0.join("job-cpu-001")).unwrap();
+    slot.lock().unwrap();
+    let s = status();
+    let want = format!(
+        "\"foreign_slots\":[{{\"slot\":1,\"holders\":[{{\"pid\":{},",
+        std::process::id()
+    );
+    assert!(s.contains(&want), "{s}");
+    drop(slot);
+    assert!(status().contains("\"foreign_slots\":[]"));
+}
+
+/// A command that is not itself a cache client can still start one (a cargo cell edge and a
+/// `lint -- cargo build` both reach sccache through RUSTC_WRAPPER), and the server outlives
+/// it. On 2026-12-18 nine of the host's 18 slots were locked by idle sccache servers.
+#[test]
+fn a_daemon_started_below_a_job_keeps_no_slot() {
+    let f = Fixture::new();
+    for kind in ["edge", "lint"] {
+        let left = f
+            .command()
+            .args(["--kind", kind, "--", "sh", "-c"])
+            .arg("sleep 60 >/dev/null 2>&1 &")
+            .status()
+            .unwrap();
+        assert!(left.success());
+    }
+    // Both daemons are alive; both slots must still be grantable at once.
+    let mut a = f.spawn("compile", "a");
+    let mut b = f.spawn("compile", "b");
+    f.wait("a");
+    f.wait("b");
+    f.release("a", &mut a);
+    f.release("b", &mut b);
+}
+
 #[test]
 fn respects_existing_legacy_lease_without_mutating_it() {
     use std::{fs::OpenOptions, os::fd::AsRawFd};

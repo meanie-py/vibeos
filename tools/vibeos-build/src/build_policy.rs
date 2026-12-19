@@ -357,6 +357,96 @@ pub fn host_jobs_status_at(repo: &Path, ambient: &Environment, root: &Path) -> R
     }
     Ok(serde_json::from_str(&result.stdout)?)
 }
+/// The sccache servers of THIS worktree that hold a CPU slot with no ticket, as (pid, port).
+/// `env_of` reads a process's environment; `connected` says a client is talking to the port.
+///
+/// Empty while any job of the worktree is queued or running: builds of two arches share one
+/// server, and the second to start must not stop it under the first.
+fn leaked_servers(
+    status: &Value,
+    repo: &str,
+    env_of: impl Fn(u32) -> Environment,
+    connected: impl Fn(u16) -> bool,
+) -> Vec<(u32, u16)> {
+    let list = |v: &Value| v.as_array().cloned().unwrap_or_default();
+    if list(&status["jobs"]).iter().any(|j| j["repo"] == repo) {
+        return Vec::new();
+    }
+    let mut found = Vec::new();
+    for slot in list(&status["foreign_slots"]) {
+        for holder in list(&slot["holders"]) {
+            let Some(pid) = holder["pid"].as_u64().and_then(|p| u32::try_from(p).ok()) else {
+                continue;
+            };
+            if holder["comm"] != "sccache" {
+                continue;
+            }
+            let env = env_of(pid);
+            let port = env
+                .get("SCCACHE_SERVER_PORT")
+                .and_then(|p| p.parse::<u16>().ok());
+            if let Some(port) = port {
+                if env.get("VIBEOS_JOB_REPO").is_some_and(|r| r == repo) && !connected(port) {
+                    found.push((pid, port));
+                }
+            }
+        }
+    }
+    found.sort_unstable();
+    found.dedup();
+    found
+}
+fn process_environment(pid: u32) -> Environment {
+    let bytes = fs::read(format!("/proc/{pid}/environ")).unwrap_or_default();
+    String::from_utf8_lossy(&bytes)
+        .split('\0')
+        .filter_map(|kv| kv.split_once('='))
+        .map(|(k, v)| (k.to_owned(), v.to_owned()))
+        .collect()
+}
+/// Whether /proc/net/tcp text shows an ESTABLISHED (01) connection on local `port`.
+fn established(tcp: &str, port: u16) -> bool {
+    let local = format!(":{port:04X}");
+    tcp.lines().skip(1).any(|line| {
+        let mut fields = line.split_whitespace().skip(1);
+        fields.next().is_some_and(|a| a.ends_with(&local)) && fields.nth(1) == Some("01")
+    })
+}
+/// Stop this worktree's own idle sccache server if it holds a CPU slot; one line per server.
+///
+/// Until 2026-12-19 a server first started inside a job inherited the job's slot lock and kept
+/// it for life. Merging the fix does not free a slot such a server already holds: only its exit
+/// does, and it never idles out while the lane keeps building. So a build that is about to
+/// start stops it; the next compile starts a clean one. The cache itself is on disk.
+pub fn release_leaked_sccache(repo: &Path) -> Result<Vec<String>> {
+    let status = host_jobs_status(repo)?;
+    let connected = |port| {
+        ["/proc/net/tcp", "/proc/net/tcp6"]
+            .iter()
+            .any(|f| established(&fs::read_to_string(f).unwrap_or_default(), port))
+    };
+    let repo = repo.display().to_string();
+    leaked_servers(&status, &repo, process_environment, connected)
+        .into_iter()
+        .map(|(pid, port)| {
+            let result = crate::artifact_executor::supervised_output(
+                Command::new("sccache")
+                    .arg("--stop-server")
+                    .env_remove("SCCACHE_SERVER_UDS")
+                    .env("SCCACHE_SERVER_PORT", port.to_string()),
+                Some(std::time::Duration::from_secs(30)),
+            )?;
+            Ok(if result.code == 0 {
+                format!("stopped this worktree's idle sccache server (pid {pid}, port {port}): it held a CPU slot")
+            } else {
+                format!(
+                    "WARNING: this worktree's sccache server (pid {pid}, port {port}) holds a CPU slot and did not stop: {}",
+                    result.stderr.trim()
+                )
+            })
+        })
+        .collect()
+}
 /// How many edges a ninja run executed, from its progress lines. `[0/n]` is the
 /// CONFIGURE_DEPENDS glob re-check pseudo-edge, not work, and "no work to do" is
 /// authoritative over anything printed above it: an always->=1 count would hide the
@@ -714,6 +804,50 @@ pub fn dispatch(request: &Value) -> Result<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn only_this_worktrees_idle_slot_holding_sccache_is_stopped() {
+        let holder = |slot: u32, pid: u32, comm: &str| json!({"slot": slot, "holders": [{"pid": pid, "comm": comm}]});
+        let foreign = json!([
+            holder(0, 10, "sccache"),
+            holder(1, 10, "sccache"),
+            holder(2, 11, "sccache"),
+            holder(3, 12, "rustc"),
+            holder(4, 13, "sccache"),
+        ]);
+        let env_of = |pid: u32| -> Environment {
+            let (repo, port) = match pid {
+                10 => ("/w/mine", "7076"),
+                11 => ("/w/mine-too", "4693"),
+                12 => ("/w/mine", "7077"),
+                _ => ("/w/mine", "7078"),
+            };
+            [("VIBEOS_JOB_REPO", repo), ("SCCACHE_SERVER_PORT", port)]
+                .map(|(k, v)| (k.to_owned(), v.to_owned()))
+                .into()
+        };
+        let busy = |port: u16| port == 7078;
+        let other = json!({"repo": "/w/mine-too", "state": "active"});
+        let status = json!({"jobs": [other], "foreign_slots": foreign});
+        assert_eq!(
+            leaked_servers(&status, "/w/mine", env_of, busy),
+            [(10, 7076)]
+        );
+        // Another build of this worktree is running: its compiles use that server.
+        let mine = json!({"repo": "/w/mine", "state": "waiting"});
+        let status = json!({"jobs": [mine], "foreign_slots": foreign});
+        assert!(leaked_servers(&status, "/w/mine", env_of, busy).is_empty());
+        // A broker from before `foreign_slots`.
+        assert!(leaked_servers(&json!({"jobs": []}), "/w/mine", env_of, busy).is_empty());
+    }
+    #[test]
+    fn an_established_connection_is_told_from_a_listener() {
+        let tcp = "  sl  local_address rem_address   st tx_queue\n   \
+            0: 0100007F:1BA4 00000000:0000 0A 0\n   \
+            1: 0100007F:1BA5 0100007F:C350 01 0\n   \
+            2: 0100007F:C351 0100007F:1BA4 01 0\n";
+        assert!(!established(tcp, 7076));
+        assert!(established(tcp, 7077));
+    }
     #[test]
     fn frozen_python_policy_cache_and_wrapper_plans() {
         let fixture: Value =

@@ -55,6 +55,7 @@ XCOPY извор [dest] [/I] [/S] [/Q] [/F] [/L] [/W] [/T] [/N] [/U]\n\
 \t\tАко датум није унесен, умножи само ако је одредиште старије\n\
 \t\tод извора\n\n"
 
+    STRING_NOCOPYTOSELF, "File cannot be copied onto itself.\n"
 }
 
 LANGUAGE LANG_SERBIAN, SUBLANG_SERBIAN_LATIN
@@ -114,4 +115,5 @@ Gde:\n\
 \t\tAko datum nije unesen, umnoži samo ako je odredište starije\n\
 \t\tod izvora\n\n"
 
+    STRING_NOCOPYTOSELF, "File cannot be copied onto itself.\n"
 }

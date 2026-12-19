@@ -432,7 +432,9 @@ pub fn parse_guid_static(l: &str) -> Option<(String, [u8; 16])> {
     let (name, rest) = rest.split_once(':')?;
     let body = rest.split_once('{')?.1.split_once('}')?.0;
     let mut nums = Vec::new();
-    for tok in body.split(|c: char| c == ',' || c == '[' || c == ']' || c == ':' || c.is_whitespace()) {
+    for tok in
+        body.split(|c: char| c == ',' || c == '[' || c == ']' || c == ':' || c.is_whitespace())
+    {
         if let Some(h) = tok.strip_prefix("0x") {
             nums.push(u32::from_str_radix(h, 16).ok()?);
         }
@@ -580,7 +582,8 @@ pub fn edit_build_rs(text: &str, shims: &str, tu: &str, libs: &[String]) -> Resu
 /// one-line `target_*`/`add_dependencies` statements and its name in `EXTRA_DEPENDS`.
 /// Returns the text and whether the library was deleted.
 pub fn edit_cmake(text: &str, shims: &str, file: &str) -> Result<(String, bool), String> {
-    let head = format!("add_library({shims} OBJECT ");
+    // No trailing space: the sources may start on the next line (`OBJECT\n    a.c`).
+    let head = format!("add_library({shims} OBJECT");
     let at = text
         .find(&head)
         .ok_or_else(|| format!("no `{head}...)` in the CMakeLists"))?;
@@ -592,7 +595,7 @@ pub fn edit_cmake(text: &str, shims: &str, file: &str) -> Result<(String, bool),
     let kept: Vec<&str> = args.into_iter().filter(|a| *a != file).collect();
     if !kept.is_empty() {
         let mut out = text.to_string();
-        out.replace_range(at..close, &format!("{head}{}", kept.join(" ")));
+        out.replace_range(at..close, &format!("{head} {}", kept.join(" ")));
         return Ok((out, false));
     }
     // Each statement whose first argument is the library goes whole, to its balanced `)`,
@@ -769,7 +772,9 @@ pub fn edit_cmake_template(text: &str, file: &str, note: &str) -> Result<String,
         out += l;
     }
     if !found {
-        return Err(format!("{src} is not a source of the ${{_target}}_shims template"));
+        return Err(format!(
+            "{src} is not a source of the ${{_target}}_shims template"
+        ));
     }
     Ok(out)
 }
@@ -969,7 +974,10 @@ mod tests {
         let o = edit_cmake_template(t, "guid.c", "generated: x_1").unwrap();
         assert!(o.contains("        # ${_srcdir}/guid.c  # replaced by Rust (generated: x_1)\n"));
         assert!(o.contains("        ${_srcdir}/rust_cohab_stub.c\n"));
-        assert_eq!(edit_cmake_template(&o, "guid.c", "generated: x_2").unwrap(), o);
+        assert_eq!(
+            edit_cmake_template(&o, "guid.c", "generated: x_2").unwrap(),
+            o
+        );
         assert!(edit_cmake_template(t, "other.c", "x").is_err());
     }
     #[test]
@@ -1024,5 +1032,16 @@ mod tests {
             .unwrap()
             .0
             .contains("add_compile"));
+    }
+
+    #[test]
+    fn edit_cmake_handles_sources_on_the_next_line() {
+        let cml = "add_library(h_shims OBJECT\n    a.c\n    guid.c)\n";
+        let (out, gone) = edit_cmake(cml, "h_shims", "guid.c").unwrap();
+        assert!(!gone);
+        assert!(out.contains("add_library(h_shims OBJECT a.c)"), "{out}");
+        let (out, _) =
+            edit_cmake("add_library(h_shims OBJECT a.c guid.c)\n", "h_shims", "a.c").unwrap();
+        assert!(out.contains("add_library(h_shims OBJECT guid.c)"), "{out}");
     }
 }
