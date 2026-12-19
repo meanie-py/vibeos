@@ -685,12 +685,28 @@ pub fn command(a: &Value) -> Result<Value> {
         })
         .transpose()?;
     let started = mono();
-    // `load_scaled`: the timeout is an idle-host budget, re-measured once at expiry, as the
-    // larger of the host's load per CPU and the broker's queued demand per slot (a queue
-    // does not show in the load average: `broker_demand`).
+    // `load_scaled`: the timeout is an idle-host budget. Time the run's own jobs spend queued
+    // in the broker does not count (`waiting_share`), and at expiry the host is re-measured
+    // once: its load per CPU, or, for a run the broker never saw, its queued demand per slot.
+    let env_of = |key: &str| a["env"][key].as_str().filter(|v| !v.is_empty());
+    let jobs = Path::new(env_of("VIBEOS_HOSTLOCK_DIR").unwrap_or("/tmp/vibeos-qemu-locks/host"))
+        .join("jobs");
+    let job_run = env_of("VIBEOS_JOB_RUN").map(str::to_owned);
+    let brokered = std::cell::Cell::new(false);
+    let waiting = || {
+        let share = job_run
+            .as_deref()
+            .and_then(|run| crate::artifact_executor::waiting_share(&jobs, run));
+        brokered.set(brokered.get() || share.is_some());
+        share.unwrap_or(0.0)
+    };
+    let waiting: &dyn Fn() -> f64 = &waiting;
     let broker_root = PathBuf::from(a["repo"].as_str().unwrap_or("."));
-    let measure = move || {
+    let measure = || {
         let load = crate::artifact_executor::oversubscription();
+        if brokered.get() {
+            return load;
+        }
         crate::artifact_executor::broker_demand(&broker_root).map_or(load, |d| load.max(d))
     };
     let measure: &dyn Fn() -> f64 = &measure;
@@ -700,12 +716,15 @@ pub fn command(a: &Value) -> Result<Value> {
         File::create(&err_path)?,
         timeout,
         (a["load_scaled"] == true).then_some(measure),
+        (a["load_scaled"] == true).then_some(waiting),
     );
     let mut extension = None;
+    let mut queue_wait = Duration::ZERO;
     let mut launch_error = None;
     let (mut code, timed_out) = match result {
-        Ok((code, timed_out, ext)) => {
+        Ok((code, timed_out, ext, queued)) => {
             extension = ext;
+            queue_wait = queued;
             (code, timed_out)
         }
         Err(error) if error.kind.as_deref() == Some("LaunchError") => {
@@ -728,6 +747,10 @@ pub fn command(a: &Value) -> Result<Value> {
     let seconds = mono() - started;
     let label = a["stage"].as_str().unwrap_or(&argv[0]);
     let mut timing = json!({"stage":label,"start_seconds":started-a["run_start"].as_f64().unwrap_or(started),"seconds":seconds,"exit":code,"timed_out":timed_out});
+    if a["load_scaled"] == true {
+        // Not charged to the stage's limit: what its own jobs spent waiting in the broker.
+        timing["queue_wait_seconds"] = json!((queue_wait.as_secs_f64() * 10.0).round() / 10.0);
+    }
     if let Some(e) = extension {
         // Rounded, so the record reads as the measurement it is.
         timing["load_factor"] = json!((e.factor * 100.0).round() / 100.0);
