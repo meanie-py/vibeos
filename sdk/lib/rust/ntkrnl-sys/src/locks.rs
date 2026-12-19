@@ -95,6 +95,28 @@ impl<L: Waitable> RunToken<'_, L> {
         wait: bool,
         body: impl FnOnce() -> R,
     ) -> Option<R> {
+        // SAFETY: the same resource contract applies. The continuation
+        // simply forwards the result without performing any more work.
+        unsafe { self.with_resource_then(resource, mode, wait, body, core::convert::identity) }
+    }
+
+    /// Run a second phase after unlocking and before restoring normal APCs.
+    /// A failed acquire skips both phases. The second phase is a continuation
+    /// on normal return, not a destructor or an exception handler.
+    ///
+    /// # Safety
+    /// Follow [Self::with_resource]. Both phases and their destructors must
+    /// be legal inside a critical region. No nonlocal exits across the scope.
+    /// Anything handed to the continuation must remain valid without the lock.
+    #[inline]
+    pub unsafe fn with_resource_then<R, T>(
+        &mut self,
+        resource: ddk::PERESOURCE,
+        mode: Mode,
+        wait: bool,
+        body: impl FnOnce() -> R,
+        after_unlock: impl FnOnce(R) -> T,
+    ) -> Option<T> {
         // SAFETY: one successful acquisition owns one matching release.
         self.critical(|| unsafe {
             let acquired = match mode {
@@ -104,7 +126,8 @@ impl<L: Waitable> RunToken<'_, L> {
             if acquired == 0 {
                 return None;
             }
-            Some(scoped(|| ddk::ExReleaseResourceLite(resource), body))
+            let result = scoped(|| ddk::ExReleaseResourceLite(resource), body);
+            Some(after_unlock(result))
         })
     }
 

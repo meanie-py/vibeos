@@ -531,6 +531,41 @@ fn lock_case(kind: u8, level: u8, wait: bool, grant: bool, result: u8) {
     assert!(observed == grant.then_some(result));
     assert!(ran == grant);
     ddk::finish();
+
+    if kind == ddk::RESOURCE_SHARED || kind == ddk::RESOURCE_EXCLUSIVE {
+        let mode = if kind == ddk::RESOURCE_SHARED {
+            Mode::Shared
+        } else {
+            Mode::Exclusive
+        };
+        ddk::start(kind, lock, level, wait, grant);
+        let mut entered = false;
+        let mut drained = false;
+        // SAFETY: same live mock lock and legal level as above. Only the
+        // result crosses the release boundary, never the protected data.
+        let observed = unsafe {
+            with_token::<BelowDispatch, _>(|mut t| {
+                t.with_resource_then(
+                    lock,
+                    mode,
+                    wait,
+                    || {
+                        ddk::inside();
+                        entered = true;
+                        result
+                    },
+                    |value| {
+                        ddk::after_resource_unlock();
+                        drained = true;
+                        !value
+                    },
+                )
+            })
+        };
+        assert!(observed == grant.then_some(!result));
+        assert!(entered == grant && drained == grant);
+        ddk::finish();
+    }
 }
 
 // The mock DDK monitors one acquisition at a time, including when

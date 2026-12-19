@@ -28,6 +28,14 @@ const CORE: &str = "ntkrnl-sys/src/token.rs";
 // entry points from callbacks installed by address. Keep both lists closed.
 fn reviewed(path: &str, name: &str, abi: &str) -> Option<(&'static str, bool)> {
     let level = match (path, name, abi) {
+        // Pageable named-pipe filesystem dispatch registered in npfs/main.rs.
+        ("npfs-rust/src/create.rs", "NpFsdCreate", "system")
+        | ("npfs-rust/src/fileinfo.rs", "NpFsdSetInformation" | "NpFsdQueryInformation", "system")
+        | ("npfs-rust/src/flushbuf.rs", "NpFsdFlushBuffers", "system")
+        | ("npfs-rust/src/read.rs", "NpFsdRead", "system")
+        | ("npfs-rust/src/seinfo.rs", "NpFsdQuerySecurityInfo" | "NpFsdSetSecurityInfo", "system")
+        | ("npfs-rust/src/volinfo.rs", "NpFsdQueryVolumeInformation", "system")
+        | ("npfs-rust/src/write.rs", "NpFsdWrite", "system") => return Some(("BelowDispatch", false)),
         (
             "mountmgr-rust/src/mountmgr.rs",
             "MountMgrSendSyncDeviceIoCtl" | "MountMgrMountedDeviceRemoval",

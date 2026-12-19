@@ -1,6 +1,7 @@
 //! write.rs — write.c: Pipes Writing (NpCommonWrite / NpFsdWrite / NpFastWrite).
 #![allow(non_snake_case, non_camel_case_types, dead_code, unused_imports, unused_variables, unused_mut, unused_parens, unused_assignments)]
 
+use ntkrnl_sys::token::{with_token, BelowDispatch};
 use core::ptr::{addr_of, addr_of_mut, null_mut};
 use ntkrnl_sys::base::{
     ULONG, USHORT, UCHAR, BOOLEAN, NTSTATUS, NT_SUCCESS, PVOID, SIZE_T, ULONG_PTR, LONG,
@@ -187,29 +188,26 @@ pub unsafe extern "system" fn NpFsdWrite(
 ) -> NTSTATUS {
     let mut IoStack: *mut IO_STACK_LOCATION;
     let mut IoStatus: IO_STATUS_BLOCK = core::mem::zeroed();
-    let mut DeferredList: LIST_ENTRY = core::mem::zeroed();
     // PAGED_CODE();
     NpSlowWriteCalls += 1;
 
-    InitializeListHead(addr_of_mut!(DeferredList));
     IoStack = IoGetCurrentIrpStackLocation(Irp);
 
-    FsRtlEnterFileSystem();
-    NpAcquireSharedVcb();
-
-    NpCommonWrite(
-        (*IoStack).FileObject,
-        (*Irp).UserBuffer,
-        (*IoStack).Parameters.Write.Length,
-        (*Irp).Tail.Overlay.Thread,
-        addr_of_mut!(IoStatus),
-        Irp,
-        addr_of_mut!(DeferredList),
-    );
-
-    NpReleaseVcb();
-    NpCompleteDeferredIrps(addr_of_mut!(DeferredList));
-    FsRtlExitFileSystem();
+    if with_token::<BelowDispatch, _>(|mut run| {
+        with_deferred_vcb(&mut run, ntkrnl_sys::locks::Mode::Shared, |list| {
+            NpCommonWrite(
+                (*IoStack).FileObject,
+                (*Irp).UserBuffer,
+                (*IoStack).Parameters.Write.Length,
+                (*Irp).Tail.Overlay.Thread,
+                addr_of_mut!(IoStatus),
+                Irp,
+                list,
+            );
+        })
+    }).is_none() {
+        IoStatus.__bindgen_anon_1.Status = STATUS_INSUFFICIENT_RESOURCES;
+    }
 
     if IoStatus.__bindgen_anon_1.Status != STATUS_PENDING {
         (*Irp).IoStatus.Information = IoStatus.Information;

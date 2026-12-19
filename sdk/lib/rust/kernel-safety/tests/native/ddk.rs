@@ -57,6 +57,12 @@ pub fn inside() {
     assert!(IRQL.load(Relaxed) == expected);
 }
 
+pub fn after_resource_unlock() {
+    assert!(!HELD.load(Relaxed));
+    assert!(RELEASES.load(Relaxed) == 1);
+    assert!(NORMAL.load(Relaxed) == 2 && SPECIAL.load(Relaxed) == 1);
+    assert!(IRQL.load(Relaxed) == PRIOR.load(Relaxed));
+}
 pub fn finish() {
     assert!(!HELD.load(Relaxed));
     assert!(ATTEMPTS.load(Relaxed) == 1);

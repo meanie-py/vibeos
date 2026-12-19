@@ -1,6 +1,7 @@
 //! read.rs — read.c: Pipes Reading (NpCommonRead, NpFsdRead, NpFastRead).
 #![allow(non_snake_case, non_camel_case_types, dead_code, unused_imports, unused_variables, unused_mut, unused_parens, unused_assignments)]
 
+use ntkrnl_sys::token::{with_token, BelowDispatch};
 use core::ptr::{addr_of, addr_of_mut, null_mut};
 
 use ntkrnl_sys::base::{
@@ -194,28 +195,25 @@ pub unsafe extern "system" fn NpCommonRead(
 pub unsafe extern "system" fn NpFsdRead(DeviceObject: PDEVICE_OBJECT, Irp: PIRP) -> NTSTATUS {
     let IoStack: PIO_STACK_LOCATION;
     let mut IoStatus: IO_STATUS_BLOCK = core::mem::zeroed();
-    let mut DeferredList: LIST_ENTRY = core::mem::zeroed();
     // PAGED_CODE();
     NpSlowReadCalls += 1;
 
-    InitializeListHead(addr_of_mut!(DeferredList));
     IoStack = IoGetCurrentIrpStackLocation(Irp);
 
-    FsRtlEnterFileSystem();
-    NpAcquireSharedVcb();
-
-    NpCommonRead(
-        (*IoStack).FileObject,
-        (*Irp).UserBuffer,
-        (*IoStack).Parameters.Read.Length,
-        addr_of_mut!(IoStatus),
-        Irp,
-        addr_of_mut!(DeferredList),
-    );
-
-    NpReleaseVcb();
-    NpCompleteDeferredIrps(addr_of_mut!(DeferredList));
-    FsRtlExitFileSystem();
+    if with_token::<BelowDispatch, _>(|mut run| {
+        with_deferred_vcb(&mut run, ntkrnl_sys::locks::Mode::Shared, |list| {
+            NpCommonRead(
+                (*IoStack).FileObject,
+                (*Irp).UserBuffer,
+                (*IoStack).Parameters.Read.Length,
+                addr_of_mut!(IoStatus),
+                Irp,
+                list,
+            );
+        })
+    }).is_none() {
+        IoStatus.__bindgen_anon_1.Status = STATUS_INSUFFICIENT_RESOURCES;
+    }
 
     if IoStatus.__bindgen_anon_1.Status != STATUS_PENDING {
         (*Irp).IoStatus.Information = IoStatus.Information;
