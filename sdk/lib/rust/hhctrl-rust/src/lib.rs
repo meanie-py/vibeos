@@ -14,6 +14,7 @@
 pub mod types; // bindgen island, per arch (gen_driver_types.sh hhctrl)
 #[macro_use]
 pub mod prelude; // the ONE import surface: types glob + debug macros + CRT externs
+pub mod guid_data; // generated: tools/codegen guid-port hhctrl-cargo
 
 #[allow(clippy::module_inception)]
 pub mod hhctrl {

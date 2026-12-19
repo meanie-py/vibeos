@@ -983,6 +983,26 @@ def _preamble_has_translatable_content(preamble_src: str, tu_text: str | None = 
             prefix = r"\s+".join(map(re.escape, stripped.split()))
             if re.search(rf"^\s*{prefix}\s+(?:[A-Za-z_]\w*\s+)*[A-Za-z_]\w*\s*\(", tu_text, re.M):
                 continue
+        # A specifier macro the TU only uses to head its function definitions (loadperf
+        # stubs.c: `#define LOADPERF_FUNCTION DWORD WINAPI`, then `LOADPERF_FUNCTION\n
+        # BackupPerfRegistryToFileW(...)`). The functions are translated with it expanded,
+        # so it has no Rust rendering of its own; the model said "no declarations to emit"
+        # in prose, which does not parse, and the TU went to NO BODY twice with 8/8 bodies.
+        d = re.match(
+            r"^#\s*define\s+([A-Za-z_]\w*)\s+([A-Za-z_]\w*(?:\s+[A-Za-z_]\w*)*)$", stripped
+        )
+        if d and tu_text is not None:
+            name = re.escape(d.group(1))
+            uses = [
+                u
+                for u in re.finditer(rf"(?<![\w#]){name}\b", tu_text)
+                if not re.search(r"#\s*define\s+$", tu_text[max(0, u.start() - 40) : u.start()])
+            ]
+            if uses and all(
+                re.match(rf"{name}\s+(?:[A-Za-z_]\w*\s+)*[A-Za-z_]\w*\s*\(", tu_text[u.start() :])
+                for u in uses
+            ):
+                continue
         return True  # any surviving token => real content
     return False
 
