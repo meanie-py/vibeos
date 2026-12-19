@@ -125,20 +125,27 @@ pub unsafe extern "system" fn CmRegisterCallback(
     (*Callback).Context = Context;
     (*Callback).PendingDelete = 0u8;
 
-    // Copy the cookie while the new entry is still protected. Publish it after unlock.
-    let cookie = with_token::<BelowDispatch, _>(|mut run| {
+    // The cookie belongs to the kernel caller. Serialize its copy with
+    // unregister, and leave no registration behind if the copy faults.
+    (*Callback).Cookie.QuadPart = Callback as ULONG_PTR as i64;
+    let result = with_token::<BelowDispatch, _>(|mut run| {
         run.with_fast_mutex(&raw mut CmiCallbackLock, || {
-            (*Callback).Cookie.QuadPart = Callback as ULONG_PTR as i64;
+            ntkrnl_sys::probe::probe_write_user(Cookie, (*Callback).Cookie, 0i8)?;
             InsertTailList(
                 core::ptr::addr_of_mut!(CmiCallbackHead),
                 core::ptr::addr_of_mut!((*Callback).ListEntry),
             );
-            (*Callback).Cookie
+            Ok(())
         })
     });
 
-    *Cookie = cookie;
-    STATUS_SUCCESS
+    match result {
+        Ok(()) => STATUS_SUCCESS,
+        Err(status) => {
+            ExFreePoolWithTag(Callback as PVOID, 0x62634D43u32);
+            status
+        }
+    }
 }
 
 #[no_mangle]

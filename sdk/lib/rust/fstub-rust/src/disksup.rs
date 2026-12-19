@@ -1559,15 +1559,9 @@ pub unsafe extern "system" fn HalpCalculateChsValues(
     (*PartitionDescriptor).EndingCylinderLsb = EndingCylinder as u8;
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn xHalGetPartialGeometry(
-    DeviceObject: PDEVICE_OBJECT,
-    ConventionalCylinders: PULONG,
-    DiskSize: PLONGLONG,
-) {
-    *ConventionalCylinders = 0;
-    *DiskSize = 0;
-
+// Both partition writers need just the capped cylinder count. They
+// ignore the disk-size product, so avoid computing it or exposing outputs.
+unsafe fn xHalGetPartialGeometry(DeviceObject: PDEVICE_OBJECT) -> ULONG {
     // SAFETY: these nonpaged allocations belong to this single request.
     // The non-alertable wait ends all IRP borrows before the owners drop.
     let DiskGeometry = ExAllocatePoolWithTag(
@@ -1576,7 +1570,7 @@ pub unsafe extern "C" fn xHalGetPartialGeometry(
         TAG_FILE_SYSTEM,
     ) as PDISK_GEOMETRY;
     let Some(DiskGeometry) = kernel_safety::PoolBuffer::adopt(DiskGeometry, TAG_FILE_SYSTEM, ExFreePoolWithTag) else {
-        return;
+        return 0;
     };
 
     let IoStatusBlock = ExAllocatePoolWithTag(
@@ -1585,7 +1579,7 @@ pub unsafe extern "C" fn xHalGetPartialGeometry(
         TAG_FILE_SYSTEM,
     ) as PIO_STATUS_BLOCK;
     let Some(IoStatusBlock) = kernel_safety::PoolBuffer::adopt(IoStatusBlock, TAG_FILE_SYSTEM, ExFreePoolWithTag) else {
-        return;
+        return 0;
     };
 
     let Event = ExAllocatePoolWithTag(
@@ -1594,7 +1588,7 @@ pub unsafe extern "C" fn xHalGetPartialGeometry(
         TAG_FILE_SYSTEM,
     ) as PKEVENT;
     let Some(Event) = kernel_safety::PoolBuffer::adopt(Event, TAG_FILE_SYSTEM, ExFreePoolWithTag) else {
-        return;
+        return 0;
     };
 
     KeInitializeEvent(Event.as_ptr(), _EVENT_TYPE_NotificationEvent, 0u8);
@@ -1611,7 +1605,7 @@ pub unsafe extern "C" fn xHalGetPartialGeometry(
         IoStatusBlock.as_ptr(),
     );
     if Irp.is_null() {
-        return;
+        return 0;
     }
 
     let mut Status = IoCallDriver(DeviceObject, Irp);
@@ -1620,22 +1614,11 @@ pub unsafe extern "C" fn xHalGetPartialGeometry(
         Status = (*IoStatusBlock.as_ptr()).__bindgen_anon_1.Status;
     }
 
-    if NT_SUCCESS(Status) {
-        *ConventionalCylinders = (*DiskGeometry.as_ptr()).Cylinders.__bindgen_anon_1.LowPart;
-
-        if (*DiskGeometry.as_ptr()).Cylinders.__bindgen_anon_1.LowPart >= 1024 {
-            *ConventionalCylinders = 1024;
-        }
-
-        *DiskSize = (*DiskGeometry.as_ptr()).Cylinders.QuadPart as i64
-            * (*DiskGeometry.as_ptr()).TracksPerCylinder as i64
-            * (*DiskGeometry.as_ptr()).SectorsPerTrack as i64
-            * (*DiskGeometry.as_ptr()).BytesPerSector as i64;
+    if !NT_SUCCESS(Status) {
+        return 0;
     }
-
-    drop(Event);
-    drop(IoStatusBlock);
-    drop(DiskGeometry);
+    // The non-alertable completion above ends the driver's borrow.
+    (*DiskGeometry.as_ptr()).Cylinders.__bindgen_anon_1.LowPart.min(1024)
 }
 
 #[cfg(not(target_arch = "x86"))]
@@ -2700,8 +2683,6 @@ pub unsafe extern "fastcall" fn xHalIoWritePartitionTable(
     let mut IsSuperFloppy: BOOLEAN = 0u8;
     let mut DoRewrite: BOOLEAN = 0u8;
     let mut IsMbr: BOOLEAN;
-    let mut ConventionalCylinders: ULONG = 0;
-    let mut DiskSize: LONGLONG = 0;
     let DiskLayout: PDISK_LAYOUT = PartitionBuffer as PDISK_LAYOUT;
     let mut MbrBuffer: PVOID = core::ptr::null_mut();
     let PartitionType: UCHAR;
@@ -2715,7 +2696,7 @@ pub unsafe extern "fastcall" fn xHalIoWritePartitionTable(
 
     BufferSize = max(512, SectorSize);
 
-    xHalGetPartialGeometry(DeviceObject, core::ptr::addr_of_mut!(ConventionalCylinders), core::ptr::addr_of_mut!(DiskSize));
+    let ConventionalCylinders = xHalGetPartialGeometry(DeviceObject);
 
     HalExamineMBR(DeviceObject, BufferSize, 0x55, core::ptr::addr_of_mut!(MbrBuffer));
     if !MbrBuffer.is_null() {
@@ -2951,8 +2932,6 @@ pub unsafe extern "C" fn xHalIoWritePartitionTable(
     let mut IsSuperFloppy: BOOLEAN = 0u8;
     let mut DoRewrite: BOOLEAN = 0u8;
     let mut IsMbr: BOOLEAN;
-    let mut ConventionalCylinders: ULONG = 0;
-    let mut DiskSize: LONGLONG = 0;
     let DiskLayout: PDISK_LAYOUT = PartitionBuffer as PDISK_LAYOUT;
     let mut MbrBuffer: PVOID = core::ptr::null_mut();
     let PartitionType: UCHAR;
@@ -2966,7 +2945,7 @@ pub unsafe extern "C" fn xHalIoWritePartitionTable(
 
     BufferSize = max(512, SectorSize);
 
-    xHalGetPartialGeometry(DeviceObject, core::ptr::addr_of_mut!(ConventionalCylinders), core::ptr::addr_of_mut!(DiskSize));
+    let ConventionalCylinders = xHalGetPartialGeometry(DeviceObject);
 
     HalExamineMBR(DeviceObject, BufferSize, 0x55, core::ptr::addr_of_mut!(MbrBuffer));
     if !MbrBuffer.is_null() {
