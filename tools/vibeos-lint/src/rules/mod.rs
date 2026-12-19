@@ -1028,7 +1028,9 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // crate (stable; private types included). scan_pack_drift only sees a LOST pack and
         // hand-written structs are not island-checked, so upstream-sync checked oleaut32's 16
         // SLTG structs by hand (2026-12-06). No C record / generic / bit-field / anonymous
-        // member: LISTED (`struct-vs-clang unevaluable:` / `no-c-match:`), never failed.
+        // member: LISTED (`struct-vs-clang unevaluable:` / `no-c-match:`), never failed. A type
+        // it should compare and could not (either side does not compile) IS a finding, and a
+        // build.ninja older than its CMake inputs is an error.
         // Deferred: reads build-<arch>/compile_commands.json and runs cargo check per arch.
         Box::new(struct_vs_clang::StructVsClang),
         // An integer literal labelled with a constant's name (`= 0x4D014; // IOCTL_SCSI_EXECUTE_IN`,
