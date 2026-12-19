@@ -239,6 +239,11 @@ fn reviewed(path: &str, name: &str, abi: &str) -> Option<(&'static str, bool)> {
         ) => "AtMostDispatch",
         ("ex-rust/src/handle.rs", "ExCreateHandle", "system") => "BelowDispatch",
         (
+            "ex-rust/src/locale.rs",
+            "NtQueryDefaultLocale" | "NtQueryInstallUILanguage" | "NtQueryDefaultUILanguage",
+            "system",
+        ) => "BelowDispatch",
+        (
             "ex-rust/src/resource.rs",
             "ExDeleteResourceLite" | "ExInitializeResourceLite",
             "system",
