@@ -338,8 +338,11 @@ is a lead.
       pcix.sys reads `MmConfigRange`, and pci.sys is the driver we boot. Nothing writes the
       value on x86 today, so pcix would run without ECAM: port this with the flip.
     - 8307f1ef7c (ISA interrupt translator): ported only the swapped Size/Version arguments of
-      HalpQueryInterface. Owed: the translator, HalConvertDeviceIdtToIrql, and all SCI
-      interrupts in HalpQueryResources. Read in outline only: e1774fe3d5 (legacy translators).
+      HalpQueryInterface. The rest waits for the pcix and acpi_new flips: no driver we load
+      asks the HAL for a translator (only pcix does), and the block of IDT vectors it hands
+      the ACPI driver is meant for acpi_new. With it: HalConvertDeviceIdtToIrql and reporting
+      every interrupt in HalpQueryResources. Read in outline only: e1774fe3d5 (legacy
+      translators), which has the same consumer.
     - Owed: the rest of the range.
 - **Worktree `vibeos-upstream-sync`** (branch `upstream-sync-2`, fully merged): removed at park.
 
