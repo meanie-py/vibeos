@@ -1521,9 +1521,17 @@ pub unsafe extern "system" fn HalBeginSystemInterrupt(
         apic_write(APIC_TPR, irql_to_tpr(current));
         (*pcr).IRR = current as ULONG;
         apic_send_eoi();
-        // The EOI already released the input, whatever its trigger mode, so re-request the
-        // vector here to be handled once the IRQL allows it.
-        apic_request_self_interrupt(Vector as UCHAR);
+        // A level input still asserted after the EOI is delivered again by its I/O APIC, to be
+        // handled once the IRQL allows it. An edge is gone, so re-request that one here. Doing
+        // it for a level input too (upstream 10f851ef8e) marks the vector edge-triggered: its
+        // final EOI is then not broadcast, the I/O APIC's remote IRR stays set and the line is
+        // dead. The i386 USB boot hung that way.
+        let index = HalpVectorToIndex[Vector as usize] as ULONG;
+        let level = index < HalpMaxGsi
+            && apic_read_io_redirection_entry(index).trigger_mode() == APIC_TGM_LEVEL;
+        if !level {
+            apic_request_self_interrupt(Vector as UCHAR);
+        }
         return 0; // FALSE — pretend spurious
     }
 

@@ -309,6 +309,9 @@ is a lead.
     - Ported: d23b007a88 (acledit BOOLEAN layout), 710bdd139a and ffc14c5149 (netsh).
     - Ported: 0336b34609 (SetupQueryInfVersionInformationA/W), 30b22592d2 (bn-BD keyboard layout).
     - Ported: 538afdde7f and 10f851ef8e (HAL APIC line vectors, self interrupts).
+      Not taken from 10f851ef8e: the edge self interrupt for a level input in
+      HalBeginSystemInterrupt. It killed the USB line on i386 (stortest hung 3 of 3 boots, and
+      passed 3 of 3 once only edge inputs are re-requested).
     - Nothing to port: 8e11bc8c3f (VGA bootvid comments and a local; our bootvid is the
       framebuffer driver), e968f78df8 (a bootvid helper split, same output).
     - Ported: 28ba7f12fd (Sami Extended keyboard layout names).
