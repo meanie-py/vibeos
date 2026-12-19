@@ -912,14 +912,60 @@ Each bullet: idea, source, evidence it is still owed (checked against origin/mas
   (`/tmp/vibeos-cli/20261213-231558-4WLgbq-check-tooling-all`,
   `/tmp/vibeos-cli/20261214-004931-bRGXZi-check-tooling-all`); the same command re-run alone
   gives 0. A gate that hits it: re-run, don't bounce, and add the run dir here.
-- **amd64 pool corruption in process teardown: BUGCHECK 0x1E and 0x19 (OPEN, found
-  2026-12-13 by fex; smp-bringup owns).** **2 of 6 boots** that ran the appstorm32 payload
+- **amd64 appstorm32: the launcher wedges in CreateProcess, its 32-bit FS base pointing past
+  its TEB (ROOT-CAUSED by fex, fix `e9d08277659` on `wow64-syswow64-exes`, not yet on master
+  2026-12-18; found the same day by smp-bringup; fex owns).** 7 of 24 boots
+  of amd64 `--smp 2` appstorm32 hit `PAYLOAD_FAIL` after the suite's 2h timeout: 2 of 12 on
+  `67d73577b78` (`~/vibeos-flake-farm/fails/20261218-022528-amd64-PAYLOAD_FAIL`,
+  `20261218-034223-…`) and 5 of 12 on `3b3cd1a7a6c` (`20261218-065836-…`, `072311-…`,
+  `092242-…`, `092421-…`, `112530-…`). All seven preserve serial + hang-cpustate. The difference
+  between the two rates is not significant (Fisher p ≈ 0.37), and the signature is identical.
+  - **Shape, identical in all seven:** an app finishes (msconfig crashing with 0xc0000005, or
+    mmc_new, mplay32, cpl-desk, drwtsn32 exiting normally, so this is not crash-exit handling).
+    The launcher opens the next image, the kernel builds its PEB32, and then the launcher's own
+    CreateProcess faults: `[FEX-WOW64C] guest fault c0000005 eip=7c567e76`, AV read at
+    `0x7ffeX018` (X differs per run). `7c567e76` = `kernel32!BasePushProcessParameters+0xa6`.
+    The 32-bit SEH dispatch then faults on the same address in
+    `ntdll!RtlEnterCriticalSection+0x8` (`7e0400c8`), and the log stops. Both CPUs then sit in
+    the idle HLT (same RIP 5 s apart): every thread blocked, nothing spins.
+  - **Root cause (fex, `e9d08277659`):** `+0x18` is `TEB->Self`, read through `fs:`.
+    `KiSwapContextResume` asked `ApcState.Process` (the ATTACHED process) whether the incoming
+    thread is WoW64. CreateProcess attaches the parent's thread to the child before the child's
+    `Wow64Process` is set, so a switch-in inside that window skipped the CMTEB descriptor rewrite
+    and the thread ran on the previous thread's TEB32 base. The fix keys it on the owning process.
+  - **Discriminator:** the `eip=7c567e76` fault appears in exactly the hung boots, and in none of
+    the 17 clean ones across both farms.
+  - **To close:** once the fix is on master, re-farm appstorm32 (the command in the next entry)
+    and expect no `eip=7c567e76`. The same commit fails a stalled appstorm32 after 300 s, not 2 h.
+- **amd64 pool corruption in process teardown: BUGCHECK 0x1E and 0x19 (NOT REPRODUCED since
+  2026-12-18, likely fixed by batch 410; not closed; found 2026-12-13 by fex; smp-bringup owns).** **2 of 6 boots** that ran the appstorm32 payload
   hit it; the 16 vdmprobe-only boots were all clean (22 payload-workload serial logs in all:
   in a `--repeat` run, boot and payload stages are separate QEMU sessions). Both hits were
   without a tripwire; none of the 4 clean appstorm32 boots caught anything, 1 under
   `SPECIALPOOL=MRGN` and 2 under `SPECIALPOOL=*`, so special pool has not caught it yet.
   Both are in MM's section teardown as a process exits. Symbolize with **ntkrnlmp.exe** (the
   smoke boots `-smp 2`; `ntoskrnl.exe` gives wrong names at the same offsets):
+  - **Not reproduced on `67d73577b78`: 0 of 12 (2026-12-18, smp-bringup), likely fixed by
+    batch 410** (the proto-PTE demand-zero OOM path; the bisect note below predicted exactly this
+    if they shared a root). Farm `/tmp/vibeos-cli/20261218-000911-ZJQpTV-farm-all` (amd64
+    `--smp 2`, appstorm32, no tripwire). At fex's 2-of-6 rate, 0 of 12 is ~0.8% likely by chance.
+    Also 0 of 12 with the INDELETE fix below (`20261218-044526-OtjGFc-farm-all`, `3b3cd1a7a6c`).
+    Re-farm it as the regression check for any MM batch (needs build-i386 from the same tree):
+    `VIBEOS_PAYLOAD=appstorm32 ./vibeos-cli build --arch amd64 && ./vibeos-cli farm --arches amd64 --smp 2 --workers 2 --boots 12 --payload appstorm32`.
+    Expect the launcher FS/TEB hang (its own entry, ~29% of boots) among the failures until it is
+    fixed; count only bugchecks for this entry.
+  - **A related SMP race, fixed regardless (2026-12-18):** `MmGetSegmentRmap` had the C's
+    `MM_SEGMENT_INDELETE` check stubbed to `false`, so page-out on another CPU
+    (`MmPageOutPhysicalAddress` → `MmGetSectionAssociation`) could take the refcount 0 → 1 on a
+    segment `MmDereferenceSegmentWithLock` was freeing. vibeos-lint `scan_stubbed_condition` now
+    rejects that shape. Why special pool can't see an rmap use-after-free: `MrMp` entries recycle
+    through an NPAGED lookaside (depth 50) and never reach ExFreePool, so arming `pMrM` needs a
+    lookaside bypass first (as IoAllocateIrp has for `Irp `).
+  - **Another candidate cause, not shown to be this one (2026-12-18):** the amd64 and i386 TLB
+    shootdowns could skip a CPU. `KeInvalidateTlbEntry` / `KeFlushProcessTb` flush locally, then
+    call the shootdown at the caller's IRQL; a thread that migrated in between never flushed the
+    CPU it was now on (and amd64, reading its CPU mask before raising, could skip the one it
+    left). Fix: branch `prcb-pin`, `780e28e1111`.
   - `0x1E` (`/tmp/vibeos-cli/20261213-085903-xTfllu-smoke-amd64`, vdmprobe+appstorm32,
     as vdmprobe.exe exited): `MmCleanProcessAddressSpace` → `MiRosCleanupMemoryArea` →
     `MiRosUnmapViewOfSection` → `MmUnmapViewOfSegment` → `ExFreePoolWithTag(TAG_MM_REGION)`
