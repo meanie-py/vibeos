@@ -743,8 +743,8 @@ FUNC KiInterruptDispatch
     /* The error code is a pointer to the interrupt object's code */
     EnterTrap (TF_HAS_ERROR_CODE OR TF_SAVE_ALL OR TF_IRQL)
 
-    /* Increase interrupt count */
-    inc dword ptr gs:[PcInterruptCount];
+    /* Match CpuCounter::Interrupt even when another CPU samples it. */
+    lock inc dword ptr gs:[PcInterruptCount];
 
     /* Save rbx and rsi in the trap frame */
     mov [rbp + KTRAP_FRAME_Rbx], rbx
