@@ -143,7 +143,11 @@ pub unsafe fn pinned_prcb() -> *mut ddk::_KPRCB {
             #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
             let unmasked = {
                 let flags: usize;
-                core::arch::asm!("pushf", "pop {}", out(reg) flags, options(preserves_flags));
+                // Never a bare `pushf`: on i386 Intel syntax makes it the 16-bit form.
+                #[cfg(target_arch = "x86")]
+                core::arch::asm!("pushfd", "pop {:e}", out(reg) flags, options(preserves_flags));
+                #[cfg(target_arch = "x86_64")]
+                core::arch::asm!("pushfq", "pop {}", out(reg) flags, options(preserves_flags));
                 flags & 0x200 != 0
             };
             #[cfg(target_arch = "aarch64")]

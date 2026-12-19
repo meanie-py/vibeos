@@ -1557,6 +1557,16 @@ and is source-first.
   **When a C/Rust diff flips direction between runs, look for uninitialized memory in BOTH**:
   dump raw bytes, not the decoded value.
 
+### i386: a bare `pushf` in `asm!` pushes two bytes and shifts the stack
+**Symptom.** i386 dies at `[FLDR] phase: handoff to kernel` with `0x0000000A`, P1 = P4 = an EIP in no
+module and P2 = 0xffffffff, the same values every boot. The trap frame looks like stack words read two
+bytes out of place (`Ebp=47550003 Esp=00034522`). amd64 boots.
+**Cause.** Rust's `asm!` is Intel syntax, where `pushf` on i386 is the 16-bit `pushfw` (`66 9c`). The
+`pop` after it takes four bytes, so ESP ends two too high and a later `ret` goes nowhere. On amd64 the
+same text is `pushfq`, so only i386 breaks, and a type-check says nothing.
+**Fix.** Write `pushfd` / `popfd` on i386 and `pushfq` / `popfq` on amd64. To check a build:
+`llvm-objdump -d ntoskrnl.exe | grep -A1 pushfw`; a `popl %reg` right after one is this bug.
+
 ## LLVM folds: ud2, captures(none), and the CGU lottery
 
 > **2026-07-05 status:** the volatile-blind attribute-deduction root is **fixed in the shipping
