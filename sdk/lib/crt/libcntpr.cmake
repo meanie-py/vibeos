@@ -589,7 +589,7 @@ list(REMOVE_ITEM LIBCNTPR_SOURCE string/wctype.c)
 
 # The rest of the plain-C members, as Rust objects (sdk/lib/rust/libcntpr-objects/README.md):
 # one object per C file, so each stays a lazily pulled archive member as the C was.
-foreach(_pair
+set(_libcntpr_objects
         string/atol.c:atol
         math/exp2f.c:exp2f
         misc/fltused.c:fltused
@@ -597,6 +597,14 @@ foreach(_pair
         mbstring/mbstrlen.c:mbstrlen
         printf/vprintf.c:vprintf
         string/winesup.c:winesup)
+if(ARCH STREQUAL "i386")
+    # cnt-rust owns it on amd64/arm64 (the MATH-TIERB removal above)
+    list(APPEND _libcntpr_objects math/nexttowardf.c:nexttowardf)
+elseif(ARCH STREQUAL "arm64")
+    # the musl sqrt's helpers (math/math.cmake's arm64 list)
+    list(APPEND _libcntpr_objects math/__math_invalid.c:math_invalid math/sqrt_data.c:sqrt_data)
+endif()
+foreach(_pair ${_libcntpr_objects})
     string(REPLACE ":" ";" _pair ${_pair})
     list(GET _pair 0 _c)
     list(GET _pair 1 _rs)

@@ -674,7 +674,14 @@ pub unsafe extern "system" fn MmGetSegmentRmap(Page: PFN_NUMBER, RawOffset: *mut
         if RMAP_IS_SEGMENT((*current_entry).Address) {
             Result = (*current_entry).Process as PVOID;
             *RawOffset = ((*current_entry).Address as ULONG_PTR & !RMAP_SEGMENT_MASK) as ULONG;
-            if /* TODO: _CACHE_SECTION_PAGE_TABLE not in bindgen */ false {
+            // The C refuses a segment that is being deleted, and this check was once stubbed to
+            // `false`. MmDereferenceSegmentWithLock sets MM_SEGMENT_INDELETE under the PFN lock,
+            // then drops the lock and frees the segment's pages, page tables and the segment.
+            // The segment rmap stays on the page until that is done, so page-out on another CPU
+            // still finds it here, and MmGetSectionAssociation would take the refcount 0 -> 1
+            // on memory that is being freed.
+            let page_table = Result as *mut crate::mm::section_table::_CACHE_SECTION_PAGE_TABLE;
+            if *(*(*page_table).Segment).Flags & MM_SEGMENT_INDELETE != 0 {
                 return core::ptr::null_mut();
             }
 

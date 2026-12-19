@@ -49,7 +49,7 @@ fn main() {
 
     Linker::new(target_json)
         .rust_staticlib("hhctrl-rust")
-        .c_from_compile_db("hhctrl_shims", &["dll/win32/hhctrl.ocx/rust_cohab_stub.c", "dll/win32/hhctrl.ocx/guid.c"])
+        .c_from_compile_db("hhctrl_shims", &["dll/win32/hhctrl.ocx/rust_cohab_stub.c"])
         .rc("dll/win32/hhctrl.ocx/hhctrl.rc", rc_includes, rc_flags, rc_defines)
         .spec2def("dll/win32/hhctrl.ocx/hhctrl.ocx.spec", "hhctrl.ocx")
         .import_lib("dll/win32/advapi32/advapi32.spec", "advapi32.dll", "advapi32")
