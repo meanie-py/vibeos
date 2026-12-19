@@ -1800,7 +1800,7 @@ trees:
     upstream: https://github.com/sebkirche/treelist
     license: GPL-3.0-or-later
     license_ref: vendor/treelist/treelist.c
-    modified: unknown
+    modified: yes  # TreeListSetOrderArray's default-order loop (uCol++ undid uCol--: infinite loop)
     version:
       file: media/doc/3rd Party Files.txt
       pattern: 'Path: base/setup/reactos/treelist.c\s+(?:Path: [^\r\n]+\s+)*Used Version: ([^\r\n]+)'

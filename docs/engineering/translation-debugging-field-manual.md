@@ -1699,6 +1699,22 @@ the LH size but still started its packed strings at `current_aa.add(1)` on the X
 so AdapterName landed on `FirstGatewayAddress` and wbemprox walked string bytes as a list
 (`0x4000000000000000`). Grep the pointer's type, not just the size constant.
 
+### C 12 vs Rust 16 for a COM impl struct: shlobj.h declares the interfaces at pack 1
+**Symptom:** `struct_vs_clang` on amd64/arm64 says a C impl struct shaped
+`{ IFoo IFoo_iface; LONG ref; }` is 12 bytes where the Rust is 16 (shell32's
+IApplicationDestinationsImpl / IApplicationDocumentListsImpl in shellpath.c), and the TU has no
+`#pragma pack` of its own.
+**Cause:** not a leaked pshpack4. `sdk/include/psdk/shlobj.h` opens `<pshpack1.h>` ("this header
+is byte packed", as Wine's does) and only then includes `<shtypes.h>` and `<shobjidl.h>`. In a TU
+where shlobj.h is the first to include shobjidl.h, every interface struct in it (one vtbl pointer)
+is 8 bytes with alignment 1, so an impl struct at default pack puts the next field at offset 8 and
+ends at 12, alignment 4. Measured: replay the `#pragma pack` stack over `clang -E` of the TU up to
+the interface's declaration (pack 1, depth 1 at shobjidl.h), and probe `_Alignof(IFoo)`.
+**Fix:** for a private impl struct the difference is harmless: only that TU reads it, and the Rust's
+16 is the natural layout, so baseline the finding with this cause. Moving the includes above the
+pshpack1 changes interface and shtypes alignment in every shell module: a shell-wide ABI change
+that needs its own lane, a gate, and a check against the MS SDK's shlobj_core.h first.
+
 ### Never hand-roll a shadow struct for a type bindgen already emits
 The single highest-yield rule in this section: hand-rolled mirrors drift; bindgen's are
 size-verified. Real damage:
