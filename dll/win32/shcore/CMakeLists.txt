@@ -18,7 +18,9 @@ add_definitions(-DCONST_VTABLE)
 # How cmake compiled the target's sources, now on the OBJECT libraries.
 # Generated inputs those compiles read, ordered before them.
 add_library(shcore_shims OBJECT rust_cohab_stub.c)
-target_link_libraries(shcore_shims PRIVATE crtheap wine wine_dll_canunload libole32 libadvapi32 libadvapi32_vista libkernel32 libntdll)
+# crtheap's heap shims come from Rust (sdk/lib/rust/crtheap-rust, the cell's .rust_lib); the
+# C crtheap is linked only by the shcore_c oracle now (c_oracle.cmake).
+target_link_libraries(shcore_shims PRIVATE wine wine_dll_canunload libole32 libadvapi32 libadvapi32_vista libkernel32 libntdll)
 set_wine_module(shcore_shims)
 add_dependencies(shcore_shims psdk)
 add_cargo_module(shcore shcore-cargo shcore.dll

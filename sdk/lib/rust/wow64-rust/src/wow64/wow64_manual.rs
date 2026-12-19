@@ -1357,7 +1357,7 @@ pub struct WOW64_THREAD_BASIC_INFO {
     pub BasePriority: LONG,
 }
 
-pub const WOW64_MAXIMUM_WAIT_OBJECTS: u32 = 64;
+pub const WOW64_MAXIMUM_WAIT_OBJECTS: u32 = super::wait_handles::MAX_WAIT_OBJECTS;
 
 pub const WOW64_ITEB32_STACKBASE: u32 = 0x08;
 pub const WOW64_ITEB32_STACKLIMIT: u32 = 0x0C;
@@ -9133,23 +9133,18 @@ unsafe extern "C" fn Wow64Manual_NtSetContextThread(a: *mut ULONG) -> NTSTATUS {
 }
 
 unsafe extern "C" fn Wow64Manual_NtWaitForMultipleObjects(a: *mut ULONG) -> NTSTATUS {
-    let Count: ULONG = *a.add(0 as usize);
-    let Handles32: *const ULONG = *a.add(1 as usize) as ULONG_PTR as *const ULONG;
-    let mut Handles64: [HANDLE; (WOW64_MAXIMUM_WAIT_OBJECTS as _)] = [core::ptr::null_mut(); (WOW64_MAXIMUM_WAIT_OBJECTS as _)];
-    let mut i: ULONG;
-
-    if Count == 0 as ULONG || Count > WOW64_MAXIMUM_WAIT_OBJECTS as ULONG {
-        return 0xC00000EF as ULONG as NTSTATUS;
-    }
-    if Handles32.is_null() {
-        return 0xC00000F0 as ULONG as NTSTATUS;
-    }
-
-    i = 0 as ULONG;
-    while i < Count {
-        Handles64[i as usize] = *Handles32.add(i as usize) as LONG as LONG_PTR as HANDLE;
-        i = i.wrapping_add(1);
-    }
+    use super::wait_handles::{WaitError, WaitHandles};
+    let Count = *a;
+    let handles = match WaitHandles::new(*a.add(1), Count) {
+        Ok(handles) => handles,
+        Err(WaitError::Count) => return 0xC00000EFu32 as NTSTATUS, // STATUS_INVALID_PARAMETER_1
+        Err(WaitError::Array) => return 0xC00000F0u32 as NTSTATUS, // STATUS_INVALID_PARAMETER_2
+    };
+    let mut Handles64 = [core::ptr::null_mut(); WOW64_MAXIMUM_WAIT_OBJECTS as usize];
+    // SAFETY: the guest supplies initialized, readable words through capture.
+    // The validated byte offsets zero-extend into this process. Do not borrow
+    // a guest slice or require guest alignment. The syscall sees our copy.
+    handles.capture(&mut Handles64, |addr| (addr as usize as *const ULONG).read_unaligned());
 
     return NtWaitForMultipleObjects(
         Count,

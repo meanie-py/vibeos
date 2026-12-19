@@ -861,8 +861,20 @@ dependencies = [
 name = "browseui-cargo"
 version = "0.1.0"
 dependencies = [
- "panic-lean",
+ "panic-common",
  "reactos-link",
+]
+
+[[package]]
+name = "browseui-rust"
+version = "0.1.0"
+dependencies = [
+ "atlclasses-rust",
+ "conutils-h",
+ "ntdll-sys",
+ "panic-common",
+ "strsafe-rust",
+ "win32macros-rust",
 ]
 
 [[package]]
@@ -1652,6 +1664,63 @@ name = "cport-rust"
 version = "0.1.0"
 
 [[package]]
+name = "cpprt-delete"
+version = "0.1.0"
+
+[[package]]
+name = "cpprt-delete-array"
+version = "0.1.0"
+
+[[package]]
+name = "cpprt-delete-array-sized"
+version = "0.1.0"
+
+[[package]]
+name = "cpprt-delete-sized"
+version = "0.1.0"
+
+[[package]]
+name = "cpprt-guard-abort"
+version = "0.1.0"
+
+[[package]]
+name = "cpprt-guard-acquire"
+version = "0.1.0"
+
+[[package]]
+name = "cpprt-guard-release"
+version = "0.1.0"
+
+[[package]]
+name = "cpprt-new"
+version = "0.1.0"
+
+[[package]]
+name = "cpprt-new-array"
+version = "0.1.0"
+
+[[package]]
+name = "cpprt-pure-virtual"
+version = "0.1.0"
+
+[[package]]
+name = "cpprt-rust"
+version = "0.1.0"
+dependencies = [
+ "cpprt-delete",
+ "cpprt-delete-array",
+ "cpprt-delete-array-sized",
+ "cpprt-delete-sized",
+ "cpprt-guard-abort",
+ "cpprt-guard-acquire",
+ "cpprt-guard-release",
+ "cpprt-new",
+ "cpprt-new-array",
+ "cpprt-pure-virtual",
+ "panic-common",
+]
+
+[[package]]
 name = "crc32"
 version = "0.1.0"
 
@@ -1731,6 +1800,13 @@ version = "0.1.0"
 dependencies = [
  "panic-lean",
  "reactos-link",
+]
+
+[[package]]
+name = "crtheap-rust"
+version = "0.1.0"
+dependencies = [
+ "panic-common",
 ]
 
 [[package]]
@@ -4384,6 +4460,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "gcc-compat-rust"
+version = "0.1.0"
+dependencies = [
+ "panic-common",
+ "strsafe-rust",
+]
+
+[[package]]
 name = "gdi32-cargo"
 version = "0.1.0"
 dependencies = [
@@ -5502,6 +5586,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "kdstub-rust"
+version = "0.1.0"
+
+[[package]]
 name = "kdvm-cargo"
 version = "0.1.0"
 dependencies = [
@@ -6192,6 +6280,14 @@ version = "0.1.0"
 dependencies = [
  "panic-lean",
  "reactos-link",
+]
+
+[[package]]
+name = "mbedtls-reactos-rust"
+version = "0.1.0"
+dependencies = [
+ "panic-common",
+ "strsafe-rust",
 ]
 
 [[package]]
@@ -10548,6 +10644,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "shdocvw_sublib-rust"
+version = "0.1.0"
+dependencies = [
+ "atlclasses-rust",
+ "conutils-h",
+ "ntdll-sys",
+ "panic-common",
+ "strsafe-rust",
+ "win32macros-rust",
+ "winelist-rust",
+]
+
+[[package]]
 name = "shell32-cargo"
 version = "0.1.0"
 dependencies = [
@@ -10570,6 +10679,18 @@ dependencies = [
 
 [[package]]
 name = "shellbars-rust"
+version = "0.1.0"
+dependencies = [
+ "atlclasses-rust",
+ "conutils-h",
+ "ntdll-sys",
+ "panic-common",
+ "strsafe-rust",
+ "win32macros-rust",
+]
+
+[[package]]
+name = "shellfind-rust"
 version = "0.1.0"
 dependencies = [
  "atlclasses-rust",

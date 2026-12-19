@@ -319,12 +319,18 @@ unsafe extern "C" fn check_transform_applicable(
     mut package: *mut MSIPACKAGE,
     mut transform: *mut IStorage,
 ) -> UINT {
+    // Wine 2d239a69: the version flags only say WHICH parts to compare; the comparison
+    // itself is NEWEQUALBASEVERSION.
+    const supported_flags_versions: UINT = (MSITRANSFORM_VALIDATE_MAJORVERSION
+        | MSITRANSFORM_VALIDATE_MINORVERSION
+        | MSITRANSFORM_VALIDATE_UPDATEVERSION) as UINT;
+    const supported_flags_comparison: UINT = MSITRANSFORM_VALIDATE_NEWEQUALBASEVERSION as UINT;
     const supported_flags: UINT = (MSITRANSFORM_VALIDATE_PRODUCT
         | MSITRANSFORM_VALIDATE_LANGUAGE
         | MSITRANSFORM_VALIDATE_PLATFORM
-        | MSITRANSFORM_VALIDATE_MAJORVERSION
-        | MSITRANSFORM_VALIDATE_MINORVERSION
-        | MSITRANSFORM_VALIDATE_UPGRADECODE) as UINT;
+        | MSITRANSFORM_VALIDATE_UPGRADECODE) as UINT
+        | supported_flags_comparison
+        | supported_flags_versions;
     let mut si: *mut MSISUMMARYINFO = ::core::ptr::null_mut::<MSISUMMARYINFO>();
     let mut r: UINT = 0;
     let mut valid_flags: UINT = 0 as UINT;
@@ -340,7 +346,9 @@ unsafe extern "C" fn check_transform_applicable(
         return r;
     }
     wanted_flags = msi_suminfo_get_int32(si, PID_CHARCOUNT as UINT) as UINT;
-    wanted_flags &= 0xffff as UINT; /* mask off error condition flags */
+    // The validation flags are the HIGH word of PID_CHARCOUNT; the low word is the error
+    // conditions. Masking with 0xffff validated against the wrong half (Wine 2d239a69).
+    wanted_flags >>= 16;
 
     TRACE!("validation flags 0x%04x\n", wanted_flags);
 
@@ -409,8 +417,9 @@ unsafe extern "C" fn check_transform_applicable(
         free(product_code_installed as *mut ::core::ffi::c_void);
     }
     free(template as *mut ::core::ffi::c_void);
-    if wanted_flags & (MSITRANSFORM_VALIDATE_MAJORVERSION as UINT) != 0 {
-        let mut product_version_installed: *mut WCHAR =
+    valid_flags |= wanted_flags & supported_flags_versions;
+    if (wanted_flags & supported_flags_comparison) != 0 && (wanted_flags & supported_flags_versions) != 0 {
+        let product_version_installed: *mut WCHAR =
             msi_dup_property((*package).db, RUSTCONV_WSTR_6D1579B9C364.as_ptr());
         let mut major_installed: DWORD = 0;
         let mut minor_installed: DWORD = 0;
@@ -433,39 +442,20 @@ unsafe extern "C" fn check_transform_applicable(
             core::ptr::addr_of_mut!(minor),
         );
 
-        if major_installed == major {
-            valid_flags |= MSITRANSFORM_VALIDATE_MAJORVERSION as UINT;
-            wanted_flags &= !(MSITRANSFORM_VALIDATE_MINORVERSION as UINT);
+        let equal = if wanted_flags & (MSITRANSFORM_VALIDATE_UPDATEVERSION as UINT) != 0 {
+            major_installed == major && (minor_installed >> 16) == (minor >> 16)
+        } else if wanted_flags & (MSITRANSFORM_VALIDATE_MINORVERSION as UINT) != 0 {
+            major_installed == major
+        } else {
+            (major_installed >> 16) == (major >> 16)
+        };
+        if equal {
+            valid_flags |= supported_flags_comparison;
         }
         free(product_version_installed as *mut ::core::ffi::c_void);
-    } else if wanted_flags & (MSITRANSFORM_VALIDATE_MINORVERSION as UINT) != 0 {
-        let mut product_version_installed: *mut WCHAR =
-            msi_dup_property((*package).db, RUSTCONV_WSTR_6D1579B9C364.as_ptr());
-        let mut major_installed: DWORD = 0;
-        let mut minor_installed: DWORD = 0;
-        let mut major: DWORD = 0;
-        let mut minor: DWORD = 0;
-
-        if product_version_installed.is_null() {
-            free_transform_desc(desc);
-            msiobj_release(core::ptr::addr_of_mut!((*si).hdr));
-            return ERROR_INSTALL_PACKAGE_INVALID as UINT;
-        }
-        msi_parse_version_string(
-            product_version_installed as LPCWSTR,
-            core::ptr::addr_of_mut!(major_installed),
-            core::ptr::addr_of_mut!(minor_installed),
-        );
-        msi_parse_version_string(
-            (*desc).version_from as LPCWSTR,
-            core::ptr::addr_of_mut!(major),
-            core::ptr::addr_of_mut!(minor),
-        );
-
-        if major_installed == major && minor_installed == minor {
-            valid_flags |= MSITRANSFORM_VALIDATE_MINORVERSION as UINT;
-        }
-        free(product_version_installed as *mut ::core::ffi::c_void);
+    } else {
+        /* No version validation required, so the version equality condition should be true. */
+        valid_flags |= supported_flags_comparison;
     }
     if wanted_flags & (MSITRANSFORM_VALIDATE_UPGRADECODE as UINT) != 0 {
         let mut upgrade_code_installed: *mut WCHAR =
@@ -485,6 +475,7 @@ unsafe extern "C" fn check_transform_applicable(
     free_transform_desc(desc);
     msiobj_release(core::ptr::addr_of_mut!((*si).hdr));
     if (valid_flags & wanted_flags) != wanted_flags {
+        TRACE!("wanted_flags=0x%04x, but valid_flags=0x%04x\n", wanted_flags, valid_flags);
         return ERROR_FUNCTION_FAILED as UINT;
     }
     TRACE!("applicable transform\n");
@@ -506,15 +497,15 @@ unsafe extern "C" fn apply_substorage_transform(
         debugstr_w(name as *const WCHAR)
     );
 
-    let fresh15 = name;
-    name = name.offset(1);
-    if *fresh15 != ':' as u16 {
+    // check before stepping past it, so the message shows the whole name (Wine 689e35cb)
+    if *name != ':' as u16 {
         ERR!(
             "expected a colon in %s\n",
             debugstr_w(name as *const WCHAR)
         );
         return ERROR_FUNCTION_FAILED as UINT;
     }
+    name = name.offset(1);
     r = IStorage_OpenStorage(
         (*patch_db).storage,
         name as LPCOLESTR,
@@ -568,18 +559,21 @@ pub unsafe extern "C" fn msi_check_patch_applicable(package: *mut MSIPACKAGE, si
     }
     guid_list = msi_suminfo_dup_string(si, PID_TEMPLATE as UINT) as LPWSTR;
     guids = msi_split_string(guid_list as *const WCHAR, ';' as WCHAR) as *mut LPWSTR;
-    i = 0 as UINT;
-    while !(*guids.offset(i as isize)).is_null() && ret != ERROR_SUCCESS as UINT {
-        if wcscmp(
-            *guids.offset(i as isize) as *const WCHAR,
-            product_code as *const WCHAR,
-        ) == 0
-        {
-            ret = ERROR_SUCCESS as UINT;
+    // no template string splits to NULL (Wine 73a0a806)
+    if !guids.is_null() {
+        i = 0 as UINT;
+        while !(*guids.offset(i as isize)).is_null() && ret != ERROR_SUCCESS as UINT {
+            if wcscmp(
+                *guids.offset(i as isize) as *const WCHAR,
+                product_code as *const WCHAR,
+            ) == 0
+            {
+                ret = ERROR_SUCCESS as UINT;
+            }
+            i = i.wrapping_add(1);
         }
-        i = i.wrapping_add(1);
+        free(guids as *mut core::ffi::c_void);
     }
-    free(guids as *mut core::ffi::c_void);
     free(guid_list as *mut core::ffi::c_void);
     free(product_code as *mut core::ffi::c_void);
     return ret;
@@ -1181,7 +1175,9 @@ unsafe extern "C" fn is_uninstallable(db: *mut MSIDATABASE) -> DWORD {
 
     if MSI_ViewFetch(view, core::ptr::addr_of_mut!(rec)) == ERROR_SUCCESS {
         let value: *const WCHAR = MSI_RecordGetString(rec, 1);
-        ret = wcstol(value, core::ptr::null_mut(), 10) as DWORD;
+        if !value.is_null() {
+            ret = wcstol(value, core::ptr::null_mut(), 10) as DWORD;
+        }
         msiobj_release(core::ptr::addr_of_mut!((*rec).hdr));
     }
 

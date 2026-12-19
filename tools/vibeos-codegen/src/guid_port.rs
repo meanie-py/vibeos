@@ -43,6 +43,8 @@ pub struct Plan {
     pub local: BTreeMap<String, Vec<u8>>,
     /// Other TUs of the same OBJECT library (they stay).
     pub other_tus: Vec<String>,
+    /// Kept GUIDs the body crate already defines, with the C's bytes.
+    pub in_body: BTreeSet<String>,
 }
 
 fn u16_at(b: &[u8], o: usize) -> Result<u16, String> {
@@ -158,7 +160,7 @@ fn engine_libs(root: &Path) -> Result<Vec<(String, BTreeMap<String, [u8; 16]>)>,
 }
 
 /// One compile_commands entry: repo-relative source and build-relative object.
-fn compile_entries(root: &Path, arch: &str) -> Result<Vec<(String, String)>, String> {
+pub(crate) fn compile_entries(root: &Path, arch: &str) -> Result<Vec<(String, String)>, String> {
     let db = root.join(format!("build-{arch}/compile_commands.json"));
     let raw = std::fs::read(&db).map_err(|e| {
         format!(
@@ -329,6 +331,7 @@ pub fn plan(root: &Path, arches: &[&str], cell: &str) -> Result<Plan, String> {
     let (_, defined) = defined.expect("read_any");
 
     let words = crate_words(&root.join(format!("sdk/lib/rust/{body}/src")))?;
+    let body_defs = crate_guid_defs(&root.join(format!("sdk/lib/rust/{body}/src")))?;
     let engines = engine_libs(root)?;
     let mut p = Plan {
         cell: cell.to_string(),
@@ -341,6 +344,21 @@ pub fn plan(root: &Path, arches: &[&str], cell: &str) -> Result<Plan, String> {
     };
     for (name, bytes) in &defined {
         if !words.contains(name) && !wanted_by_c.contains(name) {
+            continue;
+        }
+        // The body already defines it (a translated INITGUID block): a second definition is a
+        // duplicate symbol, and a different value is a translation bug to fix, not to choose.
+        if let Some(b) = body_defs.get(name) {
+            if b[..] != bytes[..] {
+                return Err(format!(
+                    "{name}: {} defines {} but {} defines {}",
+                    p.tu,
+                    format_guid(bytes[..16].try_into().expect("16")),
+                    p.body,
+                    format_guid(b)
+                ));
+            }
+            p.in_body.insert(name.clone());
             continue;
         }
         let mut found = None;
@@ -372,6 +390,64 @@ pub fn plan(root: &Path, arches: &[&str], cell: &str) -> Result<Plan, String> {
         }
     }
     Ok(p)
+}
+
+/// The `#[no_mangle]` GUID statics a crate's `src/` already defines (other than the
+/// `guid_data.rs` this tool writes), as `pub static NAME: T = T { Data1: 0x.., Data2: 0x..,
+/// Data3: 0x.., Data4: [0x.., ...] }` on one line, by name.
+fn crate_guid_defs(src: &Path) -> Result<BTreeMap<String, [u8; 16]>, String> {
+    let mut out = BTreeMap::new();
+    let mut stack = vec![src.to_path_buf()];
+    while let Some(d) = stack.pop() {
+        for e in std::fs::read_dir(&d).map_err(|e| format!("{}: {e}", d.display()))? {
+            let p = e.map_err(|e| e.to_string())?.path();
+            if p.is_dir() {
+                stack.push(p);
+                continue;
+            }
+            if p.extension().is_none_or(|x| x != "rs")
+                || p.file_name().is_some_and(|n| n == "guid_data.rs")
+            {
+                continue;
+            }
+            let text = std::fs::read_to_string(&p).map_err(|e| format!("{}: {e}", p.display()))?;
+            let mut prev = "";
+            for l in text.lines() {
+                if prev.trim() == "#[no_mangle]" {
+                    if let Some((name, g)) = parse_guid_static(l) {
+                        out.insert(name, g);
+                    }
+                }
+                prev = l;
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// `pub static NAME: T = T { Data1: 0x.., Data2: 0x.., Data3: 0x.., Data4: [..] };` (field
+/// names in either case) as the 16 bytes `DEFINE_GUID` lays out.
+pub fn parse_guid_static(l: &str) -> Option<(String, [u8; 16])> {
+    let rest = l.trim().strip_prefix("pub static ")?;
+    let (name, rest) = rest.split_once(':')?;
+    let body = rest.split_once('{')?.1.split_once('}')?.0;
+    let mut nums = Vec::new();
+    for tok in body.split(|c: char| c == ',' || c == '[' || c == ']' || c == ':' || c.is_whitespace()) {
+        if let Some(h) = tok.strip_prefix("0x") {
+            nums.push(u32::from_str_radix(h, 16).ok()?);
+        }
+    }
+    if nums.len() != 11 {
+        return None;
+    }
+    let mut g = [0u8; 16];
+    g[..4].copy_from_slice(&nums[0].to_le_bytes());
+    g[4..6].copy_from_slice(&(u16::try_from(nums[1]).ok()?).to_le_bytes());
+    g[6..8].copy_from_slice(&(u16::try_from(nums[2]).ok()?).to_le_bytes());
+    for i in 0..8 {
+        g[8 + i] = u8::try_from(nums[3 + i]).ok()?;
+    }
+    Some((name.trim().to_string(), g))
 }
 
 /// The body crate's `src/guid_data.rs` for a plan's local GUIDs and DEVPROPKEYs.
@@ -643,6 +719,61 @@ pub fn add_mod_decl(lib: &str, cell: &str) -> String {
     lines.join("\n") + "\n"
 }
 
+/// The `.cmake` in `dir` whose function defines `add_library(${_target}_shims OBJECT ...)`.
+pub(crate) fn template_cmake(root: &Path, dir: &str) -> Result<PathBuf, String> {
+    let d = root.join(dir);
+    let mut hits = Vec::new();
+    for e in std::fs::read_dir(&d).map_err(|e| format!("{}: {e}", d.display()))? {
+        let p = e.map_err(|e| e.to_string())?.path();
+        if p.extension().is_some_and(|x| x == "cmake")
+            && std::fs::read_to_string(&p).is_ok_and(|t| t.contains(TEMPLATE_HEAD))
+        {
+            hits.push(p);
+        }
+    }
+    match hits.as_slice() {
+        [one] => Ok(one.clone()),
+        [] => Err(format!(
+            "no CMakeLists `add_library(<shims> OBJECT ...)` and no {dir}/*.cmake with `{TEMPLATE_HEAD}`"
+        )),
+        _ => Err(format!("{dir} has more than one *.cmake with `{TEMPLATE_HEAD}`")),
+    }
+}
+
+const TEMPLATE_HEAD: &str = "add_library(${_target}_shims OBJECT";
+
+/// A versioned family's template with `${_srcdir}/<file>` commented out of its
+/// `add_library(${_target}_shims OBJECT` list, in the `# replaced by Rust (<note>)` form the
+/// cohab census reads. The source must stand alone on its line. Idempotent: every cell of the
+/// family runs this on the same file, and the second finds the line already commented.
+pub fn edit_cmake_template(text: &str, file: &str, note: &str) -> Result<String, String> {
+    let at = text.find(TEMPLATE_HEAD).ok_or("no template add_library")?;
+    let src = format!("${{_srcdir}}/{file}");
+    let done = format!("# {src}  # replaced by Rust");
+    let mut out = String::with_capacity(text.len());
+    let (mut found, mut pos, mut in_list) = (false, 0usize, false);
+    for l in text.split_inclusive('\n') {
+        pos += l.len();
+        if pos > at && !in_list && l.contains(TEMPLATE_HEAD) {
+            in_list = true;
+        } else if in_list && l.trim() == ")" {
+            in_list = false;
+        } else if in_list && l.trim() == src {
+            let indent = &l[..l.len() - l.trim_start().len()];
+            out += &format!("{indent}{done} ({note})\n");
+            found = true;
+            continue;
+        } else if in_list && l.trim_start().starts_with(&done) {
+            found = true;
+        }
+        out += l;
+    }
+    if !found {
+        return Err(format!("{src} is not a source of the ${{_target}}_shims template"));
+    }
+    Ok(out)
+}
+
 /// Apply a plan to the tree.
 pub fn write(root: &Path, p: &Plan) -> Result<Vec<PathBuf>, String> {
     let mut touched = Vec::new();
@@ -653,9 +784,22 @@ pub fn write(root: &Path, p: &Plan) -> Result<Vec<PathBuf>, String> {
     let new_build = edit_build_rs(&text, &p.shims, &p.tu, &libs)?;
 
     let (dir, file) = p.tu.rsplit_once('/').ok_or("TU path has no directory")?;
-    let cmake = root.join(dir).join("CMakeLists.txt");
-    let ctext = std::fs::read_to_string(&cmake).map_err(|e| format!("{}: {e}", cmake.display()))?;
-    let (new_cmake, lib_gone) = edit_cmake(&ctext, &p.shims, file)?;
+    let mut cmake = root.join(dir).join("CMakeLists.txt");
+    let mut ctext =
+        std::fs::read_to_string(&cmake).map_err(|e| format!("{}: {e}", cmake.display()))?;
+    let (new_cmake, lib_gone) = if ctext.contains(&format!("add_library({} OBJECT", p.shims)) {
+        edit_cmake(&ctext, &p.shims, file)?
+    } else {
+        // A versioned family's targets come from one function in a `.cmake` beside the TU
+        // (d3dx9_NN: d3dx9_36/d3dx9.cmake), so every cell of the family edits the same line.
+        cmake = template_cmake(root, dir)?;
+        ctext = std::fs::read_to_string(&cmake).map_err(|e| format!("{}: {e}", cmake.display()))?;
+        let note = format!(
+            "generated: tools/codegen guid-port {}, into the body's guid_data.rs",
+            p.cell
+        );
+        (edit_cmake_template(&ctext, file, &note)?, false)
+    };
 
     let lib_rs = root.join(format!("sdk/lib/rust/{}/src/lib.rs", p.body));
     let mut new_lib = None;
@@ -811,6 +955,23 @@ mod tests {
         assert!(edit_build_rs(&cell, "x_shims", "d/guid.c", &["uuid".into()]).is_err());
     }
 
+    #[test]
+    fn a_guid_the_body_already_defines_is_read_with_its_bytes() {
+        let (n, g) = parse_guid_static("pub static GUID_X: GUID = GUID { Data1: 0x0af1d87e, Data2: 0xfcfe, Data3: 0x4188, Data4: [0xbd, 0xeb, 0xa7, 0x90, 0x64, 0x71, 0xcb, 0xe3] };").unwrap();
+        assert_eq!(n, "GUID_X");
+        assert_eq!(g[..4], [0x7e, 0xd8, 0xf1, 0x0a]);
+        assert_eq!(g[15], 0xe3);
+        assert!(parse_guid_static("    pub static GUID_X: GUID;").is_none());
+    }
+    #[test]
+    fn a_versioned_template_comments_the_source_out_once() {
+        let t = "function(f V)\n    add_library(${_target}_shims OBJECT\n        # ${_srcdir}/a.c  # replaced by Rust (x)\n        ${_srcdir}/guid.c\n        ${_srcdir}/rust_cohab_stub.c\n        )\nendfunction()\n";
+        let o = edit_cmake_template(t, "guid.c", "generated: x_1").unwrap();
+        assert!(o.contains("        # ${_srcdir}/guid.c  # replaced by Rust (generated: x_1)\n"));
+        assert!(o.contains("        ${_srcdir}/rust_cohab_stub.c\n"));
+        assert_eq!(edit_cmake_template(&o, "guid.c", "generated: x_2").unwrap(), o);
+        assert!(edit_cmake_template(t, "other.c", "x").is_err());
+    }
     #[test]
     fn cmake_keeps_the_other_sources_or_deletes_the_library_and_its_dependency() {
         let t = "add_library(x_shims OBJECT rust_varargs_shim.c guid.c)\ntarget_link_libraries(x_shims PRIVATE libntoskrnl)\nadd_cargo_module(x x-cargo x.sys\n    EXTRA_DEPENDS x_shims psdk)\n";

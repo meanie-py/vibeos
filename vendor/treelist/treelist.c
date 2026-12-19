@@ -2509,7 +2509,10 @@ static int TreeListSetOrderArray(TreeListData *pData, unsigned uItems, unsigned 
 				return 0;
 			}
 		} else {
-			for(uCol = pData->uColumnCount; uCol > 0; uCol++) {		// Standartreihenfolge
+			// vibeos: upstream had `uCol++` here, which undoes the `uCol--` below, so any
+			// non-empty "reset to default order" spun forever (clang folds it to a
+			// branch-to-self; scan_ud2 on arm64 reactos.exe). Count down once per column.
+			for(uCol = pData->uColumnCount; uCol > 0;) {		// Standartreihenfolge
 				uCol--;
 				aArray[uCol] = uCol;
 			}

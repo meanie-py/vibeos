@@ -1010,6 +1010,7 @@ impl CISFBand {
     pub unsafe fn DefWindowProc(&mut self, msg: UINT, w: WPARAM, l: LPARAM) -> LRESULT {
         atl_rust::win::def_window_proc(self.__base0.m_hWnd as _, msg as u32, w as usize, l as isize) as LRESULT
     }
+    pub unsafe fn DefWindowProcW(&mut self, msg: UINT, w: WPARAM, l: LPARAM) -> LRESULT { self.DefWindowProc(msg, w, l) }
     /// ATL `CWindowImpl::Create(hWndParent, rect, szWindowName, dwStyle, dwExStyle, MenuOrID)`; a zero style is CControlWinTraits's (`T::GetWndStyle`). Named as the C++ qualifies it, since a class's own `Create` hides it.
     pub unsafe fn CWindowImpl_Create(&mut self, parent: HWND, rect: *mut RECT, name: LPCWSTR, style: DWORD, ex_style: DWORD, menu_or_id: impl atl_rust::win::MenuOrId) -> HWND {
         let style = if style == 0 { (WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN | WS_CLIPSIBLINGS) as DWORD } else { style };
@@ -1249,6 +1250,7 @@ impl CBaseBar {
     pub unsafe fn DefWindowProc(&mut self, msg: UINT, w: WPARAM, l: LPARAM) -> LRESULT {
         atl_rust::win::def_window_proc(self.__base0.m_hWnd as _, msg as u32, w as usize, l as isize) as LRESULT
     }
+    pub unsafe fn DefWindowProcW(&mut self, msg: UINT, w: WPARAM, l: LPARAM) -> LRESULT { self.DefWindowProc(msg, w, l) }
     /// ATL `CWindowImpl::Create(hWndParent, rect, szWindowName, dwStyle, dwExStyle, MenuOrID)`; a zero style is CControlWinTraits's (`T::GetWndStyle`). Named as the C++ qualifies it, since a class's own `Create` hides it.
     pub unsafe fn CWindowImpl_Create(&mut self, parent: HWND, rect: *mut RECT, name: LPCWSTR, style: DWORD, ex_style: DWORD, menu_or_id: impl atl_rust::win::MenuOrId) -> HWND {
         let style = if style == 0 { (WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN | WS_CLIPSIBLINGS) as DWORD } else { style };

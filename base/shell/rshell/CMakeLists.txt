@@ -18,7 +18,7 @@ add_library(rshell_shims OBJECT
     )
 # shellbars is Rust here too: rshell-cargo links shellbars-rust (`engine:shellbars_rust`),
 # so neither the C++ shellbars objects nor the C++ CComModule their CComObject<T> needed
-# (the retired atl_module shim) are in this DLL. browseui still compiles the C++ shellbars.
+# (the retired atl_module shim) are in this DLL. browseui links shellbars-rust too (batch 435).
 target_link_libraries(rshell_shims PRIVATE uuid wine cpprt atl_classes libbrowseui libuxtheme libshlwapi libadvapi32 libshell32 libcomctl32 libgdi32 libole32 libuser32 libmsvcrt libkernel32 libntdll)
 target_compile_definitions(rshell_shims PRIVATE UNICODE _UNICODE)
 if(CMAKE_C_COMPILER_ID STREQUAL "GNU")

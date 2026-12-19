@@ -342,19 +342,32 @@ unsafe fn ki_tb_shootdown(va: u64) {
     use core::sync::atomic::Ordering;
     use crate::ke::processor::KeActiveProcessors;
 
-    let me = (*(KeGetCurrentPrcb())).SetMember;
-    let scope = ki_tb_scope(va);
-    let targets = core::ptr::read_volatile(core::ptr::addr_of!(KeActiveProcessors)) & !me & scope;
-    if targets == 0 {
-        return;
-    }
-
-    // Pin to this CPU for the duration (no migration mid-protocol).
+    // Pin to this CPU BEFORE deciding who "me" is, and for the whole protocol. Callers
+    // (KeInvalidateTlbEntry / KeFlushProcessTb) flush their local TLB and then come here at
+    // their own IRQL, so a thread can migrate from A to B in between, or between reading
+    // SetMember and raising: B would then send "everyone but A" (itself), and A, the CPU
+    // whose TLB may still hold the old translation, would never be flushed. With 2 CPUs that
+    // skips the only remote CPU. So: pin, flush THIS CPU again, then shoot down the rest.
     let old_irql = KeGetCurrentIrql();
     let raised = old_irql < DISPATCH_LEVEL;
     let mut prev: KIRQL = old_irql;
     if raised {
         prev = KfRaiseIrql(DISPATCH_LEVEL);
+    }
+    if va == KI_TB_FLUSH_FULL {
+        core::arch::asm!("mov {t}, cr3", "mov cr3, {t}", t = out(reg) _, options(nostack));
+    } else {
+        core::arch::asm!("invlpg [{}]", in(reg) va, options(nostack, preserves_flags));
+    }
+
+    let me = (*(KeGetCurrentPrcb())).SetMember; // PRCB: pinned, raised to DISPATCH above
+    let scope = ki_tb_scope(va);
+    let targets = core::ptr::read_volatile(core::ptr::addr_of!(KeActiveProcessors)) & !me & scope;
+    if targets == 0 {
+        if raised {
+            KeLowerIrql(prev);
+        }
+        return;
     }
 
     // Serialize senders, servicing our own pending requests while we wait.

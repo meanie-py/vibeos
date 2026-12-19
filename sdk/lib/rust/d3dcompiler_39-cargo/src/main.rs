@@ -8,6 +8,8 @@
 #![no_main]
 #![allow(internal_features)]
 
+mod version_data; // generated: tools/codegen version-port
+
 #[panic_handler]
 fn panic(info: &core::panic::PanicInfo) -> ! {
     panic_common::panic_common(env!("CARGO_PKG_NAME"), info)

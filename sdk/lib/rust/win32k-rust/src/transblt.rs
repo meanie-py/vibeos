@@ -148,7 +148,7 @@ unsafe fn eng_transparent_blt_body(
     match ClippingType {
         DC_TRIVIAL => {
             Ret = (DibFunctionsForBitmapFormat[(*psoDest).iBitmapFormat as usize]
-                .DIB_TransparentBlt)(
+                .DIB_TransparentBlt.unwrap_unchecked())(
                 OutputObj,
                 InputObj,
                 &mut OutputRect,
@@ -176,7 +176,7 @@ unsafe fn eng_transparent_blt_body(
                 InputToCombinedRect.right = InputRect.left
                     + (CombinedRect.right - OutputRect.left) * SrcWidth / DstWidth;
                 Ret = (DibFunctionsForBitmapFormat[(*psoDest).iBitmapFormat as usize]
-                    .DIB_TransparentBlt)(
+                    .DIB_TransparentBlt.unwrap_unchecked())(
                     OutputObj,
                     InputObj,
                     &mut CombinedRect,
@@ -238,7 +238,7 @@ unsafe fn eng_transparent_blt_body(
                             + (CombinedRect.right - OutputRect.left) * SrcWidth / DstWidth;
 
                         Ret = (DibFunctionsForBitmapFormat[(*psoDest).iBitmapFormat as usize]
-                            .DIB_TransparentBlt)(
+                            .DIB_TransparentBlt.unwrap_unchecked())(
                             OutputObj,
                             InputObj,
                             &mut CombinedRect,
@@ -268,17 +268,11 @@ unsafe fn eng_transparent_blt_body(
     Ret
 }
 
-#[repr(C)]
-struct DIB_FUNCTIONS {
-    DIB_TransparentBlt: unsafe extern "C" fn(
-        *mut SURFOBJ,
-        *mut SURFOBJ,
-        *mut RECTL,
-        *mut RECTL,
-        *mut XLATEOBJ,
-        u32,
-    ) -> u8,
-}
+// `DIB_FUNCTIONS` is win32k-sys's bindgen of dib.h: the whole 10-slot table. A local
+// one-field `struct DIB_FUNCTIONS { DIB_TransparentBlt }` used to shadow it here, which made
+// `DibFunctionsForBitmapFormat[fmt]` stride 4/8 bytes instead of 40/80 and call slot 0
+// (DIB_PutPixel) instead of DIB_TransparentBlt at offset 28/56: every TransparentBlt to a
+// format past the first called the wrong function on the wrong entry (scan_struct_vs_clang).
 
 #[cfg(target_arch = "x86")]
 #[no_mangle]

@@ -786,11 +786,15 @@ pub unsafe extern "C" fn sqliteGetToken(
                 return i;
             }
             _ => {
-                if isIdChar[*z as usize] == 0 {
+                // A WCHAR past the 256-entry table is not an id char: the C read out of bounds,
+                // the Rust indexing panicked (Wine 947af4db).
+                if (*z as usize) < isIdChar.len() && isIdChar[*z as usize] == 0 {
                     break 's_350;
                 } else {
                     i = 1;
-                    while isIdChar[*z.offset(i as isize) as usize] != 0 {
+                    while (*z.offset(i as isize) as usize) < isIdChar.len()
+                        && isIdChar[*z.offset(i as isize) as usize] != 0
+                    {
                         i += 1;
                     }
                     *tokenType = sqliteKeywordCode(z, i);

@@ -404,77 +404,20 @@ pub unsafe extern "system" fn NtRequestPort(
     let mut Status: NTSTATUS;
     let PreviousMode = KeGetPreviousMode();
     let Thread = PsGetCurrentThread();
-    let mut CapturedLpcRequest: PORT_MESSAGE;
     let mut Port: PLPCP_PORT_OBJECT = core::ptr::null_mut();
     let mut QueuePort: PLPCP_PORT_OBJECT;
     let mut ConnectionPort: PLPCP_PORT_OBJECT = core::ptr::null_mut();
     let MessageType: ULONG;
     let Message: PLPCP_MESSAGE;
 
-    if PreviousMode != 0i8 {
-        // VALIDATE-FIRST. The C wraps the probe AND the capture in one
-        // `_SEH2_TRY` returning `_SEH2_GetExceptionCode()` (send.c:456-466); the
-        // translation kept both and dropped the handler, so under DUMMY_PSEH a
-        // bad LpcRequest to this syscall bugchecked the box. A range check says
-        // where a buffer IS, not that it stays mapped, so the capture is
-        // fault-protected too.
-        //
-        // NOT `probe_read_user`, deliberately: that derives alignment from
-        // `align_of::<PORT_MESSAGE>()`, which is 8 on 64-bit, where the C asks
-        // for `sizeof(ULONG)` = 4. Tightening a probe is not a safe default --
-        // it rejects addresses upstream accepts, which is a bug the translation
-        // already introduced once elsewhere in this crate. Spell the C's
-        // alignment out.
-        if let Err(st) = ntkrnl_sys::probe::probe_user_buffer(
-            LpcRequest as *const core::ffi::c_void,
-            core::mem::size_of::<PORT_MESSAGE>(),
-            core::mem::size_of::<ULONG>(),
-            PreviousMode,
-        ) {
-            return st;
-        }
-        // Staged through MaybeUninit rather than written straight into
-        // CapturedLpcRequest: a raw-pointer write does not initialise the
-        // binding as far as the borrow checker is concerned (rustc rejected the
-        // direct version), and only a COMPLETE copy initialises a PORT_MESSAGE
-        // -- a fault may have copied a prefix, which must never be read as a
-        // value. Zeroing first would also work and would cost a memset on the
-        // hottest syscall in the system.
-        let mut Staging = core::mem::MaybeUninit::<PORT_MESSAGE>::uninit();
-        if let Err(st) = ntkrnl_sys::probe::safe_copy_raw(
-            Staging.as_mut_ptr() as *mut core::ffi::c_void,
-            LpcRequest as *const core::ffi::c_void,
-            core::mem::size_of::<PORT_MESSAGE>(),
-        ) {
-            return st;
-        }
-        CapturedLpcRequest = Staging.assume_init();
-    } else {
-        // Kernel-mode caller: no probe, but still one fault-tolerant fetch.
-        CapturedLpcRequest = match ntkrnl_sys::probe::read_back(LpcRequest as *const PORT_MESSAGE) {
-            Ok(v) => v,
-            Err(st) => return st,
-        };
-    }
-
-    // From the CAPTURED copy, as the C does (send.c:481). This used to read
-    // `(*LpcRequest).u2.s2.Type` -- a SECOND dereference of the raw user
-    // pointer, and two bugs rather than one: a hostile caller can change Type
-    // between the capture and this read (the capture exists precisely to stop
-    // that), and it faults on the SUCCESS path, outside the `PreviousMode`
-    // guard, so it was reachable by kernel callers too.
-    MessageType = CapturedLpcRequest.u2.s2.Type as ULONG | LPC_DATAGRAM;
-
-    if CapturedLpcRequest.u2.s2.DataInfoOffset != 0 {
+    let snapshot = match crate::incoming::Incoming::read(LpcRequest, PreviousMode) {
+        Ok(value) => value,
+        Err(st) => return st,
+    };
+    if snapshot.header().u2.s2.DataInfoOffset != 0 {
         return STATUS_INVALID_PARAMETER;
     }
-
-    if ((CapturedLpcRequest.u1.s1.DataLength as ULONG)
-        .wrapping_add(core::mem::size_of::<PORT_MESSAGE>() as ULONG))
-        > (CapturedLpcRequest.u1.s1.TotalLength as ULONG)
-    {
-        return STATUS_INVALID_PARAMETER;
-    }
+    MessageType = snapshot.header().u2.s2.Type as ULONG | LPC_DATAGRAM;
 
     Status = ObReferenceObjectByHandle(
         PortHandle,
@@ -488,12 +431,13 @@ pub unsafe extern "system" fn NtRequestPort(
         return Status;
     }
 
-    if (CapturedLpcRequest.u1.s1.TotalLength as ULONG) > (*Port).MaxMessageLength as ULONG
-        || (CapturedLpcRequest.u1.s1.TotalLength as ULONG) <= (CapturedLpcRequest.u1.s1.DataLength as ULONG)
-    {
-        ObDereferenceObject(Port as PVOID);
-        return STATUS_PORT_MESSAGE_TOO_LONG;
-    }
+    let bounded = match snapshot.bind((*Port).MaxMessageLength as u32) {
+        Ok(value) => value,
+        Err(st) => {
+            ObDereferenceObject(Port as PVOID);
+            return st;
+        }
+    };
 
     Message = LpcpAllocateFromPortZone();
     if Message.is_null() {
@@ -501,28 +445,12 @@ pub unsafe extern "system" fn NtRequestPort(
         return STATUS_NO_MEMORY;
     }
 
-    // FAULT-PROTECTED (send.c:522-538, one _SEH2_TRY over just this copy).
-    // The C's handler is:
-    //     LpcpFreeToPortZone(Message, 0);
-    //     ObDereferenceObject(Port);
-    //     _SEH2_YIELD(return _SEH2_GetExceptionCode());
-    // -- a plain `return`, so the shape here matches: on failure we free and
-    // dereference and return immediately, same as every other early-out in
-    // this function. The free flag is bare `0`, NOT LPCP_LOCK_HELD |
-    // LPCP_LOCK_RELEASE -- LpcpLock has not been acquired yet at this point
-    // in NtRequestPort, so that combination would release a lock we don't
-    // hold.
-    Status = LpcpMoveMessageChecked(
-        core::ptr::addr_of_mut!((*Message).Request),
-        core::ptr::addr_of_mut!(CapturedLpcRequest),
-        LpcRequest.offset(1) as PVOID,
-        MessageType,
-        core::ptr::addr_of_mut!((*Thread).Cid) as PCLIENT_ID,
-    );
-    if Status < 0 {
+    // The zone is private until capture succeeds. This path has not
+    // acquired LpcpLock yet, so a payload fault frees with flags zero.
+    if let Err(st) = bounded.write(Message, MessageType, core::ptr::addr_of_mut!((*Thread).Cid).cast()) {
         LpcpFreeToPortZone(Message, 0);
         ObDereferenceObject(Port as PVOID);
-        return Status;
+        return st;
     }
 
     KeAcquireGuardedMutex(core::ptr::addr_of_mut!(LpcpLock));
