@@ -295,7 +295,10 @@ is a lead.
     answers each name once per process: at mshtml's 1967 names a repeat went from 72 s to 0 s and
     a first ask from 72 s to 56 s, with identical output. Owed: re-time a whole resolve (4441
     recorded runs took 235 h; mshtml's worst was 3.6 h) and profile what is left of it.
-  - difftest/modrun suites for the five DX modules.
+  - difftest/modrun suites for the five DX modules: STARTED 2026-12-19 with d3dx9. The payload
+    `d3dx9winetest` runs Wine's suites over Mesa softpipe. Its first run found wined3d's state
+    lists still numbered for 10.0 after the 11.23 sync (a panic on every device; fixed).
+    `wine_pin.py residue` now reports that class; the 21 other synced modules it ran on have none.
   - ReactOS commits past the cursor (539b424a612..d352c31cca0, 49 commits): STARTED 2026-12-19.
     - Ported: b68e5b81b6 (handle free list; ours leaked the losing list), d352c31cca0
       (TIF_SYSTEMTHREAD on all system threads), 50901ab3ff5 (`file.txt:stream` titles),

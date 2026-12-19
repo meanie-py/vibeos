@@ -3488,6 +3488,21 @@ expanded wine `TRACE`/`WARN` blocks back to `WINE_*!` with `rustconv.c2rust_debu
 lines), append and `port hand` it. Rebuilding c2rust against a matching LLVM (`ldd $(command -v
 c2rust-transpile)` shows `libLLVM-14.so.1` vs our clang 19.1.7) is not needed for any class above.
 
+### A table goes wrong at a C sync although its C never changed: a macro in it moved
+**Symptom:** after a Wine sync, `index out of bounds: the len is 385 but the index is 390` in
+wined3d's `compile_state_table`, on every Direct3D create with a working OpenGL. The C and the
+Rust bounds were both right; the rows were not.
+**Cause:** c2rust writes a table's macros out as arithmetic. wine-11.23 dropped `STATE_CLIPPLANE`,
+which moved every later `STATE_*` down by 8, but the rows still read `STATE_BLEND`, so a
+text comparison saw no change and the Rust kept the old numbers. An index past the end panics; a
+smaller shift would have registered the wrong handlers silently.
+**Fix:** spell the macro by name in the Rust (`STATE_BLEND as DWORD`, `STATE_SHADER!(..)`), so it
+follows the header, and compare every row's value with the C's.
+**Find it:** `python3 tools/wine_pin.py residue MODULE --rust CRATE/src --base REV^ [--header H]`
+prints `STALE` for unchanged C that uses a moved macro its Rust does not name. Run it after every
+sync. It hid for ten days because the tests that need a device SKIP without one and exit 0: read
+"0 tests executed" as not run.
+
 ## Dropped, degraded & silently-rewritten translation output
 
 The model does not only get things wrong — it omits them. Every entry here compiles.
