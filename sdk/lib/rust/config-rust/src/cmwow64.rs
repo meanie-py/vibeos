@@ -80,44 +80,7 @@ const REDIRECT_ROOT_LEN: usize = REDIRECT_ROOT.len() - 1;
 /// Length of `VIEW_NODE` in WCHARs, NUL excluded (leading separator included).
 const VIEW_NODE_LEN: usize = VIEW_NODE.len() - 1;
 
-/// ASCII-case-insensitive compare of two WCHAR runs. Registry path components
-/// on this path are ASCII (`\REGISTRY\MACHINE\SOFTWARE`, `WOW6432NODE`), so a
-/// full RtlUpcaseUnicodeString is not needed and would cost an allocation.
-#[inline]
-unsafe fn eq_ci(a: *const u16, b: *const u16, len: usize) -> bool {
-    for i in 0..len {
-        let mut ca = *a.add(i);
-        let mut cb = *b.add(i);
-        if (b'a' as u16..=b'z' as u16).contains(&ca) {
-            ca -= 0x20;
-        }
-        if (b'a' as u16..=b'z' as u16).contains(&cb) {
-            cb -= 0x20;
-        }
-        if ca != cb {
-            return false;
-        }
-    }
-    true
-}
-
-/// Is `Name[at..]` the start of a `WOW6432NODE` component? Used for
-/// idempotence: a caller that spelled the node itself must not get a second
-/// one spliced in, or `SOFTWARE\WOW6432NODE\WOW6432NODE` results.
-#[inline]
-unsafe fn is_view_node_at(Name: *const u16, NameLen: usize, at: usize) -> bool {
-    // VIEW_NODE carries a leading separator; compare against the bare name.
-    let node = VIEW_NODE.as_ptr().add(1);
-    let node_len = VIEW_NODE_LEN - 1;
-    if NameLen < at + node_len {
-        return false;
-    }
-    if !eq_ci(Name.add(at), node, node_len) {
-        return false;
-    }
-    // Must be a whole component, not a prefix of e.g. "Wow6432NodeX".
-    NameLen == at + node_len || *Name.add(at + node_len) == b'\\' as u16
-}
+use crate::cmparse::{key_name, key_parts};
 
 /// Does the parse want the 32-bit view? Reads the WoW64 selector bits, then
 /// clears them from the access state so they can never reach the access check.
@@ -190,8 +153,9 @@ unsafe fn CmpWow64IsCurrentProcess32Bit() -> bool {
 /// to keep in sync. What an exemption adds on top is that 32-bit *writes* also
 /// land in the shared key; add a name here when we find one that needs that.
 #[inline]
-unsafe fn CmpWow64IsSharedKey(Name: *const u16, NameLen: usize) -> bool {
-    is_view_node_at(Name, NameLen, 0)
+fn CmpWow64IsSharedKey(name: &[u16]) -> bool {
+    // Compare the bare node name, excluding the separator and NUL.
+    key_name::first_component_is(name, &VIEW_NODE[1..VIEW_NODE_LEN])
 }
 
 
@@ -231,8 +195,9 @@ pub(crate) unsafe fn CmpWow64BuildRedirectedName(
         return None;
     }
 
-    let RemBuf = (*RemainingName).Buffer;
-    let RemLen = (*RemainingName).Length as usize / core::mem::size_of::<u16>();
+    let remaining = *RemainingName;
+    let RemBuf = remaining.Buffer;
+    let RemLen = remaining.Length as usize / core::mem::size_of::<u16>();
     if RemBuf.is_null() || RemLen == 0 {
         return None;
     }
@@ -261,21 +226,18 @@ pub(crate) unsafe fn CmpWow64BuildRedirectedName(
     if ParentName.is_null() {
         return None;
     }
-    let ParentLen = (*ParentName).Length as usize / core::mem::size_of::<u16>();
-    let ParentBuf = (*ParentName).Buffer;
-
-    // The parent must be a PROPER ancestor of the redirect root: its path is a
-    // prefix of the root, and the root continues with a separator.
-    let matched = ParentLen < REDIRECT_ROOT_LEN
-        && !ParentBuf.is_null()
-        && eq_ci(ParentBuf, REDIRECT_ROOT.as_ptr(), ParentLen)
-        && REDIRECT_ROOT[ParentLen] == b'\\' as u16;
-
+    // CmpConstructName returned a private, initialized allocation. Only a
+    // slice of the static redirect root may outlive the parent allocation.
+    let wanted = if (*ParentName).Buffer.is_null() {
+        None
+    } else {
+        key_parts(*ParentName)
+            .with_units(|parent| key_name::after_parent(&REDIRECT_ROOT[..REDIRECT_ROOT_LEN], parent))
+            .ok()
+            .flatten()
+    };
     CmpFree(ParentName as PVOID, 0);
-
-    if !matched {
-        return None;
-    }
+    let wanted = wanted?;
 
     // Ob hands the remaining name over in two different shapes, and both occur
     // on every boot: WITH a leading separator when the open was by absolute
@@ -284,32 +246,11 @@ pub(crate) unsafe fn CmpWow64BuildRedirectedName(
     // remaining `SYSTEM\...`). Assuming the second shape is what made the first
     // cut of this feature inert: every absolute open compared `\Machine\Softwar`
     // against `MACHINE\SOFTWARE` and silently declined to redirect.
-    let mut Lead: usize = 0;
-    while Lead < RemLen && *RemBuf.add(Lead) == b'\\' as u16 {
-        Lead += 1;
-    }
-
-    // How much of the root the remaining name still has to supply. The +1 skips
-    // the separator that joins parent and remaining name.
-    let Want = REDIRECT_ROOT_LEN - (ParentLen + 1);
-    let split = Lead + Want;
-    if split > RemLen {
-        return None;
-    }
-
-    // RemainingName must actually spell the rest of the root...
-    if !eq_ci(RemBuf.add(Lead), REDIRECT_ROOT.as_ptr().add(ParentLen + 1), Want) {
-        return None;
-    }
-    // ...and stop on a component boundary.
-    if split != RemLen && *RemBuf.add(split) != b'\\' as u16 {
-        return None;
-    }
-
-    // Already inside a view, or naming a shared key: leave it alone.
-    if split != RemLen && CmpWow64IsSharedKey(RemBuf.add(split + 1), RemLen - split - 1) {
-        return None;
-    }
+    // Ob owns the captured parse name for the entire call. Keep only a
+    // checked offset before allocating and copying into the new buffer.
+    let split = key_parts(remaining)
+        .with_units(|text| key_name::redirect_split(text, wanted, CmpWow64IsSharedKey))
+        .ok()??;
 
     // Splice: <root remainder> \WOW6432NODE <rest>
     let NewLen = RemLen + VIEW_NODE_LEN;

@@ -1108,3 +1108,37 @@ common test and proof items. It cannot resolve aliases, expand cfgs or
 identify every adapter. Pass caller files explicitly to exclude bindings,
 host models and the implementations of the abstractions. A parse failure
 stops the report. The output supports review and carries no pass threshold.
+
+### Registry component storage
+
+A key cache entry and its hive cell can use different representations
+of the same text. Read the compression bit on the source being copied.
+For compressed names each byte becomes one UTF-16 unit. For packed,
+uncompressed names each pair of little-endian bytes becomes one unit.
+Reserve one additional unit per component for the leading separator.
+
+`CmpConstructName` measures the whole name in checked USHORT bytes and
+fills a private allocation backwards in units. A slot must fit the
+remaining prefix and have the same expanded length as the cache entry.
+Only initialized, complete names get a published length. WoW64 view
+selection borrows the parent only to choose a suffix of the fixed root.
+It scans the captured remainder before allocating the redirected name.
+
+Kani checks the slot arithmetic for both encodings, including refusal of
+odd uncompressed lengths and overflow. Miri exercises actual packing
+and the component boundary rules. Registry locking, hive cell validity
+and cache lifetime remain native obligations.
+
+### Further adoption reviews
+
+- Review the thread impersonation read in `PsReferenceEffectiveToken`
+  against the writer's thread lock before migrating the remaining lock.
+- Establish how live serial I/O is serialized with the ISR and DPC before
+  extending the startup bank to control requests. The remove lock alone
+  only prevents removal.
+- Verify device references and initialization at filter detach and VCB
+  lifetime at FAT verification before transferring their worker packets.
+  Require an independent argument for any requeued APC, periodic timer,
+  embedded work item or shared cancellation context.
+- Continue to review PFN, working-set and TLB changes individually. Scope
+  adoption counts cannot establish the validity of a remote mapping.
