@@ -285,7 +285,10 @@ is a lead.
   - 36 `?` drift rows.
   - ~~crate-repair glob-mask guard~~ DONE 2026-12-19: a failed glob import stops the run as
     `masked`, and `port check` now sees grouped and E0433 globs too.
-  - `port resolve` slowness.
+  - `port resolve` slowness: PARTLY DONE 2026-12-19. The tree harvest (`workspace_items`) now
+    answers each name once per process: at mshtml's 1967 names a repeat went from 72 s to 0 s and
+    a first ask from 72 s to 56 s, with identical output. Owed: re-time a whole resolve (4441
+    recorded runs took 235 h; mshtml's worst was 3.6 h) and profile what is left of it.
   - difftest/modrun suites for the five DX modules.
 - **Worktree `vibeos-upstream-sync`** (branch `upstream-sync-2`, fully merged): removed at park.
 
