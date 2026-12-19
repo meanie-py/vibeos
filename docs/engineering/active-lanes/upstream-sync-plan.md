@@ -287,8 +287,8 @@ is a lead.
     `scan_guard_compares_own_error` now catches it.
   - ~~36 `?` drift rows~~ By 2026-12-19 these were 174 UNLOCATED rows; now 34. The drift tool reads a
     target's `BODY_CRATE`, and an unlocated file is listed only if upstream changed it since the
-    first Rust landed. Owed: regenerate `flipped-drift-queue.md` on a quiet host (the scan takes
-    over 100 CPU-minutes) and read the rest of the 34.
+    first Rust landed. `flipped-drift-queue.md` regenerated 2026-12-19 (13 minutes at low
+    priority): 465 files, 33 UNLOCATED. Owed: read the 33.
   - ~~crate-repair glob-mask guard~~ DONE 2026-12-19: a failed glob import stops the run as
     `masked`, and `port check` now sees grouped and E0433 globs too.
   - `port resolve` slowness: PARTLY DONE 2026-12-19. The tree harvest (`workspace_items`) now
