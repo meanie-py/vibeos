@@ -887,7 +887,8 @@ guardian, which holds close-on-exec descriptors until the command finishes,
 even if the original launcher dies. This does not attempt to cancel a detached
 merge conductor when an interactive agent pauses.
 
-`vibeos-cli host-status` reports both legacy reservations and runnable jobs.
+`vibeos-cli host-status` reports both legacy reservations and runnable jobs, and prints
+`LEAKED slot N held by pid P (name), no ticket` for a slot lock no ticket accounts for.
 `--json` includes each job's command, state, class, checkout, owner build PID,
 artifact directory, submitting launcher PID, and guardian PID.
 This makes a detached integration build visible independently of whether its submitting agent is currently active.

@@ -989,9 +989,83 @@ impl Broker {
             self.wakeup.wait(observed)?;
         }
     }
+    /// CPU slots locked with no ticket behind them, and who has the lock file open:
+    /// `[{"slot":N,"holders":[{"pid":P,"comm":"sccache"}]}]`. Call under the queue mutex: the
+    /// dispatcher probes slot locks while it holds it. An empty `holders` means the process
+    /// could not be read. /proc/locks is no use here: it omits a lock whose taker has exited,
+    /// which is exactly the leaked kind.
+    fn foreign_slots(&self, rows: &[(PathBuf, u64, u8, String, String)]) -> io::Result<String> {
+        let ticketed: Vec<usize> = rows.iter().flat_map(|r| held_slots(&r.4)).collect();
+        let locked = |index: &usize| -> io::Result<bool> {
+            Ok(!ticketed.contains(index) && self.slot_at("cpu", *index)?.is_none())
+        };
+        let mut slots = Vec::new();
+        for index in 0..self.slots {
+            if locked(&index)? {
+                slots.push(index);
+            }
+        }
+        if !slots.is_empty() {
+            // A job that is just exiting drops its ticket and its locks a moment apart.
+            std::thread::sleep(std::time::Duration::from_millis(50));
+            let mut still = Vec::new();
+            for index in slots {
+                if locked(&index)? {
+                    still.push(index);
+                }
+            }
+            slots = still;
+        }
+        if slots.is_empty() {
+            return Ok("[]".into());
+        }
+        use std::os::unix::fs::MetadataExt;
+        let mut files = HashMap::new();
+        for &index in &slots {
+            let m = fs::metadata(self.root.join(format!("job-cpu-{index:03}")))?;
+            files.insert((m.dev(), m.ino()), index);
+        }
+        let mut holders: HashMap<usize, Vec<String>> = HashMap::new();
+        for process in fs::read_dir("/proc")?.flatten() {
+            let Some(pid) = process
+                .file_name()
+                .to_str()
+                .and_then(|s| s.parse::<u32>().ok())
+                .filter(|pid| *pid != std::process::id())
+            else {
+                continue;
+            };
+            let Ok(fds) = fs::read_dir(process.path().join("fd")) else {
+                continue;
+            };
+            let mut open: Vec<usize> = fds
+                .flatten()
+                .filter_map(|fd| fs::metadata(fd.path()).ok())
+                .filter_map(|m| files.get(&(m.dev(), m.ino())).copied())
+                .collect();
+            open.sort_unstable();
+            open.dedup();
+            let comm = fs::read_to_string(process.path().join("comm")).unwrap_or_default();
+            for index in open {
+                holders.entry(index).or_default().push(format!(
+                    "{{\"pid\":{pid},\"comm\":{}}}",
+                    quote(comm.trim_end())
+                ));
+            }
+        }
+        let list: Vec<String> = slots
+            .iter()
+            .map(|i| {
+                let who = holders.get(i).map(|h| h.join(",")).unwrap_or_default();
+                format!("{{\"slot\":{i},\"holders\":[{who}]}}")
+            })
+            .collect();
+        Ok(format!("[{}]", list.join(",")))
+    }
     fn status(&self) -> io::Result<()> {
         let _guard = self.mutex()?;
         let rows = self.rows()?;
+        let foreign = self.foreign_slots(&rows)?;
         let (policy, reserved, unconsumed) = self.memory_usage(&rows, None);
         let available = memory::snapshot()?.available_kib;
         // Written by the last dispatch pass of a broker that has it (older ones do not).
@@ -1000,7 +1074,7 @@ impl Broker {
             .filter(|t| t.starts_with('{') && t.ends_with('}'))
             .unwrap_or_else(|| "null".into());
         println!(
-            "{{\"cpu_slots\":{},\"link_slots\":{},\"legacy_adjusted_cpu_slots\":{},\"memory_budget_kib\":{},\"memory_reserved_kib\":{},\"memory_unconsumed_kib\":{},\"memory_available_kib\":{},\"memory_headroom_kib\":{},\"metrics_path\":{},\"last_dispatch\":{last_dispatch},\"jobs\":[{}]}}",
+            "{{\"cpu_slots\":{},\"link_slots\":{},\"legacy_adjusted_cpu_slots\":{},\"memory_budget_kib\":{},\"memory_reserved_kib\":{},\"memory_unconsumed_kib\":{},\"memory_available_kib\":{},\"memory_headroom_kib\":{},\"metrics_path\":{},\"last_dispatch\":{last_dispatch},\"foreign_slots\":{foreign},\"jobs\":[{}]}}",
             self.slots,
             self.links,
             self.legacy_budget()?,
@@ -1408,6 +1482,9 @@ fn run() -> io::Result<i32> {
         drop(ticket);
         unsafe { _exit(exit) }
     }
+    // The guardian alone owns the leases: our copies would keep a slot locked after it has
+    // released it and woken the next waiter.
+    drop(locks);
     let mut status = 0;
     loop {
         if unsafe { waitpid(guardian, &mut status, 0) } >= 0 {
