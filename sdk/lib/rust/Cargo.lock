@@ -9382,6 +9382,7 @@ name = "reactos-link"
 version = "0.1.0"
 dependencies = [
  "cc",
+ "spec2def",
 ]
 
 [[package]]
@@ -11035,6 +11036,10 @@ dependencies = [
  "strsafe-rust",
  "win32macros-rust",
 ]
+
+[[package]]
+name = "spec2def"
+version = "0.1.0"
 
 [[package]]
 name = "spider-cargo"
