@@ -10,6 +10,7 @@ mod module_cli;
 mod nls_cli;
 mod payload_cli;
 mod layout_cli;
+mod upstream_cli;
 mod widl_cli;
 mod wow64_cli;
 use std::path::{Path, PathBuf};
@@ -472,13 +473,16 @@ fn main() -> std::process::ExitCode {
             .chain(widl_cli::NAMES)
             .chain(layout_cli::NAMES)
             .chain(burndown_cli::NAMES)
+            .chain(upstream_cli::NAMES)
         {
             println!("{name}");
         }
         return 0.into();
     }
     let name = command_name(&args);
-    match if name.is_some_and(|n| layout_cli::NAMES.contains(&n)) {
+    match if name.is_some_and(|n| upstream_cli::NAMES.contains(&n)) {
+        upstream_cli::run(args)
+    } else if name.is_some_and(|n| layout_cli::NAMES.contains(&n)) {
         layout_cli::run(args)
     } else if name.is_some_and(|n| widl_cli::NAMES.contains(&n)) {
         widl_cli::run(args)

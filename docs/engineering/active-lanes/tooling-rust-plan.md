@@ -1055,6 +1055,22 @@ have an explicit external-API reason.
 
 ### Owed lint fixes (lint-rs)
 
+- **A flipped module whose C twin is missing must be a finding, not a silent pass (filed
+  2026-12-18 by upstream-sync, a prerequisite for deleting flipped C).**
+  - `vibeos-lint/src/lib.rs` collects C twins with git ls-files, and a missing file hits
+    `NotFound => {}` and is skipped.
+  - About 42 of about 210 rules read the twin, and would pass with nothing to check once the C
+    is gone:
+    - the 20 `needs_c_twins` rules;
+    - about 17 that read .c source sets directly (res_id_vs_c, extern_decl_drift,
+      verify_translation_literals, varargs_shim_parity, …).
+  - Only const_vs_clang, struct_vs_clang and comment_named_literals already fail visibly.
+  - Wanted:
+    1. A missing twin for a flipped TU (cohab registry / flip comment) is a finding.
+    2. The twin root comes from `VIBEOS_C_ORACLE_ROOT` when it is set, which is the
+       `tools/codegen upstream oracle` temp root holding our baseline C.
+  - This must land before the first deletion. Plan and inventory:
+    `upstream-sync-plan.md`, "What blocks deleting the C".
 - **Boot-verify the ex-rust lockdep forwarding (owed, 2026-12-14).** kernel-rust's
   `lockdep` now reaches ex-rust's pushlock park checks (escape-hatch audit). Proven at compile
   time (a `compile_error!` under the cfg), never booted. An amd64 `--lockdep` build in the

@@ -15,3 +15,6 @@ drvtrace-shim = { path = "../drvtrace-shim" }
 panic-common = { path = "../panic-common", features = ["kernel"] }
 ntkrnl-sys = { path = "../ntkrnl-sys" }
 varargs-rust = { path = "../varargs-rust" }
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)'] }

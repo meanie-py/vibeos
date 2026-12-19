@@ -291,7 +291,11 @@ pub unsafe extern "system" fn AtlModuleAddTermFunc(
 ) -> HRESULT {
     let mut termfunc_elem: *mut _ATL_TERMFUNC_ELEM = core::ptr::null_mut();
 
-    if _ATL_VER > (_ATL_VER_30 as i32) || (*pM).cbSize > (ATLVer1Size) as _ {
+    TRACE!("version %04x (%p %p %Id)\n", ATL_VER, pM, pFunc, dw);
+
+    // `_ATL_VER > _ATL_VER_30 ||`: from 7.0 on every _ATL_MODULE has m_pTermFuncs; a 3.0
+    // module has it only when its cbSize reaches past the version-1 layout.
+    if ATL_VER > _ATL_VER_30 || (*pM).cbSize > (ATLVer1Size) as _ {
         termfunc_elem = malloc(core::mem::size_of::<_ATL_TERMFUNC_ELEM>())
             as *mut _ATL_TERMFUNC_ELEM;
         (*termfunc_elem).pFunc = pFunc;
@@ -302,6 +306,25 @@ pub unsafe extern "system" fn AtlModuleAddTermFunc(
     }
 
     S_OK
+}
+
+// `#if _ATL_VER > _ATL_VER_30` (atl80.spec / atl100.spec #64; atl.spec has no AtlCallTermFunc).
+#[cfg(any(feature = "atl80", feature = "atl100"))]
+#[no_mangle]
+pub unsafe extern "system" fn AtlCallTermFunc(pM: *mut _ATL_MODULE) {
+    let mut iter: *mut _ATL_TERMFUNC_ELEM = (*pM).m_pTermFuncs;
+    let mut tmp: *mut _ATL_TERMFUNC_ELEM;
+
+    TRACE!("(%p)\n", pM);
+
+    while !iter.is_null() {
+        ((*iter).pFunc.unwrap_unchecked())((*iter).dw);
+        tmp = iter;
+        iter = (*iter).pNext;
+        free(tmp as *mut core::ffi::c_void);
+    }
+
+    (*pM).m_pTermFuncs = core::ptr::null_mut();
 }
 
 #[no_mangle]
@@ -392,11 +415,15 @@ pub unsafe extern "system" fn AtlLoadTypeLib(
     *ppTypeLib = typelib;
     return S_OK;
 }
+// `#if _ATL_VER <= _ATL_VER_80`: atl.dll (atl30.c calls it) and atl80.spec #19; not atl100.
+#[cfg(not(feature = "atl100"))]
 #[no_mangle]
 pub unsafe extern "system" fn AtlRegisterTypeLib(inst: HINSTANCE, index: *const WCHAR) -> HRESULT {
     let mut typelib: *mut ITypeLib = core::ptr::null_mut();
     let mut path: BSTR = core::ptr::null_mut();
     let mut hres: HRESULT;
+
+    TRACE!("(%p %s)\n", inst, debugstr_w(index));
 
     hres = AtlLoadTypeLib(inst, index, &mut path, &mut typelib);
     if (hres < 0) {
@@ -408,6 +435,293 @@ pub unsafe extern "system" fn AtlRegisterTypeLib(inst: HINSTANCE, index: *const 
     SysFreeString(path);
     hres
 }
+
+// ---- `#if _ATL_VER > _ATL_VER_30`: the 7.0+ _ATL_WIN_MODULE / _ATL_COM_MODULE API ----
+// atl80.spec and atl100.spec export these; atl.dll's 3.0 API is atl30.c's AtlModule* instead.
+// Each _ATL_COM_MODULE function has a `#else` arm for `_ATL_VER >= _ATL_VER_110` that walks
+// _ATL_OBJMAP_ENTRY_EX and its pCache; no DLL here is built at 11.0, so only the pre-11.0
+// arm exists (atl100 is 10.0: `_ATL_VER < _ATL_VER_110` holds for every feature).
+
+#[cfg(any(feature = "atl80", feature = "atl100"))]
+extern "system" {
+    fn CoRevokeClassObject(dwRegister: DWORD) -> HRESULT;
+    fn UnRegisterTypeLib(
+        libID: *const GUID,
+        wVerMajor: WORD,
+        wVerMinor: WORD,
+        lcid: LCID,
+        syskind: SYSKIND,
+    ) -> HRESULT;
+}
+
+#[cfg(any(feature = "atl80", feature = "atl100"))]
+#[no_mangle]
+pub unsafe extern "system" fn AtlWinModuleInit(winmod: *mut _ATL_WIN_MODULE) -> HRESULT {
+    TRACE!("(%p)\n", winmod);
+
+    if (*winmod).cbSize as usize != core::mem::size_of::<_ATL_WIN_MODULE>() {
+        return E_INVALIDARG;
+    }
+
+    InitializeCriticalSection(core::ptr::addr_of_mut!((*winmod).m_csWindowCreate));
+    (*winmod).m_pCreateWndList = core::ptr::null_mut();
+    S_OK
+}
+
+#[cfg(any(feature = "atl80", feature = "atl100"))]
+#[no_mangle]
+pub unsafe extern "system" fn AtlWinModuleAddCreateWndData(
+    pM: *mut _ATL_WIN_MODULE,
+    pData: *mut _AtlCreateWndData,
+    pvObject: *mut core::ffi::c_void,
+) {
+    TRACE!("(%p, %p, %p)\n", pM, pData, pvObject);
+
+    (*pData).m_pThis = pvObject;
+    (*pData).m_dwThreadID = GetCurrentThreadId();
+
+    EnterCriticalSection(core::ptr::addr_of_mut!((*pM).m_csWindowCreate));
+    (*pData).m_pNext = (*pM).m_pCreateWndList;
+    (*pM).m_pCreateWndList = pData;
+    LeaveCriticalSection(core::ptr::addr_of_mut!((*pM).m_csWindowCreate));
+}
+
+#[cfg(any(feature = "atl80", feature = "atl100"))]
+#[no_mangle]
+pub unsafe extern "system" fn AtlWinModuleExtractCreateWndData(
+    winmod: *mut _ATL_WIN_MODULE,
+) -> *mut core::ffi::c_void {
+    let mut iter: *mut _AtlCreateWndData;
+    let mut prev: *mut _AtlCreateWndData = core::ptr::null_mut();
+    let thread_id: DWORD;
+
+    TRACE!("(%p)\n", winmod);
+
+    thread_id = GetCurrentThreadId();
+
+    EnterCriticalSection(core::ptr::addr_of_mut!((*winmod).m_csWindowCreate));
+
+    iter = (*winmod).m_pCreateWndList;
+    while !iter.is_null() && (*iter).m_dwThreadID != thread_id {
+        prev = iter;
+        iter = (*iter).m_pNext;
+    }
+    if !iter.is_null() {
+        if !prev.is_null() {
+            (*prev).m_pNext = (*iter).m_pNext;
+        } else {
+            (*winmod).m_pCreateWndList = (*iter).m_pNext;
+        }
+    }
+
+    LeaveCriticalSection(core::ptr::addr_of_mut!((*winmod).m_csWindowCreate));
+
+    if !iter.is_null() {
+        (*iter).m_pThis
+    } else {
+        core::ptr::null_mut()
+    }
+}
+
+#[cfg(any(feature = "atl80", feature = "atl100"))]
+#[no_mangle]
+pub unsafe extern "system" fn AtlComModuleGetClassObject(
+    pm: *mut _ATL_COM_MODULE,
+    rclsid: *const CLSID,
+    riid: *const IID,
+    ppv: *mut *mut core::ffi::c_void,
+) -> HRESULT {
+    let mut iter: *mut *mut _ATL_OBJMAP_ENTRY;
+    // The C leaves hres unset when pfnGetClassObject is skipped and pCF stays NULL; that
+    // path returns it, so start it where a caller can read the outcome.
+    let mut hres: HRESULT = CLASS_E_CLASSNOTAVAILABLE;
+
+    TRACE!(
+        "(%p %s %s %p)\n",
+        pm,
+        debugstr_guid(rclsid),
+        debugstr_guid(riid),
+        ppv
+    );
+
+    if pm.is_null() {
+        return E_INVALIDARG;
+    }
+
+    iter = (*pm).m_ppAutoObjMapFirst;
+    while iter < (*pm).m_ppAutoObjMapLast {
+        if !(*iter).is_null()
+            && IsEqualCLSID!((**iter).pclsid, rclsid) != 0
+            && (**iter).pfnGetClassObject.is_some()
+        {
+            if (**iter).pCF.is_null() {
+                hres = ((**iter).pfnGetClassObject.unwrap_unchecked())(
+                    core::mem::transmute::<Option<_ATL_CREATORFUNC>, *mut core::ffi::c_void>(
+                        (**iter).pfnCreateInstance,
+                    ),
+                    core::ptr::addr_of!(IID_IUnknown),
+                    core::ptr::addr_of_mut!((**iter).pCF) as *mut *mut core::ffi::c_void,
+                );
+            }
+            if !(**iter).pCF.is_null() {
+                hres = IUnknown_QueryInterface((**iter).pCF, riid, ppv);
+            }
+            TRACE!("returning %p (%08lx)\n", *ppv, hres);
+            return hres;
+        }
+        iter = iter.add(1);
+    }
+
+    WARN!("Class %s not found\n", debugstr_guid(rclsid));
+    CLASS_E_CLASSNOTAVAILABLE
+}
+
+#[cfg(any(feature = "atl80", feature = "atl100"))]
+#[no_mangle]
+pub unsafe extern "system" fn AtlComModuleRegisterClassObjects(
+    module: *mut _ATL_COM_MODULE,
+    context: DWORD,
+    flags: DWORD,
+) -> HRESULT {
+    let mut iter: *mut *mut _ATL_OBJMAP_ENTRY;
+    let mut unk: *mut IUnknown = core::ptr::null_mut();
+    let mut hres: HRESULT;
+
+    TRACE!("(%p %lx %lx)\n", module, context, flags);
+
+    if module.is_null() {
+        return E_INVALIDARG;
+    }
+
+    iter = (*module).m_ppAutoObjMapFirst;
+    while iter < (*module).m_ppAutoObjMapLast {
+        if (*iter).is_null() || (**iter).pfnGetClassObject.is_none() {
+            iter = iter.add(1);
+            continue;
+        }
+
+        hres = ((**iter).pfnGetClassObject.unwrap_unchecked())(
+            core::mem::transmute::<Option<_ATL_CREATORFUNC>, *mut core::ffi::c_void>(
+                (**iter).pfnCreateInstance,
+            ),
+            core::ptr::addr_of!(IID_IUnknown),
+            core::ptr::addr_of_mut!(unk) as *mut *mut core::ffi::c_void,
+        );
+        if hres < 0 {
+            return hres;
+        }
+
+        hres = CoRegisterClassObject(
+            (**iter).pclsid,
+            unk,
+            context,
+            flags,
+            core::ptr::addr_of_mut!((**iter).dwRegister),
+        );
+        IUnknown_Release(unk);
+        if hres < 0 {
+            return hres;
+        }
+        iter = iter.add(1);
+    }
+
+    S_OK
+}
+
+#[cfg(any(feature = "atl80", feature = "atl100"))]
+#[no_mangle]
+pub unsafe extern "system" fn AtlComModuleRevokeClassObjects(module: *mut _ATL_COM_MODULE) -> HRESULT {
+    let mut iter: *mut *mut _ATL_OBJMAP_ENTRY;
+    let mut hres: HRESULT;
+
+    TRACE!("(%p)\n", module);
+
+    if module.is_null() {
+        return E_INVALIDARG;
+    }
+
+    iter = (*module).m_ppAutoObjMapFirst;
+    while iter < (*module).m_ppAutoObjMapLast {
+        if !(*iter).is_null() {
+            hres = CoRevokeClassObject((**iter).dwRegister);
+            if hres < 0 {
+                return hres;
+            }
+        }
+        iter = iter.add(1);
+    }
+
+    S_OK
+}
+
+#[cfg(any(feature = "atl80", feature = "atl100"))]
+#[no_mangle]
+pub unsafe extern "system" fn AtlComModuleUnregisterServer(
+    mod_: *mut _ATL_COM_MODULE,
+    bRegTypeLib: BOOL,
+    clsid: *const CLSID,
+) -> HRESULT {
+    let mut catmap: *const _ATL_CATMAP_ENTRY;
+    let mut iter: *mut *mut _ATL_OBJMAP_ENTRY;
+    let mut hres: HRESULT;
+
+    TRACE!("(%p %x %s)\n", mod_, bRegTypeLib, debugstr_guid(clsid));
+
+    iter = (*mod_).m_ppAutoObjMapFirst;
+    while iter < (*mod_).m_ppAutoObjMapLast {
+        if (*iter).is_null() || (!clsid.is_null() && IsEqualCLSID!((**iter).pclsid, clsid) == 0) {
+            iter = iter.add(1);
+            continue;
+        }
+
+        TRACE!("Unregistering clsid %s\n", debugstr_guid((**iter).pclsid));
+
+        catmap = ((**iter).pfnGetCategoryMap.unwrap_unchecked())() as *const _ATL_CATMAP_ENTRY;
+        if !catmap.is_null() {
+            hres = AtlRegisterClassCategoriesHelper((**iter).pclsid, catmap, FALSE as BOOL);
+            if hres < 0 {
+                return hres;
+            }
+        }
+
+        hres = ((**iter).pfnUpdateRegistry.unwrap_unchecked())(FALSE as BOOL);
+        if hres < 0 {
+            return hres;
+        }
+        iter = iter.add(1);
+    }
+
+    if bRegTypeLib != 0 {
+        let mut typelib: *mut ITypeLib = core::ptr::null_mut();
+        let mut attr: *mut TLIBATTR = core::ptr::null_mut();
+        let mut path: BSTR = core::ptr::null_mut();
+
+        hres = AtlLoadTypeLib((*mod_).m_hInstTypeLib, core::ptr::null(), &mut path, &mut typelib);
+        if hres < 0 {
+            return hres;
+        }
+
+        SysFreeString(path);
+        hres = ITypeLib_GetLibAttr(typelib, &mut attr);
+        if hres >= 0 {
+            hres = UnRegisterTypeLib(
+                core::ptr::addr_of!((*attr).guid),
+                (*attr).wMajorVerNum,
+                (*attr).wMinorVerNum,
+                (*attr).lcid,
+                (*attr).syskind,
+            );
+            ITypeLib_ReleaseTLibAttr(typelib, attr);
+        }
+        ITypeLib_Release(typelib);
+        if hres < 0 {
+            return hres;
+        }
+    }
+
+    S_OK
+}
+// ---- end `#if _ATL_VER > _ATL_VER_30` ----
 
 #[no_mangle]
 pub unsafe extern "system" fn AtlRegisterClassCategoriesHelper(
@@ -651,21 +965,27 @@ pub unsafe extern "system" fn AtlGetObjectSourceInterface(
     hres
 }
 
+// The C guards these with `#if _ATL_VER >= _ATL_VER90`: a typo for `_ATL_VER_90`. An undefined
+// identifier is 0 in #if, so the C compiled them into every version, but only atl100.spec
+// (#67/#68) exports them; the intended 9.0+ guard is what is built here.
+#[cfg(feature = "atl100")]
 #[no_mangle]
 pub unsafe extern "system" fn AtlSetPerUserRegistration(bEnable: cpp_bool) -> HRESULT {
-    // FIXME("stub: bEnable: %d\n", bEnable);
+    FIXME!("stub: bEnable: %d\n", bEnable as c_int);
     E_NOTIMPL
 }
+#[cfg(feature = "atl100")]
 #[no_mangle]
 pub unsafe extern "system" fn AtlGetPerUserRegistration(pbEnabled: *mut cpp_bool) -> HRESULT {
+    FIXME!("stub: returning false\n");
     *pbEnabled = 0;
     return S_OK;
 }
 
 #[no_mangle]
 pub unsafe extern "system" fn AtlGetVersion(pReserved: *mut core::ffi::c_void) -> DWORD {
-    WINE_TRACE!("version %04x (%p)\n", 0x300i32, pReserved);
-    _ATL_VER as DWORD
+    TRACE!("version %04x (%p)\n", ATL_VER, pReserved);
+    ATL_VER as DWORD
 }
 
 #[no_mangle]

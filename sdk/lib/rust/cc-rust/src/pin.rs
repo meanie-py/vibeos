@@ -1,3 +1,6 @@
+#[path = "bcb.rs"]
+mod bcb;
+
 use ntkrnl_sys::base::*;
 use ntkrnl_sys::ke::*;
 use ntkrnl_sys::ex::*;
@@ -282,30 +285,26 @@ unsafe fn CcpPinData(
         }
     }
 
-    // C: _SEH2_FINALLY { if (!Result) CcUnpinData(...) } -- also on a raise.
-    let result = crate::view::ensure_resident_or(
-        (*new_bcb).Vacb.cast(),
-        BooleanFlagOn(flags, PIN_WAIT),
-        BooleanFlagOn(flags, PIN_NO_READ),
-        vacb_offset,
-        length,
-        || {
-            CcUnpinData(core::ptr::addr_of_mut!((*new_bcb).PFCB) as PVOID);
+    // Transfer the acquired reference only once residency is established.
+    bcb::with_resident_bcb(
+        new_bcb,
+        |&pin| crate::view::try_resident(
+            (*pin).Vacb.cast(),
+            BooleanFlagOn(flags, PIN_WAIT),
+            BooleanFlagOn(flags, PIN_NO_READ),
+            vacb_offset,
+            length,
+        ),
+        |pin| {
+            *bcb = core::ptr::addr_of_mut!((*pin).PFCB) as PVOID;
+            *buffer = (*(*pin).Vacb).BaseAddress.cast::<u8>().wrapping_add(vacb_offset as usize).cast();
+        },
+        |pin| {
+            CcUnpinData(core::ptr::addr_of_mut!((*pin).PFCB) as PVOID);
             *bcb = core::ptr::null_mut();
             *buffer = core::ptr::null_mut();
         },
-    );
-
-    if result == 0 {
-        CcUnpinData(core::ptr::addr_of_mut!((*new_bcb).PFCB) as PVOID);
-        *bcb = core::ptr::null_mut();
-        *buffer = core::ptr::null_mut();
-    } else {
-        *bcb = core::ptr::addr_of_mut!((*new_bcb).PFCB) as PVOID;
-        *buffer = ((*(*new_bcb).Vacb).BaseAddress as usize + vacb_offset as usize) as PVOID;
-    }
-
-    result
+    ).unwrap_or_else(|code| ExRaiseStatus(code))
 }
 
 #[no_mangle]
@@ -372,31 +371,27 @@ pub unsafe extern "system" fn CcMapData(
         );
     }
 
-    // C: _SEH2_FINALLY { if (!Result) { CcpDereferenceBcb; *pBcb = *pBuffer = NULL; } }
-    let result = crate::view::ensure_resident_or(
-        (*i_bcb).Vacb.cast(),
-        BooleanFlagOn(flags, MAP_WAIT),
-        BooleanFlagOn(flags, MAP_NO_READ),
-        vacb_offset,
-        length,
-        || {
-            CcpDereferenceBcb(shared_cache_map, i_bcb);
-            core::ptr::write_volatile(p_bcb, core::ptr::null_mut());
-            *p_buffer = core::ptr::null_mut();
+    // Transfer the acquired reference only once residency is established.
+    bcb::with_resident_bcb(
+        i_bcb,
+        |&pin| crate::view::try_resident(
+            (*pin).Vacb.cast(),
+            BooleanFlagOn(flags, MAP_WAIT),
+            BooleanFlagOn(flags, MAP_NO_READ),
+            vacb_offset,
+            length,
+        ),
+        |pin| {
+            core::ptr::write_volatile(p_bcb, core::ptr::addr_of_mut!((*pin).PFCB) as PVOID);
+            let base = (*(*pin).Vacb).BaseAddress.cast::<u8>();
+            core::ptr::write_volatile(p_buffer, base.wrapping_add(vacb_offset as usize).cast());
         },
-    );
-
-    if result == 0 {
-        CcpDereferenceBcb(shared_cache_map, i_bcb);
-        core::ptr::write_volatile(p_bcb, core::ptr::null_mut());
-        *p_buffer = core::ptr::null_mut();
-    } else {
-        core::ptr::write_volatile(p_bcb, core::ptr::addr_of_mut!((*i_bcb).PFCB) as PVOID);
-        let base_addr = (*(*i_bcb).Vacb).BaseAddress;
-        *p_buffer = (base_addr as usize + vacb_offset as usize) as PVOID;
-    }
-
-    result
+        |pin| {
+            CcpDereferenceBcb(shared_cache_map, pin);
+            core::ptr::write_volatile(p_bcb, core::ptr::null_mut());
+            core::ptr::write_volatile(p_buffer, core::ptr::null_mut());
+        },
+    ).unwrap_or_else(|code| ExRaiseStatus(code))
 }
 
 #[no_mangle]

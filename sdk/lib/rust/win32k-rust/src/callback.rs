@@ -214,32 +214,39 @@ unsafe fn IntCleanupThreadCallbacksImpl(W32Thread: PTHREADINFO) {
     }
 }
 
-unsafe fn IntSetTebWndCallback(hWnd: *mut HWND, pWnd: *mut PWND, pActCtx: *mut *mut core::ffi::c_void) {
-    let hWndS = *hWnd;
-    let Window = UserGetWindowObject(*hWnd);
-    let ClientInfo = GetWin32ClientInfo();
-
-    *hWnd = (*ClientInfo).CallbackWnd.hWnd;
-    *pWnd = (*ClientInfo).CallbackWnd.pWnd;
-    *pActCtx = (*ClientInfo).CallbackWnd.pActCtx;
-
-    if !Window.is_null() {
-        (*ClientInfo).CallbackWnd.hWnd = hWndS;
-        (*ClientInfo).CallbackWnd.pWnd = DesktopHeapAddressToUser(Window as *mut core::ffi::c_void) as PWND;
-        (*ClientInfo).CallbackWnd.pActCtx = (*Window).pActCtx;
-    } else {
-        (*ClientInfo).CallbackWnd.hWnd = hWndS;
-        (*ClientInfo).CallbackWnd.pWnd = Window;
-        (*ClientInfo).CallbackWnd.pActCtx = 0 as *mut core::ffi::c_void;
+// The TEB is writable from user mode. Treat its previous callback
+// record as opaque bits and never use the returned pointers for lookup.
+unsafe fn with_callback_window<R>(hwnd: HWND, call: impl FnOnce() -> R) -> Option<R> {
+    use crate::copy::{_MmCopyFromCaller, _MmCopyToCaller};
+    let window = UserGetWindowObject(hwnd);
+    let slot = core::ptr::addr_of_mut!((*GetWin32ClientInfo()).CallbackWnd).cast();
+    let len = core::mem::size_of::<CALLBACKWND>() as UINT;
+    let mut saved: CALLBACKWND = core::mem::zeroed();
+    if !NT_SUCCESS(_MmCopyFromCaller((&raw mut saved).cast(), slot, len)) {
+        return None;
     }
-}
+    let mut active: CALLBACKWND = core::mem::zeroed();
+    active.hWnd = hwnd;
+    if !window.is_null() {
+        active.pWnd = DesktopHeapAddressToUser(window.cast()).cast();
+        active.pActCtx = (*window).pActCtx;
+    }
+    if !NT_SUCCESS(_MmCopyToCaller(slot, (&raw mut active).cast(), len)) {
+        // A partial write can fault. Attempt to restore the previous frame.
+        _MmCopyToCaller(slot, (&raw mut saved).cast(), len);
+        return None;
+    }
 
-unsafe fn IntRestoreTebWndCallback(hWnd: HWND, pWnd: PWND, pActCtx: *mut core::ffi::c_void) {
-    let ClientInfo: PCLIENTINFO = GetWin32ClientInfo();
-
-    (*ClientInfo).CallbackWnd.hWnd = hWnd;
-    (*ClientInfo).CallbackWnd.pWnd = pWnd;
-    (*ClientInfo).CallbackWnd.pActCtx = pActCtx;
+    let mut restored = false;
+    let result = crate::scoped::outside_user(
+        || UserLeaveCo(),
+        || {
+            UserEnterCo();
+            restored = NT_SUCCESS(_MmCopyToCaller(slot, (&raw mut saved).cast(), len));
+        },
+        call,
+    );
+    restored.then_some(result)
 }
 #[cfg(target_arch = "x86")]
 #[no_mangle]
@@ -461,17 +468,14 @@ pub unsafe extern "system" fn co_IntClientLoadLibrary(
 #[no_mangle]
 pub unsafe extern "system" fn co_IntCallSentMessageCallback(
     CompletionCallback: SENDASYNCPROC,
-    mut hWnd: HWND,
+    hWnd: HWND,
     Msg: UINT,
     CompletionCallbackContext: ULONG_PTR,
     Result: LRESULT,
 ) {
     let mut Arguments: SENDASYNCPROC_CALLBACK_ARGUMENTS = core::mem::zeroed();
     let mut ResultPointer: PVOID = core::ptr::null_mut();
-    let mut pActCtx: PVOID = core::ptr::null_mut();
-    let mut pWnd: PWND = core::ptr::null_mut();
     let mut ResultLength: ULONG = 0;
-    let Status: NTSTATUS;
 
     Arguments.Callback = CompletionCallback;
     Arguments.Wnd = hWnd;
@@ -479,139 +483,87 @@ pub unsafe extern "system" fn co_IntCallSentMessageCallback(
     Arguments.Context = CompletionCallbackContext;
     Arguments.Result = Result;
 
-    IntSetTebWndCallback(&mut hWnd, &mut pWnd, &mut pActCtx);
-
-    UserLeaveCo();
-
-    Status = KeUserModeCallback(
-        USER32_CALLBACK_SENDASYNCPROC,
-        core::ptr::addr_of_mut!(Arguments) as PVOID,
-        core::mem::size_of::<SENDASYNCPROC_CALLBACK_ARGUMENTS>() as ULONG,
-        &mut ResultPointer,
-        &mut ResultLength,
-    );
-
-    UserEnterCo();
-
-    IntRestoreTebWndCallback(hWnd, pWnd, pActCtx);
-
-    if !NT_SUCCESS(Status) {
-        return;
-    }
+    let _ = with_callback_window(hWnd, || {
+        KeUserModeCallback(
+            USER32_CALLBACK_SENDASYNCPROC,
+            core::ptr::addr_of_mut!(Arguments) as PVOID,
+            core::mem::size_of::<SENDASYNCPROC_CALLBACK_ARGUMENTS>() as ULONG,
+            &mut ResultPointer,
+            &mut ResultLength,
+        )
+    });
 }
 #[no_mangle]
 pub unsafe extern "system" fn co_IntCallWindowProc(
     Proc: WNDPROC,
     IsAnsiProc: BOOLEAN,
-    mut Wnd: HWND,
+    Wnd: HWND,
     Message: UINT,
     wParam: WPARAM,
     lParam: LPARAM,
     lParamBufferSize: INT,
 ) -> LRESULT {
-    let mut StackArguments: WINDOWPROC_CALLBACK_ARGUMENTS = core::mem::zeroed();
-    let Arguments: PWINDOWPROC_CALLBACK_ARGUMENTS;
-    let Status: NTSTATUS;
-    let mut ResultPointer: PVOID;
-    let mut pActCtx: PVOID = core::ptr::null_mut();
-    let mut pWnd: PWND = core::ptr::null_mut();
-    let mut ResultLength: ULONG;
-    let ArgumentLength: ULONG;
-    let Result: LRESULT;
+    use crate::scoped::{CallbackSize, LocalOwner};
+    use core::mem::{offset_of, size_of};
+    unsafe fn free_args(p: PWINDOWPROC_CALLBACK_ARGUMENTS) { IntCbFreeMemory(p.cast()) }
 
-    if lParamBufferSize != -1 {
-        ArgumentLength = core::mem::size_of::<WINDOWPROC_CALLBACK_ARGUMENTS>() as ULONG
-            + lParamBufferSize as ULONG;
-        Arguments = IntCbAllocateMemory(ArgumentLength) as PWINDOWPROC_CALLBACK_ARGUMENTS;
-        if Arguments.is_null() {
-            return -1;
+    let header = size_of::<WINDOWPROC_CALLBACK_ARGUMENTS>();
+    let Some(size) = CallbackSize::new(header, size_of::<INT_CALLBACK_HEADER>(), lParamBufferSize)
+        else { return -1 };
+    let mut stack: WINDOWPROC_CALLBACK_ARGUMENTS = core::mem::zeroed();
+    let allocation;
+    let args = if let Some(bytes) = size.payload {
+        let Some(owner) = LocalOwner::claim(IntCbAllocateMemory(size.bytes).cast(), free_args)
+            else { return -1 };
+        allocation = owner;
+        let p = allocation.raw();
+        if bytes != 0 {
+            // The dispatch layer supplies a captured lParam of this size.
+            core::ptr::copy(lParam as *const u8, p.cast::<u8>().add(header), bytes);
         }
-        core::ptr::copy(
-            lParam as PVOID,
-            (Arguments as *mut core::ffi::c_char)
-                .add(core::mem::size_of::<WINDOWPROC_CALLBACK_ARGUMENTS>()) as PVOID,
-            lParamBufferSize as usize,
-        );
+        p
     } else {
-        Arguments = core::ptr::addr_of_mut!(StackArguments);
-        ArgumentLength = core::mem::size_of::<WINDOWPROC_CALLBACK_ARGUMENTS>() as ULONG;
-    }
-    (*Arguments).Proc = Proc;
-    (*Arguments).IsAnsiProc = IsAnsiProc as _;
-    (*Arguments).Wnd = Wnd;
-    (*Arguments).Msg = Message;
-    (*Arguments).wParam = wParam;
-    (*Arguments).lParam = lParam;
-    (*Arguments).lParamBufferSize = lParamBufferSize;
-    ResultPointer = core::ptr::null_mut();
-    ResultLength = ArgumentLength;
-
-    IntSetTebWndCallback(&mut Wnd, &mut pWnd, &mut pActCtx);
-
-    UserLeaveCo();
-
-    Status = KeUserModeCallback(
-        USER32_CALLBACK_WINDOWPROC,
-        Arguments as PVOID,
-        ArgumentLength,
-        &mut ResultPointer,
-        &mut ResultLength,
-    );
-    if !NT_SUCCESS(Status) {
-        UserEnterCo();
+        &raw mut stack
+    };
+    (*args).Proc = Proc;
+    (*args).IsAnsiProc = IsAnsiProc as _;
+    (*args).Wnd = Wnd;
+    (*args).Msg = Message;
+    (*args).wParam = wParam;
+    (*args).lParam = lParam;
+    (*args).lParamBufferSize = lParamBufferSize;
+    let success = with_callback_window(Wnd, || {
+        let mut reply: PVOID = core::ptr::null_mut();
+        let mut returned = size.bytes;
+        let status = KeUserModeCallback(
+            USER32_CALLBACK_WINDOWPROC, args.cast(), size.bytes, &mut reply, &mut returned,
+        );
+        if !NT_SUCCESS(status) || reply.is_null() || !size.accepts(returned) {
+            return false;
+        }
+        // Only Result and the trailing payload are output. Keep the
+        // function pointer and input sizes entirely kernel-controlled.
+        let offset = offset_of!(WINDOWPROC_CALLBACK_ARGUMENTS, Result);
+        let Some(src) = reply.addr().checked_add(offset) else { return false };
+        NT_SUCCESS(crate::copy::_MmCopyFromCaller(
+            args.cast::<u8>().add(offset).cast(),
+            reply.with_addr(src),
+            size.bytes - offset as UINT,
+        ))
+    });
+    if success != Some(true) {
         return 0;
     }
-
-    core::ptr::copy(
-        ResultPointer,
-        Arguments as PVOID,
-        ArgumentLength as usize,
-    );
-
-    UserEnterCo();
-
-    IntRestoreTebWndCallback(Wnd, pWnd, pActCtx);
-
-    if !NT_SUCCESS(Status) {
-        if lParamBufferSize != -1 {
-            IntCbFreeMemory(Arguments as PVOID);
-        }
-        return -1;
-    }
-
-    Result = (*Arguments).Result;
-
-    if lParamBufferSize != -1 {
-        let pti: PTHREADINFO = PsGetCurrentThreadWin32Thread() as PTHREADINFO;
-        let InSendMessage: BOOL = (((*(*pti).pcti).CTI_flags & CTI_INSENDMESSAGE) != 0) as BOOL;
-
-        match Message {
+    if let Some(bytes) = size.payload {
+        if bytes != 0 && matches!(Message,
             WM_CREATE | WM_GETMINMAXINFO | WM_GETTEXT | WM_NCCALCSIZE | WM_NCCREATE
             | WM_STYLECHANGING | WM_WINDOWPOSCHANGING | WM_SIZING | WM_MOVING
-            | WM_MEASUREITEM | WM_NEXTMENU => {
-                if InSendMessage != 0 {
-                    core::ptr::copy(
-                        (Arguments as *mut core::ffi::c_char)
-                            .add(core::mem::size_of::<WINDOWPROC_CALLBACK_ARGUMENTS>())
-                            as PVOID,
-                        lParam as PVOID,
-                        lParamBufferSize as usize,
-                    );
-                } else {
-                    core::ptr::copy(
-                        (Arguments as *mut core::ffi::c_char)
-                            .add(core::mem::size_of::<WINDOWPROC_CALLBACK_ARGUMENTS>())
-                            as PVOID,
-                        lParam as PVOID,
-                        lParamBufferSize as usize,
-                    );
-                }
-            }
-            _ => {}
+            | WM_MEASUREITEM | WM_NEXTMENU)
+        {
+            core::ptr::copy(args.cast::<u8>().add(header), lParam as *mut u8, bytes);
         }
-        IntCbFreeMemory(Arguments as PVOID);
     }
-    Result
+    (*args).Result
 }
 #[cfg(target_arch = "x86")]
 #[no_mangle]

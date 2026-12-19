@@ -715,25 +715,36 @@ pub(crate) unsafe fn is_strict(requester: u32) -> bool {
 /// the domain's tables are out of pages: the device would fault on that buffer.
 /// At or below DISPATCH_LEVEL.
 pub(crate) unsafe fn map(requester: u32, pa: u64, bytes: u64) -> bool {
+    map_with_prefix(requester, pa, bytes).is_ok()
+}
+
+/// Common buffers must unwind only pages this call actually mapped.
+pub(crate) unsafe fn map_with_prefix(requester: u32, pa: u64, bytes: u64) -> Result<(), u64> {
     update(requester, pa, bytes, true)
 }
 
-pub(crate) unsafe fn unmap(requester: u32, pa: u64, bytes: u64) {
-    update(requester, pa, bytes, false);
+/// A private common buffer may go back to MM only if no translation
+/// remains in its domain. Ordinary shared transfers just drop a reference.
+pub(crate) unsafe fn revoke_private(requester: u32, pa: u64, bytes: u64) -> bool {
+    update(requester, pa, bytes, false).is_ok()
 }
 
-unsafe fn update(requester: u32, pa: u64, bytes: u64, mapping: bool) -> bool {
+pub(crate) unsafe fn unmap(requester: u32, pa: u64, bytes: u64) {
+    let _ = update(requester, pa, bytes, false);
+}
+
+unsafe fn update(requester: u32, pa: u64, bytes: u64, mapping: bool) -> Result<(), u64> {
     if bytes == 0 {
-        return true;
+        return Ok(());
     }
     let _guard = Locked::take();
     let domains = &raw mut DOMAINS;
     let Some(d) = (*domains).iter_mut().flatten().find(|d| d.requester == requester) else {
-        return true;
+        return Ok(());
     };
     let units = &raw mut UNITS;
     let Some(u) = (*units).iter_mut().flatten().find(|u| u.base == d.unit) else {
-        return true;
+        return Ok(());
     };
     let (first, last) = (pa & !0xFFF, (pa + bytes - 1) & !0xFFF);
     let mut ok = true;
@@ -742,14 +753,15 @@ unsafe fn update(requester: u32, pa: u64, bytes: u64, mapping: bool) -> bool {
     while page <= last {
         let Some(slot) = leaf(&mut d.pool, d.root, page, mapping) else {
             if mapping {
-                ok = false;
                 DbgPrint(
                     (b"[HAL] SMMUv3: requester %04x's domain has no table page left to map %p\n\0".as_ptr()).cast(),
                     requester,
                     page as ddk::PVOID,
                 );
-                break;
+                dsb();
+                return Err(super::common_buffer::mapped_prefix(pa, page));
             }
+            ok = false;
             page += PAGE as u64;
             continue;
         };
@@ -773,7 +785,10 @@ unsafe fn update(requester: u32, pa: u64, bytes: u64, mapping: bool) -> bool {
                 invalidated = true;
             } else {
                 core::ptr::write_volatile(slot, (entry & !REFS) | ((refs - 1) << REFS_SHIFT));
+                ok = false; // still reachable through another mapping
             }
+        } else {
+            ok = false; // absent or saturated, no private release proven
         }
         page += PAGE as u64;
     }
@@ -781,7 +796,7 @@ unsafe fn update(requester: u32, pa: u64, bytes: u64, mapping: bool) -> bool {
     if invalidated {
         ok &= sync(u);
     }
-    ok
+    if ok { Ok(()) } else { Err(0) }
 }
 
 // ---- faults ----

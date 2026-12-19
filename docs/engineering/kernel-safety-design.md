@@ -620,36 +620,63 @@ They cannot verify a driver or a hardware cache.
 
 #### MM core after the teardown investigation
 
-This is a proposed order for review. Keep the running MM implementation
-unchanged while smp-bringup investigates amd64 process teardown.
+The MM pilot hold has lifted. Review each step independently. Existing
+`PteWord` and `page_io` contracts cover entry words and paging I/O. Neither
+keeps a VAD insertion position valid or holds a physical page reference.
 
-1. Separate address arithmetic from mutation in `ARM3/vadnode.rs`.
-   For `MiInsertVadEx`, represent a nonempty inclusive byte range. Check
-   page rounding, base alignment, `start + (length - 1)` and the applicable
-   address ceiling before deriving the two inclusive VPNs. Keep top-down
-   selection and fixed-base requests distinct. Prove containment and
-   rejection of wraparound with Kani for both 32- and 64-bit inputs.
-2. Bind a VAD search result to one process and one uninterrupted hold of
-   its address creation lock. Recheck `VmDeleted` after acquisition. The
-   insertion parent becomes invalid at unlock. Consume it once under the
-   same process's exclusive working set lock, in the order used by
-   `MiInsertVadEx`. Test compile failures for escaping a parent, mixing
-   processes and inserting through a shared view.
-3. Pair each working set acquisition with the corresponding native release
-   in `ntkrnl-sys/src/inline/mm.rs`. Preserve the guarded region and
-   thread ownership flags. Treat fault handling and the already-guarded
-   `Unsafe` variant separately. On unlock and retry, discard borrowed
-   views and look up the mapping again.
-4. Start PFN access with copied fields under the PFN lock. Preserve
-   `MiGetPfnEntry`'s physical limit and bitmap hole check. Check the bitmap
-   index width before conversion. Keep early initialization separate while
-   the bitmap is absent. A valid number alone gives no ownership of a page.
-   Release at the original IRQL and require a separate page reference for
-   use across unlock. Keep list transitions and TLB maintenance in MM.
+1. `MiInsertVadEx` uses `vad_range::Layout` and an inclusive `VadRange`.
+   Reject empty requests, unrepresentable page rounding and invalid alignment
+   before searching. Check a selected base without rounding it into another
+   gap. Automatic placement uses the lower of the search ceiling and
+   `MM_HIGHEST_VAD_ADDRESS`. Fixed callers already measure size from the
+   aligned base. The i386 layout places shared user data at 0x7ffe0000,
+   above the search ceiling but below `MM_HIGHEST_USER_ADDRESS`. This is
+   a host boundary test. The explicit shared-page VAD call in `procsup`
+   currently runs only on amd64 and ARM64.
+   The same checked endpoints supply the conflict lookup, inserted VPNs,
+   secured byte bounds and returned address. Kani compares the production
+   code at both widths with a wider arithmetic oracle. This does not prove
+   the AVL search or the caller's original size calculation.
+2. `vad_access::with_live` takes the address creation mutex and checks
+   `VmDeleted` before issuing a thread-local `Address`. An invariant lifetime
+   ties its `Position` to this acquisition. Insertion consumes both values
+   and publishes under the same process's exclusive working set lock.
+   Loom races insertion against deletion using this scope and modeled
+   mutexes. Teardown must see exactly the successful insertions.
+   Release the inner lock before updating process accounting. The outer
+   scope releases the mutex even on deletion, a failed lookup or an abandoned
+   insertion. Misuse builds reject escape, cross-process use, thread transfer
+   and reuse. Kani checks the four outcomes with a synchronous model. This
+   depends on native tree exclusion and normal return through the scope.
+3. `mm::working_set` pairs each process acquisition with its native
+   release in `ntkrnl-sys/src/inline/mm.rs`. Shared fault lookup copies
+   only the VAD classification. Exclusive removal runs after all callbacks
+   and before process detach. Insertion uses the already-guarded variant
+   under the address creation mutex. The view supplies the process for
+   every tree edit. Membership and the right to edit remain unsafe.
+   `MiMakeSystemAddressValid` temporarily releases an existing native hold
+   outside any borrowed view, replays the captured mode and checks the
+   address again. Kani checks the mode, ownership and guarded-region model.
+   The compiler rejects mutation through a shared view, scope escape and
+   thread transfer. The system-cache working set has separate rules.
+4. `mm::freelist::pfn_view` holds the PFN lock from lookup through the
+   saved-swap copy or LRU handoff. Validate the physical limit, bitmap
+   width, presence and entry geometry before deriving a pointer from the
+   database base. A null link ends the walk. Invalid metadata or a handoff
+   of page zero or a zero or saturated count raises `PFN_LIST_CORRUPT`
+   with tag `PFNv` because these ABIs reserve zero for an empty result.
+   Take the successor's reference before releasing the previous page and
+   restoring IRQL. The caller owes a matching release for each handoff.
+   Native MM still establishes the active union member, LRU membership
+   and lock discipline. Keep boot before bitmap initialization, list edits
+   and TLB maintenance separate. Misuse builds reject escaping views.
+   Kani checks bitmap narrowing, link arithmetic for the modeled strides
+   and one reference before unlock in a model of the database.
 
-After the hold, land each change independently. Repeat the original
-appstorm32 teardown workload alongside the normal guest tests. A green
-desktop smoke alone cannot establish that the reported race is gone.
+For each pilot, run the normal gates and the original amd64 `appstorm32`
+teardown workload. Count a kernel crash as a regression signal. Record a
+launcher hang separately as incomplete coverage until the launcher fix
+lands. A clean run cannot establish that the reported race is gone.
 
 ### UART registers and caller buffers
 

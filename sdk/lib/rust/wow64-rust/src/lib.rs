@@ -23,6 +23,7 @@ pub mod prelude; // the ONE import surface: types glob + debug macros + CRT exte
 #[allow(clippy::module_inception)]
 pub mod wow64 {
     pub mod wow64;
+    mod wait_handles;
     pub mod wow64_manual;
     pub mod wow64_automarshal;
     pub mod wow64_cb_automarshal;
