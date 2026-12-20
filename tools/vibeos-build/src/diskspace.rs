@@ -23,15 +23,15 @@ use std::path::{Path, PathBuf};
 
 pub const GIB: f64 = 1024.0 * 1024.0 * 1024.0;
 /// MEASURED 2026-12-20: nine builds in a day, of every arch, wrote more than the 12 GiB this
-/// used to be. The largest one followed to its last few edges, 1,325 to start with and mostly
-/// cache misses, stood at 18.4 GiB; 22 is that and a fifth.
+/// used to be. The largest one followed to its end, an amd64 build of 1,325 edges, wrote 21.55
+/// GiB; 26 is that and a fifth.
 /// It counts the cargo target dirs, which the 7.44 GiB build-dir peak of 2026-09-11 did not.
 /// Each build records its own total as `extra.disk`: size this from those. The old 32 halted
 /// the merge train (3 concurrent gate builds x 32 + 20 floor had to be free), so too large
 /// costs as well. Don't re-order admission: `reserve` deliberately takes disk while holding no
 /// CPU permit.
 pub const REQUESTS: [(&str, f64); 4] = [
-    ("build", 22.0),
+    ("build", 26.0),
     ("check-tooling", 4.0),
     ("gate", 0.0),
     ("land", 0.0),
@@ -368,8 +368,9 @@ fn reserved_on(leases: &[Value], device: &str) -> u64 {
 /// to 16.5 MiB an edge in the six past their first 100 edges (configure and headers weigh on
 /// the rest).
 pub const EDGE_BYTES: u64 = 20 << 20;
-/// What a build holds until it ends: the ISO, the staged trees and the closing stages.
-pub const TAIL_BYTES: u64 = 2 << 30;
+/// What a build holds until it ends: the ISO, the staged trees and the closing stages. Measured
+/// 2026-12-20: 2.17 GiB written after the sample with one edge left.
+pub const TAIL_BYTES: u64 = 3 << 30;
 
 /// What a running build must still hold of `budget`: no more than it has left unwritten, and no
 /// more than its remaining edges can write. The fixed budget is a whole cold build's; half of
@@ -1110,7 +1111,7 @@ mod tests {
         let root = tmp.path().join("disk");
         let (floor, build) = (20u64 << 30, BUILD);
         let mut first = claim_lease(&root, "build", &volume(ONE_BUILD), tmp.path()).unwrap();
-        let free = floor + build + (3 << 30);
+        let free = floor + build + TAIL_BYTES + (1 << 30);
         let refused = |root: &Path| {
             claim_lease(root, "build", &volume(free), tmp.path()).err().map(|e| e.kind)
         };
@@ -1192,7 +1193,7 @@ mod tests {
 
     #[test]
     fn retries_remeasure_capacity_in_both_directions() {
-        for (next, enough) in [(64, true), (25, false)] {
+        for (next, enough) in [(20 + 2 * (BUILD >> 30), true), (25, false)] {
             let tmp = tempfile::tempdir().unwrap();
             let root = tmp.path().join("disk");
             let _first = claim_lease(&root, "build", &volume(ONE_BUILD), tmp.path()).unwrap();
