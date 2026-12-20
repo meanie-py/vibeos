@@ -11,6 +11,8 @@ extern "C" {
     fn sin(x: f64) -> f64;
     fn cos(x: f64) -> f64;
     fn pow(b: f64, e: f64) -> f64;
+    // i386 msvcrt exports no float forms: math.h makes powf an inline over pow there.
+    #[cfg(not(target_arch = "x86"))]
     fn powf(b: f32, e: f32) -> f32;
     fn ceil(x: f64) -> f64;
     fn floor(x: f64) -> f64;
@@ -60,6 +62,7 @@ pub unsafe extern "C" fn roundf(arg: f32) -> f32 {
 // value. It reads the bits, because i386 has no SSE
 // and `black_box`, `read_volatile::<f64>` and `from_bits` all pass or return a float by value.
 static TWO_F64: u64 = 2.0f64.to_bits();
+#[cfg(not(target_arch = "x86"))]
 static TWO_F32: u32 = 2.0f32.to_bits();
 
 #[no_mangle]
@@ -68,6 +71,13 @@ pub unsafe extern "C" fn exp2(x: f64) -> f64 {
     pow(*(&raw const two as *const f64), x)
 }
 
+#[cfg(target_arch = "x86")]
+#[no_mangle]
+pub unsafe extern "C" fn exp2f(x: f32) -> f32 {
+    exp2(x as f64) as f32
+}
+
+#[cfg(not(target_arch = "x86"))]
 #[no_mangle]
 pub unsafe extern "C" fn exp2f(x: f32) -> f32 {
     let two = core::ptr::read_volatile(&raw const TWO_F32);
