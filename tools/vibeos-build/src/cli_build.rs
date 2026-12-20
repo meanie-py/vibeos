@@ -24,6 +24,22 @@ pub fn keep_going(args: &Value) -> Vec<String> {
     }
 }
 const PRIME: &[&str] = &["host-tools", "asm", "psdk", "xdk", "bugcodes", "errcodes"];
+/// The RPC client headers widl writes beside the modules that include them (`*_c.h`). No PRIME
+/// target makes them, and scan_struct_vs_clang compiles C that includes six (dnsapi's and
+/// advapi32's), so a headers-only tree could not probe those structs.
+fn client_headers(build_ninja: &str) -> Vec<String> {
+    let mut out: Vec<String> = build_ninja
+        .lines()
+        .filter_map(|l| l.strip_prefix("build ")?.split_once(": CUSTOM_COMMAND"))
+        .filter_map(|(outputs, _)| outputs.split(" | ").next())
+        .flat_map(str::split_whitespace)
+        .filter(|o| o.ends_with("_c.h"))
+        .map(str::to_owned)
+        .collect();
+    out.sort();
+    out.dedup();
+    out
+}
 /// Re-run the SysWOW64 closure that wow64cpu's CMakeLists computed at configure time and
 /// recorded in `wow64-closure.snapshot` (argv, then the result, both `@SRC@`-relative). It
 /// reads build-i386's binaries, which are not configure inputs, so an i386 rebuild that
@@ -364,8 +380,13 @@ pub fn locked(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     // build died at ninja-prime's 1800 s (upstream-sync, 20261208-080817-z53eL1-build-amd64);
     // a rerun of the same stage took 22 s.
     let timeout = a["ninja_timeout"].as_u64().ok_or("invalid ninja timeout")?;
+    let mut prime: Vec<String> = PRIME.iter().map(|s| s.to_string()).collect();
+    if headers {
+        let ninja = std::fs::read_to_string(b.dir.join("build.ninja")).unwrap_or_default();
+        prime.splice(0..0, client_headers(&ninja));
+    }
     let cp = b.ninja(
-        PRIME.iter().map(|s| s.to_string()).collect(),
+        prime,
         "ninja-prime",
         timeout,
         false,
@@ -1011,6 +1032,18 @@ fn shipped_image_links(dir: &Path, targets: &[String]) -> std::result::Result<Ve
     }
     out.retain(|l| !built.contains(l));
     Ok(out)
+}
+
+#[cfg(test)]
+mod client_headers_tests {
+    #[test]
+    fn every_widl_client_header_once_and_no_other_output() {
+        let ninja = "build a/x_c.c a/x_c.h | ${cmake_ninja_workdir}a/x_c.h: CUSTOM_COMMAND /s/x.idl\n\
+            build a/b_c.h: CUSTOM_COMMAND /s/b.idl\n\
+            build a/x_s.c a/x_s.h: CUSTOM_COMMAND /s/x.idl\n\
+            build a/x_c.c.obj: C_COMPILER a/x_c.c || a/y_c.h\n";
+        assert_eq!(super::client_headers(ninja), ["a/b_c.h", "a/x_c.h"]);
+    }
 }
 
 #[cfg(test)]

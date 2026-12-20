@@ -294,7 +294,7 @@ pub struct MSFT_CDGuid {
 // SLTG typelibs (created with ICreateTypeLib) — all pack(1) in the C header.
 // ---------------------------------------------------------------------------
 
-pub const SLTG_COMPOBJ_MAGIC: &[u8; 8] = b"CompObj\0";
+pub const SLTG_COMPOBJ_MAGIC: &[u8; 9] = b"\x01CompObj\0";
 pub const SLTG_DIR_MAGIC: &[u8; 4] = b"dir\0";
 
 #[repr(C, packed)]
@@ -324,8 +324,7 @@ pub struct SLTG_BlkEntry {
 #[repr(C, packed)]
 #[derive(Clone, Copy)]
 pub struct SLTG_Magic {
-    pub res00: u8,             /* always 0x01 */
-    pub CompObj_magic: [i8; 8], /* always "CompObj" */
+    pub CompObj_magic: [i8; 9], /* always "\1CompObj" */
     pub dir_magic: [i8; 4],     /* always "dir" */
 }
 

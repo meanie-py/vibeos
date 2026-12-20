@@ -1,3 +1,5 @@
+> **Archived 2026-12-20** because bcrypt, wbemdisp, hnetcfg and inetcomm are ported, graded equal to their C and on master (138e3389c09). Leftovers are in the roadmap ledger.
+
 # winedlls6 — bcrypt / wbemdisp / hnetcfg / inetcomm port + cohab-flip grading
 
 Lane `winedlls6` (worktree `vibeos-winedlls6`, from master 3122f4e7722) ports bcrypt.dll,

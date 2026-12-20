@@ -34,6 +34,7 @@ KMT_TESTFUNC Test_FsRtlMcb;
 KMT_TESTFUNC Test_FsRtlRemoveDotsFromPath;
 KMT_TESTFUNC Test_FsRtlTunnel;
 #if defined(_M_IX86) || defined(_M_AMD64)
+KMT_TESTFUNC Test_HalPciConfig;
 KMT_TESTFUNC Test_HalPortIo;
 #endif
 KMT_TESTFUNC Test_HalSystemInfo;
@@ -62,9 +63,11 @@ KMT_TESTFUNC Test_KeProcessor;
 KMT_TESTFUNC Test_KeSpinLock;
 KMT_TESTFUNC Test_KeTimer;
 KMT_TESTFUNC Test_KernelType;
+KMT_TESTFUNC Test_MmFlushImage;
 KMT_TESTFUNC Test_MmMapIoSpaceEx;
 KMT_TESTFUNC Test_MmMdl;
 KMT_TESTFUNC Test_MmSection;
+KMT_TESTFUNC Test_MmUnmapFlush;
 KMT_TESTFUNC Test_MmReservedMapping;
 KMT_TESTFUNC Test_MmReservedMappingFixed;
 KMT_TESTFUNC Test_NpfsConnect;
@@ -136,6 +139,7 @@ const KMT_TEST TestList[] =
     { "FsRtlRemoveDotsFromPath",            Test_FsRtlRemoveDotsFromPath },
     { "FsRtlTunnel",                        Test_FsRtlTunnel },
 #if defined(_M_IX86) || defined(_M_AMD64)
+    { "HalPciConfig",                       Test_HalPciConfig },
     { "HalPortIo",                          Test_HalPortIo },
 #endif
     { "HalSystemInfo",                      Test_HalSystemInfo },
@@ -164,9 +168,11 @@ const KMT_TEST TestList[] =
     { "KeSpinLock",                         Test_KeSpinLock },
     { "KeTimer",                            Test_KeTimer },
     { "-KernelType",                        Test_KernelType },
+    { "MmFlushImage",                       Test_MmFlushImage },
     { "MmMapIoSpaceEx",                     Test_MmMapIoSpaceEx },
     { "MmMdl",                              Test_MmMdl },
     { "MmSection",                          Test_MmSection },
+    { "MmUnmapFlush",                       Test_MmUnmapFlush },
     { "MmReservedMapping",                  Test_MmReservedMapping },
     { "MmReservedMappingFixed",             Test_MmReservedMappingFixed },
     { "NpfsConnect",                        Test_NpfsConnect },

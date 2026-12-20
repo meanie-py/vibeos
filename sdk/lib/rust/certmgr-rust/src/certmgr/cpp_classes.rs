@@ -147,6 +147,7 @@ impl Drop for CCert {
 }
 
 // ---- CStore (base/applications/mscutils/certmgr/CStore.hpp)
+// nolint: struct-vs-clang (Rust-only: CStoreList.cpp is not compiled; holds the Rust CAtlStringW/CAtlList, allocated and read only by Rust (opaque TVITEM lParam to Win32))
 #[repr(C)]
 pub struct CStore {
     pub m_CryptName: CAtlStringW,
@@ -176,6 +177,7 @@ impl Drop for CStore {
 }
 
 // ---- CStoreList (base/applications/mscutils/certmgr/CStoreList.hpp)
+// nolint: struct-vs-clang (Rust-only: CStoreList.cpp is not compiled; holds the Rust CAtlList, allocated and read only by Rust (opaque CertEnumSystemStore pvArg))
 #[repr(C)]
 pub struct CStoreList {
     pub m_Stores: CAtlList<*mut CStore>,

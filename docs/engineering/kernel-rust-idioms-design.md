@@ -1,7 +1,10 @@
 # Kernel Rust idioms — de-transliteration (trampoline/idiomization) and inline-asm safety
 
-**Status:** DESIGN / research note (2026-07-16). Captures a design conversation, not yet a
-lane. This is the concrete plan behind roadmap **§2c (C-Shaped Rust → Idiomatic Rust)** and
+**Status (2026-12-20):** design note, not a lane. Owner: none. "Phase 1 — the trampoline breakout" is superseded
+by [`export-trampoline-design.md`](export-trampoline-design.md), whose pilot landed (`d6554669ee8`). The asm-constraint
+linter below is not built. The 28 `test_kernel.py` tests it counts on are stubs that never run
+([`backlog-scoping.md`](backlog-scoping.md) §4c).
+Written 2026-07-16 from a design conversation. This is the concrete plan behind roadmap **§2c (C-Shaped Rust → Idiomatic Rust)** and
 **§3 (Pipeline Stage 3)** — it makes those aspirational entries executable. Companion note:
 [the inline-asm safety section below](#inline-asm-safety-companion-design) (the "shrink the asm to nothing testable-adjacent"
 move here *is* the asm-safety lever there).

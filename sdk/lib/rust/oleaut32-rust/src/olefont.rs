@@ -104,6 +104,7 @@ pub struct _HFONTItem {
 pub type HFONTItem = _HFONTItem;
 pub type PHFONTItem = *mut HFONTItem;
 
+// nolint: struct-vs-clang (Rust-only: olefont.c is not compiled; OLEFontImpl is HeapAlloc'd by OLEFontImpl_Construct and OLEFontImpl_Clone in Rust (with an extra IPersistStreamInit_iface) and C callers only see its interface pointers)
 #[repr(C)]
 pub struct OLEFontImpl {
     pub IFont_iface: IFont,

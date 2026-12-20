@@ -524,9 +524,9 @@ pub unsafe extern "system" fn KeFlushEntireTb(Invalid: BOOLEAN, AllProcessors: B
     // M5d). `dsb ishst` first: publish the caller's PTE stores to remote
     // table walkers before invalidating; `dsb ish` after: wait until every
     // core has dropped the stale entries.
-    core::arch::asm!("dsb ishst", options(nomem, nostack));
-    core::arch::asm!("tlbi vmalle1is", options(nomem, nostack));
-    core::arch::asm!("dsb ish", options(nomem, nostack));
+    core::arch::asm!("dsb ishst", options(nostack));
+    core::arch::asm!("tlbi vmalle1is", options(nostack));
+    core::arch::asm!("dsb ish", options(nostack));
     core::arch::asm!("isb", options(nomem, nostack));
 }
 
@@ -576,7 +576,7 @@ pub unsafe extern "system" fn KeInitializeInterrupt(
 
 #[no_mangle]
 pub unsafe extern "system" fn KeInvalidateAllCaches() -> BOOLEAN {
-    core::arch::asm!("dsb sy", options(nomem, nostack));
+    core::arch::asm!("dsb sy", options(nostack));
     1u8
 }
 
@@ -1912,11 +1912,11 @@ pub unsafe extern "system" fn KiSwapProcess(NewProcess: PKPROCESS, OldProcess: P
         return;
     }
 
-    core::arch::asm!("dsb ish", options(nomem, nostack));
-    core::arch::asm!("msr ttbr0_el1, {}", in(reg) NewPageTable, options(nomem, nostack));
-    core::arch::asm!("msr ttbr1_el1, {}", in(reg) NewPageTable, options(nomem, nostack));
-    core::arch::asm!("tlbi vmalle1is", options(nomem, nostack));
-    core::arch::asm!("dsb ish", options(nomem, nostack));
+    core::arch::asm!("dsb ish", options(nostack));
+    core::arch::asm!("msr ttbr0_el1, {}", in(reg) NewPageTable, options(nostack));
+    core::arch::asm!("msr ttbr1_el1, {}", in(reg) NewPageTable, options(nostack));
+    core::arch::asm!("tlbi vmalle1is", options(nostack));
+    core::arch::asm!("dsb ish", options(nostack));
     core::arch::asm!("isb", options(nomem, nostack));
 }
 
@@ -1928,9 +1928,9 @@ pub unsafe extern "system" fn KeFlushCurrentTb() {
     // user mapping (MiDeletePte, MiProcessValidPteList, MiFlushTbAndCapture,
     // MiRemoveMappedPtes) called this too, as the C does, and lost user pages
     // at -smp 2; they now use KeFlushProcessTb.
-    core::arch::asm!("dsb nshst", options(nomem, nostack));
-    core::arch::asm!("tlbi vmalle1", options(nomem, nostack));
-    core::arch::asm!("dsb nsh", options(nomem, nostack));
+    core::arch::asm!("dsb nshst", options(nostack));
+    core::arch::asm!("tlbi vmalle1", options(nostack));
+    core::arch::asm!("dsb nsh", options(nostack));
     core::arch::asm!("isb", options(nomem, nostack));
 }
 
@@ -2037,7 +2037,7 @@ pub unsafe extern "system" fn KeSwitchKernelStack(
 pub unsafe extern "system" fn READ_REGISTER_UCHAR(Register: *mut u8) -> u8 {
     let Register = opaque_ptr(Register);
     let Value = core::ptr::read_volatile(Register);
-    core::arch::asm!("dmb ld", options(nomem, nostack));
+    core::arch::asm!("dmb ld", options(nostack));
     Value
 }
 
@@ -2046,7 +2046,7 @@ pub unsafe extern "system" fn READ_REGISTER_UCHAR(Register: *mut u8) -> u8 {
 pub unsafe extern "system" fn READ_REGISTER_USHORT(Register: *mut u16) -> u16 {
     let Register = opaque_ptr(Register);
     let Value = core::ptr::read_volatile(Register);
-    core::arch::asm!("dmb ld", options(nomem, nostack));
+    core::arch::asm!("dmb ld", options(nostack));
     Value
 }
 
@@ -2055,7 +2055,7 @@ pub unsafe extern "system" fn READ_REGISTER_USHORT(Register: *mut u16) -> u16 {
 pub unsafe extern "system" fn READ_REGISTER_ULONG(Register: *mut ULONG) -> ULONG {
     let Register = opaque_ptr(Register);
     let Value = core::ptr::read_volatile(Register);
-    core::arch::asm!("dmb ld", options(nomem, nostack));
+    core::arch::asm!("dmb ld", options(nostack));
     Value
 }
 
@@ -2071,7 +2071,7 @@ pub unsafe extern "system" fn READ_REGISTER_BUFFER_UCHAR(
     for i in 0..Count as usize {
         *Buffer.add(i) = core::ptr::read_volatile(Register.add(i));
     }
-    core::arch::asm!("dmb ld", options(nomem, nostack));
+    core::arch::asm!("dmb ld", options(nostack));
 }
 
 #[cfg(any(target_arch = "x86", target_arch = "arm", target_arch = "aarch64"))]
@@ -2086,7 +2086,7 @@ pub unsafe extern "system" fn READ_REGISTER_BUFFER_USHORT(
     for i in 0..Count as usize {
         *Buffer.add(i) = core::ptr::read_volatile(Register.add(i));
     }
-    core::arch::asm!("dmb ld", options(nomem, nostack));
+    core::arch::asm!("dmb ld", options(nostack));
 }
 
 #[cfg(any(target_arch = "x86", target_arch = "arm", target_arch = "aarch64"))]
@@ -2101,14 +2101,14 @@ pub unsafe extern "system" fn READ_REGISTER_BUFFER_ULONG(
     for i in 0..Count as usize {
         *Buffer.add(i) = core::ptr::read_volatile(Register.add(i));
     }
-    core::arch::asm!("dmb ld", options(nomem, nostack));
+    core::arch::asm!("dmb ld", options(nostack));
 }
 
 #[cfg(any(target_arch = "x86", target_arch = "arm", target_arch = "aarch64"))]
 #[no_mangle]
 pub unsafe extern "system" fn WRITE_REGISTER_UCHAR(Register: *mut u8, Value: u8) {
     let Register = opaque_ptr(Register);
-    core::arch::asm!("dmb st", options(nomem, nostack));
+    core::arch::asm!("dmb st", options(nostack));
     core::ptr::write_volatile(Register, Value);
 }
 
@@ -2116,7 +2116,7 @@ pub unsafe extern "system" fn WRITE_REGISTER_UCHAR(Register: *mut u8, Value: u8)
 #[no_mangle]
 pub unsafe extern "system" fn WRITE_REGISTER_USHORT(Register: *mut u16, Value: u16) {
     let Register = opaque_ptr(Register);
-    core::arch::asm!("dmb st", options(nomem, nostack));
+    core::arch::asm!("dmb st", options(nostack));
     core::ptr::write_volatile(Register, Value);
 }
 
@@ -2124,7 +2124,7 @@ pub unsafe extern "system" fn WRITE_REGISTER_USHORT(Register: *mut u16, Value: u
 #[no_mangle]
 pub unsafe extern "system" fn WRITE_REGISTER_ULONG(Register: *mut ULONG, Value: ULONG) {
     let Register = opaque_ptr(Register);
-    core::arch::asm!("dmb st", options(nomem, nostack));
+    core::arch::asm!("dmb st", options(nostack));
     core::ptr::write_volatile(Register, Value);
 }
 
@@ -2137,7 +2137,7 @@ pub unsafe extern "system" fn WRITE_REGISTER_BUFFER_UCHAR(
 ) {
     let Register = opaque_ptr(Register);
     let Buffer = opaque_ptr(Buffer);
-    core::arch::asm!("dmb st", options(nomem, nostack));
+    core::arch::asm!("dmb st", options(nostack));
     for i in 0..Count as usize {
         core::ptr::write_volatile(Register.add(i), *Buffer.add(i));
     }
@@ -2152,7 +2152,7 @@ pub unsafe extern "system" fn WRITE_REGISTER_BUFFER_USHORT(
 ) {
     let Register = opaque_ptr(Register);
     let Buffer = opaque_ptr(Buffer);
-    core::arch::asm!("dmb st", options(nomem, nostack));
+    core::arch::asm!("dmb st", options(nostack));
     for i in 0..Count as usize {
         core::ptr::write_volatile(Register.add(i), *Buffer.add(i));
     }
@@ -2167,7 +2167,7 @@ pub unsafe extern "system" fn WRITE_REGISTER_BUFFER_ULONG(
 ) {
     let Register = opaque_ptr(Register);
     let Buffer = opaque_ptr(Buffer);
-    core::arch::asm!("dmb st", options(nomem, nostack));
+    core::arch::asm!("dmb st", options(nostack));
     for i in 0..Count as usize {
         core::ptr::write_volatile(Register.add(i), *Buffer.add(i));
     }

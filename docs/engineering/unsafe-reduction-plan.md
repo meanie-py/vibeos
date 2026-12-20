@@ -1,5 +1,10 @@
 # Reducing unsafe Rust in the kernel
 
+**Status (2026-12-20):** in progress. The census and `unsafe-lower` tools and the win32k-rust/rect pilot are on
+master (`fea2e077d20`, `d6554669ee8`). Owner: Codex (safety work, per the roadmap). **Next:**
+[`kernel-safety-adoption-plan.md`](kernel-safety-adoption-plan.md) sets the order of families. "Work in order"
+below says how to do each batch. There is no finish line here: the roadmap rejects the raw count as a goal.
+
 Start with win32k value operations. Its 23,435 unary dereferences account for
 45% of the kernel implementation sample. A copied rectangle can be manipulated
 entirely in safe Rust. A live window or IRP needs an ownership and synchronization

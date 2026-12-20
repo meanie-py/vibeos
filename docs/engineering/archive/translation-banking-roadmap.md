@@ -1,7 +1,7 @@
 # Translation Banking Roadmap — "All The Rest"
 
 **Date:** 2026-06-06
-**Paradigm:** bank-now-integrate-later (see `docs/engineering/rustconv-cost-efficient-translation.md`)
+**Paradigm:** bank-now-integrate-later (see `docs/engineering/archive/rustconv-cost-efficient-translation.md`)
 **Purpose:** Enumerate *every* remaining C→Rust translation in the tree, grouped into
 cache-friendly banking batches, sequenced by value, with cost estimates. This is the
 master plan; individual session work pulls batches off it.
@@ -303,7 +303,7 @@ the interpreter). Translate only the ReactOS OSL glue around both.
   number, and they need design (esp. the smoltcp↔NDIS/AFD and virtio↔IRP boundaries).
 
 ## Cross-references
-- Paradigm + gotchas: `docs/engineering/rustconv-cost-efficient-translation.md`
+- Paradigm + gotchas: `docs/engineering/archive/rustconv-cost-efficient-translation.md`
 - Driver FFI playbook: memory `project_device_driver_cargo_cutover`
 - win32k bank status: memory `project_win32k_ntuser_directdraw_banked`
 - RTL leaf lane: memory `project_rtl_misc_leaves`, `project_rtl_heap_track`

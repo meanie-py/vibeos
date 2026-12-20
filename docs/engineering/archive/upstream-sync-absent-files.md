@@ -1,3 +1,5 @@
+> **Archived 2026-12-20** because the merge it prepared landed on 2026-09-20 (28a26f3b664).
+
 # Upstream-sync: files upstream changed that are absent from our tree
 
 Fork point `FP` = `5213cf717cff6946945922e6a7e03d87b0a58e4f` (2026-02-11).
