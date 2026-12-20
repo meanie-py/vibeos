@@ -102,6 +102,15 @@ Every class below is already **0-NEW-gated** by `vibeos-cli check`; the *stock* 
   panic runtime stops being an allowed duplicate. Scope, inventory and tiers:
   [`../engineering/one-rust-graph-plan.md`](../engineering/one-rust-graph-plan.md).
 - **IRQL/spinlock RAII (130 candidates)** — 0 leaks today; adopt hand-verified as files are touched (block-scope discipline — the "trivial" labels are ~50% wrong).
+- **Delay imports in cmake's C modules: move to lld `--delayload`** (filed 2026-12-20, owner:
+  build / rustconv-speedrun lane). Cargo cells link the ordinary import library plus
+  `-Wl,--delayload=<dll>` (reactos-link `delay_import_lib`), so lld builds the delay tables and
+  lists only the names a module uses: shlwapi→shell32 went 493→22, ole32→oleaut32 414→7.
+  cmake's `add_delay_importlibs` still links `codegen delaylib`'s `lib<dll>_delayed.a`, ONE
+  object holding every thunk, so a C module's delay table lists the whole DLL, and pulling one
+  thunk defines all its names (the inetcpl StrChrW order hazard). Do the same in
+  sdk/cmake/gcc.cmake, then retire `codegen delaylib` (tools/vibeos-codegen/src/delay.rs) and
+  `pefixup --delayimport` once nothing links a `_delayed` library.
 
 ---
 
