@@ -3,10 +3,12 @@
 # staticlib fleet (drivers/**, dll/**, win32ss/** — they call plain `cargo build`
 # with a BUILTIN target triple, never build-std).
 #
-# The 42 `*-cargo` LINK cells are the exception: sdk/cmake/gcc.cmake sets
-# RUSTUP_TOOLCHAIN from `.rust-nightly` (env beats this file), because they still
-# need `-Z build-std` + the custom kernel target JSONs. Retiring that is the
-# stable-toolchain lane (docs/engineering/stable-toolchain-plan.md).
+# The only exceptions are i386: sdk/cmake/gcc.cmake sets RUSTUP_TOOLCHAIN from
+# `.rust-nightly` (env beats this file) for the i386 kernel-kind cells (crates with an
+# `i686-kernel.json`; i386 user-mode cells stay on this pin) and for the i386 spec-stub
+# core (tools/spec-stubs-core), because both need `-Z build-std` with a soft-float
+# target JSON. amd64 and arm64 never use nightly. The exceptions retire with the
+# i386 kernel (docs/engineering/stable-toolchain-plan.md).
 #
 # WHY AN EXACT VERSION, NOT "stable": until 2026-07-12 nothing pinned the toolchain
 # at all, so `nightly` floated to whatever rustup last installed and the build was

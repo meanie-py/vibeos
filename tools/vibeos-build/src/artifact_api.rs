@@ -322,13 +322,16 @@ fn identity_sources() -> Vec<(&'static str, &'static [u8])> {
         ),
         // The toolchain pin (artifact_executor::pin) is read from rust-toolchain.toml, so a
         // pin bump must move the identity as the old PIN literal in artifact_executor did.
+        // Only the parsed channel counts: it picks the compiler, which is all of the file that
+        // reaches artifact bytes. Hashing the raw file made a comment, a target or a component
+        // added for a host tool rerun every cargo cell in every lane.
         (
             "tools/vibeos-build/src/toolchain_pin.rs",
             include_bytes!("toolchain_pin.rs").as_slice(),
         ),
         (
-            "rust-toolchain.toml",
-            include_bytes!("../../../rust-toolchain.toml").as_slice(),
+            "rust-toolchain.toml#channel",
+            crate::toolchain_pin::channel().as_bytes(),
         ),
         (
             "tools/vibeos-build/Cargo.toml",
