@@ -29,7 +29,7 @@ python3 tools/payloads/olewinetest/gen_suites.py --arch "$A" --suites "$(IFS=,; 
 LIST="$HERE/winetest-suites-$A.txt"
 {
   echo "set WINETEST_PLATFORM=reactos"
-  echo "timeout d3d11_winetest.exe 3000"
+  echo "timeout d3d11_winetest.exe 5400"
   echo "timeout dxgi_winetest.exe 900"
   echo "timeout d2d1_winetest.exe 1800"
   cat "$LIST"

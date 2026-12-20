@@ -1,6 +1,7 @@
 
 include_directories(BEFORE ${REACTOS_SOURCE_DIR}/sdk/include/wine)
-add_compile_definitions(WINETEST_USE_DBGSTR_LONGLONG CONST_VTABLE)
+# Without USE_WINE_TODOS, what Wine's own dwrite fails is reported as our failure.
+add_compile_definitions(USE_WINE_TODOS WINETEST_USE_DBGSTR_LONGLONG CONST_VTABLE)
 
 list(APPEND SOURCE
     analyzer.c
