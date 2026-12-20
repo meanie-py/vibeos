@@ -120,6 +120,7 @@ pub unsafe fn _IDHWNDPAIR__new_0() -> *mut _IDHWNDPAIR { _IDHWNDPAIR__new_in_0(c
 pub unsafe fn _IDHWNDPAIR__delete(p: *mut _IDHWNDPAIR) { if p.is_null() { return; } core::ptr::drop_in_place(p); cpp_free(p as *mut core::ffi::c_void); }
 
 // ---- CCert (base/applications/mscutils/certmgr/CCert.hpp)
+// nolint: struct-vs-clang (Rust-only: CCert.hpp/CStoreList.cpp are not compiled; fields are the Rust CAtlStringW, allocated by cpp_alloc and read only by Rust (the pointer reaches Win32 only as an opaque LVITEM lParam))
 #[repr(C)]
 pub struct CCert {
     pub m_CertContext: PCCERT_CONTEXT,
@@ -147,6 +148,7 @@ impl Drop for CCert {
 }
 
 // ---- CStore (base/applications/mscutils/certmgr/CStore.hpp)
+// nolint: struct-vs-clang (Rust-only: CStoreList.cpp is not compiled; holds the Rust CAtlStringW/CAtlList, allocated and read only by Rust (opaque TVITEM lParam to Win32))
 #[repr(C)]
 pub struct CStore {
     pub m_CryptName: CAtlStringW,
@@ -176,6 +178,7 @@ impl Drop for CStore {
 }
 
 // ---- CStoreList (base/applications/mscutils/certmgr/CStoreList.hpp)
+// nolint: struct-vs-clang (Rust-only: CStoreList.cpp is not compiled; holds the Rust CAtlList, allocated and read only by Rust (opaque CertEnumSystemStore pvArg))
 #[repr(C)]
 pub struct CStoreList {
     pub m_Stores: CAtlList<*mut CStore>,

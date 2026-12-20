@@ -674,6 +674,7 @@ pub unsafe fn CResourceTypeNode__new_0(ResId: UINT, ImageListData: PSP_CLASSIMAG
 pub unsafe fn CResourceTypeNode__delete(p: *mut CResourceTypeNode) { if p.is_null() { return; } let sub = core::ptr::addr_of_mut!((*p).__base0) as *mut CNode; ((*(*sub).__vtbl).__delete)(sub); }
 
 // ---- CDeviceView (dll/win32/devmgr/devmgmt/DeviceView.h)
+// nolint: struct-vs-clang (Rust-only: DeviceView.cpp is not compiled; holds the Rust CAtlList, allocated and read only by Rust (only its SP_CLASSIMAGELIST_DATA member, a bindgen type, goes to setupapi))
 #[repr(C)]
 pub struct CDeviceView {
     pub m_hMainWnd: HWND,
@@ -724,6 +725,7 @@ pub unsafe fn _MENU_HINT__new_0() -> *mut _MENU_HINT { _MENU_HINT__new_in_0(cpp_
 pub unsafe fn _MENU_HINT__delete(p: *mut _MENU_HINT) { if p.is_null() { return; } core::ptr::drop_in_place(p); cpp_free(p as *mut core::ffi::c_void); }
 
 // ---- CDeviceManager (dll/win32/devmgr/devmgmt/MainWindow.h)
+// nolint: struct-vs-clang (Rust-only: MainWindow.cpp/api.cpp are not compiled; holds the Rust CAtlStringW, allocated and read only by Rust)
 #[repr(C)]
 pub struct CDeviceManager {
     pub m_szMainWndClass: CAtlStringW,

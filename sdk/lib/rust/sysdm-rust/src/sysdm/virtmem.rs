@@ -23,6 +23,7 @@ pub const MAXIMUM_PAGEFILE_SIZE: u32 = MAXIMUM_PAGEFILE_SIZE64;
 #[cfg(target_arch = "arm")]
 pub const MAXIMUM_PAGEFILE_SIZE: u32 = 2 * 1024 - 1;
 
+// nolint: struct-vs-clang (TCHAR mismatch is the lint's: virtmem.c was built with set_module_type(... UNICODE), dropped in the cohab flip, so clang now sizes TCHAR as char; the Rust's WCHAR is right. Also Rust-only: virtmem.c is not compiled; VIRTMEM is HeapAlloc'd by Rust in VirtMemDlgProc and read only by Rust)
 #[repr(C)]
 pub struct _PAGEFILE {
     pub szDrive: [TCHAR; 3],
@@ -39,6 +40,7 @@ pub struct _PAGEFILE {
 pub type PAGEFILE = _PAGEFILE;
 pub type PPAGEFILE = *mut _PAGEFILE;
 
+// nolint: struct-vs-clang (TCHAR mismatch is the lint's: virtmem.c was built with set_module_type(... UNICODE), dropped in the cohab flip, so clang now sizes TCHAR as char; the Rust's WCHAR is right. Also Rust-only: virtmem.c is not compiled; VIRTMEM is HeapAlloc'd by Rust in VirtMemDlgProc and read only by Rust)
 #[repr(C)]
 pub struct _VIRTMEM {
     pub hSelf: HWND,

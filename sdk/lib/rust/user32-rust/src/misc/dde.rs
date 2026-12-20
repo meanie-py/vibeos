@@ -77,21 +77,16 @@ struct DDEPOKE {
 }
 
 // ── The kernel DDE post/get callback argument block (win32ss/include/callback.h).
-//   The C struct embeds an anonymous `MSG;` member; bindgen flattened it to padding,
-//   so reproduce the faithful #[repr(C)] layout here (INT Type; MSG; int size; PVOID
-//   pvData; BYTE buffer[1];). MSG = { HWND hwnd; UINT message; WPARAM wParam;
-//   LPARAM lParam; DWORD time; POINTL pt; }.
+//   The C struct embeds an anonymous `MSG;` member (INT Type; MSG; int size; PVOID pvData;
+//   BYTE buffer[1];); bindgen flattened it to padding, so mirror it here. The MSG must stay
+//   one embedded struct, NOT its fields inlined: on 64-bit MSG is 8-aligned with 4 bytes of
+//   tail padding (sizeof 48), so `size` sits at 56 and `pvData` at 64. Inlining put them at
+//   52/56, so user32 read the length and wrote pvData where win32k (win32k-rust dde.rs
+//   DDEPOSTGET_CB, which embeds tagMSG) does not look.
 #[repr(C)]
 struct DDEPOSTGET_CALLBACK_ARGUMENTS {
     Type: INT,
-    // ----- inlined anonymous MSG -----
-    hwnd: HWND,
-    message: UINT,
-    wParam: WPARAM,
-    lParam: LPARAM,
-    time: DWORD,
-    pt: POINTL,
-    // ----- end MSG -----
+    msg: MSG,
     size: ::core::ffi::c_int,
     pvData: PVOID,
     buffer: [BYTE; 1],
@@ -365,9 +360,9 @@ pub unsafe extern "system" fn User32CallDDEPostFromKernel(
     data.size = 0;
     Ret = post_dde_message(
         &mut data,
-        (*Common).message,
-        (*Common).lParam,
-        core::ptr::addr_of_mut!((*Common).lParam),
+        (*Common).msg.message,
+        (*Common).msg.lParam,
+        core::ptr::addr_of_mut!((*Common).msg.lParam),
     );
 
     if Ret != 0 {
@@ -394,9 +389,9 @@ pub unsafe extern "system" fn User32CallDDEGetFromKernel(
     let Common: PDDEPOSTGET_CALLBACK_ARGUMENTS = Arguments as PDDEPOSTGET_CALLBACK_ARGUMENTS;
 
     Ret = unpack_dde_message(
-        (*Common).hwnd,
-        (*Common).message,
-        core::ptr::addr_of_mut!((*Common).lParam),
+        (*Common).msg.hwnd,
+        (*Common).msg.message,
+        core::ptr::addr_of_mut!((*Common).msg.lParam),
         core::ptr::addr_of_mut!((*Common).buffer) as PVOID,
         (*Common).size,
     );

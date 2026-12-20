@@ -88,44 +88,10 @@ pub struct _SYSTEM_PROCESSOR_INFORMATION {
 
 pub type PSYSTEM_PROCESSOR_INFORMATION = *mut _SYSTEM_PROCESSOR_INFORMATION;
 
-#[repr(C)]
-pub struct _SYSTEM_LOGICAL_PROCESSOR_INFORMATION {
-    pub ProcessorMask: usize,
-    pub Relationship: u32,
-    pub Reserved: [u8; 2],
-    pub ProcessorCoreCount: u8,
-    pub ProcessorCacheCount: u8,
-    pub ProcessorCacheType: u32,
-    pub ProcessorCacheLevel: u8,
-    pub ProcessorCacheAssociativity: u8,
-    pub ProcessorCacheLineSize: u16,
-    pub ProcessorCacheSize: u32,
-    pub Reserved2: [u8; 4],
-}
-
-pub type PSYSTEM_LOGICAL_PROCESSOR_INFORMATION = *mut _SYSTEM_LOGICAL_PROCESSOR_INFORMATION;
-
-#[repr(C)]
-pub struct _SYSTEM_NUMA_INFORMATION {
-    pub HighestNodeNumber: u32,
-    pub AvailableMemory: [u64; 64],
-}
-
-#[repr(C)]
-pub struct _SYSTEM_REGISTRY_QUOTA_INFORMATION {
-    pub RegistryQuotaAllowed: u32,
-    pub RegistryQuotaUsed: u32,
-    pub Reserved: [u32; 3],
-}
-
-#[repr(C)]
-pub struct _SYSTEM_FIRMWARE_TABLE_INFORMATION {
-    pub ProviderSignature: u32,
-    pub Action: u32,
-    pub TableID: u32,
-    pub TableBufferLength: u32,
-    pub TableBuffer: *mut u8,
-}
+// SYSTEM_LOGICAL_PROCESSOR_INFORMATION / _NUMA_ / _REGISTRY_QUOTA_ / _FIRMWARE_TABLE_INFORMATION
+// (and PSYSTEM_LOGICAL_PROCESSOR_INFORMATION) come from ntdll_sys's bindgen. Local hand
+// mirrors used to live here; nothing named them (the unprefixed aliases already resolved to
+// ntdll_sys) and every one disagreed with the C layout (scan_struct_vs_clang).
 
 pub type PDWORD = *mut u32;
 pub type PULONGLONG = *mut u64;

@@ -4004,3 +4004,25 @@ def test_a_guest_crate_gains_the_atl_features_it_links_with(tmp_path):
         '"guest-module-lock", "variant"] }\nx = 1\n' in toml.read_text()
     )
     assert not port._add_atl_features(toml, ("dll",))
+
+
+def test_regenerating_cpp_classes_keeps_struct_waivers():
+    old = (
+        "// ---- CA (a.cpp)\n"
+        "// nolint: struct-vs-clang (Rust-only: a.cpp is not compiled)\n"
+        "#[repr(C)]\n"
+        "pub struct CA {\n    pub a: u32,\n}\n"
+        "// nolint: struct-vs-clang (gone)\n"
+        "#[repr(C)]\n"
+        "pub struct CGone {\n}\n"
+    )
+    new = (
+        "// ---- CA (a.cpp)\n"
+        "#[derive(Copy, Clone)]\n#[repr(C)]\n"
+        "pub struct CA {\n    pub a: u32,\n    pub b: u32,\n}\n"
+        "#[repr(C)]\npub struct CB {\n}\n"
+    )
+    got = port.keep_struct_waivers(old, new)
+    assert got.splitlines()[1] == "// nolint: struct-vs-clang (Rust-only: a.cpp is not compiled)"
+    assert got.count("nolint") == 1  # CGone's waiver has no type left; CB never had one
+    assert port.keep_struct_waivers(got, got) == got  # idempotent

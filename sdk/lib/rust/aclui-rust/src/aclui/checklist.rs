@@ -24,6 +24,7 @@ pub struct _CHECKITEM {
 pub type CHECKITEM = _CHECKITEM;
 pub type PCHECKITEM = *mut _CHECKITEM;
 
+// nolint: struct-vs-clang (Rust-only: checklist.c is not compiled; the four 1-bit flags are plain BOOLs, and the struct is allocated, reached via GWLP_USERDATA and freed only by this Rust)
 #[repr(C)]
 pub struct _CHECKLISTWND {
     pub hSelf: HWND,

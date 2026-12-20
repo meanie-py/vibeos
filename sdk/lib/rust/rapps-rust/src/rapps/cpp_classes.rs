@@ -450,6 +450,7 @@ pub unsafe fn CInstalledApplicationInfo__new_0(Key: HKEY, KeyName: &CStringW, Ca
 pub unsafe fn CInstalledApplicationInfo__delete(p: *mut CInstalledApplicationInfo) { if p.is_null() { return; } let sub = core::ptr::addr_of_mut!((*p).__base0) as *mut CAppInfo; ((*(*sub).__vtbl).__delete)(sub); }
 
 // ---- CAppDB (base/applications/rapps/include/appdb.h)
+// nolint: struct-vs-clang (Rust-only: appdb.cpp is not compiled; holds the Rust CPathW/CAtlList, allocated and read only by Rust)
 #[repr(C)]
 pub struct CAppDB {
     pub m_BasePath: CPathW,
@@ -497,6 +498,7 @@ impl Drop for CScopedMutex {
 }
 
 // ---- CConfigParser (base/applications/rapps/include/configparser.h)
+// nolint: struct-vs-clang (Rust-only: configparser.cpp is not compiled; holds the Rust CStringW/CSimpleMap, allocated and read only by Rust)
 #[repr(C)]
 pub struct CConfigParser {
     pub szConfigPath: CStringW,
@@ -3106,6 +3108,7 @@ pub unsafe fn NotifyData__new_0() -> *mut NotifyData { NotifyData__new_in_0(cpp_
 pub unsafe fn NotifyData__delete(p: *mut NotifyData) { if p.is_null() { return; } core::ptr::drop_in_place(p); cpp_free(p as *mut core::ffi::c_void); }
 
 // ---- CLocaleSections (base/applications/rapps/configparser.cpp)
+// nolint: struct-vs-clang (Rust-only: configparser.cpp is not compiled; three Rust CStringW, built and read only by Rust)
 #[repr(C)]
 pub struct CLocaleSections {
     pub Locale: CStringW,
@@ -3129,6 +3132,7 @@ pub unsafe fn CLocaleSections__new_0() -> *mut CLocaleSections { CLocaleSections
 pub unsafe fn CLocaleSections__delete(p: *mut CLocaleSections) { if p.is_null() { return; } core::ptr::drop_in_place(p); cpp_free(p as *mut core::ffi::c_void); }
 
 // ---- CSectionNames (base/applications/rapps/configparser.cpp)
+// nolint: struct-vs-clang (Rust-only: configparser.cpp is not compiled; two Rust CLocaleSections, built and read only by Rust)
 #[repr(C)]
 pub struct CSectionNames {
     pub ArchSpecific: CLocaleSections,
@@ -3394,6 +3398,7 @@ pub unsafe fn CLocalPtr_wchar_t__new_0() -> *mut CLocalPtr_wchar_t { CLocalPtr_w
 pub unsafe fn CLocalPtr_wchar_t__delete(p: *mut CLocalPtr_wchar_t) { if p.is_null() { return; } core::ptr::drop_in_place(p); cpp_free(p as *mut core::ffi::c_void); }
 
 // ---- DownloadInfo (base/applications/rapps/loaddlg.cpp)
+// nolint: struct-vs-clang (Rust-only: loaddlg.cpp is not compiled; holds the Rust CStringW, built, copied into a Rust CSimpleArray and read only by Rust)
 #[repr(C)]
 pub struct DownloadInfo {
     pub DLType: DownloadType,

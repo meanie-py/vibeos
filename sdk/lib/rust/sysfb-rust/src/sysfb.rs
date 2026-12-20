@@ -274,6 +274,7 @@ pub type PCM_FRAMEBUF_DEVICE_DATA = *mut CM_FRAMEBUF_DEVICE_DATA;
 
 // ---- device extension ----
 
+// nolint: struct-vs-clang (Rust-only: sysfb.c is not compiled; the Rust port keeps it in the static DISPLAY, no longer a device extension, and only sysfb-rust reads it (clients go through IOCTLs); adds Headless)
 #[repr(C)]
 pub struct SYSFB_DEVICE_EXTENSION {
     pub FrameBufferPhysical: PHYSICAL_ADDRESS,

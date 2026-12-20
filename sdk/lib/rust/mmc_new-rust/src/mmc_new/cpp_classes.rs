@@ -260,6 +260,7 @@ impl Drop for MscFile {
 }
 
 // ---- CRecentFileEntry (base/applications/mmc_new/CRecentFileEntry.h)
+// nolint: struct-vs-clang (Rust-only: CRecentFileEntry.cpp is not compiled; holds the Rust CAtlString, allocated and read only by Rust)
 #[repr(C)]
 pub struct CRecentFileEntry {
     pub m_FileName: CAtlString,
@@ -285,6 +286,7 @@ impl Drop for CRecentFileEntry {
 }
 
 // ---- CSnapinCacheEntry (base/applications/mmc_new/CSnapinCacheEntry.h)
+// nolint: struct-vs-clang (Rust-only: CSnapinCacheEntry.cpp is not compiled; holds the Rust CAtlString, allocated and read only by Rust)
 #[repr(C)]
 pub struct CSnapinCacheEntry {
     pub m_GuidString: CAtlString,
