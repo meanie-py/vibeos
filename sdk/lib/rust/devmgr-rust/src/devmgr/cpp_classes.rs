@@ -725,7 +725,6 @@ pub unsafe fn _MENU_HINT__new_0() -> *mut _MENU_HINT { _MENU_HINT__new_in_0(cpp_
 pub unsafe fn _MENU_HINT__delete(p: *mut _MENU_HINT) { if p.is_null() { return; } core::ptr::drop_in_place(p); cpp_free(p as *mut core::ffi::c_void); }
 
 // ---- CDeviceManager (dll/win32/devmgr/devmgmt/MainWindow.h)
-// nolint: struct-vs-clang (Rust-only: MainWindow.cpp/api.cpp are not compiled; holds the Rust CAtlStringW, allocated and read only by Rust)
 #[repr(C)]
 pub struct CDeviceManager {
     pub m_szMainWndClass: CAtlStringW,

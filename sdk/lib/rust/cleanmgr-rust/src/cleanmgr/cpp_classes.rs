@@ -140,7 +140,6 @@ impl Drop for CProgressDlg {
 }
 
 // ---- CCleanupHandler (base/applications/cleanmgr/cleanmgr/CCleanupHandler.hpp)
-// nolint: struct-vs-clang (Rust-only: CCleanupHandler.cpp is not compiled; holds the Rust CRegKey/CStringW/CComHeapPtr, allocated and read only by Rust (only the IEmptyVolumeCache pointer reaches COM))
 #[repr(C)]
 pub struct CCleanupHandler {
     pub hSubKey: CRegKey,

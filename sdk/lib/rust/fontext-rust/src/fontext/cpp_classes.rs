@@ -117,7 +117,6 @@ pub unsafe fn FontPidlEntry__new_0() -> *mut FontPidlEntry { FontPidlEntry__new_
 pub unsafe fn FontPidlEntry__delete(p: *mut FontPidlEntry) { if p.is_null() { return; } core::ptr::drop_in_place(p); cpp_free(p as *mut core::ffi::c_void); }
 
 // ---- CFontInfo (dll/shellext/fontext/CFontCache.hpp)
-// nolint: struct-vs-clang (Rust-only: CFontCache.cpp is not compiled; holds the Rust CStringW, stored in a Rust CSimpleArray and read only by Rust)
 #[repr(C)]
 pub struct CFontInfo {
     pub m_Name: CStringW,
@@ -146,7 +145,6 @@ pub unsafe fn CFontInfo__new_0(name: PCWSTR, value: PCWSTR) -> *mut CFontInfo { 
 pub unsafe fn CFontInfo__delete(p: *mut CFontInfo) { if p.is_null() { return; } core::ptr::drop_in_place(p); cpp_free(p as *mut core::ffi::c_void); }
 
 // ---- CFontCache (dll/shellext/fontext/CFontCache.hpp)
-// nolint: struct-vs-clang (Rust-only: CFontCache.cpp is not compiled; holds the Rust CSimpleArray/CStringW, a Rust-owned singleton)
 #[repr(C)]
 pub struct CFontCache {
     pub m_Fonts: CSimpleArray<CFontInfo>,

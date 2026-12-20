@@ -898,7 +898,6 @@ pub unsafe fn CFolderViewCB__new_0() -> *mut CFolderViewCB { CFolderViewCB__new_
 pub unsafe fn CFolderViewCB__delete(p: *mut CFolderViewCB) { if p.is_null() { return; } core::ptr::drop_in_place(p); cpp_free(p as *mut core::ffi::c_void); }
 
 // ---- CZipCreatorImpl (dll/shellext/zipfldr/CZipCreator.cpp)
-// nolint: struct-vs-clang (Rust-only: CZipCreator.cpp is not compiled; holds the Rust CSimpleArray/CStringW, allocated and reached only through the Rust CZipCreator::m_pimpl)
 #[repr(C)]
 pub struct CZipCreatorImpl {
     pub m_items: CSimpleArray<CStringW>,

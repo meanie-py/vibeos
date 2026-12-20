@@ -669,7 +669,6 @@ pub unsafe fn PaletteModel__new_0() -> *mut PaletteModel { PaletteModel__new_in_
 pub unsafe fn PaletteModel__delete(p: *mut PaletteModel) { if p.is_null() { return; } core::ptr::drop_in_place(p); cpp_free(p as *mut core::ffi::c_void); }
 
 // ---- RegistrySettings (base/applications/mspaint/registry.h)
-// nolint: struct-vs-clang (Rust-only: registry.cpp is not compiled; holds the Rust CStringW, a Rust global saved to the registry field by field (only WINDOWPLACEMENT, a bindgen type, is written as a blob))
 #[repr(C)]
 pub struct RegistrySettings {
     pub BMPHeight: DWORD,
