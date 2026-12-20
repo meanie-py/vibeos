@@ -86,6 +86,7 @@ impl CWndClassInfo {
 
 /// `CWndProcThunk`: the instruction-bytes thunk, as `{ proc, this }`. `GetWNDPROC()` returns a
 /// stable address that only `call_super` interprets.
+// nolint: struct-vs-clang (Rust-only: ATL's machine-code thunk replaced by a { proc, this } pair that only call_super interprets; no C/ATL code or executable bytes see it)
 #[repr(C)]
 pub struct CWndProcThunk {
     pub m_proc: WNDPROC,

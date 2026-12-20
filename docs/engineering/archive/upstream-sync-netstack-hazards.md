@@ -1,3 +1,5 @@
+> **Archived 2026-12-20** because its one hazard, loopback, was fixed in 34e17dfff6e.
+
 # Upstream-sync: the 14 deleted tcpip.sys files upstream kept fixing
 
 Fork point FP = `5213cf717cff6946945922e6a7e03d87b0a58e4f`. Our `3feaf6ca5f6` deleted the

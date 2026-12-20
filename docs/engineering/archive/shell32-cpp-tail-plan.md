@@ -1,3 +1,5 @@
+> **Archived 2026-12-20** because shell32 compiles no C or C++ (7bdbd3b50db, 2026-09-25) and cargo links it (cfa75707f60, 2026-11-08).
+
 # shell32 C++ tail → zero (lane plan)
 
 **Status:** ACTIVE (2026-07-18). The activatable COM object map is 33/33 Rust-owned;

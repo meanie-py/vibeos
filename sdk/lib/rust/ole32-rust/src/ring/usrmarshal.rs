@@ -239,7 +239,8 @@ pub struct userBITMAP {
     pub bmPlanes: WORD,
     pub bmBitsPixel: WORD,
     pub cbSize: ULONG,
-    // followed by `byte pBuffer[cbSize]` (conformant array — not modelled)
+    /// `byte pBuffer[cbSize]` conformant array; widl declares it `[1]`, as here.
+    pub pBuffer: [u8; 1],
 }
 
 /// wtypes.idl `remoteMETAFILEPICT`. Only mm/xExt/yExt are ever touched here; the
@@ -283,6 +284,7 @@ type RPC_STATUS = LONG;
 /// DO NOT `size_of::<MIDL_STUB_MESSAGE>()` — it is not the C size.
 ///
 /// `pfnAllocate`/`pfnFree` are `__RPC_API`, i.e. __stdcall — hence `extern "system"`.
+// nolint: struct-vs-clang (prefix view of rpcndr.h MIDL_STUB_MESSAGE: only reached through the RPC runtime's USER_MARSHAL_CB.pStubMsg pointer, fields up to pfnFree read; never sized, allocated or copied)
 #[repr(C)]
 pub struct MIDL_STUB_MESSAGE {
     pub RpcMsg: *mut c_void,

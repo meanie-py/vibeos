@@ -1,5 +1,9 @@
 # Raspberry Pi Wi-Fi: our own CYW43455 driver
 
+Status (2026-12-20): the driver runs on the Pi 5 and the Pi 4 (`9addc05c75a`), on the card interrupt at 50 MHz
+(`6440652d72b`, `35e54d42612`), and recovers from a lost network (`a3737b9fbd3`). Owner: none. **Open:** rejoining the bench's
+hidden network, where the access point does not answer this station by name (last section, 2026-11-01).
+
 Status (2026-10-17): protocol, SDIO, chip, firmware-load and frame layers host-tested
 against a simulated controller and firmware; on the Pi 5, bwfm.sys loads the firmware and
 the firmware answers `ver`, takes the CLM blob, scans, and joins the bench's hidden

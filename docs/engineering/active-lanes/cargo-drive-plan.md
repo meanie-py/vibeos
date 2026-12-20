@@ -1,5 +1,17 @@
 # Cargo drives the build: moving fully-Rust modules off cmake
 
+> **Status 2026-12-20:** active, few modules left. `scan_cmake_linked_rust` lists six on master:
+> conutils, cportlib, shimlib, strmbase and vfatlib (refused), and mmc_new's `libmmc_uuids.a`.
+> `cmake_linked_modules` (the "ratchet" below) is empty. The counts of 13, 31 and 224 further down
+> are history.
+>
+> **Owner:** control-plane (the "Owed (control plane)" lines below).
+>
+> **Next:** the six modules above, then rung 1's automatic `--verify` and rung 6 (modules that
+> still have C).
+>
+> **Done when:** both baselines are empty and a whole image builds without cmake (rungs 4-6).
+
 **Opened 2026-10-12.** A module whose C is all translated should be built and linked by
 Rust tooling, with cargo calling the C compiler where C is genuinely left, not by cmake
 wrapping a placeholder `.c`. This revives the June cmake-off program
@@ -711,9 +723,9 @@ extends it from the boot spine to every fully-Rust module.
          whitespace, so the `\"` escapes are undone.
      - Proof dirs: `~/vibeos-cargo-baselines/convert-1796361493` (kernel32_vista,
        installfreeldr) and `convert-1796372116` (lfbbvid).
-   - **RESUME HERE (2026-11-29, Sunday park; control plane).** No cell conversions this
-     weekend. The ratchet is still **13** (list below). The weekend went on fleet operations:
-     batches 208-239 landed.
+   - **Earlier RESUME (2026-11-29, Sunday park; control plane; see the status at the top).** No
+     cell conversions that weekend. The ratchet was still **13** (list below; empty since).
+     The weekend went on fleet operations: batches 208-239 landed.
      - **Fleet changes decided by the user on 11-29:**
        - Retired: shell32 (handoffs in archive/shell32-com-plan.md) and warnings-burndown
          (archive/warnings-burndown-plan.md).
@@ -736,7 +748,7 @@ extends it from the boot spine to every fully-Rust module.
      - **Owed (control plane):** git prune with the fleet parked; the 11 old shell32 stashes
        (stash@{99} may be paid recyclebin output) await the user; CRT's ruff proposal awaits
        the user; the winref reinstall runs tonight (research).
-   - **RESUME HERE (2026-11-22, Sunday park).** The cmake_linked_modules ratchet is at
+   - **Earlier RESUME (2026-11-22, Sunday park).** The cmake_linked_modules ratchet was at
      **13**, from 31 on 11-21. Eighteen cells landed 11-21/22 (shdocvw, shlwapi, browseui,
      rshell, explorer, filebrowser, dbghelp, libtirpc, rapps.com, libtiff, glu32, ufat,
      ufatx, ucdfs, svchost, win32u, wow64cpu, wdmaud.drv), each EQUIVALENT against cmake. The
@@ -795,7 +807,7 @@ extends it from the boot spine to every fully-Rust module.
        (schannel-tls-difftest read mbedtls's `list(APPEND SOURCE`) is invisible to pe_equiv.
        Grep `sdk/lib/rust/*/build.rs` and tools/ for the module's CMakeLists path before
        converting it.
-   - **RESUME HERE (earlier, 2026-11-06).** Waves 1-4 (168 body-less C modules) are on master. Wave
+   - **Earlier RESUME (2026-11-06).** Waves 1-4 (168 body-less C modules) are on master. Wave
      5/6 (`ctail-held`) converts 61 more, each `pe_equiv`-equivalent to cmake's link on all
      3 arches: 38 cmake-linked Rust DLLs (advapi32, user32, ole32, setupapi, ws2_32, ...
      their hand-written `add_custom_command(cargo build ...)` body is now modelled), 17

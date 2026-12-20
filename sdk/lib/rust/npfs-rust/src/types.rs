@@ -159,6 +159,7 @@ pub struct NP_NONPAGED_CCB {
     pub Lock: ERESOURCE,
 }
 
+// nolint: struct-vs-clang (Rust-only: npfs .c files are not compiled; NpCreateCcb allocates size_of::<NP_CCB>() and only npfs-rust reads it (FsContext2); adds ServerProcessId/ServerSessionId)
 #[repr(C)]
 pub struct NP_CCB {
     pub NodeType: NODE_TYPE_CODE,

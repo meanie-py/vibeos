@@ -128,6 +128,7 @@ struct IActivationFactoryVtbl {
     get_trust_level: usize,
     activate_instance: unsafe extern "system" fn(*mut c_void, *mut *mut c_void) -> HRESULT,
 }
+// nolint: struct-vs-clang (prefix view of IStreamVtbl: only slots up to Seek are read through a C-owned IStream's lpVtbl in stream_rewind; never sized or copied)
 #[repr(C)]
 struct IStreamVtbl {
     base: IUnknownVtbl,
