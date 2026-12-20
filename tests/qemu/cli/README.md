@@ -61,7 +61,9 @@ for compiler-based generators without linking the OS or staging guest payloads. 
 retains the build lock, configure and resource guards, reports a partial `build-headers`
 run, and invalidates any boot stamp before mutation. It cannot be combined with
 `--clean`, `--extra-target`, build checks, artifact-store or shard options. A later
-full build is required before smoke testing.
+full build is required before smoke testing. `check` and `check-tooling` run it
+themselves for each arch whose build dir lacks those headers (minutes each, once per
+worktree), so building one arch is enough before either.
 Compile the boot media for one arch, lint the binary, index symbols, and write a
 provenance stamp.
 

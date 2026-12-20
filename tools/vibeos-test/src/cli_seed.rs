@@ -131,6 +131,25 @@ fn lock(root: &Path, arch: &str) -> Result<File> {
     at(&path, OpenOptions::new().create(true).read(true).append(true).open(&path))
 }
 
+/// This worktree's seed lock: `--seed` holds it alone while it copies a build in and redates
+/// the sources, `check-tooling` shares it while it runs. Waits, and says what for.
+pub fn worktree_lock(repo: &Path, shared: bool) -> Result<File> {
+    let root = repo.join(".cache/vibeos-build");
+    let f = lock(&root, "worktree-seed")?;
+    let free = if shared { f.try_lock_shared() } else { f.try_lock() };
+    match free {
+        Ok(()) => return Ok(f),
+        Err(std::fs::TryLockError::WouldBlock) => {}
+        Err(std::fs::TryLockError::Error(e)) => return Err(format!("{}: {e}", root.display())),
+    }
+    println!(
+        "[seed] waiting for {} in this worktree to finish",
+        if shared { "a `build --seed` that is copying files" } else { "`check-tooling`, which --seed would disturb," }
+    );
+    at(&root, if shared { f.lock_shared() } else { f.lock() })?;
+    Ok(f)
+}
+
 fn toolchain(repo: &Path) -> Result<String> {
     let link = repo.join(TOOLCHAIN);
     Ok(at(&link, fs::canonicalize(&link))?.display().to_string())
@@ -241,6 +260,7 @@ pub fn provision(repo: &Path, arch: &str, root: &Path, store: &Path) -> Result<V
     if let Some(have) = trees(repo, arch)?.first() {
         return Err(format!("{} already exists; --seed only starts a build that is not there", have.display()));
     }
+    let _tree = worktree_lock(repo, false)?;
     let held = lock(root, arch)?;
     at(root, held.lock_shared())?;
     let seed = root.join(arch);
@@ -398,6 +418,24 @@ mod tests {
     fn run(repo: &Path, args: &[&str]) {
         let id = ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false"];
         git(repo, &[&id[..], args].concat()).unwrap();
+    }
+    #[test]
+    fn a_seed_and_check_tooling_wait_for_each_other() {
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = tmp.path().to_path_buf();
+        let (one, two) = (worktree_lock(&repo, true).unwrap(), worktree_lock(&repo, true).unwrap());
+        let (tx, rx) = std::sync::mpsc::channel();
+        let seed = std::thread::spawn(move || {
+            let held = worktree_lock(&repo, false).unwrap();
+            tx.send(()).unwrap();
+            held.unlock().unwrap();
+        });
+        assert!(rx.recv_timeout(Duration::from_millis(200)).is_err(), "the seed must wait for both readers");
+        one.unlock().unwrap();
+        assert!(rx.recv_timeout(Duration::from_millis(200)).is_err(), "one reader is left");
+        two.unlock().unwrap();
+        rx.recv().unwrap();
+        seed.join().unwrap();
     }
     /// A repo, its i386 build at HEAD, and a second worktree of the same commit. On this
     /// checkout's filesystem: /tmp may not be able to reflink.
