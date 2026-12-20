@@ -231,6 +231,9 @@ pub fn provision(repo: &Path, arch: &str, root: &Path, store: &Path) -> Result<V
     let (commit, source) = (text("commit")?, text("worktree")?);
     git(repo, &["merge-base", "--is-ancestor", commit, "HEAD"])
         .map_err(|_| format!("the published build's commit {commit} is not an ancestor of HEAD"))?;
+    // A new worktree has no link until a build's first stage makes it, and this runs before that.
+    let env = std::env::vars().collect();
+    vibeos_build::cli_canon::ensure_toolchain(repo, &env).map_err(|e| e.to_string())?;
     if toolchain(repo)? != text("toolchain")? {
         return Err(format!("the published build used the toolchain {}", text("toolchain")?));
     }
@@ -379,7 +382,7 @@ mod tests {
         let tmp = tempfile::tempdir_in(base.canonicalize().unwrap()).unwrap();
         let (a, b, seeds) = (tmp.path().join("lane"), tmp.path().join("lane-b"), tmp.path().join("seeds"));
         fs::create_dir_all(&a).unwrap();
-        fs::create_dir_all(tmp.path().join("llvm")).unwrap();
+        fs::create_dir_all(tmp.path().join("llvm-mingw-1")).unwrap();
         run(&a, &["init", "-q"]);
         write(&a, ".gitignore", "build-*/\n.cache/\ntarget/\n.build-tools\n");
         for f in ["src/a.c", "src/sub/b.c", "lib/c.c", "lib/gone.c"] {
@@ -390,7 +393,7 @@ mod tests {
         run(&a, &["worktree", "add", "-q", "--detach", b.to_str().unwrap()]);
         for w in [&a, &b] {
             fs::create_dir_all(w.join(".build-tools")).unwrap();
-            std::os::unix::fs::symlink(tmp.path().join("llvm"), w.join(TOOLCHAIN)).unwrap();
+            std::os::unix::fs::symlink(tmp.path().join("llvm-mingw-1"), w.join(TOOLCHAIN)).unwrap();
         }
         let head = git_line(&a, &["rev-parse", "HEAD"]).unwrap();
         write(&a, "build-i386/.vibeos-build-stamp.json", &json!({"head_sha": head}).to_string());
@@ -426,6 +429,16 @@ mod tests {
         assert!(!b.join("build-i386/.vibeos-build-stamp.json").exists(), "nothing was built here yet");
         assert!(!b.join("sdk/lib/rust/target/cell-link-v1-amd64-0").exists(), "one arch at a time");
         assert_eq!(git_line(&b, &["status", "--short", "lib/c.c"]).unwrap(), "");
+    }
+
+    #[test]
+    fn a_worktree_nothing_was_built_in_gets_its_toolchain_link() {
+        // `git worktree add` and then `build --seed`: the first real use, refused for this link.
+        let (_tmp, a, b, seeds) = lanes();
+        publish(&a, "i386", &seeds, &seeds.join("store")).unwrap();
+        fs::remove_dir_all(b.join(".build-tools")).unwrap();
+        provision(&b, "i386", &seeds, &seeds.join("store")).unwrap();
+        assert_eq!(toolchain(&b).unwrap(), toolchain(&a).unwrap());
     }
 
     #[test]

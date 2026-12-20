@@ -197,7 +197,9 @@ Several agents run at once, so work in your own worktree on its own branch.
   checkout writes to the main checkout.
 - Provision with `./vibeos-cli build --arch <a>`. Builds run at the canonical path
   `/tmp/vibeos` (`tools/canon-run.sh`, invoked as `bash tools/canon-run.sh …`). Never symlink
-  or hand-copy a `build-*` dir. UEFI firmware is copied in from `~/.local/share/vibeos/firmware`
+  or hand-copy a `build-*` dir. `vibeos-cli build --seed` is the one
+  exception: it clones a published read-only snapshot by reflink and dates your sources by
+  content. UEFI firmware is copied in from `~/.local/share/vibeos/firmware`
   on first boot (pinned by `qemu/firmware.sha256`).
 - `python -m rustconv` resolves to the main repo's install; prefix
   `PYTHONPATH=$W/tools/rustconv:$PYTHONPATH` in a worktree.

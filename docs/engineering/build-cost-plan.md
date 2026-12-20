@@ -2,14 +2,30 @@
 
 ## Where the hours go
 
-660 green full builds, 2026-12-16 to 12-19, from each run's `summary.json` and ninja logs. Wall hours; parallel builds overlap.
+660 green full builds, started 2026-12-16 14:19 to 12-19 20:41. **Build-hours are each build's duration added up, not clock time.**
+In total 416.4 build-hours ran in 59.4 clock hours, so about 7 builds were running at once on average.
 
-| Build | Runs | Wall hours | Median |
+| Build | Runs | Summed build-hours | Median per build |
 |---|---:|---:|---:|
 | Relinks most cells (600+) | 186 | 263.6 | 43 min |
 | First build (1,000+ edges) | 37 | 77.4 | 107 min |
 | Some cells (50-599) | 103 | 45.8 | 17 min |
 | Few cells (<50) | 334 | 29.6 | 3 min |
+
+**Waiting and CPU are known for only some of these builds**, so neither may be scaled up to the 416.4:
+
+| Measured on | Builds | Build-hours | Result |
+|---|---:|---:|---|
+| Queue wait, all kinds (the field is new) | 48 | 32.5 | 21.2 h waiting (65%) |
+| ... relinks most cells | 15 | 10.6 | 4.6 h waiting (44%) |
+| ... first build | 5 | 19.5 | 15.9 h waiting (81%) |
+| CPU, all kinds (broker log, from 12-19 09:51) | 74 | 70.0 | 50.0 CPU-hours |
+| ... relinks most cells | 38 | 50.8 | 42.2 CPU-hours |
+| ... first build | 3 | 10.2 | 4.5 CPU-hours |
+
+Queue wait is the share of a build's own jobs waiting in the broker, added up over its ninja stage. CPU is user + system time of the jobs the
+broker ran. It is a lower bound: compiles inside the sccache server and steps outside the broker are missing. The broker's log rotates after about
+half a day, so a before/after comparison must be taken the same day. Method: `~/vibeos-rust-staging/build-cost.py --from ... --until ...`.
 
 Inside a cell (504 cells with step timings, mostly i386, from cell-fanout's build under load): 6.5 s running and 64 s queued on average.
 Running time: build script 34%, cargo 20%, rustc 16%, artifact store 15%, C compiles 8%, nested cargo 4%, linker 1.8%.
@@ -17,7 +33,7 @@ Steps come from process names sampled every 100 ms, so a linker the sampler does
 
 ## Order
 
-1. **Land cell-fanout** (built, in its final checks): most-cells rebuilds caused by adding a crate or by a test-only tooling edit stop. How much of the 263.6 h that removes is unknown; re-measure after it lands.
+1. **Land cell-fanout** (built, in its final checks): most-cells rebuilds caused by adding a crate or by a test-only tooling edit stop. How much of the 263.6 summed build-hours that removes is unknown; re-measure after it lands.
 2. **Seeded build dirs** (next).
 3. **Whole-cell cache hits**, only if most-cells rebuilds are still large after 1 and 2.
 4. Build-script time (34% of a cell): find out what it does. Not started.
