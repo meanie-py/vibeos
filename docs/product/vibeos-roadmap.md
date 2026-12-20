@@ -849,6 +849,14 @@ Each bullet: idea, source, evidence it is still owed (checked against origin/mas
 
 > **Closed entries (FIXED / RESOLVED / DONE / RETRACTED) live in [`known-bugs-closed.md`](known-bugs-closed.md)** (moved verbatim 2026-12-10). This section holds open, owed, partly-fixed and unproven entries only; when one closes, move it there.
 
+- **What Wine's `registry` and `time` suites report on amd64 (OPEN, filed 2026-12-20, owner:
+  upstream-sync).** First run of both here, so there is no earlier baseline: payload `timezone`,
+  `20261220-101009-zo2qJ0`. advapi32 `registry`: 1021 failures, of which 420 were the dynamic time
+  zone test (fixed since). Most of the rest is three gaps: queries on HKEY_PERFORMANCE_DATA, _TEXT
+  and _NLSTEXT (registry.c:4259-4562, ERROR_INVALID_PARAMETER), performance providers
+  (4100-4229), and the 32/64-bit views of `Software\Classes` and `Wow6432Node` (2861-3413).
+  kernel32 `time`: 210 failures, 207 of them GetCalendarInfoW (time.c:760), two the default zone
+  (fixed since), and one a precise-time step over 1 ms.
 - **Struct layouts the C comparison newly reports or cannot check (OPEN, filed 2026-12-19 by
   lint-rs).** `scan_struct_vs_clang` used to skip these silently; they are the two marked blocks in
   `tools/lint-baseline/scan_struct_vs_clang.txt`. From reading the call sites, none of the seven
