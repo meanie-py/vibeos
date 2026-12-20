@@ -35,7 +35,7 @@ pub const EARLY_SOURCE_CHECKS: [&str; 9] = [
 ];
 
 /// Post-link plugins, in stage order (`rustlints.BINARY_RULES`).
-pub const BINARY_RULES: [&str; 11] = [
+pub const BINARY_RULES: [&str; 12] = [
     "freeldr_size",
     "scan_ud2",
     "sacred_primitives",
@@ -47,6 +47,7 @@ pub const BINARY_RULES: [&str; 11] = [
     "scan_xchg_ebx_deref",
     "scan_unresolved_imports",
     "boot_drivers_installed",
+    "scan_import_shadows",
 ];
 
 /// Binary lints whose finding is a boot that cannot succeed, so a non-strict (warm) build

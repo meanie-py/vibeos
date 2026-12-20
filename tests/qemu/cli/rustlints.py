@@ -208,6 +208,7 @@ BINARY_RULES = (
     "scan_xchg_ebx_deref",
     "scan_unresolved_imports",
     "boot_drivers_installed",
+    "scan_import_shadows",
 )
 
 
