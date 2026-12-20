@@ -2920,7 +2920,7 @@ pub unsafe extern "C" fn opentype_get_font_properties(stream_desc: *const file_s
     opentype_get_font_table(stream_desc, MS_OS2_TAG, &raw mut os2);
     opentype_get_font_table(stream_desc, MS_HEAD_TAG, &raw mut head);
 
-    memset(props as *mut ::core::ffi::c_void, 0, 0 as size_t);
+    memset(props as *mut ::core::ffi::c_void, 0, core::mem::size_of_val(&*props) as size_t);
 
     /* Default stretch, weight and style to normal */
     (*props).stretch = DWRITE_FONT_STRETCH_NORMAL;

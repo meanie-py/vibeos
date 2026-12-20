@@ -48,6 +48,10 @@
 #                       3-arch sweep does not produce that binary — dropping it
 #                       would fail the next --smp-kernel build.
 #
+# 2026-12-19: exp2/exp2f came back with crt-startup-rust (see the field manual's `pow(2, x)`
+# entry) in 30 i386 and 26 x64 modules, as a loop after the first instruction, which the rule did
+# not look for. It does now, and the translation reads its base through a volatile: no entries.
+#
 # Refresh (after fixing some): re-run the scanner on all 3 arches and union the output.
 #
 # 2026-11-29: entries carry an ARCH column (`<arch>\t<module>: <symbol>`), so the file
