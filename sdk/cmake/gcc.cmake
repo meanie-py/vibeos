@@ -1190,7 +1190,9 @@ function(add_cargo_module _target _crate _output)
             string(APPEND _cell_spec_text "input\t${_d}\n")
         elseif(TARGET "${_d}")
             get_target_property(_d_type "${_d}" TYPE)
-            if(_d_type MATCHES "EXECUTABLE|LIBRARY")
+            # Only target kinds with a file: an INTERFACE or OBJECT library has none
+            # (genincdata_shims), and its consumers' own inputs are in the depfile.
+            if(_d_type MATCHES "^(EXECUTABLE|STATIC_LIBRARY|SHARED_LIBRARY|MODULE_LIBRARY)$")
                 string(APPEND _cell_spec_text "input\t$<TARGET_FILE:${_d}>\n")
             endif()
         elseif(IS_ABSOLUTE "${_d}")
