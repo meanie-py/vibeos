@@ -123,7 +123,9 @@ The four blockers, ranked:
 
 **Prerequisites with owners.** No C is deleted until both have landed:
 
-- **Blocker 3:** a missing twin for a flipped module becomes a finding, and the twin root comes from `VIBEOS_C_ORACLE_ROOT`. Owner: **lint-rs**. Filed in `tooling-rust-plan.md` under "Owed lint fixes".
+- **Blocker 3:** a missing twin for a flipped module becomes a finding, and the twin root comes from `VIBEOS_C_ORACLE_ROOT`. Owner: **lint-rs**. Written 2026-12-19 (`scan_missing_c_twin`, with the integrator as `twin-oracle-root @ 3f3574ae207`). Done once that is on master.
+  - Before each deletion: regenerate the registry (`tools/codegen cohab-registry`), so every flipped file is recorded, and have its C in the tree `VIBEOS_C_ORACLE_ROOT` names. `upstream oracle`, which makes that tree, is NOT built yet (step 6).
+  - Eight rules have not been compared with the C deleted, so a deletion must not rely on them until they are: `clib_recipes_fresh`, `cmake_linked_modules`, `scan_cmake_linked_rust`, `scan_comment_named_literals`, `scan_const_vs_clang`, `scan_mingw_c_vtable`, `scan_struct_vs_clang`, `verify_signatures`.
 - **Blocker 4:** port_audit's coverage is restated as **live C per surface, with 0 as the goal**. It is counted from link evidence: a TU counts only if a livecd/bootcd link reads its archive. It needs no twin denominator, so deleting flipped C cannot move it. Owner: **CRT**. Written 2026-12-19 (`51cd088dc4e`, with the integrator as `msvcrt-homebrew @ dbc370c889f`); its test adds and deletes an out-of-build .c and requires byte-identical `--json`. Done once `./vibeos-cli land-status --tip dbc370c889f` says it is on master.
 
 **Status of the tool.** `tools/codegen upstream fetch|pending|show` exists (2026-12-18):
