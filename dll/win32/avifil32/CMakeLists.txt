@@ -36,3 +36,5 @@ add_cargo_module(avifil32 avifil32-cargo avifil32.dll
     BODY_CRATE avifil32-rust
     DESTINATION reactos/system32
     EXTRA_DEPENDS avifil32_shims psdk avifil32_r ${AVIFIL32_REUSED})
+
+include(c_oracle.cmake)  # the pre-flip C as <target>_c: python -m rustconv.c_oracle

@@ -9990,7 +9990,7 @@ def test_check_runs_exactly_the_native_registry():
 def test_a_replayed_rerere_resolution_is_a_warn_stage():
     """The shared rerere cache replays a recorded resolution in every worktree; land's
     merge must name each one rather than let it apply silently."""
-    from tests.qemu.cli import land
+    from . import land
 
     class FakeRun:
         def __init__(self):
@@ -10016,3 +10016,13 @@ def test_a_replayed_rerere_resolution_is_a_warn_stage():
     quiet = FakeRun()
     land._note_rerere(cast(Any, quiet), "Merge made by the 'ort' strategy.\n")
     assert quiet.stages == []
+
+
+def test_gate_arches_fail_closed():
+    from . import land
+
+    full = ("i386", "amd64", "arm64")
+    assert land.parse_gate_arches("") == full
+    assert land.parse_gate_arches("# only a comment\n") == full
+    assert land.parse_gate_arches("amd64\nx86_64\n") == full
+    assert land.parse_gate_arches("# c\namd64\narm64\n") == ("amd64", "arm64")

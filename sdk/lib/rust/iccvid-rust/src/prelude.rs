@@ -160,38 +160,38 @@ pub static mut __wine_dbch___default: *mut __wine_debug_channel =
 // ==== end wine debug channels ====
 
 // ==== port macros: the module's own C macros (generated -- `rustconv port macros`) ====
-// dll/win32/iccvid/iccvid.c:147: #define MAKECOLOUR15(r, g, b) (((r) >> 3) << 10)| (((g) >> 3) << 5)| (((b) >> 3) << 0) // gen:03a032d8f1bd
+// dll/win32/iccvid/iccvid.c:147: #define MAKECOLOUR15(r, g, b) (((r) >> 3) << 10)| (((g) >> 3) << 5)| (((b) >> 3) << 0) // gen:bc45dbc42bef
 #[allow(unused_macros)]
 macro_rules! MAKECOLOUR15 {
     ($r:expr, $g:expr, $b:expr $(,)?) => {
-        (((($r) >> 3) << 10) | ((($g) >> 3) << 5) | ((($b) >> 3) << 0))
+        (::win32macros_rust::c_arith::c_or(::win32macros_rust::c_arith::c_or((::win32macros_rust::c_arith::c_shl((::win32macros_rust::c_arith::c_shr(($r), 3i32)), 10i32)), (::win32macros_rust::c_arith::c_shl((::win32macros_rust::c_arith::c_shr(($g), 3i32)), 5i32))), (::win32macros_rust::c_arith::c_shl((::win32macros_rust::c_arith::c_shr(($b), 3i32)), 0i32))))
     };
 }
 #[allow(unused_imports)]
 pub(crate) use MAKECOLOUR15;
-// dll/win32/iccvid/iccvid.c:146: #define MAKECOLOUR16(r, g, b) (((r) >> 3) << 11)| (((g) >> 2) << 5)| (((b) >> 3) << 0) // gen:520afbc18fff
+// dll/win32/iccvid/iccvid.c:146: #define MAKECOLOUR16(r, g, b) (((r) >> 3) << 11)| (((g) >> 2) << 5)| (((b) >> 3) << 0) // gen:6b072f947125
 #[allow(unused_macros)]
 macro_rules! MAKECOLOUR16 {
     ($r:expr, $g:expr, $b:expr $(,)?) => {
-        (((($r) >> 3) << 11) | ((($g) >> 2) << 5) | ((($b) >> 3) << 0))
+        (::win32macros_rust::c_arith::c_or(::win32macros_rust::c_arith::c_or((::win32macros_rust::c_arith::c_shl((::win32macros_rust::c_arith::c_shr(($r), 3i32)), 11i32)), (::win32macros_rust::c_arith::c_shl((::win32macros_rust::c_arith::c_shr(($g), 2i32)), 5i32))), (::win32macros_rust::c_arith::c_shl((::win32macros_rust::c_arith::c_shr(($b), 3i32)), 0i32))))
     };
 }
 #[allow(unused_imports)]
 pub(crate) use MAKECOLOUR16;
-// dll/win32/iccvid/iccvid.c:144: #define MAKECOLOUR32(r, g, b) (((r) << 16) | ((g) << 8) | (b)) // gen:2178a8de961e
+// dll/win32/iccvid/iccvid.c:144: #define MAKECOLOUR32(r, g, b) (((r) << 16) | ((g) << 8) | (b)) // gen:1c3c64afcb1f
 #[allow(unused_macros)]
 macro_rules! MAKECOLOUR32 {
     ($r:expr, $g:expr, $b:expr $(,)?) => {
-        (((($r) << 16) | (($g) << 8) | ($b)))
+        ((::win32macros_rust::c_arith::c_or(::win32macros_rust::c_arith::c_or((::win32macros_rust::c_arith::c_shl(($r), 16i32)), (::win32macros_rust::c_arith::c_shl(($g), 8i32))), ($b))))
     };
 }
 #[allow(unused_imports)]
 pub(crate) use MAKECOLOUR32;
-// dll/win32/iccvid/iccvid.c:60: #define compare_fourcc(fcc1, fcc2) (((fcc1)^(fcc2))&~0x20202020) // gen:6886c90d35c1
+// dll/win32/iccvid/iccvid.c:60: #define compare_fourcc(fcc1, fcc2) (((fcc1)^(fcc2))&~0x20202020) // gen:148b0c67ab18
 #[allow(unused_macros)]
 macro_rules! compare_fourcc {
     ($fcc1:expr, $fcc2:expr $(,)?) => {
-        ((($fcc1) ^ ($fcc2)) & !0x20202020)
+        (::win32macros_rust::c_arith::c_and((::win32macros_rust::c_arith::c_xor(($fcc1), ($fcc2))), !0x20202020i32))
     };
 }
 #[allow(unused_imports)]
@@ -224,14 +224,13 @@ macro_rules! get_long {
 }
 #[allow(unused_imports)]
 pub(crate) use get_long;
-// dll/win32/iccvid/iccvid.c:90: #define get_word() ((unsigned short)(in_buffer += 2, (in_buffer[-2] << 8 | in_buffer[-1]))) // gen:38831a0451e1
+// dll/win32/iccvid/iccvid.c:90: #define get_word() ((unsigned short)(in_buffer += 2, (in_buffer[-2] << 8 | in_buffer[-1]))) // gen:1f8165afc1a8
 #[allow(unused_macros)]
 macro_rules! get_word {
     () => {{
         unsafe {
             in_buffer = in_buffer.wrapping_add(2);
-            (((*in_buffer.wrapping_sub(2) as u16) << 8)
-                | (*in_buffer.wrapping_sub(1) as u16))
+            (::win32macros_rust::c_arith::c_or((::win32macros_rust::c_arith::c_shl((*in_buffer.wrapping_sub(2) as u16), 8i32)), (*in_buffer.wrapping_sub(1) as u16)))
         }
     }};
 }

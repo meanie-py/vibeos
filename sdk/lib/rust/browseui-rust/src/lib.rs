@@ -18,6 +18,7 @@ pub mod prelude; // the ONE import surface: types glob + debug macros + CRT exte
 #[allow(clippy::module_inception)]
 pub mod browseui {
     pub mod cpp_classes; // generated: rustconv port cppapp
+    pub mod dllinstall_c;
     pub mod atlbase_h_h;
     pub mod atlwin_h_h;
     pub mod shellutils_h_h;

@@ -106,3 +106,5 @@ add_cargo_module(mshtml mshtml-cargo mshtml.dll
     DESTINATION reactos/system32
     DELAY_IMPORTS
     EXTRA_DEPENDS mshtml_shims psdk uuid_sources)
+
+include(c_oracle.cmake)  # the pre-flip C as <target>_c: python -m rustconv.c_oracle
