@@ -567,7 +567,7 @@ def run_strict_binary_lints(run: Run, repo: Path, arch: str) -> None:
         for name in rustlints.STRICT_BINARY_RULES:
             run.add(Stage(name, status="skip", detail="no binary"))
         return
-    names = list(rustlints.STRICT_BINARY_RULES)
+    names: list[str] = list(rustlints.STRICT_BINARY_RULES)
     results = rustlints.run_binary(
         repo, arch, names, lambda cmd: run.run(cmd, cwd=repo, stage="lint:binary:strict")
     )
