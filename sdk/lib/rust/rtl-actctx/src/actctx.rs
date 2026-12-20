@@ -172,7 +172,7 @@ unsafe fn xml_elem_cmp(elem: *const xml_elem, str: *const WCHAR, namespace: *con
     0
 }
 
-unsafe fn isxmlspace(ch: WCHAR) -> BOOL {
+fn isxmlspace(ch: WCHAR) -> BOOL {
     (ch == b' ' as WCHAR || ch == b'\r' as WCHAR || ch == b'\n' as WCHAR || ch == b'\t' as WCHAR) as BOOL
 }
 
@@ -180,7 +180,7 @@ unsafe fn debugstr_xmlstr(str: *const xmlstr_t) -> *const core::ffi::c_char {
     debugstr_wn((*str).ptr, (*str).len)
 }
 
-unsafe fn debugstr_xml_elem(_elem: *const xml_elem) -> *const core::ffi::c_char {
+fn debugstr_xml_elem(_elem: *const xml_elem) -> *const core::ffi::c_char {
     wine_dbg_sprintf!(
         b"%s ns %s\0".as_ptr() as *const core::ffi::c_char,
         debugstr_wn((*elem).name.ptr, (*elem).name.len),
@@ -188,7 +188,7 @@ unsafe fn debugstr_xml_elem(_elem: *const xml_elem) -> *const core::ffi::c_char 
     )
 }
 
-unsafe fn debugstr_xml_attr(_attr: *const xml_attr) -> *const core::ffi::c_char {
+fn debugstr_xml_attr(_attr: *const xml_attr) -> *const core::ffi::c_char {
     wine_dbg_sprintf!(
         b"%s=%s\0".as_ptr() as *const core::ffi::c_char,
         debugstr_wn((*attr).name.ptr, (*attr).name.len),
@@ -196,7 +196,7 @@ unsafe fn debugstr_xml_attr(_attr: *const xml_attr) -> *const core::ffi::c_char 
     )
 }
 
-unsafe fn debugstr_version(_ver: *const assembly_version) -> *const core::ffi::c_char {
+fn debugstr_version(_ver: *const assembly_version) -> *const core::ffi::c_char {
     wine_dbg_sprintf!(
         b"%u.%u.%u.%u\0".as_ptr() as *const core::ffi::c_char,
         (*ver).major as core::ffi::c_uint,
@@ -1601,7 +1601,7 @@ unsafe fn parse_typelib_elem(
     }
 }
 
-unsafe fn aligned_string_len(len: i32) -> i32 {
+fn aligned_string_len(len: i32) -> i32 {
     (len + 3) & !3
 }
 
@@ -3944,11 +3944,6 @@ unsafe fn find_window_class(actctx: *mut ACTIVATION_CONTEXT, name: *const _UNICO
     STATUS_SUCCESS
 }
 
-unsafe fn get_activatable_class_first_index(actctx: *mut ACTIVATION_CONTEXT) -> *mut string_index {
-    ((*actctx).activatable_class_section as *mut u8)
-        .add((*(*actctx).activatable_class_section).index_offset as usize) as *mut string_index
-}
-
 unsafe fn get_activatable_class_data(ctxt: *mut ACTIVATION_CONTEXT, index: *mut string_index) -> *mut activatable_class_data {
     ((*ctxt).activatable_class_section as *mut u8).add((*index).data_offset as usize) as *mut activatable_class_data
 }
@@ -4083,10 +4078,6 @@ unsafe fn build_activatable_class_section(actctx: *mut ACTIVATION_CONTEXT, secti
 }
 
 unsafe fn find_activatable_class(actctx: *mut ACTIVATION_CONTEXT, name: *const _UNICODE_STRING, data: PACTCTX_SECTION_KEYED_DATA) -> NTSTATUS {
-    let mut index: *mut string_index = core::ptr::null_mut();
-    let mut str: _UNICODE_STRING = core::mem::zeroed();
-    let mut hash: ULONG;
-
     if ((*actctx).sections & ACTIVATABLE_CLASS_SECTION) == 0 {
         return STATUS_SXS_KEY_NOT_FOUND;
     }
@@ -4108,26 +4099,7 @@ unsafe fn find_activatable_class(actctx: *mut ACTIVATION_CONTEXT, name: *const _
         }
     }
 
-    hash = 0;
-    RtlHashUnicodeString(name, 1u8, HASH_STRING_ALGORITHM_X65599, &mut hash);
-    let mut iter = get_activatable_class_first_index(actctx);
-
-    let mut i: i32 = 0;
-    while (i as ULONG) < (*(*actctx).activatable_class_section).count {
-        if (*iter).hash == hash {
-            str.Buffer = ((*actctx).activatable_class_section as *mut u8).add((*iter).name_offset as usize) as *mut u16;
-            str.Length = (*iter).name_len as u16;
-            if RtlEqualUnicodeString(&str, name, 1u8) != 0 {
-                index = iter;
-                break;
-            } else {
-                WARN!(b"hash collision 0x%08lx\n\0".as_ptr() as *const core::ffi::c_char, hash);
-            }
-        }
-        iter = iter.add(1);
-        i += 1;
-    }
-
+    let index = find_string_index((*actctx).activatable_class_section, name);
     if index.is_null() {
         return STATUS_SXS_KEY_NOT_FOUND;
     }
