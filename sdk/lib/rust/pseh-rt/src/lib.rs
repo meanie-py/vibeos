@@ -21,21 +21,16 @@
 //! ntoskrnl does not export these symbols. Validated by disassembly-equivalence
 //! against the cmake `libpseh.a` (`seh.s` object).
 //!
-//! The two `_SEH2_Volatile*` globals (`dummy.c`) are genuine Rust. They are
+//! The two `_SEH2_Volatile*` globals (`dummy.c`) are genuine Rust, linked in from
+//! `seh2-volatile` (the one definition cmake and engine:pseh build too). They are
 //! needed on ALL three arches: the C cohab archives still linked into the kernel
 //! include `pseh2.h`, whose `USE_DUMMY_PSEH` macros reference `_SEH2_Volatile0`
 //! (the dead-code guard) and `_SEH2_VolatileExceptionCode` (`_SEH2_GetExceptionCode`).
 
-// DUMMY_PSEH volatile data symbols (verbatim from sdk/lib/pseh/dummy.c).
-// `static mut` to land in writable .data exactly like the C `int x = ...;`
-// (matching the C ABI; pseh2.h only ever reads them). `#[used]` so they survive
-// even when this object is pulled only for the SEH runtime above.
-#[used]
-#[no_mangle]
-pub static mut _SEH2_Volatile0: i32 = 0;
-#[used]
-#[no_mangle]
-pub static mut _SEH2_VolatileExceptionCode: i32 = 0xC000_0005u32 as i32;
+// DUMMY_PSEH volatile data symbols (sdk/lib/pseh/dummy.c): defined once, in seh2-volatile
+// (../seh2-volatile), which cmake's libpseh and the cells' engine:pseh also build, so
+// the copies cannot drift. Linked in here so the kernel's pseh-rust and the CRT DLLs keep them.
+extern crate seh2_volatile;
 
 // The i386 SEH runtime. Transcribed verbatim from sdk/lib/pseh/i386/seh.s; the
 // MASM `<asm.inc>`/`<ks386.inc>` symbolic offsets become `.set` constants (the

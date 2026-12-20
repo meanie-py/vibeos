@@ -52,7 +52,9 @@ const OURS: &[(&str, &str)] = &[
     ("chkstk", "sdk/lib/crt/CMakeFiles/chkstk.dir"),
     ("wine", "sdk/lib/libwine/CMakeFiles/wine.dir"),
     ("setjmp", "sdk/lib/vcruntime/CMakeFiles/setjmp.dir"),
-    ("pseh", "sdk/lib/pseh/CMakeFiles/pseh.dir"),
+    // The whole dir: dummy.c's globals are a Rust object in rust-objects/ (add_rust_object),
+    // the i386 asm in CMakeFiles/pseh.dir; amd64/arm64 pseh.dir holds nothing now.
+    ("pseh", "sdk/lib/pseh"),
     // Resolved through the cell's depfile (cell_own_objects), not this path.
     ("ucrtbase-own", "dll/win32/ucrtbase"),
 ];

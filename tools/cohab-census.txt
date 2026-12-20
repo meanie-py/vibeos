@@ -4136,7 +4136,9 @@ sdk/lib/lsalib/CMakeLists.txt	1	# add_library(lsalib lsa.c) # body replaced by R
 sdk/lib/lsalib/CMakeLists.txt	1	# add_library(ntlsalib lsa.c) + _NTSYSTEM_ # body replaced by Rust; kept on disk
 sdk/lib/lsalib/CMakeLists.txt	1	# lsa.c is translated to Rust (lsalib-rust, kept on disk per the never-delete
 sdk/lib/nt/CMakeLists.txt	1	# entry_point.c # replaced by Rust (sdk/lib/rust/nt-rust/src/nt/entry_point.rs)
-sdk/lib/pseh/CMakeLists.txt	1	# The user-mode SEH runtime (seh.s's, + dummy.c's volatile symbols) is pseh-rt, the same Rust
+sdk/lib/pseh/CMakeLists.txt	1	# The user-mode SEH runtime (seh.s's, + the volatile symbols via seh2-volatile) is pseh-rt, the same Rust
+sdk/lib/pseh/CMakeLists.txt	2	# dummy.c # replaced by Rust (sdk/lib/rust/seh2-volatile/seh2_volatile.rs)
+sdk/lib/pseh/CMakeLists.txt	1	# dummy.c's two _SEH2_Volatile* globals, as Rust: one file, which the cells' engine:pseh
 sdk/lib/rtl/CMakeLists.txt	1	# The asm stub's _LdrpAccessResource@16 callee lived in res.c.obj (now Rust); keeping
 sdk/lib/rtl/CMakeLists.txt	1	# access.c — replaced by Rust implementation (sdk/lib/rust/access/)
 sdk/lib/rtl/CMakeLists.txt	1	# acl.c — replaced by Rust implementation (sdk/lib/rust/rtl-strings/ cabi, Wave ACL)
