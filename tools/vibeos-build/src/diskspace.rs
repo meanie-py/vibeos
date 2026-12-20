@@ -23,14 +23,15 @@ use std::path::{Path, PathBuf};
 
 pub const GIB: f64 = 1024.0 * 1024.0 * 1024.0;
 /// MEASURED 2026-12-20: nine builds in a day, of every arch, wrote more than the 12 GiB this
-/// used to be. A cold i386 build stood at 13.4 GiB once ninja was done; 16 is that and a fifth.
+/// used to be. The largest one followed to its last few edges, 1,325 to start with and mostly
+/// cache misses, stood at 18.4 GiB; 22 is that and a fifth.
 /// It counts the cargo target dirs, which the 7.44 GiB build-dir peak of 2026-09-11 did not.
 /// Each build records its own total as `extra.disk`: size this from those. The old 32 halted
 /// the merge train (3 concurrent gate builds x 32 + 20 floor had to be free), so too large
 /// costs as well. Don't re-order admission: `reserve` deliberately takes disk while holding no
 /// CPU permit.
 pub const REQUESTS: [(&str, f64); 4] = [
-    ("build", 16.0),
+    ("build", 22.0),
     ("check-tooling", 4.0),
     ("gate", 0.0),
     ("land", 0.0),

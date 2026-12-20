@@ -1453,7 +1453,7 @@ lock without overwriting existing policy. Read-only status never creates it.
 It has exactly these keys:
 
 ```json
-{"version":1,"min_free_gib":20,"requests_gib":{"build":16,"check-tooling":4,"gate":0,"land":0}}
+{"version":1,"min_free_gib":20,"requests_gib":{"build":22,"check-tooling":4,"gate":0,"land":0}}
 ```
 
 Invalid policy or unreadable live reservations fail closed. Reservations are
