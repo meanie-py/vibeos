@@ -4,6 +4,7 @@
 
 use ntdll_sys::nt::*;
 use core::mem::offset_of;
+use super::resources::{import_capacity, HeapBlock};
 
 // w! — NUL-terminated UTF-16 array from an ASCII literal (2-aligned 'static;
 // a b"...\0" byte string cast to *const u16 is both ANSI-not-wide and
@@ -57,7 +58,6 @@ const STATUS_SXS_KEY_NOT_FOUND: NTSTATUS = 0xC015_0008u32 as NTSTATUS;
 const DPFLTR_LDR_ID: ULONG = 85;
 const IMAGE_LOADER_FLAGS_COMPLUS: ULONG = 0x0000_0001;
 const LDRP_ENTRY_PROCESSED: ULONG = 0x0000_4000;
-const UNICODE_STRING_MAX_BYTES: USHORT = 65534;
 const LDR_HASH_TABLE_ENTRIES: usize = 32;
 
 // ldrutils.c LdrpUpdateLoadCount2/3 flags (ntdllp.h LDRP_UPDATE_*).
@@ -2363,13 +2363,16 @@ pub unsafe extern "system" fn LdrpGetProcedureAddress(
     ExecuteInit: BOOLEAN,
 ) -> NTSTATUS {
     let mut Status: NTSTATUS = STATUS_SUCCESS;
-    let mut ImportBuffer: [UCHAR; 64] = [0; 64];
+    // The inline record starts with a WORD hint. Keep its 64-byte capacity.
+    let mut ImportBuffer = [0u16; 32];
+    // Declare the guard first so even an early Rust return frees the block
+    // before leaving the section. Acquire it only after preparing the name.
+    let loader;
+    let mut import_storage = None;
     let mut LdrEntry: PLDR_DATA_TABLE_ENTRY = core::ptr::null_mut();
     let mut Thunk: IMAGE_THUNK_DATA = core::mem::zeroed();
     let ImageBase: PVOID;
-    let mut ImportName: PIMAGE_IMPORT_BY_NAME = core::ptr::null_mut();
     let mut ExportDirSize: ULONG = 0;
-    let Length: ULONG;
 
     if ShowSnaps != 0 {
         DbgPrint(b"LDR: LdrGetProcedureAddress by \0".as_ptr() as PCHAR);
@@ -2381,37 +2384,35 @@ pub unsafe extern "system" fn LdrpGetProcedureAddress(
             DbgPrint(b"NAME - %s\n\0".as_ptr() as PCHAR, (*Name).Buffer);
         }
 
-        /* Make sure it's not too long */
-        Length = (*Name).Length as ULONG
-            + core::mem::size_of::<CHAR>() as ULONG
-            + core::mem::offset_of!(_IMAGE_IMPORT_BY_NAME, Name) as ULONG;
-        if Length > UNICODE_STRING_MAX_BYTES as ULONG {
+        let name_bytes = (*Name).Length;
+        let prefix = core::mem::offset_of!(_IMAGE_IMPORT_BY_NAME, Name);
+        let Some(bytes) = import_capacity(name_bytes, prefix) else {
             return STATUS_NAME_TOO_LONG;
-        }
+        };
 
-        /* Check if our buffer is large enough */
-        if Length as usize > core::mem::size_of_val(&ImportBuffer) {
-            /* Allocate from heap, plus 2 bytes for the Hint */
-            ImportName = RtlAllocateHeap(RtlGetProcessHeap(), 0, Length as SIZE_T)
-                as PIMAGE_IMPORT_BY_NAME;
-            if ImportName.is_null() {
+        let ImportName: PIMAGE_IMPORT_BY_NAME;
+        if bytes > core::mem::size_of_val(&ImportBuffer) {
+            let Some(block) = HeapBlock::allocate(
+                RtlGetProcessHeap(),
+                bytes,
+                |heap, bytes| RtlAllocateHeap(heap, 0, bytes as SIZE_T),
+                |heap, base| { RtlFreeHeap(heap, 0, base); },
+            ) else {
                 return STATUS_INVALID_PARAMETER;
-            }
+            };
+            ImportName = block.as_ptr().cast();
+            import_storage = Some(block);
         } else {
-            /* Use our internal buffer */
-            ImportName = ImportBuffer.as_mut_ptr() as PIMAGE_IMPORT_BY_NAME;
+            ImportName = ImportBuffer.as_mut_ptr().cast();
         }
 
         /* Clear the hint */
         (*ImportName).Hint = 0;
 
-        /* Copy the name and null-terminate it */
-        core::ptr::copy_nonoverlapping(
-            (*Name).Buffer as *const u8,
-            (*ImportName).Name.as_mut_ptr() as *mut u8,
-            (*Name).Length as usize,
-        );
-        *(*ImportName).Name.as_mut_ptr().add((*Name).Length as usize) = 0;
+        // Name is the variable-length tail of the allocation.
+        let tail = core::ptr::addr_of_mut!((*ImportName).Name).cast::<u8>();
+        core::ptr::copy_nonoverlapping((*Name).Buffer.cast::<u8>(), tail, usize::from(name_bytes));
+        *tail.add(usize::from(name_bytes)) = 0;
 
         /* Clear the high bit */
         ImageBase = ImportName as PVOID;
@@ -2441,7 +2442,7 @@ pub unsafe extern "system" fn LdrpGetProcedureAddress(
         }
     }
 
-    let loader = super::enter_loader_section(LdrpInLdrInit != 0);
+    loader = super::enter_loader_section(LdrpInLdrInit != 0);
 
     // The C ignores an exception here and returns whatever Status held, which is
     // STATUS_SUCCESS if the fault came before the snap: the caller then trusts a
@@ -2534,11 +2535,7 @@ pub unsafe extern "system" fn LdrpGetProcedureAddress(
         Status = code;
     }
 
-    /* Cleanup: if we allocated from heap, free it */
-    if !ImportName.is_null() && ImportName != ImportBuffer.as_mut_ptr() as PIMAGE_IMPORT_BY_NAME {
-        RtlFreeHeap(RtlGetProcessHeap(), 0, ImportName as PVOID);
-    }
-
+    drop(import_storage);
     drop(loader);
 
     Status

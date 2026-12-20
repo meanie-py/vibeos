@@ -73,6 +73,14 @@ pub(crate) fn name_capacity(bytes: u16, extension: Option<u16>) -> Option<u16> {
     (total < MAX_BYTES || (total == MAX_BYTES && extension.is_none())).then_some(total)
 }
 
+/// Include the native hint prefix and one ANSI terminator in the loader's
+/// 0xfffe-byte limit. Do the addition before deciding on inline storage.
+#[inline]
+pub(crate) fn import_capacity(name_bytes: u16, prefix: usize) -> Option<usize> {
+    let bytes = prefix.checked_add(usize::from(name_bytes) + 1)?;
+    (bytes <= 0xfffe).then_some(bytes)
+}
+
 /// Retain the original allocation base even when a native function edits
 /// the string descriptor. The buffer is uninitialized and has no Rust view.
 #[must_use]
@@ -277,4 +285,27 @@ fn direct_loader_entry_releases_only_owned_levels() {
 #[kani::proof]
 fn direct_loader_entry_balances_nested_returns() {
     recursive_sections(kani::any(), kani::any(), kani::any());
+}
+
+#[cfg(test)]
+#[test]
+fn import_capacity_includes_hint_and_terminator() {
+    assert_eq!(import_capacity(0, 2), Some(3));
+    assert_eq!(import_capacity(61, 2), Some(64));
+    assert_eq!(import_capacity(62, 2), Some(65));
+    assert_eq!(import_capacity(65531, 2), Some(65534));
+    assert_eq!(import_capacity(65532, 2), None);
+    assert_eq!(import_capacity(0, usize::MAX), None);
+}
+
+#[cfg(kani)]
+#[kani::proof]
+fn import_capacity_matches_native_limit() {
+    let name: u16 = kani::any();
+    let prefix: usize = kani::any();
+    let wide = prefix as u128 + u128::from(name) + 1;
+    assert_eq!(
+        import_capacity(name, prefix),
+        (wide <= 0xfffe).then_some(wide as usize)
+    );
 }

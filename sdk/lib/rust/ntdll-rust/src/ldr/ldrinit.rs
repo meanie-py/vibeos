@@ -928,21 +928,27 @@ pub unsafe extern "system" fn LdrpRunInitializeRoutines(Context: PCONTEXT) -> NT
     LdrpEnsureLoaderLockIsHeld();
 
     Count = LdrpClearLoadInProgress();
-    if Count != 0 {
-        if Count > 16 {
-            LdrRootEntry = RtlAllocateHeap(
-                LdrpHeap,
-                0,
-                ((Count as usize) * core::mem::size_of::<PLDR_DATA_TABLE_ENTRY>()) as _,
-            ) as *mut PLDR_DATA_TABLE_ENTRY;
-            if LdrRootEntry.is_null() {
-                return STATUS_NO_MEMORY;
-            }
-        } else {
-            LdrRootEntry = LocalArray.as_mut_ptr();
-        }
-    } else {
+    // The list snapshot stays live through every nested initializer. Retain
+    // the allocating loader heap even if a callback changes loader state.
+    let root_storage;
+    if Count == 0 {
         LdrRootEntry = core::ptr::null_mut();
+    } else if Count as usize <= LocalArray.len() {
+        LdrRootEntry = LocalArray.as_mut_ptr();
+    } else {
+        let Ok(layout) = core::alloc::Layout::array::<PLDR_DATA_TABLE_ENTRY>(Count as usize) else {
+            return STATUS_NO_MEMORY;
+        };
+        let Some(block) = HeapBlock::allocate(
+            LdrpHeap,
+            layout.size(),
+            |heap, bytes| RtlAllocateHeap(heap, 0, bytes as SIZE_T),
+            |heap, base| { RtlFreeHeap(heap, 0, base); },
+        ) else {
+            return STATUS_NO_MEMORY;
+        };
+        root_storage = block;
+        LdrRootEntry = root_storage.as_ptr().cast();
     }
 
     ListHead = core::ptr::addr_of_mut!((*crate::ldr::ldrinit::LdrpLdrData()).InInitializationOrderModuleList);
@@ -1125,10 +1131,6 @@ pub unsafe extern "system" fn LdrpRunInitializeRoutines(Context: PCONTEXT) -> NT
     }
 
     LdrpTopLevelDllBeingLoadedTeb = OldTldTeb;
-
-    if LdrRootEntry != LocalArray.as_mut_ptr() {
-        RtlFreeHeap(LdrpHeap, 0, LdrRootEntry as PVOID);
-    }
 
     Status
 }
