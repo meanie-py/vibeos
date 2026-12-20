@@ -342,7 +342,8 @@ is a lead.
       English names (1384 yearly rules in all). Three labels moved with
       their offsets (Samoa, Santiago, Greenland). `tools/payloads/timezone` runs
       the suites; its first boot (same run) found the last error, the names' language and the
-      default zone's daylight bias wrong, fixed since and not yet rerun. `tzres.dll` (strings only, from the same generator) holds every
+      default zone's daylight bias wrong. Fixed: `20261220-105842-lGzAqZ` has 7 dynamic zone
+      failures for 420, all in Mid-Atlantic, which Wine dropped, so it has no tzres string. `tzres.dll` (strings only, from the same generator) holds every
       zone's names in the 13 languages of `hivesft.inf`, and the `MUI_*` values point at it.
       RegLoadMUIStringW follows Wine's: size returned, flags checked, the module opened at its
       path. Owed: the 56 new names in languages other than English.
