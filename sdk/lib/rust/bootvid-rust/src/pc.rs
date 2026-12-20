@@ -247,22 +247,9 @@ fn ascii_lower(ch: u8) -> u8 {
     }
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn _stricmp(a: *const CHAR, b: *const CHAR) -> i32 {
-    let mut pa = a;
-    let mut pb = b;
-
-    loop {
-        let ca = ascii_lower(*pa as u8);
-        let cb = ascii_lower(*pb as u8);
-
-        if ca != cb || ca == 0 {
-            return ca as i32 - cb as i32;
-        }
-
-        pa = pa.add(1);
-        pb = pb.add(1);
-    }
+// _stricmp is ntoskrnl's (ntoskrnl.spec, cdecl on every arch); bootvid and lfbbvid import it.
+unsafe extern "C" {
+    pub fn _stricmp(a: *const CHAR, b: *const CHAR) -> i32;
 }
 
 /// `#define HalFindBusAddressTranslation HALPRIVATEDISPATCH->HalFindBusAddressTranslation`

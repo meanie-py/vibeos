@@ -342,6 +342,9 @@ pub unsafe extern "C" fn IoSetCancelRoutine(
 // CC = ntkrnl-sys bindgen_i386 decl class (callers import THAT decl; a mismatched
 // shim def in the same crate folds every such call to ud2 — the 2026-07-18 i386
 // driver-fleet bomb class).
+// amd64 imports ntoskrnl's KeInitializeSpinLock (ntoskrnl.spec); arm64 has no export, and
+// i386's is the decorated stdcall name this cdecl decl cannot bind, so they keep this copy.
+#[cfg(not(target_arch = "x86_64"))]
 #[no_mangle]
 pub unsafe extern "C" fn KeInitializeSpinLock(SpinLock: *mut usize) {
     *SpinLock = 0;
