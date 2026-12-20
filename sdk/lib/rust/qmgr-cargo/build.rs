@@ -15,9 +15,9 @@ fn main() {
     };
 
     let link_order: &[&str] = match arch.as_str() {
-        "x86" => &["engine:uuid", "engine:wine", "engine:c:wine_dll_register", "engine:c:wine_dll_canunload", "engine:oldnames", "body", "import:winhttp", "import:ole32", "import:advapi32", "import:msvcrt", "import:kernel32", "import:kernel32_vista", "import:ntdll"],
-        "x86_64" => &["engine:uuid", "engine:wine", "engine:c:wine_dll_register", "engine:c:wine_dll_canunload", "engine:oldnames", "body", "import:winhttp", "import:ole32", "import:advapi32", "import:msvcrt", "import:kernel32", "import:kernel32_vista", "import:ntdll"],
-        "aarch64" => &["engine:uuid", "engine:wine", "engine:c:wine_dll_register", "engine:c:wine_dll_canunload", "engine:oldnames", "body", "import:winhttp", "import:ole32", "import:advapi32", "import:msvcrt", "import:kernel32", "import:kernel32_vista", "import:ntdll"],
+        "x86" => &["engine:uuid", "engine:wine", "engine:crate:wine-rust::TRUE", "engine:c:wine_dll_register", "engine:crate:wine-dll-register-rust::TRUE", "engine:c:wine_dll_canunload", "engine:crate:wine-dll-canunload-rust::TRUE", "engine:oldnames", "body", "import:winhttp", "import:ole32", "import:advapi32", "import:msvcrt", "import:kernel32", "import:kernel32_vista", "import:ntdll"],
+        "x86_64" => &["engine:uuid", "engine:wine", "engine:crate:wine-rust::TRUE", "engine:c:wine_dll_register", "engine:crate:wine-dll-register-rust::TRUE", "engine:c:wine_dll_canunload", "engine:crate:wine-dll-canunload-rust::TRUE", "engine:oldnames", "body", "import:winhttp", "import:ole32", "import:advapi32", "import:msvcrt", "import:kernel32", "import:kernel32_vista", "import:ntdll"],
+        "aarch64" => &["engine:uuid", "engine:wine", "engine:crate:wine-rust::TRUE", "engine:c:wine_dll_register", "engine:crate:wine-dll-register-rust::TRUE", "engine:c:wine_dll_canunload", "engine:crate:wine-dll-canunload-rust::TRUE", "engine:oldnames", "body", "import:winhttp", "import:ole32", "import:advapi32", "import:msvcrt", "import:kernel32", "import:kernel32_vista", "import:ntdll"],
         _ => unreachable!(),
     };
 

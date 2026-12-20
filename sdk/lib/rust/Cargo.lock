@@ -13670,6 +13670,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "wine-dll-canunload-rust"
+version = "0.1.0"
+dependencies = [
+ "panic-common",
+]
+
+[[package]]
+name = "wine-dll-register-rust"
+version = "0.1.0"
+dependencies = [
+ "panic-common",
+]
+
+[[package]]
+name = "wine-rust"
+version = "0.1.0"
+dependencies = [
+ "panic-common",
+]
+
+[[package]]
 name = "wine2ros-rust"
 version = "0.1.0"
 dependencies = [

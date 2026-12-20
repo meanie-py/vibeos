@@ -745,6 +745,8 @@ win32macros-rust 91
 win32u-rust 1
 windowscodecs-rust 1569
 windowscodecsext-rust 8
+wine-dll-register-rust 2
+wine-rust 44
 wine2ros-rust 8
 wined3d-h 1
 wined3dcfg-rust 18
