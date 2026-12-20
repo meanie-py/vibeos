@@ -15,9 +15,9 @@ fn main() {
     };
 
     let link_order: &[&str] = match arch.as_str() {
-        "x86" => &["body", "engine:uuid", "engine:wine", "import:oleaut32", "import:crypt32", "import:secur32", "import:user32", "import:advapi32", "import:ws2_32", "import:jsproxy", "import:kernel32_vista", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:delayimp_rust", "engine:oldnames"],
-        "x86_64" => &["body", "engine:uuid", "engine:wine", "import:oleaut32", "import:crypt32", "import:secur32", "import:user32", "import:advapi32", "import:ws2_32", "import:jsproxy", "import:kernel32_vista", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:delayimp_rust", "engine:oldnames"],
-        "aarch64" => &["body", "engine:uuid", "engine:wine", "import:oleaut32", "import:crypt32", "import:secur32", "import:user32", "import:advapi32", "import:ws2_32", "import:jsproxy", "import:kernel32_vista", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:delayimp_rust", "engine:oldnames"],
+        "x86" => &["body", "engine:uuid", "engine:wine", "engine:crate:wine-rust::TRUE", "import:oleaut32", "import:crypt32", "import:secur32", "import:user32", "import:advapi32", "import:ws2_32", "import:jsproxy", "import:kernel32_vista", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:delayimp_rust", "engine:oldnames"],
+        "x86_64" => &["body", "engine:uuid", "engine:wine", "engine:crate:wine-rust::TRUE", "import:oleaut32", "import:crypt32", "import:secur32", "import:user32", "import:advapi32", "import:ws2_32", "import:jsproxy", "import:kernel32_vista", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:delayimp_rust", "engine:oldnames"],
+        "aarch64" => &["body", "engine:uuid", "engine:wine", "engine:crate:wine-rust::TRUE", "import:oleaut32", "import:crypt32", "import:secur32", "import:user32", "import:advapi32", "import:ws2_32", "import:jsproxy", "import:kernel32_vista", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:delayimp_rust", "engine:oldnames"],
         _ => unreachable!(),
     };
 

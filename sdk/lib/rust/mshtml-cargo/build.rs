@@ -15,9 +15,9 @@ fn main() {
     };
 
     let link_order: &[&str] = match arch.as_str() {
-        "x86" => &["engine:uuid", "engine:wine", "engine:strmiids", "engine:oldnames", "body", "import:wininet", "import:urlmon", "import:shlwapi", "import:shell32", "import:ole32", "import:oleaut32", "import:user32", "import:gdi32", "import:advapi32", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:delayimp_rust"],
-        "x86_64" => &["engine:uuid", "engine:wine", "engine:strmiids", "engine:oldnames", "body", "import:wininet", "import:urlmon", "import:shlwapi", "import:shell32", "import:ole32", "import:oleaut32", "import:user32", "import:gdi32", "import:advapi32", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:delayimp_rust"],
-        "aarch64" => &["engine:uuid", "engine:wine", "engine:strmiids", "engine:oldnames", "body", "import:wininet", "import:urlmon", "import:shlwapi", "import:shell32", "import:ole32", "import:oleaut32", "import:user32", "import:gdi32", "import:advapi32", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:delayimp_rust"],
+        "x86" => &["engine:uuid", "engine:wine", "engine:crate:wine-rust::TRUE", "engine:strmiids", "engine:oldnames", "body", "import:wininet", "import:urlmon", "import:shlwapi", "import:shell32", "import:ole32", "import:oleaut32", "import:user32", "import:gdi32", "import:advapi32", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:delayimp_rust"],
+        "x86_64" => &["engine:uuid", "engine:wine", "engine:crate:wine-rust::TRUE", "engine:strmiids", "engine:oldnames", "body", "import:wininet", "import:urlmon", "import:shlwapi", "import:shell32", "import:ole32", "import:oleaut32", "import:user32", "import:gdi32", "import:advapi32", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:delayimp_rust"],
+        "aarch64" => &["engine:uuid", "engine:wine", "engine:crate:wine-rust::TRUE", "engine:strmiids", "engine:oldnames", "body", "import:wininet", "import:urlmon", "import:shlwapi", "import:shell32", "import:ole32", "import:oleaut32", "import:user32", "import:gdi32", "import:advapi32", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:delayimp_rust"],
         _ => unreachable!(),
     };
 

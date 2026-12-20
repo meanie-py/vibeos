@@ -1403,7 +1403,9 @@ unsafe extern "C" fn QSI_SystemPerformanceInformation(Buffer: PVOID, Size: ULONG
             (*Spi).ContextSwitches += KeGetContextSwitches(Prcb);
             (*Spi).FirstLevelTbFills += (*Prcb).KeFirstLevelTbFills;
             (*Spi).SecondLevelTbFills += (*Prcb).KeSecondLevelTbFills;
-            (*Spi).SystemCalls += (*Prcb).KeSystemCalls;
+            (*Spi).SystemCalls = (*Spi).SystemCalls.wrapping_add(
+                ntkrnl_sys::cpu::CpuCounter::SystemCall.sample(Prcb.cast()),
+            );
         }
     }
 
@@ -1681,11 +1683,19 @@ unsafe extern "C" fn QSI_SystemProcessorPerformanceInformation(Buffer: PVOID, Si
         let Prcb = KiProcessorBlock[i];
         let total = idle_thread_kernel_time(Prcb) + idle_thread_user_time(Prcb);
         (*Spi).IdleTime.QuadPart = UInt32x32To64(total, KeMaximumIncrement) as i64;
-        (*Spi).KernelTime.QuadPart = UInt32x32To64((*Prcb).KernelTime, KeMaximumIncrement) as i64;
-        (*Spi).UserTime.QuadPart = UInt32x32To64((*Prcb).UserTime, KeMaximumIncrement) as i64;
-        (*Spi).DpcTime.QuadPart = UInt32x32To64((*Prcb).DpcTime, KeMaximumIncrement) as i64;
-        (*Spi).InterruptTime.QuadPart = UInt32x32To64((*Prcb).InterruptTime, KeMaximumIncrement) as i64;
-        (*Spi).InterruptCount = (*Prcb).InterruptCount;
+        (*Spi).KernelTime.QuadPart = UInt32x32To64(
+            ntkrnl_sys::cpu::CpuCounter::KernelTime.sample(Prcb.cast()), KeMaximumIncrement,
+        ) as i64;
+        (*Spi).UserTime.QuadPart = UInt32x32To64(
+            ntkrnl_sys::cpu::CpuCounter::UserTime.sample(Prcb.cast()), KeMaximumIncrement,
+        ) as i64;
+        (*Spi).DpcTime.QuadPart = UInt32x32To64(
+            ntkrnl_sys::cpu::CpuCounter::DpcTime.sample(Prcb.cast()), KeMaximumIncrement,
+        ) as i64;
+        (*Spi).InterruptTime.QuadPart = UInt32x32To64(
+            ntkrnl_sys::cpu::CpuCounter::InterruptTime.sample(Prcb.cast()), KeMaximumIncrement,
+        ) as i64;
+        (*Spi).InterruptCount = ntkrnl_sys::cpu::CpuCounter::Interrupt.sample(Prcb.cast());
         Spi = Spi.add(1);
     }
     STATUS_SUCCESS
@@ -2100,7 +2110,9 @@ unsafe extern "C" fn QSI_SystemExceptionInformation(Buffer: PVOID, Size: ULONG, 
         let Prcb = KiProcessorBlock[i];
         if !Prcb.is_null() {
             AlignmentFixupCount += (*Prcb).KeAlignmentFixupCount;
-            ExceptionDispatchCount += (*Prcb).KeExceptionDispatchCount;
+            ExceptionDispatchCount = ExceptionDispatchCount.wrapping_add(
+                ntkrnl_sys::cpu::CpuCounter::ExceptionDispatch.sample(Prcb.cast()),
+            );
             // sysinfo.c: `#ifndef _M_ARM` (32-bit ARM) — arm64 counts it too.
             FloatingEmulationCount += (*Prcb).KeFloatingEmulationCount;
         }

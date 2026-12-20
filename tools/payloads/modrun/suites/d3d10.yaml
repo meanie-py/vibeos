@@ -1,0 +1,30 @@
+# d3d10 (dll/directx/wine/d3d10 -> d3d10-rust, plus what it compiles in from d3dcompiler_43:
+# reflection.c's D3D10ReflectShader in d3d10-rust, blob.c/utils.c in d3dcompiler-common-rust).
+# The probe loads Wine's fx_local_shader effect (dlls/d3d10/tests/effect.c) onto a fake device:
+# every shader goes through D3D10ReflectShader, D3DGetInputSignatureBlob and D3DCreateBlob, the
+# stream-output GS through the SO-declaration parser, and each pass's shader descriptions and
+# signature elements are read back and reflected again directly; junk and truncated data check
+# D3D10ReflectShader's failure path. No GPU needed: the device's Create* methods hand out
+# counting objects and every other slot exits naming its index. One probe (probes/d3d10.c),
+# staged twice: as d3d10_c.exe it loads the pre-flip C (d3d10_c.dll, from c_oracle.cmake) beside
+# it, under any other name the system d3d10.dll. Values only, so the outputs match.
+module: d3d10
+variants:
+  c: '%SystemRoot%\bin\modrun\d3d10_c.exe'
+  rust: '%SystemRoot%\bin\modrun\d3d10_probe.exe'
+ninja: [d3d10_c]
+stage:
+  - {src: 'tools/payloads/modrun/probes/d3d10-{arch}.exe', dest: bin/modrun/d3d10_c.exe}
+  - {src: 'tools/payloads/modrun/probes/d3d10-{arch}.exe', dest: bin/modrun/d3d10_probe.exe}
+  - {src: 'build-{arch}/dll/directx/wine/d3d10/d3d10_c.dll', dest: bin/modrun/d3d10_c.dll}
+cases:
+  - id: effect
+    expect:
+      - 'reflect junk hr=80070057'
+      - 'reflect embedded@532 hr=00000000'
+      - 'create effect hr=00000000 device refs 2 live 12'
+      - 'technique hr=00000000 Render passes 9'
+      - 'creates vs 4 ps 3 gs 3 gs-so 2 buffers 0'
+      - 'final device refs 1 live objects 0'
+      - 'probe done'
+    timeout: 180

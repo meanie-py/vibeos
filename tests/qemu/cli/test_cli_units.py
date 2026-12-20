@@ -2502,6 +2502,24 @@ def test_repro_verify_parser_wires_arch_and_dispatch():
     assert ns.fn is repro.repro
 
 
+def test_repro_verify_requires_every_first_build_output(tmp_path, monkeypatch):
+    build = tmp_path / "build-i386"
+    build.mkdir()
+    present = build / "present.exe"
+    present.write_bytes(b"first")
+    attempts = []
+
+    def clean(repo, base, label):
+        attempts.append(label)
+        return True
+
+    monkeypatch.setattr(repro, "_cli_build_clean", clean)
+    args = Namespace(arch="i386", artifacts=["present.exe", "missing.exe"])
+    assert repro._cmd_verify(args, tmp_path) == 1
+    assert len(attempts) == 1
+    assert present.read_bytes() == b"first"
+
+
 # --- build: SOURCE_DATE_EPOCH commit-date derivation (det-plan rung 2b) -----
 
 
@@ -3706,7 +3724,27 @@ def test_gate_lint_failure_blocks_stamp_but_smokes_run(tmp_path, monkeypatch):
     assert seen, "smokes still run under the T3 policy (informative matrix)"
 
 
-def test_gate_lint_pass_proceeds_and_stamps(tmp_path, monkeypatch):
+def _full_gate_args(monkeypatch, **overrides):
+    """Exercise real stamp eligibility with a successful producer for each lane."""
+    lanes = _fake_smoke({})
+    monkeypatch.setattr(gate_mod, "_ensure_kmtest_payload", lambda *a: (True, ""))
+    monkeypatch.setattr(gate_mod, "_net_once", lambda repo, root: lanes(repo, "net", root, []))
+    for name in ("_conformance_once", "_stortest_once"):
+        monkeypatch.setattr(gate_mod, name, lambda repo, arch, root: lanes(repo, arch, root, []))
+    monkeypatch.setattr(gate_mod, "_cohab_once", _cohab_once_stub(True))
+    monkeypatch.setattr(
+        gate_mod,
+        "_build_once",
+        lambda repo, run, arch, args, **kw: {"arch": arch, "ok": True, "exit": 0, "seconds": 0.01},
+    )
+    args = _gate_args(
+        no_build=False, no_net=False, no_lint=False, no_conformance=False, no_stortest=False
+    )
+    return Namespace(**(vars(args) | overrides))
+
+
+@pytest.mark.parametrize("omitted", [None, "no_build", "no_net", "no_conformance", "no_stortest"])
+def test_gate_lint_pass_proceeds_and_stamps(tmp_path, monkeypatch, omitted):
     monkeypatch.setattr("tests.qemu.cli.artifacts.ARTIFACT_ROOT", tmp_path)
     fake = _fake_smoke({"i386": ["OK"], "amd64": ["OK"], "arm64": ["OK"]})
     monkeypatch.setattr(gate_mod, "_smoke_once", fake)
@@ -3715,10 +3753,11 @@ def test_gate_lint_pass_proceeds_and_stamps(tmp_path, monkeypatch):
     monkeypatch.setattr(gate_mod, "_difftest_once", _difftest_once_stub(ok=True))
     stamped: list = []
     monkeypatch.setattr(gate_mod, "_write_gate_stamp", lambda *a, **k: stamped.append(1))
-    rc = gate_mod.gate(_gate_args(no_lint=False), tmp_path)
+    args = _full_gate_args(monkeypatch, **({omitted: True} if omitted else {}))
+    rc = gate_mod.gate(args, tmp_path)
     assert rc == 0
     assert fake.calls, "a passing lint gate must proceed to smokes"
-    assert stamped, "a full green gate (lints + smokes) mints the push stamp"
+    assert bool(stamped) == (omitted is None)
 
 
 def test_gate_tooling_failure_blocks_stamp(tmp_path, monkeypatch):
@@ -3810,17 +3849,22 @@ def test_gate_cohab_gap_blocks_stamp(tmp_path, monkeypatch):
     assert fake.calls, "smokes still run so the matrix stays informative"
 
 
-@pytest.mark.parametrize("canonical", [True, False])
-def test_gate_defers_tooling_only_while_a_build_will_recreate_its_dir(
-    tmp_path, monkeypatch, canonical
-):
-    """check-tooling reads build-<arch>/compile_commands.json and generated headers.
-
-    A build that must fresh-configure deletes its build dir first, so tooling run
-    beside it reads nothing: 2026-10-09 a green master went AUTO-held red on
-    MacroAuthorityError and five lanes stalled. That case submits tooling after the
-    builds; an already-configured tree keeps the overlap (tooling before builds end).
-    """
+@pytest.mark.parametrize(
+    "state",
+    [
+        "warm",
+        "reconfigure",
+        "missing-header",
+        "missing-db",
+        "stale",
+        "headers-only",
+        "clean",
+        "partial",
+        "failed",
+    ],
+)
+def test_gate_defers_tooling_until_build_inputs_are_ready(tmp_path, monkeypatch, state):
+    """Canonical build directories may still lack headers, compile commands or a kernel."""
     import threading
 
     monkeypatch.setattr("tests.qemu.cli.artifacts.ARTIFACT_ROOT", tmp_path)
@@ -3830,20 +3874,41 @@ def test_gate_defers_tooling_only_while_a_build_will_recreate_its_dir(
     monkeypatch.setattr(gate_mod, "_lint_once", _lint_once_stub(ok=True))
     monkeypatch.setattr(gate_mod, "_difftest_once", _difftest_once_stub(ok=True))
     monkeypatch.setattr(gate_mod, "_cohab_once", _cohab_once_stub(ok=True))
-    monkeypatch.setattr(gate_mod.canon, "is_canonical", lambda build_dir: canonical)
+    monkeypatch.setattr(gate_mod.canon, "is_canonical", lambda build_dir: state != "reconfigure")
+    for arch in ("amd64", "i386", "arm64"):
+        build = tmp_path / f"build-{arch}"
+        build.mkdir()
+        (build / "build.ninja").write_text(
+            "build build.ninja: RERUN_CMAKE | missing.cmake" if state == "stale" else ""
+        )
+        if state not in ("partial", "failed"):
+            (build / ".vibeos-build-stamp.json").touch()
+        media = build / "sdk/include/dxsdk/mediaobj.h"
+        media.parent.mkdir(parents=True)
+        media.touch()
+        if arch != "arm64" or state != "missing-db":
+            (build / "compile_commands.json").write_text("[]")
+        if arch != "i386" or state != "missing-header":
+            header = build / "sdk/include/psdk/winnt.h"
+            header.parent.mkdir(parents=True)
+            header.touch()
+        if arch == "amd64" and state != "headers-only":
+            (build / "ntoskrnl").mkdir()
+            (build / "ntoskrnl/ntoskrnl.exe").touch()
     builds_done = threading.Event()
-    pending = {"n": 3}
+    pending = {"n": 4}  # Three builds and the amd64 restage.
     lock = threading.Lock()
 
-    def build(repo, run, arch, args, **kw):
-        if canonical:
+    def fake_build(repo, run, arch, args, **kw):
+        if state == "warm":
             # Overlap: tooling must be able to start while this build is still running.
-            assert tooling_started.wait(10), "tooling should overlap a configured tree's builds"
+            assert tooling_started.wait(10), "tooling should overlap a warm tree's builds"
         with lock:
             pending["n"] -= 1
             if pending["n"] == 0:
                 builds_done.set()
-        return {"arch": arch, "ok": True, "exit": 0, "seconds": 0.01}
+        ok = state != "failed" or arch != "arm64"
+        return {"arch": arch, "ok": ok, "exit": int(not ok), "seconds": 0.01}
 
     tooling_started = threading.Event()
     order: list[bool] = []
@@ -3853,11 +3918,16 @@ def test_gate_defers_tooling_only_while_a_build_will_recreate_its_dir(
         order.append(builds_done.is_set())
         return _tooling_once_stub(ok=True)(repo, root)
 
-    monkeypatch.setattr(gate_mod, "_build_once", build)
+    monkeypatch.setattr(gate_mod, "_build_once", fake_build)
     monkeypatch.setattr(gate_mod, "_tooling_once", tooling)
     monkeypatch.setattr(gate_mod, "_write_gate_stamp", lambda *a, **k: None)
-    assert gate_mod.gate(_gate_args(no_lint=False, no_build=False), tmp_path) == 0
-    assert order == [not canonical], "tooling ran exactly once, after the builds iff fresh"
+    args = _gate_args(no_lint=False, no_build=False, clean=state == "clean")
+    if state == "failed":
+        assert gate_mod.gate(args, tmp_path) == 1
+        assert not order
+        return
+    assert gate_mod.gate(args, tmp_path) == 0
+    assert order == [state != "warm"], "only warm builds may overlap tooling"
 
 
 def test_gate_cohab_needs_both_a_build_and_the_lint_opt_in(tmp_path, monkeypatch):
@@ -4203,6 +4273,7 @@ def test_check_partition_rejects_ambiguous_or_incomplete_request(tmp_path, monke
 def test_gate_runs_source_once_after_build_matrix_and_requires_every_partition(
     tmp_path, monkeypatch, failed
 ):
+    args = _full_gate_args(monkeypatch)
     built = set()
     seen = []
     stamped = []
@@ -4242,7 +4313,7 @@ def test_gate_runs_source_once_after_build_matrix_and_requires_every_partition(
     monkeypatch.setattr(gate_mod, "_difftest_once", difftest)
     monkeypatch.setattr(gate_mod, "_smoke_once", _spy_smoke_ok([]))
     monkeypatch.setattr(gate_mod, "_write_gate_stamp", lambda *a, **k: stamped.append(1))
-    rc = gate_mod.gate(_gate_args(no_lint=False, no_build=False, no_net=True), tmp_path)
+    rc = gate_mod.gate(args, tmp_path)
     assert sorted(seen) == ["amd64", "arm64", "i386", "source-deferred", "source-early"]
     assert bool(stamped) == (failed is None)
     assert rc == int(failed is not None)
@@ -5476,7 +5547,7 @@ def test_gate_refuses_to_stamp_a_tree_it_did_not_gate(tmp_path, monkeypatch, tin
         return (gated_tree, False)
 
     monkeypatch.setattr(gate_mod, "_tree_state", moved_tree)
-    rc = gate_mod.gate(_gate_args(no_net=True, no_lint=False), tiny_repo)
+    rc = gate_mod.gate(_full_gate_args(monkeypatch), tiny_repo)
     assert rc == 0, "the gate itself is still green"
     stamps = list((tiny_repo / ".git" / "vibeos-gate-stamps").glob("*.json"))
     assert stamps == [], "stamped a tree the gate never validated"
@@ -5491,7 +5562,7 @@ def test_gate_stamps_the_tree_it_gated(tmp_path, monkeypatch, tiny_repo):
     monkeypatch.setattr(
         gate_mod, "_smoke_once", _fake_smoke({a: ["OK"] for a in ("i386", "amd64", "arm64")})
     )
-    rc = gate_mod.gate(_gate_args(no_net=True, no_lint=False), tiny_repo)
+    rc = gate_mod.gate(_full_gate_args(monkeypatch), tiny_repo)
     assert rc == 0
     tree = subprocess.run(
         ["git", "rev-parse", "HEAD^{tree}"], cwd=tiny_repo, capture_output=True, text=True
@@ -5510,7 +5581,7 @@ def test_gate_refuses_to_stamp_when_dirty_at_start(tmp_path, monkeypatch, tiny_r
     )
     real = gate_mod._tree_state(tiny_repo)
     monkeypatch.setattr(gate_mod, "_tree_state", lambda repo: (real[0], True))
-    gate_mod.gate(_gate_args(no_net=True, no_lint=False), tiny_repo)
+    gate_mod.gate(_full_gate_args(monkeypatch), tiny_repo)
     assert not list((tiny_repo / ".git" / "vibeos-gate-stamps").glob("*.json"))
 
 
@@ -9796,6 +9867,17 @@ def _owned_stale_dir(tmp_path, monkeypatch, fresh_after):
     monkeypatch.setattr(lints, "_REGEN_POLL_S", 0.0)
     monkeypatch.setattr(lints.Run, "run", lambda *a, **k: pytest.fail("ran a regen under a build"))
     return Run("check", "all")
+
+
+def test_audited_early_partition_never_waits_for_configure(tmp_path, monkeypatch):
+    run = _owned_stale_dir(tmp_path, monkeypatch, fresh_after=None)
+    monkeypatch.setattr(
+        lints, "refresh_stale_configures", lambda *a: pytest.fail("early check waited on a build")
+    )
+    # Stop before scanner dispatch. The partition tests audit the scanner reads.
+    monkeypatch.setattr(lints, "source_lint_specs", lambda repo: [])
+    with pytest.raises(ValueError, match="unknown scanner selection"):
+        lints.run_source_lints(run, tmp_path, strict=True, only=set(lints.EARLY_SOURCE_CHECKS))
 
 
 def test_check_waits_for_the_owning_build_to_regenerate(tmp_path, monkeypatch):

@@ -202,6 +202,7 @@ BINARY_RULES = (
     "sacred_primitives",
     "rust_ub_deny",
     "scan_self_recursive",
+    "scan_mem_self_calls",
     "scan_flex_array_panic",
     "scan_export_thunks",
     "scan_xchg_ebx_deref",

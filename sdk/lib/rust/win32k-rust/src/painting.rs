@@ -1370,7 +1370,7 @@ unsafe fn IntGetPaintMessage(
     }
 
     if (*Thread).TIF_flags & TIF_SYSTEMTHREAD != 0 {
-        ERR!("WM_PAINT is in a System Thread!\n");
+        WARN!("WM_PAINT is in a System Thread!\n");
     }
 
     StartWnd = UserGetDesktopWindow();

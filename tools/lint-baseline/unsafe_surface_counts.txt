@@ -22,6 +22,7 @@ appwiz-rust 60
 arbiter-rust 58
 arm64input-rust 38
 arp-rust 9
+asmshader-rust 2
 at-rust 17
 atapi-legacy-rust 47
 atapi-rust 345
@@ -63,6 +64,7 @@ cardlib-rust 96
 cards-rust 8
 cc-rust 119
 cdfs-rust 396
+cdfslib-rust 1
 cdrom-rust 394
 certmgr-rust 182
 certutil-rust 28
@@ -70,7 +72,7 @@ charmap-rust 47
 chcp-rust 1
 chkdsk-rust 6
 cicero-rust 2166
-classpnp-rust 458
+classpnp-rust 459
 clb-rust 9
 cleanmgr-rust 174
 clip-rust 3
@@ -118,13 +120,14 @@ cryptui-rust 253
 csq-rust 8
 ctfmon-rust 1044
 d2d1-rust 1494
-d3d10-rust 781
+d3d10-rust 782
 d3d10_1-rust 19
 d3d10core-rust 2
 d3d11-rust 1175
 d3d8-rust 365
 d3d9-rust 504
-d3dcompiler_43-rust 207
+d3dcompiler-common-rust 44
+d3dcompiler_43-rust 187
 d3drm-rust 1311
 d3dwine-rust 2579
 d3dx10_33-rust 2
@@ -305,7 +308,7 @@ kdstub-rust 1
 kdvm-rust 21
 ke-inlines 92
 ke-macros 50
-kernel-safety 149
+kernel-safety 150
 kernel-safety-loom 18
 kernel32-rust 1678
 kernel32-shared-rust 6
@@ -313,7 +316,7 @@ kernel32-vista-rust 76
 kernelbase-rust 2
 kmdf-sys 425
 kmixer-rust 44
-ks-rust 528
+ks-rust 529
 ksecdd-rust 77
 ksuser-rust 10
 l3codeca-rust 15
@@ -321,6 +324,7 @@ label-rust 5
 largeint 18
 legide-rust 30
 libcntpr-objects 7
+libcntpr-objects-difftest 3
 loadperf-rust 17
 localmon-rust 46
 localspl-rust 269
@@ -345,6 +349,7 @@ mciqtz32-rust 63
 mciseq-rust 34
 mciwave-rust 34
 mem 13
+memcmp-rust 1
 menuband-rust 758
 mf-rust 1382
 mfplat-rust 1372
@@ -370,7 +375,7 @@ mofcomp-rust 3
 more-rust 13
 mouclass-rust 23
 mouhid-rust 24
-mountmgr-rust 138
+mountmgr-rust 140
 mplay32-rust 45
 mpr-rust 122
 mprapi-rust 4
@@ -439,6 +444,7 @@ netsh-rust 98
 netshell-rust 398
 netstack-rust 279
 netstat-rust 14
+nettest-rust 6
 netutils-rust 4
 network 35
 newdev-rust 44
@@ -449,10 +455,10 @@ notepad-rust 94
 npfs-rust 127
 nslookup-rust 56
 nt-rust 3
-ntdll-rust 329
+ntdll-rust 330
 ntdll-sys 20
 ntdsapi-rust 10
-ntkrnl-sys 823
+ntkrnl-sys 831
 ntlanman-rust 17
 ntmarta-rust 29
 ntobjshex-rust 527
@@ -469,7 +475,7 @@ objsel-rust 20
 odbc32-rust 129
 odbccp32-rust 68
 odbccp32i-rust 2
-ole32-rust 9682
+ole32-rust 9685
 oleacc-rust 201
 oleaut32-rust 2585
 olecli32-rust 13
@@ -503,7 +509,7 @@ processr-rust 9
 profmap-rust 3
 progman-rust 70
 propsys-rust 113
-ps-rust 318
+ps-rust 319
 psapi-rust 34
 pstorec-rust 28
 qcap-rust 426
@@ -737,11 +743,13 @@ wevtapi-rust 17
 where-rust 21
 whoami-rust 17
 whois-rust 5
-win32k-rust 5660
+win32k-rust 5661
 win32macros-rust 91
 win32u-rust 1
-windowscodecs-rust 1569
+windowscodecs-rust 1570
 windowscodecsext-rust 8
+wine-dll-register-rust 2
+wine-rust 44
 wine2ros-rust 8
 wined3d-h 1
 wined3dcfg-rust 18
@@ -779,7 +787,7 @@ wmisvc-rust 5
 wmiutils-rust 79
 wmvcore-rust 327
 wordpad-rust 141
-wow64-rust 1140
+wow64-rust 1144
 wow64cpu-rust 10
 wowx64-rust 72
 wpprecorder-rust 14

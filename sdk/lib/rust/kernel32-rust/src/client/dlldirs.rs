@@ -10,6 +10,7 @@
 //! is ERROR_INVALID_PARAMETER, a missing one ERROR_FILE_NOT_FOUND); the most recently
 //! added directory is searched first; DEFAULT_DIRS means application dir, user dirs,
 //! System32.
+use crate::client::except::wcslen;
 use ntdll_sys::nt::*;
 use crate::prelude::*;
 use core::ffi::c_void;
@@ -74,14 +75,6 @@ impl DllDir {
 static mut DLL_DIRS: *mut DllDir = null_mut();
 /// SetDefaultDllDirectories flags; 0 = the legacy search order.
 static mut DEFAULT_FLAGS: DWORD = 0;
-
-unsafe fn wcslen(s: *const WCHAR) -> usize {
-    let mut n = 0;
-    while *s.add(n) != 0 {
-        n += 1;
-    }
-    n
-}
 
 /// Wine's get_module_path_end: the length of the directory part of `path`, keeping
 /// the backslash of a drive root ("C:\a.dll" -> "C:\", "C:a.dll" -> "C:").

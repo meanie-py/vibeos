@@ -641,7 +641,7 @@ unsafe extern "C" fn PciIdeXPdoCreateDevice(
 ) -> PPDO_DEVICE_EXTENSION {
     let mut Status: NTSTATUS;
     let mut DeviceName: _UNICODE_STRING = core::mem::zeroed();
-    let mut DeviceNameBuffer: [u16; 37] = core::mem::zeroed();
+    let mut DeviceNameBuffer = [0u16; 56]; // \Device\Ide\PciIde4294967295Channel4294967295-FFFFFFFF
     let mut Pdo: PDEVICE_OBJECT = core::mem::zeroed();
     let mut PdoExtension: PPDO_DEVICE_EXTENSION;
     let mut Alignment: ULONG;
@@ -651,7 +651,7 @@ unsafe extern "C" fn PciIdeXPdoCreateDevice(
 
     Status = RtlStringCbPrintfW!(
         DeviceNameBuffer.as_mut_ptr(),
-        core::mem::size_of::<[u16; 37]>() as usize,
+        core::mem::size_of_val(&DeviceNameBuffer) as usize,
         RUSTCONV_WSTR_734FD9E774CE.as_ptr(),
         (*FdoExtension).ControllerNumber,
         ChannelNumber,

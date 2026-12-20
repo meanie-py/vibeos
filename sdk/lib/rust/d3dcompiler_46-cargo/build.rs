@@ -15,9 +15,9 @@ fn main() {
     };
 
     let link_order: &[&str] = match arch.as_str() {
-        "x86" => &["engine:wine", "engine:dxguid", "engine:uuid", "engine:oldnames", "body", "import:d3dwine", "import:msvcrt", "import:kernel32", "import:ntdll"],
-        "x86_64" => &["engine:wine", "engine:dxguid", "engine:uuid", "engine:oldnames", "body", "import:d3dwine", "import:msvcrt", "import:kernel32", "import:ntdll"],
-        "aarch64" => &["engine:wine", "engine:dxguid", "engine:uuid", "engine:oldnames", "body", "import:d3dwine", "import:msvcrt", "import:kernel32", "import:ntdll"],
+        "x86" => &["engine:wine", "engine:crate:wine-rust::TRUE", "engine:dxguid", "engine:uuid", "engine:oldnames", "body", "import:d3dwine", "import:msvcrt", "import:kernel32", "import:ntdll"],
+        "x86_64" => &["engine:wine", "engine:crate:wine-rust::TRUE", "engine:dxguid", "engine:uuid", "engine:oldnames", "body", "import:d3dwine", "import:msvcrt", "import:kernel32", "import:ntdll"],
+        "aarch64" => &["engine:wine", "engine:crate:wine-rust::TRUE", "engine:dxguid", "engine:uuid", "engine:oldnames", "body", "import:d3dwine", "import:msvcrt", "import:kernel32", "import:ntdll"],
         _ => unreachable!(),
     };
 
@@ -60,7 +60,7 @@ fn main() {
     }
     link
         .rust_staticlib("d3dcompiler_43-rust")
-        .c_from_compile_db("d3dcompiler_46_shims", &["dll/directx/wine/d3dcompiler_43/rust_cohab_stub.c", "dll/directx/wine/d3dcompiler_46/asmshader.yy.c", "dll/directx/wine/d3dcompiler_46/asmshader.tab.c"])
+        .c_from_compile_db("d3dcompiler_46_shims", &["dll/directx/wine/d3dcompiler_43/rust_cohab_stub.c"])
         .rc("dll/directx/wine/d3dcompiler_46/version.rc", rc_includes, rc_flags, rc_defines)
         .spec2def("dll/directx/wine/d3dcompiler_46/d3dcompiler_46.spec", "d3dcompiler_46.dll")
         .spec_stubs()

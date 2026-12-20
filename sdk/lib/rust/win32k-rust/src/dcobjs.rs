@@ -343,35 +343,34 @@ pub unsafe extern "system" fn GdiSelectPalette(
 ) -> HPALETTE {
     let mut oldPal: HPALETTE = core::ptr::null_mut();
 
-    let pdc = DC_LockDc(hDC);
-    if pdc.is_null() {
+    let Some(pdc) = crate::dcutil::try_lock_dc(hDC) else {
         return core::ptr::null_mut();
-    }
+    };
 
     let ppal = PALETTE_ShareLockPalette(hpal as _);
     if ppal.is_null() {
-        DC_UnlockDc(pdc);
+        drop(pdc);
         return core::ptr::null_mut();
     }
 
-    if (*pdc).dclevel.pSurface.is_null() ||
-       (BitsPerFormat((*(*pdc).dclevel.pSurface).SurfObj.iBitmapFormat) <= 8 &&
+    if (*pdc.raw()).dclevel.pSurface.is_null() ||
+       (BitsPerFormat((*(*pdc.raw()).dclevel.pSurface).SurfObj.iBitmapFormat) <= 8 &&
         ((*ppal).flFlags & PAL_INDEXED) != 0) ||
-       (BitsPerFormat((*(*pdc).dclevel.pSurface).SurfObj.iBitmapFormat) > 8)
+       (BitsPerFormat((*(*pdc.raw()).dclevel.pSurface).SurfObj.iBitmapFormat) > 8)
     {
-        oldPal = (*pdc).dclevel.hpal;
-        (*pdc).dclevel.hpal = hpal;
-        DC_vSelectPalette(pdc, ppal);
+        oldPal = (*pdc.raw()).dclevel.hpal;
+        (*pdc.raw()).dclevel.hpal = hpal;
+        DC_vSelectPalette(pdc.raw(), ppal);
 
-        (*(*pdc).pdcattr).ulDirty_ |= DIRTY_FILL | DIRTY_LINE |
+        (*(*pdc.raw()).pdcattr).ulDirty_ |= DIRTY_FILL | DIRTY_LINE |
                                       DIRTY_BACKGROUND | DIRTY_TEXT;
     }
 
-    if (*pdc).dctype == DCTYPE_MEMORY {
+    if (*pdc.raw()).dctype == DCTYPE_MEMORY {
     }
 
     PALETTE_ShareUnlockPalette(ppal);
-    DC_UnlockDc(pdc);
+    drop(pdc);
 
     oldPal
 }
@@ -380,23 +379,21 @@ pub unsafe extern "system" fn NtGdiSelectBrush(
     hDC: HDC,
     hBrush: HBRUSH,
 ) -> HBRUSH {
-    let pDC: PDC;
     let hOrgBrush: HBRUSH;
 
     if hDC.is_null() || hBrush.is_null() {
         return core::ptr::null_mut();
     }
 
-    pDC = DC_LockDc(hDC);
-    if pDC.is_null() {
+    let Some(pDC) = crate::dcutil::try_lock_dc(hDC) else {
         return core::ptr::null_mut();
-    }
+    };
 
-    hOrgBrush = (*(*pDC).pdcattr).hbrush as _;
-    (*(*pDC).pdcattr).hbrush = hBrush as _;
-    DC_vUpdateFillBrush(pDC);
+    hOrgBrush = (*(*pDC.raw()).pdcattr).hbrush as _;
+    (*(*pDC.raw()).pdcattr).hbrush = hBrush as _;
+    DC_vUpdateFillBrush(pDC.raw());
 
-    DC_UnlockDc(pDC);
+    drop(pDC);
 
     hOrgBrush
 }
@@ -405,23 +402,21 @@ pub unsafe extern "system" fn NtGdiSelectPen(
     hDC: HDC,
     hPen: HPEN,
 ) -> HPEN {
-    let pDC: PDC;
     let hOrgPen: HPEN;
 
     if hDC.is_null() || hPen.is_null() {
         return core::ptr::null_mut();
     }
 
-    pDC = DC_LockDc(hDC);
-    if pDC.is_null() {
+    let Some(pDC) = crate::dcutil::try_lock_dc(hDC) else {
         return core::ptr::null_mut();
-    }
+    };
 
-    hOrgPen = (*(*pDC).pdcattr).hpen as _;
-    (*(*pDC).pdcattr).hpen = hPen as _;
-    DC_vUpdateLineBrush(pDC);
+    hOrgPen = (*(*pDC.raw()).pdcattr).hpen as _;
+    (*(*pDC.raw()).pdcattr).hpen = hPen as _;
+    DC_vUpdateLineBrush(pDC.raw());
 
-    DC_UnlockDc(pDC);
+    drop(pDC);
 
     hOrgPen
 }
@@ -755,20 +750,18 @@ pub unsafe extern "system" fn NtGdiSelectFont(
     hfont: HFONT,
 ) -> HFONT {
     let hfontOld: HFONT;
-    let pdc: PDC;
 
     if hdc.is_null() || hfont.is_null() {
         return core::ptr::null_mut();
     }
 
-    pdc = DC_LockDc(hdc);
-    if pdc.is_null() {
+    let Some(pdc) = crate::dcutil::try_lock_dc(hdc) else {
         return core::ptr::null_mut();
-    }
+    };
 
-    hfontOld = DC_hSelectFont(pdc, hfont);
+    hfontOld = DC_hSelectFont(pdc.raw(), hfont);
 
-    DC_UnlockDc(pdc);
+    drop(pdc);
 
     return hfontOld;
 }

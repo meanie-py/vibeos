@@ -244,10 +244,7 @@ static mut pen_colors: [COLORREF; 16] = [
         | (0x80 as ::core::ffi::c_int as BYTE as WORD as ::core::ffi::c_int)
             << 8 as ::core::ffi::c_int) as DWORD
         | (0x80 as ::core::ffi::c_int as BYTE as DWORD) << 16 as ::core::ffi::c_int,
-    (0 as ::core::ffi::c_int as BYTE as ::core::ffi::c_int
-        | (0x80 as ::core::ffi::c_int as BYTE as WORD as ::core::ffi::c_int)
-            << 8 as ::core::ffi::c_int) as DWORD
-        | (0x80 as ::core::ffi::c_int as BYTE as DWORD) << 16 as ::core::ffi::c_int,
+    0x00008000 as COLORREF /* Dark green: RGB(0x00, 0x80, 0x00) (Wine 1276c67d) */,
     (0x80 as ::core::ffi::c_int as BYTE as ::core::ffi::c_int
         | (0 as ::core::ffi::c_int as BYTE as WORD as ::core::ffi::c_int)
             << 8 as ::core::ffi::c_int) as DWORD

@@ -15,7 +15,7 @@ use ntkrnl_sys::base::{STATUS_SUCCESS, STATUS_NOT_IMPLEMENTED};
 use ntkrnl_sys::driver_ddk::{IoCompleteRequest, IoCallDriver, CONNECT_DATA};
 use ntkrnl_sys::rtl::RtlCopyMemory;
 use ntkrnl_sys::inline::tier1::{
-    IoGetCurrentIrpStackLocation, IoSkipCurrentIrpStackLocation, IoGetNextIrpStackLocation,
+    IoGetCurrentIrpStackLocation, IoGetNextIrpStackLocation,
     IoCopyCurrentIrpStackLocationToNext, IoSetCompletionRoutine, IoMarkIrpPending,
 };
 use ntkrnl_sys::ddk::{
@@ -419,9 +419,10 @@ pub unsafe extern "system" fn KbdHid_DeviceControl(
     /* get device extension */
     let DeviceExtension = (*DeviceObject).DeviceExtension as PKBDHID_DEVICE_EXTENSION;
 
-    /* skip stack location */
-    IoSkipCurrentIrpStackLocation(Irp);
-
-    /* pass and forget */
-    IoCallDriver((*DeviceExtension).NextDeviceObject, Irp)
+    // SAFETY: ordinary controls pass through without local completion.
+    ntkrnl_sys::forward::with_lower(
+        (*DeviceExtension).NextDeviceObject,
+        Irp,
+        |request| request.pass(),
+    )
 }

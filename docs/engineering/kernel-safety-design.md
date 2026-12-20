@@ -570,6 +570,32 @@ instructions, LPC consumers and kernel scheduling remain outside those
 models. This step adds four ntkrnl-sys unsafe sites for the local scope,
 one shared I/O cleanup function and one host model site.
 
+#### Per-processor statistics
+
+`ntkrnl_sys::cpu::CpuCounter` selects one of seven aligned ULONG fields.
+Each increment uses the current CPU at the instant of the update. The x86
+kernel segments address the embedded PRCB directly (FS on i386, GS on
+amd64). A single locked increment survives preemption and permits remote
+atomic sampling. Derive the displacement from both binding layouts.
+ARM64 needs a separate read of TPIDR_EL1, so mask interrupts before lookup,
+use a wrapping atomic increment and restore the previous mask. All seven
+counters are statistics. Relaxed sampling establishes no synchronization
+with other state or consistency across a scan of processors.
+
+`current_number` returns only a snapshot. A caller that targets an IPI
+or holds a queue across operations still needs an independent pin. PS
+samples each pair of activity fields inside one short masked region,
+then combines the copies with the clock outside it. Both the boot MHz
+and the local fault count require initialized storage and no concurrent
+remote writes.
+
+The host model exercises field selection, wraparound, sampling and
+mask restoration using the portable implementation. Misuse builds
+reject an unguarded increment or sample in safe code. Verify segment
+offsets and native increments against the linked kernels separately.
+Keep TLB shootdown, freeze and mutable scheduler state under individual
+review.
+
 ### Worker queues and DPC stacks
 
 `WorkerCounts` borrows the three atomic words of a resident executive

@@ -579,20 +579,21 @@ pub unsafe extern "system" fn USBH_AbortInterruptPipe(
         USB_HUB_TAG as ULONG,
     ) as *mut _URB_PIPE_REQUEST;
 
-    if Urb.is_null() {
+    // SAFETY: synchronous abort returns after the URB is no longer in flight.
+    let Some(Urb) = kernel_safety::PoolBuffer::adopt(Urb, USB_HUB_TAG as ULONG, ExFreePoolWithTag) else {
         return STATUS_INSUFFICIENT_RESOURCES;
-    }
+    };
 
     RtlZeroMemory(
-        Urb as *mut core::ffi::c_void,
+        Urb.as_ptr() as *mut core::ffi::c_void,
         core::mem::size_of::<_URB_PIPE_REQUEST>(),
     );
 
-    (*Urb).Hdr.Length = core::mem::size_of::<_URB_PIPE_REQUEST>() as USHORT;
-    (*Urb).Hdr.Function = URB_FUNCTION_ABORT_PIPE as USHORT;
-    (*Urb).PipeHandle = (*HubExtension).PipeInfo.PipeHandle;
+    (*Urb.as_ptr()).Hdr.Length = core::mem::size_of::<_URB_PIPE_REQUEST>() as USHORT;
+    (*Urb.as_ptr()).Hdr.Function = URB_FUNCTION_ABORT_PIPE as USHORT;
+    (*Urb.as_ptr()).PipeHandle = (*HubExtension).PipeInfo.PipeHandle;
 
-    Status = USBH_FdoSyncSubmitUrb((*HubExtension).Common.SelfDevice, Urb as PURB);
+    Status = USBH_FdoSyncSubmitUrb((*HubExtension).Common.SelfDevice, Urb.as_ptr() as PURB);
 
     if NT_SUCCESS(Status) {
         KeWaitForSingleObject(
@@ -604,7 +605,7 @@ pub unsafe extern "system" fn USBH_AbortInterruptPipe(
         );
     }
 
-    ExFreePoolWithTag(Urb as PVOID, USB_HUB_TAG as ULONG);
+    drop(Urb);
 
     return Status;
 }
@@ -2034,10 +2035,11 @@ pub unsafe extern "system" fn USBH_PdoQueryDeviceText(
             USB_HUB_TAG,
         ) as PUSB_STRING_DESCRIPTOR;
 
-        if !Descriptor.is_null() {
+        // SAFETY: the IRP receives a separate allocation containing the copied text.
+        if let Some(Descriptor) = kernel_safety::PoolBuffer::adopt(Descriptor, USB_HUB_TAG, ExFreePoolWithTag) {
             let current_block_44: u64;
 
-            RtlZeroMemory(Descriptor as *mut core::ffi::c_void, MAXIMUM_USB_STRING_LENGTH as usize);
+            RtlZeroMemory(Descriptor.as_ptr() as *mut core::ffi::c_void, MAXIMUM_USB_STRING_LENGTH as usize);
 
             Status = USBH_CheckDeviceLanguage(DeviceObject, LanguageId);
             loop {
@@ -2046,7 +2048,7 @@ pub unsafe extern "system" fn USBH_PdoQueryDeviceText(
                         DeviceObject,
                         iProduct,
                         LanguageId,
-                        Descriptor,
+                        Descriptor.as_ptr(),
                         MAXIMUM_USB_STRING_LENGTH,
                         core::ptr::null_mut(),
                         1 as BOOLEAN,
@@ -2069,14 +2071,14 @@ pub unsafe extern "system" fn USBH_PdoQueryDeviceText(
 
             match current_block_44 {
                 14763689060501151050 => {
-                    if (*Descriptor).bLength as usize
+                    if (*Descriptor.as_ptr()).bLength as usize
                         <= core::mem::size_of::<USB_COMMON_DESCRIPTOR>()
                     {
                         Status = STATUS_UNSUCCESSFUL;
                     }
 
                     if Status >= 0 as NTSTATUS {
-                        Length = ((*Descriptor).bLength as i32
+                        Length = ((*Descriptor.as_ptr()).bLength as i32
                             - core::mem::offset_of!(USB_STRING_DESCRIPTOR, bString) as i32)
                             as usize;
 
@@ -2094,7 +2096,7 @@ pub unsafe extern "system" fn USBH_PdoQueryDeviceText(
 
                             RtlCopyMemory(
                                 DeviceText as *mut core::ffi::c_void,
-                                core::ptr::addr_of_mut!((*Descriptor).bString) as *const core::ffi::c_void,
+                                core::ptr::addr_of_mut!((*Descriptor.as_ptr()).bString) as *const core::ffi::c_void,
                                 Length,
                             );
 
@@ -2107,7 +2109,7 @@ pub unsafe extern "system" fn USBH_PdoQueryDeviceText(
                 _ => {}
             }
 
-            ExFreePoolWithTag(Descriptor as PVOID, USB_HUB_TAG);
+            drop(Descriptor);
 
             if Status >= 0 as NTSTATUS {
                 return Status;

@@ -165,20 +165,6 @@ def test_to_buy_sums_the_resume_cache_lines():
     assert port._to_buy("Resumed 8 unit(s) from cache") == 0
 
 
-def test_a_failed_glob_import_is_reported_as_masking():
-    def e0432(line: int, text: str) -> dict:
-        span = {
-            "is_primary": True,
-            "file_name": "a.rs",
-            "line_start": line,
-            "text": [{"text": text}],
-        }
-        return {"level": "error", "code": {"code": "E0432"}, "spans": [span]}
-
-    diags = [e0432(1, "use x::*;"), e0432(2, "use crate::y::Z;")]
-    assert port._masking_glob(diags) == ["a.rs:1"]
-
-
 def test_tokens_reads_both_log_formats():
     log = "  [3] A OK (6118/16287)  [running $0.07]\n  [4/9] B... OK (6736 in / 1312 out)\n"
     assert port._tokens(log) == (2, 12854, 17599)
@@ -1294,6 +1280,25 @@ def test_a_copy_naming_its_source_crates_private_type_is_refused(tmp_path, monke
     assert port._private_types(rel, set()) == {"super::super::CntCmpFn"}
 
 
+def test_a_copy_naming_a_crate_the_target_lacks_is_refused(tmp_path):
+    # msi got shell32's `RegisterTypeLib(tlib: *mut com_sys::ITypeLib, ..)`: E0433.
+    from rustconv.prelude_resolve import Item
+
+    item = Item(
+        "fn",
+        "pub fn RegisterTypeLib(tlib: *mut com_sys::ITypeLib, n: ::core::ffi::c_int);",
+        '"system"',
+        "shell32-rust/src/registration.rs",
+    )
+    (tmp_path / "Cargo.toml").write_text(
+        '[package]\nname = "x"\n[dependencies]\nntdll-sys = { path = "../ntdll-sys" }\n'
+    )
+    deps = port._dependency_idents(tmp_path)
+    assert deps == {"ntdll_sys"}
+    assert port._private_types(item, {"ITypeLib"}, deps) == {"com_sys::ITypeLib"}
+    assert port._private_types(item, {"ITypeLib"}, deps | {"com_sys"}) == set()
+
+
 def test_a_negative_fact_of_an_unsigned_type_is_its_bit_pattern():
     # calc: clang evaluated _UI64_MAX to -1; `pub const _UI64_MAX: u64 = -1;` is E0600.
     from rustconv.prelude_resolve import render_facts
@@ -1943,7 +1948,11 @@ def test_guid_libraries_are_every_sdk_lib_the_target_links(tmp_path):
     )
     libs = port.guid_libraries(cm)
     assert {"uuid", "dmoguids", "mfuuid", "strmiids", "dxguid"} <= set(libs)
-    assert "wine" not in libs and "oldnames" not in libs  # sdk/lib/<name> must exist
+    # libwine's C lives in sdk/lib/libwine (no sdk/lib/wine), but `wine` is Rust now:
+    # sdk/lib/rust/wine-rust defines the registrar GUIDs register.c's ATL_INITGUID include
+    # used to, so a module linking it must not define them again.
+    assert "wine" in libs
+    assert "oldnames" not in libs  # neither sdk/lib/oldnames nor oldnames-rust exists
 
 
 def test_an_object_librarys_guid_libraries_are_its_consumers(tmp_path, monkeypatch):

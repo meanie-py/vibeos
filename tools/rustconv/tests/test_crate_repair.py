@@ -937,6 +937,65 @@ def test_repair_crate_reverts_a_pass_that_adds_a_halting_error(tmp_path: Path):
     assert (crate_dir / "src" / "a.rs").read_bytes() == source
 
 
+def _failed_import(code: str, text: str, segment: str) -> dict:
+    """rustc's E0432/E0433 for `segment`, the one part of the `use` line it highlights."""
+    start = text.index(segment) + 1
+    line = {"text": text, "highlight_start": start, "highlight_end": start + len(segment)}
+    span = {"is_primary": True, "file_name": "a.rs", "line_start": 7, "text": [line]}
+    return {"level": "error", "code": {"code": code}, "message": "unresolved", "spans": [span]}
+
+
+@pytest.mark.parametrize(
+    ("code", "text", "segment", "masks"),
+    [
+        ("E0432", "use crate::missing::*;", "missing", True),
+        ("E0432", "use crate::ok::{a::Z, gone::*};", "gone", True),
+        ("E0432", "    gone::*,", "gone", True),
+        ("E0433", "use nocrate::deep::*;", "nocrate", True),
+        ("E0432", "use crate::ok::Nope;", "crate::ok::Nope", False),
+        ("E0432", "use crate::ok::{Nope, a::*};", "Nope", False),
+        ("E0433", "    let x = nocrate::f() * 2;", "nocrate", False),
+    ],
+)
+def test_only_a_failed_glob_import_masks(code, text, segment, masks):
+    from rustconv.crate_repair import masking_globs
+
+    assert masking_globs([_failed_import(code, text, segment)] * 2) == (["a.rs:7"] if masks else [])
+
+
+@pytest.mark.parametrize("masked_from", [1, 2])
+def test_repair_crate_stops_at_a_failed_glob_import(tmp_path: Path, masked_from: int):
+    """Present from the start: nothing is edited. Caused by a pass: that pass is reverted,
+    though the total fell."""
+    crate_dir = tmp_path / "demo-rust"
+    (crate_dir / "src").mkdir(parents=True)
+    source = _ARG_SRC
+    (crate_dir / "src" / "a.rs").write_bytes(source)
+    start = source.index(b"v.len()", 40)
+    label = "expected `u16`, found `usize`"
+    span = _span("demo-rust/src/a.rs", start, start + 7, is_primary=True, label=label, line=3)
+    mismatch = _diag("mismatched types", spans=[span])
+    glob = _failed_import("E0432", "use w::*;", "w")
+    calls = {"n": 0}
+
+    def fake_check(target: str) -> CargoCheckRun:
+        calls["n"] += 1
+        if calls["n"] < masked_from:
+            return CargoCheckRun(target, (mismatch,) * 5, 5, 101)
+        return CargoCheckRun(target, (glob, mismatch), 2, 101)
+
+    session = repair_crate(
+        "demo-rust",
+        root=tmp_path,
+        targets=["amd64"],
+        rules=[RULE_NUMERIC_CAST],
+        check_runner=fake_check,
+    )
+    assert session.status == ("masked" if masked_from == 1 else "regressed")
+    assert "a.rs:7" in session.detail and calls["n"] == masked_from
+    assert (crate_dir / "src" / "a.rs").read_bytes() == source
+
+
 def test_repair_crate_reaches_a_fixpoint_and_ledgers_every_edit(tmp_path: Path):
     crate_dir = tmp_path / "demo-rust"
     (crate_dir / "src").mkdir(parents=True)

@@ -38,6 +38,7 @@ pub mod variadic_array_arg;
 pub mod assert_to_ub;
 pub mod bindgen_padding_index;
 pub mod stubbed_condition;
+pub mod guard_compares_own_error;
 pub mod bitwise_not_bool;
 pub mod com_vtbl_c_abi;
 pub mod flag_word_raw_hex;
@@ -56,6 +57,7 @@ pub mod inert_crate_allow;
 pub mod kernel_feature_mode;
 pub mod swallowing_debug_macro;
 pub mod export_name_prefix;
+pub mod missing_c_twin;
 pub mod foreign_enum;
 pub mod unsafe_surface;
 pub mod or_pattern_bitor;
@@ -889,6 +891,9 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // down (counts in tools/lint-baseline/unsafe_surface_counts.txt). The metric is
         // neutral to an unsafe_op_in_unsafe_fn rollout.
         Box::new(unsafe_surface::UnsafeSurface),
+        // A flipped TU whose C twin is nowhere to be read: the ~42 rules that compare with the
+        // C would pass with nothing to check once flipped C is deleted.
+        Box::new(missing_c_twin::MissingCTwin),
         // An inline `const { assert!(..) }` (or an associated `const X: () = assert!`) is
         // evaluated only by codegen, so `cargo check` passed guards that failed at the cell
         // link (win32macros' format guard, batch 363) or never fired at all in a generic fn
@@ -1024,7 +1029,9 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // crate (stable; private types included). scan_pack_drift only sees a LOST pack and
         // hand-written structs are not island-checked, so upstream-sync checked oleaut32's 16
         // SLTG structs by hand (2026-12-06). No C record / generic / bit-field / anonymous
-        // member: LISTED (`struct-vs-clang unevaluable:` / `no-c-match:`), never failed.
+        // member: LISTED (`struct-vs-clang unevaluable:` / `no-c-match:`), never failed. A type
+        // it should compare and could not (either side does not compile) IS a finding, and a
+        // build.ninja older than its CMake inputs is an error.
         // Deferred: reads build-<arch>/compile_commands.json and runs cargo check per arch.
         Box::new(struct_vs_clang::StructVsClang),
         // An integer literal labelled with a constant's name (`= 0x4D014; // IOCTL_SCSI_EXECUTE_IN`,
@@ -1266,6 +1273,10 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // comment (`if /* TODO: X not in bindgen */ false {`). mm/rmap.rs's MmGetSegmentRmap lost
         // the C's MM_SEGMENT_INDELETE check that way: page-out could revive a segment mid-free.
         Box::new(stubbed_condition::StubbedCondition),
+        // `if (!len) return E_X;` translated as `if len == E_X as u32 { return E_X; }`, so the empty
+        // case is never rejected. Five shipped (d3dx9, combase, jscript, netcfgx, setupapi).
+        // Baseline EMPTY.
+        Box::new(guard_compares_own_error::GuardComparesOwnError),
         // A Rust `extern static` read wider than the C that defines it through __asm__("NAME").
         // fastfat read the shim's 4-byte MAX_LFN_CHARACTERS as usize; on arm64 the high half was
         // the next datum, every rename buffer pointer went non-canonical, and every rename

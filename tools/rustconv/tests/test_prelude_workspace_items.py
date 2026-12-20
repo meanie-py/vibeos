@@ -41,6 +41,43 @@ def test_each_name_gets_its_consts_then_its_types_per_file(tmp_path):
     assert [i.kind for i in found["HWND"]] == ["type"]
 
 
+def test_a_remembered_name_is_asked_again_only_when_the_tree_changes(tmp_path, monkeypatch):
+    from rustconv import prelude_resolve as pr
+
+    def commit():
+        git = ["git", "-C", str(tmp_path), "-c", "user.name=t", "-c", "user.email=t@t"]
+        subprocess.run([*git, "commit", "-qam", "x"], check=True)
+
+    ws = _repo(
+        tmp_path,
+        {
+            "a-rust/src/t.rs": "pub const A: u32 = 1;\npub const B: u32 = 2;\n",
+            "mine-rust/src/lib.rs": "",
+        },
+    )
+    commit()
+    asked = []
+    real = pr._harvest_items
+    monkeypatch.setattr(pr, "_harvest_items", lambda n, *a: asked.append(set(n)) or real(n, *a))
+
+    def texts(*names):
+        found = workspace_items(set(names), ws, ws / "mine-rust")
+        return {n: [i.text for i in found[n]] for n in names}
+
+    one = {"A": ["const A: u32 = 1;"]}
+    assert texts("A") == one
+    workspace_items({"A"}, ws, ws / "mine-rust")["A"].clear()  # the caller's own list
+    # The crate being resolved is rewritten every pass; it never donates, so nothing is stale.
+    (ws / "mine-rust/src/lib.rs").write_text("pub const A: u32 = 9;\n")
+    assert texts("A", "B") == one | {"B": ["const B: u32 = 2;"]}
+    assert asked == [{"A"}, set(), {"B"}]
+    # A donor with uncommitted edits stops donating, and donates its new text once committed.
+    (ws / "a-rust/src/t.rs").write_text("pub const A: u32 = 5;\n")
+    assert texts("A") == {"A": []}
+    commit()
+    assert texts("A") == {"A": ["const A: u32 = 5;"]}
+
+
 def test_a_pointer_typed_fact_is_cast_from_an_integer_and_round_trips(tmp_path):
     """taskdialog.c's `TD_ERROR_ICON` is MAKEINTRESOURCEW(-2): an LPWSTR, not an integer."""
     from rustconv import prelude_resolve as pr

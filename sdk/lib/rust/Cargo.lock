@@ -396,6 +396,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "asmshader-rust"
+version = "0.1.0"
+
+[[package]]
 name = "at-cargo"
 version = "0.1.0"
 dependencies = [
@@ -1118,6 +1122,14 @@ version = "0.1.0"
 dependencies = [
  "ntkrnl-sys",
  "panic-common",
+]
+
+[[package]]
+name = "cdfslib-rust"
+version = "0.1.0"
+dependencies = [
+ "panic-common",
+ "win32macros-rust",
 ]
 
 [[package]]
@@ -2063,6 +2075,7 @@ name = "d3d10-rust"
 version = "0.1.0"
 dependencies = [
  "conutils-h",
+ "d3dcompiler-common-rust",
  "ntdll-sys",
  "panic-common",
  "strsafe-rust",
@@ -2172,6 +2185,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "d3dcompiler-common-rust"
+version = "0.1.0"
+dependencies = [
+ "conutils-h",
+ "ntdll-sys",
+ "strsafe-rust",
+ "win32macros-rust",
+ "winelist-rust",
+]
+
+[[package]]
 name = "d3dcompiler_33-cargo"
 version = "0.1.0"
 dependencies = [
@@ -2263,10 +2287,13 @@ dependencies = [
 name = "d3dcompiler_43-rust"
 version = "0.1.0"
 dependencies = [
+ "asmshader-rust",
  "conutils-h",
+ "d3dcompiler-common-rust",
  "ntdll-sys",
  "panic-common",
  "strsafe-rust",
+ "varargs-rust",
  "win32macros-rust",
  "winelist-rust",
 ]
@@ -6012,6 +6039,13 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "68ab91017fe16c622486840e4c83c9a37afeff978bd239b5293d61ece587de66"
 
 [[package]]
+name = "libcntpr-objects-difftest"
+version = "0.1.0"
+dependencies = [
+ "cc",
+]
+
+[[package]]
 name = "libjpeg-cargo"
 version = "0.1.0"
 dependencies = [
@@ -6528,6 +6562,18 @@ name = "memchr"
 version = "2.8.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "88904434abc2901f197fe8cc55f0445e7ded921dba5911dad2e2b39b48e663c4"
+
+[[package]]
+name = "memcmp-op"
+version = "0.1.0"
+
+[[package]]
+name = "memcmp-rust"
+version = "0.1.0"
+dependencies = [
+ "memcmp-op",
+ "panic-common",
+]
 
 [[package]]
 name = "menuband-rust"
@@ -8332,6 +8378,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "nettest-rust"
+version = "0.1.0"
+dependencies = [
+ "panic-common",
+]
+
+[[package]]
 name = "netutils-cargo"
 version = "0.1.0"
 dependencies = [
@@ -9726,6 +9779,7 @@ name = "reactos-link"
 version = "0.1.0"
 dependencies = [
  "cc",
+ "spec2def",
 ]
 
 [[package]]
@@ -11412,6 +11466,10 @@ dependencies = [
  "strsafe-rust",
  "win32macros-rust",
 ]
+
+[[package]]
+name = "spec2def"
+version = "0.1.0"
 
 [[package]]
 name = "spider-cargo"
@@ -13636,6 +13694,27 @@ dependencies = [
  "panic-common",
  "strsafe-rust",
  "win32macros-rust",
+]
+
+[[package]]
+name = "wine-dll-canunload-rust"
+version = "0.1.0"
+dependencies = [
+ "panic-common",
+]
+
+[[package]]
+name = "wine-dll-register-rust"
+version = "0.1.0"
+dependencies = [
+ "panic-common",
+]
+
+[[package]]
+name = "wine-rust"
+version = "0.1.0"
+dependencies = [
+ "panic-common",
 ]
 
 [[package]]

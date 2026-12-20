@@ -1,3 +1,4 @@
+use ntkrnl_sys::token::{with_token, BelowDispatch};
 use ntkrnl_sys::globals::*;
 use ntkrnl_sys::base::*;
 use ntkrnl_sys::constants::*;
@@ -214,13 +215,10 @@ pub unsafe extern "system" fn IoReleaseRemoveLockAndWaitEx(
     let LockValue = InterlockedDecrement(core::ptr::addr_of_mut!((*Lock).Common.IoCount));
 
     if InterlockedDecrement(core::ptr::addr_of_mut!((*Lock).Common.IoCount)) > 0 {
-        KeWaitForSingleObject(
-            core::ptr::addr_of_mut!((*Lock).Common.RemoveEvent) as PVOID,
-            0u32,
-            0i8,
-            0u8,
-            core::ptr::null_mut(),
-        );
+        // The remover retains storage until the final release signals.
+        with_token::<BelowDispatch, _>(|token| {
+            token.wait_event((&raw mut (*Lock).Common.RemoveEvent).cast(), |_| ())
+        });
     }
 
     if RemlockSize == (core::mem::size_of::<IO_REMOVE_LOCK_DBG_BLOCK>() + core::mem::size_of::<IO_REMOVE_LOCK_COMMON_BLOCK>()) as ULONG {

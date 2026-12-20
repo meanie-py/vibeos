@@ -164,6 +164,8 @@ fn public_ownership_and_view_contracts() {
         ("let mut saved = None; unsafe { native::uart::Uart::with(std::ptr::null_mut(), |port| saved = Some(port)) };", Some("E0521")),
         ("fn wrong(mut port: native::uart::Uart<'_>) { port.write(native::uart::Read::LineStatus, 1); }", Some("E0308")),
         ("fn send(port: native::uart::Uart<'_>) { require_send(port); }", Some("E0277")),
+        ("native::cpu::CpuCounter::Interrupt.increment();", Some("E0133")),
+        ("native::cpu::CpuCounter::SystemCall.sample(std::ptr::null_mut());", Some("E0133")),
         ("token.with_current_cpu(|cpu| cpu.times());", Some("E0133")),
         ("let mut saved = None; unsafe { token.with_current_cpu(|cpu| saved = Some(cpu)) }; drop(saved);", Some("E0521")),
         ("unsafe { token.with_current_cpu(|cpu| require_send(cpu)) };", Some("E0277")),

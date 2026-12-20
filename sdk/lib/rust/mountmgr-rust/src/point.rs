@@ -224,27 +224,8 @@ pub unsafe extern "C" fn MountMgrCreatePointWorker(
             }
         }
 
-        // MOUNTMGR_IS_VOLUME_NAME expanded per c2rust anchor
-        if (SymLink.Length as i32 == 96
-            || SymLink.Length as i32 == 98
-                && *SymLink.Buffer.add(48) as i32 == '\\' as i32)
-            && *SymLink.Buffer.add(0) as i32 == '\\' as i32
-            && (*SymLink.Buffer.add(1) as i32 == '?' as i32
-                || *SymLink.Buffer.add(1) as i32 == '\\' as i32)
-            && *SymLink.Buffer.add(2) as i32 == '?' as i32
-            && *SymLink.Buffer.add(3) as i32 == '\\' as i32
-            && *SymLink.Buffer.add(4) as i32 == 'V' as i32
-            && *SymLink.Buffer.add(5) as i32 == 'o' as i32
-            && *SymLink.Buffer.add(6) as i32 == 'l' as i32
-            && *SymLink.Buffer.add(7) as i32 == 'u' as i32
-            && *SymLink.Buffer.add(8) as i32 == 'm' as i32
-            && *SymLink.Buffer.add(9) as i32 == 'e' as i32
-            && *SymLink.Buffer.add(10) as i32 == '{' as i32
-            && *SymLink.Buffer.add(19) as i32 == '-' as i32
-            && *SymLink.Buffer.add(24) as i32 == '-' as i32
-            && *SymLink.Buffer.add(29) as i32 == '-' as i32
-            && *SymLink.Buffer.add(34) as i32 == '-' as i32
-            && *SymLink.Buffer.add(47) as i32 == '}' as i32
+        // SymLink is the local pool copy, still live through this lookup.
+        if crate::ddk_shims::MOUNTMGR_IS_VOLUME_NAME(&raw const SymLink) != 0
             && (*DeviceExtension).AutomaticDriveLetter as i32 != 0
         {
             DeviceEntry = (*DeviceExtension).DeviceListHead.Flink;

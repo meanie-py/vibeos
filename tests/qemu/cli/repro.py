@@ -121,10 +121,13 @@ def _cmd_verify(args, repo: Path) -> int:
     snapped: list[tuple[str, Path]] = []
     for rel in artifacts:
         src = build_dir / rel
-        if src.is_file():
-            dst = snap / rel.replace("/", "__")
-            shutil.copy2(src, dst)
-            snapped.append((rel, dst))
+        if not src.is_file():
+            print(f"  ! {rel}: missing after build #1")
+            shutil.rmtree(snap, ignore_errors=True)
+            return 1
+        dst = snap / str(len(snapped))
+        shutil.copy2(src, dst)
+        snapped.append((rel, dst))
     if not snapped:
         print(f"[repro verify] no artifacts found under {build_dir} after build #1")
         shutil.rmtree(snap, ignore_errors=True)
@@ -132,7 +135,12 @@ def _cmd_verify(args, repo: Path) -> int:
 
     # Force a genuine relink (defeat the §41 stale-output trap) by removing the copies.
     for rel, _ in snapped:
-        (build_dir / rel).unlink(missing_ok=True)
+        try:
+            (build_dir / rel).unlink()
+        except OSError as exc:
+            print(f"  ! {rel}: cannot force a relink: {exc}")
+            shutil.rmtree(snap, ignore_errors=True)
+            return 1
 
     if not _cli_build_clean(repo, base, "build #2 (cold, forced relink)"):
         print("[repro verify] build #2 FAILED")

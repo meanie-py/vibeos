@@ -341,7 +341,27 @@ impl Gate<'_> {
         Ok(out)
     }
 }
-pub fn run(_repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
+/// A canonical CMake cache can survive a headers-only or interrupted build. The
+/// live SEH probe needs generated headers, and the binary findings comparison
+/// selects any built kernel. Check before submitting builds in either CLI path.
+fn tooling_inputs_ready(repo: &Path, arches: &[String]) -> bool {
+    let mut kernel = false;
+    for arch in arches {
+        let build = repo.join(format!("build-{arch}"));
+        if !build.join(vibeos_build::provenance::STAMP_NAME).is_file()
+            || !build.join("compile_commands.json").is_file()
+            || vibeos_build::ninja::require_configured(&build, repo).is_err()
+            || !build.join("sdk/include/psdk/winnt.h").is_file()
+            || !build.join("sdk/include/dxsdk/mediaobj.h").is_file()
+        {
+            return false;
+        }
+        kernel |= build.join("ntoskrnl/ntoskrnl.exe").is_file();
+    }
+    kernel
+}
+
+pub fn run(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     let args = a["args"].clone();
     let requested = arches(s(&args, "arches", ""))?;
     let do_build = args["no_build"] != true;
@@ -434,8 +454,12 @@ pub fn run(_repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     }
     let mut order = requested.clone();
     order.sort_by_key(|s| s != "amd64");
-    let tooling_waits =
-        do_lint && do_build && g.host.call("gate_tooling_waits", json!({"arches":order}))? == true;
+    // A clean build removes cargo-module outputs, including the kernel.
+    let tooling_waits = do_lint
+        && do_build
+        && (args["clean"] == true
+            || !tooling_inputs_ready(repo, &order)
+            || g.host.call("gate_tooling_waits", json!({"arches":order}))? == true);
     if do_lint {
         g.submit("lint", "source-early", 1, Value::Null)?;
         if !tooling_waits {
@@ -472,7 +496,14 @@ pub fn run(_repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
             deferred_started = true;
             if do_lint {
                 g.submit("lint", "source-deferred", 1, json!({"unbuilt": unbuilt}))?;
-                if tooling_waits {
+                if tooling_waits && !unbuilt.is_empty() {
+                    g.tooling = false;
+                    let missing = unbuilt.iter().cloned().collect::<Vec<_>>().join(", ");
+                    g.stage(
+                        "tooling", "skip", format!("not ready: build failed for {missing}"),
+                        0, 0., vec![],
+                    )?;
+                } else if tooling_waits {
                     g.submit("tooling", "", 1, Value::Null)?;
                 }
             }
@@ -775,7 +806,9 @@ pub fn run(_repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         && (!do_lint || !do_build || requested.iter().all(|a| g.cohab.get(a) == Some(&true)))
         && g.tooling
         && g.difftest;
-    if all_ok && do_lint {
+    // Reduced gates are useful for diagnosis, but cannot authorize a push.
+    // The stamp writer independently verifies the complete architecture set.
+    if all_ok && do_lint && do_build && g.net && g.conf && g.stor && g.fex {
         g.host
             .call("gate_stamp", json!({"arches":requested,"gated":gated}))?;
     }

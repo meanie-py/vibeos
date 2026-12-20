@@ -456,11 +456,12 @@ pub unsafe extern "system" fn NtGdiTransformPoints(
     Size = (Count as ULONG) * (core::mem::size_of::<POINT>() as ULONG);
 
     Points = ExAllocatePoolWithTag(PagedPool, Size as SIZE_T, GDITAG_TEMP) as LPPOINT;
-    if Points.is_null() {
+    // SAFETY: both matrix operations and the copy out finish before release.
+    let Some(Points) = kernel_safety::PoolBuffer::adopt(Points, GDITAG_TEMP, ExFreePoolWithTag) else {
         DC_UnlockDc(pdc);
         EngSetLastError(ERROR_NOT_ENOUGH_MEMORY);
         return FALSE as BOOL;
-    }
+    };
 
     'leave: {
         Status = SafeProbeForWrite(UnsafePtOut as *mut _, Size, 1);
@@ -471,7 +472,7 @@ pub unsafe extern "system" fn NtGdiTransformPoints(
         // same exit a failed probe takes.
         if !NT_SUCCESS(Status)
             || !crate::copy::capture_from_user(
-                Points as *mut core::ffi::c_void,
+                Points.as_ptr() as *mut core::ffi::c_void,
                 UnsafePtsIn as *const core::ffi::c_void,
                 Size as usize,
             )
@@ -481,10 +482,10 @@ pub unsafe extern "system" fn NtGdiTransformPoints(
 
         match iMode as u32 {
             GdiDpToLp => {
-                ret = INTERNAL_APPLY_MATRIX(DC_pmxDeviceToWorld(pdc), Points, Count);
+                ret = INTERNAL_APPLY_MATRIX(DC_pmxDeviceToWorld(pdc), Points.as_ptr(), Count);
             }
             GdiLpToDp => {
-                ret = INTERNAL_APPLY_MATRIX(DC_pmxWorldToDevice(pdc), Points, Count);
+                ret = INTERNAL_APPLY_MATRIX(DC_pmxWorldToDevice(pdc), Points.as_ptr(), Count);
             }
             _ => {
                 EngSetLastError(ERROR_INVALID_PARAMETER);
@@ -499,7 +500,7 @@ pub unsafe extern "system" fn NtGdiTransformPoints(
         if ret != 0
             && !crate::copy::publish_to_user(
                 UnsafePtOut as *mut core::ffi::c_void,
-                Points as *const core::ffi::c_void,
+                Points.as_ptr() as *const core::ffi::c_void,
                 Size as usize,
             )
         {
@@ -509,7 +510,7 @@ pub unsafe extern "system" fn NtGdiTransformPoints(
     }
 
     DC_UnlockDc(pdc);
-    ExFreePoolWithTag(Points as *mut _, GDITAG_TEMP);
+    drop(Points);
     ret
 }
 
@@ -544,11 +545,12 @@ pub unsafe extern "system" fn NtGdiTransformPoints(
     Size = (Count as ULONG) * (core::mem::size_of::<POINT>() as ULONG);
 
     Points = ExAllocatePoolWithTag(PagedPool, Size as SIZE_T, GDITAG_TEMP) as LPPOINT;
-    if Points.is_null() {
+    // SAFETY: both matrix operations and the copy out finish before release.
+    let Some(Points) = kernel_safety::PoolBuffer::adopt(Points, GDITAG_TEMP, ExFreePoolWithTag) else {
         DC_UnlockDc(pdc);
         EngSetLastError(ERROR_NOT_ENOUGH_MEMORY);
         return FALSE as BOOL;
-    }
+    };
 
     'leave: {
         Status = SafeProbeForWrite(UnsafePtOut as *mut _, Size as _, 1);
@@ -559,7 +561,7 @@ pub unsafe extern "system" fn NtGdiTransformPoints(
         // same exit a failed probe takes.
         if !NT_SUCCESS(Status)
             || !crate::copy::capture_from_user(
-                Points as *mut core::ffi::c_void,
+                Points.as_ptr() as *mut core::ffi::c_void,
                 UnsafePtsIn as *const core::ffi::c_void,
                 Size as usize,
             )
@@ -569,10 +571,10 @@ pub unsafe extern "system" fn NtGdiTransformPoints(
 
         match iMode as u32 {
             GdiDpToLp => {
-                ret = INTERNAL_APPLY_MATRIX(DC_pmxDeviceToWorld(pdc), Points, Count);
+                ret = INTERNAL_APPLY_MATRIX(DC_pmxDeviceToWorld(pdc), Points.as_ptr(), Count);
             }
             GdiLpToDp => {
-                ret = INTERNAL_APPLY_MATRIX(DC_pmxWorldToDevice(pdc), Points, Count);
+                ret = INTERNAL_APPLY_MATRIX(DC_pmxWorldToDevice(pdc), Points.as_ptr(), Count);
             }
             _ => {
                 EngSetLastError(ERROR_INVALID_PARAMETER);
@@ -587,7 +589,7 @@ pub unsafe extern "system" fn NtGdiTransformPoints(
         if ret != 0
             && !crate::copy::publish_to_user(
                 UnsafePtOut as *mut core::ffi::c_void,
-                Points as *const core::ffi::c_void,
+                Points.as_ptr() as *const core::ffi::c_void,
                 Size as usize,
             )
         {
@@ -597,7 +599,7 @@ pub unsafe extern "system" fn NtGdiTransformPoints(
     }
 
     DC_UnlockDc(pdc);
-    ExFreePoolWithTag(Points as *mut _, GDITAG_TEMP);
+    drop(Points);
     ret
 }
 #[no_mangle]

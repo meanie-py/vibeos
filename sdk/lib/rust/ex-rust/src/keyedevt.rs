@@ -510,7 +510,8 @@ pub unsafe extern "system" fn NtWaitForKeyedEvent(
         }
     }
 
-    if !Handle.is_null() {
+    // The fallback event is borrowed. Only a handle lookup owns a count.
+    let event_ref = if !Handle.is_null() {
         let Status = ObReferenceObjectByHandle(
             Handle,
             KEYEDEVENT_WAIT,
@@ -523,15 +524,22 @@ pub unsafe extern "system" fn NtWaitForKeyedEvent(
         if Status < 0 {
             return Status;
         }
+        // SAFETY: the successful handle lookup transferred one reference.
+        let Some(owner) = crate::HANDLE_REFS.adopt(KeyedEvent) else {
+            return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+        };
+        Some(owner)
     } else {
-        KeyedEvent = ExpCritSecOutOfMemoryEvent;
-    }
+        None
+    };
+    let KeyedEvent = match &event_ref {
+        Some(owner) => owner.as_ptr(),
+        None => ExpCritSecOutOfMemoryEvent,
+    };
 
     let Status = ExpWaitForKeyedEvent(KeyedEvent, Key, Alertable, Timeout);
 
-    if !Handle.is_null() {
-        ObDereferenceObject(KeyedEvent as PVOID);
-    }
+    drop(event_ref);
 
     Status
 }
@@ -562,7 +570,8 @@ pub unsafe extern "system" fn NtReleaseKeyedEvent(
         }
     }
 
-    if !Handle.is_null() {
+    // The fallback event is borrowed. Only a handle lookup owns a count.
+    let event_ref = if !Handle.is_null() {
         let Status = ObReferenceObjectByHandle(
             Handle,
             KEYEDEVENT_WAKE,
@@ -575,15 +584,22 @@ pub unsafe extern "system" fn NtReleaseKeyedEvent(
         if Status < 0 {
             return Status;
         }
+        // SAFETY: the successful handle lookup transferred one reference.
+        let Some(owner) = crate::HANDLE_REFS.adopt(KeyedEvent) else {
+            return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+        };
+        Some(owner)
     } else {
-        KeyedEvent = ExpCritSecOutOfMemoryEvent;
-    }
+        None
+    };
+    let KeyedEvent = match &event_ref {
+        Some(owner) => owner.as_ptr(),
+        None => ExpCritSecOutOfMemoryEvent,
+    };
 
     let Status = ExpReleaseKeyedEvent(KeyedEvent, Key, Alertable, Timeout);
 
-    if !Handle.is_null() {
-        ObDereferenceObject(KeyedEvent as PVOID);
-    }
+    drop(event_ref);
 
     Status
 }

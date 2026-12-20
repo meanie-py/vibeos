@@ -1,3 +1,4 @@
+use ntkrnl_sys::token::{with_token, BelowDispatch};
 use ntkrnl_sys::base::*;
 use ntkrnl_sys::constants::*;
 use ntkrnl_sys::macros::*;
@@ -191,8 +192,8 @@ unsafe fn PpSetCustomTargetEvent(
     );
 
     if !SyncEvent.is_null() {
-        KeSetEvent(SyncEvent as PVOID, 0i32, 0u8);
         *SyncStatus = STATUS_SUCCESS;
+        KeSetEvent(SyncEvent as PVOID, 0i32, 0u8);
     }
 
     STATUS_SUCCESS
@@ -570,13 +571,14 @@ pub unsafe extern "system" fn IoReportTargetDeviceChange(
         return STATUS_INVALID_DEVICE_REQUEST;
     }
 
-    let mut NotifyEvent: _KEVENT = core::mem::zeroed();
-    KeInitializeEvent(core::ptr::addr_of_mut!(NotifyEvent), _EVENT_TYPE_NotificationEvent, 0u8);
+    let storage = core::pin::pin!(core::cell::UnsafeCell::<_KEVENT>::new(core::mem::zeroed()));
+    let event_ptr = storage.get();
+    KeInitializeEvent(event_ptr, _EVENT_TYPE_NotificationEvent, 0u8);
 
     let mut NotifyStatus: NTSTATUS = STATUS_SUCCESS;
     let Status = PpSetCustomTargetEvent(
         PhysicalDeviceObject,
-        core::ptr::addr_of_mut!(NotifyEvent),
+        event_ptr,
         core::ptr::addr_of_mut!(NotifyStatus),
         None,
         core::ptr::null_mut(),
@@ -584,13 +586,10 @@ pub unsafe extern "system" fn IoReportTargetDeviceChange(
     );
 
     if Status >= 0 {
-        KeWaitForSingleObject(
-            core::ptr::addr_of_mut!(NotifyEvent) as PVOID,
-            _KWAIT_REASON_Executive,
-            0i8,
-            0u8,
-            core::ptr::null_mut(),
-        );
+        // The synchronous path signals after storing NotifyStatus.
+        with_token::<BelowDispatch, _>(|token| {
+            token.wait_event(event_ptr.cast(), |_| ())
+        });
         return NotifyStatus;
     }
 

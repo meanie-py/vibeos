@@ -5832,7 +5832,8 @@ pub unsafe extern "system" fn GetFileTitleW(lpFile: LPCWSTR, lpTitle: LPWSTR, cb
     while i >= 0 {
         if *lpFile.offset(i as isize) == '/' as u16
             || *lpFile.offset(i as isize) == '\\' as u16
-            || *lpFile.offset(i as isize) == ':' as u16
+            // Only a drive's colon separates: `file.txt:stream` keeps its name (upstream 50901ab3ff5).
+            || (i == 1 && *lpFile.offset(1) == ':' as u16 && PathGetDriveNumberW(lpFile) >= 0)
         {
             i += 1;
             break;

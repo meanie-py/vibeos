@@ -2073,8 +2073,8 @@ pub(crate) fn disk_admission(
     let root = hostlock_dir(env).join("disk");
     let paths = diskspace::volume_paths(repo, env, &temp_dir(env), Path::new(DISK_BACKING_FILE))
         .map_err(classify)?;
-    let volumes = diskspace::filesystems(&paths).map_err(classify)?;
     if deferred {
+        let volumes = diskspace::filesystems(&paths).map_err(classify)?;
         diskspace::refuse_if_hopeless(&root, cmd, &volumes).map_err(classify)?;
         return Ok(None);
     }
@@ -2093,7 +2093,7 @@ pub(crate) fn disk_admission(
             })?
             .max(0.0),
     };
-    let lease = diskspace::reserve(&root, cmd, &volumes, repo, wait, 15.0, &mut |m| {
+    let lease = diskspace::reserve(&root, cmd, || diskspace::filesystems(&paths), repo, wait, 15.0, &mut |m| {
         println!("{m}");
         let _ = std::io::Write::flush(&mut std::io::stdout());
     })
@@ -2242,6 +2242,7 @@ pub fn run(repo: &Path, argv: &[String]) -> u8 {
     // A reader that stops early (`| head`) must end us the Unix way, quietly. Rust ignores
     // SIGPIPE by default, which turns the next println! into a panic and a stack trace.
     unsafe { libc::signal(libc::SIGPIPE, libc::SIG_DFL) };
+    crate::cli_run::serve(repo);
     let rc = match dispatch(repo, argv) {
         Ok(rc) => rc,
         Err(e) => {

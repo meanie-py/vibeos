@@ -3265,6 +3265,21 @@ mod tests {
 
 CONTROLS: list[Control] = [
     Control(
+        # combase WindowsTrimStringEnd never rejected an empty string (2026-12-19).
+        name="scan_guard_compares_own_error",
+        script="tools/vibeos-lint/src/rules/guard_compares_own_error.rs",
+        bad={
+            "sdk/lib/rust/w-rust/src/string.rs": "pub fn trim(len: u32) -> i32 {\n"
+            "    if len == E_INVALIDARG as u32 {\n        return E_INVALIDARG;\n    }\n"
+            "    S_OK\n}\n"
+        },
+        good={
+            "sdk/lib/rust/w-rust/src/string.rs": "pub fn trim(len: u32, hr: i32) -> i32 {\n"
+            "    if len == 0 {\n        return E_INVALIDARG;\n    }\n"
+            "    if hr == E_NOINTERFACE {\n        return E_NOINTERFACE;\n    }\n    S_OK\n}\n"
+        },
+    ),
+    Control(
         # rshell's POST_BUILD copy on its cargo target ran every build (2026-12-06).
         name="build_event_on_custom_target",
         script="tools/vibeos-lint/src/rules/build_event_on_custom_target.rs",
@@ -3844,6 +3859,36 @@ CONTROLS: list[Control] = [
         good={
             "sdk/lib/rust/w-rust/src/lib.rs": _UNSAFE_SURFACE_GOOD,
             "tools/lint-baseline/unsafe_surface_counts.txt": "w-rust 0\n",
+        },
+    ),
+    # A flipped TU whose C is gone from the repo (and no oracle root holds it) must be loud:
+    # the C-comparison rules would otherwise pass with nothing to check.
+    Control(
+        name="scan_missing_c_twin",
+        script="tools/vibeos-lint/src/rules/missing_c_twin.rs",
+        bad={
+            "tools/cohab-registry.json": '{"dll/w/gone.c": {"rust_crate": "w-rust"}}\n',
+            "sdk/lib/rust/w-rust/src/lib.rs": "",
+        },
+        good={
+            "tools/cohab-registry.json": '{"dll/w/kept.c": {"rust_crate": "w-rust"}}\n',
+            "dll/w/kept.c": "int f(void) { return 0; }\n",
+            "sdk/lib/rust/w-rust/src/lib.rs": "",
+        },
+    ),
+    # The other direction: a row above the actual count is headroom a regression spends unseen
+    # (sxs-rust was recorded at 64 with 61 real, batch 442).
+    Control(
+        name="scan_unsafe_surface",
+        script="tools/scan_unsafe_surface.py",
+        argv=["--lint"],
+        bad={
+            "sdk/lib/rust/w-rust/src/lib.rs": _UNSAFE_SURFACE_BAD,
+            "tools/lint-baseline/unsafe_surface_counts.txt": "w-rust 3\n",
+        },
+        good={
+            "sdk/lib/rust/w-rust/src/lib.rs": _UNSAFE_SURFACE_BAD,
+            "tools/lint-baseline/unsafe_surface_counts.txt": "w-rust 1\n",
         },
     ),
     Control(
@@ -4865,6 +4910,7 @@ def _run(ctl: Control, root: Path) -> tuple[int, str]:
                 "vendored_registry",
                 "scan_kernel_feature_mode",
                 "scan_unsafe_surface",
+                "scan_missing_c_twin",
             }
             else REPO
         )

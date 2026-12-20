@@ -3,7 +3,7 @@ use ntkrnl_sys::constants::*;
 use ntkrnl_sys::base::*;
 use ntkrnl_sys::ke::*;
 use ntkrnl_sys::rtl::*;
-use ntkrnl_sys::ddk::{CmpFindControlSet, CmpFindSubKeyByName, CmpFindValueByName, CmpGetNextName, CmpInitHiveViewList, CmpInitSecurityCache, HCELL_INDEX, LANGID, LCID, LPWSTR, PCMHIVE, PCM_KEY_NODE, PCM_KEY_VALUE, PCM_SYSTEM_CONTROL_VECTOR, PHBASE_BLOCK, PHHIVE, RtlInitUnicodeString, _UNICODE_STRING, _HHIVE};
+use ntkrnl_sys::ddk::{CmpFindControlSet, CmpFindSubKeyByName, CmpFindValueByName, CmpInitHiveViewList, CmpInitSecurityCache, HCELL_INDEX, LANGID, LCID, LPWSTR, PCMHIVE, PCM_KEY_NODE, PCM_KEY_VALUE, PCM_SYSTEM_CONTROL_VECTOR, PHBASE_BLOCK, PHHIVE, RtlInitUnicodeString, _UNICODE_STRING, _HHIVE};
 use core::ffi::c_void;
 
 use ntkrnl_sys::opaque_ptr;
@@ -84,13 +84,12 @@ pub unsafe extern "system" fn CmpWalkPath(
 ) -> HCELL_INDEX {
     let mut UnicodePath: _UNICODE_STRING = core::mem::zeroed();
     let mut NextName: _UNICODE_STRING = core::mem::zeroed();
-    let mut LastName: u8 = 0;
     let mut CurrentCell: HCELL_INDEX = ParentCell;
     let mut Node: PCM_KEY_NODE;
 
     RtlInitUnicodeString(&mut UnicodePath, Path);
     loop {
-        CmpGetNextName(&mut UnicodePath, &mut NextName, &mut LastName);
+        crate::cmparse::next_component(&mut UnicodePath, &mut NextName);
         if NextName.Length == 0 {
             return CurrentCell;
         }

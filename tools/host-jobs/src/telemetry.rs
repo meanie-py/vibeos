@@ -65,6 +65,7 @@ pub fn execute(
     let signal = stop.clone();
     let sample_path = live_path.clone();
     let pid = child.id();
+    let edge = ticket.meta.contains("\"kind\":\"edge\"");
     let sampler = std::thread::Builder::new()
         .name("memory-sampler".into())
         .spawn(move || {
@@ -72,9 +73,17 @@ pub fn execute(
             let mut workers = crate::cache_memory::Workers::new(&token, &argv);
             let mut samples = 0;
             let mut error = None;
+            let mut steps = edge.then(crate::steps::Steps::default);
+            let mut sampled = started;
             loop {
                 let rss = if cached && samples > 0 {
                     let mut pids = memory::process_tree_pids(pid);
+                    if let Some(steps) = &mut steps {
+                        let seen = crate::steps::of(&crate::steps::comms(&pids));
+                        let at = Instant::now();
+                        steps.saw(seen, at - sampled);
+                        sampled = at;
+                    }
                     workers.extend(&mut pids, pid);
                     memory::process_rss_kib(&pids) + memory::process_hwm_kib(&workers.live())
                 } else if cached {
@@ -105,7 +114,11 @@ pub fn execute(
                     break;
                 }
             }
-            (peak, error, workers.matched.len(), workers.unreadable, workers.exited)
+            let steps = steps.map(|mut steps| {
+                steps.ended(sampled.elapsed());
+                steps.json()
+            });
+            (steps, peak, error, workers.matched.len(), workers.unreadable, workers.exited)
         });
     let waited = loop {
         let result = unsafe { wait4(child.id() as i32, &mut status, 0, &mut usage) };
@@ -121,7 +134,7 @@ pub fn execute(
     stop.1.notify_one();
     // Even if the OS refused the sampler thread, reap the command above
     // before releasing its leases or returning the telemetry error.
-    let (peak, error, cache_worker_pids, cache_scan_denied, cache_worker_exited) = sampler?
+    let (steps, peak, error, cache_worker_pids, cache_scan_denied, cache_worker_exited) = sampler?
         .join()
         .map_err(|_| io::Error::other("memory sampler panicked"))?;
     waited?;
@@ -173,7 +186,9 @@ pub fn execute(
     );
     let cpu_user_us = usage.user.seconds as i128 * 1_000_000 + usage.user.micros as i128;
     let cpu_system_us = usage.system.seconds as i128 * 1_000_000 + usage.system.micros as i128;
-    let record = format!("{{{},\"attribution\":{},\"exit\":{exit},\"queue_ms\":{queued},\"elapsed_ms\":{elapsed},\"sampled_tree_peak_kib\":{peak},\"wait4_maxrss_kib\":{child_peak},\"cache_worker_pids\":{cache_worker_pids},\"cache_scan_denied\":{cache_scan_denied},\"cache_worker_exited\":{cache_worker_exited},\"cache_observation\":{observation},\"cpu_user_us\":{cpu_user_us},\"cpu_system_us\":{cpu_system_us},\"memory_pressure_before\":{},\"memory_pressure_after\":{},\"available_before_kib\":{},\"available_after_kib\":{},\"profile_key\":{},\"profile_before_kib\":{},\"profile_after_kib\":{}}}\n", ticket.meta, quote(attribution), quote(&pressure_before), quote(&pressure_after), before.available_kib, after.available_kib, quote(key), json_opt(profile.0), json_opt(profile.1));
+    // Only an edge has steps: `"steps_ms":{"cargo":..,"build_script":..,"link":..}`.
+    let steps = steps.map_or(String::new(), |s| format!(",\"steps_ms\":{s}"));
+    let record = format!("{{{},\"attribution\":{},\"exit\":{exit},\"queue_ms\":{queued},\"elapsed_ms\":{elapsed}{steps},\"sampled_tree_peak_kib\":{peak},\"wait4_maxrss_kib\":{child_peak},\"cache_worker_pids\":{cache_worker_pids},\"cache_scan_denied\":{cache_scan_denied},\"cache_worker_exited\":{cache_worker_exited},\"cache_observation\":{observation},\"cpu_user_us\":{cpu_user_us},\"cpu_system_us\":{cpu_system_us},\"memory_pressure_before\":{},\"memory_pressure_after\":{},\"available_before_kib\":{},\"available_after_kib\":{},\"profile_key\":{},\"profile_before_kib\":{},\"profile_after_kib\":{}}}\n", ticket.meta, quote(attribution), quote(&pressure_before), quote(&pressure_after), before.available_kib, after.available_kib, quote(key), json_opt(profile.0), json_opt(profile.1));
     append(root, &record, kept(&ticket.meta, profile, &observation))?;
     Ok(exit)
 }

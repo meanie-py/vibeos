@@ -88,6 +88,7 @@ cmake_install.cmake
 qemu/manual-arm64-*/
 ~*.md
 .cargo-wt-target/
+tools/spec2def/target/
 agent-swarm/channel/node_modules/
 
 # vibeos-cli per-machine config override (see .vibeos-cli.local.example.json)
