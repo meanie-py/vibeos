@@ -48,6 +48,9 @@ worktree had a usable build 210 s into the run (119 s cloning and dating sources
 **Publishing.** `land --direct` publishes i386 right after its push, from the build its gate just made, and after releasing the land lock. It waits
 for the push because `--seed` needs a commit every lane can have behind it. A landing that skipped its gate (docs only) keeps the last snapshot. A failure
 is a warning: the landing stands, and the last snapshot keeps serving. `build --publish-seed` does the same by hand. `gate` alone never publishes.
+On disk a fresh snapshot is reflinked and costs almost nothing (30.28 GiB shared, 0.06 GiB its own, by FIEMAP, 2026-12-20; `du` shows the apparent
+size). As the build it was cloned from moves on, the snapshot keeps the old blocks alive, so its real cost grows towards that full size until the
+next publish replaces it.
 A snapshot holds the build dir, that arch's directories under `sdk/lib/rust/target`, the store identity stamp, the commit and the toolchain,
 in `~/.local/share/vibeos/seeds/<arch>`. Lanes clone it, never a live tree. It pins old blocks as the live tree moves on: at worst its
 full apparent size, about 15 GiB.

@@ -746,6 +746,70 @@ def rust_table(text: str, name: str) -> str | None:
     return text[i : _balanced(text, i, "[", "]")]
 
 
+_DEFINE = re.compile(r"^[ \t]*#[ \t]*define[ \t]+(\w+)((?:.*\\\r?\n)*.*)$", re.M)
+_WORD = re.compile(r"\b[A-Za-z_]\w*\b")
+_RUST_BRACE_LITERAL = re.compile(r'"(?:\\.|[^"\\])*"|b?\'[{}]\'')
+
+
+def _defines(files: dict[str, str]) -> dict[str, set[str]]:
+    """Macro name -> its definitions (parameters included), whitespace and comments normalized."""
+    out: dict[str, set[str]] = {}
+    for text in files.values():
+        for m in _DEFINE.finditer(strip_c_comments(text)):
+            out.setdefault(m.group(1), set()).add(" ".join(m.group(2).replace("\\", " ").split()))
+    return out
+
+
+def moved_macros(base_c: dict[str, str], c: dict[str, str]) -> set[str]:
+    """Macros defined on both sides whose definition changed, plus every macro built on one."""
+    old, new = _defines(base_c), _defines(c)
+    moved = {n for n, d in new.items() if n in old and old[n] != d}
+    uses = {n: {w for d in ds for w in _WORD.findall(d)} - {n} for n, ds in new.items()}
+    grew = True
+    while grew:
+        more = {n for n, w in uses.items() if n not in moved and n in old and w & moved}
+        moved |= more
+        grew = bool(more)
+    return moved
+
+
+def rust_fn(text: str, name: str) -> str | None:
+    """`fn NAME`'s body, or None when the Rust has no such function with a body."""
+    scan = _RUST_BRACE_LITERAL.sub(lambda m: " " * len(m.group(0)), text)
+    for m in re.finditer(rf"\bfn\s+{re.escape(name)}\b[^;{{]*\{{", scan):
+        return text[m.end() - 1 : _balanced(scan, m.end() - 1, "{", "}")]
+    return None
+
+
+def stale_expansions(base_c: dict[str, str], c: dict[str, str], rust: dict[str, str]) -> list[dict]:
+    """C whose text the sync left alone while a macro in it moved, and whose Rust lost the name.
+
+    wine-11.23 dropped STATE_CLIPPLANE, so every later STATE_* moved down by 8. The rows of
+    wined3d's misc_state_template_* still read `STATE_BLEND`, so nothing compared as changed,
+    and the Rust kept the 10.0 arithmetic it had been expanded to: index 390 in a 385-entry
+    table, a panic in every Direct3D create on a real GL. A twin that spells the macro's name
+    follows the header; one that does not is read by hand."""
+    moved = moved_macros(base_c, c)
+    if not moved:
+        return []
+    rtext = _RUST_LINE_COMMENT.sub("", "\n".join(rust.values()))
+    out = []
+    for f in sorted(c):
+        for kind, items, twin in (("table", c_tables, rust_table), ("fn", functions, rust_fn)):
+            base = items(base_c.get(f, ""))
+            for name, body in sorted(items(c[f]).items()):
+                if name not in base or _norm(base[name]) != _norm(body):
+                    continue  # new or changed: the sync's own buy list has it
+                used = set(_WORD.findall(body)) & moved
+                rbody = twin(rtext, name) if used else None
+                if rbody is None:
+                    continue
+                lost = sorted(used - set(_WORD.findall(rbody)))
+                if lost:
+                    out.append({"file": f, "kind": kind, "name": name, "macros": lost})
+    return out
+
+
 def residue(base_c: dict[str, str], c: dict[str, str], rust: dict[str, str]) -> dict:
     """What a C sync leaves behind in Rust that no compile error and no purchase covers.
 
@@ -754,22 +818,25 @@ def residue(base_c: dict[str, str], c: dict[str, str], rust: dict[str, str]) -> 
     named them. `tables`: an array whose entries name the module's functions in an order the
     Rust twin does not follow. wined3d_cs_op_handlers is indexed by opcode; 11.23 inserted
     DISCARD_RESOURCE at 3 and the 11.19 table compiled fine while dispatching every later op
-    to the wrong handler. Both inputs are {file: text}."""
+    to the wrong handler. `stale`: see stale_expansions. Both inputs are {file: text}."""
     base_fns = set().union(*(functions(t) for t in base_c.values())) if base_c else set()
     fns: set[str] = set().union(*(functions(t) for t in c.values())) if c else set()
+    fns.discard("sizeof")  # `static const BYTE fmt[sizeof(HEADER)] = {` parses as a definition
     rtext = "\n".join(rust.values())
     rust_fns = set(_RUST_FN.findall(_RUST_LINE_COMMENT.sub("", rtext)))
     removed = sorted((base_fns - fns) & rust_fns)
     tables = []
     for f in sorted(c):
         for name, body in sorted(c_tables(c[f]).items()):
-            want = [t for t in re.findall(r"\b[A-Za-z_]\w*\b", body) if t in fns]
+            # Not the words inside literals: jscript's {L"stringify", JSON_stringify} also names
+            # a C function called stringify, which read as missing from the Rust.
+            want = [t for t in _WORD.findall(_C_LITERAL.sub("", body)) if t in fns]
             if not want:
                 continue
             rbody = rust_table(rtext, name)
             if rbody is None:
                 continue
-            got = [t for t in re.findall(r"\b[A-Za-z_]\w*\b", rbody) if t in fns]
+            got = [t for t in _WORD.findall(_RUST_BRACE_LITERAL.sub("", rbody)) if t in fns]
             if got != want:
                 tables.append(
                     {
@@ -781,7 +848,7 @@ def residue(base_c: dict[str, str], c: dict[str, str], rust: dict[str, str]) -> 
                         "extra": sorted(set(got) - set(want)),
                     }
                 )
-    return {"removed": removed, "tables": tables}
+    return {"removed": removed, "tables": tables, "stale": stale_expansions(base_c, c, rust)}
 
 
 def _rust_sources(root: Path) -> list[Path]:
@@ -816,8 +883,21 @@ def cmd_residue(args) -> int:
         }
 
     c = {p.name: p.read_text(errors="replace") for p in sorted(args.module.glob("*.[ch]"))}
+    base = at(args.base)
+    for h in args.header:  # a shared header lives outside the module
+        key = str(h.resolve().relative_to(REPO))
+        c[key] = h.read_text(errors="replace")
+        old = subprocess.run(
+            ["git", "-C", str(REPO), "show", f"{args.base}:{key}"],
+            capture_output=True,
+            text=True,
+            errors="replace",
+        )
+        if old.returncode:
+            raise SystemExit(f"wine_pin: {key} does not exist at {args.base}")
+        base[key] = old.stdout
     rust = {str(p): p.read_text(errors="replace") for p in sorted(_rust_sources(args.rust))}
-    out = residue(at(args.base), c, rust)
+    out = residue(base, c, rust)
     if args.json:
         print(json.dumps(out, indent=1))
     else:
@@ -828,8 +908,16 @@ def cmd_residue(args) -> int:
                 f"TABLE    {t['file']}:{t['table']}: C names {t['c']} functions, Rust {t['rust']}"
                 f"; missing {t['missing'][:6]} extra {t['extra'][:6]}"
             )
-        print(f"residue: {len(out['removed'])} removed, {len(out['tables'])} table(s) out of order")
-    return 1 if out["removed"] or out["tables"] else 0
+        for t in out["stale"]:
+            print(
+                f"STALE    {t['file']}:{t['name']} ({t['kind']}): unchanged C, but the value of "
+                f"{', '.join(t['macros'][:6])} moved and the Rust does not name it"
+            )
+        print(
+            f"residue: {len(out['removed'])} removed, {len(out['tables'])} table(s) out of order, "
+            f"{len(out['stale'])} stale expansion(s)"
+        )
+    return 1 if any(out.values()) else 0
 
 
 def flipped_modules(repo: Path = REPO) -> list[tuple[Path, str, Path | None]]:
@@ -964,11 +1052,19 @@ def main(argv=None) -> int:
     p.add_argument("-v", "--verbose", action="store_true", help="list the changed functions")
     p.set_defaults(fn=cmd_baseline)
     p = sub.add_parser(
-        "residue", help="after a C sync: Rust functions the C dropped, tables out of order"
+        "residue",
+        help="after a C sync: functions the C dropped, tables out of order, stale macro values",
     )
     p.add_argument("module", type=Path, help="our module directory (its synced C)")
     p.add_argument("--rust", type=Path, required=True, help="the Rust crate's src directory")
     p.add_argument("--base", required=True, help="git revision of the C before the sync")
+    p.add_argument(
+        "--header",
+        type=Path,
+        action="append",
+        default=[],
+        help="a shared header outside the module whose macros count too (repeatable)",
+    )
     p.add_argument("--json", action="store_true")
     p.set_defaults(fn=cmd_residue)
     p = sub.add_parser("sweep", help="baseline every flipped Wine DLL not at the pin")

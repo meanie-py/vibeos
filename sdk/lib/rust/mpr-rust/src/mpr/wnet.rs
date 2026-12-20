@@ -2483,7 +2483,7 @@ pub unsafe extern "system" fn WNetAddConnectionW(
     memset(
         &mut resourcesW as *mut NETRESOURCEW as *mut core::ffi::c_void,
         0,
-        0 as usize,
+        core::mem::size_of::<NETRESOURCEW>(),
     );
     resourcesW.lpRemoteName = lpRemoteName as LPWSTR;
     resourcesW.lpLocalName = lpLocalName as LPWSTR;

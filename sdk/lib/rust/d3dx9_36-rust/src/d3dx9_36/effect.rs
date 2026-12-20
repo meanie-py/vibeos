@@ -1857,7 +1857,7 @@ pub unsafe extern "C" fn get_parameter_by_name(store: *mut d3dx_parameters_store
     if parameter.is_null() {
         let entry = wine_rb_get(&raw mut (*store).tree, name as *const core::ffi::c_void);
         if !entry.is_null() {
-            return (entry as *mut core::ffi::c_char).offset(-104isize) as *mut d3dx_parameter;
+            return WINE_RB_ENTRY_VALUE!(entry, d3dx_parameter, rb_entry);
         }
         return core::ptr::null_mut();
     }
@@ -1907,7 +1907,7 @@ pub unsafe extern "C" fn get_parameter_by_name(store: *mut d3dx_parameters_store
             full_name as *const core::ffi::c_void,
         );
         if !entry.is_null() {
-            return (entry as *mut core::ffi::c_char).offset(-104isize) as *mut d3dx_parameter;
+            return WINE_RB_ENTRY_VALUE!(entry, d3dx_parameter, rb_entry);
         }
         return core::ptr::null_mut();
     }
