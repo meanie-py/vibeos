@@ -83,3 +83,4 @@ pub mod gate_child;
 pub mod gate_run;
 pub mod gate_stamp;
 pub mod hostlock;
+pub mod kill_build;
