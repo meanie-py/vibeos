@@ -5050,12 +5050,28 @@ pub unsafe extern "C" fn TextIntUpdateSize(dc: PDC, TextObj: PTEXTOBJ, FontGDI: 
     TextIntUpdateSize_impl(dc, TextObj, FontGDI, bDoLock)
 }
 
+/// Gives a face FreeType opened without a charmap one: Unicode, else Apple Unicode, else symbol,
+/// else its first (a .fon face has one, with no encoding). The caller holds the FreeType lock.
+///
+/// The width calls had their own copy that refused a face whose charmaps have no encoding, and
+/// returned with the font still locked: the next call on that font waited for itself.
+unsafe fn select_charmap(face: FT_Face) {
+    if !(*face).charmap.is_null() || (*face).num_charmaps <= 0 {
+        return;
+    }
+    let charmaps = core::slice::from_raw_parts((*face).charmaps, (*face).num_charmaps as usize);
+    let wanted: [fn(&FT_CharMapRec_) -> bool; 3] = [
+        |c| c.encoding == FT_ENCODING_UNICODE,
+        |c| c.platform_id as u32 == TT_PLATFORM_APPLE_UNICODE as u32,
+        |c| c.encoding == FT_ENCODING_MS_SYMBOL,
+    ];
+    let found = wanted.iter().find_map(|w| charmaps.iter().find(|&&c| w(&*c)));
+    FT_Set_Charmap(face, *found.unwrap_or(&charmaps[0]));
+}
+
 unsafe fn TextIntUpdateSize_impl(dc: PDC, TextObj: PTEXTOBJ, FontGDI: PFONTGDI, bDoLock: BOOL) -> BOOL {
     let face: FT_Face;
     let mut error: INT;
-    let mut n: INT;
-    let mut charmap: FT_CharMap;
-    let mut found: FT_CharMap;
     let plf: *mut LOGFONTW;
 
     if bDoLock != 0 {
@@ -5063,47 +5079,7 @@ unsafe fn TextIntUpdateSize_impl(dc: PDC, TextObj: PTEXTOBJ, FontGDI: PFONTGDI, 
     }
 
     face = (*(*FontGDI).SharedFace).Face;
-    if (*face).charmap.is_null() {
-        found = core::ptr::null_mut();
-        n = 0;
-        while n < (*face).num_charmaps {
-            charmap = *(*face).charmaps.offset(n as isize);
-            if (*charmap).encoding == FT_ENCODING_UNICODE {
-                found = charmap;
-                break;
-            }
-            n += 1;
-        }
-        if found.is_null() {
-            n = 0;
-            while n < (*face).num_charmaps {
-                charmap = *(*face).charmaps.offset(n as isize);
-                if (*charmap).platform_id as u32 == TT_PLATFORM_APPLE_UNICODE {
-                    found = charmap;
-                    break;
-                }
-                n += 1;
-            }
-        }
-        if found.is_null() {
-            n = 0;
-            while n < (*face).num_charmaps {
-                charmap = *(*face).charmaps.offset(n as isize);
-                if (*charmap).encoding == FT_ENCODING_MS_SYMBOL {
-                    found = charmap;
-                    break;
-                }
-                n += 1;
-            }
-        }
-        if found.is_null() && (*face).num_charmaps > 0 {
-            found = *(*face).charmaps.offset(0);
-        }
-        if !found.is_null() {
-            error = FT_Set_Charmap(face, found);
-            let _ = error;
-        }
-    }
+    select_charmap(face);
 
     plf = core::ptr::addr_of_mut!((*TextObj).logfont.elfEnumLogfontEx.elfLogFont);
 
@@ -5204,7 +5180,7 @@ pub unsafe extern "C" fn get_glyph_index_flagged(face: FT_Face, code: FT_ULong, 
     }
 }
 
-unsafe fn FontLink_Chain_Dump(pChain: PFONTLINK_CHAIN) {
+fn FontLink_Chain_Dump(pChain: PFONTLINK_CHAIN) {
 }
 
 unsafe fn FontLink_Chain_FindGlyph(
@@ -8236,8 +8212,6 @@ pub unsafe extern "system" fn NtGdiGetCharWidthW(
     let TextObj: PTEXTOBJ;
     let FontGDI: PFONTGDI;
     let face: FT_Face;
-    let mut charmap: FT_CharMap;
-    let mut found: FT_CharMap = core::ptr::null_mut();
     let mut i: UINT;
     let mut glyph_index: UINT;
     let BufferSize: UINT;
@@ -8307,34 +8281,10 @@ pub unsafe extern "system" fn NtGdiGetCharWidthW(
     FontGDI = ObjToGDI!((*TextObj).Font);
 
     face = (*(*FontGDI).SharedFace).Face;
-    if (*face).charmap.is_null() {
-        i = 0;
-        while i < (*face).num_charmaps as UINT {
-            charmap = *(*face).charmaps.add(i as usize);
-            if (*charmap).encoding != 0 {
-                found = charmap;
-                break;
-            }
-            i += 1;
-        }
-
-        if found.is_null() {
-            if !Safepwc.is_null() {
-                ExFreePoolWithTag(Safepwc as *mut core::ffi::c_void, GDITAG_TEXT);
-            }
-            ExFreePoolWithTag(SafeBuff as *mut core::ffi::c_void, GDITAG_TEXT);
-            EngSetLastError(ERROR_INVALID_HANDLE);
-            return 0;
-        }
-
-        IntLockFreeType();
-        FT_Set_Charmap(face, found);
-        IntUnLockFreeType();
-    }
-
     plf = core::ptr::addr_of_mut!((*TextObj).logfont.elfEnumLogfontEx.elfLogFont);
 
     IntLockFreeType();
+    select_charmap(face);
     IntRequestFontSize(dc, FontGDI, (*plf).lfWidth, (*plf).lfHeight);
     FT_Set_Transform(face, core::ptr::null_mut(), core::ptr::null_mut());
 
@@ -8383,8 +8333,6 @@ pub unsafe extern "system" fn NtGdiGetCharWidthW(
     let TextObj: PTEXTOBJ;
     let FontGDI: PFONTGDI;
     let face: FT_Face;
-    let mut charmap: FT_CharMap;
-    let mut found: FT_CharMap = core::ptr::null_mut();
     let mut i: UINT;
     let mut glyph_index: UINT;
     let BufferSize: UINT;
@@ -8454,34 +8402,10 @@ pub unsafe extern "system" fn NtGdiGetCharWidthW(
     FontGDI = ObjToGDI!((*TextObj).Font);
 
     face = (*(*FontGDI).SharedFace).Face;
-    if (*face).charmap.is_null() {
-        i = 0;
-        while i < (*face).num_charmaps as UINT {
-            charmap = *(*face).charmaps.add(i as usize);
-            if (*charmap).encoding != 0 {
-                found = charmap;
-                break;
-            }
-            i += 1;
-        }
-
-        if found.is_null() {
-            if !Safepwc.is_null() {
-                ExFreePoolWithTag(Safepwc as *mut core::ffi::c_void, GDITAG_TEXT);
-            }
-            ExFreePoolWithTag(SafeBuff as *mut core::ffi::c_void, GDITAG_TEXT);
-            EngSetLastError(ERROR_INVALID_HANDLE);
-            return 0;
-        }
-
-        IntLockFreeType();
-        FT_Set_Charmap(face, found);
-        IntUnLockFreeType();
-    }
-
     plf = core::ptr::addr_of_mut!((*TextObj).logfont.elfEnumLogfontEx.elfLogFont);
 
     IntLockFreeType();
+    select_charmap(face);
     IntRequestFontSize(dc, FontGDI, (*plf).lfWidth, (*plf).lfHeight);
     FT_Set_Transform(face, core::ptr::null_mut(), core::ptr::null_mut());
 
@@ -9012,8 +8936,6 @@ unsafe fn ntgdi_get_char_abc_widths_w_impl(
     let TextObj: PTEXTOBJ;
     let FontGDI: PFONTGDI;
     let face: FT_Face;
-    let mut charmap: FT_CharMap;
-    let mut found: FT_CharMap = core::ptr::null_mut();
     let mut i: UINT;
     let mut glyph_index: UINT;
     let BufferSize: UINT;
@@ -9128,33 +9050,10 @@ unsafe fn ntgdi_get_char_abc_widths_w_impl(
 
     face = (*(*FontGDI).SharedFace).Face;
 
-    if (*face).charmap.is_null() {
-        let num_charmaps = (*face).num_charmaps as UINT;
-        i = 0;
-        while i < num_charmaps {
-            charmap = *(*face).charmaps.add(i as usize);
-            if (*charmap).encoding != 0 {
-                found = charmap;
-                break;
-            }
-            i += 1;
-        }
-        if found.is_null() {
-            ExFreePoolWithTag(SafeBuff as PVOID, GDITAG_TEXT);
-            if !Safepwch.is_null() {
-                ExFreePoolWithTag(Safepwch as PVOID, GDITAG_TEXT);
-            }
-            EngSetLastError(ERROR_INVALID_HANDLE);
-            return 0;
-        }
-        IntLockFreeType();
-        FT_Set_Charmap(face, found);
-        IntUnLockFreeType();
-    }
-
     plf = core::ptr::addr_of_mut!((*TextObj).logfont.elfEnumLogfontEx.elfLogFont);
 
     IntLockFreeType();
+    select_charmap(face);
     IntRequestFontSize(dc, FontGDI, (*plf).lfWidth, (*plf).lfHeight);
     FT_Set_Transform(face, core::ptr::null_mut(), core::ptr::null_mut());
 

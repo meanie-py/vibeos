@@ -849,6 +849,15 @@ Each bullet: idea, source, evidence it is still owed (checked against origin/mas
 
 > **Closed entries (FIXED / RESOLVED / DONE / RETRACTED) live in [`known-bugs-closed.md`](known-bugs-closed.md)** (moved verbatim 2026-12-10). This section holds open, owed, partly-fixed and unproven entries only; when one closes, move it there.
 
+- **Measuring text in a bitmap font hangs the thread (fix on `font-charmap-lock`, not yet landed;
+  filed 2026-12-20, owner: upstream-sync).** Symptom: a thread that called GetCharWidth or
+  GetCharABCWidths never returns from its next call on the same font; the census shows one
+  GateWait on a push lock, "no signal ever". Cause: `NtGdiGetCharWidthW` and
+  `NtGdiGetCharABCWidthsW` returned with the font still locked when no charmap of the face had an
+  encoding, and FreeType gives a non-Mac .fon face none. Upstream now picks the charmap when it
+  loads the font, so its width calls have no such return. Probably exposed by
+  6bfc6fcd0bf (2026-12-05), which ships "MS Sans Serif" as a .fon. Found by `fontgrade` (amd64
+  `20261220-084113-UFAmZ9`, gdi32_winetest `font`).
 - **Struct layouts the C comparison newly reports or cannot check (OPEN, filed 2026-12-19 by
   lint-rs).** `scan_struct_vs_clang` used to skip these silently; they are the two marked blocks in
   `tools/lint-baseline/scan_struct_vs_clang.txt`. From reading the call sites, none of the seven
