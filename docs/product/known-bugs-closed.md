@@ -2,6 +2,18 @@
 
 The closed half of the "Known bugs & flakes (live registry)" in [`vibeos-roadmap.md`](vibeos-roadmap.md). Entries were moved here **verbatim** on 2026-12-10 (docs audit) when their headline said FIXED / RESOLVED / DONE / CLOSED / RETRACTED, in their original registry order (roughly newest first). Entries the audit found fixed-but-unmarked carry a trailing "Closed by <commit> (verified 2026-12-10)" line. Nothing here is a work item; if one regresses, re-open it by moving it back to the live registry. Line numbers and "entry below/above" references inside the text refer to the old combined file.
 
+- **q35: the installed disk's second boot stalls starting the AHCI disk (FIXED 2026-12-19 on
+  crashpad-nopool, verified by `20261219-100621-TZZ6NK`; found 2026-12-14, 3 of 3 runs).** `install-smoke --arch amd64-bios
+  --target sata`: boot 2 after GUI setup parked in the AHCI disk's START. GUI setup followed
+  hdc.inf, which binds IDE/SATA controllers to pciide (upstream's new ATA stack), while our
+  default boot storage is uniata: on boot 2 pciide owned the PCI function and uniata
+  legacy-probed the same registers (field manual, "The installed system's second boot hangs
+  starting an AHCI disk"). Legacy IDE on i440fx survived the same double ownership. Fix: hdc.inf
+  installs uniata unless `VIBEOS_ATA_STACK`; install-smoke's `_check_one_storage_owner` guards it.
+  Runs: `/tmp/vibeos-cli/20261214-014857-Hw4xZy-…`, `20261213-235212-Wry5UW-…`,
+  `20261218-195112-SLi4h2-…`.
+  *Closed in the 2026-12-20 audit: the fix landed as `85af32e1ff5`.*
+
 - **Two Rust structs disagree with the C layout, and master's `check` can't see them (OPEN,
   found 2026-12-14 by conformance; version → conformance, shell32 → CRT, the blind check →
   lint-rs).** version-rust's TEB (`src/lib.rs:518`) is 200 bytes against C's 4096 on i386 (a

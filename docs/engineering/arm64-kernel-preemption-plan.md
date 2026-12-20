@@ -85,7 +85,7 @@ called everywhere, so it should stay cheap.
 result. A move there would mark another thread's user-mode call as coming from the kernel, which turns
 off its pointer checks. Fix this one with the rest.
 
-**Written, not landed.** Commit `f604c9c9ff5` on `prcb-next` keeps the current thread in `SP_EL0` while
+**Landed 2026-12-20.** Commit `f604c9c9ff5` keeps the current thread in `SP_EL0` while
 in the kernel, so the read is one instruction. It covers `KeGetCurrentThread` and `zwdispatch.S`. User
 entry sets the register while interrupts are still masked.
 

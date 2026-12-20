@@ -1,6 +1,7 @@
 # Rust 1.100 bump: plan
 
-**Status (2026-12-20): planned; waiting on the i386 kernel retirement.** Owner of the bump: none.
+**Status (2026-12-20): planned; waiting on the i386 kernel retirement.** Owner of the bump: none;
+the §3a prep is the CRT lane's (2026-12-18, `x64-primary-plan.md` "Cut plan").
 - **The blocker has an owner.** The `research` lane owns the i386 kernel retirement, and it resumes once
   the build-speed results are in (user, 2026-12-20).
 - **Next, before that:** §3a. Branch `rust-1100-prep` (`859c0b467b7`, not landed) has drafts of items 1-4

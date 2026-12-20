@@ -2,12 +2,12 @@
 
 > **Status 2026-12-20:** live. The capability arc is complete on both hosts. The 2026-12-04
 > submission below is on master, and branch `wow64-amd64` no longer exists. Open work sits on
-> branch `wow64-syswow64-exes`, including the TEB32 fix `e9d08277659`, which is not on master.
+> branch `wow64-syswow64-exes`, though its TEB32 fix `e9d08277659` is on master.
 >
 > **Owner:** `wow64-amd64` lane (stated below). The i386 kernel retirement that depends on this
 > work is the `research` lane's (user, 2026-12-20).
 >
-> **Next:** land `e9d08277659`, then the syswow64 gaps in
+> **Next:** the syswow64 gaps in
 > [x64-primary-plan.md](x64-primary-plan.md) ("RESUME HERE"); the audit backlog below is latent.
 >
 > **Done when:** the open gaps in x64-primary-plan.md are closed and the replacement WoW64 gate
