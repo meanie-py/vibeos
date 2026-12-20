@@ -1056,6 +1056,12 @@ float pointers, float struct fields. Fixes:
   body ahead of the first `import:` (cells/graph.rs `body_before_imports`; `port flip` applies
   the same rule). Guard: binary lint `scan_export_thunks` (tools/vibeos-lint/src/binary/simple.rs)
   names an IAT slot from the import table, which catches it on a stripped image.
+- **A crate shared by two modules must not own GUID storage.** Moving d3dcompiler's blob.c into
+  `d3dcompiler-common-rust` (linked by the d3dcompiler cells and by d3d10) carried the prelude's
+  `port resolve` INITGUID block with it, and link-guard refused d3d10: its dx10guid library
+  already defines IID_ID3D10Blob. Which GUIDs need Rust storage depends on each module's GUID
+  libraries, so the block lives in each module crate's own `src/prelude.rs` (which re-exports the
+  shared prelude), and the shared crate only declares the GUIDs it uses as `extern` statics.
 - **A Rust staticlib on a link line supplies ANY symbol the link still needs, not just the
   ones you meant it for.** Symptom: an unrelated module fails to link (cmipci.sys:
   `NtTerminateProcess` undefined, from panic-common) or links with someone else's panic handler

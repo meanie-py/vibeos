@@ -62,12 +62,9 @@ list(APPEND SOURCE
     # usrmarshal.c — replaced by Rust (ole32-rust ring/usrmarshal.rs — the NDR *_User{Size,Marshal,Unmarshal,Free} helpers)
     )
 
-# The stub manager's guarded object release and the guarded irpcss calls (see each
-# file's header): a real __try on amd64/arm64; i386 uses ntdll's RtlSehTryExcept trampoline.
-if(ARCH STREQUAL "amd64" OR ARCH STREQUAL "arm64")
-    set_source_files_properties(stubmanager_seh.c PROPERTIES COMPILE_DEFINITIONS _USE_NATIVE_SEH)
-    set_source_files_properties(rpcss_seh.c PROPERTIES COMPILE_DEFINITIONS _USE_NATIVE_SEH)
-endif()
+# stubmanager_seh.c and rpcss_seh.c (the guarded stub release and the guarded irpcss call)
+# are replaced by Rust over ntdll's SEH trampoline: ole32-rust marshal/stubmanager.rs
+# `ole32_release_object_guarded` and compobj/compobj.rs `ole32_rpcss_get_next_seqid`.
 
 # --- Rust cohabitation (ole32-rust) -----------------------------------------
 # Build libole32_rust.a from the workspace crate (STANDARD user-mode per-arch
@@ -91,7 +88,7 @@ add_idl_reg_objects(ole32 registry dcom.idl ole32_objidl.idl ole32_oleidl.idl ol
 # SEH entry points and the WIDL proxies. guid.c's eight moniker CLSIDs are
 # ole32-rust/src/guid_data.rs (`tools/codegen guid-port ole32-cargo`).
 # Generated inputs those compiles read, ordered before them.
-add_library(ole32_shims OBJECT stubmanager_seh.c rpcss_seh.c ${CMAKE_CURRENT_BINARY_DIR}/dcom_p.c ${CMAKE_CURRENT_BINARY_DIR}/ole32_objidl_p.c ${CMAKE_CURRENT_BINARY_DIR}/ole32_oleidl_p.c ${CMAKE_CURRENT_BINARY_DIR}/ole32_unknwn_p.c ${CMAKE_CURRENT_BINARY_DIR}/proxy.dlldata.c ${CMAKE_CURRENT_BINARY_DIR}/dcom_i.c ${CMAKE_CURRENT_BINARY_DIR}/irot_c.c ${CMAKE_CURRENT_BINARY_DIR}/irpcss_c.c)
+add_library(ole32_shims OBJECT ${CMAKE_CURRENT_BINARY_DIR}/dcom_p.c ${CMAKE_CURRENT_BINARY_DIR}/ole32_objidl_p.c ${CMAKE_CURRENT_BINARY_DIR}/ole32_oleidl_p.c ${CMAKE_CURRENT_BINARY_DIR}/ole32_unknwn_p.c ${CMAKE_CURRENT_BINARY_DIR}/proxy.dlldata.c ${CMAKE_CURRENT_BINARY_DIR}/dcom_i.c ${CMAKE_CURRENT_BINARY_DIR}/irot_c.c ${CMAKE_CURRENT_BINARY_DIR}/irpcss_c.c)
 target_link_libraries(ole32_shims PRIVATE wine uuid oldnames libadvapi32 libuser32 libgdi32 librpcrt4 libmsvcrt libkernel32 libkernel32_vista libntdll)
 set_wine_module_fixme(ole32_shims) # CORE-5743: No ARRAY_SIZE and CONST_VTABLE
 add_dependencies(ole32_shims ole32idl)

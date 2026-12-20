@@ -1485,6 +1485,8 @@ members = [
     "dmusic-rust",
     "dmusicshared-rust",
     "asmshader-rust",
+    "d3dcompiler-common-rust",
+    "nettest-rust",
     "stdunk-rust",
     "d3d10core-rust",
     "dpnhupnp-rust",
