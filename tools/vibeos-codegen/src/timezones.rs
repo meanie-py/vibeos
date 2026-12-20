@@ -3,18 +3,22 @@
 //!
 //! hivesft.inf (ReactOS) has one rule per zone, some of them years out of date, and no
 //! `Dynamic DST` key, so every year got that one rule. Wine's file has the current rule and one
-//! per year where they changed. The names and texts stay ReactOS's; a zone that is only in one
-//! of the two files is left alone. hivetz.inf must follow hivesft.inf in the hive list: the
+//! per year where they changed. A shared zone keeps ReactOS's translated texts. A zone only Wine
+//! has is added with Wine's English ones; one only ReactOS has is left alone. hivetz.inf must follow hivesft.inf in the hive list: the
 //! later value wins.
 use std::collections::BTreeMap;
 use std::fmt::Write;
 
 const ZONES: &str = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Time Zones";
+/// The setup wizard lists zones by `Index`. hivesft.inf's end at 300; the added ones follow.
+const FIRST_NEW_INDEX: usize = 1000;
 /// REG_TZI_FORMAT: three biases and two SYSTEMTIMEs.
 const TZI_BYTES: usize = 44;
 
 #[derive(Default, Debug, PartialEq)]
 struct Zone {
+    /// `Display`, `Dlt` and `Std`.
+    texts: BTreeMap<String, String>,
     tzi: Option<Vec<u8>>,
     years: BTreeMap<u32, Vec<u8>>,
     first: Option<u32>,
@@ -70,6 +74,13 @@ fn parse_rgs(text: &str) -> Result<BTreeMap<String, Zone>, String> {
         let number = || data.parse::<u32>().map_err(|_| format!("{at}: {name} is not a number: {data}"));
         match (sub.map(String::as_str), name, kind) {
             (None, "TZI", "b") => zone.tzi = Some(rule(data, &at)?),
+            (None, "Display" | "Dlt" | "Std", "s") => {
+                if data.contains(['"', '%']) {
+                    return Err(format!("{at}: {name} needs quoting in a setup file: {data}"));
+                }
+                zone.texts.insert(name.to_string(), data.to_string());
+            }
+            // MUI_*: resources of a tzres.dll we do not have.
             (None, ..) => {}
             (Some("Dynamic DST"), "FirstEntry", "d") => zone.first = Some(number()?),
             (Some("Dynamic DST"), "LastEntry", "d") => zone.last = Some(number()?),
@@ -116,11 +127,25 @@ pub fn generate(rgs: &str, hivesft: &str) -> Result<String, String> {
          ; for the zones of hivesft.inf. Do not edit. It must follow hivesft.inf in the hive list.\n\
          [Version]\nSignature = \"$Windows NT$\"\n\n[AddReg]\n",
     );
-    let mut written = 0;
-    for name in inf_zones(hivesft) {
-        let Some(zone) = wine.get(name) else { continue };
+    let ours = inf_zones(hivesft);
+    let (mut shared, mut added) = (0, 0);
+    for (name, zone) in &wine {
         let key = format!("HKLM,\"{ZONES}\\{name}");
-        let _ = writeln!(out, "\n{key}\",\"TZI\",0x00000001,{}", hex(zone.tzi.as_deref().unwrap_or_default()));
+        out.push('\n');
+        // Registry key names ignore case, and the two files do not agree on it.
+        if ours.iter().any(|o| o.eq_ignore_ascii_case(name)) {
+            shared += 1;
+        } else {
+            if zone.texts.len() != 3 {
+                return Err(format!("{name}: no Display, Dlt or Std"));
+            }
+            for (value, text) in &zone.texts {
+                let _ = writeln!(out, "{key}\",\"{value}\",0x00000000,\"{text}\"");
+            }
+            let _ = writeln!(out, "{key}\",\"Index\",0x00010001,{}", FIRST_NEW_INDEX + added);
+            added += 1;
+        }
+        let _ = writeln!(out, "{key}\",\"TZI\",0x00000001,{}", hex(zone.tzi.as_deref().unwrap_or_default()));
         if let Some((first, last)) = zone.first.zip(zone.last) {
             let key = format!("{key}\\Dynamic DST\"");
             let _ = writeln!(out, "{key},\"FirstEntry\",0x00010001,{first}\n{key},\"LastEntry\",0x00010001,{last}");
@@ -128,9 +153,8 @@ pub fn generate(rgs: &str, hivesft: &str) -> Result<String, String> {
                 let _ = writeln!(out, "{key},\"{year}\",0x00000001,{}", hex(rule));
             }
         }
-        written += 1;
     }
-    if written == 0 {
+    if shared == 0 {
         return Err("no zone is in both files".into());
     }
     // .gitattributes checks .inf files out with CRLF, and --check compares bytes.
@@ -150,7 +174,7 @@ mod tests {
         format!(
             "HKLM\n{{\n NoRemove Software\n {{\n 'Time Zones'\n {{\n 'P'\n {{\n val 'Std' = s 'P'\n val 'TZI' = b {A}\n \
              'Dynamic DST'\n {{\n {years}\n val 'FirstEntry' = d {first}\n val 'LastEntry' = d {last}\n }}\n }}\n \
-             'Wines'\n {{\n val 'TZI' = b {A}\n }}\n }}\n }}\n}}\nHKLM\n{{\n 'Other'\n {{\n val 'TZI' = s 'x'\n }}\n}}\n"
+             Wines\n {{\n val 'Display' = s '(UTC) W'\n val 'Dlt' = s 'WD'\n val 'Std' = s 'WS'\n val 'TZI' = b {A}\n }}\n }}\n }}\n}}\nHKLM\n{{\n 'Other'\n {{\n val 'TZI' = s 'x'\n }}\n}}\n"
         )
     }
 
@@ -161,8 +185,10 @@ mod tests {
         assert!(out.contains("\\P\\Dynamic DST\",\"FirstEntry\",0x00010001,2006\r\n"));
         assert!(out.contains("\\P\\Dynamic DST\",\"LastEntry\",0x00010001,2007\r\n"));
         assert!(out.contains("\\P\\Dynamic DST\",\"2006\",0x00000001,0xe0,"));
-        // Neither a zone only Wine has nor one only we have.
-        assert!(!out.contains("Wines") && !out.contains("Ours"));
+        // A shared zone keeps our texts, a new one brings Wine's, and one only we have is not touched.
+        assert!(!out.contains("\\P\",\"Std\"") && !out.contains("Ours"));
+        assert!(out.contains("\\Wines\",\"Std\",0x00000000,\"WS\"") && out.contains("\\Wines\",\"TZI\""));
+        assert!(out.contains("\\Wines\",\"Index\",0x00010001,1000\r\n"));
     }
 
     #[test]
