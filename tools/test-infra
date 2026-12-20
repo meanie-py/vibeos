@@ -19,14 +19,13 @@ key=$(source_key)
 if [[ -x "$cache/vibeos-test" && -f "$cache/source.sha256" && $(<"$cache/source.sha256") == "$key" ]]; then
     exec "$cache/vibeos-test" --root "$repo" "$@"
 fi
-# A build edge never provisions the harness (a cargo build of vibeos-test inside every
-# cell edge of a raw ninja, under one lock): with no current harness, the cell's cargo
-# step runs uncached. `cell-cache --spec FILE -- COMMAND...`
+# A raw Ninja cell can arrive before the CLI has bootstrapped the harness.
+# Join the same provisioning lock. Running Cargo directly would skip both
+# cache diagnostics and removal of a previously restored executable.
 if [[ ${1:-} == cell-cache ]]; then
-    while [[ $# -gt 0 && $1 != -- ]]; do shift; done
-    [[ $# -gt 1 ]] || { echo "test-infra: cell-cache needs -- COMMAND" >&2; exit 2; }
-    shift
-    exec "$@"
+    spec=${3:-unknown}
+    cell=${spec##*/}
+    echo "cell-cache: ${cell%.cell-cache} provisioning stale or missing harness" >&2
 fi
 exec {provision_lock}>"$cache/provision.lock"
 flock "$provision_lock"
