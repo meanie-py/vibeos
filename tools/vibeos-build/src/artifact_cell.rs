@@ -1,0 +1,894 @@
+//! Whole-cell cache: a cargo cell whose recorded inputs are unchanged skips cargo.
+//!
+//! A cargo cell's ninja edge is `cmake -E env ... <launcher> cargo build` followed by copy,
+//! pefixup, fix-lld-forwarding and retarget-depfile. add_cargo_module puts
+//! `build-infra cell-cache --spec F --` in front of the host-jobs launcher, so a hit skips
+//! the slot queue as well as cargo and its build script, which are most of a warm cell's
+//! cost (the link itself is ~2%; build-cost-plan.md). A hit restores what cargo would have
+//! written (the cell's .exe and cargo's depfile); the edge's later steps run as always.
+//!
+//! Key, ccache "direct mode":
+//! - action key: the chain (argv, cwd, outputs) with the canonical and real worktree
+//!   roots mapped to one token, the environment reactos-link reads, and the content of
+//!   every argv token that is a file (pefixup, build-infra) plus this binary;
+//! - input key: per recorded input list, the content of every input. The list is the
+//!   edge's DEPENDS (from the spec, known before the run) united with the depfile the
+//!   run wrote; a depfile alone misses import libraries, pefixup and Cargo.toml files.
+//!   Directories hash their names as well as their contents.
+//!
+//! cargo never saw a restored .exe, so its fingerprint can still call an older build fresh;
+//! a hit leaves `<exe>.cell-cache` beside it, and the next miss deletes that .exe first so
+//! cargo relinks instead of trusting it. Anything unexpected is a miss: cargo runs as
+//! before. Side-output requests (IR, link map, link trace) and a verify nonce bypass.
+use crate::{Error, Result};
+use sha2::{Digest, Sha256};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::fs;
+use std::io::Write;
+use std::os::unix::fs::{MetadataExt, PermissionsExt};
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::time::{Duration, SystemTime};
+
+pub const SCHEMA: &str = "vibeos-cell-cache-v1";
+const TOKEN: &str = "@VIBEOS_ROOT@";
+/// Environment reactos-link reads that shapes the PE (its env::var / rerun-if-env set).
+const KEYED_ENV: &[&str] = &[
+    "RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS", "RUSTC_BOOTSTRAP", "RUSTUP_TOOLCHAIN",
+    "VIBEOS_ARTIFACT_STORE_MODE", "VIBEOS_FORCE_CMAKE_OFF", "VIBEOS_GEN_DIR",
+    "VIBEOS_RUST_BODY_SHARDS", "VIBEOS_RUST_STORAGE_PILOT", "VIBEOS_STRIP_RELEASE",
+];
+/// Side outputs the cache does not hold, or a verification run: never served.
+const BYPASS_ENV: &[&str] = &[
+    "VIBEOS_EMIT_LLVM_IR", "VIBEOS_LINK_MAP", "VIBEOS_LINK_TRACE", "VIBEOS_ARTIFACT_VERIFY_NONCE",
+];
+/// Input lists kept per action (a cell whose depfile changes shape gets a new one).
+const MAX_LISTS: usize = 8;
+/// A directory input bigger than this is not hashed: the edge runs uncached.
+const MAX_DIR_FILES: usize = 50_000;
+const DEFAULT_CAP_GIB: u64 = 40;
+
+#[derive(Debug, Default, PartialEq)]
+pub struct Spec {
+    /// cargo's outputs: the cell's .exe per bin.
+    pub outs: Vec<String>,
+    /// cargo's depfile for the first bin.
+    pub depfile: String,
+    /// The edge's DEPENDS.
+    pub inputs: Vec<String>,
+    /// The `cmake -E env` assignments the command runs under.
+    pub env: Vec<String>,
+    /// The command itself (the launcher and cargo), from after `--`.
+    pub cmd: Vec<String>,
+}
+
+/// `key\tvalue` lines: out, depfile, input, env.
+pub fn parse_spec(text: &str) -> Result<Spec> {
+    let mut s = Spec::default();
+    let mut lines = text.lines();
+    if lines.next() != Some(SCHEMA) {
+        return Err("cell-cache: spec does not start with its schema line".into());
+    }
+    for line in lines {
+        if line.is_empty() {
+            continue;
+        }
+        let (k, v) = line.split_once('\t').ok_or_else(|| Error::from(format!("cell-cache: bad spec line {line:?}")))?;
+        match k {
+            "out" => s.outs.push(v.into()),
+            "depfile" => s.depfile = v.into(),
+            "input" => s.inputs.push(v.into()),
+            "env" => s.env.push(v.into()),
+            _ => return Err(format!("cell-cache: unknown spec key {k:?}").into()),
+        }
+    }
+    if s.outs.is_empty() || s.depfile.is_empty() {
+        return Err("cell-cache: spec lacks out or depfile".into());
+    }
+    Ok(s)
+}
+
+/// Maps the canonical root and the worktree it is mounted from to one token.
+#[derive(Clone, Debug)]
+pub struct Roots {
+    pub canon: String,
+    pub real: Option<String>,
+}
+
+impl Roots {
+    fn prefixes(&self) -> Vec<&str> {
+        let mut v = vec![self.canon.as_str()];
+        if let Some(r) = &self.real {
+            v.push(r);
+        }
+        // Longest first, so a root nested in the other cannot shadow it.
+        v.sort_by_key(|p| std::cmp::Reverse(p.len()));
+        v
+    }
+    pub fn norm(&self, text: &str) -> String {
+        let mut out = String::with_capacity(text.len());
+        let mut i = 0;
+        'scan: while i < text.len() {
+            for p in self.prefixes() {
+                if text[i..].starts_with(p) {
+                    let end = i + p.len();
+                    let boundary = text[end..].chars().next().is_none_or(|c| c == '/' || c.is_whitespace() || c == ':' || c == '=' || c == '"');
+                    let start_ok = i == 0 || !text[..i].ends_with(|c: char| c.is_alphanumeric() || c == '_' || c == '-' || c == '.');
+                    if boundary && start_ok {
+                        out.push_str(TOKEN);
+                        i = end;
+                        continue 'scan;
+                    }
+                }
+            }
+            let c = text[i..].chars().next().unwrap();
+            out.push(c);
+            i += c.len_utf8();
+        }
+        out
+    }
+    pub fn expand(&self, text: &str) -> String {
+        text.replace(TOKEN, &self.canon)
+    }
+}
+
+/// The worktree the canonical root is bind-mounted from (canon-run.sh), from mountinfo.
+pub fn real_root(canon: &str) -> Option<String> {
+    let info = fs::read_to_string("/proc/self/mountinfo").ok()?;
+    let root = info.lines().rev().find_map(|l| {
+        let f: Vec<&str> = l.split(' ').collect();
+        (f.len() > 4 && f[4] == canon).then(|| f[3].replace("\\040", " "))
+    })?;
+    // The mount root is relative to its filesystem's root: trust it only when it names
+    // the same directory.
+    let (a, b) = (fs::metadata(&root).ok()?, fs::metadata(canon).ok()?);
+    (a.ino() == b.ino() && a.dev() == b.dev() && root != canon).then_some(root)
+}
+
+fn sha(bytes: &[u8]) -> String {
+    format!("{:x}", Sha256::digest(bytes))
+}
+
+fn hash_file(p: &Path) -> std::io::Result<String> {
+    let mut h = Sha256::new();
+    let mut f = fs::File::open(p)?;
+    std::io::copy(&mut f, &mut h)?;
+    Ok(format!("{:x}", h.finalize()))
+}
+
+/// Content identity of one input, and the newest mtime under it (for the race check).
+fn input_identity(p: &Path, memo: &mut HashMap<PathBuf, (String, SystemTime)>) -> Result<(String, SystemTime)> {
+    if let Some(v) = memo.get(p) {
+        return Ok(v.clone());
+    }
+    let v = match fs::symlink_metadata(p) {
+        Err(_) => ("missing".to_string(), SystemTime::UNIX_EPOCH),
+        Ok(m) if m.is_dir() => {
+            let mut files = vec![];
+            walk(p, p, &mut files)?;
+            let mut h = Sha256::new();
+            let mut newest = m.modified()?;
+            for (rel, sub) in files {
+                let sm = fs::symlink_metadata(&sub)?;
+                newest = newest.max(sm.modified()?);
+                let id = if sm.is_symlink() {
+                    format!("link:{}", fs::read_link(&sub)?.display())
+                } else if sm.is_dir() {
+                    "dir".into()
+                } else {
+                    hash_file(&sub)?
+                };
+                h.update(format!("{rel}\0{id}\n").as_bytes());
+            }
+            (format!("dir:{:x}", h.finalize()), newest)
+        }
+        Ok(m) => {
+            let m = fs::metadata(p).unwrap_or(m);
+            (hash_file(p)?, m.modified()?)
+        }
+    };
+    memo.insert(p.to_path_buf(), v.clone());
+    Ok(v)
+}
+
+fn walk(base: &Path, dir: &Path, out: &mut Vec<(String, PathBuf)>) -> Result<()> {
+    let mut entries: Vec<_> = fs::read_dir(dir)?.collect::<std::io::Result<_>>()?;
+    entries.sort_by_key(|e| e.file_name());
+    for e in entries {
+        let p = e.path();
+        let rel = p.strip_prefix(base).unwrap().to_string_lossy().into_owned();
+        let ft = e.file_type()?;
+        out.push((rel, p.clone()));
+        if out.len() > MAX_DIR_FILES {
+            return Err(format!("cell-cache: {} holds over {MAX_DIR_FILES} files", base.display()).into());
+        }
+        if ft.is_dir() {
+            walk(base, &p, out)?;
+        }
+    }
+    Ok(())
+}
+
+/// The prerequisites of a make-style depfile (`target: a b\ c \` ...).
+pub fn depfile_inputs(text: &str) -> Vec<String> {
+    let joined = text.replace("\\\r\n", " ").replace("\\\n", " ");
+    let mut out = vec![];
+    for line in joined.lines() {
+        let Some(colon) = find_rule_colon(line) else { continue };
+        let mut cur = String::new();
+        let mut chars = line[colon + 1..].chars().peekable();
+        while let Some(c) = chars.next() {
+            match c {
+                '\\' if chars.peek().is_some_and(|n| *n == ' ' || *n == '#' || *n == '\\') => cur.push(chars.next().unwrap()),
+                '$' if chars.peek() == Some(&'$') => {
+                    chars.next();
+                    cur.push('$');
+                }
+                c if c.is_whitespace() => {
+                    if !cur.is_empty() {
+                        out.push(std::mem::take(&mut cur));
+                    }
+                }
+                c => cur.push(c),
+            }
+        }
+        if !cur.is_empty() {
+            out.push(cur);
+        }
+    }
+    out
+}
+
+/// The rule's `:`; a `:` inside a token (C:\ on Windows, never here) is not one.
+fn find_rule_colon(line: &str) -> Option<usize> {
+    let b = line.as_bytes();
+    (0..b.len()).find(|&i| b[i] == b':' && (i + 1 == b.len() || b[i + 1] == b' ' || b[i + 1] == b'\t'))
+}
+
+/// Every argv token that names a file (pefixup, build-infra, a launcher): its content is
+/// part of the action, since a changed tool changes the output with no source change.
+fn arg_files(spec: &Spec, roots: &Roots) -> Result<BTreeMap<String, String>> {
+    let mut m = BTreeMap::new();
+    for a in &spec.cmd {
+        let p = Path::new(a);
+        if p.is_absolute() && p.is_file() {
+            m.insert(roots.norm(a), hash_file(p)?);
+        }
+    }
+    Ok(m)
+}
+
+/// The toolchain cargo's depfile does not name: rustc and the native tools (the store's
+/// own artifact-toolchain.json), and each linker `.cargo/config.toml` names, resolved
+/// through the .build-tools symlink to its pinned unpack (path, size and mtime: an
+/// unpack is never edited in place, and hashing lld per lookup would cost more than
+/// the rest of the key).
+fn toolchain_identity(root: &Path) -> BTreeMap<String, String> {
+    let mut m = BTreeMap::new();
+    let manifest = root.join(".cache/vibeos-build/artifact-toolchain.json");
+    m.insert("@toolchain".into(), hash_file(&manifest).unwrap_or_else(|_| "missing".into()));
+    let config = fs::read_to_string(root.join("sdk/lib/rust/.cargo/config.toml")).unwrap_or_default();
+    for line in config.lines() {
+        let Some(v) = line.trim().strip_prefix("linker").map(str::trim_start).and_then(|r| r.strip_prefix('=')) else { continue };
+        let linker = v.trim().trim_matches('"');
+        let id = fs::canonicalize(linker).and_then(|p| {
+            let md = fs::metadata(&p)?;
+            Ok(format!("{}|{}|{:?}", p.display(), md.len(), md.modified()?))
+        });
+        m.insert(format!("@linker:{linker}"), id.unwrap_or_else(|_| "missing".into()));
+    }
+    m
+}
+
+fn bypass_reason(spec: &Spec, env: &BTreeMap<String, String>) -> Option<String> {
+    if env.get("VIBEOS_CELL_CACHE").map(String::as_str) == Some("0") {
+        return Some("VIBEOS_CELL_CACHE=0".into());
+    }
+    for k in BYPASS_ENV {
+        if env.get(*k).is_some_and(|v| !v.is_empty()) {
+            return Some(format!("{k} is set"));
+        }
+        let prefix = format!("{k}=");
+        if spec.env.iter().any(|a| a.strip_prefix(&prefix).is_some_and(|v| !v.is_empty())) {
+            return Some(format!("{k} is set on the command"));
+        }
+    }
+    None
+}
+
+/// The action key: everything about the edge except its input contents.
+pub fn action_key(spec: &Spec, roots: &Roots, env: &BTreeMap<String, String>, tools: &BTreeMap<String, String>) -> String {
+    let mut h = Sha256::new();
+    let mut put = |k: &str, v: &str| {
+        h.update(k.as_bytes());
+        h.update([0]);
+        h.update(v.as_bytes());
+        h.update([1]);
+    };
+    put("schema", SCHEMA);
+    put("cwd", &roots.norm(&std::env::current_dir().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default()));
+    for o in &spec.outs {
+        put("out", &roots.norm(o));
+    }
+    put("depfile", &roots.norm(&spec.depfile));
+    for e in &spec.env {
+        put("env", &roots.norm(e));
+    }
+    for a in &spec.cmd {
+        put("arg", &roots.norm(a));
+    }
+    for k in KEYED_ENV {
+        put(k, env.get(*k).map(String::as_str).unwrap_or("\u{0}unset"));
+    }
+    for (p, id) in tools {
+        put("tool", &format!("{p}={id}"));
+    }
+    format!("{:x}", h.finalize())
+}
+
+/// Paths the key treats specially: the cargo target dir is cargo's own intermediates
+/// (build.rs rewrites its body-storage archives every run), derived from the other
+/// inputs, so it is left out; the artifact store's blobs are content-addressed and
+/// immutable, so their path is their identity.
+#[derive(Clone, Debug, Default)]
+pub struct Scope {
+    pub target_dir: Option<String>,
+    pub store: Option<String>,
+}
+
+fn under(p: &str, dir: &Option<String>) -> bool {
+    dir.as_deref().is_some_and(|d| p.strip_prefix(d).is_some_and(|r| r.is_empty() || r.starts_with('/')))
+}
+
+fn input_key(list: &[String], roots: &Roots, scope: &Scope, memo: &mut HashMap<PathBuf, (String, SystemTime)>) -> Result<(String, SystemTime)> {
+    let mut h = Sha256::new();
+    let mut newest = SystemTime::UNIX_EPOCH;
+    for p in list {
+        let real = roots.expand(p);
+        if under(&real, &scope.store) {
+            h.update(format!("{p}\0store\n").as_bytes());
+            continue;
+        }
+        let (id, t) = input_identity(Path::new(&real), memo)?;
+        newest = newest.max(t);
+        h.update(format!("{p}\0{id}\n").as_bytes());
+    }
+    Ok((format!("{:x}", h.finalize()), newest))
+}
+
+pub struct Cache {
+    pub dir: PathBuf,
+}
+
+impl Cache {
+    fn blob(&self, h: &str) -> PathBuf {
+        self.dir.join("blobs").join(&h[..2]).join(h)
+    }
+    fn action_dir(&self, a: &str) -> PathBuf {
+        self.dir.join("actions").join(&a[..2]).join(a)
+    }
+    fn put_blob(&self, bytes: &[u8]) -> Result<String> {
+        let h = sha(bytes);
+        let dst = self.blob(&h);
+        if dst.is_file() {
+            touch(&dst);
+            return Ok(h);
+        }
+        fs::create_dir_all(dst.parent().unwrap())?;
+        let tmp = dst.with_extension(format!("tmp.{}", std::process::id()));
+        let _ = fs::remove_file(&tmp);
+        crate::artifact_store::write_new(&tmp, bytes).map_err(|e| Error::from(e.to_string()))?;
+        // Content-addressed: losing the race to an identical writer is fine.
+        if !crate::artifact_store::rename_noreplace(&tmp, &dst).map_err(|e| Error::from(e.to_string()))? {
+            let _ = fs::remove_file(&tmp);
+        }
+        Ok(h)
+    }
+    fn lists(&self, action: &str) -> Vec<(SystemTime, Vec<String>)> {
+        let Ok(rd) = fs::read_dir(self.action_dir(action)) else { return vec![] };
+        let mut v: Vec<_> = rd
+            .flatten()
+            .filter(|e| e.file_name().to_string_lossy().starts_with("list-"))
+            .filter_map(|e| {
+                let t = e.metadata().ok()?.modified().ok()?;
+                let text = fs::read_to_string(e.path()).ok()?;
+                Some((t, text.lines().map(String::from).collect()))
+            })
+            .collect();
+        v.sort_by(|a, b| b.0.cmp(&a.0));
+        v.truncate(MAX_LISTS);
+        v
+    }
+    /// The entry the inputs select: (output blobs in spec order, depfile blob).
+    fn lookup(&self, action: &str, roots: &Roots, scope: &Scope) -> Result<Option<(Vec<String>, String)>> {
+        let mut memo = HashMap::new();
+        for (_, list) in self.lists(action) {
+            let (ik, _) = input_key(&list, roots, scope, &mut memo)?;
+            let entry = self.action_dir(action).join(format!("entry-{ik}"));
+            let Ok(text) = fs::read_to_string(&entry) else { continue };
+            let mut blobs: Vec<String> = text.lines().map(String::from).collect();
+            let Some(dep) = blobs.pop() else { continue };
+            if blobs.iter().chain([&dep]).all(|b| b.len() == 64 && self.blob(b).is_file()) {
+                touch(&entry);
+                return Ok(Some((blobs, dep)));
+            }
+        }
+        Ok(None)
+    }
+}
+
+fn touch(p: &Path) {
+    let now = SystemTime::now();
+    if let Ok(f) = fs::File::options().append(true).open(p).or_else(|_| fs::File::open(p)) {
+        let _ = f.set_modified(now);
+    }
+}
+
+/// Write `bytes` to `dst` unless it already holds exactly them (restat then sees the
+/// old mtime and prunes the edge's consumers).
+fn restore(dst: &Path, src: &Path) -> Result<()> {
+    if dst.is_file() && crate::artifact_store::same_bytes(dst, src).unwrap_or(false) {
+        return Ok(());
+    }
+    fs::create_dir_all(dst.parent().unwrap())?;
+    let tmp = dst.with_extension(format!("cellcache.{}", std::process::id()));
+    let _ = fs::remove_file(&tmp);
+    fs::copy(src, &tmp)?;
+    fs::set_permissions(&tmp, fs::Permissions::from_mode(0o755))?;
+    fs::rename(&tmp, dst)?;
+    Ok(())
+}
+
+fn run_chain(spec: &Spec) -> Result<i32> {
+    // A restored .exe that cargo never wrote: delete it, so cargo's fingerprint cannot
+    // call an older build fresh and leave the restored bytes in place.
+    for o in &spec.outs {
+        let marker = restored_marker(o);
+        if marker.exists() {
+            let _ = fs::remove_file(o);
+            let _ = fs::remove_file(&marker);
+        }
+    }
+    let c = &spec.cmd;
+    let first = c.first().ok_or("cell-cache: no command after --")?;
+    let st = Command::new(first).args(&c[1..]).status()
+        .map_err(|e| Error::from(format!("cell-cache: cannot run {first}: {e}")))?;
+    Ok(st.code().unwrap_or(1))
+}
+
+fn restored_marker(out: &str) -> PathBuf {
+    PathBuf::from(format!("{out}.cell-cache"))
+}
+
+fn cap_bytes(env: &BTreeMap<String, String>) -> u64 {
+    env.get("VIBEOS_CELL_CACHE_MAX_GIB").and_then(|v| v.parse().ok()).unwrap_or(DEFAULT_CAP_GIB) << 30
+}
+
+/// Drop least-recently-used blobs past the cap, at most hourly. An entry whose blob is
+/// gone is a miss, so this never needs to touch entries.
+fn prune(cache: &Cache, cap: u64) {
+    let stamp = cache.dir.join("last-prune");
+    if fs::metadata(&stamp).and_then(|m| m.modified()).is_ok_and(|t| t.elapsed().unwrap_or_default() < Duration::from_secs(3600)) {
+        return;
+    }
+    let _ = fs::write(&stamp, b"");
+    let mut blobs = vec![];
+    for shard in fs::read_dir(cache.dir.join("blobs")).into_iter().flatten().flatten() {
+        for b in fs::read_dir(shard.path()).into_iter().flatten().flatten() {
+            if let Ok(m) = b.metadata() {
+                blobs.push((m.modified().unwrap_or(SystemTime::UNIX_EPOCH), m.len(), b.path()));
+            }
+        }
+    }
+    let mut total: u64 = blobs.iter().map(|b| b.1).sum();
+    blobs.sort();
+    for (_, len, p) in blobs {
+        if total <= cap {
+            break;
+        }
+        if fs::remove_file(&p).is_ok() {
+            total -= len;
+        }
+    }
+}
+
+pub struct Outcome {
+    pub hit: bool,
+    pub rc: i32,
+    pub note: String,
+}
+
+/// Serve the edge from the cache or run it and record it.
+pub fn serve(spec: &Spec, cache: &Cache, roots: &Roots, env: &BTreeMap<String, String>, self_id: &str) -> Result<Outcome> {
+    serve_with(spec, cache, roots, env, self_id, &toolchain_identity(Path::new(&roots.canon)))
+}
+
+fn serve_with(spec: &Spec, cache: &Cache, roots: &Roots, env: &BTreeMap<String, String>, self_id: &str, toolchain: &BTreeMap<String, String>) -> Result<Outcome> {
+    let target_dir = spec.env.iter().find_map(|e| e.strip_prefix("CARGO_TARGET_DIR="))
+        .or_else(|| env.get("CARGO_TARGET_DIR").map(String::as_str))
+        .map(|d| roots.expand(&roots.norm(d)));
+    let scope = Scope { target_dir, store: cache.dir.parent().map(|p| p.to_string_lossy().into_owned()) };
+    if let Some(why) = bypass_reason(spec, env) {
+        return Ok(Outcome { hit: false, rc: run_chain(spec)?, note: format!("bypass: {why}") });
+    }
+    let mut tools = match arg_files(spec, roots) {
+        Ok(t) => t,
+        Err(e) => return Ok(Outcome { hit: false, rc: run_chain(spec)?, note: format!("bypass: {e}") }),
+    };
+    tools.insert("@self".into(), self_id.into());
+    tools.extend(toolchain.iter().map(|(k, v)| (k.clone(), v.clone())));
+    let action = action_key(spec, roots, env, &tools);
+    match cache.lookup(&action, roots, &scope) {
+        Ok(Some((outs, dep))) if outs.len() == spec.outs.len() => {
+            let restored = (|| -> Result<()> {
+                for (o, b) in spec.outs.iter().zip(&outs) {
+                    restore(Path::new(o), &cache.blob(b))?;
+                    fs::write(restored_marker(o), b"")?;
+                }
+                let text = fs::read_to_string(cache.blob(&dep))?;
+                fs::write(&spec.depfile, roots.expand(&text))?;
+                Ok(())
+            })();
+            match restored {
+                Ok(()) => return Ok(Outcome { hit: true, rc: 0, note: format!("hit {}", &action[..12]) }),
+                Err(e) => eprintln!("cell-cache: restore failed, building: {e}"),
+            }
+        }
+        Ok(_) => {}
+        Err(e) => eprintln!("cell-cache: lookup failed, building: {e}"),
+    }
+    let started = SystemTime::now();
+    let rc = run_chain(spec)?;
+    if rc != 0 {
+        return Ok(Outcome { hit: false, rc, note: "miss (failed)".into() });
+    }
+    let note = match record(spec, cache, roots, &scope, &action, started) {
+        Ok(n) => n,
+        Err(e) => format!("miss, not recorded: {e}"),
+    };
+    prune(cache, cap_bytes(env));
+    Ok(Outcome { hit: false, rc: 0, note })
+}
+
+fn record(spec: &Spec, cache: &Cache, roots: &Roots, scope: &Scope, action: &str, started: SystemTime) -> Result<String> {
+    let dep_text = fs::read_to_string(&spec.depfile)?;
+    let outs: BTreeSet<String> = spec.outs.iter().map(|o| roots.norm(o)).collect();
+    let list: Vec<String> = spec.inputs.iter().cloned().chain(depfile_inputs(&dep_text))
+        .map(|p| roots.norm(&p))
+        .filter(|p| !outs.contains(p) && !under(&roots.expand(p), &scope.target_dir))
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect();
+    let mut memo = HashMap::new();
+    let (ik, newest) = input_key(&list, roots, scope, &mut memo)?;
+    // An input written during the run may not be what the run read: don't record.
+    if newest + Duration::from_secs(1) >= started {
+        return Ok("miss, not recorded: an input changed during the build".into());
+    }
+    let mut blobs = vec![];
+    for o in &spec.outs {
+        blobs.push(cache.put_blob(&fs::read(o)?)?);
+    }
+    blobs.push(cache.put_blob(roots.norm(&dep_text).as_bytes())?);
+    let dir = cache.action_dir(action);
+    fs::create_dir_all(&dir)?;
+    let list_text = list.join("\n") + "\n";
+    write_replace(&dir.join(format!("list-{}", &sha(list_text.as_bytes())[..16])), list_text.as_bytes())?;
+    write_replace(&dir.join(format!("entry-{ik}")), (blobs.join("\n") + "\n").as_bytes())?;
+    Ok(format!("miss, recorded {} ({} inputs)", &action[..12], list.len()))
+}
+
+fn write_replace(p: &Path, bytes: &[u8]) -> Result<()> {
+    let tmp = p.with_extension(format!("tmp.{}", std::process::id()));
+    let mut f = fs::File::create(&tmp)?;
+    f.write_all(bytes)?;
+    f.sync_all()?;
+    fs::rename(&tmp, p)?;
+    Ok(())
+}
+
+/// `build-infra cell-cache --spec FILE -- LAUNCHER... cargo build ...`.
+pub fn execute(root: &Path, argv: &[String]) -> Result<i32> {
+    const USAGE: &str = "usage: build-infra cell-cache --spec FILE -- COMMAND...";
+    let (flag, spec_path, dashes) = (argv.first(), argv.get(1), argv.get(2));
+    if flag.map(String::as_str) != Some("--spec") || dashes.map(String::as_str) != Some("--") || argv.len() < 4 {
+        return Err(USAGE.into());
+    }
+    let mut spec = parse_spec(&fs::read_to_string(spec_path.unwrap())?)?;
+    spec.cmd = argv[3..].to_vec();
+    let env: BTreeMap<String, String> = std::env::vars().collect();
+    let canon = root.to_string_lossy().into_owned();
+    let roots = Roots { real: real_root(&canon), canon };
+    let store = env.get("VIBEOS_ARTIFACT_STORE_ROOT").filter(|v| !v.is_empty()).map(PathBuf::from)
+        .or_else(|| env.get("HOME").map(|h| Path::new(h).join("vibeos-artifact-store")));
+    let Some(store) = store else {
+        return run_chain(&spec);
+    };
+    let cache = Cache { dir: store.join("cells-v1") };
+    let self_id = std::env::current_exe().ok().and_then(|p| hash_file(&p).ok()).unwrap_or_default();
+    let o = serve(&spec, &cache, &roots, &env, &self_id)?;
+    if env.get("VIBEOS_CELL_CACHE_TRACE").is_some_and(|v| v == "1") || o.hit {
+        eprintln!("cell-cache: {} {}", spec.outs[0], o.note);
+    }
+    Ok(o.rc)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn roots(canon: &Path, real: Option<&Path>) -> Roots {
+        Roots { canon: canon.to_string_lossy().into(), real: real.map(|r| r.to_string_lossy().into()) }
+    }
+
+    #[test]
+    fn spec_round_trip_and_errors() {
+        let s = parse_spec(&format!("{SCHEMA}\nout\t/w/a.exe\ndepfile\t/w/a.d\ninput\t/w/x\nenv\tRUSTFLAGS=-C a b\n")).unwrap();
+        assert_eq!(s.env, vec!["RUSTFLAGS=-C a b".to_string()]);
+        assert_eq!(s.inputs, vec!["/w/x".to_string()]);
+        assert!(parse_spec("nope\n").is_err());
+        assert!(parse_spec(&format!("{SCHEMA}\nout\t/o\n")).is_err(), "no depfile");
+        assert!(parse_spec(&format!("{SCHEMA}\nout\t/o\ndepfile\t/d\nbogus\tx\n")).is_err());
+    }
+
+    #[test]
+    fn both_roots_map_to_one_token_at_path_boundaries_only() {
+        let r = Roots { canon: "/tmp/vibeos".into(), real: Some("/home/u/wt".into()) };
+        assert_eq!(r.norm("/tmp/vibeos/a /home/u/wt/b: X=/tmp/vibeos"), format!("{TOKEN}/a {TOKEN}/b: X={TOKEN}"));
+        assert_eq!(r.norm("/tmp/vibeos-other/a /home/u/wt2/b"), "/tmp/vibeos-other/a /home/u/wt2/b");
+        assert_eq!(r.expand(&r.norm("/home/u/wt/c")), "/tmp/vibeos/c");
+    }
+
+    #[test]
+    fn depfile_parsing_handles_continuations_and_escapes() {
+        let d = "/o/a.dll: /s/x.rs \\\n  /s/with\\ space.rs /s/y.a\n/s/x.rs:\n";
+        assert_eq!(depfile_inputs(d), vec!["/s/x.rs", "/s/with space.rs", "/s/y.a"]);
+    }
+
+    /// A fake cell: a chain that "links" out.dll from two sources, one only in the
+    /// depfile (like a crate source) and one only in DEPENDS (like an import library).
+    struct Fixture {
+        _t: tempfile::TempDir,
+        root: PathBuf,
+        cache: Cache,
+        spec: Spec,
+        runs: PathBuf,
+    }
+
+    /// Through a rename: a write fd that a parallel test's fork inherits makes the exec
+    /// fail with ETXTBSY.
+    fn write_script(p: &Path, text: &str) {
+        let tmp = p.with_extension("tmp");
+        fs::write(&tmp, text).unwrap();
+        fs::set_permissions(&tmp, fs::Permissions::from_mode(0o755)).unwrap();
+        fs::rename(&tmp, p).unwrap();
+    }
+
+    fn fixture() -> Fixture {
+        let t = tempfile::tempdir().unwrap();
+        let root = t.path().join("wt");
+        fs::create_dir_all(root.join("src/dir")).unwrap();
+        fs::write(root.join("src/body.rs"), "fn body() {}").unwrap();
+        fs::write(root.join("src/dir/m.rs"), "mod m;").unwrap();
+        fs::write(root.join("libimp.a"), "imports").unwrap();
+        let tool = root.join("pefixup");
+        write_script(&tool, "#!/bin/sh\nexec sh -c \"$1\"\n");
+        let runs = root.join("runs");
+        let out = root.join("out.dll");
+        let dep = root.join("out.dll.d");
+        let r = root.display();
+        let script = format!(
+            "if [ -e {out} ]; then echo kept >> {runs}; else echo absent >> {runs}; fi; \
+             cat {r}/src/body.rs {r}/src/dir/m.rs {r}/libimp.a > {out}; \
+             printf '%s: %s %s\\n' {out} {r}/src/body.rs {r}/src/dir > {dep}",
+            runs = runs.display(), out = out.display(), dep = dep.display());
+        let spec = Spec {
+            outs: vec![out.to_string_lossy().into()],
+            depfile: dep.to_string_lossy().into(),
+            inputs: vec![root.join("libimp.a").to_string_lossy().into()],
+            env: vec!["CARGO_BUILD_JOBS=1".into()],
+            // Through sh, not exec'd: a parallel test's fork can hold the script's write
+            // fd open across our exec (ETXTBSY). The script still keys, as an argv file.
+            cmd: vec!["/bin/sh".into(), tool.to_string_lossy().into(), script],
+        };
+        let cache = Cache { dir: t.path().join("store/cells-v1") };
+        Fixture { root, cache, spec, runs, _t: t }
+    }
+
+    fn age(root: &Path) {
+        // Inputs older than the run, as in any real build (the race check).
+        let old = SystemTime::now() - Duration::from_secs(60);
+        let mut all = vec![];
+        walk(root, root, &mut all).unwrap();
+        for (rel, p) in all {
+            if rel.starts_with("out.dll") || rel == "runs" || rel.ends_with(".cell-cache") {
+                continue;
+            }
+            let _ = fs::File::open(p).and_then(|f| f.set_modified(old));
+        }
+    }
+
+    fn go(f: &Fixture, env: &BTreeMap<String, String>, self_id: &str) -> Outcome {
+        age(&f.root);
+        let r = roots(&f.root, None);
+        serve(&f.spec, &f.cache, &r, env, self_id).unwrap()
+    }
+
+    fn runs(f: &Fixture) -> usize {
+        fs::read_to_string(&f.runs).map(|s| s.lines().count()).unwrap_or(0)
+    }
+
+    #[test]
+    fn a_hit_restores_identical_bytes_without_running_the_chain() {
+        let f = fixture();
+        let env = BTreeMap::new();
+        let first = go(&f, &env, "tool-v1");
+        assert!(!first.hit && first.rc == 0, "{}", first.note);
+        assert!(first.note.contains("recorded"), "{}", first.note);
+        let fresh = fs::read(&f.spec.outs[0]).unwrap();
+        let dep = fs::read_to_string(&f.spec.depfile).unwrap();
+        fs::remove_file(&f.spec.outs[0]).unwrap();
+        fs::remove_file(&f.spec.depfile).unwrap();
+        let second = go(&f, &env, "tool-v1");
+        assert!(second.hit, "{}", second.note);
+        assert_eq!(runs(&f), 1, "a hit must not run the chain");
+        assert_eq!(fs::read(&f.spec.outs[0]).unwrap(), fresh, "byte-identical to the fresh build");
+        assert_eq!(fs::read_to_string(&f.spec.depfile).unwrap(), dep);
+    }
+
+    #[test]
+    fn a_hit_leaves_an_identical_output_untouched_for_restat() {
+        let f = fixture();
+        let env = BTreeMap::new();
+        go(&f, &env, "t");
+        let old = SystemTime::now() - Duration::from_secs(3600);
+        fs::File::options().append(true).open(&f.spec.outs[0]).unwrap().set_modified(old).unwrap();
+        assert!(go(&f, &env, "t").hit);
+        assert_eq!(fs::metadata(&f.spec.outs[0]).unwrap().modified().unwrap(), old);
+    }
+
+    #[test]
+    fn every_kind_of_input_change_misses() {
+        let f = fixture();
+        let env = BTreeMap::new();
+        go(&f, &env, "t");
+        // A depfile input (crate source).
+        fs::write(f.root.join("src/body.rs"), "fn body() { 1; }").unwrap();
+        assert!(!go(&f, &env, "t").hit);
+        assert!(go(&f, &env, "t").hit);
+        // A DEPENDS-only input (import library), absent from the depfile.
+        fs::write(f.root.join("libimp.a"), "imports v2").unwrap();
+        assert!(!go(&f, &env, "t").hit);
+        assert!(go(&f, &env, "t").hit);
+        // A file added to a directory the depfile lists.
+        fs::write(f.root.join("src/dir/new.rs"), "").unwrap();
+        assert!(!go(&f, &env, "t").hit);
+        assert!(go(&f, &env, "t").hit);
+        // A tool named on the command line.
+        write_script(&f.root.join("pefixup"), "#!/bin/sh\n# v2\nexec sh -c \"$1\"\n");
+        assert!(!go(&f, &env, "t").hit);
+        assert!(go(&f, &env, "t").hit);
+        // The toolchain: this binary, and the keyed environment.
+        assert!(!go(&f, &env, "t2").hit);
+        let env2 = BTreeMap::from([("RUSTFLAGS".to_string(), "-C opt-level=2".to_string())]);
+        assert!(!go(&f, &env2, "t2").hit);
+        assert!(go(&f, &env2, "t2").hit);
+        assert_eq!(runs(&f), 7);
+    }
+
+    #[test]
+    fn going_back_to_old_inputs_hits_the_old_entry() {
+        let f = fixture();
+        let env = BTreeMap::new();
+        go(&f, &env, "t");
+        let v1 = fs::read(&f.spec.outs[0]).unwrap();
+        fs::write(f.root.join("src/body.rs"), "changed").unwrap();
+        go(&f, &env, "t");
+        fs::write(f.root.join("src/body.rs"), "fn body() {}").unwrap();
+        assert!(go(&f, &env, "t").hit);
+        assert_eq!(fs::read(&f.spec.outs[0]).unwrap(), v1);
+    }
+
+    #[test]
+    fn side_outputs_and_verify_runs_bypass() {
+        let f = fixture();
+        go(&f, &BTreeMap::new(), "t");
+        for k in ["VIBEOS_LINK_MAP", "VIBEOS_EMIT_LLVM_IR", "VIBEOS_ARTIFACT_VERIFY_NONCE"] {
+            let env = BTreeMap::from([(k.to_string(), "1".to_string())]);
+            let o = go(&f, &env, "t");
+            assert!(!o.hit && o.note.starts_with("bypass"), "{k}: {}", o.note);
+        }
+        let off = BTreeMap::from([("VIBEOS_CELL_CACHE".to_string(), "0".to_string())]);
+        assert!(!go(&f, &off, "t").hit);
+    }
+
+    #[test]
+    fn an_input_written_during_the_run_is_not_recorded() {
+        let f = fixture();
+        let r = roots(&f.root, None);
+        // No age(): the inputs are newer than the run's start.
+        let o = serve(&f.spec, &f.cache, &r, &BTreeMap::new(), "t").unwrap();
+        assert!(o.note.contains("not recorded"), "{}", o.note);
+        assert!(!serve(&f.spec, &f.cache, &r, &BTreeMap::new(), "t").unwrap().hit);
+    }
+
+    #[test]
+    fn a_failed_chain_is_not_recorded() {
+        let mut f = fixture();
+        f.spec.cmd = vec!["false".into()];
+        let o = go(&f, &BTreeMap::new(), "t");
+        assert_ne!(o.rc, 0);
+        assert!(!go(&f, &BTreeMap::new(), "t").hit);
+    }
+
+    #[test]
+    fn a_miss_after_a_hit_deletes_the_restored_output_so_cargo_relinks() {
+        let f = fixture();
+        let env = BTreeMap::new();
+        go(&f, &env, "t");
+        assert!(go(&f, &env, "t").hit);
+        assert!(restored_marker(&f.spec.outs[0]).exists());
+        fs::write(f.root.join("src/body.rs"), "changed").unwrap();
+        assert!(!go(&f, &env, "t").hit);
+        let log = fs::read_to_string(&f.runs).unwrap();
+        assert_eq!(log.lines().last(), Some("absent"), "the restored .exe must be gone before cargo runs: {log}");
+        assert!(!restored_marker(&f.spec.outs[0]).exists());
+    }
+
+    #[test]
+    fn cargo_intermediates_in_the_depfile_neither_key_nor_block_recording() {
+        let mut f = fixture();
+        let tdir = f.root.join("target");
+        fs::create_dir_all(&tdir).unwrap();
+        // build.rs rewrites its body-storage archive every run and cargo lists it.
+        let arch = tdir.join("body.a");
+        f.spec.cmd[2] = format!("{}; date +%N > {a}; printf ' %s\\n' {a} >> {d}", f.spec.cmd[2], a = arch.display(), d = f.spec.depfile);
+        f.spec.env.push(format!("CARGO_TARGET_DIR={}", tdir.display()));
+        let o = go(&f, &BTreeMap::new(), "t");
+        assert!(o.note.contains("recorded"), "{}", o.note);
+        assert!(go(&f, &BTreeMap::new(), "t").hit);
+    }
+
+    #[test]
+    fn a_toolchain_or_linker_change_misses() {
+        let f = fixture();
+        let env = BTreeMap::new();
+        let r = roots(&f.root, None);
+        let tc = |rustc: &str, lld: &str| BTreeMap::from([("@toolchain".to_string(), rustc.to_string()), ("@linker:x".to_string(), lld.to_string())]);
+        age(&f.root);
+        serve_with(&f.spec, &f.cache, &r, &env, "t", &tc("rustc-1", "lld-1")).unwrap();
+        assert!(serve_with(&f.spec, &f.cache, &r, &env, "t", &tc("rustc-1", "lld-1")).unwrap().hit);
+        assert!(!serve_with(&f.spec, &f.cache, &r, &env, "t", &tc("rustc-2", "lld-1")).unwrap().hit);
+        assert!(!serve_with(&f.spec, &f.cache, &r, &env, "t", &tc("rustc-1", "lld-2")).unwrap().hit);
+    }
+
+    #[test]
+    fn the_toolchain_identity_reads_the_manifest_and_resolves_linkers() {
+        let t = tempfile::tempdir().unwrap();
+        let root = t.path();
+        fs::create_dir_all(root.join(".cache/vibeos-build")).unwrap();
+        fs::create_dir_all(root.join("sdk/lib/rust/.cargo")).unwrap();
+        fs::create_dir_all(root.join("unpack-v1/bin")).unwrap();
+        fs::write(root.join("unpack-v1/bin/clang"), "v1").unwrap();
+        std::os::unix::fs::symlink(root.join("unpack-v1"), root.join("tools")).unwrap();
+        fs::write(root.join(".cache/vibeos-build/artifact-toolchain.json"), "{}").unwrap();
+        let linker = root.join("tools/bin/clang");
+        fs::write(root.join("sdk/lib/rust/.cargo/config.toml"), format!("[target.x]\nlinker = \"{}\"\n", linker.display())).unwrap();
+        let a = toolchain_identity(root);
+        assert!(a[&format!("@linker:{}", linker.display())].contains("unpack-v1"), "{a:?}");
+        fs::create_dir_all(root.join("unpack-v2/bin")).unwrap();
+        fs::write(root.join("unpack-v2/bin/clang"), "v2").unwrap();
+        fs::remove_file(root.join("tools")).unwrap();
+        std::os::unix::fs::symlink(root.join("unpack-v2"), root.join("tools")).unwrap();
+        assert_ne!(toolchain_identity(root), a, "a repointed toolchain symlink changes the key");
+    }
+
+    #[test]
+    fn a_missing_blob_is_a_miss_not_an_error() {
+        let f = fixture();
+        go(&f, &BTreeMap::new(), "t");
+        fs::remove_dir_all(f.cache.dir.join("blobs")).unwrap();
+        let o = go(&f, &BTreeMap::new(), "t");
+        assert!(!o.hit && o.rc == 0, "{}", o.note);
+    }
+}

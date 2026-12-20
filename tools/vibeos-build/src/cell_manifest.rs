@@ -88,6 +88,20 @@ pub fn parse_cell(outs: &str, command: &str, arch: &str) -> Result<Value> {
         }
         _ => at,
     };
+    // The whole-cell cache (artifact_cell.rs) sits before the launcher:
+    // `<repo>/tools/build-infra cell-cache --spec FILE --`. Not cell data either.
+    let env_end = match run.get(env_end.saturating_sub(5)..env_end) {
+        Some([prog, sub, spec, _, dashes])
+            if env_end >= 8
+                && prog.ends_with("/build-infra")
+                && sub == "cell-cache"
+                && spec == "--spec"
+                && dashes == "--" =>
+        {
+            env_end - 5
+        }
+        _ => env_end,
+    };
     let mut env = BTreeMap::new();
     for arg in &run[3..env_end] {
         let (k, v) = arg

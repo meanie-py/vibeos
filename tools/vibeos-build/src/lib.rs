@@ -133,6 +133,7 @@ pub mod artifact_worker;
 pub mod artifact_economics;
 pub mod artifact_history;
 
+pub mod artifact_cell;
 pub mod artifact_store;
 pub mod artifact_store_api;
 
