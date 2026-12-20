@@ -334,14 +334,15 @@ is a lead.
       syssetup). GetTimeZoneInformationForYear reads the
       zone's own rule for that year; EnumDynamicTimeZoneInformation and
       GetDynamicTimeZoneInformationEffectiveYears are in advapi32. System
-      information class 102 is on branch `sysinfo-dynamic-tz` with an ntdll apitest (compiles,
-      not booted yet); it also returns the key name and daylight switch, which
+      information class 102 is on branch `sysinfo-dynamic-tz` with an ntdll apitest (passes
+      on amd64, `20261220-101009-zo2qJ0`); it also returns the key name and daylight switch, which
       upstream leaves unfilled. Same branch: the zone data. `tools/codegen timezones` writes
       `hivetz.inf` from Wine's `kernelbase.rgs`: the current rule of the 83 zones we share (17
       of ours were out of date) and their yearly rules, and the 56 zones only Wine has, with its
       English names (1384 yearly rules in all). Three labels moved with
-      their offsets (Samoa, Santiago, Greenland). Not booted yet; `tools/payloads/timezone` runs
-      the suites. `tzres.dll` (strings only, from the same generator) holds every
+      their offsets (Samoa, Santiago, Greenland). `tools/payloads/timezone` runs
+      the suites; its first boot (same run) found the last error, the names' language and the
+      default zone's daylight bias wrong, fixed since and not yet rerun. `tzres.dll` (strings only, from the same generator) holds every
       zone's names in the 13 languages of `hivesft.inf`, and the `MUI_*` values point at it.
       RegLoadMUIStringW follows Wine's: size returned, flags checked, the module opened at its
       path. Owed: the 56 new names in languages other than English.
@@ -366,7 +367,7 @@ is a lead.
       the ACPI driver is meant for acpi_new. With it: HalConvertDeviceIdtToIrql and reporting
       every interrupt in HalpQueryResources. Read in outline only: e1774fe3d5 (legacy
       translators), which has the same consumer.
-    - Owed: the rest of the range.
+    - Every commit in 539b424a612..d352c31cca0 has a verdict above; what is owed is named there.
 - **Worktree `vibeos-upstream-sync`** (branch `upstream-sync-2`, fully merged): removed at park.
 
 ## RESUME HERE (2026-12-13; branch `upstream-sync-msxml3`, worktree `vibeos-d3dx9`)
