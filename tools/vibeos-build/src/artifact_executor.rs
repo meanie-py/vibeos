@@ -148,32 +148,43 @@ impl Default for ExecutorOptions {
 /// as if it had compiled them. A unit with no warnings still gets a line: the record also
 /// says which units were built. A replay line that is not JSON is a hard error.
 pub fn collect_diagnostics(target: &Path, destination: &Path) -> Result<Value> {
-    fn fingerprint_dirs(dir: &Path, out: &mut Vec<PathBuf>) -> Result<()> {
+    /// Every cargo unit's fingerprint directory, named as its unit. Cargo up to 1.92 keeps them
+    /// as `.fingerprint/<pkg>-<hash>/`; cargo 1.100's build-dir layout as
+    /// `build/<pkg>/<hash>/fingerprint/` (rust-1.100-bump-plan.md §3a item 1). Both are read,
+    /// so the bump cannot turn this into the "no units" error below.
+    fn unit_dirs(dir: &Path, out: &mut Vec<(String, PathBuf)>) -> Result<()> {
         for e in fs::read_dir(dir)? {
             let e = e?;
             if !e.file_type()?.is_dir() {
                 continue;
             }
             if e.file_name() == ".fingerprint" {
-                out.push(e.path());
+                for u in fs::read_dir(e.path())? {
+                    let u = u?;
+                    if u.file_type()?.is_dir() {
+                        out.push((u.file_name().to_string_lossy().into_owned(), u.path()));
+                    }
+                }
+            } else if e.file_name() == "fingerprint"
+                && dir.parent().and_then(|p| p.parent()).and_then(Path::file_name)
+                    == Some(std::ffi::OsStr::new("build"))
+            {
+                let hash = dir.file_name().unwrap_or_default().to_string_lossy();
+                let pkg = dir.parent().and_then(Path::file_name).unwrap_or_default();
+                out.push((format!("{}-{hash}", pkg.to_string_lossy()), e.path()));
             } else {
-                fingerprint_dirs(&e.path(), out)?;
+                unit_dirs(&e.path(), out)?;
             }
         }
         Ok(())
     }
-    let mut roots = vec![];
-    fingerprint_dirs(target, &mut roots)?;
-    roots.sort();
+    let mut dirs = vec![];
+    unit_dirs(target, &mut dirs)?;
+    dirs.sort();
     let (mut text, mut units, mut messages) = (String::new(), 0u64, 0u64);
-    for root in roots {
-        let mut dirs: Vec<_> = fs::read_dir(&root)?.collect::<std::io::Result<_>>()?;
-        dirs.sort_by_key(|e| e.file_name());
-        for unit in dirs {
-            if !unit.file_type()?.is_dir() {
-                continue;
-            }
-            let mut files: Vec<_> = fs::read_dir(unit.path())?.collect::<std::io::Result<_>>()?;
+    {
+        for (unit_name, unit_path) in dirs {
+            let mut files: Vec<_> = fs::read_dir(&unit_path)?.collect::<std::io::Result<_>>()?;
             files.sort_by_key(|e| e.file_name());
             let mut found = vec![];
             for f in files {
@@ -194,7 +205,7 @@ pub fn collect_diagnostics(target: &Path, destination: &Path) -> Result<Value> {
             }
             units += 1;
             messages += found.len() as u64;
-            let row = json!({"unit": unit.file_name().to_string_lossy(), "messages": found});
+            let row = json!({"unit": unit_name, "messages": found});
             text.push_str(&serde_json::to_string(&row)?);
             text.push('\n');
         }
@@ -204,7 +215,7 @@ pub fn collect_diagnostics(target: &Path, destination: &Path) -> Result<Value> {
     // would let rust_ub_deny pass builds it never read.
     if units == 0 {
         return Err(fail(format!(
-            "{}: a built cell has no cargo `.fingerprint/` units, so its diagnostics cannot be read (did cargo's build-dir layout change?)",
+            "{}: a built cell has no cargo units (neither `.fingerprint/<unit>/` nor `build/<pkg>/<hash>/fingerprint/`), so its diagnostics cannot be read (did cargo's build-dir layout change again?)",
             target.display()
         )));
     }
@@ -2081,6 +2092,32 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn diagnostics_read_cargo_1_100s_build_dir_layout_too() {
+        // cargo 1.100: build/<pkg>/<hash>/{out,fingerprint}/, no `.fingerprint/`. Cargo 1.92
+        // cannot produce it, so this fixture is the test until the bump (§3a item 1).
+        let t = tempfile::tempdir().unwrap();
+        let target = t.path().join("target");
+        let lib = target.join("x86_64-pc-windows-gnu/release/build/beep-rust/0123456789abcdef");
+        fs::create_dir_all(lib.join("fingerprint")).unwrap();
+        fs::create_dir_all(lib.join("out")).unwrap();
+        let warn = r#"{"$message_type":"diagnostic","message":"m","code":{"code":"static_mut_refs"}}"#;
+        fs::write(lib.join("fingerprint/output-lib-beep_rust"), format!("{warn}\n")).unwrap();
+        // A build script's own out/ that happens to hold a dir named `fingerprint` deeper down
+        // is not a unit: only build/<pkg>/<hash>/fingerprint counts.
+        fs::create_dir_all(lib.join("out/x/fingerprint")).unwrap();
+        let out = t.path().join("diagnostics.jsonl");
+        let record = collect_diagnostics(&target, &out).unwrap();
+        assert_eq!(
+            (record["units"].as_u64(), record["messages"].as_u64()),
+            (Some(1), Some(1))
+        );
+        let row: Value =
+            serde_json::from_str(fs::read_to_string(&out).unwrap().lines().next().unwrap())
+                .unwrap();
+        assert_eq!(row["unit"], "beep-rust-0123456789abcdef");
+    }
 
     #[test]
     fn diagnostics_record_every_unit_from_cargos_replay_files_and_refuse_a_corrupt_one() {
