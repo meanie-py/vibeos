@@ -158,7 +158,10 @@ impl RawC {
     fn text(&self, path: &Path) -> String {
         let mut c = self.cache.lock().unwrap();
         c.entry(path.to_path_buf())
-            .or_insert_with(|| std::fs::read_to_string(self.root.join(path)).unwrap_or_default())
+            .or_insert_with(|| {
+                std::fs::read_to_string(crate::oracle_root::source_path(&self.root, path))
+                    .unwrap_or_default()
+            })
             .clone()
     }
     /// Lowercased basenames this C file includes: its own includes, plus those of every quoted

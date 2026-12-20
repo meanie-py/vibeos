@@ -11,20 +11,23 @@
 #![allow(unused_assignments, static_mut_refs)]
 #![allow(clippy::all)]
 
-pub mod types; // bindgen island, per arch (gen_driver_types.sh d3dcompiler_43)
+// The island, the shared prelude, blob.c and utils.c live in d3dcompiler-common-rust (d3d10 links
+// them too); re-exported here so every `crate::types` / `crate::d3dcompiler_43::utils` path holds.
 #[macro_use]
-pub mod prelude; // the ONE import surface: types glob + debug macros + CRT externs
+extern crate d3dcompiler_common_rust;
+pub use d3dcompiler_common_rust::types;
+pub mod prelude; // the shared prelude + this module's INITGUID storage
 
 #[allow(clippy::module_inception)]
 pub mod d3dcompiler_43 {
     pub mod asmparser;
     pub mod asmshader; // asmshader.l + asmshader.y, over asmshader-rust
-    pub mod blob;
+    pub use d3dcompiler_common_rust::d3dcompiler_43::blob; // d3dcompiler-common-rust
     pub mod bytecodewriter;
     pub mod compiler;
     pub mod linker;
     pub mod reflection;
-    pub mod utils;
+    pub use d3dcompiler_common_rust::d3dcompiler_43::utils; // d3dcompiler-common-rust
 }
 
 // staticlib needs a panic handler + eh personality (no_std cohab); std supplies them under test.

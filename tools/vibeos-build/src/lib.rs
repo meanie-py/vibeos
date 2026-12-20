@@ -64,6 +64,17 @@ impl From<regex::Error> for Error {
 }
 pub type Result<T> = std::result::Result<T, Error>;
 pub const ARCHES: [&str; 3] = ["i386", "amd64", "arm64"];
+/// The architectures the gate boots and a push stamp requires: `tools/gate-arches.txt`, the one
+/// list the gate, `land`, land.py and the pre-push hook share. A subset of [`ARCHES`], which are
+/// the arches `build --arch` accepts: i386 stays buildable (WoW64 consumes build-i386) after it
+/// stops being booted.
+pub fn gate_arches() -> Vec<&'static str> {
+    include_str!("../../gate-arches.txt")
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty() && !l.starts_with('#'))
+        .collect()
+}
 /// Copy a git index to a scratch GIT_INDEX_FILE keeping its mtime. git treats an entry whose
 /// file mtime is not older than the index as "racily clean" and re-hashes it; a plain copy
 /// stamps the scratch index NOW, so a same-size edit made in the same second as the last
@@ -111,6 +122,7 @@ pub mod arm64_media;
 pub mod cargo;
 pub mod ccdb_shards;
 pub mod cell_manifest;
+pub mod code_identity;
 pub mod depfile;
 pub mod helper_api;
 pub mod json;
@@ -149,13 +161,16 @@ pub mod media_stage;
 pub mod cargo_orchestrate;
 
 pub mod build_policy;
+pub mod build_reporting;
 pub mod diskspace;
 pub mod prune;
 pub mod repro;
 pub mod retention;
 pub mod run_retention;
+pub mod stage_supervision;
 pub mod trim;
 pub mod warmth;
+pub mod workspace_inputs;
 
 pub mod build_bench;
 

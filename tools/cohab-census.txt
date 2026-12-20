@@ -226,6 +226,7 @@ base/applications/network/netsh/CMakeLists.txt	1	# interpreter.c # replaced by R
 base/applications/network/netsh/CMakeLists.txt	1	# netsh.c # replaced by Rust (sdk/lib/rust/netsh-rust/src/netsh/netsh.rs)
 base/applications/network/netsh/CMakeLists.txt	1	# wmi.c # replaced by Rust (sdk/lib/rust/netsh-rust/src/netsh/wmi.rs)
 base/applications/network/netstat/CMakeLists.txt	1	# netstat.c # replaced by Rust (sdk/lib/rust/netstat-rust/src/netstat/netstat.rs)
+base/applications/network/nettest/CMakeLists.txt	1	# nettest.c # replaced by Rust (sdk/lib/rust/nettest-rust/src/lib.rs)
 base/applications/network/nslookup/CMakeLists.txt	1	# nslookup.c # replaced by Rust (sdk/lib/rust/nslookup-rust/src/nslookup/nslookup.rs)
 base/applications/network/nslookup/CMakeLists.txt	1	# utility.c # replaced by Rust (sdk/lib/rust/nslookup-rust/src/nslookup/utility.rs)
 base/applications/network/ping/CMakeLists.txt	1	# ping.c # replaced by Rust (sdk/lib/rust/ping-rust/src/ping/ping.rs)
@@ -985,6 +986,9 @@ dll/directx/wine/d2d1/CMakeLists.txt	1	# mesh.c # replaced by Rust (sdk/lib/rust
 dll/directx/wine/d2d1/CMakeLists.txt	1	# state_block.c # replaced by Rust (sdk/lib/rust/d2d1-rust/src/d2d1/state_block.rs)
 dll/directx/wine/d2d1/CMakeLists.txt	1	# stroke.c # replaced by Rust (sdk/lib/rust/d2d1-rust/src/d2d1/stroke.rs)
 dll/directx/wine/d2d1/CMakeLists.txt	1	# wic_render_target.c # replaced by Rust (sdk/lib/rust/d2d1-rust/src/d2d1/wic_render_target.rs)
+dll/directx/wine/d3d10/CMakeLists.txt	1	# ${REACTOS_SOURCE_DIR}/dll/directx/wine/d3dcompiler_43/blob.c # replaced by Rust (sdk/lib/rust/d3dcompiler-common-rust/src/d3dcompiler_43/blob.rs)
+dll/directx/wine/d3d10/CMakeLists.txt	1	# ${REACTOS_SOURCE_DIR}/dll/directx/wine/d3dcompiler_43/reflection.c # replaced by Rust (its D3D_COMPILER_VERSION 0 arm: sdk/lib/rust/d3d10-rust/src/d3d10/reflection.rs)
+dll/directx/wine/d3d10/CMakeLists.txt	1	# ${REACTOS_SOURCE_DIR}/dll/directx/wine/d3dcompiler_43/utils.c # replaced by Rust (sdk/lib/rust/d3dcompiler-common-rust/src/d3dcompiler_43/utils.rs)
 dll/directx/wine/d3d10/CMakeLists.txt	1	# d3d10_main.c # replaced by Rust (sdk/lib/rust/d3d10-rust/src/d3d10/d3d10_main.rs)
 dll/directx/wine/d3d10/CMakeLists.txt	1	# effect.c # replaced by Rust (sdk/lib/rust/d3d10-rust/src/d3d10/effect.rs)
 dll/directx/wine/d3d10/CMakeLists.txt	1	# shader.c # replaced by Rust (sdk/lib/rust/d3d10-rust/src/d3d10/shader.rs)
@@ -1026,13 +1030,13 @@ dll/directx/wine/d3d9/CMakeLists.txt	1	# texture.c # replaced by Rust (sdk/lib/r
 dll/directx/wine/d3d9/CMakeLists.txt	1	# vertexdeclaration.c # replaced by Rust (sdk/lib/rust/d3d9-rust/src/d3d9/vertexdeclaration.rs)
 dll/directx/wine/d3d9/CMakeLists.txt	1	# volume.c # replaced by Rust (sdk/lib/rust/d3d9-rust/src/d3d9/volume.rs)
 dll/directx/wine/d3dcompiler_43/d3dcompiler.cmake	1	# ${_srcdir}/asmparser.c # replaced by Rust (sdk/lib/rust/d3dcompiler_43-rust/src/d3dcompiler_43/asmparser.rs)
-dll/directx/wine/d3dcompiler_43/d3dcompiler.cmake	1	# ${_srcdir}/blob.c # replaced by Rust (sdk/lib/rust/d3dcompiler_43-rust/src/d3dcompiler_43/blob.rs)
+dll/directx/wine/d3dcompiler_43/d3dcompiler.cmake	1	# ${_srcdir}/blob.c # replaced by Rust (sdk/lib/rust/d3dcompiler-common-rust/src/d3dcompiler_43/blob.rs)
 dll/directx/wine/d3dcompiler_43/d3dcompiler.cmake	1	# ${_srcdir}/bytecodewriter.c # replaced by Rust (sdk/lib/rust/d3dcompiler_43-rust/src/d3dcompiler_43/bytecodewriter.rs)
 dll/directx/wine/d3dcompiler_43/d3dcompiler.cmake	1	# ${_srcdir}/compiler.c # replaced by Rust (sdk/lib/rust/d3dcompiler_43-rust/src/d3dcompiler_43/compiler.rs)
 dll/directx/wine/d3dcompiler_43/d3dcompiler.cmake	1	# ${_srcdir}/compiler_version.c # replaced by Rust (generated per version: tools/codegen version-port, into each cell's src/version_data.rs)
 dll/directx/wine/d3dcompiler_43/d3dcompiler.cmake	1	# ${_srcdir}/linker.c # replaced by Rust (sdk/lib/rust/d3dcompiler_43-rust/src/d3dcompiler_43/linker.rs)
 dll/directx/wine/d3dcompiler_43/d3dcompiler.cmake	1	# ${_srcdir}/reflection.c # replaced by Rust (sdk/lib/rust/d3dcompiler_43-rust/src/d3dcompiler_43/reflection.rs)
-dll/directx/wine/d3dcompiler_43/d3dcompiler.cmake	1	# ${_srcdir}/utils.c # replaced by Rust (sdk/lib/rust/d3dcompiler_43-rust/src/d3dcompiler_43/utils.rs)
+dll/directx/wine/d3dcompiler_43/d3dcompiler.cmake	1	# ${_srcdir}/utils.c # replaced by Rust (sdk/lib/rust/d3dcompiler-common-rust/src/d3dcompiler_43/utils.rs)
 dll/directx/wine/d3dcompiler_43/d3dcompiler.cmake	1	# asmshader.tab.c # replaced by Rust (asmshader.y: sdk/lib/rust/asmshader-rust/src/parser.rs)
 dll/directx/wine/d3dcompiler_43/d3dcompiler.cmake	1	# asmshader.yy.c # replaced by Rust (asmshader.l: sdk/lib/rust/asmshader-rust/src/lexer.rs)
 dll/directx/wine/d3drm/CMakeLists.txt	1	# d3drm.c # replaced by Rust (sdk/lib/rust/d3drm-rust/src/d3drm/d3drm.rs)
@@ -2342,6 +2346,7 @@ dll/win32/ole32/CMakeLists.txt	1	# stg_prop.c — replaced by Rust (ole32-rust r
 dll/win32/ole32/CMakeLists.txt	1	# stg_stream.c — replaced by Rust (ole32-rust ring/stg_stream.rs — IStream over a stream inside a compound file)
 dll/win32/ole32/CMakeLists.txt	1	# storage32.c — replaced by Rust (ole32-rust ring/storage32.rs — the compound-file implementation: IStorage, the dir-entry tree, block chains, transactions)
 dll/win32/ole32/CMakeLists.txt	1	# stubmanager.c — replaced by Rust (ole32-rust stubmanager.rs — stub/ifstub lifetime)
+dll/win32/ole32/CMakeLists.txt	1	# stubmanager_seh.c and rpcss_seh.c (the guarded stub release and the guarded irpcss call)
 dll/win32/ole32/CMakeLists.txt	1	# usrmarshal.c — replaced by Rust (ole32-rust ring/usrmarshal.rs — the NDR *_User{Size,Marshal,Unmarshal,Free} helpers)
 dll/win32/oleacc/CMakeLists.txt	1	# client.c # replaced by Rust (sdk/lib/rust/oleacc-rust/src/oleacc/client.rs)
 dll/win32/oleacc/CMakeLists.txt	1	# guid.c # replaced by Rust (sdk/lib/rust/oleacc-rust/src/oleacc/guid.rs)
@@ -4101,6 +4106,7 @@ sdk/lib/epsapi/CMakeLists.txt	1	# enum/modules.c # replaced by Rust (sdk/lib/rus
 sdk/lib/epsapi/CMakeLists.txt	1	# enum/processes.c # replaced by Rust (sdk/lib/rust/epsapi-rust/src/epsapi/processes.rs)
 sdk/lib/evtlib/CMakeLists.txt	1	# The single evtlib.c is flipped; the kernel `evtlib` target keeps only a stub TU
 sdk/lib/evtlib/CMakeLists.txt	1	# ── kernel: drop evtlib.c, link libevtlib_rust.a ────────────────────────
+sdk/lib/fslib/cdfslib/CMakeLists.txt	1	# cdfslib.c # replaced by Rust (sdk/lib/rust/cdfslib-rust/src/lib.rs)
 sdk/lib/fslib/vfatlib/CMakeLists.txt	1	# common.c # replaced by Rust (sdk/lib/rust/vfatlib-rust/src/vfatlib/common.rs)
 sdk/lib/fslib/vfatlib/CMakeLists.txt	1	# fat12.c # replaced by Rust (sdk/lib/rust/vfatlib-rust/src/vfatlib/fat12.rs)
 sdk/lib/fslib/vfatlib/CMakeLists.txt	1	# fat16.c # replaced by Rust (sdk/lib/rust/vfatlib-rust/src/vfatlib/fat16.rs)
@@ -4114,6 +4120,16 @@ sdk/lib/gcc-compat/CMakeLists.txt	1	# guard_check_icall.c # replaced by Rust (sd
 sdk/lib/gcc-compat/CMakeLists.txt	1	# rand_s.c # replaced by Rust (sdk/lib/rust/gcc-compat-rust/src/rand_s.rs, feature `rand_s`)
 sdk/lib/gcc-compat/CMakeLists.txt	1	# ucrt_compat.c # replaced by Rust (sdk/lib/rust/gcc-compat-rust/src/ucrt_compat.rs)
 sdk/lib/libwine/CMakeLists.txt	1	# ${REACTOS_SOURCE_DIR}/sdk/lib/crt/string/wctype.c -- replaced by Rust: its one shipped
+sdk/lib/libwine/CMakeLists.txt	1	# config.c # replaced by Rust (sdk/lib/rust/wine-rust/src/config.rs)
+sdk/lib/libwine/CMakeLists.txt	1	# debug_ros.c # replaced by Rust (sdk/lib/rust/wine-rust/src/debug.rs, with debug.c)
+sdk/lib/libwine/CMakeLists.txt	1	# dll_canunload.c # replaced by Rust (sdk/lib/rust/wine-dll-canunload-rust/src/lib.rs)
+sdk/lib/libwine/CMakeLists.txt	1	# dll_register.c # replaced by Rust (sdk/lib/rust/wine-dll-register-rust/src/lib.rs)
+sdk/lib/libwine/CMakeLists.txt	1	# entry points stay C, in rust_varargs_shim.c (stable Rust cannot define one).
+sdk/lib/libwine/CMakeLists.txt	1	# isinf.c, isfinite.c, isnan.c compile to nothing here (msvcrt has all three), so they
+sdk/lib/libwine/CMakeLists.txt	1	# loader.c # replaced by Rust (sdk/lib/rust/wine-rust/src/loader.rs)
+sdk/lib/libwine/CMakeLists.txt	1	# loader.c # replaced by Rust (sdk/lib/rust/wine-rust/src/loader.rs). wineldr has no C
+sdk/lib/libwine/CMakeLists.txt	1	# path.c # replaced by Rust (sdk/lib/rust/wine-rust/src/path.rs)
+sdk/lib/libwine/CMakeLists.txt	1	# register.c # replaced by Rust (sdk/lib/rust/wine-rust/src/register.rs + guids.rs)
 sdk/lib/libwine/CMakeLists.txt	1	# string.c implements _stricmp, already shipped with crt
 sdk/lib/lsalib/CMakeLists.txt	1	# add_library(lsalib lsa.c) # body replaced by Rust (lsalib-rust); kept on disk
 sdk/lib/lsalib/CMakeLists.txt	1	# add_library(ntlsalib lsa.c) + _NTSYSTEM_ # body replaced by Rust; kept on disk

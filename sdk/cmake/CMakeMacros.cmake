@@ -969,3 +969,45 @@ function(set_target_cpp_properties _target)
         set_target_properties(${_target} PROPERTIES WITH_CXX_RTTI TRUE)
     endif()
 endfunction()
+
+# `usermode`: every livecd dependency except kernel-mode, native and boot-loader ones, with no
+# media image. It is what another arch consumes from this tree -- amd64's SysWOW64 closure
+# and system32 twins, the ladder guests, arm64's FEX staging all read build-i386's user-mode
+# PEs -- so i386 can be built without its kernel (x64-primary-plan.md, Cut plan step 2).
+# livecd's MANUALLY_ADDED_DEPENDENCIES holds every edge, both add_cd_file(TARGET) and the
+# cargo cells' by-hand add_dependencies. A C module is classified by REACTOS_MODULE_TYPE
+# (NATIVE_MODULE_TYPES = kernel-mode + native), a cargo cell by its add_cargo_module KIND.
+# Deferred to the end of the top-level directory, when every edge and type is known.
+set(VIBEOS_NON_USER_CARGO_KINDS kerneldll kernelmodedriver kmdfdriver wdmdriver kernelexe native efi biosloader)
+set(VIBEOS_BOOT_IMAGE_TARGETS efisys uefildr isoboot isombr bcd_hive)
+function(vibeos_add_usermode_target)
+    get_target_property(_targets livecd MANUALLY_ADDED_DEPENDENCIES)
+    list(REMOVE_DUPLICATES _targets)
+    set(_keep)
+    set(_dropped)
+    set(_untyped)
+    foreach(_t ${_targets})
+        get_target_property(_type ${_t} REACTOS_MODULE_TYPE)
+        get_target_property(_kind ${_t} VIBEOS_CARGO_KIND)
+        if((_type AND _type IN_LIST NATIVE_MODULE_TYPES)
+           OR (_kind AND _kind IN_LIST VIBEOS_NON_USER_CARGO_KINDS)
+           OR _t IN_LIST VIBEOS_BOOT_IMAGE_TARGETS)
+            list(APPEND _dropped ${_t})
+            continue()
+        endif()
+        if(NOT _type AND NOT _kind)
+            list(APPEND _untyped ${_t})
+        endif()
+        list(APPEND _keep ${_t})
+    endforeach()
+    add_custom_target(usermode)
+    add_dependencies(usermode ${_keep})
+    list(LENGTH _keep _nk)
+    list(LENGTH _dropped _nd)
+    string(REPLACE ";" "\n" _k "${_keep}")
+    string(REPLACE ";" " " _d "${_dropped}")
+    string(REPLACE ";" " " _u "${_untyped}")
+    file(WRITE ${CMAKE_BINARY_DIR}/usermode-targets.txt
+         "# kept ${_nk}, dropped ${_nd}\n# dropped: ${_d}\n# kept with no module type: ${_u}\n${_k}\n")
+    message(STATUS "usermode: ${_nk} livecd targets kept, ${_nd} kernel/native/boot dropped (usermode-targets.txt)")
+endfunction()

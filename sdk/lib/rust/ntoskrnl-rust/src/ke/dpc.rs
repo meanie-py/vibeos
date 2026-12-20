@@ -1047,7 +1047,8 @@ pub unsafe extern "system" fn KeFlushQueuedDpcs() {
 #[no_mangle]
 pub unsafe extern "system" fn KeIsExecutingDpc() -> BOOLEAN {
     // Two steps below DISPATCH let a migrated thread read the flag of the CPU it left, which may
-    // be running a DPC: KeStackAttachProcess then bugchecked 0x5 from an ordinary system call.
+    // be running a DPC: KeStackAttachProcess then bugchecked 0x5 from an ordinary system call (amd64
+    // --smp 2, smoke 20261218-181339-lB5rFR run 3, found by fex).
     if ntkrnl_sys::guards::irql_current() >= DISPATCH_LEVEL as KIRQL {
         return (*ntkrnl_sys::cpu::pinned_prcb()).DpcRoutineActive;
     }
