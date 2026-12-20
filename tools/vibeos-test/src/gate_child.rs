@@ -377,6 +377,11 @@ pub fn appstorm32_media(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<V
     if !iso.is_file() {
         return Ok(fail("APPSTORM32_MEDIA_FAIL", "appstorm32-media", 0, format!("the remaster exited 0 but wrote no {}", iso.display())));
     }
+    // The payload stamp smoke's payload-check reads beside supplied media (payload_stamp).
+    fs::write(
+        repo.join(APPSTORM32_MEDIA_DIR).join("payload-selection.json"),
+        serde_json::to_vec(&json!({"payloads":["appstorm32"]}))?,
+    )?;
     Ok(json!({"arch":"appstorm32","ok":true,"exit":0,"seconds":start.elapsed().as_secs_f64(),"run_dir":root}))
 }
 /// The boot half of `appstorm32:amd64`: `smoke --arch amd64 --payload appstorm32` on the media
