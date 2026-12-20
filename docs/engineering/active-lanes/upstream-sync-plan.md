@@ -119,12 +119,12 @@ The four blockers, ranked:
    - `vibeos-lint/src/lib.rs` collects twins from git ls-files and skips a missing file (`NotFound => {}`). Twenty `needs_c_twins` rules and about seventeen direct-source rules would then pass with nothing to check.
    - Only `const_vs_clang`, `struct_vs_clang` and `comment_named_literals` fail visibly.
    - Fix: twins are read from the oracle root. In addition, a flipped module that has no twin is a finding, never a silent pass. This must land **before** the first deletion.
-4. **`port_audit` coverage** (`port_audit.rs` reads twin line counts from disk). The headline translation percentage would collapse to about 0. Fix: freeze each module's twin line count into the baseline manifest.
+4. **`port_audit` coverage** (`port_audit.rs` reads twin line counts from disk). The headline translation percentage would collapse to about 0. Fix: stop dividing by it and report live C only (see the prerequisite below), so there is nothing to freeze.
 
 **Prerequisites with owners.** No C is deleted until both have landed:
 
 - **Blocker 3:** a missing twin for a flipped module becomes a finding, and the twin root comes from `VIBEOS_C_ORACLE_ROOT`. Owner: **lint-rs**. Filed in `tooling-rust-plan.md` under "Owed lint fixes".
-- **Blocker 4:** port_audit's coverage is restated as **live C per surface, with 0 as the goal**. It is counted from link evidence: a TU counts only if a livecd/bootcd link reads its archive. It needs no twin denominator, so deleting flipped C cannot move it. Owner: **CRT** (queued 2026-12-18), with a fixture test that removes an out-of-build .c and checks the number does not move.
+- **Blocker 4:** port_audit's coverage is restated as **live C per surface, with 0 as the goal**. It is counted from link evidence: a TU counts only if a livecd/bootcd link reads its archive. It needs no twin denominator, so deleting flipped C cannot move it. Owner: **CRT**. Written 2026-12-19 (`51cd088dc4e`, with the integrator as `msvcrt-homebrew @ dbc370c889f`); its test adds and deletes an out-of-build .c and requires byte-identical `--json`. Done once `./vibeos-cli land-status --tip dbc370c889f` says it is on master.
 
 **Status of the tool.** `tools/codegen upstream fetch|pending|show` exists (2026-12-18):
 - The clones are 111M (ReactOS) and 129M (Wine) under `~/.cache/vibeos/upstream/`, and fetching both takes about 5 minutes.
@@ -157,7 +157,7 @@ Smaller items:
 3. `upstream fetch`/`pending`/`show` in Rust, checked against `upstream_triage.py` and `wine_pin` on the current tree.
 4. `map.toml` + `baseline.toml` generated; ledger seeded with the owed drift.
 5. Tag.
-6. `upstream oracle` + `VIBEOS_C_ORACLE_ROOT` through c_oracle.cmake, the difftest crates and vibeos-lint's twin index. The "flipped module without a twin is a finding" rule comes first, so nothing goes quiet. port_audit line counts are frozen.
+6. `upstream oracle` + `VIBEOS_C_ORACLE_ROOT` through c_oracle.cmake, the difftest crates and vibeos-lint's twin index. The "flipped module without a twin is a finding" rule comes first, so nothing goes quiet.
 7. Delete flipped C module by module. Each deletion is gated on its module's oracles passing from the temp root, with `check` showing the same finding count before and after.
 
 ---
