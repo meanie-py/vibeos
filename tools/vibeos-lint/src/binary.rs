@@ -104,6 +104,8 @@ struct Extraction {
     tool: PathBuf,
     key: String,
     snapshots: Vec<(PathBuf, PathBuf, Stamp)>,
+    /// (placeholder, the argument as given) for each input the key holds by content alone.
+    named: Vec<(String, String)>,
 }
 
 thread_local! {
@@ -179,6 +181,8 @@ const CACHE_GIB: f64 = 32.0;
 /// 2026-12-20), but each keyed and filed its records under its own path, so a new, seeded or
 /// trimmed lane disassembled everything again (979 s against 43 s warm).
 const ROOT_TOKEN: &str = "@@vibeos-worktree@@";
+/// Text holding this was not written by `portable`/`portable_out` and is never stored.
+const TOKEN_PREFIX: &str = "@@vibeos-";
 
 /// The host's one store: `VIBEOS_BINARY_FACTS_DIR`, else `~/.cache/vibeos/binary-facts`.
 /// Unit tests keep theirs inside their fixture root.
@@ -320,18 +324,44 @@ impl BinaryContext {
     /// `text` with this worktree's root replaced by `ROOT_TOKEN`; None when the text holds
     /// the token already, which then could not be told from a root and is not stored.
     fn portable(&self, text: &str) -> Option<String> {
-        if text.contains(ROOT_TOKEN) {
+        if text.contains(TOKEN_PREFIX) {
             return None;
         }
+        Some(self.rooted(text))
+    }
+    /// `text` with the root replaced, unchecked (`portable` checks).
+    fn rooted(&self, text: &str) -> String {
         let root = self.root.to_string_lossy();
         if root.is_empty() {
-            return Some(text.to_owned());
+            return text.to_owned();
         }
-        Some(text.replace(&format!("{root}/"), &format!("{ROOT_TOKEN}/")))
+        text.replace(&format!("{root}/"), &format!("{ROOT_TOKEN}/"))
     }
     /// The inverse of `portable`, for this worktree.
     fn local(&self, text: &str) -> String {
         text.replace(&format!("{ROOT_TOKEN}/"), &format!("{}/", self.root.to_string_lossy()))
+    }
+    /// A tool's output as stored: each input it was named by replaced with that input's
+    /// placeholder (longest first, so no path rewrites part of another), then the root.
+    fn portable_out(&self, text: &str, named: &[(String, String)]) -> Option<String> {
+        if text.contains(TOKEN_PREFIX) {
+            return None;
+        }
+        let mut order: Vec<&(String, String)> = named.iter().collect();
+        order.sort_by_key(|(_, given)| std::cmp::Reverse(given.len()));
+        let mut out = text.to_owned();
+        for (placeholder, given) in order {
+            out = out.replace(given.as_str(), placeholder);
+        }
+        Some(self.rooted(&out))
+    }
+    /// The inverse of `portable_out`, with THIS caller's paths.
+    fn local_out(&self, text: &str, named: &[(String, String)]) -> String {
+        let mut out = text.to_owned();
+        for (placeholder, given) in named {
+            out = out.replace(placeholder.as_str(), given);
+        }
+        self.local(&out)
     }
     /// A key part: `portable`, or the text itself when it cannot be (the key then is this
     /// worktree's alone, which is safe).
@@ -383,25 +413,36 @@ impl BinaryContext {
         // input's content and the env, and NOT this binary: keying on current_exe() made
         // every vibeos-lint rebuild (each merge touching it) miss the whole cache and write
         // a second copy of it (one no-op rebuild: +607 records; fleet ~300G, 2026-11-29).
-        let mut inputs = vec![tool.clone()];
+        // Inputs are keyed by content and file name, not by where they sit: lanes, and the
+        // cells of one lane, hold byte-identical copies at different paths (3,977 per-cell
+        // implib archives on i386 alone, rustconv-speedrun 2026-12-20). An argument naming
+        // one becomes a placeholder, in the key and in the stored output. Only path-like
+        // arguments (with a '/'): a bare name could match unrelated output text.
+        let file = |p: &Path| p.file_name().map(|n| n.to_string_lossy().into_owned());
+        let (_, tool_stamp, tool_digest) = self.digest(&tool)?;
+        let mut snapshots = vec![(tool.clone(), fs::canonicalize(&tool).map_err(|e| e.to_string())?, tool_stamp)];
+        let mut identities = vec![json!(["tool", file(&tool), tool_digest])];
+        let mut named = Vec::new();
+        let mut key_args = Vec::new();
         for arg in args {
             let p = PathBuf::from(arg);
-            let p = if p.is_absolute() {
-                p
-            } else {
-                self.root.join(p)
-            };
-            if p.is_file() {
-                inputs.push(p)
+            let p = if p.is_absolute() { p } else { self.root.join(p) };
+            if !p.is_file() {
+                key_args.push(self.keyed(arg));
+                continue;
             }
-        }
-        let mut identities = Vec::new();
-        let mut snapshots = Vec::new();
-        for p in &inputs {
-            let (resolved, s, d) = self.digest(p)?;
-            let (path, real) = (p.to_string_lossy(), resolved.to_string_lossy());
-            identities.push(json!([self.keyed(&path), self.keyed(&real), d]));
-            snapshots.push((p.clone(), resolved, s));
+            let (resolved, s, d) = self.digest(&p)?;
+            if arg.contains('/') {
+                let placeholder = format!("{TOKEN_PREFIX}input-{}@@", named.len());
+                identities.push(json!([placeholder, file(&p), d]));
+                key_args.push(placeholder.clone());
+                named.push((placeholder, arg.clone()));
+            } else {
+                let (path, real) = (p.to_string_lossy(), resolved.to_string_lossy());
+                identities.push(json!([self.keyed(&path), self.keyed(&real), d]));
+                key_args.push(self.keyed(arg));
+            }
+            snapshots.push((p, resolved, s));
         }
         let env: std::collections::BTreeMap<_, _> = std::env::vars()
             .filter(|(k, _)| {
@@ -413,20 +454,12 @@ impl BinaryContext {
             })
             .map(|(k, v)| (k, self.keyed(&v)))
             .collect();
-        // No root: every path in the key is written relative to it (`portable`).
-        let args: Vec<String> = args.iter().map(|a| self.keyed(a)).collect();
-        let key = hex(json!([
-            "binary-extraction-v3",
-            self.keyed(program),
-            args,
-            identities,
-            env
-        ])
-        .to_string());
+        let key = hex(json!(["binary-extraction-v4", key_args, identities, env]).to_string());
         Ok(Extraction {
             tool,
             key,
             snapshots,
+            named,
         })
     }
     /// Memoize one binary's RAW findings for one rule (never baseline-filtered: baselines
@@ -518,6 +551,7 @@ impl BinaryContext {
             tool,
             key,
             snapshots,
+            named,
         } = self.extraction(program, args)?;
         // A findings memo running on this thread depends on this extraction.
         RECORDING.with(|r| {
@@ -589,11 +623,11 @@ impl BinaryContext {
                 if let Ok(f) = File::options().write(true).open(&record) {
                     let _ = f.set_modified(std::time::SystemTime::now());
                 }
-                return Ok(self.local(stored));
+                return Ok(self.local_out(stored, &named));
             }
             let out = checked_command(&self.root, &tool, args)?;
             verify()?;
-            if let Some(stored) = self.portable(&out).filter(|_| enabled) {
+            if let Some(stored) = self.portable_out(&out, &named).filter(|_| enabled) {
                 let tmp = cache.join(format!(".{key}.{}.tmp", std::process::id()));
                 let payload = json!({"key":key,"stdout":stored,"sha256":hex(&stored)}).to_string();
                 let result = (|| -> Result<(), String> {
@@ -840,14 +874,19 @@ mod tests {
             vec![p.to_string_lossy().into_owned()]
         };
         let (args_a, args_b) = (image(&a, "same"), image(&b, "same"));
+        // The same bytes and name elsewhere in A: one record, with this copy's path in it.
+        fs::create_dir_all(a.join("build-amd64/copy")).unwrap();
+        fs::write(a.join("build-amd64/copy/x.dll"), "same").unwrap();
+        let copy = vec![a.join("build-amd64/copy/x.dll").to_string_lossy().into_owned()];
         let tool_s = named.to_str().unwrap();
         assert_eq!(ctx_a.command(tool_s, &args_a).unwrap(), format!("{}: file format\nsame", args_a[0]));
         assert_eq!(ctx_b.command(tool_s, &args_b).unwrap(), format!("{}: file format\nsame", args_b[0]));
-        assert_eq!(fs::read_to_string(shared.join("calls")).unwrap(), "x", "B hit A's record");
+        assert_eq!(ctx_a.command(tool_s, &copy).unwrap(), format!("{}: file format\nsame", copy[0]));
+        assert_eq!(fs::read_to_string(shared.join("calls")).unwrap(), "x", "B and A's copy hit one record");
         let stored = fs::read_dir(&ctx_a.facts).unwrap().filter_map(|e| e.ok())
             .find(|e| e.file_name().to_string_lossy().ends_with(".json.zst")).unwrap().path();
         let text = String::from_utf8(zstd::stream::decode_all(fs::read(stored).unwrap().as_slice()).unwrap()).unwrap();
-        assert!(text.contains(ROOT_TOKEN) && !text.contains(a.to_str().unwrap()), "{text}");
+        assert!(text.contains("@@vibeos-input-0@@") && !text.contains(a.to_str().unwrap()), "{text}");
 
         let runs = std::cell::Cell::new(0);
         let scan = |c: &BinaryContext, args: &Vec<String>| {
