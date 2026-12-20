@@ -1355,17 +1355,19 @@ pub unsafe extern "system" fn MmFlushImageSection(
             }
         }
 
-        // Ours should be the last reference, so that dropping it frees the image. A page taken from
-        // standby holds one until the balancer clears its slot, and page-out takes one briefly.
+        // Ours should be the last reference, so that dropping it frees the image. A page repurposed from
+        // standby holds one until the balancer clears its slot, and page-out takes one briefly. Wake the
+        // balancer and wait; don't drain here. The drain can drop the last reference on some other file's
+        // segment, which writes and closes that file, and our caller holds this file's lock.
         OldIrql = MiAcquirePfnLock();
         let mut tries = 0;
         while purged
-            && tries < 100
+            && tries < 20
             && (*ImageSectionObject).SegFlags & MM_IMAGE_SECTION_FLUSH_DELETE != 0
             && core::ptr::read_volatile(core::ptr::addr_of!((*ImageSectionObject).RefCount)) > 1
         {
             MiReleasePfnLock(OldIrql);
-            crate::mm::standby::MiRosStandbyDrainRepurposed();
+            crate::mm::balance::MmRebalanceMemoryConsumers();
             KeDelayExecutionThread(0i8, 0u8, core::ptr::addr_of!(TinyTime) as *mut _);
             OldIrql = MiAcquirePfnLock();
             tries += 1;
@@ -1903,7 +1905,9 @@ pub unsafe extern "system" fn MmFlushSegment(
     flush_start.QuadPart = (flush_start.QuadPart as u64 & !(PAGE_SIZE as u64 - 1)) as i64;
 
     while flush_start.QuadPart < flush_end.QuadPart {
-        let entry = MmGetPageEntrySectionSegment(segment as PVOID, core::ptr::addr_of!(flush_start.QuadPart));
+        // Peek: a standby page is never dirty, and claiming each one would empty the standby list of the
+        // file's pages on every unmap.
+        let entry = crate::mm::section_table::MiPeekPageEntrySectionSegment(segment, &mut flush_start);
 
         if IS_DIRTY_SSE(entry) {
             MmCheckDirtySegment(segment, &mut flush_start, 0u8, 0u8);
@@ -3541,7 +3545,6 @@ pub unsafe extern "system" fn MiRosUnmapViewOfSection(
         let Segment = (*MemoryArea).SectionData.Segment;
         // Read before the unmap, which may free the memory area.
         let Vad = core::ptr::addr_of!((*MemoryArea).VadNode);
-        let ControlArea = (*Vad).ControlArea;
         let mut ViewOffset = LARGE_INTEGER { QuadPart: (*MemoryArea).SectionData.ViewOffset as i64 };
         let mut ViewSize: SIZE_T = PAGE_SIZE as SIZE_T
             + ((((*Vad).EndingVpn - (*Vad).StartingVpn) as SIZE_T) << PAGE_SHIFT);
@@ -3560,9 +3563,11 @@ pub unsafe extern "system" fn MiRosUnmapViewOfSection(
             // An auto-delete file whose last handle closed has nothing worth writing.
             let doomed = (*FileObject).Flags & FO_DELETE_ON_CLOSE != 0
                 && (*FileObject).Flags & FO_CLEANUP_COMPLETE != 0;
-            // The last view is gone: write its dirty pages now. The final dereference also writes
-            // them, but the cache can hold the segment long after this process has exited.
-            if !doomed && (ControlArea.is_null() || (*ControlArea).NumberOfMappedViews == 1) {
+            // Write the view's dirty pages now. The final dereference also writes them, but the cache can
+            // hold the segment long after this process has exited. The C means to do this for the last
+            // view only, but the VAD's ControlArea it tests is never set on these views, so it runs on
+            // every unmap there too.
+            if !doomed {
                 while ViewSize > 0 {
                     let FlushSize = core::cmp::min(ViewSize, (ULONG::MAX & !(PAGE_SIZE as ULONG - 1)) as SIZE_T);
                     MmFlushSegment(
