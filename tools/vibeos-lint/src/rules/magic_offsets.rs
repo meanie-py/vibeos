@@ -35,10 +35,12 @@ static F: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"\b(?:[1-9]\d*)\s+as\s+(?:::)?core::ffi::c_ulonglong\s+as\s+(?:isize|ptrdiff_t)\b")
         .unwrap()
 });
-/// A container-of by a negated literal, `.offset(-(88 as isize))`: the same fold written
-/// through `isize` directly. Two digits or more, so a typed `p.offset(-(1 as isize))` passes.
+/// A container-of by a negated literal: `.offset(-(88 as isize))`, or suffixed as `-104isize` or
+/// `-(104isize)`, the same fold written through `isize` directly. The suffixed spellings were
+/// missed at first, and d3dx9's effect parameter lookup read the wrong struct on i386. Two digits
+/// or more, so a typed `p.offset(-(1 as isize))` passes.
 static G: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"\.\s*offset\s*\(\s*-\s*\(\s*(?:[1-9]\d+)\s+as\s+isize\s*\)").unwrap()
+    Regex::new(r"\.\s*offset\s*\(\s*-\s*\(?\s*[1-9]\d+(?:\s+as\s+isize|_?isize)?\s*\)").unwrap()
 });
 impl Rule for MagicOffsets {
     fn name(&self) -> &'static str {
@@ -149,6 +151,12 @@ mod tests {
         assert!(run("let s = (e as *mut u8).offset(-(88 as isize)) as *mut S;\n")
             .iter()
             .any(|x| x.contains("[NEG_LITERAL_CONTAINER_OF]")));
+        for spelled in ["-104isize", "-(104isize)", "-104_isize", "-104"] {
+            assert!(run(&format!("return (e as *mut c_char).offset({spelled}) as *mut S;\n"))
+                .iter()
+                .any(|x| x.contains("[NEG_LITERAL_CONTAINER_OF]")), "{spelled}");
+        }
+        assert!(run("let c = *p.offset(-1isize);\nlet d = *p.offset(-2);\n").is_empty());
         assert!(run("let s = (e as *mut u8).offset(-(core::mem::offset_of!(S, entry) as isize)) as *mut S;\n").is_empty());
         assert!(run("let c = *p.offset(-(1 as isize));\nlet z = 0 as ::core::ffi::c_ulonglong as isize;\n").is_empty());
     }

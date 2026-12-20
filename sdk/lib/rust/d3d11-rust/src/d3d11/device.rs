@@ -7697,7 +7697,7 @@ unsafe extern "C" fn d3d_blend_state_compare(key: *const core::ffi::c_void, entr
 unsafe extern "C" fn d3d_depthstencil_state_compare(key: *const core::ffi::c_void, entry: *const wine_rb_entry) -> core::ffi::c_int {
     let ka: *const D3D11_DEPTH_STENCIL_DESC = key as *const D3D11_DEPTH_STENCIL_DESC;
     let kb: *const D3D11_DEPTH_STENCIL_DESC = core::ptr::addr_of!(
-        (*((entry as *mut core::ffi::c_char).offset(-(104isize)) as *const d3d_depthstencil_state)).desc
+        (*WINE_RB_ENTRY_VALUE!(entry, d3d_depthstencil_state, entry)).desc
     );
     return memcmp(
         ka as *const core::ffi::c_void,
