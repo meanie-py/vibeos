@@ -18,8 +18,17 @@
 [toolchain]
 channel = "1.92.0"
 profile = "minimal"
+# rustfmt: `vibeos-cli fmt` and rustconv's c_body_checks. Declared so a fresh install (or a
+# bump) is complete; until 2026-12 these extras were hand-added to the 1.92 install only.
+components = ["rustfmt"]
 targets = [
     "x86_64-pc-windows-gnu",
     "i686-pc-windows-gnu",
     "aarch64-pc-windows-gnullvm",
+    # tools/bench-infra
+    "x86_64-pc-windows-gnullvm",
+    # host difftests that run the i386 C reference (kbdimage32, msvcrt-seh, rpcrt4-ndr32)
+    "i686-unknown-linux-gnu",
+    # tests/usbxhci-host/run.py
+    "x86_64-pc-windows-msvc",
 ]

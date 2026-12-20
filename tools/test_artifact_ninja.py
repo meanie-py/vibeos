@@ -14,10 +14,13 @@ import time
 from pathlib import Path
 
 import pytest
+import tomllib
 
 from tools import artifact_inputs
 
 REPO = Path(artifact_inputs.__file__).resolve().parents[1]
+# The stable pin, read from rust-toolchain.toml as vibeos-build toolchain_pin.rs reads it.
+PIN = tomllib.loads((REPO / "rust-toolchain.toml").read_text())["toolchain"]["channel"]
 
 
 @pytest.mark.parametrize("watch_mode", ["full", "roots", "suppressed"])
@@ -46,7 +49,7 @@ def test_shipping_store_consumer_nested_edits_and_membership_reach_ninja(tmp_pat
         f"{workspace}/Cargo.toml",
         '[workspace]\nmembers=["outer","beep-rust","shared","unrelated"]\nresolver="2"\n',
     )
-    write("rust-toolchain.toml", '[toolchain]\nchannel="1.92.0"\n')
+    write("rust-toolchain.toml", f'[toolchain]\nchannel="{PIN}"\n')
     # What a real supervisor writes at open (artifact_api.rs toolchain_output_identity).
     toolchain_stamp = ".cache/vibeos-build/artifact-toolchain.json"
     write(toolchain_stamp, '{"rustc":"fixture","mounted_inputs":{"/toolchain/bin/rustc":"a"}}\n')
@@ -175,7 +178,7 @@ add_custom_target(app_target ALL DEPENDS "${{CMAKE_BINARY_DIR}}/app")
     )
     environment = dict(
         os.environ,
-        RUSTUP_TOOLCHAIN="1.92.0",
+        RUSTUP_TOOLCHAIN=PIN,
         CARGO_BUILD_JOBS="1",
         VIBEOS_ARTIFACT_STORE_MODE="ON",
         VIBEOS_ARTIFACT_STORE_ROOT=str(immutable),

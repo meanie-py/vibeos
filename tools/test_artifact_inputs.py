@@ -5,9 +5,18 @@ import os
 import re
 import shutil
 import subprocess
+from pathlib import Path
 
 import pytest
+import tomllib
 from artifact_inputs import discover, explain, unchanged
+
+# The stable pin, read from rust-toolchain.toml as the Rust side reads it (vibeos-build
+# toolchain_pin.rs): a bump edits one line, not every fixture.
+PIN = tomllib.loads((Path(__file__).resolve().parents[1] / "rust-toolchain.toml").read_text())[
+    "toolchain"
+]["channel"]
+PIN_TOOLCHAIN = Path.home() / ".rustup/toolchains" / f"{PIN}-x86_64-unknown-linux-gnu"
 
 CONTEXT = {
     "target": {"triple": "x86_64-unknown-linux-gnu", "bytes": None},
@@ -488,7 +497,6 @@ def test_native_transport_reuses_a_server_and_restarts_for_source_or_environment
 def test_native_transport_refuses_source_changes_during_a_request(fixture, tmp_path, monkeypatch):
     import concurrent.futures
     import time
-    from pathlib import Path
 
     from tools import build_infra_compat as bridge
 
@@ -499,7 +507,7 @@ def test_native_transport_refuses_source_changes_during_a_request(fixture, tmp_p
     monkeypatch.setattr(bridge, "REPO", installation)
     started, release = tmp_path / "started", tmp_path / "release"
     cargo = tmp_path / "cargo-controlled"
-    actual = Path.home() / ".rustup/toolchains/1.92.0-x86_64-unknown-linux-gnu/bin/cargo"
+    actual = PIN_TOOLCHAIN / "bin/cargo"
     import shlex
 
     cargo.write_text(
@@ -546,14 +554,13 @@ def test_native_transport_cancellation_cannot_leak_a_response_into_the_next_requ
     import signal
     import threading
     import time
-    from pathlib import Path
 
     from tools import build_infra_compat as bridge
 
     bridge._close_sessions()
     started, release = tmp_path / "started", tmp_path / "release"
     cargo = tmp_path / "cargo-controlled"
-    actual = Path.home() / ".rustup/toolchains/1.92.0-x86_64-unknown-linux-gnu/bin/cargo"
+    actual = PIN_TOOLCHAIN / "bin/cargo"
     cargo.write_text(
         "#!/bin/sh\n"
         f"touch {shlex.quote(str(started))}\n"

@@ -25,7 +25,10 @@ use std::{
     },
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
-pub const PIN: &str = "1.92.0-x86_64-unknown-linux-gnu";
+/// The rustup toolchain directory the executor runs (`rust-toolchain.toml`'s channel).
+pub fn pin() -> &'static str {
+    crate::toolchain_pin::rustup_name()
+}
 pub const CANON: &str = "/tmp/vibeos";
 pub const WORKSPACE: &str = "sdk/lib/rust";
 pub const PREPARED_SCHEMA: &str = "vibeos-prepared-body-inputs-v1";
@@ -370,9 +373,12 @@ pub fn provisioned_copy(tool: &Value) -> Result<Value> {
         serde_json::from_slice(&inputs::canonical(&without_host_runtime_digests(tool))?)?;
     if !result["rustc"]
         .as_str()
-        .is_some_and(|v| v.starts_with("rustc 1.92.0 "))
+        .is_some_and(|v| v.starts_with(&crate::toolchain_pin::rustc_identity_prefix()))
     {
-        return Err(fail("provisioned recipe requires pinned rustc 1.92.0"));
+        return Err(fail(format!(
+            "provisioned recipe requires pinned rustc {}",
+            crate::toolchain_pin::channel()
+        )));
     }
     let inputs = obj(
         &result["mounted_inputs"],
@@ -519,8 +525,11 @@ pub fn provision(toolchain: &Path) -> Result<Value> {
         inputs.insert(name(p)?, file_digest(p)?);
     }
     let version = checked_output(Command::new(toolchain.join("bin/rustc")).arg("-Vv"), 120)?.stdout;
-    if !version.starts_with("rustc 1.92.0 ") {
-        return Err(fail("executor requires pinned rustc 1.92.0"));
+    if !version.starts_with(&crate::toolchain_pin::rustc_identity_prefix()) {
+        return Err(fail(format!(
+            "executor requires pinned rustc {}",
+            crate::toolchain_pin::channel()
+        )));
     }
     Ok(
         json!({"rustc":version,"native_tools":native,"mounted_inputs":inputs,"runtime_libraries":libraries}),
@@ -1845,7 +1854,7 @@ pub fn cli(args: &[String]) -> Result<u8> {
     let mut toolchain =
         PathBuf::from(std::env::var_os("HOME").ok_or("HOME missing for default toolchain")?)
             .join(".rustup/toolchains")
-            .join(PIN);
+            .join(pin());
     let mut args = args.iter();
     while let Some(arg) = args.next() {
         match arg.as_str() {
@@ -2146,7 +2155,7 @@ mod tests {
         for target in targets {
             mounted.insert(target.into(), json!({"sha256":"a".repeat(64),"bytes":1}));
         }
-        json!({"rustc":"rustc 1.92.0 fixture\n","mounted_inputs":mounted,"native_tools":{"/native-tools/bin/llvm-dlltool":root.join("llvm-dlltool"),"/native-tools/lib/libLLVM.so.19.1":root.join("libLLVM.so.19.1")},"runtime_libraries":[]})
+        json!({"rustc":format!("{}fixture\n", crate::toolchain_pin::rustc_identity_prefix()),"mounted_inputs":mounted,"native_tools":{"/native-tools/bin/llvm-dlltool":root.join("llvm-dlltool"),"/native-tools/lib/libLLVM.so.19.1":root.join("libLLVM.so.19.1")},"runtime_libraries":[]})
     }
     /// Host runtime library bytes key nothing; toolchain, native-tool and library-set
     /// changes still do, and the mount check still fails loud on toolchain bytes.
@@ -2177,7 +2186,7 @@ mod tests {
             ] {
                 mounted.insert(target.into(), file_digest(host).unwrap());
             }
-            json!({"rustc":"rustc 1.92.0 fixture\n","mounted_inputs":mounted,
+            json!({"rustc":format!("{}fixture\n", crate::toolchain_pin::rustc_identity_prefix()),"mounted_inputs":mounted,
                 "native_tools":{"/native-tools/bin/llvm-dlltool":dlltool,"/native-tools/lib/libLLVM.so.19.1":llvm},
                 "runtime_libraries":[lib]})
         };
@@ -2212,7 +2221,7 @@ mod tests {
     fn toolchain() -> PathBuf {
         PathBuf::from(std::env::var_os("HOME").unwrap())
             .join(".rustup/toolchains")
-            .join(PIN)
+            .join(pin())
     }
     #[test]
     fn exact_request_context_keeps_arch_flags_features_and_explicit_environment() {

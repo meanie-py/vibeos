@@ -1218,7 +1218,7 @@ pub fn supervised_manifest(
         .unwrap_or_else(|| root.to_owned());
     let toolchain = home
         .join(".rustup/toolchains")
-        .join(crate::artifact_executor::PIN);
+        .join(crate::artifact_executor::pin());
     let options = crate::artifact_runtime::SupervisorOptions {
         arch: Some(arch.into()),
         ..Default::default()

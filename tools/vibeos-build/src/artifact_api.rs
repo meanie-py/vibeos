@@ -538,7 +538,7 @@ mod identity_tests {
     fn provision(libgcc: &str, rustc: &str, dlltool: &str) -> Value {
         let d = |h: &str| json!({"sha256": h.repeat(64), "bytes": 1});
         json!({
-            "rustc": "rustc 1.92.0 (ded5c06cf 2025-12-08)",
+            "rustc": format!("{}(ded5c06cf 2025-12-08)", crate::toolchain_pin::rustc_identity_prefix()),
             "mounted_inputs": {
                 "/lib/x86_64-linux-gnu/libgcc_s.so.1": d(libgcc),
                 "/lib/x86_64-linux-gnu/libstdc++.so.6": d(libgcc),

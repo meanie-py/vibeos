@@ -272,7 +272,7 @@ pub fn supervised(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> 
         let output = Path::new(s(&state, "dir", ".")).join("artifact-supervisor");
         let toolchain = Path::new(s(a, "home", "."))
             .join(".rustup/toolchains")
-            .join(crate::artifact_executor::PIN);
+            .join(crate::artifact_executor::pin());
         host.call("set_run",json!({"extra":{"artifact_store":{"root":store,"report":output.join("summary.json"),"verify":verify,"clean":a["cold"]==true}}}))?;
         let opened=host.call("build_supervisor_open",json!({"store":store,"toolchain":toolchain,"output":output,"clean":a["cold"]==true,"verify":verify,"arch":a["arch"]}))?;
         if let Some(error) = opened["error"].as_str() {
