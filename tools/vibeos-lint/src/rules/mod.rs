@@ -38,6 +38,7 @@ pub mod variadic_array_arg;
 pub mod assert_to_ub;
 pub mod bindgen_padding_index;
 pub mod bare_pushf;
+pub mod empty_lock_primitive;
 pub mod prcb_unpinned;
 pub mod stubbed_condition;
 pub mod guard_compares_own_error;
@@ -1276,6 +1277,9 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // A bare `pushf` in asm!, 16-bit on i386: two bytes pushed, four popped. pinned_prcb() shipped
         // it and every i386 boot died at kernel handoff; amd64 assembles the same text correctly.
         Box::new(bare_pushf::BarePushf),
+        // A kernel lock primitive with an empty body. hal pcibus.rs shadowed
+        // KeAcquireSpinLockAtDpcLevel with one, so halmp never took HalpPCIConfigLock. Baseline EMPTY.
+        Box::new(empty_lock_primitive::EmptyLockPrimitive),
         // `if (!len) return E_X;` translated as `if len == E_X as u32 { return E_X; }`, so the empty
         // case is never rejected. Five shipped (d3dx9, combase, jscript, netcfgx, setupapi).
         // Baseline EMPTY.

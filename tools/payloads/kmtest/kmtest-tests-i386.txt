@@ -42,6 +42,7 @@ FsRtlLegal
 FsRtlMcb
 FsRtlRemoveDotsFromPath
 FsRtlTunnel
+HalPciConfig
 HalPortIo
 HalSystemInfo
 # QUARANTINED 2026-07-10 (amd64 sweep 1): BUGCHECK 0x1E — RtlRaiseStatus(0xC0000005)
@@ -99,6 +100,7 @@ MmMdl
 # UN-QUARANTINED 2026-07-25 by the native-SEH/-fasync-exceptions fix (f4d0455be86,
 # d3b1c045c5d). The note above is kept as the audit trail of what it used to do.
 MmSection
+MmUnmapFlush
 # QUARANTINED 2026-07-10 (amd64 sweep 4): BUGCHECK 0xDA SYSTEM_PTE_MISUSE subcode
 # 0x101, P3=tag 'KmRM' — MmAllocateMappingAddress/MmFreeMappingAddress reserved-mapping
 # path (Rust mdlsup.rs). Triage owed; quest doc has details.

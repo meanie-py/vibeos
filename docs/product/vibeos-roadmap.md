@@ -979,6 +979,11 @@ Each bullet: idea, source, evidence it is still owed (checked against origin/mas
     added to the counters of another process, possibly one being freed. Fixed with the
     `pinned_prcb()` conversion. If the next teardown farm is clean, the attribution is
     "TLB or iomgr race, unattributed".
+  - **Third candidate cause, also not shown to be this one (2026-12-19, found by the analyst lane):**
+    `MiRosUnmapViewOfSection` took and released the file lock without the C's `MmFlushSegment`
+    between, so a file mapping's dirty pages stayed unwritten after the last view went, until the
+    final segment dereference wrote them (later still if the cache held the segment). Flush ported;
+    kmtest `MmUnmapFlush`. The 2026-12-19 `teardown-soak` farm runs WITHOUT this fix.
   - `0x1E` (`/tmp/vibeos-cli/20261213-085903-xTfllu-smoke-amd64`, vdmprobe+appstorm32,
     as vdmprobe.exe exited): `MmCleanProcessAddressSpace` → `MiRosCleanupMemoryArea` →
     `MiRosUnmapViewOfSection` → `MmUnmapViewOfSegment` → `ExFreePoolWithTag(TAG_MM_REGION)`

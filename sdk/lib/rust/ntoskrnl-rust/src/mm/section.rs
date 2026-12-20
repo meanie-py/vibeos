@@ -3501,6 +3501,13 @@ pub unsafe extern "system" fn MiRosUnmapViewOfSection(
         }
     } else {
         let Segment = (*MemoryArea).SectionData.Segment;
+        // Read before the unmap, which may free the memory area.
+        let Vad = core::ptr::addr_of!((*MemoryArea).VadNode);
+        let ControlArea = (*Vad).ControlArea;
+        let mut ViewOffset = LARGE_INTEGER { QuadPart: (*MemoryArea).SectionData.ViewOffset as i64 };
+        let mut ViewSize: SIZE_T = PAGE_SIZE as SIZE_T
+            + ((((*Vad).EndingVpn - (*Vad).StartingVpn) as SIZE_T) << PAGE_SHIFT);
+
         InterlockedIncrement64((*Segment).ReferenceCount as *mut i64);
 
         Status = MmUnmapViewOfSegment(AddressSpace, BaseAddress);
@@ -3511,6 +3518,26 @@ pub unsafe extern "system" fn MiRosUnmapViewOfSection(
         if ((*(*Segment).Flags) & MM_PHYSICALMEMORY_SEGMENT) == 0 {
             let FileObject = (*Segment).FileObject;
             FsRtlAcquireFileExclusive(FileObject);
+
+            // An auto-delete file whose last handle closed has nothing worth writing.
+            let doomed = (*FileObject).Flags & FO_DELETE_ON_CLOSE != 0
+                && (*FileObject).Flags & FO_CLEANUP_COMPLETE != 0;
+            // The last view is gone: write its dirty pages now. The final dereference also writes
+            // them, but the cache can hold the segment long after this process has exited.
+            if !doomed && (ControlArea.is_null() || (*ControlArea).NumberOfMappedViews == 1) {
+                while ViewSize > 0 {
+                    let FlushSize = core::cmp::min(ViewSize, (ULONG::MAX & !(PAGE_SIZE as ULONG - 1)) as SIZE_T);
+                    MmFlushSegment(
+                        (*FileObject).SectionObjectPointer,
+                        &mut ViewOffset,
+                        FlushSize as ULONG,
+                        core::ptr::null_mut(),
+                    );
+                    ViewSize -= FlushSize;
+                    ViewOffset.QuadPart += FlushSize as i64;
+                }
+            }
+
             FsRtlReleaseFile(FileObject);
         }
 

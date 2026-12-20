@@ -44,6 +44,7 @@ FsRtlLegal
 FsRtlMcb
 FsRtlRemoveDotsFromPath
 FsRtlTunnel
+HalPciConfig
 HalPortIo
 HalSystemInfo
 # QUARANTINED 2026-07-10 (amd64 sweep 1): BUGCHECK 0x1E — RtlRaiseStatus(0xC0000005)
@@ -97,6 +98,7 @@ KeTimer
 MmMapIoSpaceEx
 MmMdl
 MmSection
+MmUnmapFlush
 # QUARANTINED 2026-07-10 (amd64 sweep 4): BUGCHECK 0xDA SYSTEM_PTE_MISUSE subcode
 # 0x101, P3=tag 'KmRM' — MmAllocateMappingAddress/MmFreeMappingAddress reserved-mapping
 # path (Rust mdlsup.rs). Triage owed; quest doc has details.
