@@ -702,10 +702,16 @@ fn input_list(spec: &Spec, dep_text: &str, roots: &Roots, scope: &Scope) -> Vec<
         .collect()
 }
 
-/// File times come from the kernel's coarse clock, up to a tick (10 ms at HZ=100) behind
-/// SystemTime::now(), so a write just after the start can carry a slightly older time. No
-/// more than that: ninja starts a cell right after the edge that made its last input
-/// (a .tlb), and a one-second margin refused to record those cells.
+/// Clock lag between a file's mtime and `started`, the cell's own stamp from
+/// SystemTime::now(). Mtimes come from the kernel's coarse clock, at most one tick behind:
+/// 4 ms at HZ=250 (5 ms worst over 20,000 XFS writes), 10 ms at HZ=100.
+/// - Written after the start: its mtime is at most a tick before `started`, so it is
+///   always refused. This is the direction correctness needs.
+/// - Written just before the start: refused if within the margin, which costs a miss and
+///   never a wrong entry. One second was too wide: ninja starts a cell right after the
+///   edge that made its last input (a .tlb), and those cells were never recorded.
+/// - Not caught at any margin: a change during the run that keeps an old mtime (`cp -p`,
+///   an older file renamed into place). Ninja finishes the build's own producers first.
 const MTIME_SLACK: Duration = Duration::from_millis(20);
 
 fn record(spec: &Spec, cache: &Cache, roots: &Roots, scope: &Scope, action: &str, started: SystemTime) -> Result<String> {

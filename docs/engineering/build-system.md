@@ -858,6 +858,19 @@ Five Cargo links remain (`services`, `winlogon`, `urlmon`, `ntoskrnl`, `ntkrnlmp
 investigating their individual generated inputs is tracked as follow-up work.
 
 
+### What the whole-cell cache keys on
+
+The cache (`tools/vibeos-test/src/cell_cache.rs`, wired in `sdk/cmake/gcc.cmake`) stores
+cargo's `.exe` and depfile. Steps after cargo (pefixup, the forwarder fix, depfile
+retargeting) run on a copy after every hit, so their tools are ninja dependencies of the
+edge and not cache inputs. Keep it that way: host tools are built with the distro's gcc, and
+its package version in `.comment` (plus the build ID) differs between worktrees. With
+`pefixup` as an input to every cell, lanes built under different gcc updates never shared.
+
+Known limit: `samsrv` and `lsasrv` run `widl` inside the cell, so it is a real input there.
+Those two cells miss between lanes whose host tools came from different gcc packages, until
+the older lane rebuilds its host tools.
+
 ## Host job scheduling
 
 *(Absorbed 2026-12-10 from `docs/engineering/build-system.md#host-job-scheduling`.)*
