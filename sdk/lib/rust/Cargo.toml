@@ -947,6 +947,7 @@ members = [
     "setjmp-rt",
     "pseh-rust",
     "pseh-rt",
+    "seh2-volatile",
     "delayimp-rust",
     "crtheap-rust",
     "cpprt-rust",
