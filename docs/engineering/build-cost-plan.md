@@ -1,5 +1,8 @@
 # Build-cost plan (lint-rs, 2026-12-19)
 
+**Status (2026-12-20):** order items 1-3 landed. Owner: lint-rs. **Next:** re-measure the table below, then decide
+on item 4. **Done when** the re-measurement is recorded and amd64 and arm64 have passed the seeding proofs or been declined.
+
 ## Where the hours go
 
 660 green full builds, started 2026-12-16 14:19 to 12-19 20:41. **Build-hours are each build's duration added up, not clock time.**
@@ -33,9 +36,9 @@ Steps come from process names sampled every 100 ms, so a linker the sampler does
 
 ## Order
 
-1. **Land cell-fanout** (built, in its final checks): most-cells rebuilds caused by adding a crate or by a test-only tooling edit stop. How much of the 263.6 summed build-hours that removes is unknown; re-measure after it lands.
-2. **Seeded build dirs**: built and proven for i386, below.
-3. **Whole-cell cache hits**, only if most-cells rebuilds are still large after 1 and 2.
+1. **Cell-fanout: landed 2026-12-19** (`607d16244b8`): most-cells rebuilds caused by adding a crate or by a test-only tooling edit stop. How much of the 263.6 summed build-hours that removes is unknown; re-measure.
+2. **Seeded build dirs: landed for i386** (`ccac8a629c7`, published by `land` since `1292f2f9396`), below.
+3. **Whole-cell cache hits: landed 2026-12-19** (`b2f53cf6b2a`; lanes share hits since `3db2a56d3b5`), without waiting for the re-measurement.
 4. Build-script time (34% of a cell): find out what it does. Not started.
 5. Slot reclaiming, below. Not needed now.
 
@@ -91,7 +94,7 @@ The user approved this exception to "never hand-copy a `build-*` dir". Copying o
 
 Not worth it alone: skipping only the linker saves at most 18% of a cell's running time, probably about 2%. The useful form is to skip the whole cell:
 hash its recorded inputs, command line and toolchain before cargo starts, and restore the PE, import library and depfile. That also skips the build
-script and cargo, but the edge still queues for a slot unless the check runs outside the broker. It overlaps with seeding, hence third.
+script and cargo, but the edge still queues for a slot unless the check runs outside the broker. It overlaps with seeding, hence third. Landed as `tools/vibeos-test/src/cell_cache.rs` (`b2f53cf6b2a`), which runs in front of the broker.
 
 ## Reclaiming idle slots
 

@@ -1,3 +1,5 @@
+> **Archived 2026-12-20** because advpack, mpr and mapi32 are ported, graded equal to their C and on master (921dabb1e4d). Leftovers are in the roadmap ledger.
+
 # winedlls4 — advpack / mpr / mapi32 port + cohab-flip grading
 
 Lane `winedlls4` (worktree `vibeos-winedlls4`, from master a5aac116bce) ports advpack.dll,

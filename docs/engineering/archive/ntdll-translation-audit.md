@@ -412,7 +412,7 @@ defined(_USE_PSEH_CLANG)` blocks **not present in upstream ReactOS**:
   (amd64); i386 has equivalent logic.
 
 These are the user-mode mirror of the kernel-side DUMMY_PSEH swallow
-(`docs/engineering/pseh-elimination.md` §"RtlRaiseException swallowing
+(`docs/engineering/archive/pseh-elimination.md` §"RtlRaiseException swallowing
 fixes on amd64/i386"). They are load-bearing for boot under llvm-mingw
 DUMMY_PSEH. **The pre-processed checked-in `.s` files must include
 these blocks unconditionally** (DUMMY_PSEH is always on for our build) —

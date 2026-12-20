@@ -1,6 +1,8 @@
 # The WoW64 guest set: one i386 user-mode build, shared by amd64 and arm64
 
-Status: DRAFT, 2026-12-19. The user has answered the open questions. Read from origin/master `af42ac4e654`.
+Status: DRAFT, 2026-12-19. No guest-set file exists yet. Owner: proposed only, see the end. **Next:** stage 1.
+**Done when** stage 5 is. The i386 kernel retirement this feeds is owned by the `research` lane.
+The user has answered the open questions. Read from origin/master `af42ac4e654`.
 Nothing here has been built or timed for this document; every number is quoted from the doc named
 beside it.
 
@@ -168,8 +170,8 @@ changes the key. Which step brings them in has not been traced.
 Two things must be true first:
 
 1. **The IDL dependency fix has landed.** 391 of the 438 build steps that make headers from `.idl` files don't record the `.idl` files they import. A
-   change to an imported file would not change the key. This already affects normal builds. The fix is on lint-rs's branch `cell-fanout`
-   (`c980809317f`) and has not landed.
+   change to an imported file would not change the key. This already affects normal builds. The fix landed
+   2026-12-19 (`c980809317f`).
 2. **Header dependencies exist.** Ninja records them only when it compiles, so a tree that has never been built can't compute the key. It either
    builds the set, or uses a key stored by the tree that built it.
 

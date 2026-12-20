@@ -1,6 +1,7 @@
 # Replacing the vendored C: crates where they fit, translation where they don't
 
-**Status: SCOPING, 2026-12-12.** Roadmap Phase 1, item 2
+**Status: SCOPING, 2026-12-12** (rechecked 2026-12-20: no crate swap has landed since). Owner: none.
+**Next:** P0 in §8. Roadmap Phase 1, item 2
 ([`../product/vibeos-roadmap.md`](../product/vibeos-roadmap.md), "Phase 1 — after the remainder").
 Nothing has been built, translated or bought for this doc. Every number says whether it was
 measured or inferred, and how.
@@ -16,9 +17,9 @@ vkd3d, symcrypt) are `translate: keep` in the registry, each with a written reas
 owner has to settle that first.
 
 Related docs, linked here rather than repeated: the relocation that put every tree under
-`vendor/` ([`vendor-relocation-plan.md`](vendor-relocation-plan.md)), registry semantics
+`vendor/` ([`vendor-relocation-plan.md`](archive/vendor-relocation-plan.md)), registry semantics
 (`tools/vendored.py` docstring, `Tree.translate`), the adns retirement, which is the only
-tree replaced so far ([`active-lanes/dns-resolver-plan.md`](active-lanes/dns-resolver-plan.md)),
+tree replaced so far ([`active-lanes/dns-resolver-plan.md`](archive/dns-resolver-plan.md)),
 an earlier crate survey ([`archive/translation-banking-roadmap.md`](archive/translation-banking-roadmap.md),
 "Need | Crate" table), the FreeType 2.14 bump ([`archive/freetype-2.14-plan.md`](archive/freetype-2.14-plan.md)),
 the guest-`std` question ([`rdp-server-design.md`](rdp-server-design.md) §rustls), one Rust graph

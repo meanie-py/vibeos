@@ -1,5 +1,9 @@
 # Miri plan (roadmap Phase 1, item 8)
 
+**Status (2026-12-20):** the `kernel-safety` pilot landed (`6782a18178a`) and runs in `check-tooling`. The phases
+below are not started, and there is no `vibeos-cli miri`. Owner: none. **Next:** phase 0. **Done when** the
+phases' exit conditions below are met.
+
 **Kernel safety pilot, 2026-12-15.** The six `kernel-safety` library tests passed
 under both Stacked Borrows and Tree Borrows. Both run in `check-tooling`.
 See [host setup and coverage](kernel-safety-design.md#host-checks). The wider

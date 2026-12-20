@@ -1,3 +1,5 @@
+> **Archived 2026-12-20** because rsaenh, cryptui, qmgr and odbccp32 are ported, graded equal to their C and on master (e8715d79d2e). Leftovers are in the roadmap ledger.
+
 # winedlls5 — rsaenh / cryptui / qmgr / odbccp32 port + cohab-flip grading
 
 Lane `winedlls5` (worktree `vibeos-winedlls5`, from master 24134300dd7) ports rsaenh.dll,
