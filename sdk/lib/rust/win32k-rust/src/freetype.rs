@@ -6390,11 +6390,27 @@ unsafe fn GetFontPenalty(
                 Penalty += 19000;
             }
         }
-        _ => {
-            if ((*TM).tmPitchAndFamily as u32 & (TMPF_VECTOR | TMPF_TRUETYPE)) != 0 {
+        // Divergence from the C, which charged TrueType faces 19000 for every other value. That
+        // is more than a wrong name costs (10000), so a raster face won any request that asked
+        // for TrueType, and any made from an enumerated LOGFONT (OUT_OUTLINE_PRECIS below).
+        OUT_TT_ONLY_PRECIS => {
+            if ((*TM).tmPitchAndFamily as u32 & TMPF_TRUETYPE) == 0 {
                 Penalty += 19000;
             }
         }
+        OUT_OUTLINE_PRECIS | OUT_SCREEN_OUTLINE_PRECIS | OUT_PS_ONLY_PRECIS => {
+            if ((*TM).tmPitchAndFamily as u32 & (TMPF_VECTOR | TMPF_TRUETYPE)) == 0 {
+                Penalty += 19000;
+            }
+        }
+        // Decides only between faces that match equally well, as OUT_TT_PRECIS does below.
+        OUT_RASTER_PRECIS => {
+            if ((*TM).tmPitchAndFamily as u32 & (TMPF_VECTOR | TMPF_TRUETYPE)) != 0 {
+                Penalty += 4;
+            }
+        }
+        // The string, character and stroke values are what enumeration reports, not a request.
+        _ => {}
     }
 
     Byte = (*LogFont).lfPitchAndFamily & 0x0F;
