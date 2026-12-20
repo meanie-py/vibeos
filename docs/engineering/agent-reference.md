@@ -246,7 +246,7 @@ bash ../tools/canon-run.sh cmake .          # Re-configure (from any build-*/ di
   tests, comments and `#[cfg(test)]` code no longer do (cell-fanout, 2026-12-19; the rules for
   new Rust edges are in `build-system.md`, "What of the workspace and the tools reaches
   every cell").
-- **Disk:** a build is charged 12 GiB at admission and gives it back as it nears the end
+- **Disk:** a build is charged `REQUESTS["build"]` (`diskspace.rs`) at admission and gives it back as it nears the end
   (`build-system.md`, disk admission).
 
 **Build i386 before amd64** when building several arches. amd64's configure snapshots

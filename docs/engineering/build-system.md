@@ -1442,8 +1442,8 @@ admission tests.
 First disk slice: `vibeos-cli disk-status [--sizes]` reports free bytes, live
 reservations, and optional sizes for this lane's build/target outputs and shared
 compiler caches. CLI build and tooling entry points reserve estimated growth
-before expensive work, under one host lock. Defaults are 12 GiB per build,
-4 GiB per tooling run, and 20 GiB unreserved headroom. Gate/land parents perform
+before expensive work, under one host lock. Defaults are `REQUESTS` in
+`tools/vibeos-build/src/diskspace.rs` (a build, a tooling run), and 20 GiB unreserved headroom. Gate/land parents perform
 the headroom check but reserve zero additional bytes; child jobs reserve their
 own budgets. These initial estimates require measurement and tuning.
 

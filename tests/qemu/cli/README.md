@@ -679,9 +679,10 @@ drops the slots its push landed; a queue not rewritten for 6 h is reported STALE
 
 JSON report of filesystem headroom and live disk reservations. `--sizes` also
 measures this lane's build/target directories and the shared compiler caches;
-it reads metadata only and deletes nothing. A CLI build is charged 12 GiB at admission
-(`tools/vibeos-build/src/diskspace.rs`; `policy.json` can override) and gives it back as
-its remaining ninja edges shrink; tooling runs reserve 4 GiB, leaving a 20 GiB headroom floor. Gate/land parents check headroom;
+it reads metadata only and deletes nothing. A CLI build is charged `REQUESTS["build"]` at admission
+(`tools/vibeos-build/src/diskspace.rs`; the host's pinned `policy.json` wins, and a build warns when
+it is lower than the code's). It gives the space back as its remaining ninja edges shrink, and its
+summary records what it wrote as `extra.disk`. Tooling runs reserve 4 GiB, leaving a 20 GiB headroom floor. Gate/land parents check headroom;
 their children reserve independently. Host-wide policy lives at
 `<HOSTLOCK_DIR>/disk/policy.json`; see the fleet migration plan for its schema.
 Admission refusals are infrastructure failures, not code regressions. These are
