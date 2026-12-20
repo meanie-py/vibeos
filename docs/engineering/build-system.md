@@ -1466,8 +1466,8 @@ admission tests.
 First disk slice: `vibeos-cli disk-status [--sizes]` reports free bytes, live
 reservations, and optional sizes for this lane's build/target outputs and shared
 compiler caches. CLI build and tooling entry points reserve estimated growth
-before expensive work, under one host lock. Defaults are 12 GiB per build,
-4 GiB per tooling run, and 20 GiB unreserved headroom. Gate/land parents perform
+before expensive work, under one host lock. Defaults are `REQUESTS` in
+`tools/vibeos-build/src/diskspace.rs` (a build, a tooling run), and 20 GiB unreserved headroom. Gate/land parents perform
 the headroom check but reserve zero additional bytes; child jobs reserve their
 own budgets. These initial estimates require measurement and tuning.
 
@@ -1477,7 +1477,7 @@ lock without overwriting existing policy. Read-only status never creates it.
 It has exactly these keys:
 
 ```json
-{"version":1,"min_free_gib":20,"requests_gib":{"build":12,"check-tooling":4,"gate":0,"land":0}}
+{"version":1,"min_free_gib":20,"requests_gib":{"build":26,"check-tooling":4,"gate":0,"land":0}}
 ```
 
 Invalid policy or unreadable live reservations fail closed. Reservations are
