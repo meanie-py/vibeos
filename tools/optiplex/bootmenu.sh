@@ -14,10 +14,11 @@
 # line, "Jumping to boot code". A single keypress, or one long --repeat, misses: the
 # board's reset stops the host polling the Pico's keyboard (pico.sh answers
 # host_not_polling / usb_reset and drops the rest of the repeat), and SeaBIOS only
-# starts polling a moment after the handoff. Short ESC bursts from the handoff for 3 s
+# starts polling a moment after the handoff. Short ESC bursts from the handoff for 6 s
 # open the menu (it was on screen at handoff+4..7 s); the entry's digit, sent in
-# bursts until handoff+8 s, picks it before the menu times out to the first boot
-# device. Extra ESCs while the menu is up are harmless; extra digits reach whatever
+# bursts until handoff+9 s, picks it before the menu times out to the first boot
+# device. ESCs stopped at +3 s once: the first burst blocks until the host polls the
+# Pico (~+3.8 s after a cold cycle), so no ESC was sent while "Press ESC" was up. Extra ESCs while the menu is up are harmless; extra digits reach whatever
 # boots next (GRUB's countdown stops: press ENTER on its entry).
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -49,12 +50,19 @@ until tail -c +"$((start + 1))" "$log" | grep -aq "Jumping to boot code"; do
 done
 t0=$(date +%s.%N)
 since() { python3 -c "import sys,time; print(time.time() - float(sys.argv[1]))" "$t0"; }
-burst() { timeout 5 bash "$HERE/pico.sh" key "$@" >/dev/null 2>&1 || true; }
+# Each burst's result goes to stderr with its time after the handoff: a burst that lands
+# before the host polls the Pico fails (host_not_polling), and only this log says which keys
+# reached SeaBIOS while its menu was up.
+burst() {
+    local out
+    out=$(timeout 5 bash "$HERE/pico.sh" key "$@" 2>&1 || true)
+    printf 'bootmenu: +%.1fs %s -> %s\n' "$(since)" "$1" "${out//$'\n'/ }" >&2
+}
 
-while python3 -c "import sys; sys.exit(float(sys.argv[1]) >= 3)" "$(since)"; do
+while python3 -c "import sys; sys.exit(float(sys.argv[1]) >= 6)" "$(since)"; do
     burst ESC --hold 30 --repeat 2 --interval 80
 done
-while python3 -c "import sys; sys.exit(float(sys.argv[1]) >= 8)" "$(since)"; do
+while python3 -c "import sys; sys.exit(float(sys.argv[1]) >= 9)" "$(since)"; do
     burst "$entry" --hold 30
     sleep 0.3
 done
