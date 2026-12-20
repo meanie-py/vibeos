@@ -14,21 +14,13 @@ fn main() {
         o => panic!("d3dx10_41-cargo: unsupported arch {o}"),
     };
 
+    // `body` before the first `import:`: d3dx10_43's import lib also defines
+    // D3DX10CheckVersion, and lld takes the first definition it meets, so an import
+    // ahead of the body exported a thunk to d3dx10_43 instead of this module's own.
     let link_order: &[&str] = match arch.as_str() {
-        "x86" => &["engine:wine", "engine:crate:wine-rust::TRUE", "import:d3dx10_43", "import:msvcrt", "import:kernel32", "import:ntdll", "body", "engine:oldnames"],
-        "x86_64" => &["engine:wine", "engine:crate:wine-rust::TRUE", "import:d3dx10_43", "import:msvcrt", "import:kernel32", "import:ntdll", "body", "engine:oldnames"],
-        "aarch64" => &["engine:wine", "engine:crate:wine-rust::TRUE", "import:d3dx10_43", "import:msvcrt", "import:kernel32", "import:ntdll", "body", "engine:oldnames"],
-        _ => unreachable!(),
-    };
-
-    // target_link_options(LINKER:--require-defined=...): defined up front, so the
-    // body's definition wins over an import thunk of the same name. d3dx10_43's import lib
-    // exports D3DX10CheckVersion too and sits before `body` in the link order; without this,
-    // amd64 exported a thunk to d3dx10_43's instead of this module's own (scan_export_thunks).
-    let require_defined: &[&str] = match arch.as_str() {
-        "x86" => &["-Wl,--require-defined=_D3DX10CheckVersion@8"],
-        "x86_64" => &["-Wl,--require-defined=D3DX10CheckVersion"],
-        "aarch64" => &["-Wl,--require-defined=D3DX10CheckVersion"],
+        "x86" => &["engine:wine", "engine:crate:wine-rust::TRUE", "body", "import:d3dx10_43", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:oldnames"],
+        "x86_64" => &["engine:wine", "engine:crate:wine-rust::TRUE", "body", "import:d3dx10_43", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:oldnames"],
+        "aarch64" => &["engine:wine", "engine:crate:wine-rust::TRUE", "body", "import:d3dx10_43", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:oldnames"],
         _ => unreachable!(),
     };
 
@@ -69,7 +61,6 @@ fn main() {
         // to define a symbol wins. cmake-built ones are reused until each has a
         // cargo home; `engine:` ones reactos-link builds.
         .link_order(link_order)
-        .link_args(require_defined)
         .msvcrtex_crt(MsvcrtexKind::Dll)
         .link(ModuleKind::Win32Dll {
             entry: entry.into(),
