@@ -381,9 +381,28 @@ Two traps that are real bugs we ate (field manual §9.65):
 
 - **Never translate a C debug MACRO into a no-op `fn`.** An out-of-line no-op is an optimization
   barrier that uncloaks latent ABI mismatches → `ud2` → BUGCHECK. Use a `macro_rules!`.
-- **Never hand-write `memcpy`/`memset`/`memmove`/`memcmp` in Rust.** LLVM folds any byte-copy
-  loop back into a call to the function itself → infinite self-recursion → silent hang.
-  ntoskrnl exports them; import them.
+- **Never hand-write `memcpy`/`memset`/`memmove`/`memcmp` in Rust, outside the one guarded
+  exception below.** LLVM folds any byte-copy loop back into a call to the function itself →
+  infinite self-recursion → silent hang. ntoskrnl exports them; kernel code imports them.
+
+  The exception (user-approved 2026-12-18) is crt/mem/memcmp, which modules and drivers with
+  no ntoskrnl `memcmp` (it is exported only on x86_64) link statically:
+  `sdk/lib/rust/memcmp-rust/op/memcmp.rs`, one file that is both the cargo cells'
+  `engine:crate:memcmp-rust` and cmake's `libmemcmp` (via `add_rust_object`). It holds to three
+  conditions, and any new primitive written this way must too:
+  1. A standalone `#![no_std]` + `#![no_builtins]` object that is a plain byte loop: no
+     `core::ptr::copy*`/`write_bytes`, slice `copy_from_slice`/`fill`/`==`, or anything else
+     that lowers to an `llvm.mem*` intrinsic. `no_builtins` stops LLVM recognising a libcall
+     idiom; it does NOT stop intrinsic lowering. A `memset` built from `write_bytes` calls
+     itself under `no_builtins` on all three arches.
+  2. The binary lint `scan_mem_self_calls` (tools/vibeos-lint/src/binary/mem_calls.rs)
+     disassembles the built object (`build-<arch>/sdk/lib/crt/rust-objects/*.obj`) and fails if
+     an object that defines a mem primitive has a relocation or branch to any of them. Its red
+     fixture is that `write_bytes` memset, real objdump output from each arch. With no object
+     to judge, it refuses instead of passing.
+  3. A host difftest against the C (`sdk/lib/rust/libcntpr-objects-difftest`). memcmp is
+     graded by result SIGN, the C's only promise, over lengths, alignments and every
+     first-difference position.
 
 ---
 

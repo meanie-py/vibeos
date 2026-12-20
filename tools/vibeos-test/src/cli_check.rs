@@ -33,12 +33,13 @@ pub const EARLY_SOURCE_CHECKS: [&str; 7] = [
 ];
 
 /// Post-link plugins, in stage order (`rustlints.BINARY_RULES`).
-pub const BINARY_RULES: [&str; 10] = [
+pub const BINARY_RULES: [&str; 11] = [
     "freeldr_size",
     "scan_ud2",
     "sacred_primitives",
     "rust_ub_deny",
     "scan_self_recursive",
+    "scan_mem_self_calls",
     "scan_flex_array_panic",
     "scan_export_thunks",
     "scan_xchg_ebx_deref",
