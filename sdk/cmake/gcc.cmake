@@ -1170,7 +1170,7 @@ function(add_cargo_module _target _crate _output)
             COMMAND ${CMAKE_COMMAND} -E copy "${_cargo_target_dir}/${_stem}/release/${_b}.exe" ${_o}
             ${_o_postlink})
     endforeach()
-    # Whole-cell cache (tools/vibeos-build/src/artifact_cell.rs): the wrapper before the
+    # Whole-cell cache (tools/vibeos-test/src/cell_cache.rs): the wrapper before the
     # broker launcher skips the slot queue, cargo and the build script when this cell's
     # recorded inputs are unchanged, restoring cargo's .exe and depfile; the steps after
     # cargo run as always. The spec names what the key needs that the argv does not:
@@ -1201,7 +1201,7 @@ function(add_cargo_module _target _crate _output)
         endif()
     endforeach()
     file(GENERATE OUTPUT "${_cell_spec}" CONTENT "${_cell_spec_text}")
-    set(_cell_cache "${REACTOS_SOURCE_DIR}/tools/build-infra" cell-cache --spec "${_cell_spec}" --)
+    set(_cell_cache "${REACTOS_SOURCE_DIR}/tools/test-infra" cell-cache --spec "${_cell_spec}" --)
     add_custom_command(
         OUTPUT ${_outs}
         # cargo drive of the reactos-link manifest: build.rs links the cmake-built

@@ -44,6 +44,11 @@ fn run() -> Result<u8> {
                     &args.collect::<Vec<_>>(),
                 ));
             }
+            // A cargo cell's cargo step (gcc.cmake), through tools/test-infra.
+            "cell-cache" => {
+                let rc = vibeos_test::cell_cache::execute(&root, &args.collect::<Vec<_>>())?;
+                return Ok(rc.clamp(0, 255) as u8);
+            }
             "batch" => {
                 return Ok(vibeos_test::batch::main(&root, &args.collect::<Vec<_>>())?);
             }

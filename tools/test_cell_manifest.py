@@ -66,7 +66,7 @@ def test_the_cell_cache_wrapper_is_not_cell_data():
     # gcc.cmake puts the whole-cell cache (artifact_cell.rs) before the broker launcher.
     cached = COMMAND.replace(
         "VIBEOS_ARTIFACT_STORE_MODE=ON cargo build",
-        "VIBEOS_ARTIFACT_STORE_MODE=ON /tmp/vibeos/tools/build-infra cell-cache --spec "
+        "VIBEOS_ARTIFACT_STORE_MODE=ON /tmp/vibeos/tools/test-infra cell-cache --spec "
         "/tmp/vibeos/build-i386/drivers/beep/beep.cell-cache -- "
         "/tmp/vibeos/.cache/host-jobs/host-jobs --kind edge -- cargo build",
     )
