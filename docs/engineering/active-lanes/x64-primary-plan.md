@@ -762,19 +762,15 @@ child open until the parent has collected rung 7.
 
 > **RESUME HERE (parked 2026-12-14).** `wow64-syswow64-exes` @ `39706466216` is queued SOLO
 > with the integrator (after 376, the hive follow-up). Next, in order:
-> 1. **.nls in syswow64.** 32-bit kernel32's `ntsort.rs` `load()` maps sortdefault.nls, then
->    sortkey.nls/sorttbls.nls, through `map_system_file`, so the system32 path redirects to
->    syswow64, which has none of the 134 `.nls` amd64.json stages in system32 (13.8 MB in
->    all). Windows ships its .nls in SysWOW64 too, so staging them is the faithful fix (the
->    redirect has no .nls exemption on Windows). Do it in the closure/staging, derived from
->    the manifest like the system32 twins, then check the ERR line is gone in appstorm32.
-> 2. **In-proc COM servers in syswow64.** 32-bit mshtml/cscript/wscript load jscript,
->    vbscript, scrrun, wshom by CLSID, which neither the import walk nor
->    `--library-literals` sees. jscript was staged only by accident (the C mshtml's
->    `TRACE("jscript.dll not available")` string) and dropped when mshtml went Rust
->    (`246b8007356`, gate 378); the other three never were. Derive InprocServer32 modules from
->    the registry INFs, like the Drivers32 derivation in `payload_closure.rs`.
-> 3. **cmd: no window** under appstorm32 (32-bit cmd.exe starts, exit 0, 0 windows).
+> 1. **.nls in syswow64.** DONE on `wow64-nls-com`: media/nls stages every NLS file in
+>    syswow64 too (128 twins); appstorm32's ntsort ERR went from 90 lines to 0.
+> 2. **In-proc COM servers in syswow64.** DONE on `wow64-nls-com`: the twin set takes every
+>    `[OleControlDlls]` module of syssetup.inf (67 servers). The servers alone were not
+>    enough: a WoW64 NtCreateKey always created in the 32-bit view, so ole32's create of
+>    `SOFTWARE\Classes` made an empty `WOW6432NODE\Classes` that hid every class
+>    (CO_E_CLASSSTRING); `CmpParseKey` now resolves an existing key for a create like an
+>    open. Probe `comserv32` (5 script-stack ProgIDs, i386 images) PASS.
+> 3. **cmd: no window** under appstorm32 (fex) (32-bit cmd.exe starts, exit 0, 0 windows).
 > 4. **drwtsn32: no window.**
 > 5. **c0000005** msconfig, dxdiag, iexplore: after rpi-bringup's cconv batch lands.
 >

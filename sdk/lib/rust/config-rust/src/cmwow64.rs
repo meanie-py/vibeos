@@ -10,13 +10,17 @@
 //! covered exactly like one that came through advapi32.
 //!
 //! MISS FALLS BACK TO THE 64-BIT KEY. A redirected open that comes back
-//! OBJECT_NAME_NOT_FOUND is retried unredirected (non-creates only — a create
-//! must land in the 32-bit view or it isn't isolation). Note what that means
-//! precisely: isolation comes from CREATE, not from access mask. A 32-bit
-//! process that OPENS an existing 64-bit-only key for write falls back and
-//! writes the shared key, where Windows would have failed the open. That is the
-//! direct cost of not populating, and it is the safe direction — the
-//! alternative breaks every 32-bit app that updates an OS key.
+//! OBJECT_NAME_NOT_FOUND is retried unredirected. A create resolves an
+//! existing key the same way (32-bit key, else 64-bit key, REG_OPENED_EXISTING_KEY),
+//! and only a key that exists in NEITHER view is created, in the 32-bit view.
+//! So isolation comes from creating NEW keys, not from access mask: a 32-bit
+//! installer's `SOFTWARE\Vendor` lands in WOW6432NODE, while a 32-bit process
+//! that opens or creates an existing 64-bit-only key (or a new key beneath one)
+//! writes the shared key, where Windows would have used its populated 32-bit
+//! copy. That is the direct cost of not populating, and it is the safe
+//! direction. Creating unconditionally in the 32-bit view, as this did first,
+//! made empty shadows of OS keys: ole32's NtCreateKey of SOFTWARE\Classes
+//! created an empty WOW6432NODE\Classes, and every 32-bit class lookup missed.
 //!
 //! This is the Wine model, and it is what makes the feature safe to enable on a
 //! system that ships ONE set of components: writes get a private node, reads

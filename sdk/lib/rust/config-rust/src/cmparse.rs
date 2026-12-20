@@ -42,6 +42,7 @@ const CM_KCB_SYM_LINK_FOUND: u32 = 0x00000008;
 // Module scope, not function scope: CmpDoOpen tests this too, and a copy
 // buried in one function is how the other call site ended up open-coded.
 const REG_OPTION_CREATE_LINK: u32 = 0x00000002;
+const REG_OPENED_EXISTING_KEY: u32 = 0x00000002;
 
 extern "C" {
     pub static CmpKeyObjectType: POBJECT_TYPE;
@@ -715,7 +716,10 @@ unsafe fn CmpDoOpen(
             return 0xC0000035u32 as i32;
         }
 
-        (*Context).Disposition = 0x00000001;
+        // C: REG_OPENED_EXISTING_KEY (2). This is the create path finding the key already
+        // there; storing REG_CREATED_NEW_KEY (1) told every RegCreateKeyEx caller it had
+        // created a key it had only opened.
+        (*Context).Disposition = REG_OPENED_EXISTING_KEY;
     }
 
     if (ControlFlags & 0x00000002) != 0 {
@@ -3413,10 +3417,54 @@ pub unsafe extern "system" fn CmpParseKey(
         );
     };
 
-    // A create must land in the 32-bit view or it isn't isolation; only reads
-    // fall back. CM_PARSE_CONTEXT.CreateOperation is the same discriminator
-    // CmpParseKeyInner uses to decide it is a create at all.
-    let IsCreate = !Context.is_null() && (*(Context as PCM_PARSE_CONTEXT)).CreateOperation != 0;
+    // CM_PARSE_CONTEXT.CreateOperation is the same discriminator CmpParseKeyInner
+    // uses to decide it is a create at all.
+    let Ctx = Context as PCM_PARSE_CONTEXT;
+    let IsCreate = !Ctx.is_null() && (*Ctx).CreateOperation != 0;
+
+    // A create resolves an EXISTING key exactly as an open does: the 32-bit key if
+    // there is one, else the 64-bit key. Only a key that exists in neither view is
+    // created, and it lands in the 32-bit view. Creating unconditionally in the
+    // 32-bit view made an empty shadow of an OS key: ole32 reaches HKCR through
+    // NtCreateKey(\REGISTRY\Machine\Software\Classes), which created an empty
+    // SOFTWARE\WOW6432NODE\Classes, and every class lookup relative to that handle
+    // then missed (no fallback below SOFTWARE), so no 32-bit process could resolve a
+    // ProgID or CLSID (comserv32: CO_E_CLASSSTRING for all five). A create of a
+    // symbolic link keeps the old path: over an existing key it must fail with
+    // STATUS_OBJECT_NAME_COLLISION, which only the create path reports.
+    if IsCreate && ((*Ctx).CreateOptions & REG_OPTION_CREATE_LINK) == 0 {
+        let Parse = |Name: PUNICODE_STRING| {
+            CmpParseKeyInner(
+                ParseObject,
+                ObjectType,
+                AccessState,
+                AccessMode,
+                Attributes,
+                CompleteName,
+                Name,
+                Context,
+                SecurityQos,
+                Object,
+            )
+        };
+        let Spliced = core::ptr::addr_of_mut!(Redir.Name);
+        let Saved = (*Ctx).CreateOperation;
+        (*Ctx).CreateOperation = 0;
+        let mut Status = Parse(Spliced);
+        if Status == STATUS_OBJECT_NAME_NOT_FOUND_MOD {
+            Status = Parse(RemainingName);
+        }
+        (*Ctx).CreateOperation = Saved;
+        if Status == STATUS_SUCCESS {
+            // The open path leaves the context alone (it is a create's only), so
+            // report what NtCreateKey's caller would have got from CmpDoOpen.
+            (*Ctx).Disposition = REG_OPENED_EXISTING_KEY;
+        } else if Status == STATUS_OBJECT_NAME_NOT_FOUND_MOD {
+            Status = Parse(Spliced);
+        }
+        Redir.free();
+        return Status;
+    }
 
     let mut Status = CmpParseKeyInner(
         ParseObject, ObjectType, AccessState, AccessMode, Attributes,
