@@ -153,6 +153,11 @@ that, these eight items in this order:
      Keep these paths out of automated migration until each pilot has passed.
      Repeat amd64 `appstorm32` alongside the normal gates. Record crashes
      separately from launcher hangs. Keep the teardown investigation open.
+   - **Implement `MmSecureVirtualMemory` / `MmUnsecureVirtualMemory` (size S to M).**
+     Both are exported, but the first returns its argument and the second does nothing,
+     as in the C. Start with one secured range in one private region; the first user is
+     the attribute sections GDI shares with user mode. It changes VAD code, so it follows
+     the MM pilot rules above. [Design](../engineering/mm-secure-virtual-memory-plan.md).
    - **Kernel-adjacent seams (Phase A, second ring).** The
      [first pilots and remaining obligations](../engineering/kernel-adjacent-safety-design.md)
      cover selected paths in each family. Broader adoption, KMDF parenting,
@@ -228,6 +233,7 @@ that, these eight items in this order:
    for the same crate. Remaining: [the wider plan](../engineering/miri-plan.md), which covers
    host-built Rust (the difftest and unit-test targets).
 9. **Retire the C from the tree: bindings, oracles, build tools (decided 2026-12-18).** Core
+   Plan: [`retire-c-plan.md`](../engineering/retire-c-plan.md) (deletion conditions, order, pilot).
    reached 99% on 2026-12-18 (17,172 live C lines on master `4764afc837f`), so what keeps C in
    the tree is no longer translation work. Five things keep it, each with its own exit:
    - **Type bindings (bindgen).** Rust can't read C headers, so every struct, constant and
