@@ -55,6 +55,7 @@ fix is to take the same lock when `VIBEOS_FEX=1`. Stage 2 below removes the prob
 | 2026-12-10 | That retirement comes next, ahead of the `unsafe` reduction | user, roadmap §9 |
 | 2026-12-12 | No NTVDM: no DOS or 16-bit support | user, `x64-primary-plan.md` |
 | 2026-12-19 | Key the set on the validated dependency model, not the whole tree. Add a scheduled from-scratch rebuild that compares results | user, via control-plane |
+| 2026-12-19 | Refinement of the row above, not a reversal: the model covers Cargo cells, and Ninja's recorded inputs cover the rest | lint-rs, via control-plane |
 | 2026-12-19 | arm64 ships the system32 twins now, at about 250 MB of guest memory. Memory-pressure bugs are worth finding | user, via control-plane |
 | 2026-12-19 | A missing guest set fails the build, on amd64 and on arm64 FEX media, with an explicit opt-out | user, via control-plane |
 | 2026-10-16 | The artifact store is on by default for all three arches | user, `immutable-build-artifacts.md` |
@@ -127,11 +128,7 @@ the triple.
 The store holds static archives from nested Rust builds today. Final links are listed as later work
 there. The guest set is a new artifact class: a file tree with a manifest.
 
-- **Key.** The inputs named by lint-rs's dependency model (branch `cell-fanout`), plus the toolchain, the
-  CMake options and the store's schema version. Control-plane reports that the model predicted 79 of 79
-  cases; I have not checked that result. A kernel-only edit should then keep the set. The model covers Cargo
-  cells, so stage 3 must confirm that it also covers the set's other inputs: C objects, import
-  libraries, resources, `.nls` data and the closure rules.
+- **Key.** The recorded inputs of the staged files. See "The key" below.
 - **Check on the key.** A scheduled job builds the set from scratch and compares every file with the
   stored one for the same key. A difference means that the model missed an input, or that the build is
   not reproducible. Either way the job fails, names the files, and the store stops serving that key.
@@ -141,6 +138,38 @@ there. The guest set is a new artifact class: a file tree with a manifest.
 - **Pin.** Media builds hold a lease on the set while they read it.
 - **Size.** About 300 MB per key, deduplicated by blob, so an edit that changes few DLLs adds little.
   Debug symbols add more. Set a retention limit before turning it on.
+
+#### The key
+
+lint-rs's dependency model covers Cargo cells only. Ninja's own graph covers everything else: C objects have their headers
+recorded, `.rc` files have dependency files, and `.spec`, `.mc`, `.nls` and libraries are explicit inputs. This is lint-rs's finding,
+relayed by control-plane; I have not checked it.
+
+The key is a hash of:
+
+| Part | Source |
+|---|---|
+| Contents of every input of each staged file, direct and indirect | `ninja -t inputs` for the graph, `ninja -t deps` for recorded headers |
+| The command line of each build step involved | the Ninja graph |
+| The inputs of each Cargo cell | the cell's own record, which is the part lint-rs's model covers |
+| The staging rules | `boot/media/wow64-guests.toml`, the closure code (`tools/fex/wow64-closure.py` today) and the INF files it reads |
+| The toolchain, the CMake options and the store's schema version | as for other store entries |
+
+No kernel file should be in that graph, so a kernel-only edit should keep the set. Check this in stage 3: `ninja -t inputs` may also list
+inputs that only set build order, and those could pull in unrelated targets.
+
+Two things must be true first:
+
+1. **The IDL dependency fix has landed.** 391 of the 438 build steps that make headers from `.idl` files don't record the `.idl` files they import. A
+   change to an imported file would not change the key. This already affects normal builds, and the fix is queued with lint-rs.
+2. **Header dependencies exist.** Ninja records them only when it compiles, so a tree that has never been built can't compute the key. It either
+   builds the set, or uses a key stored by the tree that built it.
+
+For the second case I propose storing the input list with each set. A new tree hashes the files on that list, and the rest of the key, and takes the
+set only if everything matches. It must never take a set because the commit matches, since the tree may have local edits.
+
+One gap remains: a new header that hides another one on the include path is not on any recorded list. The scheduled comparison is there to catch
+cases like this.
 
 ### How media use it
 
@@ -162,7 +191,7 @@ Each media stamp records the set's key. `smoke` reports a stale set the way it r
 |---|---|---|
 | 1 | Write `guest-set.json` from today's full `build-i386`. amd64 stages from it. | The staged names and hashes equal today's |
 | 2 | arm64 stages from it, twins included, and the lock covers both arches | The arm64 FEX ladder passes with the twins; memory use recorded; the finding above is closed |
-| 3 | Publish to the store with the model's key. Add the scheduled from-scratch comparison. Read the list when media is made. Fail on a missing set. Drop the gate's restage. | Two worktrees at one commit share a set; a kernel-only edit keeps it; the first comparison matches; amd64 builds once per gate |
+| 3 | After the IDL dependency fix: publish to the store with the key above. Add the scheduled from-scratch comparison. Read the list when media is made. Fail on a missing set. Drop the gate's restage. | Two worktrees at one commit share a set; a kernel-only edit keeps it; the first comparison matches; amd64 builds once per gate |
 | 4 | `VIBEOS_GUEST_SET=ON` build | Its set has the same names as stage 1's, and matching hashes or an explained difference |
 | 5 | The gate uses the user-mode build, and `smoke:i386` and the full i386 build go | The conditions in `x64-primary-plan.md`: `ladder:amd64`, `wow64-wine:amd64` and `appstorm32:amd64` green for a stretch |
 
@@ -206,6 +235,6 @@ None for the user. The three asked on 2026-12-19 are answered under "Decided".
 ## Owners (proposed, not assigned)
 
 - Guest set, closure rules, user-mode build, arm64 staging: fex.
-- Dependency model for the key, and the scheduled comparison: lint-rs.
+- IDL dependency fix, the key, and the scheduled comparison: lint-rs.
 - Store artifact class and retention: the artifact store's owner (Codex, per its doc).
 - Gate change and `smoke:i386` retirement: control-plane, with the integrator.
