@@ -39,6 +39,8 @@ link, DHCP, ping, TCP; interrupt-driven since that evening). The Pico's remote d
 serves it an image (`tools/pi5/pico.sh serve-image`; see `pi4-bench.md`). The two controllers share one level-triggered SPI (261),
 which needed shared-vector chaining in the arm64 kernel (`ke/arm64/stubs.rs`).
 
+Any lane may use the board while it holds the lease, and its USB stick is scratch. **Ask the user before writing the SD card**, which holds the stager. The full rule: [pi4-bench.md](pi4-bench.md), "Who may use the benches".
+
 ## How a build gets there: the Linux stager and tryboot
 
 The Pi 5's UEFI is worproject's rpi5-uefi v0.3. It is archived, and that release is

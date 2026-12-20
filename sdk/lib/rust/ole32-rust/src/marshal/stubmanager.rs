@@ -18,10 +18,29 @@
 
 use super::types::*;
 
-extern "C" {
-    /// dll/win32/ole32/stubmanager_seh.c: IUnknown_Release under a native __try
-    /// (amd64/arm64); FALSE if the release faulted and the fault was swallowed.
-    fn ole32_release_object_guarded(object: *mut IUnknown) -> BOOL;
+/// dll/win32/ole32/stubmanager_seh.c: `IUnknown_Release` under
+/// `__try { } __except (GetExceptionCode() == EXCEPTION_ACCESS_VIOLATION ? EXECUTE_HANDLER :
+/// CONTINUE_SEARCH)` -- ntdll's SEH trampoline on every arch. FALSE if the release faulted and
+/// the fault was swallowed; any other exception keeps propagating.
+unsafe fn ole32_release_object_guarded(object: *mut IUnknown) -> BOOL {
+    const EXCEPTION_ACCESS_VIOLATION: i32 = 0xC000_0005_u32 as i32;
+    let mut unit = ();
+    match ntdll_sys::seh::try_except(
+        &mut unit,
+        |_| {
+            ((*(*object).lpVtbl).Release)(object);
+        },
+        |_, pointers| {
+            if ntdll_sys::seh::exception_code(pointers) == EXCEPTION_ACCESS_VIOLATION {
+                ntdll_sys::seh::EXCEPTION_EXECUTE_HANDLER
+            } else {
+                ntdll_sys::seh::EXCEPTION_CONTINUE_SEARCH
+            }
+        },
+    ) {
+        Ok(()) => TRUE,
+        Err(_) => FALSE,
+    }
 }
 
 /// generates an ipid in the following format (similar to native version):
@@ -302,9 +321,8 @@ unsafe fn stub_manager_delete(m: *mut stub_manager) {
     CoTaskMemFree((*m).oxid_info.psa as PVOID);
 
     /* C: __TRY / __EXCEPT_PAGE_FAULT around the release ("some broken apps
-     * crash in object destructors"; XP+ swallows the fault). The guard lives in
-     * a native-SEH C thunk (dll/win32/ole32/stubmanager_seh.c), since Rust has
-     * no __try and DUMMY_PSEH had compiled the C's out. */
+     * crash in object destructors"; XP+ swallows the fault), through ntdll's
+     * SEH trampoline (DUMMY_PSEH had compiled the C's guard out). */
     if ole32_release_object_guarded((*m).object) == FALSE {
         ERR!("Got page fault when releasing stub!\n");
     }

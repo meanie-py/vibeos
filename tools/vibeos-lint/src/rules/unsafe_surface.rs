@@ -24,8 +24,10 @@
 //!   Failing it instead made every DLL-flip lane add a row, and broke any branch that a
 //!   new crate landed ahead of (batch 374 bounced on 23 of them, 2026-12-13). Until a row
 //!   is recorded the crate is unguarded; `--update-unsafe-counts` records it;
-//! - a decrease passes; `vibeos-lint --root . --update-unsafe-counts` rewrites the file
-//!   to tighten the ratchet.
+//! - a crate below its count fails too, as does a row whose crate is gone: the difference is
+//!   headroom a later regression would spend unseen (sxs-rust sat at 64 against an actual 61
+//!   until batch 442). `vibeos-lint --root . --update-unsafe-counts` rewrites the file. A
+//!   `--path` run that sees only part of `sdk/lib/rust` undercounts, so it checks growth only.
 use crate::{Corpus, Rule, SourceSet};
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -72,8 +74,36 @@ impl Rule for UnsafeSurface {
                 unrecorded.join(", ")
             );
         }
-        Ok(verdicts(&now, &recorded, &dirs))
+        let mut out = verdicts(&now, &recorded, &dirs);
+        if sees_every_crate(c.explicit_paths()) {
+            out.extend(slack(&now, &recorded));
+        }
+        Ok(out)
     }
+}
+
+/// Whether a run over `paths` (repo-relative; none = the whole repo) reads all of
+/// `sdk/lib/rust`, so a low count is real and not a partial reading.
+fn sees_every_crate(paths: &[std::path::PathBuf]) -> bool {
+    paths.is_empty() || paths.iter().any(|p| Path::new("sdk/lib/rust").starts_with(p))
+}
+
+/// Rows recorded above the actual count, a vanished crate's row included.
+fn slack(now: &BTreeMap<String, usize>, recorded: &BTreeMap<String, usize>) -> Vec<String> {
+    recorded
+        .iter()
+        .filter_map(|(k, &was)| {
+            let n = now.get(k).copied().unwrap_or(0);
+            (was > n).then(|| {
+                format!(
+                    "sdk/lib/rust/{k}: unsafe surface is {n} but {COUNTS} records {was}: {} of \
+                     headroom a regression could spend unseen; run `vibeos-lint --root . \
+                     --update-unsafe-counts` and commit the file",
+                    was - n
+                )
+            })
+        })
+        .collect()
 }
 
 /// Checked-in bindgen output, by `port-audit --rust`'s test
@@ -435,7 +465,27 @@ mod tests {
     }
 
     #[test]
-    fn growth_fails_and_missing_rows_and_decreases_pass() {
+    fn a_row_above_the_actual_count_fails_when_the_whole_tree_was_read() {
+        let now: BTreeMap<String, usize> =
+            [("a-rust".to_owned(), 5), ("b-rust".to_owned(), 3)].into();
+        let recorded = parse_counts("a-rust 5\nb-rust 9\ngone-rust 2\nzero-rust 0\n");
+        let v = slack(&now, &recorded);
+        assert_eq!(v.len(), 2, "{v:?}");
+        assert!(v[0].contains("b-rust: unsafe surface is 3 but"), "{v:?}");
+        assert!(v[1].contains("gone-rust: unsafe surface is 0 but"), "{v:?}");
+        // Re-recording clears it.
+        assert!(slack(&now, &parse_counts(&render_counts(&now))).is_empty());
+
+        let paths = |p: &[&str]| p.iter().map(std::path::PathBuf::from).collect::<Vec<_>>();
+        assert!(sees_every_crate(&[]));
+        assert!(sees_every_crate(&paths(&[""])));
+        assert!(sees_every_crate(&paths(&["tools", "sdk/lib/rust"])));
+        assert!(!sees_every_crate(&paths(&["sdk/lib/rust/a-rust"])));
+        assert!(!sees_every_crate(&paths(&["tools"])));
+    }
+
+    #[test]
+    fn growth_fails_and_a_missing_row_passes() {
         let now: BTreeMap<String, usize> =
             [("a-rust", 5), ("b-rust", 3), ("c-rust", 2), ("d-rust", 0)]
                 .into_iter()

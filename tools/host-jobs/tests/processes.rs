@@ -4,7 +4,7 @@ use std::{
     path::PathBuf,
     process::{Child, Command, Stdio},
     thread,
-    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
 // Keep a private process group alive until the fixture's ownership pipe closes.
 // A panic or a killed Cargo/test parent must not leave barrier waiters holding
@@ -204,6 +204,42 @@ fn an_edge_tags_its_children_so_its_cache_workers_are_measured() {
         let marker = fs::read_to_string(&out).unwrap();
         assert_eq!(!marker.is_empty(), kind == "edge", "{kind}: {marker:?}");
     }
+}
+/// An edge's record says which step its time went to; no other kind's does.
+#[test]
+fn an_edge_records_its_time_by_step() {
+    let f = Fixture::new();
+    // A process the sampler must name: a copy of `sleep` called `rustc`.
+    let rustc = f.0.join("rustc");
+    fs::copy("/usr/bin/sleep", &rustc).unwrap();
+    for kind in ["edge", "lint"] {
+        let status = f
+            .command()
+            .args(["--kind", kind, "--", "sh", "-c"])
+            .arg(format!("'{}' 0.6; sleep 0.3", rustc.display()))
+            .status()
+            .unwrap();
+        assert!(status.success());
+    }
+    let log = fs::read_to_string(f.0.join("job-metrics.jsonl")).unwrap();
+    let row = |kind: &str| {
+        log.lines()
+            .find(|l| l.contains(&format!("\"kind\":\"{kind}\"")))
+            .unwrap()
+            .to_owned()
+    };
+    assert!(!row("lint").contains("steps_ms"));
+    let edge = row("edge");
+    let after = |text: &str, key: &str| -> u64 {
+        let rest = &text[text.find(key).unwrap_or_else(|| panic!("{key} in {text}")) + key.len()..];
+        rest.split(|c: char| !c.is_ascii_digit()).next().unwrap().parse().unwrap()
+    };
+    let steps = &edge[edge.find("\"steps_ms\":{").expect("steps")..];
+    let steps = &steps[..steps.find('}').unwrap()];
+    let (rustc, cargo) = (after(steps, "\"rustc\":"), after(steps, "\"cargo\":"));
+    assert!(rustc >= 300 && cargo > 0, "{steps}");
+    let elapsed = after(&edge, "\"elapsed_ms\":");
+    assert!(elapsed.abs_diff(rustc + cargo) <= 50, "{steps} of {elapsed}");
 }
 #[test]
 fn capacity_and_link_wait_does_not_consume_cpu() {
@@ -606,6 +642,39 @@ fn queued_compilers_with_registration_barrier(delayed: bool) {
     }
 }
 
+/// Reap a runner: its wait status, and the CPU time it and its children used. `None`: still
+/// running, and `block` was false. Drop the `Child` next and never signal it: its pid is free.
+fn reap(child: &Child, block: bool) -> Option<(i32, Duration)> {
+    /// `struct rusage`: user and system time, then 14 counters.
+    #[repr(C)]
+    struct Usage {
+        time: [[std::ffi::c_long; 2]; 2],
+        _counters: [std::ffi::c_long; 14],
+    }
+    unsafe extern "C" {
+        fn wait4(pid: i32, status: *mut i32, options: i32, usage: *mut Usage) -> i32;
+    }
+    const WNOHANG: i32 = 1;
+    let mut status = 0;
+    let mut used = Usage {
+        time: [[0; 2]; 2],
+        _counters: [0; 14],
+    };
+    let options = if block { 0 } else { WNOHANG };
+    let got = unsafe { wait4(child.id() as i32, &mut status, options, &mut used) };
+    assert!(got >= 0, "wait4: {}", std::io::Error::last_os_error());
+    if got == 0 {
+        return None;
+    }
+    let part = |[s, us]: [std::ffi::c_long; 2]| {
+        Duration::from_secs(s as u64) + Duration::from_micros(us as u64)
+    };
+    Some((status, used.time.into_iter().map(part).sum()))
+}
+
+/// CPU one contended handoff may cost, in uncontended runner starts.
+const HANDOFF_LIMIT: f64 = 30.0;
+
 #[test]
 fn more_than_128_waiters_work_with_low_file_descriptor_limit() {
     #[repr(C)]
@@ -690,54 +759,52 @@ fn more_than_128_waiters_work_with_low_file_descriptor_limit() {
             }
         }
     }
-    // What 144 runner starts cost on this host RIGHT NOW, uncontended: each one
-    // spawns, admits at once and runs `true`, which is exactly the work one
-    // contended handoff below does. A fixed 5 s budget measured the host instead
-    // of the scheduler: under a merge-queue gate plus four fleet builds it failed
-    // at 127/144 and rejected lanes that had not touched host-jobs (2026-10-04).
-    // The probe is 48 uncontended runner starts x 3: what one contended handoff below costs.
-    // It runs once here, before the release, and again at expiry if the budget runs out,
-    // because a baseline taken only BEFORE the contention measured a host that load then
-    // slowed (failed at load ~55 on 2026-12-05, passing 5/5 alone).
-    let probe = || {
-        let solo = Fixture::new();
-        let t0 = Instant::now();
-        for _ in 0..48 {
-            let status = solo
-                .command()
-                .env("VIBEOS_HOST_JOB_SLOTS", "1")
-                .args(["--kind", "compile", "--", "true"])
-                .status()
-                .unwrap();
-            assert!(status.success());
-        }
-        t0.elapsed() * 3
-    };
-    // A normal completion must wake the next cohort immediately. The former
-    // wake-all/full-scan convoy took over 12 seconds here (against a baseline of
-    // about 1 s), and one-second timeout driven handoffs would take minutes; both
-    // stay far outside three baselines plus slack, while scheduler noise scales
-    // with the baseline it inflates.
-    let mut deadline = test_budget::Budget::scaled(probe, |baseline| {
-        (baseline * 3 + Duration::from_secs(2)).max(Duration::from_secs(5))
-    });
+    // Two bugs to catch. A convoy, where each handoff makes every waiter queue for the lock or
+    // rescan the tickets, burns CPU, so it is judged by CPU time: a busy host stretches the
+    // wall clock and hardly moves that. The unit is an uncontended start of the same runner.
+    // Healthy is 6-12 units a handoff, since every handoff wakes every waiter; a broker that
+    // rescanned the tickets on every wake cost 125-143.
+    let solo = Fixture::new();
+    let mut unit = Duration::ZERO;
+    for _ in 0..48 {
+        let child = solo
+            .command()
+            .env("VIBEOS_HOST_JOB_SLOTS", "1")
+            .args(["--kind", "compile", "--", "true"])
+            .spawn()
+            .unwrap();
+        let (status, cpu) = reap(&child, true).unwrap();
+        assert_eq!(status, 0);
+        unit += cpu;
+    }
+    unit /= 48;
+    // A missed wake sleeps instead, and leaves each handoff to the 1 s timeout: 144 of them
+    // take minutes. A healthy run takes 3-4 s, and 11 s sharing one core with three busy loops.
+    let mut deadline = test_budget::fixed(Duration::from_secs(60));
     f.release("blocker", &mut blocker);
-    loop {
-        let mut finished = 0;
-        for child in &mut waiters.0 {
-            if let Some(status) = child.try_wait().unwrap() {
-                assert!(status.success());
-                finished += 1;
+    let (mut spent, mut failed) = (Duration::ZERO, 0);
+    while !waiters.0.is_empty() {
+        waiters.0.retain(|child| match reap(child, false) {
+            Some((status, cpu)) => {
+                spent += cpu;
+                failed += usize::from(status != 0);
+                false
             }
-        }
-        if finished == 144 {
-            break;
-        }
+            None => true,
+        });
+        assert_eq!(failed, 0, "queued runners failed");
+        let finished = 144 - waiters.0.len();
         deadline.check(|| {
-            format!("only {finished}/144 normal handoffs completed; possible admission convoy or missed wake")
+            format!("only {finished}/144 handoffs completed: a missed wake, or a convoy")
         });
         thread::sleep(Duration::from_millis(10));
     }
+    let cost = spent.as_secs_f64() / 144.0 / unit.as_secs_f64();
+    println!("a handoff cost {cost:.1} uncontended starts ({unit:?} of CPU each)");
+    assert!(
+        cost < HANDOFF_LIMIT,
+        "admission convoy: a handoff cost {cost:.1} uncontended starts of CPU"
+    );
 }
 
 #[test]

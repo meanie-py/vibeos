@@ -24,6 +24,7 @@ if(CMAKE_CROSSCOMPILING)
     target_compile_definitions(rossym INTERFACE __ROS_ROSSYM__)
 
     set(RUST_WORKSPACE_DIR "${CMAKE_SOURCE_DIR}/sdk/lib/rust")
+    reactos_rust_workspace_inputs(RUST_WORKSPACE_INPUTS "${RUST_WORKSPACE_DIR}" Cargo.toml)
     rust_storage_target(RUST_TARGET_DIR "${CMAKE_CURRENT_BINARY_DIR}/rossym-rust-target" rossym-rust)
     # Like cmlib-rust (and unlike libcntpr), do NOT pass `-C no-prepopulate-passes`:
     # normal optimization collapses each RosSym* helper to a self-contained body
@@ -56,7 +57,7 @@ if(CMAKE_CROSSCOMPILING)
         DEPENDS
             ${ROSSYM_RUST_SOURCES}
             ${RUST_WORKSPACE_DIR}/rossym-rust/Cargo.toml
-            ${RUST_WORKSPACE_DIR}/Cargo.toml
+            ${RUST_WORKSPACE_INPUTS}
         COMMENT "Building Rust rossym umbrella (${RUST_TARGET})"
     )
     add_custom_target(rust_rossym DEPENDS ${RUST_ROSSYM_LIB})

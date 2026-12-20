@@ -436,6 +436,7 @@ version = "0.1.0"
 dependencies = [
  "fancy-regex",
  "libc",
+ "proc-macro2",
  "regex",
  "serde",
  "serde_json",

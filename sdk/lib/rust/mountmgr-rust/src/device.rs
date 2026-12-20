@@ -38,7 +38,6 @@ extern "system" {
     fn RtlWriteRegistryValue( RelativeTo: u32, Path: *const u16, ValueName: *const u16, ValueType: u32, ValueData: *mut core::ffi::c_void, ValueLength: u32, ) -> NTSTATUS;
     fn RtlCompareMemory(Source1: *const core::ffi::c_void, Source2: *const core::ffi::c_void, Length: usize) -> usize;
     fn ExAllocatePoolWithTag(PoolType: u32, NumberOfBytes: usize, Tag: u32) -> *mut ::core::ffi::c_void;
-    fn MOUNTMGR_IS_DRIVE_LETTER(name: *const _UNICODE_STRING) -> BOOLEAN;
     fn ReconcileThisDatabaseWithMasterWorker(Context: *mut core::ffi::c_void);
 }
 unsafe extern "C" {
@@ -572,16 +571,14 @@ pub unsafe extern "C" fn MountMgrNextDriveLetterWorker(
         SymlinkInformation = ((NextEntry as usize).wrapping_sub(
             core::mem::offset_of!(SYMLINK_INFORMATION, SymbolicLinksListEntry),
         )) as PSYMLINK_INFORMATION;
-        if IsDriveLetter(core::ptr::addr_of_mut!((*SymlinkInformation).Name)) != 0u8
-            && (*SymlinkInformation).Online != 0
-        {
-            (*DriveLetterInfo).DriveLetterWasAssigned = 0;
-            (*DriveLetterInfo).CurrentDriveLetter =
-                *(*SymlinkInformation).Name.Buffer.offset(LETTER_POSITION as isize) as u8;
-            break;
-        } else {
-            NextEntry = (*NextEntry).Flink;
+        if (*SymlinkInformation).Online != 0 {
+            if let Some(letter) = crate::symlink::suggested_letter(&raw const (*SymlinkInformation).Name) {
+                (*DriveLetterInfo).DriveLetterWasAssigned = 0;
+                (*DriveLetterInfo).CurrentDriveLetter = letter as u8;
+                break;
+            }
         }
+        NextEntry = (*NextEntry).Flink;
     }
 
     if NextEntry == core::ptr::addr_of_mut!((*DeviceInformation).SymbolicLinksListHead) {
@@ -985,7 +982,6 @@ pub unsafe extern "C" fn MountMgrQueryDosVolumePath(
     let mut DeviceInformation: *mut DEVICE_INFORMATION = core::ptr::null_mut();
     let mut SymlinkInformation: *mut SYMLINK_INFORMATION = core::ptr::null_mut();
     let mut AssociatedDevice: *mut ASSOCIATED_DEVICE_ENTRY = core::ptr::null_mut();
-    let mut current_block: u32 = 0;
 
     Stack = IoGetCurrentIrpStackLocation(Irp);
 
@@ -1021,44 +1017,24 @@ pub unsafe extern "C" fn MountMgrQueryDosVolumePath(
     DeviceString = core::ptr::null_mut();
     DevicesFound = 0;
 
-    'outer: loop {
+    // Copy the character under the list's existing exclusion, before allocating.
+    let drive = 'outer: loop {
         SymlinksEntry = (*DeviceInformation).SymbolicLinksListHead.Flink;
         while SymlinksEntry != &raw mut (*DeviceInformation).SymbolicLinksListHead {
             SymlinkInformation = (SymlinksEntry as usize)
                 .wrapping_sub(core::mem::offset_of!(SYMLINK_INFORMATION, SymbolicLinksListEntry))
                 as *mut SYMLINK_INFORMATION;
 
-            if (*SymlinkInformation).Name.Length == 28
-                && (*(*SymlinkInformation).Name.Buffer.offset(0) as i32 == '\\' as i32)
-                && (*(*SymlinkInformation).Name.Buffer.offset(1) as i32 == 'D' as i32)
-                && (*(*SymlinkInformation).Name.Buffer.offset(2) as i32 == 'o' as i32)
-                && (*(*SymlinkInformation).Name.Buffer.offset(3) as i32 == 's' as i32)
-                && (*(*SymlinkInformation).Name.Buffer.offset(4) as i32 == 'D' as i32)
-                && (*(*SymlinkInformation).Name.Buffer.offset(5) as i32 == 'e' as i32)
-                && (*(*SymlinkInformation).Name.Buffer.offset(6) as i32 == 'v' as i32)
-                && (*(*SymlinkInformation).Name.Buffer.offset(7) as i32 == 'i' as i32)
-                && (*(*SymlinkInformation).Name.Buffer.offset(8) as i32 == 'c' as i32)
-                && (*(*SymlinkInformation).Name.Buffer.offset(9) as i32 == 'e' as i32)
-                && (*(*SymlinkInformation).Name.Buffer.offset(10) as i32 == 's' as i32)
-                && (*(*SymlinkInformation).Name.Buffer.offset(11) as i32 == '\\' as i32)
-                && (*(*SymlinkInformation).Name.Buffer.offset(12) as i32 >= 'A' as i32)
-                && (*(*SymlinkInformation).Name.Buffer.offset(12) as i32 <= 'Z' as i32)
-                && (*(*SymlinkInformation).Name.Buffer.offset(13) as i32 == ':' as i32)
-                && (*SymlinkInformation).Online != 0
-            {
-                break;
+            if (*SymlinkInformation).Online != 0 {
+                if let Some(letter) = crate::ddk_shims::drive_letter(&raw const (*SymlinkInformation).Name) {
+                    break 'outer Some(letter);
+                }
             }
             SymlinksEntry = (*SymlinksEntry).Flink;
         }
 
-        if SymlinksEntry != &raw mut (*DeviceInformation).SymbolicLinksListHead {
-            current_block = 1;
-            break 'outer;
-        }
-
         if IsListEmpty(&raw mut (*DeviceInformation).AssociatedDevicesHead) {
-            current_block = 2;
-            break 'outer;
+            break 'outer None;
         }
 
         AssociatedDevice = ((&raw mut (*DeviceInformation).AssociatedDevicesHead) as usize)
@@ -1096,12 +1072,11 @@ pub unsafe extern "C" fn MountMgrQueryDosVolumePath(
         DeviceInformation = (*AssociatedDevice).DeviceInformation;
 
         if DevicesFound > MAX_DEVICES {
-            current_block = 2;
-            break 'outer;
+            break 'outer None;
         }
-    }
+    };
 
-    if current_block == 1 {
+    if let Some(letter) = drive {
         OldBuffer = DeviceString;
         OldLength = DeviceLength;
         DeviceLength = (DeviceLength as u32 + 2 * core::mem::size_of::<u16>() as u32) as u16;
@@ -1112,7 +1087,7 @@ pub unsafe extern "C" fn MountMgrQueryDosVolumePath(
             }
             return STATUS_INSUFFICIENT_RESOURCES;
         }
-        *DeviceString.offset(0) = *(*SymlinkInformation).Name.Buffer.offset(LETTER_POSITION as isize);
+        *DeviceString.offset(0) = letter;
         *DeviceString.offset(1) = ':' as u16;
         if !OldBuffer.is_null() {
             // RtlCopyMemory/RtlMoveMemory count BYTES; copy as u8 (a u16 copy moves 2x).
@@ -1139,27 +1114,9 @@ pub unsafe extern "C" fn MountMgrQueryDosVolumePath(
                 .wrapping_sub(core::mem::offset_of!(SYMLINK_INFORMATION, SymbolicLinksListEntry))
                 as *mut SYMLINK_INFORMATION;
 
-            if ((*SymlinkInformation).Name.Length == 96
-                || ((*SymlinkInformation).Name.Length == 98
-                    && *(*(*SymlinkInformation).Name.Buffer.offset(48) as *const u16) as i32 == '\\' as i32))
-                && *(*(*SymlinkInformation).Name.Buffer.offset(0) as *const u16) as i32 == '\\' as i32
-                && (*(*(*SymlinkInformation).Name.Buffer.offset(1) as *const u16) as i32 == '?' as i32
-                    || *(*(*SymlinkInformation).Name.Buffer.offset(1) as *const u16) as i32 == '\\' as i32)
-                && *(*(*SymlinkInformation).Name.Buffer.offset(2) as *const u16) as i32 == '?' as i32
-                && *(*(*SymlinkInformation).Name.Buffer.offset(3) as *const u16) as i32 == '\\' as i32
-                && *(*(*SymlinkInformation).Name.Buffer.offset(4) as *const u16) as i32 == 'V' as i32
-                && *(*(*SymlinkInformation).Name.Buffer.offset(5) as *const u16) as i32 == 'o' as i32
-                && *(*(*SymlinkInformation).Name.Buffer.offset(6) as *const u16) as i32 == 'l' as i32
-                && *(*(*SymlinkInformation).Name.Buffer.offset(7) as *const u16) as i32 == 'u' as i32
-                && *(*(*SymlinkInformation).Name.Buffer.offset(8) as *const u16) as i32 == 'm' as i32
-                && *(*(*SymlinkInformation).Name.Buffer.offset(9) as *const u16) as i32 == 'e' as i32
-                && *(*(*SymlinkInformation).Name.Buffer.offset(10) as *const u16) as i32 == '{' as i32
-                && *(*(*SymlinkInformation).Name.Buffer.offset(19) as *const u16) as i32 == '-' as i32
-                && *(*(*SymlinkInformation).Name.Buffer.offset(24) as *const u16) as i32 == '-' as i32
-                && *(*(*SymlinkInformation).Name.Buffer.offset(29) as *const u16) as i32 == '-' as i32
-                && *(*(*SymlinkInformation).Name.Buffer.offset(34) as *const u16) as i32 == '-' as i32
-                && *(*(*SymlinkInformation).Name.Buffer.offset(47) as *const u16) as i32 == '}' as i32
-            {
+            // The stored name is counted UTF-16. Compare the characters
+            // themselves, without converting character values to pointers.
+            if crate::ddk_shims::MOUNTMGR_IS_VOLUME_NAME(&raw const (*SymlinkInformation).Name) != 0 {
                 break;
             }
             SymlinksEntry = (*SymlinksEntry).Flink;
@@ -1393,7 +1350,7 @@ pub unsafe extern "C" fn MountMgrQueryVolumePaths(
     let mut Written: u32 = 0;
     let mut Status: NTSTATUS = 0;
     let mut Entry: *mut LIST_ENTRY = core::ptr::null_mut();
-    let mut SymlinkInformation: *mut SYMLINK_INFORMATION = core::ptr::null_mut();
+    let mut drive = None;
     let mut DeviceInfoEntry: *mut DEVICE_INFORMATION_ENTRY = core::ptr::null_mut();
     let mut AssociatedDeviceEntry: *mut ASSOCIATED_DEVICE_ENTRY = core::ptr::null_mut();
     let mut Paths: *mut *mut MOUNTMGR_VOLUME_PATHS = core::ptr::null_mut();
@@ -1406,18 +1363,15 @@ pub unsafe extern "C" fn MountMgrQueryVolumePaths(
 
     Entry = (*DeviceInformation).SymbolicLinksListHead.Flink;
     while Entry != &raw mut (*DeviceInformation).SymbolicLinksListHead {
-        SymlinkInformation = (Entry as usize - core::mem::offset_of!(SYMLINK_INFORMATION, SymbolicLinksListEntry)) as *mut SYMLINK_INFORMATION;
-        if MOUNTMGR_IS_DRIVE_LETTER(&raw const (*SymlinkInformation).Name) != FALSE
-            && (*SymlinkInformation).Online != 0
-        {
-            OutputPathLength = (4 * core::mem::size_of::<u16>()) as u32;
-            break;
+        let link = (Entry as usize - core::mem::offset_of!(SYMLINK_INFORMATION, SymbolicLinksListEntry)) as *mut SYMLINK_INFORMATION;
+        if (*link).Online != 0 {
+            drive = crate::ddk_shims::drive_letter(&raw const (*link).Name);
+            if drive.is_some() {
+                OutputPathLength = (4 * core::mem::size_of::<u16>()) as u32;
+                break;
+            }
         }
         Entry = (*Entry).Flink;
-    }
-
-    if Entry == &raw mut (*DeviceInformation).SymbolicLinksListHead {
-        SymlinkInformation = core::ptr::null_mut();
     }
 
     Entry = (*DeviceInfoList).Flink;
@@ -1432,9 +1386,8 @@ pub unsafe extern "C" fn MountMgrQueryVolumePaths(
             }
 
             (**VolumePaths).MultiSzLength = OutputPathLength;
-            if !SymlinkInformation.is_null() {
-                *((**VolumePaths).MultiSz.as_mut_ptr() as *mut u16).offset(0) =
-                    *(*SymlinkInformation).Name.Buffer.offset(LETTER_POSITION as isize);
+            if let Some(letter) = drive {
+                *((**VolumePaths).MultiSz.as_mut_ptr() as *mut u16).offset(0) = letter;
                 *((**VolumePaths).MultiSz.as_mut_ptr() as *mut u16).offset(1) = ':' as u16;
                 *((**VolumePaths).MultiSz.as_mut_ptr() as *mut u16).offset(2) = UNICODE_NULL;
                 *((**VolumePaths).MultiSz.as_mut_ptr() as *mut u16).offset(3) = UNICODE_NULL;
@@ -1576,9 +1529,8 @@ pub unsafe extern "C" fn MountMgrQueryVolumePaths(
 
     Written = 0;
     (**VolumePaths).MultiSzLength = OutputPathLength;
-    if !SymlinkInformation.is_null() {
-        *((**VolumePaths).MultiSz.as_mut_ptr() as *mut u16).offset(0) =
-            *(*SymlinkInformation).Name.Buffer.offset(LETTER_POSITION as isize);
+    if let Some(letter) = drive {
+        *((**VolumePaths).MultiSz.as_mut_ptr() as *mut u16).offset(0) = letter;
         *((**VolumePaths).MultiSz.as_mut_ptr() as *mut u16).offset(1) = ':' as u16;
         *((**VolumePaths).MultiSz.as_mut_ptr() as *mut u16).offset(2) = UNICODE_NULL;
         Written = 3;

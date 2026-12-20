@@ -759,7 +759,11 @@ impl Vm {
             thread::sleep(Duration::from_millis(20));
         }
     }
-    fn make_command(&mut self, accel: &str) -> Result<Vec<String>> {
+    fn make_command(
+        &mut self,
+        accel: &str,
+        prepared: Option<backend::PreparedMedia>,
+    ) -> Result<Vec<String>> {
         self.serial = SerialClient::new();
         self.qmp = QmpClient::new();
         self.echo.clear();
@@ -776,7 +780,13 @@ impl Vm {
         }
         let mut common = self.config.common_args.clone();
         let serial = self.serial_args();
-        let mut arch = self.config.arch_args.clone();
+        let (mut arch, staged_disks) = match prepared {
+            Some(media) => {
+                media.validate()?;
+                (media.arch, Some(media.disks))
+            }
+            None => (self.config.arch_args.clone(), None),
+        };
         let (network, ports) = crate::config::network_args_with(
             &self.config.arch,
             self.config.backend == "windows-host",
@@ -877,8 +887,13 @@ impl Vm {
             .as_ref()
             .ok_or("Windows staging is not prepared")?
             .clone();
-        arch = crate::config::acpitable_relative(&backend::stage_media_paths(&arch, &staging)?);
-        let disks = backend::stage_media_paths(&self.config.disk_args, &staging)?;
+        let disks = if let Some(disks) = staged_disks {
+            disks
+        } else {
+            arch = backend::stage_media_paths(&arch, &staging)?;
+            backend::stage_media_paths(&self.config.disk_args, &staging)?
+        };
+        arch = crate::config::acpitable_relative(&arch);
         if !is_arm {
             arch = backend::rewrite_accel(&arch, accel, &self.config.arch, &self.config.env);
         }
@@ -1193,6 +1208,23 @@ impl Vm {
                 .tempdir_in(&root)?;
             self.staging = Some(temp.keep());
         }
+        // No port selection outside the handshake. A checkpoint prepares its own
+        // guest, and custom network arguments can introduce file paths between
+        // arch and disk arguments, so keep those on the original path.
+        let mut prepared = match &self.staging {
+            Some(dir)
+                if self.config.backend == "windows-host"
+                    && self.checkpoint.is_null()
+                    && self.config.network_args.is_empty() =>
+            {
+                Some(backend::PreparedMedia::stage(
+                    &self.config.arch_args,
+                    &self.config.disk_args,
+                    dir,
+                )?)
+            }
+            _ => None,
+        };
         self.launch_timings.insert(
             "media_prepare_seconds".into(),
             preparation.elapsed().as_secs_f64(),
@@ -1230,7 +1262,14 @@ impl Vm {
         let launch = Instant::now();
         for attempt in 0..attempts {
             let _ = fs::remove_file(self.sock_dir.path().join("qmp.sock"));
-            let raw_command = self.make_command(&accel)?;
+            // The guardian removes staging on stop. Even an all-readonly guest
+            // needs its private directory back for serial and launch files.
+            if attempt > 0 {
+                if let Some(dir) = &self.staging {
+                    fs::create_dir_all(dir)?;
+                }
+            }
+            let raw_command = self.make_command(&accel, prepared.take())?;
             if self.capture_restrict_network {
                 let (template, media) = crate::checkpoint::validate_template(&raw_command)?;
                 self.capture_plan = json!({"argv":template,"media":media});

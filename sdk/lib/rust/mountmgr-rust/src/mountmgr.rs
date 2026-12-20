@@ -122,7 +122,6 @@ const PNPNOTIFY_DEVICE_INTERFACE_INCLUDE_EXISTING_INTERFACES: u32 = 0x00000001;
 // Assumed external globals
 
 const TAGC_MOUNTMGR: u32 = 1098149453; // 'MmcM'
-const LETTER_POSITION: isize = 0xC; // drivers/storage/mountmgr/mntmgr.h
 const CUNC_LETTER_POSITION: isize = 4;
 const UNICODE_NULL: u16 = 0;
 #[no_mangle]
@@ -1072,9 +1071,10 @@ pub unsafe extern "C" fn MountMgrMountedDeviceArrival(
     if Status < 0 {
         SuggestedLinkName.Buffer = core::ptr::null_mut();
     }
-    if !SuggestedLinkName.Buffer.is_null() && IsDriveLetter(&raw mut SuggestedLinkName) != 0 {
-        (*DeviceInformation).SuggestedDriveLetter =
-            *SuggestedLinkName.Buffer.offset(LETTER_POSITION) as u8;
+    if !SuggestedLinkName.Buffer.is_null() {
+        if let Some(letter) = crate::symlink::suggested_letter(&raw const SuggestedLinkName) {
+            (*DeviceInformation).SuggestedDriveLetter = letter as u8;
+        }
     }
     KeWaitForSingleObject(
         &raw mut (*DeviceExtension).DeviceLock as *mut core::ffi::c_void,
@@ -1175,14 +1175,8 @@ pub unsafe extern "C" fn MountMgrMountedDeviceArrival(
                         } else {
                             i = 0;
                             while i < SymLinkCount {
-                                if IsDriveLetter(SymLinks.add(i as usize)) != 0 {
-                                    if *(*SymLinks.add(i as usize)).Buffer
-                                        .offset(LETTER_POSITION)
-                                        as i32
-                                        == Letter as i32
-                                    {
-                                        IntStatus = STATUS_SUCCESS;
-                                    }
+                                if crate::symlink::suggested_letter(SymLinks.add(i as usize)) == Some(Letter) {
+                                    IntStatus = STATUS_SUCCESS;
                                 }
                                 i = i.wrapping_add(1);
                             }

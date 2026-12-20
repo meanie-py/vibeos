@@ -96,6 +96,17 @@ extern "C" {
     static mut CmpNoVolatileCreates: u8;
 }
 
+#[path = "key_name.rs"]
+mod key_name;
+
+fn key_parts(name: _UNICODE_STRING) -> kernel_safety::UnicodeParts {
+    kernel_safety::UnicodeParts {
+        buffer: name.Buffer,
+        length: name.Length,
+        maximum_length: name.MaximumLength,
+    }
+}
+
 #[no_mangle]
 pub unsafe extern "system" fn CmpGetNextName(
     RemainingName: PUNICODE_STRING,
@@ -105,43 +116,52 @@ pub unsafe extern "system" fn CmpGetNextName(
     let RemainingName = opaque_ptr(RemainingName);
     let NextName = opaque_ptr(NextName);
     let LastName = opaque_ptr(LastName);
-    let mut NameValid: u8 = 1u8;
+    use ntkrnl_sys::probe::{probe_read_user, probe_write_user};
 
-    if (*RemainingName).Buffer.is_null()
-        || (*RemainingName).Length == 0
-        || *(*RemainingName).Buffer == 0
+    // Only the native entry needs to copy descriptors across this boundary.
+    // All three pointers are kernel arguments. Advance the cursor last.
+    let Ok(mut remaining) = probe_read_user(RemainingName, 0i8) else {
+        return 0;
+    };
+    let mut next = core::mem::zeroed();
+    let (valid, last) = next_component(&mut remaining, &mut next);
+    if probe_write_user(LastName, last, 0i8).is_err()
+        || probe_write_user(NextName, next, 0i8).is_err()
+        || probe_write_user(RemainingName, remaining, 0i8).is_err()
     {
-        *LastName = 1u8;
-        (*NextName).Buffer = core::ptr::null_mut();
-        (*NextName).Length = 0;
-        return 1u8;
+        return 0;
     }
+    valid
+}
 
-    while (*RemainingName).Length > 0
-        && *(*RemainingName).Buffer == 0x5Cu16
-    {
-        (*RemainingName).Buffer = (*RemainingName).Buffer.offset(1);
-        (*RemainingName).Length -= core::mem::size_of::<u16>() as u16;
-        (*RemainingName).MaximumLength -= core::mem::size_of::<u16>() as u16;
-    }
+/// Advance local descriptors and return (valid length, last component).
+/// # Safety
+/// The object manager or CmpWalkPath must keep the counted text initialized
+/// and stable through this scan. No slice survives the cursor update.
+pub(crate) unsafe fn next_component(
+    remaining: &mut _UNICODE_STRING,
+    next: &mut _UNICODE_STRING,
+) -> (u8, u8) {
+    let name = *remaining;
+    let result = key_parts(name).with_units(key_name::next_name);
+    let Ok(Some(range)) = result else {
+        next.Buffer = core::ptr::null_mut();
+        next.Length = 0;
+        next.MaximumLength = 0;
+        return (result.is_ok() as u8, 1);
+    };
 
-    (*NextName).Buffer = (*RemainingName).Buffer;
-    while (*RemainingName).Length > 0
-        && *(*RemainingName).Buffer != 0x5Cu16
-    {
-        (*RemainingName).Buffer = (*RemainingName).Buffer.offset(1);
-        (*RemainingName).Length -= core::mem::size_of::<u16>() as u16;
-        (*RemainingName).MaximumLength -= core::mem::size_of::<u16>() as u16;
-    }
-
-    (*NextName).Length = ((*RemainingName).Buffer as usize - (*NextName).Buffer as usize) as u16;
-    if (*NextName).Length > 512 {
-        NameValid = 0u8;
-    }
-    (*NextName).MaximumLength = (*NextName).Length;
-
-    *LastName = if (*RemainingName).Length == 0 { 1u8 } else { 0u8 };
-    NameValid
+    // Both byte counts are bounded by the checked u16 Length. Native output
+    // pointers are derived from the original buffer, never from the slice.
+    let length = (range.len() * 2) as u16;
+    let consumed = (range.end * 2) as u16;
+    next.Buffer = name.Buffer.wrapping_add(range.start);
+    next.Length = length;
+    next.MaximumLength = length;
+    remaining.Buffer = name.Buffer.wrapping_add(range.end);
+    remaining.Length = name.Length - consumed;
+    remaining.MaximumLength = name.MaximumLength - consumed;
+    ((length <= 512) as u8, (consumed == name.Length) as u8)
 }
 
 #[no_mangle]
@@ -1128,84 +1148,32 @@ unsafe fn CmpHandleExitNode(
     }
 }
 
+// The parser owns a stable captured path for the entire cache lookup.
+// Store native descriptors into the caller's stack, never Rust references.
 unsafe fn CmpComputeHashValue(
-    RemainingName: PUNICODE_STRING,
-    ConvKey: ULONG,
-    HashCacheStack: PCM_HASH_CACHE_STACK,
-    TotalSubKeys: *mut ULONG,
-) -> ULONG {
-
-    let mut CopyConvKey: ULONG;
-    let mut SubkeysInTotal: ULONG;
-    let mut RemainingSubkeysInTotal: ULONG;
-    let mut RemainingNameBuffer: PWCHAR;
-    let mut RemainingNameLength: USHORT;
-    let mut KeyNameLength: USHORT;
-
-    RemainingNameBuffer = (*RemainingName).Buffer;
-    RemainingNameLength = (*RemainingName).Length;
-    if RemainingNameLength == 0 {
-        *TotalSubKeys = 0;
-        return 0;
-    }
-
-    while RemainingNameLength >= core::mem::size_of::<WCHAR>() as USHORT
-        && *RemainingNameBuffer == OBJ_NAME_PATH_SEPARATOR as WCHAR
-    {
-        RemainingNameBuffer = RemainingNameBuffer.add(1);
-        RemainingNameLength -= core::mem::size_of::<WCHAR>() as USHORT;
-    }
-
-    SubkeysInTotal = 0;
-    RemainingSubkeysInTotal = 0;
-    KeyNameLength = 0;
-    CopyConvKey = ConvKey;
-    (*HashCacheStack.add(RemainingSubkeysInTotal as usize)).NameOfKey.Buffer = RemainingNameBuffer;
-    while RemainingNameLength > 0 {
-        if *RemainingNameBuffer != OBJ_NAME_PATH_SEPARATOR as WCHAR {
-            CopyConvKey = COMPUTE_HASH_CHAR(CopyConvKey, *RemainingNameBuffer);
-
-            RemainingNameBuffer = RemainingNameBuffer.add(1);
-            KeyNameLength += core::mem::size_of::<WCHAR>() as USHORT;
-            RemainingNameLength -= core::mem::size_of::<WCHAR>() as USHORT;
-
-            if RemainingNameLength == 0 {
-                if RemainingSubkeysInTotal < CMP_SUBKEY_LEVELS_DEPTH_LIMIT as ULONG {
-                    (*HashCacheStack.add(RemainingSubkeysInTotal as usize)).NameOfKey.Length = KeyNameLength;
-                    (*HashCacheStack.add(RemainingSubkeysInTotal as usize)).NameOfKey.MaximumLength = KeyNameLength;
-                    (*HashCacheStack.add(RemainingSubkeysInTotal as usize)).ConvKey = CopyConvKey;
-                    RemainingSubkeysInTotal += 1;
+    name: _UNICODE_STRING,
+    mut hash: ULONG,
+    stack: &mut [CM_HASH_CACHE_STACK; CMP_SUBKEY_LEVELS_DEPTH_LIMIT],
+) -> Result<ULONG, kernel_safety::UnicodeError> {
+    key_parts(name).with_units(|text| {
+        let mut count = 0;
+        for range in key_name::components(text) {
+            if let Some(entry) = stack.get_mut(count) {
+                // The cumulative hash excludes separators, including repeats.
+                for &unit in &text[range.clone()] {
+                    hash = COMPUTE_HASH_CHAR(hash, unit);
                 }
-
-                SubkeysInTotal += 1;
+                let length = (range.len() * 2) as u16;
+                entry.NameOfKey.Buffer = name.Buffer.wrapping_add(range.start);
+                entry.NameOfKey.Length = length;
+                entry.NameOfKey.MaximumLength = length;
+                entry.ConvKey = hash;
             }
-        } else {
-            while RemainingNameLength >= core::mem::size_of::<WCHAR>() as USHORT
-                && *RemainingNameBuffer == OBJ_NAME_PATH_SEPARATOR as WCHAR
-            {
-                RemainingNameBuffer = RemainingNameBuffer.add(1);
-                RemainingNameLength -= core::mem::size_of::<WCHAR>() as USHORT;
-            }
-
-            SubkeysInTotal += 1;
-
-            if RemainingSubkeysInTotal < CMP_SUBKEY_LEVELS_DEPTH_LIMIT as ULONG {
-                (*HashCacheStack.add(RemainingSubkeysInTotal as usize)).NameOfKey.Length = KeyNameLength;
-                (*HashCacheStack.add(RemainingSubkeysInTotal as usize)).NameOfKey.MaximumLength = KeyNameLength;
-                (*HashCacheStack.add(RemainingSubkeysInTotal as usize)).ConvKey = CopyConvKey;
-
-                RemainingSubkeysInTotal += 1;
-                KeyNameLength = 0;
-
-                if RemainingSubkeysInTotal < CMP_SUBKEY_LEVELS_DEPTH_LIMIT as ULONG {
-                    (*HashCacheStack.add(RemainingSubkeysInTotal as usize)).NameOfKey.Buffer = RemainingNameBuffer;
-                }
-            }
+            // Count the whole path even if it exceeds the fixed cache depth.
+            count += 1;
         }
-    }
-
-    *TotalSubKeys = SubkeysInTotal;
-    return RemainingSubkeysInTotal;
+        count as ULONG
+    })
 }
 
 unsafe fn CmpCompareSubkeys(
@@ -1259,43 +1227,10 @@ unsafe fn CmpCompareSubkeys(
     return 1u8;
 }
 
-unsafe fn CmpRemoveSubkeysInRemainingName(
-    HashCacheStack: PCM_HASH_CACHE_STACK,
-    RemainingSubkeys: ULONG,
-    RemainingName: PUNICODE_STRING)
-{
-    let mut HashStackIndex: ULONG = 0;
-
-    while (*RemainingName).Length >= core::mem::size_of::<WCHAR>() as u16 &&
-           *(*RemainingName).Buffer.offset(0) == OBJ_NAME_PATH_SEPARATOR as u16
-    {
-        (*RemainingName).Buffer = (*RemainingName).Buffer.offset(1);
-        (*RemainingName).Length -= core::mem::size_of::<WCHAR>() as u16;
-    }
-
-    while HashStackIndex <= RemainingSubkeys
-    {
-        (*RemainingName).Buffer = (*RemainingName).Buffer.offset(
-            (*HashCacheStack.offset(HashStackIndex as isize)).NameOfKey.Length as isize / core::mem::size_of::<WCHAR>() as isize
-        );
-        (*RemainingName).Length -= (*HashCacheStack.offset(HashStackIndex as isize)).NameOfKey.Length;
-
-        while (*RemainingName).Length >= core::mem::size_of::<WCHAR>() as u16 &&
-               *(*RemainingName).Buffer.offset(0) == OBJ_NAME_PATH_SEPARATOR as u16
-        {
-            (*RemainingName).Buffer = (*RemainingName).Buffer.offset(1);
-            (*RemainingName).Length -= core::mem::size_of::<WCHAR>() as u16;
-        }
-
-        HashStackIndex += 1;
-    }
-}
-
 unsafe fn CmpLookInCache(
     HashCacheStack: PCM_HASH_CACHE_STACK,
     LockKcbsExclusive: u8,
     TotalRemainingSubkeys: u32,
-    RemainingName: PUNICODE_STRING,
     OuterStackArray: *mut u32,
     Kcb: *mut PCM_KEY_CONTROL_BLOCK,
     Hive: *mut PHHIVE,
@@ -1388,8 +1323,6 @@ unsafe fn CmpLookInCache(
                         }
 
                         KeyFoundInCache = 1u8;
-
-                        CmpRemoveSubkeysInRemainingName(HashCacheStack, RemainingSubkeys as u32, RemainingName);
                         break;
                     }
                 }
@@ -1467,29 +1400,27 @@ pub unsafe extern "system" fn CmpBuildHashStackAndLookupCache(
 
     let mut Status: NTSTATUS;
     let mut ConvKey: ULONG;
-    let mut SubkeysInTotal: ULONG = 0;
-    let mut RemainingSubkeysInTotal: ULONG;
     let mut MatchRemainingSubkeys: ULONG = 0;
     let mut HashCacheStack: [CM_HASH_CACHE_STACK; CMP_SUBKEY_LEVELS_DEPTH_LIMIT] = core::mem::zeroed();
 
+    // No KCB lock belongs to the caller until a successful lookup publishes
+    // the array. This also covers failure to reference an empty path's KCB.
+    *LockedKcbs = core::ptr::null_mut();
     CmpLockRegistry();
 
     ConvKey = (**Kcb).__bindgen_anon_2.__bindgen_anon_1.ConvKey;
-    RemainingSubkeysInTotal = CmpComputeHashValue(
-        Current,
-        ConvKey,
-        HashCacheStack.as_mut_ptr(),
-        core::ptr::addr_of_mut!(SubkeysInTotal),
-    );
+    let Ok(SubkeysInTotal) = CmpComputeHashValue(*Current, ConvKey, &mut HashCacheStack) else {
+        return STATUS_INVALID_PARAMETER;
+    };
 
     if SubkeysInTotal > CMP_SUBKEY_LEVELS_DEPTH_LIMIT as ULONG {
         crate::dbg_print!(
             b"The key path has too many subkeys - %lu\n\0",
             SubkeysInTotal
         );
-        *LockedKcbs = core::ptr::null_mut();
         return 0xC0000106u32 as i32;
     }
+    let RemainingSubkeysInTotal = SubkeysInTotal;
 
     *Hive = (**Kcb).__bindgen_anon_2.__bindgen_anon_1.KeyHive;
     *Cell = (**Kcb).__bindgen_anon_2.__bindgen_anon_1.KeyCell;
@@ -1519,7 +1450,6 @@ pub unsafe extern "system" fn CmpBuildHashStackAndLookupCache(
         HashCacheStack.as_mut_ptr(),
         0u8,
         RemainingSubkeysInTotal,
-        Current,
         OuterStackArray,
         Kcb,
         Hive,
@@ -1529,7 +1459,6 @@ pub unsafe extern "system" fn CmpBuildHashStackAndLookupCache(
     if !NT_SUCCESS(Status) {
         if Status != 0xC000022Du32 as i32 {
             crate::dbg_print!(b"CmpLookInCache() failed (Status 0x%lx)\n\0", Status);
-            *LockedKcbs = core::ptr::null_mut();
             return Status;
         }
 
@@ -1537,7 +1466,6 @@ pub unsafe extern "system" fn CmpBuildHashStackAndLookupCache(
             HashCacheStack.as_mut_ptr(),
             1u8,
             RemainingSubkeysInTotal,
-            Current,
             OuterStackArray,
             Kcb,
             Hive,
@@ -1549,9 +1477,24 @@ pub unsafe extern "system" fn CmpBuildHashStackAndLookupCache(
                 b"CmpLookInCache() failed after retry (Status 0x%lx)\n\0",
                 Status
             );
-            *LockedKcbs = core::ptr::null_mut();
             return Status;
         }
+    }
+
+    // A cache hit consumes the matched components and adjacent separators.
+    // CmpComputeHashValue recorded the next component's position in this
+    // very buffer. Reuse it instead of walking the path again under lock.
+    if MatchRemainingSubkeys != 0 {
+        let name = *Current;
+        let consumed = if MatchRemainingSubkeys == RemainingSubkeysInTotal {
+            name.Length
+        } else {
+            let next = HashCacheStack[MatchRemainingSubkeys as usize].NameOfKey.Buffer;
+            (next.addr() - name.Buffer.addr()) as u16
+        };
+        (*Current).Buffer = name.Buffer.wrapping_add(usize::from(consumed) / 2);
+        (*Current).Length = name.Length - consumed;
+        (*Current).MaximumLength = name.MaximumLength - consumed;
     }
 
     if RemainingSubkeysInTotal == MatchRemainingSubkeys {
@@ -3540,13 +3483,12 @@ unsafe fn CmpParseKeyInner(
     let mut Result: u8;
     let mut Last: u8 = 0u8;
 
-    // Loop trailing path separators off RemainingName.
-    while (*RemainingName).Length != 0
-        && *(*RemainingName).Buffer.add(((*RemainingName).Length as usize / core::mem::size_of::<u16>()) - 1)
-            == OBJ_NAME_PATH_SEPARATOR
-    {
-        (*RemainingName).Length -= core::mem::size_of::<u16>() as u16;
-    }
+    // The object manager owns the captured text during this parse. Finish
+    // reading before any registry operation or symbolic-link rewrite.
+    let Ok(units) = key_parts(*RemainingName).with_units(key_name::trimmed_len) else {
+        return STATUS_INVALID_PARAMETER;
+    };
+    (*RemainingName).Length = (units * 2) as u16;
 
     // Fail if this isn't a key object.
     if ObjectType != CmpKeyObjectType as PVOID {
@@ -3678,11 +3620,7 @@ unsafe fn CmpParseKeyInner(
     // Check if this is a symlink.
     if ((*Kcb).__bindgen_anon_5.Flags() & KEY_SYM_LINK_LOCAL) != 0 {
         // Get the next name.
-        Result = CmpGetNextName(
-            core::ptr::addr_of_mut!(Current),
-            core::ptr::addr_of_mut!(NextName),
-            core::ptr::addr_of_mut!(Last),
-        );
+        (Result, Last) = next_component(&mut Current, &mut NextName);
         let _ = Result;
         Current.Buffer = NextName.Buffer;
 
@@ -3756,11 +3694,7 @@ unsafe fn CmpParseKeyInner(
     Status = STATUS_NOT_IMPLEMENTED;
     'parse_loop: loop {
         // Get the next component.
-        Result = CmpGetNextName(
-            core::ptr::addr_of_mut!(Current),
-            core::ptr::addr_of_mut!(NextName),
-            core::ptr::addr_of_mut!(Last),
-        );
+        (Result, Last) = next_component(&mut Current, &mut NextName);
 
         if Result != 0 && NextName.Length != 0 {
             // See if this is a sym link.

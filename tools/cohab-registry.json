@@ -17428,6 +17428,158 @@
       "sdk/lib/rust/d3drm-rust/src/d3drm/viewport.rs"
     ]
   },
+  "dll/directx/wine/d3dx10_43/async.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/directx/wine/d3dx10_43/async.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/directx/wine/d3dx10_43/CMakeLists.txt:21"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/directx/wine/d3dx10_43/CMakeLists.txt:21: # async.c  # replaced by Rust (sdk/lib/rust/d3dx10_43-rust/src/d3dx10_43/async.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "d3dx10_43-rust",
+    "rust_files": [
+      "sdk/lib/rust/d3dx10_43-rust/src/d3dx10_43/async.rs"
+    ]
+  },
+  "dll/directx/wine/d3dx10_43/compiler.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/directx/wine/d3dx10_43/compiler.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/directx/wine/d3dx10_43/CMakeLists.txt:22"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/directx/wine/d3dx10_43/CMakeLists.txt:22: # compiler.c  # replaced by Rust (sdk/lib/rust/d3dx10_43-rust/src/d3dx10_43/compiler.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "d3dx10_43-rust",
+    "rust_files": [
+      "sdk/lib/rust/d3dx10_43-rust/src/d3dx10_43/compiler.rs"
+    ]
+  },
+  "dll/directx/wine/d3dx10_43/d3dx10_43_main.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/directx/wine/d3dx10_43/d3dx10_43_main.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/directx/wine/d3dx10_43/CMakeLists.txt:23"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/directx/wine/d3dx10_43/CMakeLists.txt:23: # d3dx10_43_main.c  # replaced by Rust (sdk/lib/rust/d3dx10_43-rust/src/d3dx10_43/d3dx10_43_main.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "d3dx10_43-rust",
+    "rust_files": [
+      "sdk/lib/rust/d3dx10_43-rust/src/d3dx10_43/d3dx10_43_main.rs"
+    ]
+  },
+  "dll/directx/wine/d3dx10_43/font.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/directx/wine/d3dx10_43/font.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/directx/wine/d3dx10_43/CMakeLists.txt:24"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/directx/wine/d3dx10_43/CMakeLists.txt:24: # font.c  # replaced by Rust (sdk/lib/rust/d3dx10_43-rust/src/d3dx10_43/font.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "d3dx10_43-rust",
+    "rust_files": [
+      "sdk/lib/rust/d3dx10_43-rust/src/d3dx10_43/font.rs"
+    ]
+  },
+  "dll/directx/wine/d3dx10_43/guid.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/directx/wine/d3dx10_43/guid.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/directx/wine/d3dx10_43/CMakeLists.txt:28"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/directx/wine/d3dx10_43/CMakeLists.txt:28: # guid.c  # replaced by Rust (sdk/lib/rust/d3dx10_43-rust/src/d3dx10_43/guid.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "d3dx10_43-rust",
+    "rust_files": [
+      "sdk/lib/rust/d3dx10_43-rust/src/d3dx10_43/guid.rs"
+    ]
+  },
+  "dll/directx/wine/d3dx10_43/mesh.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/directx/wine/d3dx10_43/mesh.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/directx/wine/d3dx10_43/CMakeLists.txt:25"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/directx/wine/d3dx10_43/CMakeLists.txt:25: # mesh.c  # replaced by Rust (sdk/lib/rust/d3dx10_43-rust/src/d3dx10_43/mesh.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "d3dx10_43-rust",
+    "rust_files": [
+      "sdk/lib/rust/d3dx10_43-rust/src/d3dx10_43/mesh.rs"
+    ]
+  },
+  "dll/directx/wine/d3dx10_43/sprite.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/directx/wine/d3dx10_43/sprite.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/directx/wine/d3dx10_43/CMakeLists.txt:26"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/directx/wine/d3dx10_43/CMakeLists.txt:26: # sprite.c  # replaced by Rust (sdk/lib/rust/d3dx10_43-rust/src/d3dx10_43/sprite.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "d3dx10_43-rust",
+    "rust_files": [
+      "sdk/lib/rust/d3dx10_43-rust/src/d3dx10_43/sprite.rs"
+    ]
+  },
+  "dll/directx/wine/d3dx10_43/texture.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/directx/wine/d3dx10_43/texture.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/directx/wine/d3dx10_43/CMakeLists.txt:27"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/directx/wine/d3dx10_43/CMakeLists.txt:27: # texture.c  # replaced by Rust (sdk/lib/rust/d3dx10_43-rust/src/d3dx10_43/texture.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "d3dx10_43-rust",
+    "rust_files": [
+      "sdk/lib/rust/d3dx10_43-rust/src/d3dx10_43/texture.rs"
+    ]
+  },
   "dll/directx/wine/d3dxof/d3dxof.c": {
     "also_compiled_uncommented": true,
     "c_path": "dll/directx/wine/d3dxof/d3dxof.c",
@@ -17730,6 +17882,63 @@
     "rust_crate": "ddraw-rust",
     "rust_files": [
       "sdk/lib/rust/ddraw-rust/src/ddraw/viewport.rs"
+    ]
+  },
+  "dll/directx/wine/ddrawex/ddraw.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/directx/wine/ddrawex/ddraw.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/directx/wine/ddrawex/CMakeLists.txt:15"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/directx/wine/ddrawex/CMakeLists.txt:15: # ddraw.c  # replaced by Rust (sdk/lib/rust/ddrawex-rust/src/ddrawex/ddraw.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "ddrawex-rust",
+    "rust_files": [
+      "sdk/lib/rust/ddrawex-rust/src/ddrawex/ddraw.rs"
+    ]
+  },
+  "dll/directx/wine/ddrawex/main.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/directx/wine/ddrawex/main.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/directx/wine/ddrawex/CMakeLists.txt:16"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/directx/wine/ddrawex/CMakeLists.txt:16: # main.c  # replaced by Rust (sdk/lib/rust/ddrawex-rust/src/ddrawex/main.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "ddrawex-rust",
+    "rust_files": [
+      "sdk/lib/rust/ddrawex-rust/src/ddrawex/main.rs"
+    ]
+  },
+  "dll/directx/wine/ddrawex/surface.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/directx/wine/ddrawex/surface.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/directx/wine/ddrawex/CMakeLists.txt:17"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/directx/wine/ddrawex/CMakeLists.txt:17: # surface.c  # replaced by Rust (sdk/lib/rust/ddrawex-rust/src/ddrawex/surface.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "ddrawex-rust",
+    "rust_files": [
+      "sdk/lib/rust/ddrawex-rust/src/ddrawex/surface.rs"
     ]
   },
   "dll/directx/wine/devenum/createdevenum.c": {
@@ -18782,19 +18991,27 @@
     "c_path": "dll/directx/wine/dmusic/band.c",
     "confidence": "MEDIUM",
     "disabled_at": [
+      "dll/directx/wine/dmband/CMakeLists.txt:22",
+      "dll/directx/wine/dmime/CMakeLists.txt:40",
       "dll/directx/wine/dmusic/CMakeLists.txt:15"
     ],
     "evidence": [
+      {
+        "detail": "dll/directx/wine/dmband/CMakeLists.txt: '# as engine:dmusicshared_rust (sdk/lib/rust/dmusicshared-rust); the .c stay inert here.' (block header)",
+        "kind": "block-hint"
+      },
+      {
+        "detail": "dll/directx/wine/dmime/CMakeLists.txt: '# as engine:dmusicshared_rust (sdk/lib/rust/dmusicshared-rust); the .c stay inert here.' (block header)",
+        "kind": "block-hint"
+      },
       {
         "detail": "dll/directx/wine/dmusic/CMakeLists.txt:15: # band.c  # replaced by Rust (sdk/lib/rust/dmusic-rust/src/dmusic/band.rs)",
         "kind": "inline"
       }
     ],
     "exists_on_disk": true,
-    "rust_crate": "dmusic-rust",
-    "rust_files": [
-      "sdk/lib/rust/dmusic-rust/src/dmusic/band.rs"
-    ]
+    "rust_crate": "dmusicshared-rust",
+    "rust_files": []
   },
   "dll/directx/wine/dmusic/buffer.c": {
     "also_compiled_uncommented": true,
@@ -18858,19 +19075,47 @@
     "c_path": "dll/directx/wine/dmusic/dmobject.c",
     "confidence": "MEDIUM",
     "disabled_at": [
+      "dll/directx/wine/dmband/CMakeLists.txt:23",
+      "dll/directx/wine/dmcompos/CMakeLists.txt:25",
+      "dll/directx/wine/dmime/CMakeLists.txt:41",
+      "dll/directx/wine/dmloader/CMakeLists.txt:25",
+      "dll/directx/wine/dmscript/CMakeLists.txt:23",
+      "dll/directx/wine/dmstyle/CMakeLists.txt:29",
       "dll/directx/wine/dmusic/CMakeLists.txt:19"
     ],
     "evidence": [
+      {
+        "detail": "dll/directx/wine/dmband/CMakeLists.txt: '# as engine:dmusicshared_rust (sdk/lib/rust/dmusicshared-rust); the .c stay inert here.' (block header)",
+        "kind": "block-hint"
+      },
+      {
+        "detail": "dll/directx/wine/dmcompos/CMakeLists.txt: '# as engine:dmusicshared_rust (sdk/lib/rust/dmusicshared-rust); the .c stay inert here.' (block header)",
+        "kind": "block-hint"
+      },
+      {
+        "detail": "dll/directx/wine/dmime/CMakeLists.txt: '# as engine:dmusicshared_rust (sdk/lib/rust/dmusicshared-rust); the .c stay inert here.' (block header)",
+        "kind": "block-hint"
+      },
+      {
+        "detail": "dll/directx/wine/dmloader/CMakeLists.txt: '# as engine:dmusicshared_rust (sdk/lib/rust/dmusicshared-rust); the .c stay inert here.' (block header)",
+        "kind": "block-hint"
+      },
+      {
+        "detail": "dll/directx/wine/dmscript/CMakeLists.txt: '# as engine:dmusicshared_rust (sdk/lib/rust/dmusicshared-rust); the .c stay inert here.' (block header)",
+        "kind": "block-hint"
+      },
+      {
+        "detail": "dll/directx/wine/dmstyle/CMakeLists.txt: '# as engine:dmusicshared_rust (sdk/lib/rust/dmusicshared-rust); the .c stay inert here.' (block header)",
+        "kind": "block-hint"
+      },
       {
         "detail": "dll/directx/wine/dmusic/CMakeLists.txt:19: # dmobject.c  # replaced by Rust (sdk/lib/rust/dmusic-rust/src/dmusic/dmobject.rs)",
         "kind": "inline"
       }
     ],
     "exists_on_disk": true,
-    "rust_crate": "dmusic-rust",
-    "rust_files": [
-      "sdk/lib/rust/dmusic-rust/src/dmusic/dmobject.rs"
-    ]
+    "rust_crate": "dmusicshared-rust",
+    "rust_files": []
   },
   "dll/directx/wine/dmusic/dmusic.c": {
     "also_compiled_uncommented": true,
@@ -18972,19 +19217,22 @@
     "c_path": "dll/directx/wine/dmusic/wave.c",
     "confidence": "MEDIUM",
     "disabled_at": [
+      "dll/directx/wine/dmime/CMakeLists.txt:42",
       "dll/directx/wine/dmusic/CMakeLists.txt:25"
     ],
     "evidence": [
+      {
+        "detail": "dll/directx/wine/dmime/CMakeLists.txt: '# as engine:dmusicshared_rust (sdk/lib/rust/dmusicshared-rust); the .c stay inert here.' (block header)",
+        "kind": "block-hint"
+      },
       {
         "detail": "dll/directx/wine/dmusic/CMakeLists.txt:25: # wave.c  # replaced by Rust (sdk/lib/rust/dmusic-rust/src/dmusic/wave.rs)",
         "kind": "inline"
       }
     ],
     "exists_on_disk": true,
-    "rust_crate": "dmusic-rust",
-    "rust_files": [
-      "sdk/lib/rust/dmusic-rust/src/dmusic/wave.rs"
-    ]
+    "rust_crate": "dmusicshared-rust",
+    "rust_files": []
   },
   "dll/directx/wine/dplayx/dpclassfactory.c": {
     "also_compiled_uncommented": true,
@@ -20143,6 +20391,44 @@
     "rust_crate": "dxva2-rust",
     "rust_files": [
       "sdk/lib/rust/dxva2-rust/src/dxva2/main.rs"
+    ]
+  },
+  "dll/directx/wine/msdmo/dmoreg.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/directx/wine/msdmo/dmoreg.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/directx/wine/msdmo/CMakeLists.txt:13"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/directx/wine/msdmo/CMakeLists.txt:13: # dmoreg.c  # replaced by Rust (sdk/lib/rust/msdmo-rust/src/msdmo/dmoreg.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "msdmo-rust",
+    "rust_files": [
+      "sdk/lib/rust/msdmo-rust/src/msdmo/dmoreg.rs"
+    ]
+  },
+  "dll/directx/wine/msdmo/dmort.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/directx/wine/msdmo/dmort.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/directx/wine/msdmo/CMakeLists.txt:14"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/directx/wine/msdmo/CMakeLists.txt:14: # dmort.c  # replaced by Rust (sdk/lib/rust/msdmo-rust/src/msdmo/dmort.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "msdmo-rust",
+    "rust_files": [
+      "sdk/lib/rust/msdmo-rust/src/msdmo/dmort.rs"
     ]
   },
   "dll/directx/wine/qcap/audiorecord.c": {
@@ -22951,6 +23237,25 @@
       "sdk/lib/rust/activeds-rust/src/activeds/stubs.rs"
     ]
   },
+  "dll/win32/actxprxy/usrmarshal.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/actxprxy/usrmarshal.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/actxprxy/CMakeLists.txt:37"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/actxprxy/CMakeLists.txt:37: # usrmarshal.c  # replaced by Rust (sdk/lib/rust/actxprxy-rust/src/actxprxy/usrmarshal.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "actxprxy-rust",
+    "rust_files": [
+      "sdk/lib/rust/actxprxy-rust/src/actxprxy/usrmarshal.rs"
+    ]
+  },
   "dll/win32/advapi32/misc/dllmain.c": {
     "also_compiled_uncommented": false,
     "c_path": "dll/win32/advapi32/misc/dllmain.c",
@@ -23544,6 +23849,82 @@
       "sdk/lib/rust/advpack-rust/src/advpack/reg.rs"
     ]
   },
+  "dll/win32/atl/atl.c": {
+    "also_compiled_uncommented": true,
+    "c_path": "dll/win32/atl/atl.c",
+    "confidence": "MEDIUM",
+    "disabled_at": [
+      "dll/win32/atl/CMakeLists.txt:18"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/atl/CMakeLists.txt:18: # atl.c  # replaced by Rust (sdk/lib/rust/atl-rust/src/atl/atl.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "atl-rust",
+    "rust_files": [
+      "sdk/lib/rust/atl-rust/src/atl/atl.rs"
+    ]
+  },
+  "dll/win32/atl/atl30.c": {
+    "also_compiled_uncommented": true,
+    "c_path": "dll/win32/atl/atl30.c",
+    "confidence": "MEDIUM",
+    "disabled_at": [
+      "dll/win32/atl/CMakeLists.txt:19"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/atl/CMakeLists.txt:19: # atl30.c  # replaced by Rust (sdk/lib/rust/atl-rust/src/atl/atl30.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "atl-rust",
+    "rust_files": [
+      "sdk/lib/rust/atl-rust/src/atl/atl30.rs"
+    ]
+  },
+  "dll/win32/atl/atl_ax.c": {
+    "also_compiled_uncommented": true,
+    "c_path": "dll/win32/atl/atl_ax.c",
+    "confidence": "MEDIUM",
+    "disabled_at": [
+      "dll/win32/atl/CMakeLists.txt:20"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/atl/CMakeLists.txt:20: # atl_ax.c  # replaced by Rust (sdk/lib/rust/atl-rust/src/atl/atl_ax.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "atl-rust",
+    "rust_files": [
+      "sdk/lib/rust/atl-rust/src/atl/atl_ax.rs"
+    ]
+  },
+  "dll/win32/atl/registrar.c": {
+    "also_compiled_uncommented": true,
+    "c_path": "dll/win32/atl/registrar.c",
+    "confidence": "MEDIUM",
+    "disabled_at": [
+      "dll/win32/atl/CMakeLists.txt:21"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/atl/CMakeLists.txt:21: # registrar.c  # replaced by Rust (sdk/lib/rust/atl-rust/src/atl/registrar.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "atl-rust",
+    "rust_files": [
+      "sdk/lib/rust/atl-rust/src/atl/registrar.rs"
+    ]
+  },
   "dll/win32/authz/authz.c": {
     "also_compiled_uncommented": false,
     "c_path": "dll/win32/authz/authz.c",
@@ -23614,6 +23995,215 @@
       "sdk/lib/rust/avicap32-rust/src/avicap32/avicap32.rs"
     ]
   },
+  "dll/win32/avifil32/acmstream.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/avifil32/acmstream.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/avifil32/CMakeLists.txt:15"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/avifil32/CMakeLists.txt:15: # acmstream.c  # replaced by Rust (sdk/lib/rust/avifil32-rust/src/avifil32/acmstream.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "avifil32-rust",
+    "rust_files": [
+      "sdk/lib/rust/avifil32-rust/src/avifil32/acmstream.rs"
+    ]
+  },
+  "dll/win32/avifil32/api.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/avifil32/api.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/avifil32/CMakeLists.txt:16"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/avifil32/CMakeLists.txt:16: # api.c  # replaced by Rust (sdk/lib/rust/avifil32-rust/src/avifil32/api.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "avifil32-rust",
+    "rust_files": [
+      "sdk/lib/rust/avifil32-rust/src/avifil32/api.rs"
+    ]
+  },
+  "dll/win32/avifil32/avifile.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/avifil32/avifile.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/avifil32/CMakeLists.txt:17"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/avifil32/CMakeLists.txt:17: # avifile.c  # replaced by Rust (sdk/lib/rust/avifil32-rust/src/avifil32/avifile.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "avifil32-rust",
+    "rust_files": [
+      "sdk/lib/rust/avifil32-rust/src/avifil32/avifile.rs"
+    ]
+  },
+  "dll/win32/avifil32/editstream.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/avifil32/editstream.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/avifil32/CMakeLists.txt:18"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/avifil32/CMakeLists.txt:18: # editstream.c  # replaced by Rust (sdk/lib/rust/avifil32-rust/src/avifil32/editstream.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "avifil32-rust",
+    "rust_files": [
+      "sdk/lib/rust/avifil32-rust/src/avifil32/editstream.rs"
+    ]
+  },
+  "dll/win32/avifil32/extrachunk.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/avifil32/extrachunk.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/avifil32/CMakeLists.txt:19"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/avifil32/CMakeLists.txt:19: # extrachunk.c  # replaced by Rust (sdk/lib/rust/avifil32-rust/src/avifil32/extrachunk.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "avifil32-rust",
+    "rust_files": [
+      "sdk/lib/rust/avifil32-rust/src/avifil32/extrachunk.rs"
+    ]
+  },
+  "dll/win32/avifil32/factory.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/avifil32/factory.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/avifil32/CMakeLists.txt:20"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/avifil32/CMakeLists.txt:20: # factory.c  # replaced by Rust (sdk/lib/rust/avifil32-rust/src/avifil32/factory.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "avifil32-rust",
+    "rust_files": [
+      "sdk/lib/rust/avifil32-rust/src/avifil32/factory.rs"
+    ]
+  },
+  "dll/win32/avifil32/getframe.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/avifil32/getframe.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/avifil32/CMakeLists.txt:21"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/avifil32/CMakeLists.txt:21: # getframe.c  # replaced by Rust (sdk/lib/rust/avifil32-rust/src/avifil32/getframe.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "avifil32-rust",
+    "rust_files": [
+      "sdk/lib/rust/avifil32-rust/src/avifil32/getframe.rs"
+    ]
+  },
+  "dll/win32/avifil32/guid.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/avifil32/guid.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/avifil32/CMakeLists.txt:25"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/avifil32/CMakeLists.txt:25: # guid.c  # replaced by Rust (sdk/lib/rust/avifil32-rust/src/avifil32/guid.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "avifil32-rust",
+    "rust_files": [
+      "sdk/lib/rust/avifil32-rust/src/avifil32/guid.rs"
+    ]
+  },
+  "dll/win32/avifil32/icmstream.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/avifil32/icmstream.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/avifil32/CMakeLists.txt:22"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/avifil32/CMakeLists.txt:22: # icmstream.c  # replaced by Rust (sdk/lib/rust/avifil32-rust/src/avifil32/icmstream.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "avifil32-rust",
+    "rust_files": [
+      "sdk/lib/rust/avifil32-rust/src/avifil32/icmstream.rs"
+    ]
+  },
+  "dll/win32/avifil32/tmpfile.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/avifil32/tmpfile.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/avifil32/CMakeLists.txt:23"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/avifil32/CMakeLists.txt:23: # tmpfile.c  # replaced by Rust (sdk/lib/rust/avifil32-rust/src/avifil32/tmpfile.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "avifil32-rust",
+    "rust_files": [
+      "sdk/lib/rust/avifil32-rust/src/avifil32/tmpfile.rs"
+    ]
+  },
+  "dll/win32/avifil32/wavfile.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/avifil32/wavfile.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/avifil32/CMakeLists.txt:24"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/avifil32/CMakeLists.txt:24: # wavfile.c  # replaced by Rust (sdk/lib/rust/avifil32-rust/src/avifil32/wavfile.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "avifil32-rust",
+    "rust_files": [
+      "sdk/lib/rust/avifil32-rust/src/avifil32/wavfile.rs"
+    ]
+  },
   "dll/win32/batt/batt.c": {
     "also_compiled_uncommented": false,
     "c_path": "dll/win32/batt/batt.c",
@@ -23669,6 +24259,538 @@
     "rust_crate": "beepmidi-rust",
     "rust_files": [
       "sdk/lib/rust/beepmidi-rust/src/beepmidi/beepmidi.rs"
+    ]
+  },
+  "dll/win32/browseui/ACLCustomMRU.cpp": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/browseui/ACLCustomMRU.cpp",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/browseui/CMakeLists.txt:13"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/browseui/CMakeLists.txt:13: # ACLCustomMRU.cpp  # replaced by Rust (sdk/lib/rust/browseui-rust/src/browseui/ACLCustomMRU_cpp_h.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "browseui-rust",
+    "rust_files": [
+      "sdk/lib/rust/browseui-rust/src/browseui/ACLCustomMRU_cpp_h.rs"
+    ]
+  },
+  "dll/win32/browseui/CAutoComplete.cpp": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/browseui/CAutoComplete.cpp",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/browseui/CMakeLists.txt:24"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/browseui/CMakeLists.txt:24: # CAutoComplete.cpp  # replaced by Rust (sdk/lib/rust/browseui-rust/src/browseui/CAutoComplete_cpp_h.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "browseui-rust",
+    "rust_files": [
+      "sdk/lib/rust/browseui-rust/src/browseui/CAutoComplete_cpp_h.rs"
+    ]
+  },
+  "dll/win32/browseui/CProgressDialog.cpp": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/browseui/CProgressDialog.cpp",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/browseui/CMakeLists.txt:37"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/browseui/CMakeLists.txt:37: # CProgressDialog.cpp  # replaced by Rust (sdk/lib/rust/browseui-rust/src/browseui/CProgressDialog_cpp_h.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "browseui-rust",
+    "rust_files": [
+      "sdk/lib/rust/browseui-rust/src/browseui/CProgressDialog_cpp_h.rs"
+    ]
+  },
+  "dll/win32/browseui/CShellTaskScheduler.cpp": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/browseui/CShellTaskScheduler.cpp",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/browseui/CMakeLists.txt:25"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/browseui/CMakeLists.txt:25: # CShellTaskScheduler.cpp  # replaced by Rust (sdk/lib/rust/browseui-rust/src/browseui/CShellTaskScheduler_cpp_h.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "browseui-rust",
+    "rust_files": [
+      "sdk/lib/rust/browseui-rust/src/browseui/CShellTaskScheduler_cpp_h.rs"
+    ]
+  },
+  "dll/win32/browseui/CTaskbarList.cpp": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/browseui/CTaskbarList.cpp",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/browseui/CMakeLists.txt:26"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/browseui/CMakeLists.txt:26: # CTaskbarList.cpp  # replaced by Rust (sdk/lib/rust/browseui-rust/src/browseui/CTaskbarList_cpp_h.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "browseui-rust",
+    "rust_files": [
+      "sdk/lib/rust/browseui-rust/src/browseui/CTaskbarList_cpp_h.rs"
+    ]
+  },
+  "dll/win32/browseui/CUserAssist.cpp": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/browseui/CUserAssist.cpp",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/browseui/CMakeLists.txt:38"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/browseui/CMakeLists.txt:38: # CUserAssist.cpp  # replaced by Rust (sdk/lib/rust/browseui-rust/src/browseui/CUserAssist_cpp_h.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "browseui-rust",
+    "rust_files": [
+      "sdk/lib/rust/browseui-rust/src/browseui/CUserAssist_cpp_h.rs"
+    ]
+  },
+  "dll/win32/browseui/aclhistory.cpp": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/browseui/aclhistory.cpp",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/browseui/CMakeLists.txt:14"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/browseui/CMakeLists.txt:14: # aclhistory.cpp  # replaced by Rust (sdk/lib/rust/browseui-rust/src/browseui/aclhistory_cpp_h.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "browseui-rust",
+    "rust_files": [
+      "sdk/lib/rust/browseui-rust/src/browseui/aclhistory_cpp_h.rs"
+    ]
+  },
+  "dll/win32/browseui/aclistisf.cpp": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/browseui/aclistisf.cpp",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/browseui/CMakeLists.txt:15"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/browseui/CMakeLists.txt:15: # aclistisf.cpp  # replaced by Rust (sdk/lib/rust/browseui-rust/src/browseui/aclistisf_cpp_h.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "browseui-rust",
+    "rust_files": [
+      "sdk/lib/rust/browseui-rust/src/browseui/aclistisf_cpp_h.rs"
+    ]
+  },
+  "dll/win32/browseui/aclmulti.cpp": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/browseui/aclmulti.cpp",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/browseui/CMakeLists.txt:16"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/browseui/CMakeLists.txt:16: # aclmulti.cpp  # replaced by Rust (sdk/lib/rust/browseui-rust/src/browseui/aclmulti_cpp_h.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "browseui-rust",
+    "rust_files": [
+      "sdk/lib/rust/browseui-rust/src/browseui/aclmulti_cpp_h.rs"
+    ]
+  },
+  "dll/win32/browseui/addressband.cpp": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/browseui/addressband.cpp",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/browseui/CMakeLists.txt:17"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/browseui/CMakeLists.txt:17: # addressband.cpp  # replaced by Rust (sdk/lib/rust/browseui-rust/src/browseui/addressband_cpp_h.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "browseui-rust",
+    "rust_files": [
+      "sdk/lib/rust/browseui-rust/src/browseui/addressband_cpp_h.rs"
+    ]
+  },
+  "dll/win32/browseui/addresseditbox.cpp": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/browseui/addresseditbox.cpp",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/browseui/CMakeLists.txt:18"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/browseui/CMakeLists.txt:18: # addresseditbox.cpp  # replaced by Rust (sdk/lib/rust/browseui-rust/src/browseui/addresseditbox_cpp_h.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "browseui-rust",
+    "rust_files": [
+      "sdk/lib/rust/browseui-rust/src/browseui/addresseditbox_cpp_h.rs"
+    ]
+  },
+  "dll/win32/browseui/bandproxy.cpp": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/browseui/bandproxy.cpp",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/browseui/CMakeLists.txt:19"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/browseui/CMakeLists.txt:19: # bandproxy.cpp  # replaced by Rust (sdk/lib/rust/browseui-rust/src/browseui/bandproxy_cpp_h.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "browseui-rust",
+    "rust_files": [
+      "sdk/lib/rust/browseui-rust/src/browseui/bandproxy_cpp_h.rs"
+    ]
+  },
+  "dll/win32/browseui/basebarsite.cpp": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/browseui/basebarsite.cpp",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/browseui/CMakeLists.txt:20"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/browseui/CMakeLists.txt:20: # basebarsite.cpp  # replaced by Rust (sdk/lib/rust/browseui-rust/src/browseui/basebarsite_cpp_h.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "browseui-rust",
+    "rust_files": [
+      "sdk/lib/rust/browseui-rust/src/browseui/basebarsite_cpp_h.rs"
+    ]
+  },
+  "dll/win32/browseui/brandband.cpp": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/browseui/brandband.cpp",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/browseui/CMakeLists.txt:21"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/browseui/CMakeLists.txt:21: # brandband.cpp  # replaced by Rust (sdk/lib/rust/browseui-rust/src/browseui/brandband_cpp_h.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "browseui-rust",
+    "rust_files": [
+      "sdk/lib/rust/browseui-rust/src/browseui/brandband_cpp_h.rs"
+    ]
+  },
+  "dll/win32/browseui/browseui.cpp": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/browseui/browseui.cpp",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/browseui/CMakeLists.txt:22"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/browseui/CMakeLists.txt:22: # browseui.cpp  # replaced by Rust (sdk/lib/rust/browseui-rust/src/browseui/browseui_cpp_h.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "browseui-rust",
+    "rust_files": [
+      "sdk/lib/rust/browseui-rust/src/browseui/browseui_cpp_h.rs"
+    ]
+  },
+  "dll/win32/browseui/browseuiord.cpp": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/browseui/browseuiord.cpp",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/browseui/CMakeLists.txt:23"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/browseui/CMakeLists.txt:23: # browseuiord.cpp  # replaced by Rust (sdk/lib/rust/browseui-rust/src/browseui/browseuiord_cpp_h.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "browseui-rust",
+    "rust_files": [
+      "sdk/lib/rust/browseui-rust/src/browseui/browseuiord_cpp_h.rs"
+    ]
+  },
+  "dll/win32/browseui/commonbrowser.cpp": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/browseui/commonbrowser.cpp",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/browseui/CMakeLists.txt:27"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/browseui/CMakeLists.txt:27: # commonbrowser.cpp  # replaced by Rust (sdk/lib/rust/browseui-rust/src/browseui/commonbrowser_cpp_h.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "browseui-rust",
+    "rust_files": [
+      "sdk/lib/rust/browseui-rust/src/browseui/commonbrowser_cpp_h.rs"
+    ]
+  },
+  "dll/win32/browseui/desktopipc.cpp": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/browseui/desktopipc.cpp",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/browseui/CMakeLists.txt:28"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/browseui/CMakeLists.txt:28: # desktopipc.cpp  # replaced by Rust (sdk/lib/rust/browseui-rust/src/browseui/desktopipc_cpp_h.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "browseui-rust",
+    "rust_files": [
+      "sdk/lib/rust/browseui-rust/src/browseui/desktopipc_cpp_h.rs"
+    ]
+  },
+  "dll/win32/browseui/globalfoldersettings.cpp": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/browseui/globalfoldersettings.cpp",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/browseui/CMakeLists.txt:29"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/browseui/CMakeLists.txt:29: # globalfoldersettings.cpp  # replaced by Rust (sdk/lib/rust/browseui-rust/src/browseui/globalfoldersettings_cpp_h.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "browseui-rust",
+    "rust_files": [
+      "sdk/lib/rust/browseui-rust/src/browseui/globalfoldersettings_cpp_h.rs"
+    ]
+  },
+  "dll/win32/browseui/internettoolbar.cpp": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/browseui/internettoolbar.cpp",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/browseui/CMakeLists.txt:30"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/browseui/CMakeLists.txt:30: # internettoolbar.cpp  # replaced by Rust (sdk/lib/rust/browseui-rust/src/browseui/internettoolbar_cpp_h.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "browseui-rust",
+    "rust_files": [
+      "sdk/lib/rust/browseui-rust/src/browseui/internettoolbar_cpp_h.rs"
+    ]
+  },
+  "dll/win32/browseui/parsecmdline.cpp": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/browseui/parsecmdline.cpp",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/browseui/CMakeLists.txt:31"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/browseui/CMakeLists.txt:31: # parsecmdline.cpp  # replaced by Rust (sdk/lib/rust/browseui-rust/src/browseui/parsecmdline_cpp_h.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "browseui-rust",
+    "rust_files": [
+      "sdk/lib/rust/browseui-rust/src/browseui/parsecmdline_cpp_h.rs"
+    ]
+  },
+  "dll/win32/browseui/regtreeoptions.cpp": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/browseui/regtreeoptions.cpp",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/browseui/CMakeLists.txt:32"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/browseui/CMakeLists.txt:32: # regtreeoptions.cpp  # replaced by Rust (sdk/lib/rust/browseui-rust/src/browseui/regtreeoptions_cpp_h.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "browseui-rust",
+    "rust_files": [
+      "sdk/lib/rust/browseui-rust/src/browseui/regtreeoptions_cpp_h.rs"
+    ]
+  },
+  "dll/win32/browseui/settings.cpp": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/browseui/settings.cpp",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/browseui/CMakeLists.txt:33"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/browseui/CMakeLists.txt:33: # settings.cpp  # replaced by Rust (sdk/lib/rust/browseui-rust/src/browseui/settings_cpp_h.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "browseui-rust",
+    "rust_files": [
+      "sdk/lib/rust/browseui-rust/src/browseui/settings_cpp_h.rs"
+    ]
+  },
+  "dll/win32/browseui/shellbrowser.cpp": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/browseui/shellbrowser.cpp",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/browseui/CMakeLists.txt:34"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/browseui/CMakeLists.txt:34: # shellbrowser.cpp  # replaced by Rust (sdk/lib/rust/browseui-rust/src/browseui/shellbrowser_cpp_h.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "browseui-rust",
+    "rust_files": [
+      "sdk/lib/rust/browseui-rust/src/browseui/shellbrowser_cpp_h.rs"
+    ]
+  },
+  "dll/win32/browseui/shellfind/CFindFolder.cpp": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/browseui/shellfind/CFindFolder.cpp",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/browseui/shellfind/CMakeLists.txt:8"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/browseui/shellfind/CMakeLists.txt:8: # CFindFolder.cpp  # replaced by Rust (sdk/lib/rust/shellfind-rust/src/shellfind/CFindFolder_cpp_h.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "shellfind-rust",
+    "rust_files": [
+      "sdk/lib/rust/shellfind-rust/src/shellfind/CFindFolder_cpp_h.rs"
+    ]
+  },
+  "dll/win32/browseui/shellfind/CSearchBar.cpp": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/browseui/shellfind/CSearchBar.cpp",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/browseui/shellfind/CMakeLists.txt:7"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/browseui/shellfind/CMakeLists.txt:7: # CSearchBar.cpp  # replaced by Rust (sdk/lib/rust/shellfind-rust/src/shellfind/CSearchBar_cpp_h.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "shellfind-rust",
+    "rust_files": [
+      "sdk/lib/rust/shellfind-rust/src/shellfind/CSearchBar_cpp_h.rs"
+    ]
+  },
+  "dll/win32/browseui/toolsband.cpp": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/browseui/toolsband.cpp",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/browseui/CMakeLists.txt:35"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/browseui/CMakeLists.txt:35: # toolsband.cpp  # replaced by Rust (sdk/lib/rust/browseui-rust/src/browseui/toolsband_cpp_h.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "browseui-rust",
+    "rust_files": [
+      "sdk/lib/rust/browseui-rust/src/browseui/toolsband_cpp_h.rs"
+    ]
+  },
+  "dll/win32/browseui/travellog.cpp": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/browseui/travellog.cpp",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/browseui/CMakeLists.txt:36"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/browseui/CMakeLists.txt:36: # travellog.cpp  # replaced by Rust (sdk/lib/rust/browseui-rust/src/browseui/travellog_cpp_h.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "browseui-rust",
+    "rust_files": [
+      "sdk/lib/rust/browseui-rust/src/browseui/travellog_cpp_h.rs"
     ]
   },
   "dll/win32/cards/cards.c": {
@@ -24602,6 +25724,25 @@
       "sdk/lib/rust/comdlg32-rust/src/comdlg32/printdlg.rs"
     ]
   },
+  "dll/win32/compstui/compstui_main.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/compstui/compstui_main.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/compstui/CMakeLists.txt:8"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/compstui/CMakeLists.txt:8: # compstui_main.c  # replaced by Rust (sdk/lib/rust/compstui-rust/src/compstui/compstui_main.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "compstui-rust",
+    "rust_files": [
+      "sdk/lib/rust/compstui-rust/src/compstui/compstui_main.rs"
+    ]
+  },
   "dll/win32/credui/credui_main.c": {
     "also_compiled_uncommented": true,
     "c_path": "dll/win32/credui/credui_main.c",
@@ -25132,6 +26273,25 @@
     "rust_crate": "crypt32-rust",
     "rust_files": [
       "sdk/lib/rust/crypt32-rust/src/crypt32/str.rs"
+    ]
+  },
+  "dll/win32/cryptdlg/main.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/cryptdlg/main.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/cryptdlg/CMakeLists.txt:8"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/cryptdlg/CMakeLists.txt:8: # main.c  # replaced by Rust (sdk/lib/rust/cryptdlg-rust/src/cryptdlg/main.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "cryptdlg-rust",
+    "rust_files": [
+      "sdk/lib/rust/cryptdlg-rust/src/cryptdlg/main.rs"
     ]
   },
   "dll/win32/cryptnet/cryptnet_main.c": {
@@ -26064,6 +27224,25 @@
     "rust_crate": "dnsapi-rust",
     "rust_files": []
   },
+  "dll/win32/dwmapi/dwmapi_main.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/dwmapi/dwmapi_main.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/dwmapi/CMakeLists.txt:8"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/dwmapi/CMakeLists.txt:8: # dwmapi_main.c  # replaced by Rust (sdk/lib/rust/dwmapi-rust/src/dwmapi/dwmapi_main.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "dwmapi-rust",
+    "rust_files": [
+      "sdk/lib/rust/dwmapi-rust/src/dwmapi/dwmapi_main.rs"
+    ]
+  },
   "dll/win32/esent/esent_main.c": {
     "also_compiled_uncommented": false,
     "c_path": "dll/win32/esent/esent_main.c",
@@ -26385,6 +27564,63 @@
     "rust_crate": "fmifs-rust",
     "rust_files": [
       "sdk/lib/rust/fmifs-rust/src/fmifs/query.rs"
+    ]
+  },
+  "dll/win32/framedyn/chstring.cpp": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/framedyn/chstring.cpp",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/framedyn/CMakeLists.txt:9"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/framedyn/CMakeLists.txt:9: # chstring.cpp  # replaced by Rust (sdk/lib/rust/framedyn-rust/src/framedyn/chstring_cpp_h.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "framedyn-rust",
+    "rust_files": [
+      "sdk/lib/rust/framedyn-rust/src/framedyn/chstring_cpp_h.rs"
+    ]
+  },
+  "dll/win32/framedyn/main.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/framedyn/main.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/framedyn/CMakeLists.txt:8"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/framedyn/CMakeLists.txt:8: # main.c  # replaced by Rust (sdk/lib/rust/framedyn-rust/src/framedyn/main.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "framedyn-rust",
+    "rust_files": [
+      "sdk/lib/rust/framedyn-rust/src/framedyn/main.rs"
+    ]
+  },
+  "dll/win32/framedyn/provider.cpp": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/framedyn/provider.cpp",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/framedyn/CMakeLists.txt:10"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/framedyn/CMakeLists.txt:10: # provider.cpp  # replaced by Rust (sdk/lib/rust/framedyn-rust/src/framedyn/provider_cpp_h.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "framedyn-rust",
+    "rust_files": [
+      "sdk/lib/rust/framedyn-rust/src/framedyn/provider_cpp_h.rs"
     ]
   },
   "dll/win32/fusion/asmcache.c": {
@@ -27147,6 +28383,25 @@
       "sdk/lib/rust/hnetcfg-rust/src/hnetcfg/service.rs"
     ]
   },
+  "dll/win32/iccvid/iccvid.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/iccvid/iccvid.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/iccvid/CMakeLists.txt:8"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/iccvid/CMakeLists.txt:8: # iccvid.c  # replaced by Rust (sdk/lib/rust/iccvid-rust/src/iccvid/iccvid.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "iccvid-rust",
+    "rust_files": [
+      "sdk/lib/rust/iccvid-rust/src/iccvid/iccvid.rs"
+    ]
+  },
   "dll/win32/ieframe/classinfo.c": {
     "also_compiled_uncommented": true,
     "c_path": "dll/win32/ieframe/classinfo.c",
@@ -27601,6 +28856,25 @@
     "rust_crate": "ifmon-rust",
     "rust_files": [
       "sdk/lib/rust/ifmon-rust/src/ifmon/winsock.rs"
+    ]
+  },
+  "dll/win32/imaadp32.acm/imaadp32.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/imaadp32.acm/imaadp32.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/imaadp32.acm/CMakeLists.txt:8"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/imaadp32.acm/CMakeLists.txt:8: # imaadp32.c  # replaced by Rust (sdk/lib/rust/imaadp32-rust/src/imaadp32/imaadp32.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "imaadp32-rust",
+    "rust_files": [
+      "sdk/lib/rust/imaadp32-rust/src/imaadp32/imaadp32.rs"
     ]
   },
   "dll/win32/imagehlp/access.c": {
@@ -29689,6 +30963,25 @@
     "rust_crate": "kernel32-rust",
     "rust_files": []
   },
+  "dll/win32/kernel32/kernel32_vista/DllMain.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/kernel32/kernel32_vista/DllMain.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/kernel32/kernel32_vista/CMakeLists.txt:35"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/kernel32/kernel32_vista/CMakeLists.txt:35: # DllMain.c  # replaced by Rust (sdk/lib/rust/kernel32-vista-rust/src/dllmain.rs, feature `dllmain`)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "kernel32-vista-rust",
+    "rust_files": [
+      "sdk/lib/rust/kernel32-vista-rust/src/dllmain.rs"
+    ]
+  },
   "dll/win32/kernel32/kernel32_vista/threadpool.c": {
     "also_compiled_uncommented": false,
     "c_path": "dll/win32/kernel32/kernel32_vista/threadpool.c",
@@ -30076,6 +31369,25 @@
     "rust_crate": "kernel32-rust",
     "rust_files": [
       "sdk/lib/rust/kernel32-rust/src/string/sortkey.rs"
+    ]
+  },
+  "dll/win32/l3codeca.acm/mpegl3.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/l3codeca.acm/mpegl3.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/l3codeca.acm/CMakeLists.txt:14"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/l3codeca.acm/CMakeLists.txt:14: # mpegl3.c  # replaced by Rust (sdk/lib/rust/l3codeca-rust/src/l3codeca/mpegl3.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "l3codeca-rust",
+    "rust_files": [
+      "sdk/lib/rust/l3codeca-rust/src/l3codeca/mpegl3.rs"
     ]
   },
   "dll/win32/lpk/bidi.c": {
@@ -30665,6 +31977,82 @@
     "rust_crate": "mciavi32-rust",
     "rust_files": [
       "sdk/lib/rust/mciavi32-rust/src/mciavi32/wnd.rs"
+    ]
+  },
+  "dll/win32/mcicda/mcicda.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/mcicda/mcicda.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/mcicda/CMakeLists.txt:9"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/mcicda/CMakeLists.txt:9: # mcicda.c  # replaced by Rust (sdk/lib/rust/mcicda-rust/src/mcicda/mcicda.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "mcicda-rust",
+    "rust_files": [
+      "sdk/lib/rust/mcicda-rust/src/mcicda/mcicda.rs"
+    ]
+  },
+  "dll/win32/mciqtz32/mciqtz.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/mciqtz32/mciqtz.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/mciqtz32/CMakeLists.txt:9"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/mciqtz32/CMakeLists.txt:9: # mciqtz.c  # replaced by Rust (sdk/lib/rust/mciqtz32-rust/src/mciqtz32/mciqtz.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "mciqtz32-rust",
+    "rust_files": [
+      "sdk/lib/rust/mciqtz32-rust/src/mciqtz32/mciqtz.rs"
+    ]
+  },
+  "dll/win32/mciseq/mcimidi.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/mciseq/mcimidi.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/mciseq/CMakeLists.txt:8"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/mciseq/CMakeLists.txt:8: # mcimidi.c  # replaced by Rust (sdk/lib/rust/mciseq-rust/src/mciseq/mcimidi.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "mciseq-rust",
+    "rust_files": [
+      "sdk/lib/rust/mciseq-rust/src/mciseq/mcimidi.rs"
+    ]
+  },
+  "dll/win32/mciwave/mciwave.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/mciwave/mciwave.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/mciwave/CMakeLists.txt:11"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/mciwave/CMakeLists.txt:11: # mciwave.c  # replaced by Rust (sdk/lib/rust/mciwave-rust/src/mciwave/mciwave.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "mciwave-rust",
+    "rust_files": [
+      "sdk/lib/rust/mciwave-rust/src/mciwave/mciwave.rs"
     ]
   },
   "dll/win32/mf/clock.c": {
@@ -31292,6 +32680,25 @@
     "rust_crate": "mprapi-rust",
     "rust_files": []
   },
+  "dll/win32/msacm32.drv/wavemap.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/msacm32.drv/wavemap.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/msacm32.drv/CMakeLists.txt:7"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/msacm32.drv/CMakeLists.txt:7: # wavemap.c  # replaced by Rust (sdk/lib/rust/msacm32drv-rust/src/msacm32drv/wavemap.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "msacm32drv-rust",
+    "rust_files": [
+      "sdk/lib/rust/msacm32drv-rust/src/msacm32drv/wavemap.rs"
+    ]
+  },
   "dll/win32/msacm32/driver.c": {
     "also_compiled_uncommented": true,
     "c_path": "dll/win32/msacm32/driver.c",
@@ -31425,6 +32832,25 @@
       "sdk/lib/rust/msacm32-rust/src/msacm32/stream.rs"
     ]
   },
+  "dll/win32/msadp32.acm/msadp32.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/msadp32.acm/msadp32.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/msadp32.acm/CMakeLists.txt:8"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/msadp32.acm/CMakeLists.txt:8: # msadp32.c  # replaced by Rust (sdk/lib/rust/msadp32-rust/src/msadp32/msadp32.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "msadp32-rust",
+    "rust_files": [
+      "sdk/lib/rust/msadp32-rust/src/msadp32/msadp32.rs"
+    ]
+  },
   "dll/win32/msafd/misc/dllmain.c": {
     "also_compiled_uncommented": false,
     "c_path": "dll/win32/msafd/misc/dllmain.c",
@@ -31518,6 +32944,310 @@
     "rust_crate": "msafd-rust",
     "rust_files": [
       "sdk/lib/rust/msafd-rust/src/misc/stubs.rs"
+    ]
+  },
+  "dll/win32/mscms/handle.c": {
+    "also_compiled_uncommented": true,
+    "c_path": "dll/win32/mscms/handle.c",
+    "confidence": "MEDIUM",
+    "disabled_at": [
+      "dll/win32/mscms/CMakeLists.txt:8"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/mscms/CMakeLists.txt:8: # handle.c  # replaced by Rust (sdk/lib/rust/mscms-rust/src/mscms/handle.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "mscms-rust",
+    "rust_files": [
+      "sdk/lib/rust/mscms-rust/src/mscms/handle.rs"
+    ]
+  },
+  "dll/win32/mscms/icc.c": {
+    "also_compiled_uncommented": true,
+    "c_path": "dll/win32/mscms/icc.c",
+    "confidence": "MEDIUM",
+    "disabled_at": [
+      "dll/win32/mscms/CMakeLists.txt:9"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/mscms/CMakeLists.txt:9: # icc.c  # replaced by Rust (sdk/lib/rust/mscms-rust/src/mscms/icc.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "mscms-rust",
+    "rust_files": [
+      "sdk/lib/rust/mscms-rust/src/mscms/icc.rs"
+    ]
+  },
+  "dll/win32/mscms/mscms_main.c": {
+    "also_compiled_uncommented": true,
+    "c_path": "dll/win32/mscms/mscms_main.c",
+    "confidence": "MEDIUM",
+    "disabled_at": [
+      "dll/win32/mscms/CMakeLists.txt:10"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/mscms/CMakeLists.txt:10: # mscms_main.c  # replaced by Rust (sdk/lib/rust/mscms-rust/src/mscms/mscms_main.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "mscms-rust",
+    "rust_files": [
+      "sdk/lib/rust/mscms-rust/src/mscms/mscms_main.rs"
+    ]
+  },
+  "dll/win32/mscms/profile.c": {
+    "also_compiled_uncommented": true,
+    "c_path": "dll/win32/mscms/profile.c",
+    "confidence": "MEDIUM",
+    "disabled_at": [
+      "dll/win32/mscms/CMakeLists.txt:11"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/mscms/CMakeLists.txt:11: # profile.c  # replaced by Rust (sdk/lib/rust/mscms-rust/src/mscms/profile.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "mscms-rust",
+    "rust_files": [
+      "sdk/lib/rust/mscms-rust/src/mscms/profile.rs"
+    ]
+  },
+  "dll/win32/mscms/stub.c": {
+    "also_compiled_uncommented": true,
+    "c_path": "dll/win32/mscms/stub.c",
+    "confidence": "MEDIUM",
+    "disabled_at": [
+      "dll/win32/mscms/CMakeLists.txt:12"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/mscms/CMakeLists.txt:12: # stub.c  # replaced by Rust (sdk/lib/rust/mscms-rust/src/mscms/stub.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "mscms-rust",
+    "rust_files": [
+      "sdk/lib/rust/mscms-rust/src/mscms/stub.rs"
+    ]
+  },
+  "dll/win32/mscms/transform.c": {
+    "also_compiled_uncommented": true,
+    "c_path": "dll/win32/mscms/transform.c",
+    "confidence": "MEDIUM",
+    "disabled_at": [
+      "dll/win32/mscms/CMakeLists.txt:13"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/mscms/CMakeLists.txt:13: # transform.c  # replaced by Rust (sdk/lib/rust/mscms-rust/src/mscms/transform.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "mscms-rust",
+    "rust_files": [
+      "sdk/lib/rust/mscms-rust/src/mscms/transform.rs"
+    ]
+  },
+  "dll/win32/mscoree/assembly.c": {
+    "also_compiled_uncommented": true,
+    "c_path": "dll/win32/mscoree/assembly.c",
+    "confidence": "MEDIUM",
+    "disabled_at": [
+      "dll/win32/mscoree/CMakeLists.txt:11"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/mscoree/CMakeLists.txt:11: # assembly.c  # replaced by Rust (sdk/lib/rust/mscoree-rust/src/mscoree/assembly.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "mscoree-rust",
+    "rust_files": [
+      "sdk/lib/rust/mscoree-rust/src/mscoree/assembly.rs"
+    ]
+  },
+  "dll/win32/mscoree/config.c": {
+    "also_compiled_uncommented": true,
+    "c_path": "dll/win32/mscoree/config.c",
+    "confidence": "MEDIUM",
+    "disabled_at": [
+      "dll/win32/mscoree/CMakeLists.txt:12"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/mscoree/CMakeLists.txt:12: # config.c  # replaced by Rust (sdk/lib/rust/mscoree-rust/src/mscoree/config.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "mscoree-rust",
+    "rust_files": [
+      "sdk/lib/rust/mscoree-rust/src/mscoree/config.rs"
+    ]
+  },
+  "dll/win32/mscoree/cordebug.c": {
+    "also_compiled_uncommented": true,
+    "c_path": "dll/win32/mscoree/cordebug.c",
+    "confidence": "MEDIUM",
+    "disabled_at": [
+      "dll/win32/mscoree/CMakeLists.txt:13"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/mscoree/CMakeLists.txt:13: # cordebug.c  # replaced by Rust (sdk/lib/rust/mscoree-rust/src/mscoree/cordebug.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "mscoree-rust",
+    "rust_files": [
+      "sdk/lib/rust/mscoree-rust/src/mscoree/cordebug.rs"
+    ]
+  },
+  "dll/win32/mscoree/corruntimehost.c": {
+    "also_compiled_uncommented": true,
+    "c_path": "dll/win32/mscoree/corruntimehost.c",
+    "confidence": "MEDIUM",
+    "disabled_at": [
+      "dll/win32/mscoree/CMakeLists.txt:14"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/mscoree/CMakeLists.txt:14: # corruntimehost.c  # replaced by Rust (sdk/lib/rust/mscoree-rust/src/mscoree/corruntimehost.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "mscoree-rust",
+    "rust_files": [
+      "sdk/lib/rust/mscoree-rust/src/mscoree/corruntimehost.rs"
+    ]
+  },
+  "dll/win32/mscoree/guid.c": {
+    "also_compiled_uncommented": true,
+    "c_path": "dll/win32/mscoree/guid.c",
+    "confidence": "MEDIUM",
+    "disabled_at": [
+      "dll/win32/mscoree/CMakeLists.txt:19"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/mscoree/CMakeLists.txt:19: # guid.c  # replaced by Rust (sdk/lib/rust/mscoree-rust/src/mscoree/guid.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "mscoree-rust",
+    "rust_files": [
+      "sdk/lib/rust/mscoree-rust/src/mscoree/guid.rs"
+    ]
+  },
+  "dll/win32/mscoree/metadata.c": {
+    "also_compiled_uncommented": true,
+    "c_path": "dll/win32/mscoree/metadata.c",
+    "confidence": "MEDIUM",
+    "disabled_at": [
+      "dll/win32/mscoree/CMakeLists.txt:15"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/mscoree/CMakeLists.txt:15: # metadata.c  # replaced by Rust (sdk/lib/rust/mscoree-rust/src/mscoree/metadata.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "mscoree-rust",
+    "rust_files": [
+      "sdk/lib/rust/mscoree-rust/src/mscoree/metadata.rs"
+    ]
+  },
+  "dll/win32/mscoree/metahost.c": {
+    "also_compiled_uncommented": true,
+    "c_path": "dll/win32/mscoree/metahost.c",
+    "confidence": "MEDIUM",
+    "disabled_at": [
+      "dll/win32/mscoree/CMakeLists.txt:16"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/mscoree/CMakeLists.txt:16: # metahost.c  # replaced by Rust (sdk/lib/rust/mscoree-rust/src/mscoree/metahost.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "mscoree-rust",
+    "rust_files": [
+      "sdk/lib/rust/mscoree-rust/src/mscoree/metahost.rs"
+    ]
+  },
+  "dll/win32/mscoree/mscoree_main.c": {
+    "also_compiled_uncommented": true,
+    "c_path": "dll/win32/mscoree/mscoree_main.c",
+    "confidence": "MEDIUM",
+    "disabled_at": [
+      "dll/win32/mscoree/CMakeLists.txt:17"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/mscoree/CMakeLists.txt:17: # mscoree_main.c  # replaced by Rust (sdk/lib/rust/mscoree-rust/src/mscoree/mscoree_main.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "mscoree-rust",
+    "rust_files": [
+      "sdk/lib/rust/mscoree-rust/src/mscoree/mscoree_main.rs"
+    ]
+  },
+  "dll/win32/mscoree/reactos.c": {
+    "also_compiled_uncommented": true,
+    "c_path": "dll/win32/mscoree/reactos.c",
+    "confidence": "MEDIUM",
+    "disabled_at": [
+      "dll/win32/mscoree/CMakeLists.txt:18"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/mscoree/CMakeLists.txt:18: # reactos.c  # replaced by Rust (sdk/lib/rust/mscoree-rust/src/mscoree/reactos.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "mscoree-rust",
+    "rust_files": [
+      "sdk/lib/rust/mscoree-rust/src/mscoree/reactos.rs"
+    ]
+  },
+  "dll/win32/msg711.acm/msg711.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/msg711.acm/msg711.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/msg711.acm/CMakeLists.txt:8"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/msg711.acm/CMakeLists.txt:8: # msg711.c  # replaced by Rust (sdk/lib/rust/msg711-rust/src/msg711/msg711.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "msg711-rust",
+    "rust_files": [
+      "sdk/lib/rust/msg711-rust/src/msg711/msg711.rs"
     ]
   },
   "dll/win32/msgina/dimmedwindow.cpp": {
@@ -31670,6 +33400,1412 @@
     "rust_crate": "msgina-rust",
     "rust_files": [
       "sdk/lib/rust/msgina-rust/src/utils.rs"
+    ]
+  },
+  "dll/win32/msgsm32.acm/msgsm32.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/msgsm32.acm/msgsm32.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/msgsm32.acm/CMakeLists.txt:8"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/msgsm32.acm/CMakeLists.txt:8: # msgsm32.c  # replaced by Rust (sdk/lib/rust/msgsm32-rust/src/msgsm32/msgsm32.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "msgsm32-rust",
+    "rust_files": [
+      "sdk/lib/rust/msgsm32-rust/src/msgsm32/msgsm32.rs"
+    ]
+  },
+  "dll/win32/mshtml/conpoint.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/mshtml/conpoint.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/mshtml/CMakeLists.txt:25"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/mshtml/CMakeLists.txt:25: # conpoint.c  # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/conpoint.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "mshtml-rust",
+    "rust_files": [
+      "sdk/lib/rust/mshtml-rust/src/mshtml/conpoint.rs"
+    ]
+  },
+  "dll/win32/mshtml/dispex.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/mshtml/dispex.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/mshtml/CMakeLists.txt:26"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/mshtml/CMakeLists.txt:26: # dispex.c  # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/dispex.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "mshtml-rust",
+    "rust_files": [
+      "sdk/lib/rust/mshtml-rust/src/mshtml/dispex.rs"
+    ]
+  },
+  "dll/win32/mshtml/editor.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/mshtml/editor.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/mshtml/CMakeLists.txt:27"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/mshtml/CMakeLists.txt:27: # editor.c  # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/editor.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "mshtml-rust",
+    "rust_files": [
+      "sdk/lib/rust/mshtml-rust/src/mshtml/editor.rs"
+    ]
+  },
+  "dll/win32/mshtml/guid.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/mshtml/guid.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/mshtml/CMakeLists.txt:97"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/mshtml/CMakeLists.txt:97: # guid.c  # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/guid.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "mshtml-rust",
+    "rust_files": [
+      "sdk/lib/rust/mshtml-rust/src/mshtml/guid.rs"
+    ]
+  },
+  "dll/win32/mshtml/hlink.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/mshtml/hlink.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/mshtml/CMakeLists.txt:28"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/mshtml/CMakeLists.txt:28: # hlink.c  # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/hlink.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "mshtml-rust",
+    "rust_files": [
+      "sdk/lib/rust/mshtml-rust/src/mshtml/hlink.rs"
+    ]
+  },
+  "dll/win32/mshtml/htmlanchor.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/mshtml/htmlanchor.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/mshtml/CMakeLists.txt:29"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/mshtml/CMakeLists.txt:29: # htmlanchor.c  # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/htmlanchor.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "mshtml-rust",
+    "rust_files": [
+      "sdk/lib/rust/mshtml-rust/src/mshtml/htmlanchor.rs"
+    ]
+  },
+  "dll/win32/mshtml/htmlarea.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/mshtml/htmlarea.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/mshtml/CMakeLists.txt:30"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/mshtml/CMakeLists.txt:30: # htmlarea.c  # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/htmlarea.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "mshtml-rust",
+    "rust_files": [
+      "sdk/lib/rust/mshtml-rust/src/mshtml/htmlarea.rs"
+    ]
+  },
+  "dll/win32/mshtml/htmlattr.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/mshtml/htmlattr.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/mshtml/CMakeLists.txt:31"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/mshtml/CMakeLists.txt:31: # htmlattr.c  # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/htmlattr.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "mshtml-rust",
+    "rust_files": [
+      "sdk/lib/rust/mshtml-rust/src/mshtml/htmlattr.rs"
+    ]
+  },
+  "dll/win32/mshtml/htmlbody.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/mshtml/htmlbody.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/mshtml/CMakeLists.txt:32"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/mshtml/CMakeLists.txt:32: # htmlbody.c  # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/htmlbody.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "mshtml-rust",
+    "rust_files": [
+      "sdk/lib/rust/mshtml-rust/src/mshtml/htmlbody.rs"
+    ]
+  },
+  "dll/win32/mshtml/htmlcomment.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/mshtml/htmlcomment.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/mshtml/CMakeLists.txt:33"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/mshtml/CMakeLists.txt:33: # htmlcomment.c  # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/htmlcomment.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "mshtml-rust",
+    "rust_files": [
+      "sdk/lib/rust/mshtml-rust/src/mshtml/htmlcomment.rs"
+    ]
+  },
+  "dll/win32/mshtml/htmlcurstyle.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/mshtml/htmlcurstyle.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/mshtml/CMakeLists.txt:34"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/mshtml/CMakeLists.txt:34: # htmlcurstyle.c  # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/htmlcurstyle.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "mshtml-rust",
+    "rust_files": [
+      "sdk/lib/rust/mshtml-rust/src/mshtml/htmlcurstyle.rs"
+    ]
+  },
+  "dll/win32/mshtml/htmldoc.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/mshtml/htmldoc.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/mshtml/CMakeLists.txt:35"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/mshtml/CMakeLists.txt:35: # htmldoc.c  # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/htmldoc.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "mshtml-rust",
+    "rust_files": [
+      "sdk/lib/rust/mshtml-rust/src/mshtml/htmldoc.rs"
+    ]
+  },
+  "dll/win32/mshtml/htmlelem.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/mshtml/htmlelem.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/mshtml/CMakeLists.txt:36"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/mshtml/CMakeLists.txt:36: # htmlelem.c  # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/htmlelem.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "mshtml-rust",
+    "rust_files": [
+      "sdk/lib/rust/mshtml-rust/src/mshtml/htmlelem.rs"
+    ]
+  },
+  "dll/win32/mshtml/htmlelemcol.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/mshtml/htmlelemcol.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/mshtml/CMakeLists.txt:37"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/mshtml/CMakeLists.txt:37: # htmlelemcol.c  # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/htmlelemcol.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "mshtml-rust",
+    "rust_files": [
+      "sdk/lib/rust/mshtml-rust/src/mshtml/htmlelemcol.rs"
+    ]
+  },
+  "dll/win32/mshtml/htmlembed.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/mshtml/htmlembed.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/mshtml/CMakeLists.txt:38"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/mshtml/CMakeLists.txt:38: # htmlembed.c  # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/htmlembed.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "mshtml-rust",
+    "rust_files": [
+      "sdk/lib/rust/mshtml-rust/src/mshtml/htmlembed.rs"
+    ]
+  },
+  "dll/win32/mshtml/htmlevent.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/mshtml/htmlevent.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/mshtml/CMakeLists.txt:39"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/mshtml/CMakeLists.txt:39: # htmlevent.c  # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/htmlevent.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "mshtml-rust",
+    "rust_files": [
+      "sdk/lib/rust/mshtml-rust/src/mshtml/htmlevent.rs"
+    ]
+  },
+  "dll/win32/mshtml/htmlform.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/mshtml/htmlform.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/mshtml/CMakeLists.txt:40"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/mshtml/CMakeLists.txt:40: # htmlform.c  # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/htmlform.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "mshtml-rust",
+    "rust_files": [
+      "sdk/lib/rust/mshtml-rust/src/mshtml/htmlform.rs"
+    ]
+  },
+  "dll/win32/mshtml/htmlframe.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/mshtml/htmlframe.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/mshtml/CMakeLists.txt:41"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/mshtml/CMakeLists.txt:41: # htmlframe.c  # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/htmlframe.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "mshtml-rust",
+    "rust_files": [
+      "sdk/lib/rust/mshtml-rust/src/mshtml/htmlframe.rs"
+    ]
+  },
+  "dll/win32/mshtml/htmlframebase.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/mshtml/htmlframebase.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/mshtml/CMakeLists.txt:42"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/mshtml/CMakeLists.txt:42: # htmlframebase.c  # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/htmlframebase.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "mshtml-rust",
+    "rust_files": [
+      "sdk/lib/rust/mshtml-rust/src/mshtml/htmlframebase.rs"
+    ]
+  },
+  "dll/win32/mshtml/htmlgeneric.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/mshtml/htmlgeneric.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/mshtml/CMakeLists.txt:43"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/mshtml/CMakeLists.txt:43: # htmlgeneric.c  # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/htmlgeneric.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "mshtml-rust",
+    "rust_files": [
+      "sdk/lib/rust/mshtml-rust/src/mshtml/htmlgeneric.rs"
+    ]
+  },
+  "dll/win32/mshtml/htmlhead.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/mshtml/htmlhead.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/mshtml/CMakeLists.txt:44"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/mshtml/CMakeLists.txt:44: # htmlhead.c  # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/htmlhead.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "mshtml-rust",
+    "rust_files": [
+      "sdk/lib/rust/mshtml-rust/src/mshtml/htmlhead.rs"
+    ]
+  },
+  "dll/win32/mshtml/htmliframe.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/mshtml/htmliframe.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/mshtml/CMakeLists.txt:45"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/mshtml/CMakeLists.txt:45: # htmliframe.c  # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/htmliframe.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "mshtml-rust",
+    "rust_files": [
+      "sdk/lib/rust/mshtml-rust/src/mshtml/htmliframe.rs"
+    ]
+  },
+  "dll/win32/mshtml/htmlimg.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/mshtml/htmlimg.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/mshtml/CMakeLists.txt:46"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/mshtml/CMakeLists.txt:46: # htmlimg.c  # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/htmlimg.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "mshtml-rust",
+    "rust_files": [
+      "sdk/lib/rust/mshtml-rust/src/mshtml/htmlimg.rs"
+    ]
+  },
+  "dll/win32/mshtml/htmlinput.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/mshtml/htmlinput.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/mshtml/CMakeLists.txt:47"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/mshtml/CMakeLists.txt:47: # htmlinput.c  # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/htmlinput.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "mshtml-rust",
+    "rust_files": [
+      "sdk/lib/rust/mshtml-rust/src/mshtml/htmlinput.rs"
+    ]
+  },
+  "dll/win32/mshtml/htmllink.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/mshtml/htmllink.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/mshtml/CMakeLists.txt:48"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/mshtml/CMakeLists.txt:48: # htmllink.c  # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/htmllink.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "mshtml-rust",
+    "rust_files": [
+      "sdk/lib/rust/mshtml-rust/src/mshtml/htmllink.rs"
+    ]
+  },
+  "dll/win32/mshtml/htmllocation.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/mshtml/htmllocation.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/mshtml/CMakeLists.txt:49"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/mshtml/CMakeLists.txt:49: # htmllocation.c  # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/htmllocation.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "mshtml-rust",
+    "rust_files": [
+      "sdk/lib/rust/mshtml-rust/src/mshtml/htmllocation.rs"
+    ]
+  },
+  "dll/win32/mshtml/htmlmeta.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/mshtml/htmlmeta.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/mshtml/CMakeLists.txt:50"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/mshtml/CMakeLists.txt:50: # htmlmeta.c  # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/htmlmeta.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "mshtml-rust",
+    "rust_files": [
+      "sdk/lib/rust/mshtml-rust/src/mshtml/htmlmeta.rs"
+    ]
+  },
+  "dll/win32/mshtml/htmlnode.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/mshtml/htmlnode.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/mshtml/CMakeLists.txt:51"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/mshtml/CMakeLists.txt:51: # htmlnode.c  # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/htmlnode.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "mshtml-rust",
+    "rust_files": [
+      "sdk/lib/rust/mshtml-rust/src/mshtml/htmlnode.rs"
+    ]
+  },
+  "dll/win32/mshtml/htmlobject.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/mshtml/htmlobject.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/mshtml/CMakeLists.txt:52"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/mshtml/CMakeLists.txt:52: # htmlobject.c  # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/htmlobject.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "mshtml-rust",
+    "rust_files": [
+      "sdk/lib/rust/mshtml-rust/src/mshtml/htmlobject.rs"
+    ]
+  },
+  "dll/win32/mshtml/htmloption.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/mshtml/htmloption.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/mshtml/CMakeLists.txt:53"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/mshtml/CMakeLists.txt:53: # htmloption.c  # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/htmloption.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "mshtml-rust",
+    "rust_files": [
+      "sdk/lib/rust/mshtml-rust/src/mshtml/htmloption.rs"
+    ]
+  },
+  "dll/win32/mshtml/htmlscreen.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/mshtml/htmlscreen.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/mshtml/CMakeLists.txt:54"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/mshtml/CMakeLists.txt:54: # htmlscreen.c  # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/htmlscreen.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "mshtml-rust",
+    "rust_files": [
+      "sdk/lib/rust/mshtml-rust/src/mshtml/htmlscreen.rs"
+    ]
+  },
+  "dll/win32/mshtml/htmlscript.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/mshtml/htmlscript.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/mshtml/CMakeLists.txt:55"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/mshtml/CMakeLists.txt:55: # htmlscript.c  # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/htmlscript.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "mshtml-rust",
+    "rust_files": [
+      "sdk/lib/rust/mshtml-rust/src/mshtml/htmlscript.rs"
+    ]
+  },
+  "dll/win32/mshtml/htmlselect.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/mshtml/htmlselect.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/mshtml/CMakeLists.txt:56"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/mshtml/CMakeLists.txt:56: # htmlselect.c  # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/htmlselect.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "mshtml-rust",
+    "rust_files": [
+      "sdk/lib/rust/mshtml-rust/src/mshtml/htmlselect.rs"
+    ]
+  },
+  "dll/win32/mshtml/htmlstorage.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/mshtml/htmlstorage.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/mshtml/CMakeLists.txt:57"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/mshtml/CMakeLists.txt:57: # htmlstorage.c  # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/htmlstorage.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "mshtml-rust",
+    "rust_files": [
+      "sdk/lib/rust/mshtml-rust/src/mshtml/htmlstorage.rs"
+    ]
+  },
+  "dll/win32/mshtml/htmlstyle.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/mshtml/htmlstyle.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/mshtml/CMakeLists.txt:58"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/mshtml/CMakeLists.txt:58: # htmlstyle.c  # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/htmlstyle.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "mshtml-rust",
+    "rust_files": [
+      "sdk/lib/rust/mshtml-rust/src/mshtml/htmlstyle.rs"
+    ]
+  },
+  "dll/win32/mshtml/htmlstyle2.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/mshtml/htmlstyle2.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/mshtml/CMakeLists.txt:59"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/mshtml/CMakeLists.txt:59: # htmlstyle2.c  # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/htmlstyle2.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "mshtml-rust",
+    "rust_files": [
+      "sdk/lib/rust/mshtml-rust/src/mshtml/htmlstyle2.rs"
+    ]
+  },
+  "dll/win32/mshtml/htmlstyle3.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/mshtml/htmlstyle3.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/mshtml/CMakeLists.txt:60"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/mshtml/CMakeLists.txt:60: # htmlstyle3.c  # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/htmlstyle3.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "mshtml-rust",
+    "rust_files": [
+      "sdk/lib/rust/mshtml-rust/src/mshtml/htmlstyle3.rs"
+    ]
+  },
+  "dll/win32/mshtml/htmlstyleelem.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/mshtml/htmlstyleelem.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/mshtml/CMakeLists.txt:61"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/mshtml/CMakeLists.txt:61: # htmlstyleelem.c  # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/htmlstyleelem.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "mshtml-rust",
+    "rust_files": [
+      "sdk/lib/rust/mshtml-rust/src/mshtml/htmlstyleelem.rs"
+    ]
+  },
+  "dll/win32/mshtml/htmlstylesheet.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/mshtml/htmlstylesheet.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/mshtml/CMakeLists.txt:62"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/mshtml/CMakeLists.txt:62: # htmlstylesheet.c  # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/htmlstylesheet.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "mshtml-rust",
+    "rust_files": [
+      "sdk/lib/rust/mshtml-rust/src/mshtml/htmlstylesheet.rs"
+    ]
+  },
+  "dll/win32/mshtml/htmltable.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/mshtml/htmltable.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/mshtml/CMakeLists.txt:63"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/mshtml/CMakeLists.txt:63: # htmltable.c  # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/htmltable.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "mshtml-rust",
+    "rust_files": [
+      "sdk/lib/rust/mshtml-rust/src/mshtml/htmltable.rs"
+    ]
+  },
+  "dll/win32/mshtml/htmltablecell.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/mshtml/htmltablecell.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/mshtml/CMakeLists.txt:64"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/mshtml/CMakeLists.txt:64: # htmltablecell.c  # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/htmltablecell.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "mshtml-rust",
+    "rust_files": [
+      "sdk/lib/rust/mshtml-rust/src/mshtml/htmltablecell.rs"
+    ]
+  },
+  "dll/win32/mshtml/htmltablerow.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/mshtml/htmltablerow.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/mshtml/CMakeLists.txt:65"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/mshtml/CMakeLists.txt:65: # htmltablerow.c  # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/htmltablerow.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "mshtml-rust",
+    "rust_files": [
+      "sdk/lib/rust/mshtml-rust/src/mshtml/htmltablerow.rs"
+    ]
+  },
+  "dll/win32/mshtml/htmltextarea.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/mshtml/htmltextarea.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/mshtml/CMakeLists.txt:66"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/mshtml/CMakeLists.txt:66: # htmltextarea.c  # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/htmltextarea.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "mshtml-rust",
+    "rust_files": [
+      "sdk/lib/rust/mshtml-rust/src/mshtml/htmltextarea.rs"
+    ]
+  },
+  "dll/win32/mshtml/htmltextcont.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/mshtml/htmltextcont.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/mshtml/CMakeLists.txt:67"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/mshtml/CMakeLists.txt:67: # htmltextcont.c  # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/htmltextcont.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "mshtml-rust",
+    "rust_files": [
+      "sdk/lib/rust/mshtml-rust/src/mshtml/htmltextcont.rs"
+    ]
+  },
+  "dll/win32/mshtml/htmltextnode.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/mshtml/htmltextnode.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/mshtml/CMakeLists.txt:68"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/mshtml/CMakeLists.txt:68: # htmltextnode.c  # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/htmltextnode.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "mshtml-rust",
+    "rust_files": [
+      "sdk/lib/rust/mshtml-rust/src/mshtml/htmltextnode.rs"
+    ]
+  },
+  "dll/win32/mshtml/htmlwindow.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/mshtml/htmlwindow.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/mshtml/CMakeLists.txt:69"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/mshtml/CMakeLists.txt:69: # htmlwindow.c  # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/htmlwindow.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "mshtml-rust",
+    "rust_files": [
+      "sdk/lib/rust/mshtml-rust/src/mshtml/htmlwindow.rs"
+    ]
+  },
+  "dll/win32/mshtml/ifacewrap.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/mshtml/ifacewrap.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/mshtml/CMakeLists.txt:70"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/mshtml/CMakeLists.txt:70: # ifacewrap.c  # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/ifacewrap.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "mshtml-rust",
+    "rust_files": [
+      "sdk/lib/rust/mshtml-rust/src/mshtml/ifacewrap.rs"
+    ]
+  },
+  "dll/win32/mshtml/ipwindow.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/mshtml/ipwindow.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/mshtml/CMakeLists.txt:71"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/mshtml/CMakeLists.txt:71: # ipwindow.c  # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/ipwindow.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "mshtml-rust",
+    "rust_files": [
+      "sdk/lib/rust/mshtml-rust/src/mshtml/ipwindow.rs"
+    ]
+  },
+  "dll/win32/mshtml/loadopts.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/mshtml/loadopts.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/mshtml/CMakeLists.txt:72"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/mshtml/CMakeLists.txt:72: # loadopts.c  # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/loadopts.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "mshtml-rust",
+    "rust_files": [
+      "sdk/lib/rust/mshtml-rust/src/mshtml/loadopts.rs"
+    ]
+  },
+  "dll/win32/mshtml/main.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/mshtml/main.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/mshtml/CMakeLists.txt:73"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/mshtml/CMakeLists.txt:73: # main.c  # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/main.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "mshtml-rust",
+    "rust_files": [
+      "sdk/lib/rust/mshtml-rust/src/mshtml/main.rs"
+    ]
+  },
+  "dll/win32/mshtml/mutation.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/mshtml/mutation.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/mshtml/CMakeLists.txt:74"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/mshtml/CMakeLists.txt:74: # mutation.c  # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/mutation.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "mshtml-rust",
+    "rust_files": [
+      "sdk/lib/rust/mshtml-rust/src/mshtml/mutation.rs"
+    ]
+  },
+  "dll/win32/mshtml/navigate.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/mshtml/navigate.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/mshtml/CMakeLists.txt:75"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/mshtml/CMakeLists.txt:75: # navigate.c  # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/navigate.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "mshtml-rust",
+    "rust_files": [
+      "sdk/lib/rust/mshtml-rust/src/mshtml/navigate.rs"
+    ]
+  },
+  "dll/win32/mshtml/npplugin.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/mshtml/npplugin.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/mshtml/CMakeLists.txt:76"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/mshtml/CMakeLists.txt:76: # npplugin.c  # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/npplugin.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "mshtml-rust",
+    "rust_files": [
+      "sdk/lib/rust/mshtml-rust/src/mshtml/npplugin.rs"
+    ]
+  },
+  "dll/win32/mshtml/nsembed.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/mshtml/nsembed.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/mshtml/CMakeLists.txt:77"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/mshtml/CMakeLists.txt:77: # nsembed.c  # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/nsembed.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "mshtml-rust",
+    "rust_files": [
+      "sdk/lib/rust/mshtml-rust/src/mshtml/nsembed.rs"
+    ]
+  },
+  "dll/win32/mshtml/nsevents.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/mshtml/nsevents.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/mshtml/CMakeLists.txt:78"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/mshtml/CMakeLists.txt:78: # nsevents.c  # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/nsevents.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "mshtml-rust",
+    "rust_files": [
+      "sdk/lib/rust/mshtml-rust/src/mshtml/nsevents.rs"
+    ]
+  },
+  "dll/win32/mshtml/nsio.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/mshtml/nsio.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/mshtml/CMakeLists.txt:79"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/mshtml/CMakeLists.txt:79: # nsio.c  # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/nsio.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "mshtml-rust",
+    "rust_files": [
+      "sdk/lib/rust/mshtml-rust/src/mshtml/nsio.rs"
+    ]
+  },
+  "dll/win32/mshtml/nsservice.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/mshtml/nsservice.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/mshtml/CMakeLists.txt:80"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/mshtml/CMakeLists.txt:80: # nsservice.c  # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/nsservice.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "mshtml-rust",
+    "rust_files": [
+      "sdk/lib/rust/mshtml-rust/src/mshtml/nsservice.rs"
+    ]
+  },
+  "dll/win32/mshtml/olecmd.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/mshtml/olecmd.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/mshtml/CMakeLists.txt:81"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/mshtml/CMakeLists.txt:81: # olecmd.c  # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/olecmd.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "mshtml-rust",
+    "rust_files": [
+      "sdk/lib/rust/mshtml-rust/src/mshtml/olecmd.rs"
+    ]
+  },
+  "dll/win32/mshtml/oleobj.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/mshtml/oleobj.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/mshtml/CMakeLists.txt:82"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/mshtml/CMakeLists.txt:82: # oleobj.c  # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/oleobj.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "mshtml-rust",
+    "rust_files": [
+      "sdk/lib/rust/mshtml-rust/src/mshtml/oleobj.rs"
+    ]
+  },
+  "dll/win32/mshtml/olewnd.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/mshtml/olewnd.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/mshtml/CMakeLists.txt:83"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/mshtml/CMakeLists.txt:83: # olewnd.c  # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/olewnd.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "mshtml-rust",
+    "rust_files": [
+      "sdk/lib/rust/mshtml-rust/src/mshtml/olewnd.rs"
+    ]
+  },
+  "dll/win32/mshtml/omnavigator.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/mshtml/omnavigator.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/mshtml/CMakeLists.txt:84"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/mshtml/CMakeLists.txt:84: # omnavigator.c  # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/omnavigator.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "mshtml-rust",
+    "rust_files": [
+      "sdk/lib/rust/mshtml-rust/src/mshtml/omnavigator.rs"
+    ]
+  },
+  "dll/win32/mshtml/persist.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/mshtml/persist.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/mshtml/CMakeLists.txt:85"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/mshtml/CMakeLists.txt:85: # persist.c  # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/persist.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "mshtml-rust",
+    "rust_files": [
+      "sdk/lib/rust/mshtml-rust/src/mshtml/persist.rs"
+    ]
+  },
+  "dll/win32/mshtml/pluginhost.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/mshtml/pluginhost.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/mshtml/CMakeLists.txt:86"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/mshtml/CMakeLists.txt:86: # pluginhost.c  # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/pluginhost.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "mshtml-rust",
+    "rust_files": [
+      "sdk/lib/rust/mshtml-rust/src/mshtml/pluginhost.rs"
+    ]
+  },
+  "dll/win32/mshtml/propbag.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/mshtml/propbag.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/mshtml/CMakeLists.txt:87"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/mshtml/CMakeLists.txt:87: # propbag.c  # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/propbag.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "mshtml-rust",
+    "rust_files": [
+      "sdk/lib/rust/mshtml-rust/src/mshtml/propbag.rs"
+    ]
+  },
+  "dll/win32/mshtml/protocol.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/mshtml/protocol.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/mshtml/CMakeLists.txt:88"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/mshtml/CMakeLists.txt:88: # protocol.c  # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/protocol.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "mshtml-rust",
+    "rust_files": [
+      "sdk/lib/rust/mshtml-rust/src/mshtml/protocol.rs"
+    ]
+  },
+  "dll/win32/mshtml/script.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/mshtml/script.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/mshtml/CMakeLists.txt:89"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/mshtml/CMakeLists.txt:89: # script.c  # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/script.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "mshtml-rust",
+    "rust_files": [
+      "sdk/lib/rust/mshtml-rust/src/mshtml/script.rs"
+    ]
+  },
+  "dll/win32/mshtml/secmgr.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/mshtml/secmgr.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/mshtml/CMakeLists.txt:90"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/mshtml/CMakeLists.txt:90: # secmgr.c  # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/secmgr.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "mshtml-rust",
+    "rust_files": [
+      "sdk/lib/rust/mshtml-rust/src/mshtml/secmgr.rs"
+    ]
+  },
+  "dll/win32/mshtml/selection.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/mshtml/selection.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/mshtml/CMakeLists.txt:91"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/mshtml/CMakeLists.txt:91: # selection.c  # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/selection.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "mshtml-rust",
+    "rust_files": [
+      "sdk/lib/rust/mshtml-rust/src/mshtml/selection.rs"
+    ]
+  },
+  "dll/win32/mshtml/service.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/mshtml/service.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/mshtml/CMakeLists.txt:92"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/mshtml/CMakeLists.txt:92: # service.c  # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/service.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "mshtml-rust",
+    "rust_files": [
+      "sdk/lib/rust/mshtml-rust/src/mshtml/service.rs"
+    ]
+  },
+  "dll/win32/mshtml/task.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/mshtml/task.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/mshtml/CMakeLists.txt:93"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/mshtml/CMakeLists.txt:93: # task.c  # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/task.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "mshtml-rust",
+    "rust_files": [
+      "sdk/lib/rust/mshtml-rust/src/mshtml/task.rs"
+    ]
+  },
+  "dll/win32/mshtml/txtrange.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/mshtml/txtrange.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/mshtml/CMakeLists.txt:94"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/mshtml/CMakeLists.txt:94: # txtrange.c  # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/txtrange.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "mshtml-rust",
+    "rust_files": [
+      "sdk/lib/rust/mshtml-rust/src/mshtml/txtrange.rs"
+    ]
+  },
+  "dll/win32/mshtml/view.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/mshtml/view.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/mshtml/CMakeLists.txt:95"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/mshtml/CMakeLists.txt:95: # view.c  # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/view.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "mshtml-rust",
+    "rust_files": [
+      "sdk/lib/rust/mshtml-rust/src/mshtml/view.rs"
+    ]
+  },
+  "dll/win32/mshtml/xmlhttprequest.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/mshtml/xmlhttprequest.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/mshtml/CMakeLists.txt:96"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/mshtml/CMakeLists.txt:96: # xmlhttprequest.c  # replaced by Rust (sdk/lib/rust/mshtml-rust/src/mshtml/xmlhttprequest.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "mshtml-rust",
+    "rust_files": [
+      "sdk/lib/rust/mshtml-rust/src/mshtml/xmlhttprequest.rs"
     ]
   },
   "dll/win32/msi/action.c": {
@@ -32885,6 +36021,25 @@
       "sdk/lib/rust/msvfw32-rust/src/msvfw32/msvideo_main.rs"
     ]
   },
+  "dll/win32/msvidc32/msvideo1.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/msvidc32/msvideo1.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/msvidc32/CMakeLists.txt:11"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/msvidc32/CMakeLists.txt:11: # msvideo1.c  # replaced by Rust (sdk/lib/rust/msvidc32-rust/src/msvidc32/msvideo1.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "msvidc32-rust",
+    "rust_files": [
+      "sdk/lib/rust/msvidc32-rust/src/msvidc32/msvideo1.rs"
+    ]
+  },
   "dll/win32/mswsock/extensions.c": {
     "also_compiled_uncommented": false,
     "c_path": "dll/win32/mswsock/extensions.c",
@@ -33171,16 +36326,35 @@
       "sdk/lib/rust/msxml3-rust/src/msxml3/element.rs"
     ]
   },
-  "dll/win32/msxml3/entityref.c": {
+  "dll/win32/msxml3/entity.c": {
     "also_compiled_uncommented": true,
-    "c_path": "dll/win32/msxml3/entityref.c",
+    "c_path": "dll/win32/msxml3/entity.c",
     "confidence": "MEDIUM",
     "disabled_at": [
       "dll/win32/msxml3/CMakeLists.txt:24"
     ],
     "evidence": [
       {
-        "detail": "dll/win32/msxml3/CMakeLists.txt:24: # entityref.c  # replaced by Rust (sdk/lib/rust/msxml3-rust/src/msxml3/entityref.rs)",
+        "detail": "dll/win32/msxml3/CMakeLists.txt:24: # entity.c  # replaced by Rust (sdk/lib/rust/msxml3-rust/src/msxml3/entity.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "msxml3-rust",
+    "rust_files": [
+      "sdk/lib/rust/msxml3-rust/src/msxml3/entity.rs"
+    ]
+  },
+  "dll/win32/msxml3/entityref.c": {
+    "also_compiled_uncommented": true,
+    "c_path": "dll/win32/msxml3/entityref.c",
+    "confidence": "MEDIUM",
+    "disabled_at": [
+      "dll/win32/msxml3/CMakeLists.txt:25"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/msxml3/CMakeLists.txt:25: # entityref.c  # replaced by Rust (sdk/lib/rust/msxml3-rust/src/msxml3/entityref.rs)",
         "kind": "inline"
       }
     ],
@@ -33195,11 +36369,11 @@
     "c_path": "dll/win32/msxml3/factory.c",
     "confidence": "MEDIUM",
     "disabled_at": [
-      "dll/win32/msxml3/CMakeLists.txt:63"
+      "dll/win32/msxml3/CMakeLists.txt:64"
     ],
     "evidence": [
       {
-        "detail": "dll/win32/msxml3/CMakeLists.txt:63: # factory.c  # replaced by Rust (sdk/lib/rust/msxml3-rust/src/msxml3/factory.rs)",
+        "detail": "dll/win32/msxml3/CMakeLists.txt:64: # factory.c  # replaced by Rust (sdk/lib/rust/msxml3-rust/src/msxml3/factory.rs)",
         "kind": "inline"
       }
     ],
@@ -33214,11 +36388,11 @@
     "c_path": "dll/win32/msxml3/httprequest.c",
     "confidence": "MEDIUM",
     "disabled_at": [
-      "dll/win32/msxml3/CMakeLists.txt:25"
+      "dll/win32/msxml3/CMakeLists.txt:26"
     ],
     "evidence": [
       {
-        "detail": "dll/win32/msxml3/CMakeLists.txt:25: # httprequest.c  # replaced by Rust (sdk/lib/rust/msxml3-rust/src/msxml3/httprequest.rs)",
+        "detail": "dll/win32/msxml3/CMakeLists.txt:26: # httprequest.c  # replaced by Rust (sdk/lib/rust/msxml3-rust/src/msxml3/httprequest.rs)",
         "kind": "inline"
       }
     ],
@@ -33233,11 +36407,11 @@
     "c_path": "dll/win32/msxml3/main.c",
     "confidence": "MEDIUM",
     "disabled_at": [
-      "dll/win32/msxml3/CMakeLists.txt:26"
+      "dll/win32/msxml3/CMakeLists.txt:27"
     ],
     "evidence": [
       {
-        "detail": "dll/win32/msxml3/CMakeLists.txt:26: # main.c  # replaced by Rust (sdk/lib/rust/msxml3-rust/src/msxml3/main.rs)",
+        "detail": "dll/win32/msxml3/CMakeLists.txt:27: # main.c  # replaced by Rust (sdk/lib/rust/msxml3-rust/src/msxml3/main.rs)",
         "kind": "inline"
       }
     ],
@@ -33252,11 +36426,11 @@
     "c_path": "dll/win32/msxml3/mxnamespace.c",
     "confidence": "MEDIUM",
     "disabled_at": [
-      "dll/win32/msxml3/CMakeLists.txt:27"
+      "dll/win32/msxml3/CMakeLists.txt:28"
     ],
     "evidence": [
       {
-        "detail": "dll/win32/msxml3/CMakeLists.txt:27: # mxnamespace.c  # replaced by Rust (sdk/lib/rust/msxml3-rust/src/msxml3/mxnamespace.rs)",
+        "detail": "dll/win32/msxml3/CMakeLists.txt:28: # mxnamespace.c  # replaced by Rust (sdk/lib/rust/msxml3-rust/src/msxml3/mxnamespace.rs)",
         "kind": "inline"
       }
     ],
@@ -33271,11 +36445,11 @@
     "c_path": "dll/win32/msxml3/mxwriter.c",
     "confidence": "MEDIUM",
     "disabled_at": [
-      "dll/win32/msxml3/CMakeLists.txt:28"
+      "dll/win32/msxml3/CMakeLists.txt:29"
     ],
     "evidence": [
       {
-        "detail": "dll/win32/msxml3/CMakeLists.txt:28: # mxwriter.c  # replaced by Rust (sdk/lib/rust/msxml3-rust/src/msxml3/mxwriter.rs)",
+        "detail": "dll/win32/msxml3/CMakeLists.txt:29: # mxwriter.c  # replaced by Rust (sdk/lib/rust/msxml3-rust/src/msxml3/mxwriter.rs)",
         "kind": "inline"
       }
     ],
@@ -33290,11 +36464,11 @@
     "c_path": "dll/win32/msxml3/node.c",
     "confidence": "MEDIUM",
     "disabled_at": [
-      "dll/win32/msxml3/CMakeLists.txt:29"
+      "dll/win32/msxml3/CMakeLists.txt:30"
     ],
     "evidence": [
       {
-        "detail": "dll/win32/msxml3/CMakeLists.txt:29: # node.c  # replaced by Rust (sdk/lib/rust/msxml3-rust/src/msxml3/node.rs)",
+        "detail": "dll/win32/msxml3/CMakeLists.txt:30: # node.c  # replaced by Rust (sdk/lib/rust/msxml3-rust/src/msxml3/node.rs)",
         "kind": "inline"
       }
     ],
@@ -33309,11 +36483,11 @@
     "c_path": "dll/win32/msxml3/nodelist.c",
     "confidence": "MEDIUM",
     "disabled_at": [
-      "dll/win32/msxml3/CMakeLists.txt:30"
+      "dll/win32/msxml3/CMakeLists.txt:31"
     ],
     "evidence": [
       {
-        "detail": "dll/win32/msxml3/CMakeLists.txt:30: # nodelist.c  # replaced by Rust (sdk/lib/rust/msxml3-rust/src/msxml3/nodelist.rs)",
+        "detail": "dll/win32/msxml3/CMakeLists.txt:31: # nodelist.c  # replaced by Rust (sdk/lib/rust/msxml3-rust/src/msxml3/nodelist.rs)",
         "kind": "inline"
       }
     ],
@@ -33328,11 +36502,11 @@
     "c_path": "dll/win32/msxml3/nodemap.c",
     "confidence": "MEDIUM",
     "disabled_at": [
-      "dll/win32/msxml3/CMakeLists.txt:31"
+      "dll/win32/msxml3/CMakeLists.txt:32"
     ],
     "evidence": [
       {
-        "detail": "dll/win32/msxml3/CMakeLists.txt:31: # nodemap.c  # replaced by Rust (sdk/lib/rust/msxml3-rust/src/msxml3/nodemap.rs)",
+        "detail": "dll/win32/msxml3/CMakeLists.txt:32: # nodemap.c  # replaced by Rust (sdk/lib/rust/msxml3-rust/src/msxml3/nodemap.rs)",
         "kind": "inline"
       }
     ],
@@ -33342,16 +36516,35 @@
       "sdk/lib/rust/msxml3-rust/src/msxml3/nodemap.rs"
     ]
   },
+  "dll/win32/msxml3/notation.c": {
+    "also_compiled_uncommented": true,
+    "c_path": "dll/win32/msxml3/notation.c",
+    "confidence": "MEDIUM",
+    "disabled_at": [
+      "dll/win32/msxml3/CMakeLists.txt:33"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/msxml3/CMakeLists.txt:33: # notation.c  # replaced by Rust (sdk/lib/rust/msxml3-rust/src/msxml3/notation.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "msxml3-rust",
+    "rust_files": [
+      "sdk/lib/rust/msxml3-rust/src/msxml3/notation.rs"
+    ]
+  },
   "dll/win32/msxml3/parseerror.c": {
     "also_compiled_uncommented": true,
     "c_path": "dll/win32/msxml3/parseerror.c",
     "confidence": "MEDIUM",
     "disabled_at": [
-      "dll/win32/msxml3/CMakeLists.txt:32"
+      "dll/win32/msxml3/CMakeLists.txt:34"
     ],
     "evidence": [
       {
-        "detail": "dll/win32/msxml3/CMakeLists.txt:32: # parseerror.c  # replaced by Rust (sdk/lib/rust/msxml3-rust/src/msxml3/parseerror.rs)",
+        "detail": "dll/win32/msxml3/CMakeLists.txt:34: # parseerror.c  # replaced by Rust (sdk/lib/rust/msxml3-rust/src/msxml3/parseerror.rs)",
         "kind": "inline"
       }
     ],
@@ -33366,11 +36559,11 @@
     "c_path": "dll/win32/msxml3/pi.c",
     "confidence": "MEDIUM",
     "disabled_at": [
-      "dll/win32/msxml3/CMakeLists.txt:33"
+      "dll/win32/msxml3/CMakeLists.txt:35"
     ],
     "evidence": [
       {
-        "detail": "dll/win32/msxml3/CMakeLists.txt:33: # pi.c  # replaced by Rust (sdk/lib/rust/msxml3-rust/src/msxml3/pi.rs)",
+        "detail": "dll/win32/msxml3/CMakeLists.txt:35: # pi.c  # replaced by Rust (sdk/lib/rust/msxml3-rust/src/msxml3/pi.rs)",
         "kind": "inline"
       }
     ],
@@ -33385,11 +36578,11 @@
     "c_path": "dll/win32/msxml3/reactos.c",
     "confidence": "MEDIUM",
     "disabled_at": [
-      "dll/win32/msxml3/CMakeLists.txt:34"
+      "dll/win32/msxml3/CMakeLists.txt:36"
     ],
     "evidence": [
       {
-        "detail": "dll/win32/msxml3/CMakeLists.txt:34: # reactos.c  # replaced by Rust (sdk/lib/rust/msxml3-rust/src/msxml3/reactos.rs)",
+        "detail": "dll/win32/msxml3/CMakeLists.txt:36: # reactos.c  # replaced by Rust (sdk/lib/rust/msxml3-rust/src/msxml3/reactos.rs)",
         "kind": "inline"
       }
     ],
@@ -33404,11 +36597,11 @@
     "c_path": "dll/win32/msxml3/saxreader.c",
     "confidence": "MEDIUM",
     "disabled_at": [
-      "dll/win32/msxml3/CMakeLists.txt:35"
+      "dll/win32/msxml3/CMakeLists.txt:37"
     ],
     "evidence": [
       {
-        "detail": "dll/win32/msxml3/CMakeLists.txt:35: # saxreader.c  # replaced by Rust (sdk/lib/rust/msxml3-rust/src/msxml3/saxreader.rs)",
+        "detail": "dll/win32/msxml3/CMakeLists.txt:37: # saxreader.c  # replaced by Rust (sdk/lib/rust/msxml3-rust/src/msxml3/saxreader.rs)",
         "kind": "inline"
       }
     ],
@@ -33423,11 +36616,11 @@
     "c_path": "dll/win32/msxml3/schema.c",
     "confidence": "MEDIUM",
     "disabled_at": [
-      "dll/win32/msxml3/CMakeLists.txt:36"
+      "dll/win32/msxml3/CMakeLists.txt:38"
     ],
     "evidence": [
       {
-        "detail": "dll/win32/msxml3/CMakeLists.txt:36: # schema.c  # replaced by Rust (sdk/lib/rust/msxml3-rust/src/msxml3/schema.rs)",
+        "detail": "dll/win32/msxml3/CMakeLists.txt:38: # schema.c  # replaced by Rust (sdk/lib/rust/msxml3-rust/src/msxml3/schema.rs)",
         "kind": "inline"
       }
     ],
@@ -33442,11 +36635,11 @@
     "c_path": "dll/win32/msxml3/selection.c",
     "confidence": "MEDIUM",
     "disabled_at": [
-      "dll/win32/msxml3/CMakeLists.txt:37"
+      "dll/win32/msxml3/CMakeLists.txt:39"
     ],
     "evidence": [
       {
-        "detail": "dll/win32/msxml3/CMakeLists.txt:37: # selection.c  # replaced by Rust (sdk/lib/rust/msxml3-rust/src/msxml3/selection.rs)",
+        "detail": "dll/win32/msxml3/CMakeLists.txt:39: # selection.c  # replaced by Rust (sdk/lib/rust/msxml3-rust/src/msxml3/selection.rs)",
         "kind": "inline"
       }
     ],
@@ -33461,11 +36654,11 @@
     "c_path": "dll/win32/msxml3/stylesheet.c",
     "confidence": "MEDIUM",
     "disabled_at": [
-      "dll/win32/msxml3/CMakeLists.txt:38"
+      "dll/win32/msxml3/CMakeLists.txt:40"
     ],
     "evidence": [
       {
-        "detail": "dll/win32/msxml3/CMakeLists.txt:38: # stylesheet.c  # replaced by Rust (sdk/lib/rust/msxml3-rust/src/msxml3/stylesheet.rs)",
+        "detail": "dll/win32/msxml3/CMakeLists.txt:40: # stylesheet.c  # replaced by Rust (sdk/lib/rust/msxml3-rust/src/msxml3/stylesheet.rs)",
         "kind": "inline"
       }
     ],
@@ -33480,11 +36673,11 @@
     "c_path": "dll/win32/msxml3/text.c",
     "confidence": "MEDIUM",
     "disabled_at": [
-      "dll/win32/msxml3/CMakeLists.txt:39"
+      "dll/win32/msxml3/CMakeLists.txt:41"
     ],
     "evidence": [
       {
-        "detail": "dll/win32/msxml3/CMakeLists.txt:39: # text.c  # replaced by Rust (sdk/lib/rust/msxml3-rust/src/msxml3/text.rs)",
+        "detail": "dll/win32/msxml3/CMakeLists.txt:41: # text.c  # replaced by Rust (sdk/lib/rust/msxml3-rust/src/msxml3/text.rs)",
         "kind": "inline"
       }
     ],
@@ -33499,11 +36692,11 @@
     "c_path": "dll/win32/msxml3/uuid.c",
     "confidence": "MEDIUM",
     "disabled_at": [
-      "dll/win32/msxml3/CMakeLists.txt:64"
+      "dll/win32/msxml3/CMakeLists.txt:65"
     ],
     "evidence": [
       {
-        "detail": "dll/win32/msxml3/CMakeLists.txt:64: # uuid.c  # replaced by Rust (sdk/lib/rust/msxml3-rust/src/msxml3/uuid.rs)",
+        "detail": "dll/win32/msxml3/CMakeLists.txt:65: # uuid.c  # replaced by Rust (sdk/lib/rust/msxml3-rust/src/msxml3/uuid.rs)",
         "kind": "inline"
       }
     ],
@@ -33518,11 +36711,11 @@
     "c_path": "dll/win32/msxml3/xdr.c",
     "confidence": "MEDIUM",
     "disabled_at": [
-      "dll/win32/msxml3/CMakeLists.txt:40"
+      "dll/win32/msxml3/CMakeLists.txt:42"
     ],
     "evidence": [
       {
-        "detail": "dll/win32/msxml3/CMakeLists.txt:40: # xdr.c  # replaced by Rust (sdk/lib/rust/msxml3-rust/src/msxml3/xdr.rs)",
+        "detail": "dll/win32/msxml3/CMakeLists.txt:42: # xdr.c  # replaced by Rust (sdk/lib/rust/msxml3-rust/src/msxml3/xdr.rs)",
         "kind": "inline"
       }
     ],
@@ -33537,11 +36730,11 @@
     "c_path": "dll/win32/msxml3/xmldoc.c",
     "confidence": "MEDIUM",
     "disabled_at": [
-      "dll/win32/msxml3/CMakeLists.txt:41"
+      "dll/win32/msxml3/CMakeLists.txt:43"
     ],
     "evidence": [
       {
-        "detail": "dll/win32/msxml3/CMakeLists.txt:41: # xmldoc.c  # replaced by Rust (sdk/lib/rust/msxml3-rust/src/msxml3/xmldoc.rs)",
+        "detail": "dll/win32/msxml3/CMakeLists.txt:43: # xmldoc.c  # replaced by Rust (sdk/lib/rust/msxml3-rust/src/msxml3/xmldoc.rs)",
         "kind": "inline"
       }
     ],
@@ -33551,35 +36744,16 @@
       "sdk/lib/rust/msxml3-rust/src/msxml3/xmldoc.rs"
     ]
   },
-  "dll/win32/msxml3/xmlelem.c": {
-    "also_compiled_uncommented": true,
-    "c_path": "dll/win32/msxml3/xmlelem.c",
-    "confidence": "MEDIUM",
-    "disabled_at": [
-      "dll/win32/msxml3/CMakeLists.txt:42"
-    ],
-    "evidence": [
-      {
-        "detail": "dll/win32/msxml3/CMakeLists.txt:42: # xmlelem.c  # replaced by Rust (sdk/lib/rust/msxml3-rust/src/msxml3/xmlelem.rs)",
-        "kind": "inline"
-      }
-    ],
-    "exists_on_disk": true,
-    "rust_crate": "msxml3-rust",
-    "rust_files": [
-      "sdk/lib/rust/msxml3-rust/src/msxml3/xmlelem.rs"
-    ]
-  },
   "dll/win32/msxml3/xmlparser.c": {
     "also_compiled_uncommented": true,
     "c_path": "dll/win32/msxml3/xmlparser.c",
     "confidence": "MEDIUM",
     "disabled_at": [
-      "dll/win32/msxml3/CMakeLists.txt:43"
+      "dll/win32/msxml3/CMakeLists.txt:45"
     ],
     "evidence": [
       {
-        "detail": "dll/win32/msxml3/CMakeLists.txt:43: # xmlparser.c  # replaced by Rust (sdk/lib/rust/msxml3-rust/src/msxml3/xmlparser.rs)",
+        "detail": "dll/win32/msxml3/CMakeLists.txt:45: # xmlparser.c  # replaced by Rust (sdk/lib/rust/msxml3-rust/src/msxml3/xmlparser.rs)",
         "kind": "inline"
       }
     ],
@@ -33589,16 +36763,35 @@
       "sdk/lib/rust/msxml3-rust/src/msxml3/xmlparser.rs"
     ]
   },
-  "dll/win32/msxml3/xmlview.c": {
+  "dll/win32/msxml3/xmlregexp.c": {
     "also_compiled_uncommented": true,
-    "c_path": "dll/win32/msxml3/xmlview.c",
+    "c_path": "dll/win32/msxml3/xmlregexp.c",
     "confidence": "MEDIUM",
     "disabled_at": [
       "dll/win32/msxml3/CMakeLists.txt:44"
     ],
     "evidence": [
       {
-        "detail": "dll/win32/msxml3/CMakeLists.txt:44: # xmlview.c  # replaced by Rust (sdk/lib/rust/msxml3-rust/src/msxml3/xmlview.rs)",
+        "detail": "dll/win32/msxml3/CMakeLists.txt:44: # xmlregexp.c  # replaced by Rust (sdk/lib/rust/msxml3-rust/src/msxml3/xmlregexp.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "msxml3-rust",
+    "rust_files": [
+      "sdk/lib/rust/msxml3-rust/src/msxml3/xmlregexp.rs"
+    ]
+  },
+  "dll/win32/msxml3/xmlview.c": {
+    "also_compiled_uncommented": true,
+    "c_path": "dll/win32/msxml3/xmlview.c",
+    "confidence": "MEDIUM",
+    "disabled_at": [
+      "dll/win32/msxml3/CMakeLists.txt:46"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/msxml3/CMakeLists.txt:46: # xmlview.c  # replaced by Rust (sdk/lib/rust/msxml3-rust/src/msxml3/xmlview.rs)",
         "kind": "inline"
       }
     ],
@@ -33606,6 +36799,63 @@
     "rust_crate": "msxml3-rust",
     "rust_files": [
       "sdk/lib/rust/msxml3-rust/src/msxml3/xmlview.rs"
+    ]
+  },
+  "dll/win32/msxml3/xpath.c": {
+    "also_compiled_uncommented": true,
+    "c_path": "dll/win32/msxml3/xpath.c",
+    "confidence": "MEDIUM",
+    "disabled_at": [
+      "dll/win32/msxml3/CMakeLists.txt:47"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/msxml3/CMakeLists.txt:47: # xpath.c  # replaced by Rust (sdk/lib/rust/msxml3-rust/src/msxml3/xpath.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "msxml3-rust",
+    "rust_files": [
+      "sdk/lib/rust/msxml3-rust/src/msxml3/xpath.rs"
+    ]
+  },
+  "dll/win32/ncrypt/main.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/ncrypt/main.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/ncrypt/CMakeLists.txt:8"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/ncrypt/CMakeLists.txt:8: # main.c  # replaced by Rust (sdk/lib/rust/ncrypt-rust/src/ncrypt/main.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "ncrypt-rust",
+    "rust_files": [
+      "sdk/lib/rust/ncrypt-rust/src/ncrypt/main.rs"
+    ]
+  },
+  "dll/win32/nddeapi/nddeapi.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/nddeapi/nddeapi.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/nddeapi/CMakeLists.txt:8"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/nddeapi/CMakeLists.txt:8: # nddeapi.c  # replaced by Rust (sdk/lib/rust/nddeapi-rust/src/nddeapi/nddeapi.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "nddeapi-rust",
+    "rust_files": [
+      "sdk/lib/rust/nddeapi-rust/src/nddeapi/nddeapi.rs"
     ]
   },
   "dll/win32/ndfapi/ndfapi_main.c": {
@@ -34341,6 +37591,25 @@
     "exists_on_disk": true,
     "rust_crate": "ntmarta-rust",
     "rust_files": []
+  },
+  "dll/win32/objsel/objsel.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/objsel/objsel.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/objsel/CMakeLists.txt:13"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/objsel/CMakeLists.txt:13: # objsel.c  # replaced by Rust (sdk/lib/rust/objsel-rust/src/objsel/objsel.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "objsel-rust",
+    "rust_files": [
+      "sdk/lib/rust/objsel-rust/src/objsel/objsel.rs"
+    ]
   },
   "dll/win32/odbc32/proxyodbc.c": {
     "also_compiled_uncommented": false,
@@ -35401,6 +38670,25 @@
       "sdk/lib/rust/pdh-rust/src/pdh/pdh_main.rs"
     ]
   },
+  "dll/win32/powrprof/powrprof.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/powrprof/powrprof.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/powrprof/CMakeLists.txt:8"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/powrprof/CMakeLists.txt:8: # powrprof.c  # replaced by Rust (sdk/lib/rust/powrprof-rust/src/powrprof/powrprof.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "powrprof-rust",
+    "rust_files": [
+      "sdk/lib/rust/powrprof-rust/src/powrprof/powrprof.rs"
+    ]
+  },
   "dll/win32/profmap/profmap.c": {
     "also_compiled_uncommented": false,
     "c_path": "dll/win32/profmap/profmap.c",
@@ -35513,6 +38801,25 @@
     "rust_crate": "psapi-rust",
     "rust_files": [
       "sdk/lib/rust/psapi-rust/src/psapi/psapi.rs"
+    ]
+  },
+  "dll/win32/pstorec/pstorec.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/pstorec/pstorec.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/pstorec/CMakeLists.txt:11"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/pstorec/CMakeLists.txt:11: # pstorec.c  # replaced by Rust (sdk/lib/rust/pstorec-rust/src/pstorec/pstorec.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "pstorec-rust",
+    "rust_files": [
+      "sdk/lib/rust/pstorec-rust/src/pstorec/pstorec.rs"
     ]
   },
   "dll/win32/qmgr/enum_files.c": {
@@ -36920,6 +40227,139 @@
       "sdk/lib/rust/samsrv-rust/src/samsrv/utils.rs"
     ]
   },
+  "dll/win32/schannel/lsamode.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/schannel/lsamode.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/schannel/CMakeLists.txt:13"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/schannel/CMakeLists.txt:13: # lsamode.c  # replaced by Rust (sdk/lib/rust/schannel-rust/src/schannel/lsamode.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "schannel-rust",
+    "rust_files": [
+      "sdk/lib/rust/schannel-rust/src/schannel/lsamode.rs"
+    ]
+  },
+  "dll/win32/schannel/schannel_main.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/schannel/schannel_main.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/schannel/CMakeLists.txt:15"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/schannel/CMakeLists.txt:15: # schannel_main.c  # replaced by Rust (sdk/lib/rust/schannel-rust/src/schannel/schannel_main.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "schannel-rust",
+    "rust_files": [
+      "sdk/lib/rust/schannel-rust/src/schannel/schannel_main.rs"
+    ]
+  },
+  "dll/win32/schannel/schannel_mbedtls.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/schannel/schannel_mbedtls.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/schannel/CMakeLists.txt:14"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/schannel/CMakeLists.txt:14: # schannel_mbedtls.c  # replaced by Rust (sdk/lib/rust/schannel-rust/src/schannel/schannel_mbedtls.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "schannel-rust",
+    "rust_files": [
+      "sdk/lib/rust/schannel-rust/src/schannel/schannel_mbedtls.rs"
+    ]
+  },
+  "dll/win32/schannel/schannel_wine.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/schannel/schannel_wine.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/schannel/CMakeLists.txt:16"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/schannel/CMakeLists.txt:16: # schannel_wine.c  # replaced by Rust (sdk/lib/rust/schannel-rust/src/schannel/schannel_wine.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "schannel-rust",
+    "rust_files": [
+      "sdk/lib/rust/schannel-rust/src/schannel/schannel_wine.rs"
+    ]
+  },
+  "dll/win32/schannel/secur32_wine.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/schannel/secur32_wine.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/schannel/CMakeLists.txt:17"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/schannel/CMakeLists.txt:17: # secur32_wine.c  # replaced by Rust (sdk/lib/rust/schannel-rust/src/schannel/secur32_wine.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "schannel-rust",
+    "rust_files": [
+      "sdk/lib/rust/schannel-rust/src/schannel/secur32_wine.rs"
+    ]
+  },
+  "dll/win32/schannel/stubs.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/schannel/stubs.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/schannel/CMakeLists.txt:19"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/schannel/CMakeLists.txt:19: # stubs.c  # replaced by Rust (sdk/lib/rust/schannel-rust/src/schannel/stubs.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "schannel-rust",
+    "rust_files": [
+      "sdk/lib/rust/schannel-rust/src/schannel/stubs.rs"
+    ]
+  },
+  "dll/win32/schannel/usermode.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/schannel/usermode.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/schannel/CMakeLists.txt:18"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/schannel/CMakeLists.txt:18: # usermode.c  # replaced by Rust (sdk/lib/rust/schannel-rust/src/schannel/usermode.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "schannel-rust",
+    "rust_files": [
+      "sdk/lib/rust/schannel-rust/src/schannel/usermode.rs"
+    ]
+  },
   "dll/win32/scrrun/dictionary.c": {
     "also_compiled_uncommented": true,
     "c_path": "dll/win32/scrrun/dictionary.c",
@@ -37599,16 +41039,111 @@
       "sdk/lib/rust/shcore-rust/src/shcore/main.rs"
     ]
   },
+  "dll/win32/shdocvw/CExplorerBand.cpp": {
+    "also_compiled_uncommented": true,
+    "c_path": "dll/win32/shdocvw/CExplorerBand.cpp",
+    "confidence": "MEDIUM",
+    "disabled_at": [
+      "dll/win32/shdocvw/CMakeLists.txt:9"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/shdocvw/CMakeLists.txt:9: # CExplorerBand.cpp  # replaced by Rust (sdk/lib/rust/shdocvw_sublib-rust/src/shdocvw_sublib/CExplorerBand_cpp_h.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "shdocvw_sublib-rust",
+    "rust_files": [
+      "sdk/lib/rust/shdocvw_sublib-rust/src/shdocvw_sublib/CExplorerBand_cpp_h.rs"
+    ]
+  },
+  "dll/win32/shdocvw/CFavBand.cpp": {
+    "also_compiled_uncommented": true,
+    "c_path": "dll/win32/shdocvw/CFavBand.cpp",
+    "confidence": "MEDIUM",
+    "disabled_at": [
+      "dll/win32/shdocvw/CMakeLists.txt:10"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/shdocvw/CMakeLists.txt:10: # CFavBand.cpp  # replaced by Rust (sdk/lib/rust/shdocvw_sublib-rust/src/shdocvw_sublib/CFavBand_cpp_h.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "shdocvw_sublib-rust",
+    "rust_files": [
+      "sdk/lib/rust/shdocvw_sublib-rust/src/shdocvw_sublib/CFavBand_cpp_h.rs"
+    ]
+  },
+  "dll/win32/shdocvw/CNSCBand.cpp": {
+    "also_compiled_uncommented": true,
+    "c_path": "dll/win32/shdocvw/CNSCBand.cpp",
+    "confidence": "MEDIUM",
+    "disabled_at": [
+      "dll/win32/shdocvw/CMakeLists.txt:11"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/shdocvw/CMakeLists.txt:11: # CNSCBand.cpp  # replaced by Rust (sdk/lib/rust/shdocvw_sublib-rust/src/shdocvw_sublib/CNSCBand_cpp_h.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "shdocvw_sublib-rust",
+    "rust_files": [
+      "sdk/lib/rust/shdocvw_sublib-rust/src/shdocvw_sublib/CNSCBand_cpp_h.rs"
+    ]
+  },
+  "dll/win32/shdocvw/mrulist.cpp": {
+    "also_compiled_uncommented": true,
+    "c_path": "dll/win32/shdocvw/mrulist.cpp",
+    "confidence": "MEDIUM",
+    "disabled_at": [
+      "dll/win32/shdocvw/CMakeLists.txt:12"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/shdocvw/CMakeLists.txt:12: # mrulist.cpp  # replaced by Rust (sdk/lib/rust/shdocvw_sublib-rust/src/shdocvw_sublib/mrulist_cpp_h.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "shdocvw_sublib-rust",
+    "rust_files": [
+      "sdk/lib/rust/shdocvw_sublib-rust/src/shdocvw_sublib/mrulist_cpp_h.rs"
+    ]
+  },
+  "dll/win32/shdocvw/objects.cpp": {
+    "also_compiled_uncommented": true,
+    "c_path": "dll/win32/shdocvw/objects.cpp",
+    "confidence": "MEDIUM",
+    "disabled_at": [
+      "dll/win32/shdocvw/CMakeLists.txt:13"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/shdocvw/CMakeLists.txt:13: # objects.cpp  # replaced by Rust (sdk/lib/rust/shdocvw_sublib-rust/src/shdocvw_sublib/objects_cpp_h.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "shdocvw_sublib-rust",
+    "rust_files": [
+      "sdk/lib/rust/shdocvw_sublib-rust/src/shdocvw_sublib/objects_cpp_h.rs"
+    ]
+  },
   "dll/win32/shdocvw/shdocvw_main.c": {
     "also_compiled_uncommented": true,
     "c_path": "dll/win32/shdocvw/shdocvw_main.c",
     "confidence": "MEDIUM",
     "disabled_at": [
-      "dll/win32/shdocvw/CMakeLists.txt:27"
+      "dll/win32/shdocvw/CMakeLists.txt:29"
     ],
     "evidence": [
       {
-        "detail": "dll/win32/shdocvw/CMakeLists.txt:27: # shdocvw_main.c  # replaced by Rust (sdk/lib/rust/shdocvw-rust/src/shdocvw/shdocvw_main.rs)",
+        "detail": "dll/win32/shdocvw/CMakeLists.txt:29: # shdocvw_main.c  # replaced by Rust (sdk/lib/rust/shdocvw-rust/src/shdocvw/shdocvw_main.rs)",
         "kind": "inline"
       }
     ],
@@ -37623,11 +41158,11 @@
     "c_path": "dll/win32/shdocvw/shlinstobj.c",
     "confidence": "MEDIUM",
     "disabled_at": [
-      "dll/win32/shdocvw/CMakeLists.txt:28"
+      "dll/win32/shdocvw/CMakeLists.txt:30"
     ],
     "evidence": [
       {
-        "detail": "dll/win32/shdocvw/CMakeLists.txt:28: # shlinstobj.c  # replaced by Rust (sdk/lib/rust/shdocvw-rust/src/shdocvw/shlinstobj.rs)",
+        "detail": "dll/win32/shdocvw/CMakeLists.txt:30: # shlinstobj.c  # replaced by Rust (sdk/lib/rust/shdocvw-rust/src/shdocvw/shlinstobj.rs)",
         "kind": "inline"
       }
     ],
@@ -37635,6 +41170,44 @@
     "rust_crate": "shdocvw-rust",
     "rust_files": [
       "sdk/lib/rust/shdocvw-rust/src/shdocvw/shlinstobj.rs"
+    ]
+  },
+  "dll/win32/shdocvw/utility.cpp": {
+    "also_compiled_uncommented": true,
+    "c_path": "dll/win32/shdocvw/utility.cpp",
+    "confidence": "MEDIUM",
+    "disabled_at": [
+      "dll/win32/shdocvw/CMakeLists.txt:14"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/shdocvw/CMakeLists.txt:14: # utility.cpp  # replaced by Rust (sdk/lib/rust/shdocvw_sublib-rust/src/shdocvw_sublib/utility_cpp_h.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "shdocvw_sublib-rust",
+    "rust_files": [
+      "sdk/lib/rust/shdocvw_sublib-rust/src/shdocvw_sublib/utility_cpp_h.rs"
+    ]
+  },
+  "dll/win32/shdocvw/winlist.cpp": {
+    "also_compiled_uncommented": true,
+    "c_path": "dll/win32/shdocvw/winlist.cpp",
+    "confidence": "MEDIUM",
+    "disabled_at": [
+      "dll/win32/shdocvw/CMakeLists.txt:15"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/shdocvw/CMakeLists.txt:15: # winlist.cpp  # replaced by Rust (sdk/lib/rust/shdocvw_sublib-rust/src/shdocvw_sublib/winlist_cpp_h.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "shdocvw_sublib-rust",
+    "rust_files": [
+      "sdk/lib/rust/shdocvw_sublib-rust/src/shdocvw_sublib/winlist_cpp_h.rs"
     ]
   },
   "dll/win32/shell32/CActiveDesktop.cpp": {
@@ -39523,6 +43096,101 @@
       "sdk/lib/rust/shell32-rust/src/wine/shpolicy.rs"
     ]
   },
+  "dll/win32/shimgvw/anime.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/shimgvw/anime.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/shimgvw/CMakeLists.txt:9"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/shimgvw/CMakeLists.txt:9: # anime.c  # replaced by Rust (sdk/lib/rust/shimgvw-rust/src/shimgvw/anime.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "shimgvw-rust",
+    "rust_files": [
+      "sdk/lib/rust/shimgvw-rust/src/shimgvw/anime.rs"
+    ]
+  },
+  "dll/win32/shimgvw/comsup.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/shimgvw/comsup.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/shimgvw/CMakeLists.txt:12"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/shimgvw/CMakeLists.txt:12: # comsup.c  # replaced by Rust (sdk/lib/rust/shimgvw-rust/src/shimgvw/comsup.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "shimgvw-rust",
+    "rust_files": [
+      "sdk/lib/rust/shimgvw-rust/src/shimgvw/comsup.rs"
+    ]
+  },
+  "dll/win32/shimgvw/loader.cpp": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/shimgvw/loader.cpp",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/shimgvw/CMakeLists.txt:10"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/shimgvw/CMakeLists.txt:10: # loader.cpp  # replaced by Rust (sdk/lib/rust/shimgvw-rust/src/shimgvw/loader.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "shimgvw-rust",
+    "rust_files": [
+      "sdk/lib/rust/shimgvw-rust/src/shimgvw/loader.rs"
+    ]
+  },
+  "dll/win32/shimgvw/shimgvw.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/shimgvw/shimgvw.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/shimgvw/CMakeLists.txt:11"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/shimgvw/CMakeLists.txt:11: # shimgvw.c  # replaced by Rust (sdk/lib/rust/shimgvw-rust/src/shimgvw/shimgvw.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "shimgvw-rust",
+    "rust_files": [
+      "sdk/lib/rust/shimgvw-rust/src/shimgvw/shimgvw.rs"
+    ]
+  },
+  "dll/win32/shimgvw/util.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/shimgvw/util.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/shimgvw/CMakeLists.txt:13"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/shimgvw/CMakeLists.txt:13: # util.c  # replaced by Rust (sdk/lib/rust/shimgvw-rust/src/shimgvw/util.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "shimgvw-rust",
+    "rust_files": [
+      "sdk/lib/rust/shimgvw-rust/src/shimgvw/util.rs"
+    ]
+  },
   "dll/win32/shlwapi/appcompat.c": {
     "also_compiled_uncommented": true,
     "c_path": "dll/win32/shlwapi/appcompat.c",
@@ -40362,6 +44030,44 @@
     "exists_on_disk": true,
     "rust_crate": "syssetup-rust",
     "rust_files": []
+  },
+  "dll/win32/t2embed/main.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/t2embed/main.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/t2embed/CMakeLists.txt:8"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/t2embed/CMakeLists.txt:8: # main.c  # replaced by Rust (sdk/lib/rust/t2embed-rust/src/t2embed/main.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "t2embed-rust",
+    "rust_files": [
+      "sdk/lib/rust/t2embed-rust/src/t2embed/main.rs"
+    ]
+  },
+  "dll/win32/t2embed/stubs.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/t2embed/stubs.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/t2embed/CMakeLists.txt:9"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/t2embed/CMakeLists.txt:9: # stubs.c  # replaced by Rust (sdk/lib/rust/t2embed-rust/src/t2embed/stubs.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "t2embed-rust",
+    "rust_files": [
+      "sdk/lib/rust/t2embed-rust/src/t2embed/stubs.rs"
+    ]
   },
   "dll/win32/tapi32/assisted.c": {
     "also_compiled_uncommented": false,
@@ -43408,6 +47114,44 @@
       "sdk/lib/rust/winmm-rust/src/winmm/winmm.rs"
     ]
   },
+  "dll/win32/winscard/stubs.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/winscard/stubs.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/winscard/CMakeLists.txt:9"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/winscard/CMakeLists.txt:9: # stubs.c  # replaced by Rust (sdk/lib/rust/winscard-rust/src/winscard/stubs.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "winscard-rust",
+    "rust_files": [
+      "sdk/lib/rust/winscard-rust/src/winscard/stubs.rs"
+    ]
+  },
+  "dll/win32/winscard/winscard.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/winscard/winscard.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/winscard/CMakeLists.txt:8"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/winscard/CMakeLists.txt:8: # winscard.c  # replaced by Rust (sdk/lib/rust/winscard-rust/src/winscard/winscard.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "winscard-rust",
+    "rust_files": [
+      "sdk/lib/rust/winscard-rust/src/winscard/winscard.rs"
+    ]
+  },
   "dll/win32/winsta/logon.c": {
     "also_compiled_uncommented": false,
     "c_path": "dll/win32/winsta/logon.c",
@@ -43634,6 +47378,25 @@
     "rust_crate": "wintrust-rust",
     "rust_files": [
       "sdk/lib/rust/wintrust-rust/src/wintrust/wintrust_main.rs"
+    ]
+  },
+  "dll/win32/winusb/main.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/winusb/main.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/winusb/CMakeLists.txt:8"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/winusb/CMakeLists.txt:8: # main.c  # replaced by Rust (sdk/lib/rust/winusb-rust/src/winusb/main.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "winusb-rust",
+    "rust_files": [
+      "sdk/lib/rust/winusb-rust/src/winusb/main.rs"
     ]
   },
   "dll/win32/wlanapi/main.c": {
@@ -45487,6 +49250,25 @@
       "sdk/lib/rust/xmllite-rust/src/xmllite/writer.rs"
     ]
   },
+  "dll/win32/xolehlp/xolehlp.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "dll/win32/xolehlp/xolehlp.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "dll/win32/xolehlp/CMakeLists.txt:8"
+    ],
+    "evidence": [
+      {
+        "detail": "dll/win32/xolehlp/CMakeLists.txt:8: # xolehlp.c  # replaced by Rust (sdk/lib/rust/xolehlp-rust/src/xolehlp/xolehlp.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "xolehlp-rust",
+    "rust_files": [
+      "sdk/lib/rust/xolehlp-rust/src/xolehlp/xolehlp.rs"
+    ]
+  },
   "drivers/base/bootvid/framebuf/bootvid.c": {
     "also_compiled_uncommented": false,
     "c_path": "drivers/base/bootvid/framebuf/bootvid.c",
@@ -45503,6 +49285,25 @@
     "exists_on_disk": true,
     "rust_crate": "framebuf-rust",
     "rust_files": []
+  },
+  "drivers/base/kdstub/kdstub.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "drivers/base/kdstub/kdstub.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "drivers/base/kdstub/CMakeLists.txt:6"
+    ],
+    "evidence": [
+      {
+        "detail": "drivers/base/kdstub/CMakeLists.txt:6: # kdstub.c  # replaced by Rust (sdk/lib/rust/kdstub-rust/src/lib.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "kdstub-rust",
+    "rust_files": [
+      "sdk/lib/rust/kdstub-rust/src/lib.rs"
+    ]
   },
   "drivers/bus/acpi/acpienum.c": {
     "also_compiled_uncommented": false,
@@ -55625,11 +59426,11 @@
     "c_path": "sdk/lib/crt/ctype.c",
     "confidence": "HIGH",
     "disabled_at": [
-      "sdk/lib/crt/libcntpr.cmake:39"
+      "sdk/lib/crt/libcntpr.cmake:37"
     ],
     "evidence": [
       {
-        "detail": "sdk/lib/crt/libcntpr.cmake: '# These .c are now provided by Rust (sdk/lib/rust/cnt-rust/ cabi, via' (block header)",
+        "detail": "sdk/lib/crt/libcntpr.cmake: \"# global / no powf / static-mut+struct) that keeps it out of cnt-rust's single\" (block header)",
         "kind": "block-hint"
       }
     ],
@@ -56829,6 +60630,101 @@
     "rust_crate": "vfatxlib-rust",
     "rust_files": [
       "sdk/lib/rust/vfatxlib-rust/src/vfatxlib/vfatxlib.rs"
+    ]
+  },
+  "sdk/lib/gcc-compat/StringCchCopyNA.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "sdk/lib/gcc-compat/StringCchCopyNA.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "sdk/lib/gcc-compat/CMakeLists.txt:7"
+    ],
+    "evidence": [
+      {
+        "detail": "sdk/lib/gcc-compat/CMakeLists.txt:7: # StringCchCopyNA.c  # replaced by Rust (sdk/lib/rust/gcc-compat-rust/src/string_cch_copy_na.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "gcc-compat-rust",
+    "rust_files": [
+      "sdk/lib/rust/gcc-compat-rust/src/string_cch_copy_na.rs"
+    ]
+  },
+  "sdk/lib/gcc-compat/__mingw_vsprintf.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "sdk/lib/gcc-compat/__mingw_vsprintf.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "sdk/lib/gcc-compat/CMakeLists.txt:6"
+    ],
+    "evidence": [
+      {
+        "detail": "sdk/lib/gcc-compat/CMakeLists.txt:6: # __mingw_vsprintf.c  # replaced by Rust (sdk/lib/rust/gcc-compat-rust/src/mingw_vsprintf.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "gcc-compat-rust",
+    "rust_files": [
+      "sdk/lib/rust/gcc-compat-rust/src/mingw_vsprintf.rs"
+    ]
+  },
+  "sdk/lib/gcc-compat/guard_check_icall.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "sdk/lib/gcc-compat/guard_check_icall.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "sdk/lib/gcc-compat/CMakeLists.txt:8"
+    ],
+    "evidence": [
+      {
+        "detail": "sdk/lib/gcc-compat/CMakeLists.txt:8: # guard_check_icall.c  # replaced by Rust (sdk/lib/rust/gcc-compat-rust/src/guard_check_icall.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "gcc-compat-rust",
+    "rust_files": [
+      "sdk/lib/rust/gcc-compat-rust/src/guard_check_icall.rs"
+    ]
+  },
+  "sdk/lib/gcc-compat/rand_s.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "sdk/lib/gcc-compat/rand_s.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "sdk/lib/gcc-compat/CMakeLists.txt:10"
+    ],
+    "evidence": [
+      {
+        "detail": "sdk/lib/gcc-compat/CMakeLists.txt:10: # rand_s.c  # replaced by Rust (sdk/lib/rust/gcc-compat-rust/src/rand_s.rs, feature `rand_s`)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "gcc-compat-rust",
+    "rust_files": [
+      "sdk/lib/rust/gcc-compat-rust/src/rand_s.rs"
+    ]
+  },
+  "sdk/lib/gcc-compat/ucrt_compat.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "sdk/lib/gcc-compat/ucrt_compat.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "sdk/lib/gcc-compat/CMakeLists.txt:9"
+    ],
+    "evidence": [
+      {
+        "detail": "sdk/lib/gcc-compat/CMakeLists.txt:9: # ucrt_compat.c  # replaced by Rust (sdk/lib/rust/gcc-compat-rust/src/ucrt_compat.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": true,
+    "rust_crate": "gcc-compat-rust",
+    "rust_files": [
+      "sdk/lib/rust/gcc-compat-rust/src/ucrt_compat.rs"
     ]
   },
   "sdk/lib/nt/entry_point.c": {
@@ -58841,6 +62737,44 @@
     "rust_crate": "smss-csrss-rust",
     "rust_files": [
       "sdk/lib/rust/smss-csrss-rust/src/csrlib/connect.rs"
+    ]
+  },
+  "vendor/mbedtls/entropy_hardware_poll.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "vendor/mbedtls/entropy_hardware_poll.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "vendor/mbedtls/CMakeLists.txt:45"
+    ],
+    "evidence": [
+      {
+        "detail": "vendor/mbedtls/CMakeLists.txt:45: # entropy_hardware_poll.c  # replaced by Rust (sdk/lib/rust/mbedtls-reactos-rust/src/entropy_hardware_poll.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": false,
+    "rust_crate": "mbedtls-reactos-rust",
+    "rust_files": [
+      "sdk/lib/rust/mbedtls-reactos-rust/src/entropy_hardware_poll.rs"
+    ]
+  },
+  "vendor/mbedtls/strsafe_wrapper.c": {
+    "also_compiled_uncommented": false,
+    "c_path": "vendor/mbedtls/strsafe_wrapper.c",
+    "confidence": "HIGH",
+    "disabled_at": [
+      "vendor/mbedtls/CMakeLists.txt:44"
+    ],
+    "evidence": [
+      {
+        "detail": "vendor/mbedtls/CMakeLists.txt:44: # strsafe_wrapper.c  # replaced by Rust (sdk/lib/rust/mbedtls-reactos-rust/src/strsafe_wrapper.rs)",
+        "kind": "inline"
+      }
+    ],
+    "exists_on_disk": false,
+    "rust_crate": "mbedtls-reactos-rust",
+    "rust_files": [
+      "sdk/lib/rust/mbedtls-reactos-rust/src/strsafe_wrapper.rs"
     ]
   },
   "win32ss/drivers/font/bmfd/enable.c": {

@@ -3861,6 +3861,36 @@ CONTROLS: list[Control] = [
             "tools/lint-baseline/unsafe_surface_counts.txt": "w-rust 0\n",
         },
     ),
+    # A flipped TU whose C is gone from the repo (and no oracle root holds it) must be loud:
+    # the C-comparison rules would otherwise pass with nothing to check.
+    Control(
+        name="scan_missing_c_twin",
+        script="tools/vibeos-lint/src/rules/missing_c_twin.rs",
+        bad={
+            "tools/cohab-registry.json": '{"dll/w/gone.c": {"rust_crate": "w-rust"}}\n',
+            "sdk/lib/rust/w-rust/src/lib.rs": "",
+        },
+        good={
+            "tools/cohab-registry.json": '{"dll/w/kept.c": {"rust_crate": "w-rust"}}\n',
+            "dll/w/kept.c": "int f(void) { return 0; }\n",
+            "sdk/lib/rust/w-rust/src/lib.rs": "",
+        },
+    ),
+    # The other direction: a row above the actual count is headroom a regression spends unseen
+    # (sxs-rust was recorded at 64 with 61 real, batch 442).
+    Control(
+        name="scan_unsafe_surface",
+        script="tools/scan_unsafe_surface.py",
+        argv=["--lint"],
+        bad={
+            "sdk/lib/rust/w-rust/src/lib.rs": _UNSAFE_SURFACE_BAD,
+            "tools/lint-baseline/unsafe_surface_counts.txt": "w-rust 3\n",
+        },
+        good={
+            "sdk/lib/rust/w-rust/src/lib.rs": _UNSAFE_SURFACE_BAD,
+            "tools/lint-baseline/unsafe_surface_counts.txt": "w-rust 1\n",
+        },
+    ),
     Control(
         name="scan_foreign_enum",
         script="tools/scan_foreign_enum.py",
@@ -4880,6 +4910,7 @@ def _run(ctl: Control, root: Path) -> tuple[int, str]:
                 "vendored_registry",
                 "scan_kernel_feature_mode",
                 "scan_unsafe_surface",
+                "scan_missing_c_twin",
             }
             else REPO
         )

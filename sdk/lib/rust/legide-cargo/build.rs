@@ -13,7 +13,7 @@ fn main() {
     };
 
     let link_order: &[&str] = match arch.as_str() {
-        "x86" => &["body", "import:pciidex", "import:ntoskrnl", "import:hal", "engine:c:memcmp"],
+        "x86" => &["body", "import:pciidex", "import:ntoskrnl", "import:hal", "engine:crate:memcmp-rust::TRUE"],
         _ => unreachable!(),
     };
 

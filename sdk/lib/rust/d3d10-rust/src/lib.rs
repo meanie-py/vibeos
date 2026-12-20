@@ -15,10 +15,15 @@ pub mod types; // bindgen island, per arch (gen_driver_types.sh d3d10)
 #[macro_use]
 pub mod prelude; // the ONE import surface: types glob + debug macros + CRT externs
 
+// blob.c and utils.c of dll/directx/wine/d3dcompiler_43, which d3d10.dll compiles in as Wine
+// does (D3DCreateBlob, D3DGetInputSignatureBlob, ...): linked from the shared crate.
+use d3dcompiler_common_rust as _;
+
 #[allow(clippy::module_inception)]
 pub mod d3d10 {
     pub mod d3d10_main;
     pub mod effect;
+    pub mod reflection; // d3dcompiler_43/reflection.c, its D3D_COMPILER_VERSION 0 arm
     pub mod shader;
     pub mod stateblock;
     pub mod utils_h;

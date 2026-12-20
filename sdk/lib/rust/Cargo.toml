@@ -340,6 +340,9 @@ members = [
     "kdstub-rust",
     "gcc-compat-rust",
     "mbedtls-reactos-rust",
+    "wine-rust",
+    "wine-dll-register-rust",
+    "wine-dll-canunload-rust",
     "kdstub-cargo",
     "dxgthk-cargo",
     "dxapi-cargo",
@@ -947,6 +950,9 @@ members = [
     "delayimp-rust",
     "crtheap-rust",
     "cpprt-rust",
+    "memcmp-rust",
+    "memcmp-rust/op",
+    "libcntpr-objects-difftest",
     "cpprt-rust/ops/pure-virtual",
     "cpprt-rust/ops/new",
     "cpprt-rust/ops/new-array",
@@ -1338,6 +1344,7 @@ members = [
     "fmifs-rust",
     "vfatlib-rust",
     "vfatxlib-rust",
+    "cdfslib-rust",
     "text3d-rust",
     "watchdog-rust",
     "msports-rust",
@@ -1485,6 +1492,8 @@ members = [
     "dmusic-rust",
     "dmusicshared-rust",
     "asmshader-rust",
+    "d3dcompiler-common-rust",
+    "nettest-rust",
     "stdunk-rust",
     "d3d10core-rust",
     "dpnhupnp-rust",
@@ -1760,6 +1769,8 @@ debug = 1
 # debug-assertions and must stay off: the C has no overflow traps.
 # GUID data libraries: one codegen unit (so one archive member) per GUID, as the C archives
 # have, so a reference pulls in one GUID and not the library (guidlib::Layout::PerObject).
+[profile.release.package.wine-rust]
+codegen-units = 4096
 [profile.release.package.uuid-rust]
 codegen-units = 4096
 debug = 0

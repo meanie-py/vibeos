@@ -58,7 +58,17 @@ from . import hostlock, warmth
 from .artifacts import Run, Stage
 
 STAMP_MAX_AGE_S = 24 * 3600
-FULL_ARCHES = {"i386", "amd64", "arm64"}
+
+
+def _gate_arches() -> tuple[str, ...]:
+    """tools/gate-arches.txt: the arches the gate boots and a push stamp requires."""
+    text = (Path(__file__).resolve().parents[3] / "tools" / "gate-arches.txt").read_text()
+    return tuple(
+        line.strip() for line in text.splitlines() if line.strip() and not line.startswith("#")
+    )
+
+
+FULL_ARCHES = set(_gate_arches())
 INTEGRATION_BRANCH = "integration"
 
 # A network blip, not an answer from the remote. The router-first resolver here drops
@@ -219,7 +229,7 @@ def _docs_only_module(repo: Path):
     return module
 
 
-GATE_ARCHES = ("i386", "amd64", "arm64")
+GATE_ARCHES = _gate_arches()
 
 
 def _warm_preflight(repo: Path, run: Run, args) -> None:

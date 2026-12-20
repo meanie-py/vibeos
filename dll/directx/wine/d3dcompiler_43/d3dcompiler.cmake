@@ -14,12 +14,12 @@ function(add_d3dcompiler_target VERSION)
     # Generated inputs those compiles read, ordered before them.
     add_library(${_target}_shims OBJECT
         # ${_srcdir}/asmparser.c  # replaced by Rust (sdk/lib/rust/d3dcompiler_43-rust/src/d3dcompiler_43/asmparser.rs)
-        # ${_srcdir}/blob.c  # replaced by Rust (sdk/lib/rust/d3dcompiler_43-rust/src/d3dcompiler_43/blob.rs)
+        # ${_srcdir}/blob.c  # replaced by Rust (sdk/lib/rust/d3dcompiler-common-rust/src/d3dcompiler_43/blob.rs)
         # ${_srcdir}/bytecodewriter.c  # replaced by Rust (sdk/lib/rust/d3dcompiler_43-rust/src/d3dcompiler_43/bytecodewriter.rs)
         # ${_srcdir}/compiler.c  # replaced by Rust (sdk/lib/rust/d3dcompiler_43-rust/src/d3dcompiler_43/compiler.rs)
         # ${_srcdir}/linker.c  # replaced by Rust (sdk/lib/rust/d3dcompiler_43-rust/src/d3dcompiler_43/linker.rs)
         # ${_srcdir}/reflection.c  # replaced by Rust (sdk/lib/rust/d3dcompiler_43-rust/src/d3dcompiler_43/reflection.rs)
-        # ${_srcdir}/utils.c  # replaced by Rust (sdk/lib/rust/d3dcompiler_43-rust/src/d3dcompiler_43/utils.rs)
+        # ${_srcdir}/utils.c  # replaced by Rust (sdk/lib/rust/d3dcompiler-common-rust/src/d3dcompiler_43/utils.rs)
         ${_srcdir}/rust_cohab_stub.c
         # ${_srcdir}/compiler_version.c  # replaced by Rust (generated per version: tools/codegen version-port, into each cell's src/version_data.rs)
         # asmshader.yy.c  # replaced by Rust (asmshader.l: sdk/lib/rust/asmshader-rust/src/lexer.rs)
