@@ -76,6 +76,8 @@ provenance stamp.
   that is not there. It refuses, with the reason, when this arch already has outputs here, no
   snapshot is published, the snapshot's commit is not an ancestor of HEAD, or the toolchain
   differs. After merging master, build warm; don't delete a build dir to seed again.
+  Headers-only output (what `check` makes for an arch that was never built) does not block
+  it: the seed discards that, and the next `check` makes the other arches' again.
 - **`--publish-seed`** publishes this build as that snapshot. It needs a green build of a clean
   tree. You rarely need it: `land --direct` publishes i386 after every gated push. Only i386
   is proven, so amd64 and arm64 are not published. Snapshots live in

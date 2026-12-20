@@ -153,23 +153,14 @@ pub fn check_tooling(repo: &Path, env: &Environment, args: &Value) -> Result<u8>
     run.extra["options"] = options.clone();
     // Tests read every arch's generated headers; --no-tests leaves nothing that does.
     let ready = if args["no_tests"] == true {
-        Ok(true)
+        crate::cli_seed::worktree_lock(repo, true).map(Some).map_err(Error::new)
     } else {
-        // A seed being copied in first, so the two do not write the tree at once.
-        crate::cli_seed::worktree_lock(repo, true)
-            .map_err(Error::new)
-            .and_then(|seed| {
-                drop(seed);
-                crate::headers::provision(&mut run, repo)
-            })
+        crate::headers::ready(&mut run, repo)
     };
-    let result = ready.and_then(|ready| {
-        if !ready {
-            return Err(crate::headers::refused());
-        }
-        // Held to the end: --seed redates every source file, and these checks refuse a tree
-        // whose files change under them.
-        let _seed = crate::cli_seed::worktree_lock(repo, true).map_err(Error::new)?;
+    // Held to the end: --seed redates every source file, and these checks refuse a tree whose
+    // files change under them.
+    let result = ready.and_then(|seed| {
+        let _seed = seed.ok_or_else(crate::headers::refused)?;
         tooling(repo, env, &mut run, &options)
     });
     match result {

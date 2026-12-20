@@ -1232,14 +1232,15 @@ pub fn check(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
         "partial" => false,
         _ => true,
     };
-    if reads_builds {
-        // A seed being copied in first, so the two do not write the tree at once.
-        drop(crate::cli_seed::worktree_lock(repo, true).map_err(Error::new)?);
-        if !crate::headers::provision(&mut run, repo)? {
-            run.classification = "SCANNER_ERROR".into();
-            return run.finalize(repo);
-        }
-    }
+    let seed = if reads_builds {
+        crate::headers::ready(&mut run, repo)?
+    } else {
+        Some(crate::cli_seed::worktree_lock(repo, true).map_err(Error::new)?)
+    };
+    let Some(_seed) = seed else {
+        run.classification = "SCANNER_ERROR".into();
+        return run.finalize(repo);
+    };
     match mode {
         "scope" => match plan["scope"].as_str().unwrap_or("") {
             scope @ ("source-early" | "source-deferred") => {
