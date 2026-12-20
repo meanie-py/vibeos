@@ -210,6 +210,7 @@ pub mod winetest_pairs_fresh;
 pub mod guid_libs_fresh;
 pub mod cmake_linked_modules;
 pub mod cell_spec_enforced;
+pub mod cell_body_before_imports;
 pub mod table_len_vs_c;
 pub mod external_tools;
 pub mod wall_clock_test_asserts;
@@ -313,6 +314,10 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // 2026-12-12). A cell without one is a finding unless EXEMPT names how its exports
         // are checked. Baseline EMPTY.
         Box::new(cell_spec_enforced::CellSpecEnforced),
+        // A cargo cell's body links ahead of every import library, or an import thunk wins
+        // a name the body defines (windowscodecs' DllGetClassObject, 2026-12-05). Cells
+        // generated before the generator fix keep the old order until regenerated.
+        Box::new(cell_body_before_imports::CellBodyBeforeImports),
         // A Rust table with a literal length that is not its C twin's `[MACRO]` size (button.rs's
         // 12-entry tables for MAX_BTN_TYPE = 16 panic-aborted a split button, 2026-12-12).
         // Baseline EMPTY.
