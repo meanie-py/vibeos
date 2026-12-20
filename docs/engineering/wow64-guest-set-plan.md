@@ -149,27 +149,40 @@ The key is a hash of:
 
 | Part | Source |
 |---|---|
-| Contents of every input of each staged file, direct and indirect | `ninja -t inputs` for the graph, `ninja -t deps` for recorded headers |
+| Contents of every input of each staged file, direct and indirect, except order-only inputs | the Ninja graph, and `ninja -t deps` for recorded headers |
+| Sorted file names, not contents, of every directory on the include path | the compile commands |
 | The command line of each build step involved | the Ninja graph |
 | The inputs of each Cargo cell | the cell's own record, which is the part lint-rs's model covers |
 | The staging rules | `boot/media/wow64-guests.toml`, the closure code (`tools/fex/wow64-closure.py` today) and the INF files it reads |
 | The toolchain, the CMake options and the store's schema version | as for other store entries |
 
-No kernel file should be in that graph, so a kernel-only edit should keep the set. Check this in stage 3: `ninja -t inputs` may also list
-inputs that only set build order, and those could pull in unrelated targets.
+**Leave out order-only inputs**, the ones after `||` in a Ninja build step. They set build order and don't affect the result. One of them is
+`compile_commands.json`, which changes whenever any compile command in the tree does, the kernel's included. `ninja -t inputs` lists them with the
+rest, and lint-rs knows of no option that drops them, so the key has to read the graph itself. Generated headers that a C file really uses
+still arrive through `ninja -t deps`. Check that the other kinds of step also record what they use.
+
+**Kernel edits.** lint-rs looked at four files (notepad.exe, ntdll.dll, kernel32.dll and shell32.dll) in one i386 graph. No kernel source is an input
+of any of them, so most kernel-only edits keep the set. There is one exception: 25 headers under `sdk/include/reactos/drivers` are ordinary inputs, so editing one
+changes the key. Which step brings them in has not been traced.
 
 Two things must be true first:
 
 1. **The IDL dependency fix has landed.** 391 of the 438 build steps that make headers from `.idl` files don't record the `.idl` files they import. A
-   change to an imported file would not change the key. This already affects normal builds, and the fix is queued with lint-rs.
+   change to an imported file would not change the key. This already affects normal builds. The fix is on lint-rs's branch `cell-fanout`
+   (`c980809317f`) and has not landed.
 2. **Header dependencies exist.** Ninja records them only when it compiles, so a tree that has never been built can't compute the key. It either
    builds the set, or uses a key stored by the tree that built it.
 
-For the second case I propose storing the input list with each set. A new tree hashes the files on that list, and the rest of the key, and takes the
-set only if everything matches. It must never take a set because the commit matches, since the tree may have local edits.
+For the second case, store the input list with each set. A new tree takes the set only if both of these match:
 
-One gap remains: a new header that hides another one on the include path is not on any recorded list. The scheduled comparison is there to catch
-cases like this.
+- The files on the stored list, and the rest of the key, hash to the same value.
+- The tree's own graph has the same inputs and command lines as the stored ones. A configured tree has its graph before it builds anything.
+  This catches a source file added to a module, which is not on the stored list.
+
+It must never take a set because the commit matches, since the tree may have local edits.
+
+**New headers that hide old ones.** A new header earlier on the include path is on no recorded list. Hashing the directory listings catches it, at the
+cost that adding any header to a shared include directory changes the key. The scheduled comparison stays as the backstop.
 
 ### How media use it
 
@@ -191,7 +204,7 @@ Each media stamp records the set's key. `smoke` reports a stale set the way it r
 |---|---|---|
 | 1 | Write `guest-set.json` from today's full `build-i386`. amd64 stages from it. | The staged names and hashes equal today's |
 | 2 | arm64 stages from it, twins included, and the lock covers both arches | The arm64 FEX ladder passes with the twins; memory use recorded; the finding above is closed |
-| 3 | After the IDL dependency fix: publish to the store with the key above. Add the scheduled from-scratch comparison. Read the list when media is made. Fail on a missing set. Drop the gate's restage. | Two worktrees at one commit share a set; a kernel-only edit keeps it; the first comparison matches; amd64 builds once per gate |
+| 3 | After the IDL dependency fix: publish to the store with the key above. Add the scheduled from-scratch comparison. Read the list when media is made. Fail on a missing set. Drop the gate's restage. | Two worktrees at one commit share a set; an edit to a kernel source file keeps it; the first comparison matches; amd64 builds once per gate |
 | 4 | `VIBEOS_GUEST_SET=ON` build | Its set has the same names as stage 1's, and matching hashes or an explained difference |
 | 5 | The gate uses the user-mode build, and `smoke:i386` and the full i386 build go | The conditions in `x64-primary-plan.md`: `ladder:amd64`, `wow64-wine:amd64` and `appstorm32:amd64` green for a stretch |
 
