@@ -76,6 +76,7 @@ pub mod cli_land;
 pub mod land_queue;
 pub mod cli_report;
 pub mod cli_run;
+pub mod cli_seed;
 pub mod cli_tooling;
 pub mod flake_report;
 pub mod tooling;

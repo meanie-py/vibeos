@@ -5979,7 +5979,99 @@
       "fn": {
         "callable": "tests.qemu.cli.build:build"
       },
-      "reconcile_sticky": false
+      "reconcile_sticky": false,
+      "seed": false,
+      "publish_seed": false
+    }
+  },
+  {
+    "argv": [
+      "build",
+      "--arch",
+      "i386",
+      "--seed"
+    ],
+    "arguments": {
+      "cmd": "build",
+      "arch": "i386",
+      "headers_only": false,
+      "clean": false,
+      "artifact_store": null,
+      "no_artifact_store": false,
+      "artifact_store_verify": false,
+      "extra_target": [],
+      "rust_storage_shards": null,
+      "rust_body_shards": null,
+      "incremental": false,
+      "check": false,
+      "no_check": false,
+      "keep_going": false,
+      "lockdep": false,
+      "cswitchdep": false,
+      "up_kernel": false,
+      "kmtests": false,
+      "apitests": false,
+      "rostests": false,
+      "winetests": "",
+      "winetest_sweep": false,
+      "winetest_skip": "",
+      "winetest_only": "",
+      "no_wow64_stage": false,
+      "hal_pic": false,
+      "ata_stack": false,
+      "strict": false,
+      "cache": null,
+      "fn": {
+        "callable": "tests.qemu.cli.build:build"
+      },
+      "reconcile_sticky": false,
+      "seed": true,
+      "publish_seed": false
+    }
+  },
+  {
+    "argv": [
+      "build",
+      "--arch",
+      "i386",
+      "--publish-seed"
+    ],
+    "arguments": {
+      "cmd": "build",
+      "arch": "i386",
+      "headers_only": false,
+      "clean": false,
+      "artifact_store": null,
+      "no_artifact_store": false,
+      "artifact_store_verify": false,
+      "extra_target": [],
+      "rust_storage_shards": null,
+      "rust_body_shards": null,
+      "incremental": false,
+      "check": false,
+      "no_check": false,
+      "keep_going": false,
+      "lockdep": false,
+      "cswitchdep": false,
+      "up_kernel": false,
+      "kmtests": false,
+      "apitests": false,
+      "rostests": false,
+      "winetests": "",
+      "winetest_sweep": false,
+      "winetest_skip": "",
+      "winetest_only": "",
+      "no_wow64_stage": false,
+      "hal_pic": false,
+      "ata_stack": false,
+      "strict": false,
+      "cache": null,
+      "fn": {
+        "callable": "tests.qemu.cli.build:build"
+      },
+      "reconcile_sticky": false,
+      "seed": false,
+      "publish_seed": true
     }
   },
   {
@@ -6023,7 +6115,9 @@
       "fn": {
         "callable": "tests.qemu.cli.build:build"
       },
-      "reconcile_sticky": false
+      "reconcile_sticky": false,
+      "seed": false,
+      "publish_seed": false
     }
   },
   {
@@ -6075,7 +6169,9 @@
       "fn": {
         "callable": "tests.qemu.cli.build:build"
       },
-      "reconcile_sticky": false
+      "reconcile_sticky": false,
+      "seed": false,
+      "publish_seed": false
     }
   },
   {
@@ -6118,7 +6214,9 @@
       "fn": {
         "callable": "tests.qemu.cli.build:build"
       },
-      "reconcile_sticky": false
+      "reconcile_sticky": false,
+      "seed": false,
+      "publish_seed": false
     }
   },
   {
@@ -6164,7 +6262,9 @@
       "fn": {
         "callable": "tests.qemu.cli.build:build"
       },
-      "reconcile_sticky": false
+      "reconcile_sticky": false,
+      "seed": false,
+      "publish_seed": false
     }
   },
   {
@@ -6216,7 +6316,9 @@
       "fn": {
         "callable": "tests.qemu.cli.build:build"
       },
-      "reconcile_sticky": false
+      "reconcile_sticky": false,
+      "seed": false,
+      "publish_seed": false
     }
   },
   {
@@ -6259,7 +6361,9 @@
       "fn": {
         "callable": "tests.qemu.cli.build:build"
       },
-      "reconcile_sticky": false
+      "reconcile_sticky": false,
+      "seed": false,
+      "publish_seed": false
     }
   },
   {
@@ -6305,7 +6409,9 @@
       "fn": {
         "callable": "tests.qemu.cli.build:build"
       },
-      "reconcile_sticky": false
+      "reconcile_sticky": false,
+      "seed": false,
+      "publish_seed": false
     }
   },
   {
@@ -6358,7 +6464,9 @@
       "fn": {
         "callable": "tests.qemu.cli.build:build"
       },
-      "reconcile_sticky": false
+      "reconcile_sticky": false,
+      "seed": false,
+      "publish_seed": false
     }
   },
   {
@@ -6421,7 +6529,9 @@
       "fn": {
         "callable": "tests.qemu.cli.build:build"
       },
-      "reconcile_sticky": false
+      "reconcile_sticky": false,
+      "seed": false,
+      "publish_seed": false
     }
   },
   {
@@ -6483,7 +6593,9 @@
       "fn": {
         "callable": "tests.qemu.cli.build:build"
       },
-      "reconcile_sticky": false
+      "reconcile_sticky": false,
+      "seed": false,
+      "publish_seed": false
     }
   },
   {
@@ -6526,7 +6638,9 @@
       "fn": {
         "callable": "tests.qemu.cli.build:build"
       },
-      "reconcile_sticky": false
+      "reconcile_sticky": false,
+      "seed": false,
+      "publish_seed": false
     }
   },
   {
@@ -6569,7 +6683,9 @@
       "fn": {
         "callable": "tests.qemu.cli.build:build"
       },
-      "reconcile_sticky": false
+      "reconcile_sticky": false,
+      "seed": false,
+      "publish_seed": false
     }
   },
   {
@@ -6612,7 +6728,9 @@
       "fn": {
         "callable": "tests.qemu.cli.build:build"
       },
-      "reconcile_sticky": false
+      "reconcile_sticky": false,
+      "seed": false,
+      "publish_seed": false
     }
   },
   {
@@ -6655,7 +6773,9 @@
       "fn": {
         "callable": "tests.qemu.cli.build:build"
       },
-      "reconcile_sticky": false
+      "reconcile_sticky": false,
+      "seed": false,
+      "publish_seed": false
     }
   },
   {
@@ -6698,7 +6818,9 @@
       "fn": {
         "callable": "tests.qemu.cli.build:build"
       },
-      "reconcile_sticky": false
+      "reconcile_sticky": false,
+      "seed": false,
+      "publish_seed": false
     }
   },
   {
@@ -6741,7 +6863,9 @@
       "fn": {
         "callable": "tests.qemu.cli.build:build"
       },
-      "reconcile_sticky": false
+      "reconcile_sticky": false,
+      "seed": false,
+      "publish_seed": false
     }
   },
   {
@@ -6784,7 +6908,9 @@
       "fn": {
         "callable": "tests.qemu.cli.build:build"
       },
-      "reconcile_sticky": false
+      "reconcile_sticky": false,
+      "seed": false,
+      "publish_seed": false
     }
   },
   {
@@ -6827,7 +6953,9 @@
       "fn": {
         "callable": "tests.qemu.cli.build:build"
       },
-      "reconcile_sticky": false
+      "reconcile_sticky": false,
+      "seed": false,
+      "publish_seed": false
     }
   },
   {
@@ -6870,7 +6998,9 @@
       "fn": {
         "callable": "tests.qemu.cli.build:build"
       },
-      "reconcile_sticky": false
+      "reconcile_sticky": false,
+      "seed": false,
+      "publish_seed": false
     }
   },
   {
@@ -6914,7 +7044,9 @@
       "fn": {
         "callable": "tests.qemu.cli.build:build"
       },
-      "reconcile_sticky": false
+      "reconcile_sticky": false,
+      "seed": false,
+      "publish_seed": false
     }
   },
   {
@@ -6966,7 +7098,9 @@
       "fn": {
         "callable": "tests.qemu.cli.build:build"
       },
-      "reconcile_sticky": false
+      "reconcile_sticky": false,
+      "seed": false,
+      "publish_seed": false
     }
   },
   {
@@ -7010,7 +7144,9 @@
       "fn": {
         "callable": "tests.qemu.cli.build:build"
       },
-      "reconcile_sticky": false
+      "reconcile_sticky": false,
+      "seed": false,
+      "publish_seed": false
     }
   },
   {
@@ -7063,7 +7199,9 @@
       "fn": {
         "callable": "tests.qemu.cli.build:build"
       },
-      "reconcile_sticky": false
+      "reconcile_sticky": false,
+      "seed": false,
+      "publish_seed": false
     }
   },
   {
@@ -7115,7 +7253,9 @@
       "fn": {
         "callable": "tests.qemu.cli.build:build"
       },
-      "reconcile_sticky": false
+      "reconcile_sticky": false,
+      "seed": false,
+      "publish_seed": false
     }
   },
   {
@@ -7158,7 +7298,9 @@
       "fn": {
         "callable": "tests.qemu.cli.build:build"
       },
-      "reconcile_sticky": false
+      "reconcile_sticky": false,
+      "seed": false,
+      "publish_seed": false
     }
   },
   {
@@ -7201,7 +7343,9 @@
       "fn": {
         "callable": "tests.qemu.cli.build:build"
       },
-      "reconcile_sticky": false
+      "reconcile_sticky": false,
+      "seed": false,
+      "publish_seed": false
     }
   },
   {
@@ -7244,7 +7388,9 @@
       "fn": {
         "callable": "tests.qemu.cli.build:build"
       },
-      "reconcile_sticky": false
+      "reconcile_sticky": false,
+      "seed": false,
+      "publish_seed": false
     }
   },
   {
@@ -7287,7 +7433,9 @@
       "fn": {
         "callable": "tests.qemu.cli.build:build"
       },
-      "reconcile_sticky": false
+      "reconcile_sticky": false,
+      "seed": false,
+      "publish_seed": false
     }
   },
   {
@@ -7330,7 +7478,9 @@
       "fn": {
         "callable": "tests.qemu.cli.build:build"
       },
-      "reconcile_sticky": false
+      "reconcile_sticky": false,
+      "seed": false,
+      "publish_seed": false
     }
   },
   {
