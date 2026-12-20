@@ -1081,3 +1081,30 @@ and reclamation protocol. Keep lock conversions, owner transfer, split
 acquire/release across calls and at-DPC-only variants separate from these
 scoped pilots. Each needs its own protocol and misuse tests before
 mechanical expansion.
+
+### Reviewing adoption by source location
+
+Use the same list of shipping callers before and after a migration. For
+example, from the repository root run
+
+```sh
+tools/codegen unsafe-census --adoption \
+  sdk/lib/rust/ex-rust/src/keyedevt.rs \
+  sdk/lib/rust/ps-rust/src/security.rs > /tmp/ownership-sites.json
+jq '.counts' /tmp/ownership-sites.json
+jq '.sites[] | select(.operation == "typed.object")' /tmp/ownership-sites.json
+```
+
+This reports selected direct call spellings, including their enclosing
+function, one-based line and byte column. Inspect the sites when names
+overlap across crates. Keep native cleanup counts separate from owner
+counts. A single owner may retire several cleanup paths. A callback that
+still calls the native leave primitive will register both calls. Check
+when ownership transfers, what can still fail and where the release runs.
+
+Count both handwritten ABI bodies when both exist. A shared
+`fastcall_fn!` body appears once. The scan skips other macro input and
+common test and proof items. It cannot resolve aliases, expand cfgs or
+identify every adapter. Pass caller files explicitly to exclude bindings,
+host models and the implementations of the abstractions. A parse failure
+stops the report. The output supports review and carries no pass threshold.
