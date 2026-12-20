@@ -10,7 +10,7 @@ use ntkrnl_sys::rtl::*;
 use ntkrnl_sys::ob::*;
 use ntkrnl_sys::ex::*;
 use kernel_safety::{NameError, ObRef, ObjectReferences, TaggedPool, TerminatedUnicode, UnicodeParts};
-use ntkrnl_sys::token::{with_token, Passive, RunToken};
+use ntkrnl_sys::token::{with_token, BelowDispatch, Passive, RunToken};
 use ntkrnl_sys::probe::{probe_user_buffer, safe_copy_from_user};
 
 use ntkrnl_sys::ddk::{
@@ -1426,7 +1426,10 @@ pub unsafe extern "system" fn IopReinitializeBootDrivers() {
         Entry = ExInterlockedRemoveHeadList(&raw mut DriverBootReinitListHead as *mut LIST_ENTRY, &raw mut DriverBootReinitListLock as *mut KSPIN_LOCK as *mut _);
     }
 
-    KeWaitForSingleObject(&raw mut PiEnumerationFinished as *mut KEVENT as PVOID, _KWAIT_REASON_Executive, 0i32 as i8, 0u8, core::ptr::null_mut());
+    // Wait for the resident PnP enumeration event in thread context.
+    with_token::<BelowDispatch, _>(|token| {
+        token.wait_event((&raw mut PiEnumerationFinished).cast(), |_| ())
+    });
 }
 
 #[no_mangle]

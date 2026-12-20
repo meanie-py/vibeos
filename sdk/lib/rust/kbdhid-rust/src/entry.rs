@@ -173,11 +173,12 @@ pub unsafe extern "system" fn KbdHid_Close(
     /* remove file object */
     (*DeviceExtension).FileObject = core::ptr::null_mut();
 
-    /* skip location */
-    IoSkipCurrentIrpStackLocation(Irp);
-
-    /* pass irp to down the stack */
-    IoCallDriver((*DeviceExtension).NextDeviceObject, Irp)
+    // SAFETY: read cancellation used the private report IRP, not this close IRP.
+    ntkrnl_sys::forward::with_lower(
+        (*DeviceExtension).NextDeviceObject,
+        Irp,
+        |request| request.pass(),
+    )
 }
 
 /// KbdHid_Flush — IRP_MJ_FLUSH_BUFFERS: morph to IOCTL_HID_FLUSH_QUEUE and forward.

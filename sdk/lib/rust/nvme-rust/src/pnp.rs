@@ -26,7 +26,7 @@ use ntkrnl_sys::ddk::{
     PDEVICE_RELATIONS, PDRIVER_OBJECT, PHYSICAL_ADDRESS, PIO_INTERRUPT_MESSAGE_INFO, PIO_STACK_LOCATION, PIRP, PMDL,
     PVOID, ULONG, UNICODE_STRING, DEVICE_DESCRIPTION, IoGetDmaAdapter, PDMA_ADAPTER,
 };
-use ntkrnl_sys::driver_ddk::{IoCallDriver, IoCompleteRequest, PoCallDriver, PoStartNextPowerIrp};
+use ntkrnl_sys::driver_ddk::{IoCompleteRequest, PoCallDriver, PoStartNextPowerIrp};
 use ntkrnl_sys::inline::mm::MmGetSystemAddressForMdlSafe;
 use ntkrnl_sys::inline::tier1::{IoGetCurrentIrpStackLocation, IoMarkIrpPending, IoSkipCurrentIrpStackLocation, ObReferenceObject};
 use scsidisk::{Disk, Srb};
@@ -177,8 +177,8 @@ unsafe fn complete(irp: PIRP, status: NTSTATUS, information: usize) -> NTSTATUS 
 }
 
 unsafe fn pass_down(fdo: &Fdo, irp: PIRP) -> NTSTATUS {
-    IoSkipCurrentIrpStackLocation(irp);
-    IoCallDriver(fdo.lower, irp)
+    // SAFETY: only unpended, uncompleted FDO requests reach this handoff.
+    ntkrnl_sys::forward::with_lower(fdo.lower, irp, |request| request.pass())
 }
 
 pub unsafe extern "system" fn add_device(driver: PDRIVER_OBJECT, pdo: PDEVICE_OBJECT) -> NTSTATUS {
@@ -412,7 +412,10 @@ unsafe fn fdo_dispatch(fdo: &mut Fdo, irp: PIRP) -> NTSTATUS {
             IoSkipCurrentIrpStackLocation(irp);
             PoCallDriver(fdo.lower, irp)
         }
-        (IRP_MJ_CREATE | IRP_MJ_CLOSE, _) => complete(irp, STATUS_SUCCESS, 0),
+        (IRP_MJ_CREATE | IRP_MJ_CLOSE, _) => {
+            // SAFETY: file opens and closes are synchronous leaves with no data transfer.
+            ntkrnl_sys::irp::dispatch(irp, 0, |_| ntkrnl_sys::irp::Done::success())
+        }
         _ => pass_down(fdo, irp),
     }
 }
@@ -929,7 +932,10 @@ unsafe fn disk_dispatch(device: PDEVICE_OBJECT, ext: &DiskExt, irp: PIRP) -> NTS
             PoStartNextPowerIrp(irp);
             complete(irp, STATUS_SUCCESS, 0)
         }
-        IRP_MJ_CREATE | IRP_MJ_CLOSE => complete(irp, STATUS_SUCCESS, 0),
+        IRP_MJ_CREATE | IRP_MJ_CLOSE => {
+            // SAFETY: file opens and closes are synchronous leaves with no data transfer.
+            ntkrnl_sys::irp::dispatch(irp, 0, |_| ntkrnl_sys::irp::Done::success())
+        }
         _ => {
             let status = status_of(irp);
             complete(irp, status, (*irp).IoStatus.Information as usize)

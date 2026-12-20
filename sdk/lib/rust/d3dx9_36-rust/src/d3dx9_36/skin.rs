@@ -446,6 +446,9 @@ unsafe extern "system" fn d3dx9_skin_info_UpdateSkinnedMesh(iface: *mut ID3DXSki
     let skin: *mut d3dx9_skin_info = impl_from_ID3DXSkinInfo(iface);
     let vertex_size: DWORD = D3DXGetDeclVertexSize(core::ptr::addr_of_mut!((*skin).vertex_declaration) as *mut D3DVERTEXELEMENT9, 0 as DWORD) as DWORD;
 
+    TRACE!("iface %p, bone_transforms %p, bone_inv_transpose_transforms %p, src_vertices %p, dst_vertices %p.\n",
+            skin, bone_transforms, bone_inv_transpose_transforms, src_vertices, dst_vertices);
+
     let mut i: DWORD = 0 as DWORD;
     while i < (*skin).vertex_count {
         let mut element: *const D3DVERTEXELEMENT9 = core::ptr::addr_of_mut!((*skin).vertex_declaration) as *const D3DVERTEXELEMENT9;
@@ -496,12 +499,14 @@ unsafe extern "system" fn d3dx9_skin_info_UpdateSkinnedMesh(iface: *mut ID3DXSki
                                 (*dst_vec3).y += weight * position.y;
                                 (*dst_vec3).z += weight * position.z;
                             } else {
+                                FIXME!("Unhandled position type %#x.\n", (*element_0).Type as u32);
                                 return E_NOTIMPL;
                             }
                         }
                         D3DDECLUSAGE_NORMAL => {
                             let mut normal: D3DXVECTOR3 = _D3DVECTOR { x: 0., y: 0., z: 0. };
                             if (*element_0).Type as u32 != D3DDECLTYPE_FLOAT3 as u32 {
+                                FIXME!("Unhandled normal type %#x.\n", (*element_0).Type as u32);
                                 return E_NOTIMPL;
                             }
                             D3DXVec3TransformNormal(&mut normal, src_element_0 as *const D3DXVECTOR3, if !bone_inv_transpose_transforms.is_null() {

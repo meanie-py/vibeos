@@ -33,12 +33,13 @@ def create_run_dir(command: str, arch: str, ts: int | None = None) -> Path:
             arch=arch,
             ts=ts,
             owner=os.getpid(),
+            repo=native.REPO,
         )["dir"]
     )
 
 
 def write_interrupted_marker(run_dir: Path, command: str, arch: str) -> None:
-    _call("marker", dir=run_dir, command=command, arch=arch, owner=os.getpid())
+    _call("marker", dir=run_dir, command=command, arch=arch, owner=os.getpid(), repo=native.REPO)
 
 
 def is_incomplete(summary: dict) -> bool:

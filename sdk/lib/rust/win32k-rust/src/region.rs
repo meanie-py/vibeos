@@ -1803,22 +1803,23 @@ unsafe extern "fastcall" fn REGION_bXformRgn(
     } else {
         cjSize = (*prgn).rdh.nCount * (4 * core::mem::size_of::<POINT>() as u32 + core::mem::size_of::<ULONG>() as u32);
         ppt = ExAllocatePoolWithTag(PagedPool, cjSize as SIZE_T, 0x6e526747u32) as PPOINT;
-        if ppt.is_null() {
+        // SAFETY: the point and count arrays share this one temporary allocation.
+        let Some(ppt) = kernel_safety::PoolBuffer::adopt(ppt, 0x6e526747u32, ExFreePoolWithTag) else {
             return 0;
-        }
+        };
 
-        pcPoints = ppt.add((4 * (*prgn).rdh.nCount) as usize) as PULONG;
+        pcPoints = ppt.as_ptr().add((4 * (*prgn).rdh.nCount) as usize) as PULONG;
         i = 0;
         while i < (*prgn).rdh.nCount {
             *pcPoints.add(i as usize) = 4;
-            (*ppt.add((4 * i + 0) as usize)).x = (*(*prgn).Buffer.add(i as usize)).left;
-            (*ppt.add((4 * i + 0) as usize)).y = (*(*prgn).Buffer.add(i as usize)).top;
-            (*ppt.add((4 * i + 1) as usize)).x = (*(*prgn).Buffer.add(i as usize)).right;
-            (*ppt.add((4 * i + 1) as usize)).y = (*(*prgn).Buffer.add(i as usize)).top;
-            (*ppt.add((4 * i + 2) as usize)).x = (*(*prgn).Buffer.add(i as usize)).right;
-            (*ppt.add((4 * i + 2) as usize)).y = (*(*prgn).Buffer.add(i as usize)).bottom;
-            (*ppt.add((4 * i + 3) as usize)).x = (*(*prgn).Buffer.add(i as usize)).left;
-            (*ppt.add((4 * i + 3) as usize)).y = (*(*prgn).Buffer.add(i as usize)).bottom;
+            (*ppt.as_ptr().add((4 * i + 0) as usize)).x = (*(*prgn).Buffer.add(i as usize)).left;
+            (*ppt.as_ptr().add((4 * i + 0) as usize)).y = (*(*prgn).Buffer.add(i as usize)).top;
+            (*ppt.as_ptr().add((4 * i + 1) as usize)).x = (*(*prgn).Buffer.add(i as usize)).right;
+            (*ppt.as_ptr().add((4 * i + 1) as usize)).y = (*(*prgn).Buffer.add(i as usize)).top;
+            (*ppt.as_ptr().add((4 * i + 2) as usize)).x = (*(*prgn).Buffer.add(i as usize)).right;
+            (*ppt.as_ptr().add((4 * i + 2) as usize)).y = (*(*prgn).Buffer.add(i as usize)).bottom;
+            (*ppt.as_ptr().add((4 * i + 3) as usize)).x = (*(*prgn).Buffer.add(i as usize)).left;
+            (*ppt.as_ptr().add((4 * i + 3) as usize)).y = (*(*prgn).Buffer.add(i as usize)).bottom;
             i += 1;
         }
 
@@ -1828,23 +1829,23 @@ unsafe extern "fastcall" fn REGION_bXformRgn(
             (core::ptr::addr_of_mut!(xo) as *mut XFORMOBJ),
             XF_LTOL,
             (*prgn).rdh.nCount * 2,
-            ppt as *mut core::ffi::c_void,
-            ppt as *mut core::ffi::c_void,
+            ppt.as_ptr() as *mut core::ffi::c_void,
+            ppt.as_ptr() as *mut core::ffi::c_void,
         ) == 0
         {
-            ExFreePoolWithTag(ppt as *mut core::ffi::c_void, 0x6e526747u32);
+            drop(ppt);
             return 0;
         }
 
         bResult = REGION_SetPolyPolygonRgn(
             prgn,
-            ppt,
+            ppt.as_ptr(),
             pcPoints,
             (*prgn).rdh.nCount,
             WINDING as INT,
         );
 
-        ExFreePoolWithTag(ppt as *mut core::ffi::c_void, 0x6e526747u32);
+        drop(ppt);
 
         return bResult;
     }
@@ -1925,22 +1926,23 @@ unsafe extern "C" fn REGION_bXformRgn(
     } else {
         cjSize = (*prgn).rdh.nCount * (4 * core::mem::size_of::<POINT>() as u32 + core::mem::size_of::<ULONG>() as u32);
         ppt = ExAllocatePoolWithTag(PagedPool, cjSize as SIZE_T, 0x6e526747u32) as PPOINT;
-        if ppt.is_null() {
+        // SAFETY: the point and count arrays share this one temporary allocation.
+        let Some(ppt) = kernel_safety::PoolBuffer::adopt(ppt, 0x6e526747u32, ExFreePoolWithTag) else {
             return 0;
-        }
+        };
 
-        pcPoints = ppt.add((4 * (*prgn).rdh.nCount) as usize) as PULONG;
+        pcPoints = ppt.as_ptr().add((4 * (*prgn).rdh.nCount) as usize) as PULONG;
         i = 0;
         while i < (*prgn).rdh.nCount {
             *pcPoints.add(i as usize) = 4;
-            (*ppt.add((4 * i + 0) as usize)).x = (*(*prgn).Buffer.add(i as usize)).left;
-            (*ppt.add((4 * i + 0) as usize)).y = (*(*prgn).Buffer.add(i as usize)).top;
-            (*ppt.add((4 * i + 1) as usize)).x = (*(*prgn).Buffer.add(i as usize)).right;
-            (*ppt.add((4 * i + 1) as usize)).y = (*(*prgn).Buffer.add(i as usize)).top;
-            (*ppt.add((4 * i + 2) as usize)).x = (*(*prgn).Buffer.add(i as usize)).right;
-            (*ppt.add((4 * i + 2) as usize)).y = (*(*prgn).Buffer.add(i as usize)).bottom;
-            (*ppt.add((4 * i + 3) as usize)).x = (*(*prgn).Buffer.add(i as usize)).left;
-            (*ppt.add((4 * i + 3) as usize)).y = (*(*prgn).Buffer.add(i as usize)).bottom;
+            (*ppt.as_ptr().add((4 * i + 0) as usize)).x = (*(*prgn).Buffer.add(i as usize)).left;
+            (*ppt.as_ptr().add((4 * i + 0) as usize)).y = (*(*prgn).Buffer.add(i as usize)).top;
+            (*ppt.as_ptr().add((4 * i + 1) as usize)).x = (*(*prgn).Buffer.add(i as usize)).right;
+            (*ppt.as_ptr().add((4 * i + 1) as usize)).y = (*(*prgn).Buffer.add(i as usize)).top;
+            (*ppt.as_ptr().add((4 * i + 2) as usize)).x = (*(*prgn).Buffer.add(i as usize)).right;
+            (*ppt.as_ptr().add((4 * i + 2) as usize)).y = (*(*prgn).Buffer.add(i as usize)).bottom;
+            (*ppt.as_ptr().add((4 * i + 3) as usize)).x = (*(*prgn).Buffer.add(i as usize)).left;
+            (*ppt.as_ptr().add((4 * i + 3) as usize)).y = (*(*prgn).Buffer.add(i as usize)).bottom;
             i += 1;
         }
 
@@ -1950,23 +1952,23 @@ unsafe extern "C" fn REGION_bXformRgn(
             core::ptr::addr_of_mut!(xo) as *mut XFORMOBJ ,
             XF_LTOL,
             (*prgn).rdh.nCount * 2,
-            ppt as *mut core::ffi::c_void,
-            ppt as *mut core::ffi::c_void,
+            ppt.as_ptr() as *mut core::ffi::c_void,
+            ppt.as_ptr() as *mut core::ffi::c_void,
         ) == 0
         {
-            ExFreePoolWithTag(ppt as *mut core::ffi::c_void, 0x6e526747u32);
+            drop(ppt);
             return 0;
         }
 
         bResult = REGION_SetPolyPolygonRgn(
             prgn,
-            ppt,
+            ppt.as_ptr(),
             pcPoints,
             (*prgn).rdh.nCount,
             WINDING as INT,
         );
 
-        ExFreePoolWithTag(ppt as *mut core::ffi::c_void, 0x6e526747u32);
+        drop(ppt);
 
         return bResult;
     }

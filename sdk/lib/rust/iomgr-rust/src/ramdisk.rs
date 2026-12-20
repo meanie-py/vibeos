@@ -1,3 +1,4 @@
+use ntkrnl_sys::token::{with_token, BelowDispatch};
 use ntkrnl_sys::globals::*;
 use ntkrnl_sys::base::*;
 use ntkrnl_sys::constants::*;
@@ -431,13 +432,10 @@ pub unsafe extern "system" fn IopStartRamdisk(
     }
 
     arm64_uart_trace(b"[RAMDISK] Waiting for PiEnumerationFinished\r\n");
-    KeWaitForSingleObject(
-        core::ptr::addr_of_mut!(PiEnumerationFinished) as PVOID,
-        0u32,
-        0i8,
-        0u8,
-        core::ptr::null_mut(),
-    );
+    // Wait for the resident PnP enumeration event in thread context.
+    with_token::<BelowDispatch, _>(|token| {
+        token.wait_event((&raw mut PiEnumerationFinished).cast(), |_| ())
+    });
     arm64_uart_trace(b"[RAMDISK] PiEnumerationFinished signaled\r\n");
 
     arm64_uart_trace(b"[RAMDISK] IopStartRamdisk SUCCESS\r\n");

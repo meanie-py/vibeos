@@ -1,5 +1,5 @@
 use win32k_sys::win32k::*;
-use ntkrnl_sys::ddk::{ObReferenceObjectByHandle, LpcRequestPort, LpcRequestWaitReplyPort};
+use ntkrnl_sys::ddk::{ObReferenceObjectByHandle, LpcRequestPort, LpcRequestWaitReplyPort, PsGetCurrentThreadWin32Thread};
 use ntkrnl_sys::ob::{ObReferenceObject, ObDereferenceObject};
 use ntkrnl_sys::ps::PsGetCurrentProcess;
 use ntkrnl_sys::base::NT_SUCCESS;
@@ -143,8 +143,19 @@ pub unsafe extern "system" fn CsrClientCallServer(
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn UserSystemThreadProc(_bRemoteProcess: BOOL) -> DWORD {
+pub unsafe extern "C" fn UserSystemThreadProc(bRemoteProcess: BOOL) -> DWORD {
     let Type: DWORD;
+
+    /* Only CSRSS can ask for system threads; remote ones are not supported yet
+     * (upstream d352c31cca0). */
+    if bRemoteProcess != 0 {
+        WARN!("System thread requested by a remote process!\n");
+        return 0;
+    }
+    if PsGetCurrentProcess() as PEPROCESS != gpepCSRSS {
+        ERR!("System thread requested by a process other than CSRSS!\n");
+        return 0;
+    }
 
     if gdwPendingSystemThreads == 0 {
         return 0;
@@ -161,6 +172,11 @@ pub unsafe extern "C" fn UserSystemThreadProc(_bRemoteProcess: BOOL) -> DWORD {
 
     /* Unmark it as pending */
     gdwPendingSystemThreads &= !Type;
+
+    /* Flag it as a system thread, both for us and for user mode */
+    let pti = PsGetCurrentThreadWin32Thread() as PTHREADINFO;
+    (*pti).TIF_flags |= TIF_SYSTEMTHREAD as u32;
+    (*(*pti).pClientInfo).dwTIFlags = (*pti).TIF_flags;
 
     UserLeave();
 

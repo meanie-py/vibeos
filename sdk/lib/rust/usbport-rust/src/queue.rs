@@ -1,3 +1,4 @@
+use ntkrnl_sys::token::{with_token, AtMostDispatch};
 use crate::types::*;
 use crate::glue::*;
 use crate::cb;
@@ -1135,8 +1136,6 @@ pub unsafe extern "system" fn USBPORT_QueueActiveUrbToEndpoint(
     let mut Transfer: PUSBPORT_TRANSFER;
     let FdoDevice: PDEVICE_OBJECT;
     let FdoExtension: PUSBPORT_DEVICE_EXTENSION;
-    let DeviceHandle: PUSBPORT_DEVICE_HANDLE;
-    let mut OldIrql: KIRQL = 0;
 
     DPRINT_CORE!(
         b"USBPORT_QueueActiveUrbToEndpoint: Endpoint - %p, Urb - %p\n\0".as_ptr() as *const i8,
@@ -1148,69 +1147,47 @@ pub unsafe extern "system" fn USBPORT_QueueActiveUrbToEndpoint(
     FdoDevice = (*Endpoint).FdoDevice;
     FdoExtension = (*FdoDevice).DeviceExtension as PUSBPORT_DEVICE_EXTENSION;
 
-    KeAcquireSpinLock(
-        (core::ptr::addr_of_mut!((*Endpoint).EndpointSpinLock) as *mut usize),
-        core::ptr::addr_of_mut!((*Endpoint).EndpointOldIrql),
-    );
+    // Only the DMA case proceeds to MapTransferList. Never hold both
+    // locks at once or put the same link on two lists.
+    with_token::<AtMostDispatch, _>(|mut run| {
+        let needs_map = run.with_spin_lock((&raw mut (*Endpoint).EndpointSpinLock).cast(), || {
+            if ((*Endpoint).Flags as u32 & ENDPOINT_FLAG_NUKE as u32) != 0
+                || ((*Transfer).Flags as u32 & TRANSFER_FLAG_ABORTED as u32) != 0
+            {
+                InsertTailList(
+                    &raw mut (*Endpoint).CancelList,
+                    &raw mut (*Transfer).TransferLink,
+                );
+                false
+            } else if (*Transfer).TransferParameters.TransferBufferLength == 0
+                || ((*Endpoint).Flags as u32 & ENDPOINT_FLAG_DMA_TYPE as u32) == 0
+            {
+                InsertTailList(
+                    &raw mut (*Endpoint).TransferList,
+                    &raw mut (*Transfer).TransferLink,
+                );
+                false
+            } else {
+                true
+            }
+        });
+        if !needs_map {
+            return 0;
+        }
 
-    if ((*Endpoint).Flags as u32 & ENDPOINT_FLAG_NUKE as u32) != 0
-        || ((*Transfer).Flags as u32 & TRANSFER_FLAG_ABORTED as u32) != 0
-    {
-        InsertTailList(
-            core::ptr::addr_of_mut!((*Endpoint).CancelList),
-            core::ptr::addr_of_mut!((*Transfer).TransferLink),
-        );
-
-        KeReleaseSpinLock(
-            (core::ptr::addr_of_mut!((*Endpoint).EndpointSpinLock) as *mut usize),
-            (*Endpoint).EndpointOldIrql,
-        );
-
-        return 0;
-    }
-
-    if (*Transfer).TransferParameters.TransferBufferLength == 0
-        || ((*Endpoint).Flags as u32 & ENDPOINT_FLAG_DMA_TYPE as u32) == 0
-    {
-        InsertTailList(
-            core::ptr::addr_of_mut!((*Endpoint).TransferList),
-            core::ptr::addr_of_mut!((*Transfer).TransferLink),
-        );
-
-        KeReleaseSpinLock(
-            (core::ptr::addr_of_mut!((*Endpoint).EndpointSpinLock) as *mut usize),
-            (*Endpoint).EndpointOldIrql,
-        );
-
-        return 0;
-    }
-
-    KeReleaseSpinLock(
-        (core::ptr::addr_of_mut!((*Endpoint).EndpointSpinLock) as *mut usize),
-        (*Endpoint).EndpointOldIrql,
-    );
-
-    KeAcquireSpinLock(
-        (core::ptr::addr_of_mut!((*FdoExtension).MapTransferSpinLock) as *mut usize),
-        core::ptr::addr_of_mut!(OldIrql),
-    );
-
-    InsertTailList(
-        core::ptr::addr_of_mut!((*FdoExtension).MapTransferList),
-        core::ptr::addr_of_mut!((*Transfer).TransferLink),
-    );
-
-    DeviceHandle = (*(*Transfer).Urb).__bindgen_anon_1.UrbHeader.UsbdDeviceHandle as PUSBPORT_DEVICE_HANDLE;
-    InterlockedIncrement(
-        core::ptr::addr_of_mut!((*DeviceHandle).DeviceHandleLock) as *mut core::ffi::c_long,
-    );
-
-    KeReleaseSpinLock(
-        (core::ptr::addr_of_mut!((*FdoExtension).MapTransferSpinLock) as *mut usize),
-        OldIrql,
-    );
-
-    return 1;
+        run.with_spin_lock((&raw mut (*FdoExtension).MapTransferSpinLock).cast(), || {
+            InsertTailList(
+                &raw mut (*FdoExtension).MapTransferList,
+                &raw mut (*Transfer).TransferLink,
+            );
+            let DeviceHandle = (*(*Transfer).Urb).__bindgen_anon_1.UrbHeader.UsbdDeviceHandle
+                as PUSBPORT_DEVICE_HANDLE;
+            InterlockedIncrement(
+                core::ptr::addr_of_mut!((*DeviceHandle).DeviceHandleLock) as *mut core::ffi::c_long,
+            );
+        });
+        1
+    })
 }
 
 #[no_mangle]
@@ -1555,65 +1532,58 @@ pub unsafe extern "system" fn USBPORT_AbortEndpoint(
     Irp: PIRP,
 ) {
 
-    let mut PendingList: PLIST_ENTRY;
-    let mut PendingTransfer: PUSBPORT_TRANSFER;
-    let mut ActiveList: PLIST_ENTRY;
-    let mut ActiveTransfer: PUSBPORT_TRANSFER;
+    // Keep the abort list and both queue walks together. Invalidate only after unlock.
+    with_token::<AtMostDispatch, _>(|mut run| {
+        run.with_spin_lock((&raw mut (*Endpoint).EndpointSpinLock).cast(), || {
+            let mut PendingList: PLIST_ENTRY;
+            let mut PendingTransfer: PUSBPORT_TRANSFER;
+            let mut ActiveList: PLIST_ENTRY;
+            let mut ActiveTransfer: PUSBPORT_TRANSFER;
 
-    // DPRINT_CORE!("USBPORT_AbortEndpoint: Irp - %p\n", Irp);
+            if !Irp.is_null() {
+                InsertTailList(
+                    core::ptr::addr_of_mut!((*Endpoint).AbortList),
+                    core::ptr::addr_of_mut!((*Irp).Tail.Overlay.__bindgen_anon_2.ListEntry),
+                );
+            }
 
-    KeAcquireSpinLock(
-        (core::ptr::addr_of_mut!((*Endpoint).EndpointSpinLock) as *mut usize),
-        core::ptr::addr_of_mut!((*Endpoint).EndpointOldIrql),
-    );
+            PendingList = (*Endpoint).PendingTransferList.Flink as PLIST_ENTRY;
 
-    if !Irp.is_null() {
-        InsertTailList(
-            core::ptr::addr_of_mut!((*Endpoint).AbortList),
-            core::ptr::addr_of_mut!((*Irp).Tail.Overlay.__bindgen_anon_2.ListEntry),
-        );
-    }
+            while !PendingList.is_null()
+                && PendingList != core::ptr::addr_of_mut!((*Endpoint).PendingTransferList)
+            {
+                PendingTransfer = (PendingList as usize)
+                    .wrapping_sub(core::mem::offset_of!(USBPORT_TRANSFER, TransferLink))
+                    as *mut USBPORT_TRANSFER as PUSBPORT_TRANSFER;
 
-    PendingList = (*Endpoint).PendingTransferList.Flink as PLIST_ENTRY;
+                // DPRINT_CORE!("USBPORT_AbortEndpoint: Abort PendingTransfer - %p\n", PendingTransfer);
 
-    while !PendingList.is_null()
-        && PendingList != core::ptr::addr_of_mut!((*Endpoint).PendingTransferList)
-    {
-        PendingTransfer = (PendingList as usize)
-            .wrapping_sub(core::mem::offset_of!(USBPORT_TRANSFER, TransferLink))
-            as *mut USBPORT_TRANSFER as PUSBPORT_TRANSFER;
+                (*PendingTransfer).Flags |= TRANSFER_FLAG_ABORTED as ULONG;
 
-        // DPRINT_CORE!("USBPORT_AbortEndpoint: Abort PendingTransfer - %p\n", PendingTransfer);
+                PendingList = (*PendingTransfer).TransferLink.Flink as PLIST_ENTRY;
+            }
 
-        (*PendingTransfer).Flags |= TRANSFER_FLAG_ABORTED as ULONG;
+            ActiveList = (*Endpoint).TransferList.Flink as PLIST_ENTRY;
 
-        PendingList = (*PendingTransfer).TransferLink.Flink as PLIST_ENTRY;
-    }
+            while !ActiveList.is_null()
+                && ActiveList != core::ptr::addr_of_mut!((*Endpoint).TransferList)
+            {
+                ActiveTransfer = (ActiveList as usize)
+                    .wrapping_sub(core::mem::offset_of!(USBPORT_TRANSFER, TransferLink))
+                    as *mut USBPORT_TRANSFER as PUSBPORT_TRANSFER;
 
-    ActiveList = (*Endpoint).TransferList.Flink as PLIST_ENTRY;
+                // DPRINT_CORE!("USBPORT_AbortEndpoint: Abort ActiveTransfer - %p\n", ActiveTransfer);
 
-    while !ActiveList.is_null()
-        && ActiveList != core::ptr::addr_of_mut!((*Endpoint).TransferList)
-    {
-        ActiveTransfer = (ActiveList as usize)
-            .wrapping_sub(core::mem::offset_of!(USBPORT_TRANSFER, TransferLink))
-            as *mut USBPORT_TRANSFER as PUSBPORT_TRANSFER;
+                (*ActiveTransfer).Flags |= TRANSFER_FLAG_ABORTED as ULONG;
 
-        // DPRINT_CORE!("USBPORT_AbortEndpoint: Abort ActiveTransfer - %p\n", ActiveTransfer);
+                if (*Endpoint).Flags as ULONG & ENDPOINT_FLAG_ABORTING as ULONG != 0 {
+                    (*ActiveTransfer).Flags |= TRANSFER_FLAG_DEVICE_GONE as ULONG;
+                }
 
-        (*ActiveTransfer).Flags |= TRANSFER_FLAG_ABORTED as ULONG;
-
-        if (*Endpoint).Flags as ULONG & ENDPOINT_FLAG_ABORTING as ULONG != 0 {
-            (*ActiveTransfer).Flags |= TRANSFER_FLAG_DEVICE_GONE as ULONG;
-        }
-
-        ActiveList = (*ActiveTransfer).TransferLink.Flink as PLIST_ENTRY;
-    }
-
-    KeReleaseSpinLock(
-        (core::ptr::addr_of_mut!((*Endpoint).EndpointSpinLock) as *mut usize),
-        (*Endpoint).EndpointOldIrql,
-    );
+                ActiveList = (*ActiveTransfer).TransferLink.Flink as PLIST_ENTRY;
+            }
+        })
+    });
 
     USBPORT_InvalidateEndpointHandler(
         FdoDevice,

@@ -13,10 +13,10 @@ use core::ffi::c_void;
 use crate::types::*;
 use crate::glue::*;
 
-// IofCallDriver / IofCompleteRequest are fastcall on i386 (ecx/edx), cdecl on
+// IofCompleteRequest uses fastcall on i386 (ecx/edx), cdecl on
 // amd64/arm64 — import from ddk (bindgen emits the correct per-arch ABI). RtlAssert
 // is the crate::glue no-op. DbgPrint is the variadic cdecl ntoskrnl export.
-use ntkrnl_sys::ddk::{IofCallDriver, IofCompleteRequest};
+use ntkrnl_sys::ddk::IofCompleteRequest;
 
 // ObfDereferenceObject is fastcall on i386. Declared locally (cfg-gated) rather
 // than imported from ddk so the return type stays the crate-local LONG_PTR
@@ -649,8 +649,12 @@ pub unsafe extern "system" fn FltpDispatch(
         );
     }
 
-    IoSkipCurrentIrpStackLocation(Irp);
-    return IofCallDriver((*DeviceExtension).AttachedToDeviceObject, Irp);
+    // SAFETY: control-device requests already returned. This device is attached.
+    return ntkrnl_sys::forward::with_lower(
+        (*DeviceExtension).AttachedToDeviceObject,
+        Irp,
+        |request| request.pass(),
+    );
 }
 #[no_mangle]
 pub unsafe extern "system" fn FltpCreate(mut DeviceObject: PDEVICE_OBJECT, mut Irp: PIRP) -> NTSTATUS {
@@ -741,8 +745,12 @@ pub unsafe extern "system" fn FltpCreate(mut DeviceObject: PDEVICE_OBJECT, mut I
         );
     }
 
-    IoSkipCurrentIrpStackLocation(Irp);
-    return IofCallDriver((*DeviceExtension).AttachedToDeviceObject, Irp) as NTSTATUS;
+    // SAFETY: attached creates have no filter completion registered.
+    return ntkrnl_sys::forward::with_lower(
+        (*DeviceExtension).AttachedToDeviceObject,
+        Irp,
+        |request| request.pass(),
+    );
 }
 
 #[no_mangle]
@@ -791,8 +799,12 @@ pub unsafe extern "system" fn FltpFsControl(
     } else {
     };
 
-    IoSkipCurrentIrpStackLocation(Irp);
-    return IoCallDriver((*DeviceExtension).AttachedToDeviceObject, Irp) as NTSTATUS;
+    // SAFETY: the file system owns completion for this frame.
+    return ntkrnl_sys::forward::with_lower(
+        (*DeviceExtension).AttachedToDeviceObject,
+        Irp,
+        |request| request.pass(),
+    );
 }
 
 #[no_mangle]
@@ -821,9 +833,12 @@ pub unsafe extern "system" fn FltpDeviceControl(
         (!DeviceExtension.is_null() && !(*DeviceExtension).AttachedToDeviceObject.is_null()) as i32,
     );
 
-    /* Just pass the IRP down the stack */
-    IoSkipCurrentIrpStackLocation(Irp);
-    return IoCallDriver((*DeviceExtension).AttachedToDeviceObject, Irp);
+    // SAFETY: local control requests returned above. The attached stack owns this one.
+    return ntkrnl_sys::forward::with_lower(
+        (*DeviceExtension).AttachedToDeviceObject,
+        Irp,
+        |request| request.pass(),
+    );
 }
 
 #[no_mangle]

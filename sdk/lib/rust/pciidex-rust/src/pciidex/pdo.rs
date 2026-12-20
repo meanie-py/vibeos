@@ -83,7 +83,8 @@ unsafe extern "C" fn PciIdeXPdoGetDmaAdapter(
     DeviceDescription.Version = DEVICE_DESCRIPTION_VERSION;
     DeviceDescription.Master = TRUE;
     DeviceDescription.ScatterGather = TRUE;
-    DeviceDescription.Dma32BitAddresses = ((*ChanData).ChanInfo & CHANNEL_FLAG_64_BIT_DMA == 0) as i32 as u8;
+    DeviceDescription.Dma32BitAddresses = TRUE;
+    DeviceDescription.Dma64BitAddresses = ((*ChanData).ChanInfo & CHANNEL_FLAG_64_BIT_DMA != 0) as u8;
     DeviceDescription.InterfaceType = PCIBus;
     DeviceDescription.MaximumLength = (*ChanData).MaximumTransferLength;
 

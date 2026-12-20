@@ -797,7 +797,7 @@
 @ stub -version=0xA00+ CveEventWrite # -> KERNELBASE.CveEventWrite
 @ stub -version=0xA00+ EnableTraceEx
 @ stub -version=0xA00+ EnableTraceEx2
-@ stub -version=0xA00+ EnumDynamicTimeZoneInformation
+@ stdcall EnumDynamicTimeZoneInformation(long ptr)
 @ stub -version=0xA00+ EnumerateTraceGuidsEx
 @ stub -version=0xA00+ EventAccessControl
 @ stub -version=0xA00+ EventAccessQuery
@@ -807,7 +807,7 @@
 @ stub -version=0xA00+ EventWriteStartScenario # -> ntdll.EtwEventWriteStartScenario
 @ stub -version=0xA00+ FlushEfsCache
 @ stub -version=0xA00+ FreeEncryptedFileMetadata
-@ stub -version=0xA00+ GetDynamicTimeZoneInformationEffectiveYears
+@ stdcall GetDynamicTimeZoneInformationEffectiveYears(ptr ptr ptr)
 @ stub -version=0xA00+ GetEncryptedFileMetadata
 @ stub -version=0xA00+ GetStringConditionFromBinary
 @ stub -version=0xA00+ GetThreadWaitChain
