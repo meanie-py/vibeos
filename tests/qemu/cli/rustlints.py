@@ -208,8 +208,11 @@ BINARY_RULES = (
     "scan_xchg_ebx_deref",
     "scan_unresolved_imports",
     "boot_drivers_installed",
-    "scan_import_shadows",
 )
+
+# Post-link rules only `check --strict --scope arch` runs, never build's post-build step
+# (cli_check.rs STRICT_BINARY_RULES).
+STRICT_BINARY_RULES = ("scan_import_shadows",)
 
 
 def binary_names(arch: str) -> list[str]:
