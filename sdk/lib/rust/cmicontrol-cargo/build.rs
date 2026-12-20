@@ -15,9 +15,9 @@ fn main() {
     };
 
     let link_order: &[&str] = match arch.as_str() {
-        "x86" => &["import:user32", "import:gdi32", "import:ole32", "import:advapi32", "import:comctl32", "import:shell32", "import:dsound", "import:setupapi", "import:winmm", "import:msvcrt", "import:kernel32", "body", "import:ntdll", "engine:oldnames"],
-        "x86_64" => &["import:user32", "import:gdi32", "import:ole32", "import:advapi32", "import:comctl32", "import:shell32", "import:dsound", "import:setupapi", "import:winmm", "import:msvcrt", "import:kernel32", "body", "import:ntdll", "engine:oldnames"],
-        "aarch64" => &["import:user32", "import:gdi32", "import:ole32", "import:advapi32", "import:comctl32", "import:shell32", "import:dsound", "import:setupapi", "import:winmm", "import:msvcrt", "import:kernel32", "body", "import:ntdll", "engine:oldnames"],
+        "x86" => &["body", "import:user32", "import:gdi32", "import:ole32", "import:advapi32", "import:comctl32", "import:shell32", "import:dsound", "import:setupapi", "import:winmm", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:oldnames"],
+        "x86_64" => &["body", "import:user32", "import:gdi32", "import:ole32", "import:advapi32", "import:comctl32", "import:shell32", "import:dsound", "import:setupapi", "import:winmm", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:oldnames"],
+        "aarch64" => &["body", "import:user32", "import:gdi32", "import:ole32", "import:advapi32", "import:comctl32", "import:shell32", "import:dsound", "import:setupapi", "import:winmm", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:oldnames"],
         _ => unreachable!(),
     };
 

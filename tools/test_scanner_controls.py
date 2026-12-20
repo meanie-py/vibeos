@@ -3297,6 +3297,19 @@ CONTROLS: list[Control] = [
         },
     ),
     Control(
+        # windowscodecs' DllGetClassObject bound to ole32's import thunk (2026-12-05).
+        name="cell_body_before_imports",
+        script="tools/vibeos-lint/src/rules/cell_body_before_imports.rs",
+        bad={
+            "sdk/lib/rust/m-cargo/build.rs": '    "x86_64" => &["engine:wine", "import:ole32", '
+            '"body", "import:kernel32"],\n'
+        },
+        good={
+            "sdk/lib/rust/m-cargo/build.rs": '    "x86_64" => &["engine:wine", "body", '
+            '"import:ole32", "import:kernel32"],\n'
+        },
+    ),
+    Control(
         name="wall_clock_test_asserts",
         script="tools/vibeos-lint/src/rules/wall_clock_test_asserts.rs",
         bad={"tools/host-jobs/tests/processes.rs": _WALLCLOCK_BAD},
