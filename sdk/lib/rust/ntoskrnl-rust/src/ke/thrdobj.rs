@@ -989,7 +989,7 @@ pub unsafe extern "system" fn KeRevertToUserAffinityThread() {
     (*CurrentThread).IdealProcessor = *kt_UserIdealProcessor(CurrentThread);
     *kt_SystemAffinityActive(CurrentThread) = 0;
 
-    Prcb = KeGetCurrentPrcb();
+    Prcb = ntkrnl_sys::cpu::pinned_prcb();
     if ((*Prcb).SetMember & (*CurrentThread).Affinity) == 0 {
         KiAcquirePrcbLock(Prcb);
 
@@ -1086,7 +1086,7 @@ pub unsafe extern "system" fn KeSetSystemAffinityThread(Affinity: KAFFINITY) {
         (*CurrentThread).IdealProcessor = KeFindNextRightSetAffinity((*CurrentThread).IdealProcessor, Affinity);
     }
 
-    Prcb = KeGetCurrentPrcb();
+    Prcb = ntkrnl_sys::cpu::pinned_prcb();
     if ((*Prcb).SetMember & (*CurrentThread).Affinity) == 0 {
         KiAcquirePrcbLock(Prcb);
 
@@ -1328,7 +1328,7 @@ pub unsafe extern "system" fn KeTerminateThread(Increment: KPRIORITY) {
     KiRundownThread(Thread);
 
     KiReleaseDispatcherLockFromSynchLevel();
-    KiSwapThread(Thread, KeGetCurrentPrcb());
+    KiSwapThread(Thread, ntkrnl_sys::cpu::pinned_prcb());
 }
 
 // ============================================================================

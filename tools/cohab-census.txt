@@ -1512,10 +1512,10 @@ dll/win32/browseui/CMakeLists.txt	1	# bandproxy.cpp # replaced by Rust (sdk/lib/
 dll/win32/browseui/CMakeLists.txt	1	# basebarsite.cpp # replaced by Rust (sdk/lib/rust/browseui-rust/src/browseui/basebarsite_cpp_h.rs)
 dll/win32/browseui/CMakeLists.txt	1	# brandband.cpp # replaced by Rust (sdk/lib/rust/browseui-rust/src/browseui/brandband_cpp_h.rs)
 dll/win32/browseui/CMakeLists.txt	1	# browseui.cpp # replaced by Rust (sdk/lib/rust/browseui-rust/src/browseui/browseui_cpp_h.rs)
-dll/win32/browseui/CMakeLists.txt	1	# browseui.dll is Rust (browseui-rust; dllinstall.c stays C) and cargo links it:
 dll/win32/browseui/CMakeLists.txt	1	# browseuiord.cpp # replaced by Rust (sdk/lib/rust/browseui-rust/src/browseui/browseuiord_cpp_h.rs)
 dll/win32/browseui/CMakeLists.txt	1	# commonbrowser.cpp # replaced by Rust (sdk/lib/rust/browseui-rust/src/browseui/commonbrowser_cpp_h.rs)
 dll/win32/browseui/CMakeLists.txt	1	# desktopipc.cpp # replaced by Rust (sdk/lib/rust/browseui-rust/src/browseui/desktopipc_cpp_h.rs)
+dll/win32/browseui/CMakeLists.txt	1	# dllinstall.c # replaced by Rust (sdk/lib/rust/browseui-rust/src/browseui/dllinstall_c.rs)
 dll/win32/browseui/CMakeLists.txt	1	# globalfoldersettings.cpp # replaced by Rust (sdk/lib/rust/browseui-rust/src/browseui/globalfoldersettings_cpp_h.rs)
 dll/win32/browseui/CMakeLists.txt	1	# internettoolbar.cpp # replaced by Rust (sdk/lib/rust/browseui-rust/src/browseui/internettoolbar_cpp_h.rs)
 dll/win32/browseui/CMakeLists.txt	1	# parsecmdline.cpp # replaced by Rust (sdk/lib/rust/browseui-rust/src/browseui/parsecmdline_cpp_h.rs)
@@ -4136,7 +4136,9 @@ sdk/lib/lsalib/CMakeLists.txt	1	# add_library(lsalib lsa.c) # body replaced by R
 sdk/lib/lsalib/CMakeLists.txt	1	# add_library(ntlsalib lsa.c) + _NTSYSTEM_ # body replaced by Rust; kept on disk
 sdk/lib/lsalib/CMakeLists.txt	1	# lsa.c is translated to Rust (lsalib-rust, kept on disk per the never-delete
 sdk/lib/nt/CMakeLists.txt	1	# entry_point.c # replaced by Rust (sdk/lib/rust/nt-rust/src/nt/entry_point.rs)
-sdk/lib/pseh/CMakeLists.txt	1	# The user-mode SEH runtime (seh.s's, + dummy.c's volatile symbols) is pseh-rt, the same Rust
+sdk/lib/pseh/CMakeLists.txt	1	# The user-mode SEH runtime (seh.s's, + the volatile symbols via seh2-volatile) is pseh-rt, the same Rust
+sdk/lib/pseh/CMakeLists.txt	2	# dummy.c # replaced by Rust (sdk/lib/rust/seh2-volatile/seh2_volatile.rs)
+sdk/lib/pseh/CMakeLists.txt	1	# dummy.c's two _SEH2_Volatile* globals, as Rust: one file, which the cells' engine:pseh
 sdk/lib/rtl/CMakeLists.txt	1	# The asm stub's _LdrpAccessResource@16 callee lived in res.c.obj (now Rust); keeping
 sdk/lib/rtl/CMakeLists.txt	1	# access.c — replaced by Rust implementation (sdk/lib/rust/access/)
 sdk/lib/rtl/CMakeLists.txt	1	# acl.c — replaced by Rust implementation (sdk/lib/rust/rtl-strings/ cabi, Wave ACL)

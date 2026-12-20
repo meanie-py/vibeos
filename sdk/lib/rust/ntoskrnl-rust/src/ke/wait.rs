@@ -348,7 +348,7 @@ pub unsafe extern "C" fn KiExitDispatcher(OldIrql: KIRQL) {
 
 #[inline(never)]
 unsafe fn KiExitDispatcherImpl(OldIrql: KIRQL) {
-    let Prcb: *mut _KPRCB = KeGetCurrentPrcb();
+    let Prcb: *mut _KPRCB = ntkrnl_sys::cpu::pinned_prcb();
     let mut Thread: PKTHREAD;
     let mut NextThread: PKTHREAD;
     let mut PendingApc: BOOLEAN;
@@ -534,7 +534,7 @@ pub unsafe extern "system" fn KeDelayExecutionThread(
 
                 KiSetThreadSwapBusy(Thread);
                 KxInsertTimer(Timer, Hand);
-                WaitStatus = KiSwapThread(Thread, KeGetCurrentPrcb()) as NTSTATUS;
+                WaitStatus = KiSwapThread(Thread, ntkrnl_sys::cpu::pinned_prcb()) as NTSTATUS;
 
                 if WaitStatus != STATUS_KERNEL_APC {
                     if WaitStatus == STATUS_TIMEOUT {
@@ -595,7 +595,7 @@ pub unsafe extern "system" fn KeDelayExecutionThread(
 
                 KiSetThreadSwapBusy(Thread);
                 KxInsertTimer(Timer, Hand);
-                WaitStatus = KiSwapThread(Thread, KeGetCurrentPrcb()) as NTSTATUS;
+                WaitStatus = KiSwapThread(Thread, ntkrnl_sys::cpu::pinned_prcb()) as NTSTATUS;
 
                 if WaitStatus != STATUS_KERNEL_APC {
                     if WaitStatus == STATUS_TIMEOUT {
@@ -723,7 +723,7 @@ pub unsafe extern "system" fn KeWaitForSingleObject(
                 KiReleaseDispatcherLockFromSynchLevel();
             }
 
-            WaitStatus = KiSwapThread(Thread, KeGetCurrentPrcb()) as NTSTATUS;
+            WaitStatus = KiSwapThread(Thread, ntkrnl_sys::cpu::pinned_prcb()) as NTSTATUS;
 
             if WaitStatus != STATUS_KERNEL_APC {
                 return WaitStatus;
@@ -815,7 +815,7 @@ pub unsafe extern "system" fn KeWaitForSingleObject(
                 KiReleaseDispatcherLockFromSynchLevel();
             }
 
-            WaitStatus = KiSwapThread(Thread, KeGetCurrentPrcb()) as NTSTATUS;
+            WaitStatus = KiSwapThread(Thread, ntkrnl_sys::cpu::pinned_prcb()) as NTSTATUS;
 
             if WaitStatus != STATUS_KERNEL_APC {
                 return WaitStatus;
@@ -1023,7 +1023,7 @@ pub unsafe extern "system" fn KeWaitForMultipleObjects(
                 KiReleaseDispatcherLockFromSynchLevel();
             }
 
-            WaitStatus = KiSwapThread(Thread, KeGetCurrentPrcb()) as NTSTATUS;
+            WaitStatus = KiSwapThread(Thread, ntkrnl_sys::cpu::pinned_prcb()) as NTSTATUS;
 
             if WaitStatus != STATUS_KERNEL_APC {
                 return WaitStatus;
@@ -1176,7 +1176,7 @@ pub unsafe extern "system" fn KeWaitForMultipleObjects(
                 KiReleaseDispatcherLockFromSynchLevel();
             }
 
-            WaitStatus = KiSwapThread(Thread, KeGetCurrentPrcb()) as NTSTATUS;
+            WaitStatus = KiSwapThread(Thread, ntkrnl_sys::cpu::pinned_prcb()) as NTSTATUS;
 
             if WaitStatus != STATUS_KERNEL_APC {
                 return WaitStatus;

@@ -1,0 +1,15 @@
+# Cargo-driven `tzres.dll` link: strings only, no code of its own.
+
+[package]
+name = "tzres-cargo"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "tzres"
+path = "src/main.rs"
+
+[dependencies]
+panic-lean = { path = "../panic-lean" }
+[build-dependencies]
+reactos-link = { path = "../reactos-link" }

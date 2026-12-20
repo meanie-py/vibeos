@@ -382,6 +382,10 @@ one of our own ancestors. `--dry-run` first if unsure. Or just let the reaper ha
 (`VIBEOS_QEMU_MAX_LIFETIME`). If a boot "keeps respawning," find the launcher loop and stop
 *that*.
 
+**Never SIGSTOP a wrapper script to make a gap between builds.** The task runner reads a stopped task
+as dead and SIGTERMs the builds under it (2026-12-19: three builds, 3 to 6 hours in). Let the chain
+finish, or put the extra step in the script.
+
 ### Money and paid artifacts
 
 `rustconv translate`/`submit` **spend real money**, one paid call **per function**. Agents have

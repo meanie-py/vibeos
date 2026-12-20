@@ -1163,7 +1163,9 @@ pub unsafe extern "C" fn CdSetFidFromParentAndDirent(
 }
 
 // rtlfuncs.h: #define RtlCopyMemory(d,s,len)  memcpy(d,s,len)
-// stdcall (@12).
+// stdcall (@12). ntoskrnl exports it on amd64 only (ntoskrnl.spec), which imports it;
+// i386 and arm64 have no export and keep this copy.
+#[cfg(not(target_arch = "x86_64"))]
 #[no_mangle]
 pub unsafe extern "system" fn RtlCopyMemory(
     Destination: *mut c_void,

@@ -163,6 +163,7 @@ pub unsafe extern "system" fn HalInitSystem(
         // hal_ddk read returns 0 on the AP) — an unreliable cross-bindgen field
         // read. The Cpu-parameter gate at the caller is layout-independent.
         if BootPhase == 0 {
+            // PRCB: boot, HalInitSystem BootPhase==0, single-threaded early init
             let prcb = KeGetCurrentPrcb();
 
             // Stash the bus type (PC-AT, EISA, MCA, PC-98, ...).  The

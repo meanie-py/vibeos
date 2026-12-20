@@ -1263,7 +1263,7 @@ pub unsafe extern "system" fn KxFreezeExecution() {
     #[cfg(feature = "smp")]
     {
         use core::sync::atomic::{AtomicPtr, Ordering};
-        let CurrentPrcb = KeGetCurrentPrcb();
+        let CurrentPrcb = ntkrnl_sys::cpu::pinned_prcb();
         let owner = AtomicPtr::from_ptr(core::ptr::addr_of_mut!(KiFreezeOwner));
         if owner.load(Ordering::SeqCst) == CurrentPrcb {
             return;
@@ -1320,7 +1320,7 @@ pub unsafe extern "system" fn KxFreezeExecution() {
 pub unsafe extern "system" fn KxThawExecution() {
     #[cfg(feature = "smp")]
     {
-        let CurrentPrcb = KeGetCurrentPrcb();
+        let CurrentPrcb = ntkrnl_sys::cpu::pinned_prcb();
         for i in 0..KeNumberProcessors as usize {
             let Target = *(core::ptr::addr_of!(KiProcessorBlock) as *const PKPRCB).add(i);
             if !Target.is_null() && Target != CurrentPrcb {
@@ -1344,7 +1344,7 @@ pub unsafe extern "system" fn KxThawExecution() {
 /// debugger's processor switch, which arm64 does not have.
 #[cfg(feature = "smp")]
 pub(crate) unsafe fn KiArm64FreezeHandler() {
-    let Prcb = KeGetCurrentPrcb();
+    let Prcb = ntkrnl_sys::cpu::pinned_prcb();
     let state = core::ptr::addr_of_mut!((*Prcb).IpiFrozen);
     if core::ptr::read_volatile(state) != IPI_FROZEN_STATE_TARGET_FREEZE as _ {
         return;

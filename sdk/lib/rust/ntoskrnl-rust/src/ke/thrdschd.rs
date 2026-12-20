@@ -973,7 +973,7 @@ pub unsafe extern "system" fn KiReadyThread(Thread: PKTHREAD) {
 #[no_mangle]
 pub unsafe extern "system" fn KiAdjustQuantumThread(Thread: PKTHREAD) {
     let Thread = opaque_ptr(Thread);
-    let Prcb: PKPRCB = KeGetCurrentPrcb();
+    let Prcb: PKPRCB = ntkrnl_sys::cpu::pinned_prcb();
     let NextThread: PKTHREAD;
 
     KiAcquireThreadLock(Thread);
@@ -1216,7 +1216,7 @@ unsafe fn KiUpdateEffectiveAffinityThread(Thread: PKTHREAD) {
                 *kt_State((*Prcb).NextThread) = Standby;
             }
 
-            if Prcb != KeGetCurrentPrcb() {
+            if Prcb != ntkrnl_sys::cpu::pinned_prcb() {
                 KiIpiSend((1 as KAFFINITY) << *kt_NextProcessor(Thread), IPI_DPC);
             }
         } else if *kt_State(Thread) == Standby {
@@ -1285,6 +1285,7 @@ pub unsafe extern "fastcall" fn KiSetAffinityThread(
 }
 
 fn KiGetCurrentReadySummary() -> ULONG {
+    // PRCB: stale-ok, an early-out hint; re-read at SYNCH before acting
     unsafe { (*KeGetCurrentPrcb()).ReadySummary }
 }
 
@@ -1304,7 +1305,7 @@ pub unsafe extern "system" fn NtYieldExecution() -> NTSTATUS {
     Thread = super::ke_defs::KeGetCurrentThread();
 
     OldIrql = KeRaiseIrqlToSynchLevel();
-    Prcb = KeGetCurrentPrcb();
+    Prcb = ntkrnl_sys::cpu::pinned_prcb();
 
     if (*Prcb).ReadySummary != 0 {
         KiAcquireThreadLock(Thread);

@@ -1,7 +1,7 @@
 # Real hardware as a daily driver, then self-hosting — scoping
 
-**Status (2026-12-20): D0 done; D1 and D2 in progress, with the latest D2 work on branch `crashpad-nopool` (not landed).** D3 onward
-not started. Owner: none assigned. **Next:** land that branch, then finish D2 (three boots from the stick).
+**Status (2026-12-20): D0 done; D1 and D2 in progress; the QEMU half of D2 landed (`85af32e1ff5`).** D3 onward
+not started. Owner: none assigned. **Next:** finish D2 on the board (three boots from the stick).
 **Done when** D8's exit is met. D3 needs the user's OK.
 Scoped 2026-12-12 as research only: no build, boot or bench run went into the first version.
 Roadmap Phase 1 item 4, which absorbs §10 ("kill the VM-only shortcuts");
@@ -21,24 +21,24 @@ checked. Dates are when the cited doc recorded the fact.
 
 ---
 
-## RESUME HERE (parked 2026-12-14 night; branch `crashpad-nopool`, worktree `vibeos-graviton`)
+## RESUME HERE (2026-12-19; branch `crashpad-nopool`, worktree `vibeos-graviton`)
 
-1. **D2, the real USB install on the board: Friday, not before (control plane).** The user OK'd
-   wiping the Ventoy stick (2026-12-13, relayed by control plane). The setup hang that blocked it
-   is fixed: `IopSetServiceEnumData`'s `RtlDuplicateUnicodeString` flag (field manual, "A boot
-   driver never gets devices enumerated before it loaded"). Steps: power the OptiPlex on (Shelly
-   e8f60a, `tools/optiplex/power.sh on`), `tools/optiplex/netboot.sh build-setup` then
-   `stage-setup` (the real unattended image, `DestinationDiskBus = usb`; the hold image with
-   `UnattendSetupEnabled = no` is for debugging only), ESC at SeaBIOS via the Pico, entry 3
-   (NVMe → GRUB → iPXE netboot; the stick boots first otherwise). Confirm in serial: setup lists
-   exactly one disk (`[SETUP] disk N is on bus 7: the install disk`, the NVMe `left out: bus
-   17`), `connect intr: level=18`. Then boot the stick via SeaBIOS entry 2 three times with the
-   file-persistence check. The NVMe stays untouched (D3 needs the user's OK).
-2. **q35 second-boot AHCI stall** (roadmap Known bugs, 2026-12-14): `install-smoke --target
-   sata` passes stage 1 and boot 1, then boot 2 parks in the AHCI disk's START with the right
-   GSI. Deterministic (2/2). Until it is fixed the `sata` variant is red at stage 2; its stage-1
-   INTx check is what guards the setup fix. **2026-12-19:** `85af32e1ff5` on `crashpad-nopool` reports
-   boot 2 surviving on AHCI and an installed USB stick booting. Not on master yet.
+1. **D2, the real USB install: stage 1 passed on the board (2026-12-18), the installed stick
+   did not boot (`Disk error`).** Fixed in QEMU on 2026-12-19, along with what a removable stick
+   exposed next (field manual, "An installed USB stick prints Disk error before FreeLdr"):
+   vfatlib's FixedMedia-only hard-disk test, disk-rust's LowerPdo-for-DeviceObject slip
+   (`geometry.c(1010)` assertion 31x on the board), vfatlib's superfloppy FAT type, and the
+   regtest CD jumping into an inactive MBR. `install-smoke --arch amd64-bios --target usb`
+   (removable, pre-partitioned stick) passes end to end with the persist stage:
+   `20261219-160157-wMF2Is`. Next on the board: `netboot.sh stage-setup`, `tools/optiplex/
+   bootmenu.sh 3` (see optiplex-bench.md's Pico notes), ENTER on GRUB's netboot entry, then
+   three boots off the stick (a plain plug cycle boots it) with the file-persistence check. The
+   NVMe stays untouched (D3 needs the user's OK). The OptiPlex Shelly restores power after an
+   outage (seen 2026-12-19): expect the board on after a power cut.
+2. **Boot 2 after GUI setup on AHCI**: fixed (hdc.inf; field manual, "The installed system's
+   second boot hangs starting an AHCI disk"); `install-smoke --target sata` passes with
+   `VIBEOS_INSTALL_PERSIST=0` (`20261219-160157-LwfGfY`). Its persist stage still waits out an
+   e1000e device install on q35 (roadmap, OPEN): watch the 9020's I217-LM for the same.
 3. Owed small: `netboot.sh build_setup` adds `DestinationDiskBus` again when the CD already has
    it (harmless duplicate; make it idempotent). Done in `9a52429e8d4` on `crashpad-nopool`, not landed.
 

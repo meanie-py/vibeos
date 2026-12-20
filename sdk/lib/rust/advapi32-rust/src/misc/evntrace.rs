@@ -17,13 +17,13 @@ pub unsafe extern "system" fn OpenTraceW(Logfile: PEVENT_TRACE_LOGFILEW) -> TRAC
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn CloseTrace(TraceHandle: TRACEHANDLE) -> ULONG {
+pub extern "system" fn CloseTrace(TraceHandle: TRACEHANDLE) -> ULONG {
     // OpenTraceA/W always fail here, so no trace handle can ever be valid.
     ERROR_INVALID_HANDLE
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn ProcessTrace(
+pub extern "system" fn ProcessTrace(
     HandleArray: PTRACEHANDLE,
     HandleCount: ULONG,
     StartTime: LPFILETIME,

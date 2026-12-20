@@ -423,6 +423,7 @@ unsafe fn KiDeliverApcImpl(
             Process as ULONG_PTR,
             kt_ApcState(Thread).Process as ULONG_PTR,
             (*Thread).ApcStateIndex as ULONG_PTR,
+            // PRCB: stale-ok, only a bugcheck P4 diagnostic
             (*KeGetCurrentPrcb()).DpcRoutineActive as ULONG_PTR,
         );
     }

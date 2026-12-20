@@ -70,7 +70,7 @@ pub unsafe extern "system" fn KiSwitchKernelStack(
 
 #[no_mangle]
 pub unsafe extern "system" fn KiIdleLoop() -> ! {
-    let Prcb = KeGetCurrentPrcb();
+    let Prcb = ntkrnl_sys::cpu::pinned_prcb();
     
     loop {
         core::arch::asm!("sti");
