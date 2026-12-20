@@ -417,10 +417,11 @@ wasted >$100 here.
 New code must compile on stable. **Do not add `#![feature(...)]`, and do not add
 `RUSTC_BOOTSTRAP=1` to a CMakeLists** — that env var silently unlocks nightly and is how nightly
 crept back in the same day it was removed. Both are hard-gated by `scan_nightly_surface`
-(`vibeos-cli check`). The one sanctioned nightly user is the i386 *kernel-kind* `*-cargo`
+(`vibeos-cli check`). There are two sanctioned nightly users, both i386: the *kernel-kind* `*-cargo`
 cell (`-Z build-std` for a softfloat `core`). i386 user-mode cells (`KIND win32dll`/`win32exe`,
-ntdll included) link the builtin `i686-pc-windows-gnu` on stable like amd64, so retiring the
-i386 kernel retires the nightly user. If you think you need a nightly feature, you almost
+ntdll included) link the builtin `i686-pc-windows-gnu` on stable like amd64, but the spec
+stubs of every i386 module (`tools/spec-stubs-core`) still build on nightly. The kernel cells go with
+the i386 kernel; the stubs go once i386 user mode may assume SSE2. If you think you need a nightly feature, you almost
 certainly don't — see the reference doc for the `c_variadic` and `linkage` workarounds.
 
 Two traps that are real bugs we ate (field manual §9.65):

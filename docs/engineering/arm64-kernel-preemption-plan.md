@@ -3,6 +3,7 @@
 Status: DRAFT, 2026-12-19, for review by smp-bringup and the user. Read from origin/master
 `af42ac4e654` and smp-bringup's unlanded branch `prcb-next` (`3c0ef4216e3`). I have not built or run any
 of it.
+Owner: proposed only (smp-bringup), see the end. On 2026-12-20 `prcb-next` had still not landed.
 
 ## Goal
 

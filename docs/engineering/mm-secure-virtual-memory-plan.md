@@ -1,6 +1,7 @@
 # Securing user memory: `MmSecureVirtualMemory`
 
-Status: proposed, not started. Based on reading master `af42ac4e654`. Nothing has been built for it yet.
+Status: proposed, not started (rechecked 2026-12-20). Based on reading master `af42ac4e654`. Nothing has been built for it yet.
+Owner: none.
 
 ## What the functions do
 

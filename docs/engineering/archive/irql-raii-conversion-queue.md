@@ -42,7 +42,7 @@ stays outside the lock (doing right what the agent got wrong). Demonstrates the
 migration path + the block-scope discipline.
 
 **Tabled for later:** the remaining 130 candidates. Full machine-readable list in
-[`../irql-raii-conversion-queue.json`](irql-raii-conversion-queue.json) (file, line,
+[`irql-raii-conversion-queue.json`](../irql-raii-conversion-queue.json) (file, line,
 function, rationale, risk, crate). Adopt incrementally + hand-verified as files
 are touched for other reasons — there is no urgency (0 leaks; the scanner gates
 any NEW leak at the door).

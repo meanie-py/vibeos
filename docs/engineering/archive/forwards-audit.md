@@ -1,3 +1,5 @@
+> **Archived 2026-12-20** because the ucrtbase takeover it fed is finished: `sdk/lib/ucrt` is deleted (e71906ac629).
+
 <!-- ucrtbase de-Microsoft-ification quest, 2026-09-20. Produced by a read-only
      survey agent and reviewed before landing. FINDINGS, not a plan of record.
      Two of this round's reports CORRECTED an earlier round's claims, so treat
@@ -113,7 +115,7 @@ that case. See Method.
    **use** the locale argument for real (codepage-dependent collation), so they're
    REAL and additionally locale-struct-blocked (see below), not trivial.
 
-### The `_locale_t` caveat (from `docs/engineering/active-lanes/convert-delta.md` §0)
+### The `_locale_t` caveat (from `docs/engineering/archive/convert-delta.md` §0)
 
 ucrtbase's `_locale_t` is a different struct than msvcrt's
 (`__crt_locale_data` vs `threadlocaleinfostruct`). I used this to separate two REAL

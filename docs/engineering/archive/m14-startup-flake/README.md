@@ -1,3 +1,5 @@
+> **Archived 2026-12-20** because its analysis was refuted and the bug it explained was retracted (2026-10-03, known-bugs-closed.md).
+
 # M14 WoW64/FEX startup flake — recovered work, NOT applied
 
 **These patches are preserved, not applied, and must not be applied blindly.** One of them

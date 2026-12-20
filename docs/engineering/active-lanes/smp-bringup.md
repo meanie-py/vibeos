@@ -1,5 +1,17 @@
 # smp-bringup lane
 
+> **Status 2026-12-20:** active. The PRCB race fixes (`780e28e1111`) and the `MmGetSegmentRmap`
+> fix (`3b3cd1a7a6c`) are on master; branch `prcb-pin` is merged and gone. The MM teardown
+> corruption is not reproduced, which is not the same as fixed.
+>
+> **Owner:** lane `smp-bringup`.
+>
+> **Next:** land `prcb-next` (`pinned_prcb()` `08bce9d56c7`, its lint and the converted sites
+> `e815229d1ee`; not on master). Then the SMP soak.
+>
+> **Done when:** the PRCB lint is in the gate, and the amd64/arm64 `--smp 4` and amd64-bios `--smp
+> 2` soaks have run with their top clusters fixed.
+
 ## RESUME HERE (2026-12-18)
 
 - **MM-teardown corruption: not reproduced on current master (0/12 base, 0/12 with the fix),
@@ -8,10 +20,11 @@
   batches use as their regression check.
 - **New, found doing it: the appstorm32 launcher FS/TEB hang**, 7 of 24 boots (roadmap Known
   bugs, "the launcher wedges in CreateProcess"). Root-caused and fixed by fex (`e9d08277659`);
-  re-farm appstorm32 once it is on master.
-- **In progress: the PRCB-migration class** (branch `prcb-pin`). The audit of 181
+  re-farm appstorm32 once it is on master (not yet, 2026-12-20).
+- **In progress: the PRCB-migration class** (branch `prcb-next`). The audit of 181
   `KeGetCurrentPrcb()` sites is `~/vibeos-rust-staging/prcb-audit-2026-12-18.tsv`. The race
-  fixes are `780e28e1111`; next are `pinned_prcb()`, its lint, and converting the safe sites.
+  fixes, `780e28e1111`, are on master (`5c5aff07d87`). `pinned_prcb()`, its lint and the converted
+  safe sites are written on `prcb-next`, not landed.
 - **Still owed:** the SMP soak (amd64/arm64 `--smp 4`) and the amd64-bios `--smp 2`
   re-judgement (recipe below, PARKED 2026-12-14).
 
@@ -78,9 +91,9 @@
 ## Earlier RESUME HERE (2026-12-10)
 
 - **Landed, verified on origin/master:** batches 318 (`classpnp-spt-ioctl`), 320 (`cvc-widen`) and 324 (`pat-wc`, the `47cbb082e27` PAT write-combining port: first PAT boot green on every arch). Batch 327, `usbstorm2` @ `d0d68cdf9e0` (master `11228fe2def`): usbport keeps one AllocateAdapterChannel in flight per FDO (`5e113838cbb`). The cause is a per-device-object Wcb that two outstanding allocations cross-wire, and upstream's C has the same hazard. Batch 327 also brings two-disk usbstorm, QEMU extra args after the arch args, and farm preserving payload serial logs. A/B at -smp 2, 60 min: pre-fix 10/18 boots BUGCHECK 0xFE (P1 0xD0B1E double-map), post-fix 0/11. Records are in `~/vibeos-rust-staging/usbstorm2-doublemap-20261210/`.
-- **In the integrator's queue:** `usb-starve` @ `85058e369c6`, SOLO. KiIdleSchedule was ReactOS's ASSERTMSG stub, so an idle CPU never took ready threads from a peer's queue. A CPU pinned at DISPATCH by device interrupts then stranded its readers for minutes: usbstorm at -smp 2 had cpu0 at 0% idle, 77% DPC, and 4 of 8 readers starved. That looked like "the second USB disk starves" only because the thread-to-disk mapping followed CPU parity. Fixed in `ke/thrdschd.rs` (`ki_idle_schedule`) for all three idle loops. Green on smoke --smp 2 and --smp 4 ×2 on all arches, and on a 60 min amd64 --smp 4 farm (74/74). usbstorm now FAILs a starved reader thread.
+- **LANDED (was queued):** `usb-starve` @ `85058e369c6`. KiIdleSchedule was ReactOS's ASSERTMSG stub, so an idle CPU never took ready threads from a peer's queue. A CPU pinned at DISPATCH by device interrupts then stranded its readers for minutes: usbstorm at -smp 2 had cpu0 at 0% idle, 77% DPC, and 4 of 8 readers starved. That looked like "the second USB disk starves" only because the thread-to-disk mapping followed CPU parity. Fixed in `ke/thrdschd.rs` (`ki_idle_schedule`) for all three idle loops. Green on smoke --smp 2 and --smp 4 ×2 on all arches, and on a 60 min amd64 --smp 4 farm (74/74). usbstorm now FAILs a starved reader thread.
 - **Owed:**
   - usbstor has no SRB timeout: `IoStartTimer` is commented out in upstream's C (`drivers/usb/usbstor/fdo.c:269`) and so in `fdo.rs`, so a wedged SRB is never reset. Don't just uncomment it. `USBSTOR_TimerRoutine` resets on the same ActiveSrb across two 1 s ticks and ignores the SRB's `TimeOutValue`, so under TCG or a DPC-saturated CPU it would reset healthy devices. A real fix honours `TimeOutValue`: a feature, low priority.
   - A usbstor request-latency probe is parked, unvalidated: it never fired, and its slot table can leak. It is in stash "usb-starve: usbstor iolat probe (unvalidated, parked)" and `~/vibeos-rust-staging/usb-starve-20261210/`.
-  - Copy `~/vibeos-rust-staging/flipped-drift-mmio-triage.md` into `flipped-drift-queue.md` once upstream-sync lands that file.
+  - Copy `~/vibeos-rust-staging/flipped-drift-mmio-triage.md` into `flipped-drift-queue.md` (that file is on master now; still owed).
 - **Moved off this lane:** the DX follow-ons (d2d1/dwrite translation, modrun grades, replay-unsafe dwrite edits) are upstream-sync's; `port integrate` refuses d3dwine/ddraw until upstream-sync-dx lands.

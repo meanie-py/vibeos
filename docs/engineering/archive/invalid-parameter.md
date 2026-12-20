@@ -1,3 +1,5 @@
+> **Archived 2026-12-20** because the ucrtbase takeover it fed is finished: `sdk/lib/ucrt` is deleted (e71906ac629).
+
 <!-- ucrtbase de-Microsoft-ification quest, 2026-09-20. Produced by a read-only
      survey agent and reviewed before landing. FINDINGS, not a plan of record.
      Two of this round's reports CORRECTED an earlier round's claims, so treat

@@ -1,5 +1,9 @@
 # `vibeos-lint`: the source lint suite as one Rust binary
 
+**Status (2026-12-20): landed; reference.** The source suite runs from the Rust binary. "Batches 5-8" below lists the
+checks that stay in Python. Owner: lint-rs. **Open:** the single-digit latency target and more memory reduction (last sections).
+"The problem, measured" describes the suite before the rewrite.
+
 **Opened 2026-10-16** (user's call). Worktree `/home/curi/Projects/os-playground/vibeos-lint`,
 branch `lint-rs`. Read `AGENTS.md` first: every rule there applies to this lane.
 

@@ -1,3 +1,5 @@
+> **Archived 2026-12-20** because the native cell generator carries all 12 items and `tools/cargo_cell_gen.py` is only a facade.
+
 # cargo_cell_gen: behaviour the Rust port must carry
 
 The Rust port now carries items 1–12 below, including wave 4 from `f1d2c6ff0a6`.

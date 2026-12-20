@@ -1,5 +1,9 @@
 # DUMMY_PSEH Verdict — Replace the Semantics in Rust, Not the Mechanism in C
 
+**Status (2026-12-20): verdict in force; reference.** The dead-handler scan has been at 0 since 2026-11-21 (`536a9761765`).
+Owner: none. **Open:** the rest of Tier 1 step 1's callers, and the 8 fastfat sites that wait for untranslated
+functions (step 3). Tier 2 is deferred.
+
 Last updated 2026-11-06 (status section, lane `cpp-cluster`); verdict 2026-07-06 (lane
 `dummy-pseh-question`). Companion to
 [pseh-elimination.md](archive/pseh-elimination.md) (the layer map this supersedes in

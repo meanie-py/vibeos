@@ -295,9 +295,10 @@ nightly, and it is how nightly crept back in the same day the lane removed it. B
 now hard-gated by `scan_nightly_surface` (`vibeos-cli check`), so you'll get a loud failure
 rather than a surprise.
 
-The **one** sanctioned nightly user is the **i386 kernel** `*-cargo` cell: it needs
+The main sanctioned nightly user is the **i386 kernel** `*-cargo` cell: it needs
 `-Z build-std` + `i686-kernel.json` for `rustc-abi: x86-softfloat` (no builtin triple
-provides a no-SSE `core`), pinned in `.rust-nightly`. It *retires* with the wow64 lane.
+provides a no-SSE `core`), pinned in `.rust-nightly`. It *retires* with the i386 kernel.
+The i386 spec stubs (`tools/spec-stubs-core`) also build on it, until i386 user mode may assume SSE2.
 amd64/arm64 build the **builtin triples** with rustup's precompiled std.
 
 If you think you need a nightly feature, you almost certainly don't:
@@ -871,7 +872,7 @@ python3 tools/vendor_move_plan.py --tree <vendored path> # every reference to on
 
 Lists every reference that pins a vendored tree to its path — relative CMake, `.cmake`
 fragments, bindgen scripts, include-root consumers, and paths built from variables —
-before anyone runs `git mv`. Plan and hazards: `docs/engineering/vendor-relocation-plan.md`.
+before anyone runs `git mv`. Plan and hazards: `docs/engineering/archive/vendor-relocation-plan.md`.
 ### Static Analysis Tools
 
 Every source/binary scanner is a Rust rule in `tools/vibeos-lint/src/{rules,binary}/`, run through

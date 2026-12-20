@@ -150,8 +150,9 @@ about 40 s). The arches the gate boots, and that a push stamp needs, are listed 
 - **Do the work yourself:** save, run, commit and install things rather than asking the user to.
 - **Rust is on pinned stable.** No `#![feature(...)]`, and no `RUSTC_BOOTSTRAP=1` in a
   CMakeLists (it silently unlocks nightly); `scan_nightly_surface` gates both. The only nightly
-  users are the i386 kernel-kind cells (crates with an `i686-kernel.json`, toolchain in
-  `.rust-nightly`), which retire with the i386 kernel.
+  users (`.rust-nightly`) are the i386 kernel-kind cells (crates with an `i686-kernel.json`), which
+  retire with the i386 kernel, and the i386 spec stubs (`tools/spec-stubs-core`), which go once i386
+  user mode may assume SSE2.
 - Miri (`.rust-miri`; `check-tooling` runs it under both aliasing models) and Kani
   (`VIBEOS_KANI=1`) are host-check toolchains only: keep them out of OS builds.
 - **Translate a C debug macro as `macro_rules!`, never a no-op `fn`**: an out-of-line no-op is

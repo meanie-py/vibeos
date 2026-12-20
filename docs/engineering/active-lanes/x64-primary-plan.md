@@ -1,5 +1,24 @@
 # Promoting amd64 to the primary x86 arch
 
+> **Status 2026-12-20:** i386 kernel retirement is approved and in progress; it waits on the
+> build-speed results. Cut steps 1 and 2 are on master: the gate arches are split from the build
+> arches (`ce075df67a9`, `tools/gate-arches.txt`, which still lists i386) and there is a
+> `usermode` ninja target (`980d67cae77`, `35f3123ab79`). Nothing is deleted yet and `smoke:i386`
+> still gates. Guest processes, registry redirection and the user-mode cell split are done.
+>
+> **Owner:** the `research` lane (user decision, 2026-12-20). It resumes the retirement once the
+> build-speed results are in.
+>
+> **Next:** the two replacement gate lanes, `appstorm32:amd64` and `wow64-wine:amd64` ("The
+> proposed post-i386 gate" below). First versions are on branch `i386-gate-lanes` (`d2dfc484fda`,
+> `e691f6d85a6`), not on master. The "Cut plan" section that `tools/gate-arches.txt` cites is not
+> on master either: it is `019f7f35822`, on branches `followups-1213` and `integration`, marked
+> proposed.
+>
+> **Done when:** both lanes have run green in the gate for a stretch, i386 is out of
+> `tools/gate-arches.txt`, and the i386 kernel, HAL and boot path are deleted. The i386 user-mode
+> build stays.
+
 **Goal: when someone downloads an ISO to try vibeos, it is the amd64 one, and x86
 applications run well on it.** Deprecating i386 as a *shipped* arch is the
 follow-on prize (a real pile of tech debt retires with it).
@@ -45,7 +64,7 @@ reason for that cell is `rustc-abi: x86-softfloat`, which is a *kernel-mode*
 constraint (no SSE at kernel IRQL). User-mode i386 has no such problem and
 `i686-pc-windows-gnu` is a builtin stable triple.
 
-**Hypothesis worth one experiment, not yet tested:** split the i386 cargo cell by
+**DONE 2026-10-14 (`bcb0fe0b676`), was "worth one experiment, not yet tested":** split the i386 cargo cell by
 `KIND` — kernel cells keep the softfloat json and nightly, user-mode cells move
 to the builtin triple on pinned stable.
 
@@ -66,7 +85,9 @@ targets. On i386 it is live, so **the amd64/arm64 ABI-identical proof does not
 transfer at all**: it held precisely because the only flipping field was inert
 there. Get that one wrong and the symptom is a silently wrong struct return, not a
 build error. `cpu: pentium` also needs carrying across as `-C target-cpu=pentium`.
-A scoped ABI task with one real unknown, then — still worth doing, still unowned.
+A scoped ABI task with one real unknown, then. **Done 2026-10-14 (`bcb0fe0b676`):** all 160 i386
+user-mode cells link the builtin `i686-pc-windows-gnu` on stable. The spec2def stubs of every i386
+module still build on nightly (`sdk/cmake/gcc.cmake`, `tools/spec-stubs-core/i686-kernel.json`).
 
 **MEASURED 2026-09-13 against the builtin spec** (`rustc --print target-spec-json --target
 i686-pc-windows-gnu`), which shrinks the task and retires the risk flagged just above:
@@ -760,8 +781,10 @@ child open until the parent has collected rung 7.
 
 ## What WoW64 must prove before the i386 kernel goes (2026-12-12)
 
-> **RESUME HERE (parked 2026-12-14).** `wow64-syswow64-exes` @ `39706466216` is queued SOLO
-> with the integrator (after 376, the hive follow-up). Next, in order:
+> **RESUME HERE (status checked 2026-12-20).** `wow64-syswow64-exes` @ `39706466216` LANDED (378,
+> with the manifest regenerated in `246b8007356`). Items 1 and 2 are still open on master:
+> `boot/media/amd64.json` stages no `.nls` and no jscript, vbscript, scrrun or wshom in syswow64.
+> Items 3-5 were not re-measured. Next, in order:
 > 1. **.nls in syswow64.** 32-bit kernel32's `ntsort.rs` `load()` maps sortdefault.nls, then
 >    sortkey.nls/sorttbls.nls, through `map_system_file`, so the system32 path redirects to
 >    syswow64, which has none of the 134 `.nls` amd64.json stages in system32 (13.8 MB in
@@ -913,7 +936,8 @@ Done:
 
 Stated with the caveat above: the i386 *user-mode* build stays.
 
-- **The last nightly cell** (subject to the kernel/user split experiment).
+- **The nightly kernel cells.** The user-mode cells left nightly in `bcb0fe0b676`; spec2def's i386
+  stubs stay on it after the kernel goes.
   `gcc.cmake:638` — i386 is the only arch on `-Z build-std` plus a custom
   `i686-kernel.json`, because `rustc-abi: x86-softfloat` has no builtin triple.
 - The `-C target-feature=-sse,-sse2` softfloat dance repeated across 40+ driver
@@ -958,21 +982,23 @@ doing.
    loud skip when there is no `build-i386` to link against), and the staging
    CMake depends on each guest's nearest existing directory, because CMake drops a
    configure dependency on a file that does not exist yet.
-2. **Measure guest `CreateProcess`** on today's tree. Gate item between "runs
+2. **Measure guest `CreateProcess`** — DONE (spawn32 rungs 1-7, "Real gaps" above). Gate item between "runs
    applets" and "runs an installer".
-3. **Registry redirection.** A silent wrong answer outranks a missing feature.
-4. The kernel/user cargo-cell split experiment — independent of the above, and
+3. **Registry redirection** — DONE (`reg32.exe`, see Ownership). A silent wrong answer outranks a missing feature.
+4. The kernel/user cargo-cell split — DONE 2026-10-14 (`bcb0fe0b676`). It was independent of the above, and
    the only item here that touches the toolchain.
 
 ## Ownership
+
+**2026-12-20 (user): `research` owns the i386 kernel retirement** and resumes it once the
+build-speed results are in. All four Sequencing items are done.
 
 **RESOLVED 2026-09-19 — this paragraph used to hand items 2 and 3 to
 `wow64-amd64` and it is out of date.** The split was settled the other way:
 `research` takes item 1 (done), item 3 registry redirection (done — `reg32.exe`,
 the tenth guest, closes the runtime hole that `878e0ac0b67` structurally could
-not test from outside) and item 2 guest `CreateProcess` (in progress —
-`spawn32.exe`). Item 4 should still be offered to whoever owns
-`stable-toolchain-plan.md` rather than grabbed.
+not test from outside) and item 2 guest `CreateProcess` (done —
+`spawn32.exe`, a graded ladder guest). Item 4 is done too (`bcb0fe0b676`).
 
 Left standing rather than deleted, because the reason matters: the coordination
 cost of "coordinate before starting" was real, and it was paid twice over the

@@ -1,7 +1,9 @@
+> **Archived 2026-12-20** because its waves have all landed and its open threads are tracked in cargo-drive-plan.md, immutable-build-artifacts.md and the roadmap.
+
 # Control-plane native translation — `native-batch` (worktree `vibeos-gicv3`)
 
 > **State 2026-10-16.** Since 10-12 this lane ran the cargo-drive program
-> ([cargo-drive-plan.md](cargo-drive-plan.md), waves 1–12) and the shared Rust artifact
+> ([cargo-drive-plan.md](../active-lanes/cargo-drive-plan.md), waves 1–12) and the shared Rust artifact
 > store ([immutable-build-artifacts.md](../immutable-build-artifacts.md)), then two lint
 > fixes (`22add78b63f5`). Last landing `22add78b63f5`; nothing uncommitted. The full owed
 > list across all three tracks is "Open threads" below.
@@ -9,7 +11,7 @@
 Control-plane's share of ReactOS base: plain-C system tools, small apps and their DLL
 chains, ported with `rustconv port` on Haiku (`-m haiku`). Per-module status is in
 [`rust-port-status.md`](../rust-port-status.md) (the "Native wave" rows), never here. The
-other base lane is CRT's [native-base-translation.md](native-base-translation.md); its
+other base lane is CRT's [native-base-translation.md](../active-lanes/native-base-translation.md); its
 "Not ours" list records the split.
 
 ## Landed

@@ -1,5 +1,15 @@
 # Chrome sandbox quest
 
+> **Status 2026-12-20:** steps 1-13 are fixed and Run S rendered a page (2026-12-04). Mandatory
+> integrity with no-write-up landed since (`f8c5d9240a7`).
+>
+> **Owner:** graviton-spike (its plan's RESUME HERE, item 1).
+>
+> **Next:** Run S with `--repeat` and `--tripwire OBDENY=1`, to show it stays green and to catch
+> the one-off `CHECK(CreateAlternateDesktop)`.
+>
+> **Done when:** Run S is green across repeats, then renders a page over the network.
+
 The contract, the mechanism and the oracles are in
 [modern-windows-compat-roadmap.md](../modern-windows-compat-roadmap.md), "The sandbox". This
 file tracks the walk: each step is the first thing that stopped the sandboxed browser,
@@ -141,7 +151,8 @@ Probes beside it pin each step down on its own: `acgprobe`, `tokprobe`.
     query class needs; `PspCreateProcess`'s copy had it. One shared
     `PSP_PROCESS_SELF_ACCESS` now (ps-rust `security.rs`). The GPU process and renderers
     then stopped crashing; the utility and renderer CHECKs above were the same failure.
-    Open beside it: `deskprobe`'s `CreateDesktop` in the services' station is refused by the
+    Beside it, FIXED 2026-12-04 (batch 261, `243e58860c2`): `deskprobe`'s `CreateDesktop`
+    in the services' station was refused by the
     object manager (`ObOpenObjectByName` -> 0xC0000022, access 0xE0003, with no win32k parse or
     map failure; run 20261204-002110-C5IUgu), though Chrome's own `CreateAlternateDesktop`
     succeeds in the same boots. Once, in run 20261203-232830-MGcJrX, it did not: the browser
