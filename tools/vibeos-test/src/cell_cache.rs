@@ -35,7 +35,7 @@ use std::time::{Duration, SystemTime};
 // Lives in vibeos-test, not vibeos-build: vibeos-build's lib.rs and main.rs are code in
 // the artifact store's identity, so a module there would rebuild every stored body.
 
-pub const SCHEMA: &str = "vibeos-cell-cache-v1";
+pub const SCHEMA: &str = "vibeos-cell-cache-v2";
 const TOKEN: &str = "@VIBEOS_ROOT@";
 /// Environment reactos-link reads that shapes the PE (its env::var / rerun-if-env set).
 const KEYED_ENV: &[&str] = &[
@@ -53,7 +53,7 @@ const MAX_LISTS: usize = 8;
 const MAX_DIR_FILES: usize = 50_000;
 const DEFAULT_CAP_GIB: u64 = 40;
 
-#[derive(Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Spec {
     /// cargo's outputs: the cell's .exe per bin.
     pub outs: Vec<String>,
@@ -340,14 +340,27 @@ pub fn action_key(spec: &Spec, roots: &Roots, env: &BTreeMap<String, String>, to
     format!("{:x}", h.finalize())
 }
 
-/// Paths the key treats specially: the cargo target dir is cargo's own intermediates
+/// Paths the key treats specially: the cargo target tree is cargo's own intermediates
 /// (build.rs rewrites its body-storage archives every run), derived from the other
-/// inputs, so it is left out; the artifact store's blobs are content-addressed and
+/// inputs, so it is left out (see `cargo_tree`); the artifact store's blobs are content-addressed and
 /// immutable, so their path is their identity.
 #[derive(Clone, Debug, Default)]
 pub struct Scope {
     pub target_dir: Option<String>,
     pub store: Option<String>,
+}
+
+/// The tree of cargo intermediates a cell may list: its CARGO_TARGET_DIR, widened to the
+/// workspace's `target` when it is a direct child of one. Nested body builds use sibling
+/// dirs there (`target/body-storage-v1-*`), and an RPC stub's build.rs writes
+/// `<name>_s.rs` in one during the cell's own run: as an input that refused to record
+/// services/winlogon/samsrv/lsasrv, and it does not exist in another lane. Cargo's
+/// depfile names what those files are generated from.
+fn cargo_tree(target_dir: String) -> String {
+    match Path::new(&target_dir).parent() {
+        Some(p) if p.file_name().is_some_and(|n| n == "target") => p.to_string_lossy().into_owned(),
+        _ => target_dir,
+    }
 }
 
 fn under(p: &str, dir: &Option<String>) -> bool {
@@ -560,7 +573,7 @@ pub fn serve(spec: &Spec, cache: &Cache, roots: &Roots, env: &BTreeMap<String, S
 fn serve_with(spec: &Spec, cache: &Cache, roots: &Roots, env: &BTreeMap<String, String>, toolchain: &BTreeMap<String, String>) -> Result<Outcome> {
     let target_dir = spec.env.iter().find_map(|e| e.strip_prefix("CARGO_TARGET_DIR="))
         .or_else(|| env.get("CARGO_TARGET_DIR").map(String::as_str))
-        .map(|d| roots.expand(&roots.norm(d)));
+        .map(|d| cargo_tree(roots.expand(&roots.norm(d))));
     let scope = Scope { target_dir, store: cache.dir.parent().map(|p| p.to_string_lossy().into_owned()) };
     if let Some(why) = bypass_reason(spec, env) {
         return Ok(Outcome { hit: false, rc: run_chain(spec)?, note: format!("bypass: {why}") });
@@ -689,13 +702,19 @@ fn input_list(spec: &Spec, dep_text: &str, roots: &Roots, scope: &Scope) -> Vec<
         .collect()
 }
 
+/// File times come from the kernel's coarse clock, up to a tick (10 ms at HZ=100) behind
+/// SystemTime::now(), so a write just after the start can carry a slightly older time. No
+/// more than that: ninja starts a cell right after the edge that made its last input
+/// (a .tlb), and a one-second margin refused to record those cells.
+const MTIME_SLACK: Duration = Duration::from_millis(20);
+
 fn record(spec: &Spec, cache: &Cache, roots: &Roots, scope: &Scope, action: &str, started: SystemTime) -> Result<String> {
     let dep_text = fs::read_to_string(&spec.depfile)?;
     let list = input_list(spec, &dep_text, roots, scope);
     let mut memo = HashMap::new();
     let (ik, newest) = input_key(&list, roots, scope, &mut memo)?;
     // An input written during the run may not be what the run read: don't record.
-    if newest + Duration::from_secs(1) >= started {
+    if newest + MTIME_SLACK >= started {
         return Ok("miss, not recorded: an input changed during the build".into());
     }
     let mut blobs = vec![];
@@ -954,6 +973,56 @@ mod tests {
         let o = serve(&f.spec, &f.cache, &r, &BTreeMap::new()).unwrap();
         assert!(o.note.contains("not recorded"), "{}", o.note);
         assert!(!serve(&f.spec, &f.cache, &r, &BTreeMap::new()).unwrap().hit);
+    }
+
+    #[test]
+    fn an_input_finished_just_before_the_run_is_recorded() {
+        let f = fixture();
+        age(&f.root);
+        let just = SystemTime::now() - Duration::from_millis(200);
+        fs::File::open(f.root.join("libimp.a")).unwrap().set_modified(just).unwrap();
+        let o = serve(&f.spec, &f.cache, &roots(&f.root, None), &BTreeMap::new()).unwrap();
+        assert!(o.note.contains("miss, recorded"), "{}", o.note);
+    }
+
+    #[test]
+    fn an_input_rewritten_by_the_run_is_not_recorded() {
+        let mut f = fixture();
+        f.spec.cmd[3] = format!("{}; echo new > {}", f.spec.cmd[3], f.root.join("libimp.a").display());
+        let o = go(&f, &BTreeMap::new());
+        assert!(o.note.contains("not recorded"), "{}", o.note);
+    }
+
+    #[test]
+    fn a_source_generated_in_a_sibling_body_storage_dir_is_not_an_input() {
+        let f = fixture();
+        let env = BTreeMap::new();
+        // The run generates a stub under target/body-storage-v1-* and cargo lists it.
+        let stub = |root: &Path, spec: &mut Spec| {
+            let own = root.join("target/cell-link-v1-i386-1");
+            let dir = root.join("target/body-storage-v1-i386-0123456789abcdef-0-rustlib/out");
+            spec.env.push(format!("CARGO_TARGET_DIR={}", own.display()));
+            spec.cmd[3] = format!(
+                "{}; mkdir -p {dir}; date +%N > {dir}/svc_s.rs; \
+                 printf '%s: %s %s\\n%s:\\n' {out} {r}/src/body.rs {dir}/svc_s.rs {dir}/svc_s.rs >> {dep}",
+                spec.cmd[3], dir = dir.display(), out = spec.outs[0], r = root.display(), dep = spec.depfile);
+            dir.join("svc_s.rs")
+        };
+        let mut spec = f.spec.clone();
+        stub(&f.root, &mut spec);
+        age(&f.root);
+        let o = serve(&spec, &f.cache, &roots(&f.root, None), &env).unwrap();
+        assert!(o.note.contains("miss, recorded"), "{}", o.note);
+        // Another lane never generated it: it hits, and ninja sees no missing input.
+        let (root2, mut spec2, runs2) = lane(f._t.path(), "lane2", "launcher v1");
+        let gen2 = stub(&root2, &mut spec2);
+        age(&root2);
+        let o = serve(&spec2, &f.cache, &roots(&root2, None), &env).unwrap();
+        assert!(o.hit, "{}", o.note);
+        assert!(!runs2.exists() && !gen2.exists());
+        let dep = fs::read_to_string(&spec2.depfile).unwrap();
+        assert!(!dep.contains("body-storage"), "{dep}");
+        assert!(dep.contains("src/body.rs"), "{dep}");
     }
 
     #[test]
