@@ -811,6 +811,14 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   emit cfgs that choose sources), so design it with the broader caching pass, not alone.
   Payoff today is small: four small crates. *(research lane; `immutable-build-artifacts`
   "Still owed", 686507a6c5a)*
+- [ ] **`smoke --payload` boots twice** *(control-plane, 2026-12-20; research lane measured it)*:
+  it first runs the plain desktop smoke boot, then `tests/qemu/test_payload.py` launches a
+  second VM for the payload, so every payload lane pays a whole extra boot plus the gap to the
+  second launch, about 4+ minutes. In gate `20261220-172256-jE3pw8` the appstorm32 lane spent
+  245 s on the first boot and ~4 more minutes before the payload VM started, out of 1308 s.
+  Fix in `smoke --payload` (`smoke_run.rs` `payload_stage`): grade the boot markers and the
+  payload in one VM, keeping the same failure classification for a boot that never reaches the
+  desktop. It would let a short WoW64 canary gate every run (x64-primary-plan.md, P1 status).
 - [ ] **KeGetPcr x18 cohab dedup** *(cswitchdep arm64 first-light, task #2)*: the x18
   `ddk::KeGetPcr` copies are unsafe in switch context — dedup to the single TPIDR-backed path.
 
