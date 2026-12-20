@@ -1031,9 +1031,9 @@ mod tests {
     fn volume(free: u64) -> Vec<Value> {
         vec![json!({"device": "1", "path": "/fixture", "free_bytes": free})]
     }
-    /// Room for exactly one build plus a check-tooling job, and not two builds.
     /// One build's budget. Derived, so re-measuring REQUESTS cannot change what a test says.
     const BUILD: u64 = (REQUESTS[0].1 as u64) << 30;
+    /// Room for exactly one build plus a check-tooling job, and not two builds.
     const ONE_BUILD: u64 = BUILD + ((20 + 4 + 1) << 30);
 
     fn hold(root: &Path, kind: &str, volumes: &[Value]) -> File {

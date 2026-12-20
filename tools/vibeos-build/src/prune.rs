@@ -9,7 +9,7 @@
 //! A worktree is protected, most-protective first, when it is the current tree (unless
 //! `--self`), the merge-queue integration tree (unless opted in), has a live QEMU, has a
 //! running compiler/linker/ninja, or was touched inside the idle window. Only
-//! [`PRUNE_RELDIRS`] are ever candidates — never source, never the worktree itself.
+//! what [`prunable`] lists is ever a candidate — never source, never the worktree itself.
 use crate::{Error, Result};
 use serde_json::{json, Value};
 use std::collections::{BTreeSet, HashSet};
