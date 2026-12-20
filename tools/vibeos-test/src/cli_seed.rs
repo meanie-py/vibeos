@@ -44,6 +44,10 @@ const STAMPS: [&str; 2] = [
 const TARGETS: &str = "sdk/lib/rust/target";
 const TOOLCHAIN: &str = ".build-tools/llvm-mingw";
 
+/// The arches `land` publishes: those whose seeded ISO was compared with a cold build's.
+/// Each costs disk too, since a snapshot pins old blocks as the live build moves on.
+pub const LANDED: [&str; 1] = ["i386"];
+
 /// Where snapshots live: on the worktrees' filesystem, since only there can they be reflinks.
 pub fn root() -> Result<PathBuf> {
     if let Some(dir) = std::env::var_os("VIBEOS_SEED_DIR").filter(|d| !d.is_empty()) {
@@ -208,6 +212,27 @@ pub fn publish(repo: &Path, arch: &str, root: &Path, store: &Path) -> Result<Val
         at(&old, fs::remove_dir_all(&old))?;
     }
     Ok(record)
+}
+
+/// `publish` for a commit that has just landed, as `land`'s stage. The landing is done, so
+/// this can only warn. `gated`: this landing built the tree. One that skipped its gate
+/// (docs only) has no build of its commit, and the last snapshot still serves every lane.
+pub fn publish_landed(repo: &Path, arch: &str, gated: bool, root: &Path, store: &Path) -> crate::cli_run::Stage {
+    let clock = std::time::Instant::now();
+    let build = repo.join(format!("build-{arch}"));
+    let got = match crate::cli_build_door::acquire_build_dir(&build, 600.0, json!({"arch": arch, "reader": "seed snapshot"})) {
+        Ok(Some(_lock)) => publish(repo, arch, root, store),
+        Ok(None) => Err(format!("build-{arch} stayed locked")),
+        Err(e) => Err(e.to_string()),
+    };
+    let (status, detail) = match got {
+        Ok(r) => ("ok", format!("published {} for build --seed", r["commit"])),
+        Err(e) if !gated => ("skip", format!("no gate, so the last snapshot stays: {e}")),
+        Err(e) => ("warn", format!("landed, but new worktrees still get the last snapshot: {e}")),
+    };
+    let mut stage = crate::cli_run::Stage::new(&format!("seed:{arch}"), status, detail);
+    stage.seconds = clock.elapsed().as_secs_f64();
+    stage
 }
 
 /// Start this worktree's `arch` build from the published one. The caller holds the build
@@ -439,6 +464,23 @@ mod tests {
         fs::remove_dir_all(b.join(".build-tools")).unwrap();
         provision(&b, "i386", &seeds, &seeds.join("store")).unwrap();
         assert_eq!(toolchain(&b).unwrap(), toolchain(&a).unwrap());
+    }
+
+    #[test]
+    fn a_landing_publishes_what_it_built_and_never_fails_for_it() {
+        let (_tmp, a, b, seeds) = lanes();
+        let land = |gated| publish_landed(&a, "i386", gated, &seeds, &seeds.join("store"));
+        let seeded = || git_line(&a, &["rev-parse", "HEAD"]).unwrap();
+        let first = seeded();
+        assert_eq!(land(true).status, "ok");
+        // A docs-only landing: the commit moved and nothing was built at it.
+        run(&a, &["commit", "-q", "--allow-empty", "-m", "docs"]);
+        assert_eq!(land(false).status, "skip");
+        let missed = land(true);
+        assert_eq!(missed.status, "warn", "{}", missed.detail);
+        assert!(missed.detail.contains("was built at"), "{}", missed.detail);
+        let got = provision(&b, "i386", &seeds, &seeds.join("store")).unwrap();
+        assert_eq!(got["commit"], first, "the last good snapshot is still there");
     }
 
     #[test]

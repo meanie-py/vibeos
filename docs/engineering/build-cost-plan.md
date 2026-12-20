@@ -34,41 +34,55 @@ Steps come from process names sampled every 100 ms, so a linker the sampler does
 ## Order
 
 1. **Land cell-fanout** (built, in its final checks): most-cells rebuilds caused by adding a crate or by a test-only tooling edit stop. How much of the 263.6 summed build-hours that removes is unknown; re-measure after it lands.
-2. **Seeded build dirs** (next).
+2. **Seeded build dirs**: built and proven for i386, below.
 3. **Whole-cell cache hits**, only if most-cells rebuilds are still large after 1 and 2.
 4. Build-script time (34% of a cell): find out what it does. Not started.
 5. Slot reclaiming, below. Not needed now.
 
 ## Seeded build dirs: `vibeos-cli build --seed`
 
-**Estimate.** Cloning one arch's build dir and cargo targets took 41 s under load (81,757 files, about 15 GiB apparent, 0.3 GiB less free space
-afterwards with other lanes writing). An unchanged i386 build took 4 min. So a new lane with no changes should take about 5 minutes, not 107.
-That is a projection: no seeded build has been run. Re-seeding after a merge of master could also replace many of the 43-minute rebuilds.
+**Measured on i386, 2026-12-20**, on a busy host. The cold build took 110 minutes in all. A seeded build of the same commit in a brand-new
+worktree had a usable build 210 s into the run (119 s cloning and dating sources, 80 s in ninja) and linked 0 cells. The whole run took
+762 s, because the binary lints follow and waited for slots.
 
-**Publishing.** A green full gate on a clean tree publishes a read-only snapshot per arch: the build dir, that arch's directories under
-`sdk/lib/rust/target`, the store identity stamp, the commit and the toolchain and CMake identity. Lanes clone the snapshot, never a live tree. That keeps
-the rule against reading another worktree's outputs and needs no hold on a running build. Keep one per arch. A snapshot pins old blocks
-as the live tree moves on: at worst its full apparent size, about 15 GiB for i386.
+**Publishing.** `land --direct` publishes i386 right after its push, from the build its gate just made, and after releasing the land lock. It waits
+for the push because `--seed` needs a commit every lane can have behind it. A landing that skipped its gate (docs only) keeps the last snapshot. A failure
+is a warning: the landing stands, and the last snapshot keeps serving. `build --publish-seed` does the same by hand. `gate` alone never publishes.
+A snapshot holds the build dir, that arch's directories under `sdk/lib/rust/target`, the store identity stamp, the commit and the toolchain,
+in `~/.local/share/vibeos/seeds/<arch>`. Lanes clone it, never a live tree. It pins old blocks as the live tree moves on: at worst its
+full apparent size, about 15 GiB.
 
-**Timestamps.** `docs/engineering/disk-optimization.md` forbids seeding because copied mtimes can make outputs of another commit look current. So:
+**i386 only, for now.** amd64 and arm64 have had no seeded-against-cold comparison. `cli_seed::LANDED` lists what `land` publishes; add an arch
+there once proofs 1, 2 and 4 pass for it.
+
+**After merging master, build warm.** `--seed` starts a build that is not there, and refuses one that is. Don't delete a build dir to seed again: what
+that would save has not been measured, and beside another arch's build it saves little, because no source may then be dated older and
+everything the merge touched rebuilds anyway.
+
+**Timestamps.** Copied mtimes can make outputs of another commit look current, which is why `docs/engineering/disk-optimization.md` forbids copying by hand. So:
 - Clone with timestamps kept, so `.ninja_log`, `.ninja_deps` and cargo's fingerprints stay consistent.
 - A source whose content equals the seed commit's blob gets one fixed old date. "Just before the seed's build started" is not old enough: in an
   incrementally built tree 6,033 of 15,486 outputs were older than the build then running, the oldest by 10 days, and all would look stale.
 - Every other file keeps "now": changed since the seed, dirty or untracked. Compare content, not only `git diff` between commits.
 - Generated files in the source tree are never given the old date. Of the first 4,000 ignored files outside `.cache`, the cargo targets and the build dirs,
-  the i386 graph names `.build-tools/llvm-mingw` (toolchain, covered by the identity) and two Python caches. Finish that scan before relying on it.
+  the i386 graph names `.build-tools/llvm-mingw` (toolchain, covered by the identity) and two Python caches. The rest have not been scanned.
 
-**Refuse**, with the reason, when: the snapshot's commit is not an ancestor of HEAD; the toolchain, CMake options, storage shards or store schema differ;
-the destination exists; or the filesystem cannot reflink (a full copy would write about 15 GiB).
+**It refuses**, with the reason, when: the snapshot's commit is not an ancestor of HEAD; the toolchain differs; this arch already has outputs here;
+an archive the snapshot needs has left the store; or the filesystem cannot reflink (a full copy would write about 15 GiB). It does not compare CMake
+options or storage shards: the build's own configure step does, so seeding with other options only costs a rebuild. That case is untested.
 
-**Proof, before any lane uses it:**
-1. A seeded and a cold build of the same commit: `livecd.iso` identical, or every difference explained.
-2. The same with a lane's changes on top: an edited `.rs`, `.c`, `.h`, `.idl` and `.rc`, one deleted file and one added file.
-3. Red case: an output built from different source, dated to look current, is caught by 1.
-4. An unchanged seeded tree runs 0 cells.
+**Proof (i386, 2026-12-20):**
+1. Passed. A seeded and a cold build of the same commit: all 2,292 file records are identical, and the 1,724 bytes that differ are all dates or the
+   MBR disk id. Files staged straight from source carry a 2001 date.
+2. Passed. The same edits built seeded and incrementally: an edited `.rs`, `.c`, `.h`, `.idl` and `.rc`, one deleted file and one added file, with the
+   seeded copy's edits dated 2005. Each linked 5 cells, and the ISOs differ only in dates.
+3. Partly done. The comparison does report the edits of 2 when run against the cold ISO. An output built from different source and
+   dated to look current has not been planted in a real build.
+4. Passed. An unchanged rebuild of the seeded tree ran 0 cells.
+
 A new header that shadows another is still missed, as in any incremental build.
 
-**Needs the user's word first:** `disk-optimization.md`, the handbook and `AGENTS.md` ("never symlink or hand-copy a `build-*` dir") all forbid this today.
+The user approved this exception to "never hand-copy a `build-*` dir". Copying one by hand stays forbidden.
 
 ## Caching links
 

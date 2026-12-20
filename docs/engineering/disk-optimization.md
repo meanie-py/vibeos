@@ -67,7 +67,7 @@ service runs as root with `-A`. Never run a read-write pass by hand beside live 
 carries the other lane's mtimes, and ninja and cargo judge freshness by mtime, so outputs
 built from a different commit can look up to date. The one supported way is
 `vibeos-cli build --arch X --seed`: it clones a published read-only snapshot
-(`--publish-seed`, from a green build of a clean tree) and dates every source by comparing
+(`land --direct` publishes it after a gated push; `--publish-seed` does so by hand) and dates every source by comparing
 its content with the snapshot's commit. Reflinks are copy-on-write, so a seeded lane cannot
 overwrite its neighbour's outputs, as shared build dirs did on ext4.
 

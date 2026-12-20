@@ -92,6 +92,52 @@ fn home() -> PathBuf {
     std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default()
 }
 
+/// `hostlock.acquire_build_dir`: the build dir's exclusive lock, keyed by its real path;
+/// None on timeout. A wait is announced once, and its end, as Python's `_acquire_one`.
+pub(crate) fn acquire_build_dir(build: &Path, timeout: f64, extra: Value) -> Result<Option<fs::File>> {
+    use sha1::Digest as _;
+    let key = build.canonicalize().unwrap_or_else(|_| build.to_path_buf()).display().to_string();
+    let env: Environment = std::env::vars().collect();
+    let dir = crate::cli_front::hostlock_dir(&env);
+    fs::create_dir_all(&dir)?;
+    let slug = format!("{:x}", sha1::Sha1::digest(key.as_bytes()));
+    let path = dir.join(format!("builddir-{}", &slug[..16]));
+    let t0 = Instant::now();
+    let deadline = t0 + Duration::from_secs_f64(timeout.max(0.0));
+    let mut announced = false;
+    loop {
+        let mut file = fs::OpenOptions::new().read(true).write(true).create(true).truncate(false).open(&path)?;
+        if flock(&file, libc::LOCK_EX | libc::LOCK_NB) {
+            let argv: String = std::env::args().collect::<Vec<_>>().join(" ").chars().take(200).collect();
+            let mut meta = json!({"v": 1, "kind": "builddir", "pid": std::process::id(), "argv": argv,
+                "cwd": std::env::current_dir().map(|p| p.display().to_string()).unwrap_or_default(),
+                "job_class": crate::hostlock::job_class(env.get("VIBEOS_JOB_CLASS").map(String::as_str)),
+                "build_dir": key});
+            for (k, v) in extra.as_object().into_iter().flatten() {
+                meta[k] = v.clone();
+            }
+            meta["wait_seconds"] = json!(t0.elapsed().as_secs_f64());
+            let _ = file.set_len(0).and_then(|_| file.rewind()).and_then(|_| {
+                file.write_all(meta.to_string().as_bytes())?;
+                file.sync_all()
+            });
+            if announced {
+                println!("[hostlock] lease acquired (builddir) after {:.0}s queued", t0.elapsed().as_secs_f64());
+            }
+            return Ok(Some(file));
+        }
+        drop(file);
+        if Instant::now() >= deadline {
+            return Ok(None);
+        }
+        if !announced {
+            println!("[hostlock] waiting for host CPU lease (builddir; waiting on an unqueued lock)...");
+            announced = true;
+        }
+        std::thread::sleep(Duration::from_millis(500));
+    }
+}
+
 fn flock(file: &fs::File, mode: libc::c_int) -> bool {
     // SAFETY: flock on a descriptor we own for the duration of the call.
     unsafe { libc::flock(file.as_raw_fd(), mode) == 0 }
@@ -199,52 +245,6 @@ impl Door<'_> {
 
     // ---- resources -----------------------------------------------------------------------
 
-    /// `hostlock.acquire_build_dir`: the build dir's exclusive lock, keyed by its real path;
-    /// None on timeout. A wait is announced once, and its end, as Python's `_acquire_one`.
-    fn acquire_build_dir(&self, build: &Path, timeout: f64, extra: Value) -> Result<Option<fs::File>> {
-        use sha1::Digest as _;
-        let key = build.canonicalize().unwrap_or_else(|_| build.to_path_buf()).display().to_string();
-        let env: Environment = std::env::vars().collect();
-        let dir = crate::cli_front::hostlock_dir(&env);
-        fs::create_dir_all(&dir)?;
-        let slug = format!("{:x}", sha1::Sha1::digest(key.as_bytes()));
-        let path = dir.join(format!("builddir-{}", &slug[..16]));
-        let t0 = Instant::now();
-        let deadline = t0 + Duration::from_secs_f64(timeout.max(0.0));
-        let mut announced = false;
-        loop {
-            let mut file = fs::OpenOptions::new().read(true).write(true).create(true).truncate(false).open(&path)?;
-            if flock(&file, libc::LOCK_EX | libc::LOCK_NB) {
-                let argv: String = std::env::args().collect::<Vec<_>>().join(" ").chars().take(200).collect();
-                let mut meta = json!({"v": 1, "kind": "builddir", "pid": std::process::id(), "argv": argv,
-                    "cwd": std::env::current_dir().map(|p| p.display().to_string()).unwrap_or_default(),
-                    "job_class": crate::hostlock::job_class(env.get("VIBEOS_JOB_CLASS").map(String::as_str)),
-                    "build_dir": key});
-                for (k, v) in extra.as_object().into_iter().flatten() {
-                    meta[k] = v.clone();
-                }
-                meta["wait_seconds"] = json!(t0.elapsed().as_secs_f64());
-                let _ = file.set_len(0).and_then(|_| file.rewind()).and_then(|_| {
-                    file.write_all(meta.to_string().as_bytes())?;
-                    file.sync_all()
-                });
-                if announced {
-                    println!("[hostlock] lease acquired (builddir) after {:.0}s queued", t0.elapsed().as_secs_f64());
-                }
-                return Ok(Some(file));
-            }
-            drop(file);
-            if Instant::now() >= deadline {
-                return Ok(None);
-            }
-            if !announced {
-                println!("[hostlock] waiting for host CPU lease (builddir; waiting on an unqueued lock)...");
-                announced = true;
-            }
-            std::thread::sleep(Duration::from_millis(500));
-        }
-    }
-
     /// `build_resources_open` = `hostlock.build_lock` + `hostjobs.ensure`.
     fn open_resources(&mut self, a: &Value) -> Result<Value> {
         let start = Instant::now();
@@ -263,7 +263,7 @@ impl Door<'_> {
         }
         let timeout = std::env::var("VIBEOS_HOST_LOCK_TIMEOUT").ok().and_then(|v| v.parse().ok()).unwrap_or(3600.0);
         let build = PathBuf::from(a["build"].as_str().unwrap_or(""));
-        match self.acquire_build_dir(&build, timeout, json!({"arch": a["arch"]}))? {
+        match acquire_build_dir(&build, timeout, json!({"arch": a["arch"]}))? {
             Some(f) => self.dir_lock = Some(f),
             None => return refused(self, "build-directory admission timed out; refusing unlocked work".into()),
         }
@@ -689,7 +689,7 @@ impl Host for Door<'_> {
                     std::env::var("VIBEOS_HOST_LOCK_TIMEOUT").ok().and_then(|v| v.parse().ok()).unwrap_or(3600.0)
                 };
                 let build = PathBuf::from(a["build"].as_str().unwrap_or(""));
-                match self.acquire_build_dir(&build, timeout,
+                match acquire_build_dir(&build, timeout,
                     json!({"arch": "i386", "reader": "amd64 SysWOW64 staging"}))? {
                     Some(f) => {
                         self.source_locks.push(f);

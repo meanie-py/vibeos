@@ -1367,7 +1367,9 @@ fn direct_body(repo: &Path, env: &Environment, args: &Value, run: &mut Run) -> R
     git(repo, &["fetch", "origin"])?;
     let head = merge_master(repo, run)?;
     let tree = git(repo, &["rev-parse", "HEAD^{tree}"])?;
-    match direct_gate_skip(repo, &tree)? {
+    let skip = direct_gate_skip(repo, &tree)?;
+    let gated = skip.is_none();
+    match skip {
         Some(skip) => run.add(Stage::new("gate", "skip", skip)),
         None => run_gate(repo, run, args)?,
     }
@@ -1397,6 +1399,19 @@ fn direct_body(repo: &Path, env: &Environment, args: &Value, run: &mut Run) -> R
         });
     }
     drop(lock);
+    // Only a commit on master is one every lane can have behind it, so this follows the
+    // push; and it takes minutes, so it follows the lock.
+    if !flag(args, "no_push") {
+        for arch in crate::cli_seed::LANDED {
+            let store = vibeos_build::cli_build_entry::default_store(
+                &json!({"env": full_env(&[]), "home": env.get("HOME")}),
+            );
+            run.add(match crate::cli_seed::root() {
+                Ok(seeds) => crate::cli_seed::publish_landed(repo, arch, gated, &seeds, &store),
+                Err(e) => Stage::new(&format!("seed:{arch}"), "warn", e),
+            });
+        }
+    }
     run.extra["branch"] = json!(branch);
     run.extra["head"] = json!(head);
     run.extra["queued_s"] = json!((queued * 10.0).round() / 10.0);
