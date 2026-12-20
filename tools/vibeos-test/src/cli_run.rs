@@ -41,6 +41,13 @@ impl Stage {
     }
 }
 
+/// The worktree this process serves, set once by the front door, so every run records the
+/// commit it STARTED from. Unset (unit tests), a run records only the state it ended in.
+static REPO: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+pub fn serve(repo: &Path) {
+    let _ = REPO.set(repo.to_owned());
+}
+
 pub struct Run {
     command: String,
     arch: String,
@@ -61,7 +68,7 @@ impl Run {
             std::env::var("VIBEOS_ARTIFACT_ROOT").unwrap_or_else(|_| "/tmp/vibeos-cli".into());
         let created = cli_artifacts::create(&json!({
             "artifact_root": root, "command": command, "arch": arch,
-            "owner": std::process::id(),
+            "owner": std::process::id(), "repo": REPO.get(),
         }))?;
         Ok(Self {
             command: command.into(),

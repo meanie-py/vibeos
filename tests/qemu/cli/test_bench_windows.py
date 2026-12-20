@@ -47,6 +47,12 @@ def test_standalone_windows_http_and_tftp():
         text=True,
         timeout=60,
     )
+    if backend.interop_launch_failed(run):
+        # run_interop already retried once. Interop is down on this host, which says nothing
+        # about the services: say so instead of failing (batch 452) or passing quietly.
+        pytest.skip(
+            f"WSL interop unavailable (powershell.exe never started twice): {run.stderr.strip()}"
+        )
     assert run.returncode == 0, run.stdout + run.stderr
     assert "WINDOWS_BENCH_SERVICES_OK" in run.stdout
 
@@ -81,3 +87,16 @@ def test_interop_launch_failure_is_retried_once_and_nothing_else_is(monkeypatch)
     with pytest.raises(subprocess.CalledProcessError):
         backend.run_interop(["powershell.exe"], capture_output=True, text=True, check=True)
     assert len(calls) == 2
+
+
+def test_interop_down_skips_with_a_reason_and_real_failures_stay_red(monkeypatch):
+    """The services test skips, with a reason, only when interop never launched powershell.exe
+    (twice, after run_interop's retry); a failure from the script itself still fails."""
+    vsock = "<3>WSL (2552400 - ) ERROR: UtilAcceptVsock:281: accept4 failed 110\n"
+    down = subprocess.CompletedProcess([], 1, "", vsock)
+    assert backend.interop_launch_failed(down)
+    assert not backend.interop_launch_failed(subprocess.CompletedProcess([], 0, "", vsock))
+    assert not backend.interop_launch_failed(
+        subprocess.CompletedProcess([], 1, "", "Copy-Item: access denied")
+    )
+    assert not backend.interop_launch_failed(subprocess.CompletedProcess([], 1, None, None))

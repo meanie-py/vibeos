@@ -358,7 +358,8 @@ unsafe fn user_get_language_id_impl() -> USHORT {
     if NT_SUCCESS(ZwOpenKey(&mut KeyHandle, KEY_READ, &mut ObAttr)) {
         let pKeyInfo = ExAllocatePoolWithTag(PagedPool, Size as _, TAG_STRING)
             as PKEY_VALUE_PARTIAL_INFORMATION;
-        if !pKeyInfo.is_null() {
+        // SAFETY: the temporary Unicode view is consumed by the integer conversion.
+        if let Some(pKeyInfo) = kernel_safety::PoolBuffer::adopt(pKeyInfo, TAG_STRING, ExFreePoolWithTag) {
             let default_str: [u16; 8] = {
                 let s = "Default\0";
                 let mut arr = [0u16; 8];
@@ -375,19 +376,19 @@ unsafe fn user_get_language_id_impl() -> USHORT {
                 KeyHandle,
                 &mut Language,
                 KeyValuePartialInformation,
-                pKeyInfo as *mut _,
+                pKeyInfo.as_ptr() as *mut _,
                 Size,
                 &mut Size,
             )) {
                 RtlInitUnicodeString(
                     &mut Language,
-                    core::ptr::addr_of!((*pKeyInfo).Data) as PWSTR,
+                    core::ptr::addr_of!((*pKeyInfo.as_ptr()).Data) as PWSTR,
                 );
                 if !NT_SUCCESS(RtlUnicodeStringToInteger(&mut Language, 16, &mut Ret)) {
                     Ret = ((SUBLANG_DEFAULT as ULONG) << 10) | (LANG_ENGLISH as ULONG);
                 }
             }
-            ExFreePoolWithTag(pKeyInfo as *mut _, TAG_STRING);
+            drop(pKeyInfo);
         }
         ZwClose(KeyHandle);
     }

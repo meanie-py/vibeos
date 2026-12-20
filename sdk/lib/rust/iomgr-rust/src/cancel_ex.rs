@@ -226,9 +226,13 @@ pub unsafe extern "system" fn NtCancelIoFileEx(
         return status;
     }
 
+    // SAFETY: with_reports joins all APCs before dropping the file lookup count.
+    let Some(FileObject) = crate::HANDLE_REFS.adopt(FileObject) else {
+        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+    };
     // Compared, never dereferenced: a user pointer needs no probe.
     let req = CancelRequest {
-        file: FileObject,
+        file: FileObject.as_ptr(),
         iosb: opaque_ptr_const(IoRequestToCancel) as PVOID,
         sync_only: false,
         found: AtomicU32::new(0),
@@ -247,7 +251,7 @@ pub unsafe extern "system" fn NtCancelIoFileEx(
     });
     let status = finish(&req, IoStatusBlock, mode);
 
-    ObDereferenceObject(FileObject as PVOID);
+    drop(FileObject);
     status
 }
 
@@ -288,6 +292,10 @@ pub unsafe extern "system" fn NtCancelSynchronousIoFile(
         return status;
     }
 
+    // SAFETY: with_reports joins all APCs before dropping the thread lookup count.
+    let Some(Thread) = crate::HANDLE_REFS.adopt(Thread) else {
+        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+    };
     let req = CancelRequest {
         file: core::ptr::null_mut(),
         iosb: opaque_ptr_const(IoRequestToCancel) as PVOID,
@@ -298,11 +306,11 @@ pub unsafe extern "system" fn NtCancelSynchronousIoFile(
     // when a later allocation or insertion fails.
     with_token::<Passive, _>(|token| {
         token.with_reports(&req, |batch| {
-            cancel_in_thread(batch, Thread);
+            cancel_in_thread(batch, Thread.as_ptr());
         });
     });
     let status = finish(&req, IoStatusBlock, mode);
 
-    ObDereferenceObject(Thread as PVOID);
+    drop(Thread);
     status
 }

@@ -1,9 +1,10 @@
+use ntkrnl_sys::token::{with_token, wait_for, BelowDispatch, Dispatch, RunToken};
 use ntkrnl_sys::base::*;
 use ntkrnl_sys::constants::*;
 use ntkrnl_sys::ex::*;
 use ntkrnl_sys::ke::*;
 use ntkrnl_sys::mm::*;
-use ntkrnl_sys::ddk::{ExAcquireFastMutex, ExReleaseFastMutex, _KWAIT_REASON_Executive, FAST_MUTEX, KEVENT, KDPC, KeInitializeDpc, KeInitializeEvent, KeInsertQueueDpc, KeWaitForSingleObject, _EVENT_TYPE_NotificationEvent, UINT32, UINT8};
+use ntkrnl_sys::ddk::{ExAcquireFastMutex, ExReleaseFastMutex, _KWAIT_REASON_Executive, FAST_MUTEX, KEVENT, KDPC, KeInitializeDpc, KeInitializeEvent, KeInsertQueueDpc, _EVENT_TYPE_NotificationEvent, UINT32, UINT8};
 // KeInitializeSpinLock + ExInitializeFastMutex are FORCEINLINE in the DDK (no
 // exported symbol) — use the ntkrnl-sys inline impls, not a ddk extern, or the
 // cohab link fails with undefined _KeInitializeSpinLock/_ExInitializeFastMutex.
@@ -228,7 +229,9 @@ pub const ACPI_SYSTEM_HID: [::core::ffi::c_char; 9] =
 pub const ACPI_THERMAL_HID: [::core::ffi::c_char; 12] =
     unsafe { ::core::mem::transmute::<[u8; 12], [::core::ffi::c_char; 12]>(*b"ThermalZone\0") };
 
-pub static mut event_is_open: ::core::ffi::c_int = 0;
+// Event producers can run on a different processor from the waiting
+// thread. This hint owns no queue entries. The spin lock protects the list.
+static EVENT_WAITERS: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
 
 // #[no_mangle]: acpienum.c (still C) reads `acpi_root` as an extern global, so the
 // cohab archive must export the unmangled symbol.
@@ -718,11 +721,15 @@ pub unsafe extern "system" fn acpi_bus_generate_event_dpc(
     SystemArgument1: PVOID,
     SystemArgument2: PVOID,
 ) {
-    acpi_bus_generate_event_dpc_impl(Dpc, DeferredContext, SystemArgument1, SystemArgument2)
+    // KeInitializeDpc installs this routine on the event DPC.
+    with_token::<Dispatch, _>(|mut run| {
+        acpi_bus_generate_event_dpc_impl(&mut run, Dpc, DeferredContext, SystemArgument1, SystemArgument2)
+    });
 }
 
 #[inline(always)]
 unsafe fn acpi_bus_generate_event_dpc_impl(
+    run: &mut RunToken<'_, Dispatch>,
     _Dpc: *mut ntkrnl_sys::ddk::_KDPC,
     _DeferredContext: PVOID,
     SystemArgument1: PVOID,
@@ -730,7 +737,6 @@ unsafe fn acpi_bus_generate_event_dpc_impl(
 ) {
     let device = SystemArgument1 as *mut acpi_device;
     let TypeData = SystemArgument2 as ULONG_PTR;
-    let mut OldIrql: KIRQL = 0;
 
     let event = ExAllocatePoolWithTag(
         NonPagedPool,
@@ -755,9 +761,9 @@ unsafe fn acpi_bus_generate_event_dpc_impl(
     (*event).type_ = ((TypeData & 0xFF000000) >> 24) as UINT32;
     (*event).data = (TypeData & 0x00FFFFFF) as UINT32;
 
-    KeAcquireSpinLock(&raw mut acpi_bus_event_lock, &mut OldIrql);
-    list_add_tail(&mut (*event).node, &raw mut acpi_bus_event_list);
-    KeReleaseSpinLock(&raw mut acpi_bus_event_lock, OldIrql);
+    run.with_spin_lock((&raw mut acpi_bus_event_lock).cast(), || {
+        list_add_tail(&raw mut (*event).node, &raw mut acpi_bus_event_list);
+    });
 
     KeSetEvent(&raw mut AcpiEventQueue as *mut _ as *mut core::ffi::c_void, IO_NO_INCREMENT as i32, FALSE as BOOLEAN);
 }
@@ -773,7 +779,7 @@ pub unsafe extern "C" fn acpi_bus_generate_event(
         return (0x1 | 0x1000) as i32;
     }
 
-    if event_is_open == 0 {
+    if EVENT_WAITERS.load(core::sync::atomic::Ordering::SeqCst) == 0 {
         return 0;
     }
 
@@ -788,34 +794,42 @@ pub unsafe extern "C" fn acpi_bus_generate_event(
 pub unsafe extern "C" fn acpi_bus_receive_event(
     event: *mut acpi_bus_event,
 ) -> i32 {
-    let entry: *mut acpi_bus_event;
-    let mut old_irql: KIRQL = 0;
-
     if event.is_null() {
         return AE_BAD_PARAMETER as i32;
     }
 
-    event_is_open += 1;
-    KeWaitForSingleObject(
-        &raw mut AcpiEventQueue as *mut _ as *mut core::ffi::c_void,
-        _KWAIT_REASON_Executive,
-        0i8,
-        0u8,
-        core::ptr::null_mut(),
-    );
-    event_is_open -= 1;
-    KeClearEvent(&raw mut AcpiEventQueue as *mut _ as *mut core::ffi::c_void);
-
-    if list_empty(&raw mut acpi_bus_event_list) != 0 {
-        return AE_NOT_FOUND as i32;
-    }
-
-    KeAcquireSpinLock(&raw mut acpi_bus_event_lock, &mut old_irql);
-    entry = list_entry!(acpi_bus_event_list.next, acpi_bus_event, node);
-    if !entry.is_null() {
-        list_del(&mut (*entry).node);
-    }
-    KeReleaseSpinLock(&raw mut acpi_bus_event_lock, old_irql);
+    // Keep the wait outside the queue lock. Multiple receivers can wake
+    // for the same event, so check and unlink under one acquisition.
+    let entry = with_token::<BelowDispatch, _>(|run| {
+        EVENT_WAITERS.fetch_add(1, core::sync::atomic::Ordering::SeqCst);
+        wait_for(
+            run,
+            (&raw mut AcpiEventQueue).cast(),
+            _KWAIT_REASON_Executive as u32,
+            0i8,
+            0u8,
+            core::ptr::null_mut(),
+            |mut resumed, _| {
+                EVENT_WAITERS.fetch_sub(1, core::sync::atomic::Ordering::SeqCst);
+                resumed.with_spin_lock((&raw mut acpi_bus_event_lock).cast(), || {
+                    let mut entry = core::ptr::null_mut();
+                    if list_empty(&raw mut acpi_bus_event_list) == 0 {
+                        entry = list_entry!(acpi_bus_event_list.next, acpi_bus_event, node);
+                        if !entry.is_null() {
+                            list_del(&raw mut (*entry).node);
+                        }
+                    }
+                    // A notification can cover more than one queued item.
+                    // KeClearEvent is a non-waiting reset. Serialize it with
+                    // insertion, so a later enqueue always has a fresh signal.
+                    if list_empty(&raw mut acpi_bus_event_list) != 0 {
+                        KeClearEvent((&raw mut AcpiEventQueue).cast());
+                    }
+                    entry
+                })
+            },
+        )
+    });
 
     if entry.is_null() {
         return AE_NOT_FOUND as i32;
@@ -1183,9 +1197,11 @@ pub unsafe extern "C" fn acpi_bus_register_driver(
         return (0x1 | 0x1000) as i32;
     }
 
-    ExAcquireFastMutex(&raw mut acpi_bus_drivers_lock);
-    list_add_tail(&mut (*driver).node, &raw mut acpi_bus_drivers);
-    ExReleaseFastMutex(&raw mut acpi_bus_drivers_lock);
+    with_token::<BelowDispatch, _>(|mut run| {
+        run.with_fast_mutex(&raw mut acpi_bus_drivers_lock, || {
+            list_add_tail(&raw mut (*driver).node, &raw mut acpi_bus_drivers);
+        })
+    });
 
     acpi_bus_walk(
         acpi_root,
@@ -1215,9 +1231,11 @@ pub unsafe extern "C" fn acpi_bus_unregister_driver(
         return;
     }
 
-    ExAcquireFastMutex(&raw mut acpi_bus_drivers_lock);
-    list_del(&raw mut (*driver).node);
-    ExReleaseFastMutex(&raw mut acpi_bus_drivers_lock);
+    with_token::<BelowDispatch, _>(|mut run| {
+        run.with_fast_mutex(&raw mut acpi_bus_drivers_lock, || {
+            list_del(&raw mut (*driver).node);
+        })
+    });
 }
 
 unsafe fn acpi_bus_get_flags(device: *mut acpi_device) -> i32 {

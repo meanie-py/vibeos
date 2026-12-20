@@ -1,3 +1,4 @@
+use ntkrnl_sys::token::{with_token, AtMostDispatch};
 use crate::types::*;
 use crate::glue::*;
 use ntkrnl_sys::globals::*;
@@ -281,86 +282,73 @@ pub unsafe extern "system" fn USBPORT_EndpointHasQueuedTransfers(
     Endpoint: PUSBPORT_ENDPOINT,
     TransferCount: PULONG,
 ) -> BOOLEAN {
-    let mut Entry: PLIST_ENTRY;
-    let mut Transfer: PUSBPORT_TRANSFER = core::ptr::null_mut();
-    let mut Result: BOOLEAN = 0;
-
     DPRINT_CORE!(b"USBPORT_EndpointHasQueuedTransfers: ... \n\0".as_ptr() as *const i8);
 
-    KeAcquireSpinLock(
-        (core::ptr::addr_of_mut!((*Endpoint).EndpointSpinLock) as *mut usize),
-        core::ptr::addr_of_mut!((*Endpoint).EndpointOldIrql),
-    );
+    // The optional count is a caller stack slot. Keep the saved IRQL local to the walk.
+    with_token::<AtMostDispatch, _>(|mut run| {
+        run.with_spin_lock((&raw mut (*Endpoint).EndpointSpinLock).cast(), || {
+            let mut Entry: PLIST_ENTRY;
+            let mut Transfer: PUSBPORT_TRANSFER = core::ptr::null_mut();
+            let mut Result: BOOLEAN = 0;
 
-    if !IsListEmpty(core::ptr::addr_of_mut!((*Endpoint).PendingTransferList)) {
-        Result = 1;
-    }
-
-    if !IsListEmpty(core::ptr::addr_of_mut!((*Endpoint).TransferList)) {
-        Result = 1;
-
-        if !TransferCount.is_null() {
-            *TransferCount = 0;
-
-            Entry = (*Endpoint).TransferList.Flink;
-            while !Entry.is_null()
-                && Entry != core::ptr::addr_of_mut!((*Endpoint).TransferList)
-            {
-                Transfer = (Entry as usize)
-                    .wrapping_sub(core::mem::offset_of!(USBPORT_TRANSFER, TransferLink))
-                    as *mut USBPORT_TRANSFER;
-
-                if (*Transfer).Flags as u32 & TRANSFER_FLAG_SUBMITED as u32 != 0 {
-                    *TransferCount = (*TransferCount).wrapping_add(1);
-                }
-
-                Entry = (*Transfer).TransferLink.Flink;
+            if !IsListEmpty(core::ptr::addr_of_mut!((*Endpoint).PendingTransferList)) {
+                Result = 1;
             }
-        }
-    }
 
-    KeReleaseSpinLock(
-        (core::ptr::addr_of_mut!((*Endpoint).EndpointSpinLock) as *mut usize),
-        (*Endpoint).EndpointOldIrql,
-    );
+            if !IsListEmpty(core::ptr::addr_of_mut!((*Endpoint).TransferList)) {
+                Result = 1;
 
-    return Result;
+                if !TransferCount.is_null() {
+                    *TransferCount = 0;
+
+                    Entry = (*Endpoint).TransferList.Flink;
+                    while !Entry.is_null()
+                        && Entry != core::ptr::addr_of_mut!((*Endpoint).TransferList)
+                    {
+                        Transfer = (Entry as usize)
+                            .wrapping_sub(core::mem::offset_of!(USBPORT_TRANSFER, TransferLink))
+                            as *mut USBPORT_TRANSFER;
+
+                        if (*Transfer).Flags as u32 & TRANSFER_FLAG_SUBMITED as u32 != 0 {
+                            *TransferCount = (*TransferCount).wrapping_add(1);
+                        }
+
+                        Entry = (*Transfer).TransferLink.Flink;
+                    }
+                }
+            }
+            Result
+        })
+    })
 }
 
 #[no_mangle]
 pub unsafe extern "system" fn USBPORT_NukeAllEndpoints(FdoDevice: PDEVICE_OBJECT) {
     let mut FdoExtension: PUSBPORT_DEVICE_EXTENSION;
-    let mut EndpointList: PLIST_ENTRY;
-    let mut Endpoint: PUSBPORT_ENDPOINT;
-    let mut OldIrql: KIRQL = 0;
 
     FdoExtension = (*FdoDevice).DeviceExtension as PUSBPORT_DEVICE_EXTENSION;
 
-    KeAcquireSpinLock(
-        (core::ptr::addr_of_mut!((*FdoExtension).EndpointListSpinLock) as *mut usize),
-        core::ptr::addr_of_mut!(OldIrql),
-    );
+    with_token::<AtMostDispatch, _>(|mut run| {
+        run.with_spin_lock((&raw mut (*FdoExtension).EndpointListSpinLock).cast(), || {
+            let mut EndpointList: PLIST_ENTRY;
+            let mut Endpoint: PUSBPORT_ENDPOINT;
+            EndpointList = (*FdoExtension).EndpointList.Flink;
 
-    EndpointList = (*FdoExtension).EndpointList.Flink;
+            while !EndpointList.is_null()
+                && EndpointList != core::ptr::addr_of_mut!((*FdoExtension).EndpointList)
+            {
+                Endpoint = (EndpointList as usize)
+                    .wrapping_sub(core::mem::offset_of!(USBPORT_ENDPOINT, EndpointLink))
+                    as *mut USBPORT_ENDPOINT;
 
-    while !EndpointList.is_null()
-        && EndpointList != core::ptr::addr_of_mut!((*FdoExtension).EndpointList)
-    {
-        Endpoint = (EndpointList as usize)
-            .wrapping_sub(core::mem::offset_of!(USBPORT_ENDPOINT, EndpointLink))
-            as *mut USBPORT_ENDPOINT;
+                if (*Endpoint).Flags & ENDPOINT_FLAG_ROOTHUB_EP0 == 0 {
+                    (*Endpoint).Flags |= ENDPOINT_FLAG_NUKE;
+                }
 
-        if (*Endpoint).Flags & ENDPOINT_FLAG_ROOTHUB_EP0 == 0 {
-            (*Endpoint).Flags |= ENDPOINT_FLAG_NUKE;
-        }
-
-        EndpointList = (*Endpoint).EndpointLink.Flink;
-    }
-
-    KeReleaseSpinLock(
-        (core::ptr::addr_of_mut!((*FdoExtension).EndpointListSpinLock) as *mut usize),
-        OldIrql,
-    );
+                EndpointList = (*Endpoint).EndpointLink.Flink;
+            }
+        })
+    });
 }
 
 #[no_mangle]
@@ -566,78 +554,49 @@ pub unsafe extern "system" fn USBPORT_DeleteEndpoint(
 ) -> BOOLEAN {
     const USB_PORT_TAG: u32 = 0x70627375;
 
-    let FdoExtension: PUSBPORT_DEVICE_EXTENSION;
-    let Result: BOOLEAN;
-    let mut OldIrql: KIRQL = 0;
+    let FdoExtension = (*FdoDevice).DeviceExtension as PUSBPORT_DEVICE_EXTENSION;
+    let deferred = with_token::<AtMostDispatch, _>(|mut run| {
+        run.with_spin_lock((&raw mut (*FdoExtension).EpStateChangeSpinLock).cast(), || {
+            if !(*Endpoint).StateChangeLink.Flink.is_null() && !(*Endpoint).StateChangeLink.Blink.is_null()
+            {
+                RemoveEntryList(core::ptr::addr_of_mut!((*Endpoint).StateChangeLink));
+            }
 
-    FdoExtension = (*FdoDevice).DeviceExtension as PUSBPORT_DEVICE_EXTENSION;
+            (*Endpoint).StateChangeLink.Flink = core::ptr::null_mut();
+            (*Endpoint).StateChangeLink.Blink = core::ptr::null_mut();
+        });
 
-    let mut StateChangeOldIrql: KIRQL = 0;
-    KeAcquireSpinLock(
-        (core::ptr::addr_of_mut!((*FdoExtension).EpStateChangeSpinLock) as *mut usize),
-        core::ptr::addr_of_mut!(StateChangeOldIrql),
-    );
-
-    if !(*Endpoint).StateChangeLink.Flink.is_null() && !(*Endpoint).StateChangeLink.Blink.is_null()
-    {
-        RemoveEntryList(core::ptr::addr_of_mut!((*Endpoint).StateChangeLink));
+        let defer = (!(*Endpoint).WorkerLink.Flink.is_null() && !(*Endpoint).WorkerLink.Blink.is_null())
+            || (*Endpoint).LockCounter != -1;
+        run.with_spin_lock((&raw mut (*FdoExtension).EndpointListSpinLock).cast(), || {
+            if defer {
+                // Preserve the existing endpoint-list then closed-list lock order.
+                ExInterlockedInsertTailList(
+                    core::ptr::addr_of_mut!((*FdoExtension).EndpointClosedList),
+                    core::ptr::addr_of_mut!((*Endpoint).CloseLink),
+                    core::ptr::addr_of_mut!((*FdoExtension).EndpointClosedSpinLock),
+                );
+            } else {
+                RemoveEntryList(core::ptr::addr_of_mut!((*Endpoint).EndpointLink));
+                (*Endpoint).EndpointLink.Flink = core::ptr::null_mut();
+                (*Endpoint).EndpointLink.Blink = core::ptr::null_mut();
+            }
+        });
+        defer
+    });
+    if deferred {
+        return 0;
     }
 
-    (*Endpoint).StateChangeLink.Flink = core::ptr::null_mut();
-    (*Endpoint).StateChangeLink.Blink = core::ptr::null_mut();
+    // No list lock crosses the miniport callback or deallocation.
+    MiniportCloseEndpoint(FdoDevice, Endpoint);
 
-    KeReleaseSpinLock(
-        (core::ptr::addr_of_mut!((*FdoExtension).EpStateChangeSpinLock) as *mut usize),
-        StateChangeOldIrql,
-    );
-
-    if (!(*Endpoint).WorkerLink.Flink.is_null() && !(*Endpoint).WorkerLink.Blink.is_null())
-        || (*Endpoint).LockCounter != -1
-    {
-        KeAcquireSpinLock(
-            (core::ptr::addr_of_mut!((*FdoExtension).EndpointListSpinLock) as *mut usize),
-            core::ptr::addr_of_mut!(OldIrql),
-        );
-
-        ExInterlockedInsertTailList(
-            core::ptr::addr_of_mut!((*FdoExtension).EndpointClosedList),
-            core::ptr::addr_of_mut!((*Endpoint).CloseLink),
-            core::ptr::addr_of_mut!((*FdoExtension).EndpointClosedSpinLock),
-        );
-
-        KeReleaseSpinLock(
-            (core::ptr::addr_of_mut!((*FdoExtension).EndpointListSpinLock) as *mut usize),
-            OldIrql,
-        );
-
-        Result = 0;
-    } else {
-        KeAcquireSpinLock(
-            (core::ptr::addr_of_mut!((*FdoExtension).EndpointListSpinLock) as *mut usize),
-            core::ptr::addr_of_mut!(OldIrql),
-        );
-
-        RemoveEntryList(core::ptr::addr_of_mut!((*Endpoint).EndpointLink));
-        (*Endpoint).EndpointLink.Flink = core::ptr::null_mut();
-        (*Endpoint).EndpointLink.Blink = core::ptr::null_mut();
-
-        KeReleaseSpinLock(
-            (core::ptr::addr_of_mut!((*FdoExtension).EndpointListSpinLock) as *mut usize),
-            OldIrql,
-        );
-
-        MiniportCloseEndpoint(FdoDevice, Endpoint);
-
-        if !(*Endpoint).HeaderBuffer.is_null() {
-            USBPORT_FreeCommonBuffer(FdoDevice, (((*Endpoint).HeaderBuffer as *mut c_void)) as _);
-        }
-
-        ExFreePoolWithTag(Endpoint as *mut core::ffi::c_void, USB_PORT_TAG);
-
-        Result = 1;
+    if !(*Endpoint).HeaderBuffer.is_null() {
+        USBPORT_FreeCommonBuffer(FdoDevice, (((*Endpoint).HeaderBuffer as *mut c_void)) as _);
     }
 
-    return Result;
+    ExFreePoolWithTag(Endpoint as *mut core::ffi::c_void, USB_PORT_TAG);
+    1
 }
 
 #[no_mangle]
@@ -696,7 +655,6 @@ pub unsafe extern "system" fn USBPORT_ClosePipe(
 ) {
 
     let mut FdoExtension: PUSBPORT_DEVICE_EXTENSION;
-    let mut PdoExtension: PUSBPORT_RHDEVICE_EXTENSION;
     let Endpoint: PUSBPORT_ENDPOINT;
     let Packet: PUSBPORT_REGISTRATION_PACKET;
     let TtExtension: PUSB2_TT_EXTENSION;
@@ -721,22 +679,16 @@ pub unsafe extern "system" fn USBPORT_ClosePipe(
 
     Endpoint = (*PipeHandle).Endpoint as PUSBPORT_ENDPOINT;
 
-    KeAcquireSpinLock(
-        (core::ptr::addr_of_mut!((*FdoExtension).EndpointListSpinLock) as *mut usize),
-        core::ptr::addr_of_mut!(OldIrql),
-    );
-
-    if (*Endpoint).Flags & ENDPOINT_FLAG_ROOTHUB_EP0 != 0
-        && (*Endpoint).EndpointProperties.TransferType == USBPORT_TRANSFER_TYPE_INTERRUPT
-    {
-        PdoExtension = (*(*FdoExtension).RootHubPdo).DeviceExtension as PUSBPORT_RHDEVICE_EXTENSION;
-        (*PdoExtension).Endpoint = core::ptr::null_mut();
-    }
-
-    KeReleaseSpinLock(
-        (core::ptr::addr_of_mut!((*FdoExtension).EndpointListSpinLock) as *mut usize),
-        OldIrql,
-    );
+    with_token::<AtMostDispatch, _>(|mut run| {
+        run.with_spin_lock((&raw mut (*FdoExtension).EndpointListSpinLock).cast(), || {
+            if (*Endpoint).Flags & ENDPOINT_FLAG_ROOTHUB_EP0 != 0
+                && (*Endpoint).EndpointProperties.TransferType == USBPORT_TRANSFER_TYPE_INTERRUPT
+            {
+                let PdoExtension = (*(*FdoExtension).RootHubPdo).DeviceExtension as PUSBPORT_RHDEVICE_EXTENSION;
+                (*PdoExtension).Endpoint = core::ptr::null_mut();
+            }
+        })
+    });
 
     loop {
         IsReady = 1;

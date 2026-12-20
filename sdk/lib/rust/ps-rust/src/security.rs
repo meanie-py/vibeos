@@ -366,7 +366,6 @@ pub unsafe extern "system" fn NtOpenProcessTokenEx(
 ) -> NTSTATUS {
     let ProcessHandle = opaque_ptr(ProcessHandle);
     let TokenHandle = opaque_ptr(TokenHandle);
-    let mut Token: PACCESS_TOKEN = core::ptr::null_mut();
     let mut hToken: HANDLE = core::ptr::null_mut();
     let PreviousMode = ExGetPreviousMode();
     let mut Status: NTSTATUS;
@@ -379,23 +378,23 @@ pub unsafe extern "system" fn NtOpenProcessTokenEx(
 
     let HandleAttributes = ObpValidateAttributes(HandleAttributes, PreviousMode);
 
-    Status = PsOpenTokenOfProcess(ProcessHandle, &Token as *const _ as *mut PACCESS_TOKEN);
+    let token = match reference_process_token(ProcessHandle) {
+        Ok((_, token)) => token,
+        Err(status) => return status,
+    };
+    Status = ObOpenObjectByPointer(
+        token.as_ptr(),
+        HandleAttributes,
+        core::ptr::null_mut(),
+        DesiredAccess,
+        SeTokenObjectType as POBJECT_TYPE,
+        PreviousMode,
+        &mut hToken,
+    );
+    drop(token);
     if Status >= 0 {
-        Status = ObOpenObjectByPointer(
-            Token as PVOID,
-            HandleAttributes,
-            core::ptr::null_mut(),
-            DesiredAccess,
-            SeTokenObjectType as POBJECT_TYPE,
-            PreviousMode,
-            &mut hToken,
-        );
-        ObDereferenceObject(Token as PVOID);
-
-        if Status >= 0 {
-            if let Err(s) = probe_write_user(TokenHandle, hToken, PreviousMode) {
-                return s;
-            }
+        if let Err(s) = probe_write_user(TokenHandle, hToken, PreviousMode) {
+            return s;
         }
     }
 
@@ -429,6 +428,22 @@ pub unsafe extern "system" fn PsOpenTokenOfProcess(
 ) -> NTSTATUS {
     let ProcessHandle = opaque_ptr(ProcessHandle);
     let Token = opaque_ptr(Token);
+    let (status, token) = match reference_process_token(ProcessHandle) {
+        Ok(result) => result,
+        Err(error) => return error,
+    };
+    // This internal PS ABI takes kernel storage even for user-mode handle
+    // lookups. Transfer the reference only after a successful output copy.
+    if let Err(error) = probe_write_user(Token, token.as_ptr(), KernelMode) {
+        return error;
+    }
+    let _ = token.into_raw();
+    status
+}
+
+unsafe fn reference_process_token(
+    ProcessHandle: HANDLE,
+) -> Result<(NTSTATUS, kernel_safety::ObRef<core::ffi::c_void>), NTSTATUS> {
     let mut Process: PEPROCESS = core::ptr::null_mut();
     let Status: NTSTATUS;
 
@@ -437,15 +452,18 @@ pub unsafe extern "system" fn PsOpenTokenOfProcess(
         PROCESS_QUERY_INFORMATION,
         PsProcessType as POBJECT_TYPE,
         ExGetPreviousMode(),
-        &Process as *const _ as *mut PVOID,
+        core::ptr::addr_of_mut!(Process) as *mut PVOID,
         core::ptr::null_mut(),
     );
-    if Status >= 0 {
-        *Token = PsReferencePrimaryToken(Process);
-        ObDereferenceObject(Process as PVOID);
+    if Status < 0 {
+        return Err(Status);
     }
-
-    Status
+    // SAFETY: each successful lookup transfers one ordinary OB count.
+    let process = crate::HANDLE_REFS.adopt(Process)
+        .ok_or(ntkrnl_sys::constants::STATUS_UNSUCCESSFUL)?;
+    let token = crate::HANDLE_REFS.adopt(PsReferencePrimaryToken(process.as_ptr()))
+        .ok_or(ntkrnl_sys::constants::STATUS_NO_TOKEN)?;
+    Ok((Status, token))
 }
 
 #[no_mangle]
@@ -469,23 +487,27 @@ pub unsafe extern "system" fn PsAssignImpersonationToken(
         TOKEN_IMPERSONATE,
         SeTokenObjectType as POBJECT_TYPE,
         ExGetPreviousMode(),
-        &Token as *const _ as *mut PVOID,
+        core::ptr::addr_of_mut!(Token) as *mut PVOID,
         core::ptr::null_mut(),
     );
     if Status < 0 {
         return Status;
     }
 
-    if SeTokenType(Token) != TokenImpersonation {
-        ObDereferenceObject(Token as PVOID);
+    // SAFETY: the successful handle lookup transferred one reference.
+    let Some(Token) = crate::HANDLE_REFS.adopt(Token) else {
+        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+    };
+    if SeTokenType(Token.as_ptr()) != TokenImpersonation {
+        drop(Token);
         return STATUS_BAD_TOKEN_TYPE;
     }
 
-    ImpersonationLevel = SeTokenImpersonationLevel(Token);
+    ImpersonationLevel = SeTokenImpersonationLevel(Token.as_ptr());
 
-    Status = PsImpersonateClient(Thread, Token, 0u8, 0u8, ImpersonationLevel);
+    Status = PsImpersonateClient(Thread, Token.as_ptr(), 0u8, 0u8, ImpersonationLevel);
 
-    ObDereferenceObject(Token as PVOID);
+    drop(Token);
     Status
 }
 
@@ -860,36 +882,44 @@ pub unsafe extern "system" fn NtImpersonateThread(
         THREAD_DIRECT_IMPERSONATION,
         PsThreadType as POBJECT_TYPE,
         PreviousMode,
-        &Thread as *const _ as *mut PVOID,
+        core::ptr::addr_of_mut!(Thread) as *mut PVOID,
         core::ptr::null_mut(),
     );
     if Status >= 0 {
+        // SAFETY: the successful handle lookup transferred one reference.
+        let Some(Thread) = crate::HANDLE_REFS.adopt(Thread) else {
+            return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+        };
         Status = ObReferenceObjectByHandle(
             ThreadToImpersonateHandle,
             THREAD_IMPERSONATE,
             PsThreadType as POBJECT_TYPE,
             PreviousMode,
-            &ThreadToImpersonate as *const _ as *mut PVOID,
+            core::ptr::addr_of_mut!(ThreadToImpersonate) as *mut PVOID,
             core::ptr::null_mut(),
         );
         if Status >= 0 {
+            // SAFETY: the successful handle lookup transferred one reference.
+            let Some(ThreadToImpersonate) = crate::HANDLE_REFS.adopt(ThreadToImpersonate) else {
+                return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+            };
             Status = SeCreateClientSecurity(
-                ThreadToImpersonate,
+                ThreadToImpersonate.as_ptr(),
                 SecurityQualityOfService,
                 0u8,
                 &mut ClientContext,
             );
             if Status >= 0 {
-                SeImpersonateClient(&mut ClientContext, Thread);
+                SeImpersonateClient(&mut ClientContext, Thread.as_ptr());
                 if !ClientContext.ClientToken.is_null() {
                     ObDereferenceObject(ClientContext.ClientToken as PVOID);
                 }
             }
 
-            ObDereferenceObject(ThreadToImpersonate as PVOID);
+            drop(ThreadToImpersonate);
         }
 
-        ObDereferenceObject(Thread as PVOID);
+        drop(Thread);
     }
 
     Status

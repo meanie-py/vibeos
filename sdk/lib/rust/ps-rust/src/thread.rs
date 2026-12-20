@@ -5,7 +5,6 @@ use ntkrnl_sys::base::{STATUS_SUCCESS, STATUS_INSUFFICIENT_RESOURCES,
 use ntkrnl_sys::constants::*;
 use ntkrnl_sys::interlocked::*;
 use ntkrnl_sys::rtl::*;
-use ntkrnl_sys::ke::KeGetCurrentPrcb;
 use ntkrnl_sys::ob::*;
 use ntkrnl_sys::probe::*;
 use ntkrnl_sys::ps::PsGetCurrentProcess;
@@ -235,11 +234,10 @@ unsafe extern "system" fn PspUserThreadStartup(StartRoutine: PKSTART_ROUTINE, St
     while (*SharedUserData).Cookie == 0 {
         let mut SystemTime: LARGE_INTEGER = core::mem::zeroed();
         let mut NewCookie: ULONG;
-        let Prcb: *mut _KPRCB;
 
         KeQuerySystemTime(&mut SystemTime);
-        Prcb = KeGetCurrentPrcb() as *mut _KPRCB;
-        NewCookie = ((*Prcb).MmPageFaultCount as ULONG) ^ (*Prcb).InterruptTime
+        let (faults, interrupts) = ntkrnl_sys::cpu::current_fault_activity();
+        NewCookie = faults ^ interrupts
             ^ SystemTime.u.LowPart ^ (SystemTime.u.HighPart as ULONG)
             ^ ((&SystemTime as *const _ as ULONG_PTR) as ULONG);
 

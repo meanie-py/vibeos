@@ -1793,7 +1793,7 @@ pub unsafe extern "C" fn KiAcquirePrcbLock(prcb: PKPRCB) {
                 ntkrnl_sys::bugcodes::INVALID_WORK_QUEUE_ITEM,
                 (0x64u64 << 40) as _,
                 lr as _,
-                (*ntkrnl_sys::inline::ke::KeGetCurrentPrcb()).Number as _,
+                ntkrnl_sys::cpu::current_number() as _,
                 0,
             );
         }

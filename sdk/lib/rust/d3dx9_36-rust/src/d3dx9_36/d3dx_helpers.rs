@@ -3202,6 +3202,8 @@ unsafe extern "C" fn dxt10_resource_dimension_to_d3dx_resource_type(resource_dim
         DDS_RESOURCE_DIMENSION_TEXTURE3D => return D3DX_RESOURCE_TYPE_TEXTURE_3D,
         _ => {}
     }
+
+    FIXME!("Unhandled DXT10 resource dimension value %u.\n", resource_dimension);
     return D3DX_RESOURCE_TYPE_UNKNOWN;
 }
 unsafe extern "C" fn has_extended_header(header: *const dds_header) -> BOOL {

@@ -158,25 +158,21 @@ pub unsafe extern "C" fn GdiSelectVisRgn(hdc: HDC, prgn: PREGION) {
 
 #[inline(always)]
 unsafe fn GdiSelectVisRgnImpl(hdc: HDC, prgn: PREGION) {
-    let dc: *mut DC = DC_LockDc(hdc);
-    if dc.is_null() {
-        EngSetLastError(ERROR_INVALID_HANDLE);
-        return;
-    }
+    let Some(dc) = crate::dcutil::lock_dc(hdc) else { return; };
 
     if prgn.is_null() {
-        IntGdiReleaseVisRgn(dc);
-        IntSetDefaultRegion(dc);
-        DC_UnlockDc(dc);
+        IntGdiReleaseVisRgn(dc.raw());
+        IntSetDefaultRegion(dc.raw());
+        drop(dc);
         return;
     }
 
-    (*dc).fs |= DC_DIRTY_RAO as i32;
+    (*dc.raw()).fs |= DC_DIRTY_RAO as i32;
 
-    REGION_bCopy((*dc).prgnVis, prgn);
-    REGION_bOffsetRgn((*dc).prgnVis, -(*dc).ptlDCOrig.x, -(*dc).ptlDCOrig.y);
+    REGION_bCopy((*dc.raw()).prgnVis, prgn);
+    REGION_bOffsetRgn((*dc.raw()).prgnVis, -(*dc.raw()).ptlDCOrig.x, -(*dc.raw()).ptlDCOrig.y);
 
-    DC_UnlockDc(dc);
+    drop(dc);
 }
 
 #[cfg(target_arch = "x86")]
@@ -375,7 +371,6 @@ unsafe fn IntGdiExtSelectClipRgn_impl(dc: PDC, prgn: PREGION, fnMode: i32) -> i3
 #[no_mangle]
 pub unsafe extern "system" fn NtGdiExtSelectClipRgn(hDC: HDC, hrgn: HRGN, fnMode: i32) -> i32 {
     let retval: i32;
-    let dc: *mut DC;
     let prgn: PREGION;
 
     if fnMode < RGN_AND as i32 || fnMode > RGN_COPY as i32 {
@@ -383,25 +378,21 @@ pub unsafe extern "system" fn NtGdiExtSelectClipRgn(hDC: HDC, hrgn: HRGN, fnMode
         return ERROR as i32;
     }
 
-    dc = DC_LockDc(hDC);
-    if dc.is_null() {
-        EngSetLastError(ERROR_INVALID_HANDLE);
-        return ERROR as i32;
-    }
+    let Some(dc) = crate::dcutil::lock_dc(hDC) else { return ERROR as i32; };
 
     prgn = REGION_LockRgn(hrgn);
 
     if prgn.is_null() && fnMode != RGN_COPY as i32 {
         retval = ERROR as i32;
     } else {
-        retval = IntGdiExtSelectClipRgn(dc, prgn, fnMode);
+        retval = IntGdiExtSelectClipRgn(dc.raw(), prgn, fnMode);
     }
 
     if !prgn.is_null() {
         REGION_UnlockRgn(prgn);
     }
 
-    DC_UnlockDc(dc);
+    drop(dc);
     retval
 }
 
@@ -419,29 +410,25 @@ pub unsafe extern "C" fn GdiGetClipBox(hdc: HDC, prc: LPRECT) -> i32 {
 
 unsafe fn GdiGetClipBox_impl(hdc: HDC, prc: LPRECT) -> i32 {
 
-    let pdc: PDC;
-    let iComplexity: i32;
-
-    pdc = DC_LockDc(hdc);
-    if pdc.is_null() {
+    let Some(pdc) = crate::dcutil::try_lock_dc(hdc) else {
         return ERROR as i32;
+    };
+
+    if ((*pdc.raw()).fs as u32 & DC_DIRTY_RAO) != 0 {
+        CLIPPING_UpdateGCRegion(pdc.raw());
     }
 
-    if ((*pdc).fs as u32 & DC_DIRTY_RAO) != 0 {
-        CLIPPING_UpdateGCRegion(pdc);
-    }
-
-    if !(*pdc).prgnRao.is_null() {
-        iComplexity = REGION_GetRgnBox((*pdc).prgnRao, prc as *mut RECTL);
+    let complexity = if !(*pdc.raw()).prgnRao.is_null() {
+        REGION_GetRgnBox((*pdc.raw()).prgnRao, prc as *mut RECTL)
     } else {
-        iComplexity = REGION_GetRgnBox((*pdc).prgnVis, prc as *mut RECTL);
-    }
+        REGION_GetRgnBox((*pdc.raw()).prgnVis, prc as *mut RECTL)
+    };
 
-    DC_UnlockDc(pdc);
-
-    IntDPtoLP(pdc, prc as LPPOINT, 2);
-
-    iComplexity
+    // IntDPtoLP updates the DC's transformation and reads its attributes.
+    // Keep the same DC locked until the conversion has finished.
+    IntDPtoLP(pdc.raw(), prc as LPPOINT, 2);
+    drop(pdc);
+    complexity
 }
 #[no_mangle]
 pub unsafe extern "system" fn NtGdiGetAppClipBox(hdc: HDC, prc: LPRECT) -> i32 {
@@ -479,25 +466,20 @@ pub unsafe extern "system" fn NtGdiExcludeClipRect(
 
     let mut iComplexity: i32 = ERROR as i32;
     let mut rect: RECTL = core::mem::zeroed();
-    let pdc: PDC;
     let prgn: PREGION;
 
-    pdc = DC_LockDc(hdc);
-    if pdc.is_null() {
-        EngSetLastError(ERROR_INVALID_HANDLE);
-        return ERROR as i32;
-    }
+    let Some(pdc) = crate::dcutil::lock_dc(hdc) else { return ERROR as i32; };
 
     rect.left = xLeft;
     rect.top = yTop;
     rect.right = xRight;
     rect.bottom = yBottom;
     RECTL_vMakeWellOrdered(&mut rect);
-    IntLPtoDP(pdc, &mut rect as *mut RECTL as LPPOINT, 2);
+    IntLPtoDP(pdc.raw(), &mut rect as *mut RECTL as LPPOINT, 2);
 
     prgn = IntSysCreateRectpRgnIndirect(&mut rect);
     if !prgn.is_null() {
-        iComplexity = IntSelectClipRgn(pdc, prgn, RGN_DIFF as i32);
+        iComplexity = IntSelectClipRgn(pdc.raw(), prgn, RGN_DIFF as i32);
         REGION_Delete(prgn);
     }
 
@@ -505,7 +487,7 @@ pub unsafe extern "system" fn NtGdiExcludeClipRect(
         iComplexity = COMPLEXREGION as i32;
     }
 
-    DC_UnlockDc(pdc);
+    drop(pdc);
 
     iComplexity
 }
@@ -521,22 +503,18 @@ pub unsafe extern "system" fn NtGdiIntersectClipRect(
     let mut iComplexity: i32 = ERROR as i32;
     let mut rect: RECTL = core::mem::zeroed();
 
-    let pdc: PDC = DC_LockDc(hdc);
-    if pdc.is_null() {
-        EngSetLastError(ERROR_INVALID_HANDLE);
-        return ERROR as i32;
-    }
+    let Some(pdc) = crate::dcutil::lock_dc(hdc) else { return ERROR as i32; };
 
     rect.left = xLeft;
     rect.top = yTop;
     rect.right = xRight;
     rect.bottom = yBottom;
     RECTL_vMakeWellOrdered(core::ptr::addr_of_mut!(rect));
-    IntLPtoDP(pdc, core::ptr::addr_of_mut!(rect) as LPPOINT, 2);
+    IntLPtoDP(pdc.raw(), core::ptr::addr_of_mut!(rect) as LPPOINT, 2);
 
     let prgn: PREGION = IntSysCreateRectpRgnIndirect(core::ptr::addr_of_mut!(rect));
     if !prgn.is_null() {
-        iComplexity = IntSelectClipRgn(pdc, prgn, RGN_AND as i32);
+        iComplexity = IntSelectClipRgn(pdc.raw(), prgn, RGN_AND as i32);
         REGION_Delete(prgn);
     }
 
@@ -544,89 +522,78 @@ pub unsafe extern "system" fn NtGdiIntersectClipRect(
         iComplexity = COMPLEXREGION as i32;
     }
 
-    DC_UnlockDc(pdc);
+    drop(pdc);
 
     iComplexity
 }
 #[no_mangle]
 pub unsafe extern "system" fn NtGdiOffsetClipRgn(hdc: HDC, xOffset: i32, yOffset: i32) -> i32 {
     let mut iComplexity: i32 = 0;
-    let pdc: PDC;
     let mut apt: [POINTL; 2] = core::mem::zeroed();
 
-    pdc = DC_LockDc(hdc);
-    if pdc.is_null() {
+    let Some(pdc) = crate::dcutil::try_lock_dc(hdc) else {
         if hdc.is_null() {
             EngSetLastError(ERROR_INVALID_HANDLE);
         }
         return ERROR as i32;
-    }
+    };
 
-    if !(*pdc).dclevel.prgnClip.is_null() {
+    if !(*pdc.raw()).dclevel.prgnClip.is_null() {
         apt[0].x = 0;
         apt[0].y = 0;
         apt[1].x = xOffset;
         apt[1].y = yOffset;
-        IntLPtoDP(pdc, apt.as_mut_ptr() as LPPOINT, 2);
+        IntLPtoDP(pdc.raw(), apt.as_mut_ptr() as LPPOINT, 2);
 
         if REGION_bOffsetRgn(
-            (*pdc).dclevel.prgnClip,
+            (*pdc.raw()).dclevel.prgnClip,
             apt[1].x - apt[0].x,
             apt[1].y - apt[0].y,
         ) == 0
         {
             iComplexity = ERROR as i32;
         } else {
-            IntGdiReleaseRaoRgn(pdc);
-            UpdateVisRgn(pdc);
-            iComplexity = REGION_Complexity((*pdc).dclevel.prgnClip) as i32;
+            IntGdiReleaseRaoRgn(pdc.raw());
+            UpdateVisRgn(pdc.raw());
+            iComplexity = REGION_Complexity((*pdc.raw()).dclevel.prgnClip) as i32;
         }
 
-        (*pdc).fs |= DC_DIRTY_RAO as i32;
+        (*pdc.raw()).fs |= DC_DIRTY_RAO as i32;
     } else {
         iComplexity = SIMPLEREGION as i32;
     }
 
-    DC_UnlockDc(pdc);
+    drop(pdc);
     iComplexity
 }
 #[no_mangle]
 pub unsafe extern "system" fn NtGdiPtVisible(hDC: HDC, X: i32, Y: i32) -> BOOL {
     let mut ret: BOOL = 0;
-    let dc: PDC = DC_LockDc(hDC);
-    if dc.is_null() {
-        EngSetLastError(ERROR_INVALID_HANDLE);
-        return 0;
-    }
+    let Some(dc) = crate::dcutil::lock_dc(hDC) else { return 0; };
 
-    let prgn: PREGION = if !(*dc).prgnRao.is_null() {
-        (*dc).prgnRao
+    let prgn: PREGION = if !(*dc.raw()).prgnRao.is_null() {
+        (*dc.raw()).prgnRao
     } else {
-        (*dc).prgnVis
+        (*dc.raw()).prgnVis
     };
 
     if !prgn.is_null() {
         let mut pt: POINT = POINT { x: X, y: Y };
-        IntLPtoDP(dc, core::ptr::addr_of_mut!(pt), 1);
+        IntLPtoDP(dc.raw(), core::ptr::addr_of_mut!(pt), 1);
         ret = REGION_PtInRegion(prgn, pt.x, pt.y) as i32;
     }
 
-    DC_UnlockDc(dc);
+    drop(dc);
 
     ret
 }
 #[no_mangle]
 pub unsafe extern "system" fn NtGdiRectVisible(hDC: HDC, UnsafeRect: LPRECT) -> BOOL {
     let mut Status: NTSTATUS = STATUS_SUCCESS;
-    let dc: PDC = DC_LockDc(hDC);
+    let Some(dc) = crate::dcutil::lock_dc(hDC) else { return 0; };
     let mut Result: BOOL = 0;
     let mut Rect: RECTL = core::mem::zeroed();
     let prgn: PREGION;
-
-    if dc.is_null() {
-        EngSetLastError(ERROR_INVALID_HANDLE);
-        return 0;
-    }
 
     Status = SafeProbeForRead(UnsafeRect as *const core::ffi::c_void, core::mem::size_of::<RECT>(), 1);
     if NT_SUCCESS(Status)
@@ -641,21 +608,21 @@ pub unsafe extern "system" fn NtGdiRectVisible(hDC: HDC, UnsafeRect: LPRECT) -> 
     }
 
     if !NT_SUCCESS(Status) {
-        DC_UnlockDc(dc);
+        drop(dc);
         SetLastNtError(Status);
         return 0;
     }
 
-    if ((*dc).fs as u32 & DC_DIRTY_RAO) != 0 {
-        CLIPPING_UpdateGCRegion(dc);
+    if ((*dc.raw()).fs as u32 & DC_DIRTY_RAO) != 0 {
+        CLIPPING_UpdateGCRegion(dc.raw());
     }
 
-    prgn = if !(*dc).prgnRao.is_null() { (*dc).prgnRao } else { (*dc).prgnVis };
+    prgn = if !(*dc.raw()).prgnRao.is_null() { (*dc.raw()).prgnRao } else { (*dc.raw()).prgnVis };
     if !prgn.is_null() {
-        IntLPtoDP(dc, core::ptr::addr_of_mut!(Rect) as LPPOINT, 2);
+        IntLPtoDP(dc.raw(), core::ptr::addr_of_mut!(Rect) as LPPOINT, 2);
         Result = REGION_RectInRegion(prgn, core::ptr::addr_of_mut!(Rect));
     }
-    DC_UnlockDc(dc);
+    drop(dc);
 
     Result
 }
@@ -710,16 +677,14 @@ unsafe fn IntGdiSetMetaRgnImpl(pDC: PDC) -> INT {
 }
 #[no_mangle]
 pub unsafe extern "system" fn NtGdiSetMetaRgn(hDC: HDC) -> i32 {
-    let pDC: PDC = DC_LockDc(hDC);
-
-    if pDC.is_null() {
+    let Some(pDC) = crate::dcutil::try_lock_dc(hDC) else {
         EngSetLastError(ERROR_INVALID_PARAMETER);
         return ERROR as i32;
-    }
+    };
 
-    let Ret = IntGdiSetMetaRgn(pDC);
+    let Ret = IntGdiSetMetaRgn(pDC.raw());
 
-    DC_UnlockDc(pDC);
+    drop(pDC);
     Ret
 }
 
