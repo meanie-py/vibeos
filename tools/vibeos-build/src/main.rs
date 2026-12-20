@@ -437,7 +437,7 @@ fn run() -> Result<u8> {
             }
             let output = Path::new(req(&o, "--output")?);
             if let Some(dir) = o.values.get("--publish-dir") {
-                b::depfile::publish_outputs(Path::new(dir), &o.positionals)?;
+                b::depfile::publish_outputs(Path::new(dir), &o.positionals, new.as_bytes())?;
             }
             atomic(output, new.as_bytes(), 0)?;
         }

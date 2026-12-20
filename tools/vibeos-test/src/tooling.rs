@@ -188,6 +188,10 @@ pub fn plan(repo: &Path, a: &Value) -> Result<Value> {
             {
                 cmd.extend(["-n".into(), "@HOST_JOB_CPUS@".into()]);
                 cpus = wide;
+            } else if target == "tools/test_lint_findings_cache.py" {
+                // One pytest case drives four whole-tree binary passes. The
+                // native Rayon worker pool follows the broker grant directly.
+                cpus = wide.min(3);
             }
             if target == "tests/qemu/cli" {
                 cmd.push("--ignore=tests/qemu/cli/test_portlease.py".into());
@@ -421,7 +425,24 @@ fn check_batches(repo: &Path, checks: &[Value]) -> Result<Vec<Vec<usize>>> {
         }
         batches[index].push(i);
     }
+    // Start the long binary equivalence check early. The result collector
+    // restores plan order independently of the worker schedule.
+    batches.sort_by_key(|batch| checks[batch[0]]["label"] != "pytest:tools/test_lint_findings_cache.py");
     Ok(batches)
+}
+
+#[test]
+fn binary_equivalence_uses_a_bounded_grant_without_xdist() {
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    for jobs in [1, 8] {
+        let plan = plan(&repo, &json!({"jobs":jobs})).unwrap();
+        let checks = plan["checks"].as_array().unwrap();
+        let first = check_batches(&repo, checks).unwrap()[0][0];
+        let check = &checks[first];
+        assert_eq!(check["label"], "pytest:tools/test_lint_findings_cache.py");
+        assert_eq!(check["cpus"], jobs.min(3));
+        assert!(!check["cmd"].as_array().unwrap().iter().any(|arg| arg == "-n"));
+    }
 }
 
 #[test]

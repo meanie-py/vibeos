@@ -758,6 +758,14 @@ fn refresh_stale_configures(run: &mut Run, repo: &Path, env: &Environment) -> Re
 
 // ---- the source lints --------------------------------------------------------------------
 
+// A build holds its directory lock while queued for disk. Reconfiguring
+// there would serialize source-only checks behind a producer they never read.
+fn needs_configure(only: Option<&BTreeSet<String>>) -> bool {
+    !only.is_some_and(|set| {
+        !set.is_empty() && set.iter().all(|n| EARLY_SOURCE_CHECKS.contains(&n.as_str()))
+    })
+}
+
 /// `run_source_lints`: refresh stale configures, run the selected rules in one shared
 /// process, classify them in registry order, headline a shared failure.
 pub fn source_lints(
@@ -771,7 +779,7 @@ pub fn source_lints(
     python: &str,
     unjudged_ok: bool,
 ) -> Result<()> {
-    if !refresh_stale_configures(run, repo, env)? {
+    if needs_configure(only) && !refresh_stale_configures(run, repo, env)? {
         // Every build-dir reader would refuse the same stale configure; say it once.
         run.classification = "SCANNER_ERROR".into();
         return Ok(());
@@ -1313,6 +1321,15 @@ pub fn check(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_audited_source_checks_can_skip_configure() {
+        let mut early = EARLY_SOURCE_CHECKS.map(String::from).into_iter().collect();
+        assert!(!needs_configure(Some(&early)));
+        early.insert("scan_struct_vs_clang".into());
+        assert!(needs_configure(Some(&early)));
+        assert!(needs_configure(None));
+    }
 
     #[test]
     fn splitlines_is_pythons() {

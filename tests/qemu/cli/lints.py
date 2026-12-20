@@ -350,7 +350,8 @@ def run_source_lints(
     SCANNER_ERROR classification — stays serial and in `specs` order, so the
     artifact is byte-identical to the serial run and a scanner cannot win a race
     to set the verdict."""
-    if not refresh_stale_configures(run, repo):
+    source_only = only is not None and bool(only) and only <= EARLY_SOURCE_CHECKS
+    if not source_only and not refresh_stale_configures(run, repo):
         # Every build-dir reader would refuse the same stale configure; say it once.
         run.classification = "SCANNER_ERROR"
         return

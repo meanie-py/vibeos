@@ -562,7 +562,7 @@ pub fn claim_lease(root: &Path, kind: &str, volumes: &[Value], worktree: &Path) 
 pub fn reserve(
     root: &Path,
     kind: &str,
-    volumes: &[Value],
+    mut probe: impl FnMut() -> Result<Vec<Value>>,
     worktree: &Path,
     wait_s: f64,
     poll_s: f64,
@@ -571,7 +571,10 @@ pub fn reserve(
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs_f64(wait_s.max(0.0));
     let mut said = false;
     loop {
-        match claim_lease(root, kind, volumes, worktree) {
+        // Each retry needs current capacity as well as current leases. A job
+        // can finish after consuming its budget, or free space while we wait.
+        let volumes = probe().map_err(|e| e.with_kind("admission"))?;
+        match claim_lease(root, kind, &volumes, worktree) {
             Err(e)
                 if e.kind.as_deref() == Some("contention")
                     && std::time::Instant::now() < deadline =>
@@ -991,14 +994,14 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let root = tmp.path().join("disk");
         let v = volume(ONE_BUILD);
-        let lease = reserve(&root, "build", &v, tmp.path(), 0.0, 0.01, &mut |_| {}).unwrap();
+        let lease = reserve(&root, "build", || Ok(v.clone()), tmp.path(), 0.0, 0.01, &mut |_| {}).unwrap();
         // what a Python reader (diskspace.status, another lane's claim) sees
         let seen = live(&root, false).unwrap();
         assert_eq!(seen.len(), 1);
         assert_eq!(seen[0]["kind"], "build");
         assert_eq!(seen[0]["pid"], json!(std::process::id()));
         assert_eq!(seen[0]["reservations"]["1"], json!(12u64 << 30));
-        let second = reserve(&root, "build", &v, tmp.path(), 0.0, 0.01, &mut |_| {});
+        let second = reserve(&root, "build", || Ok(v.clone()), tmp.path(), 0.0, 0.01, &mut |_| {});
         assert_eq!(second.err().unwrap().kind.as_deref(), Some("contention"));
         drop(lease);
         assert!(live(&root, false).unwrap().is_empty());
@@ -1016,14 +1019,39 @@ mod tests {
     }
 
     #[test]
+    fn retries_remeasure_capacity_in_both_directions() {
+        for (next, enough) in [(64, true), (25, false)] {
+            let tmp = tempfile::tempdir().unwrap();
+            let root = tmp.path().join("disk");
+            let _first = claim_lease(&root, "build", &volume(ONE_BUILD), tmp.path()).unwrap();
+            let mut samples = [ONE_BUILD, next << 30].into_iter();
+            let result = reserve(
+                &root,
+                "build",
+                || Ok(volume(samples.next().expect("unexpected third probe"))),
+                tmp.path(),
+                30.0,
+                0.0,
+                &mut |_| {},
+            );
+            assert!(samples.next().is_none());
+            if enough {
+                assert!(result.is_ok());
+            } else {
+                assert_eq!(result.err().unwrap().kind.as_deref(), Some("admission"));
+            }
+        }
+    }
+
+    #[test]
     fn contention_waits_once_and_a_full_disk_refuses_at_once() {
         let tmp = tempfile::tempdir().unwrap();
         let root = tmp.path().join("disk");
         let v = volume(ONE_BUILD);
-        let _first = reserve(&root, "build", &v, tmp.path(), 0.0, 0.01, &mut |_| {}).unwrap();
+        let _first = reserve(&root, "build", || Ok(v.clone()), tmp.path(), 0.0, 0.01, &mut |_| {}).unwrap();
         let mut heard = Vec::new();
         let t = std::time::Instant::now();
-        let e = reserve(&root, "build", &v, tmp.path(), 0.2, 0.05, &mut |m| {
+        let e = reserve(&root, "build", || Ok(v.clone()), tmp.path(), 0.2, 0.05, &mut |m| {
             heard.push(m.to_owned())
         })
         .err()
@@ -1040,7 +1068,7 @@ mod tests {
         let full = reserve(
             &root,
             "build",
-            &volume(5 << 30),
+            || Ok(volume(5 << 30)),
             tmp.path(),
             30.0,
             0.05,

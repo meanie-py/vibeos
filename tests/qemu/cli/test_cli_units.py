@@ -3899,7 +3899,7 @@ def test_gate_defers_tooling_until_build_inputs_are_ready(tmp_path, monkeypatch,
     pending = {"n": 4}  # Three builds and the amd64 restage.
     lock = threading.Lock()
 
-    def build(repo, run, arch, args, **kw):
+    def fake_build(repo, run, arch, args, **kw):
         if state == "warm":
             # Overlap: tooling must be able to start while this build is still running.
             assert tooling_started.wait(10), "tooling should overlap a warm tree's builds"
@@ -3918,7 +3918,7 @@ def test_gate_defers_tooling_until_build_inputs_are_ready(tmp_path, monkeypatch,
         order.append(builds_done.is_set())
         return _tooling_once_stub(ok=True)(repo, root)
 
-    monkeypatch.setattr(gate_mod, "_build_once", build)
+    monkeypatch.setattr(gate_mod, "_build_once", fake_build)
     monkeypatch.setattr(gate_mod, "_tooling_once", tooling)
     monkeypatch.setattr(gate_mod, "_write_gate_stamp", lambda *a, **k: None)
     args = _gate_args(no_lint=False, no_build=False, clean=state == "clean")
@@ -4273,6 +4273,7 @@ def test_check_partition_rejects_ambiguous_or_incomplete_request(tmp_path, monke
 def test_gate_runs_source_once_after_build_matrix_and_requires_every_partition(
     tmp_path, monkeypatch, failed
 ):
+    args = _full_gate_args(monkeypatch)
     built = set()
     seen = []
     stamped = []
@@ -4312,7 +4313,7 @@ def test_gate_runs_source_once_after_build_matrix_and_requires_every_partition(
     monkeypatch.setattr(gate_mod, "_difftest_once", difftest)
     monkeypatch.setattr(gate_mod, "_smoke_once", _spy_smoke_ok([]))
     monkeypatch.setattr(gate_mod, "_write_gate_stamp", lambda *a, **k: stamped.append(1))
-    rc = gate_mod.gate(_gate_args(no_lint=False, no_build=False, no_net=True), tmp_path)
+    rc = gate_mod.gate(args, tmp_path)
     assert sorted(seen) == ["amd64", "arm64", "i386", "source-deferred", "source-early"]
     assert bool(stamped) == (failed is None)
     assert rc == int(failed is not None)
@@ -9866,6 +9867,17 @@ def _owned_stale_dir(tmp_path, monkeypatch, fresh_after):
     monkeypatch.setattr(lints, "_REGEN_POLL_S", 0.0)
     monkeypatch.setattr(lints.Run, "run", lambda *a, **k: pytest.fail("ran a regen under a build"))
     return Run("check", "all")
+
+
+def test_audited_early_partition_never_waits_for_configure(tmp_path, monkeypatch):
+    run = _owned_stale_dir(tmp_path, monkeypatch, fresh_after=None)
+    monkeypatch.setattr(
+        lints, "refresh_stale_configures", lambda *a: pytest.fail("early check waited on a build")
+    )
+    # Stop before scanner dispatch. The partition tests audit the scanner reads.
+    monkeypatch.setattr(lints, "source_lint_specs", lambda repo: [])
+    with pytest.raises(ValueError, match="unknown scanner selection"):
+        lints.run_source_lints(run, tmp_path, strict=True, only=set(lints.EARLY_SOURCE_CHECKS))
 
 
 def test_check_waits_for_the_owning_build_to_regenerate(tmp_path, monkeypatch):

@@ -358,13 +358,12 @@ impl Door<'_> {
         let root = crate::cli_front::hostlock_dir(&env).join("disk");
         let tmp = env.get("TMPDIR").filter(|s| !s.is_empty()).map_or_else(|| PathBuf::from("/tmp"), PathBuf::from);
         let paths = diskspace::volume_paths(self.repo(), &env, &tmp, Path::new("/etc/vibeos/disk-backing-mounts"))?;
-        let volumes = diskspace::filesystems(&paths)?;
         let wait = env
             .get("VIBEOS_DISK_WAIT_SECONDS")
             .and_then(|v| v.trim().parse::<f64>().ok())
             .unwrap_or(1800.0)
             .max(0.0);
-        let lease = diskspace::reserve(&root, "build", &volumes, self.repo(), wait, 15.0, &mut |m| {
+        let lease = diskspace::reserve(&root, "build", || diskspace::filesystems(&paths), self.repo(), wait, 15.0, &mut |m| {
             println!("{m}");
             let _ = std::io::stdout().flush();
         })?;

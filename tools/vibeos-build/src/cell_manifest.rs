@@ -238,8 +238,29 @@ pub fn derive(arch_name: &str, root: &Path) -> Result<Vec<Value>> {
     )?;
     let mut cells = Vec::new();
     let mut seen = BTreeSet::new();
+    let build = local(root, p.parent().unwrap())?;
     for c in pattern.captures_iter(&text) {
-        let v = parse_cell(&c[1], &c[2], arch_name)?;
+        // CMake spills large multi-output recipes (i386 keyboard layouts)
+        // into a script. Read its commands as data, never invoke the shell.
+        let expanded;
+        let mut command = &c[2];
+        if command.starts_with("/bin/sh ") {
+            let args = shlex::split(command).ok_or("invalid CMake script invocation")?;
+            let [_, path, tag] = args.as_slice() else {
+                return Err("unexpected CMake script invocation".into());
+            };
+            if !path.ends_with(".sh") || tag.is_empty() || !tag.bytes().all(|b| b.is_ascii_hexdigit()) {
+                return Err("invalid CMake script path or tag".into());
+            }
+            let script = read(&local(&build, Path::new(path))?)?;
+            let mut lines = script.lines().filter(|line| !line.trim().is_empty());
+            if lines.next() != Some("set -e") {
+                return Err("unexpected CMake script preamble".into());
+            }
+            expanded = lines.collect::<Vec<_>>().join(" && ");
+            command = &expanded;
+        }
+        let v = parse_cell(&c[1], command, arch_name)?;
         let name = v["crate"].as_str().unwrap();
         if !seen.insert(name.to_owned()) {
             return Err(Error::new(format!(

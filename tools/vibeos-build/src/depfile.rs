@@ -130,10 +130,41 @@ pub fn check_compile_snapshot(build: &Path) -> Result<()> {
     Ok(())
 }
 
+/// Restat preserves the old PE mtime. Record the post-link candidate time
+/// separately, bound to the exact PE and retargeted input closure. The proof
+/// is local build metadata and never travels inside the image.
+#[derive(serde::Serialize, serde::Deserialize)]
+struct LinkProof {
+    candidate_ns: u64,
+    pe_sha256: String,
+    depfile_sha256: String,
+}
+
+fn proof_path(path: &Path) -> std::path::PathBuf {
+    let mut name = path.as_os_str().to_owned();
+    name.push(".vibeos-link");
+    name.into()
+}
+
+pub(crate) fn verified_link_ns(artifact: &Path, depfile: &Path) -> Option<i128> {
+    let path = proof_path(artifact);
+    let raw = crate::artifact_fs::verified_read(&path, "link proof").ok()?;
+    let proof: LinkProof = serde_json::from_slice(&raw).ok()?;
+    if proof.pe_sha256 != crate::artifact_store::digest_file(artifact).ok()?.0
+        || proof.depfile_sha256 != crate::artifact_store::digest_file(depfile).ok()?.0
+    {
+        return None;
+    }
+    // Touching an old proof cannot make a later edit appear covered.
+    let written = crate::artifact_fs::stamp(&fs::symlink_metadata(path).ok()?)[3];
+    Some(written.min(i128::from(proof.candidate_ns)))
+}
+
 /// Called once per Cargo edge after every post-link command and depfile check
 /// succeeds. Inspect the entire batch first so a missing sibling leaves the
 /// previous outputs intact. Each changed PE is replaced by a same-device rename.
-pub fn publish_outputs(dir: &Path, outputs: &[String]) -> Result<()> {
+pub fn publish_outputs(dir: &Path, outputs: &[String], depfile: &[u8]) -> Result<()> {
+    use sha2::{Digest, Sha256};
     use std::os::unix::fs::PermissionsExt;
 
     if outputs.is_empty() || !fs::symlink_metadata(dir)?.is_dir() {
@@ -163,12 +194,34 @@ pub fn publish_outputs(dir: &Path, outputs: &[String]) -> Result<()> {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => false,
             Err(e) => return Err(e.into()),
         };
-        batch.push((candidate, dst, unchanged));
+        let proof = if unchanged {
+            let candidate_ns = u64::try_from(crate::artifact_fs::stamp(&src)[3])
+                .map_err(|_| Error::new("invalid post-link timestamp"))?;
+            let pe_sha256 = crate::artifact_store::digest_file(&candidate)
+                .map_err(|e| Error::new(e.to_string()))?.0;
+            Some(LinkProof {
+                candidate_ns,
+                pe_sha256,
+                depfile_sha256: format!("{:x}", Sha256::digest(depfile)),
+            })
+        } else {
+            None
+        };
+        batch.push((candidate, dst, proof));
     }
-    for (candidate, dst, unchanged) in batch {
-        if unchanged {
+    for (candidate, dst, proof) in batch {
+        let path = proof_path(dst);
+        if let Some(proof) = proof {
+            let mut temp = tempfile::NamedTempFile::new_in(dst.parent().unwrap())?;
+            serde_json::to_writer(&mut temp, &proof)?;
+            temp.persist(path).map_err(|e| e.error)?;
             fs::remove_file(candidate)?;
         } else {
+            if let Err(e) = fs::remove_file(path) {
+                if e.kind() != std::io::ErrorKind::NotFound {
+                    return Err(e.into());
+                }
+            }
             fs::rename(candidate, dst)?;
         }
     }
