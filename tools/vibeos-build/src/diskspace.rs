@@ -340,10 +340,80 @@ fn reserved_on(leases: &[Value], device: &str) -> u64 {
         .sum()
 }
 
-/// Devices where a lease has written more than it reserved: `(device, consumed, reserved)`.
+/// What one unfinished ninja edge may still write. MEASURED 2026-12-19 over 13 live builds: 4.6
+/// to 16.5 MiB an edge in the six past their first 100 edges (configure and headers weigh on
+/// the rest).
+pub const EDGE_BYTES: u64 = 20 << 20;
+/// What a build holds until it ends: the ISO, the staged trees and the closing stages.
+pub const TAIL_BYTES: u64 = 2 << 30;
+
+/// What a running build must still hold of `budget`: no more than it has left unwritten, and no
+/// more than its remaining edges can write. The fixed budget is a whole cold build's; half of
+/// 733 builds ran under 100 edges and held all of it, so on 2026-12-19 lanes were refused with
+/// 227 GiB free behind 164 GiB of reservations.
+pub fn held(budget: u64, written: u64, edges_left: Option<u64>) -> u64 {
+    let unwritten = budget.saturating_sub(written);
+    edges_left
+        .map_or(unwritten, |n| {
+            unwritten.min(n.saturating_mul(EDGE_BYTES).saturating_add(TAIL_BYTES))
+        })
+        .max(TAIL_BYTES.min(budget))
+}
+
+/// Net bytes process `pid` and its descendants have written to disk, the reaped ones included
+/// (the kernel adds a child's count to its parent's on wait). A build's cargo target dirs are
+/// several times its build dir, which was all that used to be counted.
+pub fn tree_writes(pid: u32) -> u64 {
+    let mut children: BTreeMap<u32, Vec<u32>> = BTreeMap::new();
+    for e in fs::read_dir("/proc").into_iter().flatten().flatten() {
+        let Some(p) = e.file_name().to_str().and_then(|n| n.parse().ok()) else {
+            continue;
+        };
+        let stat = fs::read_to_string(e.path().join("stat")).unwrap_or_default();
+        // `pid (comm) state ppid`: comm may itself hold spaces and parentheses.
+        let parent = stat
+            .rsplit_once(')')
+            .and_then(|(_, rest)| rest.split_whitespace().nth(1)?.parse().ok());
+        if let Some(parent) = parent {
+            children.entry(parent).or_default().push(p);
+        }
+    }
+    let (mut total, mut todo) = (0u64, vec![pid]);
+    while let Some(p) = todo.pop() {
+        let io = fs::read_to_string(format!("/proc/{p}/io")).unwrap_or_default();
+        let field = |name: &str| -> u64 {
+            io.lines()
+                .find_map(|l| l.strip_prefix(name)?.trim().parse().ok())
+                .unwrap_or(0)
+        };
+        total += field("write_bytes:").saturating_sub(field("cancelled_write_bytes:"));
+        todo.extend(children.remove(&p).unwrap_or_default());
+    }
+    total
+}
+
+/// `(finished, total)` from a ninja log's last progress line. The manifest's own regeneration
+/// counts its two or three edges in the same form, and is not the build's work.
+pub fn ninja_progress(log: &str) -> Option<(u64, u64)> {
+    log.lines().rev().find_map(|l| {
+        let (done, rest) = l.strip_prefix('[')?.split_once('/')?;
+        let (total, what) = rest.split_once(']')?;
+        if what.contains("Re-checking globbed") || what.contains("Re-running CMake") {
+            return None;
+        }
+        Some((done.parse().ok()?, total.parse().ok()?))
+    })
+}
+
+/// Devices where a lease has written more than it reserved: `(device, written, reserved)`.
 /// A job past its budget means the budget is wrong (REQUESTS), not that the job is.
 pub fn overruns(meta: &Value) -> Vec<(String, u64, u64)> {
-    meta["consumed"]
+    let written = if meta["written"].is_object() {
+        &meta["written"]
+    } else {
+        &meta["consumed"]
+    };
+    written
         .as_object()
         .into_iter()
         .flatten()
@@ -459,6 +529,25 @@ pub struct Lease {
 }
 
 impl Lease {
+    /// Record how far this build has got: admission then charges it `held`, no longer its
+    /// whole budget. Published as `consumed`, the part of the budget given back, because that
+    /// is what every lane's reader already subtracts, whatever version it runs.
+    pub fn record_progress(
+        &mut self,
+        root: &Path,
+        device: &str,
+        written: u64,
+        edges_left: Option<u64>,
+    ) -> Result<()> {
+        let budget = self.meta["reservations"][device].as_u64().unwrap_or(0);
+        if !self.meta["written"].is_object() {
+            self.meta["written"] = json!({});
+        }
+        self.meta["written"][device] = json!(written);
+        self.meta["edges_left"] = json!(edges_left);
+        self.record_consumed(root, device, budget - held(budget, written, edges_left))
+    }
+
     /// Record that this job has now written `bytes` to `device`, which admission then stops
     /// charging against its budget. Rewritten in place under the admission lock (a claim
     /// reads leases only under it), padded with spaces to the old length — trailing
@@ -973,6 +1062,61 @@ mod tests {
         first.record_consumed(&root, "1", 0).unwrap();
         let err = claim_lease(&root, "build", &volume(free), tmp.path()).err().unwrap();
         assert_eq!(err.kind.as_deref(), Some("contention"));
+    }
+
+    #[test]
+    fn a_build_holds_no_more_than_its_remaining_edges_can_write() {
+        let g = |n: u64| n << 30;
+        let edges = |n: u64| n * EDGE_BYTES + TAIL_BYTES;
+        assert_eq!(held(g(12), 0, None), g(12), "no progress yet: the whole budget");
+        assert_eq!(held(g(12), 0, Some(5000)), g(12), "never more than the budget");
+        assert_eq!(held(g(12), 0, Some(100)), edges(100));
+        assert_eq!(held(g(12), g(9), Some(5000)), g(3), "what is written is gone from free");
+        assert_eq!(held(g(12), g(40), Some(400)), TAIL_BYTES, "a tail until the build ends");
+        assert_eq!(held(g(1), g(40), Some(0)), g(1), "nor a tail above the budget");
+    }
+
+    #[test]
+    fn a_nearly_finished_build_does_not_refuse_the_next_one() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("disk");
+        let (floor, build) = (20u64 << 30, 12u64 << 30);
+        let mut first = claim_lease(&root, "build", &volume(ONE_BUILD), tmp.path()).unwrap();
+        let free = floor + build + (3 << 30);
+        let refused = |root: &Path| {
+            claim_lease(root, "build", &volume(free), tmp.path()).err().map(|e| e.kind)
+        };
+        // It has written little, but only ten edges are left to write anything.
+        first.record_progress(&root, "1", 1 << 30, Some(10)).unwrap();
+        assert!(refused(&root).is_none());
+        // The same build with its work ahead of it still holds its room, and the floor stands.
+        first.record_progress(&root, "1", 1 << 30, Some(800)).unwrap();
+        assert_eq!(refused(&root), Some(Some("contention".into())));
+        assert!(overruns(&first.meta).is_empty(), "giving room back is not an overrun");
+        first.record_progress(&root, "1", 13 << 30, Some(800)).unwrap();
+        assert_eq!(overruns(&first.meta), vec![("1".into(), 13 << 30, 12 << 30)]);
+    }
+
+    #[test]
+    fn progress_is_the_builds_own_not_the_manifests() {
+        let log = "[0/2] Re-checking globbed directories...\n[1/2] Re-running CMake...\n";
+        assert_eq!(ninja_progress(log), None);
+        let log = format!("{log}[7/937] Cargo-linking a.dll\nwarning: [x/y] noise\n");
+        assert_eq!(ninja_progress(&log), Some((7, 937)));
+    }
+
+    #[test]
+    fn a_finished_childs_writes_still_count() {
+        let tmp = tempfile::Builder::new().tempdir_in(env!("CARGO_MANIFEST_DIR")).unwrap();
+        let before = tree_writes(std::process::id());
+        let ok = std::process::Command::new("dd")
+            .args(["if=/dev/zero", "bs=1M", "count=8", "conv=fsync", "status=none"])
+            .arg(format!("of={}", tmp.path().join("x").display()))
+            .status()
+            .unwrap();
+        assert!(ok.success());
+        let grew = tree_writes(std::process::id()) - before;
+        assert!(grew >= 8 << 20, "{grew}");
     }
 
     #[test]

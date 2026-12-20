@@ -142,8 +142,10 @@ about 40 s).
 - Miri and Kani may use their own pinned toolchains for host checks only. Keep them out of OS builds and keep `scan_nightly_surface` enabled.
 - **Translate a C debug macro as `macro_rules!`, never a no-op `fn`**: an out-of-line no-op is
   an optimization barrier that uncloaks ABI mismatches (`ud2`, BUGCHECK).
-- **Import `memcpy`/`memset`/`memmove`/`memcmp` from ntoskrnl; don't write them in Rust**: LLVM
-  folds the loop into a call to the function itself, an infinite recursion.
+- **Import `memcpy`/`memset`/`memmove`/`memcmp` from ntoskrnl; don't write them in Rust, except
+  as a `#![no_builtins]` standalone object guarded by the self-call check (crt/mem/memcmp;
+  `scan_mem_self_calls`)**: LLVM folds the loop into a call to the function itself, an infinite
+  recursion. The kernel side still imports them from ntoskrnl.
 
 ## `vibeos-cli`, the front door
 

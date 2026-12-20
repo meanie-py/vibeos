@@ -1,4 +1,5 @@
 include(${CMAKE_CURRENT_LIST_DIR}/rust-storage.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/rust-workspace-inputs.cmake)
 
 # rust-crate-deps.cmake — the source list a cargo module's ninja edge must depend on.
 #
@@ -76,12 +77,13 @@ function(rust_crate_sources out_var workspace crate)
     # warm build. add_cargo_module's cells list these too (gcc.cmake).
     # Cargo.lock is left to callers: tools/test_build_invalidation.py's lockfile control
     # proves a missing lock edge is detectable, and path crates do not move with the lock.
-    foreach(_cfg "${workspace}/Cargo.toml" "${workspace}/.cargo/config.toml")
-        if(EXISTS "${_cfg}")
-            get_filename_component(_cfg "${_cfg}" ABSOLUTE)
-            list(APPEND _srcs "${_cfg}")
-        endif()
-    endforeach()
+    # In the real workspace both files are replaced by the parts that can change an output.
+    reactos_rust_workspace_inputs(_ws_inputs "${workspace}" Cargo.toml)
+    list(APPEND _srcs ${_ws_inputs})
+    if(EXISTS "${workspace}/.cargo/config.toml")
+        get_filename_component(_cfg "${workspace}/.cargo/config.toml" ABSOLUTE)
+        list(APPEND _srcs "${_cfg}")
+    endif()
 
     list(REMOVE_DUPLICATES _srcs)
     set(${out_var} ${_srcs} PARENT_SCOPE)

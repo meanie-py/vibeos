@@ -1003,7 +1003,8 @@ function(add_cargo_module _target _crate _output)
     # compiler-discovered closure, including nested body builds and native headers.
     # Watching the entire workspace here AND in build.rs relinked unrelated DLLs
     # after every kernel edit. Keep graph/config changes explicit.
-    list(APPEND _srcs "${_ws}/Cargo.toml" "${_ws}/Cargo.lock"
+    reactos_rust_workspace_inputs(_ws_inputs "${_ws}" Cargo.toml Cargo.lock)
+    list(APPEND _srcs ${_ws_inputs}
         "${_ws}/.cargo/config.toml" "${REACTOS_SOURCE_DIR}/rust-toolchain.toml"
         "${REACTOS_SOURCE_DIR}/.rust-nightly")
 
@@ -1244,6 +1245,8 @@ function(add_cargo_module _target _crate _output)
     endif()
     add_dependencies(${_tgt} reactos_cargo_compile_db)
     set_property(TARGET ${_tgt} PROPERTY CARGO_OUTPUTS ${_outs})
+    # Read by vibeos_add_usermode_target (CMakeMacros.cmake) to leave kernel-mode cells out.
+    set_property(TARGET ${_tgt} PROPERTY VIBEOS_CARGO_KIND ${_acm_KIND})
 
     if(NOT _acm_NO_CD)
         if(NOT _acm_DESTINATION)

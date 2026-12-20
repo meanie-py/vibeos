@@ -24,6 +24,7 @@ mod line_index;
 pub mod link_model;
 pub mod module_inputs;
 pub mod modules;
+pub mod oracle_root;
 pub mod regexes;
 pub mod rules;
 pub mod syntax;
@@ -535,6 +536,17 @@ impl Corpus {
         extras: &[PathBuf],
         sets: &[SourceSet],
     ) -> Result<Self, String> {
+        let oracle = oracle_root::from_env()?;
+        Self::load_with_oracle(root, inputs, needs, extras, sets, oracle.as_deref())
+    }
+    fn load_with_oracle(
+        root: &Path,
+        inputs: &[PathBuf],
+        needs: SourceNeeds,
+        extras: &[PathBuf],
+        sets: &[SourceSet],
+        oracle: Option<&Path>,
+    ) -> Result<Self, String> {
         let inventory_started = std::time::Instant::now();
         let root = root
             .canonicalize()
@@ -702,6 +714,50 @@ impl Corpus {
                 }
             }
         }
+        // Flipped TUs read from the oracle root instead, under their repo paths. Each joins
+        // exactly the scopes and sets its repo copy would, so deleting that copy changes nothing.
+        let mut overlay = HashMap::<PathBuf, PathBuf>::new();
+        if let Some(oracle) = oracle {
+            for (relative, _) in oracle_root::flipped(&root)? {
+                let source = oracle.join(&relative);
+                if !source.is_file() {
+                    continue;
+                }
+                let path = root.join(&relative);
+                let ext = relative.extension().unwrap_or_default().to_string_lossy();
+                let rust = relative.starts_with("sdk/lib/rust");
+                let mut scopes = 0;
+                if needs.tracked_c && !rust && (ext == "c" || ext == "cpp") {
+                    scopes |= TRACKED_C;
+                }
+                let parent = relative.parent().unwrap_or(Path::new(""));
+                let walked = directory_scopes(parent, needs, false);
+                if ext == "c" {
+                    scopes |= walked & MODULE_C;
+                }
+                if inputs.is_empty() && CDECL_EXTS.contains(&ext.as_ref()) {
+                    scopes |= walked & CDECL;
+                }
+                let mut wanted = scopes != 0 || paths.contains_key(&path);
+                for set in sets.iter().filter(|set| {
+                    (set.tracked || !set.inputs || inputs.is_empty()) && set.accepts(&relative, false)
+                }) {
+                    let names = groups.entry(path.clone()).or_default();
+                    if !names.contains(&set.name) {
+                        names.push(set.name);
+                    }
+                    if !set.tracked {
+                        let next = traversal.len();
+                        traversal.entry(path.clone()).or_insert(next);
+                    }
+                    wanted = true;
+                }
+                if wanted {
+                    *paths.entry(path.clone()).or_default() |= scopes;
+                    overlay.insert(path, source);
+                }
+            }
+        }
         let entries: Vec<_> = paths.into_iter().collect();
         if std::env::var_os("VIBEOS_LINT_TIMINGS").is_some() {
             eprintln!(
@@ -716,7 +772,8 @@ impl Corpus {
         let files: Result<Vec<Option<SourceFile>>, String> = entries
             .par_iter()
             .map(|(path, scopes)| {
-                let directory = match fs::metadata(path) {
+                let source = overlay.get(path).unwrap_or(path);
+                let directory = match fs::metadata(source) {
                     Ok(m) => m.is_dir(),
                     Err(e) if vanished(&e) => return Ok(None),
                     Err(e) => return Err(format!("{}: {e}", path.display())),
@@ -724,7 +781,7 @@ impl Corpus {
                 let bytes = if directory {
                     Vec::new()
                 } else {
-                    match fs::read(path) {
+                    match fs::read(source) {
                         Ok(b) => b,
                         Err(e) if vanished(&e) => return Ok(None),
                         Err(e) => return Err(format!("{}: {e}", path.display())),
@@ -739,9 +796,12 @@ impl Corpus {
                 };
                 let mut file =
                     SourceFile::new(path.strip_prefix(&root).unwrap_or(path).to_owned(), text);
-                let resolved = path
-                    .canonicalize()
-                    .map_err(|e| (vanished(&e), format!("{}: {e}", path.display())));
+                let resolved = if overlay.contains_key(path) {
+                    Ok(path.clone())
+                } else {
+                    path.canonicalize()
+                        .map_err(|e| (vanished(&e), format!("{}: {e}", path.display())))
+                };
                 let resolved = match resolved {
                     Ok(r) => r,
                     Err((true, _)) => return Ok(None),
@@ -1697,6 +1757,77 @@ mod tests {
             .c_twins()
             .get("Cpp")
             .is_empty());
+    }
+
+    /// Deleting a flipped TU from the repo changes nothing when the oracle root holds it:
+    /// same path, scopes and sets. Files the registry does not name stay the repo's.
+    #[test]
+    fn the_oracle_root_supplies_flipped_c_under_its_repo_path() {
+        let temp =
+            std::env::temp_dir().join(format!("vibeos-lint-oracle-root-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&temp);
+        let (repo, oracle) = (temp.join("repo"), temp.join("oracle"));
+        let (repo, oracle) = (repo.as_path(), oracle.as_path());
+        let write = |root: &Path, rel: &str, text: &str| {
+            fs::create_dir_all(root.join(rel).parent().unwrap()).unwrap();
+            fs::write(root.join(rel), text).unwrap();
+        };
+        write(repo, "sdk/lib/rust/x-rust/src/lib.rs", "");
+        write(repo, "sdk/include/psdk/winerror.h", "");
+        write(repo, "dll/x/flipped.c", "int Flipped(void) { return 1; }\n");
+        write(repo, "dll/x/live.c", "int Live(void) { return 1; }\n");
+        write(
+            repo,
+            oracle_root::REGISTRY,
+            r#"{"dll/x/flipped.c": {"rust_crate": "x-rust"}}"#,
+        );
+        write(oracle, "dll/x/flipped.c", "int Flipped(void) { return 2; }\n");
+        write(oracle, "dll/x/live.c", "int Live(void) { return 2; }\n");
+        for args in [&["init", "-q"][..], &["add", "."]] {
+            assert!(std::process::Command::new("git")
+                .arg("-C")
+                .arg(repo)
+                .args(args)
+                .status()
+                .unwrap()
+                .success());
+        }
+        let needs = SourceNeeds {
+            tracked_c: true,
+            module_c: true,
+            cdecl_sources: true,
+            ..SourceNeeds::default()
+        };
+        let sets = [
+            SourceSet::tracked("tracked", &["c"], &[]),
+            SourceSet::tree("tree", &["dll"], &["c"], &[]),
+        ];
+        let load = |oracle: Option<&Path>| {
+            let c = Corpus::load_with_oracle(repo, &[], needs, &[], &sets, oracle).unwrap();
+            c.files
+                .iter()
+                .filter(|f| f.path.starts_with("dll"))
+                .map(|f| {
+                    let mut groups = f.groups.clone();
+                    groups.sort();
+                    (f.path.clone(), f.resolved.clone(), f.scopes, groups, f.text.clone())
+                })
+                .collect::<Vec<_>>()
+        };
+        let before = load(None);
+        let with = load(Some(oracle));
+        fs::remove_file(repo.join("dll/x/flipped.c")).unwrap();
+        assert_eq!(load(None).len(), 1);
+        let deleted = load(Some(oracle));
+        assert_eq!(with, deleted);
+        assert_eq!(deleted.len(), 2);
+        assert_eq!(deleted[0].4, "int Flipped(void) { return 2; }\n");
+        assert_eq!(deleted[1], before[1]);
+        assert_eq!(
+            (&deleted[0].0, &deleted[0].1, deleted[0].2, &deleted[0].3),
+            (&before[0].0, &before[0].1, before[0].2, &before[0].3)
+        );
+        fs::remove_dir_all(&temp).unwrap();
     }
 }
 

@@ -35,12 +35,13 @@ pub const EARLY_SOURCE_CHECKS: [&str; 9] = [
 ];
 
 /// Post-link plugins, in stage order (`rustlints.BINARY_RULES`).
-pub const BINARY_RULES: [&str; 10] = [
+pub const BINARY_RULES: [&str; 11] = [
     "freeldr_size",
     "scan_ud2",
     "sacred_primitives",
     "rust_ub_deny",
     "scan_self_recursive",
+    "scan_mem_self_calls",
     "scan_flex_array_panic",
     "scan_export_thunks",
     "scan_xchg_ebx_deref",
@@ -916,15 +917,25 @@ pub(crate) fn split_binary_output(cp: &Done, names: &[String]) -> Result<HashMap
     Ok(out)
 }
 
-/// `argv` (a vibeos-lint invocation) under the host broker as a `lint` job holding its real
-/// width, min(CPUs, 8) — vibeos-lint's own default — so the broker admits against load it
+/// Slots a vibeos-lint run can use: a whole-tree run averaged 5 to 7 cores on its 8, but a
+/// binary rule is one worker. Over 10 hours of 2026-12-19, 191 binary runs held 20.5 slot-hours
+/// and used 4.7; one rule took 12.2 s on one slot and 13.8 s on eight (amd64 medians).
+fn lint_width(argv: &[String], cpus: usize) -> usize {
+    let binary = argv
+        .iter()
+        .position(|a| a == "--binary-rules")
+        .and_then(|i| argv.get(i + 1));
+    cpus.min(binary.map_or(8, |names| names.split(',').count().min(3)))
+}
+
+/// `argv` (a vibeos-lint invocation) under the host broker as a `lint` job holding the width
+/// it can use (`lint_width`), so the broker admits against load it
 /// can see; vibeos-lint sizes its pools to the grant (VIBEOS_HOST_JOB_CPUS). EVERY launch
 /// goes through here: the binary rules ran unbrokered at full host width until 2026-12-08.
 pub(crate) fn brokered_lint(repo: &Path, argv: Vec<String>) -> Result<Vec<String>> {
     let broker = vibeos_build::cargo_orchestrate::ensure_host_jobs(repo)?;
-    let width = std::thread::available_parallelism()
-        .map_or(1, |n| n.get())
-        .min(8);
+    let cpus = std::thread::available_parallelism().map_or(1, |n| n.get());
+    let width = lint_width(&argv, cpus);
     let mut full = vec![
         broker.display().to_string(),
         "--kind".into(),
@@ -1395,4 +1406,16 @@ mod tests {
         mixed.insert("b".into(), Done::fatal("other".into()));
         assert_eq!(shared_cause(&names, &mixed), None);
     }
+}
+
+#[test]
+fn a_binary_rule_run_holds_no_more_slots_than_it_has_rules() {
+    let width = |args: &[&str], cpus| {
+        lint_width(&args.iter().map(|a| a.to_string()).collect::<Vec<_>>(), cpus)
+    };
+    assert_eq!(width(&["lint", "--rules", "a"], 18), 8);
+    assert_eq!(width(&["lint", "--binary-rules", "a", "--arch", "i386"], 18), 1);
+    assert_eq!(width(&["lint", "--binary-rules", "a,b"], 18), 2);
+    assert_eq!(width(&["lint", "--binary-rules", "a,b,c,d,e,f,g,h,i"], 18), 3);
+    assert_eq!(width(&["lint", "--rules", "a"], 2), 2);
 }

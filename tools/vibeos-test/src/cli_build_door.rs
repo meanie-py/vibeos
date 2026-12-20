@@ -335,13 +335,20 @@ impl Door<'_> {
     /// leases (36 min to 2 h old) had no `consumed` at all, so each was charged its full
     /// 12 GiB and a gate's builds were refused admission with 172 GiB free.
     fn command_measured(&mut self, op: &str, a: Value) -> Result<Value> {
-        let (Some(lease), Some(g)) = (self.reservation.take(), self.growth.take()) else {
+        let (Some(lease), Some(mut g)) = (self.reservation.take(), self.growth.take()) else {
             return self.bindings.call(op, a);
         };
+        let full = a["stage"] == closing_ninja(&self.args);
+        if full {
+            g.progress.log = self.bindings.run().ok().map(|run| run.dir.join("commands"));
+        }
         let dir = self.build_dir.clone();
         let bindings = &mut self.bindings;
-        let (result, lease, g, warnings) =
+        let (result, lease, mut g, warnings) =
             measured(lease, g, &dir, MEASURE_EVERY, || bindings.call(op, a));
+        if full {
+            g.progress = Progress { left: Some(0), ..Progress::default() };
+        }
         self.reservation = Some(lease);
         self.growth = Some(g);
         for w in warnings {
@@ -373,7 +380,16 @@ impl Door<'_> {
         if let Ok(device) = device {
             let baseline = vibeos_build::prune::disk_usage_bytes(&self.build_dir).unwrap_or(0);
             let last = Instant::now().checked_sub(Duration::from_secs(60)).unwrap_or_else(Instant::now);
-            self.growth = Some(Growth { root, device, baseline, last, warned: false });
+            self.growth = Some(Growth {
+                root,
+                device,
+                baseline,
+                wrote_before: diskspace::tree_writes(std::process::id()),
+                written: 0,
+                progress: Progress::default(),
+                last,
+                warned: false,
+            });
         }
         Ok(())
     }
@@ -732,8 +748,15 @@ fn refresh(
     }
     g.last = Instant::now();
     let now = vibeos_build::prune::disk_usage_bytes(build_dir).ok()?;
+    let wrote = vibeos_build::diskspace::tree_writes(std::process::id());
+    // Never back down: a process that leaves the tree takes its count with it.
+    g.written = g
+        .written
+        .max(now.saturating_sub(g.baseline))
+        .max(wrote.saturating_sub(g.wrote_before));
+    g.progress.sample();
     lease
-        .record_consumed(&g.root, &g.device, now.saturating_sub(g.baseline))
+        .record_progress(&g.root, &g.device, g.written, g.progress.left)
         .ok()?;
     if g.warned {
         return None;
@@ -774,12 +797,68 @@ fn measured<T>(
     })
 }
 
+/// The ninja stage whose edge count says what a build has left. In a full build ninja-prime's
+/// edges do not; in a headers-only one they are all there is.
+fn closing_ninja(args: &Value) -> &'static str {
+    if args["headers_only"] == true {
+        "ninja-prime"
+    } else {
+        "ninja"
+    }
+}
+
+/// How many ninja edges the build has left, read from the running command's own log.
+#[derive(Default)]
+struct Progress {
+    /// The run's `commands` dir while the full ninja step runs.
+    log: Option<PathBuf>,
+    total: Option<u64>,
+    left: Option<u64>,
+}
+
+impl Progress {
+    /// Believe a count only once a second sample agrees the total is not growing: room given
+    /// back on a step's first few edges could not be taken back from whoever got it.
+    fn sample(&mut self) {
+        let Some((done, total)) = self.log.as_deref().and_then(running_progress) else {
+            return;
+        };
+        self.left = self
+            .total
+            .is_some_and(|before| total <= before)
+            .then(|| total.saturating_sub(done));
+        self.total = Some(total);
+    }
+}
+
+/// Ninja's progress in the one command under `commands` that has not exited. Its receipt
+/// (`exit.json`) is there from the start, and empty until it exits.
+fn running_progress(commands: &Path) -> Option<(u64, u64)> {
+    use std::io::{Read, Seek, SeekFrom};
+    let dir = fs::read_dir(commands)
+        .ok()?
+        .flatten()
+        .map(|e| e.path())
+        .filter(|d| fs::metadata(d.join("exit.json")).map_or(true, |m| m.len() == 0))
+        .max_by_key(|d| fs::metadata(d).and_then(|m| m.modified()).ok())?;
+    let mut f = fs::File::open(dir.join("stdout.log")).ok()?;
+    let size = f.metadata().ok()?.len();
+    f.seek(SeekFrom::Start(size.saturating_sub(256 << 10))).ok()?;
+    let mut tail = Vec::new();
+    f.read_to_end(&mut tail).ok()?;
+    vibeos_build::diskspace::ninja_progress(&String::from_utf8_lossy(&tail))
+}
+
 /// The build dir's growth since its disk reservation: `device` is the lease key it is
 /// recorded under (the build dir lives on the worktree's device).
 struct Growth {
     root: PathBuf,
     device: String,
     baseline: u64,
+    /// This process tree's writes before the reservation, and the most seen written since.
+    wrote_before: u64,
+    written: u64,
+    progress: Progress,
     last: Instant,
     warned: bool,
 }
@@ -800,6 +879,9 @@ mod tests {
             root: root.clone(),
             device: "1".into(),
             baseline: 0,
+            wrote_before: vibeos_build::diskspace::tree_writes(std::process::id()),
+            written: 0,
+            progress: Progress::default(),
             last: Instant::now() - Duration::from_secs(1),
             warned: false,
         };
@@ -817,6 +899,38 @@ mod tests {
         assert!(during >= 4 << 20, "consumed during the command: {during}");
         assert!(warnings.is_empty());
         assert!(lease.meta["consumed"]["1"].as_u64().unwrap() >= 4 << 20);
+    }
+
+    #[test]
+    fn a_headers_only_build_is_measured_by_its_prime_stage() {
+        assert_eq!(closing_ninja(&json!({"headers_only": true})), "ninja-prime");
+        assert_eq!(closing_ninja(&json!({"headers_only": false})), "ninja");
+        assert_eq!(closing_ninja(&json!({})), "ninja");
+    }
+
+    #[test]
+    fn edges_left_are_believed_on_the_second_sample_and_read_from_the_running_command() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (old, live) = (tmp.path().join("cmd-old"), tmp.path().join("cmd-live"));
+        for d in [&old, &live] {
+            fs::create_dir_all(d).unwrap();
+        }
+        fs::write(old.join("exit.json"), "{}").unwrap();
+        fs::write(old.join("stdout.log"), "[2/2] headers\n").unwrap();
+        // The supervisor creates the receipt empty at the start and fills it in at the exit.
+        fs::write(live.join("exit.json"), "").unwrap();
+        let log = |text: &str| fs::write(live.join("stdout.log"), text).unwrap();
+        let mut p = Progress { log: Some(tmp.path().into()), ..Progress::default() };
+        let mut left = |text: &str| {
+            log(text);
+            p.sample();
+            p.left
+        };
+        assert_eq!(left("[0/2] Re-checking globbed directories...\n"), None);
+        assert_eq!(left("[1/9] a\n"), None, "one sample proves nothing");
+        assert_eq!(left("[3/900] a\n"), None, "the total grew: not settled");
+        assert_eq!(left("[10/880] a\n"), Some(870), "restat shrinks it");
+        assert_eq!(left("[860/870] a\n"), Some(10));
     }
 
     /// The door's real `build_supervised` scope, the one the full-build path takes. The
@@ -844,6 +958,9 @@ mod tests {
                 root: root.clone(),
                 device: "1".into(),
                 baseline: 0,
+                wrote_before: 0,
+                written: 0,
+                progress: Progress::default(),
                 last: Instant::now(),
                 warned: false,
             }),
