@@ -64,6 +64,17 @@ impl From<regex::Error> for Error {
 }
 pub type Result<T> = std::result::Result<T, Error>;
 pub const ARCHES: [&str; 3] = ["i386", "amd64", "arm64"];
+/// The architectures the gate boots and a push stamp requires: `tools/gate-arches.txt`, the one
+/// list the gate, `land`, land.py and the pre-push hook share. A subset of [`ARCHES`], which are
+/// the arches `build --arch` accepts: i386 stays buildable (WoW64 consumes build-i386) after it
+/// stops being booted.
+pub fn gate_arches() -> Vec<&'static str> {
+    include_str!("../../gate-arches.txt")
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty() && !l.starts_with('#'))
+        .collect()
+}
 /// Copy a git index to a scratch GIT_INDEX_FILE keeping its mtime. git treats an entry whose
 /// file mtime is not older than the index as "racily clean" and re-hashes it; a plain copy
 /// stamps the scratch index NOW, so a same-size edit made in the same second as the last

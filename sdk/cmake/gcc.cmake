@@ -1160,17 +1160,53 @@ function(add_cargo_module _target _crate _output)
         # build-root-relative output spelling, not Cargo's absolute output.
         file(RELATIVE_PATH _dep_target "${CMAKE_BINARY_DIR}" "${_out}")
     endif()
-    # One copy + the kind's post-link per output (the post-link was written against
-    # __ACM_OUT__).
-    set(_per_out)
+    # Fix up private copies first. Ninja restat can prune consumers only when the
+    # *final* PE is unchanged. Keep its basename for DLL names and strip tools.
+    set(_publish_dir "${CMAKE_CURRENT_BINARY_DIR}/CMakeFiles/${_tgt}.publish")
+    set(_per_out COMMAND ${CMAKE_COMMAND} -E make_directory "${_publish_dir}")
     foreach(_b _o IN ZIP_LISTS _bins _outs)
-        string(REPLACE "__ACM_OUT__" "${_o}" _o_postlink "${_postlink}")
         get_filename_component(_o_name "${_o}" NAME)
+        set(_candidate "${_publish_dir}/${_o_name}")
+        string(REPLACE "__ACM_OUT__" "${_candidate}" _o_postlink "${_postlink}")
         string(REPLACE "__ACM_NAME__" "${_o_name}" _o_postlink "${_o_postlink}")
         list(APPEND _per_out
-            COMMAND ${CMAKE_COMMAND} -E copy "${_cargo_target_dir}/${_stem}/release/${_b}.exe" ${_o}
+            COMMAND ${CMAKE_COMMAND} -E copy "${_cargo_target_dir}/${_stem}/release/${_b}.exe" "${_candidate}"
             ${_o_postlink})
     endforeach()
+    # Whole-cell cache (tools/vibeos-test/src/cell_cache.rs): the wrapper before the
+    # broker launcher skips the slot queue, cargo and the build script when this cell's
+    # recorded inputs are unchanged, restoring cargo's .exe and depfile; the steps after
+    # cargo run as always. The spec names what the key needs that the argv does not:
+    # cargo's outputs, its depfile, the env block and DEPENDS (a depfile alone misses
+    # import libraries and Cargo.toml files). VIBEOS_CELL_CACHE=0 turns it off.
+    set(_cell_spec "${CMAKE_CURRENT_BINARY_DIR}/${_tgt}.cell-cache")
+    set(_cell_spec_text "vibeos-cell-cache-v1\n")
+    foreach(_b IN LISTS _bins)
+        string(APPEND _cell_spec_text "out\t${_cargo_target_dir}/${_stem}/release/${_b}.exe\n")
+    endforeach()
+    string(APPEND _cell_spec_text "depfile\t${_cargo_depfile}\n")
+    foreach(_e IN LISTS _toolchain_env _cargo_env)
+        string(APPEND _cell_spec_text "env\t${_e}\n")
+    endforeach()
+    foreach(_d IN LISTS _srcs _postdep _acm_EXTRA_DEPENDS _retarget_depfile_inputs)
+        if(_d MATCHES "^\\$<")
+            string(APPEND _cell_spec_text "input\t${_d}\n")
+        elseif(TARGET "${_d}")
+            get_target_property(_d_type "${_d}" TYPE)
+            # Only target kinds with a file: an INTERFACE or OBJECT library has none
+            # (genincdata_shims), and its consumers' own inputs are in the depfile.
+            if(_d_type MATCHES "^(EXECUTABLE|STATIC_LIBRARY|SHARED_LIBRARY|MODULE_LIBRARY)$")
+                string(APPEND _cell_spec_text "input\t$<TARGET_FILE:${_d}>\n")
+            endif()
+        elseif(IS_ABSOLUTE "${_d}")
+            string(APPEND _cell_spec_text "input\t${_d}\n")
+        else()
+            string(APPEND _cell_spec_text "input\t${CMAKE_CURRENT_SOURCE_DIR}/${_d}\n"
+                "input\t${CMAKE_CURRENT_BINARY_DIR}/${_d}\n")
+        endif()
+    endforeach()
+    file(GENERATE OUTPUT "${_cell_spec}" CONTENT "${_cell_spec_text}")
+    set(_cell_cache "${REACTOS_SOURCE_DIR}/tools/test-infra" cell-cache --spec "${_cell_spec}" --)
     add_custom_command(
         OUTPUT ${_outs}
         # cargo drive of the reactos-link manifest: build.rs links the cmake-built
@@ -1178,7 +1214,7 @@ function(add_cargo_module _target _crate _output)
         # then the kind post-link runs. amd64/arm64 and i386 user-mode: stable +
         # builtin triple. i386 kernel kinds: nightly + build-std + the softfloat json.
         COMMAND ${CMAKE_COMMAND} -E env ${_toolchain_env} ${_cargo_env}
-            ${VIBEOS_EDGE_LAUNCHER} cargo build --release
+            ${_cell_cache} ${VIBEOS_EDGE_LAUNCHER} cargo build --release
                 --target ${_rust_target}
                 ${_build_std}
                 -p ${_crate} ${_bin_args}
@@ -1189,7 +1225,8 @@ function(add_cargo_module _target _crate _output)
             --target "${_dep_target}" --output "${_depfile}"
             --dependency-source "${CMAKE_BINARY_DIR}/compile_commands.json"
             --dependency-snapshot "${CMAKE_BINARY_DIR}/reactos-link-compile-commands.json"
-        DEPENDS ${_srcs} ${_postdep} ${_acm_EXTRA_DEPENDS} ${_retarget_depfile_inputs}
+            --publish-dir "${_publish_dir}" ${_outs}
+        DEPENDS ${_srcs} ${_postdep} ${_acm_EXTRA_DEPENDS} ${_retarget_depfile_inputs} "${_cell_spec}"
         DEPFILE "${_depfile}"
         JOB_POOL vibeos_cargo_links
         WORKING_DIRECTORY ${_ws}
@@ -1208,6 +1245,8 @@ function(add_cargo_module _target _crate _output)
     endif()
     add_dependencies(${_tgt} reactos_cargo_compile_db)
     set_property(TARGET ${_tgt} PROPERTY CARGO_OUTPUTS ${_outs})
+    # Read by vibeos_add_usermode_target (CMakeMacros.cmake) to leave kernel-mode cells out.
+    set_property(TARGET ${_tgt} PROPERTY VIBEOS_CARGO_KIND ${_acm_KIND})
 
     if(NOT _acm_NO_CD)
         if(NOT _acm_DESTINATION)

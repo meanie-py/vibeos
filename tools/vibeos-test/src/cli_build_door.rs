@@ -92,6 +92,52 @@ fn home() -> PathBuf {
     std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default()
 }
 
+/// `hostlock.acquire_build_dir`: the build dir's exclusive lock, keyed by its real path;
+/// None on timeout. A wait is announced once, and its end, as Python's `_acquire_one`.
+pub(crate) fn acquire_build_dir(build: &Path, timeout: f64, extra: Value) -> Result<Option<fs::File>> {
+    use sha1::Digest as _;
+    let key = build.canonicalize().unwrap_or_else(|_| build.to_path_buf()).display().to_string();
+    let env: Environment = std::env::vars().collect();
+    let dir = crate::cli_front::hostlock_dir(&env);
+    fs::create_dir_all(&dir)?;
+    let slug = format!("{:x}", sha1::Sha1::digest(key.as_bytes()));
+    let path = dir.join(format!("builddir-{}", &slug[..16]));
+    let t0 = Instant::now();
+    let deadline = t0 + Duration::from_secs_f64(timeout.max(0.0));
+    let mut announced = false;
+    loop {
+        let mut file = fs::OpenOptions::new().read(true).write(true).create(true).truncate(false).open(&path)?;
+        if flock(&file, libc::LOCK_EX | libc::LOCK_NB) {
+            let argv: String = std::env::args().collect::<Vec<_>>().join(" ").chars().take(200).collect();
+            let mut meta = json!({"v": 1, "kind": "builddir", "pid": std::process::id(), "argv": argv,
+                "cwd": std::env::current_dir().map(|p| p.display().to_string()).unwrap_or_default(),
+                "job_class": crate::hostlock::job_class(env.get("VIBEOS_JOB_CLASS").map(String::as_str)),
+                "build_dir": key});
+            for (k, v) in extra.as_object().into_iter().flatten() {
+                meta[k] = v.clone();
+            }
+            meta["wait_seconds"] = json!(t0.elapsed().as_secs_f64());
+            let _ = file.set_len(0).and_then(|_| file.rewind()).and_then(|_| {
+                file.write_all(meta.to_string().as_bytes())?;
+                file.sync_all()
+            });
+            if announced {
+                println!("[hostlock] lease acquired (builddir) after {:.0}s queued", t0.elapsed().as_secs_f64());
+            }
+            return Ok(Some(file));
+        }
+        drop(file);
+        if Instant::now() >= deadline {
+            return Ok(None);
+        }
+        if !announced {
+            println!("[hostlock] waiting for host CPU lease (builddir; waiting on an unqueued lock)...");
+            announced = true;
+        }
+        std::thread::sleep(Duration::from_millis(500));
+    }
+}
+
 fn flock(file: &fs::File, mode: libc::c_int) -> bool {
     // SAFETY: flock on a descriptor we own for the duration of the call.
     unsafe { libc::flock(file.as_raw_fd(), mode) == 0 }
@@ -166,6 +212,14 @@ impl Door<'_> {
         })
     }
 
+    /// The artifact store this build uses, named as `cli_build_entry` names it.
+    fn store_root(&self) -> PathBuf {
+        match self.args["artifact_store"].as_str().filter(|s| !s.is_empty()) {
+            Some(root) => root.into(),
+            None => vibeos_build::cli_build_entry::default_store(&self.entry_kwargs()),
+        }
+    }
+
     fn entry_kwargs(&self) -> Value {
         json!({"args": self.args, "arch": self.arch, "cfg": self.cfg, "build": self.build_dir,
                "cold": self.cold, "env": environ(), "home": home()})
@@ -191,52 +245,6 @@ impl Door<'_> {
 
     // ---- resources -----------------------------------------------------------------------
 
-    /// `hostlock.acquire_build_dir`: the build dir's exclusive lock, keyed by its real path;
-    /// None on timeout. A wait is announced once, and its end, as Python's `_acquire_one`.
-    fn acquire_build_dir(&self, build: &Path, timeout: f64, extra: Value) -> Result<Option<fs::File>> {
-        use sha1::Digest as _;
-        let key = build.canonicalize().unwrap_or_else(|_| build.to_path_buf()).display().to_string();
-        let env: Environment = std::env::vars().collect();
-        let dir = crate::cli_front::hostlock_dir(&env);
-        fs::create_dir_all(&dir)?;
-        let slug = format!("{:x}", sha1::Sha1::digest(key.as_bytes()));
-        let path = dir.join(format!("builddir-{}", &slug[..16]));
-        let t0 = Instant::now();
-        let deadline = t0 + Duration::from_secs_f64(timeout.max(0.0));
-        let mut announced = false;
-        loop {
-            let mut file = fs::OpenOptions::new().read(true).write(true).create(true).truncate(false).open(&path)?;
-            if flock(&file, libc::LOCK_EX | libc::LOCK_NB) {
-                let argv: String = std::env::args().collect::<Vec<_>>().join(" ").chars().take(200).collect();
-                let mut meta = json!({"v": 1, "kind": "builddir", "pid": std::process::id(), "argv": argv,
-                    "cwd": std::env::current_dir().map(|p| p.display().to_string()).unwrap_or_default(),
-                    "job_class": crate::hostlock::job_class(env.get("VIBEOS_JOB_CLASS").map(String::as_str)),
-                    "build_dir": key});
-                for (k, v) in extra.as_object().into_iter().flatten() {
-                    meta[k] = v.clone();
-                }
-                meta["wait_seconds"] = json!(t0.elapsed().as_secs_f64());
-                let _ = file.set_len(0).and_then(|_| file.rewind()).and_then(|_| {
-                    file.write_all(meta.to_string().as_bytes())?;
-                    file.sync_all()
-                });
-                if announced {
-                    println!("[hostlock] lease acquired (builddir) after {:.0}s queued", t0.elapsed().as_secs_f64());
-                }
-                return Ok(Some(file));
-            }
-            drop(file);
-            if Instant::now() >= deadline {
-                return Ok(None);
-            }
-            if !announced {
-                println!("[hostlock] waiting for host CPU lease (builddir; waiting on an unqueued lock)...");
-                announced = true;
-            }
-            std::thread::sleep(Duration::from_millis(500));
-        }
-    }
-
     /// `build_resources_open` = `hostlock.build_lock` + `hostjobs.ensure`.
     fn open_resources(&mut self, a: &Value) -> Result<Value> {
         let start = Instant::now();
@@ -255,9 +263,18 @@ impl Door<'_> {
         }
         let timeout = std::env::var("VIBEOS_HOST_LOCK_TIMEOUT").ok().and_then(|v| v.parse().ok()).unwrap_or(3600.0);
         let build = PathBuf::from(a["build"].as_str().unwrap_or(""));
-        match self.acquire_build_dir(&build, timeout, json!({"arch": a["arch"]}))? {
+        match acquire_build_dir(&build, timeout, json!({"arch": a["arch"]}))? {
             Some(f) => self.dir_lock = Some(f),
             None => return refused(self, "build-directory admission timed out; refusing unlocked work".into()),
+        }
+        if self.args["seed"] == true {
+            // Under the build dir's lock, and before anything configures or compiles.
+            let arch = a["arch"].as_str().unwrap_or("").to_owned();
+            let clock = Instant::now();
+            match crate::cli_seed::root().and_then(|seeds| crate::cli_seed::provision(self.repo(), &arch, &seeds, &self.store_root())) {
+                Ok(got) => println!("[seed] build-{arch} from {} in {:.0}s: {got}", got["commit"], clock.elapsed().as_secs_f64()),
+                Err(e) => return refused(self, format!("--seed: {e}")),
+            }
         }
         if root.join("build-policy.paused").exists() {
             return refused(
@@ -365,13 +382,12 @@ impl Door<'_> {
         let root = crate::cli_front::hostlock_dir(&env).join("disk");
         let tmp = env.get("TMPDIR").filter(|s| !s.is_empty()).map_or_else(|| PathBuf::from("/tmp"), PathBuf::from);
         let paths = diskspace::volume_paths(self.repo(), &env, &tmp, Path::new("/etc/vibeos/disk-backing-mounts"))?;
-        let volumes = diskspace::filesystems(&paths)?;
         let wait = env
             .get("VIBEOS_DISK_WAIT_SECONDS")
             .and_then(|v| v.trim().parse::<f64>().ok())
             .unwrap_or(1800.0)
             .max(0.0);
-        let lease = diskspace::reserve(&root, "build", &volumes, self.repo(), wait, 15.0, &mut |m| {
+        let lease = diskspace::reserve(&root, "build", || diskspace::filesystems(&paths), self.repo(), wait, 15.0, &mut |m| {
             println!("{m}");
             let _ = std::io::stdout().flush();
         })?;
@@ -672,7 +688,7 @@ impl Host for Door<'_> {
                     std::env::var("VIBEOS_HOST_LOCK_TIMEOUT").ok().and_then(|v| v.parse().ok()).unwrap_or(3600.0)
                 };
                 let build = PathBuf::from(a["build"].as_str().unwrap_or(""));
-                match self.acquire_build_dir(&build, timeout,
+                match acquire_build_dir(&build, timeout,
                     json!({"arch": "i386", "reader": "amd64 SysWOW64 staging"}))? {
                     Some(f) => {
                         self.source_locks.push(f);
@@ -694,13 +710,22 @@ impl Host for Door<'_> {
             "build_supervised" => {
                 let repo = self.repo().to_path_buf();
                 let kwargs = self.entry_kwargs();
-                self.supervised_scope(|door| {
+                let arch = kwargs["arch"].as_str().unwrap_or("").to_owned();
+                let store = self.store_root();
+                let result = self.supervised_scope(|door| {
                     vibeos_build::cli_build_entry::dispatch(
                         &repo,
                         &json!({"op": "cli_build_entry_supervised", "kwargs": kwargs}),
                         door,
                     )
-                })
+                })?;
+                if self.args["publish_seed"] == true && result == 0 {
+                    let record = crate::cli_seed::root()
+                        .and_then(|seeds| crate::cli_seed::publish(&repo, &arch, &seeds, &store))
+                        .map_err(|e| format!("the build is green, but --publish-seed failed: {e}"))?;
+                    println!("[seed] published build-{arch} of {}", record["commit"]);
+                }
+                Ok(result)
             }
             "build_supervisor_open" => Ok(self.open_supervisor(&a)),
             "build_supervisor_close" => Ok(self.close_supervisor()),

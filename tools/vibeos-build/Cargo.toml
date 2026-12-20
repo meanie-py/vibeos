@@ -23,3 +23,8 @@ fancy-regex = "=0.14.0"
 
 [dev-dependencies]
 test-budget = { path = "../test-budget" }
+
+[features]
+# For dependents' test binaries, which cannot be re-executed as the cargo worker (libtest
+# refuses its --root): see cargo_orchestrate::cargo_worker_command.
+direct-worker = []

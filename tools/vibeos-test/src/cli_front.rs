@@ -2087,8 +2087,8 @@ pub(crate) fn disk_admission(
     let root = hostlock_dir(env).join("disk");
     let paths = diskspace::volume_paths(repo, env, &temp_dir(env), Path::new(DISK_BACKING_FILE))
         .map_err(classify)?;
-    let volumes = diskspace::filesystems(&paths).map_err(classify)?;
     if deferred {
+        let volumes = diskspace::filesystems(&paths).map_err(classify)?;
         diskspace::refuse_if_hopeless(&root, cmd, &volumes).map_err(classify)?;
         return Ok(None);
     }
@@ -2107,7 +2107,7 @@ pub(crate) fn disk_admission(
             })?
             .max(0.0),
     };
-    let lease = diskspace::reserve(&root, cmd, &volumes, repo, wait, 15.0, &mut |m| {
+    let lease = diskspace::reserve(&root, cmd, || diskspace::filesystems(&paths), repo, wait, 15.0, &mut |m| {
         println!("{m}");
         let _ = std::io::Write::flush(&mut std::io::stdout());
     })

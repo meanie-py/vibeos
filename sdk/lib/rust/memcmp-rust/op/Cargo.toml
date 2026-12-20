@@ -1,0 +1,9 @@
+# `memcmp` alone (crt/mem/memcmp.c): see memcmp.rs. Its own crate, so it is its own member of
+# libmemcmp_rust.a and never shares one with the panic handler.
+[package]
+name = "memcmp-op"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+path = "memcmp.rs"

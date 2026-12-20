@@ -15,9 +15,9 @@ fn main() {
     };
 
     let link_order: &[&str] = match arch.as_str() {
-        "x86" => &["engine:c:cdfslib", "body", "import:ntdll"],
-        "x86_64" => &["engine:c:cdfslib", "body", "import:ntdll"],
-        "aarch64" => &["engine:c:cdfslib", "body", "import:ntdll"],
+        "x86" => &["engine:crate:cdfslib-rust::TRUE", "body", "import:ntdll"],
+        "x86_64" => &["engine:crate:cdfslib-rust::TRUE", "body", "import:ntdll"],
+        "aarch64" => &["engine:crate:cdfslib-rust::TRUE", "body", "import:ntdll"],
         _ => unreachable!(),
     };
 

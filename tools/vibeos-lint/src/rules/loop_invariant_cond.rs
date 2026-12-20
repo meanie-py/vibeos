@@ -21,17 +21,20 @@ impl Rule for LoopInvariantCond {
         "scan_loop_invariant_cond"
     }
     fn run(&self, corpus: &Corpus) -> Result<Vec<String>, String> {
-        let mut out = Vec::new();
-        for file in corpus.rust_files() {
-            if !file.text.contains("while ") {
-                continue;
-            }
-            let shown = file.resolved_path().display().to_string();
-            let tree = file.rust_tree()?;
-            out.extend(scan(&file.text, tree.root_node(), &shown));
-        }
-        Ok(out)
+        crate::file_local::direct(corpus, scan_local_file)
     }
+    fn local_rust(&self) -> Option<crate::file_local::Scanner> {
+        Some(scan_local_file)
+    }
+}
+
+fn scan_local_file(file: &crate::SourceFile) -> Result<Vec<String>, String> {
+    if !file.text.contains("while ") {
+        return Ok(vec![]);
+    }
+    let shown = file.resolved_path().display().to_string();
+    let tree = file.rust_tree()?;
+    Ok(scan(&file.text, tree.root_node(), &shown))
 }
 
 fn text<'a>(node: Node<'_>, src: &'a str) -> &'a str {
