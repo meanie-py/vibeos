@@ -32,11 +32,12 @@ inseng and fleet9) and [ucrt-tier2-difftest-design.md](ucrt-tier2-difftest-desig
 DIFF or FAULT).
 
 *Recently landed & closed:*
-- **2026-12-20 docs audit:** 25 finished docs archived (shell32's C++ tail, `control-plane-native`,
-  the FEX bring-up rungs, the DNS resolver, the native cell generator, the m14 flake, the eight
+- **2026-12-20 docs audit:** 24 finished docs archived (shell32's C++ tail, `control-plane-native`,
+  the FEX bring-up rungs, the DNS resolver, the native cell generator, the eight
   ucrt research reports, four Wine DLL grading docs, five merge-preparation docs from upstream-sync
   and the vendor relocation plan). Each says why in its first line, and what
-  they still owed is in the roadmap's Check-back ledger.
+  they still owed is in the roadmap's Check-back ledger. [m14-startup-flake/](m14-startup-flake/README.md)
+  is closed too, but stays here with its patches and script.
 - `iecells` / `ieflip` (grading **complete**, landed 2026-12-09; docs archived to
   [../archive/iecells-grading.md](../archive/iecells-grading.md) and
   [../archive/ieflip-grading.md](../archive/ieflip-grading.md)).

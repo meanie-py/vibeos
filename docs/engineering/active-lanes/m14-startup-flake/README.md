@@ -1,4 +1,4 @@
-> **Archived 2026-12-20** because its analysis was refuted and the bug it explained was retracted (2026-10-03, known-bugs-closed.md).
+> **Closed 2026-12-20** (kept here because the folder holds patches and a script) because its analysis was refuted and the bug it explained was retracted (2026-10-03, known-bugs-closed.md).
 
 # M14 WoW64/FEX startup flake — recovered work, NOT applied
 
