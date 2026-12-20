@@ -881,7 +881,7 @@ pub struct Unit {
     pub src: PathBuf,
     /// The `-sys` crates this one depends on: (`ntdll_sys`, its src dir).
     pub sys: Vec<(String, PathBuf)>,
-    /// The prelude spells the UNICODE TCHAR family: the module compiled with UNICODE.
+    /// The module compiled with UNICODE (`module_is_unicode`).
     pub unicode: bool,
     /// The C sources to probe, repo-relative, in order; empty = no C twin found.
     pub tus: Vec<PathBuf>,
@@ -1041,6 +1041,35 @@ fn crate_units(root: &Path, metas: &[(PathBuf, &str)]) -> Result<Vec<Unit>, Stri
     Ok(units.into_iter().flatten().collect())
 }
 
+/// Whether the module's C compiled with UNICODE (TCHAR = WCHAR).
+///
+/// Two witnesses, either suffices. The prelude spells the UNICODE TCHAR family; or the
+/// module's cargo cell lists `UNICODE` among its windres defines, which are cmake's own
+/// per-module defines, `set_module_type(... UNICODE)` included. The cell is needed because
+/// add_cargo_module drops set_module_type's flag from the C command a flipped module is
+/// probed with, and a prelude with no TCHAR names carries no marker: sysdm's virtmem.c was
+/// then probed with TCHAR = char, and its WCHAR structs read as mismatched (2026-12-19).
+pub fn module_is_unicode(crate_dir: &Path, prelude_text: &str) -> bool {
+    if prelude_text.contains("// ==== port resolve: UNICODE TCHAR family") {
+        return true;
+    }
+    let name = crate_dir.file_name().map(|n| n.to_string_lossy().into_owned());
+    let Some(stem) = name.as_deref().and_then(|n| n.strip_suffix("-rust")) else {
+        return false;
+    };
+    std::fs::read_to_string(crate_dir.with_file_name(format!("{stem}-cargo")).join("build.rs"))
+        .is_ok_and(|t| cell_defines_unicode(&t))
+}
+
+/// `UNICODE` in a cell build.rs's `rc_defines` list.
+fn cell_defines_unicode(build_rs: &str) -> bool {
+    let Some(at) = build_rs.find("let rc_defines") else {
+        return false;
+    };
+    let rest = &build_rs[at..];
+    rest[..rest.find("];").unwrap_or(rest.len())].contains("\"UNICODE\"")
+}
+
 fn unit_of(
     root: &Path,
     dir: &Path,
@@ -1112,7 +1141,7 @@ fn unit_of(
             }
         }
     }
-    let unicode = prelude_text.contains("// ==== port resolve: UNICODE TCHAR family");
+    let unicode = module_is_unicode(dir, &prelude_text);
     let rel_prelude = src
         .join("prelude.rs")
         .strip_prefix(root)
@@ -3503,6 +3532,15 @@ mod tests {
             Some("region")
         );
         assert_eq!(c_stem(Path::new("src/_.rs")).as_deref(), Some("_"));
+    }
+
+    #[test]
+    fn a_cell_with_unicode_windres_defines_makes_the_module_unicode() {
+        let cell = "    let rc_flags: &[&str] = &[];\n    let rc_defines: &[&str] = &[\n        \"UNICODE\",\n        \"WINVER=0x502\",\n    ];\n    let x = \"UNICODE\";\n";
+        assert!(cell_defines_unicode(cell));
+        let ansi = "    let rc_defines: &[&str] = &[\n        \"_UNICODE_IS_NOT_IT\",\n    ];\n    let later = \"UNICODE\";\n";
+        assert!(!cell_defines_unicode(ansi), "only the rc_defines list counts");
+        assert!(!cell_defines_unicode("fn main() {}"));
     }
 
     #[test]
