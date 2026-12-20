@@ -219,6 +219,36 @@ After modifying a `CMakeLists.txt` or `.cmake` file, re-run cmake before buildin
 bash ../tools/canon-run.sh cmake .          # Re-configure (from any build-*/ dir)
 ```
 
+### New worktrees, the cell cache, and what a rebuild costs (2026-12-20)
+
+- **A new worktree:** `./vibeos-cli build --arch i386 --seed` clones the last landed i386
+  build (a read-only snapshot under `~/.local/share/vibeos/seeds/<arch>`, `VIBEOS_SEED_DIR`)
+  by XFS reflink, then dates your sources by content and builds only what differs. It took
+  210 s to a usable build where a cold one takes over 100 min. Each integrator landing
+  publishes a fresh i386 snapshot (`land --direct`, stage `seed:i386`). `--seed` refuses when
+  the build dir already exists, there's no snapshot, the snapshot's commit isn't behind
+  HEAD, the toolchain differs, or store archives it needs were collected; then build
+  normally. amd64 and arm64 have no published snapshot yet, so build those normally.
+- **After merging master, build warm** (plain `build --arch X`). Don't delete a build dir
+  to re-seed it.
+- **The whole-cell cache** wraps every cargo cell (`tools/test-infra cell-cache`). An
+  unchanged cell restores its `.exe` and depfile in about 0.1 s instead of running cargo.
+  Each cell prints one stderr line: `cell-cache: <cell>.exe hit <key> (Ns)`, `miss,
+  recorded`, `miss, not recorded: <why>`, `miss (failed)` or `bypass: <why>`. The cache is
+  shared by every worktree at `$VIBEOS_ARTIFACT_STORE_ROOT/cells-v1` (default
+  `~/vibeos-artifact-store/cells-v1`), capped by `VIBEOS_CELL_CACHE_MAX_GIB` (default 40).
+  `VIBEOS_CELL_CACHE=0` turns it off, and `VIBEOS_EMIT_LLVM_IR`, `VIBEOS_LINK_MAP`,
+  `VIBEOS_LINK_TRACE` and `VIBEOS_ARTIFACT_VERIFY_NONCE` bypass it. A restored `.exe` has a
+  `<exe>.cell-cache` marker beside it. Known gap: when the harness binary isn't current the
+  cell runs uncached and prints no line (owed: a loud `bypass` line).
+- **What still relinks every cell:** a change to the store identity (code in the build
+  drivers that sets compile options) or to the toolchain. Adding a crate, editing tool
+  tests, comments and `#[cfg(test)]` code no longer do (cell-fanout, 2026-12-19; the rules for
+  new Rust edges are in `build-system.md`, "What of the workspace and the tools reaches
+  every cell").
+- **Disk:** a build is charged 12 GiB at admission and gives it back as it nears the end
+  (`build-system.md`, disk admission).
+
 **Build i386 before amd64** when building several arches. amd64's configure snapshots
 build-i386's modules for SysWOW64 and refuses an incomplete set (`WOW64 E4: SysWOW64 import
 closure INCOMPLETE ... UNRESOLVED import comctl32.dll`). After a change that relinks every

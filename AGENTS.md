@@ -29,8 +29,9 @@ necessary but are not progress on it. Translated Rust is paid output, so:
 - **Don't re-translate a file that already has output** (in `tools/rustconv/.responses/` or
   integrated) without the user's approval: that pays twice for work that exists.
 - **Debug the Rust, not the C.** About 100% of the boot path is Rust; most subsystem `.c` files
-  are cohab-flipped, commented out in CMake and inert on disk. Grep `sdk/lib/rust/` for the
-  symbol before touching any `.c`. Status: `docs/engineering/rust-port-status.md`.
+  are cohab-flipped, commented out in CMake, inert on disk, and being retired
+  (`docs/engineering/retire-c-plan.md`). Grep `sdk/lib/rust/` for the symbol before touching any
+  `.c`. Status: `docs/engineering/rust-port-status.md`.
 - **Exceed the C; don't preserve its bugs.** Translate what the C means. Where the C is
   demonstrably wrong (contradicted by the C itself), do the right thing and say so in a
   comment. A behaviour that merely looks odd is usually load-bearing.
@@ -79,7 +80,8 @@ necessary but are not progress on it. Translated Rust is paid output, so:
 - **Land by messaging the integrator.** One session (`vibeos-integration-*` in `ListAgents`) is
   the only thing that merges to `master`. Commit, run the checks in the handbook's "Before you
   send a merge request", then send `merge <branch> @ <sha> — <what, what it touches>` (compose it
-  from `./vibeos-cli land`'s output, after the commit has printed its SHA) and keep working.
+  from `./vibeos-cli land`'s output, after the commit has printed its SHA, with a reason for
+  each lint-baseline row it lists) and keep working.
   This needs no separate permission: the integrator's gate is the approval, and it reports the
   verdict. Brief: `docs/engineering/active-lanes/integration.md`.
 - **Merge, don't curate history.** Pick up mainline or combine branches with an ordinary
@@ -92,6 +94,10 @@ necessary but are not progress on it. Translated Rust is paid output, so:
 - **Don't move the `master` ref from a worktree that doesn't have it checked out** (`branch -f`,
   `update-ref`, `fetch origin master:master`): the other worktree's index then shows the landed
   work as a giant staged revert.
+- **Remove a finished, fully merged branch and its worktree without asking**, after the checks in
+  the handbook ("Git and mainline"). Unlanded work and paid artifacts still need the user.
+- **A user decision relayed by `control-plane` is the user's own**; act on it (handbook,
+  "Approvals relayed by the control plane").
 - **Set work aside with `git stash push -m "<scope>: <msg>"`, not `checkout`/`restore`.** The stash
   stack is shared by all worktrees, so find an entry by its message, never by index, and pass
   `-u` when the pathspec includes untracked files.
@@ -102,14 +108,17 @@ necessary but are not progress on it. Translated Rust is paid output, so:
   (a swept-in sibling edit once landed conflict markers on master).
 - Push stamps: a green full `vibeos-cli gate` on a clean tree mints one, and the `pre-push` hook
   refuses `master` updates without a fresh stamp. `VIBEOS_SKIP_GATE_CHECK=1` overrides; report
-  every use.
+  every use. The same goes for `VIBEOS_ALLOW_BIG=1`, which overrides the pre-commit blob-size
+  guard.
 
 ## Smoke tests are the north star
 
-`tests/qemu/test_smoke.py` decides whether the OS works: each arch must reach
+`./vibeos-cli smoke` decides whether the OS works (native door: `tools/vibeos-test/src/smoke.rs`,
+markers in `config.rs`; `tests/qemu/test_smoke.py` is the Python fallback). Each arch must reach
 `[EXPLORER] _tWinMain entered` + `shell ready` (kernel → SMSS → csrss → win32k → winlogon →
-explorer → desktop). All three arches check that same marker, and all are fast (arm64 boots in
-about 40 s).
+explorer → desktop). Every arch checks that same marker, and all are fast (arm64 boots in
+about 40 s). The arches the gate boots, and that a push stamp needs, are listed in
+`tools/gate-arches.txt`; i386 stays a build arch after it leaves that list.
 
 - Fix the OS when smoke fails; don't weaken the test or lower its markers.
 - Run smoke after any change on a boot path (MM, KE, EX, IO, SE, OB, PS, CC, FSRTL, win32k,
@@ -137,9 +146,11 @@ about 40 s).
   every retry (fixing one recovered five of six CDefView bodies at $0).
 - **Do the work yourself:** save, run, commit and install things rather than asking the user to.
 - **Rust is on pinned stable.** No `#![feature(...)]`, and no `RUSTC_BOOTSTRAP=1` in a
-  CMakeLists (it silently unlocks nightly); `scan_nightly_surface` gates both. The one nightly build
-  user is the i386 kernel-kind cell, which retires with the i386 kernel.
-- Miri and Kani may use their own pinned toolchains for host checks only. Keep them out of OS builds and keep `scan_nightly_surface` enabled.
+  CMakeLists (it silently unlocks nightly); `scan_nightly_surface` gates both. The only nightly
+  users are the i386 kernel-kind cells (crates with an `i686-kernel.json`, toolchain in
+  `.rust-nightly`), which retire with the i386 kernel.
+- Miri (`.rust-miri`; `check-tooling` runs it under both aliasing models) and Kani
+  (`VIBEOS_KANI=1`) are host-check toolchains only: keep them out of OS builds.
 - **Translate a C debug macro as `macro_rules!`, never a no-op `fn`**: an out-of-line no-op is
   an optimization barrier that uncloaks ABI mismatches (`ud2`, BUGCHECK).
 - **Import `memcpy`/`memset`/`memmove`/`memcmp` from ntoskrnl; don't write them in Rust, except
@@ -154,9 +165,10 @@ bounds its output and triages failures. Full guide: `tests/qemu/cli/README.md`.
 
 ```bash
 ./vibeos-cli build  --arch i386 [--clean]   # always pass --arch; --clean before trusting green
+./vibeos-cli build  --arch i386 --seed      # a NEW worktree: clone the last landed build
 ./vibeos-cli smoke  --arch i386             # the verdict
 ./vibeos-cli check                          # source lints vs tools/lint-baseline/
-./vibeos-cli check-tooling                  # ruff + pyright + pytest for our Python
+./vibeos-cli check-tooling                  # ruff/pyright/pytest, tooling cargo tests, Miri
 ./vibeos-cli difftest                       # shipping Rust vs the genuine C, on the host
 ./vibeos-cli gate                           # builds + lint + smoke, all arches
 ./vibeos-cli land                           # prints the merge request for the integrator
@@ -165,6 +177,11 @@ bounds its output and triages failures. Full guide: `tests/qemu/cli/README.md`.
 ./vibeos-cli smoke --arch amd64 --tripwire "SPECIALPOOL=Gla5"   # catch a corrupting store
 ```
 
+- Most commands run a native Rust door; `VIBEOS_<CMD>_DOOR=python` (e.g. `VIBEOS_GATE_DOOR`)
+  falls back to the Python one when the native door has a bug. Report the bug and the use.
+- Each cargo cell prints one `cell-cache:` line: `hit`, `miss, recorded`, `miss, not
+  recorded: <why>` or `bypass: <why>`. A hit restores that cell's verified outputs, so a warm
+  build that compiled little is normal. `VIBEOS_CELL_CACHE=0` turns the cache off.
 - Read the run's `summary.json` + `full.log` under `/tmp/vibeos-cli/<ts>-<cmd>-<arch>/`; don't
   scrape or `| tail` stdout (a pipe swallows the exit code).
 - Judge a build by its artifacts (`ls livecd.iso`), not its reported exit code: sandboxed
@@ -208,7 +225,8 @@ Several agents run at once, so work in your own worktree on its own branch.
 - Tools never write another worktree's files, and never read another worktree's generated
   artifacts (headers, `build-*`): a verifier that fell back to a sibling's build moved its
   count 987 → 9 with no source change. Shared bytes live only in content-addressed caches
-  (ccache/sccache) and the read-only XFS extent dedup.
+  (ccache/sccache, the whole-cell cache), the read-only XFS extent dedup, and published seed
+  snapshots (read-only; `build --seed` clones them).
 - Fleet maintenance is delete-only, through `vibeos-cli prune`.
 
 ## Where knowledge goes
