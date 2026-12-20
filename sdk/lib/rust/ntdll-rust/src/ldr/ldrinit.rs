@@ -801,7 +801,7 @@ pub unsafe extern "system" fn LdrpInitializeThread(_Context: PCONTEXT) {
     let Status: NTSTATUS;
     let mut EntryPoint: PVOID;
 
-    RtlEnterCriticalSection(core::ptr::addr_of_mut!(LdrpLoaderLock));
+    let loader = super::enter_loader_section(false);
 
     Status = RtlAllocateActivationContextStack(core::ptr::addr_of_mut!(
         (*NtCurrentTeb()).ActivationContextStackPointer
@@ -904,7 +904,7 @@ pub unsafe extern "system" fn LdrpInitializeThread(_Context: PCONTEXT) {
         }
     }
 
-    RtlLeaveCriticalSection(core::ptr::addr_of_mut!(LdrpLoaderLock));
+    drop(loader);
 }
 
 #[no_mangle]
@@ -1160,7 +1160,7 @@ pub unsafe extern "system" fn LdrShutdownProcess() -> NTSTATUS {
     LdrpShutdownThreadId = (*NtCurrentTeb()).RealClientId.UniqueThread;
     LdrpShutdownInProgress = 1u8;
 
-    RtlEnterCriticalSection(core::ptr::addr_of_mut!(LdrpLoaderLock));
+    let loader = super::enter_loader_section(false);
 
     if (*SharedUserData).TraceLogging != 0 {
         // FIXME
@@ -1239,7 +1239,7 @@ pub unsafe extern "system" fn LdrShutdownProcess() -> NTSTATUS {
         RtlDeactivateActivationContextUnsafeFast(core::ptr::addr_of_mut!(ActCtx));
     }
 
-    RtlLeaveCriticalSection(core::ptr::addr_of_mut!(LdrpLoaderLock));
+    drop(loader);
 
     STATUS_SUCCESS
 }
@@ -1255,7 +1255,7 @@ pub unsafe extern "system" fn LdrShutdownThread() -> NTSTATUS {
         core::mem::zeroed();
     let mut EntryPoint: PVOID;
 
-    RtlEnterCriticalSection(core::ptr::addr_of_mut!(LdrpLoaderLock));
+    let loader = super::enter_loader_section(false);
 
     ListHead = core::ptr::addr_of_mut!((*crate::ldr::ldrinit::LdrpLdrData()).InInitializationOrderModuleList);
     NextEntry = (*ListHead).Blink;
@@ -1341,7 +1341,7 @@ pub unsafe extern "system" fn LdrShutdownThread() -> NTSTATUS {
     }
 
     LdrpFreeTls();
-    RtlLeaveCriticalSection(core::ptr::addr_of_mut!(LdrpLoaderLock));
+    drop(loader);
 
     if !(*Teb).TlsExpansionSlots.is_null() {
         RtlFreeHeap(RtlGetProcessHeap(), 0, (*Teb).TlsExpansionSlots as PVOID);

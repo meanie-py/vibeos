@@ -4,11 +4,11 @@
 
 use core::{ffi::c_void, marker::PhantomData, ptr::NonNull};
 
-/// One successful blocking loader-lock call. Recursive calls each owe their
-/// own unlock with the exact cookie. Never move it to a different thread.
+/// One successful blocking loader-lock call. Each recursive entry owes
+/// one release on the same thread with the original cookie or section.
 #[must_use]
-pub(crate) struct LoaderLock<F: FnMut(usize)> {
-    cookie: usize,
+pub(crate) struct LoaderLock<F: FnMut(K), K: Copy = usize> {
+    key: K,
     unlock: F,
     thread: PhantomData<*mut ()>,
 }
@@ -27,17 +27,39 @@ impl<F: FnMut(usize)> LoaderLock<F> {
             return Ok(None);
         }
         Ok(Some(Self {
-            cookie: lock()?,
+            key: lock()?,
             unlock,
             thread: PhantomData,
         }))
     }
 }
 
-impl<F: FnMut(usize)> Drop for LoaderLock<F> {
+impl<F: FnMut(K), K: Copy> LoaderLock<F, K> {
+    /// Direct RTL entry owns one recursion level on normal return.
+    /// Decide whether to enter once, before running any loader callbacks.
+    #[inline]
+    pub(crate) fn enter_section(
+        initializing: bool,
+        section: K,
+        enter: impl FnOnce(K),
+        leave: F,
+    ) -> Option<Self> {
+        if initializing {
+            return None;
+        }
+        enter(section);
+        Some(Self {
+            key: section,
+            unlock: leave,
+            thread: PhantomData,
+        })
+    }
+}
+
+impl<F: FnMut(K), K: Copy> Drop for LoaderLock<F, K> {
     #[inline]
     fn drop(&mut self) {
-        (self.unlock)(self.cookie);
+        (self.unlock)(self.key);
     }
 }
 
@@ -200,4 +222,59 @@ fn loader_allocation_never_truncates() {
         name_capacity(bytes, extension).map(u32::from),
         (total <= limit).then_some(total)
     );
+}
+
+#[cfg(any(test, kani))]
+fn recursive_sections(skip_outer: bool, skip_inner: bool, early: bool) {
+    use core::cell::Cell;
+
+    let depth = Cell::new(0usize);
+    let id = core::ptr::from_ref(&depth);
+    let acquire = |skip| {
+        LoaderLock::enter_section(
+            skip,
+            id,
+            |p| {
+                assert_eq!(p, id);
+                depth.set(depth.get() + 1);
+            },
+            |p| {
+                assert_eq!(p, id);
+                depth.set(depth.get().checked_sub(1).unwrap());
+            },
+        )
+    };
+    {
+        let _outer = acquire(skip_outer);
+        let start = usize::from(!skip_outer);
+        assert_eq!(depth.get(), start);
+        let nested = || {
+            let inner = acquire(skip_inner);
+            assert_eq!(depth.get(), start + usize::from(!skip_inner));
+            if early {
+                return;
+            }
+            drop(inner);
+        };
+        nested();
+        assert_eq!(depth.get(), start);
+    }
+    assert_eq!(depth.get(), 0);
+}
+
+#[cfg(test)]
+#[test]
+fn direct_loader_entry_releases_only_owned_levels() {
+    for outer in [false, true] {
+        for inner in [false, true] {
+            recursive_sections(outer, inner, false);
+            recursive_sections(outer, inner, true);
+        }
+    }
+}
+
+#[cfg(kani)]
+#[kani::proof]
+fn direct_loader_entry_balances_nested_returns() {
+    recursive_sections(kani::any(), kani::any(), kani::any());
 }

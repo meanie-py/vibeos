@@ -93,7 +93,6 @@ extern "C" {
     static mut ShowSnaps: BOOLEAN;
     static mut LdrpHeap: PVOID;
     static mut LdrpDefaultPath: _UNICODE_STRING;
-    static mut LdrpLoaderLock: RTL_CRITICAL_SECTION;
     static mut LdrpKnownDllObjectDirectory: HANDLE;
     static mut LdrpKnownDllPath: _UNICODE_STRING;
     static mut LdrpInLdrInit: BOOLEAN;
@@ -2097,10 +2096,7 @@ pub unsafe extern "system" fn LdrpLoadDll(
         RtlAppendUnicodeStringToString(&mut RawDllName, &LdrApiDefaultExtension);
     }
 
-    /* Check for init flag and acquire lock */
-    if InInit == 0 {
-        RtlEnterCriticalSection(&mut LdrpLoaderLock);
-    }
+    let loader = super::enter_loader_section(InInit != 0);
 
     'try_block: {
         /* Show debug message */
@@ -2216,10 +2212,7 @@ pub unsafe extern "system" fn LdrpLoadDll(
         }
     }
 
-    /* FINALLY: Release the lock */
-    if InInit == 0 {
-        RtlLeaveCriticalSection(&mut LdrpLoaderLock);
-    }
+    drop(loader);
 
     /* Check for success */
     if NT_SUCCESS(Status) {
@@ -2448,10 +2441,7 @@ pub unsafe extern "system" fn LdrpGetProcedureAddress(
         }
     }
 
-    /* Acquire lock unless we are initting */
-    if LdrpInLdrInit == 0 {
-        RtlEnterCriticalSection(core::ptr::addr_of_mut!(LdrpLoaderLock));
-    }
+    let loader = super::enter_loader_section(LdrpInLdrInit != 0);
 
     // The C ignores an exception here and returns whatever Status held, which is
     // STATUS_SUCCESS if the fault came before the snap: the caller then trusts a
@@ -2549,10 +2539,7 @@ pub unsafe extern "system" fn LdrpGetProcedureAddress(
         RtlFreeHeap(RtlGetProcessHeap(), 0, ImportName as PVOID);
     }
 
-    /* Release the CS if we entered it */
-    if LdrpInLdrInit == 0 {
-        RtlLeaveCriticalSection(core::ptr::addr_of_mut!(LdrpLoaderLock));
-    }
+    drop(loader);
 
     Status
 }

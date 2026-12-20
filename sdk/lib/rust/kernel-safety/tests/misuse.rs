@@ -58,6 +58,7 @@ fn public_ownership_and_view_contracts() {
         ("fn overlap(f: &mut u32, p: &mut *mut u8) { let m = native::urb_mdl::MdlSlot::<u8, 1>::new(f,p); *p=core::ptr::null_mut(); drop(m); }", Some("E0506")),
         ("fn twice(x: native::port_capture::Bounded<u8>) { let _=x.copy::<()>(|_,_| Ok(())); let _=x.copy::<()>(|_,_| Ok(())); }", Some("E0382")),
         ("fn send(g: native::loader_resources::LoaderLock<fn(usize)>) { require_send(g); }", Some("E0277")),
+        ("let g = native::loader_resources::LoaderLock::enter_section(false, 1u8, |_| (), |_| ()); drop(g); drop(g);", Some("E0382")),
         ("fn send(g: native::loader_resources::HeapBlock<fn(*mut core::ffi::c_void,*mut core::ffi::c_void)>) { require_send(g); }", Some("E0277")),
         ("fn escape<B: native::vad_access::Backend>(b: B) { let mut saved = None; unsafe { native::vad_access::with_live(b, |a| saved = a.search().ok()) }; drop(saved); }", Some("E0521")),
         ("fn mix<B: native::vad_access::Backend>(a: B, b: B) { unsafe { native::vad_access::with_live(a, |x| { if let Ok(p) = x.search() { native::vad_access::with_live(b, |y| { y.insert(p); }); } }); } }", Some("E0521")),

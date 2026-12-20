@@ -1142,3 +1142,20 @@ and cache lifetime remain native obligations.
   embedded work item or shared cancellation context.
 - Continue to review PFN, working-set and TLB changes individually. Scope
   adoption counts cannot establish the validity of a remote mapping.
+
+### Direct loader critical sections
+
+In ntdll, use `enter_loader_section` for a local blocking entry into
+`LdrpLoaderLock`. It saves the section pointer once. Each normal return
+from RTL entry owns one recursion level. Pass the initialization snapshot
+only where the native routine skips entry during serialized startup.
+Re-reading that flag after a callback cannot tell us who acquired a lock.
+The separate cookie API still needs its exact cookie and unlock flags.
+Leave exported split lock and unlock calls paired by their caller.
+
+Keep the guard outside the SEH handler and release it at the original
+boundary. For example, thread shutdown frees loader TLS under the lock
+and processes expansion slots and FLS after unlocking. Rust destruction
+does not cover a nonlocal transfer across the guard. The nested model
+checks ownership and recursion depth on Rust returns. It assumes RTL
+implements the lock and does not model native SEH or thread scheduling.

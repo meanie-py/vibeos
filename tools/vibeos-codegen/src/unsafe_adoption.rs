@@ -64,6 +64,7 @@ fn marker(name: &str, path: &str) -> Option<&'static str> {
         "with_units" => "typed.unicode",
         "probe_capture_bytes" | "probe_write_bytes" => "typed.caller_buffer",
         "capture_args" => "typed.guest_args",
+        "enter_loader_section" => "typed.loader_section",
         "acquire" if path.ends_with("LoaderLock::acquire") => "typed.loader",
         "allocate" if path.ends_with("HeapBlock::allocate") => "typed.heap",
         "increment" | "sample" if path.contains("CpuCounter::") => "typed.cpu_counter",
@@ -233,5 +234,18 @@ mod tests {
         assert_eq!(r.counts["native.pool_free"], 1);
         assert_eq!(r.counts["typed.object"], 1);
         assert_eq!(r.counts["typed.guest_args"], 1);
+    }
+
+    #[test]
+    fn direct_loader_sections_are_distinct_from_cookie_locks() {
+        assert_eq!(
+            marker("enter_loader_section", "super::enter_loader_section"),
+            Some("typed.loader_section")
+        );
+        assert_eq!(
+            marker("acquire", "LoaderLock::acquire"),
+            Some("typed.loader")
+        );
+        assert_eq!(marker("enter_section", "LoaderLock::enter_section"), None);
     }
 }
