@@ -107,7 +107,7 @@ core question of this lane.
    while the same tests pass on TCG. Suspect the netstack listen/accept bridge against
    amd64 APIC timing under `kernel-irqchip=on`. Guest-side — hand off if confirmed.
 3. **Stale doc pointer.** `config.py` and `vm.py` both cite
-   `docs/engineering/windows-host-qemu-spike.md`, which **does not exist**. The real file is
+   `docs/engineering/archive/windows-host-qemu-spike.md`, which **does not exist**. The real file is
    `windows-host-qemu-whpx-spike.md`. Fix the references or add the missing doc.
 
 ## Where the code is
