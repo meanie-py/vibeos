@@ -886,6 +886,38 @@ Each bullet: idea, source, evidence it is still owed (checked against origin/mas
   from a WoW64 caller, so suspect a DC or font object the 32-bit path left NULL or stale, or a
   thunked `FONTSIGNATURE` pointer. The other 11 boots ran wordpad clean. Next step: symbolize
   `+0xD098D` against that run's win32k.sys and read `_impl` for the faulting dereference.
+- **A superfloppy install target does not boot (OPEN, found 2026-12-19 by crashpad-nopool).**
+  Setup lays a blank removable disk out as a superfloppy (one volume, no MBR) and installs
+  onto it by design (bootsup.c skips the MBR for a superfloppy). The FAT32 boot sector then
+  loads FreeLdr, which stops at `No bootable (active) partitions found` / `Failed to get boot
+  partition entry`: `DiskGetBootPartitionEntry` has no superfloppy (RAW) case, in the C as
+  well, and the kernel would need the matching ARC name. Either teach FreeLdr + the ARC
+  mapping to boot it, or have setup put an MBR on a blank removable target. Not on the D2
+  path (bought sticks ship with an MBR); install-smoke's usb target now pre-partitions its
+  stick like one. Run: `/tmp/vibeos-cli/20261219-111014-wjgua7-install-smoke-amd64-bios`.
+  vfatlib's half is fixed: it used the disk driver's made-up FAT16 partition type for the
+  superfloppy and formatted 4 GiB as FAT16 with 524030 clusters; it now sizes the FAT type.
+- **q35: a device install never finishes on the installed system (OPEN, found 2026-12-19 by
+  crashpad-nopool, 1 run).** With boot 2 fixed, `install-smoke --arch amd64-bios --target sata`
+  now reaches stage 3, where sysfbprobe's `CMP_WaitNoPendingInstallEvents` times out after 300 s
+  (`[SYSFBPROBE] FAIL device installs still pending`). umpnpmgr's first install of the q35's
+  e1000e (`PCI\VEN_8086&DEV_10D3`, no driver) fails with newdev error 259; its second attempt
+  starts a rundll32 that never returns, and `UserRequest` waiters climb 9 -> 26 -> 48 with a
+  `WrFreePage` wait appearing. i440fx has no such device and passes. The 9020's I217-LM
+  (8086:153A) is another driverless-at-setup NIC, so watch for it on the board. Run:
+  `/tmp/vibeos-cli/20261219-093936-LYVFxO-install-smoke-amd64-bios`. Until fixed, run the sata
+  variant with `VIBEOS_INSTALL_PERSIST=0` (stages 1-2 green:
+  `20261219-100621-TZZ6NK`).
+- **q35: the installed disk's second boot stalls starting the AHCI disk (FIXED 2026-12-19 on
+  crashpad-nopool, verified by `20261219-100621-TZZ6NK`; found 2026-12-14, 3 of 3 runs).** `install-smoke --arch amd64-bios
+  --target sata`: boot 2 after GUI setup parked in the AHCI disk's START. GUI setup followed
+  hdc.inf, which binds IDE/SATA controllers to pciide (upstream's new ATA stack), while our
+  default boot storage is uniata: on boot 2 pciide owned the PCI function and uniata
+  legacy-probed the same registers (field manual, "The installed system's second boot hangs
+  starting an AHCI disk"). Legacy IDE on i440fx survived the same double ownership. Fix: hdc.inf
+  installs uniata unless `VIBEOS_ATA_STACK`; install-smoke's `_check_one_storage_owner` guards it.
+  Runs: `/tmp/vibeos-cli/20261214-014857-Hw4xZy-…`, `20261213-235212-Wry5UW-…`,
+  `20261218-195112-SLi4h2-…`.
 - **Struct layouts the C comparison newly reports or cannot check (OPEN, filed 2026-12-19 by
   lint-rs).** `scan_struct_vs_clang` used to skip these silently; they are the two marked blocks in
   `tools/lint-baseline/scan_struct_vs_clang.txt`. From reading the call sites, none of the seven
@@ -935,16 +967,6 @@ Each bullet: idea, source, evidence it is still owed (checked against origin/mas
   shlobj_core.h first, then run it as its own lane with a full gate and drop the baselines. Field
   manual: "C 12 vs Rust 16 for a COM impl struct".
 
-- **q35: the installed disk's second boot stalls starting the AHCI disk (OPEN, found 2026-12-14
-  by crashpad-nopool, 2 of 2 runs, with and without the IopSetServiceEnumData fix).**
-  `install-smoke --arch amd64-bios --target sata`: text setup and the first installed boot
-  (GUI setup) pass; after GUI setup's reboot, boot 2 adds the AHCI disk (`[DA] AddDevice
-  SCSI\Disk&Ven_QEMU&Prod_HARDDISK`) and parks in its START (`[CENSUS] Executive=1`, 23 WrQueue)
-  although UNIATA connected the right input (GSI 16). Runs:
-  `/tmp/vibeos-cli/20261214-014857-Hw4xZy-install-smoke-amd64-bios` (with the fix),
-  `/tmp/vibeos-cli/20261213-235212-Wry5UW-install-smoke-amd64-bios` (without). Suspects: an
-  interrupt lost on the shared level-triggered GSI 16 after GUI setup's installed state (a
-  second AHCI instance via pciide/atapi?), or a start-time wait in classpnp.
 - **Text setup can leave the installed FAT short of a file's cluster chain (OPEN, found
   2026-12-13 by crashpad-nopool, intermittent: 1 of 2 NVMe installs).** The installed disk's
   first boot died at once: autochk exited 1, fastfat raised STATUS_FILE_CORRUPT_ERROR and smss's

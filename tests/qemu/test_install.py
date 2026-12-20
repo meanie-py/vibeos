@@ -49,10 +49,13 @@ older than the build it is checked against.
 
 from __future__ import annotations
 
+import fcntl
+import json
 import os
 import re
 import shutil
 import subprocess
+import tempfile
 import time
 from pathlib import Path
 
@@ -183,13 +186,17 @@ def _target_args(disk: Path, boot: bool) -> list[str]:
         ]
     if _TARGET == "usb":
         # Its own controller, apart from the input one: a stick in a back port and the
-        # keyboard on another are separate root ports on the board, too.
+        # keyboard on another are separate root ports on the board, too. removable=on because
+        # real sticks set the SCSI RMB bit, so the disk reports RemovableMedia: with
+        # removable=off (FixedMedia) vfatlib's "FixedMedia means hard disk" test passed here
+        # while on the OptiPlex 9020 it formatted the stick's partition as a superfloppy with
+        # BIOS drive 0x00, and the installed stick's boot sector printed "Disk error".
         return [
             *drive,
             "-device",
             "qemu-xhci,id=instxhci",
             "-device",
-            f"usb-storage,bus=instxhci.0,drive=inst,removable=off{index}",
+            f"usb-storage,bus=instxhci.0,drive=inst,removable=on{index}",
         ]
     # "ide" is the i440fx's PIIX IDE, "sata" the q35's ICH9 AHCI (see _machine): both name
     # their first port ide.0.
@@ -549,15 +556,26 @@ def install_disk(arch: str, tmp_path_factory: pytest.TempPathFactory) -> Path:
         pytest.skip(f"the install smoke runs on {', '.join(INSTALL_ARCHES)}")
     freshness = check_staleness(PROJECT_DIR, base_arch(arch))
     assert freshness.fresh, f"vibeos-cli build --arch {base_arch(arch)}: {freshness.reasons}"
-    built = subprocess.run(
-        ["bash", str(PROJECT_DIR / "tools" / "canon-run.sh"), "ninja", "bootcdregtest"],
-        cwd=_build(arch),
-        capture_output=True,
-        text=True,
-    )
+    # One ninja per build dir: two install-smokes of one arch (usb + sata in parallel) both
+    # ran it against a stale bootcdregtest once, and one failed (20261219-144833-sTKTeL).
+    with open(_build(arch) / ".install-smoke-ninja.lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        built = subprocess.run(
+            ["bash", str(PROJECT_DIR / "tools" / "canon-run.sh"), "ninja", "bootcdregtest"],
+            cwd=_build(arch),
+            capture_output=True,
+            text=True,
+        )
+    # ninja's own FAILED/error lines, not just the tail: cargo's target lists fill the tail.
+    errors = [
+        line
+        for line in (built.stdout + built.stderr).splitlines()
+        if line.startswith("FAILED:") or "error" in line.lower()
+    ]
     assert built.returncode == 0 and _iso(arch).is_file(), (
         f"ninja bootcdregtest failed ({built.returncode}):\n"
-        f"{built.stdout[-3000:]}{built.stderr[-3000:]}"
+        + "\n".join(errors[:40])
+        + f"\n--- tail ---\n{built.stdout[-2000:]}{built.stderr[-2000:]}"
     )
     missing = _missing_boot_drivers(arch)
     assert not missing, f"txtsetup.sif lists boot drivers the CD does not carry: {missing}"
@@ -584,9 +602,42 @@ def install_disk(arch: str, tmp_path_factory: pytest.TempPathFactory) -> Path:
         check=True,
         capture_output=True,
     )
+    if _TARGET == "usb":
+        _partition_like_a_retail_stick(disk, work)
     if _DECOY != "none":
         (work / "decoy.sha256").write_text(_arm_decoy(arch, work))
     return disk
+
+
+def _partition_like_a_retail_stick(disk: Path, work: Path) -> None:
+    """Give the blank stick the layout sticks ship with: an MBR holding one FAT32-LBA (0x0C)
+    partition from 1 MiB to the end, not formatted (setup formats it). A blank removable disk
+    instead reads as a superfloppy (no partition table), which setup installs onto but FreeLdr
+    cannot boot (DiskGetBootPartitionEntry has no RAW case, in the C as well: see the roadmap);
+    the OptiPlex 9020's stick, like any bought one, had an MBR."""
+    size = int(
+        json.loads(
+            subprocess.run(
+                ["qemu-img", "info", "--output=json", str(disk)],
+                check=True,
+                capture_output=True,
+                text=True,
+            ).stdout
+        )["virtual-size"]
+    )
+    start, count = 2048, size // 512 - 2048
+    entry = bytes([0x00, 0xFE, 0xFF, 0xFF, 0x0C, 0xFE, 0xFF, 0xFF])
+    entry += start.to_bytes(4, "little") + count.to_bytes(4, "little")
+    mbr = bytearray(512)
+    mbr[440:444] = b"VBOS"  # disk signature
+    mbr[446:462] = entry
+    mbr[510:512] = b"\x55\xaa"
+    (work / "mbr.bin").write_bytes(bytes(mbr))
+    subprocess.run(
+        ["qemu-io", "-f", "qcow2", "-c", f"write -s {work / 'mbr.bin'} 0 512", str(disk)],
+        check=True,
+        capture_output=True,
+    )
 
 
 def _refresh_installed_files(arch: str, disk: Path, names: list[str]) -> None:
@@ -640,8 +691,8 @@ def _mtools(disk: Path, run, write: bool):
     raw = disk.with_suffix(".raw")
     subprocess.run(["qemu-img", "convert", "-O", "raw", str(disk), str(raw)], check=True)
     try:
-        mbr = raw.read_bytes()[:512]
-        image = f"{raw}@@{int.from_bytes(mbr[446 + 8 : 446 + 12], 'little') * 512}"
+        with raw.open("rb") as f:
+            image = f"{raw}@@{_system_volume_lba(f.read(512)) * 512}"
         result = run(image, {**os.environ, "MTOOLS_SKIP_CHECK": "1"})
         if write:
             subprocess.run(["qemu-img", "convert", "-O", "qcow2", str(raw), str(disk)], check=True)
@@ -856,6 +907,74 @@ def _check_decoy(root: Path, stage: str) -> None:
         assert got == want.read_text(), f"{stage} wrote to the decoy {_DECOY} disk ({got})"
 
 
+def _system_volume_lba(first: bytes) -> int:
+    """The LBA of the installed system volume's boot sector, given the disk's first sector: the
+    MBR's one active partition, or 0 when setup laid a blank removable disk out as a
+    superfloppy (a FAT boot sector at LBA 0, no partition table)."""
+    if first[54:59] in (b"FAT12", b"FAT16") or first[82:87] == b"FAT32":
+        return 0
+    active = [
+        first[446 + 16 * i : 446 + 16 * (i + 1)] for i in range(4) if first[446 + 16 * i] == 0x80
+    ]
+    assert len(active) == 1, f"the installed MBR has {len(active)} active partitions"
+    return int.from_bytes(active[0][8:12], "little")
+
+
+def _check_vbr(arch: str, disk: Path) -> None:
+    """A BIOS install boots a FAT boot sector, which reads with the BPB's BIOS drive number (it
+    ignores DL unless that byte is 0xFF) relative to its HiddenSectors. Both must say "a hard
+    disk, this volume": vfatlib once formatted a stick's partition (RemovableMedia) as a
+    superfloppy with drive 0x00 and no hidden sectors, so the installed OptiPlex 9020 stick
+    printed "Disk error" before FreeLdr. The volume is the MBR's active partition, or the whole
+    disk when setup laid a blank removable disk out as a superfloppy (boot sector at LBA 0).
+    Checked on the disk, not by booting it, so it fails the same way whatever the firmware
+    forgives."""
+    if not arch.endswith("-bios"):
+        return
+
+    def sector(lba: int) -> bytes:
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "sector"
+            subprocess.run(
+                [
+                    "qemu-img",
+                    "dd",
+                    "-f",
+                    "qcow2",
+                    "-O",
+                    "raw",
+                    f"if={disk}",
+                    f"of={out}",
+                    "bs=512",
+                    f"skip={lba}",
+                    # qemu-img dd counts the skipped blocks too.
+                    f"count={lba + 1}",
+                ],
+                check=True,
+                capture_output=True,
+            )
+            return out.read_bytes()
+
+    start = _system_volume_lba(sector(0))
+    vbr = sector(start)
+    if vbr[82:87] == b"FAT32":
+        drive = vbr[64]
+    else:
+        assert vbr[54:59] in (b"FAT12", b"FAT16"), (
+            f"stage 1: the system volume at LBA {start} has no FAT boot sector"
+        )
+        drive = vbr[36]
+    hidden = int.from_bytes(vbr[28:32], "little")
+    assert drive in (0x80, 0xFF), (
+        f"stage 1: the boot sector's BIOS drive is {drive:#04x}, not a hard disk's 0x80: "
+        'it reads another drive at boot ("Disk error")'
+    )
+    assert hidden == start, (
+        f"stage 1: the boot sector's hidden sectors are {hidden}, but the partition starts at "
+        f"LBA {start}: it reads the wrong sectors at boot"
+    )
+
+
 def _check_intx(serial: str, stage: str) -> None:
     """On the q35 ("sata"), every storage interrupt is a PCI INTx, which the ICH9 delivers on
     I/O APIC inputs 16-23 only. A connect below 16 took the BIOS's 8259 Interrupt Line instead
@@ -873,6 +992,22 @@ def _check_intx(serial: str, stage: str) -> None:
         f"{stage}: a storage miniport connected I/O APIC input(s) {wrong}, which no PCI INTx "
         "reaches on a q35 (16-23): it took the Interrupt Line before pci.sys routed it"
     )
+
+
+def _check_one_storage_owner(serial: str, stage: str) -> None:
+    """A boot that starts uniata and also gives a PCI storage controller to pciide has two drivers
+    on one controller: pciide owns the PCI function and uniata, finding no PnP device, probes the
+    same registers by a legacy ScsiPort scan. GUI setup did that when hdc.inf bound the
+    controllers to pciide (the new ATA stack) in a uniata build; on AHCI the installed disk's
+    second boot never got past starting the disk."""
+    for n, boot in enumerate(serial.split("[FLDR] phase: system hive load begin")[1:], 1):
+        if "IopInitializeBuiltinDriver: uniata.sys" not in boot:
+            continue
+        taken = re.findall(r"\[DA\] AddDevice (PCI\\[^ ]+) \(drv \\Driver\\pciide\)", boot)
+        assert not taken, (
+            f"{stage}, boot {n}: uniata started while pciide took {taken}: two drivers on one "
+            "storage controller (media/inf/hdc.inf must install the default stack's driver)"
+        )
 
 
 def _wait_exit(vm: QemuVM, timeout: float) -> int | None:
@@ -925,6 +1060,7 @@ def test_unattended_install_then_boot(arch: str, install_disk: Path) -> None:
         assert _SETUP_QUIT not in serial, f"setup quit instead of installing: pages={pages}"
         _check_decoy(root, "stage 1 (text setup)")
         _check_intx(serial, "stage 1 (text setup)")
+        _check_vbr(arch, install_disk)
 
     # --- stage 2: the installed disk, GUI setup, the desktop, then the persist reboot -----
     if _PERSIST:
@@ -946,6 +1082,7 @@ def test_unattended_install_then_boot(arch: str, install_disk: Path) -> None:
     boots = serial.count(_SMSS)
     _check_decoy(root, "stage 2 (installed boots)")
     _check_intx(serial, "stage 2 (installed boots)")
+    _check_one_storage_owner(serial, "stage 2 (installed boots)")
     if failure is not None:
         problems.append(
             f"stage 2 (installed disk) failed after {boots} boot(s): {failure}\n"

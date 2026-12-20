@@ -3,6 +3,7 @@ use crate::vfatlib::common::FatWipeSectors;
 use crate::vfatlib::common::GetShiftCount;
 use crate::vfatlib::vfatlib::UpdateProgress;
 use crate::prelude::*;
+use crate::vfatlib::vfatlib::{bios_drive_number, is_hard_disk_media};
 use core::ffi::c_void;
 
 unsafe extern "C" fn Fat12WriteBootSector(
@@ -267,7 +268,7 @@ pub unsafe extern "C" fn Fat12Format(FileHandle: HANDLE, PartitionInfo: PPARTITI
 
     /* Calculate cluster size */
     if ClusterSize == 0 {
-        if (*DiskGeometry).MediaType == FixedMedia {
+        if is_hard_disk_media((*DiskGeometry).MediaType) {
             /* 4KB Cluster (Harddisk only) */
             ClusterSize = 4096;
         } else {
@@ -320,11 +321,7 @@ pub unsafe extern "C" fn Fat12Format(FileHandle: HANDLE, PartitionInfo: PPARTITI
     } else {
         0
     });
-    BootSector.Drive = (if (*DiskGeometry).MediaType == FixedMedia {
-        0x80
-    } else {
-        0x00
-    }) as u8;
+    BootSector.Drive = bios_drive_number((*DiskGeometry).MediaType);
     BootSector.ExtBootSignature = 0x29;
     BootSector.VolumeID = CalcVolumeSerialNumber() as ULONG;
     if Label.is_null() || (*Label).Buffer.is_null() {
