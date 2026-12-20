@@ -13633,7 +13633,27 @@
       "dry_run": false,
       "fn": {
         "callable": "tests.qemu.cli.killvm:cmd_kill"
-      }
+      },
+      "build": false
+    }
+  },
+  {
+    "argv": [
+      "kill",
+      "--build"
+    ],
+    "arguments": {
+      "cmd": "kill",
+      "pids": [],
+      "arch": null,
+      "stale": false,
+      "overdue": false,
+      "all": false,
+      "dry_run": false,
+      "fn": {
+        "callable": "tests.qemu.cli.killvm:cmd_kill"
+      },
+      "build": true
     }
   },
   {
@@ -13652,7 +13672,8 @@
       "dry_run": false,
       "fn": {
         "callable": "tests.qemu.cli.killvm:cmd_kill"
-      }
+      },
+      "build": false
     }
   },
   {
@@ -13677,7 +13698,8 @@
       "dry_run": false,
       "fn": {
         "callable": "tests.qemu.cli.killvm:cmd_kill"
-      }
+      },
+      "build": false
     }
   },
   {
@@ -13695,7 +13717,8 @@
       "dry_run": false,
       "fn": {
         "callable": "tests.qemu.cli.killvm:cmd_kill"
-      }
+      },
+      "build": false
     }
   },
   {
@@ -13713,7 +13736,8 @@
       "dry_run": false,
       "fn": {
         "callable": "tests.qemu.cli.killvm:cmd_kill"
-      }
+      },
+      "build": false
     }
   },
   {
@@ -13731,7 +13755,8 @@
       "dry_run": true,
       "fn": {
         "callable": "tests.qemu.cli.killvm:cmd_kill"
-      }
+      },
+      "build": false
     }
   },
   {
