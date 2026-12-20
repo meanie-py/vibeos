@@ -15,9 +15,9 @@ fn main() {
     };
 
     let link_order: &[&str] = match arch.as_str() {
-        "x86" => &["engine:wine", "engine:dxguid", "engine:dx10guid", "engine:uuid", "engine:oldnames", "body", "import:d3d10core", "import:d3dcompiler_39", "import:dxgi", "import:d3dwine", "import:msvcrt", "import:kernel32", "import:ntdll"],
-        "x86_64" => &["engine:wine", "engine:dxguid", "engine:dx10guid", "engine:uuid", "engine:oldnames", "body", "import:d3d10core", "import:d3dcompiler_39", "import:dxgi", "import:d3dwine", "import:msvcrt", "import:kernel32", "import:ntdll"],
-        "aarch64" => &["engine:wine", "engine:dxguid", "engine:dx10guid", "engine:uuid", "engine:oldnames", "body", "import:d3d10core", "import:d3dcompiler_39", "import:dxgi", "import:d3dwine", "import:msvcrt", "import:kernel32", "import:ntdll"],
+        "x86" => &["engine:wine", "engine:crate:wine-rust::TRUE", "engine:dxguid", "engine:dx10guid", "engine:uuid", "engine:oldnames", "body", "import:d3d10core", "import:d3dcompiler_39", "import:dxgi", "import:d3dwine", "import:msvcrt", "import:kernel32", "import:ntdll"],
+        "x86_64" => &["engine:wine", "engine:crate:wine-rust::TRUE", "engine:dxguid", "engine:dx10guid", "engine:uuid", "engine:oldnames", "body", "import:d3d10core", "import:d3dcompiler_39", "import:dxgi", "import:d3dwine", "import:msvcrt", "import:kernel32", "import:ntdll"],
+        "aarch64" => &["engine:wine", "engine:crate:wine-rust::TRUE", "engine:dxguid", "engine:dx10guid", "engine:uuid", "engine:oldnames", "body", "import:d3d10core", "import:d3dcompiler_39", "import:dxgi", "import:d3dwine", "import:msvcrt", "import:kernel32", "import:ntdll"],
         _ => unreachable!(),
     };
 

@@ -26,4 +26,6 @@ similar = "=2.7.0"
 chrono = { version = "=0.4.42", default-features = false, features = ["clock", "std"] }
 
 [dev-dependencies]
+# Test binaries spawn the cargo worker directly (cargo_orchestrate::cargo_worker_command).
+vibeos-build = { path = "../vibeos-build", features = ["direct-worker"] }
 test-budget = { path = "../test-budget" }

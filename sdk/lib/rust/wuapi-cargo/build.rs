@@ -15,9 +15,9 @@ fn main() {
     };
 
     let link_order: &[&str] = match arch.as_str() {
-        "x86" => &["dll/win32/wuapi/wuapi_tlb_r.o", "engine:uuid", "engine:wine", "engine:c:wine_dll_register", "engine:c:wine_dll_canunload", "engine:wuguid", "engine:oldnames", "body", "import:msvcrt", "import:kernel32", "import:ntdll"],
-        "x86_64" => &["dll/win32/wuapi/wuapi_tlb_r.o", "engine:uuid", "engine:wine", "engine:c:wine_dll_register", "engine:c:wine_dll_canunload", "engine:wuguid", "engine:oldnames", "body", "import:msvcrt", "import:kernel32", "import:ntdll"],
-        "aarch64" => &["dll/win32/wuapi/wuapi_tlb_r.o", "engine:uuid", "engine:wine", "engine:c:wine_dll_register", "engine:c:wine_dll_canunload", "engine:wuguid", "engine:oldnames", "body", "import:msvcrt", "import:kernel32", "import:ntdll"],
+        "x86" => &["dll/win32/wuapi/wuapi_tlb_r.o", "engine:uuid", "engine:wine", "engine:crate:wine-rust::TRUE", "engine:c:wine_dll_register", "engine:crate:wine-dll-register-rust::TRUE", "engine:c:wine_dll_canunload", "engine:crate:wine-dll-canunload-rust::TRUE", "engine:wuguid", "engine:oldnames", "body", "import:msvcrt", "import:kernel32", "import:ntdll"],
+        "x86_64" => &["dll/win32/wuapi/wuapi_tlb_r.o", "engine:uuid", "engine:wine", "engine:crate:wine-rust::TRUE", "engine:c:wine_dll_register", "engine:crate:wine-dll-register-rust::TRUE", "engine:c:wine_dll_canunload", "engine:crate:wine-dll-canunload-rust::TRUE", "engine:wuguid", "engine:oldnames", "body", "import:msvcrt", "import:kernel32", "import:ntdll"],
+        "aarch64" => &["dll/win32/wuapi/wuapi_tlb_r.o", "engine:uuid", "engine:wine", "engine:crate:wine-rust::TRUE", "engine:c:wine_dll_register", "engine:crate:wine-dll-register-rust::TRUE", "engine:c:wine_dll_canunload", "engine:crate:wine-dll-canunload-rust::TRUE", "engine:wuguid", "engine:oldnames", "body", "import:msvcrt", "import:kernel32", "import:ntdll"],
         _ => unreachable!(),
     };
 

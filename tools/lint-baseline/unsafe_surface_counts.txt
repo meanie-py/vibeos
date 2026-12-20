@@ -323,6 +323,7 @@ label-rust 5
 largeint 18
 legide-rust 30
 libcntpr-objects 7
+libcntpr-objects-difftest 3
 loadperf-rust 17
 localmon-rust 46
 localspl-rust 269
@@ -347,6 +348,7 @@ mciqtz32-rust 63
 mciseq-rust 34
 mciwave-rust 34
 mem 13
+memcmp-rust 1
 menuband-rust 758
 mf-rust 1382
 mfplat-rust 1372
@@ -372,7 +374,7 @@ mofcomp-rust 3
 more-rust 13
 mouclass-rust 23
 mouhid-rust 24
-mountmgr-rust 138
+mountmgr-rust 140
 mplay32-rust 45
 mpr-rust 122
 mprapi-rust 4
@@ -745,6 +747,8 @@ win32macros-rust 91
 win32u-rust 1
 windowscodecs-rust 1569
 windowscodecsext-rust 8
+wine-dll-register-rust 2
+wine-rust 44
 wine2ros-rust 8
 wined3d-h 1
 wined3dcfg-rust 18
@@ -782,7 +786,7 @@ wmisvc-rust 5
 wmiutils-rust 79
 wmvcore-rust 327
 wordpad-rust 141
-wow64-rust 1140
+wow64-rust 1144
 wow64cpu-rust 10
 wowx64-rust 72
 wpprecorder-rust 14

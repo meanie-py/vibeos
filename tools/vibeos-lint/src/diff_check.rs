@@ -40,6 +40,10 @@ fn max_blob() -> u64 {
 
 static MEM_BODY: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"\bfn\s+(memcpy|memset|memmove|memcmp)\s*[(<]").unwrap());
+/// The one sanctioned Rust mem* body (AGENTS.md): crt/mem/memcmp, a `#![no_builtins]`
+/// standalone object that scan_mem_self_calls requires and checks for a self-call on every
+/// arch (binary/mem_calls.rs REQUIRED). Any other body is still a finding.
+const SANCTIONED_MEM_BODIES: &[&str] = &["sdk/lib/rust/memcmp-rust/op/memcmp.rs"];
 static MARKER: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^(<<<<<<<|>>>>>>>)( |$)|^=======$").unwrap());
 
@@ -231,7 +235,9 @@ pub fn scan_diff(diff: &str) -> (Vec<Value>, usize) {
         }
         // Shipped code only (a body there self-recurses through LLVM's idiom folding); the
         // lint's own comments and test fixtures name these signatures on purpose.
-        let code = is_paid_rs(&file) && !added.trim_start().starts_with("//");
+        let code = is_paid_rs(&file)
+            && !added.trim_start().starts_with("//")
+            && !SANCTIONED_MEM_BODIES.contains(&file.as_str());
         if let Some(m) = MEM_BODY.find(added).filter(|_| code) {
             // A declaration's signature reaches `;` before any `{`; a body opens `{` first.
             // Bindgen splits a long one over several lines (tftpd's island: `pub fn memcmp(`,
@@ -509,6 +515,15 @@ mod tests {
                  +) -> *mut u8 {\n+    d\n+}\n";
         assert_eq!(kinds(d), ["mem-body"]);
         assert_eq!(scan_diff(d).0[0]["line"].as_u64(), Some(7));
+    }
+    #[test]
+    fn only_the_sanctioned_memcmp_object_may_define_a_mem_body() {
+        let body = "+pub unsafe extern \"C\" fn memcmp(s1: *const u8, s2: *const u8, n: usize) -> i32 {\n";
+        let sanctioned =
+            format!("+++ b/sdk/lib/rust/memcmp-rust/op/memcmp.rs\n@@ -0,0 +1,1 @@\n{body}");
+        assert!(kinds(&sanctioned).is_empty());
+        let elsewhere = format!("+++ b/sdk/lib/rust/memcmp-rust/src/lib.rs\n@@ -0,0 +1,1 @@\n{body}");
+        assert_eq!(kinds(&elsewhere), ["mem-body"]);
     }
     #[test]
     fn added_lines_are_scanned_and_context_is_not() {

@@ -13,7 +13,7 @@ fn main() {
     };
 
     let link_order: &[&str] = match arch.as_str() {
-        "aarch64" => &["import:ntoskrnl", "import:hal", "body", "engine:c:memcmp"],
+        "aarch64" => &["import:ntoskrnl", "import:hal", "body", "engine:crate:memcmp-rust::TRUE"],
         _ => unreachable!(),
     };
 

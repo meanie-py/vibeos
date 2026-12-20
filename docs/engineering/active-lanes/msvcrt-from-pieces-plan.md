@@ -1829,3 +1829,20 @@ the crate is the thing it describes. `rustconv bank-audit` answers "did we pay f
 something that never shipped" in one command, and for a specific TU
 `grep -rl no_mangle <output crate>/src | xargs grep -l <a function from the C>` settles it
 in one more.
+
+## Open: the CRT DLLs' Rust mem*/str* are shadowed by ntdll (2026-12-19)
+
+rustconv-speedrun's link-shadow scan (`~/vibeos-rust-staging/link-shadow/hits-own.txt`,
+decision in `DECISIONS.md` there) found that the linked PEs IMPORT these names from ntdll.dll
+while the cell's own Rust body defines them `#[no_mangle]`: ucrtbase (amd64+i386) memchr,
+memcmp, memcpy, memmove, memset, strchr, strrchr, strstr, wcschr, wcsrchr, wcsstr; msvcrt
+(amd64+i386), msvcrt20/msvcrt40/crtdll (i386) memmove. The import libs come first in
+link_order, so ntdll's copy wins for every external caller; the Rust bodies serve only the
+crate's own internal calls. The body-first link-order sweep SKIPS these five cells on purpose.
+
+Making ours win is a deliberate batch, not a link-order cleanup, because it changes memcpy/
+memset/memmove for every user-mode caller in the system:
+1. extend `scan_mem_self_calls` over those cells' objects (today it scans only
+   `sdk/lib/crt/rust-objects`), per AGENTS.md's mem* rule;
+2. `msvcrt-difftest --test perf` (memset once blew the net suite's marker timeouts 71s -> 208s);
+3. reorder the five cells body-first and run smoke on all arches.

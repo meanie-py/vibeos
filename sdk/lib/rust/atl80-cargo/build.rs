@@ -15,9 +15,9 @@ fn main() {
     };
 
     let link_order: &[&str] = match arch.as_str() {
-        "x86" => &["dll/win32/atl80/atl_lib_t.o", "engine:uuid", "engine:wine", "engine:oldnames", "body", "import:oleaut32", "import:user32", "import:ole32", "import:gdi32", "import:advapi32", "import:advapi32_vista", "import:shlwapi", "import:msvcrt", "import:kernel32", "import:ntdll"],
-        "x86_64" => &["dll/win32/atl80/atl_lib_t.o", "engine:uuid", "engine:wine", "engine:oldnames", "body", "import:oleaut32", "import:user32", "import:ole32", "import:gdi32", "import:advapi32", "import:advapi32_vista", "import:shlwapi", "import:msvcrt", "import:kernel32", "import:ntdll"],
-        "aarch64" => &["dll/win32/atl80/atl_lib_t.o", "engine:uuid", "engine:wine", "engine:oldnames", "body", "import:oleaut32", "import:user32", "import:ole32", "import:gdi32", "import:advapi32", "import:advapi32_vista", "import:shlwapi", "import:msvcrt", "import:kernel32", "import:ntdll"],
+        "x86" => &["dll/win32/atl80/atl_lib_t.o", "engine:uuid", "engine:wine", "engine:crate:wine-rust::TRUE", "engine:oldnames", "body", "import:oleaut32", "import:user32", "import:ole32", "import:gdi32", "import:advapi32", "import:advapi32_vista", "import:shlwapi", "import:msvcrt", "import:kernel32", "import:ntdll"],
+        "x86_64" => &["dll/win32/atl80/atl_lib_t.o", "engine:uuid", "engine:wine", "engine:crate:wine-rust::TRUE", "engine:oldnames", "body", "import:oleaut32", "import:user32", "import:ole32", "import:gdi32", "import:advapi32", "import:advapi32_vista", "import:shlwapi", "import:msvcrt", "import:kernel32", "import:ntdll"],
+        "aarch64" => &["dll/win32/atl80/atl_lib_t.o", "engine:uuid", "engine:wine", "engine:crate:wine-rust::TRUE", "engine:oldnames", "body", "import:oleaut32", "import:user32", "import:ole32", "import:gdi32", "import:advapi32", "import:advapi32_vista", "import:shlwapi", "import:msvcrt", "import:kernel32", "import:ntdll"],
         _ => unreachable!(),
     };
 
