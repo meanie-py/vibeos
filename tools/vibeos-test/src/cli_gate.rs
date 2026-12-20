@@ -333,6 +333,11 @@ fn task(a: &Value) -> Result<(String, bool, Value)> {
                 false,
                 json!({"arch": &l[5..], "root": root}),
             ),
+            crate::gate_run::APPSTORM32_LANE => (
+                "smoke".into(),
+                false,
+                json!({"arch": "amd64", "root": root, "extra": ["--payload", "appstorm32"]}),
+            ),
             "arm64-fex" => (
                 "fex_ladder".into(),
                 false,
@@ -345,6 +350,13 @@ fn task(a: &Value) -> Result<(String, bool, Value)> {
             ),
         },
         "fexmedia" => ("fex_media".into(), false, json!({"root": root})),
+        // gate_run's appstorm32 phase: build-amd64 re-staged with that payload.
+        "payloadmedia" => (
+            "build".into(),
+            true,
+            json!({"args": a["args"], "arch": "amd64", "defer_wow64": false,
+                   "restage": false, "payload": "appstorm32"}),
+        ),
         // `extra` carries the deferred stage's `unbuilt` arches (gate_run), which the lint
         // child hands to `check` so it can tell an unbuilt tree from a stale one.
         "lint" => (
@@ -728,6 +740,16 @@ mod tests {
         assert_eq!(
             t(json!({"kind":"tooling","lane":"","root":r})).2["kind"],
             "tooling"
+        );
+        // appstorm32:amd64: build-amd64 re-staged with the payload, then booted with it.
+        let (op, reports, a) = t(json!({"kind":"payloadmedia","lane":"amd64-appstorm32","root":r}));
+        assert_eq!((op.as_str(), reports), ("build", true));
+        assert_eq!((a["arch"].clone(), a["payload"].clone()), (json!("amd64"), json!("appstorm32")));
+        let (op, _, a) = t(json!({"kind":"retry","lane":"amd64-appstorm32","root":r}));
+        assert_eq!(op, "smoke");
+        assert_eq!(
+            (a["arch"].clone(), a["extra"].clone()),
+            (json!("amd64"), json!(["--payload", "appstorm32"]))
         );
         let (op, _, a) = t(json!({"kind":"lint","lane":"source-deferred","root":r,
                                   "extra":{"unbuilt":["amd64"]}}));

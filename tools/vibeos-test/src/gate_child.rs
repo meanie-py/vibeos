@@ -501,7 +501,10 @@ pub fn build(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         "--arch".into(),
         arch.into(),
     ];
-    let restage = a["restage"] == true;
+    // A payload media pass (gate_run's appstorm32:amd64 phase) re-stages an already built tree
+    // with another payload: incremental, so never --clean and never the store verify.
+    let payload = s(a, "payload", "");
+    let restage = a["restage"] == true || !payload.is_empty();
     if args["no_lint"] != true {
         cmd.push("--no-check".into())
     }
@@ -529,8 +532,22 @@ pub fn build(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         env = self::env(a);
         env["VIBEOS_PAYLOAD"] = json!("kmtest");
     }
+    // Same configuration (--kmtests stays, so nothing reconfigures), other payload.
+    if !payload.is_empty() {
+        if env.is_null() {
+            env = self::env(a);
+        }
+        env["VIBEOS_PAYLOAD"] = json!(payload);
+    }
+    let label = if !payload.is_empty() {
+        format!("build:{arch}:{payload}")
+    } else if restage {
+        format!("build:{arch}:restage")
+    } else {
+        format!("build:{arch}")
+    };
     let start = Instant::now();
-    let cp=host.call("command",json!({"argv":cmd,"cwd":repo,"stage":format!("build:{arch}{}",if restage{":restage"}else{""}),"env":env}))?;
+    let cp=host.call("command",json!({"argv":cmd,"cwd":repo,"stage":label,"env":env}))?;
     Ok(
         json!({"arch":arch,"ok":cp["returncode"]==0,"exit":cp["returncode"],"seconds":start.elapsed().as_secs_f64(),"classification":classification(s(&cp,"stdout","")),"door":run_door(s(&cp,"stdout",""))}),
     )

@@ -42,6 +42,10 @@ pub const RETRYABLE: &[&str] = &[
 ];
 /// The arm64 FEX ladder lane (gate_child::fex_ladder) and the builds its media is mastered from.
 pub const FEX_LANE: &str = "arm64-fex";
+/// `appstorm32:amd64`: appstorm's app sweep, every app the stock i386 build, under native WoW64 on
+/// amd64, graded by tools/payloads/appstorm32/ratchet-amd64.txt. It is the coverage for 32-bit
+/// user mode that replaces booting the i386 kernel (x64-primary-plan.md, Cut plan P1).
+pub const APPSTORM32_LANE: &str = "amd64-appstorm32";
 pub const FEX_NEEDS: &[&str] = &["i386", "amd64", "arm64"];
 pub fn retryable(cls: &str, summary: &Value) -> bool {
     RETRYABLE.contains(&cls)
@@ -85,6 +89,10 @@ struct Gate<'a> {
     // Its media step builds FEX at the repo root, so it holds the deferred source lint back
     // like a build does.
     fex_media_pending: bool,
+    // `appstorm32:amd64`: required whenever the gate builds amd64 and i386 (its guests come
+    // from build-i386). It boots build-amd64 re-staged with the appstorm32 payload, so it runs
+    // LAST, after every other amd64 lane and retry has booted the kmtest media.
+    appstorm32: bool,
 }
 impl Gate<'_> {
     fn stage(
@@ -369,6 +377,9 @@ pub fn run(_repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         fex: FEX_NEEDS.iter().all(|a| requested.iter().any(|r| r == a)),
         fex_started: false,
         fex_media_pending: false,
+        appstorm32: ["amd64", "i386"]
+            .iter()
+            .all(|a| requested.iter().any(|r| r == a)),
     };
     if (args["artifact_store_verify"] == true && args["artifact_store"].is_null())
         || (!args["artifact_store"].is_null() && !do_build)
@@ -605,6 +616,57 @@ pub fn run(_repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
             }
         }
     }
+    // appstorm32:amd64. Not in the main loop: smoke can only boot a payload from the build
+    // dir's own media (--media refuses --payload, for provenance), and every other amd64 lane
+    // -- and each of their retries -- boots that same media with kmtest staged. Nothing else
+    // is pending here, so the re-stage cannot race a lane, a lint walk or a retry.
+    if g.appstorm32 {
+        if g.ready.contains("amd64") && g.ready.contains("i386") {
+            g.submit("payloadmedia", APPSTORM32_LANE, 1, Value::Null)?;
+            while !g.pending.is_empty() {
+                for (t, r) in g.poll()? {
+                    if t.kind == "payloadmedia" {
+                        if r["ok"] == true {
+                            g.submit("lane", APPSTORM32_LANE, 1, json!([]))?;
+                        } else {
+                            let mut r = r;
+                            r["arch"] = json!(APPSTORM32_LANE);
+                            r["attempts"] = json!(1);
+                            r["salient"] = json!(format!(
+                                "re-staging build-amd64 with the appstorm32 payload failed: {}",
+                                s(&r, "classification", "build failed")
+                            ));
+                            g.results.insert(APPSTORM32_LANE.into(), r);
+                        }
+                        continue;
+                    }
+                    let mut r = r;
+                    r["arch"] = json!(APPSTORM32_LANE);
+                    r["attempts"] = json!(t.attempt);
+                    if r["ok"] == true && t.attempt > 1 {
+                        r["recovered"] = json!(true);
+                    }
+                    if r["ok"] != true && r["retryable"] == true && t.attempt <= retries {
+                        g.submit("retry", APPSTORM32_LANE, t.attempt + 1, json!([]))?;
+                    }
+                    g.results.insert(APPSTORM32_LANE.into(), r);
+                }
+            }
+        } else {
+            let missing = ["amd64", "i386"]
+                .iter()
+                .filter(|a| !g.ready.contains(**a))
+                .map(|a| format!("build:{a}"))
+                .collect::<Vec<_>>();
+            g.results.insert(
+                APPSTORM32_LANE.into(),
+                json!({"arch":APPSTORM32_LANE,"ok":false,"verdict":"FAIL",
+                       "classification":"NOT_RUN","attempts":0,
+                       "salient":format!("not run: its media needs {}, which did not build",
+                                         missing.join(", "))}),
+            );
+        }
+    }
     let mut presentation = requested.clone();
     if requested.iter().any(|a| a == "amd64") {
         if g.net {
@@ -620,6 +682,9 @@ pub fn run(_repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     }
     if g.fex {
         presentation.push(FEX_LANE.into())
+    }
+    if g.appstorm32 {
+        presentation.push(APPSTORM32_LANE.into())
     }
     for lane in &presentation {
         let Some(r) = g.results.get(lane).cloned() else {
@@ -658,6 +723,8 @@ pub fn run(_repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
             format!("stortest:{a}")
         } else if lane == FEX_LANE {
             format!("ladder:{lane}")
+        } else if lane == APPSTORM32_LANE {
+            "appstorm32:amd64".into()
         } else {
             format!("smoke:{lane}")
         };
@@ -690,6 +757,9 @@ pub fn run(_repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     }
     if g.fex {
         needed.push(FEX_LANE.into())
+    }
+    if g.appstorm32 {
+        needed.push(APPSTORM32_LANE.into())
     }
     let all_ok = !g.failed
         && !g.results.is_empty()
@@ -733,5 +803,109 @@ pub fn dispatch(repo: &Path, r: &Value, host: &mut dyn Host) -> Result<Value> {
         "gate_arches" => Ok(json!(arches(s(a, "raw", ""))?)),
         "gate_retryable" => Ok(json!(retryable(s(a, "classification", ""), &a["summary"]))),
         op => Err(Error::new(format!("unknown gate operation {op}"))),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::VecDeque;
+
+    /// A gate host whose tasks finish one at a time, in the order they were submitted.
+    #[derive(Default)]
+    struct Fake {
+        next: u64,
+        queue: VecDeque<(u64, String, String)>,
+        submitted: Vec<(String, String)>,
+        stages: Vec<Value>,
+        stamped: bool,
+        /// Set when payloadmedia was submitted while another task was still pending.
+        raced: bool,
+        fail_payload_media: bool,
+    }
+    impl Host for Fake {
+        fn call(&mut self, op: &str, a: Value) -> Result<Value> {
+            Ok(match op {
+                "gate_task_submit" => {
+                    let (kind, lane) = (s(&a, "kind", "").to_owned(), s(&a, "lane", "").to_owned());
+                    if kind == "payloadmedia" && !self.queue.is_empty() {
+                        self.raced = true;
+                    }
+                    self.next += 1;
+                    self.submitted.push((kind.clone(), lane.clone()));
+                    self.queue.push_back((self.next, kind, lane));
+                    json!(self.next)
+                }
+                "gate_task_poll" => {
+                    let (id, kind, _) = self.queue.pop_front().expect("poll with nothing pending");
+                    let ok = !(kind == "payloadmedia" && self.fail_payload_media);
+                    json!([{"token": id, "result": {"ok": ok, "verdict": "PASS", "exit": 0}}])
+                }
+                "gate_ladder" => json!([[], true, ""]),
+                "gate_preflight" => json!(true),
+                "gate_kmtest" => json!([true]),
+                "gate_tooling_waits" => json!(false),
+                "gate_stamp" => {
+                    self.stamped = true;
+                    Value::Null
+                }
+                "stage" => {
+                    self.stages.push(a);
+                    Value::Null
+                }
+                _ => Value::Null,
+            })
+        }
+    }
+    fn gate(fail_payload_media: bool) -> Fake {
+        let mut h = Fake {
+            fail_payload_media,
+            ..Fake::default()
+        };
+        let a = json!({"args": {"arches": ["i386", "amd64", "arm64"]}, "run_dir": "/r"});
+        run(Path::new("/repo"), &a, &mut h).unwrap();
+        h
+    }
+    fn stage<'a>(h: &'a Fake, name: &str) -> &'a Value {
+        h.stages
+            .iter()
+            .find(|s| s["name"] == name)
+            .unwrap_or_else(|| panic!("no {name} stage in {:?}", h.stages))
+    }
+
+    #[test]
+    fn appstorm32_restages_amd64_only_after_every_other_task_and_is_required() {
+        let h = gate(false);
+        assert!(
+            !h.raced,
+            "payloadmedia submitted while other tasks were pending"
+        );
+        let media = h
+            .submitted
+            .iter()
+            .position(|(k, _)| k == "payloadmedia")
+            .expect("payloadmedia submitted");
+        let lane = h
+            .submitted
+            .iter()
+            .position(|(k, l)| k == "lane" && l == APPSTORM32_LANE)
+            .expect("appstorm32 lane submitted");
+        assert!(media < lane);
+        assert_eq!(stage(&h, "appstorm32:amd64")["status"], "ok");
+        assert!(
+            h.stamped,
+            "a green gate with appstorm32 green mints a stamp"
+        );
+    }
+
+    #[test]
+    fn a_failed_appstorm32_restage_fails_the_gate() {
+        let h = gate(true);
+        assert_eq!(stage(&h, "appstorm32:amd64")["status"], "fail");
+        assert!(!h
+            .submitted
+            .iter()
+            .any(|(k, l)| k == "lane" && l == APPSTORM32_LANE));
+        assert!(!h.stamped);
     }
 }
