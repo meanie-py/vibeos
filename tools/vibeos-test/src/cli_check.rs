@@ -49,6 +49,18 @@ pub const BINARY_RULES: [&str; 11] = [
     "boot_drivers_installed",
 ];
 
+/// Post-link rules that run ONLY in `check --strict --scope arch` (the gate's arch lint lane),
+/// never in plain `build`'s post-build lint step, and in their own vibeos-lint process that
+/// starts BEFORE the shared BINARY_RULES invocation and is collected after it, so the two
+/// overlap instead of adding up (`rustlints.STRICT_BINARY_RULES`). scan_import_shadows reads
+/// every cell's link line and archives: ~350 s per arch at one CPU on a cold extraction cache,
+/// ~30 s warm (2026-12-20), too much for every cached build.
+pub const STRICT_BINARY_RULES: [&str; 1] = ["scan_import_shadows"];
+
+/// Host-broker width for a strict-only invocation: these rules parallelise inside (rayon over
+/// cells), so they hold more than the one CPU `lint_width` grants a single rule.
+const STRICT_BINARY_WIDTH: usize = 4;
+
 /// Binary lints whose finding is a boot that cannot succeed, so a non-strict (warm) build
 /// FAILS on them instead of warning (the Python door's ALWAYS_STRICT_BINARY, which the port
 /// dropped). freeldr_size: an image over MAX_FREELDR_PE_SIZE bug-checks every BIOS boot;
@@ -925,6 +937,12 @@ fn lint_width(argv: &[String], cpus: usize) -> usize {
         .iter()
         .position(|a| a == "--binary-rules")
         .and_then(|i| argv.get(i + 1));
+    let wide = binary.is_some_and(|names| {
+        names.split(',').all(|n| STRICT_BINARY_RULES.contains(&n))
+    });
+    if wide {
+        return cpus.min(STRICT_BINARY_WIDTH);
+    }
     cpus.min(binary.map_or(8, |names| names.split(',').count().min(3)))
 }
 
@@ -1078,33 +1096,109 @@ pub(crate) fn binary_lints(run: &mut Run, repo: &Path, arch: &str, strict: bool,
             run.add(Stage::new(name, "skip", reason));
             continue;
         };
-        run.log(
-            &format!("{}{}", cp.stdout, cp.stderr),
-            Some(&format!("native binary lint: {name}")),
-        )?;
-        let v = verdicts(
-            repo,
-            "classify",
-            &[item(
-                name,
-                "run",
-                strict || ALWAYS_STRICT_BINARY.contains(&name),
-                None,
-                true,
-                Some(cp),
-                false,
-            )],
-        )?;
-        let v = v.as_array().cloned().unwrap_or_default();
-        record(run, &[name.to_owned()], &v, &BTreeSet::new());
+        record_binary(run, repo, name, cp, strict)?;
     }
     Ok(())
+}
+
+/// One binary rule's verdict: its output logged, classified and recorded as a stage.
+fn record_binary(run: &mut Run, repo: &Path, name: &str, cp: &Done, strict: bool) -> Result<()> {
+    run.log(
+        &format!("{}{}", cp.stdout, cp.stderr),
+        Some(&format!("native binary lint: {name}")),
+    )?;
+    let v = verdicts(
+        repo,
+        "classify",
+        &[item(
+            name,
+            "run",
+            strict || ALWAYS_STRICT_BINARY.contains(&name),
+            None,
+            true,
+            Some(cp),
+            false,
+        )],
+    )?;
+    let v = v.as_array().cloned().unwrap_or_default();
+    record(run, &[name.to_owned()], &v, &BTreeSet::new());
+    Ok(())
+}
+
+/// Start the STRICT_BINARY_RULES in their own brokered vibeos-lint process; `join` it after
+/// the shared invocation. Its output is captured here, not through `Run::command`, which
+/// needs the `&mut Run` the shared invocation is holding.
+fn spawn_strict_binary(
+    repo: &Path,
+    arch: &str,
+    python: &str,
+) -> std::thread::JoinHandle<HashMap<String, Done>> {
+    let names: Vec<String> = STRICT_BINARY_RULES.iter().map(|n| (*n).to_owned()).collect();
+    let argv = lint_binary(repo).and_then(|runner| {
+        brokered_lint(
+            repo,
+            vec![
+                runner.display().to_string(),
+                "--root".into(),
+                repo.display().to_string(),
+                "--binary-rules".into(),
+                names.join(","),
+                "--arch".into(),
+                arch.into(),
+                "--python".into(),
+                python.into(),
+            ],
+        )
+    });
+    let repo = repo.to_path_buf();
+    std::thread::spawn(move || {
+        let attempt = || -> Result<HashMap<String, Done>> {
+            let argv = argv?;
+            let out = std::process::Command::new(&argv[0])
+                .args(&argv[1..])
+                .current_dir(&repo)
+                .output()
+                .map_err(|e| Error::new(format!("{}: {e}", argv[0])))?;
+            let cp = Done {
+                returncode: i64::from(out.status.code().unwrap_or(2)),
+                stdout: String::from_utf8_lossy(&out.stdout).into_owned(),
+                stderr: String::from_utf8_lossy(&out.stderr).into_owned(),
+            };
+            split_binary_output(&cp, &names)
+        };
+        attempt().unwrap_or_else(|e| {
+            names
+                .iter()
+                .map(|n| (n.clone(), Done::fatal(format!("FATAL: vibeos-lint: {}", e.message))))
+                .collect()
+        })
+    })
 }
 
 fn strict_arch_checks(run: &mut Run, repo: &Path, arch: Option<&str>, python: &str) -> Result<()> {
     committed_drift(run, repo, arch, python);
     if let Some(arch) = arch {
+        let built = repo.join(format!("build-{arch}/ntoskrnl/ntoskrnl.exe")).is_file();
+        let strict_only = built.then(|| spawn_strict_binary(repo, arch, python));
         binary_lints(run, repo, arch, true, python)?;
+        match strict_only {
+            Some(handle) => {
+                let results = handle
+                    .join()
+                    .map_err(|_| Error::new("strict binary lints: worker panicked"))?;
+                for name in STRICT_BINARY_RULES {
+                    let cp = results.get(name).cloned().unwrap_or_else(|| {
+                        Done::fatal(format!("FATAL: vibeos-lint returned no {name} result"))
+                    });
+                    record_binary(run, repo, name, &cp, true)?;
+                }
+            }
+            None => {
+                for name in STRICT_BINARY_RULES {
+                    run.add(Stage::new(name, "skip", "no binary"));
+                }
+            }
+        }
     }
     Ok(())
 }

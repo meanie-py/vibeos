@@ -76,6 +76,7 @@ def _strict_arch_checks(run: Run, repo: Path, arch: str | None) -> None:
     lints.run_committed_drift_guard(run, repo, arch)
     if arch:
         lints.run_binary_lints(run, repo, arch, strict=True)
+        lints.run_strict_binary_lints(run, repo, arch)
 
 
 def check(args, repo: Path) -> int:

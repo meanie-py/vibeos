@@ -19,6 +19,7 @@ mod drift;
 mod flex;
 mod freeldr;
 mod i386_abi;
+mod import_shadows;
 mod imports;
 mod ir;
 mod lost_fns;
@@ -56,6 +57,7 @@ pub const RULES: &[&str] = &[
     "scan_sign_compare_minmax",
     "scan_lost_functions",
     "scan_dropped_shim_members",
+    "scan_import_shadows",
 ];
 pub const STAGING: &[&str] = &[
     "boot/stripped",
@@ -709,6 +711,7 @@ pub fn run(ctx: &BinaryContext, names: &[String]) -> Result<Value, String> {
             "scan_sign_compare_minmax" => sign_compare::run(ctx),
             "scan_lost_functions" => lost_fns::run(ctx),
             "scan_dropped_shim_members" => shim_members::run(ctx),
+            "scan_import_shadows" => import_shadows::run(ctx),
             _ => unreachable!(),
         }
         .unwrap_or_else(|e| CheckOutput {
