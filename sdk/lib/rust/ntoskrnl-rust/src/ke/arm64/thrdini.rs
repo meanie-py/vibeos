@@ -222,7 +222,10 @@ pub unsafe extern "system" fn KiSwapContextResume(
         );
     }
 
-    (*OldThread).SwapBusy = 0u8;
+    // Release: another CPU may adopt OldThread once it sees this, so its saved KernelStack must be
+    // visible first. Pairs with the ldarb in ctxswitch.S. The C's plain store doesn't order them.
+    core::sync::atomic::AtomicU8::from_ptr(core::ptr::addr_of_mut!((*OldThread).SwapBusy))
+        .store(0, core::sync::atomic::Ordering::Release);
 
     if (*NewThread).__bindgen_anon_1.ApcState.KernelApcPending != 0 {
         if (*NewThread).__bindgen_anon_5.__bindgen_anon_8.__bindgen_anon_1.__bindgen_anon_1.SpecialApcDisable == 0 && ApcBypass == 0 {
