@@ -95,7 +95,7 @@ pub(crate) mod ke {
     }
 
     // cpu::pinned_prcb's unpinned path. The kernel stops there, so the model does too.
-    pub unsafe fn KeBugCheckEx(code: u32, p1: usize, p2: usize, p3: usize, p4: usize) -> ! {
+    pub fn KeBugCheckEx(code: u32, p1: usize, p2: usize, p3: usize, p4: usize) -> ! {
         panic!("bugcheck {code:#x} ({p1:#x}, {p2:#x}, {p3:#x}, {p4:#x})")
     }
 
@@ -105,6 +105,10 @@ pub(crate) mod ke {
         pub fn KeAcquireSpinLockAtDpcLevel(word: PKSPIN_LOCK);
         pub fn KeReleaseSpinLockFromDpcLevel(word: PKSPIN_LOCK);
     }
+}
+
+pub(crate) mod bugcodes {
+    pub const IRQL_NOT_GREATER_OR_EQUAL: u32 = 0x9;
 }
 
 #[allow(unused_unsafe)]

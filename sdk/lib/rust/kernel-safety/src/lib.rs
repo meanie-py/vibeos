@@ -29,7 +29,7 @@ mod models;
 #[path = "../tests/native/mod.rs"]
 mod native;
 #[cfg(any(test, kani))]
-use native::{base, constants, ddk, driver_ddk, guards, inline, intrusive, ke, probe, token};
+use native::{base, bugcodes, constants, ddk, driver_ddk, guards, inline, intrusive, ke, probe, token};
 
 /// A snapshot of UNICODE_STRING fields. Both lengths are bytes.
 #[derive(Clone, Copy)]
