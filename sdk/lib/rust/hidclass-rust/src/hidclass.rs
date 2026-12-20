@@ -492,8 +492,8 @@ unsafe extern "system" fn HidClass_ReadCompleteIrp(
     // remove us from pending list
     KeAcquireSpinLock(&mut (*(*IrpContext).FileOp).Lock as *mut _ as *mut _, &mut OldLevel);
 
-    // remove from pending list
-    RemoveEntryList(irp_listentry(Irp));
+    // remove from pending list: our own link, not the IRP's (see HidClass_Read)
+    RemoveEntryList(&mut (*IrpContext).PendingLink);
 
     // is list empty
     let IsEmpty = IsListEmpty(&mut (*(*IrpContext).FileOp).ReadPendingIrpListHead);
@@ -717,8 +717,11 @@ unsafe extern "system" fn HidClass_Read(DeviceObject: PDEVICE_OBJECT, Irp: *mut 
     // acquire lock
     KeAcquireSpinLock(&mut (*Context).Lock as *mut _ as *mut _, &mut OldLevel);
 
-    // insert irp into pending list
-    InsertTailList(&mut (*Context).ReadPendingIrpListHead, irp_listentry(NewIrp));
+    // insert into pending list through the context's own link: while NewIrp is down the
+    // stack its Tail.Overlay.ListEntry belongs to the lower driver (hidusb queues it), and
+    // linking it here let that driver's list and ours corrupt each other (upstream
+    // 60d40933098). The completed list below still takes the IRP's entry: by then it is ours.
+    InsertTailList(&mut (*Context).ReadPendingIrpListHead, &mut (*NewIrpContext).PendingLink);
 
     // set completion routine
     IoSetCompletionRoutine(

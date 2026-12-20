@@ -174,6 +174,7 @@ pub unsafe fn ZipPidlEntry__new_0() -> *mut ZipPidlEntry { ZipPidlEntry__new_in_
 pub unsafe fn ZipPidlEntry__delete(p: *mut ZipPidlEntry) { if p.is_null() { return; } core::ptr::drop_in_place(p); cpp_free(p as *mut core::ffi::c_void); }
 
 // ---- CZipEnumerator (dll/shellext/zipfldr/CZipEnumerator.hpp)
+// nolint: struct-vs-clang (Rust-only: CZipEnumerator.cpp is not compiled; holds the Rust CComPtr/CAtlList/CStringW, a Rust local in CZipExtract, read only by Rust)
 #[repr(C)]
 pub struct CZipEnumerator {
     pub m_Zip: CComPtr<IZip>,

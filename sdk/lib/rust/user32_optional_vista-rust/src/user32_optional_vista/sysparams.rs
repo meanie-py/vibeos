@@ -118,6 +118,11 @@ pub union DISPLAYCONFIG_PATH_TARGET_INFO_DUMMYUNIONNAME {
     pub DUMMYSTRUCTNAME: DISPLAYCONFIG_PATH_TARGET_INFO_DUMMYSTRUCTNAME,
 }
 
+// Diverges from the C: sysparams.c's DISPLAYCONFIG_VIDEO_OUTPUT_TECHNOLOGY enum holds both -1
+// and 0xFFFFFFFF, so GNU-mode clang/gcc widen it to 8 bytes (struct 56 bytes). The Windows ABI
+// (MSVC: enums are int) makes it 4, so this struct is 48 and DISPLAYCONFIG_PATH_INFO is 72,
+// the sizes QueryDisplayConfig callers allocate.
+// nolint: struct-vs-clang (C enum widened to 8 bytes by GNU-mode clang; Rust matches the 4-byte Windows ABI enum, 48 bytes)
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct DISPLAYCONFIG_PATH_TARGET_INFO {
@@ -156,6 +161,7 @@ pub struct DISPLAYCONFIG_PATH_SOURCE_INFO {
     pub statusFlags: UINT32,
 }
 
+// nolint: struct-vs-clang (embeds DISPLAYCONFIG_PATH_TARGET_INFO, whose C enum GNU-mode clang widens to 8 bytes; 72 bytes is the Windows ABI size)
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct DISPLAYCONFIG_PATH_INFO {

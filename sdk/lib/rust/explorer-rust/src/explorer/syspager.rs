@@ -713,6 +713,7 @@ pub struct CNotifyToolbar {
     m_BalloonQueue: *mut CBalloonQueue,
 }
 
+// nolint: struct-vs-clang (Rust-only: syspager.cpp is not compiled; embedded by value in the Rust CSysPagerWnd and read only by Rust)
 #[repr(C)]
 pub struct CBalloonQueue {
     m_hwndParent: HWND,

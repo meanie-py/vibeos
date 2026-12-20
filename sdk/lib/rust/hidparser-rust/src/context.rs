@@ -34,6 +34,7 @@ const fn ctx_align_up(x: u32) -> u32 {
     x.wrapping_add(CTX_ALIGN - 1) & !(CTX_ALIGN - 1)
 }
 
+// nolint: struct-vs-clang (deliberate divergence (see DIVERGENCE above): RawData is pointer-aligned on 64-bit; the preparsed blob is built and parsed only by hidparser-rust (hidparse.sys and hid.dll's user build); i386 stays byte-identical)
 #[repr(C)]
 pub struct HID_COLLECTION_CONTEXT {
     pub Size: u32,

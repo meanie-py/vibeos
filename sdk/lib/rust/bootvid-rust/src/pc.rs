@@ -56,6 +56,7 @@ pub type pHalFindBusAddressTranslation = Option<
 >;
 pub type pHalResetDisplay = Option<unsafe extern "system" fn() -> BOOLEAN>;
 
+// nolint: struct-vs-clang (prefix view of ntoskrnl's HAL_PRIVATE_DISPATCH: only reached through the HalPrivateDispatchTable pointer, bootvid reads up to HalResetDisplay and never sizes or copies it)
 #[repr(C)]
 pub struct HAL_PRIVATE_DISPATCH {
     pub Version: ULONG,
