@@ -341,8 +341,10 @@ is a lead.
       of ours were out of date) and their yearly rules, and the 56 zones only Wine has, with its
       English names (1384 yearly rules in all). Three labels moved with
       their offsets (Samoa, Santiago, Greenland). Not booted yet; `tools/payloads/timezone` runs
-      the suites. Owed: those 56 names in our other languages, and the `MUI_*` values, which
-      need a `tzres.dll`.
+      the suites. `tzres.dll` (strings only, from the same generator) holds every
+      zone's names in the 13 languages of `hivesft.inf`, and the `MUI_*` values point at it.
+      RegLoadMUIStringW follows Wine's: size returned, flags checked, the module opened at its
+      path. Owed: the 56 new names in languages other than English.
     - Owed as one block, the NLS feature: 7643c12fd8, 71b2fa00c8, 62674d3dca, 324297e43f, the
       rest of 37986cf6e6, 2324a9e888, with the cleanups that depend on it (ef45d475c5,
       2136695aef, dd5470a366, e9abfe53ef). The NLS system calls are stubs in ntdll here, and

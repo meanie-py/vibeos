@@ -733,12 +733,12 @@ pub unsafe extern "system" fn RegDeleteKeyValueA(
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn RegDisableReflectionKey(hBase: HKEY) -> LONG {
+pub extern "system" fn RegDisableReflectionKey(hBase: HKEY) -> LONG {
     ERROR_CALL_NOT_IMPLEMENTED as LONG
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn RegEnableReflectionKey(hBase: HKEY) -> LONG {
+pub extern "system" fn RegEnableReflectionKey(hBase: HKEY) -> LONG {
     ERROR_CALL_NOT_IMPLEMENTED as LONG
 }
 
@@ -2595,7 +2595,7 @@ pub unsafe extern "system" fn RegQueryMultipleValuesW(
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn RegQueryReflectionKey(
+pub extern "system" fn RegQueryReflectionKey(
     hBase: HKEY,
     bIsReflectionDisabled: *mut BOOL,
 ) -> LONG {

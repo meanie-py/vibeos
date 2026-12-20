@@ -11,7 +11,7 @@ acpi-rust 283
 acppage-rust 146
 activeds-rust 68
 actxprxy-rust 32
-advapi32-rust 732
+advapi32-rust 706
 advapi32_vista-rust 1
 advpack-rust 95
 afd-rust 112

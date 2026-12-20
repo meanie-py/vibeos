@@ -172,11 +172,15 @@ pub fn generate(
             .collect();
     }
     if name == "timezones" {
+        if output.is_some() {
+            return Err("timezones emits two files; --output is unsupported".into());
+        }
         let rgs = input.map_or_else(|| root.join("dll/win32/kernelbase/wine/kernelbase.rgs"), Path::to_path_buf);
-        return Ok(vec![Output {
-            text: timezones::generate(&read(&rgs)?, &read(&root.join("boot/bootdata/hivesft.inf"))?)?,
-            path: output.map_or_else(|| root.join("boot/bootdata/hivetz.inf"), Path::to_path_buf),
-        }]);
+        let out = timezones::generate(&read(&rgs)?, &read(&root.join("boot/bootdata/hivesft.inf"))?)?;
+        return Ok(vec![
+            Output { path: root.join("boot/bootdata/hivetz.inf"), text: out.hive },
+            Output { path: root.join("dll/win32/tzres/tzres.rc"), text: out.names },
+        ]);
     }
     if name == "gendib" {
         return Ok([8u32, 16, 32]
