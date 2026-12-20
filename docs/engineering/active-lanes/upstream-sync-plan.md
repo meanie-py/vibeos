@@ -119,12 +119,15 @@ The four blockers, ranked:
    - `vibeos-lint/src/lib.rs` collects twins from git ls-files and skips a missing file (`NotFound => {}`). Twenty `needs_c_twins` rules and about seventeen direct-source rules would then pass with nothing to check.
    - Only `const_vs_clang`, `struct_vs_clang` and `comment_named_literals` fail visibly.
    - Fix: twins are read from the oracle root. In addition, a flipped module that has no twin is a finding, never a silent pass. This must land **before** the first deletion.
-4. **`port_audit` coverage** (`port_audit.rs` reads twin line counts from disk). The headline translation percentage would collapse to about 0. Fix: freeze each module's twin line count into the baseline manifest.
+4. **`port_audit` coverage** (`port_audit.rs` reads twin line counts from disk). The headline translation percentage would collapse to about 0. Fix: stop dividing by it and report live C only (see the prerequisite below), so there is nothing to freeze.
 
 **Prerequisites with owners.** No C is deleted until both have landed:
 
-- **Blocker 3:** a missing twin for a flipped module becomes a finding, and the twin root comes from `VIBEOS_C_ORACLE_ROOT`. Owner: **lint-rs**. Filed in `tooling-rust-plan.md` under "Owed lint fixes".
-- **Blocker 4:** port_audit's coverage is restated as **live C per surface, with 0 as the goal**. It is counted from link evidence: a TU counts only if a livecd/bootcd link reads its archive. It needs no twin denominator, so deleting flipped C cannot move it. Owner: **CRT** (queued 2026-12-18), with a fixture test that removes an out-of-build .c and checks the number does not move.
+- **Blocker 3:** a missing twin for a flipped module becomes a finding, and the twin root comes from `VIBEOS_C_ORACLE_ROOT`. Owner: **lint-rs**. The rule is DONE: `scan_missing_c_twin` (`twin-oracle-root @ 3f3574ae207`) is on master as of `1ad456c6f4a`. Still open under this blocker:
+  - Before each deletion: regenerate the registry (`tools/codegen cohab-registry`), so every flipped file is recorded, and have its C in the tree `VIBEOS_C_ORACLE_ROOT` names. `upstream oracle`, which makes that tree, is NOT built yet (step 6).
+  - Eight rules have not been compared with the C deleted, so a deletion must not rely on them until they are: `clib_recipes_fresh`, `cmake_linked_modules`, `scan_cmake_linked_rust`, `scan_comment_named_literals`, `scan_const_vs_clang`, `scan_mingw_c_vtable`, `scan_struct_vs_clang`, `verify_signatures`. **lint-rs** is comparing them, with the flipped C exported from git into a temporary tree; this stays a condition until those results are in.
+  - Acceptance test for `upstream oracle` (this lane): `check` against the tree it makes gives the same findings as against the C in the repo.
+- **Blocker 4:** port_audit's coverage is restated as **live C per surface, with 0 as the goal**. It is counted from link evidence: a TU counts only if a livecd/bootcd link reads its archive. It needs no twin denominator, so deleting flipped C cannot move it. Owner: **CRT**. DONE: `51cd088dc4e`, on master in batch 466 (`1ad456c6f4a`); its test adds and deletes an out-of-build .c and requires byte-identical `--json`.
 
 **Status of the tool.** `tools/codegen upstream fetch|pending|show` exists (2026-12-18):
 - The clones are 111M (ReactOS) and 129M (Wine) under `~/.cache/vibeos/upstream/`, and fetching both takes about 5 minutes.
@@ -157,7 +160,7 @@ Smaller items:
 3. `upstream fetch`/`pending`/`show` in Rust, checked against `upstream_triage.py` and `wine_pin` on the current tree.
 4. `map.toml` + `baseline.toml` generated; ledger seeded with the owed drift.
 5. Tag.
-6. `upstream oracle` + `VIBEOS_C_ORACLE_ROOT` through c_oracle.cmake, the difftest crates and vibeos-lint's twin index. The "flipped module without a twin is a finding" rule comes first, so nothing goes quiet. port_audit line counts are frozen.
+6. `upstream oracle` + `VIBEOS_C_ORACLE_ROOT` through c_oracle.cmake, the difftest crates and vibeos-lint's twin index. The "flipped module without a twin is a finding" rule comes first, so nothing goes quiet.
 7. Delete flipped C module by module. Each deletion is gated on its module's oracles passing from the temp root, with `check` showing the same finding count before and after.
 
 ---
@@ -287,15 +290,23 @@ is a lead.
     `scan_guard_compares_own_error` now catches it.
   - ~~36 `?` drift rows~~ By 2026-12-19 these were 174 UNLOCATED rows; now 34. The drift tool reads a
     target's `BODY_CRATE`, and an unlocated file is listed only if upstream changed it since the
-    first Rust landed. Owed: regenerate `flipped-drift-queue.md` on a quiet host (the scan takes
-    over 100 CPU-minutes) and read the rest of the 34.
+    first Rust landed. `flipped-drift-queue.md` regenerated 2026-12-19 (13 minutes at low
+    priority): 465 files, 33 UNLOCATED, all 33 read: nothing to port.
   - ~~crate-repair glob-mask guard~~ DONE 2026-12-19: a failed glob import stops the run as
     `masked`, and `port check` now sees grouped and E0433 globs too.
   - `port resolve` slowness: PARTLY DONE 2026-12-19. The tree harvest (`workspace_items`) now
     answers each name once per process: at mshtml's 1967 names a repeat went from 72 s to 0 s and
     a first ask from 72 s to 56 s, with identical output. Owed: re-time a whole resolve (4441
     recorded runs took 235 h; mshtml's worst was 3.6 h) and profile what is left of it.
-  - difftest/modrun suites for the five DX modules.
+  - difftest/modrun suites for the five DX modules: STARTED 2026-12-19 with d3dx9. The payload
+    `d3dx9winetest` runs Wine's suites over Mesa softpipe. Its first run found wined3d's state
+    lists still numbered for 10.0 after the 11.23 sync (a panic on every device; fixed).
+    `wine_pin.py residue` now reports that class; the 21 other synced modules it ran on have none.
+    **State 2026-12-19 evening**, candidate `port-resolve-fixes` (holds `dx-suites` + master af42ac4e654), not landed:
+    - i386 (run `20261219-190311-Vmayxq-smoke-i386`): all ten suites complete. One real failure, effect.c:5248 `log`, one unit off in the last place (x87 single precision; see the payload). "Succeeded inside todo" lines count as failures but are us passing where Wine's C does not.
+    - Fixed on the way: exp2/exp2f calling themselves in every module that links crt-startup-rust, D3DXCreateText's zero-byte buffer, the glyph outline format test and NtGdiGetGlyphOutline's user pointers, 64-bit container offsets.
+    - OWED before the merge request: amd64 suites on the fixed code, `check` at the tip, and `tools/test_lint_findings_cache.py` in a tree with a built amd64 kernel. Held 2026-12-19 for host load (control-plane).
+    - OWED after: `fontgrade` for the glyph fix (BEFORE = the 2026-12-04 runs `~/vibeos-rust-staging/ft-baseline/after/run-<arch>-{A,B}`, A vs B being the noise floor; amd64 also has the later `vdmxfix3-amd64`; diff with `tools/payloads/fontgrade/summarize.py --diff`), then `d3dwinetest` with Mesa (never run), and a page heap pass of `mesh` with more than 1536M.
   - ReactOS commits past the cursor (539b424a612..d352c31cca0, 49 commits): STARTED 2026-12-19.
     - Ported: b68e5b81b6 (handle free list; ours leaked the losing list), d352c31cca0
       (TIF_SYSTEMTHREAD on all system threads), 50901ab3ff5 (`file.txt:stream` titles),

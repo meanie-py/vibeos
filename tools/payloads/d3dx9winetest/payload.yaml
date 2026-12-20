@@ -1,0 +1,49 @@
+# Wine's d3dx9_36 conformance suites (asm, core, effect, line, math, mesh, surface, texture,
+# volume, xfile), run by the apitest sweep runner. The shader suite is off in testlist.c.
+#
+# d3dx9_36 is Rust with many hand ports on top, and nothing else exercises it. Grade a change by
+# diffing the [APITEST:...] lines against a run on a build before it. The list is olewinetest's
+# gen_suites.py pointed at d3dx9_36 (build.sh), minus skips.txt; see olewinetest/payload.yaml
+# for why children start on C:.
+#
+# Most suites need a Direct3D device. wined3d refuses the system opengl32 (GL 1.1, no shaders), and
+# a suite without a device SKIPS and still exits 0, so Mesa softpipe is staged beside the exe
+# (tools/mesa/build-mesa.sh). Check the summary lines for "0 tests executed" before trusting a run.
+# WINETEST_PLATFORM=reactos is set, so todo_wine checks (which Wine's C fails too) count as todo; a
+# "Test succeeded inside todo block" line is us doing better than Wine, not a defect.
+#
+# Known on i386: effect.c:5248 `log` is one unit off in the last place (0x3f9199b8, not ..b7).
+# D3D9 puts the x87 in single precision, and our msvcrt-style log2 is log(x) / log(2) in it.
+name: d3dx9winetest
+description: Wine d3dx9_36 conformance suites under the apitest sweep runner
+
+build_hint: "bash tools/payloads/apitest/build.sh {arch} && ./vibeos-cli build --arch {arch} --winetests d3dx9_36 && bash tools/payloads/d3dx9winetest/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/apitest/apitest-sweep-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/apitest-sweep.exe
+  - src: tools/payloads/d3dx9winetest/winetest-suites-{arch}.txt
+    dest: bin/apitest-suites.txt
+  - src: tools/payloads/d3dx9winetest/winetest-skip-{arch}.txt
+    dest: bin/apitest-skip.txt
+  - src: tools/payloads/d3dx9winetest/cwd.txt
+    dest: bin/apitest-cwd.txt
+  - src: build-{arch}/modules/rostests/winetests/d3dx9_36/d3dx9_36_winetest.exe
+    dest: bin/d3dx9_36_winetest.exe
+  - src: build-{arch}/base/applications/cmdutils/reg/reg.exe
+    dest: bin/reg.exe
+  - src: .cache/mesa/{arch}/opengl32.dll
+    dest: bin/opengl32.dll
+  - src: .cache/mesa/{arch}/libgallium_wgl.dll
+    dest: bin/libgallium_wgl.dll
+  - src: .cache/mesa/{arch}/libz-1.dll
+    dest: bin/libz-1.dll
+
+test:
+  launch_marker: "[APITEST-SWEEP] done"
+  # Software rendering: build.sh gives each suite 900s, and a slow one is silent until its summary.
+  launch_drain_secs: 7200
+  launch_idle_secs: 1000
+  # Mesa's image and softpipe's tile caches exhaust the 512M default (see modrun/payload.yaml).
+  vm_memory: 1536M

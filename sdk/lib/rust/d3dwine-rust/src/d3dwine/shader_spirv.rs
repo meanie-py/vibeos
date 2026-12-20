@@ -110,81 +110,9 @@ static mut spirv_shader_backend_vk: wined3d_shader_backend_ops =
     };
 static mut spirv_vertex_pipe_vk_vp_states: [wined3d_state_entry_template; 2] = [
         wined3d_state_entry_template {
-            state: (if WINED3D_SHADER_TYPE_VERTEX as ::core::ffi::c_int
-                != WINED3D_SHADER_TYPE_COMPUTE as ::core::ffi::c_int
-            {
-                WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                        * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                    + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_VERTEX as ::core::ffi::c_int
-            } else {
-                WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                        * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                    + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-            }) as ::core::ffi::c_uint,
+            state: STATE_SHADER!(WINED3D_SHADER_TYPE_VERTEX),
             content: wined3d_state_entry {
-                representative: (if WINED3D_SHADER_TYPE_VERTEX as ::core::ffi::c_int
-                    != WINED3D_SHADER_TYPE_COMPUTE as ::core::ffi::c_int
-                {
-                    WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                            * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                        + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + WINED3D_SHADER_TYPE_VERTEX as ::core::ffi::c_int
-                } else {
-                    WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                            * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                        + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                        + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                }) as ::core::ffi::c_uint,
+                representative: STATE_SHADER!(WINED3D_SHADER_TYPE_VERTEX),
                 apply: Some(
                     state_nop
                         as unsafe extern "C" fn(
@@ -197,7 +125,7 @@ static mut spirv_vertex_pipe_vk_vp_states: [wined3d_state_entry_template; 2] = [
             extension: 0,
         },
         wined3d_state_entry_template {
-            state: 0 as ::core::ffi::c_uint,
+            state: 0,
             content: wined3d_state_entry {
                 representative: 0,
                 apply: None,
@@ -239,10 +167,9 @@ static mut spirv_vertex_pipe_vk: wined3d_vertex_pipe_ops =
 static mut spirv_fragment_pipe_vk_fp_states: [wined3d_state_entry_template; 2] =
     [
         wined3d_state_entry_template {
-            state: WINED3D_RS_FOGVERTEXMODE as ::core::ffi::c_int as ::core::ffi::c_uint,
+            state: STATE_RENDER!(WINED3D_RS_FOGVERTEXMODE),
             content: wined3d_state_entry {
-                representative: WINED3D_RS_FOGVERTEXMODE as ::core::ffi::c_int
-                    as ::core::ffi::c_uint,
+                representative: STATE_RENDER!(WINED3D_RS_FOGVERTEXMODE),
                 apply: Some(
                     state_nop
                         as unsafe extern "C" fn(
@@ -255,7 +182,7 @@ static mut spirv_fragment_pipe_vk_fp_states: [wined3d_state_entry_template; 2] =
             extension: 0,
         },
         wined3d_state_entry_template {
-            state: 0 as ::core::ffi::c_uint,
+            state: 0,
             content: wined3d_state_entry {
                 representative: 0,
                 apply: None,

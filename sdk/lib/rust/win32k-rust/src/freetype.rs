@@ -5423,7 +5423,9 @@ unsafe fn ftGdiGetGlyphOutline_impl(
     w32r_FLOATOBJ_Mul(&mut eTemp, &mut widthRatio);
     left = w32r_FLOATOBJ_GetLong(&mut eTemp) & -64;
 
-    w32r_FLOATOBJ_SetLong(&mut eTemp, (*(*ft_face).glyph).metrics.horiBearingX * (*(*ft_face).glyph).metrics.width);
+    // Divergence from the C, which multiplies the two here although its own comment gives the
+    // right edge as (horiBearingX + width) * widthRatio.
+    w32r_FLOATOBJ_SetLong(&mut eTemp, (*(*ft_face).glyph).metrics.horiBearingX + (*(*ft_face).glyph).metrics.width);
     w32r_FLOATOBJ_Mul(&mut eTemp, &mut widthRatio);
     w32r_FLOATOBJ_AddLong(&mut eTemp, 63);
     right = w32r_FLOATOBJ_GetLong(&mut eTemp) & -64;
@@ -5554,12 +5556,12 @@ unsafe fn ftGdiGetGlyphOutline_impl(
         return 1;
     }
 
-    if (*(*ft_face).glyph).format != 1 /* ft_glyph_format_outline */ && iFormat != GGO_BITMAP {
-        return GDI_ERROR;
-    }
-
     let ft_glyph_format_bitmap: core::ffi::c_uint = 0x62697473; /* 'bits' */
     let ft_glyph_format_outline: core::ffi::c_uint = 0x6f75746c; /* 'outl' */
+
+    if (*(*ft_face).glyph).format != ft_glyph_format_outline && iFormat != GGO_BITMAP {
+        return GDI_ERROR;
+    }
 
     'switch_block: {
         if iFormat == GGO_BITMAP {
