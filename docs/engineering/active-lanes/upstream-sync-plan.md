@@ -299,6 +299,11 @@ is a lead.
     `d3dx9winetest` runs Wine's suites over Mesa softpipe. Its first run found wined3d's state
     lists still numbered for 10.0 after the 11.23 sync (a panic on every device; fixed).
     `wine_pin.py residue` now reports that class; the 21 other synced modules it ran on have none.
+    **State 2026-12-19 evening**, candidate `port-resolve-fixes` (holds `dx-suites` + master af42ac4e654), not landed:
+    - i386 (run `20261219-190311-Vmayxq-smoke-i386`): all ten suites complete. One real failure, effect.c:5248 `log`, one unit off in the last place (x87 single precision; see the payload). "Succeeded inside todo" lines count as failures but are us passing where Wine's C does not.
+    - Fixed on the way: exp2/exp2f calling themselves in every module that links crt-startup-rust, D3DXCreateText's zero-byte buffer, the glyph outline format test and NtGdiGetGlyphOutline's user pointers, 64-bit container offsets.
+    - OWED before the merge request: amd64 suites on the fixed code, `check` at the tip, and `tools/test_lint_findings_cache.py` in a tree with a built amd64 kernel. Held 2026-12-19 for host load (control-plane).
+    - OWED after: `fontgrade` for the glyph fix (no baseline exists), then `d3dwinetest` with Mesa (never run), and a page heap pass of `mesh` with more than 1536M.
   - ReactOS commits past the cursor (539b424a612..d352c31cca0, 49 commits): STARTED 2026-12-19.
     - Ported: b68e5b81b6 (handle free list; ours leaked the losing list), d352c31cca0
       (TIF_SYSTEMTHREAD on all system threads), 50901ab3ff5 (`file.txt:stream` titles),
