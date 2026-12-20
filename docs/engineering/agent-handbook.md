@@ -614,7 +614,8 @@ real incidents.
    configure now. Builds run at the CANONICAL PATH (`/tmp/vibeos`, a per-build bind mount, see
    `tools/canon-run.sh`), so a build dir carries no worktree-specific paths and ccache/sccache
    hits make it fast. The old `cp -a` + sed-repoint ceremony is RETIRED — **never symlink a
-   build dir** (a reconfigure through the symlink corrupts main's tree) and never hand-copy one.
+   build dir** (a reconfigure through the symlink corrupts main's tree) and never hand-copy one
+   (its mtimes lie about your sources; `build --seed` clones a published snapshot and dates them).
    UEFI firmware (`qemu/*.fd`) is not in git; the boot tools copy it in from
    `~/.local/share/vibeos/firmware` (pinned by `qemu/firmware.sha256`) on first use. Raw
    ninja needs the mount: `bash ../tools/canon-run.sh ninja <target>` from inside

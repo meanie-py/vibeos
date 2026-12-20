@@ -246,6 +246,7 @@ Enable this if the module uses typeid or dynamic_cast. You will probably need to
     # rust_crate_sources() — a cargo edge's DEPENDS must span the crate's path-dependency
     # closure, or a change to a shared -sys crate leaves every dependent .a silently stale.
     include(sdk/cmake/rust-crate-deps.cmake)
+    reactos_project_rust_workspace("${REACTOS_SOURCE_DIR}/sdk/lib/rust")
 
     # IDL macros for widl/midl
     # We're using widl now for both MSVC and GCC builds

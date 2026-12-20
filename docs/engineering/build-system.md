@@ -23,6 +23,7 @@ Consequences you'll actually hit:
   cache hits). `vibeos-cli build` auto-provisions a missing dir and auto-migrates a legacy
   real-path one (loud one-time `canonize` rebuild that repopulates the cache). The old
   `cp -a` + sed-repoint ceremony is **retired** — never symlink or hand-copy a build dir.
+  `--seed` starts a missing one from a published green build (`disk-optimization.md`).
 - **Raw `cd build-<arch> && ninja` no longer works** — the baked paths only exist inside
   the mount. Use `bash ../tools/canon-run.sh ninja <target>` or `vibeos-cli build`. Plain
   `ninja` fails loudly by design.
@@ -830,6 +831,22 @@ of its target. Placeholder TUs generated at configure use `vibeos_write_if_chang
 its object recompiles and its archive goes out of date for every consumer. The HAL acpi,
 generic and legacy stubs and cmlib's did this; urlmon's `proxy_clsid.h` had already been
 fixed for the same reason.
+
+**What of the workspace and the tools reaches every cell (2026-12-19).** In the week to this
+date 36 of master's 142 merges forced nearly all of the ~707 cells per arch to rebuild. 30 of
+them had no cause but one of two rules, both now narrower:
+
+- *`sdk/lib/rust/Cargo.toml` and `Cargo.lock`.* Adding a crate edits both. Cells now depend on
+  `build-<arch>/CMakeFiles/rust-workspace-inputs/inputs.json`, written by `tools/build-infra
+  workspace-inputs` (`workspace_inputs.rs`) only when a part that can change an output does:
+  profiles, resolver, patches, registry crates. The member list is left out, but dropping a
+  member whose directory stays still moves it, because cargo would then refuse that crate. Use
+  `reactos_rust_workspace_inputs()` (`sdk/cmake/rust-workspace-inputs.cmake`) in a new Rust
+  edge, never the two files.
+- *The artifact store's identity* (`artifact_api.rs implementation_identity`). It hashes its
+  Rust sources as code (`code_identity.rs`): comments and `#[cfg(test)]` items do not count.
+  Build-driver code that decides no compile's options or environment belongs in
+  `build_reporting.rs` or `stage_supervision.rs`, outside the identity.
 
 The combined fix passed two real three-architecture trials at
 `df08aa31d3d37abb46105b4c844513661c09c956`. The steady AMD64 restage logged five

@@ -54,7 +54,7 @@ layer fits — see "Relationship to `qemu/`" below.
 
 ## Subcommands — what each is for, and the strategy
 
-### `build --arch X [--clean] [--incremental] [--check] [--strict] [--no-cache] [--extra-target T]`
+### `build --arch X [--seed] [--publish-seed] [--clean] [--incremental] [--check] [--strict] [--no-cache] [--extra-target T]`
 
 `build --arch X --headers-only` prepares host tools and generated SDK/assembly headers
 for compiler-based generators without linking the OS or staging guest payloads. It
@@ -67,6 +67,18 @@ provenance stamp.
 
 - **`--extra-target T`** (repeatable) also builds a Ninja target the boot DAG does not
   include, keeping the full boot build and its guards — instead of raw `ninja T`.
+
+- **`--seed`** starts a new worktree from the last landed build instead of from nothing: it
+  clones the published snapshot by reflink, dates your sources by content, then builds only
+  what differs (i386: a usable build in 3.5 minutes, against 110 cold). It only starts a build
+  that is not there. It refuses, with the reason, when this arch already has outputs here, no
+  snapshot is published, the snapshot's commit is not an ancestor of HEAD, or the toolchain
+  differs. After merging master, build warm; don't delete a build dir to seed again.
+- **`--publish-seed`** publishes this build as that snapshot. It needs a green build of a clean
+  tree. You rarely need it: `land --direct` publishes i386 after every gated push. Only i386
+  is proven, so amd64 and arm64 are not published. Snapshots live in
+  `~/.local/share/vibeos/seeds/<arch>`; `VIBEOS_SEED_DIR` moves them, and must name a
+  directory on the worktrees' filesystem. Design and proofs: `docs/engineering/build-cost-plan.md`.
 
 - **Fast local iteration:** source lint is no longer part of a normal build.
   Use `check` for source analysis or opt into advisory lint with `build --check`.
@@ -85,6 +97,7 @@ provenance stamp.
   configure, fast on cache hits); a legacy real-path one is auto-migrated (loud
   `canonize` stage, one-time full rebuild). Raw ninja against a canonical dir:
   `bash ../tools/canon-run.sh ninja <target>` from inside it.
+  `--seed` provisions it from the published snapshot instead.
 - **Warm by default** (incremental — fast iteration). `--clean` is *cold*: nukes
   **every** discovered rust target dir + every `lib*_rust.a`, then rebuilds. The
   stamp records which mode was used; warm builds are flagged because cargo
@@ -605,6 +618,8 @@ The integrator's landing: one serialized critical section under the fleet-wide
 FIFO land lock, `fetch → merge origin/master → gate → push HEAD:master`.
 The integrator runs it as `land --direct --cold --skip-lint`: the gate builds from
 scratch and runs every lint itself, so the preflights below would only repeat it.
+After a gated push, and with the land lock released, it publishes the i386 build for other
+worktrees' `build --seed` (stage `seed:i386`). A failure there is a warning: the push stands.
 
 ### Warm receipts, and `land --cold`
 Every successful `vibeos-cli build` records a receipt for the working tree's

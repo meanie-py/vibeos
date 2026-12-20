@@ -62,6 +62,19 @@ def test_the_edge_broker_ticket_is_not_cell_data():
         m.parse_cell("drivers/beep/beep.sys ", odd, "i386")
 
 
+def test_the_cell_cache_wrapper_is_not_cell_data():
+    # gcc.cmake puts the whole-cell cache (artifact_cell.rs) before the broker launcher.
+    cached = COMMAND.replace(
+        "VIBEOS_ARTIFACT_STORE_MODE=ON cargo build",
+        "VIBEOS_ARTIFACT_STORE_MODE=ON /tmp/vibeos/tools/test-infra cell-cache --spec "
+        "/tmp/vibeos/build-i386/drivers/beep/beep.cell-cache -- "
+        "/tmp/vibeos/.cache/host-jobs/host-jobs --kind edge -- cargo build",
+    )
+    assert cached != COMMAND
+    plain = m.parse_cell("drivers/beep/beep.sys ", COMMAND, "i386")
+    assert m.parse_cell("drivers/beep/beep.sys ", cached, "i386") == plain
+
+
 def test_an_unknown_post_link_step_is_refused():
     bad = COMMAND.replace("/tmp/vibeos/tools/build-infra fix-lld", "mystery")
     with pytest.raises(m.ManifestError, match="unmodelled post-link"):
