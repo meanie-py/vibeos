@@ -333,10 +333,11 @@ fn task(a: &Value) -> Result<(String, bool, Value)> {
                 false,
                 json!({"arch": &l[5..], "root": root}),
             ),
-            crate::gate_run::APPSTORM32_LANE => (
+            l if crate::gate_run::payload_lane(l).is_some() => (
                 "smoke".into(),
                 false,
-                json!({"arch": "amd64", "root": root, "extra": ["--payload", "appstorm32"]}),
+                json!({"arch": "amd64", "root": root,
+                       "extra": ["--payload", crate::gate_run::payload_lane(l).unwrap().payload]}),
             ),
             "arm64-fex" => (
                 "fex_ladder".into(),
@@ -350,12 +351,14 @@ fn task(a: &Value) -> Result<(String, bool, Value)> {
             ),
         },
         "fexmedia" => ("fex_media".into(), false, json!({"root": root})),
-        // gate_run's appstorm32 phase: build-amd64 re-staged with that payload.
+        // gate_run's WoW64 payload phase: build-amd64 re-staged with the lane's payload.
         "payloadmedia" => (
             "build".into(),
             true,
-            json!({"args": a["args"], "arch": "amd64", "defer_wow64": false,
-                   "restage": false, "payload": "appstorm32"}),
+            json!({"args": a["args"], "arch": "amd64", "defer_wow64": false, "restage": false,
+                   "payload": crate::gate_run::payload_lane(lane)
+                       .ok_or_else(|| Error::new(format!("payloadmedia for unknown lane {lane:?}")))?
+                       .payload}),
         ),
         // `extra` carries the deferred stage's `unbuilt` arches (gate_run), which the lint
         // child hands to `check` so it can tell an unbuilt tree from a stale one.
