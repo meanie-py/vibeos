@@ -49,6 +49,7 @@ the compatibility entry points keep their regeneration instructions working.
 | `nls` | `gen_nls_data_tables.py` | casemap, collation, digitmap Unicode arrays |
 | `msvcrt-errlist` | `gen_msvcrt_errlist.py` | errno strings, pointer order, and count |
 | `unorm` | (new, native only) | Unicode normalization tables for `sdk/lib/rust/unorm-rust` from `vendor/unicode-ucd/<version>/` |
+| `timezones` | (new, native only) | `boot/bootdata/hivetz.inf`: current and per-year daylight rules from Wine's `kernelbase.rgs`, for the zones `hivesft.inf` declares |
 | `sortdefault` | (new, native only; not in `--all`) | `media/nls/sortdefault.nls` from Microsoft's Windows 10 sorting-weight table, fetched to `~/.cache/vibeos-nls/` (or `$VIBEOS_NLS_CACHE`) and sha256-pinned; the raw table is never committed. The committed output is sha256-pinned (`OUTPUT_SHA256`), so `--check` verifies it offline against the pin and, with the source, against a fresh generation; exit 0 verified, 1 mismatch. |
 
 The default RTL recipe preserves the shipping `STATUS_NOT_SAME_OBJECT` extension

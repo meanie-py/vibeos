@@ -336,7 +336,11 @@ is a lead.
       GetDynamicTimeZoneInformationEffectiveYears are in advapi32. System
       information class 102 is written on branch `sysinfo-dynamic-tz` with an ntdll apitest
       (not compiled or run yet); it also returns the key name and daylight switch, which
-      upstream leaves unfilled. Owed: zone data: our media has no `Dynamic DST` keys, so every year gets the current rule.
+      upstream leaves unfilled. Same branch: the zone data. `tools/codegen timezones` writes
+      `hivetz.inf` from Wine's `kernelbase.rgs`: the current rule of the 83 zones we share (17
+      of ours were out of date) and 696 yearly rules for 46 of them. Three labels moved with
+      their offsets (Samoa, Santiago, Greenland). Not booted yet. Not taken: the 49 zones only
+      Wine has, which need names in our eight languages.
     - Owed as one block, the NLS feature: 7643c12fd8, 71b2fa00c8, 62674d3dca, 324297e43f, the
       rest of 37986cf6e6, 2324a9e888, with the cleanups that depend on it (ef45d475c5,
       2136695aef, dd5470a366, e9abfe53ef). The NLS system calls are stubs in ntdll here, and
