@@ -205,6 +205,42 @@ fn an_edge_tags_its_children_so_its_cache_workers_are_measured() {
         assert_eq!(!marker.is_empty(), kind == "edge", "{kind}: {marker:?}");
     }
 }
+/// An edge's record says which step its time went to; no other kind's does.
+#[test]
+fn an_edge_records_its_time_by_step() {
+    let f = Fixture::new();
+    // A process the sampler must name: a copy of `sleep` called `rustc`.
+    let rustc = f.0.join("rustc");
+    fs::copy("/usr/bin/sleep", &rustc).unwrap();
+    for kind in ["edge", "lint"] {
+        let status = f
+            .command()
+            .args(["--kind", kind, "--", "sh", "-c"])
+            .arg(format!("'{}' 0.6; sleep 0.3", rustc.display()))
+            .status()
+            .unwrap();
+        assert!(status.success());
+    }
+    let log = fs::read_to_string(f.0.join("job-metrics.jsonl")).unwrap();
+    let row = |kind: &str| {
+        log.lines()
+            .find(|l| l.contains(&format!("\"kind\":\"{kind}\"")))
+            .unwrap()
+            .to_owned()
+    };
+    assert!(!row("lint").contains("steps_ms"));
+    let edge = row("edge");
+    let after = |text: &str, key: &str| -> u64 {
+        let rest = &text[text.find(key).unwrap_or_else(|| panic!("{key} in {text}")) + key.len()..];
+        rest.split(|c: char| !c.is_ascii_digit()).next().unwrap().parse().unwrap()
+    };
+    let steps = &edge[edge.find("\"steps_ms\":{").expect("steps")..];
+    let steps = &steps[..steps.find('}').unwrap()];
+    let (rustc, cargo) = (after(steps, "\"rustc\":"), after(steps, "\"cargo\":"));
+    assert!(rustc >= 300 && cargo > 0, "{steps}");
+    let elapsed = after(&edge, "\"elapsed_ms\":");
+    assert!(elapsed.abs_diff(rustc + cargo) <= 50, "{steps} of {elapsed}");
+}
 #[test]
 fn capacity_and_link_wait_does_not_consume_cpu() {
     let f = Fixture::new();
