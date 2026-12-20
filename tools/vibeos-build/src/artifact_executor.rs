@@ -1312,7 +1312,9 @@ impl SignalGuard {
         if users.0 == 0 {
             INTERRUPTED.store(0, Ordering::SeqCst);
             let mut action: libc::sigaction = unsafe { std::mem::zeroed() };
-            action.sa_sigaction = interrupted as usize;
+            // Through a pointer cast: a direct fn -> integer cast is `function_casts_as_integer`
+            // on rustc 1.100 (rust-1.100-bump-plan.md §3a item 4).
+            action.sa_sigaction = interrupted as extern "C" fn(libc::c_int) as *const () as usize;
             unsafe { libc::sigemptyset(&mut action.sa_mask) };
             action.sa_flags = 0;
             let mut old_int = unsafe { std::mem::zeroed() };
