@@ -211,6 +211,10 @@ pub struct HIDCLASS_IRP_CONTEXT {
     pub InputReportBuffer: PVOID,
     pub InputReportBufferLength: ULONG,
     pub CompletionWorkItem: PIO_WORKITEM,
+    /// link in the file's pending-read list; the IRP itself belongs to the lower driver
+    /// until it completes, so its Tail.Overlay.ListEntry is not ours to link (upstream
+    /// 60d40933098)
+    pub PendingLink: LIST_ENTRY,
 }
 pub type PHIDCLASS_IRP_CONTEXT = *mut HIDCLASS_IRP_CONTEXT;
 
