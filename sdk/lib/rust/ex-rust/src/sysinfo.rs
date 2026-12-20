@@ -296,7 +296,7 @@ const SystemLogicalProcessorInformation: ULONG = 73;
 const SystemFirmwareTableInformation: ULONG = 76;
 const SystemBootEnvironmentInformation: ULONG = 90;
 
-const MAX_SYSTEM_INFO_CLASS: ULONG = 91; // size of CALL_QS
+const MAX_SYSTEM_INFO_CLASS: ULONG = 103; // size of CALL_QS
 
 // NTSTATUS values not in ntkrnl_sys::base
 const STATUS_ILLEGAL_FUNCTION: NTSTATUS = 0xC00000AFu32 as NTSTATUS;
@@ -2343,6 +2343,48 @@ unsafe extern "C" fn SSI_SystemCurrentTimeZoneInformation(Buffer: PVOID, Size: U
     ExpSetTimeZoneInformation(&mut TimeZone)
 }
 
+/// `RTL_DYNAMIC_TIME_ZONE_INFORMATION`, the buffer of class 102.
+#[repr(C)]
+struct DynamicTimeZone {
+    Zone: RTL_TIME_ZONE_INFORMATION,
+    TimeZoneKeyName: [u16; 128],
+    DynamicDaylightTimeDisabled: BOOLEAN,
+}
+const _: () = core::assert!(core::mem::size_of::<DynamicTimeZone>() == 432);
+
+extern "system" {
+    fn RtlQueryDynamicTimeZoneInformation(Information: *mut DynamicTimeZone) -> NTSTATUS;
+}
+
+// Class 102 Q. Exceeds upstream, which fills only the zone and leaves the key name and the
+// daylight switch as the caller had them: they come from the registry here, where
+// RtlSetDynamicTimeZoneInformation puts them.
+unsafe extern "C" fn QSI_SystemDynamicTimeZoneInformation(Buffer: PVOID, Size: ULONG, ReqSize: *mut ULONG) -> NTSTATUS {
+    const NEED: usize = core::mem::size_of::<DynamicTimeZone>();
+    *ReqSize = NEED as ULONG;
+    if Size as usize != NEED {
+        return STATUS_INFO_LENGTH_MISMATCH;
+    }
+    let mut Information: DynamicTimeZone = core::mem::zeroed();
+    let Status = RtlQueryDynamicTimeZoneInformation(&mut Information);
+    if Status < 0 {
+        return Status;
+    }
+    // The zone in force, as class 44 reports it.
+    Information.Zone = core::ptr::read(&raw const ExpTimeZoneInfo);
+    core::ptr::copy_nonoverlapping(&raw const Information as *const u8, Buffer as *mut u8, NEED);
+    STATUS_SUCCESS
+}
+
+// Class 102 S. Like class 44, this makes a zone the registry already holds the running one; the
+// key name and the daylight switch have no kernel state of their own.
+unsafe extern "C" fn SSI_SystemDynamicTimeZoneInformation(Buffer: PVOID, Size: ULONG) -> NTSTATUS {
+    if (Size as usize) < core::mem::size_of::<DynamicTimeZone>() {
+        return STATUS_INFO_LENGTH_MISMATCH;
+    }
+    SSI_SystemCurrentTimeZoneInformation(Buffer, Size)
+}
+
 // Class 45
 unsafe extern "C" fn QSI_SystemLookasideInformation(Buffer: PVOID, Size: ULONG, ReqSize: *mut ULONG) -> NTSTATUS {
     let MaxCount = Size / core::mem::size_of::<_SYSTEM_LOOKASIDE_INFORMATION>() as ULONG;
@@ -2899,10 +2941,16 @@ static CALL_QS: [QssiCalls; MAX_SYSTEM_INFO_CLASS as usize] = {
     t[73] = si_qx(QSI_SystemLogicalProcessorInformation);
     t[76] = si_qx(QSI_SystemFirmwareTableInformation);
     t[90] = si_qx(QSI_SystemBootEnvironmentInformation);
+    // 91..=101 are not implemented: see LAST_CONTIGUOUS_CLASS.
+    t[102] = si_qs(QSI_SystemDynamicTimeZoneInformation, SSI_SystemDynamicTimeZoneInformation);
     t
 };
 
 unsafe impl Sync for QssiCalls {}
+
+/// Up to here an empty table entry is a class we know and have not written
+/// (STATUS_NOT_IMPLEMENTED). Past it, it is a class we do not have (STATUS_INVALID_INFO_CLASS).
+const LAST_CONTIGUOUS_CLASS: ULONG = 90;
 
 // =============================================================================
 // Public NtQuerySystemInformation / NtSetSystemInformation
@@ -2984,7 +3032,10 @@ pub unsafe extern "system" fn NtQuerySystemInformation(
     let mut Alignment = core::mem::align_of::<ULONG>() as ULONG;
     let PreviousMode = ExGetPreviousMode();
 
-    if SystemInformationClass >= MAX_SYSTEM_INFO_CLASS {
+    if SystemInformationClass >= MAX_SYSTEM_INFO_CLASS
+        || (SystemInformationClass > LAST_CONTIGUOUS_CLASS
+            && CALL_QS[SystemInformationClass as usize].Query.is_none())
+    {
         return STATUS_INVALID_INFO_CLASS;
     }
 
