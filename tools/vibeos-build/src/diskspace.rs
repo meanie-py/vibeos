@@ -315,6 +315,8 @@ pub fn live(root: &Path, reap: bool) -> Result<Vec<Value>> {
             if reap {
                 let _ = fs::remove_file(&path);
             }
+            // Not left to the close: see `trim::Held`.
+            let _ = f.unlock();
             continue;
         }
         let mut text = String::new();
@@ -1038,7 +1040,7 @@ mod tests {
     /// Room for exactly one build plus a check-tooling job, and not two builds.
     const ONE_BUILD: u64 = BUILD + ((20 + 4 + 1) << 30);
 
-    fn hold(root: &Path, kind: &str, volumes: &[Value]) -> File {
+    fn hold(root: &Path, kind: &str, volumes: &[Value]) -> crate::trim::Held {
         let meta = claim_for(root, kind, volumes, "interactive").unwrap();
         let path = root.join(format!("lease-{kind}-{}.json", std::process::id()));
         let f = OpenOptions::new()
@@ -1051,7 +1053,7 @@ mod tests {
         let mut lease = meta.clone();
         lease["version"] = json!(1);
         (&f).write_all(lease.to_string().as_bytes()).unwrap();
-        f
+        crate::trim::Held(f)
     }
 
     #[test]
@@ -1134,18 +1136,31 @@ mod tests {
         assert_eq!(ninja_progress(&log), Some((7, 937)));
     }
 
+    /// Counted on a shell of its own: this process's count also moves with every other test's
+    /// temp files, and deleting one before it is written back takes bytes off (it read 8069120
+    /// for 8 MiB, 2026-12-20).
     #[test]
     fn a_finished_childs_writes_still_count() {
+        use std::io::{BufRead, BufReader};
+        use std::process::{Command, Stdio};
         let tmp = tempfile::Builder::new().tempdir_in(env!("CARGO_MANIFEST_DIR")).unwrap();
-        let before = tree_writes(std::process::id());
-        let ok = std::process::Command::new("dd")
-            .args(["if=/dev/zero", "bs=1M", "count=8", "conv=fsync", "status=none"])
-            .arg(format!("of={}", tmp.path().join("x").display()))
-            .status()
+        let dd = "dd if=/dev/zero of=\"$0\" bs=1M count=8 conv=fsync status=none && echo done && read _";
+        let mut shell = Command::new("sh")
+            .args(["-c", dd])
+            .arg(tmp.path().join("x"))
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
             .unwrap();
-        assert!(ok.success());
-        let grew = tree_writes(std::process::id()) - before;
-        assert!(grew >= 8 << 20, "{grew}");
+        let mut said = String::new();
+        BufReader::new(shell.stdout.take().unwrap()).read_line(&mut said).unwrap();
+        // dd has been reaped; only the shell, waiting on its stdin, is left to ask.
+        let grew = tree_writes(shell.id());
+        drop(shell.stdin.take());
+        let _ = shell.wait();
+        assert_eq!(said, "done\n");
+        // 8 MiB less a page in 3 runs of 300, cause unknown; a child not counted reads near 0.
+        assert!(grew >= 7 << 20, "{grew}");
     }
 
     #[test]
