@@ -648,10 +648,11 @@ pub fn execute(root: &Path, argv: &[String]) -> Result<i32> {
         return run_chain(&spec);
     };
     let cache = Cache { dir: store.join("cells-v1") };
+    let started = std::time::Instant::now();
     let o = serve(&spec, &cache, &roots, &env)?;
-    if env.get("VIBEOS_CELL_CACHE_TRACE").is_some_and(|v| v == "1") || o.hit {
-        eprintln!("cell-cache: {} {}", spec.outs[0], o.note);
-    }
+    // One line per cell, always: a lane sees what missed and why without opting in.
+    let cell = Path::new(&spec.outs[0]).file_name().map_or_else(|| spec.outs[0].clone(), |n| n.to_string_lossy().into_owned());
+    eprintln!("cell-cache: {cell} {} ({:.1}s)", o.note, started.elapsed().as_secs_f64());
     Ok(o.rc)
 }
 
