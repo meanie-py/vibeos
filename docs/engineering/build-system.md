@@ -831,6 +831,22 @@ its object recompiles and its archive goes out of date for every consumer. The H
 generic and legacy stubs and cmlib's did this; urlmon's `proxy_clsid.h` had already been
 fixed for the same reason.
 
+**What of the workspace and the tools reaches every cell (2026-12-19).** In the week to this
+date 36 of master's 142 merges forced nearly all of the ~707 cells per arch to rebuild. 30 of
+them had no cause but one of two rules, both now narrower:
+
+- *`sdk/lib/rust/Cargo.toml` and `Cargo.lock`.* Adding a crate edits both. Cells now depend on
+  `build-<arch>/CMakeFiles/rust-workspace-inputs/inputs.json`, written by `tools/build-infra
+  workspace-inputs` (`workspace_inputs.rs`) only when a part that can change an output does:
+  profiles, resolver, patches, registry crates. The member list is left out, but dropping a
+  member whose directory stays still moves it, because cargo would then refuse that crate. Use
+  `reactos_rust_workspace_inputs()` (`sdk/cmake/rust-workspace-inputs.cmake`) in a new Rust
+  edge, never the two files.
+- *The artifact store's identity* (`artifact_api.rs implementation_identity`). It hashes its
+  Rust sources as code (`code_identity.rs`): comments and `#[cfg(test)]` items do not count.
+  Build-driver code that decides no compile's options or environment belongs in
+  `build_reporting.rs` or `stage_supervision.rs`, outside the identity.
+
 The combined fix passed two real three-architecture trials at
 `df08aa31d3d37abb46105b4c844513661c09c956`. The steady AMD64 restage logged five
 Cargo-link edges versus 368 previously; its main Ninja phase took 19.8 s versus
