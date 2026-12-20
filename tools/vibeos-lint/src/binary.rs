@@ -95,6 +95,8 @@ pub struct BinaryContext {
     /// `lint --update-baseline`: a rule with its own baseline rewrites this arch's entries.
     pub update_baseline: bool,
     pub crates: Vec<String>,
+    /// Where extraction records and findings memos live (`default_facts`).
+    pub facts: PathBuf,
     commands: Mutex<HashMap<String, Cached>>,
     digests: Mutex<HashMap<PathBuf, (Stamp, String)>>,
 }
@@ -168,8 +170,30 @@ pub fn executable(name: &str) -> Option<PathBuf> {
 }
 /// Records unused for this many days are evicted (`VIBEOS_BINARY_CACHE_DAYS`).
 const CACHE_DAYS: f64 = 7.0;
-/// Then oldest-first down to this many GiB (`VIBEOS_BINARY_CACHE_GIB`).
-const CACHE_GIB: f64 = 8.0;
+/// Then oldest-first down to this many GiB (`VIBEOS_BINARY_CACHE_GIB`). One store serves
+/// every worktree; each used to keep its own, capped at 8.
+const CACHE_GIB: f64 = 32.0;
+
+/// Stands for the worktree root in every key and record, so a store serves every worktree:
+/// lanes link byte-identical images (1,496 of 1,642 i386 images, at commits 318 files apart,
+/// 2026-12-20), but each keyed and filed its records under its own path, so a new, seeded or
+/// trimmed lane disassembled everything again (979 s against 43 s warm).
+const ROOT_TOKEN: &str = "@@vibeos-worktree@@";
+
+/// The host's one store: `VIBEOS_BINARY_FACTS_DIR`, else `~/.cache/vibeos/binary-facts`.
+/// Unit tests keep theirs inside their fixture root.
+fn default_facts(root: &Path) -> PathBuf {
+    let local = root.join(".cache/binary-facts-rust");
+    if cfg!(test) {
+        return local;
+    }
+    if let Some(dir) = std::env::var_os("VIBEOS_BINARY_FACTS_DIR").filter(|d| !d.is_empty()) {
+        return dir.into();
+    }
+    std::env::var_os("HOME")
+        .filter(|h| !h.is_empty())
+        .map_or(local, |h| Path::new(&h).join(".cache/vibeos/binary-facts"))
+}
 
 fn env_f64(name: &str, default: f64) -> f64 {
     std::env::var(name)
@@ -277,6 +301,7 @@ pub(crate) fn sweep_cache(
 
 impl BinaryContext {
     pub fn new(root: PathBuf, build_dir: PathBuf, arch: String) -> Self {
+        let facts = default_facts(&root);
         Self {
             root,
             build_dir,
@@ -287,9 +312,31 @@ impl BinaryContext {
             include_declarations: false,
             update_baseline: false,
             crates: Vec::new(),
+            facts,
             commands: Mutex::new(HashMap::new()),
             digests: Mutex::new(HashMap::new()),
         }
+    }
+    /// `text` with this worktree's root replaced by `ROOT_TOKEN`; None when the text holds
+    /// the token already, which then could not be told from a root and is not stored.
+    fn portable(&self, text: &str) -> Option<String> {
+        if text.contains(ROOT_TOKEN) {
+            return None;
+        }
+        let root = self.root.to_string_lossy();
+        if root.is_empty() {
+            return Some(text.to_owned());
+        }
+        Some(text.replace(&format!("{root}/"), &format!("{ROOT_TOKEN}/")))
+    }
+    /// The inverse of `portable`, for this worktree.
+    fn local(&self, text: &str) -> String {
+        text.replace(&format!("{ROOT_TOKEN}/"), &format!("{}/", self.root.to_string_lossy()))
+    }
+    /// A key part: `portable`, or the text itself when it cannot be (the key then is this
+    /// worktree's alone, which is safe).
+    fn keyed(&self, text: &str) -> String {
+        self.portable(text).unwrap_or_else(|| text.to_owned())
     }
     pub fn objdump(&self) -> String {
         let p = self.root.join(".build-tools/llvm-mingw/bin/llvm-objdump");
@@ -352,7 +399,8 @@ impl BinaryContext {
         let mut snapshots = Vec::new();
         for p in &inputs {
             let (resolved, s, d) = self.digest(p)?;
-            identities.push(json!([p, resolved, d]));
+            let (path, real) = (p.to_string_lossy(), resolved.to_string_lossy());
+            identities.push(json!([self.keyed(&path), self.keyed(&real), d]));
             snapshots.push((p.clone(), resolved, s));
         }
         let env: std::collections::BTreeMap<_, _> = std::env::vars()
@@ -363,11 +411,13 @@ impl BinaryContext {
                     || k.starts_with("LLVM_")
                     || ["LANG", "LANGUAGE", "PATH", "SYSTEMROOT", "TZ"].contains(&k.as_str())
             })
+            .map(|(k, v)| (k, self.keyed(&v)))
             .collect();
+        // No root: every path in the key is written relative to it (`portable`).
+        let args: Vec<String> = args.iter().map(|a| self.keyed(a)).collect();
         let key = hex(json!([
-            "binary-extraction-v2",
-            self.root,
-            program,
+            "binary-extraction-v3",
+            self.keyed(program),
             args,
             identities,
             env
@@ -402,13 +452,19 @@ impl BinaryContext {
         if !findings_cache_enabled() {
             return f();
         }
-        let dir = self.root.join(".cache/binary-facts-rust/findings-v1");
-        let name =
-            hex(json!(["findings-v1", rule, identity, self.root, self.arch, params]).to_string());
+        let dir = self.facts.join("findings-v2");
+        let name = hex(json!([
+            "findings-v2",
+            rule,
+            identity,
+            self.arch,
+            self.keyed(&params.to_string())
+        ])
+        .to_string());
         let path = dir.join(format!("{name}.json"));
-        let hit = fs::read(&path)
+        let hit = fs::read_to_string(&path)
             .ok()
-            .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
+            .and_then(|t| serde_json::from_str::<Value>(&self.local(&t)).ok())
             .filter(|v| v["name"] == name.as_str())
             .filter(|v| {
                 v["calls"].as_array().is_some_and(|calls| {
@@ -441,6 +497,10 @@ impl BinaryContext {
             .with(|r| r.borrow_mut().take())
             .unwrap_or_default();
         let value = result?;
+        let record = json!({"name": name, "rule": rule, "calls": calls, "value": value}).to_string();
+        let Some(record) = self.portable(&record) else {
+            return Ok(value);
+        };
         fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         static SWEPT: std::sync::Once = std::sync::Once::new();
         SWEPT.call_once(|| sweep_findings(&dir));
@@ -449,11 +509,7 @@ impl BinaryContext {
             std::process::id(),
             std::thread::current().id()
         ));
-        fs::write(
-            &tmp,
-            json!({"name": name, "rule": rule, "calls": calls, "value": value}).to_string(),
-        )
-        .map_err(|e| e.to_string())?;
+        fs::write(&tmp, record).map_err(|e| e.to_string())?;
         fs::rename(&tmp, &path).map_err(|e| e.to_string())?;
         Ok(value)
     }
@@ -491,7 +547,7 @@ impl BinaryContext {
         };
         let _command_lock = cell.lock().map_err(|_| "binary command lock poisoned")?;
         let value = (|| {
-            let cache = self.root.join(".cache/binary-facts-rust");
+            let cache = self.facts.clone();
             fs::create_dir_all(&cache).map_err(|e| e.to_string())?;
             static SWEPT: std::sync::Once = std::sync::Once::new();
             SWEPT.call_once(|| sweep_if_due(&cache));
@@ -519,10 +575,10 @@ impl BinaryContext {
                         record.display()
                     )
                 })?;
-                let out = v["stdout"]
+                let stored = v["stdout"]
                     .as_str()
                     .ok_or("corrupt binary facts cache stdout")?;
-                if v["key"] != key || v["sha256"] != hex(out) {
+                if v["key"] != key || v["sha256"] != hex(stored) {
                     return Err(format!(
                         "corrupt binary facts cache {}; remove record and retry",
                         record.display()
@@ -533,13 +589,13 @@ impl BinaryContext {
                 if let Ok(f) = File::options().write(true).open(&record) {
                     let _ = f.set_modified(std::time::SystemTime::now());
                 }
-                return Ok(out.into());
+                return Ok(self.local(stored));
             }
             let out = checked_command(&self.root, &tool, args)?;
             verify()?;
-            if enabled {
+            if let Some(stored) = self.portable(&out).filter(|_| enabled) {
                 let tmp = cache.join(format!(".{key}.{}.tmp", std::process::id()));
-                let payload = json!({"key":key,"stdout":out,"sha256":hex(&out)}).to_string();
+                let payload = json!({"key":key,"stdout":stored,"sha256":hex(&stored)}).to_string();
                 let result = (|| -> Result<(), String> {
                     let mut f = File::create(&tmp).map_err(|e| e.to_string())?;
                     f.write_all(
@@ -758,6 +814,65 @@ mod tests {
         assert!(ok, "could not write the fixture tool");
         (root, ctx, tool)
     }
+    /// Two worktrees with byte-identical images share one store: the second neither runs the
+    /// tool nor reruns a memo, and gets text naming ITS paths. Different bytes still miss.
+    #[test]
+    fn worktrees_share_records_by_content_and_each_reads_its_own_paths() {
+        let (a, ctx_a, _) = fixture();
+        let (b, mut ctx_b, _) = fixture();
+        ctx_b.facts = ctx_a.facts.clone();
+        // A tool that names its input, as objdump does in its header line. Outside both roots,
+        // as the shared toolchain each worktree links to is.
+        let shared = PathBuf::from(format!("{}-tool", a.display()));
+        fs::create_dir_all(&shared).unwrap();
+        let named = shared.join("named");
+        let ok = std::process::Command::new("sh")
+            .args(["-c", "printf '%s' \"$1\" > \"$0\" && chmod 755 \"$0\""])
+            .arg(&named)
+            .arg(format!("#!/bin/sh\nprintf x >> {}\necho \"$1: file format\"\ncat \"$1\"\n", shared.join("calls").display()))
+            .status()
+            .unwrap()
+            .success();
+        assert!(ok, "could not write the naming tool");
+        let image = |root: &Path, bytes: &str| {
+            let p = root.join("build-amd64/x.dll");
+            fs::write(&p, bytes).unwrap();
+            vec![p.to_string_lossy().into_owned()]
+        };
+        let (args_a, args_b) = (image(&a, "same"), image(&b, "same"));
+        let tool_s = named.to_str().unwrap();
+        assert_eq!(ctx_a.command(tool_s, &args_a).unwrap(), format!("{}: file format\nsame", args_a[0]));
+        assert_eq!(ctx_b.command(tool_s, &args_b).unwrap(), format!("{}: file format\nsame", args_b[0]));
+        assert_eq!(fs::read_to_string(shared.join("calls")).unwrap(), "x", "B hit A's record");
+        let stored = fs::read_dir(&ctx_a.facts).unwrap().filter_map(|e| e.ok())
+            .find(|e| e.file_name().to_string_lossy().ends_with(".json.zst")).unwrap().path();
+        let text = String::from_utf8(zstd::stream::decode_all(fs::read(stored).unwrap().as_slice()).unwrap()).unwrap();
+        assert!(text.contains(ROOT_TOKEN) && !text.contains(a.to_str().unwrap()), "{text}");
+
+        let runs = std::cell::Cell::new(0);
+        let scan = |c: &BinaryContext, args: &Vec<String>| {
+            c.memo("test_rule", "id", &json!({"path": args[0]}), || {
+                runs.set(runs.get() + 1);
+                Ok(json!([args[0], c.command(tool_s, args)?]))
+            })
+            .unwrap()
+        };
+        assert_eq!(scan(&ctx_a, &args_a)[0], args_a[0]);
+        assert_eq!(scan(&ctx_b, &args_b)[0], args_b[0], "B's own path in A's memo");
+        assert_eq!(runs.get(), 1, "B's memo hit A's");
+        image(&b, "other");
+        assert!(scan(&ctx_b, &args_b)[1].as_str().unwrap().ends_with("other"));
+        assert_eq!(runs.get(), 2, "different bytes miss");
+        // Text that already holds the token is computed and returned, but never stored.
+        let odd = image(&b, ROOT_TOKEN);
+        let before = fs::read_dir(&ctx_a.facts).unwrap().count();
+        assert!(ctx_b.command(tool_s, &odd).unwrap().ends_with(ROOT_TOKEN));
+        assert_eq!(fs::read_dir(&ctx_a.facts).unwrap().count(), before + 1, "only its lock");
+        let _ = fs::remove_dir_all(a);
+        let _ = fs::remove_dir_all(b);
+        let _ = fs::remove_dir_all(shared);
+    }
+
     /// A findings memo reruns its computation exactly when something it read changed: an
     /// input's bytes (even with the old mtime), the tool's bytes, the params or the rule
     /// identity. Otherwise a fresh process gets the recorded value without running it.
