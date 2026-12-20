@@ -2,11 +2,11 @@
 
 > **Status 2026-12-20:** active. The PRCB race fixes (`780e28e1111`) and the `MmGetSegmentRmap`
 > fix (`3b3cd1a7a6c`) are on master; branch `prcb-pin` is merged and gone. The MM teardown
-> corruption is not reproduced, which is not the same as fixed.
+> corruption is closed as "TLB or iomgr race, unattributed" (2026-12-20, user decision).
 >
 > **Owner:** lane `smp-bringup`.
 >
-> **Next:** the teardown soak (amd64 `--smp 2` appstorm32 farm), then the SMP soak. `prcb-next` landed
+> **Next:** the SMP soak. `prcb-next` landed
 > (`pinned_prcb()` `08bce9d56c7`, the lint and the converted sites `e815229d1ee`).
 >
 > **Done when:** the amd64/arm64 `--smp 4` and amd64-bios `--smp

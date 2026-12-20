@@ -800,7 +800,7 @@ child open until the parent has collected rung 7.
 > 4. **drwtsn32: no window.**
 > 5. **c0000005** msconfig, dxdiag, iexplore: after rpi-bringup's cconv batch lands.
 >
-> The MM teardown pool corruption (roadmap) is smp-bringup's. After landing, remove the
+> The MM teardown pool corruption is closed (2026-12-20, `known-bugs-closed.md`). After landing, remove the
 > vibeos-fusion-stdcall worktree once fusion lands with conformance's winedlls7.
 
 Measured on amd64 by `fex` for `control-plane`. Today `smoke:i386` is the only thing that
