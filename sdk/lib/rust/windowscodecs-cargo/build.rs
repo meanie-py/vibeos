@@ -63,7 +63,7 @@ fn main() {
     }
     link
         .rust_staticlib("windowscodecs-rust")
-        .c_from_compile_db("windowscodecs_shims", &["dll/win32/windowscodecs/rust_cohab_stub.c", "dll/win32/windowscodecs/rust_setjmp_shim.c", "dll/win32/windowscodecs/proxy.dlldata.c", "dll/win32/windowscodecs/windowscodecs_wincodec_p.c"])
+        .c_from_compile_db("windowscodecs_shims", &["dll/win32/windowscodecs/rust_cohab_stub.c", "dll/win32/windowscodecs/proxy.dlldata.c", "dll/win32/windowscodecs/windowscodecs_wincodec_p.c"])
         .rc("dll/win32/windowscodecs/version.rc", rc_includes, rc_flags, rc_defines)
         .spec2def("dll/win32/windowscodecs/windowscodecs.spec", "windowscodecs.dll")
         .spec_stubs()
