@@ -53,6 +53,16 @@ crates (the `rust_ub_deny` ratchet is the one that can fail), any codegen change
 
 ### 3a. Independent of the i386 kernel: fix now, on 1.92
 
+**Progress (branch `rust-1100-prep`, drafted 2026-12-20 under the fleet build hold, NOT yet
+compiled or tested):** item 2 done (`tools/vibeos-build/src/toolchain_pin.rs` reads
+`rust-toolchain.toml`; the Python fixtures read it with `tomllib`); item 3 done (rustfmt + the
+three extra targets declared); item 1 partly done: `link_guard` (the measured failure) and
+`collect_diagnostics` (which already failed closed on zero units) read both layouts, each
+with a fixture. Still on the old layout only: `trim.rs`, `vibeos-lint/src/binary/warnings.rs`,
+`warning_census.rs`, `cli_inventory.rs`, `replay_sample.rs`, `cargo_units.rs`,
+`cli_build_checks.rs:322`, `tools/audit-captures.sh`, `tools/ntdll-gated-oracle/run.sh`. Items 4
+and 6 not started.
+
 1. **Cargo build-dir layout (`deps/`, `.fingerprint/` → `build/<pkg>/<hash>/{out,fingerprint}`).**
    This breaks amd64 and arm64. Code that assumes the old layout (`git grep` counts):
    `link_guard.rs` `is_rustc_input` (the measured failure), `trim.rs` (15, `HASHED_SUBDIRS`),
