@@ -29,6 +29,8 @@ python3 tools/payloads/olewinetest/gen_suites.py --arch "$A" --suites "$(IFS=,; 
 LIST="$HERE/winetest-suites-$A.txt"
 {
   echo "set WINETEST_PLATFORM=reactos"
+  # d2d1 fails without a word otherwise: its warnings name the step that failed.
+  echo "set DEBUGCHANNEL=warn+d2d"
   echo "timeout d3d11_winetest.exe 5400"
   echo "timeout dxgi_winetest.exe 900"
   echo "timeout d2d1_winetest.exe 1800"
