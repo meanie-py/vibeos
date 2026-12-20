@@ -42,9 +42,9 @@ binaries:
 
 test:
   launch_marker: "[APITEST-SWEEP] done"
-  # dwrite's font test runs up to 1800s (gen_suites SLOW_SUITES) and prints only its
-  # failures and a summary, so serial silence through it is not a wedge.
-  launch_idle_secs: 2000
+  # d3d11 may run for 3000s (build.sh) and dwrite's font test for 1800s, printing only
+  # failures and a summary, so serial silence through them is not a wedge.
+  launch_idle_secs: 3100
   launch_drain_secs: 7200
   # Mesa's image and softpipe's tile caches exhaust the 512M default (see modrun/payload.yaml).
   vm_memory: 1536M
