@@ -990,6 +990,29 @@ def test_cargo_module_rels_parsed(cargo_link_repo: Path):
     assert rels == ["bar/bar.exe"]  # ${_t}.dll variable call site skipped
 
 
+def test_cargo_link_sees_a_cell_declared_with_a_variable(cargo_link_repo: Path):
+    """add_cargo_kernel_dll(${_t} ...) names no output in the text; the link's depfile does."""
+    out = cargo_link_repo / "build-amd64" / "bar"
+    src = cargo_link_repo / "sdk/lib/rust/bar-rust/src/lib.rs"
+    (out / "v.dll").write_bytes(b"PE")
+    (out / "v.dll.d").write_text(
+        "/tmp/vibeos/build-amd64/bar/v.dll: /tmp/vibeos/sdk/lib/rust/bar-rust/src/lib.rs\n"
+    )
+    lst = cargo_link_repo / "build-amd64" / "boot" / "livecd.cmake.lst"
+    lst.write_text(
+        lst.read_text() + "reactos/system32/v.dll=/tmp/vibeos/build-amd64/bar/v.dll\n"
+    )
+    for t in (src, cargo_link_repo / "sdk/lib/rust/bar-rust/Cargo.toml"):
+        os.utime(t, (1000, 1000))
+    for t in ("bar.exe", "v.dll"):
+        os.utime(out / t, (2000, 2000))
+    assert provenance.cargo_link_staleness_reasons(cargo_link_repo, "amd64") == []
+    os.utime(src, (3000, 3000))
+    os.utime(out / "bar.exe", (4000, 4000))  # only v.dll missed the relink
+    reasons = provenance.cargo_link_staleness_reasons(cargo_link_repo, "amd64")
+    assert len(reasons) == 1 and "bar/v.dll: stale" in reasons[0], reasons
+
+
 def test_cargo_link_fresh_binary_not_stale(cargo_link_repo: Path):
     exe = cargo_link_repo / "build-amd64" / "bar" / "bar.exe"
     crate = cargo_link_repo / "sdk" / "lib" / "rust" / "bar-rust"
@@ -4925,6 +4948,24 @@ def test_cohab_same_stem_other_binary_is_not_stale(cohab_repo: Path):
     for f in ("libwidget_rust.a", "widget.sys"):
         os.utime(mod / f, (6000, 6000))  # the kernel crate changed and its .sys relinked
     assert _cohab(cohab_repo) == []
+
+
+def test_cohab_cache_hit_of_a_variable_cell_is_not_stale(cohab_repo: Path):
+    """A cell-cache hit restores the PE and its depfile but not cargo's .a, so the .a left by
+    an older build says nothing. Seen on d3dcompiler_43.dll (add_cargo_module(${_target} ...))."""
+    mod = cohab_repo / "build-arm64/drivers/widget"
+    (mod / "widget.sys.d").write_text(
+        "/tmp/vibeos/build-arm64/drivers/widget/widget.sys: "
+        "/tmp/vibeos/sdk/lib/rust/widget-rust/src/lib.rs\n"
+    )
+    src = cohab_repo / "sdk/lib/rust/widget-rust/src/lib.rs"
+    os.utime(src, (3000, 3000))  # newer than cargo's .a (2000)
+    os.utime(mod / "widget.sys", (4000, 4000))  # restored after it
+    assert provenance.cargo_module_rels(cohab_repo) == []
+    assert _cohab(cohab_repo) == []
+    os.utime(src, (5000, 5000))  # a later edit must still be caught
+    reasons = _cohab(cohab_repo)
+    assert reasons and ".rs newer than the built binary" in reasons[0], reasons
 
 
 def test_cohab_cargo_linked_binary_ignores_cmake_staticlib(cohab_repo: Path):
