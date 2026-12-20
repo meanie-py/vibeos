@@ -971,8 +971,19 @@ Each bullet: idea, source, evidence it is still owed (checked against origin/mas
     the 17 clean ones across both farms.
   - **To close:** once the fix is on master, re-farm appstorm32 (the command in the next entry)
     and expect no `eip=7c567e76`. The same commit fails a stalled appstorm32 after 300 s, not 2 h.
+  - **0 of 12 with the fix, before it landed (2026-12-20, smp-bringup):** farm
+    `/tmp/vibeos-cli/20261220-102531-Qdpd3A-farm-all` on the test tree `686250dd585`, against 7 of
+    24 without it (one-sided Fisher p = 0.04). No serial log has `eip=7c567e76`.
+- **amd64 appstorm32: cmd, msconfig, drwtsn32 and iexplore never show a window (OPEN, 51 of 55
+  pass; compared 2026-12-20 by smp-bringup).** The same four fail the same way in all 29 boots that
+  finished the suite: 10 on `67d73577b78`, 7 on `3b3cd1a7a6c`, 12 on `686250dd585`. Each has
+  `windows=0 hung=0 errbox=0`. The order of work is in `x64-primary-plan.md`.
+  - **msconfig, iexplore:** exit `0xc0000005`.
+  - **cmd, drwtsn32:** exit 0 with no window seen. Cause not looked into.
+  - The farm calls these boots `ok`: the payload gates on a list of items that must pass, so read
+    the `[APPSTORM] app … FAIL` lines, not the farm's verdict.
 - **amd64 pool corruption in process teardown: BUGCHECK 0x1E and 0x19 (NOT REPRODUCED since
-  2026-12-18, likely fixed by batch 410; not closed; found 2026-12-13 by fex; smp-bringup owns).** **2 of 6 boots** that ran the appstorm32 payload
+  2026-12-18, no longer chased; recorded as "TLB or iomgr race, unattributed"; found 2026-12-13 by fex; smp-bringup owns).** **2 of 6 boots** that ran the appstorm32 payload
   hit it; the 16 vdmprobe-only boots were all clean (22 payload-workload serial logs in all:
   in a `--repeat` run, boot and payload stages are separate QEMU sessions). Both hits were
   without a tripwire; none of the 4 clean appstorm32 boots caught anything, 1 under
@@ -1004,8 +1015,13 @@ Each bullet: idea, source, evidence it is still owed (checked against origin/mas
     (`IopUpdateOperationCount` / `IopUpdateTransferCount`, every read, write and ioctl) walked
     PCR → PRCB → thread → process in separate loads, so on amd64 and i386 a thread migrated partway
     added to the counters of another process, possibly one being freed. Fixed with the
-    `pinned_prcb()` conversion. If the next teardown farm is clean, the attribution is
-    "TLB or iomgr race, unattributed".
+    `pinned_prcb()` conversion.
+  - **Investigation stopped (2026-12-20):** 0 of 12 on `686250dd585`, which has both race fixes
+    above but not the unmap flush below (`/tmp/vibeos-cli/20261220-102531-Qdpd3A-farm-all`; no
+    bugcheck and no `PFN_LIST_CORRUPT` in any serial log). Recorded as **"TLB or iomgr race,
+    unattributed"**. It proves neither: the corruption had already stopped reproducing before
+    those fixes (0 of 12 twice, above), so batch 410 stays a candidate too. Reopen on any
+    bugcheck in section teardown, or a `PFN_LIST_CORRUPT` with P1 `'PFNv'` (mm/freelist.rs).
   - **Third candidate cause, also not shown to be this one (2026-12-19, found by the analyst lane):**
     `MiRosUnmapViewOfSection` took and released the file lock without the C's `MmFlushSegment`
     between, so a file mapping's dirty pages stayed unwritten after the last view went, until the

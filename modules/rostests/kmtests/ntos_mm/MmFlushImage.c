@@ -52,13 +52,20 @@ START_TEST(MmFlushImage)
     ok_eq_hex(Status, STATUS_SUCCESS);
     if (skip(NT_SUCCESS(Status), "No source image\n"))
         return;
-    Status = ZwQueryInformationFile(Source, &Info, &Iosb, sizeof(Info), FileStandardInformation);
+    Status = ZwQueryInformationFile(Source, &Iosb, &Info, sizeof(Info), FileStandardInformation);
     ok_eq_hex(Status, STATUS_SUCCESS);
+    /* Failures, not just a skip: skipping the rest here would pass without testing the flush */
     if (NT_SUCCESS(Status))
+    {
         Data = ExAllocatePoolWithTag(PagedPool, Info.EndOfFile.LowPart, 'IFmK');
+        ok(Data != NULL, "No pool for %lu bytes\n", Info.EndOfFile.LowPart);
+    }
     Offset.QuadPart = 0;
     if (Data)
+    {
         Status = ZwReadFile(Source, NULL, NULL, NULL, &Iosb, Data, Info.EndOfFile.LowPart, &Offset, NULL);
+        ok_eq_hex(Status, STATUS_SUCCESS);
+    }
     ZwClose(Source);
     if (skip(Data && NT_SUCCESS(Status), "Source image not read\n"))
         goto Cleanup;

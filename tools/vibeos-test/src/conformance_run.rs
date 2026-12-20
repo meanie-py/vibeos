@@ -555,15 +555,15 @@ fn once(
             });
         }
     }
-    let newpasses: Vec<Value> = results
+    let newly_ok: Vec<&Value> = results
         .iter()
         .filter(|r| {
             r["status"] == "OK"
                 && (base.get(s(r, "name")).is_none()
                     || bads.contains(&base[s(r, "name")]["status"]))
         })
-        .map(|r| r["name"].clone())
         .collect();
+    let (newpasses, incomplete) = split_new_passes(&newly_ok);
     if write {
         let previous = if have { txt(&bp)? } else { String::new() };
         let selected: Vec<Value> = results
@@ -675,6 +675,9 @@ fn once(
             format!("  NEW PASSES: {}", serde_json::to_string(&newpasses)?),
             false,
         )?;
+    }
+    if !incomplete.is_empty() {
+        emit(h, format!("  NEW, BUT NOT A CLEAN PASS: {}", incomplete.join(", ")), false)?;
     }
     // Fail loud by default: a red ratchet used to exit 0 unless --gate was passed,
     // and recorded verdict OK on a sweep with 105 of 105 tests bad. --report-only
@@ -880,6 +883,39 @@ pub fn dispatch(root: &Path, request: &Value, h: &mut dyn Host) -> Result<Value>
         _ => Err(Error::new("unknown conformance orchestration operation")),
     }
 }
+/// `status` is OK for any test that ran to its end, failed checks included, so a new row with a
+/// failed or skipped check is not a new pass: name it with its counts.
+fn split_new_passes(rows: &[&Value]) -> (Vec<Value>, Vec<String>) {
+    let (mut clean, mut rest) = (Vec::new(), Vec::new());
+    for r in rows {
+        let n = |k: &str| r[k].as_i64().unwrap_or(0);
+        if n("fail") == 0 && n("skip") == 0 {
+            clean.push(r["name"].clone());
+        } else {
+            let name = r["name"].as_str().unwrap_or("?");
+            rest.push(format!("{name} (fail={} skip={})", n("fail"), n("skip")));
+        }
+    }
+    (clean, rest)
+}
+
+#[cfg(test)]
+mod new_pass_tests {
+    use super::*;
+    #[test]
+    fn a_new_row_with_failed_or_skipped_checks_is_not_a_new_pass() {
+        // 20261220-122929-1MIOjM listed both of these under NEW PASSES.
+        let rows = [
+            json!({"name":"MmUnmapFlush","status":"OK","pass":12,"fail":0,"skip":0}),
+            json!({"name":"HalPciConfig","status":"OK","pass":6,"fail":4,"skip":0}),
+            json!({"name":"MmFlushImage","status":"OK","pass":2,"fail":0,"skip":1}),
+        ];
+        let (clean, rest) = split_new_passes(&rows.iter().collect::<Vec<_>>());
+        assert_eq!(clean, [json!("MmUnmapFlush")]);
+        assert_eq!(rest, ["HalPciConfig (fail=4 skip=0)", "MmFlushImage (fail=0 skip=1)"]);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

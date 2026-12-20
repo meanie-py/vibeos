@@ -1,21 +1,19 @@
 # smp-bringup lane
 
-## RESUME HERE (2026-12-18)
+## RESUME HERE (2026-12-20)
 
-- **MM-teardown corruption: not reproduced on current master (0/12 base, 0/12 with the fix),
-  likely fixed by batch 410.** Landed with this: the `MmGetSegmentRmap` INDELETE fix and the
+- **MM-teardown corruption: no longer chased.** 0 of 12 in each of three farms, the last on
+  2026-12-20 with the TLB and iomgr race fixes; recorded as "TLB or iomgr race,
+  unattributed". Landed on the way: the `MmGetSegmentRmap` INDELETE fix and the
   `scan_stubbed_condition` lint. The roadmap entry has the numbers and the re-farm command MM
   batches use as their regression check.
 - **New, found doing it: the appstorm32 launcher FS/TEB hang**, 7 of 24 boots (roadmap Known
   bugs, "the launcher wedges in CreateProcess"). Root-caused and fixed by fex (`e9d08277659`);
-  re-farm appstorm32 once it is on master.
+  0 of 12 with the fix on 2026-12-20. Re-farm appstorm32 once it is on master.
 - **The PRCB-migration class.** The TLB shootdown, bugcheck freeze and KD fixes are `780e28e1111`
   (branch `prcb-pin`). On top of it: the iomgr counter race, the i386 APIC IRQL, `pinned_prcb()` at
   every site the audit found safe, and the `scan_prcb_unpinned` lint. arm64's shapes are latent
   (roadmap, "Prerequisites for arm64 kernel preemption").
-- **Next: the teardown soak.** amd64 `--smp 2` appstorm32 farm on a tree with the fixes above,
-  Codex's PFN checks (`ae075e2b201`) and fex's hang fix (`e9d08277659`). A `PFN_LIST_CORRUPT` with
-  P1 `'PFNv'` (mm/freelist.rs) is a teardown lead: report its serial and caller path.
 - **Still owed:** the SMP soak (amd64/arm64 `--smp 4`) and the amd64-bios `--smp 2`
   re-judgement (recipe below, PARKED 2026-12-14).
 
