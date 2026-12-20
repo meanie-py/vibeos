@@ -117,10 +117,32 @@ The main opportunity is to eliminate duplicate work across these boundaries.
 
 The first branch starts from origin/master with research's cell-cache merged.
 The initial pass covers A1–A3, A7, blob verification and recency from A8, B1–B5, B7,
-C1–C2, D2 and D4. For D2, the gate keeps warm overlap and defers the entire tooling
+C1–C2, D2 and D4–D5. For D2, the gate keeps warm overlap and defers the entire tooling
 suite on incomplete trees. Per-label readiness remains follow-up work. The source
 lint pilot covers three file-local rules. External C oracle runs bypass tooling
-receipts until they cover the external input tree.
+receipts until they cover the external input tree. Ruff and five audited fixture
+suites can reuse receipts across OS Rust edits. The early source checks avoid
+build refresh. Disk admission samples available space again on each retry.
+
+#### Sharing across fresh and updated lanes
+
+A compatible seed gives a fresh worktree a private starting graph. A lane that
+merged master keeps its own graph. In either case Ninja can skip clean edges.
+When it schedules a Cargo cell, the shared cache can supply its outputs.
+
+- Hits verify blobs and the union of current declared dependencies and recorded
+  depfile inputs. Restore external watches and the actual output rule. Omit
+  producer-private Cargo intermediates and unpinned store blobs.
+- Concurrent misses elect one producer per action before CPU admission. Waiters
+  recheck their own inputs. Different source versions of the same action may
+  queue together, but each version needs a matching entry. A failed build
+  releases ownership without publishing. Warm hits bypass the queue.
+- The six-lane fixture exercises two input versions and requires exactly two
+  builds. This tests correctness and duplicate suppression. Real fleet timing
+  still needs comparable cold, seeded and updated worktrees.
+- Follow up by counting avoidable post-link, configure and packaging work on
+  hits. Compare outputs with clean builds and exercise edits, additions, deletes
+  and tool changes before extending reuse beyond validated cells.
 
 The failed research gate (20261219-221337-9dXe35) ran generated-header and
 kernel consumers before their inputs existed. The same ordering matters when
