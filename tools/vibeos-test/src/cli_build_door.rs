@@ -832,14 +832,15 @@ impl Progress {
     }
 }
 
-/// Ninja's progress in the one command under `commands` that has not exited.
+/// Ninja's progress in the one command under `commands` that has not exited. Its receipt
+/// (`exit.json`) is there from the start, and empty until it exits.
 fn running_progress(commands: &Path) -> Option<(u64, u64)> {
     use std::io::{Read, Seek, SeekFrom};
     let dir = fs::read_dir(commands)
         .ok()?
         .flatten()
         .map(|e| e.path())
-        .filter(|d| !d.join("exit.json").exists())
+        .filter(|d| fs::metadata(d.join("exit.json")).map_or(true, |m| m.len() == 0))
         .max_by_key(|d| fs::metadata(d).and_then(|m| m.modified()).ok())?;
     let mut f = fs::File::open(dir.join("stdout.log")).ok()?;
     let size = f.metadata().ok()?.len();
@@ -917,6 +918,8 @@ mod tests {
         }
         fs::write(old.join("exit.json"), "{}").unwrap();
         fs::write(old.join("stdout.log"), "[2/2] headers\n").unwrap();
+        // The supervisor creates the receipt empty at the start and fills it in at the exit.
+        fs::write(live.join("exit.json"), "").unwrap();
         let log = |text: &str| fs::write(live.join("stdout.log"), text).unwrap();
         let mut p = Progress { log: Some(tmp.path().into()), ..Progress::default() };
         let mut left = |text: &str| {
