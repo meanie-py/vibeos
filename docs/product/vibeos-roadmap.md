@@ -153,6 +153,11 @@ that, these eight items in this order:
      Keep these paths out of automated migration until each pilot has passed.
      Repeat amd64 `appstorm32` alongside the normal gates. Record crashes
      separately from launcher hangs. Keep the teardown investigation open.
+   - **Implement `MmSecureVirtualMemory` / `MmUnsecureVirtualMemory` (size S to M).**
+     Both are exported, but the first returns its argument and the second does nothing,
+     as in the C. Start with one secured range in one private region; the first user is
+     the attribute sections GDI shares with user mode. It changes VAD code, so it follows
+     the MM pilot rules above. [Design](../engineering/mm-secure-virtual-memory-plan.md).
    - **Kernel-adjacent seams (Phase A, second ring).** The
      [first pilots and remaining obligations](../engineering/kernel-adjacent-safety-design.md)
      cover selected paths in each family. Broader adoption, KMDF parenting,
