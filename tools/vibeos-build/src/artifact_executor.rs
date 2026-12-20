@@ -25,6 +25,12 @@ use std::{
     },
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
+// Callers keep one door. How long the build driver lets a stage run decides no artifact byte,
+// so it lives outside the identity.
+pub use crate::stage_supervision::{
+    broker_demand, demand_of, load_extension, oversubscription, supervised_spool,
+    supervised_spool_scaled, waiting_share, Extension, MAX_LOAD_FACTOR,
+};
 pub const PIN: &str = "1.92.0-x86_64-unknown-linux-gnu";
 pub const CANON: &str = "/tmp/vibeos";
 pub const WORKSPACE: &str = "sdk/lib/rust";
@@ -35,7 +41,7 @@ pub const TARGETS: [(&str, &str); 3] = [
     ("i386", "i686-pc-windows-gnu"),
     ("arm64", "aarch64-pc-windows-gnullvm"),
 ];
-fn fail(message: impl Into<String>) -> Error {
+pub(crate) fn fail(message: impl Into<String>) -> Error {
     Error::new(message).with_kind("RuntimeError")
 }
 fn obj<'a>(v: &'a Value, name: &str) -> Result<&'a Map<String, Value>> {
@@ -66,9 +72,6 @@ fn bool_opt(v: &Value, key: &str, default: bool) -> Result<bool> {
 }
 fn strings(v: &Value, name: &str) -> Result<Vec<String>> {
     arr(v, name)?.iter().map(|v| string(v, name)).collect()
-}
-fn digest_bytes(data: &[u8]) -> String {
-    format!("{:x}", Sha256::digest(data))
 }
 fn read_json(path: &Path) -> Result<Value> {
     Ok(serde_json::from_slice(&fs::read(path)?)?)
@@ -287,7 +290,7 @@ pub fn value_digest(value: &Value) -> Result<String> {
 pub fn implementation_identity() -> Result<Value> {
     let policy = crate::artifact_api::implementation_identity()?;
     Ok(
-        json!({"executor_source":{"sha256":digest_bytes(include_bytes!("artifact_executor.rs")),"bytes":include_bytes!("artifact_executor.rs").len()},"native_build_policy":{"schema":policy["schema"],"sources":policy["sources"]},"support_sources":{}}),
+        json!({"executor_source":{"sha256":policy["sources"]["tools/vibeos-build/src/artifact_executor.rs"]},"native_build_policy":{"schema":policy["schema"],"sources":policy["sources"]},"support_sources":{}}),
     )
 }
 pub fn tree_identity(root: &Path) -> Result<Value> {
@@ -1285,9 +1288,9 @@ static SIGNAL_USERS: Mutex<(usize, Option<(libc::sigaction, libc::sigaction)>)> 
 extern "C" fn interrupted(signal: libc::c_int) {
     INTERRUPTED.store(signal, Ordering::SeqCst);
 }
-struct SignalGuard;
+pub(crate) struct SignalGuard;
 impl SignalGuard {
-    fn install() -> Result<Self> {
+    pub(crate) fn install() -> Result<Self> {
         let mut users = SIGNAL_USERS.lock().unwrap_or_else(|p| p.into_inner());
         if users.0 == 0 {
             INTERRUPTED.store(0, Ordering::SeqCst);
@@ -1325,7 +1328,7 @@ impl Drop for SignalGuard {
         }
     }
 }
-fn check_interrupted() -> Result<()> {
+pub(crate) fn check_interrupted() -> Result<()> {
     match INTERRUPTED.load(Ordering::SeqCst) {
         0 => Ok(()),
         libc::SIGINT => {
@@ -1335,15 +1338,19 @@ fn check_interrupted() -> Result<()> {
     }
 }
 /// Only children created in their own new session are ever selected for termination.
-struct OwnedWorker {
-    child: Child,
+pub(crate) struct OwnedWorker {
+    pub(crate) child: Child,
     group: libc::pid_t,
 }
 impl OwnedWorker {
     fn spawn(args: &[String], stdout: Stdio, stderr: Stdio) -> Result<Self> {
         Self::spawn_command(&mut command(args)?, stdout, stderr)
     }
-    fn spawn_command(command: &mut Command, stdout: Stdio, stderr: Stdio) -> Result<Self> {
+    pub(crate) fn spawn_command(
+        command: &mut Command,
+        stdout: Stdio,
+        stderr: Stdio,
+    ) -> Result<Self> {
         Self::spawn_scope(command, stdout, stderr, true)
     }
     fn spawn_scope(
@@ -1394,12 +1401,12 @@ impl OwnedWorker {
         };
         Ok(Self { child, group })
     }
-    fn signal_group(&self, signal: libc::c_int) {
+    pub(crate) fn signal_group(&self, signal: libc::c_int) {
         unsafe {
             libc::kill(-self.group, signal);
         }
     }
-    fn stop(&mut self) -> Result<()> {
+    pub(crate) fn stop(&mut self) -> Result<()> {
         if self.child.try_wait()?.is_some() {
             return Ok(());
         }
@@ -1418,7 +1425,7 @@ impl OwnedWorker {
             std::thread::sleep(Duration::from_millis(20));
         }
     }
-    fn code(&mut self) -> Result<Option<i32>> {
+    pub(crate) fn code(&mut self) -> Result<Option<i32>> {
         Ok(self
             .child
             .try_wait()?
@@ -1921,65 +1928,6 @@ pub fn cli(args: &[String]) -> Result<u8> {
 
 #[cfg(test)]
 mod tests {
-    fn sleep(seconds: &str) -> Command {
-        let mut command = Command::new("sh");
-        command.args(["-c", &format!("sleep {seconds}")]);
-        command
-    }
-
-    fn spool(
-        mut command: Command,
-        limit_ms: u64,
-        load: Option<f64>,
-    ) -> (i32, bool, Option<super::Extension>) {
-        let dir = tempfile::tempdir().unwrap();
-        let measure = move || load.unwrap();
-        super::supervised_spool_scaled(
-            &mut command,
-            File::create(dir.path().join("out")).unwrap(),
-            File::create(dir.path().join("err")).unwrap(),
-            Some(Duration::from_millis(limit_ms)),
-            load.is_some().then_some(&measure as &dyn Fn() -> f64),
-        )
-        .unwrap()
-    }
-
-    #[test]
-    fn a_load_scaled_deadline_extends_once_by_the_load_it_measures() {
-        // 0.3s budget, 0.7s of work, host at 4x: extended to 1.2s, so it finishes.
-        let (code, timed_out, ext) = spool(sleep("0.7"), 300, Some(4.0));
-        assert_eq!((code, timed_out), (0, false));
-        let ext = ext.unwrap();
-        assert_eq!((ext.factor, ext.granted), (4.0, Duration::from_millis(900)));
-    }
-
-    #[test]
-    fn an_idle_host_or_an_unscaled_budget_still_times_out() {
-        let (code, timed_out, ext) = spool(sleep("5"), 200, Some(0.5));
-        assert_eq!((code, timed_out), (124, true));
-        assert_eq!(
-            ext.unwrap().granted,
-            Duration::ZERO,
-            "re-measured, nothing granted"
-        );
-        let (code, timed_out, ext) = spool(sleep("5"), 200, None);
-        assert_eq!((code, timed_out, ext), (124, true, None));
-    }
-
-    #[test]
-    fn a_hang_still_fails_and_the_factor_is_capped() {
-        // 10x is capped at 4x: 0.2s + 0.6s, then killed (well before the 5 s sleep ends).
-        let mut budget = test_budget::fixed(Duration::from_secs(3));
-        let (code, timed_out, ext) = spool(sleep("5"), 200, Some(10.0));
-        assert_eq!((code, timed_out), (124, true));
-        assert_eq!(ext.unwrap().granted, Duration::from_millis(600));
-        budget.check(|| "the capped extension did not kill the hang".into());
-        assert_eq!(
-            super::load_extension(Duration::from_secs(10), f64::NAN),
-            Duration::ZERO
-        );
-    }
-
     #[test]
     fn concurrent_supervised_runs_share_signal_supervision() {
         // Two runs in one process at once (cargo test's threads, or any caller with workers)
@@ -2952,7 +2900,8 @@ mod tests {
     /// holds the inherited fd. `/proc/locks` cannot either: for an flock its pid is the
     /// process that TOOK the lock, which in the inherited-lease case may have exited while a
     /// child keeps the open file description. So scan every process's fds for the file's
-    /// (dev, inode), skipping this test's own handle.
+    /// (dev, inode), skipping this test's own handle. Links first: following each one to its
+    /// file took 40 s on a host with 80,000 descriptors, some on /mnt/c (2026-12-19).
     fn lease_holders(path: &Path) -> String {
         use std::os::unix::fs::MetadataExt;
         let Ok(meta) = fs::metadata(path) else {
@@ -2976,8 +2925,9 @@ mod tests {
                 .flatten()
                 .flatten()
                 .any(|fd| {
-                    fs::metadata(fd.path())
-                        .is_ok_and(|m| m.dev() == meta.dev() && m.ino() == meta.ino())
+                    fs::read_link(fd.path()).is_ok_and(|to| to.file_name() == path.file_name())
+                        && fs::metadata(fd.path())
+                            .is_ok_and(|m| m.dev() == meta.dev() && m.ino() == meta.ino())
                 });
             if holds {
                 let stat = fs::read_to_string(proc_entry.path().join("stat")).unwrap_or_default();
@@ -3011,34 +2961,40 @@ mod tests {
     }
     #[test]
     fn a_lease_leak_names_the_process_holding_it_not_the_departed_locker() {
+        use std::io::{Read, Write};
+        use std::process::Stdio;
+
         let temp = tempfile::tempdir().unwrap();
         let lease = temp.path().join("lease.lock");
-        // flock(1) takes the lock and exits; the shell forks a sleeper that inherits the
-        // open file description and exits too. /proc/locks keeps flock(1)'s pid.
-        let status = Command::new("sh")
-            .arg("-c")
-            .arg("exec 9>>\"$1\"; flock -x 9; sleep 30 9>&9 & echo $! > \"$1.pid\"")
+        // Both flock(1) and the shell exit, leaving the lock with an orphan.
+        // Keep a copy of stdin on fd 8 because background jobs get /dev/null.
+        let mut shell = Command::new("sh")
+            .arg("-ec")
+            .arg(r#"exec 8<&0 9>>"$1"; flock -x 9; cat <&8 & echo $! > "$1.pid""#)
             .arg("sh")
             .arg(&lease)
-            .status()
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
             .unwrap();
-        assert!(status.success());
+        let mut input = shell.stdin.take().unwrap();
+        assert!(shell.wait().unwrap().success());
         let holder: u32 = fs::read_to_string(temp.path().join("lease.lock.pid"))
             .unwrap()
             .trim()
             .parse()
             .unwrap();
-        // An orphan, not our child: kill it by pid however the assertion goes.
-        struct Kill(u32);
-        impl Drop for Kill {
-            fn drop(&mut self) {
-                unsafe { libc::kill(self.0 as i32, libc::SIGKILL) };
-            }
-        }
-        let _kill = Kill(holder);
+
+        // Wait for exec before scanning /proc. Closing the pipe releases the
+        // holder even on panic, regardless of how long the scan takes.
+        input.write_all(b"x").unwrap();
+        let mut echo = [0];
+        shell.stdout.take().unwrap().read_exact(&mut echo).unwrap();
+        assert_eq!(echo, *b"x");
         let report = lease_holders(&lease);
+        drop(input);
         assert!(
-            report.contains(&format!("pid {holder} ")) && report.contains("sleep 30"),
+            report.contains(&format!("pid {holder} ")) && report.contains("): cat"),
             "{report}"
         );
     }
@@ -3161,109 +3117,4 @@ mod tests {
             );
         }
     }
-}
-
-/// Capture an owned-command CONTROLLER to files without retaining its output in
-/// RAM. The controller/runner protocol pins the command session until all
-/// descendants close their inherited output descriptors, including on failure.
-/// Never extend a load-scaled deadline past this multiple of the configured one: a host at
-/// 10x is not one a verdict should wait on. Mirrors tools/pytest_plugins/host_budget.py.
-pub const MAX_LOAD_FACTOR: f64 = 4.0;
-
-/// Runnable work per CPU right now (1-minute load average over online CPUs); 1.0 or less
-/// means the host is not the bottleneck.
-pub fn oversubscription() -> f64 {
-    let mut load = [0f64; 3];
-    // SAFETY: getloadavg writes at most 3 doubles into the array we own.
-    if unsafe { libc::getloadavg(load.as_mut_ptr(), 1) } < 1 {
-        return 1.0;
-    }
-    let cpus = std::thread::available_parallelism().map_or(1, |n| n.get());
-    load[0] / cpus as f64
-}
-
-/// Extra time to grant a deadline of `limit` that expired at `factor` oversubscription.
-pub fn load_extension(limit: Duration, factor: f64) -> Duration {
-    if factor.is_finite() && factor > 1.0 {
-        limit.mul_f64(factor.min(MAX_LOAD_FACTOR) - 1.0)
-    } else {
-        Duration::ZERO
-    }
-}
-
-/// A load-scaled deadline's one re-measure: the factor it read and the time it granted.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Extension {
-    pub factor: f64,
-    pub granted: Duration,
-}
-
-/// `timeout` is a wall-clock budget. With `load_scaled` it is the budget on an idle host:
-/// at expiry the host is re-measured ONCE, and an oversubscribed one (load per CPU above 1)
-/// extends the deadline by that factor, capped at MAX_LOAD_FACTOR in all. A real hang never
-/// finishes, so it still fails, only later; a build that is merely slow because 70 lanes
-/// share the CPUs passes.
-pub fn supervised_spool(
-    command: &mut Command,
-    stdout: File,
-    stderr: File,
-    timeout: Option<Duration>,
-) -> Result<(i32, bool)> {
-    supervised_spool_scaled(command, stdout, stderr, timeout, None).map(|(c, t, _)| (c, t))
-}
-
-pub fn supervised_spool_scaled(
-    command: &mut Command,
-    mut stdout: File,
-    mut stderr: File,
-    timeout: Option<Duration>,
-    load: Option<&dyn Fn() -> f64>,
-) -> Result<(i32, bool, Option<Extension>)> {
-    let _signals = SignalGuard::install()?;
-    let mut worker = OwnedWorker::spawn_command(command, Stdio::piped(), Stdio::piped())?;
-    let mut out = worker.child.stdout.take().ok_or("missing command stdout")?;
-    let mut err = worker.child.stderr.take().ok_or("missing command stderr")?;
-    let out_thread = std::thread::spawn(move || std::io::copy(&mut out, &mut stdout));
-    let err_thread = std::thread::spawn(move || std::io::copy(&mut err, &mut stderr));
-    let started = Instant::now();
-    let mut timed_out = false;
-    let mut limit = timeout;
-    let mut extension: Option<Extension> = None;
-    let result = (|| -> Result<i32> {
-        loop {
-            check_interrupted()?;
-            if let Some(code) = worker.code()? {
-                return Ok(code);
-            }
-            if limit.is_some_and(|l| started.elapsed() >= l) {
-                if let (Some(measure), None, Some(base)) = (load, extension, timeout) {
-                    let factor = measure();
-                    let granted = load_extension(base, factor);
-                    extension = Some(Extension { factor, granted });
-                    if !granted.is_zero() {
-                        limit = Some(base + granted);
-                        continue;
-                    }
-                }
-                timed_out = true;
-                return Ok(124);
-            }
-            std::thread::sleep(Duration::from_millis(20));
-        }
-    })();
-    // Signal only before reaping this private controller PID. The runner in its
-    // separate pinned session receives parent death and performs group cleanup.
-    if timed_out || result.is_err() {
-        worker.signal_group(libc::SIGTERM);
-        worker.stop()?;
-    }
-    let out_result = out_thread
-        .join()
-        .map_err(|_| fail("command stdout spooler failed"))?;
-    let err_result = err_thread
-        .join()
-        .map_err(|_| fail("command stderr spooler failed"))?;
-    out_result?;
-    err_result?;
-    Ok((result?, timed_out, extension))
 }

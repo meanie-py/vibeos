@@ -310,10 +310,10 @@ impl CLayerUIPropPage {
     }
 }
 impl atl_rust::win::PropertyPage for CLayerUIPropPage {
-    unsafe fn on_page_add_ref(&mut self) { self.OnPageAddRef(); }
-    unsafe fn on_page_release(&mut self) { self.OnPageRelease(); }
-    unsafe fn on_set_active(&mut self) -> i32 { self.OnSetActive() as i32 }
-    unsafe fn on_apply(&mut self) -> i32 { self.OnApply() as i32 }
+    fn on_page_add_ref(&mut self) { unsafe { self.OnPageAddRef(); } }
+    fn on_page_release(&mut self) { unsafe { self.OnPageRelease(); } }
+    fn on_set_active(&mut self) -> i32 { unsafe { self.OnSetActive() as i32 } }
+    fn on_apply(&mut self) -> i32 { unsafe { self.OnApply() as i32 } }
 }
 pub unsafe fn CLayerUIPropPage__zeroed() -> CLayerUIPropPage { core::mem::zeroed() }
 pub unsafe fn CLayerUIPropPage__make_0() -> CLayerUIPropPage { let mut __obj = CLayerUIPropPage__zeroed(); __obj.__ctor_0(); __obj }

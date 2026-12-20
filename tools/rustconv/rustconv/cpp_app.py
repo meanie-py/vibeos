@@ -27,16 +27,20 @@ from __future__ import annotations
 
 import functools
 import re
+import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import atl_contract, cpp_templates
+from . import atl_contract, cpp_exports, cpp_templates
 from .cpp_core import c_type_to_rust
 from .cpp_model import (
     ATL_IMPL_METHODS,
+    ATL_WINDOW_STATE_FIELD,
     RUST_UNRAWABLE,
     ClassModel,
     Field,
+    FreeFunc,
+    GlobalVar,
     Method,
     ModuleModel,
     _is_interface,
@@ -82,6 +86,51 @@ def _is_member_fn_ptr(c_type: str, model) -> bool:
 def short(name: str) -> str:
     """A class's short name; ATL's window templates are their CWindow (cpp_model)."""
     return atl_base_alias(name)
+
+
+def needs_atl_window_state(cls: ClassModel) -> bool:
+    """Whether `cls` carries ATL's window-implementation state as data: it derives from the
+    ATL window template itself and either overrides `GetWindowProc` (its own procedure then
+    keeps the state, as CShellBrowser's does) or a body of its own reads that state, which
+    cpp_model.base_path routes to the `__atl_win` field. Every other window keeps none:
+    atl_rust::win routes it by window property and holds nothing of ATL's thunk state."""
+    if atl_template(cls) is None:
+        return False
+    if any(m.name == "GetWindowProc" and not m.static for m in cls.methods):
+        return True
+    return any(f"{ATL_WINDOW_STATE_FIELD}." in (m.lowered or "") for m in cls.methods)
+
+
+_ATL_WINDOW_STATE = """\
+/// ATL's `CWindowImplRoot` / `CWindowImplBaseT` data, for a window class whose own code
+/// reads it (`needs_atl_window_state`): the message being dispatched, the WINSTATE_DESTROYED
+/// bit, and the superclass procedure. atl_rust::win sets `m_pfnSuperWindowProc` before the
+/// class's own procedure first runs, to what ATL's would be (the subclassed window's previous
+/// procedure, else `DefWindowProc`); the other two belong to that procedure alone.
+#[derive(Clone, Copy)]
+#[repr(C)]
+pub struct CWindowImplState {
+    pub m_pCurrentMsg: *const _ATL_MSG,
+    pub m_dwState: DWORD,
+    pub m_pfnSuperWindowProc: WNDPROC,
+}
+/// atlwin.h's `CWindowImplRoot::WINSTATE_DESTROYED`.
+pub const WINSTATE_DESTROYED: DWORD = 0x00000001;
+"""
+
+
+def island_pointer_types(text: str) -> frozenset[str]:
+    """`pub type X = *...;` names, closed over `pub type Y = X;` aliases."""
+    ptrs = set(re.findall(r"^pub type (\w+) = \*", text, re.M))
+    aliases = re.findall(r"^pub type (\w+) = (\w+);", text, re.M)
+    grew = True
+    while grew:
+        grew = False
+        for a, b in aliases:
+            if b in ptrs and a not in ptrs:
+                ptrs.add(a)
+                grew = True
+    return frozenset(ptrs)
 
 
 def atl_template(cls: ClassModel) -> str | None:
@@ -141,6 +190,137 @@ def rust_type(c: str, model: ModuleModel, *, field: bool = False) -> str:
             + t.lstrip("&").removeprefix("mut ").strip()
         )
     return t
+
+
+#: A bit-field's declared type -> (storage bits, signed). The Windows targets lay bit-fields
+#: out the MS way: a run of same-typed bit-fields shares one unit OF THAT TYPE, and a field
+#: that does not fit, or a change of type size, starts the next unit. A type not listed is
+#: refused, not guessed: its unit's size IS the layout.
+_BITFIELD_TYPES: dict[str, tuple[int, bool]] = {
+    **dict.fromkeys(
+        (
+            "UINT",
+            "ULONG",
+            "DWORD",
+            "unsigned int",
+            "unsigned",
+            "unsigned long",
+            "UINT32",
+            "ULONG32",
+            "DWORD32",
+        ),
+        (32, False),
+    ),
+    **dict.fromkeys(
+        ("int", "INT", "BOOL", "LONG", "long", "signed", "signed int", "INT32", "LONG32"),
+        (32, True),
+    ),
+    **dict.fromkeys(("USHORT", "WORD", "unsigned short", "UINT16"), (16, False)),
+    **dict.fromkeys(("SHORT", "short", "INT16"), (16, True)),
+    **dict.fromkeys(("BYTE", "UCHAR", "unsigned char", "BOOLEAN", "UINT8"), (8, False)),
+    **dict.fromkeys(("CHAR", "char", "signed char", "INT8"), (8, True)),
+    **dict.fromkeys(
+        ("ULONGLONG", "DWORD64", "ULONG64", "UINT64", "unsigned long long"), (64, False)
+    ),
+    **dict.fromkeys(("LONGLONG", "LONG64", "INT64", "long long"), (64, True)),
+}
+
+
+@dataclass
+class BitField:
+    field: Field
+    unit: int  # the 1-based `_bitfield_N` storage member it lives in
+    offset: int  # its lowest bit within that unit
+    size: int  # the unit's width in bits
+    signed: bool
+
+
+def bitfield_layout(cls: ClassModel) -> dict[str, BitField]:
+    """Each bit-field of `cls` by name, placed in its storage unit (`_BITFIELD_TYPES`)."""
+    out: dict[str, BitField] = {}
+    unit = 0
+    open_size: int | None = None
+    used = 0
+    for f in cls.fields:
+        if f.static:
+            continue
+        if f.bits is None:
+            open_size = None
+            continue
+        c = " ".join(re.sub(r"\b(?:const|volatile)\b", " ", f.c_type).split())
+        if c not in _BITFIELD_TYPES:
+            raise CppAppError(
+                f"{cls.qualified}::{f.name}: bit-field of type `{f.c_type}`, whose storage unit "
+                "cpp_app does not know (_BITFIELD_TYPES)"
+            )
+        size, signed = _BITFIELD_TYPES[c]
+        if not 0 < f.bits <= size:
+            raise CppAppError(
+                f"{cls.qualified}::{f.name}: bit-field width {f.bits} in a {size}-bit type"
+            )
+        if open_size is not None and open_size != size:
+            # MS starts a new unit here; the Itanium ABI may share the open one. The two
+            # disagree, so neither is assumed.
+            raise CppAppError(
+                f"{cls.qualified}::{f.name}: a {size}-bit bit-field right after a "
+                f"{open_size}-bit one; hand-port the layout"
+            )
+        if open_size is None or used + f.bits > size:
+            unit += 1
+            open_size, used = size, 0
+        out[f.name] = BitField(f, unit, used, size, signed)
+        used += f.bits
+    return out
+
+
+def _bitfield_accessors(cls: ClassModel, layout: dict[str, BitField], model) -> list[str]:
+    """bindgen's accessor pair per bit-field, `X()` and `set_X(v)`, over `_bitfield_N`: C's
+    `s.X` / `s.X = v` read and write only those bits, and a signed one sign-extends."""
+    lines = [f"impl {cls.name} {{"]
+    for name, b in layout.items():
+        ty = rust_type(b.field.c_type, model, field=True)
+        u, i = f"u{b.size}", f"i{b.size}"
+        mask = (1 << b.field.bits) - 1  # type: ignore[operator]
+        place = f"0x{mask << b.offset:X}"
+        unit = f"self._bitfield_{b.unit}"
+        if b.signed:
+            up = b.size - b.offset - b.field.bits  # type: ignore[operator]
+            get = f"((({unit} as {u}) << {up}) as {i} >> {b.size - b.field.bits}) as {ty}"  # type: ignore[operator]
+        else:
+            get = f"((({unit} as {u}) >> {b.offset}) & 0x{mask:X}) as {ty}"
+        lines += [
+            f"    pub fn {name}(&self) -> {ty} {{ {get} }}",
+            f"    pub fn set_{name}(&mut self, v: {ty}) {{",
+            f"        {unit} = ((({unit} as {u}) & !{place})"
+            f" | (((v as {u}) << {b.offset}) & {place})) as _;",
+            "    }",
+        ]
+    lines.append("}")
+    lines.append("")
+    return lines
+
+
+@functools.cache
+def guid_literal(name: str) -> str | None:
+    """A `DEFINE_GUID` constant's value as a Rust `GUID { .. }` literal, read from the SDK
+    headers; None when no header defines it, or two disagree. A static initializer cannot read
+    an extern GUID static (E0080), so shellfind's `g_pidlBrowseDir = { .., CLSID_FindFolder,
+    0 }` copies the value the header gives, as the C compiler's constant folding did."""
+    if not re.fullmatch(r"(?:CLSID|IID|DIID|GUID|SID|CGID|FMTID|LIBID|CATID)_\w+", name):
+        return None
+    from .port import _guid_values  # port imports this module
+
+    hits = subprocess.run(
+        ["grep", "-rlw", "--include=*.h", name, str(_SDK_INCLUDE)],
+        capture_output=True,
+        text=True,
+        check=False,
+    ).stdout.split()
+    values = _guid_values(name, [Path(h) for h in hits])
+    if len(values) != 1:
+        return None
+    d1, d2, d3, d4 = values.pop()
+    return f"GUID {{ Data1: {d1}, Data2: {d2}, Data3: {d3}, Data4: [{d4}] }}"
 
 
 def _init_tree_static(g, model: ModuleModel) -> str | None:
@@ -384,6 +564,15 @@ def _module_interface_slots(
     base = short(cls.bases[0].name)
     if base not in com or any(not f.static for f in cls.fields) or not cls.methods:
         return None
+    # A method with a BODY named like a slot of the base implements it (an override need not
+    # say `virtual`): browseui's `template<class T> class IProfferServiceImpl :
+    # IProfferService` defines ProfferService/RevokeService, and taken for an interface it
+    # left CShellBrowser's IProfferService slots with no implementation.
+    if any(
+        m.body is not None and not m.static and m.name in {sl.name for sl in com[base]}
+        for m in cls.methods
+    ):
+        return None
     # A virtual declared without PURE and defined nowhere is abstract all the same: portcls's
     # interfaces.hpp writes `STDMETHOD_(NTSTATUS, Work)(THIS);` in IKsWorkSink and
     # TerminatePacket in IIrpStream's macro without it, and C++ accepts that because no
@@ -397,7 +586,13 @@ def _module_interface_slots(
     own = [
         ComSlot(
             m.name,
-            [(p.name or f"arg{i}", rust_type(p.c_type, model)) for i, p in enumerate(m.params)],
+            [
+                (
+                    (p.name + "_" if p.name in _PARAM_HAZARDS else p.name) or f"arg{i}",
+                    rust_type(p.c_type, model),
+                )
+                for i, p in enumerate(m.params)
+            ],
             "" if m.return_type.strip() == "void" else rust_type(m.return_type, model),
         )
         for m in cls.methods
@@ -539,6 +734,12 @@ class Hierarchy:
         self.data_names: frozenset[str] = frozenset()
         # island struct -> its field names in order, for a brace-list static initializer.
         self.island_fields: dict[str, list[str]] = {}
+        # ...and those whose fields include a bindgen anonymous union/struct (see
+        # island_anon_holders): positional zipping cannot initialize those.
+        self.island_anon: frozenset[str] = frozenset()
+        # Type names the island/substrate defines as raw pointers (`LPCWSTR`): a static table
+        # with such a field is not Sync, though its C type spells no `*`.
+        self.island_ptr_types: frozenset[str] = frozenset()
         self.island_enum_consts: dict[str, str] = {}  # island_enum_constants
         self.dep_classes: frozenset[str] = frozenset()
         self.hand_methods: dict[str, set[str]] = {}
@@ -779,10 +980,21 @@ class Hierarchy:
 # ---------------------------------------------------------------------------------------
 
 
+#: Constant names in scope of cpp_classes.rs (the island's and its substrate's `pub const`s),
+#: set while render_classes runs: a parameter spelled like one is a PATTERN matching that
+#: constant, not a binding. browseui's `IRegTreeOptions::ShowHelp(HTREEITEM, DWORD Unknown)`
+#: met ntdll-sys's `pub const Unknown: _MEDIA_TYPE` (E0005, refutable pattern). Only the
+#: rendered classes see it: prompts and synthetic units keep the C++ spelling.
+_PARAM_HAZARDS: frozenset[str] = frozenset()
+
+
 def _params(m: Method, model: ModuleModel) -> list[tuple[str, str]]:
     # `_ident`: certmgr's `CStoreList(StoreType type)` reached its __make/__new wrappers bare.
     return [
-        (_ident(p.name) if p.name else f"a{i}", rust_type(p.c_type, model))
+        (
+            (p.name + "_" if p.name in _PARAM_HAZARDS else _ident(p.name)) if p.name else f"a{i}",
+            rust_type(p.c_type, model),
+        )
         for i, p in enumerate(m.params)
     ]
 
@@ -816,7 +1028,21 @@ def drop_generated_statics(text: str, generated: set[str]) -> str:
     return "".join(out) + text[i:]
 
 
-def render_classes(
+def render_classes(*args, **kwargs) -> str:
+    """See `_render_classes`; this sets `_PARAM_HAZARDS` around it."""
+    global _PARAM_HAZARDS
+    island = kwargs.get("island", args[2] if len(args) > 2 else "")
+    substrate = kwargs.get("substrate", args[5] if len(args) > 5 else "")
+    _PARAM_HAZARDS = frozenset(
+        re.findall(r"^pub const ([A-Z]\w*)\s*:", island + "\n" + substrate, re.M)
+    )
+    try:
+        return _render_classes(*args, **kwargs)
+    finally:
+        _PARAM_HAZARDS = frozenset()
+
+
+def _render_classes(
     model: ModuleModel,
     island_structs: frozenset[str] = frozenset(),
     island: str = "",
@@ -825,6 +1051,8 @@ def render_classes(
     substrate: str = "",
     kernel: bool = False,
     data_names: frozenset[str] = frozenset(),
+    exported_creators: tuple[str, ...] = (),
+    spec_exports: list[cpp_exports.SpecExport] | None = None,
 ) -> str:
     """`island_structs`: names the crate's bindgen island already lays out. A plain struct
     (no methods, no bases, no vtable) the island has is the island's -- its C layout is the
@@ -843,6 +1071,8 @@ def render_classes(
     # `substrate`: the -sys bindgen the island globs (ntdll-sys: RECT is `tagRECT` there),
     # read only for struct field names.
     h.island_fields = island_struct_fields(island + "\n" + substrate)
+    h.island_anon = island_anon_holders(island + "\n" + substrate)
+    h.island_ptr_types = island_pointer_types(island + "\n" + substrate)
     h.island_enum_consts = island_enum_constants(island + "\n" + substrate)
     h.hand_methods = hand_methods or {}
     # Classes a path dependency owns (`pub use cicero_rust::cicero::cpp_classes::X;`, from
@@ -860,6 +1090,15 @@ def render_classes(
         "",
         _KM_HELPERS if kernel else _HELPERS,
         _allocator_helpers(model, kernel=kernel),
+        # The module's .spec exports of its C++ members: none of them has a symbol until
+        # a shim gives it one (framedyn exports 80 CHString/Provider members).
+        cpp_exports.render(
+            model,
+            spec_exports or [],
+            params_of=lambda m: _params(m, model),
+            rust_type=lambda c: rust_type(c, model),
+            is_virtual=h.is_virtual,
+        ),
     ]
     # A plain enum's member is bare in C++ and here. A SCOPED one never is: C++ names it only
     # through its enum, and a glob-exported bare constant shadows every binding of that name
@@ -894,6 +1133,13 @@ def render_classes(
                 " // nolint: const-contradiction (module-private enum from "
                 f"{Path(e.file).name}; the substrate's {name} is a different enum)"
                 if re.search(rf"^pub const {re.escape(name)}\b", substrate, re.M)
+                # An enum a SOURCE file declares is private to that TU in C: another
+                # module's same-named constant (netsh's STATE_GROUP = 2 beside regtreeoptions
+                # .cpp's 8) is a different one.
+                else f" // nolint: const-contradiction (private to {Path(e.file).name})"
+                if Path(e.file).suffix.lower() in (".c", ".cpp", ".cc", ".cxx")
+                # The rule reads CONSTANT_CASE names only; a CamelCase member needs no note.
+                and re.fullmatch(r"[A-Z_][A-Z0-9_]*", name)
                 else ""
             )
             out.append(f"pub const {name}: {e.name or ty} = {val};{note}")
@@ -910,9 +1156,18 @@ def render_classes(
     out += _simple_map_equal_impls("\n".join(out), frozenset(h.by_short))
     if any(c.method("GetWndClassInfo") for c in model.classes.values() if not c.external):
         out.append(_START_WINDOW_PROC)
+    if any(needs_atl_window_state(c) for c in model.classes.values() if not c.external):
+        out.append(_ATL_WINDOW_STATE)
     out.append(_render_globals(model, h))
     out.append(_render_global_init(model, h))
     out.append(_render_island_glue(model, island, hand_names))
+    out.extend(export_creators(model, list(exported_creators)))
+    if model.extern_classes:
+        # The crates implementing them are linked into this DLL with their own atl_rust
+        # copies (feature `guest-module-lock`): they count their objects on this one's lock,
+        # so DllCanUnloadNow sees all of them, as C++'s single _pAtlModule did.
+        out.append("// The DLL's module lock, which its guest crates' objects hold too.")
+        out.append("atl_rust::export_module_lock!();")
     rendered = "\n".join(out)
     defined = set(re.findall(r"^pub (?:struct|union|type) (\w+)", rendered + "\n" + island, re.M))
     aliases = [
@@ -1042,6 +1297,8 @@ _ATL_RUST_PROVIDED = frozenset(
         "CSimpleMap",
         "CAtlList",
         "POSITION",
+        # atl_rust::connpt's (an IConnectionPointImpl's m_vec), not bindgen's ATL_ copy.
+        "CComDynamicUnkArray",
         "CLocalAllocator",
         "CCRTAllocator",
         "CPath",
@@ -1055,6 +1312,78 @@ _ATL_RUST_PROVIDED = frozenset(
     }
 )
 
+
+# ATL types bindgen lays out uselessly, rendered for real instead of aliased to `ATL_<name>`.
+# CContainedWindow is atl_rust's (subclassing by window property; the island's is the thunk
+# struct with no methods), viewed as the module's CWindow for CWindow's own methods.
+# _ATL_MSG is `MSG` + `bHandled`; bindgen gave it opaque padding where the MSG base is.
+_ATL_ISLAND_REPLACED = {
+    "CContainedWindow": """\
+/// ATL `CContainedWindow` (`CContainedWindowT<CWindow>`): atl_rust's, which subclasses
+/// by window property rather than a thunk. It derefs to this module's CWindow for CWindow's
+/// methods (its `m_hWnd` is that layout's only field, at offset 0).
+#[repr(C)]
+pub struct CContainedWindow(pub atl_rust::win::CContainedWindow);
+const _: () = core::assert!(
+    core::mem::size_of::<CWindow>() == core::mem::size_of::<HWND>()
+        && core::mem::offset_of!(atl_rust::win::CContainedWindow, m_hWnd) == 0
+);
+impl core::ops::Deref for CContainedWindow {
+    type Target = CWindow;
+    fn deref(&self) -> &CWindow { unsafe { &*(self as *const Self as *const CWindow) } }
+}
+impl core::ops::DerefMut for CContainedWindow {
+    fn deref_mut(&mut self) -> &mut CWindow { unsafe { &mut *(self as *mut Self as *mut CWindow) } }
+}
+impl CContainedWindow {
+    /// `CContainedWindowT(LPCTSTR lpszClassName, CMessageMap *pObject, DWORD dwMsgMapID = 0)`.
+    pub fn new<T: atl_rust::win::MessageMap>(
+        class_name: LPCWSTR,
+        object: *mut T,
+        map_id: DWORD,
+    ) -> Self {
+        let class_name = class_name as *const u16;
+        CContainedWindow(atl_rust::win::CContainedWindow::new(class_name, object, map_id as u32))
+    }
+    pub unsafe fn SubclassWindow(&mut self, hwnd: HWND) -> BOOL {
+        self.0.SubclassWindow(hwnd as _) as BOOL
+    }
+    pub unsafe fn UnsubclassWindow(&mut self, force: BOOL) -> HWND {
+        self.0.UnsubclassWindow(force != 0) as HWND
+    }
+    pub unsafe fn DefWindowProc(&mut self, msg: UINT, w: WPARAM, l: LPARAM) -> LRESULT {
+        self.0.DefWindowProc(msg as u32, w as usize, l as isize) as LRESULT
+    }
+}""",
+    "_ATL_MSG": """\
+/// atlwin.h `struct _ATL_MSG : public MSG { BOOL bHandled; }`, on the island's MSG.
+#[derive(Clone, Copy)]
+#[repr(C)]
+pub struct _ATL_MSG {
+    pub __base0: MSG,
+    pub bHandled: BOOL,
+}
+const _: () = core::assert!(
+    core::mem::size_of::<_ATL_MSG>() == core::mem::size_of::<ATL__ATL_MSG>()
+);
+impl core::ops::Deref for _ATL_MSG {
+    type Target = MSG;
+    fn deref(&self) -> &MSG { &self.__base0 }
+}
+impl core::ops::DerefMut for _ATL_MSG {
+    fn deref_mut(&mut self) -> &mut MSG { &mut self.__base0 }
+}
+/// `_ATL_MSG(HWND hWnd, UINT uMsg, WPARAM wParamIn, LPARAM lParamIn, BOOL bHandledIn = TRUE)`.
+pub unsafe fn _ATL_MSG__make_0(hwnd: HWND, msg: UINT, w: WPARAM, l: LPARAM) -> _ATL_MSG {
+    let mut m: _ATL_MSG = core::mem::zeroed(); // time = 0, pt = { 0, 0 }
+    m.__base0.hwnd = hwnd;
+    m.__base0.message = msg;
+    m.__base0.wParam = w;
+    m.__base0.lParam = l;
+    m.bHandled = 1;
+    m
+}""",
+}
 
 # C++ namespaces whose types bindgen prefixes and whose members the module names bare.
 _ISLAND_NAMESPACES = ("ATL", "Gdiplus")
@@ -1117,6 +1446,8 @@ def _render_island_glue(
     # GDI+'s C++ API lives in `namespace Gdiplus` the same way (`Gdiplus_Status`), and so do
     # its enum constants (`Gdiplus_Unit_UnitPixel`, which the bodies say `UnitPixel`).
     used = _model_words(model)
+    if any(needs_atl_window_state(c) for c in model.classes.values() if not c.external):
+        used |= {"_ATL_MSG"}  # CWindowImplState's m_pCurrentMsg
     aliased: set[str] = set()
     for ns in _ISLAND_NAMESPACES:
         # Not a GENERIC one (`ATL_StrTraitATL<..>`): a bare alias of it is missing arguments.
@@ -1131,7 +1462,25 @@ def _render_island_glue(
                 and name not in aliased
             ):
                 aliased.add(name)
-                lines.append(f"pub type {name} = {ns}_{name};")
+                if ns == "ATL" and name in _ATL_ISLAND_REPLACED:
+                    if "CWindow" not in rendered:
+                        raise CppAppError(
+                            f"ATL {name} is used but the module lays out no CWindow to view it as"
+                        )
+                    lines.append(_ATL_ISLAND_REPLACED[name])
+                else:
+                    lines.append(f"pub type {name} = {ns}_{name};")
+                if ns == "ATL" and name == "CWndClassInfo":
+                    # atl_rust registers the class from these bytes as ITS CWndClassInfo.
+                    # class_info_ptr's size assert is an inline const in a generic fn, which
+                    # `cargo check` never evaluates; this item it does. browseui's island,
+                    # derived without UNICODE, was 12 bytes short (TCHAR m_szAutoName).
+                    lines.append(
+                        "const _: () = ::core::assert!(::core::mem::size_of::<CWndClassInfo>()"
+                        " == ::core::mem::size_of::<atl_rust::win::CWndClassInfo>(),"
+                        " \"the island's CWndClassInfo is not atl_rust's layout:"
+                        " derive the island with the module's -DUNICODE\");"
+                    )
         for m in re.finditer(rf"^pub const {ns}_(\w+?)_(\w+): ({ns}_\1) = ", island, re.M):
             name = m.group(2)
             if (
@@ -1218,17 +1567,33 @@ def _render_class(
         # The base's `PROPSHEETPAGE m_psp`, kept where the derived class can write it (acppage
         # sets its title in its constructor); filled by `__psp_init` before the body runs.
         lines.append("    pub m_psp: atl_rust::win::PropSheetPage,")
+    if needs_atl_window_state(cls):
+        lines.append(f"    pub {ATL_WINDOW_STATE_FIELD}: CWindowImplState,")
+    bitfields = bitfield_layout(cls)
+    units_done: set[int] = set()
     for f in cls.fields:
         if f.static:
             continue
         ty = _nested_names(
             rust_type(f.c_type, model, field=True), cls, h.island_names, frozenset(h.by_short)
         )
+        b = bitfields.get(f.name)
+        if b is not None:
+            # One storage member per unit, in bindgen's name; the bits are `X()`/`set_X()`.
+            if b.unit not in units_done:
+                units_done.add(b.unit)
+                lines.append(f"    pub _bitfield_{b.unit}: {ty},")
+            continue
         lines.append(f"    pub {_ident(f.name)}: {ty},")
         if _is_member_fn_ptr(f.c_type, model):
             lines.append(f"    pub __{f.name}_adj: isize,")
     lines.append("}")
     lines.append("")
+    if bitfields and not island_owned:
+        clash = [n for n in bitfields if cls.method(n) or cls.method(f"set_{n}")]
+        if clash:
+            raise CppAppError(f"{cls.qualified}: bit-field accessor names a method: {clash}")
+        lines += _bitfield_accessors(cls, bitfields, model)
     if island_owned:
         lines = [f"// ---- {cls.qualified}: laid out by the bindgen island (types_<arch>.rs)"]
     # vtable struct: a root's, or an extension of the primary base's
@@ -1347,6 +1712,9 @@ def _render_class(
             f"        (*this).__base{k}.lpVtbl = "
             f"&{n}__{iface}_VTBL as *const {iface}Vtbl as *mut {iface}Vtbl;"
         )
+    cp_lines, cp_install = _connpt_tables(cls, h)
+    lines.extend(cp_lines)
+    vt_install.extend(cp_install)
     if cls.com_map is not None or _overrides_base_iface(cls, h):
         # The COM object's IUnknown is the final overrider of EVERY interface it holds,
         # including those inside a CRTP template base (ntobjshex's CNtObjectFolder ->
@@ -1551,6 +1919,8 @@ def has_drop(cls: ClassModel, h: Hierarchy) -> bool:
         return True
     if any(_ATL_OWNING.match(b.name) for b in cls.bases):  # rapps' CLocalPtr<T> : CHeapPtr
         return True
+    if _connpt_points(cls):  # ~IConnectionPointImpl releases every sink
+        return True
     if any(has_drop(b, h) for _, b in h.module_bases(cls)):
         return True
     # A hand-written generic that frees what it owns (cicero's CicArray<T>): not Copy.
@@ -1575,6 +1945,22 @@ def h_path(h: Hierarchy, frm: ClassModel, to: ClassModel) -> str:
         if b is to:
             return f"__base{i}."
     return ""
+
+
+def _module_ancestors(h: Hierarchy, cls: ClassModel) -> list[ClassModel]:
+    """`cls`'s module bases at every depth, breadth-first in declaration order (direct
+    bases before their own bases: the nearest definition wins, as C++ lookup finds it in an
+    unambiguous hierarchy)."""
+    out: list[ClassModel] = []
+    frontier = [b for _, b in h.module_bases(cls)]
+    while frontier:
+        nxt = []
+        for b in frontier:
+            if b is not cls and all(b is not o for o in out):
+                out.append(b)
+                nxt.extend(x for _, x in h.module_bases(b))
+        frontier = nxt
+    return out
 
 
 _IUNKNOWN_SLOTS = ("QueryInterface", "AddRef", "Release")
@@ -1620,9 +2006,20 @@ def _com_vtable(cls: ClassModel, path: str, iface: str, h: Hierarchy, tag: str =
         # CNtObjectFolder::CompareIDs(LPARAM, const NtPidlEntry*, ..) has IShellFolder's
         # arity and overrides CCommonFolder's helper, not IShellFolder::CompareIDs.
         cands = [m for m in methods if m.name == slot.name and not _names_module_type(m, slot, h)]
-        exact = next((m for m in cands if len(m.params) == len(slot.params)), None)
-        if exact is not None:
-            return exact
+        exacts = [m for m in cands if len(m.params) == len(slot.params)]
+        if len(exacts) > 1:
+            # Same arity twice (browseui's CInternetToolbar: IExplorerToolbar::SetState(guid,
+            # long, long) beside its private SetState(guid, long, OLECMD*)): the slot's own
+            # parameter types choose, then the virtual one -- the first by declaration order
+            # handed the OLECMD* helper a long.
+            typed = [
+                m
+                for m in exacts
+                if [rust_type(p.c_type, h.model) for p in m.params] == [t for _, t in slot.params]
+            ]
+            exacts = typed or [m for m in exacts if m.virtual] or exacts
+        if exacts:
+            return exacts[0]
         # No arity match: a same-named method whose arity IS another interface's slot belongs
         # to that interface. shlwapi's CBasePropertyBag implements IPropertyBag2::Read (5
         # params) and leaves IPropertyBag::Read (3) to its derived bags; the name-only fallback
@@ -1685,7 +2082,10 @@ def _com_vtable(cls: ClassModel, path: str, iface: str, h: Hierarchy, tag: str =
             )
             continue
         if impl is None:
-            for _, b in h.module_bases(cls):
+            # Every module ancestor, nearest first: shdocvw's CMruPidlList inherits
+            # IMruDataList::InitData from CMruBase through CMruNode and CMruLongList, so a
+            # direct-bases-only search refused a slot C++ name lookup finds three levels up.
+            for b in _module_ancestors(h, cls):
                 impl = pick(b.methods, b)
                 if impl is not None:
                     owner = b
@@ -1801,8 +2201,15 @@ def _c_sizeof(v: str, model: ModuleModel) -> str:
     """C's `sizeof(T)` in a static initializer, as `core::mem::size_of::<T>()`: ucx01000's
     request-size table. A `sizeof(variable)` becomes a type that does not resolve -- a
     compile error naming it, never a silently wrong size."""
-    return _SIZEOF_TYPE_RE.sub(
+    v = _SIZEOF_TYPE_RE.sub(
         lambda m: f"core::mem::size_of::<{rust_type(' '.join(m.group(1).split()), model)}>()", v
+    )
+    # winnt.h's FIELD_OFFSET(T, f) (shellfind's g_pidlBrowseDir.cb): `offset_of!`, which a
+    # static initializer may evaluate. Left as written it is a call of a macro name (E0423).
+    return re.sub(
+        r"\bFIELD_OFFSET\s*\(\s*([A-Za-z_]\w*)\s*,\s*([A-Za-z_][\w.]*)\s*\)",
+        lambda m: f"core::mem::offset_of!({rust_type(m.group(1), model)}, {m.group(2)})",
+        v,
     )
 
 
@@ -2001,7 +2408,9 @@ def _base_layout_order(cls: ClassModel, h: Hierarchy) -> list[int]:
 def _iface_path(h: Hierarchy, cls: ClassModel, iface: str) -> str | None:
     """The field path to `cls`'s subobject for COM interface `iface`, through module bases."""
     for i, b in enumerate(cls.bases):
-        if short(b.name) == iface:
+        if short(b.name) == iface or (
+            iface == "IConnectionPointContainer" and _template_name(b.name) == _CONNPT_CONTAINER
+        ):
             return f"__base{i}"
     for i, b in h.module_bases(cls):
         sub = _iface_path(h, b, iface)
@@ -2123,6 +2532,9 @@ def _render_com_object_glue(cls: ClassModel, h: Hierarchy, model: ModuleModel) -
     release = f"(*p).{fr[0].rust_name}(); " if fr else ""
     if cls.name in object_map_classes(model):
         coclass = _render_coclass_glue(cls, model)
+        if "DECLARE_AGGREGATABLE" in cls.atl_declares:
+            # browseui's CCommonBrowser: OBJECT_ENTRY's creator is then CComAggObject's.
+            coclass += _aggregatable_impl(n, ctor, "", root, construct)
     elif any(_template_name(b.name) == "CComCoClass" for b in cls.bases):
         # A CComCoClass in no object map is still created through its `_CreatorClass`:
         # shellbars' RSHELL_CBandSite_CreateInstance calls it directly (lower_creator_class).
@@ -2393,7 +2805,9 @@ def _render_coclass_glue(cls: ClassModel, model: ModuleModel) -> list[str]:
     (or the class's own static), and the `extern "system"` thunk the map entry holds."""
     n = cls.name
     for d in _UNPORTED_DECLARES:
-        if d in cls.atl_declares:
+        # DECLARE_AGGREGATABLE is (atl_rust::dll::agg_creator); _aggregated_map_owners
+        # still refuses the other aggregating forms.
+        if d in cls.atl_declares and d != "DECLARE_AGGREGATABLE":
             raise CppAppError(f"{cls.qualified}: {d} is not ported (atl_rust::dll)")
     # No DECLARE_NOT_AGGREGATABLE is still not aggregatable HERE: ReactOS's atlcom.h has
     # CComCoClass's `DECLARE_AGGREGATABLE(T)` commented out ("This should be here, but
@@ -2502,12 +2916,14 @@ def _property_page_glue(cls: ClassModel, idd: str, base: str) -> list[str]:
     for name, (hook, params, args, ret) in _PROPERTY_PAGE_HOOKS.items():
         if not cls.method(name):
             continue
-        sig = f"    unsafe fn {hook}(&mut self{params})"
+        # Safe trait methods (atl_rust's defaults do nothing unsafe); the class's translated
+        # handler is called in the override's own `unsafe` block.
+        sig = f"    fn {hook}(&mut self{params})"
         call = f"self.{_handler(cls, name, 1 if args else 0)}({args})"
         if ret is None:
-            lines.append(f"{sig} {{ {call}; }}")
+            lines.append(f"{sig} {{ unsafe {{ {call}; }} }}")
         else:
-            lines.append(f"{sig} -> {ret} {{ {call} as {ret} }}")
+            lines.append(f"{sig} -> {ret} {{ unsafe {{ {call} as {ret} }} }}")
     return lines
 
 
@@ -2601,6 +3017,24 @@ def _render_exe_module_glue(cls: ClassModel, model: ModuleModel) -> str:
     return "\n".join(lines)
 
 
+def _object_macro_literal(name: str, cls: ClassModel) -> str:
+    """`DECLARE_WND_CLASS_EX(NSCBANDCLASSNAME, ..)` (shdocvw's CNSCBand): the macro args are
+    kept as written, so a class name spelled through an object-like `#define` in the class's
+    own header resolves to the wide literal it names. Anything else comes back unchanged."""
+    ident = name.strip()
+    if not re.fullmatch(r"[A-Za-z_]\w*", ident) or ident in ("NULL",):
+        return name
+    p = _REPO / cls.file
+    text = p.read_text("latin-1") if p.is_file() else ""
+    m = re.search(
+        rf'^[ \t]*#[ \t]*define[ \t]+{re.escape(ident)}[ \t]+(L"(?:[^"\\\n]|\\.)*")'
+        r"[ \t]*(?://[^\n]*|/\*.*?\*/[ \t]*)?$",
+        text,
+        re.M,
+    )
+    return m.group(1) if m else name
+
+
 def _wnd_class_info(cls: ClassModel) -> list[str]:
     """DECLARE_WND_CLASS_EX(name, style, bkgnd) / DECLARE_WND_CLASS(name) as a static."""
     args = cls.wnd_class
@@ -2611,6 +3045,7 @@ def _wnd_class_info(cls: ClassModel) -> list[str]:
         bkgnd = args[2] if len(args) > 2 else "COLOR_WINDOW"
     else:
         name, style, bkgnd = f'L"ATL:{n}"', "CS_HREDRAW | CS_VREDRAW | CS_DBLCLKS", "COLOR_WINDOW"
+    name = _object_macro_literal(name, cls)
     m = re.fullmatch(r'L"((?:[^"\\]|\\.)*)"', name.strip())
     if m is None:
         if name.strip() not in ("NULL", "0"):
@@ -2796,12 +3231,51 @@ def _render_atl_glue(cls: ClassModel, h: Hierarchy, model: ModuleModel, win: Atl
     ]
     if cls.method("OnFinalMessage"):
         lines.append(
-            "    unsafe fn on_final_message(&mut self, hwnd: atl_rust::win::HWND) "
-            f"{{ self.{_handler(cls, 'OnFinalMessage', 1)}(hwnd as _) }}"
+            "    fn on_final_message(&mut self, hwnd: atl_rust::win::HWND) "
+            f"{{ unsafe {{ self.{_handler(cls, 'OnFinalMessage', 1)}(hwnd as _) }} }}"
         )
+    own_proc = any(m.name == "GetWindowProc" and not m.static for m in cls.methods)
+    if own_proc:
+        # ATL's StartWindowProc asks the virtual GetWindowProc() once and thunks to it with
+        # `this` in the HWND slot; atl_rust asks here and calls it the same way. Before it
+        # runs, the superclass procedure is put where ATL keeps it.
+        # The trait methods are safe (atl_rust's defaults do nothing unsafe); the override's
+        # translated calls are its own `unsafe` block.
+        lines += [
+            "    fn get_window_proc(&mut self) -> Option<atl_rust::win::WndProc> {",
+            "        unsafe {",
+            f"            if self.{ATL_WINDOW_STATE_FIELD}.m_pfnSuperWindowProc.is_none() {{",
+            f"                self.{ATL_WINDOW_STATE_FIELD}.m_pfnSuperWindowProc = "
+            f"core::mem::transmute(atl_rust::win::super_window_proc(self.{base}.m_hWnd as _));",
+            "            }",
+            "            core::mem::transmute(self.GetWindowProc())",
+            "        }",
+            "    }",
+        ]
     lines.append("}")
     lines.append(f"impl {n} {{")
     glue_start = len(lines)
+    words = _model_words(model) if own_proc else frozenset()
+    if "ProcessWindowMessage" in words and not cls.method("ProcessWindowMessage"):
+        # BEGIN_MSG_MAP's dispatcher, called BY NAME from the class's own procedure.
+        lines += [
+            "    /// BEGIN_MSG_MAP's `ProcessWindowMessage`, as the class's own procedure "
+            "calls it.",
+            "    pub unsafe fn ProcessWindowMessage(&mut self, hwnd: HWND, msg: UINT, w: WPARAM, "
+            "l: LPARAM, result: *mut LRESULT, map_id: DWORD) -> BOOL {",
+            "        let mut r: isize = 0;",
+            "        let handled = atl_rust::win::MessageMap::process_window_message("
+            "self, hwnd as _, "
+            "msg as u32, w as usize, l as isize, &mut r, map_id as u32);",
+            "        *result = r as LRESULT;",
+            "        handled as BOOL",
+            "    }",
+        ]
+    if "OnFinalMessage" in words and not cls.method("OnFinalMessage"):
+        lines += [
+            "    /// ATL's virtual `OnFinalMessage`, which the class does not override: a no-op.",
+            "    pub unsafe fn OnFinalMessage(&mut self, _hwnd: HWND) {}",
+        ]
     lines.append(
         "    /// ATL `DefWindowProc(uMsg, wParam, lParam)`: the superclass procedure, else the "
         "default."
@@ -2814,6 +3288,11 @@ def _render_atl_glue(cls: ClassModel, h: Hierarchy, model: ModuleModel, win: Atl
         "w as usize, l as isize) as LRESULT"
     )
     lines.append("    }")
+    # The same member as the C++ may spell it (winuser.h maps DefWindowProc to the W name).
+    lines.append(
+        "    pub unsafe fn DefWindowProcW(&mut self, msg: UINT, w: WPARAM, l: LPARAM) -> LRESULT "
+        "{ self.DefWindowProc(msg, w, l) }"
+    )
     for k, v in cls.constants:
         lines.append(f"    pub const {k}: i32 = {v};")
     if t == "CWindowImpl":
@@ -2916,6 +3395,229 @@ def _render_atl_glue(cls: ClassModel, h: Hierarchy, model: ModuleModel, win: Atl
     return "\n".join(lines)
 
 
+# atlcom.h's connection points, laid out by atl_rust::connpt. `IConnectionPointContainerImpl<T>`
+# is the IConnectionPointContainer vptr and no data; each `IConnectionPointImpl<T, piid, CDV>`
+# is a vptr and the sink array. Their vtables depend on T (AddRef/Release are the object's,
+# GetConnectionPointContainer is its QueryInterface) and on piid, so each class gets one per
+# base, every slot a thunk into atl_rust::connpt.
+_CONNPT_CONTAINER = "IConnectionPointContainerImpl"
+#: A connection point template -> the atl_rust::connpt function its Advise is.
+_CONNPT_POINTS = {
+    "IConnectionPointImpl": "cp_advise",
+    # browseui's newatlinterfaces.h: IConnectionPointImpl with only Advise overridden (the
+    # sink is asked for IDispatch). Hand-ported once as connpt::cp_advise_dispatch.
+    "MyIConnectionPointImpl": "cp_advise_dispatch",
+}
+#: Module templates over IConnectionPointImpl that atl_rust ports by hand: the header that
+#: must define them and the only methods they may declare (anything else is unported code).
+_CONNPT_MODULE_POINTS = {"MyIConnectionPointImpl": ("newatlinterfaces.h", frozenset({"Advise"}))}
+_CP_SLOTS = (
+    "QueryInterface",
+    "AddRef",
+    "Release",
+    "GetConnectionInterface",
+    "GetConnectionPointContainer",
+    "Advise",
+    "Unadvise",
+    "EnumConnections",
+)
+_CPC_SLOTS = ("QueryInterface", "AddRef", "Release", "EnumConnectionPoints", "FindConnectionPoint")
+
+
+def _connpt_iid(arg: str) -> str:
+    """`&DIID_DWebBrowserEvents2` (a template's `const IID *` argument) -> the IID's name."""
+    return arg.strip().lstrip("&").strip().split("::")[-1]
+
+
+def _connpt_container(cls: ClassModel) -> int | None:
+    return next(
+        (i for i, b in enumerate(cls.bases) if _template_name(b.name) == _CONNPT_CONTAINER), None
+    )
+
+
+def _connpt_points(cls: ClassModel) -> list[tuple[int, str, str]]:
+    """(base index, the point's IID name, its Advise in atl_rust::connpt) per point base."""
+    out = []
+    for i, b in enumerate(cls.bases):
+        t = _template_name(b.name)
+        if t not in _CONNPT_POINTS:
+            continue
+        args = cpp_templates._split_args(b.name[b.name.index("<") + 1 : b.name.rindex(">")])
+        if len(args) < 2:
+            raise CppAppError(f"{cls.qualified}: {b.name}: no piid argument")
+        if len(args) > 2 and short(args[2]) != "CComDynamicUnkArray":
+            raise CppAppError(
+                f"{cls.qualified}: {b.name}: only CComDynamicUnkArray sinks are ported"
+            )
+        out.append((i, _connpt_iid(args[1]), _CONNPT_POINTS[t]))
+    return out
+
+
+def fold_connpt_templates(model: ModuleModel) -> list[str]:
+    """A module template over IConnectionPointImpl (browseui's MyIConnectionPointImpl) is an
+    external connection point base whose overrides atl_rust ports by hand: each class deriving
+    an instance takes `MyIConnectionPointImpl<T, piid, CDV>` as its base, and the instance's
+    class (whose Advise would otherwise be bought) leaves the model. Anything the registry
+    does not describe -- another template, an extra method or field -- is refused: it would
+    be unported behaviour. Returns the instances folded."""
+    folded: set[str] = set()
+    for q, c in list(model.classes.items()):
+        if c.external or not any(_template_name(b.name) in _CONNPT_POINTS for b in c.bases):
+            continue
+        if c.template is None or c.template not in _CONNPT_MODULE_POINTS:
+            if _template_name(c.name) in _CONNPT_POINTS or c.template is not None:
+                raise CppAppError(
+                    f"{q} derives a connection point and is a module template atl_rust does "
+                    "not port; hand-port its overrides into atl_rust::connpt and register it "
+                    "in cpp_app._CONNPT_MODULE_POINTS"
+                )
+            continue
+        header, methods = _CONNPT_MODULE_POINTS[c.template]
+        extra = sorted({m.name for m in c.methods if m.kind == "method"} - methods)
+        if not c.file.endswith(header) or extra or any(not f.static for f in c.fields):
+            raise CppAppError(
+                f"{q}: {c.template} is not the {header} template atl_rust::connpt ports"
+                + (f" (it declares {', '.join(extra)})" if extra else "")
+            )
+        args = ", ".join(a for _, a in c.template_args)
+        spelled = f"{c.template}<{args}>"
+        for other in model.classes.values():
+            for b in other.bases:
+                if b.name == q or short(b.name) == c.name:
+                    b.name = spelled
+        del model.classes[q]
+        folded.add(c.name)
+    return sorted(folded)
+
+
+def _connpt_tables(cls: ClassModel, h: Hierarchy) -> tuple[list[str], list[str]]:
+    """The class's connection point vtables (one per point base, and the container's over
+    its BEGIN_CONNECTION_POINT_MAP) and the lines installing them."""
+    points = _connpt_points(cls)
+    cpc = _connpt_container(cls)
+    if not points and cpc is None:
+        return [], []
+    n = cls.name
+    if cls.com_map is None:
+        raise CppAppError(f"{cls.qualified}: connection points, but no COM map (no IUnknown)")
+    for iface, want in (("IConnectionPoint", _CP_SLOTS), ("IConnectionPointContainer", _CPC_SLOTS)):
+        got = tuple(sl.name for sl in h.com.get(iface, []))
+        if got != want:
+            raise CppAppError(
+                f"{cls.qualified}: the island's {iface}Vtbl is {list(got) or 'missing'}, "
+                f"not ocidl.idl's {list(want)}"
+            )
+    lines: list[str] = []
+    install: list[str] = []
+
+    def table(iface: str, prefix: str, bodies: dict[str, str]) -> None:
+        entries = []
+        for sl in h.com[iface]:
+            sig = ", ".join([f"This: *mut {iface}", *(f"{a}: {t}" for a, t in sl.params)])
+            ret = f" -> {sl.ret}" if sl.ret else ""
+            args = [a for a, _ in sl.params]
+            fn = f"{prefix}_{sl.name}"
+            lines.append(
+                f'unsafe extern "system" fn {fn}({sig}){ret} {{ {bodies[sl.name].format(*args)} }}'
+            )
+            entries.append(f"{sl.name}: Some({fn})" if sl.optional else f"{sl.name}: {fn}")
+        lines.append(
+            f"pub static {prefix}_VTBL: {iface}Vtbl = {iface}Vtbl {{ {', '.join(entries)} }};"
+        )
+
+    for k, piid, advise in points:
+        if advise == "cp_advise_dispatch" and not any(
+            _template_name(b.name) == "CComObjectRootEx"
+            and re.search(
+                r"<\s*(?:ATL::)?(?:CComMultiThreadModelNoCS|CComSingleThreadModel)\s*>", b.name
+            )
+            for b in cls.bases
+        ):
+            # MyIConnectionPointImpl::Advise brackets the Add with pThis->Lock()/Unlock(),
+            # a no-op only for those roots; a real critical section is not ported.
+            raise CppAppError(
+                f"{cls.qualified}: {cls.bases[k].name} locks the object, and only a NoCS / "
+                "single-threaded CComObjectRootEx (whose Lock is a no-op) is ported"
+            )
+        obj = f"(*{_down(n, f'__base{k}.', 'This')})"
+        cp = "This as *mut atl_rust::connpt::IConnectionPointImpl"
+        iid = f"core::ptr::addr_of!({piid}) as *const c_void"
+        adv = (
+            f"atl_rust::connpt::cp_advise({cp}, {iid}, {{0}} as *mut c_void, {{1}} as *mut u32)"
+            if advise == "cp_advise"
+            else f"atl_rust::connpt::{advise}({cp}, {{0}} as *mut c_void, {{1}} as *mut u32)"
+        )
+        lines.append(f"// {cls.bases[k].name}: {piid}'s connection point")
+        table(
+            "IConnectionPoint",
+            f"{n}__cp{k}",
+            {
+                "QueryInterface": f"atl_rust::connpt::cp_loc_query_interface({cp}, "
+                "{0} as *const c_void, {1} as *mut *mut c_void) as _",
+                "AddRef": f"{obj}.AddRef()",
+                "Release": f"{obj}.Release()",
+                "GetConnectionInterface": "atl_rust::connpt::cp_get_connection_interface("
+                f"{iid}, {{0}} as *mut c_void) as _",
+                # `static_cast<T *>(this)->QueryInterface(IID_IConnectionPointContainer, ..)`
+                "GetConnectionPointContainer": f"{obj}.QueryInterface(atl_rust::connpt::"
+                "IID_ICONNECTIONPOINTCONTAINER.as_ptr() as _, {0} as _)",
+                "Advise": adv + " as _",
+                "Unadvise": f"atl_rust::connpt::cp_unadvise({cp}, {{0}} as u32) as _",
+                "EnumConnections": f"atl_rust::connpt::cp_enum_connections({cp}, "
+                "{0} as *mut *mut c_void) as _",
+            },
+        )
+        install.append(
+            f"        (*this).__base{k}.__vtbl = &{n}__cp{k}_VTBL as *const IConnectionPointVtbl"
+            " as *const c_void;"
+        )
+    if cpc is None:
+        if cls.conn_map:
+            raise CppAppError(f"{cls.qualified}: a connection point map, but no container")
+        return lines, install
+    if cls.conn_map is None:
+        raise CppAppError(
+            f"{cls.qualified}: IConnectionPointContainerImpl without BEGIN_CONNECTION_POINT_MAP"
+        )
+    by_iid = {piid: k for k, piid, _ in points}
+    offs = []
+    for e in cls.conn_map:
+        k = by_iid.get(_connpt_iid(e))
+        if k is None:
+            raise CppAppError(
+                f"{cls.qualified}: CONNECTION_POINT_ENTRY({e}) names no IConnectionPointImpl base"
+            )
+        # offsetofclass(_ICPLocator<&iid>, T) - offsetofclass(IConnectionPointContainerImpl<T>, T)
+        offs.append(
+            f"core::mem::offset_of!({n}, __base{k}) as isize - "
+            f"core::mem::offset_of!({n}, __base{cpc}) as isize"
+        )
+    lines.append(f"/// BEGIN_CONNECTION_POINT_MAP({n}): each point's offset from the container.")
+    lines.append(
+        f"pub const {n}__CONNMAP: [atl_rust::connpt::ConnMapEntry; {len(offs)}] = "
+        f"[{', '.join(offs)}];"
+    )
+    obj = f"(*{_down(n, f'__base{cpc}.', 'This')})"
+    table(
+        "IConnectionPointContainer",
+        f"{n}__cpc",
+        {
+            "QueryInterface": f"{obj}.QueryInterface({{0}} as _, {{1}} as _)",
+            "AddRef": f"{obj}.AddRef()",
+            "Release": f"{obj}.Release()",
+            "EnumConnectionPoints": "atl_rust::connpt::cpc_enum_connection_points(This as *mut "
+            f"c_void, &{n}__CONNMAP, {{0}} as *mut *mut c_void) as _",
+            "FindConnectionPoint": "atl_rust::connpt::cpc_find_connection_point(This as *mut "
+            f"c_void, &{n}__CONNMAP, {{0}} as *const c_void, {{1}} as *mut *mut c_void) as _",
+        },
+    )
+    install.append(
+        f"        (*this).__base{cpc}.lpVtbl = &{n}__cpc_VTBL as *const "
+        "IConnectionPointContainerVtbl as *mut IConnectionPointContainerVtbl;"
+    )
+    return lines, install
+
+
 def _external_base(name: str, model: ModuleModel | None = None) -> str:
     """A base class the module does not define. ATL's window templates never get here (they
     alias to the module's CWindow); what does is a plain C struct from the SDK --
@@ -2923,6 +3625,10 @@ def _external_base(name: str, model: ModuleModel | None = None) -> str:
     zero-size placeholder here would shift every field after it, silently."""
     if _template_name(name) in _ATL_RUST_BASES:
         return _ATL_RUST_BASES[_template_name(name)]
+    if _template_name(name) == _CONNPT_CONTAINER:
+        return "IConnectionPointContainer"  # no data: the interface's vptr alone
+    if _template_name(name) in _CONNPT_POINTS:
+        return "atl_rust::connpt::IConnectionPointImpl"
     if "<" in name:
         tb = cpp_templates.template_base(name, lambda a: rust_type(a, model) if model else a)
         if tb is not None:
@@ -2974,6 +3680,21 @@ def island_struct_fields(island: str) -> dict[str, list[str]]:
         if target in out:
             out.setdefault(alias, out[target])
     return out
+
+
+def island_anon_holders(island: str) -> frozenset[str]:
+    """Island structs with a field of a bindgen anonymous type (`n1: tagVARIANT__bindgen_ty_1`),
+    aliases included. C's brace elision initializes the union's FIRST member's first field
+    from a positional value; zipping it onto the union field itself does not compile
+    (shdocvw's `static VARIANT s_vaEmpty = { VT_EMPTY };`, E0605)."""
+    out: set[str] = set()
+    for m in re.finditer(r"^pub struct (\w+) \{\n(.*?)^\}", island, re.M | re.S):
+        if re.search(r"^\s*pub \w+: \w*__bindgen_ty_\d+", m.group(2), re.M):
+            out.add(m.group(1))
+    for alias, target in re.findall(r"^pub type (\w+) = (\w+);", island, re.M):
+        if target in out:
+            out.add(alias)
+    return frozenset(out)
 
 
 @functools.cache
@@ -3130,6 +3851,9 @@ def _static_member_init(
         if cast is not None and " ".join(cast.split()) != " ".join(f.c_type.split()):
             lit = f"({lit} as {rust_type(cast, model)})"  # `(BYTE)-1` is 0xFF in any field
         return f"{lit} as {ty}"
+    folded = _fold_int_constant(v)
+    if folded is not None:
+        return f"({folded:#x}i64) as {ty}"
     # A named constant (`static const USHORT SmTimerEventId = SM_NO_EVENT;`, smengine.h): the
     # name, cast. If neither the island nor the module's ported macros define it, that is a
     # compile error naming it -- never a silently zeroed static.
@@ -3163,6 +3887,30 @@ def _static_member_init(
         f"{cls.qualified}::{f.name} = {v}: a static member initializer this cannot render "
         "(cpp_app._static_member_init); extend it rather than leave the static zeroed"
     )
+
+
+_CHAR_LIT = re.compile(r"'(\\?.)'")
+
+
+def _fold_int_constant(v: str) -> int | None:
+    """An integer constant expression of literals (char literals too) and integer operators,
+    folded as C does in `int`: internettoolbar.h's `ITBARSTATE::SIG = ('R' << 0) | ('O' << 8)
+    | ('S' << 16) | (('i' ^ 't' ^ 'b') << 24)`. None for anything else (names, casts, calls):
+    those are not this function's to guess."""
+    esc = {"\\n": 10, "\\t": 9, "\\0": 0, "\\\\": 92, "\\'": 39}
+    text = _CHAR_LIT.sub(lambda m: str(esc.get(m.group(1), ord(m.group(1)[-1]))), v)
+    text = re.sub(r"\b(0[xX][0-9A-Fa-f]+|\d+)[uUlL]*\b", r"\1", text)
+    if not re.fullmatch(r"[\s0-9a-fA-FxX()|^&~+\-*<>]+", text) or re.search(
+        r"[a-fA-F]", re.sub(r"0[xX][0-9A-Fa-f]+", "", text)
+    ):
+        return None
+    try:
+        val = eval(compile(text, "<const>", "eval"), {"__builtins__": {}}, {})
+    except (SyntaxError, TypeError, ValueError):
+        return None
+    if not isinstance(val, int) or not -(2**63) <= val < 2**64:
+        return None
+    return val
 
 
 def _brace_items(text: str) -> list[str]:
@@ -3215,6 +3963,8 @@ def _struct_literal(
             (c for c in model.classes.values() if short(c.name) == ty), None
         )
         names = [f.name for f in mod.fields if not f.static] if mod is not None else None
+        if mod is not None and any(f.bits is not None for f in mod.fields):
+            return None  # a bit-field is no struct-literal member (`_bitfield_N` holds it)
         # A member-function pointer's second word (`_is_member_fn_ptr`): zero, a non-virtual
         # member's this-adjustment.
         adj = [
@@ -3252,6 +4002,136 @@ def object_map(g) -> list[tuple[str, str]] | None:
             raise CppAppError(f"{g.name}: {m.group(1)}({m.group(2)}, {m.group(3)}) is not ported")
         entries.append((m.group(2), m.group(3)))
     return entries
+
+
+def _extern_class_glue(cls: str, ext: dict, model: ModuleModel) -> list[str]:
+    """An object-map row for a class another crate implements: its `_CreatorClass` is that
+    crate's exported creator, and its UpdateRegistry this module's (the REGISTRY resource is
+    this DLL's, and so is the atl_rust registrar that reads it). A creator exported as
+    `(riid, ppv)` (shellbars' RSHELL_CBandSiteMenu_CreateInstance) is a NOT_AGGREGATABLE
+    class's: the row refuses an outer unknown first, as CComFailCreator does."""
+    sym, arity, declares = ext["symbol"], ext["arity"], ext.get("declares", {})
+    agg = "DECLARE_AGGREGATABLE" in declares
+    if arity == 2 and agg:
+        raise CppAppError(f"{cls}: DECLARE_AGGREGATABLE, but {sym} takes no outer unknown")
+    if arity == 3:
+        decl = f"fn {sym}(pv: *mut c_void, riid: *const c_void, ppv: *mut *mut c_void) -> i32;"
+        body = f"{sym}(pv, riid, ppv)"
+    elif arity == 2:
+        decl = f"fn {sym}(riid: *const c_void, ppv: *mut *mut c_void) -> i32;"
+        body = (
+            "if ppv.is_null() { return atl_rust::com::E_POINTER; } "
+            "*ppv = core::ptr::null_mut(); "
+            "if !pv.is_null() { return atl_rust::dll::CLASS_E_NOAGGREGATION; } "
+            f"{sym}(riid, ppv)"
+        )
+    else:
+        raise CppAppError(f"{cls}: {sym} takes {arity} parameters; a creator takes 2 or 3")
+    out = [
+        f"// {cls}: implemented by {ext.get('crate', 'another crate')}, linked into this module.",
+        f'extern "system" {{ {decl} }}',
+        f"/// `{cls}::_CreatorClass::CreateInstance`, from the crate that implements {cls}.",
+        f'pub unsafe extern "system" fn {cls}__extern_creator(pv: *mut c_void, riid: *const '
+        f"c_void, ppv: *mut *mut c_void) -> i32 {{ {body} }}",
+    ]
+    reg = declares.get("DECLARE_REGISTRY_RESOURCEID")
+    if reg is not None:
+        rid = model.defines.get(reg, reg)
+        out.append(
+            f'unsafe extern "system" fn {cls}__UpdateRegistry_thunk(b: i32) -> i32 {{ '
+            f"atl_rust::dll::update_registry_from_resource(({rid}) as u32, b, "
+            "core::ptr::null()) as i32 }"
+        )
+    elif "DECLARE_NO_REGISTRY" in declares:
+        out.append(f'unsafe extern "system" fn {cls}__UpdateRegistry_thunk(_b: i32) -> i32 {{ 0 }}')
+    else:
+        raise CppAppError(f"{cls}: an extern object-map class needs a DECLARE_*REGISTRY*")
+    return out
+
+
+def fold_extern_classes(model: ModuleModel, spec: dict[str, dict]) -> list[str]:
+    """Object-map classes another crate implements (`port cppapp --extern-class`): browseui's
+    map names CBandSite/CBandSiteMenu/CISFBand (shellbars-rust) and CFindFolder/CSearchBar
+    (shellfind-rust), whose headers it includes but whose bodies are not its TUs. Rendered
+    here, each would be a second layout and a second purchase of its inline bodies. Every
+    class and free function of those headers' directories leaves the model (the other crate
+    owns them); each mapped class keeps only what its row needs (`model.extern_classes`), and
+    `ShellObjectCreator<X>(riid, ppv)` in a body becomes X's creator. A remaining class or
+    body that still names a dropped class is refused: it would need the other crate's
+    layout. `spec` is class -> {"symbol", "arity", "crate"}. Returns the classes dropped."""
+    if not spec:
+        return []
+    by_short = {c.name: (q, c) for q, c in model.classes.items()}
+    unknown = sorted(set(spec) - set(by_short) - set(model.extern_classes))
+    if unknown:
+        raise CppAppError(f"--extern-class: {', '.join(unknown)} is not a class of the module")
+    dirs = {str(Path(by_short[c][1].file).parent) + "/" for c in spec if c in by_short}
+    for c, ext in spec.items():
+        if c in by_short:
+            model.extern_classes[c] = {**ext, "declares": dict(by_short[c][1].atl_declares)}
+    dropped = sorted(
+        q for q, c in model.classes.items() if not c.external and c.file.startswith(tuple(dirs))
+    )
+    names = {model.classes[q].name for q in dropped}
+    for q in dropped:
+        del model.classes[q]
+    model.functions = [f for f in model.functions if not f.file.startswith(tuple(dirs))]
+    creator = re.compile(r"\bShellObjectCreator\s*<\s*(\w+)\s*>\s*\(")
+
+    def rewrite(text: str) -> str:
+        return creator.sub(
+            lambda m: (
+                f"{m.group(1)}__extern_creator(NULL, "
+                if m.group(1) in model.extern_classes
+                else m.group(0)
+            ),
+            text,
+        )
+
+    bodies: list[tuple[str, Method | FreeFunc]] = [
+        (f"{c.name}::{m.name}", m) for c in model.classes.values() for m in c.methods
+    ]
+    bodies += [(f.name, f) for f in model.functions]
+    word = re.compile(rf"\b(?:{'|'.join(map(re.escape, sorted(names)))})\b") if names else None
+    for where, b in bodies:
+        if b.lowered:
+            b.lowered = rewrite(b.lowered)
+            hit = word.search(re.sub(r"//[^\n]*", "", b.lowered)) if word else None
+            if hit:
+                raise CppAppError(
+                    f"{where} names {hit.group(0)}, which another crate implements "
+                    "(--extern-class); only its object-map row and ShellObjectCreator reach it"
+                )
+    for c in model.classes.values():
+        for t in [b.name for b in c.bases] + [f.c_type for f in c.fields]:
+            hit = word.search(t) if word else None
+            if hit:
+                raise CppAppError(
+                    f"{c.qualified} embeds {hit.group(0)}, which another crate implements"
+                )
+    return dropped
+
+
+def export_creators(model: ModuleModel, classes: list[str]) -> list[str]:
+    """`<X>_CreatorClass_CreateInstance`, exported for a host crate's object map
+    (fold_extern_classes on the other side): X's ATL creator, aggregating or not as X
+    declares. shellfind's CFindFolder/CSearchBar are created by browseui's map."""
+    by_name = {c.name: c for c in model.classes.values()}
+    out = []
+    for n in classes:
+        cls = by_name.get(n)
+        if cls is None or cls.com_map is None:
+            raise CppAppError(f"--export-creator {n}: not a COM class of the module")
+        fn = "agg_creator" if "DECLARE_AGGREGATABLE" in cls.atl_declares else "creator"
+        out += [
+            f"/// `{n}::_CreatorClass::CreateInstance`, for the object map of the DLL that links",
+            "/// this crate (its `--extern-class` row).",
+            "#[no_mangle]",
+            f'pub unsafe extern "system" fn {n}_CreatorClass_CreateInstance(pv: *mut c_void, '
+            f"riid: *const c_void, ppv: *mut *mut c_void) -> i32 {{ "
+            f"atl_rust::dll::{fn}::<{n}>(pv, riid, ppv) }}",
+        ]
+    return out
 
 
 def object_map_classes(model: ModuleModel) -> set[str]:
@@ -3293,7 +4173,26 @@ def atl_module_static(g, model: ModuleModel) -> str | None:
     ]
 
     def creator_of(cls: str) -> str:
-        return f"{cls}__central_creator" if cls in central else f"atl_rust::dll::creator::<{cls}>"
+        if cls in model.extern_classes:
+            return f"{cls}__extern_creator"
+        if cls in central:
+            return f"{cls}__central_creator"
+        if "DECLARE_AGGREGATABLE" in by_name[cls].atl_declares:
+            return f"atl_rust::dll::agg_creator::<{cls}>"
+        return f"atl_rust::dll::creator::<{cls}>"
+
+    missing = [c for _, c in entries if c not in by_name and c not in model.extern_classes]
+    if missing:
+        raise CppAppError(
+            f"{g.name}: OBJECT_ENTRY names {', '.join(missing)}, which the module neither "
+            "defines nor maps to another crate (`port cppapp --extern-class`)"
+        )
+    externs = [
+        line
+        for _, cls in entries
+        if cls in model.extern_classes
+        for line in _extern_class_glue(cls, model.extern_classes[cls], model)
+    ]
 
     rows = [
         f"    atl_rust::dll::ObjMapEntry::new(core::ptr::addr_of!({clsid}) as *const c_void, "
@@ -3317,6 +4216,7 @@ def atl_module_static(g, model: ModuleModel) -> str | None:
     return "\n".join(
         [
             *centrals,
+            *externs,
             f"/// BEGIN_OBJECT_MAP({g.name}): what `CComModule::Init` is given.",
             f"pub static {g.name}: [atl_rust::dll::ObjMapEntry; {len(entries) + 1}] = [",
             *rows,
@@ -3388,6 +4288,8 @@ def _aggregate_static_text(g, h: Hierarchy, model: ModuleModel) -> str | None:
     arr = re.fullmatch(r"(\w+)\s*\[(\d*)\]", t)
     tname = arr.group(1) if arr else t
     cls = h.by_short.get(tname)
+    if cls is None and tname in h.island_anon:
+        return None  # clang's own layout of it (_init_tree_static) reaches the union member
     if cls is None and tname in h.island_fields:
         # A struct the ISLAND lays out (netshell's `typedef struct { .. } shvheader;` in its
         # own header, which the model never sees as a class): its declared field order is
@@ -3397,6 +4299,8 @@ def _aggregate_static_text(g, h: Hierarchy, model: ModuleModel) -> str | None:
     if cls is None or cls.bases or any(m.kind == "ctor" for m in cls.methods):
         return None
     fields = [f for f in cls.fields if not f.static]
+    if any(f.bits is not None for f in fields):
+        return None  # positional values are per BIT there, not per storage member
     # A wide literal field (`{ HKEY_CLASSES_ROOT, L"HKEY_CLASSES_ROOT" }`, ntobjshex's
     # RootKeys) is its own static [u16; N], NUL included, and the field its pointer. Any
     # other quote (a narrow string, a char) is still left to the model.
@@ -3465,6 +4369,11 @@ def _aggregate_static_text(g, h: Hierarchy, model: ModuleModel) -> str | None:
             # the value (`GUID as *const GUID` does not even compile).
             else f"{_ident(f.name)}: core::ptr::addr_of!({_strip_ns(v, model)}) as _"
             if _is_reference(f.c_type)
+            # A GUID member initialized from a DEFINE_GUID constant (shellfind's
+            # g_pidlBrowseDir.Cls = CLSID_FindFolder): the header's value, since a static
+            # cannot read the extern GUID static (E0080).
+            else f"{_ident(f.name)}: {gl}"
+            if (gl := guid_literal(v.strip())) is not None
             else f"{_ident(f.name)}: core::ptr::addr_of!({_strip_ns(a.group(1), model)}) as _"
             if (a := re.fullmatch(r"&\s*(\w+)", v))
             else f"{_ident(f.name)}: ({_c_sizeof(_scalar_text(v), model)}) as _"
@@ -3479,7 +4388,18 @@ def _aggregate_static_text(g, h: Hierarchy, model: ModuleModel) -> str | None:
     body = init.strip()
     # A `static` must be Sync, and a raw pointer is not: cabview's const g_Columns holds
     # `const GUID *pkg` (E0277). C's const table is never written, so `static mut` is exact.
-    mut = "" if const and not any("*" in f.c_type for f in fields) else "mut "
+    # A pointer TYPEDEF too: browseui's `static const PREFIX_INFO s_prefixes[]` holds an
+    # `LPCWSTR psz` and rendered as a plain `static` (E0277, `*const u16` is not Sync).
+    mut = (
+        ""
+        if const
+        and not any(
+            "*" in f.c_type
+            or re.sub(r"\b(?:const|volatile)\b", "", f.c_type).strip() in h.island_ptr_types
+            for f in fields
+        )
+        else "mut "
+    )
     if arr:
         items = [v for v in split(body[1:-1]) if v.strip()]
         rendered = [one(v) for v in items]
@@ -3638,6 +4558,10 @@ def _render_globals(model: ModuleModel, h: Hierarchy) -> str:
             continue
         cls = h.by_short.get(short(g.c_type.replace("*", "").strip()))
         if cls is None or "*" in g.c_type:
+            continue
+        const = constant_initializer(g, h, model)
+        if const is not None:
+            out.append(const)
             continue
         out.append(f"pub static mut {g.name}: {cls.name} = unsafe {{ core::mem::zeroed() }};")
     return "\n".join(out)
@@ -3946,7 +4870,11 @@ def synthetic_tus(model: ModuleModel, island: str = "") -> dict[str, str]:
     for render_classes: a COM interface method is a plain body, not a `__body` behind a
     dispatcher -- the two must agree or assemble's names miss the vtable's."""
     h = Hierarchy(model, parse_com_vtbls(island))
+    # constant_initializer must answer here as it does in render_classes: a global it
+    # renders as data must not ALSO be constructed in the synthetic __cxx_global_init.
+    h.island_enum_consts = island_enum_constants(island)
     h.island_fields = island_struct_fields(island)
+    h.island_anon = island_anon_holders(island)
     # The signature/body renames (_synthetic_method) need the island's type names.
     h.island_names = island_type_names(island)
     reached = external_reached(model)
@@ -4251,6 +5179,12 @@ def _global_init_calls(model: ModuleModel, h: Hierarchy) -> list[tuple[str, int,
         cls = h.by_short.get(short(g.c_type))
         if cls is None or "*" in g.c_type or "[" in g.c_type:
             continue
+        if constant_initializer(g, h, model) is not None:
+            continue  # data, not a constructor call: see constant_initializer
+        if g.init and g.init.lstrip().startswith("{") and aggregate_static(g, h, model) is not None:
+            # `CHStringData afxNullData = {0, 0, 0};` is aggregate initialization, rendered
+            # field by field in cpp_classes.rs; there is no constructor to call.
+            continue
         ctors = [m for m in cls.methods if m.kind == "ctor"]
         if (
             g.init is None
@@ -4263,6 +5197,71 @@ def _global_init_calls(model: ModuleModel, h: Hierarchy) -> list[tuple[str, int,
         idx = _match_ctor(cls, arg) if ctors else 0
         calls.append((g.name, idx, arg))
     return calls
+
+
+def _constant_value(text: str, cls: ClassModel, model: ModuleModel, h: Hierarchy) -> str | None:
+    """An argument C++ can evaluate at compile time, as a Rust constant expression: a literal,
+    or an enumerator (`CHeap_Exception::E_ALLOCATION_ERROR`, bare or qualified) -- a module
+    enum's value, a class constant, or the island's const for a header enum
+    (`CHeap_Exception_HEAP_ERROR_E_ALLOCATION_ERROR`)."""
+    t = text.strip()
+    if re.fullmatch(r"-?(?:0[xX][0-9a-fA-F]+|\d+)[uUlL]*", t):
+        return str(int(t.rstrip("uUlL"), 0))
+    member = t.rsplit("::", 1)[-1]
+    for e in model.enums:
+        for name, value in e.members:
+            if name == member:
+                return str(value)
+    const = next((v for k, v in cls.constants if k == member), None)
+    if const is not None:
+        return str(const)
+    return h.island_enum_consts.get(member)
+
+
+def constant_initializer(g: GlobalVar, h: Hierarchy, model: ModuleModel) -> str | None:
+    """The Rust literal for a global C++ CONSTANT-initializes, or None.
+
+    `CHeap_Exception HeapException(CHeap_Exception::E_ALLOCATION_ERROR);` calls a constructor
+    whose whole effect is `m_Error(e)`: the compiler evaluates that at compile time and emits
+    no dynamic initializer ([basic.start.static]). Rendering it as data keeps it out of
+    `__cxx_global_init`, which a module whose entry point is C (framedyn's main.c) has no
+    Rust place to call from. Only the plain case: no vtable, no bases, an empty constructor
+    body, and every field set by an initializer of a constant argument."""
+    cls = h.by_short.get(short(g.c_type))
+    if cls is None or "*" in g.c_type or "[" in g.c_type or not g.init:
+        return None
+    if cls.polymorphic or cls.bases or not g.init.startswith("("):
+        return None
+    ctors = [m for m in cls.methods if m.kind == "ctor"]
+    if not ctors:
+        return None
+    ctor = ctors[_match_ctor(cls, g.init)]
+    if ctor.body is None or not _empty_body(ctor):
+        return None
+    args = _split(g.init.strip()[1:-1]) if g.init.strip() != "()" else []
+    if len(args) != len(ctor.params):
+        return None
+    bound = {p.name: a for p, a in zip(ctor.params, args, strict=True)}
+    inits = dict(ctor.lowered_inits or ctor.inits)
+    fields = [f for f in cls.fields if not f.static]
+    if not fields:
+        return None  # nothing to render as data: the constructor call costs nothing
+    sets = []
+    for f in fields:
+        text = inits.get(f.name)
+        if text is None:
+            return None
+        text = text.strip()
+        if text.startswith("(") and text.endswith(")"):
+            text = text[1:-1].strip()
+        value = _constant_value(bound.get(text, text), cls, model, h)
+        if value is None:
+            return None
+        sets.append(f"{f.name}: {value} as _")
+    return (
+        f"// {g.c_type} {g.name}{g.init}: constant-initialized, as C++ does it\n"
+        f"pub static mut {g.name}: {cls.name} = {cls.name} {{ {', '.join(sets)} }};"
+    )
 
 
 def _global_init_is_rendered(calls: list[tuple[str, int, str]]) -> bool:
@@ -5212,13 +6211,40 @@ def _extern_block_spans(text: str) -> list[tuple[int, int]]:
     return spans
 
 
+_CHAR_LITERAL = re.compile(r"b?'(?:\\(?:x[0-9A-Fa-f]{2}|u\{[0-9A-Fa-f]+\}|.)|[^\\'\n])'")
+
+
 def _fn_end(text: str, start: int) -> int:
+    """The end of the function body whose `{` follows `start`. Braces inside a char or string
+    literal or a comment are not structure: browseui's LoadMRUList compares against `'}' as
+    u16`, and counting that brace ended the method early -- its tail was left at the top of
+    the file and the crate stopped parsing. A lifetime (`'a`) is no literal."""
     i = text.index("{", start)
     depth = 0
-    while i < len(text):
-        if text[i] == "{":
+    n = len(text)
+    while i < n:
+        ch = text[i]
+        if ch == "'":
+            lit = _CHAR_LITERAL.match(text, i)
+            if lit is not None:
+                i = lit.end()
+                continue
+        elif ch == '"':
+            i += 1
+            while i < n and text[i] != '"':
+                i += 2 if text[i] == "\\" else 1
+        elif text.startswith("//", i):
+            i = text.find("\n", i)
+            if i < 0:
+                break
+        elif text.startswith("/*", i):
+            i = text.find("*/", i + 2)
+            if i < 0:
+                break
+            i += 1
+        elif ch == "{":
             depth += 1
-        elif text[i] == "}":
+        elif ch == "}":
             depth -= 1
             if depth == 0:
                 return i + 1
@@ -5332,12 +6358,23 @@ def _class_api(cls: ClassModel, h: Hierarchy, model: ModuleModel) -> str:
         lines.append(
             f"    pub __base{i}: {bn if bn in h.by_short else _external_base(b.name, model)},"
         )
+    bitfields = bitfield_layout(cls)
     for f in cls.fields:
-        if not f.static:
-            lines.append(f"    pub {_ident(f.name)}: {rust_type(f.c_type, model, field=True)},")
-            if _is_member_fn_ptr(f.c_type, model):
-                lines.append(f"    pub __{f.name}_adj: isize,")
+        if f.static:
+            continue
+        ty = rust_type(f.c_type, model, field=True)
+        b = bitfields.get(f.name)
+        if b is not None:
+            if next(x for x in bitfields.values() if x.unit == b.unit) is b:
+                lines.append(f"    pub _bitfield_{b.unit}: {ty},")
+            continue
+        lines.append(f"    pub {_ident(f.name)}: {ty},")
+        if _is_member_fn_ptr(f.c_type, model):
+            lines.append(f"    pub __{f.name}_adj: isize,")
     lines.append("}")
+    for name, b in bitfields.items():
+        ty = rust_type(b.field.c_type, model, field=True)
+        lines.append(f"// bit-field `{name}` (C `o.{name}`): `o.{name}()`, `o.set_{name}(v: {ty})`")
     lines.append(f"// methods, called on a `{cls.name}` object `o` as `o.m(args)`:")
     reached = external_reached(model) if cls.external else set()
     for m in cls.methods:

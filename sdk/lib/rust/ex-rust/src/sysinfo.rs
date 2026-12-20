@@ -883,7 +883,7 @@ unsafe fn ExpGetAcpiTable(
         let mut n: ULONG = 0;
         ExpForEachAcpiTable(|sig, _| {
             let at = n * core::mem::size_of::<ULONG>() as ULONG;
-            if at + core::mem::size_of::<ULONG>() as ULONG <= DataBufSize {
+            if at + (core::mem::size_of::<ULONG>() as ULONG) <= DataBufSize {
                 core::ptr::write_unaligned(out.add(at as usize) as *mut ULONG, sig);
             }
             n += 1;
@@ -1123,12 +1123,13 @@ pub unsafe extern "system" fn NtQuerySystemEnvironmentValue(
     }
 
     let AnsiValueBuffer = ExAllocatePoolWithTag(0, MAX_ENVVAL_SIZE as usize, u32::from_le_bytes(*b"rvnE")) as PCHAR;
-    if AnsiValueBuffer.is_null() {
+    // SAFETY: local tagged storage, released after the last native use.
+    let Some(AnsiValueBuffer) = kernel_safety::PoolBuffer::adopt(AnsiValueBuffer, u32::from_le_bytes(*b"rvnE"), ExFreePoolWithTag) else {
         RtlFreeAnsiString(&mut AName);
         return STATUS_INSUFFICIENT_RESOURCES;
-    }
+    };
 
-    let Result = HalGetEnvironmentVariable(AName.Buffer, MAX_ENVVAL_SIZE, AnsiValueBuffer);
+    let Result = HalGetEnvironmentVariable(AName.Buffer, MAX_ENVVAL_SIZE, AnsiValueBuffer.as_ptr());
     RtlFreeAnsiString(&mut AName);
 
     if Result == ESUCCESS {
@@ -1136,7 +1137,7 @@ pub unsafe extern "system" fn NtQuerySystemEnvironmentValue(
         // _SEH2_TRY. Convert into a pool copy and copy it out fault-tolerantly.
         Status = match ntkrnl_sys::probe::OutputBounce::new(ValueBuffer as PVOID, ValueBufferLength as usize, PreviousMode) {
             Ok(bounce) => {
-                RtlInitAnsiString(&mut AValue, AnsiValueBuffer);
+                RtlInitAnsiString(&mut AValue, AnsiValueBuffer.as_ptr());
                 RtlInitEmptyUnicodeString(&mut WValue, bounce.buffer() as PWSTR, ValueBufferLength as USHORT);
                 let mut status = RtlAnsiStringToUnicodeString(&mut WValue, &AValue, 0u8);
                 if let Err(s) = bounce.finish(status) {
@@ -1154,7 +1155,7 @@ pub unsafe extern "system" fn NtQuerySystemEnvironmentValue(
         Status = STATUS_UNSUCCESSFUL;
     }
 
-    ExFreePoolWithTag(AnsiValueBuffer as PVOID, u32::from_le_bytes(*b"rvnE"));
+    drop(AnsiValueBuffer);
     Status
 }
 
@@ -1402,7 +1403,9 @@ unsafe extern "C" fn QSI_SystemPerformanceInformation(Buffer: PVOID, Size: ULONG
             (*Spi).ContextSwitches += KeGetContextSwitches(Prcb);
             (*Spi).FirstLevelTbFills += (*Prcb).KeFirstLevelTbFills;
             (*Spi).SecondLevelTbFills += (*Prcb).KeSecondLevelTbFills;
-            (*Spi).SystemCalls += (*Prcb).KeSystemCalls;
+            (*Spi).SystemCalls = (*Spi).SystemCalls.wrapping_add(
+                ntkrnl_sys::cpu::CpuCounter::SystemCall.sample(Prcb.cast()),
+            );
         }
     }
 
@@ -1680,11 +1683,19 @@ unsafe extern "C" fn QSI_SystemProcessorPerformanceInformation(Buffer: PVOID, Si
         let Prcb = KiProcessorBlock[i];
         let total = idle_thread_kernel_time(Prcb) + idle_thread_user_time(Prcb);
         (*Spi).IdleTime.QuadPart = UInt32x32To64(total, KeMaximumIncrement) as i64;
-        (*Spi).KernelTime.QuadPart = UInt32x32To64((*Prcb).KernelTime, KeMaximumIncrement) as i64;
-        (*Spi).UserTime.QuadPart = UInt32x32To64((*Prcb).UserTime, KeMaximumIncrement) as i64;
-        (*Spi).DpcTime.QuadPart = UInt32x32To64((*Prcb).DpcTime, KeMaximumIncrement) as i64;
-        (*Spi).InterruptTime.QuadPart = UInt32x32To64((*Prcb).InterruptTime, KeMaximumIncrement) as i64;
-        (*Spi).InterruptCount = (*Prcb).InterruptCount;
+        (*Spi).KernelTime.QuadPart = UInt32x32To64(
+            ntkrnl_sys::cpu::CpuCounter::KernelTime.sample(Prcb.cast()), KeMaximumIncrement,
+        ) as i64;
+        (*Spi).UserTime.QuadPart = UInt32x32To64(
+            ntkrnl_sys::cpu::CpuCounter::UserTime.sample(Prcb.cast()), KeMaximumIncrement,
+        ) as i64;
+        (*Spi).DpcTime.QuadPart = UInt32x32To64(
+            ntkrnl_sys::cpu::CpuCounter::DpcTime.sample(Prcb.cast()), KeMaximumIncrement,
+        ) as i64;
+        (*Spi).InterruptTime.QuadPart = UInt32x32To64(
+            ntkrnl_sys::cpu::CpuCounter::InterruptTime.sample(Prcb.cast()), KeMaximumIncrement,
+        ) as i64;
+        (*Spi).InterruptCount = ntkrnl_sys::cpu::CpuCounter::Interrupt.sample(Prcb.cast());
         Spi = Spi.add(1);
     }
     STATUS_SUCCESS
@@ -2099,7 +2110,9 @@ unsafe extern "C" fn QSI_SystemExceptionInformation(Buffer: PVOID, Size: ULONG, 
         let Prcb = KiProcessorBlock[i];
         if !Prcb.is_null() {
             AlignmentFixupCount += (*Prcb).KeAlignmentFixupCount;
-            ExceptionDispatchCount += (*Prcb).KeExceptionDispatchCount;
+            ExceptionDispatchCount = ExceptionDispatchCount.wrapping_add(
+                ntkrnl_sys::cpu::CpuCounter::ExceptionDispatch.sample(Prcb.cast()),
+            );
             // sysinfo.c: `#ifndef _M_ARM` (32-bit ARM) — arm64 counts it too.
             FloatingEmulationCount += (*Prcb).KeFloatingEmulationCount;
         }

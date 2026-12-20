@@ -1,0 +1,14 @@
+# wine-dll-canunload-rust — sdk/lib/libwine/dll_canunload.c: the default DllCanUnloadNow of a
+# Wine module. Its own crate so a module with its own DllCanUnloadNow never pulls this one.
+[package]
+name = "wine-dll-canunload-rust"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+name = "wine_dll_canunload_rust"
+path = "src/lib.rs"
+crate-type = ["staticlib"]
+
+[dependencies]
+panic-common = { path = "../panic-common", features = ["user"] }

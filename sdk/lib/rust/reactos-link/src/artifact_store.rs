@@ -119,7 +119,11 @@ pub fn get(
         Response::Ineligible(_) => return None,
     };
     assert!(archive.is_file(), "artifact helper returned a missing archive: {}", archive.display());
-    for watch in watches { println!("cargo:rerun-if-changed={}", watch.display()); }
+    // The store lists every file its discovery read, the workspace manifest and lock among
+    // them. `link` declares those through workspace_inputs, which moves only when they matter.
+    for watch in watches.iter().filter(|w| !crate::workspace_inputs::is_workspace_file(w)) {
+        println!("cargo:rerun-if-changed={}", watch.display());
+    }
     Some(archive)
 }
 

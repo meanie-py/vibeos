@@ -11,6 +11,96 @@
 #define NDEBUG
 #include <debug.h>
 
+/* Two real NT frames with a private lower dispatch. No device is published.
+ * The outer stop routine retains the allocation for inspection and release. */
+static NTSTATUS NTAPI
+StopAtTop(PDEVICE_OBJECT Device, PIRP Irp, PVOID Context)
+{
+    PULONG Calls = Context;
+    ok_eq_pointer(Device, NULL);
+    ok_eq_long(Irp->CurrentLocation, 3);
+    ++*Calls;
+    return STATUS_MORE_PROCESSING_REQUIRED;
+}
+
+static NTSTATUS NTAPI
+CompleteLower(PDEVICE_OBJECT Device, PIRP Irp)
+{
+    PIO_STACK_LOCATION Frame = IoGetCurrentIrpStackLocation(Irp);
+    BOOLEAN Pending = Frame->MinorFunction == 1;
+    NTSTATUS Status = Pending ? STATUS_PENDING : STATUS_UNSUCCESSFUL;
+
+    ok_eq_long(Irp->CurrentLocation, 1);
+    ok_eq_pointer(Frame->DeviceObject, Device);
+    ok_eq_hex(Frame->Flags, 0x40);
+    ok_eq_hex(Frame->Control, SL_INVOKE_ON_SUCCESS | SL_INVOKE_ON_ERROR | SL_INVOKE_ON_CANCEL);
+    ok(Frame->CompletionRoutine && Frame->CompletionRoutine != StopAtTop,
+       "Expected a private completion routine\n");
+    if (Pending)
+        IoMarkIrpPending(Irp);
+
+    /* Completion can win the race with a pending return. */
+    Irp->IoStatus.Status = Pending ? STATUS_SUCCESS : Status;
+    IoCompleteRequest(Irp, IO_NO_INCREMENT);
+    return Status;
+}
+
+static VOID
+TestSynchronousForward(BOOLEAN Pending)
+{
+    static DRIVER_OBJECT Driver;
+    static DEVICE_OBJECT Device;
+    PIO_STACK_LOCATION Top;
+    ULONG Calls = 0;
+    PIRP Irp = IoAllocateIrp(2, FALSE);
+
+    ok(Irp != NULL, "Expected a two-frame IRP\n");
+    if (!Irp)
+        return;
+    Driver.MajorFunction[IRP_MJ_FLUSH_BUFFERS] = CompleteLower;
+    Device.DriverObject = &Driver;
+    Device.StackSize = 1;
+    IoSetNextIrpStackLocation(Irp);
+    Top = IoGetCurrentIrpStackLocation(Irp);
+    Top->MajorFunction = IRP_MJ_FLUSH_BUFFERS;
+    Top->MinorFunction = Pending;
+    Top->Flags = 0x40;
+    Top->Control = SL_INVOKE_ON_SUCCESS | SL_INVOKE_ON_ERROR;
+    Top->CompletionRoutine = StopAtTop;
+    Top->Context = &Calls;
+
+    ok(IoForwardIrpSynchronously(&Device, Irp), "Expected a lower call\n");
+    ok_eq_long(Irp->CurrentLocation, 2);
+    ok_eq_pointer(IoGetCurrentIrpStackLocation(Irp), Top);
+    ok_eq_hex(Irp->IoStatus.Status, Pending ? STATUS_SUCCESS : STATUS_UNSUCCESSFUL);
+    ok_eq_ulong(Calls, 0);
+    ok_eq_pointer(Top->Context, &Calls);
+    ok(Top->CompletionRoutine == StopAtTop, "Upper callback was lost\n");
+
+    /* Resume exactly once, even after lower failure. */
+    IoCompleteRequest(Irp, IO_NO_INCREMENT);
+    ok_eq_ulong(Calls, 1);
+    IoFreeIrp(Irp);
+}
+
+static VOID
+TestNoSpareFrame(VOID)
+{
+    static DEVICE_OBJECT Device;
+    PIRP Irp = IoAllocateIrp(1, FALSE);
+    PIO_STACK_LOCATION Top;
+
+    ok(Irp != NULL, "Expected a one-frame IRP\n");
+    if (!Irp)
+        return;
+    IoSetNextIrpStackLocation(Irp);
+    Top = IoGetCurrentIrpStackLocation(Irp);
+    ok(!IoForwardIrpSynchronously(&Device, Irp), "No room for a lower frame\n");
+    ok_eq_long(Irp->CurrentLocation, 1);
+    ok_eq_pointer(IoGetCurrentIrpStackLocation(Irp), Top);
+    IoFreeIrp(Irp);
+}
+
 START_TEST(IoIrp)
 {
     USHORT size;
@@ -90,4 +180,7 @@ START_TEST(IoIrp)
 
         IoFreeIrp(iorp);
     }
+    TestNoSpareFrame();
+    TestSynchronousForward(FALSE);
+    TestSynchronousForward(TRUE);
 }

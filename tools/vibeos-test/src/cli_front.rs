@@ -410,6 +410,23 @@ pub fn render_jobs(state: &Value) -> String {
             py_str(&state["metrics_path"])
         ));
     }
+    for slot in state["foreign_slots"].as_array().unwrap_or(&empty) {
+        let who: Vec<String> = slot["holders"]
+            .as_array()
+            .unwrap_or(&empty)
+            .iter()
+            .map(|h| format!("pid {} ({})", py_str(&h["pid"]), py_str(&h["comm"])))
+            .collect();
+        let who = if who.is_empty() {
+            "an unreadable process".to_string()
+        } else {
+            who.join(", ")
+        };
+        lines.push(format!(
+            "  LEAKED slot {} held by {who}, no ticket",
+            py_str(&slot["slot"])
+        ));
+    }
     for row in rows.iter().take(12) {
         let place = if py_truthy(&row["repo"]) {
             &row["repo"]
@@ -610,6 +627,31 @@ fn land_top(path: &str) -> String {
     }
 }
 
+/// Rows a lane's diff ADDS to `tools/lint-baseline/*.txt`, as (rule, row), from a
+/// `git diff` with `-U0`. An added baseline row declares a finding acceptable. The
+/// integrator has to rule on each one, so the request must name them with a reason
+/// rather than leave them for the integrator to find in the diff.
+fn land_baseline_additions(diff: &str) -> Vec<(String, String)> {
+    let mut file = String::new();
+    let mut out = Vec::new();
+    for line in diff.lines() {
+        if let Some(path) = line.strip_prefix("+++ b/") {
+            file = path
+                .strip_prefix("tools/lint-baseline/")
+                .and_then(|f| f.strip_suffix(".txt"))
+                .unwrap_or("")
+                .to_owned();
+        } else if line.starts_with("+++ ") {
+            file.clear();
+        } else if let Some(row) = line.strip_prefix('+') {
+            if !file.is_empty() && !row.trim().is_empty() {
+                out.push((file.clone(), row.to_owned()));
+            }
+        }
+    }
+    out
+}
+
 /// `vibeos-cli land` without `--direct`: print the merge request for this lane's tip and
 /// refuse (exit 2). A lane that lands itself is the second pusher the integrator exists to
 /// remove, so the lane gets the message to send, filled in from git (a sha typed by hand
@@ -685,11 +727,28 @@ fn land(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
     if touches.is_empty() {
         touches = "nothing".into();
     }
+    let baseline_diff = git(
+        repo,
+        &["diff", "-U0", "origin/master...HEAD", "--", "tools/lint-baseline/"],
+    )?
+    .stdout;
+    let added = land_baseline_additions(&baseline_diff);
+    let mut baseline_note = String::new();
+    if !added.is_empty() {
+        baseline_note = format!(
+            "\n\nIt ADDS {} lint-baseline row(s). Append to the message why each finding is\n\
+             acceptable (what changed, and why it is benign); the integrator rules on each:\n",
+            added.len()
+        );
+        for (rule, row) in &added {
+            baseline_note += &format!("    [{rule}] {row}\n");
+        }
+    }
     println!(
         "Lanes do not land themselves: the integration session merges, gates and pushes\n\
          (docs/engineering/active-lanes/integration.md). Send it this, via SendMessage to\n\
          the integrator in ListAgents:\n\n    merge {} @ {head} — {what}; touches {touches}\n\n\
-         Then keep working. `./vibeos-cli land-status --tip <sha>` says when it is on master.",
+         Then keep working. `./vibeos-cli land-status --tip <sha>` says when it is on master.{baseline_note}",
         branch.stdout
     );
     Ok(2)
@@ -2014,8 +2073,8 @@ pub(crate) fn disk_admission(
     let root = hostlock_dir(env).join("disk");
     let paths = diskspace::volume_paths(repo, env, &temp_dir(env), Path::new(DISK_BACKING_FILE))
         .map_err(classify)?;
-    let volumes = diskspace::filesystems(&paths).map_err(classify)?;
     if deferred {
+        let volumes = diskspace::filesystems(&paths).map_err(classify)?;
         diskspace::refuse_if_hopeless(&root, cmd, &volumes).map_err(classify)?;
         return Ok(None);
     }
@@ -2034,7 +2093,7 @@ pub(crate) fn disk_admission(
             })?
             .max(0.0),
     };
-    let lease = diskspace::reserve(&root, cmd, &volumes, repo, wait, 15.0, &mut |m| {
+    let lease = diskspace::reserve(&root, cmd, || diskspace::filesystems(&paths), repo, wait, 15.0, &mut |m| {
         println!("{m}");
         let _ = std::io::Write::flush(&mut std::io::stdout());
     })
@@ -2183,6 +2242,7 @@ pub fn run(repo: &Path, argv: &[String]) -> u8 {
     // A reader that stops early (`| head`) must end us the Unix way, quietly. Rust ignores
     // SIGPIPE by default, which turns the next println! into a panic and a stack trace.
     unsafe { libc::signal(libc::SIGPIPE, libc::SIG_DFL) };
+    crate::cli_run::serve(repo);
     let rc = match dispatch(repo, argv) {
         Ok(rc) => rc,
         Err(e) => {
@@ -2197,6 +2257,24 @@ pub fn run(repo: &Path, argv: &[String]) -> u8 {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn land_names_the_baseline_rows_a_lane_adds() {
+        let diff = "diff --git a/tools/lint-baseline/scan_x.txt b/tools/lint-baseline/scan_x.txt\n\
+                    --- a/tools/lint-baseline/scan_x.txt\n\
+                    +++ b/tools/lint-baseline/scan_x.txt\n\
+                    @@ -3,0 +4 @@\n\
+                    +a.rs:1: finding one\n\
+                    -a.rs:9: a removed row is not an addition\n\
+                    diff --git a/docs/x.md b/docs/x.md\n\
+                    +++ b/docs/x.md\n\
+                    +not a baseline row\n";
+        assert_eq!(
+            land_baseline_additions(diff),
+            vec![("scan_x".to_owned(), "a.rs:1: finding one".to_owned())]
+        );
+        assert!(land_baseline_additions("").is_empty());
+    }
+
     #[test]
     fn the_integration_worktree_defaults_to_the_integration_class() {
         let lane = Path::new("/home/x/vibeos-lint");
@@ -2265,6 +2343,10 @@ mod tests {
             "memory_budget_kib": 2_097_152, "memory_reserved_kib": 1_048_576,
             "memory_available_kib": 3_145_728, "memory_headroom_kib": 524_288,
             "metrics_path": "/x/metrics.jsonl",
+            "foreign_slots": [
+                {"slot": 3, "holders": [{"pid": 77, "comm": "sccache"}]},
+                {"slot": 5, "holders": []},
+            ],
             "jobs": [
                 {"state":"active","kind":"build","pid":10,"owner_pid":9,
                  "job_class":"lane","repo":"/r","cwd":"/c"},
@@ -2282,6 +2364,8 @@ mod tests {
              \x20 old-lane reservations leave 6 job slots\n\
              \x20 memory: 1.0/2.0 GiB reserved; 3.0 GiB available, 0.5 GiB headroom\n\
              \x20 job observations: /x/metrics.jsonl\n\
+             \x20 LEAKED slot 3 held by pid 77 (sccache), no ticket\n\
+             \x20 LEAKED slot 5 held by an unreadable process, no ticket\n\
              \x20 active build pid=10 owner=9 lane /r\n\
              \x20 waiting cargo pid=11 owner=None integration /c\n\
              \x20 active lint cpus=4 pid=12 owner=9 lane /r"

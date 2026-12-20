@@ -3265,6 +3265,21 @@ mod tests {
 
 CONTROLS: list[Control] = [
     Control(
+        # combase WindowsTrimStringEnd never rejected an empty string (2026-12-19).
+        name="scan_guard_compares_own_error",
+        script="tools/vibeos-lint/src/rules/guard_compares_own_error.rs",
+        bad={
+            "sdk/lib/rust/w-rust/src/string.rs": "pub fn trim(len: u32) -> i32 {\n"
+            "    if len == E_INVALIDARG as u32 {\n        return E_INVALIDARG;\n    }\n"
+            "    S_OK\n}\n"
+        },
+        good={
+            "sdk/lib/rust/w-rust/src/string.rs": "pub fn trim(len: u32, hr: i32) -> i32 {\n"
+            "    if len == 0 {\n        return E_INVALIDARG;\n    }\n"
+            "    if hr == E_NOINTERFACE {\n        return E_NOINTERFACE;\n    }\n    S_OK\n}\n"
+        },
+    ),
+    Control(
         # rshell's POST_BUILD copy on its cargo target ran every build (2026-12-06).
         name="build_event_on_custom_target",
         script="tools/vibeos-lint/src/rules/build_event_on_custom_target.rs",
@@ -3846,6 +3861,36 @@ CONTROLS: list[Control] = [
             "tools/lint-baseline/unsafe_surface_counts.txt": "w-rust 0\n",
         },
     ),
+    # A flipped TU whose C is gone from the repo (and no oracle root holds it) must be loud:
+    # the C-comparison rules would otherwise pass with nothing to check.
+    Control(
+        name="scan_missing_c_twin",
+        script="tools/vibeos-lint/src/rules/missing_c_twin.rs",
+        bad={
+            "tools/cohab-registry.json": '{"dll/w/gone.c": {"rust_crate": "w-rust"}}\n',
+            "sdk/lib/rust/w-rust/src/lib.rs": "",
+        },
+        good={
+            "tools/cohab-registry.json": '{"dll/w/kept.c": {"rust_crate": "w-rust"}}\n',
+            "dll/w/kept.c": "int f(void) { return 0; }\n",
+            "sdk/lib/rust/w-rust/src/lib.rs": "",
+        },
+    ),
+    # The other direction: a row above the actual count is headroom a regression spends unseen
+    # (sxs-rust was recorded at 64 with 61 real, batch 442).
+    Control(
+        name="scan_unsafe_surface",
+        script="tools/scan_unsafe_surface.py",
+        argv=["--lint"],
+        bad={
+            "sdk/lib/rust/w-rust/src/lib.rs": _UNSAFE_SURFACE_BAD,
+            "tools/lint-baseline/unsafe_surface_counts.txt": "w-rust 3\n",
+        },
+        good={
+            "sdk/lib/rust/w-rust/src/lib.rs": _UNSAFE_SURFACE_BAD,
+            "tools/lint-baseline/unsafe_surface_counts.txt": "w-rust 1\n",
+        },
+    ),
     Control(
         name="scan_foreign_enum",
         script="tools/scan_foreign_enum.py",
@@ -4188,6 +4233,22 @@ CONTROLS: list[Control] = [
         good={
             "fusion.rs": 'extern "C" {\n    #[link_name = "_snwprintf"]\n'
             "    fn swprintf(buffer: *mut u16, n: usize, format: *const u16, ...) -> i32;\n}\n"
+        },
+    ),
+    Control(
+        # MmGetSegmentRmap (2026-12-18): the C's MM_SEGMENT_INDELETE test was parked in a comment
+        # beside a literal `false`, so page-out could revive a segment that was being freed. The
+        # good half keeps a bare `if false`, which is usually a faithful `if (0)`.
+        name="scan_stubbed_condition",
+        script="tools/vibeos-lint/src/rules/stubbed_condition.rs",
+        bad={
+            "rmap.rs": "fn f() -> u32 {\n"
+            "    if /* TODO: _CACHE_SECTION_PAGE_TABLE not in bindgen */ false {\n"
+            "        return 0;\n    }\n    1\n}\n"
+        },
+        good={
+            "rmap.rs": "fn f(flags: u32) -> u32 {\n    if flags & 4 != 0 {\n"
+            "        return 0;\n    }\n    if false {\n        return 2;\n    }\n    1\n}\n"
         },
     ),
 ]
@@ -4849,6 +4910,7 @@ def _run(ctl: Control, root: Path) -> tuple[int, str]:
                 "vendored_registry",
                 "scan_kernel_feature_mode",
                 "scan_unsafe_surface",
+                "scan_missing_c_twin",
             }
             else REPO
         )

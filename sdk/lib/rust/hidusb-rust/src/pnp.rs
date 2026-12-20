@@ -72,12 +72,13 @@ pub unsafe fn Hid_GetDescriptor(
     // allocate urb
     //
     Urb = ExAllocatePoolWithTag(NonPagedPool, UrbLength as _, HIDUSB_URB_TAG) as PURB;
-    if Urb.is_null() {
+    // SAFETY: Hid_DispatchUrb waits for completion. The output buffer is distinct.
+    let Some(Urb) = kernel_safety::PoolBuffer::adopt(Urb, HIDUSB_URB_TAG, ExFreePoolWithTag) else {
         //
         // no memory
         //
         return STATUS_INSUFFICIENT_RESOURCES;
-    }
+    };
 
     //
     // is there an urb buffer
@@ -91,7 +92,7 @@ pub unsafe fn Hid_GetDescriptor(
             //
             // no memory
             //
-            ExFreePoolWithTag(Urb as PVOID, HIDUSB_URB_TAG);
+            drop(Urb);
             return STATUS_INSUFFICIENT_RESOURCES;
         }
 
@@ -105,13 +106,13 @@ pub unsafe fn Hid_GetDescriptor(
     //
     // zero urb
     //
-    RtlZeroMemory(Urb as PVOID, UrbLength as _);
+    RtlZeroMemory(Urb.as_ptr() as PVOID, UrbLength as _);
 
     //
     // build descriptor request
     //
     UsbBuildGetDescriptorRequest(
-        Urb,
+        Urb.as_ptr(),
         UrbLength,
         DescriptorType,
         Index,
@@ -125,12 +126,12 @@ pub unsafe fn Hid_GetDescriptor(
     //
     // set urb function
     //
-    (*Urb).__bindgen_anon_1.UrbHeader.Function = UrbFunction;
+    (*Urb.as_ptr()).__bindgen_anon_1.UrbHeader.Function = UrbFunction;
 
     //
     // dispatch urb
     //
-    Status = Hid_DispatchUrb(DeviceObject, Urb);
+    Status = Hid_DispatchUrb(DeviceObject, Urb.as_ptr());
 
     //
     // did the request fail
@@ -147,7 +148,7 @@ pub unsafe fn Hid_GetDescriptor(
         //
         // free urb
         //
-        ExFreePoolWithTag(Urb as PVOID, HIDUSB_URB_TAG);
+        drop(Urb);
         *UrbBufferLength = 0;
         return Status;
     }
@@ -155,7 +156,7 @@ pub unsafe fn Hid_GetDescriptor(
     //
     // did urb request fail
     //
-    if !nt_success((*Urb).__bindgen_anon_1.UrbHeader.Status) {
+    if !nt_success((*Urb.as_ptr()).__bindgen_anon_1.UrbHeader.Status) {
         if Allocated != FALSE {
             //
             // free allocated buffer
@@ -167,7 +168,7 @@ pub unsafe fn Hid_GetDescriptor(
         //
         // free urb
         //
-        ExFreePoolWithTag(Urb as PVOID, HIDUSB_URB_TAG);
+        drop(Urb);
         *UrbBufferLength = 0;
         return STATUS_UNSUCCESSFUL;
     }
@@ -175,12 +176,12 @@ pub unsafe fn Hid_GetDescriptor(
     //
     // store result length
     //
-    *UrbBufferLength = (*Urb).__bindgen_anon_1.UrbControlDescriptorRequest.TransferBufferLength;
+    *UrbBufferLength = (*Urb.as_ptr()).__bindgen_anon_1.UrbControlDescriptorRequest.TransferBufferLength;
 
     //
     // free urb
     //
-    ExFreePoolWithTag(Urb as PVOID, HIDUSB_URB_TAG);
+    drop(Urb);
 
     //
     // completed successfully
@@ -309,18 +310,19 @@ pub unsafe fn Hid_DisableConfiguration(DeviceObject: PDEVICE_OBJECT) -> NTSTATUS
         size_of::<_URB_SELECT_CONFIGURATION>() as _,
         HIDUSB_URB_TAG,
     ) as PURB;
-    if Urb.is_null() {
+    // SAFETY: local tagged storage, released after the last native use.
+    let Some(Urb) = kernel_safety::PoolBuffer::adopt(Urb, HIDUSB_URB_TAG, ExFreePoolWithTag) else {
         //
         // no memory
         //
         return STATUS_INSUFFICIENT_RESOURCES;
-    }
+    };
 
     //
     // format urb
     //
     UsbBuildSelectConfigurationRequest(
-        Urb,
+        Urb.as_ptr(),
         size_of::<_URB_SELECT_CONFIGURATION>() as USHORT,
         null_mut(),
     );
@@ -328,17 +330,17 @@ pub unsafe fn Hid_DisableConfiguration(DeviceObject: PDEVICE_OBJECT) -> NTSTATUS
     //
     // dispatch request
     //
-    Status = Hid_DispatchUrb(DeviceObject, Urb);
+    Status = Hid_DispatchUrb(DeviceObject, Urb.as_ptr());
     if !nt_success(Status) {
         // DPRINT1: Dispatching unconfigure URB failed
-    } else if !USBD_SUCCESS((*Urb).__bindgen_anon_1.UrbHeader.Status) {
+    } else if !USBD_SUCCESS((*Urb.as_ptr()).__bindgen_anon_1.UrbHeader.Status) {
         // DPRINT: Unconfigure URB failed
     }
 
     //
     // free urb
     //
-    ExFreePoolWithTag(Urb as PVOID, HIDUSB_URB_TAG);
+    drop(Urb);
 
     //
     // free resources
@@ -379,23 +381,24 @@ pub unsafe fn Hid_SetIdle(DeviceObject: PDEVICE_OBJECT) -> NTSTATUS { unsafe {
         size_of::<_URB_CONTROL_VENDOR_OR_CLASS_REQUEST>() as _,
         HIDUSB_URB_TAG,
     ) as PURB;
-    if Urb.is_null() {
+    // SAFETY: local tagged storage, released after the last native use.
+    let Some(Urb) = kernel_safety::PoolBuffer::adopt(Urb, HIDUSB_URB_TAG, ExFreePoolWithTag) else {
         //
         // no memory
         //
         return STATUS_INSUFFICIENT_RESOURCES;
-    }
+    };
 
     //
     // zero urb
     //
-    RtlZeroMemory(Urb as PVOID, size_of::<_URB_CONTROL_VENDOR_OR_CLASS_REQUEST>() as _);
+    RtlZeroMemory(Urb.as_ptr() as PVOID, size_of::<_URB_CONTROL_VENDOR_OR_CLASS_REQUEST>() as _);
 
     //
     // format urb
     //
     UsbBuildVendorRequest(
-        Urb,
+        Urb.as_ptr(),
         URB_FUNCTION_CLASS_INTERFACE as USHORT,
         size_of::<_URB_CONTROL_VENDOR_OR_CLASS_REQUEST>() as USHORT,
         0,
@@ -412,12 +415,12 @@ pub unsafe fn Hid_SetIdle(DeviceObject: PDEVICE_OBJECT) -> NTSTATUS { unsafe {
     //
     // dispatch urb
     //
-    Status = Hid_DispatchUrb(DeviceObject, Urb);
+    Status = Hid_DispatchUrb(DeviceObject, Urb.as_ptr());
 
     //
     // free urb
     //
-    ExFreePoolWithTag(Urb as PVOID, HIDUSB_URB_TAG);
+    drop(Urb);
 
     //
     // print status
@@ -453,23 +456,24 @@ pub unsafe fn Hid_GetProtocol(DeviceObject: PDEVICE_OBJECT) { unsafe {
         size_of::<_URB_CONTROL_VENDOR_OR_CLASS_REQUEST>() as _,
         HIDUSB_URB_TAG,
     ) as PURB;
-    if Urb.is_null() {
+    // SAFETY: local tagged storage, released after the last native use.
+    let Some(Urb) = kernel_safety::PoolBuffer::adopt(Urb, HIDUSB_URB_TAG, ExFreePoolWithTag) else {
         //
         // no memory
         //
         return;
-    }
+    };
 
     //
     // zero urb
     //
-    RtlZeroMemory(Urb as PVOID, size_of::<_URB_CONTROL_VENDOR_OR_CLASS_REQUEST>() as _);
+    RtlZeroMemory(Urb.as_ptr() as PVOID, size_of::<_URB_CONTROL_VENDOR_OR_CLASS_REQUEST>() as _);
 
     //
     // format urb
     //
     UsbBuildVendorRequest(
-        Urb,
+        Urb.as_ptr(),
         URB_FUNCTION_CLASS_INTERFACE as USHORT,
         size_of::<_URB_CONTROL_VENDOR_OR_CLASS_REQUEST>() as USHORT,
         USBD_TRANSFER_DIRECTION_IN,
@@ -487,12 +491,12 @@ pub unsafe fn Hid_GetProtocol(DeviceObject: PDEVICE_OBJECT) { unsafe {
     //
     // dispatch urb
     //
-    Hid_DispatchUrb(DeviceObject, Urb);
+    Hid_DispatchUrb(DeviceObject, Urb.as_ptr());
 
     //
     // free urb
     //
-    ExFreePoolWithTag(Urb as PVOID, HIDUSB_URB_TAG);
+    drop(Urb);
 
     //
     // boot protocol active 0x00 disabled 0x1

@@ -23,7 +23,7 @@ use ntkrnl_sys::ddk::{
     KeSetEvent, KeWaitForSingleObject, DRIVER_OBJECT, KEVENT, LARGE_INTEGER, NTSTATUS,
     PDEVICE_OBJECT, PDRIVER_OBJECT, PIRP, ULONG,
 };
-use ntkrnl_sys::driver_ddk::{IoCallDriver, IoCompleteRequest, PoCallDriver, PoStartNextPowerIrp};
+use ntkrnl_sys::driver_ddk::{IoCompleteRequest, PoCallDriver, PoStartNextPowerIrp};
 use ntkrnl_sys::inline::tier1::{IoGetCurrentIrpStackLocation, IoSkipCurrentIrpStackLocation};
 
 use crate::serial::nsprint;
@@ -209,8 +209,8 @@ pub unsafe fn dispatch(_device: PDEVICE_OBJECT, irp: PIRP) -> NTSTATUS {
                 // removal would have to stop it first. Not supported yet: say so.
                 nsprint!("[NETSTACK] PnP: platform NIC removal is not supported\n");
             }
-            IoSkipCurrentIrpStackLocation(irp);
-            IoCallDriver(lower, irp)
+            // SAFETY: the platform attachment stays live and no completion was installed.
+            ntkrnl_sys::forward::with_lower(lower, irp, |request| request.pass())
         }
         IRP_MJ_POWER => {
             PoStartNextPowerIrp(irp);
@@ -218,8 +218,7 @@ pub unsafe fn dispatch(_device: PDEVICE_OBJECT, irp: PIRP) -> NTSTATUS {
             PoCallDriver(lower, irp)
         }
         _ => {
-            IoSkipCurrentIrpStackLocation(irp);
-            IoCallDriver(lower, irp)
+            ntkrnl_sys::forward::with_lower(lower, irp, |request| request.pass())
         }
     }
 }

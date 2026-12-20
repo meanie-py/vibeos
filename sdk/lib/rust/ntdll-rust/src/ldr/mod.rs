@@ -7,4 +7,5 @@ pub mod ldrutils;
 pub mod verifier;
 pub mod ldrinit;
 pub mod ldrapi;
+mod resources;
 pub mod tlsdyn;

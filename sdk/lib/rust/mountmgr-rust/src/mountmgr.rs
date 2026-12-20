@@ -1,3 +1,4 @@
+use ntkrnl_sys::token::{with_token, BelowDispatch};
 use crate::types::*;
 use crate::glue::*;
 use ntkrnl_sys::globals::*;
@@ -121,7 +122,6 @@ const PNPNOTIFY_DEVICE_INTERFACE_INCLUDE_EXISTING_INTERFACES: u32 = 0x00000001;
 // Assumed external globals
 
 const TAGC_MOUNTMGR: u32 = 1098149453; // 'MmcM'
-const LETTER_POSITION: isize = 0xC; // drivers/storage/mountmgr/mntmgr.h
 const CUNC_LETTER_POSITION: isize = 4;
 const UNICODE_NULL: u16 = 0;
 #[no_mangle]
@@ -135,7 +135,8 @@ pub unsafe extern "C" fn MountMgrSendSyncDeviceIoCtl(
     FileObject: PFILE_OBJECT,
 ) -> NTSTATUS {
     let mut Status: NTSTATUS;
-    let mut Event: KEVENT = unsafe { core::mem::zeroed() };
+    let storage = core::pin::pin!(core::cell::UnsafeCell::<KEVENT>::new(core::mem::zeroed()));
+    let event_ptr = storage.get();
     let mut IoStatusBlock: _IO_STATUS_BLOCK = unsafe { core::mem::zeroed() };
     let mut Irp: PIRP;
 
@@ -159,7 +160,7 @@ pub unsafe extern "C" fn MountMgrSendSyncDeviceIoCtl(
         );
     }
 
-    KeInitializeEvent(&raw mut Event, _EVENT_TYPE_NotificationEvent, FALSE);
+    KeInitializeEvent(event_ptr, _EVENT_TYPE_NotificationEvent, FALSE);
     Irp = IoBuildDeviceIoControlRequest(
         IoControlCode,
         DeviceObject,
@@ -168,7 +169,7 @@ pub unsafe extern "C" fn MountMgrSendSyncDeviceIoCtl(
         OutputBuffer,
         OutputBufferLength,
         FALSE as BOOLEAN,
-        &raw mut Event,
+        event_ptr,
         &raw mut IoStatusBlock,
     );
 
@@ -183,13 +184,10 @@ pub unsafe extern "C" fn MountMgrSendSyncDeviceIoCtl(
 
     Status = IoCallDriver(DeviceObject, Irp);
     if Status == STATUS_PENDING {
-        KeWaitForSingleObject(
-            &raw mut Event as PVOID,
-            _KWAIT_REASON_Executive,
-            0i8,
-            FALSE,
-            core::ptr::null_mut(),
-        );
+        // The synchronous IRP signals its stack event after updating the IOSB.
+        with_token::<BelowDispatch, _>(|token| {
+            token.wait_event(event_ptr.cast(), |_| ())
+        });
         Status = IoStatusBlock.__bindgen_anon_1.Status;
     }
 
@@ -1073,9 +1071,10 @@ pub unsafe extern "C" fn MountMgrMountedDeviceArrival(
     if Status < 0 {
         SuggestedLinkName.Buffer = core::ptr::null_mut();
     }
-    if !SuggestedLinkName.Buffer.is_null() && IsDriveLetter(&raw mut SuggestedLinkName) != 0 {
-        (*DeviceInformation).SuggestedDriveLetter =
-            *SuggestedLinkName.Buffer.offset(LETTER_POSITION) as u8;
+    if !SuggestedLinkName.Buffer.is_null() {
+        if let Some(letter) = crate::symlink::suggested_letter(&raw const SuggestedLinkName) {
+            (*DeviceInformation).SuggestedDriveLetter = letter as u8;
+        }
     }
     KeWaitForSingleObject(
         &raw mut (*DeviceExtension).DeviceLock as *mut core::ffi::c_void,
@@ -1176,14 +1175,8 @@ pub unsafe extern "C" fn MountMgrMountedDeviceArrival(
                         } else {
                             i = 0;
                             while i < SymLinkCount {
-                                if IsDriveLetter(SymLinks.add(i as usize)) != 0 {
-                                    if *(*SymLinks.add(i as usize)).Buffer
-                                        .offset(LETTER_POSITION)
-                                        as i32
-                                        == Letter as i32
-                                    {
-                                        IntStatus = STATUS_SUCCESS;
-                                    }
+                                if crate::symlink::suggested_letter(SymLinks.add(i as usize)) == Some(Letter) {
+                                    IntStatus = STATUS_SUCCESS;
                                 }
                                 i = i.wrapping_add(1);
                             }
@@ -1563,185 +1556,174 @@ pub unsafe extern "C" fn MountMgrMountedDeviceRemoval(
     DeviceExtension: PDEVICE_EXTENSION,
     DeviceName: PUNICODE_STRING,
 ) {
-    let mut NextEntry: *mut LIST_ENTRY;
-    let mut DeviceEntry: *mut LIST_ENTRY;
-    let mut UniqueIdReplicate: *mut UNIQUE_ID_REPLICATE;
-    let mut SymlinkInformation: *mut SYMLINK_INFORMATION;
-    let mut AssociatedDevice: *mut ASSOCIATED_DEVICE_ENTRY;
-    let mut SavedLinkInformation: *mut SAVED_LINK_INFORMATION = core::mem::zeroed();
-    let mut DeviceInformation: *mut DEVICE_INFORMATION = core::mem::zeroed();
-    let mut CurrentDevice: *mut DEVICE_INFORMATION;
-
+    // DeviceLock has one permit. Keep the device extension alive until
+    // all list and notification work is finished, then return it with no boost.
     DbgPrint(c"[MNTMGR] removal: %wZ\n".as_ptr(), DeviceName);
-    // Acquire device exclusively
-    KeWaitForSingleObject(
-        core::ptr::addr_of_mut!((*DeviceExtension).DeviceLock) as *mut ::core::ffi::c_void,
-        _KWAIT_REASON_Executive,
-        0i8,
-        0u8, // FALSE
-        core::ptr::null_mut(),
-    );
+    with_token::<BelowDispatch, _>(|token| {
+        token.with_permit((&raw mut (*DeviceExtension).DeviceLock).cast(), |_| {
+            let mut NextEntry: *mut LIST_ENTRY;
+            let mut DeviceEntry: *mut LIST_ENTRY;
+            let mut UniqueIdReplicate: *mut UNIQUE_ID_REPLICATE;
+            let mut SymlinkInformation: *mut SYMLINK_INFORMATION;
+            let mut AssociatedDevice: *mut ASSOCIATED_DEVICE_ENTRY;
+            let mut SavedLinkInformation: *mut SAVED_LINK_INFORMATION = core::mem::zeroed();
+            let mut DeviceInformation: *mut DEVICE_INFORMATION = core::mem::zeroed();
+            let mut CurrentDevice: *mut DEVICE_INFORMATION;
 
-    // Look for the leaving device
-    NextEntry = (*DeviceExtension).DeviceListHead.Flink;
-    while NextEntry != core::ptr::addr_of_mut!((*DeviceExtension).DeviceListHead) {
-        DeviceInformation = (NextEntry as usize)
-            .wrapping_sub(core::mem::offset_of!(DEVICE_INFORMATION, DeviceListEntry))
-            as *mut DEVICE_INFORMATION;
-
-        if RtlCompareUnicodeString(
-            core::ptr::addr_of_mut!((*DeviceInformation).SymbolicName),
-            DeviceName,
-            1, // TRUE
-        ) == 0 {
-            break;
-        }
-        NextEntry = (*NextEntry).Flink;
-    }
-
-    // If we found it
-    if NextEntry != core::ptr::addr_of_mut!((*DeviceExtension).DeviceListHead) {
-        // If it's asked to keep links, then, prepare to save them
-        if (*DeviceInformation).KeepLinks != 0 {
-            SavedLinkInformation = ExAllocatePoolWithTag(
-                PagedPool,
-                core::mem::size_of::<SAVED_LINK_INFORMATION>(),
-                1098149453u32,
-            ) as *mut SAVED_LINK_INFORMATION;
-            if SavedLinkInformation.is_null() {
-                (*DeviceInformation).KeepLinks = 0; // FALSE
-            }
-        }
-
-        // If it's possible (and asked), start to save them
-        if (*DeviceInformation).KeepLinks != 0 {
-            InsertTailList(
-                core::ptr::addr_of_mut!((*DeviceExtension).SavedLinksListHead),
-                core::ptr::addr_of_mut!((*SavedLinkInformation).SavedLinksListEntry),
-            );
-            InitializeListHead(core::ptr::addr_of_mut!((*SavedLinkInformation).SymbolicLinksListHead));
-            (*SavedLinkInformation).UniqueId = (*DeviceInformation).UniqueId;
-        }
-
-        // For all the symlinks
-        while !IsListEmpty(core::ptr::addr_of_mut!((*DeviceInformation).SymbolicLinksListHead)) {
-            NextEntry = RemoveHeadList(core::ptr::addr_of_mut!((*DeviceInformation).SymbolicLinksListHead));
-            SymlinkInformation = (NextEntry as usize)
-                .wrapping_sub(core::mem::offset_of!(SYMLINK_INFORMATION, SymbolicLinksListEntry))
-                as *mut SYMLINK_INFORMATION;
-
-            if (*DeviceInformation).KeepLinks != 0 {
-                InsertTailList(
-                    core::ptr::addr_of_mut!((*SavedLinkInformation).SymbolicLinksListHead),
-                    core::ptr::addr_of_mut!((*SymlinkInformation).SymbolicLinksListEntry),
-                );
-            } else {
-                GlobalDeleteSymbolicLink(core::ptr::addr_of_mut!((*SymlinkInformation).Name));
-                ExFreePoolWithTag((*SymlinkInformation).Name.Buffer as *mut ::core::ffi::c_void, 1098149453u32);
-                ExFreePoolWithTag(SymlinkInformation as *mut ::core::ffi::c_void, 1098149453u32);
-            }
-        }
-
-        // Free all the replicated unique IDs
-        while !IsListEmpty(core::ptr::addr_of_mut!((*DeviceInformation).ReplicatedUniqueIdsListHead)) {
-            NextEntry = RemoveHeadList(core::ptr::addr_of_mut!((*DeviceInformation).ReplicatedUniqueIdsListHead));
-            UniqueIdReplicate = (NextEntry as usize)
-                .wrapping_sub(core::mem::offset_of!(UNIQUE_ID_REPLICATE, ReplicatedUniqueIdsListEntry))
-                as *mut UNIQUE_ID_REPLICATE;
-
-            ExFreePoolWithTag((*UniqueIdReplicate).UniqueId as *mut ::core::ffi::c_void, 1098149453u32);
-            ExFreePoolWithTag(UniqueIdReplicate as *mut ::core::ffi::c_void, 1098149453u32);
-        }
-
-        while !IsListEmpty(core::ptr::addr_of_mut!((*DeviceInformation).AssociatedDevicesHead)) {
-            NextEntry = RemoveHeadList(core::ptr::addr_of_mut!((*DeviceInformation).AssociatedDevicesHead));
-            AssociatedDevice = (NextEntry as usize)
-                .wrapping_sub(core::mem::offset_of!(ASSOCIATED_DEVICE_ENTRY, AssociatedDevicesEntry))
-                as *mut ASSOCIATED_DEVICE_ENTRY;
-
-            (*DeviceInformation).NoDatabase = 1; // TRUE
-            ExFreePoolWithTag((*AssociatedDevice).String.Buffer as *mut ::core::ffi::c_void, 1098149453u32);
-            ExFreePoolWithTag(AssociatedDevice as *mut ::core::ffi::c_void, 1098149453u32);
-        }
-
-        // Remove device from the device list
-        RemoveEntryList(core::ptr::addr_of_mut!((*DeviceInformation).DeviceListEntry));
-
-        // If there are still devices, check if some were associated with ours
-        if !IsListEmpty(core::ptr::addr_of_mut!((*DeviceInformation).DeviceListEntry)) {
+            // Look for the leaving device
             NextEntry = (*DeviceExtension).DeviceListHead.Flink;
             while NextEntry != core::ptr::addr_of_mut!((*DeviceExtension).DeviceListHead) {
-                CurrentDevice = (NextEntry as usize)
+                DeviceInformation = (NextEntry as usize)
                     .wrapping_sub(core::mem::offset_of!(DEVICE_INFORMATION, DeviceListEntry))
                     as *mut DEVICE_INFORMATION;
 
-                DeviceEntry = (*CurrentDevice).AssociatedDevicesHead.Flink;
-                while DeviceEntry != core::ptr::addr_of_mut!((*CurrentDevice).AssociatedDevicesHead) {
-                    // DIVERGES from mountmgr.c, which takes CONTAINING_RECORD of `NextEntry` --
-                    // the OUTER DeviceListHead link, i.e. a DEVICE_INFORMATION read as an
-                    // ASSOCIATED_DEVICE_ENTRY -- so the owner test compared garbage and a match
-                    // would unlink and free a live DEVICE_INFORMATION. This loop walks
-                    // `DeviceEntry`; the record is taken from it before it advances, so the
-                    // free below never touches the link it continues from.
-                    AssociatedDevice = (DeviceEntry as usize)
-                        .wrapping_sub(core::mem::offset_of!(ASSOCIATED_DEVICE_ENTRY, AssociatedDevicesEntry))
-                        as *mut ASSOCIATED_DEVICE_ENTRY;
-                    DeviceEntry = (*DeviceEntry).Flink;
-
-                    if (*AssociatedDevice).DeviceInformation != DeviceInformation {
-                        continue;
-                    }
-
-                    RemoveEntryList(core::ptr::addr_of_mut!((*AssociatedDevice).AssociatedDevicesEntry));
-                    ExFreePoolWithTag((*AssociatedDevice).String.Buffer as *mut ::core::ffi::c_void, 1098149453u32);
-                    ExFreePoolWithTag(AssociatedDevice as *mut ::core::ffi::c_void, 1098149453u32);
+                if RtlCompareUnicodeString(
+                    core::ptr::addr_of_mut!((*DeviceInformation).SymbolicName),
+                    DeviceName,
+                    1, // TRUE
+                ) == 0 {
+                    break;
                 }
                 NextEntry = (*NextEntry).Flink;
             }
-        }
 
-        // Finally, clean up device name, symbolic name
-        ExFreePoolWithTag((*DeviceInformation).SymbolicName.Buffer as *mut ::core::ffi::c_void, 1098149453u32);
-        if (*DeviceInformation).KeepLinks == 0 {
-            ExFreePoolWithTag((*DeviceInformation).UniqueId as *mut ::core::ffi::c_void, 1098149453u32);
-        }
-        ExFreePoolWithTag((*DeviceInformation).DeviceName.Buffer as *mut ::core::ffi::c_void, 1098149453u32);
+            // If we found it
+            if NextEntry != core::ptr::addr_of_mut!((*DeviceExtension).DeviceListHead) {
+                // If it's asked to keep links, then, prepare to save them
+                if (*DeviceInformation).KeepLinks != 0 {
+                    SavedLinkInformation = ExAllocatePoolWithTag(
+                        PagedPool,
+                        core::mem::size_of::<SAVED_LINK_INFORMATION>(),
+                        1098149453u32,
+                    ) as *mut SAVED_LINK_INFORMATION;
+                    if SavedLinkInformation.is_null() {
+                        (*DeviceInformation).KeepLinks = 0; // FALSE
+                    }
+                }
 
-        // Unregister notifications
-        if !(*DeviceInformation).TargetDeviceNotificationEntry.is_null() {
-            IoUnregisterPlugPlayNotification((*DeviceInformation).TargetDeviceNotificationEntry);
-        }
+                // If it's possible (and asked), start to save them
+                if (*DeviceInformation).KeepLinks != 0 {
+                    InsertTailList(
+                        core::ptr::addr_of_mut!((*DeviceExtension).SavedLinksListHead),
+                        core::ptr::addr_of_mut!((*SavedLinkInformation).SavedLinksListEntry),
+                    );
+                    InitializeListHead(core::ptr::addr_of_mut!((*SavedLinkInformation).SymbolicLinksListHead));
+                    (*SavedLinkInformation).UniqueId = (*DeviceInformation).UniqueId;
+                }
 
-        // And leave
-        ExFreePoolWithTag(DeviceInformation as *mut ::core::ffi::c_void, 1098149453u32);
-    } else {
-        // We didn't find device, perhaps because it was offline
-        NextEntry = (*DeviceExtension).OfflineDeviceListHead.Flink;
-        while NextEntry != core::ptr::addr_of_mut!((*DeviceExtension).OfflineDeviceListHead) {
-            DeviceInformation = (NextEntry as usize)
-                .wrapping_sub(core::mem::offset_of!(DEVICE_INFORMATION, DeviceListEntry))
-                as *mut DEVICE_INFORMATION;
+                // For all the symlinks
+                while !IsListEmpty(core::ptr::addr_of_mut!((*DeviceInformation).SymbolicLinksListHead)) {
+                    NextEntry = RemoveHeadList(core::ptr::addr_of_mut!((*DeviceInformation).SymbolicLinksListHead));
+                    SymlinkInformation = (NextEntry as usize)
+                        .wrapping_sub(core::mem::offset_of!(SYMLINK_INFORMATION, SymbolicLinksListEntry))
+                        as *mut SYMLINK_INFORMATION;
 
-            if RtlCompareUnicodeString(
-                core::ptr::addr_of_mut!((*DeviceInformation).SymbolicName),
-                DeviceName,
-                1, // TRUE
-            ) == 0 {
+                    if (*DeviceInformation).KeepLinks != 0 {
+                        InsertTailList(
+                            core::ptr::addr_of_mut!((*SavedLinkInformation).SymbolicLinksListHead),
+                            core::ptr::addr_of_mut!((*SymlinkInformation).SymbolicLinksListEntry),
+                        );
+                    } else {
+                        GlobalDeleteSymbolicLink(core::ptr::addr_of_mut!((*SymlinkInformation).Name));
+                        ExFreePoolWithTag((*SymlinkInformation).Name.Buffer as *mut ::core::ffi::c_void, 1098149453u32);
+                        ExFreePoolWithTag(SymlinkInformation as *mut ::core::ffi::c_void, 1098149453u32);
+                    }
+                }
+
+                // Free all the replicated unique IDs
+                while !IsListEmpty(core::ptr::addr_of_mut!((*DeviceInformation).ReplicatedUniqueIdsListHead)) {
+                    NextEntry = RemoveHeadList(core::ptr::addr_of_mut!((*DeviceInformation).ReplicatedUniqueIdsListHead));
+                    UniqueIdReplicate = (NextEntry as usize)
+                        .wrapping_sub(core::mem::offset_of!(UNIQUE_ID_REPLICATE, ReplicatedUniqueIdsListEntry))
+                        as *mut UNIQUE_ID_REPLICATE;
+
+                    ExFreePoolWithTag((*UniqueIdReplicate).UniqueId as *mut ::core::ffi::c_void, 1098149453u32);
+                    ExFreePoolWithTag(UniqueIdReplicate as *mut ::core::ffi::c_void, 1098149453u32);
+                }
+
+                while !IsListEmpty(core::ptr::addr_of_mut!((*DeviceInformation).AssociatedDevicesHead)) {
+                    NextEntry = RemoveHeadList(core::ptr::addr_of_mut!((*DeviceInformation).AssociatedDevicesHead));
+                    AssociatedDevice = (NextEntry as usize)
+                        .wrapping_sub(core::mem::offset_of!(ASSOCIATED_DEVICE_ENTRY, AssociatedDevicesEntry))
+                        as *mut ASSOCIATED_DEVICE_ENTRY;
+
+                    (*DeviceInformation).NoDatabase = 1; // TRUE
+                    ExFreePoolWithTag((*AssociatedDevice).String.Buffer as *mut ::core::ffi::c_void, 1098149453u32);
+                    ExFreePoolWithTag(AssociatedDevice as *mut ::core::ffi::c_void, 1098149453u32);
+                }
+
+                // Remove device from the device list
                 RemoveEntryList(core::ptr::addr_of_mut!((*DeviceInformation).DeviceListEntry));
-                MountMgrFreeDeadDeviceInfo(DeviceInformation);
-                break;
-            }
-            NextEntry = (*NextEntry).Flink;
-        }
-    }
 
-    // Release driver
-    KeReleaseSemaphore(
-        core::ptr::addr_of_mut!((*DeviceExtension).DeviceLock),
-        IO_NO_INCREMENT as i32,
-        1,
-        0, // FALSE
-    );
+                // If there are still devices, check if some were associated with ours
+                if !IsListEmpty(core::ptr::addr_of_mut!((*DeviceInformation).DeviceListEntry)) {
+                    NextEntry = (*DeviceExtension).DeviceListHead.Flink;
+                    while NextEntry != core::ptr::addr_of_mut!((*DeviceExtension).DeviceListHead) {
+                        CurrentDevice = (NextEntry as usize)
+                            .wrapping_sub(core::mem::offset_of!(DEVICE_INFORMATION, DeviceListEntry))
+                            as *mut DEVICE_INFORMATION;
+
+                        DeviceEntry = (*CurrentDevice).AssociatedDevicesHead.Flink;
+                        while DeviceEntry != core::ptr::addr_of_mut!((*CurrentDevice).AssociatedDevicesHead) {
+                            // DIVERGES from mountmgr.c, which takes CONTAINING_RECORD of `NextEntry` --
+                            // the OUTER DeviceListHead link, i.e. a DEVICE_INFORMATION read as an
+                            // ASSOCIATED_DEVICE_ENTRY -- so the owner test compared garbage and a match
+                            // would unlink and free a live DEVICE_INFORMATION. This loop walks
+                            // `DeviceEntry`; the record is taken from it before it advances, so the
+                            // free below never touches the link it continues from.
+                            AssociatedDevice = (DeviceEntry as usize)
+                                .wrapping_sub(core::mem::offset_of!(ASSOCIATED_DEVICE_ENTRY, AssociatedDevicesEntry))
+                                as *mut ASSOCIATED_DEVICE_ENTRY;
+                            DeviceEntry = (*DeviceEntry).Flink;
+
+                            if (*AssociatedDevice).DeviceInformation != DeviceInformation {
+                                continue;
+                            }
+
+                            RemoveEntryList(core::ptr::addr_of_mut!((*AssociatedDevice).AssociatedDevicesEntry));
+                            ExFreePoolWithTag((*AssociatedDevice).String.Buffer as *mut ::core::ffi::c_void, 1098149453u32);
+                            ExFreePoolWithTag(AssociatedDevice as *mut ::core::ffi::c_void, 1098149453u32);
+                        }
+                        NextEntry = (*NextEntry).Flink;
+                    }
+                }
+
+                // Finally, clean up device name, symbolic name
+                ExFreePoolWithTag((*DeviceInformation).SymbolicName.Buffer as *mut ::core::ffi::c_void, 1098149453u32);
+                if (*DeviceInformation).KeepLinks == 0 {
+                    ExFreePoolWithTag((*DeviceInformation).UniqueId as *mut ::core::ffi::c_void, 1098149453u32);
+                }
+                ExFreePoolWithTag((*DeviceInformation).DeviceName.Buffer as *mut ::core::ffi::c_void, 1098149453u32);
+
+                // Unregister notifications
+                if !(*DeviceInformation).TargetDeviceNotificationEntry.is_null() {
+                    IoUnregisterPlugPlayNotification((*DeviceInformation).TargetDeviceNotificationEntry);
+                }
+
+                // And leave
+                ExFreePoolWithTag(DeviceInformation as *mut ::core::ffi::c_void, 1098149453u32);
+            } else {
+                // We didn't find device, perhaps because it was offline
+                NextEntry = (*DeviceExtension).OfflineDeviceListHead.Flink;
+                while NextEntry != core::ptr::addr_of_mut!((*DeviceExtension).OfflineDeviceListHead) {
+                    DeviceInformation = (NextEntry as usize)
+                        .wrapping_sub(core::mem::offset_of!(DEVICE_INFORMATION, DeviceListEntry))
+                        as *mut DEVICE_INFORMATION;
+
+                    if RtlCompareUnicodeString(
+                        core::ptr::addr_of_mut!((*DeviceInformation).SymbolicName),
+                        DeviceName,
+                        1, // TRUE
+                    ) == 0 {
+                        RemoveEntryList(core::ptr::addr_of_mut!((*DeviceInformation).DeviceListEntry));
+                        MountMgrFreeDeadDeviceInfo(DeviceInformation);
+                        break;
+                    }
+                    NextEntry = (*NextEntry).Flink;
+                }
+            }
+        })
+    });
 }
 
 #[no_mangle]

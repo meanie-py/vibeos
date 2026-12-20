@@ -73,7 +73,6 @@ from .config import (
     NTOSKRNL_DIR,
     REACTOS_ROOT,
     RUST_DIR,
-    RUSTCONV_RESPONSES_DIR,
     SHELL32_ISLAND_FILES,
     TARGETS,
     cost_usd,
@@ -81,6 +80,7 @@ from .config import (
     detect_target,
     make_user_dll_target,
 )
+from .config import responses_dir as config_responses_dir
 from .cpp_bridge import validate_reference, write_bridge
 from .cpp_com import (
     KEPT_DIAGNOSTICS_STRIPPED,
@@ -172,7 +172,6 @@ from .resolver import print_resolve_result, resolve
 from .resolver import resolve as file_resolve
 from .response_cache import (
     PREAMBLE_KEY,
-    RESPONSES_DIR,
     ExactBodyTranslationMemory,
     ResponseCache,
     bank_base,
@@ -180,6 +179,7 @@ from .response_cache import (
     require_no_namespace_rebuy,
 )
 from .response_cache import _hash as _response_body_hash
+from .response_cache import responses_dir as response_cache_dir
 from .scanner import _CPP_SUFFIXES, print_scan_result, scan_file
 from .seh_classifier import classify_directory, classify_file, print_classification, to_json
 from .sink import (
@@ -983,6 +983,26 @@ def _preamble_has_translatable_content(preamble_src: str, tu_text: str | None = 
             prefix = r"\s+".join(map(re.escape, stripped.split()))
             if re.search(rf"^\s*{prefix}\s+(?:[A-Za-z_]\w*\s+)*[A-Za-z_]\w*\s*\(", tu_text, re.M):
                 continue
+        # A specifier macro the TU only uses to head its function definitions (loadperf
+        # stubs.c: `#define LOADPERF_FUNCTION DWORD WINAPI`, then `LOADPERF_FUNCTION\n
+        # BackupPerfRegistryToFileW(...)`). The functions are translated with it expanded,
+        # so it has no Rust rendering of its own; the model said "no declarations to emit"
+        # in prose, which does not parse, and the TU went to NO BODY twice with 8/8 bodies.
+        d = re.match(
+            r"^#\s*define\s+([A-Za-z_]\w*)\s+([A-Za-z_]\w*(?:\s+[A-Za-z_]\w*)*)$", stripped
+        )
+        if d and tu_text is not None:
+            name = re.escape(d.group(1))
+            uses = [
+                u
+                for u in re.finditer(rf"(?<![\w#]){name}\b", tu_text)
+                if not re.search(r"#\s*define\s+$", tu_text[max(0, u.start() - 40) : u.start()])
+            ]
+            if uses and all(
+                re.match(rf"{name}\s+(?:[A-Za-z_]\w*\s+)*[A-Za-z_]\w*\s*\(", tu_text[u.start() :])
+                for u in uses
+            ):
+                continue
         return True  # any surviving token => real content
     return False
 
@@ -1690,7 +1710,7 @@ def cmd_crate_repair(args):
         features=args.features.split(",") if args.features else (),
     )
     crate_repair.print_session(session, as_json=args.json)
-    if session.status in ("regressed", "max_passes"):
+    if session.status in ("regressed", "masked", "max_passes"):
         sys.exit(1)
 
 
@@ -3744,7 +3764,7 @@ def cmd_translate(args):
         partial_replayed: set[str] = set()
         partial_rejects: dict[str, str] = {}
         if cpp_com_mode and not no_resume:
-            run_dirs = sorted(RESPONSES_DIR.glob(f"*-{c_file.name}"), reverse=True)
+            run_dirs = sorted(response_cache_dir().glob(f"*-{c_file.name}"), reverse=True)
             for dep in sorted_deps:
                 if (
                     dep.name in deterministic_workers
@@ -5528,7 +5548,7 @@ def cmd_body_audit(args):
 
 def cmd_bank_audit(args):
     """Report paid translation output that never made it into the tree."""
-    responses = Path(args.responses) if args.responses else RUSTCONV_RESPONSES_DIR
+    responses = Path(args.responses) if args.responses else config_responses_dir()
     rust_root = Path(args.tree) if args.tree else RUST_DIR
     if not responses.is_dir():
         raise ValueError(f"no response bank at {responses}")

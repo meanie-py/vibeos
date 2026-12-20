@@ -2,34 +2,9 @@
 //! stays raw across the FFI call. Success shadows the slot with
 //! an ObRef. A named drop preserves the original unlock / write-back order.
 //! Review the native contracts and indirect callees before accepting edits.
-use std::{collections::BTreeSet, fs, ops::Range, path::Path};
-use tree_sitter::{Node, Parser};
-
-type Edit = (Range<usize>, String);
-
-fn text<'a>(n: Node, src: &'a str) -> &'a str {
-    &src[n.byte_range()]
-}
-
-fn children(n: Node) -> Vec<Node> {
-    let mut c = n.walk();
-    n.named_children(&mut c)
-        .filter(|n| !matches!(n.kind(), "line_comment" | "block_comment"))
-        .collect()
-}
-
-fn walk<'a>(n: Node<'a>, f: &mut impl FnMut(Node<'a>)) {
-    f(n);
-    let mut cursor = n.walk();
-    for child in n.named_children(&mut cursor) {
-        walk(child, f);
-    }
-}
-
-fn direct<'a>(call: Node<'a>, src: &str, name: &str) -> Option<Vec<Node<'a>>> {
-    (call.kind() == "call_expression" && text(call.child_by_field_name("function")?, src) == name)
-        .then(|| children(call.child_by_field_name("arguments").unwrap()))
-}
+use crate::ownership_codemod::*;
+use std::{collections::BTreeSet, fs, path::Path};
+use tree_sitter::Node;
 
 fn lookup<'a>(stmt: Node, src: &'a str) -> Option<(&'a str, &'a str)> {
     let (status, call) = match stmt.kind() {
@@ -96,19 +71,6 @@ fn release(stmt: Node, src: &str, var: &str) -> bool {
     value == var
         || value == format!("{var} as PVOID")
         || value == format!("{var} as *mut core::ffi::c_void")
-}
-
-fn sibling(mut n: Node, next: bool) -> Option<Node> {
-    loop {
-        n = if next {
-            n.next_named_sibling()?
-        } else {
-            n.prev_named_sibling()?
-        };
-        if !matches!(n.kind(), "line_comment" | "block_comment") {
-            return Some(n);
-        }
-    }
 }
 
 fn plain_return<'a>(stmt: Node, src: &'a str) -> Option<&'a str> {
@@ -391,24 +353,6 @@ fn scoped_edits(
     Some(edits)
 }
 
-#[derive(Default)]
-struct Plan {
-    edits: Vec<Edit>,
-    sites: Vec<(usize, String, String)>,
-}
-
-fn parse(src: &str) -> Result<tree_sitter::Tree, String> {
-    let mut parser = Parser::new();
-    parser
-        .set_language(&tree_sitter_rust::LANGUAGE.into())
-        .map_err(|e| e.to_string())?;
-    let tree = parser.parse(src, None).ok_or("Rust parse failed")?;
-    if tree.root_node().has_error() {
-        return Err("Rust parser reported an error, refusing edits".into());
-    }
-    Ok(tree)
-}
-
 fn plan(src: &str, only: &BTreeSet<String>) -> Result<Plan, String> {
     let tree = parse(src)?;
     let mut plan = Plan::default();
@@ -521,21 +465,6 @@ fn paired<'s>(
     Some((second.start_position().row + 1, other, edits))
 }
 
-fn render(src: &str, mut edits: Vec<Edit>) -> Result<String, String> {
-    edits.sort_by_key(|(r, _)| r.start);
-    let mut out = src.to_owned();
-    let mut limit = src.len();
-    for (r, v) in edits.into_iter().rev() {
-        if r.end > limit {
-            return Err("overlapping handle scopes".into());
-        }
-        limit = r.start;
-        out.replace_range(r, &v);
-    }
-    parse(&out)?;
-    Ok(out)
-}
-
 /// Shared with scan_ob_refcount. Require the ordinary callback pair at the
 /// crate root. Matching through aliases or globs needs name resolution.
 pub fn has_handle_refs(lib: &str) -> Result<bool, String> {
@@ -569,82 +498,22 @@ pub fn has_handle_refs(lib: &str) -> Result<bool, String> {
 }
 
 pub fn cli(root: &Path, args: &[String]) -> Result<u8, String> {
-    let usage = "usage: tools/codegen obref-codemod [--write] [--only NtFunction]... \
-                 sdk/lib/rust/CRATE/src/FILE.rs ...";
-    let mut write = false;
-    let mut only = BTreeSet::new();
-    let mut files = BTreeSet::new();
-    let mut args = args.iter();
-    while let Some(a) = args.next() {
-        match a.as_str() {
-            "--write" => write = true,
-            "--only" => {
-                only.insert(args.next().ok_or(usage)?.clone());
-            }
-            _ if a.starts_with('-') => return Err(usage.into()),
-            _ => {
-                files.insert(a);
-            }
-        }
-    }
-    if files.is_empty() {
-        return Err(usage.into());
-    }
-    let base = root
-        .join("sdk/lib/rust")
-        .canonicalize()
-        .map_err(|e| e.to_string())?;
-    let mut changes = vec![];
-    let mut count = 0;
-    let mut matched = BTreeSet::new();
-    for file in files {
-        let path = root
-            .join(file)
-            .canonicalize()
-            .map_err(|e| format!("{file}: {e}"))?;
-        let rel = path.strip_prefix(&base).map_err(|_| usage)?;
-        let krate = base.join(rel.iter().next().ok_or(usage)?);
-        if !path.starts_with(krate.join("src")) || !file.ends_with(".rs") {
-            return Err(usage.into());
-        }
-        let src = fs::read_to_string(&path).map_err(|e| e.to_string())?;
-        let plan = plan(&src, &only).map_err(|e| format!("{file}: {e}"))?;
-        if plan.sites.is_empty() {
-            continue;
-        }
-        for (line, name, var) in &plan.sites {
-            println!("{file}:{line} {name} {var}");
-            matched.insert(name.clone());
-        }
-        count += plan.sites.len();
-        let out = render(&src, plan.edits)?;
-        if write {
+    run(
+        root,
+        args,
+        "obref-codemod",
+        "handle references",
+        plan,
+        |krate| {
             let lib = fs::read_to_string(krate.join("src/lib.rs")).map_err(|e| e.to_string())?;
             if !has_handle_refs(&lib)? {
-                return Err(format!(
-                    "{file}: bind crate::HANDLE_REFS to the kernel ObjectReferences pair first"
-                ));
+                return Err(
+                    "bind crate::HANDLE_REFS to the kernel ObjectReferences pair first".into(),
+                );
             }
-            changes.push((path, src, out));
-        }
-    }
-    if !only.is_subset(&matched) {
-        return Err(format!(
-            "no eligible lookup for {:?}",
-            only.difference(&matched).collect::<Vec<_>>()
-        ));
-    }
-    for (path, src, out) in changes {
-        if fs::read_to_string(&path).map_err(|e| e.to_string())? != src {
-            return Err(format!("{} changed during review", path.display()));
-        }
-        fs::write(&path, out).map_err(|e| e.to_string())?;
-    }
-    println!(
-        "{} {count} handle references",
-        if write { "converted" } else { "would convert" }
-    );
-    Ok(0)
+            Ok(())
+        },
+    )
 }
 
 #[cfg(test)]
@@ -883,44 +752,9 @@ mod tests {
     // or a leftover raw release must not compile.
     #[test]
     fn generated_owners_balance_success_and_failure_paths() {
-        use std::process::Command;
         let src = include_str!("obref_fixture.rs.in");
         let p = plan(src, &BTreeSet::new()).unwrap();
         assert_eq!(p.sites.len(), 4);
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap();
-        let dir = std::env::temp_dir().join(format!(
-            "vibeos-obref-test-{}-{}",
-            std::process::id(),
-            now.as_nanos()
-        ));
-        fs::create_dir(&dir).unwrap();
-        let lib = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../sdk/lib/rust/kernel-safety/src/lib.rs");
-        fs::write(dir.join("fixture.rs"), render(src, p.edits).unwrap()).unwrap();
-        let run = |command: &mut Command| {
-            let output = command.current_dir(&dir).output().unwrap();
-            assert!(
-                output.status.success(),
-                "{command:?}: {}",
-                String::from_utf8_lossy(&output.stderr)
-            );
-        };
-        run(Command::new("rustc")
-            .args([
-                "--edition=2021",
-                "--crate-name=kernel_safety",
-                "--crate-type=rlib",
-            ])
-            .arg(lib));
-        run(Command::new("rustc").args([
-            "--edition=2021",
-            "--extern",
-            "kernel_safety=libkernel_safety.rlib",
-            "fixture.rs",
-        ]));
-        run(&mut Command::new(dir.join("fixture")));
-        fs::remove_dir_all(dir).unwrap();
+        run_fixture(&render(src, p.edits).unwrap());
     }
 }

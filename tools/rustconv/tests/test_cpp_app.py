@@ -173,6 +173,25 @@ def test_assemble_moves_translated_bodies_into_their_class():
     assert cpp_app.assemble(out, _model()) == out  # idempotent: replay re-runs it
 
 
+def test_assemble_does_not_count_a_brace_inside_a_literal_or_comment():
+    """browseui's LoadMRUList tests `MRUList[n] <= '}' as u16`: counting that brace ended
+    the method early, its tail (`return S_OK; }`) was left at the top of the file, and the
+    crate stopped parsing. A lifetime is no char literal."""
+    rust = (
+        "use crate::prelude::*;\n"
+        "unsafe fn audio_membuffer__alloc__1(this_: *mut audio_membuffer, c: u16) -> i32 {\n"
+        "    if c <= '}' as u16 && c != b'{' as u16 { return 1; } // a } in a comment\n"
+        '    let s = "}}"; /* { */\n'
+        "    return 0;\n}\n"
+        "unsafe fn helper<'a>(x: &'a i32) -> &'a i32 { x }\n"
+    )
+    out = cpp_app.assemble(rust, _model())
+    method = out[out.index("impl audio_membuffer {") :]
+    assert "return 0;" in method
+    assert out.index("unsafe fn helper<'a>") < out.index("impl audio_membuffer {")
+    assert "return 0;" not in out[: out.index("impl audio_membuffer {")]
+
+
 def test_msg_map_order_is_kept_and_comments_dropped():
     text = """BEGIN_MSG_MAP(CCanvasWindow)
         MESSAGE_HANDLER(WM_SIZE, OnSize) // resize
@@ -195,6 +214,14 @@ def test_ctor_args_normalizes_clangs_declarator_ranges():
 
 def test_lowering_edits_apply_right_to_left_keeping_insertion_order():
     assert cpp_lower._apply("a b", [(2, 0, "X"), (2, 0, "Y"), (0, 1, "Z")]) == "Z XYb"
+
+
+def test_an_insertion_lands_in_front_of_a_replacement_at_the_same_offset():
+    """shdocvw: `SID_SWebBrowserApp` inlined to its expansion AND wrapped `&( )` as a
+    reference argument, the replacement discovered after the insertion."""
+    text = "f(p, SID_X, q)"
+    edits = [(5, 0, "&("), (10, 0, ")"), (5, 5, "(IID_Y)")]
+    assert cpp_lower._apply(text, edits) == "f(p, &((IID_Y)), q)"
 
 
 def test_a_derived_class_extends_its_primary_bases_vtable():
@@ -342,6 +369,40 @@ def test_a_com_slot_takes_the_overload_with_its_arity():
     assert one != two
     assert f".{one}(h, b) }}" in rs
     assert f".{two}(h) }}" in rs
+
+
+def test_a_com_slot_picks_the_same_arity_overload_whose_types_match():
+    """browseui's CInternetToolbar: IExplorerToolbar::SetState(guid, long, long) beside a
+    private SetState(guid, long, OLECMD*). Declaration order put the OLECMD* helper in the
+    slot and handed it a long."""
+    island = (
+        "#[repr(C)]\npub struct IAVtbl {\n    pub SetState: ::core::option::Option<\n"
+        '        unsafe extern "system" fn(This: *mut IA, c: i32, s: i32) -> HRESULT,\n'
+        "    >,\n}\n"
+    )
+    c = ClassModel("W", "W", "class", "w.h", polymorphic=True)
+    c.bases = [Base("IA", "public")]
+    for params, virtual in (
+        ([("c", "long"), ("p", "OLECMD *")], False),
+        ([("c", "long"), ("s", "long")], True),
+    ):
+        c.methods.append(
+            _m(
+                "SetState",
+                params=params,
+                ret="HRESULT",
+                virtual=virtual,
+                body=("w.h", 0, 1),
+                lowered="{ return 0; }",
+            )
+        )
+    _assign_names(c)
+    m = ModuleModel()
+    m.classes[c.qualified] = c
+    rs = cpp_app.render_classes(m, frozenset(), island)
+    helper, over = c.methods[0].rust_name, c.methods[1].rust_name
+    assert f".{over}(c, s) }}" in rs
+    assert f".{helper}(c, s) }}" not in rs
 
 
 def test_a_struct_table_is_zipped_with_its_declared_fields():
@@ -955,7 +1016,7 @@ def test_a_property_page_gets_rosdlgs_glue_and_its_overrides():
     assert "atl_rust::win::property_page_init(this_, 101 as u16, core::ptr::null())" in rs
     assert "atl_rust::win::create_property_page_from(&self.m_psp)" in rs
     assert "impl atl_rust::win::PropertyPage for P {" in rs
-    assert "unsafe fn on_apply(&mut self) -> i32 { self.OnApply() as i32 }" in rs
+    assert "    fn on_apply(&mut self) -> i32 { unsafe { self.OnApply() as i32 } }" in rs
     # A hook the class does not declare keeps the C++ base's default (the trait's).
     assert "on_set_active" not in rs
     assert "atl_rust::win::property_page_map(self as *mut Self, hwnd, msg, l, result)" in rs
@@ -1463,7 +1524,11 @@ def test_a_redeclared_base_method_overrides_its_slot_and_adds_none():
     model = ModuleModel(classes={"IWinEventHandler": _iwineventhandler()})
     h = cpp_app.Hierarchy(model, cpp_app.parse_com_vtbls(_IUNKNOWN_ISLAND))
     assert [s.name for s in h.com["IWinEventHandler"]] == [
-        "QueryInterface", "AddRef", "Release", "OnWinEvent", "IsWindowOwner"
+        "QueryInterface",
+        "AddRef",
+        "Release",
+        "OnWinEvent",
+        "IsWindowOwner",
     ]
 
 
@@ -2133,14 +2198,14 @@ def test_a_dropped_generated_static_takes_its_attributes():
         "pub static CLSID_X: GUID = GUID { Data1: 1, Data4: [0; 8] };\n"
         "\n"
         "#[no_mangle]\n"
-        "pub unsafe extern \"system\" fn Keep() {}\n"
+        'pub unsafe extern "system" fn Keep() {}\n'
     )
     got = cpp_app.drop_generated_statics(text, {"CLSID_X"})
     assert got == (
         "// ---- file-scope preamble (translated) ----\n"
         "\n"
         "#[no_mangle]\n"
-        "pub unsafe extern \"system\" fn Keep() {}\n"
+        'pub unsafe extern "system" fn Keep() {}\n'
     )
 
 
@@ -2169,3 +2234,218 @@ def test_an_aggregatable_creator_class_lowers_to_the_aggregating_creator():
     )
     with pytest.raises(cpp_app.CppAppError, match="DECLARE_ONLY_AGGREGATABLE"):
         cpp_app.lower_creator_class(rust.replace("CBandSite", "COnly"), model)
+
+
+def test_module_ancestors_reach_a_method_three_bases_up():
+    """shdocvw's CMruPidlList : CMruNode : CMruLongList : CMruBase, where CMruBase defines
+    IMruDataList::InitData: the slot search walks every module ancestor, nearest first."""
+    classes = {}
+    prev = None
+    for name in ("CMruBase", "CMruLongList", "CMruNode", "CMruPidlList"):
+        c = ClassModel(name, name, "class", "mrulist.cpp", polymorphic=True)
+        if prev is not None:
+            c.bases = [Base(prev, "public")]
+        classes[name] = c
+        prev = name
+    m = ModuleModel()
+    m.classes.update(classes)
+    h = cpp_app.Hierarchy(m)
+    got = [c.name for c in cpp_app._module_ancestors(h, classes["CMruPidlList"])]
+    assert got == ["CMruNode", "CMruLongList", "CMruBase"]
+    assert cpp_app.h_path(h, classes["CMruPidlList"], classes["CMruBase"]) == (
+        "__base0.__base0.__base0."
+    )
+
+
+def test_wnd_class_name_through_an_object_like_define(tmp_path, monkeypatch):
+    """shdocvw's `DECLARE_WND_CLASS_EX(NSCBANDCLASSNAME, 0, COLOR_3DFACE)` with
+    `#define NSCBANDCLASSNAME L"..."` in the class's own header."""
+    (tmp_path / "CNSCBand.h").write_text(
+        '#define NSCBANDCLASSNAME L"ReactOS NSC"\n'
+        '#define WC_DROPDOWNW L"Auto-Suggest Dropdown" // the window class name\n'
+    )
+    monkeypatch.setattr(cpp_app, "_REPO", tmp_path)
+    c = ClassModel("CNSCBand", "CNSCBand", "class", "CNSCBand.h")
+    assert cpp_app._object_macro_literal("NSCBANDCLASSNAME", c) == 'L"ReactOS NSC"'
+    assert cpp_app._object_macro_literal("WC_DROPDOWNW", c) == 'L"Auto-Suggest Dropdown"'
+    assert cpp_app._object_macro_literal("NULL", c) == "NULL"
+    assert cpp_app._object_macro_literal("UNDEFINED_NAME", c) == "UNDEFINED_NAME"
+
+
+def test_an_island_struct_holding_an_anonymous_union_is_not_zipped_positionally():
+    island = (
+        "pub struct tagVARIANT {\n    pub n1: tagVARIANT__bindgen_ty_1,\n}\n"
+        "pub type VARIANT = tagVARIANT;\n"
+        "pub struct tagRECT {\n    pub left: LONG,\n}\n"
+    )
+    assert cpp_app.island_anon_holders(island) == frozenset({"tagVARIANT", "VARIANT"})
+
+
+def test_a_guid_member_of_a_static_initializer_is_the_headers_value():
+    """shellfind's `g_pidlBrowseDir = { FIELD_OFFSET(..), 0, SPECIAL_BROWSE, CLSID_FindFolder,
+    0 }`: a static initializer cannot read the extern GUID static (E0080), so the member is
+    the value shlguid_undoc.h's DEFINE_GUID gives it."""
+    from rustconv.cpp_model import GlobalVar
+
+    c = ClassModel("SPECIALFINDITEMID", "SPECIALFINDITEMID", "struct", "t.cpp")
+    c.fields = [
+        Field("cb", "WORD"),
+        Field("Type", "BYTE"),
+        Field("Id", "BYTE"),
+        Field("Cls", "CLSID"),
+        Field("Terminator", "WORD"),
+    ]
+    m = ModuleModel()
+    m.classes[c.qualified] = c
+    m.globals = [
+        GlobalVar(
+            "g_pidlBrowseDir",
+            "const SPECIALFINDITEMID",
+            "t.cpp",
+            "{ FIELD_OFFSET(SPECIALFINDITEMID, Terminator), 0, SPECIAL_BROWSE,\n"
+            "  CLSID_FindFolder, 0 }",
+        )
+    ]
+    rs = cpp_app.render_classes(m)
+    assert (
+        "Cls: GUID { Data1: 0xE17D4FC0, Data2: 0x5564, Data3: 0x11D1, "
+        "Data4: [0x83, 0xF2, 0x0, 0xA0, 0xC9, 0xD, 0xC8, 0x49] }"
+    ) in rs
+    assert "Id: (SPECIAL_BROWSE) as _" in rs
+    # ...and its FIELD_OFFSET is `offset_of!`, not a call of the macro's name (E0423).
+    assert "cb: (core::mem::offset_of!(SPECIALFINDITEMID, Terminator)) as _" in rs
+    # Only a GUID-shaped name that a header defines is folded.
+    assert cpp_app.guid_literal("CLSID_NoSuchThingAnywhere") is None
+    assert cpp_app.guid_literal("SPECIAL_BROWSE") is None
+
+
+@pytest.mark.skipif(shutil.which("clang") is None, reason="needs clang for a JSON AST")
+def test_a_macro_that_spells_two_reference_arguments_is_left_to_its_expansion(tmp_path):
+    """shellfind's `IUnknown_QueryService(site, SID_SShellBrowser, IID_PPV_ARG(IShellBrowser,
+    &pSB))`: IID_PPV_ARG is the `riid, ppv` PAIR, one source span for two arguments. Wrapped
+    as one REFIID argument it came out `&(IID_PPV_ARG)(..)`, and the model dropped an
+    argument from every such call."""
+    import json
+    import subprocess
+
+    from rustconv import c_data_port as cdp
+    from rustconv import cpp_model
+
+    hdr = tmp_path / "sdk.h"
+    hdr.write_text(
+        "struct GUID { unsigned a; };\n"
+        "struct IUnknown { int x; };\n"
+        "struct IShellBrowser { int y; };\n"
+        "extern const GUID IID_IShellBrowser;\n"
+        "#define SID_SShellBrowser IID_IShellBrowser\n"
+        "#define IID_PPV_ARG(Itype, ppType) IID_##Itype, reinterpret_cast<void**>("
+        "(static_cast<Itype**>(ppType)))\n"
+        "long IUnknown_QueryService(IUnknown *p, const GUID &svc, const GUID &riid, void **ppv);\n"
+    )
+    src = tmp_path / "t.cpp"
+    src.write_text(
+        '#include "sdk.h"\n'
+        "class Bar { public: IUnknown *m_pSite;\n"
+        "  long Get(IShellBrowser **pp) {\n"
+        "    return IUnknown_QueryService(m_pSite, SID_SShellBrowser,\n"
+        "                                 IID_PPV_ARG(IShellBrowser, pp)); }\n"
+        "};\n"
+    )
+    ast = json.loads(
+        subprocess.run(
+            [
+                "clang",
+                "--target=i686-w64-mingw32",
+                "-x",
+                "c++",
+                "-fsyntax-only",
+                "-Xclang",
+                "-ast-dump=json",
+                str(src),
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+            cwd=tmp_path,
+        ).stdout
+    )
+    cdp._attach_files(ast)
+    ex = cpp_model._Extractor(tmp_path, tmp_path)
+    ex.walk(ast["inner"])
+    ex.lower_pending()
+    (body,) = [m.lowered for m in ex.model.classes["Bar"].methods if m.name == "Get"]
+    assert "&(IID_PPV_ARG)" not in body
+    assert "&IID_IShellBrowser, (void**)(pp)" in body
+
+
+def _heap_exception_model() -> ModuleModel:
+    """framedyn's provexce.h/chstring.cpp: `CHeap_Exception(HEAP_ERROR e) : m_Error(e) {}`,
+    `CHeap_Exception HeapException(CHeap_Exception::E_ALLOCATION_ERROR);`, and an aggregate
+    `CHStringData afxNullData = {0, 0, 0};` -- with the module's entry point in a C TU."""
+    ex = ClassModel("CHeap_Exception", "CHeap_Exception", "class", "provexce.h")
+    ex.fields = [Field("m_Error", "HEAP_ERROR", access="private")]
+    ex.methods = [
+        _m("CHeap_Exception", "ctor", params=[("e", "HEAP_ERROR")], body=("provexce.h", 0, 1),
+           lowered="{}", inits=[("m_Error", "e")], lowered_inits=[("m_Error", "e")]),
+    ]  # fmt: skip
+    data = ClassModel("CHStringData", "CHStringData", "struct", "chstring.h")
+    data.fields = [
+        Field("nRefs", "long"),
+        Field("nDataLength", "int"),
+        Field("nAllocLength", "int"),
+    ]
+    m = ModuleModel()
+    m.classes = {ex.qualified: ex, data.qualified: data}
+    m.globals = [
+        GlobalVar("HeapException", "CHeap_Exception", "chstring.cpp",
+                  "(CHeap_Exception::E_ALLOCATION_ERROR)"),
+        GlobalVar("afxNullData", "CHStringData", "chstring.cpp", "{0, 0, 0}"),
+    ]  # fmt: skip
+    return m
+
+
+ISLAND_HEAP_ERROR = (
+    "pub type CHeap_Exception_HEAP_ERROR = ::core::ffi::c_int;\n"
+    "pub const CHeap_Exception_HEAP_ERROR_E_ALLOCATION_ERROR: CHeap_Exception_HEAP_ERROR = 0;\n"
+)
+
+
+def test_a_constant_evaluable_global_is_data_not_a_constructor_call():
+    """C++ constant-initializes `HeapException` (its constructor only stores its argument):
+    no dynamic initializer, so none is owed -- framedyn's entry point is C, and asking for
+    `__cxx_global_init` there refused the port. The aggregate needs no constructor either."""
+    m = _heap_exception_model()
+    rs = cpp_app.render_classes(m, island=ISLAND_HEAP_ERROR)
+    assert (
+        "pub static mut HeapException: CHeap_Exception = CHeap_Exception "
+        "{ m_Error: CHeap_Exception_HEAP_ERROR_E_ALLOCATION_ERROR as _ };"
+    ) in rs
+    assert "__cxx_global_init" not in rs
+    assert "__cxx_global_init" not in "".join(cpp_app.synthetic_tus(m, ISLAND_HEAP_ERROR).values())
+
+
+def test_a_constructor_with_a_body_is_still_run_at_startup():
+    m = _heap_exception_model()
+    m.classes["CHeap_Exception"].methods[0].lowered = "{ Log(e); }"
+    h = cpp_app.Hierarchy(m)
+    h.island_enum_consts = cpp_app.island_enum_constants(ISLAND_HEAP_ERROR)
+    assert [c[0] for c in cpp_app._global_init_calls(m, h)] == ["HeapException"]
+
+
+def test_overloaded_operators_get_distinct_names():
+    """framedyn's seven CHString::operator= all became `op_assign`: seven C functions of one
+    name in the synthetic TU (the stitch lost one) and seven methods of one name."""
+    c = ClassModel("CHString", "CHString", "class", "chstring.h")
+    c.methods = [
+        _m("operator=", "operator", params=[("ch", "char")], ret="const CHString &"),
+        _m("operator=", "operator", params=[("lpsz", "LPCSTR")], ret="const CHString &"),
+        _m("operator+=", "operator", params=[("ch", "char")], ret="const CHString &"),
+        _m("operator[]", "operator", params=[("i", "int")], ret="WCHAR"),
+    ]
+    _assign_names(c)
+    assert [m.rust_name for m in c.methods] == [
+        "op_assign__0",
+        "op_assign__1",
+        "op_add_assign",
+        "op_index",
+    ]

@@ -357,11 +357,15 @@ pub unsafe extern "system" fn NtWaitForSingleObject(
     );
 
     if Status >= 0 {
-        let ObjectHeader = OBJECT_TO_OBJECT_HEADER(Object);
+        // SAFETY: the successful handle lookup transferred one reference.
+        let Some(Object) = crate::HANDLE_REFS.adopt(Object) else {
+            return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+        };
+        let ObjectHeader = OBJECT_TO_OBJECT_HEADER(Object.as_ptr());
         let mut WaitableObject = (*(*ObjectHeader).Type).DefaultObject;
 
         if IsPointerOffset(WaitableObject) != 0 {
-            WaitableObject = ((Object as ULONG_PTR) + (WaitableObject as ULONG_PTR)) as PVOID;
+            WaitableObject = ((Object.as_ptr() as ULONG_PTR) + (WaitableObject as ULONG_PTR)) as PVOID;
         }
 
         Status = catching(&[STATUS_MUTANT_LIMIT_EXCEEDED], || {
@@ -375,7 +379,7 @@ pub unsafe extern "system" fn NtWaitForSingleObject(
         })
         .unwrap_or_else(|code| code);
 
-        ObDereferenceObject(Object);
+        drop(Object);
     } else {
         DbgPrintFmt1(b"Failed to reference the handle with status 0x%x\n\0".as_ptr() as PCHAR, Status);
     }
@@ -427,6 +431,10 @@ pub unsafe extern "system" fn NtSignalAndWaitForSingleObject(
         return Status;
     }
 
+    // SAFETY: the successful handle lookup transferred one reference.
+    let Some(SignalObj) = crate::HANDLE_REFS.adopt(SignalObj) else {
+        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+    };
     Status = ObReferenceObjectByHandle(
         WaitableObjectHandle,
         SYNCHRONIZE,
@@ -436,28 +444,32 @@ pub unsafe extern "system" fn NtSignalAndWaitForSingleObject(
         core::ptr::null_mut(),
     );
     if Status < 0 {
-        ObDereferenceObject(SignalObj);
+        drop(SignalObj);
         return Status;
     }
 
-    let ObjectHeader = OBJECT_TO_OBJECT_HEADER(WaitObj);
+    // SAFETY: the successful handle lookup transferred one reference.
+    let Some(WaitObj) = crate::HANDLE_REFS.adopt(WaitObj) else {
+        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+    };
+    let ObjectHeader = OBJECT_TO_OBJECT_HEADER(WaitObj.as_ptr());
     WaitableObject = (*(*ObjectHeader).Type).DefaultObject;
 
     if IsPointerOffset(WaitableObject) != 0 {
-        WaitableObject = ((WaitObj as ULONG_PTR) + (WaitableObject as ULONG_PTR)) as PVOID;
+        WaitableObject = ((WaitObj.as_ptr() as ULONG_PTR) + (WaitableObject as ULONG_PTR)) as PVOID;
     }
 
-    Type = (*OBJECT_TO_OBJECT_HEADER(SignalObj)).Type;
+    Type = (*OBJECT_TO_OBJECT_HEADER(SignalObj.as_ptr())).Type;
     if Type == ExEventObjectType {
         if (PreviousMode != 0) && ((HandleInfo.GrantedAccess & EVENT_MODIFY_STATE) == 0) {
             Status = STATUS_ACCESS_DENIED;
         } else {
-            KeSetEvent(SignalObj, EVENT_INCREMENT, 1u8);
+            KeSetEvent(SignalObj.as_ptr(), EVENT_INCREMENT, 1u8);
             Status = STATUS_SUCCESS;
         }
     } else if Type == ExMutantObjectType {
         Status = match catching(&[STATUS_ABANDONED, STATUS_MUTANT_NOT_OWNED], || {
-            KeReleaseMutant(SignalObj as *mut _KMUTANT, MUTANT_INCREMENT, 0u8, 1u8)
+            KeReleaseMutant(SignalObj.as_ptr() as *mut _KMUTANT, MUTANT_INCREMENT, 0u8, 1u8)
         }) {
             Ok(_) => STATUS_SUCCESS,
             Err(code) => code,
@@ -467,7 +479,7 @@ pub unsafe extern "system" fn NtSignalAndWaitForSingleObject(
             Status = STATUS_ACCESS_DENIED;
         } else {
             Status = match catching(&[STATUS_SEMAPHORE_LIMIT_EXCEEDED], || {
-                KeReleaseSemaphore(SignalObj as *mut _KSEMAPHORE, SEMAPHORE_INCREMENT, 1, 1u8)
+                KeReleaseSemaphore(SignalObj.as_ptr() as *mut _KSEMAPHORE, SEMAPHORE_INCREMENT, 1, 1u8)
             }) {
                 Ok(_) => STATUS_SUCCESS,
                 Err(code) => code,
@@ -490,8 +502,8 @@ pub unsafe extern "system" fn NtSignalAndWaitForSingleObject(
         .unwrap_or_else(|code| code);
     }
 
-    ObDereferenceObject(SignalObj);
-    ObDereferenceObject(WaitObj);
+    drop(SignalObj);
+    drop(WaitObj);
     Status
 }
 

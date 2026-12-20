@@ -12,7 +12,11 @@ extern "system" {
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
-static mut pGetCORVersion: Option<unsafe extern "C" fn(LPWSTR, DWORD, *mut DWORD) -> HRESULT> =
+// WINAPI in the C, so "system": as "C" the i386 caller did not expect mscoree's stdcall
+// GetCORVersion to pop its 12 bytes, ESP came back 12 off, and a later `ret` jumped into the
+// stack (Wine's fusion suite, the `fusion` subtest: c0000005 at an EIP inside the stack, i386
+// only; the calling conventions are one on x64 and arm64).
+static mut pGetCORVersion: Option<unsafe extern "system" fn(LPWSTR, DWORD, *mut DWORD) -> HRESULT> =
     None;
 
 // #define COBJMACROS (no value; COM object macros are inlined by the functions)
@@ -98,9 +102,17 @@ pub unsafe extern "system" fn GetCachePath(
     0x005Cu16, 0x004D, 0x0069, 0x0063, 0x0072, 0x006F, 0x0073, 0x006F, 0x0066, 0x0074,
     0x002E, 0x004E, 0x0045, 0x0054, 0x0000,
 ];
+    // "%s\\%s\\%s%s_64" on Win64, "..._32" otherwise, as the C's #ifdef _WIN64 has it: the
+    // translation kept only the 64-bit row, so i386 named the wrong ZAP directory.
+    #[cfg(target_pointer_width = "64")]
     static zapfmt: [u16; 14] = [
     0x0025u16, 0x0073, 0x005C, 0x0025, 0x0073, 0x005C, 0x0025, 0x0073, 0x0025, 0x0073,
     0x005F, 0x0036, 0x0034, 0x0000,
+];
+    #[cfg(target_pointer_width = "32")]
+    static zapfmt: [u16; 14] = [
+    0x0025u16, 0x0073, 0x005C, 0x0025, 0x0073, 0x005C, 0x0025, 0x0073, 0x0025, 0x0073,
+    0x005F, 0x0033, 0x0032, 0x0000,
 ];
     let mut path: [u16; (MAX_PATH) as _] = [0; (MAX_PATH) as _];
     let mut windir: [u16; (MAX_PATH) as _] = [0; (MAX_PATH) as _];

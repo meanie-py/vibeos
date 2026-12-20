@@ -383,14 +383,14 @@ unsafe extern "C" fn PciIdeXAddDeviceEx(
     let mut DeviceExtensionSize: ULONG = 0;
     let mut Fdo: PDEVICE_OBJECT = core::ptr::null_mut();
     let mut DeviceName: _UNICODE_STRING = core::mem::zeroed();
-    let mut DeviceNameBuffer: [u16; 24] = [0; 24];
+    let mut DeviceNameBuffer = [0u16; 29]; // \Device\Ide\PciIde4294967295
     let mut Status: NTSTATUS = 0;
 
     PAGED_CODE!();
 
     Status = RtlStringCbPrintfW!(
         core::ptr::addr_of_mut!(DeviceNameBuffer) as *mut u16,
-        core::mem::size_of::<[u16; 24]>() as usize,
+        core::mem::size_of_val(&DeviceNameBuffer) as usize,
         RUSTCONV_WSTR_6D9E94643474.as_ptr(),
         PciIdeControllerNumber,
     );

@@ -1,5 +1,7 @@
 #[allow(unused_imports)] use crate::{NT_ASSERT};
+use ntkrnl_sys::token::{with_token, BelowDispatch};
 use crate::types::*;
+use core::sync::atomic::{AtomicI32, Ordering};
 use crate::glue::*;
 use core::ffi::{c_char, c_int, c_long, c_uchar, c_uint, c_ushort};
 use ntkrnl_sys::globals::*;
@@ -84,7 +86,7 @@ pub static mut DiskReregHead: SINGLE_LIST_ENTRY = SINGLE_LIST_ENTRY {
 
 pub static mut DiskReregSpinlock: KSPIN_LOCK = 0;
 
-pub static mut DiskReregWorkItems: LONG = 0;
+static DiskReregWorkItems: AtomicI32 = AtomicI32::new(0);
 
 #[no_mangle] // referenced cross-file via the types_* extern decl — needs the C symbol name
 pub static mut DiskWmiFdoGuidList: [GUIDREGINFO; 7] = [
@@ -776,11 +778,12 @@ pub unsafe extern "C" fn DiskPerformSmartCommand(
     (*cmdInParameters).irDriveRegs.bCylHighReg = SMART_CYL_HI;
     (*cmdInParameters).irDriveRegs.bCommandReg = Command;
 
-    let mut event: KEVENT = core::mem::zeroed();
+    let storage = core::pin::pin!(core::cell::UnsafeCell::<KEVENT>::new(core::mem::zeroed()));
+    let event_ptr = storage.get();
     let mut ioStatus: _IO_STATUS_BLOCK = core::mem::zeroed();
     let mut srb: SCSI_REQUEST_BLOCK = core::mem::zeroed();
     let mut startingOffset: LARGE_INTEGER = core::mem::zeroed();
-    KeInitializeEvent(&raw mut event, _EVENT_TYPE_NotificationEvent as u32, 0);
+    KeInitializeEvent(event_ptr, _EVENT_TYPE_NotificationEvent as u32, 0);
     startingOffset.QuadPart = 1;
 
     let length = (*SrbControl).HeaderLength + (*SrbControl).Length;
@@ -790,7 +793,7 @@ pub unsafe extern "C" fn DiskPerformSmartCommand(
         SrbControl as *mut core::ffi::c_void,
         length,
         &raw mut startingOffset as *mut LARGE_INTEGER,
-        &raw mut event as *mut KEVENT,
+        event_ptr,
         &raw mut ioStatus as *mut _IO_STATUS_BLOCK,
     );
 
@@ -858,13 +861,9 @@ pub unsafe extern "C" fn DiskPerformSmartCommand(
 
     let mut status = IoCallDriver((*commonExtension).LowerDeviceObject, irp);
     if status == STATUS_PENDING {
-        KeWaitForSingleObject(
-            &raw mut event as *mut KEVENT as *mut core::ffi::c_void,
-            _KWAIT_REASON_Executive,
-            0i32 as i32 as i8,
-            0,
-            core::ptr::null_mut(),
-        );
+        with_token::<BelowDispatch, _>(|token| {
+            token.wait_event(event_ptr.cast(), |_| ())
+        });
         status = ioStatus.__bindgen_anon_1.Status;
     }
 
@@ -944,7 +943,8 @@ pub unsafe extern "system" fn DiskSendFailurePredictIoctl(
     FdoExtension: *mut FUNCTIONAL_DEVICE_EXTENSION,
     checkFailure: *mut STORAGE_PREDICT_FAILURE,
 ) -> NTSTATUS {
-    let mut event: KEVENT = core::mem::zeroed();
+    let storage = core::pin::pin!(core::cell::UnsafeCell::<KEVENT>::new(core::mem::zeroed()));
+    let event_ptr = storage.get();
     let mut deviceObject: PDEVICE_OBJECT = core::ptr::null_mut();
     let mut ioStatus: _IO_STATUS_BLOCK = core::mem::zeroed();
     let mut irp: PIRP = core::ptr::null_mut();
@@ -968,7 +968,7 @@ pub unsafe extern "system" fn DiskSendFailurePredictIoctl(
         }
     }
 
-    KeInitializeEvent(&raw mut event, _EVENT_TYPE_SynchronizationEvent as u32, 0u8);
+    KeInitializeEvent(event_ptr, _EVENT_TYPE_SynchronizationEvent as u32, 0u8);
 
     deviceObject = IoGetAttachedDeviceReference((*FdoExtension).__bindgen_anon_1.CommonExtension.as_ref().DeviceObject);
 
@@ -980,20 +980,16 @@ pub unsafe extern "system" fn DiskSendFailurePredictIoctl(
         checkFailure as *mut core::ffi::c_void,
         core::mem::size_of::<STORAGE_PREDICT_FAILURE>() as u32,
         0u8,
-        &raw mut event,
+        event_ptr,
         &raw mut ioStatus,
     );
 
     if !irp.is_null() {
         status = IoCallDriver(deviceObject, irp);
         if status == STATUS_PENDING {
-            KeWaitForSingleObject(
-                &raw mut event as *mut core::ffi::c_void,
-                _KWAIT_REASON_Executive as u32,
-                (0i32 as u32) as i8,
-                0u8,
-                core::ptr::null_mut(),
-            );
+            with_token::<BelowDispatch, _>(|token| {
+                token.wait_event(event_ptr.cast(), |_| ())
+            });
             status = ioStatus.__bindgen_anon_1.Status;
         }
     } else {
@@ -1664,8 +1660,8 @@ pub unsafe extern "system" fn DiskReregWorker(
             );
         }
 
-        // while (InterlockedDecrement(&DiskReregWorkItems))
-        if InterlockedDecrement(&raw mut DiskReregWorkItems as *mut i32) == 0 {
+        // fetch_sub returns the old count. The last request retires the worker.
+        if DiskReregWorkItems.fetch_sub(1, Ordering::SeqCst) == 1 {
             break;
         }
     }
@@ -1723,7 +1719,8 @@ pub unsafe extern "system" fn DiskPostReregisterRequest(
             &raw mut (*reregRequest).Next as *mut _,
             &raw mut DiskReregSpinlock as ntkrnl_sys::ddk::PKSPIN_LOCK,
         );
-        if InterlockedIncrement(&raw mut DiskReregWorkItems) == 1 {
+        // Only the transition from zero queues a worker.
+        if DiskReregWorkItems.fetch_add(1, Ordering::SeqCst) == 0 {
             IoQueueWorkItem(
                 workItem,
                 core::mem::transmute::<Option<unsafe extern "system" fn(PDEVICE_OBJECT, PVOID)>, PIO_WORKITEM_ROUTINE>(Some(DiskReregWorker as unsafe extern "system" fn(PDEVICE_OBJECT, PVOID))),

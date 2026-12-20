@@ -193,7 +193,7 @@ const DR7_OVERRIDE_MASK: ULONG = 0x000F0000;
 const DR6_LEGAL: ULONG = 0x0000E00F;
 const DR7_LEGAL: ULONG = 0xFFFF0155;
 
-const EFLAGS_V86_MASK: ULONG = 0x00020000;
+pub(super) const EFLAGS_V86_MASK: ULONG = 0x00020000;
 const EFLAGS_IOPL: ULONG = 0x00003000;
 const FRAME_EDITED: ULONG = 0x0000FFF8;
 const RPL_MASK: ULONG = 0x00000003;
@@ -756,7 +756,7 @@ pub unsafe extern "system" fn KiDispatchException(
     let mut context = core::mem::zeroed::<CONTEXT>();
     let mut local_except_record = core::mem::zeroed::<EXCEPTION_RECORD>();
 
-    (*KeGetCurrentPrcb()).KeExceptionDispatchCount += 1;
+    ntkrnl_sys::cpu::CpuCounter::ExceptionDispatch.increment();
 
     context.ContextFlags = CONTEXT_FULL | CONTEXT_DEBUG_REGISTERS;
 

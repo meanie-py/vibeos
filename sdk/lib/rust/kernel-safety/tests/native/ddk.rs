@@ -8,7 +8,8 @@ pub type PEX_PUSH_LOCK = *mut usize;
 pub type PERESOURCE = *mut usize;
 pub type FAST_MUTEX = usize;
 pub type PFAST_MUTEX = *mut usize;
-pub type PKGUARDED_MUTEX = *mut usize;
+pub type KGUARDED_MUTEX = usize;
+pub type PKGUARDED_MUTEX = *mut KGUARDED_MUTEX;
 pub type PKSPIN_LOCK = *mut usize;
 
 pub const PUSH_SHARED: u8 = 1;
@@ -157,6 +158,10 @@ pub fn ExReleaseFastMutex(p: PFAST_MUTEX) {
     super::ke::set_level(PRIOR.load(Relaxed));
     IRQL.store(PRIOR.load(Relaxed), Relaxed);
 }
+pub fn KeInitializeGuardedMutex(p: PKGUARDED_MUTEX) {
+    assert!(!p.is_null());
+    start(GUARDED, p, 0, false, true);
+}
 pub fn KeAcquireGuardedMutex(p: PKGUARDED_MUTEX) {
     acquire(p, GUARDED);
     SPECIAL.fetch_add(1, Relaxed);
@@ -193,6 +198,13 @@ pub unsafe fn KeReleaseInStackQueuedSpinLock(handle: *mut KLOCK_QUEUE_HANDLE) {
 // Only the fields read by the shipping CPU adapter. The actual layouts
 // and architecture-specific field selection are compiled by the OS builds.
 pub struct _KPRCB {
+    pub DpcTime: u32,
+    pub MmPageFaultCount: i32,
+    pub InterruptCount: u32,
+    pub KeSystemCalls: u32,
+    pub KeExceptionDispatchCount: u32,
+    pub InterruptTime: u32,
+    pub MHz: u32,
     pub DpcRoutineActive: u8,
     pub DpcStack: *mut core::ffi::c_void,
     pub IdleThread: *mut Idle,

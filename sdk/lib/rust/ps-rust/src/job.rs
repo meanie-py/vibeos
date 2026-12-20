@@ -1370,8 +1370,10 @@ pub unsafe extern "system" fn NtIsProcessInJob(process_handle: HANDLE, job_handl
     let previous_mode = ExGetPreviousMode();
     let current = process_handle == NtCurrentProcess();
 
-    if current {
-        process = PsGetCurrentProcess() as PEPROCESS;
+    // A pseudo-handle borrows the current process. Only a successful
+    // real handle lookup requires a release.
+    let process_ref = if current {
+        None
     } else {
         status = ObReferenceObjectByHandle(
             process_handle,
@@ -1384,8 +1386,17 @@ pub unsafe extern "system" fn NtIsProcessInJob(process_handle: HANDLE, job_handl
         if !NT_SUCCESS(status) {
             return status;
         }
-    }
+        // SAFETY: the successful handle lookup transferred one reference.
+        let Some(owner) = crate::HANDLE_REFS.adopt(process) else {
+            return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+        };
+        Some(owner)
+    };
 
+    let process = match &process_ref {
+        Some(owner) => owner.as_ptr(),
+        None => PsGetCurrentProcess() as PEPROCESS,
+    };
     let process_job = (*process).Job;
     if !process_job.is_null() {
         if job_handle.is_null() {
@@ -1402,21 +1413,23 @@ pub unsafe extern "system" fn NtIsProcessInJob(process_handle: HANDLE, job_handl
                 core::ptr::null_mut(),
             );
             if NT_SUCCESS(status) {
-                status = if process_job == job_from_handle {
+                // SAFETY: the successful handle lookup transferred one reference.
+                let Some(job_from_handle) = crate::HANDLE_REFS.adopt(job_from_handle) else {
+                    return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+                };
+                status = if process_job == job_from_handle.as_ptr() {
                     STATUS_PROCESS_IN_JOB
                 } else {
                     STATUS_PROCESS_NOT_IN_JOB
                 };
-                ObDereferenceObject(job_from_handle as PVOID);
+                drop(job_from_handle);
             }
         }
     } else {
         status = STATUS_PROCESS_NOT_IN_JOB;
     }
 
-    if !current {
-        ObDereferenceObject(process as PVOID);
-    }
+    drop(process_ref);
 
     status
 }
@@ -1534,16 +1547,20 @@ pub unsafe extern "system" fn NtQueryInformationJobObject(
         ObReferenceObject(job as PVOID);
     }
 
+    // SAFETY: both the handle lookup and the explicit current-job increment supply one count.
+    let Some(job) = crate::HANDLE_REFS.adopt(job) else {
+        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+    };
     match job_information_class {
         _JOBOBJECTINFOCLASS_JobObjectBasicAccountingInformation
         | _JOBOBJECTINFOCLASS_JobObjectBasicAndIoAccountingInformation => {
-            status = PspQueryJobBasicAccountingInfo(job, &mut basic_and_io);
+            status = PspQueryJobBasicAccountingInfo(job.as_ptr(), &mut basic_and_io);
             job_info_buffer = core::ptr::addr_of!(basic_and_io) as *const _;
         }
         _JOBOBJECTINFOCLASS_JobObjectBasicLimitInformation
         | _JOBOBJECTINFOCLASS_JobObjectExtendedLimitInformation => {
             status = PspQueryJobLimitInformation(
-                job,
+                job.as_ptr(),
                 job_information_class == _JOBOBJECTINFOCLASS_JobObjectExtendedLimitInformation,
                 &mut extended_limit,
             );
@@ -1552,7 +1569,7 @@ pub unsafe extern "system" fn NtQueryInformationJobObject(
         _JOBOBJECTINFOCLASS_JobObjectBasicProcessIdList => {
             // Filled in place by the helper.
             status = PspQueryJobProcessIdList(
-                job,
+                job.as_ptr(),
                 job_information as PJOBOBJECT_BASIC_PROCESS_ID_LIST,
                 job_information_length,
                 &mut return_required_length,
@@ -1560,7 +1577,7 @@ pub unsafe extern "system" fn NtQueryInformationJobObject(
             no_output = true;
         }
         _JOBOBJECTINFOCLASS_JobObjectBasicUIRestrictions => {
-            ui_restrictions.UIRestrictionsClass = (*job).UIRestrictionsClass;
+            ui_restrictions.UIRestrictionsClass = (*job.as_ptr()).UIRestrictionsClass;
             job_info_buffer = core::ptr::addr_of!(ui_restrictions) as *const _;
             status = STATUS_SUCCESS;
         }
@@ -1577,7 +1594,7 @@ pub unsafe extern "system" fn NtQueryInformationJobObject(
         }
     }
 
-    ObDereferenceObject(job as PVOID);
+    drop(job);
 
     if NT_SUCCESS(status) {
         // _SEH2_TRY { RtlCopyMemory(...); *ReturnLength = ...; }
@@ -1657,6 +1674,10 @@ pub unsafe extern "system" fn NtSetInformationJobObject(
         return status;
     }
 
+    // SAFETY: the successful handle lookup transferred one reference.
+    let Some(job) = crate::HANDLE_REFS.adopt(job) else {
+        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+    };
     // APC delivery off for the set: the handlers take locks with the unsafe variants, which
     // expect the caller to have established this state.
     KeEnterGuardedRegionThread(current_thread);
@@ -1681,7 +1702,7 @@ pub unsafe extern "system" fn NtSetInformationJobObject(
                 )
             };
             status = match captured {
-                Ok(()) => PspSetJobLimitsBasicOrExtended(job, &extended_limit, is_extended_limit),
+                Ok(()) => PspSetJobLimitsBasicOrExtended(job.as_ptr(), &extended_limit, is_extended_limit),
                 Err(fault) => fault,
             };
         }
@@ -1692,7 +1713,7 @@ pub unsafe extern "system" fn NtSetInformationJobObject(
                 job_information,
                 core::mem::size_of::<JOBOBJECT_ASSOCIATE_COMPLETION_PORT>(),
             ) {
-                Ok(()) => PspAssociateCompletionPortWithJob(job, &associate_cp_info),
+                Ok(()) => PspAssociateCompletionPortWithJob(job.as_ptr(), &associate_cp_info),
                 Err(fault) => fault,
             };
         }
@@ -1703,7 +1724,7 @@ pub unsafe extern "system" fn NtSetInformationJobObject(
                 job_information,
                 core::mem::size_of::<JOBOBJECT_BASIC_UI_RESTRICTIONS>(),
             ) {
-                Ok(()) => PspSetJobUIRestrictions(job, ui_restrictions.UIRestrictionsClass),
+                Ok(()) => PspSetJobUIRestrictions(job.as_ptr(), ui_restrictions.UIRestrictionsClass),
                 Err(fault) => fault,
             };
         }
@@ -1723,6 +1744,6 @@ pub unsafe extern "system" fn NtSetInformationJobObject(
     }
 
     KeLeaveGuardedRegionThread(current_thread);
-    ObDereferenceObject(job as PVOID);
+    drop(job);
     status
 }

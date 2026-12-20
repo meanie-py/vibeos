@@ -569,15 +569,16 @@ unsafe fn HalpNextMountLetter(
             + core::mem::offset_of!(_MOUNTMGR_DRIVE_LETTER_TARGET, DeviceName),
         TAG_FSTUB,
     ) as PMOUNTMGR_DRIVE_LETTER_TARGET;
-    if Target.is_null() {
+    // SAFETY: the request finishes synchronously or we wait for its event before release.
+    let Some(Target) = kernel_safety::PoolBuffer::adopt(Target, TAG_FSTUB, ExFreePoolWithTag) else {
         ObDereferenceObject(FileObject as *mut core::ffi::c_void);
         return STATUS_INSUFFICIENT_RESOURCES;
-    }
+    };
 
-    (*Target).DeviceNameLength = (*DeviceName).Length;
+    (*Target.as_ptr()).DeviceNameLength = (*DeviceName).Length;
     core::ptr::copy_nonoverlapping(
         (*DeviceName).Buffer,
-        (*Target).DeviceName.as_mut_ptr(),
+        (*Target.as_ptr()).DeviceName.as_mut_ptr(),
         (*DeviceName).Length as usize / core::mem::size_of::<u16>(),
     );
 
@@ -585,7 +586,7 @@ unsafe fn HalpNextMountLetter(
     Irp = IoBuildDeviceIoControlRequest(
         IOCTL_MOUNTMGR_NEXT_DRIVE_LETTER,
         DeviceObject,
-        Target as *mut core::ffi::c_void,
+        Target.as_ptr() as *mut core::ffi::c_void,
         ((*DeviceName).Length as usize
             + core::mem::offset_of!(_MOUNTMGR_DRIVE_LETTER_TARGET, DeviceName)) as u32,
         &mut LetterInfo as *mut _ as *mut core::ffi::c_void,
@@ -595,7 +596,7 @@ unsafe fn HalpNextMountLetter(
         &mut IoStatusBlock,
     );
     if Irp.is_null() {
-        ExFreePoolWithTag(Target as *mut core::ffi::c_void, TAG_FSTUB);
+        drop(Target);
         ObDereferenceObject(FileObject as *mut core::ffi::c_void);
         return STATUS_INSUFFICIENT_RESOURCES;
     }
@@ -606,7 +607,7 @@ unsafe fn HalpNextMountLetter(
         Status = IoStatusBlock.__bindgen_anon_1.Status;
     }
 
-    ExFreePoolWithTag(Target as *mut core::ffi::c_void, TAG_FSTUB);
+    drop(Target);
     ObDereferenceObject(FileObject as *mut core::ffi::c_void);
 
     *DriveLetter = LetterInfo.CurrentDriveLetter;
@@ -632,16 +633,17 @@ unsafe fn HalpSetMountLetter(DeviceName: PUNICODE_STRING, DriveLetter: u8) -> NT
 
     InputBufferLength = DosDevice.Length as u32 + (*DeviceName).Length as u32 + core::mem::size_of::<MOUNTMGR_CREATE_POINT_INPUT>() as u32;
     InputBuffer = ExAllocatePoolWithTag(PagedPool, InputBufferLength as usize, TAG_FSTUB) as PMOUNTMGR_CREATE_POINT_INPUT;
-    if InputBuffer == core::ptr::null_mut() {
+    // SAFETY: the request finishes synchronously or we wait for its event before release.
+    let Some(InputBuffer) = kernel_safety::PoolBuffer::adopt(InputBuffer, TAG_FSTUB, ExFreePoolWithTag) else {
         return STATUS_INSUFFICIENT_RESOURCES;
-    }
+    };
 
-    (*InputBuffer).SymbolicLinkNameOffset = core::mem::size_of::<MOUNTMGR_CREATE_POINT_INPUT>() as u16;
-    (*InputBuffer).SymbolicLinkNameLength = DosDevice.Length;
-    (*InputBuffer).DeviceNameOffset = DosDevice.Length + core::mem::size_of::<MOUNTMGR_CREATE_POINT_INPUT>() as u16;
-    (*InputBuffer).DeviceNameLength = (*DeviceName).Length;
-    RtlCopyMemory(InputBuffer.offset(1) as *mut core::ffi::c_void, DosDevice.Buffer as *const core::ffi::c_void, DosDevice.Length as usize);
-    RtlCopyMemory((InputBuffer as usize + (*InputBuffer).DeviceNameOffset as usize) as *mut core::ffi::c_void,
+    (*InputBuffer.as_ptr()).SymbolicLinkNameOffset = core::mem::size_of::<MOUNTMGR_CREATE_POINT_INPUT>() as u16;
+    (*InputBuffer.as_ptr()).SymbolicLinkNameLength = DosDevice.Length;
+    (*InputBuffer.as_ptr()).DeviceNameOffset = DosDevice.Length + core::mem::size_of::<MOUNTMGR_CREATE_POINT_INPUT>() as u16;
+    (*InputBuffer.as_ptr()).DeviceNameLength = (*DeviceName).Length;
+    RtlCopyMemory(InputBuffer.as_ptr().offset(1) as *mut core::ffi::c_void, DosDevice.Buffer as *const core::ffi::c_void, DosDevice.Length as usize);
+    RtlCopyMemory((InputBuffer.as_ptr() as usize + (*InputBuffer.as_ptr()).DeviceNameOffset as usize) as *mut core::ffi::c_void,
                   (*DeviceName).Buffer as *const core::ffi::c_void,
                   (*DeviceName).Length as usize);
 
@@ -651,14 +653,14 @@ unsafe fn HalpSetMountLetter(DeviceName: PUNICODE_STRING, DriveLetter: u8) -> NT
                                       core::ptr::addr_of_mut!(FileObject),
                                       core::ptr::addr_of_mut!(DeviceObject));
     if !NT_SUCCESS(Status) {
-        ExFreePoolWithTag(InputBuffer as *mut core::ffi::c_void, TAG_FSTUB);
+        drop(InputBuffer);
         return Status;
     }
 
     KeInitializeEvent(core::ptr::addr_of_mut!(Event), _EVENT_TYPE_NotificationEvent, 0u8);
     Irp = IoBuildDeviceIoControlRequest(IOCTL_MOUNTMGR_CREATE_POINT,
                                         DeviceObject,
-                                        InputBuffer as *mut core::ffi::c_void,
+                                        InputBuffer.as_ptr() as *mut core::ffi::c_void,
                                         InputBufferLength,
                                         core::ptr::null_mut(),
                                         0,
@@ -667,7 +669,7 @@ unsafe fn HalpSetMountLetter(DeviceName: PUNICODE_STRING, DriveLetter: u8) -> NT
                                         core::ptr::addr_of_mut!(IoStatusBlock));
     if Irp == core::ptr::null_mut() {
         ObDereferenceObject(FileObject as *mut core::ffi::c_void);
-        ExFreePoolWithTag(InputBuffer as *mut core::ffi::c_void, TAG_FSTUB);
+        drop(InputBuffer);
         return STATUS_INSUFFICIENT_RESOURCES;
     }
 
@@ -678,7 +680,7 @@ unsafe fn HalpSetMountLetter(DeviceName: PUNICODE_STRING, DriveLetter: u8) -> NT
     }
 
     ObDereferenceObject(FileObject as *mut core::ffi::c_void);
-    ExFreePoolWithTag(InputBuffer as *mut core::ffi::c_void, TAG_FSTUB);
+    drop(InputBuffer);
 
     ntkrnl_sys::driver_ddk::DbgPrint(
         c"[FSTUB] SetMountLetter %c: -> %wZ = 0x%x\n".as_ptr(),
@@ -848,24 +850,26 @@ pub unsafe extern "system" fn HalpDeleteMountLetter(DriveLetter: u8) -> NTSTATUS
 
     InputBufferLength = DosDevice.Length as u32 + core::mem::size_of::<MOUNTMGR_MOUNT_POINT>() as u32;
     InputBuffer = ExAllocatePoolWithTag(PagedPool, InputBufferLength as usize, TAG_FSTUB) as PMOUNTMGR_MOUNT_POINT;
-    if InputBuffer == core::ptr::null_mut() {
+    // SAFETY: the request finishes synchronously or we wait for its event before release.
+    let Some(InputBuffer) = kernel_safety::PoolBuffer::adopt(InputBuffer, TAG_FSTUB, ExFreePoolWithTag) else {
         return STATUS_INSUFFICIENT_RESOURCES;
-    }
+    };
 
-    RtlZeroMemory(InputBuffer as *mut core::ffi::c_void, InputBufferLength as usize);
-    (*InputBuffer).SymbolicLinkNameOffset = core::mem::size_of::<MOUNTMGR_MOUNT_POINT>() as u32;
-    (*InputBuffer).SymbolicLinkNameLength = DosDevice.Length;
+    RtlZeroMemory(InputBuffer.as_ptr() as *mut core::ffi::c_void, InputBufferLength as usize);
+    (*InputBuffer.as_ptr()).SymbolicLinkNameOffset = core::mem::size_of::<MOUNTMGR_MOUNT_POINT>() as u32;
+    (*InputBuffer.as_ptr()).SymbolicLinkNameLength = DosDevice.Length;
     RtlCopyMemory(
-        InputBuffer.offset(1) as *mut core::ffi::c_void,
+        InputBuffer.as_ptr().offset(1) as *mut core::ffi::c_void,
         DosDevice.Buffer as *const core::ffi::c_void,
         DosDevice.Length as usize,
     );
 
     OutputBuffer = ExAllocatePoolWithTag(PagedPool, 0x1000, TAG_FSTUB) as PMOUNTMGR_MOUNT_POINTS;
-    if OutputBuffer == core::ptr::null_mut() {
-        ExFreePoolWithTag(InputBuffer as *mut core::ffi::c_void, TAG_FSTUB);
+    // SAFETY: the request finishes synchronously or we wait for its event before release.
+    let Some(OutputBuffer) = kernel_safety::PoolBuffer::adopt(OutputBuffer, TAG_FSTUB, ExFreePoolWithTag) else {
+        drop(InputBuffer);
         return STATUS_INSUFFICIENT_RESOURCES;
-    }
+    };
 
     RtlInitUnicodeString(&mut MountMgr, W_MOUNTMGR.as_ptr());
     Status = IoGetDeviceObjectPointer(
@@ -875,8 +879,8 @@ pub unsafe extern "system" fn HalpDeleteMountLetter(DriveLetter: u8) -> NTSTATUS
         &mut DeviceObject,
     );
     if !NT_SUCCESS(Status) {
-        ExFreePoolWithTag(OutputBuffer as *mut core::ffi::c_void, TAG_FSTUB);
-        ExFreePoolWithTag(InputBuffer as *mut core::ffi::c_void, TAG_FSTUB);
+        drop(OutputBuffer);
+        drop(InputBuffer);
         return Status;
     }
 
@@ -884,9 +888,9 @@ pub unsafe extern "system" fn HalpDeleteMountLetter(DriveLetter: u8) -> NTSTATUS
     Irp = IoBuildDeviceIoControlRequest(
         IOCTL_MOUNTMGR_DELETE_POINTS,
         DeviceObject,
-        InputBuffer as *mut core::ffi::c_void,
+        InputBuffer.as_ptr() as *mut core::ffi::c_void,
         InputBufferLength,
-        OutputBuffer as *mut core::ffi::c_void,
+        OutputBuffer.as_ptr() as *mut core::ffi::c_void,
         0x1000,
         0u8,
         &mut Event,
@@ -894,8 +898,8 @@ pub unsafe extern "system" fn HalpDeleteMountLetter(DriveLetter: u8) -> NTSTATUS
     );
     if Irp == core::ptr::null_mut() {
         ObDereferenceObject(FileObject as *mut core::ffi::c_void);
-        ExFreePoolWithTag(OutputBuffer as *mut core::ffi::c_void, TAG_FSTUB);
-        ExFreePoolWithTag(InputBuffer as *mut core::ffi::c_void, TAG_FSTUB);
+        drop(OutputBuffer);
+        drop(InputBuffer);
         return STATUS_INSUFFICIENT_RESOURCES;
     }
 
@@ -906,8 +910,8 @@ pub unsafe extern "system" fn HalpDeleteMountLetter(DriveLetter: u8) -> NTSTATUS
     }
 
     ObDereferenceObject(FileObject as *mut core::ffi::c_void);
-    ExFreePoolWithTag(OutputBuffer as *mut core::ffi::c_void, TAG_FSTUB);
-    ExFreePoolWithTag(InputBuffer as *mut core::ffi::c_void, TAG_FSTUB);
+    drop(OutputBuffer);
+    drop(InputBuffer);
 
     Status
 }
@@ -1434,11 +1438,12 @@ pub unsafe extern "system" fn HalpGetFullGeometry(
         core::mem::size_of::<KEVENT>() as _,
         TAG_FILE_SYSTEM,
     ) as PKEVENT;
-    if Event.is_null() {
+    // SAFETY: local tagged storage, released after the last native use.
+    let Some(Event) = kernel_safety::PoolBuffer::adopt(Event, TAG_FILE_SYSTEM, ExFreePoolWithTag) else {
         return STATUS_INSUFFICIENT_RESOURCES;
-    }
+    };
 
-    KeInitializeEvent(Event, 0, 0u8);
+    KeInitializeEvent(Event.as_ptr(), 0, 0u8);
 
     let Irp = IoBuildDeviceIoControlRequest(
         IOCTL_DISK_GET_DRIVE_GEOMETRY_EX,
@@ -1448,21 +1453,21 @@ pub unsafe extern "system" fn HalpGetFullGeometry(
         Geometry as *mut core::ffi::c_void,
         core::mem::size_of::<DISK_GEOMETRY_EX>() as u32,
         0u8,
-        Event,
+        Event.as_ptr(),
         core::ptr::addr_of_mut!(IoStatusBlock),
     );
     if Irp.is_null() {
-        ExFreePoolWithTag(Event as *mut core::ffi::c_void, TAG_FILE_SYSTEM);
+        drop(Event);
         return STATUS_INSUFFICIENT_RESOURCES;
     }
 
     Status = IoCallDriver(DeviceObject, Irp);
     if Status == STATUS_PENDING {
-        KeWaitForSingleObject(Event as *mut core::ffi::c_void, 0, 0i8, 0u8, core::ptr::null_mut());
+        KeWaitForSingleObject(Event.as_ptr() as *mut core::ffi::c_void, 0, 0i8, 0u8, core::ptr::null_mut());
         Status = IoStatusBlock.__bindgen_anon_1.Status;
     }
 
-    ExFreePoolWithTag(Event as *mut core::ffi::c_void, TAG_FILE_SYSTEM);
+    drop(Event);
     Status
 }
 
@@ -1554,138 +1559,66 @@ pub unsafe extern "system" fn HalpCalculateChsValues(
     (*PartitionDescriptor).EndingCylinderLsb = EndingCylinder as u8;
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn xHalGetPartialGeometry(
-    DeviceObject: PDEVICE_OBJECT,
-    ConventionalCylinders: PULONG,
-    DiskSize: PLONGLONG,
-) {
-    let mut DiskGeometry: PDISK_GEOMETRY = core::ptr::null_mut();
-    let mut IoStatusBlock: PIO_STATUS_BLOCK = core::ptr::null_mut();
-    let mut Event: PKEVENT = core::ptr::null_mut();
-    let mut Irp: PIRP;
-    let mut Status: NTSTATUS;
-
-    *ConventionalCylinders = 0;
-    *DiskSize = 0;
-
-    DiskGeometry = ExAllocatePoolWithTag(
+// Both partition writers need just the capped cylinder count. They
+// ignore the disk-size product, so avoid computing it or exposing outputs.
+unsafe fn xHalGetPartialGeometry(DeviceObject: PDEVICE_OBJECT) -> ULONG {
+    // SAFETY: these nonpaged allocations belong to this single request.
+    // The non-alertable wait ends all IRP borrows before the owners drop.
+    let DiskGeometry = ExAllocatePoolWithTag(
         NonPagedPool,
         core::mem::size_of::<DISK_GEOMETRY>() as _,
         TAG_FILE_SYSTEM,
     ) as PDISK_GEOMETRY;
-    if DiskGeometry.is_null() {
-        'Cleanup: loop {
-            if !Event.is_null() {
-                ExFreePoolWithTag(Event as *mut core::ffi::c_void, TAG_FILE_SYSTEM);
-            }
-            if !IoStatusBlock.is_null() {
-                ExFreePoolWithTag(IoStatusBlock as *mut core::ffi::c_void, TAG_FILE_SYSTEM);
-            }
-            if !DiskGeometry.is_null() {
-                ExFreePoolWithTag(DiskGeometry as *mut core::ffi::c_void, TAG_FILE_SYSTEM);
-            }
-            return;
-        }
-    }
+    let Some(DiskGeometry) = kernel_safety::PoolBuffer::adopt(DiskGeometry, TAG_FILE_SYSTEM, ExFreePoolWithTag) else {
+        return 0;
+    };
 
-    IoStatusBlock = ExAllocatePoolWithTag(
+    let IoStatusBlock = ExAllocatePoolWithTag(
         NonPagedPool,
         core::mem::size_of::<_IO_STATUS_BLOCK>() as _,
         TAG_FILE_SYSTEM,
     ) as PIO_STATUS_BLOCK;
-    if IoStatusBlock.is_null() {
-        'Cleanup: loop {
-            if !Event.is_null() {
-                ExFreePoolWithTag(Event as *mut core::ffi::c_void, TAG_FILE_SYSTEM);
-            }
-            if !IoStatusBlock.is_null() {
-                ExFreePoolWithTag(IoStatusBlock as *mut core::ffi::c_void, TAG_FILE_SYSTEM);
-            }
-            if !DiskGeometry.is_null() {
-                ExFreePoolWithTag(DiskGeometry as *mut core::ffi::c_void, TAG_FILE_SYSTEM);
-            }
-            return;
-        }
-    }
+    let Some(IoStatusBlock) = kernel_safety::PoolBuffer::adopt(IoStatusBlock, TAG_FILE_SYSTEM, ExFreePoolWithTag) else {
+        return 0;
+    };
 
-    Event = ExAllocatePoolWithTag(
+    let Event = ExAllocatePoolWithTag(
         NonPagedPool,
         core::mem::size_of::<KEVENT>() as _,
         TAG_FILE_SYSTEM,
     ) as PKEVENT;
-    if Event.is_null() {
-        'Cleanup: loop {
-            if !Event.is_null() {
-                ExFreePoolWithTag(Event as *mut core::ffi::c_void, TAG_FILE_SYSTEM);
-            }
-            if !IoStatusBlock.is_null() {
-                ExFreePoolWithTag(IoStatusBlock as *mut core::ffi::c_void, TAG_FILE_SYSTEM);
-            }
-            if !DiskGeometry.is_null() {
-                ExFreePoolWithTag(DiskGeometry as *mut core::ffi::c_void, TAG_FILE_SYSTEM);
-            }
-            return;
-        }
-    }
+    let Some(Event) = kernel_safety::PoolBuffer::adopt(Event, TAG_FILE_SYSTEM, ExFreePoolWithTag) else {
+        return 0;
+    };
 
-    KeInitializeEvent(Event, _EVENT_TYPE_NotificationEvent, 0u8);
+    KeInitializeEvent(Event.as_ptr(), _EVENT_TYPE_NotificationEvent, 0u8);
 
-    Irp = IoBuildDeviceIoControlRequest(
+    let Irp = IoBuildDeviceIoControlRequest(
         IOCTL_DISK_GET_DRIVE_GEOMETRY,
         DeviceObject,
         core::ptr::null_mut(),
         0,
-        DiskGeometry as *mut core::ffi::c_void,
+        DiskGeometry.as_ptr() as *mut core::ffi::c_void,
         core::mem::size_of::<DISK_GEOMETRY>() as u32,
         0u8,
-        Event,
-        IoStatusBlock,
+        Event.as_ptr(),
+        IoStatusBlock.as_ptr(),
     );
     if Irp.is_null() {
-        'Cleanup: loop {
-            if !Event.is_null() {
-                ExFreePoolWithTag(Event as *mut core::ffi::c_void, TAG_FILE_SYSTEM);
-            }
-            if !IoStatusBlock.is_null() {
-                ExFreePoolWithTag(IoStatusBlock as *mut core::ffi::c_void, TAG_FILE_SYSTEM);
-            }
-            if !DiskGeometry.is_null() {
-                ExFreePoolWithTag(DiskGeometry as *mut core::ffi::c_void, TAG_FILE_SYSTEM);
-            }
-            return;
-        }
+        return 0;
     }
 
-    Status = IoCallDriver(DeviceObject, Irp);
+    let mut Status = IoCallDriver(DeviceObject, Irp);
     if Status == STATUS_PENDING {
-        KeWaitForSingleObject(Event as *mut core::ffi::c_void, _KWAIT_REASON_Executive, _MODE_KernelMode as i8 as i8, 0u8, core::ptr::null_mut());
-        Status = (*IoStatusBlock).__bindgen_anon_1.Status;
+        KeWaitForSingleObject(Event.as_ptr() as *mut core::ffi::c_void, _KWAIT_REASON_Executive, _MODE_KernelMode as i8 as i8, 0u8, core::ptr::null_mut());
+        Status = (*IoStatusBlock.as_ptr()).__bindgen_anon_1.Status;
     }
 
-    if NT_SUCCESS(Status) {
-        *ConventionalCylinders = (*DiskGeometry).Cylinders.__bindgen_anon_1.LowPart;
-
-        if (*DiskGeometry).Cylinders.__bindgen_anon_1.LowPart >= 1024 {
-            *ConventionalCylinders = 1024;
-        }
-
-        *DiskSize = (*DiskGeometry).Cylinders.QuadPart as i64
-            * (*DiskGeometry).TracksPerCylinder as i64
-            * (*DiskGeometry).SectorsPerTrack as i64
-            * (*DiskGeometry).BytesPerSector as i64;
+    if !NT_SUCCESS(Status) {
+        return 0;
     }
-
-    if !Event.is_null() {
-        ExFreePoolWithTag(Event as *mut core::ffi::c_void, TAG_FILE_SYSTEM);
-    }
-    if !IoStatusBlock.is_null() {
-        ExFreePoolWithTag(IoStatusBlock as *mut core::ffi::c_void, TAG_FILE_SYSTEM);
-    }
-    if !DiskGeometry.is_null() {
-        ExFreePoolWithTag(DiskGeometry as *mut core::ffi::c_void, TAG_FILE_SYSTEM);
-    }
-    return;
+    // The non-alertable completion above ends the driver's borrow.
+    (*DiskGeometry.as_ptr()).Cylinders.__bindgen_anon_1.LowPart.min(1024)
 }
 
 #[cfg(not(target_arch = "x86"))]
@@ -2750,8 +2683,6 @@ pub unsafe extern "fastcall" fn xHalIoWritePartitionTable(
     let mut IsSuperFloppy: BOOLEAN = 0u8;
     let mut DoRewrite: BOOLEAN = 0u8;
     let mut IsMbr: BOOLEAN;
-    let mut ConventionalCylinders: ULONG = 0;
-    let mut DiskSize: LONGLONG = 0;
     let DiskLayout: PDISK_LAYOUT = PartitionBuffer as PDISK_LAYOUT;
     let mut MbrBuffer: PVOID = core::ptr::null_mut();
     let PartitionType: UCHAR;
@@ -2765,7 +2696,7 @@ pub unsafe extern "fastcall" fn xHalIoWritePartitionTable(
 
     BufferSize = max(512, SectorSize);
 
-    xHalGetPartialGeometry(DeviceObject, core::ptr::addr_of_mut!(ConventionalCylinders), core::ptr::addr_of_mut!(DiskSize));
+    let ConventionalCylinders = xHalGetPartialGeometry(DeviceObject);
 
     HalExamineMBR(DeviceObject, BufferSize, 0x55, core::ptr::addr_of_mut!(MbrBuffer));
     if !MbrBuffer.is_null() {
@@ -3001,8 +2932,6 @@ pub unsafe extern "C" fn xHalIoWritePartitionTable(
     let mut IsSuperFloppy: BOOLEAN = 0u8;
     let mut DoRewrite: BOOLEAN = 0u8;
     let mut IsMbr: BOOLEAN;
-    let mut ConventionalCylinders: ULONG = 0;
-    let mut DiskSize: LONGLONG = 0;
     let DiskLayout: PDISK_LAYOUT = PartitionBuffer as PDISK_LAYOUT;
     let mut MbrBuffer: PVOID = core::ptr::null_mut();
     let PartitionType: UCHAR;
@@ -3016,7 +2945,7 @@ pub unsafe extern "C" fn xHalIoWritePartitionTable(
 
     BufferSize = max(512, SectorSize);
 
-    xHalGetPartialGeometry(DeviceObject, core::ptr::addr_of_mut!(ConventionalCylinders), core::ptr::addr_of_mut!(DiskSize));
+    let ConventionalCylinders = xHalGetPartialGeometry(DeviceObject);
 
     HalExamineMBR(DeviceObject, BufferSize, 0x55, core::ptr::addr_of_mut!(MbrBuffer));
     if !MbrBuffer.is_null() {

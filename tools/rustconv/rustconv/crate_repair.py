@@ -995,6 +995,29 @@ def halting_summaries(diagnostics: Sequence[Mapping[str, Any]], limit: int = 5) 
     return out[:limit]
 
 
+_GLOB_TAIL = re.compile(r"(?:\s*::\s*\w+)*\s*::\s*\*")
+
+
+def masking_globs(diagnostics: Sequence[Mapping[str, Any]]) -> list[str]:
+    """`file:line` of each GLOB import that failed to resolve.
+
+    rustc says nothing about a name the failed glob might have provided, so the error count is
+    a floor, not a total (d3dx9 read as nearly clean with about 8330 errors behind one), and
+    the edit that repairs the import looks like a regression. Read from what follows the
+    highlighted segment: `x::*`, a glob inside a `{..}` group, and `nocrate::deep::*` (E0433).
+    """
+    out = []
+    for d in diagnostics:
+        if (d.get("code") or {}).get("code") not in ("E0432", "E0433"):
+            continue
+        for span in d.get("spans") or []:
+            line = (span.get("text") or [{}])[-1]
+            tail = str(line.get("text") or "")[int(line.get("highlight_end") or 1) - 1 :]
+            if span.get("is_primary") and _GLOB_TAIL.match(tail):
+                out.append(f"{span['file_name']}:{span['line_start']}")
+    return list(dict.fromkeys(out))
+
+
 def pointer_width(target: str) -> int:
     """Pointer width in bytes for a cargo triple or our arch shorthand. Loud on unknowns."""
     arch = target.split("-", 1)[0]
@@ -10597,6 +10620,29 @@ def repair_crate(
                     )
                 )
             )
+            return session
+        # Judged before the total: behind a failed glob, neither a fall nor a rise means anything.
+        globs = list(
+            dict.fromkeys(g for run in runs.values() for g in masking_globs(run.diagnostics))
+        )
+        if globs:
+            where = ", ".join(globs)
+            session.passes.append(current)
+            if previous_total is None:
+                session.status = "masked"
+                session.detail = (
+                    f"failed glob import at {where} hides every name it would provide, so "
+                    f"{total} errors is a floor, not a count. Nothing was edited; fix the "
+                    "import (or the missing dependency) and rerun."
+                )
+            else:
+                restore_snapshot(snapshot, root)
+                session.status = "regressed"
+                session.detail = (
+                    f"pass {index - 1} broke the glob import at {where}, which hides later "
+                    f"errors -- its total of {total} is not a real count. Its edits were "
+                    "REVERTED; fix the rule."
+                )
             return session
         if previous_total is not None and total > previous_total:
             restore_snapshot(snapshot, root)

@@ -39,12 +39,12 @@ pub fn plan(repo: &Path, a: &Value) -> Result<Value> {
             let mut cmd = vec![ruff.clone()];
             cmd.extend(flags.iter().map(|s| s.to_string()));
             cmd.push(root.into());
-            checks.push(json!({"label":format!("{prefix}:{root}"),"cmd":cmd}));
+            checks.push(json!({"label":format!("{prefix}:{root}"),"receipt_scope":"tools-v1","cmd":cmd}));
         }
         let mut cmd = vec![ruff.clone()];
         cmd.extend(flags.iter().map(|s| s.to_string()));
         cmd.extend(tools.clone());
-        checks.push(json!({"label":format!("{prefix}:tools/*.py"),"cmd":cmd}));
+        checks.push(json!({"label":format!("{prefix}:tools/*.py"),"receipt_scope":"tools-v1","cmd":cmd}));
     }
     if a["no_types"] != true {
         for root in p["_PYRIGHT_ROOTS"].as_array().unwrap() {
@@ -141,30 +141,14 @@ pub fn plan(repo: &Path, a: &Value) -> Result<Value> {
         // The ordinary test above always exercises the concrete resource
         // models. Explicit opt-in adds symbolic verification with Kani's
         // separate toolchain. A missing verifier must fail the stage.
+        // Let Kani discover the full library. A fixed --harness list silently
+        // skipped newly added proofs, even with the stage enabled.
         if a["kani"] == true {
             checks.push(json!({"label":"rust:kernel-safety-kani","cmd":[
                 "env","CARGO_NET_OFFLINE=true","cargo","kani","--lib",
                 "--manifest-path","sdk/lib/rust/Cargo.toml","-p","kernel-safety",
                 "--target-dir",repo.join(".cache/kernel-safety/kani-target"),
-                "--output-format","terse","--exact",
-                "--harness","models::descriptor_shape",
-                "--harness","models::reference_balance",
-                "--harness","models::pool_box_ownership",
-                "--harness","models::spin_scope",
-                "--harness","models::native_lock_scopes",
-                "--harness","models::protected_data",
-                "--harness","models::callback_ownership",
-                "--harness","models::dpc_accounting",
-                "--harness","models::byte_admission",
-                "--harness","models::local_sample",
-                "--harness","models::pte_publication",
-                "--harness","models::worker_accounting",
-                "--harness","models::irp_frame_bounds",
-                "--harness","models::intrusive_membership",
-                "--harness","models::timer_membership",
-                "--harness","models::terminated_name_layout",
-                "--harness","models::terminated_name_capture",
-                "--harness","models::capture_balance_and_contents"]}));
+                "--output-format","terse"]}));
         }
         // The wall-clock budget helper every waiting test goes through
         // (`wall_clock_test_asserts`): its re-measure-once contract is tested here.
@@ -204,11 +188,15 @@ pub fn plan(repo: &Path, a: &Value) -> Result<Value> {
             {
                 cmd.extend(["-n".into(), "@HOST_JOB_CPUS@".into()]);
                 cpus = wide;
+            } else if target == "tools/test_lint_findings_cache.py" {
+                // One pytest case drives four whole-tree binary passes. The
+                // native Rayon worker pool follows the broker grant directly.
+                cpus = wide.min(3);
             }
             if target == "tests/qemu/cli" {
                 cmd.push("--ignore=tests/qemu/cli/test_portlease.py".into());
             }
-            checks.push(json!({"label":format!("pytest:{label}"),"cmd":cmd,"cwd":repo.join(pkg),"env_pp":pp,"cpus":cpus}));
+            checks.push(json!({"label":format!("pytest:{label}"),"receipt_scope":"tools-v1","cmd":cmd,"cwd":repo.join(pkg),"env_pp":pp,"cpus":cpus}));
         }
     }
     let mut skipped = vec![];
@@ -283,6 +271,24 @@ fn tooling_schedules_both_miri_models_by_default() {
         .unwrap()
         .iter()
         .any(|c| s(c, "label", "").starts_with("rust:kernel-safety")));
+}
+
+#[test]
+fn kani_discovers_all_kernel_safety_proofs_when_enabled() {
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let checks = plan(&repo, &json!({"kani":true})).unwrap();
+    let cmd = checks["checks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["label"] == "rust:kernel-safety-kani")
+        .expect("missing Kani stage")["cmd"]
+        .as_array()
+        .unwrap();
+    for arg in ["kani", "--lib", "kernel-safety"] {
+        assert!(cmd.iter().any(|v| v == arg), "missing {arg}");
+    }
+    assert!(!cmd.iter().any(|v| v == "--harness" || v == "--exact"));
 }
 
 /// (package, target, features): flavors that ship behind an escape hatch and that no
@@ -365,6 +371,109 @@ fn log(dir: &Path, header: &str, text: &str) -> Result<()> {
     )?;
     Ok(())
 }
+fn snapshot(repo: &Path, host: &mut dyn Host) -> Result<Value> {
+    let (source, tools_scope) = receipts::source_scopes(repo)?;
+    let runtime = host.call("tooling_runtime", json!({"repo":repo}))?;
+    Ok(json!({"source":source,"tools_scope":tools_scope,"runtime":runtime}))
+}
+
+/// A stale generated receipt can require a live rerun. Provision for those
+/// consumers up front too, outside each pytest invocation's timeout.
+fn helper_needs(checks: &[Value], lookups: &[Value]) -> (bool, bool) {
+    let mut lint = false;
+    let mut generator = false;
+    for (check, hit) in checks.iter().zip(lookups) {
+        let label = s(check, "label", "");
+        if !label.starts_with("pytest:")
+            || (hit["result"].is_array() && !receipts::GENERATED_INPUT_CHECKS.contains(&label))
+        {
+            continue;
+        }
+        generator = true;
+        lint |= matches!(
+            label,
+            "pytest:tools/test_lint_facts.py"
+                | "pytest:tools/test_gate_source_partitions.py"
+                | "pytest:tools/test_scanner_controls.py"
+                | "pytest:tools/test_lint_findings_cache.py"
+                | "pytest:tools/test_vendored.py"
+        );
+    }
+    (lint, generator)
+}
+
+/// One worker per Cargo target directory. Keep the individual broker calls,
+/// results and output order, but never hold a slot waiting for our own Cargo.
+fn check_batches(repo: &Path, checks: &[Value]) -> Result<Vec<Vec<usize>>> {
+    let mut by_target = BTreeMap::new();
+    let mut batches: Vec<Vec<usize>> = vec![];
+    for (i, check) in checks.iter().enumerate() {
+        let target = check["cmd"].as_array().and_then(|args| {
+            args.windows(2)
+                .find(|pair| pair[0] == "--target-dir")
+                .and_then(|pair| pair[1].as_str())
+        });
+        let index = if let Some(target) = target {
+            let cwd = check["cwd"].as_str().map(Path::new).unwrap_or(repo);
+            let path = vibeos_build::artifact_fs::resolve(&cwd.join(target))?;
+            *by_target.entry(path).or_insert(batches.len())
+        } else {
+            batches.len()
+        };
+        if index == batches.len() {
+            batches.push(vec![]);
+        }
+        batches[index].push(i);
+    }
+    // Start the long binary equivalence check early. The result collector
+    // restores plan order independently of the worker schedule.
+    batches.sort_by_key(|batch| checks[batch[0]]["label"] != "pytest:tools/test_lint_findings_cache.py");
+    Ok(batches)
+}
+
+#[test]
+fn binary_equivalence_uses_a_bounded_grant_without_xdist() {
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    for jobs in [1, 8] {
+        let plan = plan(&repo, &json!({"jobs":jobs})).unwrap();
+        let checks = plan["checks"].as_array().unwrap();
+        let first = check_batches(&repo, checks).unwrap()[0][0];
+        let check = &checks[first];
+        assert_eq!(check["label"], "pytest:tools/test_lint_findings_cache.py");
+        assert_eq!(check["cpus"], jobs.min(3));
+        assert!(!check["cmd"].as_array().unwrap().iter().any(|arg| arg == "-n"));
+    }
+}
+
+#[test]
+fn cargo_batches_resolve_aliases_and_leave_other_jobs_independent() {
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let checks = [
+        json!({"cmd":["broker", "--", "cargo", "test", "--target-dir","target"]}),
+        json!({"cmd":["cargo", "test", "--target-dir","elsewhere"]}),
+        json!({"cmd":["cargo", "test", "--target-dir",repo.join("src/../target")]}),
+        json!({"cmd":["ruff", "check"]}),
+    ];
+    assert_eq!(check_batches(repo, &checks).unwrap(), vec![vec![0, 2], vec![1], vec![3]]);
+}
+
+#[test]
+fn provision_helpers_only_for_real_or_revalidatable_consumers() {
+    let checks = [
+        json!({"label":"pytest:tools/test_lint_facts.py"}),
+        json!({"label":"pytest:tools/test_case_patterns.py"}),
+    ];
+    let hit = json!({"result":["ok", true, ""]});
+    let miss = Value::Null;
+    assert_eq!(helper_needs(&checks, &[hit.clone(), hit.clone()]), (false, false));
+    assert_eq!(helper_needs(&checks, &[hit.clone(), miss.clone()]), (false, true));
+    assert_eq!(helper_needs(&checks, &[miss, hit.clone()]), (true, true));
+    assert_eq!(
+        helper_needs(&[json!({"label":"pytest:tools/rustconv/tests"})], &[hit]),
+        (false, true)
+    );
+}
+
 pub fn run(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     let dir = PathBuf::from(s(a, "dir", ""));
     let plan = if a["checks"].is_array() {
@@ -373,21 +482,35 @@ pub fn run(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         plan(repo, a)?
     };
     let checks = plan["checks"].as_array().unwrap();
-    // Provision once, before the parallel checks, outside individual test budgets.
-    if checks
+    // An external C oracle is outside the source snapshot. Never reuse or
+    // publish a receipt until its files are part of the input manifest.
+    let cache = a["cache"] != false
+        && a["environment"]["VIBEOS_C_ORACLE_ROOT"].is_null()
+        && std::env::var_os("VIBEOS_C_ORACLE_ROOT").is_none();
+    let mut session = if cache {
+        Some(receipts::Session::new(repo, snapshot(repo, host)?)?)
+    } else {
+        None
+    };
+    // Resolve each receipt once before starting expensive helper builds.
+    let lookups = checks
         .iter()
-        .any(|c| c["label"] == "pytest:tools/test_lint_facts.py")
-    {
+        .map(|check| match &mut session {
+            Some(session) => session.lookup(check),
+            None => Ok(json!({"eligible":false})),
+        })
+        .collect::<Result<Vec<_>>>()?;
+    let session = Mutex::new(session);
+    let (lint, generator) = helper_needs(checks, &lookups);
+    // Provision once, before the parallel checks, outside individual test budgets.
+    if lint {
         host.call("tooling_provision_lint", json!({"repo":repo}))?;
     }
     // Same for the native generator. A dozen pytest files shell out to tools/codegen under a
     // 120 s subprocess timeout, so the first run after a vibeos-codegen change paid its cold
     // compile inside some test's budget: three timeout reds on 2026-12-04, all 67 green warm.
     // A failed build fails here, loudly, instead of as a misleading test timeout.
-    if checks
-        .iter()
-        .any(|c| c["label"].as_str().is_some_and(|l| l.starts_with("pytest:")))
-    {
+    if generator {
         let out = std::process::Command::new("bash")
             .arg(repo.join("tools/codegen"))
             .arg("--help")
@@ -403,20 +526,7 @@ pub fn run(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
             )));
         }
     }
-    let cache = a["cache"] != false;
-    let before = if cache {
-        json!([
-            receipts::source(repo)?,
-            host.call("tooling_runtime", json!({"repo":repo}))?
-        ])
-    } else {
-        Value::Null
-    };
-    let session = Mutex::new(if cache {
-        Some(receipts::Session::new(repo, before)?)
-    } else {
-        None
-    });
+    let batches = check_batches(repo, checks)?;
     let next = AtomicUsize::new(0);
     let outputs = Mutex::new(vec![]);
     std::thread::scope(|scope| {
@@ -424,19 +534,21 @@ pub fn run(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
             .as_u64()
             .unwrap_or(1)
             .max(1)
-            .min(checks.len().max(1) as u64)
+            .min(batches.len().max(1) as u64)
         {
             let outputs = &outputs;
             let next = &next;
             let session = &session;
             let dir = &dir;
+            let batches = &batches;
+            let lookups = &lookups;
             scope.spawn(move || loop {
-                let i = next.fetch_add(1, Ordering::Relaxed);
-                if i >= checks.len() {
-                    break;
+                let batch = next.fetch_add(1, Ordering::Relaxed);
+                let Some(indices) = batches.get(batch) else { break };
+                for &i in indices {
+                    let r = execute(repo, a, dir, &checks[i], session, Some(&lookups[i]));
+                    outputs.lock().unwrap().push((i, r));
                 }
-                let r = execute(repo, a, dir, &checks[i], session, false);
-                outputs.lock().unwrap().push((i, r));
             });
         }
     });
@@ -451,7 +563,7 @@ pub fn run(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         let stale = session.lock().unwrap().as_mut().unwrap().stale()?;
         for label in stale.as_array().unwrap() {
             if let Some(i) = checks.iter().position(|c| c["label"] == *label) {
-                rows[i] = execute(repo, a, &dir, &checks[i], &session, true)?;
+                rows[i] = execute(repo, a, &dir, &checks[i], &session, None)?;
                 session
                     .lock()
                     .unwrap()
@@ -460,10 +572,7 @@ pub fn run(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
                     .mark_rerun(label.as_str().unwrap());
             }
         }
-        let after = json!([
-            receipts::source(repo)?,
-            host.call("tooling_runtime", json!({"repo":repo}))?
-        ]);
+        let after = snapshot(repo, host)?;
         if let Err(e) = session.lock().unwrap().as_mut().unwrap().finish(&after) {
             receipt_error = Some(e.to_string())
         }
@@ -550,20 +659,12 @@ fn execute(
     dir: &Path,
     c: &Value,
     session: &Mutex<Option<receipts::Session>>,
-    revalidate: bool,
+    lookup: Option<&Value>,
 ) -> Result<Value> {
     let started = Instant::now();
     let label = s(c, "label", "");
-    let lookup = if !revalidate {
-        let mut guard = session.lock().unwrap();
-        guard
-            .as_mut()
-            .map(|s| s.lookup(c))
-            .transpose()?
-            .unwrap_or(json!({"eligible":false}))
-    } else {
-        json!({"eligible":false})
-    };
+    let revalidate = lookup.is_none();
+    let lookup = lookup.unwrap_or(&Value::Null);
     let reused = lookup["result"].is_array();
     let out = if reused {
         log(

@@ -110,6 +110,10 @@ class Method:
     # Declared with a trailing `...` (usbhub3's `HubIdText::Format(PCWSTR Format, ...)`):
     # stable Rust cannot define one, so its calls become a hand-ported macro.
     variadic: bool = False
+    # clang's `mangledName` for the member (Itanium, as the AST's target spells it): what a
+    # .spec export names (`?AllocBuffer@CHString@@IAEXH@Z` -> `_ZN8CHString11AllocBufferEi`),
+    # so cpp_app can bind the export to this member (`spec_exports`).
+    mangled: str = ""
 
     @property
     def signature_key(self) -> str:
@@ -123,6 +127,10 @@ class Field:
     access: str = "public"
     static: bool = False
     default_init: str | None = None  # the in-class initializer's text
+    #: A bit-field's declared width (`UINT Menubar : 1;` is 1); None for an ordinary member.
+    #: cpp_app packs a run of them into storage units -- one field per bit was ITBARSTATE's
+    #: 28 bytes where C's are 12, and the toolbar state it persists to a stream.
+    bits: int | None = None
 
 
 @dataclass
@@ -185,6 +193,9 @@ class ClassModel:
     template_args: list[tuple[str, str]] = field(default_factory=list)
     # BEGIN_COM_MAP entries (COM_INTERFACE_ENTRY(IFoo), ...), in order; None without a map.
     com_map: list[MsgMapEntry] | None = None
+    # BEGIN_CONNECTION_POINT_MAP's CONNECTION_POINT_ENTRY(iid) arguments, in order (the
+    # order EnumConnectionPoints hands the points out); None without a map.
+    conn_map: list[str] | None = None
     # atlcom.h's in-class DECLARE_* macros, name -> argument text as written
     # (`DECLARE_REGISTRY_RESOURCEID` -> `IDR_EXTRACTICON`). The methods they generate are
     # dropped from `methods` (macro-generated, see _method); cpp_app renders their effect.
@@ -244,6 +255,9 @@ class FreeFunc:
     unplaced: list[str] = field(default_factory=list)
     # The member calls its lowered body resolved (cpp_lower.Lowered.calls): external reach.
     calls: list[tuple[str, str]] = field(default_factory=list)
+    # clang's `mangledName` (see Method.mangled): a free C++ function a .spec exports
+    # (framedyn's `operator+(const CHString&, const CHString&)`).
+    mangled: str = ""
 
 
 @dataclass
@@ -274,6 +288,10 @@ class ModuleModel:
     # A module's own `typedef CWinTraits<style, exStyle> Name;` -> [style, exStyle] as
     # written: stobject's CMessageWndClass, which its CWindowImpl names as the traits.
     win_traits: dict[str, list[str]] = field(default_factory=dict)
+    # Object-map classes ANOTHER crate implements (cpp_app.fold_extern_classes): class ->
+    # {"symbol": its exported creator, "arity": 2 (riid, ppv) or 3 (outer, riid, ppv),
+    # "declares": its DECLARE_* macros}. The class itself is not in `classes`.
+    extern_classes: dict[str, dict] = field(default_factory=dict)
 
     def to_json(self) -> str:
         return json.dumps(asdict(self), indent=1, sort_keys=True)
@@ -318,6 +336,7 @@ class ModuleModel:
         out.instances = raw.get("instances", {})
         out.defines = raw.get("defines", {})
         out.win_traits = raw.get("win_traits", {})
+        out.extern_classes = raw.get("extern_classes", {})
         return out
 
 
@@ -389,6 +408,10 @@ def _template_args(spec: dict) -> list[str]:
                 out.append(a["type"]["qualType"])
             elif "value" in a:
                 out.append(str(a["value"]))
+            elif "decl" in a and a["decl"].get("name"):
+                # A pointer-to-object argument: atlcom.h's `IConnectionPointImpl<T, const IID
+                # *piid>`, written `&DIID_DWebBrowserEvents2` (browseui's CShellBrowser).
+                out.append("&" + a["decl"]["name"])
             elif a.get("inner") and all(i.get("kind") == "TemplateArgument" for i in a["inner"]):
                 # A pack (`template<typename... Interfaces>`, portcls's CUnknownImpl): its
                 # arguments, in order, as if written one by one.
@@ -669,6 +692,28 @@ def parse_msg_map(class_text: str) -> list[MsgMapEntry] | None:
 _COM_MAP_RE = re.compile(r"BEGIN_COM_MAP\s*\(\s*\w+\s*\)(?P<body>.*?)END_COM_MAP\s*\(\s*\)", re.S)
 
 
+_CONN_MAP_RE = re.compile(
+    r"BEGIN_CONNECTION_POINT_MAP\s*\(\s*\w+\s*\)(?P<body>.*?)END_CONNECTION_POINT_MAP\s*\(\s*\)",
+    re.S,
+)
+
+
+def parse_conn_map(class_text: str) -> list[str] | None:
+    """The CONNECTION_POINT_ENTRY(iid) arguments of a BEGIN_CONNECTION_POINT_MAP, in order.
+    The macro expands to `GetConnMap`, which `_method` drops as macro-generated; cpp_app
+    renders the map (offsets of the matching IConnectionPointImpl bases) instead."""
+    m = _CONN_MAP_RE.search(class_text)
+    if m is None:
+        return None
+    body = re.sub(r"//[^\n]*|/\*.*?\*/", "", m.group("body"), flags=re.S)
+    out = []
+    for e in _MSG_ENTRY_RE.finditer(body):
+        if e.group(1) != "CONNECTION_POINT_ENTRY":
+            raise CppModelError(f"connection point map entry {e.group(1)}: not ATL's")
+        out.append(e.group(2).strip())
+    return out
+
+
 def parse_com_map(class_text: str) -> list[MsgMapEntry] | None:
     """The BEGIN_COM_MAP entries, in order: QueryInterface walks them FIRST MATCH, and
     `IID_IUnknown` answers with the first one's interface."""
@@ -753,6 +798,9 @@ EXTERNAL_CLASSES = {
     # ReactOS's RAII wait cursor: its ctor/dtor swap the cursor, so it must be modeled, not
     # stubbed. Its static members are DECLSPEC_SELECTANY zero/NULL.
     "CWaitCursor": "sdk/include/reactos/ui/CWaitCursor.h",
+    # shellutils.h's IObjectWithSite implementation (browseui's CRegTreeOptions derives it):
+    # a site pointer and a virtual destructor that releases it.
+    "CObjectWithSiteBase": "sdk/include/reactos/shellutils.h",
     # atlimage.h: mspaint calls CImage's STATIC GetImporterFilterString/
     # GetExporterFilterString (GDI+ codec lists); only what is reached is translated.
     "CImage": "sdk/lib/atl/atlimage.h",
@@ -798,6 +846,15 @@ def short_name(name: str) -> str:
     return name.split("<")[0].split("::")[-1].strip()
 
 
+# ATL's window-implementation classes whose DATA (`m_pCurrentMsg`, `m_dwState`,
+# `m_pfnSuperWindowProc`) a body can reach; cpp_app renders it as one `__atl_win` field on the
+# class deriving from the template (base_path routes members of these there).
+ATL_WINDOW_STATE_OWNERS = frozenset(
+    {"CWindowImplRoot", "CWindowImplBaseT", "CWindowImplBase", "CDialogImplBaseT"}
+)
+ATL_WINDOW_STATE_FIELD = "__atl_win"
+_ATL_WINDOW_STATE_TEMPLATES = frozenset({"CWindowImpl", "CDialogImpl", "CPropertyPageImpl"})
+
 # Which template argument of an ATL window template is its TBase (the class it derives from).
 _ATL_TBASE_ARG = {"CWindowImpl": 1, "CDialogImpl": 1, "CWindowImplBaseT": 0}
 
@@ -834,6 +891,16 @@ def _const_value(node: dict) -> int | None:
         if v is not None:
             return v
     return None
+
+
+def _bitfield_width(field: dict) -> int:
+    """A bit-field FieldDecl's width: its first child is the width expression, which clang
+    folds (a ConstantExpr's `value`). Loud when it does not: a guessed width is a layout."""
+    inner = field.get("inner") or []
+    width = _const_value({"inner": inner[:1]}) if inner else None
+    if width is None:
+        raise CppModelError(f"bit-field {field.get('name')}: clang gave no folded width")
+    return width
 
 
 #: Rust keywords no `r#` can escape (`r#Self` is an error, not an identifier). C++ has none
@@ -905,6 +972,11 @@ def _assign_names(cls: ClassModel) -> None:
             m.rust_name = _OPERATOR_NAMES.get(
                 op, conv if re.match(r"[A-Za-z_]", op) else "op_unknown"
             )
+            # Overloads (framedyn's seven CHString::operator=) need distinct names like any
+            # other method: one shared `op_assign` made the synthetic TU define seven C
+            # functions of one name, and the class seven methods of one name.
+            if counts[m.name] > 1:
+                m.rust_name = f"{m.rust_name}__{seen.get(m.name, 0)}"
         elif counts[m.name] > 1:
             m.rust_name = f"{m.name}__{seen.get(m.name, 0)}"
         else:
@@ -918,6 +990,8 @@ _OPERATOR_NAMES = {
     "=": "op_assign",
     "<": "op_lt",
     ">": "op_gt",
+    "<=": "op_le",
+    ">=": "op_ge",
     "[]": "op_index",
     "()": "op_call",
     "+": "op_add",
@@ -1461,6 +1535,7 @@ class _Extractor:
                 )
         cls.msg_map = parse_msg_map(text)
         cls.com_map = parse_com_map(text)
+        cls.conn_map = parse_conn_map(text)
         cls.atl_declares = parse_atl_declares(text)
         cls.external = self.external_class(n)
         wc = re.search(r"\bDECLARE_WND_CLASS(_EX)?\s*\(((?:[^()]|\([^()]*\))*)\)", text)
@@ -1485,7 +1560,10 @@ class _Extractor:
                 init = None
                 if c.get("hasInClassInitializer") and c.get("inner"):
                     init = self.src.node_text(c["inner"][-1])
-                cls.fields.append(Field(c["name"], c["type"]["qualType"], access, False, init))
+                bits = _bitfield_width(c) if c.get("isBitfield") else None
+                cls.fields.append(
+                    Field(c["name"], c["type"]["qualType"], access, False, init, bits)
+                )
             elif k in ("TypedefDecl", "TypeAliasDecl") and c.get("name"):
                 cls.typedefs[c["name"]] = " ".join(c["type"]["qualType"].split())
             elif k == "EnumDecl" and not c.get("name"):
@@ -1778,6 +1856,7 @@ class _Extractor:
             body=body,
             inits=inits,
             abi=self._abi(c, qt),
+            mangled=c.get("mangledName", ""),
         )
 
     # STDCALL: KMDF's own spelling (`VOID STDCALL EVT_WDF_OBJECT_CONTEXT_DESTROY(..)`).
@@ -1824,6 +1903,7 @@ class _Extractor:
         for m in ([prev] if prev is not None else []) + cls.methods:
             if m is prev or (_sig(m) == _sig(defined) and m.kind == defined.kind):
                 m.body, m.inits = defined.body, defined.inits or m.inits
+                m.mangled = m.mangled or defined.mangled
                 # A definition's parameter NAMES are the ones its body uses; the defaults
                 # are written only on the declaration.
                 for p, d in zip(m.params, defined.params, strict=False):
@@ -1889,6 +1969,15 @@ class _Extractor:
         base = _spelled_name(self, n) or n["name"]
         if base.startswith("operator "):
             base = "cxx_" + base.replace("operator ", "operator_").replace("[]", "_array")
+        elif base.startswith("operator") and not re.match(r"operator\w", base):
+            # A free SYMBOL operator (framedyn's `operator+(const CHString&, ..)`): `operator+`
+            # is no Rust identifier, and the export shims and every lowered call name it.
+            op = base[len("operator") :].strip()
+            if op not in _OPERATOR_NAMES:
+                raise CppModelError(
+                    f"free `{base}`: no Rust name for this operator (_OPERATOR_NAMES)"
+                )
+            base = "cxx_" + _OPERATOR_NAMES[op]
         if n.get("storageClass") == "static":
             # A file-static is one function PER TU: stobject's volume.cpp, power.cpp and
             # hotplug.cpp each define `static void _ShowContextMenu`, and keeping only the
@@ -1953,6 +2042,7 @@ class _Extractor:
             self.rel(whole[0]),
             "",
             n.get("storageClass") == "static",
+            mangled=n.get("mangledName", ""),
         )
         self.model.functions.append(ff)
         self.pending.append((ff, body, None))
@@ -1987,13 +2077,23 @@ class _Extractor:
 
         if flat_to(start):
             return ""
+        if to in ATL_WINDOW_STATE_OWNERS:
+            return self._atl_window_state_path(start, by_short)
         target = self._tag(to) if deep else to
+        to_cls = by_short.get(to)
         queue = [(start, "")]
         seen = set()
         external: list[str] | None = None  # the NEAREST class with outside bases decides
         while queue:
             cls, path = queue.pop(0)
             outside = []
+            # A base NAMED `to` wins over a flat interface base that merely might hold it:
+            # CFindFolder's `IConnectionPointImpl<..>::m_vec` (base 8) went to its flat
+            # IShellFolderViewCB (base 5), which "holds" any ancestor the module does not
+            # define.
+            for i, b in enumerate(cls.bases):
+                if atl_base_alias(b.name) == to:
+                    return f"{path}__base{i}."
             for i, b in enumerate(cls.bases):
                 short = atl_base_alias(b.name)
                 hop = f"{path}__base{i}."
@@ -2001,7 +2101,14 @@ class _Extractor:
                     return hop
                 nxt = by_short.get(short)
                 if flat_to(nxt):
-                    return hop  # the interface IS its bases: `to` is at its address
+                    # The interface IS its bases: `to` is at its address -- when `to` can be one
+                    # of them. A module class with DATA never is: shdocvw's CMruPidlList :
+                    # CMruNode, IMruPidlList reached CMruBase's m_hKey through the interface
+                    # (`__base1.m_hKey`, E0609) and CMruBase::AddRef() through its vtable, which
+                    # re-enters CMruPidlList::AddRef.
+                    if to_cls is None or _is_interface(to_cls):
+                        return hop
+                    continue
                 if nxt is None:
                     outside.append(hop)
                 elif short not in seen:
@@ -2011,6 +2118,29 @@ class _Extractor:
                 external = outside  # not deep: only the starting class's own bases count
         if to not in by_short and external is not None and len(external) == 1:
             return external[0]
+        return ""
+
+    @staticmethod
+    def _atl_window_state_path(start: ClassModel, by_short: dict[str, ClassModel]) -> str:
+        """The path to ATL's window-implementation STATE (`m_pCurrentMsg`, `m_dwState`,
+        `m_pfnSuperWindowProc`) of a class: the `__atl_win` field cpp_app renders on the
+        class that derives from the ATL window template itself. CShellBrowser's own
+        `WindowProc` reads `pThis->m_pCurrentMsg`; the walk below sent it to its flat
+        IShellBrowserService base (`__base6.m_pCurrentMsg`), since a flat interface "holds"
+        any ancestor the module does not define, and CWindowImplRoot is one. The template
+        aliases to its CWindow (atl_base_alias), which has none of this state either, so it
+        is routed here by name. "" when no ancestor is an ATL window: unroutable, not guessed."""
+        queue = [(start, "")]
+        seen: set[str] = set()
+        while queue:
+            cls, path = queue.pop(0)
+            if any(short_name(b.name) in _ATL_WINDOW_STATE_TEMPLATES for b in cls.bases):
+                return f"{path}{ATL_WINDOW_STATE_FIELD}."
+            for i, b in enumerate(cls.bases):
+                nxt = by_short.get(atl_base_alias(b.name))
+                if nxt is not None and nxt.name not in seen:
+                    seen.add(nxt.name)
+                    queue.append((nxt, f"{path}__base{i}."))
         return ""
 
     def _tag(self, name: str) -> str:
@@ -2050,6 +2180,7 @@ class _Extractor:
             text = cpp_lower.local_enums_to_consts(text)
             text = cpp_lower.com_object_create(text)
             text = cpp_lower.atl_qualified_glue(text)
+            text = cpp_lower.drop_base_qualifiers(text)
             target.lowered = cpp_lower.unicode_text_macros(text) if self.unicode else text
             target.unplaced = out.unplaced
             target.calls = [(a, b) for a, b in out.calls]

@@ -19,8 +19,6 @@ use std::{
 use vibeos_build::{build_policy::Environment, Error, Result};
 
 const STAMP_MAX_AGE_S: f64 = 24.0 * 3600.0;
-const FULL_ARCHES: [&str; 3] = ["i386", "amd64", "arm64"];
-const GATE_ARCHES: [&str; 3] = ["i386", "amd64", "arm64"];
 const LAND_LOCK_TIMEOUT: f64 = 10800.0;
 const TRANSIENT_NETWORK: &str = "Could not resolve hostname|Temporary failure in name resolution|\
      Connection (timed out|reset|refused|closed)|Network is unreachable|\
@@ -206,7 +204,10 @@ fn fresh_full_stamp(
             .flatten()
             .filter_map(Value::as_str)
             .collect();
-        if !FULL_ARCHES.iter().all(|a| arches.contains(a)) {
+        if !vibeos_build::gate_arches()
+            .iter()
+            .all(|a| arches.contains(a))
+        {
             continue;
         }
         if minted_in.is_some_and(|w| !stamp_minted_in(&s, w)) {
@@ -273,7 +274,10 @@ fn warm_preflight(repo: &Path, args: &Value) -> R<Stage> {
     let probe = || -> R<Vec<String>> {
         let tree = git(repo, &["rev-parse", "HEAD^{tree}"])?;
         let master = git(repo, &["rev-parse", "origin/master^{tree}"])?;
-        let arches: Vec<String> = GATE_ARCHES.iter().map(|a| a.to_string()).collect();
+        let arches: Vec<String> = vibeos_build::gate_arches()
+            .iter()
+            .map(|a| a.to_string())
+            .collect();
         let paths = vibeos_build::warmth::diff_paths(repo, &tree, &arches, 20);
         let inert: BTreeSet<String> = paths.into_iter().filter(|p| is_inert(p)).collect();
         Ok(vibeos_build::warmth::missing(
@@ -597,7 +601,9 @@ fn arch_lint_preflight(repo: &Path, env: &Environment, run_dir: &Path, args: &Va
         Failed(String),
     }
     let results: Vec<(String, Got)> = thread::scope(|s| {
-        let handles: Vec<_> = GATE_ARCHES
+        // Every BUILD arch: i386 stays built (amd64's WoW64 closure consumes it) when it
+        // stops being a gate arch.
+        let handles: Vec<_> = vibeos_build::ARCHES
             .iter()
             .map(|arch| {
                 s.spawn(move || {
@@ -1367,7 +1373,9 @@ fn direct_body(repo: &Path, env: &Environment, args: &Value, run: &mut Run) -> R
     git(repo, &["fetch", "origin"])?;
     let head = merge_master(repo, run)?;
     let tree = git(repo, &["rev-parse", "HEAD^{tree}"])?;
-    match direct_gate_skip(repo, &tree)? {
+    let skip = direct_gate_skip(repo, &tree)?;
+    let gated = skip.is_none();
+    match skip {
         Some(skip) => run.add(Stage::new("gate", "skip", skip)),
         None => run_gate(repo, run, args)?,
     }
@@ -1397,6 +1405,19 @@ fn direct_body(repo: &Path, env: &Environment, args: &Value, run: &mut Run) -> R
         });
     }
     drop(lock);
+    // Only a commit on master is one every lane can have behind it, so this follows the
+    // push; and it takes minutes, so it follows the lock.
+    if !flag(args, "no_push") {
+        for arch in crate::cli_seed::LANDED {
+            let store = vibeos_build::cli_build_entry::default_store(
+                &json!({"env": full_env(&[]), "home": env.get("HOME")}),
+            );
+            run.add(match crate::cli_seed::root() {
+                Ok(seeds) => crate::cli_seed::publish_landed(repo, arch, gated, &seeds, &store),
+                Err(e) => Stage::new(&format!("seed:{arch}"), "warn", e),
+            });
+        }
+    }
     run.extra["branch"] = json!(branch);
     run.extra["head"] = json!(head);
     run.extra["queued_s"] = json!((queued * 10.0).round() / 10.0);
@@ -1477,7 +1498,7 @@ mod tests {
         fs::create_dir_all(&stamps).unwrap();
         let mint = |worktree: &Path| {
             let s = json!({"tree": tree, "head": "lane", "time": now(),
-                           "arches": FULL_ARCHES, "worktree": worktree});
+                           "arches": vibeos_build::gate_arches(), "worktree": worktree});
             fs::write(stamps.join(format!("{tree}.json")), s.to_string()).unwrap();
         };
 

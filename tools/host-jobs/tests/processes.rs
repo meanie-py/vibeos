@@ -4,7 +4,7 @@ use std::{
     path::PathBuf,
     process::{Child, Command, Stdio},
     thread,
-    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
 // Keep a private process group alive until the fixture's ownership pipe closes.
 // A panic or a killed Cargo/test parent must not leave barrier waiters holding
@@ -148,6 +148,100 @@ fn a_weighted_job_holds_its_width_and_others_wait_for_whole_slots() {
     f.release("z", &mut z);
 }
 #[test]
+fn a_waiting_wide_job_keeps_freed_slots_from_the_jobs_behind_it() {
+    // Without the hold, `late` takes a free slot at once and every slot that frees goes to
+    // whatever is behind `wide`, so under load it only ever starts narrowed, at aging.
+    let f = Fixture::new();
+    let mut a = spawn_wide(&f, "1", "a");
+    f.wait("a");
+    let mut b = spawn_wide(&f, "1", "b");
+    f.wait("b");
+    // 2 of 4 busy: the 4-wide job waits, holding the two free slots.
+    let mut wide = spawn_wide(&f, "4", "wide");
+    thread::sleep(Duration::from_millis(150));
+    assert!(!f.0.join("wide").exists(), "wide started narrowed before aging");
+    let mut late = spawn_wide(&f, "1", "late");
+    thread::sleep(Duration::from_millis(150));
+    assert!(!f.0.join("late").exists(), "late took a slot wide was gathering");
+    // The dispatcher says so: two slots held for `wide`, `late` waiting behind the hold.
+    let last = fs::read_to_string(f.0.join("dispatch-last.json")).unwrap();
+    assert!(last.contains("\"held_for_wide\":2,"), "{last}");
+    assert!(last.contains("\"behind_wide_hold\":1"), "{last}");
+    assert!(last.contains("\"free_cpus\":0,"), "held slots are not free: {last}");
+    f.release("a", &mut a);
+    thread::sleep(Duration::from_millis(150));
+    assert!(!f.0.join("late").exists(), "late took the slot a freed");
+    f.release("b", &mut b);
+    f.wait("wide");
+    assert_eq!(
+        fs::read_to_string(f.0.join("wide.width")).unwrap().trim(),
+        "4 4",
+        "wide gathered its full width"
+    );
+    thread::sleep(Duration::from_millis(150));
+    assert!(!f.0.join("late").exists(), "late started over the slot budget");
+    f.release("wide", &mut wide);
+    f.wait("late");
+    f.release("late", &mut late);
+}
+#[test]
+fn an_edge_tags_its_children_so_its_cache_workers_are_measured() {
+    // sccache forwards the request's environment to the compiler it runs in its server, so
+    // the marker is what attributes that worker's memory to this edge.
+    let f = Fixture::new();
+    for kind in ["edge", "lint"] {
+        let out = f.0.join(format!("{kind}.marker"));
+        let status = f
+            .command()
+            .args(["--kind", kind, "--", "sh", "-c"])
+            .arg(format!(
+                "printf %s \"$VIBEOS_HOST_MEMORY_REQUEST\" > '{}'",
+                out.display()
+            ))
+            .status()
+            .unwrap();
+        assert!(status.success());
+        let marker = fs::read_to_string(&out).unwrap();
+        assert_eq!(!marker.is_empty(), kind == "edge", "{kind}: {marker:?}");
+    }
+}
+/// An edge's record says which step its time went to; no other kind's does.
+#[test]
+fn an_edge_records_its_time_by_step() {
+    let f = Fixture::new();
+    // A process the sampler must name: a copy of `sleep` called `rustc`.
+    let rustc = f.0.join("rustc");
+    fs::copy("/usr/bin/sleep", &rustc).unwrap();
+    for kind in ["edge", "lint"] {
+        let status = f
+            .command()
+            .args(["--kind", kind, "--", "sh", "-c"])
+            .arg(format!("'{}' 0.6; sleep 0.3", rustc.display()))
+            .status()
+            .unwrap();
+        assert!(status.success());
+    }
+    let log = fs::read_to_string(f.0.join("job-metrics.jsonl")).unwrap();
+    let row = |kind: &str| {
+        log.lines()
+            .find(|l| l.contains(&format!("\"kind\":\"{kind}\"")))
+            .unwrap()
+            .to_owned()
+    };
+    assert!(!row("lint").contains("steps_ms"));
+    let edge = row("edge");
+    let after = |text: &str, key: &str| -> u64 {
+        let rest = &text[text.find(key).unwrap_or_else(|| panic!("{key} in {text}")) + key.len()..];
+        rest.split(|c: char| !c.is_ascii_digit()).next().unwrap().parse().unwrap()
+    };
+    let steps = &edge[edge.find("\"steps_ms\":{").expect("steps")..];
+    let steps = &steps[..steps.find('}').unwrap()];
+    let (rustc, cargo) = (after(steps, "\"rustc\":"), after(steps, "\"cargo\":"));
+    assert!(rustc >= 300 && cargo > 0, "{steps}");
+    let elapsed = after(&edge, "\"elapsed_ms\":");
+    assert!(elapsed.abs_diff(rustc + cargo) <= 50, "{steps} of {elapsed}");
+}
+#[test]
 fn capacity_and_link_wait_does_not_consume_cpu() {
     let f = Fixture::new();
     let mut a = f.spawn("link", "a");
@@ -278,6 +372,103 @@ fn cache_guardian_survives_supervisor_and_does_not_leak_into_daemon() {
     assert!(String::from_utf8(result.stdout)
         .unwrap()
         .contains("\"jobs\":[]"));
+}
+
+/// A gate that holds every slot still lets a waiting lane job in: the next slot to free goes to
+/// the lane, though the gate's own ticket sorts first, and the gate gets the one after.
+#[test]
+fn a_gate_holding_every_slot_leaves_the_next_one_to_a_waiting_lane() {
+    let f = Fixture::new();
+    let spawn = |class: &str, name: &str| {
+        f.command()
+            .env("VIBEOS_HOST_JOB_SLOTS", "8")
+            .env("VIBEOS_JOB_CLASS", class)
+            .args(["--kind", "compile", "--", "sh", "-c"])
+            .arg(format!(
+                "touch '{}'; while test ! -f '{}'; do sleep .02; done",
+                f.0.join(name).display(),
+                f.0.join(format!("release-{name}")).display()
+            ))
+            .spawn()
+            .unwrap()
+    };
+    // No lane is waiting: the gate takes all eight.
+    let mut gate: Vec<Child> = (0..8)
+        .map(|i| spawn("integration", &format!("g{i}")))
+        .collect();
+    for i in 0..8 {
+        f.wait(&format!("g{i}"));
+    }
+    let mut more = spawn("integration", "more");
+    let mut lane = spawn("interactive", "lane");
+    let mut end = test_budget::fixed(Duration::from_secs(10));
+    loop {
+        let out = f.command().arg("--status").output().unwrap();
+        let s = String::from_utf8(out.stdout).unwrap();
+        if s.matches("\"state\":\"waiting\"").count() == 2 {
+            break;
+        }
+        end.check(|| format!("two waiting tickets: {s}"));
+        thread::sleep(Duration::from_millis(10));
+    }
+    f.release("g0", &mut gate[0]);
+    f.wait("lane");
+    assert!(!f.0.join("more").exists(), "the gate took the lane's slot");
+    f.release("g1", &mut gate[1]);
+    f.wait("more");
+    f.release("lane", &mut lane);
+    f.release("more", &mut more);
+    for (i, g) in gate.iter_mut().enumerate().skip(2) {
+        f.release(&format!("g{i}"), g);
+    }
+}
+
+/// A slot lock with no ticket behind it is named in --status with the process holding it.
+#[test]
+fn status_names_a_slot_held_without_a_ticket() {
+    let f = Fixture::new();
+    let status = || {
+        let out = f.command().arg("--status").output().unwrap();
+        String::from_utf8(out.stdout).unwrap()
+    };
+    let mut a = f.spawn("compile", "a");
+    f.wait("a");
+    assert!(status().contains("\"foreign_slots\":[]"), "a ticketed slot");
+    f.release("a", &mut a);
+    let slot = fs::File::open(f.0.join("job-cpu-001")).unwrap();
+    slot.lock().unwrap();
+    let s = status();
+    let want = format!(
+        "\"foreign_slots\":[{{\"slot\":1,\"holders\":[{{\"pid\":{},",
+        std::process::id()
+    );
+    assert!(s.contains(&want), "{s}");
+    drop(slot);
+    assert!(status().contains("\"foreign_slots\":[]"));
+}
+
+/// A command that is not itself a cache client can still start one (a cargo cell edge and a
+/// `lint -- cargo build` both reach sccache through RUSTC_WRAPPER), and the server outlives
+/// it. On 2026-12-18 nine of the host's 18 slots were locked by idle sccache servers.
+#[test]
+fn a_daemon_started_below_a_job_keeps_no_slot() {
+    let f = Fixture::new();
+    for kind in ["edge", "lint"] {
+        let left = f
+            .command()
+            .args(["--kind", kind, "--", "sh", "-c"])
+            .arg("sleep 60 >/dev/null 2>&1 &")
+            .status()
+            .unwrap();
+        assert!(left.success());
+    }
+    // Both daemons are alive; both slots must still be grantable at once.
+    let mut a = f.spawn("compile", "a");
+    let mut b = f.spawn("compile", "b");
+    f.wait("a");
+    f.wait("b");
+    f.release("a", &mut a);
+    f.release("b", &mut b);
 }
 
 #[test]
@@ -451,6 +642,39 @@ fn queued_compilers_with_registration_barrier(delayed: bool) {
     }
 }
 
+/// Reap a runner: its wait status, and the CPU time it and its children used. `None`: still
+/// running, and `block` was false. Drop the `Child` next and never signal it: its pid is free.
+fn reap(child: &Child, block: bool) -> Option<(i32, Duration)> {
+    /// `struct rusage`: user and system time, then 14 counters.
+    #[repr(C)]
+    struct Usage {
+        time: [[std::ffi::c_long; 2]; 2],
+        _counters: [std::ffi::c_long; 14],
+    }
+    unsafe extern "C" {
+        fn wait4(pid: i32, status: *mut i32, options: i32, usage: *mut Usage) -> i32;
+    }
+    const WNOHANG: i32 = 1;
+    let mut status = 0;
+    let mut used = Usage {
+        time: [[0; 2]; 2],
+        _counters: [0; 14],
+    };
+    let options = if block { 0 } else { WNOHANG };
+    let got = unsafe { wait4(child.id() as i32, &mut status, options, &mut used) };
+    assert!(got >= 0, "wait4: {}", std::io::Error::last_os_error());
+    if got == 0 {
+        return None;
+    }
+    let part = |[s, us]: [std::ffi::c_long; 2]| {
+        Duration::from_secs(s as u64) + Duration::from_micros(us as u64)
+    };
+    Some((status, used.time.into_iter().map(part).sum()))
+}
+
+/// CPU one contended handoff may cost, in uncontended runner starts.
+const HANDOFF_LIMIT: f64 = 30.0;
+
 #[test]
 fn more_than_128_waiters_work_with_low_file_descriptor_limit() {
     #[repr(C)]
@@ -535,54 +759,52 @@ fn more_than_128_waiters_work_with_low_file_descriptor_limit() {
             }
         }
     }
-    // What 144 runner starts cost on this host RIGHT NOW, uncontended: each one
-    // spawns, admits at once and runs `true`, which is exactly the work one
-    // contended handoff below does. A fixed 5 s budget measured the host instead
-    // of the scheduler: under a merge-queue gate plus four fleet builds it failed
-    // at 127/144 and rejected lanes that had not touched host-jobs (2026-10-04).
-    // The probe is 48 uncontended runner starts x 3: what one contended handoff below costs.
-    // It runs once here, before the release, and again at expiry if the budget runs out,
-    // because a baseline taken only BEFORE the contention measured a host that load then
-    // slowed (failed at load ~55 on 2026-12-05, passing 5/5 alone).
-    let probe = || {
-        let solo = Fixture::new();
-        let t0 = Instant::now();
-        for _ in 0..48 {
-            let status = solo
-                .command()
-                .env("VIBEOS_HOST_JOB_SLOTS", "1")
-                .args(["--kind", "compile", "--", "true"])
-                .status()
-                .unwrap();
-            assert!(status.success());
-        }
-        t0.elapsed() * 3
-    };
-    // A normal completion must wake the next cohort immediately. The former
-    // wake-all/full-scan convoy took over 12 seconds here (against a baseline of
-    // about 1 s), and one-second timeout driven handoffs would take minutes; both
-    // stay far outside three baselines plus slack, while scheduler noise scales
-    // with the baseline it inflates.
-    let mut deadline = test_budget::Budget::scaled(probe, |baseline| {
-        (baseline * 3 + Duration::from_secs(2)).max(Duration::from_secs(5))
-    });
+    // Two bugs to catch. A convoy, where each handoff makes every waiter queue for the lock or
+    // rescan the tickets, burns CPU, so it is judged by CPU time: a busy host stretches the
+    // wall clock and hardly moves that. The unit is an uncontended start of the same runner.
+    // Healthy is 6-12 units a handoff, since every handoff wakes every waiter; a broker that
+    // rescanned the tickets on every wake cost 125-143.
+    let solo = Fixture::new();
+    let mut unit = Duration::ZERO;
+    for _ in 0..48 {
+        let child = solo
+            .command()
+            .env("VIBEOS_HOST_JOB_SLOTS", "1")
+            .args(["--kind", "compile", "--", "true"])
+            .spawn()
+            .unwrap();
+        let (status, cpu) = reap(&child, true).unwrap();
+        assert_eq!(status, 0);
+        unit += cpu;
+    }
+    unit /= 48;
+    // A missed wake sleeps instead, and leaves each handoff to the 1 s timeout: 144 of them
+    // take minutes. A healthy run takes 3-4 s, and 11 s sharing one core with three busy loops.
+    let mut deadline = test_budget::fixed(Duration::from_secs(60));
     f.release("blocker", &mut blocker);
-    loop {
-        let mut finished = 0;
-        for child in &mut waiters.0 {
-            if let Some(status) = child.try_wait().unwrap() {
-                assert!(status.success());
-                finished += 1;
+    let (mut spent, mut failed) = (Duration::ZERO, 0);
+    while !waiters.0.is_empty() {
+        waiters.0.retain(|child| match reap(child, false) {
+            Some((status, cpu)) => {
+                spent += cpu;
+                failed += usize::from(status != 0);
+                false
             }
-        }
-        if finished == 144 {
-            break;
-        }
+            None => true,
+        });
+        assert_eq!(failed, 0, "queued runners failed");
+        let finished = 144 - waiters.0.len();
         deadline.check(|| {
-            format!("only {finished}/144 normal handoffs completed; possible admission convoy or missed wake")
+            format!("only {finished}/144 handoffs completed: a missed wake, or a convoy")
         });
         thread::sleep(Duration::from_millis(10));
     }
+    let cost = spent.as_secs_f64() / 144.0 / unit.as_secs_f64();
+    println!("a handoff cost {cost:.1} uncontended starts ({unit:?} of CPU each)");
+    assert!(
+        cost < HANDOFF_LIMIT,
+        "admission convoy: a handoff cost {cost:.1} uncontended starts of CPU"
+    );
 }
 
 #[test]
@@ -1195,6 +1417,36 @@ fn a_waiting_ticket_picks_up_a_profile_corrected_while_it_waits() {
         row.matches("\"profile\":").count(),
         1,
         "one profile field: {row}"
+    );
+}
+
+#[test]
+fn a_profiled_edge_reserves_its_profile_not_the_floor() {
+    let f = Fixture::new();
+    let run = || {
+        let status = f
+            .command()
+            .env_remove("VIBEOS_HOST_JOB_MEMORY_MIB")
+            .env("VIBEOS_HOST_MEMORY_MIB", "4096")
+            .args(["--kind", "edge", "--", "cargo", "--version"])
+            .status()
+            .unwrap();
+        assert!(status.success());
+    };
+    run();
+    let log = fs::read_to_string(f.0.join("job-metrics.jsonl")).unwrap();
+    let first = log.lines().last().unwrap();
+    assert!(first.contains("\"memory_kib\":2097152,"), "unprofiled: the floor: {first}");
+    assert!(first.contains("\"profile_after_kib\":null"), "a hit starts no profile: {first}");
+    let key = first.split("\"profile_key\":\"").nth(1).unwrap().split('"').next().unwrap();
+    fs::create_dir_all(f.0.join("memory-profiles")).unwrap();
+    fs::write(f.0.join("memory-profiles").join(key), "400000\n").unwrap();
+    run();
+    let log = fs::read_to_string(f.0.join("job-metrics.jsonl")).unwrap();
+    let second = log.lines().last().unwrap();
+    assert!(
+        second.contains(&format!("\"memory_kib\":{},", 400000 + 400000 / 4 + 64 * 1024)),
+        "profiled: its compile peak: {second}"
     );
 }
 

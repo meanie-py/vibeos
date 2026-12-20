@@ -209,6 +209,7 @@ fn decl_split_findings(
 #[derive(Default)]
 struct SysIndex {
     decl_cc: BTreeMap<String, BTreeMap<String, String>>,
+    export_cc: BTreeMap<String, BTreeMap<String, String>>,
     bodies: BTreeMap<String, BTreeSet<String>>,
 }
 static SYS_BODY: LazyLock<Regex> = LazyLock::new(|| {
@@ -222,8 +223,10 @@ fn sys_index(all: &BTreeMap<String, Vec<&SourceFile>>) -> SysIndex {
         }
         for f in files {
             let path = f.path.to_string_lossy().replace('\\', "/");
+            let mut exports = Vec::new();
             if included_i386(&f.path, &f.text) {
                 let facts = convention_facts(&f.text);
+                exports = facts.0;
                 for (name, cc, _line, _text) in facts.1 {
                     index
                         .decl_cc
@@ -248,9 +251,15 @@ fn sys_index(all: &BTreeMap<String, Vec<&SourceFile>>) -> SysIndex {
             if module.is_empty() {
                 continue;
             }
+            let key = format!("{root}/{}", module.replace('/', "::"));
+            for (name, cc, excluded) in exports {
+                if !excluded {
+                    index.export_cc.entry(key.clone()).or_default().insert(name, cc);
+                }
+            }
             let funcs = index
                 .bodies
-                .entry(format!("{root}/{}", module.replace('/', "::")))
+                .entry(key)
                 .or_default();
             funcs.extend(SYS_BODY.captures_iter(&f.text).map(|m| m[1].to_owned()));
         }
@@ -264,6 +273,21 @@ fn sys_module_has_body(root: &str, module_path: &str, name: &str, index: &SysInd
             .bodies
             .get(&format!("{root}/{module}"))
             .is_some_and(|f| f.contains(name))
+}
+
+// An explicit module path can name a Rust definition with a native ABI.
+// Check that ABI against other declarations in the caller. Bindgen can
+// independently declare the same symbol with a different ABI in ddk.
+fn sys_cc(root: &str, path: &str, name: &str, sys: &SysIndex) -> Option<String> {
+    if sys_module_has_body(root, path, name, sys) {
+        return None;
+    }
+    let module = path.trim_matches(':');
+    sys.export_cc
+        .get(&format!("{root}/{module}"))
+        .and_then(|defs| defs.get(name))
+        .or_else(|| sys.decl_cc.get(root)?.get(name))
+        .cloned()
 }
 
 fn crate_findings(files: &[&SourceFile], crate_name: &str, sys: &SysIndex) -> Vec<String> {
@@ -303,15 +327,7 @@ fn crate_findings(files: &[&SourceFile], crate_name: &str, sys: &SysIndex) -> Ve
                 vec![tail.to_owned()]
             };
             for name in names {
-                if sys_module_has_body(&sys_root, module_path, &name, sys) {
-                    continue;
-                }
-                if let Some(cc) = sys
-                    .decl_cc
-                    .get(&sys_root)
-                    .and_then(|m| m.get(&name))
-                    .cloned()
-                {
+                if let Some(cc) = sys_cc(&sys_root, module_path, &name, sys) {
                     let line = f.text[..m.get(0).unwrap().start()]
                         .bytes()
                         .filter(|&b| b == b'\n')
@@ -334,15 +350,7 @@ fn crate_findings(files: &[&SourceFile], crate_name: &str, sys: &SysIndex) -> Ve
             let sys_ident = &m["crate"];
             let sys_root = format!("sdk/lib/rust/{}", sys_ident.replace('_', "-"));
             let name = &m["name"];
-            if sys_module_has_body(&sys_root, &m["path"], name, sys) {
-                continue;
-            }
-            if let Some(cc) = sys
-                .decl_cc
-                .get(&sys_root)
-                .and_then(|m| m.get(name))
-                .cloned()
-            {
+            if let Some(cc) = sys_cc(&sys_root, &m["path"], name, sys) {
                 let line = f.text[..m.get(0).unwrap().start()]
                     .bytes()
                     .filter(|&b| b == b'\n')
@@ -851,6 +859,29 @@ mod tests {
         ]);
         assert_eq!(got.len(), 2, "{got:?}");
         assert!(got.iter().all(|s| s.contains("[DECL_CC_SPLIT] X")));
+    }
+
+    #[test]
+    fn exported_inline_has_its_own_abi_for_calls_and_imports() {
+        let scan = |client: &str, other: &str| {
+            run(&[
+                ("sdk/lib/rust/demo-sys/src/bindgen_i386.rs",
+                 "extern \"C\" { pub fn Mode(); }"),
+                ("sdk/lib/rust/demo-sys/src/inline/ke.rs",
+                 "#[no_mangle]\npub unsafe extern \"system\" fn Mode() {}"),
+                ("sdk/lib/rust/demo-rust/src/cpu.rs", client),
+                ("sdk/lib/rust/demo-rust/src/exp.rs", other),
+            ]).into_iter().filter(|f| f.contains("DECL_CC_SPLIT")).count()
+        };
+        let system = "extern \"system\" { fn Mode(); }";
+        for inline in [
+            "use demo_sys::inline::ke::Mode;",
+            "unsafe fn f() { demo_sys::inline::ke::Mode(); }",
+        ] {
+            assert_eq!(scan(inline, system), 0);
+            assert_eq!(scan(inline, "extern \"C\" { fn Mode(); }"), 2);
+        }
+        assert_eq!(scan("use demo_sys::ddk::Mode;", system), 2);
     }
 
     #[test]

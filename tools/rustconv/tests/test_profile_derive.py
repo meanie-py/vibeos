@@ -22,6 +22,7 @@ from pathlib import Path
 import pytest
 
 from rustconv.profile_derive import (
+    config_namespace_undefs,
     DerivedProfile,
     Finding,
     ProfileDeriveError,
@@ -604,6 +605,35 @@ def test_case_labels_on_config_dead_lines_are_not_audited(tmp_path):
     assert idents == {"WIDGET_MODE_SLOW", "WIDGET_MODE_FAST", "MAYBE", "MAYBE_NOT"}
 
 
+def test_a_config_header_settles_its_own_namespace(tmp_path):
+    """schannel_mbedtls.c against mbedTLS 3.6: `#ifdef MBEDTLS_ARC4_C` guards
+    `case MBEDTLS_CIPHER_ARC4_128:`, and 3.x removed both, so mbedtls_config.h -- which owns
+    the MBEDTLS_ namespace -- defines neither. Dead code, not a blocking unowned constant.
+    A namespace no config header owns (`_M_IX86`, `FOO_C`) stays undecided."""
+    inc = tmp_path / "inc"
+    _write(
+        inc / "mbedtls_config.h",
+        "".join(f"#define MBEDTLS_OPT{i}_C\n" for i in range(12)) + "#define MBEDTLS_AES_C\n",
+    )
+    tu = tmp_path / "m.c"
+    _write(
+        tu,
+        "int f(int c){ switch (c) {\n"
+        "#ifdef MBEDTLS_ARC4_C\n    case MBEDTLS_CIPHER_ARC4_128: return 1;\n#endif\n"
+        "#ifdef MBEDTLS_AES_C\n    case MBEDTLS_CIPHER_AES: return 2;\n#endif\n"
+        "#if defined(MBEDTLS_LOCAL_C)\n    case LOCAL: return 3;\n#endif\n"
+        "#ifdef FOO_C\n    case FOO: return 4;\n#endif\n"
+        "#ifdef MBEDTLS_FROM_CMDLINE\n    case CMD: return 5;\n#endif\n"
+        "} return 0; }\n#define MBEDTLS_LOCAL_C\n",
+    )
+    undefs = config_namespace_undefs([tu], [inc / "mbedtls_config.h"], ["MBEDTLS_FROM_CMDLINE=1"])
+    assert undefs == frozenset({"MBEDTLS_ARC4_C"})
+    idents = {c.ident for c in find_switch_constants([tu], tmp_path, undefs, {})}
+    assert idents == {"MBEDTLS_CIPHER_AES", "LOCAL", "FOO", "CMD"}
+    # Without an owning config nothing is decided.
+    assert config_namespace_undefs([tu], [], []) == frozenset()
+
+
 def test_case_labels_hidden_behind_a_function_like_macro_are_audited(tmp_path):
     """msvcrt's errno.c: all 39 arms are `ERR_CASE(x)` / `ERR_MAPS(x, y)`, no literal `case`.
 
@@ -1111,6 +1141,27 @@ def test_cpp_module_scaffold_wires_atl_rust(tmp_path):
         "pub use atl_rust::{atl_format," in prelude
         and "CStringW, POSITION, _AtlBaseModule}" in prelude
     )
+
+
+def test_a_module_calling_atladvise_imports_the_connection_point_helpers(tmp_path):
+    """shellfind's CSearchBar calls AtlAdvise (and nothing else from atlcom.h's connection
+    points): `port resolve` found it defined nowhere, because only an IConnectionPointImpl
+    base or a CComDynamicUnkArray brought atl_rust::connpt into the prelude."""
+    root = _cpp_module(tmp_path)
+    _write(
+        _mod(tmp_path) / "helper.cpp",
+        "int helper(void *cp, void *me, unsigned long *c)\n"
+        "{ return AtlAdvise(cp, me, DIID_X, c); }\n",
+    )
+    out = tmp_path / "widget-rust"
+    scaffold_crate(derive(_mod(tmp_path), root), out)
+    prelude = (out / "src/prelude.rs").read_text()
+    assert "pub use atl_rust::connpt::{AtlAdvise, AtlUnadvise, CComDynamicUnkArray};" in prelude
+    # A module with no connection point imports none of it.
+    root = _cpp_module(tmp_path / "plain")
+    out = tmp_path / "plain" / "widget-rust"
+    scaffold_crate(derive(_mod(tmp_path / "plain"), root), out)
+    assert "atl_rust::connpt" not in (out / "src/prelude.rs").read_text()
 
 
 def test_scaffold_refuses_to_clobber(tmp_path):
@@ -2286,6 +2337,38 @@ def test_late_includes_are_file_scope_and_live_only():
     assert undecided == [(10, "#include <maybe.h>")]
 
 
+def test_a_defined_conjunction_settles_a_late_include_and_its_config_define():
+    """schannel_mbedtls.c: its mbedTLS includes sit under
+    `#if defined(SONAME_LIBMBEDTLS) && !defined(HAVE_SECURITY_SECURITY_H) && ...` (one
+    config.h #define, two #undefs), after `#define MBEDTLS_ALLOW_PRIVATE_ACCESS`, which
+    renames every private field the module reads. Both must reach the wrapper."""
+    src = (
+        '#include "config.h"\n'
+        "int x;\n"
+        "#if defined(SONAME_LIBMBEDTLS) && !defined(HAVE_SEC) && !defined SONAME_LIBGNUTLS\n"
+        "#define MBEDTLS_ALLOW_PRIVATE_ACCESS\n"
+        "#define HELPER(x) (x)\n"
+        "#include <mbedtls/ssl.h>\n"
+        "#endif\n"
+        "#if defined(SONAME_LIBMBEDTLS) && defined(UNKNOWN_ONE)\n"
+        "#include <maybe.h>\n"
+        "#endif\n"
+        "#if defined(SONAME_LIBMBEDTLS) && defined(HAVE_SEC)\n"
+        "#include <dead.h>\n"
+        "#endif\n"
+        "#if defined(A) || defined(SONAME_LIBMBEDTLS)\n"
+        "#include <or.h>\n"
+        "#endif\n"
+    )
+    undef = frozenset({"HAVE_SEC", "SONAME_LIBGNUTLS"})
+    defined = frozenset({"SONAME_LIBMBEDTLS", "__REACTOS__"})
+    defines: list[tuple[int, str]] = []
+    live, undecided = late_includes(src, undef, defined, defines)
+    assert live == [(6, "#include <mbedtls/ssl.h>")]
+    assert undecided == [(9, "#include <maybe.h>"), (15, "#include <or.h>")]
+    assert defines == [(4, "#define MBEDTLS_ALLOW_PRIVATE_ACCESS"), (5, "#define HELPER(x) (x)")]
+
+
 def test_a_cpp_cohab_stub_is_a_shim_not_a_translation_unit():
     """A flipped C++ app keeps rust_cohab_stub.cpp; rapps recorded it as a TU."""
     assert is_shim_tu(Path("base/applications/rapps/rust_cohab_stub.cpp"))
@@ -2781,3 +2864,23 @@ def test_a_mixed_module_islanded_over_its_c_tus_parses_as_c(tmp_path):
     c_tus = tuple(p for p in full.module.compiled_tus if p.suffix == ".c")
     assert c_tus
     assert "LANG_ARGS" not in emit_profile(derive(_mod(tmp_path), root, sources=c_tus))
+
+
+def test_a_static_library_compiled_unicode_is_unicode(tmp_path):
+    """shellfind: no set_module_type (a static library), `add_definitions(-DUNICODE)`. Derived
+    as ANSI, its island kept ntdll-sys's `TCHAR = c_char` (no TCHAR UNBLOCK)."""
+    cmake = (
+        "add_definitions(-DUNICODE -D_UNICODE)\n"
+        "list(APPEND SOURCE main.c helper.c)\n"
+        "add_library(widget ${SOURCE})\n"
+    )
+    root = _basic_module(tmp_path, cmake=cmake)
+    m = parse_cmakelists(_mod(tmp_path) / "CMakeLists.txt", root)
+    assert m.unicode is True
+
+
+def test_a_static_library_without_unicode_stays_ansi(tmp_path):
+    cmake = "list(APPEND SOURCE main.c helper.c)\nadd_library(widget ${SOURCE})\n"
+    root = _basic_module(tmp_path, cmake=cmake)
+    m = parse_cmakelists(_mod(tmp_path) / "CMakeLists.txt", root)
+    assert m.unicode is False

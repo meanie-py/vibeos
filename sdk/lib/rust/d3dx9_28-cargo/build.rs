@@ -19,9 +19,9 @@ fn main() {
     // same names (IID_ID3DXMesh 0x4020e5c2 vs 0xccae5c3b, IID_ID3DXEffect). The C's
     // selectany definitions won by coming first; behind dxguid the link took dxguid's.
     let link_order: &[&str] = match arch.as_str() {
-        "x86" => &["engine:wine", "body", "engine:dxguid", "engine:uuid", "engine:oldnames", "import:d3d9", "import:d3dcompiler_47", "import:d3dwine", "import:d3dxof", "import:ole32", "import:gdi32", "import:user32", "import:usp10", "import:kernel32_vista", "import:msvcrt", "import:kernel32", "import:ntdll", "import:windowscodecs", "engine:delayimp_rust"],
-        "x86_64" => &["engine:wine", "body", "engine:dxguid", "engine:uuid", "engine:oldnames", "import:d3d9", "import:d3dcompiler_47", "import:d3dwine", "import:d3dxof", "import:ole32", "import:gdi32", "import:user32", "import:usp10", "import:kernel32_vista", "import:msvcrt", "import:kernel32", "import:ntdll", "import:windowscodecs", "engine:delayimp_rust"],
-        "aarch64" => &["engine:wine", "body", "engine:dxguid", "engine:uuid", "engine:oldnames", "import:d3d9", "import:d3dcompiler_47", "import:d3dwine", "import:d3dxof", "import:ole32", "import:gdi32", "import:user32", "import:usp10", "import:kernel32_vista", "import:msvcrt", "import:kernel32", "import:ntdll", "import:windowscodecs", "engine:delayimp_rust"],
+        "x86" => &["engine:wine", "engine:crate:wine-rust::TRUE", "body", "engine:dxguid", "engine:uuid", "engine:oldnames", "import:d3d9", "import:d3dcompiler_47", "import:d3dwine", "import:d3dxof", "import:ole32", "import:gdi32", "import:user32", "import:usp10", "import:kernel32_vista", "import:msvcrt", "import:kernel32", "import:ntdll", "import:windowscodecs", "engine:delayimp_rust"],
+        "x86_64" => &["engine:wine", "engine:crate:wine-rust::TRUE", "body", "engine:dxguid", "engine:uuid", "engine:oldnames", "import:d3d9", "import:d3dcompiler_47", "import:d3dwine", "import:d3dxof", "import:ole32", "import:gdi32", "import:user32", "import:usp10", "import:kernel32_vista", "import:msvcrt", "import:kernel32", "import:ntdll", "import:windowscodecs", "engine:delayimp_rust"],
+        "aarch64" => &["engine:wine", "engine:crate:wine-rust::TRUE", "body", "engine:dxguid", "engine:uuid", "engine:oldnames", "import:d3d9", "import:d3dcompiler_47", "import:d3dwine", "import:d3dxof", "import:ole32", "import:gdi32", "import:user32", "import:usp10", "import:kernel32_vista", "import:msvcrt", "import:kernel32", "import:ntdll", "import:windowscodecs", "engine:delayimp_rust"],
         _ => unreachable!(),
     };
 
@@ -63,7 +63,7 @@ fn main() {
     }
     link
         .rust_staticlib("d3dx9_36-rust")
-        .c_from_compile_db("d3dx9_28_shims", &["dll/directx/wine/d3dx9_36/guid.c", "dll/directx/wine/d3dx9_36/sdk_version.c", "dll/directx/wine/d3dx9_36/rust_cohab_stub.c"])
+        .c_from_compile_db("d3dx9_28_shims", &["dll/directx/wine/d3dx9_36/rust_cohab_stub.c"])
         .rc("dll/directx/wine/d3dx9_28/version.rc", rc_includes, rc_flags, rc_defines)
         .spec2def("dll/directx/wine/d3dx9_28/d3dx9_28.spec", "d3dx9_28.dll")
         .spec_stubs()

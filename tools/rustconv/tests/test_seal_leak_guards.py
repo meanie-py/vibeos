@@ -1,6 +1,7 @@
 """Guards against a seal token escaping into an assembled module or the cache."""
 
 import pytest
+
 from rustconv.fact_seal import drop_token_use_items, fact_contract, prepare_sealed_source
 from rustconv.response_cache import ResponseCache
 
@@ -49,7 +50,7 @@ def test_fact_contract_text_is_unchanged():
 def test_cache_refuses_to_store_still_sealed_output(tmp_path, monkeypatch):
     """Caching un-unsealed Rust replays it for $0 forever and assembles a module
     full of `__RUSTCONV_FACT_0000__`, which is not valid Rust."""
-    monkeypatch.setattr("rustconv.response_cache.RESPONSES_DIR", tmp_path, raising=False)
+    monkeypatch.setenv("RUSTCONV_RESPONSES_DIR", str(tmp_path))
     cache = ResponseCache("t")
     cache.dir = tmp_path / "t"
     cache.manifest_path = cache.dir / "manifest.json"

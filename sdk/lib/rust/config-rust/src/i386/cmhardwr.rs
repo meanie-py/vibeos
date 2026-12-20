@@ -78,10 +78,12 @@ const FloatingPointProcessor: u32 = _CONFIGURATION_TYPE_FloatingPointProcessor;
 const InterfaceTypeUndefined: INTERFACE_TYPE = _INTERFACE_TYPE_InterfaceTypeUndefined;
 const ViewUnmap: ntkrnl_sys::ddk::SECTION_INHERIT = _SECTION_INHERIT_ViewUnmap;
 
+// From the bindings: the numbers differ per arch, and upstream 0e95a343b33 changed amd64's. The
+// old ones, kept here by hand, named an Intel CPU "AMD64 Family.." and an AMD one "EM64T ..".
 #[cfg(target_arch = "x86_64")]
-const CPU_VIA: UCHAR = 5;
+const CPU_VIA: UCHAR = ntkrnl_sys::ddk::CPU_VENDORS_CPU_VIA as UCHAR;
 #[cfg(target_arch = "x86_64")]
-const CPU_AMD: UCHAR = 2;
+const CPU_AMD: UCHAR = ntkrnl_sys::ddk::CPU_VENDORS_CPU_AMD as UCHAR;
 
 static CmpFullCpuID: &[u8] = b"%s Family %u Model %u Stepping %u\0";
 static CmpBiosStrings: [&[u8]; 23] = [

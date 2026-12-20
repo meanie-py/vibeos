@@ -15,9 +15,9 @@ fn main() {
     };
 
     let link_order: &[&str] = match arch.as_str() {
-        "x86" => &["engine:wine", "engine:dxguid", "engine:uuid", "body", "import:d3dcompiler_47", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:oldnames"],
-        "x86_64" => &["engine:wine", "engine:dxguid", "engine:uuid", "body", "import:d3dcompiler_47", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:oldnames"],
-        "aarch64" => &["engine:wine", "engine:dxguid", "engine:uuid", "body", "import:d3dcompiler_47", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:oldnames"],
+        "x86" => &["engine:wine", "engine:crate:wine-rust::TRUE", "engine:dxguid", "engine:uuid", "body", "import:d3dcompiler_47", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:oldnames"],
+        "x86_64" => &["engine:wine", "engine:crate:wine-rust::TRUE", "engine:dxguid", "engine:uuid", "body", "import:d3dcompiler_47", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:oldnames"],
+        "aarch64" => &["engine:wine", "engine:crate:wine-rust::TRUE", "engine:dxguid", "engine:uuid", "body", "import:d3dcompiler_47", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:oldnames"],
         _ => unreachable!(),
     };
 
@@ -49,7 +49,7 @@ fn main() {
 
     Linker::new(target_json)
         .rust_staticlib("d3dx11_43-rust")
-        .c_from_compile_db("d3dx11_42_shims", &["dll/directx/wine/d3dx11_43/rust_cohab_stub.c", "dll/directx/wine/d3dx11_43/sdk_version.c"])
+        .c_from_compile_db("d3dx11_42_shims", &["dll/directx/wine/d3dx11_43/rust_cohab_stub.c"])
         .rc("dll/directx/wine/d3dx11_42/version.rc", rc_includes, rc_flags, rc_defines)
         .spec2def("dll/directx/wine/d3dx11_42/d3dx11_42.spec", "d3dx11_42.dll")
         .spec_stubs()

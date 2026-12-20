@@ -17,15 +17,21 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from .config import RUSTCONV_RESPONSES_DIR
+from . import config
 
 SCHEMA_VERSION = 1
-LEDGER_PATH = Path(
-    os.environ.get(
-        "RUSTCONV_OUTCOME_LEDGER",
-        str(RUSTCONV_RESPONSES_DIR / "outcomes.jsonl"),
+
+
+def ledger_path() -> Path:
+    """Read per call, like `config.responses_dir()`: an import-time path kept writing into the
+    real bank after a test had pointed the environment elsewhere."""
+    return Path(
+        os.environ.get(
+            "RUSTCONV_OUTCOME_LEDGER",
+            str(config.responses_dir() / "outcomes.jsonl"),
+        )
     )
-)
+
 
 _COMMENT_OR_LITERAL = re.compile(
     r'/\*.*?\*/|//[^\n]*|"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'',
@@ -97,7 +103,7 @@ class OutcomeLedger:
     def __init__(self, run_id: str, base: dict[str, Any], path: Path | None = None):
         self.run_id = run_id
         self.base = dict(base)
-        self.path = path or LEDGER_PATH
+        self.path = path or ledger_path()
 
     def record(self, *, unit: str, source: str, outcome: str, **fields: Any) -> None:
         event = {

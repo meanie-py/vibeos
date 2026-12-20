@@ -66,13 +66,42 @@ impl Context<'_> {
         self.command(argv, stage, timeout, &self.build.clone(), Value::Null, true)
     }
 }
+/// The salient lines of a failed cmake run.
+///
+/// A `message(FATAL_ERROR ...)` prints only `CMake Error at <file>:<line> (message):` on the
+/// line that says "Error"; the reason is the indented body after it. Keeping just that header
+/// hid wow64cpu's "SysWOW64 import closure INCOMPLETE ... Build the missing i386 module
+/// first" and its `UNRESOLVED import usp10.dll` list, so an amd64 configured before
+/// build-i386 had the module surfaced as a bare CMAKE_CONFIGURE_FAIL (2026-12-17).
 fn errors(cp: &Value) -> Vec<String> {
-    format!("{}{}", s(cp, "stdout", ""), s(cp, "stderr", ""))
-        .lines()
-        .filter(|l| l.contains("Error"))
-        .map(|s| s.trim().to_string())
-        .take(3)
-        .collect()
+    let out = format!("{}{}", s(cp, "stdout", ""), s(cp, "stderr", ""));
+    let lines: Vec<&str> = out.lines().collect();
+    let mut found = Vec::new();
+    let mut i = 0;
+    while i < lines.len() && found.len() < 3 {
+        let line = lines[i];
+        i += 1;
+        if !line.contains("Error") {
+            continue;
+        }
+        let mut entry = line.trim().to_string();
+        if line.trim_end().ends_with("(message):") {
+            // The FATAL_ERROR body: the indented lines up to the next unindented one.
+            while i < lines.len() && (lines[i].starts_with(' ') || lines[i].trim().is_empty()) {
+                let body = lines[i].trim();
+                if !body.is_empty() && entry.len() < 1200 {
+                    entry.push(' ');
+                    entry.push_str(body);
+                }
+                i += 1;
+            }
+        }
+        found.push(entry);
+    }
+    if out.contains("WOW64 E4") {
+        found.insert(0, "fix: ./vibeos-cli build --arch i386 first: this arch stages SysWOW64 from build-i386, which lacks a module the closure needs".to_string());
+    }
+    found
 }
 fn canonize(c: &mut Context<'_>, a: &Value) -> Result<Value> {
     let flags = a["flags"].as_object().ok_or("missing canonical flags")?;
@@ -1055,6 +1084,26 @@ pub fn dispatch_env(repo: &Path, r: &Value, host: &mut dyn Host) -> Result<(Valu
 #[cfg(test)]
 mod sticky_tests {
     use super::*;
+
+    #[test]
+    fn a_fatal_error_keeps_its_message_body() {
+        let cp = json!({"stdout": "", "stderr": "-- Configuring\nCMake Error at dll/win32/wow64cpu/CMakeLists.txt:203 (message):\n  WOW64 E4: SysWOW64 import closure INCOMPLETE\n\n    wow64-closure: UNRESOLVED import usp10.dll (wanted by riched20.dll)\n\n-- Configuring incomplete\n"});
+        let e = super::errors(&cp);
+        assert!(
+            e[0].starts_with("fix: ./vibeos-cli build --arch i386"),
+            "{e:?}"
+        );
+        assert!(
+            e[1].contains("CMakeLists.txt:203") && e[1].contains("INCOMPLETE"),
+            "{e:?}"
+        );
+        assert!(e[1].contains("UNRESOLVED import usp10.dll"), "{e:?}");
+        let plain = json!({"stdout": "CMake Error: could not find X\n", "stderr": ""});
+        assert_eq!(
+            super::errors(&plain),
+            vec!["CMake Error: could not find X".to_string()]
+        );
+    }
     /// A canonical build dir whose cache has APITESTS left ON by an earlier build.
     struct Fake {
         calls: Vec<(String, Value)>,

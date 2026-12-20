@@ -58,7 +58,17 @@ from . import hostlock, warmth
 from .artifacts import Run, Stage
 
 STAMP_MAX_AGE_S = 24 * 3600
-FULL_ARCHES = {"i386", "amd64", "arm64"}
+
+
+def _gate_arches() -> tuple[str, ...]:
+    """tools/gate-arches.txt: the arches the gate boots and a push stamp requires."""
+    text = (Path(__file__).resolve().parents[3] / "tools" / "gate-arches.txt").read_text()
+    return tuple(
+        line.strip() for line in text.splitlines() if line.strip() and not line.startswith("#")
+    )
+
+
+FULL_ARCHES = set(_gate_arches())
 INTEGRATION_BRANCH = "integration"
 
 # A network blip, not an answer from the remote. The router-first resolver here drops
@@ -219,7 +229,7 @@ def _docs_only_module(repo: Path):
     return module
 
 
-GATE_ARCHES = ("i386", "amd64", "arm64")
+GATE_ARCHES = _gate_arches()
 
 
 def _warm_preflight(repo: Path, run: Run, args) -> None:
@@ -901,14 +911,47 @@ def _merge_request(repo: Path) -> int:
     if len(subjects) > 1:
         what += f" (+{len(subjects) - 1} more commit(s))"
     touches = ", ".join(tops[:6]) + (", ..." if len(tops) > 6 else "")
+    added = baseline_additions(
+        _git(repo, "diff", "-U0", "origin/master...HEAD", "--", "tools/lint-baseline/", check=False)
+    )
+    baseline_note = ""
+    if added:
+        baseline_note = (
+            f"\n\nIt ADDS {len(added)} lint-baseline row(s). Append to the message why each "
+            "finding is\nacceptable (what changed, and why it is benign); "
+            "the integrator rules on each:\n"
+            + "".join(f"    [{rule}] {row}\n" for rule, row in added)
+        )
     print(
         "Lanes do not land themselves: the integration session merges, gates and pushes\n"
         "(docs/engineering/active-lanes/integration.md). Send it this, via SendMessage to\n"
         "the integrator in ListAgents:\n\n"
         f"    merge {branch} @ {head} — {what}; touches {touches or 'nothing'}\n\n"
         "Then keep working. `./vibeos-cli land-status --tip <sha>` says when it is on master."
+        + baseline_note
     )
     return 2
+
+
+def baseline_additions(diff: str) -> list[tuple[str, str]]:
+    """Rows a `git diff -U0` ADDS to tools/lint-baseline/*.txt, as (rule, row).
+
+    An added baseline row declares a finding acceptable. The integrator has to rule on each
+    one, so the request must name them with a reason rather than leave them for the
+    integrator to find in the diff. Mirrors cli_front.rs land_baseline_additions."""
+    rule = ""
+    out: list[tuple[str, str]] = []
+    for line in diff.splitlines():
+        if line.startswith("+++ b/"):
+            path = line[len("+++ b/") :]
+            prefix, suffix = "tools/lint-baseline/", ".txt"
+            is_baseline = path.startswith(prefix) and path.endswith(suffix)
+            rule = path[len(prefix) : -len(suffix)] if is_baseline else ""
+        elif line.startswith("+++ "):
+            rule = ""
+        elif line.startswith("+") and rule and line[1:].strip():
+            out.append((rule, line[1:]))
+    return out
 
 
 def _direct_gate_skip(repo: Path, tree: str) -> str | None:

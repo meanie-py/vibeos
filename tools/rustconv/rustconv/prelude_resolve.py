@@ -419,8 +419,56 @@ def _uncommitted(workspace: Path) -> frozenset[str]:
     return frozenset(proc.stdout.split())
 
 
+#: What one committed tree answered, per name. Only the newest tree is kept (`_tree_key`).
+_HARVESTED: dict[tuple, dict[str, list[Item]]] = {}
+
+
+def _tree_key(
+    workspace: Path, exclude: Path, links: set[str] | None, dirty: frozenset[str]
+) -> tuple | None:
+    """Everything `workspace_items` reads, so equal keys mean equal answers: only committed
+    text outside `exclude` donates. None outside a git checkout (never cached)."""
+    head = subprocess.run(
+        ["git", "rev-parse", "HEAD"], cwd=workspace, capture_output=True, text=True
+    )
+    if head.returncode:
+        return None
+    others = frozenset(rel for rel in dirty if exclude not in (workspace / rel).parents)
+    return (
+        workspace,
+        exclude,
+        None if links is None else frozenset(links),
+        head.stdout.strip(),
+        others,
+    )
+
+
 def workspace_items(
     names: set[str], workspace: Path, exclude: Path, links: set[str] | None = None
+) -> dict[str, list[Item]]:
+    """`_harvest_items`, asking the tree about each name once per process.
+
+    A resolve asks up to four times a pass, over several rounds, mostly for the names it
+    asked before; each ask cost over a minute at mshtml's 2000 names.
+    """
+    dirty = _uncommitted(workspace)
+    key = _tree_key(workspace, exclude, links, dirty)
+    known = _HARVESTED.get(key) if key is not None else None
+    if known is None:
+        known = {}
+        if key is not None:
+            _HARVESTED.clear()
+            _HARVESTED[key] = known
+    known.update(_harvest_items(names - known.keys(), workspace, exclude, links, dirty))
+    return {n: list(known[n]) for n in names if n in known}
+
+
+def _harvest_items(
+    names: set[str],
+    workspace: Path,
+    exclude: Path,
+    links: set[str] | None,
+    dirty: frozenset[str],
 ) -> dict[str, list[Item]]:
     """Every tracked definition of each name: consts, type aliases, extern fn decls.
 
@@ -449,7 +497,6 @@ def workspace_items(
     found: dict[str, list[Item]] = {n: [] for n in names}
     aliases: dict[Path, dict[str, str]] = {}
     exes: dict[str, bool] = {}
-    dirty = _uncommitted(workspace)
     for rel in proc.stdout.split():
         path = workspace / rel
         if exclude in path.parents or "/target/" in rel:
@@ -475,16 +522,13 @@ def workspace_items(
             src = path.read_text(errors="replace")
         except OSError:
             continue
-        # One identifier scan per file, not one regex per name: with 544 unresolved names
-        # over the tree that loop was a 40-minute CPU stall inside `port replay`.
-        present = names & set(re.findall(r"[A-Za-z_]\w*", src))
         # One pass per KIND, not one per name: a bindgen island is megabytes and holds
         # hundreds of the wanted names, so the per-name regex was names x file size. comctl32
         # (825 unresolved names) spent most of a 30-minute resolve pass here.
         for kind, pat in (("const", _CONST_ANY), ("type", _TYPE_ANY)):
             hits: dict[str, list[Item]] = {}
             for m in pat.finditer(src):
-                if m.group(1) in present:
+                if m.group(1) in names:
                     hits.setdefault(m.group(1), []).append(Item(kind, _norm(m.group(0)), None, rel))
             for n, items in hits.items():  # per name: consts first, then types, as before
                 found[n].extend(items)
@@ -495,7 +539,7 @@ def workspace_items(
                 # crate reaching its own body, not an import anyone else can link.
                 if (
                     m
-                    and m.group(1) in present
+                    and m.group(1) in names
                     and not (exes[top] and m.group(1) in _own_definitions(workspace / top))
                 ):
                     decl = _inline_core_aliases(decl, workspace / top, aliases)
@@ -506,7 +550,7 @@ def workspace_items(
                 # own global, and copying it gave d3dwine a `data` extern that shadowed every
                 # local of that name (E0530 x136) and would link to nothing.
                 m = re.search(r"\bstatic\s+(?:mut\s+)?([A-Za-z_]\w*)\s*:[^;]+;", decl)
-                if m and m.group(1) in present and m.group(1) not in _own_statics(workspace / top):
+                if m and m.group(1) in names and m.group(1) not in _own_statics(workspace / top):
                     text = re.sub(r"^.*?\bstatic\b", "static", _norm(decl))
                     found[m.group(1)].append(Item("static", text, abi, rel))
         # A `#[no_mangle]` Rust body is the symbol itself only for a module that LINKS its crate
@@ -517,7 +561,7 @@ def workspace_items(
         # the substrate, which decides it per arch. None (unknowable) keeps every donor.
         provides = crate_libraries(workspace).get(top, {_crate_library(top)})
         donates = links is None or bool(provides & links)
-        exported = [] if exes[top] or not donates else exported_definitions(src, present)
+        exported = [] if exes[top] or not donates else exported_definitions(src, names)
         for name, decl, abi in exported:
             decl = _inline_core_aliases(decl, workspace / top, aliases)
             found[name].append(Item("fn", _norm(decl), abi, rel))
@@ -1501,12 +1545,24 @@ def shared_provides(workspace: Path) -> dict[tuple[str, str], set[str]]:
     for ident, dirname, paths in SHARED_CRATES:
         src = workspace / dirname / "src"
         files = sorted(src.glob("*.rs")) if src.is_dir() else []
+        lib = src / "lib.rs"
+        # What reaches the crate ROOT: lib.rs, and a file lib.rs glob-re-exports. Any other
+        # file is a module (`pub mod c_arith;`): its items live at `crate::c_arith::x`, and
+        # only its #[macro_export] macros reach the root. Counting its `pub fn`s re-exported
+        # c_neg/c_not/c_shl... from the root, and every resolved crate stopped building (E0432).
+        at_root = {"lib"}
+        if lib.is_file():
+            at_root |= set(re.findall(r"^pub use (\w+)::\*;", lib.read_text(), re.M))
         for module, pattern in paths:
             names = out.setdefault((ident, module), set())
             for f in files:
                 if module and f.stem != module:
                     continue
-                for groups in re.findall(pattern, f.read_text(), re.M):
+                if not module and f.stem not in at_root:
+                    pattern_here = _EXPORTED_MACRO
+                else:
+                    pattern_here = pattern
+                for groups in re.findall(pattern_here, f.read_text(), re.M):
                     names.update(
                         g for g in (groups if isinstance(groups, tuple) else (groups,)) if g
                     )
@@ -1582,6 +1638,59 @@ def refresh_shared_crates(crate_dir: Path, workspace: Path) -> list[str]:
         _ensure_dependency(crate_dir / "Cargo.toml", ident.replace("_", "-"))
     if changed:
         prelude.write_text(text)
+    return changed
+
+
+_CONST_CONTEXT = re.compile(r"\bconst\s+[A-Za-z_]\w*\s*:(?:\[[^\]]*\]|[^=;{\[])*=|\bconst\s*\{")
+# One alternation, so a quote in a comment opens no string and `//` in a string no comment.
+_RUST_NONCODE = re.compile(
+    r"//[^\n]*|/\*.*?\*/|b?\"(?:[^\"\\]|\\.)*\"|b?'(?:[^'\\\n]|\\[^\n])'", re.S
+)
+
+
+def qualify_const_asserts(text: str) -> tuple[str, int]:
+    """Bare `assert!` inside a const item or `const { .. }` block, spelled `core::assert!`.
+
+    The prelude's textual `assert!` forwarder (CORE_PRELUDE_MACROS) reaches every module, and
+    calls the CRT's `_assert`: right in a body, E0015 in a const (msi's suminfo.rs layout
+    checks). A const assert is a Rust one, never the C's, so it names core's macro.
+    """
+    masked = _RUST_NONCODE.sub(lambda m: re.sub(r"[^\n]", " ", m.group(0)), text)
+    sites: set[int] = set()
+    for m in _CONST_CONTEXT.finditer(masked):
+        block = m.group(0).endswith("{")
+        depth, i = (1 if block else 0), m.end()
+        while i < len(masked):
+            c = masked[i]
+            if c in "([{":
+                depth += 1
+            elif c in ")]}":
+                depth -= 1
+                if depth < 0 or (block and depth == 0):
+                    break
+            elif c == ";" and depth == 0:
+                break
+            i += 1
+        sites |= {
+            m.end() + a.start() for a in re.finditer(r"(?<![\w:])assert!", masked[m.end() : i])
+        }
+    for at in sorted(sites, reverse=True):
+        text = text[:at] + "core::" + text[at:]
+    return text, len(sites)
+
+
+def qualify_crate_const_asserts(src: Path) -> list[Path]:
+    """`qualify_const_asserts` over a crate whose prelude forwards `assert!`; files changed."""
+    prelude = src / "prelude.rs"
+    if not prelude.is_file() or not re.search(r"^macro_rules! assert\b", prelude.read_text(), re.M):
+        return []
+    changed = []
+    for rs in sorted(src.rglob("*.rs")):  # unpruned-walk: intentional (src/ only)
+        text = rs.read_text()
+        fixed, n = qualify_const_asserts(text)
+        if n:
+            rs.write_text(fixed)
+            changed.append(rs)
     return changed
 
 
@@ -2278,6 +2387,31 @@ def _cargo_cell_static_libs(cmake_text: str, repo: Path) -> list[str]:
         return []
 
 
+#: Link libraries dlltool builds from a .def (no `lib<name>.a`, no .spec): their exports are
+#: the .def's EXPORTS. oldnames maps `wcsdup` -> msvcrt's `_wcsdup`; missing it, `port resolve`
+#: dropped msi's wcsdup/wcsicmp/wcsnicmp/wcsupr externs as unlinkable and broke the crate.
+_DEF_IMPORT_LIBS = {"oldnames": "sdk/lib/crt/moldname-msvcrt.def"}
+
+
+def _def_exports(path: Path) -> set[str]:
+    """The exported names of a .def file: `name`, `name==target`, `name = target`, `DATA`."""
+    out: set[str] = set()
+    in_exports = False
+    for raw in path.read_text(errors="replace").splitlines():
+        line = raw.split(";", 1)[0].strip()
+        if not line:
+            continue
+        if re.fullmatch(r"EXPORTS", line, re.I):
+            in_exports = True
+            continue
+        if re.match(r"(LIBRARY|NAME|SECTIONS|VERSION)\b", line, re.I):
+            in_exports = False
+            continue
+        if in_exports and (m := re.match(r"([A-Za-z_]\w*)", line)):
+            out.add(m.group(1))
+    return out
+
+
 def _static_lib_symbols(
     cmake_text: str, repo: Path, arch: str, extra: list[str] | None = None
 ) -> set[str]:
@@ -2286,13 +2420,16 @@ def _static_lib_symbols(
     built archive with llvm-nm, never guessed; an archive not built yet contributes nothing
     (the name then stays unresolved, loudly)."""
     nm = repo / ".build-tools" / "llvm-mingw" / "bin" / "llvm-nm"
-    if not nm.is_file():
-        return set()
     out: set[str] = set()
     linked = [lib for m in _LINKLIBS.finditer(cmake_text) for lib in m.group(1).split()]
     for lib in [*linked, *(extra or [])]:
         if not re.fullmatch(r"[\w-]+", lib):
             continue
+        if lib in _DEF_IMPORT_LIBS and (repo / _DEF_IMPORT_LIBS[lib]).is_file():
+            out |= _def_exports(repo / _DEF_IMPORT_LIBS[lib])
+            continue
+        if not nm.is_file():
+            continue  # an archive needs nm; a .def above does not
         libdir = repo / f"build-{arch}" / "sdk" / "lib"
         hits = sorted(libdir.glob(f"**/lib{lib}.a"))
         if not hits:
@@ -2716,7 +2853,11 @@ def split_block(body: str) -> dict[str, str]:
     lines above it (`#[link_name]`), never the `extern "ABI" {` / `}` that wrap them."""
     out: dict[str, str] = {}
     pending: list[str] = []
-    for line in body.splitlines():
+    lines = body.splitlines()
+    i = 0
+    while i < len(lines):
+        line = lines[i]
+        i += 1
         s = line.strip()
         if s.startswith("#["):
             pending.append(line)
@@ -2724,9 +2865,22 @@ def split_block(body: str) -> dict[str, str]:
         if re.match(r'^extern "[^"]+" \{$', s) or s == "}":
             pending = []
             continue
-        m = _ITEM_NAME.search(generated_items.unstamp(s).partition(" // ")[0])
+        code = generated_items.unstamp(s).partition(" // ")[0]
+        m = _ITEM_NAME.search(code)
         if m:
-            out[m.group(1)] = "\n".join([*pending, line])
+            item = [*pending, line]
+            # A multi-line item (a consensus-copied `pub fn RtlUlongByteSwap(..) -> u32 {`
+            # whose body follows) is ONE item through its closing brace. Split per line,
+            # its header alone missed the whole-item stamp, was "hand-edited", and was moved
+            # out of the block without its body (bluetoothapis: an unclosed delimiter).
+            depth = code.count("{") - code.count("}")
+            while depth > 0 and i < len(lines):
+                nxt = lines[i]
+                i += 1
+                item.append(nxt)
+                c = generated_items.unstamp(nxt.strip()).partition(" // ")[0]
+                depth += c.count("{") - c.count("}")
+            out[m.group(1)] = "\n".join(item)
         pending = []
     return out
 

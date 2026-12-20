@@ -1,3 +1,4 @@
+use ntkrnl_sys::token::{with_token, BelowDispatch};
 use crate::types::*;
 use crate::glue::*;
 use ntkrnl_sys::globals::*;
@@ -84,7 +85,8 @@ pub unsafe extern "C" fn USBCCGP_QueryInterface(
     mut BusInterface: PUSBC_DEVICE_CONFIGURATION_INTERFACE_V1,
 ) -> NTSTATUS {
 
-    let mut Event: KEVENT = core::mem::zeroed();
+    let storage = core::pin::pin!(core::cell::UnsafeCell::<KEVENT>::new(core::mem::zeroed()));
+    let event_ptr = storage.get();
     let mut Status: NTSTATUS;
     let mut Irp: PIRP;
     let mut IoStatus: _IO_STATUS_BLOCK = core::mem::zeroed();
@@ -101,7 +103,7 @@ pub unsafe extern "C" fn USBCCGP_QueryInterface(
     }
 
     /* Initialize event */
-    KeInitializeEvent(core::ptr::addr_of_mut!(Event), _EVENT_TYPE_NotificationEvent, 0 as BOOLEAN);
+    KeInitializeEvent(event_ptr, _EVENT_TYPE_NotificationEvent, 0 as BOOLEAN);
 
     /* Init interface */
     RtlZeroMemory(
@@ -118,7 +120,7 @@ pub unsafe extern "C" fn USBCCGP_QueryInterface(
         core::ptr::null_mut(),
         0 as ULONG,
         core::ptr::null_mut(),
-        core::ptr::addr_of_mut!(Event),
+        event_ptr,
         core::ptr::addr_of_mut!(IoStatus),
     );
 
@@ -140,13 +142,9 @@ pub unsafe extern "C" fn USBCCGP_QueryInterface(
     Status = IoCallDriver(DeviceObject, Irp);
 
     if Status == STATUS_PENDING {
-        KeWaitForSingleObject(
-            core::ptr::addr_of_mut!(Event) as PVOID,
-            _KWAIT_REASON_Executive,
-            0i32 as KPROCESSOR_MODE,
-            0 as BOOLEAN,
-            core::ptr::null_mut(),
-        );
+        with_token::<BelowDispatch, _>(|token| {
+            token.wait_event(event_ptr.cast(), |_| ())
+        });
         Status = IoStatus.__bindgen_anon_1.Status;
     }
 

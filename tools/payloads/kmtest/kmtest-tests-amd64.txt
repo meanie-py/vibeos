@@ -37,6 +37,7 @@ ExSingleList
 ExUuid
 Example
 FeatureConfig
+FsRtlContexts
 FsRtlDissect
 FsRtlExpression
 FsRtlLegal

@@ -1,0 +1,15 @@
+# wine-dll-register-rust — sdk/lib/libwine/dll_register.c: the default DllRegisterServer /
+# DllUnregisterServer of a Wine module, over wine-rust's __wine_(un)register_resources.
+# Its own crate so a module with its own DllRegisterServer never pulls this one.
+[package]
+name = "wine-dll-register-rust"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+name = "wine_dll_register_rust"
+path = "src/lib.rs"
+crate-type = ["staticlib"]
+
+[dependencies]
+panic-common = { path = "../panic-common", features = ["user"] }

@@ -1,3 +1,5 @@
+use core::sync::atomic::{AtomicU32, Ordering};
+use ntkrnl_sys::token::{with_token, AtMostDispatch};
 use ntkrnl_sys::globals::*;
 use ntkrnl_sys::base::*;
 use ntkrnl_sys::constants::*;
@@ -798,116 +800,105 @@ pub unsafe extern "C" fn ClasspPerfIncrementErrorCount(
     FdoExtension: *mut _FUNCTIONAL_DEVICE_EXTENSION,
 ) {
     let fdoData = (*FdoExtension).PrivateFdoData;
-    let mut oldIrql: KIRQL = 0;
+    // Both ULONG fields are naturally aligned. The success fast path runs
+    // outside the spin lock, so even reads and resets must be atomic.
+    let errors_seen = AtomicU32::from_ptr(&raw mut (*FdoExtension).ErrorCount);
+    let successes = AtomicU32::from_ptr(&raw mut (*fdoData).Perf.SuccessfulIO);
+    with_token::<AtMostDispatch, _>(|mut run| {
+        run.with_spin_lock((&raw mut (*fdoData).SpinLock).cast(), || {
+            successes.store(0, Ordering::SeqCst);
+            let errors = errors_seen.fetch_add(1, Ordering::SeqCst).wrapping_add(1) as i32;
 
-    KeAcquireSpinLock(core::ptr::addr_of_mut!((*fdoData).SpinLock) as *mut KSPIN_LOCK, &mut oldIrql);
+            if (*fdoData).DisableThrottling == 0 {
+                if errors >= (CLASS_ERROR_LEVEL_1) as i32 {
+                    (*FdoExtension).SrbFlags &= !SRB_FLAGS_NO_QUEUE_FREEZE;
+                    (*FdoExtension).SrbFlags &= !SRB_FLAGS_QUEUE_ACTION_ENABLE;
+                    (*FdoExtension).SrbFlags |= SRB_FLAGS_DISABLE_SYNCH_TRANSFER;
 
-    (*fdoData).Perf.SuccessfulIO = 0;
-    let errors = InterlockedIncrement(&raw mut (*FdoExtension).ErrorCount as *mut LONG);
+                    TracePrint(
+                        TRACE_LEVEL_ERROR,
+                        TRACE_FLAG_GENERAL,
+                        (b"ClasspPerfIncrementErrorCount: Too many errors; disabling tagged queuing and synchronous data tranfers.\n\0"
+                            .as_ptr() as *const u8).cast(),
+                    );
+                }
 
-    if (*fdoData).DisableThrottling == 0 {
-        if errors >= (CLASS_ERROR_LEVEL_1) as i32 {
-            (*FdoExtension).SrbFlags &= !SRB_FLAGS_NO_QUEUE_FREEZE;
-            (*FdoExtension).SrbFlags &= !SRB_FLAGS_QUEUE_ACTION_ENABLE;
-            (*FdoExtension).SrbFlags |= SRB_FLAGS_DISABLE_SYNCH_TRANSFER;
-
-            TracePrint(
-                TRACE_LEVEL_ERROR,
-                TRACE_FLAG_GENERAL,
-                (b"ClasspPerfIncrementErrorCount: Too many errors; disabling tagged queuing and synchronous data tranfers.\n\0"
-                    .as_ptr() as *const u8).cast(),
-            );
-        }
-
-        if errors >= (CLASS_ERROR_LEVEL_2) as i32 {
-            (*FdoExtension).SrbFlags |= SRB_FLAGS_DISABLE_DISCONNECT;
-            TracePrint(
-                TRACE_LEVEL_ERROR,
-                TRACE_FLAG_GENERAL,
-                (b"ClasspPerfIncrementErrorCount: Too many errors; disabling disconnects.\n\0"
-                    .as_ptr() as *const u8).cast(),
-            );
-        }
-    }
-
-    KeReleaseSpinLock(core::ptr::addr_of_mut!((*fdoData).SpinLock) as *mut KSPIN_LOCK, oldIrql);
+                if errors >= (CLASS_ERROR_LEVEL_2) as i32 {
+                    (*FdoExtension).SrbFlags |= SRB_FLAGS_DISABLE_DISCONNECT;
+                    TracePrint(
+                        TRACE_LEVEL_ERROR,
+                        TRACE_FLAG_GENERAL,
+                        (b"ClasspPerfIncrementErrorCount: Too many errors; disabling disconnects.\n\0"
+                            .as_ptr() as *const u8).cast(),
+                    );
+                }
+            }
+        })
+    });
 }
 #[no_mangle]
 pub unsafe extern "C" fn ClasspPerfIncrementSuccessfulIo(FdoExtension: PFUNCTIONAL_DEVICE_EXTENSION) {
     let fdoData = (*FdoExtension).PrivateFdoData;
-    let mut oldIrql: KIRQL = 0;
-    let errors: i32;
-    let mut succeeded: i32;
-
-    if (*FdoExtension).ErrorCount == 0 {
+    // Both ULONG fields are naturally aligned. The success fast path runs
+    // outside the spin lock, so even reads and resets must be atomic.
+    let errors_seen = AtomicU32::from_ptr(&raw mut (*FdoExtension).ErrorCount);
+    let successes = AtomicU32::from_ptr(&raw mut (*fdoData).Perf.SuccessfulIO);
+    if errors_seen.load(Ordering::SeqCst) == 0 {
         return;
     }
-    if (*fdoData).Perf.ReEnableThreshhold == 0 {
+    let threshold = (*fdoData).Perf.ReEnableThreshhold;
+    if threshold == 0 {
         return;
     }
-
-    // InterlockedIncrement equivalent
-    {
-        let ptr = core::ptr::addr_of_mut!((*fdoData).Perf.SuccessfulIO) as *mut i32 as *mut core::sync::atomic::AtomicI32;
-        let prev = (*ptr).fetch_add(1, core::sync::atomic::Ordering::AcqRel);
-        succeeded = prev.wrapping_add(1);
-    }
-
-    if succeeded < ((*fdoData).Perf.ReEnableThreshhold) as i32 {
+    let succeeded = successes.fetch_add(1, Ordering::SeqCst).wrapping_add(1) as i32;
+    if succeeded < threshold as i32 {
         return;
     }
 
-    KeAcquireSpinLock((core::ptr::addr_of_mut!((*fdoData).SpinLock)).cast(), core::ptr::addr_of_mut!(oldIrql));
+    with_token::<AtMostDispatch, _>(|mut run| {
+        run.with_spin_lock((&raw mut (*fdoData).SpinLock).cast(), || {
+            // Another completion may already have consumed this threshold.
+            let succeeded = successes.load(Ordering::SeqCst);
+            if errors_seen.load(Ordering::SeqCst) != 0 && (*fdoData).Perf.ReEnableThreshhold <= succeeded {
+                successes.store(0, Ordering::SeqCst);
+                NT_ASSERT!((errors_seen.load(Ordering::SeqCst) > 0) as u8);
+                let errors = errors_seen.fetch_sub(1, Ordering::SeqCst).wrapping_sub(1) as i32;
 
-    succeeded = ((*fdoData).Perf.SuccessfulIO) as i32; // re-read under lock
+                // Reverse order of sets "just in case"
+                if errors < (CLASS_ERROR_LEVEL_2) as i32 {
+                    if errors == (CLASS_ERROR_LEVEL_2 - 1) as i32 {
+                        TracePrint(
+                            TRACE_LEVEL_ERROR,
+                            TRACE_FLAG_GENERAL,
+                            b"ClasspPerfIncrementSuccessfulIo: Error level 2 no longer required.\n\0".as_ptr() as PCSZ,
+                        );
+                    }
+                    if ((*fdoData).Perf.OriginalSrbFlags & SRB_FLAGS_DISABLE_DISCONNECT) == 0 {
+                        (*FdoExtension).SrbFlags &= !SRB_FLAGS_DISABLE_DISCONNECT;
+                    }
+                }
 
-    if (*FdoExtension).ErrorCount != 0 && (*fdoData).Perf.ReEnableThreshhold <= (succeeded) as u32 {
-        (*fdoData).Perf.SuccessfulIO = 0;
-
-        NT_ASSERT!(((*FdoExtension).ErrorCount > 0) as u8);
-
-        // InterlockedDecrement equivalent
-        {
-            let ptr = core::ptr::addr_of_mut!((*FdoExtension).ErrorCount) as *mut i32 as *mut core::sync::atomic::AtomicI32;
-            let prev = (*ptr).fetch_sub(1, core::sync::atomic::Ordering::AcqRel);
-            errors = prev.wrapping_sub(1);
-        }
-
-        // Reverse order of sets "just in case"
-        if errors < (CLASS_ERROR_LEVEL_2) as i32 {
-            if errors == (CLASS_ERROR_LEVEL_2 - 1) as i32 {
-                TracePrint(
-                    TRACE_LEVEL_ERROR,
-                    TRACE_FLAG_GENERAL,
-                    b"ClasspPerfIncrementSuccessfulIo: Error level 2 no longer required.\n\0".as_ptr() as PCSZ,
-                );
+                if errors < (CLASS_ERROR_LEVEL_1) as i32 {
+                    if errors == (CLASS_ERROR_LEVEL_1 - 1) as i32 {
+                        TracePrint(
+                            TRACE_LEVEL_ERROR,
+                            TRACE_FLAG_GENERAL,
+                            b"ClasspPerfIncrementSuccessfulIo: Error level 1 no longer required.\n\0".as_ptr() as PCSZ,
+                        );
+                    }
+                    if ((*fdoData).Perf.OriginalSrbFlags & SRB_FLAGS_DISABLE_SYNCH_TRANSFER) == 0 {
+                        (*FdoExtension).SrbFlags &= !SRB_FLAGS_DISABLE_SYNCH_TRANSFER;
+                    }
+                    if ((*fdoData).Perf.OriginalSrbFlags & SRB_FLAGS_QUEUE_ACTION_ENABLE) != 0 {
+                        (*FdoExtension).SrbFlags |= SRB_FLAGS_QUEUE_ACTION_ENABLE;
+                    }
+                    if ((*fdoData).Perf.OriginalSrbFlags & SRB_FLAGS_NO_QUEUE_FREEZE) != 0 {
+                        (*FdoExtension).SrbFlags |= SRB_FLAGS_NO_QUEUE_FREEZE;
+                    }
+                }
             }
-            if ((*fdoData).Perf.OriginalSrbFlags & SRB_FLAGS_DISABLE_DISCONNECT) == 0 {
-                (*FdoExtension).SrbFlags &= !SRB_FLAGS_DISABLE_DISCONNECT;
-            }
-        }
-
-        if errors < (CLASS_ERROR_LEVEL_1) as i32 {
-            if errors == (CLASS_ERROR_LEVEL_1 - 1) as i32 {
-                TracePrint(
-                    TRACE_LEVEL_ERROR,
-                    TRACE_FLAG_GENERAL,
-                    b"ClasspPerfIncrementSuccessfulIo: Error level 1 no longer required.\n\0".as_ptr() as PCSZ,
-                );
-            }
-            if ((*fdoData).Perf.OriginalSrbFlags & SRB_FLAGS_DISABLE_SYNCH_TRANSFER) == 0 {
-                (*FdoExtension).SrbFlags &= !SRB_FLAGS_DISABLE_SYNCH_TRANSFER;
-            }
-            if ((*fdoData).Perf.OriginalSrbFlags & SRB_FLAGS_QUEUE_ACTION_ENABLE) != 0 {
-                (*FdoExtension).SrbFlags |= SRB_FLAGS_QUEUE_ACTION_ENABLE;
-            }
-            if ((*fdoData).Perf.OriginalSrbFlags & SRB_FLAGS_NO_QUEUE_FREEZE) != 0 {
-                (*FdoExtension).SrbFlags |= SRB_FLAGS_NO_QUEUE_FREEZE;
-            }
-        }
-    }
-
-    KeReleaseSpinLock((core::ptr::addr_of_mut!((*fdoData).SpinLock)).cast(), oldIrql);
+        })
+    });
 }
 #[no_mangle]
 pub unsafe extern "C" fn ClasspBuildDeviceMdl(Buffer: *mut core::ffi::c_void, BufferLen: u32, WriteToDevice: u8) -> PMDL {
@@ -3099,13 +3090,13 @@ pub unsafe extern "C" fn ClasspDeviceTrimProcess(
                         }
                     }
 
-                    let blockLimitsData: CLASS_VPD_B0_DATA = zeroed();
-                    let generationCount: u32 = 0;
+                    let mut blockLimitsData: CLASS_VPD_B0_DATA = zeroed();
+                    let mut generationCount: u32 = 0;
                     ClasspBlockLimitsDataSnapshot(
                         fdoExtension,
                         0u8,
-                        &blockLimitsData as *const CLASS_VPD_B0_DATA as *mut CLASS_VPD_B0_DATA,
-                        &generationCount as *const u32 as *mut u32,
+                        &raw mut blockLimitsData,
+                        &raw mut generationCount,
                     );
 
                     let granularityInBlocks: u32;
@@ -6066,24 +6057,22 @@ pub unsafe extern "C" fn ClassDeviceHwFirmwareGetInfoProcess(
 
     // Exit_Firmware_Get_Info: copy cached data if successful
     if copy_data != 0 {
-        let mut lock_handle: KLOCK_QUEUE_HANDLE = core::mem::zeroed();
-        KeAcquireInStackQueuedSpinLock(
-            &mut (* (*fdo_extension).FunctionSupportInfo).SyncLock,
-            &mut lock_handle,
-        );
+        // Copy the nonpaged firmware cache into the buffered IRP before releasing SyncLock.
+        let data_length = with_token::<AtMostDispatch, _>(|mut run| {
+            run.with_queued_spin_lock((&raw mut (*(*fdo_extension).FunctionSupportInfo).SyncLock).cast(), || {
+                let data_length = min(
+                    (*irp_stack).Parameters.DeviceIoControl.OutputBufferLength,
+                    (*(*(*fdo_extension).FunctionSupportInfo).HwFirmwareInfo).Size,
+                );
 
-        let data_length = min(
-            (*irp_stack).Parameters.DeviceIoControl.OutputBufferLength,
-            (*(*(*fdo_extension).FunctionSupportInfo).HwFirmwareInfo).Size,
-        );
-
-        core::ptr::copy_nonoverlapping(
-            (*(*fdo_extension).FunctionSupportInfo).HwFirmwareInfo as *const u8,
-            (*Irp).AssociatedIrp.SystemBuffer as *mut u8,
-            data_length as usize,
-        );
-
-        KeReleaseInStackQueuedSpinLock(&mut lock_handle);
+                core::ptr::copy_nonoverlapping(
+                    (*(*fdo_extension).FunctionSupportInfo).HwFirmwareInfo as *const u8,
+                    (*Irp).AssociatedIrp.SystemBuffer as *mut u8,
+                    data_length as usize,
+                );
+                data_length
+            })
+        });
         (*Irp).IoStatus.Information = (data_length as ULONG_PTR) as _;
     }
 

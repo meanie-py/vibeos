@@ -167,7 +167,7 @@ storage. The unsafe caller supplies matched kernel callbacks and ensures
 that residency and IRQL permit access, destruction and free. A zero-sized
 value skips allocation. On exhaustion or insufficient alignment the input
 drops and construction returns `None`. A misaligned block goes back untouched.
-The same private allocation guard now owns the bytes for `CapturedUnicode`.
+The same allocation guard owns the bytes for `CapturedUnicode`.
 
 `PoolBox<T>` lends its value through Rust borrows. Drop destroys the value
 before the allocation guard frees the original base with its original tag.
@@ -182,6 +182,37 @@ resources still have their own cleanup rules. A failed QoS probe releases
 the descriptor already captured. A caller-supplied access state gets its
 previous descriptor back before capture cleanup unless a callout replaced
 the temporary one. Only a successfully created local state needs deletion.
+
+### Temporary native buffers
+
+`PoolBuffer<T>` is the storage owner underneath `PoolBox<T>`. Its unsafe
+`adopt` constructor accepts the allocation base, its tag and the matching
+free routine. Null produces `None`. T records the pointer type used by
+the caller. A USB request may allocate only the selected arm of a larger
+union, so even a shared reference to a complete T would overstate what
+the allocator provided. The owner exposes only `as_ptr()` and never runs
+a T destructor. Access still requires the native size, initialization,
+alignment and synchronization checks.
+
+The pilot keeps each free at its previous point with a consuming drop.
+An earlier return now drops the owner automatically. That is legal only
+after all borrowers have finished and at an IRQL suitable for the pool.
+Three examples illustrate what to verify when reviewing a caller.
+
+- `USBH_SyncSubmitUrb` waits for pending I/O on the IRP's completion event.
+  The separate timeout event alone would be insufficient.
+- `IssueUniqueIdChangeNotifyWorker` copies the identifier into the work
+  item's IRP buffer before submission. The worker can release its source.
+- `PiProcessSingleNotification` calls each subscriber synchronously.
+  The caller keeps the notification through the walk and releases the
+  guarded mutex before dropping the owner.
+
+The shared allocation model checks null, explicit drop and scope exit
+with a symbolic tag and a pointer type wider than the backing storage.
+Compiler tests reject direct dereference, reuse after drop, safe adoption
+and sending an owner to another thread. These checks assume the callback
+contract and cannot show that a device or native caller has stopped using
+an address.
 
 ### Scoped spin locks and IRQL
 
@@ -257,6 +288,15 @@ are legal while held. In particular, never mix queued and ordinary spin
 operations on one lock. Raw access to foreign data still needs independent
 lifetime and aliasing guarantees.
 
+The storage class, USB storage and USB port drivers use ordinary
+`with_spin_lock` scopes on existing native lock words. Return the
+decision or claimed IRP from the scope. In particular, a successful
+USB wake claim detaches the IRP while locked, then completes it after
+release. A missing cancel routine leaves completion to the cancel path.
+The cancel lock and locks acquired at DPC level have separate release
+rules. The scope guarantees release and IRQL restoration. Raw lookup
+results still require their own lifetime contract after unlock.
+
 ### Where execution tokens come from
 
 The only public entry constructor, `with_token`, lends the caller a
@@ -312,6 +352,39 @@ The debug checks deliberately exercise both bad token entry paths. The
 private mutex shares the native Kani harness. The unsafe baseline grows
 by three in ntkrnl-sys (construction and two mutex methods) and three in
 the host tests. Review the separate `Sync` implementation as well.
+
+### Guarded data and native filter lists
+
+`GuardedMutex<T>` and `FastMutex<T>` share one-time initialization in
+permanent storage. A failed initializer cannot publish data. Only the
+guarded variant disables special kernel APCs without raising IRQL. Its
+caller must supply a waitable thread, resident lock storage, legal lock
+order and no reentry. The lock lends a mutable borrow to the callback.
+The lock and its value cannot be accessed independently.
+
+The security reference monitor keeps both logon database heads in one
+guarded value. The command thread uses a fresh wait-sequence step for each
+create or delete after LPC returns. Deletion splices the incoming link
+only after all checks and directory cleanup succeed. Final dereference
+copies the LUID and takes the device map under the mutex. Subsequent
+cleanup owns that map reference and needs no live session pointer.
+The session model exercises the shipping chain including failed removal,
+immediate free and a second lookup. It assumes serialized access and
+models neither the object manager nor LPC.
+
+Foreign locks retain their native layout. Large MCB operations take the
+mutex from the same MCB as the base passed to the operation. A caller
+that already serializes reset bypasses acquisition. Device-map operations
+serialize reference changes and hand off final destruction after unlock.
+
+The filter manager supplies separate list roles for file and stream
+contexts. The native protocol inserts at the front and removes only the
+first match. `take_first_native` leaves both link words unchanged for the
+recipient, unlike the self-linking removal used on private lists.
+Teardown detaches one node per acquisition, releases the mutex, then calls
+the filter. Lookups return raw addresses with no guarantee of continued
+membership after release. The `FsRtlContexts` guest test checks order,
+link preservation and mutex availability during the callbacks.
 
 ### Private job membership and saved properties
 
@@ -452,6 +525,20 @@ delivery at thread exit, where this kernel checks for pending APCs.
 
 ### Interlocked accounting and local CPU state
 
+For published NT counters, match the field width at every reader and
+writer, including external declarations. Use sequentially consistent
+operations for native interlocked transitions. Rust fetch operations
+return the old value. A disk worker therefore queues on an increment
+from zero and retires on a decrement from one. ClassPnP success counts
+can change outside the spin lock, so the locked recheck and reset also
+use atomics. A concurrent completion must recheck the threshold after
+acquisition before reducing the error count.
+
+PS notification counts are fast-path hints. The EX slot exchange
+determines removal ownership and a lookup holds its own rundown
+reference. Keep references to shared slots raw even while dispatching
+callbacks. A registration or removal can run concurrently.
+
 The LUID counter uses a private AtomicU64 with sequentially consistent
 fetch-add. Only the counter requires eight-byte alignment. The output
 uses the caller's LUID layout. In contrast, the I/O error log needs a
@@ -482,6 +569,32 @@ reject retaining or sending the view. Real PRCB layout, interrupt
 instructions, LPC consumers and kernel scheduling remain outside those
 models. This step adds four ntkrnl-sys unsafe sites for the local scope,
 one shared I/O cleanup function and one host model site.
+
+#### Per-processor statistics
+
+`ntkrnl_sys::cpu::CpuCounter` selects one of seven aligned ULONG fields.
+Each increment uses the current CPU at the instant of the update. The x86
+kernel segments address the embedded PRCB directly (FS on i386, GS on
+amd64). A single locked increment survives preemption and permits remote
+atomic sampling. Derive the displacement from both binding layouts.
+ARM64 needs a separate read of TPIDR_EL1, so mask interrupts before lookup,
+use a wrapping atomic increment and restore the previous mask. All seven
+counters are statistics. Relaxed sampling establishes no synchronization
+with other state or consistency across a scan of processors.
+
+`current_number` returns only a snapshot. A caller that targets an IPI
+or holds a queue across operations still needs an independent pin. PS
+samples each pair of activity fields inside one short masked region,
+then combines the copies with the clock outside it. Both the boot MHz
+and the local fault count require initialized storage and no concurrent
+remote writes.
+
+The host model exercises field selection, wraparound, sampling and
+mask restoration using the portable implementation. Misuse builds
+reject an unguarded increment or sample in safe code. Verify segment
+offsets and native increments against the linked kernels separately.
+Keep TLB shootdown, freeze and mutable scheduler state under individual
+review.
 
 ### Worker queues and DPC stacks
 
@@ -530,6 +643,66 @@ completion, synchronize executable reads on ARM64, then unmap once even on
 I/O failure. Borrowed mappings, partial MDLs and pool MDLs are excluded.
 Host models vary submission, completion, mapping and cache maintenance.
 They cannot verify a driver or a hardware cache.
+
+#### MM core after the teardown investigation
+
+The MM pilot hold has lifted. Review each step independently. Existing
+`PteWord` and `page_io` contracts cover entry words and paging I/O. Neither
+keeps a VAD insertion position valid or holds a physical page reference.
+
+1. `MiInsertVadEx` uses `vad_range::Layout` and an inclusive `VadRange`.
+   Reject empty requests, unrepresentable page rounding and invalid alignment
+   before searching. Check a selected base without rounding it into another
+   gap. Automatic placement uses the lower of the search ceiling and
+   `MM_HIGHEST_VAD_ADDRESS`. Fixed callers already measure size from the
+   aligned base. The i386 layout places shared user data at 0x7ffe0000,
+   above the search ceiling but below `MM_HIGHEST_USER_ADDRESS`. This is
+   a host boundary test. The explicit shared-page VAD call in `procsup`
+   currently runs only on amd64 and ARM64.
+   The same checked endpoints supply the conflict lookup, inserted VPNs,
+   secured byte bounds and returned address. Kani compares the production
+   code at both widths with a wider arithmetic oracle. This does not prove
+   the AVL search or the caller's original size calculation.
+2. `vad_access::with_live` takes the address creation mutex and checks
+   `VmDeleted` before issuing a thread-local `Address`. An invariant lifetime
+   ties its `Position` to this acquisition. Insertion consumes both values
+   and publishes under the same process's exclusive working set lock.
+   Loom races insertion against deletion using this scope and modeled
+   mutexes. Teardown must see exactly the successful insertions.
+   Release the inner lock before updating process accounting. The outer
+   scope releases the mutex even on deletion, a failed lookup or an abandoned
+   insertion. Misuse builds reject escape, cross-process use, thread transfer
+   and reuse. Kani checks the four outcomes with a synchronous model. This
+   depends on native tree exclusion and normal return through the scope.
+3. `mm::working_set` pairs each process acquisition with its native
+   release in `ntkrnl-sys/src/inline/mm.rs`. Shared fault lookup copies
+   only the VAD classification. Exclusive removal runs after all callbacks
+   and before process detach. Insertion uses the already-guarded variant
+   under the address creation mutex. The view supplies the process for
+   every tree edit. Membership and the right to edit remain unsafe.
+   `MiMakeSystemAddressValid` temporarily releases an existing native hold
+   outside any borrowed view, replays the captured mode and checks the
+   address again. Kani checks the mode, ownership and guarded-region model.
+   The compiler rejects mutation through a shared view, scope escape and
+   thread transfer. The system-cache working set has separate rules.
+4. `mm::freelist::pfn_view` holds the PFN lock from lookup through the
+   saved-swap copy or LRU handoff. Validate the physical limit, bitmap
+   width, presence and entry geometry before deriving a pointer from the
+   database base. A null link ends the walk. Invalid metadata or a handoff
+   of page zero or a zero or saturated count raises `PFN_LIST_CORRUPT`
+   with tag `PFNv` because these ABIs reserve zero for an empty result.
+   Take the successor's reference before releasing the previous page and
+   restoring IRQL. The caller owes a matching release for each handoff.
+   Native MM still establishes the active union member, LRU membership
+   and lock discipline. Keep boot before bitmap initialization, list edits
+   and TLB maintenance separate. Misuse builds reject escaping views.
+   Kani checks bitmap narrowing, link arithmetic for the modeled strides
+   and one reference before unlock in a model of the database.
+
+For each pilot, run the normal gates and the original amd64 `appstorm32`
+teardown workload. Count a kernel crash as a regression signal. Record a
+launcher hang separately as incomplete coverage until the launcher fix
+lands. A clean run cannot establish that the reported race is gone.
 
 ### UART registers and caller buffers
 
@@ -637,6 +810,55 @@ Forwarding to another device, stack copying and skipping, completion
 routine unwind, partial transfers, direct I/O and METHOD_NEITHER are
 separate contracts. Do not apply this leaf interface to those operations.
 Keep fast I/O on its independent ABI.
+
+#### Forwarding and completion
+
+The keyboard and mouse class drivers use `ntkrnl_sys::forward::with_lower`
+for pass-through. The unsafe caller provides the live target, an initialized
+packet, exclusive dispatch rights and the lower stack's completion contract.
+It must have no competing cancel routine or pending obligation. The scoped
+`Forward` value can produce a matching result only by consuming itself.
+The caller still has a raw pointer at the ABI boundary and must respect the
+transfer.
+
+* `pass` reuses the frame. The lower call can free the packet before
+  returning. Only its status comes back.
+* `synchronous` requires a waitable token and a context where blocking
+  permits progress. It rejects a missing or inconsistent frame before
+  changing the IRP, copies the DDK prefix into the spare frame and replaces
+  its control bits, callback and context. The upper registration survives.
+  The private callback stops completion on success, error and cancellation.
+  It signals a resident notification event as its last access, regardless
+  of the pending bit. A pending return waits even if completion raced ahead.
+  The wait uses the standard Executive reason, KernelMode, no alert and no
+  timeout. A non-pending return requires inline completion. True hands the
+  packet back even on failure. Read the actual result from IoStatus.
+
+`IofCompleteRequest` uses `forward::unwind` for the shared stack walk.
+The unsafe caller supplies an allocation of the declared size and live
+callback registrations. The walker checks the contiguous frame extent,
+the stored cursor and room for both final positions in the signed location
+byte. It advances before calling out and clears the retired arguments
+except for Argument4, which retains error history in the bottom frame.
+A skipped callback propagates pending to the next active frame. An invoked
+callback owns that decision and may change status for the next frame.
+
+A callback returning `STATUS_MORE_PROCESSING_REQUIRED` may have freed the
+packet. The walker stops without another load. A continuing callback must
+leave the packet and cursor valid. Only `Finish` hands the packet to final
+I/O processing. The last callback sees a null device and a one-past
+cursor. Resuming there retires no further frames. The completed sentinel
+is formed with wrapping pointer arithmetic and never dereferenced.
+
+Compiler tests reject reuse, escape, cross-thread transfer and blocking
+at dispatch level. Both Miri models exercise inline destruction, delayed
+completion, status changes and stop/resume. Kani checks callback selection
+and pending propagation on two modeled frames over all statuses, control
+bytes and cancellation states. Guest `IoIrp` uses the real dispatch and
+completion paths with a private lower driver. Arbitrary asynchronous
+callback lifetimes, device removal, cancellation races and lower-driver
+conformance remain native obligations. No general driver rewrite follows
+from the two forwarding patterns.
 
 #### Evidence and limits
 

@@ -1,5 +1,6 @@
 #[allow(unused_imports)] use crate::{NT_ASSERTMSG};
 #[allow(unused_imports)] use crate::{DBGLOGFLUSHINFO};
+use ntkrnl_sys::token::{with_token, AtMostDispatch, RunToken};
 use ntkrnl_sys::globals::*;
 use ntkrnl_sys::base::*;
 use ntkrnl_sys::constants::*;
@@ -2194,6 +2195,17 @@ pub unsafe extern "system" fn ClassAsynchronousCompletion(
 }
 #[no_mangle]
 pub unsafe extern "C" fn ServiceTransferRequest(Fdo: *mut _DEVICE_OBJECT, Irp: *mut _IRP, PostToDpc: u8) -> NTSTATUS {
+    with_token::<AtMostDispatch, _>(|mut run| {
+        service_transfer_request(&mut run, Fdo, Irp, PostToDpc)
+    })
+}
+
+unsafe fn service_transfer_request(
+    run: &mut RunToken<'_, AtMostDispatch>,
+    Fdo: *mut _DEVICE_OBJECT,
+    Irp: *mut _IRP,
+    PostToDpc: u8,
+) -> NTSTATUS {
     let fdoExt = (*Fdo).DeviceExtension as *mut _FUNCTIONAL_DEVICE_EXTENSION;
     let commonExtension = (*Fdo).DeviceExtension as *mut _COMMON_DEVICE_EXTENSION;
     let adapterDesc = (*(*commonExtension).PartitionZeroExtension).AdapterDescriptor;
@@ -2205,7 +2217,6 @@ pub unsafe extern "C" fn ServiceTransferRequest(Fdo: *mut _DEVICE_OBJECT, Irp: *
     };
     let mut deferClientIrp: u8 = 0;
     let driverUsesStartIO = (*(*commonExtension).DriverExtension).InitData.ClassStartIo.is_some();
-    let mut oldIrql: KIRQL = 0;
     let mut status: NTSTATUS = STATUS_UNSUCCESSFUL;
     let currentIrpStack = IoGetCurrentIrpStackLocation(Irp);
 
@@ -2218,27 +2229,23 @@ pub unsafe extern "C" fn ServiceTransferRequest(Fdo: *mut _DEVICE_OBJECT, Irp: *
         (*Irp).IoStatus.__bindgen_anon_1.Status = STATUS_SUCCESS;
     }
 
-    if priority == _IO_PAGING_PRIORITY_IoPagingPriorityHigh {
-        KeAcquireSpinLock((core::ptr::addr_of_mut!((*fdoData).SpinLock)).cast(), &mut oldIrql);
-        if (*fdoData).NumHighPriorityPagingIo == 0 {
-            KeQuerySystemTime(core::ptr::addr_of_mut!((*fdoData).ThrottleStartTime));
-        }
-        (*fdoData).NumHighPriorityPagingIo += 1;
-        (*fdoData).MaxInterleavedNormalIo += ClassMaxInterleavePerCriticalIo;
-        KeReleaseSpinLock((core::ptr::addr_of_mut!((*fdoData).SpinLock)).cast(), oldIrql);
-    } else {
-        if (*fdoData).NumHighPriorityPagingIo != 0 {
-            KeAcquireSpinLock((core::ptr::addr_of_mut!((*fdoData).SpinLock)).cast(), &mut oldIrql);
-            if (*fdoData).NumHighPriorityPagingIo != 0 {
-                if (*fdoData).MaxInterleavedNormalIo == 0 {
-                    deferClientIrp = 1;
-                } else {
-                    (*fdoData).MaxInterleavedNormalIo -= 1;
-                }
+    // Test the high-priority count under the same lock as its writers.
+    // Release before setting up, submitting or deferring any transfer.
+    run.with_spin_lock((&raw mut (*fdoData).SpinLock).cast(), || {
+        if priority == _IO_PAGING_PRIORITY_IoPagingPriorityHigh {
+            if (*fdoData).NumHighPriorityPagingIo == 0 {
+                KeQuerySystemTime(core::ptr::addr_of_mut!((*fdoData).ThrottleStartTime));
             }
-            KeReleaseSpinLock((core::ptr::addr_of_mut!((*fdoData).SpinLock)).cast(), oldIrql);
+            (*fdoData).NumHighPriorityPagingIo += 1;
+            (*fdoData).MaxInterleavedNormalIo += ClassMaxInterleavePerCriticalIo;
+        } else if (*fdoData).NumHighPriorityPagingIo != 0 {
+            if (*fdoData).MaxInterleavedNormalIo == 0 {
+                deferClientIrp = 1;
+            } else {
+                (*fdoData).MaxInterleavedNormalIo -= 1;
+            }
         }
-    }
+    });
 
     if deferClientIrp == 0 {
         let currentSp = IoGetCurrentIrpStackLocation(Irp);
@@ -2389,24 +2396,24 @@ pub unsafe extern "C" fn ServiceTransferRequest(Fdo: *mut _DEVICE_OBJECT, Irp: *
             );
 
             if priority == _IO_PAGING_PRIORITY_IoPagingPriorityHigh {
-                KeAcquireSpinLock((core::ptr::addr_of_mut!((*fdoData).SpinLock)).cast(), &mut oldIrql);
-                if (*fdoData).MaxInterleavedNormalIo < ClassMaxInterleavePerCriticalIo {
-                    (*fdoData).MaxInterleavedNormalIo = 0;
-                } else {
-                    (*fdoData).MaxInterleavedNormalIo -= ClassMaxInterleavePerCriticalIo;
-                }
-                (*fdoData).NumHighPriorityPagingIo -= 1;
-                if (*fdoData).NumHighPriorityPagingIo == 0 {
-                    KeQuerySystemTime(core::ptr::addr_of_mut!((*fdoData).ThrottleStopTime));
-                    let mut period: LARGE_INTEGER = core::mem::zeroed();
-                    period.QuadPart =
-                        (*fdoData).ThrottleStopTime.QuadPart - (*fdoData).ThrottleStartTime.QuadPart;
-                    (*fdoData).LongestThrottlePeriod.QuadPart = core::cmp::max(
-                        (*fdoData).LongestThrottlePeriod.QuadPart,
-                        period.QuadPart,
-                    );
-                }
-                KeReleaseSpinLock((core::ptr::addr_of_mut!((*fdoData).SpinLock)).cast(), oldIrql);
+                run.with_spin_lock((&raw mut (*fdoData).SpinLock).cast(), || {
+                    if (*fdoData).MaxInterleavedNormalIo < ClassMaxInterleavePerCriticalIo {
+                        (*fdoData).MaxInterleavedNormalIo = 0;
+                    } else {
+                        (*fdoData).MaxInterleavedNormalIo -= ClassMaxInterleavePerCriticalIo;
+                    }
+                    (*fdoData).NumHighPriorityPagingIo -= 1;
+                    if (*fdoData).NumHighPriorityPagingIo == 0 {
+                        KeQuerySystemTime(core::ptr::addr_of_mut!((*fdoData).ThrottleStopTime));
+                        let mut period: LARGE_INTEGER = core::mem::zeroed();
+                        period.QuadPart =
+                            (*fdoData).ThrottleStopTime.QuadPart - (*fdoData).ThrottleStartTime.QuadPart;
+                        (*fdoData).LongestThrottlePeriod.QuadPart = core::cmp::max(
+                            (*fdoData).LongestThrottlePeriod.QuadPart,
+                            period.QuadPart,
+                        );
+                    }
+                });
             }
             deferClientIrp = 1;
         }

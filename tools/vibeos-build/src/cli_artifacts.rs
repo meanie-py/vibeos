@@ -101,17 +101,112 @@ fn pid_start_ticks(pid: u32) -> Option<u64> {
 /// that said RUN_INTERRUPTED was relayed between sessions as killed (2026-12-04). So it
 /// says RUNNING, names the owner, and tells the reader how to tell the two apart; only
 /// finalize() writes a verdict. Tools key on `incomplete`, never on these words.
-pub fn marker(dir: &Path, command: &str, arch: &str, owner: u32) -> Result<()> {
+///
+/// With `repo`, it also records the commit and tree state the run STARTED from: HEAD can
+/// move under a long run, and finalize() compares against these.
+pub fn marker(
+    dir: &Path,
+    command: &str,
+    arch: &str,
+    owner: u32,
+    repo: Option<&Path>,
+) -> Result<()> {
     let note = format!(
         "PROVISIONAL: written when the run started; finalize() replaces it with the verdict. \
          RUNNING is true only while pid {owner} (start ticks pid_start_ticks, /proc/<pid>/stat \
          field 22) is alive. If that process is gone, the run was killed: read it as \
          INCOMPLETE / RUN_INTERRUPTED, with no verdict."
     );
-    pretty(
-        &dir.join("summary.json"),
-        &json!({"run_id":dir.file_name().unwrap().to_string_lossy(),"command":command,"arch":arch,"verdict":"RUNNING","classification":"","incomplete":true,"pid":owner,"pid_start_ticks":pid_start_ticks(owner),"started_epoch":epoch(),"note":note}),
-    )
+    let mut value = json!({"run_id":dir.file_name().unwrap().to_string_lossy(),"command":command,"arch":arch,"verdict":"RUNNING","classification":"","incomplete":true,"pid":owner,"pid_start_ticks":pid_start_ticks(owner),"started_epoch":epoch(),"note":note});
+    if let Some(repo) = repo {
+        value["worktree"] = json!(canonical(repo));
+        value.as_object_mut().unwrap().extend(tree_state(repo));
+    }
+    pretty(&dir.join("summary.json"), &value)
+}
+fn canonical(repo: &Path) -> PathBuf {
+    repo.canonicalize().unwrap_or_else(|_| repo.to_owned())
+}
+/// How many uncommitted paths a summary names; the rest are only counted.
+const DIRTY_PATHS: usize = 20;
+/// `commit` (full HEAD SHA), `dirty` (anything uncommitted, untracked files included) and,
+/// when dirty, which paths. Both null when git cannot say. One git call, so the commit and
+/// the state belong together; no optional locks, so it never disturbs another git command.
+fn tree_state(repo: &Path) -> serde_json::Map<String, Value> {
+    let status = git(
+        repo,
+        &[
+            "--no-optional-locks",
+            "status",
+            "--porcelain=v2",
+            "--branch",
+        ],
+    );
+    let Some(status) = status else {
+        return json!({"commit":null,"dirty":null})
+            .as_object()
+            .unwrap()
+            .clone();
+    };
+    let commit = status
+        .lines()
+        .find_map(|l| l.strip_prefix("# branch.oid "))
+        .filter(|oid| *oid != "(initial)");
+    let paths: Vec<&str> = status
+        .lines()
+        .filter(|l| !l.starts_with('#'))
+        .filter_map(|l| {
+            let fields = match l.as_bytes().first()? {
+                b'1' => 9,
+                b'2' => 10,
+                b'u' => 11,
+                _ => 2,
+            };
+            l.splitn(fields, ' ').last()?.split('\t').next()
+        })
+        .collect();
+    let mut out = json!({"commit":commit,"dirty":!paths.is_empty()});
+    if !paths.is_empty() {
+        out["dirty_paths"] = json!(&paths[..paths.len().min(DIRTY_PATHS)]);
+        out["dirty_count"] = json!(paths.len());
+    }
+    out.as_object().unwrap().clone()
+}
+/// The `worktree`, `commit` and `dirty` fields of a finished run in `dir`: the state it
+/// started from (its marker), plus `commit_end` / `dirty_end` when that changed meanwhile.
+/// A marker from another worktree, or none, does not speak for `repo`: then the state now.
+pub fn tree_fields(dir: &Path, repo: Option<&Path>) -> serde_json::Map<String, Value> {
+    let Some(repo) = repo else {
+        return json!({"worktree":null,"commit":null,"dirty":null})
+            .as_object()
+            .unwrap()
+            .clone();
+    };
+    let worktree = json!(canonical(repo));
+    let now = tree_state(repo);
+    let start: Option<Value> = fs::read(dir.join("summary.json"))
+        .ok()
+        .and_then(|b| serde_json::from_slice(&b).ok())
+        .filter(|m: &Value| m["worktree"] == worktree && m["commit"].is_string());
+    let mut out = match start {
+        Some(m) => {
+            let mut out = serde_json::Map::new();
+            for key in ["commit", "dirty", "dirty_paths", "dirty_count"] {
+                if let Some(v) = m.get(key) {
+                    out.insert(key.into(), v.clone());
+                }
+            }
+            for (key, end) in [("commit", "commit_end"), ("dirty", "dirty_end")] {
+                if out.get(key) != now.get(key) {
+                    out.insert(end.into(), now[key].clone());
+                }
+            }
+            out
+        }
+        None => now,
+    };
+    out.insert("worktree".into(), worktree);
+    out
 }
 pub fn create(a: &Value) -> Result<Value> {
     let root = path(a, "artifact_root")?;
@@ -138,6 +233,7 @@ pub fn create(a: &Value) -> Result<Value> {
         command,
         arch,
         a["owner"].as_u64().unwrap_or(std::process::id() as u64) as u32,
+        a["repo"].as_str().map(Path::new),
     )?;
     Ok(json!({"dir":dir,"start":mono()}))
 }
@@ -408,13 +504,18 @@ pub fn finalize(a: &Value) -> Result<Value> {
             b"(no stage ran a command; see summary.json for the stages)\n",
         )?;
     }
-    let mut summary = json!({"run_id":dir.file_name().unwrap().to_string_lossy(),"command":state["command"],"arch":state["arch"],"worktree":repo.map(|p|p.canonicalize().unwrap_or_else(|_|p.to_owned())),"verdict":state["verdict"],"classification":state["classification"],"duration_ms":(duration*1000.)as u64,"stages":state["stages"],"command_timings":a.get("command_timings").cloned().unwrap_or(json!([])),"artifacts":{"full_log":full}});
+    let mut summary = json!({"run_id":dir.file_name().unwrap().to_string_lossy(),"command":state["command"],"arch":state["arch"],"verdict":state["verdict"],"classification":state["classification"],"duration_ms":(duration*1000.)as u64,"stages":state["stages"],"command_timings":a.get("command_timings").cloned().unwrap_or(json!([])),"artifacts":{"full_log":full}});
     summary.as_object_mut().unwrap().extend(
         extra
             .as_object()
             .ok_or("run extra must be an object")?
             .clone(),
     );
+    // Before the marker is overwritten below: it holds the state the run started from.
+    summary
+        .as_object_mut()
+        .unwrap()
+        .extend(tree_fields(&dir, repo));
     // Which front door served the run. The two write identical summaries by design, so
     // without this "the first native-smoke gate" is an inference no artifact can settle.
     if let Some(door) = state.get("door").filter(|d| !d.is_null()) {
@@ -558,6 +659,7 @@ pub fn dispatch(_root: &Path, request: &Value) -> Result<Value> {
                 text(a, "command", ""),
                 text(a, "arch", ""),
                 a["owner"].as_u64().unwrap_or(std::process::id() as u64) as u32,
+                a["repo"].as_str().map(Path::new),
             )?;
             Ok(Value::Null)
         }
@@ -685,20 +787,46 @@ pub fn command(a: &Value) -> Result<Value> {
         })
         .transpose()?;
     let started = mono();
-    // `load_scaled`: the timeout is an idle-host budget, re-measured once at expiry.
-    let measure: &dyn Fn() -> f64 = &crate::artifact_executor::oversubscription;
+    // `load_scaled`: the timeout is an idle-host budget. Time the run's own jobs spend queued
+    // in the broker does not count (`waiting_share`), and at expiry the host is re-measured
+    // once: its load per CPU, or, for a run the broker never saw, its queued demand per slot.
+    let env_of = |key: &str| a["env"][key].as_str().filter(|v| !v.is_empty());
+    let jobs = Path::new(env_of("VIBEOS_HOSTLOCK_DIR").unwrap_or("/tmp/vibeos-qemu-locks/host"))
+        .join("jobs");
+    let job_run = env_of("VIBEOS_JOB_RUN").map(str::to_owned);
+    let brokered = std::cell::Cell::new(false);
+    let waiting = || {
+        let share = job_run
+            .as_deref()
+            .and_then(|run| crate::artifact_executor::waiting_share(&jobs, run));
+        brokered.set(brokered.get() || share.is_some());
+        share.unwrap_or(0.0)
+    };
+    let waiting: &dyn Fn() -> f64 = &waiting;
+    let broker_root = PathBuf::from(a["repo"].as_str().unwrap_or("."));
+    let measure = || {
+        let load = crate::artifact_executor::oversubscription();
+        if brokered.get() {
+            return load;
+        }
+        crate::artifact_executor::broker_demand(&broker_root).map_or(load, |d| load.max(d))
+    };
+    let measure: &dyn Fn() -> f64 = &measure;
     let result = crate::artifact_executor::supervised_spool_scaled(
         &mut cmd,
         File::create(&out_path)?,
         File::create(&err_path)?,
         timeout,
         (a["load_scaled"] == true).then_some(measure),
+        (a["load_scaled"] == true).then_some(waiting),
     );
     let mut extension = None;
+    let mut queue_wait = Duration::ZERO;
     let mut launch_error = None;
     let (mut code, timed_out) = match result {
-        Ok((code, timed_out, ext)) => {
+        Ok((code, timed_out, ext, queued)) => {
             extension = ext;
+            queue_wait = queued;
             (code, timed_out)
         }
         Err(error) if error.kind.as_deref() == Some("LaunchError") => {
@@ -721,6 +849,10 @@ pub fn command(a: &Value) -> Result<Value> {
     let seconds = mono() - started;
     let label = a["stage"].as_str().unwrap_or(&argv[0]);
     let mut timing = json!({"stage":label,"start_seconds":started-a["run_start"].as_f64().unwrap_or(started),"seconds":seconds,"exit":code,"timed_out":timed_out});
+    if a["load_scaled"] == true {
+        // Not charged to the stage's limit: what its own jobs spent waiting in the broker.
+        timing["queue_wait_seconds"] = json!((queue_wait.as_secs_f64() * 10.0).round() / 10.0);
+    }
     if let Some(e) = extension {
         // Rounded, so the record reads as the measurement it is.
         timing["load_factor"] = json!((e.factor * 100.0).round() / 100.0);
@@ -776,4 +908,101 @@ pub fn worker(argv: &[String]) -> Result<u8> {
         .create_new(true)
         .open(receipt)?;
     crate::process_guard::controller(command, &mut receipt)
+}
+
+#[cfg(test)]
+mod tree_tests {
+    use super::*;
+    fn sh(repo: &Path, args: &[&str]) -> String {
+        let out = Command::new("git")
+            .arg("-C")
+            .arg(repo)
+            .args([
+                "-c",
+                "user.name=t",
+                "-c",
+                "user.email=t@t",
+                "-c",
+                "core.hooksPath=/dev/null",
+            ])
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        String::from_utf8_lossy(&out.stdout).trim().to_owned()
+    }
+    fn repo() -> (tempfile::TempDir, String) {
+        let t = tempfile::tempdir().unwrap();
+        sh(t.path(), &["init", "-q"]);
+        fs::write(t.path().join("a file"), "1").unwrap();
+        sh(t.path(), &["add", "-A"]);
+        sh(t.path(), &["commit", "-qm", "one"]);
+        let head = sh(t.path(), &["rev-parse", "HEAD"]);
+        (t, head)
+    }
+    fn start(root: &Path, repo: &Path) -> PathBuf {
+        let made =
+            create(&json!({"artifact_root":root,"command":"smoke","arch":"amd64","repo":repo}));
+        PathBuf::from(made.unwrap()["dir"].as_str().unwrap())
+    }
+    fn finish(dir: &Path, repo: Option<&Path>) -> Value {
+        finalize(&json!({"dir":dir,"repo":repo,"elapsed":1.0,
+            "state":{"command":"smoke","arch":"amd64","verdict":"OK","classification":"","stages":[],"extra":{}}}))
+        .unwrap();
+        serde_json::from_slice(&fs::read(dir.join("summary.json")).unwrap()).unwrap()
+    }
+    #[test]
+    fn a_summary_names_the_commit_from_start_to_finish() {
+        let (t, head) = repo();
+        let root = tempfile::tempdir().unwrap();
+        let dir = start(root.path(), t.path());
+        let running: Value =
+            serde_json::from_slice(&fs::read(dir.join("summary.json")).unwrap()).unwrap();
+        assert_eq!(running["commit"], json!(head));
+        let s = finish(&dir, Some(t.path()));
+        assert_eq!((&s["commit"], &s["dirty"]), (&json!(head), &json!(false)));
+        assert_eq!(s["worktree"], json!(t.path().canonicalize().unwrap()));
+        assert!(s.get("commit_end").is_none() && s.get("dirty_paths").is_none());
+    }
+    #[test]
+    fn a_commit_or_edit_during_the_run_is_recorded_as_the_end_state() {
+        let (t, head) = repo();
+        let root = tempfile::tempdir().unwrap();
+        let dir = start(root.path(), t.path());
+        sh(t.path(), &["commit", "-qm", "two", "--allow-empty"]);
+        fs::write(t.path().join("new"), "x").unwrap();
+        let s = finish(&dir, Some(t.path()));
+        assert_eq!((&s["commit"], &s["dirty"]), (&json!(head), &json!(false)));
+        assert_eq!(s["commit_end"], json!(sh(t.path(), &["rev-parse", "HEAD"])));
+        assert_eq!(s["dirty_end"], true);
+    }
+    #[test]
+    fn uncommitted_paths_are_named() {
+        let (t, _) = repo();
+        sh(t.path(), &["mv", "a file", "b file"]);
+        fs::write(t.path().join("untracked one"), "x").unwrap();
+        let state = tree_state(t.path());
+        assert_eq!(state["dirty"], true);
+        assert_eq!(state["dirty_paths"], json!(["b file", "untracked one"]));
+    }
+    #[test]
+    fn another_worktrees_marker_or_no_repo_never_lends_its_commit() {
+        let (t, _) = repo();
+        let (other, other_head) = repo();
+        let root = tempfile::tempdir().unwrap();
+        sh(other.path(), &["commit", "-qm", "x", "--allow-empty"]);
+        let other_now = sh(other.path(), &["rev-parse", "HEAD"]);
+        assert_ne!(other_head, other_now);
+        let s = finish(&start(root.path(), t.path()), Some(other.path()));
+        assert_eq!(s["commit"], json!(other_now));
+        let s = finish(&start(root.path(), t.path()), None);
+        assert!(s["commit"].is_null() && s["worktree"].is_null());
+        let plain = tempfile::tempdir().unwrap();
+        let s = finish(&start(root.path(), plain.path()), Some(plain.path()));
+        assert!(s["commit"].is_null() && s["dirty"].is_null());
+    }
 }

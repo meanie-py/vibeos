@@ -77,6 +77,14 @@ static INNER_LOCATION: LazyLock<Regex> = LazyLock::new(|| {
         r"(?P<f>[\w./+-]+\.(?:rs|c|h|cpp|hpp|py|md|txt|cmake|spec|toml|sh|S|s|asm|inc)):\d+(?::\d+)?\b",
     )
 });
+// scan_struct_vs_clang's provenance: `(C `struct X` in <tu>, defined in <hdr>; flags ...)`.
+// The TU is whichever candidate answered the layout probe first, and that depends on tree
+// state (d3d.c on master, safe_user_io.c on a branch that adds a TU), so keyed on it a
+// grandfathered row flipped to "new" (research's A/B, 2026-12-18). The identity is the Rust
+// site, the C type and the size/offset diffs per arch; where clang found it is information.
+static STRUCT_VS_CLANG_PROVENANCE: LazyLock<Regex> = LazyLock::new(|| {
+    re(r"^(?P<head>.*\bstruct-vs-clang .*\(C `[^`]*`) in [^)]*\)$")
+});
 static CRASH: LazyLock<Regex> =
     LazyLock::new(|| re(r"(?m)^(?:Traceback \(most recent call last\):|FATAL:)"));
 
@@ -123,10 +131,14 @@ pub fn splitlines(s: &str) -> Vec<&str> {
     out
 }
 
+/// Reserved source-rule output for missing build inputs. Keep it out of
+/// baselines, but require another check once the producer has completed.
+pub const NOT_READY: &str = "NOT_READY: build-";
+
 pub fn finding_lines(out: &str) -> BTreeSet<String> {
     splitlines(out)
         .into_iter()
-        .filter(|l| !py_strip(l).is_empty() && !SUMMARY_LINE.is_match(l))
+        .filter(|l| !l.starts_with(NOT_READY) && !py_strip(l).is_empty() && !SUMMARY_LINE.is_match(l))
         .map(|l| py_rstrip(l).to_owned())
         .collect()
 }
@@ -168,9 +180,9 @@ fn finding_key_outer(line: &str) -> String {
     line.to_owned()
 }
 pub fn finding_key(line: &str) -> String {
-    INNER_LOCATION
-        .replace_all(&finding_key_outer(line), "$f")
-        .into_owned()
+    let key = finding_key_outer(line);
+    let key = STRUCT_VS_CLANG_PROVENANCE.replace(&key, "$head)");
+    INNER_LOCATION.replace_all(&key, "$f").into_owned()
 }
 
 /// Current lines whose key the baseline does not cover, keeping their real locations.
@@ -228,6 +240,8 @@ pub fn rel(text: &str, repo: &Path) -> String {
         .replace(root.as_ref(), "")
 }
 
+/// A tool's accepted findings. `#` lines are comments: they head a block of rows that is
+/// marked apart from the rest (see [`keep_blocks`]).
 pub fn baseline(repo: &Path, tool: &str) -> Result<BTreeSet<String>, String> {
     let path = repo.join(BASELINE_DIR).join(format!("{tool}.txt"));
     match fs::read(&path) {
@@ -236,12 +250,51 @@ pub fn baseline(repo: &Path, tool: &str) -> Result<BTreeSet<String>, String> {
                 .map_err(|e| format!("{}: not UTF-8: {e}", path.display()))?;
             Ok(splitlines(&text)
                 .into_iter()
-                .filter(|l| !py_strip(l).is_empty())
+                .filter(|l| !py_strip(l).is_empty() && !l.starts_with('#'))
                 .map(|l| py_rstrip(l).to_owned())
                 .collect())
         }
         Err(_) => Ok(BTreeSet::new()),
     }
+}
+
+/// The text of a re-captured baseline. A finding listed under a `#` comment in the old text
+/// stays under it, so rows marked as owed do not turn into ordinary accepted ones when
+/// someone re-blesses the file. Everything else goes first, sorted; a block whose findings
+/// are all gone goes with them.
+fn keep_blocks(old: &str, cur: &BTreeSet<String>) -> String {
+    let mut blocks: Vec<(Vec<&str>, BTreeMap<String, usize>)> = Vec::new();
+    let mut in_comment = false;
+    for line in splitlines(old) {
+        if line.starts_with('#') {
+            if !in_comment {
+                blocks.push(Default::default());
+            }
+            blocks.last_mut().unwrap().0.push(py_rstrip(line));
+        } else if let (false, Some(block)) = (py_strip(line).is_empty(), blocks.last_mut()) {
+            *block.1.entry(finding_key(py_rstrip(line))).or_default() += 1;
+        }
+        in_comment = line.starts_with('#');
+    }
+    let mut rows: Vec<Vec<&str>> = vec![Vec::new(); blocks.len() + 1];
+    for line in cur {
+        let key = finding_key(line);
+        let block = blocks.iter_mut().position(|(_, keys)| {
+            keys.get_mut(&key)
+                .filter(|n| **n > 0)
+                .map(|n| *n -= 1)
+                .is_some()
+        });
+        rows[block.map_or(0, |b| b + 1)].push(line);
+    }
+    let mut out = rows[0].clone();
+    for ((comment, _), rows) in blocks.iter().zip(&rows[1..]) {
+        if !rows.is_empty() {
+            out.extend(comment);
+            out.extend(rows);
+        }
+    }
+    out.iter().map(|l| format!("{l}\n")).collect()
 }
 
 fn text_of(v: &Value, key: &str) -> String {
@@ -346,6 +399,30 @@ pub fn classify(repo: &Path, item: &Value) -> Result<Value, String> {
     let cur = finding_lines(&text);
     let base = baseline(repo, name)?;
     let new = new_findings(&cur, &base);
+    let pending: Vec<_> = text.lines().filter(|l| l.starts_with(NOT_READY)).collect();
+    if !pending.is_empty() {
+        let mut salient: Vec<_> = pending.iter().take(3).map(|l| l.to_string()).collect();
+        let mut detail = format!(
+            "not ready: {} build prerequisite(s) missing or stale",
+            pending.len()
+        );
+        if !new.is_empty() {
+            detail.push_str(&format!(", {} new findings", new.len()));
+            salient.insert(0, new[0].clone());
+        }
+        // Advisory lints nested in a build warn. Standalone checks (including
+        // --only) and gate partitions fail, so no stamp can bless this scan.
+        let mut result = stage(
+            if fail_new { "fail" } else { "warn" },
+            Some(rc),
+            &detail,
+            salient,
+        );
+        if fail_new && new.is_empty() {
+            result["classification"] = json!("NOT_READY");
+        }
+        return Ok(result);
+    }
     // NEW vs baseline is the gate, not the exit code: most scanners exit nonzero
     // whenever any (possibly baselined) finding exists.
     // A rule that only says it CANNOT JUDGE (the build it reads was not made from this
@@ -456,6 +533,11 @@ pub fn capture(repo: &Path, items: &[Value]) -> Result<Value, String> {
         } else {
             format!("{stdout}\n{stderr}")
         };
+        if text.lines().any(|l| l.starts_with(NOT_READY)) {
+            return Err(format!(
+                "NOT_READY: {name} missing build inputs; refusing baseline update"
+            ));
+        }
         planned.push((name.to_owned(), finding_lines(&rel(&text, repo))));
     }
     let dir = repo.join(BASELINE_DIR);
@@ -463,11 +545,8 @@ pub fn capture(repo: &Path, items: &[Value]) -> Result<Value, String> {
     let mut out = serde_json::Map::new();
     for (name, cur) in planned {
         let prev = baseline(repo, &name)?;
-        let mut body = cur.iter().cloned().collect::<Vec<_>>().join("\n");
-        if !cur.is_empty() {
-            body.push('\n');
-        }
         let path = dir.join(format!("{name}.txt"));
+        let body = keep_blocks(&fs::read_to_string(&path).unwrap_or_default(), &cur);
         fs::write(&path, body).map_err(|e| format!("{}: {e}", path.display()))?;
         out.insert(
             name,
@@ -575,6 +654,17 @@ mod tests {
             "qemu/lib/common.sh:120:3: SC2034 SLOT_INDEX unused",
         ]);
         assert_eq!(new_findings(&two, &base).len(), 1);
+    }
+    #[test]
+    fn struct_vs_clang_keys_ignore_which_tu_answered() {
+        let on = |tu: &str, sizes: &str| {
+            format!("r/a.rs:60: struct-vs-clang d3d-rust X: size_of {sizes} on i386 (C `struct _X` in {tu}, defined in h/x.h)")
+        };
+        let master = on("dll/d3d/d3d.c", "48 (rust) vs 144 (C)");
+        assert_eq!(finding_key(&master), finding_key(&on("dll/u/safe_user_io.c; flags derived from its CMakeLists", "48 (rust) vs 144 (C)")));
+        assert_eq!(finding_key(&master), "r/a.rs: struct-vs-clang d3d-rust X: size_of 48 (rust) vs 144 (C) on i386 (C `struct _X`)");
+        assert_ne!(finding_key(&master), finding_key(&on("dll/d3d/d3d.c", "48 (rust) vs 152 (C)")));
+        assert_ne!(finding_key(&master), finding_key(&master.replace("`struct _X`", "`struct _Y`")));
     }
     #[test]
     fn every_location_shape_drops_only_the_line() {
@@ -694,6 +784,26 @@ mod tests {
         assert_eq!(run(&mixed, &["amd64"])["status"], "fail");
     }
     #[test]
+    fn missing_inputs_block_checks_and_capture_without_becoming_findings() {
+        let dir = tempdir();
+        let text = "NOT_READY: build-arm64 missing objects of wine";
+        let mut item = json!({"name":"verify_ucrtbase_cohab","returncode":0,
+                              "stdout":text,"new_fail":true,"unjudged_ok":true});
+        let v = classify(&dir, &item).unwrap();
+        assert_eq!(v["status"], "fail");
+        assert_eq!(v["classification"], "NOT_READY");
+        assert!(finding_lines(text).is_empty());
+        assert!(capture(&dir, &[item.clone()]).unwrap_err().contains("NOT_READY"));
+        item["stdout"] = json!(format!("{text}\nreal mismatch"));
+        let v = classify(&dir, &item).unwrap();
+        assert_eq!(v["status"], "fail");
+        assert_eq!(v["salient"][0], "real mismatch");
+        item["new_fail"] = json!(false);
+        assert_eq!(classify(&dir, &item).unwrap()["status"], "warn");
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
     fn capture_refuses_everything_when_one_scan_crashed() {
         let dir = tempdir();
         let repo = dir.as_path();
@@ -710,6 +820,27 @@ mod tests {
         assert_eq!(
             fs::read_to_string(repo.join(BASELINE_DIR).join("good.txt")).unwrap(),
             "a.rs:1: bug\n"
+        );
+    }
+    #[test]
+    fn a_marked_block_is_not_stale_and_survives_a_recapture() {
+        let dir = tempdir();
+        let repo = dir.as_path();
+        let file = repo.join(BASELINE_DIR).join("t.txt");
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(
+            &file,
+            "a.rs:1: old\nc.rs:3: fixed\n# unmasked 2026-12-19\n# owed\nb.rs:2: owed\n# gone\nd.rs:4: gone\n",
+        )
+        .unwrap();
+        let base = baseline(repo, "t").unwrap();
+        assert_eq!(base.len(), 4, "{base:?}");
+        let item =
+            json!({"name":"t","returncode":1,"stdout":"b.rs:9: owed\na.rs:1: old\nz.rs:5: new\n","stderr":""});
+        capture(repo, &[item]).unwrap();
+        assert_eq!(
+            fs::read_to_string(&file).unwrap(),
+            "a.rs:1: old\nz.rs:5: new\n# unmasked 2026-12-19\n# owed\nb.rs:9: owed\n"
         );
     }
     #[test]

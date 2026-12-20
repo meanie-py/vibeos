@@ -1,3 +1,4 @@
+use crate::netsh::context::pRootContext;
 use crate::netsh::netsh::MergeStrings;
 // Deterministic UTF-16 literals, generated from the C by rustconv (--seal-wide); the model never saw the bytes.
 use crate::prelude::*;
@@ -122,7 +123,30 @@ pub unsafe extern "system" fn AliasCommand(pwszMachine: LPCWSTR, argv: *mut LPWS
         return ERROR_SUCCESS as DWORD;
     }
 
-    /* TODO: Check builtin commands */
+    /* Commands, groups and contexts of the root context cannot be redefined */
+    if !pRootContext.is_null() {
+        let name = *argv.offset(dwCurrentIndex as isize);
+        let mut builtin = false;
+        let mut pCommand = (*pRootContext).pCommandListHead;
+        while !builtin && !pCommand.is_null() {
+            builtin = _wcsicmp((*pCommand).pwszCmdToken as _, name as _) == 0;
+            pCommand = (*pCommand).pNext as _;
+        }
+        let mut pGroup = (*pRootContext).pGroupListHead;
+        while !builtin && !pGroup.is_null() {
+            builtin = _wcsicmp((*pGroup).pwszCmdGroupToken as _, name as _) == 0;
+            pGroup = (*pGroup).pNext as _;
+        }
+        let mut pContext = (*pRootContext).pSubContextHead;
+        while !builtin && !pContext.is_null() {
+            builtin = _wcsicmp((*pContext).pszContextName as _, name as _) == 0;
+            pContext = (*pContext).pNext as _;
+        }
+        if builtin {
+            ConResPrintf(StdOut, IDS_ALIAS_NO_BUILTIN);
+            return ERROR_SUPPRESS_OUTPUT as DWORD;
+        }
+    }
 
     pAliasEntry = GetAliasEntry(*argv.offset(dwCurrentIndex as isize));
     if !pAliasEntry.is_null() {

@@ -147,7 +147,7 @@ unsafe fn KeUpdateSystemTimeImpl(
 
     if (*Prcb).SkipTick != 0 {
         (*Prcb).SkipTick = 0u8;
-        (*Prcb).InterruptCount += 1;
+        ntkrnl_sys::cpu::CpuCounter::Interrupt.increment();
 
         #[cfg(target_arch = "x86")]
         KiEndInterrupt(Irql, TrapFrame);
@@ -208,7 +208,7 @@ unsafe fn KeUpdateSystemTimeImpl(
 
         KeUpdateRunTime(TrapFrame, Irql);
     } else {
-        (*Prcb).InterruptCount += 1;
+        ntkrnl_sys::cpu::CpuCounter::Interrupt.increment();
     }
 
     #[cfg(target_arch = "x86")]
@@ -228,7 +228,7 @@ pub unsafe extern "system" fn KeUpdateRunTime(
         return;
     }
 
-    (*Prcb).InterruptCount += 1;
+    ntkrnl_sys::cpu::CpuCounter::Interrupt.increment();
 
     #[cfg(not(any(target_arch = "arm", target_arch = "aarch64")))]
     let from_user_mode = KiUserTrap(TrapFrame) || ((*TrapFrame).EFlags & EFLAGS_V86_MASK) != 0;
@@ -237,16 +237,16 @@ pub unsafe extern "system" fn KeUpdateRunTime(
     let from_user_mode = (*TrapFrame).__bindgen_anon_1.__bindgen_anon_1.PreviousMode == 1i8;
 
     if from_user_mode {
-        (*Prcb).UserTime += 1;
+        ntkrnl_sys::cpu::CpuCounter::UserTime.increment();
         *kt_UserTime(Thread) += 1;
     } else {
-        (*Prcb).KernelTime += 1;
+        ntkrnl_sys::cpu::CpuCounter::KernelTime.increment();
         if Irql > DISPATCH_LEVEL {
-            (*Prcb).InterruptTime += 1;
+            ntkrnl_sys::cpu::CpuCounter::InterruptTime.increment();
         } else if (Irql < DISPATCH_LEVEL) || ((*Prcb).DpcRoutineActive == 0) {
             *kt_KernelTime(Thread) += 1;
         } else {
-            (*Prcb).DpcTime += 1;
+            ntkrnl_sys::cpu::CpuCounter::DpcTime.increment();
 
             #[cfg(debug_assertions)]
             {

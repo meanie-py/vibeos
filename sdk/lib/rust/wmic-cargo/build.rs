@@ -52,9 +52,9 @@ fn main() {
     };
 
     let late_libs: &[&str] = match arch.as_str() {
-        "x86" => &["engine:wine", "engine:oldnames"],
-        "x86_64" => &["engine:wine", "engine:oldnames"],
-        "aarch64" => &["engine:wine", "engine:oldnames"],
+        "x86" => &["engine:wine", "engine:crate:wine-rust::TRUE", "engine:oldnames"],
+        "x86_64" => &["engine:wine", "engine:crate:wine-rust::TRUE", "engine:oldnames"],
+        "aarch64" => &["engine:wine", "engine:crate:wine-rust::TRUE", "engine:oldnames"],
         _ => unreachable!(),
     };
 
@@ -62,6 +62,8 @@ fn main() {
         .rust_staticlib("wmic-rust")
         .c_compiled("wmic_shims", c_sources, c_includes, c_flags, c_defines)
         .rc("base/applications/cmdutils/wmic/wmic.rc", rc_includes, rc_flags, rc_defines)
+        // shell32: CommandLineToArgvW for interactive mode (Wine 11.23 imports it too)
+        .import_lib("dll/win32/shell32/shell32.spec", "shell32.dll", "shell32")
         .import_lib("dll/win32/oleaut32/oleaut32.spec", "oleaut32.dll", "oleaut32")
         .import_lib("dll/win32/ole32/ole32.spec", "ole32.dll", "ole32")
         .import_lib("win32ss/user/user32/user32.spec", "user32.dll", "user32")

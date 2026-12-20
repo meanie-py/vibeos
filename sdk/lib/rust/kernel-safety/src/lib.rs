@@ -11,12 +11,18 @@ mod charge;
 pub use charge::{Account, Charge};
 mod rundown;
 pub use ownership::{
-    Callback, CaptureError, CapturedUnicode, NameError, ObRef, ObjectReferences, PoolBox, Retired,
-    TaggedPool, TerminatedUnicode,
+    Callback, CaptureError, CapturedUnicode, NameError, ObRef, ObjectReferences, PoolBox, PoolBuffer,
+    Retired, TaggedPool, TerminatedUnicode,
 };
 pub use rundown::DpcRundown;
 pub use spin::SpinLock;
 
+#[cfg(test)]
+#[path = "../../mountmgr-rust/src/name_scan.rs"]
+mod mount_names;
+#[cfg(test)]
+#[path = "../../config-rust/src/key_name.rs"]
+mod registry_names;
 #[cfg(any(test, kani))]
 mod models;
 #[cfg(any(test, kani))]

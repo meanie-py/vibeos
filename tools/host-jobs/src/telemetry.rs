@@ -65,6 +65,7 @@ pub fn execute(
     let signal = stop.clone();
     let sample_path = live_path.clone();
     let pid = child.id();
+    let edge = ticket.meta.contains("\"kind\":\"edge\"");
     let sampler = std::thread::Builder::new()
         .name("memory-sampler".into())
         .spawn(move || {
@@ -72,9 +73,17 @@ pub fn execute(
             let mut workers = crate::cache_memory::Workers::new(&token, &argv);
             let mut samples = 0;
             let mut error = None;
+            let mut steps = edge.then(crate::steps::Steps::default);
+            let mut sampled = started;
             loop {
                 let rss = if cached && samples > 0 {
                     let mut pids = memory::process_tree_pids(pid);
+                    if let Some(steps) = &mut steps {
+                        let seen = crate::steps::of(&crate::steps::comms(&pids));
+                        let at = Instant::now();
+                        steps.saw(seen, at - sampled);
+                        sampled = at;
+                    }
                     workers.extend(&mut pids, pid);
                     memory::process_rss_kib(&pids) + memory::process_hwm_kib(&workers.live())
                 } else if cached {
@@ -105,7 +114,11 @@ pub fn execute(
                     break;
                 }
             }
-            (peak, error, workers.matched.len(), workers.unreadable, workers.exited)
+            let steps = steps.map(|mut steps| {
+                steps.ended(sampled.elapsed());
+                steps.json()
+            });
+            (steps, peak, error, workers.matched.len(), workers.unreadable, workers.exited)
         });
     let waited = loop {
         let result = unsafe { wait4(child.id() as i32, &mut status, 0, &mut usage) };
@@ -121,7 +134,7 @@ pub fn execute(
     stop.1.notify_one();
     // Even if the OS refused the sampler thread, reap the command above
     // before releasing its leases or returning the telemetry error.
-    let (peak, error, cache_worker_pids, cache_scan_denied, cache_worker_exited) = sampler?
+    let (steps, peak, error, cache_worker_pids, cache_scan_denied, cache_worker_exited) = sampler?
         .join()
         .map_err(|_| io::Error::other("memory sampler panicked"))?;
     waited?;
@@ -133,11 +146,18 @@ pub fn execute(
         return Err(e);
     } // never abandon a live child on telemetry I/O failure
     let mut profile = (None, None);
-    if observed > 0 {
+    let profiles_root = root.join("memory-profiles");
+    let records = !ticket.meta.contains("\"kind\":\"edge\"")
+        || edge_records(
+            observed,
+            cache_worker_pids,
+            profiles::load_peak(&profiles_root, key)?,
+        );
+    if observed > 0 && records {
         // A learned peak may fall by at most the host's headroom per run (profiles.rs).
         let headroom = super::number(&ticket.meta, "memory_headroom_kib").unwrap_or(0);
         let (before, after) =
-            profiles::record_peak(&root.join("memory-profiles"), key, observed, headroom)?;
+            profiles::record_peak(&profiles_root, key, observed, headroom)?;
         profile = (before, Some(after));
         // Which build wrote this reading: an oversize head whose tool has changed since may
         // be re-estimated without it (main.rs reestimate).
@@ -145,8 +165,8 @@ pub fn execute(
             .chain(cmd.get_args())
             .map(ToOwned::to_owned)
             .collect();
-        profiles::record_tool(&root.join("memory-profiles"), key, &argv)?;
-        profiles::maybe_prune(&root.join("memory-profiles"), key);
+        profiles::record_tool(&profiles_root, key, &argv)?;
+        profiles::maybe_prune(&profiles_root, key);
     }
     let after = memory::snapshot()?;
     let pressure_after = pressure()?;
@@ -166,7 +186,9 @@ pub fn execute(
     );
     let cpu_user_us = usage.user.seconds as i128 * 1_000_000 + usage.user.micros as i128;
     let cpu_system_us = usage.system.seconds as i128 * 1_000_000 + usage.system.micros as i128;
-    let record = format!("{{{},\"attribution\":{},\"exit\":{exit},\"queue_ms\":{queued},\"elapsed_ms\":{elapsed},\"sampled_tree_peak_kib\":{peak},\"wait4_maxrss_kib\":{child_peak},\"cache_worker_pids\":{cache_worker_pids},\"cache_scan_denied\":{cache_scan_denied},\"cache_worker_exited\":{cache_worker_exited},\"cache_observation\":{observation},\"cpu_user_us\":{cpu_user_us},\"cpu_system_us\":{cpu_system_us},\"memory_pressure_before\":{},\"memory_pressure_after\":{},\"available_before_kib\":{},\"available_after_kib\":{},\"profile_key\":{},\"profile_before_kib\":{},\"profile_after_kib\":{}}}\n", ticket.meta, quote(attribution), quote(&pressure_before), quote(&pressure_after), before.available_kib, after.available_kib, quote(key), json_opt(profile.0), json_opt(profile.1));
+    // Only an edge has steps: `"steps_ms":{"cargo":..,"build_script":..,"link":..}`.
+    let steps = steps.map_or(String::new(), |s| format!(",\"steps_ms\":{s}"));
+    let record = format!("{{{},\"attribution\":{},\"exit\":{exit},\"queue_ms\":{queued},\"elapsed_ms\":{elapsed}{steps},\"sampled_tree_peak_kib\":{peak},\"wait4_maxrss_kib\":{child_peak},\"cache_worker_pids\":{cache_worker_pids},\"cache_scan_denied\":{cache_scan_denied},\"cache_worker_exited\":{cache_worker_exited},\"cache_observation\":{observation},\"cpu_user_us\":{cpu_user_us},\"cpu_system_us\":{cpu_system_us},\"memory_pressure_before\":{},\"memory_pressure_after\":{},\"available_before_kib\":{},\"available_after_kib\":{},\"profile_key\":{},\"profile_before_kib\":{},\"profile_after_kib\":{}}}\n", ticket.meta, quote(attribution), quote(&pressure_before), quote(&pressure_after), before.available_kib, after.available_kib, quote(key), json_opt(profile.0), json_opt(profile.1));
     append(root, &record, kept(&ticket.meta, profile, &observation))?;
     Ok(exit)
 }
@@ -176,6 +198,18 @@ pub fn execute(
 /// always seen at least as a candidate. `none_long` is therefore the suspicious bucket:
 /// near zero means unmatched requests are hits or short misses, and the learned peaks
 /// can be trusted.
+/// Whether an edge's peak may enter its profile. A cell's rustc runs in the sccache server, so
+/// only a run that measured a compiling worker saw the compile; a cache hit saw cargo and the
+/// client (0.26 GiB p50). Hits outnumber compiles ~17:1, so if they counted, a cell's window
+/// would fill with hits and its next compile, often all cells at once after a master merge,
+/// would run 1-2 GiB over what it reserved. A hit may still RAISE the profile (a PE link runs
+/// in the edge's own tree and is measured either way), and with no profile yet, only past the
+/// floor the edge already reserves.
+pub(crate) fn edge_records(observed: usize, workers: usize, profile: Option<usize>) -> bool {
+    workers > 0
+        || observed > profile.unwrap_or(crate::admission::CELL_EDGE_FLOOR)
+}
+
 pub(crate) fn cache_observation(matched: usize, exited: usize, elapsed_ms: u128) -> &'static str {
     match (matched, exited) {
         (1.., _) => "worker",
@@ -269,6 +303,13 @@ fn pressure() -> io::Result<String> {
 mod tests {
     #[test]
     fn a_cached_request_names_what_its_daemon_side_showed() {
+        let floor = crate::admission::CELL_EDGE_FLOOR;
+        assert!(edge_records(300_000, 1, None), "a compile starts the profile");
+        assert!(edge_records(300_000, 1, Some(2_000_000)), "and may lower it");
+        assert!(!edge_records(300_000, 0, None), "a hit cannot start a profile below the floor");
+        assert!(!edge_records(300_000, 0, Some(900_000)), "or lower one");
+        assert!(edge_records(floor + 1, 0, None), "but a hit over the floor is real memory");
+        assert!(edge_records(950_000, 0, Some(900_000)), "and so is one over the profile");
         assert_eq!(cache_observation(2, 0, 50), "worker");
         assert_eq!(cache_observation(1, 3, 9000), "worker");
         assert_eq!(cache_observation(0, 2, 9000), "exited");

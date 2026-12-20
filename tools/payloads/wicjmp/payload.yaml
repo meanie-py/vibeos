@@ -1,0 +1,20 @@
+# wicjmp — windowscodecs' libpng/libjpeg error paths leave by longjmp through a setjmp
+# guard. Corrupt PNGs and JPEGs must fail with a clean HRESULT (each by exactly one counted
+# longjmp), and encode/decode must still work afterwards.
+#   tools/payloads/wicjmp/build.sh <arch>
+#   VIBEOS_PAYLOAD=wicjmp ./vibeos-cli build --arch <arch>
+#   ./vibeos-cli smoke --arch <arch> --payload wicjmp
+name: wicjmp
+description: corrupt PNG/JPEG through WIC must fail cleanly via the setjmp guards
+
+build_hint: "tools/payloads/wicjmp/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/wicjmp/wicjmp-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/wicjmp.exe
+
+test:
+  launch_marker: "[WICJMP] done"
+  pass_marker: "[WICJMP] done VERDICT=PASS"
+  launch_drain_secs: 120

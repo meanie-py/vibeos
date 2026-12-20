@@ -77,11 +77,17 @@ struct StrBuf {
 impl StrBuf {
     /// `strbuf_init`: 128 characters.
     fn new() -> Option<Self> {
-        let str = unsafe { malloc(128 * 2) } as *mut u16;
+        // SAFETY: a fresh 128-character block, terminated before anything reads it.
+        let str = unsafe {
+            let p = malloc(128 * 2) as *mut u16;
+            if !p.is_null() {
+                *p = 0;
+            }
+            p
+        };
         if str.is_null() {
             return None;
         }
-        unsafe { *str = 0 };
         Some(Self { str, alloc: 128, len: 0 })
     }
 
@@ -179,7 +185,7 @@ impl Cursor {
         }
     }
     fn ptr(&self) -> *const u16 {
-        unsafe { self.s.add(self.i) }
+        self.s.wrapping_add(self.i)
     }
 }
 

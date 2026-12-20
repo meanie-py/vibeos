@@ -104,26 +104,17 @@ fn main() {
 
     // libcntpr (cntpr C floor, sdk/lib/crt/libcntpr.cmake) compiled in-cargo via
     // c_from_compile_db — was the reused cmake liblibcntpr.a (cmake-off WS1 DEEP).
-    // Common C set + i386 x87 math wrappers / amd64 ehandler.c; mirrors the cmake
+    // Common C set (+ amd64 ehandler.c, dropped below); mirrors the cmake
     // `libcntpr` target objects (with no cmake build, clibs/<arch>/libcntpr.recipe).
     // asm intrinsics GC'd (gnu target) — no asm_archive. (rosload is i386/amd64.)
     let mut libcntpr_c: Vec<&str> = vec![
-        "sdk/lib/crt/math/_invoke_matherr.c",
-        "sdk/lib/crt/math/exp2f.c",
-        "sdk/lib/crt/mbstring/mbstrlen.c",
-        "sdk/lib/crt/misc/fltused.c",
-        "sdk/lib/crt/printf/vprintf.c",
-        "sdk/lib/crt/string/atol.c",
-        "sdk/lib/crt/string/wctype.c",
-        "sdk/lib/crt/string/winesup.c",
         "sdk/lib/rust/cnt-rust/src/cabi/scanf_trampoline.c",
     ];
     match arch.as_str() {
-        "x86" => libcntpr_c.extend_from_slice(&[
-            "sdk/lib/crt/math/nexttowardf.c",
-            // ci*.c and libm_sse2.c dropped: nothing here calls `_CI*`/`__libm_sse2_*`
-            // (clang never emits them; libcntpr.cmake removes them on i386 too).
-        ]),
+        // i386: nothing. nexttowardf is a libcntpr Rust object now
+        // (sdk/lib/rust/libcntpr-objects/nexttowardf.rs), and no loader calls it; ci*.c and
+        // libm_sse2.c were dropped earlier (clang never emits `_CI*`/`__libm_sse2_*`).
+        "x86" => {}
         // amd64: ehandler.c dropped. No boot-loader code references __C_specific_handler
         // (no SEH here; the link resolves without it, 2026-11-02); the OS gets the Rust
         // one from rtl-except.

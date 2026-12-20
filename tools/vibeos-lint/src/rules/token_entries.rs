@@ -28,6 +28,179 @@ const CORE: &str = "ntkrnl-sys/src/token.rs";
 // entry points from callbacks installed by address. Keep both lists closed.
 fn reviewed(path: &str, name: &str, abi: &str) -> Option<(&'static str, bool)> {
     let level = match (path, name, abi) {
+        (
+            "mountmgr-rust/src/mountmgr.rs",
+            "MountMgrSendSyncDeviceIoCtl" | "MountMgrMountedDeviceRemoval",
+            "C",
+        ) => "BelowDispatch",
+        // Synchronous PnP, shutdown and I/O joins. None of the new
+        // event waits allow a timeout, an alert or user-mode stack swap.
+        ("acpi-rust/src/buspdo.rs", "Bus_GetDeviceCapabilities", "C")
+        | ("atapi-rust/src/atapi/atapi.rs", "AtaPnpQueryInterface" | "AtaPnpRepeatRequest", "C")
+        | ("cc-rust/src/view.rs", "CcRosInitializeFileCache", "C")
+        | (
+            "cdrom-rust/src/zpodd.rs",
+            "DeviceQueryD3ColdInterface"
+            | "DeviceSendEnableIdlePowerIoctl"
+            | "DeviceZPODDGetPowerupReason",
+            "C",
+        )
+        | ("disk-rust/src/diskwmi.rs", "DiskPerformSmartCommand", "C")
+        | ("disk-rust/src/diskwmi.rs", "DiskSendFailurePredictIoctl", "system")
+        | ("disk-rust/src/geometry.rs", "DiskGetPortGeometry", "system")
+        | ("disk-rust/src/geometry.rs", "DiskIsNT4Geometry", "C")
+        | (
+            "fs_rec-rust/src/blockdev.rs",
+            "FsRecGetDeviceSectors" | "FsRecGetDeviceSectorSize" | "FsRecReadBlock",
+            "system",
+        )
+        | ("fsrtl-rust/src/fastio.rs", "FsRtlGetFileSize", "system")
+        | ("iomgr-rust/src/driver.rs", "IopReinitializeBootDrivers", "system")
+        | ("iomgr-rust/src/ramdisk.rs", "IopStartRamdisk", "system")
+        | ("iomgr-rust/src/remlock.rs", "IoReleaseRemoveLockAndWaitEx", "system")
+        | ("ks-rust/src/irp.rs", "KsQueryInformationFile" | "KsSetInformationFile", "system")
+        | ("pcix-rust/src/usage.rs", "PciSendDeviceUsageToParent", "system")
+        | ("pnpmgr-rust/src/pnpirp.rs", "IopSynchronousCall", "C")
+        | ("pnpmgr-rust/src/pnpreport.rs", "IoReportTargetDeviceChange", "system")
+        | ("usbaudio-rust/src/usbaudio.rs", "SubmitUrbSync", "C")
+        | ("usbccgp-rust/src/function.rs", "USBCCGP_QueryInterface", "C")
+        | ("usbccgp-rust/src/misc.rs", "USBCCGP_SyncUrbRequest", "C")
+        | ("usbstor-rust/src/misc.rs", "USBSTOR_GetBusInterface", "system")
+        | ("usbstor-rust/src/misc.rs", "USBSTOR_SyncUrbRequest", "C") => "BelowDispatch",
+        // KS device, filter and pin KMUTEX waits in thread context.
+        (
+            "ks-rust/src/bag.rs",
+            "KsAddItemToObjectBag"
+            | "KsRemoveItemFromObjectBag"
+            | "KsCopyObjectBagItems"
+            | "KsFreeObjectBag"
+            | "_KsEdit",
+            "system",
+        )
+        | (
+            "ks-rust/src/filter.rs",
+            "IKsProcessingObject_fnReset"
+            | "IKsFilter_fnAddProcessPin"
+            | "IKsFilter_fnRemoveProcessPin"
+            | "IKsFilter_DispatchCreatePin",
+            "system",
+        )
+        | (
+            "ks-rust/src/pin.rs",
+            "IKsPin_PinStatePropertyHandler"
+            | "IKsPin_PinAllocatorFramingPropertyHandler"
+            | "IKsPin_PinDataFormatPropertyHandler",
+            "system",
+        ) => "BelowDispatch",
+        // Nonpaged driver list operations and ClassPnP cache snapshots.
+        ("classpnp-rust/src/class.rs", "ServiceTransferRequest", "C")
+        | ("classpnp-rust/src/class_part_b.rs", "ClassInterpretSenseInfo", "system")
+        | ("classpnp-rust/src/class_part_c.rs", "ClasspBlockLimitsDataSnapshot", "C")
+        | ("classpnp-rust/src/class_part_d.rs", "ClasspRefreshFunctionSupportInfo", "C")
+        | ("classpnp-rust/src/clntirp.rs", "DequeueDeferredClientIrp", "C")
+        | ("classpnp-rust/src/utils.rs", "ClassDeviceHwFirmwareGetInfoProcess", "C")
+        | ("classpnp-rust/src/xferpkt.rs", "NewTransferPacket", "C")
+        | (
+            "usbport-rust/src/endpoint.rs",
+            "USBPORT_EndpointHasQueuedTransfers"
+            | "USBPORT_NukeAllEndpoints"
+            | "USBPORT_DeleteEndpoint"
+            | "USBPORT_ClosePipe",
+            "system",
+        )
+        | (
+            "usbport-rust/src/queue.rs",
+            "USBPORT_QueueActiveUrbToEndpoint" | "USBPORT_AbortEndpoint",
+            "system",
+        )
+        | (
+            "usbport-rust/src/usbport.rs",
+            "USBPORT_FindUSB2Controller" | "USBPORT_FlushDoneTransfers",
+            "system",
+        ) => "AtMostDispatch",
+        // KeInitializeDpc installs the event producer. Only the receiver waits.
+        ("acpi-rust/src/bus.rs", "acpi_bus_generate_event_dpc", "system") => "Dispatch",
+        (
+            "acpi-rust/src/bus.rs",
+            "acpi_bus_receive_event" | "acpi_bus_register_driver" | "acpi_bus_unregister_driver",
+            "C",
+        )
+        | ("acpi-rust/src/pnp.rs", "Bus_InitializePdo", "C")
+        | ("classpnp-rust/src/power.rs", "ClasspEnableIdlePower", "C")
+        | (
+            "fltmgr-rust/src/Messaging.rs",
+            "FltCreateCommunicationPort" | "FltpServerPortClose",
+            "system",
+        )
+        | ("fltmgr-rust/src/Messaging.rs", "FltpMsgCreate" | "FltpDisconnectPort", "C")
+        | (
+            "config-rust/src/cmalloc.rs",
+            "CmpFreeKeyControlBlock"
+            | "CmpAllocateKeyControlBlock"
+            | "CmpAllocateDelayItem"
+            | "CmpFreeDelayItem",
+            "system",
+        )
+        | (
+            "config-rust/src/cmdelay.rs",
+            "CmpDelayDerefKeyControlBlock" | "CmpAddToDelayedClose" | "CmpRemoveFromDelayedClose",
+            "system",
+        )
+        | ("config-rust/src/cmhook.rs", "CmRegisterCallback", "system") => "BelowDispatch",
+        ("iomgr-rust/src/irp.rs", "IoForwardIrpSynchronously", "system") => "BelowDispatch",
+        // Ordinary driver spin locks. Cancel paths enter these scopes only
+        // after releasing the I/O manager's cancel lock.
+        (
+            "classpnp-rust/src/clntirp.rs",
+            "EnqueueDeferredClientIrp" | "ClasspDequeueIdleRequest",
+            "C",
+        ) => "AtMostDispatch",
+        ("classpnp-rust/src/debug.rs", "DbgLogSendPacket" | "DbgLogReturnPacket", "C") => {
+            "AtMostDispatch"
+        }
+        (
+            "classpnp-rust/src/dictlib.rs",
+            "GetDictionaryEntry" | "AllocateDictionaryEntry" | "FreeDictionaryEntry",
+            "C",
+        ) => "AtMostDispatch",
+        (
+            "classpnp-rust/src/utils.rs",
+            "ClasspPerfIncrementErrorCount" | "ClasspPerfIncrementSuccessfulIo",
+            "C",
+        ) => "AtMostDispatch",
+        ("classpnp-rust/src/xferpkt.rs", "DestroyTransferPacket", "C") => "AtMostDispatch",
+        (
+            "usbstor-rust/src/error.rs",
+            "USBSTOR_ResetDeviceWorkItemRoutine" | "USBSTOR_QueueResetDevice",
+            "system",
+        ) => "AtMostDispatch",
+        (
+            "usbstor-rust/src/queue.rs",
+            "USBSTOR_RemoveIrp" | "USBSTOR_QueueTerminateRequest" | "USBSTOR_QueueRelease",
+            "C",
+        ) => "AtMostDispatch",
+        ("usbstor-rust/src/queue.rs", "USBSTOR_StartIo", "system") => "AtMostDispatch",
+        (
+            "usbport-rust/src/device.rs",
+            "USBPORT_RemoveDeviceHandle" | "USBPORT_ValidateDeviceHandle",
+            "system",
+        ) => "AtMostDispatch",
+        ("usbport-rust/src/iface.rs", "USBHI_RootHubInitNotification", "system") => {
+            "AtMostDispatch"
+        }
+        ("usbport-rust/src/urb.rs", "USBPORT_HandleGetCurrentFrame", "system") => "AtMostDispatch",
+        (
+            "usbport-rust/src/usbport.rs",
+            "USBPORT_RemoveUSBxFdo" | "USBPORT_SignalWorkerThread" | "USBPORT_FindMiniPort",
+            "system",
+        ) => "AtMostDispatch",
+        (
+            "usbport-rust/src/power.rs",
+            "USBPORT_CompletePdoWaitWake"
+            | "USBPORT_CancelPendingWakeIrp"
+            | "USBPORT_DoIdleNotificationCallback",
+            "system",
+        ) => "AtMostDispatch",
         ("ex-rust/src/handle.rs", "ExCreateHandle", "system") => "BelowDispatch",
         (
             "ex-rust/src/resource.rs",
@@ -45,6 +218,33 @@ fn reviewed(path: &str, name: &str, abi: &str) -> Option<(&'static str, bool)> {
         (
             "ex-rust/src/uuid.rs",
             "NtAllocateLocallyUniqueId" | "ExUuidCreate" | "NtAllocateUuids" | "NtSetUuidSeed",
+            "system",
+        ) => "BelowDispatch",
+        // Fast and guarded mutex entry contracts require a thread at
+        // PASSIVE/APC. Self-synchronized reset bypasses acquisition.
+        (
+            "fsrtl-rust/src/filtrctx.rs",
+            "FsRtlLookupPerFileObjectContext"
+            | "FsRtlLookupPerStreamContextInternal"
+            | "FsRtlInsertPerFileObjectContext"
+            | "FsRtlInsertPerStreamContext"
+            | "FsRtlRemovePerFileObjectContext"
+            | "FsRtlRemovePerStreamContext"
+            | "FsRtlTeardownPerStreamContexts",
+            "system",
+        )
+        | (
+            "fsrtl-rust/src/largemcb.rs",
+            "FsRtlAddLargeMcbEntry"
+            | "FsRtlGetNextLargeMcbEntry"
+            | "FsRtlLookupLargeMcbEntry"
+            | "FsRtlLookupLastLargeMcbEntryAndIndex"
+            | "FsRtlLookupLastLargeMcbEntry"
+            | "FsRtlNumberOfRunsInLargeMcb"
+            | "FsRtlRemoveLargeMcbEntry"
+            | "FsRtlResetLargeMcb"
+            | "FsRtlSplitLargeMcb"
+            | "FsRtlTruncateLargeMcb",
             "system",
         ) => "BelowDispatch",
         (
@@ -90,7 +290,18 @@ fn reviewed(path: &str, name: &str, abi: &str) -> Option<(&'static str, bool)> {
             | "IoGetDeviceInterfacePropertyData",
             "system",
         ) => "BelowDispatch",
-        ("ob-rust/src/inherit_list.rs", "ObVibeStageInheritList", "system")
+        (
+            "ob-rust/src/devicemap.rs",
+            "ObSetDeviceMap"
+            | "ObSetDirectoryDeviceMap"
+            | "ObpReferenceDeviceMap"
+            | "ObDereferenceDeviceMap"
+            | "ObInheritDeviceMap"
+            | "ObQueryDeviceMapInformation",
+            "system",
+        )
+        | ("ob-rust/src/devicemap.rs", "ObfDereferenceDeviceMap", "C" | "fastcall")
+        | ("ob-rust/src/inherit_list.rs", "ObVibeStageInheritList", "system")
         | ("ob-rust/src/obdir.rs", "ObpGetShadowDirectory", "system")
         | ("ob-rust/src/obhandle.rs", "ObInitProcess", "system")
         | (
@@ -98,6 +309,26 @@ fn reviewed(path: &str, name: &str, abi: &str) -> Option<(&'static str, bool)> {
             "ObpDeleteSymbolicLinkName" | "ObpCreateSymbolicLinkName",
             "system",
         ) => "BelowDispatch",
+        (
+            "se-rust/src/srm.rs",
+            "SeRmInitPhase0"
+            | "SepRmInsertLogonSessionIntoToken"
+            | "SepRmRemoveLogonSessionFromToken"
+            | "SeGetLogonIdDeviceMap"
+            | "SeMarkLogonSessionForTerminationNotification"
+            | "SeRegisterLogonSessionTerminatedRoutine"
+            | "SeUnregisterLogonSessionTerminatedRoutine",
+            "system",
+        )
+        | (
+            "se-rust/src/srm.rs",
+            "SepRmReferenceLogonSession" | "SepRmDereferenceLogonSession",
+            "C",
+        ) => "BelowDispatch",
+        // PsCreateSystemThread starts the command loop in SeRmInitPhase1.
+        ("se-rust/src/srm.rs", "SepRmCommandServerThread", "system") => {
+            return Some(("Passive", false))
+        }
         ("po-rust/src/events.rs", "PopAddRemoveSysCapsCallback", "system")
         | (
             "po-rust/src/power.rs",

@@ -1020,6 +1020,14 @@ float pointers, float struct fields. Fixes:
 - **`extern "fastcall"` is i386-only** — cfg-split every fastcall block and every
   `#[no_mangle] extern "fastcall"` export (`@Name@N` is load-bearing for the cohab link); one
   private `_impl` + two thin cfg'd wrappers avoids duplicating bodies.
+- **Never DEFINE an export as `#[export_name = "\u{1}..."]`** (LLVM's no-mangle prefix, used
+  to pick an exact i386 decoration). Symptom: i386-only `ld.lld: undefined symbol:
+  __Foo@8` from the `.def`, while every other export resolves. Cause: the symbol is in the
+  IR at opt-level 0, but from opt-level 1 rustc internalizes it and drops it. framedyn's 7
+  stdcall C++ exports all vanished this way. Fix: keep Rust's own decorated name and alias
+  the spelling you need: `core::arch::global_asm!(".globl \"__Foo@8\"", ".set \"__Foo@8\",
+  ___shim@12");`. `link_name = "\u{1}..."` on an IMPORT is fine, since nothing internalizes
+  an undefined reference.
 - **A `global_asm!` `.set _X, _X@0` alias must live in the crate that defines the target** —
   GAS evaluates it at assembly time, so across rlibs it emits an undefined reference.
 - **LLVM COFF-i386 rejects `push offset <label>`** ("unsupported relocation type"); `mov reg,
@@ -1048,6 +1056,12 @@ float pointers, float struct fields. Fixes:
   body ahead of the first `import:` (cells/graph.rs `body_before_imports`; `port flip` applies
   the same rule). Guard: binary lint `scan_export_thunks` (tools/vibeos-lint/src/binary/simple.rs)
   names an IAT slot from the import table, which catches it on a stripped image.
+- **A crate shared by two modules must not own GUID storage.** Moving d3dcompiler's blob.c into
+  `d3dcompiler-common-rust` (linked by the d3dcompiler cells and by d3d10) carried the prelude's
+  `port resolve` INITGUID block with it, and link-guard refused d3d10: its dx10guid library
+  already defines IID_ID3D10Blob. Which GUIDs need Rust storage depends on each module's GUID
+  libraries, so the block lives in each module crate's own `src/prelude.rs` (which re-exports the
+  shared prelude), and the shared crate only declares the GUIDs it uses as `extern` statics.
 - **A Rust staticlib on a link line supplies ANY symbol the link still needs, not just the
   ones you meant it for.** Symptom: an unrelated module fails to link (cmipci.sys:
   `NtTerminateProcess` undefined, from panic-common) or links with someone else's panic handler
@@ -1690,6 +1704,22 @@ every pointer step over it must move too. iphlpapi's `GetAdaptersAddresses` repo
 the LH size but still started its packed strings at `current_aa.add(1)` on the XP-typed pointer,
 so AdapterName landed on `FirstGatewayAddress` and wbemprox walked string bytes as a list
 (`0x4000000000000000`). Grep the pointer's type, not just the size constant.
+
+### C 12 vs Rust 16 for a COM impl struct: shlobj.h declares the interfaces at pack 1
+**Symptom:** `struct_vs_clang` on amd64/arm64 says a C impl struct shaped
+`{ IFoo IFoo_iface; LONG ref; }` is 12 bytes where the Rust is 16 (shell32's
+IApplicationDestinationsImpl / IApplicationDocumentListsImpl in shellpath.c), and the TU has no
+`#pragma pack` of its own.
+**Cause:** not a leaked pshpack4. `sdk/include/psdk/shlobj.h` opens `<pshpack1.h>` ("this header
+is byte packed", as Wine's does) and only then includes `<shtypes.h>` and `<shobjidl.h>`. In a TU
+where shlobj.h is the first to include shobjidl.h, every interface struct in it (one vtbl pointer)
+is 8 bytes with alignment 1, so an impl struct at default pack puts the next field at offset 8 and
+ends at 12, alignment 4. Measured: replay the `#pragma pack` stack over `clang -E` of the TU up to
+the interface's declaration (pack 1, depth 1 at shobjidl.h), and probe `_Alignof(IFoo)`.
+**Fix:** for a private impl struct the difference is harmless: only that TU reads it, and the Rust's
+16 is the natural layout, so baseline the finding with this cause. Moving the includes above the
+pshpack1 changes interface and shtypes alignment in every shell module: a shell-wide ABI change
+that needs its own lane, a gate, and a check against the MS SDK's shlobj_core.h first.
 
 ### Never hand-roll a shadow struct for a type bindgen already emits
 The single highest-yield rule in this section: hand-rolled mirrors drift; bindgen's are
@@ -3719,6 +3749,56 @@ contents in place, and finish foreign cleanup while the box is live.
 Restore any pointers lent to the caller before releasing their targets.
 The box frees its own allocation. Nested captures and lookup contexts
 still need their matching release operations.
+
+For a partial header or variable-length output, use
+[`PoolBuffer::adopt`](kernel-safety-design.md#temporary-native-buffers).
+Keep the original base and tag. A Rust forwarding function can have the
+wrong ABI for the free callback even when its signature looks identical.
+In Win32k's font and path modules the wrappers simply forwarded both
+arguments, so importing `ntkrnl_sys::ddk::ExFreePoolWithTag` directly
+preserves the system calling convention. Check the wrapper body first.
+Use `tools/codegen pool-codemod` to find local candidates. Review every
+callee that can queue, publish or retain the pointer.
+
+### ExInterlockedCompareExchange64 reports a changed EDI on i386
+
+Disassemble the test object through the indirect fastcall. In the old
+`ExInterlocked` probe Clang loaded the comparand address into EDI between
+`SaveState` and the call. The test compared its own register allocation
+across the two snapshots. Keep argument setup and both snapshots in the
+same assembly routine. The exported four-argument function takes ECX,
+EDX and two callee-popped stack arguments. Check ESI, EDI, EBX, EBP and
+ESP while preserving the 64-bit result in EDX and EAX. The Clang MS ABI
+build defines `__clang__` without `__GNUC__`. Verify that the compiled
+object actually calls the probe.
+
+### Paint dispatch resumes after a window callback
+
+A window procedure can destroy its own HWND while USER is released.
+`VerifyWnd` reads the window state. Passing an old pointer to it does
+not establish lifetime. Hold a thread reference through the call,
+resolve the saved handle under USER, validate the new lookup and
+compare identity. Restore the TEB callback record even on a failed
+callout. See [the USER and GDI pilot](kernel-adjacent-safety-design.md).
+
+### IRP completion stops at a driver callback
+
+Publish the caller's frame before the callback. After
+`STATUS_MORE_PROCESSING_REQUIRED` even logging an IRP field can touch a
+packet that the callback has released. If a retaining driver resumes at
+`StackCount + 1`, there is no frame to read. The terminal cursor at
+`StackCount + 2` is beyond one-past. Preserve its address with wrapping
+arithmetic and never use that address to access a frame.
+
+### Removing a process notification hangs after removing a different callback
+
+Check every non-null `ExReferenceCallBackBlock` result, including
+lookups skipped on a routine mismatch or a lost compare-exchange.
+Each needs one `ExDereferenceCallBackBlock` with the original slot.
+The successful remover must release that lookup before it waits for
+rundown and frees the detached block. The `PsNotify` regression registers
+two distinct routines and removes the second first. A test with only
+one occupied slot misses the leak.
 
 ### A spin lock protects a pointer to pageable storage
 
@@ -9434,6 +9514,17 @@ release finds a tail not its own and waits forever. On one CPU both only raise I
 (plain spinlock call on `ApcQueueLock` or `ProcessLock`). No `[CENSUS]`, `[RQRUNNING]` or watchdog
 line names this: disassemble at the stuck RIP and read which loop it is (`vibeos-cli sym`).
 
+### The last release still needs a field from the retired record
+
+When a reference count reaches zero under a mutex, deletion may start as
+soon as the mutex drops. In `se-rust/src/srm.rs`, even the LUID argument
+could point inside the logon session. Transfer the device map reference
+and copy the LUID while locked, then run the final cleanup with those
+values. Check the independent deletion path too. A singly linked list
+must update the incoming link, including the head case, before freeing the
+record. The host test `native::logon::release_before_deletion` frees each
+removed node immediately and searches again under Miri.
+
 ### An object linked into a shared list before it is initialized
 **Symptom.** amd64 `-smp 2`, up to 1 boot in 5: BUGCHECK 0x1E reading NULL+0x90 in win32k
 `ProcessTimers` on the raw input thread after the desktop is up. **Cause.** `CreateTimer` linked a
@@ -9619,6 +9710,17 @@ loop re-checks `NextThread` and its DPC queue. Keep the 0x2F request (it preempt
 once its IRQL drops). Don't filter the wake to CPUs in `KiTbLazyIdleSet`: the idle loop joins that
 set after its `NextThread` check, so a filtered wake races. A wake interrupt must be deliverable at
 the IRQL the sleeper sleeps at.
+
+### i386 stops with SET_OF_INVALID_CONTEXT during processor thaw
+
+If `KdSystemDebugControl` intermittently stops an SMP sweep with bugcheck
+`0x30`, symbolize the MP kernel. A user ESP as the first parameter and
+a kernel stack address as the second, with `KiRestoreProcessorState` above
+`KeContextToTrapFrame`, point to the interrupted mode. A freeze IPI can
+interrupt user code. Passing a constant KernelMode clears the privilege
+bits of CS before `KiEspToTrapFrame` chooses which stack to restore.
+Read the original trap's CS and V86 flag before restoring any registers.
+Keep the invalid-stack check intact. A single-CPU run misses this path.
 
 ### The machine keeps running after a BUGCHECK: the other CPUs were never frozen
 **Symptom** (MP, amd64 and arm64): serial carries thread exits, network self-tests and DLL loads
@@ -11474,6 +11576,18 @@ limit. The START walk paired assigned ranges with slots by position alone, so th
 took the memory range and the memory window was written back closed.
 **Fix.** Read IOBase. The walk also skips a slot of the other space (I/O vs memory), so one missing
 requirement can no longer shift every slot after it.
+
+### A level-triggered line goes dead after a self-IPI: the final EOI is not broadcast
+
+- **Symptom:** an i386 APIC boot idles forever while a PCI device starts (`IDLE-BLOCKED`, the boot
+  thread in an Executive wait). The plain smoke passes; only a boot with that device hangs (the
+  `stortest` USB stick, 3 of 3).
+- **Cause:** with lazy IRQL, `HalBeginSystemInterrupt` EOIs an interrupt that came too early and
+  re-requested it with an edge self-IPI. The local APIC keeps one trigger-mode bit per vector, so
+  the self-IPI turns the level vector into an edge one. Its real EOI is then not broadcast, the
+  I/O APIC's remote IRR stays set, and the line never fires again.
+- **Fix:** re-request only edge inputs. A level input that is still asserted is delivered again by
+  the I/O APIC after the EOI.
 
 ### An interrupt storm while PCI enumerates, from a driver already running the device
 **Symptom.** About one OptiPlex boot in five: endless `[UNIATA] ch=N: SATA hotplug` on every port,

@@ -22,10 +22,12 @@ use crate::debugcmd::{check_needs_inventory, check_plan, CheckArgs};
 
 /// Audited scanners that may run beside the builds (`lints.EARLY_SOURCE_CHECKS`; a test
 /// holds the two equal).
-pub const EARLY_SOURCE_CHECKS: [&str; 7] = [
+pub const EARLY_SOURCE_CHECKS: [&str; 9] = [
     "scan_invented_constants",
     "scan_extern_decl_drift",
     "scan_octal_literals",
+    "scan_byte_step_one",
+    "scan_loop_invariant_cond",
     "scan_type_alias_contradictions",
     "scan_irql_balance",
     "scan_ob_refcount",
@@ -33,12 +35,13 @@ pub const EARLY_SOURCE_CHECKS: [&str; 7] = [
 ];
 
 /// Post-link plugins, in stage order (`rustlints.BINARY_RULES`).
-pub const BINARY_RULES: [&str; 10] = [
+pub const BINARY_RULES: [&str; 11] = [
     "freeldr_size",
     "scan_ud2",
     "sacred_primitives",
     "rust_ub_deny",
     "scan_self_recursive",
+    "scan_mem_self_calls",
     "scan_flex_array_panic",
     "scan_export_thunks",
     "scan_xchg_ebx_deref",
@@ -756,6 +759,14 @@ fn refresh_stale_configures(run: &mut Run, repo: &Path, env: &Environment) -> Re
 
 // ---- the source lints --------------------------------------------------------------------
 
+// A build holds its directory lock while queued for disk. Reconfiguring
+// there would serialize source-only checks behind a producer they never read.
+fn needs_configure(only: Option<&BTreeSet<String>>) -> bool {
+    !only.is_some_and(|set| {
+        !set.is_empty() && set.iter().all(|n| EARLY_SOURCE_CHECKS.contains(&n.as_str()))
+    })
+}
+
 /// `run_source_lints`: refresh stale configures, run the selected rules in one shared
 /// process, classify them in registry order, headline a shared failure.
 pub fn source_lints(
@@ -769,7 +780,7 @@ pub fn source_lints(
     python: &str,
     unjudged_ok: bool,
 ) -> Result<()> {
-    if !refresh_stale_configures(run, repo, env)? {
+    if needs_configure(only) && !refresh_stale_configures(run, repo, env)? {
         // Every build-dir reader would refuse the same stale configure; say it once.
         run.classification = "SCANNER_ERROR".into();
         return Ok(());
@@ -906,15 +917,25 @@ pub(crate) fn split_binary_output(cp: &Done, names: &[String]) -> Result<HashMap
     Ok(out)
 }
 
-/// `argv` (a vibeos-lint invocation) under the host broker as a `lint` job holding its real
-/// width, min(CPUs, 8) — vibeos-lint's own default — so the broker admits against load it
+/// Slots a vibeos-lint run can use: a whole-tree run averaged 5 to 7 cores on its 8, but a
+/// binary rule is one worker. Over 10 hours of 2026-12-19, 191 binary runs held 20.5 slot-hours
+/// and used 4.7; one rule took 12.2 s on one slot and 13.8 s on eight (amd64 medians).
+fn lint_width(argv: &[String], cpus: usize) -> usize {
+    let binary = argv
+        .iter()
+        .position(|a| a == "--binary-rules")
+        .and_then(|i| argv.get(i + 1));
+    cpus.min(binary.map_or(8, |names| names.split(',').count().min(3)))
+}
+
+/// `argv` (a vibeos-lint invocation) under the host broker as a `lint` job holding the width
+/// it can use (`lint_width`), so the broker admits against load it
 /// can see; vibeos-lint sizes its pools to the grant (VIBEOS_HOST_JOB_CPUS). EVERY launch
 /// goes through here: the binary rules ran unbrokered at full host width until 2026-12-08.
 pub(crate) fn brokered_lint(repo: &Path, argv: Vec<String>) -> Result<Vec<String>> {
     let broker = vibeos_build::cargo_orchestrate::ensure_host_jobs(repo)?;
-    let width = std::thread::available_parallelism()
-        .map_or(1, |n| n.get())
-        .min(8);
+    let cpus = std::thread::available_parallelism().map_or(1, |n| n.get());
+    let width = lint_width(&argv, cpus);
     let mut full = vec![
         broker.display().to_string(),
         "--kind".into(),
@@ -1313,6 +1334,15 @@ mod tests {
     use super::*;
 
     #[test]
+    fn only_audited_source_checks_can_skip_configure() {
+        let mut early = EARLY_SOURCE_CHECKS.map(String::from).into_iter().collect();
+        assert!(!needs_configure(Some(&early)));
+        early.insert("scan_struct_vs_clang".into());
+        assert!(needs_configure(Some(&early)));
+        assert!(needs_configure(None));
+    }
+
+    #[test]
     fn splitlines_is_pythons() {
         assert_eq!(splitlines("a\nb\r\nc\rd\n"), vec!["a", "b", "c", "d"]);
         assert_eq!(splitlines(""), Vec::<&str>::new());
@@ -1376,4 +1406,16 @@ mod tests {
         mixed.insert("b".into(), Done::fatal("other".into()));
         assert_eq!(shared_cause(&names, &mixed), None);
     }
+}
+
+#[test]
+fn a_binary_rule_run_holds_no_more_slots_than_it_has_rules() {
+    let width = |args: &[&str], cpus| {
+        lint_width(&args.iter().map(|a| a.to_string()).collect::<Vec<_>>(), cpus)
+    };
+    assert_eq!(width(&["lint", "--rules", "a"], 18), 8);
+    assert_eq!(width(&["lint", "--binary-rules", "a", "--arch", "i386"], 18), 1);
+    assert_eq!(width(&["lint", "--binary-rules", "a,b"], 18), 2);
+    assert_eq!(width(&["lint", "--binary-rules", "a,b,c,d,e,f,g,h,i"], 18), 3);
+    assert_eq!(width(&["lint", "--rules", "a"], 2), 2);
 }

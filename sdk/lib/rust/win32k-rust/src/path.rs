@@ -51,10 +51,7 @@ use core::cmp::min;
 unsafe fn ExAllocatePoolWithTag(pool: POOL_TYPE, n: usize, tag: u32) -> PVOID {
     ntkrnl_sys::ddk::ExAllocatePoolWithTag(pool, n as _, tag)
 }
-#[inline(always)]
-unsafe fn ExFreePoolWithTag(p: PVOID, tag: u32) {
-    ntkrnl_sys::ddk::ExFreePoolWithTag(p, tag)
-}
+use ntkrnl_sys::ddk::ExFreePoolWithTag;
 #[inline(always)]
 unsafe fn RtlZeroMemory(d: *mut c_void, n: usize) {
     ntkrnl_sys::rtl::RtlZeroMemory(d, n as _)
@@ -1850,10 +1847,11 @@ unsafe fn PATH_PathToRegion_impl(
         (((*pPath).numEntriesUsed / 2) as usize) * core::mem::size_of::<ULONG>(),
         TAG_PATH,
     ) as PULONG;
-    if counts.is_null() {
+    // SAFETY: local tagged storage, released after the last native use.
+    let Some(counts) = kernel_safety::PoolBuffer::adopt(counts, TAG_PATH, ExFreePoolWithTag) else {
         EngSetLastError(ERROR_NOT_ENOUGH_MEMORY);
         return 0;
-    }
+    };
 
     pos = 0;
     polygons = 0;
@@ -1863,25 +1861,25 @@ unsafe fn PATH_PathToRegion_impl(
             i += 1;
             continue;
         }
-        *counts.offset(polygons as isize) = (i - pos) as ULONG;
+        *counts.as_ptr().offset(polygons as isize) = (i - pos) as ULONG;
         polygons += 1;
         pos = i;
         i += 1;
     }
     if i > pos + 1 {
-        *counts.offset(polygons as isize) = (i - pos) as ULONG;
+        *counts.as_ptr().offset(polygons as isize) = (i - pos) as ULONG;
         polygons += 1;
     }
 
     Ret = REGION_SetPolyPolygonRgn(
         Rgn,
         (*pPath).pPoints,
-        counts,
+        counts.as_ptr(),
         polygons as _,
         Mode,
     );
 
-    ExFreePoolWithTag(counts as *mut core::ffi::c_void, TAG_PATH);
+    drop(counts);
 
     Ret
 }
@@ -2646,26 +2644,27 @@ unsafe fn PATH_WidenPathEx_impl(dc: *mut DC, pPath: PPATH) -> PPATH {
     }
 
     elp = ExAllocatePoolWithTag(PagedPool, size as usize, TAG_PATH) as LPEXTLOGPEN;
-    if elp.is_null() {
+    // SAFETY: local tagged storage, released after the last native use.
+    let Some(elp) = kernel_safety::PoolBuffer::adopt(elp, TAG_PATH, ExFreePoolWithTag) else {
         EngSetLastError(ERROR_OUTOFMEMORY);
         return core::ptr::null_mut();
-    }
+    };
 
-    GreGetObject((*pdcattr).hpen, size, elp as *mut core::ffi::c_void);
+    GreGetObject((*pdcattr).hpen, size, elp.as_ptr() as *mut core::ffi::c_void);
 
     obj_type = w32r_GDI_HANDLE_GET_TYPE((*pdcattr).hpen);
     if obj_type == GDI_OBJECT_TYPE_PEN {
-        penStyle = (*(elp as *mut LOGPEN)).lopnStyle;
+        penStyle = (*(elp.as_ptr() as *mut LOGPEN)).lopnStyle;
     } else if obj_type == GDI_OBJECT_TYPE_EXTPEN {
-        penStyle = (*elp).elpPenStyle;
+        penStyle = (*elp.as_ptr()).elpPenStyle;
     } else {
         EngSetLastError(ERROR_CAN_NOT_COMPLETE);
-        ExFreePoolWithTag(elp as *mut core::ffi::c_void, TAG_PATH);
+        drop(elp);
         return core::ptr::null_mut();
     }
 
-    penWidth = (*elp).elpWidth;
-    ExFreePoolWithTag(elp as *mut core::ffi::c_void, TAG_PATH);
+    penWidth = (*elp.as_ptr()).elpWidth;
+    drop(elp);
 
     if obj_type == GDI_OBJECT_TYPE_EXTPEN && (PS_TYPE_MASK & penStyle) == PS_COSMETIC {
         EngSetLastError(ERROR_CAN_NOT_COMPLETE);
@@ -2793,29 +2792,30 @@ unsafe fn PATH_add_outline_impl(
                             TAG_PATH,
                         ) as *mut POINT;
 
-                        if pts.is_null() {
+                        // SAFETY: the path copies curve points before the temporary array is freed.
+                        let Some(pts) = kernel_safety::PoolBuffer::adopt(pts, TAG_PATH, ExFreePoolWithTag) else {
                             break 'cleanup;
-                        }
+                        };
 
                         let ptfx = ((curve as *mut i8).sub(core::mem::size_of::<POINTFX>())
                             as *mut POINTFX)
                             .read();
 
-                        (*pts.add(0)).x = x + int_from_fixed(ptfx.x);
-                        (*pts.add(0)).y = y - int_from_fixed(ptfx.y);
+                        (*pts.as_ptr().add(0)).x = x + int_from_fixed(ptfx.x);
+                        (*pts.as_ptr().add(0)).y = y - int_from_fixed(ptfx.y);
 
                         let mut i: WORD = 0;
                         while i < (*curve).cpfx {
-                            (*pts.add((i + 1) as usize)).x =
+                            (*pts.as_ptr().add((i + 1) as usize)).x =
                                 x + int_from_fixed((*curve).apfx.as_ptr().add(i as usize).read().x);
-                            (*pts.add((i + 1) as usize)).y =
+                            (*pts.as_ptr().add((i + 1) as usize)).y =
                                 y - int_from_fixed((*curve).apfx.as_ptr().add(i as usize).read().y);
                             i += 1;
                         }
 
-                        PATH_BezierTo(pPath, pts, ((*curve).cpfx as INT) + 1);
+                        PATH_BezierTo(pPath, pts.as_ptr(), ((*curve).cpfx as INT) + 1);
 
-                        ExFreePoolWithTag(pts as *mut core::ffi::c_void, TAG_PATH);
+                        drop(pts);
                     }
                     _ => {
                         break 'cleanup;
@@ -2924,10 +2924,11 @@ unsafe fn PATH_ExtTextOut_impl(
 
         if dwSize != 0 {
             outline = ExAllocatePoolWithTag(PagedPool, dwSize as usize, TAG_PATH);
-            if outline.is_null() {
+            // SAFETY: the path consumes this glyph outline before the next iteration.
+            let Some(outline) = kernel_safety::PoolBuffer::adopt(outline, TAG_PATH, ExFreePoolWithTag) else {
                 PATH_UnlockPath(pPath);
                 return FALSE as BOOL;
-            }
+            };
 
             w32r_ftGdiGetGlyphOutline(
                 dc,
@@ -2935,7 +2936,7 @@ unsafe fn PATH_ExtTextOut_impl(
                 ggo_flags,
                 &mut gm,
                 dwSize,
-                outline,
+                outline.as_ptr(),
                 &mut identity,
                 TRUE as BOOL,
             );
@@ -2945,11 +2946,11 @@ unsafe fn PATH_ExtTextOut_impl(
                 pPath,
                 x + offset.x,
                 y + offset.y,
-                outline as *mut TTPOLYGONHEADER,
+                outline.as_ptr() as *mut TTPOLYGONHEADER,
                 dwSize,
             );
 
-            ExFreePoolWithTag(outline, TAG_PATH);
+            drop(outline);
         }
 
         if !dx.is_null() {
@@ -3443,26 +3444,27 @@ pub unsafe extern "system" fn NtGdiGetPath(
             let count = (*pPath).numEntriesUsed as usize;
             let pts_bytes = count * core::mem::size_of::<POINT>();
             let tmp = ExAllocatePoolWithTag(PagedPool, pts_bytes, TAG_PATH) as *mut POINT;
-            if tmp.is_null() {
+            // SAFETY: the transform is in place and only copies leave this scope.
+            let Some(tmp) = kernel_safety::PoolBuffer::adopt(tmp, TAG_PATH, ExFreePoolWithTag) else {
                 EngSetLastError(ERROR_NOT_ENOUGH_MEMORY);
                 break 'done;
-            }
-            core::ptr::copy_nonoverlapping((*pPath).pPoints as *const u8, tmp as *mut u8, pts_bytes);
-            if GdiPathDPtoLP(dc, tmp, count as INT) == 0 {
-                ExFreePoolWithTag(tmp as PVOID, TAG_PATH);
+            };
+            core::ptr::copy_nonoverlapping((*pPath).pPoints as *const u8, tmp.as_ptr() as *mut u8, pts_bytes);
+            if GdiPathDPtoLP(dc, tmp.as_ptr(), count as INT) == 0 {
+                drop(tmp);
                 EngSetLastError(ERROR_ARITHMETIC_OVERFLOW);
                 break 'done;
             }
             let ok = crate::copy::publish_to_user(
                 Points as *mut core::ffi::c_void,
-                tmp as *const core::ffi::c_void,
+                tmp.as_ptr() as *const core::ffi::c_void,
                 pts_bytes,
             ) && crate::copy::publish_to_user(
                 Types as *mut core::ffi::c_void,
                 (*pPath).pFlags as *const core::ffi::c_void,
                 count,
             );
-            ExFreePoolWithTag(tmp as PVOID, TAG_PATH);
+            drop(tmp);
             if !ok {
                 EngSetLastError(ERROR_INVALID_PARAMETER);
                 break 'done;
@@ -3533,26 +3535,27 @@ pub unsafe extern "system" fn NtGdiGetPath(
             let count = (*pPath).numEntriesUsed as usize;
             let pts_bytes = count * core::mem::size_of::<POINT>();
             let tmp = ExAllocatePoolWithTag(PagedPool, pts_bytes, TAG_PATH) as *mut POINT;
-            if tmp.is_null() {
+            // SAFETY: the transform is in place and only copies leave this scope.
+            let Some(tmp) = kernel_safety::PoolBuffer::adopt(tmp, TAG_PATH, ExFreePoolWithTag) else {
                 EngSetLastError(ERROR_NOT_ENOUGH_MEMORY);
                 break 'done;
-            }
-            core::ptr::copy_nonoverlapping((*pPath).pPoints as *const u8, tmp as *mut u8, pts_bytes);
-            if GdiPathDPtoLP(dc, tmp, count as INT) == 0 {
-                ExFreePoolWithTag(tmp as PVOID, TAG_PATH);
+            };
+            core::ptr::copy_nonoverlapping((*pPath).pPoints as *const u8, tmp.as_ptr() as *mut u8, pts_bytes);
+            if GdiPathDPtoLP(dc, tmp.as_ptr(), count as INT) == 0 {
+                drop(tmp);
                 EngSetLastError(ERROR_ARITHMETIC_OVERFLOW);
                 break 'done;
             }
             let ok = crate::copy::publish_to_user(
                 Points as *mut core::ffi::c_void,
-                tmp as *const core::ffi::c_void,
+                tmp.as_ptr() as *const core::ffi::c_void,
                 pts_bytes,
             ) && crate::copy::publish_to_user(
                 Types as *mut core::ffi::c_void,
                 (*pPath).pFlags as *const core::ffi::c_void,
                 count,
             );
-            ExFreePoolWithTag(tmp as PVOID, TAG_PATH);
+            drop(tmp);
             if !ok {
                 EngSetLastError(ERROR_INVALID_PARAMETER);
                 break 'done;

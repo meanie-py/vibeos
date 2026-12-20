@@ -48,6 +48,7 @@ USAGE
 from __future__ import annotations
 
 import argparse
+import functools
 import json
 import re
 import subprocess
@@ -87,6 +88,7 @@ REWRITE_FRACTION = 0.5
 _COMMENT_LINE_RE = re.compile(r"^\s*(//|/\*|\*|\*/|#\s*if\s+0\b)|^\s*$")
 _CRATE_RE = re.compile(r"\b([\w-]+-rust)\b")
 _NAMED_RS_RE = re.compile(r"\((sdk/lib/rust/[^\s()]+\.rs)\)")
+_BODY_CRATE_RE = re.compile(r"^\s*BODY_CRATE\s+([\w-]+)", re.M)
 _CRATE_PATH_RE = re.compile(r"sdk/lib/rust/([\w.-]+)")
 
 
@@ -113,8 +115,13 @@ def candidate_crates(c: str, cmake: str, reg: dict[str, dict]) -> list[Path]:
     for line in (REPO / cmake).read_text(errors="replace").splitlines():
         if line.lstrip().startswith("#") and Path(c).name in line:
             named += _CRATE_RE.findall(line) + _CRATE_PATH_RE.findall(line)
+    # Last, the crate the target links as its body, when the CMake file has only one: a flip
+    # block that names its crate in a header comment (pciidex's 17 chipset/*.c) matches above
+    # by neither line nor directory.
+    bodies = set(_BODY_CRATE_RE.findall((REPO / cmake).read_text(errors="replace")))
+    body = list(bodies) if len(bodies) == 1 else []
     roots = []
-    for name in dict.fromkeys([*named, f"{Path(c).parent.name.lower()}-rust"]):
+    for name in dict.fromkeys([*named, f"{Path(c).parent.name.lower()}-rust", *body]):
         root = REPO / "sdk" / "lib" / "rust" / name if name else None
         if root is not None and root.is_dir():
             roots.append(root)
@@ -312,13 +319,26 @@ def real_lines(commit: str, c: str) -> int:
     return n
 
 
+@functools.cache
+def first_rust() -> str:
+    """The commit that added the first Rust: no port point is older."""
+    return git("log", "--diff-filter=A", "--format=%H", "--reverse", "--", "sdk/lib/rust").split()[
+        0
+    ]
+
+
 def drift(cmake: str, c: str, base: str, reg: dict[str, dict]) -> dict | None:
     rs, dated = rust_files(c, cmake, reg)
     points = [p for p in (port_point(f) for f in rs) if p]
     if not points:
         # No Rust found, or none with a rewrite in its history: say so instead of dating
         # the row from the CMake comment, which a later comment edit pushes past upstream
-        # changes the Rust never had. Listed in its own section: no window to count in.
+        # changes the Rust never had. Its window is every change since the first Rust, which
+        # can only be too wide; when that is empty the file hides no drift, wherever its Rust is.
+        commits = git("rev-list", "--no-merges", f"{first_rust()}..{base}", "--", c).split()
+        kept = [(h, n) for h in commits if (n := real_lines(h, c)) > 0]
+        if not kept:
+            return None
         return {
             "c": c,
             "cmake": cmake,
@@ -326,9 +346,9 @@ def drift(cmake: str, c: str, base: str, reg: dict[str, dict]) -> dict | None:
             "dated": "UNLOCATED",
             "crates": [p.name for p in candidate_crates(c, cmake, reg)],
             "point": None,
-            "commits": [],
-            "cosmetic": 0,
-            "lines": 0,
+            "commits": kept,
+            "cosmetic": len(commits) - len(kept),
+            "lines": sum(n for _, n in kept),
         }
     # The earliest: a C split across files is current only where every part is.
     point = min(points, key=lambda h: int(git("show", "-s", "--format=%ct", h) or 0))
@@ -459,16 +479,21 @@ def emit_doc(doc: Path, rows: list[dict], base: str, unlocated: list[dict] | Non
     out.append(f"\n## UNLOCATED: no Rust found ({len(gone)} files)\n")
     out.append(
         "Neither the cohab registry, `<stem>.rs`, nor a symbol search of the crate the flip "
-        "names found the Rust, so there is no port point and drift cannot be counted. Map "
-        "each by hand (fix its flip comment or the registry) and regenerate.\n"
+        "names found the Rust, so there is no port point. The commits are every upstream change "
+        "since the first Rust landed, so some may predate the port; files with none are left "
+        "out. Map each by hand (fix its flip comment or the registry) and regenerate.\n"
     )
     if gone:
-        out.append("| file | crates searched | status | owner |")
-        out.append("|---|---|---|---|")
+        out.append(
+            "| file | crates searched | commits since the first Rust | lines | status | owner |"
+        )
+        out.append("|---|---|---|---|---|---|")
         for r in gone:
             crates = ", ".join(f"`{c}`" for c in r.get("crates", [])) or "none"
             status, owner = claims.get(r["c"], ("", ""))
-            out.append(f"| `{r['c']}` | {crates} | {status} | {owner} |")
+            shown = " ".join(h[:11] for h, _ in r["commits"][:5])
+            shown += f" +{len(r['commits']) - 5}" if len(r["commits"]) > 5 else ""
+            out.append(f"| `{r['c']}` | {crates} | {shown} | {r['lines']} | {status} | {owner} |")
     else:
         out.append("_none_\n")
     doc.write_text("\n".join(out) + "\n")
@@ -488,16 +513,18 @@ def main() -> int:
         return 2
     srcs = flipped_sources()
     reg = registry()
+    first_rust()  # once, before the workers race to fill its cache
     with ThreadPoolExecutor(16) as ex:
         found = [r for r in ex.map(lambda s: drift(s[0], s[1], base, reg), srcs) if r]
     unlocated = sorted((r for r in found if r["dated"] == "UNLOCATED"), key=lambda r: r["c"])
-    rows = [r for r in found if r["commits"]]
+    rows = [r for r in found if r["commits"] and r["dated"] != "UNLOCATED"]
     cosmetic_only = len(found) - len(rows) - len(unlocated)
     by_symbols = sum(r["dated"] == "symbols" for r in rows)
     print(
         f"{len(srcs)} flipped C sources; {len(rows)} with real upstream changes the Rust was not "
         f"translated from ({cosmetic_only} more had only cosmetic ones; {by_symbols} located by "
-        f"symbols); {len(unlocated)} UNLOCATED (no Rust found) (upstream merge-base {base[:11]})"
+        f"symbols); {len(unlocated)} UNLOCATED (no Rust found, changed since "
+        f"the first Rust) (upstream merge-base {base[:11]})"
     )
     if a.doc is not None:
         doc = a.doc if a.doc.is_absolute() else REPO / a.doc

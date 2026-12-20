@@ -304,17 +304,18 @@ unsafe fn KiGetCpuVendor() -> ULONG {
     );
     (*Prcb).VendorString[12] = 0;
 
-    if strcmp((*Prcb).VendorString.as_ptr(), CMP_INTEL_ID.as_ptr() as *const i8) == 0 {
+    let Core = crate::ke::x86x64::cpuinfo::core_vendor((*Prcb).VendorString.map(|c| c as u8));
+    if strcmp(Core.as_ptr() as *const i8, CMP_INTEL_ID.as_ptr() as *const i8) == 0 {
         return CPU_INTEL;
-    } else if strcmp((*Prcb).VendorString.as_ptr(), CMP_AMD_ID.as_ptr() as *const i8) == 0 {
+    } else if strcmp(Core.as_ptr() as *const i8, CMP_AMD_ID.as_ptr() as *const i8) == 0 {
         return CPU_AMD;
-    } else if strcmp((*Prcb).VendorString.as_ptr(), CMP_CYRIX_ID.as_ptr() as *const i8) == 0 {
+    } else if strcmp(Core.as_ptr() as *const i8, CMP_CYRIX_ID.as_ptr() as *const i8) == 0 {
         return CPU_CYRIX;
-    } else if strcmp((*Prcb).VendorString.as_ptr(), CMP_TRANSMETA_ID.as_ptr() as *const i8) == 0 {
+    } else if strcmp(Core.as_ptr() as *const i8, CMP_TRANSMETA_ID.as_ptr() as *const i8) == 0 {
         return CPU_TRANSMETA;
-    } else if strcmp((*Prcb).VendorString.as_ptr(), CMP_CENTAUR_ID.as_ptr() as *const i8) == 0 {
+    } else if strcmp(Core.as_ptr() as *const i8, CMP_CENTAUR_ID.as_ptr() as *const i8) == 0 {
         return CPU_CENTAUR;
-    } else if strcmp((*Prcb).VendorString.as_ptr(), CMP_RISE_ID.as_ptr() as *const i8) == 0 {
+    } else if strcmp(Core.as_ptr() as *const i8, CMP_RISE_ID.as_ptr() as *const i8) == 0 {
         return CPU_RISE;
     }
 
@@ -325,40 +326,17 @@ unsafe fn KiGetCpuVendor() -> ULONG {
 #[no_mangle]
 pub unsafe extern "system" fn KiSetProcessorType() {
     let mut CpuInfo: _CPU_INFO = core::mem::zeroed();
-    let mut Stepping: ULONG;
-    let mut Type: ULONG;
-    let mut ExtendModel: BOOLEAN;
+
+    // Fills in the PRCB's VendorString.
+    KiGetCpuVendor();
 
     KiCpuId(&mut CpuInfo, 1);
+    let (Type, Step) = crate::ke::x86x64::cpuinfo::type_and_step(CpuInfo.__bindgen_anon_1.Eax);
 
-    let CpuSignature = CpuInfo.__bindgen_anon_1.Eax;
-    let Step = CpuSignature & 0xF;
-    let Model = (CpuSignature >> 4) & 0xF;
-    let Family = (CpuSignature >> 8) & 0xF;
-    let ExtendedModel = (CpuSignature >> 16) & 0xF;
-    let ExtendedFamily = (CpuSignature >> 20) & 0xFF;
-
-    Stepping = Model;
-    ExtendModel = if Family == 15 { 1 } else { 0 };
-
-    if Family == 6 {
-        let Vendor = KiGetCpuVendor();
-        ExtendModel |= if Vendor == CPU_INTEL { 1 } else { 0 };
-    }
-
-    if ExtendModel != 0 {
-        Stepping |= ExtendedModel << 4;
-    }
-    Stepping = (Stepping << 8) | Step;
-
-    Type = Family;
-    if Family == 15 {
-        Type += core::cmp::min(ExtendedFamily, 0xF0);
-    }
-
-    (*KeGetCurrentPrcb()).CpuID = 1;
-    (*KeGetCurrentPrcb()).CpuType = Type as UCHAR;
-    (*KeGetCurrentPrcb()).CpuStep = Stepping as USHORT;
+    let Prcb = KeGetCurrentPrcb();
+    (*Prcb).CpuID = 1;
+    (*Prcb).CpuType = Type as UCHAR;
+    (*Prcb).CpuStep = Step as USHORT;
 }
 
 // CODE_SEG("INIT")
@@ -1304,14 +1282,21 @@ pub unsafe extern "system" fn KiRestoreProcessorState(
 ) {
     let Prcb = KeGetCurrentPrcb();
 
-    // KernelMode: the freeze/thaw path only ever restores a kernel-mode
-    // capture (i386 KTRAP_FRAME has no PreviousMode field to consult).
+    // The freeze IPI can interrupt user code. Recover the mode from the
+    // original trap before KeContextToTrapFrame sanitizes CS. Forcing ring
+    // zero there makes KiEspToTrapFrame compare a saved user ESP with the
+    // kernel stack. Match KiDispatchExceptionFromTrapFrame for V86 too.
+    let interrupted_mode = if (*TrapFrame).EFlags & super::exp::EFLAGS_V86_MASK != 0 {
+        -1i8
+    } else {
+        ntkrnl_sys::inline::ke_i386::KiUserTrap(TrapFrame) as i8
+    };
     ntkrnl_sys::ddk::KeContextToTrapFrame(
         &mut (*Prcb).ProcessorState.ContextFrame,
         core::ptr::null_mut(),
         TrapFrame,
         (*Prcb).ProcessorState.ContextFrame.ContextFlags,
-        0, // KernelMode
+        interrupted_mode,
     );
 
     KiRestoreProcessorControlState(&mut (*Prcb).ProcessorState);
@@ -1729,6 +1714,10 @@ unsafe fn KiIpiStallOnPacketTargets(Prcb: ntkrnl_sys::ddk::PKPRCB, Subcode: ULON
 #[no_mangle]
 pub unsafe extern "C" fn KiTbShootdownSingle(Address: u64) {
     let OldIrql = KeRaiseIrqlToSynchLevel();
+    // Callers flush their local TLB and then come here at their own IRQL; a thread that
+    // migrated in between flushed the CPU it LEFT, and "everyone but me" below would skip the
+    // one it is on now. Pinned at SYNCH_LEVEL, flush THIS CPU again before the rest.
+    core::arch::asm!("invlpg [{}]", in(reg) Address as usize, options(nostack, preserves_flags));
     let Prcb = KeGetCurrentPrcb();
     let TargetAffinity = KeActiveProcessors & !(*Prcb).SetMember;
     if TargetAffinity != 0 {
@@ -1748,6 +1737,10 @@ pub unsafe extern "C" fn KiTbShootdownSingle(Address: u64) {
 #[no_mangle]
 pub unsafe extern "C" fn KiTbShootdownBroadcast() {
     let OldIrql = KeRaiseIrqlToSynchLevel();
+    // Callers flush their local TLB and then come here at their own IRQL; a thread that
+    // migrated in between flushed the CPU it LEFT, and "everyone but me" below would skip the
+    // one it is on now. Pinned at SYNCH_LEVEL, flush THIS CPU again before the rest.
+    core::arch::asm!("mov {t}, cr3", "mov cr3, {t}", t = out(reg) _, options(nostack));
     let Prcb = KeGetCurrentPrcb();
     let TargetAffinity = KeActiveProcessors & !(*Prcb).SetMember;
     if TargetAffinity != 0 {

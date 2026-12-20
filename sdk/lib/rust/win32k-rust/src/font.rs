@@ -32,10 +32,7 @@ const STATUS_ACCESS_VIOLATION: i32 = 0xC0000005_u32 as i32;
 unsafe fn ExAllocatePoolWithTag(pool: POOL_TYPE, n: usize, tag: u32) -> PVOID {
     ntkrnl_sys::ddk::ExAllocatePoolWithTag(pool, n as _, tag)
 }
-#[inline(always)]
-unsafe fn ExFreePoolWithTag(p: PVOID, tag: u32) {
-    ntkrnl_sys::ddk::ExFreePoolWithTag(p, tag)
-}
+use ntkrnl_sys::ddk::ExFreePoolWithTag;
 #[inline(always)]
 unsafe fn RtlZeroMemory(d: *mut c_void, n: usize) {
     ntkrnl_sys::rtl::RtlZeroMemory(d, n as _)
@@ -236,19 +233,20 @@ unsafe fn GreGetKerningPairs_impl(
             Count as usize * core::mem::size_of::<KERNINGPAIR>(),
             GDITAG_TEXT,
         ) as *mut KERNINGPAIR;
-        if pKP.is_null() {
+        // SAFETY: the font query and copy use this buffer only during this call.
+        let Some(pKP) = kernel_safety::PoolBuffer::adopt(pKP, GDITAG_TEXT, ExFreePoolWithTag) else {
             EngSetLastError(ERROR_NOT_ENOUGH_MEMORY);
             return 0;
-        }
-        ftGdiGetKerningPairs(FontGDI, Count, pKP);
+        };
+        ftGdiGetKerningPairs(FontGDI, Count, pKP.as_ptr());
 
         RtlCopyMemory(
             krnpair as *mut core::ffi::c_void,
-            pKP as *const core::ffi::c_void,
+            pKP.as_ptr() as *const core::ffi::c_void,
             Count as usize * core::mem::size_of::<KERNINGPAIR>(),
         );
 
-        ExFreePoolWithTag(pKP as *mut core::ffi::c_void, GDITAG_TEXT);
+        drop(pKP);
     }
     Count
 }
@@ -1017,20 +1015,21 @@ pub unsafe extern "system" fn NtGdiGetFontUnicodeRanges(hdc: HDC, pgs: LPGLYPHSE
 
         if Size != 0 && !pgs.is_null() {
             pgsSafe = ExAllocatePoolWithTag(PagedPool, Size as usize, GDITAG_TEXT) as PGLYPHSET;
-            if pgsSafe.is_null() {
+            // SAFETY: the font query and copy use this buffer only during this call.
+            let Some(pgsSafe) = kernel_safety::PoolBuffer::adopt(pgsSafe, GDITAG_TEXT, ExFreePoolWithTag) else {
                 EngSetLastError(ERROR_NOT_ENOUGH_MEMORY);
                 Size = 0;
                 break 'exit;
-            }
+            };
 
-            Size = ftGetFontUnicodeRanges(FontGdi, pgsSafe);
+            Size = ftGetFontUnicodeRanges(FontGdi, pgsSafe.as_ptr());
 
             if Size != 0 {
                 Status = SafeProbeForWrite(pgs as *mut core::ffi::c_void, (Size as _), 1);
                 // Validate-only probe; the copy is the access. A copy fault lands in Status,
                 // which is read below -- upstream's handler does exactly this.
                 if NT_SUCCESS(Status)
-                    && !crate::copy::publish_to_user(pgs as *mut core::ffi::c_void, pgsSafe as *mut core::ffi::c_void, Size as usize)
+                    && !crate::copy::publish_to_user(pgs as *mut core::ffi::c_void, pgsSafe.as_ptr() as *mut core::ffi::c_void, Size as usize)
                 {
                     Status = STATUS_ACCESS_VIOLATION;
                 }
@@ -1039,7 +1038,7 @@ pub unsafe extern "system" fn NtGdiGetFontUnicodeRanges(hdc: HDC, pgs: LPGLYPHSE
                     Size = 0;
                 }
             }
-            ExFreePoolWithTag(pgsSafe as *mut core::ffi::c_void, GDITAG_TEXT);
+            drop(pgsSafe);
         }
     }
 
@@ -1082,20 +1081,21 @@ pub unsafe extern "system" fn NtGdiGetFontUnicodeRanges(hdc: HDC, pgs: LPGLYPHSE
 
         if Size != 0 && !pgs.is_null() {
             pgsSafe = ExAllocatePoolWithTag(PagedPool, Size as usize, GDITAG_TEXT) as PGLYPHSET;
-            if pgsSafe.is_null() {
+            // SAFETY: the font query and copy use this buffer only during this call.
+            let Some(pgsSafe) = kernel_safety::PoolBuffer::adopt(pgsSafe, GDITAG_TEXT, ExFreePoolWithTag) else {
                 EngSetLastError(ERROR_NOT_ENOUGH_MEMORY);
                 Size = 0;
                 break 'exit;
-            }
+            };
 
-            Size = ftGetFontUnicodeRanges(FontGdi, pgsSafe);
+            Size = ftGetFontUnicodeRanges(FontGdi, pgsSafe.as_ptr());
 
             if Size != 0 {
                 Status = SafeProbeForWrite(pgs as *mut core::ffi::c_void, Size as _ , 1);
                 // Validate-only probe; the copy is the access. A copy fault lands in Status,
                 // which is read below -- upstream's handler does exactly this.
                 if NT_SUCCESS(Status)
-                    && !crate::copy::publish_to_user(pgs as *mut core::ffi::c_void, pgsSafe as *mut core::ffi::c_void, Size as usize)
+                    && !crate::copy::publish_to_user(pgs as *mut core::ffi::c_void, pgsSafe.as_ptr() as *mut core::ffi::c_void, Size as usize)
                 {
                     Status = STATUS_ACCESS_VIOLATION;
                 }
@@ -1104,7 +1104,7 @@ pub unsafe extern "system" fn NtGdiGetFontUnicodeRanges(hdc: HDC, pgs: LPGLYPHSE
                     Size = 0;
                 }
             }
-            ExFreePoolWithTag(pgsSafe as *mut core::ffi::c_void, GDITAG_TEXT);
+            drop(pgsSafe);
         }
     }
 
@@ -1330,11 +1330,12 @@ pub unsafe extern "system" fn NtGdiGetKerningPairs(
             (Count as usize) * core::mem::size_of::<KERNINGPAIR>(),
             GDITAG_TEXT,
         ) as *mut KERNINGPAIR;
-        if pKP.is_null() {
+        // SAFETY: the font query and copy use this buffer only during this call.
+        let Some(pKP) = kernel_safety::PoolBuffer::adopt(pKP, GDITAG_TEXT, ExFreePoolWithTag) else {
             EngSetLastError(ERROR_NOT_ENOUGH_MEMORY);
             return 0;
-        }
-        ftGdiGetKerningPairs(FontGDI, Count, pKP);
+        };
+        ftGdiGetKerningPairs(FontGDI, Count, pKP.as_ptr());
         Status = SafeProbeForWrite(
             krnpair as *mut core::ffi::c_void,
             (Count as usize) * core::mem::size_of::<KERNINGPAIR>(),
@@ -1343,7 +1344,7 @@ pub unsafe extern "system" fn NtGdiGetKerningPairs(
         // Validate-only probe; the copy is the access. A copy fault lands in Status,
         // which is read below -- upstream's handler does exactly this.
         if NT_SUCCESS(Status)
-            && !crate::copy::publish_to_user(krnpair as *mut core::ffi::c_void, pKP as *const core::ffi::c_void, (Count as usize) * core::mem::size_of::<KERNINGPAIR>())
+            && !crate::copy::publish_to_user(krnpair as *mut core::ffi::c_void, pKP.as_ptr() as *const core::ffi::c_void, (Count as usize) * core::mem::size_of::<KERNINGPAIR>())
         {
             Status = STATUS_ACCESS_VIOLATION;
         }
@@ -1351,7 +1352,7 @@ pub unsafe extern "system" fn NtGdiGetKerningPairs(
             EngSetLastError(ERROR_INVALID_PARAMETER);
             Count = 0;
         }
-        ExFreePoolWithTag(pKP as *mut core::ffi::c_void, GDITAG_TEXT);
+        drop(pKP);
     }
     Count
 }
@@ -1401,11 +1402,12 @@ pub unsafe extern "system" fn NtGdiGetKerningPairs(
             (Count as usize) * core::mem::size_of::<KERNINGPAIR>(),
             GDITAG_TEXT,
         ) as *mut KERNINGPAIR;
-        if pKP.is_null() {
+        // SAFETY: the font query and copy use this buffer only during this call.
+        let Some(pKP) = kernel_safety::PoolBuffer::adopt(pKP, GDITAG_TEXT, ExFreePoolWithTag) else {
             EngSetLastError(ERROR_NOT_ENOUGH_MEMORY);
             return 0;
-        }
-        ftGdiGetKerningPairs(FontGDI, Count, pKP);
+        };
+        ftGdiGetKerningPairs(FontGDI, Count, pKP.as_ptr());
         Status = SafeProbeForWrite(
             krnpair as *mut core::ffi::c_void,
             (Count as usize) * core::mem::size_of::<KERNINGPAIR>(),
@@ -1414,7 +1416,7 @@ pub unsafe extern "system" fn NtGdiGetKerningPairs(
         // Validate-only probe; the copy is the access. A copy fault lands in Status,
         // which is read below -- upstream's handler does exactly this.
         if NT_SUCCESS(Status)
-            && !crate::copy::publish_to_user(krnpair as *mut core::ffi::c_void, pKP as *const core::ffi::c_void, (Count as usize) * core::mem::size_of::<KERNINGPAIR>())
+            && !crate::copy::publish_to_user(krnpair as *mut core::ffi::c_void, pKP.as_ptr() as *const core::ffi::c_void, (Count as usize) * core::mem::size_of::<KERNINGPAIR>())
         {
             Status = STATUS_ACCESS_VIOLATION;
         }
@@ -1422,7 +1424,7 @@ pub unsafe extern "system" fn NtGdiGetKerningPairs(
             EngSetLastError(ERROR_INVALID_PARAMETER);
             Count = 0;
         }
-        ExFreePoolWithTag(pKP as *mut core::ffi::c_void, GDITAG_TEXT);
+        drop(pKP);
     }
     Count
 }
@@ -1472,18 +1474,19 @@ pub unsafe extern "system" fn NtGdiGetOutlineTextMetricsInternalW(
         return 0;
     }
     potm = ExAllocatePoolWithTag(PagedPool, Size as usize, GDITAG_TEXT) as POUTLINETEXTMETRICW;
-    if potm.is_null() {
+    // SAFETY: local tagged storage, released after the last native use.
+    let Some(potm) = kernel_safety::PoolBuffer::adopt(potm, GDITAG_TEXT, ExFreePoolWithTag) else {
         EngSetLastError(ERROR_NOT_ENOUGH_MEMORY);
         return 0;
-    }
-    RtlZeroMemory(potm as *mut _, Size as usize);
-    IntGetOutlineTextMetrics(FontGDI, Size, potm, (0u8 as _));
+    };
+    RtlZeroMemory(potm.as_ptr() as *mut _, Size as usize);
+    IntGetOutlineTextMetrics(FontGDI, Size, potm.as_ptr(), (0u8 as _));
 
     Status = SafeProbeForWrite(otm as *mut _, Size as usize, 1);
     // Validate-only probe; the copy is the access. A copy fault lands in Status,
     // which is read below -- upstream's handler does exactly this.
     if NT_SUCCESS(Status)
-        && !crate::copy::publish_to_user(otm as *mut _, potm as *const _, Size as usize)
+        && !crate::copy::publish_to_user(otm as *mut _, potm.as_ptr() as *const _, Size as usize)
     {
         Status = STATUS_ACCESS_VIOLATION;
     }
@@ -1493,7 +1496,7 @@ pub unsafe extern "system" fn NtGdiGetOutlineTextMetricsInternalW(
         Size = 0;
     }
 
-    ExFreePoolWithTag(potm as *mut _, GDITAG_TEXT);
+    drop(potm);
     Size
 }
 
@@ -1543,18 +1546,19 @@ pub unsafe extern "system" fn NtGdiGetOutlineTextMetricsInternalW(
         return 0;
     }
     potm = ExAllocatePoolWithTag(PagedPool, Size as usize, GDITAG_TEXT) as POUTLINETEXTMETRICW;
-    if potm.is_null() {
+    // SAFETY: local tagged storage, released after the last native use.
+    let Some(potm) = kernel_safety::PoolBuffer::adopt(potm, GDITAG_TEXT, ExFreePoolWithTag) else {
         EngSetLastError(ERROR_NOT_ENOUGH_MEMORY);
         return 0;
-    }
-    RtlZeroMemory(potm as *mut _, Size as usize);
-    IntGetOutlineTextMetrics(FontGDI, Size, potm, 0u8 as _ );
+    };
+    RtlZeroMemory(potm.as_ptr() as *mut _, Size as usize);
+    IntGetOutlineTextMetrics(FontGDI, Size, potm.as_ptr(), 0u8 as _ );
 
     Status = SafeProbeForWrite(otm as *mut _, Size as usize, 1);
     // Validate-only probe; the copy is the access. A copy fault lands in Status,
     // which is read below -- upstream's handler does exactly this.
     if NT_SUCCESS(Status)
-        && !crate::copy::publish_to_user(otm as *mut _, potm as *const _, Size as usize)
+        && !crate::copy::publish_to_user(otm as *mut _, potm.as_ptr() as *const _, Size as usize)
     {
         Status = STATUS_ACCESS_VIOLATION;
     }
@@ -1564,7 +1568,7 @@ pub unsafe extern "system" fn NtGdiGetOutlineTextMetricsInternalW(
         Size = 0;
     }
 
-    ExFreePoolWithTag(potm as *mut _, GDITAG_TEXT);
+    drop(potm);
     Size
 }
 #[no_mangle]

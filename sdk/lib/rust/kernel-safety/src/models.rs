@@ -347,6 +347,52 @@ fn pool_box_ownership() {
     box_case(kind, kani::any(), kani::any());
 }
 
+fn buffer_case(present: bool, early: bool, tag: u32) {
+    // A mock pool with one slot. Only the allocator knows the true layout.
+    // The native pointer type describes more bytes than this request owns.
+    struct Slot {
+        tag: u32,
+        freed: bool,
+    }
+    unsafe extern "system" fn free(base: *mut c_void, tag: u32) {
+        // SAFETY: the slot is exclusively lent to the model until free.
+        let slot = unsafe { &mut *base.cast::<Slot>() };
+        assert!(slot.tag == tag && !slot.freed);
+        slot.freed = true;
+    }
+    let mut slot = Slot { tag, freed: false };
+    let raw = if present {
+        ptr::from_mut(&mut slot).cast::<[u64; 8]>()
+    } else {
+        ptr::null_mut()
+    };
+    // SAFETY: only the returned owner can return the exact slot to free.
+    if let Some(owner) = unsafe { PoolBuffer::adopt(raw, tag, free) } {
+        assert!(present);
+        let moved = owner;
+        assert!(moved.as_ptr() == raw);
+        if !early {
+            drop(moved);
+        }
+    }
+    assert!(slot.freed == present);
+}
+
+#[test]
+fn native_buffer_lifetime() {
+    for present in [false, true] {
+        for early in [false, true] {
+            buffer_case(present, early, 0x5a5a);
+        }
+    }
+}
+
+#[cfg(kani)]
+#[kani::proof]
+fn native_buffer_ownership() {
+    buffer_case(kani::any(), kani::any(), kani::any());
+}
+
 fn spin_case(apc: bool, early: bool, value: u32) {
     use crate::ke;
     use crate::native::token::{with_token, Apc, Passive, RunToken, Waitable};
@@ -391,12 +437,15 @@ fn spin_case(apc: bool, early: bool, value: u32) {
     }
 }
 
-fn foreign_spin_case(level: u8) {
+fn foreign_spin_case(level: u8, pending: bool, cancel_owns: bool) {
     use crate::{
         ke,
         token::{with_token, AtMostDispatch},
     };
     let mut word = 0;
+    // Model the USB wake path. A return from the critical section only
+    // exits that closure. The owner must reach the outer completion path.
+    let mut slot = pending.then_some(level);
     ke::enter(level);
     // SAFETY: the model is the only owner of this word and enters at
     // PASSIVE, APC or DISPATCH. The native guard uses its KE callbacks.
@@ -404,12 +453,17 @@ fn foreign_spin_case(level: u8) {
         with_token::<AtMostDispatch, _>(|mut token| {
             token.with_spin_lock(&raw mut word, || {
                 ke::check(2, true, 0);
-                level
+                if slot.is_none() || cancel_owns {
+                    return None;
+                }
+                slot.take()
             })
         })
     };
     ke::check(level, false, 1);
-    assert!(observed == level && word == 0);
+    assert!(word == 0);
+    assert!(observed == (pending && !cancel_owns).then_some(level));
+    assert!(slot == (pending && cancel_owns).then_some(level));
 }
 
 #[test]
@@ -421,7 +475,11 @@ fn spin_scope_restores_entry_context() {
     #[cfg(not(kani))]
     timer_publication();
     for level in 0..=2 {
-        foreign_spin_case(level);
+        for pending in [false, true] {
+            for cancel_owns in [false, true] {
+                foreign_spin_case(level, pending, cancel_owns);
+            }
+        }
     }
     for apc in [false, true] {
         for early in [false, true] {
@@ -435,7 +493,7 @@ fn spin_scope_restores_entry_context() {
 fn spin_scope() {
     let level = kani::any();
     kani::assume(level <= 2);
-    foreign_spin_case(level);
+    foreign_spin_case(level, kani::any(), kani::any());
     spin_case(kani::any(), kani::any(), kani::any());
 }
 
@@ -727,6 +785,13 @@ fn cpu_case(level: u8, enabled: bool, idle: u32, kernel: u32, user: u32, number:
         __bindgen_anon_7: overlay,
     };
     let mut cpu = ddk::_KPRCB {
+        DpcTime: user,
+        MmPageFaultCount: kernel as i32,
+        InterruptCount: kernel,
+        KeSystemCalls: user,
+        KeExceptionDispatchCount: idle,
+        InterruptTime: idle,
+        MHz: kernel,
         DpcRoutineActive: number & 1,
         DpcStack: core::ptr::without_provenance_mut(kernel as usize),
         IdleThread: &raw mut thread,
@@ -768,6 +833,39 @@ fn cpu_case(level: u8, enabled: bool, idle: u32, kernel: u32, user: u32, number:
         }
         inline::ke::check(enabled);
     }
+    use native::cpu::CpuCounter;
+    let p = &raw mut cpu;
+    // SAFETY: only this model owns the mock PRCB. Exercise the portable
+    // update path with a fresh simulated interrupt transition each time.
+    unsafe {
+        macro_rules! local {
+            ($op:expr) => {{
+                inline::ke::start(p, enabled);
+                let result = $op;
+                inline::ke::check(enabled);
+                result
+            }};
+        }
+        assert_eq!(local!(native::cpu::current_number()), u32::from(number));
+        assert_eq!(local!(native::cpu::current_mhz()), kernel);
+        local!(CpuCounter::Interrupt.increment());
+        assert_eq!(CpuCounter::Interrupt.sample(p), kernel.wrapping_add(1));
+        assert_eq!(CpuCounter::ExceptionDispatch.sample(p), idle);
+        assert_eq!(CpuCounter::SystemCall.sample(p), user);
+        local!(CpuCounter::ExceptionDispatch.increment());
+        local!(CpuCounter::SystemCall.increment());
+        assert_eq!(CpuCounter::Interrupt.sample(p), kernel.wrapping_add(1));
+        assert_eq!(CpuCounter::ExceptionDispatch.sample(p), idle.wrapping_add(1));
+        assert_eq!(local!(native::cpu::current_activity()), (user.wrapping_add(1), idle));
+        local!(CpuCounter::InterruptTime.increment());
+        local!(CpuCounter::DpcTime.increment());
+        local!(CpuCounter::UserTime.increment());
+        local!(CpuCounter::KernelTime.increment());
+        assert_eq!(local!(native::cpu::current_fault_activity()), (kernel, idle.wrapping_add(1)));
+        assert_eq!(CpuCounter::DpcTime.sample(p), user.wrapping_add(1));
+        assert_eq!(CpuCounter::KernelTime.sample(p), kernel.wrapping_add(1));
+        assert_eq!(CpuCounter::UserTime.sample(p), user.wrapping_add(1));
+    }
     assert!(sample.number == u32::from(number));
     assert!(sample.idle == idle && sample.total == kernel.wrapping_add(user));
 }
@@ -803,6 +901,53 @@ fn local_sample() {
         kani::any(),
     );
 }
+
+#[cfg(test)]
+#[path = "forward_tests.rs"]
+mod forward_tests;
+
+#[cfg(kani)]
+#[kani::proof]
+fn completion_unwind() {
+    use native::forward::{unwind, Unwind};
+    unsafe extern "system" fn stop(_: ddk::PDEVICE_OBJECT, _: ddk::PIRP, _: ddk::PVOID) -> i32 {
+        0xc0000016u32 as i32
+    }
+    let status: i32 = kani::any();
+    let cancel: bool = kani::any();
+    let control: u8 = kani::any();
+    let mut packet = ddk::Packet::zeroed();
+    // SAFETY: two live frames. The only callback always keeps ownership.
+    unsafe {
+        let p = ddk::Packet::initialize(&raw mut packet);
+        let top = (*p).stack;
+        let lower = top.sub(1);
+        (*p).CurrentLocation = 1;
+        (*p).stack = lower;
+        (*p).Cancel = u8::from(cancel);
+        (*p).IoStatus.__bindgen_anon_1.Status = status;
+        (*lower).Control = control;
+        (*lower).CompletionRoutine = Some(stop);
+        let called = (status >= 0 && control & 0x40 != 0)
+            || (status < 0 && control & 0x80 != 0)
+            || (cancel && control & 0x20 != 0);
+        match unwind(p) {
+            Unwind::Stopped => {
+                assert!(called && (*p).stack == top && (*p).CurrentLocation == 2);
+                assert!((*top).Control == 0);
+            }
+            Unwind::Finish(q) => {
+                assert!(!called && q == p && (*p).CurrentLocation == 4);
+                assert!((*p).stack == top.wrapping_add(2));
+            }
+            Unwind::Invalid | Unwind::AlreadyComplete => panic!("valid stack rejected"),
+        }
+        // If no routine ran, the upper frame received the pending bit.
+        // Otherwise the stopping callback saw it in the header.
+        assert!((*p).PendingReturned == control & 1);
+    }
+}
+
 
 #[test]
 fn dispatcher_scopes() {
@@ -878,6 +1023,9 @@ fn dispatcher_scopes() {
             if let Some(worker) = ddk::queue::WORKER.lock().unwrap().take() {
                 worker.join().unwrap();
             }
+        }
+        for mode in 0..=4 {
+            with_token::<Passive, _>(|token| forward_tests::synchronous_case(token, mode));
         }
         ddk::EVENT.store(ptr::null_mut(), Ordering::Relaxed);
     }
@@ -1138,6 +1286,41 @@ fn list_case(mask: u8) {
                     let _ = ticket.into_raw();
                 },
             );
+            assert!((*head).Flink == head && (*head).Blink == head);
+
+            // Native filter contexts insert at the front. Only the first
+            // match is detached and its old link words stay untouched.
+            for i in 0..3 {
+                list.push_front(Detached::adopt(base.add(i)));
+            }
+            let mut remaining = 3;
+            let picked = list.take_first_native(|view| {
+                remaining -= 1;
+                assert!(view.as_ptr() == base.add(remaining));
+                mask & (1 << remaining) != 0
+            });
+            let mut prev = head;
+            let mut matched = false;
+            for i in (0..3).rev() {
+                let p = base.add(i);
+                if !matched && mask & (1 << i) != 0 {
+                    assert!(remaining == i && picked.is_some());
+                    assert!((*p).Blink == prev);
+                    assert!((*p).Flink == if i == 0 { head } else { base.add(i - 1) });
+                    matched = true;
+                } else {
+                    assert!((*prev).Flink == p && (*p).Blink == prev);
+                    prev = p;
+                }
+            }
+            assert!((*prev).Flink == head && (*head).Blink == prev);
+            assert!(matched == picked.is_some());
+            if let Some(ticket) = picked {
+                assert!(ticket.into_raw() == base.add(remaining));
+            }
+            while let Some(node) = list.take_first_native(|_| true) {
+                let _ = node.into_raw();
+            }
             assert!((*head).Flink == head && (*head).Blink == head);
         });
     }
@@ -1703,10 +1886,11 @@ fn joined_names() {
 }
 
 fn protected_data_case(value: u32, level: u8, remove_first: bool) {
-    use crate::native::locks::{FastList, PushLock};
+    use crate::native::locks::{FastList, GuardedMutex, PushLock};
     use intrusive::Detached;
     static STATE: PushLock<u32> = PushLock::new(0);
     static JOBS: FastList<()> = FastList::new();
+    static SESSIONS: GuardedMutex<Option<u32>> = GuardedMutex::new(None);
     let mut nodes = core::mem::MaybeUninit::<[ddk::LIST_ENTRY; 2]>::uninit();
     let first = nodes.as_mut_ptr().cast::<ddk::LIST_ENTRY>();
     // SAFETY: a single initialization, stable nodes until removal, and
@@ -1733,6 +1917,25 @@ fn protected_data_case(value: u32, level: u8, remove_first: bool) {
             assert!(observed == value);
             ddk::finish();
         });
+
+        SESSIONS.initialize();
+        let address = ddk::address();
+        token::with_token::<token::Passive, _>(|mut t| {
+            SESSIONS.with(&mut t, |slot| {
+                ddk::inside();
+                assert!(slot.replace(value).is_none());
+            });
+        });
+        ddk::finish();
+        ddk::start_private(ddk::GUARDED, level, address);
+        let removed = token::with_token::<token::BelowDispatch, _>(|mut t| {
+            SESSIONS.with(&mut t, |slot| {
+                ddk::inside();
+                slot.take()
+            })
+        });
+        ddk::finish();
+        assert!(removed == Some(value));
 
         JOBS.initialize();
         let lock = ddk::address();

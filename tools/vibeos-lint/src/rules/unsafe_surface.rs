@@ -9,6 +9,13 @@
 //! nested blocks (`unsafe { unsafe { .. } }`) do not count either; turning a safe fn with an
 //! unsafe block into an `unsafe fn` is net zero; deleting either is progress.
 //!
+//! Generated bindings do not count: a file with `bindgen` in its name, or bindgen's
+//! "automatically generated" banner in its first 400 bytes, is the same test
+//! `port-audit --rust` uses to split generated lines from translation. Bindgen's bitfield
+//! accessors are `unsafe` by construction, and no lane can burn them down. Counting them
+//! turned a crate's first per-arch island into a 13x "growth" (mscms-rust 71 -> 930,
+//! 2026-12-17), so the ratchet read a layout change as new unsafe code.
+//!
 //! Source-only (lexical, no expansion, no cfg evaluation, so every cfg arm counts),
 //! for cheapness; `tools/codegen unsafe-census` / `unsafe-lower` are the detailed views.
 //! Counts live in `tools/lint-baseline/unsafe_surface_counts.txt` (`crate count` rows):
@@ -17,8 +24,10 @@
 //!   Failing it instead made every DLL-flip lane add a row, and broke any branch that a
 //!   new crate landed ahead of (batch 374 bounced on 23 of them, 2026-12-13). Until a row
 //!   is recorded the crate is unguarded; `--update-unsafe-counts` records it;
-//! - a decrease passes; `vibeos-lint --root . --update-unsafe-counts` rewrites the file
-//!   to tighten the ratchet.
+//! - a crate below its count fails too, as does a row whose crate is gone: the difference is
+//!   headroom a later regression would spend unseen (sxs-rust sat at 64 against an actual 61
+//!   until batch 442). `vibeos-lint --root . --update-unsafe-counts` rewrites the file. A
+//!   `--path` run that sees only part of `sdk/lib/rust` undercounts, so it checks growth only.
 use crate::{Corpus, Rule, SourceSet};
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -48,12 +57,7 @@ impl Rule for UnsafeSurface {
                 continue;
             };
             dirs.entry(krate.clone()).or_insert(dir);
-            let n = if f.text.contains("unsafe") {
-                surface_of(&f.text)?
-            } else {
-                0
-            };
-            *now.entry(krate).or_default() += n;
+            *now.entry(krate).or_default() += file_surface(&f.path, &f.text)?;
         }
         let recorded = c
             .sources("unsafe_counts")
@@ -70,8 +74,53 @@ impl Rule for UnsafeSurface {
                 unrecorded.join(", ")
             );
         }
-        Ok(verdicts(&now, &recorded, &dirs))
+        let mut out = verdicts(&now, &recorded, &dirs);
+        if sees_every_crate(c.explicit_paths()) {
+            out.extend(slack(&now, &recorded));
+        }
+        Ok(out)
     }
+}
+
+/// Whether a run over `paths` (repo-relative; none = the whole repo) reads all of
+/// `sdk/lib/rust`, so a low count is real and not a partial reading.
+fn sees_every_crate(paths: &[std::path::PathBuf]) -> bool {
+    paths.is_empty() || paths.iter().any(|p| Path::new("sdk/lib/rust").starts_with(p))
+}
+
+/// Rows recorded above the actual count, a vanished crate's row included.
+fn slack(now: &BTreeMap<String, usize>, recorded: &BTreeMap<String, usize>) -> Vec<String> {
+    recorded
+        .iter()
+        .filter_map(|(k, &was)| {
+            let n = now.get(k).copied().unwrap_or(0);
+            (was > n).then(|| {
+                format!(
+                    "sdk/lib/rust/{k}: unsafe surface is {n} but {COUNTS} records {was}: {} of \
+                     headroom a regression could spend unseen; run `vibeos-lint --root . \
+                     --update-unsafe-counts` and commit the file",
+                    was - n
+                )
+            })
+        })
+        .collect()
+}
+
+/// Checked-in bindgen output, by `port-audit --rust`'s test
+/// (`vibeos-codegen` `rust_inventory`): a `bindgen` file name, or bindgen's banner in the
+/// first 400 bytes.
+pub fn is_generated_binding(path: &Path, text: &str) -> bool {
+    let name = path.file_name().map(|n| n.to_string_lossy()).unwrap_or_default();
+    let head = &text.as_bytes()[..text.len().min(400)];
+    name.contains("bindgen") || head.windows(23).any(|w| w == b"automatically generated")
+}
+
+/// One file's contribution to its crate's surface: generated bindings count zero.
+fn file_surface(path: &Path, text: &str) -> Result<usize, String> {
+    if is_generated_binding(path, text) || !text.contains("unsafe") {
+        return Ok(0);
+    }
+    surface_of(text)
 }
 
 /// `.../sdk/lib/rust/<crate>/...` -> `<crate>`, wherever the tree sits (a lint fixture
@@ -141,12 +190,7 @@ pub fn current_counts(root: &Path) -> Result<BTreeMap<String, usize>, String> {
                 let Some(krate) = crate_of(rel) else { continue };
                 let text =
                     std::fs::read_to_string(&p).map_err(|e| format!("{}: {e}", p.display()))?;
-                let n = if text.contains("unsafe") {
-                    surface_of(&text)?
-                } else {
-                    0
-                };
-                *out.entry(krate).or_default() += n;
+                *out.entry(krate).or_default() += file_surface(rel, &text)?;
             }
         }
         Ok(())
@@ -397,6 +441,21 @@ mod tests {
     }
 
     #[test]
+    fn generated_bindings_do_not_count() {
+        let accessor = "impl S { pub unsafe fn set_a(&mut self, v: u32) { unsafe { self.b.set(0, 1, v as u64) } } }\n";
+        let banner = format!("/* automatically generated by rust-bindgen 0.73.2 */\n{accessor}");
+        let p = Path::new("sdk/lib/rust/mscms-rust/src/types_i386.rs");
+        assert_eq!(file_surface(p, &banner).unwrap(), 0);
+        let named = Path::new("sdk/lib/rust/hal-rust/src/hal_bindgen_x86.rs");
+        assert_eq!(file_surface(named, accessor).unwrap(), 0);
+        // Hand-written code with the same shape still counts, and so does a banner
+        // that sits past bindgen's position at the top of the file.
+        assert_eq!(file_surface(p, accessor).unwrap(), 1);
+        let late = format!("{}// automatically generated\n{accessor}", "/".repeat(400));
+        assert_eq!(file_surface(p, &late).unwrap(), 1);
+    }
+
+    #[test]
     fn an_unsafe_op_in_unsafe_fn_rollout_is_free() {
         let before = "unsafe fn a(p: *const u8, q: *const u8) -> u8 { *p + *q }\n";
         let after = "unsafe fn a(p: *const u8, q: *const u8) -> u8 {\n    \
@@ -406,7 +465,27 @@ mod tests {
     }
 
     #[test]
-    fn growth_fails_and_missing_rows_and_decreases_pass() {
+    fn a_row_above_the_actual_count_fails_when_the_whole_tree_was_read() {
+        let now: BTreeMap<String, usize> =
+            [("a-rust".to_owned(), 5), ("b-rust".to_owned(), 3)].into();
+        let recorded = parse_counts("a-rust 5\nb-rust 9\ngone-rust 2\nzero-rust 0\n");
+        let v = slack(&now, &recorded);
+        assert_eq!(v.len(), 2, "{v:?}");
+        assert!(v[0].contains("b-rust: unsafe surface is 3 but"), "{v:?}");
+        assert!(v[1].contains("gone-rust: unsafe surface is 0 but"), "{v:?}");
+        // Re-recording clears it.
+        assert!(slack(&now, &parse_counts(&render_counts(&now))).is_empty());
+
+        let paths = |p: &[&str]| p.iter().map(std::path::PathBuf::from).collect::<Vec<_>>();
+        assert!(sees_every_crate(&[]));
+        assert!(sees_every_crate(&paths(&[""])));
+        assert!(sees_every_crate(&paths(&["tools", "sdk/lib/rust"])));
+        assert!(!sees_every_crate(&paths(&["sdk/lib/rust/a-rust"])));
+        assert!(!sees_every_crate(&paths(&["tools"])));
+    }
+
+    #[test]
+    fn growth_fails_and_a_missing_row_passes() {
         let now: BTreeMap<String, usize> =
             [("a-rust", 5), ("b-rust", 3), ("c-rust", 2), ("d-rust", 0)]
                 .into_iter()

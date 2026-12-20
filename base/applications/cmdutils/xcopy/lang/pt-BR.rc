@@ -55,4 +55,5 @@ Onde:\n\
 \t\tSe nenhuma data for fornecida, apenas copiar se o destino\n\
 \t\tfor mais antigo que a fonte\n\n"
 
+    STRING_NOCOPYTOSELF, "File cannot be copied onto itself.\n"
 }

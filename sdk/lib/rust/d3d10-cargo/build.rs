@@ -15,9 +15,9 @@ fn main() {
     };
 
     let link_order: &[&str] = match arch.as_str() {
-        "x86" => &["engine:wine", "engine:dxguid", "engine:dx10guid", "engine:uuid", "engine:oldnames", "import:d3d10core", "import:d3dcompiler_39", "import:dxgi", "import:d3dwine", "import:msvcrt", "import:kernel32", "import:ntdll", "body"],
-        "x86_64" => &["engine:wine", "engine:dxguid", "engine:dx10guid", "engine:uuid", "engine:oldnames", "import:d3d10core", "import:d3dcompiler_39", "import:dxgi", "import:d3dwine", "import:msvcrt", "import:kernel32", "import:ntdll", "body"],
-        "aarch64" => &["engine:wine", "engine:dxguid", "engine:dx10guid", "engine:uuid", "engine:oldnames", "import:d3d10core", "import:d3dcompiler_39", "import:dxgi", "import:d3dwine", "import:msvcrt", "import:kernel32", "import:ntdll", "body"],
+        "x86" => &["engine:wine", "engine:crate:wine-rust::TRUE", "engine:dxguid", "engine:dx10guid", "engine:uuid", "engine:oldnames", "body", "import:d3d10core", "import:d3dcompiler_39", "import:dxgi", "import:d3dwine", "import:msvcrt", "import:kernel32", "import:ntdll"],
+        "x86_64" => &["engine:wine", "engine:crate:wine-rust::TRUE", "engine:dxguid", "engine:dx10guid", "engine:uuid", "engine:oldnames", "body", "import:d3d10core", "import:d3dcompiler_39", "import:dxgi", "import:d3dwine", "import:msvcrt", "import:kernel32", "import:ntdll"],
+        "aarch64" => &["engine:wine", "engine:crate:wine-rust::TRUE", "engine:dxguid", "engine:dx10guid", "engine:uuid", "engine:oldnames", "body", "import:d3d10core", "import:d3dcompiler_39", "import:dxgi", "import:d3dwine", "import:msvcrt", "import:kernel32", "import:ntdll"],
         _ => unreachable!(),
     };
 
@@ -65,7 +65,7 @@ fn main() {
     }
     link
         .rust_staticlib("d3d10-rust")
-        .c_from_compile_db("d3d10_shims", &["dll/directx/wine/d3d10/rust_cohab_stub.c", "dll/directx/wine/d3dcompiler_43/blob.c", "dll/directx/wine/d3dcompiler_43/reflection.c", "dll/directx/wine/d3dcompiler_43/utils.c"])
+        .c_from_compile_db("d3d10_shims", &["dll/directx/wine/d3d10/rust_cohab_stub.c"])
         .rc("dll/directx/wine/d3d10/version.rc", rc_includes, rc_flags, rc_defines)
         .spec2def("dll/directx/wine/d3d10/d3d10.spec", "d3d10.dll")
         .spec_stubs()

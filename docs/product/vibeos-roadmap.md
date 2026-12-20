@@ -140,15 +140,28 @@ that, these eight items in this order:
      About a dozen real bugs fell out, several inherited from the C (Ob name overreads, a
      terminator overrun, a use-after-free on relative reparse, lost references to nested
      link targets, a pageable read at DISPATCH_LEVEL, two accounting races).
-   - **Open in Phase A:** (a) IRQL tokens are still minted by unchecked `unsafe` claims (39
-     sites outside the library); verifying that mints happen only at real entry points is
-     in progress and strengthens every lock, wait and callback type. (b) IRP forwarding and
-     completion unwinding need their own designs. (c) The deep MM core (PFN database,
-     working sets, VADs) stays an audited `unsafe` core with Kani on top. Hold MM list and
-     page-table work until smp-bringup closes the amd64 teardown corruption (Known bugs).
-     (d) The four i386 `ExInterlocked` assertion failures.
-   - **Kernel-adjacent seams (Phase A, second ring).** These also need idioms before
-     migration:
+   - **Phase A follow-up.** `scan_token_entries` restricts IRQL token creation to
+     reviewed entry points. Native callers must still meet the actual IRQL contract.
+     The keyboard and mouse class drivers use consuming pass-through. The I/O manager
+     uses checked synchronous forwarding and completion unwinding. Extend these only
+     where the lower stack obeys the same ownership contract. The i386 `ExInterlocked`
+     export probe now measures register preservation around the call itself.
+   - **MM core is open for individual pilots.** Start in `MiInsertVadEx`
+     with checked address ranges. Then scope VAD search results to the locked
+     process, distinguish working set lock modes and pilot read-only PFN access.
+     See the [order and proof targets](../engineering/kernel-safety-design.md#mm-core-after-the-teardown-investigation).
+     Keep these paths out of automated migration until each pilot has passed.
+     Repeat amd64 `appstorm32` alongside the normal gates. Record crashes
+     separately from launcher hangs. Keep the teardown investigation open.
+   - **Implement `MmSecureVirtualMemory` / `MmUnsecureVirtualMemory` (size S to M).**
+     Both are exported, but the first returns its argument and the second does nothing,
+     as in the C. Start with one secured range in one private region; the first user is
+     the attribute sections GDI shares with user mode. It changes VAD code, so it follows
+     the MM pilot rules above. [Design](../engineering/mm-secure-virtual-memory-plan.md).
+   - **Kernel-adjacent seams (Phase A, second ring).** The
+     [first pilots and remaining obligations](../engineering/kernel-adjacent-safety-design.md)
+     cover selected paths in each family. Broader adoption, KMDF parenting,
+     ALPC-specific attributes and full adapter rundown remain open.
      - **win32k:** user-mode callbacks (`KeUserModeCallback`), where the classic Windows
        bug is a window or menu freed while a callback is out, so callback re-entry must
        re-validate typed handles; plus the USER lock and GDI handle, DC and surface
@@ -157,9 +170,15 @@ that, these eight items in this order:
        `CcUnpinData`), FCB/CCB lifetimes, and FsRtl locks.
      - **Driver frameworks:** KMDF object parenting and lifetimes, NDIS
        `NET_BUFFER`/`NET_BUFFER_LIST` ownership, SCSI SRBs and USB URBs.
-     - **Messaging:** LPC/ALPC message capture.
+     - **Messaging.** LPC exercises the flat envelope. The ALPC send/receive
+       exports (`NtAlpcSendWaitReceivePort` and `ZwAlpcSendWaitReceivePort`)
+       are stubs. Track native transport, attribute and handle capture and a
+       guest round trip before claiming ALPC coverage.
      - **User mode:** ntdll's loader lock, PEB/TEB and heap; WoW64 thunk marshalling
        (pointer width; `scan_wow64_handle_zext` covers handles).
+       Track the [ARM64 WoW64 staging gap](#known-bugs--flakes-live-registry).
+       Require a staged guest manifest and observed guest results to count
+       the ordinary ARM64 ladder as covered. Report FEX separately.
      - **The HAL:** interrupt objects and DMA adapters.
    - **Phase B, adoption: next.** On 2026-12-16, adoption was about 1%: 1,423 manual
      `ObDereferenceObject` against 6 `ObRef`, 2,970 `ExFreePool*` against 3 owned
@@ -213,6 +232,43 @@ that, these eight items in this order:
    `check-tooling` on a pinned checking-only nightly (`.rust-miri`), alongside Kani and Loom
    for the same crate. Remaining: [the wider plan](../engineering/miri-plan.md), which covers
    host-built Rust (the difftest and unit-test targets).
+9. **Retire the C from the tree: bindings, oracles, build tools (decided 2026-12-18).** Core
+   Plan: [`retire-c-plan.md`](../engineering/retire-c-plan.md) (deletion conditions, order, pilot).
+   reached 99% on 2026-12-18 (17,172 live C lines on master `4764afc837f`), so what keeps C in
+   the tree is no longer translation work. Five things keep it, each with its own exit:
+   - **Type bindings (bindgen).** Rust can't read C headers, so every struct, constant and
+     signature shared with the rest of Windows needs a Rust definition with the exact C layout
+     per arch. Today that is `ntkrnl-sys` (about 82K generated lines per arch, guarded by
+     about 1,500 size and 9,500 offset assertions) plus about 1,600 per-module `types_*`
+     islands, which duplicate the same types hundreds of times, drift from their generator
+     (framedyn's SSE fix, 2026-12-17) and allow shadowing (the win32k `DIB_FUNCTIONS` stride
+     bug, 2026-12-18; the 72 grandfathered `scan_struct_vs_clang` rows). Exit: consolidate into a
+     few shared, checked-in sys crates per header family (NT/NDK, Win32 user, kernel/DDK,
+     COM/OLE) that are the source of truth, with the layout assertions kept. Generated files are
+     never hand-edited: hand-written types live in sibling modules, and the generator takes a
+     blocklist, not edit markers inside generated output. Regeneration is a deliberate act: a
+     tool clones the upstream source (ReactOS `sdk/include`, Wine `include/`) at a pinned commit
+     into a temp dir, runs bindgen, and shows the diff against the checked-in crate. Documented
+     Win32 API types may come from Microsoft's `windows-sys`/win32metadata; ReactOS-internal and
+     undocumented layouts (kernel internals, NDK) stay ours, and once we diverge from upstream
+     the Rust definition is the only source of truth for them. A codemod moves module imports
+     off their islands. The headers retire last, after this.
+   - **C oracles.** difftest, modrun and `c_oracle` grade Rust against the C it replaced. Exit:
+     build oracles from a pinned "C baseline" commit instead of the live tree, then delete a
+     module's translated C once its own tests stand alone. Deleting translated C changes the
+     cohab convention and is the user's call, stage by stage.
+   - **Upstream sync.** Tag a final C baseline (the ReactOS upstream commit it matches, plus the
+     Wine version per Wine-derived DLL), then sync by porting diffs: the tool clones upstream into
+     a temp dir for the full change, maps changed C files to Rust modules, and the port is graded.
+     ReactOS and Wine are separate streams with separate cursors. Owner: upstream-sync
+     (`active-lanes/upstream-sync-plan.md`).
+   - **C-era build tools.** spec2def, pefixup, `.mc`, widl, `.rc`, then the media tools.
+     Inventory and order: `active-lanes/tooling-rust-plan.md`, "Next lane: C-era build tools".
+     Owner: lint-rs, after its broker work. Together with the bindings, this is what lets the
+     build become a cargo workspace that emits PE files (clippy, rust-analyzer and LTO across
+     the OS; cargo-fuzz for the untrusted-data parsers of item 6; llvm-cov over the gates).
+   - **C-variadic trampolines.** Defining a C-variadic function is stable in Rust 1.100; the bump
+     waits on retiring the i386 kernel (§9). Vendored C is item 2.
 
 Unranked backlog (kept, no slot yet): testing infrastructure (§4a, §4c), runtime invariant
 checks (§5a), boot-trace catalog (§5c), Linux-origin refresh (§7c), MSVC tail (§11), and the
@@ -825,6 +881,55 @@ Each bullet: idea, source, evidence it is still owed (checked against origin/mas
   installs uniata unless `VIBEOS_ATA_STACK`; install-smoke's `_check_one_storage_owner` guards it.
   Runs: `/tmp/vibeos-cli/20261214-014857-Hw4xZy-…`, `20261213-235212-Wry5UW-…`,
   `20261218-195112-SLi4h2-…`.
+- **Struct layouts the C comparison newly reports or cannot check (OPEN, filed 2026-12-19 by
+  lint-rs).** `scan_struct_vs_clang` used to skip these silently; they are the two marked blocks in
+  `tools/lint-baseline/scan_struct_vs_clang.txt`. From reading the call sites, none of the seven
+  named types misbehaves today.
+  1. Six in kernel32-rust (owner: research).
+     - `client/sysinfo.rs`: `_SYSTEM_NUMA_INFORMATION`, `_SYSTEM_REGISTRY_QUOTA_INFORMATION` and
+       `_SYSTEM_FIRMWARE_TABLE_INFORMATION` are unused; the code uses ntdll-sys's bindgen types of
+       the same name without the underscore. `_SYSTEM_LOGICAL_PROCESSOR_INFORMATION` is only a
+       pointer type in `GetLogicalProcessorInformation`, which passes it through. Delete all four
+       and use the bindgen type.
+     - `client/vdm.rs` `_CONSOLE_API_MESSAGE`: the fields match, but a 256-byte pad in the union
+       makes it larger than the C (i386 296 vs 160).
+     - `wine/actctx.rs` `ACTCTX_SECTION_KEYED_DATA`: lacks the C's last two fields (`ulFlags`,
+       `AssemblyMetadata`). It is only passed through by pointer; `size_of` on it would be wrong.
+  2. bootvid-rust `HAL_PRIVATE_DISPATCH` (i386 48 vs 144, no owner): cut short on purpose after
+     `HalResetDisplay`. Its 12 fields match the C's first 12 in order, and it is only read through a
+     pointer. Its row now says "not checked" because `drivers/base/bootvid/common.c` has errors in
+     the probe, so nothing guards that prefix.
+  3. 125 "not checked" rows (owner: lint-rs): the C or the Rust does not compile in the probe.
+     Start with ntoskrnl-rust's 19, which include `KTHREAD`, `KPCR`, `KTSS` and
+     `KUSER_SHARED_DATA`.
+- **schannel has no live TLS handshake test (OPEN, filed 2026-12-17 by rustconv-speedrun).**
+  Smoke and `schannel-tls-difftest` never set up a TLS session, so `mbedtls_ssl_set_bio` /
+  `mbedtls_ssl_conf_rng` / `mbedtls_ssl_handshake` have no runtime coverage. Batch 420 showed
+  the cost: the prelude declared those callbacks as `Option<Option<fn>>` (two words where the
+  C passes one pointer). Every argument after the first callback would have been mis-passed on
+  the first TLS session; only `rust_ub_deny`'s improper_ctypes caught it (fixed in
+  e0a5098f559). Owed: a modrun suite (or a host difftest over a loopback BIO) that completes a
+  client/server handshake and one encrypted round trip through InitializeSecurityContext /
+  AcceptSecurityContext, C oracle against Rust.
+- **framedyn's committed bindgen island has drifted from its generator (OPEN, filed 2026-12-17
+  by rustconv-speedrun).** A fresh `tools/rustconv/gen_driver_types.sh framedyn` adds
+  `CHString` / `Provider` / `CHStringData` / `CHeap_Exception` layouts and drops other items
+  relative to the committed `types_{i386,amd64,arm64}.rs`. 89d5239abd2 therefore removed only
+  the SSE/MMX intrinsic prototypes by hand instead of taking the regen. Owed: reconcile as a
+  reviewed change. Diff a regen into `OUT_CRATE_DIR`, and check the C++ class layouts against
+  the crate's own CHString/Provider before replacing the island.
+- **shlobj.h declares every shobjidl interface and shtypes type at pack 1 (OPEN, owed, no lane
+  yet; found 2026-12-18 by msvcrt-homebrew for conformance).** `sdk/include/psdk/shlobj.h:39`
+  opens `<pshpack1.h>` and only then includes `<shtypes.h>` and `<shobjidl.h>` (Wine does the
+  same). In a TU where shlobj.h is the first includer, an interface struct is alignment 1, so a C
+  impl struct `{ IFoo iface; LONG ref; }` is 12 bytes on 64-bit where Rust and natural layout say
+  16. Seen as struct_vs_clang findings for shell32's IApplicationDestinationsImpl /
+  IApplicationDocumentListsImpl (baselined on winedlls11, f9ab2e8994b); benign while such
+  structs stay TU-private. Fix = move those includes above the pshpack1, but that changes
+  interface and shtypes (STRRET, SHITEMID) alignment in every shell module: check the MS SDK's
+  shlobj_core.h first, then run it as its own lane with a full gate and drop the baselines. Field
+  manual: "C 12 vs Rust 16 for a COM impl struct".
+
 - **Text setup can leave the installed FAT short of a file's cluster chain (OPEN, found
   2026-12-13 by crashpad-nopool, intermittent: 1 of 2 NVMe installs).** The installed disk's
   first boot died at once: autochk exited 1, fastfat raised STATUS_FILE_CORRUPT_ERROR and smss's
@@ -850,34 +955,66 @@ Each bullet: idea, source, evidence it is still owed (checked against origin/mas
   (`/tmp/vibeos-cli/20261214-001640-LLKGxp-check-all`). The blind spot is the real bug: find
   why those TUs fail under master's command, and make "unevaluable" count against a ratchet
   rather than pass silently.
-- **Stage time budgets count time spent queued in the host-jobs broker (OPEN, found
-  2026-12-13 by control-plane; lint-rs owns).** With 50-120 jobs waiting, three builds hit their
-  budget and were killed while making progress: upstream-sync's gate (all three builds at
-  3600 s, `/tmp/vibeos-cli/20261213-222121-KdVNfD-gate-i386+amd64+arm64`), lint-rs's amd64
-  `--lockdep` build (twice, ninja 390/430), and smp-bringup's cold i386 build (3 h). Budgets
-  should measure running time, not waiting time, or scale with the broker queue.
-- **Codegen pytest cases hit the 300 s pytest-timeout under concurrent host load (OPEN, found
-  2026-12-15 by the integrator, batch 392; owner lint-rs).** Seven unrelated cases
-  (test_resource_codegen, test_binding_codegen, test_module_codegen, test_gen_suites,
-  test_gen_ctype_tables, test_compiler_codegen, …) timed out together in a 46-minute gate while
-  a lane's full build ran alongside: `/tmp/vibeos-cli/20261215-130531-9UL42O-gate-i386+amd64+arm64`.
-  Same family as the stage-budget entry above: a wall-clock budget that counts waiting for CPU
-  as the test's own time. Fix: budget under the broker (or scale with its queue), or make the
-  slow cases cheaper; a flat 300 s is not a property of the code under test.
 - **pyright sometimes can't resolve rustconv's sibling imports under load (OPEN, unproven
   cause, seen twice 2026-12-13/14 by conformance).** `cpp_cohort`'s `from host_provenance
   import` / `from macro_contract import` give 5 errors in check-tooling
   (`/tmp/vibeos-cli/20261213-231558-4WLgbq-check-tooling-all`,
   `/tmp/vibeos-cli/20261214-004931-bRGXZi-check-tooling-all`); the same command re-run alone
   gives 0. A gate that hits it: re-run, don't bounce, and add the run dir here.
-- **amd64 pool corruption in process teardown: BUGCHECK 0x1E and 0x19 (OPEN, found
-  2026-12-13 by fex; smp-bringup owns).** **2 of 6 boots** that ran the appstorm32 payload
+- **amd64 appstorm32: the launcher wedges in CreateProcess, its 32-bit FS base pointing past
+  its TEB (ROOT-CAUSED by fex, fix `e9d08277659` on `wow64-syswow64-exes`, not yet on master
+  2026-12-18; found the same day by smp-bringup; fex owns).** 7 of 24 boots
+  of amd64 `--smp 2` appstorm32 hit `PAYLOAD_FAIL` after the suite's 2h timeout: 2 of 12 on
+  `67d73577b78` (`~/vibeos-flake-farm/fails/20261218-022528-amd64-PAYLOAD_FAIL`,
+  `20261218-034223-…`) and 5 of 12 on `3b3cd1a7a6c` (`20261218-065836-…`, `072311-…`,
+  `092242-…`, `092421-…`, `112530-…`). All seven preserve serial + hang-cpustate. The difference
+  between the two rates is not significant (Fisher p ≈ 0.37), and the signature is identical.
+  - **Shape, identical in all seven:** an app finishes (msconfig crashing with 0xc0000005, or
+    mmc_new, mplay32, cpl-desk, drwtsn32 exiting normally, so this is not crash-exit handling).
+    The launcher opens the next image, the kernel builds its PEB32, and then the launcher's own
+    CreateProcess faults: `[FEX-WOW64C] guest fault c0000005 eip=7c567e76`, AV read at
+    `0x7ffeX018` (X differs per run). `7c567e76` = `kernel32!BasePushProcessParameters+0xa6`.
+    The 32-bit SEH dispatch then faults on the same address in
+    `ntdll!RtlEnterCriticalSection+0x8` (`7e0400c8`), and the log stops. Both CPUs then sit in
+    the idle HLT (same RIP 5 s apart): every thread blocked, nothing spins.
+  - **Root cause (fex, `e9d08277659`):** `+0x18` is `TEB->Self`, read through `fs:`.
+    `KiSwapContextResume` asked `ApcState.Process` (the ATTACHED process) whether the incoming
+    thread is WoW64. CreateProcess attaches the parent's thread to the child before the child's
+    `Wow64Process` is set, so a switch-in inside that window skipped the CMTEB descriptor rewrite
+    and the thread ran on the previous thread's TEB32 base. The fix keys it on the owning process.
+  - **Discriminator:** the `eip=7c567e76` fault appears in exactly the hung boots, and in none of
+    the 17 clean ones across both farms.
+  - **To close:** once the fix is on master, re-farm appstorm32 (the command in the next entry)
+    and expect no `eip=7c567e76`. The same commit fails a stalled appstorm32 after 300 s, not 2 h.
+- **amd64 pool corruption in process teardown: BUGCHECK 0x1E and 0x19 (NOT REPRODUCED since
+  2026-12-18, likely fixed by batch 410; not closed; found 2026-12-13 by fex; smp-bringup owns).** **2 of 6 boots** that ran the appstorm32 payload
   hit it; the 16 vdmprobe-only boots were all clean (22 payload-workload serial logs in all:
   in a `--repeat` run, boot and payload stages are separate QEMU sessions). Both hits were
   without a tripwire; none of the 4 clean appstorm32 boots caught anything, 1 under
   `SPECIALPOOL=MRGN` and 2 under `SPECIALPOOL=*`, so special pool has not caught it yet.
   Both are in MM's section teardown as a process exits. Symbolize with **ntkrnlmp.exe** (the
   smoke boots `-smp 2`; `ntoskrnl.exe` gives wrong names at the same offsets):
+  - **Not reproduced on `67d73577b78`: 0 of 12 (2026-12-18, smp-bringup), likely fixed by
+    batch 410** (the proto-PTE demand-zero OOM path; the bisect note below predicted exactly this
+    if they shared a root). Farm `/tmp/vibeos-cli/20261218-000911-ZJQpTV-farm-all` (amd64
+    `--smp 2`, appstorm32, no tripwire). At fex's 2-of-6 rate, 0 of 12 is ~0.8% likely by chance.
+    Also 0 of 12 with the INDELETE fix below (`20261218-044526-OtjGFc-farm-all`, `3b3cd1a7a6c`).
+    Re-farm it as the regression check for any MM batch (needs build-i386 from the same tree):
+    `VIBEOS_PAYLOAD=appstorm32 ./vibeos-cli build --arch amd64 && ./vibeos-cli farm --arches amd64 --smp 2 --workers 2 --boots 12 --payload appstorm32`.
+    Expect the launcher FS/TEB hang (its own entry, ~29% of boots) among the failures until it is
+    fixed; count only bugchecks for this entry.
+  - **A related SMP race, fixed regardless (2026-12-18):** `MmGetSegmentRmap` had the C's
+    `MM_SEGMENT_INDELETE` check stubbed to `false`, so page-out on another CPU
+    (`MmPageOutPhysicalAddress` → `MmGetSectionAssociation`) could take the refcount 0 → 1 on a
+    segment `MmDereferenceSegmentWithLock` was freeing. vibeos-lint `scan_stubbed_condition` now
+    rejects that shape. Why special pool can't see an rmap use-after-free: `MrMp` entries recycle
+    through an NPAGED lookaside (depth 50) and never reach ExFreePool, so arming `pMrM` needs a
+    lookaside bypass first (as IoAllocateIrp has for `Irp `).
+  - **Another candidate cause, not shown to be this one (2026-12-18):** the amd64 and i386 TLB
+    shootdowns could skip a CPU. `KeInvalidateTlbEntry` / `KeFlushProcessTb` flush locally, then
+    call the shootdown at the caller's IRQL; a thread that migrated in between never flushed the
+    CPU it was now on (and amd64, reading its CPU mask before raising, could skip the one it
+    left). Fix: branch `prcb-pin`, `780e28e1111`.
   - `0x1E` (`/tmp/vibeos-cli/20261213-085903-xTfllu-smoke-amd64`, vdmprobe+appstorm32,
     as vdmprobe.exe exited): `MmCleanProcessAddressSpace` → `MiRosCleanupMemoryArea` →
     `MiRosUnmapViewOfSection` → `MmUnmapViewOfSegment` → `ExFreePoolWithTag(TAG_MM_REGION)`
@@ -5406,7 +5543,11 @@ Field-manual § pointers hold the full writeups. **Update on state change.**
   seeded from N rounds and record a *distribution* (or the underlying nondeterminism is fixed),
   re-seeding is not a fix for any of these — it just re-rolls the dice.
   - amd64 also showed `MmMdl: OK -> NO-END` once in 16 (a hang, not a fail) — worth watching,
-    single occurrence, not yet a claim.
+    single occurrence, not yet a claim. **Second sighting 2026-12-18:** gate
+    `/tmp/vibeos-cli/20261218-093743-B6uF9L-gate-i386+amd64+arm64`, conf-amd64 first attempt:
+    `MmMdl: OK -> TIMEOUT`, and every kmtest after it (MmSection, MmReservedMapping*, Npfs*,
+    61 in all) went NO-END, i.e. the guest hung inside MmMdl. The retry passed. The branch
+    changed only user-mode msi/rpcrt4, and the host was under heavy multi-lane build load.
   Deterministic-vs-flaky is only separable because rounds are repeated on one frozen media and
   recorded per-round; a single sweep reports all five of these identically.
 - **arm64 sweep failures — SUPERSEDED by the `MmDeleteRmap` root cause below; kept only for the
