@@ -1285,15 +1285,34 @@ pub unsafe extern "system" fn MmCanFileBeTruncated(
     Ret
 }
 
+/// Free every cached page of an image segment; 0 if one is mapped or in the page file. The caller
+/// holds a reference on the image: each page freed here drops one.
 unsafe fn MiPurgeImageSegment(Segment: PMM_SECTION_SEGMENT) -> BOOLEAN {
     MmLockSectionSegment(Segment as PVOID);
-    let PageTable = RtlEnumerateGenericTable(core::ptr::addr_of_mut!((*Segment).PageTable), 1u8);
-    if PageTable.is_null() {
-        MmUnlockSectionSegment(Segment as PVOID);
-        return 1u8;
+    // By index, not RtlEnumerateGenericTable: the lookups below splay the tree being walked. Tables
+    // only go away with the segment, so the count holds while it is locked.
+    let table = core::ptr::addr_of_mut!((*Segment).PageTable);
+    for element in 0..RtlNumberGenericTableElements(table) {
+        let page_table = RtlGetElementGenericTable(table, element) as PCACHE_SECTION_PAGE_TABLE;
+        for i in 0..(*page_table).PageEntries.len() {
+            let mut offset = LARGE_INTEGER {
+                QuadPart: (*page_table).FileOffset.QuadPart + (i * PAGE_SIZE as usize) as i64,
+            };
+            // Not a raw read as in the C: this takes the page back if it is on the standby list.
+            let entry = MmGetPageEntrySectionSegment(Segment as PVOID, core::ptr::addr_of!(offset.QuadPart));
+            if entry == 0 {
+                continue;
+            }
+            if IS_SWAP_FROM_SSE(entry) || SHARE_COUNT_FROM_SSE(entry) > 0 {
+                MmUnlockSectionSegment(Segment as PVOID);
+                return 0u8;
+            }
+            MmSetPageEntrySectionSegment(Segment, &mut offset, 0);
+            MmReleasePageMemoryConsumer(MC_USER, PFN_FROM_SSE(entry));
+        }
     }
     MmUnlockSectionSegment(Segment as PVOID);
-    0u8
+    1u8
 }
 
 #[no_mangle]
@@ -1324,23 +1343,42 @@ pub unsafe extern "system" fn MmFlushImageSection(
             return 0u8;
         }
 
-        (*ImageSectionObject).SegFlags |= 0x80000000;
+        (*ImageSectionObject).SegFlags |= MM_IMAGE_SECTION_FLUSH_DELETE;
         InterlockedIncrement64(core::ptr::addr_of_mut!((*ImageSectionObject).RefCount) as *mut i64);
         MiReleasePfnLock(OldIrql);
 
+        let mut purged = true;
         for i in 0..(*ImageSectionObject).NrSegments {
-            if MiPurgeImageSegment(&mut *(*ImageSectionObject).Segments.add(i as usize)) == 0 {
+            if MiPurgeImageSegment((*ImageSectionObject).Segments.add(i as usize)) == 0 {
+                purged = false;
                 break;
             }
         }
 
+        // Ours should be the last reference, so that dropping it frees the image. A page taken from
+        // standby holds one until the balancer clears its slot, and page-out takes one briefly.
         OldIrql = MiAcquirePfnLock();
-        if (*ImageSectionObject).SegFlags & 0x80000000 == 0 {
-            MmDereferenceSegmentWithLock(&mut *(*ImageSectionObject).Segments, OldIrql);
-            return 0u8;
+        let mut tries = 0;
+        while purged
+            && tries < 100
+            && (*ImageSectionObject).SegFlags & MM_IMAGE_SECTION_FLUSH_DELETE != 0
+            && core::ptr::read_volatile(core::ptr::addr_of!((*ImageSectionObject).RefCount)) > 1
+        {
+            MiReleasePfnLock(OldIrql);
+            crate::mm::standby::MiRosStandbyDrainRepurposed();
+            KeDelayExecutionThread(0i8, 0u8, core::ptr::addr_of!(TinyTime) as *mut _);
+            OldIrql = MiAcquirePfnLock();
+            tries += 1;
         }
-        MmDereferenceSegmentWithLock(&mut *(*ImageSectionObject).Segments, OldIrql);
-        return 1u8;
+
+        // A section created meanwhile clears the flag. Otherwise, with references left, the old image
+        // stays attached to the file: deny the write rather than let the next run execute old pages.
+        // The C asserts here and returns TRUE.
+        let gone = purged
+            && (*ImageSectionObject).SegFlags & MM_IMAGE_SECTION_FLUSH_DELETE != 0
+            && core::ptr::read_volatile(core::ptr::addr_of!((*ImageSectionObject).RefCount)) == 1;
+        MmDereferenceSegmentWithLock((*ImageSectionObject).Segments, OldIrql);
+        return gone as BOOLEAN;
     }
     0u8
 }
