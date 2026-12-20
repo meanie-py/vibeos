@@ -252,36 +252,31 @@ pub unsafe extern "system" fn CmpInsertKeyHash(
 pub unsafe extern "system" fn CmpGetNameControlBlock(NodeName: PUNICODE_STRING) -> PCM_NAME_CONTROL_BLOCK {
     let NodeName = opaque_ptr(NodeName);
     let mut Ncb: PCM_NAME_CONTROL_BLOCK = core::ptr::null_mut();
-    let mut ConvKey: u32 = 0;
     let mut p: *mut u16;
     let mut pp: *mut u16;
     let mut i: u32;
-    let mut IsCompressed: u8 = 1u8;
     let mut Found: u8 = 0u8;
     let mut HashEntry: PCM_NAME_HASH;
     let mut NcbSize: u32;
-    let mut Length: u16;
 
-    p = (*NodeName).Buffer;
-    i = 0;
-    while i < (*NodeName).Length as u32 {
-        if *p != 0x5Cu16 {
-            ConvKey = COMPUTE_HASH_CHAR(ConvKey, *p);
-        }
-        p = p.offset(1);
-        i += core::mem::size_of::<u16>() as u32;
-    }
-
-    Length = ((*NodeName).Length / core::mem::size_of::<u16>() as u16) as u16;
-    i = 0;
-    while i < ((*NodeName).Length / core::mem::size_of::<u16>() as u16) as u32 {
-        if (*(*NodeName).Buffer.offset(i as isize)) > 0xFFu16 {
-            Length = (*NodeName).Length;
-            IsCompressed = 0u8;
-            break;
-        }
-        i += 1;
-    }
+    // CmpCreateKeyControlBlock supplies a stable parser component. Hash
+    // the original units and decide the cache encoding in the same pass.
+    let Ok((ConvKey, IsCompressed, Length)) = crate::cmparse::key_parts(*NodeName)
+        .with_units(|text| {
+            let mut hash = 0;
+            let mut compressed = true;
+            for &unit in text {
+                if unit != 0x5c {
+                    hash = COMPUTE_HASH_CHAR(hash, unit);
+                }
+                compressed &= unit <= 0xff;
+            }
+            let bytes = if compressed { text.len() } else { core::mem::size_of_val(text) };
+            (hash, compressed as u8, bytes as u16)
+        })
+    else {
+        return core::ptr::null_mut();
+    };
 
     CmpAcquireNcbLockExclusiveByKey(ConvKey);
 
@@ -671,10 +666,8 @@ pub unsafe extern "system" fn CmpCreateKeyControlBlock(
     let mut FoundKcb: PCM_KEY_CONTROL_BLOCK = core::ptr::null_mut();
     let mut NodeName: _UNICODE_STRING;
     let mut ConvKey: u32 = 0;
-    let mut i: u32;
     let mut IsFake: u8;
     let mut HashLock: u8;
-    let mut p: *mut u16;
 
     // C: HiveFlags & HIVE_IS_UNLOADING (0x20). 0x200 is not a HiveFlags bit at all,
     // so this guard never fired for any hive in any state.
@@ -690,22 +683,25 @@ pub unsafe extern "system" fn CmpCreateKeyControlBlock(
         ConvKey = (*Parent).__bindgen_anon_2.__bindgen_anon_1.ConvKey;
     }
 
+    // A captured parse component or the static registry root. End the
+    // borrow before advancing the descriptor or acquiring a hash lock.
     NodeName = *KeyName;
-
-    while NodeName.Length != 0 && (*NodeName.Buffer == 0x005C) {
-        NodeName.Buffer = NodeName.Buffer.offset(1);
-        NodeName.Length = NodeName.Length.wrapping_sub(2);
-    }
-
-    p = NodeName.Buffer;
-    i = 0;
-    while i < NodeName.Length as u32 {
-        if *p != 0x005C {
-            ConvKey = COMPUTE_HASH_CHAR(ConvKey, *p);
+    let Ok((skip, hash)) = crate::cmparse::key_parts(NodeName).with_units(|text| {
+        let skip = text.iter().take_while(|&&unit| unit == 0x5c).count();
+        let mut hash = ConvKey;
+        for &unit in &text[skip..] {
+            if unit != 0x5c {
+                hash = COMPUTE_HASH_CHAR(hash, unit);
+            }
         }
-        p = p.offset(1);
-        i = i.wrapping_add(2);
-    }
+        (skip, hash)
+    }) else {
+        return core::ptr::null_mut();
+    };
+    ConvKey = hash;
+    NodeName.Buffer = NodeName.Buffer.wrapping_add(skip);
+    NodeName.Length -= (skip * 2) as u16;
+    NodeName.MaximumLength -= (skip * 2) as u16;
 
     Kcb = CmpAllocateKeyControlBlock();
     if Kcb.is_null() {

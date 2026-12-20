@@ -273,8 +273,14 @@ pub unsafe extern "system" fn NpTranslateAlias(PipeName: PUNICODE_STRING) -> NTS
         return STATUS_SUCCESS;
     }
 
-    /* Check if the name starts with a path separator */
-    BackSlash = (*(*PipeName).Buffer.offset(0) == OBJ_NAME_PATH_SEPARATOR) as BOOLEAN;
+    // The create request owns the file name under the VCB. Keep only
+    // the separator decision before upcasing or switching to an alias.
+    let Ok(absolute) = crate::prefxsup::pipe_parts(*PipeName)
+        .with_units(|text| text.first() == Some(&OBJ_NAME_PATH_SEPARATOR))
+    else {
+        return STATUS_OBJECT_NAME_INVALID;
+    };
+    BackSlash = absolute as BOOLEAN;
     if BackSlash != 0 {
         /* We are only interested in the part after the backslash */
         Length -= size_of::<u16>() as ULONG;
@@ -320,7 +326,9 @@ pub unsafe extern "system" fn NpTranslateAlias(PipeName: PUNICODE_STRING) -> NTS
             PipeName as PCUNICODE_STRING,
             FALSE,
         );
-        // NT_ASSERT(NT_SUCCESS(Status));
+        if !NT_SUCCESS(Status) {
+            return Status;
+        }
         BufferAllocated = FALSE;
     } else {
         /* Upcase the pipe name, allocate the string buffer */
@@ -336,22 +344,20 @@ pub unsafe extern "system" fn NpTranslateAlias(PipeName: PUNICODE_STRING) -> NTS
         BufferAllocated = TRUE;
     }
 
-    /* Did the original name start with a backslash? */
+    // RtlFreeUnicodeString needs the original buffer. Strip the separator
+    // only from a separate, non-owning comparison descriptor.
+    let mut compared = UpcaseString;
     if BackSlash != 0 {
-        /* Skip it for the comparison */
-        UpcaseString.Buffer = UpcaseString.Buffer.offset(1);
-        UpcaseString.Length -= size_of::<u16>() as USHORT;
+        compared.Buffer = compared.Buffer.wrapping_add(1);
+        compared.Length -= size_of::<u16>() as USHORT;
+        compared.MaximumLength -= size_of::<u16>() as USHORT;
     }
-
-    /* Make sure the length matches the "raw" length */
-    // NT_ASSERT(UpcaseString.Length == Length);
-    // NT_ASSERT(CurrentAlias->Name.Length == Length);
 
     /* Loop while we have aliases */
     loop {
         /* Compare the names and check if they match */
         Result = NpCompareAliasNames(
-            addr_of!(UpcaseString) as PCUNICODE_STRING,
+            addr_of!(compared),
             addr_of!((*CurrentAlias).Name) as PCUNICODE_STRING,
         );
         if Result == 0 {
@@ -361,8 +367,9 @@ pub unsafe extern "system" fn NpTranslateAlias(PipeName: PUNICODE_STRING) -> NTS
             /* Did the original name start with a backslash? */
             if BackSlash == 0 {
                 /* It didn't, so skip it in the target name as well */
-                (*PipeName).Buffer = (*PipeName).Buffer.offset(1);
+                (*PipeName).Buffer = (*PipeName).Buffer.wrapping_add(1);
                 (*PipeName).Length -= size_of::<u16>() as USHORT;
+                (*PipeName).MaximumLength -= size_of::<u16>() as USHORT;
             }
             break;
         }
@@ -432,10 +439,14 @@ pub unsafe extern "system" fn NpFsdCreate(DeviceObject: PDEVICE_OBJECT, Irp: PIR
 
             'quickie: {
                 if FileName.Length != 0 {
-                    if (FileName.Length as usize == size_of::<u16>())
-                        && (*FileName.Buffer.offset(0) == OBJ_NAME_PATH_SEPARATOR)
-                        && RelatedFileObject.is_null()
-                    {
+                    // Inspect the captured create name before alias translation.
+                    let Ok(root) = crate::prefxsup::pipe_parts(FileName)
+                        .with_units(|text| text == [OBJ_NAME_PATH_SEPARATOR])
+                    else {
+                        IoStatus.__bindgen_anon_1.Status = STATUS_OBJECT_NAME_INVALID;
+                        break 'quickie;
+                    };
+                    if root && RelatedFileObject.is_null() {
                         IoStatus = NpOpenNamedPipeRootDirectory(
                             (*NpVcb).RootDcb,
                             FileObject,
@@ -482,8 +493,10 @@ pub unsafe extern "system" fn NpFsdCreate(DeviceObject: PDEVICE_OBJECT, Irp: PIR
                         Prefix.Length = 0;
                     }
                 } else {
-                    if (FileName.Length as usize <= size_of::<u16>())
-                        || (*FileName.Buffer.offset(0) != OBJ_NAME_PATH_SEPARATOR)
+                    // A translated name can now point to the immutable alias table.
+                    if crate::prefxsup::pipe_parts(FileName)
+                        .with_units(|text| text.len() > 1 && text.first() == Some(&OBJ_NAME_PATH_SEPARATOR))
+                        != Ok(true)
                     {
                         IoStatus.__bindgen_anon_1.Status = STATUS_OBJECT_NAME_INVALID;
                         break 'quickie;
@@ -492,6 +505,10 @@ pub unsafe extern "system" fn NpFsdCreate(DeviceObject: PDEVICE_OBJECT, Irp: PIR
                     Fcb = NpFindPrefix(addr_of_mut!(FileName), 1, addr_of_mut!(Prefix));
                 }
 
+                if Fcb.is_null() {
+                    IoStatus.__bindgen_anon_1.Status = STATUS_OBJECT_NAME_INVALID;
+                    break 'quickie;
+                }
                 if Prefix.Length != 0 {
                     IoStatus.__bindgen_anon_1.Status = if (*Fcb).NodeType != NPFS_NTC_FCB {
                         STATUS_OBJECT_NAME_NOT_FOUND
@@ -851,12 +868,19 @@ unsafe fn create_named_pipe(
     NpAcquireExclusiveVcb();
 
     'quickie: {
+        // The VCB is held and the create IRP still owns the file name.
+        let Ok((units, absolute)) = crate::prefxsup::pipe_parts(FileName)
+            .with_units(|text| (text.len(), text.first() == Some(&OBJ_NAME_PATH_SEPARATOR)))
+        else {
+            IoStatus.__bindgen_anon_1.Status = STATUS_OBJECT_NAME_INVALID;
+            break 'quickie;
+        };
         if !RelatedFileObject.is_null() {
             Fcb = (((*RelatedFileObject).FsContext as ULONG_PTR) & !1) as PNP_FCB;
             if Fcb.is_null()
                 || ((*Fcb).NodeType != NPFS_NTC_ROOT_DCB)
-                || ((FileName.Length as usize) < size_of::<u16>())
-                || (*FileName.Buffer.offset(0) == OBJ_NAME_PATH_SEPARATOR)
+                || units == 0
+                || absolute
             {
                 IoStatus.__bindgen_anon_1.Status = STATUS_OBJECT_NAME_INVALID;
                 break 'quickie;
@@ -873,9 +897,7 @@ unsafe fn create_named_pipe(
                 break 'quickie;
             }
         } else {
-            if (FileName.Length as usize <= size_of::<u16>())
-                || (*FileName.Buffer.offset(0) != OBJ_NAME_PATH_SEPARATOR)
-            {
+            if units <= 1 || !absolute {
                 IoStatus.__bindgen_anon_1.Status = STATUS_OBJECT_NAME_INVALID;
                 break 'quickie;
             }
@@ -883,6 +905,10 @@ unsafe fn create_named_pipe(
             Fcb = NpFindPrefix(addr_of_mut!(FileName), 1, addr_of_mut!(Prefix));
         }
 
+        if Fcb.is_null() {
+            IoStatus.__bindgen_anon_1.Status = STATUS_OBJECT_NAME_INVALID;
+            break 'quickie;
+        }
         if Prefix.Length != 0 {
             if (*Fcb).NodeType == NPFS_NTC_ROOT_DCB {
                 IoStatus.__bindgen_anon_1.Status = NpCreateNewNamedPipe(
