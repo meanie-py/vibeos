@@ -62,9 +62,14 @@ gate and apply-rustc-suggestions) and `warning_census`. The 1.100 shape is MEASU
 target dir the 2026-12-10 worktree left (`vibeos-rust1100/sdk/lib/rust/target/cell-link-v1-amd64-25/
 x86_64-pc-windows-gnu/release/build/panic-lean/b8f37e597fd21e33/`): `fingerprint/{lib-*.json,
 output-lib-*, dep-lib-*, invoked.timestamp}` and `out/{<stem>-<hash>.d, lib<stem>-<hash>.{rlib,rmeta}}`,
-the dir hash equal to the file hash. Still on the old layout only: `trim.rs`, `cli_inventory.rs`,
-`replay_sample.rs`, `cli_build_checks.rs:322`, `tools/audit-captures.sh`,
-`tools/ntdll-gated-oracle/run.sh`. Item 6 not started.
+the dir hash equal to the file hash. Also `cli_inventory` (report labels),
+`audit-captures.sh` (globs both) and `ntdll-gated-oracle/run.sh` (asks cargo for the test
+exe, no layout at all). Not needed: `replay_sample.rs` ("fingerprint" there means guest RAM)
+and `cli_build_checks.rs:322` (a test fixture; the isolation check is layout-agnostic).
+**Deferred on purpose: `trim.rs`.** On the 1.100 layout it finds no `.fingerprint` profile,
+so it trims nothing (fails safe: disk grows, nothing is wrongly deleted). A deletion tool
+should learn a new layout against a full real 1.100 tree, so teach it right after the bump,
+before disk pressure matters. Item 6 not started.
 
 1. **Cargo build-dir layout (`deps/`, `.fingerprint/` → `build/<pkg>/<hash>/{out,fingerprint}`).**
    This breaks amd64 and arm64. Code that assumes the old layout (`git grep` counts):
