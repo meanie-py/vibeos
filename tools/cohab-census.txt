@@ -2894,6 +2894,7 @@ dll/win32/windowscodecs/CMakeLists.txt	1	# pngformat.c # replaced by Rust (sdk/l
 dll/win32/windowscodecs/CMakeLists.txt	1	# propertybag.c # replaced by Rust (sdk/lib/rust/windowscodecs-rust/src/windowscodecs/propertybag.rs)
 dll/win32/windowscodecs/CMakeLists.txt	1	# proxy.c # replaced by Rust (sdk/lib/rust/windowscodecs-rust/src/windowscodecs/proxy.rs)
 dll/win32/windowscodecs/CMakeLists.txt	1	# regsvr.c # replaced by Rust (sdk/lib/rust/windowscodecs-rust/src/windowscodecs/regsvr.rs)
+dll/win32/windowscodecs/CMakeLists.txt	1	# rust_setjmp_shim.c # replaced by Rust (sdk/lib/rust/windowscodecs-rust/src/windowscodecs/setjmp_guard.rs)
 dll/win32/windowscodecs/CMakeLists.txt	1	# scaler.c # replaced by Rust (sdk/lib/rust/windowscodecs-rust/src/windowscodecs/scaler.rs)
 dll/win32/windowscodecs/CMakeLists.txt	1	# stream.c # replaced by Rust (sdk/lib/rust/windowscodecs-rust/src/windowscodecs/stream.rs)
 dll/win32/windowscodecs/CMakeLists.txt	1	# tgaformat.c # replaced by Rust (sdk/lib/rust/windowscodecs-rust/src/windowscodecs/tgaformat.rs)
