@@ -36,8 +36,6 @@ checked. Dates are when the cited doc recorded the fact.
    second boot hangs starting an AHCI disk"); `install-smoke --target sata` passes with
    `VIBEOS_INSTALL_PERSIST=0` (`20261219-160157-LwfGfY`). Its persist stage still waits out an
    e1000e device install on q35 (roadmap, OPEN): watch the 9020's I217-LM for the same.
-3. Owed small: `netboot.sh build_setup` adds `DestinationDiskBus` again when the CD already has
-   it (harmless duplicate; make it idempotent).
 
 
 ## 0. Which machine: the bench is a 9020, not a 7010
