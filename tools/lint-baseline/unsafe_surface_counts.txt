@@ -94,7 +94,7 @@ compress 8
 compstui-rust 22
 concfg-rust 31
 condrv-rust 6
-config-rust 343
+config-rust 342
 conime-rust 82
 console-rust 44
 control-rust 8
