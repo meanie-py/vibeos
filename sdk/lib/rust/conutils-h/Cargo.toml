@@ -11,7 +11,7 @@ autobenches = false
 
 [lib]
 # rlib, no dependencies: declarations, three static references and one statement macro.
-# The definitions are conutils-rust's #[no_mangle] exports (and conutils_variadic_shims.c),
+# The definitions are conutils-rust's #[no_mangle] exports (and its variadic.rs trampolines),
 # which every consumer already links through the `conutils` CMake library.
 crate-type = ["rlib"]
 

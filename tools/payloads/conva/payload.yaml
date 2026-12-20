@@ -1,0 +1,20 @@
+# conva — conutils' six `...` entry points (asm trampolines in conutils-rust since 2026-12-20)
+# must pass their arguments to the va_list cores as C's va_start would: register and stack
+# varargs, a double, %I64x, FormatMessage inserts with FORMAT_MESSAGE_ARGUMENT_ARRAY cleared.
+#   tools/payloads/conva/build.sh <arch>
+#   VIBEOS_PAYLOAD=conva ./vibeos-cli build --arch <arch>
+#   ./vibeos-cli smoke --arch <arch> --payload conva
+name: conva
+description: conutils' variadic entry points hand the right va_list to the Rust cores
+
+build_hint: "tools/payloads/conva/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/conva/conva-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/conva.exe
+
+test:
+  launch_marker: "[CONVA] done"
+  pass_marker: "[CONVA] done VERDICT=PASS"
+  launch_drain_secs: 120
