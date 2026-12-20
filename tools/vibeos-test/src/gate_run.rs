@@ -23,7 +23,10 @@ pub fn arches(raw: &str) -> Result<Vec<String>> {
         }
     }
     if out.is_empty() {
-        out = vibeos_build::ARCHES.iter().map(|s| s.to_string()).collect()
+        out = vibeos_build::gate_arches()
+            .iter()
+            .map(|s| s.to_string())
+            .collect()
     }
     Ok(out)
 }
