@@ -3317,7 +3317,9 @@ def _fex_ladder_rides_fake_smoke(monkeypatch):
         "_fex_media_once",
         lambda repo, root: {"arch": "arm64-fex", "ok": True, "exit": 0, "seconds": 0.0},
     )
-    # Likewise `appstorm32:amd64`, which any gate building i386 and amd64 runs.
+    # Likewise `appstorm32:amd64`, which a gate building i386 and amd64 runs when its daily
+    # slot is due; always, here, so the tests never read this worktree's ledger.
+    monkeypatch.setenv("VIBEOS_GATE_APPSTORM32", "always")
     monkeypatch.setattr(
         gate_mod,
         "_appstorm32_once",

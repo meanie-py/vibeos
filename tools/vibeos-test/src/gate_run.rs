@@ -4,6 +4,7 @@ use crate::{callback::Host, Error, Result};
 use serde_json::{json, Value};
 use std::{
     collections::{BTreeMap, BTreeSet},
+    fs,
     path::Path,
 };
 fn s<'a>(v: &'a Value, k: &str, d: &'a str) -> &'a str {
@@ -47,6 +48,40 @@ pub const FEX_NEEDS: &[&str] = &["i386", "amd64", "arm64"];
 /// builds its media is mastered from: x86 apps from build-i386, the image from build-amd64.
 pub const APPSTORM32_LANE: &str = "appstorm32";
 pub const APPSTORM32_NEEDS: &[&str] = &["i386", "amd64"];
+/// The lane is once a day, not every gate: its sweep boots ~22 minutes against ~4 for every
+/// other lane (gate 20261220-172256-jE3pw8: 1308 s), far over the ~3 minutes a gate may grow.
+/// gate_child::appstorm32_lane records each green run here, per worktree; a gate runs the lane
+/// when the last green one is older than APPSTORM32_PERIOD_SECS (a red one keeps it due).
+pub const APPSTORM32_LEDGER: &str = ".cache/appstorm32-last-green.json";
+pub const APPSTORM32_PERIOD_SECS: u64 = 24 * 3600;
+/// Whether this gate runs `appstorm32:amd64`, and why not when it doesn't.
+/// VIBEOS_GATE_APPSTORM32=always|never overrides the schedule.
+pub fn appstorm32_due(repo: &Path, mode: &str, now: u64) -> (bool, String) {
+    match mode {
+        "always" => return (true, String::new()),
+        "never" => return (false, "VIBEOS_GATE_APPSTORM32=never".into()),
+        _ => {}
+    }
+    let last = fs::read(repo.join(APPSTORM32_LEDGER))
+        .ok()
+        .and_then(|b| serde_json::from_slice::<Value>(&b).ok());
+    let Some(at) = last.as_ref().and_then(|v| v["at"].as_u64()) else {
+        return (true, String::new());
+    };
+    let age = now.saturating_sub(at);
+    if age >= APPSTORM32_PERIOD_SECS {
+        return (true, String::new());
+    }
+    (
+        false,
+        format!(
+            "daily lane: last green {:.1}h ago ({}); due again in {:.1}h, or now with VIBEOS_GATE_APPSTORM32=always",
+            age as f64 / 3600.,
+            last.as_ref().and_then(|v| v["run"].as_str()).unwrap_or("?"),
+            (APPSTORM32_PERIOD_SECS - age) as f64 / 3600.
+        ),
+    )
+}
 pub fn retryable(cls: &str, summary: &Value) -> bool {
     RETRYABLE.contains(&cls)
         || (cls == "HANG_TIMEOUT"
@@ -406,7 +441,7 @@ pub fn run(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         fex: FEX_NEEDS.iter().all(|a| requested.iter().any(|r| r == a)),
         fex_started: false,
         fex_media_pending: false,
-        appstorm32: APPSTORM32_NEEDS.iter().all(|a| requested.iter().any(|r| r == a)),
+        appstorm32: false,
         appstorm32_started: false,
         appstorm32_media_pending: false,
     };
@@ -428,6 +463,17 @@ pub fn run(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         return g.host.call("finalize", json!({}));
     }
     let gated = g.host.call("gate_tree_state", json!({}))?;
+    if APPSTORM32_NEEDS.iter().all(|a| requested.iter().any(|r| r == a)) {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs());
+        let mode = std::env::var("VIBEOS_GATE_APPSTORM32").unwrap_or_default();
+        let (due, why) = appstorm32_due(repo, &mode, now);
+        g.appstorm32 = due;
+        if !due {
+            g.stage("appstorm32:amd64", "skip", why, 0, 0., vec![])?;
+        }
+    }
     if !g.fex && requested.iter().any(|a| a == "arm64") {
         // A partial gate never mints a push stamp, so this cannot let anything land.
         g.stage(
@@ -827,5 +873,35 @@ pub fn dispatch(repo: &Path, r: &Value, host: &mut dyn Host) -> Result<Value> {
         "gate_arches" => Ok(json!(arches(s(a, "raw", ""))?)),
         "gate_retryable" => Ok(json!(retryable(s(a, "classification", ""), &a["summary"]))),
         op => Err(Error::new(format!("unknown gate operation {op}"))),
+    }
+}
+
+#[cfg(test)]
+mod appstorm32_schedule_tests {
+    use super::*;
+    #[test]
+    fn the_appstorm32_lane_runs_once_a_day_and_while_red() {
+        let d = tempfile::tempdir().unwrap();
+        let now = 10 * APPSTORM32_PERIOD_SECS;
+        // Never green here: due.
+        assert!(appstorm32_due(d.path(), "", now).0);
+        fs::create_dir_all(d.path().join(".cache")).unwrap();
+        let green = |at: u64| {
+            fs::write(
+                d.path().join(APPSTORM32_LEDGER),
+                serde_json::to_vec(&json!({"at":at,"run":"/tmp/x"})).unwrap(),
+            )
+            .unwrap()
+        };
+        green(now - 3600);
+        let (due, why) = appstorm32_due(d.path(), "", now);
+        assert!(!due && why.contains("last green 1.0h ago (/tmp/x)"), "{why}");
+        assert!(appstorm32_due(d.path(), "always", now).0);
+        green(now - APPSTORM32_PERIOD_SECS);
+        assert!(appstorm32_due(d.path(), "", now).0);
+        assert!(!appstorm32_due(d.path(), "never", now).0);
+        // A corrupt record is not a green run.
+        fs::write(d.path().join(APPSTORM32_LEDGER), b"{").unwrap();
+        assert!(appstorm32_due(d.path(), "", now).0);
     }
 }

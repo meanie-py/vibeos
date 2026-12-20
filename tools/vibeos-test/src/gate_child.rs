@@ -401,6 +401,17 @@ pub fn appstorm32_lane(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Va
     smoke_args["env"] = smoke_env;
     let mut r = smoke(repo, &smoke_args, host)?;
     r["arch"] = json!("appstorm32");
+    if r["ok"] == true {
+        // The once-a-day schedule's record (gate_run::appstorm32_due).
+        let ledger = repo.join(gate_run::APPSTORM32_LEDGER);
+        if let Some(dir) = ledger.parent() {
+            fs::create_dir_all(dir)?;
+        }
+        let at = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs());
+        fs::write(&ledger, serde_json::to_vec(&json!({"at":at,"run":s(a, "root", "")}))?)?;
+    }
     Ok(r)
 }
 /// CPUs the gate's conformance lanes boot with (the smoke lanes' `--smp 2`, gate_run.rs submit).
