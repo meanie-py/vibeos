@@ -4273,7 +4273,9 @@ CONTROLS: list[Control] = [
         name="scan_empty_lock_primitive",
         script="tools/vibeos-lint/src/rules/empty_lock_primitive.rs",
         bad={"pcibus.rs": "unsafe fn KeAcquireSpinLockAtDpcLevel(_l: *mut usize) {}\n"},
-        good={"pcibus.rs": "unsafe fn KeAcquireSpinLockAtDpcLevel(l: *mut usize) { kx_acquire(l) }\n"},
+        good={
+            "pcibus.rs": "unsafe fn KeAcquireSpinLockAtDpcLevel(l: *mut usize) { kx_acquire(l) }\n"
+        },
     ),
 ]
 
