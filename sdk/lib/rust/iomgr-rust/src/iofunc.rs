@@ -1,3 +1,4 @@
+use core::sync::atomic::{AtomicU32, Ordering::SeqCst};
 use ntkrnl_sys::globals::*;
 use ntkrnl_sys::base::*;
 use ntkrnl_sys::constants::*;
@@ -404,8 +405,8 @@ const IoWriteAccess: u32 = 1;
 
 // CC globals
 extern "system" {
-    static mut CcDataFlushes: ULONG;
-    static mut CcDataPages: LONG;
+    static CcDataFlushes: AtomicU32;
+    static CcDataPages: AtomicU32;
 }
 
 #[no_mangle]
@@ -1341,9 +1342,9 @@ pub unsafe extern "system" fn IoSynchronousPageWrite(
     if !(*FileObject).SectionObjectPointer.is_null()
         && !(*(*FileObject).SectionObjectPointer).SharedCacheMap.is_null()
     {
-        InterlockedIncrement(core::ptr::addr_of_mut!(CcDataFlushes) as *mut LONG);
+        CcDataFlushes.fetch_add(1, SeqCst);
         let pages = ((MmGetMdlByteCount(Mdl) + 0xFFF) >> 12) as LONG;
-        InterlockedExchangeAdd(core::ptr::addr_of_mut!(CcDataPages) as *mut LONG, pages);
+        CcDataPages.fetch_add(pages as u32, SeqCst);
     }
 
     DeviceObject = IoGetRelatedDeviceObject(FileObject);

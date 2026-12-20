@@ -1,6 +1,7 @@
 //! write.rs — write.c: Pipes Writing (NpCommonWrite / NpFsdWrite / NpFastWrite).
 #![allow(non_snake_case, non_camel_case_types, dead_code, unused_imports, unused_variables, unused_mut, unused_parens, unused_assignments)]
 
+use core::sync::atomic::{AtomicI32, Ordering::SeqCst};
 use ntkrnl_sys::token::{with_token, BelowDispatch};
 use core::ptr::{addr_of, addr_of_mut, null_mut};
 use ntkrnl_sys::base::{
@@ -28,7 +29,7 @@ use crate::writesup::NpWriteDataQueue;
 const IO_NO_INCREMENT: LONG = 0; // xdk/iotypes.h: #define IO_NO_INCREMENT 0
 
 // write.c globals
-pub static mut NpSlowWriteCalls: LONG = 0;
+pub static NpSlowWriteCalls: AtomicI32 = AtomicI32::new(0);
 pub static mut NpFastWriteTrue: ULONG = 0;
 pub static mut NpFastWriteFalse: ULONG = 0;
 
@@ -189,7 +190,7 @@ pub unsafe extern "system" fn NpFsdWrite(
     let mut IoStack: *mut IO_STACK_LOCATION;
     let mut IoStatus: IO_STATUS_BLOCK = core::mem::zeroed();
     // PAGED_CODE();
-    NpSlowWriteCalls += 1;
+    NpSlowWriteCalls.fetch_add(1, SeqCst);
 
     IoStack = IoGetCurrentIrpStackLocation(Irp);
 

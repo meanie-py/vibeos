@@ -1,3 +1,4 @@
+use core::sync::atomic::{AtomicU32, Ordering::SeqCst};
 use ntkrnl_sys::base::*;
 use ntkrnl_sys::ke::*;
 use ntkrnl_sys::mm::*;
@@ -85,22 +86,22 @@ const LockQueueMasterLock: i32 = 0x00000005;
 #[no_mangle]
 pub static mut CcRosTraceLevel: ULONG = 0;
 #[no_mangle]
-pub static mut CcFastMdlReadWait: ULONG = 0;
+pub static CcFastMdlReadWait: AtomicU32 = AtomicU32::new(0);
 #[no_mangle]
-pub static mut CcFastMdlReadNotPossible: ULONG = 0;
+pub static CcFastMdlReadNotPossible: AtomicU32 = AtomicU32::new(0);
 #[no_mangle]
-pub static mut CcFastReadNotPossible: ULONG = 0;
+pub static CcFastReadNotPossible: AtomicU32 = AtomicU32::new(0);
 #[no_mangle]
-pub static mut CcFastReadWait: ULONG = 0;
+pub static CcFastReadWait: AtomicU32 = AtomicU32::new(0);
 #[no_mangle]
-pub static mut CcFastReadNoWait: ULONG = 0;
+pub static CcFastReadNoWait: AtomicU32 = AtomicU32::new(0);
 #[no_mangle]
-pub static mut CcFastReadResourceMiss: ULONG = 0;
+pub static CcFastReadResourceMiss: AtomicU32 = AtomicU32::new(0);
 
 #[no_mangle]
-pub static mut CcDataPages: ULONG = 0;
+pub static CcDataPages: AtomicU32 = AtomicU32::new(0);
 #[no_mangle]
-pub static mut CcDataFlushes: ULONG = 0;
+pub static CcDataFlushes: AtomicU32 = AtomicU32::new(0);
 
 #[no_mangle]
 pub unsafe extern "system" fn CcInitCacheZeroPage() {
