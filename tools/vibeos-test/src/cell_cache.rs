@@ -35,7 +35,7 @@ use std::time::{Duration, SystemTime};
 // Lives in vibeos-test, not vibeos-build: vibeos-build's lib.rs and main.rs are code in
 // the artifact store's identity, so a module there would rebuild every stored body.
 
-pub const SCHEMA: &str = "vibeos-cell-cache-v2";
+pub const SCHEMA: &str = "vibeos-cell-cache-v3";
 const TOKEN: &str = "@VIBEOS_ROOT@";
 /// Environment reactos-link reads that shapes the PE (its env::var / rerun-if-env set).
 const KEYED_ENV: &[&str] = &[
@@ -457,7 +457,8 @@ impl Cache {
         v.truncate(MAX_LISTS);
         v
     }
-    /// The entry the inputs select: (output blobs in spec order, local depfile text).
+    /// The entry the inputs select: (output blobs in spec order, then `blob\tname` per C
+    /// archive; local depfile text).
     fn lookup(&self, action: &str, spec: &Spec, roots: &Roots, scope: &Scope) -> Result<Option<(Vec<String>, String)>> {
         let mut memo = HashMap::new();
         for (_, list) in self.lists(action) {
@@ -466,7 +467,7 @@ impl Cache {
             let Ok(text) = fs::read_to_string(&entry) else { continue };
             let mut blobs: Vec<String> = text.lines().map(String::from).collect();
             let Some(dep) = blobs.pop() else { continue };
-            if blobs.iter().chain([&dep]).all(|b| vibeos_build::artifact_store::key(b).is_ok() && self.blob(b).is_file()) {
+            if blobs.iter().chain([&dep]).map(|b| b.split('\t').next().unwrap_or(b)).all(|b| vibeos_build::artifact_store::key(b).is_ok() && self.blob(b).is_file()) {
                 let bytes = self.read_blob(&dep)?;
                 let text = roots.expand(std::str::from_utf8(&bytes)
                     .map_err(|_| Error::from("cell-cache: invalid depfile"))?);
@@ -522,11 +523,60 @@ fn run_chain(spec: &Spec) -> Result<i32> {
             fs::remove_file(&marker)?;
         }
     }
+    if let Some(dir) = restored_objs(spec).filter(|d| d.exists()) {
+        fs::remove_dir_all(dir)?;
+    }
     let c = &spec.cmd;
     let first = c.first().ok_or("cell-cache: no command after --")?;
     let st = Command::new(first).args(&c[1..]).status()
         .map_err(|e| Error::from(format!("cell-cache: cannot run {first}: {e}")))?;
     Ok(st.code().unwrap_or(1))
+}
+
+/// The crate the edge builds (`cargo build -p <crate>`).
+fn cell_crate(spec: &Spec) -> Option<&str> {
+    let at = spec.cmd.iter().position(|a| a == "-p")?;
+    spec.cmd.get(at + 1).map(String::as_str)
+}
+
+/// Where a hit puts the cell's C archives: `<release>/<crate>.cell-objs`, outside cargo's own
+/// OUT_DIR so cargo never mistakes them for its own. vibeos-lint's scan_dropped_shim_members
+/// compares them with the linked PE.
+fn restored_objs(spec: &Spec) -> Option<PathBuf> {
+    Some(Path::new(&spec.outs[0]).parent()?.join(format!("{}.cell-objs", cell_crate(spec)?)))
+}
+
+/// The `out/objs/lib*.a` this run linked from: those of the crate's OUT_DIR the depfile names.
+/// Some cells' depfiles name none (dxgthk, kdstub); then it is the one whose script ran last.
+fn linked_objs(spec: &Spec, dep_text: &str) -> Result<Vec<PathBuf>> {
+    let (Some(krate), Some(release)) = (cell_crate(spec), Path::new(&spec.outs[0]).parent()) else {
+        return Ok(vec![]);
+    };
+    let Ok(units) = fs::read_dir(release.join("build")) else { return Ok(vec![]) };
+    let mut newest: Option<((bool, SystemTime), PathBuf)> = None;
+    for unit in units.flatten().map(|e| e.path()) {
+        let name = unit.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        if name.rsplit_once('-').map(|(c, _)| c) != Some(krate) {
+            continue;
+        }
+        // Cargo writes `output` when the script finishes; the script's own unit has none.
+        let Ok(ran) = fs::metadata(unit.join("output")).and_then(|m| m.modified()) else { continue };
+        let rank = (dep_text.contains(&format!("/release/build/{name}/out/")), ran);
+        if newest.as_ref().is_none_or(|(r, _)| rank > *r) {
+            newest = Some((rank, unit));
+        }
+    }
+    let Some(objs) = newest.map(|(_, u)| u.join("out/objs")).filter(|d| d.is_dir()) else { return Ok(vec![]) };
+    let mut found = vec![];
+    for e in fs::read_dir(objs)? {
+        let p = e?.path();
+        let name = p.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        if name.starts_with("lib") && name.ends_with(".a") && p.is_file() {
+            found.push(p);
+        }
+    }
+    found.sort();
+    Ok(found)
 }
 
 fn restored_marker(out: &str) -> PathBuf {
@@ -591,9 +641,10 @@ fn serve_with(spec: &Spec, cache: &Cache, roots: &Roots, env: &BTreeMap<String, 
     tools.extend(toolchain.iter().map(|(k, v)| (k.clone(), v.clone())));
     let action = action_key(spec, roots, env, &tools);
     let lookup = || -> Result<bool> {
-        let Some((outs, text)) = cache.lookup(&action, spec, roots, &scope)? else {
+        let Some((blobs, text)) = cache.lookup(&action, spec, roots, &scope)? else {
             return Ok(false);
         };
+        let (objs, outs): (Vec<_>, Vec<_>) = blobs.into_iter().partition(|b| b.contains('\t'));
         if outs.len() != spec.outs.len() {
             return Ok(false);
         }
@@ -609,6 +660,16 @@ fn serve_with(spec: &Spec, cache: &Cache, roots: &Roots, env: &BTreeMap<String, 
             // restored one leaves out (vibeos-lint's rust_ub_deny reads the store blobs).
             fs::write(restored_marker(o), &text)?;
             restore(Path::new(o), &bytes)?;
+        }
+        if let Some(dir) = restored_objs(spec) {
+            if dir.exists() {
+                fs::remove_dir_all(&dir)?;
+            }
+            // Made even when empty: "this cell built no such archive" is an answer.
+            fs::create_dir_all(&dir)?;
+            for (id, name) in objs.iter().filter_map(|o| o.split_once('\t')) {
+                restore(&dir.join(name), &cache.read_blob(id)?)?;
+            }
         }
         // A fresh consumer has neither the producer's Cargo intermediates
         // nor its store pins. Keep the same external inputs as record().
@@ -739,6 +800,10 @@ fn record(spec: &Spec, cache: &Cache, roots: &Roots, scope: &Scope, action: &str
     let mut blobs = vec![];
     for o in &spec.outs {
         blobs.push(cache.put_blob(&fs::read(o)?)?);
+    }
+    for a in linked_objs(spec, &dep_text)? {
+        let name = a.file_name().unwrap().to_string_lossy().into_owned();
+        blobs.push(format!("{}\t{name}", cache.put_blob(&fs::read(&a)?)?));
     }
     blobs.push(cache.put_blob(roots.norm(&dep_text).as_bytes())?);
     let dir = cache.action_dir(action);
@@ -1063,6 +1128,36 @@ mod tests {
         assert!(!fs::read_to_string(&f.spec.depfile).unwrap().contains(blob.to_str().unwrap()));
         fs::remove_file(&blob).unwrap();
         assert!(!go(&f, &BTreeMap::new()).hit, "its body is gone from the store");
+    }
+
+    #[test]
+    fn a_hit_restores_the_c_archives_of_the_linked_out_dir() {
+        let mut f = fixture();
+        f.spec.cmd.extend(["-p".into(), "x-cargo".into()]);
+        let release = Path::new(&f.spec.outs[0]).parent().unwrap().to_path_buf();
+        let unit = |hash: &str, text: &str, age: u64| {
+            let u = release.join(format!("build/{hash}"));
+            fs::create_dir_all(u.join("out/objs")).unwrap();
+            fs::write(u.join("out/objs/libx_shims.a"), text).unwrap();
+            fs::write(u.join("output"), "").unwrap();
+            let t = SystemTime::now() - Duration::from_secs(age);
+            fs::File::open(u.join("output")).unwrap().set_modified(t).unwrap();
+        };
+        age(&f.root); // before the units: it would give them all one mtime
+        unit("x-cargo-0000000000000001", "stale", 90);
+        unit("x-cargo-0000000000000002", "linked", 30);
+        unit("xx-cargo-0000000000000003", "another crate", 1);
+        let picked = |dep: &str| fs::read_to_string(&linked_objs(&f.spec, dep).unwrap()[0]).unwrap();
+        assert_eq!(picked("x.exe: /t/release/build/x-cargo-0000000000000001/out/objs/a.o\n"), "stale");
+        assert_eq!(picked("x.exe: /w/build.rs\n"), "linked", "unnamed: the script that ran last");
+        let objs = restored_objs(&f.spec).unwrap();
+        let first = serve(&f.spec, &f.cache, &roots(&f.root, None), &BTreeMap::new()).unwrap();
+        assert!(first.note.contains("miss, recorded"), "{}", first.note);
+        assert!(!objs.exists(), "a real build leaves its own OUT_DIR");
+        assert!(go(&f, &BTreeMap::new()).hit);
+        assert_eq!(fs::read_to_string(objs.join("libx_shims.a")).unwrap(), "linked");
+        go(&f, &BTreeMap::from([("VIBEOS_CELL_CACHE".into(), "0".into())]));
+        assert!(!objs.exists(), "a real build replaces the restored archives");
     }
 
     #[test]

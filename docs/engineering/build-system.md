@@ -879,8 +879,8 @@ built those files. Checks that look further need one of these:
   privately (`out/body-storage/`).
 - A check that opens a file in a cell's OUT_DIR needs that cell built: pass `NO_CELL_CACHE` to
   its `add_cargo_module`. `msvcrt` does, for `verify_cohab_coverage`.
-- Owed: `scan_dropped_shim_members` reads `lib*_shims.a` from the OUT_DIR, so it counts restored
-  cells as "not linked in this tree" and does not check them.
+- `scan_dropped_shim_members` reads the cell's C archives. A hit restores them to
+  `<crate>.cell-objs` beside the `.exe`; the next real build of the cell deletes that copy.
 
 ## Host job scheduling
 
