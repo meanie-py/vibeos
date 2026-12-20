@@ -924,7 +924,8 @@ Every QEMU running **across all worktrees** + slot-pool usage. Run it first when
 you're unsure what's live or why KVM is contended.
 
 ### `prune [--apply] [--self] [--only WT...] [--exclude WT...] [--wait-minutes N] [--idle-hours N] [--retain-gib N] [--trim]`
-Reclaim disk by GC'ing **idle worktrees' build-`<arch>`/ + Rust target dirs**.
+Reclaim disk by GC'ing **idle worktrees' build-`<arch>`/ + Rust target dirs**, the tools'
+own cargo trees (`.cache/<tool>/{target,test-target}`, not vibeos-bench's) included.
 Build trees are ephemeral scratch — the shared cache rehydrates a pruned tree
 fast — so an idle lane's 26–42 G can be freed and regenerated on demand (measured
 ~150 G across worktrees, most of it idle). **Dry-run by default** — prints what
@@ -988,7 +989,7 @@ ad-hoc trees** (`target/<triple>/`, `target/debug/` from hand-run `cargo
 check/test`; the CMake build never writes there), plus the rustconv `port` staging
 caches (`~/vibeos-rust-staging/port/<stem>/target-*`, one per module and arch, shared by
 every lane; 50 G of them idle on 2026-10-12). Nothing younger than
-`--idle-hours` (default 24) is touched. It needs no quiet fleet or pinned owner
+`--idle-hours` (default 24, or 3 while the disk has under 150 GiB free) is touched. It needs no quiet fleet or pinned owner
 and costs no lane a warm build, so it is safe on live lanes; the kill switch
 still stops it. `vibeos-cli build` also trims its OWN tree after every green
 build (`VIBEOS_TRIM=0` opts out), so this is mostly for catching up. It also removes

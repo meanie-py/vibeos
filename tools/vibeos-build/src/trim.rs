@@ -582,6 +582,19 @@ pub fn plan_target(target_root: &Path, now: f64, idle_hours: f64) -> Result<Trim
     Ok(plan)
 }
 
+/// Free space below which a trim stops waiting a day: retention's own headroom default.
+pub const PRESSURE_FREE: u64 = 150 << 30;
+
+/// The default idle window, in hours, for `free` bytes left. On 2026-12-20 /data fell from 137
+/// to 38 GiB in 90 minutes while the 24 h window kept everything; three hours freed 428 GiB.
+pub fn default_idle_hours(free: u64) -> f64 {
+    if free < PRESSURE_FREE {
+        3.0
+    } else {
+        24.0
+    }
+}
+
 /// The native tools' cargo trees in a worktree: `.cache/<tool>/{target,test-target}`.
 pub fn tool_target_roots(worktree: &Path) -> Result<Vec<PathBuf>> {
     let cache = worktree.join(".cache");
@@ -1416,6 +1429,12 @@ mod tests {
         let done = apply(t.path(), &plan).unwrap();
         assert!(done.busy.is_empty() && done.freed > 0);
         assert!(!prof.join(format!(".fingerprint/l-{DIR_B}")).exists());
+    }
+
+    #[test]
+    fn a_short_disk_shortens_the_idle_window() {
+        assert_eq!(default_idle_hours(PRESSURE_FREE), 24.0);
+        assert_eq!(default_idle_hours(PRESSURE_FREE - 1), 3.0);
     }
 
     #[test]

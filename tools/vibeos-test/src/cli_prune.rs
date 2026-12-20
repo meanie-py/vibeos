@@ -377,7 +377,16 @@ fn trim(f: &Fleet, apply: bool, idle_hours: f64, only: &[String], exclude: &[Str
         println!("prune: no git worktrees found");
         return Ok(1);
     }
-    let idle = if idle_hours == 0.0 { 24.0 } else { idle_hours };
+    let idle = if idle_hours == 0.0 {
+        let free = vibeos_build::diskspace::free_bytes(f.repo)?;
+        let idle = vibeos_build::trim::default_idle_hours(free);
+        if idle < 24.0 {
+            println!("prune: only {} free, so idle means {}h instead of 24h", fmt_size(free).trim(), py_g(idle));
+        }
+        idle
+    } else {
+        idle_hours
+    };
     if !idle.is_finite() || idle < 1.0 {
         println!("PRUNE_REFUSED: --trim needs --idle-hours >= 1");
         return Ok(2);
