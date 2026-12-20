@@ -310,7 +310,25 @@ is a lead.
       calls kept a bitmap font locked, and a request for a TrueType font could get a bitmap one.
       Compare runs with `tools/payloads/fontgrade/summarize.py --diff`; the December logs are in
       `~/vibeos-rust-staging/ft-baseline/`.
-    - OWED: `d3dwinetest` with Mesa (never run), and a page heap pass of `mesh` with more than 1536M.
+    - `d3dwinetest` with Mesa, amd64, 2026-12-20 (runs `20261220-131716-NEEM4M`, `-144606-3jQQJH`,
+      `-171135-aTd8OP`). Found and fixed: softpipe did not report the polygon offset clamp it
+      supports, so wined3d gave nothing above feature level 9_3 and the D3D10/11 suites skipped;
+      softpipe zeroed 192 MB per GL context (half a minute per device under TCG); dwrite's suite
+      lacked USE_WINE_TODOS (584 of its 626 failures were Wine's own); the sweep ignored its
+      skip list for listed subtests; d2d1's pixel shader text had been mistranslated, so every
+      d2d1 render target failed. The payload boots quiet (osk and magnify took 45% of the CPU).
+      - dwrite: 33 failures left, none ours (Arabic justification Wine does not implement; the
+        shipped Tahoma has no OpenType features; no Japanese font for the fallback test).
+      - dxgi: crashes in the test itself at dxgi.c:6930. Our display has one mode, so the test's
+        search for a different mode runs off the end of its array. Fullscreen tests fail
+        (DXGI_ERROR_NOT_CURRENTLY_AVAILABLE) for the same reason. OWED: a display driver with
+        more than one mode.
+      - d3d11 and d2d1 run out of time (5400 s, 1800 s): software rendering under TCG.
+        d3d11 reached line 6138 of 36785 (100 draws to an 8192x8192 target). d2d1 reached
+        test_effect_grayscale; its real failures so far: 29 figure comparisons at d2d1.c:1100
+        (diff 72) and one bitmap at 8911. OWED: read those two; a faster renderer (llvmpipe) or
+        KVM is what would let these suites finish.
+    - OWED: a page heap pass of `mesh` with more than 1536M.
   - ReactOS commits past the cursor (539b424a612..d352c31cca0, 49 commits): STARTED 2026-12-19.
     - Ported: b68e5b81b6 (handle free list; ours leaked the losing list), d352c31cca0
       (TIF_SYSTEMTHREAD on all system threads), 50901ab3ff5 (`file.txt:stream` titles),
