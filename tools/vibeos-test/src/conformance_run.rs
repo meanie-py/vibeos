@@ -631,7 +631,13 @@ fn once(
             false,
         )?;
     }
-    let summary = json!({"suite":"kmtest","arch":arch,"pytest_arch":pa,"smp":smp,"cpus":cpus,"mp_kernel":serial.contains("ntkrnlmp.exe"),"writable_root":serial.contains("ArcBootDeviceName=ramdisk(0)"),"launched":results.len(),"ok":ok,"bad":bad,"sweep_done":done,"bugcheck":bug,"kernel_asserts":asserts,"sweep_rc":sweep_rc,"elapsed_s":(elapsed*10.).round()/10.,"have_baseline":have,"regressions":regress,"new_passes":newpasses,"results_file":rp,"serial_log":log,"serial_log_live":log,"hang_cpustate":if state.is_file(){json!(state)}else{Value::Null},"hang_pcs":pcs});
+    let mut summary = json!({"suite":"kmtest","arch":arch,"pytest_arch":pa,"smp":smp,"cpus":cpus,"mp_kernel":serial.contains("ntkrnlmp.exe"),"writable_root":serial.contains("ArcBootDeviceName=ramdisk(0)"),"launched":results.len(),"ok":ok,"bad":bad,"sweep_done":done,"bugcheck":bug,"kernel_asserts":asserts,"sweep_rc":sweep_rc,"elapsed_s":(elapsed*10.).round()/10.,"have_baseline":have,"regressions":regress,"new_passes":newpasses,"results_file":rp,"serial_log":log,"serial_log_live":log,"hang_cpustate":if state.is_file(){json!(state)}else{Value::Null},"hang_pcs":pcs});
+    let media = crate::smoke_like::media_path(root, pa, &e);
+    summary["media_source"] = vibeos_build::provenance::media_source(root, pa, &media);
+    summary
+        .as_object_mut()
+        .unwrap()
+        .extend(vibeos_build::cli_artifacts::tree_fields(&run, Some(root)));
     fs::write(
         run.join("summary.json"),
         serde_json::to_vec_pretty(&summary)?,

@@ -145,7 +145,20 @@ def load_state(stem: str) -> dict:
     return state
 
 
+# Set by a multi-stem `port flip a b c`: each flip only notes that the recipes are stale and
+# the batch re-derives them ONCE at the end. Per flip, the refresh reconfigures all three
+# build trees (~3 cmake runs); 50 small DLLs flipped one at a time paid that 50 times.
+_DEFER_RECIPES: list[str] | None = None
+
+
 def _refresh_clib_recipes() -> None:
+    if _DEFER_RECIPES is not None:
+        _DEFER_RECIPES.append("flip")
+        return
+    _refresh_clib_recipes_now()
+
+
+def _refresh_clib_recipes_now() -> None:
     """Re-derive the cargo cells' `<target>_shims` recipes after a flip.
 
     The flipped cell's recipes still list the C the flip commented out, and they derive from
@@ -813,6 +826,11 @@ def stage_derive(
         # does, and against `__BindgenUnionField` that was 150 of its 422 errors. A crate
         # whose arm predates port keeps the emulation its translations already call.
         prior["real_unions"] = not re.search(rf"^  {re.escape(stem)}\)\n", script, re.M)
+        # Saved NOW, before the arm is written: a derive that fails after writing it (the
+        # per-arch switch facts below, while build-amd64 was still generating its psdk
+        # headers) left an arm and no decision, and the retry read that arm as "predates
+        # port" and dropped REAL_UNIONS from msxml4 and msxml6.
+        _save_state(prior)
     if prior["real_unions"] and "REAL_UNIONS=1" not in arm:
         arm = re.sub(r"^(    USERMODE=1)$", r"\1\n    REAL_UNIONS=1", arm, count=1, flags=re.M)
     # derive always emits BLOCKLIST_FUNCS=1 (the only safe answer before the crate has any
@@ -1101,7 +1119,10 @@ def _type_defined_in(text: str, name: str) -> bool:
 #: crate covers it, so refusing it left wined3d's free-standing enums (VkAccessFlagBits,
 #: VkBufferUsageFlagBits, ..) defined nowhere -- the island had only what wined3d's own
 #: structs reach -- and profile_derive already allowlists it for a case label.
-_CLIENT_API_HEADERS = frozenset({"wine/wined3d.h", "wine/vulkan.h"})
+# wine/mssign.h is mssign32's own export surface (SIGNER_CERT & co. for SignerSign), which
+# no -sys crate carries: resolve called it "the -sys crate's job" and mssign32-rust kept five
+# undefined `_SIGNER_*` types.
+_CLIENT_API_HEADERS = frozenset({"wine/wined3d.h", "wine/vulkan.h", "wine/mssign.h"})
 
 
 def _resolve_island_types(state: dict, names: set[str]) -> set[str]:
@@ -4043,6 +4064,12 @@ def _flip_cell_cmake(cml: str, state: dict) -> str:
 
 
 _REPO_SRC_PREFIXES = ("${REACTOS_SOURCE_DIR}/", "${CMAKE_SOURCE_DIR}/")
+
+
+# A kept shims source: C, C++ or assembly. wow64cpu's shims keep wow64cpu.S (the heaven's-gate
+# landing pad the Rust calls by address), and a `.c|.cpp`-only filter dropped it from the
+# flipped build.rs while the CMake list still held it: the cell would link without it.
+_SHIM_SOURCE = r"[\w./-]+\.(?:c|cpp|S|s)"
 
 
 def _live_shim_sources(cml: str, target: str) -> list[str]:
@@ -8214,14 +8241,44 @@ def _tchar_structs(state: dict, prelude: Path) -> dict[str, str]:
     return out
 
 
-def _private_types(item: prelude_resolve.Item, visible: set[str]) -> set[str]:
-    """Types a copied extern names that only its SOURCE crate defines -- that crate's private
-    vocabulary, never reachable from here (ucrt-rust's `qsort(.., comp: Compare)`)."""
+def _dependency_idents(crate: Path) -> set[str]:
+    """The crate names `crate`'s code can spell in a path: its manifest's dependencies."""
+    manifest = crate / "Cargo.toml"
+    if not manifest.is_file():
+        return set()
+    out: set[str] = set()
+    section = ""
+    for line in manifest.read_text().splitlines():
+        if m := re.match(r"\s*\[([^\]]+)\]", line):
+            section = m.group(1).strip()
+            # `[dependencies.foo]` and `[target.'cfg(..)'.dependencies.foo]` name one each
+            if t := re.search(r"(?:^|\.)dependencies\.([\w-]+)$", section):
+                out.add(t.group(1).replace("-", "_"))
+        elif re.search(r"(?:^|\.)dependencies$", section) and (
+            m := re.match(r"\s*([\w-]+)\s*(?:\.\w+\s*)?=", line)
+        ):
+            out.add(m.group(1).replace("-", "_"))
+    return out
+
+
+def _private_types(
+    item: prelude_resolve.Item, visible: set[str], dependencies: set[str] | None = None
+) -> set[str]:
+    """Types a copied extern names that only its SOURCE crate can reach -- that crate's private
+    vocabulary (ucrt-rust's `qsort(.., comp: Compare)`), or a path through a crate the target
+    does not depend on (`dependencies`: the target's, when known)."""
     # A relative path is the source crate's module tree by construction: cnt-rust's
     # `qsort(.., cmp: super::super::CntCmpFn)` names nothing from any other crate.
     relative = set(re.findall(r"\b(?:super|crate|self)::[\w:]+", item.text.split("{", 1)[0]))
     if relative:
         return relative
+    if dependencies is not None:
+        # shell32 declares `RegisterTypeLib(tlib: *mut com_sys::ITypeLib, ..)`. Copied into
+        # msi, which has an island ITypeLib and no com-sys, it was E0433.
+        reachable = dependencies | {"core", "alloc", "std"}
+        paths = re.findall(r"(?<![\w:])(?:::)?([a-z_]\w*)((?:::\w+)+)", item.text.split("{", 1)[0])
+        if foreign := {root + rest for root, rest in paths if root not in reachable}:
+            return foreign
     unknown = prelude_resolve.foreign_types(item.text, visible)
     if not unknown:
         return set()
@@ -8673,11 +8730,14 @@ def _stage_resolve_once(stem: str, max_passes: int = 4, extra: set[str] | None =
         copied = {k: v for k, v in copied.items() if k in live}
     fresh = prelude_resolve.workspace_items(set(copied), workspace, crate, _target_links(state))
     visible_types = _visible_type_names(crate)
+    dependencies = _dependency_idents(crate)
     for name in list(copied):
         if copied[name].path == "island enum":
             continue
         speakable = [
-            i for i in fresh.get(name, []) if i.kind != "fn" or not _private_types(i, visible_types)
+            i
+            for i in fresh.get(name, [])
+            if i.kind != "fn" or not _private_types(i, visible_types, dependencies)
         ]
         pick, _why = prelude_resolve.consensus(name, speakable)
         if pick is None:
@@ -8938,6 +8998,7 @@ def _stage_resolve_once(stem: str, max_passes: int = 4, extra: set[str] | None =
         # got storport's `0x7ffe0008` -- InterruptTime, user mode -- on every arch.
         in_island = _island_defined(crate / "src")
         visible_types = _visible_type_names(crate)
+        dependencies = _dependency_idents(crate)
         com_methods = com_method_names(crate / "src")
         own_defines = _module_own_defines(state)
         for name in sorted(todo & set(in_island)):
@@ -8967,7 +9028,11 @@ def _stage_resolve_once(stem: str, max_passes: int = 4, extra: set[str] | None =
                 continue
             found = items.get(name, [])
             # A copied declaration must speak this crate's types (ucrt's private `Compare`).
-            found = [i for i in found if i.kind != "fn" or not _private_types(i, visible_types)]
+            found = [
+                i
+                for i in found
+                if i.kind != "fn" or not _private_types(i, visible_types, dependencies)
+            ]
             found = [i for i in found if not prelude_resolve.is_crt_internal_fn(i)]
             if name in macro_only:
                 found = [i for i in found if i.kind != "fn"]
@@ -9046,6 +9111,8 @@ def _stage_resolve_once(stem: str, max_passes: int = 4, extra: set[str] | None =
     prelude_resolve.write_block(prelude, prelude_resolve.render(copied))
     for path in prelude_resolve.refresh_shared_crates(crate, workspace):
         print(f"resolve: refreshed the `{path}` re-export list")
+    for rs in prelude_resolve.qualify_crate_const_asserts(crate / "src"):
+        print(f"resolve: {rs.name}: const-context assert! now names core::assert!")
     # A name the tree declares two ways is settled by the module's OWN prototype: keep the
     # candidates whose ABI and arity match what clang sees through this module's headers,
     # and take consensus among those. c2rust (the prototype route below) cannot transpile
@@ -9950,7 +10017,11 @@ def _resolve_local_types(state: dict, prelude: Path, names: set[str]) -> set[str
     for isl in prelude.parent.glob("types_*.rs"):
         text = isl.read_text()
         new_text = text
-        whole = {n: "crate::prelude" for n in real} | unit_defined
+        # The prelude wins over a unit that also defines it: `drop_model_type_twins` below
+        # removes the unit's copy in favour of the c2rust one just written, and an island
+        # importing it from the unit then named a private glob re-export (olecli32's
+        # `_OLEOBJECT`, E0603).
+        whole = unit_defined | {n: "crate::prelude" for n in real}
         for name, home in sorted(whole.items()):
             stub = rf"^pub struct {re.escape(name)} \{{\n{crate_integrate.OPAQUE_STUB_FIELD}\n\}}\n"
             new_text = re.sub(
@@ -10974,6 +11045,8 @@ def _repair(stem: str, crate: str) -> str:
                 rules[e.rule] = rules.get(e.rule, 0) + 1
             top = ", ".join(f"{r} {n}" for r, n in sorted(rules.items(), key=lambda kv: -kv[1])[:4])
             print(f"  repair pass {ps.index}: {ps.error_counts} applied {len(ps.applied)} ({top})")
+        if session.status in ("masked", "regressed"):
+            print(f"  repair {session.status}: {session.detail}")
         last = sum(session.passes[-1].error_counts.values()) if session.passes else 0
         if session.status != "max_passes" or (best is not None and last >= best):
             break
@@ -12100,7 +12173,7 @@ def stage_check(stem: str, rendered: bool = False) -> dict:
                 untranslated += 1
                 continue
             per_file[where] = per_file.get(where, 0) + 1
-        globs = _masking_glob(diags)
+        globs = cr.masking_globs(diags)
         # A C `case` constant that became a catch-all BINDING compiles with a warning only,
         # and is the one defect here that is a silent wrong answer (input's TVN_SELCHANGED
         # swallowed every WM_NOTIFY: OK never saved). Counted as an error so "clean" means it.
@@ -12258,19 +12331,6 @@ def _undefined_arm_names(state: dict, visible: set[str]) -> set[str]:
     return out
 
 
-def _masking_glob(diags: list[dict]) -> list[str]:
-    """`file:line` of each failed GLOB import (E0432 whose `use` ends in `::*`)."""
-    out = []
-    for d in diags:
-        if (d.get("code") or {}).get("code") != "E0432":
-            continue
-        primary = next((sp for sp in d.get("spans") or [] if sp.get("is_primary")), None)
-        src = ((primary or {}).get("text") or [{}])[0].get("text", "")
-        if primary and re.search(r"::\s*\*\s*;", src):
-            out.append(f"{primary['file_name']}:{primary['line_start']}")
-    return out
-
-
 def stage_status(stem: str) -> None:
     state = load_state(stem)
     total = 0.0
@@ -12375,39 +12435,51 @@ def main(args) -> int:
         from . import macro_rerender
 
         return macro_rerender.main(REPO / "sdk" / "lib" / "rust", args.crates, args.check)
-    # derive's --stem NAMES a new port; every other stage's stem must already exist.
-    stem = getattr(args, "stem", None) if args.port_stage != "derive" else None
-    if stem and not _state_path(stem).is_file():
-        # A stem derive never wrote: `port replay help` for the module derive named after
-        # its CMake target (`cmd_help`) made an empty state and died on KeyError: 'tus'.
-        near = sorted(
-            p.parent.name
-            for p in STATE_ROOT.glob("*/state.json")
-            if stem in p.parent.name or p.parent.name in stem
-        )
-        print(
-            f"port: no port state for stem {stem!r} -- run `port derive <module dir>` first"
-            + (f" (did you mean: {', '.join(near)}?)" if near else ""),
-            file=sys.stderr,
-        )
-        return 1
+    # derive's --stem NAMES a new port; every other stage's stem must already exist. `flip`
+    # takes several (one recipe refresh for the batch); the others take one.
+    raw = getattr(args, "stem", None) if args.port_stage != "derive" else None
+    stems = [s for s in (raw if isinstance(raw, list) else [raw]) if s]
+    for stem in stems:
+        if not _state_path(stem).is_file():
+            # A stem derive never wrote: `port replay help` for the module derive named after
+            # its CMake target (`cmd_help`) made an empty state and died on KeyError: 'tus'.
+            near = sorted(
+                p.parent.name
+                for p in STATE_ROOT.glob("*/state.json")
+                if stem in p.parent.name or p.parent.name in stem
+            )
+            print(
+                f"port: no port state for stem {stem!r} -- run `port derive <module dir>` first"
+                + (f" (did you mean: {', '.join(near)}?)" if near else ""),
+                file=sys.stderr,
+            )
+            return 1
+    helds = []
     try:
-        held = _hold(getattr(args, "stem", None) or _module(args.module).resolve().name)
+        if stems:
+            for stem in stems:
+                helds.append(_hold(stem))
+        else:
+            helds.append(_hold(getattr(args, "stem", None) or _module(args.module).resolve().name))
     except PortError as e:
+        for h in helds:
+            h.close()
         print(f"port: {e}", file=sys.stderr)
         return 1
     try:
         rc = _main(args)
         # Every stage writes crate files; leave them as `git diff --check` wants them, so a
         # commit after any stage passes (fifteen of Wave I's generated files did not).
-        stem = getattr(args, "stem", None)
-        if stem and _state_path(stem).is_file() and not _writes_nothing(args):
-            src = _crate_dir(load_state(stem)) / "src"
-            if src.is_dir():
-                _one_trailing_newline(src)
+        raw = getattr(args, "stem", None)
+        for stem in raw if isinstance(raw, list) else [raw]:
+            if stem and _state_path(stem).is_file() and not _writes_nothing(args):
+                src = _crate_dir(load_state(stem)) / "src"
+                if src.is_dir():
+                    _one_trailing_newline(src)
         return rc
     finally:
-        held.close()
+        for h in helds:
+            h.close()
 
 
 def _writes_nothing(args) -> bool:
@@ -12545,8 +12617,21 @@ def _main(args) -> int:
         elif args.port_stage == "check":
             stage_check(args.stem, rendered=args.rendered)
         elif args.port_stage == "flip":
-            _require_macros(args.stem, args.allow_no_macros, "flip")
-            stage_flip(args.stem)
+            stems = args.stem
+            for s in stems:  # refuse before flipping any: a batch is all or nothing up front
+                _require_macros(s, args.allow_no_macros, "flip")
+            if len(stems) == 1:
+                stage_flip(stems[0])
+            else:
+                global _DEFER_RECIPES
+                _DEFER_RECIPES = []
+                try:
+                    for s in stems:
+                        stage_flip(s)
+                finally:
+                    stale, _DEFER_RECIPES = _DEFER_RECIPES, None
+                    if stale:
+                        _refresh_clib_recipes_now()
         elif args.port_stage == "data":
             stage_data(args.stem, args.tu, per_arch=args.per_arch)
         elif args.port_stage == "oracle":
@@ -12628,7 +12713,12 @@ def add_parser(sub) -> None:
     )
     for name in ("island", "integrate", "resolve", "status", "flip"):
         q = stages.add_parser(name)
-        q.add_argument("stem")
+        if name == "flip":
+            q.add_argument(
+                "stem", nargs="+", help="one or more stems; the shim recipes are re-derived once"
+            )
+        else:
+            q.add_argument("stem")
         if name != "island" and name != "status":
             q.add_argument(
                 "--allow-no-macros",

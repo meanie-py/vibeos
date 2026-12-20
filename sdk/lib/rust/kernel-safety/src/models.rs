@@ -785,6 +785,13 @@ fn cpu_case(level: u8, enabled: bool, idle: u32, kernel: u32, user: u32, number:
         __bindgen_anon_7: overlay,
     };
     let mut cpu = ddk::_KPRCB {
+        DpcTime: user,
+        MmPageFaultCount: kernel as i32,
+        InterruptCount: kernel,
+        KeSystemCalls: user,
+        KeExceptionDispatchCount: idle,
+        InterruptTime: idle,
+        MHz: kernel,
         DpcRoutineActive: number & 1,
         DpcStack: core::ptr::without_provenance_mut(kernel as usize),
         IdleThread: &raw mut thread,
@@ -825,6 +832,39 @@ fn cpu_case(level: u8, enabled: bool, idle: u32, kernel: u32, user: u32, number:
             }
         }
         inline::ke::check(enabled);
+    }
+    use native::cpu::CpuCounter;
+    let p = &raw mut cpu;
+    // SAFETY: only this model owns the mock PRCB. Exercise the portable
+    // update path with a fresh simulated interrupt transition each time.
+    unsafe {
+        macro_rules! local {
+            ($op:expr) => {{
+                inline::ke::start(p, enabled);
+                let result = $op;
+                inline::ke::check(enabled);
+                result
+            }};
+        }
+        assert_eq!(local!(native::cpu::current_number()), u32::from(number));
+        assert_eq!(local!(native::cpu::current_mhz()), kernel);
+        local!(CpuCounter::Interrupt.increment());
+        assert_eq!(CpuCounter::Interrupt.sample(p), kernel.wrapping_add(1));
+        assert_eq!(CpuCounter::ExceptionDispatch.sample(p), idle);
+        assert_eq!(CpuCounter::SystemCall.sample(p), user);
+        local!(CpuCounter::ExceptionDispatch.increment());
+        local!(CpuCounter::SystemCall.increment());
+        assert_eq!(CpuCounter::Interrupt.sample(p), kernel.wrapping_add(1));
+        assert_eq!(CpuCounter::ExceptionDispatch.sample(p), idle.wrapping_add(1));
+        assert_eq!(local!(native::cpu::current_activity()), (user.wrapping_add(1), idle));
+        local!(CpuCounter::InterruptTime.increment());
+        local!(CpuCounter::DpcTime.increment());
+        local!(CpuCounter::UserTime.increment());
+        local!(CpuCounter::KernelTime.increment());
+        assert_eq!(local!(native::cpu::current_fault_activity()), (kernel, idle.wrapping_add(1)));
+        assert_eq!(CpuCounter::DpcTime.sample(p), user.wrapping_add(1));
+        assert_eq!(CpuCounter::KernelTime.sample(p), kernel.wrapping_add(1));
+        assert_eq!(CpuCounter::UserTime.sample(p), user.wrapping_add(1));
     }
     assert!(sample.number == u32::from(number));
     assert!(sample.idle == idle && sample.total == kernel.wrapping_add(user));

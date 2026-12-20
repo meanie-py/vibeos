@@ -10,7 +10,7 @@ use ntkrnl_sys::rtl::*;
 use ntkrnl_sys::ob::*;
 use ntkrnl_sys::ex::*;
 use kernel_safety::{NameError, ObRef, ObjectReferences, TaggedPool, TerminatedUnicode, UnicodeParts};
-use ntkrnl_sys::token::{with_token, Passive, RunToken};
+use ntkrnl_sys::token::{with_token, BelowDispatch, Passive, RunToken};
 use ntkrnl_sys::probe::{probe_user_buffer, safe_copy_from_user};
 
 use ntkrnl_sys::ddk::{
@@ -671,46 +671,42 @@ pub unsafe extern "C" fn IopGetDriverNames(
     }
 }
 
-unsafe fn IopSuffixUnicodeString(
-    String1: *const _UNICODE_STRING,
-    String2: *const _UNICODE_STRING,
-    CaseInSensitive: BOOLEAN,
-) -> BOOLEAN {
-    if (*String2).Length < (*String1).Length {
-        return 0u8;
+fn name_parts(name: _UNICODE_STRING) -> UnicodeParts {
+    UnicodeParts {
+        buffer: name.Buffer,
+        length: name.Length,
+        maximum_length: name.MaximumLength,
     }
+}
 
-    let NumChars = (*String1).Length as usize / core::mem::size_of::<u16>();
-    let pc1 = (*String1).Buffer;
-    let pc2 = (*String2).Buffer.add((*String2).Length as usize / core::mem::size_of::<u16>() - NumChars);
+// Loading messages borrow either the loader's module name or a synchronous
+// service query. Only the suffix decision leaves the checked view.
+unsafe fn has_sys_suffix(name: *const _UNICODE_STRING) -> bool {
+    let suffix = &DOT_SYS_UPPER_STR[..DOT_SYS_UPPER_STR.len() - 1];
+    name_parts(*name)
+        .with_units(|text| {
+            text.len() >= suffix.len()
+                && text[text.len() - suffix.len()..]
+                    .iter()
+                    .zip(suffix)
+                    .all(|(&unit, &expected)| RtlUpcaseUnicodeChar(unit) == expected)
+        })
+        .unwrap_or(false)
+}
 
-    if !pc1.is_null() && !pc2.is_null() {
-        if CaseInSensitive != 0 {
-            for i in 0..NumChars {
-                if RtlUpcaseUnicodeChar(*pc1.add(i)) != RtlUpcaseUnicodeChar(*pc2.add(i)) {
-                    return 0u8;
-                }
-            }
-        } else {
-            for i in 0..NumChars {
-                if *pc1.add(i) != *pc2.add(i) {
-                    return 0u8;
-                }
-            }
-        }
-        return 1u8;
+fn builtin_service_name(path: &[u16]) -> &[u16] {
+    // Select the last counted path component before applying the old
+    // RtlCreateUnicodeString terminator rule to that component alone.
+    let leaf = path.rsplit(|&unit| unit == b'\\' as u16).next().unwrap_or_default();
+    let name = leaf.split(|&unit| unit == 0).next().unwrap_or_default();
+    match name.iter().rposition(|&unit| unit == b'.' as u16) {
+        Some(dot) if dot != 0 => &name[..dot],
+        _ => name,
     }
-
-    0u8
 }
 
 #[cfg(target_arch = "x86")]
 unsafe extern "fastcall" fn IopDisplayLoadingMessage(ServiceName: *const _UNICODE_STRING) {
-    static mut DOT_SYS: _UNICODE_STRING = _UNICODE_STRING {
-        Length: 8,
-        MaximumLength: 10,
-        Buffer: DOT_SYS_UPPER_STR.as_ptr() as *mut u16,
-    };
     let mut TextBuffer: [u8; 256] = [0; 256];
 
     if SosEnabled == 0 {
@@ -726,7 +722,7 @@ unsafe extern "fastcall" fn IopDisplayLoadingMessage(ServiceName: *const _UNICOD
         (*(KeLoaderBlock as *mut _LOADER_PARAMETER_BLOCK)).ArcBootDeviceName,
         (*(KeLoaderBlock as *mut _LOADER_PARAMETER_BLOCK)).NtBootPathName,
         ServiceName,
-        if IopSuffixUnicodeString(&raw const DOT_SYS as *const _UNICODE_STRING, ServiceName, 1u8) != 0 {
+        if has_sys_suffix(ServiceName) {
             b"\0".as_ptr() as PCHAR
         } else {
             b".SYS\0".as_ptr() as PCHAR
@@ -737,11 +733,6 @@ unsafe extern "fastcall" fn IopDisplayLoadingMessage(ServiceName: *const _UNICOD
 
 #[cfg(not(target_arch = "x86"))]
 unsafe extern "C" fn IopDisplayLoadingMessage(ServiceName: *const _UNICODE_STRING) {
-    static mut DOT_SYS: _UNICODE_STRING = _UNICODE_STRING {
-        Length: 8,
-        MaximumLength: 10,
-        Buffer: DOT_SYS_UPPER_STR.as_ptr() as *mut u16,
-    };
     let mut TextBuffer: [u8; 256] = [0; 256];
 
     if SosEnabled == 0 {
@@ -757,7 +748,7 @@ unsafe extern "C" fn IopDisplayLoadingMessage(ServiceName: *const _UNICODE_STRIN
         (*(KeLoaderBlock as *mut _LOADER_PARAMETER_BLOCK)).ArcBootDeviceName,
         (*(KeLoaderBlock as *mut _LOADER_PARAMETER_BLOCK)).NtBootPathName,
         ServiceName,
-        if IopSuffixUnicodeString(&raw const DOT_SYS as *const _UNICODE_STRING, ServiceName, 1u8) != 0 {
+        if has_sys_suffix(ServiceName) {
             b"\0".as_ptr() as PCHAR
         } else {
             b".SYS\0".as_ptr() as PCHAR
@@ -847,19 +838,10 @@ unsafe extern "system" fn LdrProcessDriverModule(
 unsafe fn IopInitializeBuiltinDriver(BootLdrEntry: PLDR_DATA_TABLE_ENTRY) -> BOOLEAN {
     let mut DriverObject: PDRIVER_OBJECT = core::ptr::null_mut();
     let mut Status: NTSTATUS = 0;
-    let mut Buffer: PWCHAR;
-    let mut FileNameWithoutPath: PWCHAR;
-    let FileExtension: PWSTR;
-    let ModuleName = &mut (*BootLdrEntry).BaseDllName as *mut _UNICODE_STRING;
+    let ModuleName = &raw mut (*BootLdrEntry).BaseDllName;
     crate::dbg_print!(b"[BLT] IopInitializeBuiltinDriver: %wZ\r\n\0", ModuleName);
     let mut LdrEntry: PLDR_DATA_TABLE_ENTRY = core::ptr::null_mut();
     let mut NextEntry: PLIST_ENTRY;
-    let mut ServiceName = _UNICODE_STRING {
-        Buffer: core::ptr::null_mut(),
-        Length: 0,
-        MaximumLength: 0,
-    };
-    let mut Success: BOOLEAN;
 
     #[cfg(target_arch = "aarch64")]
     {
@@ -869,9 +851,12 @@ unsafe fn IopInitializeBuiltinDriver(BootLdrEntry: PLDR_DATA_TABLE_ENTRY) -> BOO
             for &b in msg {
                 Arm64UartPutChar(b as u8);
             }
-            for i in 0..((*ModuleName).Length / 2) as usize {
-                Arm64UartPutChar((*(*ModuleName).Buffer.add(i) & 0x7F) as u8);
-            }
+            // The loader owns the stable name. UART output consumes one byte at a time.
+            let _ = name_parts(*ModuleName).with_units(|text| {
+                for &unit in text {
+                    Arm64UartPutChar((unit & 0x7f) as u8);
+                }
+            });
             let nl = b"\r\n";
             for &b in nl {
                 Arm64UartPutChar(b as u8);
@@ -882,62 +867,25 @@ unsafe fn IopInitializeBuiltinDriver(BootLdrEntry: PLDR_DATA_TABLE_ENTRY) -> BOO
     IopDisplayLoadingMessage(ModuleName);
     InbvIndicateProgress();
 
-    Buffer = ExAllocatePoolWithTag(
-        PagedPool,
-        ((*ModuleName).Length as usize + core::mem::size_of::<u16>()) as usize,
-        TAG_IO,
-    ) as PWCHAR;
-    if Buffer.is_null() {
+    // At PASSIVE_LEVEL the boot loader still owns this immutable name.
+    // Copy only the service stem into the new terminated paged-pool path.
+    let Ok(Ok(path)) = name_parts(*ModuleName).with_units(|text| {
+        PAGED_NAMES.join_name(&[
+            &SERVICES_KEY_NAME[..SERVICES_KEY_NAME.len() - 1],
+            builtin_service_name(text),
+        ])
+    }) else {
         return 0u8;
-    }
-
-    core::ptr::copy_nonoverlapping((*ModuleName).Buffer as *const u8, Buffer as *mut u8, (*ModuleName).Length as usize);
-    *Buffer.add((*ModuleName).Length as usize / core::mem::size_of::<u16>()) = 0;
-
-    FileNameWithoutPath = Buffer;
-    let mut i = 0;
-    while i < (*ModuleName).Length as usize / core::mem::size_of::<u16>() {
-        if *Buffer.add(i) == b'\\' as u16 {
-            FileNameWithoutPath = Buffer.add(i + 1);
-        }
-        i += 1;
-    }
-
-    Success = RtlCreateUnicodeString(&mut ServiceName as *mut _UNICODE_STRING, FileNameWithoutPath);
-    ExFreePoolWithTag(Buffer as PVOID, TAG_IO);
-    if Success == 0 {
-        return 0u8;
-    }
-
-    let mut ext_pos = 0;
-    for j in 0..(ServiceName.Length / 2) as usize {
-        if *ServiceName.Buffer.add(j) == b'.' as u16 {
-            ext_pos = j;
-        }
-    }
-    if ext_pos > 0 {
-        ServiceName.Length = (ext_pos * core::mem::size_of::<u16>()) as USHORT;
-        *ServiceName.Buffer.add(ext_pos) = 0;
-    }
-
-    let mut RegistryPath = _UNICODE_STRING {
-        Length: 0,
-        // SERVICES_KEY_NAME is &[u16] — use .len() * 2 for byte size (not size_of_val which gives fat pointer size)
-        MaximumLength: (SERVICES_KEY_NAME.len() * core::mem::size_of::<u16>() + ServiceName.Length as usize) as USHORT,
-        Buffer: core::ptr::null_mut(),
     };
-    RegistryPath.Buffer = ExAllocatePoolWithTag(PagedPool, RegistryPath.MaximumLength as usize, TAG_IO) as PWCHAR;
-    if RegistryPath.Buffer.is_null() {
-        RtlFreeUnicodeString(&mut ServiceName as *mut _UNICODE_STRING);
-        return 0u8;
-    }
-    RtlAppendUnicodeToString(&mut RegistryPath as *mut _UNICODE_STRING, SERVICES_KEY_NAME.as_ptr());
-    RtlAppendUnicodeStringToString(&mut RegistryPath as *mut _UNICODE_STRING, &mut ServiceName as *mut _UNICODE_STRING);
-    RtlFreeUnicodeString(&mut ServiceName as *mut _UNICODE_STRING);
 
     let mut serviceHandle: HANDLE = core::ptr::null_mut();
-    Status = IopOpenRegistryKeyEx(&mut serviceHandle as *mut HANDLE, core::ptr::null_mut(), &mut RegistryPath as *mut _UNICODE_STRING, KEY_READ);
-    RtlFreeUnicodeString(&mut RegistryPath as *mut _UNICODE_STRING);
+    Status = IopOpenRegistryKeyEx(
+        &mut serviceHandle,
+        core::ptr::null_mut(),
+        &mut descriptor(path.parts()),
+        KEY_READ,
+    );
+    drop(path);
     if Status < 0 {
         return 0u8;
     }
@@ -1236,11 +1184,12 @@ pub unsafe fn IopInitializeSystemDrivers() {
                 for &b in msg {
                     Arm64UartPutChar(b as u8);
                 }
-                if !(**DriverList).Buffer.is_null() {
-                    for k in 0..((**DriverList).Length / 2) as usize {
-                        Arm64UartPutChar((*(**DriverList).Buffer.add(k) as u8) as u8);
+                // The local driver list owns this name until after ZwLoadDriver.
+                let _ = name_parts(**DriverList).with_units(|text| {
+                    for &unit in text {
+                        Arm64UartPutChar(unit as u8);
                     }
-                }
+                });
                 let nl = b"\r\n";
                 for &b in nl {
                     Arm64UartPutChar(b as u8);
@@ -1426,7 +1375,10 @@ pub unsafe extern "system" fn IopReinitializeBootDrivers() {
         Entry = ExInterlockedRemoveHeadList(&raw mut DriverBootReinitListHead as *mut LIST_ENTRY, &raw mut DriverBootReinitListLock as *mut KSPIN_LOCK as *mut _);
     }
 
-    KeWaitForSingleObject(&raw mut PiEnumerationFinished as *mut KEVENT as PVOID, _KWAIT_REASON_Executive, 0i32 as i8, 0u8, core::ptr::null_mut());
+    // Wait for the resident PnP enumeration event in thread context.
+    with_token::<BelowDispatch, _>(|token| {
+        token.wait_event((&raw mut PiEnumerationFinished).cast(), |_| ())
+    });
 }
 
 #[no_mangle]

@@ -1,0 +1,16 @@
+# nettest-rust — base/applications/network/nettest (nettest.exe), hand-ported: the usermode
+# winsock proof for the smoltcp netstack. staticlib, linked by nettest-cargo.
+[package]
+name = "nettest-rust"
+version = "0.1.0"
+edition = "2021"
+autobins = false
+
+[lib]
+name = "nettest_rust"
+path = "src/lib.rs"
+crate-type = ["staticlib"]
+
+# Windows-only (its .drectve asm): the host unit tests build without it.
+[target.'cfg(windows)'.dependencies]
+panic-common = { path = "../panic-common", features = ["user"] }

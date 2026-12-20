@@ -27,6 +27,7 @@ use std::sync::{Arc, Mutex};
 
 mod cmake_config;
 mod ccdb_shard;
+mod workspace_inputs;
 
 /// One link argument for THIS link: `rustc-link-arg`, or `rustc-link-arg-bin=<bin>=`
 /// when the Linker drives one bin of a family package (see `Linker::for_bin`).
@@ -1375,9 +1376,8 @@ impl Linker {
 
         // Workspace resolution/configuration affects every nested invocation.
         let workspace_root = self.repo_root.join("sdk/lib/rust");
-        for input in ["Cargo.toml", "Cargo.lock", ".cargo/config.toml"] {
-            println!("cargo:rerun-if-changed={}", workspace_root.join(input).display());
-        }
+        workspace_inputs::watch(&self.build_dir, &workspace_root);
+        println!("cargo:rerun-if-changed={}", workspace_root.join(".cargo/config.toml").display());
 
         // Watch every C SHIM too — SAME false-fresh bug as the note above, one input
         // further out. The shims (ntoskrnl/kmsafecopy.c, ntoskrnl/seh_poc.c, the
@@ -1537,9 +1537,7 @@ impl Linker {
             );
             println!(
                 "cargo:rerun-if-changed={}",
-                self.repo_root
-                    .join("sdk/tools/spec2def/spec2def.c")
-                    .display()
+                self.repo_root.join("tools/spec2def/src").display()
             );
             if self.link_stubs {
                 if !stubs.exists() {
@@ -1664,8 +1662,9 @@ impl Linker {
         if !self.target.is_json() {
             let mut memcmp_a = self.build_dir.join("sdk/lib/crt/libmemcmp.a");
             if cmake_off_forced() || !memcmp_a.exists() {
-                // No cmake build: compile it from its recipe, as `engine:c:memcmp` does.
-                memcmp_a = self.compile_recipe("memcmp", &ar);
+                // No cmake build: the same Rust body as the cells' engine:crate:memcmp-rust
+                // (cmake's libmemcmp is that one file compiled alone).
+                memcmp_a = self.engine_crate("memcmp-rust", &[], true);
             }
             if !memcmp_a.exists() {
                 panic!(
@@ -2428,6 +2427,7 @@ impl Linker {
         }
         // Read the matching depfile while the shard remains locked too.
         cargo_deps::watch(&a.with_extension("d"), &a, &workspace);
+        workspace_inputs::watch(&self.build_dir, &workspace);
         // An rlib-only crate links under an `.a` name: link_guard's shell-less filter drops
         // every `*.rlib` argument as rustc's own input, so a GUID rlib passed as itself vanished
         // from rshell.dll's link (every IID undefined). Same bytes: an rlib is an ar archive.
@@ -2865,7 +2865,6 @@ impl Linker {
 
     /// `generate_def` into `OUT_DIR/<dir>[-<bin>]`.
     fn generate_def_in(&self, spec_rel: &str, dll_name: &str, dir: &str) -> (PathBuf, PathBuf) {
-        let spec2def = self.compile_host_tool("sdk/tools/spec2def/spec2def.c", "spec2def");
         let out = PathBuf::from(env::var("OUT_DIR").unwrap()).join(match &self.bin {
             Some(b) => format!("{dir}-{b}"),
             None => dir.to_string(),
@@ -2877,22 +2876,16 @@ impl Linker {
         }
         let def = out.join("module.def");
         let stubs = out.join("module_stubs.c");
-        let status = Command::new(&spec2def)
-            .arg(format!("-n={dll_name}"))
-            .arg(format!("-a={}", self.arch.spec2def))
-            .arg(format!("-d={}", def.display()))
-            .arg(format!("-s={}", stubs.display()))
-            .arg("--version=0x502")
-            .args((!self.spec_no_dbg).then_some("--dbg"))
-            .arg(&spec)
-            .traced_status()
-            .unwrap_or_else(|e| panic!("spec2def: {e}"));
-        if !status.success() {
-            panic!("spec2def failed for {spec_rel}");
-        }
-        if !def.exists() {
-            panic!("spec2def produced no .def at {}", def.display());
-        }
+        let opts = spec2def::Options {
+            dll_name: Some(dll_name.to_string()),
+            arch: self.arch.spec2def.to_string(),
+            dbg: !self.spec_no_dbg,
+            ..Default::default()
+        };
+        let want = spec2def::Wanted { def: true, stubs: true, ..Default::default() };
+        let out = run_spec2def(&spec, &opts, want);
+        write_output(&def, out.def);
+        write_output(&stubs, out.stubs);
         (def, stubs)
     }
 
@@ -2990,7 +2983,6 @@ impl Linker {
 
     /// `spec2def --implib` → `<OUT_DIR>/implib-gen/<basename>_implib.def`.
     fn generate_implib_def(&self, spec_rel: &str, dll_name: &str, basename: &str) -> (PathBuf, PathBuf) {
-        let spec2def = self.compile_host_tool("sdk/tools/spec2def/spec2def.c", "spec2def");
         let out = PathBuf::from(env::var("OUT_DIR").unwrap()).join("implib-gen");
         std::fs::create_dir_all(&out).expect("mkdir implib-gen");
         let spec = self.repo_root.join(spec_rel);
@@ -2998,19 +2990,16 @@ impl Linker {
             panic!("missing spec {}", spec.display());
         }
         let implib_def = out.join(format!("{basename}_implib.def"));
-        let status = Command::new(&spec2def)
-            .arg("--version=0x502")
-            .arg("--dbg")
-            .arg(format!("-n={dll_name}"))
-            .arg(format!("-a={}", self.arch.spec2def))
-            .arg("--implib")
-            .arg(format!("-d={}", implib_def.display()))
-            .arg(&spec)
-            .traced_status()
-            .unwrap_or_else(|e| panic!("spec2def --implib: {e}"));
-        if !status.success() {
-            panic!("spec2def --implib failed for {spec_rel}");
-        }
+        let opts = spec2def::Options {
+            dll_name: Some(dll_name.to_string()),
+            arch: self.arch.spec2def.to_string(),
+            dbg: true,
+            implib: true,
+            ..Default::default()
+        };
+        let generated = run_spec2def(&spec, &opts, spec2def::Wanted { def: true, ..Default::default() });
+        write_output(&implib_def, generated.def);
+        println!("cargo:rerun-if-changed={}", spec.display());
         (out, implib_def)
     }
 
@@ -3813,5 +3802,25 @@ mod ccdb_shard_tests {
             Some("/b/base/system/services/svcctl_s.c")
         );
         assert_eq!(super::widl_c_output(cmd, "lsarpc_s"), None);
+    }
+}
+
+/// spec2def in process (tools/spec2def, the Rust port graded byte-identical to the C tool
+/// it replaced over every build invocation). A spec error panics with spec2def's own
+/// message, and its INFO/WARNING lines go to the build log as they did from the tool.
+fn run_spec2def(spec: &Path, opts: &spec2def::Options, want: spec2def::Wanted) -> spec2def::Output {
+    let source = std::fs::read(spec).unwrap_or_else(|e| panic!("read {}: {e}", spec.display()));
+    let out = spec2def::generate(&source, &spec.display().to_string(), opts, want)
+        .unwrap_or_else(|e| panic!("spec2def failed for {}:\n{e}", spec.display()));
+    eprint!("{}{}", out.diagnostics.stdout, out.diagnostics.stderr);
+    out
+}
+
+/// Write a spec2def output, leaving the file (and its mtime) alone when the bytes are
+/// unchanged, as the C tool's rewrite did not: downstream steps keyed on it stay fresh.
+fn write_output(path: &Path, bytes: Option<Vec<u8>>) {
+    let bytes = bytes.unwrap_or_else(|| panic!("spec2def produced no {}", path.display()));
+    if std::fs::read(path).ok().as_deref() != Some(&bytes[..]) {
+        std::fs::write(path, &bytes).unwrap_or_else(|e| panic!("write {}: {e}", path.display()));
     }
 }

@@ -41,12 +41,8 @@ unsafe fn CRYPT_Alloc(size: usize) -> *mut core::ffi::c_void {
     LocalAlloc(LMEM_ZEROINIT, size as SIZE_T) as *mut core::ffi::c_void
 }
 
-// wine/crypt.c: #define CRYPT_Free(buffer) (LocalFree(buffer)). Private static
-// helper (matches the macro) — callers pass `ptr as _` which infers PVOID.
-#[inline]
-unsafe fn CRYPT_Free(buffer: PVOID) -> HLOCAL {
-    LocalFree(buffer as HLOCAL)
-}
+// wine/crypt.c: #define CRYPT_Free(buffer) (LocalFree(buffer)).
+use crate::externs::LocalFree as CRYPT_Free;
 
 // ---- file-scope preamble (translated) ----
 static mut crypt_hWindow: HWND = core::ptr::null_mut();

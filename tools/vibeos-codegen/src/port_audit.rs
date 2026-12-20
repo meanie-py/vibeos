@@ -9,10 +9,12 @@
 //! are UNIONED (a file live on one arch is live C), and a missing or stale graph is a hard
 //! failure rather than a smaller, more flattering tree.
 //!
-//! OUT OF BUILD IS NOT "TRANSLATED". Upstream carries C this port never built, so the
-//! out-of-build figure is an upper bound; coverage is computed from the `Rust twin`
-//! column (a crate named for the module, up to three directories up), never from
-//! `dead_lines`. Core is the owner's definition (2026-09-25): the base OS, Wine-derived
+//! THE METRIC IS LIVE C, AND THE GOAL IS 0. Each surface reports the C the build still
+//! compiles into a shipped image, by TU and by line; nothing is a ratio. An earlier
+//! `Covered %` divided by the out-of-build C still on disk (a translated `.c` was left behind
+//! with a Rust crate "twin"), so deleting that C would have driven the percentage toward 0
+//! while nothing regressed. Out-of-build C is not read at all now: deleting it cannot move a
+//! number (2026-12-19). Core is the owner's definition (2026-09-25): the base OS, Wine-derived
 //! code INCLUDED -- provenance is a reported column and never moves a file out of core.
 //! Vendored trees (vendor.yaml), applications, tests and host tools are reported apart.
 //!
@@ -199,9 +201,6 @@ pub const SURFACES: &[(&str, &str, &str, &str)] = &[
     ),
 ];
 
-/// A family of modules ported into ONE crate, one `src/<module>/` per member (the 89
-/// keyboard layouts read 0% covered after all of them flipped, before this).
-const FAMILY_CRATES: &[(&str, &str)] = &[("dll/keyboard", "kbdlayouts-rust")];
 const HARNESS_SUFFIXES: &[&str] = &["-difftest", "-test", "-tests", "-harness", "-fuzz"];
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -211,11 +210,7 @@ pub struct Row {
     pub note: String,
     pub live_tus: u64,
     pub live_lines: u64,
-    pub dead_tus: u64,
-    pub dead_lines: u64,
-    pub twin_lines: u64,
     pub wine_live_lines: u64,
-    pub wine_twin_lines: u64,
     /// (directory, live TUs, live lines), in first-seen order -- `--detail` sorts it stably
     /// by lines.
     pub live_dirs: Vec<(String, u64, u64)>,
@@ -224,25 +219,6 @@ pub struct Row {
     /// `--compiled`: token-carrying lines that survive the preprocessor, unioned over the
     /// arches (`compiled_lines`). None when not measured.
     pub compiled_lines: Option<u64>,
-}
-impl Row {
-    pub fn out_of_build_pct(&self) -> f64 {
-        let total = self.live_lines + self.dead_lines;
-        if total == 0 {
-            0.0
-        } else {
-            100.0 * self.dead_lines as f64 / total as f64
-        }
-    }
-    /// Out-of-build C that a Rust crate stands behind, over all C in the surface.
-    pub fn coverage_pct(&self) -> f64 {
-        let d = self.live_lines + self.twin_lines;
-        if d == 0 {
-            0.0
-        } else {
-            100.0 * self.twin_lines as f64 / d as f64
-        }
-    }
 }
 
 fn within(rel: &str, prefix: &str) -> bool {
@@ -708,7 +684,9 @@ fn is_packaging(out: &str) -> bool {
 /// and it names every archive the link read (msvcrt.dll's: libmemcmp.a and its Rust body, not
 /// libmsvcrt_static.a). Matched by FILE NAME: a cell links its own copy of an engine lib
 /// (`<cell>/out/objs/libstdunk.a` for ac97.sys's `sdk/lib/drivers/sound/stdunk/libstdunk.a`).
-/// An edge whose depfile is not written yet keeps every archive.
+/// A shipped link whose depfile is not written yet (the tree was configured but that cell never
+/// linked) is an ERROR, not a fallback: keeping every archive it is ordered after silently
+/// counted msvcrt's 43K reference lines as shipped on any tree not built since its cells.
 pub fn shipped_nodes(ninja: &Path) -> Result<std::collections::HashSet<String>, String> {
     let text = std::fs::read_to_string(ninja).map_err(|e| format!("{}: {e}", ninja.display()))?;
     // output -> (follow order-only?, explicit+implicit inputs, order-only inputs)
@@ -717,6 +695,10 @@ pub fn shipped_nodes(ninja: &Path) -> Result<std::collections::HashSet<String>, 
     // edge -> file names of the archives its depfile says it read (absent: no depfile, or not
     // written yet)
     let mut read: HashMap<usize, std::collections::HashSet<String>> = HashMap::new();
+    // edge -> the depfile it declares but that does not exist yet
+    let mut missing: HashMap<usize, String> = HashMap::new();
+    // edge -> its first output, for naming it
+    let mut names: Vec<String> = vec![];
     let dir = ninja.parent().unwrap_or(Path::new("."));
     let canon = format!(
         "/tmp/vibeos/{}/",
@@ -737,6 +719,8 @@ pub fn shipped_nodes(ninja: &Path) -> Result<std::collections::HashSet<String>, 
                     .map(|w| w.rsplit('/').next().unwrap_or(w).to_string())
                     .collect();
                 read.insert(e, archives);
+            } else {
+                missing.insert(e, dep.trim().to_string());
             }
             continue;
         }
@@ -778,6 +762,7 @@ pub fn shipped_nodes(ninja: &Path) -> Result<std::collections::HashSet<String>, 
         // packaging edge.
         let phony = rule == "phony";
         let packs = outs.iter().any(|o| is_packaging(o));
+        names.push(outs.first().cloned().unwrap_or_default());
         ins.push((main, order, follow, phony, packs));
         for o in outs {
             if o != "|" {
@@ -799,15 +784,29 @@ pub fn shipped_nodes(ninja: &Path) -> Result<std::collections::HashSet<String>, 
     }
     let mut seen: std::collections::HashSet<String> = roots.iter().map(|r| r.to_string()).collect();
     let mut todo: Vec<String> = seen.iter().cloned().collect();
+    let mut unread: std::collections::BTreeSet<String> = Default::default();
     while let Some(n) = todo.pop() {
         let Some(&e) = edges.get(&n) else { continue };
         let (main, order, follow, phony, packs) = &ins[e];
         let is_archive = |d: &&String| d.ends_with(".a") || d.ends_with(".lib");
+        if missing.contains_key(&e) && *follow && !*phony && !*packs && order.iter().any(|d| is_archive(&d)) {
+            unread.insert(names[e].clone());
+        }
+        // Only an edge whose depfile names an archive read it. An order-only archive on an
+        // edge that declares no depfile is build order, not a link: CMake hands a target's
+        // add_dependencies to its code-generation steps too, so shdocvw_v1.tlb (a widl
+        // CUSTOM_COMMAND) carried libcpprt.a and made the C cpprt read as shipped on arm64.
+        // Every reactos-link edge declares one; a missing one refuses below.
         let linked = |d: &&String| {
             read.get(&e)
-                .is_none_or(|r| r.contains(d.rsplit('/').next().unwrap_or(d.as_str())))
+                .is_some_and(|r| r.contains(d.rsplit('/').next().unwrap_or(d.as_str())))
         };
-        for d in main.iter().filter(|d| !(*phony && is_archive(d))).chain(
+        // An edge whose depfile records what it read is judged by it for EVERY archive input:
+        // add_cargo_module's EXTRA_DEPENDS land as implicit inputs of the reactos-link edge
+        // (build order for a cold build), so ntoskrnl.exe and ftfd.dll listed libsetjmp.a
+        // there and made the C vcruntime setjmp read as shipped on every arch.
+        let unread_input = |d: &&String| is_archive(d) && read.contains_key(&e) && !linked(d);
+        for d in main.iter().filter(|d| !(*phony && is_archive(d)) && !unread_input(d)).chain(
             order
                 .iter()
                 .filter(|d| *follow && !(is_archive(d) && (*phony || *packs || !linked(d)))),
@@ -817,6 +816,29 @@ pub fn shipped_nodes(ninja: &Path) -> Result<std::collections::HashSet<String>, 
                 todo.push(d.clone());
             }
         }
+    }
+    if !unread.is_empty() {
+        let arch = dir
+            .file_name()
+            .map(|n| n.to_string_lossy().trim_start_matches("build-").to_string())
+            .unwrap_or_default();
+        let some: Vec<&str> = unread.iter().take(3).map(String::as_str).collect();
+        // A few unread links on a built tree are ones the default build skips (bootcd's
+        // reactos.exe / usetup.exe): name them as extra targets. Many mean an unbuilt tree.
+        let extra: String = if unread.len() <= 5 {
+            unread.iter().map(|o| format!(" --extra-target {o}")).collect()
+        } else {
+            String::new()
+        };
+        return Err(format!(
+            "{} shipped link(s) in {} have no depfile yet ({}{}), so which archives they read \
+             is unknown, and counting every archive ordered before them would report \
+             reference C as shipped\n  fix: ./vibeos-cli build --arch {arch}{extra}",
+            unread.len(),
+            dir.display(),
+            some.join(", "),
+            if unread.len() > 3 { ", ..." } else { "" },
+        ));
     }
     Ok(seen)
 }
@@ -936,51 +958,6 @@ fn line_count(p: &Path) -> u64 {
     n + u64::from(b.last().is_some_and(|&c| c != b'\n'))
 }
 
-pub fn rust_crates(repo: &Path) -> BTreeSet<String> {
-    listing(&repo.join("sdk/lib/rust")).0.into_iter().collect()
-}
-
-/// The Rust crate owning this file's module by the cohab naming convention, walking up to
-/// three levels (`drivers/filesystems/cdfs/create.c` -> `cdfs-rust`).
-pub fn twin_of(rel: &str, crates: &BTreeSet<String>, repo: &Path) -> Option<String> {
-    let mut probe = Path::new(rel).parent()?.to_path_buf();
-    for _ in 0..3 {
-        let name = probe.file_name()?.to_string_lossy().into_owned();
-        for cand in [
-            format!("{name}-rust"),
-            format!("{name}-cargo"),
-            format!("{name}_rust"),
-            name.clone(),
-        ] {
-            if crates.contains(&cand) {
-                return Some(cand);
-            }
-        }
-        let parent = probe
-            .parent()
-            .map(|p| p.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        let parent = if parent.is_empty() {
-            ".".to_string()
-        } else {
-            parent
-        };
-        if let Some(&(_, fam)) = FAMILY_CRATES.iter().find(|(k, _)| *k == parent) {
-            if crates.contains(fam)
-                && repo
-                    .join("sdk/lib/rust")
-                    .join(fam)
-                    .join("src")
-                    .join(&name)
-                    .is_dir()
-            {
-                return Some(fam.to_string());
-            }
-        }
-        probe = probe.parent()?.to_path_buf();
-    }
-    None
-}
 
 /// GUID storage TUs: `#include <initguid.h>` plus headers, and no code. Still C in a
 /// shipped binary, so they stay CORE; but `tools/codegen guid-port` converts one for $0,
@@ -1049,7 +1026,6 @@ pub fn survey(
     }
     let live: BTreeSet<&String> = per_arch.values().flatten().collect();
     let reg = crate::vendor_registry::load(repo)?;
-    let crates = rust_crates(repo);
     let ws = winesync_paths(repo)?;
     let mut rows: Vec<Row> = vec![];
     let mut index: HashMap<&'static str, usize> = HashMap::new();
@@ -1128,41 +1104,6 @@ pub fn survey(
             None => r.live_dirs.push((dir, 1, n)),
         }
     }
-    let skipped = |n: &str| {
-        [".git", "target", "obj-i386", "obj-amd64", "obj-arm64"].contains(&n)
-            || n.starts_with("build-")
-            || n.starts_with('.')
-    };
-    let mut dead: Vec<String> = vec![];
-    walk(repo, &skipped, &mut |dir, f| {
-        let p = dir.join(f);
-        let suffix = Path::new(f)
-            .extension()
-            .map(|e| format!(".{}", e.to_string_lossy().to_lowercase()));
-        if !suffix.is_some_and(|s| SOURCE_SUFFIXES.contains(&s.as_str())) || !p.is_file() {
-            return;
-        }
-        let rel = p.strip_prefix(repo).unwrap().to_string_lossy().into_owned();
-        if !rel.split('/').any(&skipped) && !live.contains(&rel) {
-            dead.push(rel);
-        }
-    });
-    for rel in dead {
-        // On-disk-only areas need no bucket; only the LINK ratchets.
-        let Ok(i) = row_for(&rel, &mut rows) else {
-            continue;
-        };
-        let lines = line_count(&repo.join(&rel));
-        let r = &mut rows[i];
-        r.dead_tus += 1;
-        r.dead_lines += lines;
-        if twin_of(&rel, &crates, repo).is_some() {
-            r.twin_lines += lines;
-            if provenance(&rel, &reg, &ws) == "wine" {
-                r.wine_twin_lines += lines;
-            }
-        }
-    }
     Ok((rows, per_arch))
 }
 
@@ -1179,41 +1120,27 @@ pub fn commas(n: u64) -> String {
     out
 }
 
-fn pct(twin: u64, live: u64) -> String {
-    if twin + live == 0 {
-        "–".into()
-    } else {
-        format!("{:.0}%", 100.0 * twin as f64 / (twin + live) as f64)
-    }
-}
 
 fn ledger(rows: &[&Row], total: &str) -> Vec<String> {
     let mut out = vec![
-        "| Surface | Live C (TUs) | Live C (lines) | of which Wine | Out of build | Rust twin | Covered |".to_string(),
-        "|---|---:|---:|---:|---:|---:|---:|".to_string(),
+        "| Surface | Live C (TUs) | Live C (lines) | of which Wine |".to_string(),
+        "|---|---:|---:|---:|".to_string(),
     ];
     for r in rows {
         out.push(format!(
-            "| {} | {} | {} | {} | {} | {} | {} |",
+            "| {} | {} | {} | {} |",
             r.surface,
             commas(r.live_tus),
             commas(r.live_lines),
             commas(r.wine_live_lines),
-            commas(r.dead_lines),
-            commas(r.twin_lines),
-            pct(r.twin_lines, r.live_lines)
         ));
     }
     let sum = |f: fn(&Row) -> u64| rows.iter().map(|r| f(r)).sum::<u64>();
-    let (tl, tw) = (sum(|r| r.live_lines), sum(|r| r.twin_lines));
     out.push(format!(
-        "| **{total}** | **{}** | **{}** | **{}** | **{}** | **{}** | **{}** |",
+        "| **{total}** | **{}** | **{}** | **{}** |",
         commas(sum(|r| r.live_tus)),
-        commas(tl),
+        commas(sum(|r| r.live_lines)),
         commas(sum(|r| r.wine_live_lines)),
-        commas(sum(|r| r.dead_lines)),
-        commas(tw),
-        pct(tw, tl)
     ));
     out
 }
@@ -1231,25 +1158,13 @@ pub fn render(
     let (core, apps) = (by_live(CORE), by_live(APP));
     let mut out = ledger(&core, "CORE TOTAL");
     let wl: u64 = core.iter().map(|r| r.wine_live_lines).sum();
-    let ww: u64 = core.iter().map(|r| r.wine_twin_lines).sum();
     let nl = core.iter().map(|r| r.live_lines).sum::<u64>() - wl;
-    let nw = core.iter().map(|r| r.twin_lines).sum::<u64>() - ww;
     out.extend([
         String::new(),
-        "| Core by provenance | Live C (lines) | Rust twin | Covered |".into(),
-        "|---|---:|---:|---:|".into(),
-        format!(
-            "| ReactOS-native | {} | {} | {} |",
-            commas(nl),
-            commas(nw),
-            pct(nw, nl)
-        ),
-        format!(
-            "| Wine-derived | {} | {} | {} |",
-            commas(wl),
-            commas(ww),
-            pct(ww, wl)
-        ),
+        "| Core by provenance | Live C (lines) |".into(),
+        "|---|---:|".into(),
+        format!("| ReactOS-native | {} |", commas(nl)),
+        format!("| Wine-derived | {} |", commas(wl)),
         String::new(),
     ]);
     out.extend(ledger(&apps, "APPS TOTAL"));
@@ -1307,8 +1222,7 @@ fn measure_compiled(repo: &Path, rows: &mut [Row]) -> Result<Vec<(String, u64)>,
 }
 
 /// The `--compiled` table: whole-file live lines beside the lines that survive the
-/// preprocessor. Twinned C is not measured (it has no compile command), so `Covered`
-/// stays the whole-file figure in the main ledger.
+/// preprocessor.
 pub fn render_compiled(rows: &[Row], unmeasured: &[(String, u64)]) -> String {
     let mut v: Vec<&Row> = rows.iter().filter(|r| r.bucket != EXCLUDED).collect();
     v.sort_by(|a, b| b.live_lines.cmp(&a.live_lines));
@@ -1581,9 +1495,9 @@ pub fn cli(repo: &Path, args: &[String]) -> Result<u8, String> {
             let mut m = serde_json::Map::new();
             for r in &rows {
                 let mut v = json!({
-                    "bucket": r.bucket, "dead_lines": r.dead_lines, "dead_tus": r.dead_tus,
+                    "bucket": r.bucket,
                     "live_lines": r.live_lines, "live_tus": r.live_tus,
-                    "twin_lines": r.twin_lines, "wine_live_lines": r.wine_live_lines,
+                    "wine_live_lines": r.wine_live_lines,
                 });
                 // Only with --compiled, so the default JSON stays byte-identical.
                 if let Some(c) = r.compiled_lines {
@@ -1875,19 +1789,6 @@ mod tests {
     }
 
     #[test]
-    fn coverage_never_counts_untwinned_dead_c_as_translated() {
-        let mut r = Row {
-            live_lines: 100,
-            dead_lines: 900,
-            ..Row::default()
-        };
-        assert_eq!(r.out_of_build_pct(), 90.0);
-        assert_eq!(r.coverage_pct(), 0.0);
-        r.twin_lines = 900;
-        assert_eq!(r.coverage_pct(), 90.0);
-    }
-
-    #[test]
     fn write_doc_replaces_only_the_generated_block_and_refuses_without_one() {
         let t = TempDir::new().unwrap();
         let doc = t.path().join("status.md");
@@ -1912,21 +1813,6 @@ mod tests {
         );
         std::fs::write(&doc, "no markers here\n").unwrap();
         assert!(write_doc("x", &inv, "a", "d", &doc).is_err());
-    }
-
-    #[test]
-    fn a_family_crate_twins_each_member_it_really_holds() {
-        let t = TempDir::new().unwrap();
-        std::fs::create_dir_all(t.path().join("sdk/lib/rust/kbdlayouts-rust/src/kbdus")).unwrap();
-        let crates = BTreeSet::from(["kbdlayouts-rust".to_string()]);
-        assert_eq!(
-            twin_of("dll/keyboard/kbdus/kbdus.c", &crates, t.path()).as_deref(),
-            Some("kbdlayouts-rust")
-        );
-        assert_eq!(
-            twin_of("dll/keyboard/kbdxx/kbdxx.c", &crates, t.path()),
-            None
-        );
     }
 
     #[test]
@@ -1994,7 +1880,7 @@ mod tests {
         std::fs::create_dir_all(wt.join("lib")).unwrap();
         std::fs::create_dir_all(wt.join("build-x")).unwrap();
         std::fs::write(wt.join("CMakeLists.txt"), "project(x)\n").unwrap();
-        for f in ["dll.c", "shim.c", "eng.c", "dead.c", "ordered.c", "cabbed.c", "aliased.c", "orefd.c"] {
+        for f in ["dll.c", "shim.c", "eng.c", "dead.c", "ordered.c", "cabbed.c", "aliased.c", "orefd.c", "gen.c", "extra.c"] {
             std::fs::write(wt.join("lib").join(f), "int x;\n").unwrap();
         }
         let l = wt.join("lib").display().to_string();
@@ -2006,7 +1892,11 @@ mod tests {
         // and the cab list every built archive after `||`). aliased.c: msvcrt_static's other
         // path, `add_dependencies(msvcrt msvcrt_static)`, an explicit input of the alias.
         // orefd.c: the same add_dependencies as it lands on the reactos-link edge, after `||`
-        // beside a real engine lib, but absent from the link's depfile.
+        // beside a real engine lib, but absent from the link's depfile. gen.c: shdocvw_v1.tlb's
+        // shape, a code-generation CUSTOM_COMMAND (no depfile) that d.dll takes as an input
+        // and that carries d's add_dependencies archives after `||`; it links nothing. extra.c:
+        // add_cargo_module's EXTRA_DEPENDS shape, an IMPLICIT input of the reactos-link edge that
+        // its depfile does not name (ntoskrnl.exe's libsetjmp.a).
         std::fs::write(
             wt.join("build-x/build.ninja"),
             format!(
@@ -2031,9 +1921,14 @@ mod tests {
                  build e/libeng.a: AR e/CMakeFiles/eng.dir/eng.c.obj\n\
                  build x/libdead.a: AR x/CMakeFiles/dead.dir/dead.c.obj\n\
                  build o/libord.a: AR o/CMakeFiles/ord.dir/ordered.c.obj\n\
-                 build d/d.dll: C_SHARED_LIBRARY_LINKER__d d/CMakeFiles/d.dir/dll.c.obj || o/libord.a\n\
+                 build g/CMakeFiles/gen.dir/gen.c.obj: cc {l}/gen.c\n\
+                 build g/libgen.a: AR g/CMakeFiles/gen.dir/gen.c.obj\n\
+                 build d/d_v1.tlb: CUSTOM_COMMAND d.idl || g/libgen.a\n\
+                 build d/d.dll: C_SHARED_LIBRARY_LINKER__d d/CMakeFiles/d.dir/dll.c.obj d/d_v1.tlb || o/libord.a\n\
                  build s/s_shims: phony s/CMakeFiles/s_shims.dir/shim.c.obj\n\
-                 build s/s.dll | /w/s/s.dll: CUSTOM_COMMAND a.rs || s/s_shims e/libeng.a q/libq.a\n  \
+                 build k/CMakeFiles/k.dir/extra.c.obj: cc {l}/extra.c\n\
+                 build k/libk.a: AR k/CMakeFiles/k.dir/extra.c.obj\n\
+                 build s/s.dll | /w/s/s.dll: CUSTOM_COMMAND a.rs | k/libk.a || s/s_shims e/libeng.a q/libq.a\n  \
                  depfile = /tmp/vibeos/build-x/s/s.d\n\
                  build livecd: phony d/d s/s.dll boot/CMakeFiles/livecd\n"
             ),
@@ -2050,15 +1945,18 @@ mod tests {
         assert_eq!(shipped["x"], one(&["lib/dll.c", "lib/eng.c", "lib/shim.c"]));
         assert_eq!(
             unshipped["x"],
-            one(&["lib/aliased.c", "lib/cabbed.c", "lib/dead.c", "lib/ordered.c", "lib/orefd.c"])
+            one(&["lib/aliased.c", "lib/cabbed.c", "lib/dead.c", "lib/extra.c", "lib/gen.c", "lib/ordered.c", "lib/orefd.c"])
         );
         assert!(tests["x"].is_empty());
         // --sources-json still means "compiled".
-        assert_eq!(compiled_sources(wt, &["x"]).unwrap()["x"].len(), 8);
-        // Without the depfile (a link not run yet) the edge keeps every archive after `||`.
+        assert_eq!(compiled_sources(wt, &["x"]).unwrap()["x"].len(), 10);
+        // Without the depfile (a shipped link not run yet) the audit refuses rather than
+        // counting every archive after `||` as shipped.
         std::fs::remove_file(wt.join("build-x/s/s.d")).unwrap();
-        let (shipped, _, _) = compiled_sources_split(wt, &["x"]).unwrap();
-        assert!(shipped["x"].contains("lib/orefd.c"));
+        let err = compiled_sources_split(wt, &["x"]).unwrap_err();
+        assert!(err.contains("1 shipped link(s)"), "{err}");
+        assert!(err.contains("s/s.dll"), "{err}");
+        assert!(err.contains("fix: ./vibeos-cli build --arch x --extra-target s/s.dll"), "{err}");
     }
 
     #[test]
@@ -2077,7 +1975,5 @@ mod tests {
         assert_eq!(commas(999), "999");
         assert_eq!(commas(1000), "1,000");
         assert_eq!(commas(1234567), "1,234,567");
-        assert_eq!(pct(1, 7), "12%"); // 12.5 rounds half-to-even, as Python's :.0f
-        assert_eq!(pct(0, 0), "–");
     }
 }

@@ -263,7 +263,10 @@ fn local_headers(root: &Path, c_path: &Path) -> Arc<String> {
         return h.clone();
     }
     let mut out = String::new();
-    if let (Ok(raw), Some(dir)) = (std::fs::read_to_string(&full), full.parent()) {
+    if let (Ok(raw), Some(dir)) = (
+        std::fs::read_to_string(crate::oracle_root::source_path(root, c_path)),
+        full.parent(),
+    ) {
         for m in C_INCLUDE.captures_iter(&raw) {
             if let Ok(h) = std::fs::read_to_string(dir.join(&m[1])) {
                 out.push_str(&twins::blank_c(&h));

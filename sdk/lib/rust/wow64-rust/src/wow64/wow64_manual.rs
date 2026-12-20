@@ -11,7 +11,13 @@ use crate::wow64::wow64_pfnmap::Wow64pUnmapClientProc;
 use crate::prelude::*;
 pub static RUSTCONV_WSTR_96A296D224F2: [u16; 1] = [0x0000u16];
 
+use super::wait_handles::{capture_args, widen_handle};
 use core::ffi::c_void;
+
+// Manual thunks receive a readable guest argument frame from the dispatcher.
+// Capture exactly the entry's declared slots before reading nested pointers.
+// Invalid 32-bit frame extents fail without touching the argument memory.
+const INVALID_GUEST_FRAME: NTSTATUS = 0xC0000005u32 as NTSTATUS; // STATUS_ACCESS_VIOLATION
 
 extern "system" {
     fn NtQueryValueKey( _: HANDLE, _: PVOID, _: ULONG, _: PVOID, _: ULONG, _: PULONG, ) -> NTSTATUS;
@@ -1357,7 +1363,7 @@ pub struct WOW64_THREAD_BASIC_INFO {
     pub BasePriority: LONG,
 }
 
-pub const WOW64_MAXIMUM_WAIT_OBJECTS: u32 = 64;
+pub const WOW64_MAXIMUM_WAIT_OBJECTS: u32 = super::wait_handles::MAX_WAIT_OBJECTS;
 
 pub const WOW64_ITEB32_STACKBASE: u32 = 0x08;
 pub const WOW64_ITEB32_STACKLIMIT: u32 = 0x0C;
@@ -2094,33 +2100,42 @@ unsafe extern "C" fn Wow64pMarshalUstr(U64: *mut WOW64_UNICODE_STRING64_M, U32Pt
 }
 
 unsafe extern "C" fn Wow64Manual_NtSetValueKey(a: *mut ULONG) -> NTSTATUS {
+    let Some(args) = capture_args::<6>(a) else {
+        return INVALID_GUEST_FRAME;
+    };
     let mut Name: WOW64_UNICODE_STRING64_M = core::mem::zeroed();
     return NtSetValueKey(
-        (*a.offset(0 as isize) as LONG as LONG_PTR as HANDLE),
-        (Wow64pMarshalUstr(core::ptr::addr_of_mut!(Name), *a.offset(1 as isize))).cast(),
-        *a.offset(2 as isize),
-        *a.offset(3 as isize),
-        (*a.offset(4 as isize) as ULONG_PTR as PVOID),
-        *a.offset(5 as isize),
+        widen_handle(args[0]) as HANDLE,
+        (Wow64pMarshalUstr(core::ptr::addr_of_mut!(Name), args[1])).cast(),
+        args[2],
+        args[3],
+        (args[4] as ULONG_PTR as PVOID),
+        args[5],
     );
 }
 
 unsafe extern "C" fn Wow64Manual_NtDeleteValueKey(a: *mut ULONG) -> NTSTATUS {
+    let Some(args) = capture_args::<2>(a) else {
+        return INVALID_GUEST_FRAME;
+    };
     let mut Name: WOW64_UNICODE_STRING64_M = core::mem::zeroed();
     return NtDeleteValueKey(
-        (*a.offset(0 as isize)) as LONG as LONG_PTR as HANDLE,
+        widen_handle(args[0]) as HANDLE,
         (Wow64pMarshalUstr(
             core::ptr::addr_of_mut!(Name),
-            *a.offset(1 as isize),
+            args[1],
         )).cast(),
     );
 }
 
 unsafe extern "C" fn Wow64Manual_NtRenameKey(a: *mut ULONG) -> NTSTATUS {
+    let Some(args) = capture_args::<2>(a) else {
+        return INVALID_GUEST_FRAME;
+    };
     let mut Name: WOW64_UNICODE_STRING64_M = core::mem::zeroed();
     return NtRenameKey(
-        (*a.add(0) as LONG as LONG_PTR) as HANDLE,
-        (Wow64pMarshalUstr(core::ptr::addr_of_mut!(Name), *a.add(1))).cast(),
+        widen_handle(args[0]) as HANDLE,
+        (Wow64pMarshalUstr(core::ptr::addr_of_mut!(Name), args[1])).cast(),
     );
 }
 
@@ -2148,6 +2163,9 @@ unsafe extern "C" fn Wow64pCallOa1(Fn: WOW64_OA1_FN, a: *mut ULONG) -> NTSTATUS 
 }
 
 unsafe extern "C" fn Wow64Manual_NtQuerySystemEnvironmentValue(a: *mut ULONG) -> NTSTATUS {
+    let Some(args) = capture_args::<4>(a) else {
+        return INVALID_GUEST_FRAME;
+    };
     let mut Name: WOW64_UNICODE_STRING64_M = WOW64_UNICODE_STRING64_M {
         Length: 0,
         MaximumLength: 0,
@@ -2155,14 +2173,17 @@ unsafe extern "C" fn Wow64Manual_NtQuerySystemEnvironmentValue(a: *mut ULONG) ->
         Buffer: 0,
     };
     return NtQuerySystemEnvironmentValue(
-        (Wow64pMarshalUstr(core::ptr::addr_of_mut!(Name), *a.offset(0 as isize))).cast(),
-        (*a.offset(1 as isize) as ULONG_PTR as PVOID).cast(),
-        *a.offset(2 as isize),
-        *a.offset(3 as isize) as ULONG_PTR as PULONG,
+        (Wow64pMarshalUstr(core::ptr::addr_of_mut!(Name), args[0])).cast(),
+        (args[1] as ULONG_PTR as PVOID).cast(),
+        args[2],
+        args[3] as ULONG_PTR as PULONG,
     );
 }
 
 unsafe extern "C" fn Wow64Manual_NtSetSystemEnvironmentValue(a: *mut ULONG) -> NTSTATUS {
+    let Some(args) = capture_args::<2>(a) else {
+        return INVALID_GUEST_FRAME;
+    };
     let mut Name: WOW64_UNICODE_STRING64_M = WOW64_UNICODE_STRING64_M {
         Length: 0,
         MaximumLength: 0,
@@ -2176,12 +2197,15 @@ unsafe extern "C" fn Wow64Manual_NtSetSystemEnvironmentValue(a: *mut ULONG) -> N
         Buffer: 0,
     };
     return NtSetSystemEnvironmentValue(
-        (Wow64pMarshalUstr(core::ptr::addr_of_mut!(Name), *a.offset(0 as isize))).cast(),
-        (Wow64pMarshalUstr(core::ptr::addr_of_mut!(Value), *a.offset(1 as isize))).cast(),
+        (Wow64pMarshalUstr(core::ptr::addr_of_mut!(Name), args[0])).cast(),
+        (Wow64pMarshalUstr(core::ptr::addr_of_mut!(Value), args[1])).cast(),
     );
 }
 
 unsafe extern "C" fn Wow64Manual_NtQuerySystemEnvironmentValueEx(a: *mut ULONG) -> NTSTATUS {
+    let Some(args) = capture_args::<5>(a) else {
+        return INVALID_GUEST_FRAME;
+    };
     let mut Name: WOW64_UNICODE_STRING64_M = WOW64_UNICODE_STRING64_M {
         Length: 0,
         MaximumLength: 0,
@@ -2191,30 +2215,36 @@ unsafe extern "C" fn Wow64Manual_NtQuerySystemEnvironmentValueEx(a: *mut ULONG) 
     return NtQuerySystemEnvironmentValueEx(
         (Wow64pMarshalUstr(
             core::ptr::addr_of_mut!(Name),
-            *a.offset(0 as isize),
+            args[0],
         )).cast(),
-        (*a.offset(1 as isize) as ULONG_PTR as PVOID).cast(),
-        *a.offset(2 as isize) as ULONG_PTR as PVOID,
-        *a.offset(3 as isize) as ULONG_PTR as PULONG,
-        *a.offset(4 as isize) as ULONG_PTR as PULONG,
+        (args[1] as ULONG_PTR as PVOID).cast(),
+        args[2] as ULONG_PTR as PVOID,
+        args[3] as ULONG_PTR as PULONG,
+        args[4] as ULONG_PTR as PULONG,
     );
 }
 
 unsafe extern "C" fn Wow64Manual_NtSetSystemEnvironmentValueEx(a: *mut ULONG) -> NTSTATUS {
+    let Some(args) = capture_args::<5>(a) else {
+        return INVALID_GUEST_FRAME;
+    };
     let mut Name: WOW64_UNICODE_STRING64_M = core::mem::zeroed();
     return NtSetSystemEnvironmentValueEx(
         (Wow64pMarshalUstr(
             core::ptr::addr_of_mut!(Name),
-            *a.offset(0 as isize),
+            args[0],
         )).cast(),
-        (*a.offset(1 as isize) as ULONG_PTR as PVOID).cast(),
-        *a.offset(2 as isize) as ULONG_PTR as PVOID,
-        *a.offset(3 as isize),
-        *a.offset(4 as isize),
+        (args[1] as ULONG_PTR as PVOID).cast(),
+        args[2] as ULONG_PTR as PVOID,
+        args[3],
+        args[4],
     );
 }
 
 unsafe extern "C" fn Wow64Manual_NtCreatePagingFile(a: *mut ULONG) -> NTSTATUS {
+    let Some(args) = capture_args::<4>(a) else {
+        return INVALID_GUEST_FRAME;
+    };
     let mut Name: WOW64_UNICODE_STRING64_M = WOW64_UNICODE_STRING64_M {
         Length: 0,
         MaximumLength: 0,
@@ -2224,15 +2254,18 @@ unsafe extern "C" fn Wow64Manual_NtCreatePagingFile(a: *mut ULONG) -> NTSTATUS {
     return NtCreatePagingFile(
         (Wow64pMarshalUstr(
             core::ptr::addr_of_mut!(Name),
-            *a.offset(0 as isize),
+            args[0],
         )).cast(),
-        (*a.offset(1 as isize) as ULONG_PTR as PVOID).cast(),
-        (*a.offset(2 as isize) as ULONG_PTR as PVOID).cast(),
-        *a.offset(3 as isize),
+        (args[1] as ULONG_PTR as PVOID).cast(),
+        (args[2] as ULONG_PTR as PVOID).cast(),
+        args[3],
     );
 }
 
 unsafe extern "C" fn Wow64Manual_NtLoadKey(a: *mut ULONG) -> NTSTATUS {
+    let Some(args) = capture_args::<2>(a) else {
+        return INVALID_GUEST_FRAME;
+    };
     let mut KeyOa: WOW64_OBJECT_ATTRIBUTES64_M = core::mem::zeroed();
     let mut FileOa: WOW64_OBJECT_ATTRIBUTES64_M = core::mem::zeroed();
     let mut KeyName: WOW64_UNICODE_STRING64_M = core::mem::zeroed();
@@ -2241,17 +2274,20 @@ unsafe extern "C" fn Wow64Manual_NtLoadKey(a: *mut ULONG) -> NTSTATUS {
         (Wow64pMarshalOaOpt(
             core::ptr::addr_of_mut!(KeyOa),
             core::ptr::addr_of_mut!(KeyName),
-            *a.add(0 as usize),
+            args[0],
         )).cast(),
         (Wow64pMarshalOaOpt(
             core::ptr::addr_of_mut!(FileOa),
             core::ptr::addr_of_mut!(FileName),
-            *a.add(1 as usize),
+            args[1],
         )).cast(),
     );
 }
 
 unsafe extern "C" fn Wow64Manual_NtLoadKey2(a: *mut ULONG) -> NTSTATUS {
+    let Some(args) = capture_args::<3>(a) else {
+        return INVALID_GUEST_FRAME;
+    };
     let mut KeyOa: WOW64_OBJECT_ATTRIBUTES64_M = core::mem::zeroed();
     let mut FileOa: WOW64_OBJECT_ATTRIBUTES64_M = core::mem::zeroed();
     let mut KeyName: WOW64_UNICODE_STRING64_M = core::mem::zeroed();
@@ -2260,18 +2296,21 @@ unsafe extern "C" fn Wow64Manual_NtLoadKey2(a: *mut ULONG) -> NTSTATUS {
         (Wow64pMarshalOaOpt(
             core::ptr::addr_of_mut!(KeyOa),
             core::ptr::addr_of_mut!(KeyName),
-            *a.offset(0 as isize),
+            args[0],
         )).cast(),
         (Wow64pMarshalOaOpt(
             core::ptr::addr_of_mut!(FileOa),
             core::ptr::addr_of_mut!(FileName),
-            *a.offset(1 as isize),
+            args[1],
         )).cast(),
-        *a.offset(2 as isize),
+        args[2],
     );
 }
 
 unsafe extern "C" fn Wow64Manual_NtLoadKeyEx(a: *mut ULONG) -> NTSTATUS {
+    let Some(args) = capture_args::<4>(a) else {
+        return INVALID_GUEST_FRAME;
+    };
     let mut KeyOa: WOW64_OBJECT_ATTRIBUTES64_M = core::mem::zeroed();
     let mut FileOa: WOW64_OBJECT_ATTRIBUTES64_M = core::mem::zeroed();
     let mut KeyName: WOW64_UNICODE_STRING64_M = core::mem::zeroed();
@@ -2280,19 +2319,22 @@ unsafe extern "C" fn Wow64Manual_NtLoadKeyEx(a: *mut ULONG) -> NTSTATUS {
         (Wow64pMarshalOaOpt(
             core::ptr::addr_of_mut!(KeyOa),
             core::ptr::addr_of_mut!(KeyName),
-            *a.add(0 as usize),
+            args[0],
         )).cast(),
         (Wow64pMarshalOaOpt(
             core::ptr::addr_of_mut!(FileOa),
             core::ptr::addr_of_mut!(FileName),
-            *a.add(1 as usize),
+            args[1],
         )).cast(),
-        *a.add(2 as usize),
-        (*a.add(3 as usize) as LONG) as LONG_PTR as HANDLE,
+        args[2],
+        widen_handle(args[3]) as HANDLE,
     );
 }
 
 unsafe extern "C" fn Wow64Manual_NtReplaceKey(a: *mut ULONG) -> NTSTATUS {
+    let Some(args) = capture_args::<3>(a) else {
+        return INVALID_GUEST_FRAME;
+    };
     let mut NewOa: WOW64_OBJECT_ATTRIBUTES64_M = core::mem::zeroed();
     let mut OldOa: WOW64_OBJECT_ATTRIBUTES64_M = core::mem::zeroed();
     let mut NewName: WOW64_UNICODE_STRING64_M = core::mem::zeroed();
@@ -2301,100 +2343,118 @@ unsafe extern "C" fn Wow64Manual_NtReplaceKey(a: *mut ULONG) -> NTSTATUS {
         (Wow64pMarshalOaOpt(
             core::ptr::addr_of_mut!(NewOa),
             core::ptr::addr_of_mut!(NewName),
-            *a.offset(0 as isize),
+            args[0],
         )).cast(),
-        *a.offset(1 as isize) as LONG as LONG_PTR as HANDLE,
+        widen_handle(args[1]) as HANDLE,
         (Wow64pMarshalOaOpt(
             core::ptr::addr_of_mut!(OldOa),
             core::ptr::addr_of_mut!(OldName),
-            *a.offset(2 as isize),
+            args[2],
         )).cast(),
     );
 }
 
 unsafe extern "C" fn Wow64Manual_NtUnloadKey2(a: *mut ULONG) -> NTSTATUS {
+    let Some(args) = capture_args::<2>(a) else {
+        return INVALID_GUEST_FRAME;
+    };
     let mut Oa: WOW64_OBJECT_ATTRIBUTES64_M = core::mem::zeroed();
     let mut Name: WOW64_UNICODE_STRING64_M = core::mem::zeroed();
     return NtUnloadKey2(
         (Wow64pMarshalOaOpt(
             core::ptr::addr_of_mut!(Oa),
             core::ptr::addr_of_mut!(Name),
-            *a.add(0 as usize),
+            args[0],
         )).cast(),
-        *a.add(1 as usize),
+        args[1],
     );
 }
 
 unsafe extern "C" fn Wow64Manual_NtUnloadKeyEx(a: *mut ULONG) -> NTSTATUS {
+    let Some(args) = capture_args::<2>(a) else {
+        return INVALID_GUEST_FRAME;
+    };
     let mut Oa: WOW64_OBJECT_ATTRIBUTES64_M = core::mem::zeroed();
     let mut Name: WOW64_UNICODE_STRING64_M = core::mem::zeroed();
     return NtUnloadKeyEx(
         (Wow64pMarshalOaOpt(
             &raw mut Oa,
             &raw mut Name,
-            *a.offset(0 as isize),
+            args[0],
         )).cast(),
-        *a.offset(1 as isize) as LONG as LONG_PTR as HANDLE,
+        widen_handle(args[1]) as HANDLE,
     );
 }
 
 unsafe extern "C" fn Wow64Manual_NtQueryOpenSubKeys(a: *mut ULONG) -> NTSTATUS {
+    let Some(args) = capture_args::<2>(a) else {
+        return INVALID_GUEST_FRAME;
+    };
     let mut Oa: WOW64_OBJECT_ATTRIBUTES64_M = core::mem::zeroed();
     let mut Name: WOW64_UNICODE_STRING64_M = core::mem::zeroed();
     return NtQueryOpenSubKeys(
         (Wow64pMarshalOaOpt(
             core::ptr::addr_of_mut!(Oa),
             core::ptr::addr_of_mut!(Name),
-            *a.add(0),
+            args[0],
         )).cast(),
-        *a.add(1) as ULONG_PTR as PULONG,
+        args[1] as ULONG_PTR as PULONG,
     );
 }
 
 unsafe extern "C" fn Wow64Manual_NtQueryOpenSubKeysEx(a: *mut ULONG) -> NTSTATUS {
+    let Some(args) = capture_args::<4>(a) else {
+        return INVALID_GUEST_FRAME;
+    };
     let mut Oa: WOW64_OBJECT_ATTRIBUTES64_M = core::mem::zeroed();
     let mut Name: WOW64_UNICODE_STRING64_M = core::mem::zeroed();
     return NtQueryOpenSubKeysEx(
         (Wow64pMarshalOaOpt(
             core::ptr::addr_of_mut!(Oa),
             core::ptr::addr_of_mut!(Name),
-            *a.offset(0 as isize),
+            args[0],
         )).cast(),
-        *a.offset(1 as isize),
-        *a.offset(2 as isize) as ULONG_PTR as PVOID,
-        *a.offset(3 as isize) as ULONG_PTR as PULONG,
+        args[1],
+        args[2] as ULONG_PTR as PVOID,
+        args[3] as ULONG_PTR as PULONG,
     );
 }
 
 unsafe extern "C" fn Wow64Manual_NtAccessCheckAndAuditAlarm(a: *mut ULONG) -> NTSTATUS {
+    let Some(args) = capture_args::<11>(a) else {
+        return INVALID_GUEST_FRAME;
+    };
     let mut Sub: WOW64_UNICODE_STRING64_M = core::mem::zeroed();
     let mut TypeName: WOW64_UNICODE_STRING64_M = core::mem::zeroed();
     let mut ObjName: WOW64_UNICODE_STRING64_M = core::mem::zeroed();
     return NtAccessCheckAndAuditAlarm(
         (Wow64pMarshalUstr(
             core::ptr::addr_of_mut!(Sub),
-            *a.offset(0 as isize),
+            args[0],
         )).cast(),
-        *a.offset(1 as isize) as ULONG_PTR as PVOID,
+        args[1] as ULONG_PTR as PVOID,
         (Wow64pMarshalUstr(
             core::ptr::addr_of_mut!(TypeName),
-            *a.offset(2 as isize),
+            args[2],
         )).cast(),
         (Wow64pMarshalUstr(
             core::ptr::addr_of_mut!(ObjName),
-            *a.offset(3 as isize),
+            args[3],
         )).cast(),
-        *a.offset(4 as isize) as ULONG_PTR as PVOID,
-        *a.offset(5 as isize) as ACCESS_MASK,
-        (*a.offset(6 as isize) as ULONG_PTR as PVOID).cast(),
-        *a.offset(7 as isize) as BOOLEAN,
-        (*a.offset(8 as isize) as ULONG_PTR as PVOID).cast(),
-        (*a.offset(9 as isize) as ULONG_PTR as PVOID).cast(),
-        (*a.offset(10 as isize) as ULONG_PTR as PVOID).cast(),
+        args[4] as ULONG_PTR as PVOID,
+        args[5] as ACCESS_MASK,
+        (args[6] as ULONG_PTR as PVOID).cast(),
+        args[7] as BOOLEAN,
+        (args[8] as ULONG_PTR as PVOID).cast(),
+        (args[9] as ULONG_PTR as PVOID).cast(),
+        (args[10] as ULONG_PTR as PVOID).cast(),
     );
 }
 
 unsafe extern "C" fn Wow64Manual_NtOpenObjectAuditAlarm(a: *mut ULONG) -> NTSTATUS {
+    let Some(args) = capture_args::<12>(a) else {
+        return INVALID_GUEST_FRAME;
+    };
     let mut Sub: WOW64_UNICODE_STRING64_M = WOW64_UNICODE_STRING64_M {
         Length: 0,
         MaximumLength: 0,
@@ -2416,25 +2476,25 @@ unsafe extern "C" fn Wow64Manual_NtOpenObjectAuditAlarm(a: *mut ULONG) -> NTSTAT
     return NtOpenObjectAuditAlarm(
         (Wow64pMarshalUstr(
             core::ptr::addr_of_mut!(Sub),
-            *a.offset(0 as isize),
+            args[0],
         )).cast(),
-        *a.offset(1 as isize) as ULONG_PTR as PVOID,
+        args[1] as ULONG_PTR as PVOID,
         (Wow64pMarshalUstr(
             core::ptr::addr_of_mut!(TypeName),
-            *a.offset(2 as isize),
+            args[2],
         )).cast(),
         (Wow64pMarshalUstr(
             core::ptr::addr_of_mut!(ObjName),
-            *a.offset(3 as isize),
+            args[3],
         )).cast(),
-        *a.offset(4 as isize) as ULONG_PTR as PVOID,
-        *a.offset(5 as isize) as LONG as LONG_PTR as HANDLE,
-        *a.offset(6 as isize) as ACCESS_MASK,
-        *a.offset(7 as isize) as ACCESS_MASK,
-        (*a.offset(8 as isize) as ULONG_PTR as PVOID).cast(),
-        *a.offset(9 as isize) as BOOLEAN,
-        *a.offset(10 as isize) as BOOLEAN,
-        (*a.offset(11 as isize) as ULONG_PTR as PVOID).cast(),
+        args[4] as ULONG_PTR as PVOID,
+        widen_handle(args[5]) as HANDLE,
+        args[6] as ACCESS_MASK,
+        args[7] as ACCESS_MASK,
+        (args[8] as ULONG_PTR as PVOID).cast(),
+        args[9] as BOOLEAN,
+        args[10] as BOOLEAN,
+        (args[11] as ULONG_PTR as PVOID).cast(),
     );
 }
 
@@ -2448,26 +2508,32 @@ unsafe extern "C" fn Wow64pAuditClose(Fn: WOW64_AUDIT_CLOSE_FN, a: *mut ULONG) -
 }
 
 unsafe extern "C" fn Wow64Manual_NtPrivilegeObjectAuditAlarm(a: *mut ULONG) -> NTSTATUS {
+    let Some(args) = capture_args::<6>(a) else {
+        return INVALID_GUEST_FRAME;
+    };
     let mut Sub: WOW64_UNICODE_STRING64_M = core::mem::zeroed();
     return NtPrivilegeObjectAuditAlarm(
-        (Wow64pMarshalUstr(core::ptr::addr_of_mut!(Sub), *a.add(0))).cast(),
-        *a.add(1) as ULONG_PTR as PVOID,
-        *a.add(2) as LONG as LONG_PTR as HANDLE,
-        *a.add(3) as ACCESS_MASK,
-        (*a.add(4) as ULONG_PTR as PVOID).cast(),
-        *a.add(5) as BOOLEAN,
+        (Wow64pMarshalUstr(core::ptr::addr_of_mut!(Sub), args[0])).cast(),
+        args[1] as ULONG_PTR as PVOID,
+        widen_handle(args[2]) as HANDLE,
+        args[3] as ACCESS_MASK,
+        (args[4] as ULONG_PTR as PVOID).cast(),
+        args[5] as BOOLEAN,
     );
 }
 
 unsafe extern "C" fn Wow64Manual_NtPrivilegedServiceAuditAlarm(a: *mut ULONG) -> NTSTATUS {
+    let Some(args) = capture_args::<5>(a) else {
+        return INVALID_GUEST_FRAME;
+    };
     let mut Sub: WOW64_UNICODE_STRING64_M = core::mem::zeroed();
     let mut Svc: WOW64_UNICODE_STRING64_M = core::mem::zeroed();
     return NtPrivilegedServiceAuditAlarm(
-        (Wow64pMarshalUstr(core::ptr::addr_of_mut!(Sub), *a.add(0 as usize))).cast(),
-        (Wow64pMarshalUstr(core::ptr::addr_of_mut!(Svc), *a.add(1 as usize))).cast(),
-        *a.add(2 as usize) as LONG as LONG_PTR as HANDLE,
-        (*a.add(3 as usize) as ULONG_PTR as PVOID).cast(),
-        *a.add(4 as usize) as BOOLEAN,
+        (Wow64pMarshalUstr(core::ptr::addr_of_mut!(Sub), args[0])).cast(),
+        (Wow64pMarshalUstr(core::ptr::addr_of_mut!(Svc), args[1])).cast(),
+        widen_handle(args[2]) as HANDLE,
+        (args[3] as ULONG_PTR as PVOID).cast(),
+        args[4] as BOOLEAN,
     );
 }
 
@@ -3370,8 +3436,11 @@ unsafe extern "C" fn Wow64Manual_NtMapViewOfSection(a: *mut ULONG) -> NTSTATUS {
 }
 
 unsafe extern "C" fn Wow64Manual_NtUnmapViewOfSection(a: *mut ULONG) -> NTSTATUS {
-    let Process: HANDLE = *a.offset(0 as isize) as LONG as LONG_PTR as HANDLE;
-    let Base: PVOID = *a.offset(1 as isize) as ULONG_PTR as PVOID;
+    let Some(args) = capture_args::<2>(a) else {
+        return INVALID_GUEST_FRAME;
+    };
+    let Process: HANDLE = widen_handle(args[0]) as HANDLE;
+    let Base: PVOID = args[1] as ULONG_PTR as PVOID;
     let Self_0: BOOLEAN = Wow64IsCurrentProcess(Process);
     let mut St: NTSTATUS = 0;
 
@@ -3386,14 +3455,17 @@ unsafe extern "C" fn Wow64Manual_NtUnmapViewOfSection(a: *mut ULONG) -> NTSTATUS
 }
 
 unsafe extern "C" fn Wow64Manual_NtReadVirtualMemory(a: *mut ULONG) -> NTSTATUS {
-    let Process: HANDLE = *a.offset(0 as isize) as LONG as LONG_PTR as HANDLE;
-    let Read32: *mut ULONG = *a.offset(4 as isize) as ULONG_PTR as *mut ULONG;
+    let Some(args) = capture_args::<5>(a) else {
+        return INVALID_GUEST_FRAME;
+    };
+    let Process: HANDLE = widen_handle(args[0]) as HANDLE;
+    let Read32: *mut ULONG = args[4] as ULONG_PTR as *mut ULONG;
     let mut Read: SIZE_T = 0 as SIZE_T;
     let St: NTSTATUS = NtReadVirtualMemory(
         Process,
-        *a.offset(1 as isize) as ULONG_PTR as PVOID,
-        *a.offset(2 as isize) as ULONG_PTR as PVOID,
-        *a.offset(3 as isize) as SIZE_T,
+        args[1] as ULONG_PTR as PVOID,
+        args[2] as ULONG_PTR as PVOID,
+        args[3] as SIZE_T,
         core::ptr::addr_of_mut!(Read),
     );
     if !Read32.is_null() {
@@ -3403,15 +3475,18 @@ unsafe extern "C" fn Wow64Manual_NtReadVirtualMemory(a: *mut ULONG) -> NTSTATUS 
 }
 
 unsafe extern "C" fn Wow64Manual_NtWriteVirtualMemory(a: *mut ULONG) -> NTSTATUS {
-    let Process: HANDLE = *a.offset(0 as isize) as LONG as LONG_PTR as HANDLE;
-    let Base: PVOID = *a.offset(1 as isize) as ULONG_PTR as PVOID;
-    let Size: SIZE_T = *a.offset(3 as isize) as SIZE_T;
-    let Written32: *mut ULONG = *a.offset(4 as isize) as ULONG_PTR as *mut ULONG;
+    let Some(args) = capture_args::<5>(a) else {
+        return INVALID_GUEST_FRAME;
+    };
+    let Process: HANDLE = widen_handle(args[0]) as HANDLE;
+    let Base: PVOID = args[1] as ULONG_PTR as PVOID;
+    let Size: SIZE_T = args[3] as SIZE_T;
+    let Written32: *mut ULONG = args[4] as ULONG_PTR as *mut ULONG;
     let mut Written: SIZE_T = 0 as SIZE_T;
     let St: NTSTATUS = NtWriteVirtualMemory(
         Process,
         Base,
-        *a.offset(2 as isize) as ULONG_PTR as PVOID,
+        args[2] as ULONG_PTR as PVOID,
         Size,
         core::ptr::addr_of_mut!(Written),
     );
@@ -3427,9 +3502,12 @@ unsafe extern "C" fn Wow64Manual_NtWriteVirtualMemory(a: *mut ULONG) -> NTSTATUS
 }
 
 unsafe extern "C" fn Wow64Manual_NtFlushInstructionCache(a: *mut ULONG) -> NTSTATUS {
-    let Process: HANDLE = *a.offset(0 as isize) as LONG as LONG_PTR as HANDLE;
-    let Base: PVOID = *a.offset(1 as isize) as ULONG_PTR as PVOID;
-    let mut Length: SIZE_T = *a.offset(2 as isize) as SIZE_T;
+    let Some(args) = capture_args::<3>(a) else {
+        return INVALID_GUEST_FRAME;
+    };
+    let Process: HANDLE = widen_handle(args[0]) as HANDLE;
+    let Base: PVOID = args[1] as ULONG_PTR as PVOID;
+    let mut Length: SIZE_T = args[2] as SIZE_T;
 
     if Wow64IsCurrentProcess(Process) != 0 {
         Wow64NotifyFlushInstructionCache(Base, Length);
@@ -3438,10 +3516,13 @@ unsafe extern "C" fn Wow64Manual_NtFlushInstructionCache(a: *mut ULONG) -> NTSTA
 }
 
 unsafe extern "C" fn Wow64Manual_NtSetInformationProcess(a: *mut ULONG) -> NTSTATUS {
-    let Process: HANDLE = *a.offset(0 as isize) as LONG as LONG_PTR as HANDLE;
-    let Class: ULONG = *a.offset(1 as isize);
-    let Buf32: PVOID = *a.offset(2 as isize) as ULONG_PTR as PVOID;
-    let Len32: ULONG = *a.offset(3 as isize);
+    let Some(args) = capture_args::<4>(a) else {
+        return INVALID_GUEST_FRAME;
+    };
+    let Process: HANDLE = widen_handle(args[0]) as HANDLE;
+    let Class: ULONG = args[1];
+    let Buf32: PVOID = args[2] as ULONG_PTR as PVOID;
+    let Len32: ULONG = args[3];
     let mut St: NTSTATUS;
 
     if Class != 0x22 as ULONG {
@@ -4092,10 +4173,13 @@ unsafe extern "C" fn Wow64Manual_NtQuerySection(a: *mut ULONG) -> NTSTATUS {
 }
 
 unsafe extern "C" fn Wow64Manual_NtQuerySymbolicLinkObject(a: *mut ULONG) -> NTSTATUS {
-    let mut Link: HANDLE = *a.offset(0 as isize) as LONG as LONG_PTR as HANDLE;
+    let Some(args) = capture_args::<3>(a) else {
+        return INVALID_GUEST_FRAME;
+    };
+    let mut Link: HANDLE = widen_handle(args[0]) as HANDLE;
     let mut Tgt32: *mut WOW64_UNICODE_STRING32_M =
-        *a.offset(1 as isize) as ULONG_PTR as *mut WOW64_UNICODE_STRING32_M;
-    let mut RetLen32: *mut ULONG = *a.offset(2 as isize) as ULONG_PTR as *mut ULONG;
+        args[1] as ULONG_PTR as *mut WOW64_UNICODE_STRING32_M;
+    let mut RetLen32: *mut ULONG = args[2] as ULONG_PTR as *mut ULONG;
     let mut Tgt64: WOW64_UNICODE_STRING64_M = core::mem::zeroed();
     let mut RetLen: ULONG = 0;
     let mut St: NTSTATUS = 0;
@@ -4402,14 +4486,17 @@ unsafe extern "C" fn Wow64Manual_NtGdiOpenDCW(a: *mut ULONG) -> NTSTATUS {
 }
 
 unsafe extern "C" fn Wow64Manual_NtQueryValueKey(a: *mut ULONG) -> NTSTATUS {
-    let mut Key: HANDLE = *a.offset(0 as isize) as LONG as LONG_PTR as HANDLE;
+    let Some(args) = capture_args::<6>(a) else {
+        return INVALID_GUEST_FRAME;
+    };
+    let mut Key: HANDLE = widen_handle(args[0]) as HANDLE;
     let mut Name32: *mut WOW64_UNICODE_STRING32_M =
-        *a.offset(1 as isize) as ULONG_PTR as *mut WOW64_UNICODE_STRING32_M;
-    let mut Class: ULONG = *a.offset(2 as isize);
-    let mut Buf: PVOID = *a.offset(3 as isize) as ULONG_PTR as PVOID;
-    let mut Len: ULONG = *a.offset(4 as isize);
+        args[1] as ULONG_PTR as *mut WOW64_UNICODE_STRING32_M;
+    let mut Class: ULONG = args[2];
+    let mut Buf: PVOID = args[3] as ULONG_PTR as PVOID;
+    let mut Len: ULONG = args[4];
     let mut RetLen: *mut ULONG =
-        *a.offset(5 as isize) as ULONG_PTR as *mut ULONG;
+        args[5] as ULONG_PTR as *mut ULONG;
     let mut Name64: WOW64_UNICODE_STRING64_M = WOW64_UNICODE_STRING64_M {
         Length: 0,
         MaximumLength: 0,
@@ -8907,15 +8994,18 @@ unsafe extern "C" fn Wow64Manual_NtUserInitializeClientPfnArrays(a: *mut ULONG) 
 }
 
 unsafe extern "C" fn Wow64Manual_NtOpenProcessTokenEx(a: *mut ULONG) -> NTSTATUS {
+    let Some(args) = capture_args::<4>(a) else {
+        return INVALID_GUEST_FRAME;
+    };
     let mut Handle32: *mut ULONG =
-        (*a.offset(3 as isize)) as ULONG_PTR as *mut ULONG;
+        (args[3]) as ULONG_PTR as *mut ULONG;
     let mut Handle: HANDLE = core::ptr::null_mut();
     let mut St: NTSTATUS;
 
     St = NtOpenProcessTokenEx(
-        ((*a.offset(0 as isize)) as LONG) as LONG_PTR as HANDLE,
-        (*a.offset(1 as isize)) as ACCESS_MASK,
-        *a.offset(2 as isize),
+        widen_handle(args[0]) as HANDLE,
+        (args[1]) as ACCESS_MASK,
+        args[2],
         core::ptr::addr_of_mut!(Handle),
     );
     if St >= 0 && !Handle32.is_null() {
@@ -8925,14 +9015,17 @@ unsafe extern "C" fn Wow64Manual_NtOpenProcessTokenEx(a: *mut ULONG) -> NTSTATUS
 }
 
 unsafe extern "C" fn Wow64Manual_NtOpenThreadTokenEx(a: *mut ULONG) -> NTSTATUS {
-    let Handle32: *mut ULONG = *a.add(4 as usize) as ULONG_PTR as *mut ULONG;
+    let Some(args) = capture_args::<5>(a) else {
+        return INVALID_GUEST_FRAME;
+    };
+    let Handle32: *mut ULONG = args[4] as ULONG_PTR as *mut ULONG;
     let mut Handle: HANDLE = core::ptr::null_mut();
     let mut St: NTSTATUS;
     St = NtOpenThreadTokenEx(
-        *a.add(0 as usize) as LONG as LONG_PTR as HANDLE,
-        *a.add(1 as usize) as ACCESS_MASK,
-        (*a.add(2 as usize) != 0) as BOOLEAN,
-        *a.add(3 as usize),
+        widen_handle(args[0]) as HANDLE,
+        args[1] as ACCESS_MASK,
+        (args[2] != 0) as BOOLEAN,
+        args[3],
         core::ptr::addr_of_mut!(Handle),
     );
     if St >= 0 as NTSTATUS && !Handle32.is_null() {
@@ -9133,23 +9226,18 @@ unsafe extern "C" fn Wow64Manual_NtSetContextThread(a: *mut ULONG) -> NTSTATUS {
 }
 
 unsafe extern "C" fn Wow64Manual_NtWaitForMultipleObjects(a: *mut ULONG) -> NTSTATUS {
-    let Count: ULONG = *a.add(0 as usize);
-    let Handles32: *const ULONG = *a.add(1 as usize) as ULONG_PTR as *const ULONG;
-    let mut Handles64: [HANDLE; (WOW64_MAXIMUM_WAIT_OBJECTS as _)] = [core::ptr::null_mut(); (WOW64_MAXIMUM_WAIT_OBJECTS as _)];
-    let mut i: ULONG;
-
-    if Count == 0 as ULONG || Count > WOW64_MAXIMUM_WAIT_OBJECTS as ULONG {
-        return 0xC00000EF as ULONG as NTSTATUS;
-    }
-    if Handles32.is_null() {
-        return 0xC00000F0 as ULONG as NTSTATUS;
-    }
-
-    i = 0 as ULONG;
-    while i < Count {
-        Handles64[i as usize] = *Handles32.add(i as usize) as LONG as LONG_PTR as HANDLE;
-        i = i.wrapping_add(1);
-    }
+    use super::wait_handles::{WaitError, WaitHandles};
+    let Count = *a;
+    let handles = match WaitHandles::new(*a.add(1), Count) {
+        Ok(handles) => handles,
+        Err(WaitError::Count) => return 0xC00000EFu32 as NTSTATUS, // STATUS_INVALID_PARAMETER_1
+        Err(WaitError::Array) => return 0xC00000F0u32 as NTSTATUS, // STATUS_INVALID_PARAMETER_2
+    };
+    let mut Handles64 = [core::ptr::null_mut(); WOW64_MAXIMUM_WAIT_OBJECTS as usize];
+    // SAFETY: the guest supplies initialized, readable words through capture.
+    // The validated byte offsets zero-extend into this process. Do not borrow
+    // a guest slice or require guest alignment. The syscall sees our copy.
+    handles.capture(&mut Handles64, |addr| (addr as usize as *const ULONG).read_unaligned());
 
     return NtWaitForMultipleObjects(
         Count,

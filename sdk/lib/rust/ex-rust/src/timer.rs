@@ -541,8 +541,12 @@ pub unsafe extern "system" fn NtQueryTimer(
         core::ptr::null_mut(),
     );
     if Status >= 0 {
+        // SAFETY: the successful handle lookup transferred one reference.
+        let Some(Timer) = crate::HANDLE_REFS.adopt(Timer) else {
+            return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+        };
         let result = (|| -> Result<(), NTSTATUS> {
-            let remaining_time = (*Timer).KeTimer.DueTime.QuadPart as i64
+            let remaining_time = (*Timer.as_ptr()).KeTimer.DueTime.QuadPart as i64
                 - KeQueryInterruptTime() as i64;
             write_user(
                 core::ptr::addr_of_mut!((*BasicInfo).TimeRemaining),
@@ -554,7 +558,7 @@ pub unsafe extern "system" fn NtQueryTimer(
 
             write_user(
                 core::ptr::addr_of_mut!((*BasicInfo).SignalState),
-                KeReadStateTimer(core::ptr::addr_of_mut!((*Timer).KeTimer)),
+                KeReadStateTimer(core::ptr::addr_of_mut!((*Timer.as_ptr()).KeTimer)),
                 PreviousMode,
             )?;
 
@@ -572,7 +576,7 @@ pub unsafe extern "system" fn NtQueryTimer(
             Status = e;
         }
 
-        ObDereferenceObject(Timer as PVOID);
+        drop(Timer);
     }
 
     Status

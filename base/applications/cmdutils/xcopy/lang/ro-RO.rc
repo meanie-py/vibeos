@@ -55,4 +55,5 @@ XCOPY sursă [destinație] [/I] [/S] [/Q] [/F] [/L] [/W] [/T] [/N] [/U]\n\
 \t\tnumai dacă fișierul destinație este mai vechi decât fișierul\n\
 \t\tsursă.\n\n"
 
+    STRING_NOCOPYTOSELF, "File cannot be copied onto itself.\n"
 }

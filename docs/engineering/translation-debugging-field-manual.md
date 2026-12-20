@@ -1056,6 +1056,12 @@ float pointers, float struct fields. Fixes:
   body ahead of the first `import:` (cells/graph.rs `body_before_imports`; `port flip` applies
   the same rule). Guard: binary lint `scan_export_thunks` (tools/vibeos-lint/src/binary/simple.rs)
   names an IAT slot from the import table, which catches it on a stripped image.
+- **A crate shared by two modules must not own GUID storage.** Moving d3dcompiler's blob.c into
+  `d3dcompiler-common-rust` (linked by the d3dcompiler cells and by d3d10) carried the prelude's
+  `port resolve` INITGUID block with it, and link-guard refused d3d10: its dx10guid library
+  already defines IID_ID3D10Blob. Which GUIDs need Rust storage depends on each module's GUID
+  libraries, so the block lives in each module crate's own `src/prelude.rs` (which re-exports the
+  shared prelude), and the shared crate only declares the GUIDs it uses as `extern` statics.
 - **A Rust staticlib on a link line supplies ANY symbol the link still needs, not just the
   ones you meant it for.** Symptom: an unrelated module fails to link (cmipci.sys:
   `NtTerminateProcess` undefined, from panic-common) or links with someone else's panic handler
@@ -1698,6 +1704,22 @@ every pointer step over it must move too. iphlpapi's `GetAdaptersAddresses` repo
 the LH size but still started its packed strings at `current_aa.add(1)` on the XP-typed pointer,
 so AdapterName landed on `FirstGatewayAddress` and wbemprox walked string bytes as a list
 (`0x4000000000000000`). Grep the pointer's type, not just the size constant.
+
+### C 12 vs Rust 16 for a COM impl struct: shlobj.h declares the interfaces at pack 1
+**Symptom:** `struct_vs_clang` on amd64/arm64 says a C impl struct shaped
+`{ IFoo IFoo_iface; LONG ref; }` is 12 bytes where the Rust is 16 (shell32's
+IApplicationDestinationsImpl / IApplicationDocumentListsImpl in shellpath.c), and the TU has no
+`#pragma pack` of its own.
+**Cause:** not a leaked pshpack4. `sdk/include/psdk/shlobj.h` opens `<pshpack1.h>` ("this header
+is byte packed", as Wine's does) and only then includes `<shtypes.h>` and `<shobjidl.h>`. In a TU
+where shlobj.h is the first to include shobjidl.h, every interface struct in it (one vtbl pointer)
+is 8 bytes with alignment 1, so an impl struct at default pack puts the next field at offset 8 and
+ends at 12, alignment 4. Measured: replay the `#pragma pack` stack over `clang -E` of the TU up to
+the interface's declaration (pack 1, depth 1 at shobjidl.h), and probe `_Alignof(IFoo)`.
+**Fix:** for a private impl struct the difference is harmless: only that TU reads it, and the Rust's
+16 is the natural layout, so baseline the finding with this cause. Moving the includes above the
+pshpack1 changes interface and shtypes alignment in every shell module: a shell-wide ABI change
+that needs its own lane, a gate, and a check against the MS SDK's shlobj_core.h first.
 
 ### Never hand-roll a shadow struct for a type bindgen already emits
 The single highest-yield rule in this section: hand-rolled mirrors drift; bindgen's are
@@ -3749,6 +3771,15 @@ EDX and two callee-popped stack arguments. Check ESI, EDI, EBX, EBP and
 ESP while preserving the 64-bit result in EDX and EAX. The Clang MS ABI
 build defines `__clang__` without `__GNUC__`. Verify that the compiled
 object actually calls the probe.
+
+### Paint dispatch resumes after a window callback
+
+A window procedure can destroy its own HWND while USER is released.
+`VerifyWnd` reads the window state. Passing an old pointer to it does
+not establish lifetime. Hold a thread reference through the call,
+resolve the saved handle under USER, validate the new lookup and
+compare identity. Restore the TEB callback record even on a failed
+callout. See [the USER and GDI pilot](kernel-adjacent-safety-design.md).
 
 ### IRP completion stops at a driver callback
 
@@ -11500,6 +11531,18 @@ limit. The START walk paired assigned ranges with slots by position alone, so th
 took the memory range and the memory window was written back closed.
 **Fix.** Read IOBase. The walk also skips a slot of the other space (I/O vs memory), so one missing
 requirement can no longer shift every slot after it.
+
+### A level-triggered line goes dead after a self-IPI: the final EOI is not broadcast
+
+- **Symptom:** an i386 APIC boot idles forever while a PCI device starts (`IDLE-BLOCKED`, the boot
+  thread in an Executive wait). The plain smoke passes; only a boot with that device hangs (the
+  `stortest` USB stick, 3 of 3).
+- **Cause:** with lazy IRQL, `HalBeginSystemInterrupt` EOIs an interrupt that came too early and
+  re-requested it with an edge self-IPI. The local APIC keeps one trigger-mode bit per vector, so
+  the self-IPI turns the level vector into an edge one. Its real EOI is then not broadcast, the
+  I/O APIC's remote IRR stays set, and the line never fires again.
+- **Fix:** re-request only edge inputs. A level input that is still asserted is delivered again by
+  the I/O APIC after the EOI.
 
 ### An interrupt storm while PCI enumerates, from a driver already running the device
 **Symptom.** About one OptiPlex boot in five: endless `[UNIATA] ch=N: SATA hotplug` on every port,

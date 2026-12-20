@@ -12,7 +12,7 @@ use ntkrnl_sys::ke::*;
 use ntkrnl_sys::mm::*;
 use ntkrnl_sys::ob::*;
 use ntkrnl_sys::rtl::*;
-use ntkrnl_sys::ddk::{DEVICE_RELATIONS, ExQueueWorkItem, _KWAIT_REASON_Executive, IoAcquireCancelSpinLock, IoAttachDeviceToDeviceStack, IoCreateDevice, IoFreeMdl, IoGetCurrentIrpStackLocation, IoReleaseCancelSpinLock, IoSetCancelRoutine, IoSkipCurrentIrpStackLocation, KEY_VALUE_FULL_INFORMATION, KeDelayExecutionThread, KeInitializeDpc, KeInitializeEvent, KeInitializeSemaphore, KeInitializeSpinLock, KeInitializeTimer, KeInsertQueueDpc, KeQueryTimeIncrement, KeReleaseSemaphore, KeSetTimer, KeWaitForSingleObject, LARGE_INTEGER, LIST_ENTRY, _EVENT_TYPE_NotificationEvent, PDEVICE_OBJECT, PDEVICE_RELATIONS, PDMA_ADAPTER, PDMA_OPERATIONS, PDRIVER_OBJECT, PHYSICAL_ADDRESS, PIO_STACK_LOCATION, PIRP, PKEY_VALUE_FULL_INFORMATION, PKINTERRUPT, PMDL, PRKDPC, PRKEVENT, PUNICODE_STRING, PsCreateSystemThread, PsTerminateSystemThread, _KWAIT_REASON_Suspended, ZwSetValueKey, ZwWaitForSingleObject};
+use ntkrnl_sys::ddk::{DEVICE_RELATIONS, ExQueueWorkItem, _KWAIT_REASON_Executive, IoAcquireCancelSpinLock, IoAttachDeviceToDeviceStack, IoCreateDevice, IoGetCurrentIrpStackLocation, IoReleaseCancelSpinLock, IoSetCancelRoutine, IoSkipCurrentIrpStackLocation, KEY_VALUE_FULL_INFORMATION, KeDelayExecutionThread, KeInitializeDpc, KeInitializeEvent, KeInitializeSemaphore, KeInitializeSpinLock, KeInitializeTimer, KeInsertQueueDpc, KeQueryTimeIncrement, KeReleaseSemaphore, KeSetTimer, KeWaitForSingleObject, LARGE_INTEGER, LIST_ENTRY, _EVENT_TYPE_NotificationEvent, PDEVICE_OBJECT, PDEVICE_RELATIONS, PDMA_ADAPTER, PDMA_OPERATIONS, PDRIVER_OBJECT, PHYSICAL_ADDRESS, PIO_STACK_LOCATION, PIRP, PKEY_VALUE_FULL_INFORMATION, PKINTERRUPT, PMDL, PRKDPC, PRKEVENT, PUNICODE_STRING, PsCreateSystemThread, PsTerminateSystemThread, _KWAIT_REASON_Suspended, ZwSetValueKey, ZwWaitForSingleObject};
 use core::ffi::c_void;
 use ntkrnl_sys::ddk::{RtlInitUnicodeString};
 use ntkrnl_sys::driver_ddk::{DbgPrint};
@@ -94,41 +94,30 @@ pub static mut USBPORT_Initialized: BOOLEAN = FALSE as BOOLEAN;
 pub unsafe extern "system" fn USBPORT_FindUSB2Controller(
     FdoDevice: PDEVICE_OBJECT,
 ) -> PDEVICE_OBJECT {
-    let mut FdoExtension: PUSBPORT_DEVICE_EXTENSION;
-    let mut USB2FdoExtension: PUSBPORT_DEVICE_EXTENSION;
-    let mut OldIrql: KIRQL = 0;
-    let mut USB2FdoEntry: PLIST_ENTRY;
-    let mut USB2FdoDevice: PDEVICE_OBJECT = core::ptr::null_mut();
+    let FdoExtension = (*FdoDevice).DeviceExtension as PUSBPORT_DEVICE_EXTENSION;
+    // Walk under the controller lock. The caller still owns the FDO lifetime contract.
+    with_token::<AtMostDispatch, _>(|mut run| {
+        run.with_spin_lock((&raw mut USBPORT_SpinLock).cast(), || {
+            let mut USB2FdoEntry = USBPORT_USB2FdoList.Flink as PLIST_ENTRY;
 
-    FdoExtension = (*FdoDevice).DeviceExtension as PUSBPORT_DEVICE_EXTENSION;
+            while !USB2FdoEntry.is_null()
+                && USB2FdoEntry != core::ptr::addr_of_mut!(USBPORT_USB2FdoList)
+            {
+                let USB2FdoExtension = ((USB2FdoEntry as usize)
+                    - (core::mem::offset_of!(USBPORT_DEVICE_EXTENSION, ControllerLink))) as *mut USBPORT_DEVICE_EXTENSION
+                    as PUSBPORT_DEVICE_EXTENSION;
 
-    KeAcquireSpinLock(
-        core::ptr::addr_of_mut!(USBPORT_SpinLock),
-        core::ptr::addr_of_mut!(OldIrql),
-    );
+                if (*USB2FdoExtension).BusNumber == (*FdoExtension).BusNumber
+                    && (*USB2FdoExtension).PciDeviceNumber == (*FdoExtension).PciDeviceNumber
+                {
+                    return (*USB2FdoExtension).CommonExtension.SelfDevice;
+                }
 
-    USB2FdoEntry = USBPORT_USB2FdoList.Flink as PLIST_ENTRY;
-
-    while !USB2FdoEntry.is_null()
-        && USB2FdoEntry != core::ptr::addr_of_mut!(USBPORT_USB2FdoList)
-    {
-        USB2FdoExtension = ((USB2FdoEntry as usize)
-            - (core::mem::offset_of!(USBPORT_DEVICE_EXTENSION, ControllerLink))) as *mut USBPORT_DEVICE_EXTENSION
-            as PUSBPORT_DEVICE_EXTENSION;
-
-        if (*USB2FdoExtension).BusNumber == (*FdoExtension).BusNumber
-            && (*USB2FdoExtension).PciDeviceNumber == (*FdoExtension).PciDeviceNumber
-        {
-            USB2FdoDevice = (*USB2FdoExtension).CommonExtension.SelfDevice;
-            break;
-        }
-
-        USB2FdoEntry = (*USB2FdoEntry).Flink as PLIST_ENTRY;
-    }
-
-    KeReleaseSpinLock(core::ptr::addr_of_mut!(USBPORT_SpinLock), OldIrql);
-
-    return USB2FdoDevice;
+                USB2FdoEntry = (*USB2FdoEntry).Flink as PLIST_ENTRY;
+            }
+            core::ptr::null_mut()
+        })
+    })
 }
 
 #[no_mangle]
@@ -843,67 +832,52 @@ pub unsafe extern "system" fn USBPORT_FlushDoneTransfers(FdoDevice: PDEVICE_OBJE
 
     let FdoExtension: PUSBPORT_DEVICE_EXTENSION;
     let DoneTransferList: PLIST_ENTRY;
-    let mut Transfer: PUSBPORT_TRANSFER;
-    let mut Endpoint: PUSBPORT_ENDPOINT;
     let mut TransferCount: ULONG = 0;
-    let mut OldIrql: KIRQL = 0;
-    let mut IsHasTransfers: BOOLEAN;
 
     DPRINT_CORE!(b"USBPORT_FlushDoneTransfers: ...\n\0".as_ptr() as *const i8);
 
     FdoExtension = (*FdoDevice).DeviceExtension as PUSBPORT_DEVICE_EXTENSION;
     DoneTransferList = core::ptr::addr_of_mut!((*FdoExtension).DoneTransferList) as PLIST_ENTRY;
 
-    while 1 != 0 {
-        KeAcquireSpinLock(
-            (core::ptr::addr_of_mut!((*FdoExtension).DoneTransferSpinLock) as *mut usize),
-            core::ptr::addr_of_mut!(OldIrql),
-        );
+    // Pop under the lock, including the empty case. Completion and
+    // endpoint callbacks run at the original IRQL between acquisitions.
+    with_token::<AtMostDispatch, _>(|mut run| {
+        loop {
+            let next = run.with_spin_lock((&raw mut (*FdoExtension).DoneTransferSpinLock).cast(), || {
+                if IsListEmpty(DoneTransferList) {
+                    return None;
+                }
+                let entry = RemoveHeadList(DoneTransferList);
+                Some((entry as usize)
+                    .wrapping_sub(core::mem::offset_of!(USBPORT_TRANSFER, TransferLink))
+                    as PUSBPORT_TRANSFER)
+            });
+            let Some(Transfer) = next else { break };
+            if !Transfer.is_null() {
+                let Endpoint = (*Transfer).Endpoint;
 
-        if IsListEmpty(DoneTransferList) {
-            break;
-        }
+                if (*Transfer).Flags & TRANSFER_FLAG_SPLITED != 0 {
+                    USBPORT_DoneSplitTransfer(Transfer);
+                } else {
+                    USBPORT_DoneTransfer(Transfer);
+                }
 
-        Transfer = ((*DoneTransferList).Flink as usize)
-            .wrapping_sub(
-                core::mem::offset_of!(USBPORT_TRANSFER, TransferLink),
-            ) as *mut USBPORT_TRANSFER as PUSBPORT_TRANSFER;
-
-        RemoveHeadList(DoneTransferList);
-        KeReleaseSpinLock(
-            (core::ptr::addr_of_mut!((*FdoExtension).DoneTransferSpinLock) as *mut usize),
-            OldIrql,
-        );
-
-        if !Transfer.is_null() {
-            Endpoint = (*Transfer).Endpoint;
-
-            if (*Transfer).Flags & TRANSFER_FLAG_SPLITED != 0 {
-                USBPORT_DoneSplitTransfer(Transfer);
-            } else {
-                USBPORT_DoneTransfer(Transfer);
-            }
-
-            IsHasTransfers = USBPORT_EndpointHasQueuedTransfers(
-                FdoDevice,
-                Endpoint,
-                core::ptr::addr_of_mut!(TransferCount),
-            );
-
-            if IsHasTransfers != 0 && TransferCount == 0 {
-                USBPORT_InvalidateEndpointHandler(
+                let IsHasTransfers = USBPORT_EndpointHasQueuedTransfers(
                     FdoDevice,
                     Endpoint,
-                    INVALIDATE_ENDPOINT_WORKER_DPC as ULONG,
+                    core::ptr::addr_of_mut!(TransferCount),
                 );
+
+                if IsHasTransfers != 0 && TransferCount == 0 {
+                    USBPORT_InvalidateEndpointHandler(
+                        FdoDevice,
+                        Endpoint,
+                        INVALIDATE_ENDPOINT_WORKER_DPC as ULONG,
+                    );
+                }
             }
         }
-    }
-
-    KeReleaseSpinLock(
-        (core::ptr::addr_of_mut!((*FdoExtension).DoneTransferSpinLock) as *mut usize),
-        OldIrql,
-    );
+    });
 }
 
 #[no_mangle]
@@ -2576,12 +2550,8 @@ pub unsafe extern "system" fn USBPORT_CompleteTransfer(Urb: PURB, TransferStatus
         KeLowerIrql(OldIrql);
     }
 
-    if ((*Urb).__bindgen_anon_1.UrbHeader.UsbdFlags as u32 & USBD_FLAG_ALLOCATED_MDL as u32) != 0 {
-        IoFreeMdl((*Transfer).TransferBufferMDL);
-        // The C writes `|= ~FLAG`, which SETS every other flag (ALLOCATED_MDL among them,
-        // so a reused URB could IoFreeMdl a stale pointer) instead of clearing this one.
-        (*Urb).__bindgen_anon_1.UrbHeader.UsbdFlags &= !(USBD_FLAG_ALLOCATED_MDL as u32);
-    }
+    // DMA is finished. The queued transfer borrows the URB's MDL.
+    crate::urb::release_port_mdl(Urb);
 
     (*Urb).__bindgen_anon_1.UrbControlTransfer.hca.Reserved8[0] = core::ptr::null_mut();
     // The C writes `|= ~FLAG`, which SETS every other flag (ALLOCATED_MDL among them,

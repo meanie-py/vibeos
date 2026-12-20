@@ -329,6 +329,11 @@ pub fn locked(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         return b.finish();
     }
     b.env = setup["env"].clone();
+    // A clean body-store session only sees requests that reach Cargo. A cell
+    // hit would skip it entirely and let repro verify compare two cached PEs.
+    if cold || args["artifact_store_verify"] == true {
+        b.env["VIBEOS_CELL_CACHE"] = json!("0");
+    }
     let cache = setup["cache"].clone();
     let caching = setup["caching"] == true;
     let mut deferred = vec![];
@@ -408,6 +413,21 @@ pub fn locked(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     for t in strings(&args["extra_target"]) {
         if !targets.contains(&t) {
             targets.push(t)
+        }
+    }
+    // Every link a shipped image carries, not just livecd's: bootcd's setup programs
+    // (reactos.exe, usetup.exe, setuplib.dll, fdebug.exe) are outside the livecd target, so a
+    // built tree never had their depfiles and port_audit could not say what they link.
+    match shipped_image_links(&b.dir, &targets) {
+        Ok(links) => {
+            let extra: Vec<String> = links.into_iter().filter(|l| !targets.contains(l)).collect();
+            b.host.call("log", json!({"header": "image-links", "text": format!(
+                "{} link(s) a shipped image carries outside the targets:\n{}", extra.len(), extra.join("\n"))}))?;
+            targets.extend(extra);
+        }
+        Err(e) => {
+            b.stage("targets", "fail", e, 0, json!([]))?;
+            return b.finish();
         }
     }
     if targets.iter().any(|t| t.is_empty() || t.starts_with('-')) {
@@ -954,6 +974,66 @@ mod native_facts_tests {
         assert_eq!(py.0.len(), 8, "{:?}", py.0);
         assert!(!py.0.iter().any(|c| c == "build_fact:cache_value" || c == "build_fact:canon_path"));
         std::fs::remove_dir_all(&d).unwrap();
+    }
+}
+
+/// The images that ship (port_audit's SHIP_ROOTS in vibeos-codegen says the same).
+const SHIPPED_IMAGES: &[&str] = &["livecd", "bootcd"];
+/// What a linker writes, as opposed to the packaging outputs an image also carries
+/// (reactos.cab, hives, .inf, boot sectors), which the image targets build themselves.
+const LINK_EXTS: &[&str] = &["exe", "dll", "sys", "cpl", "ocx", "drv", "acm", "efi", "scr", "com", "ax", "msstyles"];
+
+/// The build-dir-relative links a shipped image's manifest (`boot/<image>.Debug.lst`, written
+/// at configure with generator expressions resolved) carries, less those of an image that is
+/// itself a target (`livecd`'s ninja target builds its own). A missing manifest is an error:
+/// the default build would silently skip the image's links again.
+fn shipped_image_links(dir: &Path, targets: &[String]) -> std::result::Result<Vec<String>, String> {
+    let name = dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let prefixes = [format!("/tmp/vibeos/{name}/"), format!("{}/", dir.display())];
+    let mut out: Vec<String> = Vec::new();
+    let mut built: Vec<String> = Vec::new();
+    for image in SHIPPED_IMAGES {
+        let into = if targets.iter().any(|t| t == image) { &mut built } else { &mut out };
+        let lst = dir.join(format!("boot/{image}.Debug.lst"));
+        let txt = std::fs::read_to_string(&lst).map_err(|e| {
+            format!("{}: {e}; the configure did not write the {image} manifest", lst.display())
+        })?;
+        for line in txt.lines() {
+            let src = line.split_once('=').map_or(line, |x| x.1).trim();
+            let Some(rel) = prefixes.iter().find_map(|p| src.strip_prefix(p.as_str())) else {
+                continue;
+            };
+            let ext = rel.rsplit_once('.').map(|x| x.1.to_ascii_lowercase()).unwrap_or_default();
+            if LINK_EXTS.contains(&ext.as_str()) && !into.iter().any(|o| o == rel) {
+                into.push(rel.to_owned());
+            }
+        }
+    }
+    out.retain(|l| !built.contains(l));
+    Ok(out)
+}
+
+#[cfg(test)]
+mod shipped_image_links_tests {
+    #[test]
+    fn links_of_every_image_and_nothing_else() {
+        let d = std::env::temp_dir().join(format!("image-links-{}/build-x", std::process::id()));
+        std::fs::create_dir_all(d.join("boot")).unwrap();
+        std::fs::write(d.join("boot/livecd.Debug.lst"),
+            "/tmp/vibeos/build-x/boot/empty\nreactos/system32/a.dll=/tmp/vibeos/build-x/dll/a/a.dll\n\
+             reactos/txtsetup.sif=/tmp/vibeos/boot/bootdata/txtsetup.sif\n").unwrap();
+        std::fs::write(d.join("boot/bootcd.Debug.lst"),
+            "reactos/system32/a.dll=/tmp/vibeos/build-x/dll/a/a.dll\n\
+             reactos/reactos.exe=/tmp/vibeos/build-x/base/setup/reactos/reactos.exe\n\
+             reactos.cab=/tmp/vibeos/build-x/reactos.cab\nreactos/x.INF=/tmp/vibeos/build-x/x.inf\n").unwrap();
+        assert_eq!(super::shipped_image_links(&d, &[]).unwrap(),
+            vec!["dll/a/a.dll".to_string(), "base/setup/reactos/reactos.exe".to_string()]);
+        // With livecd a target, only what bootcd carries beyond it.
+        assert_eq!(super::shipped_image_links(&d, &["livecd".into()]).unwrap(),
+            vec!["base/setup/reactos/reactos.exe".to_string()]);
+        std::fs::remove_file(d.join("boot/bootcd.Debug.lst")).unwrap();
+        assert!(super::shipped_image_links(&d, &[]).unwrap_err().contains("bootcd manifest"));
+        std::fs::remove_dir_all(d.parent().unwrap()).unwrap();
     }
 }
 

@@ -1,0 +1,31 @@
+# Wine's d3dcompiler_43 conformance suites (asm, blob, hlsl_d3d9, hlsl_d3d11, reflection), run by
+# the apitest sweep runner.
+#
+# The asm suite is the grader for the shader assembler (asmshader.l/.y, hand-ported to Rust):
+# D3DAssemble drives the lexer and parser on valid and malformed shader text. The run on a build
+# whose d3dcompiler still compiles the bison/flex C is the oracle; the Rust run must fail the same
+# set of tests (diff the [APITEST:...] lines). The list is olewinetest's gen_suites.py pointed at
+# d3dcompiler_43 (build.sh), minus skips.txt; see olewinetest/payload.yaml for why children start
+# on C:.
+name: d3dcompilerwinetest
+description: Wine d3dcompiler_43 conformance suites (the shader assembler's grader) under the apitest sweep runner
+
+build_hint: "bash tools/payloads/apitest/build.sh {arch} && ./vibeos-cli build --arch {arch} --winetests d3dcompiler_43 && bash tools/payloads/d3dcompilerwinetest/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/apitest/apitest-sweep-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/apitest-sweep.exe
+  - src: tools/payloads/d3dcompilerwinetest/winetest-suites-{arch}.txt
+    dest: bin/apitest-suites.txt
+  - src: tools/payloads/d3dcompilerwinetest/winetest-skip-{arch}.txt
+    dest: bin/apitest-skip.txt
+  - src: tools/payloads/d3dcompilerwinetest/cwd.txt
+    dest: bin/apitest-cwd.txt
+  - src: build-{arch}/modules/rostests/winetests/d3dcompiler_43/d3dcompiler_43_winetest.exe
+    dest: bin/d3dcompiler_43_winetest.exe
+
+test:
+  launch_marker: "[APITEST-SWEEP] done"
+  launch_drain_secs: 3600
+  launch_idle_secs: 600

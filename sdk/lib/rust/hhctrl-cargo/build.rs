@@ -15,9 +15,9 @@ fn main() {
     };
 
     let link_order: &[&str] = match arch.as_str() {
-        "x86" => &["dll/win32/hhctrl.ocx/hhctrl_tlb_t.o", "engine:uuid", "engine:wine", "engine:c:wine_dll_register", "engine:c:wine_dll_canunload", "engine:oldnames", "body", "import:advapi32", "import:comctl32", "import:shlwapi", "import:ole32", "import:oleaut32", "import:user32", "import:gdi32", "import:msvcrt", "import:kernel32", "import:ntdll"],
-        "x86_64" => &["dll/win32/hhctrl.ocx/hhctrl_tlb_t.o", "engine:uuid", "engine:wine", "engine:c:wine_dll_register", "engine:c:wine_dll_canunload", "engine:oldnames", "body", "import:advapi32", "import:comctl32", "import:shlwapi", "import:ole32", "import:oleaut32", "import:user32", "import:gdi32", "import:msvcrt", "import:kernel32", "import:ntdll"],
-        "aarch64" => &["dll/win32/hhctrl.ocx/hhctrl_tlb_t.o", "engine:uuid", "engine:wine", "engine:c:wine_dll_register", "engine:c:wine_dll_canunload", "engine:oldnames", "body", "import:advapi32", "import:comctl32", "import:shlwapi", "import:ole32", "import:oleaut32", "import:user32", "import:gdi32", "import:msvcrt", "import:kernel32", "import:ntdll"],
+        "x86" => &["dll/win32/hhctrl.ocx/hhctrl_tlb_t.o", "engine:uuid", "engine:wine", "engine:crate:wine-rust::TRUE", "engine:c:wine_dll_register", "engine:crate:wine-dll-register-rust::TRUE", "engine:c:wine_dll_canunload", "engine:crate:wine-dll-canunload-rust::TRUE", "engine:oldnames", "body", "import:advapi32", "import:comctl32", "import:shlwapi", "import:ole32", "import:oleaut32", "import:user32", "import:gdi32", "import:msvcrt", "import:kernel32", "import:ntdll"],
+        "x86_64" => &["dll/win32/hhctrl.ocx/hhctrl_tlb_t.o", "engine:uuid", "engine:wine", "engine:crate:wine-rust::TRUE", "engine:c:wine_dll_register", "engine:crate:wine-dll-register-rust::TRUE", "engine:c:wine_dll_canunload", "engine:crate:wine-dll-canunload-rust::TRUE", "engine:oldnames", "body", "import:advapi32", "import:comctl32", "import:shlwapi", "import:ole32", "import:oleaut32", "import:user32", "import:gdi32", "import:msvcrt", "import:kernel32", "import:ntdll"],
+        "aarch64" => &["dll/win32/hhctrl.ocx/hhctrl_tlb_t.o", "engine:uuid", "engine:wine", "engine:crate:wine-rust::TRUE", "engine:c:wine_dll_register", "engine:crate:wine-dll-register-rust::TRUE", "engine:c:wine_dll_canunload", "engine:crate:wine-dll-canunload-rust::TRUE", "engine:oldnames", "body", "import:advapi32", "import:comctl32", "import:shlwapi", "import:ole32", "import:oleaut32", "import:user32", "import:gdi32", "import:msvcrt", "import:kernel32", "import:ntdll"],
         _ => unreachable!(),
     };
 
@@ -49,7 +49,7 @@ fn main() {
 
     Linker::new(target_json)
         .rust_staticlib("hhctrl-rust")
-        .c_from_compile_db("hhctrl_shims", &["dll/win32/hhctrl.ocx/rust_cohab_stub.c", "dll/win32/hhctrl.ocx/guid.c"])
+        .c_from_compile_db("hhctrl_shims", &["dll/win32/hhctrl.ocx/rust_cohab_stub.c"])
         .rc("dll/win32/hhctrl.ocx/hhctrl.rc", rc_includes, rc_flags, rc_defines)
         .spec2def("dll/win32/hhctrl.ocx/hhctrl.ocx.spec", "hhctrl.ocx")
         .import_lib("dll/win32/advapi32/advapi32.spec", "advapi32.dll", "advapi32")

@@ -1113,15 +1113,6 @@ unsafe extern "C" fn stream_out_para_props(
                         leader[((*fmt).rgxTabs[i as usize] as ULONG >> 28) as usize],
                     );
                 }
-                /* Non-ReactOS variant of the leader handling (#else branch, not compiled) */
-                if false {
-                    if (*fmt).rgxTabs[i as usize] >> 28 <= 5 {
-                        strcat(
-                            props_ptr,
-                            leader[((*fmt).rgxTabs[i as usize] >> 28) as usize],
-                        );
-                    }
-                }
                 sprintf(
                     props_ptr.add(strlen(props_ptr) as usize),
                     b"\\tx%ld\0" as *const u8 as *const ::core::ffi::c_char,

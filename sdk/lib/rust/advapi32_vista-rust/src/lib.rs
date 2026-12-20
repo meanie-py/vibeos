@@ -47,6 +47,7 @@ pub mod externs {
     pub fn ExpandEnvironmentStringsW(lpSrc: LPCWSTR, lpDst: LPWSTR, nSize: DWORD) -> DWORD;
     pub fn FindResourceW(hModule: HMODULE, lpName: LPCWSTR, lpType: LPCWSTR) -> HANDLE;
     pub fn FreeLibrary(hLibModule: HMODULE) -> BOOL;
+    pub fn GetLastError() -> ULONG;
     pub fn GetProcessHeap() -> HANDLE;
     pub fn HeapAlloc(hHeap: HANDLE, dwFlags: DWORD, dwBytes: SIZE_T) -> PVOID;
     pub fn HeapFree(hHeap: HANDLE, dwFlags: DWORD, lpMem: PVOID) -> BOOL;
@@ -55,6 +56,7 @@ pub mod externs {
     pub fn LockResource(hResData: HANDLE) -> LPVOID;
     pub fn WideCharToMultiByte( CodePage: UINT, dwFlags: DWORD, lpWideCharStr: LPCWSTR, cchWideChar: c_int, lpMultiByteStr: LPSTR, cbMultiByte: c_int, lpDefaultChar: LPCSTR, lpUsedDefaultChar: *mut BOOL, ) -> c_int;
     pub fn lstrcpynW(lpString1: LPWSTR, lpString2: LPCWSTR, iMaxLength: c_int) -> LPWSTR;
+    pub fn lstrlenW(lpString: LPCWSTR) -> c_int;
     }
     pub use crate::reg_vista::{RegCleanup, RegInitialize};
     extern "system" {

@@ -300,9 +300,12 @@ pub unsafe extern "C" fn USBSTOR_FdoHandlePnp(
         IRP_MN_SURPRISE_REMOVAL => {
             (*Irp).IoStatus.__bindgen_anon_1.Status = STATUS_SUCCESS;
 
-            // forward irp to next device object
-            IoSkipCurrentIrpStackLocation(Irp);
-            return IoCallDriver((*DeviceExtension).LowerDeviceObject, Irp);
+            // SAFETY: only the incoming status changed. No local completion is installed.
+            return ntkrnl_sys::forward::with_lower(
+                (*DeviceExtension).LowerDeviceObject,
+                Irp,
+                |request| request.pass(),
+            );
         }
         IRP_MN_QUERY_DEVICE_RELATIONS => {
             return USBSTOR_FdoHandleDeviceRelations(DeviceExtension, Irp);
@@ -311,17 +314,22 @@ pub unsafe extern "C" fn USBSTOR_FdoHandlePnp(
             IoStopTimer(DeviceObject);
             (*Irp).IoStatus.__bindgen_anon_1.Status = STATUS_SUCCESS;
 
-            // forward irp to next device object
-            IoSkipCurrentIrpStackLocation(Irp);
-            return IoCallDriver((*DeviceExtension).LowerDeviceObject, Irp);
+            return ntkrnl_sys::forward::with_lower(
+                (*DeviceExtension).LowerDeviceObject,
+                Irp,
+                |request| request.pass(),
+            );
         }
         IRP_MN_REMOVE_DEVICE => {
             return USBSTOR_FdoHandleRemoveDevice(DeviceObject, DeviceExtension, Irp);
         }
         IRP_MN_QUERY_CAPABILITIES => {
             // FIXME: set custom capabilities
-            IoSkipCurrentIrpStackLocation(Irp);
-            return IoCallDriver((*DeviceExtension).LowerDeviceObject, Irp);
+            return ntkrnl_sys::forward::with_lower(
+                (*DeviceExtension).LowerDeviceObject,
+                Irp,
+                |request| request.pass(),
+            );
         }
         IRP_MN_QUERY_STOP_DEVICE | IRP_MN_QUERY_REMOVE_DEVICE => {
             if (*DeviceExtension).IrpPendingCount != 0 || !(*DeviceExtension).ActiveSrb.is_null() {
@@ -331,17 +339,22 @@ pub unsafe extern "C" fn USBSTOR_FdoHandlePnp(
                 /* We're all clear */
                 (*Irp).IoStatus.__bindgen_anon_1.Status = STATUS_SUCCESS;
 
-                IoSkipCurrentIrpStackLocation(Irp);
-                return IoCallDriver((*DeviceExtension).LowerDeviceObject, Irp);
+                return ntkrnl_sys::forward::with_lower(
+                    (*DeviceExtension).LowerDeviceObject,
+                    Irp,
+                    |request| request.pass(),
+                );
             }
         }
         IRP_MN_START_DEVICE => {
             Status = USBSTOR_FdoHandleStartDevice(DeviceObject, DeviceExtension, Irp);
         }
         _ => {
-            // forward irp to next device object
-            IoSkipCurrentIrpStackLocation(Irp);
-            return IoCallDriver((*DeviceExtension).LowerDeviceObject, Irp);
+            return ntkrnl_sys::forward::with_lower(
+                (*DeviceExtension).LowerDeviceObject,
+                Irp,
+                |request| request.pass(),
+            );
         }
     }
 

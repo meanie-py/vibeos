@@ -5,6 +5,7 @@
 #[allow(unused_imports)] use crate::inlines::*;
 #[allow(unused_imports)] use ntkrnl_sys::ke::KeGetCurrentIrql; // FORCEINLINE on amd64/arm64
 
+use ntkrnl_sys::token::{with_token, BelowDispatch};
 use ntkrnl_sys::globals::*;
 use ntkrnl_sys::base::*;
 use ntkrnl_sys::constants::*;
@@ -27,7 +28,8 @@ pub unsafe extern "system" fn FsRecGetDeviceSectors(
 ) -> BOOLEAN {
     let mut PartitionInfo: PARTITION_INFORMATION = core::mem::zeroed();
     let mut IoStatusBlock: _IO_STATUS_BLOCK = core::mem::zeroed();
-    let mut Event: KEVENT = core::mem::zeroed();
+    let storage = core::pin::pin!(core::cell::UnsafeCell::<KEVENT>::new(core::mem::zeroed()));
+    let event_ptr = storage.get();
     let mut Irp: PIRP;
     let mut Status: NTSTATUS;
     let mut Remainder: ULONG = 0;
@@ -40,7 +42,7 @@ pub unsafe extern "system" fn FsRecGetDeviceSectors(
     }
 
     /* Build the information IRP */
-    KeInitializeEvent(&mut Event, _EVENT_TYPE_SynchronizationEvent, FALSE as BOOLEAN);
+    KeInitializeEvent(event_ptr, _EVENT_TYPE_SynchronizationEvent, FALSE as BOOLEAN);
     Irp = IoBuildDeviceIoControlRequest(
         IOCTL_DISK_GET_PARTITION_INFO,
         DeviceObject,
@@ -49,7 +51,7 @@ pub unsafe extern "system" fn FsRecGetDeviceSectors(
         &mut PartitionInfo as *mut _ as PVOID,
         core::mem::size_of::<PARTITION_INFORMATION>() as ULONG,
         FALSE as BOOLEAN,
-        &mut Event,
+        event_ptr,
         &mut IoStatusBlock,
     );
     if Irp.is_null() {
@@ -63,13 +65,9 @@ pub unsafe extern "system" fn FsRecGetDeviceSectors(
     Status = IoCallDriver(DeviceObject, Irp);
     if Status == STATUS_PENDING {
         /* Wait for completion */
-        (KeWaitForSingleObject)(
-            &mut Event as *mut _ as PVOID,
-            _KWAIT_REASON_Executive,
-            0i8,
-            FALSE as BOOLEAN,
-            core::ptr::null_mut(),
-        );
+        with_token::<BelowDispatch, _>(|token| {
+            token.wait_event(event_ptr.cast(), |_| ())
+        });
         Status = IoStatusBlock.__bindgen_anon_1.Status;
     }
 
@@ -94,7 +92,8 @@ pub unsafe extern "system" fn FsRecGetDeviceSectorSize(
 ) -> u8 {
     let mut DiskGeometry: _DISK_GEOMETRY = core::mem::zeroed();
     let mut IoStatusBlock: _IO_STATUS_BLOCK = core::mem::zeroed();
-    let mut Event: _KEVENT = core::mem::zeroed();
+    let storage = core::pin::pin!(core::cell::UnsafeCell::<_KEVENT>::new(core::mem::zeroed()));
+    let event_ptr = storage.get();
     let Irp: *mut _IRP;
     let mut Status: NTSTATUS;
     let ControlCode: u32;
@@ -123,7 +122,7 @@ pub unsafe extern "system" fn FsRecGetDeviceSectorSize(
 
     // Build IRP
     KeInitializeEvent(
-        core::ptr::addr_of_mut!(Event),
+        event_ptr,
         _EVENT_TYPE_SynchronizationEvent,
         FALSE as u8,
     );
@@ -135,7 +134,7 @@ pub unsafe extern "system" fn FsRecGetDeviceSectorSize(
         core::ptr::addr_of_mut!(DiskGeometry) as *mut core::ffi::c_void,
         core::mem::size_of::<_DISK_GEOMETRY>() as u32,
         FALSE as u8,
-        core::ptr::addr_of_mut!(Event),
+        event_ptr,
         core::ptr::addr_of_mut!(IoStatusBlock),
     );
     if Irp.is_null() {
@@ -149,13 +148,9 @@ pub unsafe extern "system" fn FsRecGetDeviceSectorSize(
     // Call driver
     Status = IoCallDriver(DeviceObject, Irp);
     if Status == STATUS_PENDING {
-        KeWaitForSingleObject(
-            core::ptr::addr_of_mut!(Event) as *mut core::ffi::c_void,
-            _KWAIT_REASON_Executive,
-            (0i32 as u8) as i8,
-            FALSE as u8,
-            core::ptr::null_mut::<_LARGE_INTEGER>(),
-        );
+        with_token::<BelowDispatch, _>(|token| {
+            token.wait_event(event_ptr.cast(), |_| ())
+        });
         Status = IoStatusBlock.__bindgen_anon_1.Status;
     }
 
@@ -180,7 +175,8 @@ pub unsafe extern "system" fn FsRecReadBlock(
     DeviceError: PBOOLEAN,
 ) -> BOOLEAN {
     let mut IoStatusBlock: _IO_STATUS_BLOCK = core::mem::zeroed();
-    let mut Event: _KEVENT = core::mem::zeroed();
+    let storage = core::pin::pin!(core::cell::UnsafeCell::<_KEVENT>::new(core::mem::zeroed()));
+    let event_ptr = storage.get();
     let mut Irp: PIRP;
     let mut Status: NTSTATUS;
     if KeGetCurrentIrql() as i32 > (APC_LEVEL) as i32 {
@@ -217,14 +213,14 @@ pub unsafe extern "system" fn FsRecReadBlock(
             return 0u8;
         }
     }
-    KeInitializeEvent(&mut Event, _EVENT_TYPE_SynchronizationEvent, 0u8);
+    KeInitializeEvent(event_ptr, _EVENT_TYPE_SynchronizationEvent, 0u8);
     Irp = IoBuildSynchronousFsdRequest(
         IRP_MJ_READ as ULONG,
         DeviceObject,
         *Buffer,
         alloc_length,
         Offset,
-        &mut Event,
+        event_ptr,
         &mut IoStatusBlock,
     );
     if Irp.is_null() {
@@ -234,13 +230,9 @@ pub unsafe extern "system" fn FsRecReadBlock(
     *flags = (*flags as i32 | (SL_OVERRIDE_VERIFY_VOLUME) as i32) as u8;
     Status = IoCallDriver(DeviceObject, Irp);
     if Status == STATUS_PENDING {
-        KeWaitForSingleObject(
-            &mut Event as *mut _ as PVOID,
-            _KWAIT_REASON_Executive,
-            (0i32) as i8,
-            0u8,
-            core::ptr::null_mut::<_LARGE_INTEGER>(),
-        );
+        with_token::<BelowDispatch, _>(|token| {
+            token.wait_event(event_ptr.cast(), |_| ())
+        });
         Status = IoStatusBlock.__bindgen_anon_1.Status;
     }
     if !NT_SUCCESS(Status) {

@@ -4,6 +4,7 @@
 //! ClasspMediaChangeRegistryCallBack, ClassLogResourceExhaustionEvent, ClassLogThresholdEvent)
 //! rustconv gap-TU 2026-06-10 ($0.25). Import head mirrors class_part_c.
 #![allow(non_snake_case, unused_imports, unused_variables, dead_code, unused_mut)]
+use ntkrnl_sys::token::{with_token, AtMostDispatch};
 use ntkrnl_sys::globals::*;
 use ntkrnl_sys::base::*;
 use ntkrnl_sys::constants::*;
@@ -736,8 +737,6 @@ pub unsafe extern "C" fn ClasspRefreshFunctionSupportInfo(
     let mut srb: PSCSI_REQUEST_BLOCK = core::ptr::null_mut();
     let mut srbSize: ULONG;
     let mut blockLimitsDataNew: CLASS_VPD_B0_DATA = core::mem::zeroed();
-    let mut blockLimitsDataOriginal: PCLASS_VPD_B0_DATA;
-    let mut lockHandle: KLOCK_QUEUE_HANDLE = core::mem::zeroed();
     let generationCount: ULONG;
     let changeRequestCount: ULONG;
 
@@ -767,24 +766,22 @@ pub unsafe extern "C" fn ClasspRefreshFunctionSupportInfo(
     );
 
     if NT_SUCCESS(status) {
-        KeAcquireInStackQueuedSpinLock(
-            &mut (*(*FdoExtension).FunctionSupportInfo).SyncLock,
-            &mut lockHandle,
-        );
-
-        if generationCount == (*(*FdoExtension).FunctionSupportInfo).GenerationCount {
-            blockLimitsDataOriginal = &mut (*(*FdoExtension).FunctionSupportInfo).BlockLimitsData;
-            if (*blockLimitsDataOriginal).CommandStatus == (-1i32 as UCHAR) as i32 {
-                *blockLimitsDataOriginal = blockLimitsDataNew;
-            } else {
-                (*blockLimitsDataOriginal).UGAVALID = blockLimitsDataNew.UGAVALID;
-                (*blockLimitsDataOriginal).UnmapGranularityAlignment = blockLimitsDataNew.UnmapGranularityAlignment;
-                (*blockLimitsDataOriginal).OptimalUnmapGranularity = blockLimitsDataNew.OptimalUnmapGranularity;
-            }
-            (*(*FdoExtension).FunctionSupportInfo).GenerationCount = changeRequestCount;
-        }
-
-        KeReleaseInStackQueuedSpinLock(&mut lockHandle);
+        // Finish the device query before taking the lock. Recheck the generation inside.
+        with_token::<AtMostDispatch, _>(|mut run| {
+            run.with_queued_spin_lock((&raw mut (*(*FdoExtension).FunctionSupportInfo).SyncLock).cast(), || {
+                if generationCount == (*(*FdoExtension).FunctionSupportInfo).GenerationCount {
+                    let blockLimitsDataOriginal = &raw mut (*(*FdoExtension).FunctionSupportInfo).BlockLimitsData;
+                    if (*blockLimitsDataOriginal).CommandStatus == (-1i32 as UCHAR) as i32 {
+                        *blockLimitsDataOriginal = blockLimitsDataNew;
+                    } else {
+                        (*blockLimitsDataOriginal).UGAVALID = blockLimitsDataNew.UGAVALID;
+                        (*blockLimitsDataOriginal).UnmapGranularityAlignment = blockLimitsDataNew.UnmapGranularityAlignment;
+                        (*blockLimitsDataOriginal).OptimalUnmapGranularity = blockLimitsDataNew.OptimalUnmapGranularity;
+                    }
+                    (*(*FdoExtension).FunctionSupportInfo).GenerationCount = changeRequestCount;
+                }
+            })
+        });
     }
 
     FREE_POOL!(srb);

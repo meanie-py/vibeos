@@ -431,7 +431,7 @@ pub unsafe extern "system" fn WindowsTrimStringEnd(str1: HSTRING, str2: HSTRING,
     let priv2: *mut hstring_private = impl_from_HSTRING(str2);
     let mut len: UINT32;
 
-    if out.is_null() || str2.is_null() || (*priv2).header.length == E_INVALIDARG as UINT32 {
+    if out.is_null() || str2.is_null() || (*priv2).header.length == 0 {
         return E_INVALIDARG;
     }
     if str1.is_null() {

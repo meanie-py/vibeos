@@ -560,15 +560,16 @@ pub unsafe extern "system" fn UniqueIdChangeNotifyWorker(
         1098149453u32,
     ) as *mut MOUNTDEV_UNIQUE_ID;
 
-    if OldUniqueId.is_null() {
+    // SAFETY: the change routine borrows the old and new IDs for this call only.
+    let Some(OldUniqueId) = kernel_safety::PoolBuffer::adopt(OldUniqueId, 1098149453u32, ExFreePoolWithTag) else {
         RemoveWorkItem(WorkItem);
         return;
-    }
+    };
 
-    (*OldUniqueId).UniqueIdLength = (*UniqueIdChange).OldUniqueIdLength;
+    (*OldUniqueId.as_ptr()).UniqueIdLength = (*UniqueIdChange).OldUniqueIdLength;
 
     let src = (UniqueIdChange as *const u8).add((*UniqueIdChange).OldUniqueIdOffset as usize) as *const u8;
-    let dst = &raw mut (*OldUniqueId).UniqueId as *mut u8;
+    let dst = &raw mut (*OldUniqueId.as_ptr()).UniqueId as *mut u8;
     core::ptr::copy_nonoverlapping(src, dst, (*UniqueIdChange).OldUniqueIdLength as usize);
 
     // Allocate NewUniqueId
@@ -581,7 +582,7 @@ pub unsafe extern "system" fn UniqueIdChangeNotifyWorker(
 
     // SAFETY: local tagged storage, released after the last native use.
     let Some(NewUniqueId) = kernel_safety::PoolBuffer::adopt(NewUniqueId, 1098149453u32, ExFreePoolWithTag) else {
-        ExFreePoolWithTag(OldUniqueId as *mut core::ffi::c_void, 1098149453u32);
+        drop(OldUniqueId);
         RemoveWorkItem(WorkItem);
         return;
     };
@@ -592,11 +593,11 @@ pub unsafe extern "system" fn UniqueIdChangeNotifyWorker(
     let dst = &raw mut (*NewUniqueId.as_ptr()).UniqueId as *mut u8;
     core::ptr::copy_nonoverlapping(src, dst, (*UniqueIdChange).NewUniqueIdLength as usize);
 
-    MountMgrUniqueIdChangeRoutine(((*WorkItem).DeviceExtension as *mut c_void).cast(), OldUniqueId, NewUniqueId.as_ptr());
+    MountMgrUniqueIdChangeRoutine(((*WorkItem).DeviceExtension as *mut c_void).cast(), OldUniqueId.as_ptr(), NewUniqueId.as_ptr());
     IssueUniqueIdChangeNotifyWorker(WorkItem, NewUniqueId.as_ptr());
 
     drop(NewUniqueId);
-    ExFreePoolWithTag(OldUniqueId as *mut core::ffi::c_void, 1098149453u32);
+    drop(OldUniqueId);
 }
 
 #[no_mangle]

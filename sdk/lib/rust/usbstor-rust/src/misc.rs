@@ -1,3 +1,4 @@
+use ntkrnl_sys::token::{with_token, BelowDispatch};
 use crate::types::*;
 use crate::glue::*;
 use ntkrnl_sys::globals::*;
@@ -45,7 +46,8 @@ pub unsafe extern "system" fn USBSTOR_GetBusInterface(
     DeviceObject: PDEVICE_OBJECT,
     BusInterface: PUSB_BUS_INTERFACE_USBDI_V2,
 ) -> NTSTATUS {
-    let mut Event: KEVENT = core::mem::zeroed();
+    let storage = core::pin::pin!(core::cell::UnsafeCell::<KEVENT>::new(core::mem::zeroed()));
+    let event_ptr = storage.get();
     let mut Status: NTSTATUS;
     let mut Irp: PIRP;
     let mut IoStatus: _IO_STATUS_BLOCK = core::mem::zeroed();
@@ -54,7 +56,7 @@ pub unsafe extern "system" fn USBSTOR_GetBusInterface(
     // ASSERT(DeviceObject);
     // ASSERT(BusInterface);
 
-    KeInitializeEvent(core::ptr::addr_of_mut!(Event), _EVENT_TYPE_NotificationEvent, 0 as BOOLEAN);
+    KeInitializeEvent(event_ptr, _EVENT_TYPE_NotificationEvent, 0 as BOOLEAN);
 
     Irp = IoBuildSynchronousFsdRequest(
         IRP_MJ_PNP as u32,
@@ -62,7 +64,7 @@ pub unsafe extern "system" fn USBSTOR_GetBusInterface(
         core::ptr::null_mut(),
         0,
         core::ptr::null_mut(),
-        core::ptr::addr_of_mut!(Event),
+        event_ptr,
         core::ptr::addr_of_mut!(IoStatus),
     );
     if Irp.is_null() {
@@ -85,13 +87,9 @@ pub unsafe extern "system" fn USBSTOR_GetBusInterface(
     Status = IoCallDriver(DeviceObject, Irp);
 
     if Status == STATUS_PENDING {
-        KeWaitForSingleObject(
-            core::ptr::addr_of_mut!(Event) as PVOID,
-            _KWAIT_REASON_Executive,
-            0i32 as i32 as KPROCESSOR_MODE,
-            0 as BOOLEAN,
-            core::ptr::null_mut(),
-        );
+        with_token::<BelowDispatch, _>(|token| {
+            token.wait_event(event_ptr.cast(), |_| ())
+        });
         Status = IoStatus.__bindgen_anon_1.Status;
     }
 
@@ -107,7 +105,8 @@ pub unsafe extern "C" fn USBSTOR_SyncUrbRequest(
 
     let mut Irp: PIRP;
     let mut IoStack: PIO_STACK_LOCATION;
-    let mut Event: KEVENT = core::mem::zeroed();
+    let storage = core::pin::pin!(core::cell::UnsafeCell::<KEVENT>::new(core::mem::zeroed()));
+    let event_ptr = storage.get();
     let mut Status: NTSTATUS;
 
     Irp = IoAllocateIrp((*DeviceObject).StackSize, 0);
@@ -115,7 +114,7 @@ pub unsafe extern "C" fn USBSTOR_SyncUrbRequest(
         return STATUS_INSUFFICIENT_RESOURCES;
     }
 
-    KeInitializeEvent(core::ptr::addr_of_mut!(Event), _EVENT_TYPE_NotificationEvent, 0);
+    KeInitializeEvent(event_ptr, _EVENT_TYPE_NotificationEvent, 0);
 
     IoStack = IoGetNextIrpStackLocation(Irp);
 
@@ -132,7 +131,7 @@ pub unsafe extern "C" fn USBSTOR_SyncUrbRequest(
             unsafe extern "system" fn(PDEVICE_OBJECT, PIRP, PVOID) -> NTSTATUS,
             PIO_COMPLETION_ROUTINE,
         >(USBSTOR_SyncForwardIrpCompletionRoutine),
-        core::ptr::addr_of_mut!(Event) as *mut core::ffi::c_void,
+        event_ptr as *mut core::ffi::c_void,
         1,
         1,
         1,
@@ -141,13 +140,10 @@ pub unsafe extern "C" fn USBSTOR_SyncUrbRequest(
     Status = IoCallDriver(DeviceObject, Irp);
 
     if Status == STATUS_PENDING {
-        KeWaitForSingleObject(
-            core::ptr::addr_of_mut!(Event) as *mut core::ffi::c_void,
-            _KWAIT_REASON_Executive,
-            0i32 as i8,
-            0,
-            core::ptr::null_mut(),
-        );
+        // Completion retains the IRP and signals before the issuer can free it.
+        with_token::<BelowDispatch, _>(|token| {
+            token.wait_event(event_ptr.cast(), |_| ())
+        });
         Status = (*Irp).IoStatus.__bindgen_anon_1.Status;
     }
 

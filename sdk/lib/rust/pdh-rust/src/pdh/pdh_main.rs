@@ -569,7 +569,10 @@ pub unsafe extern "system" fn PdhCloseQuery(mut handle: PDH_HQUERY) -> PDH_STATU
     }
 
     EnterCriticalSection(&raw mut pdh_handle_cs);
-    if query.is_null() || (*query).magic != PDH_MAGIC_QUERY as DWORD {
+    // Wine ddb7e3ab: a stale or garbage handle is PDH_INVALID_HANDLE, not an access violation
+    if IsBadReadPtr(query as *const c_void, core::mem::size_of::<query>()) != 0
+        || (*query).magic != PDH_MAGIC_QUERY as DWORD
+    {
         LeaveCriticalSection(&raw mut pdh_handle_cs);
         return PDH_INVALID_HANDLE as PDH_STATUS;
     }
@@ -1988,4 +1991,51 @@ pub unsafe extern "system" fn PdhBindInputDataSourceW(
 pub unsafe extern "system" fn PdhConnectMachineA(name: *const i8) -> PDH_STATUS {
     // FIXME("%s: stub\n", debugstr_a(name));
     (PDH_NOT_IMPLEMENTED) as i32
+}
+
+// Wine 43498ada / 55db0a2d: stubs, exported so imports resolve. Safe: they touch no argument.
+#[no_mangle]
+pub extern "system" fn PdhEnumObjectsA(
+    _source: *const i8,
+    _machine: *const i8,
+    _list: *mut i8,
+    _size: *mut DWORD,
+    _detail: DWORD,
+    _refresh: BOOL,
+) -> PDH_STATUS {
+    PDH_NOT_IMPLEMENTED as PDH_STATUS
+}
+
+#[no_mangle]
+pub extern "system" fn PdhEnumObjectsW(
+    _source: *const WCHAR,
+    _machine: *const WCHAR,
+    _list: *mut WCHAR,
+    _size: *mut DWORD,
+    _detail: DWORD,
+    _refresh: BOOL,
+) -> PDH_STATUS {
+    PDH_NOT_IMPLEMENTED as PDH_STATUS
+}
+
+/// `buffer` is a PDH_RAW_COUNTER_ITEM_A array.
+#[no_mangle]
+pub extern "system" fn PdhGetRawCounterArrayA(
+    _counter: PDH_HCOUNTER,
+    _size: *mut DWORD,
+    _count: *mut DWORD,
+    _buffer: *mut c_void,
+) -> PDH_STATUS {
+    PDH_NOT_IMPLEMENTED as PDH_STATUS
+}
+
+/// `buffer` is a PDH_RAW_COUNTER_ITEM_W array.
+#[no_mangle]
+pub extern "system" fn PdhGetRawCounterArrayW(
+    _counter: PDH_HCOUNTER,
+    _size: *mut DWORD,
+    _count: *mut DWORD,
+    _buffer: *mut c_void,
+) -> PDH_STATUS {
+    PDH_NOT_IMPLEMENTED as PDH_STATUS
 }

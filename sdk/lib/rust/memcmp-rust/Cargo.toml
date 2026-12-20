@@ -1,0 +1,21 @@
+# memcmp-rust: sdk/lib/crt/mem/memcmp.c as Rust, for the cargo cells (engine:crate:memcmp-rust,
+# in place of engine:c:memcmp). The body is op/ (memcmp-op), which cmake's libmemcmp also
+# compiles alone via add_rust_object, so the two cannot drift. This crate only links it in and
+# adds the panic runtime, the cpprt-rust shape: memcmp stays a member of its own.
+[package]
+name = "memcmp-rust"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+panic-common = { path = "../panic-common" }
+memcmp-op = { path = "op" }
+
+[features]
+# The panic personality; memcmp itself never panics, so the handler is never pulled.
+default = ["kernel"]
+kernel = ["panic-common/kernel"]
+user = ["panic-common/user"]

@@ -1,0 +1,20 @@
+# d3dcompiler-common-rust — the d3dcompiler source that more than one DLL compiles: the bindgen
+# island + prelude of d3dcompiler_private.h, and blob.c / utils.c (translated). d3dcompiler_43-rust
+# (the 13 d3dcompiler cells) and d3d10-rust both link it, as Wine builds blob.c and utils.c into
+# d3dcompiler_*.dll and into d3d10.dll. An rlib: the cells own the panic handler.
+[package]
+name = "d3dcompiler-common-rust"
+version = "0.1.0"
+edition = "2021"
+autobins = false
+
+[lib]
+name = "d3dcompiler_common_rust"
+path = "src/lib.rs"
+
+[dependencies]
+conutils-h = { path = "../conutils-h" }
+strsafe-rust = { path = "../strsafe-rust" }
+winelist-rust = { path = "../winelist-rust" }
+ntdll-sys = { path = "../ntdll-sys" }
+win32macros-rust = { path = "../win32macros-rust" }

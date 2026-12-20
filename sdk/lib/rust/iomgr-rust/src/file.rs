@@ -3490,6 +3490,10 @@ pub unsafe extern "system" fn NtCancelIoFile(
     );
     if Status < 0 { return Status; }
 
+    // SAFETY: the successful handle lookup transferred one reference.
+    let Some(FileObject) = crate::HANDLE_REFS.adopt(FileObject) else {
+        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+    };
     // [guard] KeRaiseIrql(APC_LEVEL as u8, &mut OldIrql);
     let irql_guard_0 = unsafe { ntkrnl_sys::guards::IrqlGuard::raise(APC_LEVEL as u8) };
     Thread = PsGetCurrentThread();
@@ -3499,7 +3503,7 @@ pub unsafe extern "system" fn NtCancelIoFile(
     NextEntry = (*ListHead).Flink;
     while NextEntry != ListHead {
         Irp = (NextEntry as usize - core::mem::offset_of!(_IRP, ThreadListEntry)) as PIRP;
-        if (*Irp).Tail.Overlay.OriginalFileObject == FileObject {
+        if (*Irp).Tail.Overlay.OriginalFileObject == FileObject.as_ptr() {
             IoCancelIrp(Irp);
             OurIrpsInList = 1u8;
         }
@@ -3519,7 +3523,7 @@ pub unsafe extern "system" fn NtCancelIoFile(
             NextEntry = (*ListHead).Flink;
             while NextEntry != ListHead {
                 Irp = (NextEntry as usize - core::mem::offset_of!(_IRP, ThreadListEntry)) as PIRP;
-                if (*Irp).Tail.Overlay.OriginalFileObject == FileObject {
+                if (*Irp).Tail.Overlay.OriginalFileObject == FileObject.as_ptr() {
                     OurIrpsInList = 1u8;
                     break;
                 }
@@ -3538,7 +3542,7 @@ pub unsafe extern "system" fn NtCancelIoFile(
         Err(e) => e,
     };
 
-    ObDereferenceObject(FileObject as PVOID);
+    drop(FileObject);
     Status
 }
 

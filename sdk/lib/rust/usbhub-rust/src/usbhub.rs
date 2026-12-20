@@ -853,34 +853,35 @@ pub unsafe extern "system" fn USBH_GetDeviceType(
             USB_HUB_TAG,
         ) as PUSB_DEVICE_INFORMATION_0;
 
-        if DeviceInfo.is_null() {
+        // SAFETY: each query completes before retrying with a larger allocation.
+        let Some(DeviceInfo) = kernel_safety::PoolBuffer::adopt(DeviceInfo, USB_HUB_TAG, ExFreePoolWithTag) else {
             Status = STATUS_INSUFFICIENT_RESOURCES;
             break;
-        }
+        };
 
-        RtlZeroMemory(DeviceInfo as *mut core::ffi::c_void, DeviceInformationBufferLength);
+        RtlZeroMemory(DeviceInfo.as_ptr() as *mut core::ffi::c_void, DeviceInformationBufferLength);
 
-        (*DeviceInfo).InformationLevel = 0;
+        (*DeviceInfo.as_ptr()).InformationLevel = 0;
 
         Status = (QueryDeviceInformation.unwrap())(
             (*HubExtension).BusInterface.BusContext,
             DeviceHandle,
-            DeviceInfo as PVOID,
+            DeviceInfo.as_ptr() as PVOID,
             DeviceInformationBufferLength as u32,
             core::ptr::addr_of_mut!(dummy),
         );
 
         if Status != STATUS_BUFFER_TOO_SMALL {
             if NT_SUCCESS(Status) {
-                DeviceType = (*DeviceInfo).DeviceType;
+                DeviceType = (*DeviceInfo.as_ptr()).DeviceType;
             }
 
-            ExFreePoolWithTag(DeviceInfo as *mut core::ffi::c_void, USB_HUB_TAG);
+            drop(DeviceInfo);
             break;
         }
 
-        DeviceInformationBufferLength = (*DeviceInfo).ActualLength as SIZE_T;
-        ExFreePoolWithTag(DeviceInfo as *mut core::ffi::c_void, USB_HUB_TAG);
+        DeviceInformationBufferLength = (*DeviceInfo.as_ptr()).ActualLength as SIZE_T;
+        drop(DeviceInfo);
     }
 
     if !OutDeviceType.is_null() {
@@ -1166,37 +1167,36 @@ pub unsafe extern "system" fn USBH_SyncGetDeviceConfigurationDescriptor(
         USB_HUB_TAG,
     ) as *mut _URB_CONTROL_DESCRIPTOR_REQUEST;
 
-    if Urb.is_null() {
+    // SAFETY: both submission paths wait for completion before returning.
+    let Some(Urb) = kernel_safety::PoolBuffer::adopt(Urb, USB_HUB_TAG, ExFreePoolWithTag) else {
         return STATUS_INSUFFICIENT_RESOURCES;
-    }
+    };
 
     RtlZeroMemory(
-        Urb as *mut core::ffi::c_void,
+        Urb.as_ptr() as *mut core::ffi::c_void,
         core::mem::size_of::<_URB_CONTROL_DESCRIPTOR_REQUEST>(),
     );
 
-    (*Urb).Hdr.Function = URB_FUNCTION_GET_DESCRIPTOR_FROM_DEVICE as u16;
-    (*Urb).Hdr.Length = core::mem::size_of::<_URB_CONTROL_DESCRIPTOR_REQUEST>() as u16;
+    (*Urb.as_ptr()).Hdr.Function = URB_FUNCTION_GET_DESCRIPTOR_FROM_DEVICE as u16;
+    (*Urb.as_ptr()).Hdr.Length = core::mem::size_of::<_URB_CONTROL_DESCRIPTOR_REQUEST>() as u16;
 
-    (*Urb).TransferBufferLength = NumberOfBytes;
-    (*Urb).TransferBuffer = ConfigDescriptor as *mut core::ffi::c_void;
-    (*Urb).DescriptorType = USB_CONFIGURATION_DESCRIPTOR_TYPE as u8;
+    (*Urb.as_ptr()).TransferBufferLength = NumberOfBytes;
+    (*Urb.as_ptr()).TransferBuffer = ConfigDescriptor as *mut core::ffi::c_void;
+    (*Urb.as_ptr()).DescriptorType = USB_CONFIGURATION_DESCRIPTOR_TYPE as u8;
 
     if (*DeviceExtension).ExtensionType == USBH_EXTENSION_TYPE_HUB
         || (*DeviceExtension).ExtensionType == USBH_EXTENSION_TYPE_PARENT
     {
-        Status = USBH_FdoSyncSubmitUrb(DeviceObject, Urb as PURB);
+        Status = USBH_FdoSyncSubmitUrb(DeviceObject, Urb.as_ptr() as PURB);
     } else {
-        Status = USBH_SyncSubmitUrb(DeviceObject, Urb as PURB);
+        Status = USBH_SyncSubmitUrb(DeviceObject, Urb.as_ptr() as PURB);
     }
 
     if !OutLength.is_null() {
-        *OutLength = (*Urb).TransferBufferLength;
+        *OutLength = (*Urb.as_ptr()).TransferBufferLength;
     }
 
-    if !Urb.is_null() {
-        ExFreePoolWithTag(Urb as *mut core::ffi::c_void, USB_HUB_TAG);
-    }
+    drop(Urb);
 
     return Status;
 }
@@ -2317,16 +2317,17 @@ pub unsafe extern "system" fn USBH_ResetInterruptPipe(
         USB_HUB_TAG,
     ) as *mut _URB_PIPE_REQUEST;
 
-    if !Urb.is_null() {
-        RtlZeroMemory(Urb as *mut _, core::mem::size_of::<_URB_PIPE_REQUEST>());
+    // SAFETY: the reset is synchronous and no pipe retains the request.
+    if let Some(Urb) = kernel_safety::PoolBuffer::adopt(Urb, USB_HUB_TAG, ExFreePoolWithTag) {
+        RtlZeroMemory(Urb.as_ptr() as *mut _, core::mem::size_of::<_URB_PIPE_REQUEST>());
 
-        (*Urb).Hdr.Length = core::mem::size_of::<_URB_PIPE_REQUEST>() as USHORT;
-        (*Urb).Hdr.Function = URB_FUNCTION_SYNC_RESET_PIPE_AND_CLEAR_STALL as USHORT;
-        (*Urb).PipeHandle = (*HubExtension).PipeInfo.PipeHandle;
+        (*Urb.as_ptr()).Hdr.Length = core::mem::size_of::<_URB_PIPE_REQUEST>() as USHORT;
+        (*Urb.as_ptr()).Hdr.Function = URB_FUNCTION_SYNC_RESET_PIPE_AND_CLEAR_STALL as USHORT;
+        (*Urb.as_ptr()).PipeHandle = (*HubExtension).PipeInfo.PipeHandle;
 
-        Status = USBH_FdoSyncSubmitUrb((*HubExtension).Common.SelfDevice, Urb as PURB);
+        Status = USBH_FdoSyncSubmitUrb((*HubExtension).Common.SelfDevice, Urb.as_ptr() as PURB);
 
-        ExFreePoolWithTag(Urb as *mut _, USB_HUB_TAG);
+        drop(Urb);
     } else {
         Status = STATUS_INSUFFICIENT_RESOURCES;
     }

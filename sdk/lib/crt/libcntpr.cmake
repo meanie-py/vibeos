@@ -589,7 +589,7 @@ list(REMOVE_ITEM LIBCNTPR_SOURCE string/wctype.c)
 
 # The rest of the plain-C members, as Rust objects (sdk/lib/rust/libcntpr-objects/README.md):
 # one object per C file, so each stays a lazily pulled archive member as the C was.
-foreach(_pair
+set(_libcntpr_objects
         string/atol.c:atol
         math/exp2f.c:exp2f
         misc/fltused.c:fltused
@@ -597,6 +597,14 @@ foreach(_pair
         mbstring/mbstrlen.c:mbstrlen
         printf/vprintf.c:vprintf
         string/winesup.c:winesup)
+if(ARCH STREQUAL "i386")
+    # cnt-rust owns it on amd64/arm64 (the MATH-TIERB removal above)
+    list(APPEND _libcntpr_objects math/nexttowardf.c:nexttowardf)
+elseif(ARCH STREQUAL "arm64")
+    # the musl sqrt's helpers (math/math.cmake's arm64 list)
+    list(APPEND _libcntpr_objects math/__math_invalid.c:math_invalid math/sqrt_data.c:sqrt_data)
+endif()
+foreach(_pair ${_libcntpr_objects})
     string(REPLACE ":" ";" _pair ${_pair})
     list(GET _pair 0 _c)
     list(GET _pair 1 _rs)
@@ -621,6 +629,7 @@ add_dependencies(libcntpr psdk asm)
 # ntoskrnl and hal, so this must be a libcntpr-level link (the
 # rtl-rust route serves librtl only). Mirrors librtl's rust_rtl hook.
 set(RUST_WORKSPACE_DIR "${CMAKE_SOURCE_DIR}/sdk/lib/rust")
+reactos_rust_workspace_inputs(RUST_WORKSPACE_INPUTS "${RUST_WORKSPACE_DIR}" Cargo.toml)
 rust_storage_target(RUST_TARGET_DIR "${CMAKE_CURRENT_BINARY_DIR}/cnt-rust-target" cnt-rust-lib)
 if(ARCH STREQUAL "i386")
     set(RUST_TARGET "i686-pc-windows-gnu")
@@ -684,7 +693,7 @@ add_custom_command(
             ${RUST_WORKSPACE_DIR}/cnt-rust/Cargo.toml
             ${RUST_WORKSPACE_DIR}/cnt-rust/build.rs
             ${RUST_WORKSPACE_DIR}/musl-math/Cargo.toml
-            ${RUST_WORKSPACE_DIR}/Cargo.toml
+            ${RUST_WORKSPACE_INPUTS}
     COMMENT "Building Rust libcntpr umbrella (${RUST_TARGET})"
 )
 add_custom_target(rust_cnt DEPENDS ${RUST_CNT_LIB})

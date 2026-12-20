@@ -15,9 +15,9 @@ fn main() {
     };
 
     let link_order: &[&str] = match arch.as_str() {
-        "x86" => &["dll/win32/windowscodecs/windowscodecs_wincodec_r.o", "engine:wine", "engine:uuid", "engine:pseh", "engine:oldnames", "body", "import:libjpeg", "import:libpng", "import:libtiff", "import:ole32", "import:oleaut32", "import:rpcrt4", "import:shlwapi", "import:user32", "import:gdi32", "import:advapi32", "import:advapi32_vista", "import:propsys", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:chkstk"],
-        "x86_64" => &["dll/win32/windowscodecs/windowscodecs_wincodec_r.o", "engine:wine", "engine:uuid", "engine:pseh", "engine:oldnames", "body", "import:libjpeg", "import:libpng", "import:libtiff", "import:ole32", "import:oleaut32", "import:rpcrt4", "import:shlwapi", "import:user32", "import:gdi32", "import:advapi32", "import:advapi32_vista", "import:propsys", "import:msvcrt", "import:kernel32", "import:ntdll"],
-        "aarch64" => &["dll/win32/windowscodecs/windowscodecs_wincodec_r.o", "engine:wine", "engine:uuid", "engine:pseh", "engine:oldnames", "body", "import:libjpeg", "import:libpng", "import:libtiff", "import:ole32", "import:oleaut32", "import:rpcrt4", "import:shlwapi", "import:user32", "import:gdi32", "import:advapi32", "import:advapi32_vista", "import:propsys", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:chkstk"],
+        "x86" => &["dll/win32/windowscodecs/windowscodecs_wincodec_r.o", "engine:wine", "engine:crate:wine-rust::TRUE", "engine:uuid", "engine:pseh", "engine:oldnames", "body", "import:libjpeg", "import:libpng", "import:libtiff", "import:ole32", "import:oleaut32", "import:rpcrt4", "import:shlwapi", "import:user32", "import:gdi32", "import:advapi32", "import:advapi32_vista", "import:propsys", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:chkstk"],
+        "x86_64" => &["dll/win32/windowscodecs/windowscodecs_wincodec_r.o", "engine:wine", "engine:crate:wine-rust::TRUE", "engine:uuid", "engine:pseh", "engine:oldnames", "body", "import:libjpeg", "import:libpng", "import:libtiff", "import:ole32", "import:oleaut32", "import:rpcrt4", "import:shlwapi", "import:user32", "import:gdi32", "import:advapi32", "import:advapi32_vista", "import:propsys", "import:msvcrt", "import:kernel32", "import:ntdll"],
+        "aarch64" => &["dll/win32/windowscodecs/windowscodecs_wincodec_r.o", "engine:wine", "engine:crate:wine-rust::TRUE", "engine:uuid", "engine:pseh", "engine:oldnames", "body", "import:libjpeg", "import:libpng", "import:libtiff", "import:ole32", "import:oleaut32", "import:rpcrt4", "import:shlwapi", "import:user32", "import:gdi32", "import:advapi32", "import:advapi32_vista", "import:propsys", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:chkstk"],
         _ => unreachable!(),
     };
 
@@ -63,7 +63,7 @@ fn main() {
     }
     link
         .rust_staticlib("windowscodecs-rust")
-        .c_from_compile_db("windowscodecs_shims", &["dll/win32/windowscodecs/rust_cohab_stub.c", "dll/win32/windowscodecs/rust_setjmp_shim.c", "dll/win32/windowscodecs/proxy.dlldata.c", "dll/win32/windowscodecs/windowscodecs_wincodec_p.c"])
+        .c_from_compile_db("windowscodecs_shims", &["dll/win32/windowscodecs/rust_cohab_stub.c", "dll/win32/windowscodecs/proxy.dlldata.c", "dll/win32/windowscodecs/windowscodecs_wincodec_p.c"])
         .rc("dll/win32/windowscodecs/version.rc", rc_includes, rc_flags, rc_defines)
         .spec2def("dll/win32/windowscodecs/windowscodecs.spec", "windowscodecs.dll")
         .spec_stubs()

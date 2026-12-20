@@ -73,7 +73,7 @@ pub fn classify(out: &str, err: &str, rc: Option<i64>, timeout: u64, disk: &[Str
         return json!([
             "BUILD_TIMEOUT",
             [
-                format!("stage hit its {timeout}s time budget (exit 124): killed, not failed"),
+                format!("stage used up its {timeout}s of running time (exit 124): killed, not failed; summary.json command_timings has its queue_wait_seconds (not counted) and any load extension"),
                 "re-run (ninja resumes), or raise the budget with VIBEOS_BUILD_TIMEOUT=<seconds>"
             ]
         ]);

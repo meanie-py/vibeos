@@ -10,6 +10,7 @@ mod module_cli;
 mod nls_cli;
 mod payload_cli;
 mod layout_cli;
+mod upstream_cli;
 mod widl_cli;
 mod wow64_cli;
 use std::path::{Path, PathBuf};
@@ -402,6 +403,39 @@ fn command_name(args: &[String]) -> Option<&str> {
     None
 }
 
+/// The `--root` given before a tree-maintenance command (`port-audit`, `cohab-census`, ...):
+/// the last one wins, so `codegen --root X port-audit` audits X. tools/codegen itself execs
+/// `--root <this checkout> "$@"`, so a caller's own `--root` always comes after that one.
+/// These commands parse only the arguments after their name; before this, the global
+/// `--root` was dropped and the command silently read THIS checkout.
+fn global_root(global: &[String]) -> Option<std::path::PathBuf> {
+    let mut root = None;
+    let mut it = global.iter();
+    while let Some(a) = it.next() {
+        if a == "--root" {
+            root = it.next().map(std::path::PathBuf::from);
+        } else if let Some(v) = a.strip_prefix("--root=") {
+            root = Some(v.into());
+        }
+    }
+    root
+}
+
+#[cfg(test)]
+mod global_root_tests {
+    fn v(a: &[&str]) -> Vec<String> {
+        a.iter().map(|s| s.to_string()).collect()
+    }
+    #[test]
+    fn the_last_root_before_the_command_wins() {
+        // What tools/codegen execs for `tools/codegen --root /fixture port-audit`.
+        let g = v(&["--root", "/repo", "--root", "/fixture"]);
+        assert_eq!(super::global_root(&g), Some("/fixture".into()));
+        assert_eq!(super::global_root(&v(&["--root=/a"])), Some("/a".into()));
+        assert_eq!(super::global_root(&v(&[])), None);
+    }
+}
+
 fn main() -> std::process::ExitCode {
     let args: Vec<_> = std::env::args().skip(1).collect();
     // `-h`/`--list` are global flags, except after a command that owns its argparse: the
@@ -412,6 +446,11 @@ fn main() -> std::process::ExitCode {
         .filter(|n| burndown_cli::NAMES.contains(n))
         .and_then(|n| args.iter().position(|a| a == n));
     let global = &args[..owned.unwrap_or(args.len())];
+    if owned.is_some() {
+        if let Some(r) = global_root(global) {
+            let _ = burndown_cli::GLOBAL_ROOT.set(r);
+        }
+    }
     if global.iter().any(|s| s == "--help" || s == "-h") {
         print!("{HELP}");
         return 0.into();
@@ -434,13 +473,16 @@ fn main() -> std::process::ExitCode {
             .chain(widl_cli::NAMES)
             .chain(layout_cli::NAMES)
             .chain(burndown_cli::NAMES)
+            .chain(upstream_cli::NAMES)
         {
             println!("{name}");
         }
         return 0.into();
     }
     let name = command_name(&args);
-    match if name.is_some_and(|n| layout_cli::NAMES.contains(&n)) {
+    match if name.is_some_and(|n| upstream_cli::NAMES.contains(&n)) {
+        upstream_cli::run(args)
+    } else if name.is_some_and(|n| layout_cli::NAMES.contains(&n)) {
         layout_cli::run(args)
     } else if name.is_some_and(|n| widl_cli::NAMES.contains(&n)) {
         widl_cli::run(args)

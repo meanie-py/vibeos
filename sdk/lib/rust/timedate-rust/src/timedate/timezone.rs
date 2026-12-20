@@ -24,10 +24,24 @@ pub struct _TIMEZONE_ENTRY {
     pub Description: [WCHAR; 128],
     pub StandardName: [WCHAR; 33],
     pub DaylightName: [WCHAR; 33],
+    pub TimeZoneKeyName: [WCHAR; 128],
     pub TimezoneInfo: REG_TZI_FORMAT,
 }
 pub type TIMEZONE_ENTRY = _TIMEZONE_ENTRY;
 pub type PTIMEZONE_ENTRY = *mut _TIMEZONE_ENTRY;
+
+/// winbase.h `DYNAMIC_TIME_ZONE_INFORMATION`: a zone, its `Time Zones` key and the daylight switch.
+#[repr(C)]
+struct DYNAMIC_TIME_ZONE_INFORMATION {
+    Zone: TIME_ZONE_INFORMATION,
+    TimeZoneKeyName: [WCHAR; 128],
+    DynamicDaylightTimeDisabled: BOOLEAN,
+}
+const _: () = core::assert!(core::mem::size_of::<DYNAMIC_TIME_ZONE_INFORMATION>() == 432);
+
+unsafe extern "system" {
+    fn SetDynamicTimeZoneInformation(lpTimeZoneInformation: *const DYNAMIC_TIME_ZONE_INFORMATION) -> BOOL;
+}
 
 static RETRIEVE_TIMEZONE_UNUSED_CONTEXT_MARKER: () = ();
 
@@ -117,7 +131,7 @@ unsafe extern "C" fn GetLargerTimeZoneEntry(
     return core::ptr::null_mut::<_TIMEZONE_ENTRY>();
 }
 
-unsafe extern "C" fn RetrieveTimeZone(mut hZoneKey: HKEY, mut Context: PVOID) -> LONG {
+unsafe extern "C" fn RetrieveTimeZone(hZoneKey: HKEY, TimeZoneKeyName: LPCWSTR, mut Context: PVOID) -> LONG {
     let mut lError: LONG = 0;
     let mut Entry: PTIMEZONE_ENTRY = core::ptr::null_mut::<_TIMEZONE_ENTRY>();
     let mut Current: PTIMEZONE_ENTRY = core::ptr::null_mut::<_TIMEZONE_ENTRY>();
@@ -132,6 +146,11 @@ unsafe extern "C" fn RetrieveTimeZone(mut hZoneKey: HKEY, mut Context: PVOID) ->
     ) as PTIMEZONE_ENTRY;
     if Entry.is_null() {
         return ERROR_NOT_ENOUGH_MEMORY as LONG;
+    }
+
+    let cchKeyName = wcslen(TimeZoneKeyName) as usize;
+    if cchKeyName < 128 {
+        core::ptr::copy_nonoverlapping(TimeZoneKeyName, (*Entry).TimeZoneKeyName.as_mut_ptr(), cchKeyName);
     }
 
     DescriptionSize = core::mem::size_of::<[WCHAR; 128]>() as ULONG;
@@ -193,7 +212,7 @@ unsafe extern "C" fn RetrieveTimeZone(mut hZoneKey: HKEY, mut Context: PVOID) ->
 
 unsafe extern "C" fn CreateTimeZoneList() {
     EnumerateTimeZoneList(
-        Some(RetrieveTimeZone as unsafe extern "C" fn(HKEY, PVOID) -> LONG),
+        Some(RetrieveTimeZone as unsafe extern "C" fn(HKEY, LPCWSTR, PVOID) -> LONG),
         core::ptr::null_mut(),
     );
 }
@@ -286,7 +305,7 @@ unsafe extern "C" fn ShowTimeZoneList(hwnd: HWND) {
     );
 }
 
-unsafe extern "C" fn SetLocalTimeZone(hwnd: HWND) {
+unsafe extern "C" fn SetLocalTimeZone(hwnd: HWND, AutoDaylight: bool) {
     let mut TimeZoneInformation: TIME_ZONE_INFORMATION = core::mem::zeroed();
     let mut Entry: PTIMEZONE_ENTRY = core::ptr::null_mut();
 
@@ -295,14 +314,11 @@ unsafe extern "C" fn SetLocalTimeZone(hwnd: HWND) {
         return;
     }
 
-    wcscpy(
-        core::ptr::addr_of_mut!(TimeZoneInformation.StandardName) as *mut u16,
-        core::ptr::addr_of_mut!((*Entry).StandardName) as *const u16,
-    );
-    wcscpy(
-        core::ptr::addr_of_mut!(TimeZoneInformation.DaylightName) as *mut u16,
-        core::ptr::addr_of_mut!((*Entry).DaylightName) as *const u16,
-    );
+    /* The entry's names hold one character more, so the C's wcscpy could overrun */
+    TimeZoneInformation.StandardName.copy_from_slice(&(&(*Entry).StandardName)[..32]);
+    TimeZoneInformation.DaylightName.copy_from_slice(&(&(*Entry).DaylightName)[..32]);
+    TimeZoneInformation.StandardName[31] = 0;
+    TimeZoneInformation.DaylightName[31] = 0;
 
     TimeZoneInformation.Bias = (*Entry).TimezoneInfo.Bias;
     TimeZoneInformation.StandardBias = (*Entry).TimezoneInfo.StandardBias;
@@ -320,7 +336,11 @@ unsafe extern "C" fn SetLocalTimeZone(hwnd: HWND) {
     );
 
     /* Set time zone information */
-    SetTimeZoneInformation(core::ptr::addr_of_mut!(TimeZoneInformation));
+    SetDynamicTimeZoneInformation(&DYNAMIC_TIME_ZONE_INFORMATION {
+        Zone: TimeZoneInformation,
+        TimeZoneKeyName: (*Entry).TimeZoneKeyName,
+        DynamicDaylightTimeDisabled: !AutoDaylight as BOOLEAN,
+    });
 }
 #[no_mangle]
 pub unsafe extern "system" fn TimeZonePageProc(hwndDlg: HWND, uMsg: UINT, wParam: WPARAM, lParam: LPARAM) -> INT_PTR {
@@ -406,16 +426,14 @@ pub unsafe extern "system" fn TimeZonePageProc(hwndDlg: HWND, uMsg: UINT, wParam
 
             match ((*lpnm).code) as i32 {
                 PSN_APPLY => {
-                    SetAutoDaylight(
-                        (SendDlgItemMessage(
-                            hwndDlg,
-                            (IDC_AUTODAYLIGHT as i32),
-                            BM_GETCHECK,
-                            0 as WPARAM,
-                            0 as LPARAM,
-                        ) != BST_UNCHECKED as LRESULT) as core::ffi::c_int,
-                    );
-                    SetLocalTimeZone(GetDlgItem(hwndDlg, (IDC_TIMEZONELIST as i32)));
+                    let AutoDaylight = SendDlgItemMessage(
+                        hwndDlg,
+                        (IDC_AUTODAYLIGHT as i32),
+                        BM_GETCHECK,
+                        0 as WPARAM,
+                        0 as LPARAM,
+                    ) != BST_UNCHECKED as LRESULT;
+                    SetLocalTimeZone(GetDlgItem(hwndDlg, (IDC_TIMEZONELIST as i32)), AutoDaylight);
                     SetWindowLongPtr(
                         hwndDlg,
                         DWLP_MSGRESULT,
