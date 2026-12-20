@@ -586,6 +586,24 @@ fn linked_objs(spec: &Spec, dep_text: &str) -> Result<Vec<PathBuf>> {
 const PRIVATE_WARNINGS: &str = "private-warnings.jsonl";
 const PRIVATE_BODY: &str = "/out/body-storage/";
 
+/// Whether nothing a cargo unit compiled from changed since, by its own dep-info as cargo
+/// judges it. The cell's depfile cannot say: it also names `<crate>/../cnt-rust/Cargo.toml`
+/// and source dirs, and one touched long after the body was built refused user32 for good.
+fn unit_is_current(unit: &Path, workspace: &Path) -> bool {
+    let modified = |p: &Path| fs::metadata(p).and_then(|m| m.modified()).ok();
+    let Some(built) = modified(&unit.join("invoked.timestamp")) else { return false };
+    let id = unit.file_name().unwrap_or_default().to_string_lossy().into_owned();
+    let (Some((_, hash)), Some(release)) = (id.rsplit_once('-'), unit.parent().and_then(Path::parent)) else {
+        return false;
+    };
+    let dep_info = fs::read_dir(release.join("deps")).into_iter().flatten().flatten().map(|e| e.path())
+        .find(|p| p.file_name().is_some_and(|n| n.to_string_lossy().ends_with(&format!("-{hash}.d"))));
+    let Some(text) = dep_info.and_then(|p| fs::read_to_string(p).ok()) else { return false };
+    // A relative source is relative to the workspace cargo ran in.
+    depfile_inputs(text.lines().next().unwrap_or_default()).iter()
+        .all(|d| modified(&workspace.join(d)).is_some_and(|t| t <= built))
+}
+
 /// The warnings of every crate compiled for this cell's private bodies, one row per cargo unit
 /// in the artifact store's diagnostics form, or None when it has no such body. They compile in
 /// `target/body-storage-v1-<arch>-*`, which a lane that hits never fills; vibeos-lint's
@@ -600,17 +618,14 @@ fn private_warnings(spec: &Spec, dep_text: &str, scope: &Scope) -> Result<Option
         .ok_or("a private body outside a cell-link dir")?;
     let deps = depfile_inputs(dep_text);
     let mut bodies: BTreeMap<String, bool> = BTreeMap::new();
-    // crate -> newest source: a unit compiled before it is left over from an earlier edit.
-    let mut crates: BTreeMap<&str, SystemTime> = BTreeMap::new();
+    let mut crates: BTreeSet<&str> = BTreeSet::new();
     for d in &deps {
         if let Some((_, rest)) = d.split_once(PRIVATE_BODY) {
             let name = Path::new(rest).file_stem().unwrap_or_default().to_string_lossy().into_owned();
             bodies.insert(name.strip_prefix("lib").unwrap_or(&name).to_string(), false);
         } else if let Some((krate, _)) = d.split_once("/sdk/lib/rust/").and_then(|(_, r)| r.split_once('/')) {
             if krate != "target" {
-                let t = fs::metadata(d).and_then(|m| m.modified()).unwrap_or(SystemTime::UNIX_EPOCH);
-                let newest = crates.entry(krate).or_insert(t);
-                *newest = t.max(*newest);
+                crates.insert(krate);
             }
         }
     }
@@ -622,10 +637,8 @@ fn private_warnings(spec: &Spec, dep_text: &str, scope: &Scope) -> Result<Option
         for unit in list(dir).into_iter().flat_map(|triple| list(triple.join("release/.fingerprint"))) {
             let id = name(&unit);
             let Some((krate, _)) = id.rsplit_once('-') else { continue };
-            let Some(source) = crates.get(krate) else { continue };
-            let built = fs::metadata(unit.join("invoked.timestamp")).and_then(|m| m.modified());
-            if !built.is_ok_and(|b| b >= *source) {
-                continue;
+            if !crates.contains(krate) || !unit_is_current(&unit, Path::new(target).parent().unwrap()) {
+                continue; // not this cell's, or left over from an earlier edit
             }
             let files = list(unit);
             if !files.iter().any(|f| name(f).starts_with("lib-") && name(f).ends_with(".json")) {
@@ -1254,8 +1267,8 @@ mod tests {
         let body = release.join("build/x-cargo-0000000000000001/out/body-storage/ab/libuuid_rust.a");
         let old = f.spec.outs[0].clone();
         let new = release.join("x.exe").to_string_lossy().into_owned();
-        f.spec.cmd[3] = format!("{}; cp {old} {new}; printf '%s: %s %s\\n' {new} {} {} > {}",
-            f.spec.cmd[3], source.display(), body.display(), f.spec.depfile);
+        f.spec.cmd[3] = format!("{}; cp {old} {new}; printf '%s: %s %s %s\\n' {new} {} {}/../Cargo.toml {} > {}",
+            f.spec.cmd[3], source.display(), source.parent().unwrap().display(), body.display(), f.spec.depfile);
         f.spec.outs[0] = new;
         f.spec.env.push(format!("CARGO_TARGET_DIR={}", own.display()));
         f.spec.cmd.extend(["-p".into(), "x-cargo".into()]);
@@ -1272,7 +1285,16 @@ mod tests {
             fs::write(u.join("invoked.timestamp"), "").unwrap();
             let t = SystemTime::now() - Duration::from_secs(age);
             fs::File::open(u.join("invoked.timestamp")).unwrap().set_modified(t).unwrap();
+            let deps = u.parent().unwrap().with_file_name("deps");
+            fs::create_dir_all(&deps).unwrap();
+            fs::write(deps.join(format!("uuid_rust-{hash}.d")),
+                "/t/libuuid_rust.rlib: sdk/lib/rust/uuid-rust/src/lib.rs\n\nsdk/lib/rust/uuid-rust/src/lib.rs:\n").unwrap();
         };
+        // Named by the cell's depfile as this crate's and newer than its unit, but not
+        // something the unit compiled from.
+        let manifest = f.root.join("sdk/lib/rust/uuid-rust/Cargo.toml");
+        fs::write(&manifest, "").unwrap();
+        fs::File::open(&manifest).unwrap().set_modified(SystemTime::now() - Duration::from_secs(2)).unwrap();
         unit("0000000000000001", 1, 5);
         unit("0000000000000002", 2, 900); // compiled before the source's last edit
         assert!(run().note.contains("miss, recorded"));
