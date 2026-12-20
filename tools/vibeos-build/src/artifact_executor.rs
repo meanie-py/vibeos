@@ -2046,13 +2046,12 @@ mod tests {
             "{}",
             err.message
         );
-        // A build dir with no `.fingerprint/` (cargo 1.100's layout) is an error, not
-        // "no warnings".
+        // A build dir with no cargo units in either layout is an error, not "no warnings".
         let bare = t.path().join("bare-target");
         fs::create_dir_all(bare.join("x86_64-pc-windows-gnu/release/build")).unwrap();
         let err = collect_diagnostics(&bare, &out).unwrap_err();
         assert!(
-            err.message.contains("no cargo `.fingerprint/` units"),
+            err.message.contains("has no cargo units"),
             "{}",
             err.message
         );

@@ -320,6 +320,16 @@ fn identity_sources() -> Vec<(&'static str, &'static [u8])> {
             "tools/vibeos-build/src/process.rs",
             include_bytes!("process.rs").as_slice(),
         ),
+        // The toolchain pin (artifact_executor::pin) is read from rust-toolchain.toml, so a
+        // pin bump must move the identity as the old PIN literal in artifact_executor did.
+        (
+            "tools/vibeos-build/src/toolchain_pin.rs",
+            include_bytes!("toolchain_pin.rs").as_slice(),
+        ),
+        (
+            "rust-toolchain.toml",
+            include_bytes!("../../../rust-toolchain.toml").as_slice(),
+        ),
         (
             "tools/vibeos-build/Cargo.toml",
             include_bytes!("../Cargo.toml").as_slice(),
