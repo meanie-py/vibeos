@@ -28,6 +28,21 @@ const CORE: &str = "ntkrnl-sys/src/token.rs";
 // entry points from callbacks installed by address. Keep both lists closed.
 fn reviewed(path: &str, name: &str, abi: &str) -> Option<(&'static str, bool)> {
     let level = match (path, name, abi) {
+        // Filesystem database changes, volume enumeration and object security
+        // dispatch all require waitable thread context.
+        ("iomgr-rust/src/volume.rs", "IoEnumerateRegisteredFiltersList" | "IoRegisterFileSystem"
+            | "IoUnregisterFileSystem" | "IoRegisterFsRegistrationChange"
+            | "IoUnregisterFsRegistrationChange", "system")
+        | ("iomgr-rust/src/file.rs", "IopGetSetSecurityObject", "system")
+        | ("fltmgr-rust/src/Volume.rs", "FltEnumerateVolumes", "system") => "BelowDispatch",
+        // Token mutation after handle lookup at native system-service entries.
+        ("se-rust/src/tokenadj.rs", "NtAdjustPrivilegesToken" | "NtAdjustGroupsToken", "system")
+        | ("se-rust/src/tokencls.rs", "NtSetInformationToken", "system") => "BelowDispatch",
+        // WDF loader registration and the loader's C module ABI, reached
+        // from pageable version binding, unbinding and registration.
+        ("wdfldr-rust/src/wdfldr/wdfldr.rs", "WdfRegisterLibrary" | "WdfRegisterClassLibrary", "system")
+        | ("wdfldr-rust/src/wdfldr/library.rs", "LibraryFindOrLoad" | "LibraryReference"
+            | "LibraryDereference" | "LibraryLinkInClient", "C") => "BelowDispatch",
         // Handle and process management entries use resident push locks in thread
         // context. The security routines retain the PspLock* field and mode.
         ("ex-rust/src/handle.rs", "ExCreateHandleTable" | "ExRemoveHandleTable", "system")

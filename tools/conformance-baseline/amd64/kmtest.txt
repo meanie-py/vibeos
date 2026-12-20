@@ -228,6 +228,7 @@ IoFilesystem OK pass=358 fail=3 skip=0 exit=0
     assert IoFilesystem.c:198
     assert IoFilesystem.c:242
     assert IoFilesystem.c:251
+IoFsRegistration OK pass=5 fail=0 skip=0 exit=0
 IoInterrupt OK pass=2 fail=0 skip=1 exit=0
 IoIrp OK pass=58 fail=0 skip=0 exit=0
 IoMdl OK pass=11 fail=0 skip=0 exit=0

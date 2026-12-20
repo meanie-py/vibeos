@@ -1,3 +1,4 @@
+use ntkrnl_sys::{locks::Mode, token::{with_token, BelowDispatch}};
 use ntkrnl_sys::ddk::*;
 use ntkrnl_sys::base::{STATUS_SUCCESS, STATUS_INSUFFICIENT_RESOURCES, NT_SUCCESS, TRUE, FALSE};
 use ntkrnl_sys::constants::*;
@@ -72,7 +73,6 @@ extern "C" {
     ) -> NTSTATUS;
     
     fn SepAcquireTokenLockShared(token: PTOKEN);
-    fn SepAcquireTokenLockExclusive(token: PTOKEN);
     fn SepReleaseTokenLock(token: PTOKEN);
 }
 extern "C" {
@@ -1137,6 +1137,20 @@ pub unsafe extern "system" fn NtSetInformationToken(
     TokenInformation: PVOID,
     TokenInformationLength: ULONG,
 ) -> NTSTATUS {
+    with_token::<BelowDispatch, _>(|mut run| {
+        set_token_information(
+            &mut run, TokenHandle, TokenInformationClass, TokenInformation, TokenInformationLength,
+        )
+    })
+}
+
+unsafe fn set_token_information(
+    run: &mut ntkrnl_sys::token::RunToken<'_, BelowDispatch>,
+    TokenHandle: HANDLE,
+    TokenInformationClass: TOKEN_INFORMATION_CLASS,
+    TokenInformation: PVOID,
+    TokenInformationLength: ULONG,
+) -> NTSTATUS {
     let TokenHandle = opaque_ptr(TokenHandle);
     let TokenInformation = opaque_ptr(TokenInformation);
     let mut status: NTSTATUS;
@@ -1171,7 +1185,8 @@ pub unsafe extern "system" fn NtSetInformationToken(
         core::ptr::null_mut(),
     );
     if status >= 0 {
-        // Own the reference across every early return from a failed capture.
+        // The reference survives capture errors and keeps TokenLock live
+        // for every update. Release captured inputs outside the resource.
         let _token_ref = ObjRefGuard::new(token as PVOID);
         'cleanup: loop {
             match TokenInformationClass as ULONG {
@@ -1194,21 +1209,21 @@ pub unsafe extern "system" fn NtSetInformationToken(
                         if status >= 0 {
                             let mut default_owner_index: ULONG = 0;
 
-                            SepAcquireTokenLockExclusive(token);
-
-                            status = SepFindPrimaryGroupAndDefaultOwner(
-                                token,
-                                core::ptr::null_mut(),
-                                captured_sid,
-                                core::ptr::null_mut(),
-                                core::ptr::addr_of_mut!(default_owner_index),
-                            );
-                            if status >= 0 {
-                                (*token).DefaultOwnerIndex = default_owner_index;
-                                ExAllocateLocallyUniqueId(core::ptr::addr_of_mut!((*token).ModifiedId));
+                            if run.with_resource((*token).TokenLock, Mode::Exclusive, true, || {
+                                status = SepFindPrimaryGroupAndDefaultOwner(
+                                    token,
+                                    core::ptr::null_mut(),
+                                    captured_sid,
+                                    core::ptr::null_mut(),
+                                    core::ptr::addr_of_mut!(default_owner_index),
+                                );
+                                if status >= 0 {
+                                    (*token).DefaultOwnerIndex = default_owner_index;
+                                    ExAllocateLocallyUniqueId(core::ptr::addr_of_mut!((*token).ModifiedId));
+                                }
+                            }).is_none() {
+                                status = STATUS_INSUFFICIENT_RESOURCES;
                             }
-
-                            SepReleaseTokenLock(token);
 
                             SepReleaseSid(captured_sid, previous_mode, 0u8);
                         }
@@ -1234,68 +1249,71 @@ pub unsafe extern "system" fn NtSetInformationToken(
                             core::ptr::addr_of_mut!(captured_sid),
                         );
                         if status >= 0 {
-                            SepAcquireTokenLockExclusive(token);
-
-                            let acl_size = if !(*token).DefaultDacl.is_null() {
-                                (*(*token).DefaultDacl).AclSize as ULONG
-                            } else {
-                                0
-                            };
-                            let new_dynamic_length = RtlLengthSid(captured_sid) + acl_size;
-                            if new_dynamic_length > (*token).DynamicCharged {
-                                SepReleaseTokenLock(token);
-                                SepReleaseSid(captured_sid, previous_mode, 0u8);
-                                status = STATUS_ALLOTTED_SPACE_EXCEEDED;
-                                crate::dbg_print!(
-                                    b"NtSetInformationToken(): Couldn't assign new primary group, space exceeded (current length %u, new length %lu)\n\0",
-                                    (*token).DynamicCharged,
-                                    new_dynamic_length
-                                );
-                                break 'cleanup;
-                            }
-
-                            status = SepRebuildDynamicPartOfToken(token, new_dynamic_length);
-                            if status >= 0 {
-                                let mut primary_group_index: ULONG = 0;
-
-                                status = SepFindPrimaryGroupAndDefaultOwner(
-                                    token,
-                                    captured_sid,
-                                    core::ptr::null_mut(),
-                                    core::ptr::addr_of_mut!(primary_group_index),
-                                    core::ptr::null_mut(),
-                                );
-                                if status >= 0 {
-                                    (*token).DynamicAvailable += RtlLengthSid((*token).PrimaryGroup);
-
-                                    if !(*token).DefaultDacl.is_null()
-                                        && ((*token).DefaultDacl as *mut ULONG) != (*token).DynamicPart
-                                    {
-                                        core::ptr::copy(
-                                            (*token).DefaultDacl as *const u8,
-                                            (*token).DynamicPart as *mut u8,
-                                            RtlLengthSid((*token).PrimaryGroup) as usize,
-                                        );
-                                        (*token).DefaultDacl = (*token).DynamicPart as PACL;
-                                    }
-
-                                    (*token).DynamicAvailable -= RtlLengthSid((*(*token).UserAndGroups.offset(primary_group_index as isize)).Sid);
-
-                                    let primary_group = ((*token).DynamicPart as ULONG_PTR) + acl_size as ULONG_PTR;
-                                    RtlCopySid(
-                                        RtlLengthSid((*(*token).UserAndGroups.offset(primary_group_index as isize)).Sid),
-                                        primary_group as PVOID,
-                                        (*(*token).UserAndGroups.offset(primary_group_index as isize)).Sid,
-                                    );
-                                    (*token).PrimaryGroup = primary_group as PSID;
-
-                                    ExAllocateLocallyUniqueId(core::ptr::addr_of_mut!((*token).ModifiedId));
+                            let updated = run.with_resource((*token).TokenLock, Mode::Exclusive, true, || {
+                                let acl_size = if !(*token).DefaultDacl.is_null() {
+                                    (*(*token).DefaultDacl).AclSize as ULONG
+                                } else {
+                                    0
+                                };
+                                let new_dynamic_length = RtlLengthSid(captured_sid) + acl_size;
+                                if new_dynamic_length > (*token).DynamicCharged {
+                                    return Some(((*token).DynamicCharged, new_dynamic_length));
                                 }
-                            }
 
-                            SepReleaseTokenLock(token);
+                                status = SepRebuildDynamicPartOfToken(token, new_dynamic_length);
+                                if status >= 0 {
+                                    let mut primary_group_index: ULONG = 0;
 
+                                    status = SepFindPrimaryGroupAndDefaultOwner(
+                                        token,
+                                        captured_sid,
+                                        core::ptr::null_mut(),
+                                        core::ptr::addr_of_mut!(primary_group_index),
+                                        core::ptr::null_mut(),
+                                    );
+                                    if status >= 0 {
+                                        (*token).DynamicAvailable += RtlLengthSid((*token).PrimaryGroup);
+
+                                        if !(*token).DefaultDacl.is_null()
+                                            && ((*token).DefaultDacl as *mut ULONG) != (*token).DynamicPart
+                                        {
+                                            core::ptr::copy(
+                                                (*token).DefaultDacl as *const u8,
+                                                (*token).DynamicPart as *mut u8,
+                                                RtlLengthSid((*token).PrimaryGroup) as usize,
+                                            );
+                                            (*token).DefaultDacl = (*token).DynamicPart as PACL;
+                                        }
+
+                                        (*token).DynamicAvailable -= RtlLengthSid((*(*token).UserAndGroups.offset(primary_group_index as isize)).Sid);
+
+                                        let primary_group = ((*token).DynamicPart as ULONG_PTR) + acl_size as ULONG_PTR;
+                                        RtlCopySid(
+                                            RtlLengthSid((*(*token).UserAndGroups.offset(primary_group_index as isize)).Sid),
+                                            primary_group as PVOID,
+                                            (*(*token).UserAndGroups.offset(primary_group_index as isize)).Sid,
+                                        );
+                                        (*token).PrimaryGroup = primary_group as PSID;
+
+                                        ExAllocateLocallyUniqueId(core::ptr::addr_of_mut!((*token).ModifiedId));
+                                    }
+                                }
+                                None
+                            });
                             SepReleaseSid(captured_sid, previous_mode, 0u8);
+                            match updated {
+                                Some(Some((charged, new_dynamic_length))) => {
+                                    status = STATUS_ALLOTTED_SPACE_EXCEEDED;
+                                    crate::dbg_print!(
+                                        b"NtSetInformationToken(): Couldn't assign new primary group, space exceeded (current length %u, new length %lu)\n\0",
+                                        charged,
+                                        new_dynamic_length
+                                    );
+                                    break 'cleanup;
+                                }
+                                None => status = STATUS_INSUFFICIENT_RESOURCES,
+                                Some(None) => {}
+                            }
                         }
                     } else {
                         status = STATUS_INFO_LENGTH_MISMATCH;
@@ -1321,64 +1339,68 @@ pub unsafe extern "system" fn NtSetInformationToken(
                                 core::ptr::addr_of_mut!(captured_acl),
                             );
                             if status >= 0 {
-                                SepAcquireTokenLockExclusive(token);
-
-                                let new_dynamic_length = (*captured_acl).AclSize as ULONG + RtlLengthSid((*token).PrimaryGroup);
-                                if new_dynamic_length > (*token).DynamicCharged {
-                                    SepReleaseTokenLock(token);
-                                    SepReleaseAcl(captured_acl, previous_mode, 1u8);
-                                    status = STATUS_ALLOTTED_SPACE_EXCEEDED;
-                                    crate::dbg_print!(
-                                        b"NtSetInformationToken(): Couldn't assign new default DACL, space exceeded (current length %u, new length %lu)\n\0",
-                                        (*token).DynamicCharged,
-                                        new_dynamic_length
-                                    );
-                                    break 'cleanup;
-                                }
-
-                                status = SepRebuildDynamicPartOfToken(token, new_dynamic_length);
-                                if status >= 0 {
-                                    if !(*token).DefaultDacl.is_null() {
-                                        (*token).DynamicAvailable += (*(*token).DefaultDacl).AclSize as ULONG;
+                                let updated = run.with_resource((*token).TokenLock, Mode::Exclusive, true, || {
+                                    let new_dynamic_length = (*captured_acl).AclSize as ULONG + RtlLengthSid((*token).PrimaryGroup);
+                                    if new_dynamic_length > (*token).DynamicCharged {
+                                        return Some(((*token).DynamicCharged, new_dynamic_length));
                                     }
 
-                                    if ((*token).PrimaryGroup as *mut ULONG) != (*token).DynamicPart {
-                                        core::ptr::copy(
-                                            (*token).PrimaryGroup as *const u8,
-                                            (*token).DynamicPart as *mut u8,
-                                            RtlLengthSid((*token).PrimaryGroup) as usize,
+                                    status = SepRebuildDynamicPartOfToken(token, new_dynamic_length);
+                                    if status >= 0 {
+                                        if !(*token).DefaultDacl.is_null() {
+                                            (*token).DynamicAvailable += (*(*token).DefaultDacl).AclSize as ULONG;
+                                        }
+
+                                        if ((*token).PrimaryGroup as *mut ULONG) != (*token).DynamicPart {
+                                            core::ptr::copy(
+                                                (*token).PrimaryGroup as *const u8,
+                                                (*token).DynamicPart as *mut u8,
+                                                RtlLengthSid((*token).PrimaryGroup) as usize,
+                                            );
+                                            (*token).PrimaryGroup = (*token).DynamicPart as PSID;
+                                        }
+
+                                        (*token).DynamicAvailable -= (*captured_acl).AclSize as ULONG;
+
+                                        let acl = ((*token).DynamicPart as ULONG_PTR) + RtlLengthSid((*token).PrimaryGroup) as ULONG_PTR;
+                                        core::ptr::copy_nonoverlapping(
+                                            captured_acl as *const u8,
+                                            acl as *mut u8,
+                                            (*captured_acl).AclSize as usize,
                                         );
-                                        (*token).PrimaryGroup = (*token).DynamicPart as PSID;
+                                        (*token).DefaultDacl = acl as PACL;
+
+                                        ExAllocateLocallyUniqueId(core::ptr::addr_of_mut!((*token).ModifiedId));
                                     }
-
-                                    (*token).DynamicAvailable -= (*captured_acl).AclSize as ULONG;
-
-                                    let acl = ((*token).DynamicPart as ULONG_PTR) + RtlLengthSid((*token).PrimaryGroup) as ULONG_PTR;
-                                    core::ptr::copy_nonoverlapping(
-                                        captured_acl as *const u8,
-                                        acl as *mut u8,
-                                        (*captured_acl).AclSize as usize,
-                                    );
-                                    (*token).DefaultDacl = acl as PACL;
+                                    None
+                                });
+                                SepReleaseAcl(captured_acl, previous_mode, 1u8);
+                                match updated {
+                                    Some(Some((charged, new_dynamic_length))) => {
+                                        status = STATUS_ALLOTTED_SPACE_EXCEEDED;
+                                        crate::dbg_print!(
+                                            b"NtSetInformationToken(): Couldn't assign new default DACL, space exceeded (current length %u, new length %lu)\n\0",
+                                            charged,
+                                            new_dynamic_length
+                                        );
+                                        break 'cleanup;
+                                    }
+                                    None => status = STATUS_INSUFFICIENT_RESOURCES,
+                                    Some(None) => {}
+                                }
+                            }
+                        } else {
+                            if run.with_resource((*token).TokenLock, Mode::Exclusive, true, || {
+                                if !(*token).DefaultDacl.is_null() {
+                                    (*token).DynamicAvailable += (*(*token).DefaultDacl).AclSize as ULONG;
+                                    core::ptr::write_bytes((*token).DefaultDacl as *mut u8, 0, (*(*token).DefaultDacl).AclSize as usize);
+                                    (*token).DefaultDacl = core::ptr::null_mut();
 
                                     ExAllocateLocallyUniqueId(core::ptr::addr_of_mut!((*token).ModifiedId));
                                 }
-
-                                SepReleaseTokenLock(token);
-                                SepReleaseAcl(captured_acl, previous_mode, 1u8);
+                            }).is_none() {
+                                status = STATUS_INSUFFICIENT_RESOURCES;
                             }
-                        } else {
-                            SepAcquireTokenLockExclusive(token);
-
-                            if !(*token).DefaultDacl.is_null() {
-                                (*token).DynamicAvailable += (*(*token).DefaultDacl).AclSize as ULONG;
-                                core::ptr::write_bytes((*token).DefaultDacl as *mut u8, 0, (*(*token).DefaultDacl).AclSize as usize);
-                                (*token).DefaultDacl = core::ptr::null_mut();
-
-                                ExAllocateLocallyUniqueId(core::ptr::addr_of_mut!((*token).ModifiedId));
-                            }
-
-                            SepReleaseTokenLock(token);
                         }
                     } else {
                         status = STATUS_INFO_LENGTH_MISMATCH;
@@ -1396,12 +1418,12 @@ pub unsafe extern "system" fn NtSetInformationToken(
                         break 'cleanup;
                     }
 
-                    SepAcquireTokenLockExclusive(token);
-
-                    (*token).SessionId = session_id;
-                    ExAllocateLocallyUniqueId(core::ptr::addr_of_mut!((*token).ModifiedId));
-
-                    SepReleaseTokenLock(token);
+                    if run.with_resource((*token).TokenLock, Mode::Exclusive, true, || {
+                        (*token).SessionId = session_id;
+                        ExAllocateLocallyUniqueId(core::ptr::addr_of_mut!((*token).ModifiedId));
+                    }).is_none() {
+                        status = STATUS_INSUFFICIENT_RESOURCES;
+                    }
                 }
 
                 14 => {
@@ -1416,25 +1438,25 @@ pub unsafe extern "system" fn NtSetInformationToken(
                     }
 
                     if session_reference == 0 {
-                        SepAcquireTokenLockExclusive(token);
+                        if run.with_resource((*token).TokenLock, Mode::Exclusive, true, || {
+                            let old_token_flags = RtlInterlockedSetBits(
+                                core::ptr::addr_of_mut!((*token).TokenFlags) as *mut ULONG,
+                                TOKEN_SESSION_NOT_REFERENCED,
+                            );
 
-                        let old_token_flags = RtlInterlockedSetBits(
-                            core::ptr::addr_of_mut!((*token).TokenFlags) as *mut ULONG,
-                            TOKEN_SESSION_NOT_REFERENCED,
-                        );
-                        
-                        let session_reference_val = if old_token_flags == (*token).TokenFlags {
-                            core::u32::MAX
-                        } else {
-                            0
-                        };
+                            let session_reference_val = if old_token_flags == (*token).TokenFlags {
+                                core::u32::MAX
+                            } else {
+                                0
+                            };
 
-                        if session_reference_val == 0 {
-                            SepRmRemoveLogonSessionFromToken(token);
-                            SepRmDereferenceLogonSession(core::ptr::addr_of!((*token).AuthenticationId));
+                            if session_reference_val == 0 {
+                                SepRmRemoveLogonSessionFromToken(token);
+                                SepRmDereferenceLogonSession(core::ptr::addr_of!((*token).AuthenticationId));
+                            }
+                        }).is_none() {
+                            status = STATUS_INSUFFICIENT_RESOURCES;
                         }
-
-                        SepReleaseTokenLock(token);
                     }
                 }
 
@@ -1496,12 +1518,12 @@ pub unsafe extern "system" fn NtSetInformationToken(
                         break 'cleanup;
                     }
 
-                    SepAcquireTokenLockExclusive(token);
-
-                    (*token).AuditPolicy = audit_policy;
-                    ExAllocateLocallyUniqueId(core::ptr::addr_of_mut!((*token).ModifiedId));
-
-                    SepReleaseTokenLock(token);
+                    if run.with_resource((*token).TokenLock, Mode::Exclusive, true, || {
+                        (*token).AuditPolicy = audit_policy;
+                        ExAllocateLocallyUniqueId(core::ptr::addr_of_mut!((*token).ModifiedId));
+                    }).is_none() {
+                        status = STATUS_INSUFFICIENT_RESOURCES;
+                    }
                 }
 
                 // TokenIntegrityLevel: every label is S-1-16-X, the same length, so the new
@@ -1528,34 +1550,36 @@ pub unsafe extern "system" fn NtSetInformationToken(
 
                     let tcb = SeSinglePrivilegeCheck(SeTcbPrivilege, previous_mode) != 0;
                     let mut relabel_to: Option<ULONG> = None;
-                    SepAcquireTokenLockExclusive(token);
-                    match crate::integrity::find_group((*token).UserAndGroups, (*token).UserAndGroupCount, SE_GROUP_INTEGRITY) {
-                        None => status = STATUS_INVALID_PARAMETER,
-                        Some(i) => {
-                            let entry = (*token).UserAndGroups.add(i);
-                            let old_rid = crate::integrity::label_rid((*entry).Sid);
-                            if new_rid > old_rid && !tcb {
-                                status = STATUS_PRIVILEGE_NOT_HELD;
-                            } else {
-                                crate::integrity::write_label_sid((*entry).Sid, new_rid);
-                                ExAllocateLocallyUniqueId(core::ptr::addr_of_mut!((*token).ModifiedId));
-                                relabel_to = Some(new_rid);
-                                // Loud but bounded: Chrome sets Low on every sandboxed child's
-                                // tokens, over a thousand per boot, and each line costs serial time.
-                                static LABEL_SETS: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
-                                let n = LABEL_SETS.fetch_add(1, core::sync::atomic::Ordering::Relaxed) + 1;
-                                if n <= 8 || n % 128 == 0 {
-                                    crate::dbg_print!(
-                                        b"[SE] token integrity 0x%x -> 0x%x: label set, enforced (no-write-up) [set #%u]\n\0",
-                                        old_rid,
-                                        new_rid,
-                                        n
-                                    );
+                    if run.with_resource((*token).TokenLock, Mode::Exclusive, true, || {
+                        match crate::integrity::find_group((*token).UserAndGroups, (*token).UserAndGroupCount, SE_GROUP_INTEGRITY) {
+                            None => status = STATUS_INVALID_PARAMETER,
+                            Some(i) => {
+                                let entry = (*token).UserAndGroups.add(i);
+                                let old_rid = crate::integrity::label_rid((*entry).Sid);
+                                if new_rid > old_rid && !tcb {
+                                    status = STATUS_PRIVILEGE_NOT_HELD;
+                                } else {
+                                    crate::integrity::write_label_sid((*entry).Sid, new_rid);
+                                    ExAllocateLocallyUniqueId(core::ptr::addr_of_mut!((*token).ModifiedId));
+                                    relabel_to = Some(new_rid);
+                                    // Loud but bounded: Chrome sets Low on every sandboxed child's
+                                    // tokens, over a thousand per boot, and each line costs serial time.
+                                    static LABEL_SETS: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+                                    let n = LABEL_SETS.fetch_add(1, core::sync::atomic::Ordering::Relaxed) + 1;
+                                    if n <= 8 || n % 128 == 0 {
+                                        crate::dbg_print!(
+                                            b"[SE] token integrity 0x%x -> 0x%x: label set, enforced (no-write-up) [set #%u]\n\0",
+                                            old_rid,
+                                            new_rid,
+                                            n
+                                        );
+                                    }
                                 }
                             }
                         }
+                    }).is_none() {
+                        status = STATUS_INSUFFICIENT_RESOURCES;
                     }
-                    SepReleaseTokenLock(token);
                     // The token object's own label follows its level (ObAssignSecurity labels
                     // a token when it is inserted; this keeps it in step when the level moves).
                     if let Some(rid) = relabel_to {
@@ -1581,15 +1605,15 @@ pub unsafe extern "system" fn NtSetInformationToken(
                         break 'cleanup;
                     }
 
-                    SepAcquireTokenLockExclusive(token);
+                    if run.with_resource((*token).TokenLock, Mode::Exclusive, true, || {
+                        if ((*token).OriginatingLogonSession.LowPart == 0) && ((*token).OriginatingLogonSession.HighPart == 0) {
+                            (*token).OriginatingLogonSession = token_origin.OriginatingLogonSession;
 
-                    if ((*token).OriginatingLogonSession.LowPart == 0) && ((*token).OriginatingLogonSession.HighPart == 0) {
-                        (*token).OriginatingLogonSession = token_origin.OriginatingLogonSession;
-
-                        ExAllocateLocallyUniqueId(core::ptr::addr_of_mut!((*token).ModifiedId));
+                            ExAllocateLocallyUniqueId(core::ptr::addr_of_mut!((*token).ModifiedId));
+                        }
+                    }).is_none() {
+                        status = STATUS_INSUFFICIENT_RESOURCES;
                     }
-
-                    SepReleaseTokenLock(token);
                 }
 
                 _ => {
