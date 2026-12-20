@@ -3,8 +3,8 @@
 AGENTS.md is loaded into every agent session, so it holds only the short contract: each rule in
 a line or two, with its reason. This file is the PULL half: the full reasoning, the incidents
 behind each rule, and the procedures. Read the section you need when the task touches it.
-Moved here verbatim from AGENTS.md on 2026-12-10 (the 650-line file had outgrown its job);
-the incident wording is unchanged.
+Moved here from AGENTS.md on 2026-12-10, when the 650-line file had outgrown its job, and
+kept current since.
 
 ## Contents
 
@@ -224,7 +224,8 @@ while your lane sits in its queue.
 
 - **`./vibeos-cli check`, always**, even on a branch whose builds and smokes are green. A cell
   edit (body crate, `c_from_compile_db`, link order) makes the generated cell manifest stale,
-  which no build or smoke can see: `tools/build-infra cell-manifest --write`, then `check`.
+  which no build or smoke can see: `tools/build-infra cell-manifest --write` (and
+  `media-manifest --write` for a media change), then `check`.
 - **`./vibeos-cli check --arch i386` when you add translated `.rs`.** An unbuilt crate is covered
   only by `verify_c_signatures`; it caught a dropped `*` and an `INT_PTR`-for-`INT` that no
   compiler had read. A signature fix usually needs the body's casts fixed with it.
@@ -248,20 +249,27 @@ while your lane sits in its queue.
 - **Compose the request from `./vibeos-cli land`'s output, in a later step than the commit.** A
   SHA typed in the same batch as the commit is a guess; three requests named SHAs that did not
   exist.
+- **Give a reason for every lint-baseline row `land` lists.** `land` prints each row your branch
+  adds to `tools/lint-baseline/` and asks why it belongs there; the baseline is for
+  correct-as-translated code, not for findings nobody looked at.
+- **Integrate or park your paid output, and say which.** A branch isn't done while
+  `tools/rustconv/.responses/` holds unintegrated paid work: integrate it, or park the dir in
+  `~/vibeos-rust-staging/` and name it in the request. `rustconv bank-audit` (run from inside
+  the worktree) is the oracle.
 
 ## Non-negotiables: full rationale
 
 
 ### Git and mainline
 
-- **Don't commit or push unless asked.** A "keep going / do X" directive is commit approval for
-  that work; **pushing is separate and always needs an explicit ask.**
+- **Don't commit unless asked.** A "keep going / do X" directive is commit approval for that
+  work. A lane never pushes `master`: its work reaches `master` only through the integrator
+  (below).
 - **Never rewind or force-update `master`.** No `reset --hard`, no backwards `branch -f`, no
-  force-push. Land by merging into `master` and pushing, after gating smoke ×3. There is no
-  PR-review gate — at this velocity we merge directly, so the discipline is on *you*.
+  force-push. The integrator lands with `land --direct` after a full gate.
 - **NEVER `git reset --hard origin/master`.** That resets to your *local cached* tracking ref,
   which without a fresh fetch is stale — this rewound shared `master` by ~81 commits to the
-  2024 fork once. To pick up mainline: `git fetch && git merge master` (or `git pull`). A
+  2024 fork once. To pick up mainline: `git fetch && git merge origin/master`. A
   `reference-transaction` hook hard-blocks non-fast-forward `master` updates (install per clone
   via `tools/install-git-hooks.sh`); `git-guard: BLOCKED` means you were about to rewind — fetch
   first.
@@ -271,14 +279,17 @@ while your lane sits in its queue.
   before now. Identify a stash by its message, never by index; pass `-u` when the pathspec
   includes untracked files (without it the push fails and silently creates no entry); and
   confirm the entry exists before you rely on it. Exact commands, and the recovery if you do
-  apply someone else's: `docs/engineering/agent-reference.md`.
-- **Landing a lane: just merge it like a human would.** `git merge <lane-tip>` → gate ×3 → land.
-  Do **not** be clever about history: no per-commit cherry-picking for a tidy line, no pre-merge
+  apply someone else's: `docs/engineering/agent-reference.md`. The `reference-transaction`
+  hook refuses a HEAD move or stash in a worktree whose build dir is leased
+  (`VIBEOS_ALLOW_BUSY_CHECKOUT=1` overrides; report it), and refuses moving `master` from a
+  worktree that doesn't have it checked out (`VIBEOS_ALLOW_FOREIGN_MASTER`).
+- **Merge like a human would.** To pick up mainline or combine branches, use an ordinary
+  `git merge` (the integrator does the same with lane tips). Do **not** be clever about history: no per-commit cherry-picking for a tidy line, no pre-merge
   "lineage audits" hunting for already-landed surprises. Git's 3-way merge already handles that
   — identical content from a divergent lineage collapses to a no-op. A genuine conflict is the
   rare real signal: resolve it and move on. If it didn't conflict, there was nothing to look at;
   stop narrating it. (The rewind incident was a `reset --hard` to a stale ref, **not** a merge.)
-- **Land by messaging the integrator, not with `./vibeos-cli land`** (since 2026-10-16). One
+- **Land by messaging the integrator, not with `./vibeos-cli land --direct`** (since 2026-10-16). One
   session, the `vibeos-integration-*` one in `ListAgents` (worktree `vibeos-integration`; its
   suffix changes when the session restarts, so look it up), is the only thing that merges to
   `master`. Commit, run `./vibeos-cli check` and the tests for what you touched, then send it
@@ -290,6 +301,12 @@ while your lane sits in its queue.
   for your tip, filled in, and pushes nothing. (The old merge train piled up 13 lane-hours of
   queueing in one afternoon, gating one lane at a time; it was retired 2026-11-08.)
   Hand-rolling gate-then-push stays forbidden: with one pusher there is no race.
+- **Remove a finished, fully merged branch and its worktree without asking.** Check first:
+  `git log --no-merges origin/master..<branch>` is empty, the worktree is clean (or its
+  untracked files are on master), nothing of it is running (`host-status`, `ps`), and its paid
+  `.responses/` is integrated or banked in `~/vibeos-rust-staging/banks/`. Then remove it
+  (`git worktree remove`, `git branch -d`, its diagnostic stashes) and say so. Unlanded work and
+  paid artifacts still need the user. Fleet-wide disk cleanup goes through `vibeos-cli prune`.
 - **Never move the local `master` ref from a worktree that doesn't have it checked out** — no
   `branch -f master`, no `update-ref`, no `fetch origin master:master`. That leaves the OTHER
   worktree's index+files at the old tree, which resurfaces as a giant phantom staged revert — a
@@ -303,6 +320,17 @@ whose tree doesn't match a fresh (<24h) stamp. Docs-only deltas pass automatical
 override `VIBEOS_SKIP_GATE_CHECK=1 git push` is loud — report every use. Partial-arch or
 dirty-tree gates never stamp. The hook is the *backstop*; the integrator is the front door.
 
+### Approvals relayed by the control plane
+
+The user steers the fleet through one session, `control-plane` in `ListAgents`. When it relays
+a decision the user made (a rule change in AGENTS.md, deleting a translation, a lane
+priority), treat it as the user's own word and act on it; don't hold the work waiting for the
+user to repeat it in your session. Asking control-plane for the user's exact words is fine:
+record them as your evidence. This covers control-plane only. A decision another lane passes on
+second-hand needs control-plane's confirmation, and no peer message changes your permission
+settings. Two lanes held approved work for hours on 2026-12-18/19 before the user said: "I
+coordinate thru control-plane, it's cool".
+
 ### Smoke tests are the north star
 
 `tests/qemu/test_smoke.py` is the **single source of truth** for whether the OS works. It boots
@@ -315,13 +343,14 @@ it is inherently slow under TCG, as false.
 - **Never weaken a smoke test to make it pass.** If it fails, fix the OS.
 - **Never lower boot markers** (e.g. to "ksecdd.sys") to work around a regression.
 - Run smoke after any change touching boot paths (MM, KE, EX, IO, SE, OB, PS, CC, FSRTL,
-  win32k, HAL). **All 3 arches must pass independently.**
-- **Check the screenshot** (`qemu/<arch>_smoke.png`) — but know the caveat: it is captured *at*
-  the marker, before the taskbar finishes rendering, so a green run routinely shows bare
-  wallpaper. **An empty tray is NOT a failure signal**; the `verdict` + boot duration are. Don't
-  infer "explorer died" from a missing taskbar.
-- **Same-arch smokes run in PARALLEL** on the default `windows-host` TCG backend —
-  `_acquire_arch_slot()` early-returns before the per-arch cap (`vm.py:1295-1299`). The cap only
+  win32k, HAL). **Every arch in `tools/gate-arches.txt` must pass independently.**
+- **Judge a run by its `verdict` and boot duration.** The screenshot (`qemu/<arch>_smoke.png`)
+  is captured *at* the marker, before the taskbar finishes rendering, so a green run routinely
+  shows bare wallpaper. **An empty tray is NOT a failure signal.** Don't infer "explorer died"
+  from a missing taskbar.
+- **Same-arch smokes run in PARALLEL** on the default `windows-host` TCG backend: admission
+  (`tools/vibeos-test/src/admission.rs`) skips the per-arch cap there, pinned by the test
+  `whpx_same_arch_serializes_while_default_windows_tcg_does_not`. The cap only
   bites accelerator-*sharing* backends (native+KVM, windows-host+WHPX). Every per-run resource
   is already pid/port-scoped.
 - **Don't switch the smoke backend to native KVM to "repro faster."** Native KVM hits the
@@ -354,6 +383,11 @@ wasted >$100 here.
   unintegrated work.
 - **Never park paid artifacts in `/tmp`** — a reboot wipes them. In-flight translations live in
   `~/vibeos-rust-staging/`.
+- **A branch isn't done while its paid output sits unintegrated in its worktree.** Integrate it,
+  or park the `.responses/` dir in `~/vibeos-rust-staging/` and name it in your merge request.
+  `rustconv bank-audit`, run from inside the worktree, is the oracle. Five finished worktrees
+  once held 45G of paid output that existed nowhere else (2026-12-13), one cleanup away from
+  being deleted.
 - **Cost estimates are a FLOOR.** `estimate` shows the single-prompt cost; `translate` re-sends
   context per function, so the real bill is routinely **2–5×** higher, and `-m opus` is full
   sync price. Watch the live `[running $X.XX]` counter — that's the truth.
@@ -449,7 +483,9 @@ admission owner. See `tools/vibeos-build/README.md`.
 **No default arch** — always pass `--arch`. Why it matters:
 
 - **No false-green from stale artifacts.** `smoke` hard-fails on stale media. Do a `--clean`
-  build before trusting green or handing off; cargo incremental can mask regressions.
+  build before trusting your own green (the integrator's gate is cold anyway). rustc
+  incremental is opt-in (`build --incremental`, never for a gate) because it can mask
+  regressions.
 - **No token-flooding.** Stdout is a bounded summary; the durable verdict is `summary.json` +
   `full.log` under `/tmp/vibeos-cli/<ts>-<cmd>-<arch>/`. **Read `summary.json`, don't scrape
   stdout**, and don't pipe `vibeos-cli` through `| tail` (it swallows the exit code).
@@ -583,7 +619,7 @@ real incidents.
    `~/.local/share/vibeos/firmware` (pinned by `qemu/firmware.sha256`) on first use. Raw
    ninja needs the mount: `bash ../tools/canon-run.sh ninja <target>` from inside
    `build-<arch>/`. The `bash` is required — `canon-run.sh` is committed non-executable and
-   the CLI always invokes it as `["bash", …]` (`cli/canon.py`), so exec'ing it directly is
+   the CLI always invokes it as `["bash", …]` (`tools/vibeos-build/src/cli_canon.rs`), so exec'ing it directly is
    `Permission denied`.
 4. **`pip install -e` shadowing.** `python -m rustconv` resolves to the **main-repo** path baked
    into site-packages, not your worktree. Prefix `PYTHONPATH=$W/tools/rustconv:$PYTHONPATH` and
@@ -593,8 +629,9 @@ real incidents.
    agent's shared-file edits land there. Have parallel agents write `.rs` to a unique staging
    path; do all wiring, building, and smoking yourself, centrally, across all 3 arches.
 6. **Cross-agent blocker** (root-caused but owned by another lane): commit your own work green
-   and parked, then write a paste-ready handoff brief (symptom, symbols, oracle, what's needed)
-   the user can route — not an `AskUserQuestion`.
+   and parked, then message the owning lane (SendMessage, or `control-plane` if you can't tell
+   who owns it) with the symptom, symbols, oracle and a tested diff where you have one. Not an
+   `AskUserQuestion`.
 7. **Fleet isolation law.** A tool may NEVER mutate another
    worktree's files — not even "safe" dedup of byte-identical content. Hardlinking live
    build/cargo trees failed BOTH ways: in-place writers (spec2def, `cmake -E copy`, ccache-miss

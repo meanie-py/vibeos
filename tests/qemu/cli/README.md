@@ -664,8 +664,8 @@ drops the slots its push landed; a queue not rewritten for 6 h is reported STALE
 
 JSON report of filesystem headroom and live disk reservations. `--sizes` also
 measures this lane's build/target directories and the shared compiler caches;
-it reads metadata only and deletes nothing. CLI builds reserve 32 GiB and tooling
-runs 4 GiB, leaving a 20 GiB headroom floor. Gate/land parents check headroom;
+it reads metadata only and deletes nothing. CLI builds reserve 12 GiB by default
+(`tools/vibeos-build/src/diskspace.rs`; `policy.json` can override) and tooling runs 4 GiB, leaving a 20 GiB headroom floor. Gate/land parents check headroom;
 their children reserve independently. Host-wide policy lives at
 `<HOSTLOCK_DIR>/disk/policy.json`; see the fleet migration plan for its schema.
 Admission refusals are infrastructure failures, not code regressions. These are
