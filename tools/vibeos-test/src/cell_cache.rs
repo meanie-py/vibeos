@@ -65,6 +65,8 @@ pub struct Spec {
     pub env: Vec<String>,
     /// The command itself (the launcher and cargo), from after `--`.
     pub cmd: Vec<String>,
+    /// Why this cell always builds (add_cargo_module's NO_CELL_CACHE), or empty.
+    pub uncached: String,
 }
 
 /// `key\tvalue` lines: out, depfile, input, env.
@@ -84,6 +86,7 @@ pub fn parse_spec(text: &str) -> Result<Spec> {
             "depfile" => s.depfile = v.into(),
             "input" => s.inputs.push(v.into()),
             "env" => s.env.push(v.into()),
+            "uncached" => s.uncached = v.into(),
             _ => return Err(format!("cell-cache: unknown spec key {k:?}").into()),
         }
     }
@@ -297,6 +300,9 @@ fn toolchain_identity(root: &Path) -> BTreeMap<String, String> {
 fn bypass_reason(spec: &Spec, env: &BTreeMap<String, String>) -> Option<String> {
     if env.get("VIBEOS_CELL_CACHE").map(String::as_str) == Some("0") {
         return Some("VIBEOS_CELL_CACHE=0".into());
+    }
+    if !spec.uncached.is_empty() {
+        return Some(spec.uncached.clone());
     }
     for k in BYPASS_ENV {
         if env.get(*k).is_some_and(|v| !v.is_empty()) {
@@ -591,10 +597,17 @@ fn serve_with(spec: &Spec, cache: &Cache, roots: &Roots, env: &BTreeMap<String, 
         if outs.len() != spec.outs.len() {
             return Ok(false);
         }
+        // rust_ub_deny reads each store-served body's warnings through its blob, so a hit
+        // whose bodies the store has since collected would be one nobody can check.
+        if depfile_inputs(&text).iter().any(|p| under(p, &scope.store) && !Path::new(p).exists()) {
+            return Ok(false);
+        }
         for (o, b) in spec.outs.iter().zip(&outs) {
             let bytes = cache.read_blob(b)?;
             fs::create_dir_all(Path::new(o).parent().unwrap())?;
-            fs::write(restored_marker(o), b"")?;
+            // The marker holds the depfile as recorded, so a check can still see what the
+            // restored one leaves out (vibeos-lint's rust_ub_deny reads the store blobs).
+            fs::write(restored_marker(o), &text)?;
             restore(Path::new(o), &bytes)?;
         }
         // A fresh consumer has neither the producer's Cargo intermediates
@@ -855,6 +868,7 @@ mod tests {
             runs = runs.display(), out = out.display(), dep = dep.display());
         let spec = Spec {
             outs: vec![out.to_string_lossy().into()],
+            uncached: String::new(),
             depfile: dep.to_string_lossy().into(),
             inputs: vec![root.join("libimp.a").to_string_lossy().into()],
             env: vec!["CARGO_BUILD_JOBS=1".into()],
@@ -975,7 +989,10 @@ mod tests {
     fn an_input_written_during_the_run_is_not_recorded() {
         let f = fixture();
         let r = roots(&f.root, None);
-        // No age(): the inputs are newer than the run's start.
+        age(&f.root);
+        // A fixed stamp past the run's start: "written just now" raced MTIME_SLACK under load.
+        let late = SystemTime::now() + Duration::from_secs(60);
+        fs::File::open(f.root.join("libimp.a")).unwrap().set_modified(late).unwrap();
         let o = serve(&f.spec, &f.cache, &r, &BTreeMap::new()).unwrap();
         assert!(o.note.contains("not recorded"), "{}", o.note);
         assert!(!serve(&f.spec, &f.cache, &r, &BTreeMap::new()).unwrap().hit);
@@ -1029,6 +1046,36 @@ mod tests {
         let dep = fs::read_to_string(&spec2.depfile).unwrap();
         assert!(!dep.contains("body-storage"), "{dep}");
         assert!(dep.contains("src/body.rs"), "{dep}");
+    }
+
+    #[test]
+    fn a_hit_keeps_the_recorded_depfile_in_its_marker_and_needs_the_store_blobs() {
+        let mut f = fixture();
+        let blob = f.cache.dir.parent().unwrap().join("v1/blobs/sha256/ab/abcd");
+        fs::create_dir_all(blob.parent().unwrap()).unwrap();
+        fs::write(&blob, "body").unwrap();
+        f.spec.cmd[3] = format!("{}; printf '%s: %s %s\\n' {} {} {} > {}", f.spec.cmd[3], f.spec.outs[0],
+            f.root.join("src/body.rs").display(), blob.display(), f.spec.depfile);
+        assert!(go(&f, &BTreeMap::new()).note.contains("miss, recorded"));
+        assert!(go(&f, &BTreeMap::new()).hit);
+        let marker = fs::read_to_string(restored_marker(&f.spec.outs[0])).unwrap();
+        assert!(marker.contains(blob.to_str().unwrap()), "{marker}");
+        assert!(!fs::read_to_string(&f.spec.depfile).unwrap().contains(blob.to_str().unwrap()));
+        fs::remove_file(&blob).unwrap();
+        assert!(!go(&f, &BTreeMap::new()).hit, "its body is gone from the store");
+    }
+
+    #[test]
+    fn an_uncached_cell_always_runs_and_replaces_a_restored_output() {
+        let mut f = fixture();
+        go(&f, &BTreeMap::new());
+        assert!(go(&f, &BTreeMap::new()).hit);
+        f.spec.uncached = "its archive is read after the build".into();
+        let before = runs(&f);
+        let o = go(&f, &BTreeMap::new());
+        assert!(!o.hit && o.note.contains("bypass: its archive"), "{}", o.note);
+        assert_eq!(runs(&f), before + 1);
+        assert!(!restored_marker(&f.spec.outs[0]).exists());
     }
 
     #[test]

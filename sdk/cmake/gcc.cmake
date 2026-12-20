@@ -757,6 +757,9 @@ endfunction()
 ##                    [EXCLUDE_FROM_ALL]                (built only on request, as
 ##                                                       cmake's add_executable(x
 ##                                                       EXCLUDE_FROM_ALL ..): a probe)
+##                    [NO_CELL_CACHE]                   (always built: a check reads files
+##                                                       the link leaves in its OUT_DIR,
+##                                                       which a cache hit does not restore)
 ##
 ## <crate> is the cargo bin crate whose build.rs uses reactos-link and is
 ## arch-aware (i686/x86_64/aarch64-kernel.json under the crate dir); its
@@ -779,7 +782,7 @@ include(${CMAKE_CURRENT_LIST_DIR}/cargo_link_context.cmake)
 ## so the shared body crate compiles once instead of once per module (the 95 keyboard
 ## layouts). Each output gets the kind's post-link and its own cd entry.
 function(add_cargo_module _target _crate _output)
-    cmake_parse_arguments(_acm "NO_CD;NO_CAB;DELAY_IMPORTS;EXCLUDE_FROM_ALL" "KIND;NAME_ON_CD;BODY_CRATE" "BODY_CRATES;EXTRA_DEPENDS;BINS;DESTINATION;PEFIXUP" ${ARGN})
+    cmake_parse_arguments(_acm "NO_CD;NO_CAB;DELAY_IMPORTS;EXCLUDE_FROM_ALL;NO_CELL_CACHE" "KIND;NAME_ON_CD;BODY_CRATE" "BODY_CRATES;EXTRA_DEPENDS;BINS;DESTINATION;PEFIXUP" ${ARGN})
     if(NOT _acm_KIND)
         set(_acm_KIND kerneldll)
     endif()
@@ -1208,6 +1211,9 @@ function(add_cargo_module _target _crate _output)
                 "input\t${CMAKE_CURRENT_BINARY_DIR}/${_d}\n")
         endif()
     endforeach()
+    if(_acm_NO_CELL_CACHE)
+        string(APPEND _cell_spec_text "uncached\tNO_CELL_CACHE (a check reads its OUT_DIR)\n")
+    endif()
     file(GENERATE OUTPUT "${_cell_spec}" CONTENT "${_cell_spec_text}")
     set(_cell_cache "${REACTOS_SOURCE_DIR}/tools/test-infra" cell-cache --spec "${_cell_spec}" --)
     add_custom_command(

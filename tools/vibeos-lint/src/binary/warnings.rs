@@ -314,7 +314,8 @@ fn store_served(
             })
             .collect::<Result<_, String>>()?
     };
-    let actions: BTreeMap<String, String> = found.into_iter().flatten().collect(); // key -> body
+    let mut actions: BTreeMap<String, String> = found.into_iter().flatten().collect(); // key -> body
+    actions.extend(restored_actions(lane, arch, store, local, packages)?);
     let (mut sites, mut units, mut missing) = (vec![], 0, vec![]);
     for (key, body) in &actions {
         let path = store.join("v1/actions").join(format!("{key}.json"));
@@ -356,6 +357,108 @@ fn store_served(
         ));
     }
     Ok((sites, units, actions.len()))
+}
+
+/// The store actions behind cells the whole-cell cache restored. A hit runs no build script,
+/// so it binds no ref and its depfile names no OUT_DIR: without this a tree built from hits
+/// read 6-12 units here instead of about 3,000, and passed. The cache keeps the recorded
+/// depfile in `<exe>.cell-cache`; its store blobs are the bodies, and a blob's actions carry
+/// the diagnostics. Where several actions made the same bytes with different diagnostics,
+/// all of them count.
+fn restored_actions(
+    lane: &Path,
+    arch: &str,
+    store: &Path,
+    local: &BTreeSet<String>,
+    packages: &BTreeMap<String, PathBuf>,
+) -> Result<BTreeMap<String, String>, String> {
+    static BLOB: OnceLock<Regex> = OnceLock::new();
+    let blob = BLOB.get_or_init(|| Regex::new(r"/v1/blobs/sha256/../([0-9a-f]{64})").unwrap());
+    let subdirs = |d: &Path| -> Vec<PathBuf> {
+        fs::read_dir(d)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|e| e.path())
+            .collect()
+    };
+    let shard = format!("cell-link-v1-{arch}-");
+    let mut blobs = BTreeSet::new();
+    for dir in subdirs(&lane.join("sdk/lib/rust/target")) {
+        if !dir
+            .file_name()
+            .is_some_and(|n| n.to_string_lossy().starts_with(&shard))
+        {
+            continue;
+        }
+        for marker in subdirs(&dir)
+            .iter()
+            .flat_map(|triple| subdirs(&triple.join("release")))
+            .filter(|p| p.extension().is_some_and(|x| x == "cell-cache"))
+        {
+            let text = fs::read_to_string(&marker)
+                .map_err(|e| format!("restored cell {}: {e}", marker.display()))?;
+            blobs.extend(blob.captures_iter(&text).map(|c| c[1].to_string()));
+        }
+    }
+    if blobs.is_empty() {
+        return Ok(BTreeMap::new());
+    }
+    // (blob, diagnostics) -> (action, body): one action per distinct record.
+    let mut found: BTreeMap<(String, String), (String, String)> = BTreeMap::new();
+    let mut named = BTreeSet::new();
+    for path in subdirs(&store.join("v1/actions")) {
+        if path.extension().is_none_or(|x| x != "json") {
+            continue;
+        }
+        let text = match fs::read_to_string(&path) {
+            Ok(t) => t,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue, // collected meanwhile
+            Err(e) => return Err(format!("store action {}: {e}", path.display())),
+        };
+        let action: Value = serde_json::from_str(&text)
+            .map_err(|e| format!("store action {}: {e}", path.display()))?;
+        let sha = |role: &str| {
+            let o = action["outputs"]
+                .as_array()?
+                .iter()
+                .find(|o| o["role"] == role)?;
+            Some(o["sha256"].as_str()?.to_string())
+        };
+        let Some(archive) = sha("archive").filter(|a| blobs.contains(a)) else {
+            continue;
+        };
+        let argv = action["configuration"]["effective_config"]["argv"].as_array();
+        let body = argv
+            .and_then(|a| {
+                let at = a.iter().position(|w| w == "-p")?;
+                a.get(at + 1)?.as_str()
+            })
+            .ok_or_else(|| format!("store action {}: no -p <body>", path.display()))?;
+        named.insert(archive.clone());
+        if local.contains(body) || !packages.contains_key(body) {
+            continue; // as for refs: built here this time, or not in this tree
+        }
+        let key = path.file_stem().unwrap().to_string_lossy().into_owned();
+        let record = sha("diagnostics").unwrap_or_default(); // empty: reported by the caller
+        let entry = found
+            .entry((archive, record))
+            .or_insert_with(|| (key.clone(), body.to_string()));
+        if key < entry.0 {
+            *entry = (key, body.to_string());
+        }
+    }
+    let lost: Vec<&str> = blobs.difference(&named).map(|b| &b[..12]).collect();
+    if !lost.is_empty() {
+        return Err(format!(
+            "{} store bod{} in cells restored from the cell cache have no action left, so their \
+             warnings cannot be read: {}; fix: VIBEOS_CELL_CACHE=0 ./vibeos-cli build --clean --arch {arch}",
+            lost.len(),
+            if lost.len() == 1 { "y" } else { "ies" },
+            lost.join(", ")
+        ));
+    }
+    Ok(found.into_values().collect())
 }
 
 /// The ratchet: tools/lint-baseline/rust_ub_deny.txt, one `<arch>\t<path>\t<lint>` line
@@ -665,6 +768,32 @@ mod tests {
             .2,
             1
         );
+        // A cell restored from the cell cache has no ref here, only its marker's blobs.
+        let restored = key('d');
+        let body_sha = "e".repeat(64);
+        write(
+            &store.join(format!("v1/actions/{restored}.json")),
+            &serde_json::json!({"outputs":[{"role":"archive","sha256":body_sha},
+                {"role":"diagnostics","sha256":sha}],
+                "configuration":{"effective_config":{"argv":["cargo","-p","old-rust"]}}})
+            .to_string(),
+        );
+        let marker = lane.join(
+            "sdk/lib/rust/target/cell-link-v1-amd64-5/x86_64-pc-windows-gnu/release/old.exe.cell-cache",
+        );
+        write(
+            &marker,
+            &format!("a.exe: /s/v1/blobs/sha256/ee/{body_sha}\n"),
+        );
+        let served = |arch| store_served(&lane, &build, arch, &store, &local, &packages);
+        assert_eq!(served("amd64").unwrap().2, 2);
+        assert_eq!(served("i386").unwrap().2, 0);
+        write(
+            &marker,
+            &format!("a.exe: /s/v1/blobs/sha256/ff/{}\n", "f".repeat(64)),
+        );
+        let err = served("amd64").unwrap_err();
+        assert!(err.contains("no action left"), "{err}");
         assert!(
             store_site_path("/x/staging/k/snapshot/sdk/lib/rust/a/src/b.rs".into()) == "a/src/b.rs"
         );

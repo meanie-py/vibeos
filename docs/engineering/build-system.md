@@ -871,6 +871,17 @@ Known limit: `samsrv` and `lsasrv` run `widl` inside the cell, so it is a real i
 Those two cells miss between lanes whose host tools came from different gcc packages, until
 the older lane rebuilds its host tools.
 
+A hit restores the `.exe` and a depfile without the cargo target dir, because the lane never
+built those files. Checks that look further need one of these:
+
+- `rust_ub_deny` reads the bodies' warnings through `<exe>.cell-cache`, where a hit keeps the
+  depfile as recorded, with the store blob of each body. It does not see bodies a cell built
+  privately (`out/body-storage/`).
+- A check that opens a file in a cell's OUT_DIR needs that cell built: pass `NO_CELL_CACHE` to
+  its `add_cargo_module`. `msvcrt` does, for `verify_cohab_coverage`.
+- Owed: `scan_dropped_shim_members` reads `lib*_shims.a` from the OUT_DIR, so it counts restored
+  cells as "not linked in this tree" and does not check them.
+
 ## Host job scheduling
 
 *(Absorbed 2026-12-10 from `docs/engineering/build-system.md#host-job-scheduling`.)*

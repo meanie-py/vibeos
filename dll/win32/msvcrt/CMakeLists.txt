@@ -165,11 +165,13 @@ spec2def(msvcrt.dll msvcrt.spec ADD_IMPORTLIB)
 # on LLVM >= 21, the crate is `#![no_builtins]`, and memset stores through a RAW POINTER.
 # Throughput is pinned by `cargo test -p msvcrt-difftest --test perf` (>2x slower than the
 # C it replaces = FAIL); re-check with tools/scan_captures.py after any rustc/LLVM bump.
+# NO_CELL_CACHE: verify_cohab_coverage reads the body archive this link leaves in its OUT_DIR.
 add_cargo_module(msvcrt msvcrt-cargo msvcrt.dll
     KIND win32dll
     BODY_CRATE msvcrt-crt-cargo
     DESTINATION reactos/system32
     DELAY_IMPORTS
+    NO_CELL_CACHE
     EXTRA_DEPENDS psdk)
 # Build-order only, nothing is linked: the host difftests (msvcrt-difftest,
 # msvcrt-scanf-difftest) and gen_ctype_tables.py / gen_msvcrt_ref_protos.py /
