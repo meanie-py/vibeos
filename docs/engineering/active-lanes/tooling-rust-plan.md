@@ -162,12 +162,9 @@ list). All were sent to the integrator and accepted:
 of records whose `cache_observation` is "worker" and only then bring a floor change to
 control-plane. Admission already takes max(floor, learned) for rust/cargo.
 
-**Queued (control-plane, 2026-12-11, no rush): size the 12 GiB build disk budget.**
-`diskspace::REQUESTS` "build" = 12 is a COLD-build budget (2026-09-11: i386/amd64 peak 7.44
-GiB). Lane builds in warm dirs held 12 GiB for hours with at most 0.6 GiB written. Measure
-warm incremental vs cold with the lease's own `consumed` and the build dir's growth, then
-propose a budget for a warm dir (e.g. `.ninja_log` present) with the evidence. Don't guess
-it down: an undersized cold build fills the disk.
+**Done 2026-12-19: the 12 GiB build disk budget follows the build.** Still charged whole at
+admission; a running build then holds the smaller of its unwritten budget and what its
+remaining ninja edges can write (`diskspace::held`, with the measurements beside it).
 
 Still owed and blocked: the MCFG-skip reason row in flipped-drift-queue.md waits on
 upstream-sync-2 landing (the file is not on master).
