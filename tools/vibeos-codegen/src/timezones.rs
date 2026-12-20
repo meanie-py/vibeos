@@ -133,7 +133,8 @@ pub fn generate(rgs: &str, hivesft: &str) -> Result<String, String> {
     if written == 0 {
         return Err("no zone is in both files".into());
     }
-    Ok(out)
+    // .gitattributes checks .inf files out with CRLF, and --check compares bytes.
+    Ok(out.replace('\n', "\r\n"))
 }
 
 #[cfg(test)]
@@ -157,8 +158,8 @@ mod tests {
     fn shared_zones_get_the_current_rule_and_their_years() {
         let out = generate(&rgs(&format!("val '2006' = b {B}\n val '2007' = b {A}"), 2006, 2007), INF).unwrap();
         assert!(out.contains("Time Zones\\P\",\"TZI\",0x00000001,0xe0,0x01,"));
-        assert!(out.contains("\\P\\Dynamic DST\",\"FirstEntry\",0x00010001,2006\n"));
-        assert!(out.contains("\\P\\Dynamic DST\",\"LastEntry\",0x00010001,2007\n"));
+        assert!(out.contains("\\P\\Dynamic DST\",\"FirstEntry\",0x00010001,2006\r\n"));
+        assert!(out.contains("\\P\\Dynamic DST\",\"LastEntry\",0x00010001,2007\r\n"));
         assert!(out.contains("\\P\\Dynamic DST\",\"2006\",0x00000001,0xe0,"));
         // Neither a zone only Wine has nor one only we have.
         assert!(!out.contains("Wines") && !out.contains("Ours"));
