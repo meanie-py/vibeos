@@ -895,7 +895,7 @@ Owed, in order:
    4. **c0000005** (msconfig, dxdiag, iexplore), re-measured after rpi-bringup's cconv batch.
    Also missing from syswow64: .cpl access/bthprops/joy/odbccp32i/openglcfg/wined3dcfg, two
    .scr, eight .msc, .ocx msisys/wshom, four .tlb.
-2. Rostests in the gate's i386 tree.
+2. ~~Rostests in the gate's i386 tree.~~ Done for user32_winetest (P2 status, below).
 3. `build_arch: i386` variants of the Wine pairs.
 4. System32 twins on the FEX ramdisk.
 
@@ -955,9 +955,26 @@ ladder guests, `mkramdisk.sh`'s FEX staging for arm64, and the `build_arch: i386
 
 ### Preconditions (the replacement gate must exist first)
 
-Neither of the two new lanes from "The proposed post-i386 gate" is a gate stage today:
-`gate_run.rs`/`gate_child.rs` have no appstorm32 or WoW64-winetest lane, and the gate's i386
-tree builds no rostests. So, in order:
+**Status 2026-12-20: P1 and P2 written and green on their first real gate**
+(`wow64-gate-winetest`, batch 476; gate `20261220-172256-jE3pw8`, i386+amd64, 9/9 lanes).
+- P1 runs **once a day, not every gate.** The sweep boots 1308 s against ~4 min for every
+  other lane, and a ratchet-only sweep cannot fit the ~3 min a gate may grow: each item takes
+  8–11 s, so 50 items is ~9 min, plus 61 s of setup and two VM boots. A gate building i386 and
+  amd64 runs it when `.cache/appstorm32-last-green.json` is over 24 h old (a red run keeps it
+  due), otherwise it shows as a skip stage. `VIBEOS_GATE_APPSTORM32=always|never` overrides.
+  Its media is the gate's own amd64 build remastered with the payload (~45 s,
+  `gate_child::appstorm32_media`), not a second build.
+- P2 is graded inside `smoke:amd64`'s ladder rather than as its own lane: the gate's i386
+  build adds `--winetests user32` (one target; ~30 s cold, 0 warm), and the ladder grades the
+  `[WT]` lines against `tools/conformance-baseline/amd64/wow64-winetest.txt` (class 50,
+  wsprintf 0, measured on gate `20261220-170429-tnHZrA`). msxml3 and the `portwinetest` set
+  are still owed as `build_arch: i386` variants.
+- P3's stretch starts when batch 476 lands.
+
+As first written (before the above):
+neither of the two new lanes from "The proposed post-i386 gate" was a gate stage:
+`gate_run.rs`/`gate_child.rs` had no appstorm32 or WoW64-winetest lane, and the gate's i386
+tree built no rostests. So, in order:
 
 - **P1.** `appstorm32:amd64` becomes a gate lane, graded by its existing ratchet
   (`tools/payloads/appstorm32/ratchet-amd64.txt`, 50/55).
