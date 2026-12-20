@@ -325,9 +325,16 @@ is a lead.
         more than one mode.
       - d3d11 and d2d1 run out of time (5400 s, 1800 s): software rendering under TCG.
         d3d11 reached line 6138 of 36785 (100 draws to an 8192x8192 target). d2d1 reached
-        test_effect_grayscale; its real failures so far: 29 figure comparisons at d2d1.c:1100
-        (diff 72) and one bitmap at 8911. OWED: read those two; a faster renderer (llvmpipe) or
-        KVM is what would let these suites finish.
+        test_effect_grayscale. Its one real failure so far is d2d1.c:8911: GDI fills a rectangle
+        through the interop DC and the bitmap does not match. Our GetDC/ReleaseDC match Wine's,
+        so it lies below them: the wined3d surface DC, gdi32's FillRect, or softpipe's readback.
+        OWED: find which. (The d2d1.c:945/964/1100 lines are trace dumps behind figure checks
+        Wine marks todo, not failures.) A faster renderer (llvmpipe) or KVM is what would let
+        these suites finish.
+      - OWED (tool): rustconv's audit should reject a rename inside a string literal. d2d1's
+        HLSL `type` became `type_`, and its `[loop]` line went missing, in a translated
+        `concat!`; nothing in Rust could see it (field manual, "Text the C hands to another
+        language").
     - OWED: a page heap pass of `mesh` with more than 1536M.
   - ReactOS commits past the cursor (539b424a612..d352c31cca0, 49 commits): STARTED 2026-12-19.
     - Ported: b68e5b81b6 (handle free list; ours leaked the losing list), d352c31cca0
