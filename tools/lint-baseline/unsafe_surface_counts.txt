@@ -259,7 +259,7 @@ hid-rust 26
 hidclass-rust 49
 hidparse-rust 6
 hidparser-rust 109
-hidusb-rust 33
+hidusb-rust 32
 hlink-rust 184
 hnetcfg-rust 370
 hostname-rust 2
