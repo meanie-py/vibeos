@@ -861,11 +861,19 @@ the front door. There are no standalone `scan_*.py` / `lint_kernel.py` / `verify
 more (do not add Python lint checkers); a rule's accepted debt lives in
 `tools/lint-baseline/<rule>.txt` and the gate is "0 NEW vs baseline".
 
+The rules that compare translated Rust with its C twin read flipped C from
+`VIBEOS_C_ORACLE_ROOT` when it is set (a tree laid out like the repo; `tools/codegen upstream
+oracle`, which will make it, is planned and not built yet), else from the repo; findings name the repo path either way. Which TUs are
+flipped comes from `tools/cohab-registry.json`, and `scan_missing_c_twin` fails on a row whose C
+is in neither place. Before deleting flipped C, regenerate the registry
+(`tools/codegen cohab-registry`): a flip it does not list is invisible to both.
+
 One rule is a numeric ratchet instead: `scan_unsafe_surface` holds each `sdk/lib/rust` crate's
 unsafe fns + outermost unsafe blocks outside unsafe fns (neutral to an
-`unsafe_op_in_unsafe_fn` rollout) at or below `tools/lint-baseline/unsafe_surface_counts.txt`.
-Growth fails with the delta; a new crate fails until it has a row. After a burn-down, or to
-add a new crate's row, run `tools/vibeos-lint`'s `vibeos-lint --root . --update-unsafe-counts`
+`unsafe_op_in_unsafe_fn` rollout) at exactly its row in
+`tools/lint-baseline/unsafe_surface_counts.txt`. Growth fails with the delta, and so does a row
+above the actual count (hidden headroom); a new crate with no row is admitted, unguarded, with
+an INFO line. After a burn-down, or to add a new crate's row, run `tools/vibeos-lint`'s `vibeos-lint --root . --update-unsafe-counts`
 (about 4 s) and commit the file.
 
 A feature flavor that ships behind an escape hatch (no default build compiles it, e.g. hal's
