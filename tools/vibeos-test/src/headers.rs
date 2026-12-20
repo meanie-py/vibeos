@@ -2,7 +2,7 @@
 //! builds one arch before its merge request, so the other two were never there: all 213
 //! scanners refused, and 4 tooling tests failed (2026-12-20). Both commands now make them.
 
-use serde_json::json;
+use serde_json::{json, Value};
 use std::fs;
 use std::path::Path;
 
@@ -10,9 +10,14 @@ use crate::cli_run::{Run, Stage};
 use vibeos_build::{Error, Result};
 
 const ARCHES: [&str; 3] = ["i386", "amd64", "arm64"];
-/// What `build --headers-only` leaves and the scanners ask for first. The header comes last in
-/// that build, so a half-finished one still counts as missing.
-const NEEDED: [&str; 3] = ["compile_commands.json", "build.ninja", "sdk/include/psdk/winnt.h"];
+/// Marks that `build --headers-only` ran here: its configure, an SDK header, and an RPC client
+/// header, which it did not make before 2026-12-20. A full build makes them all too.
+const NEEDED: [&str; 4] = [
+    "compile_commands.json",
+    "build.ninja",
+    "sdk/include/psdk/winnt.h",
+    "dll/win32/advapi32/winreg_c.h",
+];
 /// Over the build's own 3600 s ninja budget, its disk wait and its queueing.
 const TIMEOUT: u64 = 4 * 3600;
 
@@ -24,10 +29,14 @@ fn missing(repo: &Path) -> Vec<&'static str> {
 /// Run `build --headers-only` for each arch that lacks them. False when one failed: its stage
 /// says so, and whatever reads those headers would only fail less clearly.
 pub fn provision(run: &mut Run, repo: &Path) -> Result<bool> {
-    provision_with(run, repo, &repo.join("vibeos-cli").display().to_string())
+    let cli = repo.join("vibeos-cli").display().to_string();
+    provision_with(run, repo, |run, arch| {
+        let argv = [&cli, "build", "--arch", arch, "--headers-only"];
+        run.command(repo, &json!({"argv": argv, "cwd": repo, "stage": format!("headers:{arch}"), "timeout": TIMEOUT}))
+    })
 }
 
-fn provision_with(run: &mut Run, repo: &Path, cli: &str) -> Result<bool> {
+fn provision_with(run: &mut Run, repo: &Path, mut build: impl FnMut(&mut Run, &str) -> Result<Value>) -> Result<bool> {
     if missing(repo).is_empty() {
         return Ok(true);
     }
@@ -46,8 +55,7 @@ fn provision_with(run: &mut Run, repo: &Path, cli: &str) -> Result<bool> {
     let mut ok = true;
     for arch in todo {
         let name = format!("headers:{arch}");
-        let argv = [cli, "build", "--arch", arch, "--headers-only"];
-        let cp = run.command(repo, &json!({"argv": argv, "cwd": repo, "stage": name, "timeout": TIMEOUT}))?;
+        let cp = build(run, arch)?;
         let made = cp["returncode"] == 0 && !missing(repo).contains(&arch);
         let mut stage = if made {
             Stage::new(&name, "ok", "made by build --headers-only")
@@ -74,42 +82,46 @@ pub fn refused() -> Error {
 mod tests {
     use super::*;
 
-    /// A stand-in `vibeos-cli` that logs its arguments and makes the three files, but for arm64.
+    fn make(repo: &Path, arch: &str) {
+        let build = repo.join(format!("build-{arch}"));
+        for f in NEEDED {
+            fs::create_dir_all(build.join(f).parent().unwrap()).unwrap();
+            fs::write(build.join(f), "").unwrap();
+        }
+    }
+
     #[test]
     fn only_missing_arches_are_made_and_a_failed_one_is_named() {
-        use std::os::unix::fs::PermissionsExt;
         let tmp = tempfile::tempdir().unwrap();
         let repo = tmp.path();
-        let cli = repo.join("cli.sh");
-        fs::write(
-            &cli,
-            "#!/bin/sh\necho \"$@\" >> calls\n[ \"$3\" = arm64 ] && { echo no widl; exit 1; }\n\
-             d=build-$3; mkdir -p $d/sdk/include/psdk\n\
-             touch $d/compile_commands.json $d/build.ninja $d/sdk/include/psdk/winnt.h\n",
-        )
-        .unwrap();
-        fs::set_permissions(&cli, fs::Permissions::from_mode(0o755)).unwrap();
-        let i386 = repo.join("build-i386");
-        fs::create_dir_all(i386.join("sdk/include/psdk")).unwrap();
-        for f in NEEDED {
-            fs::write(i386.join(f), "").unwrap();
-        }
+        make(repo, "i386");
         // Configured but never generated: still missing.
         fs::create_dir_all(repo.join("build-amd64")).unwrap();
         fs::write(repo.join("build-amd64/build.ninja"), "").unwrap();
         assert_eq!(missing(repo), ["amd64", "arm64"]);
 
         let mut run = Run::new("check", "all").unwrap();
-        assert!(!provision_with(&mut run, repo, cli.to_str().unwrap()).unwrap());
+        let dir = run.dir.clone();
+        let mut asked = Vec::new();
+        let ok = provision_with(&mut run, repo, |_, arch| {
+            asked.push(arch.to_owned());
+            if arch == "arm64" {
+                return Ok(json!({"returncode": 1, "stdout": "no widl\n", "stderr": ""}));
+            }
+            make(repo, arch);
+            Ok(json!({"returncode": 0, "stdout": "", "stderr": ""}))
+        })
+        .unwrap();
+        assert!(!ok);
+        assert_eq!(asked, ["amd64", "arm64"]);
         let stages = run.state()["stages"].clone();
         assert_eq!((&stages[0]["name"], &stages[0]["status"]), (&json!("headers:amd64"), &json!("ok")), "{stages}");
-        assert_eq!((&stages[1]["name"], &stages[1]["status"]), (&json!("headers:arm64"), &json!("fail")));
+        assert_eq!((&stages[1]["name"], &stages[1]["status"]), (&json!("headers:arm64"), &json!("fail")), "{stages}");
         assert!(stages[1]["salient"].to_string().contains("no widl"));
-        assert_eq!(
-            fs::read_to_string(repo.join("calls")).unwrap(),
-            "build --arch amd64 --headers-only\nbuild --arch arm64 --headers-only\n"
-        );
-        assert_eq!(missing(repo), ["arm64"]);
-        fs::remove_dir_all(&run.dir).unwrap();
+        // A build that says 0 without making them is a failure too; nothing missing asks nothing.
+        assert!(!provision_with(&mut run, repo, |_, _| Ok(json!({"returncode": 0}))).unwrap());
+        make(repo, "arm64");
+        assert!(provision_with(&mut run, repo, |_, _| panic!("nothing is missing")).unwrap());
+        fs::remove_dir_all(dir).unwrap();
     }
 }
