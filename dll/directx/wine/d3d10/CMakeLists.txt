@@ -20,9 +20,10 @@ add_library(d3d10_shims OBJECT
     # shader.c  # replaced by Rust (sdk/lib/rust/d3d10-rust/src/d3d10/shader.rs)
     # stateblock.c  # replaced by Rust (sdk/lib/rust/d3d10-rust/src/d3d10/stateblock.rs)
     rust_cohab_stub.c
-    ${REACTOS_SOURCE_DIR}/dll/directx/wine/d3dcompiler_43/blob.c
-    ${REACTOS_SOURCE_DIR}/dll/directx/wine/d3dcompiler_43/reflection.c
-    ${REACTOS_SOURCE_DIR}/dll/directx/wine/d3dcompiler_43/utils.c)
+    # ${REACTOS_SOURCE_DIR}/dll/directx/wine/d3dcompiler_43/blob.c  # replaced by Rust (sdk/lib/rust/d3dcompiler-common-rust/src/d3dcompiler_43/blob.rs)
+    # ${REACTOS_SOURCE_DIR}/dll/directx/wine/d3dcompiler_43/reflection.c  # replaced by Rust (its D3D_COMPILER_VERSION 0 arm: sdk/lib/rust/d3d10-rust/src/d3d10/reflection.rs)
+    # ${REACTOS_SOURCE_DIR}/dll/directx/wine/d3dcompiler_43/utils.c  # replaced by Rust (sdk/lib/rust/d3dcompiler-common-rust/src/d3dcompiler_43/utils.rs)
+    )
 target_link_libraries(d3d10_shims PRIVATE wine dxguid dx10guid uuid oldnames libd3d10core libd3dcompiler_39 libdxgi libd3dwine libmsvcrt libkernel32 libntdll)
 target_compile_definitions(d3d10_shims PRIVATE UNICODE _UNICODE)
 set_wine_module(d3d10_shims)

@@ -2067,6 +2067,7 @@ name = "d3d10-rust"
 version = "0.1.0"
 dependencies = [
  "conutils-h",
+ "d3dcompiler-common-rust",
  "ntdll-sys",
  "panic-common",
  "strsafe-rust",
@@ -2176,6 +2177,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "d3dcompiler-common-rust"
+version = "0.1.0"
+dependencies = [
+ "conutils-h",
+ "ntdll-sys",
+ "strsafe-rust",
+ "win32macros-rust",
+ "winelist-rust",
+]
+
+[[package]]
 name = "d3dcompiler_33-cargo"
 version = "0.1.0"
 dependencies = [
@@ -2269,6 +2281,7 @@ version = "0.1.0"
 dependencies = [
  "asmshader-rust",
  "conutils-h",
+ "d3dcompiler-common-rust",
  "ntdll-sys",
  "panic-common",
  "strsafe-rust",
@@ -8335,6 +8348,13 @@ version = "0.1.0"
 dependencies = [
  "panic-lean",
  "reactos-link",
+]
+
+[[package]]
+name = "nettest-rust"
+version = "0.1.0"
+dependencies = [
+ "panic-common",
 ]
 
 [[package]]

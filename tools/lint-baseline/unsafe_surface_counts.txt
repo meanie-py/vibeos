@@ -119,13 +119,14 @@ cryptui-rust 253
 csq-rust 8
 ctfmon-rust 1044
 d2d1-rust 1494
-d3d10-rust 781
+d3d10-rust 782
 d3d10_1-rust 19
 d3d10core-rust 2
 d3d11-rust 1175
 d3d8-rust 365
 d3d9-rust 504
-d3dcompiler_43-rust 231
+d3dcompiler-common-rust 44
+d3dcompiler_43-rust 187
 d3drm-rust 1311
 d3dwine-rust 2579
 d3dx10_33-rust 2
@@ -440,6 +441,7 @@ netsh-rust 98
 netshell-rust 398
 netstack-rust 279
 netstat-rust 14
+nettest-rust 6
 netutils-rust 4
 network 35
 newdev-rust 44
@@ -470,7 +472,7 @@ objsel-rust 20
 odbc32-rust 129
 odbccp32-rust 68
 odbccp32i-rust 2
-ole32-rust 9682
+ole32-rust 9685
 oleacc-rust 201
 oleaut32-rust 2585
 olecli32-rust 13
