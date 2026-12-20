@@ -15,9 +15,9 @@ fn main() {
     };
 
     let link_order: &[&str] = match arch.as_str() {
-        "x86" => &["body", "engine:wine", "import:windowscodecs", "import:mlang", "import:msvcrt", "import:shlwapi", "import:oleaut32", "import:ole32", "import:user32", "import:gdi32", "import:kernel32", "import:kernel32_vista", "import:ntdll", "import:ntdll_vista", "engine:delayimp_rust", "engine:oldnames"],
-        "x86_64" => &["body", "engine:wine", "import:windowscodecs", "import:mlang", "import:msvcrt", "import:shlwapi", "import:oleaut32", "import:ole32", "import:user32", "import:gdi32", "import:kernel32", "import:kernel32_vista", "import:ntdll", "import:ntdll_vista", "engine:delayimp_rust", "engine:oldnames"],
-        "aarch64" => &["body", "engine:wine", "import:windowscodecs", "import:mlang", "import:msvcrt", "import:shlwapi", "import:oleaut32", "import:ole32", "import:user32", "import:gdi32", "import:kernel32", "import:kernel32_vista", "import:ntdll", "import:ntdll_vista", "engine:delayimp_rust", "engine:oldnames"],
+        "x86" => &["body", "engine:wine", "engine:crate:wine-rust::TRUE", "import:windowscodecs", "import:mlang", "import:msvcrt", "import:shlwapi", "import:oleaut32", "import:ole32", "import:user32", "import:gdi32", "import:kernel32", "import:kernel32_vista", "import:ntdll", "import:ntdll_vista", "engine:delayimp_rust", "engine:oldnames"],
+        "x86_64" => &["body", "engine:wine", "engine:crate:wine-rust::TRUE", "import:windowscodecs", "import:mlang", "import:msvcrt", "import:shlwapi", "import:oleaut32", "import:ole32", "import:user32", "import:gdi32", "import:kernel32", "import:kernel32_vista", "import:ntdll", "import:ntdll_vista", "engine:delayimp_rust", "engine:oldnames"],
+        "aarch64" => &["body", "engine:wine", "engine:crate:wine-rust::TRUE", "import:windowscodecs", "import:mlang", "import:msvcrt", "import:shlwapi", "import:oleaut32", "import:ole32", "import:user32", "import:gdi32", "import:kernel32", "import:kernel32_vista", "import:ntdll", "import:ntdll_vista", "engine:delayimp_rust", "engine:oldnames"],
         _ => unreachable!(),
     };
 

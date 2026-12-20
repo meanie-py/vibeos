@@ -15,9 +15,9 @@ fn main() {
     };
 
     let link_order: &[&str] = match arch.as_str() {
-        "x86" => &["dll/win32/itss/itss_r.o", "engine:uuid", "engine:wine", "engine:c:wine_dll_register", "engine:oldnames", "body", "import:urlmon", "import:shlwapi", "import:ole32", "import:msvcrt", "import:kernel32", "import:kernel32_vista", "import:ntdll"],
-        "x86_64" => &["dll/win32/itss/itss_r.o", "engine:uuid", "engine:wine", "engine:c:wine_dll_register", "engine:oldnames", "body", "import:urlmon", "import:shlwapi", "import:ole32", "import:msvcrt", "import:kernel32", "import:kernel32_vista", "import:ntdll"],
-        "aarch64" => &["dll/win32/itss/itss_r.o", "engine:uuid", "engine:wine", "engine:c:wine_dll_register", "engine:oldnames", "body", "import:urlmon", "import:shlwapi", "import:ole32", "import:msvcrt", "import:kernel32", "import:kernel32_vista", "import:ntdll"],
+        "x86" => &["dll/win32/itss/itss_r.o", "engine:uuid", "engine:wine", "engine:crate:wine-rust::TRUE", "engine:c:wine_dll_register", "engine:crate:wine-dll-register-rust::TRUE", "engine:oldnames", "body", "import:urlmon", "import:shlwapi", "import:ole32", "import:msvcrt", "import:kernel32", "import:kernel32_vista", "import:ntdll"],
+        "x86_64" => &["dll/win32/itss/itss_r.o", "engine:uuid", "engine:wine", "engine:crate:wine-rust::TRUE", "engine:c:wine_dll_register", "engine:crate:wine-dll-register-rust::TRUE", "engine:oldnames", "body", "import:urlmon", "import:shlwapi", "import:ole32", "import:msvcrt", "import:kernel32", "import:kernel32_vista", "import:ntdll"],
+        "aarch64" => &["dll/win32/itss/itss_r.o", "engine:uuid", "engine:wine", "engine:crate:wine-rust::TRUE", "engine:c:wine_dll_register", "engine:crate:wine-dll-register-rust::TRUE", "engine:oldnames", "body", "import:urlmon", "import:shlwapi", "import:ole32", "import:msvcrt", "import:kernel32", "import:kernel32_vista", "import:ntdll"],
         _ => unreachable!(),
     };
 

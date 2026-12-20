@@ -160,7 +160,7 @@ pub fn shard(text: &str, count: u64) -> Result<Vec<String>> {
         .collect())
 }
 
-fn write_if_changed(path: &Path, bytes: &[u8]) -> Result<bool> {
+pub(crate) fn write_if_changed(path: &Path, bytes: &[u8]) -> Result<bool> {
     if fs::read(path).ok().as_deref() == Some(bytes) {
         return Ok(false);
     }

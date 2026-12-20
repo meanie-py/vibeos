@@ -6,13 +6,17 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+LINK = ROOT / "sdk/lib/rust/reactos-link/src"
+# The store client and the sibling it names by `crate::`, as reactos-link declares them.
+MODULES = "".join(
+    f'#[path="{LINK / name}.rs"] mod {name};\n' for name in ("artifact_store", "workspace_inputs")
+)
 
 
 def test_rust_consumer_without_a_supervisor_builds_privately_and_forwards_request(tmp_path):
-    module = ROOT / "sdk/lib/rust/reactos-link/src/artifact_store.rs"
     harness = tmp_path / "consumer.rs"
     harness.write_text(
-        f'#[path="{module}"] mod artifact_store;\n'
+        f"{MODULES}"
         "fn main() { let root = std::env::args().nth(1).unwrap();\n"
         'let path = artifact_store::get(std::path::Path::new(&root), "cell",\n'
         '"crt-startup-rust", "amd64", "x86_64-pc-windows-gnu", &["crtexe"],\n'
@@ -63,18 +67,15 @@ def test_rust_consumer_without_a_supervisor_builds_privately_and_forwards_reques
 
 
 def test_rust_response_validation(tmp_path):
+    harness = tmp_path / "consumer_tests.rs"
+    harness.write_text(MODULES)
     binary = tmp_path / "consumer-tests"
     subprocess.run(
-        [
-            "rustc",
-            "--edition=2021",
-            "--test",
-            str(ROOT / "sdk/lib/rust/reactos-link/src/artifact_store.rs"),
-            "-o",
-            str(binary),
-        ],
+        ["rustc", "--edition=2021", "--test", str(harness), "-o", str(binary)],
         check=True,
         capture_output=True,
         timeout=60,
     )
-    subprocess.run([str(binary)], check=True, capture_output=True, timeout=60)
+    result = subprocess.run([str(binary)], check=True, capture_output=True, text=True, timeout=60)
+    # A harness that lost the module would pass with nothing run.
+    assert "artifact_store::tests::" in result.stdout

@@ -132,6 +132,26 @@ def test_environment_preserves_cache_and_reports_explicit_policy(runner, tmp_pat
     assert hostjobs.status(REPO)["cpu_slots"] == 18
 
 
+def test_render_status_names_a_leaked_slot():
+    state = {
+        "cpu_slots": 8,
+        "link_slots": 2,
+        "legacy_adjusted_cpu_slots": 8,
+        "jobs": [],
+        "foreign_slots": [
+            {"slot": 3, "holders": [{"pid": 77, "comm": "sccache"}]},
+            {"slot": 5, "holders": []},
+        ],
+    }
+    lines = hostjobs.render_status(state).splitlines()
+    assert lines[1:] == [
+        "  LEAKED slot 3 held by pid 77 (sccache), no ticket",
+        "  LEAKED slot 5 held by an unreadable process, no ticket",
+    ]
+    del state["foreign_slots"]  # an older broker does not report them
+    assert len(hostjobs.render_status(state).splitlines()) == 1
+
+
 @pytest.mark.skipif(shutil.which("sccache") is None, reason="optional sccache integration")
 def test_sccache_worker_attribution_preserves_hits(runner, tmp_path):
     # Private socket/server/cache: never stop or reset the fleet's server.

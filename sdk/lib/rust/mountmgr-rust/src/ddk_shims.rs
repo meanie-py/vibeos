@@ -103,33 +103,45 @@ pub unsafe extern "C" fn InterlockedDecrement(Addend: *mut i32) -> i32 {
 }
 
 // ---- mountmgr.h MOUNTMGR_IS_* macros (string-pattern tests on UNICODE_STRING) ----
+#[path = "name_scan.rs"]
+pub(crate) mod name_scan;
+
+/// # Safety
+/// The descriptor and counted prefix are stable, initialized kernel storage
+/// for this call. No slice survives the synchronous predicate.
+pub(crate) unsafe fn drive_letter(name: *const UNICODE_STRING) -> Option<u16> {
+    if name.is_null() || (*name).Length != 28 {
+        return None;
+    }
+    kernel_safety::UnicodeParts {
+        length: (*name).Length,
+        maximum_length: (*name).MaximumLength,
+        buffer: (*name).Buffer,
+    }
+    .with_units(name_scan::drive_letter)
+    .ok()
+    .flatten()
+}
+
 #[no_mangle]
 pub unsafe extern "system" fn MOUNTMGR_IS_DRIVE_LETTER(s: *const ntkrnl_sys::ddk::UNICODE_STRING) -> u8 {
-    let b = (*s).Buffer;
-    ((*s).Length == 28
-        && *b.offset(0) == b'\\' as u16 && *b.offset(1) == b'D' as u16
-        && *b.offset(2) == b'o' as u16 && *b.offset(3) == b's' as u16
-        && *b.offset(4) == b'D' as u16 && *b.offset(5) == b'e' as u16
-        && *b.offset(6) == b'v' as u16 && *b.offset(7) == b'i' as u16
-        && *b.offset(8) == b'c' as u16 && *b.offset(9) == b'e' as u16
-        && *b.offset(10) == b's' as u16 && *b.offset(11) == b'\\' as u16
-        && *b.offset(12) >= b'A' as u16 && *b.offset(12) <= b'Z' as u16
-        && *b.offset(13) == b':' as u16) as u8
+    drive_letter(s).is_some() as u8
 }
+
 #[no_mangle]
 pub unsafe extern "system" fn MOUNTMGR_IS_VOLUME_NAME(s: *const ntkrnl_sys::ddk::UNICODE_STRING) -> u8 {
-    let b = (*s).Buffer;
-    (((*s).Length == 96 || ((*s).Length == 98 && *b.offset(48) == b'\\' as u16))
-        && *b.offset(0) == b'\\' as u16
-        && (*b.offset(1) == b'?' as u16 || *b.offset(1) == b'\\' as u16)
-        && *b.offset(2) == b'?' as u16 && *b.offset(3) == b'\\' as u16
-        && *b.offset(4) == b'V' as u16 && *b.offset(5) == b'o' as u16
-        && *b.offset(6) == b'l' as u16 && *b.offset(7) == b'u' as u16
-        && *b.offset(8) == b'm' as u16 && *b.offset(9) == b'e' as u16
-        && *b.offset(10) == b'{' as u16
-        && *b.offset(19) == b'-' as u16 && *b.offset(24) == b'-' as u16
-        && *b.offset(29) == b'-' as u16 && *b.offset(34) == b'-' as u16
-        && *b.offset(47) == b'}' as u16) as u8
+    if s.is_null() || !matches!((*s).Length, 96 | 98) {
+        return 0;
+    }
+    // SAFETY: callers supply stored link names or private kernel copies.
+    // The predicate calls no native code and returns only a boolean.
+    kernel_safety::UnicodeParts {
+        length: (*s).Length,
+        maximum_length: (*s).MaximumLength,
+        buffer: (*s).Buffer,
+    }
+    .with_units(name_scan::volume_name)
+    .unwrap_or(false) as u8
 }
 
 // ---- IoSetCancelRoutine (FORCEINLINE): atomically set Irp->CancelRoutine, return old ----

@@ -27,7 +27,7 @@ fn warn(detail: &str, text: &str) -> Value {
 }
 pub fn write(repo: &Path, a: &Value) -> Result<Value> {
     let arches = a["arches"].as_array().ok_or("missing gate stamp arches")?;
-    if !vibeos_build::ARCHES
+    if !vibeos_build::gate_arches()
         .iter()
         .all(|arch| arches.iter().any(|v| v == arch))
     {

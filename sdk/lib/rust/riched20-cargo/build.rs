@@ -15,9 +15,9 @@ fn main() {
     };
 
     let link_order: &[&str] = match arch.as_str() {
-        "x86" => &["engine:wine", "engine:uuid", "engine:oldnames", "import:ole32", "import:oleaut32", "import:usp10", "import:imm32", "import:user32", "import:gdi32", "import:msvcrt", "import:kernel32", "import:ntdll", "body"],
-        "x86_64" => &["engine:wine", "engine:uuid", "engine:oldnames", "import:ole32", "import:oleaut32", "import:usp10", "import:imm32", "import:user32", "import:gdi32", "import:msvcrt", "import:kernel32", "import:ntdll", "body"],
-        "aarch64" => &["engine:wine", "engine:uuid", "engine:oldnames", "import:ole32", "import:oleaut32", "import:usp10", "import:imm32", "import:user32", "import:gdi32", "import:msvcrt", "import:kernel32", "import:ntdll", "body"],
+        "x86" => &["engine:wine", "engine:crate:wine-rust::TRUE", "engine:uuid", "engine:oldnames", "import:ole32", "import:oleaut32", "import:usp10", "import:imm32", "import:user32", "import:gdi32", "import:msvcrt", "import:kernel32", "import:ntdll", "body"],
+        "x86_64" => &["engine:wine", "engine:crate:wine-rust::TRUE", "engine:uuid", "engine:oldnames", "import:ole32", "import:oleaut32", "import:usp10", "import:imm32", "import:user32", "import:gdi32", "import:msvcrt", "import:kernel32", "import:ntdll", "body"],
+        "aarch64" => &["engine:wine", "engine:crate:wine-rust::TRUE", "engine:uuid", "engine:oldnames", "import:ole32", "import:oleaut32", "import:usp10", "import:imm32", "import:user32", "import:gdi32", "import:msvcrt", "import:kernel32", "import:ntdll", "body"],
         _ => unreachable!(),
     };
 

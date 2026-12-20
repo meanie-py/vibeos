@@ -15,9 +15,9 @@ fn main() {
     };
 
     let link_order: &[&str] = match arch.as_str() {
-        "x86" => &["engine:wine", "body", "import:advapi32", "import:user32", "import:crypt32", "import:cryptui", "import:wintrust", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:oldnames"],
-        "x86_64" => &["engine:wine", "body", "import:advapi32", "import:user32", "import:crypt32", "import:cryptui", "import:wintrust", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:oldnames"],
-        "aarch64" => &["engine:wine", "body", "import:advapi32", "import:user32", "import:crypt32", "import:cryptui", "import:wintrust", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:oldnames"],
+        "x86" => &["engine:wine", "engine:crate:wine-rust::TRUE", "body", "import:advapi32", "import:user32", "import:crypt32", "import:cryptui", "import:wintrust", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:oldnames"],
+        "x86_64" => &["engine:wine", "engine:crate:wine-rust::TRUE", "body", "import:advapi32", "import:user32", "import:crypt32", "import:cryptui", "import:wintrust", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:oldnames"],
+        "aarch64" => &["engine:wine", "engine:crate:wine-rust::TRUE", "body", "import:advapi32", "import:user32", "import:crypt32", "import:cryptui", "import:wintrust", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:oldnames"],
         _ => unreachable!(),
     };
 

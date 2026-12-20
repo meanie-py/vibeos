@@ -1,10 +1,46 @@
-//! WoW64 wait arguments. Guest addresses are unsigned 32-bit byte offsets.
+//! WoW64 wait arrays and manual syscall argument frames. Guest addresses are unsigned 32-bit byte offsets.
 //! Handle words, including pseudo-handles, widen as signed values.
 
 use core::{ffi::c_void, mem::size_of, ptr};
 
 pub(crate) const MAX_WAIT_OBJECTS: u32 = 64;
 const WORD: u32 = size_of::<u32>() as u32;
+
+// Inclusive last byte. A frame may end at 0xffff_ffff, but it cannot
+// straddle the end of the guest address space or start in native memory.
+#[inline]
+fn guest_extent(base: usize, words: usize) -> bool {
+    let (Ok(base), Ok(words)) = (u32::try_from(base), u32::try_from(words)) else {
+        return false;
+    };
+    let Some(bytes) = words.checked_mul(WORD) else {
+        return false;
+    };
+    base != 0 && bytes != 0 && base.checked_add(bytes - 1).is_some()
+}
+
+/// Snapshot all input slots before a manual thunk starts marshalling pointers.
+/// This checks guest address arithmetic, not mappings or nested descriptors.
+///
+/// # Safety
+/// For a frame within the guest address space, the dispatcher's argument
+/// pointer must supply N initialized, readable words without concurrent writes.
+/// It need not be aligned. No frame borrow survives this copy.
+#[inline]
+pub(crate) unsafe fn capture_args<const N: usize>(args: *const u32) -> Option<[u32; N]> {
+    if !guest_extent(args.addr(), N) {
+        return None;
+    }
+    // SAFETY: the caller provides the complete frame for the duration of the copy.
+    Some(unsafe { read_words(args) })
+}
+
+/// # Safety
+/// Requires N readable, initialized words as in capture_args.
+#[inline]
+unsafe fn read_words<const N: usize>(args: *const u32) -> [u32; N] {
+    unsafe { args.cast::<[u32; N]>().read_unaligned() }
+}
 
 #[derive(Debug, Eq, PartialEq)]
 pub(crate) enum WaitError {
@@ -26,7 +62,7 @@ impl WaitHandles {
             return Err(WaitError::Count);
         }
         // Check the last byte, allowing a word ending exactly at 0xffff_ffff.
-        if base == 0 || base.checked_add(count * WORD - 1).is_none() {
+        if !guest_extent(base as usize, count as usize) {
             return Err(WaitError::Array);
         }
         Ok(Self { base, count })
@@ -47,8 +83,54 @@ impl WaitHandles {
 }
 
 #[inline]
-fn widen_handle(word: u32) -> usize {
+pub(crate) fn widen_handle(word: u32) -> usize {
     word as i32 as isize as usize
+}
+
+#[cfg(test)]
+#[test]
+fn manual_arg_frames_are_bounded_snapshots() {
+    assert!(!guest_extent(1, 0));
+    assert!(guest_extent(1, 1));
+    assert!(guest_extent(u32::MAX as usize - 11, 3));
+    assert!(!guest_extent(u32::MAX as usize - 10, 3));
+    assert!(!guest_extent(1, usize::MAX));
+    // Neither invalid extent is readable. Both must fail before any load.
+    unsafe {
+        assert_eq!(capture_args::<1>(ptr::null()), None);
+        assert_eq!(
+            capture_args::<2>(ptr::without_provenance(u32::MAX as usize - 3)),
+            None
+        );
+    }
+    #[cfg(target_pointer_width = "64")]
+    assert!(!guest_extent(u32::MAX as usize + 2, 1));
+
+    // Host storage can live above 4 GiB. Exercise the copy separately.
+    #[repr(align(4))]
+    struct Bytes([u8; 13]);
+    let mut storage = Bytes([0; 13]);
+    let expected = [0xffff_ffffu32, 0x8000_0000, 7];
+    for (word, chunk) in expected.iter().zip(storage.0[1..].chunks_exact_mut(4)) {
+        chunk.copy_from_slice(&word.to_ne_bytes());
+    }
+    // SAFETY: the 12 bytes at offset one are initialized and readable.
+    let args = unsafe { read_words::<3>(storage.0[1..].as_ptr().cast()) };
+    storage.0.fill(0);
+    assert_eq!(args, expected);
+    assert_eq!(widen_handle(args[0]), usize::MAX);
+    assert_eq!(args[1] as usize, 0x8000_0000);
+}
+
+#[cfg(kani)]
+#[kani::proof]
+fn manual_arg_frame_extent() {
+    let (base, words): (usize, usize) = kani::any();
+    let end = base as u128 + words as u128 * 4;
+    assert_eq!(
+        guest_extent(base, words),
+        base != 0 && words != 0 && end <= (1u128 << 32)
+    );
 }
 
 #[cfg(test)]

@@ -94,6 +94,11 @@ pub(crate) mod ke {
         RELEASES.fetch_add(1, Relaxed);
     }
 
+    // cpu::pinned_prcb's unpinned path. The kernel stops there, so the model does too.
+    pub unsafe fn KeBugCheckEx(code: u32, p1: usize, p2: usize, p3: usize, p4: usize) -> ! {
+        panic!("bugcheck {code:#x} ({p1:#x}, {p2:#x}, {p3:#x}, {p4:#x})")
+    }
+
     // These other guard paths have no host implementation. Linking a
     // test that uses one should fail until its contract is modeled.
     unsafe extern "system" {
