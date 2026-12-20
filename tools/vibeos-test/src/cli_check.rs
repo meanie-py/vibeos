@@ -22,10 +22,12 @@ use crate::debugcmd::{check_needs_inventory, check_plan, CheckArgs};
 
 /// Audited scanners that may run beside the builds (`lints.EARLY_SOURCE_CHECKS`; a test
 /// holds the two equal).
-pub const EARLY_SOURCE_CHECKS: [&str; 7] = [
+pub const EARLY_SOURCE_CHECKS: [&str; 9] = [
     "scan_invented_constants",
     "scan_extern_decl_drift",
     "scan_octal_literals",
+    "scan_byte_step_one",
+    "scan_loop_invariant_cond",
     "scan_type_alias_contradictions",
     "scan_irql_balance",
     "scan_ob_refcount",

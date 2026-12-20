@@ -379,10 +379,21 @@ impl Cache {
     fn action_dir(&self, a: &str) -> PathBuf {
         self.dir.join("actions").join(&a[..2]).join(a)
     }
+    // Keep the bytes we verified. Pruning may unlink the name between lookup
+    // and publication, and the restored depfile controls future invalidation.
+    fn read_blob(&self, id: &str) -> Result<Vec<u8>> {
+        let path = self.blob(id);
+        let bytes = vibeos_build::artifact_fs::verified_read(&path, "cell cache blob")?;
+        if sha(&bytes) != id {
+            return Err(format!("cell-cache: digest mismatch for {}", path.display()).into());
+        }
+        touch(&path);
+        Ok(bytes)
+    }
     fn put_blob(&self, bytes: &[u8]) -> Result<String> {
         let h = sha(bytes);
         let dst = self.blob(&h);
-        if dst.is_file() {
+        if dst.is_file() && hash_file(&dst)? == h {
             touch(&dst);
             return Ok(h);
         }
@@ -390,10 +401,9 @@ impl Cache {
         let tmp = dst.with_extension(format!("tmp.{}", std::process::id()));
         let _ = fs::remove_file(&tmp);
         vibeos_build::artifact_store::write_new(&tmp, bytes).map_err(|e| Error::from(e.to_string()))?;
-        // Content-addressed: losing the race to an identical writer is fine.
-        if !vibeos_build::artifact_store::rename_noreplace(&tmp, &dst).map_err(|e| Error::from(e.to_string()))? {
-            let _ = fs::remove_file(&tmp);
-        }
+        // Rebuilds replace damaged blobs. Concurrent writers of this key
+        // publish the same bytes, and readers never see an unfinished file.
+        fs::rename(&tmp, &dst)?;
         Ok(h)
     }
     fn lists(&self, action: &str) -> Vec<(SystemTime, Vec<String>)> {
@@ -420,8 +430,7 @@ impl Cache {
             let Ok(text) = fs::read_to_string(&entry) else { continue };
             let mut blobs: Vec<String> = text.lines().map(String::from).collect();
             let Some(dep) = blobs.pop() else { continue };
-            if blobs.iter().chain([&dep]).all(|b| b.len() == 64 && self.blob(b).is_file()) {
-                touch(&entry);
+            if blobs.iter().chain([&dep]).all(|b| vibeos_build::artifact_store::key(b).is_ok() && self.blob(b).is_file()) {
                 return Ok(Some((blobs, dep)));
             }
         }
@@ -430,6 +439,10 @@ impl Cache {
 }
 
 fn touch(p: &Path) {
+    // Pruning ranks blobs, not entries. Avoid a metadata write on every hit.
+    if fs::metadata(p).and_then(|m| m.modified()).is_ok_and(|t| t.elapsed().is_ok_and(|d| d < Duration::from_secs(3600))) {
+        return;
+    }
     let now = SystemTime::now();
     if let Ok(f) = fs::File::options().append(true).open(p).or_else(|_| fs::File::open(p)) {
         let _ = f.set_modified(now);
@@ -438,14 +451,14 @@ fn touch(p: &Path) {
 
 /// Write `bytes` to `dst` unless it already holds exactly them (restat then sees the
 /// old mtime and prunes the edge's consumers).
-fn restore(dst: &Path, src: &Path) -> Result<()> {
-    if dst.is_file() && vibeos_build::artifact_store::same_bytes(dst, src).unwrap_or(false) {
+fn restore(dst: &Path, bytes: &[u8]) -> Result<()> {
+    if fs::read(dst).is_ok_and(|old| old == bytes) {
         return Ok(());
     }
     fs::create_dir_all(dst.parent().unwrap())?;
     let tmp = dst.with_extension(format!("cellcache.{}", std::process::id()));
     let _ = fs::remove_file(&tmp);
-    fs::copy(src, &tmp)?;
+    fs::write(&tmp, bytes)?;
     fs::set_permissions(&tmp, fs::Permissions::from_mode(0o755))?;
     fs::rename(&tmp, dst)?;
     Ok(())
@@ -456,9 +469,13 @@ fn run_chain(spec: &Spec) -> Result<i32> {
     // call an older build fresh and leave the restored bytes in place.
     for o in &spec.outs {
         let marker = restored_marker(o);
-        if marker.exists() {
-            let _ = fs::remove_file(o);
-            let _ = fs::remove_file(&marker);
+        if marker.try_exists()? {
+            if let Err(e) = fs::remove_file(o) {
+                if e.kind() != std::io::ErrorKind::NotFound {
+                    return Err(e.into());
+                }
+            }
+            fs::remove_file(&marker)?;
         }
     }
     let c = &spec.cmd;
@@ -532,11 +549,14 @@ fn serve_with(spec: &Spec, cache: &Cache, roots: &Roots, env: &BTreeMap<String, 
     match cache.lookup(&action, roots, &scope) {
         Ok(Some((outs, dep))) if outs.len() == spec.outs.len() => {
             let restored = (|| -> Result<()> {
+                let dep_bytes = cache.read_blob(&dep)?;
+                let text = roots.expand(std::str::from_utf8(&dep_bytes).map_err(|_| Error::from("cell-cache: invalid depfile"))?);
                 for (o, b) in spec.outs.iter().zip(&outs) {
-                    restore(Path::new(o), &cache.blob(b))?;
+                    let bytes = cache.read_blob(b)?;
+                    fs::create_dir_all(Path::new(o).parent().unwrap())?;
                     fs::write(restored_marker(o), b"")?;
+                    restore(Path::new(o), &bytes)?;
                 }
-                let text = roots.expand(&fs::read_to_string(cache.blob(&dep))?);
                 fs::write(&spec.depfile, without_dir(&text, scope.store.as_deref()))?;
                 Ok(())
             })();
@@ -964,6 +984,25 @@ mod tests {
         assert!(out.contains("/w/src/a.rs:\n"));
         assert_eq!(without_dir(d, None), d);
         assert_eq!(without_dir("/w/a: /storex/y\n", Some("/store")), "/w/a: /storex/y\n");
+    }
+
+    #[test]
+    fn corrupt_output_or_depfile_is_rebuilt_then_reusable() {
+        for index in 0..2 {
+            let f = fixture();
+            let env = BTreeMap::new();
+            assert!(!go(&f, &env).hit);
+            let mut files = vec![];
+            walk(&f.cache.dir, &f.cache.dir, &mut files).unwrap();
+            let entry = files.iter().find(|(name, _)| name.contains("/entry-")).unwrap();
+            let ids = fs::read_to_string(&entry.1).unwrap();
+            let blob = f.cache.blob(ids.lines().nth(index).unwrap());
+            fs::remove_file(&blob).unwrap();
+            fs::write(&blob, b"damaged").unwrap();
+            assert!(!go(&f, &env).hit);
+            assert!(go(&f, &env).hit);
+            assert_eq!(runs(&f), 2);
+        }
     }
 
     #[test]

@@ -130,6 +130,51 @@ pub fn check_compile_snapshot(build: &Path) -> Result<()> {
     Ok(())
 }
 
+/// Called once per Cargo edge after every post-link command and depfile check
+/// succeeds. Inspect the entire batch first so a missing sibling leaves the
+/// previous outputs intact. Each changed PE is replaced by a same-device rename.
+pub fn publish_outputs(dir: &Path, outputs: &[String]) -> Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+
+    if outputs.is_empty() || !fs::symlink_metadata(dir)?.is_dir() {
+        return Err("--publish-dir needs a staging directory and at least one output".into());
+    }
+    let mut names = std::collections::BTreeSet::new();
+    let mut batch = Vec::new();
+    for output in outputs {
+        let dst = Path::new(output);
+        let name = dst.file_name().ok_or("invalid PE output name")?;
+        let candidate = dir.join(name);
+        if !names.insert(name) || candidate == dst || crate::artifact_fs::same_file(&candidate, dst) {
+            return Err(Error::new(format!("ambiguous PE publication: {output}")));
+        }
+        let src = fs::symlink_metadata(&candidate)?;
+        if !src.is_file() || src.len() == 0 {
+            return Err(Error::new(format!("invalid post-link candidate for {output}")));
+        }
+        let unchanged = match fs::symlink_metadata(dst) {
+            Ok(m) if m.is_file() => {
+                m.len() == src.len()
+                    && m.permissions().mode() == src.permissions().mode()
+                    && crate::artifact_store::same_bytes(&candidate, dst)
+                        .map_err(|e| Error::new(e.to_string()))?
+            }
+            Ok(_) => return Err(Error::new(format!("invalid PE output: {output}"))),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => false,
+            Err(e) => return Err(e.into()),
+        };
+        batch.push((candidate, dst, unchanged));
+    }
+    for (candidate, dst, unchanged) in batch {
+        if unchanged {
+            fs::remove_file(candidate)?;
+        } else {
+            fs::rename(candidate, dst)?;
+        }
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

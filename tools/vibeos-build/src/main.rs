@@ -7,7 +7,7 @@ use std::{
     process::{Command, ExitCode},
 };
 use vibeos_build::{self as b, Error, Result};
-const HELP:&str="Usage: tools/build-infra [--root DIR] COMMAND [OPTIONS]\n\nCommands:\n  build-bench --arches ARCH... [--clean] [--repeat N] [--output FILE]\n  cargo-orchestrate --arch ARCH [--manifest] [--list] [--dry-run] [TARGET...]\n  ramdisk-tree LIST... --out DIR [--canon FROM TO]\n  strip-cd-media --lst FILE --out FILE --cache DIR --objcopy TOOL\n  fix-lld-forwarding FILE... (i386 PE32 forwarder underscore; post-link)\n  artifact-executor [--repo DIR --store DIR --toolchain DIR --body NAME --output DIR]\n  artifact-runtime request|repair --supervisor FILE [OPTIONS]\n  artifact-economics INVENTORY REPO OUTPUT [--eligibility-top N --scratch DIR] [--cargo PATH]\n  cargo-depgraph --manifest FILE --packages NAME...\n  retarget-depfile --source FILE --cargo-output FILE --target FILE --output FILE\n    [--dependency-source FILE --dependency-snapshot FILE]\n  ccdb-shards --source FILE --snapshot FILE --dir DIR (per-target compile_commands shards)\n  ninja-prune BUILD TARGET... [--canon-root DIR] [--delete]\n  link-guard LLD_ARGS...\n  ensure-toolchain (link .build-tools/llvm-mingw to the sibling pinned toolchain)\n  cell-manifest --write|--check [--arch ARCH]\n  media-manifest --write|--check|--assemble [--arch ARCH] [--cd livecd] [--out DIR] [--cells DIR] [--allow-drop]\n  sdk-recipe --write|--check|--run [--arch ARCH] [--gen DIR]\n\n--api-json reads one request; --api-jsonl serves newline-delimited requests until EOF. Inspect/check modes never write.\n";
+const HELP:&str="Usage: tools/build-infra [--root DIR] COMMAND [OPTIONS]\n\nCommands:\n  build-bench --arches ARCH... [--clean] [--repeat N] [--output FILE]\n  cargo-orchestrate --arch ARCH [--manifest] [--list] [--dry-run] [TARGET...]\n  ramdisk-tree LIST... --out DIR [--canon FROM TO]\n  strip-cd-media --lst FILE --out FILE --cache DIR --objcopy TOOL\n  fix-lld-forwarding FILE... (i386 PE32 forwarder underscore; post-link)\n  artifact-executor [--repo DIR --store DIR --toolchain DIR --body NAME --output DIR]\n  artifact-runtime request|repair --supervisor FILE [OPTIONS]\n  artifact-economics INVENTORY REPO OUTPUT [--eligibility-top N --scratch DIR] [--cargo PATH]\n  cargo-depgraph --manifest FILE --packages NAME...\n  retarget-depfile --source FILE --cargo-output FILE --target FILE --output FILE\n    [--dependency-source FILE --dependency-snapshot FILE] [--publish-dir DIR OUTPUT...]\n  ccdb-shards --source FILE --snapshot FILE --dir DIR (per-target compile_commands shards)\n  ninja-prune BUILD TARGET... [--canon-root DIR] [--delete]\n  link-guard LLD_ARGS...\n  ensure-toolchain (link .build-tools/llvm-mingw to the sibling pinned toolchain)\n  cell-manifest --write|--check [--arch ARCH]\n  media-manifest --write|--check|--assemble [--arch ARCH] [--cd livecd] [--out DIR] [--cells DIR] [--allow-drop]\n  sdk-recipe --write|--check|--run [--arch ARCH] [--gen DIR]\n\n--api-json reads one request; --api-jsonl serves newline-delimited requests until EOF. Inspect/check modes never write.\n";
 fn atomic(path: &Path, bytes: &[u8], serial: usize) -> Result<()> {
     if path.is_symlink() {
         return Err(Error::new(format!(
@@ -129,6 +129,7 @@ fn parse(raw: Vec<String>) -> Result<Options> {
             | "--target"
             | "--output"
             | "--dependency-source"
+            | "--publish-dir"
             | "--dependency-snapshot"
             | "--snapshot"
             | "--dir"
@@ -354,6 +355,7 @@ fn run() -> Result<u8> {
             "--output",
             "--dependency-source",
             "--dependency-snapshot",
+            "--publish-dir",
         ],
         "ccdb-shards" => &["--source", "--snapshot", "--dir"],
         "ninja-prune" => &["--canon-root"],
@@ -378,7 +380,10 @@ fn run() -> Result<u8> {
     if o.delete && command != "ninja-prune" {
         return Err("--delete requires ninja-prune".into());
     }
-    if ["retarget-depfile", "ccdb-shards"].contains(&command.as_str()) && !o.positionals.is_empty() {
+    if ["retarget-depfile", "ccdb-shards"].contains(&command.as_str())
+        && !o.positionals.is_empty()
+        && !o.values.contains_key("--publish-dir")
+    {
         return Err(Error::new(format!("{command} accepts only named options")));
     }
     if command == "media-manifest" && o.mode != "--assemble" && !o.values.is_empty() {
@@ -430,7 +435,11 @@ fn run() -> Result<u8> {
                     )
                 }
             }
-            atomic(Path::new(req(&o, "--output")?), new.as_bytes(), 0)?;
+            let output = Path::new(req(&o, "--output")?);
+            if let Some(dir) = o.values.get("--publish-dir") {
+                b::depfile::publish_outputs(Path::new(dir), &o.positionals)?;
+            }
+            atomic(output, new.as_bytes(), 0)?;
         }
         "ninja-prune" => {
             if o.positionals.len() < 2 {

@@ -75,6 +75,18 @@ def test_the_cell_cache_wrapper_is_not_cell_data():
     assert m.parse_cell("drivers/beep/beep.sys ", cached, "i386") == plain
 
 
+def test_private_postlink_candidate_is_not_the_cell_output():
+    out = f"{B}/drivers/beep/beep.sys"
+    stage = f"{B}/drivers/beep/CMakeFiles/beep.publish"
+    prefix = COMMAND.rsplit(" && ", 1)[0].replace(out, f"{stage}/beep.sys")
+    publish = "/tmp/vibeos/tools/build-infra retarget-depfile"
+    cmd = f"{prefix} && {publish} --output {out}.d --publish-dir {stage} {out}"
+    outputs = "drivers/beep/beep.sys "
+    assert m.parse_cell(outputs, cmd, "i386") == m.parse_cell(outputs, COMMAND, "i386")
+    with pytest.raises(m.ManifestError, match="unpublished"):
+        m.parse_cell(outputs, cmd.replace(f"--publish-dir {stage}", "--publish-dir /oops"), "i386")
+
+
 def test_an_unknown_post_link_step_is_refused():
     bad = COMMAND.replace("/tmp/vibeos/tools/build-infra fix-lld", "mystery")
     with pytest.raises(m.ManifestError, match="unmodelled post-link"):

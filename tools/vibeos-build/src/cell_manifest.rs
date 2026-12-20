@@ -150,6 +150,27 @@ pub fn parse_cell(outs: &str, command: &str, arch: &str) -> Result<Value> {
         }
         json!(bins)
     };
+    // Post-link commands operate on the private candidate. The cell manifest
+    // names its published destination, independent of staging layout.
+    let mut publications = BTreeMap::new();
+    for step in &steps[2..] {
+        if step.get(1).map(String::as_str) != Some("retarget-depfile") {
+            continue;
+        }
+        if let Some(at) = step.iter().position(|x| x == "--publish-dir") {
+            let dir = step.get(at + 1).ok_or("missing publication directory")?;
+            for out in &step[at + 2..] {
+                let name = Path::new(out).file_name().ok_or("missing publication name")?;
+                if publications.insert(Path::new(dir).join(name), out.as_str()).is_some() {
+                    return Err("duplicate post-link candidate".into());
+                }
+            }
+            if publications.is_empty() {
+                return Err("missing published outputs".into());
+            }
+        }
+    }
+    let staged = !publications.is_empty();
     let mut outputs = Vec::new();
     let mut i = 2;
     while i < steps.len() {
@@ -166,6 +187,11 @@ pub fn parse_cell(outs: &str, command: &str, arch: &str) -> Result<Value> {
                 posts.push(post(&steps[i], dst, arch)?);
                 i += 1;
             }
+            let dst = if staged {
+                publications.remove(Path::new(dst)).ok_or("unpublished post-link candidate")?
+            } else {
+                dst.as_str()
+            };
             outputs.push(json!({"bin":Path::new(src).file_stem().unwrap_or_default().to_string_lossy(),"out":build_rel(dst,arch)?,"post":posts}));
         } else {
             i += 1;
@@ -184,7 +210,7 @@ pub fn parse_cell(outs: &str, command: &str, arch: &str) -> Result<Value> {
         .filter_map(|v| v["out"].as_str().map(str::to_owned))
         .collect();
     actual.sort();
-    if declared != actual {
+    if !publications.is_empty() || declared != actual {
         return Err(Error::new(format!(
             "{krate}: copies do not match the declared outputs"
         )));
