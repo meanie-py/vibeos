@@ -1341,6 +1341,7 @@ members = [
     "fmifs-rust",
     "vfatlib-rust",
     "vfatxlib-rust",
+    "cdfslib-rust",
     "text3d-rust",
     "watchdog-rust",
     "msports-rust",

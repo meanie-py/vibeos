@@ -1125,6 +1125,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "cdfslib-rust"
+version = "0.1.0"
+dependencies = [
+ "panic-common",
+ "win32macros-rust",
+]
+
+[[package]]
 name = "cdrom-cargo"
 version = "0.1.0"
 dependencies = [
