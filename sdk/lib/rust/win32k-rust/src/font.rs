@@ -1132,8 +1132,8 @@ pub unsafe extern "system" fn NtGdiGetGlyphOutline(
     let mut mat2: MAT2 = core::mem::zeroed();
     let mut Status: i32 = STATUS_SUCCESS;
 
-    // Divergence from the C, which hands the caller's matrix pointer to the renderer unprobed and
-    // lets it write the metrics through a NULL pgm: either one faults in the kernel.
+    // The renderer works on a captured copy of the caller's matrix and a local GLYPHMETRICS; the
+    // metrics are copied out only when the caller passes pgm.
     if !pmat2.is_null()
         && !crate::copy::capture_from_user(
             core::ptr::addr_of_mut!(mat2) as *mut core::ffi::c_void,
@@ -1229,8 +1229,8 @@ pub unsafe extern "system" fn NtGdiGetGlyphOutline(
     let mut mat2: MAT2 = core::mem::zeroed();
     let mut Status: i32 = STATUS_SUCCESS;
 
-    // Divergence from the C, which hands the caller's matrix pointer to the renderer unprobed and
-    // lets it write the metrics through a NULL pgm: either one faults in the kernel.
+    // The renderer works on a captured copy of the caller's matrix and a local GLYPHMETRICS; the
+    // metrics are copied out only when the caller passes pgm.
     if !pmat2.is_null()
         && !crate::copy::capture_from_user(
             core::ptr::addr_of_mut!(mat2) as *mut core::ffi::c_void,
