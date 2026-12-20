@@ -173,6 +173,20 @@ fn zone_rule(Key: HANDLE, Name: &[WCHAR]) -> Option<TIME_ZONE_INFORMATION> {
     })
 }
 
+/// The year `Dynamic DST` has a rule for that is nearest to this one: the first and last rules
+/// also cover the years before and after them.
+fn rule_year(Years: HANDLE, Year: USHORT) -> USHORT {
+    let entry = |Name: &[WCHAR]| match zone_value(Years, &Name[..Name.len() - 1], REG_DWORD as ULONG) {
+        Some((Data, 4)) => Some(USHORT::from_le_bytes([Data[0], Data[1]])),
+        _ => None,
+    };
+    match (entry(w!("FirstEntry")), entry(w!("LastEntry"))) {
+        (_, Some(Last)) if Year >= Last => Last,
+        (Some(First), _) if Year <= First => First,
+        _ => Year,
+    }
+}
+
 /// The decimal digits of a year, the name of its value under `Dynamic DST`.
 fn year_digits(Year: USHORT, Digits: &mut [WCHAR; 5]) -> &[WCHAR] {
     let mut Rest = Year;
@@ -225,7 +239,7 @@ pub unsafe extern "system" fn GetTimeZoneInformationForYear(
     if Zone.DynamicDaylightTimeDisabled == 0 {
         let Years = NLS_RegOpenKey(Key, w!("Dynamic DST").as_ptr());
         if !Years.is_null() {
-            Rule = zone_rule(Years, year_digits(wYear, &mut [0; 5]));
+            Rule = zone_rule(Years, year_digits(rule_year(Years, wYear), &mut [0; 5]));
             NtClose(Years);
         }
     }
