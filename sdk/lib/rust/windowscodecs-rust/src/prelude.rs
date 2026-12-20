@@ -56,13 +56,11 @@ pub use crate::{DPRINT, UNIMPLEMENTED, UNIMPLEMENTED_ONCE};
 // a call to the function itself → infinite self-recursion → silent hang. Import them (AGENTS.md).
 // The CRT wide char: 16-bit unsigned on every Windows target (MSVC and mingw alike).
 pub type wchar_t = u16;
+// The setjmp guards for libpng/libjpeg's error paths (windowscodecs/setjmp_guard.rs). Return 0: the
+// body ran, its HRESULT is in *hr. Return 1: the library longjmp'd out, so the caller runs the C's
+// error path.
+pub use crate::windowscodecs::setjmp_guard::{wincodecs_jmp_guard, wincodecs_longjmp, wincodecs_png_guard};
 extern "C" {
-    // setjmp trampolines, dll/win32/windowscodecs/rust_setjmp_shim.c. The C frame owns the jmp_buf;
-    // the Rust body runs as the callback. Return 0: body ran, its HRESULT is in *hr. Return 1: the
-    // library longjmp'd out, so the caller runs the C's error path.
-    pub fn wincodecs_png_guard(png: png_structp, body: unsafe extern "C" fn(ctx: *mut c_void) -> HRESULT, ctx: *mut c_void, hr: *mut HRESULT) -> c_int;
-    pub fn wincodecs_jmp_guard(body: unsafe extern "C" fn(ctx: *mut c_void, jmpbuf: *mut c_void) -> HRESULT, ctx: *mut c_void, hr: *mut HRESULT) -> c_int;
-    pub fn wincodecs_longjmp(jmpbuf: *mut c_void) -> !;
     pub fn memcpy(dest: *mut c_void, src: *const c_void, n: usize) -> *mut c_void;
     pub fn memset(dest: *mut c_void, c: c_int, n: usize) -> *mut c_void;
     pub fn memmove(dest: *mut c_void, src: *const c_void, n: usize) -> *mut c_void;

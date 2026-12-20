@@ -746,7 +746,7 @@ whois-rust 5
 win32k-rust 5661
 win32macros-rust 91
 win32u-rust 1
-windowscodecs-rust 1569
+windowscodecs-rust 1570
 windowscodecsext-rust 8
 wine-dll-register-rust 2
 wine-rust 44
