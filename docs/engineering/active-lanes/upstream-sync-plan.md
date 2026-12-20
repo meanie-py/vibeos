@@ -361,8 +361,10 @@ is a lead.
       driver; ours is older than all three). f963749e5e (VGA text-mode bootvid) is a new driver
       we do not have: take it only if someone wants it.
     - No OS code to port: 3d4bf4c910 (whitespace), f931465ce5 (winesync), 631dfe4358 (MSVC
-      prefetch declarations), 57f246028d (spec2def paths). Test-only, owed with the rostests
-      sync: 96ee7797ab, b35e84f17f, 26619c9ac8.
+      prefetch declarations), 57f246028d (spec2def paths).
+    - Test-only, taken 2026-12-20 on `rostests-owed`: 96ee7797ab (stream file titles), b35e84f17f
+      (TCP address query without an association), 26619c9ac8 (drops checks that fail on Windows 10
+      and turns on the RtlFormatMessage tests). Compiled on amd64; OWED: run them in the guest.
     - Waits for the pcix flip: 6d8c8fff62 (the HAL publishes the PCIe MMCONFIG windows). Only
       pcix.sys reads `MmConfigRange`, and pci.sys is the driver we boot. Nothing writes the
       value on x86 today, so pcix would run without ECAM: port this with the flip.
