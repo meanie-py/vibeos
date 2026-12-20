@@ -316,8 +316,16 @@ pub fn grade_winetests(baseline: &str, text: &str) -> Result<(String, Vec<String
 }
 /// `grade_winetests` for a boot: null when there is nothing to grade (no baseline for this
 /// machine, or media without `user32_winetest.exe` in syswow64, as every lane whose i386 tree
-/// was built without `--winetests user32` has), else `{"summary"}` or a LADDER_FAIL whose salient names the regressed subtests.
-pub fn winetest_check(repo: &Path, arch: &str, media: Option<&str>, text: &str) -> Result<Value> {
+/// was built without `--winetests user32` has), else `{"summary"}` or a LADDER_FAIL whose
+/// salient names the regressed subtests. `required` (the gate) makes the missing exe a
+/// failure: it builds only where GNU windres is installed, and skips itself quietly elsewhere.
+pub fn winetest_check(
+    repo: &Path,
+    arch: &str,
+    media: Option<&str>,
+    text: &str,
+    required: bool,
+) -> Result<Value> {
     // The harness's arch carries the firmware (amd64-uefi); the baseline is per machine.
     let machine = arch.split('-').next().unwrap_or(arch);
     let path = repo.join(format!(
@@ -328,6 +336,13 @@ pub fn winetest_check(repo: &Path, arch: &str, media: Option<&str>, text: &str) 
     };
     let exe: BTreeSet<String> = ["user32_winetest.exe".to_string()].into_iter().collect();
     if !read_media(repo, arch, "syswow64", &exe, media).is_some_and(|s| !s.is_empty()) {
+        if required {
+            return Ok(json!({"classification":"LADDER_FAIL","salient":[
+                "user32_winetest.exe is not in the media's syswow64, so the WoW64 winetests did not run",
+                "build it into build-i386 with `./vibeos-cli build --arch i386 --winetests user32` (needs GNU windres: binutils-mingw-w64), then rebuild amd64",
+                format!("baseline: {}", path.display()),
+            ]}));
+        }
         return Ok(Value::Null);
     }
     let (summary, bad) = grade_winetests(&baseline, text)?;
@@ -936,7 +951,13 @@ pub fn dispatch(root: &Path, request: &Value) -> Result<Value> {
         "ladder_sweeps_unfinished" => json!(sweeps_unfinished(serial()?)),
         "ladder_optional_in_flight" => json!(optional_in_flight(&config, serial()?)),
         "ladder_check" => check(&config, serial()?, &staged)?,
-        "ladder_winetest_check" => winetest_check(root, string(a, "arch")?, media, serial()?)?,
+        "ladder_winetest_check" => winetest_check(
+            root,
+            string(a, "arch")?,
+            media,
+            serial()?,
+            a["required"] == true,
+        )?,
         "ladder_summary" => json!(summary(&config, serial()?)?),
         "ladder_diagnostic_tail" => json!(diagnostic_tail(
             &config,

@@ -160,6 +160,11 @@ pub fn smoke(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     cmd.extend(text_lines(&a["extra"]));
     let mut env = env(a);
     env["VIBEOS_ARTIFACT_ROOT"] = json!(root);
+    if arch == "amd64" {
+        // The gate's i386 build carries user32_winetest (build(), below), so its absence
+        // here is a red ladder, not a quiet skip.
+        env["VIBEOS_LADDER_REQUIRE_WINETEST"] = json!("1");
+    }
     let start = Instant::now();
     let cp = execute(host, repo, &root, json!(cmd), env, Value::Null)?;
     let seconds = start.elapsed().as_secs_f64();
@@ -522,6 +527,12 @@ pub fn build(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     cmd.push("--reconcile-sticky".into());
     if args["keep_going"] == true {
         cmd.push("--keep-going".into())
+    }
+    if arch == "i386" {
+        // Wine's user32 suite, the WoW64 oracle: amd64's syswow64 stages it from build-i386,
+        // and smoke:amd64's ladder grades it against tools/conformance-baseline/amd64/
+        // wow64-winetest.txt (x64-primary-plan.md, gate gap 1). One target, not the corpus.
+        cmd.extend(["--winetests".into(), "user32".into()]);
     }
     let mut env = Value::Null;
     if args["no_conformance"] != true {

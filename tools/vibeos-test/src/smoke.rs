@@ -735,7 +735,9 @@ pub fn one_boot(root: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
                 let winetest = request(
                     host,
                     "ladder_winetest_check",
-                    json!({"serial":output,"arch":arch}),
+                    // The gate requires the exe (gate_child::smoke); a lane only grades it.
+                    json!({"serial":output,"arch":arch,
+                           "required":env["VIBEOS_LADDER_REQUIRE_WINETEST"] == "1"}),
                 )?;
                 if winetest["classification"].is_string() {
                     return Ok(merge_failure("ladder", winetest, &shot));
