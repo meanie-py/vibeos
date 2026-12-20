@@ -233,6 +233,7 @@ that, these eight items in this order:
    for the same crate. Remaining: [the wider plan](../engineering/miri-plan.md), which covers
    host-built Rust (the difftest and unit-test targets).
 9. **Retire the C from the tree: bindings, oracles, build tools (decided 2026-12-18).** Core
+   Plan: [`retire-c-plan.md`](../engineering/retire-c-plan.md) (deletion conditions, order, pilot).
    reached 99% on 2026-12-18 (17,172 live C lines on master `4764afc837f`), so what keeps C in
    the tree is no longer translation work. Five things keep it, each with its own exit:
    - **Type bindings (bindgen).** Rust can't read C headers, so every struct, constant and

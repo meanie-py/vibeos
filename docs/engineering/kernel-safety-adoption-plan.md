@@ -152,7 +152,7 @@ Sites the codemod refuses go to review, as roadmap Phase B describes.
 
 ## Next round: five candidates
 
-These come after family 1, because all of them use its types. Suggested order: A, then B and C in either order, then D
+These come after family 1, because all of them use its types. Order (decided 2026-12-19): A, then B and C in either order, then D
 with family 4, then E. E touches the trap handlers and should not share a batch with anything else.
 
 ### A. Typed system-call entry points
@@ -307,6 +307,7 @@ proof, and a real caller through the three-architecture gate. Two additions for 
 | undated | MM core gets individual pilots only | roadmap |
 | 2026-12-19 | Checked user buffers and checked sizes come first, after Codex finishes its current work, or earlier if a Claude lane is free | user |
 | 2026-12-19 | The five candidates under "Next round" follow checked user buffers | user |
+| 2026-12-19 | Their order: typed entry points, then the USER lock guard and initialised output, then attach-scoped pointers, then the fault policy | user, relayed by control-plane |
 | 2026-12-19 | User-mode COM and heap ownership becomes a separate roadmap item | user |
 
 These families do not come before the pure-Rust work.
