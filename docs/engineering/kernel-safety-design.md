@@ -1084,6 +1084,10 @@ mechanical expansion.
 
 ### Reviewing adoption by source location
 
+For a two-commit comparison of modified files, see the
+[adoption dashboard](unsafe-reduction-plan.md#adoption-dashboard).
+The JSON comparison includes both file lists and call sites.
+
 Use the same list of shipping callers before and after a migration. For
 example, from the repository root run
 

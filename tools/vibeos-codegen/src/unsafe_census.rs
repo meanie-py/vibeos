@@ -230,7 +230,7 @@ pub fn cli(root: &Path, args: &[String]) -> Result<u8, String> {
         [x] if x == "--json" => true,
         _ => {
             return Err(
-                "usage: tools/codegen unsafe-census [--json | --boundaries FILE.rs ... | --adoption FILE.rs ...]".into(),
+                "usage: tools/codegen unsafe-census [--json | --boundaries FILE.rs ... | --adoption FILE.rs ... | --adoption --compare BASE TIP [--json]]".into(),
             )
         }
     };

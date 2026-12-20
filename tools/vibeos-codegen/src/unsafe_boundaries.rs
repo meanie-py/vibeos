@@ -66,14 +66,14 @@ fn deref_place(mut n: Node, s: &str) -> bool {
     }
 }
 
-pub(crate) fn callee<'s>(mut f: Node, s: &'s str) -> Option<&'s str> {
+pub(crate) fn callee_node(mut f: Node<'_>) -> Option<Node<'_>> {
     loop {
         match f.kind() {
             "generic_function" => f = f.child_by_field_name("function")?,
             "parenthesized_expression" => f = f.named_child(0)?,
-            "field_expression" => return Some(text(f.child_by_field_name("field")?, s)),
-            "scoped_identifier" => return Some(text(f.child_by_field_name("name")?, s)),
-            "identifier" => return Some(text(f, s)),
+            "field_expression" => return f.child_by_field_name("field"),
+            "scoped_identifier" => return f.child_by_field_name("name"),
+            "identifier" => return Some(f),
             _ => return None,
         }
     }
@@ -131,7 +131,7 @@ impl Item {
                     if f.kind() == "identifier" && self.closures.contains(text(f, s)) {
                         self.row.closure_calls += 1;
                         *self.row.via.entry(text(f, s).to_owned()).or_default() += 1;
-                    } else if let Some(name) = callee(f, s) {
+                    } else if let Some(name) = callee_node(f).map(|n| text(n, s)) {
                         if matches!(
                             name,
                             "write" | "write_unaligned" | "write_volatile" | "write_bytes"

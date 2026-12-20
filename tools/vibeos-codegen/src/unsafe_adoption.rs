@@ -1,7 +1,9 @@
 //! Review direct calls in the same files on both sides of a migration.
 //! A hit is a source location, never evidence that a contract was satisfied.
 //! No macro expansion, alias resolution or folding of ABI variants.
-use crate::{unsafe_boundaries::callee, unsafe_census::parse};
+mod compare;
+
+use crate::{unsafe_boundaries::callee_node, unsafe_census::parse};
 use serde::Serialize;
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -126,6 +128,15 @@ fn source_tree(parser: &mut Parser, src: &str) -> Option<tree_sitter::Tree> {
 }
 
 impl Report {
+    fn add_source(&mut self, parser: &mut Parser, file: &str, src: &str) -> Result<(), String> {
+        let tree = source_tree(parser, src)
+            .filter(|t| !t.root_node().has_error())
+            .ok_or_else(|| format!("{file}: Rust parse failed"))?;
+        self.visit(tree.root_node(), src, file, "");
+        self.files += 1;
+        Ok(())
+    }
+
     fn visit<'a>(&mut self, n: Node, src: &'a str, file: &str, mut caller: &'a str) {
         let text = |x: Node| &src[x.byte_range()];
         match n.kind() {
@@ -147,14 +158,15 @@ impl Report {
             }
             "call_expression" if !caller.is_empty() => {
                 let f = n.child_by_field_name("function").unwrap();
-                if let Some(name) = callee(f, src) {
+                if let Some(ident) = callee_node(f) {
+                    let name = text(ident);
                     // lock_dc delegates to try_lock_dc. Only the outer call
                     // represents an acquisition in a consumer.
                     if name == "try_lock_dc" && caller == "lock_dc" {
                         return;
                     }
                     if let Some(operation) = marker(name, text(f)) {
-                        let point = f.start_position();
+                        let point = ident.start_position();
                         *self.counts.entry(operation).or_default() += 1;
                         self.sites.push(Site {
                             file: file.into(),
@@ -177,21 +189,20 @@ impl Report {
 }
 
 pub(crate) fn cli(root: &Path, files: &[String]) -> Result<u8, String> {
-    if files.is_empty() {
-        return Err("usage: tools/codegen unsafe-census --adoption FILE.rs ...".into());
-    }
     let mut parser = Parser::new();
     parser
         .set_language(&tree_sitter_rust::LANGUAGE.into())
         .map_err(|e| e.to_string())?;
+    if files.first().is_some_and(|f| f == "--compare") {
+        return compare::cli(root, &mut parser, &files[1..]);
+    }
+    if files.is_empty() {
+        return Err("usage: tools/codegen unsafe-census --adoption FILE.rs ...".into());
+    }
     let mut report = Report::default();
     for file in files.iter().collect::<BTreeSet<_>>() {
         let src = std::fs::read_to_string(root.join(file)).map_err(|e| format!("{file}: {e}"))?;
-        let tree = source_tree(&mut parser, &src)
-            .filter(|t| !t.root_node().has_error())
-            .ok_or_else(|| format!("{file}: Rust parse failed"))?;
-        report.visit(tree.root_node(), &src, file, "");
-        report.files += 1;
+        report.add_source(&mut parser, file, &src)?;
     }
     serde_json::to_writer(std::io::stdout().lock(), &report).map_err(|e| e.to_string())?;
     println!();
@@ -234,6 +245,25 @@ mod tests {
         assert_eq!(r.counts["native.pool_free"], 1);
         assert_eq!(r.counts["typed.object"], 1);
         assert_eq!(r.counts["typed.guest_args"], 1);
+    }
+
+    #[test]
+    fn point_at_the_identifier_even_on_multiline_receivers() {
+        let src = "fn f() {
+    value
+        .with_units(read);
+    crate::HeapBlock::allocate(h, n, a, f);
+}";
+        let mut p = Parser::new();
+        p.set_language(&tree_sitter_rust::LANGUAGE.into()).unwrap();
+        let mut r = Report::default();
+        r.add_source(&mut p, "example.rs", src).unwrap();
+        assert_eq!(r.sites.len(), 2);
+        assert_eq!((r.sites[0].line, r.sites[0].column), (3, 10));
+        for site in &r.sites {
+            let line = src.lines().nth(site.line - 1).unwrap();
+            assert!(line[site.column - 1..].starts_with(site.callee.as_str()));
+        }
     }
 
     #[test]
