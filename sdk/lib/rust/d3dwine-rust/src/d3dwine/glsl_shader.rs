@@ -552,32 +552,9 @@ pub static mut glsl_shader_backend: wined3d_shader_backend_ops =
     };
 static mut glsl_vertex_pipe_vp_states: [wined3d_state_entry_template; 28] = [
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int) as ::core::ffi::c_uint,
+            state: STATE_VDECL as DWORD,
             content: wined3d_state_entry {
-                representative: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                        * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                    + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int)
-                    as ::core::ffi::c_uint,
+                representative: STATE_VDECL as DWORD,
                 apply: Some(
                     glsl_vertex_pipe_vdecl
                         as unsafe extern "C" fn(
@@ -590,81 +567,9 @@ static mut glsl_vertex_pipe_vp_states: [wined3d_state_entry_template; 28] = [
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: (if WINED3D_SHADER_TYPE_VERTEX as ::core::ffi::c_int
-                != WINED3D_SHADER_TYPE_COMPUTE as ::core::ffi::c_int
-            {
-                WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                        * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                    + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_VERTEX as ::core::ffi::c_int
-            } else {
-                WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                        * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                    + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-            }) as ::core::ffi::c_uint,
+            state: STATE_SHADER!(WINED3D_SHADER_TYPE_VERTEX),
             content: wined3d_state_entry {
-                representative: (if WINED3D_SHADER_TYPE_VERTEX as ::core::ffi::c_int
-                    != WINED3D_SHADER_TYPE_COMPUTE as ::core::ffi::c_int
-                {
-                    WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                            * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                        + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + WINED3D_SHADER_TYPE_VERTEX as ::core::ffi::c_int
-                } else {
-                    WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                            * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                        + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                        + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                }) as ::core::ffi::c_uint,
+                representative: STATE_SHADER!(WINED3D_SHADER_TYPE_VERTEX),
                 apply: Some(
                     glsl_vertex_pipe_vs
                         as unsafe extern "C" fn(
@@ -677,81 +582,9 @@ static mut glsl_vertex_pipe_vp_states: [wined3d_state_entry_template; 28] = [
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: (if WINED3D_SHADER_TYPE_HULL as ::core::ffi::c_int
-                != WINED3D_SHADER_TYPE_COMPUTE as ::core::ffi::c_int
-            {
-                WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                        * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                    + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_HULL as ::core::ffi::c_int
-            } else {
-                WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                        * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                    + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-            }) as ::core::ffi::c_uint,
+            state: STATE_SHADER!(WINED3D_SHADER_TYPE_HULL),
             content: wined3d_state_entry {
-                representative: (if WINED3D_SHADER_TYPE_HULL as ::core::ffi::c_int
-                    != WINED3D_SHADER_TYPE_COMPUTE as ::core::ffi::c_int
-                {
-                    WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                            * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                        + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + WINED3D_SHADER_TYPE_HULL as ::core::ffi::c_int
-                } else {
-                    WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                            * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                        + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                        + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                }) as ::core::ffi::c_uint,
+                representative: STATE_SHADER!(WINED3D_SHADER_TYPE_HULL),
                 apply: Some(
                     glsl_vertex_pipe_hs
                         as unsafe extern "C" fn(
@@ -764,81 +597,9 @@ static mut glsl_vertex_pipe_vp_states: [wined3d_state_entry_template; 28] = [
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: (if WINED3D_SHADER_TYPE_GEOMETRY as ::core::ffi::c_int
-                != WINED3D_SHADER_TYPE_COMPUTE as ::core::ffi::c_int
-            {
-                WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                        * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                    + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_GEOMETRY as ::core::ffi::c_int
-            } else {
-                WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                        * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                    + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-            }) as ::core::ffi::c_uint,
+            state: STATE_SHADER!(WINED3D_SHADER_TYPE_GEOMETRY),
             content: wined3d_state_entry {
-                representative: (if WINED3D_SHADER_TYPE_GEOMETRY as ::core::ffi::c_int
-                    != WINED3D_SHADER_TYPE_COMPUTE as ::core::ffi::c_int
-                {
-                    WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                            * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                        + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + WINED3D_SHADER_TYPE_GEOMETRY as ::core::ffi::c_int
-                } else {
-                    WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                            * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                        + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                        + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                }) as ::core::ffi::c_uint,
+                representative: STATE_SHADER!(WINED3D_SHADER_TYPE_GEOMETRY),
                 apply: Some(
                     glsl_vertex_pipe_geometry_shader
                         as unsafe extern "C" fn(
@@ -851,81 +612,9 @@ static mut glsl_vertex_pipe_vp_states: [wined3d_state_entry_template; 28] = [
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: (if WINED3D_SHADER_TYPE_PIXEL as ::core::ffi::c_int
-                != WINED3D_SHADER_TYPE_COMPUTE as ::core::ffi::c_int
-            {
-                WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                        * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                    + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_PIXEL as ::core::ffi::c_int
-            } else {
-                WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                        * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                    + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-            }) as ::core::ffi::c_uint,
+            state: STATE_SHADER!(WINED3D_SHADER_TYPE_PIXEL),
             content: wined3d_state_entry {
-                representative: (if WINED3D_SHADER_TYPE_PIXEL as ::core::ffi::c_int
-                    != WINED3D_SHADER_TYPE_COMPUTE as ::core::ffi::c_int
-                {
-                    WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                            * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                        + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + WINED3D_SHADER_TYPE_PIXEL as ::core::ffi::c_int
-                } else {
-                    WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                            * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                        + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                        + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                }) as ::core::ffi::c_uint,
+                representative: STATE_SHADER!(WINED3D_SHADER_TYPE_PIXEL),
                 apply: Some(
                     glsl_vertex_pipe_pixel_shader
                         as unsafe extern "C" fn(
@@ -938,34 +627,9 @@ static mut glsl_vertex_pipe_vp_states: [wined3d_state_entry_template; 28] = [
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int) as ::core::ffi::c_uint,
+            state: STATE_VIEWPORT as DWORD,
             content: wined3d_state_entry {
-                representative: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                        * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                    + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int)
-                    as ::core::ffi::c_uint,
+                representative: STATE_VIEWPORT as DWORD,
                 apply: Some(
                     glsl_vertex_pipe_viewport
                         as unsafe extern "C" fn(
@@ -978,41 +642,41 @@ static mut glsl_vertex_pipe_vp_states: [wined3d_state_entry_template; 28] = [
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: WINED3D_RS_AMBIENTMATERIALSOURCE as ::core::ffi::c_int as ::core::ffi::c_uint,
+            state: STATE_RENDER!(WINED3D_RS_AMBIENTMATERIALSOURCE),
             content: wined3d_state_entry {
-                representative: WINED3D_RS_FOGENABLE as ::core::ffi::c_int as ::core::ffi::c_uint,
+                representative: STATE_RENDER!(WINED3D_RS_FOGENABLE),
                 apply: None,
             },
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: WINED3D_RS_COLORVERTEX as ::core::ffi::c_int as ::core::ffi::c_uint,
+            state: STATE_RENDER!(WINED3D_RS_COLORVERTEX),
             content: wined3d_state_entry {
-                representative: WINED3D_RS_FOGENABLE as ::core::ffi::c_int as ::core::ffi::c_uint,
+                representative: STATE_RENDER!(WINED3D_RS_FOGENABLE),
                 apply: None,
             },
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: WINED3D_RS_DIFFUSEMATERIALSOURCE as ::core::ffi::c_int as ::core::ffi::c_uint,
+            state: STATE_RENDER!(WINED3D_RS_DIFFUSEMATERIALSOURCE),
             content: wined3d_state_entry {
-                representative: WINED3D_RS_FOGENABLE as ::core::ffi::c_int as ::core::ffi::c_uint,
+                representative: STATE_RENDER!(WINED3D_RS_FOGENABLE),
                 apply: None,
             },
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: WINED3D_RS_EMISSIVEMATERIALSOURCE as ::core::ffi::c_int as ::core::ffi::c_uint,
+            state: STATE_RENDER!(WINED3D_RS_EMISSIVEMATERIALSOURCE),
             content: wined3d_state_entry {
-                representative: WINED3D_RS_FOGENABLE as ::core::ffi::c_int as ::core::ffi::c_uint,
+                representative: STATE_RENDER!(WINED3D_RS_FOGENABLE),
                 apply: None,
             },
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: WINED3D_RS_FOGENABLE as ::core::ffi::c_int as ::core::ffi::c_uint,
+            state: STATE_RENDER!(WINED3D_RS_FOGENABLE),
             content: wined3d_state_entry {
-                representative: WINED3D_RS_FOGENABLE as ::core::ffi::c_int as ::core::ffi::c_uint,
+                representative: STATE_RENDER!(WINED3D_RS_FOGENABLE),
                 apply: Some(
                     state_nop
                         as unsafe extern "C" fn(
@@ -1025,177 +689,137 @@ static mut glsl_vertex_pipe_vp_states: [wined3d_state_entry_template; 28] = [
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: WINED3D_RS_FOGVERTEXMODE as ::core::ffi::c_int as ::core::ffi::c_uint,
+            state: STATE_RENDER!(WINED3D_RS_FOGVERTEXMODE),
             content: wined3d_state_entry {
-                representative: WINED3D_RS_FOGENABLE as ::core::ffi::c_int as ::core::ffi::c_uint,
+                representative: STATE_RENDER!(WINED3D_RS_FOGENABLE),
                 apply: None,
             },
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: WINED3D_RS_LIGHTING as ::core::ffi::c_int as ::core::ffi::c_uint,
+            state: STATE_RENDER!(WINED3D_RS_LIGHTING),
             content: wined3d_state_entry {
-                representative: WINED3D_RS_FOGENABLE as ::core::ffi::c_int as ::core::ffi::c_uint,
+                representative: STATE_RENDER!(WINED3D_RS_FOGENABLE),
                 apply: None,
             },
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: WINED3D_RS_LOCALVIEWER as ::core::ffi::c_int as ::core::ffi::c_uint,
+            state: STATE_RENDER!(WINED3D_RS_LOCALVIEWER),
             content: wined3d_state_entry {
-                representative: WINED3D_RS_FOGENABLE as ::core::ffi::c_int as ::core::ffi::c_uint,
+                representative: STATE_RENDER!(WINED3D_RS_FOGENABLE),
                 apply: None,
             },
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: WINED3D_RS_NORMALIZENORMALS as ::core::ffi::c_int as ::core::ffi::c_uint,
+            state: STATE_RENDER!(WINED3D_RS_NORMALIZENORMALS),
             content: wined3d_state_entry {
-                representative: WINED3D_RS_FOGENABLE as ::core::ffi::c_int as ::core::ffi::c_uint,
+                representative: STATE_RENDER!(WINED3D_RS_FOGENABLE),
                 apply: None,
             },
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: WINED3D_RS_RANGEFOGENABLE as ::core::ffi::c_int as ::core::ffi::c_uint,
+            state: STATE_RENDER!(WINED3D_RS_RANGEFOGENABLE),
             content: wined3d_state_entry {
-                representative: WINED3D_RS_FOGENABLE as ::core::ffi::c_int as ::core::ffi::c_uint,
+                representative: STATE_RENDER!(WINED3D_RS_FOGENABLE),
                 apply: None,
             },
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: WINED3D_RS_SPECULARENABLE as ::core::ffi::c_int as ::core::ffi::c_uint,
+            state: STATE_RENDER!(WINED3D_RS_SPECULARENABLE),
             content: wined3d_state_entry {
-                representative: WINED3D_RS_FOGENABLE as ::core::ffi::c_int as ::core::ffi::c_uint,
+                representative: STATE_RENDER!(WINED3D_RS_FOGENABLE),
                 apply: None,
             },
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: WINED3D_RS_SPECULARMATERIALSOURCE as ::core::ffi::c_int as ::core::ffi::c_uint,
+            state: STATE_RENDER!(WINED3D_RS_SPECULARMATERIALSOURCE),
             content: wined3d_state_entry {
-                representative: WINED3D_RS_FOGENABLE as ::core::ffi::c_int as ::core::ffi::c_uint,
+                representative: STATE_RENDER!(WINED3D_RS_FOGENABLE),
                 apply: None,
             },
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: WINED3D_RS_VERTEXBLEND as ::core::ffi::c_int as ::core::ffi::c_uint,
+            state: STATE_RENDER!(WINED3D_RS_VERTEXBLEND),
             content: wined3d_state_entry {
-                representative: WINED3D_RS_FOGENABLE as ::core::ffi::c_int as ::core::ffi::c_uint,
+                representative: STATE_RENDER!(WINED3D_RS_FOGENABLE),
                 apply: None,
             },
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 0 as ::core::ffi::c_int
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_TEXCOORD_INDEX as ::core::ffi::c_int)
-                as ::core::ffi::c_uint,
+            state: STATE_TEXTURESTAGE!(0, WINED3D_TSS_TEXCOORD_INDEX),
             content: wined3d_state_entry {
-                representative: WINED3D_RS_FOGENABLE as ::core::ffi::c_int as ::core::ffi::c_uint,
+                representative: STATE_RENDER!(WINED3D_RS_FOGENABLE),
                 apply: None,
             },
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_TEXCOORD_INDEX as ::core::ffi::c_int)
-                as ::core::ffi::c_uint,
+            state: STATE_TEXTURESTAGE!(1, WINED3D_TSS_TEXCOORD_INDEX),
             content: wined3d_state_entry {
-                representative: WINED3D_RS_FOGENABLE as ::core::ffi::c_int as ::core::ffi::c_uint,
+                representative: STATE_RENDER!(WINED3D_RS_FOGENABLE),
                 apply: None,
             },
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 2 as ::core::ffi::c_int
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_TEXCOORD_INDEX as ::core::ffi::c_int)
-                as ::core::ffi::c_uint,
+            state: STATE_TEXTURESTAGE!(2, WINED3D_TSS_TEXCOORD_INDEX),
             content: wined3d_state_entry {
-                representative: WINED3D_RS_FOGENABLE as ::core::ffi::c_int as ::core::ffi::c_uint,
+                representative: STATE_RENDER!(WINED3D_RS_FOGENABLE),
                 apply: None,
             },
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 3 as ::core::ffi::c_int
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_TEXCOORD_INDEX as ::core::ffi::c_int)
-                as ::core::ffi::c_uint,
+            state: STATE_TEXTURESTAGE!(3, WINED3D_TSS_TEXCOORD_INDEX),
             content: wined3d_state_entry {
-                representative: WINED3D_RS_FOGENABLE as ::core::ffi::c_int as ::core::ffi::c_uint,
+                representative: STATE_RENDER!(WINED3D_RS_FOGENABLE),
                 apply: None,
             },
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 4 as ::core::ffi::c_int
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_TEXCOORD_INDEX as ::core::ffi::c_int)
-                as ::core::ffi::c_uint,
+            state: STATE_TEXTURESTAGE!(4, WINED3D_TSS_TEXCOORD_INDEX),
             content: wined3d_state_entry {
-                representative: WINED3D_RS_FOGENABLE as ::core::ffi::c_int as ::core::ffi::c_uint,
+                representative: STATE_RENDER!(WINED3D_RS_FOGENABLE),
                 apply: None,
             },
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 5 as ::core::ffi::c_int
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_TEXCOORD_INDEX as ::core::ffi::c_int)
-                as ::core::ffi::c_uint,
+            state: STATE_TEXTURESTAGE!(5, WINED3D_TSS_TEXCOORD_INDEX),
             content: wined3d_state_entry {
-                representative: WINED3D_RS_FOGENABLE as ::core::ffi::c_int as ::core::ffi::c_uint,
+                representative: STATE_RENDER!(WINED3D_RS_FOGENABLE),
                 apply: None,
             },
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 6 as ::core::ffi::c_int
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_TEXCOORD_INDEX as ::core::ffi::c_int)
-                as ::core::ffi::c_uint,
+            state: STATE_TEXTURESTAGE!(6, WINED3D_TSS_TEXCOORD_INDEX),
             content: wined3d_state_entry {
-                representative: WINED3D_RS_FOGENABLE as ::core::ffi::c_int as ::core::ffi::c_uint,
+                representative: STATE_RENDER!(WINED3D_RS_FOGENABLE),
                 apply: None,
             },
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 7 as ::core::ffi::c_int
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_TEXCOORD_INDEX as ::core::ffi::c_int)
-                as ::core::ffi::c_uint,
+            state: STATE_TEXTURESTAGE!(7, WINED3D_TSS_TEXCOORD_INDEX),
             content: wined3d_state_entry {
-                representative: WINED3D_RS_FOGENABLE as ::core::ffi::c_int as ::core::ffi::c_uint,
+                representative: STATE_RENDER!(WINED3D_RS_FOGENABLE),
                 apply: None,
             },
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: 0 as ::core::ffi::c_uint,
+            state: 0,
             content: wined3d_state_entry {
-                representative: 0 as ::core::ffi::c_uint,
+                representative: 0,
                 apply: None,
             },
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
@@ -1235,32 +859,9 @@ pub static mut glsl_vertex_pipe: wined3d_vertex_pipe_ops =
     };
 static mut glsl_fragment_pipe_state_template: [wined3d_state_entry_template; 85] = [
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int) as ::core::ffi::c_uint,
+            state: STATE_VDECL as DWORD,
             content: wined3d_state_entry {
-                representative: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                        * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                    + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int)
-                    as ::core::ffi::c_uint,
+                representative: STATE_VDECL as DWORD,
                 apply: Some(
                     glsl_fragment_pipe_vdecl
                         as unsafe extern "C" fn(
@@ -1273,81 +874,9 @@ static mut glsl_fragment_pipe_state_template: [wined3d_state_entry_template; 85]
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: (if WINED3D_SHADER_TYPE_VERTEX as ::core::ffi::c_int
-                != WINED3D_SHADER_TYPE_COMPUTE as ::core::ffi::c_int
-            {
-                WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                        * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                    + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_VERTEX as ::core::ffi::c_int
-            } else {
-                WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                        * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                    + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-            }) as ::core::ffi::c_uint,
+            state: STATE_SHADER!(WINED3D_SHADER_TYPE_VERTEX),
             content: wined3d_state_entry {
-                representative: (if WINED3D_SHADER_TYPE_VERTEX as ::core::ffi::c_int
-                    != WINED3D_SHADER_TYPE_COMPUTE as ::core::ffi::c_int
-                {
-                    WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                            * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                        + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + WINED3D_SHADER_TYPE_VERTEX as ::core::ffi::c_int
-                } else {
-                    WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                            * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                        + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                        + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                }) as ::core::ffi::c_uint,
+                representative: STATE_SHADER!(WINED3D_SHADER_TYPE_VERTEX),
                 apply: Some(
                     glsl_fragment_pipe_vs
                         as unsafe extern "C" fn(
@@ -1360,81 +889,9 @@ static mut glsl_fragment_pipe_state_template: [wined3d_state_entry_template; 85]
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: (if WINED3D_SHADER_TYPE_PIXEL as ::core::ffi::c_int
-                != WINED3D_SHADER_TYPE_COMPUTE as ::core::ffi::c_int
-            {
-                WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                        * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                    + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_PIXEL as ::core::ffi::c_int
-            } else {
-                WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                        * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                    + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-            }) as ::core::ffi::c_uint,
+            state: STATE_SHADER!(WINED3D_SHADER_TYPE_PIXEL),
             content: wined3d_state_entry {
-                representative: (if WINED3D_SHADER_TYPE_PIXEL as ::core::ffi::c_int
-                    != WINED3D_SHADER_TYPE_COMPUTE as ::core::ffi::c_int
-                {
-                    WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                            * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                        + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + WINED3D_SHADER_TYPE_PIXEL as ::core::ffi::c_int
-                } else {
-                    WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                            * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                        + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                        + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                }) as ::core::ffi::c_uint,
+                representative: STATE_SHADER!(WINED3D_SHADER_TYPE_PIXEL),
                 apply: Some(
                     glsl_fragment_pipe_shader
                         as unsafe extern "C" fn(
@@ -1447,10 +904,9 @@ static mut glsl_fragment_pipe_state_template: [wined3d_state_entry_template; 85]
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: WINED3D_RS_COLORKEYENABLE as ::core::ffi::c_int as ::core::ffi::c_uint,
+            state: STATE_RENDER!(WINED3D_RS_COLORKEYENABLE),
             content: wined3d_state_entry {
-                representative: WINED3D_RS_COLORKEYENABLE as ::core::ffi::c_int
-                    as ::core::ffi::c_uint,
+                representative: STATE_RENDER!(WINED3D_RS_COLORKEYENABLE),
                 apply: Some(
                     state_nop
                         as unsafe extern "C" fn(
@@ -1463,1027 +919,585 @@ static mut glsl_fragment_pipe_state_template: [wined3d_state_entry_template; 85]
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 0 as ::core::ffi::c_int
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_ALPHA_ARG0 as ::core::ffi::c_int)
-                as ::core::ffi::c_uint,
+            state: STATE_TEXTURESTAGE!(0, WINED3D_TSS_ALPHA_ARG0),
             content: wined3d_state_entry {
-                representative: WINED3D_RS_COLORKEYENABLE as ::core::ffi::c_int
-                    as ::core::ffi::c_uint,
+                representative: STATE_RENDER!(WINED3D_RS_COLORKEYENABLE),
                 apply: None,
             },
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_ALPHA_ARG0 as ::core::ffi::c_int)
-                as ::core::ffi::c_uint,
+            state: STATE_TEXTURESTAGE!(1, WINED3D_TSS_ALPHA_ARG0),
             content: wined3d_state_entry {
-                representative: WINED3D_RS_COLORKEYENABLE as ::core::ffi::c_int
-                    as ::core::ffi::c_uint,
+                representative: STATE_RENDER!(WINED3D_RS_COLORKEYENABLE),
                 apply: None,
             },
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 2 as ::core::ffi::c_int
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_ALPHA_ARG0 as ::core::ffi::c_int)
-                as ::core::ffi::c_uint,
+            state: STATE_TEXTURESTAGE!(2, WINED3D_TSS_ALPHA_ARG0),
             content: wined3d_state_entry {
-                representative: WINED3D_RS_COLORKEYENABLE as ::core::ffi::c_int
-                    as ::core::ffi::c_uint,
+                representative: STATE_RENDER!(WINED3D_RS_COLORKEYENABLE),
                 apply: None,
             },
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 3 as ::core::ffi::c_int
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_ALPHA_ARG0 as ::core::ffi::c_int)
-                as ::core::ffi::c_uint,
+            state: STATE_TEXTURESTAGE!(3, WINED3D_TSS_ALPHA_ARG0),
             content: wined3d_state_entry {
-                representative: WINED3D_RS_COLORKEYENABLE as ::core::ffi::c_int
-                    as ::core::ffi::c_uint,
+                representative: STATE_RENDER!(WINED3D_RS_COLORKEYENABLE),
                 apply: None,
             },
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 4 as ::core::ffi::c_int
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_ALPHA_ARG0 as ::core::ffi::c_int)
-                as ::core::ffi::c_uint,
+            state: STATE_TEXTURESTAGE!(4, WINED3D_TSS_ALPHA_ARG0),
             content: wined3d_state_entry {
-                representative: WINED3D_RS_COLORKEYENABLE as ::core::ffi::c_int
-                    as ::core::ffi::c_uint,
+                representative: STATE_RENDER!(WINED3D_RS_COLORKEYENABLE),
                 apply: None,
             },
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 5 as ::core::ffi::c_int
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_ALPHA_ARG0 as ::core::ffi::c_int)
-                as ::core::ffi::c_uint,
+            state: STATE_TEXTURESTAGE!(5, WINED3D_TSS_ALPHA_ARG0),
             content: wined3d_state_entry {
-                representative: WINED3D_RS_COLORKEYENABLE as ::core::ffi::c_int
-                    as ::core::ffi::c_uint,
+                representative: STATE_RENDER!(WINED3D_RS_COLORKEYENABLE),
                 apply: None,
             },
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 6 as ::core::ffi::c_int
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_ALPHA_ARG0 as ::core::ffi::c_int)
-                as ::core::ffi::c_uint,
+            state: STATE_TEXTURESTAGE!(6, WINED3D_TSS_ALPHA_ARG0),
             content: wined3d_state_entry {
-                representative: WINED3D_RS_COLORKEYENABLE as ::core::ffi::c_int
-                    as ::core::ffi::c_uint,
+                representative: STATE_RENDER!(WINED3D_RS_COLORKEYENABLE),
                 apply: None,
             },
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 7 as ::core::ffi::c_int
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_ALPHA_ARG0 as ::core::ffi::c_int)
-                as ::core::ffi::c_uint,
+            state: STATE_TEXTURESTAGE!(7, WINED3D_TSS_ALPHA_ARG0),
             content: wined3d_state_entry {
-                representative: WINED3D_RS_COLORKEYENABLE as ::core::ffi::c_int
-                    as ::core::ffi::c_uint,
+                representative: STATE_RENDER!(WINED3D_RS_COLORKEYENABLE),
                 apply: None,
             },
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 0 as ::core::ffi::c_int
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_ALPHA_ARG1 as ::core::ffi::c_int)
-                as ::core::ffi::c_uint,
+            state: STATE_TEXTURESTAGE!(0, WINED3D_TSS_ALPHA_ARG1),
             content: wined3d_state_entry {
-                representative: WINED3D_RS_COLORKEYENABLE as ::core::ffi::c_int
-                    as ::core::ffi::c_uint,
+                representative: STATE_RENDER!(WINED3D_RS_COLORKEYENABLE),
                 apply: None,
             },
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_ALPHA_ARG1 as ::core::ffi::c_int)
-                as ::core::ffi::c_uint,
+            state: STATE_TEXTURESTAGE!(1, WINED3D_TSS_ALPHA_ARG1),
             content: wined3d_state_entry {
-                representative: WINED3D_RS_COLORKEYENABLE as ::core::ffi::c_int
-                    as ::core::ffi::c_uint,
+                representative: STATE_RENDER!(WINED3D_RS_COLORKEYENABLE),
                 apply: None,
             },
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 2 as ::core::ffi::c_int
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_ALPHA_ARG1 as ::core::ffi::c_int)
-                as ::core::ffi::c_uint,
+            state: STATE_TEXTURESTAGE!(2, WINED3D_TSS_ALPHA_ARG1),
             content: wined3d_state_entry {
-                representative: WINED3D_RS_COLORKEYENABLE as ::core::ffi::c_int
-                    as ::core::ffi::c_uint,
+                representative: STATE_RENDER!(WINED3D_RS_COLORKEYENABLE),
                 apply: None,
             },
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 3 as ::core::ffi::c_int
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_ALPHA_ARG1 as ::core::ffi::c_int)
-                as ::core::ffi::c_uint,
+            state: STATE_TEXTURESTAGE!(3, WINED3D_TSS_ALPHA_ARG1),
             content: wined3d_state_entry {
-                representative: WINED3D_RS_COLORKEYENABLE as ::core::ffi::c_int
-                    as ::core::ffi::c_uint,
+                representative: STATE_RENDER!(WINED3D_RS_COLORKEYENABLE),
                 apply: None,
             },
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 4 as ::core::ffi::c_int
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_ALPHA_ARG1 as ::core::ffi::c_int)
-                as ::core::ffi::c_uint,
+            state: STATE_TEXTURESTAGE!(4, WINED3D_TSS_ALPHA_ARG1),
             content: wined3d_state_entry {
-                representative: WINED3D_RS_COLORKEYENABLE as ::core::ffi::c_int
-                    as ::core::ffi::c_uint,
+                representative: STATE_RENDER!(WINED3D_RS_COLORKEYENABLE),
                 apply: None,
             },
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 5 as ::core::ffi::c_int
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_ALPHA_ARG1 as ::core::ffi::c_int)
-                as ::core::ffi::c_uint,
+            state: STATE_TEXTURESTAGE!(5, WINED3D_TSS_ALPHA_ARG1),
             content: wined3d_state_entry {
-                representative: WINED3D_RS_COLORKEYENABLE as ::core::ffi::c_int
-                    as ::core::ffi::c_uint,
+                representative: STATE_RENDER!(WINED3D_RS_COLORKEYENABLE),
                 apply: None,
             },
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 6 as ::core::ffi::c_int
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_ALPHA_ARG1 as ::core::ffi::c_int)
-                as ::core::ffi::c_uint,
+            state: STATE_TEXTURESTAGE!(6, WINED3D_TSS_ALPHA_ARG1),
             content: wined3d_state_entry {
-                representative: WINED3D_RS_COLORKEYENABLE as ::core::ffi::c_int
-                    as ::core::ffi::c_uint,
+                representative: STATE_RENDER!(WINED3D_RS_COLORKEYENABLE),
                 apply: None,
             },
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 7 as ::core::ffi::c_int
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_ALPHA_ARG1 as ::core::ffi::c_int)
-                as ::core::ffi::c_uint,
+            state: STATE_TEXTURESTAGE!(7, WINED3D_TSS_ALPHA_ARG1),
             content: wined3d_state_entry {
-                representative: WINED3D_RS_COLORKEYENABLE as ::core::ffi::c_int
-                    as ::core::ffi::c_uint,
+                representative: STATE_RENDER!(WINED3D_RS_COLORKEYENABLE),
                 apply: None,
             },
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 0 as ::core::ffi::c_int
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_ALPHA_ARG2 as ::core::ffi::c_int)
-                as ::core::ffi::c_uint,
+            state: STATE_TEXTURESTAGE!(0, WINED3D_TSS_ALPHA_ARG2),
             content: wined3d_state_entry {
-                representative: WINED3D_RS_COLORKEYENABLE as ::core::ffi::c_int
-                    as ::core::ffi::c_uint,
+                representative: STATE_RENDER!(WINED3D_RS_COLORKEYENABLE),
                 apply: None,
             },
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_ALPHA_ARG2 as ::core::ffi::c_int)
-                as ::core::ffi::c_uint,
+            state: STATE_TEXTURESTAGE!(1, WINED3D_TSS_ALPHA_ARG2),
             content: wined3d_state_entry {
-                representative: WINED3D_RS_COLORKEYENABLE as ::core::ffi::c_int
-                    as ::core::ffi::c_uint,
+                representative: STATE_RENDER!(WINED3D_RS_COLORKEYENABLE),
                 apply: None,
             },
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 2 as ::core::ffi::c_int
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_ALPHA_ARG2 as ::core::ffi::c_int)
-                as ::core::ffi::c_uint,
+            state: STATE_TEXTURESTAGE!(2, WINED3D_TSS_ALPHA_ARG2),
             content: wined3d_state_entry {
-                representative: WINED3D_RS_COLORKEYENABLE as ::core::ffi::c_int
-                    as ::core::ffi::c_uint,
+                representative: STATE_RENDER!(WINED3D_RS_COLORKEYENABLE),
                 apply: None,
             },
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 3 as ::core::ffi::c_int
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_ALPHA_ARG2 as ::core::ffi::c_int)
-                as ::core::ffi::c_uint,
+            state: STATE_TEXTURESTAGE!(3, WINED3D_TSS_ALPHA_ARG2),
             content: wined3d_state_entry {
-                representative: WINED3D_RS_COLORKEYENABLE as ::core::ffi::c_int
-                    as ::core::ffi::c_uint,
+                representative: STATE_RENDER!(WINED3D_RS_COLORKEYENABLE),
                 apply: None,
             },
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 4 as ::core::ffi::c_int
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_ALPHA_ARG2 as ::core::ffi::c_int)
-                as ::core::ffi::c_uint,
+            state: STATE_TEXTURESTAGE!(4, WINED3D_TSS_ALPHA_ARG2),
             content: wined3d_state_entry {
-                representative: WINED3D_RS_COLORKEYENABLE as ::core::ffi::c_int
-                    as ::core::ffi::c_uint,
+                representative: STATE_RENDER!(WINED3D_RS_COLORKEYENABLE),
                 apply: None,
             },
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 5 as ::core::ffi::c_int
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_ALPHA_ARG2 as ::core::ffi::c_int)
-                as ::core::ffi::c_uint,
+            state: STATE_TEXTURESTAGE!(5, WINED3D_TSS_ALPHA_ARG2),
             content: wined3d_state_entry {
-                representative: WINED3D_RS_COLORKEYENABLE as ::core::ffi::c_int
-                    as ::core::ffi::c_uint,
+                representative: STATE_RENDER!(WINED3D_RS_COLORKEYENABLE),
                 apply: None,
             },
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 6 as ::core::ffi::c_int
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_ALPHA_ARG2 as ::core::ffi::c_int)
-                as ::core::ffi::c_uint,
+            state: STATE_TEXTURESTAGE!(6, WINED3D_TSS_ALPHA_ARG2),
             content: wined3d_state_entry {
-                representative: WINED3D_RS_COLORKEYENABLE as ::core::ffi::c_int
-                    as ::core::ffi::c_uint,
+                representative: STATE_RENDER!(WINED3D_RS_COLORKEYENABLE),
                 apply: None,
             },
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 7 as ::core::ffi::c_int
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_ALPHA_ARG2 as ::core::ffi::c_int)
-                as ::core::ffi::c_uint,
+            state: STATE_TEXTURESTAGE!(7, WINED3D_TSS_ALPHA_ARG2),
             content: wined3d_state_entry {
-                representative: WINED3D_RS_COLORKEYENABLE as ::core::ffi::c_int
-                    as ::core::ffi::c_uint,
+                representative: STATE_RENDER!(WINED3D_RS_COLORKEYENABLE),
                 apply: None,
             },
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 0 as ::core::ffi::c_int
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_ALPHA_OP as ::core::ffi::c_int)
-                as ::core::ffi::c_uint,
+            state: STATE_TEXTURESTAGE!(0, WINED3D_TSS_ALPHA_OP),
             content: wined3d_state_entry {
-                representative: WINED3D_RS_COLORKEYENABLE as ::core::ffi::c_int
-                    as ::core::ffi::c_uint,
+                representative: STATE_RENDER!(WINED3D_RS_COLORKEYENABLE),
                 apply: None,
             },
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_ALPHA_OP as ::core::ffi::c_int)
-                as ::core::ffi::c_uint,
+            state: STATE_TEXTURESTAGE!(1, WINED3D_TSS_ALPHA_OP),
             content: wined3d_state_entry {
-                representative: WINED3D_RS_COLORKEYENABLE as ::core::ffi::c_int
-                    as ::core::ffi::c_uint,
+                representative: STATE_RENDER!(WINED3D_RS_COLORKEYENABLE),
                 apply: None,
             },
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 2 as ::core::ffi::c_int
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_ALPHA_OP as ::core::ffi::c_int)
-                as ::core::ffi::c_uint,
+            state: STATE_TEXTURESTAGE!(2, WINED3D_TSS_ALPHA_OP),
             content: wined3d_state_entry {
-                representative: WINED3D_RS_COLORKEYENABLE as ::core::ffi::c_int
-                    as ::core::ffi::c_uint,
+                representative: STATE_RENDER!(WINED3D_RS_COLORKEYENABLE),
                 apply: None,
             },
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 3 as ::core::ffi::c_int
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_ALPHA_OP as ::core::ffi::c_int)
-                as ::core::ffi::c_uint,
+            state: STATE_TEXTURESTAGE!(3, WINED3D_TSS_ALPHA_OP),
             content: wined3d_state_entry {
-                representative: WINED3D_RS_COLORKEYENABLE as ::core::ffi::c_int
-                    as ::core::ffi::c_uint,
+                representative: STATE_RENDER!(WINED3D_RS_COLORKEYENABLE),
                 apply: None,
             },
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 4 as ::core::ffi::c_int
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_ALPHA_OP as ::core::ffi::c_int)
-                as ::core::ffi::c_uint,
+            state: STATE_TEXTURESTAGE!(4, WINED3D_TSS_ALPHA_OP),
             content: wined3d_state_entry {
-                representative: WINED3D_RS_COLORKEYENABLE as ::core::ffi::c_int
-                    as ::core::ffi::c_uint,
+                representative: STATE_RENDER!(WINED3D_RS_COLORKEYENABLE),
                 apply: None,
             },
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 5 as ::core::ffi::c_int
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_ALPHA_OP as ::core::ffi::c_int)
-                as ::core::ffi::c_uint,
+            state: STATE_TEXTURESTAGE!(5, WINED3D_TSS_ALPHA_OP),
             content: wined3d_state_entry {
-                representative: WINED3D_RS_COLORKEYENABLE as ::core::ffi::c_int
-                    as ::core::ffi::c_uint,
+                representative: STATE_RENDER!(WINED3D_RS_COLORKEYENABLE),
                 apply: None,
             },
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 6 as ::core::ffi::c_int
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_ALPHA_OP as ::core::ffi::c_int)
-                as ::core::ffi::c_uint,
+            state: STATE_TEXTURESTAGE!(6, WINED3D_TSS_ALPHA_OP),
             content: wined3d_state_entry {
-                representative: WINED3D_RS_COLORKEYENABLE as ::core::ffi::c_int
-                    as ::core::ffi::c_uint,
+                representative: STATE_RENDER!(WINED3D_RS_COLORKEYENABLE),
                 apply: None,
             },
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 7 as ::core::ffi::c_int
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_ALPHA_OP as ::core::ffi::c_int)
-                as ::core::ffi::c_uint,
+            state: STATE_TEXTURESTAGE!(7, WINED3D_TSS_ALPHA_OP),
             content: wined3d_state_entry {
-                representative: WINED3D_RS_COLORKEYENABLE as ::core::ffi::c_int
-                    as ::core::ffi::c_uint,
+                representative: STATE_RENDER!(WINED3D_RS_COLORKEYENABLE),
                 apply: None,
             },
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 0 as ::core::ffi::c_int
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_COLOR_ARG0 as ::core::ffi::c_int)
-                as ::core::ffi::c_uint,
+            state: STATE_TEXTURESTAGE!(0, WINED3D_TSS_COLOR_ARG0),
             content: wined3d_state_entry {
-                representative: WINED3D_RS_COLORKEYENABLE as ::core::ffi::c_int
-                    as ::core::ffi::c_uint,
+                representative: STATE_RENDER!(WINED3D_RS_COLORKEYENABLE),
                 apply: None,
             },
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_COLOR_ARG0 as ::core::ffi::c_int)
-                as ::core::ffi::c_uint,
+            state: STATE_TEXTURESTAGE!(1, WINED3D_TSS_COLOR_ARG0),
             content: wined3d_state_entry {
-                representative: WINED3D_RS_COLORKEYENABLE as ::core::ffi::c_int
-                    as ::core::ffi::c_uint,
+                representative: STATE_RENDER!(WINED3D_RS_COLORKEYENABLE),
                 apply: None,
             },
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 2 as ::core::ffi::c_int
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_COLOR_ARG0 as ::core::ffi::c_int)
-                as ::core::ffi::c_uint,
+            state: STATE_TEXTURESTAGE!(2, WINED3D_TSS_COLOR_ARG0),
             content: wined3d_state_entry {
-                representative: WINED3D_RS_COLORKEYENABLE as ::core::ffi::c_int
-                    as ::core::ffi::c_uint,
+                representative: STATE_RENDER!(WINED3D_RS_COLORKEYENABLE),
                 apply: None,
             },
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 3 as ::core::ffi::c_int
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_COLOR_ARG0 as ::core::ffi::c_int)
-                as ::core::ffi::c_uint,
+            state: STATE_TEXTURESTAGE!(3, WINED3D_TSS_COLOR_ARG0),
             content: wined3d_state_entry {
-                representative: WINED3D_RS_COLORKEYENABLE as ::core::ffi::c_int
-                    as ::core::ffi::c_uint,
+                representative: STATE_RENDER!(WINED3D_RS_COLORKEYENABLE),
                 apply: None,
             },
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 4 as ::core::ffi::c_int
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_COLOR_ARG0 as ::core::ffi::c_int)
-                as ::core::ffi::c_uint,
+            state: STATE_TEXTURESTAGE!(4, WINED3D_TSS_COLOR_ARG0),
             content: wined3d_state_entry {
-                representative: WINED3D_RS_COLORKEYENABLE as ::core::ffi::c_int
-                    as ::core::ffi::c_uint,
+                representative: STATE_RENDER!(WINED3D_RS_COLORKEYENABLE),
                 apply: None,
             },
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 5 as ::core::ffi::c_int
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_COLOR_ARG0 as ::core::ffi::c_int)
-                as ::core::ffi::c_uint,
+            state: STATE_TEXTURESTAGE!(5, WINED3D_TSS_COLOR_ARG0),
             content: wined3d_state_entry {
-                representative: WINED3D_RS_COLORKEYENABLE as ::core::ffi::c_int
-                    as ::core::ffi::c_uint,
+                representative: STATE_RENDER!(WINED3D_RS_COLORKEYENABLE),
                 apply: None,
             },
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 6 as ::core::ffi::c_int
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_COLOR_ARG0 as ::core::ffi::c_int)
-                as ::core::ffi::c_uint,
+            state: STATE_TEXTURESTAGE!(6, WINED3D_TSS_COLOR_ARG0),
             content: wined3d_state_entry {
-                representative: WINED3D_RS_COLORKEYENABLE as ::core::ffi::c_int
-                    as ::core::ffi::c_uint,
+                representative: STATE_RENDER!(WINED3D_RS_COLORKEYENABLE),
                 apply: None,
             },
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 7 as ::core::ffi::c_int
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_COLOR_ARG0 as ::core::ffi::c_int)
-                as ::core::ffi::c_uint,
+            state: STATE_TEXTURESTAGE!(7, WINED3D_TSS_COLOR_ARG0),
             content: wined3d_state_entry {
-                representative: WINED3D_RS_COLORKEYENABLE as ::core::ffi::c_int
-                    as ::core::ffi::c_uint,
+                representative: STATE_RENDER!(WINED3D_RS_COLORKEYENABLE),
                 apply: None,
             },
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 0 as ::core::ffi::c_int
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_COLOR_ARG1 as ::core::ffi::c_int)
-                as ::core::ffi::c_uint,
+            state: STATE_TEXTURESTAGE!(0, WINED3D_TSS_COLOR_ARG1),
             content: wined3d_state_entry {
-                representative: WINED3D_RS_COLORKEYENABLE as ::core::ffi::c_int
-                    as ::core::ffi::c_uint,
+                representative: STATE_RENDER!(WINED3D_RS_COLORKEYENABLE),
                 apply: None,
             },
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_COLOR_ARG1 as ::core::ffi::c_int)
-                as ::core::ffi::c_uint,
+            state: STATE_TEXTURESTAGE!(1, WINED3D_TSS_COLOR_ARG1),
             content: wined3d_state_entry {
-                representative: WINED3D_RS_COLORKEYENABLE as ::core::ffi::c_int
-                    as ::core::ffi::c_uint,
+                representative: STATE_RENDER!(WINED3D_RS_COLORKEYENABLE),
                 apply: None,
             },
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 2 as ::core::ffi::c_int
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_COLOR_ARG1 as ::core::ffi::c_int)
-                as ::core::ffi::c_uint,
+            state: STATE_TEXTURESTAGE!(2, WINED3D_TSS_COLOR_ARG1),
             content: wined3d_state_entry {
-                representative: WINED3D_RS_COLORKEYENABLE as ::core::ffi::c_int
-                    as ::core::ffi::c_uint,
+                representative: STATE_RENDER!(WINED3D_RS_COLORKEYENABLE),
                 apply: None,
             },
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 3 as ::core::ffi::c_int
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_COLOR_ARG1 as ::core::ffi::c_int)
-                as ::core::ffi::c_uint,
+            state: STATE_TEXTURESTAGE!(3, WINED3D_TSS_COLOR_ARG1),
             content: wined3d_state_entry {
-                representative: WINED3D_RS_COLORKEYENABLE as ::core::ffi::c_int
-                    as ::core::ffi::c_uint,
+                representative: STATE_RENDER!(WINED3D_RS_COLORKEYENABLE),
                 apply: None,
             },
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 4 as ::core::ffi::c_int
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_COLOR_ARG1 as ::core::ffi::c_int)
-                as ::core::ffi::c_uint,
+            state: STATE_TEXTURESTAGE!(4, WINED3D_TSS_COLOR_ARG1),
             content: wined3d_state_entry {
-                representative: WINED3D_RS_COLORKEYENABLE as ::core::ffi::c_int
-                    as ::core::ffi::c_uint,
+                representative: STATE_RENDER!(WINED3D_RS_COLORKEYENABLE),
                 apply: None,
             },
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 5 as ::core::ffi::c_int
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_COLOR_ARG1 as ::core::ffi::c_int)
-                as ::core::ffi::c_uint,
+            state: STATE_TEXTURESTAGE!(5, WINED3D_TSS_COLOR_ARG1),
             content: wined3d_state_entry {
-                representative: WINED3D_RS_COLORKEYENABLE as ::core::ffi::c_int
-                    as ::core::ffi::c_uint,
+                representative: STATE_RENDER!(WINED3D_RS_COLORKEYENABLE),
                 apply: None,
             },
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 6 as ::core::ffi::c_int
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_COLOR_ARG1 as ::core::ffi::c_int)
-                as ::core::ffi::c_uint,
+            state: STATE_TEXTURESTAGE!(6, WINED3D_TSS_COLOR_ARG1),
             content: wined3d_state_entry {
-                representative: WINED3D_RS_COLORKEYENABLE as ::core::ffi::c_int
-                    as ::core::ffi::c_uint,
+                representative: STATE_RENDER!(WINED3D_RS_COLORKEYENABLE),
                 apply: None,
             },
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 7 as ::core::ffi::c_int
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_COLOR_ARG1 as ::core::ffi::c_int)
-                as ::core::ffi::c_uint,
+            state: STATE_TEXTURESTAGE!(7, WINED3D_TSS_COLOR_ARG1),
             content: wined3d_state_entry {
-                representative: WINED3D_RS_COLORKEYENABLE as ::core::ffi::c_int
-                    as ::core::ffi::c_uint,
+                representative: STATE_RENDER!(WINED3D_RS_COLORKEYENABLE),
                 apply: None,
             },
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 0 as ::core::ffi::c_int
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_COLOR_ARG2 as ::core::ffi::c_int)
-                as ::core::ffi::c_uint,
+            state: STATE_TEXTURESTAGE!(0, WINED3D_TSS_COLOR_ARG2),
             content: wined3d_state_entry {
-                representative: WINED3D_RS_COLORKEYENABLE as ::core::ffi::c_int
-                    as ::core::ffi::c_uint,
+                representative: STATE_RENDER!(WINED3D_RS_COLORKEYENABLE),
                 apply: None,
             },
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_COLOR_ARG2 as ::core::ffi::c_int)
-                as ::core::ffi::c_uint,
+            state: STATE_TEXTURESTAGE!(1, WINED3D_TSS_COLOR_ARG2),
             content: wined3d_state_entry {
-                representative: WINED3D_RS_COLORKEYENABLE as ::core::ffi::c_int
-                    as ::core::ffi::c_uint,
+                representative: STATE_RENDER!(WINED3D_RS_COLORKEYENABLE),
                 apply: None,
             },
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 2 as ::core::ffi::c_int
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_COLOR_ARG2 as ::core::ffi::c_int)
-                as ::core::ffi::c_uint,
+            state: STATE_TEXTURESTAGE!(2, WINED3D_TSS_COLOR_ARG2),
             content: wined3d_state_entry {
-                representative: WINED3D_RS_COLORKEYENABLE as ::core::ffi::c_int
-                    as ::core::ffi::c_uint,
+                representative: STATE_RENDER!(WINED3D_RS_COLORKEYENABLE),
                 apply: None,
             },
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 3 as ::core::ffi::c_int
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_COLOR_ARG2 as ::core::ffi::c_int)
-                as ::core::ffi::c_uint,
+            state: STATE_TEXTURESTAGE!(3, WINED3D_TSS_COLOR_ARG2),
             content: wined3d_state_entry {
-                representative: WINED3D_RS_COLORKEYENABLE as ::core::ffi::c_int
-                    as ::core::ffi::c_uint,
+                representative: STATE_RENDER!(WINED3D_RS_COLORKEYENABLE),
                 apply: None,
             },
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 4 as ::core::ffi::c_int
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_COLOR_ARG2 as ::core::ffi::c_int)
-                as ::core::ffi::c_uint,
+            state: STATE_TEXTURESTAGE!(4, WINED3D_TSS_COLOR_ARG2),
             content: wined3d_state_entry {
-                representative: WINED3D_RS_COLORKEYENABLE as ::core::ffi::c_int
-                    as ::core::ffi::c_uint,
+                representative: STATE_RENDER!(WINED3D_RS_COLORKEYENABLE),
                 apply: None,
             },
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 5 as ::core::ffi::c_int
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_COLOR_ARG2 as ::core::ffi::c_int)
-                as ::core::ffi::c_uint,
+            state: STATE_TEXTURESTAGE!(5, WINED3D_TSS_COLOR_ARG2),
             content: wined3d_state_entry {
-                representative: WINED3D_RS_COLORKEYENABLE as ::core::ffi::c_int
-                    as ::core::ffi::c_uint,
+                representative: STATE_RENDER!(WINED3D_RS_COLORKEYENABLE),
                 apply: None,
             },
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 6 as ::core::ffi::c_int
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_COLOR_ARG2 as ::core::ffi::c_int)
-                as ::core::ffi::c_uint,
+            state: STATE_TEXTURESTAGE!(6, WINED3D_TSS_COLOR_ARG2),
             content: wined3d_state_entry {
-                representative: WINED3D_RS_COLORKEYENABLE as ::core::ffi::c_int
-                    as ::core::ffi::c_uint,
+                representative: STATE_RENDER!(WINED3D_RS_COLORKEYENABLE),
                 apply: None,
             },
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 7 as ::core::ffi::c_int
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_COLOR_ARG2 as ::core::ffi::c_int)
-                as ::core::ffi::c_uint,
+            state: STATE_TEXTURESTAGE!(7, WINED3D_TSS_COLOR_ARG2),
             content: wined3d_state_entry {
-                representative: WINED3D_RS_COLORKEYENABLE as ::core::ffi::c_int
-                    as ::core::ffi::c_uint,
+                representative: STATE_RENDER!(WINED3D_RS_COLORKEYENABLE),
                 apply: None,
             },
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 0 as ::core::ffi::c_int
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_COLOR_OP as ::core::ffi::c_int)
-                as ::core::ffi::c_uint,
+            state: STATE_TEXTURESTAGE!(0, WINED3D_TSS_COLOR_OP),
             content: wined3d_state_entry {
-                representative: WINED3D_RS_COLORKEYENABLE as ::core::ffi::c_int
-                    as ::core::ffi::c_uint,
+                representative: STATE_RENDER!(WINED3D_RS_COLORKEYENABLE),
                 apply: None,
             },
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_COLOR_OP as ::core::ffi::c_int)
-                as ::core::ffi::c_uint,
+            state: STATE_TEXTURESTAGE!(1, WINED3D_TSS_COLOR_OP),
             content: wined3d_state_entry {
-                representative: WINED3D_RS_COLORKEYENABLE as ::core::ffi::c_int
-                    as ::core::ffi::c_uint,
+                representative: STATE_RENDER!(WINED3D_RS_COLORKEYENABLE),
                 apply: None,
             },
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 2 as ::core::ffi::c_int
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_COLOR_OP as ::core::ffi::c_int)
-                as ::core::ffi::c_uint,
+            state: STATE_TEXTURESTAGE!(2, WINED3D_TSS_COLOR_OP),
             content: wined3d_state_entry {
-                representative: WINED3D_RS_COLORKEYENABLE as ::core::ffi::c_int
-                    as ::core::ffi::c_uint,
+                representative: STATE_RENDER!(WINED3D_RS_COLORKEYENABLE),
                 apply: None,
             },
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 3 as ::core::ffi::c_int
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_COLOR_OP as ::core::ffi::c_int)
-                as ::core::ffi::c_uint,
+            state: STATE_TEXTURESTAGE!(3, WINED3D_TSS_COLOR_OP),
             content: wined3d_state_entry {
-                representative: WINED3D_RS_COLORKEYENABLE as ::core::ffi::c_int
-                    as ::core::ffi::c_uint,
+                representative: STATE_RENDER!(WINED3D_RS_COLORKEYENABLE),
                 apply: None,
             },
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 4 as ::core::ffi::c_int
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_COLOR_OP as ::core::ffi::c_int)
-                as ::core::ffi::c_uint,
+            state: STATE_TEXTURESTAGE!(4, WINED3D_TSS_COLOR_OP),
             content: wined3d_state_entry {
-                representative: WINED3D_RS_COLORKEYENABLE as ::core::ffi::c_int
-                    as ::core::ffi::c_uint,
+                representative: STATE_RENDER!(WINED3D_RS_COLORKEYENABLE),
                 apply: None,
             },
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 5 as ::core::ffi::c_int
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_COLOR_OP as ::core::ffi::c_int)
-                as ::core::ffi::c_uint,
+            state: STATE_TEXTURESTAGE!(5, WINED3D_TSS_COLOR_OP),
             content: wined3d_state_entry {
-                representative: WINED3D_RS_COLORKEYENABLE as ::core::ffi::c_int
-                    as ::core::ffi::c_uint,
+                representative: STATE_RENDER!(WINED3D_RS_COLORKEYENABLE),
                 apply: None,
             },
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 6 as ::core::ffi::c_int
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_COLOR_OP as ::core::ffi::c_int)
-                as ::core::ffi::c_uint,
+            state: STATE_TEXTURESTAGE!(6, WINED3D_TSS_COLOR_OP),
             content: wined3d_state_entry {
-                representative: WINED3D_RS_COLORKEYENABLE as ::core::ffi::c_int
-                    as ::core::ffi::c_uint,
+                representative: STATE_RENDER!(WINED3D_RS_COLORKEYENABLE),
                 apply: None,
             },
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 7 as ::core::ffi::c_int
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_COLOR_OP as ::core::ffi::c_int)
-                as ::core::ffi::c_uint,
+            state: STATE_TEXTURESTAGE!(7, WINED3D_TSS_COLOR_OP),
             content: wined3d_state_entry {
-                representative: WINED3D_RS_COLORKEYENABLE as ::core::ffi::c_int
-                    as ::core::ffi::c_uint,
+                representative: STATE_RENDER!(WINED3D_RS_COLORKEYENABLE),
                 apply: None,
             },
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 0 as ::core::ffi::c_int
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_RESULT_ARG as ::core::ffi::c_int)
-                as ::core::ffi::c_uint,
+            state: STATE_TEXTURESTAGE!(0, WINED3D_TSS_RESULT_ARG),
             content: wined3d_state_entry {
-                representative: WINED3D_RS_COLORKEYENABLE as ::core::ffi::c_int
-                    as ::core::ffi::c_uint,
+                representative: STATE_RENDER!(WINED3D_RS_COLORKEYENABLE),
                 apply: None,
             },
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_RESULT_ARG as ::core::ffi::c_int)
-                as ::core::ffi::c_uint,
+            state: STATE_TEXTURESTAGE!(1, WINED3D_TSS_RESULT_ARG),
             content: wined3d_state_entry {
-                representative: WINED3D_RS_COLORKEYENABLE as ::core::ffi::c_int
-                    as ::core::ffi::c_uint,
+                representative: STATE_RENDER!(WINED3D_RS_COLORKEYENABLE),
                 apply: None,
             },
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 2 as ::core::ffi::c_int
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_RESULT_ARG as ::core::ffi::c_int)
-                as ::core::ffi::c_uint,
+            state: STATE_TEXTURESTAGE!(2, WINED3D_TSS_RESULT_ARG),
             content: wined3d_state_entry {
-                representative: WINED3D_RS_COLORKEYENABLE as ::core::ffi::c_int
-                    as ::core::ffi::c_uint,
+                representative: STATE_RENDER!(WINED3D_RS_COLORKEYENABLE),
                 apply: None,
             },
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 3 as ::core::ffi::c_int
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_RESULT_ARG as ::core::ffi::c_int)
-                as ::core::ffi::c_uint,
+            state: STATE_TEXTURESTAGE!(3, WINED3D_TSS_RESULT_ARG),
             content: wined3d_state_entry {
-                representative: WINED3D_RS_COLORKEYENABLE as ::core::ffi::c_int
-                    as ::core::ffi::c_uint,
+                representative: STATE_RENDER!(WINED3D_RS_COLORKEYENABLE),
                 apply: None,
             },
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 4 as ::core::ffi::c_int
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_RESULT_ARG as ::core::ffi::c_int)
-                as ::core::ffi::c_uint,
+            state: STATE_TEXTURESTAGE!(4, WINED3D_TSS_RESULT_ARG),
             content: wined3d_state_entry {
-                representative: WINED3D_RS_COLORKEYENABLE as ::core::ffi::c_int
-                    as ::core::ffi::c_uint,
+                representative: STATE_RENDER!(WINED3D_RS_COLORKEYENABLE),
                 apply: None,
             },
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 5 as ::core::ffi::c_int
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_RESULT_ARG as ::core::ffi::c_int)
-                as ::core::ffi::c_uint,
+            state: STATE_TEXTURESTAGE!(5, WINED3D_TSS_RESULT_ARG),
             content: wined3d_state_entry {
-                representative: WINED3D_RS_COLORKEYENABLE as ::core::ffi::c_int
-                    as ::core::ffi::c_uint,
+                representative: STATE_RENDER!(WINED3D_RS_COLORKEYENABLE),
                 apply: None,
             },
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 6 as ::core::ffi::c_int
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_RESULT_ARG as ::core::ffi::c_int)
-                as ::core::ffi::c_uint,
+            state: STATE_TEXTURESTAGE!(6, WINED3D_TSS_RESULT_ARG),
             content: wined3d_state_entry {
-                representative: WINED3D_RS_COLORKEYENABLE as ::core::ffi::c_int
-                    as ::core::ffi::c_uint,
+                representative: STATE_RENDER!(WINED3D_RS_COLORKEYENABLE),
                 apply: None,
             },
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 7 as ::core::ffi::c_int
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_RESULT_ARG as ::core::ffi::c_int)
-                as ::core::ffi::c_uint,
+            state: STATE_TEXTURESTAGE!(7, WINED3D_TSS_RESULT_ARG),
             content: wined3d_state_entry {
-                representative: WINED3D_RS_COLORKEYENABLE as ::core::ffi::c_int
-                    as ::core::ffi::c_uint,
+                representative: STATE_RENDER!(WINED3D_RS_COLORKEYENABLE),
                 apply: None,
             },
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 0 as ::core::ffi::c_int
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_TEXTURE_TRANSFORM_FLAGS as ::core::ffi::c_int)
-                as ::core::ffi::c_uint,
+            state: STATE_TEXTURESTAGE!(0, WINED3D_TSS_TEXTURE_TRANSFORM_FLAGS),
             content: wined3d_state_entry {
-                representative: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 0 as ::core::ffi::c_int
-                        * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                    + WINED3D_TSS_TEXTURE_TRANSFORM_FLAGS as ::core::ffi::c_int)
-                    as ::core::ffi::c_uint,
+                representative: STATE_TEXTURESTAGE!(0, WINED3D_TSS_TEXTURE_TRANSFORM_FLAGS),
                 apply: Some(
                     glsl_fragment_pipe_tex_transform
                         as unsafe extern "C" fn(
@@ -2496,19 +1510,9 @@ static mut glsl_fragment_pipe_state_template: [wined3d_state_entry_template; 85]
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_TEXTURE_TRANSFORM_FLAGS as ::core::ffi::c_int)
-                as ::core::ffi::c_uint,
+            state: STATE_TEXTURESTAGE!(1, WINED3D_TSS_TEXTURE_TRANSFORM_FLAGS),
             content: wined3d_state_entry {
-                representative: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                        * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                    + WINED3D_TSS_TEXTURE_TRANSFORM_FLAGS as ::core::ffi::c_int)
-                    as ::core::ffi::c_uint,
+                representative: STATE_TEXTURESTAGE!(1, WINED3D_TSS_TEXTURE_TRANSFORM_FLAGS),
                 apply: Some(
                     glsl_fragment_pipe_tex_transform
                         as unsafe extern "C" fn(
@@ -2521,19 +1525,9 @@ static mut glsl_fragment_pipe_state_template: [wined3d_state_entry_template; 85]
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 2 as ::core::ffi::c_int
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_TEXTURE_TRANSFORM_FLAGS as ::core::ffi::c_int)
-                as ::core::ffi::c_uint,
+            state: STATE_TEXTURESTAGE!(2, WINED3D_TSS_TEXTURE_TRANSFORM_FLAGS),
             content: wined3d_state_entry {
-                representative: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 2 as ::core::ffi::c_int
-                        * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                    + WINED3D_TSS_TEXTURE_TRANSFORM_FLAGS as ::core::ffi::c_int)
-                    as ::core::ffi::c_uint,
+                representative: STATE_TEXTURESTAGE!(2, WINED3D_TSS_TEXTURE_TRANSFORM_FLAGS),
                 apply: Some(
                     glsl_fragment_pipe_tex_transform
                         as unsafe extern "C" fn(
@@ -2546,19 +1540,9 @@ static mut glsl_fragment_pipe_state_template: [wined3d_state_entry_template; 85]
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 3 as ::core::ffi::c_int
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_TEXTURE_TRANSFORM_FLAGS as ::core::ffi::c_int)
-                as ::core::ffi::c_uint,
+            state: STATE_TEXTURESTAGE!(3, WINED3D_TSS_TEXTURE_TRANSFORM_FLAGS),
             content: wined3d_state_entry {
-                representative: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 3 as ::core::ffi::c_int
-                        * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                    + WINED3D_TSS_TEXTURE_TRANSFORM_FLAGS as ::core::ffi::c_int)
-                    as ::core::ffi::c_uint,
+                representative: STATE_TEXTURESTAGE!(3, WINED3D_TSS_TEXTURE_TRANSFORM_FLAGS),
                 apply: Some(
                     glsl_fragment_pipe_tex_transform
                         as unsafe extern "C" fn(
@@ -2571,19 +1555,9 @@ static mut glsl_fragment_pipe_state_template: [wined3d_state_entry_template; 85]
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 4 as ::core::ffi::c_int
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_TEXTURE_TRANSFORM_FLAGS as ::core::ffi::c_int)
-                as ::core::ffi::c_uint,
+            state: STATE_TEXTURESTAGE!(4, WINED3D_TSS_TEXTURE_TRANSFORM_FLAGS),
             content: wined3d_state_entry {
-                representative: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 4 as ::core::ffi::c_int
-                        * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                    + WINED3D_TSS_TEXTURE_TRANSFORM_FLAGS as ::core::ffi::c_int)
-                    as ::core::ffi::c_uint,
+                representative: STATE_TEXTURESTAGE!(4, WINED3D_TSS_TEXTURE_TRANSFORM_FLAGS),
                 apply: Some(
                     glsl_fragment_pipe_tex_transform
                         as unsafe extern "C" fn(
@@ -2596,19 +1570,9 @@ static mut glsl_fragment_pipe_state_template: [wined3d_state_entry_template; 85]
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 5 as ::core::ffi::c_int
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_TEXTURE_TRANSFORM_FLAGS as ::core::ffi::c_int)
-                as ::core::ffi::c_uint,
+            state: STATE_TEXTURESTAGE!(5, WINED3D_TSS_TEXTURE_TRANSFORM_FLAGS),
             content: wined3d_state_entry {
-                representative: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 5 as ::core::ffi::c_int
-                        * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                    + WINED3D_TSS_TEXTURE_TRANSFORM_FLAGS as ::core::ffi::c_int)
-                    as ::core::ffi::c_uint,
+                representative: STATE_TEXTURESTAGE!(5, WINED3D_TSS_TEXTURE_TRANSFORM_FLAGS),
                 apply: Some(
                     glsl_fragment_pipe_tex_transform
                         as unsafe extern "C" fn(
@@ -2621,19 +1585,9 @@ static mut glsl_fragment_pipe_state_template: [wined3d_state_entry_template; 85]
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 6 as ::core::ffi::c_int
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_TEXTURE_TRANSFORM_FLAGS as ::core::ffi::c_int)
-                as ::core::ffi::c_uint,
+            state: STATE_TEXTURESTAGE!(6, WINED3D_TSS_TEXTURE_TRANSFORM_FLAGS),
             content: wined3d_state_entry {
-                representative: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 6 as ::core::ffi::c_int
-                        * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                    + WINED3D_TSS_TEXTURE_TRANSFORM_FLAGS as ::core::ffi::c_int)
-                    as ::core::ffi::c_uint,
+                representative: STATE_TEXTURESTAGE!(6, WINED3D_TSS_TEXTURE_TRANSFORM_FLAGS),
                 apply: Some(
                     glsl_fragment_pipe_tex_transform
                         as unsafe extern "C" fn(
@@ -2646,19 +1600,9 @@ static mut glsl_fragment_pipe_state_template: [wined3d_state_entry_template; 85]
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 7 as ::core::ffi::c_int
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_TEXTURE_TRANSFORM_FLAGS as ::core::ffi::c_int)
-                as ::core::ffi::c_uint,
+            state: STATE_TEXTURESTAGE!(7, WINED3D_TSS_TEXTURE_TRANSFORM_FLAGS),
             content: wined3d_state_entry {
-                representative: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 7 as ::core::ffi::c_int
-                        * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                    + WINED3D_TSS_TEXTURE_TRANSFORM_FLAGS as ::core::ffi::c_int)
-                    as ::core::ffi::c_uint,
+                representative: STATE_TEXTURESTAGE!(7, WINED3D_TSS_TEXTURE_TRANSFORM_FLAGS),
                 apply: Some(
                     glsl_fragment_pipe_tex_transform
                         as unsafe extern "C" fn(
@@ -2671,9 +1615,9 @@ static mut glsl_fragment_pipe_state_template: [wined3d_state_entry_template; 85]
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,
         },
         wined3d_state_entry_template {
-            state: 0 as ::core::ffi::c_uint,
+            state: 0,
             content: wined3d_state_entry {
-                representative: 0 as ::core::ffi::c_uint,
+                representative: 0,
                 apply: None,
             },
             extension: WINED3D_GL_EXT_NONE as ::core::ffi::c_int as ::core::ffi::c_uint,

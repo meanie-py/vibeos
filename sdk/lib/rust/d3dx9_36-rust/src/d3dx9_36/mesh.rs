@@ -11133,7 +11133,12 @@ unsafe extern "C" fn add_triangulation(array: *mut triangulation_array) -> *mut 
     item
 }
 unsafe extern "C" fn add_vertex_index(array: *mut word_array, vertex_index: WORD) -> HRESULT {
-    if reserve(array as *mut dynamic_array, (*array).count + 1, 0) == 0 {
+    if reserve(
+        array as *mut dynamic_array,
+        (*array).count + 1,
+        core::mem::size_of::<WORD>() as core::ffi::c_int,
+    ) == 0
+    {
         return E_OUTOFMEMORY;
     }
     let idx = (*array).count;
