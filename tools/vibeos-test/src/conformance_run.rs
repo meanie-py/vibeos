@@ -172,6 +172,30 @@ pub fn media_payload_gap(build: &Path, arch: &str, require_cobooted: bool) -> Op
     }
     None
 }
+/// The payloads the sweep's pytest drains: kmtest plus each of this arch's co-booted probes
+/// the media carries. A probe must be drained to its own done line: explorer runs Startup
+/// items one at a time, so a probe starts only after kmtest's sweep ends, and draining
+/// kmtest alone stopped reading 19.8 s into tebswitch32's 20 s run (PROBE_HUNG, conformance
+/// 20261219-190644-PHoyt1).
+pub fn drained_payloads(build: &Path, arch: &str) -> String {
+    let media: Vec<String> = fs::read(build.join("payload-selection.json"))
+        .ok()
+        .and_then(|raw| serde_json::from_slice::<Value>(&raw).ok())
+        .and_then(|v| v["payloads"].as_array().cloned())
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|v| v.as_str().map(str::to_owned))
+        .collect();
+    std::iter::once("kmtest")
+        .chain(
+            cobooted(arch)
+                .iter()
+                .copied()
+                .filter(|p| media.iter().any(|m| m == p)),
+        )
+        .collect::<Vec<_>>()
+        .join(",")
+}
 /// Grade each co-booted probe the media carries from the conformance serial. The verdict
 /// names its own reason: a hang is the WoW64 fs bug's symptom, so a missing `done` line
 /// is red, and a probe that never started (the guest died first) is told apart from one
@@ -494,7 +518,7 @@ fn once(
         "--arch".into(),
         pa.into(),
         "--payload".into(),
-        "kmtest".into(),
+        drained_payloads(&root.join(format!("build-{arch}")), arch),
         "--skip-clean-build".into(),
         "--timeout".into(),
         timeout.to_string(),
@@ -1030,6 +1054,25 @@ mod tests {
         assert!(with(r#"["kmtest","tebswitch32","doom"]"#, "amd64", false).is_some());
         assert!(with(r#"["kmtest","doom"]"#, "amd64", false).is_some());
         assert!(with(r#"["kmtest","tebswitch32"]"#, "i386", false).is_some());
+    }
+    #[test]
+    fn the_sweep_drains_every_cobooted_probe_on_the_media() {
+        let d = tempfile::tempdir().unwrap();
+        let media = |names: &str| {
+            fs::write(
+                d.path().join("payload-selection.json"),
+                format!(r#"{{"payloads":{names}}}"#),
+            )
+            .unwrap();
+        };
+        media(r#"["kmtest","tebswitch32"]"#);
+        assert_eq!(drained_payloads(d.path(), "amd64"), "kmtest,tebswitch32");
+        // A hand-built kmtest-only image drains kmtest alone.
+        media(r#"["kmtest"]"#);
+        assert_eq!(drained_payloads(d.path(), "amd64"), "kmtest");
+        // Not this arch's probe: never drained (nor accepted by the media check).
+        media(r#"["kmtest","tebswitch32"]"#);
+        assert_eq!(drained_payloads(d.path(), "arm64"), "kmtest");
     }
     #[test]
     fn a_cobooted_probe_is_graded_on_its_own_and_a_missing_done_is_red() {
