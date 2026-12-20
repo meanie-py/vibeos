@@ -166,6 +166,14 @@ impl Door<'_> {
         })
     }
 
+    /// The artifact store this build uses, named as `cli_build_entry` names it.
+    fn store_root(&self) -> PathBuf {
+        match self.args["artifact_store"].as_str().filter(|s| !s.is_empty()) {
+            Some(root) => root.into(),
+            None => vibeos_build::cli_build_entry::default_store(&self.entry_kwargs()),
+        }
+    }
+
     fn entry_kwargs(&self) -> Value {
         json!({"args": self.args, "arch": self.arch, "cfg": self.cfg, "build": self.build_dir,
                "cold": self.cold, "env": environ(), "home": home()})
@@ -263,7 +271,7 @@ impl Door<'_> {
             // Under the build dir's lock, and before anything configures or compiles.
             let arch = a["arch"].as_str().unwrap_or("").to_owned();
             let clock = Instant::now();
-            match crate::cli_seed::root().and_then(|seeds| crate::cli_seed::provision(self.repo(), &arch, &seeds)) {
+            match crate::cli_seed::root().and_then(|seeds| crate::cli_seed::provision(self.repo(), &arch, &seeds, &self.store_root())) {
                 Ok(got) => println!("[seed] build-{arch} from {} in {:.0}s: {got}", got["commit"], clock.elapsed().as_secs_f64()),
                 Err(e) => return refused(self, format!("--seed: {e}")),
             }
@@ -704,6 +712,7 @@ impl Host for Door<'_> {
                 let repo = self.repo().to_path_buf();
                 let kwargs = self.entry_kwargs();
                 let arch = kwargs["arch"].as_str().unwrap_or("").to_owned();
+                let store = self.store_root();
                 let result = self.supervised_scope(|door| {
                     vibeos_build::cli_build_entry::dispatch(
                         &repo,
@@ -713,7 +722,7 @@ impl Host for Door<'_> {
                 })?;
                 if self.args["publish_seed"] == true && result == 0 {
                     let record = crate::cli_seed::root()
-                        .and_then(|seeds| crate::cli_seed::publish(&repo, &arch, &seeds))
+                        .and_then(|seeds| crate::cli_seed::publish(&repo, &arch, &seeds, &store))
                         .map_err(|e| format!("the build is green, but --publish-seed failed: {e}"))?;
                     println!("[seed] published build-{arch} of {}", record["commit"]);
                 }
