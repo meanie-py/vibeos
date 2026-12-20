@@ -64,6 +64,7 @@ cardlib-rust 96
 cards-rust 8
 cc-rust 119
 cdfs-rust 396
+cdfslib-rust 1
 cdrom-rust 394
 certmgr-rust 182
 certutil-rust 28

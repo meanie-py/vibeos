@@ -4106,6 +4106,7 @@ sdk/lib/epsapi/CMakeLists.txt	1	# enum/modules.c # replaced by Rust (sdk/lib/rus
 sdk/lib/epsapi/CMakeLists.txt	1	# enum/processes.c # replaced by Rust (sdk/lib/rust/epsapi-rust/src/epsapi/processes.rs)
 sdk/lib/evtlib/CMakeLists.txt	1	# The single evtlib.c is flipped; the kernel `evtlib` target keeps only a stub TU
 sdk/lib/evtlib/CMakeLists.txt	1	# ── kernel: drop evtlib.c, link libevtlib_rust.a ────────────────────────
+sdk/lib/fslib/cdfslib/CMakeLists.txt	1	# cdfslib.c # replaced by Rust (sdk/lib/rust/cdfslib-rust/src/lib.rs)
 sdk/lib/fslib/vfatlib/CMakeLists.txt	1	# common.c # replaced by Rust (sdk/lib/rust/vfatlib-rust/src/vfatlib/common.rs)
 sdk/lib/fslib/vfatlib/CMakeLists.txt	1	# fat12.c # replaced by Rust (sdk/lib/rust/vfatlib-rust/src/vfatlib/fat12.rs)
 sdk/lib/fslib/vfatlib/CMakeLists.txt	1	# fat16.c # replaced by Rust (sdk/lib/rust/vfatlib-rust/src/vfatlib/fat16.rs)
