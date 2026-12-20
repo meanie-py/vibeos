@@ -23,6 +23,7 @@ Consequences you'll actually hit:
   cache hits). `vibeos-cli build` auto-provisions a missing dir and auto-migrates a legacy
   real-path one (loud one-time `canonize` rebuild that repopulates the cache). The old
   `cp -a` + sed-repoint ceremony is **retired** — never symlink or hand-copy a build dir.
+  `--seed` starts a missing one from a published green build (`disk-optimization.md`).
 - **Raw `cd build-<arch> && ninja` no longer works** — the baked paths only exist inside
   the mount. Use `bash ../tools/canon-run.sh ninja <target>` or `vibeos-cli build`. Plain
   `ninja` fails loudly by design.

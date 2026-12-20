@@ -259,6 +259,15 @@ impl Door<'_> {
             Some(f) => self.dir_lock = Some(f),
             None => return refused(self, "build-directory admission timed out; refusing unlocked work".into()),
         }
+        if self.args["seed"] == true {
+            // Under the build dir's lock, and before anything configures or compiles.
+            let arch = a["arch"].as_str().unwrap_or("").to_owned();
+            let clock = Instant::now();
+            match crate::cli_seed::root().and_then(|seeds| crate::cli_seed::provision(self.repo(), &arch, &seeds)) {
+                Ok(got) => println!("[seed] build-{arch} from {} in {:.0}s: {got}", got["commit"], clock.elapsed().as_secs_f64()),
+                Err(e) => return refused(self, format!("--seed: {e}")),
+            }
+        }
         if root.join("build-policy.paused").exists() {
             return refused(
                 self,
@@ -694,13 +703,21 @@ impl Host for Door<'_> {
             "build_supervised" => {
                 let repo = self.repo().to_path_buf();
                 let kwargs = self.entry_kwargs();
-                self.supervised_scope(|door| {
+                let arch = kwargs["arch"].as_str().unwrap_or("").to_owned();
+                let result = self.supervised_scope(|door| {
                     vibeos_build::cli_build_entry::dispatch(
                         &repo,
                         &json!({"op": "cli_build_entry_supervised", "kwargs": kwargs}),
                         door,
                     )
-                })
+                })?;
+                if self.args["publish_seed"] == true && result == 0 {
+                    let record = crate::cli_seed::root()
+                        .and_then(|seeds| crate::cli_seed::publish(&repo, &arch, &seeds))
+                        .map_err(|e| format!("the build is green, but --publish-seed failed: {e}"))?;
+                    println!("[seed] published build-{arch} of {}", record["commit"]);
+                }
+                Ok(result)
             }
             "build_supervisor_open" => Ok(self.open_supervisor(&a)),
             "build_supervisor_close" => Ok(self.close_supervisor()),

@@ -63,10 +63,13 @@ exec failures in 2,000 during a read-write pass, 0 with `-A`, and `-A` still sha
 extents. The kernel allows FIDEDUPERANGE on a read-only descriptor for root, so the
 service runs as root with `-A`. Never run a read-write pass by hand beside live lanes.
 
-**Do not seed a lane's build dir by copying another lane's**, even as a free reflink copy.
-The copy carries the other lane's mtimes, and ninja and cargo judge freshness by mtime, so
-outputs built from a different commit can look up to date. Build each lane normally; the
-caches make it fast and dedup makes it cheap.
+**Do not copy another lane's build dir by hand**, even as a free reflink copy. The copy
+carries the other lane's mtimes, and ninja and cargo judge freshness by mtime, so outputs
+built from a different commit can look up to date. The one supported way is
+`vibeos-cli build --arch X --seed`: it clones a published read-only snapshot
+(`--publish-seed`, from a green build of a clean tree) and dates every source by comparing
+its content with the snapshot's commit. Reflinks are copy-on-write, so a seeded lane cannot
+overwrite its neighbour's outputs, as shared build dirs did on ext4.
 
 ## Measurement
 

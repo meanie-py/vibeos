@@ -1,0 +1,442 @@
+//! Seeded build dirs: start a new worktree's `build-<arch>` from a published green build.
+//!
+//! `publish` clones a finished build's outputs (reflinks, so almost no disk) into a snapshot
+//! beside the commit they were built from. `provision` clones the snapshot into a worktree
+//! that has no build of that arch, and dates the sources so ninja and cargo, which judge by
+//! mtime, see what differs from that commit and nothing else.
+//!
+//! Copying a build dir by hand stays forbidden, because the copy's mtimes say nothing about
+//! the copier's sources. Here every date is derived from a content comparison:
+//! - a tracked file equal to the seed commit's gets one fixed old date. "Just before the
+//!   seed's build" is not old enough: an incrementally built tree keeps outputs for days;
+//! - every other file, and every directory above one, is dated now. A checkout's own date
+//!   will not do: a changed file checked out before the seed was built would look older than
+//!   the outputs made without it;
+//! - directories count because cargo cells list them as inputs.
+//!
+//! This lives here and not in vibeos-build, whose lib.rs is part of the artifact store's
+//! identity: adding a module there relinks every cell in every lane.
+use serde_json::{json, Value};
+use std::{
+    collections::BTreeSet,
+    ffi::OsStr,
+    fs::{self, File, OpenOptions},
+    os::unix::ffi::OsStrExt,
+    path::{Path, PathBuf},
+    process::Command,
+    time::{Duration, SystemTime, UNIX_EPOCH},
+};
+
+type Result<T> = std::result::Result<T, String>;
+const SCHEMA: &str = "vibeos-build-seed-v1";
+/// 2001-09-09. Older than any build, and not 0, which ninja reads as "missing".
+const OLD: Duration = Duration::from_secs(1_000_000_000);
+/// Files cells watch by mtime and no ninja edge makes; the build refreshes them by content.
+const STAMPS: [&str; 2] = [
+    ".cache/vibeos-build/artifact-identity.json",
+    ".cache/vibeos-build/artifact-toolchain.json",
+];
+const TARGETS: &str = "sdk/lib/rust/target";
+const TOOLCHAIN: &str = ".build-tools/llvm-mingw";
+
+/// Where snapshots live: on the worktrees' filesystem, since only there can they be reflinks.
+pub fn root() -> Result<PathBuf> {
+    if let Some(dir) = std::env::var_os("VIBEOS_SEED_DIR").filter(|d| !d.is_empty()) {
+        return Ok(dir.into());
+    }
+    let home = std::env::var_os("HOME").ok_or("HOME is not set; set VIBEOS_SEED_DIR")?;
+    Ok(Path::new(&home).join(".local/share/vibeos/seeds"))
+}
+
+fn at<T>(path: &Path, r: std::io::Result<T>) -> Result<T> {
+    r.map_err(|e| format!("{}: {e}", path.display()))
+}
+
+fn git(repo: &Path, args: &[&str]) -> Result<Vec<u8>> {
+    let out = Command::new("git").arg("-C").arg(repo).args(args).output().map_err(|e| format!("git: {e}"))?;
+    if !out.status.success() {
+        return Err(format!("git {}: {}", args.join(" "), String::from_utf8_lossy(&out.stderr).trim()));
+    }
+    Ok(out.stdout)
+}
+
+fn git_line(repo: &Path, args: &[&str]) -> Result<String> {
+    Ok(String::from_utf8_lossy(&git(repo, args)?).trim().to_owned())
+}
+
+fn git_paths(repo: &Path, args: &[&str]) -> Result<BTreeSet<PathBuf>> {
+    Ok(git(repo, args)?
+        .split(|b| *b == 0)
+        .filter(|p| !p.is_empty())
+        .map(|p| PathBuf::from(OsStr::from_bytes(p)))
+        .collect())
+}
+
+/// The build dir and the cargo target dirs of `arch` that exist under `base`.
+fn trees(base: &Path, arch: &str) -> Result<Vec<PathBuf>> {
+    let mut found = Vec::new();
+    let build = PathBuf::from(format!("build-{arch}"));
+    if base.join(&build).is_dir() {
+        found.push(build);
+    }
+    let targets = base.join(TARGETS);
+    if targets.is_dir() {
+        for entry in at(&targets, fs::read_dir(&targets))? {
+            let name = at(&targets, entry)?.file_name().to_string_lossy().into_owned();
+            if ["body-storage-v1", "cell-link-v1"].iter().any(|k| name.starts_with(&format!("{k}-{arch}-"))) {
+                found.push(Path::new(TARGETS).join(name));
+            }
+        }
+    }
+    found.sort();
+    Ok(found)
+}
+
+/// Clone each of `trees` from one base to another, a few at a time.
+fn clone_trees(from: &Path, to: &Path, trees: &[PathBuf]) -> Result<()> {
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let work = || -> Result<()> {
+        while let Some(tree) = trees.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed)) {
+            let dst = to.join(tree);
+            let parent = dst.parent().ok_or("a tree has no parent")?;
+            at(parent, fs::create_dir_all(parent))?;
+            // `always`: falling back to a real copy would write about 15 GiB without a word.
+            let out = Command::new("cp").args(["-a", "--reflink=always", "--"]).arg(from.join(tree)).arg(&dst)
+                .output().map_err(|e| format!("cp: {e}"))?;
+            if !out.status.success() {
+                let text = String::from_utf8_lossy(&out.stderr);
+                return Err(format!("cannot clone {}: {}", tree.display(), text.lines().next().unwrap_or("cp failed")));
+            }
+        }
+        Ok(())
+    };
+    std::thread::scope(|s| {
+        let jobs: Vec<_> = (0..4).map(|_| s.spawn(work)).collect();
+        jobs.into_iter().try_for_each(|j| j.join().map_err(|_| "a clone thread panicked".to_owned())?)
+    })
+}
+
+fn lock(root: &Path, arch: &str) -> Result<File> {
+    at(root, fs::create_dir_all(root))?;
+    let path = root.join(format!("{arch}.lock"));
+    at(&path, OpenOptions::new().create(true).read(true).append(true).open(&path))
+}
+
+fn toolchain(repo: &Path) -> Result<String> {
+    let link = repo.join(TOOLCHAIN);
+    Ok(at(&link, fs::canonicalize(&link))?.display().to_string())
+}
+
+/// The commit whose tree is exactly what is checked out, or why there is none.
+fn clean_commit(repo: &Path) -> Result<String> {
+    let tree = vibeos_build::warmth::worktree_tree(repo).map_err(|e| e.to_string())?;
+    if tree != git_line(repo, &["rev-parse", "HEAD^{tree}"])? {
+        return Err("the worktree has uncommitted changes".into());
+    }
+    git_line(repo, &["rev-parse", "HEAD"])
+}
+
+/// Publish this worktree's finished `arch` build. The caller holds the build dir's lock.
+pub fn publish(repo: &Path, arch: &str, root: &Path) -> Result<Value> {
+    let commit = clean_commit(repo)?;
+    let stamp = repo.join(format!("build-{arch}")).join(vibeos_build::provenance::STAMP_NAME);
+    let built: Value = serde_json::from_slice(&at(&stamp, fs::read(&stamp))?).map_err(|e| format!("{}: {e}", stamp.display()))?;
+    if built["head_sha"] != json!(commit) {
+        return Err(format!("build-{arch} was built at {}, not at {commit}", built["head_sha"]));
+    }
+    let held = lock(root, arch)?;
+    at(root, held.lock())?;
+    let (live, new, old) = (root.join(arch), root.join(format!("{arch}.new")), root.join(format!("{arch}.old")));
+    for left in [&new, &old] {
+        if left.exists() {
+            at(left, fs::remove_dir_all(left))?;
+        }
+    }
+    let trees = trees(repo, arch)?;
+    clone_trees(repo, &new, &trees)?;
+    let stamps: Vec<PathBuf> = STAMPS.iter().map(PathBuf::from).collect();
+    clone_trees(repo, &new, &stamps)?;
+    if clean_commit(repo)? != commit {
+        return Err("the worktree moved while its build was being published".into());
+    }
+    let record = json!({
+        "schema": SCHEMA, "arch": arch, "commit": commit, "toolchain": toolchain(repo)?,
+        "worktree": repo, "trees": trees, "livecd_sha256": built["boot_media_sha"],
+        "published": SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs()),
+    });
+    let path = new.join("seed.json");
+    at(&path, fs::write(&path, format!("{record}\n")))?;
+    if live.exists() {
+        at(&live, fs::rename(&live, &old))?;
+    }
+    at(&new, fs::rename(&new, &live))?;
+    if old.exists() {
+        at(&old, fs::remove_dir_all(&old))?;
+    }
+    Ok(record)
+}
+
+/// Start this worktree's `arch` build from the published one. The caller holds the build
+/// dir's lock. Every refusal comes before anything is written.
+pub fn provision(repo: &Path, arch: &str, root: &Path) -> Result<Value> {
+    if let Some(have) = trees(repo, arch)?.first() {
+        return Err(format!("{} already exists; --seed only starts a build that is not there", have.display()));
+    }
+    let held = lock(root, arch)?;
+    at(root, held.lock_shared())?;
+    let seed = root.join(arch);
+    let path = seed.join("seed.json");
+    if !path.is_file() {
+        return Err(format!("no published {arch} build in {}", root.display()));
+    }
+    let record: Value = serde_json::from_slice(&at(&path, fs::read(&path))?).map_err(|e| format!("{}: {e}", path.display()))?;
+    if record["schema"] != SCHEMA || record["arch"] != arch {
+        return Err(format!("{} is not a {SCHEMA} snapshot of {arch}", path.display()));
+    }
+    let text = |k: &str| record[k].as_str().ok_or(format!("{} has no {k}", path.display()));
+    let (commit, source) = (text("commit")?, text("worktree")?);
+    git(repo, &["merge-base", "--is-ancestor", commit, "HEAD"])
+        .map_err(|_| format!("the published build's commit {commit} is not an ancestor of HEAD"))?;
+    if toolchain(repo)? != text("toolchain")? {
+        return Err(format!("the published build used the toolchain {}", text("toolchain")?));
+    }
+    let alone = !others(repo)?;
+    let trees: Vec<PathBuf> = serde_json::from_value(record["trees"].clone()).map_err(|e| e.to_string())?;
+    let made = (|| {
+        clone_trees(&seed, repo, &trees)?;
+        // That build's receipt: nothing has been built here yet.
+        let stamp = repo.join(format!("build-{arch}")).join(vibeos_build::provenance::STAMP_NAME);
+        at(&stamp, fs::remove_file(&stamp))?;
+        let mut moved = 0;
+        for tree in &trees {
+            moved += repoint(&repo.join(tree), source, &repo.display().to_string())?;
+        }
+        for stamp in STAMPS {
+            let (from, to) = (seed.join(stamp), repo.join(stamp));
+            // Another arch's build may have seen other content here, so only its own
+            // refresh may touch the date.
+            if from.is_file() && (alone || !to.exists()) {
+                if to.exists() {
+                    at(&to, fs::remove_file(&to))?;
+                }
+                clone_trees(&seed, repo, &[stamp.into()])?;
+            }
+        }
+        let (dated, changed) = date_sources(repo, commit, alone)?;
+        Ok(json!({"commit": commit, "trees": trees.len(), "repointed": moved, "unchanged": dated, "changed": changed}))
+    })();
+    if made.is_err() {
+        // All of it ours: `trees` found none of these before the clone.
+        for tree in &trees {
+            let _ = fs::remove_dir_all(repo.join(tree));
+        }
+    }
+    made
+}
+
+/// Does this worktree hold build outputs of any arch?
+fn others(repo: &Path) -> Result<bool> {
+    for arch in ["i386", "amd64", "arm64"] {
+        if !trees(repo, arch)?.is_empty() {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// Rewrite the publisher's worktree path to this one in the records that name inputs. Cells
+/// list files the artifact store reported from outside the /tmp/vibeos mount, by real path:
+/// left alone, this worktree's cells would watch the publisher's sources and miss its own.
+fn repoint(dir: &Path, from: &str, to: &str) -> Result<usize> {
+    let (from, to) = (format!("{from}/"), format!("{to}/"));
+    let mut moved = 0;
+    for entry in at(dir, fs::read_dir(dir))? {
+        let entry = at(dir, entry)?;
+        let path = entry.path();
+        let kind = at(&path, entry.file_type())?;
+        if kind.is_dir() {
+            moved += repoint(&path, from.trim_end_matches('/'), to.trim_end_matches('/'))?;
+        } else if kind.is_file()
+            && (path.file_name() == Some(OsStr::new("output"))
+                || matches!(path.extension().and_then(OsStr::to_str), Some("d" | "json")))
+        {
+            let bytes = at(&path, fs::read(&path))?;
+            let Ok(text) = std::str::from_utf8(&bytes) else { continue };
+            if text.contains(&from) {
+                let when = at(&path, fs::metadata(&path).and_then(|m| m.modified()))?;
+                at(&path, fs::write(&path, text.replace(&from, &to)))?;
+                set_mtime(&path, when)?;
+                moved += 1;
+            }
+        }
+    }
+    Ok(moved)
+}
+
+/// Set a path's own mtime; of a symlink, the link's.
+fn set_mtime(path: &Path, when: SystemTime) -> Result<()> {
+    let since = when.duration_since(UNIX_EPOCH).map_err(|e| e.to_string())?;
+    let c = std::ffi::CString::new(path.as_os_str().as_bytes()).map_err(|e| e.to_string())?;
+    let times = [
+        libc::timespec { tv_sec: 0, tv_nsec: libc::UTIME_OMIT },
+        libc::timespec { tv_sec: since.as_secs() as libc::time_t, tv_nsec: since.subsec_nanos() as libc::c_long },
+    ];
+    // SAFETY: `c` and `times` outlive the call, which reads one path and two timespecs.
+    let rc = unsafe { libc::utimensat(libc::AT_FDCWD, c.as_ptr(), times.as_ptr(), libc::AT_SYMLINK_NOFOLLOW) };
+    at(path, if rc == 0 { Ok(()) } else { Err(std::io::Error::last_os_error()) })
+}
+
+/// Date the sources against `commit`. `alone`: no other build here. With one, a file may
+/// have changed back to the seed's content after that build read it, so nothing is made
+/// older; leaving a newer date only costs a rebuild. Returns (dated old, changed).
+fn date_sources(repo: &Path, commit: &str, alone: bool) -> Result<(usize, usize)> {
+    let mut changed = git_paths(repo, &["diff", "--name-only", "--no-renames", "--no-ext-diff", "--no-textconv", "-z", commit, "--"])?;
+    changed.extend(git_paths(repo, &["ls-files", "--others", "--exclude-standard", "-z"])?);
+    let above = |p: &Path| p.ancestors().skip(1).map(Path::to_path_buf).collect::<Vec<_>>();
+    let hot: BTreeSet<PathBuf> = changed.iter().flat_map(|p| above(p)).collect();
+    let now = SystemTime::now();
+    for p in changed.iter().chain(&hot) {
+        let path = repo.join(p);
+        // A deleted file, or a directory that went with it, has no date to set.
+        if path.symlink_metadata().is_ok() {
+            set_mtime(&path, now)?;
+        }
+    }
+    let mut dated = 0;
+    if alone {
+        let tracked = git_paths(repo, &["ls-files", "-z"])?;
+        let dirs: BTreeSet<PathBuf> = tracked.iter().flat_map(|p| above(p)).collect();
+        for p in tracked.difference(&changed).chain(dirs.difference(&hot)) {
+            set_mtime(&repo.join(p), UNIX_EPOCH + OLD)?;
+            dated += 1;
+        }
+    }
+    // Every date moved, so let git learn them once and not at each later `git status`. It
+    // exits 1 when a file is modified, which is fine here.
+    let _ = Command::new("git").arg("-C").arg(repo).args(["update-index", "-q", "--refresh"]).output();
+    Ok((dated, changed.len()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn write(root: &Path, path: &str, text: &str) {
+        let p = root.join(path);
+        fs::create_dir_all(p.parent().unwrap()).unwrap();
+        fs::write(p, text).unwrap();
+    }
+    fn mtime(p: &Path) -> Duration {
+        fs::metadata(p).unwrap().modified().unwrap().duration_since(UNIX_EPOCH).unwrap()
+    }
+    fn run(repo: &Path, args: &[&str]) {
+        let id = ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false"];
+        git(repo, &[&id[..], args].concat()).unwrap();
+    }
+    /// A repo, its i386 build at HEAD, and a second worktree of the same commit. On this
+    /// checkout's filesystem: /tmp may not be able to reflink.
+    fn lanes() -> (tempfile::TempDir, PathBuf, PathBuf, PathBuf) {
+        let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.cache");
+        fs::create_dir_all(&base).unwrap();
+        let tmp = tempfile::tempdir_in(base.canonicalize().unwrap()).unwrap();
+        let (a, b, seeds) = (tmp.path().join("lane"), tmp.path().join("lane-b"), tmp.path().join("seeds"));
+        fs::create_dir_all(&a).unwrap();
+        fs::create_dir_all(tmp.path().join("llvm")).unwrap();
+        run(&a, &["init", "-q"]);
+        write(&a, ".gitignore", "build-*/\n.cache/\ntarget/\n.build-tools\n");
+        for f in ["src/a.c", "src/sub/b.c", "lib/c.c", "lib/gone.c"] {
+            write(&a, f, f);
+        }
+        run(&a, &["add", "-A"]);
+        run(&a, &["commit", "-qm", "one"]);
+        run(&a, &["worktree", "add", "-q", "--detach", b.to_str().unwrap()]);
+        for w in [&a, &b] {
+            fs::create_dir_all(w.join(".build-tools")).unwrap();
+            std::os::unix::fs::symlink(tmp.path().join("llvm"), w.join(TOOLCHAIN)).unwrap();
+        }
+        let head = git_line(&a, &["rev-parse", "HEAD"]).unwrap();
+        write(&a, "build-i386/.vibeos-build-stamp.json", &json!({"head_sha": head}).to_string());
+        write(&a, "build-i386/a.o", "object");
+        write(&a, "build-i386/x.d", &format!("x: {0}/src {0}-b/src /tmp/vibeos/src\n", a.display()));
+        write(&a, "sdk/lib/rust/target/cell-link-v1-i386-0/out", "i386");
+        write(&a, "sdk/lib/rust/target/cell-link-v1-amd64-0/out", "amd64");
+        for s in STAMPS {
+            write(&a, s, "{}");
+        }
+        (tmp, a, b, seeds)
+    }
+
+    #[test]
+    fn a_seeded_lane_sees_its_own_changes_and_nothing_else_as_new() {
+        let (_tmp, a, b, seeds) = lanes();
+        publish(&a, "i386", &seeds).unwrap();
+        // Changed BEFORE the seed was built, by date: content has to decide, not the date.
+        write(&b, "src/sub/b.c", "edited");
+        set_mtime(&b.join("src/sub/b.c"), UNIX_EPOCH + Duration::from_secs(1_100_000_000)).unwrap();
+        fs::remove_file(b.join("lib/gone.c")).unwrap();
+        write(&b, "new/n.c", "untracked");
+        let got = provision(&b, "i386", &seeds).unwrap();
+        assert_eq!(got["changed"], 3, "edited, deleted, untracked: {got}");
+        let object = mtime(&b.join("build-i386/a.o"));
+        assert_eq!(object, mtime(&a.join("build-i386/a.o")), "outputs keep their dates");
+        for new in ["src/sub/b.c", "src/sub", "src", "lib", "new/n.c", "new"] {
+            assert!(mtime(&b.join(new)) > object, "{new} must look newer than the outputs");
+        }
+        for old in ["src/a.c", "lib/c.c", ".gitignore"] {
+            assert_eq!(mtime(&b.join(old)), OLD, "{old} is the seed's");
+        }
+        assert!(!b.join("build-i386/.vibeos-build-stamp.json").exists(), "nothing was built here yet");
+        assert!(!b.join("sdk/lib/rust/target/cell-link-v1-amd64-0").exists(), "one arch at a time");
+        assert_eq!(git_line(&b, &["status", "--short", "lib/c.c"]).unwrap(), "");
+    }
+
+    #[test]
+    fn records_name_this_worktree_and_not_one_whose_path_merely_starts_the_same() {
+        let (_tmp, a, b, seeds) = lanes();
+        publish(&a, "i386", &seeds).unwrap();
+        let before = mtime(&a.join("build-i386/x.d"));
+        assert_eq!(provision(&b, "i386", &seeds).unwrap()["repointed"], 1);
+        let want = format!("x: {0}/src {0}/src /tmp/vibeos/src\n", b.display());
+        assert_eq!(fs::read_to_string(b.join("build-i386/x.d")).unwrap(), want);
+        assert_eq!(mtime(&b.join("build-i386/x.d")), before);
+    }
+
+    #[test]
+    fn beside_another_build_no_source_is_made_older() {
+        let (_tmp, a, b, seeds) = lanes();
+        publish(&a, "i386", &seeds).unwrap();
+        write(&b, "build-amd64/a.o", "object");
+        let before = mtime(&b.join("src/a.c"));
+        write(&b, "lib/c.c", "edited");
+        assert_eq!(provision(&b, "i386", &seeds).unwrap()["unchanged"], 0);
+        assert_eq!(mtime(&b.join("src/a.c")), before);
+        assert!(mtime(&b.join("lib/c.c")) > mtime(&b.join("build-i386/a.o")));
+    }
+
+    #[test]
+    fn refusals_name_their_reason_and_leave_the_worktree_alone() {
+        let (tmp, a, b, seeds) = lanes();
+        let refused = |why: &str| {
+            let e = provision(&b, "i386", &seeds).unwrap_err();
+            assert!(e.contains(why), "{e}");
+            assert!(!b.join("build-i386").exists());
+        };
+        refused("no published i386 build");
+        write(&a, "src/a.c", "dirty");
+        assert!(publish(&a, "i386", &seeds).unwrap_err().contains("uncommitted"));
+        run(&a, &["commit", "-qam", "two"]);
+        assert!(publish(&a, "i386", &seeds).unwrap_err().contains("was built at"));
+        let head = git_line(&a, &["rev-parse", "HEAD"]).unwrap();
+        write(&a, "build-i386/.vibeos-build-stamp.json", &json!({"head_sha": head}).to_string());
+        publish(&a, "i386", &seeds).unwrap();
+        refused("not an ancestor");
+        run(&b, &["checkout", "-q", "--detach", &head]);
+        fs::create_dir_all(tmp.path().join("other")).unwrap();
+        fs::remove_file(b.join(TOOLCHAIN)).unwrap();
+        std::os::unix::fs::symlink(tmp.path().join("other"), b.join(TOOLCHAIN)).unwrap();
+        refused("toolchain");
+        write(&b, "build-i386/mine", "mine");
+        assert!(provision(&b, "i386", &seeds).unwrap_err().contains("already exists"));
+        assert_eq!(fs::read_to_string(b.join("build-i386/mine")).unwrap(), "mine");
+    }
+}
