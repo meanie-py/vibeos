@@ -10,6 +10,7 @@ pub use workers::WorkerCounts;
 mod charge;
 pub use charge::{Account, Charge};
 mod rundown;
+pub mod wow64;
 pub use ownership::{
     Callback, CaptureError, CapturedUnicode, NameError, ObRef, ObjectReferences, PoolBox, PoolBuffer,
     Retired, TaggedPool, TerminatedUnicode,

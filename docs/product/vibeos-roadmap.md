@@ -874,6 +874,18 @@ Each bullet: idea, source, evidence it is still owed (checked against origin/mas
   another CPU's IRQL) and the software-interrupt paths that keep `halp_cpu_state()` across a lower.
   The full list is the `PCR_FETCH_ARM64` rows in `tools/lint-baseline/scan_prcb_unpinned.txt`;
   clear it first. `pinned_prcb()` already checks its callers on arm64.
+- **amd64 win32k BUGCHECK 0x1E in ftGdiGetTextCharsetInfo under 32-bit wordpad (OPEN, found
+  2026-12-18 by fex, 1 of 12 appstorm32 boots at `--smp 2`; unowned).** Run 6 of
+  `/tmp/vibeos-cli/20261218-093343-SXFUwf-smoke-amd64` (`payload6/amd64-uefi_serial.log:11444`):
+  `0x1E (c0000005, win32k.sys+0x87E75, 0xfffff8807490a830, 0)`, symbolized by the smoke as
+  `win32k.sys!ftGdiGetTextCharsetInfo+0x25`, `sdk/lib/rust/win32k-rust/src/freetype.rs:5966`
+  (the non-x86 `extern "C"` export; its body is `ftGdiGetTextCharsetInfo_impl`). Stack:
+  `win32k.sys+0xD098D` (the caller), then ntoskrnl `+0x161F10`, `+0x1640F`, `+0x63FC`,
+  `+0x92F48`, `+0x5EF7` (the syscall path). It fired just after appstorm32's mspaint passed,
+  while the 32-bit wordpad was loading RICHED20 and oleaut32 from syswow64: a charset query
+  from a WoW64 caller, so suspect a DC or font object the 32-bit path left NULL or stale, or a
+  thunked `FONTSIGNATURE` pointer. The other 11 boots ran wordpad clean. Next step: symbolize
+  `+0xD098D` against that run's win32k.sys and read `_impl` for the faulting dereference.
 - **Struct layouts the C comparison newly reports or cannot check (OPEN, filed 2026-12-19 by
   lint-rs).** `scan_struct_vs_clang` used to skip these silently; they are the two marked blocks in
   `tools/lint-baseline/scan_struct_vs_clang.txt`. From reading the call sites, none of the seven
