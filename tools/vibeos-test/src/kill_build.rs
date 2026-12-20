@@ -218,9 +218,9 @@ mod tests {
         let mut c = Command::new("/bin/sh");
         c.arg0(&sh).args(["-c", &body, "--root"]).arg(repo).args(["cli", "build", "--arch", arch]);
         let child = c.spawn().unwrap();
-        let end = Instant::now() + Duration::from_secs(20);
+        let mut end = test_budget::fixed(Duration::from_secs(20));
         while !ready.exists() || tree(&table(), child.id() as i32).len() < 2 {
-            assert!(Instant::now() < end, "the fake build never started");
+            end.check(|| "the fake build never started".into());
             std::thread::sleep(Duration::from_millis(20));
         }
         child
