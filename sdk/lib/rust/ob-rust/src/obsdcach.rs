@@ -1,3 +1,4 @@
+use ntkrnl_sys::token::{with_token, BelowDispatch};
 use ntkrnl_sys::base::*;
 use ntkrnl_sys::ex::*;
 use ntkrnl_sys::interlocked::*;
@@ -239,20 +240,23 @@ pub unsafe extern "system" fn ObDereferenceSecurityDescriptor(
     }
 
     let Index = ((*SdHeader).FullHash as usize) % SD_CACHE_ENTRIES;
-    let CacheEntry = &mut ObsSecurityDescriptorCache[Index] as POB_SD_CACHE_LIST;
-
-    ObpSdAcquireLock(CacheEntry);
-
-    if InterlockedExchangeAdd(
-        core::ptr::addr_of_mut!((*SdHeader).RefCount) as *mut LONG,
-        -Count,
-    ) == Count
-    {
-        let SdHeader = ObpDestroySecurityDescriptorHeader(SdHeader);
-        ObpSdReleaseLock(CacheEntry);
-        ExFreePool(SdHeader);
-    } else {
-        ObpSdReleaseLock(CacheEntry);
+    let entry = &raw mut ObsSecurityDescriptorCache[Index];
+    // Only the thread removing the final bias unlinks the header. Free it
+    // after releasing the bucket and restoring the caller's APC state.
+    let removed = with_token::<BelowDispatch, _>(|mut run| {
+        run.with_push_lock(&raw mut (*entry).PushLock, ntkrnl_sys::locks::Mode::Exclusive, || {
+            if InterlockedExchangeAdd(
+                core::ptr::addr_of_mut!((*SdHeader).RefCount) as *mut LONG,
+                -Count,
+            ) == Count {
+                Some(ObpDestroySecurityDescriptorHeader(SdHeader))
+            } else {
+                None
+            }
+        })
+    });
+    if let Some(header) = removed {
+        ExFreePool(header);
     }
 }
 

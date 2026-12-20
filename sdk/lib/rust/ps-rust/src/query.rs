@@ -1,3 +1,4 @@
+use ntkrnl_sys::token::{with_token, BelowDispatch};
 use ntkrnl_sys::ddk::*;
 // ke globals across the crate boundary as link symbols (#[no_mangle] in
 // ntoskrnl-rust ke/*). crate-split Phase 1b.
@@ -1222,6 +1223,20 @@ pub unsafe extern "system" fn NtSetInformationProcess(
     ProcessInformation: PVOID,
     ProcessInformationLength: ULONG,
 ) -> NTSTATUS {
+    with_token::<BelowDispatch, _>(|mut run| {
+        set_process_information(
+            &mut run, ProcessHandle, ProcessInformationClass, ProcessInformation, ProcessInformationLength,
+        )
+    })
+}
+
+unsafe fn set_process_information(
+    run: &mut ntkrnl_sys::token::RunToken<'_, BelowDispatch>,
+    ProcessHandle: HANDLE,
+    ProcessInformationClass: PROCESSINFOCLASS,
+    ProcessInformation: PVOID,
+    ProcessInformationLength: ULONG,
+) -> NTSTATUS {
     let ProcessHandle = opaque_ptr(ProcessHandle);
     let ProcessInformation = opaque_ptr(ProcessInformation);
     let mut Process: PEPROCESS = core::ptr::null_mut();
@@ -1248,8 +1263,6 @@ pub unsafe extern "system" fn NtSetInformationProcess(
     let mut NoExecute: ULONG = 0;
     let mut VdmPower: ULONG = 0;
     let mut HasPrivilege: BOOLEAN;
-    let mut Next: PLIST_ENTRY;
-    let mut Thread: PETHREAD;
 
     if ProcessInformationClass as u32 == crate::mitigation::PROCESS_MITIGATION_POLICY_CLASS {
         return crate::mitigation::set_process_mitigation(
@@ -1489,18 +1502,14 @@ pub unsafe extern "system" fn NtSetInformationProcess(
                 Boost = match ntkrnl_sys::probe::read_back(ProcessInformation as PULONG) { Ok(v) => v, Err(s) => { Status = s; break 'class; } };
 
                 if ExAcquireRundownProtection(core::ptr::addr_of_mut!((*process).RundownProtect)) != 0 {
-                    KeEnterCriticalRegion();
-                    ExAcquirePushLockShared(core::ptr::addr_of_mut!((*process).ProcessLock));
-
-                    Next = (*process).ThreadListHead.Flink;
-                    while Next != core::ptr::addr_of_mut!((*process).ThreadListHead) {
-                        Thread = CONTAINING_RECORD!(Next, _ETHREAD, ThreadListEntry) as PETHREAD;
-                        KeBoostPriorityThread(core::ptr::addr_of_mut!((*(Thread as *mut _ETHREAD)).Tcb), Boost as KPRIORITY);
-                        Next = (*Next).Flink;
-                    }
-
-                    ExReleasePushLockShared(core::ptr::addr_of_mut!((*process).ProcessLock));
-                    KeLeaveCriticalRegion();
+                    run.with_push_lock(&raw mut (*process).ProcessLock, ntkrnl_sys::locks::Mode::Shared, || {
+                        let mut Next = (*process).ThreadListHead.Flink;
+                        while Next != core::ptr::addr_of_mut!((*process).ThreadListHead) {
+                            let Thread = CONTAINING_RECORD!(Next, _ETHREAD, ThreadListEntry) as PETHREAD;
+                            KeBoostPriorityThread(core::ptr::addr_of_mut!((*(Thread as *mut _ETHREAD)).Tcb), Boost as KPRIORITY);
+                            Next = (*Next).Flink;
+                        }
+                    });
                     ExReleaseRundownProtection(core::ptr::addr_of_mut!((*process).RundownProtect));
 
                     Status = STATUS_SUCCESS;
@@ -1541,13 +1550,9 @@ pub unsafe extern "system" fn NtSetInformationProcess(
                     if !(*process).Job.is_null() {
                         Status = STATUS_NOT_IMPLEMENTED;
                     } else if ExAcquireRundownProtection(core::ptr::addr_of_mut!((*process).RundownProtect)) != 0 {
-                        KeEnterCriticalRegion();
-                        ExAcquirePushLockShared(core::ptr::addr_of_mut!((*process).ProcessLock));
-
-                        KeSetAffinityProcess(core::ptr::addr_of_mut!((*process).Pcb), ValidAffinity);
-
-                        ExReleasePushLockShared(core::ptr::addr_of_mut!((*process).ProcessLock));
-                        KeLeaveCriticalRegion();
+                        run.with_push_lock(&raw mut (*process).ProcessLock, ntkrnl_sys::locks::Mode::Shared, || {
+                            KeSetAffinityProcess(core::ptr::addr_of_mut!((*process).Pcb), ValidAffinity);
+                        });
                         ExReleaseRundownProtection(core::ptr::addr_of_mut!((*process).RundownProtect));
 
                         Status = STATUS_SUCCESS;
@@ -1565,20 +1570,16 @@ pub unsafe extern "system" fn NtSetInformationProcess(
                 DisableBoost = match ntkrnl_sys::probe::read_back(ProcessInformation as *const BOOLEAN) { Ok(v) => v, Err(s) => { Status = s; break 'class; } };
 
                 if ExAcquireRundownProtection(core::ptr::addr_of_mut!((*process).RundownProtect)) != 0 {
-                    KeEnterCriticalRegion();
-                    ExAcquirePushLockShared(core::ptr::addr_of_mut!((*process).ProcessLock));
+                    run.with_push_lock(&raw mut (*process).ProcessLock, ntkrnl_sys::locks::Mode::Shared, || {
+                        KeSetDisableBoostProcess(core::ptr::addr_of_mut!((*process).Pcb), DisableBoost);
 
-                    KeSetDisableBoostProcess(core::ptr::addr_of_mut!((*process).Pcb), DisableBoost);
-
-                    Next = (*process).ThreadListHead.Flink;
-                    while Next != core::ptr::addr_of_mut!((*process).ThreadListHead) {
-                        Thread = CONTAINING_RECORD!(Next, _ETHREAD, ThreadListEntry) as PETHREAD;
-                        KeSetDisableBoostThread(core::ptr::addr_of_mut!((*(Thread as *mut _ETHREAD)).Tcb), DisableBoost);
-                        Next = (*Next).Flink;
-                    }
-
-                    ExReleasePushLockShared(core::ptr::addr_of_mut!((*process).ProcessLock));
-                    KeLeaveCriticalRegion();
+                        let mut Next = (*process).ThreadListHead.Flink;
+                        while Next != core::ptr::addr_of_mut!((*process).ThreadListHead) {
+                            let Thread = CONTAINING_RECORD!(Next, _ETHREAD, ThreadListEntry) as PETHREAD;
+                            KeSetDisableBoostThread(core::ptr::addr_of_mut!((*(Thread as *mut _ETHREAD)).Tcb), DisableBoost);
+                            Next = (*Next).Flink;
+                        }
+                    });
                     ExReleaseRundownProtection(core::ptr::addr_of_mut!((*process).RundownProtect));
 
                     Status = STATUS_SUCCESS;
