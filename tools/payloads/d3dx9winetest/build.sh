@@ -12,6 +12,8 @@
 # not "wine"): what Wine's C fails too is not reported as ours.
 # D3DX9_PAGEHEAP="mesh effect" runs those suites once more at the end with page heap on, so a heap
 # overrun faults at the store that did it instead of later, in ntdll's free lists.
+# Every allocation then takes whole pages: raise payload.yaml's vm_memory for such a run. At 1536M
+# mesh ran out of commit in Mesa ("[MM] commit limit: refused") and stopped on a breakpoint.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

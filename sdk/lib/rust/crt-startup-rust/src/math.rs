@@ -71,17 +71,17 @@ pub unsafe extern "C" fn exp2(x: f64) -> f64 {
     pow(*(&raw const two as *const f64), x)
 }
 
-#[cfg(target_arch = "x86")]
 #[no_mangle]
 pub unsafe extern "C" fn exp2f(x: f32) -> f32 {
-    exp2(x as f64) as f32
-}
-
-#[cfg(not(target_arch = "x86"))]
-#[no_mangle]
-pub unsafe extern "C" fn exp2f(x: f32) -> f32 {
-    let two = core::ptr::read_volatile(&raw const TWO_F32);
-    powf(*(&raw const two as *const f32), x)
+    #[cfg(target_arch = "x86")]
+    {
+        exp2(x as f64) as f32
+    }
+    #[cfg(not(target_arch = "x86"))]
+    {
+        let two = core::ptr::read_volatile(&raw const TWO_F32);
+        powf(*(&raw const two as *const f32), x)
+    }
 }
 
 // math/i386/sqrtf.c
