@@ -7,7 +7,7 @@ use ntkrnl_sys::ddk::{
     RtlOpenCurrentUser, RtlUnicodeStringToInteger, ZwClose, ZwOpenKey, ZwQueryValueKey,
     ZwSetValueKey, _KEY_VALUE_PARTIAL_INFORMATION, KPROCESSOR_MODE, ExSystemExceptionFilter,
 };
-use ntkrnl_sys::probe::*;
+use ntkrnl_sys::token::{with_token, BelowDispatch};
 use ntkrnl_sys::{opaque_ptr, opaque_ptr_const};
 
 // w! — NUL-terminated UTF-16 array from an ASCII literal (2-aligned 'static;
@@ -415,37 +415,24 @@ pub unsafe extern "system" fn NtQueryDefaultLocale(
     UserProfile: BOOLEAN,
     DefaultLocaleId: PLCID,
 ) -> NTSTATUS {
-    let Status = 'seh: {
-        if KeGetPreviousMode() != 0i8 {
-            if let Err(e) = probe_user_buffer_write(
-                DefaultLocaleId as *const core::ffi::c_void,
-                core::mem::size_of::<LCID>(),
-                core::mem::align_of::<LCID>(),
-                KeGetPreviousMode(),
-            ) {
-                break 'seh e;
-            }
-        }
-
-        if UserProfile != 0 {
-            if let Err(e) = write_user(DefaultLocaleId, MmGetSessionLocaleId(), KeGetPreviousMode())
-            {
-                break 'seh e;
-            }
-        } else {
-            if let Err(e) = write_user(
-                DefaultLocaleId,
-                PsDefaultSystemLocaleId,
-                KeGetPreviousMode(),
-            ) {
-                break 'seh e;
-            }
-        }
-
-        STATUS_SUCCESS
-    };
-
-    Status
+    // The caller's mode is stable across the session lookup. Probe before
+    // reading either locale, then fault-protect the actual write as well.
+    let mode = KeGetPreviousMode();
+    with_token::<BelowDispatch, _>(|mut token| {
+        token.probe_write_bytes::<{ core::mem::size_of::<LCID>() }>(
+            DefaultLocaleId.cast(),
+            core::mem::align_of::<LCID>(),
+            mode,
+            || {
+                let value = if UserProfile != 0 {
+                    MmGetSessionLocaleId()
+                } else {
+                    PsDefaultSystemLocaleId
+                };
+                value.to_ne_bytes()
+            },
+        ).err().unwrap_or(STATUS_SUCCESS)
+    })
 }
 
 #[no_mangle]
@@ -598,26 +585,15 @@ pub unsafe extern "system" fn NtSetDefaultLocale(
 #[no_mangle]
 pub unsafe extern "system" fn NtQueryInstallUILanguage(LanguageId: *mut LANGID) -> NTSTATUS {
     let LanguageId = opaque_ptr(LanguageId);
-    let Status = 'seh: {
-        if KeGetPreviousMode() != 0i8 {
-            if let Err(e) = probe_user_buffer_write(
-                LanguageId as *const core::ffi::c_void,
-                core::mem::size_of::<LANGID>(),
-                core::mem::align_of::<LANGID>(),
-                KeGetPreviousMode(),
-            ) {
-                break 'seh e;
-            }
-        }
-
-        if let Err(e) = write_user(LanguageId, PsInstallUILanguageId, KeGetPreviousMode()) {
-            break 'seh e;
-        }
-
-        STATUS_SUCCESS
-    };
-
-    Status
+    let mode = KeGetPreviousMode();
+    with_token::<BelowDispatch, _>(|mut token| {
+        token.probe_write_bytes::<{ core::mem::size_of::<LANGID>() }>(
+            LanguageId.cast(),
+            core::mem::align_of::<LANGID>(),
+            mode,
+            || PsInstallUILanguageId.to_ne_bytes(),
+        ).err().unwrap_or(STATUS_SUCCESS)
+    })
 }
 
 #[no_mangle]
@@ -630,32 +606,20 @@ pub unsafe extern "system" fn NtQueryDefaultUILanguage(LanguageId: *mut LANGID) 
         &mut SafeLanguageId,
     );
 
-    let FinalStatus = 'seh: {
-        if KeGetPreviousMode() != 0i8 {
-            if let Err(e) = probe_user_buffer_write(
-                LanguageId as *const core::ffi::c_void,
-                core::mem::size_of::<LANGID>(),
-                core::mem::align_of::<LANGID>(),
-                KeGetPreviousMode(),
-            ) {
-                break 'seh e;
-            }
-        }
-
-        if Status >= 0 {
-            if let Err(e) = write_user(LanguageId, SafeLanguageId, KeGetPreviousMode()) {
-                break 'seh e;
-            }
-        } else {
-            if let Err(e) = write_user(LanguageId, PsInstallUILanguageId, KeGetPreviousMode()) {
-                break 'seh e;
-            }
-        }
-
-        STATUS_SUCCESS
-    };
-
-    FinalStatus
+    // Registry lookup still precedes the probe. Its failure selects the
+    // installed language, while a fault writing the output is returned.
+    let mode = KeGetPreviousMode();
+    with_token::<BelowDispatch, _>(|mut token| {
+        token.probe_write_bytes::<{ core::mem::size_of::<LANGID>() }>(
+            LanguageId.cast(),
+            core::mem::align_of::<LANGID>(),
+            mode,
+            || {
+                let value = if Status >= 0 { SafeLanguageId } else { PsInstallUILanguageId };
+                value.to_ne_bytes()
+            },
+        ).err().unwrap_or(STATUS_SUCCESS)
+    })
 }
 
 #[no_mangle]
