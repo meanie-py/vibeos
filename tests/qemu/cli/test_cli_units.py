@@ -999,9 +999,7 @@ def test_cargo_link_sees_a_cell_declared_with_a_variable(cargo_link_repo: Path):
         "/tmp/vibeos/build-amd64/bar/v.dll: /tmp/vibeos/sdk/lib/rust/bar-rust/src/lib.rs\n"
     )
     lst = cargo_link_repo / "build-amd64" / "boot" / "livecd.cmake.lst"
-    lst.write_text(
-        lst.read_text() + "reactos/system32/v.dll=/tmp/vibeos/build-amd64/bar/v.dll\n"
-    )
+    lst.write_text(lst.read_text() + "reactos/system32/v.dll=/tmp/vibeos/build-amd64/bar/v.dll\n")
     for t in (src, cargo_link_repo / "sdk/lib/rust/bar-rust/Cargo.toml"):
         os.utime(t, (1000, 1000))
     for t in ("bar.exe", "v.dll"):

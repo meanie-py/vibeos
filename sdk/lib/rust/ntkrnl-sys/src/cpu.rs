@@ -339,7 +339,7 @@ pub unsafe fn pinned_prcb() -> *mut ddk::_KPRCB {
             };
             if unmasked {
                 crate::ke::KeBugCheckEx(
-                    0x9,
+                    crate::bugcodes::IRQL_NOT_GREATER_OR_EQUAL,
                     irql as _,
                     crate::base::DISPATCH_LEVEL as _,
                     core::panic::Location::caller().line() as _,
