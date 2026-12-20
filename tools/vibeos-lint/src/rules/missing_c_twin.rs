@@ -3,7 +3,8 @@
 //! missing file used to be skipped: they passed with nothing to check. This makes the gap
 //! itself the finding, so deleting flipped C cannot turn them off unseen.
 //!
-//! Fix: point `VIBEOS_C_ORACLE_ROOT` at `tools/codegen upstream oracle`'s tree. The baseline
+//! Fix: point `VIBEOS_C_ORACLE_ROOT` at a tree holding the baseline C, exported from git
+//! (`tools/codegen upstream oracle`, which will make one, is planned and not built). The baseline
 //! is the rows that had no C when the rule landed: generated files and registry guesses.
 use crate::oracle_root::{flipped, from_env, ENV};
 use crate::{Corpus, Rule};
