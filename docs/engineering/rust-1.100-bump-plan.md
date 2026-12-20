@@ -56,12 +56,15 @@ crates (the `rust_ub_deny` ratchet is the one that can fail), any codegen change
 **Progress (branch `rust-1100-prep`, drafted 2026-12-20 under the fleet build hold, NOT yet
 compiled or tested):** item 2 done (`tools/vibeos-build/src/toolchain_pin.rs` reads
 `rust-toolchain.toml`; the Python fixtures read it with `tomllib`); item 3 done (rustfmt + the
-three extra targets declared); item 1 partly done: `link_guard` (the measured failure) and
-`collect_diagnostics` (which already failed closed on zero units) read both layouts, each
-with a fixture. Still on the old layout only: `trim.rs`, `vibeos-lint/src/binary/warnings.rs`,
-`warning_census.rs`, `cli_inventory.rs`, `replay_sample.rs`, `cargo_units.rs`,
-`cli_build_checks.rs:322`, `tools/audit-captures.sh`, `tools/ntdll-gated-oracle/run.sh`. Items 4
-and 6 not started.
+three extra targets declared); item 4 done (the sigaction cast). Item 1, both layouts with a
+fixture each: `link_guard`, `collect_diagnostics`, `cargo_units` (so the `rust_warnings_deny`
+gate and apply-rustc-suggestions) and `warning_census`. The 1.100 shape is MEASURED, from the
+target dir the 2026-12-10 worktree left (`vibeos-rust1100/sdk/lib/rust/target/cell-link-v1-amd64-25/
+x86_64-pc-windows-gnu/release/build/panic-lean/b8f37e597fd21e33/`): `fingerprint/{lib-*.json,
+output-lib-*, dep-lib-*, invoked.timestamp}` and `out/{<stem>-<hash>.d, lib<stem>-<hash>.{rlib,rmeta}}`,
+the dir hash equal to the file hash. Still on the old layout only: `trim.rs`, `cli_inventory.rs`,
+`replay_sample.rs`, `cli_build_checks.rs:322`, `tools/audit-captures.sh`,
+`tools/ntdll-gated-oracle/run.sh`. Item 6 not started.
 
 1. **Cargo build-dir layout (`deps/`, `.fingerprint/` → `build/<pkg>/<hash>/{out,fingerprint}`).**
    This breaks amd64 and arm64. Code that assumes the old layout (`git grep` counts):
