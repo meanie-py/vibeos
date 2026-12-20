@@ -1226,6 +1226,21 @@ pub fn check(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
         run.add_value(st.clone());
     }
     let arch = text("arch");
+    // The modes that run every build-dir reader. `--only` keeps each rule's own fix line.
+    let reads_builds = match mode {
+        "scope" => matches!(plan["scope"].as_str(), Some("source" | "source-deferred")),
+        "partial" => false,
+        _ => true,
+    };
+    let seed = if reads_builds {
+        crate::headers::ready(&mut run, repo)?
+    } else {
+        Some(crate::cli_seed::worktree_lock(repo, true).map_err(Error::new)?)
+    };
+    let Some(_seed) = seed else {
+        run.classification = "SCANNER_ERROR".into();
+        return run.finalize(repo);
+    };
     match mode {
         "scope" => match plan["scope"].as_str().unwrap_or("") {
             scope @ ("source-early" | "source-deferred") => {
@@ -1262,7 +1277,7 @@ pub fn check(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
                     .into_iter()
                     .flatten()
                     .filter_map(|s| s["name"].as_str())
-                    .filter(|n| *n != "partial" && !n.starts_with("reconfigure:"))
+                    .filter(|n| *n != "partial" && !n.starts_with("reconfigure:") && !n.starts_with("headers:"))
                     .map(str::to_owned)
                     .collect();
                 let unchecked: Vec<String> = specs
