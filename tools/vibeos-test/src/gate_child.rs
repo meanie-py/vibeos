@@ -495,6 +495,28 @@ pub fn net(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
 pub fn build(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     let arch = s(a, "arch", "");
     let args = &a["args"];
+    // A payload lane's test tree (gate_run's WoW64 payload phase): the named Wine suites in
+    // build-<arch>-tests, never the canonical dir the gate's media came from.
+    let suites = s(a, "test_tree", "");
+    if !suites.is_empty() {
+        let cmd = vec![
+            repo.join("vibeos-cli").to_string_lossy().into_owned(),
+            "build".into(),
+            "--arch".into(),
+            arch.into(),
+            "--test-tree".into(),
+            "--winetests".into(),
+            suites.into(),
+        ];
+        let start = Instant::now();
+        let cp = host.call(
+            "command",
+            json!({"argv":cmd,"cwd":repo,"stage":format!("build:{arch}:tests"),"env":env(a)}),
+        )?;
+        return Ok(
+            json!({"arch":arch,"ok":cp["returncode"]==0,"exit":cp["returncode"],"seconds":start.elapsed().as_secs_f64(),"classification":classification(s(&cp,"stdout","")),"door":run_door(s(&cp,"stdout",""))}),
+        );
+    }
     let mut cmd = vec![
         repo.join("vibeos-cli").to_string_lossy().into_owned(),
         "build".into(),

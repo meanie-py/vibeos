@@ -131,9 +131,8 @@ pub fn run(raw: Vec<String>) -> Result<u8, String> {
     {
         return Err("Wine filtering/registration options require winetest-suites".into());
     }
-    if name == "winetest-suites" && (build.is_some() || quarantine.is_some() || ignore || discover)
-    {
-        return Err("discovery/build/quarantine options require apitest-suites".into());
+    if name == "winetest-suites" && (quarantine.is_some() || ignore || discover) {
+        return Err("discovery/quarantine options require apitest-suites".into());
     }
     if discover && (ignore || check || !only.is_empty() || out.is_some() || quarantine.is_some()) {
         return Err("--discover-json cannot be combined with generation options".into());
@@ -194,9 +193,13 @@ pub fn run(raw: Vec<String>) -> Result<u8, String> {
                     .map(|s| s.to_string())
                     .collect()
             });
+        // --build-dir: where the suite exes were built; default build-<arch>. A payload whose
+        // exes come from a `build --test-tree` dir names that dir.
+        let build_dir = build.unwrap_or_else(|| root.join(format!("build-{arch}")));
         winetest::generate(&winetest::Options {
             root: &root,
             arch,
+            build_dir: &build_dir,
             out_dir: &out,
             suites: &suites,
             register: &register,

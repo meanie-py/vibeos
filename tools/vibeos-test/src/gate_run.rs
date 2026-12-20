@@ -53,11 +53,15 @@ pub struct PayloadLane {
     pub lane: &'static str,
     pub payload: &'static str,
     pub stage: &'static str,
+    /// Wine suites (`--winetests`) the payload stages from the i386 test tree
+    /// (`build --test-tree`, build-i386-tests); built before the payload is staged. "" = none.
+    pub test_tree: &'static str,
 }
 pub const PAYLOAD_LANES: &[PayloadLane] = &[PayloadLane {
     lane: APPSTORM32_LANE,
     payload: "appstorm32",
     stage: "appstorm32:amd64",
+    test_tree: "",
 }];
 pub fn payload_lane(lane: &str) -> Option<&'static PayloadLane> {
     PAYLOAD_LANES.iter().find(|p| p.lane == lane)
@@ -378,6 +382,14 @@ fn tooling_inputs_ready(repo: &Path, arches: &[String]) -> bool {
 }
 
 pub fn run(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
+    run_with(repo, a, host, PAYLOAD_LANES)
+}
+fn run_with(
+    repo: &Path,
+    a: &Value,
+    host: &mut dyn Host,
+    payload_lanes: &[PayloadLane],
+) -> Result<Value> {
     let args = a["args"].clone();
     let requested = arches(s(&args, "arches", ""))?;
     let do_build = args["no_build"] != true;
@@ -674,7 +686,7 @@ pub fn run(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
             .filter(|a| !g.ready.contains(**a))
             .map(|a| format!("build:{a}"))
             .collect::<Vec<_>>();
-        for pl in PAYLOAD_LANES {
+        for pl in payload_lanes {
             if !missing.is_empty() {
                 g.results.insert(
                     pl.lane.into(),
@@ -685,11 +697,30 @@ pub fn run(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
                 );
                 continue;
             }
-            g.submit("payloadmedia", pl.lane, 1, Value::Null)?;
+            g.submit(
+                if pl.test_tree.is_empty() { "payloadmedia" } else { "testtree" },
+                pl.lane,
+                1,
+                Value::Null,
+            )?;
             while !g.pending.is_empty() {
                 for (t, r) in g.poll()? {
                     let mut r = r;
                     r["arch"] = json!(pl.lane);
+                    if t.kind == "testtree" {
+                        if r["ok"] == true {
+                            g.submit("payloadmedia", pl.lane, 1, Value::Null)?;
+                        } else {
+                            r["attempts"] = json!(1);
+                            r["salient"] = json!(format!(
+                                "building the i386 test tree ({}) failed: {}",
+                                pl.test_tree,
+                                s(&r, "classification", "build failed")
+                            ));
+                            g.results.insert(pl.lane.into(), r);
+                        }
+                        continue;
+                    }
                     if t.kind == "payloadmedia" {
                         if r["ok"] == true {
                             g.submit("lane", pl.lane, 1, json!([]))?;
@@ -733,7 +764,7 @@ pub fn run(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         presentation.push(FEX_LANE.into())
     }
     if g.payload_lanes {
-        presentation.extend(PAYLOAD_LANES.iter().map(|p| p.lane.to_owned()))
+        presentation.extend(payload_lanes.iter().map(|p| p.lane.to_owned()))
     }
     for lane in &presentation {
         let Some(r) = g.results.get(lane).cloned() else {
@@ -772,7 +803,7 @@ pub fn run(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
             format!("stortest:{a}")
         } else if lane == FEX_LANE {
             format!("ladder:{lane}")
-        } else if let Some(p) = payload_lane(lane) {
+        } else if let Some(p) = payload_lanes.iter().find(|p| p.lane == lane) {
             p.stage.into()
         } else {
             format!("smoke:{lane}")
@@ -808,7 +839,7 @@ pub fn run(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         needed.push(FEX_LANE.into())
     }
     if g.payload_lanes {
-        needed.extend(PAYLOAD_LANES.iter().map(|p| p.lane.to_owned()))
+        needed.extend(payload_lanes.iter().map(|p| p.lane.to_owned()))
     }
     let all_ok = !g.failed
         && !g.results.is_empty()
@@ -959,4 +990,28 @@ mod tests {
             .any(|(k, l)| k == "lane" && l == APPSTORM32_LANE));
         assert!(!h.stamped);
     }
+
+    #[test]
+    fn a_lane_with_a_test_tree_builds_it_then_restages_then_boots_after_the_lane_before_it() {
+        const LANES: &[PayloadLane] = &[
+            PayloadLane { lane: "amd64-a", payload: "a", stage: "a:amd64", test_tree: "" },
+            PayloadLane { lane: "amd64-b", payload: "b", stage: "b:amd64", test_tree: "user32" },
+        ];
+        let mut h = Fake::default();
+        let a = json!({"args": {"arches": ["i386", "amd64", "arm64"]}, "run_dir": "/r"});
+        run_with(Path::new("/repo"), &a, &mut h, LANES).unwrap();
+        let at = |kind: &str, lane: &str| {
+            h.submitted
+                .iter()
+                .position(|(k, l)| k == kind && l == lane)
+                .unwrap_or_else(|| panic!("{kind} {lane} not submitted: {:?}", h.submitted))
+        };
+        assert!(!h.submitted.iter().any(|(k, l)| k == "testtree" && l == "amd64-a"));
+        assert!(at("lane", "amd64-a") < at("testtree", "amd64-b"));
+        assert!(at("testtree", "amd64-b") < at("payloadmedia", "amd64-b"));
+        assert!(at("payloadmedia", "amd64-b") < at("lane", "amd64-b"));
+        assert_eq!(stage(&h, "b:amd64")["status"], "ok");
+        assert!(h.stamped, "both lanes green mints a stamp");
+    }
+
 }

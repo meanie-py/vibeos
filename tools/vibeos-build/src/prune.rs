@@ -23,10 +23,14 @@ use std::process::Command;
 pub const LOCK_DIR: &str = "/tmp/vibeos-qemu-locks";
 
 /// Per-worktree dirs treated as disposable build scratch.
-pub const PRUNE_RELDIRS: [&str; 5] = [
+pub const PRUNE_RELDIRS: [&str; 8] = [
     "build-i386",
     "build-amd64",
     "build-arm64",
+    // `build --test-tree` dirs: payload test exes, rebuilt by the same command.
+    "build-i386-tests",
+    "build-amd64-tests",
+    "build-arm64-tests",
     "sdk/lib/rust/target",
     "ntoskrnl/rust-kernel-target",
 ];

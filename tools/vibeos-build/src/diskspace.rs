@@ -34,6 +34,13 @@ pub const REQUESTS: [(&str, f64); 4] = [
     ("gate", 0.0),
     ("land", 0.0),
 ];
+/// Budgets for kinds the host policy does not pin. The policy file is shared by every lane's
+/// binary and fails closed on an unknown key, so a new kind cannot be added to it without
+/// breaking older lanes; these fall back to the code. `build --test-tree` builds host tools,
+/// import libs and the named Wine suites, not an OS: MEASURED 2026-12-20, a cold
+/// build-i386-tests for user32 is 199 MiB (20261220-072946-dIXyKx-build-tests-i386); 1 GiB
+/// leaves room for a few more suites.
+pub const UNPINNED: [(&str, f64); 1] = [("build-tests", 1.0)];
 pub const BACKING_FILE: &str = "/etc/vibeos/disk-backing-mounts";
 /// Below this, refuse to start a gate rather than fail somewhere unhelpful: a gate writes
 /// three ISOs plus artifact dirs, and at 0 bytes the harness cannot even write summary.json.
@@ -118,6 +125,7 @@ pub fn policy(root: &Path, initialize: bool) -> Result<Value> {
 fn budget_bytes(policy: &Value, kind: &str) -> Result<u64> {
     let gib = policy["requests_gib"][kind]
         .as_f64()
+        .or_else(|| UNPINNED.iter().find(|(k, _)| *k == kind).map(|(_, g)| *g))
         .ok_or_else(|| refuse(format!("no disk request for {kind}")))?;
     Ok((gib * GIB) as u64)
 }
@@ -1428,4 +1436,13 @@ mod tests {
         let failed = admission_lines(Err(Error::new("boom")), 0);
         assert_eq!(failed, ["admission headroom unavailable (boom)"]);
     }
+    #[test]
+    fn an_unpinned_kind_has_a_budget_without_changing_the_shared_policy() {
+        let tmp = tempfile::tempdir().unwrap();
+        let policy = policy(tmp.path(), true).unwrap();
+        assert!(policy["requests_gib"].get("build-tests").is_none(), "the policy schema is unchanged");
+        assert_eq!(budget_bytes(&policy, "build-tests").unwrap(), 1u64 << 30);
+        assert!(budget_bytes(&policy, "nonsense").is_err());
+    }
+
 }

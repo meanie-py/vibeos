@@ -351,7 +351,16 @@ fn task(a: &Value) -> Result<(String, bool, Value)> {
             ),
         },
         "fexmedia" => ("fex_media".into(), false, json!({"root": root})),
-        // gate_run's WoW64 payload phase: build-amd64 re-staged with the lane's payload.
+        // gate_run's WoW64 payload phase: the lane's i386 test tree, built first...
+        "testtree" => (
+            "build".into(),
+            true,
+            json!({"args": a["args"], "arch": "i386", "test_tree":
+                   crate::gate_run::payload_lane(lane)
+                       .ok_or_else(|| Error::new(format!("testtree for unknown lane {lane:?}")))?
+                       .test_tree}),
+        ),
+        // ...then build-amd64 re-staged with the lane's payload.
         "payloadmedia" => (
             "build".into(),
             true,
@@ -748,6 +757,8 @@ mod tests {
         let (op, reports, a) = t(json!({"kind":"payloadmedia","lane":"amd64-appstorm32","root":r}));
         assert_eq!((op.as_str(), reports), ("build", true));
         assert_eq!((a["arch"].clone(), a["payload"].clone()), (json!("amd64"), json!("appstorm32")));
+        // A lane without a test tree names none; the task is refused rather than guessed.
+        assert!(task(&json!({"kind":"testtree","lane":"amd64-nope","root":r})).is_err());
         let (op, _, a) = t(json!({"kind":"retry","lane":"amd64-appstorm32","root":r}));
         assert_eq!(op, "smoke");
         assert_eq!(
