@@ -461,6 +461,62 @@ fn restored_actions(
     Ok(found.into_values().collect())
 }
 
+/// The warnings of bodies that restored cells built privately in the lane that recorded them
+/// (`<crate>.cell-objs/private-warnings.jsonl`, vibeos-test's cell_cache.rs): (sites, units).
+/// One unit serves many cells, so each row counts once; a crate built here this time is read
+/// from its own unit, and one this tree does not have is not read.
+fn restored_private(
+    lane: &Path,
+    arch: &str,
+    local: &BTreeSet<String>,
+    packages: &BTreeMap<String, PathBuf>,
+) -> Result<(Vec<Site>, usize), String> {
+    let subdirs = |d: &Path| -> Vec<PathBuf> {
+        let entries = fs::read_dir(d).into_iter().flatten().flatten();
+        entries.map(|e| e.path()).collect()
+    };
+    let shard = format!("cell-link-v1-{arch}-");
+    let mut rows = BTreeSet::new();
+    for dir in subdirs(&lane.join("sdk/lib/rust/target")) {
+        if !dir
+            .file_name()
+            .is_some_and(|n| n.to_string_lossy().starts_with(&shard))
+        {
+            continue;
+        }
+        for objs in subdirs(&dir)
+            .iter()
+            .flat_map(|triple| subdirs(&triple.join("release")))
+            .filter(|p| p.extension().is_some_and(|x| x == "cell-objs"))
+        {
+            match fs::read_to_string(objs.join("private-warnings.jsonl")) {
+                Ok(t) => rows.extend(t.lines().map(str::to_string)),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {} // no private body
+                Err(e) => return Err(format!("restored cell {}: {e}", objs.display())),
+            }
+        }
+    }
+    let (mut sites, mut units) = (vec![], 0);
+    for line in rows {
+        let row: Value =
+            serde_json::from_str(&line).map_err(|e| format!("private warnings row: {e}"))?;
+        let unit = row["unit"].as_str().unwrap_or_default();
+        let krate = unit.rsplit_once('-').map_or(unit, |(c, _)| c);
+        if local.contains(krate) || !packages.contains_key(krate) {
+            continue;
+        }
+        units += 1;
+        sites.extend(
+            row["messages"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(site_of),
+        );
+    }
+    Ok((sites, units))
+}
+
 /// The ratchet: tools/lint-baseline/rust_ub_deny.txt, one `<arch>\t<path>\t<lint>` line
 /// per accepted site, repeats meaning a count. LOCATION-INSENSITIVE on purpose: fixing one
 /// site shifts its neighbours' lines, and an exact-line baseline would then report them NEW.
@@ -567,9 +623,11 @@ fn run_with(ctx: &BinaryContext, store: &Path) -> Result<CheckOutput, String> {
     let mut sites = merge_sites(&units);
     let (served, served_units, served_actions) =
         store_served(&ctx.root, &ctx.build_dir, &arch, store, &fresh, &packages)?;
+    let (private, private_units) = restored_private(&ctx.root, &arch, &fresh, &packages)?;
     let seen: BTreeSet<_> = sites.iter().map(Site::key).collect();
     let mut extra_sites: Vec<Site> = served
         .into_iter()
+        .chain(private)
         .filter(|s| !seen.contains(&s.key()))
         .collect();
     extra_sites.sort_by_key(Site::key);
@@ -629,7 +687,8 @@ fn run_with(ctx: &BinaryContext, store: &Path) -> Result<CheckOutput, String> {
     deny.sort();
     stderr.push_str(&format!(
         "{} site(s) of a denied lint ({}); {} fresh unit(s) read from {} and {} cell target dir(s), \
-         {served_units} unit(s) from {served_actions} store-served bod(ies)\n",
+         {served_units} unit(s) from {served_actions} store-served bod(ies), {private_units} unit(s) \
+         built privately by restored cells\n",
         hits.len(),
         deny.join(", "),
         fresh.len(),
@@ -859,6 +918,35 @@ mod tests {
         );
         write(&fp.join("invoked.timestamp"), "");
         let _ = time;
+    }
+    #[test]
+    fn warnings_of_bodies_restored_cells_built_privately_are_read_once() {
+        let lane = temp();
+        let site = diag(
+            "ub-rust/src/lib.rs",
+            7,
+            "static_mut_refs",
+            "creating a reference",
+        );
+        let row = format!("{{\"messages\":[{site}],\"unit\":\"ub-rust-0000000000000001\"}}\n");
+        for cell in ["a", "b"] {
+            write(
+                &lane.join(format!(
+                    "sdk/lib/rust/target/cell-link-v1-amd64-{cell}/t/release/{cell}-cargo.cell-objs/private-warnings.jsonl"
+                )),
+                &row,
+            );
+        }
+        let packages = BTreeMap::from([("ub-rust".to_string(), lane.join("ub-rust"))]);
+        let read = |arch, local: &[&str]| {
+            let local = local.iter().map(|s| s.to_string()).collect();
+            let (sites, units) = restored_private(&lane, arch, &local, &packages).unwrap();
+            (sites.len(), units)
+        };
+        assert_eq!(read("amd64", &[]), (1, 1));
+        assert_eq!(read("i386", &[]), (0, 0));
+        assert_eq!(read("amd64", &["ub-rust"]), (0, 0), "built here this time");
+        let _ = fs::remove_dir_all(lane);
     }
     #[test]
     fn the_ratchet_fails_only_on_new_sites_and_update_rewrites_only_this_arch() {

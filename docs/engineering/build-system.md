@@ -875,8 +875,8 @@ A hit restores the `.exe` and a depfile without the cargo target dir, because th
 built those files. Checks that look further need one of these:
 
 - `rust_ub_deny` reads the bodies' warnings through `<exe>.cell-cache`, where a hit keeps the
-  depfile as recorded, with the store blob of each body. It does not see bodies a cell built
-  privately (`out/body-storage/`).
+  depfile as recorded, with the store blob of each body. The warnings of bodies a cell built
+  privately (`out/body-storage/`) come back in `<crate>.cell-objs/private-warnings.jsonl`.
 - A check that opens a file in a cell's OUT_DIR needs that cell built: pass `NO_CELL_CACHE` to
   its `add_cargo_module`. `msvcrt` does, for `verify_cohab_coverage`.
 - `scan_dropped_shim_members` reads the cell's C archives. A hit restores them to

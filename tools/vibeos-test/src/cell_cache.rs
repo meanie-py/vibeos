@@ -87,6 +87,9 @@ pub fn parse_spec(text: &str) -> Result<Spec> {
             "input" => s.inputs.push(v.into()),
             "env" => s.env.push(v.into()),
             "uncached" => s.uncached = v.into(),
+            // What a hit restores for the checks. Not keyed: it only makes ninja rerun the
+            // cells of a tree an older tool restored with less.
+            "facts" => {}
             _ => return Err(format!("cell-cache: unknown spec key {k:?}").into()),
         }
     }
@@ -579,6 +582,77 @@ fn linked_objs(spec: &Spec, dep_text: &str) -> Result<Vec<PathBuf>> {
     Ok(found)
 }
 
+/// The rustc warnings of the bodies a cell built privately, under `cell-objs`.
+const PRIVATE_WARNINGS: &str = "private-warnings.jsonl";
+const PRIVATE_BODY: &str = "/out/body-storage/";
+
+/// The warnings of every crate compiled for this cell's private bodies, one row per cargo unit
+/// in the artifact store's diagnostics form, or None when it has no such body. They compile in
+/// `target/body-storage-v1-<arch>-*`, which a lane that hits never fills; vibeos-lint's
+/// rust_ub_deny reads this instead. A private body with no current unit is an error, so the
+/// cell is not recorded.
+fn private_warnings(spec: &Spec, dep_text: &str, scope: &Scope) -> Result<Option<Vec<u8>>> {
+    if !dep_text.contains(PRIVATE_BODY) {
+        return Ok(None);
+    }
+    let target = scope.target_dir.as_deref().ok_or("a private body without CARGO_TARGET_DIR")?;
+    let arch = spec.outs[0].split_once("/cell-link-v1-").and_then(|(_, r)| r.split('-').next())
+        .ok_or("a private body outside a cell-link dir")?;
+    let deps = depfile_inputs(dep_text);
+    let mut bodies: BTreeMap<String, bool> = BTreeMap::new();
+    // crate -> newest source: a unit compiled before it is left over from an earlier edit.
+    let mut crates: BTreeMap<&str, SystemTime> = BTreeMap::new();
+    for d in &deps {
+        if let Some((_, rest)) = d.split_once(PRIVATE_BODY) {
+            let name = Path::new(rest).file_stem().unwrap_or_default().to_string_lossy().into_owned();
+            bodies.insert(name.strip_prefix("lib").unwrap_or(&name).to_string(), false);
+        } else if let Some((krate, _)) = d.split_once("/sdk/lib/rust/").and_then(|(_, r)| r.split_once('/')) {
+            if krate != "target" {
+                let t = fs::metadata(d).and_then(|m| m.modified()).unwrap_or(SystemTime::UNIX_EPOCH);
+                let newest = crates.entry(krate).or_insert(t);
+                *newest = t.max(*newest);
+            }
+        }
+    }
+    let list = |d: PathBuf| fs::read_dir(d).into_iter().flatten().flatten().map(|e| e.path()).collect::<Vec<_>>();
+    let name = |p: &Path| p.file_name().unwrap_or_default().to_string_lossy().into_owned();
+    let shard = format!("body-storage-v1-{arch}-");
+    let mut rows = BTreeMap::new();
+    for dir in list(target.into()).into_iter().filter(|d| name(d).starts_with(&shard)) {
+        for unit in list(dir).into_iter().flat_map(|triple| list(triple.join("release/.fingerprint"))) {
+            let id = name(&unit);
+            let Some((krate, _)) = id.rsplit_once('-') else { continue };
+            let Some(source) = crates.get(krate) else { continue };
+            let built = fs::metadata(unit.join("invoked.timestamp")).and_then(|m| m.modified());
+            if !built.is_ok_and(|b| b >= *source) {
+                continue;
+            }
+            let files = list(unit);
+            if !files.iter().any(|f| name(f).starts_with("lib-") && name(f).ends_with(".json")) {
+                continue; // a build script's unit
+            }
+            let mut messages = vec![];
+            for f in files.iter().filter(|f| name(f).starts_with("output-lib-")) {
+                for line in fs::read_to_string(f)?.lines().filter(|l| !l.trim().is_empty()) {
+                    messages.push(serde_json::from_str::<serde_json::Value>(line)?);
+                }
+            }
+            if let Some(seen) = bodies.get_mut(&krate.replace('-', "_")) {
+                *seen = true;
+            }
+            rows.insert(id, messages);
+        }
+    }
+    if let Some((body, _)) = bodies.iter().find(|(_, seen)| !**seen) {
+        return Err(format!("no current cargo unit for the private body {body}").into());
+    }
+    let mut out = String::new();
+    for (unit, messages) in rows {
+        out += &format!("{}\n", serde_json::json!({"unit": unit, "messages": messages}));
+    }
+    Ok(Some(out.into_bytes()))
+}
+
 fn restored_marker(out: &str) -> PathBuf {
     PathBuf::from(format!("{out}.cell-cache"))
 }
@@ -646,6 +720,10 @@ fn serve_with(spec: &Spec, cache: &Cache, roots: &Roots, env: &BTreeMap<String, 
         };
         let (objs, outs): (Vec<_>, Vec<_>) = blobs.into_iter().partition(|b| b.contains('\t'));
         if outs.len() != spec.outs.len() {
+            return Ok(false);
+        }
+        // Recorded before entries carried these warnings: build it once more.
+        if text.contains(PRIVATE_BODY) && !objs.iter().any(|o| o.ends_with(&format!("\t{PRIVATE_WARNINGS}"))) {
             return Ok(false);
         }
         // rust_ub_deny reads each store-served body's warnings through its blob, so a hit
@@ -804,6 +882,9 @@ fn record(spec: &Spec, cache: &Cache, roots: &Roots, scope: &Scope, action: &str
     for a in linked_objs(spec, &dep_text)? {
         let name = a.file_name().unwrap().to_string_lossy().into_owned();
         blobs.push(format!("{}\t{name}", cache.put_blob(&fs::read(&a)?)?));
+    }
+    if let Some(rows) = private_warnings(spec, &dep_text, scope)? {
+        blobs.push(format!("{}\t{PRIVATE_WARNINGS}", cache.put_blob(&rows)?));
     }
     blobs.push(cache.put_blob(roots.norm(&dep_text).as_bytes())?);
     let dir = cache.action_dir(action);
@@ -1158,6 +1239,46 @@ mod tests {
         assert_eq!(fs::read_to_string(objs.join("libx_shims.a")).unwrap(), "linked");
         go(&f, &BTreeMap::from([("VIBEOS_CELL_CACHE".into(), "0".into())]));
         assert!(!objs.exists(), "a real build replaces the restored archives");
+    }
+
+    #[test]
+    fn a_hit_restores_the_warnings_of_privately_built_bodies() {
+        let mut f = fixture();
+        let target = f.root.join("target");
+        let release = target.join("cell-link-v1-i386-1/i686-pc-windows-gnu/release");
+        fs::create_dir_all(&release).unwrap();
+        let source = f.root.join("sdk/lib/rust/uuid-rust/src/lib.rs");
+        fs::create_dir_all(source.parent().unwrap()).unwrap();
+        fs::write(&source, "").unwrap();
+        let own = target.join("cell-link-v1-i386-1");
+        let body = release.join("build/x-cargo-0000000000000001/out/body-storage/ab/libuuid_rust.a");
+        let old = f.spec.outs[0].clone();
+        let new = release.join("x.exe").to_string_lossy().into_owned();
+        f.spec.cmd[3] = format!("{}; cp {old} {new}; printf '%s: %s %s\\n' {new} {} {} > {}",
+            f.spec.cmd[3], source.display(), body.display(), f.spec.depfile);
+        f.spec.outs[0] = new;
+        f.spec.env.push(format!("CARGO_TARGET_DIR={}", own.display()));
+        f.spec.cmd.extend(["-p".into(), "x-cargo".into()]);
+        age(&f.root);
+        let r = roots(&f.root, None);
+        let run = || serve(&f.spec, &f.cache, &r, &BTreeMap::new()).unwrap();
+        let o = run();
+        assert!(o.note.contains("not recorded") && o.note.contains("uuid_rust"), "{}", o.note);
+        let unit = |hash: &str, line: u32, age: u64| {
+            let u = target.join(format!("body-storage-v1-i386-ab-0-rustlib/t/release/.fingerprint/uuid-rust-{hash}"));
+            fs::create_dir_all(&u).unwrap();
+            fs::write(u.join("lib-uuid_rust.json"), "{}").unwrap();
+            fs::write(u.join("output-lib-uuid_rust"), format!("{{\"line\":{line}}}\n")).unwrap();
+            fs::write(u.join("invoked.timestamp"), "").unwrap();
+            let t = SystemTime::now() - Duration::from_secs(age);
+            fs::File::open(u.join("invoked.timestamp")).unwrap().set_modified(t).unwrap();
+        };
+        unit("0000000000000001", 1, 5);
+        unit("0000000000000002", 2, 900); // compiled before the source's last edit
+        assert!(run().note.contains("miss, recorded"));
+        assert!(run().hit);
+        let kept = fs::read_to_string(restored_objs(&f.spec).unwrap().join(PRIVATE_WARNINGS)).unwrap();
+        assert_eq!(kept, "{\"messages\":[{\"line\":1}],\"unit\":\"uuid-rust-0000000000000001\"}\n");
     }
 
     #[test]

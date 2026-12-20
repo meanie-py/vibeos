@@ -1186,7 +1186,7 @@ function(add_cargo_module _target _crate _output)
     # binary whose bytes move with the distro's gcc package, and as an input it kept lanes
     # built under different gcc updates from ever sharing. VIBEOS_CELL_CACHE=0 turns it off.
     set(_cell_spec "${CMAKE_CURRENT_BINARY_DIR}/${_tgt}.cell-cache")
-    set(_cell_spec_text "vibeos-cell-cache-v3\n")
+    set(_cell_spec_text "vibeos-cell-cache-v3\nfacts\tobjs,private-warnings\n")
     foreach(_b IN LISTS _bins)
         string(APPEND _cell_spec_text "out\t${_cargo_target_dir}/${_stem}/release/${_b}.exe\n")
     endforeach()
