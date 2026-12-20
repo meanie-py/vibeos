@@ -907,6 +907,13 @@ Design, gdb recipe and the divergence log: `docs/engineering/qemu-record-replay.
 Every QEMU running **across all worktrees** + slot-pool usage. Run it first when
 you're unsure what's live or why KVM is contended.
 
+### `kill --build [--arch X] [--dry-run]`
+Stops **this worktree's** builds and nothing else: the front process, ninja and everything
+under it, including cargo and rustc running in the broker. Their build-dir lock, disk lease
+and CPU slots are released when the processes end. `--dry-run` lists what it would stop. It
+cannot be combined with pids, `--stale`, `--overdue` or `--all`, which select QEMUs. A
+process in this worktree's build mount that belongs to no build is reported and left alone.
+
 ### `prune [--apply] [--self] [--only WT...] [--exclude WT...] [--wait-minutes N] [--idle-hours N] [--retain-gib N] [--trim]`
 Reclaim disk by GC'ing **idle worktrees' build-`<arch>`/ + Rust target dirs**.
 Build trees are ephemeral scratch — the shared cache rehydrates a pruned tree
