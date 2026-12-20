@@ -1478,7 +1478,16 @@ mod tests {
             "a cargo holds it"
         );
         drop(cargo);
-        let plan = plan_target(&target, now(), 24.0).unwrap();
+        // A child another test is spawning holds a copy of the lock's descriptor from its fork
+        // to its exec, so the lock can outlive the drop for a moment on a busy host.
+        let start = std::time::Instant::now();
+        let plan = loop {
+            let plan = plan_target(&target, now(), 24.0).unwrap();
+            if planned(&plan) || start.elapsed().as_secs() > 20 {
+                break plan;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        };
         assert!(planned(&plan), "2h idle, lock free: past the floor");
         // A cargo that starts between planning and applying keeps it.
         let cargo = held(&lock);

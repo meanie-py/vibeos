@@ -220,9 +220,24 @@ pub fn dispatch(_root: &Path, request: &Value) -> Result<Value> {
     }
 }
 /// Identity changes deliberately invalidate old actions; old stored objects remain intact.
+/// Each Rust source counts as code (`code_identity`): its tests and comments cannot change
+/// what the store builds, and an edit to them used to rebuild every cell of every lane.
 pub fn implementation_identity() -> Result<Value> {
-    use sha2::{Digest, Sha256};
-    let sources = [
+    static HASHES: std::sync::OnceLock<BTreeMap<&'static str, String>> = std::sync::OnceLock::new();
+    let hashes = HASHES.get_or_init(|| {
+        identity_sources()
+            .into_iter()
+            .map(|(name, bytes)| (name, crate::code_identity::digest(name, bytes)))
+            .collect()
+    });
+    Ok(
+        json!({"schema":"vibeos-artifact-native-policy-v2","sources":hashes,"executable":std::env::current_exe()?}),
+    )
+}
+
+/// The sources that decide artifact bytes, as compiled into this binary.
+fn identity_sources() -> Vec<(&'static str, &'static [u8])> {
+    vec![
         (
             "tools/host-jobs/src/build_policy.rs",
             include_bytes!("../../host-jobs/src/build_policy.rs").as_slice(),
@@ -313,14 +328,11 @@ pub fn implementation_identity() -> Result<Value> {
             "tools/vibeos-build/Cargo.lock",
             include_bytes!("../Cargo.lock").as_slice(),
         ),
-    ];
-    let hashes: BTreeMap<_, _> = sources
-        .into_iter()
-        .map(|(name, bytes)| (name, format!("{:x}", Sha256::digest(bytes))))
-        .collect();
-    Ok(
-        json!({"schema":"vibeos-artifact-native-policy-v1","sources":hashes,"executable":std::env::current_exe()?}),
-    )
+        (
+            "tools/vibeos-build/src/code_identity.rs",
+            include_bytes!("code_identity.rs").as_slice(),
+        ),
+    ]
 }
 
 /// Where a worktree keeps the artifact implementation identity that cargo cells watch.
@@ -470,12 +482,26 @@ mod identity_tests {
 
     /// Edges the scan sees that the artifact path never executes, each with its reason.
     /// Every entry must still exist, so a stale exclusion fails too.
-    const NOT_ARTIFACT_PATH: [(&str, &str, &str); 1] = [(
-        "build_policy",
-        "cargo_orchestrate",
-        "build_policy::dispatch's `build_policy_ensure_host_jobs` API entry provisions the \
-         host-jobs binary for the build driver; no artifact request reaches it",
-    )];
+    const NOT_ARTIFACT_PATH: [(&str, &str, &str); 3] = [
+        (
+            "build_policy",
+            "cargo_orchestrate",
+            "build_policy::dispatch's `build_policy_ensure_host_jobs` API entry provisions the \
+             host-jobs binary for the build driver; no artifact request reaches it",
+        ),
+        (
+            "build_policy",
+            "build_reporting",
+            "re-exported for the build driver's callers: broker status, ninja work counts and \
+             cache statistics. It sets no option or environment of a compile",
+        ),
+        (
+            "artifact_executor",
+            "stage_supervision",
+            "re-exported for the build driver's callers: how long a build stage may run. No \
+             artifact action runs through it",
+        ),
+    ];
 
     /// A module the artifact path reaches but the identity omits changes artifact bytes
     /// without changing the stamp cells watch: a false-fresh cell. Dropping any entry from
@@ -523,6 +549,73 @@ mod identity_tests {
             missing.is_empty(),
             "artifact path reaches modules outside the identity: {missing:?}"
         );
+    }
+
+    /// The identity with one source's text replaced: what a build of the edited tool reports.
+    fn identity_with(name: &str, edit: impl Fn(&str) -> String) -> (String, String) {
+        let (_, bytes) = identity_sources()
+            .into_iter()
+            .find(|(n, _)| *n == name)
+            .unwrap();
+        let text = std::str::from_utf8(bytes).unwrap();
+        let edited = edit(text);
+        assert_ne!(text, edited, "{name}: the edit did nothing");
+        let recorded = implementation_identity().unwrap()["sources"][name].clone();
+        (
+            recorded.as_str().unwrap().to_owned(),
+            crate::code_identity::digest(name, edited.as_bytes()),
+        )
+    }
+
+    /// The case this must never miss: real edits to what the store's recipe gives rustc.
+    #[test]
+    fn an_edit_that_changes_stored_output_moves_the_identity() {
+        let executor = "tools/vibeos-build/src/artifact_executor.rs";
+        for (name, from, to) in [
+            // Codegen flags of amd64/arm64 kernel bodies, then i386 user bodies.
+            (
+                executor,
+                "true) => Ok(\"-C force-frame-pointers=yes\")",
+                "true) => Ok(\"-C force-frame-pointers=no\")",
+            ),
+            (
+                executor,
+                "Ok(\"-C target-feature=-sse,-sse2\")",
+                "Ok(\"-C target-feature=-sse\")",
+            ),
+            (
+                "tools/vibeos-build/src/build_policy.rs",
+                "(\"CARGO_INCREMENTAL\", \"0\".into())",
+                "(\"CARGO_INCREMENTAL\", \"1\".into())",
+            ),
+        ] {
+            let (before, after) = identity_with(name, |text| {
+                assert!(text.contains(from), "{name} no longer holds {from}");
+                text.replacen(from, to, 1)
+            });
+            assert_ne!(before, after, "{name}: {from} -> {to} was missed");
+        }
+        // And one more item of shipped code in any source at all.
+        for (name, _) in identity_sources() {
+            let (before, after) =
+                identity_with(name, |text| format!("{text}\npub fn added() {{}}\n"));
+            assert_ne!(before, after, "{name}");
+        }
+    }
+
+    #[test]
+    fn a_test_or_comment_edit_leaves_the_identity_alone() {
+        for (name, bytes) in identity_sources() {
+            let text = std::str::from_utf8(bytes).unwrap();
+            if !name.ends_with(".rs") {
+                continue;
+            }
+            let added = format!(
+                "{text}\n// a note\n#[cfg(test)]\nmod more_tests {{\n    #[test]\n    fn t() {{}}\n}}\n"
+            );
+            let (before, after) = identity_with(name, |_| added.clone());
+            assert_eq!(before, after, "{name}");
+        }
     }
 
     #[test]

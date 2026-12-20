@@ -329,6 +329,11 @@ pub fn locked(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         return b.finish();
     }
     b.env = setup["env"].clone();
+    // A clean body-store session only sees requests that reach Cargo. A cell
+    // hit would skip it entirely and let repro verify compare two cached PEs.
+    if cold || args["artifact_store_verify"] == true {
+        b.env["VIBEOS_CELL_CACHE"] = json!("0");
+    }
     let cache = setup["cache"].clone();
     let caching = setup["caching"] == true;
     let mut deferred = vec![];

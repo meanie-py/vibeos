@@ -74,12 +74,16 @@ def test_shipping_store_consumer_nested_edits_and_membership_reach_ninja(tmp_pat
         f"""
 #[path={json.dumps(str(REPO / "sdk/lib/rust/reactos-link/src/artifact_store.rs"))}]
 mod artifact_store;
+#[path={json.dumps(str(REPO / "sdk/lib/rust/reactos-link/src/workspace_inputs.rs"))}]
+mod workspace_inputs;
 use std::path::PathBuf;
 fn main() {{
     let root = PathBuf::from({json.dumps(str(root))});
     let archive = artifact_store::get(&root, "outer", "beep-rust", "amd64",
         "x86_64-pc-windows-gnu", &[], true, false, false, "", false, &root).unwrap();
     println!("cargo:rustc-link-arg={{}}", archive.display());
+    // As `link` does after the store: the client leaves the workspace manifest to this.
+    workspace_inputs::watch(&root.join("build"), &root.join("sdk/lib/rust"));
     println!("cargo:rerun-if-changed=build.rs");
 }}
 """,

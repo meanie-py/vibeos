@@ -351,6 +351,9 @@ static ROOT: OnceLock<PathBuf> = OnceLock::new();
 pub fn set_root(root: &Path) {
     let _ = ROOT.set(root.to_path_buf());
 }
+pub(crate) fn root() -> &'static Path {
+    ROOT.get().map_or(Path::new("."), PathBuf::as_path)
+}
 /// Does the CMakeLists.txt beside `c_path` name `krate` (`ddraw-rust`)? A cohab flip writes
 /// "replaced by Rust (sdk/lib/rust/<crate>/...)" there, which settles a tie between two C
 /// trees defining the same names: ddraw-rust ports dll/directx/wine/ddraw, not the

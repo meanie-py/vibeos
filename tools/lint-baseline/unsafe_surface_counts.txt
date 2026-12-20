@@ -64,6 +64,7 @@ cardlib-rust 96
 cards-rust 8
 cc-rust 119
 cdfs-rust 396
+cdfslib-rust 1
 cdrom-rust 394
 certmgr-rust 182
 certutil-rust 28
@@ -323,6 +324,7 @@ label-rust 5
 largeint 18
 legide-rust 30
 libcntpr-objects 7
+libcntpr-objects-difftest 3
 loadperf-rust 17
 localmon-rust 46
 localspl-rust 269
@@ -347,6 +349,7 @@ mciqtz32-rust 63
 mciseq-rust 34
 mciwave-rust 34
 mem 13
+memcmp-rust 1
 menuband-rust 758
 mf-rust 1382
 mfplat-rust 1372
@@ -743,7 +746,7 @@ whois-rust 5
 win32k-rust 5661
 win32macros-rust 91
 win32u-rust 1
-windowscodecs-rust 1569
+windowscodecs-rust 1570
 windowscodecsext-rust 8
 wine-dll-register-rust 2
 wine-rust 44

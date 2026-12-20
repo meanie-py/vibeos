@@ -244,7 +244,48 @@ pub fn rewrite_netdev(args: &[String], prefix: &str) -> Result<(Vec<String>, Vec
     }
     Ok((out, ids))
 }
+/// The first Windows launch can publish private media while another VM owns the
+/// port handshake. Recheck the exact source files after the additional wait.
+pub(crate) struct PreparedMedia {
+    pub arch: Vec<String>,
+    pub disks: Vec<String>,
+    inputs: Vec<(std::path::PathBuf, [i128; 5])>,
+}
+
+impl PreparedMedia {
+    pub fn stage(arch: &[String], disks: &[String], staging: &Path) -> Result<Self> {
+        let mut inputs = Vec::new();
+        let mut observe = |src: &Path| -> Result<()> {
+            inputs.push((src.to_owned(), vibeos_build::artifact_fs::stamp(&fs::metadata(src)?)));
+            Ok(())
+        };
+        let arch = stage_observed(arch, staging, &mut observe)?;
+        let disks = stage_observed(disks, staging, &mut observe)?;
+        Ok(Self { arch, disks, inputs })
+    }
+
+    pub fn validate(&self) -> Result<()> {
+        for (path, stamp) in &self.inputs {
+            if vibeos_build::artifact_fs::stamp(&fs::metadata(path)?) != *stamp {
+                return Err(Error::new(format!(
+                    "QEMU media changed while awaiting port handshake: {}",
+                    path.display()
+                )));
+            }
+        }
+        Ok(())
+    }
+}
+
 pub fn stage_media_paths(args: &[String], staging: &Path) -> Result<Vec<String>> {
+    stage_observed(args, staging, |_| Ok(()))
+}
+
+fn stage_observed(
+    args: &[String],
+    staging: &Path,
+    mut observe: impl FnMut(&Path) -> Result<()>,
+) -> Result<Vec<String>> {
     let re = Regex::new(r"file=(/[^,]+)")?;
     args.iter()
         .map(|a| {
@@ -254,6 +295,7 @@ pub fn stage_media_paths(args: &[String], staging: &Path) -> Result<Vec<String>>
             let m = c.get(1).unwrap();
             let src = Path::new(m.as_str());
             let replacement = if src.is_file() {
+                observe(src)?;
                 if a.split(',').any(|s| s == "readonly=on") {
                     stage_readonly_file(src, staging)?
                 } else {
@@ -405,6 +447,26 @@ pub fn dispatch(_root: &Path, r: &Value) -> Result<Value> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn prepared_media_rejects_replaced_or_removed_inputs_after_wait() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("livecd.iso");
+        std::fs::write(&path, b"old").unwrap();
+        let stamp = vibeos_build::artifact_fs::stamp(&std::fs::metadata(&path).unwrap());
+        let media = super::PreparedMedia {
+            arch: vec![],
+            disks: vec![],
+            inputs: vec![(path.clone(), stamp)],
+        };
+        media.validate().unwrap();
+        let replacement = tmp.path().join("other.iso");
+        std::fs::write(&replacement, b"new").unwrap();
+        std::fs::rename(replacement, &path).unwrap();
+        assert!(media.validate().is_err());
+        std::fs::remove_file(path).unwrap();
+        assert!(media.validate().is_err());
+    }
+
     #[test]
     fn interop_retries_only_a_launch_that_never_happened_and_gives_up_after_five() {
         let mut n = 0;

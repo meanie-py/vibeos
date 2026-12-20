@@ -120,6 +120,8 @@ pub fn entry(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
             "rust_storage_shards",
             "rust_body_shards",
             "incremental",
+            "seed",
+            "publish_seed",
         ];
         let requested = ignored
             .into_iter()

@@ -849,6 +849,27 @@ Each bullet: idea, source, evidence it is still owed (checked against origin/mas
 
 > **Closed entries (FIXED / RESOLVED / DONE / RETRACTED) live in [`known-bugs-closed.md`](known-bugs-closed.md)** (moved verbatim 2026-12-10). This section holds open, owed, partly-fixed and unproven entries only; when one closes, move it there.
 
+- **Struct layouts the C comparison newly reports or cannot check (OPEN, filed 2026-12-19 by
+  lint-rs).** `scan_struct_vs_clang` used to skip these silently; they are the two marked blocks in
+  `tools/lint-baseline/scan_struct_vs_clang.txt`. From reading the call sites, none of the seven
+  named types misbehaves today.
+  1. Six in kernel32-rust (owner: research).
+     - `client/sysinfo.rs`: `_SYSTEM_NUMA_INFORMATION`, `_SYSTEM_REGISTRY_QUOTA_INFORMATION` and
+       `_SYSTEM_FIRMWARE_TABLE_INFORMATION` are unused; the code uses ntdll-sys's bindgen types of
+       the same name without the underscore. `_SYSTEM_LOGICAL_PROCESSOR_INFORMATION` is only a
+       pointer type in `GetLogicalProcessorInformation`, which passes it through. Delete all four
+       and use the bindgen type.
+     - `client/vdm.rs` `_CONSOLE_API_MESSAGE`: the fields match, but a 256-byte pad in the union
+       makes it larger than the C (i386 296 vs 160).
+     - `wine/actctx.rs` `ACTCTX_SECTION_KEYED_DATA`: lacks the C's last two fields (`ulFlags`,
+       `AssemblyMetadata`). It is only passed through by pointer; `size_of` on it would be wrong.
+  2. bootvid-rust `HAL_PRIVATE_DISPATCH` (i386 48 vs 144, no owner): cut short on purpose after
+     `HalResetDisplay`. Its 12 fields match the C's first 12 in order, and it is only read through a
+     pointer. Its row now says "not checked" because `drivers/base/bootvid/common.c` has errors in
+     the probe, so nothing guards that prefix.
+  3. 125 "not checked" rows (owner: lint-rs): the C or the Rust does not compile in the probe.
+     Start with ntoskrnl-rust's 19, which include `KTHREAD`, `KPCR`, `KTSS` and
+     `KUSER_SHARED_DATA`.
 - **schannel has no live TLS handshake test (OPEN, filed 2026-12-17 by rustconv-speedrun).**
   Smoke and `schannel-tls-difftest` never set up a TLS session, so `mbedtls_ssl_set_bio` /
   `mbedtls_ssl_conf_rng` / `mbedtls_ssl_handshake` have no runtime coverage. Batch 420 showed

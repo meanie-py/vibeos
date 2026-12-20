@@ -44,6 +44,7 @@ pub mod windowscodecs {
     pub mod proxy;
     pub mod regsvr;
     pub mod scaler;
+    pub mod setjmp_guard; // was rust_setjmp_shim.c
     pub mod stream;
     pub mod tgaformat;
     pub mod ungif;

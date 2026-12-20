@@ -2148,14 +2148,20 @@ fn cargo_worker_command(root: &Path, argv: &[String]) -> Result<std::process::Co
     if argv.is_empty() {
         return Err(Error::new("empty Cargo command"));
     }
-    #[cfg(test)]
+    // A test binary cannot be the worker: re-executing it hands `--root` to libtest, which
+    // refuses it ("Unrecognized option: 'root'"). `cfg(test)` covers only this crate's own
+    // tests; a dependent's `cargo test` (vibeos-test, vibeos-codegen) compiles this crate
+    // normally, so those enable `direct-worker` from their [dev-dependencies]. Resolver 2
+    // keeps that feature out of their real binaries, which keep the owned worker. Seen on a
+    // cold host-jobs cache (its sources changed): ensure_host_jobs's bootstrap rustc died.
+    #[cfg(any(test, feature = "direct-worker"))]
     {
         let _ = root;
         let mut cmd = std::process::Command::new(&argv[0]);
         cmd.args(&argv[1..]);
         Ok(cmd)
     }
-    #[cfg(not(test))]
+    #[cfg(not(any(test, feature = "direct-worker")))]
     {
         let mut cmd = std::process::Command::new(crate::process::self_exe()?);
         cmd.arg("--root")
