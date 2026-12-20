@@ -115,6 +115,28 @@ pub fn policy(root: &Path, initialize: bool) -> Result<Value> {
     Ok(value)
 }
 
+/// Why the host's pinned policy reserves too little, when it does. The file is written once per
+/// boot and read by every lane from then on, so a budget raised in REQUESTS reaches no build
+/// until the file is updated. A pin above the default is a choice, and says nothing.
+pub fn stale_policy(root: &Path) -> Option<String> {
+    let pinned = policy(root, false).ok()?;
+    let low: Vec<String> = REQUESTS
+        .iter()
+        .filter_map(|(kind, want)| {
+            let has = pinned["requests_gib"][kind].as_f64()?;
+            (has < *want).then(|| format!("{kind} {has} GiB (the code now asks {want})"))
+        })
+        .collect();
+    (!low.is_empty()).then(|| {
+        format!(
+            "the host disk policy {} predates this code and reserves too little: {}. \
+             Update its requests_gib; it is otherwise rewritten only after a reboot",
+            root.join("policy.json").display(),
+            low.join(", ")
+        )
+    })
+}
+
 fn budget_bytes(policy: &Value, kind: &str) -> Result<u64> {
     let gib = policy["requests_gib"][kind]
         .as_f64()
@@ -722,6 +744,7 @@ pub fn status(
     let mut result = json!({
         "policy_path": root.join("policy.json"),
         "policy": config,
+        "policy_stale": stale_policy(root),
         "filesystems": volumes,
         "leases": leases,
         "coverage": "cooperating CLI build/tooling jobs only; not a physical quota",
@@ -864,7 +887,8 @@ pub fn admission_lines(status: Result<Value>, arch_count: usize) -> Vec<String> 
             format!("{v}")
         }
     };
-    st["filesystems"]
+    let stale = st["policy_stale"].as_str().map(|s| format!("WARNING: {s}"));
+    let lines = st["filesystems"]
         .as_array()
         .into_iter()
         .flatten()
@@ -883,8 +907,8 @@ pub fn admission_lines(status: Result<Value>, arch_count: usize) -> Vec<String> 
                 fs["path"].as_str().unwrap_or(""),
                 num(wants)
             )
-        })
-        .collect()
+        });
+    stale.into_iter().chain(lines).collect()
 }
 
 fn path_arg(a: &Value, k: &str) -> Result<PathBuf> {
@@ -1271,6 +1295,28 @@ mod tests {
         let full = claim(&root, "build", &volume(5 << 30)).unwrap_err();
         assert_eq!(full.kind.as_deref(), Some("admission"));
         assert!(refuse_if_hopeless(&root, "build", &volume(0)).is_err());
+    }
+
+    #[test]
+    fn a_pinned_policy_below_the_code_default_says_so() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        assert_eq!(stale_policy(root), None, "nothing pinned yet");
+        policy(root, true).unwrap();
+        assert_eq!(stale_policy(root), None, "freshly pinned from the defaults");
+        let pin = |build: f64| {
+            let mut p = policy(root, false).unwrap();
+            p["requests_gib"]["build"] = json!(build);
+            fs::write(root.join("policy.json"), p.to_string()).unwrap();
+        };
+        let want = REQUESTS[0].1;
+        pin(want + 8.0);
+        assert_eq!(stale_policy(root), None, "a higher pin is a choice");
+        pin(want - 1.0);
+        let said = stale_policy(root).unwrap();
+        assert!(said.contains("build") && said.contains("policy.json"), "{said}");
+        let st = status(root, root, &volume(ONE_BUILD), &[], Path::new("/x"), None).unwrap();
+        assert!(admission_lines(Ok(st), 1)[0].contains(&said));
     }
 
     #[test]
