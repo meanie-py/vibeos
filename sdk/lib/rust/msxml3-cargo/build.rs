@@ -15,9 +15,9 @@ fn main() {
     };
 
     let link_order: &[&str] = match arch.as_str() {
-        "x86" => &["body", "engine:c:libxml2", "engine:c:iconv-static", "engine:uuid", "engine:wine", "engine:c:wine_dll_register", "engine:c:zlib", "import:libxslt", "import:urlmon", "import:ws2_32", "import:shlwapi", "import:bcrypt", "import:oleaut32", "import:ole32", "import:user32", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:oldnames"],
-        "x86_64" => &["body", "engine:c:libxml2", "engine:c:iconv-static", "engine:uuid", "engine:wine", "engine:c:wine_dll_register", "engine:c:zlib", "import:libxslt", "import:urlmon", "import:ws2_32", "import:shlwapi", "import:bcrypt", "import:oleaut32", "import:ole32", "import:user32", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:oldnames"],
-        "aarch64" => &["body", "engine:c:libxml2", "engine:c:iconv-static", "engine:uuid", "engine:wine", "engine:c:wine_dll_register", "engine:c:zlib", "import:libxslt", "import:urlmon", "import:ws2_32", "import:shlwapi", "import:bcrypt", "import:oleaut32", "import:ole32", "import:user32", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:oldnames"],
+        "x86" => &["body", "engine:c:libxml2", "engine:c:iconv-static", "engine:uuid", "engine:wine", "engine:crate:wine-rust::TRUE", "engine:c:wine_dll_register", "engine:crate:wine-dll-register-rust::TRUE", "engine:c:zlib", "import:libxslt", "import:urlmon", "import:ws2_32", "import:shlwapi", "import:bcrypt", "import:oleaut32", "import:ole32", "import:user32", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:oldnames"],
+        "x86_64" => &["body", "engine:c:libxml2", "engine:c:iconv-static", "engine:uuid", "engine:wine", "engine:crate:wine-rust::TRUE", "engine:c:wine_dll_register", "engine:crate:wine-dll-register-rust::TRUE", "engine:c:zlib", "import:libxslt", "import:urlmon", "import:ws2_32", "import:shlwapi", "import:bcrypt", "import:oleaut32", "import:ole32", "import:user32", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:oldnames"],
+        "aarch64" => &["body", "engine:c:libxml2", "engine:c:iconv-static", "engine:uuid", "engine:wine", "engine:crate:wine-rust::TRUE", "engine:c:wine_dll_register", "engine:crate:wine-dll-register-rust::TRUE", "engine:c:zlib", "import:libxslt", "import:urlmon", "import:ws2_32", "import:shlwapi", "import:bcrypt", "import:oleaut32", "import:ole32", "import:user32", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:oldnames"],
         _ => unreachable!(),
     };
 

@@ -3993,8 +3993,63 @@ pub unsafe extern "system" fn CoGetCurrentProcess() -> DWORD {
 }
 
 extern "C" {
-    /// dll/win32/ole32/rpcss_seh.c: irpcss_get_thread_seq_id under rpc_filter.
-    fn ole32_rpcss_get_next_seqid(id: *mut DWORD) -> HRESULT;
+    /// irpcss_c.c (widl's client stub for sdk/include/wine/irpcss.idl; plain `__cdecl`).
+    fn irpcss_get_thread_seq_id(handle: *mut c_void, sequence_id: *mut DWORD) -> HRESULT;
+}
+
+/// dll/win32/ole32/rpcss_seh.c `get_irpcss_handle`: one ncalrpc binding to rpcss's `irpcss`
+/// endpoint, published with a compare-exchange so a racing thread frees its duplicate.
+unsafe fn get_irpcss_handle() -> *mut c_void {
+    use crate::user32::{
+        RpcBindingFree, RpcBindingFromStringBindingW, RpcStringBindingComposeW, RpcStringFreeW,
+    };
+    static mut IRPCSS_HANDLE: *mut c_void = null_mut();
+
+    if IRPCSS_HANDLE.is_null() {
+        /// irpcss.idl: `#define IRPCSS_PROTSEQ {'n','c','a','l','r','p','c',0}`
+        const PROTSEQ: [u16; 8] = [
+            b'n' as u16, b'c' as u16, b'a' as u16, b'l' as u16, b'r' as u16, b'p' as u16,
+            b'c' as u16, 0,
+        ];
+        /// irpcss.idl: `#define IRPCSS_ENDPOINT {'i','r','p','c','s','s',0}`
+        const ENDPOINT: [u16; 7] = [
+            b'i' as u16, b'r' as u16, b'p' as u16, b'c' as u16, b's' as u16, b's' as u16, 0,
+        ];
+        let mut new_handle: *mut c_void = null_mut();
+        let mut binding: *mut u16 = null_mut();
+
+        if RpcStringBindingComposeW(
+            null(),
+            PROTSEQ.as_ptr(),
+            null(),
+            ENDPOINT.as_ptr(),
+            null(),
+            &mut binding,
+        ) == RPC_S_OK
+        {
+            RpcBindingFromStringBindingW(binding, &mut new_handle);
+            RpcStringFreeW(&mut binding);
+        }
+        if !InterlockedCompareExchangePointer(
+            core::ptr::addr_of_mut!(IRPCSS_HANDLE),
+            new_handle,
+            null_mut(),
+        )
+        .is_null()
+        {
+            /* another thread beat us to it */
+            RpcBindingFree(&mut new_handle);
+        }
+    }
+    IRPCSS_HANDLE
+}
+
+/// dll/win32/ole32/rpcss_seh.c `ole32_rpcss_get_next_seqid`: the irpcss call under the RPC
+/// exception filter, so an RPC raise (rpcss not up yet) comes back as
+/// `HRESULT_FROM_WIN32(code)` for the retry below instead of killing the caller.
+unsafe fn ole32_rpcss_get_next_seqid(id: *mut DWORD) -> HRESULT {
+    let handle = get_irpcss_handle();
+    crate::ring::moniker::irot_guarded(|| irpcss_get_thread_seq_id(handle, id))
 }
 
 /// combase rpc.c `rpcss_get_next_seqid`, with its RPCSS_CALL_END retry: start rpcss

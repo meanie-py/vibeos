@@ -548,7 +548,13 @@ fn check_archive(
             }
         }
         if !missing.is_empty() {
-            findings.push(format!("build-{arch}: libcrt_shared_cargo.a exists but the objects of {} do not -- cannot prove the Rust surface is a subset of the C's. fix: ./vibeos-cli build --arch {arch}",missing.join(", ")));
+            // Reconfiguration can replace the live object set before Ninja has built it.
+            // The missing side of a comparison must never enter the findings baseline.
+            findings.push(format!(
+                "{}{arch} missing objects of {}. Run ./vibeos-cli build --arch {arch}",
+                crate::verdict::NOT_READY,
+                missing.join(", ")
+            ));
             continue;
         }
         let Some(rust) = nm_defined(root, &[archive.clone()]) else {

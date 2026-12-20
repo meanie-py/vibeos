@@ -395,6 +395,103 @@ add_dependencies({package}_target reactos_cargo_compile_db)
     assert (root / "build/CMakeFiles/reactos-link-ccdb/count").read_text() == "4096\n"
 
 
+def test_adding_a_workspace_crate_relinks_nothing(tmp_path):
+    """A new member moves Cargo.toml and Cargo.lock, not the parts a cell can feel; a profile
+    edit, or dropping a member that is still on disk, must still reach every cell."""
+    root = tmp_path / "workspace inputs with spaces"
+    root.mkdir()
+    link = REPO / "sdk/lib/rust/reactos-link/src"
+    cells = ("one", "two")
+    manifest = (
+        '[workspace]\nmembers=["one", "two"]\nresolver="2"\n[profile.dev]\ndebug-assertions=true\n'
+    )
+
+    def crate(name):
+        (root / name / "src").mkdir(parents=True)
+        (root / name / "Cargo.toml").write_text(
+            f'[package]\nname="{name}"\nversion="0.1.0"\nedition="2021"\n'
+        )
+        (root / name / "src/main.rs").write_text(
+            'fn main() { println!("{}", cfg!(debug_assertions)); }'
+        )
+
+    (root / "Cargo.toml").write_text(manifest)
+    commands = []
+    for name in cells:
+        crate(name)
+        (root / name / "build.rs").write_text(
+            f'#[path="{link}/workspace_inputs.rs"] mod workspace_inputs;\n'
+            "fn main() {\n"
+            'let here = std::path::PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap());\n'
+            "let root = here.parent().unwrap();\n"
+            'workspace_inputs::watch(&root.join("build"), root);\n'
+            'let files = workspace_inputs::files(&root.join("build"), root);\n'
+            'assert!(files.len() == 1 && files[0].ends_with("inputs.json"), "{files:?}");\n'
+            "}\n"
+        )
+        commands.append(
+            f"""set(binary "${{CMAKE_BINARY_DIR}}/cargo/debug/{name}")
+add_custom_command(OUTPUT "${{CMAKE_BINARY_DIR}}/{name}"
+ COMMAND "${{CMAKE_COMMAND}}" -E echo run >> "${{CMAKE_SOURCE_DIR}}/{name}/invocations"
+ COMMAND cargo build --offline -p {name} --target-dir "${{CMAKE_BINARY_DIR}}/cargo"
+ COMMAND "${{CMAKE_COMMAND}}" -E copy "${{binary}}" "${{CMAKE_BINARY_DIR}}/{name}"
+ COMMAND "{REPO}/tools/build-infra" retarget-depfile
+   --source "${{binary}}.d" --cargo-output "${{binary}}"
+   --target "${{CMAKE_BINARY_DIR}}/{name}" --output "${{CMAKE_BINARY_DIR}}/{name}.d"
+ DEPFILE "${{CMAKE_BINARY_DIR}}/{name}.d"
+ DEPENDS ${{inputs}}
+ WORKING_DIRECTORY "${{CMAKE_SOURCE_DIR}}" VERBATIM)
+add_custom_target({name}_target ALL DEPENDS "${{CMAKE_BINARY_DIR}}/{name}")
+"""
+        )
+    (root / "CMakeLists.txt").write_text(
+        "cmake_minimum_required(VERSION 3.20)\nproject(workspace_inputs NONE)\n"
+        "cmake_policy(SET CMP0116 NEW)\n"
+        f'set(REACTOS_SOURCE_DIR "{REPO}")\n'
+        f'include("{REPO}/sdk/cmake/rust-workspace-inputs.cmake")\n'
+        'reactos_project_rust_workspace("${CMAKE_SOURCE_DIR}")\n'
+        'reactos_rust_workspace_inputs(inputs "${CMAKE_SOURCE_DIR}" Cargo.toml Cargo.lock)\n'
+        + "".join(commands)
+    )
+    env = dict(os.environ, RUSTC_WRAPPER="", CARGO_BUILD_RUSTC_WRAPPER="", CARGO_INCREMENTAL="0")
+    for key in ("RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS", "CARGO_BUILD_TARGET", "RUSTUP_TOOLCHAIN"):
+        env.pop(key, None)
+
+    def run(*argv):
+        result = subprocess.run(argv, cwd=root, env=env, capture_output=True, text=True, timeout=90)
+        assert result.returncode == 0, result.stdout + result.stderr
+        return result.stdout
+
+    def build(runs, armed):
+        run("ninja", "-C", "build", "-j", "1")
+        counts = [len((root / n / "invocations").read_text().splitlines()) for n in cells]
+        assert counts == [runs] * len(cells)
+        assert [run(str(root / "build" / n)).strip() for n in cells] == [armed] * len(cells)
+
+    run("cargo", "generate-lockfile", "--offline")
+    run("cmake", "-S", ".", "-B", "build", "-G", "Ninja")
+    build(1, "true")
+    build(1, "true")
+
+    crate("three")
+    added = manifest.replace('"two"]', '"two",\n # why three\n "three"]')
+    (root / "Cargo.toml").write_text(added)
+    run("cargo", "generate-lockfile", "--offline")
+    assert '"three"' in (root / "Cargo.lock").read_text()
+    build(1, "true")
+    assert "# why three" in (root / "build/CMakeFiles/rust-workspace-inputs/raw").read_text()
+
+    (root / "Cargo.toml").write_text(added.replace("=true", "=false"))
+    build(2, "false")
+
+    # `one` is still on disk, but cargo refuses it: a warm build must say so too.
+    (root / "Cargo.toml").write_text(added.replace('"one", ', "").replace("=true", "=false"))
+    result = subprocess.run(
+        ["ninja", "-C", "build", "-j", "1"], cwd=root, env=env, capture_output=True, text=True
+    )
+    assert result.returncode != 0, result.stdout
+
+
 def test_cmake_boolean_projection_refusals(tmp_path):
     binary = tmp_path / "cmake-config-tests"
     source = REPO / "sdk/lib/rust/reactos-link/src/cmake_config.rs"

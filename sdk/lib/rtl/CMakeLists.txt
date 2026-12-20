@@ -144,6 +144,7 @@ add_dependencies(rtl psdk asm)
 
 # Rust integration — map ARCH to Rust target triple (GNU/LLVM targets, not MSVC)
 set(RUST_WORKSPACE_DIR "${CMAKE_SOURCE_DIR}/sdk/lib/rust")
+reactos_rust_workspace_inputs(RUST_WORKSPACE_INPUTS "${RUST_WORKSPACE_DIR}" Cargo.toml)
 set(RUST_TARGET_DIR "${CMAKE_CURRENT_BINARY_DIR}/rust-target")
 if(ARCH STREQUAL "i386")
     set(RUST_TARGET "i686-pc-windows-gnu")
@@ -329,7 +330,7 @@ add_custom_command(
             ${RUST_WORKSPACE_DIR}/time/Cargo.toml
             ${RUST_WORKSPACE_DIR}/rtl-rust/src/lib.rs
             ${RUST_WORKSPACE_DIR}/rtl-rust/Cargo.toml
-            ${RUST_WORKSPACE_DIR}/Cargo.toml
+            ${RUST_WORKSPACE_INPUTS}
     COMMENT "Building Rust RTL umbrella (${RUST_TARGET})"
 )
 add_custom_target(rust_rtl DEPENDS ${RUST_RTL_RUST_LIB})
@@ -376,7 +377,7 @@ add_custom_command(
     DEPENDS ${RUST_WORKSPACE_DIR}/utf8/src/lib.rs
             ${RUST_WORKSPACE_DIR}/utf8/src/conv.rs
             ${RUST_WORKSPACE_DIR}/utf8/Cargo.toml
-            ${RUST_WORKSPACE_DIR}/Cargo.toml
+            ${RUST_WORKSPACE_INPUTS}
     COMMENT "Building Rust UTF-8 library (${RUST_TARGET})"
 )
 add_custom_target(rust_utf8 DEPENDS ${RUST_UTF8_LIB})

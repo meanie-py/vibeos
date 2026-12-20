@@ -28,5 +28,9 @@ list(APPEND CRT_MEM_SOURCE
 )
 
 # Needed by ext2fs. Should use RtlCompareMemory instead?
-add_library(memcmp mem/memcmp.c)
+# The body is Rust (sdk/lib/rust/memcmp-rust/op/memcmp.rs, which the cargo cells link as
+# engine:crate:memcmp-rust): one object, guarded against calling itself by scan_mem_self_calls.
+add_rust_object(_memcmp_obj ${CMAKE_SOURCE_DIR}/sdk/lib/rust/memcmp-rust/op/memcmp.rs)
+add_library(memcmp STATIC ${_memcmp_obj})
+set_target_properties(memcmp PROPERTIES LINKER_LANGUAGE C)
 add_dependencies(memcmp psdk)

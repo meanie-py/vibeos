@@ -12,6 +12,7 @@ if(CMAKE_CROSSCOMPILING)
     add_dependencies(inflib psdk)
 
     set(RUST_WORKSPACE_DIR "${CMAKE_SOURCE_DIR}/sdk/lib/rust")
+    reactos_rust_workspace_inputs(RUST_WORKSPACE_INPUTS "${RUST_WORKSPACE_DIR}" Cargo.toml)
     rust_storage_target(RUST_TARGET_DIR "${CMAKE_CURRENT_BINARY_DIR}/inflib-rust-target" inflib-rust)
     if(ARCH STREQUAL "i386")
         set(RUST_TARGET "i686-pc-windows-gnu")
@@ -41,7 +42,7 @@ if(CMAKE_CROSSCOMPILING)
         DEPENDS
             ${INFLIB_RUST_SOURCES}
             ${RUST_WORKSPACE_DIR}/inflib-rust/Cargo.toml
-            ${RUST_WORKSPACE_DIR}/Cargo.toml
+            ${RUST_WORKSPACE_INPUTS}
         COMMENT "Building Rust inflib (${RUST_TARGET})"
     )
     add_custom_target(rust_inflib DEPENDS ${RUST_INFLIB_LIB})

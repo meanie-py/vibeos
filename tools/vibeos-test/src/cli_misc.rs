@@ -417,21 +417,24 @@ fn repro_verify(repo: &Path, args: &Value, diff: bool) -> Result<u8> {
     let mut snapped = Vec::new();
     for rel in &artifacts {
         let src = build_dir.join(rel);
-        if src.is_file() {
-            let dst = snap.path().join(rel.replace('/', "__"));
-            std::fs::copy(&src, &dst)?;
-            if let Ok(m) = std::fs::metadata(&src).and_then(|m| m.modified()) {
-                let _ = std::fs::File::options().write(true).open(&dst).and_then(|f| f.set_modified(m));
-            }
-            snapped.push((rel.clone(), dst));
+        if !src.is_file() {
+            println!("  ! {rel}: missing after build #1");
+            return Ok(1);
         }
+        let dst = snap.path().join(snapped.len().to_string());
+        std::fs::copy(&src, &dst)?;
+        if let Ok(m) = std::fs::metadata(&src).and_then(|m| m.modified()) {
+            let _ = std::fs::File::options().write(true).open(&dst).and_then(|f| f.set_modified(m));
+        }
+        snapped.push((rel.clone(), dst));
     }
     if snapped.is_empty() {
         println!("[repro verify] no artifacts found under {} after build #1", build_dir.display());
         return Ok(1);
     }
     for (rel, _) in &snapped {
-        let _ = std::fs::remove_file(build_dir.join(rel));
+        std::fs::remove_file(build_dir.join(rel))
+            .map_err(|e| Error::new(format!("repro verify: cannot force a relink of {rel}: {e}")))?;
     }
     if !build_clean(repo, &base, "build #2 (cold, forced relink)") {
         println!("[repro verify] build #2 FAILED");

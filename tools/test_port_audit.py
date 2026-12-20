@@ -87,6 +87,27 @@ def test_a_shipped_link_without_its_depfile_refuses_and_names_the_target(tmp_pat
         assert "./vibeos-cli build --arch i386 --extra-target s/s.dll" in proc.stderr, proc.stderr
 
 
+def test_out_of_build_c_on_disk_moves_no_number(tmp_path):
+    """The metric is live C (goal 0): translated C left on disk, outside every build graph,
+    is not read. Adding it, or deleting it (upstream-sync's cleanup), leaves every figure
+    as it was; the old `Covered %` divided by it and would have collapsed toward 0."""
+    root = _fixture_tree(tmp_path)
+
+    def audit() -> str:
+        proc = _run(root, "--json")
+        assert proc.returncode == 0, proc.stderr
+        return proc.stdout
+
+    before = audit()
+    assert '"live_lines": 1' in before
+    old = root / "dll/win32/fix/old.c"
+    old.write_text("".join(f"int old{i};\n" for i in range(500)))
+    assert audit() == before
+    old.unlink()
+    assert audit() == before
+    assert "twin" not in before and "dead_" not in before
+
+
 def test_the_facade_refuses_rather_than_returning_a_smaller_tree(tmp_path):
     with pytest.raises(port_audit.PortAuditError) as exc:
         port_audit.compiled_sources(tmp_path)

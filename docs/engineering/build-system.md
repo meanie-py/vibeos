@@ -23,6 +23,7 @@ Consequences you'll actually hit:
   cache hits). `vibeos-cli build` auto-provisions a missing dir and auto-migrates a legacy
   real-path one (loud one-time `canonize` rebuild that repopulates the cache). The old
   `cp -a` + sed-repoint ceremony is **retired** — never symlink or hand-copy a build dir.
+  `--seed` starts a missing one from a published green build (`disk-optimization.md`).
 - **Raw `cd build-<arch> && ninja` no longer works** — the baked paths only exist inside
   the mount. Use `bash ../tools/canon-run.sh ninja <target>` or `vibeos-cli build`. Plain
   `ninja` fails loudly by design.
@@ -831,6 +832,22 @@ its object recompiles and its archive goes out of date for every consumer. The H
 generic and legacy stubs and cmlib's did this; urlmon's `proxy_clsid.h` had already been
 fixed for the same reason.
 
+**What of the workspace and the tools reaches every cell (2026-12-19).** In the week to this
+date 36 of master's 142 merges forced nearly all of the ~707 cells per arch to rebuild. 30 of
+them had no cause but one of two rules, both now narrower:
+
+- *`sdk/lib/rust/Cargo.toml` and `Cargo.lock`.* Adding a crate edits both. Cells now depend on
+  `build-<arch>/CMakeFiles/rust-workspace-inputs/inputs.json`, written by `tools/build-infra
+  workspace-inputs` (`workspace_inputs.rs`) only when a part that can change an output does:
+  profiles, resolver, patches, registry crates. The member list is left out, but dropping a
+  member whose directory stays still moves it, because cargo would then refuse that crate. Use
+  `reactos_rust_workspace_inputs()` (`sdk/cmake/rust-workspace-inputs.cmake`) in a new Rust
+  edge, never the two files.
+- *The artifact store's identity* (`artifact_api.rs implementation_identity`). It hashes its
+  Rust sources as code (`code_identity.rs`): comments and `#[cfg(test)]` items do not count.
+  Build-driver code that decides no compile's options or environment belongs in
+  `build_reporting.rs` or `stage_supervision.rs`, outside the identity.
+
 The combined fix passed two real three-architecture trials at
 `df08aa31d3d37abb46105b4c844513661c09c956`. The steady AMD64 restage logged five
 Cargo-link edges versus 368 previously; its main Ninja phase took 19.8 s versus
@@ -1425,7 +1442,7 @@ admission tests.
 First disk slice: `vibeos-cli disk-status [--sizes]` reports free bytes, live
 reservations, and optional sizes for this lane's build/target outputs and shared
 compiler caches. CLI build and tooling entry points reserve estimated growth
-before expensive work, under one host lock. Defaults are 32 GiB per build,
+before expensive work, under one host lock. Defaults are 12 GiB per build,
 4 GiB per tooling run, and 20 GiB unreserved headroom. Gate/land parents perform
 the headroom check but reserve zero additional bytes; child jobs reserve their
 own budgets. These initial estimates require measurement and tuning.
@@ -1436,14 +1453,16 @@ lock without overwriting existing policy. Read-only status never creates it.
 It has exactly these keys:
 
 ```json
-{"version":1,"min_free_gib":20,"requests_gib":{"build":32,"check-tooling":4,"gate":0,"land":0}}
+{"version":1,"min_free_gib":20,"requests_gib":{"build":12,"check-tooling":4,"gate":0,"land":0}}
 ```
 
 Invalid policy or unreadable live reservations fail closed. Reservations are
 per filesystem (repo, cache parent, temporary and artifact roots, deduplicated
-by device); flock ownership makes dead CLI processes reclaimable. The complete
-growth estimate stays reserved until exit, deliberately conservative as bytes
-are written. No CPU lease is acquired first. Refusals emit `DISK_ADMISSION_FAIL`
+by device); flock ownership makes dead CLI processes reclaimable. A build is
+charged its whole budget at admission; from then on it holds only the smaller of
+its unwritten budget and what its remaining ninja edges can still write (bytes
+written include the cargo target dirs), so most of the space comes back late in
+the build (2026-12-19; one arm64 build went 12 → 5.55 → 2.0 GiB). No CPU lease is acquired first. Refusals emit `DISK_ADMISSION_FAIL`
 on stdout even when an artifact file cannot be created, and the merge conductor
 treats them as infrastructure failures rather than rejecting code.
 

@@ -1,0 +1,17 @@
+# Differential harness: the standalone Rust objects that replace sdk/lib/crt C one file each
+# (../libcntpr-objects/*.rs into libcntpr, ../memcmp-rust/op/memcmp.rs into libmemcmp) against the C
+# they replace (sdk/lib/crt), compiled for the host. build.rs includes each object's text
+# with its exported name renamed, so the host's own libc symbol is never interposed.
+[package]
+name = "libcntpr-objects-difftest"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[build-dependencies]
+cc = "1"
+
+[[test]]
+name = "diff"
+path = "tests/diff.rs"
+harness = false

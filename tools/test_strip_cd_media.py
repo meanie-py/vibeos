@@ -100,6 +100,12 @@ def test_twin_names_remain_fex_compatible_and_cache_checks_actual_bytes(producer
     )
     assert strip.twin_for(src, cache, str(tool), manifest) == twin
     assert count.read_text() == "x"
+    # A rebuilt but byte-identical PE must not trigger objcopy again.
+    earlier = src.stat().st_mtime_ns - 1_000_000_000
+    os.utime(src, ns=(earlier, earlier))
+    assert strip.twin_for(src, cache, str(tool), manifest) == twin
+    assert count.read_text() == "x"
+    assert manifest[str(src)]["mtime_ns"] == earlier
     # Same size and mtime no longer hide a changed source.
     timestamp = src.stat().st_mtime_ns
     changed = bytearray(src.read_bytes())

@@ -15,9 +15,9 @@ fn main() {
     };
 
     let link_order: &[&str] = match arch.as_str() {
-        "x86" => &["engine:pseh", "import:wdfldr", "import:ntoskrnl", "import:hal", "engine:c:memcmp", "engine:crate:aux_klib-rust::TRUE", "engine:usbdex_rust", "engine:chkstk", "engine:ntoskrnl_vista_rust", "engine:ntoskrnl_vista_utf8"],
-        "x86_64" => &["engine:pseh", "import:wdfldr", "import:ntoskrnl", "import:hal", "engine:c:memcmp", "engine:crate:aux_klib-rust::TRUE", "engine:usbdex_rust", "engine:ntoskrnl_vista_rust", "engine:ntoskrnl_vista_utf8"],
-        "aarch64" => &["engine:pseh", "import:wdfldr", "import:ntoskrnl", "import:hal", "engine:c:memcmp", "engine:crate:aux_klib-rust::TRUE", "engine:usbdex_rust", "engine:chkstk", "engine:ntoskrnl_vista_rust", "engine:ntoskrnl_vista_utf8"],
+        "x86" => &["engine:pseh", "import:wdfldr", "import:ntoskrnl", "import:hal", "engine:crate:memcmp-rust::TRUE", "engine:crate:aux_klib-rust::TRUE", "engine:usbdex_rust", "engine:chkstk", "engine:ntoskrnl_vista_rust", "engine:ntoskrnl_vista_utf8"],
+        "x86_64" => &["engine:pseh", "import:wdfldr", "import:ntoskrnl", "import:hal", "engine:crate:memcmp-rust::TRUE", "engine:crate:aux_klib-rust::TRUE", "engine:usbdex_rust", "engine:ntoskrnl_vista_rust", "engine:ntoskrnl_vista_utf8"],
+        "aarch64" => &["engine:pseh", "import:wdfldr", "import:ntoskrnl", "import:hal", "engine:crate:memcmp-rust::TRUE", "engine:crate:aux_klib-rust::TRUE", "engine:usbdex_rust", "engine:chkstk", "engine:ntoskrnl_vista_rust", "engine:ntoskrnl_vista_utf8"],
         _ => unreachable!(),
     };
 
