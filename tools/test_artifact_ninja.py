@@ -14,13 +14,14 @@ import time
 from pathlib import Path
 
 import pytest
-import tomllib
 
 from tools import artifact_inputs
+from tools.artifact_executor import PIN as _EXECUTOR_PIN
 
 REPO = Path(artifact_inputs.__file__).resolve().parents[1]
-# The stable pin, read from rust-toolchain.toml as vibeos-build toolchain_pin.rs reads it.
-PIN = tomllib.loads((REPO / "rust-toolchain.toml").read_text())["toolchain"]["channel"]
+# The stable pin as vibeos-build exports it (toolchain_pin.rs reads rust-toolchain.toml; the
+# tooling Python is 3.10, which has no tomllib to parse it here).
+PIN = _EXECUTOR_PIN.removesuffix("-x86_64-unknown-linux-gnu")
 
 
 @pytest.mark.parametrize("watch_mode", ["full", "roots", "suppressed"])

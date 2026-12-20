@@ -8,15 +8,14 @@ import subprocess
 from pathlib import Path
 
 import pytest
-import tomllib
+from artifact_executor import PIN as _EXECUTOR_PIN
 from artifact_inputs import discover, explain, unchanged
 
-# The stable pin, read from rust-toolchain.toml as the Rust side reads it (vibeos-build
-# toolchain_pin.rs): a bump edits one line, not every fixture.
-PIN = tomllib.loads((Path(__file__).resolve().parents[1] / "rust-toolchain.toml").read_text())[
-    "toolchain"
-]["channel"]
-PIN_TOOLCHAIN = Path.home() / ".rustup/toolchains" / f"{PIN}-x86_64-unknown-linux-gnu"
+# The stable pin as the Rust side exports it (vibeos-build toolchain_pin.rs reads
+# rust-toolchain.toml): a bump edits one line, not every fixture. Not parsed here: the
+# tooling Python is 3.10, which has no tomllib.
+PIN_TOOLCHAIN = Path.home() / ".rustup/toolchains" / _EXECUTOR_PIN
+PIN = _EXECUTOR_PIN.removesuffix("-x86_64-unknown-linux-gnu")
 
 CONTEXT = {
     "target": {"triple": "x86_64-unknown-linux-gnu", "bytes": None},
