@@ -43,6 +43,10 @@ pub const RETRYABLE: &[&str] = &[
 /// The arm64 FEX ladder lane (gate_child::fex_ladder) and the builds its media is mastered from.
 pub const FEX_LANE: &str = "arm64-fex";
 pub const FEX_NEEDS: &[&str] = &["i386", "amd64", "arm64"];
+/// The WoW64 app sweep lane (gate_child::appstorm32_lane, stage `appstorm32:amd64`) and the
+/// builds its media is mastered from: x86 apps from build-i386, the image from build-amd64.
+pub const APPSTORM32_LANE: &str = "appstorm32";
+pub const APPSTORM32_NEEDS: &[&str] = &["i386", "amd64"];
 pub fn retryable(cls: &str, summary: &Value) -> bool {
     RETRYABLE.contains(&cls)
         || (cls == "HANG_TIMEOUT"
@@ -85,6 +89,11 @@ struct Gate<'a> {
     // Its media step builds FEX at the repo root, so it holds the deferred source lint back
     // like a build does.
     fex_media_pending: bool,
+    // `appstorm32:amd64`, required whenever the gate builds i386 and amd64. Its media step
+    // writes appstorm-i386.exe in the tree, so it holds the deferred source lint back too.
+    appstorm32: bool,
+    appstorm32_started: bool,
+    appstorm32_media_pending: bool,
 }
 impl Gate<'_> {
     fn stage(
@@ -194,6 +203,14 @@ impl Gate<'_> {
             self.fex_media_pending = true;
             self.ladder.insert(FEX_LANE.into(), json!(["--ladder"]));
             self.submit("fexmedia", FEX_LANE, 1, Value::Null)?;
+        }
+        if self.appstorm32
+            && !self.appstorm32_started
+            && APPSTORM32_NEEDS.iter().all(|a| self.ready.contains(*a))
+        {
+            self.appstorm32_started = true;
+            self.appstorm32_media_pending = true;
+            self.submit("appstorm32media", APPSTORM32_LANE, 1, Value::Null)?;
         }
         if self.do_lint {
             self.submit("lint", arch, 1, Value::Null)?;
@@ -389,6 +406,9 @@ pub fn run(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         fex: FEX_NEEDS.iter().all(|a| requested.iter().any(|r| r == a)),
         fex_started: false,
         fex_media_pending: false,
+        appstorm32: APPSTORM32_NEEDS.iter().all(|a| requested.iter().any(|r| r == a)),
+        appstorm32_started: false,
+        appstorm32_media_pending: false,
     };
     if (args["artifact_store_verify"] == true && args["artifact_store"].is_null())
         || (!args["artifact_store"].is_null() && !do_build)
@@ -481,7 +501,11 @@ pub fn run(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         }
     }
     loop {
-        if builds_left == 0 && !g.fex_media_pending && !deferred_started {
+        if builds_left == 0
+            && !g.fex_media_pending
+            && !g.appstorm32_media_pending
+            && !deferred_started
+        {
             deferred_started = true;
             if do_lint {
                 g.submit("lint", "source-deferred", 1, json!({"unbuilt": unbuilt}))?;
@@ -575,6 +599,17 @@ pub fn run(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
                         g.results.insert(FEX_LANE.into(), r);
                     }
                 }
+                "appstorm32media" => {
+                    g.appstorm32_media_pending = false;
+                    if r["ok"] == true {
+                        g.submit("lane", APPSTORM32_LANE, 1, json!([]))?;
+                    } else {
+                        let mut r = r;
+                        r["arch"] = json!(APPSTORM32_LANE);
+                        r["attempts"] = json!(1);
+                        g.results.insert(APPSTORM32_LANE.into(), r);
+                    }
+                }
                 "lane" => {
                     let mut r = r;
                     r["arch"] = json!(t.lane);
@@ -593,6 +628,24 @@ pub fn run(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
             .collect::<Vec<_>>();
         g.stage(
             &format!("ladder:{FEX_LANE}"),
+            "fail",
+            format!(
+                "not run: its media is mastered from {}, which did not build",
+                missing.join(", ")
+            ),
+            1,
+            0.,
+            vec![],
+        )?;
+    }
+    if g.appstorm32 && !g.appstorm32_started {
+        let missing = APPSTORM32_NEEDS
+            .iter()
+            .filter(|a| !g.ready.contains(**a))
+            .map(|a| format!("build:{a}"))
+            .collect::<Vec<_>>();
+        g.stage(
+            "appstorm32:amd64",
             "fail",
             format!(
                 "not run: its media is mastered from {}, which did not build",
@@ -652,6 +705,9 @@ pub fn run(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     if g.fex {
         presentation.push(FEX_LANE.into())
     }
+    if g.appstorm32 {
+        presentation.push(APPSTORM32_LANE.into())
+    }
     for lane in &presentation {
         let Some(r) = g.results.get(lane).cloned() else {
             continue;
@@ -689,6 +745,8 @@ pub fn run(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
             format!("stortest:{a}")
         } else if lane == FEX_LANE {
             format!("ladder:{lane}")
+        } else if lane == APPSTORM32_LANE {
+            "appstorm32:amd64".into()
         } else {
             format!("smoke:{lane}")
         };
@@ -721,6 +779,9 @@ pub fn run(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     }
     if g.fex {
         needed.push(FEX_LANE.into())
+    }
+    if g.appstorm32 {
+        needed.push(APPSTORM32_LANE.into())
     }
     let all_ok = !g.failed
         && !g.results.is_empty()

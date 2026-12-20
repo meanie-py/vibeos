@@ -294,6 +294,110 @@ pub fn fex_ladder(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> 
     r["arch"] = json!("arm64-fex");
     Ok(r)
 }
+/// Where the gate masters the appstorm32 media, repo-relative. Inside build-amd64 because the
+/// payload compiler infers the media arch from the list's path (payload_build::media_manifest);
+/// plain build-amd64/livecd.iso stays what smoke:amd64 boots while this stage runs beside it.
+pub const APPSTORM32_MEDIA_DIR: &str = "build-amd64/media-appstorm32";
+/// `build-amd64/build.ninja`'s livecd mastering command, rewritten to write the stripped list
+/// and the ISO into APPSTORM32_MEDIA_DIR. Every rewrite must land: a command that still names
+/// the stock outputs would overwrite the media smoke:amd64 is booting.
+pub fn appstorm32_master_command(ninja: &str) -> Result<String> {
+    let mut lines = ninja.lines();
+    lines
+        .find(|l| l.starts_with("build boot/CMakeFiles/livecd ") || l.starts_with("build boot/CMakeFiles/livecd:"))
+        .ok_or("build.ninja has no `build boot/CMakeFiles/livecd` edge")?;
+    let command = lines
+        .take_while(|l| l.starts_with("  "))
+        .find_map(|l| l.trim_start().strip_prefix("COMMAND = "))
+        .ok_or("build.ninja's livecd edge has no COMMAND")?;
+    let mut out = command.to_owned();
+    for (from, to) in [
+        ("/build-amd64/boot/livecd.stripped.lst", "/build-amd64/media-appstorm32/livecd.stripped.lst"),
+        ("/build-amd64/livecd.iso", "/build-amd64/media-appstorm32/livecd.iso"),
+    ] {
+        if !out.contains(from) {
+            return Err(Error::new(format!("the livecd command never names {from}; its shape changed, so the appstorm32 remaster cannot redirect it")));
+        }
+        out = out.replace(from, to);
+    }
+    if !out.contains("strip-cd-media") || !out.contains("mkisofs") {
+        return Err(Error::new("the livecd command no longer runs strip-cd-media + mkisofs"));
+    }
+    Ok(out)
+}
+/// The media half of the `appstorm32:amd64` lane (x64-primary-plan.md, gate gap 2). appstorm32
+/// autostarts from the Startup folder, so it cannot share smoke:amd64's media, and a second
+/// amd64 build of identical binaries would double the gate. Like fex_media this masters the
+/// gate's own build a second time: appstorm-i386.exe, then build-amd64's own livecd command
+/// with VIBEOS_PAYLOAD=appstorm32, redirected into APPSTORM32_MEDIA_DIR.
+pub fn appstorm32_media(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
+    let root = PathBuf::from(s(a, "root", ""));
+    fs::create_dir_all(&root)?;
+    let start = Instant::now();
+    let fail = |class: &str, step: &str, rc: i64, why: String| {
+        json!({"arch":"appstorm32","verdict":"FAIL","classification":class,"ok":false,
+               "retryable":false,"exit":rc,"seconds":start.elapsed().as_secs_f64(),
+               "run_dir":root,"salient":format!("{step}: {why}")})
+    };
+    let master = match fs::read_to_string(repo.join("build-amd64/build.ninja"))
+        .map_err(Error::from)
+        .and_then(|n| appstorm32_master_command(&n))
+    {
+        Ok(c) => c,
+        Err(e) => return Ok(fail("APPSTORM32_MEDIA_FAIL", "appstorm32-media", 1, e.to_string())),
+    };
+    fs::create_dir_all(repo.join(APPSTORM32_MEDIA_DIR))?;
+    let iso = repo.join(APPSTORM32_MEDIA_DIR).join("livecd.iso");
+    let _ = fs::remove_file(&iso);
+    let mut ambient = env(a);
+    ambient["VIBEOS_PAYLOAD"] = json!("appstorm32");
+    let script = |rel: &str| repo.join(rel).to_string_lossy().into_owned();
+    let steps: [(&str, &str, Vec<String>); 2] = [
+        (
+            "APPSTORM32_BUILD_FAIL",
+            "build-appstorm",
+            vec!["bash".into(), script("tools/payloads/appstorm/build.sh"), "i386".into()],
+        ),
+        (
+            "APPSTORM32_MEDIA_FAIL",
+            "appstorm32-media",
+            vec!["bash".into(), script("tools/canon-run.sh"), "bash".into(), "-c".into(), master],
+        ),
+    ];
+    for (class, step, cmd) in steps {
+        let cp = execute(host, repo, &root, json!(cmd), ambient.clone(), Value::Null)?;
+        let rc = cp["returncode"].as_i64().unwrap_or(1);
+        let out = console(&cp);
+        let log = root.join(format!("{step}.log"));
+        fs::write(&log, &out)?;
+        if rc != 0 {
+            return Ok(fail(class, step, rc, format!("exited {rc}: {}  (full: {})", last_words(&out, 240), log.display())));
+        }
+    }
+    if !iso.is_file() {
+        return Ok(fail("APPSTORM32_MEDIA_FAIL", "appstorm32-media", 0, format!("the remaster exited 0 but wrote no {}", iso.display())));
+    }
+    Ok(json!({"arch":"appstorm32","ok":true,"exit":0,"seconds":start.elapsed().as_secs_f64(),"run_dir":root}))
+}
+/// The boot half of `appstorm32:amd64`: `smoke --arch amd64 --payload appstorm32` on the media
+/// appstorm32_media mastered, graded by the payload's own ratchet-amd64.txt (payload.rs).
+pub fn appstorm32_lane(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
+    let mut smoke_args = a.clone();
+    smoke_args["arch"] = json!("amd64");
+    let mut extra = text_lines(&a["extra"]);
+    extra.extend(["--payload".into(), "appstorm32".into()]);
+    smoke_args["extra"] = json!(extra);
+    let mut smoke_env = env(a);
+    smoke_env["VIBEOS_BOOT_MEDIA"] = json!(repo.join(APPSTORM32_MEDIA_DIR).join("livecd.iso"));
+    // A writable root remasters build-amd64/livecd.iso; it cannot boot supplied media.
+    if let Some(m) = smoke_env.as_object_mut() {
+        m.remove("VIBEOS_WRITABLE_ROOT");
+    }
+    smoke_args["env"] = smoke_env;
+    let mut r = smoke(repo, &smoke_args, host)?;
+    r["arch"] = json!("appstorm32");
+    Ok(r)
+}
 /// CPUs the gate's conformance lanes boot with (the smoke lanes' `--smp 2`, gate_run.rs submit).
 pub const CONFORMANCE_SMP: &str = "2";
 pub fn conformance(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
@@ -717,6 +821,8 @@ pub fn dispatch(repo: &Path, r: &Value, host: &mut dyn Host) -> Result<Value> {
         "gate_child_smoke" => smoke(repo, a, host)?,
         "gate_child_fex_media" => fex_media(repo, a, host)?,
         "gate_child_fex_ladder" => fex_ladder(repo, a, host)?,
+        "gate_child_appstorm32_media" => appstorm32_media(repo, a, host)?,
+        "gate_child_appstorm32" => appstorm32_lane(repo, a, host)?,
         "gate_child_conformance" => conformance(repo, a, host)?,
         "gate_child_stortest" => stortest(repo, a, host)?,
         "gate_child_net" => net(repo, a, host)?,
@@ -877,6 +983,22 @@ mod fex_ladder_tests {
                 .to_string()
                 .contains(step));
         }
+    }
+    #[test]
+    fn the_appstorm32_remaster_never_writes_the_stock_media() {
+        let ninja = "build boot/CMakeFiles/livecd | ${cmake_ninja_workdir}boot/CMakeFiles/livecd: CUSTOM_COMMAND x\n  COMMAND = cd /tmp/vibeos/build-amd64/boot && /tmp/vibeos/tools/build-infra strip-cd-media --lst /tmp/vibeos/build-amd64/boot/livecd.Debug.lst --out /tmp/vibeos/build-amd64/boot/livecd.stripped.lst --cache /tmp/vibeos/build-amd64/boot/stripped && /tmp/vibeos/build-amd64/host-tools/bin/mkisofs -o /tmp/vibeos/build-amd64/livecd.iso -path-list /tmp/vibeos/build-amd64/boot/livecd.stripped.lst && isohybrid /tmp/vibeos/build-amd64/livecd.iso\n  DESC = x\n";
+        let c = super::appstorm32_master_command(ninja).unwrap();
+        assert!(!c.contains("/build-amd64/livecd.iso"), "{c}");
+        assert!(!c.contains("/boot/livecd.stripped.lst"), "{c}");
+        assert_eq!(c.matches("/build-amd64/media-appstorm32/livecd.iso").count(), 2);
+        assert_eq!(c.matches("/build-amd64/media-appstorm32/livecd.stripped.lst").count(), 2);
+        // The stock list it reads and the shared strip cache stay where they are.
+        assert!(c.contains("--lst /tmp/vibeos/build-amd64/boot/livecd.Debug.lst"));
+        assert!(c.contains("--cache /tmp/vibeos/build-amd64/boot/stripped"));
+        // A command of another shape is refused, not run half-redirected.
+        let other = ninja.replace("/tmp/vibeos/build-amd64/livecd.iso", "/tmp/vibeos/build-amd64/boot.iso");
+        assert!(super::appstorm32_master_command(&other).is_err());
+        assert!(super::appstorm32_master_command("rule x\n").is_err());
     }
     #[test]
     fn the_ladder_boots_arm64_on_the_fex_media_only() {

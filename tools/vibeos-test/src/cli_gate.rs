@@ -338,6 +338,11 @@ fn task(a: &Value) -> Result<(String, bool, Value)> {
                 false,
                 json!({"root": root, "extra": list()}),
             ),
+            "appstorm32" => (
+                "appstorm32".into(),
+                false,
+                json!({"root": root, "extra": list()}),
+            ),
             l => (
                 "smoke".into(),
                 false,
@@ -345,6 +350,7 @@ fn task(a: &Value) -> Result<(String, bool, Value)> {
             ),
         },
         "fexmedia" => ("fex_media".into(), false, json!({"root": root})),
+        "appstorm32media" => ("appstorm32_media".into(), false, json!({"root": root})),
         // `extra` carries the deferred stage's `unbuilt` arches (gate_run), which the lint
         // child hands to `check` so it can tell an unbuilt tree from a stale one.
         "lint" => (

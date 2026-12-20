@@ -3296,6 +3296,17 @@ def _fex_ladder_rides_fake_smoke(monkeypatch):
         "_fex_media_once",
         lambda repo, root: {"arch": "arm64-fex", "ok": True, "exit": 0, "seconds": 0.0},
     )
+    # Likewise `appstorm32:amd64`, which any gate building i386 and amd64 runs.
+    monkeypatch.setattr(
+        gate_mod,
+        "_appstorm32_once",
+        lambda repo, root, extra: gate_mod._smoke_once(repo, "appstorm32", root, extra),
+    )
+    monkeypatch.setattr(
+        gate_mod,
+        "_appstorm32_media_once",
+        lambda repo, root: {"arch": "appstorm32", "ok": True, "exit": 0, "seconds": 0.0},
+    )
 
 
 def _fake_smoke(mapping):

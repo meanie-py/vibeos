@@ -155,6 +155,14 @@ def _fex_ladder_once(repo, root, extra):
     return _child("fex_ladder", repo, root=root, extra=extra)
 
 
+def _appstorm32_media_once(repo, root):
+    return _child("appstorm32_media", repo, root=root)
+
+
+def _appstorm32_once(repo, root, extra):
+    return _child("appstorm32", repo, root=root, extra=extra)
+
+
 def _ensure_kmtest_payload(repo, arches):
     return tuple(_child("kmtest", repo, arches=arches))
 
