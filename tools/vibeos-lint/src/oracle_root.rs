@@ -1,8 +1,8 @@
 //! Where a flipped TU's C twin is read from once the C leaves the repo.
 //!
 //! `VIBEOS_C_ORACLE_ROOT` names a tree laid out like the repo that holds our baseline C
-//! (`tools/codegen upstream oracle` materializes it). For every TU in the cohab registry the
-//! oracle's copy wins over the repo's, and the corpus keeps the repo-relative path, so a rule
+//! (`tools/codegen upstream oracle` will materialize it; it is planned, not built: until then
+//! export one from git by hand). For every TU in the cohab registry the oracle's copy wins over the repo's, and the corpus keeps the repo-relative path, so a rule
 //! cannot tell where a twin came from. Anything else in that tree is ignored.
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};

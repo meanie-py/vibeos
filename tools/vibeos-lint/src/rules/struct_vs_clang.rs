@@ -2063,12 +2063,10 @@ fn run(root: &Path, metas: &[(PathBuf, &str)]) -> Result<Vec<String>, String> {
         probed += 1;
         // Its types are not compared, or are compared with another TU's: say so as a finding.
         for (tu, arches) in &c.failed {
-            let on = arches.keys().copied().collect::<Vec<_>>().join(",");
-            findings.push(format!(
-                "{}: struct-vs-clang {}: not checked: C twin {} cannot be probed on {on}",
-                u.dir.strip_prefix(root).unwrap().join("src").display(),
-                u.krate,
-                tu.display()
+            findings.push(unprobed(
+                &u.dir.strip_prefix(root).unwrap().join("src"),
+                &u.krate,
+                tu,
             ));
             for (arch, why) in arches {
                 listed.push(format!(
@@ -2367,6 +2365,18 @@ fn run(root: &Path, metas: &[(PathBuf, &str)]) -> Result<Vec<String>, String> {
         dbs.arches.join(",")
     ));
     Ok(out)
+}
+
+/// The finding for a C twin no probe could compile. It names no arch: which arches were tried
+/// is a property of the tree's builds, so a lane with one arch built printed "on arm64", failed
+/// to match the baseline's "on amd64,arm64,i386" and went red on rows it had not touched
+/// (2026-12-20). The listed lines beside it give each arch's reason.
+fn unprobed(src: &Path, krate: &str, tu: &Path) -> String {
+    format!(
+        "{}: struct-vs-clang {krate}: not checked: C twin {} cannot be probed",
+        src.display(),
+        tu.display()
+    )
 }
 
 #[cfg(test)]
@@ -2715,6 +2725,19 @@ pub struct CF { #[cfg(target_arch = "x86")] pub a: u8 }
             read_line(&d, "f.rs", sentinel + 2, sentinel),
             RustSays::Error(_)
         ));
+    }
+
+    #[test]
+    fn a_one_arch_tree_prints_the_row_the_baseline_holds() {
+        let base = include_str!("../../../lint-baseline/scan_struct_vs_clang.txt");
+        let rows: Vec<&str> = base.lines().filter(|l| l.contains("cannot be probed")).collect();
+        assert!(!rows.is_empty());
+        for row in rows {
+            let (src, rest) = row.split_once(": struct-vs-clang ").unwrap();
+            let (krate, rest) = rest.split_once(": not checked: C twin ").unwrap();
+            let tu = rest.split(" cannot be probed").next().unwrap();
+            assert_eq!(unprobed(Path::new(src), krate, Path::new(tu)), row);
+        }
     }
 
     #[test]
