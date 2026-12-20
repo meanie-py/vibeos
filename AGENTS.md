@@ -165,6 +165,7 @@ bounds its output and triages failures. Full guide: `tests/qemu/cli/README.md`.
 
 ```bash
 ./vibeos-cli build  --arch i386 [--clean]   # always pass --arch; --clean before trusting green
+./vibeos-cli build  --arch i386 --seed      # a NEW worktree: clone the last landed build
 ./vibeos-cli smoke  --arch i386             # the verdict
 ./vibeos-cli check                          # source lints vs tools/lint-baseline/
 ./vibeos-cli check-tooling                  # ruff/pyright/pytest, tooling cargo tests, Miri
@@ -178,6 +179,9 @@ bounds its output and triages failures. Full guide: `tests/qemu/cli/README.md`.
 
 - Most commands run a native Rust door; `VIBEOS_<CMD>_DOOR=python` (e.g. `VIBEOS_GATE_DOOR`)
   falls back to the Python one when the native door has a bug. Report the bug and the use.
+- Each cargo cell prints one `cell-cache:` line: `hit`, `miss, recorded`, `miss, not
+  recorded: <why>` or `bypass: <why>`. A hit restores that cell's verified outputs, so a warm
+  build that compiled little is normal. `VIBEOS_CELL_CACHE=0` turns the cache off.
 - Read the run's `summary.json` + `full.log` under `/tmp/vibeos-cli/<ts>-<cmd>-<arch>/`; don't
   scrape or `| tail` stdout (a pipe swallows the exit code).
 - Judge a build by its artifacts (`ls livecd.iso`), not its reported exit code: sandboxed
@@ -221,7 +225,8 @@ Several agents run at once, so work in your own worktree on its own branch.
 - Tools never write another worktree's files, and never read another worktree's generated
   artifacts (headers, `build-*`): a verifier that fell back to a sibling's build moved its
   count 987 → 9 with no source change. Shared bytes live only in content-addressed caches
-  (ccache/sccache) and the read-only XFS extent dedup.
+  (ccache/sccache, the whole-cell cache), the read-only XFS extent dedup, and published seed
+  snapshots (read-only; `build --seed` clones them).
 - Fleet maintenance is delete-only, through `vibeos-cli prune`.
 
 ## Where knowledge goes
