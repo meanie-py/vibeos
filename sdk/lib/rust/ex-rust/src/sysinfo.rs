@@ -1436,7 +1436,7 @@ unsafe extern "C" fn QSI_SystemTimeOfDayInformation(Buffer: PVOID, Size: ULONG, 
 }
 
 // Class 4
-unsafe extern "C" fn QSI_SystemPathInformation(_Buffer: PVOID, _Size: ULONG, _ReqSize: *mut ULONG) -> NTSTATUS {
+extern "C" fn QSI_SystemPathInformation(_Buffer: PVOID, _Size: ULONG, _ReqSize: *mut ULONG) -> NTSTATUS {
     STATUS_NOT_IMPLEMENTED
 }
 
@@ -1651,7 +1651,7 @@ unsafe extern "C" fn QSI_SystemProcessInformation(Buffer: PVOID, Size: ULONG, Re
 
 
 // Class 6
-unsafe extern "C" fn QSI_SystemCallCountInformation(_Buffer: PVOID, _Size: ULONG, _ReqSize: *mut ULONG) -> NTSTATUS {
+extern "C" fn QSI_SystemCallCountInformation(_Buffer: PVOID, _Size: ULONG, _ReqSize: *mut ULONG) -> NTSTATUS {
     STATUS_NOT_IMPLEMENTED
 }
 
@@ -1732,7 +1732,7 @@ unsafe extern "C" fn SSI_SystemFlagsInformation(Buffer: PVOID, Size: ULONG) -> N
 }
 
 // Class 10
-unsafe extern "C" fn QSI_SystemCallTimeInformation(_Buffer: PVOID, _Size: ULONG, _ReqSize: *mut ULONG) -> NTSTATUS {
+extern "C" fn QSI_SystemCallTimeInformation(_Buffer: PVOID, _Size: ULONG, _ReqSize: *mut ULONG) -> NTSTATUS {
     STATUS_NOT_IMPLEMENTED
 }
 
@@ -1753,22 +1753,22 @@ unsafe extern "C" fn QSI_SystemModuleInformation(Buffer: PVOID, Size: ULONG, Req
 }
 
 // Class 12
-unsafe extern "C" fn QSI_SystemLocksInformation(_Buffer: PVOID, _Size: ULONG, _ReqSize: *mut ULONG) -> NTSTATUS {
+extern "C" fn QSI_SystemLocksInformation(_Buffer: PVOID, _Size: ULONG, _ReqSize: *mut ULONG) -> NTSTATUS {
     STATUS_NOT_IMPLEMENTED
 }
 
 // Class 13
-unsafe extern "C" fn QSI_SystemStackTraceInformation(_Buffer: PVOID, _Size: ULONG, _ReqSize: *mut ULONG) -> NTSTATUS {
+extern "C" fn QSI_SystemStackTraceInformation(_Buffer: PVOID, _Size: ULONG, _ReqSize: *mut ULONG) -> NTSTATUS {
     STATUS_NOT_IMPLEMENTED
 }
 
 // Class 14
-unsafe extern "C" fn QSI_SystemPagedPoolInformation(_Buffer: PVOID, _Size: ULONG, _ReqSize: *mut ULONG) -> NTSTATUS {
+extern "C" fn QSI_SystemPagedPoolInformation(_Buffer: PVOID, _Size: ULONG, _ReqSize: *mut ULONG) -> NTSTATUS {
     STATUS_NOT_IMPLEMENTED
 }
 
 // Class 15
-unsafe extern "C" fn QSI_SystemNonPagedPoolInformation(_Buffer: PVOID, _Size: ULONG, _ReqSize: *mut ULONG) -> NTSTATUS {
+extern "C" fn QSI_SystemNonPagedPoolInformation(_Buffer: PVOID, _Size: ULONG, _ReqSize: *mut ULONG) -> NTSTATUS {
     STATUS_NOT_IMPLEMENTED
 }
 
@@ -1866,7 +1866,7 @@ unsafe extern "C" fn QSI_SystemHandleInformation(Buffer: PVOID, Size: ULONG, Req
 }
 
 // Class 17
-unsafe extern "C" fn QSI_SystemObjectInformation(_Buffer: PVOID, _Size: ULONG, _ReqSize: *mut ULONG) -> NTSTATUS {
+extern "C" fn QSI_SystemObjectInformation(_Buffer: PVOID, _Size: ULONG, _ReqSize: *mut ULONG) -> NTSTATUS {
     STATUS_NOT_IMPLEMENTED
 }
 
@@ -1888,12 +1888,12 @@ unsafe extern "C" fn QSI_SystemPageFileInformation(Buffer: PVOID, Size: ULONG, R
 }
 
 // Class 19
-unsafe extern "C" fn QSI_SystemVdmInstemulInformation(_Buffer: PVOID, _Size: ULONG, _ReqSize: *mut ULONG) -> NTSTATUS {
+extern "C" fn QSI_SystemVdmInstemulInformation(_Buffer: PVOID, _Size: ULONG, _ReqSize: *mut ULONG) -> NTSTATUS {
     STATUS_NOT_IMPLEMENTED
 }
 
 // Class 20
-unsafe extern "C" fn QSI_SystemVdmBopInformation(_Buffer: PVOID, _Size: ULONG, _ReqSize: *mut ULONG) -> NTSTATUS {
+extern "C" fn QSI_SystemVdmBopInformation(_Buffer: PVOID, _Size: ULONG, _ReqSize: *mut ULONG) -> NTSTATUS {
     STATUS_NOT_IMPLEMENTED
 }
 
@@ -1968,7 +1968,7 @@ unsafe extern "C" fn QSI_SystemDpcBehaviorInformation(Buffer: PVOID, Size: ULONG
 }
 
 // Class 24 S
-unsafe extern "C" fn SSI_SystemDpcBehaviorInformation(_Buffer: PVOID, _Size: ULONG) -> NTSTATUS {
+extern "C" fn SSI_SystemDpcBehaviorInformation(_Buffer: PVOID, _Size: ULONG) -> NTSTATUS {
     STATUS_NOT_IMPLEMENTED
 }
 
@@ -2078,22 +2078,22 @@ unsafe extern "C" fn SSI_SystemTimeAdjustmentInformation(Buffer: PVOID, Size: UL
 }
 
 // Class 29
-unsafe extern "C" fn QSI_SystemSummaryMemoryInformation(_Buffer: PVOID, _Size: ULONG, _ReqSize: *mut ULONG) -> NTSTATUS {
+extern "C" fn QSI_SystemSummaryMemoryInformation(_Buffer: PVOID, _Size: ULONG, _ReqSize: *mut ULONG) -> NTSTATUS {
     STATUS_NOT_IMPLEMENTED
 }
 
 // Class 30
-unsafe extern "C" fn QSI_SystemMirrorMemoryInformation(_Buffer: PVOID, _Size: ULONG, _ReqSize: *mut ULONG) -> NTSTATUS {
+extern "C" fn QSI_SystemMirrorMemoryInformation(_Buffer: PVOID, _Size: ULONG, _ReqSize: *mut ULONG) -> NTSTATUS {
     STATUS_NOT_IMPLEMENTED
 }
 
 // Class 31
-unsafe extern "C" fn QSI_SystemPerformanceTraceInformation(_Buffer: PVOID, _Size: ULONG, _ReqSize: *mut ULONG) -> NTSTATUS {
+extern "C" fn QSI_SystemPerformanceTraceInformation(_Buffer: PVOID, _Size: ULONG, _ReqSize: *mut ULONG) -> NTSTATUS {
     STATUS_NOT_IMPLEMENTED
 }
 
 // Class 32
-unsafe extern "C" fn QSI_SystemObsolete0(_Buffer: PVOID, _Size: ULONG, _ReqSize: *mut ULONG) -> NTSTATUS {
+extern "C" fn QSI_SystemObsolete0(_Buffer: PVOID, _Size: ULONG, _ReqSize: *mut ULONG) -> NTSTATUS {
     STATUS_NOT_IMPLEMENTED
 }
 
@@ -2126,7 +2126,7 @@ unsafe extern "C" fn QSI_SystemExceptionInformation(Buffer: PVOID, Size: ULONG, 
 }
 
 // Class 34
-unsafe extern "C" fn QSI_SystemCrashDumpStateInformation(_Buffer: PVOID, _Size: ULONG, _ReqSize: *mut ULONG) -> NTSTATUS {
+extern "C" fn QSI_SystemCrashDumpStateInformation(_Buffer: PVOID, _Size: ULONG, _ReqSize: *mut ULONG) -> NTSTATUS {
     STATUS_NOT_IMPLEMENTED
 }
 
@@ -2188,7 +2188,7 @@ unsafe extern "C" fn QSI_SystemRegistryQuotaInformation(Buffer: PVOID, Size: ULO
 }
 
 // Class 37 S
-unsafe extern "C" fn SSI_SystemRegistryQuotaInformation(_Buffer: PVOID, _Size: ULONG) -> NTSTATUS {
+extern "C" fn SSI_SystemRegistryQuotaInformation(_Buffer: PVOID, _Size: ULONG) -> NTSTATUS {
     STATUS_NOT_IMPLEMENTED
 }
 
@@ -2292,12 +2292,12 @@ unsafe extern "C" fn SSI_SystemPrioritySeperation(Buffer: PVOID, Size: ULONG) ->
 }
 
 // Class 40
-unsafe extern "C" fn QSI_SystemVerifierAddDriverInformation(_Buffer: PVOID, _Size: ULONG, _ReqSize: *mut ULONG) -> NTSTATUS {
+extern "C" fn QSI_SystemVerifierAddDriverInformation(_Buffer: PVOID, _Size: ULONG, _ReqSize: *mut ULONG) -> NTSTATUS {
     STATUS_NOT_IMPLEMENTED
 }
 
 // Class 41
-unsafe extern "C" fn QSI_SystemVerifierRemoveDriverInformation(_Buffer: PVOID, _Size: ULONG, _ReqSize: *mut ULONG) -> NTSTATUS {
+extern "C" fn QSI_SystemVerifierRemoveDriverInformation(_Buffer: PVOID, _Size: ULONG, _ReqSize: *mut ULONG) -> NTSTATUS {
     STATUS_NOT_IMPLEMENTED
 }
 
@@ -2312,7 +2312,7 @@ unsafe extern "C" fn QSI_SystemProcessorIdleInformation(_Buffer: PVOID, Size: UL
 }
 
 // Class 43
-unsafe extern "C" fn QSI_SystemLegacyDriverInformation(_Buffer: PVOID, _Size: ULONG, _ReqSize: *mut ULONG) -> NTSTATUS {
+extern "C" fn QSI_SystemLegacyDriverInformation(_Buffer: PVOID, _Size: ULONG, _ReqSize: *mut ULONG) -> NTSTATUS {
     STATUS_NOT_IMPLEMENTED
 }
 
@@ -2436,7 +2436,7 @@ unsafe extern "C" fn QSI_SystemLookasideInformation(Buffer: PVOID, Size: ULONG, 
 }
 
 // Class 46 S
-unsafe extern "C" fn SSI_SystemTimeSlipNotification(_Buffer: PVOID, _Size: ULONG) -> NTSTATUS {
+extern "C" fn SSI_SystemTimeSlipNotification(_Buffer: PVOID, _Size: ULONG) -> NTSTATUS {
     STATUS_NOT_IMPLEMENTED
 }
 
@@ -2480,7 +2480,7 @@ unsafe extern "C" fn SSI_SystemSessionDetach(Buffer: PVOID, Size: ULONG) -> NTST
 }
 
 // Class 49
-unsafe extern "C" fn QSI_SystemSessionInformation(_Buffer: PVOID, _Size: ULONG, _ReqSize: *mut ULONG) -> NTSTATUS {
+extern "C" fn QSI_SystemSessionInformation(_Buffer: PVOID, _Size: ULONG, _ReqSize: *mut ULONG) -> NTSTATUS {
     STATUS_NOT_IMPLEMENTED
 }
 
@@ -2531,22 +2531,22 @@ unsafe extern "C" fn QSI_SystemBootEnvironmentInformation(Buffer: PVOID, Size: U
 }
 
 // Class 51 Q
-unsafe extern "C" fn QSI_SystemVerifierInformation(_Buffer: PVOID, _Size: ULONG, _ReqSize: *mut ULONG) -> NTSTATUS {
+extern "C" fn QSI_SystemVerifierInformation(_Buffer: PVOID, _Size: ULONG, _ReqSize: *mut ULONG) -> NTSTATUS {
     STATUS_NOT_IMPLEMENTED
 }
 
 // Class 51 S
-unsafe extern "C" fn SSI_SystemVerifierInformation(_Buffer: PVOID, _Size: ULONG) -> NTSTATUS {
+extern "C" fn SSI_SystemVerifierInformation(_Buffer: PVOID, _Size: ULONG) -> NTSTATUS {
     STATUS_NOT_IMPLEMENTED
 }
 
 // Class 52 S
-unsafe extern "C" fn SSI_SystemVerifierThunkExtend(_Buffer: PVOID, _Size: ULONG) -> NTSTATUS {
+extern "C" fn SSI_SystemVerifierThunkExtend(_Buffer: PVOID, _Size: ULONG) -> NTSTATUS {
     STATUS_NOT_IMPLEMENTED
 }
 
 // Class 53
-unsafe extern "C" fn QSI_SystemSessionProcessInformation(_Buffer: PVOID, _Size: ULONG, _ReqSize: *mut ULONG) -> NTSTATUS {
+extern "C" fn QSI_SystemSessionProcessInformation(_Buffer: PVOID, _Size: ULONG, _ReqSize: *mut ULONG) -> NTSTATUS {
     STATUS_NOT_IMPLEMENTED
 }
 
@@ -2586,17 +2586,17 @@ unsafe extern "C" fn QSI_SystemNumaProcessorMap(Buffer: PVOID, Size: ULONG, ReqS
 }
 
 // Class 56
-unsafe extern "C" fn QSI_SystemPrefetcherInformation(_Buffer: PVOID, _Size: ULONG, _ReqSize: *mut ULONG) -> NTSTATUS {
+extern "C" fn QSI_SystemPrefetcherInformation(_Buffer: PVOID, _Size: ULONG, _ReqSize: *mut ULONG) -> NTSTATUS {
     STATUS_NOT_IMPLEMENTED
 }
 
 // Class 57
-unsafe extern "C" fn QSI_SystemExtendedProcessInformation(_Buffer: PVOID, _Size: ULONG, _ReqSize: *mut ULONG) -> NTSTATUS {
+extern "C" fn QSI_SystemExtendedProcessInformation(_Buffer: PVOID, _Size: ULONG, _ReqSize: *mut ULONG) -> NTSTATUS {
     STATUS_NOT_IMPLEMENTED
 }
 
 // Class 58
-unsafe extern "C" fn QSI_SystemRecommendedSharedDataAlignment(_Buffer: PVOID, _Size: ULONG, _ReqSize: *mut ULONG) -> NTSTATUS {
+extern "C" fn QSI_SystemRecommendedSharedDataAlignment(_Buffer: PVOID, _Size: ULONG, _ReqSize: *mut ULONG) -> NTSTATUS {
     STATUS_NOT_IMPLEMENTED
 }
 

@@ -1,0 +1,6 @@
+# timezone: the suites that read the zone in force, the zone list and the per-year rules.
+set WINETEST_PLATFORM=reactos
+timeout advapi32_winetest.exe 600
+ntdll_apitest.exe NtQuerySystemInformation
+kernel32_winetest.exe time
+advapi32_winetest.exe registry
