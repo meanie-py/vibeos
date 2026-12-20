@@ -867,6 +867,13 @@ Each bullet: idea, source, evidence it is still owed (checked against origin/mas
   because the kernel's NtNotifyChangeMultipleKeys is a stub (4100-4229), and the 32/64-bit views of `Software\Classes` and `Wow6432Node` (2861-3413).
   kernel32 `time`: 210 failures, 207 of them GetCalendarInfoW (time.c:760), two the default zone
   (fixed since), and one a precise-time step over 1 ms.
+- **Prerequisites for arm64 kernel preemption (OPEN, latent, filed 2026-12-18 by smp-bringup).**
+  arm64 never switches threads inside kernel code (`KiIrqEntry` returns with no switch point), so
+  per-CPU reads that take two loads (`mrs tpidr_el1`, then the field) are safe today and become
+  races the day it does. The worst are the HAL's IRQL (`halp_irql_slot`, so `KfRaiseIrql` could set
+  another CPU's IRQL) and the software-interrupt paths that keep `halp_cpu_state()` across a lower.
+  The full list is the `PCR_FETCH_ARM64` rows in `tools/lint-baseline/scan_prcb_unpinned.txt`;
+  clear it first. `pinned_prcb()` already checks its callers on arm64.
 - **Struct layouts the C comparison newly reports or cannot check (OPEN, filed 2026-12-19 by
   lint-rs).** `scan_struct_vs_clang` used to skip these silently; they are the two marked blocks in
   `tools/lint-baseline/scan_struct_vs_clang.txt`. From reading the call sites, none of the seven
@@ -1011,6 +1018,12 @@ Each bullet: idea, source, evidence it is still owed (checked against origin/mas
     call the shootdown at the caller's IRQL; a thread that migrated in between never flushed the
     CPU it was now on (and amd64, reading its CPU mask before raising, could skip the one it
     left). Fix: branch `prcb-pin`, `780e28e1111`.
+  - **Second candidate cause, also not shown to be this one (2026-12-18):** iomgr's I/O counters
+    (`IopUpdateOperationCount` / `IopUpdateTransferCount`, every read, write and ioctl) walked
+    PCR → PRCB → thread → process in separate loads, so on amd64 and i386 a thread migrated partway
+    added to the counters of another process, possibly one being freed. Fixed with the
+    `pinned_prcb()` conversion. If the next teardown farm is clean, the attribution is
+    "TLB or iomgr race, unattributed".
   - `0x1E` (`/tmp/vibeos-cli/20261213-085903-xTfllu-smoke-amd64`, vdmprobe+appstorm32,
     as vdmprobe.exe exited): `MmCleanProcessAddressSpace` → `MiRosCleanupMemoryArea` →
     `MiRosUnmapViewOfSection` → `MmUnmapViewOfSegment` → `ExFreePoolWithTag(TAG_MM_REGION)`
