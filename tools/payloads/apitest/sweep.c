@@ -1163,7 +1163,11 @@ int main(void)
             if (sp)
             {
                 *sp = 0;
-                run_one_subtest(bindir, line, sp + 1, &subtests, &failstart, &timeouts);
+                /* The skip list covers listed subtests too, announced like phase 2's. */
+                if (is_skipped(line, sp + 1))
+                    emit("[APITEST-SWEEP] SKIP %s %s\n", line, sp + 1);
+                else
+                    run_one_subtest(bindir, line, sp + 1, &subtests, &failstart, &timeouts);
                 continue;
             }
         }
