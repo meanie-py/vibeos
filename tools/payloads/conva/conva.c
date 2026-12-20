@@ -9,7 +9,8 @@
  * arguments by an ordinary C variadic function calling the same _vsnwprintf / FormatMessageW
  * the cores use. Arguments span every path: register and stack varargs (9+ variadics), a
  * double (arm64 passes variadic floats in x-registers; amd64 in both), %I64x, %s/%ls/%c,
- * and FormatMessage %1..%n inserts with FORMAT_MESSAGE_ARGUMENT_ARRAY set by the caller
+ * and FormatMessage %1..%n inserts (no !I64x! there: kernel32's FormatMessage reads a va_list
+ * insert as one pointer-sized slot, so on i386 a 64-bit insert shifts every later one) with FORMAT_MESSAGE_ARGUMENT_ARRAY set by the caller
  * (the entry points must clear it). Every trampoline shape is hit: 2, 3, 4, 5 fixed args.
  *
  * Verdict: "[CONVA] done VERDICT=PASS|FAIL". */
@@ -117,6 +118,9 @@ static PCWSTR load(UINT id)
     return res;
 }
 
+#define PF_FMT L"%d|%s|%ls|%I64x|%c|%u|%x|%.2f|%d|%s"
+#define PF_ARGS -42, L"wide", L"also wide", big, L'Z', 4000000000u, 0xBEEFu, pi, 7, L"tail"
+
 int main(void)
 {
     HINSTANCE hInst = GetModuleHandleW(NULL);
@@ -125,11 +129,16 @@ int main(void)
     int r;
 
     SAY("start (sizeof(void*)=%d)\n", (int)sizeof(void *));
-    ConStreamInitEx(S, NULL, UTF16Text, (UINT)-1, capture);
+    /* ConStreamInitEx refuses a NULL handle and then leaves the stream's lock uninitialized
+     * (a zeroed critical section: the first ConPrintf waits forever), so hand it a real,
+     * non-console handle. The capturing WriteFunc never touches it. */
+    if (!ConStreamInitEx(S, CreateEventW(NULL, TRUE, FALSE, NULL), UTF16Text, (UINT)-1, capture))
+    {
+        SAY("done VERDICT=FAIL (ConStreamInitEx refused the stream)\n");
+        return 1;
+    }
 
     /* ConPrintf: 2 fixed, 10 variadic (past x2-x7 / r8-r9 into the stack). */
-#define PF_FMT L"%d|%s|%ls|%I64x|%c|%u|%x|%.2f|%d|%s"
-#define PF_ARGS -42, L"wide", L"also wide", big, L'Z', 4000000000u, 0xBEEFu, pi, 7, L"tail"
     r = ConPrintf(S, PF_FMT, PF_ARGS);
     expect_printf(PF_FMT, PF_ARGS);
     verdict("ConPrintf 10 args", r);
@@ -144,8 +153,8 @@ int main(void)
 
     /* ConMsgPrintf: 5 fixed (every variadic on the stack on amd64). The caller sets
      * FORMAT_MESSAGE_ARGUMENT_ARRAY, which the entry point must clear: these are a va_list. */
-#define MSG_FMT L"%1!d! %2 %3!I64x! %4!c! %5!u! %6 %7!d! %8 %9!x!"
-#define MSG_ARGS -9, L"two", big, L'Q', 4000000000u, L"six", 77, L"eight", 0xCAFEu
+#define MSG_FMT L"%1!d! %2 %3!x! %4!c! %5!u! %6 %7!d! %8 %9!x!"
+#define MSG_ARGS -9, L"two", 0x12345678u, L'Q', 4000000000u, L"six", 77, L"eight", 0xCAFEu
     r = ConMsgPrintf(S, FORMAT_MESSAGE_FROM_STRING | FORMAT_MESSAGE_ARGUMENT_ARRAY, MSG_FMT, 0, 0, MSG_ARGS);
     expect_msg(MSG_FMT, MSG_ARGS);
     verdict("ConMsgPrintf 9 inserts", r);

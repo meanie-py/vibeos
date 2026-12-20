@@ -870,6 +870,19 @@ Each bullet: idea, source, evidence it is still owed (checked against origin/mas
   3. 125 "not checked" rows (owner: lint-rs): the C or the Rust does not compile in the probe.
      Start with ntoskrnl-rust's 19, which include `KTHREAD`, `KPCR`, `KTSS` and
      `KUSER_SHARED_DATA`.
+- **FormatMessage reads a `!I64x!`-style va_list insert as one pointer-sized slot (OPEN, filed
+  2026-12-20 by msvcrt-homebrew; no owner).** kernel32-rust `string/format_msg.rs` keeps the
+  Wine/ReactOS `/* FIXME: handle I64 etc. */` (around line 1182): `get_arg` pulls every insert with
+  `va_arg(ULONG_PTR)`. On i386 an `I64` insert therefore takes 4 of its 8 bytes, and every later
+  insert shifts by one slot. Windows reads it whole: the FormatMessage docs say 64-bit inserts
+  cannot use `FORMAT_MESSAGE_ARGUMENT_ARRAY` and must come through a va_list. 64-bit arches are
+  unaffected, since a slot is 8 bytes there.
+  - Repro: in `tools/payloads/conva/conva.c`, set `MSG_FMT`'s `%3!x!` back to `%3!I64x!` and pass
+    `big` as the 3rd insert, then run `./vibeos-cli smoke --arch i386 --payload conva`. It faults on
+    `0xEE6B2800`, the `%5` value read as `%6`'s string pointer
+    (`/tmp/vibeos-cli/20261220-151414-znj6cG-smoke-i386`).
+  - Fix: on `I64`, take two slots on 32-bit, the way `*` width/precision already consumes an extra
+    one.
 - **schannel has no live TLS handshake test (OPEN, filed 2026-12-17 by rustconv-speedrun).**
   Smoke and `schannel-tls-difftest` never set up a TLS session, so `mbedtls_ssl_set_bio` /
   `mbedtls_ssl_conf_rng` / `mbedtls_ssl_handshake` have no runtime coverage. Batch 420 showed
