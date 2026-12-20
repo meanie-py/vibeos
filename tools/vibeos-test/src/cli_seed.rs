@@ -330,13 +330,37 @@ fn repoint(dir: &Path, from: &str, to: &str) -> Result<usize> {
             let Ok(text) = std::str::from_utf8(&bytes) else { continue };
             if text.contains(&from) {
                 let when = at(&path, fs::metadata(&path).and_then(|m| m.modified()))?;
-                at(&path, fs::write(&path, text.replace(&from, &to)))?;
+                let new = text.replace(&from, &to);
+                at(&path, fs::write(&path, &new))?;
                 set_mtime(&path, when)?;
+                carry_link_proof(&path, &bytes, new.as_bytes())?;
                 moved += 1;
             }
         }
     }
     Ok(moved)
+}
+
+/// A `.vibeos-link` proof (vibeos-build's depfile.rs) names its PE's depfile by hash, so a
+/// repointed depfile voids it and the smoke calls a correct PE stale. Give the proof the new
+/// hash, but only if it held for the old bytes: a proof that was already void stays void.
+fn carry_link_proof(depfile: &Path, old: &[u8], new: &[u8]) -> Result<()> {
+    use sha2::{Digest, Sha256};
+    let name = depfile.to_string_lossy();
+    let Some(pe) = name.strip_suffix(".cargo.d").or_else(|| name.strip_suffix(".d")) else { return Ok(()) };
+    let path = PathBuf::from(format!("{pe}.vibeos-link"));
+    let raw = match fs::read(&path) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        r => at(&path, r)?,
+    };
+    let mut proof: Value = serde_json::from_slice(&raw).map_err(|e| format!("{}: {e}", path.display()))?;
+    if proof["depfile_sha256"] != format!("{:x}", Sha256::digest(old)) {
+        return Ok(());
+    }
+    proof["depfile_sha256"] = format!("{:x}", Sha256::digest(new)).into();
+    let when = at(&path, fs::metadata(&path).and_then(|m| m.modified()))?;
+    at(&path, fs::write(&path, proof.to_string()))?;
+    set_mtime(&path, when)
 }
 
 /// Set a path's own mtime; of a symlink, the link's.
@@ -492,6 +516,31 @@ mod tests {
         let want = format!("x: {0}/src {0}/src /tmp/vibeos/src\n", b.display());
         assert_eq!(fs::read_to_string(b.join("build-i386/x.d")).unwrap(), want);
         assert_eq!(mtime(&b.join("build-i386/x.d")), before);
+    }
+
+    #[test]
+    fn a_link_proof_follows_its_repointed_depfile_unless_it_was_already_void() {
+        use sha2::{Digest, Sha256};
+        let (_tmp, a, b, seeds) = lanes();
+        let sha = |p: &Path| format!("{:x}", Sha256::digest(fs::read(p).unwrap()));
+        for (pe, dep) in [("good.exe", "good.exe.d"), ("tlb", "tlb.cargo.d"), ("void.exe", "void.exe.d")] {
+            write(&a, &format!("build-i386/{dep}"), &format!("{pe}: {}/src\n", a.display()));
+            let held = if pe == "void.exe" { "0".repeat(64) } else { sha(&a.join("build-i386").join(dep)) };
+            let proof = json!({"candidate_ns": 1_766_000_000_123_456_789u64, "pe_sha256": "ab", "depfile_sha256": held});
+            write(&a, &format!("build-i386/{pe}.vibeos-link"), &proof.to_string());
+        }
+        publish(&a, "i386", &seeds, &seeds.join("store")).unwrap();
+        provision(&b, "i386", &seeds, &seeds.join("store")).unwrap();
+        for (pe, dep) in [("good.exe", "good.exe.d"), ("tlb", "tlb.cargo.d")] {
+            let at = format!("build-i386/{pe}.vibeos-link");
+            let proof: Value = serde_json::from_slice(&fs::read(b.join(&at)).unwrap()).unwrap();
+            assert_ne!(sha(&a.join("build-i386").join(dep)), sha(&b.join("build-i386").join(dep)), "{dep} was repointed");
+            assert_eq!(proof["depfile_sha256"], sha(&b.join("build-i386").join(dep)), "{pe}");
+            assert_eq!(proof["candidate_ns"].to_string(), "1766000000123456789");
+            assert_eq!(mtime(&b.join(&at)), mtime(&a.join(&at)), "the proof's date bounds what it covers");
+        }
+        let void = "build-i386/void.exe.vibeos-link";
+        assert_eq!(fs::read(b.join(void)).unwrap(), fs::read(a.join(void)).unwrap());
     }
 
     #[test]

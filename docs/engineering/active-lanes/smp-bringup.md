@@ -9,9 +9,13 @@
 - **New, found doing it: the appstorm32 launcher FS/TEB hang**, 7 of 24 boots (roadmap Known
   bugs, "the launcher wedges in CreateProcess"). Root-caused and fixed by fex (`e9d08277659`);
   re-farm appstorm32 once it is on master.
-- **In progress: the PRCB-migration class** (branch `prcb-pin`). The audit of 181
-  `KeGetCurrentPrcb()` sites is `~/vibeos-rust-staging/prcb-audit-2026-12-18.tsv`. The race
-  fixes are `780e28e1111`; next are `pinned_prcb()`, its lint, and converting the safe sites.
+- **The PRCB-migration class.** The TLB shootdown, bugcheck freeze and KD fixes are `780e28e1111`
+  (branch `prcb-pin`). On top of it: the iomgr counter race, the i386 APIC IRQL, `pinned_prcb()` at
+  every site the audit found safe, and the `scan_prcb_unpinned` lint. arm64's shapes are latent
+  (roadmap, "Prerequisites for arm64 kernel preemption").
+- **Next: the teardown soak.** amd64 `--smp 2` appstorm32 farm on a tree with the fixes above,
+  Codex's PFN checks (`ae075e2b201`) and fex's hang fix (`e9d08277659`). A `PFN_LIST_CORRUPT` with
+  P1 `'PFNv'` (mm/freelist.rs) is a teardown lead: report its serial and caller path.
 - **Still owed:** the SMP soak (amd64/arm64 `--smp 4`) and the amd64-bios `--smp 2`
   re-judgement (recipe below, PARKED 2026-12-14).
 

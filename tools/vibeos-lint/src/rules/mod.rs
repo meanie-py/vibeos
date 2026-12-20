@@ -37,6 +37,8 @@ pub mod variadic_array_arg;
 
 pub mod assert_to_ub;
 pub mod bindgen_padding_index;
+pub mod bare_pushf;
+pub mod prcb_unpinned;
 pub mod stubbed_condition;
 pub mod guard_compares_own_error;
 pub mod bitwise_not_bool;
@@ -1278,6 +1280,13 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // comment (`if /* TODO: X not in bindgen */ false {`). mm/rmap.rs's MmGetSegmentRmap lost
         // the C's MM_SEGMENT_INDELETE check that way: page-out could revive a segment mid-free.
         Box::new(stubbed_condition::StubbedCondition),
+        // A per-CPU pointer fetched where the thread can still migrate, so the field access lands on
+        // the CPU it left. KeIsExecutingDpc bugchecked 0x5 that way, and iomgr's private copy of the
+        // accessor charged another process's I/O counters.
+        Box::new(prcb_unpinned::PrcbUnpinned),
+        // A bare `pushf` in asm!, 16-bit on i386: two bytes pushed, four popped. pinned_prcb() shipped
+        // it and every i386 boot died at kernel handoff; amd64 assembles the same text correctly.
+        Box::new(bare_pushf::BarePushf),
         // `if (!len) return E_X;` translated as `if len == E_X as u32 { return E_X; }`, so the empty
         // case is never rejected. Five shipped (d3dx9, combase, jscript, netcfgx, setupapi).
         // Baseline EMPTY.

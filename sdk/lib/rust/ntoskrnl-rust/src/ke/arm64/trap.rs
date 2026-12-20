@@ -362,6 +362,7 @@ unsafe fn KiSvcDispatch(TrapFrame: PKTRAP_FRAME) {
     (*TrapFrame).__bindgen_anon_3.X[0] = SvcResult as u64;
 
     if ((*TrapFrame).Spsr & 0xF) == 0 {
+        // PRCB: stale-ok, a hint to call NtYieldExecution, which re-checks at SYNCH
         let Prcb = KeGetCurrentPrcb();
         if (*Prcb).ReadySummary != 0 {
             let mut HighBit: ULONG = 0;
@@ -1195,7 +1196,7 @@ pub unsafe extern "C" fn KiIrqHandler(TrapFrame: PKTRAP_FRAME) {
      * TimerRequest gate here turns that into a dead device-DPC pipeline
      * (2026-07-06: exactly how virtio-input's ISR-queued DPCs never ran at
      * desktop). Device-DPC delivery must not depend on timer bookkeeping. */
-    let Prcb = KeGetCurrentPrcb();
+    let Prcb = ntkrnl_sys::cpu::pinned_prcb();
     let CurrentIrql = KeGetCurrentIrql();
     let DpcQueueDepth = (*Prcb).DpcData[0].DpcQueueDepth;
     let CanRetireDeviceDpcs = CurrentIrql < DISPATCH_LEVEL
@@ -1248,7 +1249,7 @@ pub unsafe extern "C" fn KiEL0IrqPreempt(
     TrapFrame: PKTRAP_FRAME,
     ExceptionFrame: ntkrnl_sys::ddk::PKEXCEPTION_FRAME,
 ) {
-    let Prcb = KeGetCurrentPrcb();
+    let Prcb = ntkrnl_sys::cpu::pinned_prcb();
     // A DPC this IRQ retired may have completed an IRP for the interrupted thread,
     // queuing its IopCompleteRequest kernel APC. KiIrqHandler leaves that pending
     // (delivering from exception context wedges); this is the thread-context point

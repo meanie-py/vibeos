@@ -4264,6 +4264,22 @@ CONTROLS: list[Control] = [
             "        return 0;\n    }\n    if false {\n        return 2;\n    }\n    1\n}\n"
         },
     ),
+    Control(
+        # KeIsExecutingDpc (2026-12-18): the PRCB fetch and the field read are two steps, so a
+        # thread migrated between them read another CPU's DpcRoutineActive -> BUGCHECK 0x5.
+        name="scan_prcb_unpinned",
+        script="tools/vibeos-lint/src/rules/prcb_unpinned.rs",
+        bad={"dpc.rs": "unsafe fn f() -> u8 {\n    (*KeGetCurrentPrcb()).DpcRoutineActive\n}\n"},
+        good={"dpc.rs": "unsafe fn f() -> u8 {\n    (*pinned_prcb()).DpcRoutineActive\n}\n"},
+    ),
+    Control(
+        # pinned_prcb (2026-12-19): Intel-syntax `pushf` is the 16-bit form on i386, so the 4-byte
+        # pop beside it shifted the stack by two and every i386 boot died at kernel handoff.
+        name="scan_bare_pushf",
+        script="tools/vibeos-lint/src/rules/bare_pushf.rs",
+        bad={"cpu.rs": 'unsafe fn f() {\n    asm!("pushf", "pop eax");\n}\n'},
+        good={"cpu.rs": 'unsafe fn f() {\n    asm!("pushfd", "pop eax");\n}\n'},
+    ),
 ]
 
 # Lints deliberately NOT fixture-driven, each with the reason. Anything absent

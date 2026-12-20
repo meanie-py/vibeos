@@ -138,6 +138,20 @@ relocated:
     cmp ax, HEX(AA55)
     jne .boot_freeldr
 
+    // Not upstream: a signature alone does not mean an OS. A new USB stick ships with an MBR
+    // holding one inactive partition and boot code that has nothing to start, and the regtest
+    // CD (no prompt) then jumped into it instead of running setup. A standard MBR cannot boot
+    // without an active entry, so require one; an installed disk always has one.
+    mov si, HEX(7C00)+446
+    mov cx, 4
+.check_active:
+    cmp byte ptr ds:[si], HEX(80)
+    je .mbr_has_active
+    add si, 16
+    loop .check_active
+    jmp .boot_freeldr
+.mbr_has_active:
+
 #ifdef WAIT_FOR_KEY
     // We could either boot from the ReactOS medium or from hard disk. Let the user decide!
     // Display the 'Press key' message.

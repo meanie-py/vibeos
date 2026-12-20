@@ -68,6 +68,7 @@ const TIME_ZONES: PCWSTR =
     w!("SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Time Zones").as_ptr() as PCWSTR;
 
 unsafe extern "system" {
+    fn GetSystemDirectoryW(lpBuffer: LPWSTR, uSize: UINT) -> UINT;
     fn GetTimeZoneInformationForYear(
         wYear: USHORT,
         pdtzi: PDYNAMIC_TIME_ZONE_INFORMATION,
@@ -101,16 +102,38 @@ pub unsafe extern "system" fn EnumDynamicTimeZoneInformation(
         core::ptr::null_mut(),
         core::ptr::null_mut(),
     );
-    RegCloseKey(zones);
     if ret != ERROR_SUCCESS as LONG {
+        RegCloseKey(zones);
         return ret as DWORD;
     }
     tz.DynamicDaylightTimeDisabled = 1; // the current rule, not one year's
     if GetTimeZoneInformationForYear(0, &mut tz, info as *mut TIME_ZONE_INFORMATION) == 0 {
-        return GetLastError();
+        let error = GetLastError();
+        RegCloseKey(zones);
+        return error;
     }
+    // The names in the user's language, where the zone has them; else the key's own.
+    let mut zone: HKEY = core::ptr::null_mut();
+    if RegOpenKeyExW(zones, tz.TimeZoneKeyName.as_ptr(), 0, KEY_READ, &mut zone) == 0 {
+        let mut system = [0 as WCHAR; MAX_PATH as usize];
+        GetSystemDirectoryW(system.as_mut_ptr(), MAX_PATH as UINT);
+        for (value, name) in [
+            (w!("MUI_Std").as_ptr() as PCWSTR, &mut (*info).StandardName),
+            (w!("MUI_Dlt").as_ptr() as PCWSTR, &mut (*info).DaylightName),
+        ] {
+            let mut text = [0 as WCHAR; 32];
+            let size = core::mem::size_of_val(&text) as DWORD;
+            let none = core::ptr::null_mut();
+            if RegLoadMUIStringW(zone, value, text.as_mut_ptr(), size, none, 0, system.as_ptr()) == 0 {
+                *name = text;
+            }
+        }
+        RegCloseKey(zone);
+    }
+    RegCloseKey(zones);
     (*info).TimeZoneKeyName = tz.TimeZoneKeyName;
     (*info).DynamicDaylightTimeDisabled = 0;
+    SetLastError(ERROR_SUCCESS as DWORD); // Windows clears it here, and Wine's test checks
     ERROR_SUCCESS as DWORD
 }
 
@@ -733,12 +756,12 @@ pub unsafe extern "system" fn RegDeleteKeyValueA(
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn RegDisableReflectionKey(hBase: HKEY) -> LONG {
+pub extern "system" fn RegDisableReflectionKey(hBase: HKEY) -> LONG {
     ERROR_CALL_NOT_IMPLEMENTED as LONG
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn RegEnableReflectionKey(hBase: HKEY) -> LONG {
+pub extern "system" fn RegEnableReflectionKey(hBase: HKEY) -> LONG {
     ERROR_CALL_NOT_IMPLEMENTED as LONG
 }
 
@@ -2595,7 +2618,7 @@ pub unsafe extern "system" fn RegQueryMultipleValuesW(
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn RegQueryReflectionKey(
+pub extern "system" fn RegQueryReflectionKey(
     hBase: HKEY,
     bIsReflectionDisabled: *mut BOOL,
 ) -> LONG {

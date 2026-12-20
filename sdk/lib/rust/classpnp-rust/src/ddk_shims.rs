@@ -505,6 +505,7 @@ use crate::lock::{ClassCompleteRequest};
 // That symbol isn't exported on arm64 — forward to the register-reading inline (distinct IR name).
 #[cfg(target_arch = "aarch64")]
 #[no_mangle] pub unsafe extern "C" fn KeGetCurrentPrcb() -> ntkrnl_sys::ddk::PKPRCB {
+    // PRCB: stale-ok, exported accessor; the caller owns the hazard
     ntkrnl_sys::inline::ke::KeGetCurrentPrcb()
 }
 // KeQueryTickCount: exported on i386/ARM32 but an inline on amd64/arm64. KI_USER_SHARED_DATA is at
