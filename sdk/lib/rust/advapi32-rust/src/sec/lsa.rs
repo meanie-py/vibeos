@@ -1576,7 +1576,7 @@ pub unsafe extern "system" fn LsaSetInformationPolicy(
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn LsaSetInformationTrustedDomain(
+pub extern "system" fn LsaSetInformationTrustedDomain(
     TrustedDomainHandle: LSA_HANDLE,
     InformationClass: TRUSTED_INFORMATION_CLASS,
     Buffer: PVOID,
@@ -1755,7 +1755,7 @@ pub unsafe extern "system" fn LsaSetSystemAccessAccount(
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn LsaSetTrustedDomainInfoByName(
+pub extern "system" fn LsaSetTrustedDomainInfoByName(
     PolicyHandle: LSA_HANDLE,
     TrustedDomainName: PLSA_UNICODE_STRING,
     InformationClass: TRUSTED_INFORMATION_CLASS,
@@ -1765,7 +1765,7 @@ pub unsafe extern "system" fn LsaSetTrustedDomainInfoByName(
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn LsaSetTrustedDomainInformation(
+pub extern "system" fn LsaSetTrustedDomainInformation(
     PolicyHandle: LSA_HANDLE,
     TrustedDomainSid: PSID,
     InformationClass: TRUSTED_INFORMATION_CLASS,

@@ -226,6 +226,7 @@ members = [
     "samlib-cargo",
     "rasman-cargo",
     "rasdlg-cargo",
+    "tzres-cargo",
     "rasapi32-cargo",
     "rasadhlp-cargo",
     "ole32-cargo",

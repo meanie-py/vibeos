@@ -12472,6 +12472,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "tzres-cargo"
+version = "0.1.0"
+dependencies = [
+ "panic-lean",
+ "reactos-link",
+]
+
+[[package]]
 name = "ucdfs-cargo"
 version = "0.1.0"
 dependencies = [
