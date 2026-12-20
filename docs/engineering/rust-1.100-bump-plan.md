@@ -69,7 +69,9 @@ and `cli_build_checks.rs:322` (a test fixture; the isolation check is layout-agn
 **Deferred on purpose: `trim.rs`.** On the 1.100 layout it finds no `.fingerprint` profile,
 so it trims nothing (fails safe: disk grows, nothing is wrongly deleted). A deletion tool
 should learn a new layout against a full real 1.100 tree, so teach it right after the bump,
-before disk pressure matters. Item 6 not started.
+before disk pressure matters. Item 6 done: the tripwire now lists every config site (CMakeLists,
+61 builtin-triple `build.rs`, gcc.cmake, `.cargo/config.toml` and the listed tool sources).
+Item 5 needs builds, so it waits for the hold to lift.
 
 1. **Cargo build-dir layout (`deps/`, `.fingerprint/` → `build/<pkg>/<hash>/{out,fingerprint}`).**
    This breaks amd64 and arm64. Code that assumes the old layout (`git grep` counts):
