@@ -1,3 +1,4 @@
+use ntkrnl_sys::token::{with_token, BelowDispatch};
 use ntkrnl_sys::globals::*;
 use ntkrnl_sys::base::*;
 use ntkrnl_sys::constants::*;
@@ -2142,9 +2143,12 @@ pub unsafe extern "C" fn ClasspEnableIdlePower(DeviceObject: PDEVICE_OBJECT) -> 
 
             (*fdoEntry).Fdo = DeviceObject;
 
-            KeAcquireGuardedMutex((&raw mut IdlePowerFDOListMutex).cast());
-            InsertHeadList(&raw mut IdlePowerFDOList, &raw mut (*fdoEntry).ListEntry);
-            KeReleaseGuardedMutex((&raw mut IdlePowerFDOListMutex).cast());
+            // Release the list mutex before power-setting registration can call back.
+            with_token::<BelowDispatch, _>(|mut run| {
+                run.with_guarded_mutex((&raw mut IdlePowerFDOListMutex).cast(), || {
+                    InsertHeadList(&raw mut IdlePowerFDOList, &raw mut (*fdoEntry).ListEntry);
+                })
+            });
 
             if PowerSettingNotificationHandle.is_null() {
                 PoRegisterPowerSettingCallback(

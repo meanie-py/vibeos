@@ -1116,7 +1116,7 @@ pub unsafe extern "fastcall" fn KiSystemServiceHandler(
             KeGdiFlushUserBatch();
         }
     }
-    (*KeGetCurrentPrcb()).KeSystemCalls += 1;
+    ntkrnl_sys::cpu::CpuCounter::SystemCall.increment();
     let stack_bytes = *(*descriptor_table).Number.add(id as usize);
     let handler = *(*descriptor_table).Base.add(id as usize) as PVOID;
     if (handler as usize) < 0x8000_0000 {

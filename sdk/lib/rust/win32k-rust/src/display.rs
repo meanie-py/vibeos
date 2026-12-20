@@ -528,16 +528,17 @@ pub unsafe extern "system" fn UserEnumDisplayDevices(
 
         if Status == STATUS_BUFFER_TOO_SMALL {
             pHardwareId = ExAllocatePoolWithTag(PagedPool, dwLength as _, USERTAG_DISPLAYINFO) as PWCHAR;
-            if pHardwareId.is_null() {
+            // SAFETY: the device query returns synchronously and the ID is copied out.
+            let Some(pHardwareId) = kernel_safety::PoolBuffer::adopt(pHardwareId, USERTAG_DISPLAYINFO, ExFreePoolWithTag) else {
                 EngSetLastError(ERROR_NOT_ENOUGH_MEMORY);
                 return STATUS_INSUFFICIENT_RESOURCES;
-            }
+            };
 
             Status = IoGetDeviceProperty(
                 pdo as _,
                 DevicePropertyHardwareID,
                 dwLength,
-                pHardwareId as *mut core::ffi::c_void,
+                pHardwareId.as_ptr() as *mut core::ffi::c_void,
                 &mut dwLength,
             );
 
@@ -545,7 +546,7 @@ pub unsafe extern "system" fn UserEnumDisplayDevices(
                 rtl_string_cb_copy_w(
                     (*pdispdev).DeviceID.as_mut_ptr(),
                     core::mem::size_of::<[u16; 128]>(),
-                    pHardwareId,
+                    pHardwareId.as_ptr(),
                 );
 
                 if !pustrDevice.is_null() {
@@ -567,7 +568,7 @@ pub unsafe extern "system" fn UserEnumDisplayDevices(
                 }
             }
 
-            ExFreePoolWithTag(pHardwareId as *mut core::ffi::c_void, USERTAG_DISPLAYINFO);
+            drop(pHardwareId);
         }
     }
 

@@ -1340,8 +1340,8 @@ pub unsafe extern "C" fn FdoHandleDeviceRelations(
         (*Irp).IoStatus.__bindgen_anon_1.Status = STATUS_SUCCESS;
     }
 
-    IoSkipCurrentIrpStackLocation(Irp);
-    IoCallDriver((*FdoExtension).LowerDevice, Irp)
+    // SAFETY: layout publication is finished and the layout lock is released.
+    ntkrnl_sys::forward::with_lower((*FdoExtension).LowerDevice, Irp, |request| request.pass())
 }
 #[no_mangle]
 pub unsafe extern "C" fn FdoHandleRemoveDevice(
@@ -1626,8 +1626,12 @@ pub unsafe extern "system" fn PartMgrPnp(
         _ => {}
     }
 
-    IoSkipCurrentIrpStackLocation(Irp);
-    return IoCallDriver((*fdoExtension).LowerDevice, Irp);
+    // SAFETY: locally handled operations returned above without reaching this path.
+    return ntkrnl_sys::forward::with_lower(
+        (*fdoExtension).LowerDevice,
+        Irp,
+        |request| request.pass(),
+    );
 }
 
 pub unsafe extern "system" fn PartMgrReadWrite(
@@ -1646,8 +1650,8 @@ pub unsafe extern "system" fn PartMgrReadWrite(
                 ((*ioStack).Parameters.Read.ByteOffset.QuadPart).wrapping_add(((*partExt).StartingOffset) as i64);
         }
     }
-    IoSkipCurrentIrpStackLocation(Irp);
-    IoCallDriver((*partExt).LowerDevice, Irp)
+    // SAFETY: the offset update is complete and no completion handler was installed.
+    ntkrnl_sys::forward::with_lower((*partExt).LowerDevice, Irp, |request| request.pass())
 }
 
 #[no_mangle]
@@ -1696,8 +1700,8 @@ pub unsafe extern "system" fn PartMgrShutdownFlush(
     } else {
         lowerDevice = (*partExt).LowerDevice;
     }
-    IoSkipCurrentIrpStackLocation(Irp);
-    IoCallDriver(lowerDevice, Irp)
+    // SAFETY: the selected lower device owns completion after this call.
+    ntkrnl_sys::forward::with_lower(lowerDevice, Irp, |request| request.pass())
 }
 
 #[no_mangle]

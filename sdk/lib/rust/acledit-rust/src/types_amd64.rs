@@ -27,9 +27,9 @@ pub type PACL_HELP_CONTROL = *mut _ACL_HELP_CONTROL;
 #[repr(C)]
 pub struct _ACL_DLG_CONTROL {
     pub ucVersion: UCHAR,
-    pub bIsContainer: BOOL,
-    pub bAllowNewObject: BOOL,
-    pub bMapSpecificToGeneric: BOOL,
+    pub bIsContainer: BOOLEAN,
+    pub bAllowNewObject: BOOLEAN,
+    pub bMapSpecificToGeneric: BOOLEAN,
     pub lpdwGenericAccessMap: LPDWORD,
     pub lpdwGenericMappingNewObjects: LPDWORD,
     pub lpDialogTitle: LPWSTR,

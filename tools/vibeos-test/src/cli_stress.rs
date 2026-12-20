@@ -255,7 +255,9 @@ fn boot(
     sha: &str,
     dirty: bool,
 ) -> Result<Value> {
-    let run = Run::new("stress", arch)?;
+    let mut run = Run::new("stress", arch)?;
+    let media = crate::smoke_like::media_path(repo, arch, env);
+    run.extra["media_source"] = vibeos_build::provenance::media_source(repo, arch, &media);
     let mut knobs = profile.env.clone();
     if profile.smp != 0 {
         knobs.insert("VIBEOS_QEMU_SMP".into(), profile.smp.to_string());

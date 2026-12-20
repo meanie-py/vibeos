@@ -18,6 +18,7 @@ pub static RUSTCONV_WSTR_604F52A85CB9: [u16; 12] = [
     0x0065, 0x0000,
 ];
 
+use ntkrnl_sys::token::{with_token, BelowDispatch};
 use crate::prelude::*;
 use ntkrnl_sys::ddk::{_KWAIT_REASON_Executive, GUID, _IO_STATUS_BLOCK, IoAllocateIrp, IoAllocateWorkItem, IoAttachDeviceToDeviceStack, IoBuildDeviceIoControlRequest, IoBuildSynchronousFsdRequest, IoCreateDevice, IoDeleteDevice, IoDetachDevice, IoForwardIrpSynchronously, IoFreeIrp, IoFreeWorkItem, IoGetAttachedDeviceReference, IoInvalidateDeviceState, IoOpenDeviceRegistryKey, IoQueueWorkItem, KEVENT, KEY_VALUE_PARTIAL_INFORMATION, KeInitializeDpc, KeInitializeEvent, KeWaitForSingleObject, _EVENT_TYPE_NotificationEvent, _OBJECT_ATTRIBUTES, PCSTR, PDEVICE_CAPABILITIES, PDEVICE_OBJECT, PDRIVER_OBJECT, PHANDLE, PIO_STACK_LOCATION, PIO_WORKITEM, PIRP, PKEY_VALUE_PARTIAL_INFORMATION, PUNICODE_STRING, RtlCopyUnicodeString, RtlFreeUnicodeString, RtlInitUnicodeString, STORAGE_EVENT_NOTIFICATION, _KWAIT_REASON_Suspended, ZwClose, ZwCreateDirectoryObject, ZwCreateKey, ZwOpenKey, ZwQueryValueKey, ZwSetValueKey};
 use core::ffi::c_void;
@@ -183,7 +184,7 @@ pub unsafe extern "C" fn AtaGetRegistryKey(
     DefaultValue: ULONG,
 ) {
     unsafe {
-        let mut Buffer: [u8; 20] = [0; 20];
+        let mut Buffer = [0u32; 5]; // KEY_VALUE_PARTIAL_INFORMATION is ULONG-aligned
         let mut HwKeyHandle: HANDLE = core::ptr::null_mut();
         let mut TargetKeyHandle: HANDLE = core::ptr::null_mut();
         let mut ValueName: _UNICODE_STRING = core::mem::zeroed();
@@ -510,7 +511,8 @@ pub unsafe extern "C" fn AtaPnpQueryInterface(
     Version: u32,
     Size: u32,
 ) -> i32 {
-    let mut Event: KEVENT = core::mem::zeroed();
+    let storage = core::pin::pin!(core::cell::UnsafeCell::<KEVENT>::new(core::mem::zeroed()));
+    let event_ptr = storage.get();
     let mut Irp: PIRP = core::ptr::null_mut();
     let mut IoStatusBlock: _IO_STATUS_BLOCK = core::mem::zeroed();
     let mut IoStack: PIO_STACK_LOCATION = core::ptr::null_mut();
@@ -519,7 +521,7 @@ pub unsafe extern "C" fn AtaPnpQueryInterface(
     PAGED_CODE!();
 
     KeInitializeEvent(
-        (&mut Event as *mut KEVENT as *mut core::ffi::c_void).cast(),
+        event_ptr.cast(),
         _EVENT_TYPE_NotificationEvent,
         FALSE,
     );
@@ -530,7 +532,7 @@ pub unsafe extern "C" fn AtaPnpQueryInterface(
         core::ptr::null_mut(),
         0,
         core::ptr::null_mut(),
-        (&mut Event as *mut KEVENT as *mut core::ffi::c_void).cast(),
+        event_ptr.cast(),
         &mut IoStatusBlock,
     );
     if Irp.is_null() {
@@ -549,13 +551,9 @@ pub unsafe extern "C" fn AtaPnpQueryInterface(
 
     Status = IoCallDriver((*CommonExt).__bindgen_anon_1.LowerDeviceObject, Irp);
     if Status == STATUS_PENDING {
-        KeWaitForSingleObject(
-            &mut Event as *mut KEVENT as *mut core::ffi::c_void,
-            _KWAIT_REASON_Executive,
-            (0i32) as KPROCESSOR_MODE,
-            FALSE,
-            core::ptr::null_mut(),
-        );
+        with_token::<BelowDispatch, _>(|token| {
+            token.wait_event(event_ptr.cast(), |_| ())
+        });
         Status = IoStatusBlock.__bindgen_anon_1.Status;
     }
 
@@ -572,7 +570,8 @@ pub unsafe extern "C" fn AtaPnpRepeatRequest(
     let mut IoStack: PIO_STACK_LOCATION;
     let mut SubStack: PIO_STACK_LOCATION;
     let mut SubIrp: PIRP;
-    let mut Event: KEVENT = core::mem::zeroed();
+    let storage = core::pin::pin!(core::cell::UnsafeCell::<KEVENT>::new(core::mem::zeroed()));
+    let event_ptr = storage.get();
     let mut Status: NTSTATUS;
 
     PAGED_CODE!();
@@ -586,7 +585,7 @@ pub unsafe extern "C" fn AtaPnpRepeatRequest(
         return STATUS_INSUFFICIENT_RESOURCES;
     }
 
-    KeInitializeEvent(&mut Event, _EVENT_TYPE_NotificationEvent, FALSE);
+    KeInitializeEvent(event_ptr, _EVENT_TYPE_NotificationEvent, FALSE);
 
     IoStack = IoGetCurrentIrpStackLocation(Irp);
     SubStack = IoGetNextIrpStackLocation(SubIrp);
@@ -603,7 +602,7 @@ pub unsafe extern "C" fn AtaPnpRepeatRequest(
     IoSetCompletionRoutine(
         SubIrp,
         Some(AtaPdoCompletionRoutine),
-        &mut Event as *mut KEVENT as *mut core::ffi::c_void,
+        event_ptr.cast(),
         TRUE,
         TRUE,
         TRUE,
@@ -613,13 +612,10 @@ pub unsafe extern "C" fn AtaPnpRepeatRequest(
 
     Status = IoCallDriver(TopDeviceObject, SubIrp);
     if Status == STATUS_PENDING {
-        KeWaitForSingleObject(
-            &mut Event as *mut KEVENT as *mut core::ffi::c_void,
-            _KWAIT_REASON_Executive,
-            (0i32) as KPROCESSOR_MODE,
-            FALSE,
-            core::ptr::null_mut(),
-        );
+        // AtaPdoCompletionRoutine stops completion on this caller-owned IRP.
+        with_token::<BelowDispatch, _>(|token| {
+            token.wait_event(event_ptr.cast(), |_| ())
+        });
     }
 
     ObDereferenceObject(TopDeviceObject as *mut core::ffi::c_void);
@@ -717,7 +713,7 @@ pub unsafe extern "system" fn AtaAddChannel(
     let mut Fdo: PDEVICE_OBJECT = core::ptr::null_mut();
     let mut DeviceName: _UNICODE_STRING = core::mem::zeroed();
     let mut ChanExt: *mut ATAPORT_CHANNEL_EXTENSION = core::ptr::null_mut();
-    let mut DeviceNameBuffer: [u16; 25] = [0; 25];
+    let mut DeviceNameBuffer = [0u16; 30]; // \Device\Ide\IdePort4294967295
     DECLARE_PAGED_WSTRING!(FdoFormat, RUSTCONV_WSTR_01D8877A5F07);
     static mut AtapFdoNumber: u32 = 0;
 
@@ -725,7 +721,7 @@ pub unsafe extern "system" fn AtaAddChannel(
 
     Status = RtlStringCbPrintfW!(
         DeviceNameBuffer.as_mut_ptr(),
-        core::mem::size_of::<[u16; 25]>(),
+        core::mem::size_of_val(&DeviceNameBuffer),
         FdoFormat.as_ptr(),
         AtapFdoNumber,
     );

@@ -370,7 +370,12 @@ pub unsafe extern "system" fn NtQueryDirectoryObject(
         return Status;
     }
 
-    ObpAcquireDirectoryLockShared(Directory, core::ptr::addr_of_mut!(LookupContext));
+    // SAFETY: the successful handle lookup transferred one reference.
+    let Some(Directory) = crate::HANDLE_REFS.adopt(Directory) else {
+        ExFreePoolWithTag(LocalBuffer, OB_NAME_TAG);
+        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+    };
+    ObpAcquireDirectoryLockShared(Directory.as_ptr(), core::ptr::addr_of_mut!(LookupContext));
 
     DirectoryInfo = LocalBuffer as POBJECT_DIRECTORY_INFORMATION;
     TotalLength = core::mem::size_of::<_OBJECT_DIRECTORY_INFORMATION>() as ULONG;
@@ -381,7 +386,7 @@ pub unsafe extern "system" fn NtQueryDirectoryObject(
     Status = STATUS_NO_MORE_ENTRIES;
     Hash = 0;
     'outer: while Hash < 37 {
-        Entry = (*Directory).HashBuckets[Hash as usize];
+        Entry = (*Directory.as_ptr()).HashBuckets[Hash as usize];
         while !Entry.is_null() {
             if SkipEntries == CurrentEntry {
                 CurrentEntry += 1;
@@ -502,9 +507,9 @@ pub unsafe extern "system" fn NtQueryDirectoryObject(
         Status = s;
     }
 
-    ObpReleaseDirectoryLock(Directory, core::ptr::addr_of_mut!(LookupContext));
+    ObpReleaseDirectoryLock(Directory.as_ptr(), core::ptr::addr_of_mut!(LookupContext));
 
-    ObDereferenceObject(Directory as PVOID);
+    drop(Directory);
     ExFreePoolWithTag(LocalBuffer, OB_NAME_TAG);
 
     Status

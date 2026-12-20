@@ -396,6 +396,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "asmshader-rust"
+version = "0.1.0"
+
+[[package]]
 name = "at-cargo"
 version = "0.1.0"
 dependencies = [
@@ -2263,10 +2267,12 @@ dependencies = [
 name = "d3dcompiler_43-rust"
 version = "0.1.0"
 dependencies = [
+ "asmshader-rust",
  "conutils-h",
  "ntdll-sys",
  "panic-common",
  "strsafe-rust",
+ "varargs-rust",
  "win32macros-rust",
  "winelist-rust",
 ]
@@ -9727,6 +9733,7 @@ name = "reactos-link"
 version = "0.1.0"
 dependencies = [
  "cc",
+ "spec2def",
 ]
 
 [[package]]
@@ -11413,6 +11420,10 @@ dependencies = [
  "strsafe-rust",
  "win32macros-rust",
 ]
+
+[[package]]
+name = "spec2def"
+version = "0.1.0"
 
 [[package]]
 name = "spider-cargo"

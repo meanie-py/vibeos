@@ -589,7 +589,7 @@ unsafe extern "C" fn AtaFdoQueryStorageAdapterProperty(
     (*AdapterDescriptor).MaximumTransferLength = (*ChanExt).PortData.MaximumTransferLength;
     (*AdapterDescriptor).MaximumPhysicalPages = (*ChanExt).PortData.MaximumPhysicalPages;
     (*AdapterDescriptor).AlignmentMask = (*(*ChanExt).Common.Self_).AlignmentRequirement;
-    (*AdapterDescriptor).AdapterUsesPio = ((*ChanExt).PortData.PortFlags != 0 && PORT_FLAG_PIO_ONLY != 0) as i32 as u8;
+    (*AdapterDescriptor).AdapterUsesPio = ((*ChanExt).PortData.PortFlags & PORT_FLAG_PIO_ONLY != 0) as i32 as u8;
     (*AdapterDescriptor).AdapterScansDown = FALSE;
     (*AdapterDescriptor).CommandQueueing = FALSE;
     (*AdapterDescriptor).AcceleratedTransfer = FALSE;
@@ -658,7 +658,7 @@ unsafe extern "C" fn AtaFdoHandleGetScsiCapabilities(
     (*Capabilities).AlignmentMask = (*(*ChanExt).Common.Self_).AlignmentRequirement;
     (*Capabilities).TaggedQueuing = FALSE;
     (*Capabilities).AdapterScansDown = FALSE;
-    (*Capabilities).AdapterUsesPio = ((*ChanExt).PortData.PortFlags != 0 && PORT_FLAG_PIO_ONLY != 0)
+    (*Capabilities).AdapterUsesPio = ((*ChanExt).PortData.PortFlags & PORT_FLAG_PIO_ONLY != 0)
         as core::ffi::c_int as BOOLEAN;
     (*Irp).IoStatus.Information =
         core::mem::size_of::<_IO_SCSI_CAPABILITIES>() as usize as ULONG_PTR;

@@ -1940,8 +1940,62 @@ mod tests {
             File::create(dir.path().join("err")).unwrap(),
             Some(Duration::from_millis(limit_ms)),
             load.is_some().then_some(&measure as &dyn Fn() -> f64),
+            None,
         )
+        .map(|(code, timed_out, ext, _)| (code, timed_out, ext))
         .unwrap()
+    }
+
+    #[test]
+    fn queue_time_does_not_count_against_the_budget_but_a_hang_still_dies() {
+        let run = |seconds: &str, share: f64| {
+            let dir = tempfile::tempdir().unwrap();
+            let waiting = move || share;
+            super::supervised_spool_scaled(
+                &mut sleep(seconds),
+                File::create(dir.path().join("out")).unwrap(),
+                File::create(dir.path().join("err")).unwrap(),
+                Some(Duration::from_millis(300)),
+                None,
+                Some(&waiting),
+            )
+            .unwrap()
+        };
+        // 0.9 s of wall time, 90% of it queued: about 0.1 s of the 0.3 s budget is used.
+        let (code, timed_out, _, queued) = run("0.9", 0.9);
+        assert_eq!((code, timed_out), (0, false));
+        assert!(queued >= Duration::from_millis(600), "{queued:?}");
+        // Nothing waiting: the same stage is killed at its budget.
+        let (code, timed_out, _, queued) = run("5", 0.0);
+        assert_eq!((code, timed_out, queued), (124, true, Duration::ZERO));
+    }
+
+    #[test]
+    fn waiting_share_counts_only_this_runs_live_tickets() {
+        let dir = tempfile::tempdir().unwrap();
+        let me = std::process::id();
+        let mut gone = Command::new("true").spawn().unwrap();
+        let dead = gone.id();
+        gone.wait().unwrap();
+        let put = |name: &str, body: serde_json::Value| {
+            std::fs::write(dir.path().join(name), body.to_string()).unwrap()
+        };
+        assert_eq!(super::waiting_share(dir.path(), "/r"), None);
+        put("a", json!({"pid": me, "run_dir": "/r", "state": "active"}));
+        put(
+            "b",
+            json!({"pid": me, "run_dir": "/r", "state": "waiting", "cpu_weight": 3}),
+        );
+        put(
+            "c",
+            json!({"pid": me, "run_dir": "/other", "state": "waiting"}),
+        );
+        put(
+            "d",
+            json!({"pid": dead, "run_dir": "/r", "state": "waiting", "cpu_weight": 8}),
+        );
+        std::fs::write(dir.path().join("e"), "{\"pid\":").unwrap();
+        assert_eq!(super::waiting_share(dir.path(), "/r"), Some(0.75));
     }
 
     #[test]
@@ -2967,7 +3021,8 @@ mod tests {
     /// holds the inherited fd. `/proc/locks` cannot either: for an flock its pid is the
     /// process that TOOK the lock, which in the inherited-lease case may have exited while a
     /// child keeps the open file description. So scan every process's fds for the file's
-    /// (dev, inode), skipping this test's own handle.
+    /// (dev, inode), skipping this test's own handle. Links first: following each one to its
+    /// file took 40 s on a host with 80,000 descriptors, some on /mnt/c (2026-12-19).
     fn lease_holders(path: &Path) -> String {
         use std::os::unix::fs::MetadataExt;
         let Ok(meta) = fs::metadata(path) else {
@@ -2991,8 +3046,9 @@ mod tests {
                 .flatten()
                 .flatten()
                 .any(|fd| {
-                    fs::metadata(fd.path())
-                        .is_ok_and(|m| m.dev() == meta.dev() && m.ino() == meta.ino())
+                    fs::read_link(fd.path()).is_ok_and(|to| to.file_name() == path.file_name())
+                        && fs::metadata(fd.path())
+                            .is_ok_and(|m| m.dev() == meta.dev() && m.ino() == meta.ino())
                 });
             if holds {
                 let stat = fs::read_to_string(proc_entry.path().join("stat")).unwrap_or_default();
@@ -3026,34 +3082,40 @@ mod tests {
     }
     #[test]
     fn a_lease_leak_names_the_process_holding_it_not_the_departed_locker() {
+        use std::io::{Read, Write};
+        use std::process::Stdio;
+
         let temp = tempfile::tempdir().unwrap();
         let lease = temp.path().join("lease.lock");
-        // flock(1) takes the lock and exits; the shell forks a sleeper that inherits the
-        // open file description and exits too. /proc/locks keeps flock(1)'s pid.
-        let status = Command::new("sh")
-            .arg("-c")
-            .arg("exec 9>>\"$1\"; flock -x 9; sleep 30 9>&9 & echo $! > \"$1.pid\"")
+        // Both flock(1) and the shell exit, leaving the lock with an orphan.
+        // Keep a copy of stdin on fd 8 because background jobs get /dev/null.
+        let mut shell = Command::new("sh")
+            .arg("-ec")
+            .arg(r#"exec 8<&0 9>>"$1"; flock -x 9; cat <&8 & echo $! > "$1.pid""#)
             .arg("sh")
             .arg(&lease)
-            .status()
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
             .unwrap();
-        assert!(status.success());
+        let mut input = shell.stdin.take().unwrap();
+        assert!(shell.wait().unwrap().success());
         let holder: u32 = fs::read_to_string(temp.path().join("lease.lock.pid"))
             .unwrap()
             .trim()
             .parse()
             .unwrap();
-        // An orphan, not our child: kill it by pid however the assertion goes.
-        struct Kill(u32);
-        impl Drop for Kill {
-            fn drop(&mut self) {
-                unsafe { libc::kill(self.0 as i32, libc::SIGKILL) };
-            }
-        }
-        let _kill = Kill(holder);
+
+        // Wait for exec before scanning /proc. Closing the pipe releases the
+        // holder even on panic, regardless of how long the scan takes.
+        input.write_all(b"x").unwrap();
+        let mut echo = [0];
+        shell.stdout.take().unwrap().read_exact(&mut echo).unwrap();
+        assert_eq!(echo, *b"x");
         let report = lease_holders(&lease);
+        drop(input);
         assert!(
-            report.contains(&format!("pid {holder} ")) && report.contains("sleep 30"),
+            report.contains(&format!("pid {holder} ")) && report.contains("): cat"),
             "{report}"
         );
     }
@@ -3225,6 +3287,36 @@ pub fn demand_of(status: &Value) -> Option<f64> {
     Some(weight as f64 / slots as f64)
 }
 
+/// The share (0 to 1) of this run's brokered work that is waiting for a slot rather than
+/// running, by CPU weight; `None` when the run has no ticket. `jobs` is the broker's ticket
+/// directory, `run_dir` the run whose `VIBEOS_JOB_RUN` the tickets carry.
+///
+/// Read from the ticket files, not `host-jobs --status`: that takes the queue mutex, and
+/// every building stage samples this every few seconds. A ticket whose process is gone is
+/// skipped, or a killed job's leftover would stop a hung stage's clock for good.
+pub fn waiting_share(jobs: &Path, run_dir: &str) -> Option<f64> {
+    let (mut waiting, mut all) = (0u64, 0u64);
+    for entry in fs::read_dir(jobs).ok()?.flatten() {
+        // A ticket is rewritten in place: one caught half-written is skipped this time.
+        let Some(t) = fs::read(entry.path())
+            .ok()
+            .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
+        else {
+            continue;
+        };
+        let alive = |pid: u64| Path::new(&format!("/proc/{pid}")).exists();
+        if t["run_dir"].as_str() != Some(run_dir) || !t["pid"].as_u64().is_some_and(alive) {
+            continue;
+        }
+        let weight = t["cpu_weight"].as_u64().unwrap_or(1).max(1);
+        all += weight;
+        if t["state"] == "waiting" {
+            waiting += weight;
+        }
+    }
+    (all > 0).then(|| waiting as f64 / all as f64)
+}
+
 /// Extra time to grant a deadline of `limit` that expired at `factor` oversubscription.
 pub fn load_extension(limit: Duration, factor: f64) -> Duration {
     if factor.is_finite() && factor > 1.0 {
@@ -3233,6 +3325,9 @@ pub fn load_extension(limit: Duration, factor: f64) -> Duration {
         Duration::ZERO
     }
 }
+
+/// How often a running stage reads its share of waiting work.
+const QUEUE_SAMPLE: Duration = Duration::from_secs(2);
 
 /// A load-scaled deadline's one re-measure: the factor it read and the time it granted.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -3246,13 +3341,18 @@ pub struct Extension {
 /// extends the deadline by that factor, capped at MAX_LOAD_FACTOR in all. A real hang never
 /// finishes, so it still fails, only later; a build that is merely slow because 70 lanes
 /// share the CPUs passes.
+///
+/// `waiting` reads `waiting_share`: that share of each interval is queue time and does not
+/// count against the budget. A limit that counted it killed an i386 build at 14,400 s on
+/// 2026-12-19 whose one-slot compiles had waited 27 minutes each. A hung stage has nothing
+/// waiting, so its clock runs.
 pub fn supervised_spool(
     command: &mut Command,
     stdout: File,
     stderr: File,
     timeout: Option<Duration>,
 ) -> Result<(i32, bool)> {
-    supervised_spool_scaled(command, stdout, stderr, timeout, None).map(|(c, t, _)| (c, t))
+    supervised_spool_scaled(command, stdout, stderr, timeout, None, None).map(|r| (r.0, r.1))
 }
 
 pub fn supervised_spool_scaled(
@@ -3261,7 +3361,8 @@ pub fn supervised_spool_scaled(
     mut stderr: File,
     timeout: Option<Duration>,
     load: Option<&dyn Fn() -> f64>,
-) -> Result<(i32, bool, Option<Extension>)> {
+    waiting: Option<&dyn Fn() -> f64>,
+) -> Result<(i32, bool, Option<Extension>, Duration)> {
     let _signals = SignalGuard::install()?;
     let mut worker = OwnedWorker::spawn_command(command, Stdio::piped(), Stdio::piped())?;
     let mut out = worker.child.stdout.take().ok_or("missing command stdout")?;
@@ -3272,13 +3373,21 @@ pub fn supervised_spool_scaled(
     let mut timed_out = false;
     let mut limit = timeout;
     let mut extension: Option<Extension> = None;
+    let mut queued = Duration::ZERO;
+    let mut sampled = started;
+    let every = timeout.map_or(QUEUE_SAMPLE, |t| QUEUE_SAMPLE.min(t / 20));
     let result = (|| -> Result<i32> {
         loop {
             check_interrupted()?;
             if let Some(code) = worker.code()? {
                 return Ok(code);
             }
-            if limit.is_some_and(|l| started.elapsed() >= l) {
+            if let Some(share) = waiting.filter(|_| sampled.elapsed() >= every) {
+                let now = Instant::now();
+                queued += (now - sampled).mul_f64(share().clamp(0.0, 1.0));
+                sampled = now;
+            }
+            if limit.is_some_and(|l| started.elapsed().saturating_sub(queued) >= l) {
                 if let (Some(measure), None, Some(base)) = (load, extension, timeout) {
                     let factor = measure();
                     let granted = load_extension(base, factor);
@@ -3308,5 +3417,5 @@ pub fn supervised_spool_scaled(
         .map_err(|_| fail("command stderr spooler failed"))?;
     out_result?;
     err_result?;
-    Ok((result?, timed_out, extension))
+    Ok((result?, timed_out, extension, queued))
 }

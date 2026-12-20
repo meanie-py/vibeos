@@ -377,8 +377,6 @@ pub unsafe extern "system" fn RawInputThreadMain() {
     ByteOffset.QuadPart = 0;
 
     ptiRawInput = GetW32ThreadInfo();
-    (*ptiRawInput).TIF_flags |= TIF_SYSTEMTHREAD as u32;
-    (*(*ptiRawInput).pClientInfo).dwTIFlags = (*ptiRawInput).TIF_flags;
 
     KeSetPriorityThread(
         core::ptr::addr_of_mut!((*PsGetCurrentThread()).Tcb) as *mut _,

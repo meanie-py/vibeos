@@ -1,6 +1,6 @@
 """spec2def's `-stub=VALUE`: the stub that logs its first call and returns VALUE.
 
-Built from sdk/tools/spec2def/spec2def.c with the host compiler, so the test grades the
+Built from tools/spec2def (the Rust tool the build runs) with cargo, so the test grades the
 source in this tree, never a build dir's binary from some earlier commit.
 """
 
@@ -13,18 +13,36 @@ from pathlib import Path
 import pytest
 
 REPO = Path(__file__).resolve().parent.parent
-CC = shutil.which("cc") or shutil.which("gcc") or shutil.which("clang")
+CARGO = shutil.which("cargo")
 
-pytestmark = pytest.mark.skipif(CC is None, reason="no host C compiler")
+pytestmark = pytest.mark.skipif(CARGO is None, reason="no cargo")
 
 
 @pytest.fixture(scope="module")
-def spec2def(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    assert CC is not None
-    out = tmp_path_factory.mktemp("spec2def") / "spec2def"
-    src = REPO / "sdk/tools/spec2def/spec2def.c"
-    subprocess.run([CC, "-O1", "-o", str(out), str(src)], check=True, capture_output=True)
-    return out
+def spec2def() -> Path:
+    assert CARGO is not None
+    # The crate's own (gitignored) target dir: cargo rebuilds on any source change, and a
+    # warm one keeps this test from paying a cold compile on every check-tooling run.
+    target = REPO / "tools/spec2def/target"
+    manifest = REPO / "tools/spec2def/Cargo.toml"
+    subprocess.run(
+        [
+            CARGO,
+            "build",
+            "--locked",
+            "--offline",
+            "--quiet",
+            "--bin",
+            "spec2def",
+            "--manifest-path",
+            str(manifest),
+            "--target-dir",
+            str(target),
+        ],
+        check=True,
+        capture_output=True,
+    )
+    return target / "debug" / "spec2def"
 
 
 def _run(spec2def: Path, tmp: Path, spec: str, arch: str, out: str) -> subprocess.CompletedProcess:
