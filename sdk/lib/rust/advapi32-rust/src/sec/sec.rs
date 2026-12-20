@@ -330,7 +330,7 @@ pub unsafe extern "system" fn SetSecurityAccessMask(SecurityInformation: SECURIT
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn ConvertToAutoInheritPrivateObjectSecurity(
+pub extern "system" fn ConvertToAutoInheritPrivateObjectSecurity(
     ParentDescriptor: PSECURITY_DESCRIPTOR,
     CurrentSecurityDescriptor: PSECURITY_DESCRIPTOR,
     NewSecurityDescriptor: *mut PSECURITY_DESCRIPTOR,
@@ -357,7 +357,7 @@ pub unsafe extern "system" fn BuildSecurityDescriptorW(
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn BuildSecurityDescriptorA(
+pub extern "system" fn BuildSecurityDescriptorA(
     pOwner: PTRUSTEE_A,
     pGroup: PTRUSTEE_A,
     cCountOfAccessEntries: ULONG,

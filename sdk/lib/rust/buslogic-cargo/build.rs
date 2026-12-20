@@ -29,9 +29,9 @@ fn main() {
     };
 
     let link_order: &[&str] = match arch.as_str() {
-        "x86" => &["engine:c:libcntpr", "import:scsiport", "body", "engine:cntpr_rust"],
-        "x86_64" => &["engine:c:libcntpr", "import:scsiport", "body", "engine:cntpr_rust"],
-        "aarch64" => &["engine:c:libcntpr", "import:scsiport", "body", "engine:cntpr_rust"],
+        "x86" => &["engine:c:libcntpr", "body", "import:scsiport", "engine:cntpr_rust"],
+        "x86_64" => &["engine:c:libcntpr", "body", "import:scsiport", "engine:cntpr_rust"],
+        "aarch64" => &["engine:c:libcntpr", "body", "import:scsiport", "engine:cntpr_rust"],
         _ => unreachable!(),
     };
 

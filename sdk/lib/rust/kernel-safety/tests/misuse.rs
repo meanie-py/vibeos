@@ -204,7 +204,7 @@ fn public_ownership_and_view_contracts() {
         fs::write(dir.join("client.rs"), format!(r#"
             #[path = "{native}"]
             mod native;
-            use native::{{base, constants, ddk, driver_ddk, guards, inline, intrusive, ke, probe, locks::{{Mode, PushLock}}, token::{{self, Passive, RunToken}}}};
+            use native::{{base, bugcodes, constants, ddk, driver_ddk, guards, inline, intrusive, ke, probe, locks::{{Mode, PushLock}}, token::{{self, Passive, RunToken}}}};
             use kernel_safety::{{ObjectReferences, TaggedPool}};
             use std::ffi::c_void;
             fn require_send<T: Send>(_: T) {{}}

@@ -13,6 +13,7 @@ set(_hivesys_infs
     hivecls.inf
     hivedef.inf
     hivesft.inf
+    hivetz.inf      # generated (tools/codegen timezones); corrects hivesft.inf, so it follows it
     hivesys.inf
     hivebcd.inf)
 

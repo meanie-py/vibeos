@@ -754,56 +754,59 @@ pub unsafe extern "system" fn RegSetKeyValueW(
     Ret
 }
 
-pub(crate) unsafe fn load_string(hModule: HINSTANCE, mut resId: UINT, pwszBuffer: LPWSTR, mut cMaxChars: INT) -> i32 {
-    let hMemory: HGLOBAL;
-    let hResource: HRSRC;
-    let mut pString: *mut WCHAR;
-    let mut idxString: i32;
+unsafe extern "system" {
+    fn GetFileAttributesW(lpFileName: LPCWSTR) -> DWORD;
+    fn GetFullPathNameW(lpFileName: LPCWSTR, nBufferLength: DWORD, lpBuffer: LPWSTR, lpFilePart: *mut LPWSTR) -> DWORD;
+}
+const INVALID_FILE_ATTRIBUTES: DWORD = 0xFFFF_FFFF;
+const LOAD_LIBRARY_AS_IMAGE_RESOURCE: DWORD = 0x20;
 
-    if HIWORD(resId) == 0xffff {
-        resId = (-((resId as INT))) as UINT;
-    }
+/// Zeroed characters on the process heap.
+struct WideBuffer(&'static mut [WCHAR]);
 
-    hResource = FindResourceW(hModule, MAKEINTRESOURCEW(LOWORD(resId >> 4) + 1), RT_STRING as LPWSTR) as HRSRC;
-    if hResource.is_null() {
-        return 0;
+impl WideBuffer {
+    fn new(length: usize) -> Option<Self> {
+        let size = length.checked_mul(core::mem::size_of::<WCHAR>())?;
+        unsafe {
+            let buffer = HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, size as SIZE_T) as *mut WCHAR;
+            (!buffer.is_null()).then(|| Self(core::slice::from_raw_parts_mut(buffer, length)))
+        }
     }
-    hMemory = LoadResource(hModule, hResource as HANDLE);
-    if hMemory.is_null() {
-        return 0;
-    }
-    pString = LockResource(hMemory) as *mut WCHAR;
-
-    idxString = (resId & 0xf) as i32;
-    while {
-        let old = idxString;
-        idxString -= 1;
-        old != 0
-    } {
-        pString = pString.add((*pString as usize) + 1);
-    }
-
-    if pwszBuffer.is_null() {
-        return *pString as i32;
-    }
-
-    cMaxChars = if (*pString as INT) < cMaxChars {
-        *pString as INT
-    } else {
-        cMaxChars - 1
-    };
-    if cMaxChars >= 0 {
-        memcpy(
-            pwszBuffer as *mut core::ffi::c_void,
-            pString.add(1) as *const core::ffi::c_void,
-            (cMaxChars as usize) * core::mem::size_of::<WCHAR>(),
-        );
-        *pwszBuffer.add(cMaxChars as usize) = 0;
-    }
-
-    cMaxChars
 }
 
+impl Drop for WideBuffer {
+    fn drop(&mut self) {
+        unsafe { HeapFree(GetProcessHeap(), 0, self.0.as_mut_ptr() as *mut c_void) };
+    }
+}
+
+fn until_nul(s: &[WCHAR]) -> &[WCHAR] {
+    &s[..s.iter().position(|&c| c == 0).unwrap_or(s.len())]
+}
+
+/// The characters of string `id`, not terminated: they point into the module's resources.
+unsafe fn find_string<'a>(module: HMODULE, id: UINT) -> Result<&'a [WCHAR], LONG> {
+    let resource = FindResourceW(module, MAKEINTRESOURCEW(LOWORD(id >> 4) + 1), RT_STRING as LPWSTR) as HRSRC;
+    if resource.is_null() {
+        return Err(GetLastError() as LONG);
+    }
+    let memory = LoadResource(module, resource as HANDLE);
+    if memory.is_null() {
+        return Err(GetLastError() as LONG);
+    }
+    // A block holds sixteen counted strings.
+    let mut string = LockResource(memory) as *const WCHAR;
+    for _ in 0..id & 0xf {
+        string = string.add(*string as usize + 1);
+    }
+    match *string {
+        0 => Err(ERROR_NOT_FOUND as LONG),
+        length => Ok(core::slice::from_raw_parts(string.add(1), length as usize)),
+    }
+}
+
+/// Loads the string a value of the form `@module,-id` names. Follows Wine's: the value must be such
+/// a reference, the module must exist at its path, and the size needed comes back in `pcbData`.
 #[no_mangle]
 pub unsafe extern "system" fn RegLoadMUIStringW(
     hKey: HKEY,
@@ -814,218 +817,124 @@ pub unsafe extern "system" fn RegLoadMUIStringW(
     Flags: DWORD,
     pszDirectory: LPCWSTR,
 ) -> LONG {
-    let mut dwValueType: DWORD = 0;
-    let mut cbData: DWORD = 0;
-    let mut pwszTempBuffer: LPWSTR = core::ptr::null_mut();
-    let mut pwszExpandedBuffer: LPWSTR = core::ptr::null_mut();
-    let mut pwszFullPath: LPWSTR = core::ptr::null_mut();
-    let mut result: LONG;
-
-    'cleanup: loop {
-        /* Parameter sanity checks. */
-        if hKey.is_null() || pszOutBuf.is_null() {
-            return ERROR_INVALID_PARAMETER as LONG;
-        }
-
-        /* Check for value existence and correctness of it's type, allocate a buffer and load it. */
-        result = RegQueryValueExW(
-            hKey,
-            pszValue,
-            core::ptr::null_mut(),
-            &mut dwValueType,
-            core::ptr::null_mut(),
-            &mut cbData,
-        );
-        if result != ERROR_SUCCESS as LONG {
-            break 'cleanup;
-        }
-        if !(dwValueType == REG_SZ || dwValueType == REG_EXPAND_SZ) || cbData == 0 {
-            result = ERROR_FILE_NOT_FOUND as LONG;
-            break 'cleanup;
-        }
-        pwszTempBuffer = HeapAlloc(GetProcessHeap(), 0, cbData as SIZE_T) as LPWSTR;
-        if pwszTempBuffer.is_null() {
-            result = ERROR_NOT_ENOUGH_MEMORY as LONG;
-            break 'cleanup;
-        }
-        result = RegQueryValueExW(
-            hKey,
-            pszValue,
-            core::ptr::null_mut(),
-            &mut dwValueType,
-            pwszTempBuffer as LPBYTE,
-            &mut cbData,
-        );
-        if result != ERROR_SUCCESS as LONG {
-            break 'cleanup;
-        }
-
-        /* Expand environment variables, if appropriate, or copy the original string over. */
-        if dwValueType == REG_EXPAND_SZ {
-            let cchExpanded = ExpandEnvironmentStringsW(pwszTempBuffer, core::ptr::null_mut(), 0);
-            if cchExpanded == 0 {
-                result = GetLastError() as LONG; /* the C reports success with no string */
-                break 'cleanup;
-            }
-            cbData = cchExpanded * core::mem::size_of::<u16>() as DWORD;
-            pwszExpandedBuffer = HeapAlloc(GetProcessHeap(), 0, cbData as SIZE_T) as LPWSTR;
-            if pwszExpandedBuffer.is_null() {
-                result = ERROR_NOT_ENOUGH_MEMORY as LONG;
-                break 'cleanup;
-            }
-            ExpandEnvironmentStringsW(pwszTempBuffer, pwszExpandedBuffer, cchExpanded);
-        } else {
-            pwszExpandedBuffer = HeapAlloc(GetProcessHeap(), 0, cbData as SIZE_T) as LPWSTR;
-            if pwszExpandedBuffer.is_null() {
-                result = ERROR_NOT_ENOUGH_MEMORY as LONG;
-                break 'cleanup;
-            }
-            memcpy(
-                pwszExpandedBuffer as *mut core::ffi::c_void,
-                pwszTempBuffer as *const core::ffi::c_void,
-                cbData as usize,
-            );
-        }
-
-        /* If the value references a resource based string, parse the value and load the string.
-         * Else just copy over the original value. */
-        result = ERROR_SUCCESS as LONG;
-        if *pwszExpandedBuffer != b'@' as u16 {
-            lstrcpynW(
-                pszOutBuf,
-                pwszExpandedBuffer,
-                (cbOutBuf / core::mem::size_of::<u16>() as DWORD) as INT,
-            );
-        } else {
-            let pComma: *mut u16 = wcsrchr(pwszExpandedBuffer, b',' as u16);
-            let uiStringId: UINT;
-            let hModule: HMODULE;
-
-            /* Format of the expanded value is 'path_to_dll,-resId' */
-            if pComma.is_null() || *pComma.add(1) != b'-' as u16 {
-                result = ERROR_BADKEY as LONG;
-                break 'cleanup;
-            }
-
-            uiStringId = _wtoi(pComma.add(2)) as UINT;
-            *pComma = 0;
-
-            /* A relative DLL path is relative to pszDirectory. Upstream ignores the directory. */
-            let mut pwszModule: LPWSTR = pwszExpandedBuffer.add(1);
-            let absolute = *pwszModule == b'\\' as u16
-                || (*pwszModule != 0 && *pwszModule.add(1) == b':' as u16);
-            if !pszDirectory.is_null() && *pszDirectory != 0 && !absolute {
-                let cchDirectory = lstrlenW(pszDirectory) as usize;
-                let cchModule = lstrlenW(pwszModule) as usize;
-                /* directory, separator, module, terminator */
-                pwszFullPath = HeapAlloc(
-                    GetProcessHeap(),
-                    0,
-                    ((cchDirectory + cchModule + 2) * core::mem::size_of::<WCHAR>()) as SIZE_T,
-                ) as LPWSTR;
-                if pwszFullPath.is_null() {
-                    result = ERROR_NOT_ENOUGH_MEMORY as LONG;
-                    break 'cleanup;
-                }
-                core::ptr::copy_nonoverlapping(pszDirectory, pwszFullPath, cchDirectory);
-                *pwszFullPath.add(cchDirectory) = b'\\' as u16;
-                core::ptr::copy_nonoverlapping(
-                    pwszModule,
-                    pwszFullPath.add(cchDirectory + 1),
-                    cchModule + 1,
-                );
-                pwszModule = pwszFullPath;
-            }
-
-            hModule = LoadLibraryExW(
-                pwszModule,
-                core::ptr::null_mut(),
-                LOAD_LIBRARY_AS_DATAFILE,
-            );
-            if hModule.is_null()
-                || load_string(
-                    hModule as HINSTANCE,
-                    uiStringId,
-                    pszOutBuf,
-                    (cbOutBuf / core::mem::size_of::<u16>() as DWORD) as INT,
-                ) == 0
-            {
-                result = ERROR_BADKEY as LONG;
-            }
-            FreeLibrary(hModule);
-        }
-
-        break 'cleanup;
+    const WCHAR_SIZE: DWORD = core::mem::size_of::<WCHAR>() as DWORD;
+    let truncate = Flags & REG_MUI_STRING_TRUNCATE != 0;
+    if hKey.is_null()
+        || (pszOutBuf.is_null() && cbOutBuf != 0)
+        || cbOutBuf % WCHAR_SIZE != 0
+        || (truncate && !pcbData.is_null())
+        || Flags & !REG_MUI_STRING_TRUNCATE != 0
+    {
+        return ERROR_INVALID_PARAMETER as LONG;
     }
 
-    HeapFree(GetProcessHeap(), 0, pwszTempBuffer as *mut core::ffi::c_void);
-    HeapFree(GetProcessHeap(), 0, pwszExpandedBuffer as *mut core::ffi::c_void);
-    HeapFree(GetProcessHeap(), 0, pwszFullPath as *mut core::ffi::c_void);
+    let (mut kind, mut size): (DWORD, DWORD) = (0, 0);
+    let mut result = RegQueryValueExW(hKey, pszValue, core::ptr::null_mut(), &mut kind, core::ptr::null_mut(), &mut size);
+    if result != ERROR_SUCCESS as LONG {
+        return result;
+    }
+    if !(kind == REG_SZ || kind == REG_EXPAND_SZ) || size == 0 {
+        return ERROR_FILE_NOT_FOUND as LONG;
+    }
+    // One zeroed character more than the value: it need not be terminated.
+    let Some(value) = WideBuffer::new((size / WCHAR_SIZE) as usize + 2) else {
+        return ERROR_NOT_ENOUGH_MEMORY as LONG;
+    };
+    result = RegQueryValueExW(hKey, pszValue, core::ptr::null_mut(), &mut kind, value.0.as_mut_ptr() as LPBYTE, &mut size);
+    if result != ERROR_SUCCESS as LONG {
+        return result;
+    }
+    if value.0[0] != b'@' as WCHAR {
+        return ERROR_INVALID_DATA as LONG;
+    }
+
+    // Environment variables are expanded whatever the type.
+    let length = ExpandEnvironmentStringsW(value.0.as_ptr(), core::ptr::null_mut(), 0);
+    if length == 0 {
+        return GetLastError() as LONG;
+    }
+    let Some(expanded) = WideBuffer::new(length as usize + 1) else {
+        return ERROR_NOT_ENOUGH_MEMORY as LONG;
+    };
+    ExpandEnvironmentStringsW(value.0.as_ptr(), expanded.0.as_mut_ptr(), length);
+    let expanded = until_nul(expanded.0);
+
+    let Some(comma) = expanded.iter().rposition(|&c| c == b',' as WCHAR) else {
+        return ERROR_INVALID_DATA as LONG;
+    };
+    if expanded.get(comma + 1) != Some(&(b'-' as WCHAR)) {
+        return ERROR_INVALID_DATA as LONG;
+    }
+    let id = expanded[comma + 2..]
+        .iter()
+        .map_while(|&c| char::from_u32(c as u32)?.to_digit(10))
+        .fold(0 as UINT, |id, digit| id.wrapping_mul(10).wrapping_add(digit));
+
+    let directory = if pszDirectory.is_null() {
+        &[][..]
+    } else {
+        core::slice::from_raw_parts(pszDirectory, lstrlenW(pszDirectory) as usize)
+    };
+    let separator: &[WCHAR] = match directory.last() {
+        Some(&c) if c != b'\\' as WCHAR => &[b'\\' as WCHAR],
+        _ => &[],
+    };
+    let name = &expanded[1..comma];
+    let Some(path) = WideBuffer::new(directory.len() + separator.len() + name.len() + 1) else {
+        return ERROR_NOT_ENOUGH_MEMORY as LONG;
+    };
+    for (to, from) in path.0.iter_mut().zip(directory.iter().chain(separator).chain(name)) {
+        *to = *from;
+    }
+
+    // The module is the file at this path; the loader's search path has no say.
+    if GetFileAttributesW(path.0.as_ptr()) == INVALID_FILE_ATTRIBUTES {
+        return ERROR_FILE_NOT_FOUND as LONG;
+    }
+    let length = GetFullPathNameW(path.0.as_ptr(), 0, core::ptr::null_mut(), core::ptr::null_mut());
+    if length == 0 {
+        return GetLastError() as LONG;
+    }
+    let Some(full) = WideBuffer::new(length as usize + 1) else {
+        return ERROR_NOT_ENOUGH_MEMORY as LONG;
+    };
+    GetFullPathNameW(path.0.as_ptr(), length, full.0.as_mut_ptr(), core::ptr::null_mut());
+
+    let module = LoadLibraryExW(full.0.as_ptr(), core::ptr::null_mut(), LOAD_LIBRARY_AS_DATAFILE | LOAD_LIBRARY_AS_IMAGE_RESOURCE);
+    if module.is_null() {
+        return GetLastError() as LONG;
+    }
+    result = match find_string(module, id) {
+        Err(error) => error,
+        Ok(string) => {
+            if !pcbData.is_null() {
+                *pcbData = (string.len() as DWORD + 1) * WCHAR_SIZE;
+            }
+            let room = (cbOutBuf / WCHAR_SIZE) as usize;
+            if room > string.len() || (truncate && room > 0) {
+                let count = string.len().min(room - 1);
+                core::ptr::copy_nonoverlapping(string.as_ptr(), pszOutBuf, count);
+                *pszOutBuf.add(count) = 0;
+                ERROR_SUCCESS as LONG
+            } else {
+                ERROR_MORE_DATA as LONG
+            }
+        }
+    };
+    FreeLibrary(module);
     result
 }
 
+/// Not implemented on Windows either.
 #[no_mangle]
-pub unsafe extern "system" fn RegLoadMUIStringA(
-    hKey: HKEY,
-    pszValue: LPCSTR,
-    pszOutBuf: LPSTR,
-    cbOutBuf: DWORD,
-    pcbData: LPDWORD,
-    Flags: DWORD,
-    pszDirectory: LPCSTR,
+pub extern "system" fn RegLoadMUIStringA(
+    _hKey: HKEY,
+    _pszValue: LPCSTR,
+    _pszOutBuf: LPSTR,
+    _cbOutBuf: DWORD,
+    _pcbData: LPDWORD,
+    _Flags: DWORD,
+    _pszDirectory: LPCSTR,
 ) -> LONG {
-    let mut valueW: _UNICODE_STRING = core::mem::zeroed();
-    let mut baseDirW: _UNICODE_STRING = core::mem::zeroed();
-    let mut pwszBuffer: *mut WCHAR;
-    let mut cbData: DWORD = cbOutBuf * core::mem::size_of::<WCHAR>() as DWORD;
-    let result: LONG;
-
-    valueW.Buffer = core::ptr::null_mut();
-    baseDirW.Buffer = core::ptr::null_mut();
-    pwszBuffer = core::ptr::null_mut();
-
-    'cleanup: {
-        if RtlCreateUnicodeStringFromAsciiz(&mut valueW, pszValue) == 0
-            || RtlCreateUnicodeStringFromAsciiz(&mut baseDirW, pszDirectory) == 0
-            || {
-                pwszBuffer = HeapAlloc(GetProcessHeap(), 0, cbData as SIZE_T) as *mut WCHAR;
-                pwszBuffer.is_null()
-            }
-        {
-            result = ERROR_NOT_ENOUGH_MEMORY as LONG;
-            break 'cleanup;
-        }
-
-        result = RegLoadMUIStringW(
-            hKey,
-            valueW.Buffer,
-            pwszBuffer,
-            cbData,
-            core::ptr::null_mut(),
-            Flags,
-            baseDirW.Buffer,
-        );
-
-        if result == ERROR_SUCCESS as LONG {
-            cbData = WideCharToMultiByte(
-                CP_ACP,
-                0,
-                pwszBuffer,
-                -1,
-                pszOutBuf,
-                cbOutBuf as i32,
-                core::ptr::null_mut(),
-                core::ptr::null_mut(),
-            ) as DWORD;
-            if !pcbData.is_null() {
-                *pcbData = cbData;
-            }
-        }
-    }
-
-    HeapFree(GetProcessHeap(), 0, pwszBuffer as *mut core::ffi::c_void);
-    RtlFreeUnicodeString(&mut baseDirW);
-    RtlFreeUnicodeString(&mut valueW);
-
-    result
+    ERROR_CALL_NOT_IMPLEMENTED as LONG
 }

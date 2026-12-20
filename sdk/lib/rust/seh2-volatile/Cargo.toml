@@ -1,0 +1,9 @@
+# The two pseh2 volatile globals alone (sdk/lib/pseh/dummy.c): see seh2_volatile.rs. A crate so
+# pseh-rt can link it in; cmake and reactos-link compile the file alone as an object.
+[package]
+name = "seh2-volatile"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+path = "seh2_volatile.rs"

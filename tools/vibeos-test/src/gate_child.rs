@@ -642,7 +642,9 @@ pub fn build(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     if args["no_conformance"] != true {
         cmd.push("--kmtests".into());
         env = self::env(a);
-        env["VIBEOS_PAYLOAD"] = json!("kmtest");
+        // kmtest plus the arch's co-booted probes (tebswitch32 on amd64), graded by
+        // the conformance stage from the same boot: no extra boot for the guard.
+        env["VIBEOS_PAYLOAD"] = json!(crate::conformance_run::conformance_payloads(arch));
     }
     let start = Instant::now();
     let cp=host.call("command",json!({"argv":cmd,"cwd":repo,"stage":format!("build:{arch}{}",if restage{":restage"}else{""}),"env":env}))?;

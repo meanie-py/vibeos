@@ -244,6 +244,7 @@ pub unsafe extern "system" fn ObInitSystem() -> BOOLEAN {
     let mut object_type_initializer: _OBJECT_TYPE_INITIALIZER = core::mem::zeroed();
     let mut context: _OBP_LOOKUP_CONTEXT = core::mem::zeroed();
     let mut handle: HANDLE = core::ptr::null_mut();
+    // PRCB: boot, used only in the phase 0 branch
     let prcb: *mut _KPRCB = KeGetCurrentPrcb() as *mut _KPRCB;
     let mut list_head: *mut ntkrnl_sys::ddk::_LIST_ENTRY;
     let mut next_entry: *mut ntkrnl_sys::ddk::_LIST_ENTRY;

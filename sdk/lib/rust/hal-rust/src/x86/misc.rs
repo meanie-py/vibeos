@@ -373,7 +373,7 @@ pub unsafe extern "system" fn HalpFlushTLB() {
         let pdir = read_cr3();
 
         // KeGetCurrentPrcb()->CpuID — non-zero means CPUID is present.
-        if (*KeGetCurrentPrcb()).CpuID != 0 {
+        if (*ntkrnl_sys::cpu::pinned_prcb()).CpuID != 0 {
             let info = cpuid(1);
             // EDX bit 13 = PGE.
             if info[3] & 0x2000 != 0 {

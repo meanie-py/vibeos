@@ -167,7 +167,7 @@ pub unsafe extern "system" fn KdpReport(
 
     enable = KdEnterDebugger(TrapFrame.cast(), ExceptionFrame.cast());
 
-    prcb = KeGetCurrentPrcb() as *mut _KPRCB;
+    prcb = ntkrnl_sys::cpu::pinned_prcb() as *mut _KPRCB;
     KiSaveProcessorControlState(core::ptr::addr_of_mut!((*prcb).ProcessorState));
     KdpMoveMemory(
         core::ptr::addr_of_mut!((*prcb).ProcessorState.ContextFrame) as PVOID,

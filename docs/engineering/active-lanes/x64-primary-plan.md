@@ -909,11 +909,127 @@ Done:
 
 ---
 
+## Cut plan: what still needs the i386 kernel, and the order to cut it (2026-12-18)
+
+**Status: D1 and D2 APPROVED by the user, 2026-12-18 (via control-plane). Nothing deleted yet.**
+Order fixed: steps 1-2 first, then P1-P3; step 4 waits on control-plane reviewing the P3 evidence.
+The bump plan's §3a prep goes to CRT. Owner:
+conformance lane (control-plane, 2026-12-18). It is on the critical path: Rust 1.100
+hard-errors on `-C target-feature=-sse,-sse2` (`rust-1.100-bump-plan.md` §3b), and the bump
+retires the C-variadic trampolines, the last cohab C. Inventory taken on master `7f4a5f52b35`;
+file:line references below are from that tree.
+
+**What stays.** The i386 *user-mode* build: `build-i386` remains a tree that amd64's build
+consumes. That covers the WoW64 closure in `dll/win32/wow64cpu/CMakeLists.txt`, the SysWOW64
+system32 twins (derived from `boot/media/i386.json` by `payload_closure.rs:586-660`), the
+ladder guests, `mkramdisk.sh`'s FEX staging for arm64, and the `build_arch: i386` payloads
+(appstorm32, shellprobe, vdmprobe, sptiprobe). Every step below keeps that path green.
+
+### Two corrections to this plan's earlier claims
+
+1. **The nightly toolchain does not retire with the kernel.** spec2def's Rust stubs build for
+   *every* i386 module, user DLLs included, on `.rust-nightly` with `-Z build-std=core` against
+   `tools/spec-stubs-core/i686-kernel.json` (`sdk/cmake/gcc.cmake:1415-1450`: "Stable i686
+   cannot stand in: it requires sse2 and the C here is -march=pentium"). The "last nightly
+   cell" bullet below and AGENTS.md's "one nightly build user" both miss this. It goes only
+   when i386 user mode can assume SSE2 (decision D2).
+2. **`-sse,-sse2` is not kernel-only.** It sits in 97 files: 84 are kernel/driver (66 driver
+   `*-cargo/build.rs`, plus storage cohab and libcntpr CMake). The other 13 apply it to all
+   i386 Rust, user DLLs included (`sdk/lib/rust/.cargo/config.toml:4-6`,
+   `cells/i386.jsonl` ×694, `gcc.cmake:1139`, reactos-link, cargo_orchestrate, the user-mode
+   libs rtl/cmlib/cryptlib/evtlib/inflib/lsalib/concfg). Retiring the kernel makes those 13
+   droppable; it does not drop them (`rust-1.100-bump-plan.md` §3b item 7 says the same).
+
+### Decisions for the user
+
+- **D1. Retire the native i386 boot.** APPROVED 2026-12-18 ("we don't need to boot it if we don't have a kernel"). No more `smoke:i386`, no i386 livecd, no i386 kernel,
+  HAL or freeldr. As accepted on 2026-09-13: no native boot on 32-bit-only hardware, and no
+  32-bit kernel drivers. Visible to users: `build --arch i386` stops producing `livecd.iso`
+  and `smoke --arch i386` goes away.
+- **D2. i386 user mode may assume SSE2.** APPROVED 2026-12-18 ("basically every 64-bit CPU has SSE2 or emulates it"). (Pentium 4 / 2001 and later). Every WoW64 host
+  (amd64, and FEX on arm64) has it, and Windows 8+ itself requires it. This is what lets
+  `-sse,-sse2` go from the 13 shared sites and spec-stubs move to the stable builtin triple,
+  which ends nightly. The cost is behaviour, not features: LLVM starts emitting SSE2 in i386
+  user code, and `cnt-rust` pulls libm/musl-math into i386 ntdll/msvcrt (§3b item 7 of the
+  bump plan). The ladder, appstorm32 and the difftests must cover that change.
+
+### Preconditions (the replacement gate must exist first)
+
+Neither of the two new lanes from "The proposed post-i386 gate" is a gate stage today:
+`gate_run.rs`/`gate_child.rs` have no appstorm32 or WoW64-winetest lane, and the gate's i386
+tree builds no rostests. So, in order:
+
+- **P1.** `appstorm32:amd64` becomes a gate lane, graded by its existing ratchet
+  (`tools/payloads/appstorm32/ratchet-amd64.txt`, 50/55).
+- **P2.** `wow64-wine:amd64`: rostests in the gate's i386 tree, so `user32_winetest` stages
+  into SysWOW64 and is graded under WoW64 against a committed ratchet. msxml3 and the
+  `portwinetest` set follow as `build_arch: i386` pair variants (`winetest-pairs.toml` has
+  none yet).
+- **P3.** Both lanes run green in the gate for a stretch alongside `smoke:i386`. I propose
+  one weekend sprint of landings. Until then `smoke:i386` stays as the fallback.
+
+### Cut order (each step its own landing, through the gate)
+
+1. **Split the arch lists.** `vibeos_build::ARCHES` (`tools/vibeos-build/src/lib.rs:66`)
+   validates `build --arch`, *and* sets the gate default (`gate_run.rs:25-27`), *and* sets
+   the push-stamp requirement (`gate_stamp.rs:30-35`). Split it into BUILD arches (i386,
+   amd64, arm64) and BOOT/GATE arches. Move `tools/git-hooks/pre-push:46` `FULL`,
+   `cli_land.rs:22-23`, `land.py:61,222` and `cli_controller.rs:16,39-43` onto the right one.
+   This changes nothing yet: i386 is still in both lists.
+2. **A user-mode-only i386 target.** Today `build --arch i386` builds `livecd`, and there is
+   no user-mode-only switch. Add a ninja target set covering what amd64's WoW64 closure,
+   the ladder, FEX staging and the system32 twins consume. Keep `boot/media/i386.json`, or
+   re-derive the twins from the i386 install manifest. Prove it by building amd64 + arm64
+   against a `build-i386` that has no kernel and getting a byte-identical SysWOW64.
+3. **P1–P3** (above).
+4. **Drop i386 from the BOOT/GATE list.** That retires the gate lanes `smoke:i386`,
+   `ladder:i386`, `conformance:i386` (kmtest-smp2) and `stortest:i386`, plus the i386
+   kmtest provisioning (`gate_child.rs:527-531, 640-700`) and `verdict.rs`'s
+   `i386_mp_win32k_av_0x1e` flake rule. The integrator's gate time drops by one arch's boots.
+5. **Delete the i386 boot path.**
+   - CLI/QEMU: the i386 VM configs (`config.rs:471-476, 574-584, 718, 762-771, 879-880, 900`),
+     `smoke_run.rs` i386 arms, `--isa-ide`, gdb/verdict/checkpoint/rr i386 kernel addresses,
+     install-smoke, the `qemu/{start,run,preflight}.sh` i386 paths, `qemu/i386_dbgc_cmp.bin`,
+     the OVMF32 pins in `qemu/firmware.sha256` and `firmware.rs`.
+   - Conformance data: `tools/conformance-baseline/i386/kmtest*.txt` together with the
+     `include_str!` test that reads them (`conformance.rs:1325-1326`,
+     `conformance_run.rs:1284-1285`), `kmtest-tests-i386.txt`, and the tracked
+     `fusionwinetestc/mscoree_c-i386.dll`. Payloads with no `arches:` field (154 of 163)
+     simply stop being bootable on i386; no edit is needed.
+6. **Delete the i386 kernel build.** The 17 `build_std` cells (`cells/i386.jsonl`: ntoskrnl,
+   ntkrnlmp, hal, halmp, win32k, uefildr, rosload, kdcom, bootvid, framebuf, lfbbvid,
+   classpnp, hidparse, netstack, vioblk, csrss, smss); the 21 `i686-kernel.json` (4 look
+   stale already); the `gcc.cmake` i386 kernel-kind arm (:802-833, :1102-1111) and
+   `cargo-cell-args.sh:15,52-57`; `.cargo/config.toml`'s `[target.i686-kernel]`; the
+   `ntoskrnl/*/i386` and `boot/freeldr/*/i386` trees and their `if(ARCH STREQUAL "i386")`
+   arms; the kernel-only `-sse,-sse2` sites (the 84 above); check-tooling's 4 i686
+   escape-hatch rows (`tooling.rs:299-314`); and the lint-baseline lines for the deleted files.
+   Kept: `hal/halx86` (shared with amd64, only its i386 arms go).
+7. **(D2) Drop `-sse,-sse2` from i386 user mode**, at the 13 shared sites, and move
+   spec-stubs-core to the stable builtin triple. That retires `.rust-nightly` and makes
+   `scan_nightly_surface`'s exemption comment moot. Then replace `i386_abi`'s
+   `pinned_rustc_abi_tripwire` with a source lint that forbids `target-feature=-sse`
+   anywhere. **This is the rust-1.100 unblock**: hand `rust-1.100` (`240188fe016`) to its
+   owner. The bump plan's §3a items (cargo build-dir layout, the ~15 hardcoded `1.92.0` pins,
+   undeclared toolchain parts) are independent of all this and can land in parallel, now.
+8. **Docs.** AGENTS.md (:13-15, :139-141, :154-155), `agent-reference.md` (:28, :280,
+   :372-373, :573-580, :706), `tests/qemu/cli/README.md`, `qemu/README.md`,
+   `stable-toolchain-plan.md`, `i386-apic-hal-plan.md` (archive), this file. Close the
+   roadmap's i386-kernel-only Known-bugs entries as retired, not fixed: 0x1E family, idle
+   APC loss, timedate clock, CD-ROM arrival, the bare-i386 winetest child hang (native
+   half), the session-pool gate.
+
+Not touched: the i386-only *user* lints (`scan_xchg_ebx_deref` scans build-i386's PEs), the
+rustconv arch lists (i386 stays a build arch), `flake_report` (old i386 rows age out).
+
+---
+
 ## What deprecating the i386 kernel retires
 
 Stated with the caveat above: the i386 *user-mode* build stays.
 
-- **The last nightly cell** (subject to the kernel/user split experiment).
+- **The nightly kernel cells**, but not nightly itself: spec2def's i386 stubs stay on it
+  until i386 user mode assumes SSE2 (Cut plan, D2 and step 7).
   `gcc.cmake:638` — i386 is the only arch on `-Z build-std` plus a custom
   `i686-kernel.json`, because `rustc-abi: x86-softfloat` has no builtin triple.
 - The `-C target-feature=-sse,-sse2` softfloat dance repeated across 40+ driver

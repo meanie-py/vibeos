@@ -60,12 +60,25 @@ from .artifacts import Run, Stage
 STAMP_MAX_AGE_S = 24 * 3600
 
 
-def _gate_arches() -> tuple[str, ...]:
-    """tools/gate-arches.txt: the arches the gate boots and a push stamp requires."""
-    text = (Path(__file__).resolve().parents[3] / "tools" / "gate-arches.txt").read_text()
-    return tuple(
+BUILD_ARCHES = ("i386", "amd64", "arm64")
+
+
+def parse_gate_arches(text: str) -> tuple[str, ...]:
+    """The arch lines of tools/gate-arches.txt, failing CLOSED: an empty list, or one naming an
+    arch that is not a build arch, gives all of BUILD_ARCHES. An empty set would otherwise make
+    every gate and push stamp pass vacuously (integrator review, i386-retire)."""
+    arches = tuple(
         line.strip() for line in text.splitlines() if line.strip() and not line.startswith("#")
     )
+    if not arches or any(a not in BUILD_ARCHES for a in arches):
+        return BUILD_ARCHES
+    return arches
+
+
+def _gate_arches() -> tuple[str, ...]:
+    """tools/gate-arches.txt: the arches the gate boots and a push stamp requires."""
+    path = Path(__file__).resolve().parents[3] / "tools" / "gate-arches.txt"
+    return parse_gate_arches(path.read_text()) if path.is_file() else BUILD_ARCHES
 
 
 FULL_ARCHES = set(_gate_arches())
