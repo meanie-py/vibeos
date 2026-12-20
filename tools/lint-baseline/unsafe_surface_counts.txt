@@ -207,7 +207,7 @@ eventlog-rust 76
 eventvwr-rust 86
 evr-rust 668
 evtlib-rust 20
-ex-rust 651
+ex-rust 652
 expand-rust 5
 explorer-rust 782
 explorer-sys 24

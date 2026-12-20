@@ -28,6 +28,13 @@ const CORE: &str = "ntkrnl-sys/src/token.rs";
 // entry points from callbacks installed by address. Keep both lists closed.
 fn reviewed(path: &str, name: &str, abi: &str) -> Option<(&'static str, bool)> {
     let level = match (path, name, abi) {
+        // Pageable native keyed-event operations retain the event while waiting.
+        ("ex-rust/src/keyedevt.rs", "NtWaitForKeyedEvent" | "NtReleaseKeyedEvent", "system")
+        | ("ps-rust/src/query.rs", "NtSetInformationThread", "system")
+        | ("ps-rust/src/security.rs", "PspSetPrimaryToken", "system")
+        | ("ps-rust/src/thread.rs", "PsCreateSystemThread" | "NtCreateThread", "system") => "BelowDispatch",
+        // NtQuerySystemInformation dispatch table slot 5.
+        ("ex-rust/src/sysinfo.rs", "QSI_SystemProcessInformation", "C") => return Some(("BelowDispatch", false)),
         // Filesystem database changes, volume enumeration and object security
         // dispatch all require waitable thread context.
         ("iomgr-rust/src/volume.rs", "IoEnumerateRegisteredFiltersList" | "IoRegisterFileSystem"

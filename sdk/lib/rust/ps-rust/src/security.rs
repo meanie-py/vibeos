@@ -204,6 +204,7 @@ unsafe fn PspWriteTebImpersonationInfo(
 }
 
 unsafe fn PspAssignPrimaryToken(
+    run: &mut ntkrnl_sys::token::RunToken<'_, BelowDispatch>,
     Process: PEPROCESS,
     Token: HANDLE,
     AccessToken: PACCESS_TOKEN,
@@ -226,10 +227,15 @@ unsafe fn PspAssignPrimaryToken(
         }
     }
 
-    Status = SeExchangePrimaryToken(Process, NewToken, &OldToken as *const _ as *mut PACCESS_TOKEN);
+    Status = SeExchangePrimaryToken(Process, NewToken, &raw mut OldToken);
 
-    PspLockProcessSecurityExclusive(Process);
-    PspUnlockProcessSecurityExclusive(Process);
+    // Intentional empty barrier after the exchange. Drain existing shared
+    // slow-path readers before dropping the old process token reference.
+    run.with_push_lock(
+        &raw mut (*(Process as *mut _EPROCESS)).ProcessLock,
+        ntkrnl_sys::locks::Mode::Exclusive,
+        || (),
+    );
 
     if Status >= 0 {
         ObDereferenceObject(OldToken as PVOID);
@@ -298,7 +304,9 @@ pub unsafe extern "system" fn PspSetPrimaryToken(
         }
     }
 
-    Status = PspAssignPrimaryToken(Process, core::ptr::null_mut(), NewToken);
+    Status = with_token::<BelowDispatch, _>(|mut run| {
+        PspAssignPrimaryToken(&mut run, Process, core::ptr::null_mut(), NewToken)
+    });
     if Status >= 0 {
         Status = ObGetObjectSecurity(
             Process as PVOID,
@@ -728,17 +736,8 @@ pub unsafe extern "system" fn PsReferenceEffectiveToken(
         PspUnlockProcessSecurityShared(Process);
     }
 
-    Token = ObFastReferenceObject(core::ptr::addr_of_mut!((*(Process as *mut _EPROCESS)).Token));
-
-    if Token.is_null() {
-        PspLockProcessSecurityShared(Process);
-
-        Token = ObFastReferenceObjectLocked(core::ptr::addr_of_mut!(
-            (*(Process as *mut _EPROCESS)).Token
-        ));
-
-        PspUnlockProcessSecurityShared(Process);
-    }
+    // Share the primary-token fast path and its scoped fallback.
+    Token = PsReferencePrimaryToken(Process);
 
     *TokenType = TokenPrimary;
     *EffectiveOnly = 0u8;
