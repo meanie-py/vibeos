@@ -9,18 +9,23 @@ impl Rule for OctalLiterals {
         "scan_octal_literals"
     }
     fn run(&self, corpus: &Corpus) -> Result<Vec<String>, String> {
-        let mut out = Vec::new();
-        for file in corpus.rust_files() {
-            for (line_no, lit, decimal, octal) in scan_text(&file.text) {
-                let c_value = octal_decimal(&lit[..suffix_start(&lit)]);
-                out.push(format!(
-                    "{}:{line_no}: OCTAL_AS_DECIMAL `{lit}` — Rust reads {decimal}, C reads {octal} ({c_value}). If this came from C, write {octal}.",
-                    file.path.display()
-                ));
-            }
-        }
-        Ok(out)
+        crate::file_local::direct(corpus, scan_local_file)
     }
+    fn local_rust(&self) -> Option<crate::file_local::Scanner> {
+        Some(scan_local_file)
+    }
+}
+
+fn scan_local_file(file: &crate::SourceFile) -> Result<Vec<String>, String> {
+    let mut out = Vec::new();
+    for (line_no, lit, decimal, octal) in scan_text(&file.text) {
+        let c_value = octal_decimal(&lit[..suffix_start(&lit)]);
+        out.push(format!(
+            "{}:{line_no}: OCTAL_AS_DECIMAL `{lit}` — Rust reads {decimal}, C reads {octal} ({c_value}). If this came from C, write {octal}.",
+            file.path.display()
+        ));
+    }
+    Ok(out)
 }
 fn candidate() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();

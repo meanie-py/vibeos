@@ -117,6 +117,13 @@ impl Shared {
         let _snapshot_lock = acquire_lock(&directory)?;
         check_marker(&directory.join(REQUEST_MARKER), &identity)?;
         let destination = directory.join(name);
+        // Unchanged bytes keep the old file and its mtime: build.rs emits
+        // rerun-if-changed for this path, so rewriting it every run made the cell's
+        // fingerprint stale forever and cargo reran the build script and relinked on
+        // every edge run. Compared under the snapshot lock.
+        if same_bytes(archive, &destination)? {
+            return Ok(destination);
+        }
         let (temporary, temporary_file) = create_temporary(&directory)?;
         drop(temporary_file);
         let result = (|| {
@@ -128,6 +135,27 @@ impl Shared {
             let _ = fs::remove_file(&temporary);
         }
         result
+    }
+}
+
+fn same_bytes(a: &Path, b: &Path) -> io::Result<bool> {
+    let (Ok(ma), Ok(mb)) = (fs::metadata(a), fs::metadata(b)) else {
+        return Ok(false);
+    };
+    if ma.len() != mb.len() || !mb.is_file() {
+        return Ok(false);
+    }
+    let (mut fa, mut fb) = (File::open(a)?, File::open(b)?);
+    let (mut x, mut y) = (vec![0u8; 1 << 20], vec![0u8; 1 << 20]);
+    loop {
+        let n = io::Read::read(&mut fa, &mut x)?;
+        if n == 0 {
+            return Ok(true);
+        }
+        io::Read::read_exact(&mut fb, &mut y[..n])?;
+        if x[..n] != y[..n] {
+            return Ok(false);
+        }
     }
 }
 
@@ -323,6 +351,25 @@ mod tests {
             .unwrap();
         assert_eq!(replaced, first);
         assert_eq!(fs::read(&first).unwrap(), b"second archive");
+    }
+
+    #[test]
+    fn an_unchanged_archive_keeps_its_snapshot_and_mtime() {
+        let directory = TestDirectory::new();
+        let shared = Shared::acquire(&directory.0, "amd64", "foo", b"stable;target-a", 4).unwrap();
+        let archive = shared.target_dir().join("libfoo.a");
+        fs::write(&archive, b"archive").unwrap();
+        let out = directory.0.join("out");
+        let first = shared.snapshot(&archive, &out, b"feature-a").unwrap();
+        let old = std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000);
+        File::options().append(true).open(&first).unwrap().set_modified(old).unwrap();
+        let again = shared.snapshot(&archive, &out, b"feature-a").unwrap();
+        assert_eq!(again, first);
+        assert_eq!(fs::metadata(&again).unwrap().modified().unwrap(), old, "rewritten unchanged");
+        fs::write(&archive, b"archive v2").unwrap();
+        let changed = shared.snapshot(&archive, &out, b"feature-a").unwrap();
+        assert_eq!(fs::read(&changed).unwrap(), b"archive v2");
+        assert_ne!(fs::metadata(&changed).unwrap().modified().unwrap(), old);
     }
 
     #[test]

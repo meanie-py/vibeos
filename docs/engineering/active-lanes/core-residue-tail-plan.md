@@ -192,8 +192,9 @@ Next: the per-piece queue (CRT math/printf leftovers, sehtest, then the owed ite
   alone is in five cargo cells). sehtest now sits under Tests (the 2026-12-12 decision had
   never reached the tool), and sdk/include/asm/genincdata.c under Host tools (only
   native-geninc reads it). Core: 267 TUs / 108,135 lines -> 258 / 107,514. Left out on
-  purpose: ole32 rpcss_seh.c / stubmanager_seh.c and windowscodecs rust_setjmp_shim.c have
-  real control flow around their guard; conutils_variadic_shims.c masks a flag and
+  purpose: ole32 rpcss_seh.c / stubmanager_seh.c have real control flow around their guard
+  (windowscodecs' rust_setjmp_shim.c was ported 2026-12-20: `setjmp_guard.rs`, graded in the
+  guest by `tools/payloads/wicjmp` against the C shim on all three arches); conutils_variadic_shims.c masks a flag and
   dbgprint_variadic.c formats. Those are owed as translations of their logic, with only the
   `...` entry left in C.
 - **Still in the queue:** printui, ntprint, msctf/msctfime/msutb, ntgdi, dxapi, normaliz,

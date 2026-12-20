@@ -13,6 +13,7 @@ if(CMAKE_CROSSCOMPILING)
     target_include_directories(evtlib INTERFACE ${CMAKE_CURRENT_SOURCE_DIR})
 
     set(RUST_WORKSPACE_DIR "${CMAKE_SOURCE_DIR}/sdk/lib/rust")
+    reactos_rust_workspace_inputs(RUST_WORKSPACE_INPUTS "${RUST_WORKSPACE_DIR}" Cargo.toml)
     rust_storage_target(RUST_TARGET_DIR "${CMAKE_CURRENT_BINARY_DIR}/evtlib-rust-target" evtlib-rust)
     if(ARCH STREQUAL "i386")
         set(RUST_TARGET "i686-pc-windows-gnu")
@@ -42,7 +43,7 @@ if(CMAKE_CROSSCOMPILING)
         DEPENDS
             ${EVTLIB_RUST_SOURCES}
             ${RUST_WORKSPACE_DIR}/evtlib-rust/Cargo.toml
-            ${RUST_WORKSPACE_DIR}/Cargo.toml
+            ${RUST_WORKSPACE_INPUTS}
         COMMENT "Building Rust evtlib (${RUST_TARGET})"
     )
     add_custom_target(rust_evtlib DEPENDS ${RUST_EVTLIB_LIB})

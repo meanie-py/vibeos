@@ -2814,15 +2814,6 @@ pub unsafe extern "system" fn D3DXFillVolumeTexture(
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn D3DXFillVolumeTextureTX(
-    texture: *mut IDirect3DVolumeTexture9,
-    texture_shader: *mut ID3DXTextureShader,
-) -> HRESULT {
-    FIXME!("texture %p, texture_shader %p stub.\n", texture, texture_shader);
-    E_NOTIMPL
-}
-
-#[no_mangle]
 pub unsafe extern "system" fn D3DXSaveTextureToFileA(
     dst_filename: *const core::ffi::c_char,
     file_format: D3DXIMAGE_FILEFORMAT,

@@ -169,7 +169,8 @@ unsafe fn rpc_filter(eptr: *mut EXCEPTION_POINTERS) -> LONG {
 }
 
 /// `__TRY { hr = call(); } __EXCEPT(rpc_filter) { hr = HRESULT_FROM_WIN32(GetExceptionCode()); }`
-unsafe fn irot_guarded(call: impl FnOnce() -> HRESULT) -> HRESULT {
+/// Also guards the irpcss call in compobj.rs (rpcss_seh.c's same filter).
+pub(crate) unsafe fn irot_guarded(call: impl FnOnce() -> HRESULT) -> HRESULT {
     let mut hr: HRESULT = S_OK;
     match ntdll_sys::seh::try_except(
         &mut hr,

@@ -146,87 +146,9 @@ pub static VK_EXT_EXTENDED_DYNAMIC_STATE_3_EXTENSION_NAME: [::core::ffi::c_char;
 
 static mut misc_state_template_vk: [wined3d_state_entry_template; 34] = [
         wined3d_state_entry_template {
-            state: (if WINED3D_SHADER_TYPE_VERTEX as ::core::ffi::c_int
-                != WINED3D_SHADER_TYPE_COMPUTE as ::core::ffi::c_int
-            {
-                WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                        * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                    + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_VERTEX as ::core::ffi::c_int
-            } else {
-                WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                        * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                    + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 8 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-            }) as ::core::ffi::c_uint,
+            state: STATE_CONSTANT_BUFFER!(WINED3D_SHADER_TYPE_VERTEX),
             content: wined3d_state_entry {
-                representative: (if WINED3D_SHADER_TYPE_VERTEX as ::core::ffi::c_int
-                    != WINED3D_SHADER_TYPE_COMPUTE as ::core::ffi::c_int
-                {
-                    WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                            * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                        + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                        + WINED3D_SHADER_TYPE_VERTEX as ::core::ffi::c_int
-                } else {
-                    WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                            * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                        + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                        + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 8 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                }) as ::core::ffi::c_uint,
+                representative: STATE_CONSTANT_BUFFER!(WINED3D_SHADER_TYPE_VERTEX),
                 apply: Some(
                     state_nop
                         as unsafe extern "C" fn(
@@ -239,87 +161,9 @@ static mut misc_state_template_vk: [wined3d_state_entry_template; 34] = [
             extension: 0,
         },
         wined3d_state_entry_template {
-            state: (if WINED3D_SHADER_TYPE_HULL as ::core::ffi::c_int
-                != WINED3D_SHADER_TYPE_COMPUTE as ::core::ffi::c_int
-            {
-                WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                        * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                    + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_HULL as ::core::ffi::c_int
-            } else {
-                WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                        * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                    + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 8 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-            }) as ::core::ffi::c_uint,
+            state: STATE_CONSTANT_BUFFER!(WINED3D_SHADER_TYPE_HULL),
             content: wined3d_state_entry {
-                representative: (if WINED3D_SHADER_TYPE_HULL as ::core::ffi::c_int
-                    != WINED3D_SHADER_TYPE_COMPUTE as ::core::ffi::c_int
-                {
-                    WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                            * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                        + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                        + WINED3D_SHADER_TYPE_HULL as ::core::ffi::c_int
-                } else {
-                    WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                            * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                        + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                        + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 8 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                }) as ::core::ffi::c_uint,
+                representative: STATE_CONSTANT_BUFFER!(WINED3D_SHADER_TYPE_HULL),
                 apply: Some(
                     state_nop
                         as unsafe extern "C" fn(
@@ -332,87 +176,9 @@ static mut misc_state_template_vk: [wined3d_state_entry_template; 34] = [
             extension: 0,
         },
         wined3d_state_entry_template {
-            state: (if WINED3D_SHADER_TYPE_DOMAIN as ::core::ffi::c_int
-                != WINED3D_SHADER_TYPE_COMPUTE as ::core::ffi::c_int
-            {
-                WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                        * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                    + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_DOMAIN as ::core::ffi::c_int
-            } else {
-                WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                        * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                    + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 8 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-            }) as ::core::ffi::c_uint,
+            state: STATE_CONSTANT_BUFFER!(WINED3D_SHADER_TYPE_DOMAIN),
             content: wined3d_state_entry {
-                representative: (if WINED3D_SHADER_TYPE_DOMAIN as ::core::ffi::c_int
-                    != WINED3D_SHADER_TYPE_COMPUTE as ::core::ffi::c_int
-                {
-                    WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                            * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                        + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                        + WINED3D_SHADER_TYPE_DOMAIN as ::core::ffi::c_int
-                } else {
-                    WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                            * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                        + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                        + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 8 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                }) as ::core::ffi::c_uint,
+                representative: STATE_CONSTANT_BUFFER!(WINED3D_SHADER_TYPE_DOMAIN),
                 apply: Some(
                     state_nop
                         as unsafe extern "C" fn(
@@ -425,87 +191,9 @@ static mut misc_state_template_vk: [wined3d_state_entry_template; 34] = [
             extension: 0,
         },
         wined3d_state_entry_template {
-            state: (if WINED3D_SHADER_TYPE_GEOMETRY as ::core::ffi::c_int
-                != WINED3D_SHADER_TYPE_COMPUTE as ::core::ffi::c_int
-            {
-                WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                        * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                    + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_GEOMETRY as ::core::ffi::c_int
-            } else {
-                WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                        * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                    + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 8 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-            }) as ::core::ffi::c_uint,
+            state: STATE_CONSTANT_BUFFER!(WINED3D_SHADER_TYPE_GEOMETRY),
             content: wined3d_state_entry {
-                representative: (if WINED3D_SHADER_TYPE_GEOMETRY as ::core::ffi::c_int
-                    != WINED3D_SHADER_TYPE_COMPUTE as ::core::ffi::c_int
-                {
-                    WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                            * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                        + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                        + WINED3D_SHADER_TYPE_GEOMETRY as ::core::ffi::c_int
-                } else {
-                    WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                            * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                        + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                        + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 8 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                }) as ::core::ffi::c_uint,
+                representative: STATE_CONSTANT_BUFFER!(WINED3D_SHADER_TYPE_GEOMETRY),
                 apply: Some(
                     state_nop
                         as unsafe extern "C" fn(
@@ -518,87 +206,9 @@ static mut misc_state_template_vk: [wined3d_state_entry_template; 34] = [
             extension: 0,
         },
         wined3d_state_entry_template {
-            state: (if WINED3D_SHADER_TYPE_PIXEL as ::core::ffi::c_int
-                != WINED3D_SHADER_TYPE_COMPUTE as ::core::ffi::c_int
-            {
-                WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                        * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                    + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_PIXEL as ::core::ffi::c_int
-            } else {
-                WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                        * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                    + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 8 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-            }) as ::core::ffi::c_uint,
+            state: STATE_CONSTANT_BUFFER!(WINED3D_SHADER_TYPE_PIXEL),
             content: wined3d_state_entry {
-                representative: (if WINED3D_SHADER_TYPE_PIXEL as ::core::ffi::c_int
-                    != WINED3D_SHADER_TYPE_COMPUTE as ::core::ffi::c_int
-                {
-                    WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                            * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                        + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                        + WINED3D_SHADER_TYPE_PIXEL as ::core::ffi::c_int
-                } else {
-                    WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                            * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                        + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                        + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 8 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                }) as ::core::ffi::c_uint,
+                representative: STATE_CONSTANT_BUFFER!(WINED3D_SHADER_TYPE_PIXEL),
                 apply: Some(
                     state_nop
                         as unsafe extern "C" fn(
@@ -611,87 +221,9 @@ static mut misc_state_template_vk: [wined3d_state_entry_template; 34] = [
             extension: 0,
         },
         wined3d_state_entry_template {
-            state: (if WINED3D_SHADER_TYPE_COMPUTE as ::core::ffi::c_int
-                != WINED3D_SHADER_TYPE_COMPUTE as ::core::ffi::c_int
-            {
-                WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                        * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                    + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_COMPUTE as ::core::ffi::c_int
-            } else {
-                WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                        * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                    + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 8 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-            }) as ::core::ffi::c_uint,
+            state: STATE_CONSTANT_BUFFER!(WINED3D_SHADER_TYPE_COMPUTE),
             content: wined3d_state_entry {
-                representative: (if WINED3D_SHADER_TYPE_COMPUTE as ::core::ffi::c_int
-                    != WINED3D_SHADER_TYPE_COMPUTE as ::core::ffi::c_int
-                {
-                    WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                            * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                        + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                        + WINED3D_SHADER_TYPE_COMPUTE as ::core::ffi::c_int
-                } else {
-                    WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                            * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                        + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                        + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 8 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                }) as ::core::ffi::c_uint,
+                representative: STATE_CONSTANT_BUFFER!(WINED3D_SHADER_TYPE_COMPUTE),
                 apply: Some(
                     state_nop
                         as unsafe extern "C" fn(
@@ -704,25 +236,9 @@ static mut misc_state_template_vk: [wined3d_state_entry_template; 34] = [
             extension: 0,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int)
-                as ::core::ffi::c_uint,
+            state: STATE_GRAPHICS_SHADER_RESOURCE_BINDING as DWORD,
             content: wined3d_state_entry {
-                representative: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                        * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                    + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int)
-                    as ::core::ffi::c_uint,
+                representative: STATE_GRAPHICS_SHADER_RESOURCE_BINDING as DWORD,
                 apply: Some(
                     state_nop
                         as unsafe extern "C" fn(
@@ -735,26 +251,9 @@ static mut misc_state_template_vk: [wined3d_state_entry_template; 34] = [
             extension: 0,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int) as ::core::ffi::c_uint,
+            state: STATE_GRAPHICS_UNORDERED_ACCESS_VIEW_BINDING as DWORD,
             content: wined3d_state_entry {
-                representative: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                        * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                    + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int)
-                    as ::core::ffi::c_uint,
+                representative: STATE_GRAPHICS_UNORDERED_ACCESS_VIEW_BINDING as DWORD,
                 apply: Some(
                     state_nop
                         as unsafe extern "C" fn(
@@ -767,64 +266,9 @@ static mut misc_state_template_vk: [wined3d_state_entry_template; 34] = [
             extension: 0,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 8 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int) as ::core::ffi::c_uint,
+            state: STATE_COMPUTE_SHADER_RESOURCE_BINDING as DWORD,
             content: wined3d_state_entry {
-                representative: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                        * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                    + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 8 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int)
-                    as ::core::ffi::c_uint,
+                representative: STATE_COMPUTE_SHADER_RESOURCE_BINDING as DWORD,
                 apply: Some(
                     state_nop
                         as unsafe extern "C" fn(
@@ -837,66 +281,9 @@ static mut misc_state_template_vk: [wined3d_state_entry_template; 34] = [
             extension: 0,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 8 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int) as ::core::ffi::c_uint,
+            state: STATE_COMPUTE_UNORDERED_ACCESS_VIEW_BINDING as DWORD,
             content: wined3d_state_entry {
-                representative: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                        * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                    + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 8 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int)
-                    as ::core::ffi::c_uint,
+                representative: STATE_COMPUTE_UNORDERED_ACCESS_VIEW_BINDING as DWORD,
                 apply: Some(
                     state_nop
                         as unsafe extern "C" fn(
@@ -909,48 +296,9 @@ static mut misc_state_template_vk: [wined3d_state_entry_template; 34] = [
             extension: 0,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 8 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int) as ::core::ffi::c_uint,
+            state: STATE_STREAM_OUTPUT as DWORD,
             content: wined3d_state_entry {
-                representative: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                        * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                    + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 8 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int)
-                    as ::core::ffi::c_uint,
+                representative: STATE_STREAM_OUTPUT as DWORD,
                 apply: Some(
                     state_nop
                         as unsafe extern "C" fn(
@@ -963,50 +311,9 @@ static mut misc_state_template_vk: [wined3d_state_entry_template; 34] = [
             extension: 0,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 8 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int) as ::core::ffi::c_uint,
+            state: STATE_BLEND as DWORD,
             content: wined3d_state_entry {
-                representative: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                        * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                    + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 8 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int)
-                    as ::core::ffi::c_uint,
+                representative: STATE_BLEND as DWORD,
                 apply: Some(
                     state_nop
                         as unsafe extern "C" fn(
@@ -1019,52 +326,9 @@ static mut misc_state_template_vk: [wined3d_state_entry_template; 34] = [
             extension: 0,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 8 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int) as ::core::ffi::c_uint,
+            state: STATE_BLEND_FACTOR as DWORD,
             content: wined3d_state_entry {
-                representative: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                        * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                    + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 8 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int)
-                    as ::core::ffi::c_uint,
+                representative: STATE_BLEND_FACTOR as DWORD,
                 apply: Some(
                     state_nop
                         as unsafe extern "C" fn(
@@ -1077,54 +341,9 @@ static mut misc_state_template_vk: [wined3d_state_entry_template; 34] = [
             extension: 0,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 8 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int) as ::core::ffi::c_uint,
+            state: STATE_SAMPLE_MASK as DWORD,
             content: wined3d_state_entry {
-                representative: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                        * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                    + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 8 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int)
-                    as ::core::ffi::c_uint,
+                representative: STATE_SAMPLE_MASK as DWORD,
                 apply: Some(
                     state_nop
                         as unsafe extern "C" fn(
@@ -1137,28 +356,9 @@ static mut misc_state_template_vk: [wined3d_state_entry_template; 34] = [
             extension: 0,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int) as ::core::ffi::c_uint,
+            state: STATE_STREAMSRC as DWORD,
             content: wined3d_state_entry {
-                representative: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                        * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                    + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int)
-                    as ::core::ffi::c_uint,
+                representative: STATE_STREAMSRC as DWORD,
                 apply: Some(
                     state_nop
                         as unsafe extern "C" fn(
@@ -1171,32 +371,9 @@ static mut misc_state_template_vk: [wined3d_state_entry_template; 34] = [
             extension: 0,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int) as ::core::ffi::c_uint,
+            state: STATE_VDECL as DWORD,
             content: wined3d_state_entry {
-                representative: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                        * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                    + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int)
-                    as ::core::ffi::c_uint,
+                representative: STATE_VDECL as DWORD,
                 apply: Some(
                     state_nop
                         as unsafe extern "C" fn(
@@ -1209,56 +386,9 @@ static mut misc_state_template_vk: [wined3d_state_entry_template; 34] = [
             extension: 0,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 8 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int) as ::core::ffi::c_uint,
+            state: STATE_DEPTH_STENCIL as DWORD,
             content: wined3d_state_entry {
-                representative: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                        * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                    + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 8 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int)
-                    as ::core::ffi::c_uint,
+                representative: STATE_DEPTH_STENCIL as DWORD,
                 apply: Some(
                     state_nop
                         as unsafe extern "C" fn(
@@ -1271,58 +401,9 @@ static mut misc_state_template_vk: [wined3d_state_entry_template; 34] = [
             extension: 0,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 8 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int) as ::core::ffi::c_uint,
+            state: STATE_STENCIL_REF as DWORD,
             content: wined3d_state_entry {
-                representative: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                        * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                    + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 8 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int)
-                    as ::core::ffi::c_uint,
+                representative: STATE_STENCIL_REF as DWORD,
                 apply: Some(
                     state_nop
                         as unsafe extern "C" fn(
@@ -1335,42 +416,9 @@ static mut misc_state_template_vk: [wined3d_state_entry_template; 34] = [
             extension: 0,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 8 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int) as ::core::ffi::c_uint,
+            state: STATE_DEPTH_BOUNDS as DWORD,
             content: wined3d_state_entry {
-                representative: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                        * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                    + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 8 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int)
-                    as ::core::ffi::c_uint,
+                representative: STATE_DEPTH_BOUNDS as DWORD,
                 apply: Some(
                     state_nop
                         as unsafe extern "C" fn(
@@ -1383,40 +431,9 @@ static mut misc_state_template_vk: [wined3d_state_entry_template; 34] = [
             extension: 0,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 8 as ::core::ffi::c_int) as ::core::ffi::c_uint,
+            state: STATE_RASTERIZER as DWORD,
             content: wined3d_state_entry {
-                representative: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                        * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                    + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 8 as ::core::ffi::c_int)
-                    as ::core::ffi::c_uint,
+                representative: STATE_RASTERIZER as DWORD,
                 apply: Some(
                     state_nop
                         as unsafe extern "C" fn(
@@ -1429,36 +446,9 @@ static mut misc_state_template_vk: [wined3d_state_entry_template; 34] = [
             extension: 0,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int) as ::core::ffi::c_uint,
+            state: STATE_SCISSORRECT as DWORD,
             content: wined3d_state_entry {
-                representative: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                        * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                    + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int)
-                    as ::core::ffi::c_uint,
+                representative: STATE_SCISSORRECT as DWORD,
                 apply: Some(
                     state_nop
                         as unsafe extern "C" fn(
@@ -1471,34 +461,9 @@ static mut misc_state_template_vk: [wined3d_state_entry_template; 34] = [
             extension: 0,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int) as ::core::ffi::c_uint,
+            state: STATE_VIEWPORT as DWORD,
             content: wined3d_state_entry {
-                representative: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                        * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                    + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int)
-                    as ::core::ffi::c_uint,
+                representative: STATE_VIEWPORT as DWORD,
                 apply: Some(
                     state_nop
                         as unsafe extern "C" fn(
@@ -1511,30 +476,9 @@ static mut misc_state_template_vk: [wined3d_state_entry_template; 34] = [
             extension: 0,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int) as ::core::ffi::c_uint,
+            state: STATE_INDEXBUFFER as DWORD,
             content: wined3d_state_entry {
-                representative: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                        * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                    + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int)
-                    as ::core::ffi::c_uint,
+                representative: STATE_INDEXBUFFER as DWORD,
                 apply: Some(
                     state_nop
                         as unsafe extern "C" fn(
@@ -1547,9 +491,9 @@ static mut misc_state_template_vk: [wined3d_state_entry_template; 34] = [
             extension: 0,
         },
         wined3d_state_entry_template {
-            state: WINED3D_RS_LINEPATTERN as ::core::ffi::c_int as ::core::ffi::c_uint,
+            state: STATE_RENDER!(WINED3D_RS_LINEPATTERN),
             content: wined3d_state_entry {
-                representative: WINED3D_RS_LINEPATTERN as ::core::ffi::c_int as ::core::ffi::c_uint,
+                representative: STATE_RENDER!(WINED3D_RS_LINEPATTERN),
                 apply: Some(
                     state_nop
                         as unsafe extern "C" fn(
@@ -1562,10 +506,9 @@ static mut misc_state_template_vk: [wined3d_state_entry_template; 34] = [
             extension: 0,
         },
         wined3d_state_entry_template {
-            state: WINED3D_RS_DITHERENABLE as ::core::ffi::c_int as ::core::ffi::c_uint,
+            state: STATE_RENDER!(WINED3D_RS_DITHERENABLE),
             content: wined3d_state_entry {
-                representative: WINED3D_RS_DITHERENABLE as ::core::ffi::c_int
-                    as ::core::ffi::c_uint,
+                representative: STATE_RENDER!(WINED3D_RS_DITHERENABLE),
                 apply: Some(
                     state_nop
                         as unsafe extern "C" fn(
@@ -1578,10 +521,9 @@ static mut misc_state_template_vk: [wined3d_state_entry_template; 34] = [
             extension: 0,
         },
         wined3d_state_entry_template {
-            state: WINED3D_RS_MULTISAMPLEANTIALIAS as ::core::ffi::c_int as ::core::ffi::c_uint,
+            state: STATE_RENDER!(WINED3D_RS_MULTISAMPLEANTIALIAS),
             content: wined3d_state_entry {
-                representative: WINED3D_RS_MULTISAMPLEANTIALIAS as ::core::ffi::c_int
-                    as ::core::ffi::c_uint,
+                representative: STATE_RENDER!(WINED3D_RS_MULTISAMPLEANTIALIAS),
                 apply: Some(
                     state_nop
                         as unsafe extern "C" fn(
@@ -1594,81 +536,17 @@ static mut misc_state_template_vk: [wined3d_state_entry_template; 34] = [
             extension: 0,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 8 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int) as ::core::ffi::c_uint,
+            state: STATE_BASEVERTEXINDEX as DWORD,
             content: wined3d_state_entry {
-                representative: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                        * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                    + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int)
-                    as ::core::ffi::c_uint,
+                representative: STATE_STREAMSRC as DWORD,
                 apply: None,
             },
             extension: 0,
         },
         wined3d_state_entry_template {
-            state: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                    * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 8 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int
-                + 1 as ::core::ffi::c_int) as ::core::ffi::c_uint,
+            state: STATE_FRAMEBUFFER as DWORD,
             content: wined3d_state_entry {
-                representative: (WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                        * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                    + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 8 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int)
-                    as ::core::ffi::c_uint,
+                representative: STATE_FRAMEBUFFER as DWORD,
                 apply: Some(
                     state_nop
                         as unsafe extern "C" fn(
@@ -1681,83 +559,9 @@ static mut misc_state_template_vk: [wined3d_state_entry_template; 34] = [
             extension: 0,
         },
         wined3d_state_entry_template {
-            state: (if WINED3D_SHADER_TYPE_PIXEL as ::core::ffi::c_int
-                != WINED3D_SHADER_TYPE_COMPUTE as ::core::ffi::c_int
-            {
-                WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                        * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                    + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_PIXEL as ::core::ffi::c_int
-            } else {
-                WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                        * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                    + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 8 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-            }) as ::core::ffi::c_uint,
+            state: STATE_SHADER!(WINED3D_SHADER_TYPE_PIXEL),
             content: wined3d_state_entry {
-                representative: (if WINED3D_SHADER_TYPE_PIXEL as ::core::ffi::c_int
-                    != WINED3D_SHADER_TYPE_COMPUTE as ::core::ffi::c_int
-                {
-                    WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                            * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                        + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + WINED3D_SHADER_TYPE_PIXEL as ::core::ffi::c_int
-                } else {
-                    WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                            * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                        + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                        + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 8 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                }) as ::core::ffi::c_uint,
+                representative: STATE_SHADER!(WINED3D_SHADER_TYPE_PIXEL),
                 apply: Some(
                     state_nop
                         as unsafe extern "C" fn(
@@ -1770,83 +574,9 @@ static mut misc_state_template_vk: [wined3d_state_entry_template; 34] = [
             extension: 0,
         },
         wined3d_state_entry_template {
-            state: (if WINED3D_SHADER_TYPE_HULL as ::core::ffi::c_int
-                != WINED3D_SHADER_TYPE_COMPUTE as ::core::ffi::c_int
-            {
-                WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                        * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                    + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_HULL as ::core::ffi::c_int
-            } else {
-                WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                        * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                    + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 8 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-            }) as ::core::ffi::c_uint,
+            state: STATE_SHADER!(WINED3D_SHADER_TYPE_HULL),
             content: wined3d_state_entry {
-                representative: (if WINED3D_SHADER_TYPE_HULL as ::core::ffi::c_int
-                    != WINED3D_SHADER_TYPE_COMPUTE as ::core::ffi::c_int
-                {
-                    WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                            * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                        + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + WINED3D_SHADER_TYPE_HULL as ::core::ffi::c_int
-                } else {
-                    WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                            * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                        + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                        + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 8 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                }) as ::core::ffi::c_uint,
+                representative: STATE_SHADER!(WINED3D_SHADER_TYPE_HULL),
                 apply: Some(
                     state_nop
                         as unsafe extern "C" fn(
@@ -1859,83 +589,9 @@ static mut misc_state_template_vk: [wined3d_state_entry_template; 34] = [
             extension: 0,
         },
         wined3d_state_entry_template {
-            state: (if WINED3D_SHADER_TYPE_DOMAIN as ::core::ffi::c_int
-                != WINED3D_SHADER_TYPE_COMPUTE as ::core::ffi::c_int
-            {
-                WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                        * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                    + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_DOMAIN as ::core::ffi::c_int
-            } else {
-                WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                        * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                    + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 8 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-            }) as ::core::ffi::c_uint,
+            state: STATE_SHADER!(WINED3D_SHADER_TYPE_DOMAIN),
             content: wined3d_state_entry {
-                representative: (if WINED3D_SHADER_TYPE_DOMAIN as ::core::ffi::c_int
-                    != WINED3D_SHADER_TYPE_COMPUTE as ::core::ffi::c_int
-                {
-                    WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                            * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                        + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + WINED3D_SHADER_TYPE_DOMAIN as ::core::ffi::c_int
-                } else {
-                    WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                            * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                        + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                        + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 8 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                }) as ::core::ffi::c_uint,
+                representative: STATE_SHADER!(WINED3D_SHADER_TYPE_DOMAIN),
                 apply: Some(
                     state_nop
                         as unsafe extern "C" fn(
@@ -1948,83 +604,9 @@ static mut misc_state_template_vk: [wined3d_state_entry_template; 34] = [
             extension: 0,
         },
         wined3d_state_entry_template {
-            state: (if WINED3D_SHADER_TYPE_GEOMETRY as ::core::ffi::c_int
-                != WINED3D_SHADER_TYPE_COMPUTE as ::core::ffi::c_int
-            {
-                WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                        * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                    + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_GEOMETRY as ::core::ffi::c_int
-            } else {
-                WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                        * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                    + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 8 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-            }) as ::core::ffi::c_uint,
+            state: STATE_SHADER!(WINED3D_SHADER_TYPE_GEOMETRY),
             content: wined3d_state_entry {
-                representative: (if WINED3D_SHADER_TYPE_GEOMETRY as ::core::ffi::c_int
-                    != WINED3D_SHADER_TYPE_COMPUTE as ::core::ffi::c_int
-                {
-                    WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                            * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                        + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + WINED3D_SHADER_TYPE_GEOMETRY as ::core::ffi::c_int
-                } else {
-                    WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                            * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                        + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                        + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 8 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                }) as ::core::ffi::c_uint,
+                representative: STATE_SHADER!(WINED3D_SHADER_TYPE_GEOMETRY),
                 apply: Some(
                     state_nop
                         as unsafe extern "C" fn(
@@ -2037,83 +619,9 @@ static mut misc_state_template_vk: [wined3d_state_entry_template; 34] = [
             extension: 0,
         },
         wined3d_state_entry_template {
-            state: (if WINED3D_SHADER_TYPE_COMPUTE as ::core::ffi::c_int
-                != WINED3D_SHADER_TYPE_COMPUTE as ::core::ffi::c_int
-            {
-                WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                        * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                    + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_COMPUTE as ::core::ffi::c_int
-            } else {
-                WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                        * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                    + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                    + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 8 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-                    + 1 as ::core::ffi::c_int
-            }) as ::core::ffi::c_uint,
+            state: STATE_SHADER!(WINED3D_SHADER_TYPE_COMPUTE),
             content: wined3d_state_entry {
-                representative: (if WINED3D_SHADER_TYPE_COMPUTE as ::core::ffi::c_int
-                    != WINED3D_SHADER_TYPE_COMPUTE as ::core::ffi::c_int
-                {
-                    WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                            * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                        + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + WINED3D_SHADER_TYPE_COMPUTE as ::core::ffi::c_int
-                } else {
-                    WINED3D_RS_BLENDOPALPHA as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + (8 as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                            * (WINED3D_TSS_CONSTANT as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                        + WINED3D_TSS_CONSTANT as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                        + WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 8 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                        + 1 as ::core::ffi::c_int
-                }) as ::core::ffi::c_uint,
+                representative: STATE_SHADER!(WINED3D_SHADER_TYPE_COMPUTE),
                 apply: Some(
                     state_nop
                         as unsafe extern "C" fn(
@@ -2126,7 +634,7 @@ static mut misc_state_template_vk: [wined3d_state_entry_template; 34] = [
             extension: 0,
         },
         wined3d_state_entry_template {
-            state: 0 as ::core::ffi::c_uint,
+            state: 0,
             content: wined3d_state_entry {
                 representative: 0,
                 apply: None,

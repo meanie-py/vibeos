@@ -990,15 +990,25 @@ fn dep_words(input: &str) -> Result<Vec<String>> {
     }
     Ok(out)
 }
-fn cargo_link_inputs(repo: &Path, build: &Path, artifact: &Path) -> Result<Vec<PathBuf>> {
+fn cargo_depfile(artifact: &Path) -> PathBuf {
     // add_cargo_module writes `<out>.cargo.d` for a module named like its output
     // (activeds.tlb), `<out>.d` otherwise.
     let cargo_d = PathBuf::from(format!("{}.cargo.d", artifact.display()));
-    let depfile = if cargo_d.is_file() {
+    if cargo_d.is_file() {
         cargo_d
     } else {
         PathBuf::from(format!("{}.d", artifact.display()))
-    };
+    }
+}
+
+fn link_covers(artifact: &Path, newest_ns: i128) -> Result<bool> {
+    Ok(mt_ns(artifact)? >= newest_ns
+        || crate::depfile::verified_link_ns(artifact, &cargo_depfile(artifact))
+            .is_some_and(|linked| linked >= newest_ns))
+}
+
+fn cargo_link_inputs(repo: &Path, build: &Path, artifact: &Path) -> Result<Vec<PathBuf>> {
+    let depfile = cargo_depfile(artifact);
     let result = (|| -> Result<Vec<PathBuf>> {
         let txt = text(&depfile)?.replace("\\\n", " ");
         let rule = txt.lines().next().ok_or("empty dependency file")?;
@@ -1106,10 +1116,10 @@ fn cargo_link_staleness_reasons(repo: &Path, arch: &str, cfg: &Config) -> Result
                 newest = Some((n, p));
             }
         }
-        let (_, p) = newest.ok_or("empty cargo input closure")?;
+        let (newest_ns, p) = newest.ok_or("empty cargo input closure")?;
         let newest = mt(&p)?;
         let artifact_mt = mt(&artifact)?;
-        if artifact_mt < newest {
+        if !link_covers(&artifact, newest_ns)? {
             let d = newest - artifact_mt;
             let note = if d < 2.0 {
                 " [<2s — possibly same-run ordering; confirm the binary is newer than the SOURCE it compiled, not merely close]".into()
@@ -1154,7 +1164,10 @@ fn cohab_staleness_reasons(
         let newest_rs = newest_rs_mtime(&crate_dir)?;
         let (cargo, copied) = crate_staticlibs(&crate_dir, &index)?;
         if (cargo.is_none() && copied.is_none()) || cargo_rels.contains(&rel) {
-            if newest_rs > 0.0 && mt(&artifact)? < newest_rs {
+            if newest_rs > 0.0 && mt(&artifact)? < newest_rs
+                && !(cargo_rels.contains(&rel)
+                    && link_covers(&artifact, (newest_rs * 1e9).ceil() as i128)?)
+            {
                 reasons.push(format!("{rel}: stale — {crate_name} has .rs newer than the built binary (cohab flip not rebuilt; `build` force-rebuilds it, or add to ninja_targets)"));
             }
             continue;
@@ -2136,6 +2149,37 @@ mod tests {
         git(&["git", "add", "-A"]);
         git(&["git", "commit", "-qm", "docs"]);
         assert_eq!(fp, git_fingerprint(repo, &scope).unwrap());
+    }
+    #[test]
+    fn identical_link_proof_covers_only_its_candidate_and_inputs() {
+        let dir = tempfile::tempdir().unwrap();
+        let stage = dir.path().join("stage");
+        fs::create_dir(&stage).unwrap();
+        let pe = dir.path().join("a.exe");
+        let dep = cargo_depfile(&pe);
+        let candidate = stage.join("a.exe");
+        fs::write(&pe, "PE").unwrap();
+        fs::File::open(&pe).unwrap().set_modified(std::time::UNIX_EPOCH).unwrap();
+        fs::write(&dep, "a.exe: a.rs").unwrap();
+        fs::write(&candidate, "PE").unwrap();
+        let linked = mt_ns(&candidate).unwrap();
+        let publish = || crate::depfile::publish_outputs(
+            &stage, &[pathstr(&pe)], b"a.exe: a.rs",
+        ).unwrap();
+        assert!(!link_covers(&pe, linked).unwrap());
+        publish();
+        assert_eq!(mt_ns(&pe).unwrap(), 0);
+        assert!(link_covers(&pe, linked).unwrap());
+        assert!(!link_covers(&pe, linked + 1).unwrap());
+        fs::write(&dep, "a.exe: b.rs").unwrap();
+        assert!(!link_covers(&pe, linked).unwrap());
+        fs::write(&dep, "a.exe: a.rs").unwrap();
+        fs::write(&pe, "NO").unwrap();
+        fs::File::open(&pe).unwrap().set_modified(std::time::UNIX_EPOCH).unwrap();
+        assert!(!link_covers(&pe, linked).unwrap());
+        fs::write(&candidate, "PE").unwrap();
+        publish();
+        assert!(crate::depfile::verified_link_ns(&pe, &dep).is_none());
     }
     #[test]
     fn copied_pe_depfile_requires_current_complete_local_evidence() {

@@ -137,7 +137,7 @@ while read -r _old new ref; do
         echo "           ${cur:0:11} -> ${new:0:11}  (a rewind/force — likely a stale" >&2
         echo "           remote-tracking ref from a 'reset --hard origin/...' without fetch)." >&2
         echo "           NEVER reset/force mainline. To sync, use:" >&2
-        echo "                   git fetch && git merge master   (or: git pull)" >&2
+        echo "                   git fetch && git merge origin/master" >&2
         echo "           Intentional rewind: prefix VIBEOS_ALLOW_MAINLINE_REWIND=1" >&2
         blocked=1
     fi

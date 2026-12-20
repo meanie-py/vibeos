@@ -1725,6 +1725,46 @@ pub(crate) fn is_cxx(p: &Path) -> bool {
         .is_some_and(|e| e == "cpp" || e == "cc" || e == "cxx")
 }
 
+/// Why `build-<arch>`'s compile commands are out of date: the first CMake input that is newer
+/// than `build.ninja`, or gone. It is ninja's own test for re-running cmake, over the inputs
+/// build.ninja names, so a tree ninja would leave alone is never refused.
+///
+/// `check` regenerates a stale build.ninja before it lints; the linter run on its own did not
+/// look. After a merge a C TU then had no command that worked, its types stopped being
+/// compared, and two real shell32 baseline rows read as fixed (batch 447, 2026-12-19).
+///
+/// Other arches' build products (the amd64 image's SysWOW64 payload) are skipped: they are
+/// newer after every i386 build and change no compile command. None without a build.ninja,
+/// which only a test fixture lacks.
+pub(crate) fn stale_commands(root: &Path, arch: &str) -> Option<String> {
+    let build = root.join(format!("build-{arch}"));
+    let ninja = build.join("build.ninja");
+    let made = std::fs::metadata(&ninja).and_then(|m| m.modified()).ok()?;
+    let text = std::fs::read(&ninja).ok()?;
+    let text = String::from_utf8_lossy(&text);
+    let inputs = text
+        .lines()
+        .find(|l| l.starts_with("build build.ninja"))?
+        .split_once(": RERUN_CMAKE ")?
+        .1;
+    let inputs = inputs.split(" || ").next().unwrap_or(inputs);
+    let spaced = inputs.replace("$ ", "\0").replace("$:", ":");
+    for input in spaced.split(' ').filter(|i| !i.is_empty() && *i != "|") {
+        let input = input.replace('\0', " ");
+        let path = match input.strip_prefix(&format!("{CANON}/")) {
+            Some(rest) if rest.starts_with("build-") => continue,
+            Some(rest) => root.join(rest),
+            None => build.join(&input), // an absolute path replaces `build`
+        };
+        match std::fs::metadata(&path).and_then(|m| m.modified()) {
+            Ok(t) if t <= made => {}
+            Ok(_) => return Some(format!("{input} is newer than it")),
+            Err(_) => return Some(format!("its input {input} is gone")),
+        }
+    }
+    None
+}
+
 impl CompileDbs {
     pub(crate) fn load(root: &Path) -> Result<Self, String> {
         let clang = crate::ast_facts::clang_path(root)?;
@@ -1746,6 +1786,11 @@ impl CompileDbs {
                     ));
                 }
                 continue;
+            }
+            if let Some(why) = stale_commands(root, arch) {
+                return Err(format!(
+                    "build-{arch}/build.ninja is stale ({why}), so its compile commands describe an older tree and C twins would silently go unchecked\nfix: ./vibeos-cli check (it regenerates them), or ./vibeos-cli build --arch {arch} --headers-only"
+                ));
             }
             let raw = std::fs::read(&db).map_err(|e| format!("{}: {e}", db.display()))?;
             let json: serde_json::Value = serde_json::from_slice(&raw).map_err(|e| {
@@ -3417,6 +3462,48 @@ static CMAKE_INCLUDE: LazyLock<Regex> =
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_build_ninja_older_than_a_cmake_input_is_stale() {
+        let t = std::env::temp_dir().join(format!("stale-ninja-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&t);
+        let root = t.as_path();
+        let at = |p: &str, secs: u64| {
+            let p = root.join(p);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            let f = std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(p)
+                .unwrap();
+            f.set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(secs))
+                .unwrap();
+        };
+        assert_eq!(super::stale_commands(root, "amd64"), None, "no build.ninja");
+        std::fs::create_dir_all(root.join("build-amd64")).unwrap();
+        std::fs::write(
+            root.join("build-amd64/build.ninja"),
+            "rule x\nbuild build.ninja: RERUN_CMAKE CMakeFiles/v | /tmp/vibeos/a/CMakeLists.txt /tmp/vibeos/with$ space.cmake /tmp/vibeos/build-i386/x.exe || /tmp/vibeos/order-only\n",
+        )
+        .unwrap();
+        at("build-amd64/CMakeFiles/v", 50);
+        at("a/CMakeLists.txt", 50);
+        at("with space.cmake", 100);
+        at("build-i386/x.exe", 900);
+        at("build-amd64/build.ninja", 100);
+        assert_eq!(super::stale_commands(root, "amd64"), None);
+        at("a/CMakeLists.txt", 101);
+        assert_eq!(
+            super::stale_commands(root, "amd64").unwrap(),
+            "/tmp/vibeos/a/CMakeLists.txt is newer than it"
+        );
+        std::fs::remove_file(root.join("a/CMakeLists.txt")).unwrap();
+        assert_eq!(
+            super::stale_commands(root, "amd64").unwrap(),
+            "its input /tmp/vibeos/a/CMakeLists.txt is gone"
+        );
+        std::fs::remove_dir_all(&t).unwrap();
+    }
 
     #[test]
     fn a_cmake_include_is_read_where_it_stands() {

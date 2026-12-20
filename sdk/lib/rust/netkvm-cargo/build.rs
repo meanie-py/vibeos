@@ -15,9 +15,9 @@ fn main() {
     };
 
     let link_order: &[&str] = match arch.as_str() {
-        "x86" => &["engine:c:virtio", "import:ndis", "import:ntoskrnl", "import:hal", "engine:c:memcmp"],
-        "x86_64" => &["engine:c:virtio", "import:ndis", "import:ntoskrnl", "import:hal", "engine:c:memcmp"],
-        "aarch64" => &["engine:c:virtio", "import:ndis", "import:ntoskrnl", "import:hal", "engine:c:memcmp"],
+        "x86" => &["engine:c:virtio", "import:ndis", "import:ntoskrnl", "import:hal", "engine:crate:memcmp-rust::TRUE"],
+        "x86_64" => &["engine:c:virtio", "import:ndis", "import:ntoskrnl", "import:hal", "engine:crate:memcmp-rust::TRUE"],
+        "aarch64" => &["engine:c:virtio", "import:ndis", "import:ntoskrnl", "import:hal", "engine:crate:memcmp-rust::TRUE"],
         _ => unreachable!(),
     };
 

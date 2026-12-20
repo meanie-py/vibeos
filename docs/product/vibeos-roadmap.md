@@ -153,6 +153,11 @@ that, these eight items in this order:
      Keep these paths out of automated migration until each pilot has passed.
      Repeat amd64 `appstorm32` alongside the normal gates. Record crashes
      separately from launcher hangs. Keep the teardown investigation open.
+   - **Implement `MmSecureVirtualMemory` / `MmUnsecureVirtualMemory` (size S to M).**
+     Both are exported, but the first returns its argument and the second does nothing,
+     as in the C. Start with one secured range in one private region; the first user is
+     the attribute sections GDI shares with user mode. It changes VAD code, so it follows
+     the MM pilot rules above. [Design](../engineering/mm-secure-virtual-memory-plan.md).
    - **Kernel-adjacent seams (Phase A, second ring).** The
      [first pilots and remaining obligations](../engineering/kernel-adjacent-safety-design.md)
      cover selected paths in each family. Broader adoption, KMDF parenting,
@@ -228,6 +233,7 @@ that, these eight items in this order:
    for the same crate. Remaining: [the wider plan](../engineering/miri-plan.md), which covers
    host-built Rust (the difftest and unit-test targets).
 9. **Retire the C from the tree: bindings, oracles, build tools (decided 2026-12-18).** Core
+   Plan: [`retire-c-plan.md`](../engineering/retire-c-plan.md) (deletion conditions, order, pilot).
    reached 99% on 2026-12-18 (17,172 live C lines on master `4764afc837f`), so what keeps C in
    the tree is no longer translation work. Five things keep it, each with its own exit:
    - **Type bindings (bindgen).** Rust can't read C headers, so every struct, constant and
@@ -843,6 +849,16 @@ Each bullet: idea, source, evidence it is still owed (checked against origin/mas
 
 > **Closed entries (FIXED / RESOLVED / DONE / RETRACTED) live in [`known-bugs-closed.md`](known-bugs-closed.md)** (moved verbatim 2026-12-10). This section holds open, owed, partly-fixed and unproven entries only; when one closes, move it there.
 
+- **Struct layouts the C comparison cannot check (OPEN, filed 2026-12-19 by lint-rs).**
+  `scan_struct_vs_clang` used to skip these silently; they are the "not checked" block in
+  `tools/lint-baseline/scan_struct_vs_clang.txt`.
+  1. bootvid-rust `HAL_PRIVATE_DISPATCH` (i386 48 vs 144, no owner): cut short on purpose after
+     `HalResetDisplay`. Its 12 fields match the C's first 12 in order, and it is only read through a
+     pointer. Its row says "not checked" because `drivers/base/bootvid/common.c` has errors in
+     the probe, so nothing guards that prefix.
+  2. 125 "not checked" rows (owner: lint-rs): the C or the Rust does not compile in the probe.
+     Start with ntoskrnl-rust's 19, which include `KTHREAD`, `KPCR`, `KTSS` and
+     `KUSER_SHARED_DATA`.
 - **schannel has no live TLS handshake test (OPEN, filed 2026-12-17 by rustconv-speedrun).**
   Smoke and `schannel-tls-difftest` never set up a TLS session, so `mbedtls_ssl_set_bio` /
   `mbedtls_ssl_conf_rng` / `mbedtls_ssl_handshake` have no runtime coverage. Batch 420 showed

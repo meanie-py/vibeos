@@ -60,7 +60,7 @@ add_library(windowscodecs_shims OBJECT
     # bitmap.c  # replaced by Rust (sdk/lib/rust/windowscodecs-rust/src/windowscodecs/bitmap.rs)
     # guid.c  # replaced by Rust (sdk/lib/rust/windowscodecs-rust/src/windowscodecs/guid.rs)
     rust_cohab_stub.c
-    rust_setjmp_shim.c
+    # rust_setjmp_shim.c  # replaced by Rust (sdk/lib/rust/windowscodecs-rust/src/windowscodecs/setjmp_guard.rs)
     ${CMAKE_CURRENT_BINARY_DIR}/proxy.dlldata.c
     ${CMAKE_CURRENT_BINARY_DIR}/windowscodecs_wincodec_p.c)
 target_link_libraries(windowscodecs_shims PRIVATE wine uuid oldnames liblibjpeg liblibpng liblibtiff libole32 liboleaut32 librpcrt4 libshlwapi libuser32 libgdi32 libadvapi32 libadvapi32_vista libpropsys libmsvcrt libkernel32 libntdll)

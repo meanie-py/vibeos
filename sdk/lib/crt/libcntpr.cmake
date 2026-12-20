@@ -629,6 +629,7 @@ add_dependencies(libcntpr psdk asm)
 # ntoskrnl and hal, so this must be a libcntpr-level link (the
 # rtl-rust route serves librtl only). Mirrors librtl's rust_rtl hook.
 set(RUST_WORKSPACE_DIR "${CMAKE_SOURCE_DIR}/sdk/lib/rust")
+reactos_rust_workspace_inputs(RUST_WORKSPACE_INPUTS "${RUST_WORKSPACE_DIR}" Cargo.toml)
 rust_storage_target(RUST_TARGET_DIR "${CMAKE_CURRENT_BINARY_DIR}/cnt-rust-target" cnt-rust-lib)
 if(ARCH STREQUAL "i386")
     set(RUST_TARGET "i686-pc-windows-gnu")
@@ -692,7 +693,7 @@ add_custom_command(
             ${RUST_WORKSPACE_DIR}/cnt-rust/Cargo.toml
             ${RUST_WORKSPACE_DIR}/cnt-rust/build.rs
             ${RUST_WORKSPACE_DIR}/musl-math/Cargo.toml
-            ${RUST_WORKSPACE_DIR}/Cargo.toml
+            ${RUST_WORKSPACE_INPUTS}
     COMMENT "Building Rust libcntpr umbrella (${RUST_TARGET})"
 )
 add_custom_target(rust_cnt DEPENDS ${RUST_CNT_LIB})

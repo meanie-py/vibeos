@@ -60,12 +60,45 @@ impl Rule for StructVsClang {
         cvc::META
     }
     fn run(&self, c: &Corpus) -> Result<Vec<String>, String> {
+        // The CLI regenerates stale trees, but a direct single-rule run may
+        // reach us between configure and header generation or before either.
+        let pending = prerequisites(&c.root);
+        if !pending.is_empty() {
+            return Ok(pending);
+        }
         let metas: Vec<(PathBuf, &str)> = c
             .sources("const-vs-clang-meta")
             .map(|f| (f.path.clone(), f.text.as_str()))
             .collect();
         run(&c.root, &metas)
     }
+}
+
+fn prerequisites(root: &Path) -> Vec<String> {
+    let mut pending = Vec::new();
+    for arch in cvc::ARCHES {
+        let build = root.join(format!("build-{arch}"));
+        // Match CompileDbs::load: amd64 is required, other arches join when configured.
+        if arch != "amd64" && !build.join("compile_commands.json").is_file() {
+            continue;
+        }
+        let why = ["compile_commands.json", "build.ninja", "sdk/include/psdk/winnt.h"]
+            .into_iter()
+            .find(|p| !build.join(p).is_file())
+            .map(|p| format!("missing {p}"))
+            .or_else(|| {
+                vibeos_codegen::cells::require_configured(root, &build)
+                    .err()
+                    .map(|e| e.to_string())
+            });
+        if let Some(why) = why {
+            pending.push(format!(
+                "{}{arch} {why}. Run ./vibeos-cli build --arch {arch} --headers-only",
+                crate::verdict::NOT_READY
+            ));
+        }
+    }
+    pending
 }
 
 fn timing(label: &str, t: std::time::Instant) {
@@ -544,6 +577,9 @@ struct CSide {
     /// TUs that did not compile cleanly under their command on some arch (values ignored).
     unclean: BTreeSet<PathBuf>,
     probed: bool,
+    /// TU -> arch -> why it gave no layouts there, for a reason other than a header the build
+    /// has yet to generate. `any` when no built arch has a command for it.
+    failed: BTreeMap<PathBuf, BTreeMap<&'static str, String>>,
     error: Option<String>,
     /// Every probe failed on a header the build generates and has not made.
     unjudged: Option<String>,
@@ -615,6 +651,15 @@ fn c_side(u: &CrateUnit, dbs: &CompileDbs) -> CSide {
                 )
             })
             .collect();
+        if per_arch
+            .iter()
+            .all(|(_, r)| matches!(r, ArchProbe::NoCommand))
+        {
+            out.failed
+                .entry(tu.clone())
+                .or_default()
+                .insert("any", "no compile command".into());
+        }
         for (arch, r) in per_arch {
             match r {
                 ArchProbe::NoCommand => {}
@@ -628,6 +673,11 @@ fn c_side(u: &CrateUnit, dbs: &CompileDbs) -> CSide {
                         for &site in &todo {
                             out.gap_arches.entry(site).or_default().insert(arch);
                         }
+                    } else {
+                        out.failed
+                            .entry(tu.clone())
+                            .or_default()
+                            .insert(arch, e.clone());
                     }
                     errors.push(e)
                 }
@@ -911,7 +961,43 @@ pub fn mirror_manifest(text: &str, real_dir: &Path) -> String {
 static PATH_DEP: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"\bpath\s*=\s*"(\.\.[^"]*)""#).unwrap());
 
-/// The crate dir and every path dependency's dir, transitively.
+/// A file pulled in from outside its own directory tree: `#[path = "../x-rust/src/y.rs"]`,
+/// `include!("../...")`.
+static OUTSIDE_FILE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"(?:\bpath\s*=\s*|\binclude(?:_str|_bytes)?!\s*\(\s*)"(\.\.[^"]*)""#).unwrap()
+});
+
+/// The sibling crates whose files `dir`'s sources include directly. Cargo knows nothing of
+/// them, yet the crate does not compile without them and its layouts can change with them.
+fn included_siblings(dir: &Path) -> BTreeSet<PathBuf> {
+    let mut files = Vec::new();
+    rs_files(&dir.join("src"), &mut files);
+    let Some(parent) = dir.parent() else {
+        return BTreeSet::new();
+    };
+    let mut out = BTreeSet::new();
+    for f in files {
+        let text = std::fs::read_to_string(&f).unwrap_or_default();
+        for m in OUTSIDE_FILE.captures_iter(&text) {
+            let p = crate::modules::normalize(&f.parent().unwrap_or(dir).join(&m[1]));
+            let Some(first) = p
+                .strip_prefix(parent)
+                .ok()
+                .and_then(|r| r.components().next())
+            else {
+                continue;
+            };
+            let sibling = parent.join(first);
+            if sibling != dir && sibling.join("Cargo.toml").is_file() {
+                out.insert(sibling);
+            }
+        }
+    }
+    out
+}
+
+/// The crate dir, every path dependency's dir and every sibling whose files they include,
+/// transitively.
 fn dep_dirs(dir: &Path, memo: &Mutex<HashMap<PathBuf, Vec<PathBuf>>>) -> Vec<PathBuf> {
     if let Some(v) = memo.lock().unwrap().get(dir) {
         return v.clone();
@@ -929,6 +1015,7 @@ fn dep_dirs(dir: &Path, memo: &Mutex<HashMap<PathBuf, Vec<PathBuf>>>) -> Vec<Pat
                 stack.push(p);
             }
         }
+        stack.extend(included_siblings(&d));
     }
     let v: Vec<PathBuf> = seen.into_iter().collect();
     memo.lock().unwrap().insert(dir.to_path_buf(), v.clone());
@@ -965,7 +1052,7 @@ static RUST_HITS: AtomicUsize = AtomicUsize::new(0);
 static RUST_MISSES: AtomicUsize = AtomicUsize::new(0);
 
 /// Shared-store namespaces; bump the version when what a record means changes.
-const NS_RESULT: &str = "struct-vs-clang-rust-v2";
+const NS_RESULT: &str = "struct-vs-clang-rust-v3";
 const NS_FEATURES: &str = "cargo-features-v1";
 
 /// How every probe cargo runs, as part of every key: what the command line and
@@ -1078,7 +1165,13 @@ fn sha_hex(parts: &[&[u8]]) -> String {
 
 /// A member's standalone feature resolution, as `cargo tree` prints it (resolver 2
 /// resolves features per selection, so `-p` alone is what the crate gets on its own).
-pub(crate) fn resolve_features(ws: &Path, base: &Path, root: &Path, name: &str, triple: &str) -> Value {
+pub(crate) fn resolve_features(
+    ws: &Path,
+    base: &Path,
+    root: &Path,
+    name: &str,
+    triple: &str,
+) -> Value {
     TREE_RUNS.fetch_add(1, Ordering::Relaxed);
     let out = cargo_cmd(ws, base)
         .args([
@@ -1274,6 +1367,19 @@ fn build_ws(
             }
         }
         members.push(format!("    \"{}\",", u.krate));
+    }
+    // The other crates, beside the members as in the real tree: a member that includes a
+    // sibling's file (`included_siblings`) otherwise does not compile here. kernel32-rust
+    // includes normaliz-rust's nameprep, so its 90 types went unchecked until 2026-12-19.
+    for e in std::fs::read_dir(root.join("sdk/lib/rust"))
+        .into_iter()
+        .flatten()
+        .flatten()
+    {
+        let at = ws.join(e.file_name());
+        if e.path().join("Cargo.toml").is_file() && !at.exists() {
+            std::os::unix::fs::symlink(e.path(), &at).map_err(|e| format!("{e}"))?;
+        }
     }
     std::fs::write(
         ws.join("Cargo.toml"),
@@ -1835,6 +1941,20 @@ struct Counts {
     no_c: usize,
 }
 
+/// A type this rule should compare and could not. A finding, because a listed line is never
+/// read: its baseline row vanished with it and read as fixed. The reason is a fixed phrase, so
+/// the row is stable; the compiler's own words are in the `unevaluable:` line. A type with
+/// nothing to compare (an opaque stand-in, a C++ class with a vtable) stays listed only.
+fn unchecked(u: &CrateUnit, site: &Site, why: &str) -> String {
+    format!(
+        "{}:{}: struct-vs-clang {} {}: not checked: {why}",
+        site.file.display(),
+        site.s.line,
+        u.krate,
+        site.s.name
+    )
+}
+
 fn run(root: &Path, metas: &[(PathBuf, &str)]) -> Result<Vec<String>, String> {
     let t0 = std::time::Instant::now();
     let units = crate_units(root, metas)?;
@@ -1941,6 +2061,24 @@ fn run(root: &Path, metas: &[(PathBuf, &str)]) -> Result<Vec<String>, String> {
             continue;
         }
         probed += 1;
+        // Its types are not compared, or are compared with another TU's: say so as a finding.
+        for (tu, arches) in &c.failed {
+            let on = arches.keys().copied().collect::<Vec<_>>().join(",");
+            findings.push(format!(
+                "{}: struct-vs-clang {}: not checked: C twin {} cannot be probed on {on}",
+                u.dir.strip_prefix(root).unwrap().join("src").display(),
+                u.krate,
+                tu.display()
+            ));
+            for (arch, why) in arches {
+                listed.push(format!(
+                    "struct-vs-clang unevaluable: {}: C twin {} on {arch}: {}",
+                    u.krate,
+                    tu.display(),
+                    why.lines().next().unwrap_or_default()
+                ));
+            }
+        }
         if !c.unclean.is_empty() {
             unclean_tus += c.unclean.len();
             listed.push(format!(
@@ -2059,6 +2197,9 @@ fn run(root: &Path, metas: &[(PathBuf, &str)]) -> Result<Vec<String>, String> {
             let unclean = per.values().any(|(_, tu)| c.unclean.contains(tu));
             if !diffs.is_empty() && (opaque || cxx_abi || unclean) {
                 counts.unevaluable += 1;
+                if !opaque && !cxx_abi {
+                    findings.push(unchecked(u, site, "its C TU has errors of its own"));
+                }
                 let why = if opaque {
                     "an opaque stand-in in Rust"
                 } else if cxx_abi {
@@ -2124,6 +2265,14 @@ fn run(root: &Path, metas: &[(PathBuf, &str)]) -> Result<Vec<String>, String> {
                 counts.matched += 1;
             } else {
                 counts.unevaluable += 1;
+                // Waiting on a generated header is a property of the build, not the tree.
+                if !c.gap_arches.contains_key(&si) {
+                    let why = match &rust_note {
+                        Some(_) => "its Rust did not compile in the probe",
+                        None => "no arch both sides could evaluate",
+                    };
+                    findings.push(unchecked(u, site, why));
+                }
                 listed.push(format!(
                     "struct-vs-clang unevaluable: {} {} ({}:{}): {}",
                     u.krate,
@@ -2223,6 +2372,50 @@ fn run(root: &Path, metas: &[(PathBuf, &str)]) -> Result<Vec<String>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn refuse_missing_or_stale_inputs_before_layout_probes() {
+        let root = std::env::temp_dir().join(format!("struct-ready-{}", std::process::id()));
+        std::fs::create_dir(&root).unwrap();
+        let build = root.join("build-amd64");
+        assert!(prerequisites(&root)[0].contains("compile_commands.json"));
+        std::fs::create_dir_all(build.join("sdk/include/psdk")).unwrap();
+        std::fs::write(build.join("compile_commands.json"), "[]").unwrap();
+        let graph = build.join("build.ninja");
+        std::fs::write(&graph, "build build.ninja: RERUN_CMAKE | missing.cmake\n").unwrap();
+        assert!(prerequisites(&root)[0].contains("winnt.h"));
+        std::fs::write(build.join("sdk/include/psdk/winnt.h"), "").unwrap();
+        assert!(prerequisites(&root)[0].contains("missing.cmake"));
+        std::fs::write(graph, "build build.ninja: RERUN_CMAKE\n").unwrap();
+        assert!(prerequisites(&root).is_empty());
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_sibling_whose_file_is_included_is_part_of_the_key() {
+        let t = std::env::temp_dir().join(format!("included-sibling-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&t);
+        let put = |p: &str, text: &str| {
+            let p = t.join(p);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, text).unwrap();
+        };
+        for c in ["a-rust", "b-rust", "c-rust", "d-rust"] {
+            put(&format!("{c}/Cargo.toml"), "[package]\n");
+        }
+        put(
+            "a-rust/src/x/y.rs",
+            "#[path = \"../../../b-rust/src/m.rs\"]\nmod m;\n#[path = \"../own.rs\"]\nmod own;\n",
+        );
+        put("b-rust/src/m.rs", "include!(\"../../c-rust/src/t.rs\");\n");
+        let got = dep_dirs(&t.join("a-rust"), &Default::default());
+        let names: Vec<_> = got
+            .iter()
+            .map(|p| p.file_name().unwrap().to_str().unwrap())
+            .collect();
+        assert_eq!(names, ["a-rust", "b-rust", "c-rust"]);
+        std::fs::remove_dir_all(&t).unwrap();
+    }
 
     #[test]
     fn finds_hand_written_repr_c_and_skips_generated_blocks() {

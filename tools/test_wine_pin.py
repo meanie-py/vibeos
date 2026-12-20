@@ -305,7 +305,48 @@ def test_residue_names_a_dropped_function_and_a_table_out_of_order():
     assert wine_pin.residue({"cs.c": RESIDUE_BASE}, {"cs.c": RESIDUE_C}, {"cs.rs": fixed}) == {
         "removed": [],
         "tables": [],
+        "stale": [],
     }
+
+
+def test_residue_table_order_ignores_literals_and_sizeof():
+    """jscript's property names and oleaut32's `fmt[sizeof(HEADER)]` both read as functions."""
+    c = (
+        "static int stringify(void)\n{\n}\nstatic int JSON_stringify(void)\n{\n}\n"
+        'static const prop_t props[] = { {L"stringify", JSON_stringify} };\n'
+        "static const BYTE fmt[sizeof(HEADER)] =\n{\n  sizeof(HEADER), 0\n};\n"
+    )
+    rust = (
+        "static props: [p; 1] = [p { n: S1, f: JSON_stringify }];\nstatic fmt: [u8; 2] = [2, 0];\n"
+    )
+    got = wine_pin.residue({"j.c": c}, {"j.c": c}, {"j.rs": rust})
+    assert got == {"removed": [], "tables": [], "stale": []}
+
+
+def test_residue_names_unchanged_c_whose_macro_moved_under_an_expanded_twin():
+    """wine-11.23 dropped STATE_CLIPPLANE: STATE_BLEND moved by 8, the rows' text did not."""
+    c = (
+        "static const struct e rows[] = { {STATE_BLEND, blend}, {STATE_FIRST, first} };\n"
+        "static int f(void)\n{\n    return STATE_BLEND;\n}\n"
+    )
+    old = "#define STATE_FIRST 1\n#define STATE_CLIP(a) (STATE_FIRST + 1 + (a))\n"
+    old += "#define STATE_RAST (STATE_CLIP(8)) /* gone */\n#define STATE_BLEND (STATE_RAST + 1)\n"
+    new = "#define STATE_FIRST  1\n#define STATE_RAST \\\n (STATE_FIRST + 1)\n"
+    new += "#define STATE_BLEND (STATE_RAST + 1)\n"
+    expanded = "static mut rows: [e; 2] = [e { s: 1 + 1 + 8 + 1 }, e { s: STATE_FIRST }];\n"
+    expanded += 'unsafe fn f() -> i32 {\n    let _ = b"{";\n    STATE_BLEND\n}\n'
+    assert wine_pin.moved_macros({"h": old}, {"h": new}) == {"STATE_RAST", "STATE_BLEND"}
+    got = wine_pin.residue({"a.c": c, "a.h": old}, {"a.c": c, "a.h": new}, {"a.rs": expanded})
+    assert got["stale"] == [
+        {"file": "a.c", "kind": "table", "name": "rows", "macros": ["STATE_BLEND"]}
+    ]
+    named = expanded.replace("1 + 1 + 8 + 1", "STATE_BLEND as u32")
+    assert not wine_pin.residue({"a.c": c, "a.h": old}, {"a.c": c, "a.h": new}, {"a.rs": named})[
+        "stale"
+    ]
+    assert not wine_pin.residue({"a.c": c, "a.h": old}, {"a.c": c, "a.h": old}, {"a.rs": expanded})[
+        "stale"
+    ]
 
 
 def test_c_tables_ignores_brackets_in_literals():
