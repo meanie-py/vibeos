@@ -150,6 +150,27 @@ pub fn parse_cell(outs: &str, command: &str, arch: &str) -> Result<Value> {
         }
         json!(bins)
     };
+    // Post-link commands operate on the private candidate. The cell manifest
+    // names its published destination, independent of staging layout.
+    let mut publications = BTreeMap::new();
+    for step in &steps[2..] {
+        if step.get(1).map(String::as_str) != Some("retarget-depfile") {
+            continue;
+        }
+        if let Some(at) = step.iter().position(|x| x == "--publish-dir") {
+            let dir = step.get(at + 1).ok_or("missing publication directory")?;
+            for out in &step[at + 2..] {
+                let name = Path::new(out).file_name().ok_or("missing publication name")?;
+                if publications.insert(Path::new(dir).join(name), out.as_str()).is_some() {
+                    return Err("duplicate post-link candidate".into());
+                }
+            }
+            if publications.is_empty() {
+                return Err("missing published outputs".into());
+            }
+        }
+    }
+    let staged = !publications.is_empty();
     let mut outputs = Vec::new();
     let mut i = 2;
     while i < steps.len() {
@@ -166,6 +187,11 @@ pub fn parse_cell(outs: &str, command: &str, arch: &str) -> Result<Value> {
                 posts.push(post(&steps[i], dst, arch)?);
                 i += 1;
             }
+            let dst = if staged {
+                publications.remove(Path::new(dst)).ok_or("unpublished post-link candidate")?
+            } else {
+                dst.as_str()
+            };
             outputs.push(json!({"bin":Path::new(src).file_stem().unwrap_or_default().to_string_lossy(),"out":build_rel(dst,arch)?,"post":posts}));
         } else {
             i += 1;
@@ -184,7 +210,7 @@ pub fn parse_cell(outs: &str, command: &str, arch: &str) -> Result<Value> {
         .filter_map(|v| v["out"].as_str().map(str::to_owned))
         .collect();
     actual.sort();
-    if declared != actual {
+    if !publications.is_empty() || declared != actual {
         return Err(Error::new(format!(
             "{krate}: copies do not match the declared outputs"
         )));
@@ -212,8 +238,29 @@ pub fn derive(arch_name: &str, root: &Path) -> Result<Vec<Value>> {
     )?;
     let mut cells = Vec::new();
     let mut seen = BTreeSet::new();
+    let build = local(root, p.parent().unwrap())?;
     for c in pattern.captures_iter(&text) {
-        let v = parse_cell(&c[1], &c[2], arch_name)?;
+        // CMake spills large multi-output recipes (i386 keyboard layouts)
+        // into a script. Read its commands as data, never invoke the shell.
+        let expanded;
+        let mut command = &c[2];
+        if command.starts_with("/bin/sh ") {
+            let args = shlex::split(command).ok_or("invalid CMake script invocation")?;
+            let [_, path, tag] = args.as_slice() else {
+                return Err("unexpected CMake script invocation".into());
+            };
+            if !path.ends_with(".sh") || tag.is_empty() || !tag.bytes().all(|b| b.is_ascii_hexdigit()) {
+                return Err("invalid CMake script path or tag".into());
+            }
+            let script = read(&local(&build, Path::new(path))?)?;
+            let mut lines = script.lines().filter(|line| !line.trim().is_empty());
+            if lines.next() != Some("set -e") {
+                return Err("unexpected CMake script preamble".into());
+            }
+            expanded = lines.collect::<Vec<_>>().join(" && ");
+            command = &expanded;
+        }
+        let v = parse_cell(&c[1], command, arch_name)?;
         let name = v["crate"].as_str().unwrap();
         if !seen.insert(name.to_owned()) {
             return Err(Error::new(format!(

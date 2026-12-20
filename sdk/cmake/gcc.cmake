@@ -1160,15 +1160,17 @@ function(add_cargo_module _target _crate _output)
         # build-root-relative output spelling, not Cargo's absolute output.
         file(RELATIVE_PATH _dep_target "${CMAKE_BINARY_DIR}" "${_out}")
     endif()
-    # One copy + the kind's post-link per output (the post-link was written against
-    # __ACM_OUT__).
-    set(_per_out)
+    # Fix up private copies first. Ninja restat can prune consumers only when the
+    # *final* PE is unchanged. Keep its basename for DLL names and strip tools.
+    set(_publish_dir "${CMAKE_CURRENT_BINARY_DIR}/CMakeFiles/${_tgt}.publish")
+    set(_per_out COMMAND ${CMAKE_COMMAND} -E make_directory "${_publish_dir}")
     foreach(_b _o IN ZIP_LISTS _bins _outs)
-        string(REPLACE "__ACM_OUT__" "${_o}" _o_postlink "${_postlink}")
         get_filename_component(_o_name "${_o}" NAME)
+        set(_candidate "${_publish_dir}/${_o_name}")
+        string(REPLACE "__ACM_OUT__" "${_candidate}" _o_postlink "${_postlink}")
         string(REPLACE "__ACM_NAME__" "${_o_name}" _o_postlink "${_o_postlink}")
         list(APPEND _per_out
-            COMMAND ${CMAKE_COMMAND} -E copy "${_cargo_target_dir}/${_stem}/release/${_b}.exe" ${_o}
+            COMMAND ${CMAKE_COMMAND} -E copy "${_cargo_target_dir}/${_stem}/release/${_b}.exe" "${_candidate}"
             ${_o_postlink})
     endforeach()
     # Whole-cell cache (tools/vibeos-test/src/cell_cache.rs): the wrapper before the
@@ -1223,6 +1225,7 @@ function(add_cargo_module _target _crate _output)
             --target "${_dep_target}" --output "${_depfile}"
             --dependency-source "${CMAKE_BINARY_DIR}/compile_commands.json"
             --dependency-snapshot "${CMAKE_BINARY_DIR}/reactos-link-compile-commands.json"
+            --publish-dir "${_publish_dir}" ${_outs}
         DEPENDS ${_srcs} ${_postdep} ${_acm_EXTRA_DEPENDS} ${_retarget_depfile_inputs} "${_cell_spec}"
         DEPFILE "${_depfile}"
         JOB_POOL vibeos_cargo_links

@@ -131,10 +131,14 @@ pub fn splitlines(s: &str) -> Vec<&str> {
     out
 }
 
+/// Reserved source-rule output for missing build inputs. Keep it out of
+/// baselines, but require another check once the producer has completed.
+pub const NOT_READY: &str = "NOT_READY: build-";
+
 pub fn finding_lines(out: &str) -> BTreeSet<String> {
     splitlines(out)
         .into_iter()
-        .filter(|l| !py_strip(l).is_empty() && !SUMMARY_LINE.is_match(l))
+        .filter(|l| !l.starts_with(NOT_READY) && !py_strip(l).is_empty() && !SUMMARY_LINE.is_match(l))
         .map(|l| py_rstrip(l).to_owned())
         .collect()
 }
@@ -395,6 +399,30 @@ pub fn classify(repo: &Path, item: &Value) -> Result<Value, String> {
     let cur = finding_lines(&text);
     let base = baseline(repo, name)?;
     let new = new_findings(&cur, &base);
+    let pending: Vec<_> = text.lines().filter(|l| l.starts_with(NOT_READY)).collect();
+    if !pending.is_empty() {
+        let mut salient: Vec<_> = pending.iter().take(3).map(|l| l.to_string()).collect();
+        let mut detail = format!(
+            "not ready: {} build prerequisite(s) missing or stale",
+            pending.len()
+        );
+        if !new.is_empty() {
+            detail.push_str(&format!(", {} new findings", new.len()));
+            salient.insert(0, new[0].clone());
+        }
+        // Advisory lints nested in a build warn. Standalone checks (including
+        // --only) and gate partitions fail, so no stamp can bless this scan.
+        let mut result = stage(
+            if fail_new { "fail" } else { "warn" },
+            Some(rc),
+            &detail,
+            salient,
+        );
+        if fail_new && new.is_empty() {
+            result["classification"] = json!("NOT_READY");
+        }
+        return Ok(result);
+    }
     // NEW vs baseline is the gate, not the exit code: most scanners exit nonzero
     // whenever any (possibly baselined) finding exists.
     // A rule that only says it CANNOT JUDGE (the build it reads was not made from this
@@ -505,6 +533,11 @@ pub fn capture(repo: &Path, items: &[Value]) -> Result<Value, String> {
         } else {
             format!("{stdout}\n{stderr}")
         };
+        if text.lines().any(|l| l.starts_with(NOT_READY)) {
+            return Err(format!(
+                "NOT_READY: {name} missing build inputs; refusing baseline update"
+            ));
+        }
         planned.push((name.to_owned(), finding_lines(&rel(&text, repo))));
     }
     let dir = repo.join(BASELINE_DIR);
@@ -750,6 +783,26 @@ mod tests {
         let mixed = format!("{wow}boot/media/amd64.json: stale row foo.dll\n");
         assert_eq!(run(&mixed, &["amd64"])["status"], "fail");
     }
+    #[test]
+    fn missing_inputs_block_checks_and_capture_without_becoming_findings() {
+        let dir = tempdir();
+        let text = "NOT_READY: build-arm64 missing objects of wine";
+        let mut item = json!({"name":"verify_ucrtbase_cohab","returncode":0,
+                              "stdout":text,"new_fail":true,"unjudged_ok":true});
+        let v = classify(&dir, &item).unwrap();
+        assert_eq!(v["status"], "fail");
+        assert_eq!(v["classification"], "NOT_READY");
+        assert!(finding_lines(text).is_empty());
+        assert!(capture(&dir, &[item.clone()]).unwrap_err().contains("NOT_READY"));
+        item["stdout"] = json!(format!("{text}\nreal mismatch"));
+        let v = classify(&dir, &item).unwrap();
+        assert_eq!(v["status"], "fail");
+        assert_eq!(v["salient"][0], "real mismatch");
+        item["new_fail"] = json!(false);
+        assert_eq!(classify(&dir, &item).unwrap()["status"], "warn");
+        fs::remove_dir_all(dir).unwrap();
+    }
+
     #[test]
     fn capture_refuses_everything_when_one_scan_crashed() {
         let dir = tempdir();

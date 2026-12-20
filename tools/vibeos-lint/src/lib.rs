@@ -8,6 +8,7 @@ pub mod const_values;
 mod crate_cfg;
 pub mod diff_check;
 pub mod facts_store;
+mod file_local;
 pub mod freshness;
 pub mod vendor_registry;
 pub mod yaml;
@@ -42,6 +43,12 @@ use std::sync::{Arc, Mutex, OnceLock, Weak};
 pub trait Rule: Sync {
     fn name(&self) -> &'static str;
     fn run(&self, corpus: &Corpus) -> Result<Vec<String>, String>;
+    /// Opt in only when this function reads just the Rust text and paths
+    /// on a SourceFile. C oracles, other files, environment and auxiliary
+    /// facts require the normal corpus path.
+    fn local_rust(&self) -> Option<file_local::Scanner> {
+        None
+    }
     /// Registry-only checks also support standalone trees without sdk/lib/rust.
     fn needs_workspace_rust(&self) -> bool {
         true
@@ -1149,13 +1156,15 @@ pub fn execute(
         });
     }
     let execution_started = std::time::Instant::now();
+    let local = file_local::execute(corpus, selected)?;
     let results: Vec<_> = selected
         .par_iter()
         .map(|rule| {
             let started = std::time::Instant::now();
-            let chunks = rule
-                .run(corpus)
-                .map_err(|e| format!("{}: {e}", rule.name()))?;
+            let chunks = match local.get(rule.name()) {
+                Some(rows) => rows.clone(),
+                None => rule.run(corpus).map_err(|e| format!("{}: {e}", rule.name()))?,
+            };
             if std::env::var_os("VIBEOS_LINT_TIMINGS").is_some() {
                 eprintln!(
                     "TIMING\t{}\t{:.3}{}",

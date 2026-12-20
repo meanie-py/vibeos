@@ -75,6 +75,18 @@ def test_the_cell_cache_wrapper_is_not_cell_data():
     assert m.parse_cell("drivers/beep/beep.sys ", cached, "i386") == plain
 
 
+def test_private_postlink_candidate_is_not_the_cell_output():
+    out = f"{B}/drivers/beep/beep.sys"
+    stage = f"{B}/drivers/beep/CMakeFiles/beep.publish"
+    prefix = COMMAND.rsplit(" && ", 1)[0].replace(out, f"{stage}/beep.sys")
+    publish = "/tmp/vibeos/tools/build-infra retarget-depfile"
+    cmd = f"{prefix} && {publish} --output {out}.d --publish-dir {stage} {out}"
+    outputs = "drivers/beep/beep.sys "
+    assert m.parse_cell(outputs, cmd, "i386") == m.parse_cell(outputs, COMMAND, "i386")
+    with pytest.raises(m.ManifestError, match="unpublished"):
+        m.parse_cell(outputs, cmd.replace(f"--publish-dir {stage}", "--publish-dir /oops"), "i386")
+
+
 def test_an_unknown_post_link_step_is_refused():
     bad = COMMAND.replace("/tmp/vibeos/tools/build-infra fix-lld", "mystery")
     with pytest.raises(m.ManifestError, match="unmodelled post-link"):
@@ -107,3 +119,19 @@ def test_a_configured_graph_wins_over_the_committed_copy(tmp_path):
         f"  COMMAND = {command}\n  DESC = Cargo-linking beep\n"
     )
     assert [c["crate"] for c in m.current("amd64", tmp_path)] == ["beep-cargo"]
+
+
+def test_large_cell_script_is_read_as_data_only_within_build(tmp_path):
+    build = tmp_path / "build-i386"
+    build.mkdir()
+    script = build / "large.sh"
+    script.write_text("set -e\n\n" + COMMAND.replace(" && ", "\n") + "\n")
+    (build / "build.ninja").write_text(
+        "\nbuild drivers/beep/beep.sys: CUSTOM_COMMAND\n"
+        "  COMMAND = /bin/sh large.sh ab9b15f0ea4c4324\n  DESC = Cargo-linking beep\n"
+    )
+    assert m.current("i386", tmp_path) == [m.parse_cell("drivers/beep/beep.sys", COMMAND, "i386")]
+    script.rename(tmp_path / "outside.sh")
+    script.symlink_to(tmp_path / "outside.sh")
+    with pytest.raises(m.ManifestError, match="outside selected checkout"):
+        m.current("i386", tmp_path)

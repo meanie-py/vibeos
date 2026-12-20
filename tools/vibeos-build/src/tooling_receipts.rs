@@ -35,7 +35,7 @@ fn now() -> f64 {
         .unwrap_or_default()
         .as_secs_f64()
 }
-fn digest(v: &Value) -> String {
+fn digest(v: &impl serde::Serialize) -> String {
     format!("{:x}", Sha256::digest(serde_json::to_vec(v).unwrap()))
 }
 pub fn file(path: &Path) -> Result<Value> {
@@ -126,6 +126,12 @@ fn git(repo: &Path, args: &[&str]) -> Result<Vec<u8>> {
     Ok(p.stdout)
 }
 pub fn source(repo: &Path) -> Result<String> {
+    Ok(source_scopes(repo)?.0)
+}
+
+/// Use one inventory and read each file once per validation boundary. Keep the
+/// full digest as the publication guard even when reusing a narrower receipt.
+pub fn source_scopes(repo: &Path) -> Result<(String, String)> {
     let mut names = BTreeSet::new();
     for (args, untracked) in [
         (vec!["ls-files", "-z"], false),
@@ -144,11 +150,21 @@ pub fn source(repo: &Path) -> Result<String> {
             }
         }
     }
-    Ok(digest(&json!(names
+    let mut rows = names
         .into_iter()
         .map(|n| Ok(json!([n, file(&repo.join(&n))?])))
-        .collect::<Result<Vec<_>>>()?)))
+        .collect::<Result<Vec<_>>>()?;
+    let all = digest(&rows);
+    // The audited checks use tools and tests. Keep configs, package layout, ignore files
+    // and their symlink identities, excluding only OS Rust implementation files.
+    rows.retain(|row| tools_input(row[0].as_str().unwrap()));
+    Ok((all, digest(&rows)))
 }
+
+fn tools_input(path: &str) -> bool {
+    !(path.starts_with("sdk/lib/rust/") && path.ends_with(".rs"))
+}
+
 pub fn generated(repo: &Path) -> Result<String> {
     Ok(digest(&json!(crate::ARCHES
         .iter()
@@ -197,7 +213,7 @@ pub struct Session {
     repo: PathBuf,
     root: PathBuf,
     before: Value,
-    generated_before: String,
+    generated_before: Option<String>,
     generated_checked: Option<String>,
     key: String,
     _lock: File,
@@ -214,7 +230,7 @@ impl Session {
             .canonicalize()?
             .join("vibeos-tooling-receipts");
         fs::create_dir_all(&root)?;
-        let generated_before = generated(repo)?;
+
         let key = digest(&json!([1, before]));
         let lock = OpenOptions::new()
             .create(true)
@@ -227,7 +243,7 @@ impl Session {
             repo: repo.into(),
             root,
             before,
-            generated_before,
+            generated_before: None,
             generated_checked: None,
             key,
             _lock: lock,
@@ -255,12 +271,37 @@ impl Session {
             .map(|v| normalize(v.as_str().unwrap_or("")))
             .collect::<Vec<_>>();
         let gen = if listed("GENERATED_INPUT_CHECKS", label) {
-            Some(&self.generated_before)
+            // A live check never gets here. Plans without eligible generated
+            // checks must not even traverse concurrently changing build trees.
+            if self.generated_before.is_none() {
+                self.generated_before = Some(generated(&self.repo)?);
+            }
+            self.generated_before.as_ref()
         } else {
             None
         };
+        // Only the native planner sets this marker, on its known command
+        // shapes. Generic clients and custom checks keep their global key.
+        let scope = if a["receipt_scope"] == "tools-v1"
+            && (label.starts_with("ruff:")
+                || label.starts_with("fmt:")
+                // Fixture-only pytest suites. Keep tools, tests, configs and
+                // runtime in scope. None reads the checkout's OS Rust sources.
+                || matches!(label,
+                    "pytest:tools/test_case_patterns.py"
+                    | "pytest:tools/test_hostdisk.py"
+                    | "pytest:tools/test_link_guard.py"
+                    | "pytest:tools/test_retarget_cargo_depfile.py"
+                    | "pytest:tools/test_gate_source_partitions.py"
+                ))
+            && self.before["tools_scope"].is_string()
+        {
+            digest(&json!(["tools-v1", self.before["tools_scope"], self.before["runtime"]]))
+        } else {
+            self.key.clone()
+        };
         let key = digest(&json!([
-            self.key,
+            scope,
             label,
             argv,
             normalize(a["cwd"].as_str().unwrap_or(&self.repo.to_string_lossy())),
@@ -310,8 +351,11 @@ impl Session {
         Ok(Value::Null)
     }
     pub fn stale(&mut self) -> Result<Value> {
+        let Some(before) = &self.generated_before else {
+            return Ok(json!([]));
+        };
         let current = generated(&self.repo)?;
-        let changed = current != self.generated_before;
+        let changed = &current != before;
         self.generated_checked = Some(current);
         Ok(json!(self
             .hits
@@ -323,8 +367,11 @@ impl Session {
         if before != &self.before {
             return Err("Tooling inputs changed during checks; no receipts published. Rerun check-tooling. Usual cause: files were edited or committed WHILE these checks ran — run `land`/`check-tooling` in the foreground and make no edits until it returns.".into());
         }
-        let changed = generated(&self.repo)? != self.generated_before;
-        let validated = self.generated_checked.as_ref() == Some(&self.generated_before);
+        let changed = match &self.generated_before {
+            Some(old) => &generated(&self.repo)? != old,
+            None => false,
+        };
+        let validated = self.generated_checked == self.generated_before;
         if changed && !validated && self.hits.contains("pytest:tools/rustconv/tests") {
             return Err(
                 "Generated tooling inputs changed after receipt reuse; rerun check-tooling.".into(),
@@ -403,6 +450,73 @@ pub fn dispatch(root: &Path, r: &Value) -> Result<Value> {
                 }
                 _ => Err(format!("unknown tooling receipt operation {op}").into()),
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod scope_tests {
+    use super::*;
+
+    fn session(repo: &Path, before: Value) -> Session {
+        Session {
+            repo: repo.into(),
+            root: repo.into(),
+            key: digest(&before),
+            before,
+            generated_before: None,
+            generated_checked: None,
+            _lock: File::open(repo).unwrap(),
+            pending: BTreeMap::new(),
+            generated_keys: BTreeSet::new(),
+            hits: BTreeSet::new(),
+        }
+    }
+
+    #[test]
+    fn generated_inputs_only_opened_for_an_eligible_generated_check() {
+        let repo = tempfile::tempdir().unwrap();
+        let mut s = session(repo.path(), Value::Null);
+        // Any traversal of the generated tree must fail on this directory symlink.
+        std::os::unix::fs::symlink(repo.path(), repo.path().join("build-amd64")).unwrap();
+        s.lookup(&json!({"label":"pytest:tools/test_compiler_codegen.py","cmd":[]})).unwrap();
+        s.lookup(&json!({"label":"fmt:tools/*.py","cmd":[]})).unwrap();
+        assert_eq!(s.stale().unwrap(), json!([]));
+        s.finish(&Value::Null).unwrap();
+        assert!(s.lookup(&json!({"label":"pytest:tools/rustconv/tests","cmd":[]})).is_err());
+    }
+
+    #[test]
+    fn scoped_checks_share_only_matching_tool_and_input_fingerprints() {
+        let repo = tempfile::tempdir().unwrap();
+        let mut check = json!({"label":"ruff:tests/qemu","cmd":["ruff","check","tests/qemu"],
+                               "receipt_scope":"tools-v1"});
+        let key = |c: &Value, source, ruff, runtime| {
+            let before = json!({"source":source,"tools_scope":ruff,"runtime":runtime});
+            session(repo.path(), before).lookup(c).unwrap()["key"].clone()
+        };
+        assert_eq!(key(&check, 1, "a", 1), key(&check, 2, "a", 1));
+        assert_ne!(key(&check, 1, "a", 1), key(&check, 2, "b", 1));
+        assert_ne!(key(&check, 1, "a", 1), key(&check, 1, "a", 2));
+        check["label"] = json!("pytest:tools/test_link_guard.py");
+        assert_eq!(key(&check, 1, "a", 1), key(&check, 2, "a", 1));
+        check["label"] = json!("pytest:tests/qemu/cli");
+        assert_ne!(key(&check, 1, "a", 1), key(&check, 2, "a", 1));
+        check["label"] = json!("pyright:tests/qemu");
+        assert_ne!(key(&check, 1, "a", 1), key(&check, 2, "a", 1));
+    }
+
+    #[test]
+    fn scope_retains_tool_sources_configuration_and_membership() {
+        assert!(!tools_input("sdk/lib/rust/kernel-rust/src/lib.rs"));
+        for path in [
+            "tools/example.py",
+            "tests/qemu/.gitignore",
+            "sdk/lib/rust/example.py",
+            "tools/rustconv/pyproject.toml",
+            "tools/vibeos-test/src/tooling.rs",
+        ] {
+            assert!(tools_input(path));
         }
     }
 }

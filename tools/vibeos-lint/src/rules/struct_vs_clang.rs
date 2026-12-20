@@ -50,12 +50,45 @@ impl Rule for StructVsClang {
         cvc::META
     }
     fn run(&self, c: &Corpus) -> Result<Vec<String>, String> {
+        // The CLI regenerates stale trees, but a direct single-rule run may
+        // reach us between configure and header generation or before either.
+        let pending = prerequisites(&c.root);
+        if !pending.is_empty() {
+            return Ok(pending);
+        }
         let metas: Vec<(PathBuf, &str)> = c
             .sources("const-vs-clang-meta")
             .map(|f| (f.path.clone(), f.text.as_str()))
             .collect();
         run(&c.root, &metas)
     }
+}
+
+fn prerequisites(root: &Path) -> Vec<String> {
+    let mut pending = Vec::new();
+    for arch in cvc::ARCHES {
+        let build = root.join(format!("build-{arch}"));
+        // Match CompileDbs::load: amd64 is required, other arches join when configured.
+        if arch != "amd64" && !build.join("compile_commands.json").is_file() {
+            continue;
+        }
+        let why = ["compile_commands.json", "build.ninja", "sdk/include/psdk/winnt.h"]
+            .into_iter()
+            .find(|p| !build.join(p).is_file())
+            .map(|p| format!("missing {p}"))
+            .or_else(|| {
+                vibeos_codegen::cells::require_configured(root, &build)
+                    .err()
+                    .map(|e| e.to_string())
+            });
+        if let Some(why) = why {
+            pending.push(format!(
+                "{}{arch} {why}. Run ./vibeos-cli build --arch {arch} --headers-only",
+                crate::verdict::NOT_READY
+            ));
+        }
+    }
+    pending
 }
 
 fn timing(label: &str, t: std::time::Instant) {
@@ -2275,6 +2308,24 @@ fn run(root: &Path, metas: &[(PathBuf, &str)]) -> Result<Vec<String>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn refuse_missing_or_stale_inputs_before_layout_probes() {
+        let root = std::env::temp_dir().join(format!("struct-ready-{}", std::process::id()));
+        std::fs::create_dir(&root).unwrap();
+        let build = root.join("build-amd64");
+        assert!(prerequisites(&root)[0].contains("compile_commands.json"));
+        std::fs::create_dir_all(build.join("sdk/include/psdk")).unwrap();
+        std::fs::write(build.join("compile_commands.json"), "[]").unwrap();
+        let graph = build.join("build.ninja");
+        std::fs::write(&graph, "build build.ninja: RERUN_CMAKE | missing.cmake\n").unwrap();
+        assert!(prerequisites(&root)[0].contains("winnt.h"));
+        std::fs::write(build.join("sdk/include/psdk/winnt.h"), "").unwrap();
+        assert!(prerequisites(&root)[0].contains("missing.cmake"));
+        std::fs::write(graph, "build build.ninja: RERUN_CMAKE\n").unwrap();
+        assert!(prerequisites(&root).is_empty());
+        std::fs::remove_dir_all(root).unwrap();
+    }
 
     #[test]
     fn a_sibling_whose_file_is_included_is_part_of_the_key() {

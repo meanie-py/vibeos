@@ -112,9 +112,10 @@ impl Roots {
     }
     pub fn norm(&self, text: &str) -> String {
         let mut out = String::with_capacity(text.len());
+        let prefixes = self.prefixes();
         let mut i = 0;
         'scan: while i < text.len() {
-            for p in self.prefixes() {
+            for &p in &prefixes {
                 if text[i..].starts_with(p) {
                     let end = i + p.len();
                     let boundary = text[end..].chars().next().is_none_or(|c| c == '/' || c.is_whitespace() || c == ':' || c == '=' || c == '"');
@@ -167,7 +168,8 @@ fn input_identity(p: &Path, memo: &mut HashMap<PathBuf, (String, SystemTime)>) -
         return Ok(v.clone());
     }
     let v = match fs::symlink_metadata(p) {
-        Err(_) => ("missing".to_string(), SystemTime::UNIX_EPOCH),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => ("missing".to_string(), SystemTime::UNIX_EPOCH),
+        Err(e) => return Err(e.into()),
         Ok(m) if m.is_dir() => {
             let mut files = vec![];
             walk(p, p, &mut files)?;
@@ -379,10 +381,36 @@ impl Cache {
     fn action_dir(&self, a: &str) -> PathBuf {
         self.dir.join("actions").join(&a[..2]).join(a)
     }
+    // Only misses join the queue. The action directory is stable across blob
+    // pruning, and the kernel releases the lock even if its owner dies.
+    fn producer(&self, action: &str) -> std::io::Result<(fs::File, bool)> {
+        let path = self.action_dir(action);
+        fs::create_dir_all(&path)?;
+        let file = fs::File::open(path)?;
+        match file.try_lock() {
+            Ok(()) => Ok((file, false)),
+            Err(std::fs::TryLockError::WouldBlock) => {
+                file.lock()?;
+                Ok((file, true))
+            }
+            Err(std::fs::TryLockError::Error(e)) => Err(e),
+        }
+    }
+    // Keep the bytes we verified. Pruning may unlink the name between lookup
+    // and publication, and the restored depfile controls future invalidation.
+    fn read_blob(&self, id: &str) -> Result<Vec<u8>> {
+        let path = self.blob(id);
+        let bytes = vibeos_build::artifact_fs::verified_read(&path, "cell cache blob")?;
+        if sha(&bytes) != id {
+            return Err(format!("cell-cache: digest mismatch for {}", path.display()).into());
+        }
+        touch(&path);
+        Ok(bytes)
+    }
     fn put_blob(&self, bytes: &[u8]) -> Result<String> {
         let h = sha(bytes);
         let dst = self.blob(&h);
-        if dst.is_file() {
+        if dst.is_file() && hash_file(&dst)? == h {
             touch(&dst);
             return Ok(h);
         }
@@ -390,10 +418,9 @@ impl Cache {
         let tmp = dst.with_extension(format!("tmp.{}", std::process::id()));
         let _ = fs::remove_file(&tmp);
         vibeos_build::artifact_store::write_new(&tmp, bytes).map_err(|e| Error::from(e.to_string()))?;
-        // Content-addressed: losing the race to an identical writer is fine.
-        if !vibeos_build::artifact_store::rename_noreplace(&tmp, &dst).map_err(|e| Error::from(e.to_string()))? {
-            let _ = fs::remove_file(&tmp);
-        }
+        // Rebuilds replace damaged blobs. Concurrent writers of this key
+        // publish the same bytes, and readers never see an unfinished file.
+        fs::rename(&tmp, &dst)?;
         Ok(h)
     }
     fn lists(&self, action: &str) -> Vec<(SystemTime, Vec<String>)> {
@@ -411,8 +438,8 @@ impl Cache {
         v.truncate(MAX_LISTS);
         v
     }
-    /// The entry the inputs select: (output blobs in spec order, depfile blob).
-    fn lookup(&self, action: &str, roots: &Roots, scope: &Scope) -> Result<Option<(Vec<String>, String)>> {
+    /// The entry the inputs select: (output blobs in spec order, local depfile text).
+    fn lookup(&self, action: &str, spec: &Spec, roots: &Roots, scope: &Scope) -> Result<Option<(Vec<String>, String)>> {
         let mut memo = HashMap::new();
         for (_, list) in self.lists(action) {
             let (ik, _) = input_key(&list, roots, scope, &mut memo)?;
@@ -420,9 +447,16 @@ impl Cache {
             let Ok(text) = fs::read_to_string(&entry) else { continue };
             let mut blobs: Vec<String> = text.lines().map(String::from).collect();
             let Some(dep) = blobs.pop() else { continue };
-            if blobs.iter().chain([&dep]).all(|b| b.len() == 64 && self.blob(b).is_file()) {
-                touch(&entry);
-                return Ok(Some((blobs, dep)));
+            if blobs.iter().chain([&dep]).all(|b| vibeos_build::artifact_store::key(b).is_ok() && self.blob(b).is_file()) {
+                let bytes = self.read_blob(&dep)?;
+                let text = roots.expand(std::str::from_utf8(&bytes)
+                    .map_err(|_| Error::from("cell-cache: invalid depfile"))?);
+                // A recorded list cannot predict new DEPENDS in another lane.
+                // Reconstruct the union before accepting even a matching key.
+                // This also lets valid v1 entries survive the rollout.
+                if input_list(spec, &text, roots, scope) == list {
+                    return Ok(Some((blobs, text)));
+                }
             }
         }
         Ok(None)
@@ -430,6 +464,10 @@ impl Cache {
 }
 
 fn touch(p: &Path) {
+    // Pruning ranks blobs, not entries. Avoid a metadata write on every hit.
+    if fs::metadata(p).and_then(|m| m.modified()).is_ok_and(|t| t.elapsed().is_ok_and(|d| d < Duration::from_secs(3600))) {
+        return;
+    }
     let now = SystemTime::now();
     if let Ok(f) = fs::File::options().append(true).open(p).or_else(|_| fs::File::open(p)) {
         let _ = f.set_modified(now);
@@ -438,14 +476,14 @@ fn touch(p: &Path) {
 
 /// Write `bytes` to `dst` unless it already holds exactly them (restat then sees the
 /// old mtime and prunes the edge's consumers).
-fn restore(dst: &Path, src: &Path) -> Result<()> {
-    if dst.is_file() && vibeos_build::artifact_store::same_bytes(dst, src).unwrap_or(false) {
+fn restore(dst: &Path, bytes: &[u8]) -> Result<()> {
+    if fs::read(dst).is_ok_and(|old| old == bytes) {
         return Ok(());
     }
     fs::create_dir_all(dst.parent().unwrap())?;
     let tmp = dst.with_extension(format!("cellcache.{}", std::process::id()));
     let _ = fs::remove_file(&tmp);
-    fs::copy(src, &tmp)?;
+    fs::write(&tmp, bytes)?;
     fs::set_permissions(&tmp, fs::Permissions::from_mode(0o755))?;
     fs::rename(&tmp, dst)?;
     Ok(())
@@ -456,9 +494,13 @@ fn run_chain(spec: &Spec) -> Result<i32> {
     // call an older build fresh and leave the restored bytes in place.
     for o in &spec.outs {
         let marker = restored_marker(o);
-        if marker.exists() {
-            let _ = fs::remove_file(o);
-            let _ = fs::remove_file(&marker);
+        if marker.try_exists()? {
+            if let Err(e) = fs::remove_file(o) {
+                if e.kind() != std::io::ErrorKind::NotFound {
+                    return Err(e.into());
+                }
+            }
+            fs::remove_file(&marker)?;
         }
     }
     let c = &spec.cmd;
@@ -529,24 +571,56 @@ fn serve_with(spec: &Spec, cache: &Cache, roots: &Roots, env: &BTreeMap<String, 
     };
     tools.extend(toolchain.iter().map(|(k, v)| (k.clone(), v.clone())));
     let action = action_key(spec, roots, env, &tools);
-    match cache.lookup(&action, roots, &scope) {
-        Ok(Some((outs, dep))) if outs.len() == spec.outs.len() => {
-            let restored = (|| -> Result<()> {
-                for (o, b) in spec.outs.iter().zip(&outs) {
-                    restore(Path::new(o), &cache.blob(b))?;
-                    fs::write(restored_marker(o), b"")?;
-                }
-                let text = roots.expand(&fs::read_to_string(cache.blob(&dep))?);
-                fs::write(&spec.depfile, without_dir(&text, scope.store.as_deref()))?;
-                Ok(())
-            })();
-            match restored {
-                Ok(()) => return Ok(Outcome { hit: true, rc: 0, note: format!("hit {}", &action[..12]) }),
-                Err(e) => eprintln!("cell-cache: restore failed, building: {e}"),
-            }
+    let lookup = || -> Result<bool> {
+        let Some((outs, text)) = cache.lookup(&action, spec, roots, &scope)? else {
+            return Ok(false);
+        };
+        if outs.len() != spec.outs.len() {
+            return Ok(false);
         }
-        Ok(_) => {}
-        Err(e) => eprintln!("cell-cache: lookup failed, building: {e}"),
+        for (o, b) in spec.outs.iter().zip(&outs) {
+            let bytes = cache.read_blob(b)?;
+            fs::create_dir_all(Path::new(o).parent().unwrap())?;
+            fs::write(restored_marker(o), b"")?;
+            restore(Path::new(o), &bytes)?;
+        }
+        // A fresh consumer has neither the producer's Cargo intermediates
+        // nor its store pins. Keep the same external inputs as record().
+        let text = without_dir(&text, scope.store.as_deref());
+        fs::write(&spec.depfile, without_dir(&text, scope.target_dir.as_deref()))?;
+        Ok(true)
+    };
+    let hit = |why: &str| Outcome {
+        hit: true, rc: 0, note: format!("hit {}{why}", &action[..12]),
+    };
+    if matches!(lookup(), Ok(true)) {
+        return Ok(hit(""));
+    }
+    // This runs before host-jobs acquires a CPU slot. Never use another
+    // lane's return code: rehash our own inputs after obtaining ownership,
+    // even when the previous producer finished just before try_lock().
+    let (guard, waited) = match cache.producer(&action) {
+        Ok(pair) => pair,
+        Err(e) => return Ok(Outcome {
+            hit: false, rc: run_chain(spec)?, note: format!("bypass: cell lock: {e}"),
+        }),
+    };
+    if waited {
+        let current = arg_files(spec, roots).map(|mut files| {
+            files.extend(toolchain_identity(Path::new(&roots.canon)));
+            files
+        });
+        if current.as_ref().ok() != Some(&tools) {
+            drop(guard);
+            return Ok(Outcome {
+                hit: false, rc: run_chain(spec)?, note: "bypass: tools changed while waiting".into(),
+            });
+        }
+    }
+    match lookup() {
+        Ok(true) => return Ok(hit(if waited { " after wait" } else { " after recheck" })),
+        Ok(false) => {}
+        Err(e) => eprintln!("cell-cache: restore failed, building: {e}"),
     }
     let started = SystemTime::now();
     let rc = run_chain(spec)?;
@@ -557,6 +631,7 @@ fn serve_with(spec: &Spec, cache: &Cache, roots: &Roots, env: &BTreeMap<String, 
         Ok(n) => n,
         Err(e) => format!("miss, not recorded: {e}"),
     };
+    drop(guard);
     prune(cache, cap_bytes(env));
     Ok(Outcome { hit: false, rc: 0, note })
 }
@@ -570,12 +645,18 @@ pub fn without_dir(text: &str, dir: Option<&str>) -> String {
     let Some(dir) = dir else { return text.to_string() };
     let prefix = format!("{}/", dir.trim_end_matches('/'));
     let mut out = String::with_capacity(text.len());
-    for line in text.split_inclusive('\n') {
-        if line.starts_with(&prefix) && find_rule_colon(line).is_some() {
-            continue; // `blob:` phony rule
+    let joined = text.replace("\\\r\n", " ").replace("\\\n", " ");
+    for line in joined.split_inclusive('\n') {
+        let Some(colon) = find_rule_colon(line.trim_end()) else {
+            out.push_str(line);
+            continue;
+        };
+        // Cargo also writes the actual output under target. Preserve its rule.
+        let mut rest = &line[colon + 1..];
+        if line.starts_with(&prefix) && rest.trim().is_empty() {
+            continue; // phony prerequisite
         }
-        let mut kept = String::new();
-        let mut rest = line;
+        let mut kept = String::from(&line[..=colon]);
         while let Some(i) = rest.find(&prefix) {
             let boundary = i == 0 || rest[..i].ends_with(|c: char| c == ' ' || c == '\t');
             if !boundary {
@@ -584,7 +665,12 @@ pub fn without_dir(text: &str, dir: Option<&str>) -> String {
                 continue;
             }
             kept.push_str(rest[..i].trim_end_matches([' ', '\t']));
-            let end = rest[i..].find(|c: char| c == ' ' || c == '\t' || c == '\n').map_or(rest.len(), |e| i + e);
+            let mut escaped = false;
+            let end = rest[i..].find(|c: char| {
+                let boundary = !escaped && c.is_whitespace();
+                escaped = !escaped && c == '\\';
+                boundary
+            }).map_or(rest.len(), |e| i + e);
             rest = &rest[end..];
         }
         kept.push_str(rest);
@@ -593,15 +679,19 @@ pub fn without_dir(text: &str, dir: Option<&str>) -> String {
     out
 }
 
-fn record(spec: &Spec, cache: &Cache, roots: &Roots, scope: &Scope, action: &str, started: SystemTime) -> Result<String> {
-    let dep_text = fs::read_to_string(&spec.depfile)?;
+fn input_list(spec: &Spec, dep_text: &str, roots: &Roots, scope: &Scope) -> Vec<String> {
     let outs: BTreeSet<String> = spec.outs.iter().map(|o| roots.norm(o)).collect();
-    let list: Vec<String> = spec.inputs.iter().cloned().chain(depfile_inputs(&dep_text))
+    spec.inputs.iter().cloned().chain(depfile_inputs(dep_text))
         .map(|p| roots.norm(&p))
         .filter(|p| !outs.contains(p) && !under(&roots.expand(p), &scope.target_dir))
         .collect::<BTreeSet<_>>()
         .into_iter()
-        .collect();
+        .collect()
+}
+
+fn record(spec: &Spec, cache: &Cache, roots: &Roots, scope: &Scope, action: &str, started: SystemTime) -> Result<String> {
+    let dep_text = fs::read_to_string(&spec.depfile)?;
+    let list = input_list(spec, &dep_text, roots, scope);
     let mut memo = HashMap::new();
     let (ik, newest) = input_key(&list, roots, scope, &mut memo)?;
     // An input written during the run may not be what the run read: don't record.
@@ -938,6 +1028,58 @@ mod tests {
     }
 
     #[test]
+    fn simultaneous_lanes_build_once_per_distinct_input() {
+        let f = fixture();
+        let lanes: Vec<_> = (0..6).map(|n| {
+            let (root, mut spec, runs) = lane(f._t.path(), &format!("lane-{n}"), "local");
+            let body = if n % 2 == 0 { "even" } else { "odd" };
+            fs::write(root.join("src/body.rs"), body).unwrap();
+            let target = root.join("target");
+            spec.env.push(format!("CARGO_TARGET_DIR={}", target.display()));
+            spec.cmd[3] = format!(
+                "mkdir -p {t}; echo generated > {t}/body.a; {}; printf '%s: %s %s %s\\n' {out} {r}/src/body.rs {r}/src/dir {t}/body.a > {d}",
+                spec.cmd[3], t = target.display(), d = spec.depfile, out = spec.outs[0], r = root.display(),
+            );
+            age(&root);
+            (root, spec, runs, body)
+        }).collect();
+        let ready = std::sync::Barrier::new(lanes.len());
+        let outcomes = std::thread::scope(|threads| {
+            let workers: Vec<_> = lanes.iter().map(|(root, spec, _, _)| {
+                threads.spawn(|| {
+                    ready.wait();
+                    serve(spec, &f.cache, &roots(root, None), &BTreeMap::new()).unwrap()
+                })
+            }).collect();
+            workers.into_iter().map(|w| w.join().unwrap()).collect::<Vec<_>>()
+        });
+        assert_eq!(outcomes.iter().filter(|o| o.hit).count(), 4);
+        assert_eq!(lanes.iter().filter(|(_, _, runs, _)| runs.exists()).count(), 2);
+        for ((root, spec, runs, body), outcome) in lanes.iter().zip(outcomes) {
+            assert_eq!(outcome.rc, 0);
+            assert_eq!(fs::read_to_string(&spec.outs[0]).unwrap(), format!("{body}mod m;imports"));
+            if !runs.exists() {
+                let dep = fs::read_to_string(&spec.depfile).unwrap();
+                assert!(dep.contains(&format!("{}/src/body.rs", root.display())));
+                assert!(!dep.contains("target/body.a"));
+                assert!(!root.join("target").exists());
+            }
+        }
+    }
+
+    #[test]
+    fn changed_declared_membership_cannot_hit_an_older_closure() {
+        let mut f = fixture();
+        assert!(!go(&f, &BTreeMap::new()).hit);
+        f.spec.inputs.push(f.root.join("new.a").to_string_lossy().into());
+        assert!(!go(&f, &BTreeMap::new()).hit);
+        assert!(go(&f, &BTreeMap::new()).hit);
+        f.spec.inputs.pop();
+        assert!(go(&f, &BTreeMap::new()).hit);
+        assert_eq!(runs(&f), 2);
+    }
+
+    #[test]
     fn a_second_lane_with_its_own_launcher_hits_the_first_lanes_entry() {
         let f = fixture();
         let env = BTreeMap::new();
@@ -956,6 +1098,16 @@ mod tests {
     }
 
     #[test]
+    fn restored_rule_keeps_the_cargo_output_and_external_inputs() {
+        let d = "/w/target/a.dll: /w/lib.rs \\\n  /w/target/build/a\\ b.a /w/imp.a\n/w/target/build/a\\ b.a:\n/w/lib.rs:\n";
+        let out = without_dir(d, Some("/w/target"));
+        assert!(out.starts_with("/w/target/a.dll: "), "{out}");
+        assert!(!out.contains("build/"), "{out}");
+        assert_eq!(depfile_inputs(&out), vec!["/w/lib.rs", "/w/imp.a"]);
+        assert!(out.ends_with("/w/lib.rs:\n"));
+    }
+
+    #[test]
     fn a_hit_restores_the_depfile_without_store_blobs() {
         let d = "/w/a.exe: /w/src/a.rs /store/v1/blobs/ab/abc/lib.a /w/src/b.rs \\\n  /store/v1/blobs/cd/x.a\n/store/v1/blobs/ab/abc/lib.a:\n/w/src/a.rs:\n";
         let out = without_dir(d, Some("/store"));
@@ -964,6 +1116,25 @@ mod tests {
         assert!(out.contains("/w/src/a.rs:\n"));
         assert_eq!(without_dir(d, None), d);
         assert_eq!(without_dir("/w/a: /storex/y\n", Some("/store")), "/w/a: /storex/y\n");
+    }
+
+    #[test]
+    fn corrupt_output_or_depfile_is_rebuilt_then_reusable() {
+        for index in 0..2 {
+            let f = fixture();
+            let env = BTreeMap::new();
+            assert!(!go(&f, &env).hit);
+            let mut files = vec![];
+            walk(&f.cache.dir, &f.cache.dir, &mut files).unwrap();
+            let entry = files.iter().find(|(name, _)| name.contains("/entry-")).unwrap();
+            let ids = fs::read_to_string(&entry.1).unwrap();
+            let blob = f.cache.blob(ids.lines().nth(index).unwrap());
+            fs::remove_file(&blob).unwrap();
+            fs::write(&blob, b"damaged").unwrap();
+            assert!(!go(&f, &env).hit);
+            assert!(go(&f, &env).hit);
+            assert_eq!(runs(&f), 2);
+        }
     }
 
     #[test]

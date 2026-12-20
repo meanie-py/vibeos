@@ -23,17 +23,21 @@ impl Rule for ByteStepOne {
         "scan_byte_step_one"
     }
     fn run(&self, corpus: &Corpus) -> Result<Vec<String>, String> {
-        Ok(corpus
-            .rust_files()
-            .filter(|f| !skip(&f.path.to_string_lossy()))
-            .flat_map(|f| {
-                scan_text(&f.text)
-                    .into_iter()
-                    .map(|(n, expr)| format!("{}:{n}: byte-step-one {expr}", f.path.display()))
-                    .collect::<Vec<_>>()
-            })
-            .collect())
+        crate::file_local::direct(corpus, scan_local_file)
     }
+    fn local_rust(&self) -> Option<crate::file_local::Scanner> {
+        Some(scan_local_file)
+    }
+}
+
+fn scan_local_file(file: &crate::SourceFile) -> Result<Vec<String>, String> {
+    if skip(&file.path.to_string_lossy()) {
+        return Ok(vec![]);
+    }
+    Ok(scan_text(&file.text)
+        .into_iter()
+        .map(|(n, expr)| format!("{}:{n}: byte-step-one {expr}", file.path.display()))
+        .collect())
 }
 fn scan_text(text: &str) -> Vec<(usize, String)> {
     static COMMENTS: OnceLock<Regex> = OnceLock::new();
