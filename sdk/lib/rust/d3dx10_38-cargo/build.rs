@@ -21,6 +21,17 @@ fn main() {
         _ => unreachable!(),
     };
 
+    // target_link_options(LINKER:--require-defined=...): defined up front, so the
+    // body's definition wins over an import thunk of the same name. d3dx10_43's import lib
+    // exports D3DX10CheckVersion too and sits before `body` in the link order; without this,
+    // amd64 exported a thunk to d3dx10_43's instead of this module's own (scan_export_thunks).
+    let require_defined: &[&str] = match arch.as_str() {
+        "x86" => &["-Wl,--require-defined=_D3DX10CheckVersion@8"],
+        "x86_64" => &["-Wl,--require-defined=D3DX10CheckVersion"],
+        "aarch64" => &["-Wl,--require-defined=D3DX10CheckVersion"],
+        _ => unreachable!(),
+    };
+
     // The module's part of cmake's windres command; reactos-link adds what every
     // module shares from reactos-link/cflags/rc.<arch>.flags (Linker::rc).
     let rc_includes: &[&str] = &[
@@ -59,6 +70,7 @@ fn main() {
         // to define a symbol wins. cmake-built ones are reused until each has a
         // cargo home; `engine:` ones reactos-link builds.
         .link_order(link_order)
+        .link_args(require_defined)
         .msvcrtex_crt(MsvcrtexKind::Dll)
         .link(ModuleKind::Win32Dll {
             entry: entry.into(),
