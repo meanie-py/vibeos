@@ -183,6 +183,14 @@ fn drain(h: &mut dyn Host, a: &Value, mut observer: Option<&mut Observer<'_>>) -
     let silence = number(a, "silence_secs", 0.)?;
     let mut next_silence = silence;
     let idle = number(a, "idle_secs", 0.)?;
+    // Progress watchdog: a hung payload need not be a silent guest. The appstorm32 launcher
+    // wedged in SEH dispatch while the kernel kept printing ~26k lines for two hours
+    // (flake-farm 20261218-022528), so `idle_secs` never fired. `stall_secs` ends the drain
+    // when no NEW `progress` line arrives for that long, whatever else is printed.
+    let progress = s(a, "progress");
+    let stall = number(a, "stall_secs", 0.)?;
+    let mut last_progress = last;
+    let mut scanned = 0usize;
     let mut line_deadline = None;
     let marker = s(a, "marker");
     if marker.is_empty() {
@@ -211,6 +219,19 @@ fn drain(h: &mut dyn Host, a: &Value, mut observer: Option<&mut Observer<'_>>) -
         }
         if idle > 0. && clock.now(h)? - last >= idle {
             break "idle";
+        }
+        if stall > 0. && !progress.is_empty() {
+            let from = scanned.saturating_sub(progress.len() - 1);
+            let from = (from..=out.len())
+                .find(|&i| out.is_char_boundary(i))
+                .unwrap_or(out.len());
+            if out[from..].contains(progress) {
+                last_progress = clock.now(h)?;
+            }
+            scanned = out.len();
+            if clock.now(h)? - last_progress >= stall {
+                break "stall";
+            }
         }
         if silence > 0. && clock.now(h)? - last >= next_silence {
             let seconds = clock.now(h)? - last;
@@ -349,14 +370,31 @@ fn launch(root: &Path, h: &mut dyn Host, a: &Value) -> Result<Value> {
         samples: 0,
     };
     observer.output(h, &out)?;
+    // `progress_stall_secs` arms the progress watchdog in `drain`; the progress line defaults
+    // to the launch marker's tag ("[APPSTORM] " for "[APPSTORM] done").
+    let stall = number(t, "progress_stall_secs", 0.)?;
+    let tag = marker.find("] ").map_or(marker, |i| &marker[..i + 2]);
+    let progress = t["progress_marker"].as_str().unwrap_or(tag);
     if !out.contains(marker) {
         let result = drain(
             h,
-            &json!({"output":out,"marker":marker,"fail_marker":fail,"budget_secs":number(t,"launch_drain_secs",30.)? + number(a,"cobooted_drain_secs",0.)?,"idle_secs":number(t,"launch_idle_secs",0.)?,"silence_secs":number(t,"silence_sample_secs",0.)?,"callback_clock":a["callback_clock"]}),
+            &json!({"output":out,"marker":marker,"fail_marker":fail,"budget_secs":number(t,"launch_drain_secs",30.)? + number(a,"cobooted_drain_secs",0.)?,"idle_secs":number(t,"launch_idle_secs",0.)?,"silence_secs":number(t,"silence_sample_secs",0.)?,"progress":progress,"stall_secs":stall,"callback_clock":a["callback_clock"]}),
             Some(&mut observer),
         )?;
         out = s(&result, "output").into();
         say(h, format!("[payload] drain-end: {}", s(&result, "reason")))?;
+        if s(&result, "reason") == "stall" && !out.contains(marker) {
+            h.call(
+                "payload_save_hang",
+                json!({"phase":format!("payload {name}: no {progress:?} line for {stall:.0}s")}),
+            )?;
+            let last_line = out
+                .rfind(progress)
+                .map_or("<none>", |at| out[at..].lines().next().unwrap_or(""));
+            return Err(assertion(format!(
+                "--payload {name}: PAYLOAD_STALL, no new {progress:?} line for {stall:.0}s (progress_stall_secs) while the guest kept running; last progress line: {last_line:?}"
+            )));
+        }
     }
     if !out.contains(marker) && !(!fail.is_empty() && out.contains(fail)) {
         h.call(
@@ -1139,6 +1177,38 @@ mod tests {
         };
         assert!(run(0.).is_err(), "alone, its own budget runs out first");
         assert_eq!(run(30.).unwrap()["status"], "pass");
+    }
+    #[test]
+    fn a_payload_that_stops_progressing_fails_fast_though_the_guest_keeps_talking() {
+        // The 20261218-022528 shape: app lines, then the launcher wedges while kernel noise
+        // continues, so a silence check never fires and only the 2 h budget ended it.
+        let spec = json!({"test":{"launch_marker":"[APPSTORM] done","launch_drain_secs":7200.,
+                                  "progress_stall_secs":5.}});
+        let run = |chunks: &[&str]| {
+            let mut host = Script::new(1., chunks);
+            let a = json!({"spec":spec,"arch":"amd64","name":"appstorm32","boot_output":"",
+                           "artifact_dir":"/nonexistent","callback_clock":true});
+            (launch(Path::new("."), &mut host, &a), host.reads)
+        };
+        let mut wedged = vec![
+            "[APPSTORM] app notepad PASS\n",
+            "[APPSTORM] app msconfig FAIL\n",
+        ];
+        wedged.extend(["LDR: GetProcAddress miss msvcrt.dll!x\n"; 40]);
+        let (r, reads) = run(&wedged);
+        let e = r.unwrap_err().message;
+        assert!(e.contains("PAYLOAD_STALL") && e.contains("msconfig"), "{e}");
+        assert!(
+            reads <= 2 + 5 + 1,
+            "stalled out after {reads} reads, not ~5 s"
+        );
+        // Progress lines spaced under the window keep it alive through the noise.
+        let mut alive = vec![];
+        for _ in 0..6 {
+            alive.extend(["[APPSTORM] app x PASS\n", "noise\n", "noise\n", "noise\n"]);
+        }
+        alive.push("[APPSTORM] done VERDICT=PASS\n");
+        assert_eq!(run(&alive).0.unwrap()["status"], "pass");
     }
     #[test]
     fn a_bugcheck_after_the_pass_marker_fails_the_payload() {

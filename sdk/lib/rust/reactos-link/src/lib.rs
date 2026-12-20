@@ -2627,8 +2627,8 @@ impl Linker {
     /// - `oldnames`: the import library of msvcrt's POSIX names (`strdup` ->
     ///   `_strdup`), `dlltool -d sdk/lib/crt/moldname-msvcrt.def -k` (oldnames.cmake).
     /// - `chkstk`: the stack probe, sdk/lib/crt's `chkstk` target (one `.s` per arch).
-    /// - `pseh`: sdk/lib/pseh's `pseh` target: `dummy.c` (the two `_SEH2_Volatile*`
-    ///   globals `pseh2.h` reads), plus the i386 SEH runtime asm.
+    /// - `pseh`: sdk/lib/pseh's `pseh` target: the two `_SEH2_Volatile*` globals `pseh2.h`
+    ///   reads (seh2_volatile.rs, the Rust of `dummy.c`), plus the i386 SEH runtime asm.
     /// - `wine`, `conutils`: those cmake targets' C (`replay_target`). They read headers
     ///   cmake generates (psdk/xdk).
     /// - `uuid`, `dxguid`, `wdmguid`, ...: the GUID data libraries, Rust crates generated from
@@ -2768,7 +2768,10 @@ impl Linker {
                 } else {
                     &[]
                 };
-                self.build_archive("engine_pseh", asm, &["sdk/lib/pseh/dummy.c"], clang, ar)
+                // dummy.c's two globals, as cmake's libpseh builds them: the one Rust file,
+                // compiled alone (an object, not a staticlib with its own core).
+                let globals = self.rust_object("sdk/lib/rust/seh2-volatile/seh2_volatile.rs");
+                self.build_archive_with("engine_pseh", asm, &[], &[globals], clang, ar)
             }
             o => panic!("static_libs: no engine-built library `engine:{o}` (see engine_lib)"),
         }
@@ -2785,7 +2788,20 @@ impl Linker {
         clang: &Path,
         ar: &Path,
     ) -> PathBuf {
-        let mut objs = Vec::new();
+        self.build_archive_with(name, asm_rels, c_rels, &[], clang, ar)
+    }
+
+    /// `build_archive` with objects built elsewhere (`rust_object`) as its first members.
+    fn build_archive_with(
+        &self,
+        name: &str,
+        asm_rels: &[&str],
+        c_rels: &[&str],
+        prebuilt: &[PathBuf],
+        clang: &Path,
+        ar: &Path,
+    ) -> PathBuf {
+        let mut objs = prebuilt.to_vec();
         for rel in c_rels {
             let source = self.repo_root.join(rel);
             if !source.exists() {
@@ -2845,6 +2861,36 @@ impl Linker {
             panic!("ar failed for archive {name}");
         }
         lib_a
+    }
+
+    /// One standalone `#![no_std]` `.rs` (no crate deps) compiled alone into an object, the
+    /// way cmake's `add_rust_object` (sdk/cmake/gcc.cmake) does: the plain `rustc` proxy from
+    /// the repo root with the outer compiler env scrubbed, so the pinned stable and the
+    /// arch's builtin user target, whatever toolchain the outer cell runs.
+    fn rust_object(&self, rel: &str) -> PathBuf {
+        let source = self.repo_root.join(rel);
+        if !source.exists() {
+            panic!("missing Rust source for object: {}", source.display());
+        }
+        println!("cargo:rerun-if-changed={}", source.display());
+        let stem = source.file_name().unwrap().to_string_lossy().into_owned();
+        let obj = self.obj_dir().join(format!("{stem}.obj"));
+        let mut cmd = Command::new("rustc");
+        compiler_env::scrub_outer_compiler(&mut cmd);
+        cmd.current_dir(&self.repo_root)
+            .args(["--edition", "2021", "--crate-type=lib", "--emit=obj"])
+            .args(["-C", "opt-level=2", "-C", "panic=abort", "-C", "force-frame-pointers=yes"])
+            .args(["--target", self.arch.rust_user_target])
+            .arg(&source)
+            .arg("-o")
+            .arg(&obj);
+        let status = cmd
+            .traced_status()
+            .unwrap_or_else(|e| panic!("rustc for {}: {e}", source.display()));
+        if !status.success() || !obj.exists() {
+            panic!("rustc failed for {}", source.display());
+        }
+        obj
     }
 
     fn obj_dir(&self) -> PathBuf {

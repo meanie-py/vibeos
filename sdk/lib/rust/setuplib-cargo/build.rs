@@ -15,9 +15,9 @@ fn main() {
     };
 
     let link_order: &[&str] = match arch.as_str() {
-        "x86" => &["engine:c:vfatlib", "engine:pseh", "import:ntdll", "body", "engine:crate:vfatlib-rust::TRUE", "engine:chkstk"],
-        "x86_64" => &["engine:c:vfatlib", "engine:pseh", "import:ntdll", "body", "engine:crate:vfatlib-rust::TRUE"],
-        "aarch64" => &["engine:c:vfatlib", "engine:pseh", "import:ntdll", "body", "engine:crate:vfatlib-rust::TRUE", "engine:chkstk"],
+        "x86" => &["engine:c:vfatlib", "engine:pseh", "body", "import:ntdll", "engine:crate:vfatlib-rust::TRUE", "engine:chkstk"],
+        "x86_64" => &["engine:c:vfatlib", "engine:pseh", "body", "import:ntdll", "engine:crate:vfatlib-rust::TRUE"],
+        "aarch64" => &["engine:c:vfatlib", "engine:pseh", "body", "import:ntdll", "engine:crate:vfatlib-rust::TRUE", "engine:chkstk"],
         _ => unreachable!(),
     };
 

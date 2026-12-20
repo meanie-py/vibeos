@@ -15,9 +15,9 @@ fn main() {
     };
 
     let link_order: &[&str] = match arch.as_str() {
-        "x86" => &["engine:c:wine_dll_register", "engine:crate:wine-dll-register-rust::TRUE", "engine:crate:wine-rust::TRUE", "engine:c:wine_dll_canunload", "engine:crate:wine-dll-canunload-rust::TRUE", "import:ole32", "import:msvcrt", "import:kernel32", "body", "import:ntdll", "engine:oldnames"],
-        "x86_64" => &["engine:c:wine_dll_register", "engine:crate:wine-dll-register-rust::TRUE", "engine:crate:wine-rust::TRUE", "engine:c:wine_dll_canunload", "engine:crate:wine-dll-canunload-rust::TRUE", "import:ole32", "import:msvcrt", "import:kernel32", "body", "import:ntdll", "engine:oldnames"],
-        "aarch64" => &["engine:c:wine_dll_register", "engine:crate:wine-dll-register-rust::TRUE", "engine:crate:wine-rust::TRUE", "engine:c:wine_dll_canunload", "engine:crate:wine-dll-canunload-rust::TRUE", "import:ole32", "import:msvcrt", "import:kernel32", "body", "import:ntdll", "engine:oldnames"],
+        "x86" => &["engine:c:wine_dll_register", "engine:crate:wine-dll-register-rust::TRUE", "engine:crate:wine-rust::TRUE", "engine:c:wine_dll_canunload", "engine:crate:wine-dll-canunload-rust::TRUE", "body", "import:ole32", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:oldnames"],
+        "x86_64" => &["engine:c:wine_dll_register", "engine:crate:wine-dll-register-rust::TRUE", "engine:crate:wine-rust::TRUE", "engine:c:wine_dll_canunload", "engine:crate:wine-dll-canunload-rust::TRUE", "body", "import:ole32", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:oldnames"],
+        "aarch64" => &["engine:c:wine_dll_register", "engine:crate:wine-dll-register-rust::TRUE", "engine:crate:wine-rust::TRUE", "engine:c:wine_dll_canunload", "engine:crate:wine-dll-canunload-rust::TRUE", "body", "import:ole32", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:oldnames"],
         _ => unreachable!(),
     };
 

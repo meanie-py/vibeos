@@ -237,7 +237,7 @@ pub unsafe extern "system" fn KiSwapContextResume(
 #[no_mangle]
 #[cfg(target_arch = "aarch64")]
 pub unsafe extern "C" fn KiIdleLoop() -> ! {
-    let Prcb = KeGetCurrentPrcb();
+    let Prcb = ntkrnl_sys::cpu::pinned_prcb();
 
     // The idle loop runs at DISPATCH_LEVEL (as on x86/NT): it retires DPCs and
     // calls KiSwapContext with IRQs enabled, and the IRQ trap-exit DPC-retire
@@ -412,6 +412,7 @@ pub unsafe extern "system" fn KiInitializeHandBuiltThread(
     let Thread = opaque_ptr(Thread);
     let Process = opaque_ptr(Process);
     let Stack = opaque_ptr(Stack);
+    // PRCB: boot, KiInitializeHandBuiltThread during processor init (before scheduling)
     let Prcb = KeGetCurrentPrcb();
 
     KeInitializeThread(

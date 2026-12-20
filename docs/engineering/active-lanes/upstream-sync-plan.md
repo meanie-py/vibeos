@@ -305,8 +305,12 @@ is a lead.
     **State 2026-12-19 evening**, candidate `port-resolve-fixes` (holds `dx-suites` + master af42ac4e654), not landed:
     - i386 (run `20261219-190311-Vmayxq-smoke-i386`): all ten suites complete. One real failure, effect.c:5248 `log`, one unit off in the last place (x87 single precision; see the payload). "Succeeded inside todo" lines count as failures but are us passing where Wine's C does not.
     - Fixed on the way: exp2/exp2f calling themselves in every module that links crt-startup-rust, D3DXCreateText's zero-byte buffer, the glyph outline format test and NtGdiGetGlyphOutline's user pointers, 64-bit container offsets.
-    - OWED before the merge request: amd64 suites on the fixed code, `check` at the tip, and `tools/test_lint_findings_cache.py` in a tree with a built amd64 kernel. Held 2026-12-19 for host load (control-plane).
-    - OWED after: `fontgrade` for the glyph fix (BEFORE = the 2026-12-04 runs `~/vibeos-rust-staging/ft-baseline/after/run-<arch>-{A,B}`, A vs B being the noise floor; amd64 also has the later `vdmxfix3-amd64`; diff with `tools/payloads/fontgrade/summarize.py --diff`), then `d3dwinetest` with Mesa (never run), and a page heap pass of `mesh` with more than 1536M.
+    - LANDED in batch 470. `fontgrade` for the glyph fix ran on amd64 only: `20261220-101942-BDpr4J`,
+      `font` 1484 failures for December's 1541-1578. It found two bugs, both fixed: the text width
+      calls kept a bitmap font locked, and a request for a TrueType font could get a bitmap one.
+      Compare runs with `tools/payloads/fontgrade/summarize.py --diff`; the December logs are in
+      `~/vibeos-rust-staging/ft-baseline/`.
+    - OWED: `d3dwinetest` with Mesa (never run), and a page heap pass of `mesh` with more than 1536M.
   - ReactOS commits past the cursor (539b424a612..d352c31cca0, 49 commits): STARTED 2026-12-19.
     - Ported: b68e5b81b6 (handle free list; ours leaked the losing list), d352c31cca0
       (TIF_SYSTEMTHREAD on all system threads), 50901ab3ff5 (`file.txt:stream` titles),
@@ -333,9 +337,20 @@ is a lead.
       name and daylight switch in GetDynamicTimeZoneInformation, and both callers (timedate,
       syssetup). GetTimeZoneInformationForYear reads the
       zone's own rule for that year; EnumDynamicTimeZoneInformation and
-      GetDynamicTimeZoneInformationEffectiveYears are in advapi32. Owed from it: system
-      information class 102 (our table stops at 90; kernel32 sets the zone through class 44),
-      and zone data: our media has no `Dynamic DST` keys, so every year gets the current rule.
+      GetDynamicTimeZoneInformationEffectiveYears are in advapi32. System
+      information class 102 is on branch `sysinfo-dynamic-tz` with an ntdll apitest (passes
+      on amd64, `20261220-101009-zo2qJ0`); it also returns the key name and daylight switch, which
+      upstream leaves unfilled. Same branch: the zone data. `tools/codegen timezones` writes
+      `hivetz.inf` from Wine's `kernelbase.rgs`: the current rule of the 83 zones we share (17
+      of ours were out of date) and their yearly rules, and the 56 zones only Wine has, with its
+      English names (1384 yearly rules in all). Three labels moved with
+      their offsets (Samoa, Santiago, Greenland). `tools/payloads/timezone` runs
+      the suites; its first boot (same run) found the last error, the names' language and the
+      default zone's daylight bias wrong. Fixed: `20261220-105842-lGzAqZ` has 7 dynamic zone
+      failures for 420, all in Mid-Atlantic, which Wine dropped, so it has no tzres string. `tzres.dll` (strings only, from the same generator) holds every
+      zone's names in the 13 languages of `hivesft.inf`, and the `MUI_*` values point at it.
+      RegLoadMUIStringW follows Wine's: size returned, flags checked, the module opened at its
+      path. Owed: the 56 new names in languages other than English.
     - Owed as one block, the NLS feature: 7643c12fd8, 71b2fa00c8, 62674d3dca, 324297e43f, the
       rest of 37986cf6e6, 2324a9e888, with the cleanups that depend on it (ef45d475c5,
       2136695aef, dd5470a366, e9abfe53ef). The NLS system calls are stubs in ntdll here, and
@@ -357,7 +372,7 @@ is a lead.
       the ACPI driver is meant for acpi_new. With it: HalConvertDeviceIdtToIrql and reporting
       every interrupt in HalpQueryResources. Read in outline only: e1774fe3d5 (legacy
       translators), which has the same consumer.
-    - Owed: the rest of the range.
+    - Every commit in 539b424a612..d352c31cca0 has a verdict above; what is owed is named there.
 - **Worktree `vibeos-upstream-sync`** (branch `upstream-sync-2`, fully merged): removed at park.
 
 ## RESUME HERE (2026-12-13; branch `upstream-sync-msxml3`, worktree `vibeos-d3dx9`)

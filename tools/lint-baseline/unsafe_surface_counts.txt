@@ -11,7 +11,7 @@ acpi-rust 283
 acppage-rust 146
 activeds-rust 68
 actxprxy-rust 32
-advapi32-rust 732
+advapi32-rust 706
 advapi32_vista-rust 1
 advpack-rust 95
 afd-rust 112
@@ -209,7 +209,7 @@ eventlog-rust 76
 eventvwr-rust 86
 evr-rust 668
 evtlib-rust 20
-ex-rust 651
+ex-rust 624
 expand-rust 5
 explorer-rust 782
 explorer-sys 24
@@ -259,7 +259,7 @@ hid-rust 26
 hidclass-rust 49
 hidparse-rust 6
 hidparser-rust 109
-hidusb-rust 33
+hidusb-rust 32
 hlink-rust 184
 hnetcfg-rust 370
 hostname-rust 2
@@ -285,7 +285,7 @@ inseng-rust 230
 installfreeldr-rust 7
 interlck 7
 intl-rust 99
-iomgr-rust 533
+iomgr-rust 532
 ipconfig-rust 22
 iphlpapi-rust 262
 itss-rust 195

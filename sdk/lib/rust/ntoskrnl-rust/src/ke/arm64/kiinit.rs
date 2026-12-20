@@ -261,6 +261,9 @@ pub unsafe extern "system" fn KiSystemStartup(
 
     // Write PCR pointer to TPIDR_EL1 for KeGetPcr()
     core::arch::asm!("msr tpidr_el1, {}", in(reg) Pcr as u64);
+    // KeGetCurrentThread() reads SP_EL0. Set here, on the CPU itself: KiInitializePcr runs on
+    // CPU 0 for every AP.
+    core::arch::asm!("msr sp_el0, {}", in(reg) (*Pcr).Prcb.CurrentThread as u64);
 
     // Grant EL0 read access to the generic-timer counters (CNTKCTL_EL1).
     // Reset value traps every EL0 counter read to EL1 as an illegal
@@ -367,6 +370,7 @@ pub unsafe extern "system" fn KiSystemStartup(
 #[no_mangle]
 pub unsafe extern "system" fn KiSystemStartupBootStack() -> ! {
     let LoaderBlock = KeLoaderBlock;
+    // PRCB: boot, KiSystemStartupBootStack: per-CPU startup before idle loop
     let Prcb = KeGetCurrentPrcb();
     let Thread = (*KeLoaderBlock).Thread as PKTHREAD;
     let Process = (*Thread).__bindgen_anon_1.ApcState.Process as PKPROCESS;
@@ -408,6 +412,7 @@ pub unsafe extern "system" fn KiSystemStartupBootStack() -> ! {
     ap_stage(ap, 13);
 
     (*Prcb).CurrentThread = Thread;
+    core::arch::asm!("msr sp_el0, {}", in(reg) Thread as u64); // KeGetCurrentThread()
     (*Prcb).NextThread = core::ptr::null_mut();
     (*Prcb).IdleThread = Thread;
 

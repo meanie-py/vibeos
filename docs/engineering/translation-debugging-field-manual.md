@@ -1563,6 +1563,17 @@ and is source-first.
   **When a C/Rust diff flips direction between runs, look for uninitialized memory in BOTH**:
   dump raw bytes, not the decoded value.
 
+### i386: a bare `pushf` in `asm!` pushes two bytes and shifts the stack
+**Symptom.** i386 dies at `[FLDR] phase: handoff to kernel` with `0x0000000A`, P1 = P4 = an EIP in no
+module and P2 = 0xffffffff, the same values every boot. The trap frame looks like stack words read two
+bytes out of place (`Ebp=47550003 Esp=00034522`). amd64 boots.
+**Cause.** Rust's `asm!` is Intel syntax, where `pushf` on i386 is the 16-bit `pushfw` (`66 9c`). The
+`pop` after it takes four bytes, so ESP ends two too high and a later `ret` goes nowhere. On amd64 the
+same text is `pushfq`, so only i386 breaks, and a type-check says nothing.
+**Fix.** Write `pushfd` / `popfd` on i386 and `pushfq` / `popfq` on amd64; vibeos-lint
+`scan_bare_pushf` rejects the bare form. To check a build:
+`llvm-objdump -d ntoskrnl.exe | grep -A1 pushfw`; a `popl %reg` right after one is this bug.
+
 ## LLVM folds: ud2, captures(none), and the CGU lottery
 
 > **2026-07-05 status:** the volatile-blind attribute-deduction root is **fixed in the shipping
@@ -11124,6 +11135,51 @@ phase markers at the suspect boundaries, then read the timestamps.
 ---
 
 ## Drivers & real-hardware bring-up
+
+### An installed USB stick prints "Disk error" before FreeLdr
+**Symptom.** Text setup onto a real USB stick succeeds (`[USETUP] installation succeeded`), then
+the board shows SeaBIOS's `Booting from Hard Disk...`, `Disk error`, `Press any key to restart`:
+the FAT32 boot sector ran and its first read failed. QEMU's `install-smoke --target usb` passed.
+**Cause.** vfatlib (C and translated Rust alike) treated `MediaType == FixedMedia` as "hard disk"
+and anything else as a floppy. A stick reports `RemovableMedia` (removable *hard disk*; floppies
+have their own `F3_*`/`F5_*` types), so the partition was formatted as a superfloppy: no
+`IOCTL_DISK_GET_PARTITION_INFO_EX`, offset 0, HiddenSectors 0, the whole disk's length, BPB drive
+0x00. fat32.S uses the BPB drive unless it is 0xFF, so it read floppy 0, and would have read
+LBA 14 of the disk instead of the partition's. QEMU's install disk was `usb-storage,removable=off`
+(FixedMedia). **Fix.** `is_hard_disk_media` (FixedMedia or RemovableMedia) decides the
+partition query, the cluster size and the BPB drive (`bios_drive_number`). The QEMU stick is now
+`removable=on`, and install-smoke's `_check_vbr` reads the installed disk's MBR and VBR after
+stage 1 and asserts drive 0x80 and HiddenSectors = the partition's start LBA (or 0 on a
+superfloppy: setup lays a blank removable disk out that way). **Also seen once removable:**
+`Assertion failed at drivers/storage/class/disk/geometry.c(1010): TEST_FLAG(...FILE_REMOVABLE_MEDIA)`
+on every capacity read (31 times on the board). The translation of `DiskUpdateRemovableGeometry`
+read `FdoExtension->LowerPdo` (the port driver's PDO) where the C reads `->DeviceObject` (the
+disk FDO); diskwmi.rs made the same slip and passed the PDO to `DiskReadDriveCapacity` as if it
+were the FDO. When a field named `DeviceObject` translates to `LowerPdo`, check every site.
+**Two more traps on the way to a green usb install-smoke (2026-12-19):** a *blank* removable
+disk reads as a superfloppy, and vfatlib took the disk driver's made-up partition type
+(PARTITION_FAT_16 at any size) and formatted 4 GiB as FAT16 with 524030 clusters (mtools then
+reports `Bad FAT entry` garbage); it now sizes the FAT type when the volume starts at byte 0.
+FreeLdr still cannot boot a superfloppy (roadmap), so the test stick is pre-partitioned like a
+bought one. That exposed the regtest CD's boot sector (isobtrt) jumping into *any* first disk
+with a 55AA signature, inactive partition or not: the VM sat in all-zero MBR code at
+0x7DC0 with 0 serial bytes. isoboot.S now also requires an active entry.
+
+### The installed system's second boot hangs starting an AHCI disk
+**Symptom.** After GUI setup, boot 2 of an installed amd64 disk on q35 parks in the disk's START
+(`ClassGetDescriptor` errors, then `[CENSUS] wait profile` with every thread in WrQueue). Boot 1
+is fine. The serial shows `IopInitializeBuiltinDriver: pciide.sys` and `AddDevice PCI\VEN_8086&
+DEV_2922 ... (drv \Driver\pciide)` on boot 2, followed by uniata's own `pci scan match 8086:2922`
+under `Root\UniATA\0000`. **Cause.** Two drivers on one controller. Our default storage is
+uniata (txtsetup.sif and hivesys.inf's CriticalDeviceDatabase; pciide/pciidex/atapi only with
+`build --ata-stack`), but media/inf/hdc.inf is upstream's post-7d33f7503bb file, which binds every
+IDE/SATA controller (by ID, and by CC_0101/0104/0105/0106) to pciide. GUI setup's device install
+followed hdc.inf; on the next boot pciide owned the PCI function, its channels got no atapi, and
+uniata, finding no PnP device, legacy-probed the same AHCI registers. Legacy IDE (i440fx PIIX,
+8086:7010) survives the same double ownership, which hid it. **Fix.** hdc.inf has a
+`UniAta_Inst` section; media/inf/CMakeLists.txt re-points the controller rows to it unless
+`VIBEOS_ATA_STACK` is on. install-smoke's `_check_one_storage_owner` fails any boot that starts
+uniata while pciide takes a PCI controller. **Repro:** `install-smoke --arch amd64-bios --target sata`.
 
 ### A boot driver never gets devices enumerated before it loaded: setup hangs on a real PCH
 **Symptom.** Text setup on a real Intel board (OptiPlex 9020) wedges right after `[UNIATA]

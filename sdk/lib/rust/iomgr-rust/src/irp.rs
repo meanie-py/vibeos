@@ -808,6 +808,7 @@ pub unsafe extern "system" fn IoAllocateIrp(StackSize: CCHAR, ChargeQuota: BOOLE
         Flags |= IRP_QUOTA_CHARGED;
     }
 
+    // PRCB: stale-ok, statistics only: a migrated thread counts on the CPU it left
     Prcb = KeGetCurrentPrcb();
 
     // A lookaside IRP never reaches the pool, so special pool armed for TAG_IRP (or `*`)
@@ -1830,6 +1831,7 @@ pub unsafe extern "system" fn IoFreeIrp(Irp: PIRP) {
     let mut ListType: PP_NPAGED_LOOKASIDE_NUMBER = _PP_NPAGED_LOOKASIDE_NUMBER_LookasideSmallIrpList;
     let Prcb: PKPRCB;
 
+    // PRCB: stale-ok, statistics only: a migrated thread counts on the CPU it left
     Prcb = KeGetCurrentPrcb();
 
     if ((*Irp).AllocationFlags & IRP_LOOKASIDE_ALLOCATION) != 0 {

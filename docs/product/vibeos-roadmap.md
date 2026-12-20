@@ -849,6 +849,75 @@ Each bullet: idea, source, evidence it is still owed (checked against origin/mas
 
 > **Closed entries (FIXED / RESOLVED / DONE / RETRACTED) live in [`known-bugs-closed.md`](known-bugs-closed.md)** (moved verbatim 2026-12-10). This section holds open, owed, partly-fixed and unproven entries only; when one closes, move it there.
 
+- **Measuring text in a bitmap font hangs the thread (fix on `font-charmap-lock`, not yet landed;
+  filed 2026-12-20, owner: upstream-sync).** Symptom: a thread that called GetCharWidth or
+  GetCharABCWidths never returns from its next call on the same font; the census shows one
+  GateWait on a push lock, "no signal ever". Cause: `NtGdiGetCharWidthW` and
+  `NtGdiGetCharABCWidthsW` returned with the font still locked when no charmap of the face had an
+  encoding, and FreeType gives a non-Mac .fon face none. Upstream now picks the charmap when it
+  loads the font, so its width calls have no such return. Probably exposed by
+  6bfc6fcd0bf (2026-12-05), which ships "MS Sans Serif" as a .fon. Found by `fontgrade` (amd64
+  `20261220-084113-UFAmZ9`, gdi32_winetest `font`).
+- **What Wine's `registry` and `time` suites report on amd64 (OPEN, filed 2026-12-20, owner:
+  upstream-sync).** First run of both here, so there is no earlier baseline: payload `timezone`,
+  `20261220-101009-zo2qJ0`. advapi32 `registry`: 1021 failures, of which 420 were the dynamic time
+  zone test (fixed since). Most of the rest is three gaps: queries on HKEY_PERFORMANCE_DATA, _TEXT
+  and _NLSTEXT (registry.c:4259-4562, ERROR_INVALID_PARAMETER), RegNotifyChangeKeyValue,
+  which returns ERROR_INVALID_FUNCTION
+  because the kernel's NtNotifyChangeMultipleKeys is a stub (4100-4229), and the 32/64-bit views of `Software\Classes` and `Wow6432Node` (2861-3413).
+  kernel32 `time`: 210 failures, 207 of them GetCalendarInfoW (time.c:760), two the default zone
+  (fixed since), and one a precise-time step over 1 ms.
+- **Prerequisites for arm64 kernel preemption (OPEN, latent, filed 2026-12-18 by smp-bringup).**
+  arm64 never switches threads inside kernel code (`KiIrqEntry` returns with no switch point), so
+  per-CPU reads that take two loads (`mrs tpidr_el1`, then the field) are safe today and become
+  races the day it does. The worst are the HAL's IRQL (`halp_irql_slot`, so `KfRaiseIrql` could set
+  another CPU's IRQL) and the software-interrupt paths that keep `halp_cpu_state()` across a lower.
+  The full list is the `PCR_FETCH_ARM64` rows in `tools/lint-baseline/scan_prcb_unpinned.txt`;
+  clear it first. `pinned_prcb()` already checks its callers on arm64.
+- **amd64 win32k BUGCHECK 0x1E in ftGdiGetTextCharsetInfo under 32-bit wordpad (OPEN, found
+  2026-12-18 by fex, 1 of 12 appstorm32 boots at `--smp 2`; unowned).** Run 6 of
+  `/tmp/vibeos-cli/20261218-093343-SXFUwf-smoke-amd64` (`payload6/amd64-uefi_serial.log:11444`):
+  `0x1E (c0000005, win32k.sys+0x87E75, 0xfffff8807490a830, 0)`, symbolized by the smoke as
+  `win32k.sys!ftGdiGetTextCharsetInfo+0x25`, `sdk/lib/rust/win32k-rust/src/freetype.rs:5966`
+  (the non-x86 `extern "C"` export; its body is `ftGdiGetTextCharsetInfo_impl`). Stack:
+  `win32k.sys+0xD098D` (the caller), then ntoskrnl `+0x161F10`, `+0x1640F`, `+0x63FC`,
+  `+0x92F48`, `+0x5EF7` (the syscall path). It fired just after appstorm32's mspaint passed,
+  while the 32-bit wordpad was loading RICHED20 and oleaut32 from syswow64: a charset query
+  from a WoW64 caller, so suspect a DC or font object the 32-bit path left NULL or stale, or a
+  thunked `FONTSIGNATURE` pointer. The other 11 boots ran wordpad clean. Next step: symbolize
+  `+0xD098D` against that run's win32k.sys and read `_impl` for the faulting dereference.
+- **A superfloppy install target does not boot (OPEN, found 2026-12-19 by crashpad-nopool).**
+  Setup lays a blank removable disk out as a superfloppy (one volume, no MBR) and installs
+  onto it by design (bootsup.c skips the MBR for a superfloppy). The FAT32 boot sector then
+  loads FreeLdr, which stops at `No bootable (active) partitions found` / `Failed to get boot
+  partition entry`: `DiskGetBootPartitionEntry` has no superfloppy (RAW) case, in the C as
+  well, and the kernel would need the matching ARC name. Either teach FreeLdr + the ARC
+  mapping to boot it, or have setup put an MBR on a blank removable target. Not on the D2
+  path (bought sticks ship with an MBR); install-smoke's usb target now pre-partitions its
+  stick like one. Run: `/tmp/vibeos-cli/20261219-111014-wjgua7-install-smoke-amd64-bios`.
+  vfatlib's half is fixed: it used the disk driver's made-up FAT16 partition type for the
+  superfloppy and formatted 4 GiB as FAT16 with 524030 clusters; it now sizes the FAT type.
+- **q35: a device install never finishes on the installed system (OPEN, found 2026-12-19 by
+  crashpad-nopool, 1 run).** With boot 2 fixed, `install-smoke --arch amd64-bios --target sata`
+  now reaches stage 3, where sysfbprobe's `CMP_WaitNoPendingInstallEvents` times out after 300 s
+  (`[SYSFBPROBE] FAIL device installs still pending`). umpnpmgr's first install of the q35's
+  e1000e (`PCI\VEN_8086&DEV_10D3`, no driver) fails with newdev error 259; its second attempt
+  starts a rundll32 that never returns, and `UserRequest` waiters climb 9 -> 26 -> 48 with a
+  `WrFreePage` wait appearing. i440fx has no such device and passes. The 9020's I217-LM
+  (8086:153A) is another driverless-at-setup NIC, so watch for it on the board. Run:
+  `/tmp/vibeos-cli/20261219-093936-LYVFxO-install-smoke-amd64-bios`. Until fixed, run the sata
+  variant with `VIBEOS_INSTALL_PERSIST=0` (stages 1-2 green:
+  `20261219-100621-TZZ6NK`).
+- **q35: the installed disk's second boot stalls starting the AHCI disk (FIXED 2026-12-19 on
+  crashpad-nopool, verified by `20261219-100621-TZZ6NK`; found 2026-12-14, 3 of 3 runs).** `install-smoke --arch amd64-bios
+  --target sata`: boot 2 after GUI setup parked in the AHCI disk's START. GUI setup followed
+  hdc.inf, which binds IDE/SATA controllers to pciide (upstream's new ATA stack), while our
+  default boot storage is uniata: on boot 2 pciide owned the PCI function and uniata
+  legacy-probed the same registers (field manual, "The installed system's second boot hangs
+  starting an AHCI disk"). Legacy IDE on i440fx survived the same double ownership. Fix: hdc.inf
+  installs uniata unless `VIBEOS_ATA_STACK`; install-smoke's `_check_one_storage_owner` guards it.
+  Runs: `/tmp/vibeos-cli/20261214-014857-Hw4xZy-…`, `20261213-235212-Wry5UW-…`,
+  `20261218-195112-SLi4h2-…`.
 - **Struct layouts the C comparison newly reports or cannot check (OPEN, filed 2026-12-19 by
   lint-rs).** `scan_struct_vs_clang` used to skip these silently; they are the two marked blocks in
   `tools/lint-baseline/scan_struct_vs_clang.txt`. From reading the call sites, none of the seven
@@ -898,16 +967,6 @@ Each bullet: idea, source, evidence it is still owed (checked against origin/mas
   shlobj_core.h first, then run it as its own lane with a full gate and drop the baselines. Field
   manual: "C 12 vs Rust 16 for a COM impl struct".
 
-- **q35: the installed disk's second boot stalls starting the AHCI disk (OPEN, found 2026-12-14
-  by crashpad-nopool, 2 of 2 runs, with and without the IopSetServiceEnumData fix).**
-  `install-smoke --arch amd64-bios --target sata`: text setup and the first installed boot
-  (GUI setup) pass; after GUI setup's reboot, boot 2 adds the AHCI disk (`[DA] AddDevice
-  SCSI\Disk&Ven_QEMU&Prod_HARDDISK`) and parks in its START (`[CENSUS] Executive=1`, 23 WrQueue)
-  although UNIATA connected the right input (GSI 16). Runs:
-  `/tmp/vibeos-cli/20261214-014857-Hw4xZy-install-smoke-amd64-bios` (with the fix),
-  `/tmp/vibeos-cli/20261213-235212-Wry5UW-install-smoke-amd64-bios` (without). Suspects: an
-  interrupt lost on the shared level-triggered GSI 16 after GUI setup's installed state (a
-  second AHCI instance via pciide/atapi?), or a start-time wait in classpnp.
 - **Text setup can leave the installed FAT short of a file's cluster chain (OPEN, found
   2026-12-13 by crashpad-nopool, intermittent: 1 of 2 NVMe installs).** The installed disk's
   first boot died at once: autochk exited 1, fastfat raised STATUS_FILE_CORRUPT_ERROR and smss's
@@ -993,6 +1052,12 @@ Each bullet: idea, source, evidence it is still owed (checked against origin/mas
     call the shootdown at the caller's IRQL; a thread that migrated in between never flushed the
     CPU it was now on (and amd64, reading its CPU mask before raising, could skip the one it
     left). Fix: branch `prcb-pin`, `780e28e1111`.
+  - **Second candidate cause, also not shown to be this one (2026-12-18):** iomgr's I/O counters
+    (`IopUpdateOperationCount` / `IopUpdateTransferCount`, every read, write and ioctl) walked
+    PCR → PRCB → thread → process in separate loads, so on amd64 and i386 a thread migrated partway
+    added to the counters of another process, possibly one being freed. Fixed with the
+    `pinned_prcb()` conversion. If the next teardown farm is clean, the attribution is
+    "TLB or iomgr race, unattributed".
   - `0x1E` (`/tmp/vibeos-cli/20261213-085903-xTfllu-smoke-amd64`, vdmprobe+appstorm32,
     as vdmprobe.exe exited): `MmCleanProcessAddressSpace` → `MiRosCleanupMemoryArea` →
     `MiRosUnmapViewOfSection` → `MmUnmapViewOfSegment` → `ExFreePoolWithTag(TAG_MM_REGION)`

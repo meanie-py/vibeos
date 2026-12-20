@@ -60,6 +60,7 @@ const FALSE: BOOLEAN = 0;
 #[cfg(target_arch = "aarch64")]
 #[no_mangle]
 pub unsafe extern "C" fn KeGetCurrentPrcb() -> ntkrnl_sys::ddk::PKPRCB {
+    // PRCB: stale-ok, exported accessor; the caller owns the hazard
     ntkrnl_sys::inline::ke::KeGetCurrentPrcb()
 }
 

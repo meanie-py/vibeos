@@ -297,6 +297,7 @@ unsafe fn do_linear_regression(x_max: ULONG, array_y: *const u64) -> u64 {
 #[unsafe(no_mangle)]
 pub unsafe extern "system" fn HalpInitializeTsc() {
     // Check the CPU supports RDTSC.
+    // PRCB: boot, HalpInitializeTsc from HalpCalibrateStallExecution in HalInitSystem phase 0
     let prcb = KeGetCurrentPrcb();
     if ((*prcb).FeatureBits & KF_RDTSC) == 0 {
         KeBugCheck(HAL_INITIALIZATION_FAILED);

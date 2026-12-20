@@ -1,0 +1,29 @@
+# timezone -- grades the time zone path end to end under the apitest sweep runner: system
+# information classes 44 and 102 (ntdll apitest), the conversions and
+# GetDynamicTimeZoneInformation (kernel32 `time`), and EnumDynamicTimeZoneInformation and
+# GetDynamicTimeZoneInformationEffectiveYears over the zones of hivesft.inf + hivetz.inf
+# (advapi32 `registry`). Run it after a change to either file, or to `tools/codegen timezones`.
+name: timezone
+description: ntdll/kernel32/advapi32 time zone conformance tests
+
+build_hint: 'bash tools/payloads/apitest/build.sh {arch} && VIBEOS_PAYLOAD=timezone ./vibeos-cli build --arch {arch} --apitests --winetests "kernel32 advapi32"'
+
+binaries:
+  - src: tools/payloads/apitest/apitest-sweep-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/apitest-sweep.exe
+  - src: tools/payloads/timezone/suites.txt
+    dest: bin/apitest-suites.txt
+  - src: tools/payloads/timezone/skip.txt
+    dest: bin/apitest-skip.txt
+  - src: tools/payloads/timezone/cwd.txt
+    dest: bin/apitest-cwd.txt
+  - src: build-{arch}/modules/rostests/winetests/kernel32/kernel32_winetest.exe
+    dest: bin/kernel32_winetest.exe
+  - src: build-{arch}/modules/rostests/winetests/advapi32/advapi32_winetest.exe
+    dest: bin/advapi32_winetest.exe
+
+test:
+  launch_marker: "[APITEST-SWEEP] done"
+  launch_drain_secs: 1800
+  launch_idle_secs: 600

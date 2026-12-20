@@ -229,7 +229,7 @@ unsafe fn KiIpiServiceSelf(me: u64) {
 #[no_mangle]
 pub unsafe extern "C" fn KiTbLazyIdleEnter() {
     use core::sync::atomic::Ordering;
-    let me = (*(KeGetCurrentPrcb())).SetMember;
+    let me = (*(ntkrnl_sys::cpu::pinned_prcb())).SetMember;
     KiTbLazyIdleSet.fetch_or(me, Ordering::SeqCst);
 }
 
@@ -239,10 +239,10 @@ pub unsafe extern "C" fn KiTbLazyIdleEnter() {
 #[no_mangle]
 pub unsafe extern "C" fn KiTbLazyIdleExit() {
     use core::sync::atomic::Ordering;
-    let me = (*(KeGetCurrentPrcb())).SetMember;
+    let me = (*(ntkrnl_sys::cpu::pinned_prcb())).SetMember;
     KiTbLazyIdleSet.fetch_and(!me, Ordering::SeqCst);
     KiIpiServiceSelf(me);
-    crate::ke::ipi::KiSmpApMarkerFlush((*(KeGetCurrentPrcb())).Number as u32);
+    crate::ke::ipi::KiSmpApMarkerFlush((*(ntkrnl_sys::cpu::pinned_prcb())).Number as u32);
 }
 
 /// Device-interrupt entry (trap.S KiInterruptDispatch, before the ISR runs).
@@ -262,7 +262,7 @@ pub unsafe extern "C" fn KiTbLazyIdleExit() {
 #[no_mangle]
 pub unsafe extern "C" fn KiTbLazyIdleExitForInterrupt() {
     use core::sync::atomic::Ordering;
-    let me = (*(KeGetCurrentPrcb())).SetMember;
+    let me = (*(ntkrnl_sys::cpu::pinned_prcb())).SetMember;
     if KiTbLazyIdleSet.load(Ordering::SeqCst) & me != 0 {
         KiTbLazyIdleExit();
     }
@@ -276,7 +276,7 @@ pub unsafe extern "C" fn KiTbLazyIdleExitForInterrupt() {
 pub unsafe extern "C" fn KiIpiHandlerAmd64() {
     let old_irql = KfRaiseIrql(IPI_LEVEL);
     ntkrnl_sys::inline::ke_amd64::KiSendEOI();
-    let me = (*(KeGetCurrentPrcb())).SetMember;
+    let me = (*(ntkrnl_sys::cpu::pinned_prcb())).SetMember;
     KiIpiServiceSelf(me);
     KeLowerIrql(old_irql);
 }
@@ -326,7 +326,7 @@ unsafe fn ki_tb_scope(va: u64) -> u64 {
     if va == KI_TB_FLUSH_FULL || va >= USER_LIMIT {
         return u64::MAX;
     }
-    let thread = (*KeGetCurrentPrcb()).CurrentThread;
+    let thread = ntkrnl_sys::inline::tier1::KeGetCurrentThread();
     let process = (*thread).__bindgen_anon_1.ApcState.Process;
     if process.is_null() {
         return u64::MAX;
@@ -360,7 +360,7 @@ unsafe fn ki_tb_shootdown(va: u64) {
         core::arch::asm!("invlpg [{}]", in(reg) va, options(nostack, preserves_flags));
     }
 
-    let me = (*(KeGetCurrentPrcb())).SetMember; // PRCB: pinned, raised to DISPATCH above
+    let me = (*ntkrnl_sys::cpu::pinned_prcb()).SetMember;
     let scope = ki_tb_scope(va);
     let targets = core::ptr::read_volatile(core::ptr::addr_of!(KeActiveProcessors)) & !me & scope;
     if targets == 0 {
@@ -459,7 +459,7 @@ pub unsafe extern "system" fn KeIpiGenericCall(
             prev = KfRaiseIrql(DISPATCH_LEVEL);
         }
 
-        let me = (*(KeGetCurrentPrcb())).SetMember;
+        let me = (*(ntkrnl_sys::cpu::pinned_prcb())).SetMember;
 
         // Serialize with every other 0xE1 descriptor op (TLB + generic call),
         // servicing our own pending requests while we wait.

@@ -2656,8 +2656,14 @@ pub unsafe extern "system" fn DiskFdoQueryWmiDataBlock(
             if BufferAvail >= sizeNeeded {
                 let mut current_block_78: u64;
                 if (*DeviceObject).Characteristics as u32 & FILE_REMOVABLE_MEDIA != 0 {
+                    // diskwmi.c: PartitionZeroExtension->DeviceObject, the disk's FDO. This once
+                    // passed LowerPdo, the port driver's PDO, whose extension is not an FDO's.
                     status = DiskReadDriveCapacity(
-                        (*(*commonExtension).PartitionZeroExtension).LowerPdo,
+                        (*(*commonExtension).PartitionZeroExtension)
+                            .__bindgen_anon_1
+                            .CommonExtension
+                            .as_ref()
+                            .DeviceObject,
                     );
                     (*diskData).ReadyStatus = status;
                     if !NT_SUCCESS(status) {
