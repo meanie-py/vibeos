@@ -862,8 +862,8 @@ more (do not add Python lint checkers); a rule's accepted debt lives in
 `tools/lint-baseline/<rule>.txt` and the gate is "0 NEW vs baseline".
 
 The rules that compare translated Rust with its C twin read flipped C from
-`VIBEOS_C_ORACLE_ROOT` when it is set (a tree laid out like the repo, from `tools/codegen
-upstream oracle`), else from the repo; findings name the repo path either way. Which TUs are
+`VIBEOS_C_ORACLE_ROOT` when it is set (a tree laid out like the repo; `tools/codegen upstream
+oracle`, which will make it, is planned and not built yet), else from the repo; findings name the repo path either way. Which TUs are
 flipped comes from `tools/cohab-registry.json`, and `scan_missing_c_twin` fails on a row whose C
 is in neither place. Before deleting flipped C, regenerate the registry
 (`tools/codegen cohab-registry`): a flip it does not list is invisible to both.
