@@ -9,8 +9,10 @@
  * arguments by an ordinary C variadic function calling the same _vsnwprintf / FormatMessageW
  * the cores use. Arguments span every path: register and stack varargs (9+ variadics), a
  * double (arm64 passes variadic floats in x-registers; amd64 in both), %I64x, %s/%ls/%c,
- * and FormatMessage %1..%n inserts (no !I64x! there: kernel32's FormatMessage reads a va_list
- * insert as one pointer-sized slot, so on i386 a 64-bit insert shifts every later one) with FORMAT_MESSAGE_ARGUMENT_ARRAY set by the caller
+ * and FormatMessage %1..%n inserts including a %3!I64x! (8 bytes in a va_list on every arch;
+ * on 32-bit that is two slots, which kernel32 read as one until 2026-12-20, shifting every later
+ * insert). Since the expected text comes from that same FormatMessage, one more check compares
+ * a direct FormatMessageW call with a literal. with FORMAT_MESSAGE_ARGUMENT_ARRAY set by the caller
  * (the entry points must clear it). Every trampoline shape is hit: 2, 3, 4, 5 fixed args.
  *
  * Verdict: "[CONVA] done VERDICT=PASS|FAIL". */
@@ -153,8 +155,8 @@ int main(void)
 
     /* ConMsgPrintf: 5 fixed (every variadic on the stack on amd64). The caller sets
      * FORMAT_MESSAGE_ARGUMENT_ARRAY, which the entry point must clear: these are a va_list. */
-#define MSG_FMT L"%1!d! %2 %3!x! %4!c! %5!u! %6 %7!d! %8 %9!x!"
-#define MSG_ARGS -9, L"two", 0x12345678u, L'Q', 4000000000u, L"six", 77, L"eight", 0xCAFEu
+#define MSG_FMT L"%1!d! %2 %3!I64x! %4!c! %5!u! %6 %7!d! %8 %9!x!"
+#define MSG_ARGS -9, L"two", big, L'Q', 4000000000u, L"six", 77, L"eight", 0xCAFEu
     r = ConMsgPrintf(S, FORMAT_MESSAGE_FROM_STRING | FORMAT_MESSAGE_ARGUMENT_ARRAY, MSG_FMT, 0, 0, MSG_ARGS);
     expect_msg(MSG_FMT, MSG_ARGS);
     verdict("ConMsgPrintf 9 inserts", r);
@@ -167,6 +169,12 @@ int main(void)
                           MAKELANGID(LANG_NEUTRAL, SUBLANG_NEUTRAL), MSG_ARGS);
     expect_msg(load(IDS_MSG), MSG_ARGS);
     verdict("ConResMsgPrintfEx 9 inserts", r);
+
+    /* The literal: FormatMessage itself, not only the entry points, must read %3!I64x! whole. */
+    expect_msg(MSG_FMT, MSG_ARGS);
+    lstrcpyW(got, want);
+    lstrcpyW(want, L"-9 two 123456789abcdef Q 4000000000 six 77 eight cafe");
+    verdict("FormatMessageW I64 insert vs literal", 0);
 
     SAY("done VERDICT=%s (%d/%d)\n", failures ? "FAIL" : "PASS", checks - failures, checks);
     return failures;

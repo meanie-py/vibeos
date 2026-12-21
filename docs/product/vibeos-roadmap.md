@@ -1431,25 +1431,6 @@ Each open entry ends with its owner, plan, next step and done-criterion.
      `KUSER_SHARED_DATA`.
   **Owner:** research (item 1), lint-rs (item 3), none (item 2). **Plan:** this entry. **Next:** delete the four `_SYSTEM_*` copies in `client/sysinfo.rs` and use ntdll-sys's types. **Done when:** both marked blocks in `scan_struct_vs_clang.txt` are empty, or each row left has a stated reason.
 
-- **FormatMessage reads a `!I64x!`-style va_list insert as one pointer-sized slot (OPEN, filed
-  2026-12-20 by msvcrt-homebrew; no owner).** kernel32-rust `string/format_msg.rs` keeps the
-  Wine/ReactOS `/* FIXME: handle I64 etc. */` (around line 1182): `get_arg` pulls every insert with
-  `va_arg(ULONG_PTR)`. On i386 an `I64` insert therefore takes 4 of its 8 bytes, and every later
-  insert shifts by one slot. Windows reads it whole: the FormatMessage docs say 64-bit inserts
-  cannot use `FORMAT_MESSAGE_ARGUMENT_ARRAY` and must come through a va_list. 64-bit arches are
-  unaffected, since a slot is 8 bytes there.
-  - Repro: in `tools/payloads/conva/conva.c`, set `MSG_FMT`'s `%3!x!` back to `%3!I64x!` and pass
-    `big` as the 3rd insert, then run `./vibeos-cli smoke --arch i386 --payload conva`. It faults on
-    `0xEE6B2800`, the `%5` value read as `%6`'s string pointer
-    (`/tmp/vibeos-cli/20261220-151414-znj6cG-smoke-i386`).
-  - Fix: on `I64`, take two slots on 32-bit, the way `*` width/precision already consumes an extra
-    one.
-  **Owner:** none (filed by msvcrt-homebrew). **Plan:** in kernel32-rust `string/format_msg.rs`, make
-  `format_insert`/`get_arg` take two va_list slots for an I64 insert on 32-bit targets, as `*` already
-  takes an extra one. **Next:** restore `%3!I64x!` + `big` in `tools/payloads/conva` MSG_FMT/MSG_ARGS as
-  the failing case. **Done when:** conva with the I64 insert passes 6/6 on i386 (unchanged on
-  amd64/arm64).
-
 - **schannel has no live TLS handshake test (OPEN, filed 2026-12-17 by rustconv-speedrun).**
   Smoke never sets up a TLS session, and `schannel-tls-difftest` runs a real handshake only through
   the C backend (`schannel_mbedtls.c`), so in the Rust `mbedtls_ssl_set_bio` /
