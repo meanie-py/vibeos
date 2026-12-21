@@ -226,6 +226,7 @@
 @ stdcall KsValidateClockCreateRequest(ptr ptr)
 @ stdcall KsValidateConnectRequest(ptr long ptr ptr)
 @ stdcall KsValidateTopologyNodeCreateRequest(ptr ptr ptr)
+@ stdcall KsWow64NarrowStreamIrp(ptr)
 @ stdcall KsWriteFile(ptr ptr ptr ptr ptr long long long)
 
 # BEGIN win10-surface stubs

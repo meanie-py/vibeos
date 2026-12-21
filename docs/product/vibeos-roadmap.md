@@ -1320,8 +1320,10 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   `audiosrv.exe` still exits seconds after START, but devices are found without it; unexamined.
   Two notes for the next caller: the device appears ~40 s after the shell (PnP installs
   ac97.inf late), and ac97.sys's render pin takes only stereo, since mmixer does no conversion.
-  **Owner:** smp-bringup. **Next:** land with the KS WoW64 thunk (x64-primary-plan.md). **Done
-  when:** waveprobe passes on amd64 (native and WoW64) on master.
+  The WoW64 half passes on the same branch (KS thunk + `IoIs32bitProcess`), playback and capture:
+  `/tmp/vibeos-cli/20261221-032412-C6itdD-smoke-amd64`.
+  **Owner:** smp-bringup. **Next:** land `wow64-ks-audio`; `audiosrv`'s early exit stays open
+  here once it does. **Done when:** waveprobe passes on amd64 (native and WoW64) on master.
 
 - **Driver write protection covers only drivers loaded after boot, and only on x86/amd64
   (OPEN, filed 2026-12-20 by fex; unowned).** `MiWriteProtectSystemImage`

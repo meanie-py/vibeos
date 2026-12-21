@@ -12,6 +12,8 @@
  * default output, plays a quarter second of tone, waits for WHDR_DONE, and checks the play
  * position moved. Explorer runs the two StartUp builds one after another; each records its
  * failure count under HKCU\Software\vibeos-waveprobe and the second to finish judges both.
+ * It then records an eighth of a second (waveIn), the direction whose stream headers are copied
+ * back to the caller on completion.
  * Verdict: "[WAVEPROBE] done VERDICT=PASS|FAIL". */
 #include <windows.h>
 #include <mmsystem.h>
@@ -116,6 +118,78 @@ static void play(void)
     }
 }
 
+/* Capture: the KS_READ_STREAM direction, where the I/O manager copies the completed
+ * KSSTREAM_HEADERs back into the caller's buffer. From a WoW64 process those headers must come
+ * back 48 bytes wide with DataUsed where the 32-bit struct keeps it; wdmaud.drv reads DataUsed to
+ * set dwBytesRecorded, so a wrong copy-back shows as a buffer that completes empty. */
+static short cap[RATE / 8 * CHANNELS];
+
+static void record(void)
+{
+    WAVEFORMATEX fmt;
+    WAVEHDR hdr;
+    HWAVEIN h = NULL;
+    HANDLE ev = CreateEventW(NULL, FALSE, FALSE, NULL);
+    MMRESULT r;
+    UINT n = waveInGetNumDevs();
+    DWORD t0;
+
+    SAY("waveInGetNumDevs = %u\n", n);
+    if (n == 0) {
+        SAY("FAIL no wave input device\n");
+        failures++;
+        return;
+    }
+    ZeroMemory(&fmt, sizeof(fmt));
+    fmt.wFormatTag = WAVE_FORMAT_PCM;
+    fmt.nChannels = CHANNELS;
+    fmt.nSamplesPerSec = RATE;
+    fmt.wBitsPerSample = 16;
+    fmt.nBlockAlign = 2 * CHANNELS;
+    fmt.nAvgBytesPerSec = RATE * 2 * CHANNELS;
+    r = waveInOpen(&h, WAVE_MAPPER, &fmt, (DWORD_PTR)ev, 0, CALLBACK_EVENT);
+    SAY("waveInOpen = %u\n", r);
+    if (r != MMSYSERR_NOERROR) {
+        SAY("FAIL waveInOpen\n");
+        failures++;
+        return;
+    }
+    WaitForSingleObject(ev, 1000); /* WIM_OPEN */
+    ZeroMemory(&hdr, sizeof(hdr));
+    hdr.lpData = (LPSTR)cap;
+    hdr.dwBufferLength = sizeof(cap);
+    if ((r = waveInPrepareHeader(h, &hdr, sizeof(hdr))) != MMSYSERR_NOERROR ||
+        (r = waveInAddBuffer(h, &hdr, sizeof(hdr))) != MMSYSERR_NOERROR) {
+        SAY("FAIL waveInPrepareHeader/AddBuffer = %u\n", r);
+        failures++;
+        waveInClose(h);
+        return;
+    }
+    t0 = GetTickCount();
+    r = waveInStart(h);
+    SAY("waveInStart = %u\n", r);
+    if (r != MMSYSERR_NOERROR) {
+        SAY("FAIL waveInStart\n");
+        failures++;
+    } else {
+        while (!(hdr.dwFlags & WHDR_DONE) && GetTickCount() - t0 < 15000)
+            WaitForSingleObject(ev, 500);
+        SAY("capture buffer %s after %lu ms, dwBytesRecorded %lu of %lu\n",
+            (hdr.dwFlags & WHDR_DONE) ? "done" : "NOT done", GetTickCount() - t0,
+            hdr.dwBytesRecorded, hdr.dwBufferLength);
+        if (!(hdr.dwFlags & WHDR_DONE) || hdr.dwBytesRecorded != hdr.dwBufferLength) {
+            SAY("FAIL the capture buffer did not fill\n");
+            failures++;
+        }
+    }
+    waveInReset(h);
+    waveInUnprepareHeader(h, &hdr, sizeof(hdr));
+    if ((r = waveInClose(h)) != MMSYSERR_NOERROR) {
+        SAY("FAIL waveInClose = %u\n", r);
+        failures++;
+    }
+}
+
 static void rendezvous(void)
 {
     HKEY k;
@@ -170,6 +244,7 @@ int main(void)
      * load in a process that starts after the device exists. */
     if (wcsstr(GetCommandLineW(), L" --play")) {
         play();
+        record();
         return (int)failures;
     }
     SAY("start\n");

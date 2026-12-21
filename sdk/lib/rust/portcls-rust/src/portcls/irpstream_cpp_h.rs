@@ -59,6 +59,12 @@ unsafe extern "C" fn RemoveHeadList_IRP(QueueHead: PLIST_ENTRY) -> PIRP {
     return core::ptr::null_mut();
 }
 
+unsafe extern "system" {
+    // ks.sys: narrows a stream IRP's headers back to a WoW64 caller's 32-bit KSSTREAM_HEADER
+    // before completion; a no-op for native callers and on 32-bit builds.
+    fn KsWow64NarrowStreamIrp(Irp: PIRP);
+}
+
 #[no_mangle]
 pub unsafe extern "system" fn NewIrpQueue(Queue: *mut *mut IIrpQueue) -> NTSTATUS {
     let This: *mut CIrpQueue = CIrpQueue__new_in_0(
@@ -431,6 +437,8 @@ impl CIrpQueue {
             // store operation length
             (*(*this_).m_Irp).IoStatus.Information = (*IoStack).Parameters.DeviceIoControl.OutputBufferLength as _;
 
+            // a WoW64 caller's headers go back in its 48-byte layout (ks widened them at the probe)
+            KsWow64NarrowStreamIrp((*this_).m_Irp);
             // complete the request
             IoCompleteRequest((*this_).m_Irp, (IO_SOUND_INCREMENT as i8));
 
@@ -739,6 +747,8 @@ impl CIrpQueue {
             // store operation length
             (*Irp).IoStatus.Information = (*IoStack).Parameters.DeviceIoControl.OutputBufferLength as _;
 
+            // a WoW64 caller's headers go back in its 48-byte layout (ks widened them at the probe)
+            KsWow64NarrowStreamIrp(Irp);
             // complete the request
             IoCompleteRequest(Irp, (IO_SOUND_INCREMENT as i8));
         } else {
