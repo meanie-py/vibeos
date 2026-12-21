@@ -1055,16 +1055,16 @@ unsafe fn MmMakeSegmentResident(
             } else if NT_SUCCESS(Status) {
                 // Every frame here came zeroed (MmAllocPage takes MiRemoveZeroPage), so a
                 // short transfer leaves zeros, not an earlier owner's bytes. That is right
-                // past the file's end (an image's raw data is already clamped to it above),
-                // and wrong anywhere else: the page would silently read as zeros.
+                // past the file's end, and wrong anywhere else: the page would silently
+                // read as zeros. So the bytes due are those up to FileSize (the segment
+                // holds the file, so the size is stable).
                 //
-                // An image segment is clamped to its raw data before the read, so all of
-                // it is due. A data file may end inside the read: up to its FileSize (the
-                // segment holds the file, so the size is stable).
+                // Images too: RawLength is the header's SizeOfRawData, never checked against
+                // the file, so the last section of a truncated EXE, or one rounded up
+                // without padding, runs past the end. A read that starts there succeeds
+                // above as END_OF_FILE; one that straddles the end must agree with it.
                 let Header = (*(*Segment).FileObject).FsContext as PFSRTL_COMMON_FCB_HEADER;
-                let Expected = if (*Segment).SegFlags & MM_DATAFILE_SEGMENT == 0 {
-                    ReadLength as usize
-                } else if Header.is_null() {
+                let Expected = if Header.is_null() {
                     0
                 } else {
                     (*Header).FileSize.QuadPart.saturating_sub(FileOffset.QuadPart).clamp(0, ReadLength as i64) as usize
