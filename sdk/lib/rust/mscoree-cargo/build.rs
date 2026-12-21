@@ -15,9 +15,9 @@ fn main() {
     };
 
     let link_order: &[&str] = match arch.as_str() {
-        "x86" => &["engine:uuid", "engine:wine", "engine:crate:wine-rust::TRUE", "engine:oldnames", "body", "import:dbghelp", "import:advapi32", "import:shell32", "import:kernel32_vista", "import:ole32", "import:shlwapi", "import:msvcrt", "import:kernel32", "import:ntdll"],
-        "x86_64" => &["engine:uuid", "engine:wine", "engine:crate:wine-rust::TRUE", "engine:oldnames", "body", "import:dbghelp", "import:advapi32", "import:shell32", "import:kernel32_vista", "import:ole32", "import:shlwapi", "import:msvcrt", "import:kernel32", "import:ntdll"],
-        "aarch64" => &["engine:uuid", "engine:wine", "engine:crate:wine-rust::TRUE", "engine:oldnames", "body", "import:dbghelp", "import:advapi32", "import:shell32", "import:kernel32_vista", "import:ole32", "import:shlwapi", "import:msvcrt", "import:kernel32", "import:ntdll"],
+        "x86" => &["engine:uuid", "engine:crate:wine-rust::TRUE", "engine:oldnames", "body", "import:dbghelp", "import:advapi32", "import:shell32", "import:kernel32_vista", "import:ole32", "import:shlwapi", "import:msvcrt", "import:kernel32", "import:ntdll"],
+        "x86_64" => &["engine:uuid", "engine:crate:wine-rust::TRUE", "engine:oldnames", "body", "import:dbghelp", "import:advapi32", "import:shell32", "import:kernel32_vista", "import:ole32", "import:shlwapi", "import:msvcrt", "import:kernel32", "import:ntdll"],
+        "aarch64" => &["engine:uuid", "engine:crate:wine-rust::TRUE", "engine:oldnames", "body", "import:dbghelp", "import:advapi32", "import:shell32", "import:kernel32_vista", "import:ole32", "import:shlwapi", "import:msvcrt", "import:kernel32", "import:ntdll"],
         _ => unreachable!(),
     };
 

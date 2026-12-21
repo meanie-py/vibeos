@@ -15,9 +15,9 @@ fn main() {
     };
 
     let link_order: &[&str] = match arch.as_str() {
-        "x86" => &["engine:wine", "engine:crate:wine-rust::TRUE", "engine:pseh", "engine:oldnames", "body", "import:version", "import:psapi", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:chkstk", "engine:delayimp_rust"],
-        "x86_64" => &["engine:wine", "engine:crate:wine-rust::TRUE", "engine:pseh", "engine:oldnames", "body", "import:version", "import:psapi", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:delayimp_rust"],
-        "aarch64" => &["engine:wine", "engine:crate:wine-rust::TRUE", "engine:pseh", "engine:oldnames", "body", "import:version", "import:psapi", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:chkstk", "engine:delayimp_rust"],
+        "x86" => &["engine:crate:wine-rust::TRUE", "engine:pseh", "engine:oldnames", "body", "import:version", "import:psapi", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:chkstk", "engine:delayimp_rust"],
+        "x86_64" => &["engine:crate:wine-rust::TRUE", "engine:pseh", "engine:oldnames", "body", "import:version", "import:psapi", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:delayimp_rust"],
+        "aarch64" => &["engine:crate:wine-rust::TRUE", "engine:pseh", "engine:oldnames", "body", "import:version", "import:psapi", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:chkstk", "engine:delayimp_rust"],
         _ => unreachable!(),
     };
 

@@ -18,9 +18,9 @@ fn main() {
     // D3DX10CheckVersion, and lld takes the first definition it meets, so an import
     // ahead of the body exported a thunk to d3dx10_43 instead of this module's own.
     let link_order: &[&str] = match arch.as_str() {
-        "x86" => &["engine:wine", "engine:crate:wine-rust::TRUE", "body", "import:d3dx10_43", "import:d3dx10_39", "import:d3dx10_37", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:oldnames"],
-        "x86_64" => &["engine:wine", "engine:crate:wine-rust::TRUE", "body", "import:d3dx10_43", "import:d3dx10_39", "import:d3dx10_37", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:oldnames"],
-        "aarch64" => &["engine:wine", "engine:crate:wine-rust::TRUE", "body", "import:d3dx10_43", "import:d3dx10_39", "import:d3dx10_37", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:oldnames"],
+        "x86" => &["engine:crate:wine-rust::TRUE", "body", "import:d3dx10_43", "import:d3dx10_39", "import:d3dx10_37", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:oldnames"],
+        "x86_64" => &["engine:crate:wine-rust::TRUE", "body", "import:d3dx10_43", "import:d3dx10_39", "import:d3dx10_37", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:oldnames"],
+        "aarch64" => &["engine:crate:wine-rust::TRUE", "body", "import:d3dx10_43", "import:d3dx10_39", "import:d3dx10_37", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:oldnames"],
         _ => unreachable!(),
     };
 

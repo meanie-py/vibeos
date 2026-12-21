@@ -302,10 +302,6 @@ pub const HAND_NAMED_PLUMBING: &[(&str, &str)] = &[
         "Itanium-mangled TaskbarSettings::Save/Load entry points forwarding to explorer-rust",
     ),
     (
-        "dll/win32/netid/netid_varargs_shim.c",
-        "va_start trampoline: FormatMessageBox -> netid-rust",
-    ),
-    (
         "drivers/bus/acpi/acpi_printf_shim.c",
         "va_start trampoline: AcpiOsPrintf -> acpi-rust AcpiOsVprintf",
     ),
