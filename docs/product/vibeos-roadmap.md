@@ -1339,6 +1339,25 @@ The committed home for open bugs (was: agent MEMORY.md, which other agents never
 Field-manual § pointers hold the full writeups. **Update on state change.**
 Each open entry ends with its owner, plan, next step and done-criterion.
 
+- **i386: services.exe dies of a loader-lock deadlock after `MmMdl` drains memory (OPEN, seen
+  once, filed 2026-12-21 by fex).** Conformance `20261221-093028-GvPhrQ` (`39310caa38a`, smp 2):
+  at 480 s, in the boot's only sweep, services.exe (pid 236) raised 0xC0000194
+  (`STATUS_POSSIBLE_DEADLOCK`) and csrss killed it. The snapshot rewind that breaks amd64's second
+  sweep can't be the cause, because this boot had no second sweep. Copy of the run:
+  `~/vibeos-rust-staging/tebswitch-hang/runs/` on the build host.
+  **The lock is ntdll's `LdrpLoaderLock`** (0x7E0E9044). The waiter, tid 0x488, was a thread
+  starting up: `KiUserApcDispatcher`, `LdrpInit`, `LdrpInitializeThread`,
+  `RtlEnterCriticalSection`. That is resolved against the ntdll whose code matches every logged
+  return address. **The owner, tid 0x5AC, is unknown:** nothing in the log says what it was doing.
+  Timing: the report takes two 150 s waits, so this one began near 180 s. `MmMdl` had just drained
+  physical memory (`[MM] prototype demand-zero fault out of pages`, 179.5 s; test end, 180.1 s), and
+  its kmtest_.exe then timed out. A loader-lock holder stuck or lost on a failed page fault would
+  fit; that is inference. `WrFreePage=1` in the census is the idle zero-page thread, not a clue.
+  **Owner:** fex. **Plan:** name the owner thread at the deadlock. **Next:** print the owner's
+  state, wait reason and stack when `RtlpWaitForCriticalSection` reports, then repeat
+  `MmMdl` on i386 (cut `tools/payloads/kmtest/kmtest-tests-i386.txt` down to it). **Done when:** the owner's wait is
+  explained and fixed, and 20 `MmMdl` runs leave services.exe alive.
+
 - **WoW64 CSR marshalling: BASESRV and USERSRV are still hand cases (OPEN, filed 2026-12-20 by
   fex).** CONSRV now goes through a generated table (`wow64-rust/src/wow64/csr_layout.rs`, from
   `tools/codegen csr-layout`; the `committed_drift` lint re-runs the generator against clang's
