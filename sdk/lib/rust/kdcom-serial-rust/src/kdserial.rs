@@ -16,7 +16,14 @@ use crate::SharedUserData;
 // KD_DEBUGGER_NOT_PRESENT is a cross-DLL ntoskrnl DATA export. Declared via
 // raw-dylib so rustc emits the `__imp_` thunk (a plain extern static won't link
 // cross-DLL on i386). The kddll.h alias maps it to KdDebuggerNotPresent.
-#[link(name = "ntoskrnl.exe", kind = "raw-dylib", modifiers = "+verbatim")]
+// Only as a DLL (kdcom.dll): `embedded` links this crate INTO ntoskrnl (kd-rust), where the
+// symbol is the kernel's own, and the raw-dylib then made the i386 kernel import from
+// itself. FreeLdr never snaps a self-import, so the IAT slot kept its hint/name RVA and
+// MiBuildImportsForBootDrivers' "Broken IAT entry" check bugchecked the boot.
+#[cfg_attr(
+    not(feature = "embedded"),
+    link(name = "ntoskrnl.exe", kind = "raw-dylib", modifiers = "+verbatim")
+)]
 extern "C" {
     #[allow(improper_ctypes)]
     static mut KdDebuggerNotPresent: BOOLEAN;

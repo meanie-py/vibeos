@@ -1138,7 +1138,10 @@ pub unsafe extern "C" fn MountMgrMountedDeviceArrival(
             &raw mut CSymLinkBuffer as *mut u16,
             7,
         );
-        RtlInitUnicodeString(&raw mut CSymLink, &CUNC as *const u16);
+        // The letter is patched into the local copy (mountmgr.c:1024). Pointing at the
+        // immutable CUNC wrote into the image's read-only data: BUGCHECK 0xBE once driver
+        // sections are write-protected.
+        RtlInitUnicodeString(&raw mut CSymLink, &raw mut CSymLinkBuffer as *mut u16);
         Letter = 'D' as u16;
         while Letter as i32 <= 'Z' as i32 {
             *CSymLink.Buffer.offset(CUNC_LETTER_POSITION) = Letter;
