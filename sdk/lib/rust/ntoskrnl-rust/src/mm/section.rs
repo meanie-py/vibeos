@@ -733,7 +733,7 @@ unsafe fn MiWritePage(
     MmBuildMdlFromPages(Mdl, core::ptr::addr_of!(Page));
     (*Mdl).MdlFlags |= 0x02; // MDL_PAGES_LOCKED — caller pre-locked the page
 
-    let Status = token.page_io(Mdl, false, |mdl, event, iosb| {
+    let (Status, _) = token.page_io(Mdl, false, |mdl, event, iosb| {
         IoSynchronousPageWrite(FileObject, mdl, &raw mut FileOffset, event, iosb)
     });
 
@@ -907,37 +907,6 @@ unsafe fn MiCopyFromUserPage(DestPage: PFN_NUMBER, SrcAddress: *const core::ffi:
     STATUS_SUCCESS
 }
 
-/// The bytes a paging read of `Length` at `FileOffset` must transfer. Image segments are
-/// clamped to their raw data before the read, so all of it. A data file may end inside the
-/// read: up to its FileSize (the caller holds the file, so the size is stable).
-unsafe fn MiPageReadExpectedBytes(Segment: PMM_SECTION_SEGMENT, FileOffset: i64, Length: ULONG) -> usize {
-    let Length = Length as usize;
-    if (*Segment).SegFlags & MM_DATAFILE_SEGMENT == 0 {
-        return Length;
-    }
-    let FileObject = (*Segment).FileObject;
-    if FileObject.is_null() || (*FileObject).FsContext.is_null() {
-        return 0;
-    }
-    let FileSize = (*((*FileObject).FsContext as PFSRTL_COMMON_FCB_HEADER)).FileSize.QuadPart;
-    core::cmp::min(Length as i64, core::cmp::max(FileSize - FileOffset, 0)) as usize
-}
-
-/// A paging read that succeeded with fewer bytes than the file holds there (first 32 per
-/// boot). The caller fails it: mapping the page would read the missing bytes as zeros. A
-/// full amd64 boot logged none (every file system on the boot path reports `Information`).
-#[cold]
-unsafe fn MiReportShortPageRead(Segment: PMM_SECTION_SEGMENT, FileOffset: i64, Length: ULONG, Expected: usize, Transferred: usize) {
-    static N: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
-    if N.fetch_add(1, core::sync::atomic::Ordering::Relaxed) < 32 {
-        ntkrnl_sys::driver_ddk::DbgPrint(
-            c"[MM] short paging read: fo=%p off=%I64x len=%lx expected=%Ix got=%Ix image=%u\n".as_ptr(),
-            (*Segment).FileObject, FileOffset, Length, Expected, Transferred,
-            ((*Segment).SegFlags & MM_DATAFILE_SEGMENT == 0) as u32,
-        );
-    }
-}
-
 unsafe fn MmMakeSegmentResident(
     token: RunToken<'_, BelowDispatch>,
     Segment: PMM_SECTION_SEGMENT, Offset: i64, Length: ULONG,
@@ -1076,7 +1045,7 @@ unsafe fn MmMakeSegmentResident(
             // consumes its own brand even when completion is synchronous.
             debug_assert!(ntkrnl_sys::ke::KeGetCurrentIrql() == APC_LEVEL as KIRQL);
             let (mut Status, Transferred) = waits.step(|token| {
-                token.page_io_counted(Mdl, executable, |mdl, event, iosb| {
+                token.page_io(Mdl, executable, |mdl, event, iosb| {
                     IoPageRead((*Segment).FileObject, mdl, &raw mut FileOffset, event, iosb)
                 })
             });
@@ -1088,11 +1057,29 @@ unsafe fn MmMakeSegmentResident(
                 // short transfer leaves zeros, not an earlier owner's bytes. That is right
                 // past the file's end (an image's raw data is already clamped to it above),
                 // and wrong anywhere else: the page would silently read as zeros.
-                let Expected = MiPageReadExpectedBytes(Segment, FileOffset.QuadPart, ReadLength);
+                //
+                // An image segment is clamped to its raw data before the read, so all of
+                // it is due. A data file may end inside the read: up to its FileSize (the
+                // segment holds the file, so the size is stable).
+                let Header = (*(*Segment).FileObject).FsContext as PFSRTL_COMMON_FCB_HEADER;
+                let Expected = if (*Segment).SegFlags & MM_DATAFILE_SEGMENT == 0 {
+                    ReadLength as usize
+                } else if Header.is_null() {
+                    0
+                } else {
+                    (*Header).FileSize.QuadPart.saturating_sub(FileOffset.QuadPart).clamp(0, ReadLength as i64) as usize
+                };
                 if Transferred < Expected {
                     // Map nothing rather than zeros the file does not hold: fail the read,
                     // and the unwind below frees the frames and clears the wait slots.
-                    MiReportShortPageRead(Segment, FileOffset.QuadPart, ReadLength, Expected, Transferred);
+                    static SHORT_READS: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+                    if SHORT_READS.fetch_add(1, core::sync::atomic::Ordering::Relaxed) < 32 {
+                        ntkrnl_sys::driver_ddk::DbgPrint(
+                            c"[MM] short paging read: fo=%p off=%I64x len=%lx expected=%Ix got=%Ix image=%u\n".as_ptr(),
+                            (*Segment).FileObject, FileOffset.QuadPart, ReadLength, Expected, Transferred,
+                            ((*Segment).SegFlags & MM_DATAFILE_SEGMENT == 0) as u32,
+                        );
+                    }
                     Status = STATUS_IN_PAGE_ERROR;
                 }
             }

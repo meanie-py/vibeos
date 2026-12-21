@@ -1049,7 +1049,7 @@ fn paging_case(flags: u8) {
     ddk::WAITING.store(false, Ordering::Relaxed);
     // SAFETY: this mock IRP never retains storage. An already signaled
     // pending completion must still take status from the pinned IOSB.
-    let result = unsafe {
+    let (result, information) = unsafe {
         token::with_token::<token::Passive, _>(|token| {
             token.page_io(&raw mut mdl, code, |p, event, iosb| {
                 if driver_map {
@@ -1058,6 +1058,7 @@ fn paging_case(flags: u8) {
                 }
                 if pending {
                     (*iosb).__bindgen_anon_1.Status = status;
+                    (*iosb).Information = 0x40;
                     ddk::KeSetEvent(event, 0, 0);
                     0x103
                 } else {
@@ -1067,6 +1068,8 @@ fn paging_case(flags: u8) {
         })
     };
     assert_eq!(result, status);
+    // The byte count comes from the completed IOSB, not from before the wait.
+    assert_eq!(information, if pending { 0x40 } else { 0 });
     assert_eq!(ddk::WAITING.load(Ordering::Relaxed), pending);
     let sync = code && !failed;
     let expected =

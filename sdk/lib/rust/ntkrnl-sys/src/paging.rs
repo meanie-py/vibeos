@@ -36,6 +36,10 @@ impl<L: Waitable> RunToken<'_, L> {
     /// Submit one read or synchronous write. Complete and clean up before
     /// giving the descriptor back, even on an I/O error.
     ///
+    /// Returns the status and the byte count from the IOSB's `Information`. A paging
+    /// read that succeeds but transfers fewer bytes than asked leaves the rest of its
+    /// pages as they were; only the caller knows how many bytes the file had there.
+    ///
     /// # Safety
     /// Supply a fresh private MDL of locked, cacheable pages, with valid
     /// length and PFNs. No borrowed mappings, partial MDLs or nonpaged
@@ -46,24 +50,6 @@ impl<L: Waitable> RunToken<'_, L> {
     /// request instruction synchronization for executable reads only.
     #[inline]
     pub unsafe fn page_io(
-        self,
-        mdl: ddk::PMDL,
-        executable: bool,
-        submit: impl FnOnce(ddk::PMDL, ddk::PKEVENT, ddk::PIO_STATUS_BLOCK) -> i32,
-    ) -> i32 {
-        // SAFETY: the caller upholds page_io_counted's contract, which is this one's.
-        unsafe { self.page_io_counted(mdl, executable, submit) }.0
-    }
-
-    /// `page_io`, also returning the byte count the driver reported in the IOSB's
-    /// `Information`. A paging read that succeeds but transfers fewer bytes than asked
-    /// leaves the rest of its pages as they were before the read; only the caller knows
-    /// how many bytes the file really had there.
-    ///
-    /// # Safety
-    /// As for `page_io`.
-    #[inline]
-    pub unsafe fn page_io_counted(
         self,
         mdl: ddk::PMDL,
         executable: bool,
