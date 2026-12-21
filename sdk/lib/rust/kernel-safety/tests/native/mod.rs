@@ -94,12 +94,21 @@ pub(crate) mod ke {
         RELEASES.fetch_add(1, Relaxed);
     }
 
+    // cpu::pinned_prcb's unpinned path. The kernel stops there, so the model does too.
+    pub fn KeBugCheckEx(code: u32, p1: usize, p2: usize, p3: usize, p4: usize) -> ! {
+        panic!("bugcheck {code:#x} ({p1:#x}, {p2:#x}, {p3:#x}, {p4:#x})")
+    }
+
     // These other guard paths have no host implementation. Linking a
     // test that uses one should fail until its contract is modeled.
     unsafe extern "system" {
         pub fn KeAcquireSpinLockAtDpcLevel(word: PKSPIN_LOCK);
         pub fn KeReleaseSpinLockFromDpcLevel(word: PKSPIN_LOCK);
     }
+}
+
+pub(crate) mod bugcodes {
+    pub const IRQL_NOT_GREATER_OR_EQUAL: u32 = 0x9;
 }
 
 #[allow(unused_unsafe)]

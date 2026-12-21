@@ -125,6 +125,8 @@ MmMdl
 # with protection-mask 0 → malformed 0b01 L3 descriptor → infinite re-fault (hang, no bugcheck).
 # Check restored in mm/section.rs + fail-loud tripwire in arm64 MmCreateVirtualMappingUnsafeEx.
 MmSection
+MmUnmapFlush
+MmFlushImage
 # QUARANTINED 2026-07-10 (amd64 sweep 4): BUGCHECK 0xDA SYSTEM_PTE_MISUSE subcode
 # 0x101, P3=tag 'KmRM' — MmAllocateMappingAddress/MmFreeMappingAddress reserved-mapping
 # path (Rust mdlsup.rs). Triage owed; quest doc has details.

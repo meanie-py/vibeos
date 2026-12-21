@@ -10,3 +10,7 @@ edition = "2021"
 
 [lib]
 path = "src/lib.rs"
+
+[dependencies]
+# The two pseh2 volatile globals (sdk/lib/pseh/dummy.c), shared with cmake and engine:pseh.
+seh2-volatile = { path = "../seh2-volatile" }

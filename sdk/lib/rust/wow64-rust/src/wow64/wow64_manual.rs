@@ -914,6 +914,7 @@ pub const WOW64_IOCTL_AFD_SELECT: ULONG = 0x12024;
 pub const WOW64_IOCTL_AFD_GET_TDI_HANDLES: ULONG = 0x12037;
 pub const WOW64_IOCTL_AFD_EVENT_SELECT: ULONG = 0x12087;
 pub const WOW64_IOCTL_AFD_ENUM_NETWORK_EVENTS: ULONG = 0x1208B;
+pub const WOW64_IOCTL_AFD_SUPER_ACCEPT: ULONG = 0x12083;
 
 // pshpack4 in the C (wow64_manual.c's AFD block).
 #[repr(C, packed(4))]
@@ -1102,6 +1103,36 @@ pub struct WOW64_AFD_ACCEPT64 {
     pub SequenceNumber: ULONG,
     pub ListenHandle: ULONGLONG,
 }
+
+// AFD_SUPER_ACCEPT_INFO (AcceptEx). Natural alignment on both sides, NOT pshpack4: shared.h
+// declares it outside the packed block, so the HANDLE after the two BOOLEANs moves every
+// later field (32-bit: 20 bytes, handle at 4; 64-bit: 32 bytes, handle at 8).
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct WOW64_AFD_SUPERACC32 {
+    pub SanActive: u8,
+    pub FixAddressAlignment: u8,
+    pub AcceptHandle: ULONG,
+    pub ReceiveDataLength: ULONG,
+    pub LocalAddressLength: ULONG,
+    pub RemoteAddressLength: ULONG,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct WOW64_AFD_SUPERACC64 {
+    pub SanActive: u8,
+    pub FixAddressAlignment: u8,
+    pub AcceptHandle: ULONGLONG,
+    pub ReceiveDataLength: ULONG,
+    pub LocalAddressLength: ULONG,
+    pub RemoteAddressLength: ULONG,
+}
+
+const _: () = assert!(core::mem::size_of::<WOW64_AFD_SUPERACC32>() == 20);
+const _: () = assert!(core::mem::offset_of!(WOW64_AFD_SUPERACC32, AcceptHandle) == 4);
+const _: () = assert!(core::mem::size_of::<WOW64_AFD_SUPERACC64>() == 32);
+const _: () = assert!(core::mem::offset_of!(WOW64_AFD_SUPERACC64, AcceptHandle) == 8);
 
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -7604,7 +7635,9 @@ unsafe extern "C" fn Wow64Manual_NtRequestWaitReplyPort(a: *mut ULONG) -> NTSTAT
     return St;
 }
 
-unsafe extern "C" fn Wow64pIoctlBadArg(Who: *const i8, Why: *const i8) -> NTSTATUS {
+// Safe: it only names the status (the diagnostic print is compiled out); the pointers are not read.
+extern "C" fn Wow64pIoctlBadArg(Who: *const i8, Why: *const i8) -> NTSTATUS {
+    let _ = (Who, Why);
     // DbgPrint("[WOW64] %s: malformed 32-bit IOCTL payload: %s\n", Who, Why);
     WOW64_STATUS_INVALID_PARAMETER
 }
@@ -8168,6 +8201,45 @@ unsafe extern "C" fn Wow64pIoctlAfdAccept(Fn: WOW64_IOCTL_FN, a: *mut ULONG, Who
     );
 }
 
+/* IOCTL_AFD_SUPER_ACCEPT: widen AcceptHandle. The output buffer is plain bytes (receive data
+ * and two sockaddrs) and needs no shape. afd keeps a pointer to this input until the accept
+ * completes (listen.rs: DriverContext[0], read by SatisfyPreAccept), so the widened copy must
+ * outlive the IRP: Wow64pIoctlCall waits for it, which makes a 32-bit AcceptEx return only once
+ * a client connects (the marshalled-IOCTL trade-off, wow64-plan.md M15c). */
+unsafe extern "C" fn Wow64pIoctlAfdSuperAccept(Fn: WOW64_IOCTL_FN, a: *mut ULONG, Who: *const i8) -> NTSTATUS {
+    let In32: *const WOW64_AFD_SUPERACC32 = *a.add(6) as ULONG_PTR as *const WOW64_AFD_SUPERACC32;
+    let mut Iosb64 = WOW64_IO_STATUS_BLOCK64_M { Status: 0, Information: 0 };
+    let File: HANDLE = *a.add(0) as LONG as LONG_PTR as HANDLE;
+    let Event: HANDLE = *a.add(1) as LONG as LONG_PTR as HANDLE;
+
+    if In32.is_null() || (*a.add(7) as usize) < core::mem::size_of::<WOW64_AFD_SUPERACC32>() {
+        return Wow64pIoctlBadArg(Who, b"input shorter than AFD_SUPER_ACCEPT_INFO\0".as_ptr() as *const i8);
+    }
+    let g = core::ptr::read_unaligned(In32);
+    let mut In64 = WOW64_AFD_SUPERACC64 {
+        SanActive: g.SanActive,
+        FixAddressAlignment: g.FixAddressAlignment,
+        // Handles sign-extend (INVALID_HANDLE_VALUE and the pseudo-handles stay themselves).
+        AcceptHandle: g.AcceptHandle as LONG as LONG_PTR as ULONGLONG,
+        ReceiveDataLength: g.ReceiveDataLength,
+        LocalAddressLength: g.LocalAddressLength,
+        RemoteAddressLength: g.RemoteAddressLength,
+    };
+    let St = Wow64pIoctlCall(
+        Fn,
+        File,
+        Event,
+        core::ptr::addr_of_mut!(Iosb64),
+        *a.add(5),
+        core::ptr::addr_of_mut!(In64) as PVOID,
+        core::mem::size_of::<WOW64_AFD_SUPERACC64>() as ULONG,
+        *a.add(8) as ULONG_PTR as PVOID,
+        *a.add(9),
+        Who,
+    );
+    Wow64pFinishIosb(St, File, core::ptr::addr_of_mut!(Iosb64), *a.add(4), Who)
+}
+
 unsafe extern "C" fn Wow64pIoctlAfdTdiHandles(Fn: WOW64_IOCTL_FN, a: *mut ULONG, Who: *const i8) -> NTSTATUS {
     let Out32: *mut WOW64_AFD_TDIH32 = *a.offset(8 as isize) as ULONG_PTR as *mut WOW64_AFD_TDIH32;
     let mut Iosb64: WOW64_IO_STATUS_BLOCK64_M = WOW64_IO_STATUS_BLOCK64_M { Status: 0, Information: 0 };
@@ -8258,6 +8330,14 @@ unsafe extern "C" fn Wow64pIoControl(Fn: WOW64_IOCTL_FN, a: *mut ULONG, Who: *co
         WOW64_IOCTL_AFD_ACCEPT => {
             return Wow64pQueueIoApc(
                 Wow64pIoctlAfdAccept(Fn, a, Who),
+                *a.add(2 as usize),
+                *a.add(3 as usize),
+                *a.add(4 as usize),
+            );
+        }
+        WOW64_IOCTL_AFD_SUPER_ACCEPT => {
+            return Wow64pQueueIoApc(
+                Wow64pIoctlAfdSuperAccept(Fn, a, Who),
                 *a.add(2 as usize),
                 *a.add(3 as usize),
                 *a.add(4 as usize),

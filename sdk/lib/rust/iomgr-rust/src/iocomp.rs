@@ -116,6 +116,7 @@ unsafe fn IopUnloadSafeCompletionInner(
 }
 
 unsafe fn IopFreeMiniPacket(Packet: PIOP_MINI_COMPLETION_PACKET) {
+    // PRCB: stale-ok, statistics only: a migrated thread counts on the CPU it left
     let Prcb = KeGetCurrentPrcb();
     let mut List: PNPAGED_LOOKASIDE_LIST;
 
@@ -193,6 +194,7 @@ pub unsafe extern "system" fn IoSetIoCompletion(
     let ApcContext = opaque_ptr(ApcContext);
     let Queue = IoCompletion as PKQUEUE;
     let mut List: PNPAGED_LOOKASIDE_LIST;
+    // PRCB: stale-ok, statistics only: a migrated thread counts on the CPU it left
     let Prcb = KeGetCurrentPrcb();
     let mut Packet: PIOP_MINI_COMPLETION_PACKET;
 

@@ -1,5 +1,8 @@
 # Build-cost plan (lint-rs, 2026-12-19)
 
+**Status (2026-12-20):** order items 1-3 landed. Owner: lint-rs. **Next:** re-measure the table below, then decide
+on item 4. **Done when** the re-measurement is recorded and amd64 and arm64 have passed the seeding proofs or been declined.
+
 ## Where the hours go
 
 660 green full builds, started 2026-12-16 14:19 to 12-19 20:41. **Build-hours are each build's duration added up, not clock time.**
@@ -33,9 +36,9 @@ Steps come from process names sampled every 100 ms, so a linker the sampler does
 
 ## Order
 
-1. **Land cell-fanout** (built, in its final checks): most-cells rebuilds caused by adding a crate or by a test-only tooling edit stop. How much of the 263.6 summed build-hours that removes is unknown; re-measure after it lands.
-2. **Seeded build dirs**: built and proven for i386, below.
-3. **Whole-cell cache hits**, only if most-cells rebuilds are still large after 1 and 2.
+1. **Cell-fanout: landed 2026-12-19** (`607d16244b8`): most-cells rebuilds caused by adding a crate or by a test-only tooling edit stop. How much of the 263.6 summed build-hours that removes is unknown; re-measure.
+2. **Seeded build dirs: landed for i386, and arm64 since its proofs passed 2026-12-21** (`ccac8a629c7`, published by `land` since `1292f2f9396`), below.
+3. **Whole-cell cache hits: landed 2026-12-19** (`b2f53cf6b2a`; lanes share hits since `3db2a56d3b5`), without waiting for the re-measurement.
 4. Build-script time (34% of a cell): find out what it does. Not started.
 5. Slot reclaiming, below. Not needed now.
 
@@ -48,12 +51,16 @@ worktree had a usable build 210 s into the run (119 s cloning and dating sources
 **Publishing.** `land --direct` publishes i386 right after its push, from the build its gate just made, and after releasing the land lock. It waits
 for the push because `--seed` needs a commit every lane can have behind it. A landing that skipped its gate (docs only) keeps the last snapshot. A failure
 is a warning: the landing stands, and the last snapshot keeps serving. `build --publish-seed` does the same by hand. `gate` alone never publishes.
+On disk a fresh snapshot is reflinked and costs almost nothing (30.28 GiB shared, 0.06 GiB its own, by FIEMAP, 2026-12-20; `du` shows the apparent
+size). As the build it was cloned from moves on, the snapshot keeps the old blocks alive, so its real cost grows towards that full size until the
+next publish replaces it.
 A snapshot holds the build dir, that arch's directories under `sdk/lib/rust/target`, the store identity stamp, the commit and the toolchain,
 in `~/.local/share/vibeos/seeds/<arch>`. Lanes clone it, never a live tree. It pins old blocks as the live tree moves on: at worst its
 full apparent size, about 15 GiB.
 
-**i386 only, for now.** amd64 and arm64 have had no seeded-against-cold comparison. `cli_seed::LANDED` lists what `land` publishes; add an arch
-there once proofs 1, 2 and 4 pass for it.
+**i386 and arm64; amd64 next.** `cli_seed::LANDED` lists what `land` publishes; an arch goes in once proofs 1, 2 and 4 pass for it.
+amd64's proof 1 failed on 44ecefc1a1a: a cold amd64 tree never staged the eleven x86-64 ladder guests, because they were never owed when absent
+(`ladder::guests_to_refresh`), and the seeded tree had them only because the seed carried build-amd64's import libraries. Its proofs rerun once that fix lands.
 
 **After merging master, build warm.** `--seed` starts a build that is not there, and refuses one that is. Don't delete a build dir to seed again: what
 that would save has not been measured, and beside another arch's build it saves little, because no source may then be dated older and
@@ -80,6 +87,13 @@ options or storage shards: the build's own configure step does, so seeding with 
    dated to look current has not been planted in a real build.
 4. Passed. An unchanged rebuild of the seeded tree ran 0 cells.
 
+**Proof (arm64, 2026-12-21, master 3fe75a11451),** media compared file by file, inside the ramdisk image too:
+1. Passed. 1,235 entries, 0 differ. Cold 2,534 s and 709 cells; seeded 709 s and 0 cells (the seed itself 56 s).
+2. Passed. The edits of the i386 proof, built seeded and incrementally: 3 cells each, 0 entries differ; against the pre-edit media 3 differ
+   (`acpi.sys`, `where.exe`, `wscript.exe`), so the comparison sees them.
+3. Passed. A `.rc` edit reverted and dated 2001 left `where.exe` differing, and the comparison reported it.
+4. Passed. An unchanged rebuild ran 0 cells in 159 s, and the media did not change.
+
 A new header that shadows another is still missed, as in any incremental build.
 
 The user approved this exception to "never hand-copy a `build-*` dir". Copying one by hand stays forbidden.
@@ -88,7 +102,7 @@ The user approved this exception to "never hand-copy a `build-*` dir". Copying o
 
 Not worth it alone: skipping only the linker saves at most 18% of a cell's running time, probably about 2%. The useful form is to skip the whole cell:
 hash its recorded inputs, command line and toolchain before cargo starts, and restore the PE, import library and depfile. That also skips the build
-script and cargo, but the edge still queues for a slot unless the check runs outside the broker. It overlaps with seeding, hence third.
+script and cargo, but the edge still queues for a slot unless the check runs outside the broker. It overlaps with seeding, hence third. Landed as `tools/vibeos-test/src/cell_cache.rs` (`b2f53cf6b2a`), which runs in front of the broker.
 
 ## Reclaiming idle slots
 

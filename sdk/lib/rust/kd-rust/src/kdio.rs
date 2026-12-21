@@ -989,7 +989,7 @@ pub unsafe extern "system" fn KdSendPacket(
                     == (RtlpBreakWithStatusInstruction as *const () as usize)
             {
                 let ContextRecord: PCONTEXT =
-                    core::ptr::addr_of_mut!((*KeGetCurrentPrcb()).ProcessorState.ContextFrame);
+                    core::ptr::addr_of_mut!((*ntkrnl_sys::cpu::pinned_prcb()).ProcessorState.ContextFrame);
 
                 #[cfg(target_arch = "x86")]
                 let Status: ULONG = (*ContextRecord).Eax;

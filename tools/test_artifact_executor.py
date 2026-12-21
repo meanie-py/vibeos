@@ -26,7 +26,14 @@ from pathlib import Path
 import pytest
 
 from tools import artifact_executor as executor
+from tools.artifact_executor import PIN as _EXECUTOR_PIN
 from tools.artifact_executor import WORKSPACE, launch, normalize, run
+
+# The stable pin as the Rust side exports it (vibeos-build toolchain_pin.rs reads
+# rust-toolchain.toml): a bump edits one line, not every fixture. Not parsed here: the
+# tooling Python is 3.10, which has no tomllib.
+PIN_TOOLCHAIN = Path.home() / ".rustup/toolchains" / _EXECUTOR_PIN
+PIN = _EXECUTOR_PIN.removesuffix("-x86_64-unknown-linux-gnu")
 
 
 def write(root, relative, text):
@@ -66,7 +73,7 @@ def test_projection_preserves_dependency_features_without_dev_or_other_members(t
     }
     destination = tmp_path / "projection"
     result = normalize(snapshot, projection, destination)
-    toolchain = Path.home() / ".rustup/toolchains/1.92.0-x86_64-unknown-linux-gnu"
+    toolchain = PIN_TOOLCHAIN
     environment = {
         "RUSTC": str(toolchain / "bin/rustc"),
         "HOME": str(tmp_path),

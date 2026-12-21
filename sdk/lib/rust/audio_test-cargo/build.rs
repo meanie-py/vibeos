@@ -15,9 +15,9 @@ fn main() {
     };
 
     let link_order: &[&str] = match arch.as_str() {
-        "x86" => &["engine:c:libsamplerate", "import:setupapi", "import:ksuser", "import:msvcrt", "import:kernel32", "body", "import:ntdll", "engine:oldnames"],
-        "x86_64" => &["engine:c:libsamplerate", "import:setupapi", "import:ksuser", "import:msvcrt", "import:kernel32", "body", "import:ntdll", "engine:oldnames"],
-        "aarch64" => &["engine:c:libsamplerate", "import:setupapi", "import:ksuser", "import:msvcrt", "import:kernel32", "body", "import:ntdll", "engine:oldnames"],
+        "x86" => &["engine:c:libsamplerate", "body", "import:setupapi", "import:ksuser", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:oldnames"],
+        "x86_64" => &["engine:c:libsamplerate", "body", "import:setupapi", "import:ksuser", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:oldnames"],
+        "aarch64" => &["engine:c:libsamplerate", "body", "import:setupapi", "import:ksuser", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:oldnames"],
         _ => unreachable!(),
     };
 

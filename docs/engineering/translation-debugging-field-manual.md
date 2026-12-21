@@ -1054,8 +1054,16 @@ float pointers, float struct fields. Fixes:
   supplied the name first. C bodies were objects, which always link. It LINKED cleanly (lld's
   `was replaced` fires only on some collisions), so a cell "that links" is no evidence. Fix:
   body ahead of the first `import:` (cells/graph.rs `body_before_imports`; `port flip` applies
-  the same rule). Guard: binary lint `scan_export_thunks` (tools/vibeos-lint/src/binary/simple.rs)
-  names an IAT slot from the import table, which catches it on a stripped image.
+  the same rule). Guards: binary lint `scan_export_thunks` (tools/vibeos-lint/src/binary/simple.rs)
+  names an IAT slot from the import table, which catches it on a stripped image; and
+  `scan_import_shadows` (binary/import_shadows.rs, every arch, in the strict arch check) catches
+  it for ANY name, exported or not, and for a Rust archive placed after the imports by a
+  transitive cmake library (advapi32's `engine:cryptlib_rust` after `import:ntdll`). It reads
+  the cell's real link line (the build script's `output`), the Rust members' strong definitions
+  and the import libraries' exact decorated thunks, so an i386 cdecl copy beside a stdcall export
+  (which binds nothing) is not a hit. A delay-import table is no evidence either way: a
+  `lib<dll>_delayed.a` is ONE object, so the table lists the whole DLL (shlwapi lists 493
+  shell32 names while its own SHAllocShared runs); disassemble the symbol to see who won.
 - **A crate shared by two modules must not own GUID storage.** Moving d3dcompiler's blob.c into
   `d3dcompiler-common-rust` (linked by the d3dcompiler cells and by d3d10) carried the prelude's
   `port resolve` INITGUID block with it, and link-guard refused d3d10: its dx10guid library
@@ -1562,6 +1570,17 @@ and is source-first.
   when C and Rust sizes disagreed, and the disagreement flipped direction on the next boot.
   **When a C/Rust diff flips direction between runs, look for uninitialized memory in BOTH**:
   dump raw bytes, not the decoded value.
+
+### i386: a bare `pushf` in `asm!` pushes two bytes and shifts the stack
+**Symptom.** i386 dies at `[FLDR] phase: handoff to kernel` with `0x0000000A`, P1 = P4 = an EIP in no
+module and P2 = 0xffffffff, the same values every boot. The trap frame looks like stack words read two
+bytes out of place (`Ebp=47550003 Esp=00034522`). amd64 boots.
+**Cause.** Rust's `asm!` is Intel syntax, where `pushf` on i386 is the 16-bit `pushfw` (`66 9c`). The
+`pop` after it takes four bytes, so ESP ends two too high and a later `ret` goes nowhere. On amd64 the
+same text is `pushfq`, so only i386 breaks, and a type-check says nothing.
+**Fix.** Write `pushfd` / `popfd` on i386 and `pushfq` / `popfq` on amd64; vibeos-lint
+`scan_bare_pushf` rejects the bare form. To check a build:
+`llvm-objdump -d ntoskrnl.exe | grep -A1 pushfw`; a `popl %reg` right after one is this bug.
 
 ## LLVM folds: ud2, captures(none), and the CGU lottery
 
@@ -7125,6 +7144,17 @@ delete a translated `.rs`"), so clear its lint findings in the SAME session or d
 for things correct-as-translated (a deliberately dropped `DPRINT`, a per-module `BCHAR = WCHAR`), not
 for bodies nobody has reviewed.
 
+### A proof gate with a lane switched off doesn't prove the lane's interaction with it
+A new check proven on `gate --no-conformance` (gate 20261220-172256-jE3pw8, all green) bounced the
+integrator's full gate (20261220-205045-AE6rhG). With conformance on, smoke:amd64 boots the kmtest
+conformance media, and winlogon deliberately skips the WoW64 winetest there
+(`[WT] user32:class: skipped - kmtest conformance boot`), so the new winetest grader read every
+subtest as "never reported". The switched-off lane changes what the OTHER lanes boot. That is how
+the gate's lanes interact, and the proof gate had removed exactly that. **Fix:** prove a new check
+in the configuration the integrator runs: all lanes on, `--no-build` at most. A grader that meets
+a deliberate skip reports it as not applicable, with its reason, and only for the subtests the
+guest named (ladder.rs `winetests_skipped`); any other miss stays red.
+
 ### A gate can be RED for reasons that are not in the tree at all
 **Symptom:** a gate goes RED with **no failing test**. **Cause:** the verdict depended on host or
 harness state, not the diff. **Fix:** check the host before you read the artifact, because the artifact
@@ -7356,8 +7386,8 @@ had shipped); `debugstr_w(x)` is a NULL-returning shim here and a live `%s` faul
 wide string with `%S`; when a script rewrites the format argument, scope "strip the trailing cast" to
 *inside* the macro invocation (file-wide it ate the first half of `as *const u8 as *const i8`).
 To DEFINE a varargs function, `rustconv port integrate` writes the pair: an `F_v` twin reading `VaArgs`
-and a generated `rust_varargs_shim.c` trampoline in primitive C types (`variadic_shim.py`; add the shim
-to the cohab CMake list).
+and a varargs-rust `va_entry!` thunk in the crate's `src/va_entries.rs` (`variadic_shim.py` through
+`tools/codegen va-entries`, which also converts an older module's generated `rust_varargs_shim.c`).
 
 **A printf-style callee can take varargs on stable Rust: declare the slots as fixed parameters.** Stable
 cannot *define* a C-variadic (`c_variadic` is nightly), which is why `freeldr-rust`'s `DbgPrint2`/
@@ -11135,6 +11165,51 @@ phase markers at the suspect boundaries, then read the timestamps.
 ---
 
 ## Drivers & real-hardware bring-up
+
+### An installed USB stick prints "Disk error" before FreeLdr
+**Symptom.** Text setup onto a real USB stick succeeds (`[USETUP] installation succeeded`), then
+the board shows SeaBIOS's `Booting from Hard Disk...`, `Disk error`, `Press any key to restart`:
+the FAT32 boot sector ran and its first read failed. QEMU's `install-smoke --target usb` passed.
+**Cause.** vfatlib (C and translated Rust alike) treated `MediaType == FixedMedia` as "hard disk"
+and anything else as a floppy. A stick reports `RemovableMedia` (removable *hard disk*; floppies
+have their own `F3_*`/`F5_*` types), so the partition was formatted as a superfloppy: no
+`IOCTL_DISK_GET_PARTITION_INFO_EX`, offset 0, HiddenSectors 0, the whole disk's length, BPB drive
+0x00. fat32.S uses the BPB drive unless it is 0xFF, so it read floppy 0, and would have read
+LBA 14 of the disk instead of the partition's. QEMU's install disk was `usb-storage,removable=off`
+(FixedMedia). **Fix.** `is_hard_disk_media` (FixedMedia or RemovableMedia) decides the
+partition query, the cluster size and the BPB drive (`bios_drive_number`). The QEMU stick is now
+`removable=on`, and install-smoke's `_check_vbr` reads the installed disk's MBR and VBR after
+stage 1 and asserts drive 0x80 and HiddenSectors = the partition's start LBA (or 0 on a
+superfloppy: setup lays a blank removable disk out that way). **Also seen once removable:**
+`Assertion failed at drivers/storage/class/disk/geometry.c(1010): TEST_FLAG(...FILE_REMOVABLE_MEDIA)`
+on every capacity read (31 times on the board). The translation of `DiskUpdateRemovableGeometry`
+read `FdoExtension->LowerPdo` (the port driver's PDO) where the C reads `->DeviceObject` (the
+disk FDO); diskwmi.rs made the same slip and passed the PDO to `DiskReadDriveCapacity` as if it
+were the FDO. When a field named `DeviceObject` translates to `LowerPdo`, check every site.
+**Two more traps on the way to a green usb install-smoke (2026-12-19):** a *blank* removable
+disk reads as a superfloppy, and vfatlib took the disk driver's made-up partition type
+(PARTITION_FAT_16 at any size) and formatted 4 GiB as FAT16 with 524030 clusters (mtools then
+reports `Bad FAT entry` garbage); it now sizes the FAT type when the volume starts at byte 0.
+FreeLdr still cannot boot a superfloppy (roadmap), so the test stick is pre-partitioned like a
+bought one. That exposed the regtest CD's boot sector (isobtrt) jumping into *any* first disk
+with a 55AA signature, inactive partition or not: the VM sat in all-zero MBR code at
+0x7DC0 with 0 serial bytes. isoboot.S now also requires an active entry.
+
+### The installed system's second boot hangs starting an AHCI disk
+**Symptom.** After GUI setup, boot 2 of an installed amd64 disk on q35 parks in the disk's START
+(`ClassGetDescriptor` errors, then `[CENSUS] wait profile` with every thread in WrQueue). Boot 1
+is fine. The serial shows `IopInitializeBuiltinDriver: pciide.sys` and `AddDevice PCI\VEN_8086&
+DEV_2922 ... (drv \Driver\pciide)` on boot 2, followed by uniata's own `pci scan match 8086:2922`
+under `Root\UniATA\0000`. **Cause.** Two drivers on one controller. Our default storage is
+uniata (txtsetup.sif and hivesys.inf's CriticalDeviceDatabase; pciide/pciidex/atapi only with
+`build --ata-stack`), but media/inf/hdc.inf is upstream's post-7d33f7503bb file, which binds every
+IDE/SATA controller (by ID, and by CC_0101/0104/0105/0106) to pciide. GUI setup's device install
+followed hdc.inf; on the next boot pciide owned the PCI function, its channels got no atapi, and
+uniata, finding no PnP device, legacy-probed the same AHCI registers. Legacy IDE (i440fx PIIX,
+8086:7010) survives the same double ownership, which hid it. **Fix.** hdc.inf has a
+`UniAta_Inst` section; media/inf/CMakeLists.txt re-points the controller rows to it unless
+`VIBEOS_ATA_STACK` is on. install-smoke's `_check_one_storage_owner` fails any boot that starts
+uniata while pciide takes a PCI controller. **Repro:** `install-smoke --arch amd64-bios --target sata`.
 
 ### A boot driver never gets devices enumerated before it loaded: setup hangs on a real PCH
 **Symptom.** Text setup on a real Intel board (OptiPlex 9020) wedges right after `[UNIATA]

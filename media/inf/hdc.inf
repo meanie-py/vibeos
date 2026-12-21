@@ -378,6 +378,29 @@ ErrorControl   = 1
 ServiceBinary  = %12%\atapi.sys
 LoadOrderGroup = SCSI Miniport
 
+; vibeos: uniata, the default storage driver (VIBEOS_ATA_STACK off). media/inf/CMakeLists.txt
+; re-points the controller rows above from PciIde_Inst to UniAta_Inst in that build, so the
+; driver GUI setup installs is the one text setup and the CriticalDeviceDatabase booted with.
+; Left on PciIde_Inst, pciide took an AHCI controller on the installed system's second boot
+; while uniata, finding no PnP device, legacy-probed the same registers: the disk never started.
+; Mirrors drivers/storage/ide/uniata/uniata_reg.inf.
+
+[UniAta_Inst.NT]
+CopyFiles = UniAta_CopyFiles.NT
+
+[UniAta_CopyFiles.NT]
+uniata.sys
+
+[UniAta_Inst.NT.Services]
+AddService = uniata, 0x00000002, uniata_Service_Inst
+
+[uniata_Service_Inst]
+ServiceType    = 1
+StartType      = 0
+ErrorControl   = 0
+ServiceBinary  = %12%\uniata.sys
+LoadOrderGroup = System Bus Extender
+
 ;-------------------------------- STRINGS -------------------------------
 
 [Strings]

@@ -808,6 +808,7 @@ pub unsafe extern "system" fn IoAllocateIrp(StackSize: CCHAR, ChargeQuota: BOOLE
         Flags |= IRP_QUOTA_CHARGED;
     }
 
+    // PRCB: stale-ok, statistics only: a migrated thread counts on the CPU it left
     Prcb = KeGetCurrentPrcb();
 
     // A lookaside IRP never reaches the pool, so special pool armed for TAG_IRP (or `*`)
@@ -1830,6 +1831,7 @@ pub unsafe extern "system" fn IoFreeIrp(Irp: PIRP) {
     let mut ListType: PP_NPAGED_LOOKASIDE_NUMBER = _PP_NPAGED_LOOKASIDE_NUMBER_LookasideSmallIrpList;
     let Prcb: PKPRCB;
 
+    // PRCB: stale-ok, statistics only: a migrated thread counts on the CPU it left
     Prcb = KeGetCurrentPrcb();
 
     if ((*Irp).AllocationFlags & IRP_LOOKASIDE_ALLOCATION) != 0 {
@@ -2038,8 +2040,11 @@ pub unsafe extern "system" fn IoSetTopLevelIrp(Irp: PIRP) {
 /// Upstream 6567d67b815: whether the IRP's originator (the current thread when `Irp` is
 /// NULL) belongs to a WoW64 process. Drivers (cdrom's ioctl.rs) ask this to decide whether to
 /// thunk a 32-bit IOCTL structure layout; the stub's constant FALSE made every WoW64 caller
-/// look native. A kernel-mode IRP, or one whose UserIosb is a kernel address, cannot have
-/// come from a WoW64 guest.
+/// look native. A kernel-mode IRP cannot have come from a WoW64 guest; otherwise the answer is
+/// the requesting thread's process, as on Windows. UserIosb says nothing about the caller: a
+/// create IRP's points at IopParseDevice's own stack (file.rs), and an earlier "kernel-address
+/// UserIosb means native" test here made every WoW64 IRP_MJ_CREATE read as native, so ks never
+/// saw a 32-bit KSPIN_CONNECT and every 32-bit waveOutOpen failed.
 ///
 /// Divergence: upstream also answers FALSE while `Wow64Process == 1`, a FIXME placeholder
 /// it parks during process init. Our ps never writes that sentinel (NtSetInformationProcess
@@ -2056,9 +2061,7 @@ pub unsafe extern "system" fn IoIs32bitProcess(Irp: PIRP) -> BOOLEAN {
     let Thread: PETHREAD = if Irp.is_null() {
         PsGetCurrentThread()
     } else {
-        if (*Irp).RequestorMode == KernelMode as i8
-            || ((*Irp).UserIosb as usize) > (MmHighestUserAddress as usize)
-        {
+        if (*Irp).RequestorMode == KernelMode as i8 {
             return 0;
         }
         (*Irp).Tail.Overlay.Thread

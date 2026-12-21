@@ -1,6 +1,10 @@
 # rustconv redesign step 1: one owner for a module's build facts
 
-Status: design, 2026-12-05. Evidence: `active-lanes/rustconv-fix-root-causes.md` (at least 66 of
+Status (2026-12-20): built and partly adopted. `tools/codegen module-facts` is on master (`53091f02a90`, `8b7da71fc10`,
+`8d041f774cb`). Callers moved to it: `cpp_com` (`8c94859949b`), the synthesized compile command (`b87111bf96b`),
+`hybrid_closure` (`8d041f774cb`). Owner: none. **Next:** the rest of "Migration order": step 1's `stage_flip`, which is held
+until the translation lanes quiet, then steps 3 and 4. **Done when** no Python re-deriver is left.
+Designed 2026-12-05. Evidence: `active-lanes/rustconv-fix-root-causes.md` (at least 66 of
 176 rustconv defects since 2026-11-01 are one fact computed in two places that disagreed; the
 largest group, 14 commits, is a module's sources, target and flip state).
 

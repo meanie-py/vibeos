@@ -3008,6 +3008,7 @@ static mut CSIDL_Data: [CSIDL_DATA; 118] =
         },
     ];
 
+// nolint: struct-vs-clang (Rust-only: wine/shellpath.c is not compiled; SHAlloc'd at size_of::<Self>() and read only by the Rust vtable methods, COM callers see only the iface pointer)
 #[repr(C)]
 pub struct IApplicationDestinationsImpl {
     pub IApplicationDestinations_iface: IApplicationDestinations,
@@ -3015,6 +3016,7 @@ pub struct IApplicationDestinationsImpl {
 }
 pub type PIApplicationDestinationsImpl = *mut IApplicationDestinationsImpl;
 
+// nolint: struct-vs-clang (Rust-only: wine/shellpath.c is not compiled; SHAlloc'd at size_of::<Self>() and read only by the Rust vtable methods, COM callers see only the iface pointer)
 #[repr(C)]
 pub struct IApplicationDocumentListsImpl {
     pub IApplicationDocumentLists_iface: IApplicationDocumentLists,

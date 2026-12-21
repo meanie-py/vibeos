@@ -1619,7 +1619,7 @@ pub unsafe extern "system" fn KdpReportExceptionStateChange(
 
 #[no_mangle]
 pub unsafe extern "system" fn KdReportProcessorChange() -> ULONG {
-    let current_prcb = KeGetCurrentPrcb();
+    let current_prcb = ntkrnl_sys::cpu::pinned_prcb();
     let context_record = core::ptr::addr_of_mut!((*(current_prcb as *mut _KPRCB)).ProcessorState.ContextFrame);
     let mut exception_record = core::mem::zeroed::<EXCEPTION_RECORD>();
 
@@ -1720,6 +1720,7 @@ pub unsafe extern "system" fn KdEnterDebugger(trap_frame: PVOID, exception_frame
         KdTimerStop.QuadPart = 0;
     }
 
+    // PRCB: stale-ok, host-debugger info with no in-tree reader; same in C
     (*(KeGetCurrentPrcb() as *mut _KPRCB)).DebuggerSavedIRQL = KeGetCurrentIrql();
 
     enable = KeFreezeExecution(trap_frame as PKTRAP_FRAME, exception_frame as PKEXCEPTION_FRAME);

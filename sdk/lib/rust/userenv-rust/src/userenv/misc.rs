@@ -108,11 +108,6 @@ pub struct _ERRORDLG_PARAMS {
 }
 pub type PERRORDLG_PARAMS = *mut _ERRORDLG_PARAMS;
 
-#[repr(C)]
-pub struct DYN_MODULE {
-    pub pszName: PCWSTR,
-    pub pszFuncs: [LPSTR; 4],
-}
 #[no_mangle]
 pub unsafe extern "C" fn AppendBackslash(mut String: LPWSTR) -> LPWSTR {
     let mut Length: ULONG = 0;

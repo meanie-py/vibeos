@@ -295,15 +295,11 @@ static void cycle_root(void)
 static const char RUN_KEY[] = "Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 static const char RUN_VALUE[] = "sysfbpersist";
 
-/* When this boot started, in seconds since 1601: the clock now less the uptime. Two runs in
- * one boot agree to within a few seconds. */
-static ULONGLONG boot_time(void)
-{
-    FILETIME ft;
-    GetSystemTimeAsFileTime(&ft);
-    ULONGLONG now = (((ULONGLONG)ft.dwHighDateTime << 32) | ft.dwLowDateTime) / 10000000ULL;
-    return now - GetTickCount() / 1000;
-}
+/* Created volatile by the run that requests the reboot: the registry drops volatile keys at
+ * every boot, so while it exists this is still that boot. A clock comparison (system time
+ * minus GetTickCount, 60 s slack) did this before and once took the real reboot for the same
+ * boot under TCG (install-smoke 20261219-144833-8irq4I), so the probe never ran its check. */
+static const char BOOT_KEY[] = "Software\\sysfbprobe-reboot-requested";
 
 static int persist(void)
 {
@@ -315,17 +311,10 @@ static int persist(void)
     if (second) {
         /* Explorer runs a Run value registered while it is still working through its
          * startup entries, so the first run's own registration can start a second run in
-         * the same session, as the reboot is under way. The state file names the boot
-         * that wrote it; only a later boot is the second run. */
-        char text[32] = {0};
-        DWORD got = 0;
-        HANDLE f = CreateFileA(state, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
-        if (f != INVALID_HANDLE_VALUE) {
-            ReadFile(f, text, sizeof(text) - 1, &got, NULL);
-            CloseHandle(f);
-        }
-        ULONGLONG then = _strtoui64(text, NULL, 10), now = boot_time();
-        if ((now > then ? now - then : then - now) < 60) {
+         * the same session, as the reboot is under way. Only a later boot is the second run. */
+        HKEY same;
+        if (RegOpenKeyExA(HKEY_LOCAL_MACHINE, BOOT_KEY, 0, KEY_READ, &same) == ERROR_SUCCESS) {
+            RegCloseKey(same);
             SAY("persist: started again in the boot that requested the reboot; nothing to do\n");
             return 0;
         }
@@ -353,16 +342,16 @@ static int persist(void)
         flags = config_flags(root_id);
         CHECK(!up && problem == CM_PROB_DISABLED && (flags & CONFIGFLAG_DISABLED),
               "disable: started=%d problem=%lu ConfigFlags=0x%lx\n", up, problem, flags);
-        /* Written before the Run value can fire: see the same-boot check above. */
+        /* Before the Run value can fire: see the same-boot check above. */
+        HKEY boot;
+        CHECK(RegCreateKeyExA(HKEY_LOCAL_MACHINE, BOOT_KEY, 0, NULL, REG_OPTION_VOLATILE, KEY_READ, NULL, &boot,
+                              NULL) == ERROR_SUCCESS,
+              "creating the volatile key %s failed\n", BOOT_KEY);
+        RegCloseKey(boot);
         HANDLE f = CreateFileA(state, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
         CHECK(f != INVALID_HANDLE_VALUE, "creating %s failed: %lu\n", state, GetLastError());
-        if (f != INVALID_HANDLE_VALUE) {
-            char text[32];
-            DWORD put = 0;
-            _ui64toa(boot_time(), text, 10);
-            WriteFile(f, text, (DWORD)strlen(text), &put, NULL);
+        if (f != INVALID_HANDLE_VALUE)
             CloseHandle(f);
-        }
         HKEY run;
         CHECK(RegCreateKeyExA(HKEY_LOCAL_MACHINE, RUN_KEY, 0, NULL, 0, KEY_SET_VALUE, NULL, &run, NULL) ==
                       ERROR_SUCCESS &&

@@ -15,9 +15,9 @@ fn main() {
     };
 
     let link_order: &[&str] = match arch.as_str() {
-        "x86" => &["engine:c:zlib", "engine:pseh", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:chkstk", "engine:oldnames", "body"],
-        "x86_64" => &["engine:c:zlib", "engine:pseh", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:oldnames", "body"],
-        "aarch64" => &["engine:c:zlib", "engine:pseh", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:chkstk", "engine:oldnames", "body"],
+        "x86" => &["engine:c:zlib", "engine:pseh", "body", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:chkstk", "engine:oldnames"],
+        "x86_64" => &["engine:c:zlib", "engine:pseh", "body", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:oldnames"],
+        "aarch64" => &["engine:c:zlib", "engine:pseh", "body", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:chkstk", "engine:oldnames"],
         _ => unreachable!(),
     };
 

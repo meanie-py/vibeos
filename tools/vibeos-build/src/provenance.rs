@@ -922,6 +922,23 @@ fn cargo_module_rels(repo: &Path) -> Result<Vec<String>> {
     }
     Ok(unique(rels))
 }
+/// The binaries in `scope` that cargo links: the ones `cargo_module_rels` can name, plus the ones
+/// whose CMake call holds a variable (`add_cargo_module(${_target} ...)` in a helper: the
+/// d3dcompiler/d3dx versions, bootvid, libpng), known by the depfile only a cargo link writes.
+/// Missing those fails both ways. The staticlib check calls a cell-cache hit stale, because a hit
+/// restores the PE and leaves the old .a; and the link check never sees a really stale PE.
+fn cargo_linked_rels<'a>(
+    repo: &Path,
+    build: &Path,
+    scope: impl IntoIterator<Item = &'a String>,
+) -> Result<BTreeSet<String>> {
+    let named: BTreeSet<_> = cargo_module_rels(repo)?.into_iter().collect();
+    Ok(scope
+        .into_iter()
+        .filter(|rel| named.contains(*rel) || cargo_depfile(&build.join(rel)).is_file())
+        .cloned()
+        .collect())
+}
 fn canonical_input(repo: &Path, build: &Path, word: &str) -> PathBuf {
     let word = word.replace("$$", "$");
     let path = Path::new(&word);
@@ -1100,10 +1117,7 @@ fn cargo_link_staleness_reasons(repo: &Path, arch: &str, cfg: &Config) -> Result
     crate::depfile::check_compile_snapshot(&build)
         .map_err(|e| error(format!("cannot verify compile commands: {e}; run `build`")))?;
     let mut reasons = Vec::new();
-    for rel in cargo_module_rels(repo)? {
-        if !scope.contains(&rel) {
-            continue;
-        }
+    for rel in cargo_linked_rels(repo, &build, &scope)? {
         let artifact = build.join(&rel);
         if !artifact.is_file() {
             continue;
@@ -1148,7 +1162,7 @@ fn cohab_staleness_reasons(
         return Ok(reasons);
     }
     let index = StaticlibIndex::new(repo, &build, store)?;
-    let cargo_rels: BTreeSet<_> = cargo_module_rels(repo)?.into_iter().collect();
+    let cargo_rels = cargo_linked_rels(repo, &build, &rels)?;
     for rel in rels {
         let crate_dir = map
             .rel(repo, &rel)

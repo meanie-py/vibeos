@@ -177,6 +177,7 @@ impl Drop for CCleanupHandler {
 }
 
 // ---- CCleanupHandlerList (base/applications/cleanmgr/cleanmgr/CCleanupHandlerList.hpp)
+// nolint: struct-vs-clang (Rust-only: CCleanupHandlerList.cpp is not compiled; holds the Rust CAtlList/CStringW, allocated and read only by Rust)
 #[repr(C)]
 pub struct CCleanupHandlerList {
     pub m_Handlers: CAtlList<*mut CCleanupHandler>,

@@ -583,6 +583,153 @@ pub unsafe extern "system" fn KsStreamIo(
     Status
 }
 
+// ---------------------------------------------------------------------------
+// WoW64 stream headers. A 32-bit caller's KSSTREAM_HEADER is 48 bytes (Data is a 4-byte
+// pointer and there is no _WIN64 Reserved), against 56 here, so every driver that walks the
+// headers by Size would misread them and the HeaderSize/size checks would refuse them. Windows
+// thunks them in ks the same way: widen on capture, narrow again before completion.
+//
+// Capture: read the guest's headers, refuse any whose Size is not exactly 48 (an extended
+// 32-bit header has no defined 64-bit shape), and present the driver with 56-byte headers and
+// an OutputBufferLength to match. Completion: `KsWow64NarrowStreamIrp` puts them back in the
+// 48-byte layout at the start of SystemBuffer, so the I/O manager's buffered copy-back (reads)
+// writes what the guest can parse, and Information counts the guest's bytes.
+// ---------------------------------------------------------------------------
+#[cfg(target_pointer_width = "64")]
+#[repr(C)]
+struct KSSTREAM_HEADER32 {
+    Size: ULONG,
+    TypeSpecificFlags: ULONG,
+    PresentationTime: KSTIME,
+    Duration: LONGLONG,
+    FrameExtent: ULONG,
+    DataUsed: ULONG,
+    Data: ULONG,
+    OptionsFlags: ULONG,
+}
+#[cfg(target_pointer_width = "64")]
+const _: () = assert!(core::mem::size_of::<KSSTREAM_HEADER32>() == 48);
+#[cfg(target_pointer_width = "64")]
+const _: () = assert!(core::mem::size_of::<KSSTREAM_HEADER>() == 56);
+
+#[cfg(target_pointer_width = "64")]
+unsafe fn ks_is_wow64_stream_irp(Irp: PIRP) -> bool {
+    if (*Irp).RequestorMode == 0i8 {
+        return false;
+    }
+    let code = (*IoGetCurrentIrpStackLocation(Irp)).Parameters.DeviceIoControl.IoControlCode;
+    (code == IOCTL_KS_READ_STREAM || code == IOCTL_KS_WRITE_STREAM)
+        && ntkrnl_sys::ddk::IoIs32bitProcess(Irp) != 0
+}
+
+/// Capture a WoW64 caller's 32-bit headers into a widened SystemBuffer.
+#[cfg(target_pointer_width = "64")]
+unsafe fn ks_capture_stream_headers32(Irp: PIRP, ProbeFlags: ULONG) -> NTSTATUS {
+    let IoStack = IoGetCurrentIrpStackLocation(Irp);
+    let len32 = (*IoStack).Parameters.DeviceIoControl.OutputBufferLength;
+    let h32 = core::mem::size_of::<KSSTREAM_HEADER32>() as ULONG;
+    let h64 = core::mem::size_of::<KSSTREAM_HEADER>() as ULONG;
+    if len32 == 0 || len32 % h32 != 0 {
+        return STATUS_INVALID_BUFFER_SIZE;
+    }
+    let count = len32 / h32;
+    let len64 = match count.checked_mul(h64) {
+        Some(n) => n,
+        None => return STATUS_INVALID_BUFFER_SIZE,
+    };
+    let guest = AllocateItem(NonPagedPool, len32 as usize) as *mut KSSTREAM_HEADER32;
+    if guest.is_null() {
+        return STATUS_INSUFFICIENT_RESOURCES;
+    }
+    if let Err(status) =
+        ntkrnl_sys::probe::safe_copy_from_user(guest as *mut c_void, (*Irp).UserBuffer, len32 as usize, 1, 1)
+    {
+        FreeItem(guest as *mut c_void);
+        return status;
+    }
+    let wide = AllocateItem(NonPagedPool, len64 as usize) as *mut KSSTREAM_HEADER;
+    if wide.is_null() {
+        FreeItem(guest as *mut c_void);
+        return STATUS_INSUFFICIENT_RESOURCES;
+    }
+    for i in 0..count as usize {
+        let g = core::ptr::read_unaligned(guest.add(i));
+        if g.Size != h32 {
+            FreeItem(guest as *mut c_void);
+            FreeItem(wide as *mut c_void);
+            return STATUS_INVALID_BUFFER_SIZE;
+        }
+        wide.add(i).write(KSSTREAM_HEADER {
+            Size: h64,
+            TypeSpecificFlags: g.TypeSpecificFlags,
+            PresentationTime: g.PresentationTime,
+            Duration: g.Duration,
+            FrameExtent: g.FrameExtent,
+            DataUsed: g.DataUsed,
+            // A user address: zero-extended, never sign-extended.
+            Data: g.Data as usize as PVOID,
+            OptionsFlags: g.OptionsFlags,
+            Reserved: 0,
+        });
+    }
+    FreeItem(guest as *mut c_void);
+    (*Irp).AssociatedIrp.SystemBuffer = wide as PVOID;
+    (*Irp).Flags = IRP_DEALLOCATE_BUFFER | IRP_BUFFERED_IO;
+    if (ProbeFlags & KSPROBE_STREAMWRITE) == 0 {
+        (*Irp).Flags |= IRP_INPUT_OPERATION;
+    }
+    (*IoStack).Parameters.DeviceIoControl.OutputBufferLength = len64;
+    STATUS_SUCCESS
+}
+
+/// Put a WoW64 stream IRP's headers back in the caller's 32-bit layout. Call it once, just
+/// before completing a KS stream IRP; for any other IRP it does nothing. In-place is safe:
+/// header i moves from 56*i to 48*i, never past where a later one is still to be read.
+#[no_mangle]
+pub unsafe extern "system" fn KsWow64NarrowStreamIrp(Irp: PIRP) {
+    #[cfg(target_pointer_width = "64")]
+    {
+        if !ks_is_wow64_stream_irp(Irp) || (*Irp).AssociatedIrp.SystemBuffer.is_null()
+            || (*Irp).Flags & IRP_BUFFERED_IO == 0
+        {
+            return;
+        }
+        let IoStack = IoGetCurrentIrpStackLocation(Irp);
+        let h32 = core::mem::size_of::<KSSTREAM_HEADER32>() as ULONG;
+        let h64 = core::mem::size_of::<KSSTREAM_HEADER>() as ULONG;
+        let len64 = (*IoStack).Parameters.DeviceIoControl.OutputBufferLength;
+        if len64 % h64 != 0 {
+            return; // not one we widened
+        }
+        let count = len64 / h64;
+        let wide = (*Irp).AssociatedIrp.SystemBuffer as *const KSSTREAM_HEADER;
+        let narrow = (*Irp).AssociatedIrp.SystemBuffer as *mut KSSTREAM_HEADER32;
+        for i in 0..count as usize {
+            let w = core::ptr::read(wide.add(i));
+            if w.Size != h64 {
+                return; // already narrowed, or never widened
+            }
+            core::ptr::write_unaligned(narrow.add(i), KSSTREAM_HEADER32 {
+                Size: h32,
+                TypeSpecificFlags: w.TypeSpecificFlags,
+                PresentationTime: w.PresentationTime,
+                Duration: w.Duration,
+                FrameExtent: w.FrameExtent,
+                DataUsed: w.DataUsed,
+                Data: w.Data as usize as ULONG,
+                OptionsFlags: w.OptionsFlags,
+            });
+        }
+        let len32 = count * h32;
+        (*IoStack).Parameters.DeviceIoControl.OutputBufferLength = len32;
+        if (*Irp).IoStatus.Information > len32 as _ {
+            (*Irp).IoStatus.Information = len32 as _;
+        }
+    }
+    #[cfg(not(target_pointer_width = "64"))]
+    let _ = Irp;
+}
+
 #[no_mangle]
 pub unsafe extern "system" fn KsProbeStreamIrp(
     Irp: PIRP,
@@ -598,12 +745,30 @@ pub unsafe extern "system" fn KsProbeStreamIrp(
 
     IoStack = IoGetCurrentIrpStackLocation(Irp);
     Length = (*IoStack).Parameters.DeviceIoControl.OutputBufferLength;
+    #[cfg(target_pointer_width = "64")]
+    let wow64_caller = ks_is_wow64_stream_irp(Irp);
+    #[cfg(not(target_pointer_width = "64"))]
+    let wow64_caller = false;
 
     if (*Irp).RequestorMode == 0i8 || !(*Irp).AssociatedIrp.SystemBuffer.is_null() {
         if (*Irp).RequestorMode == 0i8 {
             /* no need to allocate stream header */
             (*Irp).AssociatedIrp.SystemBuffer = (*Irp).UserBuffer;
         }
+    } else if wow64_caller {
+        /* a WoW64 caller's 48-byte headers, widened before anything reads them */
+        #[cfg(target_pointer_width = "64")]
+        {
+            Status = ks_capture_stream_headers32(Irp, ProbeFlags);
+            if !NT_SUCCESS(Status) {
+                return Status;
+            }
+            let len64 = (*IoStack).Parameters.DeviceIoControl.OutputBufferLength;
+            if (ProbeFlags & KSPROBE_ALLOCATEMDL) == 0 {
+                return ks_check_stream_headers(Irp, ProbeFlags, HeaderSize, len64, false);
+            }
+        }
+        /* else fall through to AllocMdl, which validates and allocates */
     } else {
         /* probe user mode buffers */
         if !(Length != 0
@@ -655,8 +820,15 @@ pub unsafe extern "system" fn KsProbeStreamIrp(
         return STATUS_SUCCESS;
     }
     if (*Irp).MdlAddress.is_null() {
-        /* check all stream headers, allocating an MDL for each data frame */
-        Status = ks_check_stream_headers(Irp, ProbeFlags, HeaderSize, Length, true);
+        /* check all stream headers, allocating an MDL for each data frame. The stack's
+         * length, not `Length`: a WoW64 capture widened it. */
+        Status = ks_check_stream_headers(
+            Irp,
+            ProbeFlags,
+            HeaderSize,
+            (*IoStack).Parameters.DeviceIoControl.OutputBufferLength,
+            true,
+        );
         if !NT_SUCCESS(Status) {
             return Status;
         }

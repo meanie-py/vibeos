@@ -15,9 +15,9 @@ fn main() {
     };
 
     let link_order: &[&str] = match arch.as_str() {
-        "x86" => &["engine:wine", "engine:crate:wine-rust::TRUE", "engine:c:wine_dll_register", "engine:crate:wine-dll-register-rust::TRUE", "engine:uuid", "engine:pseh", "engine:oldnames", "import:iphlpapi", "import:wininet", "import:secur32", "import:user32", "import:ole32", "import:oleaut32", "import:advapi32", "import:advapi32_vista", "import:kernel32_vista", "import:ws2_32", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:chkstk", "engine:delayimp_rust", "body"],
-        "x86_64" => &["engine:wine", "engine:crate:wine-rust::TRUE", "engine:c:wine_dll_register", "engine:crate:wine-dll-register-rust::TRUE", "engine:uuid", "engine:pseh", "engine:oldnames", "import:iphlpapi", "import:wininet", "import:secur32", "import:user32", "import:ole32", "import:oleaut32", "import:advapi32", "import:advapi32_vista", "import:kernel32_vista", "import:ws2_32", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:delayimp_rust", "body"],
-        "aarch64" => &["engine:wine", "engine:crate:wine-rust::TRUE", "engine:c:wine_dll_register", "engine:crate:wine-dll-register-rust::TRUE", "engine:uuid", "engine:pseh", "engine:oldnames", "import:iphlpapi", "import:wininet", "import:secur32", "import:user32", "import:ole32", "import:oleaut32", "import:advapi32", "import:advapi32_vista", "import:kernel32_vista", "import:ws2_32", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:chkstk", "engine:delayimp_rust", "body"],
+        "x86" => &["engine:wine", "engine:crate:wine-rust::TRUE", "engine:c:wine_dll_register", "engine:crate:wine-dll-register-rust::TRUE", "engine:uuid", "engine:pseh", "engine:oldnames", "body", "import:iphlpapi", "import:wininet", "import:secur32", "import:user32", "import:ole32", "import:oleaut32", "import:advapi32", "import:advapi32_vista", "import:kernel32_vista", "import:ws2_32", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:chkstk", "engine:delayimp_rust"],
+        "x86_64" => &["engine:wine", "engine:crate:wine-rust::TRUE", "engine:c:wine_dll_register", "engine:crate:wine-dll-register-rust::TRUE", "engine:uuid", "engine:pseh", "engine:oldnames", "body", "import:iphlpapi", "import:wininet", "import:secur32", "import:user32", "import:ole32", "import:oleaut32", "import:advapi32", "import:advapi32_vista", "import:kernel32_vista", "import:ws2_32", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:delayimp_rust"],
+        "aarch64" => &["engine:wine", "engine:crate:wine-rust::TRUE", "engine:c:wine_dll_register", "engine:crate:wine-dll-register-rust::TRUE", "engine:uuid", "engine:pseh", "engine:oldnames", "body", "import:iphlpapi", "import:wininet", "import:secur32", "import:user32", "import:ole32", "import:oleaut32", "import:advapi32", "import:advapi32_vista", "import:kernel32_vista", "import:ws2_32", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:chkstk", "engine:delayimp_rust"],
         _ => unreachable!(),
     };
 
@@ -59,7 +59,7 @@ fn main() {
     }
     link
         .rust_staticlib("rpcrt4-rust")
-        .c_from_compile_db("rpcrt4_shims", &["dll/win32/rpcrt4/epm_c.c", "dll/win32/rpcrt4/epm_guard.c", "dll/win32/rpcrt4/rust_cohab_stub.c", "dll/win32/rpcrt4/rust_varargs_shim.c", "dll/win32/rpcrt4/ndr_types_p.c", "dll/win32/rpcrt4/proxy.dlldata.c"])
+        .c_from_compile_db("rpcrt4_shims", &["dll/win32/rpcrt4/epm_c.c", "dll/win32/rpcrt4/epm_guard.c", "dll/win32/rpcrt4/rust_cohab_stub.c", "dll/win32/rpcrt4/ndr_types_p.c", "dll/win32/rpcrt4/proxy.dlldata.c"])
         .whole_c_objects("rpcrt4_shims")
         .rc("dll/win32/rpcrt4/rpcrt4.rc", rc_includes, rc_flags, rc_defines)
         .spec2def("dll/win32/rpcrt4/rpcrt4.spec", "rpcrt4.dll")

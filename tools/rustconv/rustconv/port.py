@@ -2188,7 +2188,10 @@ def stage_cppapp(
             for e in cpp_exports.parse_spec(spec.read_text(errors="replace"))
         ],
     )
-    (crate_src / "cpp_classes.rs").write_text(generated)
+    out = crate_src / "cpp_classes.rs"
+    if out.is_file():
+        generated = keep_struct_waivers(out.read_text(errors="replace"), generated)
+    out.write_text(generated)
     # A guest of another DLL's object map: atl_rust::dll's creators, and the host's lock.
     if state.get("cpp_export_creators") and _add_atl_features(
         _crate_dir(state) / "Cargo.toml", ("dll", "guest-module-lock")
@@ -2479,6 +2482,44 @@ _LINK_SCAN_ROOTS = (
     "sdk",
     "win32ss",
 )
+
+
+_STRUCT_WAIVER = re.compile(r"^\s*//.*\bnolint:\s*struct-vs-clang\s*\(\S")
+_RUST_ITEM = re.compile(r"^\s*pub\s+(?:struct|union)\s+(\w+)")
+
+
+def keep_struct_waivers(old: str, new: str) -> str:
+    """Carry each `// nolint: struct-vs-clang (why)` of the previous cpp_classes.rs onto the
+    same-named type of the regenerated one.
+
+    The waiver is a human judgement (a Rust model of a C++ class whose .cpp is flipped is
+    Rust-only, so its layout may differ from the C++'s); the generator cannot make it, and
+    regenerating the file must not silently drop it. A waiver whose type is gone is dropped,
+    and the lint fails a waiver that has gone stale, so nothing is kept past its reason."""
+    waiver_of: dict[str, str] = {}
+    pending: str | None = None
+    for line in old.splitlines():
+        if _STRUCT_WAIVER.match(line):
+            pending = line
+        elif (m := _RUST_ITEM.match(line)) and pending is not None:
+            waiver_of[m.group(1)] = pending
+            pending = None
+        elif pending is not None and not line.lstrip().startswith(("#[", "//")):
+            pending = None
+    if not waiver_of:
+        return new
+    out = new.splitlines(keepends=True)
+    for i in range(len(out) - 1, -1, -1):
+        m = _RUST_ITEM.match(out[i])
+        if not m or m.group(1) not in waiver_of:
+            continue
+        j = i
+        while j > 0 and out[j - 1].lstrip().startswith("#["):
+            j -= 1
+        if j > 0 and _STRUCT_WAIVER.match(out[j - 1]):
+            continue
+        out.insert(j, waiver_of[m.group(1)] + "\n")
+    return "".join(out)
 
 
 def guid_libraries(cmakelists: Path) -> list[str]:
@@ -5976,12 +6017,13 @@ def _qualify_static_twins(text: str, mod: str, names: list[str]) -> str:
 
 
 def _variadic_twins(state: dict, crate: Path, stem: str) -> tuple[list[str], dict[str, str]]:
-    """C-variadic definitions -> a Rust `_v` twin + a generated C trampoline (variadic_shim).
+    """C-variadic definitions -> a Rust `_v` twin + a `va_entry!` thunk (variadic_shim).
 
-    The shim is regenerated from EVERY twin in the crate each run (not just this run's new
-    ones). Fails loud when a twin has no variadic C definition of the same arity, or a
-    parameter has no ABI-identical primitive C spelling: a twin without its trampoline links
-    nothing under the original name, and every caller is a silent unresolved import.
+    The crate's src/va_entries.rs is regenerated from EVERY twin in the crate each run (not
+    just this run's new ones). Fails loud when a twin has no variadic C definition of the same
+    arity, or a parameter has no ABI-identical primitive C spelling: a twin without its
+    trampoline links nothing under the original name, and every caller is a silent unresolved
+    import.
     """
     done: list[str] = []
     refused: dict[str, str] = {}
@@ -6111,8 +6153,13 @@ def _variadic_twins(state: dict, crate: Path, stem: str) -> tuple[list[str], dic
             entries[name] = (str(tu), variadic_shim.c_trampoline(name, params, ret, maps))
         except ValueError as e:
             raise SystemExit(f"integrate: cannot spell {name}'s trampoline: {e}") from e
-    shim = variadic_shim.write_shim(REPO / state["module_dir"], entries)
+    shim = variadic_shim.write_entries(crate, entries)
     variadic_shim.ensure_dependency(crate / "Cargo.toml")
+    if variadic_shim.drop_generated_shim(REPO / state["module_dir"]):
+        print(
+            "integrate: the module's generated rust_varargs_shim.c is gone (va_entries.rs "
+            "replaces it): drop it from CMakeLists.txt and the cell's clib recipes"
+        )
     # The C entry callers name (`ErrorMsgBox(h, id, arg)`) is the trampoline, declared here
     # from the twin. A declaration a translation carried by hand sat outside every bank, so
     # `port replay` dropped it and fontview's ten ErrorMsgBox calls went unresolved.
@@ -6124,8 +6171,8 @@ def _variadic_twins(state: dict, crate: Path, stem: str) -> tuple[list[str], dic
         for name, (params, ret) in sorted(all_twins.items())
     ]
     block = (
-        "// ==== port variadic: C-variadic entry points, trampolines in the module's "
-        "rust_varargs_shim.c (generated -- `rustconv port integrate`) ====\n"
+        "// ==== port variadic: C-variadic entry points, va_entry! thunks in the crate's "
+        "src/va_entries.rs (generated -- `rustconv port integrate`) ====\n"
         'extern "C" {\n' + "\n".join(decls) + "\n}\n// ==== end port variadic ====\n"
     )
     text = prelude.read_text()
@@ -6148,7 +6195,6 @@ def _variadic_twins(state: dict, crate: Path, stem: str) -> tuple[list[str], dic
         f"{shim.relative_to(REPO)}: {', '.join(sorted(entries))}"
         + (f" ({len(done)} rewritten this run)" if done else "")
     )
-    print("integrate: the shim must be in the module's cohab CMake source list")
     return done, refused
 
 

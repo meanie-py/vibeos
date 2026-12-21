@@ -84,6 +84,9 @@ necessary but are not progress on it. Translated Rust is paid output, so:
   each lint-baseline row it lists) and keep working.
   This needs no separate permission: the integrator's gate is the approval, and it reports the
   verdict. Brief: `docs/engineering/active-lanes/integration.md`.
+- **Build and smoke one arch before a merge request** (the one the change targets, else i386), plus
+  `check` and `check-tooling`; the integrator's batch gate does all three. Build several only for
+  per-arch code or the build system (user, 2026-12-20; a lane's extra arches repeat the gate).
 - **Merge, don't curate history.** Pick up mainline or combine branches with an ordinary
   `git merge`; no per-commit cherry-picking or pre-merge lineage audits. Git's 3-way merge
   already collapses identical content, and a real conflict is the only signal worth reading.
@@ -122,7 +125,7 @@ about 40 s). The arches the gate boots, and that a push stamp needs, are listed 
 
 - Fix the OS when smoke fails; don't weaken the test or lower its markers.
 - Run smoke after any change on a boot path (MM, KE, EX, IO, SE, OB, PS, CC, FSRTL, win32k,
-  HAL); every arch must pass on its own.
+  HAL): one arch in your lane, all of them in the integrator's gate. Every arch must pass on its own.
 - Judge a run by its `verdict` and boot time, not the screenshot: it is taken at the marker,
   before the taskbar renders, so an empty tray is normal.
 - Repro with `./vibeos-cli smoke --arch X --repeat N` on the default backend (same-arch smokes
@@ -147,8 +150,9 @@ about 40 s). The arches the gate boots, and that a push stamp needs, are listed 
 - **Do the work yourself:** save, run, commit and install things rather than asking the user to.
 - **Rust is on pinned stable.** No `#![feature(...)]`, and no `RUSTC_BOOTSTRAP=1` in a
   CMakeLists (it silently unlocks nightly); `scan_nightly_surface` gates both. The only nightly
-  users are the i386 kernel-kind cells (crates with an `i686-kernel.json`, toolchain in
-  `.rust-nightly`), which retire with the i386 kernel.
+  users (`.rust-nightly`) are the i386 kernel-kind cells (crates with an `i686-kernel.json`), which
+  retire with the i386 kernel, and the i386 spec stubs (`tools/spec-stubs-core`), which go once i386
+  user mode may assume SSE2.
 - Miri (`.rust-miri`; `check-tooling` runs it under both aliasing models) and Kani
   (`VIBEOS_KANI=1`) are host-check toolchains only: keep them out of OS builds.
 - **Translate a C debug macro as `macro_rules!`, never a no-op `fn`**: an out-of-line no-op is

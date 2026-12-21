@@ -690,9 +690,12 @@ impl Discovery {
             .envs(&environment)
             .output()?;
         let identity = String::from_utf8(version.stdout).map_err(|e| Error::new(e.to_string()))?;
-        if !version.status.success() || !identity.starts_with("cargo 1.92.0 ") {
+        if !version.status.success()
+            || !identity.starts_with(&crate::toolchain_pin::cargo_identity_prefix())
+        {
             return Err(Error::new(format!(
-                "resolution requires audited pinned Cargo 1.92.0: {}",
+                "resolution requires audited pinned Cargo {}: {}",
+                crate::toolchain_pin::channel(),
                 identity.trim()
             )));
         }
@@ -1418,6 +1421,6 @@ pub fn discover(repo: &Path, body: &str, context: Value, options: &DiscoverOptio
         result["action_key"] = Value::Null;
         result["reasons"] = json!([e.message]);
     }
-    result["provenance"] = json!({"reads":state.reads,"stamps":state.stamps,"resolution":state.evidence,"elapsed_seconds":started.elapsed().as_secs_f64(),"identity_status":"projected live inputs; no immutable snapshot or executor authorization","normalization":"repository-relative package roots; private resolution paths excluded","limitations":["normal path dependencies only; no target/build/registry/git edges","build --lib only; no scripts/proc macros/lints/inherited workspace fields","pinned Cargo 1.92.0; resolver 2; no active weak optional forwarding; release/dev; no wildcard/version-qualified profile overrides","source text audit is conservative, not an execution read sandbox","caller must supply complete actual execution context; discovery does not establish toolchain identity","live discovery cannot establish snapshot coherence against concurrent writers"]});
+    result["provenance"] = json!({"reads":state.reads,"stamps":state.stamps,"resolution":state.evidence,"elapsed_seconds":started.elapsed().as_secs_f64(),"identity_status":"projected live inputs; no immutable snapshot or executor authorization","normalization":"repository-relative package roots; private resolution paths excluded","limitations":["normal path dependencies only; no target/build/registry/git edges","build --lib only; no scripts/proc macros/lints/inherited workspace fields","pinned Cargo (rust-toolchain.toml); resolver 2; no active weak optional forwarding; release/dev; no wildcard/version-qualified profile overrides","source text audit is conservative, not an execution read sandbox","caller must supply complete actual execution context; discovery does not establish toolchain identity","live discovery cannot establish snapshot coherence against concurrent writers"]});
     result
 }

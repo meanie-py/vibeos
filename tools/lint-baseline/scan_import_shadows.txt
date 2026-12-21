@@ -1,0 +1,3 @@
+# scan_import_shadows baseline — images that import a function their own Rust also defines,
+# where the import won the link (tools/vibeos-lint/src/binary/import_shadows.rs).
+# One row per arch: `<arch>\t<image>: <symbol> <- <dll>`. Each row needs an owner and a reason.

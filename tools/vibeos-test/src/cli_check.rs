@@ -49,6 +49,18 @@ pub const BINARY_RULES: [&str; 11] = [
     "boot_drivers_installed",
 ];
 
+/// Post-link rules that run ONLY in `check --strict --scope arch` (the gate's arch lint lane),
+/// never in plain `build`'s post-build lint step, and in their own vibeos-lint process that
+/// starts BEFORE the shared BINARY_RULES invocation and is collected after it, so the two
+/// overlap instead of adding up (`rustlints.STRICT_BINARY_RULES`). scan_import_shadows reads
+/// every cell's link line and archives: ~350 s per arch at one CPU on a cold extraction cache,
+/// ~30 s warm (2026-12-20), too much for every cached build.
+pub const STRICT_BINARY_RULES: [&str; 1] = ["scan_import_shadows"];
+
+/// Host-broker width for a strict-only invocation: these rules parallelise inside (rayon over
+/// cells), so they hold more than the one CPU `lint_width` grants a single rule.
+const STRICT_BINARY_WIDTH: usize = 4;
+
 /// Binary lints whose finding is a boot that cannot succeed, so a non-strict (warm) build
 /// FAILS on them instead of warning (the Python door's ALWAYS_STRICT_BINARY, which the port
 /// dropped). freeldr_size: an image over MAX_FREELDR_PE_SIZE bug-checks every BIOS boot;
@@ -169,6 +181,13 @@ pub fn lint_binary(repo: &Path) -> Result<PathBuf> {
     if target.is_file() && fs::read_to_string(&stamp).is_ok_and(|s| s == key) {
         return Ok(target);
     }
+    let store = lint_store();
+    if let Some(store) = &store {
+        if lint_store_fetch(store, &key, &target)? {
+            fs::write(&stamp, &key)?;
+            return Ok(target);
+        }
+    }
     let broker = vibeos_build::cargo_orchestrate::ensure_host_jobs(repo)?;
     let build = target.with_file_name("target");
     let mut cmd = Command::new(broker);
@@ -223,7 +242,98 @@ pub fn lint_binary(repo: &Path) -> Result<PathBuf> {
     })();
     let _ = fs::remove_file(&temporary);
     result?;
+    if let Some(store) = &store {
+        lint_store_publish(store, &key, &target)?;
+    }
     Ok(target)
+}
+
+/// The host's built vibeos-lint binaries, one per source fingerprint, so a new or seeded
+/// worktree does not compile it again (442 s of a seeded i386 build, 2026-12-20). The binary
+/// names no worktree path outside its tests, and the fingerprint covers every file it embeds,
+/// so one built anywhere is the one this worktree would build. `VIBEOS_LINT_BIN_STORE`, else
+/// `~/.cache/vibeos/lint-bin`; `0` turns it off.
+fn lint_store() -> Option<PathBuf> {
+    match std::env::var_os("VIBEOS_LINT_BIN_STORE") {
+        Some(v) if v == "0" => None,
+        Some(v) if !v.is_empty() => Some(v.into()),
+        _ => std::env::var_os("HOME")
+            .filter(|h| !h.is_empty())
+            .map(|h| Path::new(&h).join(".cache/vibeos/lint-bin")),
+    }
+}
+
+/// Keep this many binaries, most recently used first.
+const LINT_STORE_KEEP: usize = 8;
+
+fn sha256_file(p: &Path) -> Result<String> {
+    Ok(format!("{:x}", Sha256::digest(fs::read(p)?)))
+}
+
+/// Copy the stored binary for `key` to `target`. Ok(false) when none is stored; an entry
+/// whose bytes do not match its recorded digest fails loud, naming what to delete.
+fn lint_store_fetch(store: &Path, key: &str, target: &Path) -> Result<bool> {
+    let entry = store.join(key);
+    let (bin, sum) = (entry.join("vibeos-lint"), entry.join("vibeos-lint.sha256"));
+    if !entry.exists() {
+        return Ok(false);
+    }
+    let want = fs::read_to_string(&sum).map_err(|e| {
+        Error::new(format!("vibeos-lint store entry {} has no digest ({e}); delete it", entry.display()))
+    })?;
+    let temporary = target.with_file_name(format!("vibeos-lint.{}.tmp", std::process::id()));
+    let result = (|| -> Result<()> {
+        fs::copy(&bin, &temporary)?;
+        if sha256_file(&temporary)? != want.trim() {
+            return Err(Error::new(format!(
+                "vibeos-lint store entry {} does not match its digest; delete it",
+                entry.display()
+            )));
+        }
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&temporary, fs::Permissions::from_mode(0o755))?;
+        fs::rename(&temporary, target)?;
+        Ok(())
+    })();
+    let _ = fs::remove_file(&temporary);
+    result?;
+    let _ = fs::File::options()
+        .write(true)
+        .open(&sum)
+        .and_then(|f| f.set_modified(std::time::SystemTime::now()));
+    Ok(true)
+}
+
+/// Store `built` under `key` (atomically: a whole entry or none), then drop all but the
+/// `LINT_STORE_KEEP` most recently used.
+fn lint_store_publish(store: &Path, key: &str, built: &Path) -> Result<()> {
+    fs::create_dir_all(store)?;
+    let entry = store.join(key);
+    if !entry.exists() {
+        let staging = store.join(format!(".{key}.{}.tmp", std::process::id()));
+        let _ = fs::remove_dir_all(&staging);
+        fs::create_dir_all(&staging)?;
+        fs::copy(built, staging.join("vibeos-lint"))?;
+        fs::write(staging.join("vibeos-lint.sha256"), sha256_file(built)?)?;
+        if fs::rename(&staging, &entry).is_err() {
+            let _ = fs::remove_dir_all(&staging); // another worktree published it first
+        }
+    }
+    let mut entries: Vec<(std::time::SystemTime, PathBuf)> = fs::read_dir(store)?
+        .flatten()
+        .filter(|e| !e.file_name().to_string_lossy().starts_with('.'))
+        .map(|e| {
+            let used = fs::metadata(e.path().join("vibeos-lint.sha256"))
+                .and_then(|m| m.modified())
+                .unwrap_or(std::time::UNIX_EPOCH);
+            (used, e.path())
+        })
+        .collect();
+    entries.sort_by(|a, b| b.0.cmp(&a.0));
+    for (_, old) in entries.into_iter().skip(LINT_STORE_KEEP) {
+        let _ = fs::remove_dir_all(old);
+    }
+    Ok(())
 }
 
 /// Every source rule in stage order: the registry, from `--list-rules`.
@@ -925,6 +1035,12 @@ fn lint_width(argv: &[String], cpus: usize) -> usize {
         .iter()
         .position(|a| a == "--binary-rules")
         .and_then(|i| argv.get(i + 1));
+    let wide = binary.is_some_and(|names| {
+        names.split(',').all(|n| STRICT_BINARY_RULES.contains(&n))
+    });
+    if wide {
+        return cpus.min(STRICT_BINARY_WIDTH);
+    }
     cpus.min(binary.map_or(8, |names| names.split(',').count().min(3)))
 }
 
@@ -1078,33 +1194,109 @@ pub(crate) fn binary_lints(run: &mut Run, repo: &Path, arch: &str, strict: bool,
             run.add(Stage::new(name, "skip", reason));
             continue;
         };
-        run.log(
-            &format!("{}{}", cp.stdout, cp.stderr),
-            Some(&format!("native binary lint: {name}")),
-        )?;
-        let v = verdicts(
-            repo,
-            "classify",
-            &[item(
-                name,
-                "run",
-                strict || ALWAYS_STRICT_BINARY.contains(&name),
-                None,
-                true,
-                Some(cp),
-                false,
-            )],
-        )?;
-        let v = v.as_array().cloned().unwrap_or_default();
-        record(run, &[name.to_owned()], &v, &BTreeSet::new());
+        record_binary(run, repo, name, cp, strict)?;
     }
     Ok(())
+}
+
+/// One binary rule's verdict: its output logged, classified and recorded as a stage.
+fn record_binary(run: &mut Run, repo: &Path, name: &str, cp: &Done, strict: bool) -> Result<()> {
+    run.log(
+        &format!("{}{}", cp.stdout, cp.stderr),
+        Some(&format!("native binary lint: {name}")),
+    )?;
+    let v = verdicts(
+        repo,
+        "classify",
+        &[item(
+            name,
+            "run",
+            strict || ALWAYS_STRICT_BINARY.contains(&name),
+            None,
+            true,
+            Some(cp),
+            false,
+        )],
+    )?;
+    let v = v.as_array().cloned().unwrap_or_default();
+    record(run, &[name.to_owned()], &v, &BTreeSet::new());
+    Ok(())
+}
+
+/// Start the STRICT_BINARY_RULES in their own brokered vibeos-lint process; `join` it after
+/// the shared invocation. Its output is captured here, not through `Run::command`, which
+/// needs the `&mut Run` the shared invocation is holding.
+fn spawn_strict_binary(
+    repo: &Path,
+    arch: &str,
+    python: &str,
+) -> std::thread::JoinHandle<HashMap<String, Done>> {
+    let names: Vec<String> = STRICT_BINARY_RULES.iter().map(|n| (*n).to_owned()).collect();
+    let argv = lint_binary(repo).and_then(|runner| {
+        brokered_lint(
+            repo,
+            vec![
+                runner.display().to_string(),
+                "--root".into(),
+                repo.display().to_string(),
+                "--binary-rules".into(),
+                names.join(","),
+                "--arch".into(),
+                arch.into(),
+                "--python".into(),
+                python.into(),
+            ],
+        )
+    });
+    let repo = repo.to_path_buf();
+    std::thread::spawn(move || {
+        let attempt = || -> Result<HashMap<String, Done>> {
+            let argv = argv?;
+            let out = std::process::Command::new(&argv[0])
+                .args(&argv[1..])
+                .current_dir(&repo)
+                .output()
+                .map_err(|e| Error::new(format!("{}: {e}", argv[0])))?;
+            let cp = Done {
+                returncode: i64::from(out.status.code().unwrap_or(2)),
+                stdout: String::from_utf8_lossy(&out.stdout).into_owned(),
+                stderr: String::from_utf8_lossy(&out.stderr).into_owned(),
+            };
+            split_binary_output(&cp, &names)
+        };
+        attempt().unwrap_or_else(|e| {
+            names
+                .iter()
+                .map(|n| (n.clone(), Done::fatal(format!("FATAL: vibeos-lint: {}", e.message))))
+                .collect()
+        })
+    })
 }
 
 fn strict_arch_checks(run: &mut Run, repo: &Path, arch: Option<&str>, python: &str) -> Result<()> {
     committed_drift(run, repo, arch, python);
     if let Some(arch) = arch {
+        let built = repo.join(format!("build-{arch}/ntoskrnl/ntoskrnl.exe")).is_file();
+        let strict_only = built.then(|| spawn_strict_binary(repo, arch, python));
         binary_lints(run, repo, arch, true, python)?;
+        match strict_only {
+            Some(handle) => {
+                let results = handle
+                    .join()
+                    .map_err(|_| Error::new("strict binary lints: worker panicked"))?;
+                for name in STRICT_BINARY_RULES {
+                    let cp = results.get(name).cloned().unwrap_or_else(|| {
+                        Done::fatal(format!("FATAL: vibeos-lint returned no {name} result"))
+                    });
+                    record_binary(run, repo, name, &cp, true)?;
+                }
+            }
+            None => {
+                for name in STRICT_BINARY_RULES {
+                    run.add(Stage::new(name, "skip", "no binary"));
+                }
+            }
+        }
     }
     Ok(())
 }
@@ -1226,6 +1418,21 @@ pub fn check(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
         run.add_value(st.clone());
     }
     let arch = text("arch");
+    // The modes that run every build-dir reader. `--only` keeps each rule's own fix line.
+    let reads_builds = match mode {
+        "scope" => matches!(plan["scope"].as_str(), Some("source" | "source-deferred")),
+        "partial" => false,
+        _ => true,
+    };
+    let seed = if reads_builds {
+        crate::headers::ready(&mut run, repo)?
+    } else {
+        Some(crate::cli_seed::worktree_lock(repo, true).map_err(Error::new)?)
+    };
+    let Some(_seed) = seed else {
+        run.classification = "SCANNER_ERROR".into();
+        return run.finalize(repo);
+    };
     match mode {
         "scope" => match plan["scope"].as_str().unwrap_or("") {
             scope @ ("source-early" | "source-deferred") => {
@@ -1262,7 +1469,7 @@ pub fn check(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
                     .into_iter()
                     .flatten()
                     .filter_map(|s| s["name"].as_str())
-                    .filter(|n| *n != "partial" && !n.starts_with("reconfigure:"))
+                    .filter(|n| *n != "partial" && !n.starts_with("reconfigure:") && !n.starts_with("headers:"))
                     .map(str::to_owned)
                     .collect();
                 let unchecked: Vec<String> = specs
@@ -1331,6 +1538,33 @@ pub fn check(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_stored_lint_binary_is_reused_verified_and_bounded() {
+        let dir = std::env::temp_dir().join(format!("vibeos-lint-store-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let (store, a, b) = (dir.join("store"), dir.join("a"), dir.join("b"));
+        fs::create_dir_all(&a).unwrap();
+        fs::create_dir_all(&b).unwrap();
+        fs::write(a.join("vibeos-lint"), "built in a").unwrap();
+        assert!(!lint_store_fetch(&store, "k1", &b.join("vibeos-lint")).unwrap(), "nothing stored yet");
+        lint_store_publish(&store, "k1", &a.join("vibeos-lint")).unwrap();
+        assert!(lint_store_fetch(&store, "k1", &b.join("vibeos-lint")).unwrap());
+        assert_eq!(fs::read_to_string(b.join("vibeos-lint")).unwrap(), "built in a");
+        assert!(!lint_store_fetch(&store, "k2", &b.join("vibeos-lint")).unwrap(), "another key misses");
+
+        fs::write(store.join("k1/vibeos-lint"), "tampered").unwrap();
+        let e = lint_store_fetch(&store, "k1", &b.join("vibeos-lint")).unwrap_err();
+        assert!(e.message.contains("does not match its digest"), "{}", e.message);
+        assert_eq!(fs::read_to_string(b.join("vibeos-lint")).unwrap(), "built in a", "target untouched");
+
+        for i in 0..LINT_STORE_KEEP + 3 {
+            lint_store_publish(&store, &format!("n{i}"), &a.join("vibeos-lint")).unwrap();
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(fs::read_dir(&store).unwrap().count(), LINT_STORE_KEEP);
+        let _ = fs::remove_dir_all(dir);
+    }
+
     use super::*;
 
     #[test]

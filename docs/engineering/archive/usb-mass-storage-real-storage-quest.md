@@ -6,7 +6,7 @@
 
 **Status:** design / quest brief scaffold, opened 2026-07-05. *Light — a skeleton to flesh
 out before implementing.* Storage sibling of the input quest
-(`docs/engineering/input-architecture-and-unification.md`).
+(`docs/engineering/archive/input-architecture-and-unification.md`).
 
 > **🔓 UNBLOCKED (2026-07-10):** the shared prerequisite — a working Rust USB host stack —
 > is now PROVEN on all three arches. The input quest's beachhead landed (USB kbd/mouse
@@ -169,5 +169,5 @@ quest, not a storage-specific one.
 - **Shared USB host stack (the gate):** `sdk/lib/rust/{usbport,usbehci,usbohci,usbuhci,usbhub,usbd}-rust/`;
   registered in `boot/bootdata/hivesys.inf` (usb*).
 - **Sibling quest (shared beachhead + arm64 interrupt dependency):**
-  `docs/engineering/input-architecture-and-unification.md`.
+  `docs/engineering/archive/input-architecture-and-unification.md`.
 - **arm64 HAL interrupt stub:** `sdk/lib/rust/hal-rust/src/arm64/halstubs.rs:404`.

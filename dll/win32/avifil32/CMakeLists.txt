@@ -24,7 +24,6 @@ add_library(avifil32_shims OBJECT
     # wavfile.c  # replaced by Rust (sdk/lib/rust/avifil32-rust/src/avifil32/wavfile.rs)
     # guid.c  # replaced by Rust (sdk/lib/rust/avifil32-rust/src/avifil32/guid.rs)
     rust_cohab_stub.c
-    rust_varargs_shim.c
     ${CMAKE_CURRENT_BINARY_DIR}/avifil32_p.c
     ${CMAKE_CURRENT_BINARY_DIR}/proxy.dlldata.c)
 target_link_libraries(avifil32_shims PRIVATE wine wine_dll_register wine_dll_canunload libmsacm32 libmsvfw32 libwinmm libole32 libuser32 libadvapi32 librpcrt4 libucrtbase libkernel32 libntdll)
@@ -36,3 +35,5 @@ add_cargo_module(avifil32 avifil32-cargo avifil32.dll
     BODY_CRATE avifil32-rust
     DESTINATION reactos/system32
     EXTRA_DEPENDS avifil32_shims psdk avifil32_r ${AVIFIL32_REUSED})
+
+include(c_oracle.cmake)  # the pre-flip C as <target>_c: python -m rustconv.c_oracle

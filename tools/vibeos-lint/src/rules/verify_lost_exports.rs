@@ -33,6 +33,11 @@ static LIVE: LazyLock<Regex> = LazyLock::new(|| {
 static RUST_FN: LazyLock<Regex> = LazyLock::new(|| {
     crate::regexes::cached(r#"#\[no_mangle\](?:[ \t]*(?://[^\n]*)?\n(?:[ \t]*(?://[^\n]*|#\[[^\n]*\])?\n)*)?[ \t]*(?:pub(?:\([^)]*\))?[ \t]+)?(?:unsafe[ \t]+)?(?:extern[ \t]+(?:\"\w+\"|\$\w+)[ \t]+)?fn[ \t]+(\w+)"#).unwrap()
 });
+// varargs-rust `va_entry!(Name => |a| ..)` defines the C-variadic export `Name` itself (a
+// `#[no_mangle]` naked thunk the macro writes), so it is a definition RUST_FN cannot see.
+static VA_ENTRY: LazyLock<Regex> = LazyLock::new(|| {
+    crate::regexes::cached(r"(?m)^[ \t]*(?:(?:\$crate|varargs_rust)::)?va_entry!\(\s*(\w+)\s*=>").unwrap()
+});
 static IDENT: LazyLock<Regex> =
     LazyLock::new(|| crate::regexes::cached(r"\b([A-Za-z_]\w*)\b").unwrap());
 
@@ -189,6 +194,7 @@ fn audit(c: &Corpus, name: &str, ddir: &Path, crate_dir: &Path) -> Vec<(String, 
     for rf in rust_files {
         if rf.path.extension().is_some_and(|e| e == "rs") {
             defined.extend(RUST_FN.captures_iter(&rf.text).map(|x| x[1].to_owned()));
+            defined.extend(VA_ENTRY.captures_iter(&rf.text).map(|x| x[1].to_owned()));
         }
     }
     for af in files.iter().filter(|f| {
@@ -404,6 +410,10 @@ mod tests {
         );
         let shim = "#[no_mangle]\npub unsafe extern \"system\" fn Gone() {}\n";
         assert!(audit(&corpus(shim), "m", &d, &r).is_empty());
+        // A C-variadic export defined by varargs-rust's va_entry! is not lost either.
+        let thunk = "// int Gone(void * p, ...)\nva_entry!(Gone => |a| -> i32 {\n    0\n});\n";
+        assert!(audit(&corpus(thunk), "m", &d, &r).is_empty());
+        assert!(!audit(&corpus("// va_entry!(Gone => ..) is a comment\n"), "m", &d, &r).is_empty());
     }
     #[test]
     fn stub_export_sharing_a_static_helpers_name_is_not_lost() {

@@ -35,7 +35,6 @@ add_library(dwrite_shims OBJECT
     # scripts.c  # replaced by Rust (sdk/lib/rust/dwrite-rust/src/dwrite/scripts.rs)
     # shape.c  # replaced by Rust (sdk/lib/rust/dwrite-rust/src/dwrite/shape.rs)
     rust_cohab_stub.c
-    rust_varargs_shim.c
     )
 target_link_libraries(dwrite_shims PRIVATE wine uuid oldnames freetype libshell32 libshlwapi liboleaut32 libole32 libuser32 libuser32_vista libgdi32 libmsvcrt libadvapi32 libadvapi32_vista libkernel32 libkernel32_vista libntdll)
 set_wine_module_fixme(dwrite_shims) # CORE-5743: No ARRAY_SIZE macro

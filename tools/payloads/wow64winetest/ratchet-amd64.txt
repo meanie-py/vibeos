@@ -1,0 +1,13 @@
+# wow64winetest on amd64 (native WoW64): the i386 user32 subtests that pass (exit 0). Each must
+# keep reporting PASS (tools/vibeos-test/src/payload.rs, grade_ratchet); the grader lists a new
+# pass as a win: add it. Measured 2026-12-20, gate 20261220-195317-kk5Kc4: 7 of 24 pass, 14
+# fail, 3 hang (now skipped in build.sh). Per-subtest failure COUNTS for class and wsprintf
+# are graded every gate by smoke:amd64's ladder (tools/conformance-baseline/amd64/
+# wow64-winetest.txt).
+result user32_winetest.exe broadcast
+result user32_winetest.exe combo
+result user32_winetest.exe generated
+result user32_winetest.exe resource
+result user32_winetest.exe static
+result user32_winetest.exe uitools
+result user32_winetest.exe wsprintf

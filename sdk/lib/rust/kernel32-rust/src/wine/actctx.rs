@@ -63,21 +63,10 @@ pub const ERROR_INVALID_PARAMETER: DWORD = 87;
 // GUID comes from ntdll_sys::nt (= _GUID); local shadow removed so the Rtl
 // activation-context-section fns (which take *const _GUID) type-check.
 
-#[repr(C)]
-pub struct ACTCTX_SECTION_KEYED_DATA {
-    pub cbSize: ULONG,
-    pub ulDataFormatVersion: ULONG,
-    pub lpData: PVOID,
-    pub ulLength: ULONG,
-    pub lpSectionGlobalData: PVOID,
-    pub ulSectionGlobalDataLength: ULONG,
-    pub lpSectionBase: PVOID,
-    pub ulSectionTotalLength: ULONG,
-    pub hActCtx: HANDLE,
-    pub ulRoopCount: ULONG,
-}
-
-pub type PACTCTX_SECTION_KEYED_DATA = *mut ACTCTX_SECTION_KEYED_DATA;
+// ACTCTX_SECTION_KEYED_DATA comes from ntdll_sys's bindgen (winnt.h tagACTCTX_SECTION_KEYED_DATA).
+// The hand mirror here stopped at hActCtx/ulAssemblyRosterIndex and lacked ulFlags and
+// AssemblyMetadata (40 vs 64 bytes on i386); ntdll fills the whole caller buffer.
+pub use ntdll_sys::nt::{ACTCTX_SECTION_KEYED_DATA, PACTCTX_SECTION_KEYED_DATA};
 
 #[no_mangle]
 pub unsafe extern "system" fn CreateActCtxA(pActCtx: PCACTCTXA) -> HANDLE {

@@ -3,19 +3,15 @@
 #![allow(non_snake_case)]
 
 // KeGetCurrentIrql is a real export on i386 but an inline on amd64 (cr8 holds the IRQL).
-#[cfg(target_arch = "x86_64")]
-#[no_mangle]
-pub unsafe extern "system" fn KeGetCurrentIrql() -> u8 {
-    let irql: u64;
-    core::arch::asm!("mov {}, cr8", out(reg) irql, options(nomem, nostack, preserves_flags));
-    irql as u8
-}
+// KeGetCurrentIrql is imported on every arch: hal exports it on i386/arm64 and ntoskrnl
+// on amd64 (ntoskrnl.spec), so no local copy (it would win over the import).
 
 // arm64: KeGetCurrentIrql resolves via the ntkrnl_sys inline (references KeGetCurrentPrcb,
 // not exported on arm64) — forward to the register-reading inline (distinct IR name).
 #[cfg(target_arch = "aarch64")]
 #[no_mangle]
 pub unsafe extern "C" fn KeGetCurrentPrcb() -> ntkrnl_sys::ddk::PKPRCB {
+    // PRCB: stale-ok, exported accessor; the caller owns the hazard
     ntkrnl_sys::inline::ke::KeGetCurrentPrcb()
 }
 
@@ -107,6 +103,9 @@ pub unsafe extern "C" fn RemoveHeadList(ListHead: *mut LIST_ENTRY) -> *mut LIST_
 // CC = ntkrnl-sys bindgen_i386 decl class (callers import THAT decl; a mismatched
 // shim def in the same crate folds every such call to ud2 — the 2026-07-18 i386
 // driver-fleet bomb class).
+// amd64 imports ntoskrnl's KeInitializeSpinLock (ntoskrnl.spec); arm64 has no export, and
+// i386's is the decorated stdcall name this cdecl decl cannot bind, so they keep this copy.
+#[cfg(not(target_arch = "x86_64"))]
 #[no_mangle]
 pub unsafe extern "C" fn KeInitializeSpinLock(SpinLock: *mut usize) { *SpinLock = 0; }
 // KeFlushIoBuffers is a MACRO, per arch: empty on x86/amd64 (cache-coherent DMA,

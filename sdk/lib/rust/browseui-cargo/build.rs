@@ -54,7 +54,7 @@ fn main() {
     }
     link
         .rust_staticlib("browseui-rust")
-        .c_from_compile_db("browseui_shims", &["dll/win32/browseui/rust_cohab_stub.cpp", "dll/win32/browseui/dllinstall.c"])
+        .c_from_compile_db("browseui_shims", &["dll/win32/browseui/rust_cohab_stub.cpp"])
         .whole_c_objects("browseui_shims")
         .rc("dll/win32/browseui/browseui.rc", rc_includes, rc_flags, rc_defines)
         .spec2def("dll/win32/browseui/browseui.spec", "browseui.dll")

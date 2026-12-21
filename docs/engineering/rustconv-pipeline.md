@@ -996,13 +996,16 @@ Every fix below is a stage change, not a recipe.
   reported (E0412 renders at the PARAMETER line, not the `fn` line) is the error's fix; a
   struct-literal FIELD LABEL is not a name a body must keep (`{ Lun: 0, .. }` -> `{ AsULONG: 0
   }`). Both rejected correct replies on every round.
-- **C-variadic definitions get a trampoline** (`variadic_shim.py`, run by `integrate`): the
-  body becomes a fixed-arity `F_v(.., ap_list)` reading `varargs_rust::VaArgs`, and
-  `<module>/rust_varargs_shim.c` is generated from every twin in the crate in PRIMITIVE C
-  types, read off the twin through the islands' alias chains and required to agree on all
-  three arches. No module header is included: atapi.h pulls in `<initguid.h>`, and a shim
-  including it re-defined every WMI GUID (link-guard). The C definition is the oracle that the
-  function IS variadic, at that arity. The shim must be in the cohab CMake source list.
+- **C-variadic definitions get a `va_entry!` thunk** (`variadic_shim.py`, run by `integrate`):
+  the body becomes a fixed-arity `F_v(.., ap_list)` reading `varargs_rust::VaArgs`, and the
+  crate's `src/va_entries.rs` is generated from every twin: each twin's trampoline is spelled
+  in PRIMITIVE C types (read off the twin through the islands' alias chains, required to agree
+  on all three arches, and to fit one argument slot each) and handed to `tools/codegen
+  va-entries`, which writes one `va_entry!(F => |a| ..)` per entry. The crate's varargs-rust
+  dependency gets `rust-pullers`. The C definition is the oracle that the function IS
+  variadic, at that arity. Modules translated earlier carried a generated
+  `rust_varargs_shim.c`; `tools/codegen va-entries --shim <it> --output <crate>/src/va_entries.rs`
+  converts one (then drop it from CMake, the cell's `c_from_compile_db` and its 3 clib recipes).
 - **`size_of::<PFOO>()` where the C said `sizeof(*x)`** -- `pointer_depth` restores the pointee
   inside any function whose C never writes `sizeof(PFOO)` (atapi: the PDO extension size passed
   to IoCreateDevice was 8 bytes; three SCSI mode-page lengths likewise).

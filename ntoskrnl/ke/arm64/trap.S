@@ -39,6 +39,7 @@
 .equ TfFp,                 0x150
 .equ TfPc,                 0x158
 .equ KTRAP_FRAME_LENGTH,   0x160
+.equ PcCurrentThread,      0xD88   /* KIPCR.Prcb (0xD80) + KPRCB.CurrentThread (8), as in ctxswitch.S */
 
 /* KEXCEPTION_FRAME (ndk/arm64/ketypes.h): X19..X28, Fp, Return — 0x60 bytes */
 .equ ExX19,                0x00
@@ -305,6 +306,12 @@
     /* Save SP_EL0 (user stack pointer) */
     mrs x1, sp_el0
     str x1, [sp, #TfSp]
+
+    /* SP_EL0 holds the current KTHREAD while in the kernel (KeGetCurrentThread). IRQs are
+     * still masked from exception entry, so this walk cannot migrate. */
+    mrs x1, tpidr_el1
+    ldr x1, [x1, #PcCurrentThread]
+    msr sp_el0, x1
 
     /* Mark frame as active kernel exception */
     mov w1, #1
