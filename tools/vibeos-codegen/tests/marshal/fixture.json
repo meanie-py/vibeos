@@ -272,6 +272,778 @@
           "is_bitfield": false
         }
       ]
+    },
+    "struct tagCBTACTIVATESTRUCT": {
+      "align": 4,
+      "fields": [
+        {
+          "bits": "",
+          "ctype": "BOOL",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "fMouse",
+          "offset": 0
+        },
+        {
+          "bits": "",
+          "ctype": "HWND",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "hWndActive",
+          "offset": 4
+        }
+      ],
+      "name": "struct tagCBTACTIVATESTRUCT",
+      "size": 8
+    },
+    "struct tagKBDLLHOOKSTRUCT": {
+      "align": 4,
+      "fields": [
+        {
+          "bits": "",
+          "ctype": "DWORD",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "vkCode",
+          "offset": 0
+        },
+        {
+          "bits": "",
+          "ctype": "DWORD",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "scanCode",
+          "offset": 4
+        },
+        {
+          "bits": "",
+          "ctype": "DWORD",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "flags",
+          "offset": 8
+        },
+        {
+          "bits": "",
+          "ctype": "DWORD",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "time",
+          "offset": 12
+        },
+        {
+          "bits": "",
+          "ctype": "ULONG_PTR",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "dwExtraInfo",
+          "offset": 16
+        }
+      ],
+      "name": "struct tagKBDLLHOOKSTRUCT",
+      "size": 20
+    },
+    "struct tagMSLLHOOKSTRUCT": {
+      "align": 4,
+      "fields": [
+        {
+          "bits": "",
+          "ctype": "struct tagPOINT",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "pt",
+          "offset": 0
+        },
+        {
+          "bits": "",
+          "ctype": "LONG",
+          "depth": 2,
+          "is_bitfield": false,
+          "name": "x",
+          "offset": 0
+        },
+        {
+          "bits": "",
+          "ctype": "LONG",
+          "depth": 2,
+          "is_bitfield": false,
+          "name": "y",
+          "offset": 4
+        },
+        {
+          "bits": "",
+          "ctype": "DWORD",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "mouseData",
+          "offset": 8
+        },
+        {
+          "bits": "",
+          "ctype": "DWORD",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "flags",
+          "offset": 12
+        },
+        {
+          "bits": "",
+          "ctype": "DWORD",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "time",
+          "offset": 16
+        },
+        {
+          "bits": "",
+          "ctype": "ULONG_PTR",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "dwExtraInfo",
+          "offset": 20
+        }
+      ],
+      "name": "struct tagMSLLHOOKSTRUCT",
+      "size": 24
+    },
+    "struct tagPOINT": {
+      "align": 4,
+      "fields": [
+        {
+          "bits": "",
+          "ctype": "LONG",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "x",
+          "offset": 0
+        },
+        {
+          "bits": "",
+          "ctype": "LONG",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "y",
+          "offset": 4
+        }
+      ],
+      "name": "struct tagPOINT",
+      "size": 8
+    },
+    "struct tagMOUSEHOOKSTRUCT": {
+      "align": 4,
+      "fields": [
+        {
+          "bits": "",
+          "ctype": "struct tagPOINT",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "pt",
+          "offset": 0
+        },
+        {
+          "bits": "",
+          "ctype": "LONG",
+          "depth": 2,
+          "is_bitfield": false,
+          "name": "x",
+          "offset": 0
+        },
+        {
+          "bits": "",
+          "ctype": "LONG",
+          "depth": 2,
+          "is_bitfield": false,
+          "name": "y",
+          "offset": 4
+        },
+        {
+          "bits": "",
+          "ctype": "HWND",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "hwnd",
+          "offset": 8
+        },
+        {
+          "bits": "",
+          "ctype": "UINT",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "wHitTestCode",
+          "offset": 12
+        },
+        {
+          "bits": "",
+          "ctype": "ULONG_PTR",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "dwExtraInfo",
+          "offset": 16
+        }
+      ],
+      "name": "struct tagMOUSEHOOKSTRUCT",
+      "size": 20
+    },
+    "struct tagMSG": {
+      "align": 4,
+      "fields": [
+        {
+          "bits": "",
+          "ctype": "HWND",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "hwnd",
+          "offset": 0
+        },
+        {
+          "bits": "",
+          "ctype": "UINT",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "message",
+          "offset": 4
+        },
+        {
+          "bits": "",
+          "ctype": "WPARAM",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "wParam",
+          "offset": 8
+        },
+        {
+          "bits": "",
+          "ctype": "LPARAM",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "lParam",
+          "offset": 12
+        },
+        {
+          "bits": "",
+          "ctype": "DWORD",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "time",
+          "offset": 16
+        },
+        {
+          "bits": "",
+          "ctype": "struct tagPOINT",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "pt",
+          "offset": 20
+        },
+        {
+          "bits": "",
+          "ctype": "LONG",
+          "depth": 2,
+          "is_bitfield": false,
+          "name": "x",
+          "offset": 20
+        },
+        {
+          "bits": "",
+          "ctype": "LONG",
+          "depth": 2,
+          "is_bitfield": false,
+          "name": "y",
+          "offset": 24
+        }
+      ],
+      "name": "struct tagMSG",
+      "size": 28
+    },
+    "struct tagCWPRETSTRUCT": {
+      "align": 4,
+      "fields": [
+        {
+          "bits": "",
+          "ctype": "LRESULT",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "lResult",
+          "offset": 0
+        },
+        {
+          "bits": "",
+          "ctype": "LPARAM",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "lParam",
+          "offset": 4
+        },
+        {
+          "bits": "",
+          "ctype": "WPARAM",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "wParam",
+          "offset": 8
+        },
+        {
+          "bits": "",
+          "ctype": "DWORD",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "message",
+          "offset": 12
+        },
+        {
+          "bits": "",
+          "ctype": "HWND",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "hwnd",
+          "offset": 16
+        }
+      ],
+      "name": "struct tagCWPRETSTRUCT",
+      "size": 20
+    },
+    "struct tagCWPSTRUCT": {
+      "align": 4,
+      "fields": [
+        {
+          "bits": "",
+          "ctype": "LPARAM",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "lParam",
+          "offset": 0
+        },
+        {
+          "bits": "",
+          "ctype": "WPARAM",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "wParam",
+          "offset": 4
+        },
+        {
+          "bits": "",
+          "ctype": "UINT",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "message",
+          "offset": 8
+        },
+        {
+          "bits": "",
+          "ctype": "HWND",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "hwnd",
+          "offset": 12
+        }
+      ],
+      "name": "struct tagCWPSTRUCT",
+      "size": 16
+    },
+    "struct _HOOKPROC_CBT_CREATEWND_EXTRA_ARGUMENTS": {
+      "align": 4,
+      "fields": [
+        {
+          "bits": "",
+          "ctype": "struct tagCREATESTRUCTW",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "Cs",
+          "offset": 0
+        },
+        {
+          "bits": "",
+          "ctype": "LPVOID",
+          "depth": 2,
+          "is_bitfield": false,
+          "name": "lpCreateParams",
+          "offset": 0
+        },
+        {
+          "bits": "",
+          "ctype": "HINSTANCE",
+          "depth": 2,
+          "is_bitfield": false,
+          "name": "hInstance",
+          "offset": 4
+        },
+        {
+          "bits": "",
+          "ctype": "HMENU",
+          "depth": 2,
+          "is_bitfield": false,
+          "name": "hMenu",
+          "offset": 8
+        },
+        {
+          "bits": "",
+          "ctype": "HWND",
+          "depth": 2,
+          "is_bitfield": false,
+          "name": "hwndParent",
+          "offset": 12
+        },
+        {
+          "bits": "",
+          "ctype": "int",
+          "depth": 2,
+          "is_bitfield": false,
+          "name": "cy",
+          "offset": 16
+        },
+        {
+          "bits": "",
+          "ctype": "int",
+          "depth": 2,
+          "is_bitfield": false,
+          "name": "cx",
+          "offset": 20
+        },
+        {
+          "bits": "",
+          "ctype": "int",
+          "depth": 2,
+          "is_bitfield": false,
+          "name": "y",
+          "offset": 24
+        },
+        {
+          "bits": "",
+          "ctype": "int",
+          "depth": 2,
+          "is_bitfield": false,
+          "name": "x",
+          "offset": 28
+        },
+        {
+          "bits": "",
+          "ctype": "LONG",
+          "depth": 2,
+          "is_bitfield": false,
+          "name": "style",
+          "offset": 32
+        },
+        {
+          "bits": "",
+          "ctype": "LPCWSTR",
+          "depth": 2,
+          "is_bitfield": false,
+          "name": "lpszName",
+          "offset": 36
+        },
+        {
+          "bits": "",
+          "ctype": "LPCWSTR",
+          "depth": 2,
+          "is_bitfield": false,
+          "name": "lpszClass",
+          "offset": 40
+        },
+        {
+          "bits": "",
+          "ctype": "DWORD",
+          "depth": 2,
+          "is_bitfield": false,
+          "name": "dwExStyle",
+          "offset": 44
+        },
+        {
+          "bits": "",
+          "ctype": "HWND",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "WndInsertAfter",
+          "offset": 48
+        }
+      ],
+      "name": "struct _HOOKPROC_CBT_CREATEWND_EXTRA_ARGUMENTS",
+      "size": 52
+    },
+    "struct tagCREATESTRUCTW": {
+      "align": 4,
+      "fields": [
+        {
+          "bits": "",
+          "ctype": "LPVOID",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "lpCreateParams",
+          "offset": 0
+        },
+        {
+          "bits": "",
+          "ctype": "HINSTANCE",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "hInstance",
+          "offset": 4
+        },
+        {
+          "bits": "",
+          "ctype": "HMENU",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "hMenu",
+          "offset": 8
+        },
+        {
+          "bits": "",
+          "ctype": "HWND",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "hwndParent",
+          "offset": 12
+        },
+        {
+          "bits": "",
+          "ctype": "int",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "cy",
+          "offset": 16
+        },
+        {
+          "bits": "",
+          "ctype": "int",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "cx",
+          "offset": 20
+        },
+        {
+          "bits": "",
+          "ctype": "int",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "y",
+          "offset": 24
+        },
+        {
+          "bits": "",
+          "ctype": "int",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "x",
+          "offset": 28
+        },
+        {
+          "bits": "",
+          "ctype": "LONG",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "style",
+          "offset": 32
+        },
+        {
+          "bits": "",
+          "ctype": "LPCWSTR",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "lpszName",
+          "offset": 36
+        },
+        {
+          "bits": "",
+          "ctype": "LPCWSTR",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "lpszClass",
+          "offset": 40
+        },
+        {
+          "bits": "",
+          "ctype": "DWORD",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "dwExStyle",
+          "offset": 44
+        }
+      ],
+      "name": "struct tagCREATESTRUCTW",
+      "size": 48
+    },
+    "struct _HOOKPROC_CALLBACK_ARGUMENTS": {
+      "align": 4,
+      "fields": [
+        {
+          "bits": "",
+          "ctype": "INT",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "HookId",
+          "offset": 0
+        },
+        {
+          "bits": "",
+          "ctype": "INT",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "Code",
+          "offset": 4
+        },
+        {
+          "bits": "",
+          "ctype": "WPARAM",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "wParam",
+          "offset": 8
+        },
+        {
+          "bits": "",
+          "ctype": "LPARAM",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "lParam",
+          "offset": 12
+        },
+        {
+          "bits": "",
+          "ctype": "HOOKPROC",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "Proc",
+          "offset": 16
+        },
+        {
+          "bits": "",
+          "ctype": "INT",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "Mod",
+          "offset": 20
+        },
+        {
+          "bits": "",
+          "ctype": "ULONG_PTR",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "offPfn",
+          "offset": 24
+        },
+        {
+          "bits": "",
+          "ctype": "BOOLEAN",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "Ansi",
+          "offset": 28
+        },
+        {
+          "bits": "",
+          "ctype": "LRESULT",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "Result",
+          "offset": 32
+        },
+        {
+          "bits": "",
+          "ctype": "UINT",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "lParamSize",
+          "offset": 36
+        },
+        {
+          "bits": "",
+          "ctype": "WCHAR[512]",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "ModuleName",
+          "offset": 40
+        }
+      ],
+      "name": "struct _HOOKPROC_CALLBACK_ARGUMENTS",
+      "size": 1064
+    },
+    "struct _EVENTPROC_CALLBACK_ARGUMENTS": {
+      "align": 4,
+      "fields": [
+        {
+          "bits": "",
+          "ctype": "HWINEVENTHOOK",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "hook",
+          "offset": 0
+        },
+        {
+          "bits": "",
+          "ctype": "DWORD",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "event",
+          "offset": 4
+        },
+        {
+          "bits": "",
+          "ctype": "HWND",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "hwnd",
+          "offset": 8
+        },
+        {
+          "bits": "",
+          "ctype": "LONG",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "idObject",
+          "offset": 12
+        },
+        {
+          "bits": "",
+          "ctype": "LONG",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "idChild",
+          "offset": 16
+        },
+        {
+          "bits": "",
+          "ctype": "DWORD",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "dwEventThread",
+          "offset": 20
+        },
+        {
+          "bits": "",
+          "ctype": "DWORD",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "dwmsEventTime",
+          "offset": 24
+        },
+        {
+          "bits": "",
+          "ctype": "WINEVENTPROC",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "Proc",
+          "offset": 28
+        },
+        {
+          "bits": "",
+          "ctype": "INT_PTR",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "Mod",
+          "offset": 32
+        },
+        {
+          "bits": "",
+          "ctype": "ULONG_PTR",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "offPfn",
+          "offset": 36
+        }
+      ],
+      "name": "struct _EVENTPROC_CALLBACK_ARGUMENTS",
+      "size": 40
     }
   },
   "db64": {
@@ -547,6 +1319,778 @@
           "is_bitfield": false
         }
       ]
+    },
+    "struct tagCBTACTIVATESTRUCT": {
+      "align": 8,
+      "fields": [
+        {
+          "bits": "",
+          "ctype": "BOOL",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "fMouse",
+          "offset": 0
+        },
+        {
+          "bits": "",
+          "ctype": "HWND",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "hWndActive",
+          "offset": 8
+        }
+      ],
+      "name": "struct tagCBTACTIVATESTRUCT",
+      "size": 16
+    },
+    "struct tagKBDLLHOOKSTRUCT": {
+      "align": 8,
+      "fields": [
+        {
+          "bits": "",
+          "ctype": "DWORD",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "vkCode",
+          "offset": 0
+        },
+        {
+          "bits": "",
+          "ctype": "DWORD",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "scanCode",
+          "offset": 4
+        },
+        {
+          "bits": "",
+          "ctype": "DWORD",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "flags",
+          "offset": 8
+        },
+        {
+          "bits": "",
+          "ctype": "DWORD",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "time",
+          "offset": 12
+        },
+        {
+          "bits": "",
+          "ctype": "ULONG_PTR",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "dwExtraInfo",
+          "offset": 16
+        }
+      ],
+      "name": "struct tagKBDLLHOOKSTRUCT",
+      "size": 24
+    },
+    "struct tagMSLLHOOKSTRUCT": {
+      "align": 8,
+      "fields": [
+        {
+          "bits": "",
+          "ctype": "struct tagPOINT",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "pt",
+          "offset": 0
+        },
+        {
+          "bits": "",
+          "ctype": "LONG",
+          "depth": 2,
+          "is_bitfield": false,
+          "name": "x",
+          "offset": 0
+        },
+        {
+          "bits": "",
+          "ctype": "LONG",
+          "depth": 2,
+          "is_bitfield": false,
+          "name": "y",
+          "offset": 4
+        },
+        {
+          "bits": "",
+          "ctype": "DWORD",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "mouseData",
+          "offset": 8
+        },
+        {
+          "bits": "",
+          "ctype": "DWORD",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "flags",
+          "offset": 12
+        },
+        {
+          "bits": "",
+          "ctype": "DWORD",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "time",
+          "offset": 16
+        },
+        {
+          "bits": "",
+          "ctype": "ULONG_PTR",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "dwExtraInfo",
+          "offset": 24
+        }
+      ],
+      "name": "struct tagMSLLHOOKSTRUCT",
+      "size": 32
+    },
+    "struct tagPOINT": {
+      "align": 4,
+      "fields": [
+        {
+          "bits": "",
+          "ctype": "LONG",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "x",
+          "offset": 0
+        },
+        {
+          "bits": "",
+          "ctype": "LONG",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "y",
+          "offset": 4
+        }
+      ],
+      "name": "struct tagPOINT",
+      "size": 8
+    },
+    "struct tagMOUSEHOOKSTRUCT": {
+      "align": 8,
+      "fields": [
+        {
+          "bits": "",
+          "ctype": "struct tagPOINT",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "pt",
+          "offset": 0
+        },
+        {
+          "bits": "",
+          "ctype": "LONG",
+          "depth": 2,
+          "is_bitfield": false,
+          "name": "x",
+          "offset": 0
+        },
+        {
+          "bits": "",
+          "ctype": "LONG",
+          "depth": 2,
+          "is_bitfield": false,
+          "name": "y",
+          "offset": 4
+        },
+        {
+          "bits": "",
+          "ctype": "HWND",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "hwnd",
+          "offset": 8
+        },
+        {
+          "bits": "",
+          "ctype": "UINT",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "wHitTestCode",
+          "offset": 16
+        },
+        {
+          "bits": "",
+          "ctype": "ULONG_PTR",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "dwExtraInfo",
+          "offset": 24
+        }
+      ],
+      "name": "struct tagMOUSEHOOKSTRUCT",
+      "size": 32
+    },
+    "struct tagMSG": {
+      "align": 8,
+      "fields": [
+        {
+          "bits": "",
+          "ctype": "HWND",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "hwnd",
+          "offset": 0
+        },
+        {
+          "bits": "",
+          "ctype": "UINT",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "message",
+          "offset": 8
+        },
+        {
+          "bits": "",
+          "ctype": "WPARAM",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "wParam",
+          "offset": 16
+        },
+        {
+          "bits": "",
+          "ctype": "LPARAM",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "lParam",
+          "offset": 24
+        },
+        {
+          "bits": "",
+          "ctype": "DWORD",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "time",
+          "offset": 32
+        },
+        {
+          "bits": "",
+          "ctype": "struct tagPOINT",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "pt",
+          "offset": 36
+        },
+        {
+          "bits": "",
+          "ctype": "LONG",
+          "depth": 2,
+          "is_bitfield": false,
+          "name": "x",
+          "offset": 36
+        },
+        {
+          "bits": "",
+          "ctype": "LONG",
+          "depth": 2,
+          "is_bitfield": false,
+          "name": "y",
+          "offset": 40
+        }
+      ],
+      "name": "struct tagMSG",
+      "size": 48
+    },
+    "struct tagCWPRETSTRUCT": {
+      "align": 8,
+      "fields": [
+        {
+          "bits": "",
+          "ctype": "LRESULT",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "lResult",
+          "offset": 0
+        },
+        {
+          "bits": "",
+          "ctype": "LPARAM",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "lParam",
+          "offset": 8
+        },
+        {
+          "bits": "",
+          "ctype": "WPARAM",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "wParam",
+          "offset": 16
+        },
+        {
+          "bits": "",
+          "ctype": "DWORD",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "message",
+          "offset": 24
+        },
+        {
+          "bits": "",
+          "ctype": "HWND",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "hwnd",
+          "offset": 32
+        }
+      ],
+      "name": "struct tagCWPRETSTRUCT",
+      "size": 40
+    },
+    "struct tagCWPSTRUCT": {
+      "align": 8,
+      "fields": [
+        {
+          "bits": "",
+          "ctype": "LPARAM",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "lParam",
+          "offset": 0
+        },
+        {
+          "bits": "",
+          "ctype": "WPARAM",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "wParam",
+          "offset": 8
+        },
+        {
+          "bits": "",
+          "ctype": "UINT",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "message",
+          "offset": 16
+        },
+        {
+          "bits": "",
+          "ctype": "HWND",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "hwnd",
+          "offset": 24
+        }
+      ],
+      "name": "struct tagCWPSTRUCT",
+      "size": 32
+    },
+    "struct _HOOKPROC_CBT_CREATEWND_EXTRA_ARGUMENTS": {
+      "align": 8,
+      "fields": [
+        {
+          "bits": "",
+          "ctype": "struct tagCREATESTRUCTW",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "Cs",
+          "offset": 0
+        },
+        {
+          "bits": "",
+          "ctype": "LPVOID",
+          "depth": 2,
+          "is_bitfield": false,
+          "name": "lpCreateParams",
+          "offset": 0
+        },
+        {
+          "bits": "",
+          "ctype": "HINSTANCE",
+          "depth": 2,
+          "is_bitfield": false,
+          "name": "hInstance",
+          "offset": 8
+        },
+        {
+          "bits": "",
+          "ctype": "HMENU",
+          "depth": 2,
+          "is_bitfield": false,
+          "name": "hMenu",
+          "offset": 16
+        },
+        {
+          "bits": "",
+          "ctype": "HWND",
+          "depth": 2,
+          "is_bitfield": false,
+          "name": "hwndParent",
+          "offset": 24
+        },
+        {
+          "bits": "",
+          "ctype": "int",
+          "depth": 2,
+          "is_bitfield": false,
+          "name": "cy",
+          "offset": 32
+        },
+        {
+          "bits": "",
+          "ctype": "int",
+          "depth": 2,
+          "is_bitfield": false,
+          "name": "cx",
+          "offset": 36
+        },
+        {
+          "bits": "",
+          "ctype": "int",
+          "depth": 2,
+          "is_bitfield": false,
+          "name": "y",
+          "offset": 40
+        },
+        {
+          "bits": "",
+          "ctype": "int",
+          "depth": 2,
+          "is_bitfield": false,
+          "name": "x",
+          "offset": 44
+        },
+        {
+          "bits": "",
+          "ctype": "LONG",
+          "depth": 2,
+          "is_bitfield": false,
+          "name": "style",
+          "offset": 48
+        },
+        {
+          "bits": "",
+          "ctype": "LPCWSTR",
+          "depth": 2,
+          "is_bitfield": false,
+          "name": "lpszName",
+          "offset": 56
+        },
+        {
+          "bits": "",
+          "ctype": "LPCWSTR",
+          "depth": 2,
+          "is_bitfield": false,
+          "name": "lpszClass",
+          "offset": 64
+        },
+        {
+          "bits": "",
+          "ctype": "DWORD",
+          "depth": 2,
+          "is_bitfield": false,
+          "name": "dwExStyle",
+          "offset": 72
+        },
+        {
+          "bits": "",
+          "ctype": "HWND",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "WndInsertAfter",
+          "offset": 80
+        }
+      ],
+      "name": "struct _HOOKPROC_CBT_CREATEWND_EXTRA_ARGUMENTS",
+      "size": 88
+    },
+    "struct tagCREATESTRUCTW": {
+      "align": 8,
+      "fields": [
+        {
+          "bits": "",
+          "ctype": "LPVOID",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "lpCreateParams",
+          "offset": 0
+        },
+        {
+          "bits": "",
+          "ctype": "HINSTANCE",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "hInstance",
+          "offset": 8
+        },
+        {
+          "bits": "",
+          "ctype": "HMENU",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "hMenu",
+          "offset": 16
+        },
+        {
+          "bits": "",
+          "ctype": "HWND",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "hwndParent",
+          "offset": 24
+        },
+        {
+          "bits": "",
+          "ctype": "int",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "cy",
+          "offset": 32
+        },
+        {
+          "bits": "",
+          "ctype": "int",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "cx",
+          "offset": 36
+        },
+        {
+          "bits": "",
+          "ctype": "int",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "y",
+          "offset": 40
+        },
+        {
+          "bits": "",
+          "ctype": "int",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "x",
+          "offset": 44
+        },
+        {
+          "bits": "",
+          "ctype": "LONG",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "style",
+          "offset": 48
+        },
+        {
+          "bits": "",
+          "ctype": "LPCWSTR",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "lpszName",
+          "offset": 56
+        },
+        {
+          "bits": "",
+          "ctype": "LPCWSTR",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "lpszClass",
+          "offset": 64
+        },
+        {
+          "bits": "",
+          "ctype": "DWORD",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "dwExStyle",
+          "offset": 72
+        }
+      ],
+      "name": "struct tagCREATESTRUCTW",
+      "size": 80
+    },
+    "struct _HOOKPROC_CALLBACK_ARGUMENTS": {
+      "align": 8,
+      "fields": [
+        {
+          "bits": "",
+          "ctype": "INT",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "HookId",
+          "offset": 0
+        },
+        {
+          "bits": "",
+          "ctype": "INT",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "Code",
+          "offset": 4
+        },
+        {
+          "bits": "",
+          "ctype": "WPARAM",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "wParam",
+          "offset": 8
+        },
+        {
+          "bits": "",
+          "ctype": "LPARAM",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "lParam",
+          "offset": 16
+        },
+        {
+          "bits": "",
+          "ctype": "HOOKPROC",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "Proc",
+          "offset": 24
+        },
+        {
+          "bits": "",
+          "ctype": "INT",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "Mod",
+          "offset": 32
+        },
+        {
+          "bits": "",
+          "ctype": "ULONG_PTR",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "offPfn",
+          "offset": 40
+        },
+        {
+          "bits": "",
+          "ctype": "BOOLEAN",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "Ansi",
+          "offset": 48
+        },
+        {
+          "bits": "",
+          "ctype": "LRESULT",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "Result",
+          "offset": 56
+        },
+        {
+          "bits": "",
+          "ctype": "UINT",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "lParamSize",
+          "offset": 64
+        },
+        {
+          "bits": "",
+          "ctype": "WCHAR[512]",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "ModuleName",
+          "offset": 68
+        }
+      ],
+      "name": "struct _HOOKPROC_CALLBACK_ARGUMENTS",
+      "size": 1096
+    },
+    "struct _EVENTPROC_CALLBACK_ARGUMENTS": {
+      "align": 8,
+      "fields": [
+        {
+          "bits": "",
+          "ctype": "HWINEVENTHOOK",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "hook",
+          "offset": 0
+        },
+        {
+          "bits": "",
+          "ctype": "DWORD",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "event",
+          "offset": 8
+        },
+        {
+          "bits": "",
+          "ctype": "HWND",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "hwnd",
+          "offset": 16
+        },
+        {
+          "bits": "",
+          "ctype": "LONG",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "idObject",
+          "offset": 24
+        },
+        {
+          "bits": "",
+          "ctype": "LONG",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "idChild",
+          "offset": 28
+        },
+        {
+          "bits": "",
+          "ctype": "DWORD",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "dwEventThread",
+          "offset": 32
+        },
+        {
+          "bits": "",
+          "ctype": "DWORD",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "dwmsEventTime",
+          "offset": 36
+        },
+        {
+          "bits": "",
+          "ctype": "WINEVENTPROC",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "Proc",
+          "offset": 40
+        },
+        {
+          "bits": "",
+          "ctype": "INT_PTR",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "Mod",
+          "offset": 48
+        },
+        {
+          "bits": "",
+          "ctype": "ULONG_PTR",
+          "depth": 1,
+          "is_bitfield": false,
+          "name": "offPfn",
+          "offset": 56
+        }
+      ],
+      "name": "struct _EVENTPROC_CALLBACK_ARGUMENTS",
+      "size": 64
     }
   },
   "protos": {

@@ -797,7 +797,22 @@ child open until the parent has collected rung 7.
 > 4. **drwtsn32: no window.** DONE on `wow64-cmd-window`: not a CSR gap. The WoW64 WINDOWPROC
 >    callback refused a 646-byte WM_NCCREATE (a fixed 512-byte cap); now bounded by its buffer.
 >    appstorm32 54/55 (`20261221-055236-90kEMj`); dxdiag and iexplore pass too.
-> 5. **c0000005** msconfig (dxdiag and iexplore now pass): after rpi-bringup's cconv batch lands.
+> 5. **c0000005 msconfig.** DONE on `wow64-scm-narrow`: msconfig!GetServices faulted reading
+>    `QUERY_SERVICE_CONFIGW.lpBinaryPathName`. svcctl.idl returns the config, enumerations, lock
+>    status and Config2 as raw `LPBYTE` (its own FIXME), so the 64-bit services.exe's 8-byte offset
+>    slots reached the 32-bit advapi32 as they were. The 32-bit advapi32 under WoW64 now narrows each
+>    reply in place before its offset fix-up (`advapi32-rust/src/service/wow64.rs`, offsets checked
+>    against clang for both targets). appstorm32 55/55 (`20261221-073813-CV2noj`).
+>    **Filed, not done: the width-neutral SCM wire format.** MS-SCMR (v35) makes
+>    RQueryServiceConfigW and RQueryServiceLockStatusW typed NDR (`[out] LPQUERY_SERVICE_CONFIGW`),
+>    gives RQueryServiceConfig2W DWORD-offset wire structs (`SERVICE_DESCRIPTION_WOW64`,
+>    `SERVICE_FAILURE_ACTIONS_WOW64`, `SERVICE_REQUIRED_PRIVILEGES_INFO_WOW64`), and leaves the
+>    enumeration entries' width open (Wine uses DWORD offsets). Doing that needs an IDL change and
+>    regenerated svcctl stubs for three arches, plus services.exe and every native client changed
+>    in lockstep. Widening on the client moves strings, and an ERROR_MORE_DATA enumeration cannot
+>    widen in place (the server fills by wire size): it needs Wine's separate-buffer conversion and
+>    a recomputed BytesNeeded. Only remote SCM across arches needs it. When it lands,
+>    `service/wow64.rs` goes away.
 >
 > The MM teardown pool corruption is closed (2026-12-20, `known-bugs-closed.md`). After landing, remove the
 > vibeos-fusion-stdcall worktree once fusion lands with conformance's winedlls7.
@@ -952,7 +967,7 @@ Owed, in order:
       `.nls` from the redirect, as Windows does. A silent fallback collation is the quiet
       degradation we do not ship.
    3. **No window** (cmd, drwtsn32): fixed on `wow64-cmd-window` (see RESUME HERE).
-   4. **c0000005** (msconfig; dxdiag and iexplore pass since `wow64-cmd-window`).
+   4. **c0000005** (msconfig): fixed on `wow64-scm-narrow` (see RESUME HERE).
    Also missing from syswow64: .cpl access/bthprops/joy/odbccp32i/openglcfg/wined3dcfg, two
    .scr, eight .msc, .ocx msisys/wshom, four .tlb.
 2. ~~Rostests in the gate's i386 tree.~~ Done for user32_winetest (P2 status, below).
@@ -1041,6 +1056,15 @@ ladder guests, `mkramdisk.sh`'s FEX staging for arm64, and the `build_arch: i386
   build-i386, and wow64cpu stages it from there. Owed: user32 msg, sysparams and win hang under
   WoW64 (each hit the sweep's 120 s kill on gate `20261220-195317-kk5Kc4`) and are skipped in
   the payload's build.sh; the 14 failing subtests.
+- **P2's tail done (2026-12-21, branch `wow64-p2-tail`):** msxml3 and the 21 `portwinetest`
+  suites joined user32 in `wow64-wine:amd64`, as i386 exes in the test tree rather than as
+  `build_arch: i386` pair variants: one list, `tools/payloads/wow64winetest/suites.txt`, read
+  by the gate's test-tree build (`gate_child::wow64_suites`), build.sh and the staging (build.sh
+  refuses a listed suite with no staging line). The test tree builds the 23 in ~5 min cold, a
+  no-op warm. First run (smoke `20261221-080241-aX2uld`): 55 subtests, 23 PASS (now the
+  ratchet; user32 `edit` newly passes), 32 FAIL, 0 timeouts, payload stage 667 s. Owed: the 32
+  failures sorted into "fails natively too" (the DLL) and "fails only under WoW64" (the
+  marshalling), which needs the same suites run on native amd64 from an amd64 test tree.
 - Both lanes on one gate (i386+amd64, `--no-build`, both forced): 17m08s against ~4 min without
   them, all overlapped; appstorm32 is the long pole (985 s).
 - P3's stretch starts when batch 476 lands.

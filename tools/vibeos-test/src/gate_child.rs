@@ -676,11 +676,13 @@ pub fn build(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     let start = Instant::now();
     let cp=host.call("command",json!({"argv":cmd,"cwd":repo,"stage":label,"env":env}))?;
     if arch == "i386" && cp["returncode"] == 0 {
-        // Wine's user32 suite, the WoW64 oracle, in the i386 TEST TREE (build-i386-tests), so
-        // build-i386 never carries a sticky winetest option. amd64's syswow64 stages it from
-        // there (wow64cpu/CMakeLists.txt), smoke:amd64's ladder grades it against
-        // tools/conformance-baseline/amd64/wow64-winetest.txt, and wow64-wine:amd64 runs the
-        // suite whole. One target, not the corpus: ~70 s cold, a no-op warm.
+        // The WoW64 oracle suites in the i386 TEST TREE (build-i386-tests), so build-i386 never
+        // carries a sticky winetest option. amd64's syswow64 stages user32's from there
+        // (wow64cpu/CMakeLists.txt), smoke:amd64's ladder grades it against
+        // tools/conformance-baseline/amd64/wow64-winetest.txt, and wow64-wine:amd64 runs every
+        // suite in wow64winetest/suites.txt whole. 23 targets, not the corpus: ~5 min cold,
+        // a no-op warm.
+        let suites = wow64_suites(repo)?;
         let tests = vec![
             repo.join("vibeos-cli").to_string_lossy().into_owned(),
             "build".into(),
@@ -688,7 +690,7 @@ pub fn build(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
             "i386".into(),
             "--test-tree".into(),
             "--winetests".into(),
-            "user32".into(),
+            suites.clone(),
         ];
         let tp = host.call(
             "command",
@@ -696,7 +698,7 @@ pub fn build(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         )?;
         if tp["returncode"] != 0 {
             return Ok(
-                json!({"arch":arch,"ok":false,"exit":tp["returncode"],"seconds":start.elapsed().as_secs_f64(),"classification":classification(s(&tp,"stdout","")),"door":run_door(s(&tp,"stdout","")),"salient":format!("build --arch i386 --test-tree --winetests user32 failed: {}",last_words(s(&tp,"stdout",""),240))}),
+                json!({"arch":arch,"ok":false,"exit":tp["returncode"],"seconds":start.elapsed().as_secs_f64(),"classification":classification(s(&tp,"stdout","")),"door":run_door(s(&tp,"stdout","")),"salient":format!("build --arch i386 --test-tree --winetests {suites} failed: {}",last_words(s(&tp,"stdout",""),240))}),
             );
         }
     }
@@ -1086,5 +1088,31 @@ mod run_door_tests {
         let out = format!("build i386 OK\nfull log:  {}\nexit 0\n", dir.path().join("full.log").display());
         assert_eq!(run_door(&out), json!("native"));
         assert_eq!(run_door("no run dir here\n"), Value::Null);
+    }
+}
+
+/// wow64winetest/suites.txt, comma-joined: the suites the gate's i386 test tree builds.
+pub fn wow64_suites(repo: &Path) -> Result<String> {
+    let p = repo.join("tools/payloads/wow64winetest/suites.txt");
+    let text = fs::read_to_string(&p).map_err(|e| Error::new(format!("{}: {e}", p.display())))?;
+    let list = parse_suites(&text);
+    if list.is_empty() {
+        return Err(Error::new(format!("{}: lists no suites", p.display())));
+    }
+    Ok(list.join(","))
+}
+fn parse_suites(text: &str) -> Vec<&str> {
+    text.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')).collect()
+}
+#[cfg(test)]
+mod wow64_suites_tests {
+    #[test]
+    fn comments_and_blanks_are_not_suites() {
+        assert_eq!(super::parse_suites("# x\nuser32\n\n  msxml3 \n"), ["user32", "msxml3"]);
+    }
+    #[test]
+    fn the_committed_list_starts_with_user32() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        assert!(super::wow64_suites(&root).unwrap().starts_with("user32,"));
     }
 }

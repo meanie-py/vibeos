@@ -657,6 +657,12 @@ mod csr_layout;
 #[cfg(test)]
 #[path = "../../../sdk/lib/rust/wow64-rust/src/wow64/csr_marshal.rs"]
 mod csr_marshal;
+/// Same arrangement for advapi32's WoW64 narrowing of the SCM's byte-buffer replies
+/// (another pointer-width layout table; advapi32-rust only builds for Windows targets).
+#[cfg(test)]
+#[allow(dead_code)] // its users are advapi32's reply sites
+#[path = "../../../sdk/lib/rust/advapi32-rust/src/service/wow64.rs"]
+mod scm_wow64;
 
 #[cfg(test)]
 mod tests {
