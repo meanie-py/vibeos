@@ -22,7 +22,8 @@ __all__ = ["canon", "hostdisk", "ladder_mod"]
 RETRYABLE = frozenset(native.call("gate_retry_policy", {}))
 BIOS_LANE = "amd64-bios"
 GATE_SMP = 2
-FULL_ARCH_SET = frozenset({"i386", "amd64", "arm64"})
+# The arches the gate boots (tools/gate-arches.txt); i386 is built, never booted.
+FULL_ARCH_SET = frozenset({"amd64", "arm64"})
 STORTEST_TIMEOUT_S = 900
 
 
