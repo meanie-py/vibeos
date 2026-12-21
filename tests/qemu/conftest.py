@@ -278,12 +278,13 @@ def vm(
         # when the snapshot doesn't exist) instead of erroring the whole
         # suite. Only for this known accelerator limitation; anything else
         # still hard-fails. See docs/engineering/qemu-execution-layer.md#whpx-bring-up-status.
-        if "State blocked" in str(e) and getattr(vm, "_win_accel", "") == "whpx":
+        if "State blocked" in str(e) and vm.accel == "whpx":
             print(
                 "[pytest] WARNING: savevm unsupported under WHPX (migration "
                 "blockers) — running WITHOUT per-test snapshot isolation; "
                 "tests share one live VM sequentially"
             )
+            vm.no_ready_snapshot = True
         else:
             raise
 
@@ -298,14 +299,18 @@ def restore_vm(vm: QemuVM) -> Iterator[None]:
         os.environ.get("VIBEOS_QEMU_RR", "").strip()
         or os.environ.get("VIBEOS_QEMU_USB_STICK_KEEP", "").strip()
         or vm._nvme_enabled()
+        or vm.no_ready_snapshot
     ):
-        # No snapshot under record/replay, a kept USB stick or the NVMe rig (see the vm
-        # fixture), and
+        # No snapshot under record/replay, a kept USB stick, the NVMe rig or WHPX (see the
+        # vm fixture), and
         # HMP loadvm stops and restarts the VM before it finds that out.
         yield
         return
     try:
         vm.restore_snapshot("ready")
-    except (RuntimeError, BrokenPipeError, ConnectionError, OSError):
+    except ConnectionError:
+        # QEMU is gone; the test reports that better than its setup would. Anything else is
+        # a restore that did not happen, or that left stale code behind: a verdict on that
+        # guest means nothing, so it must not be swallowed.
         pass
     yield
