@@ -10102,6 +10102,15 @@ unsafe extern "C" fn Wow64pCreateForeignThread(
         return St;
     }
 
+    let StackReserve = if ITeb32.is_null() {
+        crate::wow64::wow64::Wow64pForeignStackReserve(0, 0)
+    } else {
+        crate::wow64::wow64::Wow64pForeignStackReserve(
+            *(ITeb32.offset(WOW64_ITEB32_STACKBASE as isize) as *mut ULONG),
+            *(ITeb32.offset(WOW64_ITEB32_ALLOCBASE as isize) as *mut ULONG),
+        )
+    };
+
     /* StartAddress is never reached; RtlExitUserThread is named so that if
      * that assumption is ever wrong the thread exits instead of running
      * whatever is at the address. */
@@ -10110,7 +10119,7 @@ unsafe extern "C" fn Wow64pCreateForeignThread(
         core::ptr::null_mut(),
         CreateSuspended,
         0 as ULONG,
-        0 as SIZE_T,
+        StackReserve,
         0 as SIZE_T,
         core::mem::transmute::<*mut c_void, _>((RtlExitUserThread as usize) as PVOID),
         core::ptr::null_mut(),

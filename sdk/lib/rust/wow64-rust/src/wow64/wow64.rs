@@ -2337,6 +2337,17 @@ pub unsafe fn Wow64SuspendLocalThreadForTerminate(Thread: HANDLE) -> bool {
     }
     Suspend(Thread, core::ptr::null_mut()) >= 0
 }
+/// Native stack reserve for a thread started in ANOTHER process, sized from the
+/// guest stack its creator asked for.
+///
+/// It must be passed explicitly: given 0 for a foreign process, `RtlCreateUserThread`
+/// uses the allocation granularity, so every 32-bit program started by a 32-bit
+/// parent ran on 64 KiB of native stack and nested window callbacks overflowed it.
+/// The 256 KiB floor is the one kernel32 applies when a 64-bit parent starts it.
+pub(crate) fn Wow64pForeignStackReserve(StackBase: ULONG, DeallocationStack: ULONG) -> SIZE_T {
+    core::cmp::max(256 * 1024, StackBase.saturating_sub(DeallocationStack)) as SIZE_T
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn Wow64pApcRoutineFor(Thread: HANDLE) -> PVOID {
     let mut Tbi: [ULONGLONG; 6] = [0; 6];
@@ -2509,7 +2520,7 @@ pub unsafe extern "C" fn Wow64CreateForeignGuestThread(
         core::ptr::null_mut(),
         CreateSuspended,
         0 as ULONG,
-        0 as SIZE_T,
+        Wow64pForeignStackReserve(StackBase, DeallocationStack),
         0 as SIZE_T,
         core::mem::transmute::<*mut c_void, _>(RemoteStart),
         Remote,
