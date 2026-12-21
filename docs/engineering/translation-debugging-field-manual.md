@@ -7133,6 +7133,17 @@ delete a translated `.rs`"), so clear its lint findings in the SAME session or d
 for things correct-as-translated (a deliberately dropped `DPRINT`, a per-module `BCHAR = WCHAR`), not
 for bodies nobody has reviewed.
 
+### A proof gate with a lane switched off doesn't prove the lane's interaction with it
+A new check proven on `gate --no-conformance` (gate 20261220-172256-jE3pw8, all green) bounced the
+integrator's full gate (20261220-205045-AE6rhG). With conformance on, smoke:amd64 boots the kmtest
+conformance media, and winlogon deliberately skips the WoW64 winetest there
+(`[WT] user32:class: skipped - kmtest conformance boot`), so the new winetest grader read every
+subtest as "never reported". The switched-off lane changes what the OTHER lanes boot. That is how
+the gate's lanes interact, and the proof gate had removed exactly that. **Fix:** prove a new check
+in the configuration the integrator runs: all lanes on, `--no-build` at most. A grader that meets
+a deliberate skip reports it as not applicable, with its reason, and only for the subtests the
+guest named (ladder.rs `winetests_skipped`); any other miss stays red.
+
 ### A gate can be RED for reasons that are not in the tree at all
 **Symptom:** a gate goes RED with **no failing test**. **Cause:** the verdict depended on host or
 harness state, not the diff. **Fix:** check the host before you read the artifact, because the artifact

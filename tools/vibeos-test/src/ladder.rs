@@ -244,6 +244,16 @@ pub fn winetests_timed_out(text: &str) -> Vec<String> {
         .map(|c| c[1].into())
         .collect()
 }
+/// Subtests winlogon declined to run because the boot is a kmtest conformance boot (its
+/// sweep grades timing-sensitive kernel tests; winlogon.rs TryStartWow64Winetest). Printed
+/// per subtest, and only when the media carries the sweep's list, so it is evidence, not a
+/// guess: a subtest without this line that never reports is still a miss.
+pub fn winetests_skipped(text: &str) -> BTreeSet<String> {
+    re(r"\[WT\] ([A-Za-z0-9_/]+:[A-Za-z0-9_]+): skipped - kmtest conformance boot")
+        .captures_iter(text)
+        .map(|c| c[1].into())
+        .collect()
+}
 pub fn winetests_lost(text: &str) -> Result<Vec<String>> {
     let mut done: BTreeSet<_> = winetests(text)?.into_keys().collect();
     done.extend(winetests_crashed(text).into_keys());
@@ -264,7 +274,9 @@ pub fn grade_winetests(baseline: &str, text: &str) -> Result<(String, Vec<String
     let got = winetests(text)?;
     let crashed = winetests_crashed(text);
     let timed_out = winetests_timed_out(text);
-    let (mut report, mut bad, mut wins) = (Vec::new(), Vec::new(), Vec::new());
+    let skipped = winetests_skipped(text);
+    let (mut report, mut bad, mut wins, mut idle) =
+        (Vec::new(), Vec::new(), Vec::new(), Vec::new());
     for (n, line) in baseline.lines().enumerate() {
         let line = line.split('#').next().unwrap_or("").trim();
         if line.is_empty() {
@@ -291,6 +303,7 @@ pub fn grade_winetests(baseline: &str, text: &str) -> Result<(String, Vec<String
                 bad.push(format!("{name}: CRASHED, exit = {}", crashed[name]))
             }
             None if timed_out.iter().any(|t| t == name) => bad.push(format!("{name}: TIMED OUT")),
+            None if skipped.contains(name) => idle.push(name.to_string()),
             None => bad.push(format!(
                 "{name}: never reported (not run, or the guest died first)"
             )),
@@ -306,6 +319,12 @@ pub fn grade_winetests(baseline: &str, text: &str) -> Result<(String, Vec<String
         .map(|(k, v)| format!("{k}={v}"))
         .collect();
     let mut out = format!("winetest baseline: {} held", report.len());
+    if !idle.is_empty() {
+        out.push_str(&format!(
+            "; not applicable (kmtest conformance boot, winlogon skips the winetest): {}",
+            idle.join(", ")
+        ));
+    }
     if !wins.is_empty() {
         out.push_str(&format!("; WINS: {}", wins.join("; ")));
     }
@@ -339,7 +358,7 @@ pub fn winetest_check(
         if required {
             return Ok(json!({"classification":"LADDER_FAIL","salient":[
                 "user32_winetest.exe is not in the media's syswow64, so the WoW64 winetests did not run",
-                "build it into build-i386 with `./vibeos-cli build --arch i386 --winetests user32` (needs GNU windres: binutils-mingw-w64), then rebuild amd64",
+                "build it into the i386 test tree with `./vibeos-cli build --arch i386 --test-tree --winetests user32` (needs GNU windres: binutils-mingw-w64), then rebuild amd64",
                 format!("baseline: {}", path.display()),
             ]}));
         }
@@ -1116,6 +1135,17 @@ mod tests {
             "{s}"
         );
         assert!(grade_winetests("user32:class seven\n", ok).is_err());
+        // A kmtest conformance boot: winlogon skips each subtest and says so. Not applicable,
+        // but only for the subtests it named: one with no line at all is still a miss
+        // (gate 20261220-205045-AE6rhG read both as "never reported").
+        let conf = "[WT] user32:wsprintf: skipped - kmtest conformance boot\n[WT] user32:class: skipped - kmtest conformance boot\n";
+        let (s, bad) = grade_winetests(base, conf).unwrap();
+        assert!(bad.is_empty() && s.contains("not applicable") && s.contains("user32:class"), "{s}");
+        let half = "[WT] user32:wsprintf: skipped - kmtest conformance boot\n";
+        assert_eq!(
+            grade_winetests(base, half).unwrap().1,
+            ["user32:class: never reported (not run, or the guest died first)"]
+        );
     }
     #[test]
     fn crashed_timed_out_and_unreported_winetests_are_distinct() {
