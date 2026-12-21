@@ -115,8 +115,13 @@ extern "system" {
     fn FatSetFatEntry( IrpContext: *mut IRP_CONTEXT, Vcb: *mut VCB, SourceCluster: u32, TargetCluster: FAT_ENTRY, );
     fn FatDeallocateDiskSpace(IrpContext: *mut IRP_CONTEXT, Vcb: *mut VCB, Mcb: *mut LARGE_MCB, Wait: u8);
     fn FatFlushDirentForFile(IrpContext: *mut IRP_CONTEXT, FcbOrDcb: *mut FCB);
-    fn LongToHandle(Value: LONG) -> HANDLE;
     } extern "system" {
+}
+// basetsd.h's LongToHandle is an inline macro, not an export: sign-extend through LONG, so a
+// 32-bit caller's handle widens the way a 64-bit kernel expects (as FatMarkHandle's arm does).
+#[inline]
+fn LongToHandle(Value: LONG) -> HANDLE {
+    Value as isize as HANDLE
 }
 extern "system" {
     fn FatLookupFileAllocationSize(IrpContext: PIRP_CONTEXT, FcbOrDcb: PFCB);
@@ -1375,9 +1380,9 @@ pub unsafe extern "system" fn FatMoveFile(
     let mut OldWriteThroughFlags: u32 = 0;
     let mut LocalAbnormalTermination: i32 = 0;
     // Thunking locals
-    #[cfg(all(target_pointer_width = "64", feature = "wow64"))]
+    #[cfg(target_pointer_width = "64")]
     let mut LocalMoveFileData: MOVE_FILE_DATA;
-    #[cfg(all(target_pointer_width = "64", feature = "wow64"))]
+    #[cfg(target_pointer_width = "64")]
     let mut MoveFileData32: *const MOVE_FILE_DATA32;
     IrpSp = IoGetCurrentIrpStackLocation(Irp);
 
@@ -1411,7 +1416,7 @@ pub unsafe extern "system" fn FatMoveFile(
     InputBuffer = (*Irp).AssociatedIrp.SystemBuffer as *const MOVE_FILE_DATA;
 
     // ---- WOW64 thunking ----
-    #[cfg(all(target_pointer_width = "64", feature = "wow64"))]
+    #[cfg(target_pointer_width = "64")]
     if IoIs32bitProcess(Irp) != 0 {
         if InputBuffer.is_null() || InputBufferLength < core::mem::size_of::<MOVE_FILE_DATA32>() as u32 {
             FatCompleteRequest(IrpContext, Irp, STATUS_BUFFER_TOO_SMALL);
@@ -1419,7 +1424,7 @@ pub unsafe extern "system" fn FatMoveFile(
         }
         MoveFileData32 = InputBuffer as *const MOVE_FILE_DATA32;
         LocalMoveFileData = core::mem::zeroed();
-        LocalMoveFileData.FileHandle = LongToHandle((*MoveFileData32).FileHandle) as HANDLE;
+        LocalMoveFileData.FileHandle = LongToHandle((*MoveFileData32).FileHandle as i32) as HANDLE;
         LocalMoveFileData.StartingVcn = (*MoveFileData32).StartingVcn;
         LocalMoveFileData.StartingLcn = (*MoveFileData32).StartingLcn;
         LocalMoveFileData.ClusterCount = (*MoveFileData32).ClusterCount;
@@ -1430,7 +1435,7 @@ pub unsafe extern "system" fn FatMoveFile(
             return STATUS_BUFFER_TOO_SMALL;
         }
     }
-    #[cfg(not(all(target_pointer_width = "64", feature = "wow64")))]
+    #[cfg(not(target_pointer_width = "64"))]
     if InputBuffer.is_null() || InputBufferLength < core::mem::size_of::<MOVE_FILE_DATA>() as u32 {
         FatCompleteRequest(IrpContext, Irp, STATUS_BUFFER_TOO_SMALL);
         return STATUS_BUFFER_TOO_SMALL;
@@ -3453,7 +3458,7 @@ pub unsafe extern "system" fn FatMarkHandle(IrpContext: PIRP_CONTEXT, Irp: PIRP)
     //  PMARK_HANDLE_INFO32 is only a placeholder (ddk_shims.rs:228).
     let mut LocalMarkHandleInfo: MARK_HANDLE_INFO = core::mem::zeroed();
     let mut thunked = false;
-    #[cfg(all(target_pointer_width = "64", feature = "wow64"))]
+    #[cfg(target_pointer_width = "64")]
     {
         if IoIs32bitProcess(Irp) != 0 {
             if ((*IrpSp).Parameters.FileSystemControl.InputBufferLength as usize)
@@ -12562,7 +12567,7 @@ pub unsafe extern "system" fn FatInvalidateVolumes(Irp: PIRP) -> NTSTATUS {
     //  C: `#if defined(_WIN64) && defined(BUILD_WOW64_ENABLED)` IoIs32bitProcess thunk.
     #[allow(unused_mut)]
     let mut is32bit = false;
-    #[cfg(all(target_pointer_width = "64", feature = "wow64"))]
+    #[cfg(target_pointer_width = "64")]
     {
         is32bit = IoIs32bitProcess(Irp) != 0;
     }
