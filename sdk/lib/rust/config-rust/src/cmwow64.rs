@@ -201,7 +201,14 @@ unsafe fn CmpWow64IsCurrentProcess32Bit() -> bool {
 /// is right here.
 #[inline]
 unsafe fn CmpWow64IsSharedKey(Name: *const u16, NameLen: usize) -> bool {
-    is_view_node_at(Name, NameLen, 0) || is_component_at(Name, NameLen, &CLASSES)
+    if is_view_node_at(Name, NameLen, 0) {
+        return true;
+    }
+    // `Classes` as a whole component (ASCII case-insensitive).
+    let n = CLASSES.len();
+    NameLen >= n
+        && eq_ci(Name, CLASSES.as_ptr(), n)
+        && (NameLen == n || *Name.add(n) == b'\\' as u16)
 }
 
 // L"CLASSES", no NUL: compared as a component, never handed to an API.
@@ -218,13 +225,6 @@ const fn ascii_wide<const N: usize>(s: &[u8; N]) -> [u16; N] {
     out
 }
 
-/// Does `Name` begin with the whole component `Comp` (ASCII case-insensitive)?
-#[inline]
-unsafe fn is_component_at(Name: *const u16, NameLen: usize, Comp: &[u16]) -> bool {
-    NameLen >= Comp.len()
-        && eq_ci(Name, Comp.as_ptr(), Comp.len())
-        && (NameLen == Comp.len() || *Name.add(Comp.len()) == b'\\' as u16)
-}
 
 
 /// A spliced remaining-name. Owns its pool buffer; `free()` is mandatory.
