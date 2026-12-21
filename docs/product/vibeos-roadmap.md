@@ -1295,6 +1295,21 @@ The committed home for open bugs (was: agent MEMORY.md, which other agents never
 Field-manual § pointers hold the full writeups. **Update on state change.**
 Each open entry ends with its owner, plan, next step and done-criterion.
 
+- **Driver write protection covers only drivers loaded after boot, and only on x86/amd64
+  (OPEN, filed 2026-12-20 by fex; unowned).** `MiWriteProtectSystemImage`
+  (`ARM3/sysldr.rs`) now maps each section of a driver loaded by `MmLoadSystemImage` with its
+  own rights. Two gaps remain:
+  1. Boot-loaded drivers are never protected. The C does it in `MiReloadBootLoadedDrivers`,
+     which is still an empty stub in the Rust.
+  2. arm64 is a no-op. Its PTE spells read-only through the AP bits and a software
+     `Writable` bit, and nothing writes those yet.
+  The first amd64 run with protection on caught mountmgr writing into its read-only `CUNC`
+  template (BUGCHECK 0xBE, fixed on the same branch). Expect the same class of bug in boot
+  drivers once (1) lands.
+  **Owner:** none. **Plan:** this entry. **Next:** translate `MiReloadBootLoadedDrivers` so boot
+  drivers get the same per-section rights, then write the arm64 AP/`Writable` bits. **Done when:**
+  every driver image, boot-loaded or not, is section-protected on all three arches.
+
 - **Measuring text in a bitmap font hangs the thread (fix on `font-charmap-lock`, not yet landed;
   filed 2026-12-20, owner: upstream-sync).** Symptom: a thread that called GetCharWidth or
   GetCharABCWidths never returns from its next call on the same font; the census shows one
