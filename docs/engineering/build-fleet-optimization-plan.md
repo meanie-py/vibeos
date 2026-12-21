@@ -1,6 +1,8 @@
 # VibeOS build fleet optimization plan
 
-**Status** — First implementation in validation. The remaining items are a roadmap.
+**Status** — The first implementation is on master (2026-12-20: `cfa8ebbf7ea`, `e8cac6e7266`, `8f06612c670`, `7b4c594beff`); "Phase 0" lists what it covers. The remaining items are a roadmap.
+**Next** — The combined verification and measurements in section 11, then Batch 2
+**Done when** — The checklist in section 13 is met. None of its boxes has been ticked yet
 **Date** — 2026-12-20
 **Owner** — Codex
 **Implementation model** — Four parallel tracks, centralized integration, combined validation

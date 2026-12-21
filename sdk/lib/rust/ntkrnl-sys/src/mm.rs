@@ -2314,7 +2314,7 @@ pub fn MI_MAKE_PTE_WRITE_COMBINE(pte: &mut MMPTE) {
 ///
 /// On i386, reads fs:0x124 directly (KPCR.PrcbData.CurrentThread).
 /// On amd64, reads gs:0x188 directly (KPCR.CurrentPrcb→CurrentThread).
-/// On arm64, calls KeGetCurrentPrcb()→CurrentThread.
+/// On arm64, reads SP_EL0, which holds the current KTHREAD while in the kernel.
 /// This avoids the PsGetCurrentThread → KeGetCurrentThread → KeGetCurrentPrcb
 /// function call chain which is expensive in trap handlers.
 #[inline(always)]
@@ -2341,16 +2341,13 @@ pub unsafe fn KeGetCurrentThread() -> PVOID {
     }
     #[cfg(target_arch = "aarch64")]
     {
-        // KPCR from TPIDR_EL1, then its PRCB, as inline::ke::KeGetCurrentPrcb does. Not
-        // ke::KeGetCurrentPrcb: that is an ntoskrnl IMPORT, and arm64 ntoskrnl exports no such
-        // symbol -- atapi.sys failed to link once sptilib-rust reached PsGetCurrentThread.
-        let pcr: *mut crate::ddk::_KPCR;
-        core::arch::asm!(
-            "mrs {}, tpidr_el1",
-            out(reg) pcr,
-            options(nostack, nomem, preserves_flags),
-        );
-        (*(*pcr).__bindgen_anon_1.__bindgen_anon_1.CurrentPrcb).CurrentThread as PVOID
+        // SP_EL0 holds the current KTHREAD while in the kernel (which runs on SP_EL1): user trap
+        // entry and KiSwapContextInternal set it, KiTrapReturn puts the user stack back. Walking
+        // TPIDR_EL1 -> PRCB -> CurrentThread instead takes several instructions, and a thread
+        // migrated between them would get the thread running on the CPU it left.
+        let result: PVOID;
+        core::arch::asm!("mrs {}, sp_el0", out(reg) result, options(nostack, nomem, preserves_flags));
+        result
     }
 }
 

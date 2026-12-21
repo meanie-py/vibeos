@@ -15,9 +15,9 @@ fn main() {
     };
 
     let link_order: &[&str] = match arch.as_str() {
-        "x86" => &["import:wdfldr", "engine:c:libcntpr", "engine:pseh", "engine:wdmguid", "engine:uuid", "engine:ioevent", "-Wl,--whole-archive", "body", "-Wl,--no-whole-archive", "import:ntoskrnl", "import:hal", "engine:crate:wdfdriverentry-rust::TRUE", "engine:chkstk", "engine:ntoskrnl_vista_rust", "engine:ntoskrnl_vista_utf8", "engine:cntpr_rust", "engine:crate:memcmp-rust::TRUE"],
-        "x86_64" => &["import:wdfldr", "engine:c:libcntpr", "engine:pseh", "engine:wdmguid", "engine:uuid", "engine:ioevent", "-Wl,--whole-archive", "body", "-Wl,--no-whole-archive", "import:ntoskrnl", "import:hal", "engine:crate:wdfdriverentry-rust::TRUE", "engine:ntoskrnl_vista_rust", "engine:ntoskrnl_vista_utf8", "engine:cntpr_rust", "engine:crate:memcmp-rust::TRUE"],
-        "aarch64" => &["import:wdfldr", "engine:c:libcntpr", "engine:pseh", "engine:wdmguid", "engine:uuid", "engine:ioevent", "-Wl,--whole-archive", "body", "-Wl,--no-whole-archive", "import:ntoskrnl", "import:hal", "engine:crate:wdfdriverentry-rust::TRUE", "engine:chkstk", "engine:ntoskrnl_vista_rust", "engine:ntoskrnl_vista_utf8", "engine:cntpr_rust", "engine:crate:memcmp-rust::TRUE"],
+        "x86" => &["body", "import:wdfldr", "engine:c:libcntpr", "engine:pseh", "engine:wdmguid", "engine:uuid", "engine:ioevent", "-Wl,--whole-archive", "-Wl,--no-whole-archive", "import:ntoskrnl", "import:hal", "engine:crate:wdfdriverentry-rust::TRUE", "engine:chkstk", "engine:ntoskrnl_vista_rust", "engine:ntoskrnl_vista_utf8", "engine:cntpr_rust", "engine:crate:memcmp-rust::TRUE"],
+        "x86_64" => &["body", "import:wdfldr", "engine:c:libcntpr", "engine:pseh", "engine:wdmguid", "engine:uuid", "engine:ioevent", "-Wl,--whole-archive", "-Wl,--no-whole-archive", "import:ntoskrnl", "import:hal", "engine:crate:wdfdriverentry-rust::TRUE", "engine:ntoskrnl_vista_rust", "engine:ntoskrnl_vista_utf8", "engine:cntpr_rust", "engine:crate:memcmp-rust::TRUE"],
+        "aarch64" => &["body", "import:wdfldr", "engine:c:libcntpr", "engine:pseh", "engine:wdmguid", "engine:uuid", "engine:ioevent", "-Wl,--whole-archive", "-Wl,--no-whole-archive", "import:ntoskrnl", "import:hal", "engine:crate:wdfdriverentry-rust::TRUE", "engine:chkstk", "engine:ntoskrnl_vista_rust", "engine:ntoskrnl_vista_utf8", "engine:cntpr_rust", "engine:crate:memcmp-rust::TRUE"],
         _ => unreachable!(),
     };
 

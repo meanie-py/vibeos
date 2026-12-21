@@ -222,7 +222,10 @@ pub unsafe extern "system" fn KiSwapContextResume(
         );
     }
 
-    (*OldThread).SwapBusy = 0u8;
+    // Release: another CPU may adopt OldThread once it sees this, so its saved KernelStack must be
+    // visible first. Pairs with the ldarb in ctxswitch.S. The C's plain store doesn't order them.
+    core::sync::atomic::AtomicU8::from_ptr(core::ptr::addr_of_mut!((*OldThread).SwapBusy))
+        .store(0, core::sync::atomic::Ordering::Release);
 
     if (*NewThread).__bindgen_anon_1.ApcState.KernelApcPending != 0 {
         if (*NewThread).__bindgen_anon_5.__bindgen_anon_8.__bindgen_anon_1.__bindgen_anon_1.SpecialApcDisable == 0 && ApcBypass == 0 {
@@ -237,7 +240,7 @@ pub unsafe extern "system" fn KiSwapContextResume(
 #[no_mangle]
 #[cfg(target_arch = "aarch64")]
 pub unsafe extern "C" fn KiIdleLoop() -> ! {
-    let Prcb = KeGetCurrentPrcb();
+    let Prcb = ntkrnl_sys::cpu::pinned_prcb();
 
     // The idle loop runs at DISPATCH_LEVEL (as on x86/NT): it retires DPCs and
     // calls KiSwapContext with IRQs enabled, and the IRQ trap-exit DPC-retire
@@ -412,6 +415,7 @@ pub unsafe extern "system" fn KiInitializeHandBuiltThread(
     let Thread = opaque_ptr(Thread);
     let Process = opaque_ptr(Process);
     let Stack = opaque_ptr(Stack);
+    // PRCB: boot, KiInitializeHandBuiltThread during processor init (before scheduling)
     let Prcb = KeGetCurrentPrcb();
 
     KeInitializeThread(

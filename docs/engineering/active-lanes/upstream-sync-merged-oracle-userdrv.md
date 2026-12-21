@@ -31,9 +31,9 @@ calls are now `rtl-misc/src/memres.rs` (all of upstream `memres.c`, flipped), an
 exports them as upstream does. Cargo-checked on all three arches and built. pcix is still
 not bound, so nothing boots it.
 
-**Still owed:**
-- `4dabb9e5825`'s `arb/ar_memio.c` hunks. They patch functions that arrived with arbiter commit
-  `023d8af5566`, which `ar_memio.rs` does not have yet, so they land together with that port.
+**Nothing is owed (checked 2026-12-20).** `4dabb9e5825`'s `arb/ar_memio.c` hunks were the last item. They arrived with the
+port of arbiter commit `023d8af5566` (`935f586bdc4`, 2026-10-10) and are in `pcix-rust/src/arb/ar_memio.rs`.
+pcix is still not bound: `e937d9d0e11` booted i386 on it as an experiment and left the binding on `pci`.
 
 ## Summary
 

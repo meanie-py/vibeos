@@ -48,13 +48,8 @@ pub unsafe extern "system" fn IsProcessorFeaturePresent(feature: ULONG) -> i32 {
 }
 
 // ===================== IRQL / tick (cfg-gated like classpnp: real exports on i386) =====================
-#[cfg(target_arch = "x86_64")]
-#[no_mangle]
-pub unsafe extern "system" fn KeGetCurrentIrql() -> u8 {
-    let irql: u64;
-    core::arch::asm!("mov {}, cr8", out(reg) irql, options(nomem, nostack, preserves_flags));
-    irql as u8
-}
+// KeGetCurrentIrql is imported on every arch: hal exports it on i386/arm64 and ntoskrnl
+// on amd64 (ntoskrnl.spec), so no local copy (it would win over the import).
 // KeQueryTickCount: a real export on i386, an inline on amd64/arm64. KI_USER_SHARED_DATA is at
 // the fixed VA 0xFFFFF78000000000 on both; TickCount (KSYSTEM_TIME) at +0x320. Lockless read.
 #[cfg(target_arch = "x86")]
@@ -564,6 +559,9 @@ const STATUS_INTEGER_OVERFLOW_: NTSTATUS = 0xC0000095u32 as NTSTATUS;
     (*IoGetCurrentIrpStackLocation(Irp)).Control |= 0x01; // SL_PENDING_RETURNED
 }
 // KeInitializeSpinLock(lock) => *lock = 0
+// amd64 imports ntoskrnl's KeInitializeSpinLock (ntoskrnl.spec); arm64 has no export, and
+// i386's is the decorated stdcall name this cdecl decl cannot bind, so they keep this copy.
+#[cfg(not(target_arch = "x86_64"))]
 #[no_mangle] pub unsafe extern "C" fn KeInitializeSpinLock(SpinLock: *mut usize) { *SpinLock = 0; } // CC = ntkrnl-sys bindgen_i386 decl class (§9.99; one-liner form dodged the 07-18 sweep)
 
 // c2rust panic/UB paths emit a call to libc `abort`; there is no CRT abort in the

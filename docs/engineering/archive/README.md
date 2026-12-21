@@ -25,3 +25,6 @@ buckets:
 `*-translation-audit.md` set (ntoskrnl/win32k/driver/static-libs/userland/smss-csrss/arm64),
 and the evergreen reference docs (field-manual, rust-in-kernel, rust-kernel-patterns,
 kernel-debugging-infra). Everything here is recoverable via git history regardless.
+
+**Since 2026-12-10** each doc archived here opens with a line saying when and why, so the lists above
+aren't extended. Open items it still held are in the roadmap's Check-back ledger.

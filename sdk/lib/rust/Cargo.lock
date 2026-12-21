@@ -9479,6 +9479,9 @@ dependencies = [
 [[package]]
 name = "pseh-rt"
 version = "0.1.0"
+dependencies = [
+ "seh2-volatile",
+]
 
 [[package]]
 name = "pseh-rust"
@@ -10738,6 +10741,10 @@ dependencies = [
  "panic-lean",
  "reactos-link",
 ]
+
+[[package]]
+name = "seh2-volatile"
+version = "0.1.0"
 
 [[package]]
 name = "sehtest-cargo"
@@ -12470,6 +12477,14 @@ dependencies = [
  "panic-common",
  "strsafe-rust",
  "win32macros-rust",
+]
+
+[[package]]
+name = "tzres-cargo"
+version = "0.1.0"
+dependencies = [
+ "panic-lean",
+ "reactos-link",
 ]
 
 [[package]]

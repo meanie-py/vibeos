@@ -26,6 +26,16 @@
 //! crate and arch, keyed by content: see `rust_side`).
 //! Generic, nested and `#[cfg]`-field types, names with no C record of that name, anonymous
 //! members and bit-fields are LISTED, never failed; a size or offset that differs fails.
+//!
+//! `// nolint: struct-vs-clang (why)` among a type's attributes (between the previous item
+//! and the `struct` keyword) waives a DELIBERATE divergence where the reader sees it: a
+//! Rust-only object that shares a C name, or a prefix view of a larger C record. The reason
+//! is required. A waived type is still PROBED: a difference is LISTED (`struct-vs-clang
+//! waived:`, with the measured layouts) instead of failing, and a waived type whose layouts
+//! MATCH fails as a stale waiver, so fixed divergences do not keep their excuse. A waiver
+//! excuses a known difference, not a missing check: a type that cannot be compared is
+//! treated like any other. Kept beside the code, not in the baseline, which
+//! `--update-baseline` regenerates and cannot carry a reason.
 use super::const_vs_clang::{self as cvc, ArchProbe, CompileDbs, Outcome};
 use crate::{Corpus, Rule, SourceSet};
 use rayon::prelude::*;
@@ -114,12 +124,17 @@ pub struct HandStruct {
     pub cfg_unknown: bool,
     /// Why the Rust side cannot be probed (generic, nested in a block, a `#[cfg]` field).
     pub skip: Option<&'static str>,
+    /// `// nolint: struct-vs-clang (why)` among its attributes: a known, deliberate divergence.
+    pub waived: bool,
 }
 
 static ITEM: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?m)^[ \t]*(?:pub(?:\([^)\n]*\))?[ \t]+)?(struct|union)[ \t]+([A-Za-z_]\w*)")
         .unwrap()
 });
+
+static WAIVER: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"//.*\bnolint:\s*struct-vs-clang\s*\(\S").unwrap());
 
 /// Bindgen islands and other generated files are checked elsewhere (or are the C, verbatim).
 pub fn is_generated_file(file_name: &str, text: &str) -> bool {
@@ -268,6 +283,7 @@ pub fn structs(text: &str) -> Vec<HandStruct> {
         let rest = blank[after..].trim_start();
         let next = after + (blank.len() - after - rest.len());
         let mut skip = (depth != 0).then_some("defined inside a block");
+        let waived = region.lines().any(|l| WAIVER.is_match(l));
         let mut fields = Vec::new();
         if rest.starts_with('<') {
             skip = skip.or(Some("generic"));
@@ -299,6 +315,7 @@ pub fn structs(text: &str) -> Vec<HandStruct> {
             arches,
             cfg_unknown,
             skip,
+            waived,
         });
     }
     out
@@ -402,8 +419,10 @@ fn crate_units(root: &Path, metas: &[(PathBuf, &str)]) -> Result<Vec<CrateUnit>,
                 return None;
             }
             let tus = cvc::twin_tus(root, &krate, &src, metas, &flips);
-            let unicode = std::fs::read_to_string(src.join("prelude.rs"))
-                .is_ok_and(|t| t.contains("// ==== port resolve: UNICODE TCHAR family"));
+            let unicode = cvc::module_is_unicode(
+                dir,
+                &std::fs::read_to_string(src.join("prelude.rs")).unwrap_or_default(),
+            );
             Some(CrateUnit {
                 krate,
                 dir: dir.clone(),
@@ -523,6 +542,29 @@ fn short_reason(msg: &str) -> String {
         "a C bit-field".into()
     } else {
         format!("clang: {msg}")
+    }
+}
+
+/// What one compared type comes to, once the cannot-judge cases are out of the way.
+#[derive(Debug, PartialEq, Eq)]
+enum Verdict {
+    Matched,
+    Mismatched,
+    /// A waived type whose layouts still differ: listed with the difference, not failed.
+    WaivedDiffers,
+    /// A waived type whose layouts match: the waiver has outlived its divergence; fails.
+    StaleWaiver,
+    /// Nothing compared on any arch: unevaluable, waived or not.
+    NotCompared,
+}
+
+fn verdict(waived: bool, differs: bool, compared: bool) -> Verdict {
+    match (waived, differs, compared) {
+        (true, true, _) => Verdict::WaivedDiffers,
+        (false, true, _) => Verdict::Mismatched,
+        (true, false, true) => Verdict::StaleWaiver,
+        (false, false, true) => Verdict::Matched,
+        (_, false, false) => Verdict::NotCompared,
     }
 }
 
@@ -2021,12 +2063,10 @@ fn run(root: &Path, metas: &[(PathBuf, &str)]) -> Result<Vec<String>, String> {
         probed += 1;
         // Its types are not compared, or are compared with another TU's: say so as a finding.
         for (tu, arches) in &c.failed {
-            let on = arches.keys().copied().collect::<Vec<_>>().join(",");
-            findings.push(format!(
-                "{}: struct-vs-clang {}: not checked: C twin {} cannot be probed on {on}",
-                u.dir.strip_prefix(root).unwrap().join("src").display(),
-                u.krate,
-                tu.display()
+            findings.push(unprobed(
+                &u.dir.strip_prefix(root).unwrap().join("src"),
+                &u.krate,
+                tu,
             ));
             for (arch, why) in arches {
                 listed.push(format!(
@@ -2194,9 +2234,31 @@ fn run(root: &Path, metas: &[(PathBuf, &str)]) -> Result<Vec<String>, String> {
                     s.line,
                     gap.iter().copied().collect::<Vec<_>>().join(",")
                 ));
+            } else if verdict(s.waived, !diffs.is_empty(), compared) == Verdict::WaivedDiffers {
+                let d = diffs
+                    .iter()
+                    .map(|(a, d)| format!("{a}: {}", d.join(", ")))
+                    .collect::<Vec<_>>()
+                    .join("; ");
+                listed.push(format!(
+                    "struct-vs-clang waived: {} {} ({}:{}): layouts differ ({d})",
+                    u.krate,
+                    s.name,
+                    site.file.display(),
+                    s.line
+                ));
             } else if !diffs.is_empty() {
                 counts.mismatched += 1;
                 bad.push((si, diffs, tu_used));
+            } else if verdict(s.waived, false, compared) == Verdict::StaleWaiver {
+                counts.matched += 1;
+                findings.push(format!(
+                    "{}:{}: struct-vs-clang {} {}: stale waiver: the layouts match on every arch judged; remove its `nolint: struct-vs-clang`",
+                    site.file.display(),
+                    s.line,
+                    u.krate,
+                    s.name
+                ));
             } else if compared {
                 counts.matched += 1;
             } else {
@@ -2305,6 +2367,18 @@ fn run(root: &Path, metas: &[(PathBuf, &str)]) -> Result<Vec<String>, String> {
     Ok(out)
 }
 
+/// The finding for a C twin no probe could compile. It names no arch: which arches were tried
+/// is a property of the tree's builds, so a lane with one arch built printed "on arm64", failed
+/// to match the baseline's "on amd64,arm64,i386" and went red on rows it had not touched
+/// (2026-12-20). The listed lines beside it give each arch's reason.
+fn unprobed(src: &Path, krate: &str, tu: &Path) -> String {
+    format!(
+        "{}: struct-vs-clang {krate}: not checked: C twin {} cannot be probed",
+        src.display(),
+        tu.display()
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2400,6 +2474,30 @@ pub struct CF { #[cfg(target_arch = "x86")] pub a: u8 }
         assert_eq!(got[3].skip, Some("generic"));
         assert_eq!(got[4].skip, Some("defined inside a block"));
         assert_eq!(got[5].skip, Some("a field under #[cfg]"));
+    }
+
+    #[test]
+    fn a_waiver_needs_a_reason_and_keeps_the_type_probed() {
+        let text = "#[repr(C)]\npub struct A { pub a: u32 }\n\
+                    // nolint: struct-vs-clang (Rust-only; shares the C name)\n\
+                    #[repr(C)]\npub struct B { pub a: u32 }\n\
+                    // nolint: struct-vs-clang\n\
+                    #[repr(C)]\npub struct C { pub a: u32 }\n";
+        let got = structs(text);
+        assert!(!got[0].waived);
+        assert!(got[1].waived);
+        assert_eq!(got[1].skip, None, "a waived type is still probed");
+        assert!(!got[2].waived, "a waiver without a reason does not count");
+    }
+
+    #[test]
+    fn a_waived_difference_is_listed_and_a_waived_match_is_a_stale_waiver() {
+        assert_eq!(verdict(true, true, true), Verdict::WaivedDiffers);
+        assert_eq!(verdict(false, true, true), Verdict::Mismatched);
+        assert_eq!(verdict(true, false, true), Verdict::StaleWaiver);
+        assert_eq!(verdict(false, false, true), Verdict::Matched);
+        // A waiver excuses a known difference, not a missing check.
+        assert_eq!(verdict(true, false, false), Verdict::NotCompared);
     }
 
     #[test]
@@ -2510,6 +2608,7 @@ pub struct CF { #[cfg(target_arch = "x86")] pub a: u8 }
             arches: None,
             cfg_unknown: false,
             skip: None,
+            waived: false,
         };
         let (exprs, slots) = c_exprs(&[&s], false);
         assert_eq!(exprs[0], "sizeof(FOO)");
@@ -2629,6 +2728,19 @@ pub struct CF { #[cfg(target_arch = "x86")] pub a: u8 }
     }
 
     #[test]
+    fn a_one_arch_tree_prints_the_row_the_baseline_holds() {
+        let base = include_str!("../../../lint-baseline/scan_struct_vs_clang.txt");
+        let rows: Vec<&str> = base.lines().filter(|l| l.contains("cannot be probed")).collect();
+        assert!(!rows.is_empty());
+        for row in rows {
+            let (src, rest) = row.split_once(": struct-vs-clang ").unwrap();
+            let (krate, rest) = rest.split_once(": not checked: C twin ").unwrap();
+            let tu = rest.split(" cannot be probed").next().unwrap();
+            assert_eq!(unprobed(Path::new(src), krate, Path::new(tu)), row);
+        }
+    }
+
+    #[test]
     fn mirrored_manifest_renames_and_absolutises() {
         let m = r#"[package]
 name = "foo-rust"
@@ -2731,6 +2843,7 @@ local = { path = "vendored/local" }
                             arches: None,
                             cfg_unknown: false,
                             skip: None,
+            waived: false,
                         },
                     }],
                     tus: vec![],

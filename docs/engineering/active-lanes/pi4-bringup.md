@@ -1,5 +1,16 @@
 # Pi 4B physical bring-up — graviton-spike
 
+> **Status 2026-12-20:** paused, blocked on hardware. VibeOS boots to the desktop on the Pi 4 with
+> four cores, USB input, Ethernet and SD. The board has no plug, Pico or capture card ("Bench
+> state").
+>
+> **Owner:** graviton-spike (this doc's title).
+>
+> **Next:** a person moves the bench gear back. Then GENET interrupts (branch `pi4-genet-irq`,
+> `3a7c963095c`, unverified on hardware) and the long multi-core soak.
+>
+> **Done when:** GENET runs on interrupts and the SMP desktop survives a long soak on the board.
+
 > **2026-09-25: VibeOS boots to the desktop on a physical Raspberry Pi 4B.**
 > Serial shows `[WIN32K] shell ready` and `[EXPLORER] _tWinMain entered` (the same
 > marker the QEMU smoke gates on), with zero bugchecks. HDMI shows the taskbar,
@@ -77,7 +88,8 @@ The lane's QEMU work this stretch was Chrome rather than the Pi:
 - **Owed, Chrome side:**
   - DirectComposition plus a WARP D3D11 device (roadmap bug registry; rung 3 passes
     `--disable-direct-composition` until then).
-  - A lint for `~0u` stored in a wider type and compared as Rust `!0` (field manual entry).
+  - ~~A lint for `~0u` stored in a wider type and compared as Rust `!0`~~ DONE 2026-12-11
+    (`0e07b92a7d2`, `scan_marker_width`).
   - Watch rung S for a recurrence of the one-off `RtlVirtualUnwind` null read
     (`20261210-044752-x1mXXU-smoke-amd64`).
 - **Pi side:** GENET interrupts and the MP soak are still blocked on a plug for the Pi 4 (above).
@@ -103,7 +115,7 @@ Validation and the prepared payload manifest are recorded alongside the images
 when complete. Hardware work resumes by copying the verified payload onto the
 same card, reconnecting serial capture, and booting to the first loader marker.
 
-## Resume here — physical loader menu reached (2026-09-20)
+## Earlier resume point — physical loader menu reached (2026-09-20, superseded)
 
 **The Pi is ON and sitting at the FreeLDR operating-system menu.** Direct HDMI
 capture `D:\home\vibeos-rpi4-setup\hdmi-loader.png` shows two entries:

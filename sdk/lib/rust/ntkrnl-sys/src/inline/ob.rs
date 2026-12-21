@@ -338,6 +338,7 @@ pub unsafe fn ObpReleaseObjectCreateInformation(
 pub unsafe fn ObpAllocateObjectCreateInfoBuffer(
     lookaside_type: ddk::PP_NPAGED_LOOKASIDE_NUMBER,
 ) -> PVOID {
+    // PRCB: stale-ok, statistics only: a migrated thread counts on the CPU it left
     let prcb = super::ke::KeGetCurrentPrcb();
     let type_idx = lookaside_type as usize;
 
@@ -380,6 +381,7 @@ pub unsafe fn ObpFreeCapturedAttributes(
     buffer: PVOID,
     lookaside_type: ddk::PP_NPAGED_LOOKASIDE_NUMBER,
 ) {
+    // PRCB: stale-ok, statistics only: a migrated thread counts on the CPU it left
     let prcb = super::ke::KeGetCurrentPrcb();
     let type_idx = lookaside_type as usize;
 

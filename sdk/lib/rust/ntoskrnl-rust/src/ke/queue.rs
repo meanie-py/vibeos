@@ -356,7 +356,7 @@ unsafe fn ki_remove_queue(
                     KiReleaseDispatcherLockFromSynchLevel();
                 }
 
-                Status = KiSwapThread(Thread, KeGetCurrentPrcb());
+                Status = KiSwapThread(Thread, ntkrnl_sys::cpu::pinned_prcb());
                 (*Thread).WaitReason = 0;
 
                 if Status != STATUS_KERNEL_APC as LONG_PTR {

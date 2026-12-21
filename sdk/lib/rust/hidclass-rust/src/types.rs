@@ -156,6 +156,7 @@ pub type PHIDCLASS_FDO_EXTENSION = *mut HIDCLASS_FDO_EXTENSION;
 // ===========================================================================
 // precomp.h — HIDCLASS_PDO_DEVICE_EXTENSION
 // ===========================================================================
+// nolint: struct-vs-clang (Rust-only: hidclass .c files are not compiled; hidclass-rust sizes the PDO extension for IoCreateDevice and is its only reader (minidrivers see only the leading HID_DEVICE_EXTENSION); adds OpenLock guarding the open counters)
 #[repr(C)]
 pub struct HIDCLASS_PDO_DEVICE_EXTENSION {
     pub Common: HIDCLASS_COMMON_DEVICE_EXTENSION,
@@ -209,6 +210,10 @@ pub struct HIDCLASS_IRP_CONTEXT {
     pub InputReportBuffer: PVOID,
     pub InputReportBufferLength: ULONG,
     pub CompletionWorkItem: PIO_WORKITEM,
+    /// link in the file's pending-read list; the IRP itself belongs to the lower driver
+    /// until it completes, so its Tail.Overlay.ListEntry is not ours to link (upstream
+    /// 60d40933098)
+    pub PendingLink: LIST_ENTRY,
 }
 pub type PHIDCLASS_IRP_CONTEXT = *mut HIDCLASS_IRP_CONTEXT;
 

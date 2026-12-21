@@ -37,6 +37,9 @@ pub mod variadic_array_arg;
 
 pub mod assert_to_ub;
 pub mod bindgen_padding_index;
+pub mod bare_pushf;
+pub mod empty_lock_primitive;
+pub mod prcb_unpinned;
 pub mod stubbed_condition;
 pub mod guard_compares_own_error;
 pub mod bitwise_not_bool;
@@ -208,6 +211,7 @@ pub mod winetest_pairs_fresh;
 pub mod guid_libs_fresh;
 pub mod cmake_linked_modules;
 pub mod cell_spec_enforced;
+pub mod cell_body_before_imports;
 pub mod table_len_vs_c;
 pub mod external_tools;
 pub mod wall_clock_test_asserts;
@@ -311,6 +315,10 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // 2026-12-12). A cell without one is a finding unless EXEMPT names how its exports
         // are checked. Baseline EMPTY.
         Box::new(cell_spec_enforced::CellSpecEnforced),
+        // A cargo cell's body links ahead of every import library, or an import thunk wins
+        // a name the body defines (windowscodecs' DllGetClassObject, 2026-12-05). Cells
+        // generated before the generator fix keep the old order until regenerated.
+        Box::new(cell_body_before_imports::CellBodyBeforeImports),
         // A Rust table with a literal length that is not its C twin's `[MACRO]` size (button.rs's
         // 12-entry tables for MAX_BTN_TYPE = 16 panic-aborted a split button, 2026-12-12).
         // Baseline EMPTY.
@@ -1273,6 +1281,16 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // comment (`if /* TODO: X not in bindgen */ false {`). mm/rmap.rs's MmGetSegmentRmap lost
         // the C's MM_SEGMENT_INDELETE check that way: page-out could revive a segment mid-free.
         Box::new(stubbed_condition::StubbedCondition),
+        // A per-CPU pointer fetched where the thread can still migrate, so the field access lands on
+        // the CPU it left. KeIsExecutingDpc bugchecked 0x5 that way, and iomgr's private copy of the
+        // accessor charged another process's I/O counters.
+        Box::new(prcb_unpinned::PrcbUnpinned),
+        // A bare `pushf` in asm!, 16-bit on i386: two bytes pushed, four popped. pinned_prcb() shipped
+        // it and every i386 boot died at kernel handoff; amd64 assembles the same text correctly.
+        Box::new(bare_pushf::BarePushf),
+        // A kernel lock primitive with an empty body. hal pcibus.rs shadowed
+        // KeAcquireSpinLockAtDpcLevel with one, so halmp never took HalpPCIConfigLock. Baseline EMPTY.
+        Box::new(empty_lock_primitive::EmptyLockPrimitive),
         // `if (!len) return E_X;` translated as `if len == E_X as u32 { return E_X; }`, so the empty
         // case is never rejected. Five shipped (d3dx9, combase, jscript, netcfgx, setupapi).
         // Baseline EMPTY.
