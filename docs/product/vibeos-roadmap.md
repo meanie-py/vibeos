@@ -1330,6 +1330,46 @@ The committed home for open bugs (was: agent MEMORY.md, which other agents never
 Field-manual § pointers hold the full writeups. **Update on state change.**
 Each open entry ends with its owner, plan, next step and done-criterion.
 
+- **WoW64 CSR marshalling: BASESRV and USERSRV are still hand cases (OPEN, filed 2026-12-20 by
+  fex).** CONSRV now goes through a generated table (`wow64-rust/src/wow64/csr_layout.rs`, from
+  `tools/codegen csr-layout`; the `committed_drift` lint re-runs the generator against clang's
+  record layouts for both targets). Before that, a 32-bit console program got no console: the
+  1592-byte 32-bit `CONSRV_API_CONNECTINFO` reached a server expecting 1664 and every console API
+  crossed verbatim (appstorm32 `20261220-144946-6zfgbJ`). BASESRV's connect, CreateProcess and
+  CreateThread are still hand-widened in `wow64_manual.rs`, USERSRV has no rows, and an unknown
+  API still only logs `api xxxxxxxx has NO payload marshaller`.
+  **Owner:** fex. **Plan:** the CONSRV table, made generic over ServerId. **Next:** port the
+  BASESRV hand cases to rows, add the USERSRV rows, and turn the log into a failing test.
+  **Done when:** all three servers go through the table and no CSR API reaches a server unmarshalled.
+
+- **Console control events never reach a 32-bit app's handlers (OPEN, filed 2026-12-21 by fex).**
+  Ctrl+C, Ctrl+Break and close run the process's CtrlRoutine on a thread that csrss creates with
+  `CreateRemoteThread`. A WoW64 guest's CtrlRoutine is a 32-bit address, and a native thread
+  started there would crash, so wow64 withholds it (CSR field kind `CSR_CODE`; serial:
+  `withheld 2 guest code address(es)`). consrv keeps the routine that the process's native
+  kernel32 registered, which runs the default handler and ends the process: closing a 32-bit
+  console works, but `SetConsoleCtrlHandler` handlers in the guest never run. Related: each WoW64
+  console process connects to CONSRV twice, once from the native kernel32 (loaded on purpose,
+  `ntdll-rust/src/ldr/ldrinit.rs`, for `BaseThreadStartup`) and once from the guest's. A repeat
+  connect used to link the process into a second console's list. The first list then cycled, and
+  a WM_CLOSE spun csrss in `ConSrvConsoleProcessCtrlEvent` holding the console lock (appstorm32
+  `20261221-012619-3ZvX6D` wedged at cmd). `ConSrvConnect`'s reconnect branch now gives a repeat connect
+  the console the process already has.
+  **Owner:** fex. **Plan:** have csrss start a ctrl thread at a native wow64 entry that runs the
+  guest CtrlRoutine through the CPU layer (a wow64 callback), then drop the native kernel32's
+  console registration (`IsConsoleApp=0`) in WoW64 processes. **Next:** design that thread entry.
+  **Done when:** a 32-bit console probe's `SetConsoleCtrlHandler` handler sees CTRL_C_EVENT.
+
+- **amd64 net suite: outbound TCP echo-back sometimes never arrives (OPEN flake, filed 2026-12-21
+  by fex).** `tests/qemu/test_net.py::test_outbound_tcp_client` sees the connect and send marker but
+  not `MARK_OUT_RECV` ("outbound TCP recv (echo back) did not complete"). Seen 2 times in the last 80
+  amd64 smokes, on unrelated trees: `20261220-164903-mpjm0q` (integration) and
+  `20261221-043949-fhTuB5` (wow64-cmd-window, a con32 payload run). The appstorm32 run on the same
+  media passed net.
+  **Owner:** unassigned (netstack). **Plan:** this entry. **Next:** `farm` the net suite on amd64
+  to get a rate and a failing serial with the TDI receive path traced. **Done when:** a 50-run farm
+  passes.
+
 - **No waveOut devices on amd64 with AC97 (FIX ON BRANCH 2026-12-21, smp-bringup).** With QEMU's
   AC97 attached, `waveOutGetNumDevs` was 0 for native and WoW64 callers alike, although ac97.sys
   bound and portcls connected its interrupt; every amd64 modrun boot logged explorer's "No
@@ -3579,8 +3619,8 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   the NATIVE half of the winetest A/B, so it is not a WoW64 bug. Note the child gets no
   console and no inherited std handles, and winlogon launches the parent
   `DETACHED_PROCESS` — so before blaming CreateProcess, re-run the native control WITHOUT
-  DETACHED_PROCESS (a console is legal there; it is only the WoW64 guest that cannot
-  create one). That is a one-line experiment and it also A/Bs the console bug below.
+  DETACHED_PROCESS (a console is legal there; the WoW64 guest's console is the CONSRV
+  marshalling entry in this registry). That is a one-line experiment and it also A/Bs the console bug below.
   *i386-retirement: moot once the native i386 kernel is removed (the native-i386 half only; the WoW64 half is not affected).*
   **Owner:** none. **Plan:** this entry. **Next:** rerun the native control without
   `DETACHED_PROCESS`. **Done when:** `class.c:1252` children exit without the 30s timeout, or the

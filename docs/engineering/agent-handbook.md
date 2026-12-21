@@ -227,7 +227,8 @@ while your lane sits in its queue.
   The integrator's batch gate builds and smokes all three arches, so a lane that does it too pays
   for the same evidence twice and holds build and boot slots other lanes need. Build several arches
   only when the change is per-arch code (an `arch/` tree, `cfg(target_arch)`, assembly, calling
-  conventions, struct layout) or touches the build system.
+  conventions, struct layout) or touches the build system. A tooling-only change needs no build
+  of its own: `check-tooling` makes the one tree it reads (below).
 - **`./vibeos-cli check`, always**, even on a branch whose builds and smokes are green. A cell
   edit (body crate, `c_from_compile_db`, link order) makes the generated cell manifest stale,
   which no build or smoke can see: `tools/build-infra cell-manifest --write` (and
@@ -238,7 +239,10 @@ while your lane sits in its queue.
 - **`./vibeos-cli check-tooling`, always.** It matters most when you touch any `.py` (including
   `tests/qemu/**`) or add or flip a module. `ruff format --check` is one of its checks, and its pytest suite reads module
   trees. `ruff check` plus a `-k` pytest subset is not this gate; that substitution bounced four
-  batches.
+  batches. Its binary-lint cache test reads a built tree, so in a worktree where no arch is built
+  it first runs `build --arch i386 --seed` itself (stage `seed:i386`, 10-30 min), and stops before
+  any check when no published seed is behind HEAD, naming the command (usually
+  `git merge origin/master` first).
 - **`./vibeos-cli difftest` when you wire a new `.rs` into `msvcrt-crt-rust`, `cnt-rust` or
   `rtl-rust`.** The host harness links the subject crate beside the reference C, so a new
   `#[no_mangle]` can collide with a test's own stub or the reference TU's data globals: file.c's

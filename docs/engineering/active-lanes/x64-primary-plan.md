@@ -790,11 +790,14 @@ child open until the parent has collected rung 7.
 >    `SOFTWARE\Classes` made an empty `WOW6432NODE\Classes` that hid every class
 >    (CO_E_CLASSSTRING); `Classes` is now a shared key (`CmpWow64IsSharedKey`). Probe
 >    `comserv32` (5 script-stack ProgIDs, i386 images) PASS; reg32 unchanged.
-> 3. **cmd: no window** under appstorm32 (32-bit cmd.exe starts, exit 0, 0 windows). Cause:
->    WoW64 has no CONSRV marshalling, so a 32-bit process gets no console (roadmap Known bugs,
->    owner fex, branch `wow64-cmd-window`).
-> 4. **drwtsn32: no window.**
-> 5. **c0000005** msconfig, dxdiag, iexplore: after rpi-bringup's cconv batch lands.
+> 3. **cmd: no window.** DONE on `wow64-cmd-window`: a generated CONSRV table marshals the
+>    connect and every console API, and consrv hands a WoW64 process's second (guest kernel32)
+>    connect the console it already has. Probe `con32` 17/17. BASESRV/USERSRV rows and guest
+>    ctrl-handler delivery stay open (roadmap Known bugs).
+> 4. **drwtsn32: no window.** DONE on `wow64-cmd-window`: not a CSR gap. The WoW64 WINDOWPROC
+>    callback refused a 646-byte WM_NCCREATE (a fixed 512-byte cap); now bounded by its buffer.
+>    appstorm32 54/55 (`20261221-055236-90kEMj`); dxdiag and iexplore pass too.
+> 5. **c0000005** msconfig (dxdiag and iexplore now pass): after rpi-bringup's cconv batch lands.
 >
 > The MM teardown pool corruption is closed (2026-12-20, `known-bugs-closed.md`). After landing, remove the
 > vibeos-fusion-stdcall worktree once fusion lands with conformance's winedlls7.
@@ -947,8 +950,8 @@ Owed, in order:
       unavailable… falls back to the accent-blind Wine table". Either stage them or exempt
       `.nls` from the redirect, as Windows does. A silent fallback collation is the quiet
       degradation we do not ship.
-   3. **No window** (cmd, drwtsn32), cmd first.
-   4. **c0000005** (msconfig, dxdiag, iexplore), re-measured after rpi-bringup's cconv batch.
+   3. **No window** (cmd, drwtsn32): fixed on `wow64-cmd-window` (see RESUME HERE).
+   4. **c0000005** (msconfig; dxdiag and iexplore pass since `wow64-cmd-window`).
    Also missing from syswow64: .cpl access/bthprops/joy/odbccp32i/openglcfg/wined3dcfg, two
    .scr, eight .msc, .ocx msisys/wshom, four .tlb.
 2. ~~Rostests in the gate's i386 tree.~~ Done for user32_winetest (P2 status, below).

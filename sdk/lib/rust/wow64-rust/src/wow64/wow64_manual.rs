@@ -3,6 +3,8 @@ use crate::wow64::wow64_cb_automarshal::LONGLONG;
 use crate::wow64::wow64_cb_automarshal::ULONG;
 use crate::wow64::wow64_automarshal::Wow64AutoMarshalDispatch;
 use crate::wow64::wow64_cb_automarshal::Wow64CbFindMarshal;
+use crate::wow64::csr_layout::CsrLayout;
+use crate::wow64::csr_marshal;
 use crate::wow64::wow64_pfnmap::Wow64pMapClientProc;
 use crate::wow64::wow64_pfnmap::Wow64pPfnMapSetGuest;
 use crate::wow64::wow64_pfnmap::Wow64pPfnMapSetPsi;
@@ -7032,15 +7034,62 @@ unsafe extern "C" fn Wow64pCsrPut64(P: *mut u8, Off: ULONG, mut V: ULONGLONG) {
     Wow64pCpy(P.add(Off as usize), core::ptr::addr_of_mut!(V) as *const u8, 8);
 }
 
-unsafe extern "C" fn Wow64pCsrMapMsgOffset(Api: ULONG, Off32: ULONG, Why: *mut *const i8) -> ULONG {
+/// Message offset of a capture pointer slot, guest layout -> host layout. Api 0's slot is
+/// the hand-measured CSR_CLIENT_CONNECT.ConnectionInfo; every other api's comes from its
+/// generated layout row (`Body`).
+unsafe fn Wow64pCsrMapMsgOffset(
+    Api: ULONG,
+    Body: Option<&'static CsrLayout>,
+    Off32: ULONG,
+    Pointee: &mut Option<&'static CsrLayout>,
+    Why: *mut *const i8,
+) -> ULONG {
     if Api == 0 && Off32 == WOW64_CSR_CLIENTCONNECT_PTR32 {
         return WOW64_CSR_CLIENTCONNECT_PTR64;
+    }
+    let Hdr32 = core::mem::size_of::<WOW64_PORT_MESSAGE32>() + WOW64_CSRMSG_BODY32_DATA as usize;
+    let Hdr64 = core::mem::size_of::<WOW64_PORT_MESSAGE64>() + WOW64_CSRMSG_BODY64_DATA as usize;
+    if let Some((Off64, P)) =
+        Body.and_then(|l| csr_marshal::ptr_slot(l, (Off32 as usize).checked_sub(Hdr32)?))
+    {
+        *Pointee = P;
+        return (Hdr64 + Off64) as ULONG;
     }
     *Why = b"no host offset known for this api's pointer slot\0".as_ptr() as *const i8;
     return 0;
 }
 
-unsafe extern "C" fn Wow64pCsrWidenCaptureBuffer(Api: ULONG, Cap32: ULONG, Info32: ULONG, InfoOut: *mut ULONGLONG, Off64Out: *mut ULONG, BackTo: *mut *mut u8, BackFrom: *mut *mut u8, BackLen: *mut ULONG, Why: *mut *const i8) -> *mut u8 {
+/// Rebuild a guest capture buffer in host layout in the port-view scratch.
+///
+/// Each pointer slot the buffer lists aims at one datum of its data area. For api 0
+/// (`Body` None) the one slot is CSR_CLIENT_CONNECT.ConnectionInfo, `Info32`, re-aimed by
+/// the caller through `InfoOut`; its datum is the connecting server's connection info,
+/// widened by `Conn` when the server has a layout row. For any other api (`Body` = its
+/// layout row) every slot is re-aimed here, in `Msg64`, with the guest's own value saved
+/// in `Saved` for the reply, and a datum whose struct differs (CSR_PTR_STRUCT, e.g.
+/// AllocConsole's CONSOLE_START_INFO) is widened. `Items`/`NItems`/`BackLen64` describe
+/// the relayout, so the reply can narrow the data the server wrote back into guest layout.
+unsafe fn Wow64pCsrWidenCaptureBuffer(
+    Api: ULONG,
+    Cap32: ULONG,
+    Info32: ULONG,
+    InfoOut: *mut ULONGLONG,
+    Off64Out: *mut ULONG,
+    BackTo: *mut *mut u8,
+    BackFrom: *mut *mut u8,
+    BackLen: *mut ULONG,
+    Why: *mut *const i8,
+    Msg32: *const u8,
+    Msg64: *mut u8,
+    Body: Option<&'static CsrLayout>,
+    Conn: Option<&'static CsrLayout>,
+    Saved: &mut [(ULONG, ULONG); 64],
+    SavedN: &mut usize,
+    Dropped: &mut ULONG,
+    Items: &mut [csr_marshal::CsrItem; 65],
+    NItems: &mut usize,
+    BackLen64: &mut ULONG,
+) -> *mut u8 {
     let mut C32: *const u8 = core::ptr::null();
     let mut C64: *mut u8 = core::ptr::null_mut();
     let mut Local: ULONG_PTR = 0;
@@ -7050,6 +7099,9 @@ unsafe extern "C" fn Wow64pCsrWidenCaptureBuffer(Api: ULONG, Cap32: ULONG, Info3
     let mut DataLen: ULONG = 0;
     let mut Total64: ULONG = 0;
     let mut i: ULONG = 0;
+    /* Per slot: (Off32, Off64, guest pointer value); Off32 == 0 is an empty slot. */
+    let mut Slots: [(ULONG, ULONG, ULONG); 64] = [(0, 0, 0); 64];
+    let mut N: usize = 0;
 
     if Wow64pCsrScratchSize == 0 {
         *Why = b"no scratch reserved in the CSR port view\0".as_ptr() as *const i8;
@@ -7085,21 +7137,64 @@ unsafe extern "C" fn Wow64pCsrWidenCaptureBuffer(Api: ULONG, Cap32: ULONG, Info3
 
     Data32Off = (WOW64_CAPBUF32_HDR as ULONG).wrapping_add(Count.wrapping_mul(4 as ULONG));
     DataLen = Size32.wrapping_sub(Data32Off);
+    let Data32: ULONG = Cap32.wrapping_add(Data32Off);
+
+    /* Pass 1: which datum each slot aims at, and how that datum converts. */
+    i = 0;
+    while i < Count {
+        let Off32: ULONG = Wow64pCsrGet32(
+            C32,
+            (WOW64_CAPBUF32_HDR as ULONG).wrapping_add(i.wrapping_mul(4 as ULONG)),
+        );
+        if Off32 != 0 {
+            let mut Pointee: Option<&'static CsrLayout> = None;
+            let Off64: ULONG = Wow64pCsrMapMsgOffset(Api, Body, Off32, &mut Pointee, Why);
+            if Off64 == 0 {
+                return core::ptr::null_mut();
+            }
+            let (V32, Layout) = match Body {
+                Some(_) => (Wow64pCsrGet32(Msg32, Off32), Pointee),
+                None => (Info32, Conn),
+            };
+            if V32 < Data32 || V32 >= Cap32.wrapping_add(Size32) {
+                *Why = b"capture pointer is outside the capture buffer\0".as_ptr() as *const i8;
+                return core::ptr::null_mut();
+            }
+            Slots[i as usize] = (Off32, Off64, V32);
+            Items[N] = csr_marshal::CsrItem {
+                d32: V32 - Data32,
+                layout: Layout,
+                ..Default::default()
+            };
+            N += 1;
+        }
+        i = i.wrapping_add(1);
+    }
+    let Some((M, Len64)) = csr_marshal::plan(Items, N, DataLen) else {
+        *Why = b"capture data does not fit the layouts its pointers name\0".as_ptr() as *const i8;
+        return core::ptr::null_mut();
+    };
+    *NItems = M;
+    *BackLen64 = Len64;
+
     Total64 = (WOW64_CAPBUF64_HDR as ULONG)
         .wrapping_add(Count.wrapping_mul(8 as ULONG))
-        .wrapping_add(DataLen);
-
+        .wrapping_add(Len64);
     if Total64 > Wow64pCsrScratchSize {
         *Why = b"widened capture buffer does not fit the port-view scratch\0".as_ptr() as *const i8;
         return core::ptr::null_mut();
     }
 
-    if Info32 < Cap32.wrapping_add(Data32Off) || Info32 >= Cap32.wrapping_add(Size32) {
-        *Why = b"api data pointer is outside the capture buffer\0".as_ptr() as *const i8;
-        return core::ptr::null_mut();
-    }
-
     C64 = Wow64pCsrScratchLocal as *mut u8;
+    let D64: *mut u8 = C64
+        .offset(WOW64_CAPBUF64_HDR as isize)
+        .offset(Count.wrapping_mul(8 as ULONG) as isize);
+    /* The address csrss sees for host data offset `d`. */
+    let Host = |d: ULONG| -> ULONGLONG {
+        (D64 as ULONG_PTR)
+            .wrapping_add(Wow64pCsrPortDelta)
+            .wrapping_add(d as ULONG_PTR) as ULONGLONG
+    };
 
     Wow64pCsrPut32(C64, WOW64_CAPBUF64_SIZE as ULONG, Total64);
     Wow64pCsrPut64(C64, WOW64_CAPBUF64_PREV as ULONG, 0 as ULONGLONG);
@@ -7112,56 +7207,54 @@ unsafe extern "C" fn Wow64pCsrWidenCaptureBuffer(Api: ULONG, Cap32: ULONG, Info3
             .wrapping_add(Total64 as ULONG_PTR)) as ULONGLONG,
     );
 
+    /* Pass 2: the host pointer-offset array, and each slot aimed at its datum's new home. */
     i = 0;
     while i < Count {
-        let mut Off32: ULONG = Wow64pCsrGet32(
-            C32,
-            (WOW64_CAPBUF32_HDR as ULONG).wrapping_add(i.wrapping_mul(4 as ULONG)),
+        let (Off32, Off64, V32) = Slots[i as usize];
+        Wow64pCsrPut64(
+            C64,
+            (WOW64_CAPBUF64_HDR as ULONG).wrapping_add(i.wrapping_mul(8 as ULONG)),
+            Off64 as ULONGLONG,
         );
-        let mut Off64: ULONG = 0;
-        if Off32 == 0 {
-            Wow64pCsrPut64(
-                C64,
-                (WOW64_CAPBUF64_HDR as ULONG).wrapping_add(i.wrapping_mul(8 as ULONG)),
-                0 as ULONGLONG,
-            );
-        } else {
-            Off64 = Wow64pCsrMapMsgOffset(Api, Off32, Why);
-            if Off64 == 0 {
+        if Off32 != 0 {
+            let Some(D) = csr_marshal::map(&Items[..M], V32 - Data32) else {
+                *Why = b"capture pointer aims inside a widened datum\0".as_ptr() as *const i8;
                 return core::ptr::null_mut();
+            };
+            if Body.is_some() {
+                if *SavedN >= Saved.len() {
+                    *Why = b"too many capture pointers\0".as_ptr() as *const i8;
+                    return core::ptr::null_mut();
+                }
+                Saved[*SavedN] = (Off32, V32);
+                *SavedN += 1;
+                Wow64pCsrPut64(Msg64, Off64, Host(D));
+            } else {
+                *InfoOut = Host(D);
             }
-            Wow64pCsrPut64(
-                C64,
-                (WOW64_CAPBUF64_HDR as ULONG).wrapping_add(i.wrapping_mul(8 as ULONG)),
-                Off64 as ULONGLONG,
-            );
             *Off64Out = Off64;
         }
         i = i.wrapping_add(1);
     }
 
-    Wow64pCpy(
-        C64
-            .offset(WOW64_CAPBUF64_HDR as isize)
-            .offset(Count.wrapping_mul(8 as ULONG) as isize),
-        C32.offset(Data32Off as isize),
-        DataLen as u32,
-    );
+    let D32s = core::slice::from_raw_parts(C32.offset(Data32Off as isize), DataLen as usize);
+    let D64s = core::slice::from_raw_parts_mut(D64, Len64 as usize);
+    match csr_marshal::widen_data(&Items[..M], D32s, D64s) {
+        Some(n) => *Dropped += n,
+        None => {
+            *Why = b"capture data does not fit its layouts\0".as_ptr() as *const i8;
+            return core::ptr::null_mut();
+        }
+    }
 
     *BackTo = Local.wrapping_add(Data32Off as ULONG_PTR) as *mut u8;
-    *BackFrom = C64
-        .offset(WOW64_CAPBUF64_HDR as isize)
-        .offset(Count.wrapping_mul(8 as ULONG) as isize);
+    *BackFrom = D64;
     *BackLen = DataLen;
-
-    *InfoOut = (Wow64pCsrScratchLocal
-        .wrapping_add(Wow64pCsrPortDelta)
-        .wrapping_add(WOW64_CAPBUF64_HDR as ULONG_PTR)
-        .wrapping_add(Count.wrapping_mul(8 as ULONG) as ULONG_PTR)
-        .wrapping_add(Info32.wrapping_sub(Cap32.wrapping_add(Data32Off)) as ULONG_PTR)) as ULONGLONG;
     return C64;
 }
 
+/// Copy what the server wrote into the host capture data back to the guest's, in guest
+/// layout, by the relayout the request made.
 unsafe extern "C" fn Wow64Manual_NtRequestWaitReplyPort(a: *mut ULONG) -> NTSTATUS {
     let mut Req32: *const WOW64_PORT_MESSAGE32 =
         *a.offset(1 as isize) as ULONG_PTR as *const WOW64_PORT_MESSAGE32;
@@ -7179,6 +7272,18 @@ unsafe extern "C" fn Wow64Manual_NtRequestWaitReplyPort(a: *mut ULONG) -> NTSTAT
     let mut Info32Orig: ULONG = 0 as ULONG;
     let mut IsCreateThread: i32 = 0 as i32;
     let mut IsCreateProcess: i32 = 0 as i32;
+    /* The generated layout row this request was widened by, and the connecting server's
+     * connection-info row; the reply narrows by the same rows. */
+    let mut TableApi: Option<&'static CsrLayout> = None;
+    let mut ConnLayout: Option<&'static CsrLayout> = None;
+    /* Guest values of the capture pointer slots we re-aimed: (message offset, value). */
+    let mut Saved: [(ULONG, ULONG); 64] = [(0, 0); 64];
+    let mut SavedN: usize = 0;
+    let mut Dropped: ULONG = 0;
+    /* How the capture data was laid out for the host, so the reply can undo it. */
+    let mut CapItems: [csr_marshal::CsrItem; 65] = [csr_marshal::CsrItem::default(); 65];
+    let mut CapNItems: usize = 0;
+    let mut CapBackLen64: ULONG = 0;
     let mut DataLength: ULONG = 0;
     let mut RepData: ULONG = 0;
     let mut St: NTSTATUS = 0;
@@ -7298,6 +7403,10 @@ unsafe extern "C" fn Wow64Manual_NtRequestWaitReplyPort(a: *mut ULONG) -> NTSTAT
              * and the api answers c000000d. Hand it a host-layout one. */
             if Cap32 != 0 {
                 Info32Orig = Info32;
+                /* A server whose connection info holds pointer-width fields gets it in
+                 * host layout (CONSRV: handles, and the guest's control routines). */
+                ConnLayout =
+                    csr_marshal::connect(Wow64pCsrGet32(B32, WOW64_CSRMSG_BODY32_DATA + 0));
                 Cap64 = Wow64pCsrWidenCaptureBuffer(
                     Api,
                     Cap32,
@@ -7308,6 +7417,16 @@ unsafe extern "C" fn Wow64Manual_NtRequestWaitReplyPort(a: *mut ULONG) -> NTSTAT
                     ::core::ptr::addr_of_mut!(CapBackFrom),
                     ::core::ptr::addr_of_mut!(CapBackLen),
                     ::core::ptr::addr_of_mut!(Why),
+                    Req32 as *const u8,
+                    Req64 as *mut u8,
+                    None,
+                    ConnLayout,
+                    &mut Saved,
+                    &mut SavedN,
+                    &mut Dropped,
+                    &mut CapItems,
+                    &mut CapNItems,
+                    &mut CapBackLen64,
                 );
                 if Cap64.is_null() {
                     Wow64pIoctlFree(Req64 as PVOID);
@@ -7324,6 +7443,9 @@ unsafe extern "C" fn Wow64Manual_NtRequestWaitReplyPort(a: *mut ULONG) -> NTSTAT
                     ((Cap64 as ULONG_PTR).wrapping_add(Wow64pCsrPortDelta)) as ULONGLONG,
                 );
                 Wow64pCsrPut64(B64, WOW64_CSRMSG_BODY64_DATA + 8, Info64);
+                if let Some(c) = ConnLayout {
+                    Wow64pCsrPut32(B64, WOW64_CSRMSG_BODY64_DATA + 16, c.size64 as ULONG);
+                }
             } else {
                 Wow64pCsrPut64(
                     B64,
@@ -7442,6 +7564,69 @@ unsafe extern "C" fn Wow64Manual_NtRequestWaitReplyPort(a: *mut ULONG) -> NTSTAT
                 Wow64pCsrGet32(B32, WOW64_CSRMSG_BODY32_DATA + 8) as ULONGLONG,
             );
             (*Req64).u1.s1.DataLength = (WOW64_CSRMSG_BODY64_DATA + 24) as SHORT;
+        } else if let Some(L) = csr_marshal::api(Api).filter(|l| Data32Len >= l.size32 as ULONG) {
+            /* Every other api with a generated layout row: the body is widened field by
+             * field, and each capture pointer re-aimed into a host-layout copy of the
+             * capture buffer. */
+            TableApi = Some(L);
+            let b32 = core::slice::from_raw_parts(
+                B32.offset(WOW64_CSRMSG_BODY32_DATA as isize),
+                Data32Len as usize,
+            );
+            let b64 = core::slice::from_raw_parts_mut(
+                B64.offset(WOW64_CSRMSG_BODY64_DATA as isize),
+                L.size64 as usize,
+            );
+            match csr_marshal::widen(L, b32, b64) {
+                Some(n) => Dropped += n,
+                None => {
+                    Wow64pIoctlFree(Req64 as PVOID);
+                    Wow64pIoctlFree(Rep64 as PVOID);
+                    return Wow64pLpcBadArg(
+                        b"NtRequestWaitReplyPort\0".as_ptr() as *const i8,
+                        b"CSR body does not fit its layout\0".as_ptr() as *const i8,
+                    );
+                }
+            }
+            (*Req64).u1.s1.DataLength = (WOW64_CSRMSG_BODY64_DATA + L.size64 as u32) as SHORT;
+            let Cap32: ULONG = Wow64pCsrGet32(B32, 0);
+            if Cap32 != 0 {
+                let mut InfoUnused: ULONGLONG = 0;
+                let mut Off64Unused: ULONG = 0;
+                let mut Why: *const i8 = b"unknown\0".as_ptr() as *const i8;
+                Cap32Orig = Cap32;
+                Cap64 = Wow64pCsrWidenCaptureBuffer(
+                    Api,
+                    Cap32,
+                    0,
+                    &mut InfoUnused,
+                    &mut Off64Unused,
+                    &mut CapBackTo,
+                    &mut CapBackFrom,
+                    &mut CapBackLen,
+                    &mut Why,
+                    Req32 as *const u8,
+                    Req64 as *mut u8,
+                    Some(L),
+                    None,
+                    &mut Saved,
+                    &mut SavedN,
+                    &mut Dropped,
+                    &mut CapItems,
+                    &mut CapNItems,
+                    &mut CapBackLen64,
+                );
+                if Cap64.is_null() {
+                    Wow64pIoctlFree(Req64 as PVOID);
+                    Wow64pIoctlFree(Rep64 as PVOID);
+                    return Wow64pLpcBadArg(b"NtRequestWaitReplyPort\0".as_ptr() as *const i8, Why);
+                }
+                Wow64pCsrPut64(
+                    B64,
+                    0,
+                    ((Cap64 as ULONG_PTR).wrapping_add(Wow64pCsrPortDelta)) as ULONGLONG,
+                );
+            }
         } else {
             /* A verbatim body copy is CORRECT when the payload holds no
              * pointer-width field, and shouting about those trains the reader
@@ -7450,7 +7635,10 @@ unsafe extern "C" fn Wow64Manual_NtRequestWaitReplyPort(a: *mut ULONG) -> NTSTAT
              *   0x00010003 BasepExitProcess            { UINT uExitCode; }
              *   0x0001000c BasepSetProcessShutdownParam{ ULONG Level, Flags; }
              * (reactos/subsys/win/basemsg.h:113, :219) */
-            if Api != 0x00010003 as ULONG && Api != 0x0001000C as ULONG {
+            if Api != 0x00010003 as ULONG
+                && Api != 0x0001000C as ULONG
+                && !csr_marshal::api_is_opaque(Api)
+            {
                 DbgPrint(
                     b"[WOW64] LPC: api %08lx has NO payload marshaller \xE2\x80\x94 body copied verbatim, fields past CsrCaptureData may be wrong\n\0"
                         .as_ptr() as *const i8,
@@ -7467,6 +7655,21 @@ unsafe extern "C" fn Wow64Manual_NtRequestWaitReplyPort(a: *mut ULONG) -> NTSTAT
         }
         (*Req64).u1.s1.TotalLength = ((::core::mem::size_of::<WOW64_PORT_MESSAGE64>() as usize)
             .wrapping_add((*Req64).u1.s1.DataLength as usize)) as SHORT;
+    }
+
+    if Dropped != 0 {
+        /* csrss would start a HOST thread at these 32-bit addresses (CreateRemoteThread),
+         * so they are withheld: console control events (Ctrl+C, close) are not delivered
+         * to WoW64 guests yet. See the roadmap's CONSRV entry. */
+        DbgPrint(
+            b"[WOW64] LPC: api %08lx: withheld %lu guest code address(es) from the server; console control events do not reach WoW64 guests\n\0"
+                .as_ptr() as *const i8,
+            Wow64pCsrGet32(
+                (Req32 as *const u8).add(core::mem::size_of::<WOW64_PORT_MESSAGE32>()),
+                WOW64_CSRMSG_BODY32_APINUMBER,
+            ),
+            Dropped,
+        );
     }
 
     /* The census this rung exists for: which CSR APIs does a guest actually
@@ -7536,7 +7739,40 @@ unsafe extern "C" fn Wow64Manual_NtRequestWaitReplyPort(a: *mut ULONG) -> NTSTAT
             WOW64_CSRMSG_BODY32_RESERVED,
             Wow64pCsrGet32(R64, WOW64_CSRMSG_BODY64_RESERVED),
         );
-        if RepData > WOW64_CSRMSG_BODY64_DATA as ULONG {
+        if let Some(L) = TableApi {
+            /* Narrow by the request's row. A verbatim copy here would write the wider host
+             * body over the guest's, past the member it sent. */
+            if RepData >= WOW64_CSRMSG_BODY64_DATA as ULONG + L.size64 as ULONG {
+                let r64 = core::slice::from_raw_parts(
+                    R64.offset(WOW64_CSRMSG_BODY64_DATA as isize),
+                    L.size64 as usize,
+                );
+                let r32 = core::slice::from_raw_parts_mut(
+                    R32.offset(WOW64_CSRMSG_BODY32_DATA as isize),
+                    L.size32 as usize,
+                );
+                let _ = csr_marshal::narrow(L, r64, r32);
+            }
+            /* The guest's own capture pointers, not our scratch. */
+            for &(Off32, V32) in &Saved[..SavedN] {
+                Wow64pCsrPut32(Rep32 as *mut u8, Off32, V32);
+            }
+            if CapBackLen != 0
+                && !CapBackTo.is_null()
+                && !CapBackFrom.is_null()
+                && csr_marshal::narrow_data(
+                    &CapItems[..CapNItems],
+                    core::slice::from_raw_parts(CapBackFrom, CapBackLen64 as usize),
+                    core::slice::from_raw_parts_mut(CapBackTo, CapBackLen as usize),
+                )
+                .is_none()
+            {
+                DbgPrint(
+                    b"[WOW64] LPC: capture data reply did not fit its layouts; guest copy left as sent\n\0"
+                        .as_ptr() as *const i8,
+                );
+            }
+        } else if RepData > WOW64_CSRMSG_BODY64_DATA as ULONG {
             Wow64pCpy(
                 (R32).offset(WOW64_CSRMSG_BODY32_DATA as isize),
                 (R64).offset(WOW64_CSRMSG_BODY64_DATA as isize),
@@ -7580,7 +7816,7 @@ unsafe extern "C" fn Wow64Manual_NtRequestWaitReplyPort(a: *mut ULONG) -> NTSTAT
             );
         }
 
-        if Cap32Orig != 0 {
+        if Cap32Orig != 0 && TableApi.is_none() {
             /* The Data union is NOT width-safe, so the verbatim copy above put
              * the 64-bit padding word where the guest reads ConnectionInfo --
              * it then computed NULL - CsrPortMemoryDelta and faulted reading
@@ -7599,18 +7835,37 @@ unsafe extern "C" fn Wow64Manual_NtRequestWaitReplyPort(a: *mut ULONG) -> NTSTAT
             Wow64pCsrPut32(
                 R32,
                 WOW64_CSRMSG_BODY32_DATA + 8,
-                Wow64pCsrGet32(R64, WOW64_CSRMSG_BODY64_DATA + 16),
+                match ConnLayout {
+                    Some(c) => c.size32 as ULONG,
+                    None => Wow64pCsrGet32(R64, WOW64_CSRMSG_BODY64_DATA + 16),
+                },
             ); /* InfoSize */
 
-            if CapBackLen != 0 {
-                Wow64pCpy(CapBackTo, CapBackFrom, CapBackLen as u32);
+            /* The server fills the connection info in (CONSRV: the console's handles). */
+            if CapBackLen != 0
+                && !CapBackTo.is_null()
+                && !CapBackFrom.is_null()
+                && csr_marshal::narrow_data(
+                    &CapItems[..CapNItems],
+                    core::slice::from_raw_parts(CapBackFrom, CapBackLen64 as usize),
+                    core::slice::from_raw_parts_mut(CapBackTo, CapBackLen as usize),
+                )
+                .is_none()
+            {
+                DbgPrint(
+                    b"[WOW64] LPC: capture data reply did not fit its layouts; guest copy left as sent\n\0"
+                        .as_ptr() as *const i8,
+                );
             }
         }
 
         Wow64pLpcHeader64To32(
             Rep64,
             Rep32,
-            (WOW64_CSRMSG_BODY32_DATA as ULONG).wrapping_add(if RepData > WOW64_CSRMSG_BODY64_DATA as ULONG {
+            (WOW64_CSRMSG_BODY32_DATA as ULONG).wrapping_add(if TableApi.is_some() {
+                /* The guest's own length back: it sent its whole message union. */
+                DataLength.wrapping_sub(WOW64_CSRMSG_BODY32_DATA as ULONG)
+            } else if RepData > WOW64_CSRMSG_BODY64_DATA as ULONG {
                 RepData.wrapping_sub(WOW64_CSRMSG_BODY64_DATA as ULONG)
             } else {
                 0 as ULONG
