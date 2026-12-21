@@ -17,7 +17,7 @@ path = "src/lib.rs"
 
 [features]
 # The #[no_mangle] extern "system"/"C" NTAPI shim layer (the rtl symbols).
-cabi = ["image", "ntkrnl-sys/inline_exports", "ntkrnl-sys/dbg"]
+cabi = ["image", "ntkrnl-sys/inline_exports", "ntkrnl-sys/dbg", "dep:varargs-rust"]
 # image.c alone, for the boot loaders' RTL (blrtl-rust): no debug/exception/VEH modules, and
 # ntkrnl-sys without its defaults -- hal_bindgen's raw-dylib ntoskrnl.exe imports and the
 # inline exports have no business in a pre-kernel image (freeldr-rust/cmlib-rust likewise).
@@ -26,4 +26,6 @@ image = []
 kernel = ["cabi"]
 
 [dependencies]
+# The six `...` entries (DbgPrint & co.): va_entry! thunks (src/va_entries.rs).
+varargs-rust = { path = "../varargs-rust", optional = true }
 ntkrnl-sys = { path = "../ntkrnl-sys", default-features = false }

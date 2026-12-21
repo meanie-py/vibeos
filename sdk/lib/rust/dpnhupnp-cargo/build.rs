@@ -15,9 +15,9 @@ fn main() {
     };
 
     let link_order: &[&str] = match arch.as_str() {
-        "x86" => &["engine:wine", "engine:crate:wine-rust::TRUE", "engine:c:wine_dll_register", "engine:crate:wine-dll-register-rust::TRUE", "engine:c:wine_dll_canunload", "engine:crate:wine-dll-canunload-rust::TRUE", "engine:dxguid", "engine:uuid", "engine:oldnames", "body", "import:ole32", "import:msvcrt", "import:kernel32", "import:ntdll"],
-        "x86_64" => &["engine:wine", "engine:crate:wine-rust::TRUE", "engine:c:wine_dll_register", "engine:crate:wine-dll-register-rust::TRUE", "engine:c:wine_dll_canunload", "engine:crate:wine-dll-canunload-rust::TRUE", "engine:dxguid", "engine:uuid", "engine:oldnames", "body", "import:ole32", "import:msvcrt", "import:kernel32", "import:ntdll"],
-        "aarch64" => &["engine:wine", "engine:crate:wine-rust::TRUE", "engine:c:wine_dll_register", "engine:crate:wine-dll-register-rust::TRUE", "engine:c:wine_dll_canunload", "engine:crate:wine-dll-canunload-rust::TRUE", "engine:dxguid", "engine:uuid", "engine:oldnames", "body", "import:ole32", "import:msvcrt", "import:kernel32", "import:ntdll"],
+        "x86" => &["engine:crate:wine-rust::TRUE", "engine:crate:wine-dll-register-rust::TRUE", "engine:crate:wine-dll-canunload-rust::TRUE", "engine:dxguid", "engine:uuid", "engine:oldnames", "body", "import:ole32", "import:msvcrt", "import:kernel32", "import:ntdll"],
+        "x86_64" => &["engine:crate:wine-rust::TRUE", "engine:crate:wine-dll-register-rust::TRUE", "engine:crate:wine-dll-canunload-rust::TRUE", "engine:dxguid", "engine:uuid", "engine:oldnames", "body", "import:ole32", "import:msvcrt", "import:kernel32", "import:ntdll"],
+        "aarch64" => &["engine:crate:wine-rust::TRUE", "engine:crate:wine-dll-register-rust::TRUE", "engine:crate:wine-dll-canunload-rust::TRUE", "engine:dxguid", "engine:uuid", "engine:oldnames", "body", "import:ole32", "import:msvcrt", "import:kernel32", "import:ntdll"],
         _ => unreachable!(),
     };
 

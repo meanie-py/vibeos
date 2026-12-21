@@ -183,9 +183,12 @@ extern "system" {
     pub fn DbgBreakPointWithStatus(Status: ULONG);
 }
 
-// wine debug channel flags (wine/debug.h) — cdecl. Provided by the C shim
-// dbgprint_variadic.c (no real provider exists in the kernel/ntdll link;
-// the C original's ros_dbg_log was always NDEBUG-dead-stripped).
-extern "C" {
-    pub fn __wine_dbg_get_channel_flags(channel: *mut __wine_debug_channel) -> core::ffi::c_uchar;
+// wine debug channel flags (wine/debug.h) — cdecl. No other provider exists in the
+// kernel/ntdll link (the C original's ros_dbg_log was always NDEBUG-dead-stripped); this was
+// the C shim dbgprint_variadic.c's until 2026-12-21. `Option<&T>` is a nullable pointer in the
+// C ABI, so a NULL channel reads as no flags without an unsafe dereference.
+#[cfg(feature = "cabi")]
+#[no_mangle]
+pub extern "C" fn __wine_dbg_get_channel_flags(channel: Option<&__wine_debug_channel>) -> core::ffi::c_uchar {
+    channel.map_or(0, |c| c.flags)
 }

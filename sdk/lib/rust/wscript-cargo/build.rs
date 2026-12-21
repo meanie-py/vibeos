@@ -108,9 +108,9 @@ fn main() {
     };
 
     let late_libs: &[&str] = match arch.as_str() {
-        "x86" => &["engine:uuid", "engine:wine", "engine:crate:wine-rust::TRUE", "engine:oldnames", "engine:delayimp_rust"],
-        "x86_64" => &["engine:uuid", "engine:wine", "engine:crate:wine-rust::TRUE", "engine:oldnames", "engine:delayimp_rust"],
-        "aarch64" => &["engine:uuid", "engine:wine", "engine:crate:wine-rust::TRUE", "engine:oldnames", "engine:delayimp_rust"],
+        "x86" => &["engine:uuid", "engine:crate:wine-rust::TRUE", "engine:oldnames", "engine:delayimp_rust"],
+        "x86_64" => &["engine:uuid", "engine:crate:wine-rust::TRUE", "engine:oldnames", "engine:delayimp_rust"],
+        "aarch64" => &["engine:uuid", "engine:crate:wine-rust::TRUE", "engine:oldnames", "engine:delayimp_rust"],
         _ => unreachable!(),
     };
 

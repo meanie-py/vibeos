@@ -15,9 +15,9 @@ fn main() {
     };
 
     let link_order: &[&str] = match arch.as_str() {
-        "x86" => &["body", "engine:wine", "engine:crate:wine-rust::TRUE", "engine:c:wine_dll_register", "engine:crate:wine-dll-register-rust::TRUE", "import:wininet", "import:crypt32", "import:shell32", "import:shlwapi", "import:advapi32", "import:ole32", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:delayimp_rust", "engine:oldnames"],
-        "x86_64" => &["body", "engine:wine", "engine:crate:wine-rust::TRUE", "engine:c:wine_dll_register", "engine:crate:wine-dll-register-rust::TRUE", "import:wininet", "import:crypt32", "import:shell32", "import:shlwapi", "import:advapi32", "import:ole32", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:delayimp_rust", "engine:oldnames"],
-        "aarch64" => &["body", "engine:wine", "engine:crate:wine-rust::TRUE", "engine:c:wine_dll_register", "engine:crate:wine-dll-register-rust::TRUE", "import:wininet", "import:crypt32", "import:shell32", "import:shlwapi", "import:advapi32", "import:ole32", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:delayimp_rust", "engine:oldnames"],
+        "x86" => &["body", "engine:crate:wine-rust::TRUE", "engine:crate:wine-dll-register-rust::TRUE", "import:wininet", "import:crypt32", "import:shell32", "import:shlwapi", "import:advapi32", "import:ole32", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:delayimp_rust", "engine:oldnames"],
+        "x86_64" => &["body", "engine:crate:wine-rust::TRUE", "engine:crate:wine-dll-register-rust::TRUE", "import:wininet", "import:crypt32", "import:shell32", "import:shlwapi", "import:advapi32", "import:ole32", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:delayimp_rust", "engine:oldnames"],
+        "aarch64" => &["body", "engine:crate:wine-rust::TRUE", "engine:crate:wine-dll-register-rust::TRUE", "import:wininet", "import:crypt32", "import:shell32", "import:shlwapi", "import:advapi32", "import:ole32", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:delayimp_rust", "engine:oldnames"],
         _ => unreachable!(),
     };
 
