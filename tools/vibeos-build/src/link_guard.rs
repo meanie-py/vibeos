@@ -95,14 +95,23 @@ pub fn is_rustc_input(arg: &str) -> bool {
             || is_rustc_rlib(arg))
 }
 
-/// An rlib rustc itself passes: a dependency in cargo's `deps/` (`lib<crate>-<hash>.rlib`) or
-/// the sysroot's `lib/rustlib/<target>/lib/*.rlib`. Any other `.rlib` on the line was put there
-/// by the engine, and the shell-less filter must not drop it: it once silently removed a GUID
-/// archive (`out/body-storage/.../libuuid_rust.rlib`) from rshell.dll's link, so every IID came
-/// up undefined with no word about why.
+/// An rlib rustc itself passes: a dependency cargo built (`lib<crate>-<hash>.rlib`, in `deps/`
+/// up to cargo 1.92, or in `build/<pkg>/<hash>/out/` with the SAME hash from cargo 1.100's
+/// build-dir layout), or the sysroot's `lib/rustlib/<target>/lib/*.rlib`. Any other `.rlib`
+/// on the line was put there by the engine, and the shell-less filter must not drop it: it
+/// once silently removed a GUID archive (`out/body-storage/.../libuuid_rust.rlib`) from
+/// rshell.dll's link, so every IID came up undefined with no word about why. The hash match
+/// is what keeps the 1.100 form from admitting engine rlibs that sit in a build script's own
+/// `out/` (rust-1.100-bump-plan.md §3a item 1: the 2026-12-10 gate failed on exactly this).
 fn is_rustc_rlib(arg: &str) -> bool {
-    re(r"([/\\]deps[/\\]lib[^/\\]+-[0-9a-f]+|[/\\]lib[/\\]rustlib[/\\][^/\\]+[/\\]lib[/\\][^/\\]+)\.rlib$")
+    if re(r"([/\\]deps[/\\]lib[^/\\]+-[0-9a-f]+|[/\\]lib[/\\]rustlib[/\\][^/\\]+[/\\]lib[/\\][^/\\]+)\.rlib$")
         .is_match(arg)
+    {
+        return true;
+    }
+    re(r"[/\\]build[/\\][^/\\]+[/\\]([0-9a-f]+)[/\\]out[/\\]lib[^/\\]+-([0-9a-f]+)\.rlib$")
+        .captures(arg)
+        .is_some_and(|c| c[1] == c[2])
 }
 
 /// A shell-less link's argv: `argv` without [`SHELL_LESS_FLAG`] and without rustc's
@@ -125,7 +134,7 @@ pub fn shell_less(argv: &[String]) -> Result<Option<Vec<String>>> {
     if !foreign.is_empty() {
         return Err(Error::new(format!(
             "link-guard: {SHELL_LESS_FLAG} link of {} has an .rlib that is not one of rustc's own \
-             (not in a deps/ dir as lib<crate>-<hash>.rlib, nor the sysroot), so it cannot tell \
+             (not lib<crate>-<hash>.rlib in deps/ or in build/<pkg>/<hash>/out/, nor the sysroot), so it cannot tell \
              whether to drop it: {}. Pass an engine archive under an .a name",
             output_of(argv),
             foreign.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(", ")
@@ -305,6 +314,17 @@ mod tests {
         assert!(is_rustc_input("/r/lib/rustlib/x86_64-pc-windows-gnu/lib/libcore-6018603b0a83ce5b.rlib"));
         assert!(!is_rustc_input("/t/out/body-storage/e636/libuuid_rust.rlib"));
         assert!(!is_rustc_input("/t/deps/libuuid_rust.rlib"));
+    }
+    #[test]
+    fn cargo_1_100_build_dir_rlibs_are_rustcs_own_and_engine_ones_are_not() {
+        // The exact path the 2026-12-10 rust-1.100 gate refused (amd64 genincdata).
+        assert!(is_rustc_input(
+            "/tmp/vibeos/sdk/lib/rust/target/cell-link-v1-amd64-25/x86_64-pc-windows-gnu/release/build/panic-lean/b8f37e597fd21e33/out/libpanic_lean-b8f37e597fd21e33.rlib"
+        ));
+        // An engine rlib in a build script's out/ (deeper, or without the dir's hash) stays.
+        assert!(!is_rustc_input("/t/release/build/rshell-cargo/a401fec1/out/body-storage/e636/libuuid_rust.rlib"));
+        assert!(!is_rustc_input("/t/release/build/rshell-cargo/a401fec1/out/libuuid_rust-0ab.rlib"));
+        assert!(!is_rustc_input("/t/release/build/rshell-cargo/a401fec1/out/libuuid_rust.rlib"));
     }
     #[test]
     fn a_shell_less_link_with_no_bin_object_is_refused() {

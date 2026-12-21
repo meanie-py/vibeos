@@ -55,7 +55,7 @@ include(c_oracle.cmake)  # the pre-flip C as <target>_c: python -m rustconv.c_or
 # The C still compiled, in an OBJECT library whose compile the cargo link replays.
 # How cmake compiled the target's sources, now on the OBJECT libraries.
 # Generated inputs those compiles read, ordered before them.
-add_library(d3dwine_shims OBJECT rust_cohab_stub.c rust_varargs_shim.c)
+add_library(d3dwine_shims OBJECT rust_cohab_stub.c)
 target_link_libraries(d3dwine_shims PRIVATE wine vkd3d dxguid oldnames libopengl32 libuser32 libgdi32_vista libgdi32 libadvapi32 libkernel32_vista libmsvcrt libucrtbase libkernel32 libntdll)
 set_wine_module(d3dwine_shims)
 add_dependencies(d3dwine_shims wineheaders d3d_idl_headers)

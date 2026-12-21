@@ -42,6 +42,7 @@ const CM_KCB_SYM_LINK_FOUND: u32 = 0x00000008;
 // Module scope, not function scope: CmpDoOpen tests this too, and a copy
 // buried in one function is how the other call site ended up open-coded.
 const REG_OPTION_CREATE_LINK: u32 = 0x00000002;
+const REG_OPENED_EXISTING_KEY: u32 = 0x00000002;
 
 extern "C" {
     pub static CmpKeyObjectType: POBJECT_TYPE;
@@ -715,7 +716,10 @@ unsafe fn CmpDoOpen(
             return 0xC0000035u32 as i32;
         }
 
-        (*Context).Disposition = 0x00000001;
+        // C: REG_OPENED_EXISTING_KEY (2). This is the create path finding the key already
+        // there; storing REG_CREATED_NEW_KEY (1) told every RegCreateKeyEx caller it had
+        // created a key it had only opened.
+        (*Context).Disposition = REG_OPENED_EXISTING_KEY;
     }
 
     if (ControlFlags & 0x00000002) != 0 {
@@ -3415,7 +3419,9 @@ pub unsafe extern "system" fn CmpParseKey(
 
     // A create must land in the 32-bit view or it isn't isolation; only reads
     // fall back. CM_PARSE_CONTEXT.CreateOperation is the same discriminator
-    // CmpParseKeyInner uses to decide it is a create at all.
+    // CmpParseKeyInner uses to decide it is a create at all. (SOFTWARE\Classes is
+    // shared, not redirected, so ole32's create of the HKCR root never gets here:
+    // CmpWow64IsSharedKey.)
     let IsCreate = !Context.is_null() && (*(Context as PCM_PARSE_CONTEXT)).CreateOperation != 0;
 
     let mut Status = CmpParseKeyInner(

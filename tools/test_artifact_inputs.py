@@ -5,9 +5,17 @@ import os
 import re
 import shutil
 import subprocess
+from pathlib import Path
 
 import pytest
+from artifact_executor import PIN as _EXECUTOR_PIN
 from artifact_inputs import discover, explain, unchanged
+
+# The stable pin as the Rust side exports it (vibeos-build toolchain_pin.rs reads
+# rust-toolchain.toml): a bump edits one line, not every fixture. Not parsed here: the
+# tooling Python is 3.10, which has no tomllib.
+PIN_TOOLCHAIN = Path.home() / ".rustup/toolchains" / _EXECUTOR_PIN
+PIN = _EXECUTOR_PIN.removesuffix("-x86_64-unknown-linux-gnu")
 
 CONTEXT = {
     "target": {"triple": "x86_64-unknown-linux-gnu", "bytes": None},
@@ -488,7 +496,6 @@ def test_native_transport_reuses_a_server_and_restarts_for_source_or_environment
 def test_native_transport_refuses_source_changes_during_a_request(fixture, tmp_path, monkeypatch):
     import concurrent.futures
     import time
-    from pathlib import Path
 
     from tools import build_infra_compat as bridge
 
@@ -499,7 +506,7 @@ def test_native_transport_refuses_source_changes_during_a_request(fixture, tmp_p
     monkeypatch.setattr(bridge, "REPO", installation)
     started, release = tmp_path / "started", tmp_path / "release"
     cargo = tmp_path / "cargo-controlled"
-    actual = Path.home() / ".rustup/toolchains/1.92.0-x86_64-unknown-linux-gnu/bin/cargo"
+    actual = PIN_TOOLCHAIN / "bin/cargo"
     import shlex
 
     cargo.write_text(
@@ -546,14 +553,13 @@ def test_native_transport_cancellation_cannot_leak_a_response_into_the_next_requ
     import signal
     import threading
     import time
-    from pathlib import Path
 
     from tools import build_infra_compat as bridge
 
     bridge._close_sessions()
     started, release = tmp_path / "started", tmp_path / "release"
     cargo = tmp_path / "cargo-controlled"
-    actual = Path.home() / ".rustup/toolchains/1.92.0-x86_64-unknown-linux-gnu/bin/cargo"
+    actual = PIN_TOOLCHAIN / "bin/cargo"
     cargo.write_text(
         "#!/bin/sh\n"
         f"touch {shlex.quote(str(started))}\n"

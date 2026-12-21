@@ -146,18 +146,27 @@ unsafe fn CmpWow64IsCurrentProcess32Bit() -> bool {
 
 /// Subkeys of `\REGISTRY\MACHINE\SOFTWARE` that are NOT redirected.
 ///
-/// Only the view node itself, for now. Windows keeps a long shared list here
-/// (Policies, Registered Applications, parts of Classes...), but every entry on
-/// it exists to stop a 32-bit app being cut off from a key it needs — which the
-/// miss-fallback in `CmpParseKey` already does, for every key, without a table
-/// to keep in sync. What an exemption adds on top is that 32-bit *writes* also
-/// land in the shared key; add a name here when we find one that needs that.
+/// The view node itself, and `Classes`. Windows keeps a long shared list here
+/// (Policies, Registered Applications, parts of Classes...), but most entries on
+/// it exist to stop a 32-bit app being cut off from a key it needs — which the
+/// miss-fallback in `CmpParseKey` already does for opens, without a table to
+/// keep in sync. What an exemption adds is that 32-bit CREATES land in the shared
+/// key too; add a name here when a create needs that.
+///
+/// `Classes` needs it. ole32 reaches HKCR with NtCreateKey of
+/// `\REGISTRY\Machine\Software\Classes`; redirected, that create made an empty
+/// `WOW6432NODE\Classes`, every class lookup relative to the handle missed (no
+/// fallback below SOFTWARE), and no 32-bit process could resolve a ProgID or
+/// CLSID (comserv32: CO_E_CLASSSTRING for all five). Windows 7+ shares most of
+/// Classes and redirects CLSID/Interface/TypeLib to a 32-bit copy its installers
+/// populate; nothing populates ours, and a 32-bit server registers under the
+/// same system32 path the redirect then resolves per process, so one shared tree
+/// is right here.
 #[inline]
 fn CmpWow64IsSharedKey(name: &[u16]) -> bool {
-    // Compare the bare node name, excluding the separator and NUL.
-    key_name::first_component_is(name, &VIEW_NODE[1..VIEW_NODE_LEN])
+    // The view node constant includes a leading separator and a trailing NUL.
+    key_name::shared_view_component(name, &VIEW_NODE[1..VIEW_NODE_LEN])
 }
-
 
 /// A spliced remaining-name. Owns its pool buffer; `free()` is mandatory.
 pub(crate) struct CmpWow64Name {

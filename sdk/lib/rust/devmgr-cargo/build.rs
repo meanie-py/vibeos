@@ -47,7 +47,6 @@ fn main() {
 
     Linker::new(target_json)
         .rust_staticlib("devmgr-rust")
-        .c_from_compile_db("devmgr_shims", &["dll/win32/devmgr/rust_varargs_shim.c"])
         .rc("dll/win32/devmgr/devmgr.rc", rc_includes, rc_flags, rc_defines)
         .spec2def("dll/win32/devmgr/devmgr.spec", "devmgr.dll")
         .import_lib("dll/win32/setupapi/setupapi.spec", "setupapi.dll", "setupapi")

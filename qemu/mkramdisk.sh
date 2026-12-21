@@ -507,7 +507,11 @@ if [ "${VIBEOS_FEX:-0}" = "1" ]; then
             mmd -i "$RAMDISK_IMG" ::/reactos/syswow64 2>/dev/null || true
             # Roots-only literal scan, NOT --library-literals: that adds ~25 MB
             # (stripped) on top of the guest headroom the image is sized with.
-            CLOSURE=$(python3 "$PROJECT_DIR/tools/fex/wow64-closure.py" \
+            # --no-strip + this ramdisk's own strip pass: build-i386's boot/stripped twins
+            # exist only once i386's livecd target has run, which a `build --usermode` tree
+            # never does (x64-primary-plan.md cut step 2). Taking them when present and raw
+            # files otherwise made the staged bytes depend on whether i386 built its media.
+            CLOSURE=$(python3 "$PROJECT_DIR/tools/fex/wow64-closure.py" --no-strip \
                           --build-dir "$PROJECT_DIR/build-i386" "$TESTGUI32") || {
                 echo "[!] VIBEOS_FEX=1: SysWOW64 import closure is INCOMPLETE (see above)."
                 echo "[!]   Refusing to stage a partial set — a half-bound module crashes"
@@ -516,8 +520,11 @@ if [ "${VIBEOS_FEX:-0}" = "1" ]; then
             }
             echo "$CLOSURE" | while IFS=$'\t' read -r name path; do
                 [ -n "$name" ] || continue
-                mcopy -o -i "$RAMDISK_IMG" "$path" "::/reactos/syswow64/$name"
-            done
+                twin=$("$PROJECT_DIR/tools/build-infra" strip-cd-media --file "$path" \
+                    --cache "$STRIP_CACHE" --objcopy "$STRIP_OBJCOPY") || {
+                    echo "[!] VIBEOS_FEX=1: stripping $path failed"; exit 1; }
+                mcopy -o -i "$RAMDISK_IMG" "$twin" "::/reactos/syswow64/$name" || exit 1
+            done || exit 1
             echo "[*]   staged $(echo "$CLOSURE" | wc -l) SysWOW64 modules"
             # testgui.exe — the M11 guest: a STOCK, unmodified ReactOS i386 GUI
             # app (real msvcrt CRT startup, real import table, real window +

@@ -133,10 +133,26 @@ pub(crate) fn after_parent<'r>(root: &'r [u16], parent: &[u16]) -> Option<&'r [u
     Some(&root[parent.len() + 1..])
 }
 
-pub(crate) fn first_component_is(text: &[u16], component: &[u16]) -> bool {
+// L"CLASSES", no NUL: compared as a component, never handed to an API.
+static CLASSES: [u16; 7] = ascii_wide(b"CLASSES");
+
+/// An ASCII byte string as WCHARs, at compile time.
+const fn ascii_wide<const N: usize>(s: &[u8; N]) -> [u16; N] {
+    let mut out = [0u16; N];
+    let mut i = 0;
+    while i < N {
+        out[i] = s[i] as u16;
+        i += 1;
+    }
+    out
+}
+
+/// Both the explicit view node and the shared COM registration tree
+/// bypass redirection. Only a complete first component matches.
+pub(crate) fn shared_view_component(text: &[u16], view: &[u16]) -> bool {
     text.split(|&c| c == SEPARATOR)
         .next()
-        .is_some_and(|first| eq_ascii(first, component))
+        .is_some_and(|first| eq_ascii(first, view) || eq_ascii(first, &CLASSES))
 }
 
 /// Offset in the original counted name, including any leading separators.
@@ -182,6 +198,21 @@ mod tests {
     }
 
     #[test]
+    fn wow64_shares_classes_and_the_explicit_view_only_at_component_boundaries() {
+        let view = ascii_wide(b"WOW6432NODE");
+        let wanted = ascii_wide(b"SOFTWARE");
+        let split =
+            |text: &[u16]| redirect_split(text, &wanted, |name| shared_view_component(name, &view));
+        assert_eq!(split(&ascii_wide(br"Software\Classes")), None);
+        assert_eq!(split(&ascii_wide(br"\software\CLasSes\CLSID")), None);
+        assert_eq!(split(&ascii_wide(br"Software\Wow6432Node\App")), None);
+        assert_eq!(split(&ascii_wide(br"Software\Classes2")), Some(8));
+        assert_eq!(split(&ascii_wide(br"Software\Class")), Some(8));
+        assert_eq!(split(&ascii_wide(br"Software\App\Classes")), Some(8));
+        assert_eq!(split(&ascii_wide(br"Software\Wow6432NodeX")), Some(8));
+    }
+
+    #[test]
     fn redirect_requires_complete_components_and_preserves_leading_separators() {
         let root = [SEPARATOR, 65, SEPARATOR, 66];
         let wanted = after_parent(&root, &[SEPARATOR, 97]).unwrap();
@@ -190,7 +221,8 @@ mod tests {
         assert_eq!(after_parent(&root, &[SEPARATOR]), None);
         assert_eq!(after_parent(&root, &[SEPARATOR, 0x141]), None);
         assert_eq!(after_parent(&root, &[0; 5]), None);
-        let split = |text: &[u16]| redirect_split(text, wanted, |s| first_component_is(s, &[67]));
+        let split =
+            |text: &[u16]| redirect_split(text, wanted, |s| shared_view_component(s, &[67]));
         assert_eq!(split(&[]), None);
         assert_eq!(split(&[SEPARATOR]), None);
         assert_eq!(split(&[98]), Some(1));

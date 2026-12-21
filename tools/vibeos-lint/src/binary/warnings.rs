@@ -256,6 +256,52 @@ fn store_served(
     local: &BTreeSet<String>,
     packages: &BTreeMap<String, PathBuf>,
 ) -> Result<(Vec<Site>, usize, usize), String> {
+    store_served_indexed(lane, build, arch, store, local, packages, None)
+}
+
+/// What one ref says about `lane`: None when it is another lane's, else (consumer,
+/// action_key). A pure function of the ref's bytes, so it is indexed by the ref's stamp.
+type RefFacts = Option<(String, Option<String>)>;
+
+/// The per-lane ref index `store_served` owed: each ref file's stamp and what it says about
+/// this lane, kept in the lint facts store. A run then stats the ~92,000 refs and reads only
+/// those whose stamp moved (8.1 of rust_ub_deny's 14.6 s went to reading them all,
+/// 2026-12-20). A ref changed in the last two seconds is read and not indexed (`racy`).
+fn ref_index_path(facts: &Path, store: &Path, lane: &str) -> PathBuf {
+    let key = format!(
+        "{:x}",
+        <sha2::Sha256 as sha2::Digest>::digest(
+            serde_json::json!(["store-refs-v1", store, lane]).to_string().as_bytes()
+        )
+    );
+    facts.join("store-refs-v1").join(format!("{key}.json"))
+}
+
+fn ref_facts(p: &Path, lane: &str) -> Result<RefFacts, String> {
+    let text = fs::read_to_string(p).map_err(|e| format!("store ref {}: {e}", p.display()))?;
+    if !text.contains(lane) {
+        return Ok(None); // cheap pre-filter: most of the fleet's refs are other lanes'
+    }
+    let r: Value =
+        serde_json::from_str(&text).map_err(|e| format!("store ref {}: {e}", p.display()))?;
+    if r["lane"].as_str() != Some(lane) {
+        return Ok(None);
+    }
+    Ok(Some((
+        r["consumer"].as_str().unwrap_or("").to_owned(),
+        r["action_key"].as_str().map(str::to_owned),
+    )))
+}
+
+fn store_served_indexed(
+    lane: &Path,
+    build: &Path,
+    arch: &str,
+    store: &Path,
+    local: &BTreeSet<String>,
+    packages: &BTreeMap<String, PathBuf>,
+    facts: Option<&Path>,
+) -> Result<(Vec<Site>, usize, usize), String> {
     let linked = linked_out_dirs(build);
     let refs = store.join("v1/refs");
     let Ok(entries) = fs::read_dir(&refs) else {
@@ -275,22 +321,65 @@ fn store_served(
         .map(|e| e.path())
         .filter(|p| p.extension().is_some_and(|x| x == "json"))
         .collect();
-    let found: Vec<Option<(String, String)>> = {
+    let index_path = facts
+        .filter(|_| crate::binary::findings_cache_enabled())
+        .map(|f| ref_index_path(f, store, &lane_s));
+    // name -> [stamp record, facts]; an unreadable index is only a cold one.
+    let index: HashMap<String, (Value, RefFacts)> = index_path
+        .as_ref()
+        .and_then(|p| fs::read(p).ok())
+        .and_then(|b| serde_json::from_slice(&b).ok())
+        .unwrap_or_default();
+    // Per ref: (name, the stamp to index it under, or None if racy, its facts).
+    let read: Vec<(String, Option<Value>, RefFacts)> = {
         use rayon::prelude::*;
         paths
             .par_iter()
-            .map(|p| -> Result<Option<(String, String)>, String> {
-                let text =
-                    fs::read_to_string(p).map_err(|e| format!("store ref {}: {e}", p.display()))?;
-                if !text.contains(&lane_s) {
-                    return Ok(None); // cheap pre-filter: most of the fleet's refs are other lanes'
+            .map(|p| -> Result<(String, Option<Value>, RefFacts), String> {
+                let name = p.file_name().unwrap().to_string_lossy().into_owned();
+                let stamp = crate::binary::stamp(p)?;
+                let record = stamp.record();
+                if let Some((s, known)) = index.get(&name) {
+                    if *s == record {
+                        return Ok((name, Some(record), known.clone()));
+                    }
                 }
-                let r: Value = serde_json::from_str(&text)
-                    .map_err(|e| format!("store ref {}: {e}", p.display()))?;
-                if r["lane"].as_str() != Some(lane_s.as_str()) {
+                let found = ref_facts(p, &lane_s)?;
+                if crate::binary::stamp(p)? != stamp {
+                    return Err(format!("store ref {} changed while it was read", p.display()));
+                }
+                Ok((name, (!stamp.racy()).then_some(record), found))
+            })
+            .collect::<Result<_, String>>()?
+    };
+    if let Some(path) = &index_path {
+        let fresh: HashMap<&String, (&Value, &RefFacts)> = read
+            .iter()
+            .filter_map(|(n, s, f)| s.as_ref().map(|s| (n, (s, f))))
+            .collect();
+        let unchanged = fresh.len() == index.len()
+            && fresh.iter().all(|(n, (s, f))| index.get(*n).is_some_and(|(is, i_f)| is == *s && i_f == *f));
+        if !unchanged {
+            let dir = path.parent().unwrap();
+            let tmp = dir.join(format!(".index.{}.tmp", std::process::id()));
+            let ok = fs::create_dir_all(dir).is_ok()
+                && serde_json::to_vec(&fresh)
+                    .ok()
+                    .is_some_and(|b| fs::write(&tmp, b).is_ok());
+            if ok {
+                let _ = fs::rename(&tmp, path); // a lost write only costs a re-read
+            }
+            let _ = fs::remove_file(&tmp);
+        }
+    }
+    let found: Vec<Option<(String, String)>> = read
+        .into_iter()
+        .map(|(name, _, facts)| -> Result<Option<(String, String)>, String> {
+                let p = refs.join(&name);
+                let Some((consumer, action_key)) = facts else {
                     return Ok(None);
-                }
-                let consumer = r["consumer"].as_str().unwrap_or("");
+                };
+                let consumer = consumer.as_str();
                 let Some(rest) = consumer.strip_prefix("cargo:") else {
                     return Ok(None);
                 };
@@ -307,13 +396,11 @@ fn store_served(
                 if !packages.contains_key(fields[2]) {
                     return Ok(None); // a body this tree no longer has: an old build's ref
                 }
-                let key = r["action_key"]
-                    .as_str()
+                let key = action_key
                     .ok_or_else(|| format!("store ref {} has no action_key", p.display()))?;
-                Ok(Some((key.to_string(), fields[2].to_string())))
+                Ok(Some((key, fields[2].to_string())))
             })
-            .collect::<Result<_, String>>()?
-    };
+            .collect::<Result<_, String>>()?;
     let mut actions: BTreeMap<String, String> = found.into_iter().flatten().collect(); // key -> body
     actions.extend(restored_actions(lane, arch, store, local, packages)?);
     let (mut sites, mut units, mut missing) = (vec![], 0, vec![]);
@@ -592,12 +679,24 @@ pub fn run(ctx: &BinaryContext) -> Result<CheckOutput, String> {
 }
 
 fn run_with(ctx: &BinaryContext, store: &Path) -> Result<CheckOutput, String> {
+    // Phase times under VIBEOS_LINT_TIMINGS=1, like the per-rule TIMING lines.
+    let timing = std::env::var("VIBEOS_LINT_TIMINGS").as_deref() == Ok("1");
+    let start = std::time::Instant::now();
+    let mut last = start;
+    let mut phase = |name: &str| {
+        if timing {
+            eprintln!("TIMING\trust_ub_deny:{name}\t{:.3}", last.elapsed().as_secs_f64());
+        }
+        last = std::time::Instant::now();
+    };
     let packages = package_dirs(&ctx.root);
+    phase("packages");
     let mut units = read_units(&ctx.build_dir, &ctx.root, &packages)?;
     let extra = unit_dirs(&ctx.root, &ctx.arch)?;
     for dir in &extra {
         units.extend(read_units(dir, &ctx.root, &packages)?);
     }
+    phase("units");
     if units.is_empty() {
         return Ok(CheckOutput {
             stdout: String::new(),
@@ -609,6 +708,7 @@ fn run_with(ctx: &BinaryContext, store: &Path) -> Result<CheckOutput, String> {
         });
     }
     let (fresh, stale) = coverage(&units);
+    phase("coverage");
     let arch = ctx.arch.clone();
     let mut stderr = String::new();
     if !stale.is_empty() {
@@ -621,9 +721,20 @@ fn run_with(ctx: &BinaryContext, store: &Path) -> Result<CheckOutput, String> {
         }
     }
     let mut sites = merge_sites(&units);
+    phase("merge");
     let (served, served_units, served_actions) =
-        store_served(&ctx.root, &ctx.build_dir, &arch, store, &fresh, &packages)?;
+        store_served_indexed(
+            &ctx.root,
+            &ctx.build_dir,
+            &arch,
+            store,
+            &fresh,
+            &packages,
+            Some(&ctx.facts),
+        )?;
+    phase("store_served");
     let (private, private_units) = restored_private(&ctx.root, &arch, &fresh, &packages)?;
+    phase("restored_private");
     let seen: BTreeSet<_> = sites.iter().map(Site::key).collect();
     let mut extra_sites: Vec<Site> = served
         .into_iter()
@@ -778,6 +889,36 @@ mod tests {
         let (sites, units, actions) =
             store_served(&lane, &build, "amd64", &store, &BTreeSet::new(), &packages).unwrap();
         assert_eq!((units, actions), (2, 1));
+
+        // The ref index: refs newer than two seconds are read and not indexed; older ones
+        // are answered from it while their stamp holds, and read again once it moves.
+        let facts = root.join("facts");
+        let indexed = |facts: &Path| {
+            store_served_indexed(&lane, &build, "amd64", &store, &BTreeSet::new(), &packages, Some(facts))
+                .unwrap()
+                .2
+        };
+        assert_eq!(indexed(&facts), 1);
+        let index = ref_index_path(&facts, &store, &lane.to_string_lossy());
+        let entries = |p: &Path| -> usize {
+            serde_json::from_slice::<HashMap<String, Value>>(&fs::read(p).unwrap_or_default())
+                .map(|m| m.len())
+                .unwrap_or(0)
+        };
+        assert_eq!(entries(&index), 0, "refs this new are racy");
+        std::thread::sleep(std::time::Duration::from_millis(2100));
+        assert_eq!(indexed(&facts), 1);
+        assert_eq!(entries(&index), 3);
+        // Poison the index: the served ref now "belongs to another lane". Trusting the index
+        // means it no longer counts, which proves the index, not the file, answered.
+        let mut m: HashMap<String, (Value, RefFacts)> =
+            serde_json::from_slice(&fs::read(&index).unwrap()).unwrap();
+        m.get_mut("served.json").unwrap().1 = None;
+        fs::write(&index, serde_json::to_vec(&m).unwrap()).unwrap();
+        assert_eq!(indexed(&facts), 0);
+        // Rewriting the ref moves its stamp, so it is read again.
+        reference("served", &lane, 1, "beep", &key('a'));
+        assert_eq!(indexed(&facts), 1);
         assert_eq!(sites.len(), 1);
         assert_eq!(
             (sites[0].path.as_str(), sites[0].line),

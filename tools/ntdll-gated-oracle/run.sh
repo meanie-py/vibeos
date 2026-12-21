@@ -19,8 +19,19 @@ for pair in x86_64:x64 i686:x86; do
     var=$(echo "$triple" | tr 'a-z-' 'A-Z_')
     export "CARGO_TARGET_${var}_LINKER=$mingw/bin/$arch-w64-mingw32-clang"
     export "CARGO_TARGET_${var}_RUSTFLAGS=-L native=$fix -C link-arg=-Wl,-Xlink=-force:unresolved"
-    (cd "$here" && cargo test --target "$triple" --no-run)
-    exe=$(ls -t "$CARGO_TARGET_DIR/$triple/debug/deps/"ntdll_gated_oracle-*.exe | head -1)
+    # Ask cargo where the test binary is, rather than globbing debug/deps/: cargo 1.100's
+    # build-dir layout moves it (rust-1.100-bump-plan.md §3a item 1).
+    exe=$(cd "$here" && cargo test --target "$triple" --no-run --message-format=json \
+        | python3 -c 'import json,sys
+for line in sys.stdin:
+    m = json.loads(line)
+    exe = m.get("executable") or ""
+    if m.get("reason") == "compiler-artifact" and exe.rsplit("/", 1)[-1].startswith("ntdll_gated_oracle-"):
+        print(exe)' | tail -1)
+    if [ -z "$exe" ] || [ ! -f "$exe" ]; then
+        echo "ntdll-gated-oracle: cargo reported no test executable for $triple" >&2
+        exit 1
+    fi
     cp "$exe" "$win_tmp/oracle-$tag.exe"
     echo "== $tag"
     (cd "$win_tmp" && "./oracle-$tag.exe" --test-threads=1)

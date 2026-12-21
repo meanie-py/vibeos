@@ -37,4 +37,6 @@ winedebug-rust = { path = "../winedebug-rust" }
 panic-common = { path = "../panic-common", features = ["user"] }
 ntdll-sys = { path = "../ntdll-sys" }
 # ber_printf/ber_scanf are C-variadic; see src/wldap32/ber.rs.
-varargs-rust = { path = "../varargs-rust" }
+# C-variadic entry points: va_entry! thunks (src/va_entries.rs); `rust-pullers` for the
+# vibeos_va_arg_* readers the `_v` twins call, which the C shim used to define.
+varargs-rust = { path = "../varargs-rust", features = ["rust-pullers"] }
