@@ -62,6 +62,16 @@ retains the build lock, configure and resource guards, reports a partial `build-
 run, and invalidates any boot stamp before mutation. It cannot be combined with
 `--clean`, `--extra-target`, build checks, artifact-store or shard options. A later
 full build is required before smoke testing.
+
+`build --arch X --test-tree --winetests S[,S…]` builds only the named Wine suites
+(`<s>_winetest`) in their own per-worktree dir, `build-X-tests`, under the same lock, broker and
+disk admission (budget `build-tests`, 1 GiB). It skips ninja-prime (its Rust link cells read the
+canonical `build-X`) and makes no media and no stamp; it leaves `test-tree.json` naming the
+source tree it built. A payload that stages a Wine test exe takes it from there
+(`tools/payloads/wow64winetest`), so `--winetests` never goes sticky in `build-X` and the winetest
+A/B control never puts the exe on that dir's media. `prune` deletes these dirs as rebuildable.
+Cold, user32 builds in about 70 s (199 MiB); a warm rerun is a no-op.
+
 Compile the boot media for one arch, lint the binary, index symbols, and write a
 provenance stamp.
 

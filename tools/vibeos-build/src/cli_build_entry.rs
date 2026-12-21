@@ -100,15 +100,33 @@ pub fn entry(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     let mut args = a["args"].clone();
     let arch = s(a, "arch", "");
     crate::arch(arch)?;
-    let build = repo.join(format!("build-{arch}"));
+    let build = a["build"]
+        .as_str()
+        .map(PathBuf::from)
+        .unwrap_or_else(|| repo.join(format!("build-{arch}")));
     let headers = args["headers_only"] == true;
-    if headers {
-        host.call("set_run", json!({"extra":{"partial":"headers-only"}}))?;
+    let tests = args["test_tree"] == true;
+    if tests {
+        let suites = args["winetests"].as_str().unwrap_or("").trim();
+        let why = if headers {
+            Some("--test-tree and --headers-only are different partial builds; pick one".to_string())
+        } else if suites.is_empty() || suites == "all" {
+            Some("--test-tree needs --winetests naming the suites to build (e.g. --winetests user32)".into())
+        } else {
+            None
+        };
+        if let Some(why) = why {
+            return fail(host, "TEST_TREE_OPTIONS_REFUSED", "preflight", why, json!([]));
+        }
+    }
+    if headers || tests {
+        let mode = if headers { "headers-only" } else { "test-tree" };
+        host.call("set_run", json!({"extra":{"partial":mode}}))?;
         if arch == "amd64" {
             args["no_wow64_stage"] = json!(true)
         }
         let ignored = [
-            "clean",
+            if tests { "" } else { "clean" },
             "extra_target",
             "check",
             "no_check",
@@ -126,7 +144,8 @@ pub fn entry(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         let requested = ignored
             .into_iter()
             .filter(|k| {
-                !args[*k].is_null()
+                !k.is_empty()
+                    && !args[*k].is_null()
                     && args[*k] != false
                     && args[*k] != json!(0)
                     && args[*k] != json!([])
@@ -136,9 +155,9 @@ pub fn entry(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         if !requested.is_empty() {
             return fail(
                 host,
-                "HEADERS_OPTIONS_REFUSED",
+                if headers { "HEADERS_OPTIONS_REFUSED" } else { "TEST_TREE_OPTIONS_REFUSED" },
                 "preflight",
-                format!("--headers-only cannot honor {}", requested.join(", ")),
+                format!("--{mode} cannot honor {}", requested.join(", ")),
                 json!([]),
             );
         }
@@ -199,7 +218,9 @@ pub fn entry(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
             return host.call("finalize", json!({}));
         }
         host.call("build_reservation_open", json!({}))?;
-        let result = if headers {
+        // A partial build never stamps, so it runs unsupervised (no media to attest) and
+        // first drops any stamp a dir could carry.
+        let result = if headers || tests {
             match remove(&build.join(crate::provenance::STAMP_NAME)) {
                 Ok(()) => host.call("build_locked", json!({})),
                 Err(error) => fail(
@@ -215,7 +236,7 @@ pub fn entry(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         };
         host.call("build_reservation_close", json!({}))?;
         let result = result?;
-        if result == 0 && !headers {
+        if result == 0 && !headers && !tests {
             fact(host, "store_gc", json!({}))?;
         }
         Ok(result)

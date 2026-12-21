@@ -44,41 +44,71 @@ pub const RETRYABLE: &[&str] = &[
 /// The arm64 FEX ladder lane (gate_child::fex_ladder) and the builds its media is mastered from.
 pub const FEX_LANE: &str = "arm64-fex";
 pub const FEX_NEEDS: &[&str] = &["i386", "amd64", "arm64"];
-/// The WoW64 app sweep lane (gate_child::appstorm32_lane, stage `appstorm32:amd64`) and the
-/// builds its media is mastered from: x86 apps from build-i386, the image from build-amd64.
-pub const APPSTORM32_LANE: &str = "appstorm32";
-pub const APPSTORM32_NEEDS: &[&str] = &["i386", "amd64"];
-/// The lane is once a day, not every gate: its sweep boots ~22 minutes against ~4 for every
-/// other lane (gate 20261220-172256-jE3pw8: 1308 s), far over the ~3 minutes a gate may grow.
-/// gate_child::appstorm32_lane records each green run here, per worktree; a gate runs the lane
-/// when the last green one is older than APPSTORM32_PERIOD_SECS (a red one keeps it due).
-pub const APPSTORM32_LEDGER: &str = ".cache/appstorm32-last-green.json";
-pub const APPSTORM32_PERIOD_SECS: u64 = 24 * 3600;
-/// Whether this gate runs `appstorm32:amd64`, and why not when it doesn't.
-/// VIBEOS_GATE_APPSTORM32=always|never overrides the schedule.
-pub fn appstorm32_due(repo: &Path, mode: &str, now: u64) -> (bool, String) {
+/// The 32-bit user-mode lanes that replace booting the i386 kernel (x64-primary-plan.md, Cut
+/// plan P1/P2): each a payload on amd64 media remastered from the gate's own build
+/// (gate_child::payload_media), booted IN PARALLEL with the other lanes (gate_child::
+/// payload_lane). They need build-i386 (their guests) and build-amd64 (the image).
+pub struct PayloadLane {
+    /// The gate's lane key, and `VIBEOS_GATE_<KEY>` (upper case, `-` as `_`) overrides its
+    /// schedule: `always` or `never`.
+    pub lane: &'static str,
+    pub stage: &'static str,
+    pub payload: &'static str,
+    /// How often it runs. appstorm32's sweep boots ~22 minutes against ~4 for every other lane
+    /// (gate 20261220-172256-jE3pw8: 1308 s), far over the ~3 a gate may grow, so it is daily.
+    pub period_secs: u64,
+}
+pub const PAYLOAD_LANES: &[PayloadLane] = &[
+    PayloadLane {
+        lane: "appstorm32",
+        stage: "appstorm32:amd64",
+        payload: "appstorm32",
+        period_secs: 24 * 3600,
+    },
+    PayloadLane {
+        lane: "wow64-wine",
+        stage: "wow64-wine:amd64",
+        payload: "wow64winetest",
+        period_secs: 24 * 3600,
+    },
+];
+pub const PAYLOAD_LANE_NEEDS: &[&str] = &["i386", "amd64"];
+pub fn payload_lane(lane: &str) -> Option<&'static PayloadLane> {
+    PAYLOAD_LANES.iter().find(|p| p.lane == lane)
+}
+/// Where gate_child::payload_lane records a lane's last green run, per worktree: a lane runs
+/// when that is older than its period (a red run keeps it due).
+pub fn payload_ledger(lane: &str) -> String {
+    format!(".cache/{lane}-last-green.json")
+}
+pub fn payload_override_var(lane: &str) -> String {
+    format!("VIBEOS_GATE_{}", lane.to_uppercase().replace('-', "_"))
+}
+/// Whether this gate runs `p`, and why not when it doesn't.
+pub fn payload_due(repo: &Path, p: &PayloadLane, mode: &str, now: u64) -> (bool, String) {
+    let var = payload_override_var(p.lane);
     match mode {
         "always" => return (true, String::new()),
-        "never" => return (false, "VIBEOS_GATE_APPSTORM32=never".into()),
+        "never" => return (false, format!("{var}=never")),
         _ => {}
     }
-    let last = fs::read(repo.join(APPSTORM32_LEDGER))
+    let last = fs::read(repo.join(payload_ledger(p.lane)))
         .ok()
         .and_then(|b| serde_json::from_slice::<Value>(&b).ok());
     let Some(at) = last.as_ref().and_then(|v| v["at"].as_u64()) else {
         return (true, String::new());
     };
     let age = now.saturating_sub(at);
-    if age >= APPSTORM32_PERIOD_SECS {
+    if age >= p.period_secs {
         return (true, String::new());
     }
     (
         false,
         format!(
-            "daily lane: last green {:.1}h ago ({}); due again in {:.1}h, or now with VIBEOS_GATE_APPSTORM32=always",
+            "scheduled lane: last green {:.1}h ago ({}); due again in {:.1}h, or now with {var}=always",
             age as f64 / 3600.,
             last.as_ref().and_then(|v| v["run"].as_str()).unwrap_or("?"),
-            (APPSTORM32_PERIOD_SECS - age) as f64 / 3600.
+            (p.period_secs - age) as f64 / 3600.
         ),
     )
 }
@@ -124,11 +154,11 @@ struct Gate<'a> {
     // Its media step builds FEX at the repo root, so it holds the deferred source lint back
     // like a build does.
     fex_media_pending: bool,
-    // `appstorm32:amd64`, required whenever the gate builds i386 and amd64. Its media step
-    // writes appstorm-i386.exe in the tree, so it holds the deferred source lint back too.
-    appstorm32: bool,
-    appstorm32_started: bool,
-    appstorm32_media_pending: bool,
+    // PAYLOAD_LANES due in this gate (each required for the stamp). Their media steps build
+    // payload binaries in the tree, so they hold the deferred source lint back too.
+    payload_lanes: Vec<&'static PayloadLane>,
+    payload_started: bool,
+    payload_media_pending: usize,
 }
 impl Gate<'_> {
     fn stage(
@@ -239,13 +269,15 @@ impl Gate<'_> {
             self.ladder.insert(FEX_LANE.into(), json!(["--ladder"]));
             self.submit("fexmedia", FEX_LANE, 1, Value::Null)?;
         }
-        if self.appstorm32
-            && !self.appstorm32_started
-            && APPSTORM32_NEEDS.iter().all(|a| self.ready.contains(*a))
+        if !self.payload_lanes.is_empty()
+            && !self.payload_started
+            && PAYLOAD_LANE_NEEDS.iter().all(|a| self.ready.contains(*a))
         {
-            self.appstorm32_started = true;
-            self.appstorm32_media_pending = true;
-            self.submit("appstorm32media", APPSTORM32_LANE, 1, Value::Null)?;
+            self.payload_started = true;
+            for p in self.payload_lanes.clone() {
+                self.payload_media_pending += 1;
+                self.submit("payloadmedia", p.lane, 1, Value::Null)?;
+            }
         }
         if self.do_lint {
             self.submit("lint", arch, 1, Value::Null)?;
@@ -441,9 +473,9 @@ pub fn run(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         fex: FEX_NEEDS.iter().all(|a| requested.iter().any(|r| r == a)),
         fex_started: false,
         fex_media_pending: false,
-        appstorm32: false,
-        appstorm32_started: false,
-        appstorm32_media_pending: false,
+        payload_lanes: vec![],
+        payload_started: false,
+        payload_media_pending: 0,
     };
     if (args["artifact_store_verify"] == true && args["artifact_store"].is_null())
         || (!args["artifact_store"].is_null() && !do_build)
@@ -463,15 +495,18 @@ pub fn run(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         return g.host.call("finalize", json!({}));
     }
     let gated = g.host.call("gate_tree_state", json!({}))?;
-    if APPSTORM32_NEEDS.iter().all(|a| requested.iter().any(|r| r == a)) {
+    if PAYLOAD_LANE_NEEDS.iter().all(|a| requested.iter().any(|r| r == a)) {
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| d.as_secs());
-        let mode = std::env::var("VIBEOS_GATE_APPSTORM32").unwrap_or_default();
-        let (due, why) = appstorm32_due(repo, &mode, now);
-        g.appstorm32 = due;
-        if !due {
-            g.stage("appstorm32:amd64", "skip", why, 0, 0., vec![])?;
+        for p in PAYLOAD_LANES {
+            let mode = std::env::var(payload_override_var(p.lane)).unwrap_or_default();
+            let (due, why) = payload_due(repo, p, &mode, now);
+            if due {
+                g.payload_lanes.push(p);
+            } else {
+                g.stage(p.stage, "skip", why, 0, 0., vec![])?;
+            }
         }
     }
     if !g.fex && requested.iter().any(|a| a == "arm64") {
@@ -549,7 +584,7 @@ pub fn run(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     loop {
         if builds_left == 0
             && !g.fex_media_pending
-            && !g.appstorm32_media_pending
+            && g.payload_media_pending == 0
             && !deferred_started
         {
             deferred_started = true;
@@ -645,15 +680,15 @@ pub fn run(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
                         g.results.insert(FEX_LANE.into(), r);
                     }
                 }
-                "appstorm32media" => {
-                    g.appstorm32_media_pending = false;
+                "payloadmedia" => {
+                    g.payload_media_pending -= 1;
                     if r["ok"] == true {
-                        g.submit("lane", APPSTORM32_LANE, 1, json!([]))?;
+                        g.submit("lane", &t.lane, 1, json!([]))?;
                     } else {
                         let mut r = r;
-                        r["arch"] = json!(APPSTORM32_LANE);
+                        r["arch"] = json!(t.lane);
                         r["attempts"] = json!(1);
-                        g.results.insert(APPSTORM32_LANE.into(), r);
+                        g.results.insert(t.lane.clone(), r);
                     }
                 }
                 "lane" => {
@@ -684,23 +719,25 @@ pub fn run(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
             vec![],
         )?;
     }
-    if g.appstorm32 && !g.appstorm32_started {
-        let missing = APPSTORM32_NEEDS
+    if !g.payload_lanes.is_empty() && !g.payload_started {
+        let missing = PAYLOAD_LANE_NEEDS
             .iter()
             .filter(|a| !g.ready.contains(**a))
             .map(|a| format!("build:{a}"))
             .collect::<Vec<_>>();
-        g.stage(
-            "appstorm32:amd64",
-            "fail",
-            format!(
-                "not run: its media is mastered from {}, which did not build",
-                missing.join(", ")
-            ),
-            1,
-            0.,
-            vec![],
-        )?;
+        for p in g.payload_lanes.clone() {
+            g.stage(
+                p.stage,
+                "fail",
+                format!(
+                    "not run: its media is mastered from {}, which did not build",
+                    missing.join(", ")
+                ),
+                1,
+                0.,
+                vec![],
+            )?;
+        }
     }
     // Retrying lanes remain parallel; each lane has only one attempt alive at a time.
     let lanes = g.results.keys().cloned().collect::<Vec<_>>();
@@ -751,9 +788,7 @@ pub fn run(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     if g.fex {
         presentation.push(FEX_LANE.into())
     }
-    if g.appstorm32 {
-        presentation.push(APPSTORM32_LANE.into())
-    }
+    presentation.extend(g.payload_lanes.iter().map(|p| p.lane.to_owned()));
     for lane in &presentation {
         let Some(r) = g.results.get(lane).cloned() else {
             continue;
@@ -791,8 +826,8 @@ pub fn run(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
             format!("stortest:{a}")
         } else if lane == FEX_LANE {
             format!("ladder:{lane}")
-        } else if lane == APPSTORM32_LANE {
-            "appstorm32:amd64".into()
+        } else if let Some(p) = payload_lane(lane) {
+            p.stage.into()
         } else {
             format!("smoke:{lane}")
         };
@@ -826,9 +861,7 @@ pub fn run(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     if g.fex {
         needed.push(FEX_LANE.into())
     }
-    if g.appstorm32 {
-        needed.push(APPSTORM32_LANE.into())
-    }
+    needed.extend(g.payload_lanes.iter().map(|p| p.lane.to_owned()));
     let all_ok = !g.failed
         && !g.results.is_empty()
         && needed.len() == g.results.len()
@@ -877,31 +910,36 @@ pub fn dispatch(repo: &Path, r: &Value, host: &mut dyn Host) -> Result<Value> {
 }
 
 #[cfg(test)]
-mod appstorm32_schedule_tests {
+mod payload_schedule_tests {
     use super::*;
     #[test]
-    fn the_appstorm32_lane_runs_once_a_day_and_while_red() {
+    fn a_payload_lane_runs_once_a_period_and_while_red() {
         let d = tempfile::tempdir().unwrap();
-        let now = 10 * APPSTORM32_PERIOD_SECS;
+        let p = payload_lane("appstorm32").unwrap();
+        let now = 10 * p.period_secs;
         // Never green here: due.
-        assert!(appstorm32_due(d.path(), "", now).0);
+        assert!(payload_due(d.path(), p, "", now).0);
         fs::create_dir_all(d.path().join(".cache")).unwrap();
         let green = |at: u64| {
             fs::write(
-                d.path().join(APPSTORM32_LEDGER),
+                d.path().join(payload_ledger(p.lane)),
                 serde_json::to_vec(&json!({"at":at,"run":"/tmp/x"})).unwrap(),
             )
             .unwrap()
         };
         green(now - 3600);
-        let (due, why) = appstorm32_due(d.path(), "", now);
+        let (due, why) = payload_due(d.path(), p, "", now);
         assert!(!due && why.contains("last green 1.0h ago (/tmp/x)"), "{why}");
-        assert!(appstorm32_due(d.path(), "always", now).0);
-        green(now - APPSTORM32_PERIOD_SECS);
-        assert!(appstorm32_due(d.path(), "", now).0);
-        assert!(!appstorm32_due(d.path(), "never", now).0);
+        assert!(why.contains("VIBEOS_GATE_APPSTORM32=always"), "{why}");
+        assert!(payload_due(d.path(), p, "always", now).0);
+        // Each lane keeps its own record.
+        assert!(payload_due(d.path(), payload_lane("wow64-wine").unwrap(), "", now).0);
+        green(now - p.period_secs);
+        assert!(payload_due(d.path(), p, "", now).0);
+        assert!(!payload_due(d.path(), p, "never", now).0);
         // A corrupt record is not a green run.
-        fs::write(d.path().join(APPSTORM32_LEDGER), b"{").unwrap();
-        assert!(appstorm32_due(d.path(), "", now).0);
+        fs::write(d.path().join(payload_ledger(p.lane)), b"{").unwrap();
+        assert!(payload_due(d.path(), p, "", now).0);
+        assert_eq!(payload_override_var("wow64-wine"), "VIBEOS_GATE_WOW64_WINE");
     }
 }
