@@ -367,7 +367,7 @@ pub fn pause(vm: &mut Vm) -> Result<()> {
     vm.qmp.execute("stop", json!({}))?;
     let v = vm.qmp.execute("query-status", json!({}))?;
     let state = &v["return"];
-    if state["running"] != false || !matches!(s(state, "status"), "paused" | "prelaunch" | "debug")
+    if state["running"] != false || !matches!(s(state, "status"), "paused" | "prelaunch" | "debug" | "restore-vm")
     {
         return Err(Error::new(format!("QEMU did not stop cleanly: {state}")));
     }
@@ -377,8 +377,12 @@ pub fn snapshot(vm: &mut Vm, operation: &str) -> Result<()> {
     if !matches!(operation, "savevm" | "loadvm") {
         return Err("Unsupported checkpoint snapshot operation".into());
     }
-    pause(vm)?;
-    let reply = vm.qmp.hmp_with_timeout(&format!("{operation} {TAG}"), crate::vm::SNAPSHOT_TIMEOUT)?;
+    let reply = if operation == "loadvm" {
+        vm.load_snapshot(TAG)?
+    } else {
+        pause(vm)?;
+        vm.qmp.hmp_with_timeout(&format!("savevm {TAG}"), crate::vm::SNAPSHOT_TIMEOUT)?
+    };
     if !reply.trim().is_empty() {
         return Err(Error::new(format!("{operation} failed: {}", reply.trim())));
     }

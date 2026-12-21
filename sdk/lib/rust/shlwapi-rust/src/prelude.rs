@@ -153,7 +153,7 @@ pub const VT_UI4: i32 = 0x13; // clang, ordinal.c
 pub const VT_UINT: i32 = 0x17; // clang, ordinal.c
 // ==== end port facts ====
 
-// ==== port variadic: C-variadic entry points, trampolines in the module's rust_varargs_shim.c (generated -- `rustconv port integrate`) ====
+// ==== port variadic: C-variadic entry points, va_entry! thunks in the crate's src/va_entries.rs (generated -- `rustconv port integrate`) ====
 extern "C" {
     pub fn IUnknown_CPContainerInvokeParam(container: *mut IUnknown, riid: *const IID, dispId: DISPID, buffer: *mut VARIANTARG, cParams: DWORD, ...) -> HRESULT;
     pub fn SHPackDispParams(params: *mut DISPPARAMS, args: *mut VARIANTARG, cnt: UINT, ...) -> HRESULT;

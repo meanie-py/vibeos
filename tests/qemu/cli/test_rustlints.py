@@ -568,3 +568,36 @@ def test_freeldr_size_fails_even_a_non_strict_build(tmp_path, monkeypatch):
     assert seen["freeldr_size"] is True
     assert {n for n, s in seen.items() if s} == {"freeldr_size", "boot_drivers_installed"}
     assert set(seen) == set(names)
+
+
+def test_the_lint_bin_store_round_trips_and_refuses_a_damaged_entry(tmp_path: Path) -> None:
+
+    store, built, target = tmp_path / "store", tmp_path / "built", tmp_path / "out/vibeos-lint"
+    target.parent.mkdir()
+    built.write_bytes(b"\x7fELF linter")
+    assert not rustlints.store_fetch(store, "k", target)
+    rustlints.store_publish(store, "k", built)
+    rustlints.store_publish(store, "k", built)  # already there: a no-op
+    assert rustlints.store_fetch(store, "k", target)
+    assert target.read_bytes() == b"\x7fELF linter" and os.access(target, os.X_OK)
+    (store / "k/vibeos-lint").write_bytes(b"damaged")
+    with pytest.raises(RuntimeError, match="does not match its digest"):
+        rustlints.store_fetch(store, "k", target)
+    assert [p.name for p in store.iterdir()] == ["k"], "no staging dir left behind"
+
+
+def test_a_held_linter_lock_names_its_holder_and_fails_loud(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import fcntl
+
+    path = tmp_path / "vibeos-lint.lock"
+    monkeypatch.setattr(rustlints, "LOCK_REPORT_S", 0.1)
+    monkeypatch.setattr(rustlints, "LOCK_GIVE_UP_S", 1.0)
+    with path.open("w") as held, path.open("w") as waiter:
+        fcntl.flock(held, fcntl.LOCK_EX)
+        with pytest.raises(RuntimeError, match=f"held by: {os.getpid()} "):
+            rustlints.lock_exclusive(waiter, path)
+        assert f"held by: {os.getpid()} " in capsys.readouterr().err
+        fcntl.flock(held, fcntl.LOCK_UN)
+        rustlints.lock_exclusive(waiter, path)  # free: taken at once

@@ -2465,7 +2465,7 @@ unsafe extern "C" fn RegistryStatus_v(RegStatus: REGISTRY_STATUS, ap_list: *mut 
     ];
 
     if (RegStatus as usize) < _countof!(StringIDs) as usize {
-        // va_start/va_end are the shim's (rust_varargs_shim.c); it hands over `&args`.
+        // the va_list is the va_entry! thunk's (src/va_entries.rs); it hands over `&args`.
         let mut args_0: va_list = *(ap_list as *mut va_list);
         SetWindowResPrintfVW(
             UiContext.hWndItem,

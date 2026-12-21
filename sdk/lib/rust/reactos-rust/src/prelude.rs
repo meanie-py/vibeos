@@ -344,7 +344,7 @@ pub type LPTCH = LPWSTR;
 pub type PTCH = LPWSTR;
 // ==== end UNICODE TCHAR family ====
 
-// ==== port variadic: C-variadic entry points, trampolines in the module's rust_varargs_shim.c (generated -- `rustconv port integrate`) ====
+// ==== port variadic: C-variadic entry points, va_entry! thunks in the crate's src/va_entries.rs (generated -- `rustconv port integrate`) ====
 extern "C" {
     pub fn DisplayError(hWnd: HWND, uIDTitle: UINT, uIDMessage: UINT, ...) -> INT;
     pub fn DisplayMessage(hWnd: HWND, uType: UINT, pszTitle: PCWSTR, pszFormatMessage: PCWSTR, ...) -> INT;

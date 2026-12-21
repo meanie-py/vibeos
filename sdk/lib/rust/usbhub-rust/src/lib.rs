@@ -18,6 +18,8 @@ extern crate drvtrace_shim;
 
 pub mod types;
 pub mod glue;
+// The C-variadic exports (va_entry! thunks over the `_v` twins).
+mod va_entries;
 pub mod debug;
 pub mod ioctl;
 pub mod pnp;

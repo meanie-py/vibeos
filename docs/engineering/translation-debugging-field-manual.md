@@ -12100,6 +12100,27 @@ iterations, a new error, another stopping point. Two greps settle it; skipping t
 diagnoses in a row ("contention" with no control, then "master regressed it", which the thread count
 refuted at once).
 
+### After a `loadvm`, processes run another image's code while RAM is right
+
+**Symptom.** TCG only, and only after a snapshot restore onto a guest that has run on: access
+violations at addresses where the file holds `int3`, or one byte into an instruction; a process
+executing bytes that match a page of a DLL it never loaded; `services.exe`/`lsass.exe` faulting
+until csrss kills them. The pass before the first late restore is clean.
+
+**Cause.** The harness sent `stop`, then `loadvm`. QEMU 10.2 moved the flush of translated code into
+a state-change hook (`tcg_vm_change_state`, on `RUN_STATE_RESTORE_VM`) that runs only when `loadvm`
+itself stops a live VM. On an already stopped VM nothing is flushed, and the vCPUs go on executing
+blocks translated from what each frame held before the load. Read in the source of 10.2.0, 11.0.0,
+11.1.0 and master (2026-12-21); measured on 11.1.0 with HMP `info jit` (flush count 0 across `stop` +
+`loadvm`, +1 without the `stop`). 10.1.0 and older flush in the load itself; measured on 8.2.2.
+
+**Fix.** `Vm::load_snapshot` is the only place that sends `loadvm`. It lets a `loadvm` of a snapshot
+that does not exist stop the guest, which runs the hook, then loads the real one, and refuses the
+restore unless `info jit` reports `TB count 0`. By hand: never `stop` before `loadvm`.
+
+**Telling it from an OS bug.** Dump the faulting page. If RAM holds the right bytes and the CPU did
+something else, it is stale code; if RAM is wrong, or no `loadvm` preceded the fault, it is ours.
+
 ### A cell link fails `release/<bin>.d: No such file or directory` though cargo succeeded
 
 **Symptom.** A `Cargo-linking` edge fails in `build-infra retarget-depfile` with

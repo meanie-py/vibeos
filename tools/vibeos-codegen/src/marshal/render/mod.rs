@@ -215,13 +215,10 @@ struct Dual<'a> {
     /// Callback mode: one `CbLayout` field table per struct pair (safe data, walked by
     /// `cb_down`/`cb_up` in the prelude).
     tables: Vec<String>,
-    /// Callback mode: also emit the `unsafe extern "C"` WowCbDown_/WowCbUp_ pair. Off for
-    /// structs only the table-driven callers use, so they add no unsafe surface.
-    fns: bool,
 }
 impl<'a> Dual<'a> {
     fn c_only(c: &'a mut Vec<String>) -> Self {
-        Dual { c, rs: Vec::new(), tables: Vec::new(), fns: true }
+        Dual { c, rs: Vec::new(), tables: Vec::new() }
     }
 }
 /// One marshalling step, rendered both ways. `(c, rs)` per leg.
@@ -385,12 +382,7 @@ fn pair(
             table.join("\n")
         ));
     }
-    if callback && out.fns {
-        out.rs.push(format!(
-            "// {}: 32-bit {}b <-> 64-bit {}b\npub unsafe extern \"C\" fn WowCbDown_{tag}(s: *const u8, d: *mut u8) {{\n    WowCbZero(d, {});\n{first_rs}\n}}\n\npub unsafe extern \"C\" fn WowCbUp_{tag}(s: *const u8, d: *mut u8) {{\n{second_rs}\n}}\n\n",
-            r32.name, r32.size, r64.size, r32.size
-        ));
-    } else if !callback {
+    if !callback {
         out.rs.push(format!(
             "// {}: {} -> {} bytes\nunsafe fn WowAmIn_{tag}(s: *const u8, d: *mut u8) {{\n    WowAmZero(d, {});\n{first_rs}\n}}\n\nunsafe fn WowAmOut_{tag}(s: *const u8, d: *mut u8) {{\n{second_rs}\n}}\n",
             r32.name, r32.size, r64.size, r64.size
@@ -601,9 +593,9 @@ const CB_TABLE: &[(&str, u32, &str)] = &[
 ];
 /// Structs a callback arm marshals by name (no message table row).
 const CB_EXTRA: &[&str] = &["NCCALCSIZE_PARAMS", "WINDOWPOS", "COPYDATASTRUCT"];
-/// Structs only table-driven callers use (`CbLayout` tables, no unsafe fns): win32k
-/// callback 4, HOOKPROC (its argument header, the CBT_CREATEWND extra, and each hook's
-/// lParam struct) and callback 5, EVENTPROC (wow64_hookcb.rs).
+/// Structs with no message-table row that a callback arm marshals by name: win32k callback
+/// 4, HOOKPROC (its argument header, the CBT_CREATEWND extra, and each hook's lParam
+/// struct) and callback 5, EVENTPROC (wow64_hookcb.rs).
 pub const CB_HOOK: &[&str] = &[
     "EVENTPROC_CALLBACK_ARGUMENTS",
     "CREATESTRUCTW",
@@ -663,18 +655,16 @@ pub fn generate_callback_with(
             r32.size, r64.size
         ));
         rows_rs.push(format!(
-            "    WOW64_CB_MARSHAL {{ Msg: 0x{value:04X} /* {name} */, Size32: {}, Size64: {}, Down: Some(WowCbDown_{tag}), Up: Some(WowCbUp_{tag}) }},",
+            "    WOW64_CB_MARSHAL {{ Msg: 0x{value:04X} /* {name} */, Size32: {}, Size64: {}, Layout: &WOW64_CB_LAYOUT_{tag} }},",
             r32.size, r64.size
         ));
     }
-    let extra = CB_EXTRA.iter().map(|s| (*s, true));
-    for (st, fns) in extra.chain(table_only.iter().map(|s| (*s, false))) {
+    for st in CB_EXTRA.iter().chain(table_only) {
         let (Some(r32), Some(r64)) = (resolve_exact(st, d32), resolve_exact(st, d64)) else {
             failed.push(format!("{st}: not in layout dump"));
             continue;
         };
         let mut sink = Dual::c_only(&mut pairs);
-        sink.fns = fns;
         let ok_pair = pair(&r32, &r64, d32, d64, &mut emitted, &mut sink, true);
         pairs_rs.append(&mut sink.rs);
         tables_rs.append(&mut sink.tables);
@@ -700,7 +690,7 @@ pub fn generate_callback_with(
         .collect::<Vec<_>>()
         .join("\n");
     let rs = format!(
-        "{}{}{sizes}\n\n{}{}static Wow64CbMarshalTable: [WOW64_CB_MARSHAL; {}] = [\n{}\n];\n\npub unsafe extern \"C\" fn Wow64CbFindMarshal(Msg: c_uint) -> *const WOW64_CB_MARSHAL {{\n    for m in &Wow64CbMarshalTable {{\n        if m.Msg == Msg {{\n            return m;\n        }}\n    }}\n    core::ptr::null()\n}}\n",
+        "{}{}{sizes}\n\n{}{}static Wow64CbMarshalTable: [WOW64_CB_MARSHAL; {}] = [\n{}\n];\n\npub fn Wow64CbFindMarshal(Msg: c_uint) -> Option<&'static WOW64_CB_MARSHAL> {{\n    Wow64CbMarshalTable.iter().find(|m| m.Msg == Msg)\n}}\n",
         include_str!("_cb_prelude_rs.txt"),
         include_str!("_cb_layout_rs.txt"),
         pairs_rs.concat(),

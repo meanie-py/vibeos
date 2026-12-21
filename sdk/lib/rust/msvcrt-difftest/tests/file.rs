@@ -1083,8 +1083,16 @@ struct FileCrit {
     crit: Crit,
 }
 
+// Win64 sizes, and the i386 ones on a 32-bit test target (FILE as measured in
+// refstub/msvcrt_crt_layout.h; CRITICAL_SECTION is 6 pointer-or-int fields).
+#[cfg(target_pointer_width = "64")]
 const _: () = assert!(core::mem::size_of::<Crit>() == 40, "CRITICAL_SECTION size drifted");
+#[cfg(target_pointer_width = "64")]
 const _: () = assert!(core::mem::size_of::<Iobuf>() == 48, "FILE size drifted");
+#[cfg(target_pointer_width = "32")]
+const _: () = assert!(core::mem::size_of::<Crit>() == 24, "CRITICAL_SECTION size drifted");
+#[cfg(target_pointer_width = "32")]
+const _: () = assert!(core::mem::size_of::<Iobuf>() == 32, "FILE size drifted");
 
 /// `stdin`/`stdout`/`stderr` for the subject and the reference, through each side's own
 /// `__iob_func` — which is itself one of the exports graded below.

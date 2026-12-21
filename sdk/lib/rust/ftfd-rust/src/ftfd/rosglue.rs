@@ -16,14 +16,14 @@ pub type MALLOC_HEADER = _MALLOC_HEADER;
 pub type PMALLOC_HEADER = *mut _MALLOC_HEADER;
 #[no_mangle]
 pub unsafe extern "C" fn FT_Message_v(format: *const ::core::ffi::c_char, ap_list: *mut ::core::ffi::c_void) {
-    // va_start/va_end live in the C trampoline (rust_varargs_shim.c); `ap_list` is its `&ap`.
+    // the va_entry! thunk (src/va_entries.rs) builds the va_list; `ap_list` points at it.
     let va: va_list = *(ap_list as *mut va_list);
     EngDebugPrint(b"FreeType: \0".as_ptr() as PCHAR, format as PCHAR, va);
 }
 
 #[no_mangle]
 pub unsafe extern "C" fn FT_Panic_v(format: *const ::core::ffi::c_char, ap_list: *mut ::core::ffi::c_void) {
-    // va_start/va_end live in the C trampoline (rust_varargs_shim.c); `ap_list` is its `&ap`.
+    // the va_entry! thunk (src/va_entries.rs) builds the va_list; `ap_list` points at it.
     let va: va_list = *(ap_list as *mut va_list);
     EngDebugPrint(
         b"FreeType: \0".as_ptr() as *const ::core::ffi::c_char as PCHAR,
@@ -40,8 +40,8 @@ pub unsafe extern "C" fn FT_Panic_v(format: *const ::core::ffi::c_char, ap_list:
 }
 
 extern "C" {
-    // The C-variadic entry is a trampoline in rust_varargs_shim.c (stable Rust
-    // cannot define one); it `va_start`s and calls `FT_Panic_v` above.
+    // The C-variadic entry is a va_entry! thunk in src/va_entries.rs (stable Rust
+    // cannot define one); it lays out the va_list and calls `FT_Panic_v` above.
     pub fn FT_Panic(format: *const ::core::ffi::c_char, ...);
 }
 

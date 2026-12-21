@@ -1339,37 +1339,18 @@ The committed home for open bugs (was: agent MEMORY.md, which other agents never
 Field-manual § pointers hold the full writeups. **Update on state change.**
 Each open entry ends with its owner, plan, next step and done-criterion.
 
-- **WoW64 CSR marshalling: BASESRV and USERSRV are still hand cases (OPEN, filed 2026-12-20 by
-  fex).** CONSRV now goes through a generated table (`wow64-rust/src/wow64/csr_layout.rs`, from
-  `tools/codegen csr-layout`; the `committed_drift` lint re-runs the generator against clang's
-  record layouts for both targets). Before that, a 32-bit console program got no console: the
-  1592-byte 32-bit `CONSRV_API_CONNECTINFO` reached a server expecting 1664 and every console API
-  crossed verbatim (appstorm32 `20261220-144946-6zfgbJ`). BASESRV's connect, CreateProcess and
-  CreateThread are still hand-widened in `wow64_manual.rs`, USERSRV has no rows, and an unknown
-  API still only logs `api xxxxxxxx has NO payload marshaller`.
-  **Owner:** fex. **Plan:** the CONSRV table, made generic over ServerId. **Next:** port the
-  BASESRV hand cases to rows, add the USERSRV rows, and turn the log into a failing test.
-  **Done when:** all three servers go through the table and no CSR API reaches a server unmarshalled.
-
-- **Console control events never reach a 32-bit app's handlers (OPEN, filed 2026-12-21 by fex).**
-  Ctrl+C, Ctrl+Break and close run the process's CtrlRoutine on a thread that csrss creates with
-  `CreateRemoteThread`. A WoW64 guest's CtrlRoutine is a 32-bit address, and a native thread
-  started there would crash, so wow64 withholds it (CSR field kind `CSR_CODE`; serial:
-  `withheld 2 guest code address(es)`). consrv keeps the routine that the process's native
-  kernel32 registered, which runs the default handler and ends the process: closing a 32-bit
-  console works, but `SetConsoleCtrlHandler` handlers in the guest never run. Related: each WoW64
-  console process connects to CONSRV twice, once from the native kernel32 (loaded on purpose,
-  `ntdll-rust/src/ldr/ldrinit.rs`, for `BaseThreadStartup`) and once from the guest's. A repeat
-  connect used to link the process into a second console's list. The first list then cycled, and
-  a WM_CLOSE spun csrss in `ConSrvConsoleProcessCtrlEvent` holding the console lock (appstorm32
-  `20261221-012619-3ZvX6D` wedged at cmd). `ConSrvConnect`'s reconnect branch now gives a repeat connect
-  the console the process already has.
-  **Owner:** smp-bringup (from 2026-12-21). **Plan:** forward the guest CtrlRoutine (zero-extend
-  `CSR_CODE`): csrss's `CreateRemoteThread` at a 32-bit start is already diverted to a guest thread
-  by `LdrpDivertWow64Thread` (`ntdll-rust/src/ldr/ldrinit.rs`); then drop the native kernel32's
-  console registration (`IsConsoleApp=0`) in WoW64 processes. **Next:** con32 with a ctrl handler
-  plus `GenerateConsoleCtrlEvent`, before and after.
-  **Done when:** a 32-bit console probe's `SetConsoleCtrlHandler` handler sees CTRL_C_EVENT.
+- **Anonymous pipe gives no EOF after a CREATE_NO_WINDOW child exits (UNPROVEN, 2026-12-21).**
+  `tools/payloads/vamods` spawned `cmd.exe /c dir C:\` with stdout+stderr on an inheritable
+  `CreatePipe` write end (`STARTF_USESTDHANDLES`, `CREATE_NO_WINDOW`), closed its own write end,
+  and blocked in `ReadFile`: cmd.exe exited 0 (`[CMD] Exiting with code 0` on serial) and the read
+  never returned (i386, `/tmp/vibeos-cli/20261221-093911-grovRx-smoke-i386`). Windows returns
+  `ERROR_BROKEN_PIPE` once the last write handle closes, so a second copy of the write end
+  survives the child: a console-side duplicate of the std handles is the first suspect, npfs
+  not completing pending reads on the last writer's close the second. vamods now waits for the
+  exit and drains with `PeekNamedPipe`, so it no longer depends on this.
+  **Owner:** unassigned (msvcrt-homebrew found it). **Next:** a two-line payload (pipe, child,
+  close, `ReadFile`) with and without `CREATE_NO_WINDOW`, plus a handle census of csrss.
+  **Done when:** a blocking `ReadFile` returns `ERROR_BROKEN_PIPE` after the child exits.
 
 - **amd64 net suite: outbound TCP echo-back sometimes never arrives (OPEN flake, filed 2026-12-21
   by fex).** `tests/qemu/test_net.py::test_outbound_tcp_client` sees the connect and send marker but
@@ -1409,17 +1390,6 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   (~2430, StgStreamImpl_Construct returning NULL) is the first suspect.
   **Owner:** none (ole32). **Plan:** this entry. **Next:** a TRACE build of the create path to
   name the failing step. **Done when:** vashim's msi check runs (no SKIP line) on all three arches.
-
-- **A 32-bit hook procedure never runs under WoW64 on amd64 (OPEN, filed 2026-12-21 from
-  upstream-sync's Direct3D probe).** win32k callback 4, `USER32_CALLBACK_HOOKPROC`, has no 64→32
-  marshaller, so a hook a 32-bit program installs with `SetWindowsHookEx` fails loud when win32k
-  calls it (`[WOW64CB] callback 4 NEEDS 64->32 MARSHALLER`; 2,114 such lines in the
-  `d3dwinetest32` probe, where wined3d hooks its focus window's messages). Any 32-bit program
-  that installs a hook hits it, not only Direct3D.
-  **Owner:** upstream-sync (its plan's Next). **Plan:**
-  [`upstream-sync-plan.md`](../engineering/active-lanes/upstream-sync-plan.md) (the 32-bit
-  DirectX probe). **Next:** a 64→32 marshaller for callback 4. **Done when:** the
-  `d3dwinetest32` probe logs no callback-4 marshaller line.
 
 - **Measuring text in a bitmap font hangs the thread (fix on `font-charmap-lock`, not yet landed;
   filed 2026-12-20, owner: upstream-sync).** Symptom: a thread that called GetCharWidth or

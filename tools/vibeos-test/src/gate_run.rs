@@ -442,6 +442,9 @@ fn tooling_inputs_ready(repo: &Path, arches: &[String]) -> bool {
 pub fn run(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     let args = a["args"].clone();
     let requested = arches(s(&args, "arches", ""))?;
+    let started = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0.0, |d| d.as_secs_f64());
     let do_build = args["no_build"] != true;
     let do_lint = args["no_lint"] != true;
     let retries = args["retries"].as_i64().unwrap_or(2).max(0) as usize;
@@ -762,13 +765,25 @@ pub fn run(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
                 r["arch"] = json!(t.lane);
                 r["recovered"] = json!(true);
                 r["first_classification"] = previous["classification"].clone();
+                r["first_attempt"] = previous
+                    .get("first_attempt")
+                    .cloned()
+                    .unwrap_or_else(|| crate::first_attempt::record(previous));
                 g.results.insert(t.lane.clone(), r);
             } else if r["retryable"] != true {
                 r["attempts"] = json!(t.attempt);
                 r["arch"] = json!(t.lane);
                 r["first_classification"] = previous["classification"].clone();
+                r["first_attempt"] = previous
+                    .get("first_attempt")
+                    .cloned()
+                    .unwrap_or_else(|| crate::first_attempt::record(previous));
                 g.results.insert(t.lane.clone(), r);
             } else if t.attempt <= retries {
+                // A third attempt still reports the FIRST one: keep it before the next retry.
+                if previous.get("first_attempt").is_none() {
+                    previous["first_attempt"] = crate::first_attempt::record(previous);
+                }
                 let extra = g.ladder.get(&t.lane).cloned().unwrap_or(json!([]));
                 g.submit("retry", &t.lane, t.attempt + 1, extra)?;
             }
@@ -817,9 +832,12 @@ pub fn run(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
             salient.push(s(&r, "salient", "").into())
         }
         if ok && r["recovered"] == true {
+            let fa = &r["first_attempt"];
             salient.push(format!(
-                "first pass was {}; passed on retry",
-                s(&r, "first_classification", "a flake")
+                "first pass: {} ({}), {}-side; passed on retry",
+                s(fa, "signature", s(&r, "first_classification", "a flake")),
+                s(fa, "run_dir", "?"),
+                s(fa, "origin", "?")
             ))
         }
         let name = if let Some(a) = lane.strip_prefix("conf:") {
@@ -845,6 +863,7 @@ pub fn run(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
             g.classification(s(&r, "classification", "FAIL"))?;
         }
     }
+    recovered_stage(&mut g, &presentation, started)?;
     let mut needed = requested.clone();
     if requested.iter().any(|s| s == "amd64") {
         if g.net {
@@ -889,7 +908,7 @@ pub fn run(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     }
     let mut matrix = serde_json::Map::new();
     for (a, r) in &g.results {
-        matrix.insert(a.clone(),json!({"verdict":r["verdict"],"classification":r["classification"],"attempts":r.get("attempts").cloned().unwrap_or(json!(1)),"recovered":r["recovered"]==true,"hang_kind":r["hang_kind"],"wedge_confirmed":r["wedge_confirmed"]==true,"census_stuck":r.get("census_stuck").cloned().unwrap_or(json!(0)),"run_dir":r["run_dir"]}));
+        matrix.insert(a.clone(),json!({"first_attempt":r["first_attempt"],"verdict":r["verdict"],"classification":r["classification"],"attempts":r.get("attempts").cloned().unwrap_or(json!(1)),"recovered":r["recovered"]==true,"hang_kind":r["hang_kind"],"wedge_confirmed":r["wedge_confirmed"]==true,"census_stuck":r.get("census_stuck").cloned().unwrap_or(json!(0)),"run_dir":r["run_dir"]}));
     }
     let built = requested
         .iter()
@@ -900,11 +919,69 @@ pub fn run(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         json!({"extra":{"arches":built,"matrix":matrix}}),
     )
 }
+/// The batch report's list of every lane that passed only on a retry, with what its first
+/// attempt was and whether that signature is NEW (in neither the flake ledger from before
+/// this gate nor the roadmap's open-bug registry). A warn, not a failure: the retry policy
+/// stands, but a new signature is a lead someone must own (integration.md, "Recovered cells").
+fn recovered_stage(g: &mut Gate, lanes: &[String], started: f64) -> Result<()> {
+    let cells: Vec<(String, Value)> = lanes
+        .iter()
+        .filter_map(|l| g.results.get(l).map(|r| (l.clone(), r.clone())))
+        .filter(|(_, r)| r["recovered"] == true)
+        .collect();
+    if cells.is_empty() {
+        return Ok(());
+    }
+    let ctx = g
+        .host
+        .call("gate_known_signatures", json!({"before": started}))?;
+    let seen: Vec<String> = ctx["seen"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|v| v.as_str().map(str::to_owned))
+        .collect();
+    let registry = ctx["registry"].as_str().unwrap_or("");
+    let mut lines = vec![];
+    let mut new = 0;
+    for (lane, r) in &cells {
+        let fa = &r["first_attempt"];
+        let sig = s(fa, "signature", "?");
+        let tag = match crate::first_attempt::known(sig, &seen, registry) {
+            Some(k) => format!("known: {k}"),
+            None => {
+                new += 1;
+                "NEW".to_owned()
+            }
+        };
+        lines.push(format!(
+            "{lane}: {sig} [{}] ({}) {tag}",
+            s(fa, "origin", "?"),
+            s(fa, "run_dir", "?")
+        ));
+    }
+    g.stage(
+        "recovered",
+        if new > 0 { "warn" } else { "ok" },
+        format!(
+            "{} lane(s) passed only on retry; {new} first-attempt signature(s) NEW",
+            cells.len()
+        ),
+        0,
+        0.,
+        lines,
+    )
+}
 pub fn dispatch(repo: &Path, r: &Value, host: &mut dyn Host) -> Result<Value> {
     let a = &r["kwargs"];
     match r["op"].as_str().unwrap_or("") {
         "gate_run" => run(repo, a, host),
         "gate_retry_policy" => Ok(json!(RETRYABLE)),
+        "gate_known_signatures" => crate::first_attempt::known_context(
+            repo,
+            &std::env::vars().collect(),
+            a,
+        ),
         "gate_arches" => Ok(json!(arches(s(a, "raw", ""))?)),
         "gate_retryable" => Ok(json!(retryable(s(a, "classification", ""), &a["summary"]))),
         op => Err(Error::new(format!("unknown gate operation {op}"))),

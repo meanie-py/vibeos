@@ -288,7 +288,7 @@ pub const SERVICE_WORKSTATION: *const u16 = (&[0x004c, 0x0061, 0x006e, 0x006d, 0
 pub use crate::{FillMemory, va_end, va_start};
 // ==== end SDK header macros ====
 
-// ==== port variadic: C-variadic entry points, trampolines in the module's rust_varargs_shim.c (generated -- `rustconv port integrate`) ====
+// ==== port variadic: C-variadic entry points, va_entry! thunks in the crate's src/va_entries.rs (generated -- `rustconv port integrate`) ====
 extern "C" {
     pub fn PrintMessageStringV(dwMessage: DWORD, ...);
 }
