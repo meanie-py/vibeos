@@ -760,6 +760,9 @@ endfunction()
 ##                    [NO_CELL_CACHE]                   (always built: a check reads files
 ##                                                       the link leaves in its OUT_DIR,
 ##                                                       which a cache hit does not restore)
+##                    [RESTORE_BODY_ARCHIVES]           (a hit also restores the private
+##                                                       body archives the link read, under
+##                                                       <crate>.cell-objs/body/, for checks)
 ##
 ## <crate> is the cargo bin crate whose build.rs uses reactos-link and is
 ## arch-aware (i686/x86_64/aarch64-kernel.json under the crate dir); its
@@ -782,7 +785,7 @@ include(${CMAKE_CURRENT_LIST_DIR}/cargo_link_context.cmake)
 ## so the shared body crate compiles once instead of once per module (the 95 keyboard
 ## layouts). Each output gets the kind's post-link and its own cd entry.
 function(add_cargo_module _target _crate _output)
-    cmake_parse_arguments(_acm "NO_CD;NO_CAB;DELAY_IMPORTS;EXCLUDE_FROM_ALL;NO_CELL_CACHE" "KIND;NAME_ON_CD;BODY_CRATE" "BODY_CRATES;EXTRA_DEPENDS;BINS;DESTINATION;PEFIXUP" ${ARGN})
+    cmake_parse_arguments(_acm "NO_CD;NO_CAB;DELAY_IMPORTS;EXCLUDE_FROM_ALL;NO_CELL_CACHE;RESTORE_BODY_ARCHIVES" "KIND;NAME_ON_CD;BODY_CRATE" "BODY_CRATES;EXTRA_DEPENDS;BINS;DESTINATION;PEFIXUP" ${ARGN})
     if(NOT _acm_KIND)
         set(_acm_KIND kerneldll)
     endif()
@@ -1186,7 +1189,11 @@ function(add_cargo_module _target _crate _output)
     # binary whose bytes move with the distro's gcc package, and as an input it kept lanes
     # built under different gcc updates from ever sharing. VIBEOS_CELL_CACHE=0 turns it off.
     set(_cell_spec "${CMAKE_CURRENT_BINARY_DIR}/${_tgt}.cell-cache")
-    set(_cell_spec_text "vibeos-cell-cache-v3\nfacts\tobjs,private-warnings\n")
+    set(_cell_spec_facts "objs,private-warnings")
+    if(_acm_RESTORE_BODY_ARCHIVES)
+        string(APPEND _cell_spec_facts ",body-archives")
+    endif()
+    set(_cell_spec_text "vibeos-cell-cache-v3\nfacts\t${_cell_spec_facts}\n")
     foreach(_b IN LISTS _bins)
         string(APPEND _cell_spec_text "out\t${_cargo_target_dir}/${_stem}/release/${_b}.exe\n")
     endforeach()

@@ -174,6 +174,12 @@ fn refusal_output(message: String) -> CheckOutput {
 /// beside the PE under the canonical /tmp/vibeos path. Only a tree that still links msvcrt
 /// through cmake has the fixed build-dir ARCHIVE, and a stale copy of that one is never
 /// rebuilt, so the depfile wins whenever it names an archive.
+///
+/// A cell-cache hit links nothing and builds no OUT_DIR, so when the named archive is absent
+/// and the cell carries the hit's `<exe>.cell-cache` marker, the copy the hit restored is the
+/// one (`<release>/msvcrt-cargo.cell-objs/body/`, vibeos-test's cell_cache.rs). A real build
+/// deletes both the marker and that copy before cargo runs, so the copy never outlives the
+/// hit that wrote it.
 fn archive_path(root: &Path, build: &Path) -> PathBuf {
     let linked = fs::read_to_string(build.join("dll/win32/msvcrt/msvcrt.dll.d"))
         .ok()
@@ -186,7 +192,23 @@ fn archive_path(root: &Path, build: &Path) -> PathBuf {
                     None => PathBuf::from(t),
                 })
         });
-    linked.unwrap_or_else(|| build.join(ARCHIVE))
+    let Some(linked) = linked else {
+        return build.join(ARCHIVE);
+    };
+    if linked.is_file() {
+        return linked;
+    }
+    let restored = linked
+        .to_string_lossy()
+        .split_once("/build/")
+        .map(|(release, _)| PathBuf::from(release))
+        .filter(|release| release.join(format!("{LINK_TARGET}.exe.cell-cache")).is_file())
+        .map(|release| {
+            release
+                .join(format!("{LINK_TARGET}-cargo.cell-objs/body"))
+                .join(linked.file_name().unwrap_or_default())
+        });
+    restored.filter(|p| p.is_file()).unwrap_or(linked)
 }
 fn require_fresh(ctx: &BinaryContext, build: &Path) -> Result<(), String> {
     let archive = archive_path(&ctx.root, build);
@@ -465,6 +487,35 @@ pub fn run(ctx: &BinaryContext) -> Result<CheckOutput, String> {
 
 #[cfg(test)]
 mod tests {
+    /// A real build's archive is the one in the OUT_DIR the depfile names; a cell-cache hit,
+    /// which builds no OUT_DIR, is answered by the copy it restored, and only while the hit's
+    /// marker stands (a real build deletes both).
+    #[test]
+    fn archive_path_takes_a_hits_restored_copy_only_beside_its_marker() {
+        let root = std::env::temp_dir().join(format!("vibeos-cohab-archive-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let build = root.join("build-i386");
+        let rel = "sdk/lib/rust/target/cell-link-v1-i386-8/i686-pc-windows-gnu/release";
+        let release = root.join(rel);
+        let linked = release.join("build/msvcrt-cargo-0123/out/body-storage/ab/libmsvcrt_crt_cargo.a");
+        fs::create_dir_all(build.join("dll/win32/msvcrt")).unwrap();
+        fs::write(
+            build.join("dll/win32/msvcrt/msvcrt.dll.d"),
+            format!("msvcrt.dll: /tmp/vibeos/{rel}/build/msvcrt-cargo-0123/out/body-storage/ab/libmsvcrt_crt_cargo.a\n"),
+        )
+        .unwrap();
+        let copy = release.join("msvcrt-cargo.cell-objs/body/libmsvcrt_crt_cargo.a");
+        fs::create_dir_all(copy.parent().unwrap()).unwrap();
+        fs::write(&copy, "restored").unwrap();
+        assert_eq!(archive_path(&root, &build), linked, "no marker: the copy is not trusted");
+        fs::write(release.join("msvcrt.exe.cell-cache"), "").unwrap();
+        assert_eq!(archive_path(&root, &build), copy, "a hit: its restored copy");
+        fs::create_dir_all(linked.parent().unwrap()).unwrap();
+        fs::write(&linked, "built").unwrap();
+        assert_eq!(archive_path(&root, &build), linked, "the OUT_DIR's archive wins when it exists");
+        let _ = fs::remove_dir_all(root);
+    }
+
     use super::*;
 
     fn fixture_root(label: &str) -> PathBuf {
