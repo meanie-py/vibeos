@@ -1355,13 +1355,17 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   the kill, but no `[PS] exit` line for pid 236 follows, so at least one thread is stuck in the
   kernel. That it is 0x5AC is inference. `WrFreePage=1` in the census is the idle zero-page thread,
   not a clue.
-  **Suspected cause (smp-bringup, from reading the code; not reproduced yet):** a thread committing
-  memory holds its process's `AddressCreationLock`, needs a page-table page while memory is
-  exhausted, and waits for the balancer without releasing the lock; the balancer's page-out can
-  block on that same lock. Branch `mm-balancer-lock` has a kmtest that forces the cycle.
+  **Suspected cause (smp-bringup):** a thread committing memory holds its process's
+  `AddressCreationLock`, needs a page-table page while memory is exhausted, and waits for the
+  balancer without releasing the lock; the balancer's page-out can block on that same lock. The
+  lock half is reproduced (i386, one run each, branch `mm-balancer-lock`): a kmtest holds its own
+  process's lock with memory drained while the System process commits. 1 of 64 commits finished in
+  10 s without the fix (`20261221-165721-YuS2a1`), 64 of 64 with it (`20261221-170917-g4HceR`,
+  `d1adbe503d0`: the balancer skips a page whose lock is held). It does not recreate services.exe
+  hanging, so the cause of this crash stays suspected.
   **Owner:** smp-bringup (cause and fix), fex (this entry). **Plan:** branch `mm-balancer-lock`.
-  **Next:** the result of that kmtest on i386 and amd64 without the fix. **Done when:** the kmtest
-  fails without the fix and passes with it, and 20 `MmMdl` runs on i386 leave services.exe alive.
+  **Next:** the kmtest on amd64, then the i386 runs. **Done when:** the fix has landed and 20
+  `MmMdl` runs on i386 leave services.exe alive.
 
 - **WoW64 CSR marshalling: BASESRV and USERSRV are still hand cases (OPEN, filed 2026-12-20 by
   fex).** CONSRV now goes through a generated table (`wow64-rust/src/wow64/csr_layout.rs`, from
