@@ -67,6 +67,30 @@ pub struct Spec {
     pub cmd: Vec<String>,
     /// Why this cell always builds (add_cargo_module's NO_CELL_CACHE), or empty.
     pub uncached: String,
+    /// The `body-archives` fact (add_cargo_module's RESTORE_BODY_ARCHIVES): a hit also puts
+    /// back the private body archives the link read, under `cell-objs/body/`.
+    pub body_archives: bool,
+}
+
+/// Where a hit puts the private body archives, inside `cell-objs`: a subdirectory, so the
+/// dropped-shim lint's `lib<shims>.a` lookup there never takes one for a member archive.
+pub const BODY_DIR: &str = "body/";
+
+/// The private body archives (`out/body-storage/*/lib*.a`) the depfile says the link read.
+fn body_archives(dep_text: &str) -> Vec<PathBuf> {
+    let mut v: Vec<PathBuf> = depfile_inputs(dep_text)
+        .into_iter()
+        .filter(|p| p.contains(PRIVATE_BODY))
+        .map(PathBuf::from)
+        .filter(|p| {
+            p.file_name()
+                .map(|n| n.to_string_lossy())
+                .is_some_and(|n| n.starts_with("lib") && n.ends_with(".a"))
+        })
+        .collect();
+    v.sort();
+    v.dedup();
+    v
 }
 
 /// `key\tvalue` lines: out, depfile, input, env.
@@ -89,7 +113,7 @@ pub fn parse_spec(text: &str) -> Result<Spec> {
             "uncached" => s.uncached = v.into(),
             // What a hit restores for the checks. Not keyed: it only makes ninja rerun the
             // cells of a tree an older tool restored with less.
-            "facts" => {}
+            "facts" => s.body_archives = v.split(',').any(|f| f == "body-archives"),
             _ => return Err(format!("cell-cache: unknown spec key {k:?}").into()),
         }
     }
@@ -735,6 +759,10 @@ fn serve_with(spec: &Spec, cache: &Cache, roots: &Roots, env: &BTreeMap<String, 
         if outs.len() != spec.outs.len() {
             return Ok(false);
         }
+        // Recorded before this cell asked for its body archives: build it once more.
+        if spec.body_archives && !objs.iter().any(|o| o.split_once('\t').is_some_and(|(_, n)| n.starts_with(BODY_DIR))) {
+            return Ok(false);
+        }
         // Recorded before entries carried these warnings: build it once more.
         if text.contains(PRIVATE_BODY) && !objs.iter().any(|o| o.ends_with(&format!("\t{PRIVATE_WARNINGS}"))) {
             return Ok(false);
@@ -896,6 +924,18 @@ fn record(spec: &Spec, cache: &Cache, roots: &Roots, scope: &Scope, action: &str
         let name = a.file_name().unwrap().to_string_lossy().into_owned();
         blobs.push(format!("{}\t{name}", cache.put_blob(&fs::read(&a)?)?));
     }
+    if spec.body_archives {
+        let found = body_archives(&dep_text);
+        if found.is_empty() {
+            // Recording it anyway would make every later lookup miss without a word.
+            return Ok("miss, not recorded: body-archives asked for, but the depfile names no \
+                       out/body-storage archive".into());
+        }
+        for a in found {
+            let name = a.file_name().unwrap().to_string_lossy().into_owned();
+            blobs.push(format!("{}\t{BODY_DIR}{name}", cache.put_blob(&fs::read(&a)?)?));
+        }
+    }
     if let Some(rows) = private_warnings(spec, &dep_text, scope)? {
         blobs.push(format!("{}\t{PRIVATE_WARNINGS}", cache.put_blob(&rows)?));
     }
@@ -1028,6 +1068,7 @@ mod tests {
         let spec = Spec {
             outs: vec![out.to_string_lossy().into()],
             uncached: String::new(),
+            body_archives: false,
             depfile: dep.to_string_lossy().into(),
             inputs: vec![root.join("libimp.a").to_string_lossy().into()],
             env: vec!["CARGO_BUILD_JOBS=1".into()],
@@ -1301,6 +1342,75 @@ mod tests {
         assert!(run().hit);
         let kept = fs::read_to_string(restored_objs(&f.spec).unwrap().join(PRIVATE_WARNINGS)).unwrap();
         assert_eq!(kept, "{\"messages\":[{\"line\":1}],\"unit\":\"uuid-rust-0000000000000001\"}\n");
+    }
+
+    #[test]
+    fn a_body_archives_cell_restores_the_body_archive_its_link_read() {
+        let mut f = fixture();
+        let target = f.root.join("target");
+        let release = target.join("cell-link-v1-i386-1/i686-pc-windows-gnu/release");
+        fs::create_dir_all(&release).unwrap();
+        let source = f.root.join("sdk/lib/rust/uuid-rust/src/lib.rs");
+        fs::create_dir_all(source.parent().unwrap()).unwrap();
+        fs::write(&source, "").unwrap();
+        let own = target.join("cell-link-v1-i386-1");
+        let body = release.join("build/x-cargo-0000000000000001/out/body-storage/ab/libuuid_rust.a");
+        let old = f.spec.outs[0].clone();
+        let new = release.join("x.exe").to_string_lossy().into_owned();
+        f.spec.body_archives = true;
+        f.spec.cmd[3] = format!("{}; mkdir -p {bd}; printf archive > {b}; cp {old} {new}; printf '%s: %s %s %s\\n' {new} {} {}/../Cargo.toml {} > {}",
+            f.spec.cmd[3], source.display(), source.parent().unwrap().display(), body.display(), f.spec.depfile,
+            bd = body.parent().unwrap().display(), b = body.display());
+        f.spec.outs[0] = new;
+        f.spec.env.push(format!("CARGO_TARGET_DIR={}", own.display()));
+        f.spec.cmd.extend(["-p".into(), "x-cargo".into()]);
+        age(&f.root);
+        let r = roots(&f.root, None);
+        let run = || serve(&f.spec, &f.cache, &r, &BTreeMap::new()).unwrap();
+        let o = run();
+        assert!(o.note.contains("not recorded") && o.note.contains("uuid_rust"), "{}", o.note);
+        let unit = |hash: &str, line: u32, age: u64| {
+            let u = target.join(format!("body-storage-v1-i386-ab-0-rustlib/t/release/.fingerprint/uuid-rust-{hash}"));
+            fs::create_dir_all(&u).unwrap();
+            fs::write(u.join("lib-uuid_rust.json"), "{}").unwrap();
+            fs::write(u.join("output-lib-uuid_rust"), format!("{{\"line\":{line}}}\n")).unwrap();
+            fs::write(u.join("invoked.timestamp"), "").unwrap();
+            let t = SystemTime::now() - Duration::from_secs(age);
+            fs::File::open(u.join("invoked.timestamp")).unwrap().set_modified(t).unwrap();
+            let deps = u.parent().unwrap().with_file_name("deps");
+            fs::create_dir_all(&deps).unwrap();
+            fs::write(deps.join(format!("uuid_rust-{hash}.d")),
+                "/t/libuuid_rust.rlib: sdk/lib/rust/uuid-rust/src/lib.rs\n\nsdk/lib/rust/uuid-rust/src/lib.rs:\n").unwrap();
+        };
+        // Named by the cell's depfile as this crate's and newer than its unit, but not
+        // something the unit compiled from.
+        let manifest = f.root.join("sdk/lib/rust/uuid-rust/Cargo.toml");
+        fs::write(&manifest, "").unwrap();
+        fs::File::open(&manifest).unwrap().set_modified(SystemTime::now() - Duration::from_secs(2)).unwrap();
+        unit("0000000000000001", 1, 5);
+        unit("0000000000000002", 2, 900); // compiled before the source's last edit
+        assert!(run().note.contains("miss, recorded"));
+        assert!(run().hit);
+        let objs = restored_objs(&f.spec).unwrap();
+        assert_eq!(fs::read_to_string(objs.join("body/libuuid_rust.a")).unwrap(), "archive");
+        // Not where the dropped-shim lint looks for a member archive (lib<shims>.a).
+        assert!(!objs.join("libuuid_rust.a").exists());
+        // A cell that does not ask is served by the same entry.
+        let mut plain = f.spec.clone();
+        plain.body_archives = false;
+        assert!(serve(&plain, &f.cache, &r, &BTreeMap::new()).unwrap().hit);
+    }
+
+    #[test]
+    fn body_archives_is_a_fact_and_names_only_private_body_libraries() {
+        let s = parse_spec(&format!("{SCHEMA}\nfacts\tobjs,private-warnings,body-archives\nout\t/w/a.exe\ndepfile\t/w/a.d\n")).unwrap();
+        assert!(s.body_archives);
+        let s = parse_spec(&format!("{SCHEMA}\nfacts\tobjs,private-warnings\nout\t/w/a.exe\ndepfile\t/w/a.d\n")).unwrap();
+        assert!(!s.body_archives);
+        let dep = "x.exe: /r/build/x-cargo-1/out/body-storage/ab/libmsvcrt_crt_cargo.a \
+                   /r/build/x-cargo-1/out/body-storage/ab/stub.o /r/build/x-cargo-1/out/objs/libx_shims.a \
+                   /r/build/x-cargo-1/out/body-storage/ab/libmsvcrt_crt_cargo.a\n";
+        assert_eq!(body_archives(dep), vec![PathBuf::from("/r/build/x-cargo-1/out/body-storage/ab/libmsvcrt_crt_cargo.a")]);
     }
 
     #[test]

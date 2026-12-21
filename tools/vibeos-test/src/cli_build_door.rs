@@ -26,7 +26,16 @@ use crate::cli_run::Run;
 pub fn build(repo: &Path, _env: &Environment, args: &Value) -> Result<u8> {
     let arch = crate::smoke_run::base_arch(args["arch"].as_str().unwrap_or(""));
     let headers = args["headers_only"] == true;
-    let run = Run::new(if headers { "build-headers" } else { "build" }, &arch)?;
+    let run = Run::new(
+        if headers {
+            "build-headers"
+        } else if args["usermode"] == true {
+            "build-usermode"
+        } else {
+            "build"
+        },
+        &arch,
+    )?;
     let options: serde_json::Map<String, Value> = args
         .as_object()
         .into_iter()
@@ -850,6 +859,8 @@ fn measured<T>(
 fn closing_ninja(args: &Value) -> &'static str {
     if args["headers_only"] == true {
         "ninja-prime"
+    } else if args["usermode"] == true {
+        "ninja-usermode"
     } else {
         "ninja"
     }
