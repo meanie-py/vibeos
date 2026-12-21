@@ -346,9 +346,19 @@ is a lead.
       CheckVidPnExclusiveOwnership answer in user mode. CloseAdapter and DestroyDevice take
       structs of 32-bit handles (same layout on both sides); CreateDevice and
       SetVidPnSourceOwner carry pointers, so they need real marshalling.
-      Next: a 32-bit d3dwinetest variant on amd64 (i386 d3d9/d3d11/ddraw winetests and i386
-      Mesa under WoW64), grepping its serial for NEEDS MANUAL MARSHALLER to confirm which rows
-      are reached; then marshal exactly those, through fex's table-driven mechanism if it fits.
+      Probe (payload `d3dwinetest32`: i386 d3dx9_36, d3drm, d3d11 and dxgi winetests with i386
+      Mesa under WoW64 on amd64; there are no d3d9 or ddraw suites in the tree), run
+      `20261221-023148-RETj6j`: only CloseAdapter (87) and CreateDevice (28) were reached.
+      Done 2026-12-21: win32u exports the four; CloseAdapter and DestroyDevice get flat thunks,
+      SetVidPnSourceOwner a marshalgen one (automarshal-win32k.txt), CreateDevice a hand
+      marshaller (its hAdapter/pAdapter union is outside marshalgen; manual-win32k.txt,
+      Wow64_DdCreateDevice in wow64_manual.rs). Rerun `20261221-030509-j6PsXO`: no D3DKMT
+      marshaller lines, and the 32-bit d3dx9 suites now run whole (shader 5,734,481 checks,
+      1 failure; texture 30, surface 33).
+      Next (the remaining 32-bit DirectX gap): win32k callback 4, USER32_CALLBACK_HOOKPROC, has
+      no 64->32 marshaller (2,114 "[WOW64CB] callback 4 NEEDS 64->32 MARSHALLER" lines; wined3d
+      hooks its focus window's messages). After it: why d3d11 (the sweep's one timeout),
+      dxgi and d3drm's main test crash under WoW64.
       Done when: the probe shows no marshaller lines and each fixed row is out of the
       wow64_thunk_coverage baseline.
   - ReactOS commits past the cursor (539b424a612..d352c31cca0, 49 commits): STARTED 2026-12-19.
