@@ -48,8 +48,6 @@ fn main() {
     link
         .rust_staticlib("pcix-rust")
         .rust_user_target()
-        .c_from_compile_db("pcix_shims", &["drivers/bus/pcix/rust_varargs_shim.c"])
-        .whole_c_objects("pcix_shims")
         .rc("drivers/bus/pcix/pci.rc", rc_includes, rc_flags, rc_defines)
         .import_lib("ntoskrnl/ntoskrnl.spec", "ntoskrnl.exe", "ntoskrnl")
         .import_lib("hal/hal.spec", "hal.dll", "hal")

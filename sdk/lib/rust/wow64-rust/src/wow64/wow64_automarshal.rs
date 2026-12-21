@@ -192,6 +192,22 @@ unsafe fn WowAmOut_tagTRACKMOUSEEVENT(s: *const u8, d: *mut u8) {
     WowAmCpy(d.add(12), s.add(16), 4); // dwHoverTime
 }
 
+// struct _D3DKMT_SETVIDPNSOURCEOWNER: 16 -> 32 bytes
+unsafe fn WowAmIn__D3DKMT_SETVIDPNSOURCEOWNER(s: *const u8, d: *mut u8) {
+    WowAmZero(d, 32);
+    WowAmSx(d.add(0), s.add(0)); // hDevice
+    WowAmZx(d.add(8), s.add(4)); // pType
+    WowAmZx(d.add(16), s.add(8)); // pVidPnSourceId
+    WowAmCpy(d.add(24), s.add(12), 4); // VidPnSourceCount
+}
+
+unsafe fn WowAmOut__D3DKMT_SETVIDPNSOURCEOWNER(s: *const u8, d: *mut u8) {
+    WowAmNx(d.add(0), s.add(0)); // hDevice
+    WowAmNx(d.add(4), s.add(8)); // pType
+    WowAmNx(d.add(8), s.add(16)); // pVidPnSourceId
+    WowAmCpy(d.add(12), s.add(24), 4); // VidPnSourceCount
+}
+
 unsafe extern "C" fn WowAmThunk_NtUserChangeDisplaySettings(a: *mut u32) -> i32 {
     unsafe extern "system" {
         fn NtUserChangeDisplaySettings(_: u64, _: u64, _: u64, _: u64) -> u64;
@@ -288,6 +304,19 @@ unsafe extern "C" fn WowAmThunk_NtUserTrackMouseEvent(a: *mut u32) -> i32 {
     r as u32 as i32
 }
 
+unsafe extern "C" fn WowAmThunk_NtGdiDdDDISetVidPnSourceOwner(a: *mut u32) -> i32 {
+    unsafe extern "system" {
+        fn NtGdiDdDDISetVidPnSourceOwner(_: u64) -> u64;
+    }
+    let mut b0 = Aligned16([0u8; 32]);
+    let g0 = *a.add(0) as usize as *const u8;
+    if !g0.is_null() {
+        WowAmIn__D3DKMT_SETVIDPNSOURCEOWNER(g0, b0.0.as_mut_ptr());
+    }
+    let r = NtGdiDdDDISetVidPnSourceOwner(if g0.is_null() { 0 } else { b0.0.as_mut_ptr() as u64 });
+    r as u32 as i32
+}
+
 pub unsafe extern "C" fn Wow64AutoMarshalDispatch(Name: *const c_char, Arguments: *mut u32) -> i32 {
     if WowAmStrEq(Name, c"NtUserChangeDisplaySettings") {
         return WowAmThunk_NtUserChangeDisplaySettings(Arguments);
@@ -307,6 +336,9 @@ pub unsafe extern "C" fn Wow64AutoMarshalDispatch(Name: *const c_char, Arguments
     if WowAmStrEq(Name, c"NtUserTrackMouseEvent") {
         return WowAmThunk_NtUserTrackMouseEvent(Arguments);
     }
+    if WowAmStrEq(Name, c"NtGdiDdDDISetVidPnSourceOwner") {
+        return WowAmThunk_NtGdiDdDDISetVidPnSourceOwner(Arguments);
+    }
     WOW64_AUTOMARSHAL_UNIMPL
 }
 
@@ -315,17 +347,14 @@ pub unsafe extern "C" fn Wow64AutoMarshalDispatch(Name: *const c_char, Arguments
 //   NtGdiDdDDICheckExclusiveOwnership: not exported by win32ss/win32u/win32u.spec
 //   NtGdiDdDDICheckMonitorPowerState: not exported by win32ss/win32u/win32u.spec
 //   NtGdiDdDDICheckOcclusion: not exported by win32ss/win32u/win32u.spec
-//   NtGdiDdDDICloseAdapter: not exported by win32ss/win32u/win32u.spec
 //   NtGdiDdDDICreateAllocation: not exported by win32ss/win32u/win32u.spec
 //   NtGdiDdDDICreateContext: not exported by win32ss/win32u/win32u.spec
 //   NtGdiDdDDICreateDCFromMemory: not exported by win32ss/win32u/win32u.spec
-//   NtGdiDdDDICreateDevice: not exported by win32ss/win32u/win32u.spec
 //   NtGdiDdDDICreateOverlay: not exported by win32ss/win32u/win32u.spec
 //   NtGdiDdDDICreateSynchronizationObject: not exported by win32ss/win32u/win32u.spec
 //   NtGdiDdDDIDestroyAllocation: not exported by win32ss/win32u/win32u.spec
 //   NtGdiDdDDIDestroyContext: not exported by win32ss/win32u/win32u.spec
 //   NtGdiDdDDIDestroyDCFromMemory: not exported by win32ss/win32u/win32u.spec
-//   NtGdiDdDDIDestroyDevice: not exported by win32ss/win32u/win32u.spec
 //   NtGdiDdDDIDestroyOverlay: not exported by win32ss/win32u/win32u.spec
 //   NtGdiDdDDIDestroySynchronizationObject: not exported by win32ss/win32u/win32u.spec
 //   NtGdiDdDDIEscape: not exported by win32ss/win32u/win32u.spec
@@ -360,7 +389,6 @@ pub unsafe extern "C" fn Wow64AutoMarshalDispatch(Name: *const c_char, Arguments
 //   NtGdiDdDDISetGammaRamp: not exported by win32ss/win32u/win32u.spec
 //   NtGdiDdDDISetProcessSchedulingPriorityClass: not exported by win32ss/win32u/win32u.spec
 //   NtGdiDdDDISetQueuedLimit: not exported by win32ss/win32u/win32u.spec
-//   NtGdiDdDDISetVidPnSourceOwner: not exported by win32ss/win32u/win32u.spec
 //   NtGdiDdDDISharedPrimaryLockNotification: not exported by win32ss/win32u/win32u.spec
 //   NtGdiDdDDISharedPrimaryUnLockNotification: not exported by win32ss/win32u/win32u.spec
 //   NtGdiDdDDISignalSynchronizationObject: not exported by win32ss/win32u/win32u.spec

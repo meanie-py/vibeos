@@ -100,7 +100,7 @@ conime-rust 82
 console-rust 44
 control-rust 8
 conutils-h 3
-conutils-rust 45
+conutils-rust 42
 cport-rust 14
 cpprt-rust 10
 crc32 1
@@ -787,7 +787,7 @@ wmisvc-rust 5
 wmiutils-rust 79
 wmvcore-rust 327
 wordpad-rust 141
-wow64-rust 1144
+wow64-rust 1149
 wow64cpu-rust 10
 wowx64-rust 72
 wpprecorder-rust 14

@@ -1,0 +1,31 @@
+# waveprobe -- waveOut playback from a WoW64 process, with a native control. A 32-bit app's
+# sound reaches the KS pin with 32-bit KSPIN_CONNECT and KSSTREAM_HEADER layouts, which ks
+# widens on IoIs32bitProcess (x64-primary-plan.md, "Driver IOCTLs a 32-bit process sends").
+#   tools/payloads/waveprobe/build.sh          (both arches; rebuilt automatically when stale)
+#   VIBEOS_PAYLOAD=waveprobe ./vibeos-cli build --arch amd64   (needs build-i386 for SysWOW64)
+#   ./vibeos-cli smoke --arch amd64 --payload waveprobe
+# Both builds autostart from StartUp: the i386 one as a WoW64 process, the amd64 one as the
+# native control; the second to finish prints the verdict for both.
+name: waveprobe
+description: waveOutOpen + waveOutWrite from a WoW64 process and a native one on AC97; the 32-bit KS thunk
+arches: [amd64]
+
+build_hint: "tools/payloads/waveprobe/build.sh"
+
+binaries:
+  - src: tools/payloads/waveprobe/waveprobe-i386.exe
+    build_arch: i386
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/waveprobe.exe
+  - src: tools/payloads/waveprobe/waveprobe-amd64.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/waveprobe64.exe
+
+test:
+  launch_marker: "[WAVEPROBE] done"
+  pass_marker: "[WAVEPROBE] done VERDICT=PASS"
+  launch_drain_secs: 420
+  # QEMU's AC97 (ac97.sys, a portcls WaveCyclic miniport) with no host audio: the `none` backend
+  # still clocks the DMA, so a buffer completes only once the device consumed it. Same device
+  # line as modrun's.
+  qemu_extra_args: "-audiodev none,id=wave_snd -device AC97,audiodev=wave_snd,addr=0x1e"

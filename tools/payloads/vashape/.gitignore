@@ -1,0 +1,3 @@
+vashape-*.exe
+rs/target/
+rs/Cargo.lock

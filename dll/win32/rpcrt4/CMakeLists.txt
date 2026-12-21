@@ -71,7 +71,6 @@ add_library(rpcrt4_shims OBJECT
     ${CMAKE_CURRENT_BINARY_DIR}/epm_guard.c
     # ndr_typelib.c  # replaced by Rust (sdk/lib/rust/rpcrt4-rust/src/rpcrt4/ndr_typelib.rs)
     rust_cohab_stub.c
-    rust_varargs_shim.c
     ${CMAKE_CURRENT_BINARY_DIR}/ndr_types_p.c
     ${CMAKE_CURRENT_BINARY_DIR}/proxy.dlldata.c)
 target_link_libraries(rpcrt4_shims PRIVATE wine wine_dll_register uuid oldnames libadvapi32 libadvapi32_vista libkernel32_vista libws2_32 libmsvcrt libkernel32 libntdll)

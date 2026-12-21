@@ -46,7 +46,7 @@ fn main() {
     link
         .rust_staticlib("uniata-rust")
         .rust_user_target()
-        .c_from_compile_db("uniata_shims", &["drivers/storage/ide/uniata/rust_cohab_stub.cpp", "drivers/storage/ide/uniata/rust_varargs_shim.c"])
+        .c_from_compile_db("uniata_shims", &["drivers/storage/ide/uniata/rust_cohab_stub.cpp"])
         .rc("drivers/storage/ide/uniata/idedma.rc", rc_includes, rc_flags, rc_defines)
         .import_lib("drivers/storage/port/scsiport/scsiport.spec", "scsiport.sys", "scsiport")
         .import_lib("ntoskrnl/ntoskrnl.spec", "ntoskrnl.exe", "ntoskrnl")

@@ -184,6 +184,43 @@ pub unsafe extern "system" fn KsCreatePin(
         ConnectionHandle,
     )
 }
+/// A WoW64 caller's KSPIN_CONNECT is 64 bytes, not 72: PinToHandle is a 4-byte handle at 52,
+/// so Priority sits at 56 and the KSDATAFORMAT that follows (portcls and AVStream read it at
+/// `ConnectDetails + 1`) at 64. Rebuild the request in the 64-bit shape; what follows the
+/// struct (KSDATAFORMAT and its format block) is pointer-free and 8-aligned in both, and is
+/// copied as is. Frees `Request` either way.
+#[cfg(target_pointer_width = "64")]
+unsafe fn ks_widen_pin_connect32(Request: PKSPIN_CONNECT, Length: ULONG) -> Result<PKSPIN_CONNECT, NTSTATUS> {
+    const CONNECT32: usize = 64;
+    const HANDLE32_AT: usize = 52;
+    const PRIORITY32_AT: usize = 56;
+    let wide_len = core::mem::size_of::<KSPIN_CONNECT>();
+    let len = Length as usize;
+    if len < CONNECT32 {
+        FreeItem(Request as PVOID);
+        return Err(STATUS_INVALID_PARAMETER);
+    }
+    let total = len - CONNECT32 + wide_len;
+    let wide = AllocateItem(NonPagedPool, total) as *mut u8;
+    if wide.is_null() {
+        FreeItem(Request as PVOID);
+        return Err(STATUS_INSUFFICIENT_RESOURCES);
+    }
+    let src = Request as *const u8;
+    // Interface, Medium and PinId share their offsets in both layouts.
+    core::ptr::copy_nonoverlapping(src, wide, HANDLE32_AT);
+    let handle32 = core::ptr::read_unaligned(src.add(HANDLE32_AT) as *const u32);
+    let out = wide as PKSPIN_CONNECT;
+    // Handles sign-extend, so a guest's NULL stays NULL and a real handle stays itself.
+    (*out).PinToHandle = handle32 as i32 as isize as HANDLE;
+    (*out).Priority = core::ptr::read_unaligned(src.add(PRIORITY32_AT) as *const KSPRIORITY);
+    core::ptr::copy_nonoverlapping(src.add(CONNECT32), wide.add(wide_len), len - CONNECT32);
+    FreeItem(Request as PVOID);
+    Ok(out)
+}
+#[cfg(target_pointer_width = "64")]
+const _: () = assert!(core::mem::size_of::<KSPIN_CONNECT>() == 72);
+
 #[no_mangle]
 pub unsafe extern "C" fn KspValidateConnectRequest(
     Irp: PIRP,
@@ -218,6 +255,14 @@ pub unsafe extern "C" fn KspValidateConnectRequest(
 
     if !NT_SUCCESS(Status) {
         return Status;
+    }
+
+    #[cfg(target_pointer_width = "64")]
+    if (*Irp).RequestorMode != 0i8 && ntkrnl_sys::ddk::IoIs32bitProcess(Irp) != 0 {
+        ConnectDetails = match ks_widen_pin_connect32(ConnectDetails, Size) {
+            Ok(wide) => wide,
+            Err(status) => return status,
+        };
     }
 
     if (*ConnectDetails).PinId >= DescriptorsCount {

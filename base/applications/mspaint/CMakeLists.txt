@@ -30,7 +30,7 @@ endif()
 # toolsmodel.cpp  # replaced by Rust (sdk/lib/rust/mspaint-rust/src/mspaint/toolsmodel_cpp_h.rs)
 # The C still compiled, in an OBJECT library whose compile the cargo link replays.
 # How cmake compiled the target's sources, now on the OBJECT libraries.
-add_library(mspaint_shims OBJECT rust_varargs_shim.c rust_cohab_stub.cpp)
+add_library(mspaint_shims OBJECT rust_cohab_stub.cpp)
 target_link_libraries(mspaint_shims PRIVATE uuid cpprt atl_classes libcomdlg32 libshell32 libuser32 libgdi32 libadvapi32 libcomctl32 libmsvcrt libkernel32 librpcrt4 libshlwapi libntdll)
 target_compile_definitions(mspaint_shims PRIVATE UNICODE _UNICODE)
 set_target_cpp_properties(mspaint_shims WITH_EXCEPTIONS)
