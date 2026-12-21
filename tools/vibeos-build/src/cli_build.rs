@@ -111,6 +111,10 @@ struct Build<'a> {
     jobs: Vec<String>,
     /// The caller's environment, which the build mechanisms read their knobs from.
     host_env: Value,
+    /// When the previous stage was recorded: each stage's `seconds` is the time since, so a
+    /// summary shows where an unchanged build's tail goes (every stage said 0 until
+    /// 2026-12-21, and a 13 s tail after build-index had no owner).
+    lap: std::time::Instant,
 }
 impl Build<'_> {
     /// A build mechanism, run in this session against the same host: facts and
@@ -146,7 +150,9 @@ impl Build<'_> {
         code: i64,
         salient: Value,
     ) -> Result<()> {
-        self.host.call("stage",json!({"name":name,"status":status,"detail":detail.into(),"exit":code,"seconds":0.,"salient":salient}))?;
+        let seconds = self.lap.elapsed().as_secs_f64();
+        self.host.call("stage",json!({"name":name,"status":status,"detail":detail.into(),"exit":code,"seconds":seconds,"salient":salient}))?;
+        self.lap = std::time::Instant::now();
         Ok(())
     }
     fn classify(&mut self, cls: &str) -> Result<()> {
@@ -230,6 +236,7 @@ pub fn locked(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         env: Value::Null,
         jobs: strings(&a["ninja_jobs"]),
         host_env: a["host_env"].clone(),
+        lap: std::time::Instant::now(),
     };
     let cfg = &a["cfg"];
     let cold = a["cold"] == true;
@@ -930,9 +937,17 @@ pub fn locked(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     }
     // Trim reports its outcome as a stage of THIS run, so it must run before finish():
     // a stage added after the run is finalized never reaches summary.json.
+    // trim records its own stage; its time and the gap before it show on the next stage's lap
+    // as "tail" detail, so dedup's own seconds are dedup's alone.
+    let trim_started = std::time::Instant::now();
     b.mechanism("trim", json!({}))?;
-    let dedup = b.mechanism("dedup", json!({}))?;
+    let trim_seconds = trim_started.elapsed().as_secs_f64();
+    b.lap = std::time::Instant::now();
+    let mut dedup = b.mechanism("dedup", json!({}))?;
+    dedup["seconds"] = json!(b.lap.elapsed().as_secs_f64());
+    dedup["trim_seconds"] = json!(trim_seconds);
     b.host.call("stage", dedup)?;
+    b.lap = std::time::Instant::now();
     if !cold {
         b.stage(
             "warm-build",
