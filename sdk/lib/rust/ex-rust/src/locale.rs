@@ -419,7 +419,7 @@ pub unsafe extern "system" fn NtQueryDefaultLocale(
     // reading either locale, then fault-protect the actual write as well.
     let mode = KeGetPreviousMode();
     with_token::<BelowDispatch, _>(|mut token| {
-        token.probe_write_bytes::<{ core::mem::size_of::<LCID>() }>(
+        token.probe_write_bytes(
             DefaultLocaleId.cast(),
             core::mem::align_of::<LCID>(),
             mode,
@@ -587,7 +587,7 @@ pub unsafe extern "system" fn NtQueryInstallUILanguage(LanguageId: *mut LANGID) 
     let LanguageId = opaque_ptr(LanguageId);
     let mode = KeGetPreviousMode();
     with_token::<BelowDispatch, _>(|mut token| {
-        token.probe_write_bytes::<{ core::mem::size_of::<LANGID>() }>(
+        token.probe_write_bytes(
             LanguageId.cast(),
             core::mem::align_of::<LANGID>(),
             mode,
@@ -610,7 +610,7 @@ pub unsafe extern "system" fn NtQueryDefaultUILanguage(LanguageId: *mut LANGID) 
     // installed language, while a fault writing the output is returned.
     let mode = KeGetPreviousMode();
     with_token::<BelowDispatch, _>(|mut token| {
-        token.probe_write_bytes::<{ core::mem::size_of::<LANGID>() }>(
+        token.probe_write_bytes(
             LanguageId.cast(),
             core::mem::align_of::<LANGID>(),
             mode,

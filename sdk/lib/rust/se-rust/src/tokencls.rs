@@ -1138,13 +1138,13 @@ pub unsafe extern "system" fn NtSetInformationToken(
     TokenInformationLength: ULONG,
 ) -> NTSTATUS {
     with_token::<BelowDispatch, _>(|mut run| {
-        set_token_information(
+        NtSetInformationToken_impl(
             &mut run, TokenHandle, TokenInformationClass, TokenInformation, TokenInformationLength,
         )
     })
 }
 
-unsafe fn set_token_information(
+unsafe fn NtSetInformationToken_impl(
     run: &mut ntkrnl_sys::token::RunToken<'_, BelowDispatch>,
     TokenHandle: HANDLE,
     TokenInformationClass: TOKEN_INFORMATION_CLASS,

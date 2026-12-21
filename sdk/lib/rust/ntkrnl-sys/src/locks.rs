@@ -80,6 +80,25 @@ impl<L: Waitable> RunToken<'_, L> {
         })
     }
 
+    /// Wait for exclusive ownership and run the body exactly once.
+    ///
+    /// # Safety
+    /// Same requirements as [Self::with_resource] with waiting enabled.
+    /// Do not leave the critical region or release the resource in the body.
+    #[inline]
+    pub unsafe fn with_exclusive_resource<R>(
+        &mut self,
+        resource: ddk::PERESOURCE,
+        body: impl FnOnce() -> R,
+    ) -> R {
+        // SAFETY: this pair includes APC suppression. The entry's return
+        // value is a legacy thread pointer, not a success flag.
+        unsafe {
+            ddk::ExEnterCriticalRegionAndAcquireResourceExclusive(resource);
+            scoped(|| ddk::ExReleaseResourceAndLeaveCriticalRegion(resource), body)
+        }
+    }
+
     /// Hold one executive resource acquisition. A failed acquire skips
     /// both the body and release, but still leaves the critical region.
     ///

@@ -65,21 +65,26 @@ pub(crate) fn fill_component(
     bytes: &[u8],
     compressed: bool,
 ) -> bool {
-    let width = if compressed { 1 } else { 2 };
     let Some((separator, text)) = slot.split_first_mut() else {
         return false;
     };
-    if text.len().checked_mul(width) != Some(bytes.len()) {
-        return false;
+    if compressed {
+        if text.len() != bytes.len() {
+            return false;
+        }
+        for (out, &byte) in text.iter_mut().zip(bytes) {
+            out.write(u16::from(byte));
+        }
+    } else {
+        let (units, tail) = bytes.as_chunks::<2>();
+        if !tail.is_empty() || text.len() != units.len() {
+            return false;
+        }
+        for (out, &pair) in text.iter_mut().zip(units) {
+            out.write(u16::from_le_bytes(pair));
+        }
     }
     separator.write(SEPARATOR);
-    for (out, unit) in text.iter_mut().zip(bytes.chunks_exact(width)) {
-        out.write(if compressed {
-            u16::from(unit[0])
-        } else {
-            u16::from_le_bytes([unit[0], unit[1]])
-        });
-    }
     true
 }
 

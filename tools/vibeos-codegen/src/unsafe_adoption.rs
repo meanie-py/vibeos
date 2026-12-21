@@ -38,7 +38,9 @@ fn marker(name: &str, path: &str) -> Option<&'static str> {
             "native.spin"
         }
         "ExAcquirePushLockShared" | "ExAcquirePushLockExclusive" => "native.push",
-        "ExAcquireResourceSharedLite" | "ExAcquireResourceExclusiveLite" => "native.resource",
+        "ExAcquireResourceSharedLite"
+        | "ExAcquireResourceExclusiveLite"
+        | "ExEnterCriticalRegionAndAcquireResourceExclusive" => "native.resource",
         "KeAcquireGuardedMutex" | "ExAcquireFastMutex" => "native.mutex",
         "KeWaitForSingleObject" => "native.wait",
         "IoSkipCurrentIrpStackLocation" => "native.skip_stack",
@@ -56,7 +58,7 @@ fn marker(name: &str, path: &str) -> Option<&'static str> {
         "with_spin_lock" | "with_queued_spin_lock" => "typed.spin",
         "with_guarded_mutex" | "with_fast_mutex" => "typed.mutex",
         "with_push_lock" => "typed.push",
-        "with_resource" | "with_deferred_vcb" => "typed.resource",
+        "with_resource" | "with_exclusive_resource" | "with_deferred_vcb" => "typed.resource",
         "wait_event" | "with_permit" | "with_mutant" => "typed.wait",
         "with_lower" if path.ends_with("forward::with_lower") => "typed.forward",
         "dispatch" if path.ends_with("irp::dispatch") => "typed.irp",
@@ -245,6 +247,20 @@ mod tests {
         assert_eq!(r.counts["native.pool_free"], 1);
         assert_eq!(r.counts["typed.object"], 1);
         assert_eq!(r.counts["typed.guest_args"], 1);
+    }
+
+    #[test]
+    fn count_both_sides_of_blocking_resource_adoption() {
+        let src = "fn f() {
+            ExEnterCriticalRegionAndAcquireResourceExclusive(r);
+            token.with_exclusive_resource(r, body);
+        }";
+        let mut p = Parser::new();
+        p.set_language(&tree_sitter_rust::LANGUAGE.into()).unwrap();
+        let mut r = Report::default();
+        r.add_source(&mut p, "example.rs", src).unwrap();
+        assert_eq!(r.counts["native.resource"], 1);
+        assert_eq!(r.counts["typed.resource"], 1);
     }
 
     #[test]

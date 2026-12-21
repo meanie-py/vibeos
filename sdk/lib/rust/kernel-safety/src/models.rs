@@ -532,6 +532,24 @@ fn lock_case(kind: u8, level: u8, wait: bool, grant: bool, result: u8) {
     assert!(ran == grant);
     ddk::finish();
 
+    if kind == ddk::RESOURCE_EXCLUSIVE {
+        ddk::start(kind, lock, level, true, true);
+        let mut entered = false;
+        // SAFETY: the same mock resource is live and the caller may wait.
+        let observed = unsafe {
+            with_token::<BelowDispatch, _>(|mut t| {
+                t.with_exclusive_resource(lock, || {
+                    ddk::inside();
+                    assert!(!entered);
+                    entered = true;
+                    result
+                })
+            })
+        };
+        assert!(entered && observed == result);
+        ddk::finish();
+    }
+
     if kind == ddk::RESOURCE_SHARED || kind == ddk::RESOURCE_EXCLUSIVE {
         let mode = if kind == ddk::RESOURCE_SHARED {
             Mode::Shared

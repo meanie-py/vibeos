@@ -22,7 +22,7 @@ pub static RUSTCONV_WSTR_A0602B8678A9: [u16; 11] = [
     0x0000,
 ];
 
-use ntkrnl_sys::{locks::Mode, token::{with_token, BelowDispatch}};
+use ntkrnl_sys::token::{with_token, BelowDispatch};
 use crate::prelude::*;
 use ntkrnl_sys::ddk::{ExDeleteResourceLite, ExInitializeResourceLite, _OBJECT_ATTRIBUTES, PCUNICODE_STRING, PDRIVER_OBJECT, POSVERSIONINFOW, PUNICODE_STRING, RtlFreeUnicodeString, RtlGetVersion, ZwClose, ZwOpenKey};
 use core::ffi::c_void;
@@ -415,8 +415,8 @@ pub unsafe extern "system" fn WdfRegisterLibrary(
      */
     DllInitialize(core::ptr::null_mut());
 
-    if with_token::<BelowDispatch, _>(|mut run| {
-        run.with_resource(&raw mut WdfLdrGlobals.LoadedModulesListLock, Mode::Exclusive, true, || {
+    with_token::<BelowDispatch, _>(|mut run| {
+        run.with_exclusive_resource(&raw mut WdfLdrGlobals.LoadedModulesListLock, || {
             pLibModule = FindLibraryByServicePathLocked(ServicePath as PCUNICODE_STRING);
 
             if !pLibModule.is_null() {
@@ -454,9 +454,7 @@ pub unsafe extern "system" fn WdfRegisterLibrary(
                 InterlockedIncrement(core::ptr::addr_of_mut!((*pLibModule).LibraryRefCount));
             }
         })
-    }).is_none() {
-        return STATUS_INSUFFICIENT_RESOURCES;
-    }
+    });
 
     if pLibModule.is_null() {
         __DBGPRINT!((
@@ -811,8 +809,8 @@ pub unsafe extern "system" fn WdfRegisterClassLibrary(
     PAGED_CODE!();
 
     status = STATUS_SUCCESS;
-    let Some(mut pClassModule) = with_token::<BelowDispatch, _>(|mut run| {
-        run.with_resource(&raw mut WdfLdrGlobals.LoadedModulesListLock, Mode::Exclusive, true, || {
+    let mut pClassModule = with_token::<BelowDispatch, _>(|mut run| {
+        run.with_exclusive_resource(&raw mut WdfLdrGlobals.LoadedModulesListLock, || {
             let mut pClassModule: PCLASS_MODULE;
             // First, try to find an existing class module
             pClassModule = FindClassByServiceNameLocked(SourceString, core::ptr::addr_of_mut!(libModule));
@@ -858,9 +856,7 @@ pub unsafe extern "system" fn WdfRegisterClassLibrary(
             }
             pClassModule
         })
-    }) else {
-        return STATUS_INSUFFICIENT_RESOURCES;
-    };
+    });
 
     if pClassModule.is_null() {
         return STATUS_INSUFFICIENT_RESOURCES;

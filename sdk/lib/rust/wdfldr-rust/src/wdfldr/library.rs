@@ -1,4 +1,4 @@
-use ntkrnl_sys::{locks::Mode, token::{with_token, BelowDispatch}};
+use ntkrnl_sys::token::{with_token, BelowDispatch};
 use crate::prelude::*;
 use ntkrnl_sys::ddk::{ExAcquireResourceExclusiveLite, ExDeleteResourceLite, ExInitializeResourceLite, ExReleaseResourceLite, IoGetDeviceObjectPointer, KeEnterCriticalRegion, KeInitializeEvent, KeLeaveCriticalRegion, PCUNICODE_STRING, PDEVICE_OBJECT, PUNICODE_STRING, RtlEqualUnicodeString, RtlFreeUnicodeString, _EVENT_TYPE_SynchronizationEvent, ZwLoadDriver, ZwUnloadDriver};
 use core::ffi::c_void;
@@ -198,8 +198,8 @@ pub unsafe extern "C" fn LibraryFindOrLoad(mut ServicePath: PCUNICODE_STRING, mu
     let mut status: NTSTATUS = 0;
 
     // Keep the lookup and first reference together. ZwLoadDriver may re-enter after unlock.
-    let Some(mut pLibModule) = with_token::<BelowDispatch, _>(|mut run| {
-        run.with_resource(&raw mut WdfLdrGlobals.LoadedModulesListLock, Mode::Exclusive, true, || {
+    let mut pLibModule = with_token::<BelowDispatch, _>(|mut run| {
+        run.with_exclusive_resource(&raw mut WdfLdrGlobals.LoadedModulesListLock, || {
             let mut pLibModule: PLIBRARY_MODULE = FindLibraryByServicePathLocked(ServicePath);
 
             if pLibModule.is_null() {
@@ -222,10 +222,7 @@ pub unsafe extern "C" fn LibraryFindOrLoad(mut ServicePath: PCUNICODE_STRING, mu
             }
             pLibModule
         })
-    }) else {
-        *LibModule = core::ptr::null_mut();
-        return STATUS_INSUFFICIENT_RESOURCES;
-    };
+    });
 
     // We've just created a library, time to load the actual driver
     if loadNeeded != 0 {
@@ -260,10 +257,10 @@ pub unsafe extern "C" fn LibraryFindOrLoad(mut ServicePath: PCUNICODE_STRING, mu
 #[no_mangle]
 pub unsafe extern "C" fn LibraryReference(LibModule: PLIBRARY_MODULE) {
     with_token::<BelowDispatch, _>(|mut run| {
-        run.with_resource(&raw mut WdfLdrGlobals.LoadedModulesListLock, Mode::Exclusive, true, || {
+        run.with_exclusive_resource(&raw mut WdfLdrGlobals.LoadedModulesListLock, || {
             InterlockedIncrement(core::ptr::addr_of_mut!((*LibModule).LibraryRefCount) as *mut i32);
         })
-    }).expect("waiting ERESOURCE acquisition cannot fail");
+    });
 }
 #[no_mangle]
 pub unsafe extern "system" fn LibraryReleaseReference(mut LibModule: PLIBRARY_MODULE) {
@@ -292,7 +289,7 @@ pub unsafe extern "C" fn LibraryDereference(LibModule: PLIBRARY_MODULE) {
     let mut cleanupNeeded: BOOLEAN = FALSE;
 
     with_token::<BelowDispatch, _>(|mut run| {
-        run.with_resource(&raw mut WdfLdrGlobals.LoadedModulesListLock, Mode::Exclusive, true, || {
+        run.with_exclusive_resource(&raw mut WdfLdrGlobals.LoadedModulesListLock, || {
             if InterlockedDecrement(core::ptr::addr_of_mut!((*LibModule).LibraryRefCount) as *mut ::core::ffi::c_long) == 0 {
                 if IsListEmpty(core::ptr::addr_of_mut!((*LibModule).LibraryListEntry)) == 0 {
                     RemoveEntryList(core::ptr::addr_of_mut!((*LibModule).LibraryListEntry));
@@ -301,7 +298,7 @@ pub unsafe extern "C" fn LibraryDereference(LibModule: PLIBRARY_MODULE) {
                 }
             }
         })
-    }).expect("waiting ERESOURCE acquisition cannot fail");
+    });
 
     if cleanupNeeded != 0 {
         if !(*LibModule).LibraryInfo.is_null() {
@@ -416,18 +413,15 @@ pub unsafe extern "C" fn LibraryLinkInClient(LibModule: PLIBRARY_MODULE, Service
         }
     }
 
-    if with_token::<BelowDispatch, _>(|mut run| {
-        run.with_resource(&raw mut (*LibModule).ClientsListLock, Mode::Exclusive, true, || {
+    with_token::<BelowDispatch, _>(|mut run| {
+        run.with_exclusive_resource(&raw mut (*LibModule).ClientsListLock, || {
             InsertHeadList(
                 core::ptr::addr_of_mut!((*LibModule).ClientsListHead),
                 core::ptr::addr_of_mut!((*clientModule).LibListEntry),
             );
             InterlockedIncrement(core::ptr::addr_of_mut!((*LibModule).ClientRefCount));
         })
-    }).is_none() {
-        ClientFree(clientModule);
-        return STATUS_INSUFFICIENT_RESOURCES;
-    }
+    });
 
     *OutClientModule = clientModule;
     return STATUS_SUCCESS;
