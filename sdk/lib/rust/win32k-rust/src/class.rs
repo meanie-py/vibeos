@@ -102,7 +102,7 @@ unsafe fn UserHeapFree(lpMem: *mut c_void) -> u8 {
 }
 // IsCallProcHandle (class.h): high 16 bits == 0xFFFF.
 #[inline(always)]
-unsafe fn IsCallProcHandle(lpWndProc: WNDPROC) -> BOOL {
+fn IsCallProcHandle(lpWndProc: WNDPROC) -> BOOL {
     let v = lpWndProc.map(|f| f as usize).unwrap_or(0);
     ((v & 0xFFFF0000) == 0xFFFF0000) as BOOL
 }
