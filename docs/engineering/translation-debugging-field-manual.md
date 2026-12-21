@@ -11211,6 +11211,20 @@ uniata, finding no PnP device, legacy-probed the same AHCI registers. Legacy IDE
 `VIBEOS_ATA_STACK` is on. install-smoke's `_check_one_storage_owner` fails any boot that starts
 uniata while pciide takes a PCI controller. **Repro:** `install-smoke --arch amd64-bios --target sata`.
 
+### One driverless device stops every later device install: its wizard is on a hidden desktop
+
+**Symptom.** `CMP_WaitNoPendingInstallEvents` never returns on an installed system. umpnpmgr logs a
+second `Installing:` for a device whose first try failed with 259, and its rundll32 never exits.
+The screen shows no wizard. **Cause.** Outside setup umpnpmgr retries with newdev's "New Hardware
+Wizard" and waits for it without a timeout. It started rundll32 under the shell's token with
+`lpDesktop` NULL, as the C does. Winlogon's boot path runs explorer as SYSTEM, and for a SYSTEM
+process that names no desktop `IntResolveDesktop` refuses WinSta0 and picks
+`Service-0x0-3e7$`, so nobody could close the wizard. **Fix.** umpnpmgr names `WinSta0\Default`.
+The wizard still waits for an answer, by design: an unattended run must cancel it (sysfbprobe does)
+or set the `SuppressNewHWUI` policy. **Lesson.** A process a service starts for the user must name
+the user's desktop. When a wait has no visible owner, take a screenshot first, then ask which window
+station the process is on.
+
 ### A boot driver never gets devices enumerated before it loaded: setup hangs on a real PCH
 **Symptom.** Text setup on a real Intel board (OptiPlex 9020) wedges right after `[UNIATA]
 HwInitialize done`, with `[SCSIPORT] connect intr: level=10` where the livecd shows `level=18`;
