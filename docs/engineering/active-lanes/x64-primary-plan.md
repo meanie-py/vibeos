@@ -1035,6 +1035,15 @@ ladder guests, `mkramdisk.sh`'s FEX staging for arm64, and the `build_arch: i386
   build-i386, and wow64cpu stages it from there. Owed: user32 msg, sysparams and win hang under
   WoW64 (each hit the sweep's 120 s kill on gate `20261220-195317-kk5Kc4`) and are skipped in
   the payload's build.sh; the 14 failing subtests.
+- **P2's tail done (2026-12-21, branch `wow64-p2-tail`):** msxml3 and the 21 `portwinetest`
+  suites joined user32 in `wow64-wine:amd64`, as i386 exes in the test tree rather than as
+  `build_arch: i386` pair variants: one list, `tools/payloads/wow64winetest/suites.txt`, read
+  by the gate's test-tree build (`gate_child::wow64_suites`), build.sh and the staging (build.sh
+  refuses a listed suite with no staging line). The test tree builds the 23 in ~5 min cold, a
+  no-op warm. First run (smoke `20261221-080241-aX2uld`): 55 subtests, 23 PASS (now the
+  ratchet; user32 `edit` newly passes), 32 FAIL, 0 timeouts, payload stage 667 s. Owed: the 32
+  failures sorted into "fails natively too" (the DLL) and "fails only under WoW64" (the
+  marshalling), which needs the same suites run on native amd64 from an amd64 test tree.
 - Both lanes on one gate (i386+amd64, `--no-build`, both forced): 17m08s against ~4 min without
   them, all overlapped; appstorm32 is the long pole (985 s).
 - P3's stretch starts when batch 476 lands.
