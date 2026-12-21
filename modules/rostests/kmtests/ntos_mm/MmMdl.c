@@ -392,9 +392,129 @@ TestProtoFaultOutOfMemory(VOID)
     ObDereferenceObject(SectionObject);
 }
 
+/*
+ * vibeos: committing memory while physical memory is exhausted. The commit holds the
+ * process's address space lock and needs page table pages. The balancer, looking for
+ * pages, trims the same process's image pages and takes the same lock. A committer that
+ * waits for the balancer there never wakes, and neither does the balancer, so every
+ * later out-of-pages fault in the system hangs too (seen as services.exe stuck holding
+ * the loader lock). The commit must finish once the pages are given back.
+ */
+#define OOM_COMMIT_STRIDE (4 * 1024 * 1024) /* a new page table on every arch */
+#define OOM_COMMIT_COUNT 8
+
+typedef struct _OOM_COMMIT_CONTEXT
+{
+    PEPROCESS Process;
+    PVOID Base;
+    KEVENT Go;
+    NTSTATUS Status;
+    volatile LONG Done;
+} OOM_COMMIT_CONTEXT, *POOM_COMMIT_CONTEXT;
+
+/* Not on the stack: a worker that never returns outlives the test */
+static OOM_COMMIT_CONTEXT OomCommit;
+
+static KSTART_ROUTINE OomCommitWorker;
+static
+VOID
+NTAPI
+OomCommitWorker(
+    _In_ PVOID Context)
+{
+    POOM_COMMIT_CONTEXT Ctx = Context;
+    KAPC_STATE ApcState;
+    NTSTATUS Status = STATUS_SUCCESS;
+    ULONG i;
+
+    KeStackAttachProcess((PKPROCESS)Ctx->Process, &ApcState);
+    KeWaitForSingleObject(&Ctx->Go, Executive, KernelMode, FALSE, NULL);
+    for (i = 0; i < OOM_COMMIT_COUNT && NT_SUCCESS(Status); i++)
+    {
+        PVOID Address = (PUCHAR)Ctx->Base + i * OOM_COMMIT_STRIDE;
+        SIZE_T Size = PAGE_SIZE;
+
+        Status = ZwAllocateVirtualMemory(ZwCurrentProcess(), &Address, 0, &Size,
+                                         MEM_COMMIT, PAGE_READWRITE);
+    }
+    Ctx->Status = Status;
+    KeUnstackDetachProcess(&ApcState);
+    InterlockedExchange(&Ctx->Done, 1);
+}
+
+static
+VOID
+TestCommitOutOfMemory(VOID)
+{
+    static const SIZE_T ChunkSizes[] = { 32 * 1024 * 1024, 64 * 1024, PAGE_SIZE };
+    PHYSICAL_ADDRESS LowAddress, HighAddress, SkipBytes;
+    LARGE_INTEGER Timeout;
+    SIZE_T Size = OOM_COMMIT_COUNT * OOM_COMMIT_STRIDE;
+    PKTHREAD Thread;
+    NTSTATUS Status;
+    ULONG Count = 0, i, c;
+    LONG DoneWhileDrained;
+
+    LowAddress.QuadPart = 0;
+    HighAddress.QuadPart = -1;
+    SkipBytes.QuadPart = 0;
+
+    OomCommit.Process = PsGetCurrentProcess();
+    OomCommit.Base = NULL;
+    OomCommit.Status = STATUS_PENDING;
+    OomCommit.Done = 0;
+    KeInitializeEvent(&OomCommit.Go, NotificationEvent, FALSE);
+    Status = ZwAllocateVirtualMemory(ZwCurrentProcess(), &OomCommit.Base, 0, &Size,
+                                     MEM_RESERVE, PAGE_READWRITE);
+    ok_eq_hex(Status, STATUS_SUCCESS);
+    if (skip(NT_SUCCESS(Status), "No reservation\n"))
+        return;
+
+    Thread = KmtStartThread(OomCommitWorker, &OomCommit);
+    if (!skip(Thread != NULL, "No thread\n"))
+    {
+        for (c = 0; c < sizeof(ChunkSizes) / sizeof(ChunkSizes[0]); c++)
+        {
+            while (Count < OOM_MAX_MDLS)
+            {
+                OomMdls[Count] = MmAllocatePagesForMdl(LowAddress, HighAddress, SkipBytes, ChunkSizes[c]);
+                if (OomMdls[Count] == NULL)
+                    break;
+                Count++;
+            }
+        }
+
+        KeSetEvent(&OomCommit.Go, IO_NO_INCREMENT, FALSE);
+        Timeout.QuadPart = -250 * 10 * 1000; /* 250 ms: keep the drained window short */
+        KeWaitForSingleObject(Thread, Executive, KernelMode, FALSE, &Timeout);
+        DoneWhileDrained = OomCommit.Done;
+        trace("Commit %s while memory was drained\n", DoneWhileDrained ? "completed" : "was waiting");
+
+        for (i = 0; i < Count; i++)
+        {
+            MmFreePagesFromMdl(OomMdls[i]);
+            ExFreePoolWithTag(OomMdls[i], 0);
+            OomMdls[i] = NULL;
+        }
+
+        Timeout.QuadPart = -15LL * 1000 * 10 * 1000;
+        Status = KeWaitForSingleObject(Thread, Executive, KernelMode, FALSE, &Timeout);
+        ok_eq_hex(Status, STATUS_SUCCESS);
+        if (skip(Status == STATUS_SUCCESS, "Commit deadlocked against the balancer\n"))
+            return;
+        KmtFinishThread(Thread, NULL);
+        ok(OomCommit.Status != STATUS_PENDING, "Worker never set its status\n");
+    }
+
+    Size = 0;
+    Status = ZwFreeVirtualMemory(ZwCurrentProcess(), &OomCommit.Base, &Size, MEM_RELEASE);
+    ok_eq_hex(Status, STATUS_SUCCESS);
+}
+
 START_TEST(MmMdl)
 {
     TestMmAllocatePagesForMdl();
     TestMmBuildMdlForNonPagedPool();
     TestProtoFaultOutOfMemory();
+    TestCommitOutOfMemory();
 }
