@@ -19,5 +19,8 @@ path = "src/lib.rs"
 crate-type = ["staticlib"]
 
 [dependencies]
+# C-variadic entry points: va_entry! thunks (src/va_entries.rs); the `_v` twins pass the va_list
+# on to the CRT formatters, so no rust-pullers.
+varargs-rust = { path = "../varargs-rust" }
 panic-common = { path = "../panic-common", features = ["kernel"] }
 ntkrnl-sys = { path = "../ntkrnl-sys" }

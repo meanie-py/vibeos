@@ -1,0 +1,18 @@
+# vamods — riched20 + rpcrt4 `...` entries on va_entry! thunks: one known-value check each.
+#   tools/payloads/vamods/build.sh {arch}
+#   VIBEOS_PAYLOAD=vamods ./vibeos-cli build --arch {arch}
+#   ./vibeos-cli smoke --arch {arch} --payload vamods
+name: vamods
+description: "riched20 ME_StreamOutPrint + rpcrt4 NdrMesProcEncodeDecode as va_entry! thunks"
+
+build_hint: "tools/payloads/vamods/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/vamods/vamods-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/vamods.exe
+
+test:
+  launch_marker: "[VAMODS] done"
+  pass_marker: "[VAMODS] done PASS"
+  launch_drain_secs: 300

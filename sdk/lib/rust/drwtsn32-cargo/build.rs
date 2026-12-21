@@ -47,7 +47,7 @@ fn main() {
 
     Linker::new(target_json)
         .rust_staticlib("drwtsn32-rust")
-        .c_from_compile_db("drwtsn32_shims", &["base/applications/drwtsn32/rust_cohab_stub.cpp", "base/applications/drwtsn32/rust_varargs_shim.c"])
+        .c_from_compile_db("drwtsn32_shims", &["base/applications/drwtsn32/rust_cohab_stub.cpp"])
         .rc("base/applications/drwtsn32/drwtsn32.rc", rc_includes, rc_flags, rc_defines)
         .import_lib("dll/win32/dbghelp/dbghelp.spec", "dbghelp.dll", "dbghelp")
         .import_lib("dll/win32/psapi/psapi.spec", "psapi.dll", "psapi")
