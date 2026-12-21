@@ -84,7 +84,9 @@ user-mode module livecd carries, and no kernel, HAL, driver, boot loader or boot
 SysWOW64, the ladder guests, the system32 twins and arm64's FEX staging read from build-i386,
 so it is all amd64/arm64 builds need of it (x64-primary-plan.md, cut step 2). It drops the dir's
 boot stamp first (its media is no longer current), writes none, and cannot be combined with
-`--headers-only`, `--extra-target` or `--publish-seed`; other arches refuse it.
+`--headers-only`, `--extra-target` or `--publish-seed`; other arches refuse it. It leaves a
+receipt named `<tree>.i386-usermode.json`, which `build_arch: i386` payloads (appstorm32 and
+the like) accept as "built from this tree"; readers of the full `.i386.json` receipt are unaffected.
 
 Compile the boot media for one arch, lint the binary, index symbols, and write a
 provenance stamp.

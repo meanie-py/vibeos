@@ -776,7 +776,9 @@ def _bind(name: str, kind: str, exhaustive: bool, seeded: bool = False) -> _Bind
         # indistinguishable — both sides would "agree" on a value neither produced. The
         # sentinel is odd and huge so it cannot be a plausible count or errno.
         ty = "usize" if kind == SIZE_OUT else "i32"
-        sen = "0x5A5A_5A5A_5A5A_5A5Ausize" if kind == SIZE_OUT else "0x5A5A_5A5Ai32"
+        # 0x5A in every byte at the target's width: a 64-bit literal does not fit a 32-bit
+        # usize, and the generated cases also run on i686.
+        sen = "(usize::MAX / 0xFF * 0x5A)" if kind == SIZE_OUT else "0x5A5A_5A5Ai32"
         # Declared per-iteration inside the innermost loop for the same reason the out
         # buffers are: a cell hoisted out keeps the previous iteration's value, so a
         # skipped write silently inherits an answer that happens to be right.
