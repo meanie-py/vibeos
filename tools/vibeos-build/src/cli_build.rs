@@ -552,6 +552,10 @@ pub fn locked(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     if b.mechanism("verify_flags", json!({}))? != true {
         return b.finish();
     }
+    let ninja_log = b.dir.join(".ninja_log");
+    let optional_since_ns = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos());
     for target in strings(&cfg["ninja_targets_optional"]) {
         let cp = b.ninja(
             vec![target.clone()],
@@ -576,10 +580,27 @@ pub fn locked(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         )?;
         return b.finish();
     }
+    // The re-affirm relinks what an optional pass's shared cells re-emitted after the main
+    // pass (98a6588e396: `ninja ntkrnlmp` rebuilt libkernel_rust.a under a finished
+    // ntoskrnl.exe). With no edge in .ninja_log since the optional passes began, they
+    // rewrote nothing, so a re-affirm is a second full no-op ninja: 3.4 s of an unchanged
+    // i386 build, which has no optional targets at all (2026-12-21). Deferred x86-64 guests
+    // keep it, ahead of their restage.
+    let optional_log = std::fs::read_to_string(&ninja_log).unwrap_or_default();
+    let reaffirm = !deferred.is_empty() || crate::build_policy::ninja_log_edges(&optional_log, &b.dir, optional_since_ns) > 0;
+    if !reaffirm {
+        b.stage(
+            "ninja-reaffirm",
+            "ok",
+            "skipped — the optional passes rewrote nothing",
+            0,
+            json!([]),
+        )?;
+    }
+    if reaffirm {
     // What the re-affirm rewrote comes from .ninja_log (build_policy::ninja_log_edges), not
     // from its progress lines, which also count the output-less utility edges (livecd
     // packaging) that run on every invocation, so an idle tree could never read no-op.
-    let ninja_log = b.dir.join(".ninja_log");
     let since_ns = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_nanos());
@@ -640,6 +661,7 @@ pub fn locked(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         0,
         json!([]),
     )?;
+    }
     // A build that has just finished must have nothing left to do. A target that is never up
     // to date (an absolute-path depfile, an output rewritten every run, a timestamp from the
     // future) otherwise costs every later build its rebuild in silence: 2bfd14cfd1c's widl
