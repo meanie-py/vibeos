@@ -1330,18 +1330,6 @@ The committed home for open bugs (was: agent MEMORY.md, which other agents never
 Field-manual § pointers hold the full writeups. **Update on state change.**
 Each open entry ends with its owner, plan, next step and done-criterion.
 
-- **WoW64 CSR marshalling: BASESRV and USERSRV are still hand cases (OPEN, filed 2026-12-20 by
-  fex).** CONSRV now goes through a generated table (`wow64-rust/src/wow64/csr_layout.rs`, from
-  `tools/codegen csr-layout`; the `committed_drift` lint re-runs the generator against clang's
-  record layouts for both targets). Before that, a 32-bit console program got no console: the
-  1592-byte 32-bit `CONSRV_API_CONNECTINFO` reached a server expecting 1664 and every console API
-  crossed verbatim (appstorm32 `20261220-144946-6zfgbJ`). BASESRV's connect, CreateProcess and
-  CreateThread are still hand-widened in `wow64_manual.rs`, USERSRV has no rows, and an unknown
-  API still only logs `api xxxxxxxx has NO payload marshaller`.
-  **Owner:** fex. **Plan:** the CONSRV table, made generic over ServerId. **Next:** port the
-  BASESRV hand cases to rows, add the USERSRV rows, and turn the log into a failing test.
-  **Done when:** all three servers go through the table and no CSR API reaches a server unmarshalled.
-
 - **Console control events never reach a 32-bit app's handlers (OPEN, filed 2026-12-21 by fex).**
   Ctrl+C, Ctrl+Break and close run the process's CtrlRoutine on a thread that csrss creates with
   `CreateRemoteThread`. A WoW64 guest's CtrlRoutine is a 32-bit address, and a native thread

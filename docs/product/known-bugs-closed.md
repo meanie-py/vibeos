@@ -2,6 +2,27 @@
 
 The closed half of the "Known bugs & flakes (live registry)" in [`vibeos-roadmap.md`](vibeos-roadmap.md). Entries were moved here **verbatim** on 2026-12-10 (docs audit) when their headline said FIXED / RESOLVED / DONE / CLOSED / RETRACTED, in their original registry order (roughly newest first). Entries the audit found fixed-but-unmarked carry a trailing "Closed by <commit> (verified 2026-12-10)" line. Nothing here is a work item; if one regresses, re-open it by moving it back to the live registry. Line numbers and "entry below/above" references inside the text refer to the old combined file.
 
+- **WoW64 CSR marshalling: BASESRV and USERSRV are still hand cases (FIXED on fex's `wow64-csr-servers`,
+  2026-12-21; filed 2026-12-20 by fex).** CONSRV now goes through a generated table (`wow64-rust/src/wow64/csr_layout.rs`, from
+  `tools/codegen csr-layout`; the `committed_drift` lint re-runs the generator against clang's
+  record layouts for both targets). Before that, a 32-bit console program got no console: the
+  1592-byte 32-bit `CONSRV_API_CONNECTINFO` reached a server expecting 1664 and every console API
+  crossed verbatim (appstorm32 `20261220-144946-6zfgbJ`). BASESRV's connect, CreateProcess and
+  CreateThread are still hand-widened in `wow64_manual.rs`, USERSRV has no rows, and an unknown
+  API still only logs `api xxxxxxxx has NO payload marshaller`.
+  **Owner:** fex. **Plan:** the CONSRV table, made generic over ServerId. **Next:** port the
+  BASESRV hand cases to rows, add the USERSRV rows, and turn the log into a failing test.
+  **Done when:** all three servers go through the table and no CSR API reaches a server unmarshalled.
+  **Closed:** `tools/codegen csr-layout` now reads all four servers' dispatch tables (`SERVERS`:
+  csrsrv, basesrv, consrv, usersrv), so every dispatched API and every connect struct has a row
+  (usersrv's `USERCONNECT` needed arrays of a divergent struct). The CreateProcess/CreateThread
+  hand cases are gone; their rows have the measured sizes (140/232, 12/24). vibeos-codegen's
+  `every_dispatched_api_has_a_row` fails when an API has no row, or is copied verbatim while its
+  handler reads the body. Run against the source, without a build. appstorm32 had 4 `NO payload marshaller` lines
+  (GetTempFile) and now has 0 (`20261221-100230-bxsu7z`); con32 17/17 (`20261221-102420-VUDelt`).
+  The BASE_STATIC_SERVER_DATA narrowing at connect stays hand-written: that is the shared
+  section, not a CSR message.
+
 - **amd64-bios: demand-zero fault on an already-valid PTE (FIXED by `55f2eb99b83`, landed 2026-11-01; verified 2026-12-21 by 1,738 soak boots; smp-bringup;
   root cause by code reading, the race has not been reproduced on demand).** Cause: the 64-bit
   self-map branch of `MmArmAccessFault` (a kernel fault on a page-table VA) built user

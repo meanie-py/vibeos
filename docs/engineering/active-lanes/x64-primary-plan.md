@@ -792,8 +792,9 @@ child open until the parent has collected rung 7.
 >    `comserv32` (5 script-stack ProgIDs, i386 images) PASS; reg32 unchanged.
 > 3. **cmd: no window.** DONE on `wow64-cmd-window`: a generated CONSRV table marshals the
 >    connect and every console API, and consrv hands a WoW64 process's second (guest kernel32)
->    connect the console it already has. Probe `con32` 17/17. BASESRV/USERSRV rows and guest
->    ctrl-handler delivery stay open (roadmap Known bugs).
+>    connect the console it already has. Probe `con32` 17/17. BASESRV/USERSRV rows: DONE on
+>    `wow64-csr-servers` (all four servers from the generated table, a failing test for any
+>    API without a row). Guest ctrl-handler delivery: smp-bringup's `wow64-ctrl-events`.
 > 4. **drwtsn32: no window.** DONE on `wow64-cmd-window`: not a CSR gap. The WoW64 WINDOWPROC
 >    callback refused a 646-byte WM_NCCREATE (a fixed 512-byte cap); now bounded by its buffer.
 >    appstorm32 54/55 (`20261221-055236-90kEMj`); dxdiag and iexplore pass too.
@@ -839,7 +840,7 @@ closure of the graded guests alone is 293 modules, so "linked" is no measure of 
 | Kernel-mode conformance (the kmtest ratchet) | Runs on amd64 and arm64 already | None for user mode: it retires with the kernel |
 | Every NT syscall a 32-bit program makes reaches the kernel natively | Through the WoW64 syscall tables: a generated thunk, or a hand marshaller (`Wow64ManualDispatch`) for an entry left `None` | **4 of 303** nt entries have neither: NtQueryQuotaInformationFile, NtSetQuotaInformationFile, NtReadFileScatter, NtWriteFileGather. Each fails loud by name at runtime (STATUS_INVALID_SYSTEM_SERVICE), never passes through. Ratchet: lint `wow64_thunk_coverage`, baseline `tools/lint-baseline/wow64_thunk_coverage.txt` (2026-12-20). **Owner:** wow64-amd64 (fex). |
 | Every USER/GDI call reaches win32k natively | The win32k table, same scheme | **75 of 740** entries have neither, failing loud the same way, in two groups. (a) **12 app-visible:** NtUserGetCursorInfo, GetGUIThreadInfo, TrackMouseEvent, GetComboBoxInfo, GetMenuBarInfo, ChangeDisplaySettings, SetCursorContents, InitTask, ValidateHandleSecure, ValidateTimerCallback; NtGdiAddEmbFontToDC, NtGdiFONTOBJ_cGetGlyphs. **Owner:** wow64-amd64 (fex). (b) **63 DirectDraw/D3DKMT/DxEng:** NtGdiDd*, NtGdiDdDDI*, NtGdiDvp*, NtGdiDxgGenericThunk, NtDxEngGetRedirectionBitmap. **Owner:** upstream-sync, which owns the DX suites (assigned by control-plane 2026-12-21). Low priority; first step: find which 32-bit apps actually reach these calls. Same ratchet. |
-| A 32-bit process's CSR messages reach csrss | The manual marshaller widens CSR messages by server | BASESRV: widened (CreateProcess, the connect info). **CONSRV: none** (fex's find). **USERSRV: none.** Not in the ratchet: a CSR message is not a table entry. **Owner:** wow64-amd64 (fex), who is making the table cover all three servers. |
+| A 32-bit process's CSR messages reach csrss | The manual marshaller widens CSR messages by server | All four servers (csrsrv, basesrv, consrv, usersrv) go through the generated table (`tools/codegen csr-layout`). Ratchet: vibeos-codegen `every_dispatched_api_has_a_row`. **Owner:** wow64-amd64 (fex). |
 | Device IOCTLs from 32-bit callers | `NtDeviceIoControlFile` passes buffers through; a pointer-bearing IOCTL needs widening in user mode (wow64-rust `Wow64pIoControl`: the afd codes) or an `IoIs32bitProcess` arm in its driver | smp-bringup audited every driver on the amd64 media (2026-12-21); their per-driver IOCTL table in this plan is the record. Live driver arms: classpnp, cdrom pass-through, sptilib (SCSI/ATA pass-through for scsiport, atapi and usbstor); fastfat's arms are behind an unenabled `wow64` feature and cdfs's is commented-out C. Real gaps: KS (KSPIN_CONNECT, KSSTREAM_HEADER 48 vs 56) and netstack ICMP_ECHO_REPLY. **Owner:** smp-bringup. |
 
 ### Driver IOCTLs a 32-bit process sends: which have a 32-bit path (audit 2026-12-21)
