@@ -27,6 +27,8 @@ const PRIME: &[&str] = &["host-tools", "asm", "psdk", "xdk", "bugcodes", "errcod
 /// The RPC client headers widl writes beside the modules that include them (`*_c.h`). No PRIME
 /// target makes them, and scan_struct_vs_clang compiles C that includes six (dnsapi's and
 /// advapi32's), so a headers-only tree could not probe those structs.
+/// The ninja target `build --usermode` builds (sdk/cmake/CMakeMacros.cmake).
+pub const USERMODE_TARGET: &str = "usermode";
 fn client_headers(build_ninja: &str) -> Vec<String> {
     let mut out: Vec<String> = build_ninja
         .lines()
@@ -236,6 +238,11 @@ pub fn locked(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     // Both partial builds skip everything that serves media: payload staging, WoW64 guests,
     // the arm64 CPU, and (after ninja-prime) the livecd pass and its stamp.
     let partial = headers || tests;
+    // `--usermode` (i386 only): the `usermode` target (vibeos_add_usermode_target in
+    // sdk/cmake/CMakeMacros.cmake) in place of livecd. Everything amd64's SysWOW64, the
+    // ladder, the system32 twins and arm64's FEX staging read from build-i386, and no kernel,
+    // HAL, driver, boot loader or boot media.
+    let usermode = args["usermode"] == true;
     let artifact_env = &a["artifact_env"];
     // The tree `git add -A` would commit; None when git cannot say (never fatal here).
     let start = json!(crate::warmth::worktree_tree(b.repo).ok());
@@ -325,9 +332,12 @@ pub fn locked(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
                 return b.finish();
             }
         }
-        stamped = b.mechanism("stage_payloads", json!({}))?;
-        if stamped.is_null() {
-            return b.finish();
+        // Payloads ride boot media; a user-mode build makes none.
+        if !usermode {
+            stamped = b.mechanism("stage_payloads", json!({}))?;
+            if stamped.is_null() {
+                return b.finish();
+            }
         }
     }
     if cold {
@@ -441,6 +451,24 @@ pub fn locked(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
             "headers-only",
             "warn",
             "partial build; no boot media or stamp",
+            0,
+            json!([]),
+        )?;
+        return b.finish();
+    }
+    if usermode {
+        let cp = b.ninja(vec![USERMODE_TARGET.into()], "ninja-usermode", timeout, false)?;
+        if cp["returncode"] != 0 {
+            b.fail_command("ninja-usermode", &cp, "")?;
+            return b.finish();
+        }
+        b.stage("ninja-usermode", "ok", USERMODE_TARGET, 0, json!([]))?;
+        b.host
+            .call("set_run", json!({"extra":{"partial":"usermode"}}))?;
+        b.stage(
+            "usermode",
+            "warn",
+            "user mode only: no kernel, boot media or stamp (amd64/arm64 stage SysWOW64 from it)",
             0,
             json!([]),
         )?;

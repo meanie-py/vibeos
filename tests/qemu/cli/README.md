@@ -74,6 +74,14 @@ source tree it built. A payload that stages a Wine test exe takes it from there
 A/B control never puts the exe on that dir's media. `prune` deletes these dirs as rebuildable.
 Cold, user32 builds in about 70 s (199 MiB); a warm rerun is a no-op.
 
+`build --arch i386 --usermode` builds the `usermode` ninja target in place of `livecd`: every
+user-mode module livecd carries, and no kernel, HAL, driver, boot loader or boot media
+(`vibeos_add_usermode_target`, sdk/cmake/CMakeMacros.cmake). That is everything amd64's
+SysWOW64, the ladder guests, the system32 twins and arm64's FEX staging read from build-i386,
+so it is all amd64/arm64 builds need of it (x64-primary-plan.md, cut step 2). It drops the dir's
+boot stamp first (its media is no longer current), writes none, and cannot be combined with
+`--headers-only`, `--extra-target` or `--publish-seed`; other arches refuse it.
+
 Compile the boot media for one arch, lint the binary, index symbols, and write a
 provenance stamp.
 

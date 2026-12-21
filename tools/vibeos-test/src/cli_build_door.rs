@@ -36,6 +36,8 @@ pub fn build(repo: &Path, _env: &Environment, args: &Value) -> Result<u8> {
             "build-headers"
         } else if tests {
             "build-tests"
+        } else if args["usermode"] == true {
+            "build-usermode"
         } else {
             "build"
         },
@@ -873,6 +875,8 @@ fn closing_ninja(args: &Value) -> &'static str {
         "ninja-prime"
     } else if args["test_tree"] == true {
         "ninja-tests"
+    } else if args["usermode"] == true {
+        "ninja-usermode"
     } else {
         "ninja"
     }
