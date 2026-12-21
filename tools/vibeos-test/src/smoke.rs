@@ -478,7 +478,6 @@ pub fn one_boot(root: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     let arch = text(a, "arch");
     let boot_arch = if text(a, "boot_arch").is_empty() {
         match arch {
-            "i386" => "i386-uefi",
             "amd64" => "amd64-uefi",
             _ => arch,
         }

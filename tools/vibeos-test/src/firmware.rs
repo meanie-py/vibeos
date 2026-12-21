@@ -103,8 +103,6 @@ pub fn ensure(root: &Path, name: &str) -> Result<PathBuf> {
 pub fn names_for(arch: &str) -> &'static [&'static str] {
     if arch.starts_with("arm64") {
         &["QEMU_EFI.fd", "efivars.fd"]
-    } else if arch.starts_with("i386") {
-        &["OVMF32_CODE.fd", "OVMF32_VARS.fd"]
     } else {
         &[]
     }

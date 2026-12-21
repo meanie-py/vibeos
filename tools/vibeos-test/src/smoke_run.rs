@@ -24,7 +24,8 @@ pub fn vm_arch(s: &str) -> Result<String> {
         return Ok(s.into());
     }
     Ok(match base_arch(s).as_str() {
-        "i386" => "i386-uefi",
+        // i386 is a build arch only (x64-primary-plan.md D1, cut step 5).
+        "i386" => return Err(Error::new("i386 no longer boots (native i386 retired, x64-primary-plan.md D1); its user mode runs under WoW64 on amd64")),
         "amd64" => "amd64-uefi",
         "arm64" => "arm64",
         _ => return Err(Error::new(format!("unknown smoke arch {s}"))),
@@ -546,8 +547,6 @@ fn qemu_preflight(c: &mut Context<'_>, boot_arch: &str) -> Result<Value> {
     )?;
     let qemu = if boot_arch.starts_with("arm64") {
         "qemu-system-aarch64"
-    } else if boot_arch.starts_with("i386") {
-        "qemu-system-i386"
     } else {
         "qemu-system-x86_64"
     };
@@ -963,20 +962,6 @@ pub fn smoke(root: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
             },
             json!([]),
         )?
-    }
-    if flag(options, "isa_ide") {
-        if arch != "i386" {
-            return fail_preflight(
-                &mut c,
-                "BAD_ARGS",
-                "isa-ide",
-                "--isa-ide is i386-only (legide)",
-                json!([]),
-            );
-        }
-        c.set_env("VIBEOS_QEMU_ISA_IDE", "1")?;
-        c.token("LEGIDE_DETECT")?;
-        c.stage("isa-ide", "warn", "disk on ISA IDE 0x1E8 IRQ 11", json!([]))?
     }
     if let Some(gic) = options.get("gic").filter(|v| !v.is_null()) {
         let gic = gic.as_i64().ok_or("gic must be an integer")?;
