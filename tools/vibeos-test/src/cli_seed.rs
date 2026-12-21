@@ -51,6 +51,22 @@ const TOOLCHAIN: &str = ".build-tools/llvm-mingw";
 /// its seeded and cold media differed (fixed on x64-guests-edge); its proofs rerun after that lands.
 pub const LANDED: [&str; 2] = ["i386", "arm64"];
 
+/// Whether `build --arch <arch> --seed` could start here: a snapshot is published for `arch`
+/// and its commit is behind HEAD. Ok(commit), or why not. The toolchain is checked by the
+/// build itself; this is what a caller can say before it starts one.
+pub fn usable(repo: &Path, arch: &str, root: &Path) -> Result<String> {
+    let path = root.join(arch).join("seed.json");
+    if !path.is_file() {
+        return Err(format!("no published {arch} build in {}", root.display()));
+    }
+    let record: Value =
+        serde_json::from_slice(&at(&path, fs::read(&path))?).map_err(|e| format!("{}: {e}", path.display()))?;
+    let commit = record["commit"].as_str().ok_or(format!("{} has no commit", path.display()))?;
+    git(repo, &["merge-base", "--is-ancestor", commit, "HEAD"])
+        .map_err(|_| format!("the published {arch} build's commit {commit} is not an ancestor of HEAD"))?;
+    Ok(commit.to_owned())
+}
+
 /// Where snapshots live: on the worktrees' filesystem, since only there can they be reflinks.
 pub fn root() -> Result<PathBuf> {
     if let Some(dir) = std::env::var_os("VIBEOS_SEED_DIR").filter(|d| !d.is_empty()) {
@@ -510,6 +526,24 @@ mod tests {
             write(&a, s, "{}");
         }
         (tmp, a, b, seeds)
+    }
+
+    #[test]
+    fn usable_says_why_a_seed_cannot_start_before_any_build_runs() {
+        let (_tmp, a, b, seeds) = lanes();
+        let none = usable(&b, "i386", &seeds).unwrap_err();
+        assert!(none.contains("no published i386 build"), "{none}");
+        publish(&a, "i386", &seeds, &seeds.join("store")).unwrap();
+        let head = git_line(&a, &["rev-parse", "HEAD"]).unwrap();
+        assert_eq!(usable(&b, "i386", &seeds).unwrap(), head);
+        // A lane behind the published commit cannot seed from it.
+        run(&a, &["commit", "-q", "--allow-empty", "-m", "two"]);
+        let ahead = seeds.join("i386/seed.json");
+        let mut record: Value = serde_json::from_slice(&fs::read(&ahead).unwrap()).unwrap();
+        record["commit"] = json!(git_line(&a, &["rev-parse", "HEAD"]).unwrap());
+        fs::write(&ahead, record.to_string()).unwrap();
+        let behind = usable(&b, "i386", &seeds).unwrap_err();
+        assert!(behind.contains("is not an ancestor of HEAD"), "{behind}");
     }
 
     #[test]
