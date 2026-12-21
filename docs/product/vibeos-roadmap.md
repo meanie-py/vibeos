@@ -1398,17 +1398,6 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   **Owner:** none (ole32). **Plan:** this entry. **Next:** a TRACE build of the create path to
   name the failing step. **Done when:** vashim's msi check runs (no SKIP line) on all three arches.
 
-- **A 32-bit hook procedure never runs under WoW64 on amd64 (OPEN, filed 2026-12-21 from
-  upstream-sync's Direct3D probe).** win32k callback 4, `USER32_CALLBACK_HOOKPROC`, has no 64→32
-  marshaller, so a hook a 32-bit program installs with `SetWindowsHookEx` fails loud when win32k
-  calls it (`[WOW64CB] callback 4 NEEDS 64->32 MARSHALLER`; 2,114 such lines in the
-  `d3dwinetest32` probe, where wined3d hooks its focus window's messages). Any 32-bit program
-  that installs a hook hits it, not only Direct3D.
-  **Owner:** upstream-sync (its plan's Next). **Plan:**
-  [`upstream-sync-plan.md`](../engineering/active-lanes/upstream-sync-plan.md) (the 32-bit
-  DirectX probe). **Next:** a 64→32 marshaller for callback 4. **Done when:** the
-  `d3dwinetest32` probe logs no callback-4 marshaller line.
-
 - **Measuring text in a bitmap font hangs the thread (fix on `font-charmap-lock`, not yet landed;
   filed 2026-12-20, owner: upstream-sync).** Symptom: a thread that called GetCharWidth or
   GetCharABCWidths never returns from its next call on the same font; the census shows one

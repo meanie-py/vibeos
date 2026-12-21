@@ -51,6 +51,8 @@ guest_sets:
       - dll/directx/wine/d3drm/d3drm.dll
       - dll/directx/wine/d3dx9_36/d3dx9_36.dll
       - dll/directx/wine/dxgi/dxgi.dll
+      # dxgi_winetest imports D3D10CreateDevice1; no root above pulls d3d10_1 in.
+      - dll/directx/wine/d3d10_1/d3d10_1.dll
 
 test:
   launch_marker: "[APITEST-SWEEP] done"

@@ -22,6 +22,22 @@ The closed half of the "Known bugs & flakes (live registry)" in [`vibeos-roadmap
   (GetTempFile) and now has 0 (`20261221-100230-bxsu7z`); con32 17/17 (`20261221-102420-VUDelt`).
   The BASE_STATIC_SERVER_DATA narrowing at connect stays hand-written: that is the shared
   section, not a CSR message.
+- **A 32-bit hook procedure never runs under WoW64 on amd64 (FIXED 2026-12-21: `9a0e72e0a01`, batch 487; upstream-sync;
+  filed 2026-12-21 from its Direct3D probe).** win32k callback 4, `USER32_CALLBACK_HOOKPROC`, has no 64→32
+  marshaller, so a hook a 32-bit program installs with `SetWindowsHookEx` fails loud when win32k
+  calls it (`[WOW64CB] callback 4 NEEDS 64->32 MARSHALLER`; 2,114 such lines in the
+  `d3dwinetest32` probe, where wined3d hooks its focus window's messages). Any 32-bit program
+  that installs a hook hits it, not only Direct3D.
+  **Owner:** upstream-sync (its plan's Next). **Plan:**
+  [`upstream-sync-plan.md`](../engineering/active-lanes/upstream-sync-plan.md) (the 32-bit
+  DirectX probe). **Next:** a 64→32 marshaller for callback 4. **Done when:** the
+  `d3dwinetest32` probe logs no callback-4 marshaller line.
+  *Closed 2026-12-21 (upstream-sync): callbacks 4 (HOOKPROC) and 5 (EVENTPROC) narrow through
+  safe `CbLayout` tables (`wow64_hookcb.rs`). `d3dwinetest32` run `20261221-072119-4Ojazn` logs no
+  callback-4 line (was 2,114). The `user32hooks32` payload (i386 user32 winetest win, input, msg
+  under WoW64) run `20261221-075500-ON4wah`: msg 23,027 -> 29,946 checks, 987 -> 598 failures;
+  `20261221-113000-yPV9Bl` (with callback 9 and the GetPointerInfo fix) logs no WoW64
+  marshaller line at all. Reopen if either probe logs a callback 4 or 5 marshaller line.*
 
 - **No waveOut devices on amd64 with AC97 (FIXED 2026-12-21: `56ddb715ba5` swenum, `8a18b25d6fa` WoW64 KS, batch 481; smp-bringup).** With QEMU's
   AC97 attached, `waveOutGetNumDevs` was 0 for native and WoW64 callers alike, although ac97.sys

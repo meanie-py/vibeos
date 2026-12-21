@@ -2,7 +2,7 @@ use crate::wow64::wow64_cb_automarshal::LONG;
 use crate::wow64::wow64_cb_automarshal::LONGLONG;
 use crate::wow64::wow64_cb_automarshal::ULONG;
 use crate::wow64::wow64_automarshal::Wow64AutoMarshalDispatch;
-use crate::wow64::wow64_cb_automarshal::Wow64CbFindMarshal;
+use crate::wow64::wow64_cb_automarshal::{cb_down, cb_up, Wow64CbFindMarshal};
 use crate::wow64::csr_layout::CsrLayout;
 use crate::wow64::csr_marshal;
 use crate::wow64::wow64_pfnmap::Wow64pMapClientProc;
@@ -8649,7 +8649,7 @@ unsafe extern "C" fn Wow64Manual_NtUserMessageCall(a: *mut ULONG) -> NTSTATUS {
     let lp32: ULONG = *a.add(3);
     let ri32: ULONG = *a.add(4);
     let FNID: ULONG = *a.add(5);
-    let mut Cbm: *const WOW64_CB_MARSHAL = core::ptr::null::<WOW64_CB_MARSHAL>();
+    let mut Cbm: Option<&WOW64_CB_MARSHAL> = None;
     let mut Payload64: [u8; WOW64_MC_PAYLOAD64_MAX] = [0; WOW64_MC_PAYLOAD64_MAX];
     let mut Dsm64: WOW64_MC_DSM64 = core::mem::zeroed();
     let mut Result64: ULONG_PTR = 0;
@@ -8662,9 +8662,9 @@ unsafe extern "C" fn Wow64Manual_NtUserMessageCall(a: *mut ULONG) -> NTSTATUS {
     if lp32 != 0 && Wow64pMcLParamIsPayload(FNID) != 0
     {
         Cbm = Wow64CbFindMarshal(Msg);
-        if !Cbm.is_null()
+        if let Some(m) = Cbm
         {
-            if ((*Cbm).Size64 as usize) > core::mem::size_of::<[u8; WOW64_MC_PAYLOAD64_MAX]>()
+            if (m.Size64 as usize) > core::mem::size_of::<[u8; WOW64_MC_PAYLOAD64_MAX]>()
             {
                 /* Generated table outgrew the buffer — a codegen change, not a
                  * guest input. Loud, never a silent truncation. */
@@ -8672,7 +8672,7 @@ unsafe extern "C" fn Wow64Manual_NtUserMessageCall(a: *mut ULONG) -> NTSTATUS {
                     b"[WOW64] NtUserMessageCall: msg 0x%lx payload %lu > WOW64_MC_PAYLOAD64_MAX %u \xE2\x80\x94 raise it\n\0"
                         as *const u8 as PCSTR,
                     Msg,
-                    (*Cbm).Size64 as core::ffi::c_ulong,
+                    m.Size64 as core::ffi::c_ulong,
                     core::mem::size_of::<[u8; WOW64_MC_PAYLOAD64_MAX]>() as u32,
                 );
                 return 0;
@@ -8680,14 +8680,15 @@ unsafe extern "C" fn Wow64Manual_NtUserMessageCall(a: *mut ULONG) -> NTSTATUS {
             /* Up() writes only the fields it knows; padding it skips must not
              * reach win32k as stack garbage. */
             i = 0;
-            while i < (*Cbm).Size64 as ULONG
+            while i < m.Size64 as ULONG
             {
                 Payload64[i as usize] = 0 as u8;
                 i = i.wrapping_add(1);
             }
-            ((*Cbm).Up.unwrap_unchecked())(
-                lp32 as ULONG_PTR as *const u8,
-                core::ptr::addr_of_mut!(Payload64) as *mut u8,
+            let _ = cb_up(
+                m.Layout,
+                core::slice::from_raw_parts(lp32 as ULONG_PTR as *const u8, m.Size32 as usize),
+                &mut Payload64[..m.Size64 as usize],
             );
             lParamArg = core::ptr::addr_of_mut!(Payload64) as *mut u8 as PVOID;
         }
@@ -8699,7 +8700,7 @@ unsafe extern "C" fn Wow64Manual_NtUserMessageCall(a: *mut ULONG) -> NTSTATUS {
              * is in this process. Both ULONG_PTR and the pointer ZERO-extend: sign-extending
              * them turns a large-address-aware guest's buffer at or above 2 GiB into a
              * kernel-half address. taskmgr.exe lost a WM_COPYDATA every refresh (every 2 s)
-             * to the failure below. The generated WowCbUp_tagCOPYDATASTRUCT zero-extends too
+             * to the failure below. The generated COPYDATASTRUCT layout zero-extends too
              * since 2026-12-04 (`widens_signed` in tools/vibeos-codegen marshal). */
             let g = lp32 as ULONG_PTR as *const u32;
             let h = core::ptr::addr_of_mut!(Payload64) as *mut u8;
@@ -8754,11 +8755,12 @@ unsafe extern "C" fn Wow64Manual_NtUserMessageCall(a: *mut ULONG) -> NTSTATUS {
     );
 
     /* -- copy back: host 64-bit -> guest 32-bit ---------------------------- */
-    if !Cbm.is_null()
+    if let Some(m) = Cbm
     {
-        ((*Cbm).Down.unwrap_unchecked())(
-            core::ptr::addr_of_mut!(Payload64) as *mut u8,
-            lp32 as ULONG_PTR as *mut u8,
+        let _ = cb_down(
+            m.Layout,
+            &Payload64[..m.Size64 as usize],
+            core::slice::from_raw_parts_mut(lp32 as ULONG_PTR as *mut u8, m.Size32 as usize),
         );
     }
 
@@ -8796,15 +8798,15 @@ unsafe extern "C" fn Wow64Manual_NtUserMessageCall(a: *mut ULONG) -> NTSTATUS {
             },
         );
     }
-    if Wow64TraceSyscalls != 0 && !Cbm.is_null()
+    if let Some(m) = Cbm.filter(|_| Wow64TraceSyscalls != 0)
     {
         DbgPrint(
             b"[WOW64] NtUserMessageCall msg=0x%lx fnid=0x%lx payload 32<->64 (%u<->%u bytes)\n\0"
                 as *const u8 as PCSTR,
             Msg,
             FNID,
-            (*Cbm).Size32 as u32,
-            (*Cbm).Size64 as u32,
+            m.Size32 as u32,
+            m.Size64 as u32,
         );
     }
     return St;

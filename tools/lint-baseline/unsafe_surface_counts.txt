@@ -787,7 +787,7 @@ wmisvc-rust 5
 wmiutils-rust 79
 wmvcore-rust 327
 wordpad-rust 141
-wow64-rust 1149
+wow64-rust 1129
 wow64cpu-rust 10
 wowx64-rust 72
 wpprecorder-rust 14
