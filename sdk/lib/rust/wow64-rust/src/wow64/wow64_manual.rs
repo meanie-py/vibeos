@@ -7553,7 +7553,9 @@ unsafe extern "C" fn Wow64Manual_NtRequestWaitReplyPort(a: *mut ULONG) -> NTSTAT
     return St;
 }
 
-unsafe extern "C" fn Wow64pIoctlBadArg(Who: *const i8, Why: *const i8) -> NTSTATUS {
+// Safe: it only names the status (the diagnostic print is compiled out); the pointers are not read.
+extern "C" fn Wow64pIoctlBadArg(Who: *const i8, Why: *const i8) -> NTSTATUS {
+    let _ = (Who, Why);
     // DbgPrint("[WOW64] %s: malformed 32-bit IOCTL payload: %s\n", Who, Why);
     WOW64_STATUS_INVALID_PARAMETER
 }
