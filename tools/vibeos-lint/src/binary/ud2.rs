@@ -246,6 +246,26 @@ fn find_tool(ctx: &BinaryContext, arch: &str, nm: bool) -> Option<String> {
     }
     None
 }
+fn is_rust(ctx: &BinaryContext, identity: &str, nm: &str, p: &Path) -> Result<Value, String> {
+    let params = json!({"path": p, "tool": nm});
+    ctx.memo("scan_ud2:is_rust", identity, &params, || {
+        let o = ctx.command(nm, &[p.to_string_lossy().into_owned()])?;
+        Ok(json!(o.contains("rust_begin_unwind")))
+    })
+}
+fn kernel_facts(
+    ctx: &BinaryContext,
+    identity: &str,
+    obj: &str,
+    kernel: &Path,
+    arch: &str,
+) -> Result<Value, String> {
+    let params = json!({"path": kernel, "tool": obj, "arch": arch});
+    ctx.memo("scan_ud2:kernel", identity, &params, || {
+        let text = objdump(ctx, obj, kernel, "objdump failed")?;
+        Ok(json!(facts(text.lines().map(str::to_string), arch, None)))
+    })
+}
 fn find_rust_binaries(
     ctx: &BinaryContext,
     nm: &str,
@@ -271,12 +291,7 @@ fn find_rust_binaries(
         .par_iter()
         .map(|p| {
             // Memoized: only this answer is needed, not every binary's symbol table again.
-            let params = json!({"path": p, "tool": nm});
-            let rust = ctx.memo("scan_ud2:is_rust", memo_identity(), &params, || {
-                let o = ctx.command(nm, &[p.to_string_lossy().into_owned()])?;
-                Ok(json!(o.contains("rust_begin_unwind")))
-            })?;
-            let rust = rust
+            let rust = is_rust(ctx, memo_identity(), nm, p)?
                 .as_bool()
                 .ok_or("findings cache for scan_ud2:is_rust: not a bool")?;
             Ok(rust.then(|| p.clone()))
@@ -334,11 +349,7 @@ pub fn run(ctx: &BinaryContext) -> Result<CheckOutput, String> {
     let obj = find_tool(ctx, arch, false).ok_or_else(|| "ERROR: No objdump found".to_string())?;
     let (findings, driver_bad, driver_known, corpus_count, bins_count) =
         rayon::scope(|_| -> Result<_, String> {
-            let params = json!({"path": kernel, "tool": obj, "arch": arch});
-            let k = ctx.memo("scan_ud2:kernel", memo_identity(), &params, || {
-                let text = objdump(ctx, &obj, &kernel, "objdump failed")?;
-                Ok(json!(facts(text.lines().map(str::to_string), arch, None)))
-            })?;
+            let k = kernel_facts(ctx, memo_identity(), &obj, &kernel, arch)?;
             let k: Vec<Value> = serde_json::from_value(k)
                 .map_err(|e| format!("findings cache for scan_ud2:kernel: {e}"))?;
             let nm = find_tool(ctx, arch, true)
@@ -491,6 +502,18 @@ pub fn run(ctx: &BinaryContext) -> Result<CheckOutput, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn remembered_answers_keep_their_findings_and_every_input_misses() {
+        use crate::binary::tests::assert_memo_misses_on_every_input as check;
+        let bad = "0046b360 <MmBad>:\n  46b360: 0f 0b ud2\n";
+        assert_eq!(facts(bad.lines().map(str::to_owned), "i386", None)[0]["expected"], false);
+        check("0046b360 <MmBad>:\n  46b360: c3 retl\n", bad, &|c, id, tool, p| {
+            kernel_facts(c, id, tool, p, "i386").unwrap()
+        });
+        check("T main\n", "T rust_begin_unwind\n", &|c, id, tool, p| {
+            is_rust(c, id, tool, p).unwrap()
+        });
+    }
     #[test]
     fn x86_expected_and_unexpected_ud2() {
         let input="0046b350 <_panic_cold>:\n  46b350: 0f 0b ud2\n0046b360 <MmBad>:\n  46b360: 0f 0b ud2\n";
