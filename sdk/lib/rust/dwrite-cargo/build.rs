@@ -32,7 +32,7 @@ fn main() {
     }
     link
         .rust_staticlib("dwrite-rust")
-        .c_from_compile_db("dwrite_shims", &["dll/directx/wine/dwrite/rust_cohab_stub.c", "dll/directx/wine/dwrite/rust_varargs_shim.c"])
+        .c_from_compile_db("dwrite_shims", &["dll/directx/wine/dwrite/rust_cohab_stub.c"])
         .spec2def("dll/directx/wine/dwrite/dwrite.spec", "dwrite.dll")
         .spec_stubs()
         .import_lib("dll/win32/shell32/shell32.spec", "shell32.dll", "shell32")

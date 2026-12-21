@@ -57,7 +57,7 @@ fn main() {
     }
     link
         .rust_staticlib("msi-rust")
-        .c_from_compile_db("msi_shims", &["dll/win32/msi/rust_cohab_stub.c", "dll/win32/msi/rust_varargs_shim.c", "dll/win32/msi/cond.tab.c", "dll/win32/msi/sql.tab.c", "dll/win32/msi/msiserver_i.c", "dll/win32/msi/winemsi_c.c", "dll/win32/msi/winemsi_s.c", "dll/win32/msi/winemsi_guard.c"])
+        .c_from_compile_db("msi_shims", &["dll/win32/msi/rust_cohab_stub.c", "dll/win32/msi/cond.tab.c", "dll/win32/msi/sql.tab.c", "dll/win32/msi/msiserver_i.c", "dll/win32/msi/winemsi_c.c", "dll/win32/msi/winemsi_s.c", "dll/win32/msi/winemsi_guard.c"])
         .rc("dll/win32/msi/msi.rc", rc_includes, rc_flags, rc_defines)
         .spec2def("dll/win32/msi/msi.spec", "msi.dll")
         .spec_stubs()
