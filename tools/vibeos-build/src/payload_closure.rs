@@ -641,8 +641,20 @@ fn system32_twins(root: &Path, build: &Path) -> Result<Vec<PathBuf>> {
                 .join(", ")
         ));
     }
+    // A `build --usermode` tree leaves out kernel-mode and boot targets on purpose, and the
+    // i386 media lists the kernel under system32 (ntoskrnl.exe, ntkrnlmp.exe). The usermode
+    // target records what it dropped; a program missing from the tree is skipped only when
+    // that list names it (kernel images are never twins). Anything else missing still fails.
+    let dropped: HashSet<String> = fs::read_to_string(build.join("usermode-dropped.txt"))
+        .map(|t| t.lines().map(str::trim).filter(|l| !l.is_empty()).map(str::to_owned).collect())
+        .unwrap_or_default();
     let mut out = Vec::new();
     for (leaf, src) in &i386 {
+        if let Some(("build" | "cell", rel)) = src.split_once(':') {
+            if dropped.contains(rel) && !build.join(rel).exists() {
+                continue;
+            }
+        }
         let p = match src.split_once(':') {
             Some(("build" | "cell", rel)) => build.join(rel),
             Some(("repo", rel)) => root.join(rel),
@@ -871,6 +883,31 @@ mod tests {
             serde_json::json!({"cds": {"livecd": {"entries": e}}}).to_string(),
         )
         .unwrap();
+    }
+    #[test]
+    fn a_usermode_tree_skips_only_the_kernel_images_it_recorded_dropping() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (root, build) = (tmp.path(), tmp.path().join("build-i386"));
+        let both = [
+            ("reactos/system32/cmd.exe", "build:base/shell/cmd/cmd.exe"),
+            ("reactos/system32/ntkrnlmp.exe", "cell:ntoskrnl/ntkrnlmp/ntkrnlmp.exe"),
+            ("reactos/system32/reg.exe", "build:base/applications/cmdutils/reg/reg.exe"),
+        ];
+        media(root, "i386", &both);
+        media(root, "amd64", &both);
+        fs::create_dir_all(build.join("base/shell/cmd")).unwrap();
+        fs::write(build.join("base/shell/cmd/cmd.exe"), pe_with_subsystem(3)).unwrap();
+        fs::create_dir_all(build.join("base/applications/cmdutils/reg")).unwrap();
+        fs::write(build.join("base/applications/cmdutils/reg/reg.exe"), pe_with_subsystem(3)).unwrap();
+        // No kernel built, and nothing says why: still an error.
+        assert!(system32_twins(root, &build).unwrap_err().contains("ntkrnlmp.exe"));
+        // The usermode target recorded dropping it: skipped, and the Win32 programs are twins.
+        fs::write(build.join("usermode-dropped.txt"), "ntoskrnl/ntkrnlmp/ntkrnlmp.exe\n").unwrap();
+        let got = system32_twins(root, &build).unwrap();
+        assert_eq!(got.len(), 2, "{got:?}");
+        // A Win32 program missing without being on the list still fails loud.
+        fs::remove_file(build.join("base/applications/cmdutils/reg/reg.exe")).unwrap();
+        assert!(system32_twins(root, &build).unwrap_err().contains("reg.exe"));
     }
     #[test]
     fn every_win32_system32_program_gets_a_syswow64_twin() {

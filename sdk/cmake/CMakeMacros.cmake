@@ -1014,5 +1014,27 @@ function(vibeos_add_usermode_target)
     string(REPLACE ";" " " _u "${_untyped}")
     file(WRITE ${CMAKE_BINARY_DIR}/usermode-targets.txt
          "# kept ${_nk}, dropped ${_nd}\n# dropped: ${_d}\n# kept with no module type: ${_u}\n${_k}\n")
+    # The files the dropped targets would write, relative to the build dir, one per line:
+    # what a --usermode tree is MISSING on purpose. amd64's system32-twins pass reads every
+    # i386 system32 program to skip the non-Win32 ones, and the media manifest lists the
+    # kernel there (ntoskrnl.exe, ntkrnlmp.exe); it skips a missing file only when this
+    # list names it, and still fails on any other missing program.
+    set(_dropped_files)
+    foreach(_t ${_dropped})
+        get_target_property(_outs ${_t} CARGO_OUTPUTS)
+        if(_outs)
+            foreach(_o ${_outs})
+                file(RELATIVE_PATH _r ${CMAKE_BINARY_DIR} ${_o})
+                list(APPEND _dropped_files ${_r})
+            endforeach()
+        else()
+            get_target_property(_ty ${_t} TYPE)
+            if(_ty MATCHES "^(EXECUTABLE|SHARED_LIBRARY|MODULE_LIBRARY)$")
+                list(APPEND _dropped_files "$<PATH:RELATIVE_PATH,$<TARGET_FILE:${_t}>,${CMAKE_BINARY_DIR}>")
+            endif()
+        endif()
+    endforeach()
+    list(JOIN _dropped_files "\n" _df)
+    file(GENERATE OUTPUT ${CMAKE_BINARY_DIR}/usermode-dropped.txt CONTENT "${_df}\n")
     message(STATUS "usermode: ${_nk} livecd targets kept, ${_nd} kernel-mode/boot dropped (usermode-targets.txt)")
 endfunction()
