@@ -1,14 +1,27 @@
 #!/usr/bin/env bash
-# tools/payloads/vaentry/build.sh — the CRT `...` exports (va_entry! thunks), msvcrt + ucrtbase.
-# Usage: tools/payloads/vaentry/build.sh {i386|amd64|arm64}   Output: vaentry-<arch>.exe
+# tools/payloads/vaentry/build.sh — the va_entry! shape probe: a Rust staticlib (rs/, varargs-rust
+# va_entry! + rust-pullers) linked under a C harness that compares against C va_start.
+# Usage: tools/payloads/vaentry/build.sh [arm64|amd64|i386|all]   Output: vaentry-<arch>.exe
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$HERE/../../.." && pwd)"
 TC="$ROOT/.build-tools/llvm-mingw/bin"
-A="${1:?arch}"
-declare -A CC=( [arm64]=aarch64-w64-mingw32-clang [amd64]=x86_64-w64-mingw32-clang [i386]=i686-w64-mingw32-clang )
-"$TC/${CC[$A]}" -O1 -o "$HERE/vaentry-$A.exe" "$HERE/vaentry.c" -I"$HERE" \
-    -lmsvcrt-os -lntdll -lkernel32 \
-    -Wl,--subsystem,windows -Wl,-e,mainCRTStartup
-python3 "$(dirname "$HERE")/pecheck.py" "$HERE/vaentry-$A.exe" --tag vaentry --forbid-dll api-ms-win-crt
+ARCHES="${1:-all}"; [ "$ARCHES" = "all" ] && ARCHES="arm64 amd64 i386"
+declare -A CC=( [arm64]=aarch64-w64-mingw32-gcc [amd64]=x86_64-w64-mingw32-gcc [i386]=i686-w64-mingw32-gcc )
+declare -A RT=( [arm64]=aarch64-pc-windows-gnullvm [amd64]=x86_64-pc-windows-gnu [i386]=i686-pc-windows-gnu )
+# Its own target dir under the payload (gitignored), never a build-<arch> or another worktree's.
+TD="$HERE/rs/target"
+for A in $ARCHES; do
+    (cd "$HERE/rs" && cargo build --release --quiet --target "${RT[$A]}" --target-dir "$TD")
+    LIB="$TD/${RT[$A]}/release/libvaentry_probe.a"
+    [ -f "$LIB" ] || { echo "vaentry: $LIB missing after cargo build" >&2; exit 1; }
+    # GUI subsystem + classic msvcrt, as ../conva and ../wicjmp; msvcrt-flavoured headers so
+    # _vsnprintf is msvcrt's own (the default UCRT headers route it to __stdio_common_vsprintf,
+    # which the guest's msvcrt.dll does not export). --allow-multiple-definition absorbs the
+    # staticlib's compiler_builtins against libgcc.
+    "$TC/${CC[$A]}" -O2 -D__MSVCRT_VERSION__=0x700 -o "$HERE/vaentry-$A.exe" "$HERE/vaentry.c" "$LIB" \
+        -lmsvcrt-os -lntdll -lkernel32 -luser32 \
+        -Wl,--allow-multiple-definition -Wl,--subsystem,windows -Wl,-e,mainCRTStartup
+    python3 "$(dirname "$HERE")/pecheck.py" "$HERE/vaentry-$A.exe" --tag vaentry --forbid-dll api-ms-win-crt
+done
 echo "[vaentry] OK"
