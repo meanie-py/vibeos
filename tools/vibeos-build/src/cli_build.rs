@@ -218,6 +218,36 @@ impl Build<'_> {
         self.command(cmd, stage, timeout, true)
     }
 }
+/// Whether the main targets need a second ninja after the optional passes. Skipping takes
+/// positive evidence: every optional pass said it had no work. Not .ninja_log mtimes: an
+/// edge that ran and left an old mtime on its output logs that old mtime, and an unreadable
+/// log would read as "nothing rewritten". Output without ninja's line (cut off, empty)
+/// counts as work. Deferred x86-64 guests need the pass ahead of their restage.
+fn needs_reaffirm(deferred_guests: bool, optional_output: &[String]) -> bool {
+    deferred_guests
+        || optional_output
+            .iter()
+            .any(|out| !out.lines().any(|l| l.trim_end() == "ninja: no work to do."))
+}
+
+#[cfg(test)]
+mod reaffirm_tests {
+    use super::needs_reaffirm;
+
+    #[test]
+    fn only_optional_passes_that_all_had_no_work_skip_the_reaffirm() {
+        let idle = "[0/2] Re-checking globbed directories...\nninja: no work to do.\n".to_owned();
+        let built = "[1/2] Cargo-linking ntkrnlmp.exe\n[2/2] Linking\n".to_owned();
+        assert!(!needs_reaffirm(false, &[]), "no optional target");
+        assert!(!needs_reaffirm(false, &[idle.clone(), idle.clone()]));
+        assert!(needs_reaffirm(false, &[idle.clone(), built]), "one pass rebuilt something");
+        assert!(needs_reaffirm(true, &[]), "deferred guests");
+        assert!(needs_reaffirm(true, &[idle]), "deferred guests");
+        assert!(needs_reaffirm(false, &[String::new()]), "no output is no evidence");
+        assert!(needs_reaffirm(false, &["note: ninja: no work to do. (quoted)".into()]));
+    }
+}
+
 pub fn locked(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     let args = a["args"].clone();
     let arch = s(a, "arch", "").to_owned();
@@ -552,10 +582,7 @@ pub fn locked(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     if b.mechanism("verify_flags", json!({}))? != true {
         return b.finish();
     }
-    let ninja_log = b.dir.join(".ninja_log");
-    let optional_since_ns = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_nanos());
+    let mut optional_output: Vec<String> = Vec::new();
     for target in strings(&cfg["ninja_targets_optional"]) {
         let cp = b.ninja(
             vec![target.clone()],
@@ -566,6 +593,7 @@ pub fn locked(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         let name = format!("opt:{target}");
         if cp["returncode"] == 0 {
             b.stage(&name, "ok", "", 0, json!([]))?;
+            optional_output.push(s(&cp, "stdout", "").to_owned());
             continue;
         }
         let blob = format!("{}{}", s(&cp, "stdout", ""), s(&cp, "stderr", ""));
@@ -582,17 +610,14 @@ pub fn locked(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     }
     // The re-affirm relinks what an optional pass's shared cells re-emitted after the main
     // pass (98a6588e396: `ninja ntkrnlmp` rebuilt libkernel_rust.a under a finished
-    // ntoskrnl.exe). With no edge in .ninja_log since the optional passes began, they
-    // rewrote nothing, so a re-affirm is a second full no-op ninja: 3.4 s of an unchanged
-    // i386 build, which has no optional targets at all (2026-12-21). Deferred x86-64 guests
-    // keep it, ahead of their restage.
-    let optional_log = std::fs::read_to_string(&ninja_log).unwrap_or_default();
-    let reaffirm = !deferred.is_empty() || crate::build_policy::ninja_log_edges(&optional_log, &b.dir, optional_since_ns) > 0;
+    // ntoskrnl.exe). When none of them had work, a re-affirm is a second full no-op ninja:
+    // 3.4 s of an unchanged i386 build, which has no optional targets at all (2026-12-21).
+    let reaffirm = needs_reaffirm(!deferred.is_empty(), &optional_output);
     if !reaffirm {
         b.stage(
             "ninja-reaffirm",
             "ok",
-            "skipped — the optional passes rewrote nothing",
+            "skipped — no optional pass had work to do",
             0,
             json!([]),
         )?;
@@ -601,6 +626,7 @@ pub fn locked(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     // What the re-affirm rewrote comes from .ninja_log (build_policy::ninja_log_edges), not
     // from its progress lines, which also count the output-less utility edges (livecd
     // packaging) that run on every invocation, so an idle tree could never read no-op.
+    let ninja_log = b.dir.join(".ninja_log");
     let since_ns = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_nanos());
