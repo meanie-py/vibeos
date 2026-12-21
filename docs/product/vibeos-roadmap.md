@@ -409,10 +409,18 @@ that, these items in this order (item 9 was added 2026-12-18):
      [`tooling-rust-plan.md`](../engineering/active-lanes/tooling-rust-plan.md) ("Next lane: C-era
      build tools"). **Next:** pefixup, then `.mc`. **Done when:** no C or C++ host tool runs in a
      build.
-   - **C-variadic trampolines.** Defining a C-variadic function is stable in Rust 1.100; the bump
-     waits on retiring the i386 kernel (§9). Vendored C is item 2.
-     **Owner:** none. **Plan:** [`rust-1.100-bump-plan.md`](../engineering/rust-1.100-bump-plan.md).
-     **Next:** the bump. **Done when:** no `rust_varargs_shim.c` is left (71 today).
+   - **C-variadic trampolines.** They need not wait for Rust 1.100: `varargs-rust`'s `va_entry!`
+     defines the same entry points in Rust on 1.92, and 20 shim files moved onto it on 2026-12-21
+     (`9c573aa7054`, `2402160b1b7`); rustconv now writes `va_entry!` instead of a shim. The bump
+     (C-variadic definitions are stable in 1.100; it waits on retiring the i386 kernel, §9) then
+     retires the thunks.
+     Vendored C is item 2.
+     **Owner:** none. **Plan:** [`retire-c-plan.md`](../engineering/retire-c-plan.md)
+     ("Trampolines") and [`rust-1.100-bump-plan.md`](../engineering/rust-1.100-bump-plan.md).
+     **Next:** decide whether the other generated shims move onto `va_entry!` now
+     (`tools/codegen va-entries` converts the forward shape) or after the bump, as retire-c-plan
+     recommended. **Done when:** no `rust_varargs_shim.c` is left (51 on 2026-12-21; 71 the day
+     before).
 
 Unranked backlog (kept, no slot yet): testing infrastructure (§4a, §4c), runtime invariant
 checks (§5a), MSVC tail (§11), and the rest of the final bosses (§12). Dropped 2026-12-12:
@@ -777,8 +785,9 @@ make it urgent rather than tidy:
   kernel-ish bodies (win32k body, freeldr, cmlib, libcntpr, pci/hidparse/swenum/processr/
   classpnp/usbd) build exactly that way, because the i386 kernel does not save XMM across
   traps. Gate evidence: `rust-1.100` branch, 2026-12-10, CARGO_CHECK_FAIL on all arches (only i386 on `-sse,-sse2`; amd64/arm64 failed on cargo 1.100's new build-dir layout, fixable now; see [`rust-1.100-bump-plan.md`](../engineering/rust-1.100-bump-plan.md)).
-  The bump is what retires the varargs C trampoline (C-variadic definitions are stable
-  in 1.100).
+  The bump retires `varargs-rust`'s `va_entry!` thunks (C-variadic definitions are stable
+  in 1.100); the C trampolines themselves are already moving onto those thunks on 1.92
+  (20 shim files moved on 2026-12-21).
 - **It is most of the nightly use.** The i386 kernel cells build with `-Z build-std` on
   `.rust-nightly`. So do the i386 spec stubs (`sdk/cmake/gcc.cmake`, `tools/spec-stubs-core`), which
   user-mode DLLs need too (corrected 2026-12-20). The toolchain is stable-only once both are gone.
@@ -1414,6 +1423,17 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   (~2430, StgStreamImpl_Construct returning NULL) is the first suspect.
   **Owner:** none (ole32). **Plan:** this entry. **Next:** a TRACE build of the create path to
   name the failing step. **Done when:** vashim's msi check runs (no SKIP line) on all three arches.
+
+- **A 32-bit hook procedure never runs under WoW64 on amd64 (OPEN, filed 2026-12-21 from
+  upstream-sync's Direct3D probe).** win32k callback 4, `USER32_CALLBACK_HOOKPROC`, has no 64→32
+  marshaller, so a hook a 32-bit program installs with `SetWindowsHookEx` fails loud when win32k
+  calls it (`[WOW64CB] callback 4 NEEDS 64->32 MARSHALLER`; 2,114 such lines in the
+  `d3dwinetest32` probe, where wined3d hooks its focus window's messages). Any 32-bit program
+  that installs a hook hits it, not only Direct3D.
+  **Owner:** upstream-sync (its plan's Next). **Plan:**
+  [`upstream-sync-plan.md`](../engineering/active-lanes/upstream-sync-plan.md) (the 32-bit
+  DirectX probe). **Next:** a 64→32 marshaller for callback 4. **Done when:** the
+  `d3dwinetest32` probe logs no callback-4 marshaller line.
 
 - **Measuring text in a bitmap font hangs the thread (fix on `font-charmap-lock`, not yet landed;
   filed 2026-12-20, owner: upstream-sync).** Symptom: a thread that called GetCharWidth or
