@@ -121,7 +121,14 @@ static void msi(void)
     for (int k = 0; k < 3 && !dir[0]; k++)
         if (GetFileAttributesW(scratch[k]) != INVALID_FILE_ATTRIBUTES)
             lstrcpyW(dir, scratch[k]);
-    if (!dir[0])
+    if (dir[0]) {
+        /* A transacted docfile (every msi database) also creates an unnamed scratch docfile,
+         * which ole32 puts in GetTempPath(): point TMP/TEMP at the writable disk too, or
+         * StgCreateDocfile fails with STG_E_INSUFFICIENTMEMORY (storage32.c's choice for a
+         * failed GetTempFileName) before msi starts. */
+        SetEnvironmentVariableW(L"TMP", dir);
+        SetEnvironmentVariableW(L"TEMP", dir);
+    } else
         GetTempPathW(MAX_PATH, dir);
     wsprintfW(path, L"%svashim-%lu.msi", dir, GetCurrentProcessId());
     DeleteFileW(path);
@@ -138,9 +145,7 @@ static void msi(void)
                 IStorage_Release(stg);
             DeleteFileW(path);
             if (FAILED(hr)) {
-                SAY("msi SKIP: StgCreateDocfile(%ls) = %#lx, so MsiOpenDatabase = %u (ole32 "
-                    "storage bug, roadmap Known bugs); MSI_OpenQuery not reached\n", path, hr, rc);
-                return;
+                SAY("msi: StgCreateDocfile(%ls) = %#lx, so MsiOpenDatabase = %u\n", path, hr, rc);
             }
         }
         check("MsiOpenDatabase", rc == ERROR_SUCCESS);
