@@ -3,6 +3,7 @@ use crate::vfatlib::common::FatWipeSectors;
 use crate::vfatlib::common::GetShiftCount;
 use crate::vfatlib::vfatlib::UpdateProgress;
 use crate::prelude::*;
+use crate::vfatlib::vfatlib::bios_drive_number;
 use core::ffi::c_void;
 
 unsafe extern "C" fn Fat32WriteBootSector(
@@ -472,11 +473,7 @@ pub unsafe extern "C" fn Fat32Format(mut FileHandle: HANDLE, mut PartitionInfo: 
     BootSector.RootCluster = 2;
     BootSector.FSInfoSector = 1;
     BootSector.BootBackup = 6;
-    BootSector.Drive = (if (*DiskGeometry).MediaType == FixedMedia {
-        0x80
-    } else {
-        0x00
-    }) as u8;
+    BootSector.Drive = bios_drive_number((*DiskGeometry).MediaType);
     BootSector.ExtBootSignature = 0x29;
     BootSector.VolumeID = CalcVolumeSerialNumber() as ULONG;
     if Label.is_null() || (*Label).Buffer.is_null() {

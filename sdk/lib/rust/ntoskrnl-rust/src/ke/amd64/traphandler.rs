@@ -71,7 +71,7 @@ pub(crate) unsafe fn wow64_teb32(
 
 #[no_mangle]
 pub unsafe extern "system" fn KiDpcInterruptHandler() {
-    let Prcb = KeGetCurrentPrcb();
+    let Prcb = ntkrnl_sys::cpu::pinned_prcb();
     let mut NewThread: PKTHREAD;
     let mut OldThread: PKTHREAD;
     let OldIrql: KIRQL;

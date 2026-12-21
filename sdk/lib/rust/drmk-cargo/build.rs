@@ -15,9 +15,9 @@ fn main() {
     };
 
     let link_order: &[&str] = match arch.as_str() {
-        "x86" => &["import:ntoskrnl", "body"],
-        "x86_64" => &["import:ntoskrnl", "body"],
-        "aarch64" => &["import:ntoskrnl", "body"],
+        "x86" => &["body", "import:ntoskrnl"],
+        "x86_64" => &["body", "import:ntoskrnl"],
+        "aarch64" => &["body", "import:ntoskrnl"],
         _ => unreachable!(),
     };
 

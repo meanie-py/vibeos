@@ -1,5 +1,15 @@
 # smoltcp Net Stack — Design
 
+**Current status (2026-12-20): landed; reference.** M0-M11 are on master. The blocks below are from June and
+are kept as written, so where they disagree with this one, this one wins:
+- arm64's data path no longer depends on the polling loop. arm64 can preempt user mode, and its NICs are
+  interrupt-driven (`4ee0d6a84b3`, 2026-10-09).
+- M11 is live (`8d5688736a1`, 2026-10-13). Loopback works (`34e17dfff6e`, 2026-11-06). Several adapters
+  run at once and fail over (`db748db1dff`, 2026-10-18).
+- **Still open:** M11's "put the miniport INFs back", and M12+. Of M12+, `AcceptEx`/`ConnectEx` lookup exists in msafd-rust.
+- Owner: none.
+
+
 **Date:** 2026-06-07 (design) · **Updated:** 2026-06-20 (M7 arm64 net data path — core GREEN; #91/#92 root-caused to the arm64 no-preemption gap; **added the Post-Parity Roadmap (M8+)** — server TCP, management plane, interrupt-driven RX, NDIS, from a four-pass code audit)
 **Status:** **M0–M6 DONE + ON MAINLINE** (`c4911ea7c68`, master + continue-rust-port) — the
 C `tcpip`/`lwip` stack is removed; `netstack.sys` (smoltcp) is the whole stack, boot-green on
@@ -599,8 +609,8 @@ integration breadth, not redesign. **Depends on M10's interrupt/IRQL discipline.
   transport — `WSPSetSockOpt` even FIXME-comments this, `msafd dllmain.c:3100`).
 - **Multicast/IGMP** (`IP_ADD_MEMBERSHIP`) and **raw sockets** (`\Device\RawIp` is created at
   `tdidev.rs:54` but has no handler; SOCK_RAW unsupported end-to-end).
-- **`ConnectEx`/`AcceptEx`:** `SIO_GET_EXTENSION_FUNCTION_POINTER` is UNIMPLEMENTED in `WSPIoctl`
-  (`msafd`) — needed by modern async apps.
+- **`ConnectEx`/`AcceptEx`:** `WSPIoctl` now answers `SIO_GET_EXTENSION_FUNCTION_POINTER` and both functions have
+  bodies (`msafd-rust/src/misc/dllmain.rs`, checked 2026-12-20). How complete they are is unverified.
 - **IPv6:** smoltcp already supports it; flip on dual-stack.
 - **Performance:** zero-copy RX/TX (copies every frame today, `device.rs`), checksum/TSO/GSO
   offload, multi-queue.

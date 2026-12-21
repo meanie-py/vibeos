@@ -92,7 +92,7 @@ fn write_report(path: &Path, text: &str) -> Result<()> {
 }
 
 fn toolchain(env: &Environment) -> PathBuf {
-    PathBuf::from(env.get("HOME").cloned().unwrap_or_default()).join(".rustup/toolchains").join(vibeos_build::artifact_executor::PIN)
+    PathBuf::from(env.get("HOME").cloned().unwrap_or_default()).join(".rustup/toolchains").join(vibeos_build::artifact_executor::pin())
 }
 
 /// `hostjobs.environment(repo, os.environ, canonical=False)`.

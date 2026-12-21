@@ -721,11 +721,17 @@ unsafe fn apic_lower_irql(irql: KIRQL) {
 // KPCR.Irql byte; the hard TPR is deferred and written on the lowering path
 // (or in HalBeginSystemInterrupt) only when it must actually take effect.
 // KPCR.IRR is repurposed here as "the hard IRQL currently latched in the TPR".
+//
+// Each KPCR access is ONE fs-relative instruction, as the C's __readfsbyte/__writefsbyte: fetching
+// the PCR first let a thread migrated before the store set the IRQL of the CPU it had left.
 #[cfg(target_arch = "x86")]
 #[inline(always)]
 unsafe fn apic_get_current_irql() -> KIRQL {
     if APIC_LAZY_IRQL {
-        (*KeGetPcr()).Irql
+        let irql: KIRQL;
+        core::arch::asm!("mov {}, byte ptr fs:[{}]", out(reg_byte) irql,
+            const core::mem::offset_of!(ntkrnl_sys::hal_ddk::_KPCR, Irql), options(nostack, preserves_flags, readonly));
+        irql
     } else {
         tpr_to_irql(apic_read(APIC_TPR))
     }
@@ -734,7 +740,8 @@ unsafe fn apic_get_current_irql() -> KIRQL {
 #[inline(always)]
 unsafe fn apic_set_irql(irql: KIRQL) {
     if APIC_LAZY_IRQL {
-        (*KeGetPcr()).Irql = irql;
+        core::arch::asm!("mov byte ptr fs:[{}], {}", const core::mem::offset_of!(ntkrnl_sys::hal_ddk::_KPCR, Irql),
+            in(reg_byte) irql, options(nostack, preserves_flags));
     } else {
         apic_write(APIC_TPR, irql_to_tpr(irql));
     }
@@ -743,11 +750,14 @@ unsafe fn apic_set_irql(irql: KIRQL) {
 #[inline(always)]
 unsafe fn apic_lower_irql(irql: KIRQL) {
     if APIC_LAZY_IRQL {
-        let pcr = KeGetPcr();
-        (*pcr).Irql = irql;
+        apic_set_irql(irql);
         // Only push the hard TPR back down if it is currently latched higher.
-        if (irql as ULONG) < (*pcr).IRR {
-            (*pcr).IRR = irql as ULONG;
+        let latched: ULONG;
+        core::arch::asm!("mov {:e}, dword ptr fs:[{}]", out(reg) latched,
+            const core::mem::offset_of!(ntkrnl_sys::hal_ddk::_KPCR, IRR), options(nostack, preserves_flags, readonly));
+        if (irql as ULONG) < latched {
+            core::arch::asm!("mov dword ptr fs:[{}], {:e}", const core::mem::offset_of!(ntkrnl_sys::hal_ddk::_KPCR, IRR),
+                in(reg) irql as ULONG, options(nostack, preserves_flags));
             apic_write(APIC_TPR, irql_to_tpr(irql));
         }
     } else {

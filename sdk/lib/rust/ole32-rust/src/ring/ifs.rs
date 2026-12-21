@@ -15,8 +15,9 @@ pub struct LIST_ENTRY {
 /// NDK `RTL_CRITICAL_SECTION_DEBUG` (sdk/include/ndk/rtltypes.h:1424). The trailing
 /// union is `{ ULONG_PTR WineDebugString; ULONG_PTR Spare[1]; struct { ULONG Flags;
 /// USHORT CreatorBackTraceIndexHigh; USHORT SpareWORD; } }` — the C initializer in
-/// ifs.c uses the `WineDebugString` arm (`(DWORD_PTR)(__FILE__ ": IMalloc32_SpyCS")`),
-/// so we model that arm directly (ULONG_PTR-sized, so the layout is unchanged).
+/// ifs.c uses the `WineDebugString` arm (`(DWORD_PTR)(__FILE__ ": IMalloc32_SpyCS")`).
+/// The `Flags` arm is 8 bytes, so on i386 the union (and the record ntdll's
+/// RtlpFreeDebugInfo reads) is 8 bytes, not ULONG_PTR-sized: model the whole union.
 #[repr(C)]
 pub struct CRITICAL_SECTION_DEBUG {
     pub Type: u16,
@@ -25,7 +26,24 @@ pub struct CRITICAL_SECTION_DEBUG {
     pub ProcessLocksList: LIST_ENTRY,
     pub EntryCount: u32,
     pub ContentionCount: u32,
+    pub u: CRITICAL_SECTION_DEBUG_TAIL,
+}
+
+/// The trailing anonymous union of `RTL_CRITICAL_SECTION_DEBUG`.
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub union CRITICAL_SECTION_DEBUG_TAIL {
     pub WineDebugString: *const c_char,
+    pub Spare: [usize; 1],
+    pub s: CRITICAL_SECTION_DEBUG_FLAGS,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct CRITICAL_SECTION_DEBUG_FLAGS {
+    pub Flags: u32,
+    pub CreatorBackTraceIndexHigh: u16,
+    pub SpareWORD: u16,
 }
 
 #[repr(C)]
@@ -67,7 +85,7 @@ pub static mut critsect_debug: CRITICAL_SECTION_DEBUG = CRITICAL_SECTION_DEBUG {
     },
     EntryCount: 0,
     ContentionCount: 0,
-    WineDebugString: IMALLOC32_SPYCS_NAME.as_ptr() as *const c_char,
+    u: CRITICAL_SECTION_DEBUG_TAIL { WineDebugString: IMALLOC32_SPYCS_NAME.as_ptr() as *const c_char },
 };
 
 /// ifs.c:71 — with a spy active all calls from pre to post methods are threadsafe.

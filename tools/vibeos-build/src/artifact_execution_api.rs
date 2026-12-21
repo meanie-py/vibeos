@@ -51,7 +51,7 @@ pub fn dispatch(request: &Value) -> Result<Value> {
     let a = Args(&request["kwargs"]);
     match op {
         "artifact_executor_constants" => Ok(
-            json!({"PIN":ex::PIN,"CANON":ex::CANON,"WORKSPACE":ex::WORKSPACE,"PREPARED_SCHEMA":ex::PREPARED_SCHEMA,"AMD64":ex::AMD64,"TARGETS":ex::TARGETS,"IMPLEMENTATION_REPO":ex::implementation_repo(),"FLAGS":[["amd64",false,ex::flags("amd64",false)?],["amd64",true,ex::flags("amd64",true)?],["arm64",false,ex::flags("arm64",false)?],["arm64",true,ex::flags("arm64",true)?],["i386",false,ex::flags("i386",false)?],["i386",true,ex::flags("i386",true)?]]}),
+            json!({"PIN":ex::pin(),"CANON":ex::CANON,"WORKSPACE":ex::WORKSPACE,"PREPARED_SCHEMA":ex::PREPARED_SCHEMA,"AMD64":ex::AMD64,"TARGETS":ex::TARGETS,"IMPLEMENTATION_REPO":ex::implementation_repo(),"FLAGS":[["amd64",false,ex::flags("amd64",false)?],["amd64",true,ex::flags("amd64",true)?],["arm64",false,ex::flags("arm64",false)?],["arm64",true,ex::flags("arm64",true)?],["i386",false,ex::flags("i386",false)?],["i386",true,ex::flags("i386",true)?]]}),
         ),
         "artifact_executor_file_digest" => ex::file_digest(&a.path("path")?),
         "artifact_executor_allocated" => ex::allocated(&a.path("root")?),

@@ -19,7 +19,7 @@ pub type PROSSYM_HEADER = *mut _ROSSYM_HEADER;
 
 #[repr(C)]
 pub struct _ROSSYM_ENTRY {
-    pub Address: usize,        // ULONG_PTR
+    pub Address: u32,          // ULONG: an RVA (upstream 4117217b61b); the .rossym section stores 16-byte entries on every arch
     pub FunctionOffset: u32,   // ULONG
     pub FileOffset: u32,
     pub SourceLine: u32,

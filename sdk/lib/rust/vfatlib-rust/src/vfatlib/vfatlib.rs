@@ -19,6 +19,24 @@ pub static mut FsCheckMemQueue: PVOID =
 #[no_mangle]
 pub static mut FsCheckTotalFiles: ULONG = 0;
 
+/// Is this a hard disk (partitioned, and booted by the BIOS as drive 0x80), as opposed to a
+/// floppy (a superfloppy at offset 0, drive 0x00)?
+///
+/// Not the C: vfatlib tests `MediaType == FixedMedia`, so a USB stick (`RemovableMedia`, the
+/// media type of removable *hard disks*; floppies have their own `F3_*`/`F5_*` types) was
+/// formatted as a superfloppy even through `\Device\HarddiskN\PartitionM`: offset 0, no
+/// hidden sectors, the whole disk's length, and BIOS drive 0x00. Its FAT32 boot sector then
+/// read floppy 0 ("Disk error") on the OptiPlex 9020, and LBA 14 of the disk instead of the
+/// partition's. QEMU's install disk is `removable=off` (FixedMedia), which hid it.
+pub(crate) fn is_hard_disk_media(media: MEDIA_TYPE) -> bool {
+    media == FixedMedia || media == RemovableMedia
+}
+
+/// The BPB's BIOS drive number: 0x80 for a hard disk, 0x00 for a floppy.
+pub(crate) fn bios_drive_number(media: MEDIA_TYPE) -> u8 {
+    if is_hard_disk_media(media) { 0x80 } else { 0x00 }
+}
+
 #[no_mangle]
 pub unsafe extern "system" fn VfatFormat(
     DriveRoot: PUNICODE_STRING,
@@ -90,7 +108,7 @@ pub unsafe extern "system" fn VfatFormat(
         return (FALSE) as BOOLEAN;
     }
 
-    if DiskGeometry.MediaType == FixedMedia {
+    if is_hard_disk_media(DiskGeometry.MediaType) {
         DPRINT!("Cylinders %I64d\n", DiskGeometry.Cylinders.QuadPart);
         DPRINT!("TracksPerCylinder %ld\n", DiskGeometry.TracksPerCylinder);
         DPRINT!("SectorsPerTrack %ld\n", DiskGeometry.SectorsPerTrack);
@@ -140,7 +158,13 @@ pub unsafe extern "system" fn VfatFormat(
      * If it doesn't, we will determine the FAT type based on size and offset */
 
     if PartitionInfo.PartitionStyle == PARTITION_STYLE_MBR {
-        if PartitionInfo.__bindgen_anon_1.Mbr.PartitionType == (PARTITION_FAT_12 as u8) {
+        // Not the C: a volume starting at byte 0 is a superfloppy (no MBR), whose partition type
+        // the disk driver makes up (PARTITION_FAT_16 whatever its size), so it says nothing about
+        // the file system. The C trusted it and formatted a blank 4 GiB removable disk as FAT16
+        // with 524030 clusters (over 8x FAT16's limit), which nothing else could read.
+        if PartitionInfo.StartingOffset.QuadPart == 0 {
+            // Fall through to the size rule below.
+        } else if PartitionInfo.__bindgen_anon_1.Mbr.PartitionType == (PARTITION_FAT_12 as u8) {
             FatType = FAT_12;
         } else if PartitionInfo.__bindgen_anon_1.Mbr.PartitionType == (PARTITION_FAT_16 as u8)
             || PartitionInfo.__bindgen_anon_1.Mbr.PartitionType == (PARTITION_HUGE as u8)

@@ -87,8 +87,8 @@ extern "system" {
     fn GetProcessVersion(ProcessId: DWORD) -> DWORD;
     fn GetVersionExW(lpVersionInformation: *mut OSVERSIONINFOW) -> BOOL;
     // imm32 IMM functions are NOT direct imports — controls/edit.c calls them via the
-    // IMM_FN(name) macro = gImmApiEntries.pname (a runtime-loaded dispatch table in the
-    // still-C misc/imm.c). Replicated below as the Imm32ApiTable mirror + inline wrappers.
+    // IMM_FN(name) macro = gImmApiEntries.pname (a runtime-loaded dispatch table, now
+    // misc/imm.rs). Reached below through inline wrappers over crate::misc::imm's table.
     // gdi32
     fn SelectObject(hdc: HDC, h: HGDIOBJ) -> HGDIOBJ;
     fn DeleteObject(ho: HGDIOBJ) -> BOOL;
@@ -289,6 +289,7 @@ pub struct tagLINEDEF {
 }
 pub type LINEDEF = tagLINEDEF;
 
+// nolint: struct-vs-clang (Rust-only: controls/edit.c is not compiled; HeapAlloc'd at size_of::<EDITSTATE>() in EDIT_WM_NCCreate and only its pointer goes in the window extra bytes; fields follow Wine 11.11 order, not the older ReactOS C)
 #[repr(C)]
 pub struct EDITSTATE {
     pub is_unicode: BOOL,
@@ -4733,65 +4734,45 @@ pub static EDIT_builtin_class: builtin_class_descr = builtin_class_descr {
 };
 
 // ─── IMM dynamic dispatch (controls/edit.c: IMM_FN(name) == gImmApiEntries.pname) ─────
-// imm32 entry points live in the runtime-loaded global `gImmApiEntries` (Imm32ApiTable)
-// in the still-C misc/imm.c; user32 does NOT import imm32 directly. Mirror the table only
-// up to the highest field edit uses — ImmUnlockIMC, index 28 (immtable.h order); earlier
-// and unused slots are pointer-sized pads so the used fields land at the correct offsets.
-#[repr(C)]
-struct Imm32ApiTable {
-    _pad0_13: [*mut c_void; 14], // 0..13: ImmWINNLS*/ImmSendIMEMsg*/ImmIMP*/ImmAssoc/ImmEscape*/GetCompStrA
-    pImmGetCompositionStringW:
-        Option<unsafe extern "system" fn(HIMC, DWORD, *mut c_void, DWORD) -> LONG>, // 14
-    _pad15: *mut c_void,                                                             // 15 GetCompWindow
-    pImmGetContext: Option<unsafe extern "system" fn(HWND) -> HIMC>,                 // 16
-    _pad17: *mut c_void,                                                             // 17 GetDefaultIMEWnd
-    pImmIsIME: Option<unsafe extern "system" fn(HKL) -> BOOL>,                       // 18
-    pImmReleaseContext: Option<unsafe extern "system" fn(HWND, HIMC) -> BOOL>,       // 19
-    _pad20_22: [*mut c_void; 3], // 20..22 RegisterClient/GetCompFontW/GetCompFontA
-    pImmSetCompositionFontW: Option<unsafe extern "system" fn(HIMC, *mut LOGFONTW) -> BOOL>, // 23
-    _pad24: *mut c_void,                                                             // 24 SetCompFontA
-    pImmSetCompositionWindow:
-        Option<unsafe extern "system" fn(HIMC, *mut COMPOSITIONFORM) -> BOOL>, // 25
-    pImmNotifyIME: Option<unsafe extern "system" fn(HIMC, DWORD, DWORD, DWORD_PTR) -> BOOL>, // 26
-    pImmLockIMC: Option<unsafe extern "system" fn(HIMC) -> *mut c_void>,             // 27
-    pImmUnlockIMC: Option<unsafe extern "system" fn(HIMC) -> BOOL>,                  // 28
-}
-extern "C" {
-    static gImmApiEntries: Imm32ApiTable;
-}
+// imm32 entry points live in the runtime-loaded global `gImmApiEntries` (Imm32ApiTable),
+// defined in Rust by misc/imm.rs; user32 does NOT import imm32 directly. Use that one
+// full-size table: a private prefix mirror here (with Option slots) duplicated its layout
+// and was flagged by scan_struct_vs_clang. Every slot holds a stub until imm32 loads, so
+// the calls below never see a null pointer.
+use crate::misc::imm::gImmApiEntries;
 #[inline]
 unsafe fn ImmGetContext(hwnd: HWND) -> HIMC {
-    (gImmApiEntries.pImmGetContext.unwrap())(hwnd)
+    (gImmApiEntries.ImmGetContext)(hwnd)
 }
 #[inline]
 unsafe fn ImmReleaseContext(hwnd: HWND, h: HIMC) -> BOOL {
-    (gImmApiEntries.pImmReleaseContext.unwrap())(hwnd, h)
+    (gImmApiEntries.ImmReleaseContext)(hwnd, h)
 }
 #[inline]
 unsafe fn ImmIsIME(hkl: HKL) -> BOOL {
-    (gImmApiEntries.pImmIsIME.unwrap())(hkl)
+    (gImmApiEntries.ImmIsIME)(hkl)
 }
 #[inline]
 unsafe fn ImmSetCompositionWindow(h: HIMC, f: *mut COMPOSITIONFORM) -> BOOL {
-    (gImmApiEntries.pImmSetCompositionWindow.unwrap())(h, f)
+    (gImmApiEntries.ImmSetCompositionWindow)(h, f)
 }
 #[inline]
 unsafe fn ImmSetCompositionFontW(h: HIMC, lf: *mut LOGFONTW) -> BOOL {
-    (gImmApiEntries.pImmSetCompositionFontW.unwrap())(h, lf)
+    (gImmApiEntries.ImmSetCompositionFontW)(h, lf)
 }
 #[inline]
 unsafe fn ImmGetCompositionStringW(h: HIMC, idx: DWORD, buf: *mut c_void, len: DWORD) -> LONG {
-    (gImmApiEntries.pImmGetCompositionStringW.unwrap())(h, idx, buf, len)
+    (gImmApiEntries.ImmGetCompositionStringW)(h, idx, buf, len)
 }
 #[inline]
 unsafe fn ImmLockIMC(h: HIMC) -> *mut c_void {
-    (gImmApiEntries.pImmLockIMC.unwrap())(h)
+    (gImmApiEntries.ImmLockIMC)(h)
 }
 #[inline]
 unsafe fn ImmUnlockIMC(h: HIMC) -> BOOL {
-    (gImmApiEntries.pImmUnlockIMC.unwrap())(h)
+    (gImmApiEntries.ImmUnlockIMC)(h)
 }
 #[inline]
 unsafe fn ImmNotifyIME(h: HIMC, action: DWORD, idx: DWORD, val: DWORD) -> BOOL {
-    (gImmApiEntries.pImmNotifyIME.unwrap())(h, action, idx, val as DWORD_PTR)
+    (gImmApiEntries.ImmNotifyIME)(h, action, idx, val as DWORD_PTR)
 }

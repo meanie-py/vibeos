@@ -216,7 +216,10 @@ pub fn isolation(repo: &Path, build: &Path) -> Vec<String> {
     let mut hits = vec![];
     let mut roots = vec![];
     walk(build, &BTreeSet::new(), &mut |e| {
-        if e.file_name() == "CACHEDIR.TAG" {
+        // Cargo tags a target dir only when it creates the dir itself; `.rustc_info.json` it
+        // always writes. By the tag alone, a dir something else made first (three libwine
+        // ones) had its ordinary release/ <-> deps/ links refused as a leak.
+        if e.file_name() == "CACHEDIR.TAG" || e.file_name() == ".rustc_info.json" {
             if let Some(p) = e.path().parent() {
                 roots.push(p.to_owned());
             }
@@ -349,6 +352,26 @@ mod tests {
             isolation_verdict(&repo, &repo.join("build-amd64")),
             json!({"ok":true})
         );
+    }
+    #[test]
+    fn isolation_knows_a_cargo_dir_without_its_tag() {
+        let t = tempfile::tempdir().unwrap();
+        let repo = t.path().join("repo");
+        let build = repo.join("build-i386");
+        let target = build.join("rust-x-target");
+        fs::create_dir_all(target.join("release/deps")).unwrap();
+        fs::write(target.join("release/deps/libx-1.a"), "x").unwrap();
+        fs::hard_link(
+            target.join("release/deps/libx-1.a"),
+            target.join("release/libx.a"),
+        )
+        .unwrap();
+        assert_eq!(isolation(&repo, &build).len(), 1, "no sign it is cargo's");
+        fs::write(target.join(".rustc_info.json"), "{}").unwrap();
+        assert!(isolation(&repo, &build).is_empty());
+        // A third link, outside this worktree, is still refused.
+        fs::hard_link(target.join("release/libx.a"), t.path().join("leak.a")).unwrap();
+        assert_eq!(isolation(&repo, &build).len(), 1);
     }
     #[test]
     fn isolation_refuses_a_link_that_escapes_the_worktree() {

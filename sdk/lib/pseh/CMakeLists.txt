@@ -1,4 +1,8 @@
 
+# dummy.c's two _SEH2_Volatile* globals, as Rust: one file, which the cells' engine:pseh
+# (reactos-link) and pseh-rt also build, so the copies cannot drift.
+add_rust_object(_seh2_volatile_obj ${CMAKE_SOURCE_DIR}/sdk/lib/rust/seh2-volatile/seh2_volatile.rs)
+
 if(ARCH STREQUAL "i386")
     list(APPEND ASM_SOURCE
         i386/seh.s
@@ -6,9 +10,12 @@ if(ARCH STREQUAL "i386")
 endif()
 
 if(USE_NATIVE_SEH OR ((CMAKE_C_COMPILER_ID STREQUAL "Clang") AND (ARCH STREQUAL "amd64")))
-    list(APPEND SOURCE dummy.c)
+    # dummy.c  # replaced by Rust (sdk/lib/rust/seh2-volatile/seh2_volatile.rs)
+    list(APPEND SOURCE ${_seh2_volatile_obj})
     add_asm_files(pseh_asm ${ASM_SOURCE})
     add_library(pseh ${SOURCE} ${pseh_asm})
+    # No C source left to infer it from (the Rust object is EXTERNAL_OBJECT).
+    set_target_properties(pseh PROPERTIES LINKER_LANGUAGE C)
     add_dependencies(pseh asm)
 elseif((CMAKE_C_COMPILER_ID STREQUAL "GNU") AND (ARCH STREQUAL "amd64"))
     # for GCC amd64 this is just an interface library, with our home-made plugin
@@ -32,7 +39,8 @@ else()
             i386/pseh_clang.c
             i386/pseh_clang_asm.S)
     elseif(USE_DUMMY_PSEH)
-        list(APPEND SOURCE dummy.c)
+        # dummy.c  # replaced by Rust (sdk/lib/rust/seh2-volatile/seh2_volatile.rs)
+        list(APPEND SOURCE ${_seh2_volatile_obj})
     elseif(ARCH STREQUAL "i386")
         list(APPEND SOURCE
             i386/framebased.S
@@ -41,6 +49,7 @@ else()
     endif()
 
     add_library(pseh ${SOURCE} ${ASM_SOURCE})
+    set_target_properties(pseh PROPERTIES LINKER_LANGUAGE C)
     target_link_libraries(pseh chkstk)
     add_dependencies(pseh psdk)
 
@@ -54,6 +63,6 @@ if ((CMAKE_C_COMPILER_ID STREQUAL "GNU") OR
     ((CMAKE_C_COMPILER_ID STREQUAL "Clang") AND (NOT (ARCH STREQUAL "amd64"))))
 endif()
 
-# The user-mode SEH runtime (seh.s's, + dummy.c's volatile symbols) is pseh-rt, the same Rust
+# The user-mode SEH runtime (seh.s's, + the volatile symbols via seh2-volatile) is pseh-rt, the same Rust
 # the kernel links through pseh-rust; the CRT DLLs carry it inside their own Rust archive
 # (msvcrt-crt-cargo, crt-shared-cargo) and compile no PSEH C or asm.

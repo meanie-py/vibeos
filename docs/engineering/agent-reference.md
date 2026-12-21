@@ -43,8 +43,8 @@ vibeos/                          # Git repo root (renamed from reactos/)
 
 ## Landing your work — message the integrator
 
-Lanes do not land themselves. Commit, run `./vibeos-cli check` and the tests for what you
-touched, then message the integration session (`merge-integrator` / `vibeos-integration-*` in
+Lanes do not land themselves. Commit, run the handbook's
+[pre-request checks](agent-handbook.md#before-you-send-a-merge-request), then message the integration session (`merge-integrator` / `vibeos-integration-*` in
 `ListAgents`) with `merge <branch> @ <sha> — <what it is, what it touches>`, and keep working.
 It merges every pending lane into one batch, resolves conflicts itself, runs the full 3-arch
 gate once, pushes, and messages you the result. Its brief:
@@ -72,27 +72,15 @@ merges those files as plain text, as before.
 
 ### Which local gate to run BEFORE submitting — and never DURING
 
-`land` gates for you, so these are about not wasting a 25-minute queue wait on something you
-could have caught in seconds. Every line below is a batch that actually bounced.
+**What to run is listed once, in the handbook: ["Before you send a merge
+request"](agent-handbook.md#before-you-send-a-merge-request).** In short: build and smoke one arch,
+then `check` and `check-tooling`; the integrator's gate does all three arches. This section covers
+when to run them, and how to read a failure that isn't your change's fault.
 
-- **`./vibeos-cli check --arch i386`** when the lane adds translated `.rs`. An UNBUILT crate is
-  covered only by `verify_c_signatures`, which has caught real signature bugs in crates no
-  compiler had ever read (wldap32's `ldap_value_freeA/W` lost a `*`; netcfgx's `MoveItem` had
-  `INT_PTR` for `INT`). A signature fix usually needs the BODY's casts fixed with it.
-- **`./vibeos-cli check-tooling`** when the lane touches `tools/*.py`. `ruff check` plus a `-k`
-  pytest subset is NOT this gate: `ruff format --check` is a separate check inside it, and one
-  unformatted dict literal bounced a batch as TOOLING_FAIL after the full queue wait.
-- **`./vibeos-cli check`** before any submission. It runs every source scanner and FAILS on a
-  NEW finding with or without `--strict` (until 2026-10-16 it only warned, so it went green on
-  exactly what the landing gate rejects as LINT_FAIL). `--strict` adds only the coverage rule and
-  the per-arch guards. (`scan_unpruned_walk` once bounced a batch for a bare `rglob("*.rs")`
-  over a crate — a crate's `target/` holds generated copies of its own modules, so an unpruned
-  walk answers questions from build artifacts. Use `tools/source_walk.py source_files()`.)
-- **`./vibeos-cli difftest`** when the lane wires a new `.rs` into `msvcrt-crt-rust` /
-  `cnt-rust` / `rtl-rust`. The host harness links the subject crate beside the reference C, so a
-  new `#[no_mangle]` can collide with a test's own fake stub or the reference TU's data globals
-  — file.c's flip bounced DIFFTEST_FAIL on ten duplicate symbols. `check` cannot see that,
-  because nothing links there.
+`check` fails on a NEW finding with or without `--strict`, which adds only the coverage rule and the
+per-arch guards. One finding that surprises people is `scan_unpruned_walk`: a bare `rglob("*.rs")`
+over a crate also walks its `target/`, which holds generated copies of its own modules. Use
+`tools/source_walk.py source_files()`.
 
 **BEFORE, never DURING.** Running any of these — or a build — while the integrator is gating your
 lane starves its smoke: one net test timed out at ~186s against ~44s passing and bounced the
@@ -246,7 +234,7 @@ bash ../tools/canon-run.sh cmake .          # Re-configure (from any build-*/ di
   tests, comments and `#[cfg(test)]` code no longer do (cell-fanout, 2026-12-19; the rules for
   new Rust edges are in `build-system.md`, "What of the workspace and the tools reaches
   every cell").
-- **Disk:** a build is charged 12 GiB at admission and gives it back as it nears the end
+- **Disk:** a build is charged `REQUESTS["build"]` (`diskspace.rs`) at admission and gives it back as it nears the end
   (`build-system.md`, disk admission).
 
 **Build i386 before amd64** when building several arches. amd64's configure snapshots
@@ -307,9 +295,10 @@ nightly, and it is how nightly crept back in the same day the lane removed it. B
 now hard-gated by `scan_nightly_surface` (`vibeos-cli check`), so you'll get a loud failure
 rather than a surprise.
 
-The **one** sanctioned nightly user is the **i386 kernel** `*-cargo` cell: it needs
+The main sanctioned nightly user is the **i386 kernel** `*-cargo` cell: it needs
 `-Z build-std` + `i686-kernel.json` for `rustc-abi: x86-softfloat` (no builtin triple
-provides a no-SSE `core`), pinned in `.rust-nightly`. It *retires* with the wow64 lane.
+provides a no-SSE `core`), pinned in `.rust-nightly`. It *retires* with the i386 kernel.
+The i386 spec stubs (`tools/spec-stubs-core`) also build on it, until i386 user mode may assume SSE2.
 amd64/arm64 build the **builtin triples** with rustup's precompiled std.
 
 If you think you need a nightly feature, you almost certainly don't:
@@ -883,7 +872,7 @@ python3 tools/vendor_move_plan.py --tree <vendored path> # every reference to on
 
 Lists every reference that pins a vendored tree to its path — relative CMake, `.cmake`
 fragments, bindgen scripts, include-root consumers, and paths built from variables —
-before anyone runs `git mv`. Plan and hazards: `docs/engineering/vendor-relocation-plan.md`.
+before anyone runs `git mv`. Plan and hazards: `docs/engineering/archive/vendor-relocation-plan.md`.
 ### Static Analysis Tools
 
 Every source/binary scanner is a Rust rule in `tools/vibeos-lint/src/{rules,binary}/`, run through

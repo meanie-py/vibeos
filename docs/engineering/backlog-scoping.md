@@ -1,14 +1,16 @@
 # Unranked backlog: what is still owed (scoping)
 
-Status: SCOPING, 2026-12-12. Research only; nothing here is built or scheduled.
+Status: SCOPING, 2026-12-12. Research only; nothing here is scheduled. Owner: none.
+Corrected 2026-12-20: §5c is done (`bf534c90208` deleted both catalogs). §5a was wrong that no lockdep exists.
+The other verdicts below still stand. **Done when** each row of the summary table is done or declined.
 
 **Summary.** Most of the unranked backlog was overtaken by tools that the roadmap text never
 learned about. §4c is done in another form: the kmtest conformance ratchet runs in every gate.
-§7c is moot because the code it wanted to refresh has been deleted or rewritten in Rust. §5c is
-worse than stale: its catalogs now put **wrong** lines into failure triage. What is still owed is
+§7c is moot because the code it wanted to refresh has been deleted or rewritten in Rust. §5c was
+worse than stale: its catalogs put **wrong** lines into failure triage, until they were deleted. What is still owed is
 small:
 - a runner for the ~700 host `#[test]`s and 24 Kani proofs that nothing runs (§4a/§4b);
-- a lock-order tripwire (§5a);
+- wider lock-order checking (§5a);
 - 23 orphaned MSVC files that can be deleted (§11);
 - in §12, only the GPU ladder (12c) lacks an owner.
 
@@ -142,8 +144,9 @@ handle dereference, and lock-order (ABBA) validation.
   at 109 call sites. `docs/engineering/irql-raii-conversion-queue.json` queues 134 more
   conversions.
 - **Missing:**
-  - **Lock-order validation:** no lockdep-like code anywhere. The 143 "lockorder" hits are
-    fastfat comments and generated constants.
+  - **Lock-order validation beyond pushlocks and guarded mutexes.** Corrected 2026-12-20: lockdep does exist,
+    `ntoskrnl-rust/src/ke/lockdep.rs` (since `0b90df06d64`, 2026-07-04), built with `vibeos-cli build --lockdep`. It catches
+    self-deadlock and A→B / B→A order on pushlocks and guarded mutexes. Spin locks and ERESOURCE are not covered.
   - **A kernel Driver Verifier:** `vf-rust` is 164 lines of stubs (`VfIsVerificationEnabled`,
     `VfFail*`).
 
@@ -153,7 +156,7 @@ makes it a compile error rather than a runtime check, so merge it there. Driver 
 not worth building for its own sake; its useful halves are `SPECIALPOOL` and `IRPTRACE`, which
 already exist.
 
-- **Deliverable:** a `LOCKDEP=1` tripwire.
+- **Deliverable:** a `LOCKDEP=1` tripwire. Extend the existing `ke/lockdep.rs`; don't write a second one.
   - Hook spin locks, guarded and fast mutexes, and ERESOURCE acquisition. The choke points are
     `guards.rs` and the exported `Ke*Acquire*`/`Ex*Resource*` bodies.
   - Key each lock class by its acquire-site PC, or by pool tag for pool-resident locks.
@@ -197,7 +200,7 @@ already exist.
   - serial boot markers and the `ladder`;
   - `tools/coverage/` for executed-code maps.
 
-**Verdict: drop the expansion, and fix the false triage now.**
+**Verdict: drop the expansion, and fix the false triage now.** Both catalogs were deleted 2026-12-13 (`bf534c90208`).
 - **Deliverable:** delete both catalogs and the catalog-matching half of `debugcon.rs`. Keep the
   raw debugcon bytes in the report (freeldr still writes debugcon, `freeldr-rust/src/frldr.rs:294`).
   If a catalog ever returns, it must carry a check that each `file:line` still emits its
@@ -328,9 +331,9 @@ The status table in the roadmap is frozen at 2026-10-05 and shows every row as "
 | §4a Extract-and-test | **do, rescoped**: run the 709 unrun host `#[test]`s (51 crates) in the gate; drop hand extraction (kmtest covers it) | S–M | `cargo test --no-run` per crate to measure host-buildability |
 | §4b Kani | **merge into Phase 1 #8 (Miri)**: one analysis stage over the 24 existing proofs + slist-loom | S | install cargo-kani, run `cargo kani -p slist` |
 | §4c Kernel test framework | **already done** (kmtest/apitest/winetest ratchet, gated by default); delete the stub `test_kernel.py` harness (user approval for `dispatch.rs`); arm64 apitest baseline | XS + S | ask approval to remove the `/TESTKERNEL` stubs; write the arm64 apitest baseline |
-| §5a Runtime invariants | **do, narrowed** to a `LOCKDEP=1` tripwire; IRQL → Phase 1 #3 typestate; asserts/pool tags/ob types already live | M | list the acquire/release choke points and which are `#[inline]` |
+| §5a Runtime invariants | **do, narrowed** to extending lockdep to spin locks and ERESOURCE; IRQL → Phase 1 #3 typestate; asserts/pool tags/ob types already live | M | list the acquire/release choke points and which are `#[inline]` |
 | §5b Differential testing | already done (roadmap says so) | — | — |
-| §5c Boot trace catalog | **drop**, and **fix now**: delete the stale catalogs that emit false `CRASHED BEFORE` lines | XS | remove `trace_catalog_*.json` and catalog decoding in `debugcon.rs` |
+| §5c Boot trace catalog | **done** 2026-12-13 (`bf534c90208`): the stale catalogs are deleted; expansion dropped | — | — |
 | §7c Linux-origin refresh | **drop** (targets deleted or Rust; NTFS was never Linux) | — | (NTFS read, if needed → Phase 1 #2/#4) |
 | §11 MSVC tail | **do, then close**: delete 23 upstream-untouched orphans; retire the `_MSC_VER` line item | XS | repo-wide reference check, then `git rm` the 23 |
 | §12a/b/d | **merge**: 12a+12d → Phase 1 #7/research-win11; 12b → Phase 1 #4 | — | — |

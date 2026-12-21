@@ -378,6 +378,7 @@ pub unsafe extern "system" fn KiInitMachineDependent() {
             // violation at i386 -smp 2, every sweep. amd64 sets WP per CPU in KiInitializeCpu.
             KiSetCR0Bits();
 
+            // PRCB: boot, phase 1, pinned by KeSetSystemAffinityThread
             (*KeGetCurrentPrcb()).MHz = 0;
 
             if (KeFeatureBits & KF_RDTSC as u64) != 0 {
@@ -436,6 +437,7 @@ pub unsafe extern "system" fn KiInitMachineDependent() {
                     }
                 }
 
+                // PRCB: boot, same affinity-pinned loop
                 (*KeGetCurrentPrcb()).MHz = (*CurrentSample.offset(-1)).MHz;
             }
 

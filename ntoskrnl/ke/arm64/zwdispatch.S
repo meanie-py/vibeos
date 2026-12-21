@@ -10,8 +10,6 @@
  * Must preserve SP across the call so stack arguments stay aligned.
  */
 
-#define PcPrcb          0xD80
-#define PbCurrentThread 0x8
 #define ThPreviousMode  0x153
 
 .text
@@ -29,9 +27,9 @@ KiArm64ZwDispatch:
     /* Save syscall ID */
     mov w19, w8
 
-    /* Get current thread */
-    mrs x20, tpidr_el1
-    ldr x20, [x20, #(PcPrcb + PbCurrentThread)]
+    /* Get current thread, in one instruction. Going through the PCR takes two, and migrating
+     * between them made the store below set KernelMode on a thread of the CPU we left. */
+    mrs x20, sp_el0
 
     /* Save old PreviousMode and set KernelMode (0) */
     ldrb w21, [x20, #ThPreviousMode]

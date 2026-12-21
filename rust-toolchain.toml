@@ -3,10 +3,12 @@
 # staticlib fleet (drivers/**, dll/**, win32ss/** — they call plain `cargo build`
 # with a BUILTIN target triple, never build-std).
 #
-# The 42 `*-cargo` LINK cells are the exception: sdk/cmake/gcc.cmake sets
-# RUSTUP_TOOLCHAIN from `.rust-nightly` (env beats this file), because they still
-# need `-Z build-std` + the custom kernel target JSONs. Retiring that is the
-# stable-toolchain lane (docs/engineering/stable-toolchain-plan.md).
+# The only exceptions are i386: sdk/cmake/gcc.cmake sets RUSTUP_TOOLCHAIN from
+# `.rust-nightly` (env beats this file) for the i386 kernel-kind cells (crates with an
+# `i686-kernel.json`; i386 user-mode cells stay on this pin) and for the i386 spec-stub
+# core (tools/spec-stubs-core), because both need `-Z build-std` with a soft-float
+# target JSON. amd64 and arm64 never use nightly. The exceptions retire with the
+# i386 kernel (docs/engineering/stable-toolchain-plan.md).
 #
 # WHY AN EXACT VERSION, NOT "stable": until 2026-07-12 nothing pinned the toolchain
 # at all, so `nightly` floated to whatever rustup last installed and the build was
@@ -18,8 +20,17 @@
 [toolchain]
 channel = "1.92.0"
 profile = "minimal"
+# rustfmt: `vibeos-cli fmt` and rustconv's c_body_checks. Declared so a fresh install (or a
+# bump) is complete; until 2026-12 these extras were hand-added to the 1.92 install only.
+components = ["rustfmt"]
 targets = [
     "x86_64-pc-windows-gnu",
     "i686-pc-windows-gnu",
     "aarch64-pc-windows-gnullvm",
+    # tools/bench-infra
+    "x86_64-pc-windows-gnullvm",
+    # host difftests that run the i386 C reference (kbdimage32, msvcrt-seh, rpcrt4-ndr32)
+    "i686-unknown-linux-gnu",
+    # tests/usbxhci-host/run.py
+    "x86_64-pc-windows-msvc",
 ]

@@ -134,12 +134,6 @@ impl IrqlGuard {
         Self::raise(DISPATCH_LEVEL)
     }
 
-    /// Raise to APC_LEVEL.
-    #[inline]
-    pub unsafe fn raise_to_apc() -> Self {
-        Self::raise(APC_LEVEL)
-    }
-
     /// Get the saved (previous) IRQL.
     #[inline]
     pub fn previous(&self) -> KIRQL {

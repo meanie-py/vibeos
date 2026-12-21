@@ -371,8 +371,8 @@ pub unsafe extern "system" fn MiSessionAddProcess(new_process: PEPROCESS) {
 
     MiReleaseExpansionLock(old_irql);
 
-    let flags_ptr = core::ptr::addr_of_mut!((*(new_process as *mut _EPROCESS)).__bindgen_anon_2.Flags);
-    *flags_ptr |= 0x00010000u32;
+    // Interlocked, as in the C: another CPU may be setting a different bit of the same word.
+    ntkrnl_sys::inline::ps::PspSetProcessFlag(new_process as _, 0x00010000u32);
 }
 
 unsafe fn MiSessionInitializeWorkingSetList() -> NTSTATUS {
@@ -656,8 +656,11 @@ let process = PsGetCurrentProcess() as *mut _EPROCESS;
 
     InitializeListHead(core::ptr::addr_of_mut!((*session_global).ProcessList) as PLIST_ENTRY);
 
-    let flags_ptr = &mut (*process).__bindgen_anon_2.Flags as *mut ULONG;
-    *flags_ptr &= !0x00000200u32;
+    // Was 0x200 (PSF_WOW64_VA_SPACE_4GB_BIT), so the bit set at the top was never cleared.
+    ntkrnl_sys::inline::ps::PspClearProcessFlag(
+        process as _,
+        ntkrnl_sys::constants::PSF_SESSION_CREATION_UNDERWAY_BIT,
+    );
 
     (*session_global).ProcessReferenceToSession = 1;
 
@@ -705,7 +708,7 @@ pub unsafe extern "system" fn MmSessionCreate(session_id: *mut ULONG) -> NTSTATU
     KeLeaveCriticalRegion();
 
     (*MmSessionSpace).u.Flags.set_Initialized(1);
-    (*(process as *mut _EPROCESS)).__bindgen_anon_2.Flags |= 0x00010000u32;
+    ntkrnl_sys::inline::ps::PspSetProcessFlag(process as _, 0x00010000u32);
     status
 }
 

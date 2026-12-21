@@ -1,0 +1,632 @@
+//! scan_import_shadows: a linked cell imports a function its own Rust also defines.
+//!
+//! lld takes the first definition it meets. When a cell's link line puts an import library
+//! ahead of the Rust archive that defines the same symbol, the import thunk wins, the Rust
+//! copy is dead, and every call leaves the module. The body-first link order
+//! (`cell_body_before_imports`) fixes the order for `body`; this checks the RESULT, per
+//! linked image, so a later archive (an `engine:*_rust` crate placed after the imports, a
+//! sibling) or a reorder is caught too.
+//!
+//! Per live cell (a build-dir depfile names its `sdk/lib/rust/<cell>-cargo/build.rs`):
+//!   - the link line is the build script's own `output` (`cargo:rustc-link-arg=` lines), in
+//!     the arch's `cell-link-v1-<arch>-*` shard (each cell has exactly one unit there);
+//!   - the image is that shard's linked `<bin>.<ext>`, from the same cargo run, so line and
+//!     image agree by construction. The build-dir copy is post-processed (checksum, build
+//!     id), so it is never compared byte for byte; an exe older than its `output` (the
+//!     script ran, the link did not finish) is reported, not scanned;
+//!   - Rust definitions are the strong (T/D/B/R) externals of archive members that rustc
+//!     produced (`*.rcgu.o`), by the crate their member name carries, counted only for a
+//!     member the link LOADED (one of its other symbols is in the image's symbol table);
+//!   - import thunks are the `T` symbols of short-import members (a member named after its
+//!     DLL), keyed by the EXACT decorated symbol. On i386 that is what makes a cdecl `_Foo`
+//!     copy beside a stdcall `_Foo@8` export not a finding: it binds nothing.
+//!
+//! A finding is a thunk symbol a Rust member also defines, whose name the image's ORDINARY
+//! import directory lists from that DLL: a short-import member is only loaded for a symbol
+//! still undefined, so a listed import means the thunk won. Delay imports are not read: a
+//! `lib<dll>_delayed.a` is one object holding every thunk, so its table lists the whole DLL
+//! whether or not a thunk was used (shlwapi lists 493 shell32 names while its own
+//! SHAllocShared is the one that runs).
+//!
+//! Fix a finding by deleting the copy (the import is meant), or by moving the archive ahead
+//! of the import library (the copy is meant). A known finding is baselined per arch in
+//! tools/lint-baseline/scan_import_shadows.txt; a crate whose copies are fallbacks by design
+//! is in ALLOWED, with its reason.
+//!
+//! ```text
+//! ./vibeos-cli lint --arch amd64 --rules scan_import_shadows
+//! ```
+use super::imports::Pe;
+use super::{BinaryContext, CheckOutput};
+use rayon::prelude::*;
+use regex::Regex;
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
+
+const RULE: &str = "scan_import_shadows";
+const BASELINE: &str = "tools/lint-baseline/scan_import_shadows.txt";
+const CANON: &str = "/tmp/vibeos"; // builds run at the canonical bind-mount path
+
+/// Crates whose definitions are fallbacks for names the imported DLL normally provides, so
+/// the import winning is the intended link.
+const ALLOWED: &[(&str, &str)] = &[
+    (
+        "cnt_rust",
+        "libcntpr, the kernel CRT: a fallback for names ntoskrnl does not export. The kernel \
+         side imports mem*/str* from ntoskrnl (AGENTS.md), so ntoskrnl's export is meant to win",
+    ),
+    (
+        "memcmp_op",
+        "crt/mem/memcmp, the #![no_builtins] memcmp object linked into every cell; ntoskrnl's \
+         (or ntdll's) export is the intended memcmp wherever one is imported",
+    ),
+];
+
+fn re(slot: &'static OnceLock<Regex>, pattern: &str) -> &'static Regex {
+    slot.get_or_init(|| Regex::new(pattern).expect("valid scanner regex"))
+}
+
+/// `<cell>-cargo` crates a depfile's `sdk/lib/rust/<crate>/build.rs` tokens name.
+fn cells_named(depfile: &str) -> BTreeSet<String> {
+    static R: OnceLock<Regex> = OnceLock::new();
+    re(&R, r"/sdk/lib/rust/([A-Za-z0-9_.-]+-cargo)/build\.rs")
+        .captures_iter(depfile)
+        .map(|c| c[1].to_string())
+        .collect()
+}
+
+/// Live cells: crate -> the build-dir outputs whose depfile names its build script (exactly
+/// one cell crate per depfile; CMakeFiles holds per-object depfiles, not outputs').
+fn live_cells(build: &Path) -> BTreeMap<String, Vec<PathBuf>> {
+    fn go(dir: &Path, out: &mut BTreeMap<String, Vec<PathBuf>>) {
+        let Ok(rd) = fs::read_dir(dir) else { return };
+        let mut ents: Vec<PathBuf> = rd.flatten().map(|e| e.path()).collect();
+        ents.sort();
+        for p in ents {
+            let Some(name) = p.file_name().and_then(|n| n.to_str()).map(str::to_owned) else {
+                continue;
+            };
+            if p.is_dir() && !p.is_symlink() {
+                if name != "CMakeFiles" {
+                    go(&p, out);
+                }
+                continue;
+            }
+            let Some(pe) = name
+                .strip_suffix(".cargo.d")
+                .or_else(|| name.strip_suffix(".d"))
+                .filter(|pe| pe.contains('.'))
+            else {
+                continue;
+            };
+            let Ok(text) = fs::read_to_string(&p) else {
+                continue;
+            };
+            let cells = cells_named(&text);
+            if cells.len() == 1 {
+                let krate = cells.into_iter().next().unwrap();
+                out.entry(krate).or_default().push(dir.join(pe));
+            }
+        }
+    }
+    let mut out = BTreeMap::new();
+    go(build, &mut out);
+    out
+}
+
+/// The `[[bin]]` names of a cell's manifest: the first `name = "..."` after each `[[bin]]`
+/// header, before the next table header.
+fn bin_names(manifest: &str) -> Vec<String> {
+    static NAME: OnceLock<Regex> = OnceLock::new();
+    let name = re(&NAME, r#"^\s*name\s*=\s*"([^"]+)""#);
+    let (mut out, mut in_bin) = (Vec::new(), false);
+    for line in manifest.lines() {
+        let t = line.trim();
+        if t.starts_with('[') {
+            in_bin = t == "[[bin]]";
+        } else if in_bin {
+            if let Some(c) = name.captures(line) {
+                out.push(c[1].to_string());
+                in_bin = false;
+            }
+        }
+    }
+    out
+}
+
+/// A cell's link in this arch's shards: (build-script `output`, linked image). Err when the
+/// crate has no unit, or more than one (the premise that a shard holds one unit per crate).
+fn unit(root: &Path, arch: &str, krate: &str) -> Result<(PathBuf, PathBuf), String> {
+    let manifest = fs::read_to_string(root.join("sdk/lib/rust").join(krate).join("Cargo.toml"))
+        .map_err(|e| format!("{krate}/Cargo.toml: {e}"))?;
+    let bins = bin_names(&manifest);
+    let hash = re(&HASH, r"^(.+)-[0-9a-f]{16}$");
+    static HASH: OnceLock<Regex> = OnceLock::new();
+    let mut found = Vec::new();
+    let target = root.join("sdk/lib/rust/target");
+    let shard = format!("cell-link-v1-{arch}-");
+    for s in fs::read_dir(&target)
+        .map_err(|e| format!("{}: {e}", target.display()))?
+        .flatten()
+    {
+        if !s.file_name().to_string_lossy().starts_with(&shard) {
+            continue;
+        }
+        for triple in fs::read_dir(s.path()).into_iter().flatten().flatten() {
+            let release = triple.path().join("release");
+            for u in fs::read_dir(release.join("build"))
+                .into_iter()
+                .flatten()
+                .flatten()
+            {
+                let un = u.file_name().to_string_lossy().into_owned();
+                if hash.captures(&un).is_none_or(|c| &c[1] != krate) {
+                    continue;
+                }
+                let output = u.path().join("output");
+                if fs::metadata(&output).is_ok_and(|m| m.len() > 0) {
+                    found.push((output, release.clone()));
+                }
+            }
+        }
+    }
+    let (output, release) = match found.len() {
+        0 => return Err("no build-script output in any shard".into()),
+        1 => found.pop().unwrap(),
+        n => return Err(format!("{n} build-script units across the shards")),
+    };
+    let image = bins
+        .iter()
+        .flat_map(|b| ["exe", "efi", "dll", "sys"].map(|x| release.join(format!("{b}.{x}"))))
+        .find(|p| p.is_file())
+        .ok_or_else(|| format!("no linked image for bins {bins:?} in {}", release.display()))?;
+    Ok((output, image))
+}
+
+/// The archives on a link line, in order: `cargo:rustc-link-arg=` paths that are archives
+/// (`.a`, `.lib`, or a content-addressed blob), canonical paths mapped into `root`.
+fn link_archives(output: &str, root: &Path) -> Vec<PathBuf> {
+    output
+        .lines()
+        .filter_map(|l| l.strip_prefix("cargo:rustc-link-arg="))
+        .map(str::trim)
+        .filter(|a| !a.starts_with('-'))
+        .filter(|a| a.ends_with(".a") || a.ends_with(".lib") || a.contains("/blobs/"))
+        .map(|a| match a.strip_prefix(CANON) {
+            Some(rest) if rest.starts_with('/') => root.join(&rest[1..]),
+            _ => PathBuf::from(a),
+        })
+        .collect()
+}
+
+/// What the link line's archives contribute, from `llvm-nm -A --defined-only --extern-only`:
+/// each rustc member's strong definitions (`<archive>:<member>` -> its crate and symbols)
+/// and the short-import thunks (symbol -> DLL).
+#[derive(Default)]
+struct Defs {
+    members: BTreeMap<String, (String, BTreeSet<String>)>,
+    thunks: BTreeMap<String, String>,
+}
+
+fn is_dll_member(member: &str) -> bool {
+    let lower = member.to_ascii_lowercase();
+    [
+        ".dll", ".sys", ".exe", ".drv", ".cpl", ".ocx", ".efi", ".acm", ".ax", ".tsp",
+    ]
+    .iter()
+    .any(|x| lower.ends_with(x))
+}
+
+fn add_defs(nm: &str, into: &mut Defs) {
+    for line in nm.lines() {
+        let Some((head, rest)) = line.rsplit_once(": ") else {
+            continue;
+        };
+        let member = head.rsplit_once(':').map_or(head, |(_, m)| m);
+        let mut f = rest.split_whitespace();
+        let (Some(_addr), Some(kind), Some(sym), None) = (f.next(), f.next(), f.next(), f.next())
+        else {
+            continue;
+        };
+        if is_dll_member(member) {
+            if kind == "T" {
+                into.thunks
+                    .entry(sym.to_string())
+                    .or_insert_with(|| member.to_string());
+            }
+        } else if member.ends_with(".rcgu.o") && matches!(kind, "T" | "D" | "B" | "R") {
+            let krate = member.split('-').next().unwrap_or(member).to_string();
+            let entry = into
+                .members
+                .entry(head.to_string())
+                .or_insert_with(|| (krate, BTreeSet::new()));
+            entry.1.insert(sym.to_string());
+        }
+    }
+}
+
+/// The import-table name of a thunk symbol: i386 drops the cdecl/stdcall `_` or fastcall
+/// `@` prefix and a `@<bytes>` suffix; the 64-bit arches are undecorated.
+fn import_name<'a>(sym: &'a str, arch: &str) -> &'a str {
+    if arch != "i386" {
+        return sym;
+    }
+    let s = sym
+        .strip_prefix('_')
+        .or_else(|| sym.strip_prefix('@'))
+        .unwrap_or(sym);
+    match s.rsplit_once('@') {
+        Some((n, bytes)) if !n.is_empty() && bytes.bytes().all(|b| b.is_ascii_digit()) => n,
+        _ => s,
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct Shadow {
+    symbol: String,
+    dll: String,
+    crates: Vec<String>,
+}
+
+/// The crates whose LOADED members define `sym`. lld loads an archive member only for a
+/// symbol still undefined, so a member is in the image iff one of its symbols other than
+/// the thunk names (which the image's symbol table carries either way) is in the image's
+/// COFF symbol table: scan_dropped_shim_members' test. A member that is never loaded holds a
+/// fallback the link did not need (advapi32 imports MD4Init from ntdll, as its spec
+/// forwards, while cryptlib_rust's MD4 member sits unloaded beside the RC4 one it uses).
+/// `image` None (no symbol table) counts every member as loaded.
+fn loaded_crates(defs: &Defs, sym: &str, image: Option<&BTreeSet<String>>) -> Vec<String> {
+    let mut out = BTreeSet::new();
+    for (krate, syms) in defs.members.values() {
+        if !syms.contains(sym) {
+            continue;
+        }
+        let loaded = image.is_none_or(|img| {
+            syms.iter()
+                .any(|s| !defs.thunks.contains_key(s) && img.contains(s))
+        });
+        if loaded {
+            out.insert(krate.clone());
+        }
+    }
+    out.into_iter().collect()
+}
+
+fn shadows(
+    defs: &Defs,
+    imports: &BTreeMap<String, Vec<String>>,
+    image: Option<&BTreeSet<String>>,
+    arch: &str,
+) -> Vec<Shadow> {
+    let imported: BTreeSet<(String, &str)> = imports
+        .iter()
+        .flat_map(|(dll, names)| {
+            names
+                .iter()
+                .map(move |n| (dll.to_ascii_lowercase(), n.as_str()))
+        })
+        .collect();
+    let mut out = Vec::new();
+    for (sym, dll) in &defs.thunks {
+        if !imported.contains(&(dll.to_ascii_lowercase(), import_name(sym, arch))) {
+            continue;
+        }
+        let crates = loaded_crates(defs, sym, image);
+        if !crates.is_empty() {
+            out.push(Shadow {
+                symbol: sym.clone(),
+                dll: dll.clone(),
+                crates,
+            });
+        }
+    }
+    out
+}
+
+fn allowed(crates: &[String]) -> bool {
+    crates.iter().all(|c| ALLOWED.iter().any(|(a, _)| a == c))
+}
+
+enum Scan {
+    Found(Vec<(String, Shadow)>),
+    Skipped(String),
+}
+
+fn scan_cell(ctx: &BinaryContext, nm: &str, krate: &str, pes: &[PathBuf]) -> Result<Scan, String> {
+    let (output, image) = match unit(&ctx.root, &ctx.arch, krate) {
+        Ok(u) => u,
+        Err(e) => return Ok(Scan::Skipped(format!("{krate}: {e}"))),
+    };
+    let mtime = |p: &Path| fs::metadata(p).and_then(|m| m.modified()).ok();
+    if mtime(&image) < mtime(&output) {
+        return Ok(Scan::Skipped(format!(
+            "{krate}: {} is older than its build-script output (the link did not finish)",
+            image.display()
+        )));
+    }
+    let line = fs::read_to_string(&output).map_err(|e| format!("{}: {e}", output.display()))?;
+    let mut defs = Defs::default();
+    for a in link_archives(&line, &ctx.root) {
+        if !a.is_file() {
+            return Ok(Scan::Skipped(format!(
+                "{krate}: linked archive {} is gone",
+                a.display()
+            )));
+        }
+        let arg = a.to_string_lossy().into_owned();
+        let text = ctx.command(
+            nm,
+            &[
+                "-A".into(),
+                "--defined-only".into(),
+                "--extern-only".into(),
+                arg,
+            ],
+        )?;
+        add_defs(&text, &mut defs);
+    }
+    let data = fs::read(&image).map_err(|e| format!("{}: {e}", image.display()))?;
+    let imports = Pe::new(&data)
+        .and_then(|pe| pe.imports())
+        .map_err(|e| format!("{}: {e}", image.display()))?;
+    let symtab =
+        super::shim_members::pe_symbols(&ctx.command(nm, &[image.to_string_lossy().into_owned()])?);
+    let image_syms = (!symtab.is_empty()).then_some(&symtab);
+    let shown = pes
+        .first()
+        .and_then(|p| p.strip_prefix(&ctx.build_dir).ok())
+        .map(|p| p.to_string_lossy().into_owned())
+        .unwrap_or_else(|| krate.to_string());
+    Ok(Scan::Found(
+        shadows(&defs, &imports, image_syms, &ctx.arch)
+            .into_iter()
+            .map(|s| (shown.clone(), s))
+            .collect(),
+    ))
+}
+
+/// Baseline rows for this arch: `<arch>\t<image>: <symbol> <- <dll>`.
+fn row(arch: &str, image: &str, s: &Shadow) -> String {
+    format!("{arch}\t{image}: {} <- {}", s.symbol, s.dll)
+}
+
+pub fn run(ctx: &BinaryContext) -> Result<CheckOutput, String> {
+    if !ctx.build_dir.is_dir() {
+        return Err(format!("no such build dir: {}", ctx.build_dir.display()));
+    }
+    let nm = ctx.root.join(".build-tools/llvm-mingw/bin/llvm-nm");
+    if !nm.is_file() {
+        return Err(format!("llvm-nm not found at {}", nm.display()));
+    }
+    let nm = nm.to_string_lossy().into_owned();
+    let cells = live_cells(&ctx.build_dir);
+    if cells.is_empty() {
+        return Err(format!(
+            "no linked cell in {}; fix: ./vibeos-cli build --arch {}",
+            ctx.build_dir.display(),
+            ctx.arch
+        ));
+    }
+    let scans: Vec<Result<Scan, String>> = cells
+        .par_iter()
+        .map(|(krate, pes)| scan_cell(ctx, &nm, krate, pes))
+        .collect();
+    let (mut found, mut skipped, mut scanned) = (Vec::new(), Vec::new(), 0usize);
+    for s in scans {
+        match s? {
+            Scan::Found(f) => {
+                scanned += 1;
+                found.extend(f);
+            }
+            Scan::Skipped(why) => skipped.push(why),
+        }
+    }
+    let base_text = fs::read_to_string(ctx.root.join(BASELINE)).unwrap_or_default();
+    let base: BTreeSet<&str> = base_text
+        .lines()
+        .filter(|l| !l.trim().is_empty() && !l.starts_with('#'))
+        .collect();
+    let (mut out, mut new, mut known, mut allowed_n) = (String::new(), 0, 0, 0);
+    found.sort();
+    for (image, s) in &found {
+        let r = row(&ctx.arch, image, s);
+        let tag = if allowed(&s.crates) {
+            allowed_n += 1;
+            continue;
+        } else if base.contains(r.as_str()) {
+            known += 1;
+            "known"
+        } else {
+            new += 1;
+            "NEW  "
+        };
+        out.push_str(&format!(
+            "  [{tag}] {r} (defined by {})\n",
+            s.crates.join(", ")
+        ));
+    }
+    let mut head = format!(
+        "{RULE}: {}: {scanned} cell(s) scanned, {} skipped; {} shadowed import(s): {new} NEW, \
+         {known} baselined, {allowed_n} allowed\n",
+        ctx.arch,
+        skipped.len(),
+        new + known
+    );
+    for why in &skipped {
+        head.push_str(&format!("  #SKIPPED {why}\n"));
+    }
+    if new > 0 {
+        out.push_str(
+            "\nA NEW row: this image imports a function its own Rust also defines, and the import \
+             won. Delete the copy if the import is meant; move the archive ahead of the import \
+             library if the copy is meant; baseline the row only with an owner and a reason.\n",
+        );
+    }
+    if scanned == 0 {
+        return Err(format!("{head}{RULE}: no cell could be scanned"));
+    }
+    Ok(CheckOutput::new(
+        format!("{head}{out}"),
+        if new > 0 { 1 } else { 0 },
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const NM: &str = "\
+/b/blob:advapi32_rust-1a2b3c4d5e6f7a8b.advapi32_rust.x-cgu.0.rcgu.o: 00000000 T RegOpenKeyExW
+/b/blob:cryptlib_rust-1a2b3c4d5e6f7a8b.cryptlib_rust.y-cgu.0.rcgu.o: 00000000 T MD4Init
+/b/blob:cryptlib_rust-1a2b3c4d5e6f7a8b.cryptlib_rust.y-cgu.0.rcgu.o: 00000010 W memcpy
+/b/blob:cnt_rust-1a2b3c4d5e6f7a8b.cnt_rust.z-cgu.0.rcgu.o: 00000000 T memset
+/b/libntdll.a:ntdll.dll: 00000000 T MD4Init
+/b/libntdll.a:ntdll.dll: 00000000 I __imp_MD4Init
+/b/libntdll.a:ntdll.dll: 00000000 T memset
+/b/libntdll.a:ntdll.dll: 00000000 T memcpy
+/b/libntdll.a:ntdll.dll: 00000000 T NtClose
+/b/libshell32_delayed.a:libshell32_delayed.delay.o: 00000000 T SHAllocShared
+";
+
+    fn imports(rows: &[(&str, &[&str])]) -> BTreeMap<String, Vec<String>> {
+        rows.iter()
+            .map(|(d, n)| (d.to_string(), n.iter().map(|s| s.to_string()).collect()))
+            .collect()
+    }
+
+    #[test]
+    fn a_rust_definition_whose_import_won_is_a_shadow() {
+        let mut d = Defs::default();
+        add_defs(NM, &mut d);
+        let imp = imports(&[("ntdll.dll", &["MD4Init", "memset", "memcpy", "NtClose"])]);
+        let got = shadows(&d, &imp, None, "amd64");
+        let names: Vec<_> = got
+            .iter()
+            .map(|s| (s.symbol.as_str(), s.crates.join(",")))
+            .collect();
+        // memcpy is only a WEAK Rust definition and NtClose has none: neither is a copy.
+        assert_eq!(
+            names,
+            [
+                ("MD4Init", "cryptlib_rust".into()),
+                ("memset", "cnt_rust".into())
+            ]
+        );
+        assert!(!allowed(&got[0].crates) && allowed(&got[1].crates));
+    }
+
+    #[test]
+    fn a_member_the_link_never_loaded_is_not_a_shadow() {
+        let nm = "\
+/b/blob:cryptlib_rust-1a2b3c4d5e6f7a8b.cryptlib_rust.y-cgu.4.rcgu.o: 00000000 T MD4Init
+/b/blob:cryptlib_rust-1a2b3c4d5e6f7a8b.cryptlib_rust.y-cgu.4.rcgu.o: 00000040 T MD4Final
+/b/blob:cryptlib_rust-1a2b3c4d5e6f7a8b.cryptlib_rust.y-cgu.6.rcgu.o: 00000000 T rc4_init
+/b/blob:body_rust-1a2b3c4d5e6f7a8b.body_rust.z-cgu.0.rcgu.o: 00000000 T SHAllocShared
+/b/blob:body_rust-1a2b3c4d5e6f7a8b.body_rust.z-cgu.0.rcgu.o: 00000040 T DllMain
+/b/libntdll.a:ntdll.dll: 00000000 T MD4Init
+/b/libntdll.a:ntdll.dll: 00000000 T MD4Final
+/b/libshell32.a:shell32.dll: 00000000 T SHAllocShared
+";
+        let mut d = Defs::default();
+        add_defs(nm, &mut d);
+        let imp = imports(&[
+            ("ntdll.dll", &["MD4Init", "MD4Final"]),
+            ("shell32.dll", &["SHAllocShared"]),
+        ]);
+        // The image's symbol table: the thunk names, rc4_init and DllMain, not cgu.4's code.
+        let image: BTreeSet<String> = [
+            "MD4Init",
+            "MD4Final",
+            "SHAllocShared",
+            "rc4_init",
+            "DllMain",
+        ]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+        let got: Vec<_> = shadows(&d, &imp, Some(&image), "amd64")
+            .into_iter()
+            .map(|s| s.symbol)
+            .collect();
+        // cgu.4 was never loaded (only its own names, which the thunks also carry, are in the
+        // image); the body member was, for DllMain, so its SHAllocShared copy lost.
+        assert_eq!(got, ["SHAllocShared"]);
+    }
+
+    #[test]
+    fn a_copy_the_image_does_not_import_won_the_link() {
+        let mut d = Defs::default();
+        add_defs(NM, &mut d);
+        assert!(shadows(&d, &imports(&[("ntdll.dll", &["NtClose"])]), None, "amd64").is_empty());
+    }
+
+    #[test]
+    fn a_delay_import_object_is_not_an_import_library() {
+        let mut d = Defs::default();
+        add_defs(NM, &mut d);
+        assert!(!d.thunks.contains_key("SHAllocShared"));
+    }
+
+    #[test]
+    fn i386_matches_the_exact_decorated_symbol() {
+        let nm = "\
+/b/blob:k_rust-1a2b3c4d5e6f7a8b.k_rust.x-cgu.0.rcgu.o: 00000000 T _KeInitializeSpinLock
+/b/blob:k_rust-1a2b3c4d5e6f7a8b.k_rust.x-cgu.0.rcgu.o: 00000000 T @InterlockedIncrement@4
+/b/libntoskrnl.a:ntoskrnl.exe: 00000000 T _KeInitializeSpinLock@4
+/b/libntoskrnl.a:ntoskrnl.exe: 00000000 T @InterlockedIncrement@4
+";
+        let mut d = Defs::default();
+        add_defs(nm, &mut d);
+        let imp = imports(&[(
+            "ntoskrnl.exe",
+            &["KeInitializeSpinLock", "InterlockedIncrement"],
+        )]);
+        let got: Vec<_> = shadows(&d, &imp, None, "i386")
+            .into_iter()
+            .map(|s| s.symbol)
+            .collect();
+        // The cdecl `_KeInitializeSpinLock` binds nothing beside the stdcall export.
+        assert_eq!(got, ["@InterlockedIncrement@4"]);
+        assert_eq!(import_name("_MD4Update@12", "i386"), "MD4Update");
+        assert_eq!(import_name("_strlen", "i386"), "strlen");
+        assert_eq!(import_name("@Foo@8", "i386"), "Foo");
+        assert_eq!(import_name("_Foo@8", "amd64"), "_Foo@8");
+    }
+
+    #[test]
+    fn the_link_line_is_the_archives_in_order_mapped_from_the_canonical_root() {
+        let out = "\
+cargo:rustc-link-arg=-Wl,--whole-archive
+cargo:rustc-link-arg=/tmp/vibeos/sdk/lib/rust/target/x/out/objs/libwine.a
+cargo:rerun-if-changed=/tmp/vibeos/x.spec
+cargo:rustc-link-arg=/home/u/store/v1/blobs/sha256/44/4496f7
+cargo:rustc-link-arg=/tmp/vibeos/out/implib-gen/libntdll.a
+cargo:rustc-link-arg=--entry=DllMain
+";
+        let got = link_archives(out, Path::new("/w"));
+        assert_eq!(
+            got,
+            [
+                PathBuf::from("/w/sdk/lib/rust/target/x/out/objs/libwine.a"),
+                PathBuf::from("/home/u/store/v1/blobs/sha256/44/4496f7"),
+                PathBuf::from("/w/out/implib-gen/libntdll.a"),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_depfile_names_its_cell_by_build_script() {
+        let dep = "x.dll: /tmp/vibeos/sdk/lib/rust/cnt-rust/build.rs \
+                   /tmp/vibeos/sdk/lib/rust/hdaudbus-cargo/build.rs";
+        assert_eq!(
+            cells_named(dep).into_iter().collect::<Vec<_>>(),
+            ["hdaudbus-cargo"]
+        );
+        assert_eq!(
+            bin_names("[[bin]]\nname = \"hdaudbus\"\npath = \"src/main.rs\"\n"),
+            ["hdaudbus"]
+        );
+    }
+}

@@ -142,6 +142,7 @@ pub unsafe extern "system" fn ExInitializeSystemLookasideList(
 // CODE_SEG("INIT")
 #[no_mangle]
 pub unsafe extern "system" fn ExInitPoolLookasidePointers() {
+    // PRCB: boot, ExpInitializeExecutive phase 0, before scheduling
     let Prcb = KeGetCurrentPrcb() as *mut _KPRCB;
 
     for i in 0..NUMBER_POOL_LOOKASIDE_LISTS as usize {

@@ -1,6 +1,16 @@
 # Tooling rewrites — `lint-rs`
 
-Status checked against this checkout on 2026-11-07. This is the lane’s current
+> **Status 2026-12-20:** active. The 2026-12-13 order (admission, prune, edge tickets) has landed:
+> nested slot lending (`a0df17c40fd`), prune's cargo liveness (`d58c634a1e6`), edge tickets
+> (`cb05ea02706`) and learned edge peaks (`4d540a2b744`). spec2def is Rust (`ea7a6c4ebc6`).
+>
+> **Owner:** `lint-rs`.
+>
+> **Next:** pefixup to Rust, step 2 of "Next lane: C-era build tools". Not started on master.
+>
+> **Done when:** no C-era program is needed inside a module's build (steps 1-5 of that section).
+
+This is the lane’s current
 work queue; the linked component documents retain implementation details.
 The execution order below is proposed next work, not an instruction to launch it.
 
@@ -11,7 +21,7 @@ The execution order below is proposed next work, not an instruction to launch it
 ## RESUME HERE (2026-12-13)
 
 Landed 12-12/13 (lint-rs): artifact-watch-identity (360), findings-cache + lint-facts-store +
-diag-fingerprint-guard (362). Accepted, riding 364: `lint-facts-clang` 442aa036c34 (clang
+diag-fingerprint-guard (362). Landed: `lint-facts-clang` 442aa036c34 (clang
 probes in the fleet-shared facts store, zstd entries).
 
 Control-plane's order (2026-12-13): **admission → prune → edge tickets.**
@@ -32,7 +42,7 @@ Control-plane's order (2026-12-13): **admission → prune → edge tickets.**
      set.
    - Next lever if the queue stays long: the lint's own 6-8 GiB peak.
 2. **Prune** (`trim.rs` / `cli_prune.rs` are this lane's), delete-only, under the host lock.
-   Done on `trim-cargo-liveness`:
+   Landed (`d58c634a1e6`):
    - CARGO LIVENESS: whole cargo dirs (ad-hoc triple/`debug/` dirs, port staging `target-*`,
      and new: hand-run `tools/<tool>/target`) are idle once every `.cargo-lock` in them is
      free and nothing changed for 1h, instead of the 24h window an active lane never
@@ -54,7 +64,7 @@ Control-plane's order (2026-12-13): **admission → prune → edge tickets.**
      `target/`s (batch*-preview up to 2.9G, artifact-* harnesses), some inside evidence stores
      (`artifact-pilot/store/v1/quarantine/...`). Not planned: too mixed to reap by rule; ask
      their owners to delete them, or add per-stem rules if they grow.
-3. **Edge tickets** (branch `edge-tickets`). `add_cargo_module` launches cargo through
+3. **Edge tickets** (landed, `cb05ea02706`). `add_cargo_module` launches cargo through
    `host-jobs --kind edge` (host-jobs.cmake `VIBEOS_EDGE_LAUNCHER`). One slot, a 2 GiB floor
    raised by a learned peak; everything under it passes through on its grant
    (`VIBEOS_HOST_JOB_HELD`), since a cell's cargo runs one step at a time. Off switch:
@@ -66,10 +76,10 @@ Control-plane's order (2026-12-13): **admission → prune → edge tickets.**
      wall 303/233 s, ~40 tickets, brokered CPU 115-144 s, edge queue 34-53 s in all. Edges
      off: wall 226/483 s, ~740 inner tickets, brokered CPU 22-23 s, queue 6 s and 1,721 s
      (1,669 s of it on link slots). No regression within the noise.
-   - Follow-up: the 2 GiB floor sits far above the p50 edge peak (0.24 GiB). Collect a
+   - Follow-up, DONE 2026-12-18 (`4d540a2b744`, edges reserve their learned peak): the 2 GiB floor sat far above the p50 edge peak (0.24 GiB). Collect a
      day of edge rows, then consider letting edges learn below the floor once workers are
      attributed (`cache_observation`).
-   - **Latent bug, FIXED on `nested-slot-lend` (a0df17c40fd):** a NESTED ticket (a child that strips `VIBEOS_HOST_JOB_HELD`
+   - **Latent bug, FIXED on master (a0df17c40fd):** a NESTED ticket (a child that strips `VIBEOS_HOST_JOB_HELD`
      and takes its own, as `test_artifact_dlltool` does) still needs a free CPU slot, while
      its parent holds one and waits on it. With every slot held by such parents, nothing
      runs. Proven by mutating the edge saturation test (children with HELD stripped:
@@ -100,7 +110,7 @@ of these outside cmake.
 
 | Tool (in-tree C lines) | Invoked by | Users | Rust today |
 |---|---|---|---|
-| spec2def (2,053) | `spec2def()` in cmake; reactos-link `.spec2def()` compiles `sdk/tools/spec2def/spec2def.c` with the host cc per cell | 487 CMakeLists, 687 `.spec` | none. export_census/payload_pe only READ specs |
+| spec2def (2,053) | `spec2def()` in cmake; reactos-link `.spec2def()` compiles `sdk/tools/spec2def/spec2def.c` with the host cc per cell | 487 CMakeLists, 687 `.spec` | **done 2026-12-19**, `tools/spec2def` (`ea7a6c4ebc6`) |
 | pefixup (708) | gcc.cmake post-link (`--dll/--exe`, `--delayimport`) | every PE module | none |
 | windmc (binutils) | `add_message_headers` (`COMMAND_MC`), plus `mc_rc_numeric_type.cmake` working around llvm-rc's lack of MESSAGETABLE | 11 CMakeLists, 25 `.mc` | `messages.rs`: bugcodes.mc to a Rust header only |
 | windres (binutils / llvm-mingw), with wpp (3,083) and utf16le (315) | `CMAKE_RC_COMPILER`; reactos-link `rc.rs` replays cmake's command token for token | 157 CMakeLists, 5,159 `.rc` (most are per-language includes) | `resources.rs` drives windres for 4 kernel `-res` crates; no Rust RC compiler |
@@ -166,8 +176,8 @@ control-plane. Admission already takes max(floor, learned) for rust/cargo.
 admission; a running build then holds the smaller of its unwritten budget and what its
 remaining ninja edges can write (`diskspace::held`, with the measurements beside it).
 
-Still owed and blocked: the MCFG-skip reason row in flipped-drift-queue.md waits on
-upstream-sync-2 landing (the file is not on master).
+Still owed, no longer blocked: the MCFG-skip reason row in flipped-drift-queue.md. The file is on
+master now and has no such row.
 
 ## Earlier RESUME (2026-12-08, overnight 4a run)
 
