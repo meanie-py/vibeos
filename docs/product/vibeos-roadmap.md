@@ -1506,8 +1506,8 @@ Each open entry ends with its owner, plan, next step and done-criterion.
     the `[APPSTORM] app … FAIL` lines, not the farm's verdict.
   **Owner:** fex (assigned 2026-12-20). **Plan:**
   [`x64-primary-plan.md`](../engineering/active-lanes/x64-primary-plan.md#what-wow64-must-prove-before-the-i386-kernel-goes-2026-12-12)
-  RESUME HERE items 3-4 (cmd, drwtsn32) and 5 (the `c0000005` apps). **Next:** items 1-2 there
-  (syswow64 `.nls` and COM servers), then cmd. **Done when:** an amd64 appstorm32 farm passes 55 of 55.
+  RESUME HERE items 3-4 (cmd, drwtsn32) and 5 (the `c0000005` apps). **Next:** item 3 there
+  (cmd; items 1-2 landed with `wow64-nls-com`). **Done when:** an amd64 appstorm32 farm passes 55 of 55.
 - **w32ksvc64.h gives `NtGdiMakeObjectUnXferable` 0 arguments; the function takes 1 (OPEN,
   found 2026-12-12 by msvcrt-homebrew).** Upstream table data, not a port bug: win32k-rust's
   generated napi.rs reproduces it on purpose (it must be byte-identical to the C table), and
