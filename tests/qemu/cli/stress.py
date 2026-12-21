@@ -213,7 +213,9 @@ def _with_env(values: dict[str, str]):
     return cm()
 
 
-def _boot(repo: Path, arch: str, profile: Profile, idx: int, sha: str, dirty: bool) -> dict:
+def _boot(
+    repo: Path, arch: str, profile: Profile, idx: int, sha: str, dirty: bool, until: str = ""
+) -> dict:
     run = Run("stress", arch)
     env = dict(profile.env)
     if profile.smp:
@@ -224,10 +226,10 @@ def _boot(repo: Path, arch: str, profile: Profile, idx: int, sha: str, dirty: bo
         try:
             if profile.pin_cores:
                 with _Pinner(profile.pin_cores) as pinner:
-                    r = _one_boot(run, repo, arch, until="", fail_on=None, idx=0, total=1)
+                    r = _one_boot(run, repo, arch, until=until, fail_on=None, idx=0, total=1)
                 pinned = set(pinner.pinned)
             else:
-                r = _one_boot(run, repo, arch, until="", fail_on=None, idx=0, total=1)
+                r = _one_boot(run, repo, arch, until=until, fail_on=None, idx=0, total=1)
         except Exception as e:  # a matrix cell must never take the matrix down
             r = {
                 "ok": False,
@@ -306,6 +308,9 @@ def stress(args, repo: Path) -> int:
             raise SystemExit(f"stress: --sample-pcs {period}: want 0.05..60 seconds")
         for p in plan:
             p.env[pcsample.SAMPLE_ENV_VAR] = str(period)
+    # A payload's done line keeps each boot running through the payload's own window;
+    # the default (the arch boot marker) ends it at the desktop, before any payload ran.
+    until = getattr(args, "until", None) or ""
     sha, dirty = _git_state(repo)
     root = Run("stress", arch)
     rows_path = root.dir / "rows.jsonl"
@@ -317,7 +322,7 @@ def stress(args, repo: Path) -> int:
     for profile in plan:
         print(f"[stress {profile.name}] {profile.mechanism}: {profile.describe()}", flush=True)
         for i in range(1, repeat + 1):
-            rec = _boot(repo, arch, profile, i, sha, dirty)
+            rec = _boot(repo, arch, profile, i, sha, dirty, until)
             rows.append(rec)
             for line in rec.get("pc_sample", []):
                 print(line, flush=True)
