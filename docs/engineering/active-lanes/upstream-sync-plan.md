@@ -364,7 +364,20 @@ is a lead.
       prefetch declarations), 57f246028d (spec2def paths).
     - Test-only, taken 2026-12-20 on `rostests-owed`: 96ee7797ab (stream file titles), b35e84f17f
       (TCP address query without an association), 26619c9ac8 (drops checks that fail on Windows 10
-      and turns on the RtlFormatMessage tests). Compiled on amd64; OWED: run them in the guest.
+      and turns on the RtlFormatMessage tests). Run in the guest on amd64, 2026-12-20
+      (`20261220-225916-b9lKXv`, then `-234544-g1X6jv` with the port below):
+      - comdlg32 GetFileTitle 23/0 failures; kernel32 JapaneseCalendar 42/0.
+      - 26619c9ac8's RtlFormatMessage tests need 2dff17215f, upstream's RtlFormatMessageEx from
+        Wine 11. Our stub failed 31,293 of them and timed `rtlstr` out. Ported to Rust in
+        rtl-diag (message.rs): every RtlFormatMessage check now passes, `rtlstr` finishes
+        (2,178,497 checks, 127 failures, all outside the function and all there before).
+      - kernel32 WideCharToMultiByte: 246 failures, almost all WC_ERR_INVALID_CHARS. The test
+        now expects the Vista behaviour from ReactOS too, which upstream gets from the Wine 11.18
+        NLS sync (37986cf6e6), the part waiting for the user's decision above.
+      - ntdll RtlUnicodeStringToCountedOemString: 4 failures, all in the ANSI 1252 / OEM 932 row
+        the commit did not touch. Windows reports a length of 6 there, we report the real
+        double-byte length of 12; not changed.
+      - OWED: the kmtest TcpIpConnect change (b35e84f17f) in a kmtest sweep.
     - Waits for the pcix flip: 6d8c8fff62 (the HAL publishes the PCIe MMCONFIG windows). Only
       pcix.sys reads `MmConfigRange`, and pci.sys is the driver we boot. Nothing writes the
       value on x86 today, so pcix would run without ECAM: port this with the flip.
