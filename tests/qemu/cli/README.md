@@ -40,6 +40,10 @@ tooling:
    `/tmp/vibeos-cli/<ts>-<cmd>-<arch>/` with `summary.json` (machine-true,
    re-readable — never scrape stdout), `full.log`, `commands.jsonl`, plus any
    screenshot/serial/debugcon captured.
+   With `smoke --payload`, the payload runs in its own boot: read its output in
+   `payload/<arch>-uefi_serial.log`. The top-level `serial.log` is the smoke boot's
+   capture, which ends soon after the shell marker, so a payload that looks stuck there
+   may have finished (a phantom "hang" read that way was filed as a bug, 2026-12-21).
    `summary.json` says what the run proves: `worktree`, `commit` (full HEAD SHA) and
    `dirty` (anything uncommitted, with `dirty_paths`) as they were when the run STARTED,
    plus `commit_end` / `dirty_end` if they changed under it. Media can lag HEAD, so

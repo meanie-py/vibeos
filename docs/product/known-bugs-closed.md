@@ -2,6 +2,18 @@
 
 The closed half of the "Known bugs & flakes (live registry)" in [`vibeos-roadmap.md`](vibeos-roadmap.md). Entries were moved here **verbatim** on 2026-12-10 (docs audit) when their headline said FIXED / RESOLVED / DONE / CLOSED / RETRACTED, in their original registry order (roughly newest first). Entries the audit found fixed-but-unmarked carry a trailing "Closed by <commit> (verified 2026-12-10)" line. Nothing here is a work item; if one regresses, re-open it by moving it back to the live registry. Line numbers and "entry below/above" references inside the text refer to the old combined file.
 
+- **RETRACTED 2026-12-21: "Anonymous pipe gives no EOF after a CREATE_NO_WINDOW child exits" was
+  never a bug (msvcrt-homebrew).** Filed from `/tmp/vibeos-cli/20261221-093911-grovRx-smoke-i386`
+  on the strength of its top-level `serial.log`, which showed cmd.exe exit and then nothing more
+  from vamods. That file is the smoke boot's capture and stops shortly after the shell marker; a
+  payload's verdict is in `payload/<arch>-uefi_serial.log`, and there the same build, still on a
+  blocking `ReadFile`, ran on to `[VAMODS] done FAIL (25/28)` (three unrelated expectations).
+  `tools/payloads/pipeeof` then checked npfs directly on i386, 10/10: EOF (`ERROR_BROKEN_PIPE`)
+  after a plain close, with a read already pending, and after a `cmd.exe` child exits under
+  `CREATE_NO_WINDOW`, no flags and `DETACHED_PROCESS`, with output on default, 64 KiB and
+  capped reads (`/tmp/vibeos-cli/20261221-131412-q5MWd3-smoke-i386`). A zero-length read on an
+  empty pipe with the writer open blocks, as on Windows. vamods reads blocking again.
+
 - **No waveOut devices on amd64 with AC97 (FIXED 2026-12-21: `56ddb715ba5` swenum, `8a18b25d6fa` WoW64 KS, batch 481; smp-bringup).** With QEMU's
   AC97 attached, `waveOutGetNumDevs` was 0 for native and WoW64 callers alike, although ac97.sys
   bound and portcls connected its interrupt; every amd64 modrun boot logged explorer's "No
