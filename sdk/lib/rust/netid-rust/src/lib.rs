@@ -20,6 +20,9 @@ pub mod netid {
     pub mod netid;
 }
 
+// The C-variadic entry point (a va_entry! thunk over the body in netid/netid.rs).
+mod va_entries;
+
 // staticlib needs a panic handler + eh personality (no_std cohab); std supplies them under test.
 #[cfg(not(test))]
 #[panic_handler]

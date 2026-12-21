@@ -409,10 +409,18 @@ that, these items in this order (item 9 was added 2026-12-18):
      [`tooling-rust-plan.md`](../engineering/active-lanes/tooling-rust-plan.md) ("Next lane: C-era
      build tools"). **Next:** pefixup, then `.mc`. **Done when:** no C or C++ host tool runs in a
      build.
-   - **C-variadic trampolines.** Defining a C-variadic function is stable in Rust 1.100; the bump
-     waits on retiring the i386 kernel (§9). Vendored C is item 2.
-     **Owner:** none. **Plan:** [`rust-1.100-bump-plan.md`](../engineering/rust-1.100-bump-plan.md).
-     **Next:** the bump. **Done when:** no `rust_varargs_shim.c` is left (71 today).
+   - **C-variadic trampolines.** They need not wait for Rust 1.100: `varargs-rust`'s `va_entry!`
+     defines the same entry points in Rust on 1.92, and 20 shim files moved onto it on 2026-12-21
+     (`9c573aa7054`, `2402160b1b7`); rustconv now writes `va_entry!` instead of a shim. The bump
+     (C-variadic definitions are stable in 1.100; it waits on retiring the i386 kernel, §9) then
+     retires the thunks.
+     Vendored C is item 2.
+     **Owner:** none. **Plan:** [`retire-c-plan.md`](../engineering/retire-c-plan.md)
+     ("Trampolines") and [`rust-1.100-bump-plan.md`](../engineering/rust-1.100-bump-plan.md).
+     **Next:** decide whether the other generated shims move onto `va_entry!` now
+     (`tools/codegen va-entries` converts the forward shape) or after the bump, as retire-c-plan
+     recommended. **Done when:** no `rust_varargs_shim.c` is left (51 on 2026-12-21; 71 the day
+     before).
 
 Unranked backlog (kept, no slot yet): testing infrastructure (§4a, §4c), runtime invariant
 checks (§5a), MSVC tail (§11), and the rest of the final bosses (§12). Dropped 2026-12-12:
@@ -777,8 +785,9 @@ make it urgent rather than tidy:
   kernel-ish bodies (win32k body, freeldr, cmlib, libcntpr, pci/hidparse/swenum/processr/
   classpnp/usbd) build exactly that way, because the i386 kernel does not save XMM across
   traps. Gate evidence: `rust-1.100` branch, 2026-12-10, CARGO_CHECK_FAIL on all arches (only i386 on `-sse,-sse2`; amd64/arm64 failed on cargo 1.100's new build-dir layout, fixable now; see [`rust-1.100-bump-plan.md`](../engineering/rust-1.100-bump-plan.md)).
-  The bump is what retires the varargs C trampoline (C-variadic definitions are stable
-  in 1.100).
+  The bump retires `varargs-rust`'s `va_entry!` thunks (C-variadic definitions are stable
+  in 1.100); the C trampolines themselves are already moving onto those thunks on 1.92
+  (20 shim files moved on 2026-12-21).
 - **It is most of the nightly use.** The i386 kernel cells build with `-Z build-std` on
   `.rust-nightly`. So do the i386 spec stubs (`sdk/cmake/gcc.cmake`, `tools/spec-stubs-core`), which
   user-mode DLLs need too (corrected 2026-12-20). The toolchain is stable-only once both are gone.
@@ -1330,23 +1339,45 @@ The committed home for open bugs (was: agent MEMORY.md, which other agents never
 Field-manual § pointers hold the full writeups. **Update on state change.**
 Each open entry ends with its owner, plan, next step and done-criterion.
 
-- **No waveOut devices on amd64 with AC97 (FIX ON BRANCH 2026-12-21, smp-bringup).** With QEMU's
-  AC97 attached, `waveOutGetNumDevs` was 0 for native and WoW64 callers alike, although ac97.sys
-  bound and portcls connected its interrupt; every amd64 modrun boot logged explorer's "No
-  waveform-audio output devices detected" (`/tmp/vibeos-cli/20261219-112918-6JyM44-smoke-amd64/payload/`).
-  Cause: swenum's bus AddDevice failed `0xC000003B`. `KsCreateBusEnumObject`
-  (`ks-rust/src/swenum.rs`) built its `…\Services\` registry path from a byte string cast to a
-  UTF-16 pointer, so `KspScanBus` opened a path that never began with `\`, and no KS software
-  device ever enumerated. Not pointer-width specific: i386 and arm64 had it too. With the fix on
-  `wow64-ks-audio`, the native half of `tools/payloads/waveprobe` plays: open, write, the buffer
-  done in 250 ms, position 48000 of 48000 bytes (`/tmp/vibeos-cli/20261221-023425-KcBoB7-smoke-amd64`).
-  `audiosrv.exe` still exits seconds after START, but devices are found without it; unexamined.
-  Two notes for the next caller: the device appears ~40 s after the shell (PnP installs
-  ac97.inf late), and ac97.sys's render pin takes only stereo, since mmixer does no conversion.
-  The WoW64 half passes on the same branch (KS thunk + `IoIs32bitProcess`), playback and capture:
-  `/tmp/vibeos-cli/20261221-032412-C6itdD-smoke-amd64`.
-  **Owner:** smp-bringup. **Next:** land `wow64-ks-audio`; `audiosrv`'s early exit stays open
-  here once it does. **Done when:** waveprobe passes on amd64 (native and WoW64) on master.
+- **WoW64 CSR marshalling: BASESRV and USERSRV are still hand cases (OPEN, filed 2026-12-20 by
+  fex).** CONSRV now goes through a generated table (`wow64-rust/src/wow64/csr_layout.rs`, from
+  `tools/codegen csr-layout`; the `committed_drift` lint re-runs the generator against clang's
+  record layouts for both targets). Before that, a 32-bit console program got no console: the
+  1592-byte 32-bit `CONSRV_API_CONNECTINFO` reached a server expecting 1664 and every console API
+  crossed verbatim (appstorm32 `20261220-144946-6zfgbJ`). BASESRV's connect, CreateProcess and
+  CreateThread are still hand-widened in `wow64_manual.rs`, USERSRV has no rows, and an unknown
+  API still only logs `api xxxxxxxx has NO payload marshaller`.
+  **Owner:** fex. **Plan:** the CONSRV table, made generic over ServerId. **Next:** port the
+  BASESRV hand cases to rows, add the USERSRV rows, and turn the log into a failing test.
+  **Done when:** all three servers go through the table and no CSR API reaches a server unmarshalled.
+
+- **Console control events never reach a 32-bit app's handlers (OPEN, filed 2026-12-21 by fex).**
+  Ctrl+C, Ctrl+Break and close run the process's CtrlRoutine on a thread that csrss creates with
+  `CreateRemoteThread`. A WoW64 guest's CtrlRoutine is a 32-bit address, and a native thread
+  started there would crash, so wow64 withholds it (CSR field kind `CSR_CODE`; serial:
+  `withheld 2 guest code address(es)`). consrv keeps the routine that the process's native
+  kernel32 registered, which runs the default handler and ends the process: closing a 32-bit
+  console works, but `SetConsoleCtrlHandler` handlers in the guest never run. Related: each WoW64
+  console process connects to CONSRV twice, once from the native kernel32 (loaded on purpose,
+  `ntdll-rust/src/ldr/ldrinit.rs`, for `BaseThreadStartup`) and once from the guest's. A repeat
+  connect used to link the process into a second console's list. The first list then cycled, and
+  a WM_CLOSE spun csrss in `ConSrvConsoleProcessCtrlEvent` holding the console lock (appstorm32
+  `20261221-012619-3ZvX6D` wedged at cmd). `ConSrvConnect`'s reconnect branch now gives a repeat connect
+  the console the process already has.
+  **Owner:** fex. **Plan:** have csrss start a ctrl thread at a native wow64 entry that runs the
+  guest CtrlRoutine through the CPU layer (a wow64 callback), then drop the native kernel32's
+  console registration (`IsConsoleApp=0`) in WoW64 processes. **Next:** design that thread entry.
+  **Done when:** a 32-bit console probe's `SetConsoleCtrlHandler` handler sees CTRL_C_EVENT.
+
+- **amd64 net suite: outbound TCP echo-back sometimes never arrives (OPEN flake, filed 2026-12-21
+  by fex).** `tests/qemu/test_net.py::test_outbound_tcp_client` sees the connect and send marker but
+  not `MARK_OUT_RECV` ("outbound TCP recv (echo back) did not complete"). Seen 2 times in the last 80
+  amd64 smokes, on unrelated trees: `20261220-164903-mpjm0q` (integration) and
+  `20261221-043949-fhTuB5` (wow64-cmd-window, a con32 payload run). The appstorm32 run on the same
+  media passed net.
+  **Owner:** unassigned (netstack). **Plan:** this entry. **Next:** `farm` the net suite on amd64
+  to get a rate and a failing serial with the TDI receive path traced. **Done when:** a 50-run farm
+  passes.
 
 - **Driver write protection covers only drivers loaded after boot, and only on x86/amd64
   (OPEN, filed 2026-12-20 by fex; unowned).** `MiWriteProtectSystemImage`
@@ -1374,6 +1405,17 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   (~2430, StgStreamImpl_Construct returning NULL) is the first suspect.
   **Owner:** none (ole32). **Plan:** this entry. **Next:** a TRACE build of the create path to
   name the failing step. **Done when:** vashim's msi check runs (no SKIP line) on all three arches.
+
+- **A 32-bit hook procedure never runs under WoW64 on amd64 (OPEN, filed 2026-12-21 from
+  upstream-sync's Direct3D probe).** win32k callback 4, `USER32_CALLBACK_HOOKPROC`, has no 64→32
+  marshaller, so a hook a 32-bit program installs with `SetWindowsHookEx` fails loud when win32k
+  calls it (`[WOW64CB] callback 4 NEEDS 64->32 MARSHALLER`; 2,114 such lines in the
+  `d3dwinetest32` probe, where wined3d hooks its focus window's messages). Any 32-bit program
+  that installs a hook hits it, not only Direct3D.
+  **Owner:** upstream-sync (its plan's Next). **Plan:**
+  [`upstream-sync-plan.md`](../engineering/active-lanes/upstream-sync-plan.md) (the 32-bit
+  DirectX probe). **Next:** a 64→32 marshaller for callback 4. **Done when:** the
+  `d3dwinetest32` probe logs no callback-4 marshaller line.
 
 - **Measuring text in a bitmap font hangs the thread (fix on `font-charmap-lock`, not yet landed;
   filed 2026-12-20, owner: upstream-sync).** Symptom: a thread that called GetCharWidth or
@@ -3579,8 +3621,8 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   the NATIVE half of the winetest A/B, so it is not a WoW64 bug. Note the child gets no
   console and no inherited std handles, and winlogon launches the parent
   `DETACHED_PROCESS` — so before blaming CreateProcess, re-run the native control WITHOUT
-  DETACHED_PROCESS (a console is legal there; it is only the WoW64 guest that cannot
-  create one). That is a one-line experiment and it also A/Bs the console bug below.
+  DETACHED_PROCESS (a console is legal there; the WoW64 guest's console is the CONSRV
+  marshalling entry in this registry). That is a one-line experiment and it also A/Bs the console bug below.
   *i386-retirement: moot once the native i386 kernel is removed (the native-i386 half only; the WoW64 half is not affected).*
   **Owner:** none. **Plan:** this entry. **Next:** rerun the native control without
   `DETACHED_PROCESS`. **Done when:** `class.c:1252` children exit without the 30s timeout, or the

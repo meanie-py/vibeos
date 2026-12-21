@@ -582,10 +582,18 @@ unsafe extern "C" fn Wow64pUserCallbackCommon(Index: ULONG, Arg: PVOID, Len: ULO
                     }
                     let mut Buf: *mut UCHAR = core::ptr::addr_of_mut!(Frame.Buf64) as *mut UCHAR;
                     let A32: *mut WOW64_WNDPROC_CB32 = Buf as *mut WOW64_WNDPROC_CB32;
-                    if Extra > 512 {
+                    // Bound by the buffer, not a guess: the guest form is
+                    // written here and the reply copies the whole 64-bit
+                    // argument back into it, so the 64-bit length must fit.
+                    // (A fixed 512 refused WM_NCCREATE for a Static with a
+                    // paragraph of text, so drwtsn32 never got a window.)
+                    if Len as usize > core::mem::size_of_val(&Frame.Buf64) {
                         DbgPrint(
-                            b"[WOW64CB] WINDOWPROC extra %lu too big\n\0" as *const u8 as PCSTR,
-                            Extra,
+                            b"[WOW64CB] WINDOWPROC msg %04lx: %lu-byte argument exceeds the %lu-byte frame buffer\n\0"
+                                as *const u8 as PCSTR,
+                            (*A64).Msg,
+                            Len as ULONG,
+                            core::mem::size_of_val(&Frame.Buf64) as ULONG,
                         );
                         break 'sw;
                     }

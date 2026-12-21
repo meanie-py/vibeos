@@ -586,8 +586,44 @@ fn compare_layout(
     }
 }
 
+/// wow64's generated CSR message table (`tools/codegen csr-layout`) vs this tree's i386 and
+/// amd64 C layouts: a header change that moves a field must regenerate it.
+fn check_csr_layout(ctx: &BinaryContext, rows: &mut Vec<Row>) {
+    let out = vibeos_codegen::csr_layout::OUTPUT;
+    let missing: Vec<&str> = ["i386", "amd64"]
+        .into_iter()
+        .filter(|a| {
+            !ctx.root
+                .join(format!("build-{a}/compile_commands.json"))
+                .is_file()
+        })
+        .collect();
+    if !missing.is_empty() {
+        add(
+            rows,
+            "layout",
+            "csr_layout",
+            SKIP,
+            format!("needs build-{}", missing.join(",")),
+        );
+        return;
+    }
+    let (status, detail) = match vibeos_codegen::csr_layout::render(&ctx.root) {
+        Err(e) => (
+            DRIFT,
+            format!("generator failed: {}", e.lines().next().unwrap_or("")),
+        ),
+        Ok(fresh) if fs::read_to_string(ctx.root.join(out)).is_ok_and(|c| c == fresh) => {
+            (OK, "C headers vs committed CSR table".to_owned())
+        }
+        Ok(_) => (DRIFT, format!("{out} is stale")),
+    };
+    add(rows, "layout", "csr_layout", status, detail);
+}
+
 pub fn run(ctx: &BinaryContext) -> Result<CheckOutput, String> {
     let mut rows = Vec::new();
+    check_csr_layout(ctx, &mut rows);
     check_geninc(ctx, &mut rows)?;
     check_cflags(ctx, &mut rows)?;
     check_res(ctx, &mut rows)?;
@@ -612,7 +648,7 @@ pub fn run(ctx: &BinaryContext) -> Result<CheckOutput, String> {
         "\n  {checked} OK, {drift} DRIFT, {skipped} skipped (no build dir)\n"
     ));
     if drift > 0 {
-        out.push_str("\nDRIFT — committed fallback(s) are STALE vs cmake. Regenerate:\n  cflags  → tools/codegen cflags --arch <arch>\n  .res    → tools/codegen <family>-res --arch <arch> (ntoskrnl, win32k, ntdll, hal)\n  geninc  → self-hosted; if it drifts, the genincdata flags are stale\n            (tools/codegen cflags --arch <arch> --target genincdata) or a\n            ks*.template.h / genincdata.c change altered the .asmdef\n  widl .rs→ reactos-link RPC replay (see cargo-drive-cmake-off-roadmap WS3)\n  layout  → sdk/lib/rust/ntkrnl-sys/generate_bindings.sh, install the staged\n            bindgen_*.rs, then tools/codegen layout-checks (it also regenerates\n            the kernel crates' BEGIN OFFSET CHECKS blocks)\n");
+        out.push_str("\nDRIFT — committed fallback(s) are STALE vs cmake. Regenerate:\n  cflags  → tools/codegen cflags --arch <arch>\n  .res    → tools/codegen <family>-res --arch <arch> (ntoskrnl, win32k, ntdll, hal)\n  geninc  → self-hosted; if it drifts, the genincdata flags are stale\n            (tools/codegen cflags --arch <arch> --target genincdata) or a\n            ks*.template.h / genincdata.c change altered the .asmdef\n  widl .rs→ reactos-link RPC replay (see cargo-drive-cmake-off-roadmap WS3)\n  layout  → sdk/lib/rust/ntkrnl-sys/generate_bindings.sh, install the staged\n            bindgen_*.rs, then tools/codegen layout-checks (it also regenerates\n            the kernel crates' BEGIN OFFSET CHECKS blocks)\n  csr     → tools/codegen csr-layout (wow64's CSR message table)\n");
         return Ok(CheckOutput::new(out, 1));
     }
     if checked == 0 {
