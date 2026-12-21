@@ -10,17 +10,13 @@
 //! covered exactly like one that came through advapi32.
 //!
 //! MISS FALLS BACK TO THE 64-BIT KEY. A redirected open that comes back
-//! OBJECT_NAME_NOT_FOUND is retried unredirected. A create resolves an
-//! existing key the same way (32-bit key, else 64-bit key, REG_OPENED_EXISTING_KEY),
-//! and only a key that exists in NEITHER view is created, in the 32-bit view.
-//! So isolation comes from creating NEW keys, not from access mask: a 32-bit
-//! installer's `SOFTWARE\Vendor` lands in WOW6432NODE, while a 32-bit process
-//! that opens or creates an existing 64-bit-only key (or a new key beneath one)
-//! writes the shared key, where Windows would have used its populated 32-bit
-//! copy. That is the direct cost of not populating, and it is the safe
-//! direction. Creating unconditionally in the 32-bit view, as this did first,
-//! made empty shadows of OS keys: ole32's NtCreateKey of SOFTWARE\Classes
-//! created an empty WOW6432NODE\Classes, and every 32-bit class lookup missed.
+//! OBJECT_NAME_NOT_FOUND is retried unredirected (non-creates only — a create
+//! must land in the 32-bit view or it isn't isolation). Note what that means
+//! precisely: isolation comes from CREATE, not from access mask. A 32-bit
+//! process that OPENS an existing 64-bit-only key for write falls back and
+//! writes the shared key, where Windows would have failed the open. That is the
+//! direct cost of not populating, and it is the safe direction — the
+//! alternative breaks every 32-bit app that updates an OS key.
 //!
 //! This is the Wine model, and it is what makes the feature safe to enable on a
 //! system that ships ONE set of components: writes get a private node, reads
@@ -187,15 +183,47 @@ unsafe fn CmpWow64IsCurrentProcess32Bit() -> bool {
 
 /// Subkeys of `\REGISTRY\MACHINE\SOFTWARE` that are NOT redirected.
 ///
-/// Only the view node itself, for now. Windows keeps a long shared list here
-/// (Policies, Registered Applications, parts of Classes...), but every entry on
-/// it exists to stop a 32-bit app being cut off from a key it needs — which the
-/// miss-fallback in `CmpParseKey` already does, for every key, without a table
-/// to keep in sync. What an exemption adds on top is that 32-bit *writes* also
-/// land in the shared key; add a name here when we find one that needs that.
+/// The view node itself, and `Classes`. Windows keeps a long shared list here
+/// (Policies, Registered Applications, parts of Classes...), but most entries on
+/// it exist to stop a 32-bit app being cut off from a key it needs — which the
+/// miss-fallback in `CmpParseKey` already does for opens, without a table to
+/// keep in sync. What an exemption adds is that 32-bit CREATES land in the shared
+/// key too; add a name here when a create needs that.
+///
+/// `Classes` needs it. ole32 reaches HKCR with NtCreateKey of
+/// `\REGISTRY\Machine\Software\Classes`; redirected, that create made an empty
+/// `WOW6432NODE\Classes`, every class lookup relative to the handle missed (no
+/// fallback below SOFTWARE), and no 32-bit process could resolve a ProgID or
+/// CLSID (comserv32: CO_E_CLASSSTRING for all five). Windows 7+ shares most of
+/// Classes and redirects CLSID/Interface/TypeLib to a 32-bit copy its installers
+/// populate; nothing populates ours, and a 32-bit server registers under the
+/// same system32 path the redirect then resolves per process, so one shared tree
+/// is right here.
 #[inline]
 unsafe fn CmpWow64IsSharedKey(Name: *const u16, NameLen: usize) -> bool {
-    is_view_node_at(Name, NameLen, 0)
+    is_view_node_at(Name, NameLen, 0) || is_component_at(Name, NameLen, &CLASSES)
+}
+
+// L"CLASSES", no NUL: compared as a component, never handed to an API.
+static CLASSES: [u16; 7] = ascii_wide(b"CLASSES");
+
+/// An ASCII byte string as WCHARs, at compile time.
+const fn ascii_wide<const N: usize>(s: &[u8; N]) -> [u16; N] {
+    let mut out = [0u16; N];
+    let mut i = 0;
+    while i < N {
+        out[i] = s[i] as u16;
+        i += 1;
+    }
+    out
+}
+
+/// Does `Name` begin with the whole component `Comp` (ASCII case-insensitive)?
+#[inline]
+unsafe fn is_component_at(Name: *const u16, NameLen: usize, Comp: &[u16]) -> bool {
+    NameLen >= Comp.len()
+        && eq_ci(Name, Comp.as_ptr(), Comp.len())
+        && (NameLen == Comp.len() || *Name.add(Comp.len()) == b'\\' as u16)
 }
 
 

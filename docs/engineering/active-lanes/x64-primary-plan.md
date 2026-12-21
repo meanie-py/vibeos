@@ -768,8 +768,8 @@ child open until the parent has collected rung 7.
 >    `[OleControlDlls]` module of syssetup.inf (67 servers). The servers alone were not
 >    enough: a WoW64 NtCreateKey always created in the 32-bit view, so ole32's create of
 >    `SOFTWARE\Classes` made an empty `WOW6432NODE\Classes` that hid every class
->    (CO_E_CLASSSTRING); `CmpParseKey` now resolves an existing key for a create like an
->    open. Probe `comserv32` (5 script-stack ProgIDs, i386 images) PASS.
+>    (CO_E_CLASSSTRING); `Classes` is now a shared key (`CmpWow64IsSharedKey`). Probe
+>    `comserv32` (5 script-stack ProgIDs, i386 images) PASS; reg32 unchanged.
 > 3. **cmd: no window** under appstorm32 (fex) (32-bit cmd.exe starts, exit 0, 0 windows).
 > 4. **drwtsn32: no window.**
 > 5. **c0000005** msconfig, dxdiag, iexplore: after rpi-bringup's cconv batch lands.
