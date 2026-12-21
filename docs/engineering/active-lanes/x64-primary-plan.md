@@ -797,7 +797,22 @@ child open until the parent has collected rung 7.
 > 4. **drwtsn32: no window.** DONE on `wow64-cmd-window`: not a CSR gap. The WoW64 WINDOWPROC
 >    callback refused a 646-byte WM_NCCREATE (a fixed 512-byte cap); now bounded by its buffer.
 >    appstorm32 54/55 (`20261221-055236-90kEMj`); dxdiag and iexplore pass too.
-> 5. **c0000005** msconfig (dxdiag and iexplore now pass): after rpi-bringup's cconv batch lands.
+> 5. **c0000005 msconfig.** DONE on `wow64-scm-narrow`: msconfig!GetServices faulted reading
+>    `QUERY_SERVICE_CONFIGW.lpBinaryPathName`. svcctl.idl returns the config, enumerations, lock
+>    status and Config2 as raw `LPBYTE` (its own FIXME), so the 64-bit services.exe's 8-byte offset
+>    slots reached the 32-bit advapi32 as they were. The 32-bit advapi32 under WoW64 now narrows each
+>    reply in place before its offset fix-up (`advapi32-rust/src/service/wow64.rs`, offsets checked
+>    against clang for both targets). appstorm32 55/55 (`20261221-073813-CV2noj`).
+>    **Filed, not done: the width-neutral SCM wire format.** MS-SCMR (v35) makes
+>    RQueryServiceConfigW and RQueryServiceLockStatusW typed NDR (`[out] LPQUERY_SERVICE_CONFIGW`),
+>    gives RQueryServiceConfig2W DWORD-offset wire structs (`SERVICE_DESCRIPTION_WOW64`,
+>    `SERVICE_FAILURE_ACTIONS_WOW64`, `SERVICE_REQUIRED_PRIVILEGES_INFO_WOW64`), and leaves the
+>    enumeration entries' width open (Wine uses DWORD offsets). Doing that needs an IDL change and
+>    regenerated svcctl stubs for three arches, plus services.exe and every native client changed
+>    in lockstep. Widening on the client moves strings, and an ERROR_MORE_DATA enumeration cannot
+>    widen in place (the server fills by wire size): it needs Wine's separate-buffer conversion and
+>    a recomputed BytesNeeded. Only remote SCM across arches needs it. When it lands,
+>    `service/wow64.rs` goes away.
 >
 > The MM teardown pool corruption is closed (2026-12-20, `known-bugs-closed.md`). After landing, remove the
 > vibeos-fusion-stdcall worktree once fusion lands with conformance's winedlls7.
@@ -947,7 +962,7 @@ Owed, in order:
       `.nls` from the redirect, as Windows does. A silent fallback collation is the quiet
       degradation we do not ship.
    3. **No window** (cmd, drwtsn32): fixed on `wow64-cmd-window` (see RESUME HERE).
-   4. **c0000005** (msconfig; dxdiag and iexplore pass since `wow64-cmd-window`).
+   4. **c0000005** (msconfig): fixed on `wow64-scm-narrow` (see RESUME HERE).
    Also missing from syswow64: .cpl access/bthprops/joy/odbccp32i/openglcfg/wined3dcfg, two
    .scr, eight .msc, .ocx msisys/wshom, four .tlb.
 2. Rostests in the gate's i386 tree.
