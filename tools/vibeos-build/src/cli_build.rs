@@ -29,6 +29,8 @@ const PRIME: &[&str] = &["host-tools", "asm", "psdk", "xdk", "bugcodes", "errcod
 /// advapi32's), so a headers-only tree could not probe those structs.
 /// The ninja target `build --usermode` builds (sdk/cmake/CMakeMacros.cmake).
 pub const USERMODE_TARGET: &str = "usermode";
+/// The receipt name a `--usermode` build records under (warmth::record's `arch`).
+pub const USERMODE_RECEIPT_ARCH: &str = "i386-usermode";
 fn client_headers(build_ninja: &str) -> Vec<String> {
     let mut out: Vec<String> = build_ninja
         .lines()
@@ -427,6 +429,22 @@ pub fn locked(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         b.stage("ninja-usermode", "ok", USERMODE_TARGET, 0, json!([]))?;
         b.host
             .call("set_run", json!({"extra":{"partial":"usermode"}}))?;
+        // A receipt under its own name (`<tree>.i386-usermode.json`): a `build_arch: i386`
+        // payload stages exactly the user-mode programs this built, so payload_build
+        // accepts it, while every reader of `.i386.json` (warmth, land) still means a
+        // full build. Same inputs-moved guard as the full flow: a tree edited mid-build
+        // gets no receipt.
+        let moved = b.mechanism("inputs_moved", json!({"tree":start}))?;
+        if moved.as_array().is_some_and(|s| !s.is_empty()) {
+            b.classify("BUILD_INPUTS_MOVED")?;
+            let paths = strings(&moved);
+            b.stage("inputs-moved","fail",format!("{} build input(s) changed while this build ran; no receipt written. Rebuild.",paths.len()),0,json!(paths.into_iter().take(8).collect::<Vec<_>>()))?;
+            return b.finish();
+        }
+        match crate::warmth::record(b.repo, USERMODE_RECEIPT_ARCH, crate::trim::now()) {
+            Ok(tree) => b.stage("warm-receipt", "ok", format!("{USERMODE_RECEIPT_ARCH} tree {}", tree.chars().take(12).collect::<String>()), 0, json!([]))?,
+            Err(error) => b.stage("warm-receipt", "warn", format!("not recorded: {error}"), 0, json!([]))?,
+        }
         b.stage(
             "usermode",
             "warn",
