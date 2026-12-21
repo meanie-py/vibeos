@@ -1,0 +1,34 @@
+# 32-bit window hooks under WoW64 on amd64: the i386 user32 winetest's win, input and msg
+# tests, run by the 64-bit apitest sweep. They install every hook type win32k calls back
+# for (WH_CBT incl. HCBT_CREATEWND, WH_CALLWNDPROC(RET), WH_GETMESSAGE, WH_MSGFILTER,
+# WH_KEYBOARD(_LL), WH_MOUSE(_LL)), so they prove win32k callback 4, USER32_CALLBACK_HOOKPROC,
+# which a 32-bit guest needs narrowed (wow64_hookcb.rs). A gap shows on serial as
+# "[WOW64CB] callback 4 NEEDS 64->32 MARSHALLER" or "[WOW64CB] HOOKPROC ... failing loud".
+# Plan: docs/engineering/active-lanes/upstream-sync-plan.md, "WoW64 thunks for the DirectX
+# syscalls".
+name: user32hooks32
+description: i386 user32 winetest (win, input, msg) under WoW64 (amd64), for the hook callback
+arches: [amd64]
+
+build_hint: "bash tools/payloads/apitest/build.sh {arch} && ./vibeos-cli build --arch i386 --winetests 'user32' && bash tools/payloads/user32hooks32/build.sh"
+
+binaries:
+  - src: tools/payloads/apitest/apitest-sweep-{arch}.exe
+    build_arch: amd64
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/apitest-sweep.exe
+  - src: tools/payloads/user32hooks32/winetest-suites.txt
+    dest: bin/apitest-suites.txt
+  - src: tools/payloads/user32hooks32/winetest-skip.txt
+    dest: bin/apitest-skip.txt
+  - src: tools/payloads/d3dwinetest/cwd.txt
+    dest: bin/apitest-cwd.txt
+  - src: build-i386/modules/rostests/winetests/user32/user32_winetest.exe
+    dest: bin/user32_winetest.exe
+
+test:
+  launch_marker: "[APITEST-SWEEP] done"
+  launch_idle_secs: 900
+  launch_drain_secs: 3600
+  allow_timeouts: true
+  quiet: true

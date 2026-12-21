@@ -355,11 +355,22 @@ is a lead.
       Wow64_DdCreateDevice in wow64_manual.rs). Rerun `20261221-030509-j6PsXO`: no D3DKMT
       marshaller lines, and the 32-bit d3dx9 suites now run whole (shader 5,734,481 checks,
       1 failure; texture 30, surface 33).
-      Next (the remaining 32-bit DirectX gap): win32k callback 4, USER32_CALLBACK_HOOKPROC, has
-      no 64->32 marshaller (2,114 "[WOW64CB] callback 4 NEEDS 64->32 MARSHALLER" lines; wined3d
-      hooks its focus window's messages). After it: why d3d11 (the sweep's one timeout),
-      dxgi and d3drm's main test crash under WoW64.
-      Done when: the probe shows no marshaller lines and each fixed row is out of the
+      Done 2026-12-21: win32k callbacks 4 (HOOKPROC) and 5 (EVENTPROC) have 64->32
+      marshallers for a 32-bit guest (wow64_hookcb.rs, safe code). Their layouts come from
+      `tools/codegen marshal gen-callback`, which now also emits a `CbLayout` field table per
+      struct and an interpreter (`cb_down`/`cb_up`); the hook structs get tables only, so they
+      add no unsafe surface. Proof payload `user32hooks32` (i386 user32 winetest win, input
+      and msg under WoW64), run `20261221-075500-ON4wah`: no callback 4/5 lines (were 0/2,416
+      before EVENTPROC); msg 23,027 -> 29,946 checks, 987 -> 598 failures; win 61,314 checks,
+      180 failures. d3dwinetest32 run `20261221-072119-4Ojazn`: no WoW64 callback gaps
+      (callback 4 was 2,114 lines).
+      Next: user32 `input` crashes under WoW64 (c0000005, no marshaller line); callback 9
+      (GETCHARSETINFO, once in user32hooks32); why d3d11 (the sweep's one timeout), dxgi and
+      d3drm's main test crash; the 107 winevent sequence mismatches in msg, against a native
+      amd64 run of the same tests. Owed (rustconv/codegen): move the message-table callback
+      pairs (WowCbDown_/WowCbUp_) and their callers in wow64_callback.rs/wow64_manual.rs to the
+      safe tables, which retires 14 unsafe fns.
+      Done when: both probes show no WoW64 marshaller lines, and each fixed row is out of the
       wow64_thunk_coverage baseline.
   - ReactOS commits past the cursor (539b424a612..d352c31cca0, 49 commits): STARTED 2026-12-19.
     - Ported: b68e5b81b6 (handle free list; ours leaked the losing list), d352c31cca0
