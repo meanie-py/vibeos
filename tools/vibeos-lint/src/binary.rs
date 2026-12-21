@@ -138,14 +138,14 @@ pub fn findings_cache_enabled() -> bool {
 }
 
 #[derive(Debug, PartialEq, Eq, Clone)]
-struct Stamp {
+pub(crate) struct Stamp {
     len: u64,
     modified: std::time::SystemTime,
     inode: u64,
     device: u64,
     ctime: (i64, i64),
 }
-fn stamp(p: &Path) -> Result<Stamp, String> {
+pub(crate) fn stamp(p: &Path) -> Result<Stamp, String> {
     use std::os::unix::fs::MetadataExt;
     let m = fs::metadata(p).map_err(|e| format!("{}: {e}", p.display()))?;
     Ok(Stamp {
@@ -155,6 +155,30 @@ fn stamp(p: &Path) -> Result<Stamp, String> {
         device: m.dev(),
         ctime: (m.ctime(), m.ctime_nsec()),
     })
+}
+impl Stamp {
+    pub(crate) fn record(&self) -> Value {
+        let mtime = self
+            .modified
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos().to_string())
+            .unwrap_or_default();
+        json!([self.len, mtime, self.inode, self.device, self.ctime.0, self.ctime.1])
+    }
+    /// Changed so recently that a rewrite in the same clock tick, at the same length, would
+    /// leave the stamp as it is: such a file's digest is not persisted (git's racy-clean rule).
+    pub(crate) fn racy(&self) -> bool {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs() as i64)
+            .unwrap_or(i64::MAX);
+        let mtime = self
+            .modified
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs() as i64)
+            .unwrap_or(i64::MAX);
+        now - self.ctime.0.max(mtime) < 2
+    }
 }
 fn hex(bytes: impl AsRef<[u8]>) -> String {
     format!("{:x}", Sha256::digest(bytes.as_ref()))
@@ -386,6 +410,29 @@ impl BinaryContext {
                 return Ok((resolved, initial, d.clone()));
             }
         }
+        // A digest recorded by an earlier run, while the file's stamp is unchanged: a warm
+        // lint otherwise re-reads every image to check its memos, which after a build under
+        // load came from disk (113 s of a 2.3 s scan, 2026-12-20).
+        let persisted = findings_cache_enabled().then(|| {
+            let dir = self.facts.join("digests-v1");
+            dir.join(format!("{}.json", hex(resolved.to_string_lossy().as_bytes())))
+        });
+        if let Some(path) = &persisted {
+            let known = fs::read_to_string(path)
+                .ok()
+                .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+                .filter(|v| v["path"] == resolved.to_string_lossy().as_ref())
+                .filter(|v| v["stamp"] == initial.record())
+                .and_then(|v| v["sha256"].as_str().map(str::to_owned))
+                .filter(|d| d.len() == 64);
+            if let Some(d) = known {
+                self.digests
+                    .lock()
+                    .unwrap()
+                    .insert(resolved.clone(), (initial.clone(), d.clone()));
+                return Ok((resolved, initial, d));
+            }
+        }
         let mut hash = Sha256::new();
         let mut f = File::open(&resolved).map_err(|e| e.to_string())?;
         let mut buf = [0; 65536];
@@ -400,6 +447,24 @@ impl BinaryContext {
             return Err(format!("input changed while hashing: {}", p.display()));
         }
         let d = format!("{:x}", hash.finalize());
+        if let Some(path) = persisted.filter(|_| !initial.racy()) {
+            let dir = path.parent().unwrap();
+            if fs::create_dir_all(dir).is_ok() {
+                static SWEPT: std::sync::Once = std::sync::Once::new();
+                SWEPT.call_once(|| sweep_findings(dir));
+                let tmp = dir.join(format!(
+                    ".{}.{}.{:?}.tmp",
+                    path.file_stem().unwrap().to_string_lossy(),
+                    std::process::id(),
+                    std::thread::current().id()
+                ));
+                let record = json!({"path": resolved, "stamp": initial.record(), "sha256": d});
+                if fs::write(&tmp, record.to_string()).is_ok() {
+                    let _ = fs::rename(&tmp, &path); // a lost write only costs a re-hash
+                }
+                let _ = fs::remove_file(&tmp);
+            }
+        }
         self.digests
             .lock()
             .unwrap()
@@ -851,6 +916,37 @@ mod tests {
         assert!(ok, "could not write the fixture tool");
         (root, ctx, tool)
     }
+    /// A later process takes a recorded digest while the stamp holds, and hashes again the
+    /// moment anything about the file changes, even with its old length and mtime.
+    #[test]
+    fn a_recorded_digest_is_reused_only_while_the_stamp_holds() {
+        let (root, ctx, _) = fixture();
+        let file = root.join("image.dll");
+        fs::write(&file, "aaaa").unwrap();
+        let old = std::time::SystemTime::now() - Duration::from_secs(60);
+        let set = |t| File::options().write(true).open(&file).unwrap().set_modified(t).unwrap();
+        set(old);
+        std::thread::sleep(Duration::from_millis(2100)); // past the racy window for ctime
+        let (_, _, first) = ctx.digest(&file).unwrap();
+        let dir = ctx.facts.join("digests-v1");
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 1, "the digest is recorded");
+
+        // Poison the record: a fresh process that trusts it returns the poisoned value,
+        // which proves the record, not the bytes, answered.
+        let rec = fs::read_dir(&dir).unwrap().next().unwrap().unwrap().path();
+        let poisoned = fs::read_to_string(&rec).unwrap().replace(&first, &"0".repeat(64));
+        fs::write(&rec, poisoned).unwrap();
+        let fresh = || BinaryContext::new(root.clone(), root.join("build-amd64"), "amd64".into());
+        assert_eq!(fresh().digest(&file).unwrap().2, "0".repeat(64));
+
+        // Same length, same mtime, new bytes: ctime moved, so it hashes again.
+        fs::write(&file, "bbbb").unwrap();
+        set(old);
+        let (_, _, again) = fresh().digest(&file).unwrap();
+        assert_eq!(again, hex("bbbb"));
+        let _ = fs::remove_dir_all(root);
+    }
+
     /// Two worktrees with byte-identical images share one store: the second neither runs the
     /// tool nor reruns a memo, and gets text naming ITS paths. Different bytes still miss.
     #[test]
