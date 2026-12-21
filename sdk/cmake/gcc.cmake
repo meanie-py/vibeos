@@ -1476,20 +1476,19 @@ if(ARCH STREQUAL "i386")
     set(_spec_stubs_target_dir "${CMAKE_BINARY_DIR}/spec-stubs-core/${_spec_stubs_nightly}")
     set(_spec_stubs_sysroot "${CMAKE_BINARY_DIR}/spec-stubs-core/sysroot")
     set(_spec_stubs_stamp "${_spec_stubs_sysroot}.stamp")
+    # cached.cmake: the build-std run, or the same sysroot from the host store.
     add_custom_command(
         OUTPUT ${_spec_stubs_stamp}
-        COMMAND ${CMAKE_COMMAND} -E env RUSTUP_TOOLCHAIN=${_spec_stubs_nightly}
-            CARGO_TARGET_DIR=${_spec_stubs_target_dir}
-            cargo build --release --locked --target ${_spec_stubs_json} -Z build-std=core
-                --manifest-path ${REACTOS_SOURCE_DIR}/tools/spec-stubs-core/Cargo.toml
-        COMMAND ${CMAKE_COMMAND}
-            -DDEPS=${_spec_stubs_target_dir}/i686-kernel/release/deps
-            -DSYSROOT=${_spec_stubs_sysroot} -DTARGET=i686-kernel
-            -P ${REACTOS_SOURCE_DIR}/tools/spec-stubs-core/sysroot.cmake
+        COMMAND ${CMAKE_COMMAND} -DNIGHTLY=${_spec_stubs_nightly}
+            -DSRC=${REACTOS_SOURCE_DIR}/tools/spec-stubs-core -DJSON=${_spec_stubs_json}
+            -DTARGET_DIR=${_spec_stubs_target_dir} -DSYSROOT=${_spec_stubs_sysroot}
+            -P ${REACTOS_SOURCE_DIR}/tools/spec-stubs-core/cached.cmake
         COMMAND ${CMAKE_COMMAND} -E touch ${_spec_stubs_stamp}
         DEPENDS ${REACTOS_SOURCE_DIR}/tools/spec-stubs-core/Cargo.toml
+            ${REACTOS_SOURCE_DIR}/tools/spec-stubs-core/Cargo.lock
             ${REACTOS_SOURCE_DIR}/tools/spec-stubs-core/src/lib.rs
             ${REACTOS_SOURCE_DIR}/tools/spec-stubs-core/sysroot.cmake
+            ${REACTOS_SOURCE_DIR}/tools/spec-stubs-core/cached.cmake
             ${_spec_stubs_json} ${REACTOS_SOURCE_DIR}/.rust-nightly
         WORKING_DIRECTORY ${REACTOS_SOURCE_DIR}
         COMMENT "Building core for spec2def's i386 Rust stubs"
