@@ -472,7 +472,7 @@ exception and the raise lint holds at zero.
 
 ## 4. Testing Infrastructure Modernization
 
-> **Re-scoped 2026-12-12 → [`backlog-scoping.md`](../engineering/backlog-scoping.md).** §4c is done in another form (the kmtest/apitest conformance ratchet runs in every gate); the "28 QEMU kernel tests" / `test_kernel.py` harness below is stubs behind a dead hook. §4a becomes "run the 709 host `#[test]`s (51 crates) in the gate"; §4b (Kani, 24 proofs, no runner) folds into Phase 1 item 8 ([`miri-plan.md`](../engineering/miri-plan.md)). The text below is the original 2026-07 framing.
+> **Re-scoped 2026-12-12 → [`backlog-scoping.md`](../engineering/backlog-scoping.md).** §4c is done in another form (the kmtest conformance ratchet runs in every gate; the apitest ratchet, `ntdll_apitest` on amd64, is not a gate stage yet); the "28 QEMU kernel tests" / `test_kernel.py` harness below is stubs behind a dead hook. §4a becomes "run the 709 host `#[test]`s (51 crates) in the gate"; §4b (Kani, 24 proofs, no runner) folds into Phase 1 item 8 ([`miri-plan.md`](../engineering/miri-plan.md)). The text below is the original 2026-07 framing.
 
 > **Inline-asm safety — design → [`../engineering/asm-safety-design.md`](../engineering/kernel-rust-idioms-design.md#inline-asm-safety-companion-design)** (2026-07-16, Size: M). ~850 asm blocks split into two regimes: **pure** (barriers/atomics/portio — already Kani/loom-tested in `slist`) and **privileged** (CR/MSR/cli-sti/context-switch — `#GP` in ring 3, untestable in userspace). Three moves: (1) an **asm-constraint linter** (the `verify_ffi` of asm — cross-check instructions vs declared `options`/clobbers; catches the CMPXCHG16B-`rbx` under-declared-clobber class that cost a multi-hour 0x50); (2) **one-wrapper-per-instruction** consolidation (~850 sites → ~40 primitives) + prefer `core::arch` intrinsics; (3) test the privileged half by **shrinking the asm to its irreducible instruction** (test the pure logic, the trampoline lever) + the existing **QEMU ring-0 harness** (`test_kernel.py`) + extending the **`verify_sacred_primitives` "survived optimization"** gate.
 > **Owner:** none. **Plan:**
@@ -1322,6 +1322,18 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   drivers get the same per-section rights, then write the arm64 AP/`Writable` bits. **Done when:**
   every driver image, boot-loaded or not, is section-protected on all three arches.
 
+- **StgCreateDocfile cannot create a docfile on i386 (OPEN, filed 2026-12-20, owner: none).**
+  `StgCreateDocfile(C:\TEMP\x.msi, STGM_CREATE|STGM_READWRITE|STGM_SHARE_EXCLUSIVE|STGM_TRANSACTED)`
+  returns 0x80030008 (STG_E_INSUFFICIENTMEMORY) on the scratch FAT disk, where plain file
+  writes work (vaentry's `_sopen`). So `MsiOpenDatabaseW(.., MSIDBOPEN_CREATE)` fails with 1627,
+  and nothing that builds an .msi or a compound file from scratch works. Seen in payload `vashim`,
+  i386 `20261220-211622-TPbvOS`; amd64/arm64 not yet run. The named-file branch of
+  `StgCreateDocfile` (ole32-rust `ring/storage32.rs` ~7701) returns that code only from
+  `Storage_Construct` or what it calls; the C-literal `0x80030008` in `StorageBaseImpl_CreateStream`
+  (~2430, StgStreamImpl_Construct returning NULL) is the first suspect.
+  **Owner:** none (ole32). **Plan:** this entry. **Next:** a TRACE build of the create path to
+  name the failing step. **Done when:** vashim's msi check runs (no SKIP line) on all three arches.
+
 - **Measuring text in a bitmap font hangs the thread (fix on `font-charmap-lock`, not yet landed;
   filed 2026-12-20, owner: upstream-sync).** Symptom: a thread that called GetCharWidth or
   GetCharABCWidths never returns from its next call on the same font; the census shows one
@@ -1494,8 +1506,8 @@ Each open entry ends with its owner, plan, next step and done-criterion.
     the `[APPSTORM] app … FAIL` lines, not the farm's verdict.
   **Owner:** fex (assigned 2026-12-20). **Plan:**
   [`x64-primary-plan.md`](../engineering/active-lanes/x64-primary-plan.md#what-wow64-must-prove-before-the-i386-kernel-goes-2026-12-12)
-  RESUME HERE items 3-4 (cmd, drwtsn32) and 5 (the `c0000005` apps). **Next:** items 1-2 there
-  (syswow64 `.nls` and COM servers), then cmd. **Done when:** an amd64 appstorm32 farm passes 55 of 55.
+  RESUME HERE items 3-4 (cmd, drwtsn32) and 5 (the `c0000005` apps). **Next:** item 3 there
+  (cmd; items 1-2 landed with `wow64-nls-com`). **Done when:** an amd64 appstorm32 farm passes 55 of 55.
 - **w32ksvc64.h gives `NtGdiMakeObjectUnXferable` 0 arguments; the function takes 1 (OPEN,
   found 2026-12-12 by msvcrt-homebrew).** Upstream table data, not a port bug: win32k-rust's
   generated napi.rs reproduces it on purpose (it must be byte-identical to the C table), and

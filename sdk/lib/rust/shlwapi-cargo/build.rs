@@ -63,7 +63,7 @@ fn main() {
         // requirement is shlwapi-rust's wsprintf/string float paths).
         .rust_lib("shlwapi_shims-rust", &[], true)
         .rust_lib("shlwapi_autocomp-rust", &[], true)
-        .c_from_compile_db("shlwapi_shims", &["dll/win32/shlwapi/rust_cohab_stub.c", "dll/win32/shlwapi/rust_varargs_shim.c"])
+        .c_from_compile_db("shlwapi_shims", &["dll/win32/shlwapi/rust_cohab_stub.c"])
         .rc("dll/win32/shlwapi/shlwapi.rc", rc_includes, rc_flags, rc_defines)
         .spec2def("dll/win32/shlwapi/shlwapi.spec", "shlwapi.dll")
         .spec_stubs()

@@ -72,7 +72,6 @@ add_library(msi_shims OBJECT
     # custom.c  # replaced by Rust (sdk/lib/rust/msi-rust/src/msi/custom.rs)
     # suminfo.c  # replaced by Rust (sdk/lib/rust/msi-rust/src/msi/suminfo.rs)
     rust_cohab_stub.c
-    rust_varargs_shim.c
     ${CMAKE_CURRENT_BINARY_DIR}/cond.tab.c
     ${CMAKE_CURRENT_BINARY_DIR}/sql.tab.c
     ${CMAKE_CURRENT_BINARY_DIR}/msiserver_i.c
