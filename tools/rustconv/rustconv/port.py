@@ -6017,12 +6017,13 @@ def _qualify_static_twins(text: str, mod: str, names: list[str]) -> str:
 
 
 def _variadic_twins(state: dict, crate: Path, stem: str) -> tuple[list[str], dict[str, str]]:
-    """C-variadic definitions -> a Rust `_v` twin + a generated C trampoline (variadic_shim).
+    """C-variadic definitions -> a Rust `_v` twin + a `va_entry!` thunk (variadic_shim).
 
-    The shim is regenerated from EVERY twin in the crate each run (not just this run's new
-    ones). Fails loud when a twin has no variadic C definition of the same arity, or a
-    parameter has no ABI-identical primitive C spelling: a twin without its trampoline links
-    nothing under the original name, and every caller is a silent unresolved import.
+    The crate's src/va_entries.rs is regenerated from EVERY twin in the crate each run (not
+    just this run's new ones). Fails loud when a twin has no variadic C definition of the same
+    arity, or a parameter has no ABI-identical primitive C spelling: a twin without its
+    trampoline links nothing under the original name, and every caller is a silent unresolved
+    import.
     """
     done: list[str] = []
     refused: dict[str, str] = {}
@@ -6152,8 +6153,13 @@ def _variadic_twins(state: dict, crate: Path, stem: str) -> tuple[list[str], dic
             entries[name] = (str(tu), variadic_shim.c_trampoline(name, params, ret, maps))
         except ValueError as e:
             raise SystemExit(f"integrate: cannot spell {name}'s trampoline: {e}") from e
-    shim = variadic_shim.write_shim(REPO / state["module_dir"], entries)
+    shim = variadic_shim.write_entries(crate, entries)
     variadic_shim.ensure_dependency(crate / "Cargo.toml")
+    if variadic_shim.drop_generated_shim(REPO / state["module_dir"]):
+        print(
+            "integrate: the module's generated rust_varargs_shim.c is gone (va_entries.rs "
+            "replaces it): drop it from CMakeLists.txt and the cell's clib recipes"
+        )
     # The C entry callers name (`ErrorMsgBox(h, id, arg)`) is the trampoline, declared here
     # from the twin. A declaration a translation carried by hand sat outside every bank, so
     # `port replay` dropped it and fontview's ten ErrorMsgBox calls went unresolved.
@@ -6165,8 +6171,8 @@ def _variadic_twins(state: dict, crate: Path, stem: str) -> tuple[list[str], dic
         for name, (params, ret) in sorted(all_twins.items())
     ]
     block = (
-        "// ==== port variadic: C-variadic entry points, trampolines in the module's "
-        "rust_varargs_shim.c (generated -- `rustconv port integrate`) ====\n"
+        "// ==== port variadic: C-variadic entry points, va_entry! thunks in the crate's "
+        "src/va_entries.rs (generated -- `rustconv port integrate`) ====\n"
         'extern "C" {\n' + "\n".join(decls) + "\n}\n// ==== end port variadic ====\n"
     )
     text = prelude.read_text()
@@ -6189,7 +6195,6 @@ def _variadic_twins(state: dict, crate: Path, stem: str) -> tuple[list[str], dic
         f"{shim.relative_to(REPO)}: {', '.join(sorted(entries))}"
         + (f" ({len(done)} rewritten this run)" if done else "")
     )
-    print("integrate: the shim must be in the module's cohab CMake source list")
     return done, refused
 
 

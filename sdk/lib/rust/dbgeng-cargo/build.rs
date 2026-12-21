@@ -23,7 +23,7 @@ fn main() {
 
     Linker::new(target_json)
         .rust_staticlib("dbgeng-rust")
-        .c_from_compile_db("dbgeng_shims", &["dll/win32/dbgeng/rust_cohab_stub.c", "dll/win32/dbgeng/rust_varargs_shim.c"])
+        .c_from_compile_db("dbgeng_shims", &["dll/win32/dbgeng/rust_cohab_stub.c"])
         .spec2def("dll/win32/dbgeng/dbgeng.spec", "dbgeng.dll")
         .spec_stubs()
         .import_lib("dll/win32/psapi/psapi.spec", "psapi.dll", "psapi")

@@ -13,8 +13,9 @@ crate-type = ["staticlib"]
 [dependencies]
 conutils-h = { path = "../conutils-h" }
 strsafe-rust = { path = "../strsafe-rust" }
-# C-variadic entry points -> rust_varargs_shim.c (stable Rust cannot define one).
-varargs-rust = { path = "../varargs-rust" }
+# C-variadic entry points: va_entry! thunks (src/va_entries.rs); `rust-pullers` for the
+# vibeos_va_arg_* readers the `_v` twins call, which the C shim used to define.
+varargs-rust = { path = "../varargs-rust", features = ["rust-pullers"] }
 winelist-rust = { path = "../winelist-rust" }
 wined3d-h = { path = "../wined3d-h" }
 winerbtree-rust = { path = "../winerbtree-rust" }
