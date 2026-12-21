@@ -23,14 +23,16 @@ verification. These numbers describe source changes in that sample only.
 | Pool frees and buffer owners | 943 | 825 | 19 | 72 |
 | Spin locks | 113 | 91 | 8 | 28 |
 | Push locks | 25 | 9 | 2 | 27 |
-| Executive resources | 60 | 51 | 2 | 37 |
+| Executive resources | 68 | 59 | 2 | 37 |
 | Fast and guarded mutexes | 46 | 30 | 1 | 17 |
 | Dispatcher waits | 206 | 161 | 0 | 43 |
 | IRP stack skips and forwarding | 74 | 24 | 0 | 48 |
 | Window holds | 64 | 41 | 1 | 24 |
 | Leaving USER for callbacks | 17 | 17 | 1 | 18 |
 
-A typed owner can replace several cleanup paths. A scoped callback can
+The native resource column counts both shared and exclusive Lite calls
+and the eight calls to `ExEnterCriticalRegionAndAcquireResourceExclusive`
+present in each revision. A typed owner can replace several cleanup paths. A scoped callback can
 still call a native primitive. For example, the USER row retains all 17
 direct leave calls while scopes take responsibility for reentry. Do not
 sum these columns into a safety score or a conversion percentage.
