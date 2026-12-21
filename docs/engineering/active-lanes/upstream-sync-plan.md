@@ -399,7 +399,10 @@ is a lead.
       - ntdll RtlUnicodeStringToCountedOemString: 4 failures, all in the ANSI 1252 / OEM 932 row
         the commit did not touch. Windows reports a length of 6 there, we report the real
         double-byte length of 12; not changed.
-      - OWED: the kmtest TcpIpConnect change (b35e84f17f) in a kmtest sweep.
+      - kmtest sweep (`20261220-235802-BaljJZ`): 111 of 111 launched, no timeouts. TcpIpConnect
+        46/51: b35e84f17f's new address queries pass. The 5 failures are older checks
+        (connect.c:307-311): the completed connect IRP leaves the returned remote address empty.
+        OWED: fill it in tcpip's connect completion.
     - Waits for the pcix flip: 6d8c8fff62 (the HAL publishes the PCIe MMCONFIG windows). Only
       pcix.sys reads `MmConfigRange`, and pci.sys is the driver we boot. Nothing writes the
       value on x86 today, so pcix would run without ECAM: port this with the flip.
