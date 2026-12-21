@@ -383,8 +383,26 @@ is a lead.
       driver; ours is older than all three). f963749e5e (VGA text-mode bootvid) is a new driver
       we do not have: take it only if someone wants it.
     - No OS code to port: 3d4bf4c910 (whitespace), f931465ce5 (winesync), 631dfe4358 (MSVC
-      prefetch declarations), 57f246028d (spec2def paths). Test-only, owed with the rostests
-      sync: 96ee7797ab, b35e84f17f, 26619c9ac8.
+      prefetch declarations), 57f246028d (spec2def paths).
+    - Test-only, taken 2026-12-20 on `rostests-owed`: 96ee7797ab (stream file titles), b35e84f17f
+      (TCP address query without an association), 26619c9ac8 (drops checks that fail on Windows 10
+      and turns on the RtlFormatMessage tests). Run in the guest on amd64, 2026-12-20
+      (`20261220-225916-b9lKXv`, then `-234544-g1X6jv` with the port below):
+      - comdlg32 GetFileTitle 23/0 failures; kernel32 JapaneseCalendar 42/0.
+      - 26619c9ac8's RtlFormatMessage tests need 2dff17215f, upstream's RtlFormatMessageEx from
+        Wine 11. Our stub failed 31,293 of them and timed `rtlstr` out. Ported to Rust in
+        rtl-diag (message.rs): every RtlFormatMessage check now passes, `rtlstr` finishes
+        (2,178,497 checks, 127 failures, all outside the function and all there before).
+      - kernel32 WideCharToMultiByte: 246 failures, almost all WC_ERR_INVALID_CHARS. The test
+        now expects the Vista behaviour from ReactOS too, which upstream gets from the Wine 11.18
+        NLS sync (37986cf6e6), the part waiting for the user's decision above.
+      - ntdll RtlUnicodeStringToCountedOemString: 4 failures, all in the ANSI 1252 / OEM 932 row
+        the commit did not touch. Windows reports a length of 6 there, we report the real
+        double-byte length of 12; not changed.
+      - kmtest sweep (`20261220-235802-BaljJZ`): 111 of 111 launched, no timeouts. TcpIpConnect
+        46/51: b35e84f17f's new address queries pass. The 5 failures are older checks
+        (connect.c:307-311): the completed connect IRP leaves the returned remote address empty.
+        OWED: fill it in tcpip's connect completion.
     - Waits for the pcix flip: 6d8c8fff62 (the HAL publishes the PCIe MMCONFIG windows). Only
       pcix.sys reads `MmConfigRange`, and pci.sys is the driver we boot. Nothing writes the
       value on x86 today, so pcix would run without ECAM: port this with the flip.
