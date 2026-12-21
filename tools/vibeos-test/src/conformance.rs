@@ -1322,8 +1322,6 @@ mod tests {
         for text in [
             include_str!("../../conformance-baseline/amd64/kmtest.txt"),
             include_str!("../../conformance-baseline/amd64/kmtest-smp2.txt"),
-            include_str!("../../conformance-baseline/i386/kmtest.txt"),
-            include_str!("../../conformance-baseline/i386/kmtest-smp2.txt"),
             include_str!("../../conformance-baseline/arm64/kmtest.txt"),
             include_str!("../../conformance-baseline/arm64/kmtest-smp2.txt"),
         ] {

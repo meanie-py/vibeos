@@ -17,7 +17,7 @@ TESTLISTS = (
     ROOT / "modules/rostests/kmtests/kmtest_drv/testlist.c",
     ROOT / "modules/rostests/kmtests/kmtest/testlist.c",
 )
-ARCH_MACROS = {"i386": {"_M_IX86"}, "amd64": {"_M_AMD64"}, "arm64": {"_M_ARM64"}}
+ARCH_MACROS = {"amd64": {"_M_AMD64"}, "arm64": {"_M_ARM64"}}
 _ENTRY = re.compile(r'^\s*\{\s*"([^"]+)"\s*,')
 
 
@@ -69,5 +69,5 @@ def test_parser_sees_the_arch_gated_entries() -> None:
     # pass vacuously on every arch.
     assert "RtlCaptureContextKM" in built_tests("amd64")
     assert "RtlCaptureContextKM" not in built_tests("arm64")
-    assert "HalPortIo" in built_tests("i386")
+    assert "HalPortIo" in built_tests("amd64")
     assert "HalPortIo" not in built_tests("arm64")

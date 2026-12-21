@@ -1,4 +1,4 @@
-//! UEFI firmware blobs (`qemu/QEMU_EFI.fd`, `efivars.fd`, `OVMF32_{CODE,VARS}.fd`).
+//! UEFI firmware blobs (`qemu/QEMU_EFI.fd`, `efivars.fd`).
 //!
 //! They are NOT tracked in git (2026-12-10: the repo is public, and shipping third-party
 //! firmware binaries in it was never the intent). The exact bytes every boot has used since
