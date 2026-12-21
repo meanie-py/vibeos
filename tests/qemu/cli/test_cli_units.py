@@ -1201,17 +1201,29 @@ _FLAKE_SERIAL = (
 )
 
 
-def test_triage_known_flake_after_boot_marker_is_still_a_known_flake():
+_TEST_FLAKES = [
+    {
+        "name": "win32k_av_0x1e",
+        "when": "bugcheck",
+        "code": "0x0000001E",
+        "any": ["win32k.sys+0x65EE1"],
+        "note": "test signature",
+    }
+]
+
+
+def test_triage_known_flake_after_boot_marker_is_still_a_known_flake(monkeypatch):
     """A documented flake does not stop being one by firing after the marker.
 
     post_boot_check() used to hardcode known_flake=None, so the SAME arm64 ERESOURCE
     0xE3 (since retired) was auto-retried before the marker and rejected a green-gated
     batch out of the merge queue after it. Both paths must agree.
     """
+    monkeypatch.setattr(triage, "KNOWN_FLAKES", _TEST_FLAKES)
     post = triage.post_boot_check(_FLAKE_SERIAL)
     assert post is not None
     assert post["classification"] == "KNOWN_FLAKE"
-    assert post["known_flake"] == "i386_mp_win32k_av_0x1e"
+    assert post["known_flake"] == "win32k_av_0x1e"
 
     pre = triage.classify(_FLAKE_SERIAL, reached=False, fail_marker=None, debugcon=None)
     assert pre["classification"] == post["classification"]
@@ -3611,9 +3623,9 @@ def test_gate_a_lanes_retries_never_run_concurrently(tmp_path, monkeypatch):
 
 def test_gate_retries_zero_disables_retry(tmp_path, monkeypatch):
     monkeypatch.setattr("tests.qemu.cli.artifacts.ARTIFACT_ROOT", tmp_path)
-    fake = _fake_smoke({"i386": ["KNOWN_FLAKE", "OK"]})
+    fake = _fake_smoke({"arm64": ["KNOWN_FLAKE", "OK"]})
     monkeypatch.setattr(gate_mod, "_smoke_once", fake)
-    rc = gate_mod.gate(_gate_args(arches="i386", retries=0), tmp_path)
+    rc = gate_mod.gate(_gate_args(arches="arm64", retries=0), tmp_path)
     assert rc == 1
     assert not any("-r" in k for k in fake.calls), fake.calls
 
@@ -5578,7 +5590,8 @@ def test_gate_failed_build_skips_that_arch_but_others_still_smoke(tmp_path, monk
     rc = gate_mod.gate(_gate_args(no_build=False, no_net=True), tmp_path)
     assert rc == 1, "a build failure must fail the gate"
     assert not any(k.startswith("arm64:") for k in fake.calls), fake.calls
-    assert any(k.startswith("i386:") for k in fake.calls), fake.calls
+    # i386 builds but never boots (x64-primary-plan.md, cut step 4).
+    assert not any(k.startswith("i386:") for k in fake.calls), fake.calls
     assert any(k.startswith("amd64:") for k in fake.calls), fake.calls
 
 
@@ -7482,8 +7495,9 @@ def _flake_names():
     return {f["name"] for f in KNOWN_FLAKES}
 
 
-def test_mp_beta_flake_signatures_are_registered():
-    assert {"i386_mp_win32k_av_0x1e"} <= _flake_names()
+def test_the_i386_flake_rule_is_retired():
+    """i386_mp_win32k_av_0x1e retired with the i386 boot (x64-primary-plan.md, cut step 4)."""
+    assert "i386_mp_win32k_av_0x1e" not in _flake_names()
 
 
 def test_retired_arm64_signatures_now_block():
@@ -7505,14 +7519,16 @@ def test_retired_arm64_signatures_now_block():
     assert _match_known_flake(e3, "0x000000E3", "bugcheck") is None
 
 
-def test_win32k_signature_is_pinned_to_one_rva():
+def test_win32k_signature_is_pinned_to_one_rva(monkeypatch):
     """A different win32k fault is a different bug and must still go red."""
+    from . import triage
     from .triage import _match_known_flake
 
+    monkeypatch.setattr(triage, "KNOWN_FLAKES", _TEST_FLAKES)
     mine = "*** BUGCHECK: 0x0000001E (0xc0000005, ...)\n***   P2 = win32k.sys+0x65EE1\n"
     other = "*** BUGCHECK: 0x0000001E (0xc0000005, ...)\n***   P2 = win32k.sys+0x12345\n"
     hit = _match_known_flake(mine, "0x0000001E", "bugcheck")
-    assert hit is not None and hit["name"] == "i386_mp_win32k_av_0x1e"
+    assert hit is not None and hit["name"] == "win32k_av_0x1e"
     assert _match_known_flake(other, "0x0000001E", "bugcheck") is None
 
 

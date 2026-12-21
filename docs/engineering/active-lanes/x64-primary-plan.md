@@ -1074,6 +1074,12 @@ tree built no rostests. So, in order:
    `ladder:i386`, `conformance:i386` (kmtest-smp2) and `stortest:i386`, plus the i386
    kmtest provisioning (`gate_child.rs:527-531, 640-700`) and `verdict.rs`'s
    `i386_mp_win32k_av_0x1e` flake rule. The integrator's gate time drops by one arch's boots.
+   *Prepared (branch `i386-cut-4`, sent after step 3):* `gate-arches.txt` is amd64+arm64.
+   The gate still BUILDS all of `vibeos_build::ARCHES` by default and boots only the
+   gate arches (`gate_run::boot_arches`; i386 gets a `smoke:i386` skip stage), so
+   `arm64-fex`, `appstorm32` and `wow64-wine` keep their build-i386 guests. kmtest is
+   provisioned for the boot arches only. `land`'s warmth check covers every build arch,
+   because the landing gate still compiles build-i386. `known_flakes()` is empty.
 5. **Delete the i386 boot path.**
    - CLI/QEMU: the i386 VM configs (`config.rs:471-476, 574-584, 718, 762-771, 879-880, 900`),
      `smoke_run.rs` i386 arms, `--isa-ide`, gdb/verdict/checkpoint/rr i386 kernel addresses,
