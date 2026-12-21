@@ -1155,6 +1155,17 @@ tree built no rostests. So, in order:
      `msvcrt/misc.c`'s `__i386__` path calls an undeclared `DebugBreak`; the cnt harness
      names `_copysignf`, which cnt-rust does not define on x86). **Owed with step 7**: port
      both harnesses to i686 (or add a `[package.metadata.difftest] target` variant).
+     *Ported (branch `i686-difftest`):* `cargo test -p cnt-difftest --target
+     i686-unknown-linux-gnu` passes 85/85. msvcrt-difftest builds there, and its float suite
+     (`--test math`, 2151 rows) passes. That port found one real translation bug
+     (musl-math `exp2`'s unsigned `2*asuint64(x)`). It also set the Windows FP environment
+     the harness had assumed: the x87 control word 0x027F, and per-side x87 isolation
+     around `_control87`. Still red on i686, none of them float suites: `undname` (a
+     `__unDNameEx` argument ABI mismatch, so check cdecl/stdcall on every i386 callback),
+     `time`/`process`/`file` (a startup crash in `_tzset`), `misc` (a 64-bit product in a
+     32-bit `usize`), and `printf_shells`/`printf_port` (flat va slots, as cnt's were).
+     **Owed with step 7:** those suites, and an `--arch i686` mode for `vibeos-cli difftest`,
+     so the gate can run what is green.
    - **Not measured:** arm64/FEX (no FEX build in that worktree); the real step 7 gets it
      from the gate's `ladder:arm64-fex`.
 8. **Docs.** AGENTS.md (:13-15, :139-141, :154-155), `agent-reference.md` (:28, :280,
