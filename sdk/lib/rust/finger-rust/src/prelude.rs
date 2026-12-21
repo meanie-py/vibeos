@@ -128,7 +128,7 @@ pub use crate::finger::finger::__progname;
 pub use crate::finger::getopt::optind;
 // ==== end cross-TU definitions ====
 
-// ==== port variadic: C-variadic entry points, trampolines in the module's rust_varargs_shim.c (generated -- `rustconv port integrate`) ====
+// ==== port variadic: C-variadic entry points, va_entry! thunks in the crate's src/va_entries.rs (generated -- `rustconv port integrate`) ====
 extern "C" {
     pub fn err(eval: ::core::ffi::c_int, fmt: *const ::core::ffi::c_char, ...);
     pub fn errx(eval: i32, fmt: *const i8, ...);

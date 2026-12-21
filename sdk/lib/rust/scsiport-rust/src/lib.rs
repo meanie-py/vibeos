@@ -57,6 +57,8 @@ pub mod power;
 pub mod registry;
 pub mod scsi;
 pub mod scsiport;
+// The C-variadic exports (va_entry! thunks over the `_v` twins in scsiport.rs).
+mod va_entries;
 pub mod stubs;
 
 #[panic_handler]

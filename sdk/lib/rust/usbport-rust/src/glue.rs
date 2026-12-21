@@ -3,7 +3,7 @@
 //! their own extern blocks). Mirrors the usbehci/ohci/uhci miniport glue.
 #![allow(unused_imports)]
 
-// C-variadic entry points live in drivers/usb/usbport/rust_varargs_shim.c (stable Rust
+// C-variadic entry points are va_entry! thunks in src/va_entries.rs (stable Rust
 // cannot DEFINE one — c_variadic, rust-lang#44930). `VaArgs` reads their va_list.
 use varargs_rust::VaArgs;
 
@@ -509,8 +509,8 @@ unsafe fn strsafe_vformat_w(
     }
 }
 
-/// Fixed-arity twin of the `RtlStringCbPrintfW` C-variadic entry point in
-/// `drivers/usb/usbport/rust_varargs_shim.c`. The C side exists only to do the
+/// Fixed-arity twin of the `RtlStringCbPrintfW` C-variadic entry point, a va_entry!
+/// thunk in src/va_entries.rs. The thunk exists only to do the
 /// `va_start` that stable Rust cannot (`c_variadic`, rust-lang#44930); `ap` is a
 /// pointer to its `va_list`. All the logic lives here — see the module header of
 /// `varargs-rust` for the contract.

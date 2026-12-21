@@ -15,7 +15,7 @@ use core::ffi::c_void;
 use crate::types::MAX_SG_LIST;
 use core::mem::{align_of, size_of, offset_of};
 // The C-variadic entry points (ScsiDebugPrint / ScsiPortNotification) live in
-// drivers/storage/port/scsiport/rust_varargs_shim.c — stable Rust cannot DEFINE one
+// src/va_entries.rs (va_entry! thunks) — stable Rust cannot DEFINE one
 // (c_variadic, rust-lang#44930). Each is a 3-line va_start trampoline into the
 // fixed-arity `*_v` twin below, which holds ALL the logic. `VaArgs` reads the va_list.
 use varargs_rust::VaArgs;
@@ -26,7 +26,7 @@ use crate::types::{ACCESS_RANGE, CONFIGURATION_INFO, SCSI_MAXIMUM_LOGICAL_UNITS,
 extern "C" {
     fn vsprintf( buffer: *mut core::ffi::c_char, format: *const core::ffi::c_char, args: *mut core::ffi::c_char, ) -> i32;
     fn _wcsnicmp(s1: *const u16, s2: *const u16, n: usize) -> i32;
-    // ScsiPortNotification's variadic ENTRY is the trampoline in rust_varargs_shim.c;
+    // ScsiPortNotification's variadic ENTRY is the va_entry! thunk in src/va_entries.rs;
     // the logic is ScsiPortNotification_v below. Declaring + CALLING a C-variadic fn is
     // stable (only DEFINING one isn't), so the in-crate call sites are unchanged.
     // Same decl as scsi.rs:23. SCSI_NOTIFICATION_TYPE is a C enum -> c_uint.
@@ -127,8 +127,8 @@ pub unsafe extern "system" fn ScsiPortAddDevice(
     return STATUS_SUCCESS;
 }
 
-/// Fixed-arity twin of the `ScsiDebugPrint` C-variadic entry point in
-/// `drivers/storage/port/scsiport/rust_varargs_shim.c`. The C side exists only to do
+/// Fixed-arity twin of the `ScsiDebugPrint` C-variadic entry point, a va_entry!
+/// thunk in src/va_entries.rs. The thunk exists only to do
 /// the `va_start` that stable Rust cannot (`c_variadic`, rust-lang#44930). This body
 /// never `va_arg`s — it forwards the whole list to `vsprintf` — so the shim hands over
 /// the `va_list` BY VALUE (same arrangement as the shipping
@@ -1334,7 +1334,7 @@ pub unsafe extern "system" fn ScsiPortMoveMemory(
     core::ptr::copy(Source as *const u8, Destination as *mut u8, Length as usize);
 }
 /// Fixed-arity twin of the `ScsiPortNotification` C-variadic entry point in
-/// `drivers/storage/port/scsiport/rust_varargs_shim.c` (see `ScsiDebugPrint_v`).
+/// src/va_entries.rs (see `ScsiDebugPrint_v`).
 /// `ap` is a pointer to the shim frame's `va_list`; `VaArgs::arg::<T>()` mirrors
 /// nightly's `VaListImpl::arg::<T>()`, so the dispatch below is byte-for-byte the
 /// translation it was. All the logic stays here.

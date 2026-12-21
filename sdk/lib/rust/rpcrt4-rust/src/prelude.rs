@@ -218,7 +218,7 @@ pub const STREAM_SEEK_SET: i32 = 0; // clang, ndr_ole.c
 pub const USER_MARSHAL_CB_SIGNATURE: DWORD = 0x55535243; // clang, ndr_marshall.c
 // ==== end port facts ====
 
-// ==== port variadic: C-variadic entry points, trampolines in the module's rust_varargs_shim.c (generated -- `rustconv port integrate`) ====
+// ==== port variadic: C-variadic entry points, va_entry! thunks in the crate's src/va_entries.rs (generated -- `rustconv port integrate`) ====
 extern "C" {
     pub fn NdrMesProcEncodeDecode(Handle: handle_t, pStubDesc: *const MIDL_STUB_DESC, pFormat: PFORMAT_STRING, ...);
 }
