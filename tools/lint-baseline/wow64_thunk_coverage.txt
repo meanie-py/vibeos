@@ -7,8 +7,8 @@
 # syscall-marshalling rows.
 #   nt (4): quota and scatter/gather file I/O. Owner: wow64-amd64 (fex).
 #   win32k app-visible (12): the NtUser*/NtGdiAddEmbFontToDC/FONTOBJ rows. Owner: wow64-amd64.
-#   win32k DirectDraw/D3DKMT/DxEng (63): NtGdiDd*, NtGdiDvp*, NtGdiDxg*, NtDxEng*. Owner: none
-#     (no DirectX lane; see the plan row).
+#   win32k DirectDraw/D3DKMT/DxEng (63): NtGdiDd*, NtGdiDvp*, NtGdiDxg*, NtDxEng*. Owner:
+#     upstream-sync (low priority; first find which 32-bit apps reach them).
 nt: NtQueryQuotaInformationFile: no generated thunk and no Wow64ManualDispatch case (fails loud at runtime)
 nt: NtReadFileScatter: no generated thunk and no Wow64ManualDispatch case (fails loud at runtime)
 nt: NtSetQuotaInformationFile: no generated thunk and no Wow64ManualDispatch case (fails loud at runtime)
