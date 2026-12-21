@@ -1445,21 +1445,11 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   [`daily-driver-self-hosting-plan.md`](../engineering/daily-driver-self-hosting-plan.md). **Next:**
   choose between the two fixes above. **Done when:** an install onto a blank removable disk boots.
 
-- **q35: a device install never finishes on the installed system (OPEN, found 2026-12-19 by
-  crashpad-nopool, 1 run).** With boot 2 fixed, `install-smoke --arch amd64-bios --target sata`
-  now reaches stage 3, where sysfbprobe's `CMP_WaitNoPendingInstallEvents` times out after 300 s
-  (`[SYSFBPROBE] FAIL device installs still pending`). umpnpmgr's first install of the q35's
-  e1000e (`PCI\VEN_8086&DEV_10D3`, no driver) fails with newdev error 259; its second attempt
-  starts a rundll32 that never returns, and `UserRequest` waiters climb 9 -> 26 -> 48 with a
-  `WrFreePage` wait appearing. i440fx has no such device and passes. The 9020's I217-LM
-  (8086:153A) is another driverless-at-setup NIC, so watch for it on the board. Run:
-  `/tmp/vibeos-cli/20261219-093936-LYVFxO-install-smoke-amd64-bios`. Until fixed, run the sata
-  variant with `VIBEOS_INSTALL_PERSIST=0` (stages 1-2 green:
-  `20261219-100621-TZZ6NK`).
-  **Owner:** none. **Plan:**
-  [`daily-driver-self-hosting-plan.md`](../engineering/daily-driver-self-hosting-plan.md). **Next:**
-  find what the second attempt's rundll32 waits for. **Done when:** `install-smoke --target sata`
-  passes its persist stage.
+- **q35: a device install never finishes on the installed system** (FIXED 2026-12-21). The
+  "New Hardware Wizard" for the driverless e1000e opened on the services' hidden window station,
+  and umpnpmgr waited on it for the rest of the session. Field manual: "One driverless device
+  stops every later device install". `install-smoke --arch amd64-bios --target sata` passes with
+  its persist stage: `20261221-161318-DF0HAy`.
 
 - **Struct layouts the C comparison newly reports or cannot check (OPEN, filed 2026-12-19 by
   lint-rs).** `scan_struct_vs_clang` used to skip these silently; they are the two marked blocks in

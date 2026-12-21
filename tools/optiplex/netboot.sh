@@ -69,10 +69,13 @@ build_setup() {
     chmod u+w "$work/unattend.inf"
     grep -q '^\[Unattend\]' "$work/unattend.inf" ||
         { echo "netboot: $BOOTCD's unattend.inf has no [Unattend] section" >&2; exit 1; }
-    # Never stage a setup that could pick its disk by number on this board.
-    sed -i 's/^\[Unattend\]\r\?$/[Unattend]\r\nDestinationDiskBus = usb\r/' "$work/unattend.inf"
-    grep -q '^DestinationDiskBus = usb' "$work/unattend.inf" ||
-        { echo "netboot: could not add DestinationDiskBus to unattend.inf" >&2; exit 1; }
+    # Never stage a setup that could pick its disk by number on this board. Exactly one
+    # `DestinationDiskBus = usb`: drop any the CD already carries (a duplicate, or another bus).
+    sed -i -e '/^DestinationDiskBus *=/d' \
+        -e 's/^\[Unattend\]\r\?$/[Unattend]\r\nDestinationDiskBus = usb\r/' "$work/unattend.inf"
+    [ "$(grep -c '^DestinationDiskBus' "$work/unattend.inf")" = 1 ] &&
+        grep -q '^DestinationDiskBus = usb' "$work/unattend.inf" ||
+        { echo "netboot: could not set exactly one DestinationDiskBus = usb in unattend.inf" >&2; exit 1; }
     xorriso -indev "$BOOTCD" -outdev "$work/bootcd.iso" -boot_image any replay \
         -map "$work/unattend.inf" /reactos/unattend.inf >/dev/null 2>&1
     [ -s "$work/bootcd.iso" ] || { echo "netboot: remastering $BOOTCD failed" >&2; exit 1; }
