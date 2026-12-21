@@ -22,12 +22,12 @@ list(APPEND RTL_WINE_SOURCE
 
 list(APPEND SOURCE
     ${RTL_WINE_SOURCE}
-    dbgprint_variadic.c  # C-variadic trampolines for rtl-diag (DbgPrint/DbgPrintEx/DbgPrintReturnControlC + wine_dbg_*)
-    # wine_debug.c — replaced by Rust (sdk/lib/rust/rtl-diag/); C-variadic shims in dbgprint_variadic.c
+    # dbgprint_variadic.c  # C-variadic trampolines, now va_entry! thunks (sdk/lib/rust/rtl-diag/src/va_entries.rs)
+    # wine_debug.c — replaced by Rust (sdk/lib/rust/rtl-diag/); C-variadic entries in rtl-diag/src/va_entries.rs
     # access.c — replaced by Rust implementation (sdk/lib/rust/access/)
     # acl.c — replaced by Rust implementation (sdk/lib/rust/rtl-strings/ cabi, Wave ACL)
-    # appverifier.c — replaced by Rust (sdk/lib/rust/rtl-diag/); C-variadic shims in dbgprint_variadic.c
-    # assert.c — replaced by Rust (sdk/lib/rust/rtl-diag/); C-variadic shims in dbgprint_variadic.c
+    # appverifier.c — replaced by Rust (sdk/lib/rust/rtl-diag/); C-variadic entries in rtl-diag/src/va_entries.rs
+    # assert.c — replaced by Rust (sdk/lib/rust/rtl-diag/); C-variadic entries in rtl-diag/src/va_entries.rs
     # atom.c — replaced by Rust implementation (sdk/lib/rust/rtl-strings/ cabi, Wave ATM)
     # avltable.c — replaced by Rust implementation (sdk/lib/rust/avltable/)
     # bitmap.c — replaced by Rust implementation (sdk/lib/rust/bitmap/)
@@ -35,13 +35,13 @@ list(APPEND SOURCE
     # compress.c — replaced by Rust implementation (sdk/lib/rust/compress/)
     # crc32.c — replaced by Rust implementation (sdk/lib/rust/crc32/)
     # critical.c — replaced by Rust implementation (sdk/lib/rust/rtl-sync/, Wave SYNC)
-    # dbgbuffer.c — replaced by Rust (sdk/lib/rust/rtl-diag/); C-variadic shims in dbgprint_variadic.c
-    # debug.c — replaced by Rust (sdk/lib/rust/rtl-diag/); C-variadic shims in dbgprint_variadic.c
+    # dbgbuffer.c — replaced by Rust (sdk/lib/rust/rtl-diag/); C-variadic entries in rtl-diag/src/va_entries.rs
+    # debug.c — replaced by Rust (sdk/lib/rust/rtl-diag/); C-variadic entries in rtl-diag/src/va_entries.rs
     # dos8dot3.c — replaced by Rust implementation (sdk/lib/rust/rtl-strings/ cabi)
     # encode.c — replaced by Rust implementation (sdk/lib/rust/encode/)
     # env.c — replaced by Rust implementation (sdk/lib/rust/rtl-strings/ cabi, Wave ENV)
     # error.c — replaced by Rust implementation (sdk/lib/rust/rtl-error/)
-    # exception.c — replaced by Rust (sdk/lib/rust/rtl-diag/); C-variadic shims in dbgprint_variadic.c
+    # exception.c — replaced by Rust (sdk/lib/rust/rtl-diag/); C-variadic entries in rtl-diag/src/va_entries.rs
     # fls.c (upstream bf45318bc5b) — replaced by Rust: ntdll-rust src/rtl/fls.rs (user-mode
     #   only, so it lives in ntdll rather than the shared rtl; the kernel never calls it).
     #fls.c
@@ -51,7 +51,7 @@ list(APPEND SOURCE
     # heapdbg.c — replaced by Rust implementation (sdk/lib/rust/rtl-heap/heapdbg.rs)
     # heappage.c — replaced by Rust implementation (sdk/lib/rust/rtl-heappage/)
     # heapuser.c — replaced by Rust implementation (sdk/lib/rust/rtl-heapuser/)
-    # image.c — replaced by Rust (sdk/lib/rust/rtl-diag/); C-variadic shims in dbgprint_variadic.c
+    # image.c — replaced by Rust (sdk/lib/rust/rtl-diag/); C-variadic entries in rtl-diag/src/va_entries.rs
     # interlck.c — replaced by Rust implementation (sdk/lib/rust/interlck/)
     # largeint.c — replaced by Rust implementation (sdk/lib/rust/largeint/)
     # locale.c — replaced by Rust implementation (sdk/lib/rust/rtl-sync/, Wave SYNC-locale)
@@ -61,7 +61,7 @@ list(APPEND SOURCE
     #   which ntoskrnl.spec now exports (ntoskrnl gets its rtl surface from rtl-rust).
     #memres.c
     # memstream.c — replaced by Rust implementation (sdk/lib/rust/rtl-misc/, Wave MISC)
-    # message.c — replaced by Rust (sdk/lib/rust/rtl-diag/); C-variadic shims in dbgprint_variadic.c
+    # message.c — replaced by Rust (sdk/lib/rust/rtl-diag/); C-variadic entries in rtl-diag/src/va_entries.rs
     # network.c — replaced by Rust implementation (sdk/lib/rust/network/, Wave NET: RtlIpv4*/RtlIpv6*)
     # nls.c — replaced by Rust implementation (sdk/lib/rust/rtl-strings/src/cabi/nls_tables.rs + cabi)
     # path.c — replaced by Rust implementation (sdk/lib/rust/rtl-strings/ cabi, Wave PATH)
@@ -89,10 +89,10 @@ list(APPEND SOURCE
     # thread.c — replaced by Rust implementation (sdk/lib/rust/rtl-strings/ cabi, Wave THR)
     # time.c — replaced by Rust implementation (sdk/lib/rust/time/)
     # timezone.c — replaced by Rust implementation (sdk/lib/rust/rtl-strings/ cabi, Wave TZ)
-    # trace.c — replaced by Rust (sdk/lib/rust/rtl-diag/); C-variadic shims in dbgprint_variadic.c
+    # trace.c — replaced by Rust (sdk/lib/rust/rtl-diag/); C-variadic entries in rtl-diag/src/va_entries.rs
     # unicode.c — replaced by Rust implementation (sdk/lib/rust/rtl-strings/src/cabi/mod.rs)
     # unicodeprefix.c — replaced by Rust implementation (sdk/lib/rust/uniprefix/)
-    # vectoreh.c — replaced by Rust (sdk/lib/rust/rtl-diag/); C-variadic shims in dbgprint_variadic.c
+    # vectoreh.c — replaced by Rust (sdk/lib/rust/rtl-diag/); C-variadic entries in rtl-diag/src/va_entries.rs
     # version.c — replaced by Rust implementation (sdk/lib/rust/rtl-version/)
     # wait.c — replaced by Rust implementation (sdk/lib/rust/rtl-sync/, Wave SYNC)
     # workitem.c — replaced by Rust implementation (sdk/lib/rust/rtl-threadpool/)
@@ -284,6 +284,9 @@ add_custom_command(
             ${RUST_WORKSPACE_DIR}/rtl-diag/src/debug.rs
             ${RUST_WORKSPACE_DIR}/rtl-diag/src/dbgbuffer.rs
             ${RUST_WORKSPACE_DIR}/rtl-diag/src/wine_debug.rs
+            ${RUST_WORKSPACE_DIR}/rtl-diag/src/va_entries.rs
+            ${RUST_WORKSPACE_DIR}/varargs-rust/src/lib.rs
+            ${RUST_WORKSPACE_DIR}/varargs-rust/Cargo.toml
             ${RUST_WORKSPACE_DIR}/rtl-diag/src/exception.rs
             ${RUST_WORKSPACE_DIR}/rtl-diag/src/vectoreh.rs
             ${RUST_WORKSPACE_DIR}/rtl-diag/Cargo.toml

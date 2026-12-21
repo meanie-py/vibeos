@@ -1700,7 +1700,7 @@ pub unsafe extern "C" fn RequestValidateGetConfiguration(
     }
 
     if status >= 0 {
-        #[cfg(all(windows, target_pointer_width = "64", feature = "wow64"))]
+        #[cfg(all(windows, target_pointer_width = "64"))]
         {
             if WdfRequestIsFrom32BitProcess(Request) != 0 {
                 let mut inputBuffer: *mut GET_CONFIGURATION_IOCTL_INPUT32 = core::ptr::null_mut();
@@ -1746,13 +1746,13 @@ pub unsafe extern "C" fn RequestValidateGetConfiguration(
                               ((*inputBuffer).RequestType != SCSI_GET_CONFIGURATION_REQUEST_TYPE_CURRENT) &&
                               ((*inputBuffer).RequestType != SCSI_GET_CONFIGURATION_REQUEST_TYPE_ALL) {
                         status = STATUS_INVALID_PARAMETER;
-                    } else if (*inputBuffer).Reserved[0] != 0 || (*inputBuffer).Reserved[1] != 0 {
+                    } else if !(*inputBuffer).Reserved[0].is_null() || !(*inputBuffer).Reserved[1].is_null() {
                         status = STATUS_INVALID_PARAMETER;
                     }
                 }
             }
         }
-        #[cfg(not(all(windows, target_pointer_width = "64", feature = "wow64")))]
+        #[cfg(not(all(windows, target_pointer_width = "64")))]
         {
             let mut inputBuffer: *mut GET_CONFIGURATION_IOCTL_INPUT = core::ptr::null_mut();
             if (RequestParameters.Parameters.DeviceIoControl.as_ref().InputBufferLength as usize) < core::mem::size_of::<GET_CONFIGURATION_IOCTL_INPUT>() {

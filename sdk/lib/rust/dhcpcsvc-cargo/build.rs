@@ -47,7 +47,7 @@ fn main() {
 
     Linker::new(target_json)
         .rust_staticlib("dhcpcsvc-rust")
-        .c_from_compile_db("dhcpcsvc_shims", &["base/services/dhcpcsvc/rust_varargs_shim.c", "base/services/dhcpcsvc/dhcpcsvc_c.c", "base/services/dhcpcsvc/dhcpcsvc_s.c"])
+        .c_from_compile_db("dhcpcsvc_shims", &["base/services/dhcpcsvc/dhcpcsvc_c.c", "base/services/dhcpcsvc/dhcpcsvc_s.c"])
         .rc("base/services/dhcpcsvc/dhcpcsvc.rc", rc_includes, rc_flags, rc_defines)
         .spec2def("base/services/dhcpcsvc/dhcpcsvc.spec", "dhcpcsvc.dll")
         .spec_stubs()

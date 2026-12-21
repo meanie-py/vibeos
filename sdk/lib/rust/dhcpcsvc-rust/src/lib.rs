@@ -38,6 +38,9 @@ pub mod dhcp {
 }
 
 #[allow(clippy::module_inception)]
+// util.c's C-variadic log entries (va_entry! thunks over the `_v` twins in dhcp/util.rs).
+mod va_entries;
+
 pub mod dhcpcsvc {
     pub mod dhcpcsvc; // the service entry (ServiceMain) + RPC server glue
 }

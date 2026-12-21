@@ -17,9 +17,9 @@ pub unsafe fn piaddr(addr: iaddr) -> *mut i8 {
 
 // ---- note / warn / warning / debug / error ----
 // These are C-variadic log helpers. Stable Rust CANNOT `va_start` a va_list, so the variadic ENTRY
-// points (`note`, `warn`, …) live in `rust_varargs_shim.c` (the sanctioned varargs-rust trampoline —
-// AGENTS.md "c_variadic"; prelude declares the entries so callers resolve). Each entry does the
-// `va_start` C cannot express in Rust, then tail-calls its fixed-arity `*_v` twin below, which holds
+// points (`note`, `warn`, …) are varargs-rust va_entry! thunks in src/va_entries.rs
+// (`rust_varargs_shim.c` until 2026-12-21; prelude declares the entries so callers resolve). Each
+// entry lays out the `va_list`, then tail-calls its fixed-arity `*_v` twin below, which holds
 // the ACTUAL translated logic (the `_vsnprintf` formatting into the local buffer + the DPRINT). `ap`
 // is the caller's `va_list` (a `char*` on all three windows-gnu targets), forwarded to `_vsnprintf`.
 

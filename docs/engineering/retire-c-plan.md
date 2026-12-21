@@ -161,7 +161,8 @@ need Rust 1.100. Most of the 42,541 lines that `port-audit` calls plumbing are t
 **Trampolines for `...` functions (78 files).** These are C functions that take variable arguments and pass them to Rust.
 
 - **They don't have to wait for Rust 1.100.** `va_entry!` in `varargs-rust` already defines such functions in Rust on 1.92, with a small
-  assembly thunk for each arch. msvcrt uses it, so the remaining files could move now.
+  assembly thunk for each arch. msvcrt uses it, so the remaining files could move now. On
+  2026-12-21, 20 of them did (`9c573aa7054`, `2402160b1b7`); 51 are left.
 - **What 1.100 changes.** It lets Rust define these functions directly. The thunks and most of `varargs-rust` can then go.
 - **Recommendation:** convert only the files that block something, and do the rest once, after the bump. The bump itself waits for the i386 kernel (owner: `research`) to
   retire and for the `-sse` flags to go (`rust-1.100-bump-plan.md`).

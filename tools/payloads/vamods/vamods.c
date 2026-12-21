@@ -8,6 +8,9 @@
  *    goes through it, so the stream must start "{\rtf1\ansi" and carry the text.
  *  - rpcrt4 NdrMesProcEncodeDecode (exported, 3 fixed + `...`): the first variadic argument is
  *    the caller's argument block (StackTop); a one-[in]-long procedure must encode that long.
+ *  - ntdll DbgPrint / DbgPrintEx / DbgPrintReturnControlC (rtl-diag, exported): each prints
+ *    the same 9-argument line as vDbgPrintEx (the va_list twin, no thunk) so the serial log
+ *    shows the pair side by side; the status must be STATUS_SUCCESS.
  * The rest are reached only by their callers (drwtsn32 xfprintf, mspaint ShowError, acppage
  * ACDBG_FN, shimlib SeiDbgPrint, vfatlib VfatPrint, getopt warnx, uniata _PrintNtConsole;
  * pcix is not loaded at boot). conutils' six are graded by tools/payloads/conva.
@@ -107,11 +110,44 @@ static void rpcrt4(void)
     MesHandleFree(h);
 }
 
+typedef ULONG(__cdecl *DbgPrintEx_t)(ULONG, ULONG, const char *, ...);
+typedef ULONG(__cdecl *DbgPrint_t)(const char *, ...);
+typedef ULONG(NTAPI *vDbgPrintEx_t)(ULONG, ULONG, const char *, va_list);
+
+static ULONG via_v(vDbgPrintEx_t v, const char *fmt, ...)
+{
+    va_list ap;
+    ULONG r;
+    va_start(ap, fmt);
+    r = v(77 /* DPFLTR_IHVDRIVER_ID */, 0 /* DPFLTR_ERROR_LEVEL */, fmt, ap);
+    va_end(ap);
+    return r;
+}
+
+#define DPFMT "[VAMODS] dbgprint %s %d|%s|%x|%I64x|%c|%u|%s|%lx|%d\n"
+#define DPARGS -7, "two", 0xbeef, 0x123456789abcdefULL, 'Q', 4000000000u, "seven", 0xcafeUL, 9
+
+static void ntdll(void)
+{
+    HMODULE h = GetModuleHandleA("ntdll.dll");
+    DbgPrintEx_t px = (DbgPrintEx_t)(void *)GetProcAddress(h, "DbgPrintEx");
+    DbgPrint_t p = (DbgPrint_t)(void *)GetProcAddress(h, "DbgPrint");
+    DbgPrint_t pc = (DbgPrint_t)(void *)GetProcAddress(h, "DbgPrintReturnControlC");
+    vDbgPrintEx_t v = (vDbgPrintEx_t)(void *)GetProcAddress(h, "vDbgPrintEx");
+    check("ntdll DbgPrint exports", px && p && pc && v);
+    if (!(px && p && pc && v)) return;
+    check("vDbgPrintEx", via_v(v, DPFMT, "v", DPARGS) == 0);
+    check("DbgPrintEx", px(77, 0, DPFMT, "ex", DPARGS) == 0);
+    check("DbgPrint", p(DPFMT, "plain", DPARGS) == 0);
+    check("DbgPrintReturnControlC", pc(DPFMT, "ctrlc", DPARGS) == 0);
+}
+
 int main(void)
 {
     SAY("start\n");
     riched20();
     rpcrt4();
+    ntdll();
     SAY("done %s (%d/%d)\n", g_fail ? "FAIL" : "PASS", g_checks - g_fail, g_checks);
     return g_fail != 0;
 }

@@ -2,7 +2,7 @@
 //! malloc/free/realloc/_strdup over the Local heap (debug_ros.c renames them `libwine_*` so the
 //! module's own CRT is untouched; here they are private functions and are not exported).
 //!
-//! The four C-variadic entries live in sdk/lib/libwine/rust_varargs_shim.c and land in the
+//! The four C-variadic entries are va_entry! thunks (src/va_entries.rs) that land in the
 //! `libwine_dbg_*` va_list twins below.
 
 use crate::win::*;
@@ -57,7 +57,7 @@ pub const fn channel(name: &[u8]) -> __wine_debug_channel {
     __wine_debug_channel { flags: !0, name: n }
 }
 
-// The C-variadic entries, defined in rust_varargs_shim.c. Calling a variadic is stable.
+// The C-variadic entries, defined by the va_entry! thunks in va_entries.rs. Calling a variadic is stable.
 extern "C" {
     pub fn wine_dbg_printf(format: *const c_char, ...) -> c_int;
     pub fn ros_dbg_log(
@@ -291,7 +291,7 @@ unsafe fn debug_init() {
     SetLastError(last_error);
 }
 
-// ---- the varargs entries' bodies (rust_varargs_shim.c) -----------------------------------
+// ---- the varargs entries' bodies (va_entries.rs) ------------------------------------------
 
 /// `wine_dbg_printf`'s body: `funcs.dbg_vprintf`.
 #[no_mangle]
