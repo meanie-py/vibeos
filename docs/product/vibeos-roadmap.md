@@ -1351,12 +1351,17 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   return address. **The owner, tid 0x5AC, is unknown:** nothing in the log says what it was doing.
   Timing: the report takes two 150 s waits, so this one began near 180 s. `MmMdl` had just drained
   physical memory (`[MM] prototype demand-zero fault out of pages`, 179.5 s; test end, 180.1 s), and
-  its kmtest_.exe then timed out. A loader-lock holder stuck or lost on a failed page fault would
-  fit; that is inference. `WrFreePage=1` in the census is the idle zero-page thread, not a clue.
-  **Owner:** fex. **Plan:** name the owner thread at the deadlock. **Next:** print the owner's
-  state, wait reason and stack when `RtlpWaitForCriticalSection` reports, then repeat
-  `MmMdl` on i386 (cut `tools/payloads/kmtest/kmtest-tests-i386.txt` down to it). **Done when:** the owner's wait is
-  explained and fixed, and 20 `MmMdl` runs leave services.exe alive.
+  its kmtest_.exe then timed out. services.exe never finished dying: 24 of its threads exited after
+  the kill, but no `[PS] exit` line for pid 236 follows, so at least one thread is stuck in the
+  kernel. That it is 0x5AC is inference. `WrFreePage=1` in the census is the idle zero-page thread,
+  not a clue.
+  **Suspected cause (smp-bringup, from reading the code; not reproduced yet):** a thread committing
+  memory holds its process's `AddressCreationLock`, needs a page-table page while memory is
+  exhausted, and waits for the balancer without releasing the lock; the balancer's page-out can
+  block on that same lock. Branch `mm-balancer-lock` has a kmtest that forces the cycle.
+  **Owner:** smp-bringup (cause and fix), fex (this entry). **Plan:** branch `mm-balancer-lock`.
+  **Next:** the result of that kmtest on i386 and amd64 without the fix. **Done when:** the kmtest
+  fails without the fix and passes with it, and 20 `MmMdl` runs on i386 leave services.exe alive.
 
 - **WoW64 CSR marshalling: BASESRV and USERSRV are still hand cases (OPEN, filed 2026-12-20 by
   fex).** CONSRV now goes through a generated table (`wow64-rust/src/wow64/csr_layout.rs`, from
