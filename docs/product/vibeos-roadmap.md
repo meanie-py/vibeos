@@ -1295,6 +1295,32 @@ The committed home for open bugs (was: agent MEMORY.md, which other agents never
 Field-manual § pointers hold the full writeups. **Update on state change.**
 Each open entry ends with its owner, plan, next step and done-criterion.
 
+- **WoW64 guests can't use the console: no CONSRV marshalling (OPEN, filed 2026-12-20 by fex).**
+  A 32-bit console program gets no console window and cannot read or write one: WoW64 widens
+  only basesrv's CSR messages (connect, CreateProcess, CreateThread), so the console server's
+  connection info (`CONSRV_API_CONNECTINFO`, 1592 bytes in 32-bit layout against 1664) and every
+  console API cross verbatim. Serial names each: `api 0002xxxx has NO payload marshaller`.
+  Appstorm32's census for one cmd: OpenConsole, GetMode, SetMode, GetScreenBufferInfo,
+  ReadConsole, WriteConsole, VerifyIoHandle, GetCP, QueryConsoleIME. cmd then sees no input and
+  exits 0 with no window (appstorm32 `20261220-144946-6zfgbJ`); native appstorm passes cmd
+  (`20261220-213127-QGyUYY`). The connect info also carries the guest's CtrlRoutine, a 32-bit
+  address the server would start a native thread at on Ctrl-C or close.
+  **Owner:** fex. **Plan:** `wow64-cmd-window`: a table-driven CONSRV marshaller in
+  `wow64-rust/src/wow64/wow64_manual.rs` (one row per API, i386/amd64 field offsets measured with
+  clang `offsetof`, a host test that rechecks every row). **Next:** connect info, then the
+  census set and the read/write path. **Done when:** appstorm32's `cmd` entry passes.
+
+- **A cargo-cell DLL is not rebuilt after its sources change across a branch switch (OPEN,
+  filed 2026-12-20 by fex; reported to research, cell cache).** After switching a worktree
+  between branches whose `d3dx9_36-rust` sources differ (39f853068cf on one side only),
+  `vibeos-cli build --arch arm64` left `dll/directx/wine/d3dx9_36/d3dx9_36.dll` at its old date,
+  and smoke rightly refused the media: "d3dx9_36-rust .rs is newer than cargo's own output ...
+  the crate was not rebuilt (add to ninja_targets?)". The media entry is `cell:`, so the DLL comes
+  from the cell path, not ninja.
+  **Owner:** research. **Plan:** this entry. **Next:** reproduce with a switch between those two
+  trees and see why the cell was neither rebuilt nor restored. **Done when:** a build after any
+  source change leaves no cell output older than its sources.
+
 - **Measuring text in a bitmap font hangs the thread (fix on `font-charmap-lock`, not yet landed;
   filed 2026-12-20, owner: upstream-sync).** Symptom: a thread that called GetCharWidth or
   GetCharABCWidths never returns from its next call on the same font; the census shows one
@@ -3579,8 +3605,8 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   the NATIVE half of the winetest A/B, so it is not a WoW64 bug. Note the child gets no
   console and no inherited std handles, and winlogon launches the parent
   `DETACHED_PROCESS` — so before blaming CreateProcess, re-run the native control WITHOUT
-  DETACHED_PROCESS (a console is legal there; it is only the WoW64 guest that cannot
-  create one). That is a one-line experiment and it also A/Bs the console bug below.
+  DETACHED_PROCESS (a console is legal there; the WoW64 guest's console is the CONSRV
+  marshalling entry in this registry). That is a one-line experiment and it also A/Bs the console bug below.
   *i386-retirement: moot once the native i386 kernel is removed (the native-i386 half only; the WoW64 half is not affected).*
   **Owner:** none. **Plan:** this entry. **Next:** rerun the native control without
   `DETACHED_PROCESS`. **Done when:** `class.c:1252` children exit without the 30s timeout, or the
