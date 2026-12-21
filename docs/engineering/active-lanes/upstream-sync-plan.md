@@ -336,6 +336,21 @@ is a lead.
         `concat!`; nothing in Rust could see it (field manual, "Text the C hands to another
         language").
     - OWED: a page heap pass of `mesh` with more than 1536M.
+    - WoW64 thunks for the DirectX syscalls. Owner: the DX suites lane (this plan). The census
+      (`wow64_thunk_coverage`, branch wow64-thunk-coverage) lists 63 win32k syscalls with no
+      WoW64 thunk: 57 NtGdiDdDDI* (D3DKMT), the NtGdiDd*/Dvp* DirectDraw calls and NtDxEng*. A
+      32-bit caller gets STATUS_INVALID_SYSTEM_SERVICE and a "NEEDS MANUAL MARSHALLER" line.
+      Read so far (2026-12-21): wined3d and dxgi call D3DKMT through gdi32_vista, and only four
+      of its exports reach the kernel: NtGdiDdDDICloseAdapter, CreateDevice, DestroyDevice and
+      SetVidPnSourceOwner. OpenAdapterFromGdiDisplayName/FromLuid, QueryVideoMemoryInfo and
+      CheckVidPnExclusiveOwnership answer in user mode. CloseAdapter and DestroyDevice take
+      structs of 32-bit handles (same layout on both sides); CreateDevice and
+      SetVidPnSourceOwner carry pointers, so they need real marshalling.
+      Next: a 32-bit d3dwinetest variant on amd64 (i386 d3d9/d3d11/ddraw winetests and i386
+      Mesa under WoW64), grepping its serial for NEEDS MANUAL MARSHALLER to confirm which rows
+      are reached; then marshal exactly those, through fex's table-driven mechanism if it fits.
+      Done when: the probe shows no marshaller lines and each fixed row is out of the
+      wow64_thunk_coverage baseline.
   - ReactOS commits past the cursor (539b424a612..d352c31cca0, 49 commits): STARTED 2026-12-19.
     - Ported: b68e5b81b6 (handle free list; ours leaked the losing list), d352c31cca0
       (TIF_SYSTEMTHREAD on all system threads), 50901ab3ff5 (`file.txt:stream` titles),
