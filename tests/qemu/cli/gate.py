@@ -155,6 +155,14 @@ def _fex_ladder_once(repo, root, extra):
     return _child("fex_ladder", repo, root=root, extra=extra)
 
 
+def _payload_media_once(repo, root, lane, payload):
+    return _child("payload_media", repo, root=root, lane=lane, payload=payload)
+
+
+def _payload_lane_once(repo, root, lane, payload, extra):
+    return _child("payload_lane", repo, root=root, lane=lane, payload=payload, extra=extra)
+
+
 def _ensure_kmtest_payload(repo, arches):
     return tuple(_child("kmtest", repo, arches=arches))
 

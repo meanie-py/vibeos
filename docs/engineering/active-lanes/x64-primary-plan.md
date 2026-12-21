@@ -834,6 +834,10 @@ closure of the graded guests alone is 293 modules, so "linked" is no measure of 
 | i386-only code paths in user mode: stdcall/thiscall decoration, the x87 CRT, `except_i386` SEH, i386 asm thunks | They run under WoW64, but only when a guest reaches them | fault32 (SEH) and selfmod32 cover some; the x87 CRT paths have no 32-bit guest. The CRT lane's `crtmath`/`fenv`/`matherrs` payloads are the candidates, at `build_arch: i386`. |
 | A 32-bit process can start a batch file, `cmd /c`, or any system program (reg, regsvr32, rundll32, msiexec, xcopy...) | **Failed** until the closure tool's `--system32-twins`: none of the 132 system32 programs had an i386 copy in syswow64 except ~20 hand-picked applets, so `CreateProcess("x.bat")` from a 32-bit process returned error 2 (vdmprobe, below). The same call from 64-bit runs it. | **Closed** on the amd64 livecd: every Win32 system32 program now gets an i386 twin, derived from the media manifests, and configure fails if an amd64 system32 program has no i386 build. spawn32 rung 15 grades `system32\cmd.exe /c exit 7`: it passes for both widths, with all 26 ladder guests PASS (run `20261212-185320-WPiBiP`, payload boot). **Owed:** the FEX ramdisk stages only cmd.exe, since all twins there would cost ~250 MB of guest RAM. |
 | Kernel-mode conformance (the kmtest ratchet) | Runs on amd64 and arm64 already | None for user mode: it retires with the kernel |
+| Every NT syscall a 32-bit program makes reaches the kernel natively | Through the WoW64 syscall tables: a generated thunk, or a hand marshaller (`Wow64ManualDispatch`) for an entry left `None` | **4 of 303** nt entries have neither: NtQueryQuotaInformationFile, NtSetQuotaInformationFile, NtReadFileScatter, NtWriteFileGather. Each fails loud by name at runtime (STATUS_INVALID_SYSTEM_SERVICE), never passes through. Ratchet: lint `wow64_thunk_coverage`, baseline `tools/lint-baseline/wow64_thunk_coverage.txt` (2026-12-20). **Owner:** wow64-amd64 (fex). |
+| Every USER/GDI call reaches win32k natively | The win32k table, same scheme | **75 of 740** entries have neither, failing loud the same way, in two groups. (a) **12 app-visible:** NtUserGetCursorInfo, GetGUIThreadInfo, TrackMouseEvent, GetComboBoxInfo, GetMenuBarInfo, ChangeDisplaySettings, SetCursorContents, InitTask, ValidateHandleSecure, ValidateTimerCallback; NtGdiAddEmbFontToDC, NtGdiFONTOBJ_cGetGlyphs. **Owner:** wow64-amd64 (fex). (b) **63 DirectDraw/D3DKMT/DxEng:** NtGdiDd*, NtGdiDdDDI*, NtGdiDvp*, NtGdiDxgGenericThunk, NtDxEngGetRedirectionBitmap. **Owner:** upstream-sync, which owns the DX suites (assigned by control-plane 2026-12-21). Low priority; first step: find which 32-bit apps actually reach these calls. Same ratchet. |
+| A 32-bit process's CSR messages reach csrss | The manual marshaller widens CSR messages by server | BASESRV: widened (CreateProcess, the connect info). **CONSRV: none** (fex's find). **USERSRV: none.** Not in the ratchet: a CSR message is not a table entry. **Owner:** wow64-amd64 (fex), who is making the table cover all three servers. |
+| Device IOCTLs from 32-bit callers | `NtDeviceIoControlFile` passes buffers through; a pointer-bearing IOCTL needs widening in user mode (wow64-rust `Wow64pIoControl`: the afd codes) or an `IoIs32bitProcess` arm in its driver | smp-bringup audited every driver on the amd64 media (2026-12-21); their per-driver IOCTL table in this plan is the record. Live driver arms: classpnp, cdrom pass-through, sptilib (SCSI/ATA pass-through for scsiport, atapi and usbstor); fastfat's arms are behind an unenabled `wow64` feature and cdfs's is commented-out C. Real gaps: KS (KSPIN_CONNECT, KSSTREAM_HEADER 48 vs 56) and netstack ICMP_ECHO_REPLY. **Owner:** smp-bringup. |
 
 ### Driver IOCTLs a 32-bit process sends: which have a 32-bit path (audit 2026-12-21)
 
@@ -947,7 +951,7 @@ Owed, in order:
    4. **c0000005** (msconfig, dxdiag, iexplore), re-measured after rpi-bringup's cconv batch.
    Also missing from syswow64: .cpl access/bthprops/joy/odbccp32i/openglcfg/wined3dcfg, two
    .scr, eight .msc, .ocx msisys/wshom, four .tlb.
-2. Rostests in the gate's i386 tree.
+2. ~~Rostests in the gate's i386 tree.~~ Done for user32_winetest (P2 status, below).
 3. `build_arch: i386` variants of the Wine pairs.
 4. System32 twins on the FEX ramdisk.
 
@@ -1007,9 +1011,38 @@ ladder guests, `mkramdisk.sh`'s FEX staging for arm64, and the `build_arch: i386
 
 ### Preconditions (the replacement gate must exist first)
 
-Neither of the two new lanes from "The proposed post-i386 gate" is a gate stage today:
-`gate_run.rs`/`gate_child.rs` have no appstorm32 or WoW64-winetest lane, and the gate's i386
-tree builds no rostests. So, in order:
+**Status 2026-12-20: P1 and P2 written and green on their first real gate**
+(`wow64-gate-winetest`, batch 476; gate `20261220-172256-jE3pw8`, i386+amd64, 9/9 lanes).
+- P1 runs **once a day, not every gate.** The sweep boots 1308 s against ~4 min for every
+  other lane, and a ratchet-only sweep cannot fit the ~3 min a gate may grow: each item takes
+  8–11 s, so 50 items is ~9 min, plus 61 s of setup and two VM boots. A gate building i386 and
+  amd64 runs it when `.cache/appstorm32-last-green.json` is over 24 h old (a red run keeps it
+  due), otherwise it shows as a skip stage. `VIBEOS_GATE_APPSTORM32=always|never` overrides.
+  Its media is the gate's own amd64 build remastered with the payload (~45 s,
+  `gate_child::appstorm32_media`), not a second build.
+- P2 is graded inside `smoke:amd64`'s ladder rather than as its own lane: the gate's i386
+  build adds `--winetests user32` (one target; ~30 s cold, 0 warm), and the ladder grades the
+  `[WT]` lines against `tools/conformance-baseline/amd64/wow64-winetest.txt` (class 50,
+  wsprintf 0, measured on gate `20261220-170429-tnHZrA`). msxml3 and the `portwinetest` set
+  are still owed as `build_arch: i386` variants.
+- **Merged with `i386-gate-lanes`** (2026-12-20, branch `wow64-test-tree`): the lanes are
+  `gate_run::PAYLOAD_LANES`, parallel and scheduled per lane (`.cache/<lane>-last-green.json`,
+  `VIBEOS_GATE_<LANE>=always|never`). `wow64-wine:amd64` (payload `wow64winetest`: the whole
+  i386 user32 suite plus the apitest sweep runner under WoW64) joins appstorm32 as the second,
+  daily: 667 s on gate `20261220-202537-uqiE7S`, graded by
+  `tools/payloads/wow64winetest/ratchet-amd64.txt` (7 of 21 subtests pass). The gate builds
+  user32_winetest in the i386 TEST TREE (`build --test-tree`, build-i386-tests), never in
+  build-i386, and wow64cpu stages it from there. Owed: user32 msg, sysparams and win hang under
+  WoW64 (each hit the sweep's 120 s kill on gate `20261220-195317-kk5Kc4`) and are skipped in
+  the payload's build.sh; the 14 failing subtests.
+- Both lanes on one gate (i386+amd64, `--no-build`, both forced): 17m08s against ~4 min without
+  them, all overlapped; appstorm32 is the long pole (985 s).
+- P3's stretch starts when batch 476 lands.
+
+As first written (before the above):
+neither of the two new lanes from "The proposed post-i386 gate" was a gate stage:
+`gate_run.rs`/`gate_child.rs` had no appstorm32 or WoW64-winetest lane, and the gate's i386
+tree built no rostests. So, in order:
 
 - **P1.** `appstorm32:amd64` becomes a gate lane, graded by its existing ratchet
   (`tools/payloads/appstorm32/ratchet-amd64.txt`, 50/55).

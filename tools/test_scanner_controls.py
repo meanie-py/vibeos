@@ -4569,6 +4569,12 @@ UNCOVERED: dict[str, str] = {
         "control because the lint reads a dependency GRAPH and an nm'd archive, neither of "
         "which the tree-walking driver above can express"
     ),
+    "wow64_thunk_coverage": (
+        "a native Rust rule with no Python script for a Control to run. Its controls are the unit "
+        "tests in tools/vibeos-lint/src/rules/wow64_thunk_coverage.rs: positive = a `Thunk: None` "
+        "entry with no Wow64ManualDispatch case; negatives = an entry with a thunk and one with a "
+        "manual case; and a table that parses to nothing is an error, never a clean bill"
+    ),
     "gen_ctype_tables": (
         "covered by tools/test_gen_ctype_tables.py (9 tests) — positive control is prove() "
         "exiting on ONE wrong byte in 257, which is the claim the whole generator rests on"

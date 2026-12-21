@@ -1138,6 +1138,29 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   **Owner:** research. **Plan:**
   [`immutable-build-artifacts.md`](../engineering/immutable-build-artifacts.md). **Next:** wait for
   the broader caching pass. **Done when:** the four crates are cached, or the user drops this.
+
+- [ ] **A cell-cache hit leaves the unit's own body archives stale, so scan_import_shadows can't judge it** *(research, 2026-12-21)*:
+  a hit restores the linked image but not `out/body-storage/<hash>/lib<x>_rust.a`, which keeps
+  whatever the unit's last real build script wrote, at the same path whatever its content. Read
+  against those, 20 hit-restored drivers in one incremental tree showed false NEW import shadows
+  (cdfs, classpnp, mountmgr... vs a `KeInitializeSpinLock` copy ccbffe45b54 had removed on amd64;
+  gates 20261221-010645-cvLdow, 20261220-235004-IyJjYL). The lint now reads a hit's
+  content-addressed body blobs from its marker, and SKIPS, with the reason, a hit whose body is
+  unit-local: 152-174 cells per arch in that tree. **Owner:** research. **Plan:** generalise
+  lint-rs's msvcrt `archives` cell-cache fact (record each unit-local `*_rust.a`, restore it into
+  `<crate>.cell-objs/` on a hit) and have the lint read the restored copy. **Done when:** a
+  hit-heavy tree scans every cell, with 0 cache-skips.
+- [ ] **`smoke --payload` boots twice** *(control-plane, 2026-12-20; research lane measured it)*:
+  it first runs the plain desktop smoke boot, then `tests/qemu/test_payload.py` launches a
+  second VM for the payload, so every payload lane pays a whole extra boot plus the gap to the
+  second launch, about 4+ minutes. In gate `20261220-172256-jE3pw8` the appstorm32 lane spent
+  245 s on the first boot and ~4 more minutes before the payload VM started, out of 1308 s.
+  Fix in `smoke --payload` (`smoke_run.rs` `payload_stage`): grade the boot markers and the
+  payload in one VM, keeping the same failure classification for a boot that never reaches the
+  desktop. It would let a short WoW64 canary gate every run (x64-primary-plan.md, P1 status).
+  **Owner:** none (filed by control-plane). **Plan:** this entry. **Next:** in `smoke_run.rs`
+  `payload_stage`, grade boot markers and payload in one VM. **Done when:** `smoke --payload`
+  boots once and a boot that never reaches the desktop still fails as a boot failure.
 - [ ] **KeGetPcr x18 cohab dedup** *(cswitchdep arm64 first-light, task #2)*: the x18
   `ddk::KeGetPcr` copies are unsafe in switch context — dedup to the single TPIDR-backed path.
   Still open 2026-12-20: some kernel crates still import the linked x18 copy.

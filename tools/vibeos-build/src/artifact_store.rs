@@ -2309,6 +2309,19 @@ mod tests {
     }
     #[test]
     fn restore_refs_hashes_each_distinct_action_once_and_gc_can_drop_dead_refs() {
+        // Pin the racy window open, so a blob is never "settled" and restore hashes it. With
+        // the real 2 s window, a loaded host that took longer than that between the build and
+        // the restore had already recorded the blob as verified, the restore hashed nothing,
+        // and the count read 0 (check-tooling 20261221-011859-XwcIzE). The claim under test is
+        // the dedupe across two refs, not the stamp record.
+        struct Reset;
+        impl Drop for Reset {
+            fn drop(&mut self) {
+                VERIFIED_RACY_OVERRIDE.with(|v| v.set(None));
+            }
+        }
+        let _reset = Reset;
+        VERIFIED_RACY_OVERRIDE.with(|v| v.set(Some(f64::INFINITY)));
         let (_root, store) = fixture();
         let mut session = store.session().unwrap();
         let h = store
