@@ -1850,15 +1850,106 @@ impl Vm {
         }
         Ok(chunks.join("\n\n") + "\n")
     }
+    /// Every guest thread, for a hang whose thread is on no CPU (`thread_dump`); amd64 only.
+    /// The VM is stopped for the walk, so the lists cannot move under it.
+    fn capture_guest_threads(&mut self) -> String {
+        if !self.config.arch.starts_with("amd64") {
+            return String::new();
+        }
+        // A CPU caught in user mode shows the user GS, not its KPCR: let it run on and look again.
+        let mut kpcrs = std::collections::BTreeMap::new();
+        let mut cpus = 0;
+        let mut stopped = false;
+        for _ in 0..40 {
+            if stopped {
+                let _ = self.qmp.hmp("cont");
+                thread::sleep(Duration::from_millis(50));
+            }
+            stopped = self.qmp.hmp("stop").is_ok();
+            let registers = self.diagnostic_hmp("info registers -a");
+            cpus = crate::verdict::cpu_pcs(&registers).len();
+            for (cpu, gs) in crate::verdict::cpu_gs_bases(&registers) {
+                if let Ok(base) = u64::from_str_radix(&gs, 16) {
+                    if base >= 0xffff_8000_0000_0000 {
+                        kpcrs.insert(cpu, base);
+                    }
+                }
+            }
+            if cpus == 0 || kpcrs.len() >= cpus {
+                break;
+            }
+        }
+        let clock = self.diagnostic_hmp("x /2wx 0xfffff78000000008");
+        let now = match monitor_words(&clock)[..] {
+            [low, high, ..] => Some(high << 32 | low),
+            _ => None,
+        };
+        let kpcrs: Vec<(u64, u64)> = kpcrs.into_iter().collect();
+        let report = crate::thread_dump::report(
+            &mut |at, words| {
+                let body = self.qmp.hmp(&format!("x /{words}gx 0x{at:x}")).ok()?;
+                let read = monitor_words(&body);
+                (read.len() == words).then_some(read)
+            },
+            &kpcrs,
+            cpus,
+            now,
+        );
+        if stopped {
+            let _ = self.qmp.hmp("cont");
+        }
+        format!("\n{report}\n")
+    }
+    /// `VIBEOS_HOLD_ON_HANG=<secs>`: keep the hung VM alive that long after its state is saved,
+    /// answering monitor commands appended to `<dir>/hold.cmd` in `<dir>/hold.out`. Creating
+    /// `<dir>/hold.release` ends it. The monitor belongs to this process, so a file is how
+    /// anyone else reaches it, on every backend.
+    fn hold_on_hang(&mut self, dir: &Path) {
+        let Some(secs) = self
+            .env("VIBEOS_HOLD_ON_HANG")
+            .and_then(|s| s.parse::<u64>().ok())
+            .filter(|s| *s > 0)
+        else {
+            return;
+        };
+        let (cmd, out) = (dir.join("hold.cmd"), dir.join("hold.out"));
+        eprintln!("[hold] hung VM kept for {secs}s: append monitor commands to {}, read {}, create hold.release to end", cmd.display(), out.display());
+        let deadline = Instant::now() + Duration::from_secs(secs);
+        let mut done = 0;
+        while Instant::now() < deadline && !dir.join("hold.release").exists() {
+            let text = fs::read_to_string(&cmd).unwrap_or_default();
+            // Only whole lines: the last one may still be being written.
+            let whole = text.rfind('\n').map_or("", |i| &text[..i]);
+            for line in whole.lines().skip(done).map(str::to_owned).collect::<Vec<_>>() {
+                done += 1;
+                let answer = if line.trim() == "threads" {
+                    self.capture_guest_threads()
+                } else {
+                    self.diagnostic_hmp(line.trim())
+                };
+                let written = fs::OpenOptions::new()
+                    .create(true)
+                    .append(true)
+                    .open(&out)
+                    .and_then(|mut f| writeln!(f, "> {line}\n{answer}"));
+                if let Err(e) = written {
+                    eprintln!("[hold] cannot write {}: {e}", out.display());
+                }
+            }
+            thread::sleep(Duration::from_millis(500));
+        }
+    }
     pub fn save_hang_state(&mut self, phase: &str) -> Result<String> {
         let first = self
             .capture_cpu_state()
             .unwrap_or_else(|e| format!("<capture failed: {}>\n", e.message));
         self.hang_cpu_state = first.clone();
+        let threads1 = self.capture_guest_threads();
         thread::sleep(Duration::from_secs(5));
         let second = self
             .capture_cpu_state()
             .unwrap_or_else(|e| format!("<resample failed: {}>\n", e.message));
+        let threads2 = self.capture_guest_threads();
         let pcs1 = crate::verdict::cpu_pcs(&first);
         let pcs2 = crate::verdict::cpu_pcs(&second);
         let clock = |s: &str| -> Option<u64> {
@@ -1888,7 +1979,7 @@ impl Vm {
         } else {
             format!("FAULT-LOOP — kernel execution at user PC {faults:?}; {verdict}")
         };
-        let text=format!("phase: {phase}\narch: {}\nsmp: {}\nboot_timeout: {}\n{verdict}\n\n=== first sample ===\n{first}\n=== resample (5s later) ===\n{second}",self.config.arch,self.env("VIBEOS_QEMU_SMP").unwrap_or("1"),self.config.boot_timeout);
+        let text=format!("phase: {phase}\narch: {}\nsmp: {}\nboot_timeout: {}\n{verdict}\n\n=== first sample ===\n{first}{threads1}\n=== resample (5s later) ===\n{second}{threads2}",self.config.arch,self.env("VIBEOS_QEMU_SMP").unwrap_or("1"),self.config.boot_timeout);
         let mut dirs = vec![self.config.work_dir.clone()];
         if let Some(dir) = self.env("VIBEOS_ARTIFACT_DIR") {
             dirs.push(PathBuf::from(dir));
@@ -1900,6 +1991,10 @@ impl Vm {
                 eprintln!("cannot persist hang CPU state: {e}");
             }
         }
+        let dir = self
+            .env("VIBEOS_ARTIFACT_DIR")
+            .map_or_else(|| self.config.work_dir.clone(), PathBuf::from);
+        self.hold_on_hang(&dir);
         Ok(first)
     }
     pub fn read_debugcon(&self) -> Result<Vec<u8>> {

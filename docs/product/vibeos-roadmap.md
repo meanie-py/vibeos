@@ -3411,6 +3411,22 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   close this, then run them with `characterize.py --arch amd64`. **Done when:** that many sweeps
   reach `done`, or a fresh serial of a wedge reopens the hunt.
 
+  **2026-12-21: REOPENED by a fresh serial, seen once** (research; wow64-wine:amd64 on
+  03615071377, gate 20261221-165628-IwxiJy, 2 vCPUs). The last sweep line is `waiting
+  user32_winetest.exe (120000ms)`. The child (`class`, pid 1476) finished and exited 0x32, and
+  the sweeper printed neither `exit` nor `TIMEOUT` for the remaining hour while taskmgr,
+  wordpad and services ran on; at the end both vCPUs were halted. That is past `CreateThread`,
+  so the stall is in the wait, the 15 s pump join, or after them. It could be one failure, not
+  two: a wake that cancels the timer and then loses the thread shows the same. No wait state was
+  captured then. Now it is: the lane stops after 5 minutes without a sweep line
+  (`progress_stall_secs`) and `hang-cpustate.txt` lists every thread with its state, wait
+  objects, timer and run-queue place (`vibeos-test/src/thread_dump.rs`);
+  `VIBEOS_HOLD_ON_HANG=<secs>` keeps the VM. Ignore that serial from line 40394 on: those are
+  snapshot restores after the hang. Evidence: `~/vibeos-rust-staging/research/`
+  `wow64-native-compare-20261221/hang-7Dvihr/`. **Owner:** research until there is a dump, then
+  smp-bringup. **Next:** read the sweeper's labels: `SIGNALED-OBJECT` = missed exit wake,
+  `ON-NO-LIST` = lost thread, neither = stuck after waking.
+
   The previous entry here claimed the cluster was a 120s `WaitForSingleObject` failing to
   expire, and unified it with the winlogon hang as one kernel bug. **One isolated boot
   with the quarantine disarmed refuted it**, and the refutation was one command away the
