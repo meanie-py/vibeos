@@ -1087,3 +1087,85 @@ and reclamation protocol. Keep lock conversions, owner transfer, split
 acquire/release across calls and at-DPC-only variants separate from these
 scoped pilots. Each needs its own protocol and misuse tests before
 mechanical expansion.
+
+### Reviewing adoption by source location
+
+For a two-commit comparison of modified files, see the
+[adoption dashboard](unsafe-reduction-plan.md#adoption-dashboard).
+The JSON comparison includes both file lists and call sites.
+
+Use the same list of shipping callers before and after a migration. For
+example, from the repository root run
+
+```sh
+tools/codegen unsafe-census --adoption \
+  sdk/lib/rust/ex-rust/src/keyedevt.rs \
+  sdk/lib/rust/ps-rust/src/security.rs > /tmp/ownership-sites.json
+jq '.counts' /tmp/ownership-sites.json
+jq '.sites[] | select(.operation == "typed.object")' /tmp/ownership-sites.json
+```
+
+This reports selected direct call spellings, including their enclosing
+function, one-based line and byte column. Inspect the sites when names
+overlap across crates. Keep native cleanup counts separate from owner
+counts. A single owner may retire several cleanup paths. A callback that
+still calls the native leave primitive will register both calls. Check
+when ownership transfers, what can still fail and where the release runs.
+
+Count both handwritten ABI bodies when both exist. A shared
+`fastcall_fn!` body appears once. The scan skips other macro input and
+common test and proof items. It cannot resolve aliases, expand cfgs or
+identify every adapter. Pass caller files explicitly to exclude bindings,
+host models and the implementations of the abstractions. A parse failure
+stops the report. The output supports review and carries no pass threshold.
+
+### Registry component storage
+
+A key cache entry and its hive cell can use different representations
+of the same text. Read the compression bit on the source being copied.
+For compressed names each byte becomes one UTF-16 unit. For packed,
+uncompressed names each pair of little-endian bytes becomes one unit.
+Reserve one additional unit per component for the leading separator.
+
+`CmpConstructName` measures the whole name in checked USHORT bytes and
+fills a private allocation backwards in units. A slot must fit the
+remaining prefix and have the same expanded length as the cache entry.
+Only initialized, complete names get a published length. WoW64 view
+selection borrows the parent only to choose a suffix of the fixed root.
+It scans the captured remainder before allocating the redirected name.
+
+Kani checks the slot arithmetic for both encodings, including refusal of
+odd uncompressed lengths and overflow. Miri exercises actual packing
+and the component boundary rules. Registry locking, hive cell validity
+and cache lifetime remain native obligations.
+
+### Further adoption reviews
+
+- Review the thread impersonation read in `PsReferenceEffectiveToken`
+  against the writer's thread lock before migrating the remaining lock.
+- Establish how live serial I/O is serialized with the ISR and DPC before
+  extending the startup bank to control requests. The remove lock alone
+  only prevents removal.
+- Verify device references and initialization at filter detach and VCB
+  lifetime at FAT verification before transferring their worker packets.
+  Require an independent argument for any requeued APC, periodic timer,
+  embedded work item or shared cancellation context.
+- Continue to review PFN, working-set and TLB changes individually. Scope
+  adoption counts cannot establish the validity of a remote mapping.
+
+### Direct loader critical sections
+
+In ntdll, use `enter_loader_section` for a local blocking entry into
+`LdrpLoaderLock`. It saves the section pointer once. Each normal return
+from RTL entry owns one recursion level. Pass the initialization snapshot
+only where the native routine skips entry during serialized startup.
+Re-reading that flag after a callback cannot tell us who acquired a lock.
+The separate cookie API still needs its exact cookie and unlock flags.
+Leave exported split lock and unlock calls paired by their caller.
+
+Keep the guard outside the SEH handler and release it at the original
+boundary. For example, thread shutdown frees loader TLS under the lock
+and processes expansion slots and FLS after unlocking. Rust destruction
+does not cover a nonlocal transfer across the guard. The nested model
+checks ownership and recursion depth on Rust returns. It assumes RTL
+implements the lock and does not model native SEH or thread scheduling.

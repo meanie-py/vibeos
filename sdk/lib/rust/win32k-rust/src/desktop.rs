@@ -934,33 +934,34 @@ unsafe fn IntResolveDesktop_impl(
     RtlInitEmptyUnicodeString(core::ptr::addr_of_mut!(WinStaName) as _, core::ptr::null_mut(), 0);
     RtlInitEmptyUnicodeString(core::ptr::addr_of_mut!(DesktopName) as _, core::ptr::null_mut(), 0);
 
-    if (*DesktopPath).Buffer != core::ptr::null_mut()
-        && (*DesktopPath).Length as usize > core::mem::size_of::<u16>()
-    {
-        DesktopName = *DesktopPath;
+    // Thread startup and NtUserResolveDesktop both pass a private kernel
+    // capture. Split it before any lookup or callback, retaining only the
+    // byte offset. Keep the native empty/default and one-unit special cases.
+    let path = *DesktopPath;
+    if !path.Buffer.is_null() && path.Length > 2 {
+        let parts = kernel_safety::UnicodeParts {
+            buffer: path.Buffer,
+            length: path.Length,
+            maximum_length: path.MaximumLength,
+        };
+        let Ok(split) = parts.with_units(|text| {
+            text.iter().position(|&c| c == 0 || c == OBJ_NAME_PATH_SEPARATOR)
+        }) else {
+            let status = ntkrnl_sys::constants::STATUS_OBJECT_PATH_INVALID;
+            SetLastNtError(status);
+            return status;
+        };
+        DesktopName = path;
+        if let Some(index) = split {
+            // The delimiter lies inside the checked u16 byte count.
+            WinStaName.Buffer = path.Buffer;
+            WinStaName.Length = (index * 2) as u16;
+            WinStaName.MaximumLength = WinStaName.Length;
 
-        while DesktopName.Length > 0
-            && *DesktopName.Buffer != 0
-            && *DesktopName.Buffer != OBJ_NAME_PATH_SEPARATOR
-        {
-            DesktopName.Buffer = DesktopName.Buffer.add(1);
-            DesktopName.Length -= core::mem::size_of::<u16>() as u16;
-            DesktopName.MaximumLength -= core::mem::size_of::<u16>() as u16;
-        }
-        if DesktopName.Length > 0 {
-            RtlInitEmptyUnicodeString(
-                core::ptr::addr_of_mut!(WinStaName) as _,
-                (*DesktopPath).Buffer,
-                (*DesktopPath).Length - DesktopName.Length,
-            );
-            WinStaName.Length = WinStaName.MaximumLength;
-
-            DesktopName.Buffer = DesktopName.Buffer.add(1);
-            DesktopName.Length -= core::mem::size_of::<u16>() as u16;
-            DesktopName.MaximumLength -= core::mem::size_of::<u16>() as u16;
-        } else {
-            RtlInitEmptyUnicodeString(core::ptr::addr_of_mut!(WinStaName) as _, core::ptr::null_mut(), 0);
-            DesktopName = *DesktopPath;
+            let consumed = WinStaName.Length + 2;
+            DesktopName.Buffer = path.Buffer.wrapping_add(index + 1);
+            DesktopName.Length -= consumed;
+            DesktopName.MaximumLength -= consumed;
         }
     }
 

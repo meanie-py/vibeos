@@ -28,6 +28,49 @@ const CORE: &str = "ntkrnl-sys/src/token.rs";
 // entry points from callbacks installed by address. Keep both lists closed.
 fn reviewed(path: &str, name: &str, abi: &str) -> Option<(&'static str, bool)> {
     let level = match (path, name, abi) {
+        // Pageable native keyed-event operations retain the event while waiting.
+        ("ex-rust/src/keyedevt.rs", "NtWaitForKeyedEvent" | "NtReleaseKeyedEvent", "system")
+        | ("ps-rust/src/query.rs", "NtSetInformationThread", "system")
+        | ("ps-rust/src/security.rs", "PspSetPrimaryToken", "system")
+        | ("ps-rust/src/thread.rs", "PsCreateSystemThread" | "NtCreateThread", "system") => "BelowDispatch",
+        // NtQuerySystemInformation dispatch table slot 5.
+        ("ex-rust/src/sysinfo.rs", "QSI_SystemProcessInformation", "C") => return Some(("BelowDispatch", false)),
+        // Filesystem database changes, volume enumeration and object security
+        // dispatch all require waitable thread context.
+        ("iomgr-rust/src/volume.rs", "IoEnumerateRegisteredFiltersList" | "IoRegisterFileSystem"
+            | "IoUnregisterFileSystem" | "IoRegisterFsRegistrationChange"
+            | "IoUnregisterFsRegistrationChange", "system")
+        | ("iomgr-rust/src/file.rs", "IopGetSetSecurityObject", "system")
+        | ("fltmgr-rust/src/Volume.rs", "FltEnumerateVolumes", "system") => "BelowDispatch",
+        // Token mutation after handle lookup at native system-service entries.
+        ("se-rust/src/tokenadj.rs", "NtAdjustPrivilegesToken" | "NtAdjustGroupsToken", "system")
+        | ("se-rust/src/tokencls.rs", "NtSetInformationToken", "system") => "BelowDispatch",
+        // WDF loader registration and the loader's C module ABI, reached
+        // from pageable version binding, unbinding and registration.
+        ("wdfldr-rust/src/wdfldr/wdfldr.rs", "WdfRegisterLibrary" | "WdfRegisterClassLibrary", "system")
+        | ("wdfldr-rust/src/wdfldr/library.rs", "LibraryFindOrLoad" | "LibraryReference"
+            | "LibraryDereference" | "LibraryLinkInClient", "C") => "BelowDispatch",
+        // Handle and process management entries use resident push locks in thread
+        // context. The security routines retain the PspLock* field and mode.
+        ("ex-rust/src/handle.rs", "ExCreateHandleTable" | "ExRemoveHandleTable", "system")
+        | ("ps-rust/src/process.rs", "PsGetNextProcessThread" | "PsSetProcessWin32Process", "system")
+        | ("ps-rust/src/query.rs", "NtSetInformationProcess", "system")
+        | ("ps-rust/src/kill.rs", "PspDeleteThread", "system")
+        | ("ps-rust/src/security.rs", "PsReferencePrimaryToken" | "PsRevertThreadToSelf"
+            | "PsImpersonateClient" | "PsReferenceImpersonationToken"
+            | "PsDisableImpersonation" | "PsRestoreImpersonation", "system")
+        | ("config-rust/src/cmapi.rs", "CmDeleteKey", "system")
+        | ("ob-rust/src/obsdcach.rs", "ObDereferenceSecurityDescriptor", "system") => "BelowDispatch",
+        // NtQuerySystemInformation table slots 16 and 64, after buffer locking.
+        ("ex-rust/src/sysinfo.rs", "QSI_SystemHandleInformation" | "QSI_SystemExtendedHandleInformation", "C") => return Some(("BelowDispatch", false)),
+        // Pageable named-pipe filesystem dispatch registered in npfs/main.rs.
+        ("npfs-rust/src/create.rs", "NpFsdCreate", "system")
+        | ("npfs-rust/src/fileinfo.rs", "NpFsdSetInformation" | "NpFsdQueryInformation", "system")
+        | ("npfs-rust/src/flushbuf.rs", "NpFsdFlushBuffers", "system")
+        | ("npfs-rust/src/read.rs", "NpFsdRead", "system")
+        | ("npfs-rust/src/seinfo.rs", "NpFsdQuerySecurityInfo" | "NpFsdSetSecurityInfo", "system")
+        | ("npfs-rust/src/volinfo.rs", "NpFsdQueryVolumeInformation", "system")
+        | ("npfs-rust/src/write.rs", "NpFsdWrite", "system") => return Some(("BelowDispatch", false)),
         (
             "mountmgr-rust/src/mountmgr.rs",
             "MountMgrSendSyncDeviceIoCtl" | "MountMgrMountedDeviceRemoval",
@@ -202,6 +245,11 @@ fn reviewed(path: &str, name: &str, abi: &str) -> Option<(&'static str, bool)> {
             "system",
         ) => "AtMostDispatch",
         ("ex-rust/src/handle.rs", "ExCreateHandle", "system") => "BelowDispatch",
+        (
+            "ex-rust/src/locale.rs",
+            "NtQueryDefaultLocale" | "NtQueryInstallUILanguage" | "NtQueryDefaultUILanguage",
+            "system",
+        ) => "BelowDispatch",
         (
             "ex-rust/src/resource.rs",
             "ExDeleteResourceLite" | "ExInitializeResourceLite",

@@ -812,27 +812,14 @@ pub unsafe extern "system" fn ExCreateHandleTable(Process: PEPROCESS) -> PHANDLE
         return core::ptr::null_mut();
     }
 
-    // DBG: ExCreateHandleTable after ExpAllocateHandleTable
-
-    KeEnterCriticalRegion();
-
-    // DBG: after KeEnterCriticalRegion
-
-    ExAcquirePushLockExclusive(core::ptr::addr_of_mut!(HandleTableListLock));
-
-    // DBG: after ExAcquirePushLockExclusive
-
-    InsertTailList(
-        core::ptr::addr_of_mut!(HandleTableListHead) as PLIST_ENTRY,
-        core::ptr::addr_of_mut!((*HandleTable).HandleTableList) as PLIST_ENTRY,
-    );
-
-    // DBG: after InsertTailList
-
-    ExReleasePushLockExclusive(core::ptr::addr_of_mut!(HandleTableListLock));
-    KeLeaveCriticalRegion();
-
-    // DBG: ExCreateHandleTable returning
+    with_token::<BelowDispatch, _>(|mut run| {
+        run.with_push_lock(&raw mut HandleTableListLock, Mode::Exclusive, || {
+            InsertTailList(
+                core::ptr::addr_of_mut!(HandleTableListHead) as PLIST_ENTRY,
+                core::ptr::addr_of_mut!((*HandleTable).HandleTableList) as PLIST_ENTRY,
+            );
+        })
+    });
 
     HandleTable
 }
@@ -948,14 +935,12 @@ pub unsafe extern "system" fn ExUnlockHandleTableEntry(
 #[no_mangle]
 pub unsafe extern "system" fn ExRemoveHandleTable(HandleTable: PHANDLE_TABLE) {
     let HandleTable = opaque_ptr(HandleTable);
-    KeEnterCriticalRegion();
-    ExAcquirePushLockExclusive(core::ptr::addr_of_mut!(HandleTableListLock));
-
-    RemoveEntryList(core::ptr::addr_of_mut!((*HandleTable).HandleTableList) as PLIST_ENTRY);
-    InitializeListHead(core::ptr::addr_of_mut!((*HandleTable).HandleTableList));
-
-    ExReleasePushLockExclusive(core::ptr::addr_of_mut!(HandleTableListLock));
-    KeLeaveCriticalRegion();
+    with_token::<BelowDispatch, _>(|mut run| {
+        run.with_push_lock(&raw mut HandleTableListLock, Mode::Exclusive, || {
+            RemoveEntryList(core::ptr::addr_of_mut!((*HandleTable).HandleTableList) as PLIST_ENTRY);
+            InitializeListHead(core::ptr::addr_of_mut!((*HandleTable).HandleTableList));
+        })
+    });
 }
 
 #[no_mangle]

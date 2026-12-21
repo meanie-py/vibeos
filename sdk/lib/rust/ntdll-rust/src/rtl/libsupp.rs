@@ -853,7 +853,7 @@ pub unsafe extern "system" fn RtlPcToFileHeader(
         return core::ptr::null_mut();
     }
 
-    RtlEnterCriticalSection(core::ptr::addr_of_mut!(crate::ldr::ldrinit::LdrpLoaderLock));
+    let loader = crate::ldr::enter_loader_section(false);
     ModuleListHead = core::ptr::addr_of_mut!((*crate::ldr::ldrinit::LdrpLdrData()).InLoadOrderModuleList);
     Entry = (*ModuleListHead).Flink;
     while Entry != ModuleListHead {
@@ -866,7 +866,7 @@ pub unsafe extern "system" fn RtlPcToFileHeader(
         }
         Entry = (*Entry).Flink;
     }
-    RtlLeaveCriticalSection(core::ptr::addr_of_mut!(crate::ldr::ldrinit::LdrpLoaderLock));
+    drop(loader);
 
     *BaseOfImage = ImageBase;
     ImageBase

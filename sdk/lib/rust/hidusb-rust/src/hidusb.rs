@@ -18,7 +18,6 @@ use ntkrnl_sys::ddk::{
     KeInitializeEvent, KeWaitForSingleObject,
     ExAllocatePoolWithTag, ExFreePoolWithTag,
     IoAllocateWorkItem, IoQueueWorkItem, IoFreeWorkItem,
-    PIO_WORKITEM_ROUTINE,
     _EVENT_TYPE_NotificationEvent as NotificationEvent,
     _KWAIT_REASON_Executive as Executive,
     _WORK_QUEUE_TYPE_DelayedWorkQueue as DelayedWorkQueue,
@@ -59,7 +58,6 @@ use crate::glue::UsbBuildVendorRequest;
 
 use crate::types::{
     HID_USB_DEVICE_EXTENSION, PHID_USB_DEVICE_EXTENSION, PHID_DEVICE_EXTENSION,
-    HID_USB_RESET_CONTEXT, PHID_USB_RESET_CONTEXT,
     HID_DEVICE_ATTRIBUTES, PHID_DEVICE_ATTRIBUTES, HID_DESCRIPTOR,
     HID_MINIDRIVER_REGISTRATION,
 };
@@ -128,7 +126,6 @@ pub unsafe extern "system" fn HidUsb_ReadReportCompletion(
     Context: PVOID,
 ) -> NTSTATUS { unsafe {
     let Urb: PURB;
-    let ResetContext: PHID_USB_RESET_CONTEXT;
 
     //
     // get urb
@@ -177,51 +174,35 @@ pub unsafe extern "system" fn HidUsb_ReadReportCompletion(
         return STATUS_CONTINUE_COMPLETION;
     }
 
-    //
-    // allocate reset context
-    //
-    ResetContext = ExAllocatePoolWithTag(
-        NonPagedPool,
-        size_of::<HID_USB_RESET_CONTEXT>() as _,
-        HIDUSB_TAG,
-    ) as PHID_USB_RESET_CONTEXT;
-    if !ResetContext.is_null() {
-        //
-        // allocate work item
-        //
-        (*ResetContext).WorkItem = IoAllocateWorkItem(DeviceObject);
-        if !(*ResetContext).WorkItem.is_null() {
-            //
-            // init reset context
-            //
-            (*ResetContext).Irp = Irp;
-            (*ResetContext).DeviceObject = DeviceObject;
-
-            //
-            // queue the work item
-            //
-            type WorkerFn = unsafe extern "system" fn(PDEVICE_OBJECT, PVOID);
-            IoQueueWorkItem(
-                (*ResetContext).WorkItem,
-                transmute::<WorkerFn, PIO_WORKITEM_ROUTINE>(HidUsb_ResetWorkerRoutine),
-                DelayedWorkQueue,
-                ResetContext as PVOID,
-            );
-
-            //
-            // free urb
-            //
+    // Completion may run at DISPATCH_LEVEL. The private context must be
+    // nonpaged both here and on allocation failure at either step.
+    let pool = kernel_safety::TaggedPool {
+        kind: NonPagedPool,
+        tag: HIDUSB_TAG,
+        allocate: ntkrnl_sys::ex::ExAllocatePoolWithTag,
+        free: ntkrnl_sys::ex::ExFreePoolWithTag,
+    };
+    if let Some(packet) = crate::urb::ResetPacket::new(&pool, ()) {
+        let item = IoAllocateWorkItem(DeviceObject);
+        if !item.is_null() {
+            // IoQueueWorkItem pins DeviceObject and delivers its context once.
+            // Returning MORE_PROCESSING_REQUIRED leaves IRP completion to the
+            // worker. It can already have run when the queue call returns.
+            packet.publish(|reset| {
+                (*reset).Irp = Irp;
+                (*reset).DeviceObject = DeviceObject;
+                (*reset).WorkItem = item;
+                IoQueueWorkItem(
+                    item,
+                    Some(HidUsb_ResetWorkerRoutine),
+                    DelayedWorkQueue,
+                    reset.cast(),
+                );
+            });
             ExFreePoolWithTag(Urb as PVOID, HIDUSB_URB_TAG);
-
-            //
-            // defer completion
-            //
             return STATUS_MORE_PROCESSING_REQUIRED;
         }
-        //
-        // free context
-        //
-        ExFreePoolWithTag(ResetContext as PVOID, HIDUSB_TAG);
+        // No publication. The packet drops before the URB below.
     }
 
     //
