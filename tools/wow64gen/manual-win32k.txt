@@ -209,3 +209,7 @@ NtUserGetCPD
 # 16 on the host, and the size-only call reports bytes of HOST items. Flat, the
 # guest's EnumProps* walked a 16-byte array at an 8-byte stride.
 NtUserBuildPropList
+
+# D3DKMT_CREATEDEVICE: its first field is a union of a 32-bit handle and a pointer, which
+# marshalgen calls SEMANTIC. Wow64_DdCreateDevice in wow64_manual.rs.
+NtGdiDdDDICreateDevice

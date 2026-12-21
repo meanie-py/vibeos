@@ -329,10 +329,42 @@ is a lead.
         more than one mode.
       - d3d11 and d2d1 run out of time (5400 s, 1800 s): software rendering under TCG.
         d3d11 reached line 6138 of 36785 (100 draws to an 8192x8192 target). d2d1 reached
-        test_effect_grayscale; its real failures so far: 29 figure comparisons at d2d1.c:1100
-        (diff 72) and one bitmap at 8911. OWED: read those two; a faster renderer (llvmpipe) or
-        KVM is what would let these suites finish.
+        test_effect_grayscale. Its one real failure so far is d2d1.c:8911: GDI fills a rectangle
+        through the interop DC and the bitmap does not match. Our GetDC/ReleaseDC match Wine's,
+        so it lies below them: the wined3d surface DC, gdi32's FillRect, or softpipe's readback.
+        OWED: find which. (The d2d1.c:945/964/1100 lines are trace dumps behind figure checks
+        Wine marks todo, not failures.) A faster renderer (llvmpipe) or KVM is what would let
+        these suites finish.
+      - OWED (tool): rustconv's audit should reject a rename inside a string literal. d2d1's
+        HLSL `type` became `type_`, and its `[loop]` line went missing, in a translated
+        `concat!`; nothing in Rust could see it (field manual, "Text the C hands to another
+        language").
     - OWED: a page heap pass of `mesh` with more than 1536M.
+    - WoW64 thunks for the DirectX syscalls. Owner: the DX suites lane (this plan). The census
+      (`wow64_thunk_coverage`, branch wow64-thunk-coverage) lists 63 win32k syscalls with no
+      WoW64 thunk: 57 NtGdiDdDDI* (D3DKMT), the NtGdiDd*/Dvp* DirectDraw calls and NtDxEng*. A
+      32-bit caller gets STATUS_INVALID_SYSTEM_SERVICE and a "NEEDS MANUAL MARSHALLER" line.
+      Read so far (2026-12-21): wined3d and dxgi call D3DKMT through gdi32_vista, and only four
+      of its exports reach the kernel: NtGdiDdDDICloseAdapter, CreateDevice, DestroyDevice and
+      SetVidPnSourceOwner. OpenAdapterFromGdiDisplayName/FromLuid, QueryVideoMemoryInfo and
+      CheckVidPnExclusiveOwnership answer in user mode. CloseAdapter and DestroyDevice take
+      structs of 32-bit handles (same layout on both sides); CreateDevice and
+      SetVidPnSourceOwner carry pointers, so they need real marshalling.
+      Probe (payload `d3dwinetest32`: i386 d3dx9_36, d3drm, d3d11 and dxgi winetests with i386
+      Mesa under WoW64 on amd64; there are no d3d9 or ddraw suites in the tree), run
+      `20261221-023148-RETj6j`: only CloseAdapter (87) and CreateDevice (28) were reached.
+      Done 2026-12-21: win32u exports the four; CloseAdapter and DestroyDevice get flat thunks,
+      SetVidPnSourceOwner a marshalgen one (automarshal-win32k.txt), CreateDevice a hand
+      marshaller (its hAdapter/pAdapter union is outside marshalgen; manual-win32k.txt,
+      Wow64_DdCreateDevice in wow64_manual.rs). Rerun `20261221-030509-j6PsXO`: no D3DKMT
+      marshaller lines, and the 32-bit d3dx9 suites now run whole (shader 5,734,481 checks,
+      1 failure; texture 30, surface 33).
+      Next (the remaining 32-bit DirectX gap): win32k callback 4, USER32_CALLBACK_HOOKPROC, has
+      no 64->32 marshaller (2,114 "[WOW64CB] callback 4 NEEDS 64->32 MARSHALLER" lines; wined3d
+      hooks its focus window's messages). After it: why d3d11 (the sweep's one timeout),
+      dxgi and d3drm's main test crash under WoW64.
+      Done when: the probe shows no marshaller lines and each fixed row is out of the
+      wow64_thunk_coverage baseline.
   - ReactOS commits past the cursor (539b424a612..d352c31cca0, 49 commits): STARTED 2026-12-19.
     - Ported: b68e5b81b6 (handle free list; ours leaked the losing list), d352c31cca0
       (TIF_SYSTEMTHREAD on all system threads), 50901ab3ff5 (`file.txt:stream` titles),
