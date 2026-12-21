@@ -196,3 +196,15 @@ def test_a_write_that_would_drop_a_whole_staged_directory_is_refused():
     # a few entries going is an ordinary removal, not a missing stage
     have["cds"]["livecd"]["entries"] = have["cds"]["livecd"]["entries"][-4:]
     assert m.vanished_dirs(have, want) == []
+
+
+def test_a_stage_gone_from_a_directory_that_keeps_other_entries_is_seen():
+    # amd64's syswow64: NLS files from the amd64 build beside binaries staged from build-i386.
+    nls = [[f"reactos/syswow64/c_{i}.nls", f"build:media/nls/c_{i}.nls"] for i in range(12)]
+    i386 = [[f"reactos/syswow64/m{i}.dll", f"repo:build-i386/m{i}.dll"] for i in range(12)]
+    have = {"cds": {"livecd": {"entries": nls + i386}}}
+    want = {"cds": {"livecd": {"entries": nls}}}
+    assert m.vanished_dirs(have, want) == ["reactos/syswow64 (from build-i386)"]
+    assert m.vanished_dirs(have, have) == []
+    # the whole directory gone is reported once, as the directory
+    assert m.vanished_dirs(have, {"cds": {"livecd": {"entries": []}}}) == ["reactos/syswow64"]
