@@ -147,6 +147,22 @@ pub fn entry(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     crate::arch(arch)?;
     let build = repo.join(format!("build-{arch}"));
     let headers = args["headers_only"] == true;
+    let usermode = args["usermode"] == true;
+    if usermode {
+        let why = if arch != "i386" {
+            Some(format!("--usermode is i386's user-mode-only build (what amd64/arm64 stage as SysWOW64); {arch} builds its own kernel"))
+        } else if headers {
+            Some("--usermode and --headers-only are different partial builds; pick one".into())
+        } else if args["extra_target"].as_array().is_some_and(|v| !v.is_empty()) || args["publish_seed"] == true {
+            Some("--usermode makes no boot media: it cannot honor --extra-target or --publish-seed".into())
+        } else {
+            None
+        };
+        if let Some(why) = why {
+            return fail(host, "USERMODE_OPTIONS_REFUSED", "preflight", why, json!([]));
+        }
+        host.call("set_run", json!({"extra":{"partial":"usermode"}}))?;
+    }
     if headers {
         host.call("set_run", json!({"extra":{"partial":"headers-only"}}))?;
         if arch == "amd64" {
@@ -247,8 +263,12 @@ pub fn entry(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         let mark = build.join(HEADERS_ONLY_MARK);
         let only_headers = headers && (mark.exists() || !build.join("build.ninja").exists());
         remove(&mark)?;
-        let result = if headers {
+        // A partial build leaves the dir's boot media stale, so the stamp that vouched for it
+        // goes first. A user-mode build still builds the whole user mode (cargo cells, the
+        // artifact store), so it stays supervised; headers-only runs locked.
+        let result = if headers || usermode {
             match remove(&build.join(crate::provenance::STAMP_NAME)) {
+                Ok(()) if usermode => host.call("build_supervised", json!({})),
                 Ok(()) => host.call("build_locked", json!({})),
                 Err(error) => fail(
                     host,
@@ -503,4 +523,40 @@ mod tests {
             error.message
         );
     }
+
+    /// Records the classification a refused build reports, and fails the test on any call
+    /// that means the build went past preflight.
+    #[derive(Default)]
+    struct Recorder {
+        class: String,
+    }
+    impl Host for Recorder {
+        fn call(&mut self, op: &str, a: Value) -> Result<Value> {
+            if let Some(c) = a["classification"].as_str() {
+                self.class = c.to_owned();
+            }
+            assert!(!op.starts_with("build_"), "got past preflight: {op}");
+            Ok(Value::Null)
+        }
+    }
+
+    #[test]
+    fn usermode_is_i386_only_and_refuses_media_options() {
+        let refused = |arch: &str, args: Value| {
+            let mut h = Recorder::default();
+            entry(Path::new("/repo"), &json!({"arch": arch, "args": args}), &mut h).unwrap();
+            h.class
+        };
+        assert_eq!(refused("amd64", json!({"usermode": true})), "USERMODE_OPTIONS_REFUSED");
+        assert_eq!(refused("arm64", json!({"usermode": true})), "USERMODE_OPTIONS_REFUSED");
+        assert_eq!(
+            refused("i386", json!({"usermode": true, "headers_only": true})),
+            "USERMODE_OPTIONS_REFUSED"
+        );
+        assert_eq!(
+            refused("i386", json!({"usermode": true, "extra_target": ["x"]})),
+            "USERMODE_OPTIONS_REFUSED"
+        );
+    }
+
 }
