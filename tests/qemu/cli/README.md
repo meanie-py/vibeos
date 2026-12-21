@@ -64,6 +64,15 @@ run, and invalidates any boot stamp before mutation. It cannot be combined with
 full build is required before smoke testing. `check` and `check-tooling` run it
 themselves for each arch whose build dir lacks those headers (minutes each, once per
 worktree), so building one arch is enough before either.
+
+`build --arch i386 --usermode` builds the `usermode` ninja target in place of `livecd`: every
+user-mode module livecd carries, and no kernel, HAL, driver, boot loader or boot media
+(`vibeos_add_usermode_target`, sdk/cmake/CMakeMacros.cmake). That is everything amd64's
+SysWOW64, the ladder guests, the system32 twins and arm64's FEX staging read from build-i386,
+so it is all amd64/arm64 builds need of it (x64-primary-plan.md, cut step 2). It drops the dir's
+boot stamp first (its media is no longer current), writes none, and cannot be combined with
+`--headers-only`, `--extra-target` or `--publish-seed`; other arches refuse it.
+
 Compile the boot media for one arch, lint the binary, index symbols, and write a
 provenance stamp.
 
