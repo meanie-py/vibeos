@@ -1,0 +1,29 @@
+# pingprobe -- IcmpSendEcho from a WoW64 process, with a native control. ICMP_ECHO_REPLY holds two
+# pointers, so it is 28 bytes for a 32-bit caller and 40 natively; netstack writes the caller's
+# layout (x64-primary-plan.md, "Driver IOCTLs a 32-bit process sends").
+#   tools/payloads/pingprobe/build.sh          (both arches; rebuilt automatically when stale)
+#   VIBEOS_PAYLOAD=pingprobe ./vibeos-cli build --arch amd64   (needs build-i386 for SysWOW64)
+#   ./vibeos-cli smoke --arch amd64 --payload pingprobe
+# Both builds autostart from StartUp: the i386 one as a WoW64 process, the amd64 one as the
+# native control; the second to finish prints the verdict for both.
+name: pingprobe
+description: IcmpSendEcho to the slirp gateway from a WoW64 process and a native one; the 32-bit ICMP_ECHO_REPLY
+arches: [amd64]
+
+build_hint: "tools/payloads/pingprobe/build.sh"
+
+binaries:
+  - src: tools/payloads/pingprobe/pingprobe-i386.exe
+    build_arch: i386
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/pingprobe.exe
+  - src: tools/payloads/pingprobe/pingprobe-amd64.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/pingprobe64.exe
+
+test:
+  launch_marker: "[PINGPROBE] done"
+  pass_marker: "[PINGPROBE] done VERDICT=PASS"
+  launch_drain_secs: 240
+  # QEMU's user-mode network: its gateway (10.0.2.2) answers ICMP echo.
+  net: true
