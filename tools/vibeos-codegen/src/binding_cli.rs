@@ -4,7 +4,7 @@ use std::{
     io::Read,
     path::{Path, PathBuf},
 };
-use vibeos_codegen::{asm, com, constants, delay, read, ref_protos, rpc};
+use vibeos_codegen::{asm, com, constants, delay, read, ref_protos, rpc, va_entries};
 
 pub const NAMES: &[&str] = &[
     "com-macros",
@@ -14,6 +14,7 @@ pub const NAMES: &[&str] = &[
     "ref-protos",
     "rpc-guards",
     "delaylib",
+    "va-entries",
 ];
 
 #[derive(Default)]
@@ -76,7 +77,7 @@ fn parse(raw: Vec<String>) -> Result<Args, String> {
             }
             "--output-dir" | "--bindgen" | "--header" | "--out-c" | "--out-h" | "--prelude"
             | "--output" | "-o" | "--only" | "--type" | "--prefix" | "--def" | "--arch"
-            | "--out" | "--clang" | "--ar" => {
+            | "--out" | "--clang" | "--ar" | "--shim" | "--label" => {
                 let k = if x == "-o" { "--output".into() } else { x };
                 let v = it.next().ok_or_else(|| format!("{k} requires a value"))?;
                 a.values.entry(k).or_default().push(v);
@@ -102,6 +103,7 @@ fn parse(raw: Vec<String>) -> Result<Args, String> {
         "ks386-inc" => &["--arch", "--output"],
         "ref-protos" => &["--output-dir"],
         "delaylib" => &["--def", "--arch", "--out", "--clang", "--ar", "--keep-asm"],
+        "va-entries" => &["--shim", "--output", "--label"],
         _ => return Err("missing generator".into()),
     };
     for k in a.values.keys() {
@@ -308,6 +310,17 @@ pub fn run(raw: Vec<String>) -> Result<u8, String> {
                         )
                     }),
             );
+        }
+        "va-entries" => {
+            let shim = a.required("--shim")?;
+            // --label: what the header says the entries came from, when --shim is a temporary
+            // (rustconv's variadic stage hands its trampolines over in one).
+            let text = va_entries::emit(&read(Path::new(shim))?, a.value("--label").unwrap_or(shim))?;
+            if a.stdout {
+                print!("{text}");
+                return Ok(0);
+            }
+            outputs.push((PathBuf::from(a.required("--output")?), text.into_bytes()));
         }
         "delaylib" => {
             let source = read(Path::new(a.required("--def")?))?;

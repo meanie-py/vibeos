@@ -143,6 +143,7 @@ pub fn arch(arch: &str) -> Result<&str> {
     }
 }
 pub mod arm64_media;
+pub mod toolchain_pin;
 pub mod cargo;
 pub mod ccdb_shards;
 pub mod cell_manifest;

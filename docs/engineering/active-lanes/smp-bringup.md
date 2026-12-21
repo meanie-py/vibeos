@@ -19,9 +19,8 @@
   unattributed". Landed on the way: the `MmGetSegmentRmap` INDELETE fix and the
   `scan_stubbed_condition` lint. The roadmap entry has the numbers and the re-farm command MM
   batches use as their regression check.
-- **New, found doing it: the appstorm32 launcher FS/TEB hang**, 7 of 24 boots (roadmap Known
-  bugs, "the launcher wedges in CreateProcess"). Root-caused and fixed by fex (`e9d08277659`);
-  0 of 12 with the fix on 2026-12-20. Re-farm appstorm32 once it is on master.
+- **The appstorm32 launcher FS/TEB hang is closed:** fixed by fex (`e9d08277659`); 0 of 24 boots
+  with the fix (12 on master `334fa594b4f`), 7 of 24 without (known-bugs-closed.md).
 - **The PRCB-migration class.** The TLB shootdown, bugcheck freeze and KD fixes are `780e28e1111`
   (on master). On top of it, landed with `prcb-next`: the iomgr counter race, the i386 APIC IRQL, `pinned_prcb()` at
   every site the audit found safe, and the `scan_prcb_unpinned` lint. arm64's shapes are latent

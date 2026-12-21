@@ -3009,6 +3009,17 @@ usbccgp `USBCCGP_PDOSelectConfiguration` came out as `Hdr.Length - offset_of!(In
 ### A C `0` handle sentinel translated as `INVALID_HANDLE_VALUE`
 `StgCreateDocfileOnILockBytes` calls `Storage_Construct(0, 0, plkbyt, ...)`; the translation passed `INVALID_HANDLE_VALUE`. `StorageImpl_Construct` takes the FILE branch for any non-NULL handle, `FileLockBytesImpl_Construct` rejects -1, `lockBytes` stays NULL, so every ILockBytes-backed storage (clipboard, OLE embedding, data caches) failed to construct and cleanup then flushed through NULL (four Wine ole32 suites died at one address). Both sentinels mean "no handle" and both compile; which one a callee tests is the contract. **A handle argument that is `INVALID_HANDLE_VALUE` in Rust and `0`/`NULL` in C (or reverse) is a finding; `CreateFileMapping(INVALID_HANDLE_VALUE, ...)` is the legitimate exception.**
 
+### Text the C hands to another language (HLSL, SQL, scripts) renamed as if it were Rust
+
+Symptom: a call that compiles or parses a string fails at run time (`D3DCompile` returned
+`E_FAIL` for d2d1's pixel shader, so every d2d1 render target failed, 2026-12-20). The translation
+had renamed the HLSL field `type` to `type_` inside the string literal, as Rust's keyword rule
+would for an identifier, and dropped the `[loop]` attribute line. Nothing in Rust can see it: the
+string is valid either way. Check: rebuild the string from the C's literal pieces and diff it
+against the `concat!` in the Rust; d2d1's other five shaders matched byte for byte. Turn on the
+module's warnings (`DEBUGCHANNEL=warn+<channel>` in a sweep list's `set` line) to see which step
+failed when the module returns only an HRESULT.
+
 ### Locally re-declared constant with a guessed, shadowed or self-accusing value
 Class: the translator re-declares a name it needs as a local `const NAME: T = <value>` and guesses, or a local copy shadows the real one. Each file/arch/driver guesses independently, so setter and reader disagree **while both compile and each is self-consistent**. Guards: lint rules `const_contradictions` (one name, two values, both ours; buckets by arch), `invented_constants`, `shadowed_c_define`, `const_within_crate`; `port integrate` drops duplicate file-scope consts.
 
@@ -7375,8 +7386,8 @@ had shipped); `debugstr_w(x)` is a NULL-returning shim here and a live `%s` faul
 wide string with `%S`; when a script rewrites the format argument, scope "strip the trailing cast" to
 *inside* the macro invocation (file-wide it ate the first half of `as *const u8 as *const i8`).
 To DEFINE a varargs function, `rustconv port integrate` writes the pair: an `F_v` twin reading `VaArgs`
-and a generated `rust_varargs_shim.c` trampoline in primitive C types (`variadic_shim.py`; add the shim
-to the cohab CMake list).
+and a varargs-rust `va_entry!` thunk in the crate's `src/va_entries.rs` (`variadic_shim.py` through
+`tools/codegen va-entries`, which also converts an older module's generated `rust_varargs_shim.c`).
 
 **A printf-style callee can take varargs on stable Rust: declare the slots as fixed parameters.** Stable
 cannot *define* a C-variadic (`c_variadic` is nightly), which is why `freeldr-rust`'s `DbgPrint2`/

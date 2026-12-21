@@ -7,7 +7,6 @@ spec2def(dbgeng.dll dbgeng.spec)
 add_library(dbgeng_shims OBJECT
     # dbgeng.c  # replaced by Rust (sdk/lib/rust/dbgeng-rust/src/dbgeng/dbgeng.rs)
     rust_cohab_stub.c
-    rust_varargs_shim.c
     )
 target_link_libraries(dbgeng_shims PRIVATE wine libpsapi libmsvcrt libntdll)
 set_wine_module_fixme(dbgeng_shims)

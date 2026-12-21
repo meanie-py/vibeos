@@ -54,7 +54,7 @@ fn main() {
     }
     link
         .rust_staticlib("avifil32-rust")
-        .c_from_compile_db("avifil32_shims", &["dll/win32/avifil32/rust_cohab_stub.c", "dll/win32/avifil32/rust_varargs_shim.c", "dll/win32/avifil32/avifil32_p.c", "dll/win32/avifil32/proxy.dlldata.c"])
+        .c_from_compile_db("avifil32_shims", &["dll/win32/avifil32/rust_cohab_stub.c", "dll/win32/avifil32/avifil32_p.c", "dll/win32/avifil32/proxy.dlldata.c"])
         .rc("dll/win32/avifil32/avifil32.rc", rc_includes, rc_flags, rc_defines)
         .spec2def("dll/win32/avifil32/avifil32.spec", "avifil32.dll")
         .import_lib("dll/win32/msacm32/msacm32.spec", "msacm32.dll", "msacm32")

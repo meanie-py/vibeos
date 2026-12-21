@@ -150,6 +150,18 @@ Every class below is already **0-NEW-gated** by `vibeos-cli check`; the *stock* 
   [`kernel-safety-adoption-plan.md`](../engineering/kernel-safety-adoption-plan.md). **Next:**
   convert sites as files are touched. **Done when:** no manual pair is left outside the types in
   `kernel-safety`.
+- **Delay imports in cmake's C modules: move to lld `--delayload`** (filed 2026-12-20). Cargo cells link the ordinary import library plus
+  `-Wl,--delayload=<dll>` (reactos-link `delay_import_lib`), so lld builds the delay tables and
+  lists only the names a module uses: shlwapi→shell32 went 493→22, ole32→oleaut32 414→7.
+  cmake's `add_delay_importlibs` still links `codegen delaylib`'s `lib<dll>_delayed.a`, ONE
+  object holding every thunk, so a C module's delay table lists the whole DLL, and pulling one
+  thunk defines all its names (the inetcpl StrChrW order hazard). Do the same in
+  sdk/cmake/gcc.cmake, then retire `codegen delaylib` (tools/vibeos-codegen/src/delay.rs) and
+  `pefixup --delayimport` once nothing links a `_delayed` library.
+  **Owner:** rustconv-speedrun lane. **Plan:** this entry; the cell side is in
+  [`rust-in-kernel.md`](../engineering/rust-in-kernel.md) ("Delay imports"). **Next:** gcc.cmake's
+  `add_delay_importlibs` links `lib<dll>` plus `-Wl,--delayload=<dll>`. **Done when:** no module
+  links a `_delayed` library and `codegen delaylib` is deleted.
 
 ---
 
@@ -1307,6 +1319,33 @@ The committed home for open bugs (was: agent MEMORY.md, which other agents never
 Field-manual § pointers hold the full writeups. **Update on state change.**
 Each open entry ends with its owner, plan, next step and done-criterion.
 
+- **Driver write protection covers only drivers loaded after boot, and only on x86/amd64
+  (OPEN, filed 2026-12-20 by fex; unowned).** `MiWriteProtectSystemImage`
+  (`ARM3/sysldr.rs`) now maps each section of a driver loaded by `MmLoadSystemImage` with its
+  own rights. Two gaps remain:
+  1. Boot-loaded drivers are never protected. The C does it in `MiReloadBootLoadedDrivers`,
+     which is still an empty stub in the Rust.
+  2. arm64 is a no-op. Its PTE spells read-only through the AP bits and a software
+     `Writable` bit, and nothing writes those yet.
+  The first amd64 run with protection on caught mountmgr writing into its read-only `CUNC`
+  template (BUGCHECK 0xBE, fixed on the same branch). Expect the same class of bug in boot
+  drivers once (1) lands.
+  **Owner:** none. **Plan:** this entry. **Next:** translate `MiReloadBootLoadedDrivers` so boot
+  drivers get the same per-section rights, then write the arm64 AP/`Writable` bits. **Done when:**
+  every driver image, boot-loaded or not, is section-protected on all three arches.
+
+- **StgCreateDocfile cannot create a docfile on i386 (OPEN, filed 2026-12-20, owner: none).**
+  `StgCreateDocfile(C:\TEMP\x.msi, STGM_CREATE|STGM_READWRITE|STGM_SHARE_EXCLUSIVE|STGM_TRANSACTED)`
+  returns 0x80030008 (STG_E_INSUFFICIENTMEMORY) on the scratch FAT disk, where plain file
+  writes work (vaentry's `_sopen`). So `MsiOpenDatabaseW(.., MSIDBOPEN_CREATE)` fails with 1627,
+  and nothing that builds an .msi or a compound file from scratch works. Seen in payload `vashim`,
+  i386 `20261220-211622-TPbvOS`; amd64/arm64 not yet run. The named-file branch of
+  `StgCreateDocfile` (ole32-rust `ring/storage32.rs` ~7701) returns that code only from
+  `Storage_Construct` or what it calls; the C-literal `0x80030008` in `StorageBaseImpl_CreateStream`
+  (~2430, StgStreamImpl_Construct returning NULL) is the first suspect.
+  **Owner:** none (ole32). **Plan:** this entry. **Next:** a TRACE build of the create path to
+  name the failing step. **Done when:** vashim's msi check runs (no SKIP line) on all three arches.
+
 - **Measuring text in a bitmap font hangs the thread (fix on `font-charmap-lock`, not yet landed;
   filed 2026-12-20, owner: upstream-sync).** Symptom: a thread that called GetCharWidth or
   GetCharABCWidths never returns from its next call on the same font; the census shows one
@@ -1416,25 +1455,6 @@ Each open entry ends with its owner, plan, next step and done-criterion.
      `KUSER_SHARED_DATA`.
   **Owner:** research (item 1), lint-rs (item 3), none (item 2). **Plan:** this entry. **Next:** delete the four `_SYSTEM_*` copies in `client/sysinfo.rs` and use ntdll-sys's types. **Done when:** both marked blocks in `scan_struct_vs_clang.txt` are empty, or each row left has a stated reason.
 
-- **FormatMessage reads a `!I64x!`-style va_list insert as one pointer-sized slot (OPEN, filed
-  2026-12-20 by msvcrt-homebrew; no owner).** kernel32-rust `string/format_msg.rs` keeps the
-  Wine/ReactOS `/* FIXME: handle I64 etc. */` (around line 1182): `get_arg` pulls every insert with
-  `va_arg(ULONG_PTR)`. On i386 an `I64` insert therefore takes 4 of its 8 bytes, and every later
-  insert shifts by one slot. Windows reads it whole: the FormatMessage docs say 64-bit inserts
-  cannot use `FORMAT_MESSAGE_ARGUMENT_ARRAY` and must come through a va_list. 64-bit arches are
-  unaffected, since a slot is 8 bytes there.
-  - Repro: in `tools/payloads/conva/conva.c`, set `MSG_FMT`'s `%3!x!` back to `%3!I64x!` and pass
-    `big` as the 3rd insert, then run `./vibeos-cli smoke --arch i386 --payload conva`. It faults on
-    `0xEE6B2800`, the `%5` value read as `%6`'s string pointer
-    (`/tmp/vibeos-cli/20261220-151414-znj6cG-smoke-i386`).
-  - Fix: on `I64`, take two slots on 32-bit, the way `*` width/precision already consumes an extra
-    one.
-  **Owner:** none (filed by msvcrt-homebrew). **Plan:** in kernel32-rust `string/format_msg.rs`, make
-  `format_insert`/`get_arg` take two va_list slots for an I64 insert on 32-bit targets, as `*` already
-  takes an extra one. **Next:** restore `%3!I64x!` + `big` in `tools/payloads/conva` MSG_FMT/MSG_ARGS as
-  the failing case. **Done when:** conva with the I64 insert passes 6/6 on i386 (unchanged on
-  amd64/arm64).
-
 - **schannel has no live TLS handshake test (OPEN, filed 2026-12-17 by rustconv-speedrun).**
   Smoke never sets up a TLS session, and `schannel-tls-difftest` runs a real handshake only through
   the C backend (`schannel_mbedtls.c`), so in the Rust `mbedtls_ssl_set_bio` /
@@ -1488,36 +1508,6 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   `/tmp/vibeos-cli/20261214-004931-bRGXZi-check-tooling-all`); the same command re-run alone
   gives 0. A gate that hits it: re-run, don't bounce, and add the run dir here.
   **Owner:** none. **Plan:** this entry. **Next:** on the next hit, add the run dir here and compare pyright's import roots with a clean run. **Done when:** the cause is known and fixed; the entry gives no pass count.
-- **amd64 appstorm32: the launcher wedges in CreateProcess, its 32-bit FS base pointing past
-  its TEB (ROOT-CAUSED by fex, fix `e9d08277659`, on master
-  2026-12-18; found the same day by smp-bringup; fex owns).** 7 of 24 boots
-  of amd64 `--smp 2` appstorm32 hit `PAYLOAD_FAIL` after the suite's 2h timeout: 2 of 12 on
-  `67d73577b78` (`~/vibeos-flake-farm/fails/20261218-022528-amd64-PAYLOAD_FAIL`,
-  `20261218-034223-…`) and 5 of 12 on `3b3cd1a7a6c` (`20261218-065836-…`, `072311-…`,
-  `092242-…`, `092421-…`, `112530-…`). All seven preserve serial + hang-cpustate. The difference
-  between the two rates is not significant (Fisher p ≈ 0.37), and the signature is identical.
-  - **Shape, identical in all seven:** an app finishes (msconfig crashing with 0xc0000005, or
-    mmc_new, mplay32, cpl-desk, drwtsn32 exiting normally, so this is not crash-exit handling).
-    The launcher opens the next image, the kernel builds its PEB32, and then the launcher's own
-    CreateProcess faults: `[FEX-WOW64C] guest fault c0000005 eip=7c567e76`, AV read at
-    `0x7ffeX018` (X differs per run). `7c567e76` = `kernel32!BasePushProcessParameters+0xa6`.
-    The 32-bit SEH dispatch then faults on the same address in
-    `ntdll!RtlEnterCriticalSection+0x8` (`7e0400c8`), and the log stops. Both CPUs then sit in
-    the idle HLT (same RIP 5 s apart): every thread blocked, nothing spins.
-  - **Root cause (fex, `e9d08277659`):** `+0x18` is `TEB->Self`, read through `fs:`.
-    `KiSwapContextResume` asked `ApcState.Process` (the ATTACHED process) whether the incoming
-    thread is WoW64. CreateProcess attaches the parent's thread to the child before the child's
-    `Wow64Process` is set, so a switch-in inside that window skipped the CMTEB descriptor rewrite
-    and the thread ran on the previous thread's TEB32 base. The fix keys it on the owning process.
-  - **Discriminator:** the `eip=7c567e76` fault appears in exactly the hung boots, and in none of
-    the 17 clean ones across both farms.
-  - **To close:** once the fix is on master, re-farm appstorm32
-    (`VIBEOS_PAYLOAD=appstorm32 ./vibeos-cli build --arch amd64 && ./vibeos-cli farm --arches amd64 --smp 2 --workers 2 --boots 12 --payload appstorm32`,
-    needs build-i386 from the same tree) and expect no `eip=7c567e76`. The same commit fails a stalled appstorm32 after 300 s, not 2 h.
-  - **0 of 12 with the fix, before it landed (2026-12-20, smp-bringup):** farm
-    `/tmp/vibeos-cli/20261220-102531-Qdpd3A-farm-all` on the test tree `686250dd585`, against 7 of
-    24 without it (one-sided Fisher p = 0.04). No serial log has `eip=7c567e76`.
-  **Owner:** fex. **Plan:** this entry. **Next:** re-farm appstorm32 on master, which has the fix. **Done when:** a 12-boot appstorm32 farm on master shows no `eip=7c567e76`.
 - **amd64 appstorm32: cmd, msconfig, drwtsn32 and iexplore never show a window (OPEN, 51 of 55
   pass; compared 2026-12-20 by smp-bringup).** The same four fail the same way in all 29 boots that
   finished the suite: 10 on `67d73577b78`, 7 on `3b3cd1a7a6c`, 12 on `686250dd585`. Each has
@@ -1528,8 +1518,8 @@ Each open entry ends with its owner, plan, next step and done-criterion.
     the `[APPSTORM] app … FAIL` lines, not the farm's verdict.
   **Owner:** fex (assigned 2026-12-20). **Plan:**
   [`x64-primary-plan.md`](../engineering/active-lanes/x64-primary-plan.md#what-wow64-must-prove-before-the-i386-kernel-goes-2026-12-12)
-  RESUME HERE items 3-4 (cmd, drwtsn32) and 5 (the `c0000005` apps). **Next:** items 1-2 there
-  (syswow64 `.nls` and COM servers), then cmd. **Done when:** an amd64 appstorm32 farm passes 55 of 55.
+  RESUME HERE items 3-4 (cmd, drwtsn32) and 5 (the `c0000005` apps). **Next:** item 3 there
+  (cmd; items 1-2 landed with `wow64-nls-com`). **Done when:** an amd64 appstorm32 farm passes 55 of 55.
 - **w32ksvc64.h gives `NtGdiMakeObjectUnXferable` 0 arguments; the function takes 1 (OPEN,
   found 2026-12-12 by msvcrt-homebrew).** Upstream table data, not a port bug: win32k-rust's
   generated napi.rs reproduces it on purpose (it must be byte-identical to the C table), and

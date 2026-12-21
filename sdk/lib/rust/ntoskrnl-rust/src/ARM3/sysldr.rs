@@ -523,15 +523,80 @@ unsafe fn MiCallDllUnloadAndUnloadDll(ldr_entry: *mut LDR_DATA_TABLE_ENTRY) -> B
     1u8
 }
 
-unsafe fn MiDereferenceImports(_import_list: *mut LOAD_IMPORTS) -> NTSTATUS {
-    // LoadedImports field not in bindgen _LDR_DATA_TABLE_ENTRY, function body elided.
-    // The original C code iterates import_list entries and decrements LoadCount /
-    // calls MiCallDllUnloadAndUnloadDll for entries reaching zero.
+/// `LdrEntry->LoadedImports`: in the bindgen layout it shares a union with TimeDateStamp.
+#[inline(always)]
+unsafe fn loaded_imports(e: *mut LDR_DATA_TABLE_ENTRY) -> PVOID {
+    (*e).__bindgen_anon_2.LoadedImports
+}
+#[inline(always)]
+unsafe fn set_loaded_imports(e: *mut LDR_DATA_TABLE_ENTRY, v: PVOID) {
+    (*e).__bindgen_anon_2.LoadedImports = v;
+}
+/// A LoadedImports value that is an owned pool table, not a sentinel or a tagged single entry.
+#[inline(always)]
+fn is_import_table(v: PVOID) -> bool {
+    v != MM_SYSLDR_BOOT_LOADED
+        && v != MM_SYSLDR_NO_IMPORTS
+        && !v.is_null()
+        && (v as ULONG_PTR & MM_SYSLDR_SINGLE_ENTRY) == 0
+}
+
+/// Drop one reference on each module `import_list` names, unloading (through its DllUnload)
+/// any that reaches zero, and recursing into that module's own imports.
+unsafe fn MiDereferenceImports(import_list: *mut LOAD_IMPORTS) -> NTSTATUS {
+    let raw = import_list as PVOID;
+    if raw == MM_SYSLDR_NO_IMPORTS || raw == MM_SYSLDR_BOOT_LOADED || raw.is_null() {
+        return STATUS_SUCCESS;
+    }
+    // Decode a single entry BEFORE reading Count: the C reads `ImportList->Count` first, which
+    // for a tagged single entry is a misaligned read of the target LDR entry's first field.
+    let mut single: LOAD_IMPORTS = core::mem::zeroed();
+    let list: *mut LOAD_IMPORTS = if (raw as ULONG_PTR & MM_SYSLDR_SINGLE_ENTRY) != 0 {
+        single.Count = 1;
+        single.Entry[0] =
+            (raw as ULONG_PTR & !MM_SYSLDR_SINGLE_ENTRY) as *mut _LDR_DATA_TABLE_ENTRY;
+        &mut single
+    } else {
+        import_list
+    };
+    let entries = (*list).Entry.as_ptr();
+    let mut i = 0usize;
+    while i < (*list).Count as usize {
+        let ldr_entry = *entries.add(i);
+        if ldr_entry.is_null() {
+            break;
+        }
+        i += 1;
+        if loaded_imports(ldr_entry) == MM_SYSLDR_BOOT_LOADED {
+            continue;
+        }
+        debug_assert!((*ldr_entry).LoadCount >= 1);
+        (*ldr_entry).LoadCount -= 1;
+        if (*ldr_entry).LoadCount != 0 {
+            continue;
+        }
+        // Last reference: keep its imports in case the unload is refused.
+        let current = loaded_imports(ldr_entry);
+        set_loaded_imports(ldr_entry, MM_SYSLDR_NO_IMPORTS);
+        if MiCallDllUnloadAndUnloadDll(ldr_entry) != 0 {
+            MiDereferenceImports(current as *mut LOAD_IMPORTS);
+            if is_import_table(current) {
+                ExFreePoolWithTag(current, TAG_LDR_IMPORTS);
+            }
+        } else {
+            set_loaded_imports(ldr_entry, current);
+        }
+    }
     STATUS_SUCCESS
 }
 
-unsafe fn MiClearImports(_ldr_entry: *mut LDR_DATA_TABLE_ENTRY) {
-    // LoadedImports field not in bindgen _LDR_DATA_TABLE_ENTRY, entire function elided
+unsafe fn MiClearImports(ldr_entry: *mut LDR_DATA_TABLE_ENTRY) {
+    let imports = loaded_imports(ldr_entry);
+    if !is_import_table(imports) {
+        return;
+    }
+    ExFreePoolWithTag(imports, TAG_LDR_IMPORTS);
+    set_loaded_imports(ldr_entry, MM_SYSLDR_BOOT_LOADED);
 }
 
 /// Publish a loaded module's runtime base and size on serial, as `[KRNLBASE]` does for
@@ -715,7 +780,10 @@ pub unsafe extern "system" fn MiSnapThunk(
     snap_forwarder: BOOLEAN,
     missing_api: *mut *mut i8,
 ) -> NTSTATUS {
-    let is_ordinal = ((*name).u1.Ordinal & 0x80000000) != 0;
+    // IMAGE_SNAP_BY_ORDINAL: the flag is the thunk's TOP bit, bit 63 on 64-bit images. Testing
+    // bit 31 there read every 64-bit by-ordinal import as by-name and dereferenced
+    // `ordinal | 1<<63` plus the image base as an IMAGE_IMPORT_BY_NAME.
+    let is_ordinal = crate::kse::defs::image_snap_by_ordinal((*name).u1.Ordinal as u64);
     let mut ordinal: u16;
 
     if is_ordinal && snap_forwarder == 0 {
@@ -903,8 +971,19 @@ pub unsafe extern "system" fn MmUnloadSystemImage(image_handle: PVOID) -> NTSTAT
         core::ptr::null_mut(),
     );
 
-    // LoadedImports not in bindgen — elide the BOOT_LOADED early-return check
+    // A boot-loaded driver whose imports were never parsed is never unloaded.
+    if loaded_imports(ldr_entry) == MM_SYSLDR_BOOT_LOADED {
+        KeReleaseMutant(
+            core::ptr::addr_of_mut!(MmSystemLoadLock),
+            MUTANT_INCREMENT,
+            0,
+            0,
+        );
+        KeLeaveCriticalRegion();
+        return STATUS_SUCCESS;
+    }
 
+    debug_assert!((*ldr_entry).LoadCount != 0);
     (*ldr_entry).LoadCount -= 1;
     if (*ldr_entry).LoadCount != 0 {
         KeReleaseMutant(core::ptr::addr_of_mut!(MmSystemLoadLock), MUTANT_INCREMENT, 0, 0);
@@ -934,8 +1013,7 @@ pub unsafe extern "system" fn MmUnloadSystemImage(image_handle: PVOID) -> NTSTAT
         had_entry = 1u8;
     }
 
-    // LoadedImports not in bindgen, elided
-    // MiDereferenceImports((*ldr_entry).LoadedImports);
+    MiDereferenceImports(loaded_imports(ldr_entry) as *mut LOAD_IMPORTS);
     MiClearImports(ldr_entry);
 
     // Delete the image mapping and return its system PTEs (upstream 6c515f5aa66; the C
@@ -999,7 +1077,191 @@ pub unsafe extern "system" fn MiReloadBootLoadedDrivers(_loader_block: *mut LOAD
     let _loader_block = opaque_ptr(_loader_block);
 }
 
+/// Give every boot-loaded module its LoadCount and LoadedImports, as MmLoadSystemImage does
+/// for a later load: each module the loader resolved an IAT entry into gets one reference per
+/// importer (the kernel and HAL excepted), so an unload's MiDereferenceImports drops the right
+/// counts. Without this every boot entry kept the loader's TimeDateStamp in the LoadedImports
+/// union.
 unsafe fn MiBuildImportsForBootDrivers() -> NTSTATUS {
+    extern "C" {
+        fn DbgPrint(Format: *const i8, ...) -> u32;
+    }
+    let head = core::ptr::addr_of_mut!(PsLoadedModuleList);
+    let entry_of = |link: *mut LIST_ENTRY| {
+        (link as *mut u8).sub(core::mem::offset_of!(
+            LDR_DATA_TABLE_ENTRY,
+            InLoadOrderLinks
+        )) as *mut LDR_DATA_TABLE_ENTRY
+    };
+    let mut hal_name_buf: [u16; 8] = [0; 8];
+    for (d, c) in hal_name_buf.iter_mut().zip(b"hal.dll".iter()) {
+        *d = *c as u16;
+    }
+    let mut hal_name: _UNICODE_STRING = core::mem::zeroed();
+    hal_name.Buffer = hal_name_buf.as_mut_ptr();
+    hal_name.Length = 7 * 2;
+    hal_name.MaximumLength = 8 * 2;
+
+    // The kernel is found by its base rather than by the name "ntoskrnl.exe" the C compares:
+    // the multiprocessor kernel boots as ntkrnlmp.exe.
+    let mut kernel_entry: *mut LDR_DATA_TABLE_ENTRY = core::ptr::null_mut();
+    let mut hal_entry: *mut LDR_DATA_TABLE_ENTRY = core::ptr::null_mut();
+    let mut modules: usize = 0;
+    let mut next = (*head).Flink;
+    while next != head {
+        let ldr_entry = entry_of(next);
+        if (*ldr_entry).DllBase as ULONG_PTR == PsNtosImageBase {
+            kernel_entry = ldr_entry;
+        } else if RtlEqualUnicodeString(
+            &hal_name,
+            core::ptr::addr_of_mut!((*ldr_entry).BaseDllName),
+            1,
+        ) != 0
+        {
+            hal_entry = ldr_entry;
+        }
+        (*ldr_entry).LoadCount = if ((*ldr_entry).Flags & LDRP_DRIVER_DEPENDENT_DLL) != 0
+            && ldr_entry != hal_entry
+            && ldr_entry != kernel_entry
+        {
+            0 // a DLL is held only by the drivers that import it, counted below
+        } else {
+            1
+        };
+        set_loaded_imports(ldr_entry, MM_SYSLDR_BOOT_LOADED);
+        next = (*next).Flink;
+        modules += 1;
+    }
+    if hal_entry.is_null() || kernel_entry.is_null() {
+        DbgPrint(
+            b"[SYSLDR] boot import lists not built: kernel %p hal %p\n\0".as_ptr() as *const i8,
+            kernel_entry,
+            hal_entry,
+        );
+        return STATUS_NOT_FOUND;
+    }
+
+    let entry_array = ExAllocatePoolWithTag(
+        PagedPool,
+        modules * core::mem::size_of::<PVOID>(),
+        TAG_LDR_IMPORTS,
+    ) as *mut *mut LDR_DATA_TABLE_ENTRY;
+    if entry_array.is_null() {
+        return STATUS_INSUFFICIENT_RESOURCES;
+    }
+    let counted =
+        |e: *mut LDR_DATA_TABLE_ENTRY| !e.is_null() && e != hal_entry && e != kernel_entry;
+
+    next = (*head).Flink;
+    while next != head {
+        let ldr_entry = entry_of(next);
+        next = (*next).Flink;
+        let mut import_size: ULONG = 0;
+        let mut descriptor = RtlImageDirectoryEntryToData(
+            (*ldr_entry).DllBase,
+            1,
+            IMAGE_DIRECTORY_ENTRY_IMPORT,
+            &mut import_size,
+        ) as PIMAGE_IMPORT_DESCRIPTOR;
+        if descriptor.is_null() {
+            set_loaded_imports(ldr_entry, MM_SYSLDR_NO_IMPORTS);
+            continue;
+        }
+
+        // Mark the module that owns each IAT entry. Consecutive thunks usually land in the
+        // same module, so the last match's range is tried first.
+        core::ptr::write_bytes(entry_array, 0, modules);
+        let (mut dll_base, mut dll_end): (ULONG_PTR, ULONG_PTR) = (0, 0);
+        while (*descriptor).Name != 0 && (*descriptor).__bindgen_anon_1.OriginalFirstThunk != 0 {
+            let mut thunk = ((*ldr_entry).DllBase as ULONG_PTR
+                + (*descriptor).FirstThunk as ULONG_PTR)
+                as *const ULONG_PTR;
+            while *thunk != 0 {
+                let target = *thunk;
+                if dll_base != 0 && target >= dll_base && target < dll_end {
+                    thunk = thunk.add(1);
+                    continue;
+                }
+                let (mut j, mut found) = (0usize, false);
+                let mut next2 = (*head).Flink;
+                while next2 != head {
+                    let owner = entry_of(next2);
+                    dll_base = (*owner).DllBase as ULONG_PTR;
+                    dll_end = dll_base + (*owner).SizeOfImage as ULONG_PTR;
+                    if target >= dll_base && target < dll_end {
+                        *entry_array.add(j) = owner;
+                        found = true;
+                        break;
+                    }
+                    next2 = (*next2).Flink;
+                    j += 1;
+                }
+                if !found {
+                    // ERROR_FATAL in the C: the loader resolved an import to no loaded module.
+                    DbgPrint(
+                        b"Broken IAT entry for %p at %p (%p)\n\0".as_ptr() as *const i8,
+                        ldr_entry,
+                        thunk,
+                        target as PVOID,
+                    );
+                    ntkrnl_sys::ddk::RtlRaiseStatus(STATUS_ASSERTION_FAILURE);
+                }
+                thunk = thunk.add(1);
+            }
+            descriptor = descriptor.add(1);
+        }
+
+        let mut import_size = 0usize;
+        let mut last_entry: *mut LDR_DATA_TABLE_ENTRY = core::ptr::null_mut();
+        for i in 0..modules {
+            let e = *entry_array.add(i);
+            if counted(e) {
+                last_entry = e;
+                import_size += 1;
+            }
+        }
+        if import_size == 0 {
+            set_loaded_imports(ldr_entry, MM_SYSLDR_NO_IMPORTS);
+        } else if import_size == 1 {
+            set_loaded_imports(
+                ldr_entry,
+                (last_entry as ULONG_PTR | MM_SYSLDR_SINGLE_ENTRY) as PVOID,
+            );
+            (*last_entry).LoadCount += 1;
+        } else {
+            let size = import_size * core::mem::size_of::<PVOID>() + core::mem::size_of::<SIZE_T>();
+            let table =
+                ExAllocatePoolWithTag(PagedPool, size, TAG_LDR_IMPORTS) as *mut LOAD_IMPORTS;
+            if table.is_null() {
+                // The C only ASSERTs. Leave the module unparsed (never unloaded) rather than
+                // write through NULL.
+                set_loaded_imports(ldr_entry, MM_SYSLDR_BOOT_LOADED);
+                continue;
+            }
+            (*table).Count = import_size as _;
+            let slots = (*table).Entry.as_mut_ptr();
+            let mut j = 0usize;
+            for i in 0..modules {
+                let e = *entry_array.add(i);
+                if counted(e) {
+                    *slots.add(j) = e;
+                    (*e).LoadCount += 1;
+                    j += 1;
+                }
+            }
+            set_loaded_imports(ldr_entry, table as PVOID);
+        }
+    }
+    ExFreePoolWithTag(entry_array as PVOID, TAG_LDR_IMPORTS);
+
+    // The kernel and HAL are never unloaded; their own import lists are not kept.
+    for e in [kernel_entry, hal_entry] {
+        let imports = loaded_imports(e);
+        if is_import_table(imports) {
+            ExFreePoolWithTag(imports, TAG_LDR_IMPORTS);
+        }
+        set_loaded_imports(e, MM_SYSLDR_BOOT_LOADED);
+    }
     STATUS_SUCCESS
 }
 
@@ -1178,16 +1440,170 @@ unsafe fn MiUseLargeDriverPage(
     (0u8) as u32
 }
 
-unsafe fn MiSetSystemCodeProtection(
-    _first_pte: PMMPTE,
-    _last_pte: PMMPTE,
-    _protection: ULONG,
-) {
+// winnt.h IMAGE_FILE_MACHINE_NATIVE / IMAGE_NT_OPTIONAL_HDR_MAGIC for this build.
+#[cfg(target_arch = "x86_64")]
+const MACHINE_NATIVE: u16 = 0x8664;
+#[cfg(target_arch = "x86")]
+const MACHINE_NATIVE: u16 = 0x014c;
+#[cfg(target_pointer_width = "64")]
+const OPTIONAL_HDR_MAGIC: u16 = 0x20b;
+#[cfg(target_pointer_width = "32")]
+const OPTIONAL_HDR_MAGIC: u16 = 0x10b;
+
+#[cfg(not(target_arch = "aarch64"))]
+const IMAGE_SCN_MEM_EXECUTE: ULONG = 0x2000_0000;
+#[cfg(not(target_arch = "aarch64"))]
+const IMAGE_SCN_MEM_READ: ULONG = 0x4000_0000;
+#[cfg(not(target_arch = "aarch64"))]
+const IMAGE_SCN_MEM_WRITE: ULONG = 0x8000_0000;
+#[cfg(not(target_arch = "aarch64"))]
+const IMAGE_SCN_PROTECTION_MASK: ULONG =
+    IMAGE_SCN_MEM_READ | IMAGE_SCN_MEM_WRITE | IMAGE_SCN_MEM_EXECUTE;
+
+/// Give each valid PTE in [first, last] the write and execute rights of `protection`
+/// (IMAGE_SCN_MEM_*), then flush every TB. x86 and amd64 only: the write bit is PTE bit 1
+/// (enforced on kernel stores by CR0.WP), and amd64's no-execute is bit 63 (EFER.NXE is on).
+#[cfg(not(target_arch = "aarch64"))]
+unsafe fn MiSetSystemCodeProtection(first_pte: PMMPTE, last_pte: PMMPTE, protection: ULONG) {
+    let mut pte = first_pte;
+    while pte <= last_pte {
+        let mut temp = *pte;
+        if !temp.valid() {
+            // ASSERT in the C: an image page that is not resident.
+            extern "C" {
+                fn DbgPrint(Format: *const i8, ...) -> u32;
+            }
+            DbgPrint(
+                b"CORE-16449: FirstPte=%p, LastPte=%p, Protection=%lx\n\0".as_ptr() as *const i8,
+                first_pte,
+                last_pte,
+                protection,
+            );
+            DbgPrint(
+                b"CORE-16449: PointerPte=%p, TempPte=%lx\n\0".as_ptr() as *const i8,
+                pte,
+                temp.Long,
+            );
+            DbgPrint(
+                b"CORE-16449: Please issue the 'mod' and 'bt' (KDBG) or 'lm' and 'kp' (WinDbg) commands. Then report this in Jira.\n\0"
+                    .as_ptr() as *const i8,
+            );
+            break;
+        }
+        temp.set_write(protection & IMAGE_SCN_MEM_WRITE != 0);
+        // The C's `#if _MI_HAS_NO_EXECUTE` is 1 on amd64 and arm64 and 0 on i386; arm64 never
+        // reaches this function, so here it means exactly x86_64.
+        #[cfg(target_arch = "x86_64")] // nolint: cfg-vs-c (_MI_HAS_NO_EXECUTE, see above)
+        {
+            const NO_EXECUTE: ULONG_PTR = 1 << 63;
+            if protection & IMAGE_SCN_MEM_EXECUTE != 0 {
+                temp.Long &= !NO_EXECUTE;
+            } else {
+                temp.Long |= NO_EXECUTE;
+            }
+        }
+        super::section::MI_UPDATE_VALID_PTE(pte, temp);
+        pte = pte.add(1);
+    }
+    KeFlushEntireTb(1, 1);
 }
 
+/// Map each section of a loaded driver with its own rights: headers read/write, code
+/// read/execute, read-only data read-only, data read/write. A page two sections share gets
+/// the union of their rights.
 #[no_mangle]
-pub unsafe extern "system" fn MiWriteProtectSystemImage(_image_base: PVOID) {
-    let _image_base = opaque_ptr(_image_base);
+pub unsafe extern "system" fn MiWriteProtectSystemImage(image_base: PVOID) {
+    let image_base = opaque_ptr(image_base);
+    // arm64 keeps its pages as mapped: its PTE spells read-only through the AP bits and a
+    // software Writable bit, and nothing here writes those yet (roadmap, "sysldr write
+    // protection on arm64").
+    #[cfg(target_arch = "aarch64")]
+    {
+        let _ = image_base;
+    }
+    #[cfg(not(target_arch = "aarch64"))]
+    {
+        extern "C" {
+            fn DbgPrint(Format: *const i8, ...) -> u32;
+        }
+        extern "system" {
+            fn RtlImageNtHeader(base: PVOID) -> PVOID;
+        }
+        if MmEnforceWriteProtection == 0 {
+            return;
+        }
+        let nt_headers = RtlImageNtHeader(image_base) as PIMAGE_NT_HEADERS;
+        if nt_headers.is_null() {
+            DbgPrint(
+                b"Failed to get NT headers for image @ %p\n\0".as_ptr() as *const i8,
+                image_base,
+            );
+            return;
+        }
+        let optional = &(*nt_headers).OptionalHeader;
+        if optional.MajorOperatingSystemVersion < 5 || optional.MajorSubsystemVersion < 5 {
+            DbgPrint(
+                b"Skipping NT 4 driver @ %p\n\0".as_ptr() as *const i8,
+                image_base,
+            );
+            return;
+        }
+        let sections = (core::ptr::addr_of!((*nt_headers).OptionalHeader) as *const u8)
+            .add((*nt_headers).FileHeader.SizeOfOptionalHeader as usize)
+            as PIMAGE_SECTION_HEADER;
+        let count = (*nt_headers).FileHeader.NumberOfSections as usize;
+        if count == 0 {
+            return;
+        }
+        let at = |rva: ULONG| (image_base as ULONG_PTR + rva as ULONG_PTR) as PVOID;
+
+        // The headers, up to the first section, read/write.
+        let mut first_pte = MiAddressToPte(image_base);
+        let mut last_pte = MiAddressToPte(at((*sections).VirtualAddress)).sub(1);
+        let mut protection = IMAGE_SCN_MEM_READ | IMAGE_SCN_MEM_WRITE;
+        if last_pte >= first_pte {
+            MiSetSystemCodeProtection(first_pte, last_pte, protection);
+        }
+        let mut section_end: PVOID = core::ptr::null_mut();
+        let mut last = sections;
+        for i in 0..count {
+            let section = sections.add(i);
+            last = section;
+            let size = core::cmp::max((*section).SizeOfRawData, (*section).Misc.VirtualSize);
+            if size == 0 {
+                continue;
+            }
+            first_pte = MiAddressToPte(at((*section).VirtualAddress));
+            if first_pte == last_pte {
+                // Shared with the previous range: that page gets both sets of rights.
+                protection |= (*section).Characteristics & IMAGE_SCN_PROTECTION_MASK;
+                MiSetSystemCodeProtection(first_pte, first_pte, protection);
+                first_pte = first_pte.add(1);
+            }
+            section_end = at((*section).VirtualAddress + size - 1);
+            last_pte = MiAddressToPte(section_end);
+            if last_pte < first_pte {
+                continue;
+            }
+            protection = (*section).Characteristics & IMAGE_SCN_PROTECTION_MASK;
+            MiSetSystemCodeProtection(first_pte, last_pte, protection);
+        }
+        let end = at(optional.SizeOfImage) as ULONG_PTR;
+        if (section_end as ULONG_PTR + PAGE_SIZE as ULONG_PTR) & !(PAGE_SIZE as ULONG_PTR - 1)
+            != end
+        {
+            DbgPrint(
+                b"ImageBase 0x%p ImageSize 0x%lx Section %u VA 0x%lx Raw 0x%lx virt 0x%lx\n\0"
+                    .as_ptr() as *const i8,
+                image_base,
+                optional.SizeOfImage,
+                count as ULONG,
+                (*last).VirtualAddress,
+                (*last).SizeOfRawData,
+                (*last).Misc.VirtualSize,
+            );
+        }
+    }
 }
 
 unsafe fn MiSetPagingOfDriver(_pointer_pte: PMMPTE, _last_pte: PMMPTE) {
@@ -1196,10 +1612,106 @@ unsafe fn MiSetPagingOfDriver(_pointer_pte: PMMPTE, _last_pte: PMMPTE) {
 unsafe fn MiEnablePagingOfDriver(_ldr_entry: *mut LDR_DATA_TABLE_ENTRY) {
 }
 
+/// Map the image file and refuse one built for another machine, or a uniprocessor-only
+/// image on a multiprocessor system. The checksum test inside is rtl's
+/// LdrVerifyMappedImageMatchesChecksum, which (like the C rtl, under `#if 0`) accepts every
+/// image today; our toolchain writes CheckSum 0, which the verifier accepts anyway.
 #[no_mangle]
-pub unsafe extern "system" fn MmCheckSystemImage(_image_handle: HANDLE) -> NTSTATUS {
-    let _image_handle = opaque_ptr(_image_handle);
-    STATUS_SUCCESS
+pub unsafe extern "system" fn MmCheckSystemImage(image_handle: HANDLE) -> NTSTATUS {
+    let image_handle = opaque_ptr(image_handle);
+    // arm64: the C caller skips this. A SEC_IMAGE view in user space returned corrupted data
+    // for images over 1 MB, and unmapping the ~17 MB result hung.
+    #[cfg(target_arch = "aarch64")]
+    {
+        let _ = image_handle;
+        return STATUS_SUCCESS;
+    }
+    #[cfg(not(target_arch = "aarch64"))]
+    {
+        use ntkrnl_sys::ddk::{ZwMapViewOfSection, ZwQueryInformationFile, ZwUnmapViewOfSection};
+        const OBJ_KERNEL_HANDLE: ULONG = 0x0000_0200;
+        const IMAGE_FILE_UP_SYSTEM_ONLY: u16 = 0x4000;
+        const CURRENT_PROCESS: HANDLE = -1isize as HANDLE;
+
+        let mut attributes: OBJECT_ATTRIBUTES = core::mem::zeroed();
+        attributes.Length = core::mem::size_of::<OBJECT_ATTRIBUTES>() as ULONG;
+        attributes.Attributes = OBJ_CASE_INSENSITIVE | OBJ_KERNEL_HANDLE;
+        let mut section_handle: HANDLE = core::ptr::null_mut();
+        let status = ZwCreateSection(
+            &mut section_handle,
+            SECTION_MAP_EXECUTE,
+            &mut attributes,
+            core::ptr::null_mut(),
+            PAGE_EXECUTE,
+            SEC_IMAGE,
+            image_handle,
+        );
+        if !NT_SUCCESS(status) {
+            return status;
+        }
+
+        let mut apc_state: _KAPC_STATE = core::mem::zeroed();
+        KeStackAttachProcess(
+            core::ptr::addr_of_mut!((*(PsInitialSystemProcess as *mut _EPROCESS)).Pcb),
+            &mut apc_state,
+        );
+        let mut view_base: PVOID = core::ptr::null_mut();
+        let mut view_size: usize = 0;
+        let mut status = ZwMapViewOfSection(
+            section_handle,
+            CURRENT_PROCESS,
+            &mut view_base,
+            0,
+            0,
+            core::ptr::null_mut(),
+            &mut view_size as *mut usize as *mut _,
+            ntkrnl_sys::ddk::_SECTION_INHERIT_ViewShare,
+            0,
+            PAGE_EXECUTE,
+        );
+        if !NT_SUCCESS(status) {
+            KeUnstackDetachProcess(&mut apc_state);
+            ZwClose(section_handle);
+            return status;
+        }
+
+        let mut io_status: _IO_STATUS_BLOCK = core::mem::zeroed();
+        let mut info: FILE_STANDARD_INFORMATION = core::mem::zeroed();
+        status = ZwQueryInformationFile(
+            image_handle,
+            &mut io_status,
+            &mut info as *mut _ as PVOID,
+            core::mem::size_of::<FILE_STANDARD_INFORMATION>() as ULONG,
+            ntkrnl_sys::ddk::_FILE_INFORMATION_CLASS_FileStandardInformation,
+        );
+        if NT_SUCCESS(status) {
+            let nt_headers = RtlImageNtHeader(view_base) as PIMAGE_NT_HEADERS;
+            status = if LdrVerifyMappedImageMatchesChecksum(
+                view_base,
+                view_size as _,
+                info.EndOfFile.u.LowPart,
+            ) == 0
+                || nt_headers.is_null()
+            {
+                STATUS_IMAGE_CHECKSUM_MISMATCH
+            } else if (*nt_headers).FileHeader.Machine != MACHINE_NATIVE
+                || (*nt_headers).OptionalHeader.Magic != OPTIONAL_HDR_MAGIC
+            {
+                STATUS_INVALID_IMAGE_PROTECT
+            } else if KeNumberProcessors > 1
+                && ((*nt_headers).FileHeader.Characteristics & IMAGE_FILE_UP_SYSTEM_ONLY) != 0
+            {
+                STATUS_IMAGE_MP_UP_MISMATCH
+            } else {
+                STATUS_SUCCESS
+            };
+        }
+
+        ZwUnmapViewOfSection(CURRENT_PROCESS, view_base);
+        KeUnstackDetachProcess(&mut apc_state);
+        ZwClose(section_handle);
+        status
+    }
 }
 
 /// The image's /GS cookie, from its load-config directory, or null when it has none in range.
@@ -1281,9 +1793,6 @@ pub unsafe extern "system" fn MmLoadSystemImage(
     const STATUS_INVALID_PARAMETER: NTSTATUS = 0xC000000Du32 as i32;
     const STATUS_NO_MEMORY: NTSTATUS = 0xC0000017u32 as i32;
     const STATUS_NOT_IMPLEMENTED_LOCAL: NTSTATUS = 0xC0000002u32 as i32;
-    const STATUS_IMAGE_CHECKSUM_MISMATCH: NTSTATUS = 0xC0000221u32 as i32;
-    const STATUS_IMAGE_MP_UP_MISMATCH: NTSTATUS = 0xC0000249u32 as i32;
-    const STATUS_INVALID_IMAGE_PROTECT: NTSTATUS = 0xC0000130u32 as i32;
     const KERNEL_MODE: KPROCESSOR_MODE = 0;
 
     // Session-load detection: defer until session loader is translated.
@@ -1528,8 +2037,8 @@ pub unsafe extern "system" fn MmLoadSystemImage(
     core::ptr::write_bytes(ldr_entry as *mut u8, 0, core::mem::size_of::<LDR_DATA_TABLE_ENTRY>());
     (*ldr_entry).Flags = LDRP_LOAD_IN_PROGRESS;
     (*ldr_entry).LoadCount = 1;
-    // LoadedImports + PatchInformation live in the bindgen union; skip the
-    // C field assignments (covered by the zero-init above).
+    set_loaded_imports(ldr_entry, loaded_imports);
+    (*ldr_entry).PatchInformation = core::ptr::null_mut();
 
     if (*nt_header).OptionalHeader.MajorOperatingSystemVersion >= 5
         && (*nt_header).OptionalHeader.MajorImageVersion >= 5
@@ -1604,7 +2113,7 @@ pub unsafe extern "system" fn MmLoadSystemImage(
 
     (*ldr_entry).Flags |= LDRP_SYSTEM_MAPPED | LDRP_ENTRY_PROCESSED | LDRP_MM_LOADED;
     (*ldr_entry).Flags &= !LDRP_LOAD_IN_PROGRESS;
-    // LoadedImports stash skipped (field not in bindgen).
+    set_loaded_imports(ldr_entry, loaded_imports);
 
     // The image was copied into system space, relocated and import-snapped
     // through the D-cache, and is about to be executed. ARM instruction fetch
@@ -1623,14 +2132,71 @@ pub unsafe extern "system" fn MmLoadSystemImage(
     MiWriteProtectSystemImage((*ldr_entry).DllBase);
     LdrpInitSecurityCookie(ldr_entry);
 
-    // PsImageNotifyEnabled / PspRunLoadImageNotifyRoutines / DbgLoadImageSymbols
-    // are deferred — none are exercised in current smoke and they require
-    // bindgen access to several globals/structs that the bindgen layer
-    // doesn't yet expose cleanly. Once those land, port the corresponding
-    // blocks from the C version.
+    // Tell the PsSetLoadImageNotifyRoutine callbacks. The C tests PsImageNotifyEnabled
+    // first; that is only a fast path over the same walk of empty callback slots, so the
+    // walk runs unconditionally here (as dbgk's process-image notify already does).
+    {
+        const IMAGE_ADDRESSING_MODE_32BIT: ULONG = 3;
+        let mut image_info: IMAGE_INFO = core::mem::zeroed();
+        image_info.__bindgen_anon_1.Properties = 0;
+        image_info
+            .__bindgen_anon_1
+            .__bindgen_anon_1
+            .set_ImageAddressingMode(IMAGE_ADDRESSING_MODE_32BIT as _);
+        image_info.__bindgen_anon_1.__bindgen_anon_1.set_SystemModeImage(1);
+        image_info.ImageSize = (*ldr_entry).SizeOfImage as _;
+        image_info.ImageBase = (*ldr_entry).DllBase;
+        image_info.ImageSectionNumber = 0;
+        image_info.ImageSelector = 0;
+        ntkrnl_sys::inline::ps::PspRunLoadImageNotifyRoutines(
+            file_name as _,
+            core::ptr::null_mut(),
+            &mut image_info as *mut IMAGE_INFO as *mut _,
+        );
+    }
 
     if !MiCacheImageSymbols((*ldr_entry).DllBase).is_null() {
-        // DbgLoadImageSymbols path elided (see above).
+        // Name the image for the debugger as the C does: "<NtSystemRoot minus drive><rest>"
+        // for a \SystemRoot path, else the base name. Narrowed to ASCII into the 256-byte
+        // `buffer` (MAXIMUM_FILENAME_LENGTH), truncated, always NUL-terminated.
+        let mut out = 0usize;
+        let mut put = |w: u16| {
+            if out < 255 {
+                *buffer.add(out) = if w < 0x80 { w as i8 } else { b'?' as i8 };
+                out += 1;
+            }
+        };
+        let prefix_chars = prefix_name.Length as usize / 2;
+        let system_root: [u16; 11] = [
+            b'\\' as u16, b'S' as u16, b'y' as u16, b's' as u16, b't' as u16, b'e' as u16,
+            b'm' as u16, b'R' as u16, b'o' as u16, b'o' as u16, b't' as u16,
+        ];
+        let under_system_root = prefix_chars > 11
+            && (0..11).all(|i| {
+                let c = *prefix_name.Buffer.add(i);
+                let lower = |x: u16| if (b'A' as u16..=b'Z' as u16).contains(&x) { x + 32 } else { x };
+                lower(c) == lower(system_root[i])
+            });
+        if under_system_root {
+            let shared = KI_USER_SHARED_DATA as *const ntkrnl_sys::ddk::_KUSER_SHARED_DATA;
+            let root = core::ptr::addr_of!((*shared).NtSystemRoot) as *const u16;
+            let mut i = 2usize; // skip the drive letter, as &NtSystemRoot[2] does
+            while i < 260 && *root.add(i) != 0 {
+                put(*root.add(i));
+                i += 1;
+            }
+            for i in 11..prefix_chars {
+                put(*prefix_name.Buffer.add(i));
+            }
+        } else {
+            for i in 0..base_name.Length as usize / 2 {
+                put(*base_name.Buffer.add(i));
+            }
+        }
+        *buffer.add(out) = 0;
+        let mut ansi: ANSI_STRING = core::mem::zeroed();
+        RtlInitAnsiString(&mut ansi, buffer);
+        DbgLoadImageSymbols(&mut ansi, (*ldr_entry).DllBase, PsGetCurrentProcessId() as ULONG_PTR);
         (*ldr_entry).Flags |= LDRP_DEBUG_SYMBOLS_LOADED;
     }
 
@@ -1969,8 +2535,9 @@ pub unsafe extern "system" fn MiResolveImageReferences(
     }
 
     if let Err(status) = result {
-        // MiDereferenceImports is a no-op in the C shim; just free the array.
+        // Give back the references taken on the imports resolved before the failure.
         if !loaded_imports.is_null() {
+            MiDereferenceImports(loaded_imports);
             ExFreePoolWithTag(loaded_imports as PVOID, TAG_LDR_IMPORTS);
         }
         return status;
@@ -2193,6 +2760,7 @@ extern "system" {
     fn RtlInitAnsiString(dest: *mut ANSI_STRING, src: *const i8);
     fn RtlCopyUnicodeString(dest: *mut _UNICODE_STRING, src: *const _UNICODE_STRING);
     fn DbgUnLoadImageSymbols(name: *mut ANSI_STRING, base: PVOID, pid: ULONG_PTR);
+    fn DbgLoadImageSymbols(name: *mut ANSI_STRING, base: PVOID, pid: ULONG_PTR);
     fn PsGetCurrentProcessId() -> HANDLE;
     fn MmMapViewOfSection( section: PSECTION, process: PEPROCESS, base: *mut PVOID, zero_bits: ULONG_PTR, commit_size: usize, section_offset: *mut LARGE_INTEGER, view_size: *mut usize, inherit: u32, alloc_type: ULONG, protect: ULONG, ) -> NTSTATUS;
     fn MmUnmapViewOfSection(process: PEPROCESS, base: PVOID) -> NTSTATUS;
@@ -2224,6 +2792,10 @@ const LDRP_SYSTEM_MAPPED: ULONG = 0x1000000;
 const LDRP_ENTRY_PROCESSED: ULONG = 0x4000;
 const LDRP_MM_LOADED: ULONG = 0x40000000;
 const LDRP_ENTRY_NATIVE: ULONG = 0x8000000;
+const LDRP_DRIVER_DEPENDENT_DLL: ULONG = 0x4000000; // ndk/ldrtypes.h
+const STATUS_IMAGE_CHECKSUM_MISMATCH: NTSTATUS = 0xC0000221u32 as i32;
+const STATUS_IMAGE_MP_UP_MISMATCH: NTSTATUS = 0xC0000249u32 as i32;
+const STATUS_INVALID_IMAGE_PROTECT: NTSTATUS = 0xC0000130u32 as i32;
 const TAG_LDR_WSTR: ULONG = 0x73776C6B; // 'swlk' ntoskrnl/include/internal/tag.h
 const TAG_LDR_IMPORTS: ULONG = 0x6D696C6B; // 'milk' ntoskrnl/include/internal/tag.h:103 (was 'pmLM')
 const TAG_MODULE_OBJECT: ULONG = 0x6F6D6C6B; // 'omlk' tag.h:101 (was 'oMMM')
