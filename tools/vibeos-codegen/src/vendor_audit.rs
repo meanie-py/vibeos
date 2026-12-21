@@ -1053,16 +1053,29 @@ pub fn inventory(
                 }
             }
         }
+        // Other tooling renames and removes entries while this walks (the gate's fex-media
+        // step swaps qemu/fex's `.ramdisk-*` trees as the tooling stage audits; batch 479's
+        // gate died on it). An entry that vanished between its listing and its read was never
+        // part of the tree being audited, so it is left out; one that is still there and
+        // cannot be read fails, and a required input is read below whatever the walk saw.
+        let entries = match fs::read_dir(root.join(rel)) {
+            Err(e) if gone(&e) && !rel.as_os_str().is_empty() => return Ok(()),
+            r => r.map_err(|e| format!("vendor inventory {}: {e}", rel.display()))?,
+        };
         out.directories.insert(name.clone());
         out.ordered_directories.push(name);
-        let entries = fs::read_dir(root.join(rel))
-            .map_err(|e| format!("vendor inventory {}: {e}", rel.display()))?;
         let mut dirs = Vec::new();
         for entry in entries {
-            let entry = entry.map_err(|e| e.to_string())?;
+            let entry = match entry {
+                Err(e) if gone(&e) => continue,
+                r => r.map_err(|e| e.to_string())?,
+            };
             let path = rel.join(entry.file_name());
             let name = path.to_string_lossy().replace('\\', "/");
-            let kind = entry.file_type().map_err(|e| e.to_string())?;
+            let kind = match entry.file_type() {
+                Err(e) if gone(&e) => continue,
+                r => r.map_err(|e| e.to_string())?,
+            };
             // read_dir already supplies the file type on supported filesystems.
             // Only symlinks need a separate stat to preserve os.walk's treatment
             // of directory links (recorded, but never descended).
@@ -1081,7 +1094,12 @@ pub fn inventory(
                 });
                 let text = if source || required.contains(&name) || entry.file_name() == "VENDORED"
                 {
-                    read(&name)?
+                    match read(&name) {
+                        Err(_) if !required.contains(&name) && !root.join(&path).exists() => {
+                            continue
+                        }
+                        r => r?,
+                    }
                 } else {
                     String::new()
                 };
@@ -1093,6 +1111,9 @@ pub fn inventory(
             walk(root, read, &dir, required, out)?;
         }
         Ok(())
+    }
+    fn gone(e: &std::io::Error) -> bool {
+        e.kind() == std::io::ErrorKind::NotFound
     }
     let mut out = AuditSnapshot {
         // Standalone --root registries do not inherit this project's tolerated
@@ -1155,6 +1176,40 @@ mod tests {
         ] {
             assert_eq!(snapshot.file(name), Some(name));
         }
+    }
+
+    #[test]
+    fn inventory_leaves_out_what_vanishes_mid_walk_and_still_fails_on_what_cannot_be_read() {
+        let temp = crate::resources::TempDir::new().unwrap();
+        let root = temp.path();
+        for name in ["d/first.c", "d/vanish.c", "d/sub/inner.c", "vendor.yaml"] {
+            let file = root.join(name);
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::write(file, name).unwrap();
+        }
+        // Subdirectories are walked after their parent's files, so removing d/sub while
+        // d/first.c is read makes its read_dir fail NotFound, as a swapped .ramdisk-* tree did.
+        let read = |name: &str| -> Result<String, String> {
+            match name {
+                "d/first.c" => fs::remove_dir_all(root.join("d/sub")).unwrap(),
+                "d/vanish.c" => {
+                    fs::remove_file(root.join(name)).unwrap();
+                    return Err("No such file or directory".into());
+                }
+                "d/broken.c" => return Err("Permission denied".into()),
+                _ => {}
+            }
+            fs::read_to_string(root.join(name)).map_err(|e| e.to_string())
+        };
+        let snapshot = inventory(root, &serde_json::json!({}), &read).unwrap();
+        assert_eq!(snapshot.file("d/first.c"), Some("d/first.c"));
+        assert_eq!(snapshot.file("d/vanish.c"), None);
+        assert!(!snapshot.files.contains_key("d/sub/inner.c"));
+        assert!(!snapshot.ordered_directories.contains(&"d/sub".to_string()));
+        fs::write(root.join("d/broken.c"), "x").unwrap();
+        fs::create_dir_all(root.join("d/sub")).unwrap();
+        let err = inventory(root, &serde_json::json!({}), &read).unwrap_err();
+        assert!(err.contains("Permission denied"), "{err}");
     }
 
     #[test]

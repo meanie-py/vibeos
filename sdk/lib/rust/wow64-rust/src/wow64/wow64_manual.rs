@@ -4438,6 +4438,88 @@ unsafe extern "C" fn Wow64Manual_NtRaiseException(a: *mut ULONG) -> NTSTATUS {
     ) as NTSTATUS;
 }
 
+// ---- NtGdiDdDDICreateDevice: D3DKMT_CREATEDEVICE, 36 bytes in the guest, 64 on the host ----
+//
+// 32-bit wined3d/dxgi call it through gdi32_vista's D3DKMTCreateDevice. The first field is a
+// union of hAdapter (a 32-bit handle, what user mode passes) and pAdapter; the handle is
+// widened. Everything after Flags is output: the device handle, then the command buffer,
+// allocation list and patch location list with their sizes. The lists' elements are UINTs on
+// both sides, so only the pointers to them narrow.
+
+extern "system" {
+    fn NtGdiDdDDICreateDevice(pData: *mut ::core::ffi::c_void) -> NTSTATUS;
+}
+
+#[repr(C)]
+struct D3dkmtCreateDevice32 {
+    adapter: u32,
+    flags: u32,
+    h_device: u32,
+    p_command_buffer: u32,
+    command_buffer_size: u32,
+    p_allocation_list: u32,
+    allocation_list_size: u32,
+    p_patch_location_list: u32,
+    patch_location_list_size: u32,
+}
+
+#[repr(C)]
+struct D3dkmtCreateDevice64 {
+    adapter: u64,
+    flags: u32,
+    h_device: u32,
+    p_command_buffer: u64,
+    command_buffer_size: u32,
+    p_allocation_list: u64,
+    allocation_list_size: u32,
+    p_patch_location_list: u64,
+    patch_location_list_size: u32,
+}
+
+const _: () = {
+    assert!(core::mem::size_of::<D3dkmtCreateDevice32>() == 36);
+    assert!(core::mem::size_of::<D3dkmtCreateDevice64>() == 64);
+    assert!(core::mem::offset_of!(D3dkmtCreateDevice64, p_command_buffer) == 16);
+    assert!(core::mem::offset_of!(D3dkmtCreateDevice64, p_allocation_list) == 32);
+    assert!(core::mem::offset_of!(D3dkmtCreateDevice64, p_patch_location_list) == 48);
+    assert!(core::mem::offset_of!(D3dkmtCreateDevice64, patch_location_list_size) == 56);
+};
+
+/// Widen the guest struct, make the host call, narrow the outputs back.
+fn Wow64_DdCreateDevice(
+    guest: &mut D3dkmtCreateDevice32,
+    host_call: impl FnOnce(&mut D3dkmtCreateDevice64) -> NTSTATUS,
+) -> NTSTATUS {
+    let mut host = D3dkmtCreateDevice64 {
+        adapter: guest.adapter as u64,
+        flags: guest.flags,
+        h_device: guest.h_device,
+        p_command_buffer: guest.p_command_buffer as u64,
+        command_buffer_size: guest.command_buffer_size,
+        p_allocation_list: guest.p_allocation_list as u64,
+        allocation_list_size: guest.allocation_list_size,
+        p_patch_location_list: guest.p_patch_location_list as u64,
+        patch_location_list_size: guest.patch_location_list_size,
+    };
+    let status = host_call(&mut host);
+    if status >= 0 {
+        // A buffer the guest cannot address is reported as absent (NULL, size 0) rather than
+        // truncated into a pointer at the wrong place.
+        let narrow = |p: u64, size: u32| match u32::try_from(p) {
+            Ok(p32) => (p32, size),
+            Err(_) => (0, 0),
+        };
+        guest.h_device = host.h_device;
+        (guest.p_command_buffer, guest.command_buffer_size) =
+            narrow(host.p_command_buffer, host.command_buffer_size);
+        (guest.p_allocation_list, guest.allocation_list_size) =
+            narrow(host.p_allocation_list, host.allocation_list_size);
+        (guest.p_patch_location_list, guest.patch_location_list_size) =
+            narrow(host.p_patch_location_list, host.patch_location_list_size);
+    }
+    status
+}
+
 unsafe extern "C" fn Wow64Manual_NtGdiOpenDCW(a: *mut ULONG) -> NTSTATUS {
     let Dev32: *mut WOW64_UNICODE_STRING32_M =
         *a.offset(0 as isize) as ULONG_PTR as *mut WOW64_UNICODE_STRING32_M;
@@ -10166,6 +10248,15 @@ pub unsafe extern "C" fn Wow64ManualDispatch(Name: *const ::core::ffi::c_char, A
     }
     if Wow64pStrEq(Name, b"NtGdiOpenDCW\0" as *const u8 as *const ::core::ffi::c_char) != 0 {
         return Wow64Manual_NtGdiOpenDCW(Arguments);
+    }
+    if Wow64pStrEq(Name, b"NtGdiDdDDICreateDevice\0" as *const u8 as *const ::core::ffi::c_char) != 0 {
+        let guest = *Arguments as ULONG_PTR as *mut D3dkmtCreateDevice32;
+        if guest.is_null() {
+            return WOW64_STATUS_INVALID_PARAMETER;
+        }
+        return Wow64_DdCreateDevice(&mut *guest, |host| {
+            NtGdiDdDDICreateDevice(host as *mut D3dkmtCreateDevice64 as *mut ::core::ffi::c_void)
+        });
     }
     if Wow64pStrEq(Name, b"NtUserProcessConnect\0" as *const u8 as *const ::core::ffi::c_char) != 0 {
         return Wow64Manual_NtUserProcessConnect(Arguments);
