@@ -1295,31 +1295,45 @@ The committed home for open bugs (was: agent MEMORY.md, which other agents never
 Field-manual § pointers hold the full writeups. **Update on state change.**
 Each open entry ends with its owner, plan, next step and done-criterion.
 
-- **WoW64 guests can't use the console: no CONSRV marshalling (OPEN, filed 2026-12-20 by fex).**
-  A 32-bit console program gets no console window and cannot read or write one: WoW64 widens
-  only basesrv's CSR messages (connect, CreateProcess, CreateThread), so the console server's
-  connection info (`CONSRV_API_CONNECTINFO`, 1592 bytes in 32-bit layout against 1664) and every
-  console API cross verbatim. Serial names each: `api 0002xxxx has NO payload marshaller`.
-  Appstorm32's census for one cmd: OpenConsole, GetMode, SetMode, GetScreenBufferInfo,
-  ReadConsole, WriteConsole, VerifyIoHandle, GetCP, QueryConsoleIME. cmd then sees no input and
-  exits 0 with no window (appstorm32 `20261220-144946-6zfgbJ`); native appstorm passes cmd
-  (`20261220-213127-QGyUYY`). The connect info also carries the guest's CtrlRoutine, a 32-bit
-  address the server would start a native thread at on Ctrl-C or close.
-  **Owner:** fex. **Plan:** `wow64-cmd-window`: a table-driven CONSRV marshaller in
-  `wow64-rust/src/wow64/wow64_manual.rs` (one row per API, i386/amd64 field offsets measured with
-  clang `offsetof`, a host test that rechecks every row). **Next:** connect info, then the
-  census set and the read/write path. **Done when:** appstorm32's `cmd` entry passes.
+- **WoW64 CSR marshalling: BASESRV and USERSRV are still hand cases (OPEN, filed 2026-12-20 by
+  fex).** CONSRV now goes through a generated table (`wow64-rust/src/wow64/csr_layout.rs`, from
+  `tools/codegen csr-layout`; the `committed_drift` lint re-runs the generator against clang's
+  record layouts for both targets). Before that, a 32-bit console program got no console: the
+  1592-byte 32-bit `CONSRV_API_CONNECTINFO` reached a server expecting 1664 and every console API
+  crossed verbatim (appstorm32 `20261220-144946-6zfgbJ`). BASESRV's connect, CreateProcess and
+  CreateThread are still hand-widened in `wow64_manual.rs`, USERSRV has no rows, and an unknown
+  API still only logs `api xxxxxxxx has NO payload marshaller`.
+  **Owner:** fex. **Plan:** the CONSRV table, made generic over ServerId. **Next:** port the
+  BASESRV hand cases to rows, add the USERSRV rows, and turn the log into a failing test.
+  **Done when:** all three servers go through the table and no CSR API reaches a server unmarshalled.
 
-- **A cargo-cell DLL is not rebuilt after its sources change across a branch switch (OPEN,
-  filed 2026-12-20 by fex; reported to research, cell cache).** After switching a worktree
-  between branches whose `d3dx9_36-rust` sources differ (39f853068cf on one side only),
-  `vibeos-cli build --arch arm64` left `dll/directx/wine/d3dx9_36/d3dx9_36.dll` at its old date,
-  and smoke rightly refused the media: "d3dx9_36-rust .rs is newer than cargo's own output ...
-  the crate was not rebuilt (add to ninja_targets?)". The media entry is `cell:`, so the DLL comes
-  from the cell path, not ninja.
-  **Owner:** research. **Plan:** this entry. **Next:** reproduce with a switch between those two
-  trees and see why the cell was neither rebuilt nor restored. **Done when:** a build after any
-  source change leaves no cell output older than its sources.
+- **Console control events never reach a 32-bit app's handlers (OPEN, filed 2026-12-21 by fex).**
+  Ctrl+C, Ctrl+Break and close run the process's CtrlRoutine on a thread that csrss creates with
+  `CreateRemoteThread`. A WoW64 guest's CtrlRoutine is a 32-bit address, and a native thread
+  started there would crash, so wow64 withholds it (CSR field kind `CSR_CODE`; serial:
+  `withheld 2 guest code address(es)`). consrv keeps the routine that the process's native
+  kernel32 registered, which runs the default handler and ends the process: closing a 32-bit
+  console works, but `SetConsoleCtrlHandler` handlers in the guest never run. Related: each WoW64
+  console process connects to CONSRV twice, once from the native kernel32 (loaded on purpose,
+  `ntdll-rust/src/ldr/ldrinit.rs`, for `BaseThreadStartup`) and once from the guest's. A repeat
+  connect used to link the process into a second console's list. The first list then cycled, and
+  a WM_CLOSE spun csrss in `ConSrvConsoleProcessCtrlEvent` holding the console lock (appstorm32
+  `20261221-012619-3ZvX6D` wedged at cmd). `ConSrvReconnectConsole` now gives a repeat connect
+  the console the process already has.
+  **Owner:** fex. **Plan:** have csrss start a ctrl thread at a native wow64 entry that runs the
+  guest CtrlRoutine through the CPU layer (a wow64 callback), then drop the native kernel32's
+  console registration (`IsConsoleApp=0`) in WoW64 processes. **Next:** design that thread entry.
+  **Done when:** a 32-bit console probe's `SetConsoleCtrlHandler` handler sees CTRL_C_EVENT.
+
+- **amd64 net suite: outbound TCP echo-back sometimes never arrives (OPEN flake, filed 2026-12-21
+  by fex).** `tests/qemu/test_net.py::test_outbound_tcp_client` sees the connect and send marker but
+  not `MARK_OUT_RECV` ("outbound TCP recv (echo back) did not complete"). Seen 2 times in the last 80
+  amd64 smokes, on unrelated trees: `20261220-164903-mpjm0q` (integration) and
+  `20261221-043949-fhTuB5` (wow64-cmd-window, a con32 payload run). The appstorm32 run on the same
+  media passed net.
+  **Owner:** unassigned (netstack). **Plan:** this entry. **Next:** `farm` the net suite on amd64
+  to get a rate and a failing serial with the TDI receive path traced. **Done when:** a 50-run farm
+  passes.
 
 - **Measuring text in a bitmap font hangs the thread (fix on `font-charmap-lock`, not yet landed;
   filed 2026-12-20, owner: upstream-sync).** Symptom: a thread that called GetCharWidth or

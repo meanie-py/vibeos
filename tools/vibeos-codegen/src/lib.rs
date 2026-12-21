@@ -12,6 +12,7 @@ pub mod com;
 pub mod compiled_lines;
 pub mod constants;
 pub mod crt_probes;
+pub mod csr_layout;
 pub mod ctype;
 pub mod data;
 pub mod gendib;
