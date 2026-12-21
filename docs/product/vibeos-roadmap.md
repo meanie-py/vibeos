@@ -1352,26 +1352,6 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   close, `ReadFile`) with and without `CREATE_NO_WINDOW`, plus a handle census of csrss.
   **Done when:** a blocking `ReadFile` returns `ERROR_BROKEN_PIPE` after the child exits.
 
-- **Console control events never reach a 32-bit app's handlers (OPEN, filed 2026-12-21 by fex).**
-  Ctrl+C, Ctrl+Break and close run the process's CtrlRoutine on a thread that csrss creates with
-  `CreateRemoteThread`. A WoW64 guest's CtrlRoutine is a 32-bit address, and a native thread
-  started there would crash, so wow64 withholds it (CSR field kind `CSR_CODE`; serial:
-  `withheld 2 guest code address(es)`). consrv keeps the routine that the process's native
-  kernel32 registered, which runs the default handler and ends the process: closing a 32-bit
-  console works, but `SetConsoleCtrlHandler` handlers in the guest never run. Related: each WoW64
-  console process connects to CONSRV twice, once from the native kernel32 (loaded on purpose,
-  `ntdll-rust/src/ldr/ldrinit.rs`, for `BaseThreadStartup`) and once from the guest's. A repeat
-  connect used to link the process into a second console's list. The first list then cycled, and
-  a WM_CLOSE spun csrss in `ConSrvConsoleProcessCtrlEvent` holding the console lock (appstorm32
-  `20261221-012619-3ZvX6D` wedged at cmd). `ConSrvConnect`'s reconnect branch now gives a repeat connect
-  the console the process already has.
-  **Owner:** smp-bringup (from 2026-12-21). **Plan:** forward the guest CtrlRoutine (zero-extend
-  `CSR_CODE`): csrss's `CreateRemoteThread` at a 32-bit start is already diverted to a guest thread
-  by `LdrpDivertWow64Thread` (`ntdll-rust/src/ldr/ldrinit.rs`); then drop the native kernel32's
-  console registration (`IsConsoleApp=0`) in WoW64 processes. **Next:** con32 with a ctrl handler
-  plus `GenerateConsoleCtrlEvent`, before and after.
-  **Done when:** a 32-bit console probe's `SetConsoleCtrlHandler` handler sees CTRL_C_EVENT.
-
 - **amd64 net suite: outbound TCP echo-back sometimes never arrives (OPEN flake, filed 2026-12-21
   by fex).** `tests/qemu/test_net.py::test_outbound_tcp_client` sees the connect and send marker but
   not `MARK_OUT_RECV` ("outbound TCP recv (echo back) did not complete"). Seen in 3 of the last 120
