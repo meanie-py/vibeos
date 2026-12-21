@@ -1307,6 +1307,24 @@ The committed home for open bugs (was: agent MEMORY.md, which other agents never
 Field-manual § pointers hold the full writeups. **Update on state change.**
 Each open entry ends with its owner, plan, next step and done-criterion.
 
+- **No waveOut devices on amd64 with AC97 (FIX ON BRANCH 2026-12-21, smp-bringup).** With QEMU's
+  AC97 attached, `waveOutGetNumDevs` was 0 for native and WoW64 callers alike, although ac97.sys
+  bound and portcls connected its interrupt; every amd64 modrun boot logged explorer's "No
+  waveform-audio output devices detected" (`/tmp/vibeos-cli/20261219-112918-6JyM44-smoke-amd64/payload/`).
+  Cause: swenum's bus AddDevice failed `0xC000003B`. `KsCreateBusEnumObject`
+  (`ks-rust/src/swenum.rs`) built its `…\Services\` registry path from a byte string cast to a
+  UTF-16 pointer, so `KspScanBus` opened a path that never began with `\`, and no KS software
+  device ever enumerated. Not pointer-width specific: i386 and arm64 had it too. With the fix on
+  `wow64-ks-audio`, the native half of `tools/payloads/waveprobe` plays: open, write, the buffer
+  done in 250 ms, position 48000 of 48000 bytes (`/tmp/vibeos-cli/20261221-023425-KcBoB7-smoke-amd64`).
+  `audiosrv.exe` still exits seconds after START, but devices are found without it; unexamined.
+  Two notes for the next caller: the device appears ~40 s after the shell (PnP installs
+  ac97.inf late), and ac97.sys's render pin takes only stereo, since mmixer does no conversion.
+  The WoW64 half passes on the same branch (KS thunk + `IoIs32bitProcess`), playback and capture:
+  `/tmp/vibeos-cli/20261221-032412-C6itdD-smoke-amd64`.
+  **Owner:** smp-bringup. **Next:** land `wow64-ks-audio`; `audiosrv`'s early exit stays open
+  here once it does. **Done when:** waveprobe passes on amd64 (native and WoW64) on master.
+
 - **Driver write protection covers only drivers loaded after boot, and only on x86/amd64
   (OPEN, filed 2026-12-20 by fex; unowned).** `MiWriteProtectSystemImage`
   (`ARM3/sysldr.rs`) now maps each section of a driver loaded by `MmLoadSystemImage` with its
