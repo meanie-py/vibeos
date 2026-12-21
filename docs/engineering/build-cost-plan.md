@@ -37,7 +37,7 @@ Steps come from process names sampled every 100 ms, so a linker the sampler does
 ## Order
 
 1. **Cell-fanout: landed 2026-12-19** (`607d16244b8`): most-cells rebuilds caused by adding a crate or by a test-only tooling edit stop. How much of the 263.6 summed build-hours that removes is unknown; re-measure.
-2. **Seeded build dirs: landed for i386, and arm64 since its proofs passed 2026-12-21** (`ccac8a629c7`, published by `land` since `1292f2f9396`), below.
+2. **Seeded build dirs: landed for all three arches** (i386; arm64 and amd64 after their proofs passed 2026-12-21) (`ccac8a629c7`, published by `land` since `1292f2f9396`), below.
 3. **Whole-cell cache hits: landed 2026-12-19** (`b2f53cf6b2a`; lanes share hits since `3db2a56d3b5`), without waiting for the re-measurement.
 4. Build-script time (34% of a cell): find out what it does. Not started.
 5. Slot reclaiming, below. Not needed now.
@@ -58,9 +58,10 @@ A snapshot holds the build dir, that arch's directories under `sdk/lib/rust/targ
 in `~/.local/share/vibeos/seeds/<arch>`. Lanes clone it, never a live tree. It pins old blocks as the live tree moves on: at worst its
 full apparent size, about 15 GiB.
 
-**i386 and arm64; amd64 next.** `cli_seed::LANDED` lists what `land` publishes; an arch goes in once proofs 1, 2 and 4 pass for it.
-amd64's proof 1 failed on 44ecefc1a1a: a cold amd64 tree never staged the eleven x86-64 ladder guests, because they were never owed when absent
-(`ladder::guests_to_refresh`), and the seeded tree had them only because the seed carried build-amd64's import libraries. Its proofs rerun once that fix lands.
+**All three arches.** `cli_seed::LANDED` lists what `land` publishes; an arch goes in once proofs 1, 2 and 4 pass for it.
+amd64's first proof 1 failed on 44ecefc1a1a, and the comparison was right: a cold amd64 tree never staged the eleven x86-64 ladder guests,
+because they were never owed when absent (`ladder::guests_to_refresh`); the seeded tree had them only because the seed carried
+build-amd64's import libraries. Fixed in 481, and the proofs then passed.
 
 **After merging master, build warm.** `--seed` starts a build that is not there, and refuses one that is. Don't delete a build dir to seed again: what
 that would save has not been measured, and beside another arch's build it saves little, because no source may then be dated older and
@@ -93,6 +94,12 @@ options or storage shards: the build's own configure step does, so seeding with 
    (`acpi.sys`, `where.exe`, `wscript.exe`), so the comparison sees them.
 3. Passed. A `.rc` edit reverted and dated 2001 left `where.exe` differing, and the comparison reported it.
 4. Passed. An unchanged rebuild ran 0 cells in 159 s, and the media did not change.
+
+**Proof (amd64, 2026-12-21, master 28b8bbbc755),** both trees seeded with i386 first (amd64's SysWOW64 stages from build-i386):
+1. Passed. 3,650 file records, 628 bytes differ, all dates or the disk id. Cold 1,905 s and 708 cells; seeded 287 s and 0 cells (the seed 12 s).
+2. Passed. The same edits seeded and incrementally: 3 cells each, the ISOs differ only in dates; against the pre-edit ISO 75 bytes of content differ.
+3. Passed. The reverted `.rc` edit dated 2001 left 11 content bytes differing, and the comparison reported them.
+4. Passed. An unchanged rebuild ran 0 cells in 422 s, and the ISO differed only in dates. Smoke of the seeded tree: WARN (warm build only).
 
 A new header that shadows another is still missed, as in any incremental build.
 
