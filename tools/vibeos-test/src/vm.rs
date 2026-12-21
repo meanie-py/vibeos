@@ -1986,15 +1986,19 @@ impl Vm {
         })?;
         fs::create_dir_all(&dir)?;
         let out = Path::new(&dir).join("usbdisk.qcow2");
-        let status = std::process::Command::new("qemu-img")
+        let done = std::process::Command::new("qemu-img")
             .args(["convert", "-U", "-O", "qcow2"])
             .arg(&src)
             .arg(&out)
-            .status()?;
-        if !status.success() {
+            .stdin(std::process::Stdio::null())
+            .output()?;
+        if !done.status.success() {
+            // qemu-img's own words: a bare exit status lost them (gate MxMpvN, stor:i386).
             return Err(Error::new(format!(
-                "VIBEOS_QEMU_USB_STICK_KEEP: qemu-img convert {} failed: {status}",
-                src.display()
+                "VIBEOS_QEMU_USB_STICK_KEEP: qemu-img convert {} failed ({}): {}",
+                src.display(),
+                done.status,
+                String::from_utf8_lossy(&done.stderr).trim()
             )));
         }
         Ok(())
