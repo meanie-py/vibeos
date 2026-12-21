@@ -756,12 +756,14 @@ impl Linker {
     /// One import lib (regular or delay).
     fn emit_import_lib(&self, lib: &(String, String, String, bool)) {
         let (spec_rel, dll_name, basename, delay) = lib;
-        let a = if *delay {
-            self.generate_delay_import_lib(spec_rel, dll_name, basename)
-        } else {
-            self.generate_import_lib(spec_rel, dll_name, basename)
-        };
+        let a = self.generate_import_lib(spec_rel, dll_name, basename);
         link_arg!(self, "{}", a.display());
+        if *delay {
+            // lld synthesizes the delay-import descriptor, IAT, INT and thunks from the
+            // ordinary short-import members it pulls, and fills the DELAY_IMPORT directory:
+            // MSVC's /DELAYLOAD model. Only the names the module uses get an entry.
+            link_arg!(self, "-Wl,--delayload={}", dll_name);
+        }
         println!(
             "cargo:rerun-if-changed={}",
             self.repo_root.join(spec_rel).display()
@@ -1210,20 +1212,20 @@ impl Linker {
     }
 
     /// Delay-import `dll_name` instead of importing it: cmake's
-    /// `add_delay_importlibs(m <basename>)`. The lib comes from the same
-    /// `spec2def --implib` .def as `import_lib`'s, through `tools/codegen delaylib`
-    /// (llvm-dlltool has no `--output-delaylib`), exactly as cmake builds
-    /// `lib<basename>_delayed.a`. The module still needs the delay-load runtime
-    /// (`libdelayimp.a`, a `static_libs` entry) and, once linked, `native-pefixup
-    /// --delayimport` to point the DELAY_IMPORT directory at the table lld leaves
-    /// unnamed: `add_cargo_module(... DELAY_IMPORTS)` runs it.
+    /// `add_delay_importlibs(m <basename>)`. The cell links the ordinary import library
+    /// (`import_lib`'s, from the same `spec2def --implib` .def) and passes lld
+    /// `--delayload=<dll>`, so lld builds the delay-import tables itself, listing only the
+    /// names the module uses, and sets the DELAY_IMPORT directory. The module still needs
+    /// the delay-load runtime (`delayimp_rust`, which provides `__delayLoadHelper2`).
+    /// `add_cargo_module(... DELAY_IMPORTS)`'s `native-pefixup --delayimport` finds no
+    /// gen-delaylib table and leaves lld's directory alone.
     ///
-    /// Call it in cmake's order relative to `import_lib`. gen-delaylib puts every thunk
-    /// of a DLL in one object, so pulling one drags in all its `__imp_` definitions:
-    /// inetcpl delay-imports shell32, which also exports `StrChrW`, and imports shlwapi.
-    /// cmake lists the delayed libs first, so `StrChrW` binds to shell32's (delayed) and
-    /// shlwapi's member is never pulled; the other way round, both define it and lld
-    /// crashes building the import table. Chainable.
+    /// cmake's C modules still link `tools/codegen delaylib`'s `lib<basename>_delayed.a`,
+    /// ONE object holding every thunk: pulling one pulls all of the DLL's names, so its
+    /// table lists the whole DLL and the order against a library exporting the same name
+    /// matters (inetcpl's StrChrW, shell32 vs shlwapi). With short-import members each name
+    /// is its own member, so ordinary first-definition order applies. Call it in cmake's
+    /// order relative to `import_lib`. Chainable.
     pub fn delay_import_lib(mut self, spec_rel: &str, dll_name: &str, basename: &str) -> Self {
         self.import_libs.push((
             spec_rel.to_string(),
@@ -2985,46 +2987,6 @@ impl Linker {
             "drivers/base/kdcom/kdcom.spec"
         };
         self.import_lib(spec, "kdcom.dll", "kdcom")
-    }
-
-    /// `spec --implib → .def → codegen delaylib → lib<NAME>_delayed.a`, the command
-    /// cmake's `generate_import_lib` runs for a delay-import lib.
-    fn generate_delay_import_lib(&self, spec_rel: &str, dll_name: &str, basename: &str) -> PathBuf {
-        let (out, implib_def) = self.generate_implib_def(spec_rel, dll_name, basename);
-        let bin = self.repo_root.join(".build-tools/llvm-mingw/bin");
-        let script = self.repo_root.join("tools/codegen");
-        let lib_a = out.join(format!("lib{basename}_delayed.a"));
-        let status = Command::new(&script)
-            .arg("delaylib")
-            .arg("--def")
-            .arg(&implib_def)
-            .arg("--arch")
-            .arg(self.arch.name)
-            .arg("--out")
-            .arg(&lib_a)
-            .arg("--clang")
-            .arg(bin.join(format!("{}-clang", self.arch.triple)))
-            .arg("--ar")
-            .arg(bin.join(format!("{}-ar", self.arch.triple)))
-            .current_dir(&out)
-            .traced_status()
-            .unwrap_or_else(|e| panic!("codegen delaylib: {e}"));
-        if !status.success() {
-            panic!("codegen delaylib failed for {basename}");
-        }
-        if !lib_a.exists() {
-            panic!("codegen delaylib produced no {}", lib_a.display());
-        }
-        for dep in [
-            "tools/codegen",
-            "rust-toolchain.toml",
-            "tools/vibeos-codegen/Cargo.toml",
-            "tools/vibeos-codegen/Cargo.lock",
-            "tools/vibeos-codegen/src",
-        ] {
-            println!("cargo:rerun-if-changed={}", self.repo_root.join(dep).display());
-        }
-        lib_a
     }
 
     /// `spec2def --implib` → `<OUT_DIR>/implib-gen/<basename>_implib.def`.

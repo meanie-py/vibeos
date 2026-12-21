@@ -150,6 +150,18 @@ Every class below is already **0-NEW-gated** by `vibeos-cli check`; the *stock* 
   [`kernel-safety-adoption-plan.md`](../engineering/kernel-safety-adoption-plan.md). **Next:**
   convert sites as files are touched. **Done when:** no manual pair is left outside the types in
   `kernel-safety`.
+- **Delay imports in cmake's C modules: move to lld `--delayload`** (filed 2026-12-20). Cargo cells link the ordinary import library plus
+  `-Wl,--delayload=<dll>` (reactos-link `delay_import_lib`), so lld builds the delay tables and
+  lists only the names a module uses: shlwapi→shell32 went 493→22, ole32→oleaut32 414→7.
+  cmake's `add_delay_importlibs` still links `codegen delaylib`'s `lib<dll>_delayed.a`, ONE
+  object holding every thunk, so a C module's delay table lists the whole DLL, and pulling one
+  thunk defines all its names (the inetcpl StrChrW order hazard). Do the same in
+  sdk/cmake/gcc.cmake, then retire `codegen delaylib` (tools/vibeos-codegen/src/delay.rs) and
+  `pefixup --delayimport` once nothing links a `_delayed` library.
+  **Owner:** rustconv-speedrun lane. **Plan:** this entry; the cell side is in
+  [`rust-in-kernel.md`](../engineering/rust-in-kernel.md) ("Delay imports"). **Next:** gcc.cmake's
+  `add_delay_importlibs` links `lib<dll>` plus `-Wl,--delayload=<dll>`. **Done when:** no module
+  links a `_delayed` library and `codegen delaylib` is deleted.
 
 ---
 
