@@ -70,6 +70,32 @@ fn wow64_closure_check(b: &mut Build<'_>) -> Result<()> {
     };
     let src = format!("{}/", b.repo.display());
     let argv: Vec<String> = argv.split('\t').map(|a| a.replace("@SRC@/", &src)).collect();
+    // Guests are opt-in roots, admitted by `if(EXISTS)` when the snapshot was written
+    // (wow64cpu/CMakeLists.txt): a seed configured beside a build-i386-tests carries
+    // user32_winetest.exe, and a tree without one drops it. Say that rather than "no
+    // longer resolves", which reads as a broken closure; the re-configure drops the root,
+    // so the next check is honestly "unchanged".
+    let absent: Vec<&str> = argv
+        .iter()
+        .filter(|a| a.ends_with(".exe") && a.starts_with(&src) && !Path::new(a.as_str()).exists())
+        .map(|a| a.strip_prefix(&src).unwrap_or(a))
+        .collect();
+    if !absent.is_empty() {
+        let mut salient: Vec<String> = absent.iter().map(|a| format!("absent: {a}")).collect();
+        salient.truncate(12);
+        std::fs::write(&path, format!("{head}\n# re-run by build: opt-in root absent\n"))
+            .map_err(|e| Error::new(format!("{}: {e}", path.display())))?;
+        return b.stage(
+            "wow64-closure",
+            "warn",
+            format!(
+                "{} guest root(s) the last configure saw are absent here (opt-in guests drop out; a missing ladder guest is named by the re-configure); re-configuring",
+                absent.len()
+            ),
+            0,
+            json!(salient),
+        );
+    }
     let out = std::process::Command::new("python3")
         .args(&argv)
         .current_dir(b.repo)
@@ -1256,5 +1282,51 @@ mod winetest_suites_tests {
             super::test_tree_dir(std::path::Path::new("/w"), "i386"),
             std::path::Path::new("/w/build-i386-tests")
         );
+    }
+
+    /// A seed configured beside a build-i386-tests snapshots its winetest as a closure
+    /// root; in a tree without one the check must name the absent opt-in root (not call
+    /// the closure broken) and rewrite the snapshot so the re-configure drops it.
+    #[test]
+    fn an_absent_opt_in_root_is_named_and_reconfigures() {
+        use super::{wow64_closure_check, Build, Host};
+        use serde_json::{json, Value};
+        struct Rec(Vec<Value>);
+        impl Host for Rec {
+            fn call(&mut self, op: &str, a: Value) -> crate::Result<Value> {
+                assert_eq!(op, "stage");
+                self.0.push(a);
+                Ok(Value::Null)
+            }
+        }
+        let repo = std::env::temp_dir().join(format!("closure-absent-{}", std::process::id()));
+        let dir = repo.join("build-amd64");
+        std::fs::create_dir_all(&dir).unwrap();
+        let snap = dir.join("wow64-closure.snapshot");
+        std::fs::write(
+            &snap,
+            "argv\t@SRC@/tools/fex/wow64-closure.py\t@SRC@/build-i386-tests/w/user32_winetest.exe\nkernel32.dll\tx\n",
+        )
+        .unwrap();
+        let mut host = Rec(vec![]);
+        let mut b = Build {
+            host: &mut host,
+            repo: &repo,
+            dir,
+            arch: "amd64".into(),
+            args: json!({}),
+            wrapped: false,
+            env: Value::Null,
+            jobs: vec![],
+            host_env: Value::Null,
+        };
+        wow64_closure_check(&mut b).unwrap();
+        let st = &host.0[0];
+        assert_eq!(st["status"], "warn");
+        assert!(st["detail"].as_str().unwrap().contains("absent"), "{st}");
+        assert_eq!(st["salient"][0], "absent: build-i386-tests/w/user32_winetest.exe");
+        let after = std::fs::read_to_string(&snap).unwrap();
+        assert!(!after.contains("kernel32.dll"), "snapshot must change so configure re-runs");
+        std::fs::remove_dir_all(&repo).unwrap();
     }
 }
