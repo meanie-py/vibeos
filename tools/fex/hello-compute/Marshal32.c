@@ -126,6 +126,7 @@
 #define M32_FAIL_SACC_BADH    0xBB0E /* an invalid AcceptHandle was not reported as one */
 #define M32_FAIL_GETCFG       0xBB0F /* IOCTL_CDROM_GET_CONFIGURATION refused the caller's input layout */
 #define M32_FAIL_MARKH        0xBB10 /* fastfat FSCTL_MARK_HANDLE refused the caller's input layout */
+#define M32_FAIL_IMGTAIL      0xBB12 /* an image page held non-zero bytes past its section's raw data */
 #define M32_PASS              0x600D
 
 static void Report(const char *msg)
@@ -1496,6 +1497,54 @@ static int CheckFatMarkHandle(void)
     return 0;
 }
 
+/*
+ * An image section's raw data usually ends mid-page; the rest of that page must read as
+ * zeros (Windows guarantees it, and the kernel pages images into zeroed frames). Map a
+ * DLL as an image without running its init, so nothing has written to it, and check every
+ * such tail.
+ */
+static int CheckImageSectionTails(void)
+{
+    HMODULE m = LoadLibraryExW(L"sfc.dll", NULL, DONT_RESOLVE_DLL_REFERENCES);
+    const BYTE *base = (const BYTE *)m;
+    const IMAGE_NT_HEADERS32 *nt;
+    const IMAGE_SECTION_HEADER *sec;
+    DWORD i, j, checked = 0;
+
+    if (!m)
+    {
+        ReportHex("[marshal32] FAIL: LoadLibraryEx(sfc.dll, DONT_RESOLVE) error", GetLastError());
+        return M32_FAIL_IMGTAIL;
+    }
+    nt = (const IMAGE_NT_HEADERS32 *)(base + ((const IMAGE_DOS_HEADER *)base)->e_lfanew);
+    sec = IMAGE_FIRST_SECTION(nt);
+    for (i = 0; i < nt->FileHeader.NumberOfSections; i++)
+    {
+        DWORD raw = sec[i].SizeOfRawData, end = (raw + 0xFFF) & ~0xFFFu;
+        if (raw == 0 || (raw & 0xFFF) == 0)
+            continue;
+        for (j = raw; j < end; j++)
+        {
+            if (base[sec[i].VirtualAddress + j])
+            {
+                ReportHex("[marshal32] FAIL: non-zero byte past raw data at section rva", sec[i].VirtualAddress);
+                ReportHex("[marshal32]   offset in section", j);
+                FreeLibrary(m);
+                return M32_FAIL_IMGTAIL;
+            }
+        }
+        checked++;
+    }
+    FreeLibrary(m);
+    if (!checked)
+    {
+        Report("[marshal32] FAIL: sfc.dll has no section whose raw data ends mid-page\n");
+        return M32_FAIL_IMGTAIL;
+    }
+    ReportHex("[marshal32] imgtail: zero past raw data; sections checked", checked);
+    return 0;
+}
+
 static int CheckSocketSuperAccept(void)
 {
     WSADATA wsa;
@@ -1608,9 +1657,12 @@ int start(void) /* i386 symbol _start (-e _start); x64 symbol start (-e start) *
     rc = CheckFatMarkHandle();
     if (rc) ExitProcess(rc);
 
+    rc = CheckImageSectionTails();
+    if (rc) ExitProcess(rc);
+
     Report("[marshal32] PASS: TBI + IOCP + monitors + out-cells + reg-names "
            "+ wow64-flags + cbSize + last-error + reg-redirect + select "
-           "+ sendto + superaccept + getconfig + markhandle all verified\n");
+           "+ sendto + superaccept + getconfig + markhandle + imgtail all verified\n");
     ExitProcess(M32_PASS);
     return 0;
 }

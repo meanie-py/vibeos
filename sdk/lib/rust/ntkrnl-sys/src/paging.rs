@@ -51,6 +51,24 @@ impl<L: Waitable> RunToken<'_, L> {
         executable: bool,
         submit: impl FnOnce(ddk::PMDL, ddk::PKEVENT, ddk::PIO_STATUS_BLOCK) -> i32,
     ) -> i32 {
+        // SAFETY: the caller upholds page_io_counted's contract, which is this one's.
+        unsafe { self.page_io_counted(mdl, executable, submit) }.0
+    }
+
+    /// `page_io`, also returning the byte count the driver reported in the IOSB's
+    /// `Information`. A paging read that succeeds but transfers fewer bytes than asked
+    /// leaves the rest of its pages as they were before the read; only the caller knows
+    /// how many bytes the file really had there.
+    ///
+    /// # Safety
+    /// As for `page_io`.
+    #[inline]
+    pub unsafe fn page_io_counted(
+        self,
+        mdl: ddk::PMDL,
+        executable: bool,
+        submit: impl FnOnce(ddk::PMDL, ddk::PKEVENT, ddk::PIO_STATUS_BLOCK) -> i32,
+    ) -> (i32, usize) {
         let completion = pin!(Completion {
             event: UnsafeCell::new(MaybeUninit::zeroed()),
             status: UnsafeCell::new(MaybeUninit::zeroed()),
@@ -82,7 +100,10 @@ impl<L: Waitable> RunToken<'_, L> {
             // as the read. Preserve the mandatory mapping policy.
             unsafe { mapping.sync_code() };
         }
-        status
+        // SAFETY: the I/O is complete (synchronously, or joined above), so the IOSB
+        // is no longer written; it was zeroed before submission.
+        let information = unsafe { (*iosb).Information } as usize;
+        (status, information)
     }
 }
 
