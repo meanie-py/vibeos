@@ -7658,11 +7658,11 @@ unsafe extern "C" fn Wow64Manual_NtRequestWaitReplyPort(a: *mut ULONG) -> NTSTAT
     }
 
     if Dropped != 0 {
-        /* csrss would start a HOST thread at these 32-bit addresses (CreateRemoteThread),
-         * so they are withheld: console control events (Ctrl+C, close) are not delivered
-         * to WoW64 guests yet. See the roadmap's CONSRV entry. */
+        /* csrss starts these 32-bit addresses with CreateRemoteThread (console control
+         * events); this process's loader diverts such a thread to a 32-bit guest thread
+         * (ntdll LdrpDivertWow64Thread), so they are forwarded as-is. */
         DbgPrint(
-            b"[WOW64] LPC: api %08lx: withheld %lu guest code address(es) from the server; console control events do not reach WoW64 guests\n\0"
+            b"[WOW64] LPC: api %08lx: forwarded %lu guest code address(es) to the server\n\0"
                 .as_ptr() as *const i8,
             Wow64pCsrGet32(
                 (Req32 as *const u8).add(core::mem::size_of::<WOW64_PORT_MESSAGE32>()),

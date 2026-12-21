@@ -2,6 +2,34 @@
 
 The closed half of the "Known bugs & flakes (live registry)" in [`vibeos-roadmap.md`](vibeos-roadmap.md). Entries were moved here **verbatim** on 2026-12-10 (docs audit) when their headline said FIXED / RESOLVED / DONE / CLOSED / RETRACTED, in their original registry order (roughly newest first). Entries the audit found fixed-but-unmarked carry a trailing "Closed by <commit> (verified 2026-12-10)" line. Nothing here is a work item; if one regresses, re-open it by moving it back to the live registry. Line numbers and "entry below/above" references inside the text refer to the old combined file.
 
+- **Console control events never reach a 32-bit app's handlers (FIXED 2026-12-21, `wow64-ctrl-events`; filed by fex).**
+  Ctrl+C, Ctrl+Break and close run the process's CtrlRoutine on a thread that csrss creates with
+  `CreateRemoteThread`. A WoW64 guest's CtrlRoutine is a 32-bit address, and a native thread
+  started there would crash, so wow64 withholds it (CSR field kind `CSR_CODE`; serial:
+  `withheld 2 guest code address(es)`). consrv keeps the routine that the process's native
+  kernel32 registered, which runs the default handler and ends the process: closing a 32-bit
+  console works, but `SetConsoleCtrlHandler` handlers in the guest never run. Related: each WoW64
+  console process connects to CONSRV twice, once from the native kernel32 (loaded on purpose,
+  `ntdll-rust/src/ldr/ldrinit.rs`, for `BaseThreadStartup`) and once from the guest's. A repeat
+  connect used to link the process into a second console's list. The first list then cycled, and
+  a WM_CLOSE spun csrss in `ConSrvConsoleProcessCtrlEvent` holding the console lock (appstorm32
+  `20261221-012619-3ZvX6D` wedged at cmd). `ConSrvConnect`'s reconnect branch now gives a repeat connect
+  the console the process already has.
+  **Fix:** the premise that a native thread at the guest address would crash was wrong: the
+  loader already diverts a new thread whose start lies in no native image to a 32-bit guest thread
+  (ntdll `LdrpDivertWow64Thread`). So wow64's CSR marshaller now forwards `CSR_CODE` fields
+  zero-extended instead of zeroing them (`csr_marshal.rs` `widen`), and consrv's
+  `CreateRemoteThread` runs the guest CtrlRoutine unchanged. A guest's non-null routine replaces
+  the native kernel32's on the reconnect, so the native connect (`IsConsoleApp`) was left alone.
+  **Proof:** `tools/payloads/con32` installs a handler and raises CTRL_C and CTRL_BREAK with
+  `GenerateConsoleCtrlEvent`; each runs the handler on a new thread
+  (`20261221-082746-beKysb-smoke-amd64`, PASS 23/23). Before: both 15 s waits time out and the
+  serial says "withheld 2 guest code address(es)" (`20261221-081919-F4J6mz`). cmd's close: appstorm32
+  built `APPSTORM_ONLY=cmd`, `app cmd PASS close=OK exit=0xc000013a` (`20261221-084441-fJsoDo`;
+  its smoke FAIL is the ratchet's 47 items a one-app build does not run).
+  *Closed 2026-12-21. Reopen if con32's ctrl rungs fail, or a WoW64 console app's close leaves
+  its process running.*
+
 - **amd64-bios: demand-zero fault on an already-valid PTE (FIXED by `55f2eb99b83`, landed 2026-11-01; verified 2026-12-21 by 1,738 soak boots; smp-bringup;
   root cause by code reading, the race has not been reproduced on demand).** Cause: the 64-bit
   self-map branch of `MmArmAccessFault` (a kernel fault on a page-table VA) built user
