@@ -1,4 +1,11 @@
-//! Keep the hand-transcribed C va_start shims faithful to their source bodies.
+//! Keep msvcrt's `...` entry points faithful to the C bodies they transcribe.
+//!
+//! The shells ship as msvcrt-crt-rust's `va_entries.rs` (varargs-rust `va_entry!` thunks),
+//! generated from five C shim files, one `// ---- <shim> (N) ----` section each. The rule
+//! renders a section back into the C shells it stands for and compares those with the
+//! reference (wcs.c, scanf.c, file.c), so it grades the thunks that are linked, not the C
+//! they were generated from. The C shims are only the fixture shape (unit tests, or a
+//! corpus that names them explicitly).
 use crate::{Corpus, Rule, SourceFile, SourceSet};
 use regex::Regex;
 use std::{
@@ -13,6 +20,7 @@ const SSHIM: &str = "dll/win32/msvcrt/rust_scanf_shim.c";
 const FILE: &str = "dll/win32/msvcrt/file.c";
 const FSHIM: &str = "dll/win32/msvcrt/rust_file_varargs_shim.c";
 const STDIO: &str = "sdk/include/crt/stdio.h";
+const VAE: &str = "sdk/lib/rust/msvcrt-crt-rust/src/va_entries.rs";
 impl Rule for VarargsShimParity {
     fn name(&self) -> &'static str {
         "scan_varargs_shim_parity"
@@ -23,7 +31,7 @@ impl Rule for VarargsShimParity {
         INPUTS
     }
     fn extra_files(&self) -> &'static [&'static str] {
-        &[WCS, SHIM, SCAN, SSHIM, FILE, FSHIM, STDIO]
+        &[WCS, SCAN, FILE, FSHIM, STDIO, VAE]
     }
     fn run(&self, c: &Corpus) -> Result<Vec<String>, String> {
         let fixture = c.files.iter().any(|f| {
@@ -45,8 +53,24 @@ impl Rule for VarargsShimParity {
         });
         let wcs = find_file(c, WCS).map(|f| f.text.as_str());
         let mut out = Vec::new();
+        let vae = (!fixture)
+            .then(|| c.files.iter().find(|f| f.path == std::path::Path::new(VAE)))
+            .flatten();
         for (r, s) in [(WCS, SHIM), (SCAN, SSHIM), (FILE, FSHIM)] {
-            let (Some(rt), Some(st)) = (find_file(c, r), find_file(c, s)) else {
+            let rendered;
+            let subject = match vae {
+                Some(v) => {
+                    let base = PathName::base(s);
+                    let Some(text) = va_entries_as_c(&v.text, base) else {
+                        out.push(format!("{VAE}: no `// ---- {base} (N) ----` section"));
+                        continue;
+                    };
+                    rendered = SourceFile::new(format!("{VAE} [{base}]").into(), text);
+                    Some(&rendered)
+                }
+                None => find_file(c, s),
+            };
+            let (Some(rt), Some(st)) = (find_file(c, r), subject) else {
                 if fixture {
                     continue;
                 }
@@ -55,6 +79,7 @@ impl Rule for VarargsShimParity {
                 continue;
             };
             let stdio = find_file(c, STDIO).map(|x| x.text.as_str());
+            let hand = vae.map(|v| hand_written(&v.text)).unwrap_or_default();
             out.extend(check_pair(
                 &rt.path.to_string_lossy(),
                 &rt.text,
@@ -62,7 +87,9 @@ impl Rule for VarargsShimParity {
                 &st.text,
                 stdio,
                 wcs.unwrap_or(&rt.text),
-            ));
+            )
+            .into_iter()
+            .filter(|f| !hand.iter().any(|n| f.contains(&format!(": {n}: in ")) && f.ends_with("MISSING from the shim — its export stays on the C engine"))));
         }
         Ok(out)
     }
@@ -413,6 +440,105 @@ fn check_pair(
         .map(|x| format!("{shim_name}: {x}"))
         .collect()
 }
+static VA_SECTION: LazyLock<Regex> =
+    LazyLock::new(|| crate::regexes::cached(r"(?m)^// ---- (\S+) \(\d+\) ----$").unwrap());
+static VA_SIG: LazyLock<Regex> =
+    LazyLock::new(|| crate::regexes::cached(r"^// int (\w+)\s*\((.*)\)\s*$").unwrap());
+static VA_ENTRY: LazyLock<Regex> = LazyLock::new(|| {
+    crate::regexes::cached(r"^va_entry!\((\w+) => \|a\| -> \w+ \{ (.*) \}\);$").unwrap()
+});
+static VA_CALL: LazyLock<Regex> =
+    LazyLock::new(|| crate::regexes::cached(r"crate::(?:\w+::)*(\w+)\(").unwrap());
+static VA_GET: LazyLock<Regex> =
+    LazyLock::new(|| crate::regexes::cached(r"^a\.get\((\d+)\)$").unwrap());
+static VA_VA: LazyLock<Regex> =
+    LazyLock::new(|| crate::regexes::cached(r"^a\.va\((\d+)\)$").unwrap());
+/// The `// ---- <shim> (N) ----` section of va_entries.rs as the C `WINAPIV` shells it was
+/// generated from: each one-line `va_entry!` under its `// int name(params)` signature
+/// comment becomes `va_start(valist, <param before a.va(n)>); retval = callee(args);`, with
+/// `a.get(i)` named by the signature, `a.va(n)` as `valist`, and the Rust spellings of
+/// `INT_MAX`/`NULL` mapped back. A line it cannot read is rendered as a body with no call,
+/// so the comparison reports that export instead of passing it.
+fn va_entries_as_c(text: &str, shim: &str) -> Option<String> {
+    let start = VA_SECTION
+        .captures_iter(text)
+        .find(|m| &m[1] == shim)?
+        .get(0)?
+        .end();
+    let end = VA_SECTION.find_at(text, start).map_or(text.len(), |m| m.start());
+    let mut out = String::new();
+    let mut sig: Option<(String, String)> = None;
+    for line in text[start..end].lines() {
+        if let Some(m) = VA_SIG.captures(line) {
+            sig = Some((m[1].to_owned(), m[2].to_owned()));
+            continue;
+        }
+        let Some(m) = VA_ENTRY.captures(line) else { continue };
+        let Some((sname, params)) = sig.take().filter(|(n, _)| n == &m[1]) else {
+            out.push_str(&format!("int WINAPIV {}(...)\n{{\n}}\n\n", &m[1]));
+            continue;
+        };
+        let names: Vec<String> = split_args(&params)
+            .iter()
+            .filter(|a| !matches!(a.trim(), "..." | "void" | ""))
+            .filter_map(|a| IDENT.find_iter(a).last().map(|x| x.as_str().to_owned()))
+            .collect();
+        let body = &m[2];
+        let call = VA_CALL.captures(body).and_then(|c| {
+            let open = c.get(0)?.end() - 1;
+            let close = close_match(body, open, '(', ')')?;
+            Some((c[1].to_owned(), split_args(&body[open + 1..close])))
+        });
+        let mut anchor = None;
+        let args: Option<Vec<String>> = call.as_ref().map(|(_, args)| {
+            args.iter()
+                .map(|a| {
+                    let a = a.trim().trim_end_matches(" as _").trim();
+                    if let Some(g) = VA_GET.captures(a) {
+                        names.get(g_usize(&g[1])).cloned().unwrap_or_else(|| a.to_owned())
+                    } else if let Some(v) = VA_VA.captures(a) {
+                        anchor = g_usize(&v[1]).checked_sub(1).and_then(|k| names.get(k).cloned());
+                        "valist".to_owned()
+                    } else {
+                        match a {
+                            "i32::MAX" => "INT_MAX".to_owned(),
+                            "core::ptr::null_mut()" | "core::ptr::null()" => "NULL".to_owned(),
+                            // msvcrt's stdio.h: stdin/stdout/stderr are &__iob_func()[0..2].
+                            "crate::msvcrt::file::__iob_func()" => "stdin".to_owned(),
+                            "crate::msvcrt::file::__iob_func().add(1)" => "stdout".to_owned(),
+                            "crate::msvcrt::file::__iob_func().add(2)" => "stderr".to_owned(),
+                            other => other.to_owned(),
+                        }
+                    }
+                })
+                .collect()
+        });
+        out.push_str(&format!("int WINAPIV {sname}({params})\n{{\n    va_list valist;\n"));
+        if let Some(a) = &anchor {
+            out.push_str(&format!("    va_start(valist, {a});\n"));
+        }
+        if let (Some((callee, _)), Some(args)) = (&call, &args) {
+            out.push_str(&format!("    retval = {callee}({});\n", args.join(", ")));
+        }
+        out.push_str("}\n\n");
+    }
+    Some(out)
+}
+/// The thunks va_entries.rs writes by hand above its first generated section (the `_open`
+/// family, whose optional `pmode` is read only for `_O_CREAT`): they are not one-line
+/// transcriptions, so the rule counts them as present rather than rendering them.
+fn hand_written(text: &str) -> BTreeSet<String> {
+    let head = VA_SECTION.find(text).map_or(text, |m| &text[..m.start()]);
+    VA_HAND
+        .captures_iter(head)
+        .map(|m| m[1].to_owned())
+        .collect()
+}
+static VA_HAND: LazyLock<Regex> =
+    LazyLock::new(|| crate::regexes::cached(r"(?m)^va_entry!\((\w+) =>").unwrap());
+fn g_usize(s: &str) -> usize {
+    s.parse().unwrap_or(usize::MAX)
+}
 struct PathName;
 impl PathName {
     fn base(p: &str) -> &str {
@@ -495,6 +621,33 @@ int WINAPIV _snprintf_s_l(char *str, size_t len, size_t count,
             WCS_FIX
         )
         .is_empty());
+    }
+    const VAE_GOOD: &str = r#"
+va_entry!(_open => |a| -> i32 { 0 });
+
+// ---- rust_varargs_shim.c (2) ----
+// int _snprintf(char *str, size_t len, const char *format, ...)
+va_entry!(_snprintf => |a| -> i32 { crate::printf_shells::_vsnprintf(a.get(0) as _, a.get(1) as _, a.get(2) as _, a.va(3) as _) as _ });
+// int _snprintf_s_l(char *str, size_t len, size_t count, const char *format, _locale_t locale, ...)
+va_entry!(_snprintf_s_l => |a| -> i32 { crate::printf_shells::_vsnprintf_s_l(a.get(0) as _, a.get(1) as _, a.get(2) as _, a.get(3) as _, a.get(4) as _, a.va(5) as _) as _ });
+"#;
+    #[test]
+    fn va_entries_render_control() {
+        let run = |vae: &str| {
+            let c = va_entries_as_c(vae, "rust_varargs_shim.c").expect("section");
+            check_pair("wcs.c", WCS_FIX, "va_entries.rs", &c, Some(SHIM_STDIO), WCS_FIX)
+        };
+        assert!(run(VAE_GOOD).is_empty(), "{:?}", run(VAE_GOOD));
+        // swapped len/count: argument drift
+        let swapped = VAE_GOOD.replace("a.get(1) as _, a.get(2) as _, a.get(3) as _, a.get(4)", "a.get(2) as _, a.get(1) as _, a.get(3) as _, a.get(4)");
+        assert!(run(&swapped).iter().any(|x| x.contains("_snprintf_s_l: argument drift")), "{:?}", run(&swapped));
+        // va_list taken one slot early: the anchor moves off `locale`
+        let early = VAE_GOOD.replace("a.get(4) as _, a.va(5)", "a.get(4) as _, a.va(4)");
+        assert!(run(&early).iter().any(|x| x.contains("_snprintf_s_l: va_start anchored on format")), "{:?}", run(&early));
+        // an entry dropped from the section
+        let dropped: String = VAE_GOOD.lines().filter(|l| !l.contains("_snprintf =>")).collect::<Vec<_>>().join("\n");
+        assert!(run(&dropped).iter().any(|x| x.contains("_snprintf: in wcs.c but MISSING")), "{:?}", run(&dropped));
+        assert_eq!(hand_written(VAE_GOOD).into_iter().collect::<Vec<_>>(), ["_open"]);
     }
     #[test]
     fn corpus_fixture_control() {

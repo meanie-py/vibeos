@@ -234,7 +234,7 @@ pub const XML_E_UNEXPECTED_ATTRIBUTE: u32 = 0xC00CE56C; // clang, pi.c
 pub const XML_E_XMLDECLSYNTAX: u32 = 0xC00CE507; // clang, pi.c
 // ==== end port facts ====
 
-// ==== port variadic: C-variadic entry points, trampolines in the module's rust_varargs_shim.c (generated -- `rustconv port integrate`) ====
+// ==== port variadic: C-variadic entry points, va_entry! thunks in the crate's src/va_entries.rs (generated -- `rustconv port integrate`) ====
 extern "C" {
     pub fn parser_error(ctx: *mut ::core::ffi::c_void, msg: *const ::core::ffi::c_char, ...);
     pub fn parser_warning(ctx: *mut core::ffi::c_void, msg: *const core::ffi::c_char, ...);

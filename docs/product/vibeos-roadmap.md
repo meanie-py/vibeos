@@ -1307,6 +1307,19 @@ The committed home for open bugs (was: agent MEMORY.md, which other agents never
 Field-manual § pointers hold the full writeups. **Update on state change.**
 Each open entry ends with its owner, plan, next step and done-criterion.
 
+- **Anonymous pipe gives no EOF after a CREATE_NO_WINDOW child exits (UNPROVEN, 2026-12-21).**
+  `tools/payloads/vamods` spawned `cmd.exe /c dir C:\` with stdout+stderr on an inheritable
+  `CreatePipe` write end (`STARTF_USESTDHANDLES`, `CREATE_NO_WINDOW`), closed its own write end,
+  and blocked in `ReadFile`: cmd.exe exited 0 (`[CMD] Exiting with code 0` on serial) and the read
+  never returned (i386, `/tmp/vibeos-cli/20261221-093911-grovRx-smoke-i386`). Windows returns
+  `ERROR_BROKEN_PIPE` once the last write handle closes, so a second copy of the write end
+  survives the child: a console-side duplicate of the std handles is the first suspect, npfs
+  not completing pending reads on the last writer's close the second. vamods now waits for the
+  exit and drains with `PeekNamedPipe`, so it no longer depends on this.
+  **Owner:** unassigned (msvcrt-homebrew found it). **Next:** a two-line payload (pipe, child,
+  close, `ReadFile`) with and without `CREATE_NO_WINDOW`, plus a handle census of csrss.
+  **Done when:** a blocking `ReadFile` returns `ERROR_BROKEN_PIPE` after the child exits.
+
 - **No waveOut devices on amd64 with AC97 (FIX ON BRANCH 2026-12-21, smp-bringup).** With QEMU's
   AC97 attached, `waveOutGetNumDevs` was 0 for native and WoW64 callers alike, although ac97.sys
   bound and portcls connected its interrupt; every amd64 modrun boot logged explorer's "No

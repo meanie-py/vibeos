@@ -14,6 +14,8 @@
 pub mod types; // bindgen island, per arch (gen_driver_types.sh expand)
 #[macro_use]
 pub mod prelude; // the ONE import surface: types glob + debug macros + CRT externs
+// The C-variadic entry points (va_entry! thunks over the `_v` twins).
+mod va_entries;
 
 #[allow(clippy::module_inception)]
 pub mod expand {
