@@ -184,7 +184,6 @@ fn main() {
 
     // c_shims: the Tier-A header-free C floor compiled directly by cc-rs.
     //   - dummy.c (DUMMY_PSEH dead-code globals)
-    //   - dbgprint_variadic.c (cmake-off spike, 2026-06-20)
     //   - WS1 cmake-off LEAF batch (2026-06-21): the CRT-floor _CIxxx math
     //     wrappers / SEH personality / _fltused, now self-contained/headerless
     //     and moved out of the cntpr_residue c_from_compile_db list (each
@@ -196,7 +195,6 @@ fn main() {
     // user-mode Rust can catch an RPC exception (ntdll_sys::seh).
     let mut ndll_shims: Vec<&str> = vec![
         "sdk/lib/pseh/dummy.c",
-        "sdk/lib/rtl/dbgprint_variadic.c",
         "ntoskrnl/sehtry.c",
     ];
     match arch.as_str() {
@@ -241,9 +239,6 @@ fn main() {
         .rust_lib("cnt-rust-lib", cnt_feats, true)
         // Tier-A leaf C, cargo-compiled (was reuse of cmake libpseh.a). DUMMY_PSEH
         // dead code: header-free, two globals (_SEH2_Volatile0 / *ExceptionCode).
-        // dbgprint_variadic.c: now self-contained/headerless (cmake-off spike
-        // 2026-06-20) → compiled by cc-rs here, dropping the c_from_compile_db("rtl")
-        // path that needed cmake's compile_commands.json.
         .c_shims(&ndll_shims)
         // -DCRT_PRINTF_HEADERLESS selects the hand-defined FILE/_TCHAR/flags in
         // _sxprintf.c / _vscwprintf.c (harmless to the other shims).
@@ -276,9 +271,8 @@ fn main() {
         linker = linker.asm_archive("cntpr_asm", cntpr_asm);
     }
     // librtl.a residual, compiled in-cargo (replaces the dropped librtl.a):
-    // dbgprint_variadic.c → moved to .c_shims() above (cmake-off spike 2026-06-20:
-    // self-contained/headerless, no compile_commands.json needed). Only the
-    // per-arch asm floor remains via asm_archive (lazy in-group).
+    // Only the per-arch asm floor remains, via asm_archive (lazy in-group); the
+    // C-variadic DbgPrint family is rtl-diag's va_entry! thunks (2026-12-21).
     if !rtl_asm.is_empty() {
         linker = linker.asm_archive("rtl_asm", rtl_asm);
     }

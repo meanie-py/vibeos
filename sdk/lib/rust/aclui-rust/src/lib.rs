@@ -37,3 +37,6 @@ fn panic(info: &core::panic::PanicInfo) -> ! {
 #[cfg(not(test))]
 #[no_mangle]
 pub extern "C" fn rust_eh_personality() {}
+
+// The C-variadic entry point (a va_entry! thunk over its `_v` twin).
+mod va_entries;

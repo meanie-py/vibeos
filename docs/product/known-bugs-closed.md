@@ -23,6 +23,29 @@ The closed half of the "Known bugs & flakes (live registry)" in [`vibeos-roadmap
   The BASE_STATIC_SERVER_DATA narrowing at connect stays hand-written: that is the shared
   section, not a CSR message.
 
+- **No waveOut devices on amd64 with AC97 (FIXED 2026-12-21: `56ddb715ba5` swenum, `8a18b25d6fa` WoW64 KS, batch 481; smp-bringup).** With QEMU's
+  AC97 attached, `waveOutGetNumDevs` was 0 for native and WoW64 callers alike, although ac97.sys
+  bound and portcls connected its interrupt; every amd64 modrun boot logged explorer's "No
+  waveform-audio output devices detected" (`/tmp/vibeos-cli/20261219-112918-6JyM44-smoke-amd64/payload/`).
+  Cause: swenum's bus AddDevice failed `0xC000003B`. `KsCreateBusEnumObject`
+  (`ks-rust/src/swenum.rs`) built its `…\Services\` registry path from a byte string cast to a
+  UTF-16 pointer, so `KspScanBus` opened a path that never began with `\`, and no KS software
+  device ever enumerated. Not pointer-width specific: i386 and arm64 had it too. With the fix on
+  `wow64-ks-audio`, the native half of `tools/payloads/waveprobe` plays: open, write, the buffer
+  done in 250 ms, position 48000 of 48000 bytes (`/tmp/vibeos-cli/20261221-023425-KcBoB7-smoke-amd64`).
+  **audiosrv does not exit** (this entry first said it did): the one `[EXIT-THR] image=audiosrv.exe`
+  per boot is its ServiceMain thread returning after SERVICE_RUNNING, as services do; a process
+  exit traces every thread. The guest confirms it: waveprobe queries AudioSrv once the device is up
+  and sees state RUNNING with a live process (`/tmp/vibeos-cli/20261221-060341-OAQz5R-smoke-amd64`).
+  Two notes for the next caller: the device appears ~40 s after the shell (PnP installs
+  ac97.inf late), and ac97.sys's render pin takes only stereo, since mmixer does no conversion.
+  The WoW64 half passes on the same branch (KS thunk + `IoIs32bitProcess`), playback and capture:
+  `/tmp/vibeos-cli/20261221-032412-C6itdD-smoke-amd64`.
+  *Closed 2026-12-21 (control-plane): waveprobe passes on master's 3-arch gate commit `28b8bbbc755`
+  (`20261221-045420-0kiGFK-gate`) and checks AudioSrv. Reopen if waveprobe fails on amd64, or if
+  explorer logs "No waveform-audio output devices detected" in a boot with a sound card attached
+  after the card's install (~40 s after the shell).*
+
 - **amd64-bios: demand-zero fault on an already-valid PTE (FIXED by `55f2eb99b83`, landed 2026-11-01; verified 2026-12-21 by 1,738 soak boots; smp-bringup;
   root cause by code reading, the race has not been reproduced on demand).** Cause: the 64-bit
   self-map branch of `MmArmAccessFault` (a kernel fault on a page-table VA) built user

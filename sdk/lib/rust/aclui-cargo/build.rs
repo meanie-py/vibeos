@@ -48,7 +48,6 @@ fn main() {
 
     Linker::new(target_json)
         .rust_staticlib("aclui-rust")
-        .c_from_compile_db("aclui_shims", &["dll/win32/aclui/rust_varargs_shim.c"])
         .rc("dll/win32/aclui/aclui.rc", rc_includes, rc_flags, rc_defines)
         .spec2def("dll/win32/aclui/aclui.spec", "aclui.dll")
         .spec_stubs()

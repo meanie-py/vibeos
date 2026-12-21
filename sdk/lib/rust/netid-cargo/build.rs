@@ -47,7 +47,6 @@ fn main() {
 
     Linker::new(target_json)
         .rust_staticlib("netid-rust")
-        .c_from_compile_db("netid_shims", &["dll/win32/netid/netid_varargs_shim.c"])
         .rc("dll/win32/netid/netid.rc", rc_includes, rc_flags, rc_defines)
         .spec2def("dll/win32/netid/netid.spec", "netid.dll")
         .import_lib("win32ss/user/user32/user32.spec", "user32.dll", "user32")

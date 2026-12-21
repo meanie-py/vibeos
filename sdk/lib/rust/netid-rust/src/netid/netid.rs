@@ -46,10 +46,8 @@ static mut hDllInstance: HINSTANCE = core::ptr::null_mut();
 /// The body of the C's variadic `FormatMessageBox`, with the `va_list` passed IN.
 ///
 /// DEFINING a C-variadic is the one thing stable Rust cannot do (`c_variadic`), so the
-/// variadic entry point — the only place `va_start` may legally appear — lives in
-/// `netid_varargs_shim.c` and immediately hands control back here. All logic stays in Rust;
-/// this is a shim for a language gap, not a translation reverted to C. See
-/// `sdk/lib/rust/varargs-rust` for the pattern.
+/// variadic entry point is a varargs-rust `va_entry!` thunk (src/va_entries.rs;
+/// `netid_varargs_shim.c` until 2026-12-21) that hands control straight here.
 ///
 /// `ap` is a POINTER to the C frame's `va_list`, never the `va_list` by value: `va_list` is
 /// `char*` on our three Windows targets but an array-of-struct on SysV x86-64, and the
@@ -95,7 +93,7 @@ pub unsafe extern "C" fn netid_FormatMessageBox_body(
 }
 
 extern "C" {
-    /// The variadic entry point in netid_varargs_shim.c. Callers use this exactly as the C
+    /// The variadic entry point (the va_entry! thunk in src/va_entries.rs). Callers use this exactly as the C
     /// called the original `FormatMessageBox`.
     pub fn FormatMessageBox(hDlg: HWND, uType: u32, dwMessage: u32, ...) -> i32;
 }
