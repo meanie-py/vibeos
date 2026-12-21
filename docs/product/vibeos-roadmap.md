@@ -1139,6 +1139,17 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   [`immutable-build-artifacts.md`](../engineering/immutable-build-artifacts.md). **Next:** wait for
   the broader caching pass. **Done when:** the four crates are cached, or the user drops this.
 
+- [ ] **A cell-cache hit leaves the unit's own body archives stale, so scan_import_shadows can't judge it** *(research, 2026-12-21)*:
+  a hit restores the linked image but not `out/body-storage/<hash>/lib<x>_rust.a`, which keeps
+  whatever the unit's last real build script wrote, at the same path whatever its content. Read
+  against those, 20 hit-restored drivers in one incremental tree showed false NEW import shadows
+  (cdfs, classpnp, mountmgr... vs a `KeInitializeSpinLock` copy ccbffe45b54 had removed on amd64;
+  gates 20261221-010645-cvLdow, 20261220-235004-IyJjYL). The lint now reads a hit's
+  content-addressed body blobs from its marker, and SKIPS, with the reason, a hit whose body is
+  unit-local: 152-174 cells per arch in that tree. **Owner:** research. **Plan:** generalise
+  lint-rs's msvcrt `archives` cell-cache fact (record each unit-local `*_rust.a`, restore it into
+  `<crate>.cell-objs/` on a hit) and have the lint read the restored copy. **Done when:** a
+  hit-heavy tree scans every cell, with 0 cache-skips.
 - [ ] **`smoke --payload` boots twice** *(control-plane, 2026-12-20; research lane measured it)*:
   it first runs the plain desktop smoke boot, then `tests/qemu/test_payload.py` launches a
   second VM for the payload, so every payload lane pays a whole extra boot plus the gap to the
