@@ -87,12 +87,12 @@ extern "C" {
     fn ref__matherr(e: *mut CException) -> c_int;
 
     // ── the matherr-bearing transcendentals ──────────────────────────────────────────────
-    fn MSVCRT_atanf(x: f32) -> f32;
-    fn ref_MSVCRT_atanf(x: f32) -> f32;
-    fn MSVCRT_sqrtf(x: f32) -> f32;
-    fn ref_MSVCRT_sqrtf(x: f32) -> f32;
-    fn MSVCRT_tanhf(x: f32) -> f32;
-    fn ref_MSVCRT_tanhf(x: f32) -> f32;
+    #[cfg(not(target_arch = "x86"))] fn MSVCRT_atanf(x: f32) -> f32;
+    #[cfg(not(target_arch = "x86"))] fn ref_MSVCRT_atanf(x: f32) -> f32;
+    #[cfg(not(target_arch = "x86"))] fn MSVCRT_sqrtf(x: f32) -> f32;
+    #[cfg(not(target_arch = "x86"))] fn ref_MSVCRT_sqrtf(x: f32) -> f32;
+    #[cfg(not(target_arch = "x86"))] fn MSVCRT_tanhf(x: f32) -> f32;
+    #[cfg(not(target_arch = "x86"))] fn ref_MSVCRT_tanhf(x: f32) -> f32;
     fn MSVCRT_asin(x: f64) -> f64;
     fn ref_MSVCRT_asin(x: f64) -> f64;
     fn MSVCRT_atan(x: f64) -> f64;
@@ -105,8 +105,9 @@ extern "C" {
     fn ref_MSVCRT_tanh(x: f64) -> f64;
 
     // ── classification and sign ──────────────────────────────────────────────────────────
-    fn _fpclassf(num: f32) -> c_int;
-    fn ref__fpclassf(num: f32) -> c_int;
+    // atanf/sqrtf/tanhf/_fpclassf are `-arch=!i386` in msvcrt.spec: nothing to grade on x86.
+    #[cfg(not(target_arch = "x86"))] fn _fpclassf(num: f32) -> c_int;
+    #[cfg(not(target_arch = "x86"))] fn ref__fpclassf(num: f32) -> c_int;
     fn _chgsign(num: f64) -> f64;
     fn ref__chgsign(num: f64) -> f64;
 
@@ -199,27 +200,65 @@ const E_DOM: c_int = 33;
 // FP state discipline
 // ─────────────────────────────────────────────────────────────────────────────────────────
 
+#[cfg(target_arch = "x86")]
+use core::arch::x86 as arch;
+#[cfg(target_arch = "x86_64")]
+use core::arch::x86_64 as arch;
+
 #[allow(deprecated)]
 fn mxcsr() -> u32 {
-    unsafe { core::arch::x86_64::_mm_getcsr() }
+    unsafe { arch::_mm_getcsr() }
 }
 
 #[allow(deprecated)]
 fn set_mxcsr(v: u32) {
-    unsafe { core::arch::x86_64::_mm_setcsr(v) }
+    unsafe { arch::_mm_setcsr(v) }
 }
 
-/// Run `subject` then `reference` from the SAME MXCSR, and leave the register as it was found.
-/// Returns both results plus the MXCSR each side left behind, so the register write is graded
-/// as well as the return value — for `_control87` the register write IS the function.
-fn paired_fp<T>(mut subject: impl FnMut() -> T, mut reference: impl FnMut() -> T) -> (T, u32, T, u32) {
-    let entry = mxcsr();
+/// The x87 control word. On i386 `_control87` and friends write it as well as MXCSR.
+#[cfg(target_arch = "x86")]
+fn x87_cw() -> u16 {
+    let mut cw = 0u16;
+    unsafe { core::arch::asm!("fnstcw word ptr [{p}]", p = in(reg) &mut cw, options(nostack)) };
+    cw
+}
+/// Load an x87 control word, clearing the status flags first: once a call has unmasked an
+/// exception, any flag still pending from earlier math traps (SIGFPE) at the next waiting
+/// x87 instruction, so each side must start from a clean status word.
+#[cfg(target_arch = "x86")]
+fn set_x87_cw(cw: u16) {
+    unsafe {
+        core::arch::asm!("fnclex", "fldcw word ptr [{p}]", p = in(reg) &cw, options(nostack))
+    };
+}
+/// The FP control state a call can change: MXCSR, plus the x87 control word in the high half
+/// on i386.
+fn fp_state() -> u64 {
+    #[cfg(target_arch = "x86")]
+    let x87 = (x87_cw() as u64) << 32;
+    #[cfg(not(target_arch = "x86"))]
+    let x87 = 0;
+    mxcsr() as u64 | x87
+}
+fn set_fp_state(v: u64) {
+    set_mxcsr(v as u32);
+    #[cfg(target_arch = "x86")]
+    set_x87_cw((v >> 32) as u16);
+}
+
+/// Run `subject` then `reference` from the SAME FP control state, and leave it as it was found.
+/// Returns both results plus the state each side left behind (`fp_state`: MXCSR, and the x87
+/// control word on i386), so the register write is graded as well as the return value — for
+/// `_control87` the register write IS the function.
+fn paired_fp<T>(mut subject: impl FnMut() -> T, mut reference: impl FnMut() -> T) -> (T, u64, T, u64) {
+    let entry = fp_state();
+    set_fp_state(entry);
     let s = subject();
-    let s_csr = mxcsr();
-    set_mxcsr(entry);
+    let s_csr = fp_state();
+    set_fp_state(entry);
     let r = reference();
-    let r_csr = mxcsr();
-    set_mxcsr(entry);
+    let r_csr = fp_state();
+    set_fp_state(entry);
     (s, s_csr, r, r_csr)
 }
 
@@ -440,6 +479,7 @@ fn main() {
         row_d("tanh", x, MSVCRT_tanh, ref_MSVCRT_tanh);
         rows += 4;
     }
+    #[cfg(not(target_arch = "x86"))]
     for x in floats() {
         row_f("atanf", x, MSVCRT_atanf, ref_MSVCRT_atanf);
         row_f("tanhf", x, MSVCRT_tanhf, ref_MSVCRT_tanhf);
@@ -503,6 +543,7 @@ fn main() {
             rows += 1;
         }
     }
+    #[cfg(not(target_arch = "x86"))]
     for x in floats() {
         // sqrtf's negative path is the same fold, one precision down.
         unsafe {
@@ -531,6 +572,7 @@ fn main() {
 
     // ── classification, sign, magnitude ──────────────────────────────────────────────────
     unsafe {
+        #[cfg(not(target_arch = "x86"))]
         for x in floats() {
             assert_eq!(_fpclassf(x), ref__fpclassf(x),
                        "_fpclassf({x:?} = {:#010x})", x.to_bits());
@@ -828,15 +870,16 @@ fn main() {
             let (mut scur, mut rcur) = (0u32, 0u32);
             subj_invalid_pmt_reset();
             subj_errno_set(ERRNO_SEED);
-            let entry = mxcsr();
+            let entry = fp_state();
+            set_fp_state(entry);
             let sret = _controlfp_s(&mut scur, newval, mask);
-            let s = (sret, subj_errno_get(), subj_invalid_pmt_count(), scur, mxcsr());
-            set_mxcsr(entry);
+            let s = (sret, subj_errno_get(), subj_invalid_pmt_count(), scur, fp_state());
+            set_fp_state(entry);
             ref_invalid_pmt_reset();
             ref_errno_set(ERRNO_SEED);
             let rret = ref__controlfp_s(&mut rcur, newval, mask);
-            let r = (rret, ref_errno_get(), ref_invalid_pmt_count(), rcur, mxcsr());
-            set_mxcsr(entry);
+            let r = (rret, ref_errno_get(), ref_invalid_pmt_count(), rcur, fp_state());
+            set_fp_state(entry);
             assert_eq!(s, r, "_controlfp_s({newval:#x}, {mask:#x})");
             rows += 4;
         }
