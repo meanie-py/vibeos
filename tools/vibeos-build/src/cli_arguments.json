@@ -2572,6 +2572,19 @@
             },
             {
               "kind": "_StoreTrueAction",
+              "dest": "test_tree",
+              "options": [
+                "--test-tree"
+              ],
+              "nargs": 0,
+              "default": false,
+              "const": true,
+              "required": false,
+              "choices": null,
+              "type": "str"
+            },
+            {
+              "kind": "_StoreTrueAction",
               "dest": "usermode",
               "options": [
                 "--usermode"

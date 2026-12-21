@@ -11,6 +11,8 @@ pub const DEFAULT_REGISTER: &[&str] = &["ole32", "oleaut32", "windowscodecs", "u
 pub struct Options<'a> {
     pub root: &'a Path,
     pub arch: &'a str,
+    /// The build dir holding `modules/rostests/winetests/<s>/<s>_winetest.exe`.
+    pub build_dir: &'a Path,
     pub out_dir: &'a Path,
     pub suites: &'a [String],
     pub register: &'a [String],
@@ -102,9 +104,7 @@ pub fn generate(o: &Options<'_>) -> Result<Generated, String> {
     for suite in o.suites {
         valid_suite(suite)?;
     }
-    let build = o
-        .root
-        .join(format!("build-{}/modules/rostests/winetests", o.arch));
+    let build = o.build_dir.join("modules/rostests/winetests");
     let missing: Vec<_> = o
         .suites
         .iter()
@@ -112,7 +112,7 @@ pub fn generate(o: &Options<'_>) -> Result<Generated, String> {
         .cloned()
         .collect();
     if !missing.is_empty() {
-        return Err(format!("gen_suites: {} not built under {}.\n  fix: ./vibeos-cli build --arch {} --rostests --keep-going",missing.join(", "),build.display(),o.arch));
+        return Err(format!("gen_suites: {} not built under {}.\n  fix: ./vibeos-cli build --arch {} --rostests --keep-going (or --test-tree --winetests {} for a test-tree dir)",missing.join(", "),build.display(),o.arch,missing.join(",")));
     }
     for s in o.suites {
         within(&build.join(s).join(format!("{s}_winetest.exe")), o.root)?;
