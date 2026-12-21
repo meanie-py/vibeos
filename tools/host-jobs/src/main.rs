@@ -378,6 +378,16 @@ impl Broker {
             Some(m) => format!("{meta},\"cpu_min\":{m}"),
             None => meta,
         };
+        // Learned short (profiles::is_short): it dispatches ahead of long tickets of its own
+        // rank (`dispatch_order`). Unknown commands are long.
+        let meta = if nested.is_none()
+            && env::var("VIBEOS_HOST_JOB_SJF").as_deref() != Ok("0")
+            && profiles::is_short(&self.root.join("memory-profiles"), &key)
+        {
+            format!("{meta},\"short\":true")
+        } else {
+            meta
+        };
         let meta = match &nested {
             Some((parent, _)) => format!("{meta},\"nested_in\":{parent}"),
             None => meta,
@@ -1338,16 +1348,29 @@ fn holds_slots(want: usize, nested: bool, fits_memory: bool) -> bool {
     want > 1 && !nested && fits_memory
 }
 /// Dispatch order: nested tickets (their parents hold grants and wait on them), then by
-/// effective rank, then a landing ticket ahead of lane tickets of the same rank, then oldest
-/// first. Landing already ranks 0, but so does every AGED lane ticket, and by age alone an
-/// older aged lane ticket that memory held back became the memory head in front of the gate.
-fn dispatch_order(body: &str, rank: u8, born: u64, at: u64) -> (bool, u8, bool, u64) {
+/// effective rank, then a landing ticket ahead of lane tickets of the same rank, then a
+/// learned-short ticket ahead of others of the same rank, then oldest first. Landing already
+/// ranks 0, but so does every AGED lane ticket, and by age alone an older aged lane ticket
+/// that memory held back became the memory head in front of the gate.
+///
+/// Short first (shortest-job-first within a rank, 2026-12-21): under fleet saturation a
+/// build's 13-35 s post-build lint queued 116-366 s FIFO behind other lanes' long pytest and
+/// lint tickets. It never crosses a rank, so the gate keeps its place, and a long ticket that
+/// has waited 120 s ages to rank 0, ahead of every short lane ticket: it waits no longer
+/// than it did before this tie-break existed, plus what is already running.
+fn dispatch_order(body: &str, rank: u8, born: u64, at: u64) -> (bool, u8, bool, bool, u64) {
+    let rank = effective_rank(rank, born, at);
     (
         !is_nested(body),
-        effective_rank(rank, born, at),
+        rank,
         !is_landing(body),
+        // An aged ticket is already ahead by rank; among aged ones, oldest first.
+        !(rank != 0 && is_short(body)),
         born,
     )
+}
+fn is_short(body: &str) -> bool {
+    body.contains("\"short\":true")
 }
 /// How long a LANE ticket that memory holds back waits before it becomes the memory head
 /// that only backfill may pass. While it is the head, nothing may start that would delay it,
@@ -1763,6 +1786,22 @@ mod tests {
         let lane = "{\"job_class\":\"interactive\",\"state\":\"waiting\"}";
         let at = 1_000_000;
         // A lane aged 5 min and a gate queued 1 s ago: the gate goes first.
+        // Shortest-job-first stays inside a rank.
+        let short = "{\"job_class\":\"interactive\",\"short\":true}";
+        let long = "{\"job_class\":\"interactive\"}";
+        assert!(dispatch_order(short, 1, at - 1_000, at) < dispatch_order(long, 1, at - 60_000, at));
+        assert!(
+            dispatch_order(gate, 0, at - 1_000, at) < dispatch_order(short, 1, at - 1_000, at),
+            "the gate keeps its place"
+        );
+        assert!(
+            dispatch_order(long, 1, at - 121_000, at) < dispatch_order(short, 1, at - 1_000, at),
+            "an aged long ticket is ahead of every fresh short one"
+        );
+        assert!(
+            dispatch_order(short, 1, at - 1_000, at) < dispatch_order(long, 2, at - 60_000, at),
+            "nor does it cross into a lower rank's order"
+        );
         let old_lane = dispatch_order(lane, 1, at - 300_000, at);
         let new_gate = dispatch_order(gate, 0, at - 1_000, at);
         assert!(new_gate < old_lane);
