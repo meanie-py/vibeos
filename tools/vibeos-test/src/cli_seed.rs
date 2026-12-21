@@ -47,9 +47,7 @@ const TOOLCHAIN: &str = ".build-tools/llvm-mingw";
 
 /// The arches `land` publishes: those whose seeded ISO was compared with a cold build's.
 /// Each costs disk too, since a snapshot pins old blocks as the live build moves on.
-/// amd64 is not here yet: a cold amd64 tree never staged the eleven x86-64 ladder guests, so
-/// its seeded and cold media differed (fixed on x64-guests-edge); its proofs rerun after that lands.
-pub const LANDED: [&str; 2] = ["i386", "arm64"];
+pub const LANDED: [&str; 3] = ["i386", "arm64", "amd64"];
 
 /// Where snapshots live: on the worktrees' filesystem, since only there can they be reflinks.
 pub fn root() -> Result<PathBuf> {
