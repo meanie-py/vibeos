@@ -191,9 +191,13 @@ pub fn lint_binary(repo: &Path) -> Result<PathBuf> {
     let broker = vibeos_build::cargo_orchestrate::ensure_host_jobs(repo)?;
     let build = target.with_file_name("target");
     let mut cmd = Command::new(broker);
+    // Four slots: a rebuild took 104 s on four jobs, 345 s on one, for the same CPU
+    // (2026-12-21). Elastic, so it starts on two when four are not free.
     cmd.args([
         "--kind",
         "lint",
+        "--cpus",
+        "2-4",
         "--",
         "cargo",
         "build",
@@ -201,7 +205,7 @@ pub fn lint_binary(repo: &Path) -> Result<PathBuf> {
         "--locked",
         "--release",
     ])
-    .args(["--jobs", "1", "--manifest-path"])
+    .args(["--jobs", "@HOST_JOB_CPUS@", "--manifest-path"])
     .arg(source.join("Cargo.toml"))
     .arg("--target-dir")
     .arg(&build)
