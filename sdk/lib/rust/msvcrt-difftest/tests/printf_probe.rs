@@ -16,8 +16,9 @@
 //! so every row's verdict transfers verbatim to the Rust engine.
 //!
 //! Both sides get the same logical argument list:
-//!   - so_run reads a hand-packed FLAT va_list (one 8-byte slot per arg —
-//!     the model the recipe's <stdarg.h> and cnt-rust's `va_next` share);
+//!   - so_run reads a hand-packed FLAT va_list (the target's own slots,
+//!     `msvcrt_difftest::va` — the model the recipe's <stdarg.h> and cnt-rust's
+//!     `va_next` share);
 //!   - ref__snprintf is called as a REAL C variadic. On SysV x86-64 the
 //!     callee pulls integer-class args from the GP save area and doubles
 //!     from the XMM save area *by format order within each class*, so one
@@ -95,24 +96,24 @@ fn run_row(fmt: &str, args: &[V]) -> Outcome {
     // Pack the flat va_list ONCE; both engines walk the same bytes. Four
     // trailing zero slots so a malformed row that over-consumes an arg
     // reads deterministic zeros on both sides instead of past the Vec.
-    let mut slots: Vec<u64> = Vec::new();
+    let mut va = msvcrt_difftest::va::VaPack::new();
     for a in args {
         match *a {
-            V::I(v) => slots.push(v as u32 as u64),
-            V::L(v) => slots.push(v as u64),
-            V::F(v) => slots.push(v.to_bits()),
+            V::I(v) => va.int(v),
+            V::L(v) => va.i64(v),
+            V::F(v) => va.f64(v),
             V::S(b) => {
                 assert_eq!(b.last(), Some(&0), "narrow arg must be nul-terminated");
-                slots.push(b.as_ptr() as u64);
+                va.ptr(b.as_ptr() as u64)
             }
             V::W(w) => {
                 assert_eq!(w.last(), Some(&0), "wide arg must be nul-terminated");
-                slots.push(w.as_ptr() as u64);
+                va.ptr(w.as_ptr() as u64)
             }
-            V::P(p) => slots.push(p),
-        }
+            V::P(p) => va.ptr(p),
+        };
     }
-    slots.extend([0u64; 4]);
+    let slots = va.finish();
 
     let fmtz = CString::new(fmt).unwrap();
 

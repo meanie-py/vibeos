@@ -352,14 +352,18 @@ unsafe fn read_block(p: *const u16, len: c_uint) -> String {
         .collect()
 }
 
-/// The flat `va_list` the subject's `_v*` twins walk: one 8-byte slot per pointer, which
-/// IS the Windows-x64 model (`printf::va_next`). The reference gets the same arguments as
-/// real host varargs; see the module docs.
+/// The flat `va_list` the subject's `_v*` twins walk: one pointer-width slot per pointer,
+/// the target's own model (`printf::va_next`, `msvcrt_difftest::va`). The reference gets the
+/// same arguments as real host varargs; see the module docs.
 struct VaBuf(Vec<u64>);
 
 impl VaBuf {
     fn of(ptrs: &[*const c_void]) -> VaBuf {
-        VaBuf(ptrs.iter().map(|p| *p as u64).collect())
+        let mut va = msvcrt_difftest::va::VaPack::new();
+        for p in ptrs {
+            va.ptr(*p as usize as u64);
+        }
+        VaBuf(va.finish())
     }
     fn p(&mut self) -> *mut u8 {
         self.0.as_mut_ptr() as *mut u8

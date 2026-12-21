@@ -1141,7 +1141,15 @@ retained beyond the console tail, with actual subprocess timings in `commands.js
 A retry gets a separate directory; runner exceptions and interrupts retain failed
 summaries, and a killed run leaves the standard `INCOMPLETE` marker.
 
-### `difftest [--only NAME[,NAME]] [--case NAME ... --test-target T]`
+### `difftest [--only NAME[,NAME]] [--case NAME ... --test-target T] [--arch host|i686|all]`
+`--arch i686` grades the harnesses ported to 32-bit x86, i386 user mode (`i686 = true` in
+their `[package.metadata.difftest]`; today cnt, msvcrt, msvcrt-scanf, plus msvcrt-seh, which
+is i686-only), built with `--target i686-unknown-linux-gnu`. Stages are named
+`<crate>@i686`, and an `i686-scope` stage names every harness it does not grade; `--only` on
+an unported crate exits 2. `--arch all` runs host then i686, and is what `gate` runs.
+The i386 ABI is where the bugs hide that x86-64 cannot see: stdcall, 4-byte va slots,
+8-aligned `__int64` members, a 32-bit `size_t`. A harness ports by getting those right in its
+own packing and stand-ins, then declaring `i686 = true`.
 `--case` (repeatable, needs exactly one `--only` crate) runs only those exact cases, and
 fails unless exactly that many were graded — only crates whose `main` honours `--exact`
 (today `cnt-difftest`) support it. For code no crate covers, `rustconv difftest-contract`

@@ -6613,7 +6613,7 @@
         },
         "difftest": {
           "prog": "vibeos-cli difftest",
-          "help": "usage: vibeos-cli difftest [-h] [--only NAME[,NAME]] [--case CASE]\n                           [--test-target TEST_TARGET]\n\noptions:\n  -h, --help            show this help message and exit\n  --only NAME[,NAME]    restrict to named *-difftest crates (default: every\n                        workspace member)\n  --case CASE           exact case (repeatable); needs one --only crate\n                        honouring --exact (cnt-difftest)\n  --test-target TEST_TARGET\n                        Cargo test target for --case (default: diff)\n",
+          "help": "usage: vibeos-cli difftest [-h] [--only NAME[,NAME]] [--case CASE]\n                           [--test-target TEST_TARGET]\n                           [--arch {host,i686,all}]\n\noptions:\n  -h, --help            show this help message and exit\n  --only NAME[,NAME]    restrict to named *-difftest crates (default: every\n                        workspace member)\n  --case CASE           exact case (repeatable); needs one --only crate\n                        honouring --exact (cnt-difftest)\n  --test-target TEST_TARGET\n                        Cargo test target for --case (default: diff)\n  --arch {host,i686,all}\n                        host (default), i686 (the harnesses with `i686 = true`,\n                        built for i686-unknown-linux-gnu: i386 user mode), or\n                        all (host, then i686; what the gate runs)\n",
           "defaults": {
             "fn": {
               "callable": "tests.qemu.cli.difftest:difftest"
@@ -6657,6 +6657,23 @@
               "const": null,
               "required": false,
               "choices": null,
+              "type": "str"
+            },
+            {
+              "kind": "_StoreAction",
+              "dest": "arch",
+              "options": [
+                "--arch"
+              ],
+              "nargs": null,
+              "default": "host",
+              "const": null,
+              "required": false,
+              "choices": [
+                "host",
+                "i686",
+                "all"
+              ],
               "type": "str"
             }
           ],

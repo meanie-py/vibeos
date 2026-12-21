@@ -1160,12 +1160,28 @@ tree built no rostests. So, in order:
      (`--test math`, 2151 rows) passes. That port found one real translation bug
      (musl-math `exp2`'s unsigned `2*asuint64(x)`). It also set the Windows FP environment
      the harness had assumed: the x87 control word 0x027F, and per-side x87 isolation
-     around `_control87`. Still red on i686, none of them float suites: `undname` (a
-     `__unDNameEx` argument ABI mismatch, so check cdecl/stdcall on every i386 callback),
-     `time`/`process`/`file` (a startup crash in `_tzset`), `misc` (a 64-bit product in a
-     32-bit `usize`), and `printf_shells`/`printf_port` (flat va slots, as cnt's were).
-     **Owed with step 7:** those suites, and an `--arch i686` mode for `vibeos-cli difftest`,
-     so the gate can run what is green.
+     around `_control87`.
+     *Done (msvcrt-homebrew, 2026-12-21):* every msvcrt suite is green on i686 too, and
+     `vibeos-cli difftest --arch i686` grades the ported harnesses (`i686 = true`: cnt,
+     msvcrt, msvcrt-scanf, plus the i686-only seh/kbdimage32/rpcrt4-ndr32); the gate runs
+     `--arch all`. None of the reds was a translation bug in msvcrt; each was the host not
+     modelling an i386 ABI rule:
+     - **stdcall** (undname, time/process/file): msvcrt-sys's i386 bindgen said
+       `extern "stdcall"`, which rustc keeps callee-pops on i686 Linux, so each call into a
+       cdecl C stand-in (`lstrcpynA`, `GetTimeZoneInformation`) left the stack 4*nargs off.
+       The generator now spells WINAPI `extern "system"` (the same ABI on i686 Windows, plain
+       C off it, and what the hand-written imports already said).
+     - **8-aligned 64-bit members** (file's stat/utime rows): rustc aligns `i64`/`f64` to 4
+       on i686 Linux, so 11 binding records (stat, finddata, `_timespec64`,
+       `FILE_BASIC_INFORMATION`, `PEB`) had host layouts unlike Windows'. The generator now
+       gives them `align(8)` plus explicit pads on i386 (a no-op on Windows).
+     - **va slots** (printf_port/printf_shells, process's `_v*spawnle` envp, scanf's
+       secure size, the vfprintf rows): one shared packer, `msvcrt_difftest::va`, rounds each
+       argument to the pointer width as `VA_SLOT` does, and the flat `stdarg.h` matches.
+     - **a 32-bit `size_t`/`long`** (wave16's wcrtomb failure arm, scanf's OOB counter, misc's
+       hash): `as isize as i64` for a `(size_t)-1`, `c_ulong` for an `unsigned long`.
+     - **pool history** (one vfprintf row): `_fdopen` keeps a reused slot's `_bufsiz` on both
+       sides and the two FILE pools differ, so `VWorld` starts both from a fresh slot.
    - **Not measured:** arm64/FEX (no FEX build in that worktree); the real step 7 gets it
      from the gate's `ladder:arm64-fex`.
 8. **Docs.** AGENTS.md (:13-15, :139-141, :154-155), `agent-reference.md` (:28, :280,

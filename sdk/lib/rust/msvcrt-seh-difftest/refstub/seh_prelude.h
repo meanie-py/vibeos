@@ -107,8 +107,8 @@ extern void __DestructExceptionObject(EXCEPTION_RECORD *);
 extern void terminate(void);
 extern thread_data_t *msvcrt_get_thread_data(void);
 extern void _global_unwind2(EXCEPTION_REGISTRATION_RECORD *frame);
-/* stdcall, because msvcrt-sys declares it `extern "stdcall"` and the SUBJECT calls it that
- * way; a cdecl declaration here would have the two sides disagreeing about who pops. */
+/* SEH_WINAPI, because msvcrt-sys declares it `extern "system"` and the SUBJECT calls it that
+ * way (see seh_types.h); the two sides must agree about who pops. */
 extern void SEH_WINAPI __wine_RtlUnwind(EXCEPTION_REGISTRATION_RECORD *frame, void *target,
                                         EXCEPTION_RECORD *rec, void *retval);
 

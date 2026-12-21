@@ -349,14 +349,20 @@ controls MANGLING; `WINAPI` controls the CONVENTION; read both.
 
 ### On a 32-bit HOST harness, `extern "system"` and `extern "stdcall"` stop agreeing
 `"system"` is stdcall only on 32-bit **Windows**; on `i686-unknown-linux-gnu` it is cdecl, while
-an explicit `extern "stdcall"` is honoured on x86 whatever the OS. In a 32-bit host harness the
-graded exports are `extern "system"` (cdecl there) while `msvcrt-sys`'s Win32 imports are
-`extern "stdcall"`. **Symptom:** a harness stand-in written cdecl for a stdcall import leaves 4
-bytes on the stack per call and the `ret` jumps to a stack-resident value — SIGSEGV with the PC
-*inside* the stack, no symbol. **Fix:** give the reference prelude two spellings, `__stdcall`
-defined AWAY for the graded exports and an explicit `__attribute__((stdcall))` for imports, and
-take each import's convention from the `-sys` crate, not the name. A stub that never returns
-(an abort) is exempt.
+an explicit `extern "stdcall"` is honoured on x86 whatever the OS. A harness's C stand-ins
+define WINAPI away (cdecl), so every binding a host harness calls must say `"system"`.
+**Symptom:** a stand-in with the other convention leaves 4 bytes per argument on the stack, and
+a later `ret` jumps to a stack-resident value: SIGSEGV with the PC *inside* the stack, no
+symbol, often in an unrelated function (`_tzset` at startup, via `GetTimeZoneInformation`). A
+frame-pointer epilogue can also repair `esp` and hide the bug, so a green run proves nothing.
+**Fix:** `msvcrt-sys/generate_bindings.py` writes bindgen's `extern "stdcall"` as `"system"`
+(the same ABI on the product target), and Rust-side callbacks (`_beginthread` trampolines,
+console handlers, `EnumSystemLocales` procs) say `"system"` too. Only an ABI that is stdcall
+on every OS (`_adj_fdiv_*`) keeps `"stdcall"`. A stub that never returns (an abort) is exempt.
+The same harness port found the layout twin of this bug: rustc aligns `i64`/`f64` to 4 on i686
+Linux but Windows aligns them to 8, so the generator gives i386 records `align(8)` plus explicit
+`__win32_pad_*` fields (`win32_align64`). The C reference pins the Windows layout with
+`__attribute__((aligned(8)))`.
 
 **The ABI-normalization passes REFUSE these crates.** `normalize_island_abi.py` and
 `collapse_abi_twins.py` rest on "`system` IS stdcall on x86", false on the host target, so both

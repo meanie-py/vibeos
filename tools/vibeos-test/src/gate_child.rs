@@ -720,7 +720,8 @@ pub fn check(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
             }
         }
         "tooling" => cmd.push("check-tooling".into()),
-        "difftest" => cmd.push("difftest".into()),
+        // host and the i686 port (i386 user mode under WoW64): one gate check, both ABIs.
+        "difftest" => cmd.extend(["difftest".into(), "--arch".into(), "all".into()]),
         _ => return Err("unknown gate check kind".into()),
     }
     let mut env = env(a);
