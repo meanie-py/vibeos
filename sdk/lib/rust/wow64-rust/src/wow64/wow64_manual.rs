@@ -8765,7 +8765,7 @@ unsafe extern "C" fn Wow64Manual_NtSetSystemInformation(a: *mut ULONG) -> NTSTAT
     );
 }
 
-unsafe extern "C" fn Wow64pMcLParamIsPayload(mut FNID: ULONG) -> ::core::ffi::c_int {
+extern "C" fn Wow64pMcLParamIsPayload(mut FNID: ULONG) -> ::core::ffi::c_int {
     return (FNID == WOW64_MC_FNID_SENDMESSAGE as ULONG
         || FNID == WOW64_MC_FNID_SENDMESSAGEFF as ULONG
         || FNID == WOW64_MC_FNID_SENDMESSAGEWTOOPTION as ULONG
