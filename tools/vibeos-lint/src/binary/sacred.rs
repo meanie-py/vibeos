@@ -1,4 +1,15 @@
-use super::{executable, BinaryContext, CheckOutput};
+use crate::binary::{executable, BinaryContext, CheckOutput};
+use serde_json::json;
+use std::sync::OnceLock;
+
+/// What decides this module's findings (`BinaryContext::memo`).
+fn memo_identity() -> &'static str {
+    static ID: OnceLock<String> = OnceLock::new();
+    ID.get_or_init(|| {
+        crate::binary::rule_identity(&[("binary/sacred.rs", include_bytes!("sacred.rs"))])
+    })
+}
+
 pub fn assess(text: &str, arch: &str) -> CheckOutput {
     let mut out = String::new();
     let mut failed = false;
@@ -67,8 +78,17 @@ pub fn run(ctx: &BinaryContext) -> Result<CheckOutput, String> {
         .into_iter()
         .find(|s| executable(s).is_some())
         .ok_or("no objdump found for sacred primitives")?;
-    let text = ctx.command(&obj, &["-d".into(), pe.to_string_lossy().into()])?;
-    let mut output = assess(&text, &ctx.arch);
+    // Memoized: an unchanged kernel otherwise has its whole disassembly decompressed and
+    // searched on every build (0.7 s of a no-change i386 lint, 2026-12-21).
+    let params = json!({"path": pe, "tool": obj, "arch": ctx.arch});
+    let found = ctx.memo("sacred_primitives", memo_identity(), &params, || {
+        let text = ctx.command(&obj, &["-d".into(), pe.to_string_lossy().into()])?;
+        let output = assess(&text, &ctx.arch);
+        Ok(json!([output.stdout, output.returncode]))
+    })?;
+    let (stdout, returncode): (String, i32) = serde_json::from_value(found)
+        .map_err(|e| format!("findings cache for sacred_primitives: {e}"))?;
+    let mut output = CheckOutput::new(stdout, returncode);
     output.stdout = format!(
         "Checking {} ({}) with {obj}...\n\n{}",
         pe.display(),

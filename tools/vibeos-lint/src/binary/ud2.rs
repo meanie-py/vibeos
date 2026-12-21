@@ -270,12 +270,16 @@ fn find_rust_binaries(
     let found: Vec<Result<Option<PathBuf>, String>> = paths
         .par_iter()
         .map(|p| {
-            let o = ctx.command(nm, &[p.to_string_lossy().into_owned()])?;
-            Ok(if o.contains("rust_begin_unwind") {
-                Some(p.clone())
-            } else {
-                None
-            })
+            // Memoized: only this answer is needed, not every binary's symbol table again.
+            let params = json!({"path": p, "tool": nm});
+            let rust = ctx.memo("scan_ud2:is_rust", memo_identity(), &params, || {
+                let o = ctx.command(nm, &[p.to_string_lossy().into_owned()])?;
+                Ok(json!(o.contains("rust_begin_unwind")))
+            })?;
+            let rust = rust
+                .as_bool()
+                .ok_or("findings cache for scan_ud2:is_rust: not a bool")?;
+            Ok(rust.then(|| p.clone()))
         })
         .collect();
     let mut bins = Vec::new();
@@ -330,13 +334,13 @@ pub fn run(ctx: &BinaryContext) -> Result<CheckOutput, String> {
     let obj = find_tool(ctx, arch, false).ok_or_else(|| "ERROR: No objdump found".to_string())?;
     let (findings, driver_bad, driver_known, corpus_count, bins_count) =
         rayon::scope(|_| -> Result<_, String> {
-            let k = facts(
-                objdump(ctx, &obj, &kernel, "objdump failed")?
-                    .lines()
-                    .map(str::to_string),
-                arch,
-                None,
-            );
+            let params = json!({"path": kernel, "tool": obj, "arch": arch});
+            let k = ctx.memo("scan_ud2:kernel", memo_identity(), &params, || {
+                let text = objdump(ctx, &obj, &kernel, "objdump failed")?;
+                Ok(json!(facts(text.lines().map(str::to_string), arch, None)))
+            })?;
+            let k: Vec<Value> = serde_json::from_value(k)
+                .map_err(|e| format!("findings cache for scan_ud2:kernel: {e}"))?;
             let nm = find_tool(ctx, arch, true)
                 .ok_or_else(|| "no nm found — driver sweep cannot run".to_string())?;
             let (bins, corpus) = find_rust_binaries(ctx, &nm)?;

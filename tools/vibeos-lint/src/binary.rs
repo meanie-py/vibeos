@@ -1086,7 +1086,7 @@ mod tests {
     #[test]
     fn memo_rules_cover_their_modules() {
         let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
-        for rule in ["simple", "flex", "ud2"] {
+        for rule in ["simple", "flex", "ud2", "sacred"] {
             let text = fs::read_to_string(src.join(format!("binary/{rule}.rs"))).unwrap();
             let code = text.split("#[cfg(test)]").next().unwrap();
             for (at, _) in code.match_indices("crate::") {
