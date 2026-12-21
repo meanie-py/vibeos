@@ -1317,7 +1317,7 @@ pub unsafe extern "C" fn _getdllprocaddr(
         if ordinal != -1 {
             return core::ptr::null_mut();
         }
-        // `FARPROC` is `Option<unsafe extern "stdcall" fn() -> INT_PTR>` (bindgen), not a
+        // `FARPROC` is `Option<unsafe extern "system" fn() -> INT_PTR>` (bindgen), not a
         // raw pointer — a Win32 `NULL` return is `None`, not a null fn pointer, so this
         // has to unwrap the option rather than `as`-cast it directly.
         return match GetProcAddress(dll as HMODULE, name) {

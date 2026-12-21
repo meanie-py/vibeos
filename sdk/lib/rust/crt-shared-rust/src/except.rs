@@ -730,7 +730,7 @@ pub unsafe extern "C" fn __CxxFrameHandler(
     )
 }
 #[cfg(target_arch = "x86")]
-unsafe extern "stdcall" fn msvcrt_console_handler(ctrlType: DWORD) -> BOOL {
+unsafe extern "system" fn msvcrt_console_handler(ctrlType: DWORD) -> BOOL {
     let mut ret: BOOL = FALSE as BOOL;
 
     match ctrlType as DWORD {

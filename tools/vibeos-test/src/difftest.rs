@@ -82,6 +82,20 @@ pub fn crate_target(repo: &Path, name: &str) -> Option<String> {
         .map(|c| c[1].to_owned())
 }
 
+/// The 32-bit x86 triple `--arch i686` builds a harness for: i386 user mode, graded on the
+/// host. Windows' i386 ABI differs from x86-64's in exactly the places the translations get
+/// wrong (stdcall, 4-byte va slots, 8-aligned `__int64` members, a 32-bit `size_t`), so a
+/// harness that is green on x86-64 proves nothing about them.
+pub const I686: &str = "i686-unknown-linux-gnu";
+
+/// Whether a harness has been ported to i686 (`i686 = true`) and is graded by `--arch i686`.
+/// A harness that declares an i686 `target` is i686-only and counts too.
+pub fn i686_ready(repo: &Path, name: &str) -> bool {
+    crate_target(repo, name).is_some_and(|t| t.starts_with("i686"))
+        || metadata(&manifest(repo, name))
+            .is_some_and(|m| re(r"(?m)^\s*i686\s*=\s*true\b").is_match(&m))
+}
+
 /// Extra `--features` builds a harness declares, each graded as its own invocation
 /// (rtl-sync-difftest builds srw.rs twice: the kernel's copy spins, the user one blocks).
 pub fn crate_feature_sets(repo: &Path, name: &str) -> Vec<String> {
@@ -196,8 +210,15 @@ pub fn generated_checks(repo: &Path) -> Vec<(String, Vec<String>)> {
 }
 
 /// The cargo invocations for a run, in crate order: one per crate, plus one per declared
-/// feature set (not when grading named cases).
-pub fn plan(repo: &Path, crates: &[String], cases: &[String], test_target: &str) -> Vec<Value> {
+/// feature set (not when grading named cases). `arch` is `host` or `i686`; an i686 build
+/// is named `<crate>@i686` and passes `--target` [`I686`] unless the crate names its own.
+pub fn plan(
+    repo: &Path,
+    crates: &[String],
+    cases: &[String],
+    test_target: &str,
+    arch: &str,
+) -> Vec<Value> {
     let mut builds: Vec<(usize, String, String, Option<String>)> = crates
         .iter()
         .enumerate()
@@ -214,6 +235,7 @@ pub fn plan(repo: &Path, crates: &[String], cases: &[String], test_target: &str)
     builds
         .into_iter()
         .map(|(_, krate, name, features)| {
+            let name = if arch == "i686" { format!("{name}@i686") } else { name };
             let mut argv: Vec<String> = ["cargo", "test", "--release", "-p", &krate]
                 .map(String::from)
                 .to_vec();
@@ -222,6 +244,8 @@ pub fn plan(repo: &Path, crates: &[String], cases: &[String], test_target: &str)
             }
             if let Some(t) = crate_target(repo, &krate) {
                 argv.extend(["--target".into(), t]);
+            } else if arch == "i686" {
+                argv.extend(["--target".into(), I686.into()]);
             }
             if !cases.is_empty() {
                 argv.extend([
@@ -292,6 +316,7 @@ pub fn dispatch(request: &Value) -> Result<Value> {
             &strings(&a["crates"]),
             &strings(&a["cases"]),
             a["test_target"].as_str().unwrap_or("diff"),
+            a["arch"].as_str().unwrap_or("host"),
         ))),
         "difftest_verdict" => Ok(verdict(
             &name(),
@@ -322,6 +347,32 @@ mod tests {
                     feature-sets = [\"kernel\", \"other\"]\n[dependencies]\ntarget = \"no\"\n";
         let m = metadata(text).unwrap();
         assert!(m.contains("i686") && !m.contains("\"no\""));
+    }
+
+    #[test]
+    fn an_i686_plan_names_its_builds_and_passes_the_triple() {
+        let dir = std::env::temp_dir().join(format!("difftest-plan-{}", std::process::id()));
+        let ws = dir.join("sdk/lib/rust");
+        for (name, meta) in [
+            ("a-difftest", "[package.metadata.difftest]\ni686 = true\n"),
+            ("seh-difftest", "[package.metadata.difftest]\ntarget = \"i686-unknown-linux-gnu\"\n"),
+            ("b-difftest", ""),
+        ] {
+            fs::create_dir_all(ws.join(name)).unwrap();
+            fs::write(ws.join(name).join("Cargo.toml"), format!("[package]\nname=\"{name}\"\n{meta}")).unwrap();
+        }
+        assert!(i686_ready(&dir, "a-difftest") && i686_ready(&dir, "seh-difftest"));
+        assert!(!i686_ready(&dir, "b-difftest"));
+        let crates = ["a-difftest".to_string(), "seh-difftest".to_string()];
+        let p = plan(&dir, &crates, &[], "diff", "i686");
+        assert_eq!(p[0]["name"], "a-difftest@i686");
+        assert!(p[0]["argv"].to_string().contains(I686));
+        // a crate's own target wins, and is passed once
+        assert_eq!(p[1]["argv"].to_string().matches("--target").count(), 1);
+        let h = plan(&dir, &crates[..1], &[], "diff", "host");
+        assert_eq!(h[0]["name"], "a-difftest");
+        assert!(!h[0]["argv"].to_string().contains("--target"));
+        fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

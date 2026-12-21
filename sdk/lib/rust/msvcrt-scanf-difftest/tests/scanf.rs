@@ -15,7 +15,7 @@
 //!
 //! Everything risky in this engine is the `va_arg` cursor — pointer-then-size under
 //! SECURE, **both** skipped when `*`-suppressed. The shipping Rust walks a `*mut u8` over
-//! 8-byte slots (`printf::va_next`), which IS the Windows-x64 `va_list`; the host's SysV
+//! pointer-width slots (`printf::va_next`), which IS the Windows `va_list`; the host's SysV
 //! `va_list` is a register-save-area struct and the two cannot consume the same buffer.
 //! So build.rs compiles the reference TU against `refstub_printf/<stdarg.h>` — the flat
 //! `char *` model the pfflat printf probe already proved — and both sides are handed the
@@ -156,7 +156,8 @@ extern "C" {
     fn subj_invalid_pmt_reset();
     /// refimpl.c's ntdll bitmap model: how many `RtlSetBits` calls asked for an index
     /// outside the map. Exclusion 1 says this must stay at zero.
-    fn msvcrt_ref_bitmap_oob_count() -> u64;
+    /// `unsigned long` in refimpl.c: the host's width (4 bytes on i686), so `c_ulong`.
+    fn msvcrt_ref_bitmap_oob_count() -> core::ffi::c_ulong;
     fn msvcrt_ref_bitmap_oob_reset();
 }
 
@@ -523,7 +524,9 @@ fn bind(case: &Case, wide_engine: bool) -> Bound {
                 packed.extend_from_slice(&(o.ptr() as usize).to_le_bytes());
                 objs.push(o);
             }
-            Arg::Size(v) => packed.extend_from_slice(&(v as u64).to_le_bytes()),
+            // An `unsigned` takes one pointer-width slot (4 bytes on i386, 8 on x64), as the
+            // subject's `va_next` and the flat reference's `va_arg` round it.
+            Arg::Size(v) => packed.extend_from_slice(&(v as usize).to_le_bytes()),
         }
     }
     for _ in 0..SPILL_SLOTS {

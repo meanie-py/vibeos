@@ -33,6 +33,11 @@ version = "0.1.0"
 edition = "2021"
 publish = false
 
+[package.metadata.difftest]
+# Ported to i686 (i386 user mode): `vibeos-cli difftest --arch i686` grades it with
+# --target i686-unknown-linux-gnu, and the gate runs both (`--arch all`).
+i686 = true
+
 [dependencies]
 # `default-features = false` drops `stdio` — see above. This is the ONE line that
 # distinguishes this crate from msvcrt-difftest.

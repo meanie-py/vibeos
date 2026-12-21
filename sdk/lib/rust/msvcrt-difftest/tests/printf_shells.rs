@@ -288,22 +288,21 @@ enum V {
     P(u64),
 }
 
-/// Hand-packed argument area: one 8-byte slot per argument, which is the Windows-x64
-/// and aarch64 model and the one the flat reference was compiled for.
+/// Hand-packed argument area, in the target's own va_list layout (`msvcrt_difftest::va`),
+/// which is the one the flat reference was compiled for.
 fn pack(args: &[V]) -> Vec<u64> {
-    let mut slots: Vec<u64> = Vec::new();
+    let mut va = msvcrt_difftest::va::VaPack::new();
     for a in args {
         match *a {
-            V::I(v) => slots.push(v as u32 as u64),
-            V::L(v) => slots.push(v as u64),
-            V::F(v) => slots.push(v.to_bits()),
-            V::S(b) => slots.push(b.as_ptr() as u64),
-            V::W(w) => slots.push(w.as_ptr() as u64),
-            V::P(p) => slots.push(p),
-        }
+            V::I(v) => va.int(v),
+            V::L(v) => va.i64(v),
+            V::F(v) => va.f64(v),
+            V::S(b) => va.ptr(b.as_ptr() as u64),
+            V::W(w) => va.ptr(w.as_ptr() as u64),
+            V::P(p) => va.ptr(p),
+        };
     }
-    slots.extend([0u64; 4]); // slack: an over-reading engine reads zeros, not the stack
-    slots
+    va.finish()
 }
 
 static WHELLO: &[u16] = &[b'w' as u16, b'i' as u16, b'd' as u16, b'e' as u16, 0];
