@@ -1319,6 +1319,7 @@ mod winetest_suites_tests {
             env: Value::Null,
             jobs: vec![],
             host_env: Value::Null,
+            lap: std::time::Instant::now(),
         };
         wow64_closure_check(&mut b).unwrap();
         let st = &host.0[0];
