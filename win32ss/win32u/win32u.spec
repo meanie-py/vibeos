@@ -879,7 +879,7 @@
 @ stub -version=0xA00+ NtGdiDdDDICreateBundleObject
 @ stub -version=0xA00+ NtGdiDdDDICreateContext
 @ stub -version=0xA00+ NtGdiDdDDICreateContextVirtual
-@ stub -version=0xA00+ NtGdiDdDDICreateDCFromMemory
+@ stdcall NtGdiDdDDICreateDCFromMemory(ptr)
 @ stdcall NtGdiDdDDICreateDevice(ptr)
 @ stub -version=0xA00+ NtGdiDdDDICreateHwContext
 @ stub -version=0xA00+ NtGdiDdDDICreateHwQueue
@@ -895,7 +895,7 @@
 @ stub -version=0xA00+ NtGdiDdDDIDestroyAllocation
 @ stub -version=0xA00+ NtGdiDdDDIDestroyAllocation2
 @ stub -version=0xA00+ NtGdiDdDDIDestroyContext
-@ stub -version=0xA00+ NtGdiDdDDIDestroyDCFromMemory
+@ stdcall NtGdiDdDDIDestroyDCFromMemory(ptr)
 @ stdcall NtGdiDdDDIDestroyDevice(ptr)
 @ stub -version=0xA00+ NtGdiDdDDIDestroyHwContext
 @ stub -version=0xA00+ NtGdiDdDDIDestroyHwQueue
@@ -910,7 +910,7 @@
 @ stub -version=0xA00+ NtGdiDdDDIDispMgrTargetOperation
 @ stub -version=0xA00+ NtGdiDdDDIEnumAdapters
 @ stub -version=0xA00+ NtGdiDdDDIEnumAdapters2
-@ stub -version=0xA00+ NtGdiDdDDIEscape
+@ stdcall NtGdiDdDDIEscape(ptr)
 @ stub -version=0xA00+ NtGdiDdDDIEvict
 @ stub -version=0xA00+ NtGdiDdDDIExtractBundleObject
 @ stub -version=0xA00+ NtGdiDdDDIFlipOverlay

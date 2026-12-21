@@ -4458,9 +4458,9 @@ unsafe extern "C" fn wow64_thunk_NtUserSetScrollBarInfo(a: *mut u32) -> i32 {
     NtUserSetScrollBarInfo(long(a, 0), long(a, 1), long(a, 2))
 }
 
-// NtGdiDdDDICreateDCFromMemory: WOW64_NEEDS_MANUAL — in sysfuncs.h but not in .spec (no type info). Table entry left None.
+// NtGdiDdDDICreateDCFromMemory: WOW64_NEEDS_MANUAL — listed in --manual-list (struct layout). Table entry left None.
 
-// NtGdiDdDDIDestroyDCFromMemory: WOW64_NEEDS_MANUAL — in sysfuncs.h but not in .spec (no type info). Table entry left None.
+// NtGdiDdDDIDestroyDCFromMemory: WOW64_NEEDS_MANUAL — listed in --manual-list (struct layout). Table entry left None.
 
 // NtGdiDdDDICheckExclusiveOwnership: WOW64_NEEDS_MANUAL — in sysfuncs.h but not in .spec (no type info). Table entry left None.
 
@@ -4508,7 +4508,7 @@ unsafe extern "C" fn wow64_thunk_NtGdiDdDDIDestroyDevice(a: *mut u32) -> i32 {
 
 // NtGdiDdDDIDestroySynchronizationObject: WOW64_NEEDS_MANUAL — in sysfuncs.h but not in .spec (no type info). Table entry left None.
 
-// NtGdiDdDDIEscape: WOW64_NEEDS_MANUAL — in sysfuncs.h but not in .spec (no type info). Table entry left None.
+// NtGdiDdDDIEscape: WOW64_NEEDS_MANUAL — listed in --manual-list (struct layout). Table entry left None.
 
 // NtGdiDdDDIFlipOverlay: WOW64_NEEDS_MANUAL — in sysfuncs.h but not in .spec (no type info). Table entry left None.
 
@@ -5284,8 +5284,8 @@ pub static Wow64Win32kThunkTable: [WOW64_THUNK_ENTRY; 740] = [
     WOW64_THUNK_ENTRY { Name: c"NtUserMonitorFromRect".as_ptr(), Thunk: Some(wow64_thunk_NtUserMonitorFromRect), Slots: 2 }, // [677]
     WOW64_THUNK_ENTRY { Name: c"NtUserMonitorFromWindow".as_ptr(), Thunk: Some(wow64_thunk_NtUserMonitorFromWindow), Slots: 2 }, // [678]
     WOW64_THUNK_ENTRY { Name: c"NtUserSetScrollBarInfo".as_ptr(), Thunk: Some(wow64_thunk_NtUserSetScrollBarInfo), Slots: 3 }, // [679]
-    WOW64_THUNK_ENTRY { Name: c"NtGdiDdDDICreateDCFromMemory".as_ptr(), Thunk: None, Slots: 1 }, // [680] MANUAL: in sysfuncs.h but not in .spec (no type info)
-    WOW64_THUNK_ENTRY { Name: c"NtGdiDdDDIDestroyDCFromMemory".as_ptr(), Thunk: None, Slots: 1 }, // [681] MANUAL: in sysfuncs.h but not in .spec (no type info)
+    WOW64_THUNK_ENTRY { Name: c"NtGdiDdDDICreateDCFromMemory".as_ptr(), Thunk: None, Slots: 1 }, // [680] MANUAL: listed in --manual-list (struct layout)
+    WOW64_THUNK_ENTRY { Name: c"NtGdiDdDDIDestroyDCFromMemory".as_ptr(), Thunk: None, Slots: 1 }, // [681] MANUAL: listed in --manual-list (struct layout)
     WOW64_THUNK_ENTRY { Name: c"NtGdiDdDDICheckExclusiveOwnership".as_ptr(), Thunk: None, Slots: 0 }, // [682] MANUAL: in sysfuncs.h but not in .spec (no type info)
     WOW64_THUNK_ENTRY { Name: c"NtGdiDdDDICreateAllocation".as_ptr(), Thunk: None, Slots: 1 }, // [683] MANUAL: in sysfuncs.h but not in .spec (no type info)
     WOW64_THUNK_ENTRY { Name: c"NtGdiDdDDICheckMonitorPowerState".as_ptr(), Thunk: None, Slots: 1 }, // [684] MANUAL: in sysfuncs.h but not in .spec (no type info)
@@ -5304,7 +5304,7 @@ pub static Wow64Win32kThunkTable: [WOW64_THUNK_ENTRY; 740] = [
     WOW64_THUNK_ENTRY { Name: c"NtGdiDdDDIDestroyDevice".as_ptr(), Thunk: Some(wow64_thunk_NtGdiDdDDIDestroyDevice), Slots: 1 }, // [697]
     WOW64_THUNK_ENTRY { Name: c"NtGdiDdDDIDestroyOverlay".as_ptr(), Thunk: None, Slots: 1 }, // [698] MANUAL: in sysfuncs.h but not in .spec (no type info)
     WOW64_THUNK_ENTRY { Name: c"NtGdiDdDDIDestroySynchronizationObject".as_ptr(), Thunk: None, Slots: 1 }, // [699] MANUAL: in sysfuncs.h but not in .spec (no type info)
-    WOW64_THUNK_ENTRY { Name: c"NtGdiDdDDIEscape".as_ptr(), Thunk: None, Slots: 1 }, // [700] MANUAL: in sysfuncs.h but not in .spec (no type info)
+    WOW64_THUNK_ENTRY { Name: c"NtGdiDdDDIEscape".as_ptr(), Thunk: None, Slots: 1 }, // [700] MANUAL: listed in --manual-list (struct layout)
     WOW64_THUNK_ENTRY { Name: c"NtGdiDdDDIFlipOverlay".as_ptr(), Thunk: None, Slots: 1 }, // [701] MANUAL: in sysfuncs.h but not in .spec (no type info)
     WOW64_THUNK_ENTRY { Name: c"NtGdiDdDDIGetContextSchedulingPriority".as_ptr(), Thunk: None, Slots: 1 }, // [702] MANUAL: in sysfuncs.h but not in .spec (no type info)
     WOW64_THUNK_ENTRY { Name: c"NtGdiDdDDIGetDeviceState".as_ptr(), Thunk: None, Slots: 1 }, // [703] MANUAL: in sysfuncs.h but not in .spec (no type info)

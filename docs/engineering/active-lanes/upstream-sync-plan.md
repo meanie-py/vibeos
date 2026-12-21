@@ -385,10 +385,14 @@ is a lead.
       Next: dxgi now faults in test_cursor_clipping: the display offers one mode, so the
       test's search for a different mode runs past its array (garbage format/scaling in the
       fixmes, then a NULL output). That is the owed multi-mode display driver, not dxgi.
-      dxgi also reaches D3DKMTEscape (262 lines) and D3DKMTCreateDCFromMemory (2) with no
-      WoW64 marshaller. d3d11 times out in the sweep's enumerate step (one START_TEST, so the
-      enumerate runs the whole suite on llvmpipe); rerun it with `--single` /
-      WINETEST_NO_MT_D3D and a longer timeout to tell slow from hung. ntdll's PSEH-clang
+      D3DKMTEscape, CreateDCFromMemory and DestroyDCFromMemory have safe hand marshallers in
+      wow64_manual.rs (the first two proven by run `20261221-141010-rRfq4B`, which the
+      2026-12-21 WSL restart cut off during dxgi; DestroyDCFromMemory still to be proven).
+      d3d11 is slow, not hung: that run gave it 2400 s on one thread; it had set up 67 devices
+      and was in test_occlusion_query, which draws a 16384x16384 quad 100 times (26.8 Gpixel)
+      on Mesa's softpipe (our build has LLVM off). No timeout covers that: skip the test under
+      a software renderer, or build llvmpipe. Its stdout is lost when the sweep kills it, so a
+      timed-out suite reports no checks; that needs fixing too. ntdll's PSEH-clang
       loader skips a missing import and leaves its IAT slots unbound (ldrpe.rs, "Skipping
       missing import"), so the first call jumps to a hint RVA; an unbound slot should trap
       naming the import. Then the 107 winevent sequence mismatches in msg, against a native
