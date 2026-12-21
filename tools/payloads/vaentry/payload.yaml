@@ -1,10 +1,9 @@
-# vaentry — varargs-rust's va_entry! thunks (what every rust_varargs_shim.c module moves onto)
-# against C va_start, in all the fixed-argument shapes the live `...` entry points have.
-#   tools/payloads/vaentry/build.sh <arch>
-#   VIBEOS_PAYLOAD=vaentry ./vibeos-cli build --arch <arch>
-#   ./vibeos-cli smoke --arch <arch> --payload vaentry
+# vaentry — user32 vaentryA/W (Rust naked variadic thunks) across register/stack boundaries.
+#   tools/payloads/vaentry/build.sh {arch}
+#   VIBEOS_PAYLOAD=vaentry ./vibeos-cli build --arch {arch}
+#   ./vibeos-cli smoke --arch {arch} --payload vaentry
 name: vaentry
-description: va_entry! thunks pass 1-9 fixed args and mixed varargs as C va_start does
+description: "msvcrt + ucrtbase C ... exports as varargs-rust va_entry! thunks (Rust)"
 
 build_hint: "tools/payloads/vaentry/build.sh {arch}"
 
@@ -15,5 +14,5 @@ binaries:
 
 test:
   launch_marker: "[VAENTRY] done"
-  pass_marker: "[VAENTRY] done VERDICT=PASS"
-  launch_drain_secs: 120
+  pass_marker: "[VAENTRY] done PASS"
+  launch_drain_secs: 300

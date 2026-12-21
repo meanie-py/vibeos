@@ -1,7 +1,7 @@
-# The Rust half of the vaentry payload: varargs-rust va_entry! exports shaped like the live
+# The Rust half of the vashape payload: varargs-rust va_entry! exports shaped like the live
 # rust_varargs_shim.c entry points. Standalone (not a workspace member); built by ../build.sh.
 [package]
-name = "vaentry-probe"
+name = "vashape-probe"
 version = "0.1.0"
 edition = "2021"
 
