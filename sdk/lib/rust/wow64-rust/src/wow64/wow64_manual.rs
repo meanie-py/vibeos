@@ -7270,8 +7270,6 @@ unsafe extern "C" fn Wow64Manual_NtRequestWaitReplyPort(a: *mut ULONG) -> NTSTAT
     let mut CapBackLen: ULONG = 0 as ULONG;
     let mut Cap32Orig: ULONG = 0 as ULONG;
     let mut Info32Orig: ULONG = 0 as ULONG;
-    let mut IsCreateThread: i32 = 0 as i32;
-    let mut IsCreateProcess: i32 = 0 as i32;
     /* The generated layout row this request was widened by, and the connecting server's
      * connection-info row; the reply narrows by the same rows. */
     let mut TableApi: Option<&'static CsrLayout> = None;
@@ -7453,121 +7451,15 @@ unsafe extern "C" fn Wow64Manual_NtRequestWaitReplyPort(a: *mut ULONG) -> NTSTAT
                     Info32 as ULONGLONG,
                 );
             }
-        } else if Api == WOW64_CSRAPI_BASEP_CREATEPROCESS as ULONG
-            && Data32Len >= WOW64_BCP32_SIZE as ULONG
-        {
-            /* BASE_CREATE_PROCESS -- the message CreateProcess sends basesrv
-             * once the child and its initial thread exist. It opens with
-             * HANDLE, HANDLE, _CLIENT_ID, i.e. FOUR pointer-width fields in a
-             * row, so the verbatim copy handed basesrv a ProcessHandle and a
-             * ClientId assembled from the wrong words and it answered
-             * c0000008; the guest reported CreateProcessW err 0x6
-             * (ERROR_INVALID_HANDLE). Identical failure to BASEP_CREATETHREAD
-             * below, one struct larger.
-             *
-             * Offsets MEASURED, not derived -- offsetof() dumps from the real
-             * basemsg.h structs built with the llvm-mingw i686 and x86_64
-             * targets. The control on that measurement is sizeof: 140/96 on
-             * i386 and 232/160 on amd64, which is exactly what the tree
-             * already asserts in ntdll-sys/src/size_check_{i386,amd64}.rs, so
-             * a bad transcription would have shown up as a size mismatch
-             * rather than as quietly wrong offsets.
-             *
-             *   field                  i386    amd64
-             *   ProcessHandle          0x00    0x00
-             *   ThreadHandle           0x04    0x08
-             *   ClientId.UniqueProcess 0x08    0x10
-             *   ClientId.UniqueThread  0x0c    0x18
-             *   CreationFlags          0x10    0x20
-             *   VdmBinaryType          0x14    0x24
-             *   VdmTask                0x18    0x28
-             *   hVDM                   0x1c    0x30
-             *   Sxs                    0x20    0x38
-             *   PebAddressNative       0x80    0xd8
-             *   PebAddressWow64        0x84    0xe0
-             *   ProcessorArchitecture  0x88    0xe4
-             *   sizeof                 0x8c    0xe8
-             *
-             * ProcessHandle is NOT purely a handle: kernel32 packs up to two
-             * flag bits into its low bits (AddToHandle/RemoveFromHandle) and
-             * BaseSrvCreateProcess reads them back out as `Handle & 3` before
-             * masking. Zero-extension preserves them, which is the only
-             * reason the naive widening is right here.
-             *
-             * Sxs is the one field NOT marshalled. BaseSrvCreateProcess never
-             * reads it -- the SxS work belongs to a different API
-             * (BaseSrvSxsCreateActivationContext) -- so widening thirty fields
-             * including four UNICODE_STRINGs whose Buffers are guest pointers
-             * would buy nothing today. It is ZEROED rather than left as
-             * whatever the verbatim copy put there, and the guest is told when
-             * it mattered, so the day the server starts reading it this
-             * announces itself instead of going quiet. */
-            IsCreateProcess = 1 as i32;
-
-            /* Zero first: every byte the server might read is then either a
-             * field written below or a deliberate zero, never leftover. */
-            Wow64pZeroBytes(
-                (B64).offset(WOW64_CSRMSG_BODY64_DATA as isize),
-                WOW64_BCP64_SIZE as u32,
-            );
-
-            WOW64_BCP_WIDEN!(B32, B64, 0x00, 0x00); /* ProcessHandle (+ flag bits)   */
-            WOW64_BCP_WIDEN!(B32, B64, 0x04, 0x08); /* ThreadHandle                  */
-            WOW64_BCP_WIDEN!(B32, B64, 0x08, 0x10); /* ClientId.UniqueProcess        */
-            WOW64_BCP_WIDEN!(B32, B64, 0x0c, 0x18); /* ClientId.UniqueThread         */
-            WOW64_BCP_COPY32!(B32, B64, 0x10, 0x20); /* CreationFlags        (ULONG)  */
-            WOW64_BCP_COPY32!(B32, B64, 0x14, 0x24); /* VdmBinaryType        (ULONG)  */
-            WOW64_BCP_COPY32!(B32, B64, 0x18, 0x28); /* VdmTask              (ULONG)  */
-            WOW64_BCP_WIDEN!(B32, B64, 0x1c, 0x30); /* hVDM                          */
-            WOW64_BCP_WIDEN!(B32, B64, 0x80, 0xd8); /* PebAddressNative              */
-            WOW64_BCP_COPY32!(B32, B64, 0x84, 0xe0); /* PebAddressWow64      (ULONG)  */
-            WOW64_BCP_COPY32!(B32, B64, 0x88, 0xe4); /* ProcessorArchitecture(USHORT) */
-
-            if Wow64pCsrGet32(
-                B32,
-                WOW64_CSRMSG_BODY32_DATA + 0x20,
-            ) != 0 as ULONG
-            {
-                DbgPrint(
-                    b"[WOW64] LPC BasepCreateProcess: Sxs.Flags=%08lx is NOT marshalled (basesrv ignores Sxs today) -- if this starts mattering, widen BASE_SXS_CREATEPROCESS_MSG\n\0"
-                        .as_ptr() as *const i8,
-                    Wow64pCsrGet32(B32, WOW64_CSRMSG_BODY32_DATA + 0x20),
-                );
-            }
-
-            (*Req64).u1.s1.DataLength = (WOW64_CSRMSG_BODY64_DATA + WOW64_BCP64_SIZE) as SHORT;
-        } else if Api == WOW64_CSRAPI_BASEP_CREATETHREAD as ULONG
-            && Data32Len >= 12 as ULONG
-        {
-            /* BASE_CREATE_THREAD { HANDLE ThreadHandle; _CLIENT_ID ClientId; } --
-             * three pointer-width fields in a row, so the verbatim copy handed
-             * csrss a ClientId built from the wrong words and it answered
-             * c0000001; the guest reported CreateThread err 0x1f. MEASURED:
-             *   i386   ThreadHandle=0 UniqueProcess=4  UniqueThread=8  sizeof=12
-             *   amd64  ThreadHandle=0 UniqueProcess=8  UniqueThread=16 sizeof=24
-             * These are handle/id VALUES, not guest pointers, so zero-extending
-             * is the whole conversion. */
-            IsCreateThread = 1 as i32;
-            Wow64pCsrPut64(
-                B64,
-                WOW64_CSRMSG_BODY64_DATA + 0,
-                Wow64pCsrGet32(B32, WOW64_CSRMSG_BODY32_DATA + 0) as ULONGLONG,
-            );
-            Wow64pCsrPut64(
-                B64,
-                WOW64_CSRMSG_BODY64_DATA + 8,
-                Wow64pCsrGet32(B32, WOW64_CSRMSG_BODY32_DATA + 4) as ULONGLONG,
-            );
-            Wow64pCsrPut64(
-                B64,
-                WOW64_CSRMSG_BODY64_DATA + 16,
-                Wow64pCsrGet32(B32, WOW64_CSRMSG_BODY32_DATA + 8) as ULONGLONG,
-            );
-            (*Req64).u1.s1.DataLength = (WOW64_CSRMSG_BODY64_DATA + 24) as SHORT;
         } else if let Some(L) = csr_marshal::api(Api).filter(|l| Data32Len >= l.size32 as ULONG) {
-            /* Every other api with a generated layout row: the body is widened field by
-             * field, and each capture pointer re-aimed into a host-layout copy of the
-             * capture buffer. */
+            /* Every api with a generated layout row (tools/codegen csr-layout reads each
+             * server's dispatch table): the body is widened field by field, and each
+             * capture pointer re-aimed into a host-layout copy of the capture buffer.
+             * Two rows that were hand cases, for what they taught:
+             *   BasepCreateProcess's ProcessHandle carries kernel32's flag bits in its low
+             *   bits (BaseSrvCreateProcess reads `Handle & 3`); widening keeps them.
+             *   BasepCreateThread's verbatim copy built ClientId from the wrong words and
+             *   csrss answered c0000001 (CreateThread err 0x1f). */
             TableApi = Some(L);
             let b32 = core::slice::from_raw_parts(
                 B32.offset(WOW64_CSRMSG_BODY32_DATA as isize),
@@ -7628,17 +7520,10 @@ unsafe extern "C" fn Wow64Manual_NtRequestWaitReplyPort(a: *mut ULONG) -> NTSTAT
                 );
             }
         } else {
-            /* A verbatim body copy is CORRECT when the payload holds no
-             * pointer-width field, and shouting about those trains the reader
-             * to ignore the line that matters. Each entry here was read against
-             * its struct, not assumed:
-             *   0x00010003 BasepExitProcess            { UINT uExitCode; }
-             *   0x0001000c BasepSetProcessShutdownParam{ ULONG Level, Flags; }
-             * (reactos/subsys/win/basemsg.h:113, :219) */
-            if Api != 0x00010003 as ULONG
-                && Api != 0x0001000C as ULONG
-                && !csr_marshal::api_is_opaque(Api)
-            {
+            /* Every api in a server's dispatch table has a row, so this is an api no
+             * server lists (vibeos-codegen's `every_dispatched_api_has_a_row` holds the
+             * line), or a stub handler that reads no body (an opaque row). */
+            if !csr_marshal::api_is_opaque(Api) {
                 DbgPrint(
                     b"[WOW64] LPC: api %08lx has NO payload marshaller \xE2\x80\x94 body copied verbatim, fields past CsrCaptureData may be wrong\n\0"
                         .as_ptr() as *const i8,
@@ -7777,42 +7662,6 @@ unsafe extern "C" fn Wow64Manual_NtRequestWaitReplyPort(a: *mut ULONG) -> NTSTAT
                 (R32).offset(WOW64_CSRMSG_BODY32_DATA as isize),
                 (R64).offset(WOW64_CSRMSG_BODY64_DATA as isize),
                 RepData.wrapping_sub(WOW64_CSRMSG_BODY64_DATA as ULONG) as u32,
-            );
-        }
-
-        if IsCreateProcess != 0 {
-            /* basesrv passes &ClientId to CsrCreateProcess by reference, and
-             * the verbatim reply copy above laid 64-bit words into a struct the
-             * guest reads with 32-bit offsets. kernel32 happens to fill
-             * PROCESS_INFORMATION from its OWN local ClientId rather than from
-             * the reply, so nothing reads this today -- narrow it anyway, so
-             * the guest is not left holding a struct that is wrong in a way
-             * only the next reader discovers. */
-            WOW64_BCP_NARROW!(R32, R64, 0x00, 0x00); /* ProcessHandle                 */
-            WOW64_BCP_NARROW!(R32, R64, 0x04, 0x08); /* ThreadHandle                  */
-            WOW64_BCP_NARROW!(R32, R64, 0x08, 0x10); /* ClientId.UniqueProcess        */
-            WOW64_BCP_NARROW!(R32, R64, 0x0c, 0x18); /* ClientId.UniqueThread         */
-            WOW64_BCP_NARROW!(R32, R64, 0x10, 0x20); /* CreationFlags                 */
-            WOW64_BCP_NARROW!(R32, R64, 0x14, 0x24); /* VdmBinaryType                 */
-            WOW64_BCP_NARROW!(R32, R64, 0x18, 0x28); /* VdmTask                       */
-            WOW64_BCP_NARROW!(R32, R64, 0x1c, 0x30); /* hVDM                          */
-        }
-
-        if IsCreateThread != 0 {
-            Wow64pCsrPut32(
-                R32,
-                WOW64_CSRMSG_BODY32_DATA + 0,
-                Wow64pCsrGet32(R64, WOW64_CSRMSG_BODY64_DATA + 0),
-            );
-            Wow64pCsrPut32(
-                R32,
-                WOW64_CSRMSG_BODY32_DATA + 4,
-                Wow64pCsrGet32(R64, WOW64_CSRMSG_BODY64_DATA + 8),
-            );
-            Wow64pCsrPut32(
-                R32,
-                WOW64_CSRMSG_BODY32_DATA + 8,
-                Wow64pCsrGet32(R64, WOW64_CSRMSG_BODY64_DATA + 16),
             );
         }
 
