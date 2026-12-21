@@ -75,6 +75,62 @@ pub struct format_args {
     pub args: *mut ULONG_PTR,
     pub list: *mut __ms_va_list,
     pub last: i32,
+    /// Inserts (bit n-1 for %n) whose printf spec carries `I64`, on a 32-bit va_list only.
+    /// Their value takes two va_list slots there, so `get_arg` records the slot's address in
+    /// `args[n-1]` and steps the cursor by 8, and `format_insert` reads the 64-bit value from it.
+    pub wide64: [u32; 4],
+}
+
+/// Fixes Wine's `FIXME: handle I64 etc.` (kept by the C): a `%n!I64x!`-style insert passed
+/// through a va_list is 8 bytes on every arch, so on 32-bit it spans two pointer-sized slots,
+/// and reading it as one shifted every later insert (a later `%s` then dereferenced half of
+/// the integer). Windows reads it whole: 64-bit inserts may not use
+/// FORMAT_MESSAGE_ARGUMENT_ARRAY and must come through a va_list. On 64-bit a slot already
+/// holds it, so nothing is marked there; an argument array is left to the caller, as documented.
+fn mark_wide64_inserts(wide64: &mut [u32; 4], f: &[WCHAR]) {
+    if core::mem::size_of::<ULONG_PTR>() >= 8 {
+        return;
+    }
+    let at = |i: usize, c: char| f.get(i) == Some(&(c as WCHAR));
+    let digit = |i: usize| f.get(i).map_or(false, |&c| (c as u32) >= '0' as u32 && (c as u32) <= '9' as u32);
+    let mut i = 0;
+    while i < f.len() {
+        if !at(i, '%') {
+            i += 1;
+            continue;
+        }
+        i += 1;
+        if at(i, '%') {
+            i += 1; // "%%" is a literal percent sign
+            continue;
+        }
+        // %n with n in 1..=99, as format_message parses it.
+        let mut n: u32 = 0;
+        while digit(i) && n < 100 {
+            n = n * 10 + (f[i] as u32 - '0' as u32);
+            i += 1;
+        }
+        if n == 0 || n > 99 || !at(i, '!') {
+            continue;
+        }
+        i += 1;
+        let mut wide = false;
+        while i < f.len() && !at(i, '!') {
+            if at(i, 'I') && at(i + 1, '6') && at(i + 2, '4') {
+                wide = true;
+            }
+            i += 1;
+        }
+        if wide {
+            wide64[((n - 1) / 32) as usize] |= 1 << ((n - 1) % 32);
+        }
+        i += 1;
+    }
+}
+
+#[inline]
+fn is_wide64(wide64: &[u32; 4], nr: i32) -> bool {
+    (1..=99).contains(&nr) && wide64[((nr - 1) / 32) as usize] & (1 << ((nr - 1) % 32)) != 0
 }
 
 #[repr(C)]
@@ -188,7 +244,14 @@ unsafe fn get_arg(
         while nr > (*args).last {
             let fresh21 = (*args).last;
             (*args).last = (*args).last + 1;
-            *(*args).args.offset(fresh21 as isize) = va_arg_ulong_ptr((*args).list);
+            *(*args).args.offset(fresh21 as isize) = if is_wide64(&(*args).wide64, fresh21 + 1) {
+                // Two slots: keep the address, step past both (mark_wide64_inserts).
+                let cur = *(*args).list;
+                *(*args).list = cur.add(8);
+                cur as ULONG_PTR
+            } else {
+                va_arg_ulong_ptr((*args).list)
+            };
         }
     }
     if nr > (*args).last {
@@ -325,7 +388,9 @@ unsafe fn format_insert(
     if insert == -1 && !(*args).list.is_null() {
         (*args).last -= 1;
     }
+    let resolved = if insert == -1 { (*args).last + 1 } else { insert };
     arg = get_arg(insert, flags, args);
+    let wide64_arg = !(*args).list.is_null() && is_wide64(&(*args).wide64, resolved);
 
     if (*format.offset(0) as ::core::ffi::c_int == 'h' as i32
         && *format.offset(1) as ::core::ffi::c_int == 's' as i32)
@@ -433,12 +498,16 @@ unsafe fn format_insert(
             0,
             (size as usize) * core::mem::size_of::<WCHAR>(),
         ) as *mut WCHAR;
-        let mut needed: ::core::ffi::c_int = snprintfW(
-            ret,
-            size as usize,
-            &raw mut fmt as *mut WCHAR,
-            arg,
-        );
+        let mut needed: ::core::ffi::c_int = if wide64_arg {
+            snprintfW(
+                ret,
+                size as usize,
+                &raw mut fmt as *mut WCHAR,
+                core::ptr::read_unaligned(arg as *const u64),
+            )
+        } else {
+            snprintfW(ret, size as usize, &raw mut fmt as *mut WCHAR, arg)
+        };
         if needed == -1 || needed >= size {
             HeapFree(GetProcessHeap(), 0, ret as *mut ::core::ffi::c_void);
             size = if needed + 1 > size * 2 {
@@ -747,6 +816,10 @@ pub unsafe extern "system" fn FormatMessageA(
         return 0;
     }
 
+    if !format_args.list.is_null() {
+        let from_len = strlenW(from as LPCWSTR) as usize;
+        mark_wide64_inserts(&mut format_args.wide64, core::slice::from_raw_parts(from, from_len));
+    }
     target = format_message(0, dwFlags, from as LPCWSTR, &raw mut format_args);
     if !target.is_null() {
         TRACE!("-- %s\n", debugstr_w(target));
@@ -864,6 +937,10 @@ pub unsafe extern "system" fn FormatMessageW(
         return 0;
     }
 
+    if !format_args.list.is_null() {
+        let from_len = strlenW(from as LPCWSTR) as usize;
+        mark_wide64_inserts(&mut format_args.wide64, core::slice::from_raw_parts(from, from_len));
+    }
     target = format_message(1, dwFlags, from as LPCWSTR, &raw mut format_args);
     if !target.is_null() {
         talloced = (strlenW(target) + 1) as DWORD;
