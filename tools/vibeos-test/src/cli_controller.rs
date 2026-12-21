@@ -205,7 +205,12 @@ impl Bindings<'_> {
                 // Which payloads this tree's build-<arch> media carries (Python's
                 // `payload_compile.read_stamp`, already a native operation).
                 let arch = a["arch"].as_str().ok_or("payload_stamp needs an arch")?;
-                let dir = self.repo.join(format!("build-{arch}"));
+                let media = a["media"].as_str().unwrap_or("");
+                let dir = match Path::new(media).parent().filter(|_| !media.is_empty()) {
+                    // VIBEOS_BOOT_MEDIA: the stamp its mastering wrote beside it, if any.
+                    Some(d) => d.to_path_buf(),
+                    None => self.repo.join(format!("build-{arch}")),
+                };
                 Ok(json!(vibeos_build::payload_build::read_stamp(&dir)?))
             }
             "conformance_signatures" => Ok(json!(crate::cli_report::conformance_signatures(
@@ -448,6 +453,20 @@ mod tests {
         .unwrap();
         assert_eq!(
             b.call("payload_stamp", json!({"arch":"amd64"})).unwrap(),
+            json!(["chrome", "kmtest"])
+        );
+        // Supplied media answers with the stamp beside it, not build-<arch>'s.
+        let media = repo.path().join("build-amd64/media-appstorm32");
+        std::fs::create_dir_all(&media).unwrap();
+        std::fs::write(media.join("payload-selection.json"), r#"{"payloads":["appstorm32"]}"#)
+            .unwrap();
+        let iso = media.join("livecd.iso");
+        assert_eq!(
+            b.call("payload_stamp", json!({"arch":"amd64","media":iso})).unwrap(),
+            json!(["appstorm32"])
+        );
+        assert_eq!(
+            b.call("payload_stamp", json!({"arch":"amd64","media":""})).unwrap(),
             json!(["chrome", "kmtest"])
         );
         assert!(b.call("payload_stamp", json!({})).is_err());

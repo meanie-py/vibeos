@@ -864,7 +864,10 @@ pub fn smoke(root: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         wanted.push("doom".into())
     }
     if !wanted.is_empty() {
-        let staged = c.call("payload_stamp", json!({"arch":arch}))?;
+        // Supplied media (the gate's appstorm32 lane) carries its own stamp beside it;
+        // build-<arch>'s describes build-<arch>/livecd.iso, not it.
+        let media = c.env.get("VIBEOS_BOOT_MEDIA").cloned().unwrap_or_default();
+        let staged = c.call("payload_stamp", json!({"arch":arch,"media":media}))?;
         let staged: Vec<String> = serde_json::from_value(staged)?;
         let absent: Vec<_> = wanted
             .iter()
