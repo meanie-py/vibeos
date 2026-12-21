@@ -40,5 +40,49 @@ void WowCbDown__COPYDATASTRUCT(const unsigned char *s, unsigned char *d);
 void WowCbUp__COPYDATASTRUCT(const unsigned char *s, unsigned char *d);
 #define WOW64_CB_SIZE32__COPYDATASTRUCT 12
 #define WOW64_CB_SIZE64__COPYDATASTRUCT 24
+void WowCbDown__EVENTPROC_CALLBACK_ARGUMENTS(const unsigned char *s, unsigned char *d);
+void WowCbUp__EVENTPROC_CALLBACK_ARGUMENTS(const unsigned char *s, unsigned char *d);
+#define WOW64_CB_SIZE32__EVENTPROC_CALLBACK_ARGUMENTS 40
+#define WOW64_CB_SIZE64__EVENTPROC_CALLBACK_ARGUMENTS 64
+void WowCbDown_tagCREATESTRUCTW(const unsigned char *s, unsigned char *d);
+void WowCbUp_tagCREATESTRUCTW(const unsigned char *s, unsigned char *d);
+#define WOW64_CB_SIZE32_tagCREATESTRUCTW 48
+#define WOW64_CB_SIZE64_tagCREATESTRUCTW 80
+void WowCbDown__HOOKPROC_CALLBACK_ARGUMENTS(const unsigned char *s, unsigned char *d);
+void WowCbUp__HOOKPROC_CALLBACK_ARGUMENTS(const unsigned char *s, unsigned char *d);
+#define WOW64_CB_SIZE32__HOOKPROC_CALLBACK_ARGUMENTS 1064
+#define WOW64_CB_SIZE64__HOOKPROC_CALLBACK_ARGUMENTS 1096
+void WowCbDown__HOOKPROC_CBT_CREATEWND_EXTRA_ARGUMENTS(const unsigned char *s, unsigned char *d);
+void WowCbUp__HOOKPROC_CBT_CREATEWND_EXTRA_ARGUMENTS(const unsigned char *s, unsigned char *d);
+#define WOW64_CB_SIZE32__HOOKPROC_CBT_CREATEWND_EXTRA_ARGUMENTS 52
+#define WOW64_CB_SIZE64__HOOKPROC_CBT_CREATEWND_EXTRA_ARGUMENTS 88
+void WowCbDown_tagCWPSTRUCT(const unsigned char *s, unsigned char *d);
+void WowCbUp_tagCWPSTRUCT(const unsigned char *s, unsigned char *d);
+#define WOW64_CB_SIZE32_tagCWPSTRUCT 16
+#define WOW64_CB_SIZE64_tagCWPSTRUCT 32
+void WowCbDown_tagCWPRETSTRUCT(const unsigned char *s, unsigned char *d);
+void WowCbUp_tagCWPRETSTRUCT(const unsigned char *s, unsigned char *d);
+#define WOW64_CB_SIZE32_tagCWPRETSTRUCT 20
+#define WOW64_CB_SIZE64_tagCWPRETSTRUCT 40
+void WowCbDown_tagMSG(const unsigned char *s, unsigned char *d);
+void WowCbUp_tagMSG(const unsigned char *s, unsigned char *d);
+#define WOW64_CB_SIZE32_tagMSG 28
+#define WOW64_CB_SIZE64_tagMSG 48
+void WowCbDown_tagMOUSEHOOKSTRUCT(const unsigned char *s, unsigned char *d);
+void WowCbUp_tagMOUSEHOOKSTRUCT(const unsigned char *s, unsigned char *d);
+#define WOW64_CB_SIZE32_tagMOUSEHOOKSTRUCT 20
+#define WOW64_CB_SIZE64_tagMOUSEHOOKSTRUCT 32
+void WowCbDown_tagMSLLHOOKSTRUCT(const unsigned char *s, unsigned char *d);
+void WowCbUp_tagMSLLHOOKSTRUCT(const unsigned char *s, unsigned char *d);
+#define WOW64_CB_SIZE32_tagMSLLHOOKSTRUCT 24
+#define WOW64_CB_SIZE64_tagMSLLHOOKSTRUCT 32
+void WowCbDown_tagKBDLLHOOKSTRUCT(const unsigned char *s, unsigned char *d);
+void WowCbUp_tagKBDLLHOOKSTRUCT(const unsigned char *s, unsigned char *d);
+#define WOW64_CB_SIZE32_tagKBDLLHOOKSTRUCT 20
+#define WOW64_CB_SIZE64_tagKBDLLHOOKSTRUCT 24
+void WowCbDown_tagCBTACTIVATESTRUCT(const unsigned char *s, unsigned char *d);
+void WowCbUp_tagCBTACTIVATESTRUCT(const unsigned char *s, unsigned char *d);
+#define WOW64_CB_SIZE32_tagCBTACTIVATESTRUCT 8
+#define WOW64_CB_SIZE64_tagCBTACTIVATESTRUCT 16
 
 #endif /* WOW64_CB_AUTOMARSHAL_H */

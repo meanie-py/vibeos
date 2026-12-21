@@ -1364,17 +1364,21 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   a WM_CLOSE spun csrss in `ConSrvConsoleProcessCtrlEvent` holding the console lock (appstorm32
   `20261221-012619-3ZvX6D` wedged at cmd). `ConSrvConnect`'s reconnect branch now gives a repeat connect
   the console the process already has.
-  **Owner:** fex. **Plan:** have csrss start a ctrl thread at a native wow64 entry that runs the
-  guest CtrlRoutine through the CPU layer (a wow64 callback), then drop the native kernel32's
-  console registration (`IsConsoleApp=0`) in WoW64 processes. **Next:** design that thread entry.
+  **Owner:** smp-bringup (from 2026-12-21). **Plan:** forward the guest CtrlRoutine (zero-extend
+  `CSR_CODE`): csrss's `CreateRemoteThread` at a 32-bit start is already diverted to a guest thread
+  by `LdrpDivertWow64Thread` (`ntdll-rust/src/ldr/ldrinit.rs`); then drop the native kernel32's
+  console registration (`IsConsoleApp=0`) in WoW64 processes. **Next:** con32 with a ctrl handler
+  plus `GenerateConsoleCtrlEvent`, before and after.
   **Done when:** a 32-bit console probe's `SetConsoleCtrlHandler` handler sees CTRL_C_EVENT.
 
 - **amd64 net suite: outbound TCP echo-back sometimes never arrives (OPEN flake, filed 2026-12-21
   by fex).** `tests/qemu/test_net.py::test_outbound_tcp_client` sees the connect and send marker but
-  not `MARK_OUT_RECV` ("outbound TCP recv (echo back) did not complete"). Seen 2 times in the last 80
-  amd64 smokes, on unrelated trees: `20261220-164903-mpjm0q` (integration) and
-  `20261221-043949-fhTuB5` (wow64-cmd-window, a con32 payload run). The appstorm32 run on the same
-  media passed net.
+  not `MARK_OUT_RECV` ("outbound TCP recv (echo back) did not complete"). Seen in 3 of the last 120
+  amd64 smokes, on trees that do not touch the netstack: `20261220-164903-mpjm0q` (integration),
+  `20261221-043949-fhTuB5` (wow64-cmd-window, a con32 payload run) and `20261221-073813-CV2noj`
+  (wow64-scm-narrow), where `test_tdi_selftest_roundtrip` failed with it ("TDI SEND/RECEIVE
+  round-trip did not complete (MDL data path)"). Both point at the receive side. Other runs on the
+  same media passed net.
   **Owner:** unassigned (netstack). **Plan:** this entry. **Next:** `farm` the net suite on amd64
   to get a rate and a failing serial with the TDI receive path traced. **Done when:** a 50-run farm
   passes.

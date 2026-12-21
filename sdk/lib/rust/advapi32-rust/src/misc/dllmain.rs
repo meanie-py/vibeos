@@ -24,6 +24,20 @@ pub unsafe extern "system" fn DllMain(
         DLL_PROCESS_ATTACH => {
             DisableThreadLibraryCalls(hinstDll);
             RegInitialize();
+            // A 32-bit advapi32 under WoW64 talks to the 64-bit services.exe,
+            // whose byte-buffer replies need narrowing (service/wow64.rs).
+            #[cfg(target_pointer_width = "32")]
+            {
+                let mut Wow64Info: ULONG_PTR = 0;
+                let Status = NtQueryInformationProcess(
+                    -1isize as HANDLE,
+                    ProcessWow64Information,
+                    core::ptr::addr_of_mut!(Wow64Info) as PVOID,
+                    core::mem::size_of::<ULONG_PTR>() as ULONG,
+                    core::ptr::null_mut(),
+                );
+                crate::service_wow64::set_scm_wow64(NT_SUCCESS(Status) && Wow64Info != 0);
+            }
         }
         DLL_PROCESS_DETACH => {
             CloseLogonLsaHandle();
