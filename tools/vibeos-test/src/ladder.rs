@@ -997,17 +997,27 @@ mod tests {
         }
         // The fixture has no guest sources, so the present guests also read as stale; only
         // the absent entries are this test's.
-        let absent = |todo: Vec<String>| todo.into_iter().filter(|t| t.ends_with("(absent)")).collect::<Vec<_>>();
+        let absent = |todo: Vec<String>| {
+            todo.into_iter()
+                .filter(|t| t.ends_with("(absent)"))
+                .collect::<Vec<_>>()
+        };
         let todo = absent(guests_to_refresh(&c, &repo).unwrap());
         let staged: Vec<String> = c.staged_ladder.iter().map(|(g, _)| g.clone()).collect();
-        let owed: Vec<String> = todo.iter().map(|t| t.split(' ').next().unwrap().to_owned()).collect();
+        let owed: Vec<String> = todo
+            .iter()
+            .map(|t| t.split(' ').next().unwrap().to_owned())
+            .collect();
         assert_eq!(owed, staged, "every absent x86-64 guest is owed");
         // A cold amd64 tree: no build-amd64 importlibs yet, so all of them wait for the first ninja.
         assert_eq!(x64_refresh_deferred(&c, &repo, &todo), todo);
         let lib = repo.join(&c.guest_prereq_x64);
         fs::create_dir_all(lib.parent().unwrap()).unwrap();
         fs::write(&lib, b"").unwrap();
-        assert!(x64_refresh_deferred(&c, &repo, &todo).is_empty(), "after the first ninja, none waits");
+        assert!(
+            x64_refresh_deferred(&c, &repo, &todo).is_empty(),
+            "after the first ninja, none waits"
+        );
         for g in &staged {
             fs::write(repo.join(format!("build-fex-hello/{g}.exe")), b"").unwrap();
         }
