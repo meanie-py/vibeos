@@ -51,6 +51,39 @@ static void write_and_read_back(HANDLE out, const char *what, const char *s)
     check(w && got == len && memcmp(back, s, len) == 0, "  read back", w ? got : GetLastError());
 }
 
+/* Console control events: consrv starts the process's CtrlRoutine with CreateRemoteThread.
+ * For a WoW64 process that routine is the 32-bit kernel32's, forwarded by wow64's CSR
+ * marshaller and run as a guest thread by the loader's WoW64 divert, so this handler runs
+ * on a new 32-bit thread. Before that, the address was withheld and the event never arrived. */
+static HANDLE ctrl_seen;
+static volatile LONG ctrl_type = -1;
+static volatile DWORD ctrl_tid;
+
+static BOOL WINAPI ctrl_handler(DWORD type)
+{
+    ctrl_type = (LONG)type;
+    ctrl_tid = GetCurrentThreadId();
+    SetEvent(ctrl_seen);
+    return TRUE; /* handled: the default handler would end the process */
+}
+
+static void ctrl_event(DWORD type, const char *what)
+{
+    DWORD w;
+    BOOL r;
+
+    ctrl_type = -1;
+    ResetEvent(ctrl_seen);
+    r = GenerateConsoleCtrlEvent(type, 0);
+    check(r, what, r ? 0 : GetLastError());
+    if (!r)
+        return;
+    w = WaitForSingleObject(ctrl_seen, 15000);
+    check(w == WAIT_OBJECT_0 && ctrl_type == (LONG)type, "  handler saw it", w == WAIT_OBJECT_0 ? (unsigned long)ctrl_type : w);
+    if (w == WAIT_OBJECT_0)
+        SAY("  handler ran on thread %lu (main %lu)\n", ctrl_tid, GetCurrentThreadId());
+}
+
 int main(void)
 {
     char big[201], title[64];
@@ -101,6 +134,15 @@ int main(void)
     memset(title, 0, sizeof(title));
     i = (int)GetConsoleTitleA(title, sizeof(title));
     check(i > 0 && strcmp(title, "con32 WoW64 console probe") == 0, "  title round trip", (unsigned long)i);
+
+    ctrl_seen = CreateEventA(NULL, TRUE, FALSE, NULL);
+    r = SetConsoleCtrlHandler(NULL, FALSE); /* clear the inherited ignore-CTRL_C flag */
+    check(r, "SetConsoleCtrlHandler(NULL, FALSE)", r ? 0 : GetLastError());
+    r = SetConsoleCtrlHandler(ctrl_handler, TRUE);
+    check(r, "SetConsoleCtrlHandler", r ? 0 : GetLastError());
+    ctrl_event(CTRL_C_EVENT, "GenerateConsoleCtrlEvent(CTRL_C)");
+    ctrl_event(CTRL_BREAK_EVENT, "GenerateConsoleCtrlEvent(CTRL_BREAK)");
+    SetConsoleCtrlHandler(ctrl_handler, FALSE);
 
     r = FreeConsole();
     check(r, "FreeConsole", r ? 0 : GetLastError());

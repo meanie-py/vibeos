@@ -2,58 +2,25 @@
 //!
 //! 64<->32 marshallers for win32k WINDOWPROC callback payloads (the KeUserModeCallback
 //! direction). Field offsets come from clang record-layout dumps at both the 32-bit and
-//! the 64-bit Windows targets. wow64_callback dispatches Down/Up around the guest call.
+//! the 64-bit Windows targets. wow64_callback walks them with `cb_down`/`cb_up` around the guest call.
 //! The same walk writes dll/win32/wow64/wow64_cb_automarshal.{c,h}, the pre-port C.
 //!
 //! Regenerate:  tools/codegen marshal gen-callback
 
-use core::ffi::{c_uchar, c_uint};
+use core::ffi::c_uint;
 
 pub type ULONG = u32;
 pub type LONG = i32;
 pub type LONGLONG = i64;
 
-#[inline(always)]
-unsafe fn WowCbCpy(d: *mut u8, s: *const u8, n: usize) {
-    core::ptr::copy_nonoverlapping(s, d, n)
-}
-
-#[inline(always)]
-unsafe fn WowCbZero(d: *mut u8, n: usize) {
-    core::ptr::write_bytes(d, 0, n)
-}
-
-/// 4 -> 8 sign-extend (handles: pseudo/special values like HWND_TOPMOST(-1) are only
-/// correct sign-extended).
-#[inline(always)]
-unsafe fn WowCbSx(d: *mut u8, s: *const u8) {
-    let w = (s as *const i32).read_unaligned() as i64;
-    (d as *mut i64).write_unaligned(w)
-}
-
-/// 4 -> 8 zero-extend: pointers and ULONG_PTR-style fields (itemData, dwData).
-#[inline(always)]
-unsafe fn WowCbZx(d: *mut u8, s: *const u8) {
-    let w = (s as *const u32).read_unaligned() as u64;
-    (d as *mut u64).write_unaligned(w)
-}
-
-/// 8 -> 4 narrow.
-#[inline(always)]
-unsafe fn WowCbNx(d: *mut u8, s: *const u8) {
-    WowCbCpy(d, s, 4)
-}
-
-pub type WOW64_CB_MARSHAL_FN = unsafe extern "C" fn(*const c_uchar, *mut c_uchar);
-
+/// One message whose lParam payload differs between the widths, and the layout that
+/// narrows (`cb_down`) and widens (`cb_up`) it.
 #[derive(Copy, Clone)]
-#[repr(C)]
 pub struct _WOW64_CB_MARSHAL {
     pub Msg: c_uint,
     pub Size32: c_uint,
     pub Size64: c_uint,
-    pub Down: Option<WOW64_CB_MARSHAL_FN>,
-    pub Up: Option<WOW64_CB_MARSHAL_FN>,
+    pub Layout: &'static CbLayout,
 }
 pub type WOW64_CB_MARSHAL = _WOW64_CB_MARSHAL;
 pub type PWOW64_CB_MARSHAL = *mut WOW64_CB_MARSHAL;
@@ -161,134 +128,6 @@ pub const WOW64_CB_SIZE32_tagKBDLLHOOKSTRUCT: i32 = 20;
 pub const WOW64_CB_SIZE64_tagKBDLLHOOKSTRUCT: i32 = 24;
 pub const WOW64_CB_SIZE32_tagCBTACTIVATESTRUCT: i32 = 8;
 pub const WOW64_CB_SIZE64_tagCBTACTIVATESTRUCT: i32 = 16;
-
-// struct tagDRAWITEMSTRUCT: 32-bit 48b <-> 64-bit 64b
-pub unsafe extern "C" fn WowCbDown_tagDRAWITEMSTRUCT(s: *const u8, d: *mut u8) {
-    WowCbZero(d, 48);
-    WowCbCpy(d.add(0), s.add(0), 4); // CtlType
-    WowCbCpy(d.add(4), s.add(4), 4); // CtlID
-    WowCbCpy(d.add(8), s.add(8), 4); // itemID
-    WowCbCpy(d.add(12), s.add(12), 4); // itemAction
-    WowCbCpy(d.add(16), s.add(16), 4); // itemState
-    WowCbNx(d.add(20), s.add(24)); // hwndItem
-    WowCbNx(d.add(24), s.add(32)); // hDC
-    WowCbCpy(d.add(28), s.add(40), 16); // rcItem
-    WowCbNx(d.add(44), s.add(56)); // itemData
-}
-
-pub unsafe extern "C" fn WowCbUp_tagDRAWITEMSTRUCT(s: *const u8, d: *mut u8) {
-    WowCbCpy(d.add(0), s.add(0), 4); // CtlType
-    WowCbCpy(d.add(4), s.add(4), 4); // CtlID
-    WowCbCpy(d.add(8), s.add(8), 4); // itemID
-    WowCbCpy(d.add(12), s.add(12), 4); // itemAction
-    WowCbCpy(d.add(16), s.add(16), 4); // itemState
-    WowCbSx(d.add(24), s.add(20)); // hwndItem
-    WowCbSx(d.add(32), s.add(24)); // hDC
-    WowCbCpy(d.add(40), s.add(28), 16); // rcItem
-    WowCbZx(d.add(56), s.add(44)); // itemData
-}
-
-// struct tagMEASUREITEMSTRUCT: 32-bit 24b <-> 64-bit 32b
-pub unsafe extern "C" fn WowCbDown_tagMEASUREITEMSTRUCT(s: *const u8, d: *mut u8) {
-    WowCbZero(d, 24);
-    WowCbCpy(d.add(0), s.add(0), 4); // CtlType
-    WowCbCpy(d.add(4), s.add(4), 4); // CtlID
-    WowCbCpy(d.add(8), s.add(8), 4); // itemID
-    WowCbCpy(d.add(12), s.add(12), 4); // itemWidth
-    WowCbCpy(d.add(16), s.add(16), 4); // itemHeight
-    WowCbNx(d.add(20), s.add(24)); // itemData
-}
-
-pub unsafe extern "C" fn WowCbUp_tagMEASUREITEMSTRUCT(s: *const u8, d: *mut u8) {
-    WowCbCpy(d.add(0), s.add(0), 4); // CtlType
-    WowCbCpy(d.add(4), s.add(4), 4); // CtlID
-    WowCbCpy(d.add(8), s.add(8), 4); // itemID
-    WowCbCpy(d.add(12), s.add(12), 4); // itemWidth
-    WowCbCpy(d.add(16), s.add(16), 4); // itemHeight
-    WowCbZx(d.add(24), s.add(20)); // itemData
-}
-
-// struct tagHELPINFO: 32-bit 28b <-> 64-bit 40b
-pub unsafe extern "C" fn WowCbDown_tagHELPINFO(s: *const u8, d: *mut u8) {
-    WowCbZero(d, 28);
-    WowCbCpy(d.add(0), s.add(0), 4); // cbSize
-    WowCbCpy(d.add(4), s.add(4), 4); // iContextType
-    WowCbCpy(d.add(8), s.add(8), 4); // iCtrlId
-    WowCbNx(d.add(12), s.add(16)); // hItemHandle
-    WowCbNx(d.add(16), s.add(24)); // dwContextId
-    WowCbCpy(d.add(20), s.add(32), 8); // MousePos
-}
-
-pub unsafe extern "C" fn WowCbUp_tagHELPINFO(s: *const u8, d: *mut u8) {
-    WowCbCpy(d.add(0), s.add(0), 4); // cbSize
-    WowCbCpy(d.add(4), s.add(4), 4); // iContextType
-    WowCbCpy(d.add(8), s.add(8), 4); // iCtrlId
-    WowCbSx(d.add(16), s.add(12)); // hItemHandle
-    WowCbZx(d.add(24), s.add(16)); // dwContextId
-    WowCbCpy(d.add(32), s.add(20), 8); // MousePos
-}
-
-// struct tagMDINEXTMENU: 32-bit 12b <-> 64-bit 24b
-pub unsafe extern "C" fn WowCbDown_tagMDINEXTMENU(s: *const u8, d: *mut u8) {
-    WowCbZero(d, 12);
-    WowCbNx(d.add(0), s.add(0)); // hmenuIn
-    WowCbNx(d.add(4), s.add(8)); // hmenuNext
-    WowCbNx(d.add(8), s.add(16)); // hwndNext
-}
-
-pub unsafe extern "C" fn WowCbUp_tagMDINEXTMENU(s: *const u8, d: *mut u8) {
-    WowCbSx(d.add(0), s.add(0)); // hmenuIn
-    WowCbSx(d.add(8), s.add(4)); // hmenuNext
-    WowCbSx(d.add(16), s.add(8)); // hwndNext
-}
-
-// struct _WINDOWPOS: 32-bit 28b <-> 64-bit 40b
-pub unsafe extern "C" fn WowCbDown__WINDOWPOS(s: *const u8, d: *mut u8) {
-    WowCbZero(d, 28);
-    WowCbNx(d.add(0), s.add(0)); // hwnd
-    WowCbNx(d.add(4), s.add(8)); // hwndInsertAfter
-    WowCbCpy(d.add(8), s.add(16), 4); // x
-    WowCbCpy(d.add(12), s.add(20), 4); // y
-    WowCbCpy(d.add(16), s.add(24), 4); // cx
-    WowCbCpy(d.add(20), s.add(28), 4); // cy
-    WowCbCpy(d.add(24), s.add(32), 4); // flags
-}
-
-pub unsafe extern "C" fn WowCbUp__WINDOWPOS(s: *const u8, d: *mut u8) {
-    WowCbSx(d.add(0), s.add(0)); // hwnd
-    WowCbSx(d.add(8), s.add(4)); // hwndInsertAfter
-    WowCbCpy(d.add(16), s.add(8), 4); // x
-    WowCbCpy(d.add(20), s.add(12), 4); // y
-    WowCbCpy(d.add(24), s.add(16), 4); // cx
-    WowCbCpy(d.add(28), s.add(20), 4); // cy
-    WowCbCpy(d.add(32), s.add(24), 4); // flags
-}
-
-// struct tagNCCALCSIZE_PARAMS: 32-bit 52b <-> 64-bit 56b
-pub unsafe extern "C" fn WowCbDown_tagNCCALCSIZE_PARAMS(s: *const u8, d: *mut u8) {
-    WowCbZero(d, 52);
-    WowCbCpy(d.add(0), s.add(0), 48); // rgrc
-    WowCbNx(d.add(48), s.add(48)); // lppos
-}
-
-pub unsafe extern "C" fn WowCbUp_tagNCCALCSIZE_PARAMS(s: *const u8, d: *mut u8) {
-    WowCbCpy(d.add(0), s.add(0), 48); // rgrc
-    // lppos: kernel pointer preserved (guest value is scratch)
-}
-
-// struct tagCOPYDATASTRUCT: 32-bit 12b <-> 64-bit 24b
-pub unsafe extern "C" fn WowCbDown_tagCOPYDATASTRUCT(s: *const u8, d: *mut u8) {
-    WowCbZero(d, 12);
-    WowCbNx(d.add(0), s.add(0)); // dwData
-    WowCbCpy(d.add(4), s.add(8), 4); // cbData
-    WowCbNx(d.add(8), s.add(16)); // lpData
-}
-
-pub unsafe extern "C" fn WowCbUp_tagCOPYDATASTRUCT(s: *const u8, d: *mut u8) {
-    WowCbZx(d.add(0), s.add(0)); // dwData
-    WowCbCpy(d.add(8), s.add(4), 4); // cbData
-    WowCbZx(d.add(16), s.add(8)); // lpData
-}
 
 pub static WOW64_CB_LAYOUT_tagDRAWITEMSTRUCT: CbLayout = CbLayout {
     size32: 48,
@@ -519,19 +358,14 @@ pub static WOW64_CB_LAYOUT_tagCBTACTIVATESTRUCT: CbLayout = CbLayout {
 };
 
 static Wow64CbMarshalTable: [WOW64_CB_MARSHAL; 6] = [
-    WOW64_CB_MARSHAL { Msg: 0x002B /* WM_DRAWITEM */, Size32: 48, Size64: 64, Down: Some(WowCbDown_tagDRAWITEMSTRUCT), Up: Some(WowCbUp_tagDRAWITEMSTRUCT) },
-    WOW64_CB_MARSHAL { Msg: 0x002C /* WM_MEASUREITEM */, Size32: 24, Size64: 32, Down: Some(WowCbDown_tagMEASUREITEMSTRUCT), Up: Some(WowCbUp_tagMEASUREITEMSTRUCT) },
-    WOW64_CB_MARSHAL { Msg: 0x0053 /* WM_HELP */, Size32: 28, Size64: 40, Down: Some(WowCbDown_tagHELPINFO), Up: Some(WowCbUp_tagHELPINFO) },
-    WOW64_CB_MARSHAL { Msg: 0x0213 /* WM_NEXTMENU */, Size32: 12, Size64: 24, Down: Some(WowCbDown_tagMDINEXTMENU), Up: Some(WowCbUp_tagMDINEXTMENU) },
-    WOW64_CB_MARSHAL { Msg: 0x0046 /* WM_WINDOWPOSCHANGING */, Size32: 28, Size64: 40, Down: Some(WowCbDown__WINDOWPOS), Up: Some(WowCbUp__WINDOWPOS) },
-    WOW64_CB_MARSHAL { Msg: 0x0047 /* WM_WINDOWPOSCHANGED */, Size32: 28, Size64: 40, Down: Some(WowCbDown__WINDOWPOS), Up: Some(WowCbUp__WINDOWPOS) },
+    WOW64_CB_MARSHAL { Msg: 0x002B /* WM_DRAWITEM */, Size32: 48, Size64: 64, Layout: &WOW64_CB_LAYOUT_tagDRAWITEMSTRUCT },
+    WOW64_CB_MARSHAL { Msg: 0x002C /* WM_MEASUREITEM */, Size32: 24, Size64: 32, Layout: &WOW64_CB_LAYOUT_tagMEASUREITEMSTRUCT },
+    WOW64_CB_MARSHAL { Msg: 0x0053 /* WM_HELP */, Size32: 28, Size64: 40, Layout: &WOW64_CB_LAYOUT_tagHELPINFO },
+    WOW64_CB_MARSHAL { Msg: 0x0213 /* WM_NEXTMENU */, Size32: 12, Size64: 24, Layout: &WOW64_CB_LAYOUT_tagMDINEXTMENU },
+    WOW64_CB_MARSHAL { Msg: 0x0046 /* WM_WINDOWPOSCHANGING */, Size32: 28, Size64: 40, Layout: &WOW64_CB_LAYOUT__WINDOWPOS },
+    WOW64_CB_MARSHAL { Msg: 0x0047 /* WM_WINDOWPOSCHANGED */, Size32: 28, Size64: 40, Layout: &WOW64_CB_LAYOUT__WINDOWPOS },
 ];
 
-pub unsafe extern "C" fn Wow64CbFindMarshal(Msg: c_uint) -> *const WOW64_CB_MARSHAL {
-    for m in &Wow64CbMarshalTable {
-        if m.Msg == Msg {
-            return m;
-        }
-    }
-    core::ptr::null()
+pub fn Wow64CbFindMarshal(Msg: c_uint) -> Option<&'static WOW64_CB_MARSHAL> {
+    Wow64CbMarshalTable.iter().find(|m| m.Msg == Msg)
 }

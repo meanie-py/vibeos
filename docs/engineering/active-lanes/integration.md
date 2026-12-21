@@ -226,6 +226,17 @@ Resolve them; do not bounce them. You can read both sides and both lanes' intent
 4. If you cannot tell which lane broke it, bisect by lanes (half the batch per new branch),
    not by commits.
 
+## Recovered cells
+
+A lane that passes only on a retry is green, but its first attempt is kept: `summary.json`'s
+`matrix.<lane>.first_attempt` holds the classification, run dir, signature and origin
+(`guest` or `host`), and the gate's `recovered` stage lists every such lane as
+`<lane>: <signature> [<origin>] (<run_dir>) NEW|known: ...`. NEW means the signature is in
+neither the flake ledger from before the gate nor the roadmap's "Known bugs & flakes" (the
+stage then warns). Copy every `recovered` line into the landing report; for a NEW guest one,
+file a roadmap entry or message the owning lane with the run dir. Retries are how two OS bugs
+hid for days in December 2026 (`first_attempt.rs` has the story).
+
 A lane should rarely bounce. When one does, say why in the message so the lane can fix the
 cause, not just the instance.
 

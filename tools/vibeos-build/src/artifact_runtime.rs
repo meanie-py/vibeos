@@ -100,6 +100,28 @@ fn action_key(v: &str) -> bool {
         && v.bytes()
             .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
+/// Next to a cargo consumer's archives, in its build script's OUT_DIR
+/// (`body-storage/refs/<ref id>.json`): which action its lane ref names, for the cell cache.
+/// A hit restores the cell without running this script, so the cache records these rows
+/// with the entry and binds them again when it restores, or GC would collect a body the
+/// lane still links (vibeos-test's cell_cache.rs, STORE_REFS).
+fn remember_ref(consumer: &str, action: &str, archive: &Path, reference: &Path) -> Result<()> {
+    let Some(out) = consumer.strip_prefix("cargo:").and_then(|r| r.split('|').nth(1)) else {
+        return Ok(());
+    };
+    let dir = Path::new(out).join("body-storage/refs");
+    if !Path::new(out).is_dir() {
+        return Ok(()); // a consumer named without a build script (tests, tools)
+    }
+    fs::create_dir_all(&dir)?;
+    let name = reference.file_name().ok_or_else(|| fail("a durable reference without a file name"))?;
+    let path = dir.join(name);
+    let tmp = path.with_extension(format!("tmp.{}", std::process::id()));
+    let row = json!({"consumer":consumer,"action_key":action,"archive":archive});
+    fs::write(&tmp, inputs::canonical(&row)?)?;
+    fs::rename(&tmp, &path)?;
+    Ok(())
+}
 pub fn supervisor_config(path: &Path) -> Result<Value> {
     let v = read_json(path)?;
     if v["schema"] != SCHEMA {
@@ -1174,6 +1196,7 @@ fn request_inner<H: RuntimeHost>(
         let reference = store
             .bind(&repo.to_string_lossy(), consumer, expected, &session)
             .map_err(se)?;
+        remember_ref(consumer, expected, &handle.blob_path().map_err(se)?, &reference)?;
         let peak = builds
             .iter()
             .filter_map(|r| r["sampled_target_peak_allocated_bytes"].as_u64())

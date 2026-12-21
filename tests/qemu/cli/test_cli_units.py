@@ -3544,6 +3544,40 @@ def test_gate_flake_recovers_on_retry(tmp_path, monkeypatch):
     assert any(k.startswith("amd64:") and "-r" in k for k in fake.calls), fake.calls
 
 
+def test_gate_keeps_a_recovered_lanes_first_attempt(tmp_path, monkeypatch):
+    """A retry that passes used to replace the first attempt, leaving only "first pass was
+    <class>": an MmMdl wedge and the known tebswitch32 hang both read CONFORMANCE_RED, and two
+    OS bugs hid behind it for days (analyst audit, 2026-12-21). The summary must keep the first
+    attempt's signature, run dir and origin, and the report must flag a NEW signature."""
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))  # an empty flake ledger: nothing is seen before
+    monkeypatch.setenv("VIBEOS_ROOT", str(home))
+    monkeypatch.setattr("tests.qemu.cli.artifacts.ARTIFACT_ROOT", tmp_path)
+    fake = _fake_smoke({"amd64": ["KNOWN_FLAKE", "OK"]})
+    monkeypatch.setattr(gate_mod, "_smoke_once", fake)
+    assert gate_mod.gate(_gate_args(arches="amd64", no_conformance=True), tmp_path) == 0
+    (summary_path,) = tmp_path.glob("*-gate-*/summary.json")
+    summary = json.loads(summary_path.read_text())
+    cell = summary["matrix"]["amd64"]
+    assert cell["recovered"] is True
+    first = cell["first_attempt"]
+    assert first["classification"] == "KNOWN_FLAKE"
+    assert first["run_dir"].endswith("-a1"), first
+    assert first["signature"] == "KNOWN_FLAKE | KNOWN_FLAKE detail", first
+    assert first["origin"] == "host", first  # the fake boot wrote no serial
+    stages = {st["name"]: st for st in summary["stages"]}
+    smoke = stages["smoke:amd64"]
+    assert any(
+        line.startswith("first pass: KNOWN_FLAKE | KNOWN_FLAKE detail (")
+        for line in smoke["salient"]
+    ), smoke
+    rec = stages["recovered"]
+    assert rec["status"] == "warn", rec
+    assert rec["salient"][0].startswith("amd64: KNOWN_FLAKE | KNOWN_FLAKE detail [host] ("), rec
+    assert rec["salient"][0].endswith(" NEW"), rec
+
+
 def test_gate_bugcheck_not_retried(tmp_path, monkeypatch):
     monkeypatch.setattr("tests.qemu.cli.artifacts.ARTIFACT_ROOT", tmp_path)
     fake = _fake_smoke({"i386": ["OK"], "amd64": ["BUGCHECK"], "arm64": ["OK"]})
