@@ -234,6 +234,40 @@ pub fn untracked_glob_inputs(repo: &Path, arch: &str) -> Result<Vec<String>> {
         .collect())
 }
 
+/// Drop cargo's fingerprints from every cargo target tree in `snapshot`; returns how many
+/// fingerprint dirs went.
+///
+/// A whole-cell cache hit restores a cell's image, depfile and marker without running cargo,
+/// so the cell's target dir keeps the build-script binaries, `output` and fingerprints of the
+/// last commit that really built it in the publishing tree. A seeded lane dates unchanged
+/// sources to the published commit, so when such a cell later misses there, cargo finds the
+/// old fingerprints fresh and runs the OLD build script: seeded lanes linked pcix/secur32
+/// with a build.rs from 12-20 that still embedded rust_varargs_shim (2026-12-21,
+/// vibeos-pagein-iosb2, 20261221-110134-p65XfY). Without fingerprints cargo rebuilds a
+/// missed cell's units and reruns its scripts from the lane's own sources; a hit never runs
+/// cargo, so it is unaffected. Compiles still come from sccache.
+fn drop_cargo_fingerprints(snapshot: &Path, trees: &[PathBuf]) -> Result<usize> {
+    let mut dropped = 0;
+    for tree in trees.iter().filter(|t| t.starts_with(TARGETS)) {
+        // <cell>/release/.fingerprint (host: build scripts, proc macros) and
+        // <cell>/<triple>/release/.fingerprint (target units, build-script runs).
+        let cell = snapshot.join(tree);
+        let mut dirs = vec![cell.join("release/.fingerprint")];
+        if let Ok(entries) = fs::read_dir(&cell) {
+            for e in entries.flatten() {
+                dirs.push(e.path().join("release/.fingerprint"));
+            }
+        }
+        dirs.sort();
+        dirs.dedup();
+        for dir in dirs.iter().filter(|d| d.is_dir()) {
+            at(dir, fs::remove_dir_all(dir))?;
+            dropped += 1;
+        }
+    }
+    Ok(dropped)
+}
+
 /// Publish this worktree's finished `arch` build. The caller holds the build dir's lock.
 pub fn publish(repo: &Path, arch: &str, root: &Path, store: &Path) -> Result<Value> {
     let commit = clean_commit(repo)?;
@@ -252,6 +286,7 @@ pub fn publish(repo: &Path, arch: &str, root: &Path, store: &Path) -> Result<Val
     }
     let trees = trees(repo, arch)?;
     clone_trees(repo, &new, &trees)?;
+    let fingerprints_dropped = drop_cargo_fingerprints(&new, &trees)?;
     let stamps: Vec<PathBuf> = STAMPS.iter().map(PathBuf::from).collect();
     clone_trees(repo, &new, &stamps)?;
     if clean_commit(repo)? != commit {
@@ -262,6 +297,7 @@ pub fn publish(repo: &Path, arch: &str, root: &Path, store: &Path) -> Result<Val
         "worktree": repo, "trees": trees, "archives": share_archives(store, repo, &live, arch)?,
         "livecd_sha256": built["boot_media_sha"],
         "untracked_glob_inputs": untracked_glob_inputs(repo, arch)?,
+        "fingerprint_dirs_dropped": fingerprints_dropped,
         "published": SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs()),
     });
     let path = new.join("seed.json");
@@ -565,6 +601,31 @@ mod tests {
             write(&a, s, "{}");
         }
         (tmp, a, b, seeds)
+    }
+
+    #[test]
+    fn the_snapshot_keeps_no_cargo_fingerprint_and_the_publisher_keeps_its_own() {
+        let (_tmp, a, _b, seeds) = lanes();
+        let cell = "sdk/lib/rust/target/cell-link-v1-i386-0";
+        for f in [
+            "release/.fingerprint/pcix-cargo-1/run-build-script-build",
+            "release/build/pcix-cargo-1/build-script-build",
+            "i686-pc-windows-gnu/release/.fingerprint/pcix-cargo-2/lib-pcix",
+            "i686-pc-windows-gnu/release/deps/libpcix.rlib",
+        ] {
+            write(&a, &format!("{cell}/{f}"), "old");
+        }
+        let record = publish(&a, "i386", &seeds, &seeds.join("store")).unwrap();
+        assert_eq!(record["fingerprint_dirs_dropped"], 2);
+        let snap = seeds.join("i386").join(cell);
+        assert!(!snap.join("release/.fingerprint").exists());
+        assert!(!snap.join("i686-pc-windows-gnu/release/.fingerprint").exists());
+        assert!(snap.join("release/build/pcix-cargo-1/build-script-build").is_file());
+        assert!(snap.join("i686-pc-windows-gnu/release/deps/libpcix.rlib").is_file());
+        assert!(
+            a.join(cell).join("release/.fingerprint/pcix-cargo-1/run-build-script-build").is_file(),
+            "the publishing tree is not touched"
+        );
     }
 
     #[test]
