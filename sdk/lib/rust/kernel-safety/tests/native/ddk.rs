@@ -288,6 +288,7 @@ pub fn KeReleaseSemaphore(_: PKSEMAPHORE, boost: i32, adjustment: i32, wait: u8)
 
 pub struct _IO_STATUS_BLOCK {
     pub __bindgen_anon_1: IoResult,
+    pub Information: u64,
 }
 pub struct IoResult {
     pub Status: i32,
