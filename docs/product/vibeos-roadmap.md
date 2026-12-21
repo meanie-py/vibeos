@@ -1339,6 +1339,23 @@ The committed home for open bugs (was: agent MEMORY.md, which other agents never
 Field-manual § pointers hold the full writeups. **Update on state change.**
 Each open entry ends with its owner, plan, next step and done-criterion.
 
+- **Out of memory: three places can still wait forever or retry without end (OPEN, filed 2026-12-21
+  by smp-bringup; from reading the code, none seen in a run).** Page-out now skips a page when a
+  process's address space lock or the section segment lock is held (`mm/rmap.rs`), which removed the
+  common deadlock: the holder waits for the balancer, and the balancer waits for the holder. What is left:
+  (1) after writing a dirty private page to the pagefile, `MmPageOutPhysicalAddress` retakes the
+  address space lock and blocks. No livecd has a pagefile; an installed system with one does.
+  (2) After writing back a dirty mapped-file page, `MmCheckDirtySegment` (`mm/section.rs`) retakes
+  the segment lock and blocks. This one needs no pagefile. Neither can just skip: the page is
+  half-way through its state change.
+  (3) `MiMakeSystemAddressValid` cannot fail. If the only pages left belong to the process whose lock
+  the caller holds, it retries for good. It no longer stops anyone else, but that thread never gets
+  an out-of-memory status.
+  **Owner:** smp-bringup. **Plan:** allocate the page table pages before taking the lock, or give
+  `MiMakeSystemAddressValid` a status its callers handle; either one removes the waiting holder, and
+  so (1) and (2) with it. **Next:** list its callers and what each can undo.
+  **Done when:** no thread waits for the balancer while holding a lock that page-out takes.
+
 - **WoW64 CSR marshalling: BASESRV and USERSRV are still hand cases (OPEN, filed 2026-12-20 by
   fex).** CONSRV now goes through a generated table (`wow64-rust/src/wow64/csr_layout.rs`, from
   `tools/codegen csr-layout`; the `committed_drift` lint re-runs the generator against clang's
@@ -4916,6 +4933,10 @@ Each open entry ends with its owner, plan, next step and done-criterion.
     `MmMdl: OK -> TIMEOUT`, and every kmtest after it (MmSection, MmReservedMapping*, Npfs*,
     61 in all) went NO-END, i.e. the guest hung inside MmMdl. The retry passed. The branch
     changed only user-mode msi/rpcrt4, and the host was under heavy multi-lane build load.
+    **2026-12-21, suspected cause:** the balancer blocked on an address space lock whose holder was
+    waiting for the balancer. Page-out now skips such pages; kmtest MmMdl's
+    `TestTrimWithLockedProcess` fails without that and passes with it. Neither hang left a stack, so
+    the link to them is unproven.
   Deterministic-vs-flaky is only separable because rounds are repeated on one frozen media and
   recorded per-round; a single sweep reports all five of these identically.
 - **`mscms-rust` — being integrated on the `integration` lane, NOT a bug.** Surfaced
