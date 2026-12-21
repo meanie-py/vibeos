@@ -970,16 +970,21 @@ function(set_target_cpp_properties _target)
     endif()
 endfunction()
 
-# `usermode`: every livecd dependency except kernel-mode, native and boot-loader ones, with no
+# `usermode`: every livecd dependency except kernel-mode and boot-loader ones, with no
 # media image. It is what another arch consumes from this tree -- amd64's SysWOW64 closure
 # and system32 twins, the ladder guests, arm64's FEX staging all read build-i386's user-mode
 # PEs -- so i386 can be built without its kernel (x64-primary-plan.md, Cut plan step 2).
 # livecd's MANUALLY_ADDED_DEPENDENCIES holds every edge, both add_cd_file(TARGET) and the
-# cargo cells' by-hand add_dependencies. A C module is classified by REACTOS_MODULE_TYPE
-# (NATIVE_MODULE_TYPES = kernel-mode + native), a cargo cell by its add_cargo_module KIND.
+# cargo cells' by-hand add_dependencies. A C module is classified by REACTOS_MODULE_TYPE, a
+# cargo cell by its add_cargo_module KIND. Native-subsystem images (smss, csrss: nativecui /
+# KIND native) run in USER mode and stay: amd64's system32-twins pass reads every i386
+# system32 program's PE header to skip exactly those, so a tree without them cannot be
+# configured against (measured: "system32 twin csrss.exe: No such file"). KIND native also
+# covers rosload, the boot loader, which is dropped by name below.
 # Deferred to the end of the top-level directory, when every edge and type is known.
-set(VIBEOS_NON_USER_CARGO_KINDS kerneldll kernelmodedriver kmdfdriver wdmdriver kernelexe native efi biosloader)
-set(VIBEOS_BOOT_IMAGE_TARGETS efisys uefildr isoboot isombr bcd_hive)
+set(VIBEOS_KERNEL_MODULE_TYPES kernel kerneldll kernelmodedriver kmdfdriver wdmdriver)
+set(VIBEOS_NON_USER_CARGO_KINDS kerneldll kernelmodedriver kmdfdriver wdmdriver kernelexe efi biosloader)
+set(VIBEOS_BOOT_IMAGE_TARGETS efisys uefildr isoboot isombr bcd_hive rosload)
 function(vibeos_add_usermode_target)
     get_target_property(_targets livecd MANUALLY_ADDED_DEPENDENCIES)
     list(REMOVE_DUPLICATES _targets)
@@ -989,7 +994,7 @@ function(vibeos_add_usermode_target)
     foreach(_t ${_targets})
         get_target_property(_type ${_t} REACTOS_MODULE_TYPE)
         get_target_property(_kind ${_t} VIBEOS_CARGO_KIND)
-        if((_type AND _type IN_LIST NATIVE_MODULE_TYPES)
+        if((_type AND _type IN_LIST VIBEOS_KERNEL_MODULE_TYPES)
            OR (_kind AND _kind IN_LIST VIBEOS_NON_USER_CARGO_KINDS)
            OR _t IN_LIST VIBEOS_BOOT_IMAGE_TARGETS)
             list(APPEND _dropped ${_t})
@@ -1009,5 +1014,5 @@ function(vibeos_add_usermode_target)
     string(REPLACE ";" " " _u "${_untyped}")
     file(WRITE ${CMAKE_BINARY_DIR}/usermode-targets.txt
          "# kept ${_nk}, dropped ${_nd}\n# dropped: ${_d}\n# kept with no module type: ${_u}\n${_k}\n")
-    message(STATUS "usermode: ${_nk} livecd targets kept, ${_nd} kernel/native/boot dropped (usermode-targets.txt)")
+    message(STATUS "usermode: ${_nk} livecd targets kept, ${_nd} kernel-mode/boot dropped (usermode-targets.txt)")
 endfunction()
