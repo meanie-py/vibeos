@@ -781,12 +781,12 @@ HKLM,"SYSTEM\CurrentControlSet\Control\Keyboard Layouts\0000043b","Layout Displa
 HKLM,"SYSTEM\CurrentControlSet\Control\Keyboard Layouts\0001043b","Layout File",0x00000000,"kbdsmsno.dll"
 HKLM,"SYSTEM\CurrentControlSet\Control\Keyboard Layouts\0001043b","Layout Id",0x00000000,"002c"
 HKLM,"SYSTEM\CurrentControlSet\Control\Keyboard Layouts\0001043b","Layout Text",0x00000000,%SAMI_EXTENDED_NORWAY%
-HKLM,"SYSTEM\CurrentControlSet\Control\Keyboard Layouts\0001043b","Layout Display Name",0x00000000,"@%SystemRoot%\system32\input.dll,-5143"
+HKLM,"SYSTEM\CurrentControlSet\Control\Keyboard Layouts\0001043b","Layout Display Name",0x00000000,"@%SystemRoot%\system32\input.dll,-5147"
 
 HKLM,"SYSTEM\CurrentControlSet\Control\Keyboard Layouts\0002083b","Layout File",0x00000000,"kbdsmsfi.dll"
 HKLM,"SYSTEM\CurrentControlSet\Control\Keyboard Layouts\0002083b","Layout Id",  0x00000000,"002e"
 HKLM,"SYSTEM\CurrentControlSet\Control\Keyboard Layouts\0002083b","Layout Text",0x00000000,%SAMI_EXTENDED_FINLAND_SWEDEN%
-HKLM,"SYSTEM\CurrentControlSet\Control\Keyboard Layouts\0002083b","Layout Display Name",0x00000000,"@%SystemRoot%\system32\input.dll,-5142"
+HKLM,"SYSTEM\CurrentControlSet\Control\Keyboard Layouts\0002083b","Layout Display Name",0x00000000,"@%SystemRoot%\system32\input.dll,-5148"
 
 HKLM,"SYSTEM\CurrentControlSet\Control\Keyboard Layouts\00000415","Layout File",0x00000000,"kbdpl1.dll"
 HKLM,"SYSTEM\CurrentControlSet\Control\Keyboard Layouts\00000415","Layout Text",0x00000000,%POLISH_PROGRAMMERS%
@@ -1642,14 +1642,15 @@ HKLM,"SYSTEM\CurrentControlSet\Control\ProductOptions","ProductSuite",0x00010002
 ; ServerNT gave a fixed 12-tick one. ReportAsWorkstation must agree with ProductType, or
 ; ntdll's SetRosSpecificInfo reports the other one.
 HKLM,"SYSTEM\CurrentControlSet\Control\ReactOS\Settings\Version","ReportAsWorkstation",0x00010001,0x00000001
-; The zone until setup or the Date/Time panel picks one: GMT, no daylight saving. Without
+; The zone until setup or the Date/Time panel picks one: GMT, no daylight saving (no dates; the
+; bias is the one in the zone's own TZI). Without
 ; the key every RtlQueryTimeZoneInformation failed, NtSetSystemTime's on the live CD among them.
 HKLM,"SYSTEM\CurrentControlSet\Control\TimeZoneInformation","Bias",0x00010001,0x00000000
 HKLM,"SYSTEM\CurrentControlSet\Control\TimeZoneInformation","StandardName",0x00000000,"Greenwich Standard Time"
 HKLM,"SYSTEM\CurrentControlSet\Control\TimeZoneInformation","StandardBias",0x00010001,0x00000000
 HKLM,"SYSTEM\CurrentControlSet\Control\TimeZoneInformation","StandardStart",0x00000001,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00
 HKLM,"SYSTEM\CurrentControlSet\Control\TimeZoneInformation","DaylightName",0x00000000,"Greenwich Daylight Time"
-HKLM,"SYSTEM\CurrentControlSet\Control\TimeZoneInformation","DaylightBias",0x00010001,0x00000000
+HKLM,"SYSTEM\CurrentControlSet\Control\TimeZoneInformation","DaylightBias",0x00010001,0xffffffc4
 HKLM,"SYSTEM\CurrentControlSet\Control\TimeZoneInformation","DaylightStart",0x00000001,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00
 HKLM,"SYSTEM\CurrentControlSet\Control\TimeZoneInformation","TimeZoneKeyName",0x00000000,"Greenwich Standard Time"
 ; Windows 10 and 11 have no service pack (this feeds CSDVersion and the PEB's wServicePackMajor)

@@ -9,8 +9,10 @@ machinery at this board (its own lease, `VIBEOS_BENCH_BOARD=optiplex`).
 |---|---|---|
 | Power | Shelly `shellyplugusg4-e8f60a7df904` (<plug-ip>; the Pi 4's first plug). On 2026-12-08, with the OptiPlex off, it read off and 0.0 W | `tools/optiplex/power.sh status / cycle` |
 | Keyboard, mouse, disk | Pico `picousb5` | `tools/optiplex/pico.sh ...` |
-| Screen | Capture card `vid_345f` behind a VGA-to-HDMI converter (the 9020 has VGA and DisplayPort, no HDMI; the converter needs its USB power lead) | `tools/optiplex/hdmi.sh out.png` |
+| Screen | Capture card `vid_345f` behind a DisplayPort-to-HDMI converter (the 9020 has VGA and DisplayPort, no HDMI). **The converter needs its USB power lead**: unpowered, the card gets no signal and every frame is solid RGB (7,7,7), byte-identical with the board on or off (2026-12-19, after the bench fell); the Pi card's no-signal frame is colour bars. Only one program can open the card, so close the Windows Camera app before `hdmi.sh` | `tools/optiplex/hdmi.sh out.png` |
 | Serial | The 9020's COM1, RS-232 to a Prolific PL2303GT on the host: Windows **COM7**, 115200 8N1. coreboot logs every boot here (`debug_level = Debug`), and VibeOS's loader and kernel debug output follow (`/DEBUGPORT=COM1 /BAUDRATE=115200`) | `tools/optiplex/serial.sh up / status`; the live capture is named in `<bench>/serial-current.json`. `python3 tools/pi4/serial_times.py <capture dir> --gaps 10` (or `--lines`) puts arrival times on the latest boot. The board boots the MP pair (`ntkrnlmp.exe`, `halmp.dll`), which a bugcheck still prints as `ntoskrnl.exe+` and `hal.dll+`: symbolicate those frames as `./vibeos-cli sym --arch amd64 halmp.dll+0x...` |
+
+Any lane may use the board while it holds the lease; ask the user before writing its NVMe. The full rule, and which bench media are scratch: [pi4-bench.md](pi4-bench.md), "Who may use the benches".
 
 The Pi 5 keeps the other card (`vid_534d`, `tools/pi5/env.sh`).
 
@@ -40,6 +42,20 @@ bytes differ from the stock image (the option bit and the CMOS checksum).
 
 ## Pico notes
 
+- **SeaBIOS's boot menu: `tools/optiplex/bootmenu.sh <entry> [cold|now]`** (2026-12-18).
+  Entries: 1 DVD, 2 the USB stick, 3 the NVMe (its GRUB netboots VibeOS), 4-6 payloads.
+  SeaBIOS boots a bootable stick ahead of the NVMe, so netbooting with a bootable stick in the
+  board needs the menu. One `pico.sh key ESC`, or one long `--repeat`, misses it: the reset
+  stops the host polling the Pico (`host_not_polling`, `usb_reset`, and the rest of the repeat
+  is dropped), and SeaBIOS starts polling only after the handoff. The script waits for
+  coreboot's `Jumping to boot code` on serial, sends short ESC bursts for 3 s, then the entry's
+  digit until 8 s (the menu was up at handoff+4..7 s and timed out to the stick by +9).
+  `now` is for a reboot you started yourself (Ventoy's F5 > Power > Reboot keeps the Pico
+  powered). Stray digits stop GRUB's countdown: press ENTER on its entry.
+- **The bench HTTP server does not survive a host reboot.** With it down, iPXE prints
+  `Connection timed out` for `optiplex.ipxe` and retries forever, which looks like a hung
+  board. `netboot.sh stage` / `stage-setup` now start it (`vibeos-cli pi4 services http`,
+  idempotent) and fail unless `optiplex.ipxe` answers 200.
 - **The Pico drives SeaBIOS and Ventoy since picousb `0f43f4f`** (2026-10-09). A
   BIOS polls only the boot keyboard; the old firmware queued a mouse release per
   control session that never completed and then blocked its single HID FIFO, so

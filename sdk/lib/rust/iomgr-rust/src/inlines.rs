@@ -24,7 +24,7 @@ use core::sync::atomic::{AtomicI64, AtomicU32, Ordering};
 use ntkrnl_sys::base::{InitializeListHead, InsertHeadList, IsListEmpty, RemoveEntryList};
 use ntkrnl_sys::ddk::{
     BOOLEAN, HAL_DISPATCH, KPROCESSOR_MODE, NTSTATUS, PCM_FULL_RESOURCE_DESCRIPTOR,
-    PDEVICE_OBJECT, PEPROCESS, PETHREAD, PEXTENDED_DEVOBJ_EXTENSION, PFILE_OBJECT, PIRP,
+    PDEVICE_OBJECT, PETHREAD, PEXTENDED_DEVOBJ_EXTENSION, PFILE_OBJECT, PIRP,
     PIO_STACK_LOCATION, POPEN_PACKET, PRKEVENT, _CM_FULL_RESOURCE_DESCRIPTOR,
     _IO_STACK_LOCATION, _OPEN_PACKET,
 };
@@ -290,53 +290,6 @@ extern "C" {
     static IoOtherTransferCount: AtomicI64;
 }
 
-/// PsGetCurrentProcess replicated locally — same cross-crate inline-asm dodge
-/// as `ke-macros::ke_get_current_thread` (see
-/// `feedback_cross_crate_inline_asm.md`). Walks PCR → PRCB → KTHREAD →
-/// ApcState.Process to land on the current EPROCESS.
-#[inline(always)]
-unsafe fn ps_get_current_process() -> PEPROCESS {
-    let pcr: *mut ntkrnl_sys::ddk::_KPCR;
-    #[cfg(target_arch = "x86_64")]
-    {
-        core::arch::asm!(
-            "mov {}, gs:[0x18]",
-            out(reg) pcr,
-            options(nostack, nomem, preserves_flags),
-        );
-    }
-    #[cfg(target_arch = "x86")]
-    {
-        let raw: u32;
-        core::arch::asm!(
-            "mov {:e}, dword ptr fs:[0x1C]",
-            out(reg) raw,
-            options(nostack, nomem, preserves_flags),
-        );
-        pcr = raw as *mut ntkrnl_sys::ddk::_KPCR;
-    }
-    #[cfg(target_arch = "aarch64")]
-    {
-        core::arch::asm!(
-            "mrs {}, tpidr_el1",
-            out(reg) pcr,
-            options(nostack, nomem, preserves_flags),
-        );
-    }
-    let prcb = {
-        #[cfg(target_arch = "x86")]
-        {
-            (*pcr).Prcb
-        }
-        #[cfg(not(target_arch = "x86"))]
-        {
-            (*pcr).__bindgen_anon_1.__bindgen_anon_1.CurrentPrcb
-        }
-    };
-    let thread = (*prcb).CurrentThread as *mut ntkrnl_sys::ddk::_KTHREAD;
-    (*thread).__bindgen_anon_1.ApcState.Process as PEPROCESS
-}
-
 /// Atomic add 1/N to a `LARGE_INTEGER::QuadPart`. Equivalent to
 /// `ExInterlockedAddLargeStatistic` on all 3 arches (cmpxchg8b on i386,
 /// lock xaddq on amd64, ldxr/stxr on arm64).
@@ -353,7 +306,9 @@ pub unsafe extern "system" fn IopUpdateOperationCount_shim(transfer_type: u32) {
     if IoCountOperations == 0 {
         return;
     }
-    let process = ps_get_current_process();
+    // One load of the current thread. A private PCR -> PRCB -> CurrentThread walk was here: a thread
+    // migrated partway counted into the process running on the CPU it left, possibly one being freed.
+    let process = ntkrnl_sys::inline::tier1::PsGetCurrentProcess();
     let count_to_change: *mut i64 = if transfer_type == IOP_READ_TRANSFER {
         IoReadOperationCount.fetch_add(1, Ordering::SeqCst);
         core::ptr::addr_of_mut!((*process).ReadOperationCount.QuadPart)
@@ -374,7 +329,7 @@ pub unsafe extern "system" fn IopUpdateTransferCount_shim(transfer_type: u32, tr
     if IoCountOperations == 0 {
         return;
     }
-    let process = ps_get_current_process();
+    let process = ntkrnl_sys::inline::tier1::PsGetCurrentProcess();
     let (count_to_change, transfer_to_change): (*mut i64, &AtomicI64) =
         if transfer_type == IOP_READ_TRANSFER {
             (

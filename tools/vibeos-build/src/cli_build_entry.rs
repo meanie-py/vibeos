@@ -96,6 +96,10 @@ pub fn hold_source(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value>
     )?;
     Ok(json!(true))
 }
+/// In a build dir that only ever ran `--headers-only`. Minutes to remake, so `--seed` may
+/// discard the dir; any other build removes the mark before it writes there.
+pub const HEADERS_ONLY_MARK: &str = ".vibeos-headers-only";
+
 pub fn entry(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     let mut args = a["args"].clone();
     let arch = s(a, "arch", "");
@@ -120,6 +124,8 @@ pub fn entry(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
             "rust_storage_shards",
             "rust_body_shards",
             "incremental",
+            "seed",
+            "publish_seed",
         ];
         let requested = ignored
             .into_iter()
@@ -197,6 +203,9 @@ pub fn entry(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
             return host.call("finalize", json!({}));
         }
         host.call("build_reservation_open", json!({}))?;
+        let mark = build.join(HEADERS_ONLY_MARK);
+        let only_headers = headers && (mark.exists() || !build.join("build.ninja").exists());
+        remove(&mark)?;
         let result = if headers {
             match remove(&build.join(crate::provenance::STAMP_NAME)) {
                 Ok(()) => host.call("build_locked", json!({})),
@@ -213,6 +222,9 @@ pub fn entry(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         };
         host.call("build_reservation_close", json!({}))?;
         let result = result?;
+        if result == 0 && only_headers {
+            fs::write(&mark, "")?;
+        }
         if result == 0 && !headers {
             fact(host, "store_gc", json!({}))?;
         }

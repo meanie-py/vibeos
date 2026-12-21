@@ -19,9 +19,11 @@ mod drift;
 mod flex;
 mod freeldr;
 mod i386_abi;
+mod import_shadows;
 mod imports;
 mod ir;
 mod lost_fns;
+mod mem_calls;
 mod sacred;
 mod shim_members;
 mod sign_compare;
@@ -37,6 +39,7 @@ pub const RULES: &[&str] = &[
     "sacred_primitives",
     "rust_ub_deny",
     "scan_self_recursive",
+    "scan_mem_self_calls",
     "scan_flex_array_panic",
     "scan_export_thunks",
     "scan_xchg_ebx_deref",
@@ -54,6 +57,7 @@ pub const RULES: &[&str] = &[
     "scan_sign_compare_minmax",
     "scan_lost_functions",
     "scan_dropped_shim_members",
+    "scan_import_shadows",
 ];
 pub const STAGING: &[&str] = &[
     "boot/stripped",
@@ -689,6 +693,7 @@ pub fn run(ctx: &BinaryContext, names: &[String]) -> Result<Value, String> {
             "sacred_primitives" => sacred::run(ctx),
             "rust_ub_deny" => warnings::run(ctx),
             "scan_self_recursive" => simple::self_recursive(ctx),
+            "scan_mem_self_calls" => mem_calls::run(ctx),
             "scan_export_thunks" => simple::export_thunks(ctx),
             "scan_xchg_ebx_deref" => simple::xchg_ebx_deref(ctx),
             "scan_unresolved_imports" => imports::run(ctx),
@@ -706,6 +711,7 @@ pub fn run(ctx: &BinaryContext, names: &[String]) -> Result<Value, String> {
             "scan_sign_compare_minmax" => sign_compare::run(ctx),
             "scan_lost_functions" => lost_fns::run(ctx),
             "scan_dropped_shim_members" => shim_members::run(ctx),
+            "scan_import_shadows" => import_shadows::run(ctx),
             _ => unreachable!(),
         }
         .unwrap_or_else(|e| CheckOutput {

@@ -1721,9 +1721,11 @@ unsafe extern "C" fn set_value(param: *mut d3dx_parameter, data: *const core::ff
                 }
                 i += 1;
             }
+            TRACE!("Copy %u bytes.\n", bytes);
             memcpy(dst_data, data, bytes as usize);
         }
         D3DXPT_VOID | D3DXPT_BOOL | D3DXPT_INT | D3DXPT_FLOAT => {
+            TRACE!("Copy %u bytes.\n", bytes);
             memcpy(dst_data, data, bytes as usize);
         }
         D3DXPT_STRING => {
@@ -1740,7 +1742,7 @@ unsafe extern "C" fn set_value(param: *mut d3dx_parameter, data: *const core::ff
             }
         }
         _ => {
-            let _ = debug_d3dxparameter_type((*param).type_);
+            FIXME!("Unhandled type %s.\n", debug_d3dxparameter_type((*param).type_));
         }
     }
 
@@ -1855,7 +1857,7 @@ pub unsafe extern "C" fn get_parameter_by_name(store: *mut d3dx_parameters_store
     if parameter.is_null() {
         let entry = wine_rb_get(&raw mut (*store).tree, name as *const core::ffi::c_void);
         if !entry.is_null() {
-            return (entry as *mut core::ffi::c_char).offset(-104isize) as *mut d3dx_parameter;
+            return WINE_RB_ENTRY_VALUE!(entry, d3dx_parameter, rb_entry);
         }
         return core::ptr::null_mut();
     }
@@ -1905,7 +1907,7 @@ pub unsafe extern "C" fn get_parameter_by_name(store: *mut d3dx_parameters_store
             full_name as *const core::ffi::c_void,
         );
         if !entry.is_null() {
-            return (entry as *mut core::ffi::c_char).offset(-104isize) as *mut d3dx_parameter;
+            return WINE_RB_ENTRY_VALUE!(entry, d3dx_parameter, rb_entry);
         }
         return core::ptr::null_mut();
     }
@@ -7135,7 +7137,13 @@ unsafe extern "C" fn d3dx_parse_array_selector(
         ptr.offset(4 as isize),
     );
     if (*state).referenced_param.is_null() {
+        FIXME!("Referenced parameter %s not found.\n", ptr.offset(4 as isize));
         return D3DXERR_INVALIDDATA;
+    }
+    TRACE!("Mapping to parameter %s.\n", debugstr_a((*(*state).referenced_param).name));
+
+    if string_size % core::mem::size_of::<u32>() as u32 != 0 {
+        FIXME!("Unaligned string_size %u.\n", string_size);
     }
 
     ret = d3dx_create_param_eval(
@@ -7159,9 +7167,15 @@ unsafe extern "C" fn d3dx_parse_array_selector(
         i = 0;
         while i < (*param).element_count {
             if (*(*param).members.add(i as usize)).type_ != (*param).type_ {
+                FIXME!(
+                    "Unexpected member parameter type %u, expected %u.\n",
+                    (*(*param).members.add(i as usize)).type_,
+                    (*param).type_
+                );
                 return D3DXERR_INVALIDDATA;
             }
             if (*(*param).members.add(i as usize)).param_eval.is_null() {
+                TRACE!("Creating preshader for object %u.\n", (*(*param).members.add(i as usize)).object_id);
                 object = (*effect).objects.add((*(*param).members.add(i as usize)).object_id as usize);
                 ret = d3dx_create_param_eval(
                     core::ptr::addr_of_mut!((*effect).params),

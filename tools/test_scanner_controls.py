@@ -3265,6 +3265,21 @@ mod tests {
 
 CONTROLS: list[Control] = [
     Control(
+        # combase WindowsTrimStringEnd never rejected an empty string (2026-12-19).
+        name="scan_guard_compares_own_error",
+        script="tools/vibeos-lint/src/rules/guard_compares_own_error.rs",
+        bad={
+            "sdk/lib/rust/w-rust/src/string.rs": "pub fn trim(len: u32) -> i32 {\n"
+            "    if len == E_INVALIDARG as u32 {\n        return E_INVALIDARG;\n    }\n"
+            "    S_OK\n}\n"
+        },
+        good={
+            "sdk/lib/rust/w-rust/src/string.rs": "pub fn trim(len: u32, hr: i32) -> i32 {\n"
+            "    if len == 0 {\n        return E_INVALIDARG;\n    }\n"
+            "    if hr == E_NOINTERFACE {\n        return E_NOINTERFACE;\n    }\n    S_OK\n}\n"
+        },
+    ),
+    Control(
         # rshell's POST_BUILD copy on its cargo target ran every build (2026-12-06).
         name="build_event_on_custom_target",
         script="tools/vibeos-lint/src/rules/build_event_on_custom_target.rs",
@@ -3279,6 +3294,19 @@ CONTROLS: list[Control] = [
             '  COMMAND "${CMAKE_COMMAND}" -E copy rshell.dll ../explorer/rshell.dll\n'
             "  DEPENDS rshell.dll rshell)\nadd_library(legide MODULE a.c)\n"
             "add_custom_command(TARGET legide POST_BUILD COMMAND p)\n"
+        },
+    ),
+    Control(
+        # windowscodecs' DllGetClassObject bound to ole32's import thunk (2026-12-05).
+        name="cell_body_before_imports",
+        script="tools/vibeos-lint/src/rules/cell_body_before_imports.rs",
+        bad={
+            "sdk/lib/rust/m-cargo/build.rs": '    "x86_64" => &["engine:wine", "import:ole32", '
+            '"body", "import:kernel32"],\n'
+        },
+        good={
+            "sdk/lib/rust/m-cargo/build.rs": '    "x86_64" => &["engine:wine", "body", '
+            '"import:ole32", "import:kernel32"],\n'
         },
     ),
     Control(
@@ -3846,6 +3874,36 @@ CONTROLS: list[Control] = [
             "tools/lint-baseline/unsafe_surface_counts.txt": "w-rust 0\n",
         },
     ),
+    # A flipped TU whose C is gone from the repo (and no oracle root holds it) must be loud:
+    # the C-comparison rules would otherwise pass with nothing to check.
+    Control(
+        name="scan_missing_c_twin",
+        script="tools/vibeos-lint/src/rules/missing_c_twin.rs",
+        bad={
+            "tools/cohab-registry.json": '{"dll/w/gone.c": {"rust_crate": "w-rust"}}\n',
+            "sdk/lib/rust/w-rust/src/lib.rs": "",
+        },
+        good={
+            "tools/cohab-registry.json": '{"dll/w/kept.c": {"rust_crate": "w-rust"}}\n',
+            "dll/w/kept.c": "int f(void) { return 0; }\n",
+            "sdk/lib/rust/w-rust/src/lib.rs": "",
+        },
+    ),
+    # The other direction: a row above the actual count is headroom a regression spends unseen
+    # (sxs-rust was recorded at 64 with 61 real, batch 442).
+    Control(
+        name="scan_unsafe_surface",
+        script="tools/scan_unsafe_surface.py",
+        argv=["--lint"],
+        bad={
+            "sdk/lib/rust/w-rust/src/lib.rs": _UNSAFE_SURFACE_BAD,
+            "tools/lint-baseline/unsafe_surface_counts.txt": "w-rust 3\n",
+        },
+        good={
+            "sdk/lib/rust/w-rust/src/lib.rs": _UNSAFE_SURFACE_BAD,
+            "tools/lint-baseline/unsafe_surface_counts.txt": "w-rust 1\n",
+        },
+    ),
     Control(
         name="scan_foreign_enum",
         script="tools/scan_foreign_enum.py",
@@ -4204,6 +4262,32 @@ CONTROLS: list[Control] = [
         good={
             "rmap.rs": "fn f(flags: u32) -> u32 {\n    if flags & 4 != 0 {\n"
             "        return 0;\n    }\n    if false {\n        return 2;\n    }\n    1\n}\n"
+        },
+    ),
+    Control(
+        # KeIsExecutingDpc (2026-12-18): the PRCB fetch and the field read are two steps, so a
+        # thread migrated between them read another CPU's DpcRoutineActive -> BUGCHECK 0x5.
+        name="scan_prcb_unpinned",
+        script="tools/vibeos-lint/src/rules/prcb_unpinned.rs",
+        bad={"dpc.rs": "unsafe fn f() -> u8 {\n    (*KeGetCurrentPrcb()).DpcRoutineActive\n}\n"},
+        good={"dpc.rs": "unsafe fn f() -> u8 {\n    (*pinned_prcb()).DpcRoutineActive\n}\n"},
+    ),
+    Control(
+        # pinned_prcb (2026-12-19): Intel-syntax `pushf` is the 16-bit form on i386, so the 4-byte
+        # pop beside it shifted the stack by two and every i386 boot died at kernel handoff.
+        name="scan_bare_pushf",
+        script="tools/vibeos-lint/src/rules/bare_pushf.rs",
+        bad={"cpu.rs": 'unsafe fn f() {\n    asm!("pushf", "pop eax");\n}\n'},
+        good={"cpu.rs": 'unsafe fn f() {\n    asm!("pushfd", "pop eax");\n}\n'},
+    ),
+    Control(
+        # hal pcibus.rs (2026-12-19): an empty local KeAcquireSpinLockAtDpcLevel shadowed the real
+        # one, so halmp.dll never took HalpPCIConfigLock around a two-step CF8/CFC access.
+        name="scan_empty_lock_primitive",
+        script="tools/vibeos-lint/src/rules/empty_lock_primitive.rs",
+        bad={"pcibus.rs": "unsafe fn KeAcquireSpinLockAtDpcLevel(_l: *mut usize) {}\n"},
+        good={
+            "pcibus.rs": "unsafe fn KeAcquireSpinLockAtDpcLevel(l: *mut usize) { kx_acquire(l) }\n"
         },
     ),
 ]
@@ -4865,6 +4949,7 @@ def _run(ctl: Control, root: Path) -> tuple[int, str]:
                 "vendored_registry",
                 "scan_kernel_feature_mode",
                 "scan_unsafe_surface",
+                "scan_missing_c_twin",
             }
             else REPO
         )

@@ -79,8 +79,8 @@ pub use crate::types::_USB_CONTROLLER_FLAVOR_UHCI_VIA_x02 as UHCI_VIA_x02;
 pub use crate::types::_USB_CONTROLLER_FLAVOR_UHCI_VIA_x03 as UHCI_VIA_x03;
 pub use crate::types::_USB_CONTROLLER_FLAVOR_UHCI_VIA_x04 as UHCI_VIA_x04;
 
-// READ/WRITE_PORT_* — real HAL exports on i386; on amd64 they are inline x86 port I/O;
-// on arm64 UHCI (x86-era) is inert, so a 0/no-op stub satisfies the link.
+// READ/WRITE_PORT_* — real HAL exports on i386 and arm64 (hal.spec), imported there; on
+// amd64 they are inline x86 port I/O.
 #[cfg(target_arch = "x86_64")]
 mod uhci_port_io {
     #[no_mangle] unsafe extern "system" fn READ_PORT_UCHAR(p: *mut u8) -> u8 {
@@ -95,13 +95,4 @@ mod uhci_port_io {
         core::arch::asm!("out dx, ax", in("dx") p as u16, in("ax") v, options(nomem, nostack, preserves_flags)); }
     #[no_mangle] unsafe extern "system" fn WRITE_PORT_ULONG(p: *mut u32, v: u32) {
         core::arch::asm!("out dx, eax", in("dx") p as u16, in("eax") v, options(nomem, nostack, preserves_flags)); }
-}
-#[cfg(target_arch = "aarch64")]
-mod uhci_port_io {
-    #[no_mangle] unsafe extern "system" fn READ_PORT_UCHAR(_p: *mut u8) -> u8 { 0 }
-    #[no_mangle] unsafe extern "system" fn READ_PORT_USHORT(_p: *mut u16) -> u16 { 0 }
-    #[no_mangle] unsafe extern "system" fn READ_PORT_ULONG(_p: *mut u32) -> u32 { 0 }
-    #[no_mangle] unsafe extern "system" fn WRITE_PORT_UCHAR(_p: *mut u8, _v: u8) {}
-    #[no_mangle] unsafe extern "system" fn WRITE_PORT_USHORT(_p: *mut u16, _v: u16) {}
-    #[no_mangle] unsafe extern "system" fn WRITE_PORT_ULONG(_p: *mut u32, _v: u32) {}
 }

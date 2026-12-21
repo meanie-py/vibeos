@@ -1305,7 +1305,7 @@ pub unsafe extern "system" fn CreatePrivateObjectSecurity(
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn CreatePrivateObjectSecurityEx(
+pub extern "system" fn CreatePrivateObjectSecurityEx(
     ParentDescriptor: PSECURITY_DESCRIPTOR,
     CreatorDescriptor: PSECURITY_DESCRIPTOR,
     NewDescriptor: *mut PSECURITY_DESCRIPTOR,

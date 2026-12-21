@@ -1,5 +1,17 @@
 # msvcrt / ucrtbase from pieces — lane plan
 
+> **Status 2026-12-20:** the five CRT DLLs are cargo cells with no C of their own, and win32k has
+> no C. Later CRT work has landed too: cpprt (`277b8a49025`), crtheap (`1483e94218a`), wctype and
+> libcntpr's last C (`396481ae40c`), memcmp (`9b924c7590c`). What is left is grading, bench items
+> and freeldr size.
+>
+> **Owner:** `msvcrt-homebrew` (the CRT lane).
+>
+> **Next:** freeldr LTO/build-std (RESUME HERE, "Owed, smaller"); the two items marked "to grade"
+> under the Tier 1 verdicts; the Pi 5 PlugPlay stall, which needs the bench.
+>
+> **Done when:** those items are closed or moved to the roadmap.
+
 ## Picked up 2026-12-03: cargo supremacy, the CRT five
 
 **Done 2026-12-04: the CRT five are cargo cells** (msvcrt, ucrtbase, crtdll, msvcrt20,
@@ -77,7 +89,8 @@ definitions in 37 TUs):**
   `create_EnumSTATPROPSTG` & co. (Wine's older names); `impl_from_*`, user32's
   `get/set_control_state` / `_icon` / `_font` accessors, crypt.c's `*_from_handle` and ndis's
   `AllocateConfigurationContext` are folded into their callers.
-- **Owed, to grade.** (1) shell32-rust's `SHGetKnownFolderPath` / `SHGetKnownFolderIDList` are a
+- **Owed, to grade.** (1) (ANSWERED: the Vista folders were wrong, fixed in `99cd24e0b3b`)
+  shell32-rust's `SHGetKnownFolderPath` / `SHGetKnownFolderIDList` are a
   rewrite over the CSIDL table: a FOLDERID with no CSIDL (Downloads) returns not-found where
   the C reads the registry's folder descriptions. A modrun probe settles whether that differs
   here. (2) acpi-rust finds the root table through the registry in `AcpiOsGetRootPointer`, where
@@ -160,9 +173,8 @@ same as linked: an archive member with no caller is never pulled, so several row
   smoke:amd64-bios took 179 s, against 50-65 s in recent gates. The opt-level=z freeldr is
   probably not the cause: the same build took 31.5 s total in 20261210-144003-UilkZ4. Glance
   at the next gate's time; if it stays slow, compare serial timestamps.
-- **Not yet sent:** `cf974fd4dad` (rustconv: five pre-payment refusals fixed, which a
-  fully flipped C++ module's plain-C file hit). It needs check-tooling, then a merge
-  request.
+- **LANDED (was not yet sent):** `cf974fd4dad` (rustconv: five pre-payment refusals fixed, which
+  a fully flipped C++ module's plain-C file hit).
 - **shellpath re-translation: DONE** (99cd24e0b3b, accepted for batch 353). $0.25 on Haiku.
   The table matches the C on all 118 rows (`tools/table_diff.py` in
   `~/vibeos-rust-staging/shellpath-retranslate-20261210/`). Rows 0x54/0x55 are cfg'd for
@@ -175,9 +187,8 @@ same as linked: an archive member with no caller is never pulled, so several row
   gendib-difftest over all 256 ROPs) retired main_rust_shims.c and the gendib C, and the
   cmake `win32k_residue` archive with them.
 - **Owed, smaller:**
-  - win32k-rust's private RECTL_vSetRect/GDI_HANDLE_GET_TYPE duplicates. Wait for the
-    unsafe-scope lane's rect.rs rewrite to land on master
-    (`git log origin/master -- sdk/lib/rust/win32k-rust/src/rect.rs`), then dedupe on top;
+  - ~~win32k-rust's private RECTL_vSetRect/GDI_HANDLE_GET_TYPE duplicates~~ DONE 2026-12-13
+    (`e1afb7f4916`);
   - freeldr LTO/build-std (roadmap, "BIOS freeldr links all of core").
 
 ## Previous park (2026-12-06): batch 284 difftest red (since landed); mediabtns (since landed)
@@ -199,7 +210,7 @@ start them without it:
    prints the checkpoint, so the next stall names where `ServiceMain` stopped. Pi 5 env:
    `PI5_PICO_HOST=picousb PI5_PLUG=shellyplugusg4-acebe6f18e28 PI5_HDMI_VID=534d`; the Pi 4
    and Pi 5 share one Pico.
-2. sysfb step 5 on the OptiPlex, once rpi-bringup's freeldr fix is on master (their bench; ask).
+2. ~~sysfb step 5 on the OptiPlex~~ Done 2026-12-13 (`sysfb-pnp-design.md`).
 3. ~~ruff in `vibeos-cli check`~~ Done 2026-12-03 (user-approved): a `ruff` stage over
    tooling_checks.json's `_RUFF_ROOTS`, empty baseline. The 11-22 reconfigure/SCANNER_ERROR
    item was lint-rs's, fixed in 1fcf8eb900b.
@@ -1829,3 +1840,20 @@ the crate is the thing it describes. `rustconv bank-audit` answers "did we pay f
 something that never shipped" in one command, and for a specific TU
 `grep -rl no_mangle <output crate>/src | xargs grep -l <a function from the C>` settles it
 in one more.
+
+## Open: the CRT DLLs' Rust mem*/str* are shadowed by ntdll (2026-12-19)
+
+rustconv-speedrun's link-shadow scan (`~/vibeos-rust-staging/link-shadow/hits-own.txt`,
+decision in `DECISIONS.md` there) found that the linked PEs IMPORT these names from ntdll.dll
+while the cell's own Rust body defines them `#[no_mangle]`: ucrtbase (amd64+i386) memchr,
+memcmp, memcpy, memmove, memset, strchr, strrchr, strstr, wcschr, wcsrchr, wcsstr; msvcrt
+(amd64+i386), msvcrt20/msvcrt40/crtdll (i386) memmove. The import libs come first in
+link_order, so ntdll's copy wins for every external caller; the Rust bodies serve only the
+crate's own internal calls. The body-first link-order sweep SKIPS these five cells on purpose.
+
+Making ours win is a deliberate batch, not a link-order cleanup, because it changes memcpy/
+memset/memmove for every user-mode caller in the system:
+1. extend `scan_mem_self_calls` over those cells' objects (today it scans only
+   `sdk/lib/crt/rust-objects`), per AGENTS.md's mem* rule;
+2. `msvcrt-difftest --test perf` (memset once blew the net suite's marker timeouts 71s -> 208s);
+3. reorder the five cells body-first and run smoke on all arches.

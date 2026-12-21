@@ -799,6 +799,7 @@ unsafe extern "C" fn parse_pres_reg(mut ptr: *mut u32, reg: *mut d3dx_pres_reg) 
     if *ptr as usize >= ARRAY_SIZE!(reg_table) as usize
         || reg_table[*ptr as usize] as u32 == PRES_REGTAB_COUNT as u32
     {
+        FIXME!("Unsupported register table %#x.\n", *ptr);
         return core::ptr::null_mut();
     }
 
@@ -935,6 +936,7 @@ unsafe extern "C" fn get_ctab_constant_desc(
     let constant: *const ctab_constant = d3dx_shader_get_ctab_constant(ctab, hc);
 
     if constant.is_null() {
+        FIXME!("Could not get constant desc.\n");
         if !constantinfo_reserved.is_null() {
             *constantinfo_reserved = 0;
         }

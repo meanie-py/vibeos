@@ -1,0 +1,103 @@
+# Build-cost plan (lint-rs, 2026-12-19)
+
+**Status (2026-12-20):** order items 1-3 landed. Owner: lint-rs. **Next:** re-measure the table below, then decide
+on item 4. **Done when** the re-measurement is recorded and amd64 and arm64 have passed the seeding proofs or been declined.
+
+## Where the hours go
+
+660 green full builds, started 2026-12-16 14:19 to 12-19 20:41. **Build-hours are each build's duration added up, not clock time.**
+In total 416.4 build-hours ran in 59.4 clock hours, so about 7 builds were running at once on average.
+
+| Build | Runs | Summed build-hours | Median per build |
+|---|---:|---:|---:|
+| Relinks most cells (600+) | 186 | 263.6 | 43 min |
+| First build (1,000+ edges) | 37 | 77.4 | 107 min |
+| Some cells (50-599) | 103 | 45.8 | 17 min |
+| Few cells (<50) | 334 | 29.6 | 3 min |
+
+**Waiting and CPU are known for only some of these builds**, so neither may be scaled up to the 416.4:
+
+| Measured on | Builds | Build-hours | Result |
+|---|---:|---:|---|
+| Queue wait, all kinds (the field is new) | 48 | 32.5 | 21.2 h waiting (65%) |
+| ... relinks most cells | 15 | 10.6 | 4.6 h waiting (44%) |
+| ... first build | 5 | 19.5 | 15.9 h waiting (81%) |
+| CPU, all kinds (broker log, from 12-19 09:51) | 74 | 70.0 | 50.0 CPU-hours |
+| ... relinks most cells | 38 | 50.8 | 42.2 CPU-hours |
+| ... first build | 3 | 10.2 | 4.5 CPU-hours |
+
+Queue wait is the share of a build's own jobs waiting in the broker, added up over its ninja stage. CPU is user + system time of the jobs the
+broker ran. It is a lower bound: compiles inside the sccache server and steps outside the broker are missing. The broker's log rotates after about
+half a day, so a before/after comparison must be taken the same day. Method: `~/vibeos-rust-staging/build-cost.py --from ... --until ...`.
+
+Inside a cell (504 cells with step timings, mostly i386, from cell-fanout's build under load): 6.5 s running and 64 s queued on average.
+Running time: build script 34%, cargo 20%, rustc 16%, artifact store 15%, C compiles 8%, nested cargo 4%, linker 1.8%.
+Steps come from process names sampled every 100 ms, so a linker the sampler does not recognise counts as rustc: the link is at most 18%.
+
+## Order
+
+1. **Cell-fanout: landed 2026-12-19** (`607d16244b8`): most-cells rebuilds caused by adding a crate or by a test-only tooling edit stop. How much of the 263.6 summed build-hours that removes is unknown; re-measure.
+2. **Seeded build dirs: landed for i386** (`ccac8a629c7`, published by `land` since `1292f2f9396`), below.
+3. **Whole-cell cache hits: landed 2026-12-19** (`b2f53cf6b2a`; lanes share hits since `3db2a56d3b5`), without waiting for the re-measurement.
+4. Build-script time (34% of a cell): find out what it does. Not started.
+5. Slot reclaiming, below. Not needed now.
+
+## Seeded build dirs: `vibeos-cli build --seed`
+
+**Measured on i386, 2026-12-20**, on a busy host. The cold build took 110 minutes in all. A seeded build of the same commit in a brand-new
+worktree had a usable build 210 s into the run (119 s cloning and dating sources, 80 s in ninja) and linked 0 cells. The whole run took
+762 s, because the binary lints follow and waited for slots.
+
+**Publishing.** `land --direct` publishes i386 right after its push, from the build its gate just made, and after releasing the land lock. It waits
+for the push because `--seed` needs a commit every lane can have behind it. A landing that skipped its gate (docs only) keeps the last snapshot. A failure
+is a warning: the landing stands, and the last snapshot keeps serving. `build --publish-seed` does the same by hand. `gate` alone never publishes.
+On disk a fresh snapshot is reflinked and costs almost nothing (30.28 GiB shared, 0.06 GiB its own, by FIEMAP, 2026-12-20; `du` shows the apparent
+size). As the build it was cloned from moves on, the snapshot keeps the old blocks alive, so its real cost grows towards that full size until the
+next publish replaces it.
+A snapshot holds the build dir, that arch's directories under `sdk/lib/rust/target`, the store identity stamp, the commit and the toolchain,
+in `~/.local/share/vibeos/seeds/<arch>`. Lanes clone it, never a live tree. It pins old blocks as the live tree moves on: at worst its
+full apparent size, about 15 GiB.
+
+**i386 only, for now.** amd64 and arm64 have had no seeded-against-cold comparison. `cli_seed::LANDED` lists what `land` publishes; add an arch
+there once proofs 1, 2 and 4 pass for it.
+
+**After merging master, build warm.** `--seed` starts a build that is not there, and refuses one that is. Don't delete a build dir to seed again: what
+that would save has not been measured, and beside another arch's build it saves little, because no source may then be dated older and
+everything the merge touched rebuilds anyway.
+
+**Timestamps.** Copied mtimes can make outputs of another commit look current, which is why `docs/engineering/disk-optimization.md` forbids copying by hand. So:
+- Clone with timestamps kept, so `.ninja_log`, `.ninja_deps` and cargo's fingerprints stay consistent.
+- A source whose content equals the seed commit's blob gets one fixed old date. "Just before the seed's build started" is not old enough: in an
+  incrementally built tree 6,033 of 15,486 outputs were older than the build then running, the oldest by 10 days, and all would look stale.
+- Every other file keeps "now": changed since the seed, dirty or untracked. Compare content, not only `git diff` between commits.
+- Generated files in the source tree are never given the old date. Of the first 4,000 ignored files outside `.cache`, the cargo targets and the build dirs,
+  the i386 graph names `.build-tools/llvm-mingw` (toolchain, covered by the identity) and two Python caches. The rest have not been scanned.
+
+**It refuses**, with the reason, when: the snapshot's commit is not an ancestor of HEAD; the toolchain differs; this arch already has outputs here;
+an archive the snapshot needs has left the store; or the filesystem cannot reflink (a full copy would write about 15 GiB). It does not compare CMake
+options or storage shards: the build's own configure step does, so seeding with other options only costs a rebuild. That case is untested.
+
+**Proof (i386, 2026-12-20):**
+1. Passed. A seeded and a cold build of the same commit: all 2,292 file records are identical, and the 1,724 bytes that differ are all dates or the
+   MBR disk id. Files staged straight from source carry a 2001 date.
+2. Passed. The same edits built seeded and incrementally: an edited `.rs`, `.c`, `.h`, `.idl` and `.rc`, one deleted file and one added file, with the
+   seeded copy's edits dated 2005. Each linked 5 cells, and the ISOs differ only in dates.
+3. Partly done. The comparison does report the edits of 2 when run against the cold ISO. An output built from different source and
+   dated to look current has not been planted in a real build.
+4. Passed. An unchanged rebuild of the seeded tree ran 0 cells.
+
+A new header that shadows another is still missed, as in any incremental build.
+
+The user approved this exception to "never hand-copy a `build-*` dir". Copying one by hand stays forbidden.
+
+## Caching links
+
+Not worth it alone: skipping only the linker saves at most 18% of a cell's running time, probably about 2%. The useful form is to skip the whole cell:
+hash its recorded inputs, command line and toolchain before cargo starts, and restore the PE, import library and depfile. That also skips the build
+script and cargo, but the edge still queues for a slot unless the check runs outside the broker. It overlaps with seeding, hence third. Landed as `tools/vibeos-test/src/cell_cache.rs` (`b2f53cf6b2a`), which runs in front of the broker.
+
+## Reclaiming idle slots
+
+Lint-kind jobs left 35.7 of 79.1 slot-hours idle in 10.2 hours. After the binary-rule fix the largest left is rustconv's pytest (8.3), which needs its
+width (175 s on 8 slots, about 300 s on 4). Lending a long job's idle slots, sampled from `/proc`, would recover that. The unsolved part is the job
+waking up after its slots were lent.

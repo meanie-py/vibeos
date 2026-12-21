@@ -165,7 +165,7 @@ unsafe fn KeWaitForGateImpl(
 
             KiReleaseApcLockFromSynchLevel(core::ptr::addr_of_mut!(ApcLock));
 
-            Status = KiSwapThread(Thread, KeGetCurrentPrcb()) as isize;
+            Status = KiSwapThread(Thread, ntkrnl_sys::cpu::pinned_prcb()) as isize;
 
             if Status == STATUS_SUCCESS as isize {
                 // synctrace §3: the parked wait was satisfied.

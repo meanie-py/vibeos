@@ -628,7 +628,9 @@ pub fn smoke(root: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     c.update(json!({"extra":{"invocation":{
         "args": crate::smoke_like::record(options),
         "media": crate::smoke_like::identity(&media),
-    }}}))?;
+    },
+        "media_source": vibeos_build::provenance::media_source(root, text(options, "arch"), &media),
+    }}))?;
     let raw_arch = text(options, "arch");
     let arch = base_arch(raw_arch);
     let boot_arch = vm_arch(raw_arch)?;
@@ -741,13 +743,17 @@ pub fn smoke(root: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         // Payload media runs its payload at every boot, so a ladder on it grades the rungs
         // under the payload's load, not on their own: an appstorm64 build's ladder lost apc32
         // to the commit limit (20261108-001052-6ydze5nk) beside 86 x64 processes.
-        // Except kmtest: every full gate stages its conformance sweep and runs the amd64
-        // ladder on that media (gate_child's --kmtests), so the ladder's whole pass record is
-        // beside it. Refusing it failed every gate (batch 156).
+        // Except the gate's own conformance payloads: every full gate stages its conformance
+        // sweep (kmtest, plus the arch's co-booted probes such as amd64's tebswitch32) and runs
+        // the amd64 ladder on that media (gate_child's --kmtests), so the ladder's whole pass
+        // record is beside it. Refusing it failed every gate (batch 156 for kmtest, batch 473
+        // once tebswitch32 joined amd64's conformance media).
+        let gate_media = crate::conformance_run::conformance_payloads(&arch);
+        let gate_media: Vec<&str> = gate_media.split(',').collect();
         let staged = c.call("payload_stamp", json!({"arch":arch}))?;
         let staged: Vec<String> = serde_json::from_value::<Vec<String>>(staged)?
             .into_iter()
-            .filter(|p| p != "kmtest")
+            .filter(|p| !gate_media.contains(&p.as_str()))
             .collect();
         if !staged.is_empty() {
             return fail_preflight(
@@ -1494,6 +1500,25 @@ mod tests {
         };
         let _ = smoke(dir.path(), &args, &mut host);
         assert_ne!(host.state["classification"], "LADDER_MEDIA_HAS_PAYLOAD");
+        // amd64's gate media also co-boots tebswitch32 (conformance_payloads): still gate media.
+        let mut host = PreflightHost {
+            state: json!({"classification":"","stages":[],"extra":{}}),
+            fresh: true,
+            boots: 0,
+            staged: vec!["kmtest".into(), "tebswitch32".into()],
+        };
+        let amd64 = json!({"run_dir":dir.path(),"args":{"arch":"amd64","ladder":true,"no_net":true},"env":{}});
+        let _ = smoke(dir.path(), &amd64, &mut host);
+        assert_ne!(host.state["classification"], "LADDER_MEDIA_HAS_PAYLOAD");
+        // ...but only on amd64: arm64 has no co-booted probe, so tebswitch32 there is a payload.
+        let mut host = PreflightHost {
+            state: json!({"classification":"","stages":[],"extra":{}}),
+            fresh: true,
+            boots: 0,
+            staged: vec!["kmtest".into(), "tebswitch32".into()],
+        };
+        assert_eq!(smoke(dir.path(), &args, &mut host).unwrap(), 1);
+        assert_eq!(host.state["classification"], "LADDER_MEDIA_HAS_PAYLOAD");
         // The FEX stage's media: --fex-out-dir stages no payloads, whatever the stamp says.
         let mut host = PreflightHost {
             state: json!({"classification":"","stages":[],"extra":{}}),

@@ -1,5 +1,17 @@
 # research / win11-flip: behave like Windows 11
 
+> **Status 2026-12-20:** active, on build speed (the cell cache: branches `cell-cache`,
+> `cellcache-*`). The flip and the DirectX queue below are done: dxva2, d3d10_1, dxdiagn, the six
+> DirectMusic siblings (`acd07341d6b`) and wbemprox (`f3dea9c9efd`) are on master.
+>
+> **Owner:** the `research` session.
+>
+> **Next:** the build-speed results. Then resume the i386 kernel retirement, which this lane owns
+> (user, 2026-12-20): [x64-primary-plan.md](x64-primary-plan.md).
+>
+> **Done when:** the retirement's done-criterion in x64-primary-plan.md is met, and
+> modern-windows-compat-roadmap's "Still owed" list is empty.
+
 Worktree `vibeos-research`. Lane owner: the `research` session. The queues this lane works
 from live in the docs below; this file holds only the lane's state.
 
@@ -14,13 +26,13 @@ from live in the docs below; this file holds only the lane's state.
 ## RESUME HERE (2026-12-12)
 
 **dxva2 LANDED** (357, master `e8715d79d2e`). **d3d10_1** flipped ($0.01), modrun paths PASS on
-3 arches, sent to the integrator. Lane spend about $3.50 on Haiku. msdmo, d3dcompiler_43,
+3 arches, on master. Lane spend about $3.50 on Haiku. msdmo, d3dcompiler_43,
 ddrawex, d3dx10_43/d3dx11_43, d3d12 belong to upstream-sync's DX buy: hands off. Always append
 to `~/vibeos-rust-staging/claimed-modules.txt` before any spend.
-**Next: the flipped-drift queue** (`flipped-drift-queue.md`): claimed user32 controls
-listbox.c / edit.c / combo.c (Tier 1). Read each upstream commit against the `.rs`; mark
-mirrored / cosmetic / REAL.
-- **Owed: quartz's prelude `D3DCOLOR_XRGB` predates the sdk_macros cast-context fix.** Its one
+**The flipped-drift queue** (`flipped-drift-queue.md`): user32's listbox.c, edit.c and combo.c
+(Tier 1) have verdicts there now. listbox's row still reads "REAL (owed, fsaudit-2)".
+- **DONE (master's `quartz-rust/src/prelude.rs` has the integer-promoting macro): quartz's prelude
+  `D3DCOLOR_XRGB` predated the sdk_macros cast-context fix.** Its one
   use passes literal zeros, so it compiles today; any call with a BYTE argument fails the
   RELEASE build (arithmetic_overflow). Fix: `rustconv port macros quartz` ($0, SDK lowering),
   then a release `cargo build -p quartz-rust` on 3 arches.
@@ -34,8 +46,8 @@ mirrored / cosmetic / REAL.
 **DX tail queue: dpvoice, d3dxof, dpwsockx and dxdiagn LANDED** (dxdiagn in master `29cceefad7d`,
 with 4 shipping inverted compares that scan_strcmp_polarity_vs_c found once it read sealed wide
 literals: format, msi x2, wininet). **wbemprox Win32_Processor from SMBIOS 2.x entries** is
-`f3dea9c9efd`, accepted by the integrator, queued behind 332; confirm with `land-status`.
-**dxva2 is FLIPPED and COMMITTED but NOT graded** (WIP commit on fsaudit-2, $0.06 Haiku):
+`f3dea9c9efd`, on master.
+**dxva2 was FLIPPED and COMMITTED but NOT graded at this point** (WIP commit on fsaudit-2, $0.06 Haiku):
 - `port check` = 0 on 3 arches, `cargo build --release` clean on 3. Diverges from the C:
   OpenDeviceHandle's leaked reuse slot, and the background colour's out-of-range double->BYTE.
 - The first build died in RELEASE only: the generated `D3DCOLOR_XRGB` shifted a `u8` by 24
@@ -58,7 +70,7 @@ DirectMusic siblings (dmband, dmcompos, dmime, dmloader, dmscript, dmstyle) flip
 each with a modrun suite green on all three arches (amd64 `20261208-060601-qSAMUO`, i386
 `20261208-072918-GTmlUr`, arm64 `20261208-081228-IkYNuT`). The branch also carries the
 dmusic MIDI-port grade (`041bbdd89ac`/`64460807dbd`, planned for integrator batch 288).
-Owed: confirm both land with `land-status`. Lane spend: about $2.62 on Haiku in total.
+Both are on master. Lane spend: about $2.62 on Haiku in total.
 - Left alone on purpose (the `logic` case sees them; a fix means changing the suite too):
   dmime tempo SetParam's out-of-order insert, wave Load's `hr = f() != S_OK` parenthesis bug,
   graph InsertTool's partial duplicate check, GetGlobalParam ignoring dwSize, and the seq
@@ -76,7 +88,7 @@ Owed: confirm both land with `land-status`. Lane spend: about $2.62 on Haiku in 
 
 **DirectX pile:** branch `fsaudit-2`. dmusic, dplayx and d3drm are Rust on master (276c,
 279, 282), all modrun-graded on 3 arches. Spend so far: $1.61 on Haiku.
-- **Unsent tip `041bbdd89ac`:** dmusic MIDI-port grading, plus the MIDI port's Release now
+- **On master (was the unsent tip) `041bbdd89ac`:** dmusic MIDI-port grading, plus the MIDI port's Release now
   leaves dm's port list (a real C use-after-free). Owed: one green dmusic modrun on 3 arches
   after the probe's CLSID-zeroing fix, then `check` and `check-tooling`, then
   `merge fsaudit-2 @ <sha>` to the integrator. That re-grade was mid-flight at park; its dirs
@@ -127,7 +139,7 @@ every `same=` (identity) value and every error code (hostapps `20261129-195501-g
 
 **adns is retired** (user decision 2026-12-04): dnsapi resolves through `dns-wire` in Rust.
 Plan, clean-room record and the remaining owed items (NXDOMAIN/NODATA on a networked winref,
-AAAA if ever): [../dns-resolver-plan.md](dns-resolver-plan.md).
+AAAA if ever): [../dns-resolver-plan.md](../archive/dns-resolver-plan.md).
 
 **Next, after it:**
 0. The amd64 in-page 0x1E (registry): closed as not reproducing. 180/180 overnight without a

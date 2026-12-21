@@ -285,6 +285,7 @@ unsafe fn strcmp(s1: *const i8, s2: *const i8) -> i32 {
 
 // CODE_SEG("INIT")
 unsafe fn KiGetCpuVendor() -> ULONG {
+    // PRCB: boot, per-CPU init under KiInitializeKernel
     let Prcb = KeGetCurrentPrcb();
     let mut CpuInfo: _CPU_INFO = core::mem::zeroed();
 
@@ -304,17 +305,18 @@ unsafe fn KiGetCpuVendor() -> ULONG {
     );
     (*Prcb).VendorString[12] = 0;
 
-    if strcmp((*Prcb).VendorString.as_ptr(), CMP_INTEL_ID.as_ptr() as *const i8) == 0 {
+    let Core = crate::ke::x86x64::cpuinfo::core_vendor((*Prcb).VendorString.map(|c| c as u8));
+    if strcmp(Core.as_ptr() as *const i8, CMP_INTEL_ID.as_ptr() as *const i8) == 0 {
         return CPU_INTEL;
-    } else if strcmp((*Prcb).VendorString.as_ptr(), CMP_AMD_ID.as_ptr() as *const i8) == 0 {
+    } else if strcmp(Core.as_ptr() as *const i8, CMP_AMD_ID.as_ptr() as *const i8) == 0 {
         return CPU_AMD;
-    } else if strcmp((*Prcb).VendorString.as_ptr(), CMP_CYRIX_ID.as_ptr() as *const i8) == 0 {
+    } else if strcmp(Core.as_ptr() as *const i8, CMP_CYRIX_ID.as_ptr() as *const i8) == 0 {
         return CPU_CYRIX;
-    } else if strcmp((*Prcb).VendorString.as_ptr(), CMP_TRANSMETA_ID.as_ptr() as *const i8) == 0 {
+    } else if strcmp(Core.as_ptr() as *const i8, CMP_TRANSMETA_ID.as_ptr() as *const i8) == 0 {
         return CPU_TRANSMETA;
-    } else if strcmp((*Prcb).VendorString.as_ptr(), CMP_CENTAUR_ID.as_ptr() as *const i8) == 0 {
+    } else if strcmp(Core.as_ptr() as *const i8, CMP_CENTAUR_ID.as_ptr() as *const i8) == 0 {
         return CPU_CENTAUR;
-    } else if strcmp((*Prcb).VendorString.as_ptr(), CMP_RISE_ID.as_ptr() as *const i8) == 0 {
+    } else if strcmp(Core.as_ptr() as *const i8, CMP_RISE_ID.as_ptr() as *const i8) == 0 {
         return CPU_RISE;
     }
 
@@ -325,45 +327,24 @@ unsafe fn KiGetCpuVendor() -> ULONG {
 #[no_mangle]
 pub unsafe extern "system" fn KiSetProcessorType() {
     let mut CpuInfo: _CPU_INFO = core::mem::zeroed();
-    let mut Stepping: ULONG;
-    let mut Type: ULONG;
-    let mut ExtendModel: BOOLEAN;
+
+    // Fills in the PRCB's VendorString.
+    KiGetCpuVendor();
 
     KiCpuId(&mut CpuInfo, 1);
+    let (Type, Step) = crate::ke::x86x64::cpuinfo::type_and_step(CpuInfo.__bindgen_anon_1.Eax);
 
-    let CpuSignature = CpuInfo.__bindgen_anon_1.Eax;
-    let Step = CpuSignature & 0xF;
-    let Model = (CpuSignature >> 4) & 0xF;
-    let Family = (CpuSignature >> 8) & 0xF;
-    let ExtendedModel = (CpuSignature >> 16) & 0xF;
-    let ExtendedFamily = (CpuSignature >> 20) & 0xFF;
-
-    Stepping = Model;
-    ExtendModel = if Family == 15 { 1 } else { 0 };
-
-    if Family == 6 {
-        let Vendor = KiGetCpuVendor();
-        ExtendModel |= if Vendor == CPU_INTEL { 1 } else { 0 };
-    }
-
-    if ExtendModel != 0 {
-        Stepping |= ExtendedModel << 4;
-    }
-    Stepping = (Stepping << 8) | Step;
-
-    Type = Family;
-    if Family == 15 {
-        Type += core::cmp::min(ExtendedFamily, 0xF0);
-    }
-
-    (*KeGetCurrentPrcb()).CpuID = 1;
-    (*KeGetCurrentPrcb()).CpuType = Type as UCHAR;
-    (*KeGetCurrentPrcb()).CpuStep = Stepping as USHORT;
+    // PRCB: boot, per-CPU init under KiInitializeKernel
+    let Prcb = KeGetCurrentPrcb();
+    (*Prcb).CpuID = 1;
+    (*Prcb).CpuType = Type as UCHAR;
+    (*Prcb).CpuStep = Step as USHORT;
 }
 
 // CODE_SEG("INIT")
 #[no_mangle]
 pub unsafe extern "system" fn KiGetFeatureBits() -> ULONG64 {
+    // PRCB: boot, KiGetFeatureBits from KiInitializeKernel (i386 kiinit.rs:576)
     let Prcb = KeGetCurrentPrcb();
     let Vendor: ULONG;
     let mut FeatureBits: ULONG64 = KF_WORKING_PTE;
@@ -653,6 +634,7 @@ pub unsafe extern "system" fn KiSetCR0Bits() {
         let mut Cr0: ULONG;
         core::arch::asm!("mov {}, cr0", out(reg) Cr0, options(nostack, preserves_flags));
 
+        // PRCB: boot, per-CPU init, or the affinity-pinned phase 1 loop
         if (*KeGetCurrentPrcb()).CpuType > 3 {
             Cr0 |= CR0_WP;
         }
@@ -662,6 +644,7 @@ pub unsafe extern "system" fn KiSetCR0Bits() {
     #[cfg(target_arch = "x86_64")]
     {
         let mut Cr0 = core::arch::x86_64::_readcr0();
+        // PRCB: boot, dead cfg(x86_64) branch in an i386-only module
         if (*KeGetCurrentPrcb()).CpuType > 3 {
             Cr0 |= CR0_WP as u64;
         }
@@ -1077,7 +1060,7 @@ unsafe extern "system" fn KiLoadFastSyscallMachineSpecificRegisters(_Context: UL
             in("edx") 0u32,
             options(nostack, preserves_flags)
         );
-        let dpc_stack = (*KeGetCurrentPrcb()).DpcStack;
+        let dpc_stack = (*ntkrnl_sys::cpu::pinned_prcb()).DpcStack;
         core::arch::asm!(
             "wrmsr",
             in("ecx") 0x175u32,
@@ -1097,7 +1080,7 @@ unsafe extern "system" fn KiLoadFastSyscallMachineSpecificRegisters(_Context: UL
     #[cfg(target_arch = "x86_64")]
     {
         core::arch::x86_64::_wrmsr(0x174, KGDT_R0_CODE as u64);
-        core::arch::x86_64::_wrmsr(0x175, (*KeGetCurrentPrcb()).DpcStack as u64);
+        core::arch::x86_64::_wrmsr(0x175, (*ntkrnl_sys::cpu::pinned_prcb()).DpcStack as u64);
         core::arch::x86_64::_wrmsr(0x176, KiFastCallEntry as u64);
     }
     0
@@ -1280,7 +1263,7 @@ pub unsafe extern "system" fn KiSaveProcessorState(
     TrapFrame: PKTRAP_FRAME,
     _ExceptionFrame: PKEXCEPTION_FRAME,
 ) {
-    let Prcb = KeGetCurrentPrcb();
+    let Prcb = ntkrnl_sys::cpu::pinned_prcb();
 
     (*Prcb).ProcessorState.ContextFrame.ContextFlags =
         CONTEXT_FULL | CONTEXT_DEBUG_REGISTERS;
@@ -1302,7 +1285,7 @@ pub unsafe extern "system" fn KiRestoreProcessorState(
     TrapFrame: PKTRAP_FRAME,
     _ExceptionFrame: PKEXCEPTION_FRAME,
 ) {
-    let Prcb = KeGetCurrentPrcb();
+    let Prcb = ntkrnl_sys::cpu::pinned_prcb();
 
     // The freeze IPI can interrupt user code. Recover the mode from the
     // original trap before KeContextToTrapFrame sanitizes CS. Forcing ring
@@ -1436,7 +1419,7 @@ pub unsafe extern "system" fn KiFlushNPXState(SaveArea: PFLOATING_SAVE_AREA) {
             }
         }
 
-        NpxThread = (*KeGetCurrentPrcb()).NpxThread;
+        NpxThread = (*ntkrnl_sys::cpu::pinned_prcb()).NpxThread;
         if !NpxThread.is_null() && (*NpxThread).NpxState == NPX_STATE_LOADED {
             FxSaveArea = KiGetThreadNpxArea(NpxThread);
             Ke386FxSave(FxSaveArea);
@@ -1477,7 +1460,7 @@ pub unsafe extern "system" fn KiFlushNPXState(SaveArea: PFLOATING_SAVE_AREA) {
         Ke386FnSave(SaveArea);
     }
 
-    (*KeGetCurrentPrcb()).NpxThread = core::ptr::null_mut();
+    (*ntkrnl_sys::cpu::pinned_prcb()).NpxThread = core::ptr::null_mut();
 
     Cr0 |= NPX_STATE_NOT_LOADED as ULONG;
     Cr0 |= (*FxSaveArea).Cr0NpxState;
@@ -1557,7 +1540,7 @@ pub unsafe extern "system" fn KeSaveFloatingPointState(
     {
         core::arch::asm!("cli", options(nostack));
     }
-    CurrentPrcb = KeGetCurrentPrcb();
+    CurrentPrcb = ntkrnl_sys::cpu::pinned_prcb();
 
     (*FsContext).CurrentThread = KeGetCurrentThread() as PKTHREAD;
 
@@ -1736,7 +1719,11 @@ unsafe fn KiIpiStallOnPacketTargets(Prcb: ntkrnl_sys::ddk::PKPRCB, Subcode: ULON
 #[no_mangle]
 pub unsafe extern "C" fn KiTbShootdownSingle(Address: u64) {
     let OldIrql = KeRaiseIrqlToSynchLevel();
-    let Prcb = KeGetCurrentPrcb();
+    // Callers flush their local TLB and then come here at their own IRQL; a thread that
+    // migrated in between flushed the CPU it LEFT, and "everyone but me" below would skip the
+    // one it is on now. Pinned at SYNCH_LEVEL, flush THIS CPU again before the rest.
+    core::arch::asm!("invlpg [{}]", in(reg) Address as usize, options(nostack, preserves_flags));
+    let Prcb = ntkrnl_sys::cpu::pinned_prcb();
     let TargetAffinity = KeActiveProcessors & !(*Prcb).SetMember;
     if TargetAffinity != 0 {
         crate::ke::ipi::KiIpiSendPacket(
@@ -1755,7 +1742,11 @@ pub unsafe extern "C" fn KiTbShootdownSingle(Address: u64) {
 #[no_mangle]
 pub unsafe extern "C" fn KiTbShootdownBroadcast() {
     let OldIrql = KeRaiseIrqlToSynchLevel();
-    let Prcb = KeGetCurrentPrcb();
+    // Callers flush their local TLB and then come here at their own IRQL; a thread that
+    // migrated in between flushed the CPU it LEFT, and "everyone but me" below would skip the
+    // one it is on now. Pinned at SYNCH_LEVEL, flush THIS CPU again before the rest.
+    core::arch::asm!("mov {t}, cr3", "mov cr3, {t}", t = out(reg) _, options(nostack));
+    let Prcb = ntkrnl_sys::cpu::pinned_prcb();
     let TargetAffinity = KeActiveProcessors & !(*Prcb).SetMember;
     if TargetAffinity != 0 {
         crate::ke::ipi::KiIpiSendPacket(
@@ -1785,7 +1776,7 @@ pub unsafe extern "system" fn KeFlushEntireTb(
 
     #[cfg(feature = "smp")]
     {
-        let Prcb = KeGetCurrentPrcb();
+        let Prcb = ntkrnl_sys::cpu::pinned_prcb();
         let mut TargetAffinity = KeActiveProcessors;
         TargetAffinity &= !(*Prcb).SetMember;
 
@@ -1811,7 +1802,7 @@ pub unsafe extern "system" fn KeFlushEntireTb(
         // next KiIpiSendPacket from this CPU could clobber a packet an
         // unserviced target hadn't read yet (see KiIpiStallOnPacketTargets).
         // No-sent-packet case: TargetSet is already 0 and this returns at once.
-        KiIpiStallOnPacketTargets(KeGetCurrentPrcb(), 9);
+        KiIpiStallOnPacketTargets(ntkrnl_sys::cpu::pinned_prcb(), 9);
     }
 
     InterlockedExchangeAdd(core::ptr::addr_of_mut!(KiTbFlushTimeStamp), 1);

@@ -22,14 +22,16 @@ use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
 pub const GIB: f64 = 1024.0 * 1024.0 * 1024.0;
-/// MEASURED (2026-09-11, fleet stopped, sampled every 20s across a cold build): i386 and
-/// amd64 both peak at 7.44 GiB; arm64 build dirs are 2.8-3.0 GiB. 12 carries ~60% headroom for
-/// the unmeasured shared-cache writes of a cache-miss-heavy build. The old 32 halted the merge
-/// train (3 concurrent gate builds x 32 + 20 floor had to be free). If these drift,
-/// re-measure; don't re-order admission — `reserve` deliberately takes disk while holding no
+/// MEASURED 2026-12-20: nine builds in a day, of every arch, wrote more than the 12 GiB this
+/// used to be. The largest one followed to its end, an amd64 build of 1,325 edges, wrote 21.55
+/// GiB; 26 is that and a fifth.
+/// It counts the cargo target dirs, which the 7.44 GiB build-dir peak of 2026-09-11 did not.
+/// Each build records its own total as `extra.disk`: size this from those. The old 32 halted
+/// the merge train (3 concurrent gate builds x 32 + 20 floor had to be free), so too large
+/// costs as well. Don't re-order admission: `reserve` deliberately takes disk while holding no
 /// CPU permit.
 pub const REQUESTS: [(&str, f64); 4] = [
-    ("build", 12.0),
+    ("build", 26.0),
     ("check-tooling", 4.0),
     ("gate", 0.0),
     ("land", 0.0),
@@ -113,6 +115,28 @@ pub fn policy(root: &Path, initialize: bool) -> Result<Value> {
         ));
     }
     Ok(value)
+}
+
+/// Why the host's pinned policy reserves too little, when it does. The file is written once per
+/// boot and read by every lane from then on, so a budget raised in REQUESTS reaches no build
+/// until the file is updated. A pin above the default is a choice, and says nothing.
+pub fn stale_policy(root: &Path) -> Option<String> {
+    let pinned = policy(root, false).ok()?;
+    let low: Vec<String> = REQUESTS
+        .iter()
+        .filter_map(|(kind, want)| {
+            let has = pinned["requests_gib"][kind].as_f64()?;
+            (has < *want).then(|| format!("{kind} {has} GiB (the code now asks {want})"))
+        })
+        .collect();
+    (!low.is_empty()).then(|| {
+        format!(
+            "the host disk policy {} predates this code and reserves too little: {}. \
+             Update its requests_gib; it is otherwise rewritten only after a reboot",
+            root.join("policy.json").display(),
+            low.join(", ")
+        )
+    })
 }
 
 fn budget_bytes(policy: &Value, kind: &str) -> Result<u64> {
@@ -291,6 +315,8 @@ pub fn live(root: &Path, reap: bool) -> Result<Vec<Value>> {
             if reap {
                 let _ = fs::remove_file(&path);
             }
+            // Not left to the close: see `trim::Held`.
+            let _ = f.unlock();
             continue;
         }
         let mut text = String::new();
@@ -340,10 +366,81 @@ fn reserved_on(leases: &[Value], device: &str) -> u64 {
         .sum()
 }
 
-/// Devices where a lease has written more than it reserved: `(device, consumed, reserved)`.
+/// What one unfinished ninja edge may still write. MEASURED 2026-12-19 over 13 live builds: 4.6
+/// to 16.5 MiB an edge in the six past their first 100 edges (configure and headers weigh on
+/// the rest).
+pub const EDGE_BYTES: u64 = 20 << 20;
+/// What a build holds until it ends: the ISO, the staged trees and the closing stages. Measured
+/// 2026-12-20: 2.17 GiB written after the sample with one edge left.
+pub const TAIL_BYTES: u64 = 3 << 30;
+
+/// What a running build must still hold of `budget`: no more than it has left unwritten, and no
+/// more than its remaining edges can write. The fixed budget is a whole cold build's; half of
+/// 733 builds ran under 100 edges and held all of it, so on 2026-12-19 lanes were refused with
+/// 227 GiB free behind 164 GiB of reservations.
+pub fn held(budget: u64, written: u64, edges_left: Option<u64>) -> u64 {
+    let unwritten = budget.saturating_sub(written);
+    edges_left
+        .map_or(unwritten, |n| {
+            unwritten.min(n.saturating_mul(EDGE_BYTES).saturating_add(TAIL_BYTES))
+        })
+        .max(TAIL_BYTES.min(budget))
+}
+
+/// Net bytes process `pid` and its descendants have written to disk, the reaped ones included
+/// (the kernel adds a child's count to its parent's on wait). A build's cargo target dirs are
+/// several times its build dir, which was all that used to be counted.
+pub fn tree_writes(pid: u32) -> u64 {
+    let mut children: BTreeMap<u32, Vec<u32>> = BTreeMap::new();
+    for e in fs::read_dir("/proc").into_iter().flatten().flatten() {
+        let Some(p) = e.file_name().to_str().and_then(|n| n.parse().ok()) else {
+            continue;
+        };
+        let stat = fs::read_to_string(e.path().join("stat")).unwrap_or_default();
+        // `pid (comm) state ppid`: comm may itself hold spaces and parentheses.
+        let parent = stat
+            .rsplit_once(')')
+            .and_then(|(_, rest)| rest.split_whitespace().nth(1)?.parse().ok());
+        if let Some(parent) = parent {
+            children.entry(parent).or_default().push(p);
+        }
+    }
+    let (mut total, mut todo) = (0u64, vec![pid]);
+    while let Some(p) = todo.pop() {
+        let io = fs::read_to_string(format!("/proc/{p}/io")).unwrap_or_default();
+        let field = |name: &str| -> u64 {
+            io.lines()
+                .find_map(|l| l.strip_prefix(name)?.trim().parse().ok())
+                .unwrap_or(0)
+        };
+        total += field("write_bytes:").saturating_sub(field("cancelled_write_bytes:"));
+        todo.extend(children.remove(&p).unwrap_or_default());
+    }
+    total
+}
+
+/// `(finished, total)` from a ninja log's last progress line. The manifest's own regeneration
+/// counts its two or three edges in the same form, and is not the build's work.
+pub fn ninja_progress(log: &str) -> Option<(u64, u64)> {
+    log.lines().rev().find_map(|l| {
+        let (done, rest) = l.strip_prefix('[')?.split_once('/')?;
+        let (total, what) = rest.split_once(']')?;
+        if what.contains("Re-checking globbed") || what.contains("Re-running CMake") {
+            return None;
+        }
+        Some((done.parse().ok()?, total.parse().ok()?))
+    })
+}
+
+/// Devices where a lease has written more than it reserved: `(device, written, reserved)`.
 /// A job past its budget means the budget is wrong (REQUESTS), not that the job is.
 pub fn overruns(meta: &Value) -> Vec<(String, u64, u64)> {
-    meta["consumed"]
+    let written = if meta["written"].is_object() {
+        &meta["written"]
+    } else {
+        &meta["consumed"]
+    };
+    written
         .as_object()
         .into_iter()
         .flatten()
@@ -459,6 +556,25 @@ pub struct Lease {
 }
 
 impl Lease {
+    /// Record how far this build has got: admission then charges it `held`, no longer its
+    /// whole budget. Published as `consumed`, the part of the budget given back, because that
+    /// is what every lane's reader already subtracts, whatever version it runs.
+    pub fn record_progress(
+        &mut self,
+        root: &Path,
+        device: &str,
+        written: u64,
+        edges_left: Option<u64>,
+    ) -> Result<()> {
+        let budget = self.meta["reservations"][device].as_u64().unwrap_or(0);
+        if !self.meta["written"].is_object() {
+            self.meta["written"] = json!({});
+        }
+        self.meta["written"][device] = json!(written);
+        self.meta["edges_left"] = json!(edges_left);
+        self.record_consumed(root, device, budget - held(budget, written, edges_left))
+    }
+
     /// Record that this job has now written `bytes` to `device`, which admission then stops
     /// charging against its budget. Rewritten in place under the admission lock (a claim
     /// reads leases only under it), padded with spaces to the old length — trailing
@@ -562,7 +678,7 @@ pub fn claim_lease(root: &Path, kind: &str, volumes: &[Value], worktree: &Path) 
 pub fn reserve(
     root: &Path,
     kind: &str,
-    volumes: &[Value],
+    mut probe: impl FnMut() -> Result<Vec<Value>>,
     worktree: &Path,
     wait_s: f64,
     poll_s: f64,
@@ -571,7 +687,10 @@ pub fn reserve(
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs_f64(wait_s.max(0.0));
     let mut said = false;
     loop {
-        match claim_lease(root, kind, volumes, worktree) {
+        // Each retry needs current capacity as well as current leases. A job
+        // can finish after consuming its budget, or free space while we wait.
+        let volumes = probe().map_err(|e| e.with_kind("admission"))?;
+        match claim_lease(root, kind, &volumes, worktree) {
             Err(e)
                 if e.kind.as_deref() == Some("contention")
                     && std::time::Instant::now() < deadline =>
@@ -630,6 +749,7 @@ pub fn status(
     let mut result = json!({
         "policy_path": root.join("policy.json"),
         "policy": config,
+        "policy_stale": stale_policy(root),
         "filesystems": volumes,
         "leases": leases,
         "coverage": "cooperating CLI build/tooling jobs only; not a physical quota",
@@ -772,7 +892,8 @@ pub fn admission_lines(status: Result<Value>, arch_count: usize) -> Vec<String> 
             format!("{v}")
         }
     };
-    st["filesystems"]
+    let stale = st["policy_stale"].as_str().map(|s| format!("WARNING: {s}"));
+    let lines = st["filesystems"]
         .as_array()
         .into_iter()
         .flatten()
@@ -791,8 +912,8 @@ pub fn admission_lines(status: Result<Value>, arch_count: usize) -> Vec<String> 
                 fs["path"].as_str().unwrap_or(""),
                 num(wants)
             )
-        })
-        .collect()
+        });
+    stale.into_iter().chain(lines).collect()
 }
 
 fn path_arg(a: &Value, k: &str) -> Result<PathBuf> {
@@ -914,10 +1035,12 @@ mod tests {
     fn volume(free: u64) -> Vec<Value> {
         vec![json!({"device": "1", "path": "/fixture", "free_bytes": free})]
     }
+    /// One build's budget. Derived, so re-measuring REQUESTS cannot change what a test says.
+    const BUILD: u64 = (REQUESTS[0].1 as u64) << 30;
     /// Room for exactly one build plus a check-tooling job, and not two builds.
-    const ONE_BUILD: u64 = (20 + 12 + 4 + 1) << 30;
+    const ONE_BUILD: u64 = BUILD + ((20 + 4 + 1) << 30);
 
-    fn hold(root: &Path, kind: &str, volumes: &[Value]) -> File {
+    fn hold(root: &Path, kind: &str, volumes: &[Value]) -> crate::trim::Held {
         let meta = claim_for(root, kind, volumes, "interactive").unwrap();
         let path = root.join(format!("lease-{kind}-{}.json", std::process::id()));
         let f = OpenOptions::new()
@@ -930,7 +1053,7 @@ mod tests {
         let mut lease = meta.clone();
         lease["version"] = json!(1);
         (&f).write_all(lease.to_string().as_bytes()).unwrap();
-        f
+        crate::trim::Held(f)
     }
 
     #[test]
@@ -957,10 +1080,10 @@ mod tests {
     fn what_a_running_build_has_written_is_not_charged_twice() {
         let tmp = tempfile::tempdir().unwrap();
         let root = tmp.path().join("disk");
-        let (floor, build) = (20u64 << 30, 12u64 << 30);
+        let (floor, build) = (20u64 << 30, BUILD);
         let mut first = claim_lease(&root, "build", &volume(ONE_BUILD), tmp.path()).unwrap();
-        // It has since written 10 GiB, which `free` already shows gone.
-        first.record_consumed(&root, "1", 10 << 30).unwrap();
+        // It has since written all but 2 GiB, which `free` already shows gone.
+        first.record_consumed(&root, "1", BUILD - (2 << 30)).unwrap();
         let free = floor + (2 << 30) + build + (1 << 30);
         assert!(free < floor + build + build, "the old full charge refused this");
         let second = claim_lease(&root, "build", &volume(free), tmp.path()).unwrap();
@@ -973,6 +1096,74 @@ mod tests {
     }
 
     #[test]
+    fn a_build_holds_no_more_than_its_remaining_edges_can_write() {
+        let g = |n: u64| n << 30;
+        let edges = |n: u64| n * EDGE_BYTES + TAIL_BYTES;
+        assert_eq!(held(g(12), 0, None), g(12), "no progress yet: the whole budget");
+        assert_eq!(held(g(12), 0, Some(5000)), g(12), "never more than the budget");
+        assert_eq!(held(g(12), 0, Some(100)), edges(100));
+        assert_eq!(held(g(12), g(9), Some(5000)), g(3), "what is written is gone from free");
+        assert_eq!(held(g(12), g(40), Some(400)), TAIL_BYTES, "a tail until the build ends");
+        assert_eq!(held(g(1), g(40), Some(0)), g(1), "nor a tail above the budget");
+    }
+
+    #[test]
+    fn a_nearly_finished_build_does_not_refuse_the_next_one() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("disk");
+        let (floor, build) = (20u64 << 30, BUILD);
+        let mut first = claim_lease(&root, "build", &volume(ONE_BUILD), tmp.path()).unwrap();
+        let free = floor + build + TAIL_BYTES + (1 << 30);
+        let refused = |root: &Path| {
+            claim_lease(root, "build", &volume(free), tmp.path()).err().map(|e| e.kind)
+        };
+        // It has written little, but only ten edges are left to write anything.
+        first.record_progress(&root, "1", 1 << 30, Some(10)).unwrap();
+        assert!(refused(&root).is_none());
+        // The same build with its work ahead of it still holds its room, and the floor stands.
+        first.record_progress(&root, "1", 1 << 30, Some(800)).unwrap();
+        assert_eq!(refused(&root), Some(Some("contention".into())));
+        assert!(overruns(&first.meta).is_empty(), "giving room back is not an overrun");
+        first.record_progress(&root, "1", BUILD + 1, Some(800)).unwrap();
+        assert_eq!(overruns(&first.meta), vec![("1".into(), BUILD + 1, BUILD)]);
+    }
+
+    #[test]
+    fn progress_is_the_builds_own_not_the_manifests() {
+        let log = "[0/2] Re-checking globbed directories...\n[1/2] Re-running CMake...\n";
+        assert_eq!(ninja_progress(log), None);
+        let log = format!("{log}[7/937] Cargo-linking a.dll\nwarning: [x/y] noise\n");
+        assert_eq!(ninja_progress(&log), Some((7, 937)));
+    }
+
+    /// Counted on a shell of its own: this process's count also moves with every other test's
+    /// temp files, and deleting one before it is written back takes bytes off (it read 8069120
+    /// for 8 MiB, 2026-12-20).
+    #[test]
+    fn a_finished_childs_writes_still_count() {
+        use std::io::{BufRead, BufReader};
+        use std::process::{Command, Stdio};
+        let tmp = tempfile::Builder::new().tempdir_in(env!("CARGO_MANIFEST_DIR")).unwrap();
+        let dd = "dd if=/dev/zero of=\"$0\" bs=1M count=8 conv=fsync status=none && echo done && read _";
+        let mut shell = Command::new("sh")
+            .args(["-c", dd])
+            .arg(tmp.path().join("x"))
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut said = String::new();
+        BufReader::new(shell.stdout.take().unwrap()).read_line(&mut said).unwrap();
+        // dd has been reaped; only the shell, waiting on its stdin, is left to ask.
+        let grew = tree_writes(shell.id());
+        drop(shell.stdin.take());
+        let _ = shell.wait();
+        assert_eq!(said, "done\n");
+        // 8 MiB less a page in 3 runs of 300, cause unknown; a child not counted reads near 0.
+        assert!(grew >= 7 << 20, "{grew}");
+    }
+
+    #[test]
     fn a_rewritten_lease_stays_readable_and_reports_an_overrun() {
         let tmp = tempfile::tempdir().unwrap();
         let root = tmp.path().join("disk");
@@ -982,8 +1173,8 @@ mod tests {
         let seen = live(&root, false).unwrap();
         assert_eq!(seen[0]["consumed"]["1"], json!(1));
         assert!(overruns(&lease.meta).is_empty());
-        lease.record_consumed(&root, "1", 13 << 30).unwrap();
-        assert_eq!(overruns(&lease.meta), vec![("1".into(), 13 << 30, 12 << 30)]);
+        lease.record_consumed(&root, "1", BUILD + 1).unwrap();
+        assert_eq!(overruns(&lease.meta), vec![("1".into(), BUILD + 1, BUILD)]);
     }
 
     #[test]
@@ -991,14 +1182,14 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let root = tmp.path().join("disk");
         let v = volume(ONE_BUILD);
-        let lease = reserve(&root, "build", &v, tmp.path(), 0.0, 0.01, &mut |_| {}).unwrap();
+        let lease = reserve(&root, "build", || Ok(v.clone()), tmp.path(), 0.0, 0.01, &mut |_| {}).unwrap();
         // what a Python reader (diskspace.status, another lane's claim) sees
         let seen = live(&root, false).unwrap();
         assert_eq!(seen.len(), 1);
         assert_eq!(seen[0]["kind"], "build");
         assert_eq!(seen[0]["pid"], json!(std::process::id()));
-        assert_eq!(seen[0]["reservations"]["1"], json!(12u64 << 30));
-        let second = reserve(&root, "build", &v, tmp.path(), 0.0, 0.01, &mut |_| {});
+        assert_eq!(seen[0]["reservations"]["1"], json!(BUILD));
+        let second = reserve(&root, "build", || Ok(v.clone()), tmp.path(), 0.0, 0.01, &mut |_| {});
         assert_eq!(second.err().unwrap().kind.as_deref(), Some("contention"));
         drop(lease);
         assert!(live(&root, false).unwrap().is_empty());
@@ -1016,14 +1207,39 @@ mod tests {
     }
 
     #[test]
+    fn retries_remeasure_capacity_in_both_directions() {
+        for (next, enough) in [(20 + 2 * (BUILD >> 30), true), (25, false)] {
+            let tmp = tempfile::tempdir().unwrap();
+            let root = tmp.path().join("disk");
+            let _first = claim_lease(&root, "build", &volume(ONE_BUILD), tmp.path()).unwrap();
+            let mut samples = [ONE_BUILD, next << 30].into_iter();
+            let result = reserve(
+                &root,
+                "build",
+                || Ok(volume(samples.next().expect("unexpected third probe"))),
+                tmp.path(),
+                30.0,
+                0.0,
+                &mut |_| {},
+            );
+            assert!(samples.next().is_none());
+            if enough {
+                assert!(result.is_ok());
+            } else {
+                assert_eq!(result.err().unwrap().kind.as_deref(), Some("admission"));
+            }
+        }
+    }
+
+    #[test]
     fn contention_waits_once_and_a_full_disk_refuses_at_once() {
         let tmp = tempfile::tempdir().unwrap();
         let root = tmp.path().join("disk");
         let v = volume(ONE_BUILD);
-        let _first = reserve(&root, "build", &v, tmp.path(), 0.0, 0.01, &mut |_| {}).unwrap();
+        let _first = reserve(&root, "build", || Ok(v.clone()), tmp.path(), 0.0, 0.01, &mut |_| {}).unwrap();
         let mut heard = Vec::new();
         let t = std::time::Instant::now();
-        let e = reserve(&root, "build", &v, tmp.path(), 0.2, 0.05, &mut |m| {
+        let e = reserve(&root, "build", || Ok(v.clone()), tmp.path(), 0.2, 0.05, &mut |m| {
             heard.push(m.to_owned())
         })
         .err()
@@ -1040,7 +1256,7 @@ mod tests {
         let full = reserve(
             &root,
             "build",
-            &volume(5 << 30),
+            || Ok(volume(5 << 30)),
             tmp.path(),
             30.0,
             0.05,
@@ -1057,7 +1273,7 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let root = tmp.path().join("disk");
         // Room for one build beside the floor, already reserved by a lane.
-        let v = volume((20 + 12 + 1) << 30);
+        let v = volume(BUILD + ((20 + 1) << 30));
         let lane = claim_for(&root, "build", &v, "interactive").unwrap();
         assert_eq!(lane["job_class"], "interactive");
         let _lane = hold(&root, "build", &v);
@@ -1089,7 +1305,7 @@ mod tests {
         let second = claim(&root, "build", &v).unwrap_err();
         assert_eq!(second.kind.as_deref(), Some("contention"));
         assert!(
-            second.to_string().contains("12.0 live reservations"),
+            second.to_string().contains(&format!("{} live reservations", gib(BUILD))),
             "{second}"
         );
         // A job that fits beside the live one is still admitted.
@@ -1099,6 +1315,28 @@ mod tests {
         let full = claim(&root, "build", &volume(5 << 30)).unwrap_err();
         assert_eq!(full.kind.as_deref(), Some("admission"));
         assert!(refuse_if_hopeless(&root, "build", &volume(0)).is_err());
+    }
+
+    #[test]
+    fn a_pinned_policy_below_the_code_default_says_so() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        assert_eq!(stale_policy(root), None, "nothing pinned yet");
+        policy(root, true).unwrap();
+        assert_eq!(stale_policy(root), None, "freshly pinned from the defaults");
+        let pin = |build: f64| {
+            let mut p = policy(root, false).unwrap();
+            p["requests_gib"]["build"] = json!(build);
+            fs::write(root.join("policy.json"), p.to_string()).unwrap();
+        };
+        let want = REQUESTS[0].1;
+        pin(want + 8.0);
+        assert_eq!(stale_policy(root), None, "a higher pin is a choice");
+        pin(want - 1.0);
+        let said = stale_policy(root).unwrap();
+        assert!(said.contains("build") && said.contains("policy.json"), "{said}");
+        let st = status(root, root, &volume(ONE_BUILD), &[], Path::new("/x"), None).unwrap();
+        assert!(admission_lines(Ok(st), 1)[0].contains(&said));
     }
 
     #[test]
@@ -1112,7 +1350,7 @@ mod tests {
         let v = volume(ONE_BUILD);
         let held = hold(&root, "build", &v);
         let st = status(&root, host, &v, &[], Path::new("/x"), None).unwrap();
-        assert_eq!(st["filesystems"][0]["reserved_bytes"], json!(12u64 << 30));
+        assert_eq!(st["filesystems"][0]["reserved_bytes"], json!(BUILD));
         assert_eq!(
             st["backing_mounts"],
             json!("UNARMED: list the host volumes in /x")
@@ -1167,7 +1405,7 @@ mod tests {
         let mut p = policy(root, false).unwrap();
         assert_eq!(
             p["requests_gib"]["build"],
-            json!(12),
+            json!(REQUESTS[0].1 as u64),
             "the first claim pins the defaults"
         );
         p["min_free_gib"] = json!(50);

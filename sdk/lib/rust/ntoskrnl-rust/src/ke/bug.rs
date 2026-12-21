@@ -86,7 +86,6 @@ extern "system" {
     static KdDebuggerEnabled: BOOLEAN;
     static KdPitchDebugger: BOOLEAN;
     static mut KdDebuggerNotPresent: BOOLEAN;
-    static mut KdDebuggerDataBlock: PVOID;
     static mut IopAutoReboot: BOOLEAN;
     #[cfg(target_arch = "aarch64")] static Arm64UartKernelBase: PVOID;
     fn RtlWalkFrameChain(Callers: *mut PVOID, Count: ULONG, Flags: ULONG) -> ULONG;
@@ -918,7 +917,9 @@ pub unsafe extern "system" fn KeBugCheckWithTf(
     BugCheckParameter4: ULONG_PTR,
     TrapFrame: PKTRAP_FRAME,
 ) -> ! {
-    let Prcb = KeGetCurrentPrcb();
+    // No PRCB pointer is taken here: KeBugCheckEx can arrive at PASSIVE with interrupts on, and
+    // a thread can migrate between fetching the pointer and using it (ReactOS fetches it here and
+    // keeps it to the end; Windows reads it gs-relative). It is fetched under each pin below.
     let mut Context: CONTEXT = core::mem::zeroed();
     let mut MessageId: ULONG;
     let mut AnsiName: [i8; 128] = [0; 128];
@@ -955,8 +956,16 @@ pub unsafe extern "system" fn KeBugCheckWithTf(
     // the owner, so the later call is harmless. Not i386: its freeze rides a maskable
     // vector with an unbounded wait, so an early freeze there could hang before any
     // evidence is printed.
+    // KxFreezeExecution's contract is interrupts off (KeFreezeExecution disables them first): it
+    // records KeGetCurrentPrcb() as the owner and marks every OTHER CPU to freeze. Called here at
+    // the caller's IRQL, a thread that migrated after that fetch named the CPU it left as owner
+    // and froze the CPU it was on: the bugcheck hung with no output.
     #[cfg(all(feature = "smp", any(target_arch = "x86_64", target_arch = "aarch64")))] // nolint: cfg-vs-c (early freeze only where the wait is bounded or NMI-delivered; i386 keeps the C position)
-    KxFreezeExecution();
+    {
+        let enabled = ntkrnl_sys::inline::ke::KeDisableInterrupts();
+        KxFreezeExecution();
+        ntkrnl_sys::inline::ke::KeRestoreInterrupts(enabled);
+    }
 
     // Direct callers (KiSystemFatalException on double fault, trap handlers)
     // reach WithTf WITHOUT going through KeBugCheckEx — historically NO banner
@@ -1180,12 +1189,19 @@ pub unsafe extern "system" fn KeBugCheckWithTf(
         HalReturnToFirmware(HalRebootRoutine);
     }
 
-    (*Prcb).DebuggerSavedIRQL = KeGetCurrentIrql();
+    // Save this CPU's state into THIS CPU's PRCB: interrupts off across the fetch and the
+    // writes, so a migration cannot land them in another processor's ProcessorState.
+    {
+        let saved_irql = KeGetCurrentIrql();
+        let enabled = ntkrnl_sys::inline::ke::KeDisableInterrupts();
+        let Prcb = ntkrnl_sys::cpu::pinned_prcb();
+        (*Prcb).DebuggerSavedIRQL = saved_irql;
+        RtlCaptureContext(&mut (*Prcb).ProcessorState.ContextFrame);
+        KiSaveProcessorControlState(&mut (*Prcb).ProcessorState);
+        Context = (*Prcb).ProcessorState.ContextFrame;
+        ntkrnl_sys::inline::ke::KeRestoreInterrupts(enabled);
+    }
     InterlockedIncrement(&raw mut KiHardwareTrigger as *mut _ as *mut LONG);
-
-    RtlCaptureContext(&mut (*Prcb).ProcessorState.ContextFrame);
-    KiSaveProcessorControlState(&mut (*Prcb).ProcessorState);
-    Context = (*Prcb).ProcessorState.ContextFrame;
 
     MessageId = match BugCheckCode {
         UNEXPECTED_KERNEL_MODE_TRAP |
@@ -1331,7 +1347,8 @@ pub unsafe extern "system" fn KeBugCheckWithTf(
     }
 
     if KdPitchDebugger == 0 {
-        KdDebuggerDataBlock = &Context as *const _ as ULONG_PTR as PVOID;
+        // Declared as a pointer before, so this overwrote the block's list link, not SavedContext.
+        ntkrnl_sys::globals::KdDebuggerDataBlock.SavedContext = &Context as *const _ as ULONG_PTR as _;
     }
 
     if (BugCheckCode != MANUALLY_INITIATED_CRASH) && (KdDebuggerEnabled != 0) {
@@ -1366,6 +1383,8 @@ pub unsafe extern "system" fn KeBugCheckWithTf(
     #[cfg(target_arch = "aarch64")]
     core::arch::asm!("msr daifset, #2", options(nomem, nostack));
     KeRaiseIrql(HIGH_LEVEL, &mut OldIrql);
+    // Interrupts off and HIGH_LEVEL from here on: this thread stays on this CPU.
+    let Prcb = ntkrnl_sys::cpu::pinned_prcb();
 
     if InterlockedDecrement(&raw mut KeBugCheckCount as *mut _ as *mut LONG) == 0 {
         // bug.c: `#ifdef CONFIG_SMP` — the SMP kernel on every arch, never the UP one.

@@ -15,9 +15,9 @@ fn main() {
     };
 
     let link_order: &[&str] = match arch.as_str() {
-        "x86" => &["engine:c:libxml2", "engine:c:iconv-static", "engine:c:zlib", "import:msvcrt", "import:ws2_32", "import:bcrypt", "import:kernel32", "engine:oldnames", "body", "import:ntdll"],
-        "x86_64" => &["engine:c:libxml2", "engine:c:iconv-static", "engine:c:zlib", "import:msvcrt", "import:ws2_32", "import:bcrypt", "import:kernel32", "engine:oldnames", "body", "import:ntdll"],
-        "aarch64" => &["engine:c:libxml2", "engine:c:iconv-static", "engine:c:zlib", "import:msvcrt", "import:ws2_32", "import:bcrypt", "import:kernel32", "engine:oldnames", "body", "import:ntdll"],
+        "x86" => &["engine:c:libxml2", "engine:c:iconv-static", "engine:c:zlib", "body", "import:msvcrt", "import:ws2_32", "import:bcrypt", "import:kernel32", "engine:oldnames", "import:ntdll"],
+        "x86_64" => &["engine:c:libxml2", "engine:c:iconv-static", "engine:c:zlib", "body", "import:msvcrt", "import:ws2_32", "import:bcrypt", "import:kernel32", "engine:oldnames", "import:ntdll"],
+        "aarch64" => &["engine:c:libxml2", "engine:c:iconv-static", "engine:c:zlib", "body", "import:msvcrt", "import:ws2_32", "import:bcrypt", "import:kernel32", "engine:oldnames", "import:ntdll"],
         _ => unreachable!(),
     };
 

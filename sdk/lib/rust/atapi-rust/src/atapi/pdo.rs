@@ -697,14 +697,14 @@ pub unsafe extern "C" fn AtaPdoCreateDevice(
     };
     let mut DevExt: PATAPORT_DEVICE_EXTENSION;
     let mut Pdo: PDEVICE_OBJECT = core::mem::zeroed();
-    let mut DeviceNameBuffer: [u16; 36] = [0; 36];
+    let mut DeviceNameBuffer = [0u16; 52]; // \Device\Ide\IdeDeviceP4294967295T255L255-FFFFFFFF
     let mut i: u32;
     static mut PdoFormat: *const u16 = RUSTCONV_WSTR_6BE0C8F6E502.as_ptr();
     static mut AtapPdoNumber: u32 = 0;
 
     Status = RtlStringCbPrintfW!(
         DeviceNameBuffer.as_mut_ptr(),
-        core::mem::size_of::<[u16; 36]>() as u32,
+        core::mem::size_of_val(&DeviceNameBuffer) as u32,
         PdoFormat,
         (*ChanExt).DeviceObjectNumber,
         AtaScsiAddress.TargetId as i32,

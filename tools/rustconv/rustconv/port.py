@@ -2188,7 +2188,10 @@ def stage_cppapp(
             for e in cpp_exports.parse_spec(spec.read_text(errors="replace"))
         ],
     )
-    (crate_src / "cpp_classes.rs").write_text(generated)
+    out = crate_src / "cpp_classes.rs"
+    if out.is_file():
+        generated = keep_struct_waivers(out.read_text(errors="replace"), generated)
+    out.write_text(generated)
     # A guest of another DLL's object map: atl_rust::dll's creators, and the host's lock.
     if state.get("cpp_export_creators") and _add_atl_features(
         _crate_dir(state) / "Cargo.toml", ("dll", "guest-module-lock")
@@ -2479,6 +2482,44 @@ _LINK_SCAN_ROOTS = (
     "sdk",
     "win32ss",
 )
+
+
+_STRUCT_WAIVER = re.compile(r"^\s*//.*\bnolint:\s*struct-vs-clang\s*\(\S")
+_RUST_ITEM = re.compile(r"^\s*pub\s+(?:struct|union)\s+(\w+)")
+
+
+def keep_struct_waivers(old: str, new: str) -> str:
+    """Carry each `// nolint: struct-vs-clang (why)` of the previous cpp_classes.rs onto the
+    same-named type of the regenerated one.
+
+    The waiver is a human judgement (a Rust model of a C++ class whose .cpp is flipped is
+    Rust-only, so its layout may differ from the C++'s); the generator cannot make it, and
+    regenerating the file must not silently drop it. A waiver whose type is gone is dropped,
+    and the lint fails a waiver that has gone stale, so nothing is kept past its reason."""
+    waiver_of: dict[str, str] = {}
+    pending: str | None = None
+    for line in old.splitlines():
+        if _STRUCT_WAIVER.match(line):
+            pending = line
+        elif (m := _RUST_ITEM.match(line)) and pending is not None:
+            waiver_of[m.group(1)] = pending
+            pending = None
+        elif pending is not None and not line.lstrip().startswith(("#[", "//")):
+            pending = None
+    if not waiver_of:
+        return new
+    out = new.splitlines(keepends=True)
+    for i in range(len(out) - 1, -1, -1):
+        m = _RUST_ITEM.match(out[i])
+        if not m or m.group(1) not in waiver_of:
+            continue
+        j = i
+        while j > 0 and out[j - 1].lstrip().startswith("#["):
+            j -= 1
+        if j > 0 and _STRUCT_WAIVER.match(out[j - 1]):
+            continue
+        out.insert(j, waiver_of[m.group(1)] + "\n")
+    return "".join(out)
 
 
 def guid_libraries(cmakelists: Path) -> list[str]:
@@ -8241,14 +8282,44 @@ def _tchar_structs(state: dict, prelude: Path) -> dict[str, str]:
     return out
 
 
-def _private_types(item: prelude_resolve.Item, visible: set[str]) -> set[str]:
-    """Types a copied extern names that only its SOURCE crate defines -- that crate's private
-    vocabulary, never reachable from here (ucrt-rust's `qsort(.., comp: Compare)`)."""
+def _dependency_idents(crate: Path) -> set[str]:
+    """The crate names `crate`'s code can spell in a path: its manifest's dependencies."""
+    manifest = crate / "Cargo.toml"
+    if not manifest.is_file():
+        return set()
+    out: set[str] = set()
+    section = ""
+    for line in manifest.read_text().splitlines():
+        if m := re.match(r"\s*\[([^\]]+)\]", line):
+            section = m.group(1).strip()
+            # `[dependencies.foo]` and `[target.'cfg(..)'.dependencies.foo]` name one each
+            if t := re.search(r"(?:^|\.)dependencies\.([\w-]+)$", section):
+                out.add(t.group(1).replace("-", "_"))
+        elif re.search(r"(?:^|\.)dependencies$", section) and (
+            m := re.match(r"\s*([\w-]+)\s*(?:\.\w+\s*)?=", line)
+        ):
+            out.add(m.group(1).replace("-", "_"))
+    return out
+
+
+def _private_types(
+    item: prelude_resolve.Item, visible: set[str], dependencies: set[str] | None = None
+) -> set[str]:
+    """Types a copied extern names that only its SOURCE crate can reach -- that crate's private
+    vocabulary (ucrt-rust's `qsort(.., comp: Compare)`), or a path through a crate the target
+    does not depend on (`dependencies`: the target's, when known)."""
     # A relative path is the source crate's module tree by construction: cnt-rust's
     # `qsort(.., cmp: super::super::CntCmpFn)` names nothing from any other crate.
     relative = set(re.findall(r"\b(?:super|crate|self)::[\w:]+", item.text.split("{", 1)[0]))
     if relative:
         return relative
+    if dependencies is not None:
+        # shell32 declares `RegisterTypeLib(tlib: *mut com_sys::ITypeLib, ..)`. Copied into
+        # msi, which has an island ITypeLib and no com-sys, it was E0433.
+        reachable = dependencies | {"core", "alloc", "std"}
+        paths = re.findall(r"(?<![\w:])(?:::)?([a-z_]\w*)((?:::\w+)+)", item.text.split("{", 1)[0])
+        if foreign := {root + rest for root, rest in paths if root not in reachable}:
+            return foreign
     unknown = prelude_resolve.foreign_types(item.text, visible)
     if not unknown:
         return set()
@@ -8700,11 +8771,14 @@ def _stage_resolve_once(stem: str, max_passes: int = 4, extra: set[str] | None =
         copied = {k: v for k, v in copied.items() if k in live}
     fresh = prelude_resolve.workspace_items(set(copied), workspace, crate, _target_links(state))
     visible_types = _visible_type_names(crate)
+    dependencies = _dependency_idents(crate)
     for name in list(copied):
         if copied[name].path == "island enum":
             continue
         speakable = [
-            i for i in fresh.get(name, []) if i.kind != "fn" or not _private_types(i, visible_types)
+            i
+            for i in fresh.get(name, [])
+            if i.kind != "fn" or not _private_types(i, visible_types, dependencies)
         ]
         pick, _why = prelude_resolve.consensus(name, speakable)
         if pick is None:
@@ -8965,6 +9039,7 @@ def _stage_resolve_once(stem: str, max_passes: int = 4, extra: set[str] | None =
         # got storport's `0x7ffe0008` -- InterruptTime, user mode -- on every arch.
         in_island = _island_defined(crate / "src")
         visible_types = _visible_type_names(crate)
+        dependencies = _dependency_idents(crate)
         com_methods = com_method_names(crate / "src")
         own_defines = _module_own_defines(state)
         for name in sorted(todo & set(in_island)):
@@ -8994,7 +9069,11 @@ def _stage_resolve_once(stem: str, max_passes: int = 4, extra: set[str] | None =
                 continue
             found = items.get(name, [])
             # A copied declaration must speak this crate's types (ucrt's private `Compare`).
-            found = [i for i in found if i.kind != "fn" or not _private_types(i, visible_types)]
+            found = [
+                i
+                for i in found
+                if i.kind != "fn" or not _private_types(i, visible_types, dependencies)
+            ]
             found = [i for i in found if not prelude_resolve.is_crt_internal_fn(i)]
             if name in macro_only:
                 found = [i for i in found if i.kind != "fn"]
@@ -9073,6 +9152,8 @@ def _stage_resolve_once(stem: str, max_passes: int = 4, extra: set[str] | None =
     prelude_resolve.write_block(prelude, prelude_resolve.render(copied))
     for path in prelude_resolve.refresh_shared_crates(crate, workspace):
         print(f"resolve: refreshed the `{path}` re-export list")
+    for rs in prelude_resolve.qualify_crate_const_asserts(crate / "src"):
+        print(f"resolve: {rs.name}: const-context assert! now names core::assert!")
     # A name the tree declares two ways is settled by the module's OWN prototype: keep the
     # candidates whose ABI and arity match what clang sees through this module's headers,
     # and take consensus among those. c2rust (the prototype route below) cannot transpile
@@ -11005,6 +11086,8 @@ def _repair(stem: str, crate: str) -> str:
                 rules[e.rule] = rules.get(e.rule, 0) + 1
             top = ", ".join(f"{r} {n}" for r, n in sorted(rules.items(), key=lambda kv: -kv[1])[:4])
             print(f"  repair pass {ps.index}: {ps.error_counts} applied {len(ps.applied)} ({top})")
+        if session.status in ("masked", "regressed"):
+            print(f"  repair {session.status}: {session.detail}")
         last = sum(session.passes[-1].error_counts.values()) if session.passes else 0
         if session.status != "max_passes" or (best is not None and last >= best):
             break
@@ -12131,7 +12214,7 @@ def stage_check(stem: str, rendered: bool = False) -> dict:
                 untranslated += 1
                 continue
             per_file[where] = per_file.get(where, 0) + 1
-        globs = _masking_glob(diags)
+        globs = cr.masking_globs(diags)
         # A C `case` constant that became a catch-all BINDING compiles with a warning only,
         # and is the one defect here that is a silent wrong answer (input's TVN_SELCHANGED
         # swallowed every WM_NOTIFY: OK never saved). Counted as an error so "clean" means it.
@@ -12286,19 +12369,6 @@ def _undefined_arm_names(state: dict, visible: set[str]) -> set[str]:
             for name in re.split(r"\s*\|\s*", m.group(1)):
                 if name and name not in visible:
                     out.add(name)
-    return out
-
-
-def _masking_glob(diags: list[dict]) -> list[str]:
-    """`file:line` of each failed GLOB import (E0432 whose `use` ends in `::*`)."""
-    out = []
-    for d in diags:
-        if (d.get("code") or {}).get("code") != "E0432":
-            continue
-        primary = next((sp for sp in d.get("spans") or [] if sp.get("is_primary")), None)
-        src = ((primary or {}).get("text") or [{}])[0].get("text", "")
-        if primary and re.search(r"::\s*\*\s*;", src):
-            out.append(f"{primary['file_name']}:{primary['line_start']}")
     return out
 
 

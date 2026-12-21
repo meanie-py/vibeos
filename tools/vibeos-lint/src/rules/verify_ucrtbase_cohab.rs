@@ -52,7 +52,9 @@ const OURS: &[(&str, &str)] = &[
     ("chkstk", "sdk/lib/crt/CMakeFiles/chkstk.dir"),
     ("wine", "sdk/lib/libwine/CMakeFiles/wine.dir"),
     ("setjmp", "sdk/lib/vcruntime/CMakeFiles/setjmp.dir"),
-    ("pseh", "sdk/lib/pseh/CMakeFiles/pseh.dir"),
+    // The whole dir: dummy.c's globals are a Rust object in rust-objects/ (add_rust_object),
+    // the i386 asm in CMakeFiles/pseh.dir; amd64/arm64 pseh.dir holds nothing now.
+    ("pseh", "sdk/lib/pseh"),
     // Resolved through the cell's depfile (cell_own_objects), not this path.
     ("ucrtbase-own", "dll/win32/ucrtbase"),
 ];
@@ -548,7 +550,13 @@ fn check_archive(
             }
         }
         if !missing.is_empty() {
-            findings.push(format!("build-{arch}: libcrt_shared_cargo.a exists but the objects of {} do not -- cannot prove the Rust surface is a subset of the C's. fix: ./vibeos-cli build --arch {arch}",missing.join(", ")));
+            // Reconfiguration can replace the live object set before Ninja has built it.
+            // The missing side of a comparison must never enter the findings baseline.
+            findings.push(format!(
+                "{}{arch} missing objects of {}. Run ./vibeos-cli build --arch {arch}",
+                crate::verdict::NOT_READY,
+                missing.join(", ")
+            ));
             continue;
         }
         let Some(rust) = nm_defined(root, &[archive.clone()]) else {

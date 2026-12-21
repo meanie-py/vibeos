@@ -9,7 +9,7 @@ use std::{
     fs,
     os::unix::{
         ffi::OsStrExt,
-        fs::{symlink, MetadataExt},
+        fs::symlink,
     },
     path::{Component, Path, PathBuf},
     process::Command,
@@ -80,30 +80,36 @@ fn destination(dest: &str) -> Result<()> {
 struct Source {
     path: PathBuf,
     stamp: [i128; 5],
-    digest: Vec<u8>,
+    digest: sha2::digest::Output<Sha256>,
     len: u64,
 }
 impl Source {
     fn read(path: &Path) -> Result<Self> {
-        let path = fs::canonicalize(path)?;
-        let before = fs::metadata(&path)?;
+        Ok(Self::capture(&fs::canonicalize(path)?)?.0)
+    }
+    fn capture(path: &Path) -> Result<(Self, Vec<u8>)> {
+        let before = fs::symlink_metadata(path)?;
         if !before.is_file() {
             return Err(Error::new(format!(
                 "source is not a regular file: {}",
                 path.display()
             )));
         }
-        let digest = Sha256::digest(artifact_fs::verified_read(&path, "media input")?).to_vec();
+        let data = artifact_fs::verified_read(path, "media input")?;
+        let digest = Sha256::digest(&data);
         let stamp = artifact_fs::stamp(&before);
-        if stamp != artifact_fs::stamp(&fs::metadata(&path)?) {
+        if stamp != artifact_fs::stamp(&fs::symlink_metadata(path)?) {
             return Err(Error::new("media input changed while reading"));
         }
-        Ok(Self {
-            path,
-            stamp,
-            digest,
-            len: before.len(),
-        })
+        Ok((
+            Self {
+                path: path.to_owned(),
+                stamp,
+                digest,
+                len: before.len(),
+            },
+            data,
+        ))
     }
     fn unchanged(&self) -> Result<()> {
         let now = Self::read(&self.path)?;
@@ -399,11 +405,47 @@ struct Entry {
     #[serde(default)]
     policy_sha256: String,
 }
+// Resolve lazily so media with no debug images needs no objcopy. Keep the
+// fingerprint local to this invocation. Check the selected executable before
+// use and before publishing each twin, including after a producer subprocess.
+struct StripTool {
+    path: PathBuf,
+    stamp: [i128; 5],
+    digest: String,
+    policy: String,
+}
+impl StripTool {
+    fn load(program: &str) -> Result<Self> {
+        let path = resolve_program(program)?;
+        let stamp = artifact_fs::stamp(&fs::symlink_metadata(&path)?);
+        let bytes = artifact_fs::verified_read(&path, "objcopy")?;
+        let digest = format!("{:x}", Sha256::digest(bytes));
+        let policy = format!("{:x}", Sha256::digest(include_bytes!("media_stage.rs")));
+        Ok(Self { path, stamp, digest, policy })
+    }
+    fn check(&self) -> Result<()> {
+        if artifact_fs::stamp(&fs::symlink_metadata(&self.path)?) != self.stamp {
+            return Err("objcopy changed during stripping".into());
+        }
+        Ok(())
+    }
+}
+
 pub fn twin_for(
     src: &Path,
     cache: &Path,
     objcopy: &str,
     manifest: &mut Value,
+) -> Result<Option<PathBuf>> {
+    twin_with_tool(src, cache, objcopy, manifest, &mut None)
+}
+
+fn twin_with_tool(
+    src: &Path,
+    cache: &Path,
+    objcopy: &str,
+    manifest: &mut Value,
+    tool: &mut Option<StripTool>,
 ) -> Result<Option<PathBuf>> {
     use std::io::Read;
     let metadata = fs::metadata(src)?;
@@ -417,8 +459,7 @@ pub fn twin_for(
     if fs::File::open(src)?.read(&mut head)? < 2 || &head != b"MZ" {
         return Ok(None);
     }
-    let source = Source::read(src)?;
-    let data = artifact_fs::verified_read(src, "PE strip input")?;
+    let (source, data) = Source::capture(src)?;
     let Some(pe) = parse_pe(&data)? else {
         return Ok(None);
     };
@@ -433,36 +474,37 @@ pub fn twin_for(
             .ok_or("strip input has no name")?
             .to_string_lossy()
     ));
-    let tool = resolve_program(objcopy)?;
-    let tool_digest = format!(
-        "{:x}",
-        Sha256::digest(artifact_fs::verified_read(&tool, "objcopy")?)
-    );
-    let source_digest = format!("{:x}", Sha256::digest(&data));
-    let policy = format!("{:x}", Sha256::digest(include_bytes!("media_stage.rs")));
-    let st = fs::metadata(src)?;
-    let ns = st.mtime() as i128 * 1_000_000_000 + st.mtime_nsec() as i128;
+    if tool.is_none() {
+        *tool = Some(StripTool::load(objcopy)?);
+    }
+    let tool = tool.as_ref().ok_or("missing strip tool")?;
+    tool.check()?;
+    let source_digest = format!("{:x}", source.digest);
+    let ns = source.stamp[3];
     let key = src.to_str().ok_or("non-UTF8 strip source")?;
     let entry = manifest
         .get(key)
         .and_then(|v| serde_json::from_value::<Entry>(v.clone()).ok());
-    let cached = if let Some(entry) = entry {
-        entry.mtime_ns == ns
-            && entry.size == st.len()
+    // A mere touch is harmless. Compare verified content even if mtime matches.
+    let cached = entry.filter(|entry| {
+        entry.size == source.len
             && entry.source_sha256 == source_digest
-            && entry.tool_sha256 == tool_digest
-            && entry.policy_sha256 == policy
+            && entry.tool_sha256 == tool.digest
+            && entry.policy_sha256 == tool.policy
             && twin.is_file()
             && !twin.is_symlink()
-            && format!(
-                "{:x}",
-                Sha256::digest(artifact_fs::verified_read(&twin, "stripped twin")?)
-            ) == entry.twin_sha256
+    });
+    let cached_digest = if let Some(entry) = cached {
+        let bytes = artifact_fs::verified_read(&twin, "stripped twin")?;
+        let digest = format!("{:x}", Sha256::digest(bytes));
+        (digest == entry.twin_sha256).then_some(digest)
     } else {
-        false
-    };
-    let pending = if cached {
         None
+    };
+    let twin_digest = if let Some(digest) = cached_digest {
+        source.unchanged()?;
+        tool.check()?;
+        digest
     } else {
         let stage = tempfile::Builder::new()
             .prefix(".strip-publish-")
@@ -470,25 +512,14 @@ pub fn twin_for(
         strip_one(
             src,
             &stage.path().join("image"),
-            tool.to_str().ok_or("non-UTF8 objcopy path")?,
+            tool.path.to_str().ok_or("non-UTF8 objcopy path")?,
         )?;
-        Some(stage)
-    };
-    source.unchanged()?;
-    let current_tool = format!(
-        "{:x}",
-        Sha256::digest(artifact_fs::verified_read(&tool, "objcopy")?)
-    );
-    if current_tool != tool_digest {
-        return Err("objcopy changed during stripping".into());
-    }
-    if let Some(stage) = pending {
+        source.unchanged()?;
+        tool.check()?;
         atomic(&twin, &fs::read(stage.path().join("image"))?)?;
-    }
-    let twin_digest = format!(
-        "{:x}",
-        Sha256::digest(artifact_fs::verified_read(&twin, "stripped twin")?)
-    );
+        let bytes = artifact_fs::verified_read(&twin, "stripped twin")?;
+        format!("{:x}", Sha256::digest(bytes))
+    };
     manifest
         .as_object_mut()
         .ok_or("strip manifest must be an object")?
@@ -496,11 +527,11 @@ pub fn twin_for(
             key.into(),
             serde_json::to_value(Entry {
                 mtime_ns: ns,
-                size: st.len(),
+                size: source.len,
                 source_sha256: source_digest,
                 twin_sha256: twin_digest,
-                tool_sha256: tool_digest,
-                policy_sha256: policy,
+                tool_sha256: tool.digest.clone(),
+                policy_sha256: tool.policy.clone(),
             })?,
         );
     Ok(Some(twin))
@@ -597,9 +628,12 @@ pub fn strip_cli(repo: &Path, args: &[String]) -> Result<u8> {
     let inventory = Source::read(list)?;
     let mut lines = Vec::new();
     let mut count = 0;
+    let mut tool = None;
     for line in fs::read_to_string(list)?.lines() {
         if let Some((dest, src)) = line.split_once('=') {
-            if let Some(twin) = twin_for(Path::new(src), cache, objcopy, &mut manifest)? {
+            if let Some(twin) =
+                twin_with_tool(Path::new(src), cache, objcopy, &mut manifest, &mut tool)?
+            {
                 lines.push(format!("{dest}={}", twin.display()));
                 count += 1;
                 continue;
@@ -629,6 +663,9 @@ pub fn strip_cli(repo: &Path, args: &[String]) -> Result<u8> {
         ));
     }
     inventory.unchanged()?;
+    if let Some(tool) = tool {
+        tool.check()?;
+    }
     atomic(&cache.join(MANIFEST), &serde_json::to_vec(&manifest)?)?;
     atomic(out, (lines.join("\n") + "\n").as_bytes())?;
     println!("strip_cd_media: {count} PE entries staged");

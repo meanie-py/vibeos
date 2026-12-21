@@ -1,5 +1,14 @@
 # Integration lane — the one place lanes land through (worktree `vibeos-integration`)
 
+> **Status 2026-12-20:** standing lane, running. Master is past batch 443 (d3843450eac,
+> 2026-12-20). The RESUME HERE section is the 2026-12-14 wind-down; its list is marked up below.
+>
+> **Owner:** the integrator (the session in worktree `vibeos-integration`).
+>
+> **Next:** the merge requests in the queue, then the lines below still marked owed.
+>
+> **Done when:** not applicable: this lane stays up while lanes land through it.
+
 > **Opened 2026-10-16** (user's call). You are the integrator: the only session that merges
 > lanes into `master`. Lanes message you to merge their branch; you merge it like a human
 > would, resolve what conflicts, gate, push, and tell them how it went. They keep working
@@ -40,11 +49,12 @@ Today's drain landed batches 357–383, including msxml3 at wine-11.23 + 5 DX fl
 user approved deleting `xmlelem.rs` on 2026-12-13), mshtml + avifil32 (373), the winedlls8/9/10
 DLL waves (372, 376), fex's syswow64 twins (378), CRT's no-C win32k (381), rpi's PnP
 `IopSetServiceEnumData` fix (382) and lint-rs's re-land (383: foreign enums at zero,
-the `unsafe_surface` ratchet, the PIC-HAL and lockdep forwarding fixes). **Master is
-`064b98848fd`.** The queue is EMPTY. Nothing is held.
+the `unsafe_surface` ratchet, the PIC-HAL and lockdep forwarding fixes). Master was
+`064b98848fd` then, with an empty queue.
 
 Owed when the fleet returns (each sits in its lane's doc; listed here so none is lost):
-- **upstream-sync, first item:** `test_reject_spend_counts` (landed 375) still writes
+- **upstream-sync, first item, DONE 2026-12-17 (`d3bd7449fdb`: the bank is resolved per call and
+  every test gets a private one).** `test_reject_spend_counts` (landed 375) wrote
   `msdmo__dmoreg__*/__rejected__/*.rs` into the REAL `tools/rustconv/.responses` of any tree
   that runs check-tooling. `rustconv/response_cache.py:80` binds `RESPONSES_DIR` at import.
   The partial fix b045b0d9ade (379) stopped the fake run dirs. Fix: resolve the bank dir per
@@ -54,14 +64,17 @@ Owed when the fleet returns (each sits in its lane's doc; listed here so none is
   (verify first that the dir holds only `.source` and `__rejected__/`). Other lanes:
   vibeos-shimgvw's poisoned msdmo bank, plus fake run dirs in vibeos-rustconv-speedrun and
   vibeos-winedlls11 (control-plane was told).
-- **fex:** the syswow64 closure misses in-proc COM servers. jscript was staged only through
+- **fex (still open on master, 2026-12-20):** the syswow64 closure misses in-proc COM servers.
+  jscript was staged only through
   a C mshtml TRACE literal; 378's manifest regen (246b8007356) dropped it, and
   vbscript/scrrun/wshom were never staged. So 32-bit cscript/wscript/mshtml scripting is broken
   on amd64. Fix: derive InprocServer32 from the registry INFs.
-- **rustconv-speedrun:** a `port-audit --write-doc` ledger refresh after CRT (381 kept
-  master's generated block plus CRT's hand-written win32k row). Their f2bcf323314 extras
-  (bank-audit va_entry fix) come Friday too.
-- **lint-rs:** a `--lockdep` smoke is owed for the ex-rust forwarding fix (383 landed it
+- **rustconv-speedrun, DONE 2026-12-18 (`52d1528ce3b`):** a `port-audit --write-doc` ledger
+  refresh after CRT (381 kept
+  master's generated block plus CRT's hand-written win32k row). The bank-audit va_entry fix
+  (`a4e4a42785a`) is on master too.
+- **lint-rs (no run found, 2026-12-20):** a `--lockdep` smoke is owed for the
+  ex-rust forwarding fix (383 landed it
   compile-verified only).
 - **conformance:** `macros-rerender --check` across the new crates; the ncrypt payload +
   grade; mshtml/avifil32 c_oracle (no Rust-vs-C grade yet).

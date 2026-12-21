@@ -22,10 +22,12 @@ use crate::debugcmd::{check_needs_inventory, check_plan, CheckArgs};
 
 /// Audited scanners that may run beside the builds (`lints.EARLY_SOURCE_CHECKS`; a test
 /// holds the two equal).
-pub const EARLY_SOURCE_CHECKS: [&str; 7] = [
+pub const EARLY_SOURCE_CHECKS: [&str; 9] = [
     "scan_invented_constants",
     "scan_extern_decl_drift",
     "scan_octal_literals",
+    "scan_byte_step_one",
+    "scan_loop_invariant_cond",
     "scan_type_alias_contradictions",
     "scan_irql_balance",
     "scan_ob_refcount",
@@ -33,18 +35,31 @@ pub const EARLY_SOURCE_CHECKS: [&str; 7] = [
 ];
 
 /// Post-link plugins, in stage order (`rustlints.BINARY_RULES`).
-pub const BINARY_RULES: [&str; 10] = [
+pub const BINARY_RULES: [&str; 11] = [
     "freeldr_size",
     "scan_ud2",
     "sacred_primitives",
     "rust_ub_deny",
     "scan_self_recursive",
+    "scan_mem_self_calls",
     "scan_flex_array_panic",
     "scan_export_thunks",
     "scan_xchg_ebx_deref",
     "scan_unresolved_imports",
     "boot_drivers_installed",
 ];
+
+/// Post-link rules that run ONLY in `check --strict --scope arch` (the gate's arch lint lane),
+/// never in plain `build`'s post-build lint step, and in their own vibeos-lint process that
+/// starts BEFORE the shared BINARY_RULES invocation and is collected after it, so the two
+/// overlap instead of adding up (`rustlints.STRICT_BINARY_RULES`). scan_import_shadows reads
+/// every cell's link line and archives: ~350 s per arch at one CPU on a cold extraction cache,
+/// ~30 s warm (2026-12-20), too much for every cached build.
+pub const STRICT_BINARY_RULES: [&str; 1] = ["scan_import_shadows"];
+
+/// Host-broker width for a strict-only invocation: these rules parallelise inside (rayon over
+/// cells), so they hold more than the one CPU `lint_width` grants a single rule.
+const STRICT_BINARY_WIDTH: usize = 4;
 
 /// Binary lints whose finding is a boot that cannot succeed, so a non-strict (warm) build
 /// FAILS on them instead of warning (the Python door's ALWAYS_STRICT_BINARY, which the port
@@ -756,6 +771,14 @@ fn refresh_stale_configures(run: &mut Run, repo: &Path, env: &Environment) -> Re
 
 // ---- the source lints --------------------------------------------------------------------
 
+// A build holds its directory lock while queued for disk. Reconfiguring
+// there would serialize source-only checks behind a producer they never read.
+fn needs_configure(only: Option<&BTreeSet<String>>) -> bool {
+    !only.is_some_and(|set| {
+        !set.is_empty() && set.iter().all(|n| EARLY_SOURCE_CHECKS.contains(&n.as_str()))
+    })
+}
+
 /// `run_source_lints`: refresh stale configures, run the selected rules in one shared
 /// process, classify them in registry order, headline a shared failure.
 pub fn source_lints(
@@ -769,7 +792,7 @@ pub fn source_lints(
     python: &str,
     unjudged_ok: bool,
 ) -> Result<()> {
-    if !refresh_stale_configures(run, repo, env)? {
+    if needs_configure(only) && !refresh_stale_configures(run, repo, env)? {
         // Every build-dir reader would refuse the same stale configure; say it once.
         run.classification = "SCANNER_ERROR".into();
         return Ok(());
@@ -906,15 +929,31 @@ pub(crate) fn split_binary_output(cp: &Done, names: &[String]) -> Result<HashMap
     Ok(out)
 }
 
-/// `argv` (a vibeos-lint invocation) under the host broker as a `lint` job holding its real
-/// width, min(CPUs, 8) — vibeos-lint's own default — so the broker admits against load it
+/// Slots a vibeos-lint run can use: a whole-tree run averaged 5 to 7 cores on its 8, but a
+/// binary rule is one worker. Over 10 hours of 2026-12-19, 191 binary runs held 20.5 slot-hours
+/// and used 4.7; one rule took 12.2 s on one slot and 13.8 s on eight (amd64 medians).
+fn lint_width(argv: &[String], cpus: usize) -> usize {
+    let binary = argv
+        .iter()
+        .position(|a| a == "--binary-rules")
+        .and_then(|i| argv.get(i + 1));
+    let wide = binary.is_some_and(|names| {
+        names.split(',').all(|n| STRICT_BINARY_RULES.contains(&n))
+    });
+    if wide {
+        return cpus.min(STRICT_BINARY_WIDTH);
+    }
+    cpus.min(binary.map_or(8, |names| names.split(',').count().min(3)))
+}
+
+/// `argv` (a vibeos-lint invocation) under the host broker as a `lint` job holding the width
+/// it can use (`lint_width`), so the broker admits against load it
 /// can see; vibeos-lint sizes its pools to the grant (VIBEOS_HOST_JOB_CPUS). EVERY launch
 /// goes through here: the binary rules ran unbrokered at full host width until 2026-12-08.
 pub(crate) fn brokered_lint(repo: &Path, argv: Vec<String>) -> Result<Vec<String>> {
     let broker = vibeos_build::cargo_orchestrate::ensure_host_jobs(repo)?;
-    let width = std::thread::available_parallelism()
-        .map_or(1, |n| n.get())
-        .min(8);
+    let cpus = std::thread::available_parallelism().map_or(1, |n| n.get());
+    let width = lint_width(&argv, cpus);
     let mut full = vec![
         broker.display().to_string(),
         "--kind".into(),
@@ -1057,33 +1096,109 @@ pub(crate) fn binary_lints(run: &mut Run, repo: &Path, arch: &str, strict: bool,
             run.add(Stage::new(name, "skip", reason));
             continue;
         };
-        run.log(
-            &format!("{}{}", cp.stdout, cp.stderr),
-            Some(&format!("native binary lint: {name}")),
-        )?;
-        let v = verdicts(
-            repo,
-            "classify",
-            &[item(
-                name,
-                "run",
-                strict || ALWAYS_STRICT_BINARY.contains(&name),
-                None,
-                true,
-                Some(cp),
-                false,
-            )],
-        )?;
-        let v = v.as_array().cloned().unwrap_or_default();
-        record(run, &[name.to_owned()], &v, &BTreeSet::new());
+        record_binary(run, repo, name, cp, strict)?;
     }
     Ok(())
+}
+
+/// One binary rule's verdict: its output logged, classified and recorded as a stage.
+fn record_binary(run: &mut Run, repo: &Path, name: &str, cp: &Done, strict: bool) -> Result<()> {
+    run.log(
+        &format!("{}{}", cp.stdout, cp.stderr),
+        Some(&format!("native binary lint: {name}")),
+    )?;
+    let v = verdicts(
+        repo,
+        "classify",
+        &[item(
+            name,
+            "run",
+            strict || ALWAYS_STRICT_BINARY.contains(&name),
+            None,
+            true,
+            Some(cp),
+            false,
+        )],
+    )?;
+    let v = v.as_array().cloned().unwrap_or_default();
+    record(run, &[name.to_owned()], &v, &BTreeSet::new());
+    Ok(())
+}
+
+/// Start the STRICT_BINARY_RULES in their own brokered vibeos-lint process; `join` it after
+/// the shared invocation. Its output is captured here, not through `Run::command`, which
+/// needs the `&mut Run` the shared invocation is holding.
+fn spawn_strict_binary(
+    repo: &Path,
+    arch: &str,
+    python: &str,
+) -> std::thread::JoinHandle<HashMap<String, Done>> {
+    let names: Vec<String> = STRICT_BINARY_RULES.iter().map(|n| (*n).to_owned()).collect();
+    let argv = lint_binary(repo).and_then(|runner| {
+        brokered_lint(
+            repo,
+            vec![
+                runner.display().to_string(),
+                "--root".into(),
+                repo.display().to_string(),
+                "--binary-rules".into(),
+                names.join(","),
+                "--arch".into(),
+                arch.into(),
+                "--python".into(),
+                python.into(),
+            ],
+        )
+    });
+    let repo = repo.to_path_buf();
+    std::thread::spawn(move || {
+        let attempt = || -> Result<HashMap<String, Done>> {
+            let argv = argv?;
+            let out = std::process::Command::new(&argv[0])
+                .args(&argv[1..])
+                .current_dir(&repo)
+                .output()
+                .map_err(|e| Error::new(format!("{}: {e}", argv[0])))?;
+            let cp = Done {
+                returncode: i64::from(out.status.code().unwrap_or(2)),
+                stdout: String::from_utf8_lossy(&out.stdout).into_owned(),
+                stderr: String::from_utf8_lossy(&out.stderr).into_owned(),
+            };
+            split_binary_output(&cp, &names)
+        };
+        attempt().unwrap_or_else(|e| {
+            names
+                .iter()
+                .map(|n| (n.clone(), Done::fatal(format!("FATAL: vibeos-lint: {}", e.message))))
+                .collect()
+        })
+    })
 }
 
 fn strict_arch_checks(run: &mut Run, repo: &Path, arch: Option<&str>, python: &str) -> Result<()> {
     committed_drift(run, repo, arch, python);
     if let Some(arch) = arch {
+        let built = repo.join(format!("build-{arch}/ntoskrnl/ntoskrnl.exe")).is_file();
+        let strict_only = built.then(|| spawn_strict_binary(repo, arch, python));
         binary_lints(run, repo, arch, true, python)?;
+        match strict_only {
+            Some(handle) => {
+                let results = handle
+                    .join()
+                    .map_err(|_| Error::new("strict binary lints: worker panicked"))?;
+                for name in STRICT_BINARY_RULES {
+                    let cp = results.get(name).cloned().unwrap_or_else(|| {
+                        Done::fatal(format!("FATAL: vibeos-lint returned no {name} result"))
+                    });
+                    record_binary(run, repo, name, &cp, true)?;
+                }
+            }
+            None => {
+                for name in STRICT_BINARY_RULES {
+                    run.add(Stage::new(name, "skip", "no binary"));
+                }
+            }
+        }
     }
     Ok(())
 }
@@ -1205,6 +1320,21 @@ pub fn check(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
         run.add_value(st.clone());
     }
     let arch = text("arch");
+    // The modes that run every build-dir reader. `--only` keeps each rule's own fix line.
+    let reads_builds = match mode {
+        "scope" => matches!(plan["scope"].as_str(), Some("source" | "source-deferred")),
+        "partial" => false,
+        _ => true,
+    };
+    let seed = if reads_builds {
+        crate::headers::ready(&mut run, repo)?
+    } else {
+        Some(crate::cli_seed::worktree_lock(repo, true).map_err(Error::new)?)
+    };
+    let Some(_seed) = seed else {
+        run.classification = "SCANNER_ERROR".into();
+        return run.finalize(repo);
+    };
     match mode {
         "scope" => match plan["scope"].as_str().unwrap_or("") {
             scope @ ("source-early" | "source-deferred") => {
@@ -1241,7 +1371,7 @@ pub fn check(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
                     .into_iter()
                     .flatten()
                     .filter_map(|s| s["name"].as_str())
-                    .filter(|n| *n != "partial" && !n.starts_with("reconfigure:"))
+                    .filter(|n| *n != "partial" && !n.starts_with("reconfigure:") && !n.starts_with("headers:"))
                     .map(str::to_owned)
                     .collect();
                 let unchecked: Vec<String> = specs
@@ -1313,6 +1443,15 @@ mod tests {
     use super::*;
 
     #[test]
+    fn only_audited_source_checks_can_skip_configure() {
+        let mut early = EARLY_SOURCE_CHECKS.map(String::from).into_iter().collect();
+        assert!(!needs_configure(Some(&early)));
+        early.insert("scan_struct_vs_clang".into());
+        assert!(needs_configure(Some(&early)));
+        assert!(needs_configure(None));
+    }
+
+    #[test]
     fn splitlines_is_pythons() {
         assert_eq!(splitlines("a\nb\r\nc\rd\n"), vec!["a", "b", "c", "d"]);
         assert_eq!(splitlines(""), Vec::<&str>::new());
@@ -1376,4 +1515,16 @@ mod tests {
         mixed.insert("b".into(), Done::fatal("other".into()));
         assert_eq!(shared_cause(&names, &mixed), None);
     }
+}
+
+#[test]
+fn a_binary_rule_run_holds_no_more_slots_than_it_has_rules() {
+    let width = |args: &[&str], cpus| {
+        lint_width(&args.iter().map(|a| a.to_string()).collect::<Vec<_>>(), cpus)
+    };
+    assert_eq!(width(&["lint", "--rules", "a"], 18), 8);
+    assert_eq!(width(&["lint", "--binary-rules", "a", "--arch", "i386"], 18), 1);
+    assert_eq!(width(&["lint", "--binary-rules", "a,b"], 18), 2);
+    assert_eq!(width(&["lint", "--binary-rules", "a,b,c,d,e,f,g,h,i"], 18), 3);
+    assert_eq!(width(&["lint", "--rules", "a"], 2), 2);
 }

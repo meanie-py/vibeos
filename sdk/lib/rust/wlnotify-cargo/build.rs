@@ -29,9 +29,9 @@ fn main() {
     };
 
     let static_libs: &[&str] = match arch.as_str() {
-        "x86" => &["engine:wine"],
-        "x86_64" => &["engine:wine"],
-        "aarch64" => &["engine:wine"],
+        "x86" => &["engine:wine", "engine:crate:wine-rust::TRUE"],
+        "x86_64" => &["engine:wine", "engine:crate:wine-rust::TRUE"],
+        "aarch64" => &["engine:wine", "engine:crate:wine-rust::TRUE"],
         _ => unreachable!(),
     };
 

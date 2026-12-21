@@ -32,3 +32,7 @@ lines, so their copy of libcntpr has none of these members: as for spec2def's
 cells or the boot loaders link references any of these symbols (all three arches link
 without them, 2026-12-17), so no link changed; a future caller fails as an unresolved
 symbol, except `atol`, which cnt-rust's cabi also defines.
+
+`../libcntpr-objects-difftest` grades these objects against the C they replace on the host
+(`./vibeos-cli difftest`): nexttowardf bit-exact, and crt/mem/memcmp (which lives in
+`../memcmp-rust/op`, since cargo cells link it too) by result sign.

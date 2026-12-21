@@ -26,10 +26,12 @@ function(add_typelib)
             set(IDL_FLAGS ${IDL_FLAGS} --oldtlb)
         endif()
         get_filename_component(NAME ${FILE} NAME_WE)
+        _widl_depfile(${CMAKE_CURRENT_BINARY_DIR}/${NAME}.tlb __dep_flag __dep_args)
         add_custom_command(
             OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/${NAME}.tlb
-            COMMAND native-widl ${INCLUDES} ${LIBS} ${DEFINES} ${IDL_FLAGS} -t -o ${CMAKE_CURRENT_BINARY_DIR}/${NAME}.tlb ${CMAKE_CURRENT_SOURCE_DIR}/${FILE}
-            DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/${FILE} native-widl)
+            COMMAND native-widl ${INCLUDES} ${LIBS} ${DEFINES} ${IDL_FLAGS} -t ${__dep_flag} -o ${CMAKE_CURRENT_BINARY_DIR}/${NAME}.tlb ${CMAKE_CURRENT_SOURCE_DIR}/${FILE}
+            DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/${FILE} native-widl
+            ${__dep_args})
         list(APPEND OBJECTS ${CMAKE_CURRENT_BINARY_DIR}/${NAME}.tlb)
     endforeach()
 endfunction()
@@ -40,17 +42,20 @@ function(add_idl_headers TARGET)
     foreach(FILE ${ARGN})
         get_filename_component(NAME ${FILE} NAME_WLE)
         set(HEADER ${CMAKE_CURRENT_BINARY_DIR}/${NAME}.h)
+        _widl_depfile(${HEADER} __dep_flag __dep_args)
         add_custom_command(
             OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/${NAME}.h
-            COMMAND native-widl ${INCLUDES} ${DEFINES} ${IDL_FLAGS} -Oicf -h -o ${CMAKE_CURRENT_BINARY_DIR}/${NAME}.h ${FILE}
+            COMMAND native-widl ${INCLUDES} ${DEFINES} ${IDL_FLAGS} -Oicf -h ${__dep_flag} -o ${CMAKE_CURRENT_BINARY_DIR}/${NAME}.h ${FILE}
             DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/${FILE} native-widl
+            ${__dep_args}
             WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
         list(APPEND HEADERS ${HEADER})
     endforeach()
     add_custom_target(${TARGET} DEPENDS ${HEADERS})
 endfunction()
 
-# widl's output depends on every header its IDL #includes, and nothing told the build so:
+# widl's output depends on every file its IDL #includes or imports (a header lists the methods
+# of a base interface another .idl declares), and nothing told the build so:
 # editing windns.h left dnsrslvr's RPC stubs marshalling the old layout on every warm build
 # (a name crossed the wire cut to one character). For an RPC stub that is a wire-format
 # mismatch with no compile error. widl --depfile (ReactOS) lists what wpp opened, and Ninja
@@ -68,7 +73,7 @@ endfunction()
 function(_widl_depfile __output __flag_var __args_var)
     if(CMAKE_GENERATOR MATCHES "Ninja" AND NOT POLICY CMP0116)
         message(WARNING "widl: CMake ${CMAKE_VERSION} cannot rewrite depfiles (CMP0116 needs 3.20); "
-            "RPC stubs will not rebuild when a header their IDL includes changes")
+            "its outputs will not rebuild when a file their IDL includes or imports changes")
         set(${__flag_var} "" PARENT_SCOPE)
         set(${__args_var} "" PARENT_SCOPE)
     elseif(CMAKE_GENERATOR MATCHES "Ninja")

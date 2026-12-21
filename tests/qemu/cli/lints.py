@@ -195,6 +195,8 @@ EARLY_SOURCE_CHECKS = frozenset(
         "scan_invented_constants",
         "scan_extern_decl_drift",
         "scan_octal_literals",
+        "scan_byte_step_one",
+        "scan_loop_invariant_cond",
         "scan_type_alias_contradictions",
         "scan_irql_balance",
         "scan_ob_refcount",
@@ -348,7 +350,8 @@ def run_source_lints(
     SCANNER_ERROR classification — stays serial and in `specs` order, so the
     artifact is byte-identical to the serial run and a scanner cannot win a race
     to set the verdict."""
-    if not refresh_stale_configures(run, repo):
+    source_only = only is not None and bool(only) and only <= EARLY_SOURCE_CHECKS
+    if not source_only and not refresh_stale_configures(run, repo):
         # Every build-dir reader would refuse the same stale configure; say it once.
         run.classification = "SCANNER_ERROR"
         return
@@ -554,6 +557,26 @@ def _record_committed_drift(run: Run, cp: subprocess.CompletedProcess) -> None:
 # bug-checks every BIOS boot in MmCheckFreeldrImageFile; as a WARN it rode a lane's
 # warm builds 2.5K over the ceiling until smoke:amd64-bios caught it at the gate.
 ALWAYS_STRICT_BINARY = frozenset({"freeldr_size", "boot_drivers_installed"})
+
+
+def run_strict_binary_lints(run: Run, repo: Path, arch: str) -> None:
+    """The strict-only post-link rules (rustlints.STRICT_BINARY_RULES), which `check
+    --strict --scope arch` runs and build's post-build step does not. The native door
+    overlaps them with the shared invocation; this fallback runs them after it."""
+    if not (repo / f"build-{arch}" / "ntoskrnl/ntoskrnl.exe").is_file():
+        for name in rustlints.STRICT_BINARY_RULES:
+            run.add(Stage(name, status="skip", detail="no binary"))
+        return
+    names: list[str] = list(rustlints.STRICT_BINARY_RULES)
+    results = rustlints.run_binary(
+        repo, arch, names, lambda cmd: run.run(cmd, cwd=repo, stage="lint:binary:strict")
+    )
+    for name in names:
+        cp = results[name]
+        run.log(cp.stdout + cp.stderr, header=f"native binary lint: {name}")
+        _lint_stage(
+            run, repo, name, [rustlints.SENTINEL, name], strict=True, by_exit_code=True, cp=cp
+        )
 
 
 def run_binary_lints(run: Run, repo: Path, arch: str, *, strict: bool) -> None:

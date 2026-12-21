@@ -222,7 +222,7 @@ pub static mut latest_snapshot_cs_debug: CRITICAL_SECTION_DEBUG = CRITICAL_SECTI
     },
     EntryCount: 0,
     ContentionCount: 0,
-    WineDebugString: LATEST_SNAPSHOT_CS_NAME.as_ptr() as *const c_char,
+    u: CRITICAL_SECTION_DEBUG_TAIL { WineDebugString: LATEST_SNAPSHOT_CS_NAME.as_ptr() as *const c_char },
 };
 
 pub static mut latest_snapshot_cs: CRITICAL_SECTION = CRITICAL_SECTION {

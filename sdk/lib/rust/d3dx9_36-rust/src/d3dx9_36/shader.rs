@@ -3212,6 +3212,19 @@ pub unsafe extern "system" fn D3DXFillCubeTextureTX(cube: *mut IDirect3DCubeText
         shader as *mut core::ffi::c_void,
     )
 }
+
+// Divergence from the C, where this is an E_NOTIMPL stub: the cube texture's shader callback
+// already takes a 3D coordinate, which is all a volume texture needs.
+#[no_mangle]
+pub unsafe extern "system" fn D3DXFillVolumeTextureTX(texture: *mut IDirect3DVolumeTexture9, texture_shader: *mut ID3DXTextureShader) -> HRESULT {
+    TRACE!("texture %p, texture_shader %p.\n", texture, texture_shader);
+    let shader: *mut d3dx9_texture_shader = unsafe_impl_from_ID3DXTextureShader(texture_shader);
+    crate::d3dx9_36::texture::D3DXFillVolumeTexture(
+        texture,
+        Some(texture_shader_fill_3d),
+        shader as *mut core::ffi::c_void,
+    )
+}
 unsafe extern "C" fn get_instr_length(mut byte_code: *const DWORD, major: ::core::ffi::c_uint, minor: ::core::ffi::c_uint) -> ::core::ffi::c_uint {
     let opcode: DWORD = *byte_code & 0xffff as DWORD;
     let mut len: ::core::ffi::c_uint = 0 as ::core::ffi::c_uint;

@@ -1,5 +1,9 @@
 # i386 APIC HAL — Phase A work plan (lane brief)
 
+**Status (2026-12-20): landed; reference** for the default APIC HAL and the `--hal-pic` escape hatch.
+Nothing is open here. Phase B also landed, in the smp-bringup lane (`641e1e1cb0e` 2026-07-16,
+`7ce0d5ef61e` 2026-07-17). The whole HAL goes when the i386 kernel retires, which the `research` lane owns.
+
 ## Phase A — LANDED (2026-07-16): APIC is now the i386 DEFAULT HAL ✅
 
 The core deliverable **and** the A6 default-flip are **done** (branch

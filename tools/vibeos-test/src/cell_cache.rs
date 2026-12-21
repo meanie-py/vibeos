@@ -1,0 +1,1508 @@
+//! Whole-cell cache: a cargo cell whose recorded inputs are unchanged skips cargo.
+//!
+//! A cargo cell's ninja edge is `cmake -E env ... <launcher> cargo build` followed by copy,
+//! pefixup, fix-lld-forwarding and retarget-depfile. add_cargo_module puts
+//! `test-infra cell-cache --spec F --` in front of the host-jobs launcher, so a hit skips
+//! the slot queue as well as cargo and its build script, which are most of a warm cell's
+//! cost (the link itself is ~2%; build-cost-plan.md). A hit restores what cargo would have
+//! written (the cell's .exe and cargo's depfile); the edge's later steps run as always.
+//!
+//! Key, ccache "direct mode":
+//! - action key: cargo's argv (from `cargo` on: the launcher in front cannot change the
+//!   PE), cwd and outputs with the canonical and real worktree roots mapped to one token,
+//!   the env block, the environment reactos-link reads, and the toolchain. Not this
+//!   binary: lanes with the same source build different binaries, and the schema
+//!   version is what moves when the key's meaning does;
+//! - input key: per recorded input list, the content of every input. The list is the
+//!   edge's DEPENDS (from the spec, known before the run) united with the depfile the
+//!   run wrote; a depfile alone misses import libraries, pefixup and Cargo.toml files.
+//!   Directories hash their names as well as their contents.
+//!
+//! cargo never saw a restored .exe, so its fingerprint can still call an older build fresh;
+//! a hit leaves `<exe>.cell-cache` beside it, and the next miss deletes that .exe first so
+//! cargo relinks instead of trusting it. Anything unexpected is a miss: cargo runs as
+//! before. Side-output requests (IR, link map, link trace) and a verify nonce bypass.
+use vibeos_build::{Error, Result};
+use sha2::{Digest, Sha256};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::fs;
+use std::io::Write;
+use std::os::unix::fs::{MetadataExt, PermissionsExt};
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::time::{Duration, SystemTime};
+
+// Lives in vibeos-test, not vibeos-build: vibeos-build's lib.rs and main.rs are code in
+// the artifact store's identity, so a module there would rebuild every stored body.
+
+pub const SCHEMA: &str = "vibeos-cell-cache-v3";
+const TOKEN: &str = "@VIBEOS_ROOT@";
+/// Environment reactos-link reads that shapes the PE (its env::var / rerun-if-env set).
+const KEYED_ENV: &[&str] = &[
+    "RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS", "RUSTC_BOOTSTRAP", "RUSTUP_TOOLCHAIN",
+    "VIBEOS_ARTIFACT_STORE_MODE", "VIBEOS_FORCE_CMAKE_OFF", "VIBEOS_GEN_DIR",
+    "VIBEOS_RUST_BODY_SHARDS", "VIBEOS_RUST_STORAGE_PILOT", "VIBEOS_STRIP_RELEASE",
+];
+/// Side outputs the cache does not hold, or a verification run: never served.
+const BYPASS_ENV: &[&str] = &[
+    "VIBEOS_EMIT_LLVM_IR", "VIBEOS_LINK_MAP", "VIBEOS_LINK_TRACE", "VIBEOS_ARTIFACT_VERIFY_NONCE",
+];
+/// Input lists kept per action (a cell whose depfile changes shape gets a new one).
+const MAX_LISTS: usize = 8;
+/// A directory input bigger than this is not hashed: the edge runs uncached.
+const MAX_DIR_FILES: usize = 50_000;
+const DEFAULT_CAP_GIB: u64 = 40;
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Spec {
+    /// cargo's outputs: the cell's .exe per bin.
+    pub outs: Vec<String>,
+    /// cargo's depfile for the first bin.
+    pub depfile: String,
+    /// The edge's DEPENDS.
+    pub inputs: Vec<String>,
+    /// The `cmake -E env` assignments the command runs under.
+    pub env: Vec<String>,
+    /// The command itself (the launcher and cargo), from after `--`.
+    pub cmd: Vec<String>,
+    /// Why this cell always builds (add_cargo_module's NO_CELL_CACHE), or empty.
+    pub uncached: String,
+}
+
+/// `key\tvalue` lines: out, depfile, input, env.
+pub fn parse_spec(text: &str) -> Result<Spec> {
+    let mut s = Spec::default();
+    let mut lines = text.lines();
+    if lines.next() != Some(SCHEMA) {
+        return Err("cell-cache: spec does not start with its schema line".into());
+    }
+    for line in lines {
+        if line.is_empty() {
+            continue;
+        }
+        let (k, v) = line.split_once('\t').ok_or_else(|| Error::from(format!("cell-cache: bad spec line {line:?}")))?;
+        match k {
+            "out" => s.outs.push(v.into()),
+            "depfile" => s.depfile = v.into(),
+            "input" => s.inputs.push(v.into()),
+            "env" => s.env.push(v.into()),
+            "uncached" => s.uncached = v.into(),
+            // What a hit restores for the checks. Not keyed: it only makes ninja rerun the
+            // cells of a tree an older tool restored with less.
+            "facts" => {}
+            _ => return Err(format!("cell-cache: unknown spec key {k:?}").into()),
+        }
+    }
+    if s.outs.is_empty() || s.depfile.is_empty() {
+        return Err("cell-cache: spec lacks out or depfile".into());
+    }
+    Ok(s)
+}
+
+/// Maps the canonical root and the worktree it is mounted from to one token.
+#[derive(Clone, Debug)]
+pub struct Roots {
+    pub canon: String,
+    pub real: Option<String>,
+}
+
+impl Roots {
+    fn prefixes(&self) -> Vec<&str> {
+        let mut v = vec![self.canon.as_str()];
+        if let Some(r) = &self.real {
+            v.push(r);
+        }
+        // Longest first, so a root nested in the other cannot shadow it.
+        v.sort_by_key(|p| std::cmp::Reverse(p.len()));
+        v
+    }
+    pub fn norm(&self, text: &str) -> String {
+        let mut out = String::with_capacity(text.len());
+        let prefixes = self.prefixes();
+        let mut i = 0;
+        'scan: while i < text.len() {
+            for &p in &prefixes {
+                if text[i..].starts_with(p) {
+                    let end = i + p.len();
+                    let boundary = text[end..].chars().next().is_none_or(|c| c == '/' || c.is_whitespace() || c == ':' || c == '=' || c == '"');
+                    let start_ok = i == 0 || !text[..i].ends_with(|c: char| c.is_alphanumeric() || c == '_' || c == '-' || c == '.');
+                    if boundary && start_ok {
+                        out.push_str(TOKEN);
+                        i = end;
+                        continue 'scan;
+                    }
+                }
+            }
+            let c = text[i..].chars().next().unwrap();
+            out.push(c);
+            i += c.len_utf8();
+        }
+        out
+    }
+    pub fn expand(&self, text: &str) -> String {
+        text.replace(TOKEN, &self.canon)
+    }
+}
+
+/// The worktree the canonical root is bind-mounted from (canon-run.sh), from mountinfo.
+pub fn real_root(canon: &str) -> Option<String> {
+    let info = fs::read_to_string("/proc/self/mountinfo").ok()?;
+    let root = info.lines().rev().find_map(|l| {
+        let f: Vec<&str> = l.split(' ').collect();
+        (f.len() > 4 && f[4] == canon).then(|| f[3].replace("\\040", " "))
+    })?;
+    // The mount root is relative to its filesystem's root: trust it only when it names
+    // the same directory.
+    let (a, b) = (fs::metadata(&root).ok()?, fs::metadata(canon).ok()?);
+    (a.ino() == b.ino() && a.dev() == b.dev() && root != canon).then_some(root)
+}
+
+fn sha(bytes: &[u8]) -> String {
+    format!("{:x}", Sha256::digest(bytes))
+}
+
+fn hash_file(p: &Path) -> std::io::Result<String> {
+    let mut h = Sha256::new();
+    let mut f = fs::File::open(p)?;
+    std::io::copy(&mut f, &mut h)?;
+    Ok(format!("{:x}", h.finalize()))
+}
+
+/// Content identity of one input, and the newest mtime under it (for the race check).
+fn input_identity(p: &Path, memo: &mut HashMap<PathBuf, (String, SystemTime)>) -> Result<(String, SystemTime)> {
+    if let Some(v) = memo.get(p) {
+        return Ok(v.clone());
+    }
+    let v = match fs::symlink_metadata(p) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => ("missing".to_string(), SystemTime::UNIX_EPOCH),
+        Err(e) => return Err(e.into()),
+        Ok(m) if m.is_dir() => {
+            let mut files = vec![];
+            walk(p, p, &mut files)?;
+            let mut h = Sha256::new();
+            let mut newest = m.modified()?;
+            for (rel, sub) in files {
+                let sm = fs::symlink_metadata(&sub)?;
+                newest = newest.max(sm.modified()?);
+                let id = if sm.is_symlink() {
+                    format!("link:{}", fs::read_link(&sub)?.display())
+                } else if sm.is_dir() {
+                    "dir".into()
+                } else {
+                    hash_file(&sub)?
+                };
+                h.update(format!("{rel}\0{id}\n").as_bytes());
+            }
+            (format!("dir:{:x}", h.finalize()), newest)
+        }
+        Ok(m) => {
+            let m = fs::metadata(p).unwrap_or(m);
+            (hash_file(p)?, m.modified()?)
+        }
+    };
+    memo.insert(p.to_path_buf(), v.clone());
+    Ok(v)
+}
+
+fn walk(base: &Path, dir: &Path, out: &mut Vec<(String, PathBuf)>) -> Result<()> {
+    let mut entries: Vec<_> = fs::read_dir(dir)?.collect::<std::io::Result<_>>()?;
+    entries.sort_by_key(|e| e.file_name());
+    for e in entries {
+        let p = e.path();
+        let rel = p.strip_prefix(base).unwrap().to_string_lossy().into_owned();
+        let ft = e.file_type()?;
+        out.push((rel, p.clone()));
+        if out.len() > MAX_DIR_FILES {
+            return Err(format!("cell-cache: {} holds over {MAX_DIR_FILES} files", base.display()).into());
+        }
+        if ft.is_dir() {
+            walk(base, &p, out)?;
+        }
+    }
+    Ok(())
+}
+
+/// The prerequisites of a make-style depfile (`target: a b\ c \` ...).
+pub fn depfile_inputs(text: &str) -> Vec<String> {
+    let joined = text.replace("\\\r\n", " ").replace("\\\n", " ");
+    let mut out = vec![];
+    for line in joined.lines() {
+        let Some(colon) = find_rule_colon(line) else { continue };
+        let mut cur = String::new();
+        let mut chars = line[colon + 1..].chars().peekable();
+        while let Some(c) = chars.next() {
+            match c {
+                '\\' if chars.peek().is_some_and(|n| *n == ' ' || *n == '#' || *n == '\\') => cur.push(chars.next().unwrap()),
+                '$' if chars.peek() == Some(&'$') => {
+                    chars.next();
+                    cur.push('$');
+                }
+                c if c.is_whitespace() => {
+                    if !cur.is_empty() {
+                        out.push(std::mem::take(&mut cur));
+                    }
+                }
+                c => cur.push(c),
+            }
+        }
+        if !cur.is_empty() {
+            out.push(cur);
+        }
+    }
+    out
+}
+
+/// The rule's `:`; a `:` inside a token (C:\ on Windows, never here) is not one.
+fn find_rule_colon(line: &str) -> Option<usize> {
+    let b = line.as_bytes();
+    (0..b.len()).find(|&i| b[i] == b':' && (i + 1 == b.len() || b[i + 1] == b' ' || b[i + 1] == b'\t'))
+}
+
+/// cargo's argv from `cargo` on: the host-jobs launcher in front of it (a per-lane
+/// binary) only queues the step and cannot change the PE.
+fn keyed_cmd(cmd: &[String]) -> &[String] {
+    let at = cmd.iter().position(|a| a == "cargo" || a.ends_with("/cargo")).unwrap_or(0);
+    &cmd[at..]
+}
+
+/// Every argv token that names a file (pefixup, build-infra, a launcher): its content is
+/// part of the action, since a changed tool changes the output with no source change.
+fn arg_files(spec: &Spec, roots: &Roots) -> Result<BTreeMap<String, String>> {
+    let mut m = BTreeMap::new();
+    for a in keyed_cmd(&spec.cmd) {
+        let p = Path::new(a);
+        if p.is_absolute() && p.is_file() {
+            m.insert(roots.norm(a), hash_file(p)?);
+        }
+    }
+    Ok(m)
+}
+
+/// The toolchain cargo's depfile does not name: rustc and the native tools (the store's
+/// own artifact-toolchain.json), and each linker `.cargo/config.toml` names, resolved
+/// through the .build-tools symlink to its pinned unpack (path, size and mtime: an
+/// unpack is never edited in place, and hashing lld per lookup would cost more than
+/// the rest of the key).
+fn toolchain_identity(root: &Path) -> BTreeMap<String, String> {
+    let mut m = BTreeMap::new();
+    let manifest = root.join(".cache/vibeos-build/artifact-toolchain.json");
+    m.insert("@toolchain".into(), hash_file(&manifest).unwrap_or_else(|_| "missing".into()));
+    let config = fs::read_to_string(root.join("sdk/lib/rust/.cargo/config.toml")).unwrap_or_default();
+    for line in config.lines() {
+        let Some(v) = line.trim().strip_prefix("linker").map(str::trim_start).and_then(|r| r.strip_prefix('=')) else { continue };
+        let linker = v.trim().trim_matches('"');
+        let id = fs::canonicalize(linker).and_then(|p| {
+            let md = fs::metadata(&p)?;
+            Ok(format!("{}|{}|{:?}", p.display(), md.len(), md.modified()?))
+        });
+        m.insert(format!("@linker:{linker}"), id.unwrap_or_else(|_| "missing".into()));
+    }
+    m
+}
+
+fn bypass_reason(spec: &Spec, env: &BTreeMap<String, String>) -> Option<String> {
+    if env.get("VIBEOS_CELL_CACHE").map(String::as_str) == Some("0") {
+        return Some("VIBEOS_CELL_CACHE=0".into());
+    }
+    if !spec.uncached.is_empty() {
+        return Some(spec.uncached.clone());
+    }
+    for k in BYPASS_ENV {
+        if env.get(*k).is_some_and(|v| !v.is_empty()) {
+            return Some(format!("{k} is set"));
+        }
+        let prefix = format!("{k}=");
+        if spec.env.iter().any(|a| a.strip_prefix(&prefix).is_some_and(|v| !v.is_empty())) {
+            return Some(format!("{k} is set on the command"));
+        }
+    }
+    None
+}
+
+/// The action key: everything about the edge except its input contents.
+pub fn action_key(spec: &Spec, roots: &Roots, env: &BTreeMap<String, String>, tools: &BTreeMap<String, String>) -> String {
+    let mut h = Sha256::new();
+    let mut put = |k: &str, v: &str| {
+        h.update(k.as_bytes());
+        h.update([0]);
+        h.update(v.as_bytes());
+        h.update([1]);
+    };
+    put("schema", SCHEMA);
+    put("cwd", &roots.norm(&std::env::current_dir().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default()));
+    for o in &spec.outs {
+        put("out", &roots.norm(o));
+    }
+    put("depfile", &roots.norm(&spec.depfile));
+    for e in &spec.env {
+        put("env", &roots.norm(e));
+    }
+    for a in keyed_cmd(&spec.cmd) {
+        put("arg", &roots.norm(a));
+    }
+    for k in KEYED_ENV {
+        put(k, env.get(*k).map(String::as_str).unwrap_or("\u{0}unset"));
+    }
+    for (p, id) in tools {
+        put("tool", &format!("{p}={id}"));
+    }
+    format!("{:x}", h.finalize())
+}
+
+/// Paths the key treats specially: the cargo target tree is cargo's own intermediates
+/// (build.rs rewrites its body-storage archives every run), derived from the other
+/// inputs, so it is left out (see `cargo_tree`); the artifact store's blobs are content-addressed and
+/// immutable, so their path is their identity.
+#[derive(Clone, Debug, Default)]
+pub struct Scope {
+    pub target_dir: Option<String>,
+    pub store: Option<String>,
+}
+
+/// The tree of cargo intermediates a cell may list: its CARGO_TARGET_DIR, widened to the
+/// workspace's `target` when it is a direct child of one. Nested body builds use sibling
+/// dirs there (`target/body-storage-v1-*`), and an RPC stub's build.rs writes
+/// `<name>_s.rs` in one during the cell's own run: as an input that refused to record
+/// services/winlogon/samsrv/lsasrv, and it does not exist in another lane. Cargo's
+/// depfile names what those files are generated from.
+fn cargo_tree(target_dir: String) -> String {
+    match Path::new(&target_dir).parent() {
+        Some(p) if p.file_name().is_some_and(|n| n == "target") => p.to_string_lossy().into_owned(),
+        _ => target_dir,
+    }
+}
+
+fn under(p: &str, dir: &Option<String>) -> bool {
+    dir.as_deref().is_some_and(|d| p.strip_prefix(d).is_some_and(|r| r.is_empty() || r.starts_with('/')))
+}
+
+fn input_key(list: &[String], roots: &Roots, scope: &Scope, memo: &mut HashMap<PathBuf, (String, SystemTime)>) -> Result<(String, SystemTime)> {
+    let mut h = Sha256::new();
+    let mut newest = SystemTime::UNIX_EPOCH;
+    for p in list {
+        let real = roots.expand(p);
+        if under(&real, &scope.store) {
+            h.update(format!("{p}\0store\n").as_bytes());
+            continue;
+        }
+        let (id, t) = input_identity(Path::new(&real), memo)?;
+        newest = newest.max(t);
+        h.update(format!("{p}\0{id}\n").as_bytes());
+    }
+    Ok((format!("{:x}", h.finalize()), newest))
+}
+
+pub struct Cache {
+    pub dir: PathBuf,
+}
+
+impl Cache {
+    fn blob(&self, h: &str) -> PathBuf {
+        self.dir.join("blobs").join(&h[..2]).join(h)
+    }
+    fn action_dir(&self, a: &str) -> PathBuf {
+        self.dir.join("actions").join(&a[..2]).join(a)
+    }
+    // Only misses join the queue. The action directory is stable across blob
+    // pruning, and the kernel releases the lock even if its owner dies.
+    fn producer(&self, action: &str) -> std::io::Result<(fs::File, bool)> {
+        let path = self.action_dir(action);
+        fs::create_dir_all(&path)?;
+        let file = fs::File::open(path)?;
+        match file.try_lock() {
+            Ok(()) => Ok((file, false)),
+            Err(std::fs::TryLockError::WouldBlock) => {
+                file.lock()?;
+                Ok((file, true))
+            }
+            Err(std::fs::TryLockError::Error(e)) => Err(e),
+        }
+    }
+    // Keep the bytes we verified. Pruning may unlink the name between lookup
+    // and publication, and the restored depfile controls future invalidation.
+    fn read_blob(&self, id: &str) -> Result<Vec<u8>> {
+        let path = self.blob(id);
+        let bytes = vibeos_build::artifact_fs::verified_read(&path, "cell cache blob")?;
+        if sha(&bytes) != id {
+            return Err(format!("cell-cache: digest mismatch for {}", path.display()).into());
+        }
+        touch(&path);
+        Ok(bytes)
+    }
+    fn put_blob(&self, bytes: &[u8]) -> Result<String> {
+        let h = sha(bytes);
+        let dst = self.blob(&h);
+        if dst.is_file() && hash_file(&dst)? == h {
+            touch(&dst);
+            return Ok(h);
+        }
+        fs::create_dir_all(dst.parent().unwrap())?;
+        let tmp = dst.with_extension(format!("tmp.{}", std::process::id()));
+        let _ = fs::remove_file(&tmp);
+        vibeos_build::artifact_store::write_new(&tmp, bytes).map_err(|e| Error::from(e.to_string()))?;
+        // Rebuilds replace damaged blobs. Concurrent writers of this key
+        // publish the same bytes, and readers never see an unfinished file.
+        fs::rename(&tmp, &dst)?;
+        Ok(h)
+    }
+    fn lists(&self, action: &str) -> Vec<(SystemTime, Vec<String>)> {
+        let Ok(rd) = fs::read_dir(self.action_dir(action)) else { return vec![] };
+        let mut v: Vec<_> = rd
+            .flatten()
+            .filter(|e| e.file_name().to_string_lossy().starts_with("list-"))
+            .filter_map(|e| {
+                let t = e.metadata().ok()?.modified().ok()?;
+                let text = fs::read_to_string(e.path()).ok()?;
+                Some((t, text.lines().map(String::from).collect()))
+            })
+            .collect();
+        v.sort_by(|a, b| b.0.cmp(&a.0));
+        v.truncate(MAX_LISTS);
+        v
+    }
+    /// The entry the inputs select: (output blobs in spec order, then `blob\tname` per C
+    /// archive; local depfile text).
+    fn lookup(&self, action: &str, spec: &Spec, roots: &Roots, scope: &Scope) -> Result<Option<(Vec<String>, String)>> {
+        let mut memo = HashMap::new();
+        for (_, list) in self.lists(action) {
+            let (ik, _) = input_key(&list, roots, scope, &mut memo)?;
+            let entry = self.action_dir(action).join(format!("entry-{ik}"));
+            let Ok(text) = fs::read_to_string(&entry) else { continue };
+            let mut blobs: Vec<String> = text.lines().map(String::from).collect();
+            let Some(dep) = blobs.pop() else { continue };
+            if blobs.iter().chain([&dep]).map(|b| b.split('\t').next().unwrap_or(b)).all(|b| vibeos_build::artifact_store::key(b).is_ok() && self.blob(b).is_file()) {
+                let bytes = self.read_blob(&dep)?;
+                let text = roots.expand(std::str::from_utf8(&bytes)
+                    .map_err(|_| Error::from("cell-cache: invalid depfile"))?);
+                // A recorded list cannot predict new DEPENDS in another lane.
+                // Reconstruct the union before accepting even a matching key.
+                // This also lets valid v1 entries survive the rollout.
+                if input_list(spec, &text, roots, scope) == list {
+                    return Ok(Some((blobs, text)));
+                }
+            }
+        }
+        Ok(None)
+    }
+}
+
+fn touch(p: &Path) {
+    // Pruning ranks blobs, not entries. Avoid a metadata write on every hit.
+    if fs::metadata(p).and_then(|m| m.modified()).is_ok_and(|t| t.elapsed().is_ok_and(|d| d < Duration::from_secs(3600))) {
+        return;
+    }
+    let now = SystemTime::now();
+    if let Ok(f) = fs::File::options().append(true).open(p).or_else(|_| fs::File::open(p)) {
+        let _ = f.set_modified(now);
+    }
+}
+
+/// Write `bytes` to `dst` unless it already holds exactly them (restat then sees the
+/// old mtime and prunes the edge's consumers).
+fn restore(dst: &Path, bytes: &[u8]) -> Result<()> {
+    if fs::read(dst).is_ok_and(|old| old == bytes) {
+        return Ok(());
+    }
+    fs::create_dir_all(dst.parent().unwrap())?;
+    let tmp = dst.with_extension(format!("cellcache.{}", std::process::id()));
+    let _ = fs::remove_file(&tmp);
+    fs::write(&tmp, bytes)?;
+    fs::set_permissions(&tmp, fs::Permissions::from_mode(0o755))?;
+    fs::rename(&tmp, dst)?;
+    Ok(())
+}
+
+fn run_chain(spec: &Spec) -> Result<i32> {
+    // A restored .exe that cargo never wrote: delete it, so cargo's fingerprint cannot
+    // call an older build fresh and leave the restored bytes in place.
+    for o in &spec.outs {
+        let marker = restored_marker(o);
+        if marker.try_exists()? {
+            if let Err(e) = fs::remove_file(o) {
+                if e.kind() != std::io::ErrorKind::NotFound {
+                    return Err(e.into());
+                }
+            }
+            fs::remove_file(&marker)?;
+        }
+    }
+    if let Some(dir) = restored_objs(spec).filter(|d| d.exists()) {
+        fs::remove_dir_all(dir)?;
+    }
+    let c = &spec.cmd;
+    let first = c.first().ok_or("cell-cache: no command after --")?;
+    let st = Command::new(first).args(&c[1..]).status()
+        .map_err(|e| Error::from(format!("cell-cache: cannot run {first}: {e}")))?;
+    Ok(st.code().unwrap_or(1))
+}
+
+/// The crate the edge builds (`cargo build -p <crate>`).
+fn cell_crate(spec: &Spec) -> Option<&str> {
+    let at = spec.cmd.iter().position(|a| a == "-p")?;
+    spec.cmd.get(at + 1).map(String::as_str)
+}
+
+/// Where a hit puts the cell's C archives: `<release>/<crate>.cell-objs`, outside cargo's own
+/// OUT_DIR so cargo never mistakes them for its own. vibeos-lint's scan_dropped_shim_members
+/// compares them with the linked PE.
+fn restored_objs(spec: &Spec) -> Option<PathBuf> {
+    Some(Path::new(&spec.outs[0]).parent()?.join(format!("{}.cell-objs", cell_crate(spec)?)))
+}
+
+/// The `out/objs/lib*.a` this run linked from: those of the crate's OUT_DIR the depfile names.
+/// Some cells' depfiles name none (dxgthk, kdstub); then it is the one whose script ran last.
+fn linked_objs(spec: &Spec, dep_text: &str) -> Result<Vec<PathBuf>> {
+    let (Some(krate), Some(release)) = (cell_crate(spec), Path::new(&spec.outs[0]).parent()) else {
+        return Ok(vec![]);
+    };
+    let Ok(units) = fs::read_dir(release.join("build")) else { return Ok(vec![]) };
+    let mut newest: Option<((bool, SystemTime), PathBuf)> = None;
+    for unit in units.flatten().map(|e| e.path()) {
+        let name = unit.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        if name.rsplit_once('-').map(|(c, _)| c) != Some(krate) {
+            continue;
+        }
+        // Cargo writes `output` when the script finishes; the script's own unit has none.
+        let Ok(ran) = fs::metadata(unit.join("output")).and_then(|m| m.modified()) else { continue };
+        let rank = (dep_text.contains(&format!("/release/build/{name}/out/")), ran);
+        if newest.as_ref().is_none_or(|(r, _)| rank > *r) {
+            newest = Some((rank, unit));
+        }
+    }
+    let Some(objs) = newest.map(|(_, u)| u.join("out/objs")).filter(|d| d.is_dir()) else { return Ok(vec![]) };
+    let mut found = vec![];
+    for e in fs::read_dir(objs)? {
+        let p = e?.path();
+        let name = p.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        if name.starts_with("lib") && name.ends_with(".a") && p.is_file() {
+            found.push(p);
+        }
+    }
+    found.sort();
+    Ok(found)
+}
+
+/// The rustc warnings of the bodies a cell built privately, under `cell-objs`.
+const PRIVATE_WARNINGS: &str = "private-warnings.jsonl";
+const PRIVATE_BODY: &str = "/out/body-storage/";
+
+/// Whether nothing a cargo unit compiled from changed since, by its own dep-info as cargo
+/// judges it. The cell's depfile cannot say: it also names `<crate>/../cnt-rust/Cargo.toml`
+/// and source dirs, and one touched long after the body was built refused user32 for good.
+fn unit_is_current(unit: &Path, workspace: &Path) -> bool {
+    let modified = |p: &Path| fs::metadata(p).and_then(|m| m.modified()).ok();
+    let Some(built) = modified(&unit.join("invoked.timestamp")) else { return false };
+    let id = unit.file_name().unwrap_or_default().to_string_lossy().into_owned();
+    let (Some((_, hash)), Some(release)) = (id.rsplit_once('-'), unit.parent().and_then(Path::parent)) else {
+        return false;
+    };
+    let dep_info = fs::read_dir(release.join("deps")).into_iter().flatten().flatten().map(|e| e.path())
+        .find(|p| p.file_name().is_some_and(|n| n.to_string_lossy().ends_with(&format!("-{hash}.d"))));
+    let Some(text) = dep_info.and_then(|p| fs::read_to_string(p).ok()) else { return false };
+    // A relative source is relative to the workspace cargo ran in.
+    depfile_inputs(text.lines().next().unwrap_or_default()).iter()
+        .all(|d| modified(&workspace.join(d)).is_some_and(|t| t <= built))
+}
+
+/// The warnings of every crate compiled for this cell's private bodies, one row per cargo unit
+/// in the artifact store's diagnostics form, or None when it has no such body. They compile in
+/// `target/body-storage-v1-<arch>-*`, which a lane that hits never fills; vibeos-lint's
+/// rust_ub_deny reads this instead. A private body with no current unit is an error, so the
+/// cell is not recorded.
+fn private_warnings(spec: &Spec, dep_text: &str, scope: &Scope) -> Result<Option<Vec<u8>>> {
+    if !dep_text.contains(PRIVATE_BODY) {
+        return Ok(None);
+    }
+    let target = scope.target_dir.as_deref().ok_or("a private body without CARGO_TARGET_DIR")?;
+    let arch = spec.outs[0].split_once("/cell-link-v1-").and_then(|(_, r)| r.split('-').next())
+        .ok_or("a private body outside a cell-link dir")?;
+    let deps = depfile_inputs(dep_text);
+    let mut bodies: BTreeMap<String, bool> = BTreeMap::new();
+    let mut crates: BTreeSet<&str> = BTreeSet::new();
+    for d in &deps {
+        if let Some((_, rest)) = d.split_once(PRIVATE_BODY) {
+            let name = Path::new(rest).file_stem().unwrap_or_default().to_string_lossy().into_owned();
+            bodies.insert(name.strip_prefix("lib").unwrap_or(&name).to_string(), false);
+        } else if let Some((krate, _)) = d.split_once("/sdk/lib/rust/").and_then(|(_, r)| r.split_once('/')) {
+            if krate != "target" {
+                crates.insert(krate);
+            }
+        }
+    }
+    let list = |d: PathBuf| fs::read_dir(d).into_iter().flatten().flatten().map(|e| e.path()).collect::<Vec<_>>();
+    let name = |p: &Path| p.file_name().unwrap_or_default().to_string_lossy().into_owned();
+    let shard = format!("body-storage-v1-{arch}-");
+    let mut rows = BTreeMap::new();
+    for dir in list(target.into()).into_iter().filter(|d| name(d).starts_with(&shard)) {
+        for unit in list(dir).into_iter().flat_map(|triple| list(triple.join("release/.fingerprint"))) {
+            let id = name(&unit);
+            let Some((krate, _)) = id.rsplit_once('-') else { continue };
+            if !crates.contains(krate) || !unit_is_current(&unit, Path::new(target).parent().unwrap()) {
+                continue; // not this cell's, or left over from an earlier edit
+            }
+            let files = list(unit);
+            if !files.iter().any(|f| name(f).starts_with("lib-") && name(f).ends_with(".json")) {
+                continue; // a build script's unit
+            }
+            let mut messages = vec![];
+            for f in files.iter().filter(|f| name(f).starts_with("output-lib-")) {
+                for line in fs::read_to_string(f)?.lines().filter(|l| !l.trim().is_empty()) {
+                    messages.push(serde_json::from_str::<serde_json::Value>(line)?);
+                }
+            }
+            if let Some(seen) = bodies.get_mut(&krate.replace('-', "_")) {
+                *seen = true;
+            }
+            rows.insert(id, messages);
+        }
+    }
+    if let Some((body, _)) = bodies.iter().find(|(_, seen)| !**seen) {
+        return Err(format!("no current cargo unit for the private body {body}").into());
+    }
+    let mut out = String::new();
+    for (unit, messages) in rows {
+        out += &format!("{}\n", serde_json::json!({"unit": unit, "messages": messages}));
+    }
+    Ok(Some(out.into_bytes()))
+}
+
+fn restored_marker(out: &str) -> PathBuf {
+    PathBuf::from(format!("{out}.cell-cache"))
+}
+
+fn cap_bytes(env: &BTreeMap<String, String>) -> u64 {
+    env.get("VIBEOS_CELL_CACHE_MAX_GIB").and_then(|v| v.parse().ok()).unwrap_or(DEFAULT_CAP_GIB) << 30
+}
+
+/// Drop least-recently-used blobs past the cap, at most hourly. An entry whose blob is
+/// gone is a miss, so this never needs to touch entries.
+fn prune(cache: &Cache, cap: u64) {
+    let stamp = cache.dir.join("last-prune");
+    if fs::metadata(&stamp).and_then(|m| m.modified()).is_ok_and(|t| t.elapsed().unwrap_or_default() < Duration::from_secs(3600)) {
+        return;
+    }
+    let _ = fs::write(&stamp, b"");
+    let mut blobs = vec![];
+    for shard in fs::read_dir(cache.dir.join("blobs")).into_iter().flatten().flatten() {
+        for b in fs::read_dir(shard.path()).into_iter().flatten().flatten() {
+            if let Ok(m) = b.metadata() {
+                blobs.push((m.modified().unwrap_or(SystemTime::UNIX_EPOCH), m.len(), b.path()));
+            }
+        }
+    }
+    let mut total: u64 = blobs.iter().map(|b| b.1).sum();
+    blobs.sort();
+    for (_, len, p) in blobs {
+        if total <= cap {
+            break;
+        }
+        if fs::remove_file(&p).is_ok() {
+            total -= len;
+        }
+    }
+}
+
+pub struct Outcome {
+    pub hit: bool,
+    pub rc: i32,
+    pub note: String,
+}
+
+/// Serve the edge from the cache or run it and record it.
+pub fn serve(spec: &Spec, cache: &Cache, roots: &Roots, env: &BTreeMap<String, String>) -> Result<Outcome> {
+    serve_with(spec, cache, roots, env, &toolchain_identity(Path::new(&roots.canon)))
+}
+
+fn serve_with(spec: &Spec, cache: &Cache, roots: &Roots, env: &BTreeMap<String, String>, toolchain: &BTreeMap<String, String>) -> Result<Outcome> {
+    let target_dir = spec.env.iter().find_map(|e| e.strip_prefix("CARGO_TARGET_DIR="))
+        .or_else(|| env.get("CARGO_TARGET_DIR").map(String::as_str))
+        .map(|d| cargo_tree(roots.expand(&roots.norm(d))));
+    let scope = Scope { target_dir, store: cache.dir.parent().map(|p| p.to_string_lossy().into_owned()) };
+    if let Some(why) = bypass_reason(spec, env) {
+        return Ok(Outcome { hit: false, rc: run_chain(spec)?, note: format!("bypass: {why}") });
+    }
+    let mut tools = match arg_files(spec, roots) {
+        Ok(t) => t,
+        Err(e) => return Ok(Outcome { hit: false, rc: run_chain(spec)?, note: format!("bypass: {e}") }),
+    };
+    tools.extend(toolchain.iter().map(|(k, v)| (k.clone(), v.clone())));
+    let action = action_key(spec, roots, env, &tools);
+    let lookup = || -> Result<bool> {
+        let Some((blobs, text)) = cache.lookup(&action, spec, roots, &scope)? else {
+            return Ok(false);
+        };
+        let (objs, outs): (Vec<_>, Vec<_>) = blobs.into_iter().partition(|b| b.contains('\t'));
+        if outs.len() != spec.outs.len() {
+            return Ok(false);
+        }
+        // Recorded before entries carried these warnings: build it once more.
+        if text.contains(PRIVATE_BODY) && !objs.iter().any(|o| o.ends_with(&format!("\t{PRIVATE_WARNINGS}"))) {
+            return Ok(false);
+        }
+        // rust_ub_deny reads each store-served body's warnings through its blob, so a hit
+        // whose bodies the store has since collected would be one nobody can check.
+        if depfile_inputs(&text).iter().any(|p| under(p, &scope.store) && !Path::new(p).exists()) {
+            return Ok(false);
+        }
+        for (o, b) in spec.outs.iter().zip(&outs) {
+            let bytes = cache.read_blob(b)?;
+            fs::create_dir_all(Path::new(o).parent().unwrap())?;
+            // The marker holds the depfile as recorded, so a check can still see what the
+            // restored one leaves out (vibeos-lint's rust_ub_deny reads the store blobs).
+            fs::write(restored_marker(o), &text)?;
+            restore(Path::new(o), &bytes)?;
+        }
+        if let Some(dir) = restored_objs(spec) {
+            if dir.exists() {
+                fs::remove_dir_all(&dir)?;
+            }
+            // Made even when empty: "this cell built no such archive" is an answer.
+            fs::create_dir_all(&dir)?;
+            for (id, name) in objs.iter().filter_map(|o| o.split_once('\t')) {
+                restore(&dir.join(name), &cache.read_blob(id)?)?;
+            }
+        }
+        // A fresh consumer has neither the producer's Cargo intermediates
+        // nor its store pins. Keep the same external inputs as record().
+        let text = without_dir(&text, scope.store.as_deref());
+        fs::write(&spec.depfile, without_dir(&text, scope.target_dir.as_deref()))?;
+        Ok(true)
+    };
+    let hit = |why: &str| Outcome {
+        hit: true, rc: 0, note: format!("hit {}{why}", &action[..12]),
+    };
+    if matches!(lookup(), Ok(true)) {
+        return Ok(hit(""));
+    }
+    // This runs before host-jobs acquires a CPU slot. Never use another
+    // lane's return code: rehash our own inputs after obtaining ownership,
+    // even when the previous producer finished just before try_lock().
+    let (guard, waited) = match cache.producer(&action) {
+        Ok(pair) => pair,
+        Err(e) => return Ok(Outcome {
+            hit: false, rc: run_chain(spec)?, note: format!("bypass: cell lock: {e}"),
+        }),
+    };
+    if waited {
+        let current = arg_files(spec, roots).map(|mut files| {
+            files.extend(toolchain_identity(Path::new(&roots.canon)));
+            files
+        });
+        if current.as_ref().ok() != Some(&tools) {
+            drop(guard);
+            return Ok(Outcome {
+                hit: false, rc: run_chain(spec)?, note: "bypass: tools changed while waiting".into(),
+            });
+        }
+    }
+    match lookup() {
+        Ok(true) => return Ok(hit(if waited { " after wait" } else { " after recheck" })),
+        Ok(false) => {}
+        Err(e) => eprintln!("cell-cache: restore failed, building: {e}"),
+    }
+    let started = SystemTime::now();
+    let rc = run_chain(spec)?;
+    if rc != 0 {
+        return Ok(Outcome { hit: false, rc, note: "miss (failed)".into() });
+    }
+    let note = match record(spec, cache, roots, &scope, &action, started) {
+        Ok(n) => n,
+        Err(e) => format!("miss, not recorded: {e}"),
+    };
+    drop(guard);
+    prune(cache, cap_bytes(env));
+    Ok(Outcome { hit: false, rc: 0, note })
+}
+
+/// A depfile with every path under `dir` dropped. A hit restores the depfile without the
+/// artifact store's blobs: the build script that normally binds them to the lane (and so
+/// keeps GC off them) did not run, and a blob GC then removed would be a missing input
+/// ninja reruns the edge for on every build. The bodies' source watches stay, so a body
+/// change still reaches the edge.
+pub fn without_dir(text: &str, dir: Option<&str>) -> String {
+    let Some(dir) = dir else { return text.to_string() };
+    let prefix = format!("{}/", dir.trim_end_matches('/'));
+    let mut out = String::with_capacity(text.len());
+    let joined = text.replace("\\\r\n", " ").replace("\\\n", " ");
+    for line in joined.split_inclusive('\n') {
+        let Some(colon) = find_rule_colon(line.trim_end()) else {
+            out.push_str(line);
+            continue;
+        };
+        // Cargo also writes the actual output under target. Preserve its rule.
+        let mut rest = &line[colon + 1..];
+        if line.starts_with(&prefix) && rest.trim().is_empty() {
+            continue; // phony prerequisite
+        }
+        let mut kept = String::from(&line[..=colon]);
+        while let Some(i) = rest.find(&prefix) {
+            let boundary = i == 0 || rest[..i].ends_with(|c: char| c == ' ' || c == '\t');
+            if !boundary {
+                kept.push_str(&rest[..i + prefix.len()]);
+                rest = &rest[i + prefix.len()..];
+                continue;
+            }
+            kept.push_str(rest[..i].trim_end_matches([' ', '\t']));
+            let mut escaped = false;
+            let end = rest[i..].find(|c: char| {
+                let boundary = !escaped && c.is_whitespace();
+                escaped = !escaped && c == '\\';
+                boundary
+            }).map_or(rest.len(), |e| i + e);
+            rest = &rest[end..];
+        }
+        kept.push_str(rest);
+        out.push_str(&kept);
+    }
+    out
+}
+
+fn input_list(spec: &Spec, dep_text: &str, roots: &Roots, scope: &Scope) -> Vec<String> {
+    let outs: BTreeSet<String> = spec.outs.iter().map(|o| roots.norm(o)).collect();
+    spec.inputs.iter().cloned().chain(depfile_inputs(dep_text))
+        .map(|p| roots.norm(&p))
+        .filter(|p| !outs.contains(p) && !under(&roots.expand(p), &scope.target_dir))
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect()
+}
+
+/// Clock lag between a file's mtime and `started`, the cell's own stamp from
+/// SystemTime::now(). Mtimes come from the kernel's coarse clock, at most one tick behind:
+/// 4 ms at HZ=250 (5 ms worst over 20,000 XFS writes), 10 ms at HZ=100.
+/// - Written after the start: its mtime is at most a tick before `started`, so it is
+///   always refused. This is the direction correctness needs.
+/// - Written just before the start: refused if within the margin, which costs a miss and
+///   never a wrong entry. One second was too wide: ninja starts a cell right after the
+///   edge that made its last input (a .tlb), and those cells were never recorded.
+/// - Not caught at any margin: a change during the run that keeps an old mtime (`cp -p`,
+///   an older file renamed into place). Ninja finishes the build's own producers first.
+const MTIME_SLACK: Duration = Duration::from_millis(20);
+
+fn record(spec: &Spec, cache: &Cache, roots: &Roots, scope: &Scope, action: &str, started: SystemTime) -> Result<String> {
+    let dep_text = fs::read_to_string(&spec.depfile)?;
+    let list = input_list(spec, &dep_text, roots, scope);
+    let mut memo = HashMap::new();
+    let (ik, newest) = input_key(&list, roots, scope, &mut memo)?;
+    // An input written during the run may not be what the run read: don't record.
+    if newest + MTIME_SLACK >= started {
+        return Ok("miss, not recorded: an input changed during the build".into());
+    }
+    let mut blobs = vec![];
+    for o in &spec.outs {
+        blobs.push(cache.put_blob(&fs::read(o)?)?);
+    }
+    for a in linked_objs(spec, &dep_text)? {
+        let name = a.file_name().unwrap().to_string_lossy().into_owned();
+        blobs.push(format!("{}\t{name}", cache.put_blob(&fs::read(&a)?)?));
+    }
+    if let Some(rows) = private_warnings(spec, &dep_text, scope)? {
+        blobs.push(format!("{}\t{PRIVATE_WARNINGS}", cache.put_blob(&rows)?));
+    }
+    blobs.push(cache.put_blob(roots.norm(&dep_text).as_bytes())?);
+    let dir = cache.action_dir(action);
+    fs::create_dir_all(&dir)?;
+    let list_text = list.join("\n") + "\n";
+    write_replace(&dir.join(format!("list-{}", &sha(list_text.as_bytes())[..16])), list_text.as_bytes())?;
+    write_replace(&dir.join(format!("entry-{ik}")), (blobs.join("\n") + "\n").as_bytes())?;
+    Ok(format!("miss, recorded {} ({} inputs)", &action[..12], list.len()))
+}
+
+fn write_replace(p: &Path, bytes: &[u8]) -> Result<()> {
+    let tmp = p.with_extension(format!("tmp.{}", std::process::id()));
+    let mut f = fs::File::create(&tmp)?;
+    f.write_all(bytes)?;
+    f.sync_all()?;
+    fs::rename(&tmp, p)?;
+    Ok(())
+}
+
+/// `test-infra cell-cache --spec FILE -- LAUNCHER... cargo build ...`.
+pub fn execute(root: &Path, argv: &[String]) -> Result<i32> {
+    const USAGE: &str = "usage: test-infra cell-cache --spec FILE -- COMMAND...";
+    let (flag, spec_path, dashes) = (argv.first(), argv.get(1), argv.get(2));
+    if flag.map(String::as_str) != Some("--spec") || dashes.map(String::as_str) != Some("--") || argv.len() < 4 {
+        return Err(USAGE.into());
+    }
+    let mut spec = parse_spec(&fs::read_to_string(spec_path.unwrap())?)?;
+    spec.cmd = argv[3..].to_vec();
+    let env: BTreeMap<String, String> = std::env::vars().collect();
+    let canon = root.to_string_lossy().into_owned();
+    let roots = Roots { real: real_root(&canon), canon };
+    let store = env.get("VIBEOS_ARTIFACT_STORE_ROOT").filter(|v| !v.is_empty()).map(PathBuf::from)
+        .or_else(|| env.get("HOME").map(|h| Path::new(h).join("vibeos-artifact-store")));
+    let Some(store) = store else {
+        return run_chain(&spec);
+    };
+    let cache = Cache { dir: store.join("cells-v1") };
+    let started = std::time::Instant::now();
+    let o = serve(&spec, &cache, &roots, &env)?;
+    // One line per cell, always: a lane sees what missed and why without opting in.
+    let cell = Path::new(&spec.outs[0]).file_name().map_or_else(|| spec.outs[0].clone(), |n| n.to_string_lossy().into_owned());
+    eprintln!("cell-cache: {cell} {} ({:.1}s)", o.note, started.elapsed().as_secs_f64());
+    Ok(o.rc)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn roots(canon: &Path, real: Option<&Path>) -> Roots {
+        Roots { canon: canon.to_string_lossy().into(), real: real.map(|r| r.to_string_lossy().into()) }
+    }
+
+    #[test]
+    fn spec_round_trip_and_errors() {
+        let s = parse_spec(&format!("{SCHEMA}\nout\t/w/a.exe\ndepfile\t/w/a.d\ninput\t/w/x\nenv\tRUSTFLAGS=-C a b\n")).unwrap();
+        assert_eq!(s.env, vec!["RUSTFLAGS=-C a b".to_string()]);
+        assert_eq!(s.inputs, vec!["/w/x".to_string()]);
+        assert!(parse_spec("nope\n").is_err());
+        assert!(parse_spec(&format!("{SCHEMA}\nout\t/o\n")).is_err(), "no depfile");
+        assert!(parse_spec(&format!("{SCHEMA}\nout\t/o\ndepfile\t/d\nbogus\tx\n")).is_err());
+    }
+
+    #[test]
+    fn both_roots_map_to_one_token_at_path_boundaries_only() {
+        let r = Roots { canon: "/tmp/vibeos".into(), real: Some("/home/u/wt".into()) };
+        assert_eq!(r.norm("/tmp/vibeos/a /home/u/wt/b: X=/tmp/vibeos"), format!("{TOKEN}/a {TOKEN}/b: X={TOKEN}"));
+        assert_eq!(r.norm("/tmp/vibeos-other/a /home/u/wt2/b"), "/tmp/vibeos-other/a /home/u/wt2/b");
+        assert_eq!(r.expand(&r.norm("/home/u/wt/c")), "/tmp/vibeos/c");
+    }
+
+    #[test]
+    fn depfile_parsing_handles_continuations_and_escapes() {
+        let d = "/o/a.dll: /s/x.rs \\\n  /s/with\\ space.rs /s/y.a\n/s/x.rs:\n";
+        assert_eq!(depfile_inputs(d), vec!["/s/x.rs", "/s/with space.rs", "/s/y.a"]);
+    }
+
+    /// A fake cell: a chain that "links" out.dll from two sources, one only in the
+    /// depfile (like a crate source) and one only in DEPENDS (like an import library).
+    struct Fixture {
+        _t: tempfile::TempDir,
+        root: PathBuf,
+        cache: Cache,
+        spec: Spec,
+        runs: PathBuf,
+    }
+
+    /// Through a rename: a write fd that a parallel test's fork inherits makes the exec
+    /// fail with ETXTBSY.
+    fn write_script(p: &Path, text: &str) {
+        let tmp = p.with_extension("tmp");
+        fs::write(&tmp, text).unwrap();
+        fs::set_permissions(&tmp, fs::Permissions::from_mode(0o755)).unwrap();
+        fs::rename(&tmp, p).unwrap();
+    }
+
+    fn fixture() -> Fixture {
+        let t = tempfile::tempdir().unwrap();
+        let (root, spec, runs) = lane(t.path(), "wt", "launcher v1");
+        let cache = Cache { dir: t.path().join("store/cells-v1") };
+        Fixture { root, cache, spec, runs, _t: t }
+    }
+
+    /// A lane: a worktree at `base/name` with the cell's sources, its own host-jobs
+    /// launcher (`launcher` varies it, as per-lane binaries do) and a `cargo` that
+    /// "links" out.dll from a depfile input (crate source) and a DEPENDS-only input
+    /// (import library).
+    fn lane(base: &Path, name: &str, launcher: &str) -> (PathBuf, Spec, PathBuf) {
+        let root = base.join(name);
+        fs::create_dir_all(root.join("src/dir")).unwrap();
+        fs::write(root.join("src/body.rs"), "fn body() {}").unwrap();
+        fs::write(root.join("src/dir/m.rs"), "mod m;").unwrap();
+        fs::write(root.join("libimp.a"), "imports").unwrap();
+        fs::create_dir_all(root.join("bin")).unwrap();
+        let tool = root.join("bin/cargo");
+        write_script(&tool, "#!/bin/sh\nexec sh -c \"$1\"\n");
+        let host_jobs = root.join("host-jobs");
+        write_script(&host_jobs, &format!("#!/bin/sh\n# {launcher}\nexec /bin/sh \"$@\"\n"));
+        let runs = root.join("runs");
+        let out = root.join("out.dll");
+        let dep = root.join("out.dll.d");
+        let r = root.display();
+        let script = format!(
+            "if [ -e {out} ]; then echo kept >> {runs}; else echo absent >> {runs}; fi; \
+             cat {r}/src/body.rs {r}/src/dir/m.rs {r}/libimp.a > {out}; \
+             printf '%s: %s %s\\n' {out} {r}/src/body.rs {r}/src/dir > {dep}",
+            runs = runs.display(), out = out.display(), dep = dep.display());
+        let spec = Spec {
+            outs: vec![out.to_string_lossy().into()],
+            uncached: String::new(),
+            depfile: dep.to_string_lossy().into(),
+            inputs: vec![root.join("libimp.a").to_string_lossy().into()],
+            env: vec!["CARGO_BUILD_JOBS=1".into()],
+            // Scripts run through sh, never exec'd: a parallel test's fork can hold a
+            // script's write fd open across our exec (ETXTBSY). `cargo` still keys.
+            cmd: vec!["/bin/sh".into(), host_jobs.to_string_lossy().into(), tool.to_string_lossy().into(), script],
+        };
+        (root, spec, runs)
+    }
+
+    fn age(root: &Path) {
+        // Inputs older than the run, as in any real build (the race check).
+        let old = SystemTime::now() - Duration::from_secs(60);
+        let mut all = vec![];
+        walk(root, root, &mut all).unwrap();
+        for (rel, p) in all {
+            if rel.starts_with("out.dll") || rel == "runs" || rel.ends_with(".cell-cache") {
+                continue;
+            }
+            let _ = fs::File::open(p).and_then(|f| f.set_modified(old));
+        }
+    }
+
+    fn go(f: &Fixture, env: &BTreeMap<String, String>) -> Outcome {
+        age(&f.root);
+        let r = roots(&f.root, None);
+        serve(&f.spec, &f.cache, &r, env).unwrap()
+    }
+
+    fn runs(f: &Fixture) -> usize {
+        fs::read_to_string(&f.runs).map(|s| s.lines().count()).unwrap_or(0)
+    }
+
+    #[test]
+    fn a_hit_restores_identical_bytes_without_running_the_chain() {
+        let f = fixture();
+        let env = BTreeMap::new();
+        let first = go(&f, &env);
+        assert!(!first.hit && first.rc == 0, "{}", first.note);
+        assert!(first.note.contains("recorded"), "{}", first.note);
+        let fresh = fs::read(&f.spec.outs[0]).unwrap();
+        let dep = fs::read_to_string(&f.spec.depfile).unwrap();
+        fs::remove_file(&f.spec.outs[0]).unwrap();
+        fs::remove_file(&f.spec.depfile).unwrap();
+        let second = go(&f, &env);
+        assert!(second.hit, "{}", second.note);
+        assert_eq!(runs(&f), 1, "a hit must not run the chain");
+        assert_eq!(fs::read(&f.spec.outs[0]).unwrap(), fresh, "byte-identical to the fresh build");
+        assert_eq!(fs::read_to_string(&f.spec.depfile).unwrap(), dep);
+    }
+
+    #[test]
+    fn a_hit_leaves_an_identical_output_untouched_for_restat() {
+        let f = fixture();
+        let env = BTreeMap::new();
+        go(&f, &env);
+        let old = SystemTime::now() - Duration::from_secs(3600);
+        fs::File::options().append(true).open(&f.spec.outs[0]).unwrap().set_modified(old).unwrap();
+        assert!(go(&f, &env).hit);
+        assert_eq!(fs::metadata(&f.spec.outs[0]).unwrap().modified().unwrap(), old);
+    }
+
+    #[test]
+    fn every_kind_of_input_change_misses() {
+        let f = fixture();
+        let env = BTreeMap::new();
+        go(&f, &env);
+        // A depfile input (crate source).
+        fs::write(f.root.join("src/body.rs"), "fn body() { 1; }").unwrap();
+        assert!(!go(&f, &env).hit);
+        assert!(go(&f, &env).hit);
+        // A DEPENDS-only input (import library), absent from the depfile.
+        fs::write(f.root.join("libimp.a"), "imports v2").unwrap();
+        assert!(!go(&f, &env).hit);
+        assert!(go(&f, &env).hit);
+        // A file added to a directory the depfile lists.
+        fs::write(f.root.join("src/dir/new.rs"), "").unwrap();
+        assert!(!go(&f, &env).hit);
+        assert!(go(&f, &env).hit);
+        // A tool named on the command line.
+        write_script(&f.root.join("bin/cargo"), "#!/bin/sh\n# v2\nexec sh -c \"$1\"\n");
+        assert!(!go(&f, &env).hit);
+        assert!(go(&f, &env).hit);
+        // The keyed environment.
+        let env2 = BTreeMap::from([("RUSTFLAGS".to_string(), "-C opt-level=2".to_string())]);
+        assert!(!go(&f, &env2).hit);
+        assert!(go(&f, &env2).hit);
+        assert_eq!(runs(&f), 6);
+    }
+
+    #[test]
+    fn going_back_to_old_inputs_hits_the_old_entry() {
+        let f = fixture();
+        let env = BTreeMap::new();
+        go(&f, &env);
+        let v1 = fs::read(&f.spec.outs[0]).unwrap();
+        fs::write(f.root.join("src/body.rs"), "changed").unwrap();
+        go(&f, &env);
+        fs::write(f.root.join("src/body.rs"), "fn body() {}").unwrap();
+        assert!(go(&f, &env).hit);
+        assert_eq!(fs::read(&f.spec.outs[0]).unwrap(), v1);
+    }
+
+    #[test]
+    fn side_outputs_and_verify_runs_bypass() {
+        let f = fixture();
+        go(&f, &BTreeMap::new());
+        for k in ["VIBEOS_LINK_MAP", "VIBEOS_EMIT_LLVM_IR", "VIBEOS_ARTIFACT_VERIFY_NONCE"] {
+            let env = BTreeMap::from([(k.to_string(), "1".to_string())]);
+            let o = go(&f, &env);
+            assert!(!o.hit && o.note.starts_with("bypass"), "{k}: {}", o.note);
+        }
+        let off = BTreeMap::from([("VIBEOS_CELL_CACHE".to_string(), "0".to_string())]);
+        assert!(!go(&f, &off).hit);
+    }
+
+    #[test]
+    fn an_input_written_during_the_run_is_not_recorded() {
+        let f = fixture();
+        let r = roots(&f.root, None);
+        age(&f.root);
+        // A fixed stamp past the run's start: "written just now" raced MTIME_SLACK under load.
+        let late = SystemTime::now() + Duration::from_secs(60);
+        fs::File::open(f.root.join("libimp.a")).unwrap().set_modified(late).unwrap();
+        let o = serve(&f.spec, &f.cache, &r, &BTreeMap::new()).unwrap();
+        assert!(o.note.contains("not recorded"), "{}", o.note);
+        assert!(!serve(&f.spec, &f.cache, &r, &BTreeMap::new()).unwrap().hit);
+    }
+
+    #[test]
+    fn an_input_finished_just_before_the_run_is_recorded() {
+        let f = fixture();
+        age(&f.root);
+        let just = SystemTime::now() - Duration::from_millis(200);
+        fs::File::open(f.root.join("libimp.a")).unwrap().set_modified(just).unwrap();
+        let o = serve(&f.spec, &f.cache, &roots(&f.root, None), &BTreeMap::new()).unwrap();
+        assert!(o.note.contains("miss, recorded"), "{}", o.note);
+    }
+
+    #[test]
+    fn an_input_rewritten_by_the_run_is_not_recorded() {
+        let mut f = fixture();
+        f.spec.cmd[3] = format!("{}; echo new > {}", f.spec.cmd[3], f.root.join("libimp.a").display());
+        let o = go(&f, &BTreeMap::new());
+        assert!(o.note.contains("not recorded"), "{}", o.note);
+    }
+
+    #[test]
+    fn a_source_generated_in_a_sibling_body_storage_dir_is_not_an_input() {
+        let f = fixture();
+        let env = BTreeMap::new();
+        // The run generates a stub under target/body-storage-v1-* and cargo lists it.
+        let stub = |root: &Path, spec: &mut Spec| {
+            let own = root.join("target/cell-link-v1-i386-1");
+            let dir = root.join("target/body-storage-v1-i386-0123456789abcdef-0-rustlib/out");
+            spec.env.push(format!("CARGO_TARGET_DIR={}", own.display()));
+            spec.cmd[3] = format!(
+                "{}; mkdir -p {dir}; date +%N > {dir}/svc_s.rs; \
+                 printf '%s: %s %s\\n%s:\\n' {out} {r}/src/body.rs {dir}/svc_s.rs {dir}/svc_s.rs >> {dep}",
+                spec.cmd[3], dir = dir.display(), out = spec.outs[0], r = root.display(), dep = spec.depfile);
+            dir.join("svc_s.rs")
+        };
+        let mut spec = f.spec.clone();
+        stub(&f.root, &mut spec);
+        age(&f.root);
+        let o = serve(&spec, &f.cache, &roots(&f.root, None), &env).unwrap();
+        assert!(o.note.contains("miss, recorded"), "{}", o.note);
+        // Another lane never generated it: it hits, and ninja sees no missing input.
+        let (root2, mut spec2, runs2) = lane(f._t.path(), "lane2", "launcher v1");
+        let gen2 = stub(&root2, &mut spec2);
+        age(&root2);
+        let o = serve(&spec2, &f.cache, &roots(&root2, None), &env).unwrap();
+        assert!(o.hit, "{}", o.note);
+        assert!(!runs2.exists() && !gen2.exists());
+        let dep = fs::read_to_string(&spec2.depfile).unwrap();
+        assert!(!dep.contains("body-storage"), "{dep}");
+        assert!(dep.contains("src/body.rs"), "{dep}");
+    }
+
+    #[test]
+    fn a_hit_keeps_the_recorded_depfile_in_its_marker_and_needs_the_store_blobs() {
+        let mut f = fixture();
+        let blob = f.cache.dir.parent().unwrap().join("v1/blobs/sha256/ab/abcd");
+        fs::create_dir_all(blob.parent().unwrap()).unwrap();
+        fs::write(&blob, "body").unwrap();
+        f.spec.cmd[3] = format!("{}; printf '%s: %s %s\\n' {} {} {} > {}", f.spec.cmd[3], f.spec.outs[0],
+            f.root.join("src/body.rs").display(), blob.display(), f.spec.depfile);
+        assert!(go(&f, &BTreeMap::new()).note.contains("miss, recorded"));
+        assert!(go(&f, &BTreeMap::new()).hit);
+        let marker = fs::read_to_string(restored_marker(&f.spec.outs[0])).unwrap();
+        assert!(marker.contains(blob.to_str().unwrap()), "{marker}");
+        assert!(!fs::read_to_string(&f.spec.depfile).unwrap().contains(blob.to_str().unwrap()));
+        fs::remove_file(&blob).unwrap();
+        assert!(!go(&f, &BTreeMap::new()).hit, "its body is gone from the store");
+    }
+
+    #[test]
+    fn a_hit_restores_the_c_archives_of_the_linked_out_dir() {
+        let mut f = fixture();
+        f.spec.cmd.extend(["-p".into(), "x-cargo".into()]);
+        let release = Path::new(&f.spec.outs[0]).parent().unwrap().to_path_buf();
+        let unit = |hash: &str, text: &str, age: u64| {
+            let u = release.join(format!("build/{hash}"));
+            fs::create_dir_all(u.join("out/objs")).unwrap();
+            fs::write(u.join("out/objs/libx_shims.a"), text).unwrap();
+            fs::write(u.join("output"), "").unwrap();
+            let t = SystemTime::now() - Duration::from_secs(age);
+            fs::File::open(u.join("output")).unwrap().set_modified(t).unwrap();
+        };
+        age(&f.root); // before the units: it would give them all one mtime
+        unit("x-cargo-0000000000000001", "stale", 90);
+        unit("x-cargo-0000000000000002", "linked", 30);
+        unit("xx-cargo-0000000000000003", "another crate", 1);
+        let picked = |dep: &str| fs::read_to_string(&linked_objs(&f.spec, dep).unwrap()[0]).unwrap();
+        assert_eq!(picked("x.exe: /t/release/build/x-cargo-0000000000000001/out/objs/a.o\n"), "stale");
+        assert_eq!(picked("x.exe: /w/build.rs\n"), "linked", "unnamed: the script that ran last");
+        let objs = restored_objs(&f.spec).unwrap();
+        let first = serve(&f.spec, &f.cache, &roots(&f.root, None), &BTreeMap::new()).unwrap();
+        assert!(first.note.contains("miss, recorded"), "{}", first.note);
+        assert!(!objs.exists(), "a real build leaves its own OUT_DIR");
+        assert!(go(&f, &BTreeMap::new()).hit);
+        assert_eq!(fs::read_to_string(objs.join("libx_shims.a")).unwrap(), "linked");
+        go(&f, &BTreeMap::from([("VIBEOS_CELL_CACHE".into(), "0".into())]));
+        assert!(!objs.exists(), "a real build replaces the restored archives");
+    }
+
+    #[test]
+    fn a_hit_restores_the_warnings_of_privately_built_bodies() {
+        let mut f = fixture();
+        let target = f.root.join("target");
+        let release = target.join("cell-link-v1-i386-1/i686-pc-windows-gnu/release");
+        fs::create_dir_all(&release).unwrap();
+        let source = f.root.join("sdk/lib/rust/uuid-rust/src/lib.rs");
+        fs::create_dir_all(source.parent().unwrap()).unwrap();
+        fs::write(&source, "").unwrap();
+        let own = target.join("cell-link-v1-i386-1");
+        let body = release.join("build/x-cargo-0000000000000001/out/body-storage/ab/libuuid_rust.a");
+        let old = f.spec.outs[0].clone();
+        let new = release.join("x.exe").to_string_lossy().into_owned();
+        f.spec.cmd[3] = format!("{}; cp {old} {new}; printf '%s: %s %s %s\\n' {new} {} {}/../Cargo.toml {} > {}",
+            f.spec.cmd[3], source.display(), source.parent().unwrap().display(), body.display(), f.spec.depfile);
+        f.spec.outs[0] = new;
+        f.spec.env.push(format!("CARGO_TARGET_DIR={}", own.display()));
+        f.spec.cmd.extend(["-p".into(), "x-cargo".into()]);
+        age(&f.root);
+        let r = roots(&f.root, None);
+        let run = || serve(&f.spec, &f.cache, &r, &BTreeMap::new()).unwrap();
+        let o = run();
+        assert!(o.note.contains("not recorded") && o.note.contains("uuid_rust"), "{}", o.note);
+        let unit = |hash: &str, line: u32, age: u64| {
+            let u = target.join(format!("body-storage-v1-i386-ab-0-rustlib/t/release/.fingerprint/uuid-rust-{hash}"));
+            fs::create_dir_all(&u).unwrap();
+            fs::write(u.join("lib-uuid_rust.json"), "{}").unwrap();
+            fs::write(u.join("output-lib-uuid_rust"), format!("{{\"line\":{line}}}\n")).unwrap();
+            fs::write(u.join("invoked.timestamp"), "").unwrap();
+            let t = SystemTime::now() - Duration::from_secs(age);
+            fs::File::open(u.join("invoked.timestamp")).unwrap().set_modified(t).unwrap();
+            let deps = u.parent().unwrap().with_file_name("deps");
+            fs::create_dir_all(&deps).unwrap();
+            fs::write(deps.join(format!("uuid_rust-{hash}.d")),
+                "/t/libuuid_rust.rlib: sdk/lib/rust/uuid-rust/src/lib.rs\n\nsdk/lib/rust/uuid-rust/src/lib.rs:\n").unwrap();
+        };
+        // Named by the cell's depfile as this crate's and newer than its unit, but not
+        // something the unit compiled from.
+        let manifest = f.root.join("sdk/lib/rust/uuid-rust/Cargo.toml");
+        fs::write(&manifest, "").unwrap();
+        fs::File::open(&manifest).unwrap().set_modified(SystemTime::now() - Duration::from_secs(2)).unwrap();
+        unit("0000000000000001", 1, 5);
+        unit("0000000000000002", 2, 900); // compiled before the source's last edit
+        assert!(run().note.contains("miss, recorded"));
+        assert!(run().hit);
+        let kept = fs::read_to_string(restored_objs(&f.spec).unwrap().join(PRIVATE_WARNINGS)).unwrap();
+        assert_eq!(kept, "{\"messages\":[{\"line\":1}],\"unit\":\"uuid-rust-0000000000000001\"}\n");
+    }
+
+    #[test]
+    fn an_uncached_cell_always_runs_and_replaces_a_restored_output() {
+        let mut f = fixture();
+        go(&f, &BTreeMap::new());
+        assert!(go(&f, &BTreeMap::new()).hit);
+        f.spec.uncached = "its archive is read after the build".into();
+        let before = runs(&f);
+        let o = go(&f, &BTreeMap::new());
+        assert!(!o.hit && o.note.contains("bypass: its archive"), "{}", o.note);
+        assert_eq!(runs(&f), before + 1);
+        assert!(!restored_marker(&f.spec.outs[0]).exists());
+    }
+
+    #[test]
+    fn a_failed_chain_is_not_recorded() {
+        let mut f = fixture();
+        f.spec.cmd = vec!["false".into()];
+        let o = go(&f, &BTreeMap::new());
+        assert_ne!(o.rc, 0);
+        assert!(!go(&f, &BTreeMap::new()).hit);
+    }
+
+    #[test]
+    fn a_miss_after_a_hit_deletes_the_restored_output_so_cargo_relinks() {
+        let f = fixture();
+        let env = BTreeMap::new();
+        go(&f, &env);
+        assert!(go(&f, &env).hit);
+        assert!(restored_marker(&f.spec.outs[0]).exists());
+        fs::write(f.root.join("src/body.rs"), "changed").unwrap();
+        assert!(!go(&f, &env).hit);
+        let log = fs::read_to_string(&f.runs).unwrap();
+        assert_eq!(log.lines().last(), Some("absent"), "the restored .exe must be gone before cargo runs: {log}");
+        assert!(!restored_marker(&f.spec.outs[0]).exists());
+    }
+
+    #[test]
+    fn cargo_intermediates_in_the_depfile_neither_key_nor_block_recording() {
+        let mut f = fixture();
+        let tdir = f.root.join("target");
+        fs::create_dir_all(&tdir).unwrap();
+        // build.rs rewrites its body-storage archive every run and cargo lists it.
+        let arch = tdir.join("body.a");
+        f.spec.cmd[3] = format!("{}; date +%N > {a}; printf ' %s\\n' {a} >> {d}", f.spec.cmd[3], a = arch.display(), d = f.spec.depfile);
+        f.spec.env.push(format!("CARGO_TARGET_DIR={}", tdir.display()));
+        let o = go(&f, &BTreeMap::new());
+        assert!(o.note.contains("recorded"), "{}", o.note);
+        assert!(go(&f, &BTreeMap::new()).hit);
+    }
+
+    #[test]
+    fn a_toolchain_or_linker_change_misses() {
+        let f = fixture();
+        let env = BTreeMap::new();
+        let r = roots(&f.root, None);
+        let tc = |rustc: &str, lld: &str| BTreeMap::from([("@toolchain".to_string(), rustc.to_string()), ("@linker:x".to_string(), lld.to_string())]);
+        age(&f.root);
+        serve_with(&f.spec, &f.cache, &r, &env, &tc("rustc-1", "lld-1")).unwrap();
+        assert!(serve_with(&f.spec, &f.cache, &r, &env, &tc("rustc-1", "lld-1")).unwrap().hit);
+        assert!(!serve_with(&f.spec, &f.cache, &r, &env, &tc("rustc-2", "lld-1")).unwrap().hit);
+        assert!(!serve_with(&f.spec, &f.cache, &r, &env, &tc("rustc-1", "lld-2")).unwrap().hit);
+    }
+
+    #[test]
+    fn the_toolchain_identity_reads_the_manifest_and_resolves_linkers() {
+        let t = tempfile::tempdir().unwrap();
+        let root = t.path();
+        fs::create_dir_all(root.join(".cache/vibeos-build")).unwrap();
+        fs::create_dir_all(root.join("sdk/lib/rust/.cargo")).unwrap();
+        fs::create_dir_all(root.join("unpack-v1/bin")).unwrap();
+        fs::write(root.join("unpack-v1/bin/clang"), "v1").unwrap();
+        std::os::unix::fs::symlink(root.join("unpack-v1"), root.join("tools")).unwrap();
+        fs::write(root.join(".cache/vibeos-build/artifact-toolchain.json"), "{}").unwrap();
+        let linker = root.join("tools/bin/clang");
+        fs::write(root.join("sdk/lib/rust/.cargo/config.toml"), format!("[target.x]\nlinker = \"{}\"\n", linker.display())).unwrap();
+        let a = toolchain_identity(root);
+        assert!(a[&format!("@linker:{}", linker.display())].contains("unpack-v1"), "{a:?}");
+        fs::create_dir_all(root.join("unpack-v2/bin")).unwrap();
+        fs::write(root.join("unpack-v2/bin/clang"), "v2").unwrap();
+        fs::remove_file(root.join("tools")).unwrap();
+        std::os::unix::fs::symlink(root.join("unpack-v2"), root.join("tools")).unwrap();
+        assert_ne!(toolchain_identity(root), a, "a repointed toolchain symlink changes the key");
+    }
+
+    #[test]
+    fn simultaneous_lanes_build_once_per_distinct_input() {
+        let f = fixture();
+        let lanes: Vec<_> = (0..6).map(|n| {
+            let (root, mut spec, runs) = lane(f._t.path(), &format!("lane-{n}"), "local");
+            let body = if n % 2 == 0 { "even" } else { "odd" };
+            fs::write(root.join("src/body.rs"), body).unwrap();
+            let target = root.join("target");
+            spec.env.push(format!("CARGO_TARGET_DIR={}", target.display()));
+            spec.cmd[3] = format!(
+                "mkdir -p {t}; echo generated > {t}/body.a; {}; printf '%s: %s %s %s\\n' {out} {r}/src/body.rs {r}/src/dir {t}/body.a > {d}",
+                spec.cmd[3], t = target.display(), d = spec.depfile, out = spec.outs[0], r = root.display(),
+            );
+            age(&root);
+            (root, spec, runs, body)
+        }).collect();
+        let ready = std::sync::Barrier::new(lanes.len());
+        let outcomes = std::thread::scope(|threads| {
+            let workers: Vec<_> = lanes.iter().map(|(root, spec, _, _)| {
+                threads.spawn(|| {
+                    ready.wait();
+                    serve(spec, &f.cache, &roots(root, None), &BTreeMap::new()).unwrap()
+                })
+            }).collect();
+            workers.into_iter().map(|w| w.join().unwrap()).collect::<Vec<_>>()
+        });
+        assert_eq!(outcomes.iter().filter(|o| o.hit).count(), 4);
+        assert_eq!(lanes.iter().filter(|(_, _, runs, _)| runs.exists()).count(), 2);
+        for ((root, spec, runs, body), outcome) in lanes.iter().zip(outcomes) {
+            assert_eq!(outcome.rc, 0);
+            assert_eq!(fs::read_to_string(&spec.outs[0]).unwrap(), format!("{body}mod m;imports"));
+            if !runs.exists() {
+                let dep = fs::read_to_string(&spec.depfile).unwrap();
+                assert!(dep.contains(&format!("{}/src/body.rs", root.display())));
+                assert!(!dep.contains("target/body.a"));
+                assert!(!root.join("target").exists());
+            }
+        }
+    }
+
+    #[test]
+    fn changed_declared_membership_cannot_hit_an_older_closure() {
+        let mut f = fixture();
+        assert!(!go(&f, &BTreeMap::new()).hit);
+        f.spec.inputs.push(f.root.join("new.a").to_string_lossy().into());
+        assert!(!go(&f, &BTreeMap::new()).hit);
+        assert!(go(&f, &BTreeMap::new()).hit);
+        f.spec.inputs.pop();
+        assert!(go(&f, &BTreeMap::new()).hit);
+        assert_eq!(runs(&f), 2);
+    }
+
+    #[test]
+    fn a_second_lane_with_its_own_launcher_hits_the_first_lanes_entry() {
+        let f = fixture();
+        let env = BTreeMap::new();
+        assert!(go(&f, &env).note.contains("recorded"));
+        let fresh = fs::read(&f.spec.outs[0]).unwrap();
+        let (root2, spec2, runs2) = lane(f._t.path(), "other-lane", "launcher v2 (another build of it)");
+        assert_ne!(fs::read(root2.join("host-jobs")).unwrap(), fs::read(f.root.join("host-jobs")).unwrap());
+        age(&root2);
+        let o = serve(&spec2, &f.cache, &roots(&root2, None), &env).unwrap();
+        assert!(o.hit, "{}", o.note);
+        assert!(!runs2.exists(), "the second lane ran nothing");
+        assert_eq!(fs::read(&spec2.outs[0]).unwrap(), fresh);
+        let dep = fs::read_to_string(&spec2.depfile).unwrap();
+        assert!(dep.contains(&root2.display().to_string()) && !dep.contains(&format!("{}/", f.root.display())),
+            "the restored depfile names the second lane's paths: {dep}");
+    }
+
+    #[test]
+    fn restored_rule_keeps_the_cargo_output_and_external_inputs() {
+        let d = "/w/target/a.dll: /w/lib.rs \\\n  /w/target/build/a\\ b.a /w/imp.a\n/w/target/build/a\\ b.a:\n/w/lib.rs:\n";
+        let out = without_dir(d, Some("/w/target"));
+        assert!(out.starts_with("/w/target/a.dll: "), "{out}");
+        assert!(!out.contains("build/"), "{out}");
+        assert_eq!(depfile_inputs(&out), vec!["/w/lib.rs", "/w/imp.a"]);
+        assert!(out.ends_with("/w/lib.rs:\n"));
+    }
+
+    #[test]
+    fn a_hit_restores_the_depfile_without_store_blobs() {
+        let d = "/w/a.exe: /w/src/a.rs /store/v1/blobs/ab/abc/lib.a /w/src/b.rs \\\n  /store/v1/blobs/cd/x.a\n/store/v1/blobs/ab/abc/lib.a:\n/w/src/a.rs:\n";
+        let out = without_dir(d, Some("/store"));
+        assert!(!out.contains("/store/"), "{out}");
+        assert_eq!(depfile_inputs(&out), vec!["/w/src/a.rs", "/w/src/b.rs"]);
+        assert!(out.contains("/w/src/a.rs:\n"));
+        assert_eq!(without_dir(d, None), d);
+        assert_eq!(without_dir("/w/a: /storex/y\n", Some("/store")), "/w/a: /storex/y\n");
+    }
+
+    #[test]
+    fn corrupt_output_or_depfile_is_rebuilt_then_reusable() {
+        for index in 0..2 {
+            let f = fixture();
+            let env = BTreeMap::new();
+            assert!(!go(&f, &env).hit);
+            let mut files = vec![];
+            walk(&f.cache.dir, &f.cache.dir, &mut files).unwrap();
+            let entry = files.iter().find(|(name, _)| name.contains("/entry-")).unwrap();
+            let ids = fs::read_to_string(&entry.1).unwrap();
+            let blob = f.cache.blob(ids.lines().nth(index).unwrap());
+            fs::remove_file(&blob).unwrap();
+            fs::write(&blob, b"damaged").unwrap();
+            assert!(!go(&f, &env).hit);
+            assert!(go(&f, &env).hit);
+            assert_eq!(runs(&f), 2);
+        }
+    }
+
+    #[test]
+    fn a_missing_blob_is_a_miss_not_an_error() {
+        let f = fixture();
+        go(&f, &BTreeMap::new());
+        fs::remove_dir_all(f.cache.dir.join("blobs")).unwrap();
+        let o = go(&f, &BTreeMap::new());
+        assert!(!o.hit && o.rc == 0, "{}", o.note);
+    }
+}

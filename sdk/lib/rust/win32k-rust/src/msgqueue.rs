@@ -3663,6 +3663,7 @@ pub unsafe extern "system" fn NtUserSetKeyboardState(pKeyState: LPBYTE) -> BOOL 
             SafeKeyState.len(),
         ) {
             SetLastNtError(STATUS_ACCESS_VIOLATION);
+            UserLeave();
             return 0;
         }
         let mut i: UINT = 0;
@@ -3713,6 +3714,7 @@ pub unsafe extern "system" fn NtUserSetKeyboardState(pKeyState: LPBYTE) -> BOOL 
             SafeKeyState.len(),
         ) {
             SetLastNtError(STATUS_ACCESS_VIOLATION);
+            UserLeave();
             return 0;
         }
         let mut i: UINT = 0;

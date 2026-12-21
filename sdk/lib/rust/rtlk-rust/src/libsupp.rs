@@ -385,7 +385,7 @@ pub unsafe extern "system" fn RtlpHandleDpcStackException(
     let DpcStack: ULONG_PTR;
 
     if KeGetCurrentIrql() >= DISPATCH_LEVEL {
-        Prcb = KeGetCurrentPrcb() as *mut _KPRCB;
+        Prcb = ntkrnl_sys::cpu::pinned_prcb() as *mut _KPRCB;
         DpcStack = (*Prcb).DpcStack as ULONG_PTR;
 
         if ((*Prcb).DpcRoutineActive != 0)

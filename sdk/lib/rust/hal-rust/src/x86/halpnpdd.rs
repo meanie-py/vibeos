@@ -771,9 +771,9 @@ pub unsafe extern "system" fn HalpDispatchPnp(DeviceObject: PDEVICE_OBJECT, Irp:
                 m if m == IRP_MN_QUERY_INTERFACE => HalpQueryInterface(
                     DeviceObject,
                     (*io_stack).Parameters.QueryInterface.InterfaceType,
-                    (*io_stack).Parameters.QueryInterface.Size,
+                    (*io_stack).Parameters.QueryInterface.Version,
                     (*io_stack).Parameters.QueryInterface.InterfaceSpecificData,
-                    (*io_stack).Parameters.QueryInterface.Version as ULONG,
+                    (*io_stack).Parameters.QueryInterface.Size as ULONG,
                     (*io_stack).Parameters.QueryInterface.Interface,
                     info_slot as *mut ULONG,
                 ),
@@ -822,9 +822,9 @@ pub unsafe extern "system" fn HalpDispatchPnp(DeviceObject: PDEVICE_OBJECT, Irp:
                 status = HalpQueryInterface(
                     DeviceObject,
                     (*io_stack).Parameters.QueryInterface.InterfaceType,
-                    (*io_stack).Parameters.QueryInterface.Size,
+                    (*io_stack).Parameters.QueryInterface.Version,
                     (*io_stack).Parameters.QueryInterface.InterfaceSpecificData,
-                    (*io_stack).Parameters.QueryInterface.Version as ULONG,
+                    (*io_stack).Parameters.QueryInterface.Size as ULONG,
                     (*io_stack).Parameters.QueryInterface.Interface,
                     info_slot as *mut ULONG,
                 );

@@ -163,7 +163,7 @@ pub unsafe extern "system" fn KdpPrintString(Output: PSTRING) -> BOOLEAN {
 
     debug_io.ApiNumber = DbgKdPrintStringApi;
     debug_io.ProcessorLevel = KeProcessorLevel;
-    debug_io.Processor = (*(KeGetCurrentPrcb() as *mut _KPRCB)).Number as USHORT;
+    debug_io.Processor = (*(ntkrnl_sys::cpu::pinned_prcb() as *mut _KPRCB)).Number as USHORT;
     debug_io.u.PrintString.LengthOfString = length as ULONG;
     header.Length = core::mem::size_of::<DBGKD_DEBUG_IO>() as USHORT;
     header.Buffer = &mut debug_io as *mut DBGKD_DEBUG_IO as PCHAR;
@@ -205,7 +205,7 @@ pub unsafe extern "system" fn KdpPromptString(
 
     debug_io.ApiNumber = DbgKdGetStringApi;
     debug_io.ProcessorLevel = KeProcessorLevel;
-    debug_io.Processor = (*(KeGetCurrentPrcb() as *mut _KPRCB)).Number as USHORT;
+    debug_io.Processor = (*(ntkrnl_sys::cpu::pinned_prcb() as *mut _KPRCB)).Number as USHORT;
     debug_io.u.GetString.LengthOfPromptString = length;
     debug_io.u.GetString.LengthOfStringRead = (*ResponseString).MaximumLength as ULONG;
     header.Length = core::mem::size_of::<DBGKD_DEBUG_IO>() as USHORT;
@@ -263,13 +263,16 @@ pub unsafe extern "system" fn KdpCommandString(
     TrapFrame: PKTRAP_FRAME,
     ExceptionFrame: PKEXCEPTION_FRAME,
 ) {
-    let prcb = KeGetCurrentPrcb() as *mut _KPRCB;
-
     if PreviousMode != 0 || KdDebuggerNotPresent != 0 {
         return;
     }
 
     let enable = KdEnterDebugger(TrapFrame.cast(), ExceptionFrame.cast());
+    // Only now: KdEnterDebugger raised IRQL, disabled interrupts and froze the other CPUs, so
+    // this thread cannot migrate. The C fetches it at entry, where a thread that moved before
+    // the freeze would write its CONTEXT into a frozen CPU's ProcessorState, which that CPU
+    // then loads when it thaws.
+    let prcb = ntkrnl_sys::cpu::pinned_prcb() as *mut _KPRCB;
 
     KiSaveProcessorControlState(core::ptr::addr_of_mut!((*prcb).ProcessorState));
     KdpMoveMemory(
@@ -304,13 +307,16 @@ pub unsafe extern "system" fn KdpSymbol(
     TrapFrame: PKTRAP_FRAME,
     ExceptionFrame: PKEXCEPTION_FRAME,
 ) {
-    let prcb = KeGetCurrentPrcb() as *mut _KPRCB;
-
     if PreviousMode != 0 || KdDebuggerNotPresent != 0 {
         return;
     }
 
     let enable = KdEnterDebugger(TrapFrame.cast(), ExceptionFrame.cast());
+    // Only now: KdEnterDebugger raised IRQL, disabled interrupts and froze the other CPUs, so
+    // this thread cannot migrate. The C fetches it at entry, where a thread that moved before
+    // the freeze would write its CONTEXT into a frozen CPU's ProcessorState, which that CPU
+    // then loads when it thaws.
+    let prcb = ntkrnl_sys::cpu::pinned_prcb() as *mut _KPRCB;
 
     KiSaveProcessorControlState(core::ptr::addr_of_mut!((*prcb).ProcessorState));
     KdpMoveMemory(

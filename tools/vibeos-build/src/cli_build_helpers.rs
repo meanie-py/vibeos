@@ -952,7 +952,9 @@ fn trim(c: &mut Context<'_>) -> Result<Value> {
     }
     // A trim that cannot plan or delete never fails the build: everything it would remove
     // is unreachable by the current configuration, so skipping it only costs disk.
-    let plan = match crate::trim::plan_worktree(c.repo, crate::trim::now(), 24.0) {
+    let free = crate::diskspace::free_bytes(c.repo).unwrap_or(u64::MAX);
+    let idle = crate::trim::default_idle_hours(free);
+    let plan = match crate::trim::plan_worktree(c.repo, crate::trim::now(), idle) {
         Ok(plan) => plan,
         Err(error) => {
             trim_report(c, "warn", format!("skipped: {}", error.message), vec![])?;

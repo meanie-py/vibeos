@@ -1,6 +1,7 @@
 # Replacing the vendored C: crates where they fit, translation where they don't
 
-**Status: SCOPING, 2026-12-12.** Roadmap Phase 1, item 2
+**Status: SCOPING, 2026-12-12** (rechecked 2026-12-20: no crate swap has landed since). Owner: none.
+**Next:** P0 in §8. Roadmap Phase 1, item 2
 ([`../product/vibeos-roadmap.md`](../product/vibeos-roadmap.md), "Phase 1 — after the remainder").
 Nothing has been built, translated or bought for this doc. Every number says whether it was
 measured or inferred, and how.
@@ -16,9 +17,9 @@ vkd3d, symcrypt) are `translate: keep` in the registry, each with a written reas
 owner has to settle that first.
 
 Related docs, linked here rather than repeated: the relocation that put every tree under
-`vendor/` ([`vendor-relocation-plan.md`](vendor-relocation-plan.md)), registry semantics
+`vendor/` ([`vendor-relocation-plan.md`](archive/vendor-relocation-plan.md)), registry semantics
 (`tools/vendored.py` docstring, `Tree.translate`), the adns retirement, which is the only
-tree replaced so far ([`active-lanes/dns-resolver-plan.md`](active-lanes/dns-resolver-plan.md)),
+tree replaced so far ([`active-lanes/dns-resolver-plan.md`](archive/dns-resolver-plan.md)),
 an earlier crate survey ([`archive/translation-banking-roadmap.md`](archive/translation-banking-roadmap.md),
 "Need | Crate" table), the FreeType 2.14 bump ([`archive/freetype-2.14-plan.md`](archive/freetype-2.14-plan.md)),
 the guest-`std` question ([`rdp-server-design.md`](rdp-server-design.md) §rustls), one Rust graph
@@ -139,8 +140,9 @@ rework plus crate maturity plus `no_std` friction.
    medium.* 102K built lines of untrusted-input parsers, and libpng is on user32's icon path
    (delay-import, measured). Do the swap at Wine's seam, `struct decoder_funcs` /
    `encoder_funcs` in `dll/win32/windowscodecs/wincodecs_private.h`, not at the libpng ABI.
-   That retires `rust_setjmp_shim.c` as well: it exists only because libpng/libjpeg report
-   errors with `longjmp` (`windowscodecs-rust/src/prelude.rs:60`). user32's PNG-icon decode gets
+   That retires the setjmp guards as well: they exist only because libpng/libjpeg report
+   errors with `longjmp` (since 2026-12-20 they are Rust, `global_asm!` in
+   `windowscodecs-rust/src/windowscodecs/setjmp_guard.rs`; `rust_setjmp_shim.c` is gone). user32's PNG-icon decode gets
    the same Rust decoder. The three DLLs are not Windows DLLs and only our code imports them, so
    they can disappear rather than stay as shims (Q6).
 4. **mbedTLS → rustls, inside schannel.** *Effort: medium-high.* This removes 130K lines, the
@@ -272,7 +274,7 @@ Today vendored C is excluded from every denominator (`port_audit.rs::classify` r
   tree; vendored-linked down by about 55K (zlib minus minizip is 9.7K, plus 45.2K of small trees;
   measured sizes).
 - **P2, image codecs.** Swap at the WIC decoder/encoder seam, then user32's icon path.
-  Retire `rust_setjmp_shim.c` and the three DLLs. *Exit:* §6, plus
+  Retire the setjmp guards (`setjmp_guard.rs`) and the three DLLs. *Exit:* §6, plus
   `windowscodecswinetest` with no new failures against the C pair. About −102K.
 - **P3, TLS.** schannel on rustls behind the same 34-call seam. Keep mbedtls.dll selectable
   until the gate has been green for a week (a build flag, not a silent fallback, per

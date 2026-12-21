@@ -315,13 +315,23 @@ fn cargo_locks(dir: &Path) -> Vec<PathBuf> {
     out
 }
 
+/// A held file lock, released by unlocking it. Closing the file is not enough: a child another
+/// thread is starting holds a copy of the descriptor from its fork to its exec, and the lock
+/// lives as long as any copy (four tests failed on that in 4 runs of 10, 2026-12-20).
+pub(crate) struct Held(pub(crate) fs::File);
+impl Drop for Held {
+    fn drop(&mut self) {
+        let _ = self.0.unlock();
+    }
+}
+
 /// Every lock of `locks` taken without waiting, or None when a cargo holds one.
-fn take_locks(locks: &[PathBuf]) -> Option<Vec<fs::File>> {
+fn take_locks(locks: &[PathBuf]) -> Option<Vec<Held>> {
     locks
         .iter()
         .map(|l| {
             let f = fs::File::options().read(true).write(true).open(l).ok()?;
-            f.try_lock().ok().map(|()| f)
+            f.try_lock().ok().map(|()| Held(f))
         })
         .collect()
 }
@@ -580,6 +590,19 @@ pub fn plan_target(target_root: &Path, now: f64, idle_hours: f64) -> Result<Trim
         .collect();
     plan_superseded(&profiles, now, idle, &mut plan)?;
     Ok(plan)
+}
+
+/// Free space below which a trim stops waiting a day: retention's own headroom default.
+pub const PRESSURE_FREE: u64 = 150 << 30;
+
+/// The default idle window, in hours, for `free` bytes left. On 2026-12-20 /data fell from 137
+/// to 38 GiB in 90 minutes while the 24 h window kept everything; three hours freed 428 GiB.
+pub fn default_idle_hours(free: u64) -> f64 {
+    if free < PRESSURE_FREE {
+        3.0
+    } else {
+        24.0
+    }
 }
 
 /// The native tools' cargo trees in a worktree: `.cache/<tool>/{target,test-target}`.
@@ -1058,7 +1081,7 @@ pub fn apply(root: &Path, plan: &TrimPlan) -> Result<Applied> {
     let (mut freed, mut failures) = (0, Vec::new());
     // Profile dir -> its held lock, or None when a build holds it. Held until we return, so
     // no cargo starts in a profile while units are leaving it.
-    let mut locks: BTreeMap<PathBuf, Option<fs::File>> = BTreeMap::new();
+    let mut locks: BTreeMap<PathBuf, Option<Held>> = BTreeMap::new();
     let mut busy_dirs = Vec::new();
     for (p, sz) in &plan.paths {
         if let Some(prof) = unit_profile(p) {
@@ -1068,7 +1091,7 @@ pub fn apply(root: &Path, plan: &TrimPlan) -> Result<Applied> {
                     .write(true)
                     .open(prof.join(".cargo-lock"))
                     .ok()?;
-                f.try_lock().ok().map(|()| f)
+                f.try_lock().ok().map(|()| Held(f))
             });
             if lock.is_none() {
                 continue;
@@ -1419,6 +1442,12 @@ mod tests {
     }
 
     #[test]
+    fn a_short_disk_shortens_the_idle_window() {
+        assert_eq!(default_idle_hours(PRESSURE_FREE), 24.0);
+        assert_eq!(default_idle_hours(PRESSURE_FREE - 1), 3.0);
+    }
+
+    #[test]
     fn a_worktree_removed_after_planning_frees_nothing_and_is_not_an_error() {
         let t = tempfile::tempdir().unwrap();
         let wt = t.path().join("lane");
@@ -1452,14 +1481,14 @@ mod tests {
         prof.join(".cargo-lock")
     }
 
-    fn held(lock: &Path) -> fs::File {
+    fn held(lock: &Path) -> Held {
         let f = fs::File::options()
             .read(true)
             .write(true)
             .open(lock)
             .unwrap();
         f.lock().unwrap(); // what a running cargo holds
-        f
+        Held(f)
     }
 
     /// CARGO LIVENESS: a lane's check tree two hours idle goes under a 24h window once no
@@ -1478,7 +1507,16 @@ mod tests {
             "a cargo holds it"
         );
         drop(cargo);
-        let plan = plan_target(&target, now(), 24.0).unwrap();
+        // A child another test is spawning holds a copy of the lock's descriptor from its fork
+        // to its exec, so the lock can outlive the drop for a moment on a busy host.
+        let start = std::time::Instant::now();
+        let plan = loop {
+            let plan = plan_target(&target, now(), 24.0).unwrap();
+            if planned(&plan) || start.elapsed().as_secs() > 20 {
+                break plan;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        };
         assert!(planned(&plan), "2h idle, lock free: past the floor");
         // A cargo that starts between planning and applying keeps it.
         let cargo = held(&lock);

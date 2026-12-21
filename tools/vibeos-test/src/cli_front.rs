@@ -1420,6 +1420,20 @@ fn kill(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
         .filter(|a| !a.is_empty())
         .unwrap_or("vms");
     let mut run = Run::new("kill", arch)?;
+    if args["build"] == true {
+        let mixed = ["stale", "overdue", "all"].iter().any(|k| args[*k] == true)
+            || args["pids"].as_array().is_some_and(|p| !p.is_empty());
+        if mixed {
+            run.add(Stage::new("select", "fail", "--build takes only --arch and --dry-run; nothing was stopped"));
+            return run.finalize(repo);
+        }
+        let only = args["arch"].as_str().filter(|a| !a.is_empty());
+        let got = crate::kill_build::run(repo, only, args["dry_run"] == true, &own_ancestors());
+        got.lines.iter().for_each(|l| println!("{l}"));
+        let detail = got.failed.clone().or_else(|| got.lines.first().cloned()).unwrap_or_default();
+        run.add(Stage::new("kill-build", if got.failed.is_some() { "fail" } else { "ok" }, detail).salient(got.lines));
+        return run.finalize(repo);
+    }
     let lock_dir = qemu_lock_dir(env);
     let mut vms: Vec<Value> = running_vms(&lock_dir)
         .into_iter()
@@ -2073,8 +2087,8 @@ pub(crate) fn disk_admission(
     let root = hostlock_dir(env).join("disk");
     let paths = diskspace::volume_paths(repo, env, &temp_dir(env), Path::new(DISK_BACKING_FILE))
         .map_err(classify)?;
-    let volumes = diskspace::filesystems(&paths).map_err(classify)?;
     if deferred {
+        let volumes = diskspace::filesystems(&paths).map_err(classify)?;
         diskspace::refuse_if_hopeless(&root, cmd, &volumes).map_err(classify)?;
         return Ok(None);
     }
@@ -2093,7 +2107,7 @@ pub(crate) fn disk_admission(
             })?
             .max(0.0),
     };
-    let lease = diskspace::reserve(&root, cmd, &volumes, repo, wait, 15.0, &mut |m| {
+    let lease = diskspace::reserve(&root, cmd, || diskspace::filesystems(&paths), repo, wait, 15.0, &mut |m| {
         println!("{m}");
         let _ = std::io::Write::flush(&mut std::io::stdout());
     })
@@ -2242,6 +2256,7 @@ pub fn run(repo: &Path, argv: &[String]) -> u8 {
     // A reader that stops early (`| head`) must end us the Unix way, quietly. Rust ignores
     // SIGPIPE by default, which turns the next println! into a panic and a stack trace.
     unsafe { libc::signal(libc::SIGPIPE, libc::SIG_DFL) };
+    crate::cli_run::serve(repo);
     let rc = match dispatch(repo, argv) {
         Ok(rc) => rc,
         Err(e) => {

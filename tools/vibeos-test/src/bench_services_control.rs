@@ -1585,7 +1585,6 @@ mod tests {
             c.bench.join("bench-infra.exe"),
         )
         .unwrap();
-        let now = Instant::now();
         let started = start_windows(&c, Kind::Http);
         let p = match started {
             Ok(p) => p,
@@ -1602,9 +1601,9 @@ mod tests {
             }
         };
         let result = (|| -> Result<()> {
-            if now.elapsed() >= Duration::from_secs(25) {
-                return Err("launch waited for its persistent child".into());
-            }
+            // No time limit: the server never exits by itself, so a launch that waited for it
+            // could not have returned with it still serving, which the request below checks. A
+            // 25 s limit here failed on a loaded host with nothing wrong (2026-12-20).
             if !receipt_matches(
                 &read_json(&c.receipt("http"))?.ok_or("ownership not published")?,
                 &p,

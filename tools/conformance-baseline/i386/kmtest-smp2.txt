@@ -239,3 +239,6 @@ TcpIpConnect OK pass=33 fail=5 skip=0 exit=0
     assert connect.c:235
     assert connect.c:236
     assert connect.c:237
+HalPciConfig OK pass=10 fail=0 skip=0 exit=0
+MmUnmapFlush OK pass=12 fail=0 skip=0 exit=0
+MmFlushImage OK pass=15 fail=0 skip=0 exit=0

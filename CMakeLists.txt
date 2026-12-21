@@ -115,7 +115,9 @@ if(NOT CMAKE_CROSSCOMPILING)
     add_subdirectory(sdk/tools)
     add_subdirectory(sdk/lib)
 
-    set(NATIVE_TARGETS asmpp bin2c widl cabman fatten hpp isohybrid mkhive mkisofs obj2bin spec2def geninc mkshelllink utf16le xml2sdb)
+    # spec2def is a cargo-built custom target (sdk/tools/CMakeLists.txt), which install()
+    # cannot take; it is written straight into TOOLS_FOLDER like the rest.
+    set(NATIVE_TARGETS asmpp bin2c widl cabman fatten hpp isohybrid mkhive mkisofs obj2bin geninc mkshelllink utf16le xml2sdb)
     list(APPEND NATIVE_TARGETS pefixup)
     if (ARCH STREQUAL "i386")
         list(APPEND NATIVE_TARGETS rsym)
@@ -238,10 +240,13 @@ Enable this if the module uses typeid or dynamic_cast. You will probably need to
 
     # Generic macros
     include(sdk/cmake/CMakeMacros.cmake)
+    # `usermode` (CMakeMacros.cmake) is assembled once every directory has been added.
+    cmake_language(DEFER DIRECTORY ${CMAKE_SOURCE_DIR} CALL vibeos_add_usermode_target)
 
     # rust_crate_sources() — a cargo edge's DEPENDS must span the crate's path-dependency
     # closure, or a change to a shared -sys crate leaves every dependent .a silently stale.
     include(sdk/cmake/rust-crate-deps.cmake)
+    reactos_project_rust_workspace("${REACTOS_SOURCE_DIR}/sdk/lib/rust")
 
     # IDL macros for widl/midl
     # We're using widl now for both MSVC and GCC builds

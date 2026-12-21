@@ -3507,12 +3507,14 @@ pub unsafe extern "system" fn NtCancelIoFile(
     let mut NextEntry: PLIST_ENTRY;
 
     if PreviousMode != KernelMode {
-        probe_user_buffer_write(
+        if let Err(status) = probe_user_buffer_write(
             IoStatusBlock as *const core::ffi::c_void,
             core::mem::size_of::<_IO_STATUS_BLOCK>(),
             core::mem::align_of::<_IO_STATUS_BLOCK>(),
             PreviousMode,
-        ).map_err(|e| return e).ok();
+        ) {
+            return status;
+        }
     }
 
     Status = ObReferenceObjectByHandle(

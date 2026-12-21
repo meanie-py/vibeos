@@ -40,6 +40,11 @@ tooling:
    `/tmp/vibeos-cli/<ts>-<cmd>-<arch>/` with `summary.json` (machine-true,
    re-readable — never scrape stdout), `full.log`, `commands.jsonl`, plus any
    screenshot/serial/debugcon captured.
+   `summary.json` says what the run proves: `worktree`, `commit` (full HEAD SHA) and
+   `dirty` (anything uncommitted, with `dirty_paths`) as they were when the run STARTED,
+   plus `commit_end` / `dirty_end` if they changed under it. Media can lag HEAD, so
+   commands that boot it (smoke, farm, stress, conformance) add `media_source`: the commit
+   the media was built from, or `commit: null` and `why` when no build stamp vouches for it.
 
 The CLI is also a *control plane*, not a reimplementation: the `debug` verbs
 **wrap the proven `qemu/*.sh` toolkit** rather than re-porting it. Use whichever
@@ -49,19 +54,35 @@ layer fits — see "Relationship to `qemu/`" below.
 
 ## Subcommands — what each is for, and the strategy
 
-### `build --arch X [--clean] [--incremental] [--check] [--strict] [--no-cache] [--extra-target T]`
+### `build --arch X [--seed] [--publish-seed] [--clean] [--incremental] [--check] [--strict] [--no-cache] [--extra-target T]`
 
 `build --arch X --headers-only` prepares host tools and generated SDK/assembly headers
 for compiler-based generators without linking the OS or staging guest payloads. It
 retains the build lock, configure and resource guards, reports a partial `build-headers`
 run, and invalidates any boot stamp before mutation. It cannot be combined with
 `--clean`, `--extra-target`, build checks, artifact-store or shard options. A later
-full build is required before smoke testing.
+full build is required before smoke testing. `check` and `check-tooling` run it
+themselves for each arch whose build dir lacks those headers (minutes each, once per
+worktree), so building one arch is enough before either.
 Compile the boot media for one arch, lint the binary, index symbols, and write a
 provenance stamp.
 
 - **`--extra-target T`** (repeatable) also builds a Ninja target the boot DAG does not
   include, keeping the full boot build and its guards — instead of raw `ninja T`.
+
+- **`--seed`** starts a new worktree from the last landed build instead of from nothing: it
+  clones the published snapshot by reflink, dates your sources by content, then builds only
+  what differs (i386: a usable build in 3.5 minutes, against 110 cold). It only starts a build
+  that is not there. It refuses, with the reason, when this arch already has outputs here, no
+  snapshot is published, the snapshot's commit is not an ancestor of HEAD, or the toolchain
+  differs. After merging master, build warm; don't delete a build dir to seed again.
+  Headers-only output (what `check` makes for an arch that was never built) does not block
+  it: the seed discards that, and the next `check` makes the other arches' again.
+- **`--publish-seed`** publishes this build as that snapshot. It needs a green build of a clean
+  tree. You rarely need it: `land --direct` publishes i386 after every gated push. Only i386
+  is proven, so amd64 and arm64 are not published. Snapshots live in
+  `~/.local/share/vibeos/seeds/<arch>`; `VIBEOS_SEED_DIR` moves them, and must name a
+  directory on the worktrees' filesystem. Design and proofs: `docs/engineering/build-cost-plan.md`.
 
 - **Fast local iteration:** source lint is no longer part of a normal build.
   Use `check` for source analysis or opt into advisory lint with `build --check`.
@@ -80,6 +101,7 @@ provenance stamp.
   configure, fast on cache hits); a legacy real-path one is auto-migrated (loud
   `canonize` stage, one-time full rebuild). Raw ninja against a canonical dir:
   `bash ../tools/canon-run.sh ninja <target>` from inside it.
+  `--seed` provisions it from the published snapshot instead.
 - **Warm by default** (incremental — fast iteration). `--clean` is *cold*: nukes
   **every** discovered rust target dir + every `lib*_rust.a`, then rebuilds. The
   stamp records which mode was used; warm builds are flagged because cargo
@@ -600,6 +622,8 @@ The integrator's landing: one serialized critical section under the fleet-wide
 FIFO land lock, `fetch → merge origin/master → gate → push HEAD:master`.
 The integrator runs it as `land --direct --cold --skip-lint`: the gate builds from
 scratch and runs every lint itself, so the preflights below would only repeat it.
+After a gated push, and with the land lock released, it publishes the i386 build for other
+worktrees' `build --seed` (stage `seed:i386`). A failure there is a warning: the push stands.
 
 ### Warm receipts, and `land --cold`
 Every successful `vibeos-cli build` records a receipt for the working tree's
@@ -659,8 +683,10 @@ drops the slots its push landed; a queue not rewritten for 6 h is reported STALE
 
 JSON report of filesystem headroom and live disk reservations. `--sizes` also
 measures this lane's build/target directories and the shared compiler caches;
-it reads metadata only and deletes nothing. CLI builds reserve 32 GiB and tooling
-runs 4 GiB, leaving a 20 GiB headroom floor. Gate/land parents check headroom;
+it reads metadata only and deletes nothing. A CLI build is charged `REQUESTS["build"]` at admission
+(`tools/vibeos-build/src/diskspace.rs`; the host's pinned `policy.json` wins, and a build warns when
+it is lower than the code's). It gives the space back as its remaining ninja edges shrink, and its
+summary records what it wrote as `extra.disk`. Tooling runs reserve 4 GiB, leaving a 20 GiB headroom floor. Gate/land parents check headroom;
 their children reserve independently. Host-wide policy lives at
 `<HOSTLOCK_DIR>/disk/policy.json`; see the fleet migration plan for its schema.
 Admission refusals are infrastructure failures, not code regressions. These are
@@ -902,8 +928,16 @@ Design, gdb recipe and the divergence log: `docs/engineering/qemu-record-replay.
 Every QEMU running **across all worktrees** + slot-pool usage. Run it first when
 you're unsure what's live or why KVM is contended.
 
+### `kill --build [--arch X] [--dry-run]`
+Stops **this worktree's** builds and nothing else: the front process, ninja and everything
+under it, including cargo and rustc running in the broker. Their build-dir lock, disk lease
+and CPU slots are released when the processes end. `--dry-run` lists what it would stop. It
+cannot be combined with pids, `--stale`, `--overdue` or `--all`, which select QEMUs. A
+process in this worktree's build mount that belongs to no build is reported and left alone.
+
 ### `prune [--apply] [--self] [--only WT...] [--exclude WT...] [--wait-minutes N] [--idle-hours N] [--retain-gib N] [--trim]`
-Reclaim disk by GC'ing **idle worktrees' build-`<arch>`/ + Rust target dirs**.
+Reclaim disk by GC'ing **idle worktrees' build-`<arch>`/ + Rust target dirs**, the tools'
+own cargo trees (`.cache/<tool>/{target,test-target}`, not vibeos-bench's) included.
 Build trees are ephemeral scratch — the shared cache rehydrates a pruned tree
 fast — so an idle lane's 26–42 G can be freed and regenerated on demand (measured
 ~150 G across worktrees, most of it idle). **Dry-run by default** — prints what
@@ -967,7 +1001,7 @@ ad-hoc trees** (`target/<triple>/`, `target/debug/` from hand-run `cargo
 check/test`; the CMake build never writes there), plus the rustconv `port` staging
 caches (`~/vibeos-rust-staging/port/<stem>/target-*`, one per module and arch, shared by
 every lane; 50 G of them idle on 2026-10-12). Nothing younger than
-`--idle-hours` (default 24) is touched. It needs no quiet fleet or pinned owner
+`--idle-hours` (default 24, or 3 while the disk has under 150 GiB free) is touched. It needs no quiet fleet or pinned owner
 and costs no lane a warm build, so it is safe on live lanes; the kill switch
 still stops it. `vibeos-cli build` also trims its OWN tree after every green
 build (`VIBEOS_TRIM=0` opts out), so this is mostly for catching up. It also removes

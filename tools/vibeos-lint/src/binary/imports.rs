@@ -6,7 +6,7 @@ use std::{
     path::{Path, PathBuf},
 };
 type Names = BTreeSet<String>;
-type Imports = BTreeMap<String, Vec<String>>;
+pub(crate) type Imports = BTreeMap<String, Vec<String>>;
 fn u16_at(d: &[u8], o: usize) -> Result<u16, String> {
     Ok(u16::from_le_bytes(
         d.get(o..o.checked_add(2).ok_or("offset overflow")?)
@@ -24,14 +24,14 @@ fn u64_at(d: &[u8], o: usize) -> Result<u64, String> {
             .unwrap(),
     ))
 }
-struct Pe<'a> {
+pub(crate) struct Pe<'a> {
     data: &'a [u8],
     wide: bool,
     dirs: Vec<(u32, u32)>,
     sections: Vec<(u32, u32, u32, u32)>,
 }
 impl<'a> Pe<'a> {
-    fn new(data: &'a [u8]) -> Result<Self, String> {
+    pub(crate) fn new(data: &'a [u8]) -> Result<Self, String> {
         if data.get(..2) != Some(b"MZ") {
             return Err("no MZ header".into());
         }
@@ -118,7 +118,8 @@ impl<'a> Pe<'a> {
         let o = self.off(rva)?;
         self.cstr(u32_at(self.data, o + 12)?).map(Some)
     }
-    fn imports(&self) -> Result<Imports, String> {
+    /// The ordinary import directory (not delay imports): DLL -> imported names (ordinals skipped).
+    pub(crate) fn imports(&self) -> Result<Imports, String> {
         let Some(&(rva, _)) = self.dirs.get(1) else {
             return Ok(Imports::new());
         };

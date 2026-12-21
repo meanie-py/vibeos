@@ -1,5 +1,18 @@
 # WOW64 on vibeos — running x86 binaries on arm64 (FEX) and x64 (native)
 
+> **Status 2026-12-20:** live. The capability arc is complete on both hosts. The 2026-12-04
+> submission below is on master, and branch `wow64-amd64` no longer exists. Open work sits on
+> branch `wow64-syswow64-exes`, though its TEB32 fix `e9d08277659` is on master.
+>
+> **Owner:** `wow64-amd64` lane (stated below). The i386 kernel retirement that depends on this
+> work is the `research` lane's (user, 2026-12-20).
+>
+> **Next:** the syswow64 gaps in
+> [x64-primary-plan.md](x64-primary-plan.md) ("RESUME HERE"); the audit backlog below is latent.
+>
+> **Done when:** the open gaps in x64-primary-plan.md are closed and the replacement WoW64 gate
+> lanes pass.
+
 **Status (2026-07-26): the capability arc is complete on both hosts.** Stock,
 unmodified i386 PEs run on arm64 (JIT-emulated, via the vendored FEX CPU layer)
 and on amd64 (natively, in x86-64 compatibility mode). They load through the
@@ -13,8 +26,8 @@ hardware faults into their own SEH, and generate and execute code at runtime.
   mspaint, regedit, winver, taskmgr, wordpad, clipbrd, eventvwr, magnify, osk,
   spider — plus x86 DOOM, rendering and playable.
 
-What remains is depth, not capability: guest *processes* and the marshalgen audit
-backlog. Registry redirection was the third item here until E24 landed it. See
+What remains is depth, not capability: the marshalgen audit backlog (guest *processes* work
+since 2026-09-19, spawn32). Registry redirection was the third item here until E24 landed it. See
 **What is deliberately not built**.
 
 Owner: `wow64-amd64` lane.
@@ -31,8 +44,8 @@ Gotcha it cost five hours to learn: `--winetests` is part of the configure, and 
 suite set changes compile_commands.json, so every cargo cell relinks. Build every payload
 of one grading session with the same `--winetests a,b` list.
 
-**RESUME HERE (2026-12-04, overnight).** Branch `wow64-amd64`, submitted to the integrator.
-Landing with it:
+**RESUME HERE (2026-12-04, overnight; landed since, `tools/vibeos-test/src/fex_cache.rs`).**
+Landed with it:
 - Caches built with the image (design doc item 7) work end to end on arm64 smp2. A training
   boot runs pass 1 and both generators, then exports the caches to a USB stick. The host
   stages them into the image, and every x64 and x86 guest process loads them
@@ -67,7 +80,7 @@ They are not built by the gate.
 Open (roadmap registry):
 - arm64 0x19 BAD_POOL_HEADER: smp-bringup root-caused it (2026-12-04) as the unlocked PnP
   event queue, where umpnpmgr's remove can free `IopPnpEventQueueHead` itself. Not FEX. Their
-  fix is landing via the integrator; point this entry at it once it lands.
+  fix is on master (`a9991c7ddb0`, fixed by reading, never reproduced).
 - arm64 SMP guest-time stall: see the usbehci candidate above.
 
 Next:

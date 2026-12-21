@@ -236,6 +236,7 @@ pub const VIRTIO_QUEUE_SIZE: u32 = 64;
 
 pub const MAX_VIRTIO_INPUTS: usize = 4;
 
+// nolint: struct-vs-clang (Rust-only: arm64input.c is not compiled (cargo module); lives only in the Rust static VirtioInputs[] and the device is reached through Mmio registers, never through this record)
 #[repr(C)]
 pub struct _VIRTIO_INPUT_DEV {
     pub Mmio: *mut u8,

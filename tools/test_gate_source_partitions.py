@@ -17,10 +17,13 @@ from tests.qemu.cli.lints import EARLY_SOURCE_CHECKS, source_partition_specs
 REPO = Path(__file__).resolve().parents[1]
 
 
-# The shared fixture plants an octal literal and a Width u32/u64 disagreement, so
-# only these two have something to find in it. The rest are proven by the audit
-# hook and the concurrent-churn run, not by their output.
-_POSITIVE_FIXTURE = ("scan_octal_literals", "scan_type_alias_contradictions")
+# These scanners must still report the positive inputs during concurrent build churn.
+_POSITIVE_FIXTURE = (
+    "scan_octal_literals",
+    "scan_type_alias_contradictions",
+    "scan_byte_step_one",
+    "scan_loop_invariant_cond",
+)
 
 
 def _registered_flags(scanner: str) -> list[str]:
@@ -103,10 +106,13 @@ def test_early_scanner_without_builds_and_during_generated_header_writes(tmp_pat
         directory = tmp_path / "sdk/lib/rust" / crate / "src"
         directory.mkdir(parents=True)
         (directory / "lib.rs").write_text(source)
+    probe = tmp_path / "sdk/lib/rust/probe-rust/src/lib.rs"
+    if scanner == "scan_byte_step_one":
+        probe.write_text("unsafe fn step(p: *mut i32) -> *mut u8 { (p as *mut u8).add(1) }")
+    if scanner == "scan_loop_invariant_cond":
+        probe.write_text("fn count(n: u32) { let mut i = 0; while i < n { g(); } }")
     if scanner == "scan_invented_constants":
-        (tmp_path / "sdk/lib/rust/probe-rust/src/lib.rs").write_text(
-            "pub const PROBE_FLAG: u32 = 8; // guessed value\n"
-        )
+        probe.write_text("pub const PROBE_FLAG: u32 = 8; // guessed value\n")
         header = tmp_path / "sdk/include/probe.h"
         header.parent.mkdir(parents=True)
         header.write_text("#define PROBE_FLAG 1\n")

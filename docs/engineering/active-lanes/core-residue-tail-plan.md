@@ -1,5 +1,17 @@
 # Core residue tail
 
+> **Status 2026-12-20:** nearly finished. The ledger in
+> [rust-port-status.md](../rust-port-status.md) counts 19 live C files, 2,022 lines, in core
+> (measured 2026-12-19), against the 37K this plan opened with. Most of the list under "The
+> pieces" is done.
+>
+> **Owner:** the CRT lane (`msvcrt-homebrew`), assigned 2026-12-04 by the user via control-plane.
+>
+> **Next:** the C left in that ledger, then the 4 AssocQueryKey failures and the two shlwapi
+> suites that still crash (RESUME HERE, items 2 and 3).
+>
+> **Done when:** the ledger's core live C is zero.
+
 Owner: the CRT lane (msvcrt-homebrew), assigned 2026-12-04 by the user via control-plane.
 Queued after the arm64 CRT float exports and the wine_vdmx `tmHeight` bug (roadmap Known
 bugs). Budget: Haiku only (`-m haiku`), up to $15 per request; $199 of credit expires
@@ -78,11 +90,10 @@ into shlwapi_shims-rust, AssocCreate routes to AssocCreateElement, shlwapi strin
 restored, CQueryAssociations' registry fallback removed) and `27a93b83a60` + the census
 reword (shlwapi_apitest's SEH-provoking sources get native SEH). amd64 shlwapigrade
 (`/tmp/vibeos-cli/20261214-001209-r3o8of-smoke-amd64`): AssocQueryKey 108 failures -> 4,
-AssocQueryString crash -> 0. `check` is clean except 2 cdfs RETURN NARROWED findings that
-arrived with a9235f62106 on origin/master (not this branch); difftest green.
+AssocQueryString crash -> 0. The 2 cdfs RETURN NARROWED
+findings are fixed on master (`78e59515997`); difftest green.
 Next:
-1. Gate (all arches) if the wind-down stopped it; then `./vibeos-cli land` and send the merge
-   request to merge-integrator; then ping research.
+1. ~~Gate and land~~ DONE: both commits are on master.
 2. The 4 AssocQueryKey failures (AssocQueryKey.c:179/184/196): an unregistered extension
    returns ERROR_NOT_FOUND / ERROR_NO_ASSOCIATION where Windows returns S_OK (a key for
    the bare extension). Compare against shlwapigradec first.
@@ -149,7 +160,8 @@ attempts below.
   against fat.bin/fat32.bin with the BPB kept. The grading found the C's backup loop inverted
   (`!(GetLastError() != ERROR_ALREADY_EXISTS)`: no `.001` after `.000`, endless retry on any
   other error), fixed in the Rust with the divergence commented.
-- **explorer `mediabtns.cpp`, rshell `CQuickLaunchBand.cpp`/`misc.cpp` (owed):** new C++ inside
+- **explorer `mediabtns.cpp` (DONE, `e59b95a16dd`), rshell `CQuickLaunchBand.cpp`/`misc.cpp` (DONE,
+  `07acf07fea1`); were owed:** new C++ inside
   big existing crates (explorer-rust; rshell has a cargo cell but no -rust crate). These need
   per-file translation into the existing crate, not `port scaffold`.
 
@@ -192,9 +204,11 @@ Next: the per-piece queue (CRT math/printf leftovers, sehtest, then the owed ite
   alone is in five cargo cells). sehtest now sits under Tests (the 2026-12-12 decision had
   never reached the tool), and sdk/include/asm/genincdata.c under Host tools (only
   native-geninc reads it). Core: 267 TUs / 108,135 lines -> 258 / 107,514. Left out on
-  purpose: ole32 rpcss_seh.c / stubmanager_seh.c and windowscodecs rust_setjmp_shim.c have
-  real control flow around their guard; conutils_variadic_shims.c masks a flag and
+  purpose: ole32 rpcss_seh.c / stubmanager_seh.c have real control flow around their guard
+  (windowscodecs' rust_setjmp_shim.c was ported 2026-12-20: `setjmp_guard.rs`, graded in the
+  guest by `tools/payloads/wicjmp` against the C shim on all three arches); conutils_variadic_shims.c masks a flag and
   dbgprint_variadic.c formats. Those are owed as translations of their logic, with only the
   `...` entry left in C.
-- **Still in the queue:** printui, ntprint, msctf/msctfime/msutb, ntgdi, dxapi, normaliz,
-  shimlib, the shell extensions.
+- **Queue, checked 2026-12-20:** done are printui and ntprint (`81c51dba849`), msctf/msctfime/msutb
+  (`2aaa2514729`), dxapi (`c5fb14a2e57`), normaliz (`4711352575c`) and acppage (`37ec7cf6c84`).
+  shimlib has a crate. ntgdi has none; whether it still has live C is for `port-audit` to say.

@@ -1,7 +1,7 @@
 //! Propagate a nested Cargo build's actual inputs into its caller's depfile.
 
 use std::collections::BTreeSet;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 pub fn inputs(raw: &str, artifact: &Path, workspace: &Path) -> Result<BTreeSet<PathBuf>, String> {
     // A crate emitting both staticlib and rlib gets ONE Cargo depfile; its
@@ -55,17 +55,40 @@ pub fn inputs(raw: &str, artifact: &Path, workspace: &Path) -> Result<BTreeSet<P
             if !seen.insert(parent.to_path_buf()) {
                 break;
             }
+            // The workspace's own manifest is the caller's (workspace_inputs::watch): whole,
+            // it would relink every cell whenever any crate is added.
+            if parent == workspace {
+                break;
+            }
+            // The same directory spelled `x-rust/src/../..`, as `#[path]` and `include!` leave it:
+            // skip its manifest, but x-rust's own is still further up this path. Eleven cells
+            // relinked on every added crate through it.
+            if lexical(parent) == lexical(workspace) {
+                continue;
+            }
             let manifest = parent.join("Cargo.toml");
             if manifest.is_file() {
                 manifests.insert(manifest);
-            }
-            if parent == workspace {
-                break;
             }
         }
     }
     paths.extend(manifests);
     Ok(paths)
+}
+
+/// `path` with `.` and `..` resolved by spelling alone.
+fn lexical(path: &Path) -> PathBuf {
+    let mut out = PathBuf::new();
+    for part in path.components() {
+        match part {
+            Component::ParentDir => {
+                out.pop();
+            }
+            Component::CurDir => {}
+            part => out.push(part),
+        }
+    }
+    out
 }
 
 pub fn watch(depfile: &Path, artifact: &Path, workspace: &Path) {
@@ -75,5 +98,44 @@ pub fn watch(depfile: &Path, artifact: &Path, workspace: &Path) {
         inputs(&raw, artifact, workspace).unwrap_or_else(|e| panic!("{}: {e}", depfile.display()));
     for input in inputs {
         println!("cargo:rerun-if-changed={}", input.display());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `dmusicshared-rust/src/../../shared.rs` reaches the workspace by a spelling that is not
+    /// the workspace's own, and its manifest must still be left to `workspace_inputs`.
+    #[test]
+    fn a_dotted_path_does_not_reach_the_workspace_manifest() {
+        let ws = std::env::temp_dir().join(format!("cargo-deps-dotted-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&ws);
+        for (file, text) in [
+            ("Cargo.toml", ""),
+            ("a-rust/Cargo.toml", ""),
+            ("a-rust/src/lib.rs", ""),
+            ("b-rust/Cargo.toml", ""),
+            ("b-rust/src/x.rs", ""),
+        ] {
+            let p = ws.join(file);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, text).unwrap();
+        }
+        let out = ws.join("target/liba.a");
+        let dotted = ws.join("a-rust/src/../../b-rust/src/x.rs");
+        let raw = format!("{}: {}\n", out.display(), dotted.display());
+        let got = inputs(&raw, &out, &ws).unwrap();
+        let manifests: BTreeSet<PathBuf> = got
+            .iter()
+            .filter(|p| p.ends_with("Cargo.toml"))
+            .map(|p| lexical(p))
+            .collect();
+        std::fs::remove_dir_all(&ws).unwrap();
+        // Both crates' own manifests are inputs; the workspace's is not.
+        assert_eq!(
+            manifests,
+            BTreeSet::from([ws.join("a-rust/Cargo.toml"), ws.join("b-rust/Cargo.toml")])
+        );
     }
 }

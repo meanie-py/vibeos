@@ -803,7 +803,7 @@ pub unsafe extern "system" fn INetCfg_fnApply(
 ) -> HRESULT {
     let This = iface as *mut INetCfgImpl;
 
-    if (*This).bInitialized == (NETCFG_E_NOT_INITIALIZED) as i32 {
+    if (*This).bInitialized == 0 {
         return (NETCFG_E_NOT_INITIALIZED) as i32;
     }
 

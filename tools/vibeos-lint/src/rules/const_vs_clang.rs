@@ -881,7 +881,7 @@ pub struct Unit {
     pub src: PathBuf,
     /// The `-sys` crates this one depends on: (`ntdll_sys`, its src dir).
     pub sys: Vec<(String, PathBuf)>,
-    /// The prelude spells the UNICODE TCHAR family: the module compiled with UNICODE.
+    /// The module compiled with UNICODE (`module_is_unicode`).
     pub unicode: bool,
     /// The C sources to probe, repo-relative, in order; empty = no C twin found.
     pub tus: Vec<PathBuf>,
@@ -1041,6 +1041,35 @@ fn crate_units(root: &Path, metas: &[(PathBuf, &str)]) -> Result<Vec<Unit>, Stri
     Ok(units.into_iter().flatten().collect())
 }
 
+/// Whether the module's C compiled with UNICODE (TCHAR = WCHAR).
+///
+/// Two witnesses, either suffices. The prelude spells the UNICODE TCHAR family; or the
+/// module's cargo cell lists `UNICODE` among its windres defines, which are cmake's own
+/// per-module defines, `set_module_type(... UNICODE)` included. The cell is needed because
+/// add_cargo_module drops set_module_type's flag from the C command a flipped module is
+/// probed with, and a prelude with no TCHAR names carries no marker: sysdm's virtmem.c was
+/// then probed with TCHAR = char, and its WCHAR structs read as mismatched (2026-12-19).
+pub fn module_is_unicode(crate_dir: &Path, prelude_text: &str) -> bool {
+    if prelude_text.contains("// ==== port resolve: UNICODE TCHAR family") {
+        return true;
+    }
+    let name = crate_dir.file_name().map(|n| n.to_string_lossy().into_owned());
+    let Some(stem) = name.as_deref().and_then(|n| n.strip_suffix("-rust")) else {
+        return false;
+    };
+    std::fs::read_to_string(crate_dir.with_file_name(format!("{stem}-cargo")).join("build.rs"))
+        .is_ok_and(|t| cell_defines_unicode(&t))
+}
+
+/// `UNICODE` in a cell build.rs's `rc_defines` list.
+fn cell_defines_unicode(build_rs: &str) -> bool {
+    let Some(at) = build_rs.find("let rc_defines") else {
+        return false;
+    };
+    let rest = &build_rs[at..];
+    rest[..rest.find("];").unwrap_or(rest.len())].contains("\"UNICODE\"")
+}
+
 fn unit_of(
     root: &Path,
     dir: &Path,
@@ -1112,7 +1141,7 @@ fn unit_of(
             }
         }
     }
-    let unicode = prelude_text.contains("// ==== port resolve: UNICODE TCHAR family");
+    let unicode = module_is_unicode(dir, &prelude_text);
     let rel_prelude = src
         .join("prelude.rs")
         .strip_prefix(root)
@@ -1696,6 +1725,46 @@ pub(crate) fn is_cxx(p: &Path) -> bool {
         .is_some_and(|e| e == "cpp" || e == "cc" || e == "cxx")
 }
 
+/// Why `build-<arch>`'s compile commands are out of date: the first CMake input that is newer
+/// than `build.ninja`, or gone. It is ninja's own test for re-running cmake, over the inputs
+/// build.ninja names, so a tree ninja would leave alone is never refused.
+///
+/// `check` regenerates a stale build.ninja before it lints; the linter run on its own did not
+/// look. After a merge a C TU then had no command that worked, its types stopped being
+/// compared, and two real shell32 baseline rows read as fixed (batch 447, 2026-12-19).
+///
+/// Other arches' build products (the amd64 image's SysWOW64 payload) are skipped: they are
+/// newer after every i386 build and change no compile command. None without a build.ninja,
+/// which only a test fixture lacks.
+pub(crate) fn stale_commands(root: &Path, arch: &str) -> Option<String> {
+    let build = root.join(format!("build-{arch}"));
+    let ninja = build.join("build.ninja");
+    let made = std::fs::metadata(&ninja).and_then(|m| m.modified()).ok()?;
+    let text = std::fs::read(&ninja).ok()?;
+    let text = String::from_utf8_lossy(&text);
+    let inputs = text
+        .lines()
+        .find(|l| l.starts_with("build build.ninja"))?
+        .split_once(": RERUN_CMAKE ")?
+        .1;
+    let inputs = inputs.split(" || ").next().unwrap_or(inputs);
+    let spaced = inputs.replace("$ ", "\0").replace("$:", ":");
+    for input in spaced.split(' ').filter(|i| !i.is_empty() && *i != "|") {
+        let input = input.replace('\0', " ");
+        let path = match input.strip_prefix(&format!("{CANON}/")) {
+            Some(rest) if rest.starts_with("build-") => continue,
+            Some(rest) => root.join(rest),
+            None => build.join(&input), // an absolute path replaces `build`
+        };
+        match std::fs::metadata(&path).and_then(|m| m.modified()) {
+            Ok(t) if t <= made => {}
+            Ok(_) => return Some(format!("{input} is newer than it")),
+            Err(_) => return Some(format!("its input {input} is gone")),
+        }
+    }
+    None
+}
+
 impl CompileDbs {
     pub(crate) fn load(root: &Path) -> Result<Self, String> {
         let clang = crate::ast_facts::clang_path(root)?;
@@ -1717,6 +1786,11 @@ impl CompileDbs {
                     ));
                 }
                 continue;
+            }
+            if let Some(why) = stale_commands(root, arch) {
+                return Err(format!(
+                    "build-{arch}/build.ninja is stale ({why}), so its compile commands describe an older tree and C twins would silently go unchecked\nfix: ./vibeos-cli check (it regenerates them), or ./vibeos-cli build --arch {arch} --headers-only"
+                ));
             }
             let raw = std::fs::read(&db).map_err(|e| format!("{}: {e}", db.display()))?;
             let json: serde_json::Value = serde_json::from_slice(&raw).map_err(|e| {
@@ -3390,6 +3464,48 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_build_ninja_older_than_a_cmake_input_is_stale() {
+        let t = std::env::temp_dir().join(format!("stale-ninja-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&t);
+        let root = t.as_path();
+        let at = |p: &str, secs: u64| {
+            let p = root.join(p);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            let f = std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(p)
+                .unwrap();
+            f.set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(secs))
+                .unwrap();
+        };
+        assert_eq!(super::stale_commands(root, "amd64"), None, "no build.ninja");
+        std::fs::create_dir_all(root.join("build-amd64")).unwrap();
+        std::fs::write(
+            root.join("build-amd64/build.ninja"),
+            "rule x\nbuild build.ninja: RERUN_CMAKE CMakeFiles/v | /tmp/vibeos/a/CMakeLists.txt /tmp/vibeos/with$ space.cmake /tmp/vibeos/build-i386/x.exe || /tmp/vibeos/order-only\n",
+        )
+        .unwrap();
+        at("build-amd64/CMakeFiles/v", 50);
+        at("a/CMakeLists.txt", 50);
+        at("with space.cmake", 100);
+        at("build-i386/x.exe", 900);
+        at("build-amd64/build.ninja", 100);
+        assert_eq!(super::stale_commands(root, "amd64"), None);
+        at("a/CMakeLists.txt", 101);
+        assert_eq!(
+            super::stale_commands(root, "amd64").unwrap(),
+            "/tmp/vibeos/a/CMakeLists.txt is newer than it"
+        );
+        std::fs::remove_file(root.join("a/CMakeLists.txt")).unwrap();
+        assert_eq!(
+            super::stale_commands(root, "amd64").unwrap(),
+            "its input /tmp/vibeos/a/CMakeLists.txt is gone"
+        );
+        std::fs::remove_dir_all(&t).unwrap();
+    }
+
+    #[test]
     fn a_cmake_include_is_read_where_it_stands() {
         // ntoskrnl's NTDDI lives in `include(ntos.cmake)`, not its CMakeLists (batch 320's
         // MaximumWorkQueue 7-vs-3 false row).
@@ -3503,6 +3619,15 @@ mod tests {
             Some("region")
         );
         assert_eq!(c_stem(Path::new("src/_.rs")).as_deref(), Some("_"));
+    }
+
+    #[test]
+    fn a_cell_with_unicode_windres_defines_makes_the_module_unicode() {
+        let cell = "    let rc_flags: &[&str] = &[];\n    let rc_defines: &[&str] = &[\n        \"UNICODE\",\n        \"WINVER=0x502\",\n    ];\n    let x = \"UNICODE\";\n";
+        assert!(cell_defines_unicode(cell));
+        let ansi = "    let rc_defines: &[&str] = &[\n        \"_UNICODE_IS_NOT_IT\",\n    ];\n    let later = \"UNICODE\";\n";
+        assert!(!cell_defines_unicode(ansi), "only the rc_defines list counts");
+        assert!(!cell_defines_unicode("fn main() {}"));
     }
 
     #[test]

@@ -1,0 +1,6 @@
+#include "conva.h"
+STRINGTABLE
+BEGIN
+    IDS_PRINTF "%d|%s|%ls|%I64x|%c|%u|%x|%.2f|%d|%s"
+    IDS_MSG    "%1!d! %2 %3!x! %4!c! %5!u! %6 %7!d! %8 %9!x!"
+END

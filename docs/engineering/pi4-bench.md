@@ -56,6 +56,15 @@ to stop being black, because the display lags the marker by a few seconds.
     always allowed.
   - `pi4 lease drop --force` is for a lane that died holding the lease.
 
+**Who may use the benches, and which media are scratch (the user, 2026-12-13).** Any lane may
+power on and use the Pi 4, the Pi 5 and the OptiPlex whenever it holds the lease: there is no
+"leave it off" order, and power-on requests don't go to the user. These media are disposable
+and may be written without asking: the USB sticks on the Pi 4 and Pi 5 benches, and the Pi 4's
+SD card (the user reflashes them; if a write breaks the Pi 4's boot, say so). Ask the user first
+before writing the **Pi 5's SD card** (it holds the Linux stager the bench needs) or the
+**OptiPlex's NVMe**. Writes to the Pi 4 card still go through its identity guard (the disk
+serial and size check in `active-lanes/pi4-bringup.md`); don't bypass or loosen it.
+
 **Opt-in boot diagnostics.** Both boards boot with `tools/pi4/freeldr.ini` (the Pi 5's
 `stage.sh` only shortens its menu timeout). Add a word to the `Options=` line of the entry
 you boot to turn one on for your build:

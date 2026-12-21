@@ -43,8 +43,8 @@ vibeos/                          # Git repo root (renamed from reactos/)
 
 ## Landing your work — message the integrator
 
-Lanes do not land themselves. Commit, run `./vibeos-cli check` and the tests for what you
-touched, then message the integration session (`merge-integrator` / `vibeos-integration-*` in
+Lanes do not land themselves. Commit, run the handbook's
+[pre-request checks](agent-handbook.md#before-you-send-a-merge-request), then message the integration session (`merge-integrator` / `vibeos-integration-*` in
 `ListAgents`) with `merge <branch> @ <sha> — <what it is, what it touches>`, and keep working.
 It merges every pending lane into one batch, resolves conflicts itself, runs the full 3-arch
 gate once, pushes, and messages you the result. Its brief:
@@ -72,27 +72,15 @@ merges those files as plain text, as before.
 
 ### Which local gate to run BEFORE submitting — and never DURING
 
-`land` gates for you, so these are about not wasting a 25-minute queue wait on something you
-could have caught in seconds. Every line below is a batch that actually bounced.
+**What to run is listed once, in the handbook: ["Before you send a merge
+request"](agent-handbook.md#before-you-send-a-merge-request).** In short: build and smoke one arch,
+then `check` and `check-tooling`; the integrator's gate does all three arches. This section covers
+when to run them, and how to read a failure that isn't your change's fault.
 
-- **`./vibeos-cli check --arch i386`** when the lane adds translated `.rs`. An UNBUILT crate is
-  covered only by `verify_c_signatures`, which has caught real signature bugs in crates no
-  compiler had ever read (wldap32's `ldap_value_freeA/W` lost a `*`; netcfgx's `MoveItem` had
-  `INT_PTR` for `INT`). A signature fix usually needs the BODY's casts fixed with it.
-- **`./vibeos-cli check-tooling`** when the lane touches `tools/*.py`. `ruff check` plus a `-k`
-  pytest subset is NOT this gate: `ruff format --check` is a separate check inside it, and one
-  unformatted dict literal bounced a batch as TOOLING_FAIL after the full queue wait.
-- **`./vibeos-cli check`** before any submission. It runs every source scanner and FAILS on a
-  NEW finding with or without `--strict` (until 2026-10-16 it only warned, so it went green on
-  exactly what the landing gate rejects as LINT_FAIL). `--strict` adds only the coverage rule and
-  the per-arch guards. (`scan_unpruned_walk` once bounced a batch for a bare `rglob("*.rs")`
-  over a crate — a crate's `target/` holds generated copies of its own modules, so an unpruned
-  walk answers questions from build artifacts. Use `tools/source_walk.py source_files()`.)
-- **`./vibeos-cli difftest`** when the lane wires a new `.rs` into `msvcrt-crt-rust` /
-  `cnt-rust` / `rtl-rust`. The host harness links the subject crate beside the reference C, so a
-  new `#[no_mangle]` can collide with a test's own fake stub or the reference TU's data globals
-  — file.c's flip bounced DIFFTEST_FAIL on ten duplicate symbols. `check` cannot see that,
-  because nothing links there.
+`check` fails on a NEW finding with or without `--strict`, which adds only the coverage rule and the
+per-arch guards. One finding that surprises people is `scan_unpruned_walk`: a bare `rglob("*.rs")`
+over a crate also walks its `target/`, which holds generated copies of its own modules. Use
+`tools/source_walk.py source_files()`.
 
 **BEFORE, never DURING.** Running any of these — or a build — while the integrator is gating your
 lane starves its smoke: one net test timed out at ~186s against ~44s passing and bounced the
@@ -219,6 +207,36 @@ After modifying a `CMakeLists.txt` or `.cmake` file, re-run cmake before buildin
 bash ../tools/canon-run.sh cmake .          # Re-configure (from any build-*/ dir)
 ```
 
+### New worktrees, the cell cache, and what a rebuild costs (2026-12-20)
+
+- **A new worktree:** `./vibeos-cli build --arch i386 --seed` clones the last landed i386
+  build (a read-only snapshot under `~/.local/share/vibeos/seeds/<arch>`, `VIBEOS_SEED_DIR`)
+  by XFS reflink, then dates your sources by content and builds only what differs. It took
+  210 s to a usable build where a cold one takes over 100 min. Each integrator landing
+  publishes a fresh i386 snapshot (`land --direct`, stage `seed:i386`). `--seed` refuses when
+  the build dir already exists, there's no snapshot, the snapshot's commit isn't behind
+  HEAD, the toolchain differs, or store archives it needs were collected; then build
+  normally. amd64 and arm64 have no published snapshot yet, so build those normally.
+- **After merging master, build warm** (plain `build --arch X`). Don't delete a build dir
+  to re-seed it.
+- **The whole-cell cache** wraps every cargo cell (`tools/test-infra cell-cache`). An
+  unchanged cell restores its `.exe` and depfile in about 0.1 s instead of running cargo.
+  Each cell prints one stderr line: `cell-cache: <cell>.exe hit <key> (Ns)`, `miss,
+  recorded`, `miss, not recorded: <why>`, `miss (failed)` or `bypass: <why>`. The cache is
+  shared by every worktree at `$VIBEOS_ARTIFACT_STORE_ROOT/cells-v1` (default
+  `~/vibeos-artifact-store/cells-v1`), capped by `VIBEOS_CELL_CACHE_MAX_GIB` (default 40).
+  `VIBEOS_CELL_CACHE=0` turns it off, and `VIBEOS_EMIT_LLVM_IR`, `VIBEOS_LINK_MAP`,
+  `VIBEOS_LINK_TRACE` and `VIBEOS_ARTIFACT_VERIFY_NONCE` bypass it. A restored `.exe` has a
+  `<exe>.cell-cache` marker beside it. Known gap: when the harness binary isn't current the
+  cell runs uncached and prints no line (owed: a loud `bypass` line).
+- **What still relinks every cell:** a change to the store identity (code in the build
+  drivers that sets compile options) or to the toolchain. Adding a crate, editing tool
+  tests, comments and `#[cfg(test)]` code no longer do (cell-fanout, 2026-12-19; the rules for
+  new Rust edges are in `build-system.md`, "What of the workspace and the tools reaches
+  every cell").
+- **Disk:** a build is charged `REQUESTS["build"]` (`diskspace.rs`) at admission and gives it back as it nears the end
+  (`build-system.md`, disk admission).
+
 **Build i386 before amd64** when building several arches. amd64's configure snapshots
 build-i386's modules for SysWOW64 and refuses an incomplete set (`WOW64 E4: SysWOW64 import
 closure INCOMPLETE ... UNRESOLVED import comctl32.dll`). After a change that relinks every
@@ -277,9 +295,10 @@ nightly, and it is how nightly crept back in the same day the lane removed it. B
 now hard-gated by `scan_nightly_surface` (`vibeos-cli check`), so you'll get a loud failure
 rather than a surprise.
 
-The **one** sanctioned nightly user is the **i386 kernel** `*-cargo` cell: it needs
+The main sanctioned nightly user is the **i386 kernel** `*-cargo` cell: it needs
 `-Z build-std` + `i686-kernel.json` for `rustc-abi: x86-softfloat` (no builtin triple
-provides a no-SSE `core`), pinned in `.rust-nightly`. It *retires* with the wow64 lane.
+provides a no-SSE `core`), pinned in `.rust-nightly`. It *retires* with the i386 kernel.
+The i386 spec stubs (`tools/spec-stubs-core`) also build on it, until i386 user mode may assume SSE2.
 amd64/arm64 build the **builtin triples** with rustup's precompiled std.
 
 If you think you need a nightly feature, you almost certainly don't:
@@ -807,9 +826,9 @@ Two things it will not do. It **hard-fails** on a missing build dir or a graph o
 a CMakeLists edit, rather than reporting the smaller tree a partial answer produces (fix:
 `./vibeos-cli build --arch <a>`); and `--check` **fails on a compiled source that matches
 no rule**, so a new top-level area has to be classified before the ledger prints at all —
-the same ratchet `vendored.py --check` applies to a new vendor drop. Coverage is computed
-from the `Rust twin` column (the module has a crate in `sdk/lib/rust/`), never from
-"out of build", because out-of-build also holds upstream C this port never compiled.
+the same ratchet `vendored.py --check` applies to a new vendor drop. The figure to drive
+to zero is `Live C` per surface; there is no coverage percentage, and C outside every build
+graph is not read (so deleting translated C cannot move a number).
 
 It is a LINE ledger, not a symbol one: for who backs a specific export ask
 `tools/codegen export-census`, and for whether a flip took at the symbol level ask
@@ -853,7 +872,7 @@ python3 tools/vendor_move_plan.py --tree <vendored path> # every reference to on
 
 Lists every reference that pins a vendored tree to its path — relative CMake, `.cmake`
 fragments, bindgen scripts, include-root consumers, and paths built from variables —
-before anyone runs `git mv`. Plan and hazards: `docs/engineering/vendor-relocation-plan.md`.
+before anyone runs `git mv`. Plan and hazards: `docs/engineering/archive/vendor-relocation-plan.md`.
 ### Static Analysis Tools
 
 Every source/binary scanner is a Rust rule in `tools/vibeos-lint/src/{rules,binary}/`, run through
@@ -861,11 +880,19 @@ the front door. There are no standalone `scan_*.py` / `lint_kernel.py` / `verify
 more (do not add Python lint checkers); a rule's accepted debt lives in
 `tools/lint-baseline/<rule>.txt` and the gate is "0 NEW vs baseline".
 
+The rules that compare translated Rust with its C twin read flipped C from
+`VIBEOS_C_ORACLE_ROOT` when it is set (a tree laid out like the repo; `tools/codegen upstream
+oracle`, which will make it, is planned and not built yet), else from the repo; findings name the repo path either way. Which TUs are
+flipped comes from `tools/cohab-registry.json`, and `scan_missing_c_twin` fails on a row whose C
+is in neither place. Before deleting flipped C, regenerate the registry
+(`tools/codegen cohab-registry`): a flip it does not list is invisible to both.
+
 One rule is a numeric ratchet instead: `scan_unsafe_surface` holds each `sdk/lib/rust` crate's
 unsafe fns + outermost unsafe blocks outside unsafe fns (neutral to an
-`unsafe_op_in_unsafe_fn` rollout) at or below `tools/lint-baseline/unsafe_surface_counts.txt`.
-Growth fails with the delta; a new crate fails until it has a row. After a burn-down, or to
-add a new crate's row, run `tools/vibeos-lint`'s `vibeos-lint --root . --update-unsafe-counts`
+`unsafe_op_in_unsafe_fn` rollout) at exactly its row in
+`tools/lint-baseline/unsafe_surface_counts.txt`. Growth fails with the delta, and so does a row
+above the actual count (hidden headroom); a new crate with no row is admitted, unguarded, with
+an INFO line. After a burn-down, or to add a new crate's row, run `tools/vibeos-lint`'s `vibeos-lint --root . --update-unsafe-counts`
 (about 4 s) and commit the file.
 
 A feature flavor that ships behind an escape hatch (no default build compiles it, e.g. hal's

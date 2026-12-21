@@ -47,6 +47,7 @@ pub const TAG_PCI: ULONG = u32::from_ne_bytes([b'P', b'C', b'I', b'0']); // 'PCI
 // ---------------------------------------------------------------------------
 // PCI_DEVICE — one discovered device on a PCI bus (pci.h).
 // ---------------------------------------------------------------------------
+// nolint: struct-vs-clang (Rust-only: pci.c/fdo.c/pdo.c are not compiled; allocated and read only by pci-rust (reached from its own PDO extension); adds IrqRouteState/IrqRouteGsi)
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub struct _PCI_DEVICE {
@@ -105,6 +106,7 @@ pub struct _PDO_DEVICE_EXTENSION {
 pub type PDO_DEVICE_EXTENSION = _PDO_DEVICE_EXTENSION;
 pub type PPDO_DEVICE_EXTENSION = *mut _PDO_DEVICE_EXTENSION;
 
+// nolint: struct-vs-clang (Rust-only: pci .c files are not compiled; pci-rust sizes its own FDO extension for IoCreateDevice and is its only reader; adds IrqRouting)
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub struct _FDO_DEVICE_EXTENSION {
