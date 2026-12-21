@@ -1392,15 +1392,20 @@ Each open entry ends with its owner, plan, next step and done-criterion.
 
 - **amd64 net suite: outbound TCP echo-back sometimes never arrives (OPEN flake, filed 2026-12-21
   by fex).** `tests/qemu/test_net.py::test_outbound_tcp_client` sees the connect and send marker but
-  not `MARK_OUT_RECV` ("outbound TCP recv (echo back) did not complete"). Seen in 3 of the last 120
-  amd64 smokes, on trees that do not touch the netstack: `20261220-164903-mpjm0q` (integration),
-  `20261221-043949-fhTuB5` (wow64-cmd-window, a con32 payload run) and `20261221-073813-CV2noj`
-  (wow64-scm-narrow), where `test_tdi_selftest_roundtrip` failed with it ("TDI SEND/RECEIVE
-  round-trip did not complete (MDL data path)"). Both point at the receive side. Other runs on the
-  same media passed net.
-  **Owner:** unassigned (netstack). **Plan:** this entry. **Next:** `farm` the net suite on amd64
-  to get a rate and a failing serial with the TDI receive path traced. **Done when:** a 50-run farm
-  passes.
+  not `MARK_OUT_RECV` ("outbound TCP recv (echo back) did not complete"). 4 of 171 saved amd64
+  smokes: `20261220-164903-mpjm0q`, `20261221-043949-fhTuB5`, `20261221-073813-CV2noj` (with
+  `test_tdi_selftest_roundtrip`) and `20261221-145241-0jpA25` (with that and
+  `test_usermode_winsock_roundtrip`). Those tests use guestfwd ports 9999, 9998 and 9997.
+  **Not the snapshot rewind:** in all four, the first echo and at least one retry were lost before
+  the first `shell ready`, so before the suite's `savevm`. The engine then used up its 10 attempts.
+  **A correlate, not a cause:** QEMU's stderr has 9 to 12 `failed to WSAEventSelect()` warnings in
+  the four failures and 0 or 1 in the 167 others. One warning per guest connection would give the
+  same counts. All four ran the Windows QEMU 11.1.0, whose guestfwds go through a socket chardev to
+  the harness's echo server, so the loss may be on the host side.
+  **Owner:** fex. **Plan:** this entry. **Next:** on the next failure read
+  `net/<arch>_echo-gf*.log`, the echo server's own record of bytes in and out: no `received` line
+  means the request never left QEMU; `echoed` means the reply was lost on the way back. **Done
+  when:** the losing side is fixed and a 50-run farm passes.
 
 - **Driver write protection covers only drivers loaded after boot, and only on x86/amd64
   (OPEN, filed 2026-12-20 by fex; unowned).** `MiWriteProtectSystemImage`
