@@ -97,6 +97,8 @@ pub struct BinaryContext {
     /// `lint --update-baseline`: a rule with its own baseline rewrites this arch's entries.
     pub update_baseline: bool,
     pub crates: Vec<String>,
+    /// Where extraction records and findings memos live (`default_facts`).
+    pub facts: PathBuf,
     commands: Mutex<HashMap<String, Cached>>,
     digests: Mutex<HashMap<PathBuf, (Stamp, String)>>,
 }
@@ -104,6 +106,8 @@ struct Extraction {
     tool: PathBuf,
     key: String,
     snapshots: Vec<(PathBuf, PathBuf, Stamp)>,
+    /// (placeholder, the argument as given) for each input the key holds by content alone.
+    named: Vec<(String, String)>,
 }
 
 thread_local! {
@@ -170,8 +174,32 @@ pub fn executable(name: &str) -> Option<PathBuf> {
 }
 /// Records unused for this many days are evicted (`VIBEOS_BINARY_CACHE_DAYS`).
 const CACHE_DAYS: f64 = 7.0;
-/// Then oldest-first down to this many GiB (`VIBEOS_BINARY_CACHE_GIB`).
-const CACHE_GIB: f64 = 8.0;
+/// Then oldest-first down to this many GiB (`VIBEOS_BINARY_CACHE_GIB`). One store serves
+/// every worktree; each used to keep its own, capped at 8.
+const CACHE_GIB: f64 = 32.0;
+
+/// Stands for the worktree root in every key and record, so a store serves every worktree:
+/// lanes link byte-identical images (1,496 of 1,642 i386 images, at commits 318 files apart,
+/// 2026-12-20), but each keyed and filed its records under its own path, so a new, seeded or
+/// trimmed lane disassembled everything again (979 s against 43 s warm).
+const ROOT_TOKEN: &str = "@@vibeos-worktree@@";
+/// Text holding this was not written by `portable`/`portable_out` and is never stored.
+const TOKEN_PREFIX: &str = "@@vibeos-";
+
+/// The host's one store: `VIBEOS_BINARY_FACTS_DIR`, else `~/.cache/vibeos/binary-facts`.
+/// Unit tests keep theirs inside their fixture root.
+fn default_facts(root: &Path) -> PathBuf {
+    let local = root.join(".cache/binary-facts-rust");
+    if cfg!(test) {
+        return local;
+    }
+    if let Some(dir) = std::env::var_os("VIBEOS_BINARY_FACTS_DIR").filter(|d| !d.is_empty()) {
+        return dir.into();
+    }
+    std::env::var_os("HOME")
+        .filter(|h| !h.is_empty())
+        .map_or(local, |h| Path::new(&h).join(".cache/vibeos/binary-facts"))
+}
 
 fn env_f64(name: &str, default: f64) -> f64 {
     std::env::var(name)
@@ -279,6 +307,7 @@ pub(crate) fn sweep_cache(
 
 impl BinaryContext {
     pub fn new(root: PathBuf, build_dir: PathBuf, arch: String) -> Self {
+        let facts = default_facts(&root);
         Self {
             root,
             build_dir,
@@ -289,9 +318,57 @@ impl BinaryContext {
             include_declarations: false,
             update_baseline: false,
             crates: Vec::new(),
+            facts,
             commands: Mutex::new(HashMap::new()),
             digests: Mutex::new(HashMap::new()),
         }
+    }
+    /// `text` with this worktree's root replaced by `ROOT_TOKEN`; None when the text holds
+    /// the token already, which then could not be told from a root and is not stored.
+    fn portable(&self, text: &str) -> Option<String> {
+        if text.contains(TOKEN_PREFIX) {
+            return None;
+        }
+        Some(self.rooted(text))
+    }
+    /// `text` with the root replaced, unchecked (`portable` checks).
+    fn rooted(&self, text: &str) -> String {
+        let root = self.root.to_string_lossy();
+        if root.is_empty() {
+            return text.to_owned();
+        }
+        text.replace(&format!("{root}/"), &format!("{ROOT_TOKEN}/"))
+    }
+    /// The inverse of `portable`, for this worktree.
+    fn local(&self, text: &str) -> String {
+        text.replace(&format!("{ROOT_TOKEN}/"), &format!("{}/", self.root.to_string_lossy()))
+    }
+    /// A tool's output as stored: each input it was named by replaced with that input's
+    /// placeholder (longest first, so no path rewrites part of another), then the root.
+    fn portable_out(&self, text: &str, named: &[(String, String)]) -> Option<String> {
+        if text.contains(TOKEN_PREFIX) {
+            return None;
+        }
+        let mut order: Vec<&(String, String)> = named.iter().collect();
+        order.sort_by_key(|(_, given)| std::cmp::Reverse(given.len()));
+        let mut out = text.to_owned();
+        for (placeholder, given) in order {
+            out = out.replace(given.as_str(), placeholder);
+        }
+        Some(self.rooted(&out))
+    }
+    /// The inverse of `portable_out`, with THIS caller's paths.
+    fn local_out(&self, text: &str, named: &[(String, String)]) -> String {
+        let mut out = text.to_owned();
+        for (placeholder, given) in named {
+            out = out.replace(placeholder.as_str(), given);
+        }
+        self.local(&out)
+    }
+    /// A key part: `portable`, or the text itself when it cannot be (the key then is this
+    /// worktree's alone, which is safe).
+    fn keyed(&self, text: &str) -> String {
+        self.portable(text).unwrap_or_else(|| text.to_owned())
     }
     pub fn objdump(&self) -> String {
         let p = self.root.join(".build-tools/llvm-mingw/bin/llvm-objdump");
@@ -338,24 +415,36 @@ impl BinaryContext {
         // input's content and the env, and NOT this binary: keying on current_exe() made
         // every vibeos-lint rebuild (each merge touching it) miss the whole cache and write
         // a second copy of it (one no-op rebuild: +607 records; fleet ~300G, 2026-11-29).
-        let mut inputs = vec![tool.clone()];
+        // Inputs are keyed by content and file name, not by where they sit: lanes, and the
+        // cells of one lane, hold byte-identical copies at different paths (3,977 per-cell
+        // implib archives on i386 alone, rustconv-speedrun 2026-12-20). An argument naming
+        // one becomes a placeholder, in the key and in the stored output. Only path-like
+        // arguments (with a '/'): a bare name could match unrelated output text.
+        let file = |p: &Path| p.file_name().map(|n| n.to_string_lossy().into_owned());
+        let (_, tool_stamp, tool_digest) = self.digest(&tool)?;
+        let mut snapshots = vec![(tool.clone(), fs::canonicalize(&tool).map_err(|e| e.to_string())?, tool_stamp)];
+        let mut identities = vec![json!(["tool", file(&tool), tool_digest])];
+        let mut named = Vec::new();
+        let mut key_args = Vec::new();
         for arg in args {
             let p = PathBuf::from(arg);
-            let p = if p.is_absolute() {
-                p
-            } else {
-                self.root.join(p)
-            };
-            if p.is_file() {
-                inputs.push(p)
+            let p = if p.is_absolute() { p } else { self.root.join(p) };
+            if !p.is_file() {
+                key_args.push(self.keyed(arg));
+                continue;
             }
-        }
-        let mut identities = Vec::new();
-        let mut snapshots = Vec::new();
-        for p in &inputs {
-            let (resolved, s, d) = self.digest(p)?;
-            identities.push(json!([p, resolved, d]));
-            snapshots.push((p.clone(), resolved, s));
+            let (resolved, s, d) = self.digest(&p)?;
+            if arg.contains('/') {
+                let placeholder = format!("{TOKEN_PREFIX}input-{}@@", named.len());
+                identities.push(json!([placeholder, file(&p), d]));
+                key_args.push(placeholder.clone());
+                named.push((placeholder, arg.clone()));
+            } else {
+                let (path, real) = (p.to_string_lossy(), resolved.to_string_lossy());
+                identities.push(json!([self.keyed(&path), self.keyed(&real), d]));
+                key_args.push(self.keyed(arg));
+            }
+            snapshots.push((p, resolved, s));
         }
         let env: std::collections::BTreeMap<_, _> = std::env::vars()
             .filter(|(k, _)| {
@@ -365,20 +454,14 @@ impl BinaryContext {
                     || k.starts_with("LLVM_")
                     || ["LANG", "LANGUAGE", "PATH", "SYSTEMROOT", "TZ"].contains(&k.as_str())
             })
+            .map(|(k, v)| (k, self.keyed(&v)))
             .collect();
-        let key = hex(json!([
-            "binary-extraction-v2",
-            self.root,
-            program,
-            args,
-            identities,
-            env
-        ])
-        .to_string());
+        let key = hex(json!(["binary-extraction-v4", key_args, identities, env]).to_string());
         Ok(Extraction {
             tool,
             key,
             snapshots,
+            named,
         })
     }
     /// Memoize one binary's RAW findings for one rule (never baseline-filtered: baselines
@@ -404,13 +487,19 @@ impl BinaryContext {
         if !findings_cache_enabled() {
             return f();
         }
-        let dir = self.root.join(".cache/binary-facts-rust/findings-v1");
-        let name =
-            hex(json!(["findings-v1", rule, identity, self.root, self.arch, params]).to_string());
+        let dir = self.facts.join("findings-v2");
+        let name = hex(json!([
+            "findings-v2",
+            rule,
+            identity,
+            self.arch,
+            self.keyed(&params.to_string())
+        ])
+        .to_string());
         let path = dir.join(format!("{name}.json"));
-        let hit = fs::read(&path)
+        let hit = fs::read_to_string(&path)
             .ok()
-            .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
+            .and_then(|t| serde_json::from_str::<Value>(&self.local(&t)).ok())
             .filter(|v| v["name"] == name.as_str())
             .filter(|v| {
                 v["calls"].as_array().is_some_and(|calls| {
@@ -443,6 +532,10 @@ impl BinaryContext {
             .with(|r| r.borrow_mut().take())
             .unwrap_or_default();
         let value = result?;
+        let record = json!({"name": name, "rule": rule, "calls": calls, "value": value}).to_string();
+        let Some(record) = self.portable(&record) else {
+            return Ok(value);
+        };
         fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         static SWEPT: std::sync::Once = std::sync::Once::new();
         SWEPT.call_once(|| sweep_findings(&dir));
@@ -451,11 +544,7 @@ impl BinaryContext {
             std::process::id(),
             std::thread::current().id()
         ));
-        fs::write(
-            &tmp,
-            json!({"name": name, "rule": rule, "calls": calls, "value": value}).to_string(),
-        )
-        .map_err(|e| e.to_string())?;
+        fs::write(&tmp, record).map_err(|e| e.to_string())?;
         fs::rename(&tmp, &path).map_err(|e| e.to_string())?;
         Ok(value)
     }
@@ -464,6 +553,7 @@ impl BinaryContext {
             tool,
             key,
             snapshots,
+            named,
         } = self.extraction(program, args)?;
         // A findings memo running on this thread depends on this extraction.
         RECORDING.with(|r| {
@@ -493,7 +583,7 @@ impl BinaryContext {
         };
         let _command_lock = cell.lock().map_err(|_| "binary command lock poisoned")?;
         let value = (|| {
-            let cache = self.root.join(".cache/binary-facts-rust");
+            let cache = self.facts.clone();
             fs::create_dir_all(&cache).map_err(|e| e.to_string())?;
             static SWEPT: std::sync::Once = std::sync::Once::new();
             SWEPT.call_once(|| sweep_if_due(&cache));
@@ -521,10 +611,10 @@ impl BinaryContext {
                         record.display()
                     )
                 })?;
-                let out = v["stdout"]
+                let stored = v["stdout"]
                     .as_str()
                     .ok_or("corrupt binary facts cache stdout")?;
-                if v["key"] != key || v["sha256"] != hex(out) {
+                if v["key"] != key || v["sha256"] != hex(stored) {
                     return Err(format!(
                         "corrupt binary facts cache {}; remove record and retry",
                         record.display()
@@ -535,13 +625,13 @@ impl BinaryContext {
                 if let Ok(f) = File::options().write(true).open(&record) {
                     let _ = f.set_modified(std::time::SystemTime::now());
                 }
-                return Ok(out.into());
+                return Ok(self.local_out(stored, &named));
             }
             let out = checked_command(&self.root, &tool, args)?;
             verify()?;
-            if enabled {
+            if let Some(stored) = self.portable_out(&out, &named).filter(|_| enabled) {
                 let tmp = cache.join(format!(".{key}.{}.tmp", std::process::id()));
-                let payload = json!({"key":key,"stdout":out,"sha256":hex(&out)}).to_string();
+                let payload = json!({"key":key,"stdout":stored,"sha256":hex(&stored)}).to_string();
                 let result = (|| -> Result<(), String> {
                     let mut f = File::create(&tmp).map_err(|e| e.to_string())?;
                     f.write_all(
@@ -761,6 +851,70 @@ mod tests {
         assert!(ok, "could not write the fixture tool");
         (root, ctx, tool)
     }
+    /// Two worktrees with byte-identical images share one store: the second neither runs the
+    /// tool nor reruns a memo, and gets text naming ITS paths. Different bytes still miss.
+    #[test]
+    fn worktrees_share_records_by_content_and_each_reads_its_own_paths() {
+        let (a, ctx_a, _) = fixture();
+        let (b, mut ctx_b, _) = fixture();
+        ctx_b.facts = ctx_a.facts.clone();
+        // A tool that names its input, as objdump does in its header line. Outside both roots,
+        // as the shared toolchain each worktree links to is.
+        let shared = PathBuf::from(format!("{}-tool", a.display()));
+        fs::create_dir_all(&shared).unwrap();
+        let named = shared.join("named");
+        let ok = std::process::Command::new("sh")
+            .args(["-c", "printf '%s' \"$1\" > \"$0\" && chmod 755 \"$0\""])
+            .arg(&named)
+            .arg(format!("#!/bin/sh\nprintf x >> {}\necho \"$1: file format\"\ncat \"$1\"\n", shared.join("calls").display()))
+            .status()
+            .unwrap()
+            .success();
+        assert!(ok, "could not write the naming tool");
+        let image = |root: &Path, bytes: &str| {
+            let p = root.join("build-amd64/x.dll");
+            fs::write(&p, bytes).unwrap();
+            vec![p.to_string_lossy().into_owned()]
+        };
+        let (args_a, args_b) = (image(&a, "same"), image(&b, "same"));
+        // The same bytes and name elsewhere in A: one record, with this copy's path in it.
+        fs::create_dir_all(a.join("build-amd64/copy")).unwrap();
+        fs::write(a.join("build-amd64/copy/x.dll"), "same").unwrap();
+        let copy = vec![a.join("build-amd64/copy/x.dll").to_string_lossy().into_owned()];
+        let tool_s = named.to_str().unwrap();
+        assert_eq!(ctx_a.command(tool_s, &args_a).unwrap(), format!("{}: file format\nsame", args_a[0]));
+        assert_eq!(ctx_b.command(tool_s, &args_b).unwrap(), format!("{}: file format\nsame", args_b[0]));
+        assert_eq!(ctx_a.command(tool_s, &copy).unwrap(), format!("{}: file format\nsame", copy[0]));
+        assert_eq!(fs::read_to_string(shared.join("calls")).unwrap(), "x", "B and A's copy hit one record");
+        let stored = fs::read_dir(&ctx_a.facts).unwrap().filter_map(|e| e.ok())
+            .find(|e| e.file_name().to_string_lossy().ends_with(".json.zst")).unwrap().path();
+        let text = String::from_utf8(zstd::stream::decode_all(fs::read(stored).unwrap().as_slice()).unwrap()).unwrap();
+        assert!(text.contains("@@vibeos-input-0@@") && !text.contains(a.to_str().unwrap()), "{text}");
+
+        let runs = std::cell::Cell::new(0);
+        let scan = |c: &BinaryContext, args: &Vec<String>| {
+            c.memo("test_rule", "id", &json!({"path": args[0]}), || {
+                runs.set(runs.get() + 1);
+                Ok(json!([args[0], c.command(tool_s, args)?]))
+            })
+            .unwrap()
+        };
+        assert_eq!(scan(&ctx_a, &args_a)[0], args_a[0]);
+        assert_eq!(scan(&ctx_b, &args_b)[0], args_b[0], "B's own path in A's memo");
+        assert_eq!(runs.get(), 1, "B's memo hit A's");
+        image(&b, "other");
+        assert!(scan(&ctx_b, &args_b)[1].as_str().unwrap().ends_with("other"));
+        assert_eq!(runs.get(), 2, "different bytes miss");
+        // Text that already holds the token is computed and returned, but never stored.
+        let odd = image(&b, ROOT_TOKEN);
+        let before = fs::read_dir(&ctx_a.facts).unwrap().count();
+        assert!(ctx_b.command(tool_s, &odd).unwrap().ends_with(ROOT_TOKEN));
+        assert_eq!(fs::read_dir(&ctx_a.facts).unwrap().count(), before + 1, "only its lock");
+        let _ = fs::remove_dir_all(a);
+        let _ = fs::remove_dir_all(b);
+        let _ = fs::remove_dir_all(shared);
+    }
+
     /// A findings memo reruns its computation exactly when something it read changed: an
     /// input's bytes (even with the old mtime), the tool's bytes, the params or the rule
     /// identity. Otherwise a fresh process gets the recorded value without running it.
