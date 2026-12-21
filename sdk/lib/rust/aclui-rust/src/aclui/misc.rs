@@ -70,8 +70,8 @@ unsafe extern "C" fn AllocAndLoadString(
 }
 // The fixed-arity half of misc.c's variadic LoadAndFormatString. Stable Rust cannot DEFINE a
 // C-variadic (`va_start` is only legal inside one), so the entry point that does the va_start
-// lives in dll/win32/aclui/rust_varargs_shim.c and tail-calls this. `ap` is the va_list the
-// shim already opened, passed by VALUE through a void* — on all three windows-gnu targets a
+// is a va_entry! thunk (src/va_entries.rs) that tail-calls this. `ap` is the va_list the
+// thunk laid out, passed by VALUE through a void* — on all three windows-gnu targets a
 // va_list is a single `char*`, so FormatMessageW's `va_list *Arguments` is `&ap` here.
 #[no_mangle]
 pub unsafe extern "C" fn LoadAndFormatString_v(

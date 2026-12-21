@@ -190,6 +190,40 @@ static void record(void)
     }
 }
 
+/* AudioSrv must still be running once the device is up. Its ServiceMain thread returns right
+ * after reporting SERVICE_RUNNING (the dispatcher keeps the process), which the kernel's per-thread
+ * exit trace shows as one "[EXIT-THR] image=audiosrv.exe"; that is not the service exiting. */
+static void audiosrv_alive(void)
+{
+    SC_HANDLE scm = OpenSCManagerW(NULL, NULL, SC_MANAGER_CONNECT), svc = NULL;
+    SERVICE_STATUS_PROCESS st;
+    DWORD need = 0, code = 0;
+    HANDLE proc;
+
+    if (scm)
+        svc = OpenServiceW(scm, L"AudioSrv", SERVICE_QUERY_STATUS);
+    if (!svc || !QueryServiceStatusEx(svc, SC_STATUS_PROCESS_INFO, (BYTE *)&st, sizeof(st), &need)) {
+        SAY("FAIL querying AudioSrv: %lu\n", GetLastError());
+        failures++;
+    } else {
+        proc = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, st.dwProcessId);
+        if (proc) {
+            GetExitCodeProcess(proc, &code);
+            CloseHandle(proc);
+        }
+        SAY("AudioSrv state=%lu pid=%lu process %s\n", st.dwCurrentState, st.dwProcessId,
+            proc ? (code == STILL_ACTIVE ? "alive" : "exited") : "not found");
+        if (st.dwCurrentState != SERVICE_RUNNING || !proc || code != STILL_ACTIVE) {
+            SAY("FAIL AudioSrv is not running\n");
+            failures++;
+        }
+    }
+    if (svc)
+        CloseServiceHandle(svc);
+    if (scm)
+        CloseServiceHandle(scm);
+}
+
 static void rendezvous(void)
 {
     HKEY k;
@@ -265,6 +299,7 @@ int main(void)
         SAY("FAIL CreateProcess for the playing child: %lu\n", GetLastError());
     }
     failures = (LONG)(rc ? 1 : 0);
+    audiosrv_alive();
     rendezvous();
     return 0;
 }

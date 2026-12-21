@@ -6,12 +6,36 @@ use ntkrnl_sys::ddk::{EXCEPTION_RECORD, RtlRaiseException, KD_SYMBOLS_INFO, NtQu
 extern "C" {
     fn strlen(s: PCCH) -> usize;
     fn strncpy(dst: PCH, src: PCCH, n: usize) -> PCH;
-    // The C `ntprintf_va_format_a` is a WEAK symbol (non-null only in ntoskrnl;
-    // null in ntdll → falls back to _vsnprintf). Stable Rust can't declare weak
-    // externs, so that dispatch lives in the C shim (dbgprint_variadic.c) and we
-    // call this single non-weak (cdecl) entry point. Weak resolution happens at
-    // each consumer's final link, exactly as before.
-    fn rtldiag_format_va(dst: PCH, cap: usize, fmt: PCCH, ap: va_list) -> usize;
+    // ntoskrnl's formatter (ntoskrnl/ntprintf_trampoline.c). The C referenced it WEAK:
+    // ntoskrnl has it, ntdll and the other rtl consumers do not and fell back to
+    // _vsnprintf. Stable Rust cannot declare a weak extern; the `-alternatename` directive
+    // below is the COFF form of the same thing: a link that ends with the name still
+    // undefined resolves it to `rtldiag_vsnprintf_fallback` (until 2026-12-21 this dispatch
+    // was `rtldiag_format_va` in the C shim dbgprint_variadic.c).
+    fn ntprintf_va_format_a(dst: PCH, cap: usize, fmt: PCCH, ap: va_list) -> usize;
+    fn _vsnprintf(dst: PCH, cap: usize, fmt: PCCH, ap: va_list) -> core::ffi::c_int;
+}
+
+// In this module so it lands in the object holding vDbgPrintExWithPrefixInternal, the
+// reference it serves: a directive in an object the link never pulls does nothing.
+#[cfg(target_arch = "x86")]
+core::arch::global_asm!(
+    ".section .drectve,\"yni\"",
+    ".ascii \" -alternatename:_ntprintf_va_format_a=_rtldiag_vsnprintf_fallback \"",
+    ".text",
+);
+#[cfg(not(target_arch = "x86"))]
+core::arch::global_asm!(
+    ".section .drectve,\"yni\"",
+    ".ascii \" -alternatename:ntprintf_va_format_a=rtldiag_vsnprintf_fallback \"",
+    ".text",
+);
+
+/// `ntprintf_va_format_a` where ntoskrnl's is absent: the CRT's `_vsnprintf`, its `int`
+/// widened as the C's `(size_t)` cast did (sign-extending, so -1 on truncation stays -1).
+#[no_mangle]
+pub unsafe extern "C" fn rtldiag_vsnprintf_fallback(dst: PCH, cap: usize, fmt: PCCH, ap: va_list) -> usize {
+    _vsnprintf(dst, cap, fmt, ap) as usize
 }
 extern "system" {
     // DebugService2 is NTAPI (asm: _DebugService2@12), not cdecl.
@@ -209,7 +233,7 @@ pub unsafe extern "system" fn vDbgPrintExWithPrefixInternal(
             prefix_len = DBG_BUFFER_LEN;
         }
         strncpy(BufferPtr, Prefix, prefix_len);
-        let len = rtldiag_format_va(
+        let len = ntprintf_va_format_a(
             BufferPtr.add(prefix_len),
             DBG_BUFFER_LEN - prefix_len,
             Format,

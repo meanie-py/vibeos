@@ -99,9 +99,9 @@ extern "C" {
 // ================= 3. dhclient internal log helpers (util.c, C-variadic, cdecl) =================
 // These are REAL translated functions: the formatting logic lives in util.rs as fixed-arity `*_v`
 // twins (a va_list cannot be `va_start`ed from stable Rust — c_variadic, rust-lang#44930). The
-// variadic entry points that callers invoke are supplied by `rust_varargs_shim.c` (the sanctioned
-// varargs-rust trampoline; see AGENTS.md "c_variadic"). Declaring & calling the variadic entry is
-// stable Rust, so callers resolve here; the entry symbol is provided by the shim at DLL-link time.
+// variadic entry points that callers invoke are varargs-rust va_entry! thunks (src/va_entries.rs;
+// `rust_varargs_shim.c` until 2026-12-21). Declaring & calling the variadic entry is stable Rust,
+// so callers resolve here; the thunks define the symbols.
 extern "C" {
     pub fn note(format: *const c_char, ...) -> c_int;
     pub fn warn(format: *const c_char, ...) -> c_int;

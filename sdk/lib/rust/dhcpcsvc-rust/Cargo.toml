@@ -19,5 +19,7 @@ path = "src/lib.rs"
 crate-type = ["staticlib"]
 
 [dependencies]
+# util.c's `...` log entries: va_entry! thunks (src/va_entries.rs).
+varargs-rust = { path = "../varargs-rust" }
 panic-common = { path = "../panic-common", features = ["user"] }
 ntdll-sys = { path = "../ntdll-sys" }

@@ -206,7 +206,7 @@ pub unsafe extern "C" fn rtldiag_ros_dbg_log_v(
     format: *const core::ffi::c_char,
     valist: va_list,
 ) -> core::ffi::c_int {
-    if (__wine_dbg_get_channel_flags(channel) & (1 << cls)) == 0 {
+    if (__wine_dbg_get_channel_flags(channel.as_ref()) & (1 << cls)) == 0 {
         return -1;
     }
     winefmt_default_dbg_vlog(cls, channel, file, func, line, format, valist)

@@ -15,9 +15,9 @@ fn main() {
     };
 
     let link_order: &[&str] = match arch.as_str() {
-        "x86" => &["engine:wine", "engine:crate:wine-rust::TRUE", "body", "import:usp10", "import:version", "import:user32", "import:gdi32", "import:kernel32", "import:ntdll"],
-        "x86_64" => &["engine:wine", "engine:crate:wine-rust::TRUE", "body", "import:usp10", "import:version", "import:user32", "import:gdi32", "import:kernel32", "import:ntdll"],
-        "aarch64" => &["engine:wine", "engine:crate:wine-rust::TRUE", "body", "import:usp10", "import:version", "import:user32", "import:gdi32", "import:kernel32", "import:ntdll"],
+        "x86" => &["engine:crate:wine-rust::TRUE", "body", "import:usp10", "import:version", "import:user32", "import:gdi32", "import:kernel32", "import:ntdll"],
+        "x86_64" => &["engine:crate:wine-rust::TRUE", "body", "import:usp10", "import:version", "import:user32", "import:gdi32", "import:kernel32", "import:ntdll"],
+        "aarch64" => &["engine:crate:wine-rust::TRUE", "body", "import:usp10", "import:version", "import:user32", "import:gdi32", "import:kernel32", "import:ntdll"],
         _ => unreachable!(),
     };
 
