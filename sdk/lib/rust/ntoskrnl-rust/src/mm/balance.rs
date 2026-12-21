@@ -320,7 +320,10 @@ pub unsafe extern "C" fn MmTrimUserMemory(
         if first_page == 0 {
             first_page = current_page;
         } else if current_page == first_page {
-            return STATUS_SUCCESS;
+            // Back at the start. The C returns here and keeps the reference the walk
+            // took on this page, so its frame could never be freed again; leave through
+            // the release below instead.
+            break;
         }
     }
 
@@ -436,6 +439,7 @@ unsafe fn MiBalancerThreadInner() {
 
             loop {
                 let old_target = initial_target;
+                let contended = crate::mm::rmap::CONTENDED_PAGE_OUTS.load(core::sync::atomic::Ordering::Relaxed);
 
                 for i in 0..(MC_MAXIMUM as usize) {
                     initial_target = MiTrimMemoryConsumer(i as ULONG, initial_target);
@@ -449,6 +453,20 @@ unsafe fn MiBalancerThreadInner() {
                     let mut nr_freed_pages: ULONG = 0;
                     CcRosTrimCache(target, &mut nr_freed_pages);
                     initial_target = initial_target.saturating_sub(nr_freed_pages);
+                }
+
+                // A pass that skipped locked processes has not shown there is nothing left.
+                // End it: whoever waits retries and asks again, and a holder that is itself
+                // short of a page gets to run. The delay keeps this realtime thread from
+                // spinning over the same locked pages.
+                if initial_target != 0
+                    && crate::mm::rmap::CONTENDED_PAGE_OUTS.load(core::sync::atomic::Ordering::Relaxed) != contended
+                {
+                    let mut interval: LARGE_INTEGER = core::mem::zeroed();
+                    // Two clock ticks: a relative wait under one tick has stalled amd64 for seconds.
+                    interval.QuadPart = -2 * i64::from(crate::ke::clock::KeMaximumIncrement);
+                    KeDelayExecutionThread(0i8, 0u8, core::ptr::addr_of_mut!(interval));
+                    break;
                 }
 
                 if initial_target != 0 && initial_target == old_target {

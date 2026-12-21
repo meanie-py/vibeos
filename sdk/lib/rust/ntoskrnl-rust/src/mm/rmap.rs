@@ -114,6 +114,10 @@ pub unsafe extern "system" fn MmInitializeRmapList() {
 /// Pages the no-mapping (segment-only) path released; said every 1024th.
 static SEGMENT_RECLAIMS: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
 
+/// Pages page-out skipped because a mapping process's address space lock, or the page's
+/// segment lock, was held.
+pub(crate) static CONTENDED_PAGE_OUTS: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+
 #[no_mangle]
 pub unsafe extern "system" fn MmPageOutPhysicalAddress(Page: PFN_NUMBER) -> NTSTATUS {
     let mut entry: PMM_RMAP_ENTRY;
@@ -185,7 +189,23 @@ pub unsafe extern "system" fn MmPageOutPhysicalAddress(Page: PFN_NUMBER) -> NTST
         }
         AddressSpace = core::ptr::addr_of_mut!((*(Process as *mut _EPROCESS)).Vm);
 
-        MmLockAddressSpace(AddressSpace);
+        // Divergence: the C blocks here, and that deadlocks (upstream CORE-20761). The
+        // holder may itself be waiting for this pass to free a page: a commit or a memory
+        // query needs a page table page under this lock (MiMakeSystemAddressValid, then
+        // MmRebalanceMemoryConsumersAndWait). Every thread that later runs out of pages
+        // would wait behind the two. So never block: skip the page, count the skip so the
+        // balancer does not take it for "nothing left to free", and come back next pass.
+        if ntkrnl_sys::ddk::KeTryToAcquireGuardedMutex(core::ptr::addr_of_mut!(
+            (*(Process as *mut _EPROCESS)).AddressCreationLock
+        )) == 0
+        {
+            CONTENDED_PAGE_OUTS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+            ExReleaseRundownProtection(core::ptr::addr_of_mut!(
+                (*(Process as *mut _EPROCESS)).RundownProtect
+            ));
+            ObDereferenceObject(Process as PVOID);
+            return STATUS_UNSUCCESSFUL;
+        }
 
         MemoryArea = MmLocateMemoryAreaByAddress(AddressSpace, Address);
         if MemoryArea.is_null() || (*MemoryArea).DeleteInProgress != 0 {
@@ -227,7 +247,21 @@ pub unsafe extern "system" fn MmPageOutPhysicalAddress(Page: PFN_NUMBER) -> NTST
 
             Segment = (*MemoryArea).SectionData.Segment;
 
-            MmLockSectionSegment(Segment);
+            // Same rule for the segment lock: a fault in another process that maps this
+            // segment holds it while MmCreateVirtualMapping waits for a page table page.
+            if ntkrnl_sys::inline::ex::_ExTryToAcquireFastMutex(core::ptr::addr_of_mut!((*Segment).Lock)) == 0 {
+                CONTENDED_PAGE_OUTS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+                if Process != PsInitialSystemProcess as PEPROCESS {
+                    KeDetachProcess();
+                }
+                MmUnlockAddressSpace(AddressSpace);
+                ExReleaseRundownProtection(core::ptr::addr_of_mut!(
+                    (*(Process as *mut _EPROCESS)).RundownProtect
+                ));
+                ObDereferenceObject(Process as PVOID);
+                return STATUS_UNSUCCESSFUL;
+            }
+            (*Segment).Locked = 1u8;
 
             Entry = MmGetPageEntrySectionSegment(Segment, core::ptr::addr_of_mut!(Offset));
             if Entry != 0 && MM_IS_WAIT_PTE(Entry) {
@@ -410,7 +444,12 @@ pub unsafe extern "system" fn MmPageOutPhysicalAddress(Page: PFN_NUMBER) -> NTST
         if !Segment.is_null() {
             let Released: BOOLEAN;
 
-            MmLockSectionSegment(Segment);
+            if ntkrnl_sys::inline::ex::_ExTryToAcquireFastMutex(core::ptr::addr_of_mut!((*Segment).Lock)) == 0 {
+                CONTENDED_PAGE_OUTS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+                MmDereferenceSegment(Segment);
+                return STATUS_UNSUCCESSFUL;
+            }
+            (*Segment).Locked = 1u8;
 
             // The page must still be a ReactOS-Mm page that this segment entry names: a
             // stale association would free a frame something else now owns. arm64 never
