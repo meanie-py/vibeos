@@ -393,29 +393,31 @@ TestProtoFaultOutOfMemory(VOID)
 }
 
 /*
- * vibeos: committing memory while physical memory is exhausted. The commit holds the
- * process's address space lock and needs page table pages. The balancer, looking for
- * pages, trims the same process's image pages and takes the same lock. A committer that
- * waits for the balancer there never wakes, and neither does the balancer, so every
- * later out-of-pages fault in the system hangs too (seen as services.exe stuck holding
- * the loader lock). The commit must finish once the pages are given back.
+ * vibeos: the balancer must never block on a process's address space lock. A thread that
+ * commits memory holds that lock and waits for the balancer when it needs a page table
+ * page; if the balancer then blocks on the lock to trim the same process, neither wakes,
+ * and every later out-of-pages fault in the system waits behind them.
+ *
+ * Racing for that is unreliable, so test the rule: hold this process's lock, drain memory,
+ * and require that another process can still commit. The balancer has to get past the
+ * pages this process maps. The lock is released afterwards either way, so a balancer that
+ * blocks fails the test without hanging the guest.
  */
 #define OOM_COMMIT_STRIDE (4 * 1024 * 1024) /* a new page table on every arch */
-#define OOM_COMMIT_COUNT 8
+#define OOM_COMMIT_COUNT 64
+#define OOM_DRAIN_ROUNDS 8
 
 typedef struct _OOM_COMMIT_CONTEXT
 {
-    PEPROCESS Process;
     PVOID Base;
     KEVENT Go;
     NTSTATUS Status;
-    volatile LONG Done;
+    volatile LONG Committed;
 } OOM_COMMIT_CONTEXT, *POOM_COMMIT_CONTEXT;
 
-/* Not on the stack: a worker that never returns outlives the test.
- * [0] commits in the test process, [1] in the System process. */
-static OOM_COMMIT_CONTEXT OomCommit[2];
+static OOM_COMMIT_CONTEXT OomCommit;
 
+/* Runs in the System process, where KmtStartThread creates its threads */
 static KSTART_ROUTINE OomCommitWorker;
 static
 VOID
@@ -424,61 +426,60 @@ OomCommitWorker(
     _In_ PVOID Context)
 {
     POOM_COMMIT_CONTEXT Ctx = Context;
-    KAPC_STATE ApcState;
-    NTSTATUS Status = STATUS_SUCCESS;
+    SIZE_T Size = OOM_COMMIT_COUNT * OOM_COMMIT_STRIDE;
+    NTSTATUS Status;
     ULONG i;
 
-    KeStackAttachProcess((PKPROCESS)Ctx->Process, &ApcState);
+    Status = ZwAllocateVirtualMemory(ZwCurrentProcess(), &Ctx->Base, 0, &Size,
+                                     MEM_RESERVE, PAGE_READWRITE);
     KeWaitForSingleObject(&Ctx->Go, Executive, KernelMode, FALSE, NULL);
     for (i = 0; i < OOM_COMMIT_COUNT && NT_SUCCESS(Status); i++)
     {
         PVOID Address = (PUCHAR)Ctx->Base + i * OOM_COMMIT_STRIDE;
-        SIZE_T Size = PAGE_SIZE;
 
+        Size = PAGE_SIZE;
         Status = ZwAllocateVirtualMemory(ZwCurrentProcess(), &Address, 0, &Size,
                                          MEM_COMMIT, PAGE_READWRITE);
+        if (NT_SUCCESS(Status))
+            InterlockedIncrement(&Ctx->Committed);
+    }
+    if (Ctx->Base != NULL)
+    {
+        Size = 0;
+        ZwFreeVirtualMemory(ZwCurrentProcess(), &Ctx->Base, &Size, MEM_RELEASE);
     }
     Ctx->Status = Status;
-    KeUnstackDetachProcess(&ApcState);
-    InterlockedExchange(&Ctx->Done, 1);
 }
 
 static
 VOID
-TestCommitOutOfMemory(VOID)
+TestTrimWithLockedProcess(VOID)
 {
     static const SIZE_T ChunkSizes[] = { 32 * 1024 * 1024, 64 * 1024, PAGE_SIZE };
+    PKGUARDED_MUTEX Lock = &PsGetCurrentProcess()->AddressCreationLock;
     PHYSICAL_ADDRESS LowAddress, HighAddress, SkipBytes;
     LARGE_INTEGER Timeout;
-    PKTHREAD Threads[2] = { NULL, NULL };
-    KAPC_STATE ApcState;
-    SIZE_T Size;
+    PKTHREAD Thread;
     NTSTATUS Status;
-    ULONG Count = 0, i, c;
-    BOOLEAN Stuck = FALSE;
+    ULONG Count = 0, First = 0, i, c, Round;
+    LONG CommittedWhileLocked;
 
     LowAddress.QuadPart = 0;
     HighAddress.QuadPart = -1;
     SkipBytes.QuadPart = 0;
 
-    for (i = 0; i < 2; i++)
-    {
-        OomCommit[i].Process = i == 0 ? PsGetCurrentProcess() : PsInitialSystemProcess;
-        OomCommit[i].Base = NULL;
-        OomCommit[i].Status = STATUS_PENDING;
-        OomCommit[i].Done = 0;
-        KeInitializeEvent(&OomCommit[i].Go, NotificationEvent, FALSE);
-        Size = OOM_COMMIT_COUNT * OOM_COMMIT_STRIDE;
-        KeStackAttachProcess((PKPROCESS)OomCommit[i].Process, &ApcState);
-        Status = ZwAllocateVirtualMemory(ZwCurrentProcess(), &OomCommit[i].Base, 0, &Size,
-                                         MEM_RESERVE, PAGE_READWRITE);
-        KeUnstackDetachProcess(&ApcState);
-        ok_eq_hex(Status, STATUS_SUCCESS);
-        if (NT_SUCCESS(Status))
-            Threads[i] = KmtStartThread(OomCommitWorker, &OomCommit[i]);
-    }
+    RtlZeroMemory(&OomCommit, sizeof(OomCommit));
+    OomCommit.Status = STATUS_PENDING;
+    KeInitializeEvent(&OomCommit.Go, NotificationEvent, FALSE);
+    Thread = KmtStartThread(OomCommitWorker, &OomCommit);
+    if (skip(Thread != NULL, "No thread\n"))
+        return;
 
-    if (!skip(Threads[0] != NULL && Threads[1] != NULL, "No threads\n"))
+    KeAcquireGuardedMutex(Lock);
+
+    /* Several rounds: each takes back what the balancer freed, so it keeps walking the
+     * page list until it has met pages this process maps */
+    for (Round = 0; Round < OOM_DRAIN_ROUNDS; Round++)
     {
         for (c = 0; c < sizeof(ChunkSizes) / sizeof(ChunkSizes[0]); c++)
         {
@@ -490,61 +491,36 @@ TestCommitOutOfMemory(VOID)
                 Count++;
             }
         }
-
-        /* The balancer still has other processes' image pages to give, so both commits
-         * must finish while the drain is held: neither may stop it */
-        for (i = 0; i < 2; i++)
-            KeSetEvent(&OomCommit[i].Go, IO_NO_INCREMENT, FALSE);
-        for (i = 0; i < 2; i++)
-        {
-            Timeout.QuadPart = -10LL * 1000 * 10 * 1000;
-            KeWaitForSingleObject(Threads[i], Executive, KernelMode, FALSE, &Timeout);
-        }
-        c = OomCommit[0].Done | (OomCommit[1].Done << 1);
-
-        for (i = 0; i < Count; i++)
-        {
-            MmFreePagesFromMdl(OomMdls[i]);
-            ExFreePoolWithTag(OomMdls[i], 0);
-            OomMdls[i] = NULL;
-        }
-        ok(c == 3, "Commits finished while drained: own process %lu, System %lu\n", c & 1, c >> 1);
-
-        for (i = 0; i < 2; i++)
-        {
-            Timeout.QuadPart = -15LL * 1000 * 10 * 1000;
-            Status = KeWaitForSingleObject(Threads[i], Executive, KernelMode, FALSE, &Timeout);
-            ok_eq_hex(Status, STATUS_SUCCESS);
-            if (Status != STATUS_SUCCESS)
-            {
-                trace("Commit %lu deadlocked against the balancer\n", i);
-                Stuck = TRUE;
-                continue;
-            }
-            KmtFinishThread(Threads[i], NULL);
-            Threads[i] = NULL;
-            ok_eq_hex(OomCommit[i].Status, STATUS_SUCCESS);
-        }
+        if (Round == 0)
+            First = Count;
+        Timeout.QuadPart = -50 * 10 * 1000; /* 50 ms */
+        KeDelayExecutionThread(KernelMode, FALSE, &Timeout);
     }
 
-    /* A stuck worker still holds its address space lock: freeing there would hang too */
-    if (Stuck)
-        return;
-    for (i = 0; i < 2; i++)
+    KeSetEvent(&OomCommit.Go, IO_NO_INCREMENT, FALSE);
+    Timeout.QuadPart = -10LL * 1000 * 10 * 1000;
+    Status = KeWaitForSingleObject(Thread, Executive, KernelMode, FALSE, &Timeout);
+    CommittedWhileLocked = OomCommit.Committed;
+
+    KeReleaseGuardedMutex(Lock);
+
+    for (i = 0; i < Count; i++)
     {
-        if (OomCommit[i].Base == NULL)
-            continue;
-        if (Threads[i] != NULL)
-        {
-            KeSetEvent(&OomCommit[i].Go, IO_NO_INCREMENT, FALSE);
-            KmtFinishThread(Threads[i], NULL);
-        }
-        Size = 0;
-        KeStackAttachProcess((PKPROCESS)OomCommit[i].Process, &ApcState);
-        Status = ZwFreeVirtualMemory(ZwCurrentProcess(), &OomCommit[i].Base, &Size, MEM_RELEASE);
-        KeUnstackDetachProcess(&ApcState);
-        ok_eq_hex(Status, STATUS_SUCCESS);
+        MmFreePagesFromMdl(OomMdls[i]);
+        ExFreePoolWithTag(OomMdls[i], 0);
+        OomMdls[i] = NULL;
     }
+
+    trace("Drained into %lu MDLs, %lu of them refills; %ld commits while locked\n",
+          Count, Count - First, CommittedWhileLocked);
+    ok_eq_hex(Status, STATUS_SUCCESS);
+    ok(CommittedWhileLocked == OOM_COMMIT_COUNT,
+       "Balancer blocked on a held address space lock: %ld of %d commits\n",
+       CommittedWhileLocked, OOM_COMMIT_COUNT);
+
+    /* The commits must finish now that the lock and the pages are back */
+    KmtFinishThread(Thread, NULL);
+    ok_eq_hex(OomCommit.Status, STATUS_SUCCESS);
 }
 
 START_TEST(MmMdl)
@@ -552,5 +528,5 @@ START_TEST(MmMdl)
     TestMmAllocatePagesForMdl();
     TestMmBuildMdlForNonPagedPool();
     TestProtoFaultOutOfMemory();
-    TestCommitOutOfMemory();
+    TestTrimWithLockedProcess();
 }
