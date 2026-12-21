@@ -6,10 +6,10 @@ creation and boot-loader install, and the fastfat/Cc/Cm write paths under them -
 other gate. This verb drives tests/qemu/test_install.py (two VMs over one disk image; see
 its docstring) and reports one verdict + summary.json.
 
-amd64-bios, amd64-uefi and i386-uefi (`amd64`/`i386` alias to UEFI, as for smoke): setup
-installs FreeLdr's boot sectors under BIOS and uefildr.efi under UEFI. arm64 has no IDE bus
-for the two-disk layout yet. Under TCG the install runs 10-60 minutes, so it is its own verb
-rather than a gate stage.
+amd64-bios and amd64-uefi (`amd64` aliases to UEFI, as for smoke): setup installs FreeLdr's
+boot sectors under BIOS and uefildr.efi under UEFI. arm64 has no IDE bus for the two-disk
+layout yet, and i386 no longer boots (x64-primary-plan.md D1). Under TCG the install runs
+10-60 minutes, so it is its own verb rather than a gate stage.
 """
 
 from __future__ import annotations
@@ -35,12 +35,12 @@ def _salient(stdout: str) -> list[str]:
 def install_smoke(args, repo: Path) -> int:
     arch = vm_arch(args.arch)
     run = Run("install-smoke", arch)
-    if arch not in ("amd64-bios", "amd64-uefi", "i386-uefi"):
+    if arch not in ("amd64-bios", "amd64-uefi"):
         run.add(
             Stage(
                 "install",
                 status="fail",
-                detail="amd64-bios, amd64-uefi or i386-uefi (arm64 has no IDE bus for the disks)",
+                detail="amd64-bios or amd64-uefi (arm64 has no IDE bus for the disks)",
             )
         )
         return run.finalize(repo)

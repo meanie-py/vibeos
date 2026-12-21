@@ -29,13 +29,12 @@ def preparation_tree(tmp_path, monkeypatch):
     repo = tmp_path / "fixture-repo"
     firmware = repo / "qemu"
     firmware.mkdir(parents=True)
-    for name in ("QEMU_EFI.fd", "efivars.fd", "OVMF32_CODE.fd", "OVMF32_VARS.fd"):
+    for name in ("QEMU_EFI.fd", "efivars.fd"):
         (firmware / name).write_bytes(bytes(4096))
     (firmware / "boot.img").write_bytes(b"fixture boot media")
-    for arch in ("i386", "amd64"):
-        build = repo / f"build-{arch}"
-        build.mkdir()
-        (build / "livecd.iso").write_bytes(b"fixture ISO media")
+    build = repo / "build-amd64"
+    build.mkdir()
+    (build / "livecd.iso").write_bytes(b"fixture ISO media")
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     trace = tmp_path / "trace"

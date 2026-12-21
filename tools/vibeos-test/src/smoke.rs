@@ -355,7 +355,6 @@ fn checks(
         "ahci_irq",
         "ata_health",
         "kernel_assert",
-        "legide",
     ] {
         let result = request(
             host,

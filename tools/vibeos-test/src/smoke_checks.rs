@@ -189,25 +189,6 @@ pub fn kernel_assert_check(text: &str) -> Value {
         )
     }
 }
-pub fn legide_check(text: &str, e: &Env) -> Value {
-    if !yes(e, "VIBEOS_QEMU_ISA_IDE") {
-        return Value::Null;
-    }
-    let problem = if !text.contains("LEGIDE_DETECT: probing") {
-        "legide never forced its probe: LEGIDE_DETECT did not reach the tripwire, or legide did not load"
-    } else if !re(r"\[DA\] PiEnumerateDevice Root\\legide\\\d+: [1-9]\d* children").is_match(text) {
-        "legide probed but reported no channel with a device (Root\\legide\\NNNN)"
-    } else {
-        return Value::Null;
-    };
-    fail(
-        "LEGIDE_NOT_ENGAGED",
-        with_tail(
-            problem,
-            tail(text, 4, |l| l.to_lowercase().contains("legide")),
-        ),
-    )
-}
 pub fn ahci_irq_check(text: &str, e: &Env) -> Value {
     if !ahci_requested(e) {
         return Value::Null;
@@ -673,7 +654,6 @@ pub fn dispatch(_root: &std::path::Path, request: &Value) -> Result<Value> {
         "smoke_check_ahci" => ahci_check(text()?, &e),
         "smoke_check_ata_health" => ata_health_check(text()?),
         "smoke_check_kernel_assert" => kernel_assert_check(text()?),
-        "smoke_check_legide" => legide_check(text()?, &e),
         "smoke_check_ahci_irq" => ahci_irq_check(text()?, &e),
         "smoke_check_net_suite_env" => json!(net_suite_env(&e, string(a, "artifact_dir")?)),
         "smoke_check_headless" => headless_check(text()?, &e),

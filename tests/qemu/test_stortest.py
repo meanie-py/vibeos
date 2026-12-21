@@ -40,7 +40,7 @@ _WRITE_CONTENT = b"vibeos wrote this through fastfat+usbstor\r\n"
 def stortest_preflight(arch: str) -> None:
     if os.environ.get("VIBEOS_QEMU_STORTEST") != "1":
         pytest.skip("requires VIBEOS_QEMU_STORTEST=1 (the STORTEST option and its stick)")
-    media_arch = {"i386-uefi": "i386", "amd64-uefi": "amd64"}.get(arch, arch)
+    media_arch = {"amd64-uefi": "amd64"}.get(arch, arch)
     freshness = check_staleness(PROJECT_DIR, media_arch)
     if not freshness.fresh:
         _record("STALE_MEDIA", list(freshness.reasons))

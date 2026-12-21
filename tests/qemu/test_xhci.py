@@ -21,7 +21,7 @@ from tests.qemu.vm import PROJECT_DIR, USB_STICK_FILE, USB_STICK_TEXT, QemuVM
 def xhci_preflight(arch: str) -> None:
     if os.environ.get("VIBEOS_QEMU_XHCI") != "1":
         pytest.skip("requires the explicit xHCI keyboard/mouse rig")
-    media_arch = {"i386-uefi": "i386", "amd64-uefi": "amd64"}.get(arch, arch)
+    media_arch = {"amd64-uefi": "amd64"}.get(arch, arch)
     freshness = check_staleness(PROJECT_DIR, media_arch)
     assert freshness.fresh, f"Rebuild {media_arch} media: {freshness.reasons}"
 
