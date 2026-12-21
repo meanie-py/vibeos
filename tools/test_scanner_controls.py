@@ -4295,6 +4295,15 @@ CONTROLS: list[Control] = [
 # Lints deliberately NOT fixture-driven, each with the reason. Anything absent
 # from both this set and CONTROLS fails test_every_lint_is_accounted_for.
 UNCOVERED: dict[str, str] = {
+    "engine_replay_targets": (
+        "it is a native Rust rule that reads the whole tree (reactos-link's engine_lib arms, "
+        "every CMakeLists.txt/*.cmake, every cell build.rs and the generator's constants.json), "
+        "so it takes no --path fixture. Its fixtures are the unit tests in "
+        "tools/vibeos-lint/src/rules/engine_replay_targets.rs: an INTERFACE-only replayed "
+        "target (`engine:wine`, `engine:c:<t>`, a c_from_compile_db target) and an undefined "
+        "c_from_compile_db target must be flagged; a sourced target, a `${n}_shims` template "
+        "family, `engine:crate:` and a target no CMakeLists spells literally must not."
+    ),
     "hidden_translation_module": (
         "it is a native Rust rule with no Python script for a Control to run. Its fixtures are "
         "the unit tests in tools/vibeos-lint/src/rules/hidden_translation_module.rs: a "
