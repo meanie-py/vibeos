@@ -2,6 +2,95 @@
 
 The closed half of the "Known bugs & flakes (live registry)" in [`vibeos-roadmap.md`](vibeos-roadmap.md). Entries were moved here **verbatim** on 2026-12-10 (docs audit) when their headline said FIXED / RESOLVED / DONE / CLOSED / RETRACTED, in their original registry order (roughly newest first). Entries the audit found fixed-but-unmarked carry a trailing "Closed by <commit> (verified 2026-12-10)" line. Nothing here is a work item; if one regresses, re-open it by moving it back to the live registry. Line numbers and "entry below/above" references inside the text refer to the old combined file.
 
+- **amd64 pool corruption in process teardown: BUGCHECK 0x1E and 0x19 (CLOSED 2026-12-20 as
+  "TLB or iomgr race, unattributed"; found 2026-12-13 by fex; smp-bringup owned).** **2 of 6 boots** that ran the appstorm32 payload
+  hit it; the 16 vdmprobe-only boots were all clean (22 payload-workload serial logs in all:
+  in a `--repeat` run, boot and payload stages are separate QEMU sessions). Both hits were
+  without a tripwire; none of the 4 clean appstorm32 boots caught anything, 1 under
+  `SPECIALPOOL=MRGN` and 2 under `SPECIALPOOL=*`, so special pool has not caught it yet.
+  Both are in MM's section teardown as a process exits. Symbolize with **ntkrnlmp.exe** (the
+  smoke boots `-smp 2`; `ntoskrnl.exe` gives wrong names at the same offsets):
+  - **Not reproduced on `67d73577b78`: 0 of 12 (2026-12-18, smp-bringup), likely fixed by
+    batch 410** (the proto-PTE demand-zero OOM path; the bisect note below predicted exactly this
+    if they shared a root). Farm `/tmp/vibeos-cli/20261218-000911-ZJQpTV-farm-all` (amd64
+    `--smp 2`, appstorm32, no tripwire). At fex's 2-of-6 rate, 0 of 12 is ~0.8% likely by chance.
+    Also 0 of 12 with the INDELETE fix below (`20261218-044526-OtjGFc-farm-all`, `3b3cd1a7a6c`).
+    Re-farm it as the regression check for any MM batch (needs build-i386 from the same tree):
+    `VIBEOS_PAYLOAD=appstorm32 ./vibeos-cli build --arch amd64 && ./vibeos-cli farm --arches amd64 --smp 2 --workers 2 --boots 12 --payload appstorm32`.
+    Expect the launcher FS/TEB hang (its own entry, ~29% of boots) among the failures until it is
+    fixed; count only bugchecks for this entry.
+  - **A related SMP race, fixed regardless (2026-12-18):** `MmGetSegmentRmap` had the C's
+    `MM_SEGMENT_INDELETE` check stubbed to `false`, so page-out on another CPU
+    (`MmPageOutPhysicalAddress` → `MmGetSectionAssociation`) could take the refcount 0 → 1 on a
+    segment `MmDereferenceSegmentWithLock` was freeing. vibeos-lint `scan_stubbed_condition` now
+    rejects that shape. Why special pool can't see an rmap use-after-free: `MrMp` entries recycle
+    through an NPAGED lookaside (depth 50) and never reach ExFreePool, so arming `pMrM` needs a
+    lookaside bypass first (as IoAllocateIrp has for `Irp `).
+  - **Another candidate cause, not shown to be this one (2026-12-18):** the amd64 and i386 TLB
+    shootdowns could skip a CPU. `KeInvalidateTlbEntry` / `KeFlushProcessTb` flush locally, then
+    call the shootdown at the caller's IRQL; a thread that migrated in between never flushed the
+    CPU it was now on (and amd64, reading its CPU mask before raising, could skip the one it
+    left). Fix: `780e28e1111`, on master since 2026-12-19.
+  - **Second candidate cause, also not shown to be this one (2026-12-18):** iomgr's I/O counters
+    (`IopUpdateOperationCount` / `IopUpdateTransferCount`, every read, write and ioctl) walked
+    PCR → PRCB → thread → process in separate loads, so on amd64 and i386 a thread migrated partway
+    added to the counters of another process, possibly one being freed. Fixed with the
+    `pinned_prcb()` conversion.
+  - **Investigation stopped (2026-12-20):** 0 of 12 on `686250dd585`, which has both race fixes
+    above but not the unmap flush below (`/tmp/vibeos-cli/20261220-102531-Qdpd3A-farm-all`; no
+    bugcheck and no `PFN_LIST_CORRUPT` in any serial log). Recorded as **"TLB or iomgr race,
+    unattributed"**. It proves neither: the corruption had already stopped reproducing before
+    those fixes (0 of 12 twice, above), so batch 410 stays a candidate too. Reopen on any
+    bugcheck in section teardown, or a `PFN_LIST_CORRUPT` with P1 `'PFNv'` (mm/freelist.rs).
+  - **Third candidate cause, also not shown to be this one (2026-12-19, found by the analyst lane):**
+    `MiRosUnmapViewOfSection` took and released the file lock without the C's `MmFlushSegment`
+    between, so a file mapping's dirty pages stayed unwritten after the last view went, until the
+    final segment dereference wrote them (later still if the cache held the segment). Flush ported;
+    kmtest `MmUnmapFlush`. The 2026-12-19 `teardown-soak` farm runs WITHOUT this fix.
+  - `0x1E` (`/tmp/vibeos-cli/20261213-085903-xTfllu-smoke-amd64`, vdmprobe+appstorm32,
+    as vdmprobe.exe exited): `MmCleanProcessAddressSpace` → `MiRosCleanupMemoryArea` →
+    `MiRosUnmapViewOfSection` → `MmUnmapViewOfSegment` → `ExFreePoolWithTag(TAG_MM_REGION)`
+    faulted (expool.rs) freeing an MM_REGION off the area's region list.
+  - `0x19` BAD_POOL_HEADER (`/tmp/vibeos-cli/20261213-112825-f35sPZ-smoke-amd64`,
+    appstorm32, after a 32-bit rundll32 exited): `MmFreeSectionPage` → `MmDeleteRmap`
+    (rmap.rs:609) → `ExFreePoolWithTag` → `exp_check_pool_blocks`. The bad header at
+    `…bd50` holds a kernel pointer in its first 8 bytes (`tag=fffffa80`): a stale
+    LIST_ENTRY-style store, landing exactly at the end of a 0x30-byte `MrMp` (rmap)
+    block. The neighbours are `MRGN` (region), `Mrea` (memory area) and `MrMp` blocks, and
+    the last 16 frees in the `[POOL]` dump are all MrMp/MRGN/Mrea. The rmap struct is 32
+    bytes, so this is not its own overflow: suspect a use-after-free of a region or rmap
+    list entry during teardown.
+  - Clean, same workload: `20261213-071932-3Y1zKu` (none), `20261213-093810-lQJ0U1` (MRGN),
+    `20261213-123810-NvoClS` and `20261213-141359-iE418P` (`*`, the latter two with
+    the HWND/process-info thunk fixes). vdmprobe only: `20261213-090528-VJ7hFh` (none, ×4),
+    `20261213-091448-CgWY07` (MRGN, ×4).
+  - Bisect marker: batch 402 (master `61e3b92c4b2`, Codex kernel-dispatch-memory-io,
+    2026-12-16) rewrote MM section paging I/O (`ntoskrnl-rust/src/mm/section.rs`, a page_io
+    MDL guard) and the PTE inlines (`ntkrnl-sys` `inline/mm.rs`, typed PTE words). Its gate
+    was clean (`20261216-115149-krqdCE`), but the hits above predate it; if the signature
+    changes after 2026-12-16, bisect across it first.
+  - Bisect marker: batch 412 (master `67477bfc6e0`, Codex kernel-token-entries,
+    2026-12-17) threads the caller's RunToken through `MiWritePage` and
+    `MmMakeSegmentResident` (`ntoskrnl-rust/src/mm/section.rs`); no logic change intended.
+    Gate clean (`20261217-042610-ONTcMP`). Batch 410 (`cce323e5b6c`) changed the
+    proto-PTE demand-zero OOM path (`ARM3/pagfault.rs`), the MmMdl 0xBE fix in
+    known-bugs-closed.md: if this entry shared that root, its hits should stop after 410.
+  - Not a cause: wow64-syswow64-exes changes no MM code; appstorm32 on amd64 is a new and
+    heavy workload (55 32-bit apps, ~26 min). The fleet's other 0x1E family (i386
+    conformance) faults in kmtest_drv.sys.
+  - Repro (needs build-i386 from the same tree): `./vibeos-cli build --arch i386`, then
+    `VIBEOS_PAYLOAD=appstorm32 ./vibeos-cli build --arch amd64`, then
+    `./vibeos-cli smoke --arch amd64 --payload appstorm32 [--tripwire "SPECIALPOOL=pMrM"]`.
+    Try `pMrM` (TAG_RMAP, C `'MrMp'`: the block the 0x19 store landed past) and `aerM`
+    (C `'Mrea'`) next. SPECIALPOOL takes a tag as the pool dump displays it, the C
+    literal's bytes reversed (`MRGN` is TAG_MM_REGION `'NGRM'`). The Rust tags rmap and
+    memory-area blocks differently from C's tag.h (`ntkrnl-sys` TAG_RMAP `'MrMp'` vs C
+    `'PAMR'`; `marea.rs` TAG_MAREA `'Mrea'` vs C `'ERAM'`), so arm the tags the dump shows,
+    not tag.h's.
+  *Closed 2026-12-20 by the user's decision to stop chasing it: 0 of 12 in smp-bringup's soak
+  (`/tmp/vibeos-cli/20261220-102531-Qdpd3A-farm-all`), the third clean 12-boot farm in a row.
+  Reopen on any bugcheck in section teardown, or a `PFN_LIST_CORRUPT` with P1 `'PFNv'`.*
+
 - **q35: the installed disk's second boot stalls starting the AHCI disk (FIXED 2026-12-19 on
   crashpad-nopool, verified by `20261219-100621-TZZ6NK`; found 2026-12-14, 3 of 3 runs).** `install-smoke --arch amd64-bios
   --target sata`: boot 2 after GUI setup parked in the AHCI disk's START. GUI setup followed
