@@ -1118,6 +1118,60 @@ tree built no rostests. So, in order:
    anywhere. **This is the rust-1.100 unblock**: hand `rust-1.100` (`240188fe016`) to its
    owner. The bump plan's §3a items (cargo build-dir layout, the ~15 hardcoded `1.92.0` pins,
    undeclared toolchain parts) are independent of all this and can land in parallel, now.
+
+   **Order: after step 6, not before (scoped 2026-12-21).** A user-mode-only D2 while the
+   kernel exists would not unblock 1.100: the hard error is `-sse,-sse2` on the *builtin*
+   i686 triple whatever the module kind, and 80 i386 kernel drivers build on that triple
+   (`cells/i386.jsonl`: 695 builtin cells = 80 kernel + 615 user, classified by
+   `build-i386/usermode-dropped.txt`; only 17 cells use `i686-kernel.json`), as do the
+   kernel-only CMake libs (cmlib, rossym, arbiter, csq, usbdex, the atapi/legide/pciidex
+   cohab). It would not be clean either: 38 of the 48 i386 cargo target-dir shards mix
+   kernel and user cells that share dependency crates, so per-kind RUSTFLAGS need a
+   shard-by-kind split, and `.cargo/config.toml`, reactos-link, `artifact_executor` and
+   `cargo_orchestrate` key the flag on (arch, frame-pointers), not kind. All of it would be
+   thrown away by step 6. The "13 shared sites" above undercounts: about 25 flag-applying
+   build sites remain outside the driver `build.rs` files.
+
+   **D2 measured 2026-12-21 (throwaway branch `d2-measure`, never landed).** Method:
+   `-sse,-sse2` dropped from every site an i386 user-mode build reaches (workspace config,
+   `cells/i386.jsonl`, `cargo-cell-args.sh`, `gcc.cmake`, `cargo_orchestrate`,
+   `artifact_executor`/reactos-link's audited flags and generic i386 rule, the rtl/cmlib/
+   cryptlib/evtlib/inflib/lsalib/rossym/libcntpr/concfg CMake); `build --arch i386
+   --usermode` (no kernel cell compiles, so the kernel side is untouched); amd64 built
+   against it. Ledger and logs: `~/vibeos-rust-staging/d2-measure/`.
+   - **It reaches the binaries.** xmm instructions before → after: ntdll 898 → 9684,
+     kernel32 898 → 5441, gdi32 996 → 3418, shell32 898 → 6557.
+   - **msvcrt was already SSE2.** 18815 → 18815 although the cell rebuilt (cache miss): its
+     xmm code is `libm::math::*` and `compiler_builtins::math::*` (lgamma, jn, sincosf,
+     tgamma...), which come from crates the flag never reached (the builtin triple's prebuilt
+     `compiler_builtins` is pentium4). i386 user mode under WoW64 has been running SSE2 code
+     all along; "no SSE in i386 user mode" was never fully true.
+   - **Finding 1, a link break D2 must carry:** with SSE2, `cnt-rust`'s `cnt_libm` turns on and
+     defines `pow`/`fmod` (`cabi/math.rs:1384`), duplicating the x87 `pow_asm.s`/`fmod_asm.s`
+     that `ntdll-cargo/build.rs` links: `duplicate symbol: _pow`, refused by link-guard. Fix:
+     drop those two from ntdll-cargo's i386 asm list, as libcntpr already does for its eleven
+     (`libcntpr.cmake:519`). `win32k-cargo/build.rs:87-88` has the same pair and goes with
+     step 6. Everything `cnt_libm` defines (atan, atan2, exp, exp2, fmod, log, log10, pow,
+     tanh, `_hypot`, and the `f` forms) must not also come from x87 asm in any user link;
+     crtmath still lists several, but no DLL links it (msvcrt is `msvcrt-crt-cargo` alone),
+     and the build linked clean with only the ntdll fix.
+   - **Finding 2, a cut-step-2 gap (fixed in `ebf7bc2b0a5`):** `build_arch: i386` payloads
+     refused a `--usermode` build-i386 ("not built from this tree"), since only a full build
+     wrote a receipt. A usermode build now records `<tree>.i386-usermode.json`.
+   - **amd64 against the SSE2 build-i386:** build ok, `smoke --ladder` WARN (pass;
+     `20261221-070206-jtyEJR`); appstorm32 52/55 (`20261221-075235-9Vwjge`), all 50
+     ratchet entries still PASS and `dxdiag`, `iexplore` newly pass (cmd, drwtsn32, msconfig
+     fail, outside the ratchet as before).
+   - **Difftests:** host `difftest` OK (`20261221-070705-ZA11HR`). The libm/musl bodies D2
+     pulls into i386 are the same Rust source the host run grades. An i686 run, the only way
+     to grade the `cfg(target_arch = "x86")` arms, does not build today: `cnt-difftest` and
+     `msvcrt-difftest` are not portable to `i686-unknown-linux-gnu` (host gcc `-m32
+     -march=i686` rejects the reference C's SSE2 intrinsics without `-msse2`;
+     `msvcrt/misc.c`'s `__i386__` path calls an undeclared `DebugBreak`; the cnt harness
+     names `_copysignf`, which cnt-rust does not define on x86). **Owed with step 7**: port
+     both harnesses to i686 (or add a `[package.metadata.difftest] target` variant).
+   - **Not measured:** arm64/FEX (no FEX build in that worktree); the real step 7 gets it
+     from the gate's `ladder:arm64-fex`.
 8. **Docs.** AGENTS.md (:13-15, :139-141, :154-155), `agent-reference.md` (:28, :280,
    :372-373, :573-580, :706), `tests/qemu/cli/README.md`, `qemu/README.md`,
    `stable-toolchain-plan.md`, `i386-apic-hal-plan.md` (archive), this file. Close the
