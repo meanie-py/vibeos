@@ -835,6 +835,40 @@ closure of the graded guests alone is 293 modules, so "linked" is no measure of 
 | A 32-bit process can start a batch file, `cmd /c`, or any system program (reg, regsvr32, rundll32, msiexec, xcopy...) | **Failed** until the closure tool's `--system32-twins`: none of the 132 system32 programs had an i386 copy in syswow64 except ~20 hand-picked applets, so `CreateProcess("x.bat")` from a 32-bit process returned error 2 (vdmprobe, below). The same call from 64-bit runs it. | **Closed** on the amd64 livecd: every Win32 system32 program now gets an i386 twin, derived from the media manifests, and configure fails if an amd64 system32 program has no i386 build. spawn32 rung 15 grades `system32\cmd.exe /c exit 7`: it passes for both widths, with all 26 ladder guests PASS (run `20261212-185320-WPiBiP`, payload boot). **Owed:** the FEX ramdisk stages only cmd.exe, since all twins there would cost ~250 MB of guest RAM. |
 | Kernel-mode conformance (the kmtest ratchet) | Runs on amd64 and arm64 already | None for user mode: it retires with the kernel |
 
+### Driver IOCTLs a 32-bit process sends: which have a 32-bit path (audit 2026-12-21)
+
+WoW64 passes `NtDeviceIoControlFile` / `NtFsControlFile` buffers through unchanged, except the
+AFD codes that `wow64_manual.rs` `Wow64pIoControl` widens in user mode. Any other IOCTL whose
+struct holds a pointer, HANDLE or SIZE_T (or a field after one) reaches the driver in the 32-bit
+layout, so the driver has to branch on `IoIs32bitProcess` (live, `iomgr-rust/src/irp.rs`).
+Audited: every driver on the amd64 media, reading the Rust each one actually builds from.
+"Caller" is the 32-bit DLL in SysWOW64 that sends it. smp-bringup owns this table.
+
+| Driver: IOCTL | What differs | 32-bit path today | 32-bit caller | Status, Next, Done when |
+|---|---|---|---|---|
+| afd: SEND, RECV, *_DATAGRAM, SELECT, EVENT_SELECT, ENUM_NETWORK_EVENTS, ACCEPT, GET_TDI_HANDLES | WSABUF arrays, poll handles, event and listen handles | yes, the WoW64 marshaller | msafd (all of Winsock) | Done; ladder `marshal32` select + sendto rungs |
+| afd: SUPER_ACCEPT | `AFD_SUPER_ACCEPT_INFO.AcceptHandle` at 4 vs 8 (20 vs 32 bytes) | **yes, from this audit** | msafd `AcceptEx` | **Done when** `marshal32`'s superaccept rung passes in the gate (0xBB0D before the marshaller). A 32-bit `AcceptEx` returns only once a client connects: marshalled IOCTLs complete synchronously (wow64-plan.md M15c) |
+| afd: the other 28 codes | none: ULONGs, `LARGE_INTEGER`, `TRANSPORT_ADDRESS`, opaque context blobs | n/a | msafd | no action |
+| **ks / portcls / usbaudio: pin create (`KsCreatePin`)** | `KSPIN_CONNECT.PinToHandle`; the data format follows at +64, read at +72 (`portcls pin_wavecyclic_cpp_h.rs:717`) | **no** | wdmaud.drv (mmixer) via ksuser, both in SysWOW64 | **Open: every 32-bit app's sound.** The struct rides in the `NtCreateFile` name, not an IOCTL, so a user-mode marshaller cannot see it as one. **Next:** widen in ks's create path on `IoIs32bitProcess`. **Done when** a 32-bit `waveOutOpen` + `waveOutWrite` plays on amd64 (a graded guest) |
+| **ks / portcls / usbaudio: KS_WRITE_STREAM / KS_READ_STREAM** | `KSSTREAM_HEADER` 48 vs 56 bytes (`Data` pointer, `_WIN64` `Reserved`); `KsProbeStreamIrp` refuses the 48-byte header | **no** | wdmaud.drv (`waveOutWrite`) | **Open**, same entry and gate as pin create |
+| ks: KS_ENABLE_EVENT; STREAM_ALLOCATOR / MASTERCLOCK properties | `KSEVENTDATA` handles; HANDLE-sized property data | no | none staged (ksproxy/DirectShow would) | Latent; fix with the KS work |
+| netstack: ICMP_ECHO_REQUEST | `ICMP_ECHO_REPLY.Data`, `Options.OptionsData` pointers: 28 vs 40 bytes | no | iphlpapi `IcmpSendEcho` (32-bit `ping`) | **Open.** Wrong TTL (0) and options from a 32-bit ping, and a 28-byte reply buffer refused. **Next:** write the 32-bit reply layout on `IoIs32bitProcess` in `tditrans.rs`. **Done when** 32-bit ping shows the TTL 64-bit ping shows |
+| netstack: TCP_QUERY_INFORMATION_EX | `Context[]` (ULONG_PTR) moves the size, 36 vs 40 | effectively yes: only the leading `TDIObjectID` is read | iphlpapi | no action |
+| cdrom: GET_CONFIGURATION | `GET_CONFIGURATION_IOCTL_INPUT.Reserved[2]` (PVOID): 16 vs 24 bytes | no: the arm is behind the unset `wow64` feature, and its `_INPUT32` binding has 8-byte pointers | not found in-tree (disc-burning apps) | **Open. Next:** fix `types_amd64.rs` `_INPUT32` to 4-byte fields, then make the arm unconditional on 64-bit |
+| fastfat: MOVE_FILE, MARK_HANDLE, INVALIDATE_VOLUMES; SCSI pass-through FORMAT filter | HANDLE fields; the pass-through CDB at 28 vs 36 | no: all four arms are behind Cargo features nothing enables | not found (defrag, backup tools) | **Open. Next:** make the arms `cfg(target_pointer_width = "64")` rather than a feature, and check each against the C |
+| cdfs: INVALIDATE_VOLUMES | bare HANDLE, length must be 8 | no (C arm never translated) | tool-only, TCB privilege | low |
+| npfs: PIPE_QUERY_CLIENT_PROCESS | `NP_CLIENT_PROCESS` pointers: 44 vs 56 | no | none found | low |
+| ramdisk: CREATE_RAM_DISK | `RAMDISK_CREATE_INPUT` union (SIZE_T, PVOID): 56 vs 72 | no; refused by its size check | kernel only | no action |
+| hidclass: GET_COLLECTION_DESCRIPTOR | preparsed blob: `HID_COLLECTION.Offsets[]` at 32 vs 48 | no | none staged: hid.dll, xinput not in SysWOW64 | Latent: becomes real when a 32-bit HID client is staged |
+| wdmaud.sys: every IOCTL | `WDMAUD_DEVICE_INFO` 352 vs 376 | no; refused cleanly by its size check | none: wdmaud.drv uses mmixer, not the legacy path | no action while mmixer is the path |
+| SCSI/ATA pass-through (scsiport, atapi, usbstor, storport via sptilib; classpnp, cdrom filters) | `DataBufferOffset` / `DataBuffer` | yes (`sptilib.rs:455`, `:689`; classpnp `class_part_b.rs:719`) | `sptiprobe` | Done |
+| mountmgr, ksecdd, beep, serial, disk/partmgr/storport/vioblk/nvme, uniata, ndisuio, ndis, usbhub/usbport, kbdclass/mouclass, hidclass's other three | none: offsets, ULONGs, `LARGE_INTEGER` | n/a | kernel32 volume APIs, advapi32 RNG, `Beep`, comm APIs, wlanconf | no action |
+| null, condrv, msfs, fs_rec, mup, pciide, blue | no user IOCTLs, or only 64-bit csrss opens them | n/a | — | no action |
+
+Order: AcceptEx (done) → **32-bit audio** (KS pin create + stream header; the largest real-app gap)
+→ ICMP reply → cdrom and fastfat arms. The audit's two non-WoW64 findings went to the
+security backlog.
+
 ### NTVDM: what retiring the i386 kernel loses for DOS and 16-bit
 
 **Decision (user, 2026-12-12): we do not carry NTVDM.** There is no DOS and no 16-bit
