@@ -55,21 +55,19 @@
     `--smp 4`, `SPECIALPOOL=Irp IRPTRACE=1`, media `e89220fcd5b`) ran 27 boots, all ok
     (amd64 13, arm64 14). Those were plain smoke boots without appstorm32, so they do not
     exercise the repro. A null result is not evidence against the bug.
-- **SMP soak: PARKED 2026-12-14 for the fleet's week-long pause; relaunch Friday.** It never
-  ran overnight. The fresh worktree's cold i386 build hit the 3h `VIBEOS_BUILD_TIMEOUT`, and
-  amd64 can't stage WoW64 without `build-i386`. Then control-plane stopped it so the integrator
-  had the host. Friday's recipe, worktree `vibeos-smp-soak` (branch `smp-soak`):
-  1. `git merge origin/master`.
-  2. Build in order, i386 first (amd64 media copies SysWOW64 from it):
-     `VIBEOS_BUILD_TIMEOUT=21600 ./vibeos-cli build --arch i386`, then amd64, then arm64.
-     The i386 build is cold-ish, so it needs more than 3h.
-  3. Farms, side by side:
-     - `farm --arches amd64,arm64 --smp 4 --minutes 600 --tripwire "SPECIALPOOL=Irp IRPTRACE=1"`;
-     - `farm --arches amd64-bios --smp 2 --minutes 600 --tripwire "IRPTRACE=1"` (the
-       re-judgement below);
-     - **plus the MM-teardown repro above**: amd64 `--smp 2` with the vdmprobe + appstorm32
-       payloads. First a base rate with no tripwire, then armed.
-  4. Then farm-report, and fix the top cluster.
+- **SMP soak: DONE 2026-12-20, clean.** Ten hours on the fixes branch `15aaddc53e7` (batch 474:
+  PCI lock, unmap/image flush, arm64 SwapBusy), farms side by side
+  (`/tmp/vibeos-cli/20261220-142250-K3pur8-farm-all`, `…-YadX3u-farm-all`):
+  - amd64 and arm64 `--smp 4`, `SPECIALPOOL=Irp IRPTRACE=1`: 540 and 545 boots, all reached
+    the desktop; no bugcheck, no special-pool or IRP-trace report.
+  - amd64-bios `--smp 2`, `IRPTRACE=1`: 652 of 653. The one failure was the harness:
+    `VM_CLEANUP_FAIL`, the QEMU guardian not confirming stop within 45 s under host load
+    (`~/vibeos-flake-farm/fails/20261220-204534-amd64-bios-VM_CLEANUP_FAIL`; the guest had
+    reached the desktop, nothing leaked). The only one in the corpus; not chased.
+  - USBSTOR_Cancel 0x19 and the TransferList entry: 0 in 653 boots. With the earlier 14,
+    the re-judgement those entries asked for is done; see the roadmap entries.
+  - The MM-teardown repro (vdmprobe + appstorm32, `--smp 2`) ran separately: 12 of 12 clean
+    on `686250dd585` (`20261220-102531-Qdpd3A-farm-all`); recorded as unattributed.
 
 ## RESUME HERE (2026-12-12)
 
@@ -85,8 +83,8 @@
   of the TDI-connect-timeout test at amd64 --smp 4.
 - **`conformance-smp`** (submitted alone, ahead of usb-starve): by-hand conformance now
   boots the gate's CPU count and records `cpus`.
-- **Still owed:** amd64-bios -smp 2 farm for the USBSTOR_Cancel 0x19 and TransferList
-  entries (stopped at 14/14 reached; it needs hundreds of boots).
+- **Done 2026-12-20:** the amd64-bios -smp 2 farm for the USBSTOR_Cancel 0x19 and
+  TransferList entries, 652 of 653 boots clean (the soak entry above).
 
 ## Earlier RESUME HERE (2026-12-10)
 
