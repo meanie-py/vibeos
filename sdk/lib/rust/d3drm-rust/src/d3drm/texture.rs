@@ -391,6 +391,17 @@ unsafe extern "C" fn d3drm_texture_load(
         return D3DRMERR_BADOBJECT;
     }
 
+    // The size comes from the file handle. Wine's C asks GetFileSizeEx about the section
+    // handle after closing the file, which works only because Wine's server gives mapping
+    // objects an fd; on Windows (and here) NtQueryInformationFile refuses a section handle
+    // with STATUS_OBJECT_TYPE_MISMATCH, so every bitmap failed with D3DRMERR_BADVALUE and the
+    // d3drm winetest dereferenced the NULL texture.
+    if GetFileSizeEx(file, core::ptr::addr_of_mut!(size)) == 0 {
+        CloseHandle(file);
+        return D3DRMERR_BADVALUE;
+    }
+    rem = size.QuadPart;
+
     mapping = CreateFileMappingW(
         file,
         core::ptr::null_mut(),
@@ -403,12 +414,6 @@ unsafe extern "C" fn d3drm_texture_load(
     if mapping.is_null() || mapping == INVALID_HANDLE_VALUE {
         return D3DRMERR_BADVALUE;
     }
-
-    if GetFileSizeEx(mapping, core::ptr::addr_of_mut!(size)) == 0 {
-        CloseHandle(mapping);
-        return D3DRMERR_BADVALUE;
-    }
-    rem = size.QuadPart;
 
     header = MapViewOfFile(
         mapping,

@@ -375,8 +375,24 @@ is a lead.
       pairs moved to the safe tables (wow64-rust unsafe 1149 -> 1129). user32hooks32 run
       `20261221-113000-yPV9Bl`: no WoW64 marshaller lines at all; win 61,314/180, input
       5,374/407, msg 29,956/590.
-      Next: why d3d11 (the sweep's one timeout), dxgi and d3drm's main test crash; the 107
-      winevent sequence mismatches in msg, against a native amd64 run of the same tests.
+      Done 2026-12-21: d3drm's main test crashed on a NULL texture because every bitmap load
+      failed D3DRMERR_BADVALUE: d3drm (Wine's C, kept in the Rust) asked GetFileSizeEx about
+      the section handle, which only Wine's server allows; texture.rs now sizes the file
+      handle. dxgi_winetest imports d3d10_1, which the payload never staged; the loader
+      skipped the import and the call jumped to its hint RVA (0x3627c). Run
+      `20261221-123739-YDTPs4`: d3drm 24,633 checks, 6 failures (was a crash); dxgi gets
+      through d3d10_1 and on.
+      Next: dxgi now faults in test_cursor_clipping: the display offers one mode, so the
+      test's search for a different mode runs past its array (garbage format/scaling in the
+      fixmes, then a NULL output). That is the owed multi-mode display driver, not dxgi.
+      dxgi also reaches D3DKMTEscape (262 lines) and D3DKMTCreateDCFromMemory (2) with no
+      WoW64 marshaller. d3d11 times out in the sweep's enumerate step (one START_TEST, so the
+      enumerate runs the whole suite on llvmpipe); rerun it with `--single` /
+      WINETEST_NO_MT_D3D and a longer timeout to tell slow from hung. ntdll's PSEH-clang
+      loader skips a missing import and leaves its IAT slots unbound (ldrpe.rs, "Skipping
+      missing import"), so the first call jumps to a hint RVA; an unbound slot should trap
+      naming the import. Then the 107 winevent sequence mismatches in msg, against a native
+      amd64 run of the same tests.
       Done when: both probes show no WoW64 marshaller lines, and each fixed row is out of the
       wow64_thunk_coverage baseline.
   - ReactOS commits past the cursor (539b424a612..d352c31cca0, 49 commits): STARTED 2026-12-19.
