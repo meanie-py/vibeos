@@ -969,6 +969,18 @@ ladder guests, `mkramdisk.sh`'s FEX staging for arm64, and the `build_arch: i386
   `[WT]` lines against `tools/conformance-baseline/amd64/wow64-winetest.txt` (class 50,
   wsprintf 0, measured on gate `20261220-170429-tnHZrA`). msxml3 and the `portwinetest` set
   are still owed as `build_arch: i386` variants.
+- **Merged with `i386-gate-lanes`** (2026-12-20, branch `wow64-test-tree`): the lanes are
+  `gate_run::PAYLOAD_LANES`, parallel and scheduled per lane (`.cache/<lane>-last-green.json`,
+  `VIBEOS_GATE_<LANE>=always|never`). `wow64-wine:amd64` (payload `wow64winetest`: the whole
+  i386 user32 suite plus the apitest sweep runner under WoW64) joins appstorm32 as the second,
+  daily: 667 s on gate `20261220-202537-uqiE7S`, graded by
+  `tools/payloads/wow64winetest/ratchet-amd64.txt` (7 of 21 subtests pass). The gate builds
+  user32_winetest in the i386 TEST TREE (`build --test-tree`, build-i386-tests), never in
+  build-i386, and wow64cpu stages it from there. Owed: user32 msg, sysparams and win hang under
+  WoW64 (each hit the sweep's 120 s kill on gate `20261220-195317-kk5Kc4`) and are skipped in
+  the payload's build.sh; the 14 failing subtests.
+- Both lanes on one gate (i386+amd64, `--no-build`, both forced): 17m08s against ~4 min without
+  them, all overlapped; appstorm32 is the long pole (985 s).
 - P3's stretch starts when batch 476 lands.
 
 As first written (before the above):
