@@ -478,9 +478,72 @@ pub fn conformance(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value>
             .take(6)
             .collect()
     }
+    let (detail_dir, signature) = if ok {
+        (Value::Null, String::new())
+    } else {
+        conformance_signature(&output)
+    };
     Ok(
-        json!({"arch":format!("conf:{arch}"),"verdict":if ok{"PASS"}else{"RATCHET"},"classification":if ok{""}else{"CONFORMANCE_RED"},"ok":ok,"retryable":!ok,"seconds":start.elapsed().as_secs_f64(),"run_dir":root,"salient":if salient.is_empty(){if ok{String::new()}else{format!("conformance exited {}",cp["returncode"])}}else{salient.join("; ")}}),
+        json!({"arch":format!("conf:{arch}"),"verdict":if ok{"PASS"}else{"RATCHET"},"classification":if ok{""}else{"CONFORMANCE_RED"},"ok":ok,"retryable":!ok,"seconds":start.elapsed().as_secs_f64(),"run_dir":root,"detail_dir":detail_dir,"signature":signature,"salient":if salient.is_empty(){if ok{String::new()}else{format!("conformance exited {}",cp["returncode"])}}else{salient.join("; ")}}),
     )
+}
+/// A red conformance round's run dir (its `summary:` line) and its signature: the ratchet
+/// signatures conformance_run recorded in that summary.json (cli_report::
+/// conformance_signatures), then each co-booted probe that went red. Two CONFORMANCE_REDs
+/// with different causes (an MmMdl wedge, the tebswitch32 probe hang) must not read alike.
+fn conformance_signature(output: &str) -> (Value, String) {
+    let summary = output
+        .lines()
+        .find_map(|l| l.trim().strip_prefix("summary: "))
+        .map(|p| PathBuf::from(p.trim()));
+    let mut sigs: Vec<String> = summary
+        .as_ref()
+        .and_then(|p| fs::read(p).ok())
+        .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
+        .map(|v| {
+            v["sigs"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|s| s.as_str().map(str::to_owned))
+                .collect()
+        })
+        .unwrap_or_default();
+    sigs.extend(
+        output
+            .lines()
+            .filter_map(|l| l.trim().strip_prefix("CO-BOOTED PROBE RED: "))
+            .map(|p| format!("probe {}", p.trim())),
+    );
+    let dir = summary
+        .and_then(|p| p.parent().map(Path::to_path_buf))
+        .map_or(Value::Null, |d| json!(d));
+    (dir, sigs.join("; "))
+}
+/// The net suite's failing tests, by name: a missing echo-back, a TDI self-test and a
+/// winsock round trip are three different receive-path symptoms, all NET_FLAKE.
+fn net_signature(output: &str) -> String {
+    let rows: Vec<(&str, bool)> = output
+        .lines()
+        .filter_map(|l| {
+            let (rest, error) = match l.strip_prefix("FAILED ") {
+                Some(r) => (r, false),
+                None => (l.strip_prefix("ERROR ")?, true),
+            };
+            let name = rest.split(" - ").next().unwrap_or(rest);
+            let name = name.rsplit("::").next().unwrap_or(name).trim();
+            Some((name, error && rest.contains("Timeout (>")))
+        })
+        .collect();
+    // Every test erroring on the fixture timeout is one event: the VM never came up for the
+    // suite (a host-side launch problem), not N network failures.
+    if !rows.is_empty() && rows.iter().all(|(_, t)| *t) {
+        return format!("fixture timeout ({} tests)", rows.len());
+    }
+    let mut names: Vec<&str> = rows.iter().map(|(n, _)| *n).collect();
+    names.sort_unstable();
+    names.dedup();
+    names.join(", ")
 }
 pub fn stortest(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     let root = PathBuf::from(s(a, "root", ""));
@@ -626,7 +689,7 @@ pub fn net(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         .unwrap_or("");
     let starved = !ok && host.call("gate_starved", json!({"text":output}))? == true;
     Ok(
-        json!({"arch":"net","verdict":if ok{"OK"}else{"FAIL"},"classification":if ok{""}else if starved{"HOST_STARVED"}else{"NET_FLAKE"},"ok":ok,"retryable":!ok,"seconds":start.elapsed().as_secs_f64(),"run_dir":root,"salient":if ok{""}else if starved{"net lane never booted — queued on host CPU leases the whole run (§9.84); `vibeos-cli ps` names the holder"}else{summary.trim_matches(['=',' '])}}),
+        json!({"arch":"net","verdict":if ok{"OK"}else{"FAIL"},"classification":if ok{""}else if starved{"HOST_STARVED"}else{"NET_FLAKE"},"signature":if ok{String::new()}else{let n=net_signature(&output);if n.is_empty(){String::new()}else{format!("NET_FLAKE {n}")}},"ok":ok,"retryable":!ok,"seconds":start.elapsed().as_secs_f64(),"run_dir":root,"salient":if ok{""}else if starved{"net lane never booted — queued on host CPU leases the whole run (§9.84); `vibeos-cli ps` names the holder"}else{summary.trim_matches(['=',' '])}}),
     )
 }
 pub fn build(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
@@ -1085,5 +1148,36 @@ mod run_door_tests {
         let out = format!("build i386 OK\nfull log:  {}\nexit 0\n", dir.path().join("full.log").display());
         assert_eq!(run_door(&out), json!("native"));
         assert_eq!(run_door("no run dir here\n"), Value::Null);
+    }
+}
+
+#[cfg(test)]
+mod first_attempt_signature_tests {
+    use super::*;
+    #[test]
+    fn a_red_conformance_round_signs_with_its_ratchet_and_its_red_probes() {
+        let d = tempfile::tempdir().unwrap();
+        let summary = d.path().join("summary.json");
+        fs::write(&summary, json!({"sigs":["MmMdl: OK -> TIMEOUT"]}).to_string()).unwrap();
+        let out = format!(
+            "conformance kmtest amd64 — launched=61\n  results: x\n  summary: {}\n  \
+             CO-BOOTED PROBE RED: tebswitch32: PROBE_HUNG: started, never printed its done line\n",
+            summary.display()
+        );
+        let (dir, sig) = conformance_signature(&out);
+        assert_eq!(dir, json!(d.path()));
+        assert_eq!(
+            sig,
+            "MmMdl: OK -> TIMEOUT; probe tebswitch32: PROBE_HUNG: started, never printed its done line"
+        );
+    }
+    #[test]
+    fn the_net_suite_signs_by_failing_test_and_a_dead_fixture_is_one_event() {
+        let out = "FAILED tests/qemu/test_net.py::test_outbound_tcp_client - AssertionError: x\n\
+                   FAILED tests/qemu/test_net.py::test_tdi_selftest_roundtrip - y\n";
+        assert_eq!(net_signature(out), "test_outbound_tcp_client, test_tdi_selftest_roundtrip");
+        let dead = "ERROR tests/qemu/test_net.py::test_boot_with_nic - Failed: Timeout (>600.0s) f\n\
+                    ERROR tests/qemu/test_net.py::test_dns_resolve - Failed: Timeout (>600.0s) f\n";
+        assert_eq!(net_signature(dead), "fixture timeout (2 tests)");
     }
 }
