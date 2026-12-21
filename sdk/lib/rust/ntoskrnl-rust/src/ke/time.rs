@@ -141,7 +141,7 @@ unsafe fn KeUpdateSystemTimeImpl(
     Increment: ULONG,
     Irql: KIRQL,
 ) {
-    let Prcb = KeGetCurrentPrcb();
+    let Prcb = ntkrnl_sys::cpu::pinned_prcb();
     let mut InterruptTime: ULARGE_INTEGER = core::mem::zeroed();
     let OldTickOffset: LONG;
 
@@ -221,7 +221,7 @@ pub unsafe extern "system" fn KeUpdateRunTime(
     Irql: KIRQL,
 ) {
     let Thread = PsGetCurrentThread();
-    let Prcb = KeGetCurrentPrcb();
+    let Prcb = ntkrnl_sys::cpu::pinned_prcb();
 
     if (*Prcb).SkipTick != 0 {
         (*Prcb).SkipTick = 0u8;

@@ -15,9 +15,9 @@ fn main() {
     };
 
     let link_order: &[&str] = match arch.as_str() {
-        "x86" => &["dll/win32/jscript/jsglobal_t.o", "dll/win32/jscript/jscript_classes_r.o", "body", "engine:uuid", "engine:wine", "engine:crate:wine-rust::TRUE", "engine:oldnames", "engine:c:wine_dll_register", "engine:crate:wine-dll-register-rust::TRUE", "import:user32", "import:ole32", "import:oleaut32", "import:advapi32", "import:msvcrt", "import:kernel32", "import:ntdll"],
-        "x86_64" => &["dll/win32/jscript/jsglobal_t.o", "dll/win32/jscript/jscript_classes_r.o", "body", "engine:uuid", "engine:wine", "engine:crate:wine-rust::TRUE", "engine:oldnames", "engine:c:wine_dll_register", "engine:crate:wine-dll-register-rust::TRUE", "import:user32", "import:ole32", "import:oleaut32", "import:advapi32", "import:msvcrt", "import:kernel32", "import:ntdll"],
-        "aarch64" => &["dll/win32/jscript/jsglobal_t.o", "dll/win32/jscript/jscript_classes_r.o", "body", "engine:uuid", "engine:wine", "engine:crate:wine-rust::TRUE", "engine:oldnames", "engine:c:wine_dll_register", "engine:crate:wine-dll-register-rust::TRUE", "import:user32", "import:ole32", "import:oleaut32", "import:advapi32", "import:msvcrt", "import:kernel32", "import:ntdll"],
+        "x86" => &["dll/win32/jscript/jsglobal_t.o", "dll/win32/jscript/jscript_classes_r.o", "body", "engine:uuid", "engine:crate:wine-rust::TRUE", "engine:oldnames", "engine:crate:wine-dll-register-rust::TRUE", "import:user32", "import:ole32", "import:oleaut32", "import:advapi32", "import:msvcrt", "import:kernel32", "import:ntdll"],
+        "x86_64" => &["dll/win32/jscript/jsglobal_t.o", "dll/win32/jscript/jscript_classes_r.o", "body", "engine:uuid", "engine:crate:wine-rust::TRUE", "engine:oldnames", "engine:crate:wine-dll-register-rust::TRUE", "import:user32", "import:ole32", "import:oleaut32", "import:advapi32", "import:msvcrt", "import:kernel32", "import:ntdll"],
+        "aarch64" => &["dll/win32/jscript/jsglobal_t.o", "dll/win32/jscript/jscript_classes_r.o", "body", "engine:uuid", "engine:crate:wine-rust::TRUE", "engine:oldnames", "engine:crate:wine-dll-register-rust::TRUE", "import:user32", "import:ole32", "import:oleaut32", "import:advapi32", "import:msvcrt", "import:kernel32", "import:ntdll"],
         _ => unreachable!(),
     };
 

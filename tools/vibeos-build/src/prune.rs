@@ -9,7 +9,7 @@
 //! A worktree is protected, most-protective first, when it is the current tree (unless
 //! `--self`), the merge-queue integration tree (unless opted in), has a live QEMU, has a
 //! running compiler/linker/ninja, or was touched inside the idle window. Only
-//! [`PRUNE_RELDIRS`] are ever candidates — never source, never the worktree itself.
+//! what [`prunable`] lists is ever a candidate — never source, never the worktree itself.
 use crate::{Error, Result};
 use serde_json::{json, Value};
 use std::collections::{BTreeSet, HashSet};
@@ -23,13 +23,33 @@ use std::process::Command;
 pub const LOCK_DIR: &str = "/tmp/vibeos-qemu-locks";
 
 /// Per-worktree dirs treated as disposable build scratch.
-pub const PRUNE_RELDIRS: [&str; 5] = [
+pub const PRUNE_RELDIRS: [&str; 8] = [
     "build-i386",
     "build-amd64",
     "build-arm64",
+    // `build --test-tree` dirs: payload test exes, rebuilt by the same command.
+    "build-i386-tests",
+    "build-amd64-tests",
+    "build-arm64-tests",
     "sdk/lib/rust/target",
     "ntoskrnl/rust-kernel-target",
 ];
+
+/// What a full prune counts and deletes in one worktree: PRUNE_RELDIRS and the tools' cargo
+/// trees, `.cache/<tool>/{target,test-target}` (29-61 GiB a worktree on 2026-12-20, which the
+/// preview left out). Not vibeos-bench's: a benchmark runs from its target, and no gate here
+/// would see it.
+fn prunable(worktree: &Path) -> Result<Vec<PathBuf>> {
+    let mut dirs: Vec<PathBuf> = PRUNE_RELDIRS.iter().map(|r| worktree.join(r)).collect();
+    dirs.retain(|d| d.exists());
+    let bench = worktree.join(".cache/vibeos-bench");
+    dirs.extend(
+        crate::trim::tool_target_roots(worktree)?
+            .into_iter()
+            .filter(|t| !t.starts_with(&bench)),
+    );
+    Ok(dirs)
+}
 
 /// Walkers for the fleet survey: enough outstanding metadata reads to keep the disk's
 /// queue full; more only adds contention on the shared queue.
@@ -642,23 +662,22 @@ pub fn plan(r: &PlanRequest) -> Result<Plan> {
     };
     // Every prunable dir of every worktree, measured in one parallel survey; that walk also
     // yields the newest-descendant mtime the idle gate needs, so it is not walked twice.
-    let roots: Vec<PathBuf> = r
+    let by_worktree: Vec<Vec<PathBuf>> = r
         .worktrees
         .iter()
-        .flat_map(|wt| PRUNE_RELDIRS.iter().map(move |rel| wt.join(rel)))
-        .filter(|d| d.exists())
-        .collect();
+        .map(|wt| prunable(wt))
+        .collect::<Result<_>>()?;
+    let roots: Vec<PathBuf> = by_worktree.concat();
     let mut usage: std::collections::HashMap<PathBuf, Usage> = std::collections::HashMap::new();
     for (d, u) in roots.iter().zip(survey(&roots, SURVEY_THREADS)) {
         let u = u.map_err(|e| refused(format!("cannot measure {}: {e}", d.display())))?;
         usage.insert(d.clone(), u);
     }
     let mut candidates = Vec::new();
-    for wt in &r.worktrees {
+    for (wt, found) in r.worktrees.iter().zip(by_worktree) {
         let mut dirs = Vec::new();
         let mut newest: Option<f64> = None;
-        for rel in PRUNE_RELDIRS {
-            let d = wt.join(rel);
+        for d in found {
             if let Some(u) = usage.get(&d) {
                 dirs.push((d.clone(), u.bytes));
                 if min_age > 0.0 {
@@ -1140,6 +1159,27 @@ mod tests {
         assert_eq!(
             active_build_worktrees(&proc, canon, &host, &lanes).unwrap(),
             [resolve(&lanes[1])].into_iter().collect()
+        );
+    }
+
+    #[test]
+    fn the_tools_cargo_trees_are_counted_but_not_the_benchmarks() {
+        let tmp = tempfile::tempdir().unwrap();
+        let lane = tmp.path().join("lane");
+        for d in ["vibeos-lint/test-target", "vibeos-build/target", "vibeos-bench/target", "facts"] {
+            fs::create_dir_all(lane.join(".cache").join(d)).unwrap();
+            fs::write(lane.join(".cache").join(d).join("obj"), "x").unwrap();
+        }
+        fs::create_dir_all(lane.join("build-i386")).unwrap();
+        let mut got = prunable(&lane).unwrap();
+        got.sort();
+        assert_eq!(
+            got,
+            [
+                lane.join(".cache/vibeos-build/target"),
+                lane.join(".cache/vibeos-lint/test-target"),
+                lane.join("build-i386"),
+            ]
         );
     }
 

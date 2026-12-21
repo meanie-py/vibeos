@@ -36,7 +36,7 @@ pub unsafe extern "system" fn KeReleaseSpinLock(SpinLock: PKSPIN_LOCK, OldIrql: 
 pub unsafe extern "C" fn KeAcquireQueuedSpinLock(LockNumber: KSPIN_LOCK_QUEUE_NUMBER) -> KIRQL {
     let mut OldIrql: KIRQL = 0;
     KeRaiseIrql(DISPATCH_LEVEL, &mut OldIrql);
-    let prcb = KeGetCurrentPrcb();
+    let prcb = ntkrnl_sys::cpu::pinned_prcb();
     KxAcquireSpinLock((*prcb).LockQueue[LockNumber as usize].Lock as *mut _);
     OldIrql
 }
@@ -48,7 +48,7 @@ pub unsafe extern "C" fn KeAcquireQueuedSpinLockRaiseToSynch(
 ) -> KIRQL {
     let mut OldIrql: KIRQL = 0;
     KeRaiseIrql(SYNCH_LEVEL, &mut OldIrql);
-    let prcb = KeGetCurrentPrcb();
+    let prcb = ntkrnl_sys::cpu::pinned_prcb();
     KxAcquireSpinLock((*prcb).LockQueue[LockNumber as usize].Lock as *mut _);
     OldIrql
 }
@@ -83,7 +83,7 @@ pub unsafe extern "C" fn KeReleaseQueuedSpinLock(
     LockNumber: KSPIN_LOCK_QUEUE_NUMBER,
     OldIrql: KIRQL,
 ) {
-    let prcb = KeGetCurrentPrcb();
+    let prcb = ntkrnl_sys::cpu::pinned_prcb();
     KxReleaseSpinLock((*prcb).LockQueue[LockNumber as usize].Lock as *mut _);
     KeLowerIrql(OldIrql);
 }
@@ -105,7 +105,7 @@ pub unsafe extern "C" fn KeTryToAcquireQueuedSpinLockRaiseToSynch(
 
     #[cfg(feature = "smp")]
     {
-        let prcb = KeGetCurrentPrcb();
+        let prcb = ntkrnl_sys::cpu::pinned_prcb();
         KeTryToAcquireSpinLockAtDpcLevel((*prcb).LockQueue[LockNumber as usize].Lock)
     }
 
@@ -126,7 +126,7 @@ pub unsafe extern "C" fn KeTryToAcquireQueuedSpinLock(
 
     #[cfg(feature = "smp")]
     {
-        let prcb = KeGetCurrentPrcb();
+        let prcb = ntkrnl_sys::cpu::pinned_prcb();
         KeTryToAcquireSpinLockAtDpcLevel((*prcb).LockQueue[LockNumber as usize].Lock) as LOGICAL
     }
 

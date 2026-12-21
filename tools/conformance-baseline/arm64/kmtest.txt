@@ -381,12 +381,15 @@ RtlUtf8 OK pass=16 fail=0 skip=0 exit=0
 SeInheritance OK pass=0 fail=0 skip=1 exit=0
 SeLogonSession OK pass=4 fail=0 skip=0 exit=0
 SeQueryInfoToken OK pass=76 fail=0 skip=0 exit=0
+# 2026-12-21: TcpIpConnect assertion lines moved with upstream b35e84f17f (74 lines of new
+#   address-query checks above them): connect.c:233-237 are now 307-311, the same five
+#   return-address checks, still failing. The failure count stays 5.
 TcpIpConnect OK pass=33 fail=5 skip=0 exit=0
-    assert connect.c:233
-    assert connect.c:234
-    assert connect.c:235
-    assert connect.c:236
-    assert connect.c:237
+    assert connect.c:307
+    assert connect.c:308
+    assert connect.c:309
+    assert connect.c:310
+    assert connect.c:311
 SeTokenFiltering OK pass=11 fail=0 skip=0 exit=0
 ZwAllocateVirtualMemory OK pass=570 fail=3 skip=0 exit=0
     assert ZwAllocateVirtualMemory.c:145
@@ -444,3 +447,5 @@ TcpIpTdi OK pass=31 fail=4 skip=0 exit=0
 ExPushLock OK pass=1134 fail=0 skip=0 exit=0
 IoDeviceProperty OK pass=653 fail=0 skip=0 exit=0
 CcZeroData OK pass=44 fail=0 skip=0 exit=0
+MmUnmapFlush OK pass=12 fail=0 skip=0 exit=0
+MmFlushImage OK pass=15 fail=0 skip=0 exit=0

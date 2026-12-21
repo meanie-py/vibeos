@@ -224,7 +224,7 @@ pub unsafe extern "system" fn InitiateSystemShutdownExW(
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn InitiateShutdownW(
+pub extern "system" fn InitiateShutdownW(
     lpMachineName: LPWSTR,
     lpMessage: LPWSTR,
     dwGracePeriod: DWORD,

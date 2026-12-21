@@ -4,12 +4,16 @@
 # so these suites say whether it answers honestly (a device that works, or a clean
 # failure) rather than one that half-works.
 #
-# The list is olewinetest's gen_suites.py pointed at these suites; see that payload for
-# why children start on C:.
+# The list is olewinetest's gen_suites.py pointed at these suites (build.sh); see that payload
+# for why children start on C:.
+#
+# wined3d refuses the system opengl32 (GL 1.1, no shaders), and a suite without a device SKIPS and
+# still exits 0, so Mesa softpipe is staged beside the exes (tools/mesa/build-mesa.sh), as in
+# d3dx9winetest. Runs before 2026-12-19 had no Mesa: their d3d11/dxgi/d2d1 passes are mostly skips.
 name: d3dwinetest
 description: Wine d3d11 + dxgi + d2d1 + dwrite conformance suites under the apitest sweep runner
 
-build_hint: "tools/payloads/apitest/build.sh {arch} && ./vibeos-cli build --arch {arch} --rostests --keep-going && python3 tools/payloads/olewinetest/gen_suites.py --arch {arch} --suites d3d11,dxgi,d2d1,dwrite --register '' --out-dir tools/payloads/d3dwinetest"
+build_hint: "bash tools/payloads/apitest/build.sh {arch} && ./vibeos-cli build --arch {arch} --winetests 'd3d11 dxgi d2d1 dwrite' && bash tools/payloads/d3dwinetest/build.sh {arch}"
 
 binaries:
   - src: tools/payloads/apitest/apitest-sweep-{arch}.exe
@@ -29,10 +33,20 @@ binaries:
     dest: bin/d2d1_winetest.exe
   - src: build-{arch}/modules/rostests/winetests/dwrite/dwrite_winetest.exe
     dest: bin/dwrite_winetest.exe
+  - src: .cache/mesa/{arch}/opengl32.dll
+    dest: bin/opengl32.dll
+  - src: .cache/mesa/{arch}/libgallium_wgl.dll
+    dest: bin/libgallium_wgl.dll
+  - src: .cache/mesa/{arch}/libz-1.dll
+    dest: bin/libz-1.dll
 
 test:
   launch_marker: "[APITEST-SWEEP] done"
-  # dwrite's font test runs up to 1800s (gen_suites SLOW_SUITES) and prints only its
-  # failures and a summary, so serial silence through it is not a wedge.
-  launch_idle_secs: 2000
-  launch_drain_secs: 7200
+  # d3d11 may run for 5400s (build.sh) and dwrite's font test for 1800s, printing only
+  # failures and a summary, so serial silence through them is not a wedge.
+  launch_idle_secs: 5500
+  launch_drain_secs: 10800
+  # Skip winlogon's i386 check apps: osk and magnify took 45% of the one vCPU (2026-12-20).
+  quiet: true
+  # Mesa's image and softpipe's tile caches exhaust the 512M default (see modrun/payload.yaml).
+  vm_memory: 1536M

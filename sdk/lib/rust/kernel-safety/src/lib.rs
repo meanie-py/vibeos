@@ -10,6 +10,7 @@ pub use workers::WorkerCounts;
 mod charge;
 pub use charge::{Account, Charge};
 mod rundown;
+pub mod wow64;
 pub use ownership::{
     Callback, CaptureError, CapturedUnicode, NameError, ObRef, ObjectReferences, PoolBox, PoolBuffer,
     Retired, TaggedPool, TerminatedUnicode,
@@ -29,7 +30,7 @@ mod models;
 #[path = "../tests/native/mod.rs"]
 mod native;
 #[cfg(any(test, kani))]
-use native::{base, constants, ddk, driver_ddk, guards, inline, intrusive, ke, probe, token};
+use native::{base, bugcodes, constants, ddk, driver_ddk, guards, inline, intrusive, ke, probe, token};
 
 /// A snapshot of UNICODE_STRING fields. Both lengths are bytes.
 #[derive(Clone, Copy)]

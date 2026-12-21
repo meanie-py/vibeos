@@ -1,6 +1,8 @@
 # Retiring the C from the tree
 
 Status: DRAFT, 2026-12-19. Roadmap: Phase 1 item 9. Measured on master `af42ac4e654`, by reading; nothing was built.
+Owner: proposed only, see the end. **Next:** the user reviews upstream-sync's plan (the rest of stage 0 landed 2026-12-19), then
+stage 1. **Done when** the last stage below is. No C has been deleted under this plan yet.
 
 This plan covers when a C file may be deleted, in what order, and how we know we are finished. It relies on two others and does not repeat them:
 
@@ -36,7 +38,7 @@ Three warnings about these numbers:
 - **The registry is not proof that a file is unused.** 1,022 of its rows on disk say the file is also compiled somewhere, and 788 name no Rust
   file. It is a work list.
 - **The 2,329 are not all translated.** Some were never built here. The largest group is `sdk/lib/crt`, about 600 files. lint-rs's branch
-  `twin-oracle-root` adds 205 rows to the registry, which leaves about 2,100. With slightly
+  `twin-oracle-root` (landed, `db51e953554`) adds 205 rows to the registry, which leaves about 2,100. With slightly
   different filters, its owner sorted 1,980 of them by a text search and the i386 build. This is a work list too:
 
   | Group | Files |
@@ -85,9 +87,9 @@ upstream-sync's plan has the full inventory. The outcome for each:
 |---|---|
 | `c_oracle.cmake` (the `<target>_c` builds) | Reads the oracle root. Skipped when no root is set |
 | difftest crates, 18 | Read the oracle root |
-| C-comparison lints, about 42 | Read the oracle root. A missing C file is a finding. Built on `twin-oracle-root`, not landed |
+| C-comparison lints, about 42 | Read the oracle root. A missing C file is a finding. Landed (`db51e953554`) |
 | Tools that read the objects of `msvcrt_static` and the `ucrtbase` reference libraries | See "The CRT reference C" |
-| `port-audit` | No longer reads unused C. Built on `port-audit-coverage`, not landed |
+| `port-audit` | No longer reads unused C. Landed (`51cd088dc4e`) |
 | `flipped_upstream_drift.py`, `upstream_triage.py`, `wine_pin.py` | Retired. `codegen upstream` replaces them |
 | `tools/c_twin.py`, `tools/cnt/farm.py` | Not in upstream-sync's list. `c_twin.py` searches only tracked C files, so after deletion it finds nothing and says nothing. Point both at the root or retire them |
 | `lost_fns` and `sign_compare` (binary lints) | They use the `<target>_c` builds. To check: whether they read C any other way |
@@ -159,16 +161,17 @@ need Rust 1.100. Most of the 42,541 lines that `port-audit` calls plumbing are t
 **Trampolines for `...` functions (78 files).** These are C functions that take variable arguments and pass them to Rust.
 
 - **They don't have to wait for Rust 1.100.** `va_entry!` in `varargs-rust` already defines such functions in Rust on 1.92, with a small
-  assembly thunk for each arch. msvcrt uses it, so the remaining files could move now.
+  assembly thunk for each arch. msvcrt uses it, so the remaining files could move now. On
+  2026-12-21, 20 of them did (`9c573aa7054`, `2402160b1b7`); 51 are left.
 - **What 1.100 changes.** It lets Rust define these functions directly. The thunks and most of `varargs-rust` can then go.
-- **Recommendation:** convert only the files that block something, and do the rest once, after the bump. The bump itself waits for the i386 kernel to
+- **Recommendation:** convert only the files that block something, and do the rest once, after the bump. The bump itself waits for the i386 kernel (owner: `research`) to
   retire and for the `-sse` flags to go (`rust-1.100-bump-plan.md`).
 
 ## Stages
 
 | | Work | Done when |
 |---|---|---|
-| 0 | Land `twin-oracle-root` and `port-audit-coverage`. The user reviews upstream-sync's plan | Both on master |
+| 0 | Land `twin-oracle-root` and `port-audit-coverage` (**done 2026-12-19**: `db51e953554`, `51cd088dc4e`). The user reviews upstream-sync's plan | Both on master |
 | 1 | Sort the files with no registry row: translated, never built, or still compiled. Build the map | The map check passes with no unknown files |
 | 2 | The user creates the tag. Build `upstream oracle`, then switch every reader to the root | With the C still in the tree, all checks give the same result from the root |
 | 3 | Pilot: delete the C of three modules, one at a time | All three are out, and the deliberate break below makes the gate fail |

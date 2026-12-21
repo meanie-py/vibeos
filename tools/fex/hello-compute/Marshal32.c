@@ -120,6 +120,12 @@
 #define M32_FAIL_SENDTO_COUNT 0xBB08 /* ...succeeded but sent the wrong length */
 #define M32_FAIL_SENDTO_BIND  0xBB09 /* the implicit bind never happened */
 #define M32_FAIL_SENDTO_GUARD 0xBB0A /* something wrote past the guest's sockaddr */
+#define M32_FAIL_SACC_NTDLL   0xBB0B /* couldn't resolve NtDeviceIoControlFile */
+#define M32_FAIL_SACC_SETUP   0xBB0C /* sockets/bind/event for the AcceptEx rung failed */
+#define M32_FAIL_SACC_HANDLE  0xBB0D /* a bound AcceptHandle was not found: the handle was misread */
+#define M32_FAIL_SACC_BADH    0xBB0E /* an invalid AcceptHandle was not reported as one */
+#define M32_FAIL_GETCFG       0xBB0F /* IOCTL_CDROM_GET_CONFIGURATION refused the caller's input layout */
+#define M32_FAIL_MARKH        0xBB10 /* fastfat FSCTL_MARK_HANDLE refused the caller's input layout */
 #define M32_PASS              0x600D
 
 static void Report(const char *msg)
@@ -1327,6 +1333,233 @@ static int CheckSocketSendTo(void)
     return 0;
 }
 
+/* ---------------------------------------------------------------------------
+ * IOCTL_AFD_SUPER_ACCEPT (AcceptEx): AFD_SUPER_ACCEPT_INFO carries a HANDLE
+ * after two BOOLEANs, so the guest's 20-byte struct puts AcceptHandle at 4 and
+ * the lengths at 8/12/16, where the 64-bit one has them at 8 and 16/20/24.
+ * Read unwidened, afd takes {ReceiveDataLength, LocalAddressLength} as the
+ * handle.
+ *
+ * Network-free and never pends. msafd's AcceptEx refuses a bound accept socket
+ * before the IOCTL, so this issues the IOCTL itself: afd looks the
+ * AcceptHandle up FIRST (listen.rs AfdSuperAccept), then refuses an accept
+ * socket that is already bound with STATUS_INVALID_PARAMETER. That status is
+ * only reachable through a correctly read handle. The second leg passes a
+ * handle that names nothing and wants STATUS_INVALID_HANDLE, so a marshaller
+ * that rejected every payload as malformed (also STATUS_INVALID_PARAMETER)
+ * cannot pass the first leg by accident. A fresh accept socket would instead
+ * pend until a client connects, which the ladder must never wait on.
+ * ------------------------------------------------------------------------ */
+typedef struct
+{
+    BOOLEAN SanActive;
+    BOOLEAN FixAddressAlignment;
+    HANDLE  AcceptHandle;
+    ULONG   ReceiveDataLength;
+    ULONG   LocalAddressLength;
+    ULONG   RemoteAddressLength;
+} M32_AFD_SUPER_ACCEPT_INFO;
+
+#define M32_IOCTL_AFD_SUPER_ACCEPT 0x12083 /* _AFD_CONTROL_CODE(32, METHOD_NEITHER) */
+#define M32_STATUS_INVALID_HANDLE    ((NTSTATUS)0xC0000008L)
+#define M32_STATUS_INVALID_PARAMETER ((NTSTATUS)0xC000000DL)
+
+typedef NTSTATUS (NTAPI *M32_IOCTL_FN)(HANDLE, HANDLE, PVOID, PVOID, PIO_STATUS_BLOCK, ULONG,
+                                       PVOID, ULONG, PVOID, ULONG);
+
+static NTSTATUS SuperAccept(M32_IOCTL_FN Ioctl, SOCKET Listen, HANDLE Accept, HANDLE Event)
+{
+    M32_AFD_SUPER_ACCEPT_INFO info;
+    IO_STATUS_BLOCK iosb;
+    BYTE out[2 * (sizeof(struct sockaddr_in) + 16)];
+
+    info.SanActive = FALSE;
+    info.FixAddressAlignment = TRUE;
+    info.AcceptHandle = Accept;
+    info.ReceiveDataLength = 0;
+    info.LocalAddressLength = sizeof(struct sockaddr_in) + 16;
+    info.RemoteAddressLength = sizeof(struct sockaddr_in) + 16;
+    iosb.Status = (NTSTATUS)0x0BADF00D;
+    iosb.Information = 0;
+    return Ioctl((HANDLE)Listen, Event, NULL, NULL, &iosb, M32_IOCTL_AFD_SUPER_ACCEPT,
+                 &info, sizeof(info), out, sizeof(out));
+}
+
+/*
+ * cdrom GET_CONFIGURATION (the disc-burning apps' feature query): GET_CONFIGURATION_IOCTL_INPUT
+ * ends in two reserved pointers, 16 bytes from a 32-bit caller and 24 natively. cdrom keeps a
+ * 32-bit arm for it (WdfRequestIsFrom32BitProcess); without it the 32-bit input is too short
+ * for the native size check and the IOCTL fails ERROR_BAD_LENGTH. Each build sends its own
+ * layout, so marshal32 tests the WoW64 arm and marshal64 the native one. Skipped with no CD-ROM
+ * (the arm64 smoke boots from virtio).
+ */
+typedef struct
+{
+    ULONG Feature;
+    ULONG RequestType; /* SCSI_GET_CONFIGURATION_REQUEST_TYPE_ALL = 0 */
+    void *Reserved[2];
+} M32_GETCFG_INPUT;
+#define M32_IOCTL_CDROM_GET_CONFIGURATION 0x24058 /* CTL_CODE(2, 0x16, METHOD_BUFFERED, FILE_READ_ACCESS) */
+
+static int CheckCdromGetConfiguration(void)
+{
+    M32_GETCFG_INPUT in;
+    __declspec(align(8)) BYTE out[64];
+    DWORD got = 0, err;
+    HANDLE h = CreateFileA("\\\\.\\CdRom0", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                           NULL, OPEN_EXISTING, 0, NULL);
+
+    if (h == INVALID_HANDLE_VALUE)
+    {
+        ReportHex("[marshal32] getconfig: no CdRom0, skipped; open error", GetLastError());
+        return 0;
+    }
+    ZeroMemory(&in, sizeof(in));
+    ZeroMemory(out, sizeof(out));
+    if (!DeviceIoControl(h, M32_IOCTL_CDROM_GET_CONFIGURATION, &in, sizeof(in), out, sizeof(out),
+                         &got, NULL))
+    {
+        err = GetLastError();
+        CloseHandle(h);
+        ReportHex("[marshal32] FAIL: GET_CONFIGURATION input bytes", (DWORD)sizeof(in));
+        ReportHex("[marshal32] FAIL: GET_CONFIGURATION error", err);
+        return M32_FAIL_GETCFG;
+    }
+    CloseHandle(h);
+    if (got < 8)
+    {
+        ReportHex("[marshal32] FAIL: GET_CONFIGURATION returned no header, bytes", got);
+        return M32_FAIL_GETCFG;
+    }
+    ReportHex("[marshal32] getconfig: input bytes accepted", (DWORD)sizeof(in));
+    ReportHex("[marshal32] getconfig: bytes returned", got);
+    ReportHex("[marshal32] getconfig: current profile", ((DWORD)out[6] << 8) | out[7]);
+    return 0;
+}
+
+/*
+ * fastfat FSCTL_MARK_HANDLE: MARK_HANDLE_INFO carries a HANDLE (the volume handle), 12 bytes from
+ * a 32-bit caller and 24 natively. fastfat keeps a 32-bit arm for it (IoIs32bitProcess); without
+ * it the 32-bit input is too short for the native size check (ERROR_INSUFFICIENT_BUFFER). All
+ * fields zero asks for nothing privileged, so it succeeds on any file. Needs a FAT volume (the
+ * smoke VM mounts one); skipped without.
+ */
+typedef struct
+{
+    ULONG UsnSourceInfo;
+    HANDLE VolumeHandle;
+    ULONG HandleInfo;
+} M32_MARK_HANDLE_INFO;
+#define M32_FSCTL_MARK_HANDLE 0x900FC /* CTL_CODE(FILE_DEVICE_FILE_SYSTEM, 63, METHOD_BUFFERED, FILE_ANY_ACCESS) */
+
+static int CheckFatMarkHandle(void)
+{
+    char root[] = "C:\\", fs[16], path[] = "C:\\m32mark.tmp";
+    M32_MARK_HANDLE_INFO in;
+    DWORD got = 0, err;
+    HANDLE h;
+    char d;
+
+    for (d = 'C'; d <= 'Z'; d++)
+    {
+        root[0] = d;
+        fs[0] = 0;
+        if (GetVolumeInformationA(root, NULL, 0, NULL, NULL, NULL, fs, sizeof(fs)) &&
+            fs[0] == 'F' && fs[1] == 'A' && fs[2] == 'T')
+            break;
+    }
+    if (d > 'Z')
+    {
+        Report("[marshal32] markhandle: no FAT volume, skipped\n");
+        return 0;
+    }
+    path[0] = d;
+    h = CreateFileA(path, GENERIC_READ | GENERIC_WRITE, 0, NULL, CREATE_ALWAYS,
+                    FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE, NULL);
+    if (h == INVALID_HANDLE_VALUE)
+    {
+        ReportHex("[marshal32] markhandle: no temp file on the FAT volume, skipped; error",
+                  GetLastError());
+        return 0;
+    }
+    ZeroMemory(&in, sizeof(in));
+    if (!DeviceIoControl(h, M32_FSCTL_MARK_HANDLE, &in, sizeof(in), NULL, 0, &got, NULL))
+    {
+        err = GetLastError();
+        CloseHandle(h);
+        ReportHex("[marshal32] FAIL: MARK_HANDLE input bytes", (DWORD)sizeof(in));
+        ReportHex("[marshal32] FAIL: MARK_HANDLE error", err);
+        return M32_FAIL_MARKH;
+    }
+    CloseHandle(h);
+    ReportHex("[marshal32] markhandle: input bytes accepted", (DWORD)sizeof(in));
+    return 0;
+}
+
+static int CheckSocketSuperAccept(void)
+{
+    WSADATA wsa;
+    SOCKET l = INVALID_SOCKET, b = INVALID_SOCKET;
+    HANDLE ev = NULL;
+    struct sockaddr_in a;
+    NTSTATUS st;
+    int rc = 0;
+    M32_IOCTL_FN Ioctl =
+        (M32_IOCTL_FN)GetProcAddress(GetModuleHandleA("ntdll.dll"), "NtDeviceIoControlFile");
+
+    if (!Ioctl)
+    {
+        Report("[marshal32] FAIL: no NtDeviceIoControlFile\n");
+        return M32_FAIL_SACC_NTDLL;
+    }
+    Report("[marshal32] superaccept: calling WSAStartup\n");
+    if (WSAStartup(0x0202, &wsa) != 0)
+    {
+        Report("[marshal32] FAIL: WSAStartup\n");
+        return M32_FAIL_WSA_STARTUP;
+    }
+    l = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    b = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    ev = CreateEventA(NULL, TRUE, FALSE, NULL);
+    ZeroMemory(&a, sizeof(a));
+    a.sin_family = AF_INET;
+    a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    a.sin_port = 0;
+    if (l == INVALID_SOCKET || b == INVALID_SOCKET || !ev ||
+        bind(b, (struct sockaddr *)&a, sizeof(a)) == SOCKET_ERROR)
+    {
+        ReportHex("[marshal32] FAIL: superaccept setup, WSAGetLastError =",
+                  (DWORD)WSAGetLastError());
+        rc = M32_FAIL_SACC_SETUP;
+        goto out;
+    }
+
+    Report("[marshal32] superaccept: bound AcceptHandle\n");
+    st = SuperAccept(Ioctl, l, (HANDLE)b, ev);
+    if (st != M32_STATUS_INVALID_PARAMETER)
+    {
+        ReportHex("[marshal32] FAIL: superaccept with a bound AcceptHandle, status =", (DWORD)st);
+        rc = M32_FAIL_SACC_HANDLE;
+        goto out;
+    }
+    Report("[marshal32] superaccept: unknown AcceptHandle\n");
+    st = SuperAccept(Ioctl, l, (HANDLE)(ULONG_PTR)0x7ff8, ev);
+    if (st != M32_STATUS_INVALID_HANDLE)
+    {
+        ReportHex("[marshal32] FAIL: superaccept with an unknown AcceptHandle, status =", (DWORD)st);
+        rc = M32_FAIL_SACC_BADH;
+        goto out;
+    }
+    Report("[marshal32] superaccept: AFD_SUPER_ACCEPT_INFO marshalled, "
+           "afd read the guest's AcceptHandle\n");
+out:
+    if (ev) CloseHandle(ev);
+    if (b != INVALID_SOCKET) closesocket(b);
+    if (l != INVALID_SOCKET) closesocket(l);
+    WSACleanup();
+    return rc;
+}
+
 int start(void) /* i386 symbol _start (-e _start); x64 symbol start (-e start) */
 {
     int rc;
@@ -1366,9 +1599,18 @@ int start(void) /* i386 symbol _start (-e _start); x64 symbol start (-e start) *
     rc = CheckSocketSendTo();
     if (rc) ExitProcess(rc);
 
+    rc = CheckSocketSuperAccept();
+    if (rc) ExitProcess(rc);
+
+    rc = CheckCdromGetConfiguration();
+    if (rc) ExitProcess(rc);
+
+    rc = CheckFatMarkHandle();
+    if (rc) ExitProcess(rc);
+
     Report("[marshal32] PASS: TBI + IOCP + monitors + out-cells + reg-names "
            "+ wow64-flags + cbSize + last-error + reg-redirect + select "
-           "+ sendto all verified\n");
+           "+ sendto + superaccept + getconfig + markhandle all verified\n");
     ExitProcess(M32_PASS);
     return 0;
 }

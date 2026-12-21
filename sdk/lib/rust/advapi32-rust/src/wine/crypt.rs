@@ -2266,7 +2266,7 @@ pub unsafe extern "system" fn CryptVerifySignatureA(
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn OpenEncryptedFileRawA(
+pub extern "system" fn OpenEncryptedFileRawA(
     filename: LPCSTR,
     flags: u32,
     context: *mut *mut core::ffi::c_void,
@@ -2275,7 +2275,7 @@ pub unsafe extern "system" fn OpenEncryptedFileRawA(
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn OpenEncryptedFileRawW(
+pub extern "system" fn OpenEncryptedFileRawW(
     filename: LPCWSTR,
     flags: ULONG,
     context: *mut PVOID,
@@ -2284,7 +2284,7 @@ pub unsafe extern "system" fn OpenEncryptedFileRawW(
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn ReadEncryptedFileRaw(
+pub extern "system" fn ReadEncryptedFileRaw(
     export: PFE_EXPORT_FUNC,
     callback: *mut core::ffi::c_void,
     context: *mut core::ffi::c_void,
@@ -2321,7 +2321,7 @@ pub unsafe extern "system" fn SystemFunction036(pbBuffer: PVOID, dwLen: ULONG) -
     0u8
 }
 
-pub unsafe extern "system" fn SystemFunction040(
+pub extern "system" fn SystemFunction040(
     memory: PVOID,
     length: ULONG,
     flags: ULONG,
@@ -2329,7 +2329,7 @@ pub unsafe extern "system" fn SystemFunction040(
     STATUS_SUCCESS
 }
 
-pub unsafe extern "system" fn SystemFunction041(
+pub extern "system" fn SystemFunction041(
     memory: *mut core::ffi::c_void,
     length: u32,
     flags: u32,
@@ -2338,7 +2338,7 @@ pub unsafe extern "system" fn SystemFunction041(
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn WriteEncryptedFileRaw(
+pub extern "system" fn WriteEncryptedFileRaw(
     import: PFE_IMPORT_FUNC,
     callback: *mut core::ffi::c_void,
     context: *mut core::ffi::c_void,

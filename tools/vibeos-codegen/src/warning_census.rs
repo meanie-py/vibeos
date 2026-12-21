@@ -16,7 +16,8 @@
 //!
 //! PASS BUILD DIRS (`build-<arch>`), not logs. A warm build's log carries only what it
 //! recompiled, and even a clean log can miss a crate. Cargo keeps every unit's rustc JSON
-//! in `.fingerprint/<crate>-<hash>/output-lib-*`, and a unit counts only if it is FRESH
+//! in `.fingerprint/<crate>-<hash>/output-lib-*` (cargo 1.100: `build/<crate>/<hash>/fingerprint/`),
+//! and a unit counts only if it is FRESH
 //! (vibeos_codegen::cargo_units, the deny gate's rule): a crate whose every unit is stale is
 //! refused (exit 3; `--allow-stale` names it and reports the rest). Bodies a cell builds
 //! privately are read from the shared `unit_dirs` list too. A body the ARTIFACT STORE served
@@ -930,9 +931,12 @@ pub fn toolchain_names(repo: &Path) -> BTreeMap<String, String> {
 /// `stable` otherwise.
 pub fn unit_toolchain(fpdir: &Path) -> &'static str {
     static CUSTOM: LazyLock<Regex> = LazyLock::new(|| re(r"^(i686|x86_64|aarch64)-"));
+    // <triple>/release/.fingerprint/<unit> (cargo 1.92) or
+    // <triple>/release/build/<crate>/<hash>/fingerprint (cargo 1.100's build-dir layout).
+    let depth = if fpdir.file_name().is_some_and(|n| n == "fingerprint") { 5 } else { 3 };
     let triple = fpdir
         .ancestors()
-        .nth(3)
+        .nth(depth)
         .and_then(Path::file_name)
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
@@ -1601,6 +1605,20 @@ warning: `kernel32-rust` (lib) generated 5 warnings
             "stable"
         );
         assert_eq!(unit_toolchain(&fp("rust-shared-2-target")), "stable"); // host build
+        // cargo 1.100's build-dir layout puts the unit two levels deeper.
+        let fp100 = |p: &str| {
+            PathBuf::from(format!(
+                "/t/{p}/release/build/x-rust/0000000000000000/fingerprint"
+            ))
+        };
+        assert_eq!(
+            unit_toolchain(&fp100("body-storage-v1-i386-ab-1-rustlib/i686-kernel")),
+            "nightly"
+        );
+        assert_eq!(
+            unit_toolchain(&fp100("body-storage-v1-i386-ab-1-rustlib/i686-pc-windows-gnu")),
+            "stable"
+        );
     }
 
     #[test]

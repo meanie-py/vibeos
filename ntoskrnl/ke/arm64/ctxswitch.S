@@ -169,9 +169,12 @@ KiSwapContext:
  * KiSwapContextResume to handle process switch and APC checks.
  */
 KiSwapContextInternal:
-    /* Wait for SwapBusy on the new thread to clear */
+    /* Wait for SwapBusy on the new thread to clear. Load-acquire, paired with the store-release in
+     * KiSwapContextResume: the branch alone doesn't order the loads below, so this CPU could see
+     * SwapBusy clear and still read the KernelStack from before the other CPU's switch. */
 .Lbusy:
-    ldrb    w3, [x2, #ThSwapBusy]
+    add     x3, x2, #ThSwapBusy
+    ldarb   w3, [x3]
     cbnz    w3, .Lbusy
 
     /*
@@ -188,6 +191,9 @@ KiSwapContextInternal:
     /* Load new thread's kernel stack */
     ldr     x3, [x2, #ThKernelStack]
     mov     sp, x3
+
+    /* SP_EL0 = current KTHREAD while in the kernel (KeGetCurrentThread) */
+    msr     sp_el0, x2
 
     /* Set x18 = NewThread->Teb (platform register = TEB on Windows ARM64) */
     ldr     x18, [x2, #ThTeb]

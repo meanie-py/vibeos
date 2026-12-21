@@ -6,7 +6,6 @@ list(APPEND CPP_SOURCE
     # stacktrace.cpp  # replaced by Rust (sdk/lib/rust/drwtsn32-rust/src/drwtsn32/stacktrace_cpp_h.rs)
     # sysinfo.cpp  # replaced by Rust (sdk/lib/rust/drwtsn32-rust/src/drwtsn32/sysinfo_cpp_h.rs)
     rust_cohab_stub.cpp
-    rust_varargs_shim.c
     drwtsn32.h
     precomp.h)
 
@@ -15,7 +14,7 @@ list(APPEND CPP_SOURCE
 # The C stays on disk, uncompiled.
 # The C still compiled, in an OBJECT library whose compile the cargo link replays.
 # How cmake compiled the target's sources, now on the OBJECT libraries.
-add_library(drwtsn32_shims OBJECT rust_cohab_stub.cpp rust_varargs_shim.c)
+add_library(drwtsn32_shims OBJECT rust_cohab_stub.cpp)
 target_link_libraries(drwtsn32_shims PRIVATE udmihelp atl_classes libdbghelp libpsapi libadvapi32 libshell32 libshlwapi libmsvcrt libuser32 libkernel32 libntdll)
 target_compile_definitions(drwtsn32_shims PRIVATE UNICODE _UNICODE)
 set_target_cpp_properties(drwtsn32_shims WITH_EXCEPTIONS)

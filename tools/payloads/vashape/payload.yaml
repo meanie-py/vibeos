@@ -1,0 +1,19 @@
+# vashape — varargs-rust's va_entry! thunks (what every rust_varargs_shim.c module moves onto)
+# against C va_start, in all the fixed-argument shapes the live `...` entry points have.
+#   tools/payloads/vashape/build.sh <arch>
+#   VIBEOS_PAYLOAD=vashape ./vibeos-cli build --arch <arch>
+#   ./vibeos-cli smoke --arch <arch> --payload vashape
+name: vashape
+description: va_entry! thunks pass 1-9 fixed args and mixed varargs as C va_start does
+
+build_hint: "tools/payloads/vashape/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/vashape/vashape-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/vashape.exe
+
+test:
+  launch_marker: "[VASHAPE] done"
+  pass_marker: "[VASHAPE] done VERDICT=PASS"
+  launch_drain_secs: 120

@@ -15,9 +15,9 @@ fn main() {
     };
 
     let link_order: &[&str] = match arch.as_str() {
-        "x86" => &["dll/win32/qmgrprxy/qmgrprxy_r.o", "engine:pseh", "engine:wine", "engine:crate:wine-rust::TRUE", "import:rpcrt4", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:chkstk", "body", "engine:oldnames"],
-        "x86_64" => &["dll/win32/qmgrprxy/qmgrprxy_r.o", "engine:pseh", "engine:wine", "engine:crate:wine-rust::TRUE", "import:rpcrt4", "import:msvcrt", "import:kernel32", "import:ntdll", "body", "engine:oldnames"],
-        "aarch64" => &["dll/win32/qmgrprxy/qmgrprxy_r.o", "engine:pseh", "engine:wine", "engine:crate:wine-rust::TRUE", "import:rpcrt4", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:chkstk", "body", "engine:oldnames"],
+        "x86" => &["dll/win32/qmgrprxy/qmgrprxy_r.o", "engine:pseh", "engine:crate:wine-rust::TRUE", "body", "import:rpcrt4", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:chkstk", "engine:oldnames"],
+        "x86_64" => &["dll/win32/qmgrprxy/qmgrprxy_r.o", "engine:pseh", "engine:crate:wine-rust::TRUE", "body", "import:rpcrt4", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:oldnames"],
+        "aarch64" => &["dll/win32/qmgrprxy/qmgrprxy_r.o", "engine:pseh", "engine:crate:wine-rust::TRUE", "body", "import:rpcrt4", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:chkstk", "engine:oldnames"],
         _ => unreachable!(),
     };
 

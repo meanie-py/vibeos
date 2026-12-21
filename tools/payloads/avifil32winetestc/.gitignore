@@ -1,0 +1,5 @@
+avifil32_c-*.dll
+avifil32_winetest_c-*.exe
+regsvr32-*.exe
+winetest-suites-*.txt
+winetest-skip-*.txt

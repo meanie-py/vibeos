@@ -1,6 +1,6 @@
 # Cached section pages as standby: design
 
-Status (2026-10-17): steps 1 and 2 are implemented and measured (below). Step 2 is `mm/standby.rs`.
+Status (2026-10-17): landed (`5ad62672814`); reference. Steps 1 and 2 are implemented and measured (below). Step 2 is `mm/standby.rs`.
 Owner: wow64-amd64 lane (`vibeos-fex`).
 
 ## The problem, measured

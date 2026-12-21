@@ -15,9 +15,9 @@ fn main() {
     };
 
     let link_order: &[&str] = match arch.as_str() {
-        "x86" => &["engine:wine", "engine:crate:wine-rust::TRUE", "engine:c:symcrypt", "engine:oldnames", "body", "import:bcrypt", "import:msvcrt", "import:advapi32", "import:kernel32", "import:kernel32_vista", "import:ntdll"],
-        "x86_64" => &["engine:wine", "engine:crate:wine-rust::TRUE", "engine:c:symcrypt", "engine:oldnames", "body", "import:bcrypt", "import:msvcrt", "import:advapi32", "import:kernel32", "import:kernel32_vista", "import:ntdll"],
-        "aarch64" => &["engine:wine", "engine:crate:wine-rust::TRUE", "engine:c:symcrypt", "engine:oldnames", "body", "import:bcrypt", "import:msvcrt", "import:advapi32", "import:kernel32", "import:kernel32_vista", "import:ntdll"],
+        "x86" => &["engine:crate:wine-rust::TRUE", "engine:c:symcrypt", "engine:oldnames", "body", "import:bcrypt", "import:msvcrt", "import:advapi32", "import:kernel32", "import:kernel32_vista", "import:ntdll"],
+        "x86_64" => &["engine:crate:wine-rust::TRUE", "engine:c:symcrypt", "engine:oldnames", "body", "import:bcrypt", "import:msvcrt", "import:advapi32", "import:kernel32", "import:kernel32_vista", "import:ntdll"],
+        "aarch64" => &["engine:crate:wine-rust::TRUE", "engine:c:symcrypt", "engine:oldnames", "body", "import:bcrypt", "import:msvcrt", "import:advapi32", "import:kernel32", "import:kernel32_vista", "import:ntdll"],
         _ => unreachable!(),
     };
 

@@ -12,8 +12,9 @@
 //! string.c is not in the build, so they have no Rust counterpart.
 //!
 //! C-variadic entry points (`wine_dbg_printf`, `wine_dbg_sprintf`, `wine_dbg_log`,
-//! `ros_dbg_log`) cannot be DEFINED in stable Rust: sdk/lib/libwine/rust_varargs_shim.c holds
-//! each as a `va_start` + one call into the `libwine_*` va_list twins in `debug`. A `va_list`
+//! `ros_dbg_log`) cannot be DEFINED with `...` in stable Rust: each is a varargs-rust
+//! `va_entry!` thunk (`va_entries`; sdk/lib/libwine/rust_varargs_shim.c until 2026-12-21)
+//! making one call into the `libwine_*` va_list twins in `debug`. A `va_list`
 //! is a plain `char *` on all three of our Windows targets, so it crosses as a pointer.
 
 #![cfg_attr(not(test), no_std)]
@@ -26,6 +27,8 @@ pub mod loader;
 pub mod path;
 pub mod register;
 pub mod win;
+// The four C-variadic entry points (va_entry! thunks over debug.rs's libwine_dbg_v* bodies).
+mod va_entries;
 
 #[cfg(not(test))]
 #[panic_handler]

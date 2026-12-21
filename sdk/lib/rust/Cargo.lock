@@ -101,6 +101,7 @@ version = "0.1.0"
 dependencies = [
  "ntdll-sys",
  "panic-common",
+ "varargs-rust",
  "win32macros-rust",
 ]
 
@@ -1725,6 +1726,7 @@ version = "0.1.0"
 dependencies = [
  "ntdll-sys",
  "panic-common",
+ "varargs-rust",
 ]
 
 [[package]]
@@ -3139,6 +3141,7 @@ version = "0.1.0"
 dependencies = [
  "ntdll-sys",
  "panic-common",
+ "varargs-rust",
 ]
 
 [[package]]
@@ -8216,6 +8219,7 @@ version = "0.1.0"
 dependencies = [
  "ntdll-sys",
  "panic-common",
+ "varargs-rust",
  "win32macros-rust",
 ]
 
@@ -8669,6 +8673,7 @@ name = "ntoskrnl-rust"
 version = "0.1.0"
 dependencies = [
  "dbgprint-rust",
+ "kernel-safety",
  "ntkrnl-sys",
  "ntprintf",
  "ntprintf_w",
@@ -9152,6 +9157,7 @@ version = "0.1.0"
 dependencies = [
  "ntkrnl-sys",
  "panic-common",
+ "varargs-rust",
  "win32macros-rust",
 ]
 
@@ -9478,6 +9484,9 @@ dependencies = [
 [[package]]
 name = "pseh-rt"
 version = "0.1.0"
+dependencies = [
+ "seh2-volatile",
+]
 
 [[package]]
 name = "pseh-rust"
@@ -10138,6 +10147,7 @@ name = "rtl-diag"
 version = "0.1.0"
 dependencies = [
  "ntkrnl-sys",
+ "varargs-rust",
 ]
 
 [[package]]
@@ -10737,6 +10747,10 @@ dependencies = [
  "panic-lean",
  "reactos-link",
 ]
+
+[[package]]
+name = "seh2-volatile"
+version = "0.1.0"
 
 [[package]]
 name = "sehtest-cargo"
@@ -12472,6 +12486,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "tzres-cargo"
+version = "0.1.0"
+dependencies = [
+ "panic-lean",
+ "reactos-link",
+]
+
+[[package]]
 name = "ucdfs-cargo"
 version = "0.1.0"
 dependencies = [
@@ -12656,6 +12678,7 @@ version = "0.1.0"
 dependencies = [
  "ntkrnl-sys",
  "panic-common",
+ "varargs-rust",
 ]
 
 [[package]]
@@ -13715,6 +13738,7 @@ name = "wine-rust"
 version = "0.1.0"
 dependencies = [
  "panic-common",
+ "varargs-rust",
 ]
 
 [[package]]

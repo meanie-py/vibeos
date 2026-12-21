@@ -1,0 +1,30 @@
+# wow64winetest on amd64 (native WoW64): the i386 subtests, from every suite in suites.txt, that
+# pass (exit 0). Each must keep reporting PASS (tools/vibeos-test/src/payload.rs, grade_ratchet);
+# the grader lists a new pass as a win: add it. Measured 2026-12-21, smoke
+# 20261221-080241-aX2uld (23 suites): 23 of 55 subtests pass, 32 fail, 0 time out (user32's
+# msg, sysparams and win stay skipped in build.sh: they hung on 20261220-195317-kk5Kc4).
+# Per-subtest failure COUNTS for user32 class and wsprintf are graded every gate by
+# smoke:amd64's ladder (tools/conformance-baseline/amd64/wow64-winetest.txt).
+result activeds_winetest.exe activeds
+result credui_winetest.exe credui
+result hlink_winetest.exe browse_ctx
+result jsproxy_winetest.exe jsproxy
+result msxml3_winetest.exe xmlparser
+result msxml3_winetest.exe xmlview
+result ntdsapi_winetest.exe ntdsapi
+result pdh_winetest.exe pdh
+result shcore_winetest.exe shcore
+result sxs_winetest.exe name
+result sxs_winetest.exe sxs
+result twain_32_winetest.exe dsm
+result user32_winetest.exe broadcast
+result user32_winetest.exe combo
+result user32_winetest.exe edit
+result user32_winetest.exe generated
+result user32_winetest.exe resource
+result user32_winetest.exe static
+result user32_winetest.exe uitools
+result user32_winetest.exe wsprintf
+result wmiutils_winetest.exe path
+result wtsapi32_winetest.exe wtsapi
+result xinput1_3_winetest.exe xinput

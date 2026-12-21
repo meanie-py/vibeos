@@ -19,9 +19,9 @@ fn main() {
     // no member of it on i386, amd64 or arm64. The DLL entry and the GS cookie come from
     // crt-dllmain-rust / crt-startup-rust in the body.
     let link_order: &[&str] = match arch.as_str() {
-        "x86" => &["dll/win32/avifil32/avifil32_r.o", "engine:wine", "engine:crate:wine-rust::TRUE", "engine:c:wine_dll_register", "engine:crate:wine-dll-register-rust::TRUE", "engine:c:wine_dll_canunload", "engine:crate:wine-dll-canunload-rust::TRUE", "engine:pseh", "body", "import:msacm32", "import:msvfw32", "import:winmm", "import:ole32", "import:user32", "import:advapi32", "import:rpcrt4", "import:ucrtbase", "import:kernel32", "import:ntdll", "engine:chkstk"],
-        "x86_64" => &["dll/win32/avifil32/avifil32_r.o", "engine:wine", "engine:crate:wine-rust::TRUE", "engine:c:wine_dll_register", "engine:crate:wine-dll-register-rust::TRUE", "engine:c:wine_dll_canunload", "engine:crate:wine-dll-canunload-rust::TRUE", "engine:pseh", "body", "import:msacm32", "import:msvfw32", "import:winmm", "import:ole32", "import:user32", "import:advapi32", "import:rpcrt4", "import:ucrtbase", "import:kernel32", "import:ntdll"],
-        "aarch64" => &["dll/win32/avifil32/avifil32_r.o", "engine:wine", "engine:crate:wine-rust::TRUE", "engine:c:wine_dll_register", "engine:crate:wine-dll-register-rust::TRUE", "engine:c:wine_dll_canunload", "engine:crate:wine-dll-canunload-rust::TRUE", "engine:pseh", "body", "import:msacm32", "import:msvfw32", "import:winmm", "import:ole32", "import:user32", "import:advapi32", "import:rpcrt4", "import:ucrtbase", "import:kernel32", "import:ntdll", "engine:chkstk"],
+        "x86" => &["dll/win32/avifil32/avifil32_r.o", "engine:crate:wine-rust::TRUE", "engine:crate:wine-dll-register-rust::TRUE", "engine:crate:wine-dll-canunload-rust::TRUE", "engine:pseh", "body", "import:msacm32", "import:msvfw32", "import:winmm", "import:ole32", "import:user32", "import:advapi32", "import:rpcrt4", "import:ucrtbase", "import:kernel32", "import:ntdll", "engine:chkstk"],
+        "x86_64" => &["dll/win32/avifil32/avifil32_r.o", "engine:crate:wine-rust::TRUE", "engine:crate:wine-dll-register-rust::TRUE", "engine:crate:wine-dll-canunload-rust::TRUE", "engine:pseh", "body", "import:msacm32", "import:msvfw32", "import:winmm", "import:ole32", "import:user32", "import:advapi32", "import:rpcrt4", "import:ucrtbase", "import:kernel32", "import:ntdll"],
+        "aarch64" => &["dll/win32/avifil32/avifil32_r.o", "engine:crate:wine-rust::TRUE", "engine:crate:wine-dll-register-rust::TRUE", "engine:crate:wine-dll-canunload-rust::TRUE", "engine:pseh", "body", "import:msacm32", "import:msvfw32", "import:winmm", "import:ole32", "import:user32", "import:advapi32", "import:rpcrt4", "import:ucrtbase", "import:kernel32", "import:ntdll", "engine:chkstk"],
         _ => unreachable!(),
     };
 
@@ -54,7 +54,7 @@ fn main() {
     }
     link
         .rust_staticlib("avifil32-rust")
-        .c_from_compile_db("avifil32_shims", &["dll/win32/avifil32/rust_cohab_stub.c", "dll/win32/avifil32/rust_varargs_shim.c", "dll/win32/avifil32/avifil32_p.c", "dll/win32/avifil32/proxy.dlldata.c"])
+        .c_from_compile_db("avifil32_shims", &["dll/win32/avifil32/rust_cohab_stub.c", "dll/win32/avifil32/avifil32_p.c", "dll/win32/avifil32/proxy.dlldata.c"])
         .rc("dll/win32/avifil32/avifil32.rc", rc_includes, rc_flags, rc_defines)
         .spec2def("dll/win32/avifil32/avifil32.spec", "avifil32.dll")
         .import_lib("dll/win32/msacm32/msacm32.spec", "msacm32.dll", "msacm32")

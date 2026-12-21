@@ -231,12 +231,31 @@ pub unsafe extern "system" fn KiSwapContextResume(
         // per-CPU and shared, so it must track the incoming thread's TEB32 on
         // every switch. TEB32 lives at TEB64 + 0x2000 (MmCreateTeb's combined
         // low region). Only the base bytes are rewritten — the boot GDT's
-        // 32-bit-data/ring-3 type flags (Flags1/Flags2) stay intact.
-        let eproc = NewProcess as *mut ntkrnl_sys::ddk::_EPROCESS;
-        if !(*eproc).Wow64Process.is_null() {
+        // 32-bit-data/ring-3 type flags (Flags1/Flags2) stay intact. No `fs`
+        // reload is needed here: wow64cpu's EnterGuest loads `fs` on every
+        // entry to 32-bit code, and interrupt exits reload it from the trap
+        // frame, so the descriptor is the only state that has to be right.
+        //
+        // Whether to write it is decided by the thread's OWNER, not
+        // ApcState.Process (kernel_safety::wow64::cmteb_base, host-tested).
+        // CreateProcess attaches the parent's thread to the child to build its
+        // PEB before the child is WoW64; asking the attached process skipped
+        // the rewrite for a switch-in inside that window, and the appstorm32
+        // launcher went back to 32-bit code on a freed sibling's TEB32 (hung
+        // 7 of 24 boots at -smp 2, flake-farm 20261218-022528 / -034223).
+        let is_wow64 = |p: PKPROCESS| {
+            let e = p as *mut ntkrnl_sys::ddk::_EPROCESS;
+            !e.is_null() && !(*e).Wow64Process.is_null()
+        };
+        let incoming = kernel_safety::wow64::SwitchIn {
+            teb: (*NewThread).Teb as usize,
+            owner_is_wow64: is_wow64((*NewThread).Process),
+            attached_is_wow64: is_wow64(NewProcess),
+        };
+        if let Some(teb32) =
+            kernel_safety::wow64::cmteb_base(incoming, ntkrnl_sys::wow64::WOW64_TEB32_OFFSET)
+        {
             const KGDT64_R3_CMTEB: usize = 0x50; // selector == GDT byte offset
-            let teb32 =
-                (*NewThread).Teb as usize + ntkrnl_sys::wow64::WOW64_TEB32_OFFSET;
             let gdt = (*Pcr).__bindgen_anon_1.__bindgen_anon_1.GdtBase as usize;
             let cmteb = (gdt + KGDT64_R3_CMTEB) as *mut ntkrnl_sys::ddk::_KGDTENTRY64;
             (*cmteb).__bindgen_anon_1.BaseLow = (teb32 & 0xFFFF) as u16;
@@ -244,7 +263,7 @@ pub unsafe extern "system" fn KiSwapContextResume(
                 ((teb32 >> 16) & 0xFF) as u8;
             (*cmteb).__bindgen_anon_1.__bindgen_anon_1.Bytes.BaseHigh =
                 ((teb32 >> 24) & 0xFF) as u8;
-            (*cmteb).__bindgen_anon_1.BaseUpper = 0; // TEB32 < 4GB
+            (*cmteb).__bindgen_anon_1.BaseUpper = 0; // cmteb_base: below 4GB
         }
     }
 

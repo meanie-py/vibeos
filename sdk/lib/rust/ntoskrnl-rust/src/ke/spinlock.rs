@@ -433,26 +433,47 @@ pub unsafe extern "C" fn KeReleaseInStackQueuedSpinLockFromDpcLevel(
     ntkrnl_sys::inline::ke::KxReleaseInStackQueuedSpinLock(core::ptr::addr_of_mut!((*LockHandle).LockQueue) as *mut ntkrnl_sys::ddk::KSPIN_LOCK_QUEUE);
 }
 
+/// A threaded DPC runs at PASSIVE_LEVEL and an ordinary one at DISPATCH_LEVEL: raise only when
+/// needed, always take the lock. The C returns the IRQL and takes nothing ("no-op on uniprocessor"),
+/// in the SMP kernel too.
 #[cfg(target_arch = "x86")]
 #[no_mangle]
 pub unsafe extern "fastcall" fn KeAcquireSpinLockForDpc(SpinLock: PKSPIN_LOCK) -> KIRQL {
-    KeGetCurrentIrql()
+    let old = KeGetCurrentIrql();
+    if old < DISPATCH_LEVEL {
+        KfRaiseIrql(DISPATCH_LEVEL);
+    }
+    KxAcquireSpinLock(SpinLock as *mut _);
+    old
 }
 
 #[cfg(not(target_arch = "x86"))]
 #[no_mangle]
 pub unsafe extern "C" fn KeAcquireSpinLockForDpc(SpinLock: PKSPIN_LOCK) -> KIRQL {
-    KeGetCurrentIrql()
+    let old = KeGetCurrentIrql();
+    if old < DISPATCH_LEVEL {
+        KfRaiseIrql(DISPATCH_LEVEL);
+    }
+    KxAcquireSpinLock(SpinLock as *mut _);
+    old
 }
 
 #[cfg(target_arch = "x86")]
 #[no_mangle]
 pub unsafe extern "fastcall" fn KeReleaseSpinLockForDpc(SpinLock: PKSPIN_LOCK, OldIrql: KIRQL) {
+    KxReleaseSpinLock(SpinLock as *mut _);
+    if OldIrql < DISPATCH_LEVEL {
+        KeLowerIrql(OldIrql);
+    }
 }
 
 #[cfg(not(target_arch = "x86"))]
 #[no_mangle]
 pub unsafe extern "C" fn KeReleaseSpinLockForDpc(SpinLock: PKSPIN_LOCK, OldIrql: KIRQL) {
+    KxReleaseSpinLock(SpinLock as *mut _);
+    if OldIrql < DISPATCH_LEVEL {
+        KeLowerIrql(OldIrql);
+    }
 }
 
 #[cfg(target_arch = "x86")]

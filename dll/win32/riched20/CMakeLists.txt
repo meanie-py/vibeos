@@ -32,7 +32,6 @@ add_library(riched20_shims OBJECT
     # wrap.c  # replaced by Rust (sdk/lib/rust/riched20-rust/src/riched20/wrap.rs)
     # writer.c  # replaced by Rust (sdk/lib/rust/riched20-rust/src/riched20/writer.rs)
     rust_cohab_stub.c
-    rust_varargs_shim.c
     )
 target_link_libraries(riched20_shims PRIVATE wine uuid oldnames libole32 liboleaut32 libusp10 libimm32 libuser32 libgdi32 libmsvcrt libkernel32 libntdll)
 set_wine_module_fixme(riched20_shims)

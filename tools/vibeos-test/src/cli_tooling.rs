@@ -138,6 +138,61 @@ fn tooling(repo: &Path, env: &Environment, run: &mut Run, options: &Value) -> Re
     Ok(result["code"].as_u64().unwrap_or(1) as u8)
 }
 
+/// A tree a binary lint can read: some arch's linked kernel, which `build --headers-only` never makes.
+fn has_built_tree(repo: &Path) -> bool {
+    ["i386", "amd64", "arm64"]
+        .iter()
+        .any(|a| repo.join(format!("build-{a}/ntoskrnl/ntoskrnl.exe")).is_file())
+}
+
+const SEED_FIX: &str = "git merge origin/master && ./vibeos-cli build --arch i386 --seed \
+                        (or, with no usable seed, ./vibeos-cli build --arch i386)";
+
+/// Seed i386 when no arch is built, or fail before any check runs, naming the command.
+fn built_tree(repo: &Path, run: &mut Run) -> Result<()> {
+    if has_built_tree(repo) {
+        return Ok(());
+    }
+    let root = crate::cli_seed::root().map_err(Error::new)?;
+    let commit = crate::cli_seed::usable(repo, "i386", &root).map_err(|why| {
+        Error::new(format!(
+            "no built tree here, and check-tooling cannot seed one: {why}. \
+             tools/test_lint_findings_cache.py needs one. Run: {SEED_FIX}"
+        ))
+    })?;
+    println!(
+        "[check-tooling] no built tree: seeding i386 from {} (10-30 min) so lint-findings-cache can run",
+        &commit[..commit.len().min(11)]
+    );
+    let cli = repo.join("vibeos-cli").display().to_string();
+    let argv = [&cli, "build", "--arch", "i386", "--seed"];
+    let cp = run.command(
+        repo,
+        &json!({"argv": argv, "cwd": repo, "stage": "seed:i386", "timeout": 4 * 3600}),
+    )?;
+    if cp["returncode"] != 0 || !has_built_tree(repo) {
+        let text = format!(
+            "{}{}",
+            cp["stdout"].as_str().unwrap_or(""),
+            cp["stderr"].as_str().unwrap_or("")
+        );
+        let lines: Vec<String> = text
+            .lines()
+            .filter(|l| !l.trim().is_empty())
+            .map(str::to_owned)
+            .collect();
+        run.add(
+            Stage::new("seed:i386", "fail", "./vibeos-cli build --arch i386 --seed made no built tree")
+                .salient(lines[lines.len().saturating_sub(6)..].to_vec()),
+        );
+        return Err(Error::new(format!(
+            "seeding i386 made no built tree; see the seed:i386 stage. Run: {SEED_FIX}"
+        )));
+    }
+    run.add(Stage::new("seed:i386", "ok", format!("seeded from {commit}")));
+    Ok(())
+}
+
 /// `vibeos-cli check-tooling`.
 pub fn check_tooling(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
     // Its marshal/codegen compile tests and the mingw-vtable scanner control use the real
@@ -151,7 +206,32 @@ pub fn check_tooling(repo: &Path, env: &Environment, args: &Value) -> Result<u8>
         .collect();
     let options = Value::Object(options);
     run.extra["options"] = options.clone();
-    match tooling(repo, env, &mut run, &options) {
+    // tools/test_lint_findings_cache.py runs the binary lints over a built tree, which a fresh
+    // worktree does not have; it then failed deep inside the test, so lanes learned to seed by
+    // hand. The tool seeds instead, before the headers, which a seed would discard.
+    if args["no_tests"] != true {
+        if let Err(error) = built_tree(repo, &mut run) {
+            run.classification = "TOOLING_ERROR".into();
+            let mut stage = Stage::new("built-tree", "fail", error.message.clone());
+            stage.exit = 1;
+            run.add(stage);
+            run.finalize(repo)?;
+            return Err(error);
+        }
+    }
+    // Tests read every arch's generated headers; --no-tests leaves nothing that does.
+    let ready = if args["no_tests"] == true {
+        crate::cli_seed::worktree_lock(repo, true).map(Some).map_err(Error::new)
+    } else {
+        crate::headers::ready(&mut run, repo)
+    };
+    // Held to the end: --seed redates every source file, and these checks refuse a tree whose
+    // files change under them.
+    let result = ready.and_then(|seed| {
+        let _seed = seed.ok_or_else(crate::headers::refused)?;
+        tooling(repo, env, &mut run, &options)
+    });
+    match result {
         Ok(code) => {
             if code != 0 {
                 run.classification = "TOOLING_FAIL".into();

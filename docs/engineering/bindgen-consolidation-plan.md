@@ -2,6 +2,7 @@
 
 Status: DRAFT, 2026-12-19, partly decided (see below). Roadmap: Phase 1 item 9, "Type bindings".
 Measured on origin/master `af42ac4e654`. Nothing here has been built.
+Owner: proposed only, see the end.
 
 ## Goal
 
@@ -56,7 +57,7 @@ Decided by the user on 2026-12-19, relayed by control-plane:
 
 - `windows-sys` is a cross-check first. Whether it also becomes a source is decided after the pilot.
 - No git history rewrite. Deleting the islands will not shrink the repository's history.
-- `ntkrnl-sys` drops its i386 files when the native i386 kernel retires. i386 stays in the user-mode
+- `ntkrnl-sys` drops its i386 files when the native i386 kernel retires (owner: `research`). i386 stays in the user-mode
   crates.
 
 ## Design

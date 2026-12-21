@@ -69,9 +69,9 @@ choose.
 
 ## The corpus (read before deciding — the analysis mostly exists)
 
-- `docs/engineering/pseh-elimination.md` — the problem, the PSEH3/PSEH_CLANG/DUMMY
+- `docs/engineering/archive/pseh-elimination.md` — the problem, the PSEH3/PSEH_CLANG/DUMMY
   landscape, the validate-first strategy, and the bug history DUMMY_PSEH caused.
-- `docs/engineering/kernel-exception-handling.md` — the deferred, fully-designed
+- `docs/engineering/archive/kernel-exception-handling.md` — the deferred, fully-designed
   trap-to-panic bridge (`try_user_access`, probe-region stack, trap-frame rewriter).
   Read *why it's not built yet* as carefully as what it is.
 - `docs/engineering/rust-kernel-patterns.md` — the probe/validate patterns in use.

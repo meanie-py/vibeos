@@ -15,9 +15,9 @@ fn main() {
     };
 
     let link_order: &[&str] = match arch.as_str() {
-        "x86" => &["engine:crate:fusion-rust::TRUE", "engine:uuid", "engine:wine", "engine:crate:wine-rust::TRUE", "import:bcrypt", "import:advapi32", "import:dbghelp", "import:shlwapi", "import:user32", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:oldnames", "body"],
-        "x86_64" => &["engine:crate:fusion-rust::TRUE", "engine:uuid", "engine:wine", "engine:crate:wine-rust::TRUE", "import:bcrypt", "import:advapi32", "import:dbghelp", "import:shlwapi", "import:user32", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:oldnames", "body"],
-        "aarch64" => &["engine:crate:fusion-rust::TRUE", "engine:uuid", "engine:wine", "engine:crate:wine-rust::TRUE", "import:bcrypt", "import:advapi32", "import:dbghelp", "import:shlwapi", "import:user32", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:oldnames", "body"],
+        "x86" => &["engine:crate:fusion-rust::TRUE", "engine:uuid", "engine:crate:wine-rust::TRUE", "body", "import:bcrypt", "import:advapi32", "import:dbghelp", "import:shlwapi", "import:user32", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:oldnames"],
+        "x86_64" => &["engine:crate:fusion-rust::TRUE", "engine:uuid", "engine:crate:wine-rust::TRUE", "body", "import:bcrypt", "import:advapi32", "import:dbghelp", "import:shlwapi", "import:user32", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:oldnames"],
+        "aarch64" => &["engine:crate:fusion-rust::TRUE", "engine:uuid", "engine:crate:wine-rust::TRUE", "body", "import:bcrypt", "import:advapi32", "import:dbghelp", "import:shlwapi", "import:user32", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:oldnames"],
         _ => unreachable!(),
     };
 

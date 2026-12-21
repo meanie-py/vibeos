@@ -3297,6 +3297,19 @@ CONTROLS: list[Control] = [
         },
     ),
     Control(
+        # windowscodecs' DllGetClassObject bound to ole32's import thunk (2026-12-05).
+        name="cell_body_before_imports",
+        script="tools/vibeos-lint/src/rules/cell_body_before_imports.rs",
+        bad={
+            "sdk/lib/rust/m-cargo/build.rs": '    "x86_64" => &["engine:wine", "import:ole32", '
+            '"body", "import:kernel32"],\n'
+        },
+        good={
+            "sdk/lib/rust/m-cargo/build.rs": '    "x86_64" => &["engine:wine", "body", '
+            '"import:ole32", "import:kernel32"],\n'
+        },
+    ),
+    Control(
         name="wall_clock_test_asserts",
         script="tools/vibeos-lint/src/rules/wall_clock_test_asserts.rs",
         bad={"tools/host-jobs/tests/processes.rs": _WALLCLOCK_BAD},
@@ -4251,6 +4264,32 @@ CONTROLS: list[Control] = [
             "        return 0;\n    }\n    if false {\n        return 2;\n    }\n    1\n}\n"
         },
     ),
+    Control(
+        # KeIsExecutingDpc (2026-12-18): the PRCB fetch and the field read are two steps, so a
+        # thread migrated between them read another CPU's DpcRoutineActive -> BUGCHECK 0x5.
+        name="scan_prcb_unpinned",
+        script="tools/vibeos-lint/src/rules/prcb_unpinned.rs",
+        bad={"dpc.rs": "unsafe fn f() -> u8 {\n    (*KeGetCurrentPrcb()).DpcRoutineActive\n}\n"},
+        good={"dpc.rs": "unsafe fn f() -> u8 {\n    (*pinned_prcb()).DpcRoutineActive\n}\n"},
+    ),
+    Control(
+        # pinned_prcb (2026-12-19): Intel-syntax `pushf` is the 16-bit form on i386, so the 4-byte
+        # pop beside it shifted the stack by two and every i386 boot died at kernel handoff.
+        name="scan_bare_pushf",
+        script="tools/vibeos-lint/src/rules/bare_pushf.rs",
+        bad={"cpu.rs": 'unsafe fn f() {\n    asm!("pushf", "pop eax");\n}\n'},
+        good={"cpu.rs": 'unsafe fn f() {\n    asm!("pushfd", "pop eax");\n}\n'},
+    ),
+    Control(
+        # hal pcibus.rs (2026-12-19): an empty local KeAcquireSpinLockAtDpcLevel shadowed the real
+        # one, so halmp.dll never took HalpPCIConfigLock around a two-step CF8/CFC access.
+        name="scan_empty_lock_primitive",
+        script="tools/vibeos-lint/src/rules/empty_lock_primitive.rs",
+        bad={"pcibus.rs": "unsafe fn KeAcquireSpinLockAtDpcLevel(_l: *mut usize) {}\n"},
+        good={
+            "pcibus.rs": "unsafe fn KeAcquireSpinLockAtDpcLevel(l: *mut usize) { kx_acquire(l) }\n"
+        },
+    ),
 ]
 
 # Lints deliberately NOT fixture-driven, each with the reason. Anything absent
@@ -4529,6 +4568,12 @@ UNCOVERED: dict[str, str] = {
         "`[features]` entry that NAMES a crate without depending on it. Not a fixture-dir "
         "control because the lint reads a dependency GRAPH and an nm'd archive, neither of "
         "which the tree-walking driver above can express"
+    ),
+    "wow64_thunk_coverage": (
+        "a native Rust rule with no Python script for a Control to run. Its controls are the unit "
+        "tests in tools/vibeos-lint/src/rules/wow64_thunk_coverage.rs: positive = a `Thunk: None` "
+        "entry with no Wow64ManualDispatch case; negatives = an entry with a thunk and one with a "
+        "manual case; and a table that parses to nothing is an error, never a clean bill"
     ),
     "gen_ctype_tables": (
         "covered by tools/test_gen_ctype_tables.py (9 tests) — positive control is prove() "

@@ -7,7 +7,7 @@
 
 ## Goal
 
-The `windows-host` QEMU backend (see `docs/engineering/windows-host-qemu-spike.md`) escapes
+The `windows-host` QEMU backend (see `docs/engineering/archive/windows-host-qemu-spike.md`) escapes
 WSL2 nested-virt contention by running the *Windows* `qemu-system-*.exe`. Today it runs **TCG**
 (pure emulation). The Windows Hypervisor Platform (WHPX) was enabled on the swarm host
 (`HypervisorPresent = True`), so the hope was to move x86 guests from TCG to **whpx** hardware

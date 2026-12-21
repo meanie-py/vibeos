@@ -15,9 +15,9 @@ fn main() {
     };
 
     let link_order: &[&str] = match arch.as_str() {
-        "x86" => &["body", "engine:uuid", "engine:wine", "engine:crate:wine-rust::TRUE", "engine:c:cicero", "import:user32", "import:advapi32", "import:advapi32_vista", "import:msvcrt", "import:kernel32", "import:ntdll", "import:shell32", "import:shlwapi", "import:ole32", "import:oleaut32", "import:imm32", "import:gdi32", "import:comctl32", "engine:oldnames", "engine:delayimp_rust"],
-        "x86_64" => &["body", "engine:uuid", "engine:wine", "engine:crate:wine-rust::TRUE", "engine:c:cicero", "import:user32", "import:advapi32", "import:advapi32_vista", "import:msvcrt", "import:kernel32", "import:ntdll", "import:shell32", "import:shlwapi", "import:ole32", "import:oleaut32", "import:imm32", "import:gdi32", "import:comctl32", "engine:oldnames", "engine:delayimp_rust"],
-        "aarch64" => &["body", "engine:uuid", "engine:wine", "engine:crate:wine-rust::TRUE", "engine:c:cicero", "import:user32", "import:advapi32", "import:advapi32_vista", "import:msvcrt", "import:kernel32", "import:ntdll", "import:shell32", "import:shlwapi", "import:ole32", "import:oleaut32", "import:imm32", "import:gdi32", "import:comctl32", "engine:oldnames", "engine:delayimp_rust"],
+        "x86" => &["body", "engine:uuid", "engine:crate:wine-rust::TRUE", "engine:c:cicero", "import:user32", "import:advapi32", "import:advapi32_vista", "import:msvcrt", "import:kernel32", "import:ntdll", "import:shell32", "import:shlwapi", "import:ole32", "import:oleaut32", "import:imm32", "import:gdi32", "import:comctl32", "engine:oldnames", "engine:delayimp_rust"],
+        "x86_64" => &["body", "engine:uuid", "engine:crate:wine-rust::TRUE", "engine:c:cicero", "import:user32", "import:advapi32", "import:advapi32_vista", "import:msvcrt", "import:kernel32", "import:ntdll", "import:shell32", "import:shlwapi", "import:ole32", "import:oleaut32", "import:imm32", "import:gdi32", "import:comctl32", "engine:oldnames", "engine:delayimp_rust"],
+        "aarch64" => &["body", "engine:uuid", "engine:crate:wine-rust::TRUE", "engine:c:cicero", "import:user32", "import:advapi32", "import:advapi32_vista", "import:msvcrt", "import:kernel32", "import:ntdll", "import:shell32", "import:shlwapi", "import:ole32", "import:oleaut32", "import:imm32", "import:gdi32", "import:comctl32", "engine:oldnames", "engine:delayimp_rust"],
         _ => unreachable!(),
     };
 

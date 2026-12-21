@@ -8,7 +8,7 @@
 fix (2026-06-21). **Owner:** user32 lane (picked up as an independent toolchain unit; it is *not*
 user32-specific — see §8 Scope/ownership). **Type:** build-system / toolchain.
 
-> **CURRENT STATE (read first): `docs/engineering/delay-import-llvm-mingw-roadmap.md`.**
+> **CURRENT STATE (read first): `docs/engineering/archive/delay-import-llvm-mingw-roadmap.md`.**
 > The generator (`sdk/tools/gen-delaylib.py`) works and the cmake wiring is in, but enabling real
 > delay-load triggers an i386 boot regression (BUGCHECK 0x1E, win32k session-pool corruption — see
 > the roadmap §"the i386 0x1E regression"). It is therefore **opt-in** behind the cmake flag

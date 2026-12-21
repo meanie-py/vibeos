@@ -1054,8 +1054,16 @@ float pointers, float struct fields. Fixes:
   supplied the name first. C bodies were objects, which always link. It LINKED cleanly (lld's
   `was replaced` fires only on some collisions), so a cell "that links" is no evidence. Fix:
   body ahead of the first `import:` (cells/graph.rs `body_before_imports`; `port flip` applies
-  the same rule). Guard: binary lint `scan_export_thunks` (tools/vibeos-lint/src/binary/simple.rs)
-  names an IAT slot from the import table, which catches it on a stripped image.
+  the same rule). Guards: binary lint `scan_export_thunks` (tools/vibeos-lint/src/binary/simple.rs)
+  names an IAT slot from the import table, which catches it on a stripped image; and
+  `scan_import_shadows` (binary/import_shadows.rs, every arch, in the strict arch check) catches
+  it for ANY name, exported or not, and for a Rust archive placed after the imports by a
+  transitive cmake library (advapi32's `engine:cryptlib_rust` after `import:ntdll`). It reads
+  the cell's real link line (the build script's `output`), the Rust members' strong definitions
+  and the import libraries' exact decorated thunks, so an i386 cdecl copy beside a stdcall export
+  (which binds nothing) is not a hit. A delay-import table is no evidence either way: a
+  `lib<dll>_delayed.a` is ONE object, so the table lists the whole DLL (shlwapi lists 493
+  shell32 names while its own SHAllocShared runs); disassemble the symbol to see who won.
 - **A crate shared by two modules must not own GUID storage.** Moving d3dcompiler's blob.c into
   `d3dcompiler-common-rust` (linked by the d3dcompiler cells and by d3d10) carried the prelude's
   `port resolve` INITGUID block with it, and link-guard refused d3d10: its dx10guid library
@@ -1563,6 +1571,17 @@ and is source-first.
   **When a C/Rust diff flips direction between runs, look for uninitialized memory in BOTH**:
   dump raw bytes, not the decoded value.
 
+### i386: a bare `pushf` in `asm!` pushes two bytes and shifts the stack
+**Symptom.** i386 dies at `[FLDR] phase: handoff to kernel` with `0x0000000A`, P1 = P4 = an EIP in no
+module and P2 = 0xffffffff, the same values every boot. The trap frame looks like stack words read two
+bytes out of place (`Ebp=47550003 Esp=00034522`). amd64 boots.
+**Cause.** Rust's `asm!` is Intel syntax, where `pushf` on i386 is the 16-bit `pushfw` (`66 9c`). The
+`pop` after it takes four bytes, so ESP ends two too high and a later `ret` goes nowhere. On amd64 the
+same text is `pushfq`, so only i386 breaks, and a type-check says nothing.
+**Fix.** Write `pushfd` / `popfd` on i386 and `pushfq` / `popfq` on amd64; vibeos-lint
+`scan_bare_pushf` rejects the bare form. To check a build:
+`llvm-objdump -d ntoskrnl.exe | grep -A1 pushfw`; a `popl %reg` right after one is this bug.
+
 ## LLVM folds: ud2, captures(none), and the CGU lottery
 
 > **2026-07-05 status:** the volatile-blind attribute-deduction root is **fixed in the shipping
@@ -1906,6 +1925,18 @@ against the host C compiler in `c_arith.rs`'s tests and `tests/test_c_promotion.
 - **Not covered:** a typed operand of a call or local the model wrote (`foo(x) + 1` with a
   `u8` return), and a `!` that may be C's `!` (rewritten as `~` only where the C body has `~`
   and no `!`).
+
+### A negative float cast to an unsigned type is 0 in Rust
+**Symptom:** signed (SNORM) pixel formats come out with every negative channel 0: d3dx9's surface
+suite got `0x43000070` for `0x43bbce70`, `0x00000000` for `0x82828282`.
+**Cause:** the C assigns a float to a `DWORD` and masks it (`v = clamp(x, -1, 1) * max + 0.5f`),
+relying on the conversion wrapping. Rust's float casts saturate, so `-126.5f32 as u32` is 0.
+**Second face, the low byte:** dsound's float-to-24-bit converter wrote `(v * 8388608.0f32) as BYTE`
+for C's "keep the low byte"; every byte came out 0 or 255, so 24-bit output was noise.
+**Fix:** go through the signed type: `(expr) as i32 as DWORD` (or `as BYTE`). Values that fit the
+unsigned type are fine as they are, and where the C meant a clamp (dxva2's YUV colours) saturating
+is the better answer. Not gated: the value's range is not in the text. On 2026-12-19 the casts whose
+line shows a float call or an `f32`/`f64` were read (109 lines); these two were the only wrong ones.
 
 ### A UNICODE module inherits the ANSI TCHAR family from the `-sys` glob
 **Symptom:** every `LPTSTR`/`LPCTSTR`/`TCHAR` in a `set_module_type(<m> win32dll UNICODE)`
@@ -2978,6 +3009,17 @@ usbccgp `USBCCGP_PDOSelectConfiguration` came out as `Hdr.Length - offset_of!(In
 ### A C `0` handle sentinel translated as `INVALID_HANDLE_VALUE`
 `StgCreateDocfileOnILockBytes` calls `Storage_Construct(0, 0, plkbyt, ...)`; the translation passed `INVALID_HANDLE_VALUE`. `StorageImpl_Construct` takes the FILE branch for any non-NULL handle, `FileLockBytesImpl_Construct` rejects -1, `lockBytes` stays NULL, so every ILockBytes-backed storage (clipboard, OLE embedding, data caches) failed to construct and cleanup then flushed through NULL (four Wine ole32 suites died at one address). Both sentinels mean "no handle" and both compile; which one a callee tests is the contract. **A handle argument that is `INVALID_HANDLE_VALUE` in Rust and `0`/`NULL` in C (or reverse) is a finding; `CreateFileMapping(INVALID_HANDLE_VALUE, ...)` is the legitimate exception.**
 
+### Text the C hands to another language (HLSL, SQL, scripts) renamed as if it were Rust
+
+Symptom: a call that compiles or parses a string fails at run time (`D3DCompile` returned
+`E_FAIL` for d2d1's pixel shader, so every d2d1 render target failed, 2026-12-20). The translation
+had renamed the HLSL field `type` to `type_` inside the string literal, as Rust's keyword rule
+would for an identifier, and dropped the `[loop]` attribute line. Nothing in Rust can see it: the
+string is valid either way. Check: rebuild the string from the C's literal pieces and diff it
+against the `concat!` in the Rust; d2d1's other five shaders matched byte for byte. Turn on the
+module's warnings (`DEBUGCHANNEL=warn+<channel>` in a sweep list's `set` line) to see which step
+failed when the module returns only an HRESULT.
+
 ### Locally re-declared constant with a guessed, shadowed or self-accusing value
 Class: the translator re-declares a name it needs as a local `const NAME: T = <value>` and guesses, or a local copy shadows the real one. Each file/arch/driver guesses independently, so setter and reader disagree **while both compile and each is self-consistent**. Guards: lint rules `const_contradictions` (one name, two values, both ours; buckets by arch), `invented_constants`, `shadowed_c_define`, `const_within_crate`; `port integrate` drops duplicate file-scope consts.
 
@@ -3006,6 +3048,13 @@ Class: the translator re-declares a name it needs as a local `const NAME: T = <v
 - **Full set (C as oracle):** `uefidisk.rs` `0x4B534944` for `TAG_HW_DISK_CONTEXT`; `iso.rs` `0x49736F46` (`"IsoF"`) for `TAG_ISO_FILE` (`"FosI"`), byte-reversed, one assertion per file loaded; `RtlAllocateHeap` allocated with `0x20746C52` while `RtlFreeHeap` freed with `0x206C7452` (C passes `' ltR'` to BOTH); `TAG_HW_RESOURCE_LIST` in **seven** spellings, two of them function-local consts in `machpc.rs` shadowing the correct glob import (`machpc.c:172` frees with that tag).
 - **Not only pool tags: a reversed ACPI method name fails silently.** pciidex's `_GTM`/`_SDD` were `'M' | 'T'<<8 | 'G'<<16 | '_'<<24` and `0x5F534444` (C's `'MTG_'`/`'DDS_'` byte-reversed), asking ACPI for methods `MTG_`/`DDS_`, so every PATA channel ran as if firmware had no timing data (`_STM`/`_GTF`, sealed as decimals, were right). No rendezvous exists (the other half is firmware AML): check `MethodNameAsUlong` against the C literal by value.
 - **A gate can have a hole shaped like the family it most needed to cover.** `const_contradictions`' `CONST_RE` matched only integer literals, so every `u32::from_*_bytes(*b"..")` constant was invisible; teaching it surfaced **75** divergences at once (`TAG_CM` 4 values in `config-rust`, `TAG_HW_RESOURCE_LIST` 5 in `freeldr-rust`). When a scanner reports zero for a population you know is duplicated, check it can PARSE that population.
+
+**The literal whose comment names a constant it is not.** `format != 1 /* ft_glyph_format_outline */`
+in win32k's `ftGdiGetGlyphOutline`: the constant is the tag `'outl'` (0x6f75746c), so every outline
+and grey-scale `GetGlyphOutline` returned GDI_ERROR. It looked like d3dx9 crashing on a NULL
+texture and mesh (`D3DXCreateText`, `ID3DXFont`). Lint rule `comment_named_literals` checks this
+shape, but takes the value from the module's C, so a module whose C is gone is NOT covered: grep
+it for `[!=]= <number> /* NAME */` and check each against the header.
 
 **The constant that ACCUSES ITSELF in its own comment.** `const FAT_MAX_IO_RUNS_ON_STACK: usize = 10; // Guessed value; adjust as needed`, `EA_NEED_EA_FLAG: u32 = 0x80; // placeholder, actual value unknown`, `LZX_NUM_CHARS: u32 = 0; // Placeholder`. A constant with exactly ONE definition never disagrees with itself, so `const_contradictions` cannot see it; lint rule `invented_constants` covers it. Fix: resolve against the C and reword the comment (a verified value still saying `// placeholder` is indistinguishable from an unverified one).
 - **About a third of the labelled constants are CORRECT** (65 of 209): the annotation is a *search key*, never a defect list.
@@ -3493,6 +3542,21 @@ cap buys more of the same. `--skip-fn` it, take `c2rust_anchor.build_anchor_map(
 expanded wine `TRACE`/`WARN` blocks back to `WINE_*!` with `rustconv.c2rust_debug_fold` (1,569 -> 1,044
 lines), append and `port hand` it. Rebuilding c2rust against a matching LLVM (`ldd $(command -v
 c2rust-transpile)` shows `libLLVM-14.so.1` vs our clang 19.1.7) is not needed for any class above.
+
+### A table goes wrong at a C sync although its C never changed: a macro in it moved
+**Symptom:** after a Wine sync, `index out of bounds: the len is 385 but the index is 390` in
+wined3d's `compile_state_table`, on every Direct3D create with a working OpenGL. The C and the
+Rust bounds were both right; the rows were not.
+**Cause:** c2rust writes a table's macros out as arithmetic. wine-11.23 dropped `STATE_CLIPPLANE`,
+which moved every later `STATE_*` down by 8, but the rows still read `STATE_BLEND`, so a
+text comparison saw no change and the Rust kept the old numbers. An index past the end panics; a
+smaller shift would have registered the wrong handlers silently.
+**Fix:** spell the macro by name in the Rust (`STATE_BLEND as DWORD`, `STATE_SHADER!(..)`), so it
+follows the header, and compare every row's value with the C's.
+**Find it:** `python3 tools/wine_pin.py residue MODULE --rust CRATE/src --base REV^ [--header H]`
+prints `STALE` for unchanged C that uses a moved macro its Rust does not name. Run it after every
+sync. It hid for ten days because the tests that need a device SKIP without one and exit 0: read
+"0 tests executed" as not run.
 
 ## Dropped, degraded & silently-rewritten translation output
 
@@ -4801,6 +4865,31 @@ Options\<test>.exe" /v GlobalFlag /t REG_DWORD /d 0x02000000 /f` makes ntdll's l
 heap, so the overrun faults at the culprit store (crypt32 `CRYPT_CopyChainToElement`, which
 allocated the wrong struct). Use a separate file: the payload compiler regenerates the generated
 suite list whenever the manifest is newer.
+
+### `pow(2, x)` in an `exp2` body calls itself, and a `static mut` base does not stop it
+
+**Symptom.** A thread spins at 100% in `exp2` inside the module itself; or code that scales by a
+power of two gets 0 (i386) or the exponent back (x64). d3dx9's `exp` preshader op hung, calc's
+shift by a fraction was wrong, dsound computed a volume factor of 0.
+**Cause.** LLVM rewrites `pow(2, x)` as `exp2(x)`. crt-startup-rust kept the base in a `static mut`
+that nothing writes, so LLVM knows it is 2; the endless recursion is then undefined behaviour and
+most of it is deleted. The C had the same bug with `static const` and was fixed with `volatile`;
+the translation dropped the qualifier's reason along with the qualifier.
+**Fix.** `read_volatile` of the base's BITS, reinterpreted through a pointer: on i386 (no SSE)
+`black_box`, `read_volatile::<f64>` and `f64::from_bits` all fail to compile, because each passes
+or returns a float by value.
+**Lint.** `scan_self_recursive` only knew a function whose first instruction jumps to itself. It
+now also reports a loop made only of register compares and branches, which can never end.
+
+### A `sizeof` argument translated as 0
+
+**Symptom.** A heap crash in a later, unrelated free (d3dx9's D3DXCreateText corrupted the heap
+and the next device teardown died), or a struct that keeps stale fields.
+**Cause.** `sizeof(array->items[0])` became a literal `0`: `realloc(p, n * 0)` hands back an empty
+block that is then written to, and `memset(p, 0, 0)` clears nothing. It compiles without a warning.
+A sweep pairing 130,846 call groups with the C found three: d3dx9 `add_vertex_index`, dwrite
+`opentype_get_font_properties`, mpr `WNetAddConnectionW`.
+**Fix.** Use `size_of`. When a heap is corrupted, compare each size argument with the C first.
 
 ### A C function-pointer typedef came back as a bare `fn` type
 
@@ -7055,6 +7144,17 @@ delete a translated `.rs`"), so clear its lint findings in the SAME session or d
 for things correct-as-translated (a deliberately dropped `DPRINT`, a per-module `BCHAR = WCHAR`), not
 for bodies nobody has reviewed.
 
+### A proof gate with a lane switched off doesn't prove the lane's interaction with it
+A new check proven on `gate --no-conformance` (gate 20261220-172256-jE3pw8, all green) bounced the
+integrator's full gate (20261220-205045-AE6rhG). With conformance on, smoke:amd64 boots the kmtest
+conformance media, and winlogon deliberately skips the WoW64 winetest there
+(`[WT] user32:class: skipped - kmtest conformance boot`), so the new winetest grader read every
+subtest as "never reported". The switched-off lane changes what the OTHER lanes boot. That is how
+the gate's lanes interact, and the proof gate had removed exactly that. **Fix:** prove a new check
+in the configuration the integrator runs: all lanes on, `--no-build` at most. A grader that meets
+a deliberate skip reports it as not applicable, with its reason, and only for the subtests the
+guest named (ladder.rs `winetests_skipped`); any other miss stays red.
+
 ### A gate can be RED for reasons that are not in the tree at all
 **Symptom:** a gate goes RED with **no failing test**. **Cause:** the verdict depended on host or
 harness state, not the diff. **Fix:** check the host before you read the artifact, because the artifact
@@ -7286,8 +7386,8 @@ had shipped); `debugstr_w(x)` is a NULL-returning shim here and a live `%s` faul
 wide string with `%S`; when a script rewrites the format argument, scope "strip the trailing cast" to
 *inside* the macro invocation (file-wide it ate the first half of `as *const u8 as *const i8`).
 To DEFINE a varargs function, `rustconv port integrate` writes the pair: an `F_v` twin reading `VaArgs`
-and a generated `rust_varargs_shim.c` trampoline in primitive C types (`variadic_shim.py`; add the shim
-to the cohab CMake list).
+and a varargs-rust `va_entry!` thunk in the crate's `src/va_entries.rs` (`variadic_shim.py` through
+`tools/codegen va-entries`, which also converts an older module's generated `rust_varargs_shim.c`).
 
 **A printf-style callee can take varargs on stable Rust: declare the slots as fixed parameters.** Stable
 cannot *define* a C-variadic (`c_variadic` is nightly), which is why `freeldr-rust`'s `DbgPrint2`/

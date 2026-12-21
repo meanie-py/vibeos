@@ -7,7 +7,7 @@
 **Status:** light quest brief / scaffold, opened 2026-07-05. **Lower priority** than the
 input and storage quests — networking is *not* on the boot-to-desktop critical path, so
 this is a "flesh out later" doc, not a ready-to-implement plan. Sibling of the USB-HID
-input quest (`docs/engineering/input-architecture-and-unification.md`); same "delete the
+input quest (`docs/engineering/archive/input-architecture-and-unification.md`); same "delete the
 VM-only shortcut" class of problem.
 
 **One-line goal:** feed the smoltcp netstack from a **real, interrupt-driven NIC miniport**
@@ -142,4 +142,4 @@ Prove the real-NIC data path on the arch where interrupts already work (amd64):
 - Smoke net configs: `tests/qemu/vm.py:577` (amd64), `:633` (i386), `:729` (arm64).
 - Netstack design + milestones (incl. M11 real-NIC note): `docs/engineering/smoltcp-netstack-design.md`.
 - Sibling quest (same "eliminate VM-only shortcut" class, shares the arm64-interrupts blocker):
-  `docs/engineering/input-architecture-and-unification.md`.
+  `docs/engineering/archive/input-architecture-and-unification.md`.

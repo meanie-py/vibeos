@@ -218,6 +218,7 @@ mod i386 {
     #[inline(always)]
     unsafe fn queue_lock(number: KSPIN_LOCK_QUEUE_NUMBER) -> PKSPIN_LOCK {
         unsafe {
+            // PRCB: stale-ok, LockQueue[N].Lock is the same global lock in every PRCB
             let prcb = KeGetCurrentPrcb();
             (*prcb).LockQueue[number as usize].Lock
         }

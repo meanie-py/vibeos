@@ -1,6 +1,14 @@
 # Rust 1.100 bump: plan
 
-**Status: PLAN, 2026-12-12.** Research only: no build, cargo or rustc run was made to write it.
+**Status (2026-12-20): planned; waiting on the i386 kernel retirement.** Owner of the bump: none;
+the §3a prep is the CRT lane's (2026-12-18, `x64-primary-plan.md` "Cut plan").
+- **The blocker has an owner.** The `research` lane owns the i386 kernel retirement, and it resumes once
+  the build-speed results are in (user, 2026-12-20).
+- **Next, before that:** §3a. Branch `rust-1100-prep` (`859c0b467b7`, not landed) has drafts of items 1-4
+  and 6, not built or tested. Item 1's `trim.rs` reader is deferred, and item 5 waits for builds.
+- **Done when** the bump commit meets §5.
+
+**Written 2026-12-12.** Research only: no build, cargo or rustc run was made to write it.
 Evidence is the `rust-1.100` branch (`240188fe016`, worktree `vibeos-rust1100`) and its gate run
 from 2026-12-10, which still exists under `/tmp/vibeos-cli/` (it is gone after a reboot, so the
 parts that matter are copied out below).
@@ -52,6 +60,26 @@ crates (the `rust_ub_deny` ratchet is the one that can fail), any codegen change
 ## 3. Blockers
 
 ### 3a. Independent of the i386 kernel: fix now, on 1.92
+
+**Progress (branch `rust-1100-prep`, drafted 2026-12-20 under the fleet build hold, NOT yet
+compiled or tested):** item 2 done (`tools/vibeos-build/src/toolchain_pin.rs` reads
+`rust-toolchain.toml`; the Python fixtures read it with `tomllib`); item 3 done (rustfmt + the
+three extra targets declared); item 4 done (the sigaction cast). Item 1, both layouts with a
+fixture each: `link_guard`, `collect_diagnostics`, `cargo_units` (so the `rust_warnings_deny`
+gate and apply-rustc-suggestions) and `warning_census`. The 1.100 shape is MEASURED, from the
+target dir the 2026-12-10 worktree left (`vibeos-rust1100/sdk/lib/rust/target/cell-link-v1-amd64-25/
+x86_64-pc-windows-gnu/release/build/panic-lean/b8f37e597fd21e33/`): `fingerprint/{lib-*.json,
+output-lib-*, dep-lib-*, invoked.timestamp}` and `out/{<stem>-<hash>.d, lib<stem>-<hash>.{rlib,rmeta}}`,
+the dir hash equal to the file hash. Also `cli_inventory` (report labels),
+`audit-captures.sh` (globs both) and `ntdll-gated-oracle/run.sh` (asks cargo for the test
+exe, no layout at all). Not needed: `replay_sample.rs` ("fingerprint" there means guest RAM)
+and `cli_build_checks.rs:322` (a test fixture; the isolation check is layout-agnostic).
+**Deferred on purpose: `trim.rs`.** On the 1.100 layout it finds no `.fingerprint` profile,
+so it trims nothing (fails safe: disk grows, nothing is wrongly deleted). A deletion tool
+should learn a new layout against a full real 1.100 tree, so teach it right after the bump,
+before disk pressure matters. Item 6 done: the tripwire now lists every config site (CMakeLists,
+61 builtin-triple `build.rs`, gcc.cmake, `.cargo/config.toml` and the listed tool sources).
+Item 5 needs builds, so it waits for the hold to lift.
 
 1. **Cargo build-dir layout (`deps/`, `.fingerprint/` → `build/<pkg>/<hash>/{out,fingerprint}`).**
    This breaks amd64 and arm64. Code that assumes the old layout (`git grep` counts):
@@ -117,7 +145,9 @@ crates (the `rust_ub_deny` ratchet is the one that can fail), any codegen change
 
 - **C-variadic definitions are stable in 1.100** (`240188fe016`: proven for all three targets,
   E0658 on 1.92/1.97/1.98). That allows retiring `varargs-rust`: 68 `rust_varargs_shim.c`
-  trampolines, 64 dependent crates, 172 `va_entry!` uses in 21 files. Do this as its own lane
+  trampolines, 64 dependent crates, 172 `va_entry!` uses in 21 files. Those counts
+  predate 2026-12-21, when 20 shim files moved onto `va_entry!` (`9c573aa7054`,
+  `2402160b1b7`): 51 shim files are left, and the `va_entry!` uses grew. Do this as its own lane
   after the bump, one module per commit, each through the gate.
 - **Re-probe the 1.92-specific workarounds** and delete the ones that no longer apply:
   `ke-macros/src/lib.rs:612,1169` (stdcall ABI bug), `cnt-difftest/tests/diff.rs:1`
@@ -141,7 +171,8 @@ crates (the `rust_ub_deny` ratchet is the one that can fail), any codegen change
    passes the gate on 1.92 by construction and makes no codegen change. Then item 5, the warning
    delta, in `vibeos-rust1100` after merging master. Fix the sites it finds on 1.92 where they are
    real bugs. Lints that are new in 1.100 cannot fire on 1.92, so record them for the bump commit.
-2. **i386 kernel retirement** (`x64-primary-plan.md`, roadmap §9). Its definition of done should
+2. **i386 kernel retirement** (`x64-primary-plan.md`, roadmap §9; owner: `research`, resumes once the
+   build-speed results are in). Its definition of done should
    include §3b item 7: no `-sse` flag anywhere, `cells/i386.jsonl` regenerated, i386 user-mode
    green on the WoW64 ladder with SSE2 code generation.
 3. **The bump commit:** the `channel` line, plus whatever lint fixes item 5 queued, plus baseline

@@ -222,6 +222,13 @@ listview.c once crossed the 100K price tier silently and burned ~$1 for nothing.
 Each line is a batch that actually bounced. Run these BEFORE messaging the integrator, never
 while your lane sits in its queue.
 
+- **Build and smoke ONE arch** (user rule, 2026-12-20): the arch the change targets, or i386 when
+  it targets none. Add `./vibeos-cli check` and `./vibeos-cli check-tooling`, then send the request.
+  The integrator's batch gate builds and smokes all three arches, so a lane that does it too pays
+  for the same evidence twice and holds build and boot slots other lanes need. Build several arches
+  only when the change is per-arch code (an `arch/` tree, `cfg(target_arch)`, assembly, calling
+  conventions, struct layout) or touches the build system. A tooling-only change needs no build
+  of its own: `check-tooling` makes the one tree it reads (below).
 - **`./vibeos-cli check`, always**, even on a branch whose builds and smokes are green. A cell
   edit (body crate, `c_from_compile_db`, link order) makes the generated cell manifest stale,
   which no build or smoke can see: `tools/build-infra cell-manifest --write` (and
@@ -229,10 +236,17 @@ while your lane sits in its queue.
 - **`./vibeos-cli check --arch i386` when you add translated `.rs`.** An unbuilt crate is covered
   only by `verify_c_signatures`; it caught a dropped `*` and an `INT_PTR`-for-`INT` that no
   compiler had read. A signature fix usually needs the body's casts fixed with it.
-- **`./vibeos-cli check-tooling` when you touch any `.py` (including `tests/qemu/**`) or add or
-  flip a module.** `ruff format --check` is one of its checks, and its pytest suite reads module
+- **`./vibeos-cli check-tooling`, always.** It matters most when you touch any `.py` (including
+  `tests/qemu/**`) or add or flip a module. `ruff format --check` is one of its checks, and its pytest suite reads module
   trees. `ruff check` plus a `-k` pytest subset is not this gate; that substitution bounced four
-  batches.
+  batches. Its binary-lint cache test reads a built tree, so in a worktree where no arch is built
+  it first runs `build --arch i386 --seed` itself (stage `seed:i386`, 10-30 min), and stops before
+  any check when no published seed is behind HEAD, naming the command (usually
+  `git merge origin/master` first).
+- **`./vibeos-cli difftest` when you wire a new `.rs` into `msvcrt-crt-rust`, `cnt-rust` or
+  `rtl-rust`.** The host harness links the subject crate beside the reference C, so a new
+  `#[no_mangle]` can collide with a test's own stub or the reference TU's data globals: file.c's
+  flip bounced on ten duplicate symbols. `check` links nothing, so it can't see that.
 - **`./vibeos-cli check --strict --scope arch --arch <a>` ×3 when a module moves onto cargo.** The
   binary scanners read cargo-linked images, so the module is scanned there for the first time.
 - **A parked crate still lints.** Keeping an uncompilable translated crate out of
@@ -344,6 +358,7 @@ it is inherently slow under TCG, as false.
 - **Never lower boot markers** (e.g. to "ksecdd.sys") to work around a regression.
 - Run smoke after any change touching boot paths (MM, KE, EX, IO, SE, OB, PS, CC, FSRTL,
   win32k, HAL). **Every arch in `tools/gate-arches.txt` must pass independently.**
+  Your lane smokes one; the integrator's gate smokes them all.
 - **Judge a run by its `verdict` and boot duration.** The screenshot (`qemu/<arch>_smoke.png`)
   is captured *at* the marker, before the taskbar finishes rendering, so a green run routinely
   shows bare wallpaper. **An empty tray is NOT a failure signal.** Don't infer "explorer died"
@@ -370,6 +385,10 @@ and SIGKILL your whole process tree. This has killed an agent mid-run at least t
 one of our own ancestors. `--dry-run` first if unsure. Or just let the reaper handle it
 (`VIBEOS_QEMU_MAX_LIFETIME`). If a boot "keeps respawning," find the launcher loop and stop
 *that*.
+
+**Never SIGSTOP a wrapper script to make a gap between builds.** The task runner reads a stopped task
+as dead and SIGTERMs the builds under it (2026-12-19: three builds, 3 to 6 hours in). Let the chain
+finish, or put the extra step in the script.
 
 ### Money and paid artifacts
 
@@ -406,10 +425,11 @@ wasted >$100 here.
 New code must compile on stable. **Do not add `#![feature(...)]`, and do not add
 `RUSTC_BOOTSTRAP=1` to a CMakeLists** — that env var silently unlocks nightly and is how nightly
 crept back in the same day it was removed. Both are hard-gated by `scan_nightly_surface`
-(`vibeos-cli check`). The one sanctioned nightly user is the i386 *kernel-kind* `*-cargo`
+(`vibeos-cli check`). There are two sanctioned nightly users, both i386: the *kernel-kind* `*-cargo`
 cell (`-Z build-std` for a softfloat `core`). i386 user-mode cells (`KIND win32dll`/`win32exe`,
-ntdll included) link the builtin `i686-pc-windows-gnu` on stable like amd64, so retiring the
-i386 kernel retires the nightly user. If you think you need a nightly feature, you almost
+ntdll included) link the builtin `i686-pc-windows-gnu` on stable like amd64, but the spec
+stubs of every i386 module (`tools/spec-stubs-core`) still build on nightly. The kernel cells go with
+the i386 kernel; the stubs go once i386 user mode may assume SSE2. If you think you need a nightly feature, you almost
 certainly don't — see the reference doc for the `c_variadic` and `linkage` workarounds.
 
 Two traps that are real bugs we ate (field manual §9.65):
@@ -628,7 +648,7 @@ real incidents.
 5. **Subagents with `isolation: "worktree"` leak their build step.** The fresh checkout lacks the
    gitignored `build-*` dirs, so `cd build-i386 && ninja` resolves to *another* real tree and the
    agent's shared-file edits land there. Have parallel agents write `.rs` to a unique staging
-   path; do all wiring, building, and smoking yourself, centrally, across all 3 arches.
+   path; do all wiring, building and smoking yourself, centrally.
 6. **Cross-agent blocker** (root-caused but owned by another lane): commit your own work green
    and parked, then message the owning lane (SendMessage, or `control-plane` if you can't tell
    who owns it) with the symptom, symbols, oracle and a tested diff where you have one. Not an

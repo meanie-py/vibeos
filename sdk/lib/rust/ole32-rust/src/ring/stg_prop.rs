@@ -138,13 +138,13 @@ unsafe fn impl_from_IPropertyStorage(iface: *mut IPropertyStorage) -> *mut Prope
 
 /// `This->cs.DebugInfo->Spare[0] = x` — `crate::win32::CRITICAL_SECTION` models
 /// DebugInfo as an opaque `*mut c_void`, and `ring::ifs::CRITICAL_SECTION_DEBUG`
-/// models the trailing ULONG_PTR union through its `WineDebugString` arm, which is
+/// models the trailing union, whose `WineDebugString` arm is
 /// exactly the arm `Spare[0]` aliases (see the note on CRITICAL_SECTION_DEBUG).
 #[inline]
 unsafe fn set_critsec_debug_name(cs: *mut CRITICAL_SECTION, name: *const c_char) {
     let dbg = (*cs).DebugInfo as *mut CRITICAL_SECTION_DEBUG;
     if !dbg.is_null() {
-        (*dbg).WineDebugString = name;
+        (*dbg).u.WineDebugString = name;
     }
 }
 

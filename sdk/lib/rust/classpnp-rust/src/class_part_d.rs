@@ -990,7 +990,7 @@ pub unsafe extern "system" fn ClassLogThresholdEvent(
                     DeviceObject));
     }
 
-    crate::ddk_shims::InterlockedExchange(core::ptr::addr_of_mut!((*(*fdoExtension).FunctionSupportInfo).LBProvisioningData.SoftThresholdEventPending) as *mut i32, 0);
+    crate::class::InterlockedExchange(core::ptr::addr_of_mut!((*(*fdoExtension).FunctionSupportInfo).LBProvisioningData.SoftThresholdEventPending) as *mut i32, 0);
 
     ClassReleaseRemoveLock(DeviceObject, workItem as PIRP);
 

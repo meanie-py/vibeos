@@ -220,6 +220,7 @@ pub union class_reg_data_u {
     pub actctx: class_reg_data_u_actctx,
     pub hkey: HKEY,
 }
+// nolint: struct-vs-clang (Rust-only: compobj.c is not compiled; class_reg_data lives on the Rust stack or inside host_object_params and is built and read only by ole32-rust (field order and union arms follow an older wine, internally consistent))
 #[repr(C)]
 pub struct class_reg_data {
     pub u: class_reg_data_u,

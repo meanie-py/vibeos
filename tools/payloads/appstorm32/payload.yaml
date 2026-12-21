@@ -140,6 +140,10 @@ test:
   shot_prefix: "[APPSTORM] shot "
   pass_marker: "[APPSTORM] done VERDICT=PASS"
   launch_drain_secs: 7200
+  # Fail fast when the sweep stops advancing: no new "[APPSTORM] " line for 5 min (a clean
+  # app takes ~15 s; a whole sweep 12-14 min, smoke 20261218-093343-SXFUwf). The launcher hang
+  # (amd64 -smp 2, TEB32/fs) wedged while the kernel kept printing, so it cost the full 2 h.
+  progress_stall_secs: 300
   # 1G (the arm64 default) runs out: the FEX guests already resident (x86 Doom and the
   # ladder) leave ~30MB free before the sweep starts, the livecd has no pagefile, and each
   # x86-64 app keeps ~1MB more (appstorm's availMB column). Owed: that per-app drift, and a

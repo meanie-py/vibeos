@@ -1,18 +1,31 @@
 # Conformance Ratchet — run the in-tree NT test corpus, baseline it, never regress
 
+> **Status 2026-12-20:** every port listed as queued below is on master: macro promotion
+> (`0a2a24f1382`), toolchain lookup (`5c69c21a313`), resolve-macro-names (`8036493de6a`), avifil32
+> (`fefda19ace3`), mshtml, winedlls8 (`664be07074d`), 9 (`cae2e176d0e`), 10 (`30a7b9110b0`), 11
+> (`ddd2c4fe1db`) and winedlls7 (`6aabad10f58`). Grading is what is left.
+>
+> **Owner:** lane `conformance-ratchet`.
+>
+> **Next:** Rust-vs-C grades for mshtml, avifil32, ncrypt and winedlls8-11; then M5, the apitest
+> and winetest ratchet ("Main quest" below); then the three static checks owed since 2026-12-08.
+>
+> **Done when:** the milestones section is met: a per-arch ratchet for kmtest, apitest and
+> winetest that gates.
+
 **Status: QUEST (2026-07-10, lane `conformance-ratchet`, worktree
 `~/Projects/os-playground/vibeos-conformance`). Handoff doc — read fully before starting.**
 
-## RESUME HERE (2026-12-12 night)
+## RESUME HERE (2026-12-12 night; landings updated 2026-12-20)
 
 **Landed or with the integrator:**
 - Landed: winedlls3 (353, master d84939dc505) and winedlls5 (357, master e8715d79d2e). Both worktrees are pruned and their .responses banked in `~/vibeos-rust-staging/banks/`.
-- Accepted, queued:
+- Landed since (were queued):
   - macro-promotion @ 0a2a24f1382: batch 362, SOLO, because it re-renders 182 macros in 74 crates. It adds C integer promotion to lowered macros, and resolve now refuses when a static lib is unbuilt.
   - toolchain-lookup @ 5c69c21a313: in the build-tool batch. It finds llvm-mingw from the main checkout, which fixes `.claude/worktrees/*`.
-- In progress: resolve-macro-names, in worktree vibeos-toolchain-lookup. resolve must declare functions used only inside macro bodies and must never drop an extern a crate uses (avifil32, actxprxy). Control-plane wants this landed before the next paid buy.
+- Landed (`8036493de6a`): resolve-macro-names. resolve must declare functions used only inside macro bodies and must never drop an extern a crate uses (avifil32, actxprxy).
 
-**This branch (conformance-ratchet):**
+**mshtml and avifil32 (LANDED in 373, branch conformance-ratchet merged; item 3 is still owed):**
 - mshtml is flipped and smoke-passes 3/3 on all arches:
   - i386 20261212-113806-IIet8c
   - arm64 20261212-212433-xYNAjK
@@ -28,18 +41,17 @@
   - heap_realloc_zero's NULL behaviour diverges from the C (documented in prelude).
   - winedlls5's owed lints: 2-D array unscaled index; dropped `sizeof +` term.
 
-**Porting lanes (all Haiku, all cargo-clean x3 and flipped; none built/smoked/graded yet):**
+**Porting lanes (all Haiku; all LANDED by 2026-12-18; winedlls8-11 have no Rust-vs-C grade yet):**
 - winedlls8 @ 664be07074d: 8 ACM/video codecs, $0.38.
 - winedlls9 @ cae2e176d0e: 4 MCI drivers, $0.30. mmdevapi is skipped because its add_subdirectory is commented out.
 - winedlls10 @ 30a7b9110b0: 13 crypto/system DLLs including ncrypt, $0.28.
 - winedlls11 @ ddd2c4fe1db: the 2026-12-12 Win32 live-C residue, 52 modules, $0.35.
-  - framedyn is parked: it needs `port cppapp` thiscall export shims (cpp-cluster-plan.md).
-  - mscms is parked: re-buying an existing bank needs the user's OK; control-plane asked.
-- Plan: after 360, merge master into each, then build, smoke and grade them as one batch, staggered one build per tree.
-- winedlls7 (combase/uiautomationcore/mscoree/atl) and iedlls (ieframe/shdocvw) are still finishing under their subagents. iedlls was asked about:
-  - shdocvw's 7 .cpp files that are still C;
-  - shellbars still compiling C although shellbars-rust is on master;
-  - browseui + shellfind, which are unowned, so this lane takes them next.
+  - framedyn landed 2026-12-18 (`31a329b4fcd`).
+  - mscms landed (`c38d999c91b`).
+- Next: grade them as one batch, staggered one build per tree.
+- winedlls7 (mscoree/atl; combase/uiautomationcore stay parked) and iedlls (ieframe/shdocvw) landed. The C++ asked about is Rust now:
+  - shdocvw's 7 .cpp files (`77ea90b5b6d`);
+  - shellbars, browseui and shellfind (`0c2d5b6aaf0`, merged in `10cd1293ddc`).
 
 **Residue map:** `~/vibeos-rust-staging/win32-residue-reconcile-2026-12-12.md`. Of the 272K "live C" lines, the real unbought gap was about 11K, and it is now bought (winedlls11).
 - CRT is folding three port-audit classes into its is_cohab_plumbing change: oracle-only object libs, compiled-but-unshipped TUs, and GUID tables.
@@ -321,7 +333,7 @@ bash ../tools/canon-run.sh ninja kmtest kmtest_drv      # start here, then widen
 
 ## In-guest execution + capture (M2 design)
 
-Preferred vehicle: the **payload harness** (`docs/engineering/payload-harness-design.md`)
+Preferred vehicle: the **payload harness** (`docs/engineering/archive/payload-harness-design.md`)
 — YAML → media staging + autostart + host-side test driving; doom/httpd already use it.
 Quick-and-dirty alternative for first light: `add_cd_file` kmtest.exe+kmtest_drv.sys,
 autostart via the Run-key mechanism, and tee kmtest's output to serial — smallest patch:

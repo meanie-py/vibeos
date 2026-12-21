@@ -35,7 +35,7 @@ unsafe fn FindEntry(RosSymInfo: PROSSYM_INFO, RelativeAddress: usize) -> *mut RO
     let mut Low: *mut ROSSYM_ENTRY;
 
     Base = (*RosSymInfo).Symbols;
-    if RelativeAddress < (*Base).Address {
+    if RelativeAddress < (*Base).Address as usize {
         return core::ptr::null_mut();
     }
 
@@ -44,10 +44,10 @@ unsafe fn FindEntry(RosSymInfo: PROSSYM_INFO, RelativeAddress: usize) -> *mut RO
     Lim = (*RosSymInfo).SymbolsCount;
     while Lim != 0 {
         Mid = Base.add((Lim >> 1) as usize);
-        if RelativeAddress == (*Mid).Address {
+        if RelativeAddress == (*Mid).Address as usize {
             return Mid;
         }
-        if (*Mid).Address < RelativeAddress {
+        if ((*Mid).Address as usize) < RelativeAddress {
             Low = Mid;
             Base = Mid.add(1);
             Lim -= 1;

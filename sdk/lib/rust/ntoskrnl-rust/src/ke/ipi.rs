@@ -315,7 +315,7 @@ pub unsafe extern "system" fn KiIpiSendPacket(
         // call and trained everyone to ignore it.
         ntkrnl_sys::ASSERT!(KeGetCurrentIrql() >= DISPATCH_LEVEL);
 
-        let CurrentPrcb = KeGetCurrentPrcb();
+        let CurrentPrcb = ntkrnl_sys::cpu::pinned_prcb();
 
         // Publish the packet on our own Prcb -- InterlockedExchange* in the
         // C, plain atomic stores here (single writer: the sending CPU).
@@ -536,7 +536,7 @@ pub unsafe extern "system" fn KiIpiServiceRoutine(
 ) -> BOOLEAN {
     #[cfg(feature = "smp")]
     {
-        let Prcb = KeGetCurrentPrcb();
+        let Prcb = ntkrnl_sys::cpu::pinned_prcb();
 
         // Freeze dispatch — STATE-based, not a request bit (see KiIpiSend's
         // IPI_FREEZE special case). amd64 delivers freeze via NMI; i386 rides
@@ -639,7 +639,7 @@ pub unsafe extern "system" fn KiIpiServiceRoutine(
 #[cfg(not(target_arch = "x86_64"))]
 #[cfg(feature = "smp")]
 unsafe fn ipi_wait_report(which: &[u8], count: u32) {
-    let me = KeGetCurrentPrcb();
+    let me = ntkrnl_sys::cpu::pinned_prcb();
     ntkrnl_sys::driver_ddk::DbgPrint(
         b"[IPI] KeIpiGenericCall stuck in %s: Count=%u TargetSet=%llx\n\0".as_ptr() as _,
         which.as_ptr(),
@@ -688,7 +688,7 @@ pub unsafe extern "system" fn KeIpiGenericCall(
     {
         Count = KeNumberProcessors as ULONG;
         Affinity = KeActiveProcessors;
-        Prcb = KeGetCurrentPrcb();
+        Prcb = ntkrnl_sys::cpu::pinned_prcb();
         Affinity &= !(*Prcb).SetMember;
     }
 
@@ -733,7 +733,7 @@ pub unsafe extern "system" fn KeIpiGenericCall(
     {
         if Affinity != 0 {
             // Sanity check
-            ntkrnl_sys::ASSERT!(Prcb == KeGetCurrentPrcb());
+            ntkrnl_sys::ASSERT!(Prcb == ntkrnl_sys::cpu::pinned_prcb());
 
             // Wait for every target to signal done via KiIpiSignalPacketDone,
             // which clears its bit in Prcb->TargetSet (published by

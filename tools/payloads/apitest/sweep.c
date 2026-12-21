@@ -845,6 +845,11 @@ static void run_one_subtest(const char *bindir, const char *suite, const char *s
     }
     else
         emit("[APITEST-SWEEP] exit %s %s code=%d\n", suite, subtest, rc);
+    /* One verdict per subtest, in the form a payload's ratchet-<arch>.txt is graded by
+     * (tools/vibeos-test/src/payload.rs, grade_ratchet): "result <suite> <subtest> PASS".
+     * A Wine/ReactOS test exits with its failure count, so 0 is a pass; a failed start or a
+     * timeout is a FAIL. */
+    emit("[APITEST-SWEEP] result %s %s %s\n", suite, subtest, rc == 0 ? "PASS" : "FAIL");
 }
 
 static void run_suite(const char *bindir, const char *suite,
@@ -1163,7 +1168,11 @@ int main(void)
             if (sp)
             {
                 *sp = 0;
-                run_one_subtest(bindir, line, sp + 1, &subtests, &failstart, &timeouts);
+                /* The skip list covers listed subtests too, announced like phase 2's. */
+                if (is_skipped(line, sp + 1))
+                    emit("[APITEST-SWEEP] SKIP %s %s\n", line, sp + 1);
+                else
+                    run_one_subtest(bindir, line, sp + 1, &subtests, &failstart, &timeouts);
                 continue;
             }
         }

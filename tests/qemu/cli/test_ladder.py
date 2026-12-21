@@ -453,7 +453,10 @@ def _built_tree(tmp_path, *, sources=True):
             src = repo / rel
             src.parent.mkdir(parents=True, exist_ok=True)
             src.write_text("int start(void){return 0;}\n")
-    for g in ladder.staged_guests():
+    # The x86-64 guests too: an absent one is owed like an absent 32-bit one (a cold amd64
+    # tree once never built them), so a tree without them is not the fresh state.
+    every = ladder.staged_guests() + list(ladder.STAGED_LADDER)
+    for g in every:
         (guests / f"{g}.exe").write_bytes(b"MZ")
     # Every binary newer than every source -- the fresh state. Times are set
     # EXPLICITLY and far apart rather than with utime(None): the real gap is
@@ -462,7 +465,7 @@ def _built_tree(tmp_path, *, sources=True):
     for rel in _all_sources():
         os.utime(repo / rel, (_T0 - 1000, _T0 - 1000))
     os.utime(repo / ladder.GUEST_BUILDER, (_T0 - 1000, _T0 - 1000))
-    for g in ladder.staged_guests():
+    for g in every:
         os.utime(guests / f"{g}.exe", (_T0 - 500, _T0 - 500))
     return repo
 
@@ -488,7 +491,11 @@ def test_a_guest_older_than_its_source_skips_loudly(tmp_path):
     src = repo / ladder.GUEST_SOURCE["marshal32"]
     os.utime(src, (_T0, _T0))  # source edited after the binary was built
     src_rel = ladder.GUEST_SOURCE["marshal32"]
-    assert ladder.stale_guests(repo) == [f"marshal32 ({src_rel} is newer)"]
+    # marshal64 is built from the same source, so it is just as stale.
+    assert ladder.stale_guests(repo) == [
+        f"marshal32 ({src_rel} is newer)",
+        f"marshal64 ({src_rel} is newer)",
+    ]
     extra, staged, why = ladder.gate_decision(repo, "amd64")
     assert extra == [] and not staged
     assert "marshal32" in why and ladder.GUEST_BUILDER in why
@@ -516,7 +523,7 @@ def test_a_newer_build_script_invalidates_every_guest(tmp_path):
     repo = _built_tree(tmp_path)
     os.utime(repo / ladder.GUEST_BUILDER, (_T0, _T0))
     stale = ladder.stale_guests(repo)
-    assert len(stale) == len(ladder.staged_guests())
+    assert len(stale) == len(ladder.staged_guests()) + len(ladder.STAGED_LADDER)
     assert all(ladder.GUEST_BUILDER in entry for entry in stale)
 
 
@@ -912,7 +919,10 @@ def test_a_built_diagnostic_guest_is_still_staleness_checked(tmp_path):
     src.parent.mkdir(parents=True, exist_ok=True)
     src.write_text("int start(void){return 0;}\n")
     os.utime(src, (_T0, _T0))
-    assert ladder.stale_guests(repo) == ["spawn32 (tools/fex/hello-compute/Spawn32.c is newer)"]
+    assert ladder.stale_guests(repo) == [
+        "spawn32 (tools/fex/hello-compute/Spawn32.c is newer)",
+        "spawn64 (tools/fex/hello-compute/Spawn32.c is newer)",  # built from the same source
+    ]
 
 
 def test_the_restage_remedy_is_chosen_by_arch_not_by_a_stray_ramdisk(tmp_path):
@@ -1139,7 +1149,8 @@ def test_absent_and_stale_guests_are_both_refreshed(tmp_path):
     todo = ladder.guests_to_refresh(repo)
     assert "reg32 (absent)" in todo
     assert any(t.startswith("spawn32 (") for t in todo)
-    assert len(todo) == 2
+    assert any(t.startswith("spawn64 (") for t in todo)  # built from Spawn32.c too
+    assert len(todo) == 3
 
 
 def test_refresh_names_what_it_is_missing(tmp_path):

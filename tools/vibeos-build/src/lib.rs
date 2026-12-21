@@ -69,11 +69,35 @@ pub const ARCHES: [&str; 3] = ["i386", "amd64", "arm64"];
 /// the arches `build --arch` accepts: i386 stays buildable (WoW64 consumes build-i386) after it
 /// stops being booted.
 pub fn gate_arches() -> Vec<&'static str> {
-    include_str!("../../gate-arches.txt")
+    parse_gate_arches(include_str!("../../gate-arches.txt"))
+}
+/// The arch lines of a gate-arches.txt, failing CLOSED: an empty list, or one naming an arch
+/// outside [`ARCHES`], gives all of [`ARCHES`]. An empty set would make every gate and push
+/// stamp pass vacuously.
+pub fn parse_gate_arches(text: &str) -> Vec<&str> {
+    let arches: Vec<&str> = text
         .lines()
         .map(str::trim)
         .filter(|l| !l.is_empty() && !l.starts_with('#'))
-        .collect()
+        .collect();
+    if arches.is_empty() || arches.iter().any(|a| !ARCHES.contains(a)) {
+        return ARCHES.to_vec();
+    }
+    arches
+}
+#[cfg(test)]
+mod gate_arches_tests {
+    use super::*;
+    #[test]
+    fn gate_arches_fail_closed() {
+        assert_eq!(parse_gate_arches("# only comments\n\n"), ARCHES.to_vec());
+        assert_eq!(parse_gate_arches(""), ARCHES.to_vec());
+        assert_eq!(parse_gate_arches("amd64\nx86_64\n"), ARCHES.to_vec());
+        assert_eq!(parse_gate_arches("# c\namd64\narm64\n"), vec!["amd64", "arm64"]);
+        // The committed file parses to a real subset, not to the fallback by accident.
+        let committed = include_str!("../../gate-arches.txt");
+        assert!(committed.lines().any(|l| ARCHES.contains(&l.trim())));
+    }
 }
 /// Copy a git index to a scratch GIT_INDEX_FILE keeping its mtime. git treats an entry whose
 /// file mtime is not older than the index as "racily clean" and re-hashes it; a plain copy
@@ -119,6 +143,7 @@ pub fn arch(arch: &str) -> Result<&str> {
     }
 }
 pub mod arm64_media;
+pub mod toolchain_pin;
 pub mod cargo;
 pub mod ccdb_shards;
 pub mod cell_manifest;

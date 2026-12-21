@@ -1,14 +1,24 @@
 # Tier 2 ucrt difftesting: grade in the guest, rename with objcopy
 
+> **Status 2026-12-20:** built and in use. The harness runs in the arm64 guest; the last full
+> table is [ucrt-tier2-table.tsv](ucrt-tier2-table.tsv) (`35077258e76`, 2026-12-09).
+>
+> **Owner:** none.
+>
+> **Next:** explain or fix the rows that are still DIFF or FAULT there. `strnlen` is owed and has
+> no in-guest reference.
+>
+> **Done when:** every row is MATCH or a declared msvcrt-vs-UCRT divergence.
+
 Status: **RUNNING IN THE GUEST, and it found real bugs.** First run 2026-09-22:
 3013 cases, `dll_fail=0` (the positive control), **`rust_fail=14`** — seven
 msvcrt Rust bodies that are NOT UCRT-correct. See "First results" below.
 
-Earlier status: **reference set BUILT and linking; comparison harness not written.**
+Earlier status (superseded): **reference set BUILT and linking; comparison harness not written.**
 `tools/ucrt_tier2_refset.py` (now `tools/codegen ucrt-refset`) emits `build-<arch>/libucrt_ref.a` on all three
 arches, and a probe exe linking it against the shipping ucrtbase import
-resolves both sides correctly (2026-09-22). What remains is the comparison
-harness and gate wiring.
+resolves both sides correctly (2026-09-22). The comparison harness has existed since
+2026-09-22.
 
 ## Where the three sides come from (since 2026-12-08)
 

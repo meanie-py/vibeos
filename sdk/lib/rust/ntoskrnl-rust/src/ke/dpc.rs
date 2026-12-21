@@ -191,7 +191,7 @@ pub unsafe extern "system" fn KiTimerExpiration(
     let mut Period: ULONG;
     let mut DpcEntry: [DPC_QUEUE_ENTRY; MAX_TIMER_DPCS] = core::mem::zeroed();
     let mut LockQueue: PKSPIN_LOCK_QUEUE;
-    let Prcb: PKPRCB = KeGetCurrentPrcb();
+    let Prcb: PKPRCB = ntkrnl_sys::cpu::pinned_prcb();
 
     _disable();
 
@@ -387,7 +387,7 @@ unsafe fn KiTimerListExpire_body(ExpiredListHead: PLIST_ENTRY, OldIrql: KIRQL) {
     let mut TimerDpc: PKDPC;
     let mut Period: ULONG;
     let mut DpcEntry: [DPC_QUEUE_ENTRY; MAX_TIMER_DPCS] = core::mem::zeroed();
-    let Prcb: PKPRCB = KeGetCurrentPrcb();
+    let Prcb: PKPRCB = ntkrnl_sys::cpu::pinned_prcb();
 
     KeQuerySystemTime(&mut SystemTime as *mut ULARGE_INTEGER as PLARGE_INTEGER);
 
@@ -446,7 +446,7 @@ unsafe fn KiTimerListExpire_body(ExpiredListHead: PLIST_ENTRY, OldIrql: KIRQL) {
 
 #[no_mangle]
 pub unsafe extern "system" fn KiQuantumEnd() {
-    let Prcb: PKPRCB = KeGetCurrentPrcb();
+    let Prcb: PKPRCB = ntkrnl_sys::cpu::pinned_prcb();
     let mut NextThread: PKTHREAD;
     let Thread: PKTHREAD = (*Prcb).CurrentThread;
 
@@ -695,7 +695,7 @@ pub unsafe extern "C" fn KiRetireDeviceDpcs(Prcb: PKPRCB) {
 #[cfg(target_arch = "aarch64")]
 #[no_mangle]
 pub unsafe extern "system" fn KiDispatchSoftwareIntArm64() {
-    let Prcb = KeGetCurrentPrcb();
+    let Prcb = ntkrnl_sys::cpu::pinned_prcb();
     if (*Prcb).DpcRoutineActive != 0 {
         return;
     }
@@ -796,7 +796,7 @@ pub unsafe extern "system" fn KiDispatchSoftwareIntArm64() {
 #[cfg(target_arch = "aarch64")]
 #[no_mangle]
 pub unsafe extern "system" fn KiDispatchPreemptArm64() {
-    let Prcb = KeGetCurrentPrcb();
+    let Prcb = ntkrnl_sys::cpu::pinned_prcb();
     if (*Prcb).QuantumEnd == 0 && (*Prcb).NextThread.is_null() {
         return;
     }
@@ -899,7 +899,7 @@ pub unsafe extern "system" fn KeInsertQueueDpc(
 
     // [guard] KeRaiseIrql(HIGH_LEVEL, &mut OldIrql);
     let irql_guard = unsafe { ntkrnl_sys::guards::IrqlGuard::raise(HIGH_LEVEL) };
-    CurrentPrcb = KeGetCurrentPrcb();
+    CurrentPrcb = ntkrnl_sys::cpu::pinned_prcb();
 
     if (*Dpc).Number as ULONG >= MAXIMUM_PROCESSORS {
         Cpu = (*Dpc).Number as ULONG - MAXIMUM_PROCESSORS;
@@ -1025,6 +1025,7 @@ pub unsafe extern "system" fn KeFlushQueuedDpcs() {
         if ((*TargetPrcb).DpcData[DPC_NORMAL].DpcQueueDepth > 0) ||
            ((*TargetPrcb).DpcData[DPC_THREADED].DpcQueueDepth > 0)
         {
+            // PRCB: stale-ok, leaving a CPU retires its DPCs, so a stale pointer only misplaces a nudge
             if TargetPrcb == KeGetCurrentPrcb() {
                 HalRequestSoftwareInterrupt(DISPATCH_LEVEL);
             } else {
@@ -1045,7 +1046,14 @@ pub unsafe extern "system" fn KeFlushQueuedDpcs() {
 
 #[no_mangle]
 pub unsafe extern "system" fn KeIsExecutingDpc() -> BOOLEAN {
-    (*KeGetCurrentPrcb()).DpcRoutineActive
+    // Two steps below DISPATCH let a migrated thread read the flag of the CPU it left, which may
+    // be running a DPC: KeStackAttachProcess then bugchecked 0x5 from an ordinary system call (amd64
+    // --smp 2, smoke 20261218-181339-lB5rFR run 3, found by fex).
+    if ntkrnl_sys::guards::irql_current() >= DISPATCH_LEVEL as KIRQL {
+        return (*ntkrnl_sys::cpu::pinned_prcb()).DpcRoutineActive;
+    }
+    let _pinned = ntkrnl_sys::guards::IrqlGuard::raise_to_dpc();
+    core::ptr::read_volatile(core::ptr::addr_of!((*ntkrnl_sys::cpu::pinned_prcb()).DpcRoutineActive))
 }
 
 #[no_mangle]
@@ -1073,7 +1081,7 @@ pub unsafe extern "system" fn KeGenericCallDpc(Routine: PKDEFERRED_ROUTINE, Cont
     // [guard] KeRaiseIrql(DISPATCH_LEVEL, &mut OldIrql);
     let irql_guard = unsafe { ntkrnl_sys::guards::IrqlGuard::raise(DISPATCH_LEVEL) };
     (Routine)(
-        &mut (*KeGetCurrentPrcb()).CallDpc as *mut _ as ntkrnl_sys::ke::PKDPC,
+        &mut (*ntkrnl_sys::cpu::pinned_prcb()).CallDpc as *mut _ as ntkrnl_sys::ke::PKDPC,
         Context,
         &mut Barrier as *mut ULONG as PVOID,
         &mut ReverseBarrier as *mut DEFERRED_REVERSE_BARRIER as PVOID,

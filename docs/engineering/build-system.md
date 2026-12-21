@@ -858,6 +858,30 @@ Five Cargo links remain (`services`, `winlogon`, `urlmon`, `ntoskrnl`, `ntkrnlmp
 investigating their individual generated inputs is tracked as follow-up work.
 
 
+### What the whole-cell cache keys on
+
+The cache (`tools/vibeos-test/src/cell_cache.rs`, wired in `sdk/cmake/gcc.cmake`) stores
+cargo's `.exe` and depfile. Steps after cargo (pefixup, the forwarder fix, depfile
+retargeting) run on a copy after every hit, so their tools are ninja dependencies of the
+edge and not cache inputs. Keep it that way: host tools are built with the distro's gcc, and
+its package version in `.comment` (plus the build ID) differs between worktrees. With
+`pefixup` as an input to every cell, lanes built under different gcc updates never shared.
+
+Known limit: `samsrv` and `lsasrv` run `widl` inside the cell, so it is a real input there.
+Those two cells miss between lanes whose host tools came from different gcc packages, until
+the older lane rebuilds its host tools.
+
+A hit restores the `.exe` and a depfile without the cargo target dir, because the lane never
+built those files. Checks that look further need one of these:
+
+- `rust_ub_deny` reads the bodies' warnings through `<exe>.cell-cache`, where a hit keeps the
+  depfile as recorded, with the store blob of each body. The warnings of bodies a cell built
+  privately (`out/body-storage/`) come back in `<crate>.cell-objs/private-warnings.jsonl`.
+- A check that opens a file in a cell's OUT_DIR needs that cell built: pass `NO_CELL_CACHE` to
+  its `add_cargo_module`. `msvcrt` does, for `verify_cohab_coverage`.
+- `scan_dropped_shim_members` reads the cell's C archives. A hit restores them to
+  `<crate>.cell-objs` beside the `.exe`; the next real build of the cell deletes that copy.
+
 ## Host job scheduling
 
 *(Absorbed 2026-12-10 from `docs/engineering/build-system.md#host-job-scheduling`.)*
@@ -1442,8 +1466,8 @@ admission tests.
 First disk slice: `vibeos-cli disk-status [--sizes]` reports free bytes, live
 reservations, and optional sizes for this lane's build/target outputs and shared
 compiler caches. CLI build and tooling entry points reserve estimated growth
-before expensive work, under one host lock. Defaults are 12 GiB per build,
-4 GiB per tooling run, and 20 GiB unreserved headroom. Gate/land parents perform
+before expensive work, under one host lock. Defaults are `REQUESTS` in
+`tools/vibeos-build/src/diskspace.rs` (a build, a tooling run), and 20 GiB unreserved headroom. Gate/land parents perform
 the headroom check but reserve zero additional bytes; child jobs reserve their
 own budgets. These initial estimates require measurement and tuning.
 
@@ -1453,7 +1477,7 @@ lock without overwriting existing policy. Read-only status never creates it.
 It has exactly these keys:
 
 ```json
-{"version":1,"min_free_gib":20,"requests_gib":{"build":12,"check-tooling":4,"gate":0,"land":0}}
+{"version":1,"min_free_gib":20,"requests_gib":{"build":26,"check-tooling":4,"gate":0,"land":0}}
 ```
 
 Invalid policy or unreadable live reservations fail closed. Reservations are

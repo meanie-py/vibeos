@@ -873,14 +873,14 @@
 @ stub -version=0xA00+ NtGdiDdDDICheckOcclusion
 @ stub -version=0xA00+ NtGdiDdDDICheckSharedResourceAccess
 @ stub -version=0xA00+ NtGdiDdDDICheckVidPnExclusiveOwnership
-@ stub -version=0xA00+ NtGdiDdDDICloseAdapter
+@ stdcall NtGdiDdDDICloseAdapter(ptr)
 @ stub -version=0xA00+ NtGdiDdDDIConfigureSharedResource
 @ stub -version=0xA00+ NtGdiDdDDICreateAllocation
 @ stub -version=0xA00+ NtGdiDdDDICreateBundleObject
 @ stub -version=0xA00+ NtGdiDdDDICreateContext
 @ stub -version=0xA00+ NtGdiDdDDICreateContextVirtual
 @ stub -version=0xA00+ NtGdiDdDDICreateDCFromMemory
-@ stub -version=0xA00+ NtGdiDdDDICreateDevice
+@ stdcall NtGdiDdDDICreateDevice(ptr)
 @ stub -version=0xA00+ NtGdiDdDDICreateHwContext
 @ stub -version=0xA00+ NtGdiDdDDICreateHwQueue
 @ stub -version=0xA00+ NtGdiDdDDICreateKeyedMutex
@@ -896,7 +896,7 @@
 @ stub -version=0xA00+ NtGdiDdDDIDestroyAllocation2
 @ stub -version=0xA00+ NtGdiDdDDIDestroyContext
 @ stub -version=0xA00+ NtGdiDdDDIDestroyDCFromMemory
-@ stub -version=0xA00+ NtGdiDdDDIDestroyDevice
+@ stdcall NtGdiDdDDIDestroyDevice(ptr)
 @ stub -version=0xA00+ NtGdiDdDDIDestroyHwContext
 @ stub -version=0xA00+ NtGdiDdDDIDestroyHwQueue
 @ stub -version=0xA00+ NtGdiDdDDIDestroyKeyedMutex
@@ -1022,7 +1022,7 @@
 @ stub -version=0xA00+ NtGdiDdDDISetStereoEnabled
 @ stub -version=0xA00+ NtGdiDdDDISetSyncRefreshCountWaitTarget
 @ stub -version=0xA00+ NtGdiDdDDISetVidPnSourceHwProtection
-@ stub -version=0xA00+ NtGdiDdDDISetVidPnSourceOwner
+@ stdcall NtGdiDdDDISetVidPnSourceOwner(ptr)
 @ stub -version=0xA00+ NtGdiDdDDISetYieldPercentage
 @ stub -version=0xA00+ NtGdiDdDDIShareObjects
 @ stub -version=0xA00+ NtGdiDdDDISharedPrimaryLockNotification

@@ -15,15 +15,15 @@ fn main() {
     };
 
     let link_order: &[&str] = match arch.as_str() {
-        "x86" => &["engine:wine", "engine:crate:wine-rust::TRUE", "body", "import:psapi", "import:msvcrt", "import:ntdll", "import:version", "engine:oldnames", "engine:delayimp_rust", "import:kernel32"],
-        "x86_64" => &["engine:wine", "engine:crate:wine-rust::TRUE", "body", "import:psapi", "import:msvcrt", "import:ntdll", "import:version", "engine:oldnames", "engine:delayimp_rust", "import:kernel32"],
-        "aarch64" => &["engine:wine", "engine:crate:wine-rust::TRUE", "body", "import:psapi", "import:msvcrt", "import:ntdll", "import:version", "engine:oldnames", "engine:delayimp_rust", "import:kernel32"],
+        "x86" => &["engine:crate:wine-rust::TRUE", "body", "import:psapi", "import:msvcrt", "import:ntdll", "import:version", "engine:oldnames", "engine:delayimp_rust", "import:kernel32"],
+        "x86_64" => &["engine:crate:wine-rust::TRUE", "body", "import:psapi", "import:msvcrt", "import:ntdll", "import:version", "engine:oldnames", "engine:delayimp_rust", "import:kernel32"],
+        "aarch64" => &["engine:crate:wine-rust::TRUE", "body", "import:psapi", "import:msvcrt", "import:ntdll", "import:version", "engine:oldnames", "engine:delayimp_rust", "import:kernel32"],
         _ => unreachable!(),
     };
 
     Linker::new(target_json)
         .rust_staticlib("dbgeng-rust")
-        .c_from_compile_db("dbgeng_shims", &["dll/win32/dbgeng/rust_cohab_stub.c", "dll/win32/dbgeng/rust_varargs_shim.c"])
+        .c_from_compile_db("dbgeng_shims", &["dll/win32/dbgeng/rust_cohab_stub.c"])
         .spec2def("dll/win32/dbgeng/dbgeng.spec", "dbgeng.dll")
         .spec_stubs()
         .import_lib("dll/win32/psapi/psapi.spec", "psapi.dll", "psapi")

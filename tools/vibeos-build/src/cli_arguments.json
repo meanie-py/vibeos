@@ -2572,6 +2572,32 @@
             },
             {
               "kind": "_StoreTrueAction",
+              "dest": "test_tree",
+              "options": [
+                "--test-tree"
+              ],
+              "nargs": 0,
+              "default": false,
+              "const": true,
+              "required": false,
+              "choices": null,
+              "type": "str"
+            },
+            {
+              "kind": "_StoreTrueAction",
+              "dest": "usermode",
+              "options": [
+                "--usermode"
+              ],
+              "nargs": 0,
+              "default": false,
+              "const": true,
+              "required": false,
+              "choices": null,
+              "type": "str"
+            },
+            {
+              "kind": "_StoreTrueAction",
               "dest": "seed",
               "options": [
                 "--seed"
@@ -6104,7 +6130,7 @@
         },
         "kill": {
           "prog": "vibeos-cli kill",
-          "help": "usage: vibeos-cli kill [-h] [--arch ARCH] [--stale] [--overdue] [--all]\n                       [--dry-run]\n                       [pids ...]\n\npositional arguments:\n  pids         qemu pid(s) from `vibeos-cli ps`\n\noptions:\n  -h, --help   show this help message and exit\n  --arch ARCH  every VM of this arch\n  --stale      orphans: owning process is gone\n  --overdue    past the lifetime deadline\n  --all        every running VM (explicit, loud)\n  --dry-run    print what would be killed\n",
+          "help": "usage: vibeos-cli kill [-h] [--build] [--arch ARCH] [--stale] [--overdue] [--all]\n                       [--dry-run]\n                       [pids ...]\n\npositional arguments:\n  pids         qemu pid(s) from `vibeos-cli ps`\n\noptions:\n  -h, --help   show this help message and exit\n  --build      this worktree's builds, not VMs (with --arch: only that one)\n  --arch ARCH  every VM of this arch\n  --stale      orphans: owning process is gone\n  --overdue    past the lifetime deadline\n  --all        every running VM (explicit, loud)\n  --dry-run    print what would be killed\n",
           "defaults": {
             "fn": {
               "callable": "tests.qemu.cli.killvm:cmd_kill"
@@ -6131,6 +6157,19 @@
               "nargs": null,
               "default": null,
               "const": null,
+              "required": false,
+              "choices": null,
+              "type": "str"
+            },
+            {
+              "kind": "_StoreTrueAction",
+              "dest": "build",
+              "options": [
+                "--build"
+              ],
+              "nargs": 0,
+              "default": false,
+              "const": true,
               "required": false,
               "choices": null,
               "type": "str"

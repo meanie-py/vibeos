@@ -15,9 +15,9 @@ fn main() {
     };
 
     let link_order: &[&str] = match arch.as_str() {
-        "x86" => &["body", "engine:wine", "engine:crate:wine-rust::TRUE", "engine:c:vkd3d", "engine:dxguid", "engine:oldnames", "import:opengl32", "import:user32", "import:gdi32_vista", "import:gdi32", "import:advapi32", "import:kernel32_vista", "import:msvcrt", "import:ucrtbase", "import:kernel32", "import:ntdll"],
-        "x86_64" => &["body", "engine:wine", "engine:crate:wine-rust::TRUE", "engine:c:vkd3d", "engine:dxguid", "engine:oldnames", "import:opengl32", "import:user32", "import:gdi32_vista", "import:gdi32", "import:advapi32", "import:kernel32_vista", "import:msvcrt", "import:ucrtbase", "import:kernel32", "import:ntdll"],
-        "aarch64" => &["body", "engine:wine", "engine:crate:wine-rust::TRUE", "engine:c:vkd3d", "engine:dxguid", "engine:oldnames", "import:opengl32", "import:user32", "import:gdi32_vista", "import:gdi32", "import:advapi32", "import:kernel32_vista", "import:msvcrt", "import:ucrtbase", "import:kernel32", "import:ntdll"],
+        "x86" => &["body", "engine:crate:wine-rust::TRUE", "engine:c:vkd3d", "engine:dxguid", "engine:oldnames", "import:opengl32", "import:user32", "import:gdi32_vista", "import:gdi32", "import:advapi32", "import:kernel32_vista", "import:msvcrt", "import:ucrtbase", "import:kernel32", "import:ntdll"],
+        "x86_64" => &["body", "engine:crate:wine-rust::TRUE", "engine:c:vkd3d", "engine:dxguid", "engine:oldnames", "import:opengl32", "import:user32", "import:gdi32_vista", "import:gdi32", "import:advapi32", "import:kernel32_vista", "import:msvcrt", "import:ucrtbase", "import:kernel32", "import:ntdll"],
+        "aarch64" => &["body", "engine:crate:wine-rust::TRUE", "engine:c:vkd3d", "engine:dxguid", "engine:oldnames", "import:opengl32", "import:user32", "import:gdi32_vista", "import:gdi32", "import:advapi32", "import:kernel32_vista", "import:msvcrt", "import:ucrtbase", "import:kernel32", "import:ntdll"],
         _ => unreachable!(),
     };
 
@@ -60,7 +60,7 @@ fn main() {
     }
     link
         .rust_staticlib("d3dwine-rust")
-        .c_from_compile_db("d3dwine_shims", &["dll/directx/wine/wined3d/rust_cohab_stub.c", "dll/directx/wine/wined3d/rust_varargs_shim.c"])
+        .c_from_compile_db("d3dwine_shims", &["dll/directx/wine/wined3d/rust_cohab_stub.c"])
         .rc("dll/directx/wine/wined3d/resource.rc", rc_includes, rc_flags, rc_defines)
         .rc("dll/directx/wine/wined3d/version.rc", rc_includes, rc_flags, rc_defines)
         .spec2def("dll/directx/wine/wined3d/wined3d.spec", "d3dwine.dll")

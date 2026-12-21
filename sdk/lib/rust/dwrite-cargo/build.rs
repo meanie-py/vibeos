@@ -15,9 +15,9 @@ fn main() {
     };
 
     let link_order: &[&str] = match arch.as_str() {
-        "x86" => &["engine:wine", "engine:crate:wine-rust::TRUE", "engine:uuid", "engine:oldnames", "engine:c:freetype", "body", "import:shell32", "import:shlwapi", "import:oleaut32", "import:ole32", "import:user32", "import:user32_vista", "import:gdi32", "import:msvcrt", "import:advapi32", "import:advapi32_vista", "import:kernel32", "import:kernel32_vista", "import:ntdll"],
-        "x86_64" => &["engine:wine", "engine:crate:wine-rust::TRUE", "engine:uuid", "engine:oldnames", "engine:c:freetype", "body", "import:shell32", "import:shlwapi", "import:oleaut32", "import:ole32", "import:user32", "import:user32_vista", "import:gdi32", "import:msvcrt", "import:advapi32", "import:advapi32_vista", "import:kernel32", "import:kernel32_vista", "import:ntdll"],
-        "aarch64" => &["engine:wine", "engine:crate:wine-rust::TRUE", "engine:uuid", "engine:oldnames", "engine:c:freetype", "body", "import:shell32", "import:shlwapi", "import:oleaut32", "import:ole32", "import:user32", "import:user32_vista", "import:gdi32", "import:msvcrt", "import:advapi32", "import:advapi32_vista", "import:kernel32", "import:kernel32_vista", "import:ntdll"],
+        "x86" => &["engine:crate:wine-rust::TRUE", "engine:uuid", "engine:oldnames", "engine:c:freetype", "body", "import:shell32", "import:shlwapi", "import:oleaut32", "import:ole32", "import:user32", "import:user32_vista", "import:gdi32", "import:msvcrt", "import:advapi32", "import:advapi32_vista", "import:kernel32", "import:kernel32_vista", "import:ntdll"],
+        "x86_64" => &["engine:crate:wine-rust::TRUE", "engine:uuid", "engine:oldnames", "engine:c:freetype", "body", "import:shell32", "import:shlwapi", "import:oleaut32", "import:ole32", "import:user32", "import:user32_vista", "import:gdi32", "import:msvcrt", "import:advapi32", "import:advapi32_vista", "import:kernel32", "import:kernel32_vista", "import:ntdll"],
+        "aarch64" => &["engine:crate:wine-rust::TRUE", "engine:uuid", "engine:oldnames", "engine:c:freetype", "body", "import:shell32", "import:shlwapi", "import:oleaut32", "import:ole32", "import:user32", "import:user32_vista", "import:gdi32", "import:msvcrt", "import:advapi32", "import:advapi32_vista", "import:kernel32", "import:kernel32_vista", "import:ntdll"],
         _ => unreachable!(),
     };
 
@@ -32,7 +32,7 @@ fn main() {
     }
     link
         .rust_staticlib("dwrite-rust")
-        .c_from_compile_db("dwrite_shims", &["dll/directx/wine/dwrite/rust_cohab_stub.c", "dll/directx/wine/dwrite/rust_varargs_shim.c"])
+        .c_from_compile_db("dwrite_shims", &["dll/directx/wine/dwrite/rust_cohab_stub.c"])
         .spec2def("dll/directx/wine/dwrite/dwrite.spec", "dwrite.dll")
         .spec_stubs()
         .import_lib("dll/win32/shell32/shell32.spec", "shell32.dll", "shell32")

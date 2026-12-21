@@ -15,9 +15,9 @@ fn main() {
     };
 
     let link_order: &[&str] = match arch.as_str() {
-        "x86" => &["body", "engine:wine", "engine:crate:wine-rust::TRUE", "engine:oldnames", "import:ole32", "import:comdlg32", "import:user32", "import:advapi32", "import:msvcrt", "import:kernel32", "import:ntdll"],
-        "x86_64" => &["body", "engine:wine", "engine:crate:wine-rust::TRUE", "engine:oldnames", "import:ole32", "import:comdlg32", "import:user32", "import:advapi32", "import:msvcrt", "import:kernel32", "import:ntdll"],
-        "aarch64" => &["body", "engine:wine", "engine:crate:wine-rust::TRUE", "engine:oldnames", "import:ole32", "import:comdlg32", "import:user32", "import:advapi32", "import:msvcrt", "import:kernel32", "import:ntdll"],
+        "x86" => &["body", "engine:crate:wine-rust::TRUE", "engine:oldnames", "import:ole32", "import:comdlg32", "import:user32", "import:advapi32", "import:msvcrt", "import:kernel32", "import:ntdll"],
+        "x86_64" => &["body", "engine:crate:wine-rust::TRUE", "engine:oldnames", "import:ole32", "import:comdlg32", "import:user32", "import:advapi32", "import:msvcrt", "import:kernel32", "import:ntdll"],
+        "aarch64" => &["body", "engine:crate:wine-rust::TRUE", "engine:oldnames", "import:ole32", "import:comdlg32", "import:user32", "import:advapi32", "import:msvcrt", "import:kernel32", "import:ntdll"],
         _ => unreachable!(),
     };
 
@@ -51,7 +51,7 @@ fn main() {
 
     Linker::new(target_json)
         .rust_staticlib("oledlg-rust")
-        .c_from_compile_db("oledlg_shims", &["dll/win32/oledlg/rust_cohab_stub.c", "dll/win32/oledlg/rust_varargs_shim.c"])
+        .c_from_compile_db("oledlg_shims", &["dll/win32/oledlg/rust_cohab_stub.c"])
         .rc("dll/win32/oledlg/rsrc.rc", rc_includes, rc_flags, rc_defines)
         .spec2def("dll/win32/oledlg/oledlg.spec", "oledlg.dll")
         .import_lib("dll/win32/ole32/ole32.spec", "ole32.dll", "ole32")

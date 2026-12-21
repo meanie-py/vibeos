@@ -23,11 +23,15 @@ pub mod prelude; // the ONE import surface: types glob + debug macros + CRT exte
 #[allow(clippy::module_inception)]
 pub mod wow64 {
     pub mod wow64;
+    /// Committed generator output (`tools/codegen csr-layout`): the CSR request layouts.
+    pub mod csr_layout;
+    pub mod csr_marshal;
     mod wait_handles;
     pub mod wow64_manual;
     pub mod wow64_automarshal;
     pub mod wow64_cb_automarshal;
     pub mod wow64_callback;
+    pub mod wow64_hookcb;
     pub mod wow64_pfnmap;
     pub mod wow64_thunks;
     pub mod wow64_win32k;

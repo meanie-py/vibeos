@@ -34,7 +34,7 @@ pub extern "system" fn CdfsFormat(
 /// PVOID, PVOID, PVOID, PVOID, PULONG ExitStatus)`: nothing to check; reports success.
 ///
 /// # Safety
-/// `exit_status` must be valid for a ULONG write, as in the C (which does not check it).
+/// `exit_status` must be null or valid for a ULONG write.
 #[no_mangle]
 pub unsafe extern "system" fn CdfsChkdsk(
     _drive_root: *mut c_void,
@@ -50,7 +50,11 @@ pub unsafe extern "system" fn CdfsChkdsk(
     exit_status: *mut u32,
 ) -> BOOLEAN {
     win32macros_rust::UNIMPLEMENTED!();
-    *exit_status = STATUS_SUCCESS;
+    // The C writes through it unchecked; ExitStatus is an out-parameter a caller with no use
+    // for it may pass as NULL, so a null one is skipped rather than faulted on.
+    if !exit_status.is_null() {
+        *exit_status = STATUS_SUCCESS;
+    }
     TRUE
 }
 

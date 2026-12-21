@@ -1,6 +1,6 @@
 # RDP server: remote desktop for headless boards
 
-Status: proposed 2026-10-08. Roadmap: `docs/product/vibeos-roadmap.md`, quest 10g.
+Status: proposed 2026-10-08, not started (rechecked 2026-12-20). Owner: none. Roadmap: `docs/product/vibeos-roadmap.md`, quest 10g.
 
 The Pi 4, the Pi 5 and Graviton usually run with no monitor, and the remote-desktop
 client every Windows machine already has is `mstsc`. So VibeOS should *serve* RDP.

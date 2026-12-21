@@ -13,7 +13,8 @@ spec2def(dhcpcsvc.dll dhcpcsvc.spec ADD_IMPORTLIB)
 #
 # STILL C (correctly): the three MIDL products dhcpcsvc_c.c / _s.c / _stubs.c (generated wire
 # marshalling for the single dhcpcsvc.idl interface — the Rust side declares the Client_* stubs
-# and calls them), and rust_varargs_shim.c below.
+# and calls them). util.c's variadic log entries are va_entry! thunks (dhcpcsvc-rust
+# src/va_entries.rs; rust_varargs_shim.c until 2026-12-21).
 #
 # NOT TRANSLATED-AND-DROPPED: dhcp/tree.c is absent from this SOURCE list UPSTREAM — it is dead
 # ISC parse-tree source that ReactOS never compiled (its fns are referenced only from within
@@ -36,11 +37,10 @@ spec2def(dhcpcsvc.dll dhcpcsvc.spec ADD_IMPORTLIB)
 # dhcp/options.c   (→ dhcpcsvc-rust src/dhcp/options.rs)
 # dhcp/socket.c    (→ dhcpcsvc-rust src/dhcp/socket.rs)
 # dhcp/tables.c    (→ dhcpcsvc-rust src/dhcp/tables.rs)
-# dhcp/util.c      (→ dhcpcsvc-rust src/dhcp/util.rs + rust_varargs_shim.c below)
+# dhcp/util.c      (→ dhcpcsvc-rust src/dhcp/util.rs + src/va_entries.rs)
 # dhcpcsvc.c       (→ dhcpcsvc-rust src/dhcpcsvc/dhcpcsvc.rs — ServiceMain + RPC server glue)
-# C-variadic ENTRY points for util.c's ISC log helpers (note/warn/warning/debug/error).
 # The C still compiled, in an OBJECT library whose compile the cargo link replays.
-add_library(dhcpcsvc_shims OBJECT rust_varargs_shim.c ${CMAKE_CURRENT_BINARY_DIR}/dhcpcsvc_c.c ${CMAKE_CURRENT_BINARY_DIR}/dhcpcsvc_s.c)
+add_library(dhcpcsvc_shims OBJECT ${CMAKE_CURRENT_BINARY_DIR}/dhcpcsvc_c.c ${CMAKE_CURRENT_BINARY_DIR}/dhcpcsvc_s.c)
 target_link_libraries(dhcpcsvc_shims PRIVATE oldnames libws2_32 librpcrt4 libiphlpapi libadvapi32 libmsvcrt libkernel32 libntdll)
 add_cargo_module(dhcpcsvc dhcpcsvc-cargo dhcpcsvc.dll
     KIND win32dll

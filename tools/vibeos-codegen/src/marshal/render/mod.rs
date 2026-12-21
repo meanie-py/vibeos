@@ -212,10 +212,16 @@ pub fn gen_cb_pair(
 struct Dual<'a> {
     c: &'a mut Vec<String>,
     rs: Vec<String>,
+    /// Callback mode: one `CbLayout` field table per struct pair (safe data, walked by
+    /// `cb_down`/`cb_up` in the prelude).
+    tables: Vec<String>,
+    /// Callback mode: also emit the `unsafe extern "C"` WowCbDown_/WowCbUp_ pair. Off for
+    /// structs only the table-driven callers use, so they add no unsafe surface.
+    fns: bool,
 }
 impl<'a> Dual<'a> {
     fn c_only(c: &'a mut Vec<String>) -> Self {
-        Dual { c, rs: Vec::new() }
+        Dual { c, rs: Vec::new(), tables: Vec::new(), fns: true }
     }
 }
 /// One marshalling step, rendered both ways. `(c, rs)` per leg.
@@ -243,6 +249,7 @@ fn pair(
     let f32: Vec<&super::Field> = m32.iter().collect();
     let f64: Vec<&super::Field> = m64.iter().collect();
     let (mut first, mut second) = (Vec::new(), Vec::new());
+    let mut table: Vec<String> = Vec::new();
     for (i, (a, b)) in f32.iter().zip(f64.iter()).enumerate() {
         let (o32, mut s32) = span(&f32, i, r32.size);
         let (o64, mut s64) = span(&f64, i, r64.size);
@@ -273,6 +280,9 @@ fn pair(
             } else {
                 let f = if callback { "WowCbCpy" } else { "WowAmCpy" };
                 let (dn, sn) = if callback { (o32, o64) } else { (o64, o32) };
+                table.push(format!(
+                    "        CbField {{ o32: {o32}, o64: {o64}, kind: CbKind::Copy({s32}) }},{rc}"
+                ));
                 first.push(step(
                     format!("    {f}(d + {dn}, s + {sn}, {s32});{cmt}"),
                     format!("    {f}(d.add({dn}), s.add({sn}), {s32});{rc}"),
@@ -290,7 +300,12 @@ fn pair(
                     format!("    WowCbNx(d + {o32}, s + {o64});{cmt}"),
                     format!("    WowCbNx(d.add({o32}), s.add({o64}));{rc}"),
                 ));
-                if is_deref_pointer(&a.ctype, d32) {
+                let keep = is_deref_pointer(&a.ctype, d32);
+                let signed = !keep && widens_signed(&a.ctype);
+                table.push(format!(
+                    "        CbField {{ o32: {o32}, o64: {o64}, kind: CbKind::Ptr {{ signed: {signed}, keep_on_up: {keep} }} }},{rc}"
+                ));
+                if keep {
                     second.push(step(
                         format!("    /* {}: kernel pointer preserved (guest value is scratch) */", a.name),
                         format!("    // {}: kernel pointer preserved (guest value is scratch)", a.name),
@@ -332,6 +347,9 @@ fn pair(
                     return false;
                 }
                 let nt = ctag(&n32);
+                table.push(format!(
+                    "        CbField {{ o32: {o32}, o64: {o64}, kind: CbKind::Nested(&WOW64_CB_LAYOUT_{nt}) }},{rc}"
+                ));
                 let (fd, fu, a1, a2) = if callback {
                     ("WowCbDown", "WowCbUp", o64, o32)
                 } else {
@@ -360,11 +378,19 @@ fn pair(
     let (first_rs, second_rs) = (join(&first, true), join(&second, true));
     let (first, second) = (join(&first, false), join(&second, false));
     if callback {
+        out.tables.push(format!(
+            "pub static WOW64_CB_LAYOUT_{tag}: CbLayout = CbLayout {{\n    size32: {},\n    size64: {},\n    fields: &[\n{}\n    ],\n}};\n\n",
+            r32.size,
+            r64.size,
+            table.join("\n")
+        ));
+    }
+    if callback && out.fns {
         out.rs.push(format!(
             "// {}: 32-bit {}b <-> 64-bit {}b\npub unsafe extern \"C\" fn WowCbDown_{tag}(s: *const u8, d: *mut u8) {{\n    WowCbZero(d, {});\n{first_rs}\n}}\n\npub unsafe extern \"C\" fn WowCbUp_{tag}(s: *const u8, d: *mut u8) {{\n{second_rs}\n}}\n\n",
             r32.name, r32.size, r64.size, r32.size
         ));
-    } else {
+    } else if !callback {
         out.rs.push(format!(
             "// {}: {} -> {} bytes\nunsafe fn WowAmIn_{tag}(s: *const u8, d: *mut u8) {{\n    WowAmZero(d, {});\n{first_rs}\n}}\n\nunsafe fn WowAmOut_{tag}(s: *const u8, d: *mut u8) {{\n{second_rs}\n}}\n",
             r32.name, r32.size, r64.size, r64.size
@@ -573,7 +599,24 @@ const CB_TABLE: &[(&str, u32, &str)] = &[
     ("WM_WINDOWPOSCHANGING", 0x0046, "WINDOWPOS"),
     ("WM_WINDOWPOSCHANGED", 0x0047, "WINDOWPOS"),
 ];
+/// Structs a callback arm marshals by name (no message table row).
 const CB_EXTRA: &[&str] = &["NCCALCSIZE_PARAMS", "WINDOWPOS", "COPYDATASTRUCT"];
+/// Structs only table-driven callers use (`CbLayout` tables, no unsafe fns): win32k
+/// callback 4, HOOKPROC (its argument header, the CBT_CREATEWND extra, and each hook's
+/// lParam struct) and callback 5, EVENTPROC (wow64_hookcb.rs).
+pub const CB_HOOK: &[&str] = &[
+    "EVENTPROC_CALLBACK_ARGUMENTS",
+    "CREATESTRUCTW",
+    "HOOKPROC_CALLBACK_ARGUMENTS",
+    "HOOKPROC_CBT_CREATEWND_EXTRA_ARGUMENTS",
+    "CWPSTRUCT",
+    "CWPRETSTRUCT",
+    "MSG",
+    "MOUSEHOOKSTRUCT",
+    "MSLLHOOKSTRUCT",
+    "KBDLLHOOKSTRUCT",
+    "CBTACTIVATESTRUCT",
+];
 const CB_TYPE:&str="typedef struct _WOW64_CB_MARSHAL {\n    unsigned int Msg;\n    unsigned int Size32;\n    unsigned int Size64;\n    void (*Down)(const unsigned char *, unsigned char *);\n    void (*Up)(const unsigned char *, unsigned char *);\n} WOW64_CB_MARSHAL;\n\n";
 #[derive(Debug, serde::Serialize)]
 pub struct CallbackGenerated {
@@ -584,9 +627,18 @@ pub struct CallbackGenerated {
     pub struct_pairs: usize,
 }
 pub fn generate_callback(d32: &Db, d64: &Db) -> Result<CallbackGenerated, String> {
+    generate_callback_with(d32, d64, CB_HOOK)
+}
+/// `generate_callback` with the table-only struct list supplied (the fixture tests pass
+/// the structs their layout dump holds).
+pub fn generate_callback_with(
+    d32: &Db,
+    d64: &Db,
+    table_only: &[&str],
+) -> Result<CallbackGenerated, String> {
     let mut emitted = Emitted::default();
     let (mut pairs, mut rows, mut failed) = (Vec::new(), Vec::new(), Vec::new());
-    let (mut pairs_rs, mut rows_rs) = (Vec::new(), Vec::new());
+    let (mut pairs_rs, mut rows_rs, mut tables_rs) = (Vec::new(), Vec::new(), Vec::new());
     for (name, value, st) in CB_TABLE {
         let (Some(r32), Some(r64)) = (resolve_exact(st, d32), resolve_exact(st, d64)) else {
             failed.push(format!("{st}: not in layout dump"));
@@ -600,6 +652,7 @@ pub fn generate_callback(d32: &Db, d64: &Db) -> Result<CallbackGenerated, String
         let mut sink = Dual::c_only(&mut pairs);
         let ok_pair = pair(&r32, &r64, d32, d64, &mut emitted, &mut sink, true);
         pairs_rs.append(&mut sink.rs);
+        tables_rs.append(&mut sink.tables);
         if !ok_pair {
             failed.push(format!("{st}: pair not generatable"));
             continue;
@@ -614,14 +667,17 @@ pub fn generate_callback(d32: &Db, d64: &Db) -> Result<CallbackGenerated, String
             r32.size, r64.size
         ));
     }
-    for st in CB_EXTRA {
+    let extra = CB_EXTRA.iter().map(|s| (*s, true));
+    for (st, fns) in extra.chain(table_only.iter().map(|s| (*s, false))) {
         let (Some(r32), Some(r64)) = (resolve_exact(st, d32), resolve_exact(st, d64)) else {
             failed.push(format!("{st}: not in layout dump"));
             continue;
         };
         let mut sink = Dual::c_only(&mut pairs);
+        sink.fns = fns;
         let ok_pair = pair(&r32, &r64, d32, d64, &mut emitted, &mut sink, true);
         pairs_rs.append(&mut sink.rs);
+        tables_rs.append(&mut sink.tables);
         if !ok_pair {
             failed.push(format!("{st}: pair not generatable"));
         }
@@ -644,9 +700,11 @@ pub fn generate_callback(d32: &Db, d64: &Db) -> Result<CallbackGenerated, String
         .collect::<Vec<_>>()
         .join("\n");
     let rs = format!(
-        "{}{sizes}\n\n{}static Wow64CbMarshalTable: [WOW64_CB_MARSHAL; {}] = [\n{}\n];\n\npub unsafe extern \"C\" fn Wow64CbFindMarshal(Msg: c_uint) -> *const WOW64_CB_MARSHAL {{\n    for m in &Wow64CbMarshalTable {{\n        if m.Msg == Msg {{\n            return m;\n        }}\n    }}\n    core::ptr::null()\n}}\n",
+        "{}{}{sizes}\n\n{}{}static Wow64CbMarshalTable: [WOW64_CB_MARSHAL; {}] = [\n{}\n];\n\npub unsafe extern \"C\" fn Wow64CbFindMarshal(Msg: c_uint) -> *const WOW64_CB_MARSHAL {{\n    for m in &Wow64CbMarshalTable {{\n        if m.Msg == Msg {{\n            return m;\n        }}\n    }}\n    core::ptr::null()\n}}\n",
         include_str!("_cb_prelude_rs.txt"),
+        include_str!("_cb_layout_rs.txt"),
         pairs_rs.concat(),
+        tables_rs.concat(),
         rows_rs.len(),
         rows_rs.join("\n")
     );

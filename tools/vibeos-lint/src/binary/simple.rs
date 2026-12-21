@@ -73,13 +73,81 @@ fn corpus(ctx: &BinaryContext, suffixes: &[&str]) -> Result<Vec<PathBuf>, String
 
 fn self_recursive_pe(ctx: &BinaryContext, pe: &Path) -> Result<Vec<(String, String)>, String> {
     let out = run_objdump(ctx, &["-d", "--no-show-raw-insn"], pe, "cannot disassemble")?;
-    Ok(self_jumps(
-        &out,
-        pe.file_name()
-            .unwrap_or_default()
-            .to_string_lossy()
-            .as_ref(),
-    ))
+    let module = pe.file_name().unwrap_or_default().to_string_lossy();
+    let mut found = self_jumps(&out, &module);
+    found.extend(dead_loops(&out, &module));
+    Ok(found)
+}
+
+/// Functions holding a loop that can never end once entered: a backward branch whose whole body
+/// is register compares, `fxch`, nops and branches, so nothing it tests can change. This is what
+/// endless self-recursion becomes when LLVM adds an exit for some inputs: the Rust exp2
+/// (`pow(2, x)` folded back into exp2) returned 0 or x for small x and spun for the rest, and
+/// its first instruction was not a jump. A plain `loop {}` has no compare and isn't reported.
+fn dead_loops(disassembly: &str, module: &str) -> Vec<(String, String)> {
+    static SYM: OnceLock<Regex> = OnceLock::new();
+    static INSN: OnceLock<Regex> = OnceLock::new();
+    static BRANCH: OnceLock<Regex> = OnceLock::new();
+    static COMPARE: OnceLock<Regex> = OnceLock::new();
+    static NEUTRAL: OnceLock<Regex> = OnceLock::new();
+    let sym_re = re(&SYM, r"^[0-9a-f]+ <([^>]+)>:");
+    let insn_re = re(&INSN, r"^\s*([0-9a-f]+):\s+(\S.*?)\s*$");
+    let branch_re = re(&BRANCH, r"^(?:j[a-z]+|b(?:\.[a-z]+)?)\s+(?:0x)?([0-9a-f]+)\b");
+    // Register or immediate operands only: a compare that reads memory may see it change.
+    let compare_re = re(
+        &COMPARE,
+        r"^(?:(?:cmp|test)[bwlq]?|v?u?comis[sd]|fu?comi|fcmpe?|cmn|tst)\s+(?:%st\([0-7]\)|[%$#][^,(]+|[wxsd][0-9]+)(?:,\s*(?:%[^,(]+|#[^,]+|[wxsd][0-9]+))?$",
+    );
+    let neutral_re = re(&NEUTRAL, r"^(?:fxch|nop[wlq]?)\b");
+    let mut found = Vec::new();
+    let mut sym: Option<String> = None;
+    // The run of inert instructions that ends at the current one: (address, the compare).
+    let mut run: Vec<(u64, Option<String>)> = Vec::new();
+    let mut last_compare: Option<String> = None;
+    for row in disassembly.lines() {
+        if let Some(m) = sym_re.captures(row) {
+            last_compare = None;
+            sym = Some(m[1].to_owned());
+            run.clear();
+            continue;
+        }
+        let (Some(name), Some(m)) = (sym.as_ref(), insn_re.captures(row)) else {
+            continue;
+        };
+        let Ok(addr) = u64::from_str_radix(&m[1], 16) else {
+            continue;
+        };
+        let insn = &m[2];
+        if let Some(b) = branch_re.captures(insn) {
+            run.push((addr, None));
+            let target = u64::from_str_radix(&b[1], 16).ok();
+            if let Some(start) = run.iter().position(|(a, _)| Some(*a) == target) {
+                if run[start..].iter().any(|(_, compare)| compare.is_some()) {
+                    found.push((module.to_owned(), name.clone()));
+                    sym = None;
+                }
+            }
+            // Nothing falls through an unconditional jump: what follows is a separate block.
+            if insn.starts_with("jmp") || insn.starts_with("b ") || insn.starts_with("b\t") {
+                run.clear();
+            }
+        } else if compare_re.is_match(insn) {
+            // The same compare twice is an i386 jump table read as code: its entries share their
+            // high bytes (libunwind's evaluateExpression in glu32.dll).
+            let repeated = last_compare.as_deref() == Some(insn);
+            last_compare = Some(insn.to_owned());
+            if repeated {
+                run.clear();
+                continue;
+            }
+            run.push((addr, Some(insn.to_owned())));
+        } else if neutral_re.is_match(insn) {
+            run.push((addr, None));
+        } else {
+            run.clear();
+        }
+    }
+    found
 }
 
 fn self_jumps(disassembly: &str, module: &str) -> Vec<(String, String)> {
@@ -524,8 +592,11 @@ pub fn xchg_ebx_deref(ctx: &BinaryContext) -> Result<CheckOutput, String> {
     let mut hits = Vec::new();
     let mut scanned = 0;
     for pe in paths.iter().filter(|p| p.is_file()) {
-        let out = run_objdump(ctx, &["-d", "--no-show-raw-insn"], pe, "cannot read")?;
-        for (f, a) in xchg_findings(&out) {
+        let found = memo_pairs(ctx, "scan_xchg_ebx_deref", pe, || {
+            let out = run_objdump(ctx, &["-d", "--no-show-raw-insn"], pe, "cannot read")?;
+            Ok(xchg_findings(&out))
+        })?;
+        for (f, a) in found {
             hits.push((
                 pe.file_name()
                     .unwrap_or_default()
@@ -614,6 +685,37 @@ mod fixtures {
             self_jumps(input, "kernel.exe"),
             vec![("kernel.exe".into(), "loop".into())]
         );
+    }
+    #[test]
+    fn detects_a_loop_that_cannot_end() {
+        // exp2 as it shipped on i386 and amd64, and the same shape on arm64
+        let i386 = "0042e6f0 <_exp2>:\n; math.rs:63\n  42e6f8: flds 0x43ef3c\n  42e704: fxch %st(2)\n  42e706: fucomi %st(1), %st\n  42e708: ja 0x42e712 <_exp2+0x22>\n  42e70a: fxch %st(2)\n  42e70c: fucomi %st(2), %st\n  42e70e: fxch %st(2)\n  42e710: jbe 0x42e716 <_exp2+0x26>\n  42e712: fxch %st(2)\n  42e714: jmp 0x42e704 <_exp2+0x14>\n  42e716: fstp %st(0)\n";
+        let amd64 = "7ff8f038260 <exp2>:\n7ff8f038260: movsd 0x193e0(%rip), %xmm1\n7ff8f038270: ucomisd %xmm1, %xmm0\n7ff8f038274: ja 0x7ff8f038270 <exp2+0x10>\n7ff8f038276: retq\n";
+        let arm64 = "1000 <exp2>:\n 1000: ldr d1, [x8]\n 1004: fcmp d0, d1\n 1008: b.gt 0x1004 <exp2+0x4>\n 100c: ret\n";
+        for (dis, name) in [(i386, "_exp2"), (amd64, "exp2"), (arm64, "exp2")] {
+            assert_eq!(dead_loops(dis, "m"), vec![("m".into(), name.into())]);
+        }
+    }
+    #[test]
+    fn loops_that_can_end_are_not_reported() {
+        for body in [
+            // a counter changes
+            " 1000: decl %eax\n 1002: testl %eax, %eax\n 1004: jne 0x1000 <f>\n",
+            // memory another thread writes, with and without a base register
+            " 1000: cmpl $0x0, (%rax)\n 1004: jne 0x1000 <f>\n",
+            " 1000: cmpl $0x0, 0x43ef3c\n 1004: jne 0x1000 <f>\n",
+            // a deliberate halt
+            " 1000: jmp 0x1000 <f>\n",
+            // ntoskrnl's PeFmtCreateSection: a jump back to a block that leaves
+            " 1000: testw %ax, %ax\n 1003: jne 0x1056 <f+0x56>\n 1005: jmp 0x1023 <f+0x23>\n 1007: cmpw $0x48, %di\n 100b: jb 0x1000 <f>\n",
+            // glu32's jump table in .text, decoded as instructions
+            " 1000: testb %dh, %dh\n 1002: js 0x102a <f+0x2a>\n 1004: testb %dh, %dh\n 1006: jg 0x1000 <f>\n 1008: testb %dh, %dh\n 100a: jle 0x1008 <f+0x8>\n",
+            // a forward branch
+            " 1000: testl %eax, %eax\n 1002: jne 0x1006 <f+0x6>\n 1004: nop\n 1006: retq\n",
+        ] {
+            let dis = format!("1000 <f>:\n{body}");
+            assert_eq!(dead_loops(&dis, "m"), vec![], "{body}");
+        }
     }
     #[test]
     fn exported_self_import_thunk_is_found() {

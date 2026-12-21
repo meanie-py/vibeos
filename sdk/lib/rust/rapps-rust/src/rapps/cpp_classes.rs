@@ -450,6 +450,7 @@ pub unsafe fn CInstalledApplicationInfo__new_0(Key: HKEY, KeyName: &CStringW, Ca
 pub unsafe fn CInstalledApplicationInfo__delete(p: *mut CInstalledApplicationInfo) { if p.is_null() { return; } let sub = core::ptr::addr_of_mut!((*p).__base0) as *mut CAppInfo; ((*(*sub).__vtbl).__delete)(sub); }
 
 // ---- CAppDB (base/applications/rapps/include/appdb.h)
+// nolint: struct-vs-clang (Rust-only: appdb.cpp is not compiled; holds the Rust CPathW/CAtlList, allocated and read only by Rust)
 #[repr(C)]
 pub struct CAppDB {
     pub m_BasePath: CPathW,

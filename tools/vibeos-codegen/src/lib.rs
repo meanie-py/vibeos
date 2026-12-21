@@ -12,6 +12,7 @@ pub mod com;
 pub mod compiled_lines;
 pub mod constants;
 pub mod crt_probes;
+pub mod csr_layout;
 pub mod ctype;
 pub mod data;
 pub mod gendib;
@@ -38,6 +39,7 @@ pub mod rank_unused;
 pub mod ref_protos;
 pub mod resources;
 pub mod rpc;
+pub mod timezones;
 pub mod rustc_suggestions;
 pub mod sibling_drift;
 pub mod sortdefault;
@@ -48,6 +50,7 @@ pub mod ucrt_burndown;
 pub mod ucrt_cases;
 pub mod ucrt_refset;
 pub mod unorm;
+pub mod va_entries;
 mod unsafe_boundaries;
 pub mod unsafe_census;
 pub mod unsafe_lower;
@@ -81,6 +84,7 @@ pub const GENERATORS: &[&str] = &[
     "msvcrt-errlist",
     "unorm",
     "wine-wctype",
+    "timezones",
 ];
 
 pub struct Output {
@@ -168,6 +172,17 @@ pub fn generate(
                 })
             })
             .collect();
+    }
+    if name == "timezones" {
+        if output.is_some() {
+            return Err("timezones emits two files; --output is unsupported".into());
+        }
+        let rgs = input.map_or_else(|| root.join("dll/win32/kernelbase/wine/kernelbase.rgs"), Path::to_path_buf);
+        let out = timezones::generate(&read(&rgs)?, &read(&root.join("boot/bootdata/hivesft.inf"))?)?;
+        return Ok(vec![
+            Output { path: root.join("boot/bootdata/hivetz.inf"), text: out.hive },
+            Output { path: root.join("dll/win32/tzres/tzres.rc"), text: out.names },
+        ]);
     }
     if name == "gendib" {
         return Ok([8u32, 16, 32]

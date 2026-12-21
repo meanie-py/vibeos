@@ -277,8 +277,8 @@ pub use crate::aclui::misc::{
     FreeObjectPicker, InitializeObjectPicker, InvokeObjectPickerDialog, ListViewGetSelectedItemData,
     ListViewSelectItem,
 };
-// Defined in dll/win32/aclui/rust_varargs_shim.c — the variadic entry stable Rust cannot
-// DEFINE. It can DECLARE one, though, so the call sites keep their real arity and rustc still
+// Defined by the va_entry! thunk in src/va_entries.rs — the variadic entry stable Rust cannot
+// DEFINE with `...`. It can DECLARE one, though, so the call sites keep their real arity and rustc still
 // checks the fixed prefix.
 extern "C" {
     pub fn LoadAndFormatString(
