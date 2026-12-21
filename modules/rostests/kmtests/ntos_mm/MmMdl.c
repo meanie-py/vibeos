@@ -412,8 +412,9 @@ typedef struct _OOM_COMMIT_CONTEXT
     volatile LONG Done;
 } OOM_COMMIT_CONTEXT, *POOM_COMMIT_CONTEXT;
 
-/* Not on the stack: a worker that never returns outlives the test */
-static OOM_COMMIT_CONTEXT OomCommit;
+/* Not on the stack: a worker that never returns outlives the test.
+ * [0] commits in the test process, [1] in the System process. */
+static OOM_COMMIT_CONTEXT OomCommit[2];
 
 static KSTART_ROUTINE OomCommitWorker;
 static
@@ -449,29 +450,35 @@ TestCommitOutOfMemory(VOID)
     static const SIZE_T ChunkSizes[] = { 32 * 1024 * 1024, 64 * 1024, PAGE_SIZE };
     PHYSICAL_ADDRESS LowAddress, HighAddress, SkipBytes;
     LARGE_INTEGER Timeout;
-    SIZE_T Size = OOM_COMMIT_COUNT * OOM_COMMIT_STRIDE;
-    PKTHREAD Thread;
+    PKTHREAD Threads[2] = { NULL, NULL };
+    KAPC_STATE ApcState;
+    SIZE_T Size;
     NTSTATUS Status;
     ULONG Count = 0, i, c;
-    LONG DoneWhileDrained;
+    BOOLEAN Stuck = FALSE;
 
     LowAddress.QuadPart = 0;
     HighAddress.QuadPart = -1;
     SkipBytes.QuadPart = 0;
 
-    OomCommit.Process = PsGetCurrentProcess();
-    OomCommit.Base = NULL;
-    OomCommit.Status = STATUS_PENDING;
-    OomCommit.Done = 0;
-    KeInitializeEvent(&OomCommit.Go, NotificationEvent, FALSE);
-    Status = ZwAllocateVirtualMemory(ZwCurrentProcess(), &OomCommit.Base, 0, &Size,
-                                     MEM_RESERVE, PAGE_READWRITE);
-    ok_eq_hex(Status, STATUS_SUCCESS);
-    if (skip(NT_SUCCESS(Status), "No reservation\n"))
-        return;
+    for (i = 0; i < 2; i++)
+    {
+        OomCommit[i].Process = i == 0 ? PsGetCurrentProcess() : PsInitialSystemProcess;
+        OomCommit[i].Base = NULL;
+        OomCommit[i].Status = STATUS_PENDING;
+        OomCommit[i].Done = 0;
+        KeInitializeEvent(&OomCommit[i].Go, NotificationEvent, FALSE);
+        Size = OOM_COMMIT_COUNT * OOM_COMMIT_STRIDE;
+        KeStackAttachProcess((PKPROCESS)OomCommit[i].Process, &ApcState);
+        Status = ZwAllocateVirtualMemory(ZwCurrentProcess(), &OomCommit[i].Base, 0, &Size,
+                                         MEM_RESERVE, PAGE_READWRITE);
+        KeUnstackDetachProcess(&ApcState);
+        ok_eq_hex(Status, STATUS_SUCCESS);
+        if (NT_SUCCESS(Status))
+            Threads[i] = KmtStartThread(OomCommitWorker, &OomCommit[i]);
+    }
 
-    Thread = KmtStartThread(OomCommitWorker, &OomCommit);
-    if (!skip(Thread != NULL, "No thread\n"))
+    if (!skip(Threads[0] != NULL && Threads[1] != NULL, "No threads\n"))
     {
         for (c = 0; c < sizeof(ChunkSizes) / sizeof(ChunkSizes[0]); c++)
         {
@@ -484,11 +491,16 @@ TestCommitOutOfMemory(VOID)
             }
         }
 
-        KeSetEvent(&OomCommit.Go, IO_NO_INCREMENT, FALSE);
-        Timeout.QuadPart = -250 * 10 * 1000; /* 250 ms: keep the drained window short */
-        KeWaitForSingleObject(Thread, Executive, KernelMode, FALSE, &Timeout);
-        DoneWhileDrained = OomCommit.Done;
-        trace("Commit %s while memory was drained\n", DoneWhileDrained ? "completed" : "was waiting");
+        /* The balancer still has other processes' image pages to give, so both commits
+         * must finish while the drain is held: neither may stop it */
+        for (i = 0; i < 2; i++)
+            KeSetEvent(&OomCommit[i].Go, IO_NO_INCREMENT, FALSE);
+        for (i = 0; i < 2; i++)
+        {
+            Timeout.QuadPart = -10LL * 1000 * 10 * 1000;
+            KeWaitForSingleObject(Threads[i], Executive, KernelMode, FALSE, &Timeout);
+        }
+        c = OomCommit[0].Done | (OomCommit[1].Done << 1);
 
         for (i = 0; i < Count; i++)
         {
@@ -496,19 +508,43 @@ TestCommitOutOfMemory(VOID)
             ExFreePoolWithTag(OomMdls[i], 0);
             OomMdls[i] = NULL;
         }
+        ok(c == 3, "Commits finished while drained: own process %lu, System %lu\n", c & 1, c >> 1);
 
-        Timeout.QuadPart = -15LL * 1000 * 10 * 1000;
-        Status = KeWaitForSingleObject(Thread, Executive, KernelMode, FALSE, &Timeout);
-        ok_eq_hex(Status, STATUS_SUCCESS);
-        if (skip(Status == STATUS_SUCCESS, "Commit deadlocked against the balancer\n"))
-            return;
-        KmtFinishThread(Thread, NULL);
-        ok(OomCommit.Status != STATUS_PENDING, "Worker never set its status\n");
+        for (i = 0; i < 2; i++)
+        {
+            Timeout.QuadPart = -15LL * 1000 * 10 * 1000;
+            Status = KeWaitForSingleObject(Threads[i], Executive, KernelMode, FALSE, &Timeout);
+            ok_eq_hex(Status, STATUS_SUCCESS);
+            if (Status != STATUS_SUCCESS)
+            {
+                trace("Commit %lu deadlocked against the balancer\n", i);
+                Stuck = TRUE;
+                continue;
+            }
+            KmtFinishThread(Threads[i], NULL);
+            Threads[i] = NULL;
+            ok_eq_hex(OomCommit[i].Status, STATUS_SUCCESS);
+        }
     }
 
-    Size = 0;
-    Status = ZwFreeVirtualMemory(ZwCurrentProcess(), &OomCommit.Base, &Size, MEM_RELEASE);
-    ok_eq_hex(Status, STATUS_SUCCESS);
+    /* A stuck worker still holds its address space lock: freeing there would hang too */
+    if (Stuck)
+        return;
+    for (i = 0; i < 2; i++)
+    {
+        if (OomCommit[i].Base == NULL)
+            continue;
+        if (Threads[i] != NULL)
+        {
+            KeSetEvent(&OomCommit[i].Go, IO_NO_INCREMENT, FALSE);
+            KmtFinishThread(Threads[i], NULL);
+        }
+        Size = 0;
+        KeStackAttachProcess((PKPROCESS)OomCommit[i].Process, &ApcState);
+        Status = ZwFreeVirtualMemory(ZwCurrentProcess(), &OomCommit[i].Base, &Size, MEM_RELEASE);
+        KeUnstackDetachProcess(&ApcState);
+        ok_eq_hex(Status, STATUS_SUCCESS);
+    }
 }
 
 START_TEST(MmMdl)
