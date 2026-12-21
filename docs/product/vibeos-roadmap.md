@@ -1330,6 +1330,24 @@ The committed home for open bugs (was: agent MEMORY.md, which other agents never
 Field-manual § pointers hold the full writeups. **Update on state change.**
 Each open entry ends with its owner, plan, next step and done-criterion.
 
+- **No waveOut devices on amd64 with AC97 (FIX ON BRANCH 2026-12-21, smp-bringup).** With QEMU's
+  AC97 attached, `waveOutGetNumDevs` was 0 for native and WoW64 callers alike, although ac97.sys
+  bound and portcls connected its interrupt; every amd64 modrun boot logged explorer's "No
+  waveform-audio output devices detected" (`/tmp/vibeos-cli/20261219-112918-6JyM44-smoke-amd64/payload/`).
+  Cause: swenum's bus AddDevice failed `0xC000003B`. `KsCreateBusEnumObject`
+  (`ks-rust/src/swenum.rs`) built its `…\Services\` registry path from a byte string cast to a
+  UTF-16 pointer, so `KspScanBus` opened a path that never began with `\`, and no KS software
+  device ever enumerated. Not pointer-width specific: i386 and arm64 had it too. With the fix on
+  `wow64-ks-audio`, the native half of `tools/payloads/waveprobe` plays: open, write, the buffer
+  done in 250 ms, position 48000 of 48000 bytes (`/tmp/vibeos-cli/20261221-023425-KcBoB7-smoke-amd64`).
+  `audiosrv.exe` still exits seconds after START, but devices are found without it; unexamined.
+  Two notes for the next caller: the device appears ~40 s after the shell (PnP installs
+  ac97.inf late), and ac97.sys's render pin takes only stereo, since mmixer does no conversion.
+  The WoW64 half passes on the same branch (KS thunk + `IoIs32bitProcess`), playback and capture:
+  `/tmp/vibeos-cli/20261221-032412-C6itdD-smoke-amd64`.
+  **Owner:** smp-bringup. **Next:** land `wow64-ks-audio`; `audiosrv`'s early exit stays open
+  here once it does. **Done when:** waveprobe passes on amd64 (native and WoW64) on master.
+
 - **Driver write protection covers only drivers loaded after boot, and only on x86/amd64
   (OPEN, filed 2026-12-20 by fex; unowned).** `MiWriteProtectSystemImage`
   (`ARM3/sysldr.rs`) now maps each section of a driver loaded by `MmLoadSystemImage` with its
@@ -2141,37 +2159,6 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   (map/unmap imbalance) or a PFN read for the wrong PDE. Start with `farm --arches arm64`
   using the conformance payload, and arm the tripwire before reading the dump.
   **Owner:** none. **Plan:** this entry. **Next:** farm arm64 with the conformance payload and the tripwire armed. **Done when:** the unmatched count is found and fixed.
-- **amd64-bios: demand-zero fault on an already-valid PTE (FIX LANDING 2026-11-01, smp-bringup;
-  root cause by code reading, the race has not been reproduced on demand).** Cause: the 64-bit
-  self-map branch of `MmArmAccessFault` (a kernel fault on a page-table VA) built user
-  PXE/PPE/PDEs with an unlocked check-then-create, while every other user page-table writer holds
-  the process working-set lock, and `MiMakePdeExistAndMakeValid` -> `MiMakeSystemAddressValid`
-  RELEASES that lock before touching the table, so every ROS `page.rs` mapping (image views) went
-  through the unlocked branch. WoW64 is where 32-bit views and ARM3 private memory share page
-  tables below 4G. Fixed by taking the WS lock there for a user VA at <= APC_LEVEL when the thread
-  holds none; x86/amd64 `page.rs` and `rmap.rs` now log the per-VA ledger the not-in-list guard
-  dumps. Original report: A kernel Rust panic after the boot marker, while
-  a WoW64 32-bit app was starting (`[FEX-WOW64C]` lines, then winsxs manifest opens):
-  `assertion failed: ((*PointerPte).valid() as usize) == 0` at
-  `ntoskrnl-rust/src/ARM3/pagfault.rs:2292` (the `ASSERT` at the top of `MiResolveDemandZeroFault`,
-  inlined into the `MmArmAccessFault` call). BUGCHECK `0xE0525354`, P4 = 0x8F4, `-smp 2`. Seen in
-  the batch-66 gate `20261101-162640-4a__9dav` (`smoke-amd64-bios-a1/`, preserved in
-  `~/vibeos-flake-farm/fails/auto/20261101-170141-h3n7guz0-smoke-amd64-bios-BUGCHECK`). That
-  batch touched no MM code, and the same media then passed 3/3 boots at `-smp 1` and 4/4 at `-smp 2`.
-  The shape is a second CPU resolving the same PTE between the fault's validity check and the
-  demand-zero call, so look for a path that releases the working-set lock in between.
-  Repro: `farm --arches amd64-bios` with `--smp 2`.
-  **Second occurrence, a different signature, in the very next gate** (`20261101-171955-l2klm01v`,
-  same batch plus batch 67): `0x1A` from `[MMGUARD] rmap.MmDeleteRmap mapping-not-in-list`
-  (Page `0x55c4`, Address `0x7c3b7000`, inside a WoW64 process right after `gui32.exe` exited),
-  preserved at `~/vibeos-flake-farm/fails/auto/20261101-180225-j0r39m3x-smoke-amd64-bios-BUGCHECK`.
-  Today's earlier gates passed amd64-bios 5/5 with the same WoW64 workload, so either batch 66
-  raised the rate or this was bad luck. The WoW64 thunk generator lint-rs moved to Rust emits
-  byte-identical tables (NT 303 and win32k 740 syscalls, checked against master's Python), so
-  it is not the thunks.
-  **Owner:** smp-bringup. **Plan:** this entry. **Next:** farm amd64-bios at `--smp 2` on a tree with
-  the fix, which is on master as `55f2eb99b83`. **Done when:** an agreed number of clean boots shows
-  neither signature.
 - **netshell lists no connections: the guest's NIC has no driver in the Net class (open, found
   2026-11-01, netstack).** The connection manager in both C and Rust walks
   `SetupDiGetClassDevs(GUID_DEVCLASS_NET, DIGCF_PRESENT)`, which returns no devices. The

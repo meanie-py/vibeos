@@ -37,7 +37,7 @@ Steps come from process names sampled every 100 ms, so a linker the sampler does
 ## Order
 
 1. **Cell-fanout: landed 2026-12-19** (`607d16244b8`): most-cells rebuilds caused by adding a crate or by a test-only tooling edit stop. How much of the 263.6 summed build-hours that removes is unknown; re-measure.
-2. **Seeded build dirs: landed for i386** (`ccac8a629c7`, published by `land` since `1292f2f9396`), below.
+2. **Seeded build dirs: landed for i386, and arm64 since its proofs passed 2026-12-21** (`ccac8a629c7`, published by `land` since `1292f2f9396`), below.
 3. **Whole-cell cache hits: landed 2026-12-19** (`b2f53cf6b2a`; lanes share hits since `3db2a56d3b5`), without waiting for the re-measurement.
 4. Build-script time (34% of a cell): find out what it does. Not started.
 5. Slot reclaiming, below. Not needed now.
@@ -58,8 +58,9 @@ A snapshot holds the build dir, that arch's directories under `sdk/lib/rust/targ
 in `~/.local/share/vibeos/seeds/<arch>`. Lanes clone it, never a live tree. It pins old blocks as the live tree moves on: at worst its
 full apparent size, about 15 GiB.
 
-**i386 only, for now.** amd64 and arm64 have had no seeded-against-cold comparison. `cli_seed::LANDED` lists what `land` publishes; add an arch
-there once proofs 1, 2 and 4 pass for it.
+**i386 and arm64; amd64 next.** `cli_seed::LANDED` lists what `land` publishes; an arch goes in once proofs 1, 2 and 4 pass for it.
+amd64's proof 1 failed on 44ecefc1a1a: a cold amd64 tree never staged the eleven x86-64 ladder guests, because they were never owed when absent
+(`ladder::guests_to_refresh`), and the seeded tree had them only because the seed carried build-amd64's import libraries. Its proofs rerun once that fix lands.
 
 **After merging master, build warm.** `--seed` starts a build that is not there, and refuses one that is. Don't delete a build dir to seed again: what
 that would save has not been measured, and beside another arch's build it saves little, because no source may then be dated older and
@@ -85,6 +86,13 @@ options or storage shards: the build's own configure step does, so seeding with 
 3. Partly done. The comparison does report the edits of 2 when run against the cold ISO. An output built from different source and
    dated to look current has not been planted in a real build.
 4. Passed. An unchanged rebuild of the seeded tree ran 0 cells.
+
+**Proof (arm64, 2026-12-21, master 3fe75a11451),** media compared file by file, inside the ramdisk image too:
+1. Passed. 1,235 entries, 0 differ. Cold 2,534 s and 709 cells; seeded 709 s and 0 cells (the seed itself 56 s).
+2. Passed. The edits of the i386 proof, built seeded and incrementally: 3 cells each, 0 entries differ; against the pre-edit media 3 differ
+   (`acpi.sys`, `where.exe`, `wscript.exe`), so the comparison sees them.
+3. Passed. A `.rc` edit reverted and dated 2001 left `where.exe` differing, and the comparison reported it.
+4. Passed. An unchanged rebuild ran 0 cells in 159 s, and the media did not change.
 
 A new header that shadows another is still missed, as in any incremental build.
 

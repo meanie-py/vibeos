@@ -49,6 +49,7 @@ pub unsafe extern "C" fn CompleteRequest(
     PriorityBoost: CCHAR,
 ) {
     if (*Irp).IoStatus.__bindgen_anon_1.Status != STATUS_PENDING {
+        crate::irp::KsWow64NarrowStreamIrp(Irp);
         IoCompleteRequest(Irp, PriorityBoost);
     }
 }

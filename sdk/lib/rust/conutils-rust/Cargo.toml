@@ -16,5 +16,7 @@ crate-type = ["staticlib"]
 USE_CRT = []
 
 [dependencies]
+# The six `...` console entry points: va_entry! thunks (src/conutils/variadic.rs).
+varargs-rust = { path = "../varargs-rust" }
 panic-common = { path = "../panic-common", features = ["user"] }
 ntdll-sys = { path = "../ntdll-sys" }

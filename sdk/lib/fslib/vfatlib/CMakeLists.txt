@@ -13,7 +13,6 @@ list(APPEND SOURCE
     # fat32.c  # replaced by Rust (sdk/lib/rust/vfatlib-rust/src/vfatlib/fat32.rs)
     # vfatlib.c  # replaced by Rust (sdk/lib/rust/vfatlib-rust/src/vfatlib/vfatlib.rs)
     rust_cohab_stub.c
-    rust_varargs_shim.c
     vfatlib.h)
 
 # dosfsck.h includes the vendored checker as "dosfstools/x.h".

@@ -748,6 +748,11 @@ pub fn assemble(
 }
 /// Whole staged destination directories present in `have` and absent in `want`.
 pub fn vanished_dirs(have: &Value, want: &Value) -> Result<Vec<String>> {
+    // Counted per directory, and per (directory, build dir it stages from): amd64's
+    // reactos/syswow64 holds the amd64 build's own NLS files beside the 518 binaries it stages
+    // from build-i386, so a build-amd64 configured without build-i386 (a headers-only check
+    // tree) kept the directory, the guard saw nothing missing, and `--check` said "stale" with
+    // a --write fix that would have dropped the whole SysWOW64 set.
     fn dirs(manifest: &Value) -> Result<BTreeMap<String, usize>> {
         let mut counts = BTreeMap::new();
         for cd in cds_values(manifest)? {
@@ -762,7 +767,16 @@ pub fn vanished_dirs(have: &Value, want: &Value) -> Result<Vec<String>> {
                 };
                 let parts: Vec<_> = dest.split('/').collect();
                 if parts.len() > 2 {
-                    *counts.entry(parts[..2].join("/")).or_insert(0) += 1;
+                    let dir = parts[..2].join("/");
+                    let from = entry[1]
+                        .as_str()
+                        .and_then(|s| s.strip_prefix("repo:"))
+                        .and_then(|s| s.split('/').next())
+                        .filter(|b| b.starts_with("build-"));
+                    if let Some(b) = from {
+                        *counts.entry(format!("{dir} (from {b})")).or_insert(0) += 1;
+                    }
+                    *counts.entry(dir).or_insert(0) += 1;
                 }
             }
         }
@@ -770,9 +784,18 @@ pub fn vanished_dirs(have: &Value, want: &Value) -> Result<Vec<String>> {
     }
     let have = dirs(have)?;
     let want = dirs(want)?;
-    Ok(have
+    let gone: Vec<String> = have
         .into_iter()
         .filter_map(|(dir, n)| (n >= STAGE_MIN && !want.contains_key(&dir)).then_some(dir))
+        .collect();
+    // A whole directory gone already says its groups are.
+    Ok(gone
+        .iter()
+        .filter(|g| {
+            g.split_once(" (from ")
+                .is_none_or(|(dir, _)| !gone.iter().any(|d| d == dir))
+        })
+        .cloned()
         .collect())
 }
 

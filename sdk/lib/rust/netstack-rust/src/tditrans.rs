@@ -303,6 +303,8 @@ pub enum Cmd {
         sysbuf: usize,
         out_len: usize,
         user_buffer: usize,
+        /// The caller is a WoW64 process: write ICMP_ECHO_REPLY32.
+        wow64: bool,
         dst: [u8; 4],
         timeout_ms: u32,
         data: Vec<u8>,
@@ -506,6 +508,7 @@ struct PendingPing {
     sysbuf: usize,
     out_len: usize,
     user_buffer: usize,
+    wow64: bool,
     dst: [u8; 4],
     seq: u16,
     /// Request payload to echo (copied out of SystemBuffer at dispatch time).
@@ -911,7 +914,7 @@ fn apply(cmd: Cmd, iface: &mut Interface, sockets: &mut SocketSet<'static>, stat
                 }
             }
         }
-        Cmd::IcmpEcho { irp, sysbuf, out_len, user_buffer, dst, timeout_ms, data } => {
+        Cmd::IcmpEcho { irp, sysbuf, out_len, user_buffer, wow64, dst, timeout_ms, data } => {
             ensure_icmp(state, sockets);
             // Unique non-zero sequence number to correlate the reply.
             state.icmp_seq = state.icmp_seq.wrapping_add(1);
@@ -927,6 +930,7 @@ fn apply(cmd: Cmd, iface: &mut Interface, sockets: &mut SocketSet<'static>, stat
                 sysbuf,
                 out_len,
                 user_buffer,
+                wow64,
                 dst,
                 seq,
                 data,
@@ -1047,55 +1051,77 @@ fn pump_icmp(sockets: &mut SocketSet<'static>, state: &mut TdiState) {
 /// the C transport's ProcessEchoData: header at the front, echoed data at the END
 /// of the output buffer, `Data` a back-pointer into the caller's address space.
 unsafe fn complete_ping_success(p: &PendingPing, octets: [u8; 4], data: &[u8], rtt_ms: u32) {
-    use crate::tdi::{IcmpEchoReply, IpOptionInformation, IP_SUCCESS};
-    let reply_sz = core::mem::size_of::<IcmpEchoReply>();
+    use crate::tdi::{IcmpEchoReply, IcmpEchoReply32, IpOptionInformation, IP_SUCCESS};
+    let reply_sz = ping_reply_size(p);
     // Written only while no cancel can complete the IRP underneath.
     let written = with_pending(p.irp, || {
         // Zero the header region (the tail data area is filled below; the gap between
         // is irrelevant — only `Data`/`DataSize` bytes are read by the caller).
         core::ptr::write_bytes(p.sysbuf as *mut u8, 0, reply_sz);
 
-        let reply = p.sysbuf as *mut IcmpEchoReply;
-        (*reply).address = u32::from_ne_bytes(octets);
-        (*reply).status = IP_SUCCESS;
-        (*reply).round_trip_time = rtt_ms;
-        (*reply).reserved = 1; // nReplies — IcmpParseReplies returns this
-        (*reply).options = IpOptionInformation {
-            // smoltcp's ICMP socket doesn't surface the reply's IP TTL; report a
-            // plausible default (cosmetic — ping's TTL column only).
-            ttl: 128,
-            tos: 0,
-            flags: 0,
-            options_size: 0,
-            options_data: core::ptr::null_mut(),
-        };
-
         let remaining = p.out_len - reply_sz;
         let dsize = remaining.min(data.len());
-        if dsize > 0 {
-            // data sits at the very end of the buffer (out_len - dsize >= reply_sz).
+        // The echoed data sits at the very end of the buffer (out_len - dsize >= reply_sz);
+        // `Data` is its address in the caller's view of the buffer.
+        let data_va = if dsize > 0 {
             let dst = (p.sysbuf + p.out_len - dsize) as *mut u8;
             core::ptr::copy_nonoverlapping(data.as_ptr(), dst, dsize);
-            (*reply).data = (p.user_buffer + p.out_len - dsize) as *mut u8;
+            p.user_buffer + p.out_len - dsize
         } else {
-            (*reply).data = core::ptr::null_mut();
+            0
+        };
+        // smoltcp's ICMP socket doesn't surface the reply's IP TTL; report a plausible
+        // default (cosmetic — ping's TTL column only).
+        let ttl = 128;
+        if p.wow64 {
+            let reply = p.sysbuf as *mut IcmpEchoReply32;
+            (*reply).address = u32::from_ne_bytes(octets);
+            (*reply).status = IP_SUCCESS;
+            (*reply).round_trip_time = rtt_ms;
+            (*reply).reserved = 1; // nReplies — IcmpParseReplies returns this
+            (*reply).data = data_va as u32;
+            (*reply).data_size = dsize as u16;
+            (*reply).ttl = ttl;
+        } else {
+            let reply = p.sysbuf as *mut IcmpEchoReply;
+            (*reply).address = u32::from_ne_bytes(octets);
+            (*reply).status = IP_SUCCESS;
+            (*reply).round_trip_time = rtt_ms;
+            (*reply).reserved = 1; // nReplies — IcmpParseReplies returns this
+            (*reply).options = IpOptionInformation {
+                ttl,
+                tos: 0,
+                flags: 0,
+                options_size: 0,
+                options_data: core::ptr::null_mut(),
+            };
+            (*reply).data = data_va as *mut u8;
+            (*reply).data_size = dsize as u16;
         }
-        (*reply).data_size = dsize as u16;
-
     });
     if written.is_some() {
         complete(p.irp, STATUS_SUCCESS, p.out_len);
     }
 }
 
+/// The reply header the caller reads: ICMP_ECHO_REPLY32 for a WoW64 process.
+fn ping_reply_size(p: &PendingPing) -> usize {
+    if p.wow64 {
+        core::mem::size_of::<crate::tdi::IcmpEchoReply32>()
+    } else {
+        core::mem::size_of::<crate::tdi::IcmpEchoReply>()
+    }
+}
+
 /// Complete a timed-out ping: a zeroed ICMP_ECHO_REPLY with Status = IP_REQ_TIMED_OUT
 /// (Reserved stays 0, so IcmpSendEcho2 reports the failure). Mirrors EndRequestHandler.
 unsafe fn complete_ping_timeout(p: &PendingPing) {
-    use crate::tdi::{IcmpEchoReply, IP_REQ_TIMED_OUT};
-    let reply_sz = core::mem::size_of::<IcmpEchoReply>();
+    use crate::tdi::IP_REQ_TIMED_OUT;
+    let reply_sz = ping_reply_size(p);
     let written = with_pending(p.irp, || {
         core::ptr::write_bytes(p.sysbuf as *mut u8, 0, reply_sz);
-        (*(p.sysbuf as *mut IcmpEchoReply)).status = IP_REQ_TIMED_OUT;
+        // Status is at offset 4 in both layouts.
+        *((p.sysbuf + 4) as *mut u32) = IP_REQ_TIMED_OUT;
     });
     if written.is_some() {
         complete(p.irp, STATUS_TIMEOUT, reply_sz);
