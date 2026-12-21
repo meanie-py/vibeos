@@ -356,6 +356,25 @@ pub struct IcmpEchoReply {
     pub options: IpOptionInformation,
 }
 
+/// ICMP_ECHO_REPLY32: what a WoW64 caller's iphlpapi reads. `Data` and `OptionsData` are
+/// 4-byte pointers, so it is 28 bytes where the native reply is 40; both are pointer-arithmetic
+/// values into the caller's buffer, and a WoW64 buffer lies below 4G.
+#[repr(C)]
+pub struct IcmpEchoReply32 {
+    pub address: u32,
+    pub status: u32,
+    pub round_trip_time: u32,
+    pub data_size: u16,
+    pub reserved: u16,
+    pub data: u32,
+    pub ttl: u8,
+    pub tos: u8,
+    pub flags: u8,
+    pub options_size: u8,
+    pub options_data: u32,
+}
+const _: () = assert!(core::mem::size_of::<IcmpEchoReply32>() == 28);
+
 // Lock the IOCTL layouts at compile time (read byte-for-byte by iphlpapi).
 const _: () = assert!(core::mem::size_of::<IcmpEchoRequest>() == 20);
 #[cfg(target_pointer_width = "32")]

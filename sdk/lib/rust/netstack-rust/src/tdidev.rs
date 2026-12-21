@@ -690,10 +690,20 @@ unsafe fn handle_icmp_echo(irp: PIRP, stack: PIO_STACK_LOCATION) -> NTSTATUS {
     let out_len = dic.OutputBufferLength as usize;
     let sysbuf = (*irp).AssociatedIrp.SystemBuffer as *const u8;
     let user_buffer = (*irp).UserBuffer as usize;
+    // A WoW64 caller gets ICMP_ECHO_REPLY32. The request header is pointer-free and the same.
+    #[cfg(target_pointer_width = "64")]
+    let wow64 = ntkrnl_sys::ddk::IoIs32bitProcess(irp as _) != 0;
+    #[cfg(not(target_pointer_width = "64"))]
+    let wow64 = false;
+    let reply_sz = if wow64 {
+        core::mem::size_of::<tdi::IcmpEchoReply32>()
+    } else {
+        core::mem::size_of::<tdi::IcmpEchoReply>()
+    };
 
     // Match the C transport's DispEchoRequest validation exactly.
     if sysbuf.is_null()
-        || out_len < core::mem::size_of::<tdi::IcmpEchoReply>()
+        || out_len < reply_sz
         || in_len < core::mem::size_of::<tdi::IcmpEchoRequest>()
     {
         complete_now(irp, STATUS_INVALID_PARAMETER, 0);
@@ -727,6 +737,7 @@ unsafe fn handle_icmp_echo(irp: PIRP, stack: PIO_STACK_LOCATION) -> NTSTATUS {
             sysbuf: sysbuf as usize,
             out_len,
             user_buffer,
+            wow64,
             dst,
             timeout_ms,
             data,
