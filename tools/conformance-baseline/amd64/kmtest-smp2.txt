@@ -263,12 +263,15 @@ RtlUnicodeString OK pass=77 fail=0 skip=0 exit=0
 TcpIpTdi OK pass=31 fail=4 skip=0 exit=0
     assert tdi.c:170
     assert tdi.c:246
+# 2026-12-21: TcpIpConnect assertion lines moved with upstream b35e84f17f (74 lines of new
+#   address-query checks above them): connect.c:233-237 are now 307-311, the same five
+#   return-address checks, still failing. The failure count stays 5.
 TcpIpConnect OK pass=33 fail=5 skip=0 exit=0
-    assert connect.c:233
-    assert connect.c:234
-    assert connect.c:235
-    assert connect.c:236
-    assert connect.c:237
+    assert connect.c:307
+    assert connect.c:308
+    assert connect.c:309
+    assert connect.c:310
+    assert connect.c:311
 RtlCaptureContextUM OK pass=265 fail=10 skip=0 exit=0
     assert RtlCaptureContext.c:127
     assert RtlCaptureContext.c:128
@@ -280,3 +283,6 @@ RtlCaptureContextUM OK pass=265 fail=10 skip=0 exit=0
     assert RtlCaptureContext.c:151
     assert RtlCaptureContext.c:153
     assert RtlCaptureContext.c:155
+HalPciConfig OK pass=10 fail=0 skip=0 exit=0
+MmUnmapFlush OK pass=12 fail=0 skip=0 exit=0
+MmFlushImage OK pass=15 fail=0 skip=0 exit=0

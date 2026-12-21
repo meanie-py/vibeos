@@ -298,13 +298,24 @@ fn classify(parts: &[String], kind: &str) -> Label {
     let body = regex::Regex::new(r"^body-storage-v1-(amd64|arm64|i386)-([0-9a-f]{16})-(\d+)-rustlib$").unwrap();
     let parent = || parts.len().checked_sub(2).map(|i| parts[i].as_str()).unwrap_or(parts.last().unwrap());
     let primary = |s: &str| matches!(s, ".a" | ".lib") && matches!(parent(), "release" | "debug" | "deps");
+    // A cargo-built dependency's dir: `deps/` (cargo 1.92), or `build/<pkg>/<16-hex>/out/`
+    // (cargo 1.100's build-dir layout; rust-1.100-bump-plan.md §3a item 1).
+    let in_deps = |ps: &[String]| {
+        ps.iter().any(|p| p == "deps")
+            || ps.windows(4).any(|w| {
+                w[0] == "build"
+                    && w[3] == "out"
+                    && w[2].len() == 16
+                    && w[2].bytes().all(|b| b.is_ascii_hexdigit())
+            })
+    };
     if let Some(b) = body.captures(first).filter(|_| kind == "workspace") {
         label.set("layout", json!("body_shard"));
         label.set("architecture", json!(&b[1]));
         label.set("configuration_label", json!(&b[2]));
         label.set("shard", json!(b[3].parse::<i64>().unwrap_or(0)));
         label.set("storage_root", json!(first));
-        let role = if matches!(suf.as_str(), ".rlib" | ".rmeta") && parts[1..].iter().any(|p| p == "deps") {
+        let role = if matches!(suf.as_str(), ".rlib" | ".rmeta") && in_deps(&parts[1..]) {
             "body_dependencies"
         } else if primary(&suf) {
             "body_primary_archive"
@@ -316,7 +327,7 @@ fn classify(parts: &[String], kind: &str) -> Label {
         label.set("layout", json!("outer_coordinator"));
         label.set("storage_root", json!(first));
         let role = if parts.len() > 2 && matches!(parts[1].as_str(), "release" | "debug") {
-            if parts[2] == "deps" { "outer_host_dependencies" } else { "outer_host_other" }
+            if parts[2] == "deps" || in_deps(&parts[2..]) { "outer_host_dependencies" } else { "outer_host_other" }
         } else {
             "outer_target_other"
         };
@@ -336,7 +347,7 @@ fn classify(parts: &[String], kind: &str) -> Label {
         if let Some(root) = shared.or(private) {
             label.set("layout", json!(if shared.is_some() { "direct_cmake_shared" } else { "direct_cmake_private" }));
             label.set("storage_root", json!(root));
-            let role = if matches!(suf.as_str(), ".rlib" | ".rmeta") && parts.iter().any(|p| p == "deps") {
+            let role = if matches!(suf.as_str(), ".rlib" | ".rmeta") && in_deps(&parts) {
                 "direct_cmake_dependencies"
             } else if primary(&suf) {
                 "direct_cmake_primary_archive"
@@ -1073,6 +1084,10 @@ mod tests {
         let role = |path: &str| labels(&path.split('/').collect::<Vec<_>>(), "workspace")[0].1.clone();
         assert_eq!(role(&format!("{SHARD}/triple/release/build/helper/out/libnative.a")), json!("body_other"));
         assert_eq!(role(&format!("{SHARD}/release/deps/libhost.rlib")), json!("body_dependencies"));
+        // cargo 1.100's build-dir layout: build/<pkg>/<16-hex>/out/. The line above
+        // (build/helper/out/, no hash dir) stays "other".
+        assert_eq!(role(&format!("{SHARD}/release/build/host/b8f37e597fd21e33/out/libhost-b8f37e597fd21e33.rlib")), json!("body_dependencies"));
+        assert_eq!(role("foo-cargo-arm64-cargo-link/release/build/host/b8f37e597fd21e33/out/libhost-b8f37e597fd21e33.rlib"), json!("outer_host_dependencies"));
         assert_eq!(role(&format!("{SHARD}/triple/release/libmain.a")), json!("body_primary_archive"));
         assert_eq!(role("foo-cargo-arm64-cargo-link/release/deps/libhost.so"), json!("outer_host_dependencies"));
         assert_eq!(role("foo-cargo-arm64-cargo-link/triple/release/foo.exe"), json!("outer_target_other"));

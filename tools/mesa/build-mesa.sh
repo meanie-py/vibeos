@@ -78,6 +78,40 @@ if [ ! -f "$W/src/.patched" ]; then
             s/#define vtn_longjmp __builtin_longjmp$/#define vtn_longjmp(b, v) __builtin_longjmp((void **)(b), (v))/' "$H"
     grep -q '__builtin_setjmp((void \*\*)' "$H" && grep -q '!defined(__aarch64__)' "$H" \
         || { echo "FATAL: vtn_private.h patch did not apply" >&2; exit 1; }
+    # Two softpipe changes. Both fail the build if the source they expect has moved.
+    # 1. A context calloc's a 256 KB texture tile cache for each of 6 x 128 sampler slots: 192 MB
+    #    of zeroing, which under TCG made every d3d adapter setup take about half a minute. Pixels
+    #    are read only from an entry whose address matches, so only the rest needs clearing.
+    # 2. draw_pipe_offset.c, which softpipe uses, already applies the polygon offset clamp, but
+    #    softpipe does not report it, and wined3d wants ARB_polygon_offset_clamp for feature
+    #    level 10 and up: no D3D10/11 device above 9_3 without it.
+    python3 - "$W/src/src/gallium/drivers/softpipe" <<'PY'
+import sys
+d = sys.argv[1]
+def sub(name, old, new):
+    text = open(f"{d}/{name}").read()
+    if text.count(old) != 1:
+        sys.exit(f"FATAL: {name} patch did not apply ({text.count(old)} matches)")
+    open(f"{d}/{name}", "w").write(text.replace(old, new))
+sub("sp_tex_tile_cache.c",
+    """   tc = CALLOC_STRUCT( softpipe_tex_tile_cache );
+   if (tc) {
+      tc->pipe = pipe;
+      for (pos = 0; pos < ARRAY_SIZE(tc->entries); pos++) {
+""",
+    """   tc = MALLOC_STRUCT( softpipe_tex_tile_cache );
+   if (tc) {
+      memset(tc, 0, offsetof(struct softpipe_tex_tile_cache, entries));
+      memset(&tc->tex_trans, 0,
+             sizeof(*tc) - offsetof(struct softpipe_tex_tile_cache, tex_trans));
+      tc->pipe = pipe;
+      for (pos = 0; pos < ARRAY_SIZE(tc->entries); pos++) {
+         tc->entries[pos].addr.value = 0;
+""")
+sub("sp_screen.c",
+    "   caps->depth_clip_disable = true;\n",
+    "   caps->depth_clip_disable = true;\n   caps->polygon_offset_clamp = true;\n")
+PY
     touch "$W/src/.patched"
 fi
 if [ ! -x "$W/py/bin/meson" ]; then

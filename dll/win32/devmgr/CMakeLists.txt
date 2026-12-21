@@ -25,11 +25,8 @@ include_directories(
 include(c_oracle.cmake)  # the pre-flip C as <target>_c: python -m rustconv.c_oracle
 # Only the generated C-variadic trampolines still compile, in an OBJECT library whose
 # compile the cargo link replays.
-add_library(devmgr_shims OBJECT rust_varargs_shim.c)
-target_link_libraries(devmgr_shims PRIVATE uuid wine cpprt atl_classes libsetupapi libadvapi32 libshell32 libnewdev libuser32 libgdi32 libcomctl32 libversion libmsvcrt libkernel32 libole32 liboleaut32 libuxtheme libntdll)
-target_compile_definitions(devmgr_shims PRIVATE UNICODE _UNICODE)
 add_cargo_module(devmgr devmgr-cargo devmgr.dll
     KIND win32dll
     BODY_CRATE devmgr-rust
     DESTINATION reactos/system32
-    EXTRA_DEPENDS devmgr_shims psdk uuid_sources xdk)
+    EXTRA_DEPENDS psdk uuid_sources xdk)

@@ -50,6 +50,7 @@ pub mod ucrt_burndown;
 pub mod ucrt_cases;
 pub mod ucrt_refset;
 pub mod unorm;
+pub mod va_entries;
 mod unsafe_boundaries;
 pub mod unsafe_census;
 pub mod unsafe_lower;

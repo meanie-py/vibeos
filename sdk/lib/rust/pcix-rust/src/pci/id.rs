@@ -37,27 +37,22 @@ extern "C" {
     fn swprintf(buffer: *mut WCHAR, format: *const WCHAR, ...) -> i32;
 }
 
-// ---- the C-variadic boundary (drivers/bus/pcix/rust_varargs_shim.c) -----------------
+// ---- the C-variadic boundary ----------------------------------------------------------
 //
 // Stable Rust cannot DEFINE a C-variadic fn (`va_start`) nor `va_arg` — that is the
 // nightly `c_variadic` feature (rust-lang#44930). It CAN declare and CALL one. So the
-// variadic ENTRY of PciIdPrintf / PciIdPrintfAppend lives in the shim, which immediately
-// calls the fixed-arity `_v` twin below holding ALL of id.c's logic. The call sites in
-// PciQueryId are unchanged — they still call `PciIdPrintf(...)`, now the shim's trampoline.
+// variadic ENTRY of PciIdPrintf / PciIdPrintfAppend is a varargs-rust va_entry! thunk
+// (src/va_entries.rs), which calls the fixed-arity `_v` twin below holding ALL of id.c's
+// logic. The call sites in PciQueryId are unchanged: they still call `PciIdPrintf(...)`.
 extern "C" {
     fn PciIdPrintf(IdBuffer: PPCI_ID_BUFFER, Format: PCCH, ...) -> ULONG;
     fn PciIdPrintfAppend(IdBuffer: PPCI_ID_BUFFER, Format: PCCH, ...) -> ULONG;
-
-    // Neither function pulls args itself: both hand the whole va_list to ntoskrnl's
-    // exported `vsprintf`. Rust only ever holds an opaque POINTER to the C frame's
-    // va_list, so it cannot pass one BY VALUE — this shim forwarder dereferences the
-    // pointer and makes that call. It does nothing else; the destination pointer, the
-    // length accounting and every ANSI_STRING field update stay in the `_v` twins.
-    fn vibeos_vsprintf(
-        buffer: *mut ::core::ffi::c_char,
-        format: *const ::core::ffi::c_char,
-        ap: *mut c_void,
-    ) -> i32;
+    // ntoskrnl's export. Neither `_v` twin pulls args itself: both hand the whole va_list
+    // to it. They hold a POINTER to the caller's va_list (`&ap`); on every Windows target a
+    // `va_list` is a `char *` passed by value, so each call site reads it through that
+    // pointer, as the C's `vsprintf(.., ap)` did.
+    fn vsprintf(buffer: *mut ::core::ffi::c_char, format: *const ::core::ffi::c_char,
+                ap: *mut ::core::ffi::c_char) -> i32;
 }
 // RtlAssert / RtlxAnsiStringToUnicodeSize are NTAPI (stdcall on i386, _Name@N).
 extern "system" {
@@ -268,10 +263,10 @@ pub unsafe extern "C" fn PciIdPrintf_v(mut IdBuffer: PPCI_ID_BUFFER, Format: PCC
         );
     }
 
-    vibeos_vsprintf(
+    vsprintf(
         (*IdBuffer).CharBuffer as *mut ::core::ffi::c_char,
         Format,
-        ap,
+        *(ap as *mut *mut ::core::ffi::c_char),
     );
 
     let AnsiString: PANSI_STRING = (*IdBuffer).Strings.as_mut_ptr().add((*IdBuffer).Count as usize) as PANSI_STRING;
@@ -325,10 +320,10 @@ pub unsafe extern "C" fn PciIdPrintfAppend_v(
     NextId = ((*IdBuffer).Count as u32).wrapping_sub(1) as ULONG;
     MaxLength = (IdBuffer.offset(1) as PCHAR).offset_from((*IdBuffer).CharBuffer) as i64 as ULONG;
 
-    Length = vibeos_vsprintf(
+    Length = vsprintf(
         (*IdBuffer).CharBuffer.offset(-(1isize)),
         Format as *const i8,
-        ap,
+        *(ap as *mut *mut ::core::ffi::c_char),
     ) as ULONG;
 
     if !(Length < MaxLength) {

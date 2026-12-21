@@ -715,7 +715,14 @@ pub fn guests_to_refresh(c: &Config, repo: &Path) -> Result<Vec<String>> {
         .chain(c.diagnostic.iter())
         .chain(c.staged_ladder.iter())
     {
-        if c.ladder.iter().any(|(n, _)| n == g)
+        // An absent staged (x86-64) guest is owed as much as an absent ladder guest. Only the
+        // ladder's used to count, so a cold amd64 build, which has no build-amd64 importlibs
+        // when the guests are first built, never listed the x86-64 ones, never deferred them,
+        // and shipped without all eleven; the next unchanged build then added them.
+        if c.ladder
+            .iter()
+            .chain(c.staged_ladder.iter())
+            .any(|(n, _)| n == g)
             && !repo.join(format!("build-fex-hello/{g}.exe")).is_file()
         {
             out.push(format!("{g} (absent)"));
@@ -978,6 +985,44 @@ mod tests {
                  [PROC-TERM] PID=9 ExitStatus=0x0000600D\n";
         assert!(!verdicts(r).unwrap().contains_key("x"));
         assert_eq!(verdicts(r).unwrap().get("y"), Some(&0x600d));
+    }
+    #[test]
+    fn an_absent_x64_guest_is_owed_and_deferred_until_build_amd64_has_importlibs() {
+        let c = Config::default();
+        let repo = std::env::temp_dir().join(format!("ladder-absent-x64-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&repo);
+        fs::create_dir_all(repo.join("build-fex-hello")).unwrap();
+        for (g, _) in &c.ladder {
+            fs::write(repo.join(format!("build-fex-hello/{g}.exe")), b"").unwrap();
+        }
+        // The fixture has no guest sources, so the present guests also read as stale; only
+        // the absent entries are this test's.
+        let absent = |todo: Vec<String>| {
+            todo.into_iter()
+                .filter(|t| t.ends_with("(absent)"))
+                .collect::<Vec<_>>()
+        };
+        let todo = absent(guests_to_refresh(&c, &repo).unwrap());
+        let staged: Vec<String> = c.staged_ladder.iter().map(|(g, _)| g.clone()).collect();
+        let owed: Vec<String> = todo
+            .iter()
+            .map(|t| t.split(' ').next().unwrap().to_owned())
+            .collect();
+        assert_eq!(owed, staged, "every absent x86-64 guest is owed");
+        // A cold amd64 tree: no build-amd64 importlibs yet, so all of them wait for the first ninja.
+        assert_eq!(x64_refresh_deferred(&c, &repo, &todo), todo);
+        let lib = repo.join(&c.guest_prereq_x64);
+        fs::create_dir_all(lib.parent().unwrap()).unwrap();
+        fs::write(&lib, b"").unwrap();
+        assert!(
+            x64_refresh_deferred(&c, &repo, &todo).is_empty(),
+            "after the first ninja, none waits"
+        );
+        for g in &staged {
+            fs::write(repo.join(format!("build-fex-hello/{g}.exe")), b"").unwrap();
+        }
+        assert!(absent(guests_to_refresh(&c, &repo).unwrap()).is_empty());
+        fs::remove_dir_all(&repo).unwrap();
     }
     #[test]
     fn native_x86_never_borrows_arm64_media() {

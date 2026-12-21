@@ -46,7 +46,7 @@ fn main() {
 
     Linker::new(target_json)
         .rust_staticlib("acppage-rust")
-        .c_from_compile_db("acppage_shims", &["dll/shellext/acppage/rust_cohab_stub.cpp", "dll/shellext/acppage/rust_varargs_shim.c"])
+        .c_from_compile_db("acppage_shims", &["dll/shellext/acppage/rust_cohab_stub.cpp"])
         .rc("dll/shellext/acppage/ACPPage.rc", rc_includes, rc_flags, rc_defines)
         .spec2def("dll/shellext/acppage/acppage.spec", "acppage.dll")
         .delay_import_lib("dll/appcompat/apphelp/apphelp.spec", "apphelp.dll", "apphelp")

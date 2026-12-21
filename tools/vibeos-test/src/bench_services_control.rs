@@ -231,7 +231,10 @@ fn powershell(script: &str) -> Result<String> {
             "-NoProfile",
             "-NonInteractive",
             "-Command",
-            script,
+            // The console writes in its OEM code page (IBM437 here): a character outside it
+            // comes back as '?', and one inside it as a byte that is not UTF-8, which failed the
+            // whole process list once another process's command line held an accented letter.
+            &format!("[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); {script}"),
         ])
         .stdin(Stdio::null());
         checked(c, 30, "PowerShell").map(|s| s.replace('\r', ""))
@@ -1553,6 +1556,16 @@ pub fn dispatch(root: &Path, request: &Value, host: &mut dyn Host) -> Result<Val
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn powershell_output_round_trips_text_outside_the_console_code_page() {
+        if !Path::new(POWERSHELL).is_file() {
+            return;
+        }
+        // e-acute is in IBM437 (a non-UTF-8 byte there), the command key is not ('?').
+        let s = powershell("'caf' + [char]0xe9 + ' ' + [char]0x2318").unwrap();
+        assert_eq!(s.trim(), "caf\u{e9} \u{2318}");
+    }
+
     #[test]
     fn windows_launch_handoff_outlives_its_interop_launcher() {
         if !Path::new(POWERSHELL).is_file() {

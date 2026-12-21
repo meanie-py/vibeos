@@ -1306,13 +1306,15 @@ pub unsafe extern "system" fn KsCreateBusEnumObject(
 ) -> NTSTATUS {
     let mut Length: usize;
     let mut Status: NTSTATUS = STATUS_SUCCESS;
+    // RTL_CONSTANT_STRING(L"...Services\\"): a UTF-16 buffer, lengths in bytes. The translation
+    // had a byte string here, so the "wide" path was pairs of ASCII bytes, never began with '\\',
+    // and KspScanBus's ZwOpenKey failed STATUS_OBJECT_PATH_SYNTAX_BAD: every swenum bus AddDevice
+    // failed, and no KS software device (kmixer and the rest of the audio graph) ever enumerated.
     let ServiceKeyPath: _UNICODE_STRING = {
-        let s = b"\\REGISTRY\\MACHINE\\SYSTEM\\CurrentControlSet\\Services\\\0";
-        let len = (s.len() - 1) as u16;
-        let max = s.len() as u16;
+        let s = crate::L!("\\REGISTRY\\MACHINE\\SYSTEM\\CurrentControlSet\\Services\\");
         _UNICODE_STRING {
-            Length: len,
-            MaximumLength: max,
+            Length: ((s.len() - 1) * core::mem::size_of::<WCHAR>()) as u16,
+            MaximumLength: (s.len() * core::mem::size_of::<WCHAR>()) as u16,
             Buffer: s.as_ptr() as PWCH,
         }
     };
@@ -1360,7 +1362,7 @@ pub unsafe extern "system" fn KsCreateBusEnumObject(
     );
 
     if !ServiceRelativePath.is_null() {
-        RtlAppendUnicodeToString(&mut (*BusDeviceExtension).ServicePath, b"\\\0" as *const u8 as PCWSTR);
+        RtlAppendUnicodeToString(&mut (*BusDeviceExtension).ServicePath, crate::L!("\\").as_ptr() as PCWSTR);
         RtlAppendUnicodeToString(&mut (*BusDeviceExtension).ServicePath, ServiceRelativePath as PCWSTR);
     }
 

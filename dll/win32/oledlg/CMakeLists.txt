@@ -9,7 +9,7 @@ spec2def(oledlg.dll oledlg.spec ADD_IMPORTLIB)
 # pastespl.c  # replaced by Rust (sdk/lib/rust/oledlg-rust/src/oledlg/pastespl.rs)
 # The C still compiled, in an OBJECT library whose compile the cargo link replays.
 # How cmake compiled the target's sources, now on the OBJECT libraries.
-add_library(oledlg_shims OBJECT rust_cohab_stub.c rust_varargs_shim.c)
+add_library(oledlg_shims OBJECT rust_cohab_stub.c)
 target_link_libraries(oledlg_shims PRIVATE wine oldnames libole32 libcomdlg32 libuser32 libadvapi32 libmsvcrt libkernel32 libntdll)
 set_wine_module_fixme(oledlg_shims)
 add_cargo_module(oledlg oledlg-cargo oledlg.dll

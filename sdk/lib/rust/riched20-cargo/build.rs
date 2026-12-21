@@ -58,7 +58,7 @@ fn main() {
     }
     link
         .rust_staticlib("riched20-rust")
-        .c_from_compile_db("riched20_shims", &["dll/win32/riched20/rust_cohab_stub.c", "dll/win32/riched20/rust_varargs_shim.c"])
+        .c_from_compile_db("riched20_shims", &["dll/win32/riched20/rust_cohab_stub.c"])
         .rc("dll/win32/riched20/version.rc", rc_includes, rc_flags, rc_defines)
         .spec2def("dll/win32/riched20/riched20.spec", "riched20.dll")
         .import_lib("dll/win32/ole32/ole32.spec", "ole32.dll", "ole32")
