@@ -201,6 +201,13 @@ target_compile_definitions(wdf01000_shims
     PRIVATE __WDF_MAJOR_VERSION_STRING=01
     # wdf01000 is primarily 3rd party code, and we cannot control what crap vendor drivers do
     PRIVATE NO_KERNEL_LIST_ENTRY_CHECKS)
+if(ARCH STREQUAL "amd64" OR ARCH STREQUAL "arm64")
+    # FxIrp::Is32bitProcess (fxirpkm.hpp, its only use) answers IoIs32bitProcess only under this
+    # define and FALSE otherwise, so WdfRequestIsFrom32BitProcess told every KMDF driver that a
+    # WoW64 caller was native: cdrom then sized a 32-bit GET_CONFIGURATION input against the
+    # 64-bit struct and failed it. Windows' own 64-bit KMDF is built with it.
+    target_compile_definitions(wdf01000_shims PRIVATE BUILD_WOW64_ENABLED=1)
+endif()
 target_include_directories(wdf01000_shims
     PUBLIC ${REACTOS_SOURCE_DIR}/vendor/wdf/include/kmdf/1.17
     PRIVATE

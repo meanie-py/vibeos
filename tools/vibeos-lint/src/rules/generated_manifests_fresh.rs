@@ -65,6 +65,18 @@ impl Rule for GeneratedManifestsFresh {
             {
                 continue;
             }
+            // Nor in a dir that only ever ran `build --headers-only`, which `check` runs itself
+            // in a worktree with no build: it stages no media (no SysWOW64 without a built
+            // i386), so the derived amd64 list lost every syswow64 row and read "stale" in a
+            // fresh worktree whose branch touched no media. A real build removes the mark
+            // (vibeos-build HEADERS_ONLY_MARK) before it writes.
+            if corpus
+                .root
+                .join(format!("build-{arch}/.vibeos-headers-only"))
+                .exists()
+            {
+                continue;
+            }
             for kind in KINDS {
                 findings.extend(check(&corpus.root, kind, arch)?);
             }

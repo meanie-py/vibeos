@@ -340,13 +340,132 @@ pub unsafe extern "system" fn ConSrvConnect(
         return STATUS_UNSUCCESSFUL;
     }
 
-    (*ProcessData).CtrlRoutine = (*ConnectInfo).CtrlRoutine;
+    // A repeat connect (a WoW64 process's 32-bit kernel32, after the 64-bit
+    // one) must not re-attach (see the Reconnect branch below). wow64 withholds the
+    // guest's code addresses, so a null routine there keeps the 64-bit
+    // kernel32's, which still ends the process on a close event.
+    let Reconnect = !(*ProcessData).ConsoleHandle.is_null();
+    if !Reconnect || (*ConnectInfo).CtrlRoutine.is_some() {
+        (*ProcessData).CtrlRoutine = (*ConnectInfo).CtrlRoutine;
+    }
 
     if (*ConnectInfo).IsConsoleApp == 0 {
         return STATUS_SUCCESS;
     }
 
-    if (*ConnectInfo).ConsoleStartInfo.ConsoleHandle.is_null() {
+    if Reconnect {
+        // A second CONSRV connect from a process that is already attached to a console.
+        //
+        // A WoW64 process runs two kernel32s, and both connect: the 64-bit one at
+        // process attach, then the 32-bit one through wow64's marshaller. The C path
+        // would allocate (or inherit) again and `InsertHeadList` the process's single
+        // `ConsoleLink` into a second list. That leaves the first console's
+        // `ProcessList` as a cycle that never returns to its head, and the next walk
+        // (WM_CLOSE → `ConSrvConsoleProcessCtrlEvent`) spins in csrss holding the
+        // console lock. Instead, hand the caller the console it already has: fresh std
+        // handles when its parameters carry none, and its own copies of the init and
+        // input-wait events (kernel32 waits on the init events after connecting). The
+        // process stays on the list once and keeps its single console reference.
+        let StartInfo: PCONSOLE_START_INFO = core::ptr::addr_of_mut!((*ConnectInfo).ConsoleStartInfo);
+        let mut Console: PCONSRV_CONSOLE = core::ptr::null_mut();
+        if ConSrvValidateConsole(
+            core::ptr::addr_of_mut!(Console),
+            (*ProcessData).ConsoleHandle,
+            CONSOLE_RUNNING,
+            1u8,
+        ) == 0u8
+        {
+            return STATUS_UNSUCCESSFUL;
+        }
+
+        Status = STATUS_SUCCESS;
+        if (*StartInfo).ConsoleHandle.is_null() {
+            // Std handles for the second client: insert into the existing table
+            // one at a time, so a failure removes only what this call added and
+            // never frees the handles the first client already holds.
+            let objects = [
+                core::ptr::addr_of_mut!((*Console).InputBuffer.Header),
+                core::ptr::addr_of_mut!((*(*Console).ActiveBuffer).Header),
+                core::ptr::addr_of_mut!((*(*Console).ActiveBuffer).Header),
+            ];
+            let mut handles: [HANDLE; 3] = [INVALID_HANDLE_VALUE; 3];
+            let mut added = 0usize;
+            RtlEnterCriticalSection(core::ptr::addr_of_mut!((*ProcessData).HandleTableLock));
+            while added < 3 {
+                Status = super::handle::ConSrvInsertObject(
+                    ProcessData,
+                    &mut handles[added],
+                    objects[added],
+                    GENERIC_READ | GENERIC_WRITE,
+                    1u8,
+                    FILE_SHARE_READ | FILE_SHARE_WRITE,
+                );
+                if !NT_SUCCESS(Status) {
+                    break;
+                }
+                added += 1;
+            }
+            RtlLeaveCriticalSection(core::ptr::addr_of_mut!((*ProcessData).HandleTableLock));
+            if added < 3 {
+                for h in &handles[..added] {
+                    super::handle::ConSrvRemoveObject(ProcessData, *h);
+                }
+                LeaveCriticalSection(core::ptr::addr_of_mut!((*Console).Lock));
+                return Status;
+            }
+            (*StartInfo).InputHandle = handles[0];
+            (*StartInfo).OutputHandle = handles[1];
+            (*StartInfo).ErrorHandle = handles[2];
+        }
+
+        let sources = [
+            (*Console).InitEvents[INIT_SUCCESS as usize],
+            (*Console).InitEvents[INIT_FAILURE as usize],
+            (*Console).InputBuffer.ActiveEvent,
+        ];
+        let targets = [
+            core::ptr::addr_of_mut!((*StartInfo).InitEvents[INIT_SUCCESS as usize]),
+            core::ptr::addr_of_mut!((*StartInfo).InitEvents[INIT_FAILURE as usize]),
+            core::ptr::addr_of_mut!((*StartInfo).InputWaitHandle),
+        ];
+        let process = (*(*ProcessData).Process).ProcessHandle;
+        let mut duplicated = 0usize;
+        while duplicated < 3 {
+            Status = NtDuplicateObject(
+                (-1isize) as HANDLE,
+                sources[duplicated],
+                process,
+                targets[duplicated],
+                EVENT_ALL_ACCESS,
+                0,
+                0,
+            );
+            if !NT_SUCCESS(Status) {
+                break;
+            }
+            duplicated += 1;
+        }
+        if duplicated < 3 {
+            for t in &targets[..duplicated] {
+                NtDuplicateObject(
+                    process,
+                    **t,
+                    core::ptr::null_mut(),
+                    core::ptr::null_mut(),
+                    0,
+                    0,
+                    DUPLICATE_CLOSE_SOURCE,
+                );
+            }
+        } else {
+            (*StartInfo).ConsoleHandle = (*ProcessData).ConsoleHandle;
+        }
+
+        LeaveCriticalSection(core::ptr::addr_of_mut!((*Console).Lock));
+        if Status < 0 {
+            return Status;
+        }
+    } else if (*ConnectInfo).ConsoleStartInfo.ConsoleHandle.is_null() {
         let mut ConsoleInitInfo: CONSOLE_INIT_INFO = core::mem::zeroed();
 
         ConsoleInitInfo.ConsoleStartInfo = core::ptr::addr_of_mut!((*ConnectInfo).ConsoleStartInfo);
@@ -411,7 +530,9 @@ pub unsafe extern "system" fn ConSrvConnect(
         }
     }
 
-    (*ProcessData).PropRoutine = (*ConnectInfo).PropRoutine;
+    if !Reconnect || (*ConnectInfo).PropRoutine.is_some() {
+        (*ProcessData).PropRoutine = (*ConnectInfo).PropRoutine;
+    }
 
     STATUS_SUCCESS
 }

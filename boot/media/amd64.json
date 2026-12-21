@@ -2651,6 +2651,7 @@
    ["reactos/syswow64/hdwwiz.cpl", "repo:build-i386/dll/cpl/hdwwiz/hdwwiz.cpl"],
    ["reactos/syswow64/help.exe", "repo:build-i386/base/applications/cmdutils/help/help.exe"],
    ["reactos/syswow64/hhctrl.ocx", "repo:build-i386/dll/win32/hhctrl.ocx/hhctrl.ocx"],
+   ["reactos/syswow64/hid.dll", "repo:build-i386/dll/win32/hid/hid.dll"],
    ["reactos/syswow64/hlink.dll", "repo:build-i386/dll/win32/hlink/hlink.dll"],
    ["reactos/syswow64/hnetcfg.dll", "repo:build-i386/dll/win32/hnetcfg/hnetcfg.dll"],
    ["reactos/syswow64/hostname.exe", "repo:build-i386/base/applications/cmdutils/hostname/hostname.exe"],

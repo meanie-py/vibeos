@@ -8713,8 +8713,11 @@ pub type PGET_CONFIGURATION_IOCTL_INPUT = *mut _GET_CONFIGURATION_IOCTL_INPUT;
 pub struct _GET_CONFIGURATION_IOCTL_INPUT32 {
     pub Feature: FEATURE_NUMBER,
     pub RequestType: ULONG,
-    pub Reserved: [*mut ::core::ffi::c_void; 2usize],
+    // `VOID* POINTER_32 Reserved[2]` in ntddcdrm.h: 4-byte pointers, so the struct is the
+    // 16 bytes a 32-bit caller sends (bindgen dropped POINTER_32 and widened them to 8).
+    pub Reserved: [ULONG; 2usize],
 }
+const _: () = assert!(core::mem::size_of::<_GET_CONFIGURATION_IOCTL_INPUT32>() == 16);
 pub type GET_CONFIGURATION_IOCTL_INPUT32 = _GET_CONFIGURATION_IOCTL_INPUT32;
 pub type PGET_CONFIGURATION_IOCTL_INPUT32 = *mut _GET_CONFIGURATION_IOCTL_INPUT32;
 unsafe extern "C" {

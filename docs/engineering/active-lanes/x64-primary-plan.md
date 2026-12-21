@@ -790,11 +790,14 @@ child open until the parent has collected rung 7.
 >    `SOFTWARE\Classes` made an empty `WOW6432NODE\Classes` that hid every class
 >    (CO_E_CLASSSTRING); `Classes` is now a shared key (`CmpWow64IsSharedKey`). Probe
 >    `comserv32` (5 script-stack ProgIDs, i386 images) PASS; reg32 unchanged.
-> 3. **cmd: no window** under appstorm32 (32-bit cmd.exe starts, exit 0, 0 windows). Cause:
->    WoW64 has no CONSRV marshalling, so a 32-bit process gets no console (roadmap Known bugs,
->    owner fex, branch `wow64-cmd-window`).
-> 4. **drwtsn32: no window.**
-> 5. **c0000005** msconfig, dxdiag, iexplore: after rpi-bringup's cconv batch lands.
+> 3. **cmd: no window.** DONE on `wow64-cmd-window`: a generated CONSRV table marshals the
+>    connect and every console API, and consrv hands a WoW64 process's second (guest kernel32)
+>    connect the console it already has. Probe `con32` 17/17. BASESRV/USERSRV rows and guest
+>    ctrl-handler delivery stay open (roadmap Known bugs).
+> 4. **drwtsn32: no window.** DONE on `wow64-cmd-window`: not a CSR gap. The WoW64 WINDOWPROC
+>    callback refused a 646-byte WM_NCCREATE (a fixed 512-byte cap); now bounded by its buffer.
+>    appstorm32 54/55 (`20261221-055236-90kEMj`); dxdiag and iexplore pass too.
+> 5. **c0000005** msconfig (dxdiag and iexplore now pass): after rpi-bringup's cconv batch lands.
 >
 > The MM teardown pool corruption is closed (2026-12-20, `known-bugs-closed.md`). After landing, remove the
 > vibeos-fusion-stdcall worktree once fusion lands with conformance's winedlls7.
@@ -834,6 +837,10 @@ closure of the graded guests alone is 293 modules, so "linked" is no measure of 
 | i386-only code paths in user mode: stdcall/thiscall decoration, the x87 CRT, `except_i386` SEH, i386 asm thunks | They run under WoW64, but only when a guest reaches them | fault32 (SEH) and selfmod32 cover some; the x87 CRT paths have no 32-bit guest. The CRT lane's `crtmath`/`fenv`/`matherrs` payloads are the candidates, at `build_arch: i386`. |
 | A 32-bit process can start a batch file, `cmd /c`, or any system program (reg, regsvr32, rundll32, msiexec, xcopy...) | **Failed** until the closure tool's `--system32-twins`: none of the 132 system32 programs had an i386 copy in syswow64 except ~20 hand-picked applets, so `CreateProcess("x.bat")` from a 32-bit process returned error 2 (vdmprobe, below). The same call from 64-bit runs it. | **Closed** on the amd64 livecd: every Win32 system32 program now gets an i386 twin, derived from the media manifests, and configure fails if an amd64 system32 program has no i386 build. spawn32 rung 15 grades `system32\cmd.exe /c exit 7`: it passes for both widths, with all 26 ladder guests PASS (run `20261212-185320-WPiBiP`, payload boot). **Owed:** the FEX ramdisk stages only cmd.exe, since all twins there would cost ~250 MB of guest RAM. |
 | Kernel-mode conformance (the kmtest ratchet) | Runs on amd64 and arm64 already | None for user mode: it retires with the kernel |
+| Every NT syscall a 32-bit program makes reaches the kernel natively | Through the WoW64 syscall tables: a generated thunk, or a hand marshaller (`Wow64ManualDispatch`) for an entry left `None` | **4 of 303** nt entries have neither: NtQueryQuotaInformationFile, NtSetQuotaInformationFile, NtReadFileScatter, NtWriteFileGather. Each fails loud by name at runtime (STATUS_INVALID_SYSTEM_SERVICE), never passes through. Ratchet: lint `wow64_thunk_coverage`, baseline `tools/lint-baseline/wow64_thunk_coverage.txt` (2026-12-20). **Owner:** wow64-amd64 (fex). |
+| Every USER/GDI call reaches win32k natively | The win32k table, same scheme | **75 of 740** entries have neither, failing loud the same way, in two groups. (a) **12 app-visible:** NtUserGetCursorInfo, GetGUIThreadInfo, TrackMouseEvent, GetComboBoxInfo, GetMenuBarInfo, ChangeDisplaySettings, SetCursorContents, InitTask, ValidateHandleSecure, ValidateTimerCallback; NtGdiAddEmbFontToDC, NtGdiFONTOBJ_cGetGlyphs. **Owner:** wow64-amd64 (fex). (b) **63 DirectDraw/D3DKMT/DxEng:** NtGdiDd*, NtGdiDdDDI*, NtGdiDvp*, NtGdiDxgGenericThunk, NtDxEngGetRedirectionBitmap. **Owner:** upstream-sync, which owns the DX suites (assigned by control-plane 2026-12-21). Low priority. The first probe ran (payload `d3dwinetest32`, `20261221-023148-RETj6j`): 32-bit Direct3D reached only D3DKMT CloseAdapter and CreateDevice, and those two plus DestroyDevice and SetVidPnSourceOwner have thunks since `5ee2be1f0ce` (2026-12-21), so 59 are left. The ratchet baseline still lists the four. Same ratchet. |
+| A 32-bit process's CSR messages reach csrss | The manual marshaller widens CSR messages by server | BASESRV: widened (CreateProcess, the connect info). **CONSRV: none** (fex's find). **USERSRV: none.** Not in the ratchet: a CSR message is not a table entry. **Owner:** wow64-amd64 (fex), who is making the table cover all three servers. |
+| Device IOCTLs from 32-bit callers | `NtDeviceIoControlFile` passes buffers through; a pointer-bearing IOCTL needs widening in user mode (wow64-rust `Wow64pIoControl`: the afd codes) or an `IoIs32bitProcess` arm in its driver | smp-bringup audited every driver on the amd64 media (2026-12-21); their per-driver IOCTL table in this plan is the record. Live driver arms: classpnp, cdrom pass-through, sptilib (SCSI/ATA pass-through for scsiport, atapi and usbstor); fastfat's arms are behind an unenabled `wow64` feature and cdfs's is commented-out C. The real gaps it found are closed: afd SUPER_ACCEPT (`48bd705336f`), KS KSPIN_CONNECT and KSSTREAM_HEADER (`8a18b25d6fa`) and netstack ICMP_ECHO_REPLY (`373701c761d`), all 2026-12-21; what remains is latent or low priority. **Owner:** smp-bringup. |
 
 ### Driver IOCTLs a 32-bit process sends: which have a 32-bit path (audit 2026-12-21)
 
@@ -852,10 +859,11 @@ Audited: every driver on the amd64 media, reading the Rust each one actually bui
 | **ks / portcls / usbaudio: pin create (`KsCreatePin`)** | `KSPIN_CONNECT.PinToHandle`; the data format follows at +64, read at +72 (`portcls pin_wavecyclic_cpp_h.rs:717`) | **yes, in ks** (`KspValidateConnectRequest`) | wdmaud.drv (mmixer) via ksuser, both in SysWOW64 | **Done** 2026-12-21 (`wow64-ks-audio`): ks widens the request on `IoIs32bitProcess` before portcls or AVStream reads it. That also needed `IoIs32bitProcess` to stop calling every IRP_MJ_CREATE native (its UserIosb is IopParseDevice's stack). Proof: `tools/payloads/waveprobe` on amd64, a WoW64 `waveOutOpen` + `waveOutWrite` plays 48000 of 48000 bytes (0xC000000D at pin create before) |
 | **ks / portcls / usbaudio: KS_WRITE_STREAM / KS_READ_STREAM** | `KSSTREAM_HEADER` 48 vs 56 bytes (`Data` pointer, `_WIN64` `Reserved`); `KsProbeStreamIrp` refuses the 48-byte header | **yes, in ks** (`KsProbeStreamIrp`, `KsWow64NarrowStreamIrp`) | wdmaud.drv (`waveOutWrite`) | **Done** 2026-12-21: `KsProbeStreamIrp` widens 48-byte headers into a buffered copy; portcls and ks completion narrow them back, so a read's copy-back lands in the 32-bit layout. waveprobe records too: a WoW64 `waveIn` buffer fills 24000 of 24000 bytes. usbaudio and AVStream minidrivers that probe with ALLOCATEMDL get the same widening; none is exercised by a payload yet |
 | ks: KS_ENABLE_EVENT; STREAM_ALLOCATOR / MASTERCLOCK properties | `KSEVENTDATA` handles; HANDLE-sized property data | no | none staged (ksproxy/DirectShow would) | Latent; fix with the KS work |
-| netstack: ICMP_ECHO_REQUEST | `ICMP_ECHO_REPLY.Data`, `Options.OptionsData` pointers: 28 vs 40 bytes | no | iphlpapi `IcmpSendEcho` (32-bit `ping`) | **Open.** Wrong TTL (0) and options from a 32-bit ping, and a 28-byte reply buffer refused. **Next:** write the 32-bit reply layout on `IoIs32bitProcess` in `tditrans.rs`. **Done when** 32-bit ping shows the TTL 64-bit ping shows |
+| netstack: ICMP_ECHO_REQUEST | `ICMP_ECHO_REPLY.Data`, `Options.OptionsData` pointers: 28 vs 40 bytes | **yes, in netstack** (`IcmpEchoReply32`) | iphlpapi `IcmpSendEcho` (32-bit `ping`) | **Done** 2026-12-21 (`wow64-icmp-reply`): the dispatch records `IoIs32bitProcess` and the worker writes the 28-byte reply (size check, success and timeout). Only the options block was visibly wrong before: `Data` at 16 read as its low half, which is the whole WoW64 address, while TTL/TOS/flags/`OptionsData` came from its zero upper half. Proof: `tools/payloads/pingprobe` (net), a WoW64 `IcmpSendEcho` to 10.0.2.2 reports TTL 128 like native (TTL 0 before: `20261221-041605-OvAohA-smoke-amd64`) |
 | netstack: TCP_QUERY_INFORMATION_EX | `Context[]` (ULONG_PTR) moves the size, 36 vs 40 | effectively yes: only the leading `TDIObjectID` is read | iphlpapi | no action |
-| cdrom: GET_CONFIGURATION | `GET_CONFIGURATION_IOCTL_INPUT.Reserved[2]` (PVOID): 16 vs 24 bytes | no: the arm is behind the unset `wow64` feature, and its `_INPUT32` binding has 8-byte pointers | not found in-tree (disc-burning apps) | **Open. Next:** fix `types_amd64.rs` `_INPUT32` to 4-byte fields, then make the arm unconditional on 64-bit |
-| fastfat: MOVE_FILE, MARK_HANDLE, INVALIDATE_VOLUMES; SCSI pass-through FORMAT filter | HANDLE fields; the pass-through CDB at 28 vs 36 | no: all four arms are behind Cargo features nothing enables | not found (defrag, backup tools) | **Open. Next:** make the arms `cfg(target_pointer_width = "64")` rather than a feature, and check each against the C |
+| **KMDF: `WdfRequestIsFrom32BitProcess`** (every KMDF driver's 32-bit arm) | n/a: it is the test the arms branch on | **yes, from this audit**: `vendor/wdf/CMakeLists.txt` defines `BUILD_WOW64_ENABLED` on amd64/arm64 | cdrom, and any KMDF driver with a 32-bit arm | **Done** 2026-12-21 (`audiosrv-alive`): `FxIrp::Is32bitProcess` (fxirpkm.hpp, the define's only use) returned FALSE without it, so KMDF called every WoW64 caller native. Windows' 64-bit KMDF is built with it |
+| cdrom: GET_CONFIGURATION; SCSI pass-through validation | `GET_CONFIGURATION_IOCTL_INPUT.Reserved[2]` (`VOID* POINTER_32`): 16 vs 24 bytes; `SCSI_PASS_THROUGH32` sizes | **yes**, with the KMDF row | not found in-tree (disc-burning apps) | **Done** 2026-12-21: the `_INPUT32` binding had 8-byte pointers (bindgen dropped `POINTER_32`), now `[ULONG; 2]` asserted 16 bytes, and the arm is on for every 64-bit build instead of behind the unset `wow64` feature. Proof: `marshal32`'s getconfig rung sends the 16-byte input to the QEMU CD-ROM: profile 0008 back (`20261221-071126-InQW3W-smoke-amd64`); 0xBB0F, `ERROR_BAD_LENGTH`, before, and still with the cdrom fix alone (`20261221-064900-ZGiLOx`), which is how the KMDF row was found |
+| fastfat: MOVE_FILE, MARK_HANDLE, INVALIDATE_VOLUMES; SCSI pass-through FORMAT filter | HANDLE fields; the pass-through CDB at 28 vs 36 | **yes**: the arms are `cfg(target_pointer_width = "64")` instead of Cargo features nothing enabled | not found (defrag, backup tools) | **Done** 2026-12-21: compiling the arms for the first time found MOVE_FILE's handle unsigned (`LongToHandle` takes a LONG) and `LongToHandle` declared as an import (it is a basetsd.h macro; now an inline fn). Proof: `marshal32`'s markhandle rung, a 12-byte `FSCTL_MARK_HANDLE` on a temp file on the FAT volume, is accepted (`20261221-071126-InQW3W`); the other three arms compile and are unexercised |
 | cdfs: INVALIDATE_VOLUMES | bare HANDLE, length must be 8 | no (C arm never translated) | tool-only, TCB privilege | low |
 | npfs: PIPE_QUERY_CLIENT_PROCESS | `NP_CLIENT_PROCESS` pointers: 44 vs 56 | no | none found | low |
 | ramdisk: CREATE_RAM_DISK | `RAMDISK_CREATE_INPUT` union (SIZE_T, PVOID): 56 vs 72 | no; refused by its size check | kernel only | no action |
@@ -865,8 +873,8 @@ Audited: every driver on the amd64 media, reading the Rust each one actually bui
 | mountmgr, ksecdd, beep, serial, disk/partmgr/storport/vioblk/nvme, uniata, ndisuio, ndis, usbhub/usbport, kbdclass/mouclass, hidclass's other three | none: offsets, ULONGs, `LARGE_INTEGER` | n/a | kernel32 volume APIs, advapi32 RNG, `Beep`, comm APIs, wlanconf | no action |
 | null, condrv, msfs, fs_rec, mup, pciide, blue | no user IOCTLs, or only 64-bit csrss opens them | n/a | — | no action |
 
-Order: AcceptEx (done) → 32-bit audio (done 2026-12-21)
-→ ICMP reply → cdrom and fastfat arms. The audit's two non-WoW64 findings went to the
+Order: AcceptEx (done) → 32-bit audio (done 2026-12-21) → ICMP reply (done 2026-12-21)
+→ KMDF, cdrom and fastfat arms (done 2026-12-21). The audit's two non-WoW64 findings went to the
 security backlog.
 
 ### NTVDM: what retiring the i386 kernel loses for DOS and 16-bit
@@ -943,11 +951,11 @@ Owed, in order:
       unavailable… falls back to the accent-blind Wine table". Either stage them or exempt
       `.nls` from the redirect, as Windows does. A silent fallback collation is the quiet
       degradation we do not ship.
-   3. **No window** (cmd, drwtsn32), cmd first.
-   4. **c0000005** (msconfig, dxdiag, iexplore), re-measured after rpi-bringup's cconv batch.
+   3. **No window** (cmd, drwtsn32): fixed on `wow64-cmd-window` (see RESUME HERE).
+   4. **c0000005** (msconfig; dxdiag and iexplore pass since `wow64-cmd-window`).
    Also missing from syswow64: .cpl access/bthprops/joy/odbccp32i/openglcfg/wined3dcfg, two
    .scr, eight .msc, .ocx msisys/wshom, four .tlb.
-2. Rostests in the gate's i386 tree.
+2. ~~Rostests in the gate's i386 tree.~~ Done for user32_winetest (P2 status, below).
 3. `build_arch: i386` variants of the Wine pairs.
 4. System32 twins on the FEX ramdisk.
 
@@ -968,7 +976,9 @@ Order fixed: steps 1-2 first, then P1-P3; step 4 waits on control-plane reviewin
 The bump plan's §3a prep goes to CRT. Owner:
 the `research` lane (user, 2026-12-20; it was the conformance lane's from 2026-12-18). It is on the critical path: Rust 1.100
 hard-errors on `-C target-feature=-sse,-sse2` (`rust-1.100-bump-plan.md` §3b), and the bump
-retires the C-variadic trampolines, the last cohab C. Inventory taken on master `7f4a5f52b35`;
+retires `varargs-rust`'s `va_entry!` thunks, onto which the C-variadic trampolines (the last
+cohab C) are moving on 1.92: 20 shim files moved on 2026-12-21 (`9c573aa7054`, `2402160b1b7`).
+Inventory taken on master `7f4a5f52b35`;
 file:line references below are from that tree.
 
 **What stays.** The i386 *user-mode* build: `build-i386` remains a tree that amd64's build
@@ -1007,9 +1017,38 @@ ladder guests, `mkramdisk.sh`'s FEX staging for arm64, and the `build_arch: i386
 
 ### Preconditions (the replacement gate must exist first)
 
-Neither of the two new lanes from "The proposed post-i386 gate" is a gate stage today:
-`gate_run.rs`/`gate_child.rs` have no appstorm32 or WoW64-winetest lane, and the gate's i386
-tree builds no rostests. So, in order:
+**Status 2026-12-20: P1 and P2 written and green on their first real gate**
+(`wow64-gate-winetest`, batch 476; gate `20261220-172256-jE3pw8`, i386+amd64, 9/9 lanes).
+- P1 runs **once a day, not every gate.** The sweep boots 1308 s against ~4 min for every
+  other lane, and a ratchet-only sweep cannot fit the ~3 min a gate may grow: each item takes
+  8–11 s, so 50 items is ~9 min, plus 61 s of setup and two VM boots. A gate building i386 and
+  amd64 runs it when `.cache/appstorm32-last-green.json` is over 24 h old (a red run keeps it
+  due), otherwise it shows as a skip stage. `VIBEOS_GATE_APPSTORM32=always|never` overrides.
+  Its media is the gate's own amd64 build remastered with the payload (~45 s,
+  `gate_child::appstorm32_media`), not a second build.
+- P2 is graded inside `smoke:amd64`'s ladder rather than as its own lane: the gate's i386
+  build adds `--winetests user32` (one target; ~30 s cold, 0 warm), and the ladder grades the
+  `[WT]` lines against `tools/conformance-baseline/amd64/wow64-winetest.txt` (class 50,
+  wsprintf 0, measured on gate `20261220-170429-tnHZrA`). msxml3 and the `portwinetest` set
+  are still owed as `build_arch: i386` variants.
+- **Merged with `i386-gate-lanes`** (2026-12-20, branch `wow64-test-tree`): the lanes are
+  `gate_run::PAYLOAD_LANES`, parallel and scheduled per lane (`.cache/<lane>-last-green.json`,
+  `VIBEOS_GATE_<LANE>=always|never`). `wow64-wine:amd64` (payload `wow64winetest`: the whole
+  i386 user32 suite plus the apitest sweep runner under WoW64) joins appstorm32 as the second,
+  daily: 667 s on gate `20261220-202537-uqiE7S`, graded by
+  `tools/payloads/wow64winetest/ratchet-amd64.txt` (7 of 21 subtests pass). The gate builds
+  user32_winetest in the i386 TEST TREE (`build --test-tree`, build-i386-tests), never in
+  build-i386, and wow64cpu stages it from there. Owed: user32 msg, sysparams and win hang under
+  WoW64 (each hit the sweep's 120 s kill on gate `20261220-195317-kk5Kc4`) and are skipped in
+  the payload's build.sh; the 14 failing subtests.
+- Both lanes on one gate (i386+amd64, `--no-build`, both forced): 17m08s against ~4 min without
+  them, all overlapped; appstorm32 is the long pole (985 s).
+- P3's stretch starts when batch 476 lands.
+
+As first written (before the above):
+neither of the two new lanes from "The proposed post-i386 gate" was a gate stage:
+`gate_run.rs`/`gate_child.rs` had no appstorm32 or WoW64-winetest lane, and the gate's i386
+tree built no rostests. So, in order:
 
 - **P1.** `appstorm32:amd64` becomes a gate lane, graded by its existing ratchet
   (`tools/payloads/appstorm32/ratchet-amd64.txt`, 50/55).

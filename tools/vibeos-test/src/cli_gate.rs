@@ -338,6 +338,12 @@ fn task(a: &Value) -> Result<(String, bool, Value)> {
                 false,
                 json!({"root": root, "extra": list()}),
             ),
+            l if crate::gate_run::payload_lane(l).is_some() => (
+                "payload_lane".into(),
+                false,
+                json!({"root": root, "extra": list(), "lane": l,
+                       "payload": crate::gate_run::payload_lane(l).map(|p| p.payload)}),
+            ),
             l => (
                 "smoke".into(),
                 false,
@@ -345,6 +351,14 @@ fn task(a: &Value) -> Result<(String, bool, Value)> {
             ),
         },
         "fexmedia" => ("fex_media".into(), false, json!({"root": root})),
+        "payloadmedia" => (
+            "payload_media".into(),
+            false,
+            json!({"root": root, "lane": lane,
+                   "payload": crate::gate_run::payload_lane(lane)
+                       .ok_or_else(|| Error::new(format!("payloadmedia for unknown lane {lane:?}")))?
+                       .payload}),
+        ),
         // `extra` carries the deferred stage's `unbuilt` arches (gate_run), which the lint
         // child hands to `check` so it can tell an unbuilt tree from a stale one.
         "lint" => (

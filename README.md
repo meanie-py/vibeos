@@ -75,7 +75,7 @@ C rather than like idiomatic Rust.
 | Still C | Files | Lines | Why |
 |---|---:|---:|---|
 | Vendored libraries (FEX, Mesa, FreeType, ACPICA, Mbed TLS, zlib, …) | 1,004 | 1,008,744 | third-party, kept in C as versioned dependencies |
-| Varargs shims and cohabitation placeholders | 292 | 46,099 | C-variadic trampolines into Rust, plus empty stand-in files; the trampolines go with the Rust 1.100 toolchain bump |
+| Varargs shims and cohabitation placeholders | 292 | 46,099 | C-variadic trampolines into Rust, plus empty stand-in files; the trampolines are moving onto Rust `va_entry!` thunks (20 files on December 21) |
 | Built but never shipped | 81 | 56,438 | dead static libraries and libraries only tests link: to delete, or keep as reference oracles |
 | Tests | 159 | 45,684 | ReactOS apitests and Wine winetests |
 | Layout asserts, host tools | 14 | 3,417 | compile-time checks and build-time tools that never ship |

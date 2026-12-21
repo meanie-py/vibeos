@@ -145,7 +145,9 @@ Item 5 needs builds, so it waits for the hold to lift.
 
 - **C-variadic definitions are stable in 1.100** (`240188fe016`: proven for all three targets,
   E0658 on 1.92/1.97/1.98). That allows retiring `varargs-rust`: 68 `rust_varargs_shim.c`
-  trampolines, 64 dependent crates, 172 `va_entry!` uses in 21 files. Do this as its own lane
+  trampolines, 64 dependent crates, 172 `va_entry!` uses in 21 files. Those counts
+  predate 2026-12-21, when 20 shim files moved onto `va_entry!` (`9c573aa7054`,
+  `2402160b1b7`): 51 shim files are left, and the `va_entry!` uses grew. Do this as its own lane
   after the bump, one module per commit, each through the gate.
 - **Re-probe the 1.92-specific workarounds** and delete the ones that no longer apply:
   `ke-macros/src/lib.rs:612,1169` (stdcall ABI bug), `cnt-difftest/tests/diff.rs:1`
