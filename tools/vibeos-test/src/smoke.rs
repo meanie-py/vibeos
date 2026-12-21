@@ -732,11 +732,28 @@ pub fn one_boot(root: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
                 if !bad.is_null() {
                     return Ok(merge_failure("ladder", bad, &shot));
                 }
+                let winetest = request(
+                    host,
+                    "ladder_winetest_check",
+                    // The gate requires the exe (gate_child::smoke); a lane only grades it.
+                    json!({"serial":output,"arch":arch,
+                           "required":env["VIBEOS_LADDER_REQUIRE_WINETEST"] == "1"}),
+                )?;
+                if winetest["classification"].is_string() {
+                    return Ok(merge_failure("ladder", winetest, &shot));
+                }
                 let summary = request(host, "ladder_summary", json!({"serial":output}))?;
                 log(
                     host,
                     &label,
-                    format!("ladder: {}", summary.as_str().unwrap_or("")),
+                    format!(
+                        "ladder: {}{}",
+                        summary.as_str().unwrap_or(""),
+                        winetest["summary"]
+                            .as_str()
+                            .map(|s| format!("; {s}"))
+                            .unwrap_or_default()
+                    ),
                 )?;
             }
             let mut result = with_shot(

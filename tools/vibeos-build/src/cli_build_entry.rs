@@ -145,9 +145,30 @@ pub fn entry(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     let mut args = a["args"].clone();
     let arch = s(a, "arch", "");
     crate::arch(arch)?;
-    let build = repo.join(format!("build-{arch}"));
+    let build = a["build"]
+        .as_str()
+        .map(PathBuf::from)
+        .unwrap_or_else(|| repo.join(format!("build-{arch}")));
     let headers = args["headers_only"] == true;
+    let tests = args["test_tree"] == true;
     let usermode = args["usermode"] == true;
+    if tests {
+        let suites = args["winetests"].as_str().unwrap_or("").trim();
+        let why = if headers {
+            Some("--test-tree and --headers-only are different partial builds; pick one".to_string())
+        } else if usermode {
+            // Different dirs and different targets: the test tree is build-<arch>-tests and
+            // its suites only; --usermode is build-i386's `usermode` target.
+            Some("--test-tree and --usermode are different partial builds (build-<arch>-tests vs build-i386's usermode target); run them one after the other".into())
+        } else if suites.is_empty() || suites == "all" {
+            Some("--test-tree needs --winetests naming the suites to build (e.g. --winetests user32)".into())
+        } else {
+            None
+        };
+        if let Some(why) = why {
+            return fail(host, "TEST_TREE_OPTIONS_REFUSED", "preflight", why, json!([]));
+        }
+    }
     if usermode {
         let why = if arch != "i386" {
             Some(format!("--usermode is i386's user-mode-only build (what amd64/arm64 stage as SysWOW64); {arch} builds its own kernel"))
@@ -163,13 +184,14 @@ pub fn entry(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         }
         host.call("set_run", json!({"extra":{"partial":"usermode"}}))?;
     }
-    if headers {
-        host.call("set_run", json!({"extra":{"partial":"headers-only"}}))?;
+    if headers || tests {
+        let mode = if headers { "headers-only" } else { "test-tree" };
+        host.call("set_run", json!({"extra":{"partial":mode}}))?;
         if arch == "amd64" {
             args["no_wow64_stage"] = json!(true)
         }
         let ignored = [
-            "clean",
+            if tests { "" } else { "clean" },
             "extra_target",
             "check",
             "no_check",
@@ -187,7 +209,8 @@ pub fn entry(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         let requested = ignored
             .into_iter()
             .filter(|k| {
-                !args[*k].is_null()
+                !k.is_empty()
+                    && !args[*k].is_null()
                     && args[*k] != false
                     && args[*k] != json!(0)
                     && args[*k] != json!([])
@@ -197,9 +220,9 @@ pub fn entry(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         if !requested.is_empty() {
             return fail(
                 host,
-                "HEADERS_OPTIONS_REFUSED",
+                if headers { "HEADERS_OPTIONS_REFUSED" } else { "TEST_TREE_OPTIONS_REFUSED" },
                 "preflight",
-                format!("--headers-only cannot honor {}", requested.join(", ")),
+                format!("--{mode} cannot honor {}", requested.join(", ")),
                 json!([]),
             );
         }
@@ -264,9 +287,10 @@ pub fn entry(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         let only_headers = headers && (mark.exists() || !build.join("build.ninja").exists());
         remove(&mark)?;
         // A partial build leaves the dir's boot media stale, so the stamp that vouched for it
-        // goes first. A user-mode build still builds the whole user mode (cargo cells, the
-        // artifact store), so it stays supervised; headers-only runs locked.
-        let result = if headers || usermode {
+        // goes first (a test tree has none to drop). A user-mode build still builds the whole
+        // user mode (cargo cells, the artifact store), so it stays supervised; headers-only and
+        // a test tree run locked.
+        let result = if headers || tests || usermode {
             match remove(&build.join(crate::provenance::STAMP_NAME)) {
                 Ok(()) if usermode => host.call("build_supervised", json!({})),
                 Ok(()) => host.call("build_locked", json!({})),
@@ -286,7 +310,7 @@ pub fn entry(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         if result == 0 && only_headers {
             fs::write(&mark, "")?;
         }
-        if result == 0 && !headers {
+        if result == 0 && !headers && !tests {
             fact(host, "store_gc", json!({}))?;
         }
         Ok(result)
@@ -556,6 +580,24 @@ mod tests {
         assert_eq!(
             refused("i386", json!({"usermode": true, "extra_target": ["x"]})),
             "USERMODE_OPTIONS_REFUSED"
+        );
+    }
+
+    #[test]
+    fn a_test_tree_refuses_usermode_and_needs_named_suites() {
+        let refused = |args: Value| {
+            let mut h = Recorder::default();
+            entry(Path::new("/repo"), &json!({"arch": "i386", "args": args}), &mut h).unwrap();
+            h.class
+        };
+        assert_eq!(
+            refused(json!({"test_tree": true, "usermode": true, "winetests": "user32"})),
+            "TEST_TREE_OPTIONS_REFUSED"
+        );
+        assert_eq!(refused(json!({"test_tree": true})), "TEST_TREE_OPTIONS_REFUSED");
+        assert_eq!(
+            refused(json!({"test_tree": true, "headers_only": true, "winetests": "user32"})),
+            "TEST_TREE_OPTIONS_REFUSED"
         );
     }
 

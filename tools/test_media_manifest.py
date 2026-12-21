@@ -128,11 +128,21 @@ def test_a_build_carrying_payload_rostests_is_refused_not_filtered():
         },
     }
     assert m.committed(clean, "amd64") is clean
-    dirty = json.loads(json.dumps(clean))
-    dirty["cds"]["livecd"]["entries"].append(
+    # The gate's own user32_winetest (gate_child's i386 `--winetests user32`) is a local
+    # stage like kmtests (filtered by without_local_stages), not a reason to refuse the list.
+    gate = json.loads(json.dumps(clean))
+    gate["cds"]["livecd"]["entries"].append(
         [
             "reactos/syswow64/user32_winetest.exe",
             "repo:build-i386/modules/rostests/winetests/user32/user32_winetest.exe",
+        ]
+    )
+    assert m.committed(gate, "amd64") == gate
+    dirty = json.loads(json.dumps(clean))
+    dirty["cds"]["livecd"]["entries"].append(
+        [
+            "reactos/syswow64/msxml3_winetest.exe",
+            "repo:build-i386/modules/rostests/winetests/msxml3/msxml3_winetest.exe",
         ]
     )
     with pytest.raises(m.MediaError, match=r"winetests.*--reconcile-sticky"):

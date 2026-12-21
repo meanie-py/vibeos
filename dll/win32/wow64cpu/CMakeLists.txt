@@ -94,12 +94,13 @@ set(_wow64_extras
     # machine-verdicted (0x600D), graded from ladder.py's OPTIONAL table.
     ${REACTOS_SOURCE_DIR}/tools/stress/lua/lua32.exe
     # Wine's own conformance suites, i386, run under WoW64 by winlogon's
-    # TryStartWow64Winetest. Present only after an i386 `build --rostests`, so
-    # the EXISTS filter above is the opt-in: a normal tree stages nothing and a
-    # rostests tree stages them automatically, with no third flag to forget.
-    # Also a closure root, like every other guest -- a winetest links more of
-    # the CRT than any applet here does.
-    ${REACTOS_SOURCE_DIR}/build-i386/modules/rostests/winetests/user32/user32_winetest.exe
+    # TryStartWow64Winetest. Present only after an i386 test-tree build
+    # (`vibeos-cli build --arch i386 --test-tree --winetests user32`, which the
+    # gate runs), so the EXISTS filter above is the opt-in: a normal tree stages
+    # nothing. From build-i386-tests, never build-i386, so the canonical tree
+    # carries no sticky winetest option. Also a closure root, like every other
+    # guest -- a winetest links more of the CRT than any applet here does.
+    ${REACTOS_SOURCE_DIR}/build-i386-tests/modules/rostests/winetests/user32/user32_winetest.exe
     )
 
 set(_wow64_guest_ok TRUE)
@@ -193,7 +194,14 @@ if(_wow64_guest_ok)
                 # is currently a no-op (measured: same 64 modules), which is the point
                 # — it costs nothing and stops depending on luck.
                 ${_wow64_ladder}
-                ${_wow64_extras_present})
+                ${_wow64_extras_present}
+                # hid.dll: in user32_winetest's closure and in no other root's. A root of its
+                # own (a closure root only, so the closure stages it once, not an extra that
+                # add_cd_file would stage a second time) puts it in syswow64 whether or not this
+                # tree built the winetest, so boot/media/amd64.json is the same either way;
+                # without it the committed manifest was stale for one kind of tree or the other
+                # (gate 20261220-205045-AE6rhG). Always built: system32 ships it.
+                ${REACTOS_SOURCE_DIR}/build-i386/dll/win32/hid/hid.dll)
     execute_process(
         COMMAND python3 ${_wow64_closure_args}
         OUTPUT_VARIABLE _wow64_closure

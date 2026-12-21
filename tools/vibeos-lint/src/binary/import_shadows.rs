@@ -201,6 +201,29 @@ fn link_archives(output: &str, root: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
+/// A Rust body archive a cell's build script writes into its own out/ dir.
+fn unit_local_body(a: &Path) -> bool {
+    let s = a.to_string_lossy();
+    s.contains("/out/body-storage/") && s.ends_with("_rust.a")
+}
+
+/// `archives` with its content-addressed blobs (`/blobs/`) replaced by the ones a cell-cache
+/// marker's depfile names: the body archives of the link that produced the restored image.
+fn with_restored_blobs(archives: Vec<PathBuf>, marker: &str) -> Vec<PathBuf> {
+    let mut out: Vec<PathBuf> = archives
+        .into_iter()
+        .filter(|a| !a.to_string_lossy().contains("/blobs/"))
+        .collect();
+    let mut seen = BTreeSet::new();
+    for word in marker.split_whitespace() {
+        let word = word.trim_end_matches(':');
+        if word.contains("/blobs/") && seen.insert(word.to_string()) {
+            out.push(PathBuf::from(word));
+        }
+    }
+    out
+}
+
 /// What the link line's archives contribute, from `llvm-nm -A --defined-only --extern-only`:
 /// each rustc member's strong definitions (`<archive>:<member>` -> its crate and symbols)
 /// and the short-import thunks (symbol -> DLL).
@@ -347,8 +370,32 @@ fn scan_cell(ctx: &BinaryContext, nm: &str, krate: &str, pes: &[PathBuf]) -> Res
         )));
     }
     let line = fs::read_to_string(&output).map_err(|e| format!("{}: {e}", output.display()))?;
+    let mut archives = link_archives(&line, &ctx.root);
+    // An image the cell cache restored after this unit's build script last ran was linked
+    // somewhere else, from the archives its marker's depfile names. The shard's `output` is
+    // the link line of an OLDER real link, and its content-addressed body blobs can be an
+    // older Rust body: read against them, a hit-restored cdfs.exe "shadowed"
+    // KeInitializeSpinLock with a cdfs_rust that no longer defines it on amd64 (20 false
+    // NEW rows in one incremental tree, 20261221-010645-cvLdow). The import libraries and
+    // the other paths in the unit are the same files either way, so only the blobs change.
+    let marker = PathBuf::from(format!("{}.cell-cache", image.display()));
+    if mtime(&marker) > mtime(&output) {
+        // A body archive inside the unit's own out/ dir (body-storage/<hash>/lib<x>_rust.a) is
+        // the one THIS unit's build script last wrote, at the same path whatever its content,
+        // and the hit did not rewrite it: mountmgr's held a KeInitializeSpinLock that the
+        // restored image's body no longer defines. Nothing here says which body that is, so
+        // say so instead of judging the image against it.
+        if let Some(local) = archives.iter().find(|a| unit_local_body(a)) {
+            return Ok(Scan::Skipped(format!(
+                "{krate}: restored by the cell cache after this unit's last link, and its body \
+                 archive {} is unit-local, so it may predate the image (judged where it was linked)",
+                local.display()
+            )));
+        }
+        archives = with_restored_blobs(archives, &fs::read_to_string(&marker).unwrap_or_default());
+    }
     let mut defs = Defs::default();
-    for a in link_archives(&line, &ctx.root) {
+    for a in archives {
         if !a.is_file() {
             return Ok(Scan::Skipped(format!(
                 "{krate}: linked archive {} is gone",
@@ -616,6 +663,24 @@ cargo:rustc-link-arg=--entry=DllMain
         );
     }
 
+    #[test]
+    fn a_restored_image_reads_its_own_body_blobs_not_the_stale_link_lines() {
+        let stale = vec![
+            PathBuf::from("/r/target/u/out/implib-gen/libntoskrnl.a"),
+            PathBuf::from("/s/v1/blobs/sha256/63/63old"),
+            PathBuf::from("/s/v1/blobs/sha256/1c/1cshared"),
+        ];
+        let marker = "/r/target/x/cdfs.exe: /r/src/a.rs /s/v1/blobs/sha256/1c/1cshared /s/v1/blobs/sha256/75/75new /r/b.a\n";
+        let got = with_restored_blobs(stale, marker);
+        assert_eq!(
+            got,
+            [
+                PathBuf::from("/r/target/u/out/implib-gen/libntoskrnl.a"),
+                PathBuf::from("/s/v1/blobs/sha256/1c/1cshared"),
+                PathBuf::from("/s/v1/blobs/sha256/75/75new"),
+            ]
+        );
+    }
     #[test]
     fn a_depfile_names_its_cell_by_build_script() {
         let dep = "x.dll: /tmp/vibeos/sdk/lib/rust/cnt-rust/build.rs \

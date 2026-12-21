@@ -1,0 +1,40 @@
+# wow64winetest -- Wine's user32 conformance suite as an x86 GUEST: the stock i386
+# user32_winetest (from the i386 test tree, build-i386-tests: build.sh says why) and the i386
+# apitest sweep runner, run under native WoW64 on amd64. It is `wow64-wine:amd64`, the second
+# lane that replaces booting the i386 kernel (x64-primary-plan.md, Cut plan P2): a 32-bit
+# regression in user32, gdi32, ntdll or the WoW64 layer itself turns it red. It grows suite by
+# suite as the Wine pairs gain i386 variants (msxml3 and the portwinetest set first).
+#   ./vibeos-cli build --arch i386 --test-tree --winetests user32   # build-i386-tests
+#   VIBEOS_PAYLOAD=wow64winetest ./vibeos-cli build --arch amd64
+#   ./vibeos-cli smoke --arch amd64 --payload wow64winetest
+# Graded by ratchet-amd64.txt: one `result <suite> <subtest> PASS` line per subtest that passes
+# (the sweep's own verdict line, exit code 0); a listed subtest that fails or never reports is a
+# regression, a new pass is reported as a win to add. The sweep runs from bin, outside
+# system32, so the exe's imports resolve from syswow64, which carries the shipping i386 DLLs.
+name: wow64winetest
+description: Wine's user32 suite, the i386 build, under WoW64 on amd64 (the post-i386 32-bit user-mode lane)
+arches: [amd64]
+
+build_hint: "bash tools/payloads/apitest/build.sh i386 && ./vibeos-cli build --arch i386 --test-tree --winetests user32 && bash tools/payloads/wow64winetest/build.sh amd64"
+# build.sh is a check (it builds nothing): run it on every staging, so a stale test tree is
+# refused rather than shipped.
+rebuild: always
+
+binaries:
+  - src: tools/payloads/apitest/apitest-sweep-{arch}.exe
+    build_arch: i386
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/apitest-sweep.exe
+  - src: tools/payloads/wow64winetest/winetest-suites-{arch}.txt
+    dest: bin/apitest-suites.txt
+  - src: tools/payloads/wow64winetest/winetest-skip-{arch}.txt
+    dest: bin/apitest-skip.txt
+  - src: tools/payloads/wow64winetest/cwd.txt
+    dest: bin/apitest-cwd.txt
+  - src: build-i386-tests/modules/rostests/winetests/user32/user32_winetest.exe
+    dest: bin/user32_winetest.exe
+
+test:
+  launch_marker: "[APITEST-SWEEP] done"
+  launch_drain_secs: 3600
+  launch_idle_secs: 600
