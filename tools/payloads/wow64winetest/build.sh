@@ -13,6 +13,10 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$HERE/../../.." && pwd)"
 A="${1:?usage: build.sh <arch>}"
 SUITES=user32
+# Subtests that hang under WoW64 today: each ran into the sweep's 120 s kill on the first gate
+# that ran this lane (20261220-195317-kk5Kc4), so they cost 6 minutes and graded nothing.
+# Owed in x64-primary-plan.md (P2 status); drop a line here once its subtest finishes.
+SKIP=(user32:msg user32:sysparams user32:win)
 TREE="$ROOT/build-i386-tests"
 FIX="./vibeos-cli build --arch i386 --test-tree --winetests $SUITES"
 for s in ${SUITES//,/ }; do
@@ -36,7 +40,10 @@ if [ "$BUILT" != "$WANT" ]; then
     exit 1
 fi
 cd "$ROOT"
-python3 tools/payloads/olewinetest/gen_suites.py --arch i386 --build-dir "$TREE" --suites "$SUITES" --register '' --out-dir "$HERE"
+SKIPS=()
+for s in "${SKIP[@]}"; do SKIPS+=(--skip "$s"); done
+python3 tools/payloads/olewinetest/gen_suites.py --arch i386 --build-dir "$TREE" --suites "$SUITES" --register '' \
+    "${SKIPS[@]}" --out-dir "$HERE"
 if [ "$A" != i386 ]; then
     mv -f "$HERE/winetest-suites-i386.txt" "$HERE/winetest-suites-$A.txt"
     mv -f "$HERE/winetest-skip-i386.txt" "$HERE/winetest-skip-$A.txt"

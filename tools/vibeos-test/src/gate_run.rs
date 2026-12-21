@@ -198,6 +198,8 @@ impl Gate<'_> {
                     }
                 }
                 "lint" => format!("lint-{lane}"),
+                // One per payload lane: they run at once.
+                "payloadmedia" => format!("payloadmedia-{lane}"),
                 "cohab" => format!("cohab-{lane}"),
                 other => other.into(),
             }
