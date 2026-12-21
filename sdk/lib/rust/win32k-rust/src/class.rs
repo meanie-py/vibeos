@@ -991,10 +991,11 @@ unsafe fn IntGetClassForDesktop(BaseClass: PCLS, ClassLink: *mut PCLS, Desktop: 
 
             TRACE!(b"Clone Class 0x%p hM 0x%p\n %S\n\0".as_ptr() as PCHAR, Class, (*Class).hModule, (*Class).lpszClientUnicodeMenuName);
 
-            if (*Class).hModule != hModClient &&
+            let user32 = crate::wow64::client_module(GetW32ProcessInfo());
+            if (*Class).hModule != user32 &&
                (*Class).fnid <= FNID_GHOST as u32 &&
                (*Class).fnid >= FNID_BUTTON as u32 {
-                (*Class).hModule = hModClient;
+                (*Class).hModule = user32;
                 TRACE!(b"Clone Class 0x%p Reset hM 0x%p\n\0".as_ptr() as PCHAR, Class, (*Class).hModule);
             }
 
@@ -1454,6 +1455,13 @@ unsafe fn IntCreateClass_impl(
     Class
 }
 
+/// Class lookup ignores the low 16 bits of an instance handle: modules are 64 KB
+/// aligned, and a class registered by 00400000 is found through 0040DEAD (user32's
+/// class winetest, ClassTest). The C compared whole handles.
+fn same_module(a: HINSTANCE, b: HINSTANCE) -> bool {
+    (a as usize) >> 16 == (b as usize) >> 16
+}
+
 unsafe fn IntFindClass(
     Atom: RTL_ATOM,
     hInstance: HINSTANCE,
@@ -1465,7 +1473,7 @@ unsafe fn IntFindClass(
 
     while !Class.is_null() {
         if (*Class).atomClassName == Atom
-            && (hInstance.is_null() || (*Class).hModule == hInstance)
+            && (hInstance.is_null() || same_module((*Class).hModule, hInstance))
             && ((*Class).CSF_flags as u32 & CSF_WOWDEFERDESTROY) == 0
         {
             if !Link.is_null() {
@@ -1600,7 +1608,7 @@ pub unsafe extern "C" fn IntGetClassAtom(
             /* Step 3: Try to find any local class registered by user32 */
             Class = IntFindClass(
                 Atom,
-                hModClient,
+                crate::wow64::client_module(pi),
                 core::ptr::addr_of_mut!((*pi).pclsPrivateList),
                 Link,
             );
@@ -1612,7 +1620,7 @@ pub unsafe extern "C" fn IntGetClassAtom(
             /* Step 4: Try to find any global class registered by user32 */
             Class = IntFindClass(
                 Atom,
-                hModClient,
+                crate::wow64::client_module(pi),
                 core::ptr::addr_of_mut!((*pi).pclsPublicList),
                 Link,
             );
@@ -2447,7 +2455,7 @@ unsafe fn UserGetClassInfo(
         }) as LPCWSTR;
     }
 
-    if hInstance == hModClient {
+    if hInstance == crate::wow64::client_module(GetW32ProcessInfo()) {
         (*lpwcx).hInstance = core::ptr::null_mut();
     } else {
         (*lpwcx).hInstance = hInstance;
@@ -2506,7 +2514,7 @@ pub unsafe extern "fastcall" fn UserRegisterSystemClasses() -> BOOL {
             wc.hInstance = hModuleWin as _;
         } else {
             wc.lpfnWndProc = GETPFNSERVER((*entry).fiId as INT);
-            wc.hInstance = hModClient;
+            wc.hInstance = crate::wow64::client_module(ppi);
         }
 
         wc.cbClsExtra = 0;
@@ -2628,7 +2636,7 @@ pub unsafe extern "C" fn UserRegisterSystemClasses() -> BOOL {
             wc.hInstance = hModuleWin as _;
         } else {
             wc.lpfnWndProc = GETPFNSERVER((*entry).fiId as INT);
-            wc.hInstance = hModClient;
+            wc.hInstance = crate::wow64::client_module(ppi);
         }
 
         wc.cbClsExtra = 0;
@@ -3135,7 +3143,7 @@ pub unsafe extern "system" fn NtUserGetClassInfo(
     }
 
     if hInstance.is_null() {
-        hInstance = hModClient;
+        hInstance = crate::wow64::client_module(GetW32ProcessInfo());
     }
 
     TRACE!(b"GetClassInfo(%wZ, %p)\n\0".as_ptr() as *const _, &SafeClassName, hInstance);
