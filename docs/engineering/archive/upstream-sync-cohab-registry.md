@@ -1,3 +1,5 @@
+> **Archived 2026-12-20** because its counts describe the September tree; `tools/codegen cohab-registry` generates the registry now.
+
 # Cohab-flip registry (source-level approximation)
 
 Replaces the "668 files / 1149 upstream edits" estimate, which was `<stem>.c` matched to

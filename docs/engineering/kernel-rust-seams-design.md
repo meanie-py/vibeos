@@ -1,7 +1,10 @@
 # Re-architecting the kernel along Rust seams
 
 **Status: SCOPING, 2026-12-12.** Roadmap Phase 1 item 3 (`docs/product/vibeos-roadmap.md`,
-"Phase 1"; Tier 2 crate-split and trampoline bullets; §6). Nothing here is started. Numbers
+"Phase 1"; Tier 2 crate-split and trampoline bullets; §6). Rechecked 2026-12-20: steps 1-6 of §6 are not
+started. The kernel-safety work has meanwhile landed its own `ObRef` and IRP ownership types
+([`kernel-safety-design.md`](kernel-safety-design.md)), so settle §4 against those first.
+Owner: none. **Next:** nothing until the i386 kernel retires (owner: `research`). Numbers
 are measured at worktree HEAD `a8c07cc12c5` unless marked *inferred* or attributed.
 
 **Summary.** The crate split is further along than its plan says (ex landed; only ke and
@@ -23,10 +26,10 @@ doing, and 6c should be dropped.
 | [`kernel-rust-idioms-design.md`](kernel-rust-idioms-design.md) | reachability ceiling (DDK-ABI vs private objects), IRP façade idea, guard typestate, asm safety |
 | [`rust-in-kernel.md`](rust-in-kernel.md) | cohab/cargo-cell link mechanics |
 | [`rust-port-status.md`](rust-port-status.md) | coverage (ntoskrnl: 0 lines of C compiled) |
-| `export-trampoline-design.md`, `unsafe-reduction-plan.md` (branch `unsafe-scope`, `d6554669ee8` / `3276531febd`, not on master) | **source of truth** for trampolines (EngMulDiv pilot, `tools/codegen trampoline`) and for unsafe measurement (`tools/codegen unsafe-census`, `fea2e077d20`) |
+| [`export-trampoline-design.md`](export-trampoline-design.md), [`unsafe-reduction-plan.md`](unsafe-reduction-plan.md) (on master, `d6554669ee8`) | **source of truth** for trampolines (EngMulDiv pilot, `tools/codegen trampoline`) and for unsafe measurement (`tools/codegen unsafe-census`, `fea2e077d20`) |
 
-Two of these are stale and should be fixed when this lane starts. The crate-split plan's
-status block and `rust-port-status.md` "Kernel crate topology" both still say ex is *parked*
+Two of these were stale. The crate-split plan's status block (corrected 2026-12-20)
+and `rust-port-status.md` "Kernel crate topology" both said ex is *parked*
 and the monolith is 170K. The plan's own body says ex landed (the `[T; 0]` extern-array bug),
 and `kernel-rust/Cargo.toml` depends on `ex-rust`. Second, the idioms doc's "Phase 1 bulk
 breakout" (same-signature `Foo_rs` pass-through, gate-once across all exports) is

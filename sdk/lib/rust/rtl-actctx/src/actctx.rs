@@ -63,6 +63,7 @@ static mut system_actctx: ACTIVATION_CONTEXT = ACTIVATION_CONTEXT {
     wndclass_section: core::ptr::null_mut(),
     dllredirect_section: core::ptr::null_mut(),
     progid_section: core::ptr::null_mut(),
+    activatable_class_section: core::ptr::null_mut(),
     tlib_section: core::ptr::null_mut(),
     comserver_section: core::ptr::null_mut(),
     ifaceps_section: core::ptr::null_mut(),
@@ -171,7 +172,7 @@ unsafe fn xml_elem_cmp(elem: *const xml_elem, str: *const WCHAR, namespace: *con
     0
 }
 
-unsafe fn isxmlspace(ch: WCHAR) -> BOOL {
+fn isxmlspace(ch: WCHAR) -> BOOL {
     (ch == b' ' as WCHAR || ch == b'\r' as WCHAR || ch == b'\n' as WCHAR || ch == b'\t' as WCHAR) as BOOL
 }
 
@@ -179,7 +180,7 @@ unsafe fn debugstr_xmlstr(str: *const xmlstr_t) -> *const core::ffi::c_char {
     debugstr_wn((*str).ptr, (*str).len)
 }
 
-unsafe fn debugstr_xml_elem(_elem: *const xml_elem) -> *const core::ffi::c_char {
+fn debugstr_xml_elem(_elem: *const xml_elem) -> *const core::ffi::c_char {
     wine_dbg_sprintf!(
         b"%s ns %s\0".as_ptr() as *const core::ffi::c_char,
         debugstr_wn((*elem).name.ptr, (*elem).name.len),
@@ -187,7 +188,7 @@ unsafe fn debugstr_xml_elem(_elem: *const xml_elem) -> *const core::ffi::c_char 
     )
 }
 
-unsafe fn debugstr_xml_attr(_attr: *const xml_attr) -> *const core::ffi::c_char {
+fn debugstr_xml_attr(_attr: *const xml_attr) -> *const core::ffi::c_char {
     wine_dbg_sprintf!(
         b"%s=%s\0".as_ptr() as *const core::ffi::c_char,
         debugstr_wn((*attr).name.ptr, (*attr).name.len),
@@ -195,7 +196,7 @@ unsafe fn debugstr_xml_attr(_attr: *const xml_attr) -> *const core::ffi::c_char 
     )
 }
 
-unsafe fn debugstr_version(_ver: *const assembly_version) -> *const core::ffi::c_char {
+fn debugstr_version(_ver: *const assembly_version) -> *const core::ffi::c_char {
     wine_dbg_sprintf!(
         b"%u.%u.%u.%u\0".as_ptr() as *const core::ffi::c_char,
         (*ver).major as core::ffi::c_uint,
@@ -409,6 +410,9 @@ unsafe fn free_entity_array(array: *mut entity_array) {
                 RtlFreeHeap(GetProcessHeap(), 0, (*entity).u.settings.name as *mut _);
                 RtlFreeHeap(GetProcessHeap(), 0, (*entity).u.settings.value as *mut _);
                 RtlFreeHeap(GetProcessHeap(), 0, (*entity).u.settings.ns as *mut _);
+            }
+            ACTIVATION_CONTEXT_SECTION_WINRT_ACTIVATABLE_CLASSES => {
+                RtlFreeHeap(GetProcessHeap(), 0, (*entity).u.activatable_class.name as *mut _);
             }
             _ => {
                 FIXME!("Unknown entity kind %d\n", (*entity).kind);
@@ -676,6 +680,7 @@ unsafe fn actctx_release(actctx: *mut _ACTIVATION_CONTEXT) {
                 let dll = (*assembly).dlls.offset(j as isize);
                 free_entity_array(core::ptr::addr_of_mut!((*dll).entities));
                 RtlFreeHeap(GetProcessHeap(), 0, (*dll).name as *mut _);
+                RtlFreeHeap(GetProcessHeap(), 0, (*dll).load_from as *mut _);
                 RtlFreeHeap(GetProcessHeap(), 0, (*dll).hash as *mut _);
                 j += 1;
             }
@@ -697,6 +702,7 @@ unsafe fn actctx_release(actctx: *mut _ACTIVATION_CONTEXT) {
         RtlFreeHeap(GetProcessHeap(), 0, (*actctx).ifaceps_section as *mut _);
         RtlFreeHeap(GetProcessHeap(), 0, (*actctx).clrsurrogate_section as *mut _);
         RtlFreeHeap(GetProcessHeap(), 0, (*actctx).progid_section as *mut _);
+        RtlFreeHeap(GetProcessHeap(), 0, (*actctx).activatable_class_section as *mut _);
         (*actctx).magic = 0;
         RtlFreeHeap(GetProcessHeap(), 0, actctx as *mut _);
     }
@@ -1595,7 +1601,7 @@ unsafe fn parse_typelib_elem(
     }
 }
 
-unsafe fn aligned_string_len(len: i32) -> i32 {
+fn aligned_string_len(len: i32) -> i32 {
     (len + 3) & !3
 }
 
@@ -2087,6 +2093,67 @@ unsafe fn parse_noinheritable_elem(xmlbuf: *mut xmlbuf_t, parent: *const xml_ele
     }
 }
 
+unsafe fn parse_activatable_class_elem(
+    xmlbuf: *mut xmlbuf_t,
+    dll: *mut dll_redirect,
+    acl: *mut actctx_loader,
+    parent: *const xml_elem,
+) {
+    static bothW: [WCHAR; 5] = [b'b' as WCHAR, b'o' as WCHAR, b't' as WCHAR, b'h' as WCHAR, 0];
+    static staW: [WCHAR; 4] = [b's' as WCHAR, b't' as WCHAR, b'a' as WCHAR, 0];
+    static mtaW: [WCHAR; 4] = [b'm' as WCHAR, b't' as WCHAR, b'a' as WCHAR, 0];
+    let mut elem: xml_elem = core::mem::zeroed();
+    let mut attr: xml_attr = core::mem::zeroed();
+    let mut end: BOOL = 0;
+    let entity: *mut entity;
+
+    entity = add_entity(
+        core::ptr::addr_of_mut!((*dll).entities),
+        ACTIVATION_CONTEXT_SECTION_WINRT_ACTIVATABLE_CLASSES,
+    );
+    if entity.is_null() {
+        set_error(xmlbuf);
+        return;
+    }
+    while next_xml_attr(xmlbuf, &mut attr, &mut end) != 0 {
+        if xml_attr_cmp(&attr, g_nameW.as_ptr()) != 0 {
+            (*entity).u.activatable_class.name = xmlstrdupW(core::ptr::addr_of!(attr.value));
+            if (*entity).u.activatable_class.name.is_null() {
+                set_error(xmlbuf);
+            }
+        } else if xml_attr_cmp(&attr, threadingmodelW.as_ptr()) != 0 {
+            if xmlstr_cmpi(core::ptr::addr_of!(attr.value), bothW.as_ptr()) != 0 {
+                (*entity).u.activatable_class.threading_model = 0;
+            } else if xmlstr_cmpi(core::ptr::addr_of!(attr.value), staW.as_ptr()) != 0 {
+                (*entity).u.activatable_class.threading_model = 1;
+            } else if xmlstr_cmpi(core::ptr::addr_of!(attr.value), mtaW.as_ptr()) != 0 {
+                (*entity).u.activatable_class.threading_model = 2;
+            } else {
+                set_error(xmlbuf);
+            }
+        } else if is_xmlns_attr(&attr) == 0 {
+            WARN!(
+                b"unknown attr %s\n\0".as_ptr() as *const core::ffi::c_char,
+                debugstr_xml_attr(&attr),
+            );
+        }
+    }
+
+    (*(*acl).actctx).sections |= ACTIVATABLE_CLASS_SECTION;
+
+    if end != 0 {
+        return;
+    }
+
+    while next_xml_elem(xmlbuf, &mut elem, parent) != 0 {
+        WARN!(
+            b"unknown elem %s\n\0".as_ptr() as *const core::ffi::c_char,
+            debugstr_xml_elem(&elem),
+        );
+        parse_unknown_elem(xmlbuf, &elem);
+    }
+}
+
 unsafe fn parse_file_elem(
     xmlbuf: *mut xmlbuf_t,
     assembly: *mut assembly,
@@ -2114,6 +2181,11 @@ unsafe fn parse_file_elem(
                 b"name=%s\n\0".as_ptr() as *const core::ffi::c_char,
                 debugstr_xmlstr(core::ptr::addr_of!(attr.value)),
             );
+        } else if xml_attr_cmp(&attr, loadFromW.as_ptr()) != 0 {
+            (*dll).load_from = xmlstrdupW(core::ptr::addr_of!(attr.value));
+            if (*dll).load_from.is_null() {
+                set_error(xmlbuf);
+            }
         } else if xml_attr_cmp(&attr, hashW.as_ptr()) != 0 {
             (*dll).hash = xmlstrdupW(core::ptr::addr_of!(attr.value));
             if (*dll).hash.is_null() {
@@ -2163,6 +2235,8 @@ unsafe fn parse_file_elem(
             parse_typelib_elem(xmlbuf, dll, acl, &elem);
         } else if xml_elem_cmp(&elem, windowClassW.as_ptr(), asmv1W.as_ptr()) != 0 {
             parse_window_class_elem(xmlbuf, dll, acl, &elem);
+        } else if xml_elem_cmp(&elem, activatableClassW.as_ptr(), winrtv1W.as_ptr()) != 0 {
+            parse_activatable_class_elem(xmlbuf, dll, acl, &elem);
         } else {
             WARN!(
                 b"unknown elem %s\n\0".as_ptr() as *const core::ffi::c_char,
@@ -3448,6 +3522,7 @@ unsafe fn build_dllredirect_section(actctx: *mut ACTIVATION_CONTEXT, section: *m
     let mut dll_count: u32 = 0;
     let header: *mut strsection_header;
     let mut data: *mut dllredirect_data;
+    let mut path: *mut ACTIVATION_CONTEXT_DATA_DLL_REDIRECTION_PATH_SEGMENT;
     let mut index: *mut string_index;
     let mut name_offset: ULONG;
 
@@ -3458,9 +3533,14 @@ unsafe fn build_dllredirect_section(actctx: *mut ACTIVATION_CONTEXT, section: *m
         while j < (*assembly).num_dlls {
             let dll = (*assembly).dlls.add(j as usize);
 
+            // each entry needs index, data and string data
             total_len += core::mem::size_of::<string_index>() as u32;
-            total_len += core::mem::size_of::<dllredirect_data>() as u32;
             total_len += aligned_string_len(((wcslen((*dll).name) + 1) * core::mem::size_of::<WCHAR>()) as i32) as u32;
+            total_len += core::mem::size_of::<dllredirect_data>() as u32;
+            if !(*dll).load_from.is_null() {
+                total_len += core::mem::size_of::<ACTIVATION_CONTEXT_DATA_DLL_REDIRECTION_PATH_SEGMENT>() as u32;
+                total_len += aligned_string_len((wcslen((*dll).load_from) * core::mem::size_of::<WCHAR>()) as i32) as u32;
+            }
 
             j += 1;
         }
@@ -3491,12 +3571,13 @@ unsafe fn build_dllredirect_section(actctx: *mut ACTIVATION_CONTEXT, section: *m
         while j < (*assembly).num_dlls {
             let dll = (*assembly).dlls.add(j as usize);
             let mut str: _UNICODE_STRING = core::mem::zeroed();
-            let ptrW: *mut WCHAR;
+            let mut ptrW: *mut WCHAR;
 
+            // setup new index entry
             str.Buffer = (*dll).name;
             str.Length = (wcslen((*dll).name) * core::mem::size_of::<WCHAR>()) as u16;
             str.MaximumLength = str.Length + core::mem::size_of::<WCHAR>() as u16;
-
+            // hash original class name
             RtlHashUnicodeString(&mut str, 1u8, HASH_STRING_ALGORITHM_X65599, core::ptr::addr_of_mut!((*index).hash));
 
             (*index).name_offset = name_offset;
@@ -3505,16 +3586,38 @@ unsafe fn build_dllredirect_section(actctx: *mut ACTIVATION_CONTEXT, section: *m
             (*index).data_len = core::mem::size_of::<dllredirect_data>() as u32;
             (*index).rosterindex = i + 1;
 
-            data = (header as *mut u8).add((*index).data_offset as usize) as *mut dllredirect_data;
-            (*data).size = core::mem::size_of::<dllredirect_data>() as u32;
-            (*data).unk = 2;
-            memset(core::ptr::addr_of_mut!((*data).res) as *mut _, 0, core::mem::size_of::<[u32; 3]>());
-
+            // dll name
             ptrW = (header as *mut u8).add((*index).name_offset as usize) as *mut WCHAR;
             memcpy(ptrW as *mut _, (*dll).name as *const _, (*index).name_len as usize);
             *ptrW.add(((*index).name_len as usize) / core::mem::size_of::<WCHAR>()) = 0;
+            name_offset += aligned_string_len(str.MaximumLength as i32) as u32;
 
-            name_offset += core::mem::size_of::<dllredirect_data>() as u32 + aligned_string_len(str.MaximumLength as i32) as u32;
+            // setup data
+            data = (header as *mut u8).add((*index).data_offset as usize) as *mut dllredirect_data;
+            if !(*dll).load_from.is_null() {
+                let len = (wcslen((*dll).load_from) * core::mem::size_of::<WCHAR>()) as ULONG;
+                (*data).Size = (core::mem::size_of::<dllredirect_data>()
+                    + core::mem::size_of::<ACTIVATION_CONTEXT_DATA_DLL_REDIRECTION_PATH_SEGMENT>()) as ULONG;
+                (*data).Flags = 0;
+                (*data).TotalPathLength = aligned_string_len(len as i32) as ULONG;
+                (*data).PathSegmentCount = 1;
+                (*data).PathSegmentOffset = (*index).data_offset + core::mem::size_of::<dllredirect_data>() as ULONG;
+                path = data.add(1) as *mut ACTIVATION_CONTEXT_DATA_DLL_REDIRECTION_PATH_SEGMENT;
+                (*path).Offset = (*index).data_offset + (*data).Size;
+                (*path).Length = len;
+                ptrW = (header as *mut u8).add((*path).Offset as usize) as *mut WCHAR;
+                memcpy(ptrW as *mut _, (*dll).load_from as *const _, len as usize);
+                if !wcschr((*dll).load_from, b'%' as core::ffi::c_int).is_null() {
+                    (*data).Flags |= ACTIVATION_CONTEXT_DATA_DLL_REDIRECTION_PATH_EXPAND;
+                }
+            } else {
+                (*data).Size = core::mem::size_of::<dllredirect_data>() as ULONG;
+                (*data).Flags = ACTIVATION_CONTEXT_DATA_DLL_REDIRECTION_PATH_OMITS_ASSEMBLY_ROOT;
+                (*data).TotalPathLength = 0;
+                (*data).PathSegmentCount = 0;
+                (*data).PathSegmentOffset = 0;
+            }
+            name_offset += (*data).Size + (*data).TotalPathLength;
 
             index = index.add(1);
 
@@ -3616,7 +3719,7 @@ unsafe fn find_dll_redirection(actctx: *mut ACTIVATION_CONTEXT, name: *const _UN
 
         (*data).ulDataFormatVersion = 1;
         (*data).lpData = dll as *mut core::ffi::c_void;
-        (*data).ulLength = (*dll).size;
+        (*data).ulLength = (*dll).Size;
         (*data).lpSectionGlobalData = core::ptr::null_mut();
         (*data).ulSectionGlobalDataLength = 0;
         (*data).lpSectionBase = (*actctx).dllredirect_section as *mut core::ffi::c_void;
@@ -3831,6 +3934,190 @@ unsafe fn find_window_class(actctx: *mut ACTIVATION_CONTEXT, name: *const _UNICO
         (*data).ulSectionGlobalDataLength = 0;
         (*data).lpSectionBase = (*actctx).wndclass_section as *mut core::ffi::c_void;
         (*data).ulSectionTotalLength = RtlSizeHeap(GetProcessHeap(), 0, (*actctx).wndclass_section as *mut core::ffi::c_void) as u32;
+        (*data).hActCtx = core::ptr::null_mut();
+
+        if (*data).cbSize as usize >= FIELD_OFFSET!(ACTCTX_SECTION_KEYED_DATA, ulAssemblyRosterIndex) + core::mem::size_of::<ULONG>() {
+            (*data).ulAssemblyRosterIndex = (*index).rosterindex;
+        }
+    }
+
+    STATUS_SUCCESS
+}
+
+unsafe fn get_activatable_class_data(ctxt: *mut ACTIVATION_CONTEXT, index: *mut string_index) -> *mut activatable_class_data {
+    ((*ctxt).activatable_class_section as *mut u8).add((*index).data_offset as usize) as *mut activatable_class_data
+}
+
+unsafe fn build_activatable_class_section(actctx: *mut ACTIVATION_CONTEXT, section: *mut *mut strsection_header) -> NTSTATUS {
+    let mut total_len: u32 = 0;
+    let mut class_count: u32 = 0;
+    let mut global_offset: u32;
+    let mut global_len: u32 = 0;
+    let mut data: *mut activatable_class_data;
+    let header: *mut strsection_header;
+    let mut index: *mut string_index;
+    let mut name_offset: ULONG;
+
+    // compute section length
+    let mut i: u32 = 0;
+    while i < (*actctx).num_assemblies {
+        let assembly = (*actctx).assemblies.add(i as usize);
+        let mut j: u32 = 0;
+        while j < (*assembly).num_dlls {
+            let dll = (*assembly).dlls.add(j as usize);
+            let mut has_class = false;
+
+            let mut k: u32 = 0;
+            while k < (*dll).entities.num {
+                let entity = (*dll).entities.base.add(k as usize);
+                if (*entity).kind == ACTIVATION_CONTEXT_SECTION_WINRT_ACTIVATABLE_CLASSES {
+                    let class_len = wcslen((*entity).u.activatable_class.name) + 1;
+
+                    // each class entry needs index, data and string data
+                    total_len += core::mem::size_of::<string_index>() as u32;
+                    total_len += aligned_string_len((class_len * core::mem::size_of::<WCHAR>()) as i32) as u32;
+                    total_len += core::mem::size_of::<activatable_class_data>() as u32;
+
+                    class_count += 1;
+                    has_class = true;
+                }
+                k += 1;
+            }
+
+            if has_class {
+                let module_len = wcslen((*dll).name) + 1;
+                global_len += aligned_string_len((module_len * core::mem::size_of::<WCHAR>()) as i32) as u32;
+            }
+            j += 1;
+        }
+        i += 1;
+    }
+
+    total_len += core::mem::size_of::<strsection_header>() as u32 + global_len;
+
+    header = RtlAllocateHeap(GetProcessHeap(), 0, total_len as usize) as *mut strsection_header;
+    if header.is_null() {
+        return STATUS_NO_MEMORY;
+    }
+
+    memset(header as *mut _, 0, core::mem::size_of::<strsection_header>());
+    (*header).magic = STRSECTION_MAGIC as u32;
+    (*header).size = core::mem::size_of::<strsection_header>() as u32;
+    (*header).count = class_count;
+    (*header).global_offset = (*header).size;
+    (*header).global_len = global_len;
+    (*header).index_offset = (*header).global_offset + (*header).global_len;
+    index = (header as *mut u8).add((*header).index_offset as usize) as *mut string_index;
+    name_offset = (*header).index_offset + (*header).count * core::mem::size_of::<string_index>() as u32;
+
+    global_offset = (*header).size;
+    let mut i: u32 = 0;
+    while i < (*actctx).num_assemblies {
+        let assembly = (*actctx).assemblies.add(i as usize);
+        let mut j: u32 = 0;
+        while j < (*assembly).num_dlls {
+            let dll = (*assembly).dlls.add(j as usize);
+            let module_len = (wcslen((*dll).name) * core::mem::size_of::<WCHAR>()) as u32;
+            let mut has_class = false;
+
+            let mut k: u32 = 0;
+            while k < (*dll).entities.num {
+                let entity = (*dll).entities.base.add(k as usize);
+
+                if (*entity).kind == ACTIVATION_CONTEXT_SECTION_WINRT_ACTIVATABLE_CLASSES {
+                    let mut str: _UNICODE_STRING = core::mem::zeroed();
+
+                    // setup new index entry
+                    str.Buffer = (*entity).u.activatable_class.name;
+                    str.Length = (wcslen((*entity).u.activatable_class.name) * core::mem::size_of::<WCHAR>()) as u16;
+                    str.MaximumLength = str.Length + core::mem::size_of::<WCHAR>() as u16;
+                    // hash class name
+                    RtlHashUnicodeString(&mut str, 1u8, HASH_STRING_ALGORITHM_X65599, core::ptr::addr_of_mut!((*index).hash));
+
+                    (*index).name_offset = name_offset;
+                    (*index).name_len = str.Length as u32;
+                    (*index).data_offset = (*index).name_offset + aligned_string_len(str.MaximumLength as i32) as u32;
+                    (*index).data_len = core::mem::size_of::<activatable_class_data>() as u32;
+                    (*index).rosterindex = i + 1;
+
+                    // class name
+                    let ptrW = (header as *mut u8).add((*index).name_offset as usize) as *mut WCHAR;
+                    memcpy(ptrW as *mut _, (*entity).u.activatable_class.name as *const _, (*index).name_len as usize);
+                    *ptrW.add(((*index).name_len as usize) / core::mem::size_of::<WCHAR>()) = 0;
+
+                    // class data (`unk` is left as the uninitialised heap byte, as in the C)
+                    data = (header as *mut u8).add((*index).data_offset as usize) as *mut activatable_class_data;
+                    (*data).size = core::mem::size_of::<activatable_class_data>() as u32;
+                    (*data).threading_model = (*entity).u.activatable_class.threading_model;
+                    (*data).module_len = module_len;
+                    (*data).module_offset = global_offset;
+
+                    name_offset += aligned_string_len(str.MaximumLength as i32) as u32;
+                    name_offset += core::mem::size_of::<activatable_class_data>() as u32;
+
+                    index = index.add(1);
+                    has_class = true;
+                }
+                k += 1;
+            }
+
+            if has_class {
+                let ptrW = (header as *mut u8).add(global_offset as usize) as *mut WCHAR;
+                memcpy(ptrW as *mut _, (*dll).name as *const _, module_len as usize);
+                *ptrW.add(module_len as usize / core::mem::size_of::<WCHAR>()) = 0;
+                global_offset += aligned_string_len((module_len + core::mem::size_of::<WCHAR>() as u32) as i32) as u32;
+            }
+            j += 1;
+        }
+        i += 1;
+    }
+
+    *section = header;
+
+    STATUS_SUCCESS
+}
+
+unsafe fn find_activatable_class(actctx: *mut ACTIVATION_CONTEXT, name: *const _UNICODE_STRING, data: PACTCTX_SECTION_KEYED_DATA) -> NTSTATUS {
+    if ((*actctx).sections & ACTIVATABLE_CLASS_SECTION) == 0 {
+        return STATUS_SXS_KEY_NOT_FOUND;
+    }
+
+    if (*actctx).activatable_class_section.is_null() {
+        let mut section: *mut strsection_header = core::ptr::null_mut();
+
+        let status = build_activatable_class_section(actctx, &mut section);
+        if status != 0 {
+            return status;
+        }
+
+        if !InterlockedCompareExchangePointer(
+            core::ptr::addr_of_mut!((*actctx).activatable_class_section) as *mut *mut core::ffi::c_void,
+            section as *mut core::ffi::c_void,
+            core::ptr::null_mut(),
+        ).is_null() {
+            RtlFreeHeap(GetProcessHeap(), 0, section as *mut core::ffi::c_void);
+        }
+    }
+
+    let index = find_string_index((*actctx).activatable_class_section, name);
+    if index.is_null() {
+        return STATUS_SXS_KEY_NOT_FOUND;
+    }
+
+    if !data.is_null() {
+        let class = get_activatable_class_data(actctx, index);
+
+        (*data).ulDataFormatVersion = 1;
+        (*data).lpData = class as *mut core::ffi::c_void;
+        // full length includes string length with nulls
+        (*data).ulLength = (*class).size + (*class).module_len + core::mem::size_of::<WCHAR>() as u32;
+        (*data).lpSectionGlobalData = ((*actctx).activatable_class_section as *mut BYTE)
+            .add((*(*actctx).activatable_class_section).global_offset as usize)
+            as *mut core::ffi::c_void;
+        (*data).ulSectionGlobalDataLength = (*(*actctx).activatable_class_section).global_len;
+        (*data).lpSectionBase = (*actctx).activatable_class_section as *mut core::ffi::c_void;
+        (*data).ulSectionTotalLength =
+            RtlSizeHeap(GetProcessHeap(), 0, (*actctx).activatable_class_section as *mut core::ffi::c_void) as ULONG;
         (*data).hActCtx = core::ptr::null_mut();
 
         if (*data).cbSize as usize >= FIELD_OFFSET!(ACTCTX_SECTION_KEYED_DATA, ulAssemblyRosterIndex) + core::mem::size_of::<ULONG>() {
@@ -5195,6 +5482,9 @@ unsafe fn find_string(
         }
         ACTIVATION_CONTEXT_SECTION_GLOBAL_OBJECT_RENAME_TABLE => {
             return STATUS_SXS_SECTION_NOT_FOUND;
+        }
+        ACTIVATION_CONTEXT_SECTION_WINRT_ACTIVATABLE_CLASSES => {
+            status = find_activatable_class(actctx, section_name, data);
         }
         _ => {
             return STATUS_SXS_SECTION_NOT_FOUND;

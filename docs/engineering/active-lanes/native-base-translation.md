@@ -1,5 +1,15 @@
 # Native ReactOS base — translation lane (`msvcrt-homebrew` worktree)
 
+> **Status 2026-12-20:** the translation work is done: every batch under "Landed" and "Next" has
+> landed. What is left of core C is counted in
+> [core-residue-tail-plan.md](core-residue-tail-plan.md), the same lane.
+>
+> **Owner:** the CRT lane (`msvcrt-homebrew`).
+>
+> **Next:** only "Owed (small)" below.
+>
+> **Done when:** "Owed (small)" is empty or moved to the roadmap.
+
 The CRT is done on the porting axis (see [msvcrt-from-pieces-plan.md](msvcrt-from-pieces-plan.md)),
 so this worktree took on the rest of ReactOS base that no other translation lane touches. The
 other lanes are control-plane, rustconv-speedrun/cpp-cluster and shell32. Per-module status
@@ -11,7 +21,8 @@ is in [`rust-port-status.md`](../rust-port-status.md), never here.
   - It renamed arm64vid to **sysfb.sys**, which is the display path on all arches.
   - It removed videoprt from the build. Its crate is parked at `~/vibeos-rust-staging/parked/videoprt-rust`.
   - It flipped watchdog.
-  - It added the PnP write-up, [`sysfb-pnp-design.md`](../sysfb-pnp-design.md). That doc's work is owed and is not started.
+  - It added the PnP write-up, [`sysfb-pnp-design.md`](../sysfb-pnp-design.md). That doc's work was
+    owed then; steps 0-4 landed 2026-11-07/08 (`0c70d79db74`), and the Pi 4's step 5 is left.
 - **2026-10-12, `09fa034f9338`.** The E′+G batch: 17 modules on Haiku 5.5 for $0.68.
   - Win32 DLLs: msports, newdev, psapi, winsta, ifmon, fltlib, wlnotify, hid, serialui,
     storprop, winfax, avicap32 and cards.

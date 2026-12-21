@@ -4280,6 +4280,16 @@ CONTROLS: list[Control] = [
         bad={"cpu.rs": 'unsafe fn f() {\n    asm!("pushf", "pop eax");\n}\n'},
         good={"cpu.rs": 'unsafe fn f() {\n    asm!("pushfd", "pop eax");\n}\n'},
     ),
+    Control(
+        # hal pcibus.rs (2026-12-19): an empty local KeAcquireSpinLockAtDpcLevel shadowed the real
+        # one, so halmp.dll never took HalpPCIConfigLock around a two-step CF8/CFC access.
+        name="scan_empty_lock_primitive",
+        script="tools/vibeos-lint/src/rules/empty_lock_primitive.rs",
+        bad={"pcibus.rs": "unsafe fn KeAcquireSpinLockAtDpcLevel(_l: *mut usize) {}\n"},
+        good={
+            "pcibus.rs": "unsafe fn KeAcquireSpinLockAtDpcLevel(l: *mut usize) { kx_acquire(l) }\n"
+        },
+    ),
 ]
 
 # Lints deliberately NOT fixture-driven, each with the reason. Anything absent

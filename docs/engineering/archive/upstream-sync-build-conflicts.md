@@ -1,3 +1,5 @@
+> **Archived 2026-12-20** because the merge it prepared landed on 2026-09-20 (28a26f3b664).
+
 # upstream-sync: build-file conflict recipes (Rust cohab-flip risk)
 
 Fork point `FP=5213cf717cff6946945922e6a7e03d87b0a58e4f`, merging `upstream/master`

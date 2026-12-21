@@ -61,7 +61,9 @@ for compiler-based generators without linking the OS or staging guest payloads. 
 retains the build lock, configure and resource guards, reports a partial `build-headers`
 run, and invalidates any boot stamp before mutation. It cannot be combined with
 `--clean`, `--extra-target`, build checks, artifact-store or shard options. A later
-full build is required before smoke testing.
+full build is required before smoke testing. `check` and `check-tooling` run it
+themselves for each arch whose build dir lacks those headers (minutes each, once per
+worktree), so building one arch is enough before either.
 
 `build --arch X --test-tree --winetests S[,S…]` builds only the named Wine suites
 (`<s>_winetest`) in their own per-worktree dir, `build-X-tests`, under the same lock, broker and
@@ -84,6 +86,8 @@ provenance stamp.
   that is not there. It refuses, with the reason, when this arch already has outputs here, no
   snapshot is published, the snapshot's commit is not an ancestor of HEAD, or the toolchain
   differs. After merging master, build warm; don't delete a build dir to seed again.
+  Headers-only output (what `check` makes for an arch that was never built) does not block
+  it: the seed discards that, and the next `check` makes the other arches' again.
 - **`--publish-seed`** publishes this build as that snapshot. It needs a green build of a clean
   tree. You rarely need it: `land --direct` publishes i386 after every gated push. Only i386
   is proven, so amd64 and arm64 are not published. Snapshots live in

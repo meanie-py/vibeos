@@ -1054,8 +1054,16 @@ float pointers, float struct fields. Fixes:
   supplied the name first. C bodies were objects, which always link. It LINKED cleanly (lld's
   `was replaced` fires only on some collisions), so a cell "that links" is no evidence. Fix:
   body ahead of the first `import:` (cells/graph.rs `body_before_imports`; `port flip` applies
-  the same rule). Guard: binary lint `scan_export_thunks` (tools/vibeos-lint/src/binary/simple.rs)
-  names an IAT slot from the import table, which catches it on a stripped image.
+  the same rule). Guards: binary lint `scan_export_thunks` (tools/vibeos-lint/src/binary/simple.rs)
+  names an IAT slot from the import table, which catches it on a stripped image; and
+  `scan_import_shadows` (binary/import_shadows.rs, every arch, in the strict arch check) catches
+  it for ANY name, exported or not, and for a Rust archive placed after the imports by a
+  transitive cmake library (advapi32's `engine:cryptlib_rust` after `import:ntdll`). It reads
+  the cell's real link line (the build script's `output`), the Rust members' strong definitions
+  and the import libraries' exact decorated thunks, so an i386 cdecl copy beside a stdcall export
+  (which binds nothing) is not a hit. A delay-import table is no evidence either way: a
+  `lib<dll>_delayed.a` is ONE object, so the table lists the whole DLL (shlwapi lists 493
+  shell32 names while its own SHAllocShared runs); disassemble the symbol to see who won.
 - **A crate shared by two modules must not own GUID storage.** Moving d3dcompiler's blob.c into
   `d3dcompiler-common-rust` (linked by the d3dcompiler cells and by d3d10) carried the prelude's
   `port resolve` INITGUID block with it, and link-guard refused d3d10: its dx10guid library

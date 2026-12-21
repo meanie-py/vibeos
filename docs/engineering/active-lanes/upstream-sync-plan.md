@@ -3,6 +3,10 @@
 **Worktree** `/home/curi/Projects/os-playground/vibeos-upstream-sync` · **branch** `upstream-sync`
 · written 2026-09-20 by the control plane · **owner: the user**
 
+**Status (2026-12-20):** in progress. The Tier-5 queue has landed, so condition (a) of the C baseline is met. No
+baseline tag exists yet. **Next:** `ledger`/`advance`, then `map.toml` and `baseline.toml` (§4 step 4), then the
+tag. **Done when** the flipped C is deleted (§4 step 7).
+
 ## THE PLAN FROM HERE (2026-12-18): a C baseline, then sync by porting diffs
 
 The kernel and core user mode are about 99% Rust, so deleting the C is next. Until now this lane kept
@@ -29,7 +33,7 @@ Wine-derived directory is skipped, because Wine is the source for that code.
 
 - **Tag:** `c-baseline-<date>` on a `master` merge commit. The integrator lands that commit; the user creates the tag after reviewing this plan.
 - **Conditions before tagging:**
-  - (a) The current Tier-5 queue has landed. That is this branch's sxs/ntdsapi/pdh/xcopy/wmic batch, plus riched20 and shlwapi.
+  - (a) The current Tier-5 queue has landed. That is this branch's sxs/ntdsapi/pdh/xcopy/wmic batch, plus riched20 and shlwapi. **Met:** sxs `1cc5f4bdcb2`, wmic `c5498c2ae18`, ntdsapi/pdh/xcopy `cd38e958650`, riched20 `a9f9aaab045`, shlwapi `dae04a12c24`.
   - (b) A `wine_pin sweep` has recorded where each Wine module's **Rust** stands (see the cursor rule below).
   - (c) The manifest below is generated and committed in the tagged commit.
 - **ReactOS cursor at the baseline:** `539b424a612` (2026-12-02, "[NTUSER] KbdCheckKeyNames: Fix crash (#9903)"). This is `merge-base(master, upstream/master)` after the upstream-sync-2 merge. The baseline's ReactOS C is upstream at that commit plus our edits.
@@ -156,8 +160,8 @@ Smaller items:
 ### 4. Order of work
 
 1. This plan (review).
-2. The Tier-5 queue lands: riched20, shlwapi, then this batch.
-3. `upstream fetch`/`pending`/`show` in Rust, checked against `upstream_triage.py` and `wine_pin` on the current tree.
+2. The Tier-5 queue lands: riched20, shlwapi, then this batch. **Done 2026-12-19** (§1).
+3. **Built 2026-12-18** (`04cb745180e`): `upstream fetch`/`pending`/`show` in Rust, checked against `upstream_triage.py` and `wine_pin` on the current tree.
 4. `map.toml` + `baseline.toml` generated; ledger seeded with the owed drift.
 5. Tag.
 6. `upstream oracle` + `VIBEOS_C_ORACLE_ROOT` through c_oracle.cmake, the difftest crates and vibeos-lint's twin index. The "flipped module without a twin is a finding" rule comes first, so nothing goes quiet.
@@ -237,7 +241,7 @@ is a lead.
     `/tmp/claude-1000/s/609209636234/scratchpad/msi-commits/` (scratch; regenerate from the GitLab
     commits API with `path=dlls/msi/<file>` since 2025-01-20 if it is gone).
 - **msi DONE**: custom.c (`cd281156aac`) and dialog.c (`2c7938807d3`) followed; see the Tier-5 entry.
-- **sxs DONE** at wine-11.23 (Rust + oracle C); ddraw confirmed current. See the Tier-5 entries. Next: wmic, shlwapi, pdh, xcopy, ntdsapi, riched20.
+- **sxs DONE** at wine-11.23 (Rust + oracle C); ddraw confirmed current. See the Tier-5 entries. wmic, shlwapi, pdh, xcopy, ntdsapi and riched20 followed and have landed (§1).
 - **Tooling:** `vibeos-cli land` lists added lint-baseline rows (`9d700f1394f`), the integrator's ask from batch 433.
 - **DONE, port resolve (2026-12-19):**
   - A bare `assert!` in a const context is spelled `core::assert!` wherever the prelude forwards
@@ -302,7 +306,7 @@ is a lead.
     `d3dx9winetest` runs Wine's suites over Mesa softpipe. Its first run found wined3d's state
     lists still numbered for 10.0 after the 11.23 sync (a panic on every device; fixed).
     `wine_pin.py residue` now reports that class; the 21 other synced modules it ran on have none.
-    **State 2026-12-19 evening**, candidate `port-resolve-fixes` (holds `dx-suites` + master af42ac4e654), not landed:
+    **State 2026-12-19 evening**, candidate `port-resolve-fixes` (holds `dx-suites` + master af42ac4e654), **on master by 2026-12-20**:
     - i386 (run `20261219-190311-Vmayxq-smoke-i386`): all ten suites complete. One real failure, effect.c:5248 `log`, one unit off in the last place (x87 single precision; see the payload). "Succeeded inside todo" lines count as failures but are us passing where Wine's C does not.
     - Fixed on the way: exp2/exp2f calling themselves in every module that links crt-startup-rust, D3DXCreateText's zero-byte buffer, the glyph outline format test and NtGdiGetGlyphOutline's user pointers, 64-bit container offsets.
     - LANDED in batch 470. `fontgrade` for the glyph fix ran on amd64 only: `20261220-101942-BDpr4J`,

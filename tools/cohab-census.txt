@@ -3959,7 +3959,7 @@ sdk/lib/apisets/CMakeLists.txt	1	# apisets.c # replaced by Rust (sdk/lib/rust/ap
 sdk/lib/apisets/CMakeLists.txt	1	# apisets.table.c # replaced by Rust (sdk/lib/rust/apisets-rust/src/apisets/apisets_table/mod.rs, generated: port data)
 sdk/lib/cmlib/CMakeLists.txt	1	# Add a placeholder TU (mirrors the HAL lib_hal_*_empty.c pattern); the real
 sdk/lib/conutils/CMakeLists.txt	1	# Rust archive (lsalib-style cohab). instream.c was already not built. 3 arches.
-sdk/lib/conutils/CMakeLists.txt	1	# here (were in outstream.c, no longer built).
+sdk/lib/conutils/CMakeLists.txt	1	# conutils_variadic_shims.c # replaced by Rust (sdk/lib/rust/conutils-rust/src/conutils/variadic.rs:
 sdk/lib/conutils/CMakeLists.txt	1	# instream.c — not built (pre-existing)
 sdk/lib/conutils/CMakeLists.txt	1	# outstream.c — replaced by Rust implementation (sdk/lib/rust/conutils-rust/)
 sdk/lib/conutils/CMakeLists.txt	1	# pager.c — replaced by Rust implementation (sdk/lib/rust/conutils-rust/)

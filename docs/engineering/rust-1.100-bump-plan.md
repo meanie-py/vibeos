@@ -1,6 +1,14 @@
 # Rust 1.100 bump: plan
 
-**Status: PLAN, 2026-12-12.** Research only: no build, cargo or rustc run was made to write it.
+**Status (2026-12-20): planned; waiting on the i386 kernel retirement.** Owner of the bump: none;
+the §3a prep is the CRT lane's (2026-12-18, `x64-primary-plan.md` "Cut plan").
+- **The blocker has an owner.** The `research` lane owns the i386 kernel retirement, and it resumes once
+  the build-speed results are in (user, 2026-12-20).
+- **Next, before that:** §3a. Branch `rust-1100-prep` (`859c0b467b7`, not landed) has drafts of items 1-4
+  and 6, not built or tested. Item 1's `trim.rs` reader is deferred, and item 5 waits for builds.
+- **Done when** the bump commit meets §5.
+
+**Written 2026-12-12.** Research only: no build, cargo or rustc run was made to write it.
 Evidence is the `rust-1.100` branch (`240188fe016`, worktree `vibeos-rust1100`) and its gate run
 from 2026-12-10, which still exists under `/tmp/vibeos-cli/` (it is gone after a reboot, so the
 parts that matter are copied out below).
@@ -141,7 +149,8 @@ crates (the `rust_ub_deny` ratchet is the one that can fail), any codegen change
    passes the gate on 1.92 by construction and makes no codegen change. Then item 5, the warning
    delta, in `vibeos-rust1100` after merging master. Fix the sites it finds on 1.92 where they are
    real bugs. Lints that are new in 1.100 cannot fire on 1.92, so record them for the bump commit.
-2. **i386 kernel retirement** (`x64-primary-plan.md`, roadmap §9). Its definition of done should
+2. **i386 kernel retirement** (`x64-primary-plan.md`, roadmap §9; owner: `research`, resumes once the
+   build-speed results are in). Its definition of done should
    include §3b item 7: no `-sse` flag anywhere, `cells/i386.jsonl` regenerated, i386 user-mode
    green on the WoW64 ladder with SSE2 code generation.
 3. **The bump commit:** the `channel` line, plus whatever lint fixes item 5 queued, plus baseline

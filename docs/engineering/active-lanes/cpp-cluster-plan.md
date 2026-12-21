@@ -1,10 +1,24 @@
 # C++ apps → Rust via `port cppapp` (lane `cpp-cluster`)
 
+> **Status 2026-12-20:** the queue is nearly empty. usbhub3 (`70e570213cf`), portcls
+> (`156235aab8d`), drmk (`2a2036e1120`), browseui + shellfind (`0c2d5b6aaf0`), shdocvw's sublib
+> (`77ea90b5b6d`) and framedyn (`31a329b4fcd`) are Rust on master. The "State at pause" section
+> below is history.
+>
+> **Owner:** lane `cpp-cluster`.
+>
+> **Next:** "Owed" below. Nothing left in the queue is compiled: telnet's CMakeLists returns early
+> under llvm-mingw, and ksproxy and idndl are commented out of CMake. Branch `cpp-cluster` holds
+> one unmerged commit, `a3e67d30481` (50 cdrom constants): check which still apply to master, then
+> land or drop it.
+>
+> **Done when:** that commit is settled, and "Owed" is empty or moved to the roadmap.
+
 Worktree `vibeos-cpp-cluster`, branch `cpp-cluster`. Translator: Haiku 5.5 (`-m haiku`).
 Tool reference: `rustconv-pipeline.md` § "`port cppapp`". Per-module results:
 `rust-port-status.md` (rows for sndrec32, the CTF cluster, certutil, certmgr, drwtsn32,
 mmc_new, …). This doc holds only what is NOT recorded there: the recipe, the queue, the
-next design, and what is owed. Paused 2026-10-12 (Sunday night), resumes next weekend.
+next design, and what is owed.
 
 ## State at pause (2026-10-12)
 
@@ -58,13 +72,12 @@ and all shared-file edits stay central. The brief that worked (Sonnet; mmc_new) 
 
 ## SEH quest: dead `__except` handlers (from 2026-11-06)
 
-**RESUME HERE (2026-12-08):** portcls LANDED (master `156235aab8d`). usbhub3 is FLIPPED on
-`cpp-cluster-followup`: 0 rustc errors x3, links x3, DriverEntry's serial section identical to the
+**RESUME (2026-12-08, landed since):** portcls LANDED (master `156235aab8d`). usbhub3 LANDED too
+(`70e570213cf`): 0 rustc errors x3, links x3, DriverEntry's serial section identical to the
 C on all three smokes (rust-port-status's usbhub3 row); OWED past DriverEntry to "first UCX
 client". Same branch: cdrom/ucx01000's 30 const-vs-clang rows, the data-port DEVPROPKEY fix.
-Next: gate -> resend to merge-integrator (with the test-name count) -> tell control-plane it
-landed (it frees this tree's build dirs). Then the C tail, in order: cdrom, bootvid+framebuf,
-cdfs, pcix, drmk, uniata, acpi (staged outputs in `~/vibeos-rust-staging/ctail/`). Owed, tools:
+The C tail that was next (cdrom, bootvid+framebuf, cdfs, pcix, drmk, uniata, acpi) has no live C
+left in CMake (drmk `2a2036e1120`); pcix keeps a varargs shim. Owed, tools (not re-checked):
 kmdf-sys enumerator fact-seal gap; the cpp assembler hoists fn attributes onto unions; the
 resolver counts a method `fn X` as X's definition (usbhub3's DeviceConnected alias);
 typed_returns cannot restore `return Status` from a bare `return;`; sdk_macros `?:` arms of
@@ -329,7 +342,7 @@ three; `port cppapp` done only for shdocvw_sublib (233 fns to buy, 41 at $0).
   forwards module_lock/unlock/count to the host's `atl_rust::export_module_lock!()` pair
   (rendered in a host with extern classes; hand-added to rshell-rust, whose shellbars-rust
   guest now counts there).
-- **Phase 3: IN PROGRESS (2026-12-13).** Bought (Haiku, ledgers in
+- **Phase 3: DONE (flipped in `0c2d5b6aaf0`, merged 2026-12-18 in `10cd1293ddc`). As of 12-13:** Bought (Haiku, ledgers in
   ~/vibeos-rust-staging/port/<stem>/state.json): shellfind $0.17 (121 fns) + macros $0.0007,
   browseui $1.02 (38 units); no UNVERIFIED CONSTANTS in either (no AUDIT.md in any run).
   - shellfind-rust: integrated, crate-repaired, hand-fixed (banked), `port check` 0/0/0.
@@ -389,7 +402,7 @@ sendmail, ntobjshex, mmcshext. Then devmgr, ksproxy + the DirectShow DLLs, telne
 browseui (C++ part), framedyn, iernonce, shimgvw, tftpd, rshell. (explorer.exe is already
 Rust — don't requeue it.) iernonce and comdlg32's autocomp.cpp FLIPPED 2026-12-12 (winedlls11).
 
-- **framedyn is blocked on a missing mechanism, not on spend.** framedyn.spec exports 1,240
+- **framedyn: DONE, landed 2026-12-18 (`31a329b4fcd`). It was blocked on a missing mechanism:** framedyn.spec exports 1,240
   names; 435 are `CHString` members exported as `thiscall` under their GCC/Itanium symbol
   (`?AllocBuffer@CHString@@IAEXH@Z` -> `_ZN8CHString11AllocBufferEi`), which the C++ build
   defines. cppapp renders a class's methods as Rust methods, so the flip would export none of

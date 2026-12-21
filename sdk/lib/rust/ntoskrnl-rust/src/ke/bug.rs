@@ -86,7 +86,6 @@ extern "system" {
     static KdDebuggerEnabled: BOOLEAN;
     static KdPitchDebugger: BOOLEAN;
     static mut KdDebuggerNotPresent: BOOLEAN;
-    static mut KdDebuggerDataBlock: PVOID;
     static mut IopAutoReboot: BOOLEAN;
     #[cfg(target_arch = "aarch64")] static Arm64UartKernelBase: PVOID;
     fn RtlWalkFrameChain(Callers: *mut PVOID, Count: ULONG, Flags: ULONG) -> ULONG;
@@ -1348,7 +1347,8 @@ pub unsafe extern "system" fn KeBugCheckWithTf(
     }
 
     if KdPitchDebugger == 0 {
-        KdDebuggerDataBlock = &Context as *const _ as ULONG_PTR as PVOID;
+        // Declared as a pointer before, so this overwrote the block's list link, not SavedContext.
+        ntkrnl_sys::globals::KdDebuggerDataBlock.SavedContext = &Context as *const _ as ULONG_PTR as _;
     }
 
     if (BugCheckCode != MANUALLY_INITIATED_CRASH) && (KdDebuggerEnabled != 0) {

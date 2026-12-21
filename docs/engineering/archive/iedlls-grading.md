@@ -1,3 +1,5 @@
+> **Archived 2026-12-20** because ieframe and shdocvw are ported, graded equal to their C and on master (904e391c9db). Leftovers are in the roadmap ledger.
+
 # iedlls — ieframe / shdocvw port + cohab-flip grading
 
 Lane `iedlls` (worktree `vibeos-iedlls`, from master 3adaa8281bf) ports ieframe.dll (19 TUs,

@@ -41,6 +41,7 @@ const STAMPS: [&str; 2] = [
     ".cache/vibeos-build/artifact-identity.json",
     ".cache/vibeos-build/artifact-toolchain.json",
 ];
+const ARCHES: [&str; 3] = ["i386", "amd64", "arm64"];
 const TARGETS: &str = "sdk/lib/rust/target";
 const TOOLCHAIN: &str = ".build-tools/llvm-mingw";
 
@@ -129,6 +130,25 @@ fn lock(root: &Path, arch: &str) -> Result<File> {
     at(root, fs::create_dir_all(root))?;
     let path = root.join(format!("{arch}.lock"));
     at(&path, OpenOptions::new().create(true).read(true).append(true).open(&path))
+}
+
+/// This worktree's seed lock: `--seed` holds it alone while it copies a build in and redates
+/// the sources, `check` and `check-tooling` share it while they run. Waits, and says what for.
+pub fn worktree_lock(repo: &Path, shared: bool) -> Result<File> {
+    let root = repo.join(".cache/vibeos-build");
+    let f = lock(&root, "worktree-seed")?;
+    let free = if shared { f.try_lock_shared() } else { f.try_lock() };
+    match free {
+        Ok(()) => return Ok(f),
+        Err(std::fs::TryLockError::WouldBlock) => {}
+        Err(std::fs::TryLockError::Error(e)) => return Err(format!("{}: {e}", root.display())),
+    }
+    println!(
+        "[seed] waiting for {} in this worktree to finish",
+        if shared { "a `build --seed` that is copying files" } else { "`check` or `check-tooling`, which --seed would disturb," }
+    );
+    at(&root, if shared { f.lock_shared() } else { f.lock() })?;
+    Ok(f)
 }
 
 fn toolchain(repo: &Path) -> Result<String> {
@@ -236,9 +256,14 @@ pub fn publish_landed(repo: &Path, arch: &str, gated: bool, root: &Path, store: 
 }
 
 /// Start this worktree's `arch` build from the published one. The caller holds the build
-/// dir's lock. Every refusal comes before anything is written.
+/// dir's lock. Every refusal comes before anything is written. Headers-only output, of any
+/// arch, is discarded first: `check` makes it in a worktree that has built nothing, and it
+/// would both block the seed and, read as another build, keep the sources' new dates and so
+/// rebuild everything. `check` makes it again.
 pub fn provision(repo: &Path, arch: &str, root: &Path, store: &Path) -> Result<Value> {
-    if let Some(have) = trees(repo, arch)?.first() {
+    let _tree = worktree_lock(repo, false)?;
+    let light: Vec<&str> = ARCHES.into_iter().filter(|a| headers_only(repo, a)).collect();
+    if let Some(have) = trees(repo, arch)?.first().filter(|_| !light.contains(&arch)) {
         return Err(format!("{} already exists; --seed only starts a build that is not there", have.display()));
     }
     let held = lock(root, arch)?;
@@ -262,8 +287,15 @@ pub fn provision(repo: &Path, arch: &str, root: &Path, store: &Path) -> Result<V
     if toolchain(repo)? != text("toolchain")? {
         return Err(format!("the published build used the toolchain {}", text("toolchain")?));
     }
+    let published: Vec<PathBuf> = serde_json::from_value(record["trees"].clone()).map_err(|e| e.to_string())?;
+    for a in &light {
+        for tree in trees(repo, a)? {
+            let path = repo.join(tree);
+            at(&path, fs::remove_dir_all(&path))?;
+        }
+    }
     let alone = !others(repo)?;
-    let trees: Vec<PathBuf> = serde_json::from_value(record["trees"].clone()).map_err(|e| e.to_string())?;
+    let trees = published;
     let made = (|| {
         clone_trees(&seed, repo, &trees)?;
         // That build's receipt: nothing has been built here yet.
@@ -289,7 +321,7 @@ pub fn provision(repo: &Path, arch: &str, root: &Path, store: &Path) -> Result<V
             return Err(format!("the snapshot has {} store archives, but only {archives} are still there", record["archives"]));
         }
         let (dated, changed) = date_sources(repo, commit, alone)?;
-        Ok(json!({"commit": commit, "trees": trees.len(), "archives": archives, "repointed": moved, "unchanged": dated, "changed": changed}))
+        Ok(json!({"commit": commit, "trees": trees.len(), "archives": archives, "repointed": moved, "unchanged": dated, "changed": changed, "headers_only_discarded": light}))
     })();
     if made.is_err() {
         // All of it ours: `trees` found none of these before the clone.
@@ -300,9 +332,13 @@ pub fn provision(repo: &Path, arch: &str, root: &Path, store: &Path) -> Result<V
     made
 }
 
+fn headers_only(repo: &Path, arch: &str) -> bool {
+    repo.join(format!("build-{arch}")).join(vibeos_build::cli_build_entry::HEADERS_ONLY_MARK).is_file()
+}
+
 /// Does this worktree hold build outputs of any arch?
 fn others(repo: &Path) -> Result<bool> {
-    for arch in ["i386", "amd64", "arm64"] {
+    for arch in ARCHES {
         if !trees(repo, arch)?.is_empty() {
             return Ok(true);
         }
@@ -422,6 +458,24 @@ mod tests {
     fn run(repo: &Path, args: &[&str]) {
         let id = ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false"];
         git(repo, &[&id[..], args].concat()).unwrap();
+    }
+    #[test]
+    fn a_seed_and_check_tooling_wait_for_each_other() {
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = tmp.path().to_path_buf();
+        let (one, two) = (worktree_lock(&repo, true).unwrap(), worktree_lock(&repo, true).unwrap());
+        let (tx, rx) = std::sync::mpsc::channel();
+        let seed = std::thread::spawn(move || {
+            let held = worktree_lock(&repo, false).unwrap();
+            tx.send(()).unwrap();
+            held.unlock().unwrap();
+        });
+        assert!(rx.recv_timeout(Duration::from_millis(200)).is_err(), "the seed must wait for both readers");
+        one.unlock().unwrap();
+        assert!(rx.recv_timeout(Duration::from_millis(200)).is_err(), "one reader is left");
+        two.unlock().unwrap();
+        rx.recv().unwrap();
+        seed.join().unwrap();
     }
     /// A repo, its i386 build at HEAD, and a second worktree of the same commit. On this
     /// checkout's filesystem: /tmp may not be able to reflink.
@@ -553,6 +607,22 @@ mod tests {
         assert_eq!(provision(&b, "i386", &seeds, &seeds.join("store")).unwrap()["unchanged"], 0);
         assert_eq!(mtime(&b.join("src/a.c")), before);
         assert!(mtime(&b.join("lib/c.c")) > mtime(&b.join("build-i386/a.o")));
+    }
+
+    #[test]
+    fn headers_only_output_gives_way_to_a_seed_and_costs_it_nothing() {
+        let (_tmp, a, b, seeds) = lanes();
+        publish(&a, "i386", &seeds, &seeds.join("store")).unwrap();
+        for arch in ["i386", "amd64"] {
+            write(&b, &format!("build-{arch}/{}", vibeos_build::cli_build_entry::HEADERS_ONLY_MARK), "");
+            write(&b, &format!("build-{arch}/sdk/x.h"), "header");
+        }
+        write(&b, "sdk/lib/rust/target/cell-link-v1-amd64-0/out", "amd64");
+        let got = provision(&b, "i386", &seeds, &seeds.join("store")).unwrap();
+        assert_eq!(got["headers_only_discarded"], json!(["i386", "amd64"]));
+        assert!(b.join("build-i386/a.o").exists() && !b.join("build-i386/sdk/x.h").exists());
+        assert!(!b.join("build-amd64").exists() && !b.join("sdk/lib/rust/target/cell-link-v1-amd64-0").exists());
+        assert_eq!(mtime(&b.join("src/a.c")), OLD, "dated as if nothing else was here");
     }
 
     #[test]

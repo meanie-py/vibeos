@@ -1,5 +1,12 @@
 # Wine upstream intake: translate current Wine, not ReactOS's copy
 
+**Status (2026-12-20):** Phase 1's tools are in use (`wine_gap.py`, `wine_pin.py`: `63b42729660`, `3f067e2bca8`).
+Phase 2 is not started: nothing in `vendor.yaml` or `port_audit` carries an intake flag. Phase 3 is running,
+module by module at Wine 11.23 (for example sxs `1cc5f4bdcb2`, wmic `c5498c2ae18`, riched20 `a9f9aaab045`).
+Owner: upstream-sync for Phase 3, whose plan is now
+[active-lanes/upstream-sync-plan.md](active-lanes/upstream-sync-plan.md); none for Phase 2.
+**Next:** Phase 2's pilot DLL.
+
 **Decided 2026-10-12 (user).** Upstream Wine becomes the source of truth for everything
 Wine-derived. We translate the latest Wine, not the copy ReactOS synced. DLLs ReactOS never
 pulled in come in as vendored C *intake* and are translated from there. Long term, Wine is
