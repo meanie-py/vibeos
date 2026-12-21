@@ -60,7 +60,7 @@ fn main() {
     }
     link
         .rust_staticlib("d3dwine-rust")
-        .c_from_compile_db("d3dwine_shims", &["dll/directx/wine/wined3d/rust_cohab_stub.c", "dll/directx/wine/wined3d/rust_varargs_shim.c"])
+        .c_from_compile_db("d3dwine_shims", &["dll/directx/wine/wined3d/rust_cohab_stub.c"])
         .rc("dll/directx/wine/wined3d/resource.rc", rc_includes, rc_flags, rc_defines)
         .rc("dll/directx/wine/wined3d/version.rc", rc_includes, rc_flags, rc_defines)
         .spec2def("dll/directx/wine/wined3d/wined3d.spec", "d3dwine.dll")

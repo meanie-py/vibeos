@@ -48,7 +48,7 @@ include(c_oracle.cmake)  # the pre-flip C as <target>_c: python -m rustconv.c_or
 # propbag.cpp  # replaced by Rust (sdk/lib/rust/shlwapi_shims-rust/src/shlwapi_shims/propbag_cpp_h.rs)
 # utils.cpp  # replaced by Rust (sdk/lib/rust/shlwapi_shims-rust/src/shlwapi_shims/utils_cpp_h.rs)
 # Only the generated C shims still compile, in an OBJECT library whose compile the cargo link replays.
-add_library(shlwapi_shims OBJECT rust_cohab_stub.c rust_varargs_shim.c)
+add_library(shlwapi_shims OBJECT rust_cohab_stub.c)
 target_link_libraries(shlwapi_shims PRIVATE uuid wine cpprt libuser32 libgdi32 libadvapi32 libwininet libmsvcrt libkernel32 libntdll)
 target_compile_definitions(shlwapi_shims PRIVATE UNICODE _UNICODE)
 target_include_directories(shlwapi_shims BEFORE PRIVATE

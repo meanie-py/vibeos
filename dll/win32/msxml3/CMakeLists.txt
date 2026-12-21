@@ -66,7 +66,7 @@ add_idl_headers(saxreader_extensions_idlheader saxreader_extensions.idl)
 # The C still compiled, in an OBJECT library whose compile the cargo link replays.
 # How cmake compiled the target's sources, now on the OBJECT libraries.
 # Generated inputs those compiles read, ordered before them.
-add_library(msxml3_shims OBJECT rust_cohab_stub.c rust_varargs_shim.c)
+add_library(msxml3_shims OBJECT rust_cohab_stub.c)
 target_link_libraries(msxml3_shims PRIVATE libxml2 iconv-static uuid wine wine_dll_register zlib liblibxslt liburlmon libws2_32 libshlwapi libbcrypt liboleaut32 libole32 libuser32 libmsvcrt libkernel32 libntdll)
 if(CMAKE_C_COMPILER_ID STREQUAL "Clang")
     target_compile_options(msxml3_shims PRIVATE -Wno-incompatible-function-pointer-types)

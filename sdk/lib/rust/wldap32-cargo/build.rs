@@ -45,7 +45,6 @@ fn main() {
 
     Linker::new(target_json)
         .rust_staticlib("wldap32-rust")
-        .c_from_compile_db("wldap32_shims", &["dll/win32/wldap32/rust_varargs_shim.c"])
         .rc("dll/win32/wldap32/wldap32.rc", rc_includes, rc_flags, rc_defines)
         .spec2def("dll/win32/wldap32/wldap32.spec", "wldap32.dll")
         .spec_stubs()

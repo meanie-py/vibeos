@@ -64,7 +64,7 @@ fn main() {
     }
     link
         .rust_staticlib("msxml3-rust")
-        .c_from_compile_db("msxml3_shims", &["dll/win32/msxml3/rust_cohab_stub.c", "dll/win32/msxml3/rust_varargs_shim.c"])
+        .c_from_compile_db("msxml3_shims", &["dll/win32/msxml3/rust_cohab_stub.c"])
         .whole_c_objects("msxml3_shims")
         .rc("dll/win32/msxml3/version.rc", rc_includes, rc_flags, rc_defines)
         .spec2def("dll/win32/msxml3/msxml3.spec", "msxml3.dll")

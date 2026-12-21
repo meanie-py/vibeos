@@ -7375,8 +7375,8 @@ had shipped); `debugstr_w(x)` is a NULL-returning shim here and a live `%s` faul
 wide string with `%S`; when a script rewrites the format argument, scope "strip the trailing cast" to
 *inside* the macro invocation (file-wide it ate the first half of `as *const u8 as *const i8`).
 To DEFINE a varargs function, `rustconv port integrate` writes the pair: an `F_v` twin reading `VaArgs`
-and a generated `rust_varargs_shim.c` trampoline in primitive C types (`variadic_shim.py`; add the shim
-to the cohab CMake list).
+and a varargs-rust `va_entry!` thunk in the crate's `src/va_entries.rs` (`variadic_shim.py` through
+`tools/codegen va-entries`, which also converts an older module's generated `rust_varargs_shim.c`).
 
 **A printf-style callee can take varargs on stable Rust: declare the slots as fixed parameters.** Stable
 cannot *define* a C-variadic (`c_variadic` is nightly), which is why `freeldr-rust`'s `DbgPrint2`/
