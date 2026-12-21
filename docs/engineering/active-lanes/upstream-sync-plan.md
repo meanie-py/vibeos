@@ -368,12 +368,15 @@ is a lead.
       before EVENTPROC); msg 23,027 -> 29,946 checks, 987 -> 598 failures; win 61,314 checks,
       180 failures. d3dwinetest32 run `20261221-072119-4Ojazn`: no WoW64 callback gaps
       (callback 4 was 2,114 lines).
-      Next: user32 `input` crashes under WoW64 (c0000005, no marshaller line); callback 9
-      (GETCHARSETINFO, once in user32hooks32); why d3d11 (the sweep's one timeout), dxgi and
-      d3drm's main test crash; the 107 winevent sequence mismatches in msg, against a native
-      amd64 run of the same tests. Owed (rustconv/codegen): move the message-table callback
-      pairs (WowCbDown_/WowCbUp_) and their callers in wow64_callback.rs/wow64_manual.rs to the
-      safe tables, which retires 14 unsafe fns.
+      Done 2026-12-21: the `input` crash was user32's Rust GetPointerInfo zero-filling the
+      test's deliberate 0xdeadbeef (it synthesised a mouse frame; Windows fails while mouse
+      input is not promoted to a pointer), not WoW64: input now runs 5,374 checks. Callback 9
+      (GETCHARSETINFO) crosses verbatim (36 bytes at both widths). The message-table callback
+      pairs moved to the safe tables (wow64-rust unsafe 1149 -> 1129). user32hooks32 run
+      `20261221-113000-yPV9Bl`: no WoW64 marshaller lines at all; win 61,314/180, input
+      5,374/407, msg 29,956/590.
+      Next: why d3d11 (the sweep's one timeout), dxgi and d3drm's main test crash; the 107
+      winevent sequence mismatches in msg, against a native amd64 run of the same tests.
       Done when: both probes show no WoW64 marshaller lines, and each fixed row is out of the
       wow64_thunk_coverage baseline.
   - ReactOS commits past the cursor (539b424a612..d352c31cca0, 49 commits): STARTED 2026-12-19.

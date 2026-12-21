@@ -1237,6 +1237,24 @@ unsafe extern "C" fn Wow64pUserCallbackCommon(Index: ULONG, Arg: PVOID, Len: ULO
                     break 'sw;
                 }
 
+                9 => {
+                    /* GETCHARSETINFO: GET_CHARSET_INFO { LCID Locale; CHARSETINFO Cs; } holds
+                     * no pointer, so it is 36 bytes at both widths (4 + 2*4 + FONTSIGNATURE's
+                     * 6*4) and crosses verbatim; the reply's default arm copies it back the
+                     * same way. Any other length means the layout moved: fail loud. */
+                    const GET_CHARSET_INFO_SIZE: ULONG = 36;
+                    if Arg.is_null() || Len != GET_CHARSET_INFO_SIZE {
+                        DbgPrint(
+                            b"[WOW64CB] GETCHARSETINFO len %lu != 36 \xE2\x80\x94 failing loud\n\0" as *const u8
+                                as PCSTR,
+                            Len,
+                        );
+                        break 'sw;
+                    }
+                    Wow64pEnterGuestCallback(core::ptr::addr_of_mut!(Frame), Index, Arg, Len);
+                    break 'sw;
+                }
+
                 3 | 11 | 12 => {
                     /* LOADDEFAULTCURSORS / SETWNDICONS / DELIVERUSERAPC: flat 4-byte payload. */
                     let mut Flat: ULONG = if !Arg.is_null() {
