@@ -135,6 +135,20 @@ def store_publish(store: Path, key: str, built: Path) -> None:
             staging.rmdir()
 
 
+def record_build(store: Path, key: str, repo: Path, started: float) -> None:
+    """One line per compile (cli_check.rs record_lint_build)."""
+    row = {
+        "key": key,
+        "repo": str(repo),
+        "started_s": int(started),
+        "seconds_with_queue": int(time.time() - started),
+        "door": "python",
+    }
+    store.mkdir(parents=True, exist_ok=True)
+    with (store / ".builds.jsonl").open("a") as log:
+        log.write(json.dumps(row) + "\n")
+
+
 def ensure(repo: Path) -> Path:
     source = repo / "tools/vibeos-lint"
     codegen = repo / "tools/vibeos-codegen"
@@ -205,6 +219,7 @@ def ensure(repo: Path) -> Path:
             "--target-dir",
             str(build),
         ]
+        started = time.time()
         cp = subprocess.run(cmd, cwd=repo, env=env, capture_output=True, text=True)
         artifact = build / "release/vibeos-lint"
         if cp.returncode or not artifact.is_file():
@@ -222,6 +237,7 @@ def ensure(repo: Path) -> Path:
         finally:
             temporary.unlink(missing_ok=True)
         if store is not None:
+            record_build(store, key, repo, started)
             store_publish(store, key, target)
     return target
 

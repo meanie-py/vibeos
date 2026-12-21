@@ -4,6 +4,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -568,6 +569,15 @@ def test_freeldr_size_fails_even_a_non_strict_build(tmp_path, monkeypatch):
     assert seen["freeldr_size"] is True
     assert {n for n, s in seen.items() if s} == {"freeldr_size", "boot_drivers_installed"}
     assert set(seen) == set(names)
+
+
+def test_each_compile_is_recorded_by_its_source_key(tmp_path: Path) -> None:
+    store = tmp_path / "store"
+    for key in ("k1", "k2"):
+        rustlints.record_build(store, key, tmp_path / "wt", time.time() - 5)
+    rows = [json.loads(line) for line in (store / ".builds.jsonl").read_text().splitlines()]
+    assert [r["key"] for r in rows] == ["k1", "k2"]
+    assert rows[0]["repo"] == str(tmp_path / "wt") and rows[0]["seconds_with_queue"] >= 5
 
 
 def test_the_lint_bin_store_round_trips_and_refuses_a_damaged_entry(tmp_path: Path) -> None:

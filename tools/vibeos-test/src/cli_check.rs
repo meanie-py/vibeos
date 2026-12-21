@@ -218,6 +218,7 @@ pub fn lint_binary(repo: &Path) -> Result<PathBuf> {
     ] {
         cmd.env_remove(k);
     }
+    let started = std::time::SystemTime::now();
     let out = cmd.output()?;
     let artifact = build.join("release/vibeos-lint");
     if !out.status.success() || !artifact.is_file() {
@@ -243,6 +244,7 @@ pub fn lint_binary(repo: &Path) -> Result<PathBuf> {
     let _ = fs::remove_file(&temporary);
     result?;
     if let Some(store) = &store {
+        record_lint_build(store, &key, repo, started)?;
         lint_store_publish(store, &key, &target)?;
     }
     Ok(target)
@@ -263,8 +265,23 @@ fn lint_store() -> Option<PathBuf> {
     }
 }
 
-/// Keep this many binaries, most recently used first.
-const LINT_STORE_KEEP: usize = 8;
+/// Keep this many binaries (about 23 MB each), most recently used first. At 8, with about
+/// 100 compiles a day, 29 worktrees ran 22 different linters and the store held 5 of them
+/// (2026-12-21), so a lane coming back to an older one compiled it again.
+const LINT_STORE_KEEP: usize = 100;
+
+/// One line per compile, `<store>/.builds.jsonl`: the fingerprint of the sources it built
+/// (uncommitted edits included), the worktree, when it started and how long it took, queue
+/// included. A repeated key is a compile the store should have saved.
+fn record_lint_build(store: &Path, key: &str, repo: &Path, started: std::time::SystemTime) -> Result<()> {
+    let at = started.duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs();
+    let took = started.elapsed().unwrap_or_default().as_secs();
+    let row = json!({"key": key, "repo": repo, "started_s": at, "seconds_with_queue": took, "door": "rust"});
+    fs::create_dir_all(store)?;
+    let mut log = fs::File::options().create(true).append(true).open(store.join(".builds.jsonl"))?;
+    std::io::Write::write_all(&mut log, format!("{row}\n").as_bytes())?;
+    Ok(())
+}
 
 fn sha256_file(p: &Path) -> Result<String> {
     Ok(format!("{:x}", Sha256::digest(fs::read(p)?)))
@@ -1571,11 +1588,19 @@ mod tests {
         assert!(e.message.contains("does not match its digest"), "{}", e.message);
         assert_eq!(fs::read_to_string(b.join("vibeos-lint")).unwrap(), "built in a", "target untouched");
 
+        let started = std::time::SystemTime::now() - Duration::from_secs(5);
+        record_lint_build(&store, "k1", &a, started).unwrap();
+        record_lint_build(&store, "k1", &b, started).unwrap();
         for i in 0..LINT_STORE_KEEP + 3 {
             lint_store_publish(&store, &format!("n{i}"), &a.join("vibeos-lint")).unwrap();
             std::thread::sleep(Duration::from_millis(5));
         }
-        assert_eq!(fs::read_dir(&store).unwrap().count(), LINT_STORE_KEEP);
+        assert_eq!(fs::read_dir(&store).unwrap().count(), LINT_STORE_KEEP + 1, "and the build log");
+        let log = fs::read_to_string(store.join(".builds.jsonl")).unwrap();
+        let rows: Vec<Value> = log.lines().map(|l| serde_json::from_str(l).unwrap()).collect();
+        assert_eq!(rows.len(), 2, "pruning keeps the build log");
+        assert!(rows.iter().all(|r| r["key"] == "k1" && r["seconds_with_queue"].as_u64() >= Some(5)));
+        assert_ne!(rows[0]["repo"], rows[1]["repo"]);
         let _ = fs::remove_dir_all(dir);
     }
 
