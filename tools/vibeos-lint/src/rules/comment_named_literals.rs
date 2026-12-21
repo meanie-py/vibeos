@@ -173,8 +173,10 @@ fn crate_units(root: &Path, metas: &[(PathBuf, &str)]) -> Result<Vec<CrateUnit>,
                 return None;
             }
             let tus = cvc::twin_tus(root, &krate, &src, metas, &flips);
-            let unicode = std::fs::read_to_string(src.join("prelude.rs"))
-                .is_ok_and(|t| t.contains("// ==== port resolve: UNICODE TCHAR family"));
+            let unicode = cvc::module_is_unicode(
+                dir,
+                &std::fs::read_to_string(src.join("prelude.rs")).unwrap_or_default(),
+            );
             Some(CrateUnit {
                 krate,
                 sites,

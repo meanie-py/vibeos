@@ -91,6 +91,7 @@ pub const ACTIVATION_CONTEXT_SECTION_GLOBAL_OBJECT_RENAME_TABLE: ULONG = 8;
 pub const ACTIVATION_CONTEXT_SECTION_CLR_SURROGATES: ULONG = 9;
 // winnt_old.h:1130 — was 16 here; only an internal entity kind, but keep it the C value.
 pub const ACTIVATION_CONTEXT_SECTION_APPLICATION_SETTINGS: ULONG = 10;
+pub const ACTIVATION_CONTEXT_SECTION_WINRT_ACTIVATABLE_CLASSES: ULONG = 12; // winnt_old.h:1136
 pub const ACTIVATION_CONTEXT_SECTION_KEYED_DATA: ULONG = 0;
 
 // ── ACTIVATION_CONTEXT_INFO_CLASS (winnt_old.h) ─────────────────────
@@ -419,11 +420,29 @@ pub struct wndclass_redirect_data {
     pub module_offset: ULONG,
 }
 
+// ACTIVATION_CONTEXT_DATA_DLL_REDIRECTION{,_PATH_SEGMENT} + flags (winnt_old.h:1139, 4472).
+// The DLL-redirect section stores this record; a `loadFrom` path follows it as
+// one path segment.
+pub const ACTIVATION_CONTEXT_DATA_DLL_REDIRECTION_PATH_INCLUDES_BASE_NAME: ULONG = 1;
+pub const ACTIVATION_CONTEXT_DATA_DLL_REDIRECTION_PATH_OMITS_ASSEMBLY_ROOT: ULONG = 2;
+pub const ACTIVATION_CONTEXT_DATA_DLL_REDIRECTION_PATH_EXPAND: ULONG = 4;
+pub const ACTIVATION_CONTEXT_DATA_DLL_REDIRECTION_PATH_SYSTEM_DEFAULT_REDIRECTED_SYSTEM32_DLL: ULONG = 8;
+
 #[repr(C)]
-pub struct dllredirect_data {
-    pub size: ULONG,
-    pub unk: ULONG,
-    pub res: [DWORD; 3],
+pub struct ACTIVATION_CONTEXT_DATA_DLL_REDIRECTION {
+    pub Size: ULONG,
+    pub Flags: ULONG,
+    pub TotalPathLength: ULONG,
+    pub PathSegmentCount: ULONG,
+    pub PathSegmentOffset: ULONG,
+}
+// The draft's name for the same record (older Wine's `struct dllredirect_data`).
+pub type dllredirect_data = ACTIVATION_CONTEXT_DATA_DLL_REDIRECTION;
+
+#[repr(C)]
+pub struct ACTIVATION_CONTEXT_DATA_DLL_REDIRECTION_PATH_SEGMENT {
+    pub Length: ULONG,
+    pub Offset: ULONG,
 }
 
 #[repr(C)]
@@ -505,6 +524,15 @@ pub struct progidredirect_data {
     pub clsid_offset: ULONG,
 }
 
+#[repr(C)]
+pub struct activatable_class_data {
+    pub size: ULONG,
+    pub unk: DWORD,
+    pub module_len: DWORD,
+    pub module_offset: DWORD,
+    pub threading_model: DWORD,
+}
+
 // ── entity (tagged union over redirect kinds) ───────────────────────
 
 #[repr(C)]
@@ -578,6 +606,13 @@ pub struct entity_settings {
 }
 
 #[repr(C)]
+#[derive(Clone, Copy)]
+pub struct entity_activatable_class {
+    pub name: *mut WCHAR,
+    pub threading_model: DWORD,
+}
+
+#[repr(C)]
 pub union entity_u {
     pub typelib: entity_typelib,
     pub comclass: entity_comclass,
@@ -585,6 +620,7 @@ pub union entity_u {
     pub class: entity_class,
     pub clrsurrogate: entity_clrsurrogate,
     pub settings: entity_settings,
+    pub activatable_class: entity_activatable_class,
 }
 
 #[repr(C)]
@@ -603,6 +639,7 @@ pub struct entity_array {
 #[repr(C)]
 pub struct dll_redirect {
     pub name: *mut WCHAR,
+    pub load_from: *mut WCHAR,
     pub hash: *mut WCHAR,
     pub entities: entity_array,
 }
@@ -637,6 +674,7 @@ pub const SERVERREDIRECT_SECTION: DWORD = 8;
 pub const IFACEREDIRECT_SECTION: DWORD = 16;
 pub const CLRSURROGATES_SECTION: DWORD = 32;
 pub const PROGIDREDIRECT_SECTION: DWORD = 64;
+pub const ACTIVATABLE_CLASS_SECTION: DWORD = 128;
 
 // ── ASSEMBLY_STORAGE_MAP (__REACTOS__ fields of ACTIVATION_CONTEXT) ──
 #[repr(C)]
@@ -683,6 +721,7 @@ pub struct ACTIVATION_CONTEXT {
     pub wndclass_section: *mut strsection_header,
     pub dllredirect_section: *mut strsection_header,
     pub progid_section: *mut strsection_header,
+    pub activatable_class_section: *mut strsection_header,
     pub tlib_section: *mut guidsection_header,
     pub comserver_section: *mut guidsection_header,
     pub ifaceps_section: *mut guidsection_header,
@@ -752,4 +791,6 @@ const _: () = assert!(core::mem::size_of::<ifacepsredirect_data>() == 68);
 const _: () = assert!(core::mem::size_of::<clrsurrogate_data>() == 40);
 const _: () = assert!(core::mem::size_of::<clrclass_data>() == 44);
 const _: () = assert!(core::mem::size_of::<progidredirect_data>() == 12);
+const _: () = assert!(core::mem::size_of::<activatable_class_data>() == 20);
+const _: () = assert!(core::mem::size_of::<ACTIVATION_CONTEXT_DATA_DLL_REDIRECTION_PATH_SEGMENT>() == 8);
 const _: () = assert!(core::mem::size_of::<COMPATIBILITY_CONTEXT_ELEMENT>() == 20);

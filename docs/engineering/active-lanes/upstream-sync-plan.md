@@ -3,6 +3,10 @@
 **Worktree** `/home/curi/Projects/os-playground/vibeos-upstream-sync` · **branch** `upstream-sync`
 · written 2026-09-20 by the control plane · **owner: the user**
 
+**Status (2026-12-20):** in progress. The Tier-5 queue has landed, so condition (a) of the C baseline is met. No
+baseline tag exists yet. **Next:** `ledger`/`advance`, then `map.toml` and `baseline.toml` (§4 step 4), then the
+tag. **Done when** the flipped C is deleted (§4 step 7).
+
 ## THE PLAN FROM HERE (2026-12-18): a C baseline, then sync by porting diffs
 
 The kernel and core user mode are about 99% Rust, so deleting the C is next. Until now this lane kept
@@ -29,7 +33,7 @@ Wine-derived directory is skipped, because Wine is the source for that code.
 
 - **Tag:** `c-baseline-<date>` on a `master` merge commit. The integrator lands that commit; the user creates the tag after reviewing this plan.
 - **Conditions before tagging:**
-  - (a) The current Tier-5 queue has landed. That is this branch's sxs/ntdsapi/pdh/xcopy/wmic batch, plus riched20 and shlwapi.
+  - (a) The current Tier-5 queue has landed. That is this branch's sxs/ntdsapi/pdh/xcopy/wmic batch, plus riched20 and shlwapi. **Met:** sxs `1cc5f4bdcb2`, wmic `c5498c2ae18`, ntdsapi/pdh/xcopy `cd38e958650`, riched20 `a9f9aaab045`, shlwapi `dae04a12c24`.
   - (b) A `wine_pin sweep` has recorded where each Wine module's **Rust** stands (see the cursor rule below).
   - (c) The manifest below is generated and committed in the tagged commit.
 - **ReactOS cursor at the baseline:** `539b424a612` (2026-12-02, "[NTUSER] KbdCheckKeyNames: Fix crash (#9903)"). This is `merge-base(master, upstream/master)` after the upstream-sync-2 merge. The baseline's ReactOS C is upstream at that commit plus our edits.
@@ -119,12 +123,15 @@ The four blockers, ranked:
    - `vibeos-lint/src/lib.rs` collects twins from git ls-files and skips a missing file (`NotFound => {}`). Twenty `needs_c_twins` rules and about seventeen direct-source rules would then pass with nothing to check.
    - Only `const_vs_clang`, `struct_vs_clang` and `comment_named_literals` fail visibly.
    - Fix: twins are read from the oracle root. In addition, a flipped module that has no twin is a finding, never a silent pass. This must land **before** the first deletion.
-4. **`port_audit` coverage** (`port_audit.rs` reads twin line counts from disk). The headline translation percentage would collapse to about 0. Fix: freeze each module's twin line count into the baseline manifest.
+4. **`port_audit` coverage** (`port_audit.rs` reads twin line counts from disk). The headline translation percentage would collapse to about 0. Fix: stop dividing by it and report live C only (see the prerequisite below), so there is nothing to freeze.
 
 **Prerequisites with owners.** No C is deleted until both have landed:
 
-- **Blocker 3:** a missing twin for a flipped module becomes a finding, and the twin root comes from `VIBEOS_C_ORACLE_ROOT`. Owner: **lint-rs**. Filed in `tooling-rust-plan.md` under "Owed lint fixes".
-- **Blocker 4:** port_audit's coverage is restated as **live C per surface, with 0 as the goal**. It is counted from link evidence: a TU counts only if a livecd/bootcd link reads its archive. It needs no twin denominator, so deleting flipped C cannot move it. Owner: **CRT** (queued 2026-12-18), with a fixture test that removes an out-of-build .c and checks the number does not move.
+- **Blocker 3:** a missing twin for a flipped module becomes a finding, and the twin root comes from `VIBEOS_C_ORACLE_ROOT`. Owner: **lint-rs**. The rule is DONE: `scan_missing_c_twin` (`twin-oracle-root @ 3f3574ae207`) is on master as of `1ad456c6f4a`. Still open under this blocker:
+  - Before each deletion: regenerate the registry (`tools/codegen cohab-registry`), so every flipped file is recorded, and have its C in the tree `VIBEOS_C_ORACLE_ROOT` names. `upstream oracle`, which makes that tree, is NOT built yet (step 6).
+  - Eight rules have not been compared with the C deleted, so a deletion must not rely on them until they are: `clib_recipes_fresh`, `cmake_linked_modules`, `scan_cmake_linked_rust`, `scan_comment_named_literals`, `scan_const_vs_clang`, `scan_mingw_c_vtable`, `scan_struct_vs_clang`, `verify_signatures`. **lint-rs** is comparing them, with the flipped C exported from git into a temporary tree; this stays a condition until those results are in.
+  - Acceptance test for `upstream oracle` (this lane): `check` against the tree it makes gives the same findings as against the C in the repo.
+- **Blocker 4:** port_audit's coverage is restated as **live C per surface, with 0 as the goal**. It is counted from link evidence: a TU counts only if a livecd/bootcd link reads its archive. It needs no twin denominator, so deleting flipped C cannot move it. Owner: **CRT**. DONE: `51cd088dc4e`, on master in batch 466 (`1ad456c6f4a`); its test adds and deletes an out-of-build .c and requires byte-identical `--json`.
 
 **Status of the tool.** `tools/codegen upstream fetch|pending|show` exists (2026-12-18):
 - The clones are 111M (ReactOS) and 129M (Wine) under `~/.cache/vibeos/upstream/`, and fetching both takes about 5 minutes.
@@ -153,11 +160,11 @@ Smaller items:
 ### 4. Order of work
 
 1. This plan (review).
-2. The Tier-5 queue lands: riched20, shlwapi, then this batch.
-3. `upstream fetch`/`pending`/`show` in Rust, checked against `upstream_triage.py` and `wine_pin` on the current tree.
+2. The Tier-5 queue lands: riched20, shlwapi, then this batch. **Done 2026-12-19** (§1).
+3. **Built 2026-12-18** (`04cb745180e`): `upstream fetch`/`pending`/`show` in Rust, checked against `upstream_triage.py` and `wine_pin` on the current tree.
 4. `map.toml` + `baseline.toml` generated; ledger seeded with the owed drift.
 5. Tag.
-6. `upstream oracle` + `VIBEOS_C_ORACLE_ROOT` through c_oracle.cmake, the difftest crates and vibeos-lint's twin index. The "flipped module without a twin is a finding" rule comes first, so nothing goes quiet. port_audit line counts are frozen.
+6. `upstream oracle` + `VIBEOS_C_ORACLE_ROOT` through c_oracle.cmake, the difftest crates and vibeos-lint's twin index. The "flipped module without a twin is a finding" rule comes first, so nothing goes quiet.
 7. Delete flipped C module by module. Each deletion is gated on its module's oracles passing from the temp root, with `check` showing the same finding count before and after.
 
 ---
@@ -234,7 +241,7 @@ is a lead.
     `/tmp/claude-1000/s/609209636234/scratchpad/msi-commits/` (scratch; regenerate from the GitLab
     commits API with `path=dlls/msi/<file>` since 2025-01-20 if it is gone).
 - **msi DONE**: custom.c (`cd281156aac`) and dialog.c (`2c7938807d3`) followed; see the Tier-5 entry.
-- **sxs DONE** at wine-11.23 (Rust + oracle C); ddraw confirmed current. See the Tier-5 entries. Next: wmic, shlwapi, pdh, xcopy, ntdsapi, riched20.
+- **sxs DONE** at wine-11.23 (Rust + oracle C); ddraw confirmed current. See the Tier-5 entries. wmic, shlwapi, pdh, xcopy, ntdsapi and riched20 followed and have landed (§1).
 - **Tooling:** `vibeos-cli land` lists added lint-baseline rows (`9d700f1394f`), the integrator's ask from batch 433.
 - **DONE, port resolve (2026-12-19):**
   - A bare `assert!` in a const context is spelled `core::assert!` wherever the prelude forwards
@@ -287,15 +294,27 @@ is a lead.
     `scan_guard_compares_own_error` now catches it.
   - ~~36 `?` drift rows~~ By 2026-12-19 these were 174 UNLOCATED rows; now 34. The drift tool reads a
     target's `BODY_CRATE`, and an unlocated file is listed only if upstream changed it since the
-    first Rust landed. Owed: regenerate `flipped-drift-queue.md` on a quiet host (the scan takes
-    over 100 CPU-minutes) and read the rest of the 34.
+    first Rust landed. `flipped-drift-queue.md` regenerated 2026-12-19 (13 minutes at low
+    priority): 465 files, 33 UNLOCATED, all 33 read: nothing to port.
   - ~~crate-repair glob-mask guard~~ DONE 2026-12-19: a failed glob import stops the run as
     `masked`, and `port check` now sees grouped and E0433 globs too.
   - `port resolve` slowness: PARTLY DONE 2026-12-19. The tree harvest (`workspace_items`) now
     answers each name once per process: at mshtml's 1967 names a repeat went from 72 s to 0 s and
     a first ask from 72 s to 56 s, with identical output. Owed: re-time a whole resolve (4441
     recorded runs took 235 h; mshtml's worst was 3.6 h) and profile what is left of it.
-  - difftest/modrun suites for the five DX modules.
+  - difftest/modrun suites for the five DX modules: STARTED 2026-12-19 with d3dx9. The payload
+    `d3dx9winetest` runs Wine's suites over Mesa softpipe. Its first run found wined3d's state
+    lists still numbered for 10.0 after the 11.23 sync (a panic on every device; fixed).
+    `wine_pin.py residue` now reports that class; the 21 other synced modules it ran on have none.
+    **State 2026-12-19 evening**, candidate `port-resolve-fixes` (holds `dx-suites` + master af42ac4e654), **on master by 2026-12-20**:
+    - i386 (run `20261219-190311-Vmayxq-smoke-i386`): all ten suites complete. One real failure, effect.c:5248 `log`, one unit off in the last place (x87 single precision; see the payload). "Succeeded inside todo" lines count as failures but are us passing where Wine's C does not.
+    - Fixed on the way: exp2/exp2f calling themselves in every module that links crt-startup-rust, D3DXCreateText's zero-byte buffer, the glyph outline format test and NtGdiGetGlyphOutline's user pointers, 64-bit container offsets.
+    - LANDED in batch 470. `fontgrade` for the glyph fix ran on amd64 only: `20261220-101942-BDpr4J`,
+      `font` 1484 failures for December's 1541-1578. It found two bugs, both fixed: the text width
+      calls kept a bitmap font locked, and a request for a TrueType font could get a bitmap one.
+      Compare runs with `tools/payloads/fontgrade/summarize.py --diff`; the December logs are in
+      `~/vibeos-rust-staging/ft-baseline/`.
+    - OWED: `d3dwinetest` with Mesa (never run), and a page heap pass of `mesh` with more than 1536M.
   - ReactOS commits past the cursor (539b424a612..d352c31cca0, 49 commits): STARTED 2026-12-19.
     - Ported: b68e5b81b6 (handle free list; ours leaked the losing list), d352c31cca0
       (TIF_SYSTEMTHREAD on all system threads), 50901ab3ff5 (`file.txt:stream` titles),
@@ -322,9 +341,20 @@ is a lead.
       name and daylight switch in GetDynamicTimeZoneInformation, and both callers (timedate,
       syssetup). GetTimeZoneInformationForYear reads the
       zone's own rule for that year; EnumDynamicTimeZoneInformation and
-      GetDynamicTimeZoneInformationEffectiveYears are in advapi32. Owed from it: system
-      information class 102 (our table stops at 90; kernel32 sets the zone through class 44),
-      and zone data: our media has no `Dynamic DST` keys, so every year gets the current rule.
+      GetDynamicTimeZoneInformationEffectiveYears are in advapi32. System
+      information class 102 is on branch `sysinfo-dynamic-tz` with an ntdll apitest (passes
+      on amd64, `20261220-101009-zo2qJ0`); it also returns the key name and daylight switch, which
+      upstream leaves unfilled. Same branch: the zone data. `tools/codegen timezones` writes
+      `hivetz.inf` from Wine's `kernelbase.rgs`: the current rule of the 83 zones we share (17
+      of ours were out of date) and their yearly rules, and the 56 zones only Wine has, with its
+      English names (1384 yearly rules in all). Three labels moved with
+      their offsets (Samoa, Santiago, Greenland). `tools/payloads/timezone` runs
+      the suites; its first boot (same run) found the last error, the names' language and the
+      default zone's daylight bias wrong. Fixed: `20261220-105842-lGzAqZ` has 7 dynamic zone
+      failures for 420, all in Mid-Atlantic, which Wine dropped, so it has no tzres string. `tzres.dll` (strings only, from the same generator) holds every
+      zone's names in the 13 languages of `hivesft.inf`, and the `MUI_*` values point at it.
+      RegLoadMUIStringW follows Wine's: size returned, flags checked, the module opened at its
+      path. Owed: the 56 new names in languages other than English.
     - Owed as one block, the NLS feature: 7643c12fd8, 71b2fa00c8, 62674d3dca, 324297e43f, the
       rest of 37986cf6e6, 2324a9e888, with the cleanups that depend on it (ef45d475c5,
       2136695aef, dd5470a366, e9abfe53ef). The NLS system calls are stubs in ntdll here, and
@@ -346,7 +376,7 @@ is a lead.
       the ACPI driver is meant for acpi_new. With it: HalConvertDeviceIdtToIrql and reporting
       every interrupt in HalpQueryResources. Read in outline only: e1774fe3d5 (legacy
       translators), which has the same consumer.
-    - Owed: the rest of the range.
+    - Every commit in 539b424a612..d352c31cca0 has a verdict above; what is owed is named there.
 - **Worktree `vibeos-upstream-sync`** (branch `upstream-sync-2`, fully merged): removed at park.
 
 ## RESUME HERE (2026-12-13; branch `upstream-sync-msxml3`, worktree `vibeos-d3dx9`)

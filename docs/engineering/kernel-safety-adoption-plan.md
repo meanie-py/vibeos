@@ -3,6 +3,9 @@
 Status: DRAFT, 2026-12-19, for review by the user and the Codex lane. Read from origin/master
 `af42ac4e654` and Codex's unlanded `adopt-*` branches. I have not built or run any of it.
 
+Owner: Codex (safety work, per the roadmap). **Next:** land the remaining `adopt-*` branches, then family 1.
+**Done when** each family below is adopted or declined.
+
 Parent: roadmap Phase 1 item 1, Phase B. Design: `kernel-safety-design.md`.
 
 ## Recommendation
@@ -48,12 +51,13 @@ and `adopt-site-report` should replace them.
 ## Already in flight: do not duplicate
 
 On master, 2026-12-19: CPU statistics, handle references, pool temporaries, native locks, driver
-requests, GDI objects, dispatcher waits, loader ownership.
+requests, GDI objects, dispatcher waits, loader ownership. Landed since: counted names (`b6c7e6384f0`)
+and guest arguments (`1ffe660ca23`).
 
-Written and not landed, in stack order: counted names, guest arguments, pipe resources, push locks,
+Written and not landed (checked 2026-12-20), in stack order: pipe resources, push locks,
 executive resources, USER callouts, boundary captures, LPC replies, APIC service, I/O counters, input
-workers, UART startup, site report, keyed waits, pipe names, registry components. Codex's log shows
-the first two gated. Pipe resources was running when I read it.
+workers, UART startup, site report, keyed waits, pipe names, registry components. Newer branches, also
+not landed: census dashboard, loader sections, loader temporaries.
 
 **These should land before a new family starts.** Several touch the same files.
 

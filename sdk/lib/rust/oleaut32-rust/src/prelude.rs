@@ -213,7 +213,16 @@ pub struct SYSTEMTIME {
 pub type LPSYSTEMTIME = *mut SYSTEMTIME;
 
 // ACTCTX_SECTION_KEYED_DATA (winbase.h; only lpData/ulLength are consumed by
-// the typelib actctx path — full layout mirrored for ABI safety).
+// the typelib actctx path — full layout mirrored for ABI safety: its size goes to
+// kernel32's FindActCtxSectionGuid as cbSize).
+#[repr(C)]
+pub struct ACTCTX_SECTION_KEYED_DATA_ASSEMBLY_METADATA {
+    pub lpInformation: *mut c_void,
+    pub lpSectionBase: *mut c_void,
+    pub ulSectionLength: u32,
+    pub lpSectionGlobalDataBase: *mut c_void,
+    pub ulSectionGlobalDataLength: u32,
+}
 #[repr(C)]
 pub struct ACTCTX_SECTION_KEYED_DATA {
     pub cbSize: u32,
@@ -227,7 +236,7 @@ pub struct ACTCTX_SECTION_KEYED_DATA {
     pub hActCtx: *mut c_void,
     pub ulAssemblyRosterIndex: u32,
     pub ulFlags: u32,
-    pub AssemblyMetadata: [usize; 8],
+    pub AssemblyMetadata: ACTCTX_SECTION_KEYED_DATA_ASSEMBLY_METADATA,
 }
 
 // com-sys lacks the const-char string alias (headers only produced LPSTR).

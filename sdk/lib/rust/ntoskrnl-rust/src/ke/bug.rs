@@ -86,7 +86,6 @@ extern "system" {
     static KdDebuggerEnabled: BOOLEAN;
     static KdPitchDebugger: BOOLEAN;
     static mut KdDebuggerNotPresent: BOOLEAN;
-    static mut KdDebuggerDataBlock: PVOID;
     static mut IopAutoReboot: BOOLEAN;
     #[cfg(target_arch = "aarch64")] static Arm64UartKernelBase: PVOID;
     fn RtlWalkFrameChain(Callers: *mut PVOID, Count: ULONG, Flags: ULONG) -> ULONG;
@@ -1195,7 +1194,7 @@ pub unsafe extern "system" fn KeBugCheckWithTf(
     {
         let saved_irql = KeGetCurrentIrql();
         let enabled = ntkrnl_sys::inline::ke::KeDisableInterrupts();
-        let Prcb = KeGetCurrentPrcb();
+        let Prcb = ntkrnl_sys::cpu::pinned_prcb();
         (*Prcb).DebuggerSavedIRQL = saved_irql;
         RtlCaptureContext(&mut (*Prcb).ProcessorState.ContextFrame);
         KiSaveProcessorControlState(&mut (*Prcb).ProcessorState);
@@ -1348,7 +1347,8 @@ pub unsafe extern "system" fn KeBugCheckWithTf(
     }
 
     if KdPitchDebugger == 0 {
-        KdDebuggerDataBlock = &Context as *const _ as ULONG_PTR as PVOID;
+        // Declared as a pointer before, so this overwrote the block's list link, not SavedContext.
+        ntkrnl_sys::globals::KdDebuggerDataBlock.SavedContext = &Context as *const _ as ULONG_PTR as _;
     }
 
     if (BugCheckCode != MANUALLY_INITIATED_CRASH) && (KdDebuggerEnabled != 0) {
@@ -1384,7 +1384,7 @@ pub unsafe extern "system" fn KeBugCheckWithTf(
     core::arch::asm!("msr daifset, #2", options(nomem, nostack));
     KeRaiseIrql(HIGH_LEVEL, &mut OldIrql);
     // Interrupts off and HIGH_LEVEL from here on: this thread stays on this CPU.
-    let Prcb = KeGetCurrentPrcb();
+    let Prcb = ntkrnl_sys::cpu::pinned_prcb();
 
     if InterlockedDecrement(&raw mut KeBugCheckCount as *mut _ as *mut LONG) == 0 {
         // bug.c: `#ifdef CONFIG_SMP` — the SMP kernel on every arch, never the UP one.

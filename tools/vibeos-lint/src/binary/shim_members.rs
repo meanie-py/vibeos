@@ -87,7 +87,13 @@ fn build_rs_crate(tok: &str) -> Option<String> {
 /// crate under this arch's cell-link shards whose `lib<t>.a` is the newest one NOT newer than
 /// the linked PE (the copy that link could have read). None when no candidate qualifies.
 fn objs_by_glob(root: &Path, arch: &str, krate: &str, shims: &str, pe: &Path) -> Option<PathBuf> {
-    let pe_mt = fs::metadata(pe).and_then(|m| m.modified()).ok()?;
+    let modified = |p: &Path| fs::metadata(p).and_then(|m| m.modified()).ok();
+    // A relink to the same bytes leaves the published PE's date alone and rewrites only its
+    // depfile, so the link is as new as the newer of them.
+    let beside = |ext: &str| PathBuf::from(format!("{}{ext}", pe.display()));
+    let pe_mt = modified(pe)?
+        .max(modified(&beside(".d")).unwrap_or(std::time::UNIX_EPOCH))
+        .max(modified(&beside(".cargo.d")).unwrap_or(std::time::UNIX_EPOCH));
     let target = root.join("sdk/lib/rust/target");
     let mut best: Option<(std::time::SystemTime, PathBuf)> = None;
     for shard in fs::read_dir(&target).ok()?.flatten() {
@@ -183,6 +189,62 @@ pub(crate) fn cmake_library_types(texts: &[String]) -> BTreeMap<String, String> 
     out
 }
 
+/// Cells the whole-cell cache restored: crate -> the copy of its `out/objs` archives the hit
+/// put back (`<release>/<crate>.cell-objs`, vibeos-test's cell_cache.rs). Nothing was built
+/// under the cell's own OUT_DIR, and the next real build deletes the copy.
+fn restored_objs(root: &Path, arch: &str) -> BTreeMap<String, PathBuf> {
+    let list = |d: PathBuf| {
+        let entries = fs::read_dir(d).into_iter().flatten().flatten();
+        entries.map(|e| e.path()).collect::<Vec<_>>()
+    };
+    let name = |p: &Path| {
+        p.file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned()
+    };
+    let shard = format!("cell-link-v1-{arch}-");
+    let mut out = BTreeMap::new();
+    for dir in list(root.join("sdk/lib/rust/target")) {
+        if !name(&dir).starts_with(&shard) {
+            continue;
+        }
+        for p in list(dir).into_iter().flat_map(|t| list(t.join("release"))) {
+            if let Some(krate) = name(&p).strip_suffix(".cell-objs") {
+                out.insert(krate.to_string(), p.clone());
+            }
+        }
+    }
+    out
+}
+
+/// This crate's linked outputs, each with the directory holding the archives it linked.
+fn located(
+    root: &Path,
+    arch: &str,
+    krate: &str,
+    shims: &str,
+    linked: &BTreeMap<String, Vec<(PathBuf, PathBuf)>>,
+    restored: &BTreeMap<String, PathBuf>,
+) -> Vec<(PathBuf, PathBuf)> {
+    let outputs = || {
+        linked
+            .get(&format!("{PE_ONLY}{krate}"))
+            .into_iter()
+            .flatten()
+            .map(|(pe, _)| pe.clone())
+    };
+    if let Some(objs) = restored.get(krate) {
+        return outputs().map(|pe| (pe, objs.clone())).collect();
+    }
+    match linked.get(krate) {
+        Some(pairs) => pairs.clone(),
+        None => outputs()
+            .filter_map(|pe| objs_by_glob(root, arch, krate, shims, &pe).map(|o| (pe, o)))
+            .collect(),
+    }
+}
+
 fn tracked_cmake(root: &Path) -> Vec<String> {
     let out = std::process::Command::new("git")
         .args(["-C"])
@@ -245,6 +307,7 @@ pub fn run(ctx: &BinaryContext) -> Result<CheckOutput, String> {
     }
     let nm = nm.to_string_lossy().into_owned();
     let linked = depfile_index(&ctx.root, &ctx.build_dir);
+    let restored = restored_objs(&ctx.root, &ctx.arch);
     let kinds = cmake_library_types(&tracked_cmake(&ctx.root));
     let mut cells: Vec<(String, String)> = Vec::new(); // (crate dir, shims)
     let rd = fs::read_dir(ctx.root.join("sdk/lib/rust")).map_err(|e| e.to_string())?;
@@ -274,17 +337,7 @@ pub fn run(ctx: &BinaryContext) -> Result<CheckOutput, String> {
             ));
             continue;
         }
-        let located: Vec<(PathBuf, PathBuf)> = match linked.get(krate) {
-            Some(pairs) => pairs.clone(),
-            None => linked
-                .get(&format!("{PE_ONLY}{krate}"))
-                .into_iter()
-                .flatten()
-                .filter_map(|(pe, _)| {
-                    objs_by_glob(&ctx.root, &ctx.arch, krate, shims, pe).map(|o| (pe.clone(), o))
-                })
-                .collect(),
-        };
+        let located = located(&ctx.root, &ctx.arch, krate, shims, &linked, &restored);
         if located.is_empty() {
             missing += 1;
             out.push_str(&format!(
@@ -363,6 +416,28 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_relink_to_the_same_bytes_still_finds_its_archive() {
+        let t = std::env::temp_dir().join(format!("shim-relink-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&t);
+        let objs = t.join(
+            "sdk/lib/rust/target/cell-link-v1-i386-1/tr/release/build/x-cargo-0123456789abcdef/out/objs",
+        );
+        fs::create_dir_all(&objs).unwrap();
+        let at = |p: &Path, age: u64| {
+            fs::write(p, "").unwrap();
+            let when = std::time::SystemTime::now() - std::time::Duration::from_secs(age);
+            fs::File::open(p).unwrap().set_modified(when).unwrap();
+        };
+        let pe = t.join("x.sys");
+        let find = || objs_by_glob(&t, "i386", "x-cargo", "x_shims", &pe);
+        at(&pe, 900);
+        at(&objs.join("libx_shims.a"), 50);
+        assert_eq!(find(), None, "built after the last link");
+        at(&t.join("x.sys.d"), 40);
+        assert_eq!(find(), Some(objs.clone()));
+        fs::remove_dir_all(&t).unwrap();
+    }
+    #[test]
     fn a_depfile_naming_the_cells_build_script_names_its_crate() {
         assert_eq!(
             build_rs_crate("/tmp/vibeos/sdk/lib/rust/dxgthk-cargo/build.rs").as_deref(),
@@ -430,6 +505,35 @@ mod tests {
             idx["pcix-cargo"],
             vec![(b.join("drivers/bus/pcix/pcix.sys"), dir.join(objs))]
         );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_restored_cell_is_checked_against_the_archives_the_hit_put_back() {
+        let dir = std::env::temp_dir().join(format!("vibeos-shim-restored-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let b = dir.join("build-amd64");
+        fs::create_dir_all(b.join("drivers/bus/pcix")).unwrap();
+        // A hit's depfile names the crate's build.rs and nothing under its OUT_DIR.
+        fs::write(
+            b.join("drivers/bus/pcix/pcix.sys.d"),
+            "drivers/bus/pcix/pcix.sys: /tmp/vibeos/sdk/lib/rust/pcix-cargo/build.rs\n",
+        )
+        .unwrap();
+        let objs = dir.join(
+            "sdk/lib/rust/target/cell-link-v1-amd64-3/x86_64-pc-windows-gnu/release/pcix-cargo.cell-objs",
+        );
+        fs::create_dir_all(&objs).unwrap();
+        let idx = depfile_index(&dir, &b);
+        let find = |arch| {
+            let restored = restored_objs(&dir, arch);
+            located(&dir, arch, "pcix-cargo", "pcix_shims", &idx, &restored)
+        };
+        assert_eq!(
+            find("amd64"),
+            vec![(b.join("drivers/bus/pcix/pcix.sys"), objs)]
+        );
+        assert!(find("i386").is_empty(), "another arch's restored cell");
         let _ = fs::remove_dir_all(&dir);
     }
 

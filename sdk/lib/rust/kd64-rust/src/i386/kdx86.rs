@@ -191,7 +191,7 @@ pub unsafe extern "system" fn KdpSetContextState(
     WaitStateChange: PDBGKD_ANY_WAIT_STATE_CHANGE,
     Context: PCONTEXT,
 ) {
-    let prcb = ntkrnl_sys::inline::ke::KeGetCurrentPrcb();
+    let prcb = ntkrnl_sys::cpu::pinned_prcb();
     let report = &mut (*WaitStateChange).__bindgen_anon_1.ControlReport;
 
     report.Dr6 = (*prcb).ProcessorState.SpecialRegisters.KernelDr6;

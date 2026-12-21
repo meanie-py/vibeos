@@ -214,7 +214,7 @@ work is the model). Likely useful:
 - Reuse what exists: `qemu/start.sh`+`run-until` GDB toolkit, `vibeos-cli gdb`, the fw_cfg
   **tripwire** channel (armable per-boot, no rebuild — `ntoskrnl-rust/src/tripwire.rs`), and
   the sync-instrumentation/lockdep serial self-reporting pattern
-  (`docs/engineering/sync-instrumentation-design.md`).
+  (`docs/engineering/archive/sync-instrumentation-design.md`).
 
 Leave this tooling in the tree — it's the durable payoff and future interrupt work will need it.
 

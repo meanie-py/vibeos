@@ -1,5 +1,17 @@
 # winedlls7: combase / uiautomationcore / mscoree / atl port + cohab-flip grading
 
+> **Status 2026-12-20:** mscoree and atl are ported, graded and on master (`6aabad10f58`,
+> 2026-12-18). combase and uiautomationcore are parked, not built, by owner decision.
+>
+> **Owner:** conformance-ratchet (its quest doc lists winedlls7 among its porting lanes).
+>
+> **Next:** re-grade mscoree after `38d8808da0e`, and mscoree/atl on amd64 and arm64 after the
+> merge. The fusion subtest crash needs a re-run: `f5e52f812b4` (GetCORVersion is stdcall) landed
+> after it.
+>
+> **Done when:** those runs match the C, and the COM split is decided
+> (upstream-sync-merge-decisions.md row 9).
+
 ## RESUME HERE (2026-12-12)
 
 **All four crates cargo-check clean on i386/amd64/arm64** (3f40fa50cfe). combase and

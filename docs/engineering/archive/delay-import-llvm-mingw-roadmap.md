@@ -160,7 +160,7 @@ known.
 - `sdk/cmake/gcc.cmake` — `generate_import_lib` + `add_delay_importlibs`, gated on
   `VIBEOS_ENABLE_DELAYLOAD` (default off) / honours `VIBEOS_NO_DELAYLOAD` (force off).
 - `sdk/lib/delayimp/delayimp.c`, `sdk/include/psdk/delayimp.h` — runtime helper + descriptor layout.
-- `docs/engineering/delay-import-llvm-mingw-design.md` — mechanism + full design.
+- `docs/engineering/archive/delay-import-llvm-mingw-design.md` — mechanism + full design.
 
 ## Reproduce / toggle
 ```bash

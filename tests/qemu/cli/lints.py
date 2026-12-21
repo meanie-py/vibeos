@@ -559,6 +559,26 @@ def _record_committed_drift(run: Run, cp: subprocess.CompletedProcess) -> None:
 ALWAYS_STRICT_BINARY = frozenset({"freeldr_size", "boot_drivers_installed"})
 
 
+def run_strict_binary_lints(run: Run, repo: Path, arch: str) -> None:
+    """The strict-only post-link rules (rustlints.STRICT_BINARY_RULES), which `check
+    --strict --scope arch` runs and build's post-build step does not. The native door
+    overlaps them with the shared invocation; this fallback runs them after it."""
+    if not (repo / f"build-{arch}" / "ntoskrnl/ntoskrnl.exe").is_file():
+        for name in rustlints.STRICT_BINARY_RULES:
+            run.add(Stage(name, status="skip", detail="no binary"))
+        return
+    names: list[str] = list(rustlints.STRICT_BINARY_RULES)
+    results = rustlints.run_binary(
+        repo, arch, names, lambda cmd: run.run(cmd, cwd=repo, stage="lint:binary:strict")
+    )
+    for name in names:
+        cp = results[name]
+        run.log(cp.stdout + cp.stderr, header=f"native binary lint: {name}")
+        _lint_stage(
+            run, repo, name, [rustlints.SENTINEL, name], strict=True, by_exit_code=True, cp=cp
+        )
+
+
 def run_binary_lints(run: Run, repo: Path, arch: str, *, strict: bool) -> None:
     """Run post-link plugins in one native invocation with shared binary facts.
 

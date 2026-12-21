@@ -340,6 +340,24 @@ impl Door<'_> {
         }
     }
 
+    /// Put what the build wrote in its summary, as `extra.disk`. The overrun warning names only
+    /// the size at the crossing, so nine builds that passed 12 GiB on 2026-12-20 left no record
+    /// of how far they went, and the budget could not be sized from them.
+    fn record_disk(&mut self) {
+        let (Some(lease), Some(g)) = (self.reservation.as_mut(), self.growth.as_mut()) else {
+            return;
+        };
+        let warning = refresh(lease, g, &self.build_dir, Duration::ZERO);
+        let disk = json!({"written_bytes": g.written,
+            "reserved_bytes": lease.meta["reservations"][&g.device]});
+        if let Some(detail) = warning {
+            self.overrun(detail);
+        }
+        if let Ok(run) = self.bindings.run() {
+            run.extra["disk"] = disk;
+        }
+    }
+
     fn overrun(&mut self, detail: String) {
         if let Ok(run) = self.bindings.run() {
             run.add(crate::cli_run::Stage::new("disk-overrun", "warn", detail));
@@ -387,6 +405,9 @@ impl Door<'_> {
             .and_then(|v| v.trim().parse::<f64>().ok())
             .unwrap_or(1800.0)
             .max(0.0);
+        if let Some(stale) = diskspace::stale_policy(&root) {
+            println!("[disk] WARNING: {stale}");
+        }
         let lease = diskspace::reserve(&root, "build", || diskspace::filesystems(&paths), self.repo(), wait, 15.0, &mut |m| {
             println!("{m}");
             let _ = std::io::stdout().flush();
@@ -749,6 +770,7 @@ impl Host for Door<'_> {
                     self.mechanism("failure_moved", json!({"tree": tree}))?;
                 }
                 self.settle_supervisor()?;
+                self.record_disk();
                 self.bindings.call(op, a)
             }
             "command" => self.command_measured(op, a),

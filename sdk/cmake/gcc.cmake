@@ -757,6 +757,9 @@ endfunction()
 ##                    [EXCLUDE_FROM_ALL]                (built only on request, as
 ##                                                       cmake's add_executable(x
 ##                                                       EXCLUDE_FROM_ALL ..): a probe)
+##                    [NO_CELL_CACHE]                   (always built: a check reads files
+##                                                       the link leaves in its OUT_DIR,
+##                                                       which a cache hit does not restore)
 ##
 ## <crate> is the cargo bin crate whose build.rs uses reactos-link and is
 ## arch-aware (i686/x86_64/aarch64-kernel.json under the crate dir); its
@@ -779,7 +782,7 @@ include(${CMAKE_CURRENT_LIST_DIR}/cargo_link_context.cmake)
 ## so the shared body crate compiles once instead of once per module (the 95 keyboard
 ## layouts). Each output gets the kind's post-link and its own cd entry.
 function(add_cargo_module _target _crate _output)
-    cmake_parse_arguments(_acm "NO_CD;NO_CAB;DELAY_IMPORTS;EXCLUDE_FROM_ALL" "KIND;NAME_ON_CD;BODY_CRATE" "BODY_CRATES;EXTRA_DEPENDS;BINS;DESTINATION;PEFIXUP" ${ARGN})
+    cmake_parse_arguments(_acm "NO_CD;NO_CAB;DELAY_IMPORTS;EXCLUDE_FROM_ALL;NO_CELL_CACHE" "KIND;NAME_ON_CD;BODY_CRATE" "BODY_CRATES;EXTRA_DEPENDS;BINS;DESTINATION;PEFIXUP" ${ARGN})
     if(NOT _acm_KIND)
         set(_acm_KIND kerneldll)
     endif()
@@ -1178,9 +1181,12 @@ function(add_cargo_module _target _crate _output)
     # recorded inputs are unchanged, restoring cargo's .exe and depfile; the steps after
     # cargo run as always. The spec names what the key needs that the argv does not:
     # cargo's outputs, its depfile, the env block and DEPENDS (a depfile alone misses
-    # import libraries and Cargo.toml files). VIBEOS_CELL_CACHE=0 turns it off.
+    # import libraries and Cargo.toml files). Not ${_postdep} or the retarget inputs: those
+    # run after cargo, on a copy, so they cannot change what is cached. pefixup is a host
+    # binary whose bytes move with the distro's gcc package, and as an input it kept lanes
+    # built under different gcc updates from ever sharing. VIBEOS_CELL_CACHE=0 turns it off.
     set(_cell_spec "${CMAKE_CURRENT_BINARY_DIR}/${_tgt}.cell-cache")
-    set(_cell_spec_text "vibeos-cell-cache-v1\n")
+    set(_cell_spec_text "vibeos-cell-cache-v3\nfacts\tobjs,private-warnings\n")
     foreach(_b IN LISTS _bins)
         string(APPEND _cell_spec_text "out\t${_cargo_target_dir}/${_stem}/release/${_b}.exe\n")
     endforeach()
@@ -1188,7 +1194,7 @@ function(add_cargo_module _target _crate _output)
     foreach(_e IN LISTS _toolchain_env _cargo_env)
         string(APPEND _cell_spec_text "env\t${_e}\n")
     endforeach()
-    foreach(_d IN LISTS _srcs _postdep _acm_EXTRA_DEPENDS _retarget_depfile_inputs)
+    foreach(_d IN LISTS _srcs _acm_EXTRA_DEPENDS)
         if(_d MATCHES "^\\$<")
             string(APPEND _cell_spec_text "input\t${_d}\n")
         elseif(TARGET "${_d}")
@@ -1205,6 +1211,9 @@ function(add_cargo_module _target _crate _output)
                 "input\t${CMAKE_CURRENT_BINARY_DIR}/${_d}\n")
         endif()
     endforeach()
+    if(_acm_NO_CELL_CACHE)
+        string(APPEND _cell_spec_text "uncached\tNO_CELL_CACHE (a check reads its OUT_DIR)\n")
+    endif()
     file(GENERATE OUTPUT "${_cell_spec}" CONTENT "${_cell_spec_text}")
     set(_cell_cache "${REACTOS_SOURCE_DIR}/tools/test-infra" cell-cache --spec "${_cell_spec}" --)
     add_custom_command(

@@ -64,15 +64,18 @@ extern "C" {
 
 // WNODE_ALL_DATA / OBJECT_ATTRIBUTES minimal mirrors (wmistr.h / ntdef.h). Only
 // the fields hwhacks.c touches are needed; layout matches the C structs.
+// The WMI buffer IoWMIQueryAllData fills: BufferSize is read from it. Version/Linkage are
+// the union arm of HistoricalContext in wmistr.h, not trailing fields; the trailing pair is
+// ClientContext/Flags.
 #[repr(C)]
 struct WNODE_HEADER {
     BufferSize: ULONG,
     ProviderId: ULONG,
-    HistoricalContext: u64,
-    KernelHandle_TimeStamp: i64,
+    HistoricalContext: u64, // union { ULONG64 HistoricalContext; struct { ULONG Version, Linkage; } }
+    KernelHandle_TimeStamp: i64, // union { ULONG CountLost; HANDLE KernelHandle; LARGE_INTEGER TimeStamp; }
     Guid: GUID,
-    Version: ULONG,
-    Linkage: ULONG,
+    ClientContext: ULONG,
+    Flags: ULONG,
 }
 #[repr(C)]
 struct WNODE_ALL_DATA {

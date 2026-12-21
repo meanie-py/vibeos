@@ -54,6 +54,9 @@ _ARCHES_TXT = (
     / "tools"
     / "gate-arches.txt"
 )
+# Fails CLOSED: a missing or empty file, or one naming an arch outside the build arches, means
+# all three. An empty set would make every stamp satisfy the check vacuously.
+_BUILD_ARCHES = {"i386", "amd64", "arm64"}
 FULL = (
     {
         line.strip()
@@ -61,8 +64,10 @@ FULL = (
         if line.strip() and not line.startswith("#")
     }
     if _ARCHES_TXT.is_file()
-    else {"i386", "amd64", "arm64"}
+    else set()
 )
+if not FULL or not FULL <= _BUILD_ARCHES:
+    FULL = set(_BUILD_ARCHES)
 ZERO = "0" * 40
 
 

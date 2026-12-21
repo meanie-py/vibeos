@@ -4589,8 +4589,9 @@ pub unsafe extern "C" fn format_from_d3dx_color(format: *const pixel_format_desc
                         val_1 = val_1 * 2.0f32 - 1.0f32;
                     }
 
+                    // Through i32: a negative float cast straight to an unsigned type saturates to 0.
                     v = (d3dx_clamp(val_1, -1.0f32, 1.0f32) * max_value as ::core::ffi::c_float
-                        + 0.5f32) as DWORD;
+                        + 0.5f32) as i32 as DWORD;
                 }
                 CTYPE_INDEX | CTYPE_SHILO => {
                     assert!(0 != 0);

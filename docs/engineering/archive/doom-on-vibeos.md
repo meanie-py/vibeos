@@ -25,7 +25,7 @@ compat bug our own binaries mask. Getting Doom to render surfaced **three real b
 
 > 2026-07-07: doom is now a **payload** under the generic payload harness
 > (`tools/payloads/doom/payload.yaml`, design:
-> `docs/engineering/payload-harness-design.md`). `VIBEOS_DOOM=1` and `--doom`
+> `docs/engineering/archive/payload-harness-design.md`). `VIBEOS_DOOM=1` and `--doom`
 > remain as aliases; `tests/qemu/test_doom.py` became the generic
 > `tests/qemu/test_payload.py` interpreter.
 

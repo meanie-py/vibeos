@@ -3297,6 +3297,19 @@ CONTROLS: list[Control] = [
         },
     ),
     Control(
+        # windowscodecs' DllGetClassObject bound to ole32's import thunk (2026-12-05).
+        name="cell_body_before_imports",
+        script="tools/vibeos-lint/src/rules/cell_body_before_imports.rs",
+        bad={
+            "sdk/lib/rust/m-cargo/build.rs": '    "x86_64" => &["engine:wine", "import:ole32", '
+            '"body", "import:kernel32"],\n'
+        },
+        good={
+            "sdk/lib/rust/m-cargo/build.rs": '    "x86_64" => &["engine:wine", "body", '
+            '"import:ole32", "import:kernel32"],\n'
+        },
+    ),
+    Control(
         name="wall_clock_test_asserts",
         script="tools/vibeos-lint/src/rules/wall_clock_test_asserts.rs",
         bad={"tools/host-jobs/tests/processes.rs": _WALLCLOCK_BAD},
@@ -4249,6 +4262,32 @@ CONTROLS: list[Control] = [
         good={
             "rmap.rs": "fn f(flags: u32) -> u32 {\n    if flags & 4 != 0 {\n"
             "        return 0;\n    }\n    if false {\n        return 2;\n    }\n    1\n}\n"
+        },
+    ),
+    Control(
+        # KeIsExecutingDpc (2026-12-18): the PRCB fetch and the field read are two steps, so a
+        # thread migrated between them read another CPU's DpcRoutineActive -> BUGCHECK 0x5.
+        name="scan_prcb_unpinned",
+        script="tools/vibeos-lint/src/rules/prcb_unpinned.rs",
+        bad={"dpc.rs": "unsafe fn f() -> u8 {\n    (*KeGetCurrentPrcb()).DpcRoutineActive\n}\n"},
+        good={"dpc.rs": "unsafe fn f() -> u8 {\n    (*pinned_prcb()).DpcRoutineActive\n}\n"},
+    ),
+    Control(
+        # pinned_prcb (2026-12-19): Intel-syntax `pushf` is the 16-bit form on i386, so the 4-byte
+        # pop beside it shifted the stack by two and every i386 boot died at kernel handoff.
+        name="scan_bare_pushf",
+        script="tools/vibeos-lint/src/rules/bare_pushf.rs",
+        bad={"cpu.rs": 'unsafe fn f() {\n    asm!("pushf", "pop eax");\n}\n'},
+        good={"cpu.rs": 'unsafe fn f() {\n    asm!("pushfd", "pop eax");\n}\n'},
+    ),
+    Control(
+        # hal pcibus.rs (2026-12-19): an empty local KeAcquireSpinLockAtDpcLevel shadowed the real
+        # one, so halmp.dll never took HalpPCIConfigLock around a two-step CF8/CFC access.
+        name="scan_empty_lock_primitive",
+        script="tools/vibeos-lint/src/rules/empty_lock_primitive.rs",
+        bad={"pcibus.rs": "unsafe fn KeAcquireSpinLockAtDpcLevel(_l: *mut usize) {}\n"},
+        good={
+            "pcibus.rs": "unsafe fn KeAcquireSpinLockAtDpcLevel(l: *mut usize) { kx_acquire(l) }\n"
         },
     ),
 ]

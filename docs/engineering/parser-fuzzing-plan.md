@@ -1,6 +1,6 @@
 # Parser fuzzing plan (roadmap Phase 1, item 6)
 
-**Status: SCOPING, 2026-12-12.** Nothing built or run; every number below is from reading the
+**Status: SCOPING, 2026-12-12** (still nothing built on 2026-12-20). Owner: none. Nothing built or run; every number below is from reading the
 tree at `a8c07cc12c5` unless marked *inferred*.
 
 **Summary.** The roadmap says cargo-fuzz is "close to free" because the difftest harnesses

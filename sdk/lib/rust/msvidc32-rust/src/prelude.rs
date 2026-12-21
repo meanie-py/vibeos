@@ -148,11 +148,11 @@ pub static mut __wine_dbch___default: *mut __wine_debug_channel =
 // ==== end wine debug channels ====
 
 // ==== port macros: the module's own C macros (generated -- `rustconv port macros`) ====
-// dll/win32/msvidc32/msvideo1.c:53: #define compare_fourcc(fcc1, fcc2) (((fcc1)^(fcc2))&~0x20202020) // gen:99fae5149692
+// dll/win32/msvidc32/msvideo1.c:53: #define compare_fourcc(fcc1, fcc2) (((fcc1)^(fcc2))&~0x20202020) // gen:ebe34faa731d
 #[allow(unused_macros)]
 macro_rules! compare_fourcc {
     ($fcc1:expr, $fcc2:expr $(,)?) => {
-        (($fcc1) ^ ($fcc2)) & !0x20202020
+        ::win32macros_rust::c_arith::c_and((::win32macros_rust::c_arith::c_xor(($fcc1), ($fcc2))), !0x20202020i32)
     };
 }
 #[allow(unused_imports)]

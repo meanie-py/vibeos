@@ -70,6 +70,7 @@ fn isdigitW(ch: WCHAR) -> i32 {
     (ch >= '0' as WCHAR && ch <= '9' as WCHAR) as i32
 }
 
+// nolint: struct-vs-clang (Rust-only: format_msg.c is not compiled, and FormatMessageA/W build this on their own stack for format_msg.rs alone; it adds `wide64` after the C's three fields, which keep their order and offsets)
 #[repr(C)]
 pub struct format_args {
     pub args: *mut ULONG_PTR,

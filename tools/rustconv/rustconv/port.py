@@ -2188,7 +2188,10 @@ def stage_cppapp(
             for e in cpp_exports.parse_spec(spec.read_text(errors="replace"))
         ],
     )
-    (crate_src / "cpp_classes.rs").write_text(generated)
+    out = crate_src / "cpp_classes.rs"
+    if out.is_file():
+        generated = keep_struct_waivers(out.read_text(errors="replace"), generated)
+    out.write_text(generated)
     # A guest of another DLL's object map: atl_rust::dll's creators, and the host's lock.
     if state.get("cpp_export_creators") and _add_atl_features(
         _crate_dir(state) / "Cargo.toml", ("dll", "guest-module-lock")
@@ -2479,6 +2482,44 @@ _LINK_SCAN_ROOTS = (
     "sdk",
     "win32ss",
 )
+
+
+_STRUCT_WAIVER = re.compile(r"^\s*//.*\bnolint:\s*struct-vs-clang\s*\(\S")
+_RUST_ITEM = re.compile(r"^\s*pub\s+(?:struct|union)\s+(\w+)")
+
+
+def keep_struct_waivers(old: str, new: str) -> str:
+    """Carry each `// nolint: struct-vs-clang (why)` of the previous cpp_classes.rs onto the
+    same-named type of the regenerated one.
+
+    The waiver is a human judgement (a Rust model of a C++ class whose .cpp is flipped is
+    Rust-only, so its layout may differ from the C++'s); the generator cannot make it, and
+    regenerating the file must not silently drop it. A waiver whose type is gone is dropped,
+    and the lint fails a waiver that has gone stale, so nothing is kept past its reason."""
+    waiver_of: dict[str, str] = {}
+    pending: str | None = None
+    for line in old.splitlines():
+        if _STRUCT_WAIVER.match(line):
+            pending = line
+        elif (m := _RUST_ITEM.match(line)) and pending is not None:
+            waiver_of[m.group(1)] = pending
+            pending = None
+        elif pending is not None and not line.lstrip().startswith(("#[", "//")):
+            pending = None
+    if not waiver_of:
+        return new
+    out = new.splitlines(keepends=True)
+    for i in range(len(out) - 1, -1, -1):
+        m = _RUST_ITEM.match(out[i])
+        if not m or m.group(1) not in waiver_of:
+            continue
+        j = i
+        while j > 0 and out[j - 1].lstrip().startswith("#["):
+            j -= 1
+        if j > 0 and _STRUCT_WAIVER.match(out[j - 1]):
+            continue
+        out.insert(j, waiver_of[m.group(1)] + "\n")
+    return "".join(out)
 
 
 def guid_libraries(cmakelists: Path) -> list[str]:

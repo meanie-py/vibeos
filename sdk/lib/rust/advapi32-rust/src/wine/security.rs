@@ -1803,7 +1803,7 @@ pub unsafe extern "system" fn PrivilegeCheck(
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn GetSecurityInfoExA(
+pub extern "system" fn GetSecurityInfoExA(
     hObject: HANDLE,
     ObjectType: SE_OBJECT_TYPE,
     SecurityInfo: SECURITY_INFORMATION,
@@ -1818,7 +1818,7 @@ pub unsafe extern "system" fn GetSecurityInfoExA(
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn GetSecurityInfoExW(
+pub extern "system" fn GetSecurityInfoExW(
     hObject: HANDLE,
     ObjectType: SE_OBJECT_TYPE,
     SecurityInfo: SECURITY_INFORMATION,
@@ -3776,7 +3776,7 @@ pub unsafe extern "system" fn GetWindowsAccountDomainSid(
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn EqualDomainSid(
+pub extern "system" fn EqualDomainSid(
     pSid1: PSID,
     pSid2: PSID,
     pfEqual: *mut BOOL,

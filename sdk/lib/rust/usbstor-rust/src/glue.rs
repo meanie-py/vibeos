@@ -91,6 +91,9 @@ pub unsafe extern "C" fn IoSetCompletionRoutine(
     (*stk).Control = ctl;
 }
 // KeInitializeSpinLock — zeroes the lock word (ke.h FORCEINLINE).
+// amd64 imports ntoskrnl's KeInitializeSpinLock (ntoskrnl.spec); arm64 has no export, and
+// i386's is the decorated stdcall name this cdecl decl cannot bind, so they keep this copy.
+#[cfg(not(target_arch = "x86_64"))]
 #[no_mangle]
 pub unsafe extern "C" fn KeInitializeSpinLock(SpinLock: *mut usize) {
     *SpinLock = 0;
@@ -378,13 +381,8 @@ pub unsafe extern "C" fn RtlStringCchPrintfW_v(
 // CC = ntkrnl-sys bindgen_i386 decl class (callers import THAT decl; a mismatched
 // shim def in the same crate folds every such call to ud2 — the 2026-07-18 i386
 // driver-fleet bomb class).
-#[cfg(target_arch = "x86_64")]
-#[no_mangle]
-pub unsafe extern "system" fn KeGetCurrentIrql() -> u8 {
-    let irql: u64;
-    core::arch::asm!("mov {}, cr8", out(reg) irql, options(nomem, nostack, preserves_flags));
-    irql as u8
-}
+// KeGetCurrentIrql is imported on every arch: hal exports it on i386/arm64 and ntoskrnl
+// on amd64 (ntoskrnl.spec), so no local copy (it would win over the import).
 
 // UsbBuildGetDescriptorRequest — usbdlib.h FORCEINLINE macro building a GET_DESCRIPTOR URB.
 // URB_FUNCTION_GET_DESCRIPTOR_FROM_DEVICE = 0x000B (usb.h). No arch exports it — provide

@@ -15,3 +15,5 @@ add_cargo_module(ncrypt ncrypt-cargo ncrypt.dll
     BODY_CRATE ncrypt-rust
     DESTINATION reactos/system32
     EXTRA_DEPENDS ncrypt_shims psdk)
+
+include(c_oracle.cmake)  # the pre-flip C as <target>_c: python -m rustconv.c_oracle
