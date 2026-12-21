@@ -409,10 +409,18 @@ that, these items in this order (item 9 was added 2026-12-18):
      [`tooling-rust-plan.md`](../engineering/active-lanes/tooling-rust-plan.md) ("Next lane: C-era
      build tools"). **Next:** pefixup, then `.mc`. **Done when:** no C or C++ host tool runs in a
      build.
-   - **C-variadic trampolines.** Defining a C-variadic function is stable in Rust 1.100; the bump
-     waits on retiring the i386 kernel (§9). Vendored C is item 2.
-     **Owner:** none. **Plan:** [`rust-1.100-bump-plan.md`](../engineering/rust-1.100-bump-plan.md).
-     **Next:** the bump. **Done when:** no `rust_varargs_shim.c` is left (71 today).
+   - **C-variadic trampolines.** They need not wait for Rust 1.100: `varargs-rust`'s `va_entry!`
+     defines the same entry points in Rust on 1.92, and 20 shim files moved onto it on 2026-12-21
+     (`9c573aa7054`, `2402160b1b7`); rustconv now writes `va_entry!` instead of a shim. The bump
+     (C-variadic definitions are stable in 1.100; it waits on retiring the i386 kernel, §9) then
+     retires the thunks.
+     Vendored C is item 2.
+     **Owner:** none. **Plan:** [`retire-c-plan.md`](../engineering/retire-c-plan.md)
+     ("Trampolines") and [`rust-1.100-bump-plan.md`](../engineering/rust-1.100-bump-plan.md).
+     **Next:** decide whether the other generated shims move onto `va_entry!` now
+     (`tools/codegen va-entries` converts the forward shape) or after the bump, as retire-c-plan
+     recommended. **Done when:** no `rust_varargs_shim.c` is left (51 on 2026-12-21; 71 the day
+     before).
 
 Unranked backlog (kept, no slot yet): testing infrastructure (§4a, §4c), runtime invariant
 checks (§5a), MSVC tail (§11), and the rest of the final bosses (§12). Dropped 2026-12-12:
@@ -472,7 +480,7 @@ exception and the raise lint holds at zero.
 
 ## 4. Testing Infrastructure Modernization
 
-> **Re-scoped 2026-12-12 → [`backlog-scoping.md`](../engineering/backlog-scoping.md).** §4c is done in another form (the kmtest/apitest conformance ratchet runs in every gate); the "28 QEMU kernel tests" / `test_kernel.py` harness below is stubs behind a dead hook. §4a becomes "run the 709 host `#[test]`s (51 crates) in the gate"; §4b (Kani, 24 proofs, no runner) folds into Phase 1 item 8 ([`miri-plan.md`](../engineering/miri-plan.md)). The text below is the original 2026-07 framing.
+> **Re-scoped 2026-12-12 → [`backlog-scoping.md`](../engineering/backlog-scoping.md).** §4c is done in another form (the kmtest conformance ratchet runs in every gate; the apitest ratchet, `ntdll_apitest` on amd64, is not a gate stage yet); the "28 QEMU kernel tests" / `test_kernel.py` harness below is stubs behind a dead hook. §4a becomes "run the 709 host `#[test]`s (51 crates) in the gate"; §4b (Kani, 24 proofs, no runner) folds into Phase 1 item 8 ([`miri-plan.md`](../engineering/miri-plan.md)). The text below is the original 2026-07 framing.
 
 > **Inline-asm safety — design → [`../engineering/asm-safety-design.md`](../engineering/kernel-rust-idioms-design.md#inline-asm-safety-companion-design)** (2026-07-16, Size: M). ~850 asm blocks split into two regimes: **pure** (barriers/atomics/portio — already Kani/loom-tested in `slist`) and **privileged** (CR/MSR/cli-sti/context-switch — `#GP` in ring 3, untestable in userspace). Three moves: (1) an **asm-constraint linter** (the `verify_ffi` of asm — cross-check instructions vs declared `options`/clobbers; catches the CMPXCHG16B-`rbx` under-declared-clobber class that cost a multi-hour 0x50); (2) **one-wrapper-per-instruction** consolidation (~850 sites → ~40 primitives) + prefer `core::arch` intrinsics; (3) test the privileged half by **shrinking the asm to its irreducible instruction** (test the pure logic, the trampoline lever) + the existing **QEMU ring-0 harness** (`test_kernel.py`) + extending the **`verify_sacred_primitives` "survived optimization"** gate.
 > **Owner:** none. **Plan:**
@@ -777,8 +785,9 @@ make it urgent rather than tidy:
   kernel-ish bodies (win32k body, freeldr, cmlib, libcntpr, pci/hidparse/swenum/processr/
   classpnp/usbd) build exactly that way, because the i386 kernel does not save XMM across
   traps. Gate evidence: `rust-1.100` branch, 2026-12-10, CARGO_CHECK_FAIL on all arches (only i386 on `-sse,-sse2`; amd64/arm64 failed on cargo 1.100's new build-dir layout, fixable now; see [`rust-1.100-bump-plan.md`](../engineering/rust-1.100-bump-plan.md)).
-  The bump is what retires the varargs C trampoline (C-variadic definitions are stable
-  in 1.100).
+  The bump retires `varargs-rust`'s `va_entry!` thunks (C-variadic definitions are stable
+  in 1.100); the C trampolines themselves are already moving onto those thunks on 1.92
+  (20 shim files moved on 2026-12-21).
 - **It is most of the nightly use.** The i386 kernel cells build with `-Z build-std` on
   `.rust-nightly`. So do the i386 spec stubs (`sdk/cmake/gcc.cmake`, `tools/spec-stubs-core`), which
   user-mode DLLs need too (corrected 2026-12-20). The toolchain is stable-only once both are gone.
@@ -1138,6 +1147,29 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   **Owner:** research. **Plan:**
   [`immutable-build-artifacts.md`](../engineering/immutable-build-artifacts.md). **Next:** wait for
   the broader caching pass. **Done when:** the four crates are cached, or the user drops this.
+
+- [ ] **A cell-cache hit leaves the unit's own body archives stale, so scan_import_shadows can't judge it** *(research, 2026-12-21)*:
+  a hit restores the linked image but not `out/body-storage/<hash>/lib<x>_rust.a`, which keeps
+  whatever the unit's last real build script wrote, at the same path whatever its content. Read
+  against those, 20 hit-restored drivers in one incremental tree showed false NEW import shadows
+  (cdfs, classpnp, mountmgr... vs a `KeInitializeSpinLock` copy ccbffe45b54 had removed on amd64;
+  gates 20261221-010645-cvLdow, 20261220-235004-IyJjYL). The lint now reads a hit's
+  content-addressed body blobs from its marker, and SKIPS, with the reason, a hit whose body is
+  unit-local: 152-174 cells per arch in that tree. **Owner:** research. **Plan:** generalise
+  lint-rs's msvcrt `archives` cell-cache fact (record each unit-local `*_rust.a`, restore it into
+  `<crate>.cell-objs/` on a hit) and have the lint read the restored copy. **Done when:** a
+  hit-heavy tree scans every cell, with 0 cache-skips.
+- [ ] **`smoke --payload` boots twice** *(control-plane, 2026-12-20; research lane measured it)*:
+  it first runs the plain desktop smoke boot, then `tests/qemu/test_payload.py` launches a
+  second VM for the payload, so every payload lane pays a whole extra boot plus the gap to the
+  second launch, about 4+ minutes. In gate `20261220-172256-jE3pw8` the appstorm32 lane spent
+  245 s on the first boot and ~4 more minutes before the payload VM started, out of 1308 s.
+  Fix in `smoke --payload` (`smoke_run.rs` `payload_stage`): grade the boot markers and the
+  payload in one VM, keeping the same failure classification for a boot that never reaches the
+  desktop. It would let a short WoW64 canary gate every run (x64-primary-plan.md, P1 status).
+  **Owner:** none (filed by control-plane). **Plan:** this entry. **Next:** in `smoke_run.rs`
+  `payload_stage`, grade boot markers and payload in one VM. **Done when:** `smoke --payload`
+  boots once and a boot that never reaches the desktop still fails as a boot failure.
 - [ ] **KeGetPcr x18 cohab dedup** *(cswitchdep arm64 first-light, task #2)*: the x18
   `ddk::KeGetPcr` copies are unsafe in switch context — dedup to the single TPIDR-backed path.
   Still open 2026-12-20: some kernel crates still import the linked x18 copy.
@@ -1307,6 +1339,65 @@ The committed home for open bugs (was: agent MEMORY.md, which other agents never
 Field-manual § pointers hold the full writeups. **Update on state change.**
 Each open entry ends with its owner, plan, next step and done-criterion.
 
+- **WoW64 CSR marshalling: BASESRV and USERSRV are still hand cases (OPEN, filed 2026-12-20 by
+  fex).** CONSRV now goes through a generated table (`wow64-rust/src/wow64/csr_layout.rs`, from
+  `tools/codegen csr-layout`; the `committed_drift` lint re-runs the generator against clang's
+  record layouts for both targets). Before that, a 32-bit console program got no console: the
+  1592-byte 32-bit `CONSRV_API_CONNECTINFO` reached a server expecting 1664 and every console API
+  crossed verbatim (appstorm32 `20261220-144946-6zfgbJ`). BASESRV's connect, CreateProcess and
+  CreateThread are still hand-widened in `wow64_manual.rs`, USERSRV has no rows, and an unknown
+  API still only logs `api xxxxxxxx has NO payload marshaller`.
+  **Owner:** fex. **Plan:** the CONSRV table, made generic over ServerId. **Next:** port the
+  BASESRV hand cases to rows, add the USERSRV rows, and turn the log into a failing test.
+  **Done when:** all three servers go through the table and no CSR API reaches a server unmarshalled.
+
+- **Console control events never reach a 32-bit app's handlers (OPEN, filed 2026-12-21 by fex).**
+  Ctrl+C, Ctrl+Break and close run the process's CtrlRoutine on a thread that csrss creates with
+  `CreateRemoteThread`. A WoW64 guest's CtrlRoutine is a 32-bit address, and a native thread
+  started there would crash, so wow64 withholds it (CSR field kind `CSR_CODE`; serial:
+  `withheld 2 guest code address(es)`). consrv keeps the routine that the process's native
+  kernel32 registered, which runs the default handler and ends the process: closing a 32-bit
+  console works, but `SetConsoleCtrlHandler` handlers in the guest never run. Related: each WoW64
+  console process connects to CONSRV twice, once from the native kernel32 (loaded on purpose,
+  `ntdll-rust/src/ldr/ldrinit.rs`, for `BaseThreadStartup`) and once from the guest's. A repeat
+  connect used to link the process into a second console's list. The first list then cycled, and
+  a WM_CLOSE spun csrss in `ConSrvConsoleProcessCtrlEvent` holding the console lock (appstorm32
+  `20261221-012619-3ZvX6D` wedged at cmd). `ConSrvConnect`'s reconnect branch now gives a repeat connect
+  the console the process already has.
+  **Owner:** smp-bringup (from 2026-12-21). **Plan:** forward the guest CtrlRoutine (zero-extend
+  `CSR_CODE`): csrss's `CreateRemoteThread` at a 32-bit start is already diverted to a guest thread
+  by `LdrpDivertWow64Thread` (`ntdll-rust/src/ldr/ldrinit.rs`); then drop the native kernel32's
+  console registration (`IsConsoleApp=0`) in WoW64 processes. **Next:** con32 with a ctrl handler
+  plus `GenerateConsoleCtrlEvent`, before and after.
+  **Done when:** a 32-bit console probe's `SetConsoleCtrlHandler` handler sees CTRL_C_EVENT.
+
+- **amd64 net suite: outbound TCP echo-back sometimes never arrives (OPEN flake, filed 2026-12-21
+  by fex).** `tests/qemu/test_net.py::test_outbound_tcp_client` sees the connect and send marker but
+  not `MARK_OUT_RECV` ("outbound TCP recv (echo back) did not complete"). Seen in 3 of the last 120
+  amd64 smokes, on trees that do not touch the netstack: `20261220-164903-mpjm0q` (integration),
+  `20261221-043949-fhTuB5` (wow64-cmd-window, a con32 payload run) and `20261221-073813-CV2noj`
+  (wow64-scm-narrow), where `test_tdi_selftest_roundtrip` failed with it ("TDI SEND/RECEIVE
+  round-trip did not complete (MDL data path)"). Both point at the receive side. Other runs on the
+  same media passed net.
+  **Owner:** unassigned (netstack). **Plan:** this entry. **Next:** `farm` the net suite on amd64
+  to get a rate and a failing serial with the TDI receive path traced. **Done when:** a 50-run farm
+  passes.
+
+- **Driver write protection covers only drivers loaded after boot, and only on x86/amd64
+  (OPEN, filed 2026-12-20 by fex; unowned).** `MiWriteProtectSystemImage`
+  (`ARM3/sysldr.rs`) now maps each section of a driver loaded by `MmLoadSystemImage` with its
+  own rights. Two gaps remain:
+  1. Boot-loaded drivers are never protected. The C does it in `MiReloadBootLoadedDrivers`,
+     which is still an empty stub in the Rust.
+  2. arm64 is a no-op. Its PTE spells read-only through the AP bits and a software
+     `Writable` bit, and nothing writes those yet.
+  The first amd64 run with protection on caught mountmgr writing into its read-only `CUNC`
+  template (BUGCHECK 0xBE, fixed on the same branch). Expect the same class of bug in boot
+  drivers once (1) lands.
+  **Owner:** none. **Plan:** this entry. **Next:** translate `MiReloadBootLoadedDrivers` so boot
+  drivers get the same per-section rights, then write the arm64 AP/`Writable` bits. **Done when:**
+  every driver image, boot-loaded or not, is section-protected on all three arches.
+
 - **StgCreateDocfile cannot create a docfile on i386 (OPEN, filed 2026-12-20, owner: none).**
   `StgCreateDocfile(C:\TEMP\x.msi, STGM_CREATE|STGM_READWRITE|STGM_SHARE_EXCLUSIVE|STGM_TRANSACTED)`
   returns 0x80030008 (STG_E_INSUFFICIENTMEMORY) on the scratch FAT disk, where plain file
@@ -1318,6 +1409,17 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   (~2430, StgStreamImpl_Construct returning NULL) is the first suspect.
   **Owner:** none (ole32). **Plan:** this entry. **Next:** a TRACE build of the create path to
   name the failing step. **Done when:** vashim's msi check runs (no SKIP line) on all three arches.
+
+- **A 32-bit hook procedure never runs under WoW64 on amd64 (OPEN, filed 2026-12-21 from
+  upstream-sync's Direct3D probe).** win32k callback 4, `USER32_CALLBACK_HOOKPROC`, has no 64→32
+  marshaller, so a hook a 32-bit program installs with `SetWindowsHookEx` fails loud when win32k
+  calls it (`[WOW64CB] callback 4 NEEDS 64->32 MARSHALLER`; 2,114 such lines in the
+  `d3dwinetest32` probe, where wined3d hooks its focus window's messages). Any 32-bit program
+  that installs a hook hits it, not only Direct3D.
+  **Owner:** upstream-sync (its plan's Next). **Plan:**
+  [`upstream-sync-plan.md`](../engineering/active-lanes/upstream-sync-plan.md) (the 32-bit
+  DirectX probe). **Next:** a 64→32 marshaller for callback 4. **Done when:** the
+  `d3dwinetest32` probe logs no callback-4 marshaller line.
 
 - **Measuring text in a bitmap font hangs the thread (fix on `font-charmap-lock`, not yet landed;
   filed 2026-12-20, owner: upstream-sync).** Symptom: a thread that called GetCharWidth or
@@ -1428,25 +1530,6 @@ Each open entry ends with its owner, plan, next step and done-criterion.
      `KUSER_SHARED_DATA`.
   **Owner:** research (item 1), lint-rs (item 3), none (item 2). **Plan:** this entry. **Next:** delete the four `_SYSTEM_*` copies in `client/sysinfo.rs` and use ntdll-sys's types. **Done when:** both marked blocks in `scan_struct_vs_clang.txt` are empty, or each row left has a stated reason.
 
-- **FormatMessage reads a `!I64x!`-style va_list insert as one pointer-sized slot (OPEN, filed
-  2026-12-20 by msvcrt-homebrew; no owner).** kernel32-rust `string/format_msg.rs` keeps the
-  Wine/ReactOS `/* FIXME: handle I64 etc. */` (around line 1182): `get_arg` pulls every insert with
-  `va_arg(ULONG_PTR)`. On i386 an `I64` insert therefore takes 4 of its 8 bytes, and every later
-  insert shifts by one slot. Windows reads it whole: the FormatMessage docs say 64-bit inserts
-  cannot use `FORMAT_MESSAGE_ARGUMENT_ARRAY` and must come through a va_list. 64-bit arches are
-  unaffected, since a slot is 8 bytes there.
-  - Repro: in `tools/payloads/conva/conva.c`, set `MSG_FMT`'s `%3!x!` back to `%3!I64x!` and pass
-    `big` as the 3rd insert, then run `./vibeos-cli smoke --arch i386 --payload conva`. It faults on
-    `0xEE6B2800`, the `%5` value read as `%6`'s string pointer
-    (`/tmp/vibeos-cli/20261220-151414-znj6cG-smoke-i386`).
-  - Fix: on `I64`, take two slots on 32-bit, the way `*` width/precision already consumes an extra
-    one.
-  **Owner:** none (filed by msvcrt-homebrew). **Plan:** in kernel32-rust `string/format_msg.rs`, make
-  `format_insert`/`get_arg` take two va_list slots for an I64 insert on 32-bit targets, as `*` already
-  takes an extra one. **Next:** restore `%3!I64x!` + `big` in `tools/payloads/conva` MSG_FMT/MSG_ARGS as
-  the failing case. **Done when:** conva with the I64 insert passes 6/6 on i386 (unchanged on
-  amd64/arm64).
-
 - **schannel has no live TLS handshake test (OPEN, filed 2026-12-17 by rustconv-speedrun).**
   Smoke never sets up a TLS session, and `schannel-tls-difftest` runs a real handshake only through
   the C backend (`schannel_mbedtls.c`), so in the Rust `mbedtls_ssl_set_bio` /
@@ -1500,36 +1583,6 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   `/tmp/vibeos-cli/20261214-004931-bRGXZi-check-tooling-all`); the same command re-run alone
   gives 0. A gate that hits it: re-run, don't bounce, and add the run dir here.
   **Owner:** none. **Plan:** this entry. **Next:** on the next hit, add the run dir here and compare pyright's import roots with a clean run. **Done when:** the cause is known and fixed; the entry gives no pass count.
-- **amd64 appstorm32: the launcher wedges in CreateProcess, its 32-bit FS base pointing past
-  its TEB (ROOT-CAUSED by fex, fix `e9d08277659`, on master
-  2026-12-18; found the same day by smp-bringup; fex owns).** 7 of 24 boots
-  of amd64 `--smp 2` appstorm32 hit `PAYLOAD_FAIL` after the suite's 2h timeout: 2 of 12 on
-  `67d73577b78` (`~/vibeos-flake-farm/fails/20261218-022528-amd64-PAYLOAD_FAIL`,
-  `20261218-034223-…`) and 5 of 12 on `3b3cd1a7a6c` (`20261218-065836-…`, `072311-…`,
-  `092242-…`, `092421-…`, `112530-…`). All seven preserve serial + hang-cpustate. The difference
-  between the two rates is not significant (Fisher p ≈ 0.37), and the signature is identical.
-  - **Shape, identical in all seven:** an app finishes (msconfig crashing with 0xc0000005, or
-    mmc_new, mplay32, cpl-desk, drwtsn32 exiting normally, so this is not crash-exit handling).
-    The launcher opens the next image, the kernel builds its PEB32, and then the launcher's own
-    CreateProcess faults: `[FEX-WOW64C] guest fault c0000005 eip=7c567e76`, AV read at
-    `0x7ffeX018` (X differs per run). `7c567e76` = `kernel32!BasePushProcessParameters+0xa6`.
-    The 32-bit SEH dispatch then faults on the same address in
-    `ntdll!RtlEnterCriticalSection+0x8` (`7e0400c8`), and the log stops. Both CPUs then sit in
-    the idle HLT (same RIP 5 s apart): every thread blocked, nothing spins.
-  - **Root cause (fex, `e9d08277659`):** `+0x18` is `TEB->Self`, read through `fs:`.
-    `KiSwapContextResume` asked `ApcState.Process` (the ATTACHED process) whether the incoming
-    thread is WoW64. CreateProcess attaches the parent's thread to the child before the child's
-    `Wow64Process` is set, so a switch-in inside that window skipped the CMTEB descriptor rewrite
-    and the thread ran on the previous thread's TEB32 base. The fix keys it on the owning process.
-  - **Discriminator:** the `eip=7c567e76` fault appears in exactly the hung boots, and in none of
-    the 17 clean ones across both farms.
-  - **To close:** once the fix is on master, re-farm appstorm32
-    (`VIBEOS_PAYLOAD=appstorm32 ./vibeos-cli build --arch amd64 && ./vibeos-cli farm --arches amd64 --smp 2 --workers 2 --boots 12 --payload appstorm32`,
-    needs build-i386 from the same tree) and expect no `eip=7c567e76`. The same commit fails a stalled appstorm32 after 300 s, not 2 h.
-  - **0 of 12 with the fix, before it landed (2026-12-20, smp-bringup):** farm
-    `/tmp/vibeos-cli/20261220-102531-Qdpd3A-farm-all` on the test tree `686250dd585`, against 7 of
-    24 without it (one-sided Fisher p = 0.04). No serial log has `eip=7c567e76`.
-  **Owner:** fex. **Plan:** this entry. **Next:** re-farm appstorm32 on master, which has the fix. **Done when:** a 12-boot appstorm32 farm on master shows no `eip=7c567e76`.
 - **amd64 appstorm32: cmd, msconfig, drwtsn32 and iexplore never show a window (OPEN, 51 of 55
   pass; compared 2026-12-20 by smp-bringup).** The same four fail the same way in all 29 boots that
   finished the suite: 10 on `67d73577b78`, 7 on `3b3cd1a7a6c`, 12 on `686250dd585`. Each has
@@ -1540,8 +1593,8 @@ Each open entry ends with its owner, plan, next step and done-criterion.
     the `[APPSTORM] app … FAIL` lines, not the farm's verdict.
   **Owner:** fex (assigned 2026-12-20). **Plan:**
   [`x64-primary-plan.md`](../engineering/active-lanes/x64-primary-plan.md#what-wow64-must-prove-before-the-i386-kernel-goes-2026-12-12)
-  RESUME HERE items 3-4 (cmd, drwtsn32) and 5 (the `c0000005` apps). **Next:** items 1-2 there
-  (syswow64 `.nls` and COM servers), then cmd. **Done when:** an amd64 appstorm32 farm passes 55 of 55.
+  RESUME HERE items 3-4 (cmd, drwtsn32) and 5 (the `c0000005` apps). **Next:** item 3 there
+  (cmd; items 1-2 landed with `wow64-nls-com`). **Done when:** an amd64 appstorm32 farm passes 55 of 55.
 - **w32ksvc64.h gives `NtGdiMakeObjectUnXferable` 0 arguments; the function takes 1 (OPEN,
   found 2026-12-12 by msvcrt-homebrew).** Upstream table data, not a port bug: win32k-rust's
   generated napi.rs reproduces it on purpose (it must be byte-identical to the C table), and
@@ -2152,37 +2205,6 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   (map/unmap imbalance) or a PFN read for the wrong PDE. Start with `farm --arches arm64`
   using the conformance payload, and arm the tripwire before reading the dump.
   **Owner:** none. **Plan:** this entry. **Next:** farm arm64 with the conformance payload and the tripwire armed. **Done when:** the unmatched count is found and fixed.
-- **amd64-bios: demand-zero fault on an already-valid PTE (FIX LANDING 2026-11-01, smp-bringup;
-  root cause by code reading, the race has not been reproduced on demand).** Cause: the 64-bit
-  self-map branch of `MmArmAccessFault` (a kernel fault on a page-table VA) built user
-  PXE/PPE/PDEs with an unlocked check-then-create, while every other user page-table writer holds
-  the process working-set lock, and `MiMakePdeExistAndMakeValid` -> `MiMakeSystemAddressValid`
-  RELEASES that lock before touching the table, so every ROS `page.rs` mapping (image views) went
-  through the unlocked branch. WoW64 is where 32-bit views and ARM3 private memory share page
-  tables below 4G. Fixed by taking the WS lock there for a user VA at <= APC_LEVEL when the thread
-  holds none; x86/amd64 `page.rs` and `rmap.rs` now log the per-VA ledger the not-in-list guard
-  dumps. Original report: A kernel Rust panic after the boot marker, while
-  a WoW64 32-bit app was starting (`[FEX-WOW64C]` lines, then winsxs manifest opens):
-  `assertion failed: ((*PointerPte).valid() as usize) == 0` at
-  `ntoskrnl-rust/src/ARM3/pagfault.rs:2292` (the `ASSERT` at the top of `MiResolveDemandZeroFault`,
-  inlined into the `MmArmAccessFault` call). BUGCHECK `0xE0525354`, P4 = 0x8F4, `-smp 2`. Seen in
-  the batch-66 gate `20261101-162640-4a__9dav` (`smoke-amd64-bios-a1/`, preserved in
-  `~/vibeos-flake-farm/fails/auto/20261101-170141-h3n7guz0-smoke-amd64-bios-BUGCHECK`). That
-  batch touched no MM code, and the same media then passed 3/3 boots at `-smp 1` and 4/4 at `-smp 2`.
-  The shape is a second CPU resolving the same PTE between the fault's validity check and the
-  demand-zero call, so look for a path that releases the working-set lock in between.
-  Repro: `farm --arches amd64-bios` with `--smp 2`.
-  **Second occurrence, a different signature, in the very next gate** (`20261101-171955-l2klm01v`,
-  same batch plus batch 67): `0x1A` from `[MMGUARD] rmap.MmDeleteRmap mapping-not-in-list`
-  (Page `0x55c4`, Address `0x7c3b7000`, inside a WoW64 process right after `gui32.exe` exited),
-  preserved at `~/vibeos-flake-farm/fails/auto/20261101-180225-j0r39m3x-smoke-amd64-bios-BUGCHECK`.
-  Today's earlier gates passed amd64-bios 5/5 with the same WoW64 workload, so either batch 66
-  raised the rate or this was bad luck. The WoW64 thunk generator lint-rs moved to Rust emits
-  byte-identical tables (NT 303 and win32k 740 syscalls, checked against master's Python), so
-  it is not the thunks.
-  **Owner:** smp-bringup. **Plan:** this entry. **Next:** farm amd64-bios at `--smp 2` on a tree with
-  the fix, which is on master as `55f2eb99b83`. **Done when:** an agreed number of clean boots shows
-  neither signature.
 - **netshell lists no connections: the guest's NIC has no driver in the Net class (open, found
   2026-11-01, netstack).** The connection manager in both C and Rust walks
   `SetupDiGetClassDevs(GUID_DEVCLASS_NET, DIGCF_PRESENT)`, which returns no devices. The
@@ -3603,8 +3625,8 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   the NATIVE half of the winetest A/B, so it is not a WoW64 bug. Note the child gets no
   console and no inherited std handles, and winlogon launches the parent
   `DETACHED_PROCESS` — so before blaming CreateProcess, re-run the native control WITHOUT
-  DETACHED_PROCESS (a console is legal there; it is only the WoW64 guest that cannot
-  create one). That is a one-line experiment and it also A/Bs the console bug below.
+  DETACHED_PROCESS (a console is legal there; the WoW64 guest's console is the CONSRV
+  marshalling entry in this registry). That is a one-line experiment and it also A/Bs the console bug below.
   *i386-retirement: moot once the native i386 kernel is removed (the native-i386 half only; the WoW64 half is not affected).*
   **Owner:** none. **Plan:** this entry. **Next:** rerun the native control without
   `DETACHED_PROCESS`. **Done when:** `class.c:1252` children exit without the 30s timeout, or the

@@ -3,6 +3,7 @@ mod build_cli;
 mod burndown_cli;
 mod cell_cli;
 mod compiler_cli;
+mod csr_layout_cli;
 mod facts_cli;
 mod guid_cli;
 mod marshal_cli;
@@ -469,6 +470,7 @@ fn main() -> std::process::ExitCode {
             .chain(cell_cli::NAMES)
             .chain(facts_cli::NAMES)
             .chain(nls_cli::NAMES)
+            .chain(csr_layout_cli::NAMES)
             .chain(guid_cli::NAMES)
             .chain(widl_cli::NAMES)
             .chain(layout_cli::NAMES)
@@ -490,6 +492,8 @@ fn main() -> std::process::ExitCode {
         burndown_cli::run(args)
     } else if name.is_some_and(|n| guid_cli::NAMES.contains(&n)) {
         guid_cli::run(args)
+    } else if name.is_some_and(|n| csr_layout_cli::NAMES.contains(&n)) {
+        csr_layout_cli::run(args)
     } else if name.is_some_and(|n| nls_cli::NAMES.contains(&n)) {
         nls_cli::run(args)
     } else if name.is_some_and(|n| cell_cli::NAMES.contains(&n)) {

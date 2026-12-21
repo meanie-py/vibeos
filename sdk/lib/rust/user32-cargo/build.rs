@@ -15,9 +15,9 @@ fn main() {
     };
 
     let link_order: &[&str] = match arch.as_str() {
-        "x86" => &["engine:wine", "engine:crate:wine-rust::TRUE", "engine:c:win32ksys", "engine:pseh", "body", "import:usp10", "import:libpng", "import:gdi32", "import:advapi32", "import:kernel32", "import:ntdll", "engine:crate:user32_vista-rust::TRUE", "engine:crate:user32_optional_vista-rust::TRUE", "engine:crate:user32-wsprintf-rust::TRUE", "engine:chkstk", "engine:delayimp_rust"],
-        "x86_64" => &["engine:wine", "engine:crate:wine-rust::TRUE", "engine:c:win32ksys", "engine:pseh", "body", "import:usp10", "import:libpng", "import:gdi32", "import:advapi32", "import:kernel32", "import:ntdll", "engine:crate:user32_vista-rust::TRUE", "engine:crate:user32_optional_vista-rust::TRUE", "engine:crate:user32-wsprintf-rust::TRUE", "engine:delayimp_rust"],
-        "aarch64" => &["engine:wine", "engine:crate:wine-rust::TRUE", "engine:c:win32ksys", "engine:pseh", "body", "import:usp10", "import:libpng", "import:gdi32", "import:advapi32", "import:kernel32", "import:ntdll", "engine:crate:user32_vista-rust::TRUE", "engine:crate:user32_optional_vista-rust::TRUE", "engine:crate:user32-wsprintf-rust::TRUE", "engine:chkstk", "engine:delayimp_rust"],
+        "x86" => &["engine:crate:wine-rust::TRUE", "engine:c:win32ksys", "engine:pseh", "body", "import:usp10", "import:libpng", "import:gdi32", "import:advapi32", "import:kernel32", "import:ntdll", "engine:crate:user32_vista-rust::TRUE", "engine:crate:user32_optional_vista-rust::TRUE", "engine:crate:user32-wsprintf-rust::TRUE", "engine:chkstk", "engine:delayimp_rust"],
+        "x86_64" => &["engine:crate:wine-rust::TRUE", "engine:c:win32ksys", "engine:pseh", "body", "import:usp10", "import:libpng", "import:gdi32", "import:advapi32", "import:kernel32", "import:ntdll", "engine:crate:user32_vista-rust::TRUE", "engine:crate:user32_optional_vista-rust::TRUE", "engine:crate:user32-wsprintf-rust::TRUE", "engine:delayimp_rust"],
+        "aarch64" => &["engine:crate:wine-rust::TRUE", "engine:c:win32ksys", "engine:pseh", "body", "import:usp10", "import:libpng", "import:gdi32", "import:advapi32", "import:kernel32", "import:ntdll", "engine:crate:user32_vista-rust::TRUE", "engine:crate:user32_optional_vista-rust::TRUE", "engine:crate:user32-wsprintf-rust::TRUE", "engine:chkstk", "engine:delayimp_rust"],
         _ => unreachable!(),
     };
 

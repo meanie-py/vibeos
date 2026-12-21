@@ -2,6 +2,91 @@
 
 The closed half of the "Known bugs & flakes (live registry)" in [`vibeos-roadmap.md`](vibeos-roadmap.md). Entries were moved here **verbatim** on 2026-12-10 (docs audit) when their headline said FIXED / RESOLVED / DONE / CLOSED / RETRACTED, in their original registry order (roughly newest first). Entries the audit found fixed-but-unmarked carry a trailing "Closed by <commit> (verified 2026-12-10)" line. Nothing here is a work item; if one regresses, re-open it by moving it back to the live registry. Line numbers and "entry below/above" references inside the text refer to the old combined file.
 
+- **No waveOut devices on amd64 with AC97 (FIXED 2026-12-21: `56ddb715ba5` swenum, `8a18b25d6fa` WoW64 KS, batch 481; smp-bringup).** With QEMU's
+  AC97 attached, `waveOutGetNumDevs` was 0 for native and WoW64 callers alike, although ac97.sys
+  bound and portcls connected its interrupt; every amd64 modrun boot logged explorer's "No
+  waveform-audio output devices detected" (`/tmp/vibeos-cli/20261219-112918-6JyM44-smoke-amd64/payload/`).
+  Cause: swenum's bus AddDevice failed `0xC000003B`. `KsCreateBusEnumObject`
+  (`ks-rust/src/swenum.rs`) built its `…\Services\` registry path from a byte string cast to a
+  UTF-16 pointer, so `KspScanBus` opened a path that never began with `\`, and no KS software
+  device ever enumerated. Not pointer-width specific: i386 and arm64 had it too. With the fix on
+  `wow64-ks-audio`, the native half of `tools/payloads/waveprobe` plays: open, write, the buffer
+  done in 250 ms, position 48000 of 48000 bytes (`/tmp/vibeos-cli/20261221-023425-KcBoB7-smoke-amd64`).
+  **audiosrv does not exit** (this entry first said it did): the one `[EXIT-THR] image=audiosrv.exe`
+  per boot is its ServiceMain thread returning after SERVICE_RUNNING, as services do; a process
+  exit traces every thread. The guest confirms it: waveprobe queries AudioSrv once the device is up
+  and sees state RUNNING with a live process (`/tmp/vibeos-cli/20261221-060341-OAQz5R-smoke-amd64`).
+  Two notes for the next caller: the device appears ~40 s after the shell (PnP installs
+  ac97.inf late), and ac97.sys's render pin takes only stereo, since mmixer does no conversion.
+  The WoW64 half passes on the same branch (KS thunk + `IoIs32bitProcess`), playback and capture:
+  `/tmp/vibeos-cli/20261221-032412-C6itdD-smoke-amd64`.
+  *Closed 2026-12-21 (control-plane): waveprobe passes on master's 3-arch gate commit `28b8bbbc755`
+  (`20261221-045420-0kiGFK-gate`) and checks AudioSrv. Reopen if waveprobe fails on amd64, or if
+  explorer logs "No waveform-audio output devices detected" in a boot with a sound card attached
+  after the card's install (~40 s after the shell).*
+
+- **amd64-bios: demand-zero fault on an already-valid PTE (FIXED by `55f2eb99b83`, landed 2026-11-01; verified 2026-12-21 by 1,738 soak boots; smp-bringup;
+  root cause by code reading, the race has not been reproduced on demand).** Cause: the 64-bit
+  self-map branch of `MmArmAccessFault` (a kernel fault on a page-table VA) built user
+  PXE/PPE/PDEs with an unlocked check-then-create, while every other user page-table writer holds
+  the process working-set lock, and `MiMakePdeExistAndMakeValid` -> `MiMakeSystemAddressValid`
+  RELEASES that lock before touching the table, so every ROS `page.rs` mapping (image views) went
+  through the unlocked branch. WoW64 is where 32-bit views and ARM3 private memory share page
+  tables below 4G. Fixed by taking the WS lock there for a user VA at <= APC_LEVEL when the thread
+  holds none; x86/amd64 `page.rs` and `rmap.rs` now log the per-VA ledger the not-in-list guard
+  dumps. Original report: A kernel Rust panic after the boot marker, while
+  a WoW64 32-bit app was starting (`[FEX-WOW64C]` lines, then winsxs manifest opens):
+  `assertion failed: ((*PointerPte).valid() as usize) == 0` at
+  `ntoskrnl-rust/src/ARM3/pagfault.rs:2292` (the `ASSERT` at the top of `MiResolveDemandZeroFault`,
+  inlined into the `MmArmAccessFault` call). BUGCHECK `0xE0525354`, P4 = 0x8F4, `-smp 2`. Seen in
+  the batch-66 gate `20261101-162640-4a__9dav` (`smoke-amd64-bios-a1/`, preserved in
+  `~/vibeos-flake-farm/fails/auto/20261101-170141-h3n7guz0-smoke-amd64-bios-BUGCHECK`). That
+  batch touched no MM code, and the same media then passed 3/3 boots at `-smp 1` and 4/4 at `-smp 2`.
+  The shape is a second CPU resolving the same PTE between the fault's validity check and the
+  demand-zero call, so look for a path that releases the working-set lock in between.
+  Repro: `farm --arches amd64-bios` with `--smp 2`.
+  **Second occurrence, a different signature, in the very next gate** (`20261101-171955-l2klm01v`,
+  same batch plus batch 67): `0x1A` from `[MMGUARD] rmap.MmDeleteRmap mapping-not-in-list`
+  (Page `0x55c4`, Address `0x7c3b7000`, inside a WoW64 process right after `gui32.exe` exited),
+  preserved at `~/vibeos-flake-farm/fails/auto/20261101-180225-j0r39m3x-smoke-amd64-bios-BUGCHECK`.
+  Today's earlier gates passed amd64-bios 5/5 with the same WoW64 workload, so either batch 66
+  raised the rate or this was bad luck. The WoW64 thunk generator lint-rs moved to Rust emits
+  byte-identical tables (NT 303 and win32k 740 syscalls, checked against master's Python), so
+  it is not the thunks.
+  **Owner:** smp-bringup.
+  *Closed 2026-12-21 (agreed with control-plane): the SMP soak on `15aaddc53e7`, which contains the
+  fix `55f2eb99b83`, ran 1,738 boots: amd64-bios `--smp 2` 652 of 653
+  (`/tmp/vibeos-cli/20261220-142250-YadX3u-farm-all`), amd64 and arm64 `--smp 4` 540 and 545 of
+  the same (`20261220-142250-K3pur8-farm-all`). No bugcheck of any kind; the one failure was a harness
+  `VM_CLEANUP_FAIL` after the desktop. Reopen on either signature (the `pagfault.rs` demand-zero
+  assertion, or `MmDeleteRmap mapping-not-in-list` in a WoW64 process) on any tree that contains
+  `55f2eb99b83`.*
+
+- **FormatMessage reads a `!I64x!`-style va_list insert as one pointer-sized slot (CLOSED 2026-12-20, FIXED by msvcrt-homebrew 659d2fffd90; filed
+  2026-12-20 by msvcrt-homebrew).** kernel32-rust `string/format_msg.rs` keeps the
+  Wine/ReactOS `/* FIXME: handle I64 etc. */` (around line 1182): `get_arg` pulls every insert with
+  `va_arg(ULONG_PTR)`. On i386 an `I64` insert therefore takes 4 of its 8 bytes, and every later
+  insert shifts by one slot. Windows reads it whole: the FormatMessage docs say 64-bit inserts
+  cannot use `FORMAT_MESSAGE_ARGUMENT_ARRAY` and must come through a va_list. 64-bit arches are
+  unaffected, since a slot is 8 bytes there.
+  - Repro: in `tools/payloads/conva/conva.c`, set `MSG_FMT`'s `%3!x!` back to `%3!I64x!` and pass
+    `big` as the 3rd insert, then run `./vibeos-cli smoke --arch i386 --payload conva`. It faults on
+    `0xEE6B2800`, the `%5` value read as `%6`'s string pointer
+    (`/tmp/vibeos-cli/20261220-151414-znj6cG-smoke-i386`).
+  - Fix: on `I64`, take two slots on 32-bit, the way `*` width/precision already consumes an extra
+    one.
+  **Owner:** none (filed by msvcrt-homebrew). **Plan:** in kernel32-rust `string/format_msg.rs`, make
+  `format_insert`/`get_arg` take two va_list slots for an I64 insert on 32-bit targets, as `*` already
+  takes an extra one. **Next:** restore `%3!I64x!` + `big` in `tools/payloads/conva` MSG_FMT/MSG_ARGS as
+  the failing case. **Done when:** conva with the I64 insert passes 6/6 on i386 (unchanged on
+  amd64/arm64).
+  **Closed:** fixed in kernel32-rust `string/format_msg.rs` (659d2fffd90): on a 32-bit va_list,
+  FormatMessageA/W pre-scan the message for `%n!..I64..!` inserts, `get_arg` takes two slots for
+  each, and `format_insert` passes the 64-bit value. 64-bit arches and
+  `FORMAT_MESSAGE_ARGUMENT_ARRAY` are unchanged. conva with `%3!I64x!` in all three Msg entry
+  points, plus a direct FormatMessageW checked against a literal: i386 PASS 7/7
+  (`/tmp/vibeos-cli/20261220-200120-voSNa7-smoke-i386`).
+
 - **amd64 pool corruption in process teardown: BUGCHECK 0x1E and 0x19 (CLOSED 2026-12-20 as
   "TLB or iomgr race, unattributed"; found 2026-12-13 by fex; smp-bringup owned).** **2 of 6 boots** that ran the appstorm32 payload
   hit it; the 16 vdmprobe-only boots were all clean (22 payload-workload serial logs in all:
@@ -90,6 +175,40 @@ The closed half of the "Known bugs & flakes (live registry)" in [`vibeos-roadmap
   *Closed 2026-12-20 by the user's decision to stop chasing it: 0 of 12 in smp-bringup's soak
   (`/tmp/vibeos-cli/20261220-102531-Qdpd3A-farm-all`), the third clean 12-boot farm in a row.
   Reopen on any bugcheck in section teardown, or a `PFN_LIST_CORRUPT` with P1 `'PFNv'`.*
+
+- **amd64 appstorm32: the launcher wedges in CreateProcess, its 32-bit FS base pointing past
+  its TEB (FIXED by fex's `e9d08277659`;
+  verified on master 2026-12-20; found 2026-12-18 by smp-bringup).** 7 of 24 boots
+  of amd64 `--smp 2` appstorm32 hit `PAYLOAD_FAIL` after the suite's 2h timeout: 2 of 12 on
+  `67d73577b78` (`~/vibeos-flake-farm/fails/20261218-022528-amd64-PAYLOAD_FAIL`,
+  `20261218-034223-…`) and 5 of 12 on `3b3cd1a7a6c` (`20261218-065836-…`, `072311-…`,
+  `092242-…`, `092421-…`, `112530-…`). All seven preserve serial + hang-cpustate. The difference
+  between the two rates is not significant (Fisher p ≈ 0.37), and the signature is identical.
+  - **Shape, identical in all seven:** an app finishes (msconfig crashing with 0xc0000005, or
+    mmc_new, mplay32, cpl-desk, drwtsn32 exiting normally, so this is not crash-exit handling).
+    The launcher opens the next image, the kernel builds its PEB32, and then the launcher's own
+    CreateProcess faults: `[FEX-WOW64C] guest fault c0000005 eip=7c567e76`, AV read at
+    `0x7ffeX018` (X differs per run). `7c567e76` = `kernel32!BasePushProcessParameters+0xa6`.
+    The 32-bit SEH dispatch then faults on the same address in
+    `ntdll!RtlEnterCriticalSection+0x8` (`7e0400c8`), and the log stops. Both CPUs then sit in
+    the idle HLT (same RIP 5 s apart): every thread blocked, nothing spins.
+  - **Root cause (fex, `e9d08277659`):** `+0x18` is `TEB->Self`, read through `fs:`.
+    `KiSwapContextResume` asked `ApcState.Process` (the ATTACHED process) whether the incoming
+    thread is WoW64. CreateProcess attaches the parent's thread to the child before the child's
+    `Wow64Process` is set, so a switch-in inside that window skipped the CMTEB descriptor rewrite
+    and the thread ran on the previous thread's TEB32 base. The fix keys it on the owning process.
+  - **Discriminator:** the `eip=7c567e76` fault appears in exactly the hung boots, and in none of
+    the 17 clean ones across both farms.
+  - **To close:** once the fix is on master, re-farm appstorm32
+    (`VIBEOS_PAYLOAD=appstorm32 ./vibeos-cli build --arch amd64 && ./vibeos-cli farm --arches amd64 --smp 2 --workers 2 --boots 12 --payload appstorm32`,
+    needs build-i386 from the same tree) and expect no `eip=7c567e76`. The same commit fails a stalled appstorm32 after 300 s, not 2 h.
+  - **0 of 12 with the fix, before it landed (2026-12-20, smp-bringup):** farm
+    `/tmp/vibeos-cli/20261220-102531-Qdpd3A-farm-all` on the test tree `686250dd585`, against 7 of
+    24 without it (one-sided Fisher p = 0.04). No serial log has `eip=7c567e76`.
+  **Owner:** fex. **Plan:** this entry. **Next:** re-farm appstorm32 on master, which has the fix. **Done when:** a 12-boot appstorm32 farm on master shows no `eip=7c567e76`.
+  *Closed 2026-12-20: a 12-boot amd64 `--smp 2` appstorm32 farm on master `334fa594b4f` hung in none
+  (`/tmp/vibeos-cli/20261220-162800-Vsq26i-farm-all`), and no serial log has
+  `eip=7c567e76`. With the test-tree farm above, 0 of 24 with the fix against 7 of 24 without it.*
 
 - **q35: the installed disk's second boot stalls starting the AHCI disk (FIXED 2026-12-19 on
   crashpad-nopool, verified by `20261219-100621-TZZ6NK`; found 2026-12-14, 3 of 3 runs).** `install-smoke --arch amd64-bios

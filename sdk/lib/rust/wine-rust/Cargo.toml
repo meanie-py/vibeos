@@ -1,7 +1,8 @@
 # wine-rust — Rust translation of sdk/lib/libwine (the `wine` static library every Wine-derived
 # module links: debug channels, dbgstr helpers, resource registration, the dl* shims).
-# staticlib → libwine_rust.a; consumers link it as `engine:crate:wine-rust::TRUE` beside the
-# `engine:wine` C target, which keeps only rust_varargs_shim.c (the four C-variadic entries).
+# staticlib → libwine_rust.a; consumers link it as `engine:crate:wine-rust::TRUE`. The four
+# C-variadic entries are va_entry! thunks (src/va_entries.rs); the `engine:wine` C target that
+# compiled them (rust_varargs_shim.c) is gone (2026-12-21).
 # DllRegisterServer / DllCanUnloadNow are separate crates (wine-dll-register-rust,
 # wine-dll-canunload-rust): a module that defines its own must never pull ours.
 
@@ -16,4 +17,5 @@ path = "src/lib.rs"
 crate-type = ["staticlib"]
 
 [dependencies]
+varargs-rust = { path = "../varargs-rust" }
 panic-common = { path = "../panic-common", features = ["user"] }

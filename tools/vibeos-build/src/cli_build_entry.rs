@@ -51,12 +51,53 @@ fn source_fail(
     stage(host, name, "fail", detail, salient)?;
     Ok(json!(false))
 }
+/// Why this build's media will read `build-i386`, or None. Every reader must hold the i386
+/// tree's lock, or a concurrent i386 build rewrites the DLLs mid-copy. amd64 stages SysWOW64
+/// from it; arm64 under VIBEOS_FEX=1 stages the same 32-bit guests; and any selected payload
+/// whose binaries or guest sets name build-i386 copies from it on any arch. This used to be
+/// amd64 only, so `VIBEOS_FEX=1 build --arch arm64` and `VIBEOS_PAYLOAD=appstorm32 build
+/// --arch arm64` read build-i386 unlocked.
+pub fn i386_reader(repo: &Path, arch: &str, args: &Value, env: &Value) -> Option<String> {
+    if arch == "i386" {
+        return None;
+    }
+    if arch == "amd64" && args["no_wow64_stage"] != true {
+        return Some("this amd64 media stages SysWOW64 from it".into());
+    }
+    if arch == "arm64" && env["VIBEOS_FEX"] == "1" {
+        return Some("VIBEOS_FEX=1 stages its 32-bit guests from it".into());
+    }
+    crate::payload_build::resolve_env(env)
+        .into_iter()
+        .find(|name| {
+            // An unknown or invalid payload is refused loudly by the payload stage; here it
+            // just reads nothing.
+            crate::payload_spec::load(repo, name).is_ok_and(|spec| payload_reads_i386(&spec, arch))
+        })
+        .map(|name| format!("payload {name} copies from it"))
+}
+fn payload_reads_i386(spec: &Value, arch: &str) -> bool {
+    let list = |k: &str| spec[k].as_array().cloned().unwrap_or_default();
+    if spec["arches"]
+        .as_array()
+        .is_some_and(|a| !a.iter().any(|x| x == arch))
+    {
+        return false;
+    }
+    let in_i386 = |p: &str| p == "build-i386" || p.starts_with("build-i386/");
+    list("binaries").iter().any(|b| {
+        let src = b["src"].as_str().unwrap_or("");
+        in_i386(&src.replace("{arch}", b["build_arch"].as_str().unwrap_or(arch)))
+    }) || list("guest_sets")
+        .iter()
+        .any(|g| in_i386(g["build_dir"].as_str().unwrap_or("")))
+}
 pub fn hold_source(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     let args = &a["args"];
     let arch = s(a, "arch", "");
-    if arch != "amd64" || args["no_wow64_stage"] == true {
+    let Some(why) = i386_reader(repo, arch, args, &a["env"]) else {
         return Ok(json!(true));
-    }
+    };
     let source = repo.join("build-i386");
     let start = Instant::now();
     let mut acquired = host.call(
@@ -64,7 +105,7 @@ pub fn hold_source(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value>
         json!({"build":source,"nonblocking":true}),
     )? == true;
     if !acquired {
-        host.call("print",json!({"text":"[build] an i386 build holds build-i386, which this amd64 media stages SysWOW64 from: waiting for it (--no-wow64-stage builds beside it instead)","flush":true}))?;
+        host.call("print",json!({"text":format!("[build] an i386 build holds build-i386, and {why}: waiting for it"),"flush":true}))?;
         acquired = host.call(
             "build_source_acquire",
             json!({"build":source,"nonblocking":false}),
@@ -75,12 +116,12 @@ pub fn hold_source(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value>
             host,
             "BUILD_POLICY_REFUSED",
             "wow64-source",
-            "timed out waiting for the i386 build this media stages from",
-            json!(["or build with --no-wow64-stage and restage after i386 finishes"]),
+            format!("timed out waiting for the i386 build: {why}"),
+            json!(["wait for the i386 build; on amd64, --no-wow64-stage builds beside it and restages after"]),
         );
     }
     if !source.is_dir() {
-        return source_fail(host,"NO_BUILD_DIR","wow64-source","build-i386 missing: amd64 media stages SysWOW64 from it",json!(["build i386 first (`vibeos-cli build --arch i386`), or pass --no-wow64-stage and restage after it; `gate` orders this itself"]));
+        return source_fail(host,"NO_BUILD_DIR","wow64-source",format!("build-i386 missing, and {why}"),json!(["build i386 first (`vibeos-cli build --arch i386`); on amd64, --no-wow64-stage and restage after it also works; `gate` orders this itself"]));
     }
     let elapsed = start.elapsed().as_secs_f64();
     stage(
@@ -104,15 +145,53 @@ pub fn entry(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     let mut args = a["args"].clone();
     let arch = s(a, "arch", "");
     crate::arch(arch)?;
-    let build = repo.join(format!("build-{arch}"));
+    let build = a["build"]
+        .as_str()
+        .map(PathBuf::from)
+        .unwrap_or_else(|| repo.join(format!("build-{arch}")));
     let headers = args["headers_only"] == true;
-    if headers {
-        host.call("set_run", json!({"extra":{"partial":"headers-only"}}))?;
+    let tests = args["test_tree"] == true;
+    let usermode = args["usermode"] == true;
+    if tests {
+        let suites = args["winetests"].as_str().unwrap_or("").trim();
+        let why = if headers {
+            Some("--test-tree and --headers-only are different partial builds; pick one".to_string())
+        } else if usermode {
+            // Different dirs and different targets: the test tree is build-<arch>-tests and
+            // its suites only; --usermode is build-i386's `usermode` target.
+            Some("--test-tree and --usermode are different partial builds (build-<arch>-tests vs build-i386's usermode target); run them one after the other".into())
+        } else if suites.is_empty() || suites == "all" {
+            Some("--test-tree needs --winetests naming the suites to build (e.g. --winetests user32)".into())
+        } else {
+            None
+        };
+        if let Some(why) = why {
+            return fail(host, "TEST_TREE_OPTIONS_REFUSED", "preflight", why, json!([]));
+        }
+    }
+    if usermode {
+        let why = if arch != "i386" {
+            Some(format!("--usermode is i386's user-mode-only build (what amd64/arm64 stage as SysWOW64); {arch} builds its own kernel"))
+        } else if headers {
+            Some("--usermode and --headers-only are different partial builds; pick one".into())
+        } else if args["extra_target"].as_array().is_some_and(|v| !v.is_empty()) || args["publish_seed"] == true {
+            Some("--usermode makes no boot media: it cannot honor --extra-target or --publish-seed".into())
+        } else {
+            None
+        };
+        if let Some(why) = why {
+            return fail(host, "USERMODE_OPTIONS_REFUSED", "preflight", why, json!([]));
+        }
+        host.call("set_run", json!({"extra":{"partial":"usermode"}}))?;
+    }
+    if headers || tests {
+        let mode = if headers { "headers-only" } else { "test-tree" };
+        host.call("set_run", json!({"extra":{"partial":mode}}))?;
         if arch == "amd64" {
             args["no_wow64_stage"] = json!(true)
         }
         let ignored = [
-            "clean",
+            if tests { "" } else { "clean" },
             "extra_target",
             "check",
             "no_check",
@@ -130,7 +209,8 @@ pub fn entry(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         let requested = ignored
             .into_iter()
             .filter(|k| {
-                !args[*k].is_null()
+                !k.is_empty()
+                    && !args[*k].is_null()
                     && args[*k] != false
                     && args[*k] != json!(0)
                     && args[*k] != json!([])
@@ -140,9 +220,9 @@ pub fn entry(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         if !requested.is_empty() {
             return fail(
                 host,
-                "HEADERS_OPTIONS_REFUSED",
+                if headers { "HEADERS_OPTIONS_REFUSED" } else { "TEST_TREE_OPTIONS_REFUSED" },
                 "preflight",
-                format!("--headers-only cannot honor {}", requested.join(", ")),
+                format!("--{mode} cannot honor {}", requested.join(", ")),
                 json!([]),
             );
         }
@@ -199,15 +279,20 @@ pub fn entry(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         json!({"extra":{"admission":admission["admission"]}}),
     )?;
     let body = (|| -> Result<Value> {
-        if hold_source(repo, &json!({"args":args,"arch":arch}), host)? != true {
+        if hold_source(repo, &json!({"args":args,"arch":arch,"env":a["env"]}), host)? != true {
             return host.call("finalize", json!({}));
         }
         host.call("build_reservation_open", json!({}))?;
         let mark = build.join(HEADERS_ONLY_MARK);
         let only_headers = headers && (mark.exists() || !build.join("build.ninja").exists());
         remove(&mark)?;
-        let result = if headers {
+        // A partial build leaves the dir's boot media stale, so the stamp that vouched for it
+        // goes first (a test tree has none to drop). A user-mode build still builds the whole
+        // user mode (cargo cells, the artifact store), so it stays supervised; headers-only and
+        // a test tree run locked.
+        let result = if headers || tests || usermode {
             match remove(&build.join(crate::provenance::STAMP_NAME)) {
+                Ok(()) if usermode => host.call("build_supervised", json!({})),
                 Ok(()) => host.call("build_locked", json!({})),
                 Err(error) => fail(
                     host,
@@ -225,7 +310,7 @@ pub fn entry(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         if result == 0 && only_headers {
             fs::write(&mark, "")?;
         }
-        if result == 0 && !headers {
+        if result == 0 && !headers && !tests {
             fact(host, "store_gc", json!({}))?;
         }
         Ok(result)
@@ -284,7 +369,7 @@ pub fn supervised(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> 
         let output = Path::new(s(&state, "dir", ".")).join("artifact-supervisor");
         let toolchain = Path::new(s(a, "home", "."))
             .join(".rustup/toolchains")
-            .join(crate::artifact_executor::PIN);
+            .join(crate::artifact_executor::pin());
         host.call("set_run",json!({"extra":{"artifact_store":{"root":store,"report":output.join("summary.json"),"verify":verify,"clean":a["cold"]==true}}}))?;
         let opened=host.call("build_supervisor_open",json!({"store":store,"toolchain":toolchain,"output":output,"clean":a["cold"]==true,"verify":verify,"arch":a["arch"]}))?;
         if let Some(error) = opened["error"].as_str() {
@@ -390,6 +475,56 @@ mod tests {
     }
 
     #[test]
+    fn every_media_that_reads_build_i386_holds_its_lock() {
+        let tmp = tempfile::tempdir().unwrap();
+        let payload = |name: &str, yaml: &str| {
+            let d = tmp.path().join("tools/payloads").join(name);
+            fs::create_dir_all(&d).unwrap();
+            fs::write(d.join("payload.yaml"), yaml).unwrap();
+        };
+        payload("guests", "name: guests\nbinaries:\n  - src: build-{arch}/b.exe\n    dest: b.exe\nguest_sets:\n  - build_dir: build-i386\n    roots: [a.exe]\n    dest: x\n");
+        payload("pinned", "name: pinned\nbinaries:\n  - src: build-{arch}/a.exe\n    build_arch: i386\n    dest: a.exe\n");
+        payload(
+            "native",
+            "name: native\nbinaries:\n  - src: build-{arch}/a.exe\n    dest: a.exe\n",
+        );
+        payload("amd64only", "name: amd64only\narches: [amd64]\nbinaries:\n  - src: build-i386/a.exe\n    dest: a.exe\n");
+        let held = |arch: &str, args: Value, env: Value| i386_reader(tmp.path(), arch, &args, &env);
+        let none = json!({});
+        // amd64 SysWOW64, as before, and its opt-out.
+        assert!(held("amd64", none.clone(), none.clone()).is_some());
+        assert!(held("amd64", json!({"no_wow64_stage": true}), none.clone()).is_none());
+        // The gaps: arm64 FEX, and payloads that copy from build-i386 on any arch.
+        assert!(held("arm64", none.clone(), json!({"VIBEOS_FEX": "1"}))
+            .unwrap()
+            .contains("VIBEOS_FEX"));
+        for p in ["guests", "pinned"] {
+            let why = held(
+                "arm64",
+                none.clone(),
+                json!({"VIBEOS_PAYLOAD": format!("native, {p}")}),
+            );
+            assert!(why.unwrap().contains(p));
+            assert!(held(
+                "amd64",
+                json!({"no_wow64_stage": true}),
+                json!({"VIBEOS_PAYLOAD": p})
+            )
+            .is_some());
+        }
+        // A plain arm64 build, a payload built per-arch, one not for this arch, an unknown
+        // name, and i386 itself (it owns the tree) take no lock.
+        assert!(held("arm64", none.clone(), none.clone()).is_none());
+        assert!(held("arm64", none.clone(), json!({"VIBEOS_FEX": "0"})).is_none());
+        for p in ["native", "amd64only", "nosuch"] {
+            assert!(
+                held("arm64", none.clone(), json!({"VIBEOS_PAYLOAD": p})).is_none(),
+                "{p}"
+            );
+        }
+        assert!(held("i386", none.clone(), json!({"VIBEOS_PAYLOAD": "guests"})).is_none());
+    }
+    #[test]
     fn a_supervisor_failure_after_finalize_is_reported_not_masked_by_a_late_call() {
         let tmp = tempfile::tempdir().unwrap();
         let supervisor = tmp.path().join("supervisor.json");
@@ -412,4 +547,58 @@ mod tests {
             error.message
         );
     }
+
+    /// Records the classification a refused build reports, and fails the test on any call
+    /// that means the build went past preflight.
+    #[derive(Default)]
+    struct Recorder {
+        class: String,
+    }
+    impl Host for Recorder {
+        fn call(&mut self, op: &str, a: Value) -> Result<Value> {
+            if let Some(c) = a["classification"].as_str() {
+                self.class = c.to_owned();
+            }
+            assert!(!op.starts_with("build_"), "got past preflight: {op}");
+            Ok(Value::Null)
+        }
+    }
+
+    #[test]
+    fn usermode_is_i386_only_and_refuses_media_options() {
+        let refused = |arch: &str, args: Value| {
+            let mut h = Recorder::default();
+            entry(Path::new("/repo"), &json!({"arch": arch, "args": args}), &mut h).unwrap();
+            h.class
+        };
+        assert_eq!(refused("amd64", json!({"usermode": true})), "USERMODE_OPTIONS_REFUSED");
+        assert_eq!(refused("arm64", json!({"usermode": true})), "USERMODE_OPTIONS_REFUSED");
+        assert_eq!(
+            refused("i386", json!({"usermode": true, "headers_only": true})),
+            "USERMODE_OPTIONS_REFUSED"
+        );
+        assert_eq!(
+            refused("i386", json!({"usermode": true, "extra_target": ["x"]})),
+            "USERMODE_OPTIONS_REFUSED"
+        );
+    }
+
+    #[test]
+    fn a_test_tree_refuses_usermode_and_needs_named_suites() {
+        let refused = |args: Value| {
+            let mut h = Recorder::default();
+            entry(Path::new("/repo"), &json!({"arch": "i386", "args": args}), &mut h).unwrap();
+            h.class
+        };
+        assert_eq!(
+            refused(json!({"test_tree": true, "usermode": true, "winetests": "user32"})),
+            "TEST_TREE_OPTIONS_REFUSED"
+        );
+        assert_eq!(refused(json!({"test_tree": true})), "TEST_TREE_OPTIONS_REFUSED");
+        assert_eq!(
+            refused(json!({"test_tree": true, "headers_only": true, "winetests": "user32"})),
+            "TEST_TREE_OPTIONS_REFUSED"
+        );
+    }
+
 }

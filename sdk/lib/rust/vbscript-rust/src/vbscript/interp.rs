@@ -1394,7 +1394,7 @@ unsafe extern "C" fn interp_dim(mut ctx: *mut exec_ctx_t) -> HRESULT {
     if ref_0.type_ as ::core::ffi::c_uint
         != REF_VAR as ::core::ffi::c_uint
     {
-        WINE_FIXME!("got ref.type_ = %d\n", ref_0.type_ as ::core::ffi::c_uint);
+        WINE_FIXME!("got ref.type = %d\n", ref_0.type_ as ::core::ffi::c_uint);
         return E_FAIL;
     }
     if !(*(*ctx).arrays.offset(array_id as isize)).is_null() {

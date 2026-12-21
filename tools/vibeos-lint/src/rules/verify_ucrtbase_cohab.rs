@@ -50,7 +50,8 @@ const OURS: &[(&str, &str)] = &[
     ("vcruntime", "sdk/lib/vcruntime/CMakeFiles/vcruntime.dir"),
     ("vcstartup", "sdk/lib/vcstartup/CMakeFiles/vcstartup.dir"),
     ("chkstk", "sdk/lib/crt/CMakeFiles/chkstk.dir"),
-    ("wine", "sdk/lib/libwine/CMakeFiles/wine.dir"),
+    // libwine has no C objects since its varargs shim moved onto wine-rust thunks (va_entry!);
+    // `wine` is an INTERFACE name over the Rust archive.
     ("setjmp", "sdk/lib/vcruntime/CMakeFiles/setjmp.dir"),
     // The whole dir: dummy.c's globals are a Rust object in rust-objects/ (add_rust_object),
     // the i386 asm in CMakeFiles/pseh.dir; amd64/arm64 pseh.dir holds nothing now.

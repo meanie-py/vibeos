@@ -3009,6 +3009,17 @@ usbccgp `USBCCGP_PDOSelectConfiguration` came out as `Hdr.Length - offset_of!(In
 ### A C `0` handle sentinel translated as `INVALID_HANDLE_VALUE`
 `StgCreateDocfileOnILockBytes` calls `Storage_Construct(0, 0, plkbyt, ...)`; the translation passed `INVALID_HANDLE_VALUE`. `StorageImpl_Construct` takes the FILE branch for any non-NULL handle, `FileLockBytesImpl_Construct` rejects -1, `lockBytes` stays NULL, so every ILockBytes-backed storage (clipboard, OLE embedding, data caches) failed to construct and cleanup then flushed through NULL (four Wine ole32 suites died at one address). Both sentinels mean "no handle" and both compile; which one a callee tests is the contract. **A handle argument that is `INVALID_HANDLE_VALUE` in Rust and `0`/`NULL` in C (or reverse) is a finding; `CreateFileMapping(INVALID_HANDLE_VALUE, ...)` is the legitimate exception.**
 
+### Text the C hands to another language (HLSL, SQL, scripts) renamed as if it were Rust
+
+Symptom: a call that compiles or parses a string fails at run time (`D3DCompile` returned
+`E_FAIL` for d2d1's pixel shader, so every d2d1 render target failed, 2026-12-20). The translation
+had renamed the HLSL field `type` to `type_` inside the string literal, as Rust's keyword rule
+would for an identifier, and dropped the `[loop]` attribute line. Nothing in Rust can see it: the
+string is valid either way. Check: rebuild the string from the C's literal pieces and diff it
+against the `concat!` in the Rust; d2d1's other five shaders matched byte for byte. Turn on the
+module's warnings (`DEBUGCHANNEL=warn+<channel>` in a sweep list's `set` line) to see which step
+failed when the module returns only an HRESULT.
+
 ### Locally re-declared constant with a guessed, shadowed or self-accusing value
 Class: the translator re-declares a name it needs as a local `const NAME: T = <value>` and guesses, or a local copy shadows the real one. Each file/arch/driver guesses independently, so setter and reader disagree **while both compile and each is self-consistent**. Guards: lint rules `const_contradictions` (one name, two values, both ours; buckets by arch), `invented_constants`, `shadowed_c_define`, `const_within_crate`; `port integrate` drops duplicate file-scope consts.
 
@@ -7132,6 +7143,17 @@ delete a translated `.rs`"), so clear its lint findings in the SAME session or d
 **Fix them rather than baseline them** (every finding in that batch was a real defect); the baseline is
 for things correct-as-translated (a deliberately dropped `DPRINT`, a per-module `BCHAR = WCHAR`), not
 for bodies nobody has reviewed.
+
+### A proof gate with a lane switched off doesn't prove the lane's interaction with it
+A new check proven on `gate --no-conformance` (gate 20261220-172256-jE3pw8, all green) bounced the
+integrator's full gate (20261220-205045-AE6rhG). With conformance on, smoke:amd64 boots the kmtest
+conformance media, and winlogon deliberately skips the WoW64 winetest there
+(`[WT] user32:class: skipped - kmtest conformance boot`), so the new winetest grader read every
+subtest as "never reported". The switched-off lane changes what the OTHER lanes boot. That is how
+the gate's lanes interact, and the proof gate had removed exactly that. **Fix:** prove a new check
+in the configuration the integrator runs: all lanes on, `--no-build` at most. A grader that meets
+a deliberate skip reports it as not applicable, with its reason, and only for the subtests the
+guest named (ladder.rs `winetests_skipped`); any other miss stays red.
 
 ### A gate can be RED for reasons that are not in the tree at all
 **Symptom:** a gate goes RED with **no failing test**. **Cause:** the verdict depended on host or

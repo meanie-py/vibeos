@@ -3317,6 +3317,20 @@ def _fex_ladder_rides_fake_smoke(monkeypatch):
         "_fex_media_once",
         lambda repo, root: {"arch": "arm64-fex", "ok": True, "exit": 0, "seconds": 0.0},
     )
+    # Likewise the payload lanes (gate_run::PAYLOAD_LANES), which a gate building i386 and
+    # amd64 runs when each is due; always, here, so the tests never read this tree's ledgers.
+    monkeypatch.setenv("VIBEOS_GATE_APPSTORM32", "always")
+    monkeypatch.setenv("VIBEOS_GATE_WOW64_WINE", "always")
+    monkeypatch.setattr(
+        gate_mod,
+        "_payload_lane_once",
+        lambda repo, root, lane, payload, extra: gate_mod._smoke_once(repo, lane, root, extra),
+    )
+    monkeypatch.setattr(
+        gate_mod,
+        "_payload_media_once",
+        lambda repo, root, lane, payload: {"arch": lane, "ok": True, "exit": 0, "seconds": 0.0},
+    )
 
 
 def _fake_smoke(mapping):

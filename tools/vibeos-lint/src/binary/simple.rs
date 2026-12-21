@@ -592,8 +592,11 @@ pub fn xchg_ebx_deref(ctx: &BinaryContext) -> Result<CheckOutput, String> {
     let mut hits = Vec::new();
     let mut scanned = 0;
     for pe in paths.iter().filter(|p| p.is_file()) {
-        let out = run_objdump(ctx, &["-d", "--no-show-raw-insn"], pe, "cannot read")?;
-        for (f, a) in xchg_findings(&out) {
+        let found = memo_pairs(ctx, "scan_xchg_ebx_deref", pe, || {
+            let out = run_objdump(ctx, &["-d", "--no-show-raw-insn"], pe, "cannot read")?;
+            Ok(xchg_findings(&out))
+        })?;
+        for (f, a) in found {
             hits.push((
                 pe.file_name()
                     .unwrap_or_default()

@@ -24,6 +24,27 @@ pub fn regexes() -> &'static (Regex, Regex) {
     })
 }
 
+/// A unit fingerprint dir's (crate, hash). Cargo up to 1.92: `.fingerprint/<crate>-<hash>/`.
+/// Cargo 1.100's build-dir layout: `build/<crate>/<hash>/fingerprint/` (seen in the
+/// 2026-12-10 rust-1.100 worktree's target dir; rust-1.100-bump-plan.md §3a item 1).
+pub fn unit_identity(fpdir: &Path) -> Option<(String, String)> {
+    let name = fpdir.file_name()?.to_string_lossy().into_owned();
+    if name == "fingerprint" {
+        let hash_dir = fpdir.parent()?;
+        let crate_dir = hash_dir.parent()?;
+        if crate_dir.parent()?.file_name()? != "build" {
+            return None;
+        }
+        let hash = hash_dir.file_name()?.to_string_lossy().into_owned();
+        if hash.len() != 16 || !hash.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return None;
+        }
+        return Some((crate_dir.file_name()?.to_string_lossy().into_owned(), hash));
+    }
+    let m = regexes().0.captures(&name)?;
+    Some((m["crate"].to_string(), m["hash"].to_string()))
+}
+
 /// The cargo target dirs beyond build-<arch> that hold this arch's units, shared with
 /// `tools/codegen warning-census`, so the deny gate and the census read the same tree.
 /// Privately built bodies compile in body-storage-v1-<arch>-*: before this, the gate read
@@ -190,6 +211,14 @@ pub fn dep_info(fpdir: &Path, crate_name: &str, hash: &str) -> PathBuf {
     } else {
         crate_name.replace('-', "_")
     };
+    if fpdir.file_name().is_some_and(|n| n == "fingerprint") {
+        // cargo 1.100: build/<crate>/<hash>/out/<stem>-<hash>.d
+        return fpdir
+            .parent()
+            .unwrap_or(fpdir)
+            .join("out")
+            .join(format!("{stem}-{hash}.d"));
+    }
     fpdir
         .parent()
         .unwrap_or(fpdir)
@@ -202,16 +231,9 @@ pub fn unit_staleness(fpdir: &Path, repo: &Path, packages: &BTreeMap<String, Pat
     let Some(stamp_meta) = fs::metadata(fpdir.join("invoked.timestamp")).ok() else {
         return "no invoked.timestamp".into();
     };
-    let fpname = fpdir
-        .file_name()
-        .unwrap_or_default()
-        .to_string_lossy()
-        .into_owned();
-    let Some(m) = regexes().0.captures(&fpname) else {
+    let Some((crate_name, hash)) = unit_identity(fpdir) else {
         return "no invoked.timestamp".into();
     };
-    let crate_name = m["crate"].to_string();
-    let hash = m["hash"].to_string();
     let dfile = dep_info(fpdir, &crate_name, &hash);
     if !dfile.is_file() {
         return format!(
@@ -274,33 +296,38 @@ pub fn read_units(
             .collect::<Result<_, _>>()?;
         fps.sort();
         for fp in fps {
-            let Some(name) = fp.file_name().map(|n| n.to_string_lossy().into_owned()) else {
-                continue;
-            };
-            let Some(m) = regexes().0.captures(&name) else {
-                continue;
-            };
-            if !fp.is_dir()
-                || !fs::read_dir(&fp)
-                    .map(|it| {
-                        it.flatten().any(|e| {
-                            e.file_name().to_string_lossy().starts_with("lib-")
-                                && e.file_name().to_string_lossy().ends_with(".json")
-                        })
-                    })
-                    .unwrap_or(false)
-            {
-                continue;
-            }
-            let crate_name = m["crate"].to_string();
-            let stale = unit_staleness(&fp, repo, packages);
-            units.push(Unit {
-                crate_name,
-                fpdir: fp,
-                stale,
-            });
+            push_unit(fp, repo, packages, units);
         }
         Ok(())
+    }
+    /// A LIBRARY unit (it has a `lib-*.json`), in either layout.
+    fn push_unit(
+        fp: PathBuf,
+        repo: &Path,
+        packages: &BTreeMap<String, PathBuf>,
+        units: &mut Vec<Unit>,
+    ) {
+        let Some((crate_name, _)) = unit_identity(&fp) else {
+            return;
+        };
+        let is_lib = fp.is_dir()
+            && fs::read_dir(&fp)
+                .map(|it| {
+                    it.flatten().any(|e| {
+                        e.file_name().to_string_lossy().starts_with("lib-")
+                            && e.file_name().to_string_lossy().ends_with(".json")
+                    })
+                })
+                .unwrap_or(false);
+        if !is_lib {
+            return;
+        }
+        let stale = unit_staleness(&fp, repo, packages);
+        units.push(Unit {
+            crate_name,
+            fpdir: fp,
+            stale,
+        });
     }
     fn walk(
         dir: &Path,
@@ -319,6 +346,9 @@ pub fn read_units(
             if entry.file_type().map_err(|e| e.to_string())?.is_dir() {
                 if entry.file_name() == ".fingerprint" {
                     fingerprints = Some(path);
+                } else if entry.file_name() == "fingerprint" && unit_identity(&path).is_some() {
+                    // cargo 1.100: this dir is build/<crate>/<hash>; the unit is its fingerprint/.
+                    push_unit(path, repo, packages, units);
                 } else {
                     children.push(path);
                 }
@@ -359,4 +389,64 @@ pub fn coverage<'a>(
         }
     }
     (fresh, stale)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn scratch(tag: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("cargo-units-{tag}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    /// One library unit in each layout, shaped after real target dirs: cargo 1.92's
+    /// `.fingerprint/<crate>-<hash>/` + `deps/<stem>-<hash>.d`, and cargo 1.100's
+    /// `build/<crate>/<hash>/{fingerprint,out}/` (the 2026-12-10 rust-1.100 worktree's
+    /// `build/panic-lean/b8f37e597fd21e33/`). Both must read as the same fresh unit.
+    #[test]
+    fn both_cargo_layouts_yield_the_same_fresh_library_unit() {
+        for new_layout in [false, true] {
+            let root = scratch(if new_layout { "new" } else { "old" });
+            let src = root.join("sdk/lib/rust/panic-lean/src/lib.rs");
+            fs::create_dir_all(src.parent().unwrap()).unwrap();
+            fs::write(&src, "").unwrap();
+            let release = root.join("build-amd64/t/x86_64-pc-windows-gnu/release");
+            let hash = "b8f37e597fd21e33";
+            let (fp, dfile) = if new_layout {
+                let unit = release.join("build/panic-lean").join(hash);
+                (unit.join("fingerprint"), unit.join(format!("out/panic_lean-{hash}.d")))
+            } else {
+                (
+                    release.join(format!(".fingerprint/panic-lean-{hash}")),
+                    release.join(format!("deps/panic_lean-{hash}.d")),
+                )
+            };
+            fs::create_dir_all(&fp).unwrap();
+            fs::create_dir_all(dfile.parent().unwrap()).unwrap();
+            fs::write(fp.join("lib-panic_lean.json"), "{}").unwrap();
+            fs::write(fp.join("lib-panic_lean"), "hash").unwrap();
+            // The stamp after the source, as a real build leaves them.
+            std::thread::sleep(std::time::Duration::from_millis(20));
+            fs::write(fp.join("invoked.timestamp"), "").unwrap();
+            fs::write(&dfile, format!("x: {}\n", src.display())).unwrap();
+            // A build script's out/ holding a `fingerprint` dir is not a unit.
+            if new_layout {
+                fs::create_dir_all(release.join("build/panic-lean").join(hash).join("out/x/fingerprint"))
+                    .unwrap();
+            }
+            let packages = BTreeMap::from([(
+                "panic-lean".to_string(),
+                root.join("sdk/lib/rust/panic-lean"),
+            )]);
+            let units = read_units(&root.join("build-amd64"), &root, &packages).unwrap();
+            assert_eq!(units.len(), 1, "new_layout={new_layout}");
+            assert_eq!(units[0].crate_name, "panic-lean");
+            assert_eq!(units[0].stale, "", "new_layout={new_layout}");
+            assert_eq!(dep_info(&units[0].fpdir, "panic-lean", hash), dfile);
+            let _ = fs::remove_dir_all(&root);
+        }
+    }
 }

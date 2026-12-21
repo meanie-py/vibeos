@@ -27,6 +27,10 @@ const PRIME: &[&str] = &["host-tools", "asm", "psdk", "xdk", "bugcodes", "errcod
 /// The RPC client headers widl writes beside the modules that include them (`*_c.h`). No PRIME
 /// target makes them, and scan_struct_vs_clang compiles C that includes six (dnsapi's and
 /// advapi32's), so a headers-only tree could not probe those structs.
+/// The ninja target `build --usermode` builds (sdk/cmake/CMakeMacros.cmake).
+pub const USERMODE_TARGET: &str = "usermode";
+/// The receipt name a `--usermode` build records under (warmth::record's `arch`).
+pub const USERMODE_RECEIPT_ARCH: &str = "i386-usermode";
 fn client_headers(build_ninja: &str) -> Vec<String> {
     let mut out: Vec<String> = build_ninja
         .lines()
@@ -232,6 +236,15 @@ pub fn locked(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     let cfg = &a["cfg"];
     let cold = a["cold"] == true;
     let headers = args["headers_only"] == true;
+    let tests = args["test_tree"] == true;
+    // Both partial builds skip everything that serves media: payload staging, WoW64 guests,
+    // the arm64 CPU, and (after ninja-prime) the livecd pass and its stamp.
+    let partial = headers || tests;
+    // `--usermode` (i386 only): the `usermode` target (vibeos_add_usermode_target in
+    // sdk/cmake/CMakeMacros.cmake) in place of livecd. Everything amd64's SysWOW64, the
+    // ladder, the system32 twins and arm64's FEX staging read from build-i386, and no kernel,
+    // HAL, driver, boot loader or boot media.
+    let usermode = args["usermode"] == true;
     let artifact_env = &a["artifact_env"];
     // The tree `git add -A` would commit; None when git cannot say (never fatal here).
     let start = json!(crate::warmth::worktree_tree(b.repo).ok());
@@ -270,7 +283,7 @@ pub fn locked(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     }
     b.wrapped = wrapped == true;
     let mut stamped = json!([]);
-    if !headers {
+    if !partial {
         let mut options = crate::build_policy::storage_options(
             &b.dir,
             &args["rust_storage_shards"],
@@ -321,9 +334,12 @@ pub fn locked(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
                 return b.finish();
             }
         }
-        stamped = b.mechanism("stage_payloads", json!({}))?;
-        if stamped.is_null() {
-            return b.finish();
+        // Payloads ride boot media; a user-mode build makes none.
+        if !usermode {
+            stamped = b.mechanism("stage_payloads", json!({}))?;
+            if stamped.is_null() {
+                return b.finish();
+            }
         }
     }
     if cold {
@@ -360,7 +376,7 @@ pub fn locked(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     // refuses those guests as stale, which names the fix).
     let stages_guests = b.arch == "amd64"
         || (b.arch == "arm64" && std::env::var("VIBEOS_FEX").as_deref() == Ok("1"));
-    if stages_guests && !headers && args["no_wow64_stage"] != true {
+    if stages_guests && !partial && args["no_wow64_stage"] != true {
         let r = b.mechanism("refresh_guests", json!({"stage":"wow64-guests"}))?;
         if r == false {
             return b.finish();
@@ -369,10 +385,10 @@ pub fn locked(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
             deferred = strings(&r);
         }
     }
-    if b.arch == "amd64" && !headers && args["no_wow64_stage"] != true {
+    if b.arch == "amd64" && !partial && args["no_wow64_stage"] != true {
         wow64_closure_check(&mut b)?;
     }
-    if b.arch == "arm64" && !headers && b.mechanism("refresh_cpu", json!({}))? != true {
+    if b.arch == "arm64" && !partial && b.mechanism("refresh_cpu", json!({}))? != true {
         return b.finish();
     }
     // VIBEOS_BUILD_TIMEOUT (default 3600 s) is the budget for EVERY ninja stage. prime,
@@ -380,6 +396,40 @@ pub fn locked(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     // build died at ninja-prime's 1800 s (upstream-sync, 20261208-080817-z53eL1-build-amd64);
     // a rerun of the same stage took 22 s.
     let timeout = a["ninja_timeout"].as_u64().ok_or("invalid ninja timeout")?;
+    // A test tree builds ONLY its suites' own closure, and skips ninja-prime: prime links Rust
+    // cells (genincdata...), and the link engine reads the canonical build-<arch>
+    // (reactos-link's build_dir), not this one. A Wine suite's closure has no link cell; its
+    // CRT staticlibs build with target dirs inside the test tree.
+    if tests {
+        let targets = test_tree_targets(&s(&args, "winetests", ""));
+        let cp = b.ninja(targets.clone(), "ninja-tests", timeout, false)?;
+        if cp["returncode"] != 0 {
+            b.fail_command("ninja-tests", &cp, "")?;
+            return b.finish();
+        }
+        b.stage("ninja-tests", "ok", targets.join("+"), 0, json!([]))?;
+        // What a payload checks before staging from this dir: the source tree the suites
+        // were built from (crate::warmth::worktree_tree, taken before the build started) and
+        // which suites. Any later source change makes it stale; the payload refuses then.
+        if let Some(tree) = start.as_str() {
+            std::fs::write(
+                b.dir.join(TEST_TREE_STAMP),
+                json!({"tree": tree, "suites": winetest_suites(&s(&args, "winetests", ""))})
+                    .to_string(),
+            )?;
+        } else {
+            b.stage("test-tree", "fail", "git could not name the source tree to stamp", 1, json!([]))?;
+            return b.finish();
+        }
+        b.stage(
+            "test-tree",
+            "warn",
+            format!("partial build in {}; no boot media or stamp", b.dir.display()),
+            0,
+            json!([]),
+        )?;
+        return b.finish();
+    }
     let mut prime: Vec<String> = PRIME.iter().map(|s| s.to_string()).collect();
     if headers {
         let ninja = std::fs::read_to_string(b.dir.join("build.ninja")).unwrap_or_default();
@@ -403,6 +453,40 @@ pub fn locked(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
             "headers-only",
             "warn",
             "partial build; no boot media or stamp",
+            0,
+            json!([]),
+        )?;
+        return b.finish();
+    }
+    if usermode {
+        let cp = b.ninja(vec![USERMODE_TARGET.into()], "ninja-usermode", timeout, false)?;
+        if cp["returncode"] != 0 {
+            b.fail_command("ninja-usermode", &cp, "")?;
+            return b.finish();
+        }
+        b.stage("ninja-usermode", "ok", USERMODE_TARGET, 0, json!([]))?;
+        b.host
+            .call("set_run", json!({"extra":{"partial":"usermode"}}))?;
+        // A receipt under its own name (`<tree>.i386-usermode.json`): a `build_arch: i386`
+        // payload stages exactly the user-mode programs this built, so payload_build
+        // accepts it, while every reader of `.i386.json` (warmth, land) still means a
+        // full build. Same inputs-moved guard as the full flow: a tree edited mid-build
+        // gets no receipt.
+        let moved = b.mechanism("inputs_moved", json!({"tree":start}))?;
+        if moved.as_array().is_some_and(|s| !s.is_empty()) {
+            b.classify("BUILD_INPUTS_MOVED")?;
+            let paths = strings(&moved);
+            b.stage("inputs-moved","fail",format!("{} build input(s) changed while this build ran; no receipt written. Rebuild.",paths.len()),0,json!(paths.into_iter().take(8).collect::<Vec<_>>()))?;
+            return b.finish();
+        }
+        match crate::warmth::record(b.repo, USERMODE_RECEIPT_ARCH, crate::trim::now()) {
+            Ok(tree) => b.stage("warm-receipt", "ok", format!("{USERMODE_RECEIPT_ARCH} tree {}", tree.chars().take(12).collect::<String>()), 0, json!([]))?,
+            Err(error) => b.stage("warm-receipt", "warn", format!("not recorded: {error}"), 0, json!([]))?,
+        }
+        b.stage(
+            "usermode",
+            "warn",
+            "user mode only: no kernel, boot media or stamp (amd64/arm64 stage SysWOW64 from it)",
             0,
             json!([]),
         )?;
@@ -1073,6 +1157,21 @@ mod shipped_image_links_tests {
 /// `--winetests` as cmake's ROSTESTS_WINETESTS wants it: space separated. Commas are accepted
 /// too, as every other list flag spells it; `winhttp,winmm` once reached cmake whole and the
 /// configure failed on "no winetest suite 'winhttp,winmm'".
+/// The receipt a successful `build --test-tree` leaves in its dir.
+pub const TEST_TREE_STAMP: &str = "test-tree.json";
+/// `build --test-tree`'s dir: per worktree, beside the canonical build-<arch>, and never
+/// staged into media. Payloads that ship a Wine test exe stage it from here.
+pub fn test_tree_dir(repo: &Path, arch: &str) -> PathBuf {
+    repo.join(format!("build-{arch}-tests"))
+}
+/// The ninja targets a test tree builds: one `<suite>_winetest` per `--winetests` suite.
+pub fn test_tree_targets(raw: &str) -> Vec<String> {
+    winetest_suites(raw)
+        .split(' ')
+        .filter(|x| !x.is_empty())
+        .map(|x| format!("{x}_winetest"))
+        .collect()
+}
 fn winetest_suites(raw: &str) -> String {
     raw.split(|c: char| c == ',' || c.is_whitespace())
         .filter(|x| !x.is_empty())
@@ -1086,5 +1185,13 @@ mod winetest_suites_tests {
     fn commas_and_spaces_both_separate_suites() {
         assert_eq!(super::winetest_suites("winhttp,winmm  itss, msxml3"), "winhttp winmm itss msxml3");
         assert_eq!(super::winetest_suites(""), "");
+    }
+    #[test]
+    fn a_test_tree_builds_one_target_per_suite_in_its_own_dir() {
+        assert_eq!(super::test_tree_targets("user32, msxml3"), ["user32_winetest", "msxml3_winetest"]);
+        assert_eq!(
+            super::test_tree_dir(std::path::Path::new("/w"), "i386"),
+            std::path::Path::new("/w/build-i386-tests")
+        );
     }
 }

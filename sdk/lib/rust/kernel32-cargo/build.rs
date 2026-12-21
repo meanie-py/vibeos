@@ -15,9 +15,9 @@ fn main() {
     };
 
     let link_order: &[&str] = match arch.as_str() {
-        "x86" => &["body", "engine:crate:kernel32-vista-rust::TRUE", "engine:crate:kernel32-shared-rust::TRUE", "engine:wine", "engine:crate:wine-rust::TRUE", "engine:chkstk", "engine:pseh", "import:ntdll", "import:ntdll_vista", "engine:crate:psapi-rust::TRUE", "engine:delayimp_rust", "import:kernel32"],
-        "x86_64" => &["body", "engine:crate:kernel32-vista-rust::TRUE", "engine:crate:kernel32-shared-rust::TRUE", "engine:wine", "engine:crate:wine-rust::TRUE", "engine:chkstk", "engine:pseh", "import:ntdll", "import:ntdll_vista", "engine:crate:psapi-rust::TRUE", "engine:delayimp_rust", "import:kernel32"],
-        "aarch64" => &["body", "engine:crate:kernel32-vista-rust::TRUE", "engine:crate:kernel32-shared-rust::TRUE", "engine:wine", "engine:crate:wine-rust::TRUE", "engine:chkstk", "engine:pseh", "import:ntdll", "import:ntdll_vista", "engine:crate:psapi-rust::TRUE", "engine:delayimp_rust", "import:kernel32"],
+        "x86" => &["body", "engine:crate:kernel32-vista-rust::TRUE", "engine:crate:kernel32-shared-rust::TRUE", "engine:crate:wine-rust::TRUE", "engine:chkstk", "engine:pseh", "import:ntdll", "import:ntdll_vista", "engine:crate:psapi-rust::TRUE", "engine:delayimp_rust", "import:kernel32"],
+        "x86_64" => &["body", "engine:crate:kernel32-vista-rust::TRUE", "engine:crate:kernel32-shared-rust::TRUE", "engine:crate:wine-rust::TRUE", "engine:chkstk", "engine:pseh", "import:ntdll", "import:ntdll_vista", "engine:crate:psapi-rust::TRUE", "engine:delayimp_rust", "import:kernel32"],
+        "aarch64" => &["body", "engine:crate:kernel32-vista-rust::TRUE", "engine:crate:kernel32-shared-rust::TRUE", "engine:crate:wine-rust::TRUE", "engine:chkstk", "engine:pseh", "import:ntdll", "import:ntdll_vista", "engine:crate:psapi-rust::TRUE", "engine:delayimp_rust", "import:kernel32"],
         _ => unreachable!(),
     };
 

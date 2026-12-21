@@ -1,2 +1,0 @@
-# wine_dll_canunload (arm64), from cmake's compile of it: tools/cargo_cell_gen.py --clib-recipes
-c	sdk/lib/libwine/rust_varargs_shim.c	@build/sdk/lib/libwine sdk/lib/libwine sdk/include/wine @std sdk/lib/pseh/include vendor/opengl-headers/include vendor/libdxg/include	-std=gnu99 @core	WINVER=0x502 _WIN32_WINNT=0x502 _WINE __WINESRC__

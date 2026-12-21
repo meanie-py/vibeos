@@ -56,7 +56,7 @@ fn main() {
     }
     link
         .rust_staticlib("mspaint-rust")
-        .c_from_compile_db("mspaint_shims", &["base/applications/mspaint/rust_varargs_shim.c", "base/applications/mspaint/rust_cohab_stub.cpp"])
+        .c_from_compile_db("mspaint_shims", &["base/applications/mspaint/rust_cohab_stub.cpp"])
         .rc("base/applications/mspaint/rsrc.rc", rc_includes, rc_flags, rc_defines)
         .import_lib("dll/win32/comdlg32/comdlg32.spec", "comdlg32.dll", "comdlg32")
         .import_lib("dll/win32/shell32/shell32.spec", "shell32.dll", "shell32")

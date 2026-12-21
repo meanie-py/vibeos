@@ -64,6 +64,26 @@ run, and invalidates any boot stamp before mutation. It cannot be combined with
 full build is required before smoke testing. `check` and `check-tooling` run it
 themselves for each arch whose build dir lacks those headers (minutes each, once per
 worktree), so building one arch is enough before either.
+
+`build --arch X --test-tree --winetests S[,S…]` builds only the named Wine suites
+(`<s>_winetest`) in their own per-worktree dir, `build-X-tests`, under the same lock, broker and
+disk admission (budget `build-tests`, 1 GiB). It skips ninja-prime (its Rust link cells read the
+canonical `build-X`) and makes no media and no stamp; it leaves `test-tree.json` naming the
+source tree it built. A payload that stages a Wine test exe takes it from there
+(`tools/payloads/wow64winetest`), so `--winetests` never goes sticky in `build-X` and the winetest
+A/B control never puts the exe on that dir's media. `prune` deletes these dirs as rebuildable.
+Cold, user32 builds in about 70 s (199 MiB); a warm rerun is a no-op.
+
+`build --arch i386 --usermode` builds the `usermode` ninja target in place of `livecd`: every
+user-mode module livecd carries, and no kernel, HAL, driver, boot loader or boot media
+(`vibeos_add_usermode_target`, sdk/cmake/CMakeMacros.cmake). That is everything amd64's
+SysWOW64, the ladder guests, the system32 twins and arm64's FEX staging read from build-i386,
+so it is all amd64/arm64 builds need of it (x64-primary-plan.md, cut step 2). It drops the dir's
+boot stamp first (its media is no longer current), writes none, and cannot be combined with
+`--headers-only`, `--extra-target` or `--publish-seed`; other arches refuse it. It leaves a
+receipt named `<tree>.i386-usermode.json`, which `build_arch: i386` payloads (appstorm32 and
+the like) accept as "built from this tree"; readers of the full `.i386.json` receipt are unaffected.
+
 Compile the boot media for one arch, lint the binary, index symbols, and write a
 provenance stamp.
 

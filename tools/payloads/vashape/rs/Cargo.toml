@@ -1,0 +1,19 @@
+# The Rust half of the vashape payload: varargs-rust va_entry! exports shaped like the live
+# rust_varargs_shim.c entry points. Standalone (not a workspace member); built by ../build.sh.
+[package]
+name = "vashape-probe"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+path = "src/lib.rs"
+crate-type = ["staticlib"]
+
+[dependencies]
+varargs-rust = { path = "../../../../sdk/lib/rust/varargs-rust", features = ["rust-pullers"] }
+
+[profile.release]
+panic = "abort"
+opt-level = 2
+
+[workspace]

@@ -11,6 +11,24 @@ const LATENT: &str = "OK_LATENT";
 const CHANGED: &str = "ABI_CHANGED";
 const TRIPPED: &str = "TRIPPED_HARD_ERROR";
 const UNAVAILABLE: &str = "UNAVAILABLE";
+/// Tool sources that pass the flag themselves (the engine, the orchestrator, the executor and
+/// the cell-args helper), plus the i386 cell manifest. Listed, not walked: an ordinary `.rs`
+/// that names the flag is a comment.
+const TOOL_SITES: &[&str] = &[
+    "sdk/lib/rust/reactos-link/src/lib.rs",
+    "sdk/lib/rust/reactos-link/src/artifact_store.rs",
+    "tools/vibeos-build/src/cargo_orchestrate.rs",
+    "tools/vibeos-build/src/artifact_executor.rs",
+    "sdk/lib/rust/cargo-cell-args.sh",
+    "sdk/lib/rust/cells/i386.jsonl",
+    "sdk/lib/rust/.cargo/config.toml",
+];
+
+/// Every place that applies `-sse,-sse2` to the BUILTIN i686 triple, so the tripwire states
+/// the real size of the i386 user-mode cut (rust-1.100-bump-plan.md §3a item 6). It used to
+/// count only CMakeLists + gcc.cmake (14 files) while the flag lives in ~90 places: every
+/// i386 cell's `build.rs` link order, `.cargo/config.toml` (all i686 builds) and the tools.
+/// A file that also names `i686-kernel.json` is the nightly softfloat path and is excluded.
 fn doomed(root: &Path) -> Vec<PathBuf> {
     fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
         let Ok(entries) = fs::read_dir(dir) else {
@@ -32,6 +50,14 @@ fn doomed(root: &Path) -> Vec<PathBuf> {
                         out.push(p)
                     }
                 }
+            } else if e.file_name() == "build.rs" {
+                // A cell's link order: `"x86" => Some("-C target-feature=-sse,-sse2")` is the
+                // builtin triple (the kernel cells build i686-kernel.json instead).
+                if fs::read_to_string(&p)
+                    .is_ok_and(|t| t.contains(FLAG) && !t.contains("i686-kernel.json"))
+                {
+                    out.push(p)
+                }
             }
         }
     }
@@ -40,6 +66,12 @@ fn doomed(root: &Path) -> Vec<PathBuf> {
     let extra = root.join("sdk/cmake/gcc.cmake");
     if fs::read_to_string(&extra).is_ok_and(|s| s.contains(FLAG) && s.contains(TARGET)) {
         out.push(extra)
+    }
+    for rel in TOOL_SITES {
+        let p = root.join(rel);
+        if fs::read_to_string(&p).is_ok_and(|s| s.contains("-sse,-sse2")) {
+            out.push(p)
+        }
     }
     out.sort();
     out
@@ -107,10 +139,10 @@ pub fn run(ctx: &BinaryContext) -> Result<CheckOutput, String> {
     let doomed = doomed(&ctx.root);
     let (verdict, _) = probe(&ctx.root)?;
     let mut stdout = format!(
-        "i386 no-SSE ABI tripwire — {} doomed CMakeLists, rustc verdict: {verdict}\n",
+        "i386 no-SSE ABI tripwire — {} doomed config sites, rustc verdict: {verdict}\n",
         doomed.len()
     );
-    match verdict{TRIPPED=>{stdout+=&format!("\nTRIPPED: the pinned rustc now makes `-C target-feature=-sse,-sse2` on the\nbuiltin `{TARGET}` target a HARD ERROR (rust-lang#116344). All\n{} i386 crates below will fail to build.\n\nFix: migrate them to a softfloat custom target json (rustc-abi: x86-softfloat)\nbuilt with `-Z build-std` (nightly), the model the i386 `*-cargo` cells already\nuse (sdk/lib/rust/ntoskrnl-cargo/i686-kernel.json + gcc.cmake add_cargo_module).\nRoadmap: \"54 i386 crates build on an SSE/ABI combination rustc is phasing out\".\n\n",doomed.len());for p in doomed{stdout+=&format!("  {}\n",p.strip_prefix(&ctx.root).map_err(|e|e.to_string())?.display())}},CHANGED=>stdout+="\nNOTE: rustc compiled the doomed flag+triple with NO phase-out warning. The\nbuiltin target's ABI may have changed upstream; re-evaluate whether the\n`-sse,-sse2` flag is still needed, or whether a softfloat ABI is now builtin.\n\n",UNAVAILABLE=>stdout+="\nNOTE: rustc or the i686 target is unavailable here; tripwire not evaluated.\n",_=>stdout+="\nOK: still a warning (latent). No action until the pin is bumped.\n"}
+    match verdict{TRIPPED=>{stdout+=&format!("\nTRIPPED: the pinned rustc now makes `-C target-feature=-sse,-sse2` on the\nbuiltin `{TARGET}` target a HARD ERROR (rust-lang#116344). All\n{} config sites below will fail to build.\n\nFix: migrate them to a softfloat custom target json (rustc-abi: x86-softfloat)\nbuilt with `-Z build-std` (nightly), the model the i386 `*-cargo` cells already\nuse (sdk/lib/rust/ntoskrnl-cargo/i686-kernel.json + gcc.cmake add_cargo_module).\nRoadmap: \"54 i386 crates build on an SSE/ABI combination rustc is phasing out\".\n\n",doomed.len());for p in doomed{stdout+=&format!("  {}\n",p.strip_prefix(&ctx.root).map_err(|e|e.to_string())?.display())}},CHANGED=>stdout+="\nNOTE: rustc compiled the doomed flag+triple with NO phase-out warning. The\nbuiltin target's ABI may have changed upstream; re-evaluate whether the\n`-sse,-sse2` flag is still needed, or whether a softfloat ABI is now builtin.\n\n",UNAVAILABLE=>stdout+="\nNOTE: rustc or the i686 target is unavailable here; tripwire not evaluated.\n",_=>stdout+="\nOK: still a warning (latent). No action until the pin is bumped.\n"}
     Ok(CheckOutput::new(stdout, i32::from(verdict == TRIPPED)))
 }
 #[cfg(test)]
@@ -154,7 +186,30 @@ mod tests {
             format!("{FLAG} {TARGET}"),
         )
         .unwrap();
-        assert_eq!(doomed(&root), vec![root.join("doomed/CMakeLists.txt")]);
+        // A cell's build.rs on the builtin triple counts; one on the kernel json does not.
+        fs::create_dir_all(root.join("cell")).unwrap();
+        fs::create_dir_all(root.join("kcell")).unwrap();
+        fs::write(root.join("cell/build.rs"), format!(r#""x86" => Some("-C {FLAG}"),"#)).unwrap();
+        fs::write(
+            root.join("kcell/build.rs"),
+            format!(r#""x86" => Some("-C {FLAG}"), // i686-kernel.json"#),
+        )
+        .unwrap();
+        // The listed tool sites count when they carry the flag.
+        fs::create_dir_all(root.join("sdk/lib/rust/.cargo")).unwrap();
+        fs::write(
+            root.join("sdk/lib/rust/.cargo/config.toml"),
+            "rustflags = [\"-C\", \"target-feature=-sse,-sse2\"]\n",
+        )
+        .unwrap();
+        assert_eq!(
+            doomed(&root),
+            vec![
+                root.join("cell/build.rs"),
+                root.join("doomed/CMakeLists.txt"),
+                root.join("sdk/lib/rust/.cargo/config.toml"),
+            ]
+        );
         let _ = fs::remove_dir_all(root);
     }
 }

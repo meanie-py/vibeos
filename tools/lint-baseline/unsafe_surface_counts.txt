@@ -100,7 +100,7 @@ conime-rust 82
 console-rust 44
 control-rust 8
 conutils-h 3
-conutils-rust 45
+conutils-rust 42
 cport-rust 14
 cpprt-rust 10
 crc32 1
@@ -462,7 +462,7 @@ ntkrnl-sys 831
 ntlanman-rust 17
 ntmarta-rust 29
 ntobjshex-rust 527
-ntoskrnl-rust 2302
+ntoskrnl-rust 2304
 ntoskrnl-vista-rust 4
 ntoskrnl_vista-rust 41
 ntprint-rust 6
@@ -545,7 +545,7 @@ rsaenh-rust 129
 rshell-rust 139
 rtl-actctx 161
 rtl-bootdata 4
-rtl-diag 87
+rtl-diag 88
 rtl-difftest 189
 rtl-error 10
 rtl-except 94
@@ -787,7 +787,7 @@ wmisvc-rust 5
 wmiutils-rust 79
 wmvcore-rust 327
 wordpad-rust 141
-wow64-rust 1144
+wow64-rust 1149
 wow64cpu-rust 10
 wowx64-rust 72
 wpprecorder-rust 14

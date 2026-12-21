@@ -15,9 +15,9 @@ fn main() {
     };
 
     let link_order: &[&str] = match arch.as_str() {
-        "x86" => &["engine:wine", "engine:crate:wine-rust::TRUE", "engine:uuid", "engine:oldnames", "body", "import:ole32", "import:oleaut32", "import:usp10", "import:imm32", "import:user32", "import:gdi32", "import:msvcrt", "import:kernel32", "import:ntdll"],
-        "x86_64" => &["engine:wine", "engine:crate:wine-rust::TRUE", "engine:uuid", "engine:oldnames", "body", "import:ole32", "import:oleaut32", "import:usp10", "import:imm32", "import:user32", "import:gdi32", "import:msvcrt", "import:kernel32", "import:ntdll"],
-        "aarch64" => &["engine:wine", "engine:crate:wine-rust::TRUE", "engine:uuid", "engine:oldnames", "body", "import:ole32", "import:oleaut32", "import:usp10", "import:imm32", "import:user32", "import:gdi32", "import:msvcrt", "import:kernel32", "import:ntdll"],
+        "x86" => &["engine:crate:wine-rust::TRUE", "engine:uuid", "engine:oldnames", "body", "import:ole32", "import:oleaut32", "import:usp10", "import:imm32", "import:user32", "import:gdi32", "import:msvcrt", "import:kernel32", "import:ntdll"],
+        "x86_64" => &["engine:crate:wine-rust::TRUE", "engine:uuid", "engine:oldnames", "body", "import:ole32", "import:oleaut32", "import:usp10", "import:imm32", "import:user32", "import:gdi32", "import:msvcrt", "import:kernel32", "import:ntdll"],
+        "aarch64" => &["engine:crate:wine-rust::TRUE", "engine:uuid", "engine:oldnames", "body", "import:ole32", "import:oleaut32", "import:usp10", "import:imm32", "import:user32", "import:gdi32", "import:msvcrt", "import:kernel32", "import:ntdll"],
         _ => unreachable!(),
     };
 
@@ -58,7 +58,7 @@ fn main() {
     }
     link
         .rust_staticlib("riched20-rust")
-        .c_from_compile_db("riched20_shims", &["dll/win32/riched20/rust_cohab_stub.c", "dll/win32/riched20/rust_varargs_shim.c"])
+        .c_from_compile_db("riched20_shims", &["dll/win32/riched20/rust_cohab_stub.c"])
         .rc("dll/win32/riched20/version.rc", rc_includes, rc_flags, rc_defines)
         .spec2def("dll/win32/riched20/riched20.spec", "riched20.dll")
         .import_lib("dll/win32/ole32/ole32.spec", "ole32.dll", "ole32")

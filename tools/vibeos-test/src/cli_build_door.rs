@@ -26,7 +26,23 @@ use crate::cli_run::Run;
 pub fn build(repo: &Path, _env: &Environment, args: &Value) -> Result<u8> {
     let arch = crate::smoke_run::base_arch(args["arch"].as_str().unwrap_or(""));
     let headers = args["headers_only"] == true;
-    let run = Run::new(if headers { "build-headers" } else { "build" }, &arch)?;
+    // `--test-tree`: the named Wine suites (`--winetests`) built in their own per-worktree
+    // dir, build-<arch>-tests, and nothing else: no media, no stamp. A payload that stages a
+    // test exe takes it from there, so the canonical build-<arch> and its media never carry
+    // the sticky ROSTESTS_WINETESTS (vibeos_build::cli_build::test_tree_dir).
+    let tests = args["test_tree"] == true;
+    let run = Run::new(
+        if headers {
+            "build-headers"
+        } else if tests {
+            "build-tests"
+        } else if args["usermode"] == true {
+            "build-usermode"
+        } else {
+            "build"
+        },
+        &arch,
+    )?;
     let options: serde_json::Map<String, Value> = args
         .as_object()
         .into_iter()
@@ -38,7 +54,11 @@ pub fn build(repo: &Path, _env: &Environment, args: &Value) -> Result<u8> {
         bindings: Bindings { repo, run: Some(run) },
         args: Value::Object(options),
         cfg: crate::cli_controller::arch_build(&arch)?,
-        build_dir: repo.join(format!("build-{arch}")),
+        build_dir: if tests {
+            vibeos_build::cli_build::test_tree_dir(repo, &arch)
+        } else {
+            repo.join(format!("build-{arch}"))
+        },
         cold: args["clean"] == true,
         arch,
         hooks: Vec::new(),
@@ -393,7 +413,7 @@ impl Door<'_> {
         result
     }
 
-    /// `diskspace.reserve(repo, "build")`, held until `build_reservation_close`.
+    /// `diskspace.reserve(repo, "build" | "build-tests")`, held until `build_reservation_close`.
     fn reserve(&mut self) -> Result<()> {
         use vibeos_build::diskspace;
         let env: Environment = std::env::vars().collect();
@@ -408,7 +428,10 @@ impl Door<'_> {
         if let Some(stale) = diskspace::stale_policy(&root) {
             println!("[disk] WARNING: {stale}");
         }
-        let lease = diskspace::reserve(&root, "build", || diskspace::filesystems(&paths), self.repo(), wait, 15.0, &mut |m| {
+        // A test tree (`--test-tree`) writes host tools, import libs and the named suites,
+        // not an OS: its own, smaller budget.
+        let kind = if self.args["test_tree"] == true { "build-tests" } else { "build" };
+        let lease = diskspace::reserve(&root, kind, || diskspace::filesystems(&paths), self.repo(), wait, 15.0, &mut |m| {
             println!("{m}");
             let _ = std::io::stdout().flush();
         })?;
@@ -850,6 +873,10 @@ fn measured<T>(
 fn closing_ninja(args: &Value) -> &'static str {
     if args["headers_only"] == true {
         "ninja-prime"
+    } else if args["test_tree"] == true {
+        "ninja-tests"
+    } else if args["usermode"] == true {
+        "ninja-usermode"
     } else {
         "ninja"
     }

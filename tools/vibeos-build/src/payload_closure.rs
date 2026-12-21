@@ -581,9 +581,14 @@ impl Walker<'_> {
         Ok(())
     }
 }
-/// The system32 programs listed by a committed media manifest (`boot/media/<arch>.json`):
-/// lowercased name -> its manifest source (`build:`/`cell:`/`repo:` prefixed).
-fn system32_programs(root: &Path, arch: &str) -> Result<BTreeMap<String, String>> {
+/// Every top-level system32 file of a committed media manifest (`boot/media/<arch>.json`)
+/// that `keep` accepts: lowercased name -> its manifest source (`build:`/`cell:`/`repo:`
+/// prefixed).
+fn system32_entries(
+    root: &Path,
+    arch: &str,
+    keep: impl Fn(&str) -> bool,
+) -> Result<BTreeMap<String, String>> {
     let path = root.join(format!("boot/media/{arch}.json"));
     let v: serde_json::Value =
         serde_json::from_slice(&fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?)
@@ -604,9 +609,40 @@ fn system32_programs(root: &Path, arch: &str) -> Result<BTreeMap<String, String>
         let Some(leaf) = dst.strip_prefix("reactos/system32/") else {
             continue;
         };
-        if !leaf.contains('/') && (leaf.ends_with(".exe") || leaf.ends_with(".com")) {
+        if !leaf.contains('/') && keep(leaf) {
             out.insert(leaf.to_owned(), src.to_owned());
         }
+    }
+    Ok(out)
+}
+
+/// The in-proc COM servers: `[OleControlDlls]` in media/inf/syssetup.inf, the modules setup
+/// registers through DllRegisterServer (`11,,jscript.dll,1`: dirid 11 is system32).
+fn registered_com_servers(root: &Path) -> Result<BTreeSet<String>> {
+    let inf = "media/inf/syssetup.inf";
+    let path = root.join(inf);
+    let text = fs::read_to_string(&path).map_err(|e| format!("wow64-closure: {}: {e}", path.display()))?;
+    let mut out = BTreeSet::new();
+    let mut inside = false;
+    for line in text.lines() {
+        let line = line.split(';').next().unwrap_or("").trim();
+        if line.starts_with('[') {
+            inside = line.eq_ignore_ascii_case("[OleControlDlls]");
+            continue;
+        }
+        if !inside || line.is_empty() {
+            continue;
+        }
+        let fields: Vec<&str> = line.split(',').map(str::trim).collect();
+        if fields.len() >= 3 && fields[0] == "11" && !fields[2].is_empty() {
+            out.insert(fields[2].to_ascii_lowercase());
+        }
+    }
+    if out.is_empty() {
+        return Err(format!(
+            "wow64-closure: {inf} [OleControlDlls] listed no system32 module: the INF changed \
+             shape and the COM servers are no longer derived"
+        ));
     }
     Ok(out)
 }
@@ -624,15 +660,25 @@ fn system32_programs(root: &Path, arch: &str) -> Result<BTreeMap<String, String>
 ///
 /// Fails loudly if a program the amd64 media puts in system32 has no i386 counterpart:
 /// that program would exist only in system32, unreachable from every 32-bit process.
+///
+/// The registered in-proc COM servers are twinned the same way. A 32-bit CoCreateInstance
+/// loads the server its CLSID names under system32, which the redirect sends to syswow64.
+/// No import and no string literal reaches it (mshtml -> jscript, cscript/wscript ->
+/// vbscript/scrrun/wshom), so the import walk alone never staged them.
 fn system32_twins(root: &Path, build: &Path) -> Result<Vec<PathBuf>> {
-    let i386 = system32_programs(root, "i386")?;
-    let amd64 = system32_programs(root, "amd64")?;
+    let servers = registered_com_servers(root)?;
+    let twinned = |leaf: &str| {
+        leaf.ends_with(".exe") || leaf.ends_with(".com") || servers.contains(leaf)
+    };
+    let i386 = system32_entries(root, "i386", twinned)?;
+    let amd64 = system32_entries(root, "amd64", twinned)?;
     let only64: Vec<&String> = amd64.keys().filter(|n| !i386.contains_key(*n)).collect();
     if !only64.is_empty() {
         return Err(format!(
-            "wow64-closure: {} system32 program(s) on the amd64 media have no i386 build, so a \
-             32-bit process could never start them (WoW64 redirects system32 to syswow64): {}. \
-             Build them for i386 too (an amd64-only tool belongs outside system32).",
+            "wow64-closure: {} system32 program(s) or registered COM server(s) on the amd64 \
+             media have no i386 build, so a 32-bit process could never start or load them \
+             (WoW64 redirects system32 to syswow64): {}. Build them for i386 too (an \
+             amd64-only tool belongs outside system32).",
             only64.len(),
             only64
                 .iter()
@@ -641,8 +687,20 @@ fn system32_twins(root: &Path, build: &Path) -> Result<Vec<PathBuf>> {
                 .join(", ")
         ));
     }
+    // A `build --usermode` tree leaves out kernel-mode and boot targets on purpose, and the
+    // i386 media lists the kernel under system32 (ntoskrnl.exe, ntkrnlmp.exe). The usermode
+    // target records what it dropped; a program missing from the tree is skipped only when
+    // that list names it (kernel images are never twins). Anything else missing still fails.
+    let dropped: HashSet<String> = fs::read_to_string(build.join("usermode-dropped.txt"))
+        .map(|t| t.lines().map(str::trim).filter(|l| !l.is_empty()).map(str::to_owned).collect())
+        .unwrap_or_default();
     let mut out = Vec::new();
     for (leaf, src) in &i386 {
+        if let Some(("build" | "cell", rel)) = src.split_once(':') {
+            if dropped.contains(rel) && !build.join(rel).exists() {
+                continue;
+            }
+        }
         let p = match src.split_once(':') {
             Some(("build" | "cell", rel)) => build.join(rel),
             Some(("repo", rel)) => root.join(rel),
@@ -871,6 +929,78 @@ mod tests {
             serde_json::json!({"cds": {"livecd": {"entries": e}}}).to_string(),
         )
         .unwrap();
+        let inf = root.join("media/inf/syssetup.inf");
+        if !inf.exists() {
+            fs::create_dir_all(inf.parent().unwrap()).unwrap();
+            fs::write(&inf, "[OleControlDlls]\n11,,jscript.dll,1\n").unwrap();
+        }
+    }
+    #[test]
+    fn registered_com_servers_get_a_syswow64_twin_and_other_dlls_do_not() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (root, build) = (tmp.path(), tmp.path().join("build-i386"));
+        fs::create_dir_all(root.join("media/inf")).unwrap();
+        fs::write(
+            root.join("media/inf/syssetup.inf"),
+            "[RegistrationPhase2]\n11,,early.dll,1\n[OleControlDlls]\n; jscript is the CLSID mshtml loads\n11,,JScript.dll,1\n11,,wshom.ocx,1\n[TypeLibraries]\n11,,stdole2.tlb\n",
+        )
+        .unwrap();
+        for (dir, leaf) in [("dll/win32/jscript", "jscript.dll"), ("dll/win32/wshom.ocx", "wshom.ocx"), ("dll/win32/plain", "plain.dll")] {
+            fs::create_dir_all(build.join(dir)).unwrap();
+            fs::write(build.join(dir).join(leaf), pe_with_subsystem(2)).unwrap();
+        }
+        let both = [
+            ("reactos/system32/jscript.dll", "cell:dll/win32/jscript/jscript.dll"),
+            ("reactos/system32/wshom.ocx", "cell:dll/win32/wshom.ocx/wshom.ocx"),
+            ("reactos/system32/plain.dll", "cell:dll/win32/plain/plain.dll"),
+        ];
+        media(root, "i386", &both);
+        media(root, "amd64", &both);
+        let (out, _) = compute(root, &build, &[], false, false, true, false, true).unwrap();
+        // The two servers [OleControlDlls] registers; not a DLL nothing registers, and not
+        // what other sections list.
+        assert_eq!(
+            out.keys().cloned().collect::<Vec<_>>(),
+            vec!["jscript.dll".to_string(), "wshom.ocx".to_string()]
+        );
+        // A registered server only the amd64 media has is refused, like a 64-bit-only program.
+        media(root, "amd64", &[both[0], ("reactos/system32/srv64.dll", "cell:s/srv64.dll")]);
+        fs::write(
+            root.join("media/inf/syssetup.inf"),
+            "[OleControlDlls]\n11,,jscript.dll,1\n11,,srv64.dll,1\n",
+        )
+        .unwrap();
+        let err = compute(root, &build, &[], false, false, true, false, true).unwrap_err();
+        assert!(err.contains("srv64.dll") && err.contains("COM server"), "{err}");
+        // A section that lost every entry is a loud failure, not an empty set.
+        fs::write(root.join("media/inf/syssetup.inf"), "[OleControlDlls]\n").unwrap();
+        let err = compute(root, &build, &[], false, false, true, false, true).unwrap_err();
+        assert!(err.contains("[OleControlDlls]"), "{err}");
+    }
+    #[test]
+    fn a_usermode_tree_skips_only_the_kernel_images_it_recorded_dropping() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (root, build) = (tmp.path(), tmp.path().join("build-i386"));
+        let both = [
+            ("reactos/system32/cmd.exe", "build:base/shell/cmd/cmd.exe"),
+            ("reactos/system32/ntkrnlmp.exe", "cell:ntoskrnl/ntkrnlmp/ntkrnlmp.exe"),
+            ("reactos/system32/reg.exe", "build:base/applications/cmdutils/reg/reg.exe"),
+        ];
+        media(root, "i386", &both);
+        media(root, "amd64", &both);
+        fs::create_dir_all(build.join("base/shell/cmd")).unwrap();
+        fs::write(build.join("base/shell/cmd/cmd.exe"), pe_with_subsystem(3)).unwrap();
+        fs::create_dir_all(build.join("base/applications/cmdutils/reg")).unwrap();
+        fs::write(build.join("base/applications/cmdutils/reg/reg.exe"), pe_with_subsystem(3)).unwrap();
+        // No kernel built, and nothing says why: still an error.
+        assert!(system32_twins(root, &build).unwrap_err().contains("ntkrnlmp.exe"));
+        // The usermode target recorded dropping it: skipped, and the Win32 programs are twins.
+        fs::write(build.join("usermode-dropped.txt"), "ntoskrnl/ntkrnlmp/ntkrnlmp.exe\n").unwrap();
+        let got = system32_twins(root, &build).unwrap();
+        assert_eq!(got.len(), 2, "{got:?}");
+        // A Win32 program missing without being on the list still fails loud.
+        fs::remove_file(build.join("base/applications/cmdutils/reg/reg.exe")).unwrap();
+        assert!(system32_twins(root, &build).unwrap_err().contains("reg.exe"));
     }
     #[test]
     fn every_win32_system32_program_gets_a_syswow64_twin() {

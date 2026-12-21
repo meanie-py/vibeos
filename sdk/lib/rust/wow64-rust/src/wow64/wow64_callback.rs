@@ -2,6 +2,7 @@ use crate::wow64::wow64_cb_automarshal::LONG;
 use crate::wow64::wow64_cb_automarshal::LONGLONG;
 use crate::wow64::wow64_cb_automarshal::ULONG;
 use crate::wow64::wow64_cb_automarshal::Wow64CbFindMarshal;
+use crate::wow64::wow64_hookcb;
 use crate::wow64::wow64::Wow64LastErrorToGuest;
 use crate::wow64::wow64::Wow64LastErrorToHost;
 use crate::wow64::wow64::Wow64pGuestModule32;
@@ -580,10 +581,18 @@ unsafe extern "C" fn Wow64pUserCallbackCommon(Index: ULONG, Arg: PVOID, Len: ULO
                     }
                     let mut Buf: *mut UCHAR = core::ptr::addr_of_mut!(Frame.Buf64) as *mut UCHAR;
                     let A32: *mut WOW64_WNDPROC_CB32 = Buf as *mut WOW64_WNDPROC_CB32;
-                    if Extra > 512 {
+                    // Bound by the buffer, not a guess: the guest form is
+                    // written here and the reply copies the whole 64-bit
+                    // argument back into it, so the 64-bit length must fit.
+                    // (A fixed 512 refused WM_NCCREATE for a Static with a
+                    // paragraph of text, so drwtsn32 never got a window.)
+                    if Len as usize > core::mem::size_of_val(&Frame.Buf64) {
                         DbgPrint(
-                            b"[WOW64CB] WINDOWPROC extra %lu too big\n\0" as *const u8 as PCSTR,
-                            Extra,
+                            b"[WOW64CB] WINDOWPROC msg %04lx: %lu-byte argument exceeds the %lu-byte frame buffer\n\0"
+                                as *const u8 as PCSTR,
+                            (*A64).Msg,
+                            Len as ULONG,
+                            core::mem::size_of_val(&Frame.Buf64) as ULONG,
                         );
                         break 'sw;
                     }
@@ -1164,6 +1173,57 @@ unsafe extern "C" fn Wow64pUserCallbackCommon(Index: ULONG, Arg: PVOID, Len: ULO
                     break 'sw;
                 }
 
+                4 => {
+                    /* HOOKPROC: wow64_hookcb.rs narrows the header and the hook's lParam
+                     * struct by the generated layouts. The 32-bit block outgrows Buf64, so
+                     * it is built in that helper's frame and copied onto the guest stack. */
+                    let A64: &[u8] = if Arg.is_null() {
+                        &[]
+                    } else {
+                        core::slice::from_raw_parts(Arg as *const u8, Len as usize)
+                    };
+                    let FrameP: *mut WOW64_CB_FRAME = core::ptr::addr_of_mut!(Frame);
+                    if let Err(Why) = wow64_hookcb::with_hook_args32(A64, |A32| {
+                        Wow64pEnterGuestCallback(
+                            FrameP,
+                            Index,
+                            A32.as_ptr() as *const ::core::ffi::c_void,
+                            A32.len() as ULONG,
+                        )
+                    }) {
+                        DbgPrint(
+                            b"[WOW64CB] HOOKPROC (len %lu): %s \xE2\x80\x94 failing loud\n\0" as *const u8 as PCSTR,
+                            Len,
+                            Why.as_ptr(),
+                        );
+                    }
+                    break 'sw;
+                }
+
+                5 => {
+                    /* EVENTPROC: one fixed struct (wow64_hookcb.rs), narrowed into Buf64. */
+                    let A64: &[u8] = if Arg.is_null() {
+                        &[]
+                    } else {
+                        core::slice::from_raw_parts(Arg as *const u8, Len as usize)
+                    };
+                    match wow64_hookcb::narrow_event_args(A64, &mut Frame.Buf64) {
+                        Ok(N) => {
+                            let Buf: *const ::core::ffi::c_void =
+                                core::ptr::addr_of!(Frame.Buf64) as *const ::core::ffi::c_void;
+                            Wow64pEnterGuestCallback(core::ptr::addr_of_mut!(Frame), Index, Buf, N as ULONG);
+                        }
+                        Err(Why) => {
+                            DbgPrint(
+                                b"[WOW64CB] EVENTPROC (len %lu): %s \xE2\x80\x94 failing loud\n\0" as *const u8 as PCSTR,
+                                Len,
+                                Why.as_ptr(),
+                            );
+                        }
+                    }
+                    break 'sw;
+                }
+
                 3 | 11 | 12 => {
                     /* LOADDEFAULTCURSORS / SETWNDICONS / DELIVERUSERAPC: flat 4-byte payload. */
                     let mut Flat: ULONG = if !Arg.is_null() {
@@ -1453,6 +1513,32 @@ pub unsafe extern "C" fn Wow64pCompleteUserCallback(Result32: ULONG, Len32: ULON
                         (*R32).pvData as ULONGLONG;
                     (*Frame).RetBuf = &raw mut (*Frame).Buf64 as *mut UCHAR as PVOID;
                     (*Frame).RetLen = N;
+                }
+            }
+
+            4 => {
+                /* HOOKPROC: widened over the kernel's own argument block (too big for
+                 * Buf64; it is still mapped on this thread's stack) and returned in place. */
+                let Orig: PVOID = (*Frame).OrigArg;
+                if !Orig.is_null() {
+                    let R32: &[u8] =
+                        core::slice::from_raw_parts(Result32 as ULONG_PTR as *const u8, Len32 as usize);
+                    let A64: &mut [u8] =
+                        core::slice::from_raw_parts_mut(Orig as *mut u8, (*Frame).ArgLen64 as usize);
+                    match wow64_hookcb::widen_hook_reply(R32, A64) {
+                        Ok(()) => {
+                            (*Frame).RetBuf = Orig;
+                            (*Frame).RetLen = (*Frame).ArgLen64;
+                        }
+                        Err(Why) => {
+                            DbgPrint(
+                                b"[WOW64CB] HOOKPROC reply (len %lu): %s \xE2\x80\x94 failing loud\n\0"
+                                    as *const u8 as PCSTR,
+                                Len32,
+                                Why.as_ptr(),
+                            );
+                        }
+                    }
                 }
             }
 

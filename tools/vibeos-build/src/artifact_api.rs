@@ -320,6 +320,19 @@ fn identity_sources() -> Vec<(&'static str, &'static [u8])> {
             "tools/vibeos-build/src/process.rs",
             include_bytes!("process.rs").as_slice(),
         ),
+        // The toolchain pin (artifact_executor::pin) is read from rust-toolchain.toml, so a
+        // pin bump must move the identity as the old PIN literal in artifact_executor did.
+        // Only the parsed channel counts: it picks the compiler, which is all of the file that
+        // reaches artifact bytes. Hashing the raw file made a comment, a target or a component
+        // added for a host tool rerun every cargo cell in every lane.
+        (
+            "tools/vibeos-build/src/toolchain_pin.rs",
+            include_bytes!("toolchain_pin.rs").as_slice(),
+        ),
+        (
+            "rust-toolchain.toml#channel",
+            crate::toolchain_pin::channel().as_bytes(),
+        ),
         (
             "tools/vibeos-build/Cargo.toml",
             include_bytes!("../Cargo.toml").as_slice(),
@@ -631,7 +644,7 @@ mod identity_tests {
     fn provision(libgcc: &str, rustc: &str, dlltool: &str) -> Value {
         let d = |h: &str| json!({"sha256": h.repeat(64), "bytes": 1});
         json!({
-            "rustc": "rustc 1.92.0 (ded5c06cf 2025-12-08)",
+            "rustc": format!("{}(ded5c06cf 2025-12-08)", crate::toolchain_pin::rustc_identity_prefix()),
             "mounted_inputs": {
                 "/lib/x86_64-linux-gnu/libgcc_s.so.1": d(libgcc),
                 "/lib/x86_64-linux-gnu/libstdc++.so.6": d(libgcc),

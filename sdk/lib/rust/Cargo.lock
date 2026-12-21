@@ -101,6 +101,7 @@ version = "0.1.0"
 dependencies = [
  "ntdll-sys",
  "panic-common",
+ "varargs-rust",
  "win32macros-rust",
 ]
 
@@ -1725,6 +1726,7 @@ version = "0.1.0"
 dependencies = [
  "ntdll-sys",
  "panic-common",
+ "varargs-rust",
 ]
 
 [[package]]
@@ -3139,6 +3141,7 @@ version = "0.1.0"
 dependencies = [
  "ntdll-sys",
  "panic-common",
+ "varargs-rust",
 ]
 
 [[package]]
@@ -8216,6 +8219,7 @@ version = "0.1.0"
 dependencies = [
  "ntdll-sys",
  "panic-common",
+ "varargs-rust",
  "win32macros-rust",
 ]
 
@@ -9153,6 +9157,7 @@ version = "0.1.0"
 dependencies = [
  "ntkrnl-sys",
  "panic-common",
+ "varargs-rust",
  "win32macros-rust",
 ]
 
@@ -10142,6 +10147,7 @@ name = "rtl-diag"
 version = "0.1.0"
 dependencies = [
  "ntkrnl-sys",
+ "varargs-rust",
 ]
 
 [[package]]
@@ -12672,6 +12678,7 @@ version = "0.1.0"
 dependencies = [
  "ntkrnl-sys",
  "panic-common",
+ "varargs-rust",
 ]
 
 [[package]]
@@ -13731,6 +13738,7 @@ name = "wine-rust"
 version = "0.1.0"
 dependencies = [
  "panic-common",
+ "varargs-rust",
 ]
 
 [[package]]

@@ -314,7 +314,68 @@ is a lead.
       calls kept a bitmap font locked, and a request for a TrueType font could get a bitmap one.
       Compare runs with `tools/payloads/fontgrade/summarize.py --diff`; the December logs are in
       `~/vibeos-rust-staging/ft-baseline/`.
-    - OWED: `d3dwinetest` with Mesa (never run), and a page heap pass of `mesh` with more than 1536M.
+    - `d3dwinetest` with Mesa, amd64, 2026-12-20 (runs `20261220-131716-NEEM4M`, `-144606-3jQQJH`,
+      `-171135-aTd8OP`). Found and fixed: softpipe did not report the polygon offset clamp it
+      supports, so wined3d gave nothing above feature level 9_3 and the D3D10/11 suites skipped;
+      softpipe zeroed 192 MB per GL context (half a minute per device under TCG); dwrite's suite
+      lacked USE_WINE_TODOS (584 of its 626 failures were Wine's own); the sweep ignored its
+      skip list for listed subtests; d2d1's pixel shader text had been mistranslated, so every
+      d2d1 render target failed. The payload boots quiet (osk and magnify took 45% of the CPU).
+      - dwrite: 33 failures left, none ours (Arabic justification Wine does not implement; the
+        shipped Tahoma has no OpenType features; no Japanese font for the fallback test).
+      - dxgi: crashes in the test itself at dxgi.c:6930. Our display has one mode, so the test's
+        search for a different mode runs off the end of its array. Fullscreen tests fail
+        (DXGI_ERROR_NOT_CURRENTLY_AVAILABLE) for the same reason. OWED: a display driver with
+        more than one mode.
+      - d3d11 and d2d1 run out of time (5400 s, 1800 s): software rendering under TCG.
+        d3d11 reached line 6138 of 36785 (100 draws to an 8192x8192 target). d2d1 reached
+        test_effect_grayscale. Its one real failure so far is d2d1.c:8911: GDI fills a rectangle
+        through the interop DC and the bitmap does not match. Our GetDC/ReleaseDC match Wine's,
+        so it lies below them: the wined3d surface DC, gdi32's FillRect, or softpipe's readback.
+        OWED: find which. (The d2d1.c:945/964/1100 lines are trace dumps behind figure checks
+        Wine marks todo, not failures.) A faster renderer (llvmpipe) or KVM is what would let
+        these suites finish.
+      - OWED (tool): rustconv's audit should reject a rename inside a string literal. d2d1's
+        HLSL `type` became `type_`, and its `[loop]` line went missing, in a translated
+        `concat!`; nothing in Rust could see it (field manual, "Text the C hands to another
+        language").
+    - OWED: a page heap pass of `mesh` with more than 1536M.
+    - WoW64 thunks for the DirectX syscalls. Owner: the DX suites lane (this plan). The census
+      (`wow64_thunk_coverage`, branch wow64-thunk-coverage) lists 63 win32k syscalls with no
+      WoW64 thunk: 57 NtGdiDdDDI* (D3DKMT), the NtGdiDd*/Dvp* DirectDraw calls and NtDxEng*. A
+      32-bit caller gets STATUS_INVALID_SYSTEM_SERVICE and a "NEEDS MANUAL MARSHALLER" line.
+      Read so far (2026-12-21): wined3d and dxgi call D3DKMT through gdi32_vista, and only four
+      of its exports reach the kernel: NtGdiDdDDICloseAdapter, CreateDevice, DestroyDevice and
+      SetVidPnSourceOwner. OpenAdapterFromGdiDisplayName/FromLuid, QueryVideoMemoryInfo and
+      CheckVidPnExclusiveOwnership answer in user mode. CloseAdapter and DestroyDevice take
+      structs of 32-bit handles (same layout on both sides); CreateDevice and
+      SetVidPnSourceOwner carry pointers, so they need real marshalling.
+      Probe (payload `d3dwinetest32`: i386 d3dx9_36, d3drm, d3d11 and dxgi winetests with i386
+      Mesa under WoW64 on amd64; there are no d3d9 or ddraw suites in the tree), run
+      `20261221-023148-RETj6j`: only CloseAdapter (87) and CreateDevice (28) were reached.
+      Done 2026-12-21: win32u exports the four; CloseAdapter and DestroyDevice get flat thunks,
+      SetVidPnSourceOwner a marshalgen one (automarshal-win32k.txt), CreateDevice a hand
+      marshaller (its hAdapter/pAdapter union is outside marshalgen; manual-win32k.txt,
+      Wow64_DdCreateDevice in wow64_manual.rs). Rerun `20261221-030509-j6PsXO`: no D3DKMT
+      marshaller lines, and the 32-bit d3dx9 suites now run whole (shader 5,734,481 checks,
+      1 failure; texture 30, surface 33).
+      Done 2026-12-21: win32k callbacks 4 (HOOKPROC) and 5 (EVENTPROC) have 64->32
+      marshallers for a 32-bit guest (wow64_hookcb.rs, safe code). Their layouts come from
+      `tools/codegen marshal gen-callback`, which now also emits a `CbLayout` field table per
+      struct and an interpreter (`cb_down`/`cb_up`); the hook structs get tables only, so they
+      add no unsafe surface. Proof payload `user32hooks32` (i386 user32 winetest win, input
+      and msg under WoW64), run `20261221-075500-ON4wah`: no callback 4/5 lines (were 0/2,416
+      before EVENTPROC); msg 23,027 -> 29,946 checks, 987 -> 598 failures; win 61,314 checks,
+      180 failures. d3dwinetest32 run `20261221-072119-4Ojazn`: no WoW64 callback gaps
+      (callback 4 was 2,114 lines).
+      Next: user32 `input` crashes under WoW64 (c0000005, no marshaller line); callback 9
+      (GETCHARSETINFO, once in user32hooks32); why d3d11 (the sweep's one timeout), dxgi and
+      d3drm's main test crash; the 107 winevent sequence mismatches in msg, against a native
+      amd64 run of the same tests. Owed (rustconv/codegen): move the message-table callback
+      pairs (WowCbDown_/WowCbUp_) and their callers in wow64_callback.rs/wow64_manual.rs to the
+      safe tables, which retires 14 unsafe fns.
+      Done when: both probes show no WoW64 marshaller lines, and each fixed row is out of the
+      wow64_thunk_coverage baseline.
   - ReactOS commits past the cursor (539b424a612..d352c31cca0, 49 commits): STARTED 2026-12-19.
     - Ported: b68e5b81b6 (handle free list; ours leaked the losing list), d352c31cca0
       (TIF_SYSTEMTHREAD on all system threads), 50901ab3ff5 (`file.txt:stream` titles),
@@ -365,8 +426,26 @@ is a lead.
       driver; ours is older than all three). f963749e5e (VGA text-mode bootvid) is a new driver
       we do not have: take it only if someone wants it.
     - No OS code to port: 3d4bf4c910 (whitespace), f931465ce5 (winesync), 631dfe4358 (MSVC
-      prefetch declarations), 57f246028d (spec2def paths). Test-only, owed with the rostests
-      sync: 96ee7797ab, b35e84f17f, 26619c9ac8.
+      prefetch declarations), 57f246028d (spec2def paths).
+    - Test-only, taken 2026-12-20 on `rostests-owed`: 96ee7797ab (stream file titles), b35e84f17f
+      (TCP address query without an association), 26619c9ac8 (drops checks that fail on Windows 10
+      and turns on the RtlFormatMessage tests). Run in the guest on amd64, 2026-12-20
+      (`20261220-225916-b9lKXv`, then `-234544-g1X6jv` with the port below):
+      - comdlg32 GetFileTitle 23/0 failures; kernel32 JapaneseCalendar 42/0.
+      - 26619c9ac8's RtlFormatMessage tests need 2dff17215f, upstream's RtlFormatMessageEx from
+        Wine 11. Our stub failed 31,293 of them and timed `rtlstr` out. Ported to Rust in
+        rtl-diag (message.rs): every RtlFormatMessage check now passes, `rtlstr` finishes
+        (2,178,497 checks, 127 failures, all outside the function and all there before).
+      - kernel32 WideCharToMultiByte: 246 failures, almost all WC_ERR_INVALID_CHARS. The test
+        now expects the Vista behaviour from ReactOS too, which upstream gets from the Wine 11.18
+        NLS sync (37986cf6e6), the part waiting for the user's decision above.
+      - ntdll RtlUnicodeStringToCountedOemString: 4 failures, all in the ANSI 1252 / OEM 932 row
+        the commit did not touch. Windows reports a length of 6 there, we report the real
+        double-byte length of 12; not changed.
+      - kmtest sweep (`20261220-235802-BaljJZ`): 111 of 111 launched, no timeouts. TcpIpConnect
+        46/51: b35e84f17f's new address queries pass. The 5 failures are older checks
+        (connect.c:307-311): the completed connect IRP leaves the returned remote address empty.
+        OWED: fill it in tcpip's connect completion.
     - Waits for the pcix flip: 6d8c8fff62 (the HAL publishes the PCIe MMCONFIG windows). Only
       pcix.sys reads `MmConfigRange`, and pci.sys is the driver we boot. Nothing writes the
       value on x86 today, so pcix would run without ECAM: port this with the flip.
