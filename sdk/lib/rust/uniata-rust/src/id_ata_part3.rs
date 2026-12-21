@@ -96,16 +96,11 @@ pub static mut BuildNumber: ULONG = 0x0;
 extern "C" {
     fn _strnicmp(a: PCCHAR, b: PCCHAR, n: usize) -> core::ffi::c_int;
     fn strncpy(dst: *mut CHAR, src: *const CHAR, n: usize) -> *mut CHAR;
-    // vibeos_vsnprintf — the `_vsnprintf` forwarder in drivers/storage/ide/uniata/
-    // rust_varargs_shim.c. Stable Rust cannot name a `va_list` (`c_variadic`,
-    // rust-lang#44930), so it holds a POINTER to the C frame's va_list and the shim
-    // derefs it into the real ntoskrnl `_vsnprintf`. Buffer + NUL termination stay here.
-    fn vibeos_vsnprintf(
-        buf: *mut CHAR,
-        n: usize,
-        fmt: *const CHAR,
-        ap: *mut core::ffi::c_void,
-    ) -> core::ffi::c_int;
+    // ntoskrnl's export. `_PrintNtConsole_v` holds a POINTER to its caller's va_list (`&ap`,
+    // from the va_entry! thunk in src/va_entries.rs); on every Windows target a `va_list` is
+    // a `char *` passed by value, so the call site reads it through that pointer, as the C did.
+    fn _vsnprintf(buf: *mut CHAR, n: usize, fmt: *const CHAR, ap: *mut core::ffi::c_char)
+        -> core::ffi::c_int;
 }
 
 // Wide format string L"%2.2x" used by EncodeVendorStr's swprintf.
@@ -3347,11 +3342,11 @@ const DEBUG_MSG_BUFFER_SIZE: usize = 512;
 pub unsafe extern "C" fn _PrintNtConsole_v(DebugMessage: PCCH, ap: *mut core::ffi::c_void) {
     let mut dbg_print_tmp_buff: [UCHAR; DEBUG_MSG_BUFFER_SIZE] = [0; DEBUG_MSG_BUFFER_SIZE];
 
-    vibeos_vsnprintf(
+    _vsnprintf(
         dbg_print_tmp_buff.as_mut_ptr() as *mut CHAR,
         DEBUG_MSG_BUFFER_SIZE - 1,
         DebugMessage as *const CHAR,
-        ap,
+        *(ap as *mut *mut core::ffi::c_char),
     );
 
     dbg_print_tmp_buff[DEBUG_MSG_BUFFER_SIZE - 1] = 0;

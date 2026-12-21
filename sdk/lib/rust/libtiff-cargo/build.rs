@@ -15,9 +15,9 @@ fn main() {
     };
 
     let link_order: &[&str] = match arch.as_str() {
-        "x86" => &["engine:c:zlib", "engine:c:getopt_varargs", "engine:crate:getopt-rust::TRUE", "engine:pseh", "body", "import:libjpeg", "import:user32", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:chkstk", "engine:oldnames"],
-        "x86_64" => &["engine:c:zlib", "engine:c:getopt_varargs", "engine:crate:getopt-rust::TRUE", "engine:pseh", "body", "import:libjpeg", "import:user32", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:oldnames"],
-        "aarch64" => &["engine:c:zlib", "engine:c:getopt_varargs", "engine:crate:getopt-rust::TRUE", "engine:pseh", "body", "import:libjpeg", "import:user32", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:chkstk", "engine:oldnames"],
+        "x86" => &["engine:c:zlib", "engine:crate:getopt-rust::TRUE", "engine:pseh", "body", "import:libjpeg", "import:user32", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:chkstk", "engine:oldnames"],
+        "x86_64" => &["engine:c:zlib", "engine:crate:getopt-rust::TRUE", "engine:pseh", "body", "import:libjpeg", "import:user32", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:oldnames"],
+        "aarch64" => &["engine:c:zlib", "engine:crate:getopt-rust::TRUE", "engine:pseh", "body", "import:libjpeg", "import:user32", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:chkstk", "engine:oldnames"],
         _ => unreachable!(),
     };
 

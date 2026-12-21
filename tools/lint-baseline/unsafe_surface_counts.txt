@@ -100,7 +100,7 @@ conime-rust 82
 console-rust 44
 control-rust 8
 conutils-h 3
-conutils-rust 45
+conutils-rust 42
 cport-rust 14
 cpprt-rust 10
 crc32 1

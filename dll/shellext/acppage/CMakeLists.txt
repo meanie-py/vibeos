@@ -14,7 +14,7 @@ include(c_oracle.cmake)  # the pre-flip C as <target>_c: python -m rustconv.c_or
 # CEditCompatModes.cpp  # replaced by Rust (sdk/lib/rust/acppage-rust/src/acppage/CEditCompatModes_cpp_h.rs)
 # CLayerUIPropPage.cpp  # replaced by Rust (sdk/lib/rust/acppage-rust/src/acppage/CLayerUIPropPage_cpp_h.rs)
 # The C still compiled, in an OBJECT library whose compile the cargo link replays.
-add_library(acppage_shims OBJECT rust_cohab_stub.cpp rust_varargs_shim.c)
+add_library(acppage_shims OBJECT rust_cohab_stub.cpp)
 target_link_libraries(acppage_shims PRIVATE wine uuid cpprt atl_classes libshell32 libuser32 libadvapi32 libmsvcrt libkernel32)
 target_compile_definitions(acppage_shims PRIVATE UNICODE _UNICODE)
 add_cargo_module(acppage acppage-cargo acppage.dll
