@@ -899,6 +899,8 @@ fn main() {
     let trampoline =
         repo.join("sdk/lib/rust/cnt-rust/src/cabi/scanf_trampoline.c");
     build.file(&trampoline);
+    // The Windows x87 control word, set before main on i686 (a no-op TU elsewhere).
+    build.file(refstub.join("windows_fpu.c"));
     println!("cargo:rerun-if-changed={}", trampoline.display());
     println!("cargo:rerun-if-changed={}", crt.display());
     println!("cargo:rerun-if-changed={}", refstub.display());

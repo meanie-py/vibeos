@@ -5069,23 +5069,8 @@ fn diff_wcs() {
 // correct and reproducible. Each test prints its name (flushed) BEFORE it
 // runs, so even an abort under `panic = "abort"` names the culprit, and the
 // panic message itself carries the failing assertion's file:line.
-/// On i686, run under the x87 control word a Windows thread starts with: 0x027F, i.e.
-/// 53-bit precision, round to nearest, all exceptions masked. Linux starts at 0x037F (64-bit
-/// extended). cnt-rust's i386 `sqrt` is x87 `fsqrt` followed by `fstp`; at extended
-/// precision that double-rounds (sqrt 0x7fefffffffffffff came out 1 ulp off the correctly
-/// rounded reference), but in the guest's 53-bit mode it is exact. The harness grades the
-/// code in the guest's FPU environment, not the host's.
-#[cfg(target_arch = "x86")]
-fn windows_x87_control_word() {
-    let cw: u16 = 0x027F;
-    unsafe {
-        core::arch::asm!("fldcw word ptr [{p}]", p = in(reg) &cw, options(nostack, readonly));
-    }
-}
-
 fn main() {
-    #[cfg(target_arch = "x86")]
-    windows_x87_control_word();
+    // On i686 the Windows x87 control word is already set: refstub/windows_fpu.c.
     macro_rules! run {
         ($($t:ident),* $(,)?) => {{
             use std::io::Write;

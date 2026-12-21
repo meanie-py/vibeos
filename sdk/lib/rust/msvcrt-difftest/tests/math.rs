@@ -205,45 +205,39 @@ use core::arch::x86 as arch;
 #[cfg(target_arch = "x86_64")]
 use core::arch::x86_64 as arch;
 
+/// The FP control state a call can change: MXCSR in the low half, and on i386 the x87
+/// control word in the high half (`_control87` and friends write both there).
 #[allow(deprecated)]
-fn mxcsr() -> u32 {
-    unsafe { arch::_mm_getcsr() }
-}
-
-#[allow(deprecated)]
-fn set_mxcsr(v: u32) {
-    unsafe { arch::_mm_setcsr(v) }
-}
-
-/// The x87 control word. On i386 `_control87` and friends write it as well as MXCSR.
-#[cfg(target_arch = "x86")]
-fn x87_cw() -> u16 {
-    let mut cw = 0u16;
-    unsafe { core::arch::asm!("fnstcw word ptr [{p}]", p = in(reg) &mut cw, options(nostack)) };
-    cw
-}
-/// Load an x87 control word, clearing the status flags first: once a call has unmasked an
-/// exception, any flag still pending from earlier math traps (SIGFPE) at the next waiting
-/// x87 instruction, so each side must start from a clean status word.
-#[cfg(target_arch = "x86")]
-fn set_x87_cw(cw: u16) {
-    unsafe {
-        core::arch::asm!("fnclex", "fldcw word ptr [{p}]", p = in(reg) &cw, options(nostack))
-    };
-}
-/// The FP control state a call can change: MXCSR, plus the x87 control word in the high half
-/// on i386.
 fn fp_state() -> u64 {
-    #[cfg(target_arch = "x86")]
-    let x87 = (x87_cw() as u64) << 32;
-    #[cfg(not(target_arch = "x86"))]
-    let x87 = 0;
-    mxcsr() as u64 | x87
+    let mut x87 = 0u16;
+    // SAFETY: reads MXCSR, and on x86 stores the x87 control word into a live local.
+    let csr = unsafe {
+        #[cfg(target_arch = "x86")]
+        core::arch::asm!("fnstcw word ptr [{p}]", p = in(reg) &mut x87, options(nostack));
+        arch::_mm_getcsr()
+    };
+    csr as u64 | (x87 as u64) << 32
 }
+/// Restore a `fp_state`. On x86 the x87 status flags are cleared before the control word
+/// is loaded: once a call has unmasked an exception, a flag still pending from earlier math
+/// traps (SIGFPE) at the next waiting x87 instruction, so each side starts clean.
+#[allow(deprecated)]
 fn set_fp_state(v: u64) {
-    set_mxcsr(v as u32);
     #[cfg(target_arch = "x86")]
-    set_x87_cw((v >> 32) as u16);
+    let cw = (v >> 32) as u16;
+    // SAFETY: writes MXCSR, and on x86 clears the x87 flags and loads a control word read
+    // back from a previous `fp_state`.
+    unsafe {
+        arch::_mm_setcsr(v as u32);
+        #[cfg(target_arch = "x86")]
+        core::arch::asm!("fnclex", "fldcw word ptr [{p}]", p = in(reg) &cw, options(nostack));
+    }
+}
+fn mxcsr() -> u32 {
+    fp_state() as u32
+}
+fn set_mxcsr(v: u32) {
+    set_fp_state((fp_state() & !0xffff_ffff) | v as u64);
 }
 
 /// Run `subject` then `reference` from the SAME FP control state, and leave it as it was found.
