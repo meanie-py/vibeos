@@ -299,13 +299,13 @@ def vm(
         # when the snapshot doesn't exist) instead of erroring the whole
         # suite. Only for this known accelerator limitation; anything else
         # still hard-fails. See docs/engineering/qemu-execution-layer.md#whpx-bring-up-status.
-        if "State blocked" in str(e) and getattr(vm, "_win_accel", "") == "whpx":
+        if "State blocked" in str(e) and vm.accel == "whpx":
             print(
                 "[pytest] WARNING: savevm unsupported under WHPX (migration "
                 "blockers) — running WITHOUT per-test snapshot isolation; "
                 "tests share one live VM sequentially"
             )
-            vm._no_ready_snapshot = True
+            vm.no_ready_snapshot = True
         else:
             raise
 
@@ -320,7 +320,7 @@ def restore_vm(vm: QemuVM) -> Iterator[None]:
         os.environ.get("VIBEOS_QEMU_RR", "").strip()
         or os.environ.get("VIBEOS_QEMU_USB_STICK_KEEP", "").strip()
         or vm._nvme_enabled()
-        or getattr(vm, "_no_ready_snapshot", False)
+        or vm.no_ready_snapshot
     ):
         # No snapshot under record/replay, a kept USB stick, the NVMe rig or WHPX (see the
         # vm fixture), and
