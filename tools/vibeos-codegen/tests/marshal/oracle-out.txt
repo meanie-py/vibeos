@@ -163,6 +163,248 @@ void WowCbUp__COPYDATASTRUCT(const unsigned char *s, unsigned char *d)
     /* ptr: kernel pointer preserved (guest value is scratch) */
 }
 
+/* struct _EVENTPROC_CALLBACK_ARGUMENTS: 32-bit 40b <-> 64-bit 64b */
+void WowCbDown__EVENTPROC_CALLBACK_ARGUMENTS(const unsigned char *s, unsigned char *d)
+{
+    WowCbZero(d, 40);
+    WowCbNx(d + 0, s + 0); /* hook */
+    WowCbCpy(d + 4, s + 8, 4); /* event */
+    WowCbNx(d + 8, s + 16); /* hwnd */
+    WowCbCpy(d + 12, s + 24, 4); /* idObject */
+    WowCbCpy(d + 16, s + 28, 4); /* idChild */
+    WowCbCpy(d + 20, s + 32, 4); /* dwEventThread */
+    WowCbCpy(d + 24, s + 36, 4); /* dwmsEventTime */
+    WowCbNx(d + 28, s + 40); /* Proc */
+    WowCbNx(d + 32, s + 48); /* Mod */
+    WowCbNx(d + 36, s + 56); /* offPfn */
+}
+
+void WowCbUp__EVENTPROC_CALLBACK_ARGUMENTS(const unsigned char *s, unsigned char *d)
+{
+    WowCbSx(d + 0, s + 0); /* hook */
+    WowCbCpy(d + 8, s + 4, 4); /* event */
+    WowCbSx(d + 16, s + 8); /* hwnd */
+    WowCbCpy(d + 24, s + 12, 4); /* idObject */
+    WowCbCpy(d + 28, s + 16, 4); /* idChild */
+    WowCbCpy(d + 32, s + 20, 4); /* dwEventThread */
+    WowCbCpy(d + 36, s + 24, 4); /* dwmsEventTime */
+    WowCbSx(d + 40, s + 28); /* Proc */
+    WowCbSx(d + 48, s + 32); /* Mod */
+    WowCbZx(d + 56, s + 36); /* offPfn */
+}
+
+/* struct tagCREATESTRUCTW: 32-bit 48b <-> 64-bit 80b */
+void WowCbDown_tagCREATESTRUCTW(const unsigned char *s, unsigned char *d)
+{
+    WowCbZero(d, 48);
+    WowCbNx(d + 0, s + 0); /* lpCreateParams */
+    WowCbNx(d + 4, s + 8); /* hInstance */
+    WowCbNx(d + 8, s + 16); /* hMenu */
+    WowCbNx(d + 12, s + 24); /* hwndParent */
+    WowCbCpy(d + 16, s + 32, 4); /* cy */
+    WowCbCpy(d + 20, s + 36, 4); /* cx */
+    WowCbCpy(d + 24, s + 40, 4); /* y */
+    WowCbCpy(d + 28, s + 44, 4); /* x */
+    WowCbCpy(d + 32, s + 48, 4); /* style */
+    WowCbNx(d + 36, s + 56); /* lpszName */
+    WowCbNx(d + 40, s + 64); /* lpszClass */
+    WowCbCpy(d + 44, s + 72, 4); /* dwExStyle */
+}
+
+void WowCbUp_tagCREATESTRUCTW(const unsigned char *s, unsigned char *d)
+{
+    WowCbZx(d + 0, s + 0); /* lpCreateParams */
+    WowCbSx(d + 8, s + 4); /* hInstance */
+    WowCbSx(d + 16, s + 8); /* hMenu */
+    WowCbSx(d + 24, s + 12); /* hwndParent */
+    WowCbCpy(d + 32, s + 16, 4); /* cy */
+    WowCbCpy(d + 36, s + 20, 4); /* cx */
+    WowCbCpy(d + 40, s + 24, 4); /* y */
+    WowCbCpy(d + 44, s + 28, 4); /* x */
+    WowCbCpy(d + 48, s + 32, 4); /* style */
+    /* lpszName: kernel pointer preserved (guest value is scratch) */
+    /* lpszClass: kernel pointer preserved (guest value is scratch) */
+    WowCbCpy(d + 72, s + 44, 4); /* dwExStyle */
+}
+
+/* struct _HOOKPROC_CALLBACK_ARGUMENTS: 32-bit 1064b <-> 64-bit 1096b */
+void WowCbDown__HOOKPROC_CALLBACK_ARGUMENTS(const unsigned char *s, unsigned char *d)
+{
+    WowCbZero(d, 1064);
+    WowCbCpy(d + 0, s + 0, 4); /* HookId */
+    WowCbCpy(d + 4, s + 4, 4); /* Code */
+    WowCbNx(d + 8, s + 8); /* wParam */
+    WowCbNx(d + 12, s + 16); /* lParam */
+    WowCbNx(d + 16, s + 24); /* Proc */
+    WowCbCpy(d + 20, s + 32, 4); /* Mod */
+    WowCbNx(d + 24, s + 40); /* offPfn */
+    WowCbCpy(d + 28, s + 48, 1); /* Ansi */
+    WowCbNx(d + 32, s + 56); /* Result */
+    WowCbCpy(d + 36, s + 64, 4); /* lParamSize */
+    WowCbCpy(d + 40, s + 68, 1024); /* ModuleName */
+}
+
+void WowCbUp__HOOKPROC_CALLBACK_ARGUMENTS(const unsigned char *s, unsigned char *d)
+{
+    WowCbCpy(d + 0, s + 0, 4); /* HookId */
+    WowCbCpy(d + 4, s + 4, 4); /* Code */
+    WowCbZx(d + 8, s + 8); /* wParam */
+    WowCbSx(d + 16, s + 12); /* lParam */
+    WowCbSx(d + 24, s + 16); /* Proc */
+    WowCbCpy(d + 32, s + 20, 4); /* Mod */
+    WowCbZx(d + 40, s + 24); /* offPfn */
+    WowCbCpy(d + 48, s + 28, 1); /* Ansi */
+    WowCbSx(d + 56, s + 32); /* Result */
+    WowCbCpy(d + 64, s + 36, 4); /* lParamSize */
+    WowCbCpy(d + 68, s + 40, 1024); /* ModuleName */
+}
+
+/* struct _HOOKPROC_CBT_CREATEWND_EXTRA_ARGUMENTS: 32-bit 52b <-> 64-bit 88b */
+void WowCbDown__HOOKPROC_CBT_CREATEWND_EXTRA_ARGUMENTS(const unsigned char *s, unsigned char *d)
+{
+    WowCbZero(d, 52);
+    WowCbDown_tagCREATESTRUCTW(s + 0, d + 0); /* Cs */
+    WowCbNx(d + 48, s + 80); /* WndInsertAfter */
+}
+
+void WowCbUp__HOOKPROC_CBT_CREATEWND_EXTRA_ARGUMENTS(const unsigned char *s, unsigned char *d)
+{
+    WowCbUp_tagCREATESTRUCTW(s + 0, d + 0); /* Cs */
+    WowCbSx(d + 80, s + 48); /* WndInsertAfter */
+}
+
+/* struct tagCWPSTRUCT: 32-bit 16b <-> 64-bit 32b */
+void WowCbDown_tagCWPSTRUCT(const unsigned char *s, unsigned char *d)
+{
+    WowCbZero(d, 16);
+    WowCbNx(d + 0, s + 0); /* lParam */
+    WowCbNx(d + 4, s + 8); /* wParam */
+    WowCbCpy(d + 8, s + 16, 4); /* message */
+    WowCbNx(d + 12, s + 24); /* hwnd */
+}
+
+void WowCbUp_tagCWPSTRUCT(const unsigned char *s, unsigned char *d)
+{
+    WowCbSx(d + 0, s + 0); /* lParam */
+    WowCbZx(d + 8, s + 4); /* wParam */
+    WowCbCpy(d + 16, s + 8, 4); /* message */
+    WowCbSx(d + 24, s + 12); /* hwnd */
+}
+
+/* struct tagCWPRETSTRUCT: 32-bit 20b <-> 64-bit 40b */
+void WowCbDown_tagCWPRETSTRUCT(const unsigned char *s, unsigned char *d)
+{
+    WowCbZero(d, 20);
+    WowCbNx(d + 0, s + 0); /* lResult */
+    WowCbNx(d + 4, s + 8); /* lParam */
+    WowCbNx(d + 8, s + 16); /* wParam */
+    WowCbCpy(d + 12, s + 24, 4); /* message */
+    WowCbNx(d + 16, s + 32); /* hwnd */
+}
+
+void WowCbUp_tagCWPRETSTRUCT(const unsigned char *s, unsigned char *d)
+{
+    WowCbSx(d + 0, s + 0); /* lResult */
+    WowCbSx(d + 8, s + 4); /* lParam */
+    WowCbZx(d + 16, s + 8); /* wParam */
+    WowCbCpy(d + 24, s + 12, 4); /* message */
+    WowCbSx(d + 32, s + 16); /* hwnd */
+}
+
+/* struct tagMSG: 32-bit 28b <-> 64-bit 48b */
+void WowCbDown_tagMSG(const unsigned char *s, unsigned char *d)
+{
+    WowCbZero(d, 28);
+    WowCbNx(d + 0, s + 0); /* hwnd */
+    WowCbCpy(d + 4, s + 8, 4); /* message */
+    WowCbNx(d + 8, s + 16); /* wParam */
+    WowCbNx(d + 12, s + 24); /* lParam */
+    WowCbCpy(d + 16, s + 32, 4); /* time */
+    WowCbCpy(d + 20, s + 36, 8); /* pt */
+}
+
+void WowCbUp_tagMSG(const unsigned char *s, unsigned char *d)
+{
+    WowCbSx(d + 0, s + 0); /* hwnd */
+    WowCbCpy(d + 8, s + 4, 4); /* message */
+    WowCbZx(d + 16, s + 8); /* wParam */
+    WowCbSx(d + 24, s + 12); /* lParam */
+    WowCbCpy(d + 32, s + 16, 4); /* time */
+    WowCbCpy(d + 36, s + 20, 8); /* pt */
+}
+
+/* struct tagMOUSEHOOKSTRUCT: 32-bit 20b <-> 64-bit 32b */
+void WowCbDown_tagMOUSEHOOKSTRUCT(const unsigned char *s, unsigned char *d)
+{
+    WowCbZero(d, 20);
+    WowCbCpy(d + 0, s + 0, 8); /* pt */
+    WowCbNx(d + 8, s + 8); /* hwnd */
+    WowCbCpy(d + 12, s + 16, 4); /* wHitTestCode */
+    WowCbNx(d + 16, s + 24); /* dwExtraInfo */
+}
+
+void WowCbUp_tagMOUSEHOOKSTRUCT(const unsigned char *s, unsigned char *d)
+{
+    WowCbCpy(d + 0, s + 0, 8); /* pt */
+    WowCbSx(d + 8, s + 8); /* hwnd */
+    WowCbCpy(d + 16, s + 12, 4); /* wHitTestCode */
+    WowCbZx(d + 24, s + 16); /* dwExtraInfo */
+}
+
+/* struct tagMSLLHOOKSTRUCT: 32-bit 24b <-> 64-bit 32b */
+void WowCbDown_tagMSLLHOOKSTRUCT(const unsigned char *s, unsigned char *d)
+{
+    WowCbZero(d, 24);
+    WowCbCpy(d + 0, s + 0, 8); /* pt */
+    WowCbCpy(d + 8, s + 8, 4); /* mouseData */
+    WowCbCpy(d + 12, s + 12, 4); /* flags */
+    WowCbCpy(d + 16, s + 16, 4); /* time */
+    WowCbNx(d + 20, s + 24); /* dwExtraInfo */
+}
+
+void WowCbUp_tagMSLLHOOKSTRUCT(const unsigned char *s, unsigned char *d)
+{
+    WowCbCpy(d + 0, s + 0, 8); /* pt */
+    WowCbCpy(d + 8, s + 8, 4); /* mouseData */
+    WowCbCpy(d + 12, s + 12, 4); /* flags */
+    WowCbCpy(d + 16, s + 16, 4); /* time */
+    WowCbZx(d + 24, s + 20); /* dwExtraInfo */
+}
+
+/* struct tagKBDLLHOOKSTRUCT: 32-bit 20b <-> 64-bit 24b */
+void WowCbDown_tagKBDLLHOOKSTRUCT(const unsigned char *s, unsigned char *d)
+{
+    WowCbZero(d, 20);
+    WowCbCpy(d + 0, s + 0, 4); /* vkCode */
+    WowCbCpy(d + 4, s + 4, 4); /* scanCode */
+    WowCbCpy(d + 8, s + 8, 4); /* flags */
+    WowCbCpy(d + 12, s + 12, 4); /* time */
+    WowCbNx(d + 16, s + 16); /* dwExtraInfo */
+}
+
+void WowCbUp_tagKBDLLHOOKSTRUCT(const unsigned char *s, unsigned char *d)
+{
+    WowCbCpy(d + 0, s + 0, 4); /* vkCode */
+    WowCbCpy(d + 4, s + 4, 4); /* scanCode */
+    WowCbCpy(d + 8, s + 8, 4); /* flags */
+    WowCbCpy(d + 12, s + 12, 4); /* time */
+    WowCbZx(d + 16, s + 16); /* dwExtraInfo */
+}
+
+/* struct tagCBTACTIVATESTRUCT: 32-bit 8b <-> 64-bit 16b */
+void WowCbDown_tagCBTACTIVATESTRUCT(const unsigned char *s, unsigned char *d)
+{
+    WowCbZero(d, 8);
+    WowCbCpy(d + 0, s + 0, 4); /* fMouse */
+    WowCbNx(d + 4, s + 8); /* hWndActive */
+}
+
+void WowCbUp_tagCBTACTIVATESTRUCT(const unsigned char *s, unsigned char *d)
+{
+    WowCbCpy(d + 0, s + 0, 4); /* fMouse */
+    WowCbSx(d + 8, s + 4); /* hWndActive */
+}
+
 typedef struct _WOW64_CB_MARSHAL {
     unsigned int Msg;
     unsigned int Size32;

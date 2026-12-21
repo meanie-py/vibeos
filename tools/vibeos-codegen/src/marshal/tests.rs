@@ -58,7 +58,8 @@ fn callback_generation_matches_python() {
         g.header,
         fs::read_to_string(stage().join("oracle-out-header.txt")).unwrap()
     );
-    assert_eq!((g.table_messages, g.struct_pairs), (6, 7));
+    // 7 message/extra pairs + the 11 table-only HOOKPROC/EVENTPROC structs (CB_HOOK).
+    assert_eq!((g.table_messages, g.struct_pairs), (6, 18));
 }
 #[test]
 fn failures_and_helpers() {
@@ -70,7 +71,7 @@ fn failures_and_helpers() {
     assert!(flat_arg_exprs(&p["NtBig"], &d32).is_none());
     let mut no = d32.clone();
     no.remove("struct _DRAWITEMSTRUCT");
-    assert!(generate_callback(&no, &d64)
+    assert!(generate_callback_with(&no, &d64, &[])
         .unwrap_err()
         .contains("DRAWITEMSTRUCT: not in layout dump"));
 }
@@ -114,5 +115,76 @@ fn pointer_fields_zero_extend_and_handles_sign_extend() {
         "BYTE *", "const WCHAR *", "struct _FOO *",
     ] {
         assert!(!widens_signed(t), "{t} must zero-extend");
+    }
+}
+
+/// Callback structs get a `CbLayout` field table each; a table-only struct (the HOOKPROC
+/// ones) gets the table and no `unsafe extern "C"` pair, so it adds no unsafe surface.
+#[test]
+fn callback_tables_and_table_only_structs() {
+    let (d32, d64, _, _, _, _) = fixture();
+    let g = generate_callback_with(&d32, &d64, &["OUTER"]).unwrap();
+    assert!(g.rs.contains("pub static WOW64_CB_LAYOUT__WINDOWPOS: CbLayout"), "{}", g.rs);
+    assert!(g.rs.contains("pub unsafe extern \"C\" fn WowCbDown__WINDOWPOS("));
+    assert!(g.rs.contains("pub static WOW64_CB_LAYOUT__OUTER: CbLayout"));
+    assert!(!g.rs.contains("fn WowCbDown__OUTER("), "{}", g.rs);
+    assert!(g.rs.contains("kind: CbKind::Nested(&WOW64_CB_LAYOUT__INNER)"), "{}", g.rs);
+    assert!(g.rs.contains("pub fn cb_down(l: &CbLayout"));
+    assert!(generate_callback_with(&d32, &d64, &["NOSUCH"])
+        .unwrap_err()
+        .contains("NOSUCH: not in layout dump"));
+}
+
+/// The interpreter the generated tables run on, exactly as it ships in the prelude.
+mod cb_layout {
+    include!("render/_cb_layout_rs.txt");
+
+    static INNER: CbLayout = CbLayout {
+        size32: 4,
+        size64: 8,
+        fields: &[CbField { o32: 0, o64: 0, kind: CbKind::Ptr { signed: false, keep_on_up: false } }],
+    };
+    static OUTER: CbLayout = CbLayout {
+        size32: 16,
+        size64: 32,
+        fields: &[
+            CbField { o32: 0, o64: 0, kind: CbKind::Copy(4) },
+            CbField { o32: 4, o64: 8, kind: CbKind::Ptr { signed: true, keep_on_up: false } },
+            CbField { o32: 8, o64: 16, kind: CbKind::Ptr { signed: false, keep_on_up: true } },
+            CbField { o32: 12, o64: 24, kind: CbKind::Nested(&INNER) },
+        ],
+    };
+
+    #[test]
+    fn down_narrows_and_up_widens_by_kind() {
+        let mut s64 = [0u8; 32];
+        s64[0..4].copy_from_slice(&7u32.to_le_bytes());
+        s64[8..16].copy_from_slice(&(-1i64).to_le_bytes()); // HWND_TOPMOST
+        s64[16..24].copy_from_slice(&0x1_2345_6789u64.to_le_bytes()); // a kernel pointer
+        s64[24..32].copy_from_slice(&0xdead_beefu64.to_le_bytes());
+        let mut d32 = [0xAAu8; 16];
+        assert!(cb_down(&OUTER, &s64, &mut d32).is_some());
+        assert_eq!(u32::from_le_bytes(d32[0..4].try_into().unwrap()), 7);
+        assert_eq!(u32::from_le_bytes(d32[4..8].try_into().unwrap()), 0xffff_ffff);
+        assert_eq!(u32::from_le_bytes(d32[8..12].try_into().unwrap()), 0x2345_6789);
+        assert_eq!(u32::from_le_bytes(d32[12..16].try_into().unwrap()), 0xdead_beef);
+
+        let mut back = s64;
+        d32[0..4].copy_from_slice(&9u32.to_le_bytes());
+        d32[8..12].copy_from_slice(&0u32.to_le_bytes()); // the guest scribbled on its copy
+        d32[12..16].copy_from_slice(&0x8000_0000u32.to_le_bytes());
+        assert!(cb_up(&OUTER, &d32, &mut back).is_some());
+        assert_eq!(u32::from_le_bytes(back[0..4].try_into().unwrap()), 9);
+        assert_eq!(i64::from_le_bytes(back[8..16].try_into().unwrap()), -1, "handles sign-extend");
+        assert_eq!(u64::from_le_bytes(back[16..24].try_into().unwrap()), 0x1_2345_6789, "kept");
+        assert_eq!(u64::from_le_bytes(back[24..32].try_into().unwrap()), 0x8000_0000, "zero-extend");
+    }
+
+    #[test]
+    fn short_buffers_are_refused() {
+        assert!(cb_down(&OUTER, &[0u8; 31], &mut [0u8; 16]).is_none());
+        assert!(cb_down(&OUTER, &[0u8; 32], &mut [0u8; 15]).is_none());
+        assert!(cb_up(&OUTER, &[0u8; 15], &mut [0u8; 32]).is_none());
+        assert!(cb_up(&OUTER, &[0u8; 16], &mut [0u8; 31]).is_none());
     }
 }
