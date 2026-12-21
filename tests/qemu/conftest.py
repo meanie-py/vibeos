@@ -142,29 +142,6 @@ def _ensure_clean_rust_build(arch: str) -> None:
         print("[pytest] arm64 ramdisk refreshed (boot.img re-staged)")
 
 
-def _run_post_build_checks(arch: str) -> list[str]:
-    """Run static analysis on the built binary. Returns list of warnings."""
-    warnings = []
-    build_dir = PROJECT_DIR / f"build-{_base_arch(arch)}"
-    ntoskrnl = build_dir / "ntoskrnl" / "ntoskrnl.exe"
-    if not ntoskrnl.exists():
-        return warnings
-
-    from tests.qemu.cli import rustlints
-
-    result = rustlints.run_binary(
-        PROJECT_DIR,
-        _base_arch(arch),
-        ["scan_ud2"],
-        lambda cmd: subprocess.run(cmd, cwd=PROJECT_DIR, capture_output=True, text=True),
-    )["scan_ud2"]
-    if result.returncode:
-        warnings.append(f"ud2 scan failed: {result.stdout}{result.stderr}")
-        print(f"\n[pytest] WARNING: {warnings[-1]}")
-
-    return warnings
-
-
 @pytest.fixture(scope="session")
 def vm(
     arch: str, tmp_path_factory: pytest.TempPathFactory, request: pytest.FixtureRequest
@@ -189,7 +166,9 @@ def vm(
 
     if not request.config.getoption("--skip-clean-build"):
         _ensure_clean_rust_build(arch)
-    _run_post_build_checks(arch)
+    # No binary scan here: the build's own lint stage runs scan_ud2 (and test_ud2 does under
+    # pytest). This one took the worktree's linter lock, and while a stale linter compiled
+    # behind it, every net smoke fixture spent its 600 s timeout waiting (gate nOoRuG).
 
     config = get_arch_config(arch)
     work_dir = tmp_path_factory.mktemp(f"qemu-{arch}")

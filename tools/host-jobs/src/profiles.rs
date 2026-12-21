@@ -197,7 +197,12 @@ pub fn forget(root: &Path, key: &str) -> io::Result<(Option<usize>, Vec<usize>)>
         read_peak(&root.join(key))?,
         read_history(&history_path(root, key))?,
     );
-    for path in [root.join(key), history_path(root, key), tool_path(root, key)] {
+    for path in [
+        root.join(key),
+        history_path(root, key),
+        tool_path(root, key),
+        durations_path(root, key),
+    ] {
         match fs::remove_file(&path) {
             Ok(()) => {}
             Err(e) if e.kind() == io::ErrorKind::NotFound => {}
@@ -238,6 +243,51 @@ fn history_path(root: &Path, key: &str) -> PathBuf {
 
 fn tool_path(root: &Path, key: &str) -> PathBuf {
     root.join(".tool").join(key)
+}
+
+fn durations_path(root: &Path, key: &str) -> PathBuf {
+    root.join(".durations").join(key)
+}
+
+/// Runs of a command kept to judge whether it is short (`is_short`).
+pub const DURATION_WINDOW: usize = 20;
+/// Fewer runs than this and a command is not known to be short: a new kind of job cannot
+/// jump the queue on no evidence.
+pub const SHORT_MIN_SAMPLES: usize = 5;
+/// A command whose p90 run is at most this is short.
+pub const SHORT_P90_MS: u64 = 30_000;
+
+/// Record one run's wall time in ms, keeping the last `DURATION_WINDOW`.
+pub fn record_duration(root: &Path, key: &str, elapsed_ms: u64) -> io::Result<()> {
+    validate_key(key)?;
+    fs::create_dir_all(root.join(".durations"))?;
+    let _lock = lock_for(root, key)?;
+    let path = durations_path(root, key);
+    // A zero-ms run is a real (instant) run: read_history drops zeros, so store at least 1.
+    let mut window = read_history(&path)?;
+    window.push(usize::try_from(elapsed_ms.max(1)).unwrap_or(usize::MAX));
+    let excess = window.len().saturating_sub(DURATION_WINDOW);
+    window.drain(..excess);
+    let line: Vec<String> = window.iter().map(usize::to_string).collect();
+    replace(root, key, &path, &format!("{}\n", line.join(" ")))
+}
+
+/// The p90 of `key`'s recorded run times, once it has `SHORT_MIN_SAMPLES`.
+pub fn duration_p90(root: &Path, key: &str) -> Option<u64> {
+    validate_key(key).ok()?;
+    let mut window = read_history(&durations_path(root, key)).ok()?;
+    if window.len() < SHORT_MIN_SAMPLES {
+        return None;
+    }
+    window.sort_unstable();
+    let at = (window.len() * 9).div_ceil(10) - 1;
+    Some(window[at] as u64)
+}
+
+/// Whether `key` is a short job: learned, with a p90 run of at most `SHORT_P90_MS`. Unknown
+/// is long.
+pub fn is_short(root: &Path, key: &str) -> bool {
+    duration_p90(root, key).is_some_and(|p| p <= SHORT_P90_MS)
 }
 
 /// Which build of the program a run used: dev, inode, size and mtime of `args[0]`
@@ -381,6 +431,7 @@ pub fn prune(root: &Path, max_age: std::time::Duration) -> io::Result<usize> {
             root.join(key),
             history_path(root, key),
             tool_path(root, key),
+            durations_path(root, key),
             root.join(".locks").join(key),
         ] {
             match fs::remove_file(&path) {
@@ -430,6 +481,33 @@ mod tests {
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.0);
         }
+    }
+
+    #[test]
+    fn a_command_is_short_only_once_learned_and_judged_by_its_p90() {
+        let f = Fixture::new();
+        let key = "ab".repeat(16);
+        assert!(!is_short(&f.0, &key), "no history: long");
+        for _ in 0..SHORT_MIN_SAMPLES - 1 {
+            record_duration(&f.0, &key, 2_000).unwrap();
+        }
+        assert!(!is_short(&f.0, &key), "too few runs: long");
+        record_duration(&f.0, &key, 0).unwrap(); // an instant run still counts
+        assert!(is_short(&f.0, &key));
+        assert_eq!(duration_p90(&f.0, &key), Some(2_000));
+        // Two slow runs in ten put the p90 over the line.
+        for ms in [1_000, 1_000, 1_000, 90_000, 90_000] {
+            record_duration(&f.0, &key, ms).unwrap();
+        }
+        assert_eq!(duration_p90(&f.0, &key), Some(90_000));
+        assert!(!is_short(&f.0, &key));
+        // The window forgets: twenty quick runs make it short again.
+        for _ in 0..DURATION_WINDOW {
+            record_duration(&f.0, &key, 500).unwrap();
+        }
+        assert!(is_short(&f.0, &key));
+        forget(&f.0, &key).unwrap();
+        assert!(!is_short(&f.0, &key), "forget drops the durations too");
     }
 
     #[test]
