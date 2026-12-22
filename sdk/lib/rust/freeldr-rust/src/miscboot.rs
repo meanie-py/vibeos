@@ -31,7 +31,7 @@ extern "C" {
 
 // `UlongToPtr` is the Windows SDK inline. Cast directly.
 #[inline(always)]
-unsafe fn UlongToPtr(val: u32) -> *mut core::ffi::c_void {
+fn UlongToPtr(val: u32) -> *mut core::ffi::c_void {
     val as usize as *mut core::ffi::c_void
 }
 

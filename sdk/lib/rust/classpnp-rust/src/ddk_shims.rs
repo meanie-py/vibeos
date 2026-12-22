@@ -264,19 +264,17 @@ const EMPTY: *const i8 = b"\0".as_ptr() as *const i8;
 // ============================ ETW ============================
 // EtwRegister / EtwUnregister / EtwWrite are ntoskrnl exports (wmi-rust): imported, not
 // shimmed. EventDescCreate is an evntprov.h inline, so it stays here.
-// Declared and called with 8 arguments (autorun.rs:61, :3303). The 0-parameter form was
-// benign — cdecl, and the body is empty — but the shape still disagreed with every caller.
-// Behaviour is unchanged: the ETW write this feeds is stubbed too.
 #[no_mangle] pub unsafe extern "C" fn EventDescCreate(
-    _EventDescriptor: PVOID,
-    _Id: u16,
-    _Version: u8,
-    _Channel: u8,
-    _Level: u8,
-    _Task: u16,
-    _Opcode: u8,
-    _Keyword: u64,
+    EventDescriptor: PVOID,
+    Id: u16,
+    Version: u8,
+    Channel: u8,
+    Level: u8,
+    Task: u16,
+    Opcode: u8,
+    Keyword: u64,
 ) {
+    (EventDescriptor as *mut EVENT_DESCRIPTOR).write(EVENT_DESCRIPTOR { Id, Version, Channel, Level, Opcode, Task, Keyword });
 }
 
 // ============================ Ex timer / lookaside (stubs) ============================

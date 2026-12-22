@@ -86,6 +86,7 @@ extern "C" {
 extern "system" {
     pub fn CoTaskMemAlloc(size: SIZE_T) -> LPVOID; // aclui-rust/src/types_i386.rs
     pub fn CoTaskMemFree(ptr: LPVOID); // aclui-rust/src/types_i386.rs
+    pub fn DisableThreadLibraryCalls(hLibModule: HMODULE) -> BOOL;
     pub fn GetComputerNameW(lpBuffer: LPWSTR, nSize: LPDWORD) -> BOOL; // aclui-rust/src/types_i386.rs
     pub fn GetLastError() -> DWORD; // aclui-rust/src/types_i386.rs
     pub fn GetLocalTime(arg1: LPSYSTEMTIME); // aclui-rust/src/types_i386.rs

@@ -194,7 +194,7 @@ unsafe extern "C" fn get_filename(mut name: *const WCHAR, mut endptr: *const WCH
 #[cfg(any())]
 use crate::dbghelp::path::file_nameA;
 
-#[cfg(any())]
+#[cfg(any())] // C: #ifndef __REACTOS__
 unsafe extern "C" fn is_wine_loader(module: *const WCHAR) -> BOOL {
     static wineW: [WCHAR; 5] = ['w' as WCHAR, 'i' as WCHAR, 'n' as WCHAR, 'e' as WCHAR, 0];
     static suffixW: [WCHAR; 3] = ['6' as WCHAR, '4' as WCHAR, 0];

@@ -772,12 +772,14 @@ pub unsafe extern "C" fn UlongToPtr(ul: ULONG) -> *mut core::ffi::c_void {
 pub unsafe extern "C" fn ULongToPtr(ul: ULONG) -> *mut core::ffi::c_void {
     ul as usize as *mut core::ffi::c_void
 }
-// DbgBreakPoint: i386/amd64 lib/debug.c is replaced by Rust, so this empty
-// stub is the sole provider there. arm64's still-active C arch/arm64/debug.c
+// DbgBreakPoint: i386/amd64 lib/debug.c is replaced by Rust, so this is the
+// sole provider there. arm64's still-active C arch/arm64/debug.c
 // owns the real `brk #0xF000` implementation (uefi.cmake:41) — exclude the
 // Rust stub on aarch64 to avoid a duplicate-symbol cold-link collision.
 #[cfg(not(target_arch = "aarch64"))]
-#[no_mangle] extern "system" fn DbgBreakPoint() {}
+#[no_mangle] extern "system" fn DbgBreakPoint() {
+    unsafe { core::arch::asm!("int3", options(nomem, nostack)) }
+}
 
 // fs.h DEVVTBL — vtable; ARC_* are ddk Option<extern "C" fn> (bindgen-exact).
 use ntkrnl_sys::ddk::{ARC_CLOSE, ARC_GET_FILE_INFORMATION, ARC_OPEN, ARC_READ, ARC_SEEK};

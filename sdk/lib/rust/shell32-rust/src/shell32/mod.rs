@@ -188,6 +188,7 @@ pub mod com_server;
 pub mod statreg;
 pub mod registration;
 pub mod dllmain;
+pub mod shared_instance;
 pub mod CFolderItem;
 pub mod CFolderItems;
 /// `prop.cpp` / `prop.h` — the [PROP]VARIANT helpers upstream added with the CFolder[Item]
