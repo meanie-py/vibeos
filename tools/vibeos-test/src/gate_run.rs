@@ -71,6 +71,13 @@ pub const PAYLOAD_LANES: &[PayloadLane] = &[
         payload: "wow64winetest",
         period_secs: 24 * 3600,
     },
+    // Its subtests that take minutes each, in a boot beside it.
+    PayloadLane {
+        lane: "wow64-wine-slow",
+        stage: "wow64-wine-slow:amd64",
+        payload: "wow64winetest-slow",
+        period_secs: 24 * 3600,
+    },
 ];
 pub const PAYLOAD_LANE_NEEDS: &[&str] = &["i386", "amd64"];
 pub fn payload_lane(lane: &str) -> Option<&'static PayloadLane> {

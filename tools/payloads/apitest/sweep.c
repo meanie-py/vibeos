@@ -725,12 +725,13 @@ static int run_child(const char *bindir, const char *suite, const char *arg,
     if (wait == WAIT_TIMEOUT && own && thread && !has_timeout(suite) && (!own->Capture || own->Running))
     {
         DWORD spent = GetTickCount() - start;
-        if (g_child_quiet_ms < QUIET_MS && spent < SLOW_CAP_MS)
-            emit("[APITEST-SWEEP] slow %s: still printing at %lus, going on to %lus at most\n", suite,
-                 (unsigned long)(spent / 1000u), (unsigned long)(SLOW_CAP_MS / 1000u));
         while (wait == WAIT_TIMEOUT && g_child_quiet_ms < QUIET_MS && spent < SLOW_CAP_MS)
         {
             DWORD quiet_left = QUIET_MS - g_child_quiet_ms, cap_left = SLOW_CAP_MS - spent;
+            /* Every round, at most QUIET_MS apart: a payload's progress_stall_secs takes silence
+             * on this prefix for a stuck sweeper. */
+            emit("[APITEST-SWEEP] slow %s: still printing at %lus, going on to %lus at most\n", suite,
+                 (unsigned long)(spent / 1000u), (unsigned long)(SLOW_CAP_MS / 1000u));
             wait = wait_watching(pi.hProcess, quiet_left < cap_left ? quiet_left : cap_left);
             spent = GetTickCount() - start;
             g_child_quiet_ms = GetTickCount() - own->LastOutput;
