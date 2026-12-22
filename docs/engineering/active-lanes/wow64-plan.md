@@ -2984,13 +2984,8 @@ and are clean: `TrackMouseEvent`, `GetCursorInfo` and `GetGUIThreadInfo` all
 read and write a fixed `sizeof`, and `GetComboBoxInfo` writes fields
 individually within its 64 bytes.
 
-*Deliberately NOT fixed: `NtUserGetMouseMovePointsEx`.* It is in the same class
-(`cbSize` as an argument, `MOUSEMOVEPOINT` 16→24) but the kernel side is a
-stub — the `GMMP_USE_DISPLAY_POINTS` branch probes the output buffer and
-returns `nBufPoints` without ever filling it. Marshalling it would convert an
-honest `ERROR_INVALID_PARAMETER` into a success handing the app an
-uninitialized buffer. It stays in the audit baseline, and the kernel-side stub
-is filed separately.
+*`NtUserGetMouseMovePointsEx`* was left alone here because win32k's side was a stub that never
+filled the buffer. Both sides work since 2026-12-22 (payload `rawinput32` reads the history back).
 
 *Rung design.* `marshal32`'s new check asserts three things per struct, and
 they fail in different directions. The call must **succeed** (the size reached
