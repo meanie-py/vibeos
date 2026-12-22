@@ -84,6 +84,19 @@ pub fn payload_ledger(lane: &str) -> String {
 pub fn payload_override_var(lane: &str) -> String {
     format!("VIBEOS_GATE_{}", lane.to_uppercase().replace('-', "_"))
 }
+/// Why a gate of `requested` cannot run `p` although its override says "always". Dropping the
+/// lane quietly let a gate read as that lane's green verdict (wow64-wine, 2026-12-21).
+pub fn payload_refused(p: &PayloadLane, mode: &str, requested: &[String]) -> Option<String> {
+    let full = PAYLOAD_LANE_NEEDS.iter().all(|a| requested.iter().any(|r| r == a));
+    (mode == "always" && !full).then(|| {
+        format!(
+            "{}=always, but this lane needs the media of {}: add --arch {}",
+            payload_override_var(p.lane),
+            PAYLOAD_LANE_NEEDS.join(" and "),
+            PAYLOAD_LANE_NEEDS.join(",")
+        )
+    })
+}
 /// Whether this gate runs `p`, and why not when it doesn't.
 pub fn payload_due(repo: &Path, p: &PayloadLane, mode: &str, now: u64) -> (bool, String) {
     let var = payload_override_var(p.lane);
@@ -495,6 +508,14 @@ pub fn run(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
             vec![],
         )?;
         return g.host.call("finalize", json!({}));
+    }
+    for p in PAYLOAD_LANES {
+        let mode = std::env::var(payload_override_var(p.lane)).unwrap_or_default();
+        if let Some(why) = payload_refused(p, &mode, &requested) {
+            g.classification("PAYLOAD_LANE_REFUSED")?;
+            g.stage(p.stage, "fail", why, 0, 0., vec![])?;
+            return g.host.call("finalize", json!({}));
+        }
     }
     if g.host.call("gate_preflight", json!({"arches":requested}))? != true {
         return g.host.call("finalize", json!({}));
@@ -1020,5 +1041,17 @@ mod payload_schedule_tests {
         fs::write(d.path().join(payload_ledger(p.lane)), b"{").unwrap();
         assert!(payload_due(d.path(), p, "", now).0);
         assert_eq!(payload_override_var("wow64-wine"), "VIBEOS_GATE_WOW64_WINE");
+    }
+    #[test]
+    fn an_explicit_always_on_a_partial_gate_is_refused_not_dropped() {
+        let p = payload_lane("wow64-wine").unwrap();
+        let arches = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let why = payload_refused(p, "always", &arches(&["amd64"])).unwrap();
+        assert!(why.contains("VIBEOS_GATE_WOW64_WINE=always") && why.contains("--arch i386,amd64"), "{why}");
+        assert_eq!(payload_refused(p, "always", &arches(&["i386", "amd64"])), None);
+        assert_eq!(payload_refused(p, "always", &arches(&["amd64", "arm64", "i386"])), None);
+        // Unset or "never" asks for nothing, so a partial gate just goes without the lane.
+        assert_eq!(payload_refused(p, "", &arches(&["amd64"])), None);
+        assert_eq!(payload_refused(p, "never", &arches(&["amd64"])), None);
     }
 }
