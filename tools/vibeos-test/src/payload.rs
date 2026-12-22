@@ -485,6 +485,18 @@ fn launch(root: &Path, h: &mut dyn Host, a: &Value) -> Result<Value> {
                 crashed.join("\n")
             )));
         }
+        let (notes, worse) = grade_lines(&list, &out);
+        if !notes.is_empty() {
+            say(h, format!("[payload] {name} failed-line counts:\n{}", notes.join("\n")))?;
+        }
+        if !worse.is_empty() {
+            return Err(assertion(format!(
+                "--payload {name}: {} subtest(s) got worse than {}:\n{}",
+                worse.len(),
+                ratchet.display(),
+                worse.join("\n")
+            )));
+        }
     } else if let Some(pass) = t["pass_marker"].as_str().filter(|v| !v.is_empty()) {
         if !out.contains(pass) {
             return Err(assertion(format!(
@@ -552,8 +564,15 @@ fn grade_ratchet(list: &str, out: &str, tag: &str) -> (String, Vec<String>) {
     let listed: Vec<&str> = list
         .lines()
         .map(str::trim)
-        .filter(|l| !l.is_empty() && !l.starts_with('#') && !l.starts_with("crash "))
+        .filter(|l| !l.is_empty() && !l.starts_with('#'))
+        .filter(|l| !["crash ", "empty ", "lines "].iter().any(|row| l.starts_with(row)))
         .collect();
+    // An empty subtest exits 0: its PASS is not a win.
+    let empty = |item: &str| {
+        list.lines().any(|l| {
+            l.trim().strip_prefix("empty ").is_some_and(|e| item.strip_prefix("result ") == Some(e))
+        })
+    };
     let mut regressions = Vec::new();
     for item in &listed {
         match seen.get(*item) {
@@ -564,7 +583,7 @@ fn grade_ratchet(list: &str, out: &str, tag: &str) -> (String, Vec<String>) {
     }
     let wins: Vec<&str> = seen
         .iter()
-        .filter(|(k, (p, f))| *p && !*f && !listed.contains(&k.as_str()))
+        .filter(|(k, (p, f))| *p && !*f && !listed.contains(&k.as_str()) && !empty(k))
         .map(|(k, _)| k.as_str())
         .collect();
     let report = format!(
@@ -627,6 +646,90 @@ fn grade_crashes(list: &str, out: &str) -> (Vec<String>, Vec<String>) {
             .map(|r| r.to_string())
             .collect(),
     )
+}
+/// The known failures of a sweep, counted in `Test failed` lines: Wine's summary counts a child
+/// process's failures twice, and its exit code stops at 255. A ratchet with at least one
+/// `lines <suite> <subtest> N` row is graded; without one this does nothing. Worse is more lines
+/// than the row allows, failures in a subtest with no row, a subtest with a row that never ran,
+/// and one that ran 0 tests without an `empty <suite> <subtest>` row: a suite that stops at its
+/// first step must not read as fixed. `N-M` is for a count that varies: over N is noted, over M
+/// is worse. A death before the summary is grade_crashes', a timeout sweep_problem's. Returns
+/// (notes: better, unsteady or stale rows; what got worse).
+fn grade_lines(list: &str, out: &str) -> (Vec<String>, Vec<String>) {
+    let (mut notes, mut worse) = (Vec::new(), Vec::new());
+    let mut rows: std::collections::BTreeMap<&str, (u64, u64)> = Default::default();
+    for row in list.lines().filter_map(|l| l.trim().strip_prefix("lines ")) {
+        let parsed = row.trim().rsplit_once(' ').and_then(|(item, n)| {
+            let (lo, hi) = n.split_once('-').unwrap_or((n, n));
+            Some((item, (lo.parse().ok()?, hi.parse().ok()?)))
+        });
+        match parsed {
+            Some((item, (lo, hi))) if lo <= hi => {
+                if rows.insert(item, (lo, hi)).is_some() {
+                    worse.push(format!("  {item}: two `lines` rows"));
+                }
+            }
+            _ => worse.push(format!("  cannot read the row `lines {row}`")),
+        }
+    }
+    if rows.is_empty() && worse.is_empty() {
+        return (notes, worse);
+    }
+    let rows_of = |kind: &str| -> std::collections::BTreeSet<&str> {
+        list.lines().filter_map(|l| l.trim().strip_prefix(kind)).map(str::trim).collect()
+    };
+    let (empty, crash) = (rows_of("empty "), rows_of("crash "));
+    // Per run of a subtest: failed lines, and tests executed once its summary came.
+    let mut open: std::collections::BTreeMap<&str, (u64, Option<u64>)> = Default::default();
+    let mut runs: std::collections::BTreeMap<&str, Vec<(u64, Option<u64>)>> = Default::default();
+    for line in out.lines() {
+        if let Some((item, text)) =
+            line.split_once("[APITEST:").and_then(|(_, rest)| rest.split_once("] "))
+        {
+            let run = open.entry(item).or_default();
+            if text.contains(": Test failed") {
+                run.0 += 1;
+            } else if let Some((head, _)) = text.split_once(" tests executed (") {
+                // A child process prints a summary too; the subtest ran if any of them did.
+                let n = head.rsplit(' ').next().and_then(|n| n.parse::<u64>().ok()).unwrap_or(0);
+                run.1 = Some(run.1.unwrap_or(0).max(n));
+            }
+        } else if let Some((item, _)) = line
+            .split_once("[APITEST-SWEEP] exit ")
+            .and_then(|(_, rest)| rest.split_once(" code="))
+        {
+            runs.entry(item).or_default().push(open.remove(item).unwrap_or_default());
+        }
+    }
+    for (item, runs) in &runs {
+        for (failed, executed) in runs {
+            let Some(executed) = executed else { continue };
+            if *executed == 0 && *failed == 0 {
+                if !empty.contains(item) {
+                    worse.push(format!("  {item}: ran 0 tests, and has no `empty` row"));
+                }
+                continue;
+            }
+            if empty.contains(item) {
+                notes.push(format!("  {item}: runs {executed} tests now (drop its `empty` row)"));
+            }
+            let (lo, hi) = rows.get(item).copied().unwrap_or((0, 0));
+            if *failed > hi {
+                worse.push(format!("  {item}: {failed} failed lines, {hi} allowed"));
+            } else if *failed > lo {
+                notes.push(format!("  {item}: {failed} failed lines, within its {lo}-{hi}"));
+            } else if *failed < lo {
+                notes.push(format!("  {item}: {failed} failed lines, better than {lo} (lower its row)"));
+            }
+        }
+    }
+    for item in rows.keys().filter(|i| !runs.contains_key(*i)) {
+        worse.push(format!("  {item}: has a `lines` row but never ran"));
+    }
+    for item in rows.keys().filter(|i| crash.contains(*i) || empty.contains(*i)) {
+        worse.push(format!("  {item}: a `lines` row and a `crash` or `empty` row"));
+    }
+    (notes, worse)
 }
 /// The apitest sweep's own verdict on whether it ran anything. Its completion line
 /// (`[APITEST-SWEEP] done total= launched= subtests= failstart= timeouts=`) is the launch
@@ -1274,6 +1377,46 @@ mod tests {
         assert_eq!(grade_crashes("crash u.exe dialog\n", &twice).0.len(), 1);
         // A crash row is not an item that must pass.
         assert!(grade_ratchet("crash u.exe dialog\n", out, "[APITEST-SWEEP] ").1.is_empty());
+    }
+    #[test]
+    fn a_known_failure_may_not_grow_or_go_empty() {
+        let sweep = |item: &str, failed: usize, executed: u32| {
+            let fails = format!("[APITEST:{item}] a.c:1: Test failed: x\n").repeat(failed);
+            format!(
+                "[APITEST-SWEEP] launch {item}\n{fails}[APITEST:{item}] t: {executed} tests \
+                 executed (0 marked as todo, 999 failures), 0 skipped.\n\
+                 [APITEST-SWEEP] exit {item} code=255\n"
+            )
+        };
+        let list = "result u.exe edit\nlines u.exe input 3\nlines u.exe dce 1-4\nempty u.exe gen\n";
+        let ok = |input, dce| {
+            sweep("u.exe input", input, 50) + &sweep("u.exe dce", dce, 9)
+                + &sweep("u.exe gen", 0, 0) + &sweep("u.exe edit", 0, 7)
+        };
+        // The same count, whatever the summary's own figure says.
+        assert_eq!(grade_lines(list, &ok(3, 1)), (vec![], vec![]));
+        let (_, bad) = grade_lines(list, &ok(4, 1));
+        assert_eq!(bad, vec!["  u.exe input: 4 failed lines, 3 allowed"]);
+        // Fewer, and more within a range, are reported and pass.
+        let (notes, bad) = grade_lines(list, &ok(2, 4));
+        assert!(bad.is_empty() && notes.len() == 2, "{notes:?} {bad:?}");
+        assert!(notes[0].contains("within its 1-4") && notes[1].contains("better than 3"));
+        assert_eq!(grade_lines(list, &ok(3, 5)).1.len(), 1);
+        // From failing to empty, a subtest with no row that fails, and one that never ran.
+        let gone = ok(3, 1).replace(&sweep("u.exe input", 3, 50), &sweep("u.exe input", 0, 0));
+        assert_eq!(grade_lines(list, &gone).1, vec!["  u.exe input: ran 0 tests, and has no `empty` row"]);
+        assert_eq!(grade_lines(list, &(ok(3, 1) + &sweep("u.exe new", 1, 5))).1.len(), 1);
+        let never = ok(3, 1).replace(&sweep("u.exe dce", 1, 9), "");
+        assert_eq!(grade_lines(list, &never).1, vec!["  u.exe dce: has a `lines` row but never ran"]);
+        // A repeat of the sweep is graded run by run, not summed.
+        assert!(grade_lines(list, &(ok(3, 1) + &ok(3, 1))).1.is_empty());
+        // Lists without `lines` rows, as appstorm32's, are not graded here; a bad row is an error.
+        assert_eq!(grade_lines("app notepad\n", &ok(9, 9)), (vec![], vec![]));
+        assert_eq!(grade_lines("lines u.exe input many\n", "").1.len(), 1);
+        // These rows are not items that must pass, and an empty subtest's PASS is not a win.
+        let pass = "[APITEST-SWEEP] result u.exe gen PASS\n";
+        let (report, bad) = grade_ratchet("lines u.exe input 3\nempty u.exe gen\n", pass, "[APITEST-SWEEP] ");
+        assert!(bad.is_empty() && report.ends_with("none"), "{report}");
     }
     #[test]
     fn a_payload_booted_with_others_waits_for_their_runs_too() {

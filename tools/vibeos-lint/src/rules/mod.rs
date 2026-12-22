@@ -175,6 +175,7 @@ pub mod const_within_crate;
 
 pub mod call_literal_vs_c;
 pub mod cfg_vs_c;
+pub mod dead_gate_vs_c;
 pub mod undeclared_cfg;
 pub mod duplicate_conditions;
 pub mod place_over_nullable;
@@ -1406,6 +1407,10 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // which on arm64 turns a no-access protection mask into Valid=1 on a
         // descriptor the MMU rejects (task #39).
         Box::new(dropped_asserts::DroppedAsserts),
+        // `#[cfg(any())]` with no reason, or on a match arm whose case the C compiles. mstask's
+        // DllMain never ran its DLL_PROCESS_ATTACH: the gate was left over from the Wine-only
+        // case above it. Gated at zero.
+        Box::new(dead_gate_vs_c::DeadGateVsC),
         // Every rule above (and this one) needs a scanner control or an UNCOVERED reason in
         // tools/test_scanner_controls.py; check says so before the gate does.
         Box::new(lint_rules_accounted::LintRulesAccounted),

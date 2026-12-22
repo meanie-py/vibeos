@@ -2515,7 +2515,7 @@ unsafe extern "C" fn combobox_add_item(
         0 as WPARAM,
         (if !text.is_null() { text } else { value }) as LPARAM,
     ) as ::core::ffi::c_int;
-    #[cfg(any())]
+    #[cfg(any())] // C: #else of #ifdef __REACTOS__
     let _unused_non_reactos_add = SendMessageW(
         (*info).hwnd,
         CB_ADDSTRING as UINT,

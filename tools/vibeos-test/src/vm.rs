@@ -450,6 +450,9 @@ pub struct VmConfig {
 /// The host side of one guestfwd. Windows' localhost relay sometimes accepts QEMU's connection
 /// and drops it without it ever reaching the listener in WSL. QEMU connects once, at launch, so
 /// that guestfwd was dead for the whole boot; `reconnect-ms` makes it try again.
+///
+/// Windows launches only: `reconnect-ms` needs QEMU 9.2, and the Linux QEMU here (8.2.2) refuses
+/// it. The Linux launch keeps `cmd:cat`, which has no connection to lose.
 fn guestfwd_chardev(id: &str, host: &str, port: u16) -> String {
     format!("socket,id={id},host={host},port={port},server=off,reconnect-ms=500")
 }
