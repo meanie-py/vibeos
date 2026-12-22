@@ -78,9 +78,170 @@ pub const CONGUI_UPDATE_TIME: u32 = 0;
 
 pub const CONGUI_UPDATE_TIMER: u32 = 1;
 
-pub const PM_CREATE_CONSOLE: u32 = WM_APP + 1;
+/// Wakes a console input thread to look at `GuiRequestList`. It carries nothing, so it does
+/// not matter if a modal loop on that thread swallows it.
+pub const PM_CONSOLE_REQUEST: u32 = WM_APP + 1;
 
-pub const PM_DESTROY_CONSOLE: u32 = WM_APP + 2;
+/// A console window to create or destroy, asked of the input thread that owns its desktop's
+/// console windows. It lives on the asking thread's stack: that thread waits for the answer.
+///
+/// DIVERGES from guiterm.c, which posts PM_CREATE_CONSOLE / PM_DESTROY_CONSOLE as thread
+/// messages and waits for the answer with no timeout. A thread message has no window, so
+/// anything on the input thread that pumps with PeekMessage(NULL) + DispatchMessage drops it:
+/// a menu or window-drag loop, and PM_DESTROY_CONSOLE itself, which emptied the queue before
+/// destroying its window. One console's close could so eat another's create, and the process
+/// opening that console hung at startup for good. A request stays on this list until the
+/// input thread takes it, or until the asker sees that thread exit.
+#[repr(C)]
+struct GUI_REQUEST {
+    ListEntry: LIST_ENTRY,
+    InputThreadId: ULONG_PTR,
+    GuiData: PGUI_CONSOLE_DATA,
+    Create: bool,
+    Queued: bool,
+}
+
+/// NtWaitForMultipleObjects: the first object, always the event we asked about.
+const STATUS_WAIT_0: NTSTATUS = 0;
+
+static mut GuiRequestList: LIST_ENTRY = LIST_ENTRY {
+    Flink: core::ptr::null_mut(),
+    Blink: core::ptr::null_mut(),
+};
+static mut GuiRequestLock: RTL_CRITICAL_SECTION = unsafe { core::mem::zeroed() };
+
+/// Called once, from ConSrvInitConsoleSupport, before any console exists.
+pub unsafe fn GuiInitRequests() {
+    InitializeListHead(&raw mut GuiRequestList);
+    InitializeCriticalSection(&raw mut GuiRequestLock);
+}
+
+/// The next request for this input thread, taken off the list: (console, create or destroy).
+unsafe fn GuiTakeRequest(InputThreadId: ULONG_PTR) -> Option<(PGUI_CONSOLE_DATA, bool)> {
+    let mut Taken = None;
+    EnterCriticalSection(&raw mut GuiRequestLock);
+    let mut Entry = (*&raw const GuiRequestList).Flink;
+    while Entry != &raw mut GuiRequestList {
+        let Request = Entry as *mut GUI_REQUEST; // ListEntry is its first field
+        if (*Request).InputThreadId == InputThreadId {
+            RemoveEntryList(Entry);
+            (*Request).Queued = false;
+            Taken = Some(((*Request).GuiData, (*Request).Create));
+            break;
+        }
+        Entry = (*Entry).Flink;
+    }
+    LeaveCriticalSection(&raw mut GuiRequestLock);
+    Taken
+}
+
+/// Ask input thread `InputThreadId` to create or destroy `GuiData`'s window and wait until it
+/// signals `Event`. False if that thread exited (or was already gone) without doing so.
+unsafe fn GuiRequestAndWait(
+    InputThreadId: ULONG_PTR,
+    GuiData: PGUI_CONSOLE_DATA,
+    Create: bool,
+    Event: HANDLE,
+) -> bool {
+    let mut InputThread: HANDLE = core::ptr::null_mut();
+    let mut ObjectAttributes: OBJECT_ATTRIBUTES = core::mem::zeroed();
+    let mut ClientId: CLIENT_ID = core::mem::zeroed();
+
+    ObjectAttributes.Length = core::mem::size_of::<OBJECT_ATTRIBUTES>() as ULONG;
+    ClientId.UniqueProcess = (*winsrv_sys::nt::NtCurrentTeb()).ClientId.UniqueProcess;
+    ClientId.UniqueThread = InputThreadId as HANDLE;
+    if !NT_SUCCESS(NtOpenThread(&mut InputThread, SYNCHRONIZE, &mut ObjectAttributes, &mut ClientId)) {
+        return false;
+    }
+
+    let mut Request = GUI_REQUEST {
+        ListEntry: core::mem::zeroed(),
+        InputThreadId,
+        GuiData,
+        Create,
+        Queued: true,
+    };
+    let Request: *mut GUI_REQUEST = &mut Request;
+    EnterCriticalSection(&raw mut GuiRequestLock);
+    InsertTailList(&raw mut GuiRequestList, Request as *mut LIST_ENTRY);
+    LeaveCriticalSection(&raw mut GuiRequestLock);
+
+    PostThreadMessageW(InputThreadId as u32, PM_CONSOLE_REQUEST, 0, 0);
+
+    let mut Objects: [HANDLE; 2] = [Event, InputThread];
+    let Status = NtWaitForMultipleObjects(
+        2,
+        Objects.as_mut_ptr(),
+        _WAIT_TYPE_WaitAny,
+        0u8,
+        core::ptr::null_mut(),
+    );
+
+    // The request is on this stack: it must be off the list before we return.
+    EnterCriticalSection(&raw mut GuiRequestLock);
+    if (*Request).Queued {
+        RemoveEntryList(Request as *mut LIST_ENTRY);
+    }
+    LeaveCriticalSection(&raw mut GuiRequestLock);
+    NtClose(InputThread);
+
+    Status == STATUS_WAIT_0
+}
+
+/// Create the console window, on its input thread. True if there is now a window that a
+/// destroy request will come for.
+unsafe fn GuiCreateConsoleWindow(GuiData: PGUI_CONSOLE_DATA) -> bool {
+    let Console: PCONSRV_CONSOLE = (*GuiData).Console;
+    let mut rcWnd: RECT = core::mem::zeroed();
+
+    let NewWindow: HWND = CreateWindowExW(
+        WS_EX_CLIENTEDGE,
+        GUI_CONWND_CLASS_W.as_ptr(),
+        (*Console).Title.Buffer,
+        WS_OVERLAPPEDWINDOW,
+        CW_USEDEFAULT,
+        CW_USEDEFAULT,
+        CW_USEDEFAULT,
+        CW_USEDEFAULT,
+        if (*GuiData).IsWindowVisible != 0 { HWND_DESKTOP } else { HWND_MESSAGE },
+        core::ptr::null_mut(),
+        ConSrvDllInstance,
+        GuiData as PVOID,
+    );
+    if NewWindow.is_null() {
+        // WM_NCCREATE signals hGuiInitEvent once it has set hWindow. If creation failed before
+        // that (the C then never signals, and the asker waits for good), signal here, last:
+        // the asker sees hWindow NULL and frees GuiData. If it failed later, the asker has
+        // already gone on as if it had a window, and its destroy request will come.
+        if (*GuiData).hWindow.is_null() {
+            NtSetEvent((*GuiData).hGuiInitEvent, core::ptr::null_mut());
+            return false;
+        }
+        return true;
+    }
+
+    GetWindowRect((*GuiData).hWindow, &mut rcWnd);
+    (*GuiData).GuiInfo.WindowOrigin.x = rcWnd.left;
+    (*GuiData).GuiInfo.WindowOrigin.y = rcWnd.top;
+
+    if (*GuiData).IsWindowVisible != 0 {
+        GuiConsoleMoveWindow(GuiData);
+        SendMessageW((*GuiData).hWindow, PM_RESIZE_TERMINAL, 0, 0);
+    }
+
+    CreateSysMenu((*GuiData).hWindow);
+
+    if (*GuiData).IsWindowVisible != 0 {
+        if (*GuiData).GuiInfo.FullScreen != 0 {
+            SwitchFullScreen(GuiData, 1);
+        }
+
+        ShowWindowAsync(NewWindow, (*GuiData).GuiInfo.ShowWindow as i32);
+    } else {
+        ShowWindowAsync(NewWindow, SW_HIDE as i32);
+    }
+    true
+}
 
 #[repr(C)]
 pub struct GUI_INIT_INFO {
@@ -248,100 +409,31 @@ pub unsafe extern "system" fn GuiConsoleInputThread(Param: PVOID) -> ULONG {
     NtSetEvent((*GuiInitInfo).GuiThreadStartupEvent, core::ptr::null_mut());
     Status = STATUS_SUCCESS;
 
-    while GetMessageW(&mut msg, core::ptr::null_mut(), 0, 0) != 0 {
-        match msg.message {
-            PM_CREATE_CONSOLE => {
-                let GuiData: PGUI_CONSOLE_DATA = msg.lParam as PGUI_CONSOLE_DATA;
-                let Console: PCONSRV_CONSOLE = (*GuiData).Console;
-                let NewWindow: HWND;
-                let mut rcWnd: RECT = core::mem::zeroed();
-
-                NewWindow = CreateWindowExW(
-                    WS_EX_CLIENTEDGE,
-                    GUI_CONWND_CLASS_W.as_ptr(),
-                    (*Console).Title.Buffer,
-                    WS_OVERLAPPEDWINDOW,
-                    CW_USEDEFAULT,
-                    CW_USEDEFAULT,
-                    CW_USEDEFAULT,
-                    CW_USEDEFAULT,
-                    if (*GuiData).IsWindowVisible != 0 { HWND_DESKTOP } else { HWND_MESSAGE },
-                    core::ptr::null_mut(),
-                    ConSrvDllInstance,
-                    GuiData as PVOID,
-                );
-                if NewWindow.is_null() {
-                    continue;
+    'Pump: loop {
+        let mut Destroyed = false;
+        while let Some((GuiData, Create)) = GuiTakeRequest(InputThreadId) {
+            if Create {
+                if GuiCreateConsoleWindow(GuiData) {
+                    WindowCount += 1;
                 }
-
-                _InterlockedIncrement(&mut WindowCount);
-
-                GetWindowRect((*GuiData).hWindow, &mut rcWnd);
-                (*GuiData).GuiInfo.WindowOrigin.x = rcWnd.left;
-                (*GuiData).GuiInfo.WindowOrigin.y = rcWnd.top;
-
-                if (*GuiData).IsWindowVisible != 0 {
-                    GuiConsoleMoveWindow(GuiData);
-                    SendMessageW((*GuiData).hWindow, PM_RESIZE_TERMINAL, 0, 0);
-                }
-
-                CreateSysMenu((*GuiData).hWindow);
-
-                if (*GuiData).IsWindowVisible != 0 {
-                    if (*GuiData).GuiInfo.FullScreen != 0 {
-                        SwitchFullScreen(GuiData, 1);
-                    }
-
-                    ShowWindowAsync(NewWindow, (*GuiData).GuiInfo.ShowWindow as i32);
-                } else {
-                    ShowWindowAsync(NewWindow, SW_HIDE as i32);
-                }
-
-                continue;
-            }
-
-            PM_DESTROY_CONSOLE => {
-                let GuiData: PGUI_CONSOLE_DATA = msg.lParam as PGUI_CONSOLE_DATA;
-                let mut TempMsg: MSG = core::mem::zeroed();
-
-                while PeekMessageW(&mut TempMsg, core::ptr::null_mut(), 0, 0, PM_REMOVE) != 0 {
-                    DispatchMessageW(&TempMsg);
-                }
-
-                if (*GuiData).hWindow.is_null() {
-                    continue;
-                }
-
+            } else {
+                // The C first empties the message queue, in case the window does not exist
+                // yet. It always does: its creator waited for it (see GUI_REQUEST).
                 DestroyWindow((*GuiData).hWindow);
-
-                NtSetEvent((*GuiData).hGuiTermEvent, core::ptr::null_mut());
-
-                if _InterlockedDecrement(&mut WindowCount) == 0 {
-                    'Quit: {
-                        DesktopConsoleThreadInfo.ThreadId = 0;
-                        NtUserConsoleControl(
-                            ConsoleCtrlDesktopConsoleThread,
-                            &mut DesktopConsoleThreadInfo as *mut _ as PVOID,
-                            core::mem::size_of::<DESKTOP_CONSOLE_THREAD>() as ULONG,
-                        );
-
-                        GuiInputThreadReleaseDesktop(DesktopConsoleThreadInfo.DesktopHandle);
-
-                        if !pcsrt.is_null() {
-                            CsrDereferenceThread(pcsrt);
-                        }
-
-                        RtlExitUserThread(Status);
-                        return 0;
-                    }
-                }
-
-                continue;
+                NtSetEvent((*GuiData).hGuiTermEvent, core::ptr::null_mut()); // GuiData may go now
+                WindowCount -= 1;
+                Destroyed = true;
             }
-
-            _ => {}
+        }
+        // The last console is gone. Whoever asks from here on sees this thread exit and
+        // finds or starts another (GuiInitFrontEnd).
+        if Destroyed && WindowCount == 0 {
+            break 'Pump;
         }
 
+        if GetMessageW(&mut msg, core::ptr::null_mut(), 0, 0) == 0 {
+            break 'Pump;
+        }
         TranslateMessage(&msg);
         DispatchMessageW(&msg);
     }
@@ -368,15 +460,9 @@ pub unsafe fn GuiInit(
     ConsoleLeaderProcessHandle: HANDLE,
     GuiInitInfo: PGUI_INIT_INFO,
 ) -> BOOL {
-    let mut Success: BOOL = 1;
     let mut DesktopPath: _UNICODE_STRING = core::mem::zeroed();
-    let mut DesktopConsoleThreadInfo: DESKTOP_CONSOLE_THREAD = core::mem::zeroed();
     let mut hWinSta: HWINSTA = core::ptr::null_mut();
     let hDesk: HDESK;
-
-    let mut Status: NTSTATUS;
-    let mut hInputThread: HANDLE = core::ptr::null_mut();
-    let mut ClientId: _CLIENT_ID = core::mem::zeroed();
 
     if ConsInitialized == 0 {
         if RegisterConWndClass(ConSrvDllInstance) == 0 {
@@ -413,6 +499,23 @@ pub unsafe fn GuiInit(
         return 0;
     }
 
+    (*GuiInitInfo).WinSta = hWinSta;
+    if GuiFindInputThread(GuiInitInfo, hDesk) == 0 {
+        CloseDesktop(hDesk);
+        CloseWindowStation(hWinSta);
+        return 0;
+    }
+    1
+}
+
+/// Set GuiInitInfo's InputThreadId to the desktop's console input thread, starting one if it
+/// has none. The caller keeps `hDesk`.
+unsafe fn GuiFindInputThread(GuiInitInfo: PGUI_INIT_INFO, hDesk: HDESK) -> BOOL {
+    let mut DesktopConsoleThreadInfo: DESKTOP_CONSOLE_THREAD = core::mem::zeroed();
+    let mut Status: NTSTATUS;
+    let mut hInputThread: HANDLE = core::ptr::null_mut();
+    let mut ClientId: _CLIENT_ID = core::mem::zeroed();
+
     DesktopConsoleThreadInfo.DesktopHandle = hDesk;
     DesktopConsoleThreadInfo.ThreadId = INVALID_HANDLE_VALUE as ULONG_PTR;
     NtUserConsoleControl(
@@ -421,18 +524,11 @@ pub unsafe fn GuiInit(
         core::mem::size_of::<DESKTOP_CONSOLE_THREAD>() as ULONG,
     );
 
-    (*GuiInitInfo).WinSta = hWinSta;
     (*GuiInitInfo).Desktop = hDesk;
 
     if DesktopConsoleThreadInfo.ThreadId != 0 {
         (*GuiInitInfo).InputThreadId = DesktopConsoleThreadInfo.ThreadId;
-        'Quit: loop {
-            if Success == 0 {
-                CloseDesktop(hDesk);
-                CloseWindowStation(hWinSta);
-            }
-            return Success;
-        }
+        return 1;
     }
 
     Status = NtCreateEvent(
@@ -443,14 +539,7 @@ pub unsafe fn GuiInit(
         0,
     );
     if !NT_SUCCESS(Status) {
-        Success = 0;
-        'Quit: loop {
-            if Success == 0 {
-                CloseDesktop(hDesk);
-                CloseWindowStation(hWinSta);
-            }
-            return Success;
-        }
+        return 0;
     }
 
     Status = NtDuplicateObject(
@@ -463,14 +552,7 @@ pub unsafe fn GuiInit(
         DUPLICATE_SAME_ACCESS,
     );
     if !NT_SUCCESS(Status) {
-        Success = 0;
-        'Quit: loop {
-            if Success == 0 {
-                CloseDesktop(hDesk);
-                CloseWindowStation(hWinSta);
-            }
-            return Success;
-        }
+        return 0;
     }
 
     Status = RtlCreateUserThread(
@@ -499,29 +581,28 @@ pub unsafe fn GuiInit(
 
         NtClose((*GuiInitInfo).GuiThreadStartupEvent);
 
-        Success = 0;
-        'Quit: loop {
-            if Success == 0 {
-                CloseDesktop(hDesk);
-                CloseWindowStation(hWinSta);
-            }
-            return Success;
-        }
+        return 0;
     }
 
-    NtWaitForSingleObject((*GuiInitInfo).GuiThreadStartupEvent, 0, core::ptr::null_mut());
+    // The thread exits without signalling if it cannot attach to the desktop; the C waits on
+    // the event alone, so it then waits for good.
+    let mut Objects: [HANDLE; 2] = [(*GuiInitInfo).GuiThreadStartupEvent, hInputThread];
+    Status = NtWaitForMultipleObjects(
+        2,
+        Objects.as_mut_ptr(),
+        _WAIT_TYPE_WaitAny,
+        0u8,
+        core::ptr::null_mut(),
+    );
     NtClose((*GuiInitInfo).GuiThreadStartupEvent);
+    if Status != STATUS_WAIT_0 {
+        return 0; // it closed its own duplicate of the desktop handle
+    }
 
     (*GuiInitInfo).InputThreadId = ClientId.UniqueThread as ULONG_PTR;
-    (*GuiInitInfo).WinSta = hWinSta;
     (*GuiInitInfo).Desktop = hDesk;
 
-    if Success == 0 {
-        CloseDesktop(hDesk);
-        CloseWindowStation(hWinSta);
-    }
-
-    Success
+    1
 }
 
 pub unsafe extern "system" fn GuiInitFrontEnd(This: PFRONTEND, Console: PCONSRV_CONSOLE) -> NTSTATUS {
@@ -595,8 +676,6 @@ pub unsafe extern "system" fn GuiInitFrontEnd(This: PFRONTEND, Console: PCONSRV_
     (*GuiData).Desktop = (*GuiInitInfo).Desktop;
 
     (*This).Context = GuiData as *mut core::ffi::c_void;
-    ConsoleFreeHeap((*This).Context2);
-    (*This).Context2 = core::ptr::null_mut();
 
     NtCreateEvent(
         core::ptr::addr_of_mut!((*GuiData).hGuiInitEvent),
@@ -613,9 +692,20 @@ pub unsafe extern "system" fn GuiInitFrontEnd(This: PFRONTEND, Console: PCONSRV_
         0u8
     );
 
-    PostThreadMessageW((*GuiData).InputThreadId as u32, PM_CREATE_CONSOLE, 0, GuiData as LPARAM);
+    // An input thread exits with its last console, so the one GuiInit found may be gone by
+    // now (the C then waits for good on a message nobody will read). Find or start another.
+    let mut Tries = 0;
+    while !GuiRequestAndWait((*GuiData).InputThreadId, GuiData, true, (*GuiData).hGuiInitEvent) {
+        (*GuiData).hWindow = core::ptr::null_mut();
+        Tries += 1;
+        if Tries == 16 || GuiFindInputThread(GuiInitInfo, (*GuiData).Desktop) == 0 {
+            break;
+        }
+        (*GuiData).InputThreadId = (*GuiInitInfo).InputThreadId;
+    }
+    ConsoleFreeHeap((*This).Context2);
+    (*This).Context2 = core::ptr::null_mut();
 
-    NtWaitForSingleObject((*GuiData).hGuiInitEvent, 0u8, core::ptr::null_mut());
     NtClose((*GuiData).hGuiInitEvent);
     (*GuiData).hGuiInitEvent = core::ptr::null_mut();
 
@@ -630,8 +720,11 @@ pub unsafe extern "system" fn GuiInitFrontEnd(This: PFRONTEND, Console: PCONSRV_
 pub unsafe extern "system" fn GuiDeinitFrontEnd(This: PFRONTEND) {
     let GuiData = (*This).Context as PGUI_CONSOLE_DATA;
 
-    PostThreadMessageW((*GuiData).InputThreadId as u32, PM_DESTROY_CONSOLE, 0, GuiData as LPARAM);
-    NtWaitForSingleObject((*GuiData).hGuiTermEvent, 0u8, core::ptr::null_mut());
+    // No window, no input thread that counts it: nothing to ask. (The C asks anyway, and its
+    // input thread ignores a console without a window, so a failed create hung here.)
+    if !(*GuiData).hWindow.is_null() {
+        GuiRequestAndWait((*GuiData).InputThreadId, GuiData, false, (*GuiData).hGuiTermEvent);
+    }
     NtClose((*GuiData).hGuiTermEvent);
     (*GuiData).hGuiTermEvent = core::ptr::null_mut();
 

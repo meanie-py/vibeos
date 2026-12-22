@@ -655,8 +655,9 @@ unsafe fn OnNcCreate(hWnd: HWND, Create: LPCREATESTRUCTW) -> BOOL {
                      (*GuiData).GuiInfo.FaceName.as_ptr(), (*Console).OutputCodePage);
 
             DPRINT1!("GuiConsoleNcCreate: InitFonts failed\n");
+            // hWindow NULL makes GuiCreateConsoleWindow signal the failure once CreateWindowExW
+            // has returned; the C signals here, and the asker may free GuiData under it.
             (*GuiData).hWindow = core::ptr::null_mut();
-            NtSetEvent((*GuiData).hGuiInitEvent, core::ptr::null_mut());
             return 0;
         }
     }

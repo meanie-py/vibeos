@@ -404,6 +404,7 @@ pub unsafe extern "system" fn ConSrvInitConsoleSupport() {
     ConsoleListSize = 0;
     ConsoleList = core::ptr::null_mut();
     RtlInitializeResource(core::ptr::addr_of_mut!(ListLock));
+    super::frontends::gui::guiterm::GuiInitRequests();
 }
 
 // Recovered dropped translation of console.c:ConSrvInitConsole (NTAPI).
