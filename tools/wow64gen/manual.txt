@@ -184,6 +184,9 @@ NtUnloadKey2
 NtUnloadKeyEx
 NtQueryOpenSubKeys
 NtQueryOpenSubKeysEx
+# An absolute SECURITY_DESCRIPTOR holds pointers (wow64/security_descriptor.rs).
+NtSetSecurityObject
+NtAccessCheck
 NtAccessCheckAndAuditAlarm
 NtOpenObjectAuditAlarm
 NtCloseObjectAuditAlarm

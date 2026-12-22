@@ -13,6 +13,7 @@ use crate::wow64::wow64_pfnmap::Wow64pUnmapClientProc;
 use crate::prelude::*;
 pub static RUSTCONV_WSTR_96A296D224F2: [u16; 1] = [0x0000u16];
 
+use super::security_descriptor;
 use super::wait_handles::{capture_args, widen_handle};
 use core::ffi::c_void;
 
@@ -92,7 +93,13 @@ pub struct WOW64_OBJECT_ATTRIBUTES64_M {
     pub __pad1: ULONG,
     pub SecurityDescriptor: ULONGLONG,
     pub SecurityQualityOfService: ULONGLONG,
+    /// Not part of OBJECT_ATTRIBUTES, which ends here: room for the widened descriptor that
+    /// SecurityDescriptor then points at.
+    pub __sd: security_descriptor::SecurityDescriptor64,
 }
+const WOW64_OBJECT_ATTRIBUTES64_SIZE: usize =
+    ::core::mem::offset_of!(WOW64_OBJECT_ATTRIBUTES64_M, __sd);
+const _: () = assert!(WOW64_OBJECT_ATTRIBUTES64_SIZE == 48);
 
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -1427,7 +1434,7 @@ unsafe extern "C" fn Wow64pMarshalOa(
 ) {
     let mut Oa32: *mut WOW64_OBJECT_ATTRIBUTES32_M =
         Oa32Ptr as ULONG_PTR as *mut WOW64_OBJECT_ATTRIBUTES32_M;
-    (*Oa64).Length = ::core::mem::size_of::<WOW64_OBJECT_ATTRIBUTES64_M>() as ULONG;
+    (*Oa64).Length = WOW64_OBJECT_ATTRIBUTES64_SIZE as ULONG;
     (*Oa64).__pad0 = (0 as ULONG);
     if Oa32.is_null() {
         /* A guest may legally pass NULL where the parameter is _In_opt_, and an
@@ -1447,7 +1454,10 @@ unsafe extern "C" fn Wow64pMarshalOa(
     (*Oa64).RootDirectory = (*Oa32).RootDirectory as LONG as LONG_PTR as ULONGLONG; /* handle: sign-ext */
     (*Oa64).Attributes = (*Oa32).Attributes;
     (*Oa64).__pad1 = (0 as ULONG);
-    (*Oa64).SecurityDescriptor = (*Oa32).SecurityDescriptor as ULONG_PTR as ULONGLONG;
+    (*Oa64).SecurityDescriptor = security_descriptor::marshal(
+        core::ptr::addr_of_mut!((*Oa64).__sd),
+        (*Oa32).SecurityDescriptor,
+    );
     (*Oa64).SecurityQualityOfService = (*Oa32).SecurityQualityOfService as ULONG_PTR as ULONGLONG;
     (*Oa64).ObjectName = (0 as ULONGLONG);
     if (*Oa32).ObjectName != 0 {
@@ -2453,10 +2463,53 @@ unsafe extern "C" fn Wow64Manual_NtQueryOpenSubKeysEx(a: *mut ULONG) -> NTSTATUS
     );
 }
 
+unsafe extern "C" fn Wow64Manual_NtSetSecurityObject(a: *mut ULONG) -> NTSTATUS {
+    unsafe extern "system" {
+        fn NtSetSecurityObject(Handle: usize, Information: ULONG, Descriptor: usize) -> NTSTATUS;
+    }
+    let Some(args) = capture_args::<3>(a) else {
+        return INVALID_GUEST_FRAME;
+    };
+    let mut Sd = security_descriptor::SecurityDescriptor64::default();
+    let Descriptor = security_descriptor::marshal(&raw mut Sd, args[2]);
+    NtSetSecurityObject(widen_handle(args[0]), args[1], Descriptor as usize)
+}
+
+unsafe extern "C" fn Wow64Manual_NtAccessCheck(a: *mut ULONG) -> NTSTATUS {
+    unsafe extern "system" {
+        fn NtAccessCheck(
+            Descriptor: usize,
+            Token: usize,
+            Access: ULONG,
+            Mapping: usize,
+            Privileges: usize,
+            PrivilegesLength: usize,
+            Granted: usize,
+            Status: usize,
+        ) -> NTSTATUS;
+    }
+    let Some(args) = capture_args::<8>(a) else {
+        return INVALID_GUEST_FRAME;
+    };
+    let mut Sd = security_descriptor::SecurityDescriptor64::default();
+    let Descriptor = security_descriptor::marshal(&raw mut Sd, args[0]);
+    NtAccessCheck(
+        Descriptor as usize,
+        widen_handle(args[1]),
+        args[2],
+        args[3] as usize,
+        args[4] as usize,
+        args[5] as usize,
+        args[6] as usize,
+        args[7] as usize,
+    )
+}
+
 unsafe extern "C" fn Wow64Manual_NtAccessCheckAndAuditAlarm(a: *mut ULONG) -> NTSTATUS {
     let Some(args) = capture_args::<11>(a) else {
         return INVALID_GUEST_FRAME;
     };
+    let mut Sd = security_descriptor::SecurityDescriptor64::default();
     let mut Sub: WOW64_UNICODE_STRING64_M = core::mem::zeroed();
     let mut TypeName: WOW64_UNICODE_STRING64_M = core::mem::zeroed();
     let mut ObjName: WOW64_UNICODE_STRING64_M = core::mem::zeroed();
@@ -2474,7 +2527,7 @@ unsafe extern "C" fn Wow64Manual_NtAccessCheckAndAuditAlarm(a: *mut ULONG) -> NT
             core::ptr::addr_of_mut!(ObjName),
             args[3],
         )).cast(),
-        args[4] as ULONG_PTR as PVOID,
+        security_descriptor::marshal(&raw mut Sd, args[4]) as ULONG_PTR as PVOID,
         args[5] as ACCESS_MASK,
         (args[6] as ULONG_PTR as PVOID).cast(),
         args[7] as BOOLEAN,
@@ -2488,6 +2541,7 @@ unsafe extern "C" fn Wow64Manual_NtOpenObjectAuditAlarm(a: *mut ULONG) -> NTSTAT
     let Some(args) = capture_args::<12>(a) else {
         return INVALID_GUEST_FRAME;
     };
+    let mut Sd = security_descriptor::SecurityDescriptor64::default();
     let mut Sub: WOW64_UNICODE_STRING64_M = WOW64_UNICODE_STRING64_M {
         Length: 0,
         MaximumLength: 0,
@@ -2520,7 +2574,7 @@ unsafe extern "C" fn Wow64Manual_NtOpenObjectAuditAlarm(a: *mut ULONG) -> NTSTAT
             core::ptr::addr_of_mut!(ObjName),
             args[3],
         )).cast(),
-        args[4] as ULONG_PTR as PVOID,
+        security_descriptor::marshal(&raw mut Sd, args[4]) as ULONG_PTR as PVOID,
         widen_handle(args[5]) as HANDLE,
         args[6] as ACCESS_MASK,
         args[7] as ACCESS_MASK,
@@ -2989,16 +3043,7 @@ unsafe extern "C" fn Wow64Manual_NtOpenFile(a: *mut ULONG) -> NTSTATUS {
     let mut Handle32: *mut ULONG =
         *a.offset(0 as isize) as ULONG_PTR as *mut ULONG;
     let mut Access: ACCESS_MASK = *a.offset(1 as isize) as ACCESS_MASK;
-    let mut Oa64: WOW64_OBJECT_ATTRIBUTES64_M = WOW64_OBJECT_ATTRIBUTES64_M {
-        Length: 0,
-        __pad0: 0,
-        RootDirectory: 0,
-        ObjectName: 0,
-        Attributes: 0,
-        __pad1: 0,
-        SecurityDescriptor: 0,
-        SecurityQualityOfService: 0,
-    };
+    let mut Oa64: WOW64_OBJECT_ATTRIBUTES64_M = core::mem::zeroed();
     let mut Uname64: WOW64_UNICODE_STRING64_M = WOW64_UNICODE_STRING64_M {
         Length: 0,
         MaximumLength: 0,
@@ -3108,16 +3153,7 @@ unsafe extern "C" fn Wow64Manual_NtCreateFile(a: *mut ULONG) -> NTSTATUS {
 unsafe extern "C" fn Wow64Manual_NtCreateSection(a: *mut ULONG) -> NTSTATUS {
     let mut Handle32: *mut ULONG = *a.offset(0 as isize) as ULONG_PTR as *mut ULONG;
     let mut Access: ACCESS_MASK = *a.offset(1 as isize) as ACCESS_MASK;
-    let mut Oa64: WOW64_OBJECT_ATTRIBUTES64_M = WOW64_OBJECT_ATTRIBUTES64_M {
-        Length: 0,
-        __pad0: 0,
-        RootDirectory: 0,
-        ObjectName: 0,
-        Attributes: 0,
-        __pad1: 0,
-        SecurityDescriptor: 0,
-        SecurityQualityOfService: 0,
-    };
+    let mut Oa64: WOW64_OBJECT_ATTRIBUTES64_M = core::mem::zeroed();
     let mut Uname64: WOW64_UNICODE_STRING64_M = WOW64_UNICODE_STRING64_M {
         Length: 0,
         MaximumLength: 0,
@@ -3153,16 +3189,7 @@ unsafe extern "C" fn Wow64Manual_NtCreateSection(a: *mut ULONG) -> NTSTATUS {
 }
 
 unsafe extern "C" fn Wow64Manual_NtQueryAttributesFile(a: *mut ULONG) -> NTSTATUS {
-    let mut Oa64: WOW64_OBJECT_ATTRIBUTES64_M = WOW64_OBJECT_ATTRIBUTES64_M {
-        Length: 0,
-        __pad0: 0,
-        RootDirectory: 0,
-        ObjectName: 0,
-        Attributes: 0,
-        __pad1: 0,
-        SecurityDescriptor: 0,
-        SecurityQualityOfService: 0,
-    };
+    let mut Oa64: WOW64_OBJECT_ATTRIBUTES64_M = core::mem::zeroed();
     let mut Uname64: WOW64_UNICODE_STRING64_M = WOW64_UNICODE_STRING64_M {
         Length: 0,
         MaximumLength: 0,
@@ -4081,16 +4108,7 @@ unsafe extern "C" fn Wow64Manual_NtCreateKeyedEvent(a: *mut ULONG) -> NTSTATUS {
     let Handle32: *mut ULONG =
         *a.offset(0 as isize) as ULONG_PTR as *mut ULONG;
     let Access: ACCESS_MASK = *a.offset(1 as isize) as ACCESS_MASK;
-    let mut Oa64: WOW64_OBJECT_ATTRIBUTES64_M = WOW64_OBJECT_ATTRIBUTES64_M {
-        Length: 0,
-        __pad0: 0,
-        RootDirectory: 0,
-        ObjectName: 0,
-        Attributes: 0,
-        __pad1: 0,
-        SecurityDescriptor: 0,
-        SecurityQualityOfService: 0,
-    };
+    let mut Oa64: WOW64_OBJECT_ATTRIBUTES64_M = core::mem::zeroed();
     let mut Uname64: WOW64_UNICODE_STRING64_M = WOW64_UNICODE_STRING64_M {
         Length: 0,
         MaximumLength: 0,
@@ -6517,16 +6535,7 @@ unsafe extern "C" fn Wow64Manual_NtCreateSemaphore(a: *mut ULONG) -> NTSTATUS {
 unsafe extern "C" fn Wow64Manual_NtCreateMutant(a: *mut ULONG) -> NTSTATUS {
     let Handle32: *mut ULONG =
         *a.offset(0 as isize) as ULONG_PTR as *mut ULONG;
-    let mut Oa64: WOW64_OBJECT_ATTRIBUTES64_M = WOW64_OBJECT_ATTRIBUTES64_M {
-        Length: 0,
-        __pad0: 0,
-        RootDirectory: 0,
-        ObjectName: 0,
-        Attributes: 0,
-        __pad1: 0,
-        SecurityDescriptor: 0,
-        SecurityQualityOfService: 0,
-    };
+    let mut Oa64: WOW64_OBJECT_ATTRIBUTES64_M = core::mem::zeroed();
     let mut Uname64: WOW64_UNICODE_STRING64_M = WOW64_UNICODE_STRING64_M {
         Length: 0,
         MaximumLength: 0,
@@ -6604,16 +6613,7 @@ unsafe extern "C" fn Wow64Manual_NtCreateKey(a: *mut ULONG) -> NTSTATUS {
 
 unsafe extern "C" fn Wow64Manual_NtCreateSymbolicLinkObject(a: *mut ULONG) -> NTSTATUS {
     let Handle32: *mut ULONG = *a.add(0) as ULONG_PTR as *mut ULONG;
-    let mut Oa64: WOW64_OBJECT_ATTRIBUTES64_M = WOW64_OBJECT_ATTRIBUTES64_M {
-        Length: 0,
-        __pad0: 0,
-        RootDirectory: 0,
-        ObjectName: 0,
-        Attributes: 0,
-        __pad1: 0,
-        SecurityDescriptor: 0,
-        SecurityQualityOfService: 0,
-    };
+    let mut Oa64: WOW64_OBJECT_ATTRIBUTES64_M = core::mem::zeroed();
     let mut Uname64: WOW64_UNICODE_STRING64_M = WOW64_UNICODE_STRING64_M {
         Length: 0,
         MaximumLength: 0,
@@ -8964,16 +8964,7 @@ unsafe extern "C" fn Wow64Manual_NtUserMessageCall(a: *mut ULONG) -> NTSTATUS {
 unsafe extern "C" fn Wow64Manual_NtCreateIoCompletion(a: *mut ULONG) -> NTSTATUS {
     let mut Handle32: *mut ULONG = *a.offset(0 as isize) as ULONG_PTR as *mut ULONG;
     let mut Access: ACCESS_MASK = *a.offset(1 as isize) as ACCESS_MASK;
-    let mut Oa64: WOW64_OBJECT_ATTRIBUTES64_M = WOW64_OBJECT_ATTRIBUTES64_M {
-        Length: 0,
-        __pad0: 0,
-        RootDirectory: 0,
-        ObjectName: 0,
-        Attributes: 0,
-        __pad1: 0,
-        SecurityDescriptor: 0,
-        SecurityQualityOfService: 0,
-    };
+    let mut Oa64: WOW64_OBJECT_ATTRIBUTES64_M = core::mem::zeroed();
     let mut Uname64: WOW64_UNICODE_STRING64_M = WOW64_UNICODE_STRING64_M {
         Length: 0,
         MaximumLength: 0,
@@ -10405,6 +10396,12 @@ pub unsafe extern "C" fn Wow64ManualDispatch(Name: *const ::core::ffi::c_char, A
     }
     if Wow64pStrEq(Name, b"NtQueryOpenSubKeysEx\0" as *const u8 as *const ::core::ffi::c_char) != 0 {
         return Wow64Manual_NtQueryOpenSubKeysEx(Arguments);
+    }
+    if Wow64pStrEq(Name, b"NtSetSecurityObject\0" as *const u8 as *const ::core::ffi::c_char) != 0 {
+        return Wow64Manual_NtSetSecurityObject(Arguments);
+    }
+    if Wow64pStrEq(Name, b"NtAccessCheck\0" as *const u8 as *const ::core::ffi::c_char) != 0 {
+        return Wow64Manual_NtAccessCheck(Arguments);
     }
     if Wow64pStrEq(Name, b"NtAccessCheckAndAuditAlarm\0" as *const u8 as *const ::core::ffi::c_char) != 0 {
         return Wow64Manual_NtAccessCheckAndAuditAlarm(Arguments);

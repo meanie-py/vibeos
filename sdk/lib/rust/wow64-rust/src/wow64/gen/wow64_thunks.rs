@@ -6,7 +6,7 @@
 //! 32-bit argument dwords and calls the real 64-bit export. Single-dword arguments are
 //! sign-extended, which keeps guest VAs and negative pseudo-handles (-1, -2) correct.
 //! Entries left `None` need a deep marshaller (`Wow64ManualDispatch`).
-//! Count: 170 auto, 133 manual. Identical for amd64 and arm64 (the generator
+//! Count: 168 auto, 135 manual. Identical for amd64 and arm64 (the generator
 //! refuses to write it otherwise).
 
 // The exports are declared with the table's generic argument types, as the C did in
@@ -50,12 +50,7 @@ unsafe extern "C" fn wow64_thunk_NtAcceptConnectPort(a: *mut u32) -> i32 {
     NtAcceptConnectPort(ptr(a, 0), long(a, 1), ptr(a, 2), long(a, 3), long(a, 4), ptr(a, 5))
 }
 
-unsafe extern "system" {
-    fn NtAccessCheck(_: *mut c_void, _: usize, _: usize, _: *mut c_void, _: *mut c_void, _: *mut c_void, _: *mut c_void, _: *mut c_void) -> i32;
-}
-unsafe extern "C" fn wow64_thunk_NtAccessCheck(a: *mut u32) -> i32 {
-    NtAccessCheck(ptr(a, 0), long(a, 1), long(a, 2), ptr(a, 3), ptr(a, 4), ptr(a, 5), ptr(a, 6), ptr(a, 7))
-}
+// NtAccessCheck: WOW64_NEEDS_MANUAL — listed in --manual-list (struct layout). Table entry left None.
 
 // NtAccessCheckAndAuditAlarm: WOW64_NEEDS_MANUAL — listed in --manual-list (struct layout). Table entry left None.
 
@@ -1225,12 +1220,7 @@ unsafe extern "C" fn wow64_thunk_NtSetLowWaitHighEventPair(a: *mut u32) -> i32 {
 
 // NtSetQuotaInformationFile: WOW64_NEEDS_MANUAL — listed in --manual-list (struct layout). Table entry left None.
 
-unsafe extern "system" {
-    fn NtSetSecurityObject(_: usize, _: usize, _: *mut c_void) -> i32;
-}
-unsafe extern "C" fn wow64_thunk_NtSetSecurityObject(a: *mut u32) -> i32 {
-    NtSetSecurityObject(long(a, 0), long(a, 1), ptr(a, 2))
-}
+// NtSetSecurityObject: WOW64_NEEDS_MANUAL — listed in --manual-list (struct layout). Table entry left None.
 
 // NtSetSystemEnvironmentValue: WOW64_NEEDS_MANUAL — listed in --manual-list (struct layout). Table entry left None.
 
@@ -1501,7 +1491,7 @@ unsafe extern "C" fn wow64_thunk_NtCompareObjects(a: *mut u32) -> i32 {
 
 pub static Wow64ThunkTable: [WOW64_THUNK_ENTRY; 303] = [
     WOW64_THUNK_ENTRY { Name: c"NtAcceptConnectPort".as_ptr(), Thunk: Some(wow64_thunk_NtAcceptConnectPort), Slots: 6 }, // [0]
-    WOW64_THUNK_ENTRY { Name: c"NtAccessCheck".as_ptr(), Thunk: Some(wow64_thunk_NtAccessCheck), Slots: 8 }, // [1]
+    WOW64_THUNK_ENTRY { Name: c"NtAccessCheck".as_ptr(), Thunk: None, Slots: 8 }, // [1] MANUAL: listed in --manual-list (struct layout)
     WOW64_THUNK_ENTRY { Name: c"NtAccessCheckAndAuditAlarm".as_ptr(), Thunk: None, Slots: 11 }, // [2] MANUAL: listed in --manual-list (struct layout)
     WOW64_THUNK_ENTRY { Name: c"NtAccessCheckByType".as_ptr(), Thunk: Some(wow64_thunk_NtAccessCheckByType), Slots: 11 }, // [3]
     WOW64_THUNK_ENTRY { Name: c"NtAccessCheckByTypeAndAuditAlarm".as_ptr(), Thunk: Some(wow64_thunk_NtAccessCheckByTypeAndAuditAlarm), Slots: 16 }, // [4]
@@ -1746,7 +1736,7 @@ pub static Wow64ThunkTable: [WOW64_THUNK_ENTRY; 303] = [
     WOW64_THUNK_ENTRY { Name: c"NtSetLowEventPair".as_ptr(), Thunk: Some(wow64_thunk_NtSetLowEventPair), Slots: 1 }, // [243]
     WOW64_THUNK_ENTRY { Name: c"NtSetLowWaitHighEventPair".as_ptr(), Thunk: Some(wow64_thunk_NtSetLowWaitHighEventPair), Slots: 1 }, // [244]
     WOW64_THUNK_ENTRY { Name: c"NtSetQuotaInformationFile".as_ptr(), Thunk: None, Slots: 4 }, // [245] MANUAL: listed in --manual-list (struct layout)
-    WOW64_THUNK_ENTRY { Name: c"NtSetSecurityObject".as_ptr(), Thunk: Some(wow64_thunk_NtSetSecurityObject), Slots: 3 }, // [246]
+    WOW64_THUNK_ENTRY { Name: c"NtSetSecurityObject".as_ptr(), Thunk: None, Slots: 3 }, // [246] MANUAL: listed in --manual-list (struct layout)
     WOW64_THUNK_ENTRY { Name: c"NtSetSystemEnvironmentValue".as_ptr(), Thunk: None, Slots: 2 }, // [247] MANUAL: listed in --manual-list (struct layout)
     WOW64_THUNK_ENTRY { Name: c"NtSetSystemEnvironmentValueEx".as_ptr(), Thunk: None, Slots: 5 }, // [248] MANUAL: listed in --manual-list (struct layout)
     WOW64_THUNK_ENTRY { Name: c"NtSetSystemInformation".as_ptr(), Thunk: None, Slots: 3 }, // [249] MANUAL: listed in --manual-list (struct layout)
