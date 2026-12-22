@@ -11,8 +11,9 @@ pub const CSR_HANDLE: u8 = 1;
 pub const CSR_PTR: u8 = 2;
 /// A signed word: sign-extend in, truncate out.
 pub const CSR_SWORD: u8 = 3;
-/// A guest code address (`*_ROUTINE`) the 64-bit server would start a thread at: zeroed
-/// in, so the server treats it as absent; the guest's own value is left in place out.
+/// A guest code address (`*_ROUTINE`) the 64-bit server starts a thread at, which the
+/// loader diverts to a guest thread: zero-extend in; the guest's own value is left
+/// in place out.
 pub const CSR_CODE: u8 = 4;
 /// A pointer to a capture-buffer struct of another layout: CSR_POINTEES[len] widens
 /// the datum it points at, and the pointer is re-aimed like CSR_PTR.
