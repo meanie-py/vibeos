@@ -260,6 +260,10 @@ pub struct Session {
     generated_keys: BTreeSet<String>,
     hits: BTreeSet<String>,
 }
+/// Variables that differ from run to run and that no check depends on.
+pub fn volatile_env() -> Vec<String> {
+    POLICY["_VOLATILE_ENV"].as_array().unwrap().iter().map(|v| v.as_str().unwrap().to_owned()).collect()
+}
 /// Shared by every worktree.
 pub fn root(repo: &Path) -> Result<PathBuf> {
     let common = String::from_utf8(git(repo, &["rev-parse", "--git-common-dir"])?)

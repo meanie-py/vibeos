@@ -149,7 +149,10 @@ pub struct Trial {
     repo: PathBuf,
     dir: PathBuf,
     label: String,
-    out: tempfile::NamedTempFile,
+    /// One place per worktree and check, not a fresh temporary: the broker knows a repeated
+    /// job by its command. Locked, so two runs in one worktree cannot mix.
+    out: PathBuf,
+    _lock: std::fs::File,
     would_skip: Option<String>,
     lookup_s: f64,
 }
@@ -162,23 +165,49 @@ fn action(repo: &Path, label: &str, argv: &[String], cwd: &str, env: &BTreeMap<S
 }
 
 impl Trial {
-    pub fn begin(root: &Path, repo: &Path, label: &str, argv: &[String], cwd: &str, env: &BTreeMap<String, String>, volatile: &[String]) -> Result<Self> {
+    fn begin(root: &Path, repo: &Path, label: &str, argv: &[String], cwd: &str, env: &BTreeMap<String, String>, volatile: &[String]) -> Result<Self> {
         let at = std::time::Instant::now();
         let dir = root.join("traced").join(action(repo, label, argv, cwd, env, volatile));
         std::fs::create_dir_all(&dir)?;
-        let mut t = Self { repo: repo.into(), dir, label: label.into(), out: tempfile::NamedTempFile::new()?, would_skip: None, lookup_s: 0. };
+        let cache = repo.join(".cache/read-trace");
+        std::fs::create_dir_all(&cache)?;
+        let out = cache.join(format!("{}.jsonl", label.replace(['/', ':'], "_")));
+        let lock = std::fs::OpenOptions::new().create(true).append(true).open(out.with_extension("lock"))?;
+        // A process forked elsewhere in this program holds a copy of a dropped lock until it
+        // execs: that passes in a moment, another run's does not.
+        let mut tries = 20;
+        while let Err(e) = lock.try_lock() {
+            tries -= 1;
+            if tries == 0 {
+                return Err(vibeos_build::Error::new(format!("{label} is being traced by another run here: {e}")));
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        // An older run's trace must not pass for this one's.
+        std::fs::write(&out, "")?;
+        let mut t = Self { repo: repo.into(), dir, label: label.into(), out, _lock: lock, would_skip: None, lookup_s: 0. };
         t.would_skip = t.lookup()?;
         t.lookup_s = at.elapsed().as_secs_f64();
         Ok(t)
     }
 
     /// The command to run in the check's place: itself, traced.
-    pub fn command(&self, argv: &[String]) -> Result<Vec<String>> {
-        let me = std::env::current_exe()?;
+    fn command(&self, argv: &[String]) -> Result<Vec<String>> {
+        let me = vibeos_build::process::self_exe()?;
         let mut v = vec![me.to_string_lossy().into_owned(), "--root".into(), self.repo.to_string_lossy().into_owned(),
-            "read-trace".into(), "--out".into(), self.out.path().to_string_lossy().into_owned(), "--".into()];
+            "read-trace".into(), "--out".into(), self.out.to_string_lossy().into_owned(), "--".into()];
         v.extend(argv.iter().cloned());
         Ok(v)
+    }
+
+    /// A trial for a check as check-tooling plans it: behind the slot broker, whose own reads
+    /// and slot count are no part of the check. The check's command, traced inside it.
+    pub fn planned(root: &Path, repo: &Path, label: &str, argv: &[String], cwd: &str, env: &BTreeMap<String, String>, volatile: &[String]) -> Result<(Self, Vec<String>)> {
+        let brokered = argv.first().is_some_and(|a| a.ends_with("/host-jobs"));
+        let at = if brokered { argv.iter().position(|a| a == "--").ok_or("a broker command without --")? + 1 } else { 0 };
+        let t = Self::begin(root, repo, label, &argv[at..], cwd, env, volatile)?;
+        let traced = argv[..at].iter().cloned().chain(t.command(&argv[at..])?).collect();
+        Ok((t, traced))
     }
 
     fn lookup(&self) -> Result<Option<String>> {
@@ -201,7 +230,7 @@ impl Trial {
     /// After the check ran: keep its receipt if it passed and was followed throughout, and
     /// write down what the trial learned. The line to show if the receipt was wrong.
     pub fn end(self, ok: bool, seconds: f64, facts: Value) -> Result<Option<String>> {
-        let trace = std::fs::read_to_string(self.out.path())?;
+        let trace = std::fs::read_to_string(&self.out)?;
         let head: Value = trace.lines().next().and_then(|l| serde_json::from_str(l).ok()).unwrap_or(Value::Null);
         let mut kept = if ok { String::new() } else { "the check failed".into() };
         let mut key = None;
@@ -268,7 +297,7 @@ mod tests {
         let env = env.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
         let t = Trial::begin(&l.root, repo, "check", &argv, "", &env, &["SHLVL".into()]).unwrap();
         let skip = t.would_skip.is_some();
-        let out = t.out.path().to_string_lossy().into_owned();
+        let out = t.out.to_string_lossy().into_owned();
         let mut a = vec!["--out".to_string(), out, "--".into()];
         a.extend(argv);
         let rc = crate::read_trace::execute(&a).unwrap();
@@ -301,6 +330,7 @@ mod tests {
             change(r);
             let t = Trial::begin(&l.root, r, "check", &argv(r), "", &BTreeMap::new(), &["SHLVL".into()]).unwrap();
             assert!(t.would_skip.is_none(), "{what}");
+            drop(t);
             back(r);
             assert!(go(&l, r, READS, &[]).0, "{what}, undone");
         }
@@ -343,6 +373,23 @@ mod tests {
     }
 
     #[test]
+    fn the_recorder_goes_inside_the_broker_and_the_command_repeats() {
+        let l = lane();
+        let v = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let plan = |cpus| v(&["/x/host-jobs", "--kind", "lint", "--cpus", cpus, "--", "tool", "--", "a"]);
+        let env = BTreeMap::new();
+        let (t, one) = Trial::planned(&l.root, &l.repo, "a:b/c", &plan("1"), "", &env, &[]).unwrap();
+        assert_eq!(one[..6], plan("1")[..6]);
+        assert_eq!(one[one.len() - 4..], v(&["--", "tool", "--", "a"]));
+        let busy = Trial::planned(&l.root, &l.repo, "a:b/c", &plan("1"), "", &env, &[]).err().unwrap();
+        assert!(busy.to_string().contains("another run"), "{busy}");
+        let dir = t.dir.clone();
+        drop(t);
+        let (t, two) = Trial::planned(&l.root, &l.repo, "a:b/c", &plan("8"), "", &env, &[]).unwrap();
+        assert_eq!((&one[6..], &dir), (&two[6..], &t.dir), "another width is the same check");
+    }
+
+    #[test]
     fn a_failure_the_receipt_would_have_hidden_is_said_and_logged() {
         let l = lane();
         // It depends on what an ignored file holds: the receipt cannot know.
@@ -353,7 +400,7 @@ mod tests {
         let argv: Vec<String> = ["/bin/sh", "-c", &format!("cd {} && {{ {script}; }} >/dev/null", l.repo.display())].map(String::from).into();
         let t = Trial::begin(&l.root, &l.repo, "check", &argv, "", &BTreeMap::new(), &["SHLVL".into()]).unwrap();
         assert!(t.would_skip.is_some());
-        std::fs::write(t.out.path(), "{\"incomplete\":[]}\n").unwrap();
+        std::fs::write(&t.out, "{\"incomplete\":[]}\n").unwrap();
         assert!(t.end(false, 0., Value::Null).unwrap().unwrap().contains("misses an input"));
         assert!(std::fs::read_to_string(l.root.join("traced/trial.jsonl")).unwrap().lines().last().unwrap().contains("\"wrong\":true"));
     }
