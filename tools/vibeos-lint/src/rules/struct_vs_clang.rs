@@ -1586,11 +1586,11 @@ fn cargo_check(
     Ok((diags, scripts))
 }
 
-/// rustc processes a probe `cargo check` may run at once: half the rayon grant (the
-/// width the broker admitted this lint at, `--cpus N`), since a rustc over one of the
+/// rustc processes a probe `cargo check` may run at once: half the width
+/// this lint runs at now (`crate::width`), since a rustc over one of the
 /// big translated crates holds 1-2 GiB where a clang probe holds a few hundred MiB.
 pub fn cargo_jobs() -> usize {
-    (rayon::current_num_threads() / 2).max(1)
+    (crate::width::now() / 2).max(1)
 }
 
 /// A registry package's unpacked source dir (`name vX` -> `$CARGO_HOME/registry/src/*/name-X`).

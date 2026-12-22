@@ -1,5 +1,5 @@
 use win32k_sys::win32k::*;
-// Several imports below are unused because their using functions are currently DEFERRED-STUBs;
+// Some imports below may be unused;
 // keep them so resurrection from the inline C source needs zero re-discovery.
 #[allow(unused_imports)]
 use ntkrnl_sys::ddk::{ExAllocatePoolZero, ExFreePool, IoBuildDeviceIoControlRequest, IoBuildSynchronousFsdRequest, IoGetDeviceObjectPointer, IoGetNextIrpStackLocation, IoGetRelatedDeviceObject, IoOpenDeviceRegistryKey, IoSynchronousInvalidateDeviceRelations, KeInitializeEvent, KeWaitForSingleObject, RtlEqualUnicodeString, RtlInitUnicodeString, RtlQueryRegistryValues, ZwClose};
@@ -622,38 +622,211 @@ pub unsafe extern "C" fn EngpGetDisplayDriverParameters(
 pub unsafe extern "C" fn EngpGetDisplayDriverAccelerationLevel(
     pGraphicsDevice: PGRAPHICS_DEVICE
 ) -> u32 {
-    // DEFERRED-STUB (win32k-translation): translation has cross-crate type / missing-decl issues.
-    // TODO: resurrect from the original C in the bottom-of-file source block.
-    let _ = pGraphicsDevice;
-    0u32
+    // "Acceleration.Level"
+    static ACCELERATION_LEVEL: &[u16] = &[
+        65, 99, 99, 101, 108, 101, 114, 97, 116, 105, 111, 110, 46, 76, 101, 118, 101, 108, 0,
+    ];
+    let mut dwAccelerationLevel: DWORD = 0;
+
+    let hKey = EngpGetRegistryHandleFromDeviceMap(pGraphicsDevice);
+    if hKey.is_null() {
+        return 0;
+    }
+
+    // A missing value leaves the level at 0, full acceleration.
+    if RegReadDWORD(hKey, ACCELERATION_LEVEL.as_ptr(), &mut dwAccelerationLevel) == 0 {
+        dwAccelerationLevel = 0;
+    }
+    ZwClose(hKey as *mut core::ffi::c_void);
+
+    dwAccelerationLevel
 }
 
 #[no_mangle]
 pub unsafe extern "system" fn VideoPortCallout(
     Params: PVOID,
 ) {
-    // DEFERRED-STUB (win32k-translation): translation has cross-crate type / missing-decl issues.
-    // TODO: resurrect from the original C in the bottom-of-file source block.
-    let _ = Params;
+    // On Windows XP/2003 this creates a VideoPortCalloutThread() system thread, by the same
+    // mechanism as the RIT/desktop/Ghost system threads.
+    let CallbackParams = Params as PVIDEO_WIN32K_CALLBACKS_PARAMS;
+    if CallbackParams.is_null() {
+        return;
+    }
+
+    (*CallbackParams).Status = match (*CallbackParams).CalloutType {
+        _VIDEO_WIN32K_CALLBACKS_PARAMS_TYPE_VideoFindAdapterCallout => {
+            // Param TRUE re-enables the display; FALSE disables it, with nothing to do for now.
+            // The C assumes a display exists; a callout can also arrive before the first one.
+            if (*CallbackParams).Param == 1 && !crate::mdevobj::gpmdev.is_null() {
+                crate::display::UserRefreshDisplay((*crate::mdevobj::gpmdev).ppdevGlobal);
+            }
+            STATUS_SUCCESS
+        }
+        _VIDEO_WIN32K_CALLBACKS_PARAMS_TYPE_VideoPowerNotifyCallout
+        | _VIDEO_WIN32K_CALLBACKS_PARAMS_TYPE_VideoDisplaySwitchCallout
+        | _VIDEO_WIN32K_CALLBACKS_PARAMS_TYPE_VideoEnumChildPdoNotifyCallout
+        | _VIDEO_WIN32K_CALLBACKS_PARAMS_TYPE_VideoWakeupCallout
+        | _VIDEO_WIN32K_CALLBACKS_PARAMS_TYPE_VideoChangeDisplaySettingsCallout
+        | _VIDEO_WIN32K_CALLBACKS_PARAMS_TYPE_VideoPnpNotifyCallout
+        | _VIDEO_WIN32K_CALLBACKS_PARAMS_TYPE_VideoDxgkDisplaySwitchCallout
+        | _VIDEO_WIN32K_CALLBACKS_PARAMS_TYPE_VideoDxgkMonitorEventCallout
+        | _VIDEO_WIN32K_CALLBACKS_PARAMS_TYPE_VideoDxgkFindAdapterTdrCallout => {
+            ERR!("VideoPortCallout: CalloutType 0x%x is UNIMPLEMENTED!\n", (*CallbackParams).CalloutType);
+            STATUS_NOT_IMPLEMENTED
+        }
+        _ => {
+            ERR!("VideoPortCallout: Unknown CalloutType 0x%x\n", (*CallbackParams).CalloutType);
+            STATUS_UNSUCCESSFUL
+        }
+    };
 }
 
 unsafe fn EngpPnPTargetRelationRequest(
     pDeviceObject: PDEVICE_OBJECT,
     pDeviceRelations: *mut PDEVICE_RELATIONS) -> NTSTATUS
 {
-    // DEFERRED-STUB (win32k-translation): translation has cross-crate type / missing-decl issues.
-    // TODO: resurrect from the original C in the bottom-of-file source block.
-    let _ = (pDeviceObject, pDeviceRelations);
-    STATUS_NOT_IMPLEMENTED
+    // Sends a TargetDeviceRelation request to the PDO. On success the caller frees
+    // *pDeviceRelations with ExFreePool and dereferences the objects in it.
+    let device_object = pDeviceObject as ntkrnl_sys::ddk::PDEVICE_OBJECT;
+    let mut Event: ntkrnl_sys::ddk::_KEVENT = core::mem::zeroed();
+    let mut Iosb: ntkrnl_sys::ddk::_IO_STATUS_BLOCK = core::mem::zeroed();
+
+    KeInitializeEvent(
+        core::ptr::addr_of_mut!(Event),
+        ntkrnl_sys::ddk::_EVENT_TYPE_SynchronizationEvent,
+        0,
+    );
+
+    let pIrp = IoBuildSynchronousFsdRequest(
+        IRP_MJ_PNP,
+        device_object,
+        core::ptr::null_mut(),
+        0,
+        core::ptr::null_mut(),
+        core::ptr::addr_of_mut!(Event),
+        core::ptr::addr_of_mut!(Iosb),
+    );
+    if pIrp.is_null() {
+        return STATUS_INSUFFICIENT_RESOURCES;
+    }
+
+    (*pIrp).IoStatus.__bindgen_anon_1.Status = STATUS_NOT_SUPPORTED;
+    let IrpSp = ntkrnl_sys::inline::tier1::IoGetNextIrpStackLocation(pIrp);
+    (*IrpSp).MinorFunction = IRP_MN_QUERY_DEVICE_RELATIONS as u8;
+    (*IrpSp).Parameters.QueryDeviceRelations.Type =
+        ntkrnl_sys::ddk::_DEVICE_RELATION_TYPE_TargetDeviceRelation;
+
+    let mut Status = ntkrnl_sys::ddk::IofCallDriver(device_object, pIrp);
+    if Status == STATUS_PENDING {
+        // Not alertable: an alert would return while the driver still owns the
+        // event and the status block on this stack.
+        KeWaitForSingleObject(
+            core::ptr::addr_of_mut!(Event) as *mut core::ffi::c_void,
+            ntkrnl_sys::ddk::_KWAIT_REASON_Executive,
+            ntkrnl_sys::ddk::_MODE_KernelMode as ntkrnl_sys::ddk::KPROCESSOR_MODE,
+            0,
+            core::ptr::null_mut(),
+        );
+        Status = Iosb.__bindgen_anon_1.Status;
+    }
+
+    if NT_SUCCESS(Status) {
+        *pDeviceRelations = Iosb.Information as PDEVICE_RELATIONS;
+    }
+
+    Status
 }
 
 #[no_mangle]
 pub unsafe extern "system" fn EngpUpdateMonitorDevices(
     pGraphicsDevice: PGRAPHICS_DEVICE) -> NTSTATUS
 {
-    // DEFERRED-STUB (win32k-translation): translation has cross-crate type / missing-decl issues.
-    // TODO: resurrect from the original C in the bottom-of-file source block.
-    let _ = pGraphicsDevice;
+    let mut pDeviceRelations: PDEVICE_RELATIONS = core::ptr::null_mut();
+    let mut pMonitorDevices: *mut VIDEO_MONITOR_DEVICE = core::ptr::null_mut();
+    let mut bytesWritten: DWORD = 0;
+    let mut hkRegistry: ntkrnl_sys::ddk::HANDLE = core::ptr::null_mut();
+
+    // Ask the display device for its PDO. A display outside any PnP stack (sysfb) has none and
+    // answers STATUS_NOT_SUPPORTED: it has no monitors to list, which is not an error.
+    let Status = EngpPnPTargetRelationRequest(
+        (*pGraphicsDevice).DeviceObject as PDEVICE_OBJECT,
+        &mut pDeviceRelations,
+    );
+    if Status == STATUS_NOT_SUPPORTED {
+        return Status;
+    }
+    if !NT_SUCCESS(Status) || pDeviceRelations.is_null() {
+        ERR!("EngpPnPTargetRelationRequest() failed with status 0x%08x\n", Status);
+        return if NT_SUCCESS(Status) { STATUS_UNSUCCESSFUL } else { Status };
+    }
+
+    // Invalidate its relations, so that the port driver re-enumerates its monitors. Only for a
+    // valid PDO, one with a registry key: a legacy device has none, and is skipped.
+    let relations = core::ptr::addr_of!((*pDeviceRelations).Objects) as *const PDEVICE_OBJECT;
+    let pdo = *relations as ntkrnl_sys::ddk::PDEVICE_OBJECT;
+    if NT_SUCCESS(IoOpenDeviceRegistryKey(pdo, PLUGPLAY_REGKEY_DRIVER, KEY_READ, &mut hkRegistry)) {
+        ZwClose(hkRegistry);
+        IoSynchronousInvalidateDeviceRelations(pdo, ntkrnl_sys::ddk::_DEVICE_RELATION_TYPE_BusRelations);
+    }
+
+    for i in 0..(*pDeviceRelations).Count as usize {
+        ObDereferenceObject(*relations.add(i) as *mut c_void);
+    }
+    ExFreePool(pDeviceRelations as *mut c_void);
+
+    // Now get the list of monitor PDOs, ended by a null one. EngDeviceIoControl returns a Win32
+    // error, 0 for success.
+    let error = EngDeviceIoControl(
+        (*pGraphicsDevice).DeviceObject as HANDLE,
+        IOCTL_VIDEO_ENUM_MONITOR_PDO,
+        core::ptr::null_mut(),
+        0,
+        core::ptr::addr_of_mut!(pMonitorDevices) as LPVOID,
+        core::mem::size_of::<*mut VIDEO_MONITOR_DEVICE>() as DWORD,
+        &mut bytesWritten,
+    );
+    if error != 0 || pMonitorDevices.is_null() {
+        // The C returns the Win32 error as an NTSTATUS, which reads as success.
+        ERR!("EngDeviceIoControl(IOCTL_VIDEO_ENUM_MONITOR_PDO) failed with error %lu\n", error);
+        return STATUS_UNSUCCESSFUL;
+    }
+
+    let mut monitorCount: usize = 0;
+    while !(*pMonitorDevices.add(monitorCount)).pdo.is_null() {
+        monitorCount += 1;
+    }
+
+    // Forget the previous list.
+    if !(*pGraphicsDevice).pvMonDev.is_null() {
+        for i in 0..(*pGraphicsDevice).dwMonCnt as usize {
+            ObDereferenceObject((*(*pGraphicsDevice).pvMonDev.add(i)).pdo as *mut c_void);
+        }
+        ExFreePoolWithTag((*pGraphicsDevice).pvMonDev as *mut c_void, GDITAG_GDEVICE);
+        (*pGraphicsDevice).pvMonDev = core::ptr::null_mut();
+        (*pGraphicsDevice).dwMonCnt = 0;
+    }
+
+    if monitorCount > 0 {
+        let list = ExAllocatePoolZero(
+            ntkrnl_sys::ddk::_POOL_TYPE_PagedPool,
+            (monitorCount * core::mem::size_of::<VIDEO_MONITOR_DEVICE>()) as _,
+            GDITAG_GDEVICE,
+        ) as *mut VIDEO_MONITOR_DEVICE;
+        if list.is_null() {
+            for i in 0..monitorCount {
+                ObDereferenceObject((*pMonitorDevices.add(i)).pdo as *mut c_void);
+            }
+            ExFreePool(pMonitorDevices as *mut c_void);
+            return STATUS_INSUFFICIENT_RESOURCES;
+        }
+
+        // The references move with the entries.
+        core::ptr::copy_nonoverlapping(pMonitorDevices, list, monitorCount);
+        (*pGraphicsDevice).pvMonDev = list;
+        (*pGraphicsDevice).dwMonCnt = monitorCount as _;
+    }
+
+    ExFreePool(pMonitorDevices as *mut c_void);
     STATUS_SUCCESS
 }
 
@@ -778,7 +951,7 @@ pub unsafe extern "system" fn EngpRegisterGraphicsDevice(
     let desc_chars = (*pustrDescription).Length as usize / core::mem::size_of::<u16>();
     *(*pGraphicsDevice).pwszDescription.add(desc_chars) = 0;
 
-    // Update list of connected monitors (stub for now — STATUS_SUCCESS no-op).
+    // Update list of connected monitors
     EngpUpdateMonitorDevices(pGraphicsDevice);
 
     // Insert the device into the global list under the loader semaphore.
@@ -865,10 +1038,53 @@ unsafe fn EngpFileIoRequest(
     ullStartOffset: ULONGLONG,
     lpInformation: PULONG_PTR,
 ) -> NTSTATUS {
-    // DEFERRED-STUB (win32k-translation): translation has cross-crate type / missing-decl issues.
-    // TODO: resurrect from the original C in the bottom-of-file source block.
-    let _ = (pFileObject, ulMajorFunction, lpBuffer, nBufferSize, ullStartOffset, lpInformation);
-    STATUS_NOT_IMPLEMENTED
+    let pDeviceObject =
+        IoGetRelatedDeviceObject(pFileObject as *mut ntkrnl_sys::ddk::_FILE_OBJECT);
+    if pDeviceObject.is_null() {
+        return STATUS_INVALID_PARAMETER;
+    }
+
+    let mut Event: ntkrnl_sys::ddk::_KEVENT = core::mem::zeroed();
+    let mut Iosb: ntkrnl_sys::ddk::_IO_STATUS_BLOCK = core::mem::zeroed();
+
+    KeInitializeEvent(
+        core::ptr::addr_of_mut!(Event),
+        ntkrnl_sys::ddk::_EVENT_TYPE_SynchronizationEvent,
+        0,
+    );
+
+    let mut liStartOffset: ntkrnl_sys::ddk::LARGE_INTEGER = core::mem::zeroed();
+    liStartOffset.QuadPart = ullStartOffset as i64;
+    let pIrp = IoBuildSynchronousFsdRequest(
+        ulMajorFunction,
+        pDeviceObject,
+        lpBuffer,
+        nBufferSize as ULONG,
+        core::ptr::addr_of_mut!(liStartOffset),
+        core::ptr::addr_of_mut!(Event),
+        core::ptr::addr_of_mut!(Iosb),
+    );
+    if pIrp.is_null() {
+        return STATUS_INSUFFICIENT_RESOURCES;
+    }
+
+    let mut Status = ntkrnl_sys::ddk::IofCallDriver(pDeviceObject, pIrp);
+    if Status == STATUS_PENDING {
+        // Not alertable, unlike the C: an alert would return while the driver still owns the
+        // event and the status block on this stack.
+        KeWaitForSingleObject(
+            core::ptr::addr_of_mut!(Event) as *mut core::ffi::c_void,
+            ntkrnl_sys::ddk::_KWAIT_REASON_Executive,
+            ntkrnl_sys::ddk::_MODE_KernelMode as ntkrnl_sys::ddk::KPROCESSOR_MODE,
+            0,
+            core::ptr::null_mut(),
+        );
+        Status = Iosb.__bindgen_anon_1.Status;
+    }
+
+    *lpInformation = Iosb.Information as _;
+
+    Status
 }
 #[no_mangle]
 pub unsafe extern "system" fn EngFileWrite(
@@ -901,10 +1117,53 @@ pub unsafe extern "system" fn EngFileIoControl(
     nOutBufferSize: usize,
     lpInformation: PULONG_PTR,
 ) -> i32 {
-    // DEFERRED-STUB (win32k-translation): translation has cross-crate type / missing-decl issues.
-    // TODO: resurrect from the original C in the bottom-of-file source block.
-    let _ = (pFileObject, dwIoControlCode, lpInBuffer, nInBufferSize, lpOutBuffer, nOutBufferSize, lpInformation);
-    STATUS_NOT_IMPLEMENTED
+    let pDeviceObject =
+        IoGetRelatedDeviceObject(pFileObject as *mut ntkrnl_sys::ddk::_FILE_OBJECT);
+    if pDeviceObject.is_null() {
+        return STATUS_INVALID_PARAMETER;
+    }
+
+    let mut Event: ntkrnl_sys::ddk::_KEVENT = core::mem::zeroed();
+    let mut Iosb: ntkrnl_sys::ddk::_IO_STATUS_BLOCK = core::mem::zeroed();
+
+    KeInitializeEvent(
+        core::ptr::addr_of_mut!(Event),
+        ntkrnl_sys::ddk::_EVENT_TYPE_SynchronizationEvent,
+        0,
+    );
+
+    let pIrp = IoBuildDeviceIoControlRequest(
+        dwIoControlCode,
+        pDeviceObject,
+        lpInBuffer,
+        nInBufferSize as ULONG,
+        lpOutBuffer,
+        nOutBufferSize as ULONG,
+        0,
+        core::ptr::addr_of_mut!(Event),
+        core::ptr::addr_of_mut!(Iosb),
+    );
+    if pIrp.is_null() {
+        return STATUS_INSUFFICIENT_RESOURCES;
+    }
+
+    let mut Status = ntkrnl_sys::ddk::IofCallDriver(pDeviceObject, pIrp);
+    if Status == STATUS_PENDING {
+        // Not alertable, unlike the C: an alert would return while the driver still owns the
+        // event and the status block on this stack.
+        KeWaitForSingleObject(
+            core::ptr::addr_of_mut!(Event) as *mut core::ffi::c_void,
+            ntkrnl_sys::ddk::_KWAIT_REASON_Executive,
+            ntkrnl_sys::ddk::_MODE_KernelMode as ntkrnl_sys::ddk::KPROCESSOR_MODE,
+            0,
+            core::ptr::null_mut(),
+        );
+        Status = Iosb.__bindgen_anon_1.Status;
+    }
+
+    *lpInformation = Iosb.Information as _;
+
+    Status
 }
 #[no_mangle]
 pub unsafe extern "system" fn EngDeviceIoControl(

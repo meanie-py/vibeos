@@ -59,7 +59,10 @@ string buffer capacity. Active readers can exceed this budget; evicted views
 are rebuilt on demand. Weak references share active views without retaining
 their text buffers after eviction. Line indexes are lazy, with compact 32-bit
 offsets for files up to 4 GiB and full-width offsets for larger inputs.
-`VIBEOS_LINT_JOBS` overrides worker count with a positive integer;
+`VIBEOS_LINT_JOBS` overrides worker count with a positive integer.
+A whole-tree run the host broker started narrow (`host-jobs --grow`) widens as slots free up,
+following its ticket (`VIBEOS_HOST_JOB_TICKET`). So a rule takes a pool from `width::pool` and
+sizes child processes by `width::now()`, never by `rayon::current_num_threads()`.
 `VIBEOS_LINT_AST_CACHE_NODES` turns tree retention on, up to that many nodes; trees are admitted
 after a second request, and sources above 256 KiB never are. Library callers can use `Corpus::with_ast_cache_nodes`.
 

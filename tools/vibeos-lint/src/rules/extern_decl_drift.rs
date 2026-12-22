@@ -878,10 +878,7 @@ impl Rule for ExternDeclDrift {
         // iteration order for every Vec-valued fact. Fixed chunks of 1,252 files
         // balanced badly: the chunk holding the multi-MB bindgen/types files ran
         // alone at the end (26.6 s of extraction, 2026-12-12).
-        let pool = rayon::ThreadPoolBuilder::new()
-            .num_threads(rayon::current_num_threads().min(8))
-            .build()
-            .map_err(|e| e.to_string())?;
+        let pool = crate::width::pool(8).build().map_err(|e| e.to_string())?;
         let extracted: Vec<Result<(Facts, Option<(PathBuf, Facts)>), String>> =
             pool.install(|| {
                 files

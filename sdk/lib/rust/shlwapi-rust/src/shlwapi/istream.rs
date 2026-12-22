@@ -21,6 +21,12 @@ unsafe extern "C" fn impl_from_IStream(mut iface: *mut IStream) -> *mut ISHFileS
     return (iface as usize).wrapping_sub(core::mem::offset_of!(ISHFileStream, IStream_iface))
         as *mut ISHFileStream;
 }
+extern "C" {
+    // uuid.lib
+    pub(super) static IID_ISequentialStream: GUID;
+}
+
+// ISequentialStream is not in the C; Windows has answered it since Vista.
 unsafe extern "system" fn IStream_fnQueryInterface(iface: *mut IStream, riid: *const IID, ppvObj: *mut LPVOID) -> HRESULT {
     let mut This: *mut ISHFileStream = impl_from_IStream(iface);
 
@@ -28,6 +34,7 @@ unsafe extern "system" fn IStream_fnQueryInterface(iface: *mut IStream, riid: *c
 
     if IsEqualIID!(riid, core::ptr::addr_of!(IID_IUnknown)) != 0
         || IsEqualIID!(riid, core::ptr::addr_of!(IID_IStream)) != 0
+        || IsEqualIID!(riid, core::ptr::addr_of!(IID_ISequentialStream)) != 0
     {
         IStream_AddRef(iface);
         *ppvObj = iface as LPVOID;
