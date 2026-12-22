@@ -20,3 +20,4 @@ win32macros-rust = { path = "../win32macros-rust" }
 panic-common = { path = "../panic-common", features = ["kernel"] }
 ntkrnl-sys = { path = "../ntkrnl-sys" }
 acpica-sys = { path = "../acpica-sys" }
+varargs-rust = { path = "../varargs-rust" }

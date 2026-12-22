@@ -6,7 +6,7 @@
 //! 32-bit argument dwords and calls the real 64-bit export. Single-dword arguments are
 //! sign-extended, which keeps guest VAs and negative pseudo-handles (-1, -2) correct.
 //! Entries left `None` need a deep marshaller (`Wow64ManualDispatch`).
-//! Count: 170 auto, 133 manual. Identical for amd64 and arm64 (the generator
+//! Count: 169 auto, 134 manual. Identical for amd64 and arm64 (the generator
 //! refuses to write it otherwise).
 
 // The exports are declared with the table's generic argument types, as the C did in
@@ -1174,12 +1174,7 @@ unsafe extern "C" fn wow64_thunk_NtSetInformationObject(a: *mut u32) -> i32 {
 
 // NtSetInformationProcess: WOW64_NEEDS_MANUAL — listed in --manual-list (struct layout). Table entry left None.
 
-unsafe extern "system" {
-    fn NtSetInformationThread(_: *mut c_void, _: usize, _: *mut c_void, _: usize) -> i32;
-}
-unsafe extern "C" fn wow64_thunk_NtSetInformationThread(a: *mut u32) -> i32 {
-    NtSetInformationThread(ptr(a, 0), long(a, 1), ptr(a, 2), long(a, 3))
-}
+// NtSetInformationThread: WOW64_NEEDS_MANUAL — listed in --manual-list (struct layout). Table entry left None.
 
 unsafe extern "system" {
     fn NtSetInformationToken(_: *mut c_void, _: usize, _: *mut c_void, _: usize) -> i32;
@@ -1738,7 +1733,7 @@ pub static Wow64ThunkTable: [WOW64_THUNK_ENTRY; 303] = [
     WOW64_THUNK_ENTRY { Name: c"NtSetInformationKey".as_ptr(), Thunk: Some(wow64_thunk_NtSetInformationKey), Slots: 4 }, // [235]
     WOW64_THUNK_ENTRY { Name: c"NtSetInformationObject".as_ptr(), Thunk: Some(wow64_thunk_NtSetInformationObject), Slots: 4 }, // [236]
     WOW64_THUNK_ENTRY { Name: c"NtSetInformationProcess".as_ptr(), Thunk: None, Slots: 4 }, // [237] MANUAL: listed in --manual-list (struct layout)
-    WOW64_THUNK_ENTRY { Name: c"NtSetInformationThread".as_ptr(), Thunk: Some(wow64_thunk_NtSetInformationThread), Slots: 4 }, // [238]
+    WOW64_THUNK_ENTRY { Name: c"NtSetInformationThread".as_ptr(), Thunk: None, Slots: 4 }, // [238] MANUAL: listed in --manual-list (struct layout)
     WOW64_THUNK_ENTRY { Name: c"NtSetInformationToken".as_ptr(), Thunk: Some(wow64_thunk_NtSetInformationToken), Slots: 4 }, // [239]
     WOW64_THUNK_ENTRY { Name: c"NtSetIntervalProfile".as_ptr(), Thunk: Some(wow64_thunk_NtSetIntervalProfile), Slots: 2 }, // [240]
     WOW64_THUNK_ENTRY { Name: c"NtSetIoCompletion".as_ptr(), Thunk: Some(wow64_thunk_NtSetIoCompletion), Slots: 5 }, // [241]
