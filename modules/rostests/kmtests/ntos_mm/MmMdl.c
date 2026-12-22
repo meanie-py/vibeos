@@ -413,9 +413,12 @@ TestProtoFaultOutOfMemory(VOID)
  * and every later out-of-pages fault in the system waits behind them.
  *
  * Racing for that is unreliable, so test the rule: hold this process's lock, drain memory,
- * and require that another process can still commit. The balancer has to get past the
- * pages this process maps. The lock is released afterwards either way, so a balancer that
- * blocks fails the test without hanging the guest.
+ * let another process ask for pages, then give some back with the lock still held. The
+ * balancer has to get past the pages this process maps before it can wake the other
+ * process; a blocked one leaves it waiting with memory free. The pages come from here
+ * because the balancer may have none to give: without a pagefile, private pages stay. The
+ * lock is released afterwards either way, so a balancer that blocks fails the test without
+ * hanging the guest.
  */
 #define OOM_COMMIT_STRIDE (4 * 1024 * 1024) /* a new page table on every arch */
 #define OOM_COMMIT_COUNT 64
@@ -476,7 +479,7 @@ TestTrimWithLockedProcess(VOID)
     PKTHREAD Thread;
     NTSTATUS Status;
     ULONG Count = 0, First = 0, i, c, Round;
-    LONG CommittedWhileLocked;
+    LONG CommittedWhileDrained, CommittedWhileLocked;
 
     LowAddress.QuadPart = 0;
     HighAddress.QuadPart = -1;
@@ -512,21 +515,30 @@ TestTrimWithLockedProcess(VOID)
     }
 
     KeSetEvent(&OomCommit.Go, IO_NO_INCREMENT, FALSE);
+    Timeout.QuadPart = -500 * 10 * 1000; /* 500 ms: the commits are now waiting for pages */
+    KeDelayExecutionThread(KernelMode, FALSE, &Timeout);
+    CommittedWhileDrained = OomCommit.Committed;
+    if (Count != 0)
+    {
+        MmFreePagesFromMdl(OomMdls[0]); /* a 32 MB one */
+        ExFreePoolWithTag(OomMdls[0], 0);
+        OomMdls[0] = NULL;
+    }
     Timeout.QuadPart = -10LL * 1000 * 10 * 1000;
     Status = KeWaitForSingleObject(Thread, Executive, KernelMode, FALSE, &Timeout);
     CommittedWhileLocked = OomCommit.Committed;
 
     KeReleaseGuardedMutex(Lock);
 
-    for (i = 0; i < Count; i++)
+    for (i = 1; i < Count; i++)
     {
         MmFreePagesFromMdl(OomMdls[i]);
         ExFreePoolWithTag(OomMdls[i], 0);
         OomMdls[i] = NULL;
     }
 
-    trace("Drained into %lu MDLs, %lu of them refills; %ld commits while locked\n",
-          Count, Count - First, CommittedWhileLocked);
+    trace("Drained into %lu MDLs, %lu of them refills; %ld commits while drained, %ld while locked\n",
+          Count, Count - First, CommittedWhileDrained, CommittedWhileLocked);
     ok_eq_hex(Status, STATUS_SUCCESS);
     ok(CommittedWhileLocked == OOM_COMMIT_COUNT,
        "Balancer blocked on a held address space lock: %ld of %d commits\n",

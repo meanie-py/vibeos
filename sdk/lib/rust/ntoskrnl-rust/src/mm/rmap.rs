@@ -114,10 +114,6 @@ pub unsafe extern "system" fn MmInitializeRmapList() {
 /// Pages the no-mapping (segment-only) path released; said every 1024th.
 static SEGMENT_RECLAIMS: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
 
-/// Pages page-out skipped because a mapping process's address space lock, or the page's
-/// segment lock, was held.
-pub(crate) static CONTENDED_PAGE_OUTS: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
-
 #[no_mangle]
 pub unsafe extern "system" fn MmPageOutPhysicalAddress(Page: PFN_NUMBER) -> NTSTATUS {
     let mut entry: PMM_RMAP_ENTRY;
@@ -193,13 +189,11 @@ pub unsafe extern "system" fn MmPageOutPhysicalAddress(Page: PFN_NUMBER) -> NTST
         // holder may itself be waiting for this pass to free a page: a commit or a memory
         // query needs a page table page under this lock (MiMakeSystemAddressValid, then
         // MmRebalanceMemoryConsumersAndWait). Every thread that later runs out of pages
-        // would wait behind the two. So never block: skip the page, count the skip so the
-        // balancer does not take it for "nothing left to free", and come back next pass.
+        // would wait behind the two. So never block: skip the page and come back next pass.
         if ntkrnl_sys::ddk::KeTryToAcquireGuardedMutex(core::ptr::addr_of_mut!(
             (*(Process as *mut _EPROCESS)).AddressCreationLock
         )) == 0
         {
-            CONTENDED_PAGE_OUTS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
             ExReleaseRundownProtection(core::ptr::addr_of_mut!(
                 (*(Process as *mut _EPROCESS)).RundownProtect
             ));
@@ -250,7 +244,6 @@ pub unsafe extern "system" fn MmPageOutPhysicalAddress(Page: PFN_NUMBER) -> NTST
             // Same rule for the segment lock: a fault in another process that maps this
             // segment holds it while MmCreateVirtualMapping waits for a page table page.
             if ntkrnl_sys::inline::ex::_ExTryToAcquireFastMutex(core::ptr::addr_of_mut!((*Segment).Lock)) == 0 {
-                CONTENDED_PAGE_OUTS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
                 if Process != PsInitialSystemProcess as PEPROCESS {
                     KeDetachProcess();
                 }
@@ -445,7 +438,6 @@ pub unsafe extern "system" fn MmPageOutPhysicalAddress(Page: PFN_NUMBER) -> NTST
             let Released: BOOLEAN;
 
             if ntkrnl_sys::inline::ex::_ExTryToAcquireFastMutex(core::ptr::addr_of_mut!((*Segment).Lock)) == 0 {
-                CONTENDED_PAGE_OUTS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
                 MmDereferenceSegment(Segment);
                 return STATUS_UNSUCCESSFUL;
             }
