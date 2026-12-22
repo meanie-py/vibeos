@@ -1046,7 +1046,7 @@ unsafe fn OnPaletteChanged(GuiData: PGUI_CONSOLE_DATA) {
     }
 }
 
-unsafe fn IsSystemKey(VirtualKeyCode: WORD) -> BOOL {
+fn IsSystemKey(VirtualKeyCode: WORD) -> BOOL {
     match VirtualKeyCode as u32 {
         VK_RETURN | VK_SHIFT | VK_CONTROL | VK_MENU | VK_PAUSE | VK_CAPITAL | 
         VK_ESCAPE | VK_LWIN | VK_RWIN | VK_NUMLOCK | VK_SCROLL => 1,

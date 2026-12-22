@@ -108,18 +108,18 @@ static mut GuiRequestList: LIST_ENTRY = LIST_ENTRY {
     Flink: core::ptr::null_mut(),
     Blink: core::ptr::null_mut(),
 };
-static mut GuiRequestLock: RTL_CRITICAL_SECTION = unsafe { core::mem::zeroed() };
+static mut GuiRequestLock: core::mem::MaybeUninit<RTL_CRITICAL_SECTION> = core::mem::MaybeUninit::zeroed();
 
 /// Called once, from ConSrvInitConsoleSupport, before any console exists.
 pub unsafe fn GuiInitRequests() {
     InitializeListHead(&raw mut GuiRequestList);
-    InitializeCriticalSection(&raw mut GuiRequestLock);
+    InitializeCriticalSection((&raw mut GuiRequestLock).cast());
 }
 
 /// The next request for this input thread, taken off the list: (console, create or destroy).
 unsafe fn GuiTakeRequest(InputThreadId: ULONG_PTR) -> Option<(PGUI_CONSOLE_DATA, bool)> {
     let mut Taken = None;
-    EnterCriticalSection(&raw mut GuiRequestLock);
+    EnterCriticalSection((&raw mut GuiRequestLock).cast());
     let mut Entry = (*&raw const GuiRequestList).Flink;
     while Entry != &raw mut GuiRequestList {
         let Request = Entry as *mut GUI_REQUEST; // ListEntry is its first field
@@ -131,7 +131,7 @@ unsafe fn GuiTakeRequest(InputThreadId: ULONG_PTR) -> Option<(PGUI_CONSOLE_DATA,
         }
         Entry = (*Entry).Flink;
     }
-    LeaveCriticalSection(&raw mut GuiRequestLock);
+    LeaveCriticalSection((&raw mut GuiRequestLock).cast());
     Taken
 }
 
@@ -162,9 +162,9 @@ unsafe fn GuiRequestAndWait(
         Queued: true,
     };
     let Request: *mut GUI_REQUEST = &mut Request;
-    EnterCriticalSection(&raw mut GuiRequestLock);
+    EnterCriticalSection((&raw mut GuiRequestLock).cast());
     InsertTailList(&raw mut GuiRequestList, Request as *mut LIST_ENTRY);
-    LeaveCriticalSection(&raw mut GuiRequestLock);
+    LeaveCriticalSection((&raw mut GuiRequestLock).cast());
 
     PostThreadMessageW(InputThreadId as u32, PM_CONSOLE_REQUEST, 0, 0);
 
@@ -178,11 +178,11 @@ unsafe fn GuiRequestAndWait(
     );
 
     // The request is on this stack: it must be off the list before we return.
-    EnterCriticalSection(&raw mut GuiRequestLock);
+    EnterCriticalSection((&raw mut GuiRequestLock).cast());
     if (*Request).Queued {
         RemoveEntryList(Request as *mut LIST_ENTRY);
     }
-    LeaveCriticalSection(&raw mut GuiRequestLock);
+    LeaveCriticalSection((&raw mut GuiRequestLock).cast());
     NtClose(InputThread);
 
     Status == STATUS_WAIT_0
