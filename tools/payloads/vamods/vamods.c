@@ -176,10 +176,9 @@ static int run(const char *cmdline)
     STARTUPINFOA si = { sizeof(si) };
     PROCESS_INFORMATION pi;
     HANDLE r, w;
-    DWORD n, avail, len = 0;
+    DWORD n, len = 0;
     char line[512];
     g_out[0] = 0;
-    /* 64 KiB: the child never blocks on a full pipe, so waiting for its exit first is safe. */
     if (!CreatePipe(&r, &w, &sa, 65536)) return 0;
     SetHandleInformation(r, HANDLE_FLAG_INHERIT, 0);
     si.dwFlags = STARTF_USESTDHANDLES;
@@ -193,15 +192,11 @@ static int run(const char *cmdline)
         return 0;
     }
     CloseHandle(w);
-    /* Wait for the exit, then drain what is buffered: this pipe does not report EOF when the
-     * child exits here (a blocking ReadFile hung after cmd.exe had exited), so never block. */
-    if (WaitForSingleObject(pi.hProcess, 30000) != WAIT_OBJECT_0) {
-        SAY("%s: still running after 30 s\n", cmdline);
-        TerminateProcess(pi.hProcess, 1);
-    }
-    while (len < sizeof(g_out) - 1 && PeekNamedPipe(r, NULL, 0, NULL, &avail, NULL) && avail &&
-           ReadFile(r, g_out + len, sizeof(g_out) - 1 - len, &n, NULL) && n)
+    /* Read to EOF: the last write handle goes with the child (tools/payloads/pipeeof). Stop
+     * when the buffer is full: a 0-byte read would wait for data like Windows'. */
+    while (len < sizeof(g_out) - 1 && ReadFile(r, g_out + len, sizeof(g_out) - 1 - len, &n, NULL) && n)
         len += n;
+    WaitForSingleObject(pi.hProcess, 30000);
     g_out[len] = 0;
     CloseHandle(pi.hProcess);
     CloseHandle(pi.hThread);

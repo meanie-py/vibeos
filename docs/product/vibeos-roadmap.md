@@ -1339,18 +1339,6 @@ The committed home for open bugs (was: agent MEMORY.md, which other agents never
 Field-manual § pointers hold the full writeups. **Update on state change.**
 Each open entry ends with its owner, plan, next step and done-criterion.
 
-- **Anonymous pipe gives no EOF after a CREATE_NO_WINDOW child exits (UNPROVEN, 2026-12-21).**
-  `tools/payloads/vamods` spawned `cmd.exe /c dir C:\` with stdout+stderr on an inheritable
-  `CreatePipe` write end (`STARTF_USESTDHANDLES`, `CREATE_NO_WINDOW`), closed its own write end,
-  and blocked in `ReadFile`: cmd.exe exited 0 (`[CMD] Exiting with code 0` on serial) and the read
-  never returned (i386, `/tmp/vibeos-cli/20261221-093911-grovRx-smoke-i386`). Windows returns
-  `ERROR_BROKEN_PIPE` once the last write handle closes, so a second copy of the write end
-  survives the child: a console-side duplicate of the std handles is the first suspect, npfs
-  not completing pending reads on the last writer's close the second. vamods now waits for the
-  exit and drains with `PeekNamedPipe`, so it no longer depends on this.
-  **Owner:** unassigned (msvcrt-homebrew found it). **Next:** a two-line payload (pipe, child,
-  close, `ReadFile`) with and without `CREATE_NO_WINDOW`, plus a handle census of csrss.
-  **Done when:** a blocking `ReadFile` returns `ERROR_BROKEN_PIPE` after the child exits.
 
 - **amd64 net suite: outbound TCP echo-back sometimes never arrives (OPEN flake, filed 2026-12-21
   by fex).** `tests/qemu/test_net.py::test_outbound_tcp_client` sees the connect and send marker but
@@ -1457,21 +1445,11 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   [`daily-driver-self-hosting-plan.md`](../engineering/daily-driver-self-hosting-plan.md). **Next:**
   choose between the two fixes above. **Done when:** an install onto a blank removable disk boots.
 
-- **q35: a device install never finishes on the installed system (OPEN, found 2026-12-19 by
-  crashpad-nopool, 1 run).** With boot 2 fixed, `install-smoke --arch amd64-bios --target sata`
-  now reaches stage 3, where sysfbprobe's `CMP_WaitNoPendingInstallEvents` times out after 300 s
-  (`[SYSFBPROBE] FAIL device installs still pending`). umpnpmgr's first install of the q35's
-  e1000e (`PCI\VEN_8086&DEV_10D3`, no driver) fails with newdev error 259; its second attempt
-  starts a rundll32 that never returns, and `UserRequest` waiters climb 9 -> 26 -> 48 with a
-  `WrFreePage` wait appearing. i440fx has no such device and passes. The 9020's I217-LM
-  (8086:153A) is another driverless-at-setup NIC, so watch for it on the board. Run:
-  `/tmp/vibeos-cli/20261219-093936-LYVFxO-install-smoke-amd64-bios`. Until fixed, run the sata
-  variant with `VIBEOS_INSTALL_PERSIST=0` (stages 1-2 green:
-  `20261219-100621-TZZ6NK`).
-  **Owner:** none. **Plan:**
-  [`daily-driver-self-hosting-plan.md`](../engineering/daily-driver-self-hosting-plan.md). **Next:**
-  find what the second attempt's rundll32 waits for. **Done when:** `install-smoke --target sata`
-  passes its persist stage.
+- **q35: a device install never finishes on the installed system** (FIXED 2026-12-21). The
+  "New Hardware Wizard" for the driverless e1000e opened on the services' hidden window station,
+  and umpnpmgr waited on it for the rest of the session. Field manual: "One driverless device
+  stops every later device install". `install-smoke --arch amd64-bios --target sata` passes with
+  its persist stage: `20261221-161318-DF0HAy`.
 
 - **Struct layouts the C comparison newly reports or cannot check (OPEN, filed 2026-12-19 by
   lint-rs).** `scan_struct_vs_clang` used to skip these silently; they are the two marked blocks in

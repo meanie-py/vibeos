@@ -349,14 +349,20 @@ controls MANGLING; `WINAPI` controls the CONVENTION; read both.
 
 ### On a 32-bit HOST harness, `extern "system"` and `extern "stdcall"` stop agreeing
 `"system"` is stdcall only on 32-bit **Windows**; on `i686-unknown-linux-gnu` it is cdecl, while
-an explicit `extern "stdcall"` is honoured on x86 whatever the OS. In a 32-bit host harness the
-graded exports are `extern "system"` (cdecl there) while `msvcrt-sys`'s Win32 imports are
-`extern "stdcall"`. **Symptom:** a harness stand-in written cdecl for a stdcall import leaves 4
-bytes on the stack per call and the `ret` jumps to a stack-resident value — SIGSEGV with the PC
-*inside* the stack, no symbol. **Fix:** give the reference prelude two spellings, `__stdcall`
-defined AWAY for the graded exports and an explicit `__attribute__((stdcall))` for imports, and
-take each import's convention from the `-sys` crate, not the name. A stub that never returns
-(an abort) is exempt.
+an explicit `extern "stdcall"` is honoured on x86 whatever the OS. A harness's C stand-ins
+define WINAPI away (cdecl), so every binding a host harness calls must say `"system"`.
+**Symptom:** a stand-in with the other convention leaves 4 bytes per argument on the stack, and
+a later `ret` jumps to a stack-resident value: SIGSEGV with the PC *inside* the stack, no
+symbol, often in an unrelated function (`_tzset` at startup, via `GetTimeZoneInformation`). A
+frame-pointer epilogue can also repair `esp` and hide the bug, so a green run proves nothing.
+**Fix:** `msvcrt-sys/generate_bindings.py` writes bindgen's `extern "stdcall"` as `"system"`
+(the same ABI on the product target), and Rust-side callbacks (`_beginthread` trampolines,
+console handlers, `EnumSystemLocales` procs) say `"system"` too. Only an ABI that is stdcall
+on every OS (`_adj_fdiv_*`) keeps `"stdcall"`. A stub that never returns (an abort) is exempt.
+The same harness port found the layout twin of this bug: rustc aligns `i64`/`f64` to 4 on i686
+Linux but Windows aligns them to 8, so the generator gives i386 records `align(8)` plus explicit
+`__win32_pad_*` fields (`win32_align64`). The C reference pins the Windows layout with
+`__attribute__((aligned(8)))`.
 
 **The ABI-normalization passes REFUSE these crates.** `normalize_island_abi.py` and
 `collapse_abi_twins.py` rest on "`system` IS stdcall on x86", false on the host target, so both
@@ -11210,6 +11216,20 @@ uniata, finding no PnP device, legacy-probed the same AHCI registers. Legacy IDE
 `UniAta_Inst` section; media/inf/CMakeLists.txt re-points the controller rows to it unless
 `VIBEOS_ATA_STACK` is on. install-smoke's `_check_one_storage_owner` fails any boot that starts
 uniata while pciide takes a PCI controller. **Repro:** `install-smoke --arch amd64-bios --target sata`.
+
+### One driverless device stops every later device install: its wizard is on a hidden desktop
+
+**Symptom.** `CMP_WaitNoPendingInstallEvents` never returns on an installed system. umpnpmgr logs a
+second `Installing:` for a device whose first try failed with 259, and its rundll32 never exits.
+The screen shows no wizard. **Cause.** Outside setup umpnpmgr retries with newdev's "New Hardware
+Wizard" and waits for it without a timeout. It started rundll32 under the shell's token with
+`lpDesktop` NULL, as the C does. Winlogon's boot path runs explorer as SYSTEM, and for a SYSTEM
+process that names no desktop `IntResolveDesktop` refuses WinSta0 and picks
+`Service-0x0-3e7$`, so nobody could close the wizard. **Fix.** umpnpmgr names `WinSta0\Default`.
+The wizard still waits for an answer, by design: an unattended run must cancel it (sysfbprobe does)
+or set the `SuppressNewHWUI` policy. **Lesson.** A process a service starts for the user must name
+the user's desktop. When a wait has no visible owner, take a screenshot first, then ask which window
+station the process is on.
 
 ### A boot driver never gets devices enumerated before it loaded: setup hangs on a real PCH
 **Symptom.** Text setup on a real Intel board (OptiPlex 9020) wedges right after `[UNIATA]

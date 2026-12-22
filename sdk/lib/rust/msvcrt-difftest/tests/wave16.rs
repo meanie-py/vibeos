@@ -1855,8 +1855,8 @@ macro_rules! wmb_rows {
             } else {
                 (core::ptr::null_mut(), core::ptr::null_mut())
             };
-            let g = Effects::subject(|| unsafe { wcrtomb(p1, wch, ps1) as i64 });
-            let w = Effects::reference(|| unsafe { ref_wcrtomb(p2, wch, ps2) as i64 });
+            let g = Effects::subject(|| unsafe { wcrtomb(p1, wch, ps1) as isize as i64 });
+            let w = Effects::reference(|| unsafe { ref_wcrtomb(p2, wch, ps2) as isize as i64 });
             let (mut gi, mut wi) = (d1.img(), d2.img());
             push_i64(&mut gi, s1 as i64);
             push_i64(&mut wi, s2 as i64);
@@ -1914,8 +1914,8 @@ macro_rules! wmb_rows {
             } else {
                 (core::ptr::null_mut(), core::ptr::null_mut())
             };
-            let g = Effects::subject(|| unsafe { wcsrtombs(q1, &mut w1, count, ps1) as i64 });
-            let w = Effects::reference(|| unsafe { ref_wcsrtombs(q2, &mut w2, count, ps2) as i64 });
+            let g = Effects::subject(|| unsafe { wcsrtombs(q1, &mut w1, count, ps1) as isize as i64 });
+            let w = Effects::reference(|| unsafe { ref_wcsrtombs(q2, &mut w2, count, ps2) as isize as i64 });
             let (mut gi, mut wi) = (d1.img(), d2.img());
             push_i64(&mut gi, srcptr_code(w1, s.as_ptr()));
             push_i64(&mut wi, srcptr_code(w2, s.as_ptr()));

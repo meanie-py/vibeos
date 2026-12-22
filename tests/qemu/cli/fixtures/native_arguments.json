@@ -14547,6 +14547,7 @@
       "only": null,
       "case": null,
       "test_target": "diff",
+      "arch": "host",
       "fn": {
         "callable": "tests.qemu.cli.difftest:difftest"
       }
@@ -14563,6 +14564,7 @@
       "only": "fixture",
       "case": null,
       "test_target": "diff",
+      "arch": "host",
       "fn": {
         "callable": "tests.qemu.cli.difftest:difftest"
       }
@@ -14588,6 +14590,7 @@
         "fixture"
       ],
       "test_target": "diff",
+      "arch": "host",
       "fn": {
         "callable": "tests.qemu.cli.difftest:difftest"
       }
@@ -14611,6 +14614,7 @@
       "only": null,
       "case": null,
       "test_target": "fixture",
+      "arch": "host",
       "fn": {
         "callable": "tests.qemu.cli.difftest:difftest"
       }
@@ -15563,6 +15567,31 @@
       "--arch",
       "fixture",
       "--until"
+    ],
+    "code": 2
+  },
+  {
+    "argv": [
+      "difftest",
+      "--arch",
+      "i686"
+    ],
+    "arguments": {
+      "cmd": "difftest",
+      "only": null,
+      "case": null,
+      "test_target": "diff",
+      "arch": "i686",
+      "fn": {
+        "callable": "tests.qemu.cli.difftest:difftest"
+      }
+    }
+  },
+  {
+    "argv": [
+      "difftest",
+      "--arch",
+      "i386"
     ],
     "code": 2
   }

@@ -27,7 +27,9 @@ typedef char *va_list;
 #define _VA_LIST_DEFINED
 #define __va_list__
 
-#define CNT_VA_SLOT(sz) ((((sz) + 7) / 8) * 8)
+/* Rounded to the pointer width, as msvcrt-crt-rust's VA_SLOT and src/va.rs: 8 on x86-64,
+ * 4 on i686 (where an __int64 or a double takes two slots). */
+#define CNT_VA_SLOT(sz) ((((sz) + sizeof(void *) - 1) / sizeof(void *)) * sizeof(void *))
 #define va_start(ap, last) ((ap) = (char *)0)
 #define va_end(ap) ((void)0)
 #define va_copy(dst, src) ((dst) = (src))
