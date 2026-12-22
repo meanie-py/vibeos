@@ -518,6 +518,20 @@ pub unsafe extern "system" fn IntDesktopObjectDelete(Parameters: PVOID) -> NTSTA
         co_UserDestroyWindow((*pdesk).spwndMessage as _);
     }
 
+    // Not in the C: the queue recorded here must not keep a pointer to a freed desktop, which
+    // IntSetFocusMessageQueue and MsqDestroyMessageQueue write through.
+    let Queue: PUSER_MESSAGE_QUEUE = InterlockedExchangePointer(
+        core::ptr::addr_of_mut!((*pdesk).ActiveMessageQueue) as *mut PVOID,
+        core::ptr::null_mut(),
+    ) as PUSER_MESSAGE_QUEUE;
+    if !Queue.is_null() {
+        InterlockedExchangePointer(
+            core::ptr::addr_of_mut!((*Queue).Desktop) as *mut PVOID,
+            core::ptr::null_mut(),
+        );
+        IntDereferenceMessageQueue(Queue);
+    }
+
     /* Remove the desktop from the window station's list of associated desktops */
     RemoveEntryList(core::ptr::addr_of_mut!((*pdesk).ListEntry));
 
