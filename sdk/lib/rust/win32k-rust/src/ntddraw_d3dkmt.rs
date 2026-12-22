@@ -71,15 +71,15 @@ pub unsafe extern "system" fn NtGdiDdDDICreateDCFromMemory(desc: *mut D3DKMT_CRE
         return STATUS_INVALID_PARAMETER as u32;
     }
 
-    // `Width * bit_count` wraps in the C's unsigned arithmetic; keep that rather
-    // than panic on overflow.
-    if d.Width > (UINT_MAX & !3) / ((*format).bit_count / 8)
-        || d.Pitch == 0
-        || d.Pitch < (((d.Width.wrapping_mul((*format).bit_count)).wrapping_add(31) >> 3) & !3)
+    // In 64 bits: the C's product wraps, so a huge Width passed with a tiny Pitch and each row ran
+    // far beyond the memory checked below. The surface keeps its sizes signed; the Pitch limit
+    // bounds Width too, as every format has at least a byte per pixel.
+    let min_pitch = ((d.Width as u64 * (*format).bit_count as u64 + 31) >> 3) & !3;
+    if d.Pitch == 0
+        || d.Pitch > i32::MAX as u32
+        || (d.Pitch as u64) < min_pitch
         || d.Height == 0
         || d.Height > UINT_MAX / d.Pitch
-        // The surface keeps its row length signed.
-        || d.Pitch > i32::MAX as u32
     {
         return STATUS_INVALID_PARAMETER as u32;
     }

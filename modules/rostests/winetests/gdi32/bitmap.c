@@ -5991,8 +5991,9 @@ static void test_D3DKMTCreateDCFromMemory( void )
 }
 
 #ifdef __REACTOS__
-/* The caller's color table and the 555 masks: the ReactOS kernel C ignored both. */
-static void test_D3DKMTCreateDCFromMemory_colors( void )
+/* The caller's color table and the 555 masks, which the ReactOS kernel C ignored, and widths
+ * whose row length wraps, which it accepted. */
+static void test_D3DKMTCreateDCFromMemory_reactos( void )
 {
     static const struct
     {
@@ -6007,6 +6008,18 @@ static void test_D3DKMTCreateDCFromMemory_colors( void )
         { D3DDDIFMT_X1R5G5B5, 0x7c00, RGB(0xff, 0x00, 0x00) },
         { D3DDDIFMT_A1R5G5B5, 0x03e0, RGB(0x00, 0xff, 0x00) },
     };
+    /* Width times the bit count is 0 in 32 bits. */
+    static const struct
+    {
+        D3DDDIFORMAT format;
+        UINT width;
+    }
+    wrap_tests[] =
+    {
+        { D3DDDIFMT_P8,       0x20000000 },
+        { D3DDDIFMT_R5G6B5,   0x10000000 },
+        { D3DDDIFMT_A8R8G8B8, 0x08000000 },
+    };
     D3DKMT_DESTROYDCFROMMEMORY destroy_desc;
     D3DKMT_CREATEDCFROMMEMORY create_desc;
     PALETTEENTRY colors[256] = {{ 0 }};
@@ -6016,6 +6029,26 @@ static void test_D3DKMTCreateDCFromMemory_colors( void )
     unsigned int i;
 
     if (!pD3DKMTCreateDCFromMemory) return;
+
+    for (i = 0; i < ARRAY_SIZE(wrap_tests); ++i)
+    {
+        create_desc.pMemory = data;
+        create_desc.Format = wrap_tests[i].format;
+        create_desc.Width = wrap_tests[i].width;
+        create_desc.Height = 1;
+        create_desc.Pitch = sizeof(data);
+        create_desc.hDeviceDc = CreateCompatibleDC( NULL );
+        create_desc.pColorTable = NULL;
+        status = pD3DKMTCreateDCFromMemory( &create_desc );
+        ok(status == STATUS_INVALID_PARAMETER, "%u: Got unexpected status %#lx.\n", i, status);
+        DeleteDC( create_desc.hDeviceDc );
+        if (!status)
+        {
+            destroy_desc.hDc = create_desc.hDc;
+            destroy_desc.hBitmap = create_desc.hBitmap;
+            pD3DKMTDestroyDCFromMemory( &destroy_desc );
+        }
+    }
 
     colors[1].peRed = 0x12;
     colors[1].peGreen = 0x34;
@@ -6422,7 +6455,7 @@ START_TEST(bitmap)
     test_SetDIBitsToDevice_RLE8();
     test_D3DKMTCreateDCFromMemory();
 #ifdef __REACTOS__
-    test_D3DKMTCreateDCFromMemory_colors();
+    test_D3DKMTCreateDCFromMemory_reactos();
 #endif
     test_arcs();
 }
