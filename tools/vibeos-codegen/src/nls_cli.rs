@@ -61,7 +61,7 @@ fn source() -> Result<String, String> {
 }
 
 pub fn run(args: Vec<String>) -> Result<u8, String> {
-    let mut root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut root = vibeos_codegen::checkout();
     let mut check = false;
     let mut it = args.into_iter();
     while let Some(a) = it.next() {

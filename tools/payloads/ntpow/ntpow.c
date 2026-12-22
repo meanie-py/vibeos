@@ -1,6 +1,7 @@
 /* 32-bit ntdll!pow (and _CIpow, which calls it) against Windows 11's own answers
  * (win11_pow.inc). Specials must match to the bit; ordinary results within one last digit.
- * Every row runs in all four x87 rounding modes: only an overflow may notice the mode. */
+ * Every row runs in all four x87 rounding modes: only an overflow may notice the mode.
+ * Then pow and fmod of msvcrt.dll, msvcrt20, msvcrt40 and crtdll: special cases and errno. */
 #include <windows.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -46,6 +47,56 @@ static uint64_t dist(uint64_t a, uint64_t b)
     return a > b ? a - b : b - a;
 }
 
+/* The special cases of the CRT DLLs' own pow and fmod, errno included: Windows 11's answers, the
+ * same from all four (sdk/lib/rust/crtpow-difftest/tests/win11_crt.txt grades every row on the
+ * host; this proves the shipped DLLs carry that code). */
+static const struct { int fmod; uint64_t x, y, r; int err; } C[] = {
+    {0, 0x7ff8000000000000ull, 0x0000000000000000ull, 0x7ff8000000000000ull, 33}, /* pow(qNaN, 0) */
+    {0, 0x3ff0000000000000ull, 0x7ff8000000000000ull, 0x7ff8000000000000ull, 33}, /* pow(1, qNaN) */
+    {0, 0x7ff8000000000000ull, 0x7ff8000000001234ull, 0x7ff8000000001234ull, 33}, /* pow(qNaN, qNaN1234) */
+    {0, 0x3ff0000000000000ull, 0xfff0000000000000ull, 0xfff8000000000000ull, 33}, /* pow(1, -inf) */
+    {0, 0xbff0000000000000ull, 0xfff0000000000000ull, 0xfff8000000000000ull, 33}, /* pow(-1, -inf) */
+    {0, 0xbff0000000000000ull, 0x7ff0000000000000ull, 0x3ff0000000000000ull, 0}, /* pow(-1, inf) */
+    {0, 0x0000000000000000ull, 0xbff0000000000000ull, 0x7ff0000000000000ull, 34}, /* pow(0, -1) */
+    {0, 0x0000000000000000ull, 0xfff0000000000000ull, 0x7ff0000000000000ull, 0}, /* pow(0, -inf) */
+    {0, 0x4004000000000000ull, 0x7ff0000000000000ull, 0x7ff0000000000000ull, 0}, /* pow(2.5, inf) */
+    {0, 0xbff0000000000000ull, 0x4004000000000000ull, 0xfff8000000000000ull, 33}, /* pow(-1, 2.5) */
+    {1, 0x4004000000000000ull, 0x7ff0000000000000ull, 0xfff8000000000000ull, 33}, /* fmod(2.5, inf) */
+    {1, 0x0000000000000000ull, 0xfff0000000000000ull, 0xfff8000000000000ull, 33}, /* fmod(0, -inf) */
+    {1, 0x8000000000000000ull, 0x3ff0000000000000ull, 0x0000000000000000ull, 0}, /* fmod(-0, 1) */
+    {1, 0xbff0000000000000ull, 0x3ff0000000000000ull, 0x8000000000000000ull, 0}, /* fmod(-1, 1) */
+    {1, 0x4004000000000000ull, 0x0000000000000000ull, 0xfff8000000000000ull, 33}, /* fmod(2.5, 0) */
+    {1, 0x7ff0000000000000ull, 0x3ff0000000000000ull, 0xfff8000000000000ull, 33}, /* fmod(inf, 1) */
+    {1, 0x7ff8000000000000ull, 0x3ff0000000000000ull, 0x7ff8000000000000ull, 33}, /* fmod(qNaN, 1) */
+    {1, 0xbff0000000000000ull, 0x4004000000000000ull, 0xbff0000000000000ull, 0}, /* fmod(-1, 2.5) */
+};
+static unsigned grade_crts(unsigned *rows)
+{
+    static const char *const D[] = {"msvcrt", "msvcrt20", "msvcrt40", "crtdll"};
+    unsigned bad = 0;
+    for (unsigned d = 0; d < 4; d++) {
+        HMODULE h = LoadLibraryA(D[d]);
+        void *f[2] = {h ? GetProcAddress(h, "pow") : 0, h ? GetProcAddress(h, "fmod") : 0};
+        int *(__cdecl *err)(void) = h ? (void *)GetProcAddress(h, "_errno") : 0;
+        if (!f[0] || !f[1] || !err) {
+            bad++, DbgPrint("[NTPOW] FAIL %s: dll=%p pow=%p fmod=%p _errno=%p\n", D[d], h, f[0], f[1], err);
+            continue;
+        }
+        for (unsigned i = 0; i < sizeof(C) / sizeof(C[0]); i++) {
+            RX = C[i].x, RY = C[i].y, CW = 0x027f, F = f[C[i].fmod];
+            *err() = 0;
+            call_pow();
+            int e = *err();
+            ++*rows;
+            if (RR != C[i].r || e != C[i].err || ((SW >> 11) & 7) != 7)
+                bad++, DbgPrint("[NTPOW] FAIL %s!%s row %u got=%08x%08x errno %d want=%08x%08x errno %d\n", D[d],
+                                C[i].fmod ? "fmod" : "pow", i, (unsigned)(RR >> 32), (unsigned)RR, e,
+                                (unsigned)(C[i].r >> 32), (unsigned)C[i].r, C[i].err);
+        }
+    }
+    return bad;
+}
+
 void mainCRTStartup(void)
 {
     static const unsigned short MODES[] = {0x027f, 0x067f, 0x0a7f, 0x0e7f};
@@ -85,6 +136,7 @@ void mainCRTStartup(void)
                              (unsigned)(want >> 32), (unsigned)want, SW & 0x3d, W[i].flags);
             }
         }
+    bad += grade_crts(&rows);
     DbgPrint("[NTPOW] %u rows, %u one last digit off, %u bad\n", rows, off, bad);
     DbgPrint("[NTPOW] done %s\n", bad || !rows ? "FAIL" : "PASS");
     ExitProcess(bad || !rows);

@@ -417,7 +417,7 @@ fn show(o: &Opts) -> Result<u8, String> {
 
 pub fn run(args: Vec<String>) -> Result<u8, String> {
     let mut o = Opts {
-        root: PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../.."),
+        root: vibeos_codegen::checkout(),
         stream: None,
         module: None,
         since: None,
