@@ -172,10 +172,53 @@ static int test_stuck_installer(void)
     return ok;
 }
 
+/* VirtualQuery's view of one address: which allocation, and mapped with what. */
+static int query(const char *what, const void *address, const void *base, DWORD protect, DWORD type)
+{
+    MEMORY_BASIC_INFORMATION info = { 0 };
+    int ok;
+
+    VirtualQuery(address, &info, sizeof info);
+    ok = info.AllocationBase == base && info.AllocationProtect == protect && info.Type == type;
+    DbgPrint("[FAULTLOG] query %s: base %p (want %p) protect 0x%lx (want 0x%lx) type 0x%lx (%s)\n",
+             what, info.AllocationBase, base, info.AllocationProtect, protect, info.Type,
+             ok ? "PASS" : "FAIL");
+    return ok;
+}
+
+/* [RPC-FAULT]'s module base comes from this query. The kernel answered with the start of the
+ * PE section the address is in, so rip - base was off by that section's RVA, and called every
+ * view PAGE_READONLY. */
+static int test_section_queries(void)
+{
+    char path[MAX_PATH];
+    HMODULE self = GetModuleHandleA(NULL);
+    HANDLE file, map;
+    const void *read, *copy;
+    int ok;
+
+    ok = query("image code", (void *)FaultingCall, self, PAGE_EXECUTE_WRITECOPY, MEM_IMAGE);
+    ok &= query("image headers", self, self, PAGE_EXECUTE_WRITECOPY, MEM_IMAGE);
+
+    GetModuleFileNameA(NULL, path, sizeof path);
+    file = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+    map = CreateFileMappingA(file, NULL, PAGE_WRITECOPY, 0, 0, NULL);
+    read = MapViewOfFile(map, FILE_MAP_READ, 0, 0, 0);
+    copy = MapViewOfFile(map, FILE_MAP_COPY, 0, 0, 0);
+    if (!read || !copy) {
+        DbgPrint("[FAULTLOG] query: cannot map %s, error %lu (FAIL)\n", path, GetLastError());
+        return 0;
+    }
+    ok &= query("data file, read-only view", read, read, PAGE_READONLY, MEM_MAPPED);
+    ok &= query("data file, copy-on-write view", copy, copy, PAGE_WRITECOPY, MEM_MAPPED);
+    return ok;
+}
+
 int main(void)
 {
     int installer = test_stuck_installer(); /* first: the installs end about 30 s in */
-    int rpc = test_rpc_fault();
+    int queries = test_section_queries();
+    int rpc = test_rpc_fault() && queries;
 
     DbgPrint("[FAULTLOG] done VERDICT=%s\n", installer && rpc ? "PASS" : "FAIL");
     return installer && rpc ? 0 : 1;

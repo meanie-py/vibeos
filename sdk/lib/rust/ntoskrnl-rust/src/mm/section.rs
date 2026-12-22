@@ -2723,17 +2723,23 @@ pub unsafe extern "system" fn MmQuerySectionView(
 
     if (*MemoryArea).VadNode.u.VadFlags.VadType() as u32 == VadImageMap {
         let Segment = (*MemoryArea).SectionData.Segment;
-        let ImageSectionObject = ImageSectionObjectFromSegment(Segment);
-        let SectionSegments = (*ImageSectionObject).Segments;
+        // This area's own segment: an image is one memory area per PE section, and only the
+        // headers' area starts at the image base. (The translation used the first segment's
+        // VirtualAddress, 0, so VirtualQuery of a code address gave .text's start, not the
+        // module.)
         (*Info).AllocationBase = ((MA_GetStartingAddress(MemoryArea) as ULONG_PTR)
-            - (*SectionSegments).Image.VirtualAddress as ULONG_PTR) as PVOID;
+            - (*Segment).Image.VirtualAddress as ULONG_PTR) as PVOID;
         (*Info).Type = MEM_IMAGE;
+        // DIVERGES from section.c, which reports the PE section's own protection. An image is
+        // one allocation, and Windows gives PAGE_EXECUTE_WRITECOPY for any address in it.
+        (*Info).AllocationProtect = PAGE_EXECUTE_WRITECOPY;
     } else {
         (*Info).AllocationBase = MA_GetStartingAddress(MemoryArea) as PVOID;
         (*Info).Type = MEM_MAPPED;
+        (*Info).AllocationProtect = ntkrnl_sys::mm::MmProtectToValue
+            [(*MemoryArea).VadNode.u.VadFlags.Protection() as usize];
     }
     (*Info).BaseAddress = RegionBaseAddress;
-    (*Info).AllocationProtect = PAGE_READONLY;
     (*Info).RegionSize = (*Region).Length;
     (*Info).State = MEM_COMMIT;
     (*Info).Protect = (*Region).Protect;
