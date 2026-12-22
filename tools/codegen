@@ -19,8 +19,9 @@ mkdir -p "$cache/bin"
 source_key() {
     (
         cd "$repo"
-        sha256sum rust-toolchain.toml tools/vendor-grants.json tools/gate-arches.txt tests/compiler/ucrt-shapes.json \
-            tests/wow64/real-inputs.json tools/host-jobs/src/build_policy.rs
+        # A path that is wrong here would leave its file out of the key, so it is an error.
+        sha256sum rust-toolchain.toml tools/vendor-grants.json tools/gate-arches.txt \
+            tools/host-jobs/src/build_policy.rs || exit 1
         for crate in vibeos-codegen vibeos-build; do
             sha256sum "tools/$crate/Cargo.toml" "tools/$crate/Cargo.lock"
             rg --files -0 "tools/$crate/src" | LC_ALL=C sort -z | xargs -0 -r sha256sum

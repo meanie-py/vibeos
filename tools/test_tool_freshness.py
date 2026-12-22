@@ -52,8 +52,6 @@ def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         "tools/host-jobs/src/build_policy.rs",
         "tools/rustconv/rustconv/conventions.py",
         "tools/cargo_cell_gen.py",
-        "tests/compiler/ucrt-shapes.json",
-        "tests/wow64/real-inputs.json",
     ):
         (root / name).parent.mkdir(parents=True, exist_ok=True)
         (root / name).write_text("{}")
@@ -128,6 +126,13 @@ def test_an_embedded_file_from_outside_the_crate_is_in_the_key(repo: Path, launc
         (repo / "tools/gate-arches.txt").write_text(arch)
         date_all_old(repo)
         assert answer(repo / "tools" / launcher) == arch
+
+
+def test_codegen_stops_when_a_file_its_key_names_is_missing(repo: Path) -> None:
+    """Skipping it left the key blind to that file, with only a line on stderr."""
+    (repo / "tools/vendor-grants.json").unlink()
+    run = subprocess.run([repo / "tools/codegen"], capture_output=True, text=True, timeout=120)
+    assert run.returncode != 0 and "vendor-grants.json" in run.stderr
 
 
 def broker(repo: Path) -> Path:
