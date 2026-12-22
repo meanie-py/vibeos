@@ -2,8 +2,11 @@
  *
  * Explorer puts the taskbar at the bottom while a window covers the whole monitor, which takes
  * its topmost state away. Nothing gave it back, so one full-screen window left every later
- * window able to cover the taskbar. "closed" destroys the full-screen window, "minimized"
- * minimizes it. Explorer looks for full-screen windows on a one-second timer, hence the waits.
+ * window able to cover the taskbar. The desktop window covers the monitor too, and must not
+ * count as one: it is what becomes active when the last window goes.
+ *
+ * "closed" destroys the full-screen window, "minimized" minimizes it. Explorer looks for
+ * full-screen windows on a one-second timer, hence the waits.
  */
 #include <windows.h>
 
@@ -21,6 +24,7 @@ static int tray_topmost(void)
 static int wait_topmost(const char *name, const char *when, int want)
 {
     DWORD start = GetTickCount();
+    char front[64] = "none";
     MSG msg;
 
     while (tray_topmost() != want && GetTickCount() - start < WAIT_MS)
@@ -29,8 +33,9 @@ static int wait_topmost(const char *name, const char *when, int want)
             DispatchMessageA(&msg);
         Sleep(50);
     }
-    DbgPrint("[TRAYTOP] %s: %s: taskbar topmost=%d, want %d, after %lu ms\n", name, when,
-             tray_topmost(), want, GetTickCount() - start);
+    GetClassNameA(GetForegroundWindow(), front, sizeof(front));
+    DbgPrint("[TRAYTOP] %s: %s: taskbar topmost=%d, want %d, after %lu ms; %s is in front\n",
+             name, when, tray_topmost(), want, GetTickCount() - start, front);
     return tray_topmost() == want;
 }
 
