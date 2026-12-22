@@ -327,10 +327,13 @@ def test_bootstrap_rejects_sources_changed_during_build(tmp_path, monkeypatch, c
     engines.write_text("ENGINE_LIBS = {}\n")
     rust = source / "src/main.rs"
     rust.write_text("fn main() {}")
-    builds = []
+    builds, keys = [], []
 
     def build(command, **kwargs):
+        if command[1:] == ["--source-key"]:  # asked of the binary, which says what built it
+            return subprocess.CompletedProcess(command, 0, keys[-1] + "\n", "")
         builds.append(command)
+        keys.append(kwargs["env"]["VIBEOS_SOURCE_KEY"])
         artifact = tmp_path / ".cache/vibeos-lint/target/release/vibeos-lint"
         artifact.parent.mkdir(parents=True, exist_ok=True)
         artifact.write_bytes(b"compiled")
@@ -584,12 +587,13 @@ def test_the_lint_bin_store_round_trips_and_refuses_a_damaged_entry(tmp_path: Pa
 
     store, built, target = tmp_path / "store", tmp_path / "built", tmp_path / "out/vibeos-lint"
     target.parent.mkdir()
-    built.write_bytes(b"\x7fELF linter")
+    script = b"#!/bin/sh\necho k\n"  # the linter's --source-key
+    built.write_bytes(script)
     assert not rustlints.store_fetch(store, "k", target)
     rustlints.store_publish(store, "k", built)
     rustlints.store_publish(store, "k", built)  # already there: a no-op
     assert rustlints.store_fetch(store, "k", target)
-    assert target.read_bytes() == b"\x7fELF linter" and os.access(target, os.X_OK)
+    assert target.read_bytes() == script and os.access(target, os.X_OK)
     (store / "k/vibeos-lint").write_bytes(b"damaged")
     with pytest.raises(RuntimeError, match="does not match its digest"):
         rustlints.store_fetch(store, "k", target)

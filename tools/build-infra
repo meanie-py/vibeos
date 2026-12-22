@@ -26,6 +26,10 @@ if [[ ! -x "$cache/vibeos-build" || ! -f "$cache/source.sha256" || $(<"$cache/so
     toolchain=$(sed -n 's/^channel *= *"\([^"]*\)".*/\1/p' "$repo/rust-toolchain.toml")
     [[ -n "$toolchain" ]] || { echo "build-infra: missing pinned Rust channel" >&2; exit 2; }
     export RUSTUP_TOOLCHAIN="$toolchain"
+    # The source hash changed, so our own crates are rebuilt whatever their dates say: cargo
+    # judges by date, and `build --seed` dates every unchanged source to 2001, so after a
+    # merge and a seed it kept the OLD binary (cli_check.rs drop_own_fingerprints).
+    rm -rf "$cache"/target/release/.fingerprint/vibeos-{test,build,bench}-*
     cargo build --quiet --offline --locked --release --jobs 1 \
         --manifest-path "$repo/tools/vibeos-build/Cargo.toml" --target-dir "$cache/target"
     )

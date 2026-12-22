@@ -6,6 +6,7 @@ import fcntl
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -88,6 +89,25 @@ def lint_store() -> Path | None:
     return Path(home) / ".cache/vibeos/lint-bin" if home else None
 
 
+def drop_own_fingerprints(target_dir: Path) -> None:
+    """Make cargo rebuild our own crates whatever their dates (cli_check.rs
+    drop_own_fingerprints has the incident)."""
+    for crate in ("vibeos-lint", "vibeos-codegen", "vibeos-build"):
+        for entry in (target_dir / "release/.fingerprint").glob(f"{crate}-*"):
+            shutil.rmtree(entry)
+
+
+def require_source_key(binary: Path, key: str, what: str) -> None:
+    """Fail unless `binary` was built from the sources `key` names (cli_check.rs)."""
+    cp = subprocess.run([str(binary), "--source-key"], capture_output=True, text=True)
+    said = cp.stdout.strip()
+    if cp.returncode or said != key:
+        raise RuntimeError(
+            f"vibeos-lint: {what} was not built from these sources "
+            f"(key {key}, it says {said or 'nothing'})"
+        )
+
+
 def store_fetch(store: Path, key: str, target: Path) -> bool:
     """Copy the stored binary for `key` to `target` (cli_check.rs lint_store_fetch)."""
     entry = store / key
@@ -104,6 +124,7 @@ def store_fetch(store: Path, key: str, target: Path) -> bool:
     try:
         temporary.write_bytes(data)
         temporary.chmod(0o755)
+        require_source_key(temporary, key, f"store entry {entry} (delete it)")
         temporary.replace(target)
     finally:
         temporary.unlink(missing_ok=True)
@@ -201,7 +222,9 @@ def ensure(repo: Path) -> Path:
                 "RUSTC_BOOTSTRAP",
             }
         }
+        env["VIBEOS_SOURCE_KEY"] = key
         build = target.parent / "target"
+        drop_own_fingerprints(build)
         cmd = [
             str(hostjobs.ensure(repo)),
             "--kind",
@@ -230,6 +253,7 @@ def ensure(repo: Path) -> Path:
             raise RuntimeError(
                 "vibeos-lint sources changed during bootstrap; rerun after edits finish"
             )
+        require_source_key(artifact, key, "the binary cargo just built")
         temporary = target.with_suffix(f".{os.getpid()}.tmp")
         try:
             temporary.write_bytes(artifact.read_bytes())

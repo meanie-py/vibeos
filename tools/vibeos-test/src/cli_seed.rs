@@ -234,35 +234,50 @@ pub fn untracked_glob_inputs(repo: &Path, arch: &str) -> Result<Vec<String>> {
         .collect())
 }
 
-/// Drop cargo's fingerprints from every cargo target tree in `snapshot`; returns how many
-/// fingerprint dirs went.
+/// Drop every cargo `.fingerprint` directory under `root` (a published snapshot, or the lane
+/// being seeded); returns how many went. Cargo then judges nothing there by date.
 ///
-/// A whole-cell cache hit restores a cell's image, depfile and marker without running cargo,
-/// so the cell's target dir keeps the build-script binaries, `output` and fingerprints of the
-/// last commit that really built it in the publishing tree. A seeded lane dates unchanged
-/// sources to the published commit, so when such a cell later misses there, cargo finds the
-/// old fingerprints fresh and runs the OLD build script: seeded lanes linked pcix/secur32
-/// with a build.rs from 12-20 that still embedded rust_varargs_shim (2026-12-21,
-/// vibeos-pagein-iosb2, 20261221-110134-p65XfY). Without fingerprints cargo rebuilds a
-/// missed cell's units and reruns its scripts from the lane's own sources; a hit never runs
-/// cargo, so it is unaffected. Compiles still come from sccache.
-fn drop_cargo_fingerprints(snapshot: &Path, trees: &[PathBuf]) -> Result<usize> {
+/// A seeded lane dates each unchanged source to 2001, so any cargo output already there
+/// looks newer than its sources, whatever it was built from. Two ways that went wrong:
+/// - In the snapshot: a whole-cell cache hit restores a cell without running cargo, so its
+///   target dir keeps the build scripts and fingerprints of the last commit that really
+///   built it. Seeded lanes linked pcix/secur32 with a build.rs from 12-20 that still
+///   embedded rust_varargs_shim (2026-12-21, vibeos-pagein-iosb2, 20261221-110134-p65XfY).
+/// - In the lane: after a merge and a seed, cargo called a vibeos-lint built before the
+///   merge fresh, and it was published fleet-wide under the merged sources' key, one rule
+///   short (2026-12-21, vibeos-upstream-plan, 20261221-174926-so9fzI).
+///
+/// Without fingerprints cargo rebuilds what it is next asked for, from the lane's sources; a
+/// cell cache hit never runs cargo. Cell compiles still come from sccache.
+fn drop_cargo_fingerprints(root: &Path) -> Result<usize> {
     let mut dropped = 0;
-    for tree in trees.iter().filter(|t| t.starts_with(TARGETS)) {
-        // <cell>/release/.fingerprint (host: build scripts, proc macros) and
-        // <cell>/<triple>/release/.fingerprint (target units, build-script runs).
-        let cell = snapshot.join(tree);
-        let mut dirs = vec![cell.join("release/.fingerprint")];
-        if let Ok(entries) = fs::read_dir(&cell) {
-            for e in entries.flatten() {
-                dirs.push(e.path().join("release/.fingerprint"));
+    let mut todo = vec![root.to_path_buf()];
+    while let Some(dir) = todo.pop() {
+        let entries = match fs::read_dir(&dir) {
+            Ok(e) => e,
+            // A lane's other tools make and remove scratch directories.
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(e) => return at(&dir, Err(e)),
+        };
+        let mut below = vec![];
+        let mut profile = false;
+        for entry in entries {
+            let entry = at(&dir, entry)?;
+            // Not through symlinks: they lead out of this tree.
+            if !at(&entry.path(), entry.file_type())?.is_dir() || entry.file_name() == ".git" {
+                continue;
+            }
+            if entry.file_name() == ".fingerprint" {
+                at(&entry.path(), fs::remove_dir_all(entry.path()))?;
+                dropped += 1;
+                profile = true;
+            } else {
+                below.push(entry.path());
             }
         }
-        dirs.sort();
-        dirs.dedup();
-        for dir in dirs.iter().filter(|d| d.is_dir()) {
-            at(dir, fs::remove_dir_all(dir))?;
-            dropped += 1;
+        // Beside a fingerprint dir is cargo's own output, large and with none inside.
+        if !profile {
+            todo.append(&mut below);
         }
     }
     Ok(dropped)
@@ -286,7 +301,7 @@ pub fn publish(repo: &Path, arch: &str, root: &Path, store: &Path) -> Result<Val
     }
     let trees = trees(repo, arch)?;
     clone_trees(repo, &new, &trees)?;
-    let fingerprints_dropped = drop_cargo_fingerprints(&new, &trees)?;
+    let fingerprints_dropped = drop_cargo_fingerprints(&new)?;
     let stamps: Vec<PathBuf> = STAMPS.iter().map(PathBuf::from).collect();
     clone_trees(repo, &new, &stamps)?;
     if clean_commit(repo)? != commit {
@@ -414,7 +429,9 @@ pub fn provision(repo: &Path, arch: &str, root: &Path, store: &Path) -> Result<V
             return Err(format!("the snapshot has {} store archives, but only {archives} are still there", record["archives"]));
         }
         let (dated, changed) = date_sources(repo, commit, alone)?;
-        Ok(json!({"commit": commit, "trees": trees.len(), "archives": archives, "repointed": moved, "unchanged": dated, "changed": changed, "headers_only_discarded": light}))
+        // After the dates moved, so an interrupted seed cannot leave old dates beside them.
+        let fingerprints = drop_cargo_fingerprints(repo)?;
+        Ok(json!({"fingerprint_dirs_dropped": fingerprints, "commit": commit, "trees": trees.len(), "archives": archives, "repointed": moved, "unchanged": dated, "changed": changed, "headers_only_discarded": light}))
     })();
     if made.is_err() {
         // All of it ours: `trees` found none of these before the clone.
@@ -746,6 +763,22 @@ mod tests {
         }
         let void = "build-i386/void.exe.vibeos-link";
         assert_eq!(fs::read(b.join(void)).unwrap(), fs::read(a.join(void)).unwrap());
+    }
+
+    #[test]
+    fn a_seeded_lane_keeps_no_cargo_fingerprint_of_its_own_and_links_are_not_followed() {
+        let (tmp, a, b, seeds) = lanes();
+        write(&a, "build-i386/rust-shared-0-target/release/.fingerprint/x-1/lib-x", "publisher");
+        publish(&a, "i386", &seeds, &seeds.join("store")).unwrap();
+        let own = ".cache/vibeos-lint/target/release";
+        write(&b, &format!("{own}/.fingerprint/vibeos-lint-1/bin-vibeos-lint"), "before the merge");
+        write(&b, &format!("{own}/vibeos-lint"), "binary");
+        write(tmp.path(), "elsewhere/release/.fingerprint/y", "another tree's");
+        std::os::unix::fs::symlink(tmp.path().join("elsewhere"), b.join(".cache/link")).unwrap();
+        let got = provision(&b, "i386", &seeds, &seeds.join("store")).unwrap();
+        assert_eq!(got["fingerprint_dirs_dropped"], 1, "the snapshot brought none");
+        assert!(!b.join(own).join(".fingerprint").exists() && b.join(own).join("vibeos-lint").exists());
+        assert!(tmp.path().join("elsewhere/release/.fingerprint/y").exists());
     }
 
     #[test]
