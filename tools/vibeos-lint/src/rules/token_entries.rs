@@ -33,7 +33,7 @@ fn reviewed(path: &str, name: &str, abi: &str) -> Option<(&'static str, bool)> {
         | ("ps-rust/src/query.rs", "NtSetInformationThread", "system")
         | ("ps-rust/src/security.rs", "PspSetPrimaryToken", "system")
         | ("ps-rust/src/thread.rs", "PsCreateSystemThread" | "NtCreateThread", "system") => "BelowDispatch",
-        // NtQuerySystemInformation dispatch table slot 5.
+        // NtQuerySystemInformation dispatch table slots 5 and 57.
         ("ex-rust/src/sysinfo.rs", "QSI_SystemProcessInformation", "C") => return Some(("BelowDispatch", false)),
         // Filesystem database changes, volume enumeration and object security
         // dispatch all require waitable thread context.

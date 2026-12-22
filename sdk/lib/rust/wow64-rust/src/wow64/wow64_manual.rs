@@ -249,6 +249,23 @@ struct STI32 {
     WaitReason: u32,
     PadPadAlignment: u32,
 }
+/// Class 57's thread record: class 5's, then StackBase, StackLimit, Win32StartAddress, TebBase
+/// and three reserved words (extypes.h SYSTEM_EXTENDED_THREAD_INFORMATION).
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct STIX64 {
+    Thread: STI64,
+    Extra: [u64; 7],
+}
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct STIX32 {
+    Thread: STI32,
+    Extra: [u32; 7],
+    Padding: u32,
+}
+const _: () = assert!(core::mem::size_of::<STIX64>() == 0x88); // extypes.h C_ASSERT, _WIN64
+const _: () = assert!(core::mem::size_of::<STIX32>() == 0x60); // extypes.h C_ASSERT, !_WIN64
 const _: () = assert!(core::mem::size_of::<SPI32>() == 0xB8); // extypes.h C_ASSERT, !_WIN64
 const _: () = assert!(core::mem::size_of::<STI32>() == 0x40); // extypes.h C_ASSERT, !_WIN64
 const _: () = assert!(core::mem::size_of::<SPI64>() == 0x100);
@@ -256,12 +273,17 @@ const _: () = assert!(core::mem::size_of::<STI64>() == 0x50);
 const _: () = assert!(core::mem::offset_of!(SPI64, UniqueProcessId) == 0x50);
 const _: () = assert!(core::mem::offset_of!(SPI32, UniqueProcessId) == 0x44);
 
-/// Converts the 64-bit class-5 list at `src` (`src_len` bytes, as the kernel returned it) into
+/// Converts the 64-bit class-5 list (class 57 if `extended`) at `src` (`src_len` bytes, as the kernel returned it) into
 /// the 32-bit layout at `dst`, whose guest address is `dst_base`. Each record is followed by
 /// its threads and then its image name, 8-byte aligned, as the 32-bit kernel lays them out.
 /// Returns the bytes the 32-bit list needs; nothing past `dst_len` is written, so a short
 /// buffer still learns the size it needs.
-unsafe fn Wow64pProcessInfoTo32(src: *const u8, src_len: usize, dst: *mut u8, dst_len: usize, dst_base: u32) -> usize {
+unsafe fn Wow64pProcessInfoTo32(src: *const u8, src_len: usize, dst: *mut u8, dst_len: usize, dst_base: u32, extended: bool) -> usize {
+    let (thread64, thread32) = if extended {
+        (core::mem::size_of::<STIX64>(), core::mem::size_of::<STIX32>())
+    } else {
+        (core::mem::size_of::<STI64>(), core::mem::size_of::<STI32>())
+    };
     let mut at = 0usize; // offset in src
     let mut out = 0usize; // offset in dst
     let mut prev: Option<usize> = None;
@@ -272,7 +294,7 @@ unsafe fn Wow64pProcessInfoTo32(src: *const u8, src_len: usize, dst: *mut u8, ds
         let p: SPI64 = core::ptr::read_unaligned(src.add(at) as *const SPI64);
         let threads = p.NumberOfThreads as usize;
         let name_bytes = p.ImageNameMaximumLength.max(p.ImageNameLength) as usize;
-        let rec = core::mem::size_of::<SPI32>() + threads * core::mem::size_of::<STI32>();
+        let rec = core::mem::size_of::<SPI32>() + threads * thread32;
         let total = (rec + name_bytes + 7) & !7;
         if out + total <= dst_len {
             if let Some(pr) = prev {
@@ -311,8 +333,8 @@ unsafe fn Wow64pProcessInfoTo32(src: *const u8, src_len: usize, dst: *mut u8, ds
             };
             core::ptr::write_unaligned(dst.add(out) as *mut SPI32, q);
             for t in 0..threads {
-                let ts = at + core::mem::size_of::<SPI64>() + t * core::mem::size_of::<STI64>();
-                if ts + core::mem::size_of::<STI64>() > src_len {
+                let ts = at + core::mem::size_of::<SPI64>() + t * thread64;
+                if ts + thread64 > src_len {
                     break;
                 }
                 let s: STI64 = core::ptr::read_unaligned(src.add(ts) as *const STI64);
@@ -331,8 +353,15 @@ unsafe fn Wow64pProcessInfoTo32(src: *const u8, src_len: usize, dst: *mut u8, ds
                     WaitReason: s.WaitReason,
                     PadPadAlignment: 0,
                 };
-                let td = out + core::mem::size_of::<SPI32>() + t * core::mem::size_of::<STI32>();
-                core::ptr::write_unaligned(dst.add(td) as *mut STI32, d);
+                let td = out + core::mem::size_of::<SPI32>() + t * thread32;
+                if extended {
+                    // Addresses are cut to 32 bits, as StartAddress is.
+                    let x: STIX64 = core::ptr::read_unaligned(src.add(ts) as *const STIX64);
+                    let x = STIX32 { Thread: d, Extra: x.Extra.map(|v| v as u32), Padding: 0 };
+                    core::ptr::write_unaligned(dst.add(td) as *mut STIX32, x);
+                } else {
+                    core::ptr::write_unaligned(dst.add(td) as *mut STI32, d);
+                }
             }
             if p.ImageNameBuffer != 0 && name_bytes != 0 {
                 // The kernel's name points into the same 64-bit buffer.
@@ -1739,8 +1768,8 @@ unsafe extern "C" fn Wow64Manual_NtQuerySystemInformation(a: *mut ULONG) -> NTST
         }
         return St;
     }
-    if Class == 5 as ULONG {
-        // SystemProcessInformation: query the 64-bit list, then lay it out for the caller.
+    if Class == 5 as ULONG || Class == 57 as ULONG {
+        // System(Extended)ProcessInformation: query the 64-bit list, then lay it out for the caller.
         let mut Size64: ULONG = Len32.max(0x4000).saturating_mul(2);
         loop {
             let Tmp = Wow64pIoctlAlloc(Size64 as SIZE_T) as *mut u8;
@@ -1764,6 +1793,7 @@ unsafe extern "C" fn Wow64Manual_NtQuerySystemInformation(a: *mut ULONG) -> NTST
                 Buf32 as *mut u8,
                 if Buf32.is_null() { 0 } else { Len32 as usize },
                 Buf32 as ULONG_PTR as u32,
+                Class == 57 as ULONG,
             );
             Wow64pIoctlFree(Tmp as PVOID);
             if !RetLen32.is_null() {

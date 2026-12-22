@@ -985,13 +985,12 @@ name and were not judged one by one. The other 555:
 | The C is empty, `UNIMPLEMENTED` or a constant too | 404 |
 | Not applicable: another build has the body (29), debug output or asserts (24), i386 kernel only (17), user-mode helper the kernel never calls (13), scanner artefact (12), deliberate on amd64 (4) | 99 |
 | arm64 stub whose arm64 C is a stub too (listed below) | 35 |
-| **Missing work** (listed next) | **17** |
+| **Missing work** at the audit; a row below goes when its fix lands | **17** |
 
 Not covered: a body that does only part of the work, and calls the Rust dropped.
 
 | Missing | What the C does | Owner |
 |---|---|---|
-| `QSI_SystemExtendedProcessInformation`, `QSI_SystemRecommendedSharedDataAlignment` (ex-rust sysinfo.rs) | system information classes 57 and 58 | conformance |
 | `EngCreateWnd` (win32k engwindow.rs) | creates the WNDOBJ a display or OpenGL driver tracks a window with | conformance |
 | `KeSetCurrentIrql` (amd64 kiinit.rs) | writes CR8; one caller, `KiInitializeCpu` | conformance |
 | `MmFreeDriverInitialization` (sysldr.rs) | frees a driver's discardable pages after DriverEntry; `IopInitializeDriverModule` already calls it | conformance |
