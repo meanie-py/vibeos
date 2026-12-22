@@ -1547,6 +1547,11 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   **Fix:** the guestfwd chardevs carry `reconnect-ms=500` (`vibeos-test/src/vm.rs`,
   `guestfwd_chardev`). Tried on the Windows QEMU 11.1.0 against a server that drops the first
   connection: it never came back without the option, and did with it.
+  That alone let a second case through: with the option QEMU connects in the background, and in
+  `20261222-113320-tmU141` (logs in the same folder) all three connections took 31.6 s. The guest
+  had sent its one-shot probes by then, and QEMU drops data for a socket that is not connected. So
+  the harness starts QEMU paused and lets the guest run once every echo server has its connection
+  (`Vm::release_guest`, 90 s at most).
   **Owner:** fex. **Plan:** this entry. **Next:** watch the gates: a rescued run says
   `guestfwd gfN: rescued by reconnect` in its summary.json (the smoke's `net` stage, the gate's
   `smoke:net`). **Done when:** 50 net runs in a row pass.
