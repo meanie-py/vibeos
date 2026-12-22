@@ -27,6 +27,128 @@ pub static mut DeviceInstallListHead: LIST_ENTRY = LIST_ENTRY {
 };
 #[no_mangle]
 pub static mut hDeviceInstallListNotEmpty: HANDLE = core::ptr::null_mut();
+/// Reports on one installer while InstallDevice waits for it, which it does twice and without
+/// a timeout: for the installer to open the pipe (ConnectNamedPipe), then for it to exit. An
+/// installer stuck at either point stops every later device, silently. Not in the C; the
+/// waits themselves are as the C has them.
+struct InstallerWatch {
+    DeviceInstance: PCWSTR,
+    ProcessId: u32,
+    /// The installer's process, then the event that ends the watch.
+    Handles: [HANDLE; 2],
+    Thread: HANDLE,
+}
+
+impl InstallerWatch {
+    const fn new(DeviceInstance: PCWSTR) -> Self {
+        Self {
+            DeviceInstance,
+            ProcessId: 0,
+            Handles: [core::ptr::null_mut(); 2],
+            Thread: core::ptr::null_mut(),
+        }
+    }
+
+    /// `self` must stay where it is until `Stop`: the thread reads it.
+    unsafe fn Start(&mut self, Installer: &PROCESS_INFORMATION) {
+        self.ProcessId = Installer.dwProcessId;
+        let Stop = CreateEventW(core::ptr::null_mut(), TRUE as i32, FALSE as i32, core::ptr::null());
+        if Stop.is_null() {
+            DPRINT1!("No reports on rundll32 pid %lu: error %lu\n", self.ProcessId, GetLastError());
+            return;
+        }
+        self.Handles = [Installer.hProcess, Stop];
+        self.Thread = CreateThread(core::ptr::null_mut(), 0, Some(WatchInstaller),
+                                   self as *mut Self as LPVOID, 0, core::ptr::null_mut());
+        if self.Thread.is_null() {
+            DPRINT1!("No reports on rundll32 pid %lu: error %lu\n", self.ProcessId, GetLastError());
+        }
+    }
+
+    /// Call before the installer's process handle is closed.
+    unsafe fn Stop(&mut self) {
+        if !self.Thread.is_null() {
+            SetEvent(self.Handles[1]);
+            WaitForSingleObject(self.Thread, INFINITE as u32);
+            CloseHandle(self.Thread);
+        }
+        if !self.Handles[1].is_null() {
+            CloseHandle(self.Handles[1]);
+        }
+    }
+}
+
+unsafe extern "system" fn WatchInstaller(Parameter: LPVOID) -> u32 {
+    let Watch = &*(Parameter as *const InstallerWatch);
+    let mut Seconds: u32 = 0;
+    loop {
+        // An installer that has exited wins over a Stop that is also set (lowest index).
+        let Wait = WaitForMultipleObjects(2, Watch.Handles.as_ptr(), FALSE as i32, 30_000);
+        if Wait == WAIT_TIMEOUT as u32 {
+            Seconds += 30;
+            DPRINT1!("Still installing %S after %lu s: waiting for rundll32 pid %lu\n",
+                     Watch.DeviceInstance, Seconds, Watch.ProcessId);
+            ReportThreads(Watch.ProcessId);
+            continue;
+        }
+        let mut ExitCode: u32 = 0;
+        if Wait == WAIT_OBJECT_0 as u32
+            && GetExitCodeProcess(Watch.Handles[0], &mut ExitCode) != 0
+        {
+            DPRINT1!("Installer for %S (pid %lu) exited with 0x%lx\n",
+                     Watch.DeviceInstance, Watch.ProcessId, ExitCode);
+        }
+        return 0;
+    }
+}
+
+/// One line per thread of `ProcessId`. State and wait reason are the kernel's KTHREAD_STATE
+/// (5 = Waiting) and KWAIT_REASON (6 = UserRequest, 13 = WrUserRequest, i.e. waiting for a
+/// window message, 17 = WrLpcReply); a context-switch count that moves means it still runs.
+unsafe fn ReportThreads(ProcessId: u32) {
+    use ntdll_sys::nt;
+    const LENGTH_MISMATCH: i32 = 0xC000_0004u32 as i32;
+
+    let mut Length: u32 = 0x10000;
+    let mut Buffer: *mut c_void;
+    loop {
+        Buffer = HeapAlloc(GetProcessHeap(), 0, Length as SIZE_T).cast();
+        if Buffer.is_null() {
+            return;
+        }
+        let Status = nt::NtQuerySystemInformation(
+            nt::SystemProcessInformation, Buffer.cast(), Length, core::ptr::null_mut());
+        if Status >= 0 {
+            break;
+        }
+        HeapFree(GetProcessHeap(), 0, Buffer as LPVOID);
+        if Status != LENGTH_MISMATCH || Length >= 0x100_0000 {
+            DPRINT1!("NtQuerySystemInformation failed with status 0x%lx\n", Status);
+            return;
+        }
+        Length *= 2;
+    }
+
+    let mut Process = Buffer as *const nt::SYSTEM_PROCESS_INFORMATION;
+    loop {
+        if (*Process).UniqueProcessId as usize == ProcessId as usize {
+            let Threads = Process.add(1) as *const nt::SYSTEM_THREAD_INFORMATION;
+            for i in 0..(*Process).NumberOfThreads as usize {
+                let Thread = &*Threads.add(i);
+                DPRINT1!("  tid %lu state=%lu wait=%lu switches=%lu start=%p\n",
+                         Thread.ClientId.UniqueThread as usize as u32, Thread.ThreadState,
+                         Thread.WaitReason, Thread.ContextSwitches, Thread.StartAddress);
+            }
+            break;
+        }
+        if (*Process).NextEntryOffset == 0 {
+            break;
+        }
+        Process = Process.byte_add((*Process).NextEntryOffset as usize);
+    }
+    HeapFree(GetProcessHeap(), 0, Buffer as LPVOID);
+}
+
 // The C declares a LOCAL of the same name as a module global here and relies on C's
 // shadowing; Rust forbids a let binding shadowing a static. Renamed the LOCAL only, so
 // every use in this function still means the local, exactly as the C does.
@@ -39,6 +161,7 @@ unsafe extern "C" fn InstallDevice(DeviceInstance: PCWSTR, ShowWizard: u32) -> u
     let mut hPipe: *mut core::ffi::c_void = INVALID_HANDLE_VALUE;
     let mut Environment: LPVOID = core::ptr::null_mut();
     let mut ProcessInfo: PROCESS_INFORMATION = core::mem::zeroed();
+    let mut Watch = InstallerWatch::new(DeviceInstance);
     let mut StartupInfo: STARTUPINFOW = core::mem::zeroed();
     let mut RandomUuid: [u8; 16] = [0; 16];
     let mut DeviceKey: HKEY = core::ptr::null_mut();
@@ -158,6 +281,7 @@ unsafe extern "C" fn InstallDevice(DeviceInstance: PCWSTR, ShowWizard: u32) -> u
                         DPRINT1!("CreateProcessAsUserW failed with error %u\n", GetLastError());
                         DeviceInstalled = FALSE;
                     } else {
+                        Watch.Start(&ProcessInfo);
                         if ConnectNamedPipe(hPipe, core::ptr::null_mut()) == 0
                         {
                             if GetLastError() != ERROR_PIPE_CONNECTED
@@ -204,6 +328,7 @@ unsafe extern "C" fn InstallDevice(DeviceInstance: PCWSTR, ShowWizard: u32) -> u
                     DPRINT1!("CreateProcessW failed with error %u\n", GetLastError());
                     DeviceInstalled = FALSE;
                 } else {
+                    Watch.Start(&ProcessInfo);
                     if ConnectNamedPipe(hPipe, core::ptr::null_mut()) == 0
                     {
                         if GetLastError() != ERROR_PIPE_CONNECTED
@@ -257,6 +382,7 @@ unsafe extern "C" fn InstallDevice(DeviceInstance: PCWSTR, ShowWizard: u32) -> u
         DestroyEnvironmentBlock(Environment);
     }
 
+    Watch.Stop();
     if !ProcessInfo.hProcess.is_null() {
         CloseHandle(ProcessInfo.hProcess);
     }

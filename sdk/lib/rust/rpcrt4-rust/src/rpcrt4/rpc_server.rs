@@ -530,6 +530,51 @@ unsafe extern "C" fn process_bind_packet(conn: *mut RpcConnection, hdr: *mut Rpc
     return status;
 }
 
+/// Not in the C, whose only trace of a server routine that raised is a WARN that is off by
+/// default: the client sees a bare status and nothing names the server. Says which process,
+/// call and instruction, whenever a call faults. It must not take the loader lock (the
+/// faulting call may have left it held, and the client still needs its reply), so the module
+/// comes from the memory manager: `module` + (`rip` - `base`) is what to symbolize.
+unsafe fn report_server_fault(record: &ntdll_sys::nt::EXCEPTION_RECORD, conn: *mut RpcConnection, proc_num: ::core::ffi::c_uint) {
+    use ntdll_sys::nt;
+    #[repr(C)]
+    struct SectionName { name: nt::UNICODE_STRING, text: [u16; 260] }
+
+    let process = -1isize as nt::HANDLE;
+    let rip = record.ExceptionAddress;
+    let mut region: nt::MEMORY_BASIC_INFORMATION = core::mem::zeroed();
+    let mut module: SectionName = core::mem::zeroed();
+    if nt::NtQueryVirtualMemory(process, rip, nt::MemoryBasicInformation,
+            addr_of_mut!(region).cast(), core::mem::size_of_val(&region) as _, core::ptr::null_mut()) < 0
+    {
+        region.AllocationBase = core::ptr::null_mut();
+    }
+    if nt::NtQueryVirtualMemory(process, rip, nt::MemorySectionName,
+            addr_of_mut!(module).cast(), core::mem::size_of_val(&module) as _, core::ptr::null_mut()) < 0
+    {
+        module.name = core::mem::zeroed();
+    }
+    // An access violation's parameters are { 0 read / 1 write / 8 execute, address }.
+    let (access, address) = if record.NumberParameters >= 2 {
+        (record.ExceptionInformation[0], record.ExceptionInformation[1])
+    } else {
+        (0, 0)
+    };
+    win32macros_rust::dprint::DbgPrint(
+        c"[RPC-FAULT] server pid %u image=%wZ interface=%s ProcNum=%u code=0x%08lx access=%u address=%p rip=%p base=%p module=%wZ\n".as_ptr(),
+        GetCurrentProcessId(),
+        addr_of!((*(*nt::NtCurrentPeb()).ProcessParameters).ImagePathName),
+        debugstr_guid(addr_of!((*conn).ActiveInterface.SyntaxGUID)),
+        proc_num,
+        record.ExceptionCode,
+        access as u32,
+        address as *const c_void,
+        rip,
+        region.AllocationBase,
+        addr_of!(module.name),
+    );
+}
+
 unsafe extern "C" fn process_request_packet(conn: *mut RpcConnection, hdr: *mut RpcPktRequestHdr, msg: *mut RPC_MESSAGE) -> RPC_STATUS {
     let mut status: RPC_STATUS = 0;
     let mut response: *mut RpcPktHdr = core::ptr::null_mut();
@@ -602,12 +647,21 @@ unsafe extern "C" fn process_request_packet(conn: *mut RpcConnection, hdr: *mut 
     RPCRT4_SetThreadCurrentCallHandle(((*msg).Handle).cast());
     // __TRY { func(msg) } __EXCEPT_ALL: a server routine that raises becomes a fault PDU
     // sent back to the client, not an unhandled exception on the server's pool thread.
-    let caught = ntdll_sys::seh::try_except_all(|| {
-        if func.is_some() {
-            (func.unwrap_unchecked())(msg as PRPC_MESSAGE);
-        }
-    });
+    let mut record: ntdll_sys::nt::EXCEPTION_RECORD = core::mem::zeroed();
+    let caught = ntdll_sys::seh::try_except(
+        &mut record,
+        |_| {
+            if func.is_some() {
+                (func.unwrap_unchecked())(msg as PRPC_MESSAGE);
+            }
+        },
+        |record, pointers| {
+            *record = *(*(pointers as *const ntdll_sys::nt::EXCEPTION_POINTERS)).ExceptionRecord;
+            ntdll_sys::seh::EXCEPTION_EXECUTE_HANDLER
+        },
+    );
     if let Err(code) = caught {
+        report_server_fault(&record, conn, (*msg).ProcNum);
         let code = code as RPC_STATUS;
         WARN!("exception caught with code 0x%08lx = %ld\n", code, code);
         exception = (TRUE) as BOOL;
