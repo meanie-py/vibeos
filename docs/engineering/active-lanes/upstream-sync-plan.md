@@ -456,7 +456,8 @@ is a lead.
       rest of 37986cf6e6, 2324a9e888, with the cleanups that depend on it (ef45d475c5,
       2136695aef, dd5470a366, e9abfe53ef). The NLS system calls are stubs in ntdll here, and
       the kernel does not have them.
-    - For the user to decide: 2ef7a87bd2 makes Pacific time the default zone; ours is Greenwich.
+    - Decided by the user 2026-12-22, not upstream's way: 2ef7a87bd2 makes Pacific time the
+      default zone; ours is UTC on the live CD and on every install (`utc-default`).
     - Nothing to port: 995c7663fb and b300d75d2b (MSVC-only ARM64 msvcrt assembly).
     - Not built here, so not synced: ed501b191a, b77e6ea766 and ec1f4c06a9 (acpi_new, the uACPI
       driver; ours is older than all three). f963749e5e (VGA text-mode bootvid) is a new driver

@@ -1409,6 +1409,14 @@ The committed home for open bugs (was: agent MEMORY.md, which other agents never
 Field-manual § pointers hold the full writeups. **Update on state change.**
 Each open entry ends with its owner, plan, next step and done-criterion.
 
+- **UTC default: two install paths not exercised (OPEN, filed 2026-12-22 by upstream-sync).** The
+  default zone is UTC since `1022c49b704`. An unattended UEFI install was read back from its disk
+  (`20261222-122447-tBPCMP`: `TimeZoneKeyName` "UTC", `Bias` 0). Nobody has clicked through the
+  time zone page of the interactive setup wizard, whose fallback zone changed in the same commit
+  (syssetup `wizard.rs`), and no BIOS install has run with it.
+  **Owner:** upstream-sync. **Plan:** this entry. **Next:** run `install-smoke --arch amd64-bios`,
+  then an install without `unattend.inf` as far as that page. **Done when:** the page opens on UTC
+  and both disks' SYSTEM hives say UTC.
 - **i386 `d3d8thk.dll` cannot bind: every export forwards to `_gdi32.DdEntryN` (OPEN, filed
   2026-12-22 by research).** spec2def writes the .def's forwarders undecorated
   (`OsThunkD3dContextCreate=gdi32.DdEntry1`) and i386 lld prefixes the whole target with `_`, so

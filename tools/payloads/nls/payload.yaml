@@ -7,7 +7,7 @@ name: nls
 description: NLS conformance tests, 64-bit and 32-bit
 arches: [amd64]
 
-build_hint: 'VIBEOS_PAYLOAD= ./vibeos-cli build --arch i386 --test-tree --apitests --winetests kernel32 && bash tools/payloads/apitest/build.sh {arch} && VIBEOS_PAYLOAD=nls ./vibeos-cli build --arch {arch} --apitests --winetests kernel32'
+build_hint: 'VIBEOS_PAYLOAD= ./vibeos-cli build --arch i386 --test-tree --apitests --winetests "kernel32 ntdll" && bash tools/payloads/apitest/build.sh {arch} && VIBEOS_PAYLOAD=nls ./vibeos-cli build --arch {arch} --apitests --winetests kernel32'
 
 binaries:
   - src: tools/payloads/apitest/apitest-sweep-{arch}.exe
