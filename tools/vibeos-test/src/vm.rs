@@ -447,6 +447,12 @@ pub struct VmConfig {
     #[serde(default)]
     pub required_milestones: Vec<String>,
 }
+/// The host side of one guestfwd. Windows' localhost relay sometimes accepts QEMU's connection
+/// and drops it without it ever reaching the listener in WSL. QEMU connects once, at launch, so
+/// that guestfwd was dead for the whole boot; `reconnect-ms` makes it try again.
+fn guestfwd_chardev(id: &str, host: &str, port: u16) -> String {
+    format!("socket,id={id},host={host},port={port},server=off,reconnect-ms=500")
+}
 struct EchoServer {
     stop: Arc<AtomicBool>,
     thread: Option<thread::JoinHandle<()>>,
@@ -955,10 +961,7 @@ impl Vm {
                 .live_log
                 .with_file_name(format!("{}_echo-{id}.log", self.config.arch));
             let server = EchoServer::new(&log)?;
-            echo.extend([
-                "-chardev".into(),
-                format!("socket,id={id},host={host},port={},server=off", server.port),
-            ]);
+            echo.extend(["-chardev".into(), guestfwd_chardev(&id, &host, server.port)]);
             self.echo.push(server);
         }
         let mut cmd = vec![
@@ -2637,6 +2640,13 @@ fn monitor_words(body: &str) -> Vec<u64> {
 #[cfg(test)]
 mod echo_log_tests {
     use super::*;
+
+    #[test]
+    fn a_guestfwd_reconnects_when_its_connection_is_dropped() {
+        let arg = guestfwd_chardev("gf2", "127.0.0.1", 34369);
+        assert!(arg.starts_with("socket,id=gf2,host=127.0.0.1,port=34369,server=off"), "{arg}");
+        assert!(arg.contains(",reconnect-ms="), "{arg}");
+    }
 
     #[test]
     fn the_echo_log_records_both_directions_of_a_round_trip() {
