@@ -3550,15 +3550,28 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   without it). In its RAM the test's child waits in kernel32's console connect, and csrss tid 508
   sits in ConSrvConnect > ConSrvAllocateConsole > ConSrvInitConsole on an event never set.
   Evidence: `~/vibeos-rust-staging/fresh-eyes/MJ2Jzi/` (ram.bin, threads.txt, mj.py).
-  **Not explained, no dump:** 20261221-165628-IwxiJy (`class`, 2 vCPUs) ends right after a
-  process's two CSRSRV connects, as MJ2Jzi does, so probably the same bug; master's
-  20261221-194333-cB92CS (`input`, 2 vCPUs) does not show that ending. Neither can be proven.
+  **Not explained, no dump:** 20261221-165628-IwxiJy (`class`, 2 vCPUs) and master's
+  20261221-194333-cB92CS (`input`, 2 vCPUs). Both logs end while umpnpmgr is installing drivers
+  (at ACPI\FixedButton and ACPI\PNP0303), before the sweeper starts a suite, so they may be the
+  setup stall below instead of this hang.
   A stall now ends the lane after 5 minutes (`progress_stall_secs`), and `hang-cpustate.txt`
   lists every thread with its state, wait objects, timer and run-queue place
   (`vibeos-test/src/thread_dump.rs`); `VIBEOS_HOLD_ON_HANG=<secs>` keeps the VM. Evidence, with
   the guest's RAM: `~/vibeos-rust-staging/research/wow64-native-compare-20261221/`.
   **Owner:** research. **Next:** keep the two unexplained sightings open until the wow64-wine
   lane has run clean for a while; the next one leaves a thread dump.
+
+- **LiveCD setup never finishes: a driver installer stops for good (OPEN, 2026-12-22, rare).**
+  20261222-032116-APxymG (wow64-wine, amd64, 2 vCPUs, commit 1986796a628, has the console fix).
+  umpnpmgr waits for its rundll32 (ClientSideInstall, ACPI\ACPI0010) to exit; that process's
+  one thread waits, with no timeout, on an event nobody sets, its switch count fixed at 198 from
+  30 s to 300 s. setup.exe waits behind it, and so does every payload that waits for setup.
+  Ruled out there: the LsarOpenPolicy lock leak (its fix is in the build), snapshot restore.
+  Not known: whose event it is, and whether it is the older Root\RamDisk stall too.
+  Evidence: `~/vibeos-rust-staging/research/sweeper-stall-20261222/`, and
+  `~/vibeos-rust-staging/fresh-eyes/setup-stall/findings.md`.
+  **Owner:** research. **Next:** catch one with its RAM saved (branch `stall-ram`), then read
+  rundll32's user stack. **Done when:** the event's owner is known and the cause fixed.
 
   The previous entry here claimed the cluster was a 120s `WaitForSingleObject` failing to
   expire, and unified it with the winlogon hang as one kernel bug. **One isolated boot
