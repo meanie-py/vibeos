@@ -1,4 +1,5 @@
 use ntkrnl_sys::driver_ddk::*;
+use crate::object::{UserHeapAlloc, UserHeapFree};
 use win32k_sys::win32k::*;
 use ntkrnl_sys::ddk::{KeAttachProcess, KeDetachProcess, KeInitializeEvent, MmMapViewOfSection, MmUnmapViewOfSection, ObCloseHandle, ObCreateObject, ObFindHandleForObject, ObOpenObjectByName, ObOpenObjectByPointer, ObReferenceObjectByHandle, ObReferenceObjectSafe, PsGetCurrentProcessId, PsGetCurrentProcessSessionId, PsGetCurrentProcessWin32Process, PsGetCurrentThreadId, PsGetCurrentThreadWin32Thread, PsGetProcessWin32Process, PsSetThreadWin32Thread, RtlAllocateHeap, RtlEqualUnicodeString, RtlGetVersion, RtlInitUnicodeString, RtlQueryRegistryValues, ZwAllocateVirtualMemory, ZwDuplicateObject, ZwFreeVirtualMemory};
 use ntkrnl_sys::ddk::{ExAllocatePoolWithTag, ExFreePoolWithTag, KeSetEvent, RtlFreeHeap};
@@ -293,14 +294,6 @@ unsafe fn RemoveEntryList(entry: PLIST_ENTRY) {
 }
 
 // --- Heap allocation inlines (usrheap.h / desktop.h) ---
-#[inline(always)]
-unsafe fn UserHeapAlloc(Bytes: usize) -> PVOID {
-    RtlAllocateHeap(GlobalUserHeap, HEAP_NO_SERIALIZE, Bytes as SIZE_T)
-}
-#[inline(always)]
-unsafe fn UserHeapFree(lpMem: *mut c_void) -> u8 {
-    RtlFreeHeap(GlobalUserHeap, HEAP_NO_SERIALIZE, lpMem)
-}
 #[inline(always)]
 unsafe fn DesktopHeapAlloc(Desktop: PDESKTOP, Bytes: usize) -> PVOID {
     RtlAllocateHeap((*Desktop).pheapDesktop as PVOID, HEAP_NO_SERIALIZE, Bytes as SIZE_T)
@@ -3594,7 +3587,7 @@ unsafe fn IntMapDesktopView(pdesk: PDESKTOP) -> NTSTATUS {
         return Status;
     }
 
-    HeapMapping = UserHeapAlloc(core::mem::size_of::<DesktopHeapMapping>()) as PW32HEAP_USER_MAPPING;
+    HeapMapping = UserHeapAlloc(core::mem::size_of::<DesktopHeapMapping>() as SIZE_T) as PW32HEAP_USER_MAPPING;
     if HeapMapping == core::ptr::null_mut() {
         MmUnmapViewOfSection(PsGetCurrentProcess() as _, UserBase);
         return STATUS_NO_MEMORY;

@@ -107,20 +107,13 @@ unsafe fn IsRegItem_2(pidl: PCUITEMID_CHILD, clsid: *const GUID) -> bool {
     // own `IsRegItem_2_body` doing the identical comparison for the identical C++ overload).
     // `cpp_com_iid_equal`'s `REFIID` is `com_sys::_GUID`-based; `CLSID` here (from the island via
     // `ntdll_sys::nt`) is a different nominal GUID type of the same ABI shape -- `.cast()`.
-    !pClass.is_null() && cpp_com_iid_equal(pClass.cast(), clsid.cast())
+    !pClass.is_null() && cpp_com_iid_equal(pClass, clsid)
 }
 unsafe extern "C" fn MarkAsCommonItem(pidl: LPITEMIDLIST) {
     (*((*pidl).mkid.abID.as_ptr() as *mut PIDLDATA)).type_ |= PT_FS_COMMON_FLAG as BYTE;
 }
 
-#[inline]
-unsafe fn cpp_com_iid_equal(left: REFIID, right: REFIID) -> bool {
-    !left.is_null() && !right.is_null()
-        && (*left).Data1 == (*right).Data1
-        && (*left).Data2 == (*right).Data2
-        && (*left).Data3 == (*right).Data3
-        && (*left).Data4 == (*right).Data4
-}
+use crate::prelude::cpp_com_iid_equal;
 
 extern "C" {
     pub static IID_IUnknown: IID;

@@ -67,6 +67,72 @@ def test_a_dead_ifndef_reactos_case_arm_is_dropped(tmp_path):
     assert port._drop_dead_arms(rs, c) == []
 
 
+_PREATTACH_C = (
+    "BOOL WINAPI DllMain(HINSTANCE h, DWORD reason, LPVOID r)\n{\n    switch (reason)\n    {\n"
+    "#ifndef __REACTOS__\n        case DLL_WINE_PREATTACH:\n            return FALSE;\n#endif\n"
+    "        case DLL_PROCESS_ATTACH:\n            hInst = h;\n    }\n    return TRUE;\n}\n"
+)
+
+
+def test_a_dropped_arms_gate_goes_with_it(tmp_path):
+    # mstask: the Wine-only arm went, its `#[cfg(any())]` stayed and gated DLL_PROCESS_ATTACH.
+    c = tmp_path / "m.c"
+    c.write_text(_PREATTACH_C)
+    rs = tmp_path / "m.rs"
+    rs.write_text(
+        "fn DllMain(reason: DWORD) -> BOOL {\n    match reason {\n"
+        "        #[cfg(not(__REACTOS__))]\n        DLL_WINE_PREATTACH => return FALSE,\n"
+        "        DLL_PROCESS_ATTACH => {\n            hInst = h;\n        }\n"
+        "        _ => {}\n    }\n    return TRUE;\n}\n"
+    )
+    assert port._reactos_gates(rs) == 1
+    assert port._drop_dead_arms(rs, c) == ["DLL_WINE_PREATTACH"]
+    out = rs.read_text()
+    assert "match reason {\n        DLL_PROCESS_ATTACH => {" in out and "cfg" not in out
+    port._refuse_gated_live_arms(rs, c)
+
+
+@pytest.mark.parametrize(
+    "attrs",
+    [
+        "#[cfg(any())] /* C: #ifndef __REACTOS__ */\n",
+        "#[allow(unreachable_code)]\n        #[cfg(any())]\n",
+        "#[cfg(any())]\n        // prefer native version\n",
+        '#[cfg(all(\n            target_arch = "x86",\n            not(test)\n        ))]\n',
+        "#[allow(unreachable_patterns)] // Wine only\n",
+    ],
+)
+def test_a_dropped_arm_takes_every_attribute_with_it(tmp_path, attrs):
+    c = tmp_path / "m.c"
+    c.write_text(_PREATTACH_C)
+    rs = tmp_path / "m.rs"
+    before = "        // the live comment of the match\n        A => {}\n"
+    after = "        DLL_PROCESS_ATTACH => {\n            hInst = h;\n        }\n"
+    rs.write_text(
+        f"    match reason {{\n{before}        {attrs}        DLL_WINE_PREATTACH => return FALSE,\n{after}    }}\n"
+    )
+    assert port._drop_dead_arms(rs, c) == ["DLL_WINE_PREATTACH"]
+    assert rs.read_text() == f"    match reason {{\n{before}{after}    }}\n"
+
+
+def test_a_gate_on_a_case_the_c_compiles_is_refused(tmp_path):
+    c = tmp_path / "m.c"
+    c.write_text(_PREATTACH_C)
+    rs = tmp_path / "m.rs"
+    gated = (
+        "    match reason {{\n        #[cfg(any())] /* C: #ifndef __REACTOS__ */\n"
+        "        {} => {{}}\n{}"
+    )
+    rs.write_text(gated.format("DLL_PROCESS_ATTACH", ""))
+    with pytest.raises(port.PortError, match=r"m\.rs:3: DLL_PROCESS_ATTACH"):
+        port._refuse_gated_live_arms(rs, c)
+    rs.write_text(gated.format("DLL_WINE_PREATTACH", ""))
+    port._refuse_gated_live_arms(rs, c)
+    # The dead half of an #ifdef pair: the live half is there too.
+    rs.write_text(gated.format("DLL_PROCESS_ATTACH", "        DLL_PROCESS_ATTACH => {}\n"))
+    port._refuse_gated_live_arms(rs, c)
+
+
 def test_a_translations_own_wine_debug_channel_storage_is_dropped(tmp_path):
     rs = tmp_path / "security.rs"
     rs.write_text(
@@ -1342,7 +1408,8 @@ def test_reactos_gates_are_settled_to_the_live_arm(tmp_path):
     for live in ("live1()", "live2()", "live3()", "keep()"):
         assert live in out
     assert "wine1" not in out and "wine3" not in out
-    assert "#[cfg(any())]\n    wine2();" in out and "#[cfg(any())]\n    {\n        wine4();" in out
+    gate = "#[cfg(any())] /* C: #ifndef __REACTOS__ */"
+    assert f"{gate}\n    wine2();" in out and f"{gate}\n    {{\n        wine4();" in out
     assert 'feature = "reactos"' not in out
 
 
