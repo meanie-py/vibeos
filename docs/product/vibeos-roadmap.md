@@ -3610,6 +3610,14 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   --ignore-quarantine`, which implies `--no-quarantine`) exist so that reproducing a
   quarantined wedge does not mean hand-editing the file that records it.
 
+- **`user32 edit` in the wow64-wine lane: a paste sometimes comes back empty (OPEN, rare).**
+  `edit.c:3285: Unexpected len 0 in edit`, one failure per bad run, and it fails the lane because
+  `edit` is on the ratchet. 1 of the 19 runs since 2026-12-21 08:02 (20261222-002648-nnpThx);
+  all four gate lanes kept from the evening before had it, cause of the change unknown. The test
+  already retries WM_PASTE. Not diagnosed. EDIT_WM_Paste (user32-rust controls/edit.rs) ignores
+  whether OpenClipboard succeeded, like the C, so another process holding the clipboard would look
+  like this. **Next:** print OpenClipboard's result and the holder there, then repeat the subtest.
+  **Owner:** none.
 - **ONE-vCPU STARVATION: new processes start up to 98 s late (2026-12-21, OPEN).** With six
   processes looping AllocConsole/FreeConsole at `--smp 1` (`--payload constorm`), later ones do
   not reach their first line for 20-98 s, and the parent's own 20 s timer fires as late. Those
