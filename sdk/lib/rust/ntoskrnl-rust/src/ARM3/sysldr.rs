@@ -1265,7 +1265,39 @@ unsafe fn MiBuildImportsForBootDrivers() -> NTSTATUS {
     STATUS_SUCCESS
 }
 
-unsafe fn MiLocateKernelSections(_ldr_entry: *mut LDR_DATA_TABLE_ENTRY) {
+/// Remember where the kernel's resources and pool code are. A bugcheck later makes the
+/// resources writable, to format the bugcheck text in place.
+unsafe fn MiLocateKernelSections(ldr_entry: *mut LDR_DATA_TABLE_ENTRY) {
+    extern "system" {
+        fn RtlImageNtHeader(base: PVOID) -> PVOID;
+    }
+    let base = (*ldr_entry).DllBase as ULONG_PTR;
+    let nt_headers = RtlImageNtHeader(base as PVOID) as PIMAGE_NT_HEADERS;
+    let sections = (core::ptr::addr_of!((*nt_headers).OptionalHeader) as *const u8)
+        .add((*nt_headers).FileHeader.SizeOfOptionalHeader as usize)
+        as PIMAGE_SECTION_HEADER;
+    for i in 0..(*nt_headers).FileHeader.NumberOfSections as usize {
+        let section = sections.add(i);
+        let size = core::cmp::max((*section).SizeOfRawData, (*section).Misc.VirtualSize) as ULONG_PTR;
+        let start = base + (*section).VirtualAddress as ULONG_PTR;
+        let name: [u8; 8] = core::ptr::read(core::ptr::addr_of!((*section).Name) as *const [u8; 8]);
+        // The C compares only as many bytes as it shows here.
+        if name.starts_with(b".rsr") {
+            let page = PAGE_SIZE as ULONG_PTR;
+            MiKernelResourceStartPte = MiAddressToPte(start as PVOID);
+            MiKernelResourceEndPte =
+                MiAddressToPte(((start + size + page - 1) & !(page - 1)) as PVOID);
+        } else if name == *b"POOLCODE" {
+            ExPoolCodeStart = start;
+            ExPoolCodeEnd = start + size;
+        } else if name.starts_with(b"POOLMI") {
+            MmPoolCodeStart = start;
+            MmPoolCodeEnd = start + size;
+        } else if name == *b"MISYSPTE" {
+            MmPteCodeStart = start;
+            MmPteCodeEnd = start + size;
+        }
+    }
 }
 
 #[no_mangle]
@@ -1423,12 +1455,47 @@ pub unsafe extern "system" fn MiInitializeLoadedModuleList(loader_block: *mut LO
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn MmChangeKernelResourceSectionProtection(_protection_mask: ULONG_PTR) -> BOOLEAN {
-    0u8
+pub unsafe extern "system" fn MmChangeKernelResourceSectionProtection(protection_mask: ULONG_PTR) -> BOOLEAN {
+    // arm64 keeps its image pages as mapped; see MiWriteProtectSystemImage.
+    #[cfg(target_arch = "aarch64")]
+    {
+        let _ = protection_mask;
+        0
+    }
+    #[cfg(not(target_arch = "aarch64"))]
+    {
+        let (start, end) = (MiKernelResourceStartPte, MiKernelResourceEndPte);
+        // NULL: made writable for good.
+        if start.is_null() || end.is_null() {
+            return 0;
+        }
+        // Mapped by a large page: no PTEs to change. (ntkrnl_sys's MI_IS_PHYSICAL_ADDRESS
+        // tests the nonpaged pool range, not this.)
+        const LARGE_PAGE: ULONG_PTR = 1 << 7;
+        if (*MiAddressToPde(MiPteToAddress(start))).Long as ULONG_PTR & LARGE_PAGE != 0 {
+            return 0;
+        }
+        let writable = protection_mask == MM_READWRITE as ULONG_PTR;
+        let mut pte = start;
+        while pte < end {
+            let mut temp = *pte;
+            temp.set_write(writable);
+            super::section::MI_UPDATE_VALID_PTE(pte, temp);
+            pte = pte.add(1);
+        }
+        // This CPU only, as in the C: in a bugcheck the others no longer answer.
+        KeFlushCurrentTb();
+        1
+    }
 }
 
 #[no_mangle]
 pub unsafe extern "system" fn MmMakeKernelResourceSectionWritable() {
+    if MmChangeKernelResourceSectionProtection(MM_READWRITE as ULONG_PTR) != 0 {
+        // Forget the section, so nothing makes it read-only again.
+        MiKernelResourceStartPte = core::ptr::null_mut();
+        MiKernelResourceEndPte = core::ptr::null_mut();
+    }
 }
 
 unsafe fn MiUseLargeDriverPage(
