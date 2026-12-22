@@ -85,9 +85,7 @@ impl VersionHistory {
             .collect();
         // Each path's Git queries are independent. Bound concurrency rather than
         // spawning one process per path or serializing every cold cache miss.
-        let pool = rayon::ThreadPoolBuilder::new()
-            // At most 8, and never past the run's granted width (main's pool_width).
-            .num_threads(rayon::current_num_threads().min(8))
+        let pool = crate::width::pool(8)
             .build()
             .map_err(|e| format!("version history: worker pool: {e}"))?;
         let rows: Result<Vec<_>, String> = pool.install(|| {
