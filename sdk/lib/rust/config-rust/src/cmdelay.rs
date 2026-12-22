@@ -49,7 +49,7 @@ pub static CMDELAY_CONTROL_VECTOR: ntkrnl_sys::SubVector<1> =
 
 // CMP_ASSERT_KCB_LOCK is a macro in C. With NDEBUG it's a no-op.
 #[inline]
-unsafe fn CMP_ASSERT_KCB_LOCK(_Kcb: PCM_KEY_CONTROL_BLOCK) {}
+fn CMP_ASSERT_KCB_LOCK(_Kcb: PCM_KEY_CONTROL_BLOCK) {}
 
 extern "C" {
     fn ExInitializeWorkItem(
