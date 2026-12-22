@@ -35,7 +35,7 @@ pub const EARLY_SOURCE_CHECKS: [&str; 9] = [
 ];
 
 /// Post-link plugins, in stage order (`rustlints.BINARY_RULES`).
-pub const BINARY_RULES: [&str; 11] = [
+pub const BINARY_RULES: [&str; 12] = [
     "freeldr_size",
     "scan_ud2",
     "sacred_primitives",
@@ -47,6 +47,7 @@ pub const BINARY_RULES: [&str; 11] = [
     "scan_xchg_ebx_deref",
     "scan_unresolved_imports",
     "boot_drivers_installed",
+    "wow64_layer_binding",
 ];
 
 /// Post-link rules that run ONLY in `check --strict --scope arch` (the gate's arch lint lane),
@@ -65,8 +66,9 @@ const STRICT_BINARY_WIDTH: usize = 4;
 /// FAILS on them instead of warning (the Python door's ALWAYS_STRICT_BINARY, which the port
 /// dropped). freeldr_size: an image over MAX_FREELDR_PE_SIZE bug-checks every BIOS boot;
 /// boot_drivers_installed: an uncopied boot-start driver stops the installed disk's first
-/// boot at a message box.
-const ALWAYS_STRICT_BINARY: [&str; 2] = ["freeldr_size", "boot_drivers_installed"];
+/// boot at a message box; wow64_layer_binding: every 32-bit program dies at start.
+const ALWAYS_STRICT_BINARY: [&str; 3] =
+    ["freeldr_size", "boot_drivers_installed", "wow64_layer_binding"];
 
 /// A finished process, as the verdict protocol carries it.
 #[derive(Clone, Debug, PartialEq)]

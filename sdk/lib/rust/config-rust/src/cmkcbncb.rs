@@ -30,6 +30,7 @@ use ntkrnl_sys::ddk::{
 use core::ffi::c_void;
 
 use ntkrnl_sys::opaque_ptr;
+use crate::cmapi::{KEY_HIVE_ENTRY, KEY_HIVE_EXIT};
 use crate::inlines::{HvGetCell, HvReleaseCell};
 // Type alias: bindgen renames the hash-table entry struct, but the C source
 // uses an internal alias `CmpHashTableEntry` for the same type.
@@ -901,11 +902,12 @@ pub unsafe extern "system" fn CmpConstructName(Kcb: PCM_KEY_CONTROL_BLOCK) -> PU
             (*nb).__bindgen_anon_1.__bindgen_anon_1.NameLength,
             (*nb).Compressed != 0,
         );
-        // Preserve the cached spelling for roots, mounts and deleted keys.
+        // Preserve the cached spelling for roots, mounts and deleted keys: a hive
+        // root's own cell does not hold the name the hive is mounted under.
         // Live cells carry their own compression flag, which need not agree
         // with the cache encoding of a Latin-1 name.
         let (source, stored, compressed) =
-            if ((*MyKcb).__bindgen_anon_5.Flags() & 3) != 0 || KeyNode.is_null() {
+            if ((*MyKcb).__bindgen_anon_5.Flags() & (KEY_HIVE_ENTRY | KEY_HIVE_EXIT)) != 0 || KeyNode.is_null() {
                 (
                     core::ptr::addr_of!((*nb).__bindgen_anon_1.__bindgen_anon_1.Name).cast::<u8>(),
                     (*nb).__bindgen_anon_1.__bindgen_anon_1.NameLength,

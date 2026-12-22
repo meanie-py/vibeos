@@ -21,9 +21,10 @@
  *              foreground: the shown desktop keeps its own, and the hidden one has none.
  *
  * "deleted":   the window becomes foreground while a third desktop has the input, so its queue is
- *              recorded there. That desktop is then deleted, and the window is activated. win32k
- *              must not follow the record to freed memory. Only a boot with the tripwire
- *              SPECIALPOOL=* is sure to catch that; without it this checks the activation.
+ *              recorded there. That desktop's last handle here is then closed, and the window is
+ *              activated. win32k must not follow the record to freed memory. For now this checks
+ *              the activation only: win32k leaks a handle to every desktop it shows, so the
+ *              desktop is not deleted (roadmap, "A desktop that has been shown is never deleted").
  */
 #include <windows.h>
 
