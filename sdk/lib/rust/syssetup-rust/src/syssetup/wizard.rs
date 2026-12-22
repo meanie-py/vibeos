@@ -2311,12 +2311,15 @@ unsafe extern "C" fn DestroyTimeZoneList(SetupData: PSETUPDATA) {
 
     (*SetupData).TimeZoneListTail = core::ptr::null_mut();
 }
-unsafe extern "C" fn ShowTimeZoneList(hwnd: HWND, SetupData: PSETUPDATA, mut dwEntryIndex: DWORD) {
+/// The default zone is UTC on every install, whatever the language: its `Index` in hivetz.inf.
+const UTC_ZONE_INDEX: DWORD = 1043;
+
+// `dwEntryIndex` is a zone's `Index`. The C first looked it up as a language ID (tzlib's
+// GetTimeZoneListIndex), so 1043, UTC, came out as 0x413, Dutch, and Amsterdam.
+unsafe extern "C" fn ShowTimeZoneList(hwnd: HWND, SetupData: PSETUPDATA, dwEntryIndex: DWORD) {
     let mut Entry: PTIMEZONE_ENTRY;
     let mut dwIndex: DWORD = 0;
     let mut dwCount: DWORD;
-
-    GetTimeZoneListIndex(&mut dwEntryIndex);
 
     Entry = (*SetupData).TimeZoneListHead;
     while !Entry.is_null() {
@@ -2537,19 +2540,15 @@ unsafe extern "system" fn DateTimePageDlgProc(
                         && HasDaylightSavingTime(Entry),
                 );
             } else {
-                /* Get the default time zone index from the registry */
-                let mut dwEntryIndex: DWORD = (1 as i32).wrapping_neg() as u32;
-                GetTimeZoneListIndex(&mut dwEntryIndex);
-
                 ShowTimeZoneList(
                     GetDlgItem(hwndDlg, (IDC_TIMEZONELIST) as i32),
                     SetupData,
-                    (1 as i32).wrapping_neg() as u32,
+                    UTC_ZONE_INDEX,
                 );
 
                 /* Set the auto-daylight checkbox based on whether
                  * the selected timezone observes DST */
-                UpdateAutoDaylightCheckbox(hwndDlg, GetSelectedTimeZoneEntry(SetupData, dwEntryIndex));
+                UpdateAutoDaylightCheckbox(hwndDlg, GetSelectedTimeZoneEntry(SetupData, UTC_ZONE_INDEX));
             }
         }
 
@@ -2664,19 +2663,15 @@ unsafe extern "system" fn DateTimePageDlgProc(
                         && HasDaylightSavingTime(Entry),
                 );
             } else {
-                /* Get the default time zone index from the registry */
-                let mut dwEntryIndex: DWORD = (1 as i32).wrapping_neg() as u32;
-                GetTimeZoneListIndex(&mut dwEntryIndex);
-
                 ShowTimeZoneList(
                     GetDlgItem(hwndDlg, (IDC_TIMEZONELIST) as i32),
                     SetupData,
-                    (1 as i32).wrapping_neg() as u32,
+                    UTC_ZONE_INDEX,
                 );
 
                 /* Set the auto-daylight checkbox based on whether
                  * the selected timezone observes DST */
-                UpdateAutoDaylightCheckbox(hwndDlg, GetSelectedTimeZoneEntry(SetupData, dwEntryIndex));
+                UpdateAutoDaylightCheckbox(hwndDlg, GetSelectedTimeZoneEntry(SetupData, UTC_ZONE_INDEX));
             }
         }
 
@@ -4227,6 +4222,8 @@ pub unsafe extern "C" fn ProcessUnattendSection(pSetupData: PSETUPDATA) {
     }
 
     (*pSetupData).UnattendSetup = (TRUE) as i32;
+    // For a file that names no zone; index 0 is the Date Line.
+    (*pSetupData).TimeZoneIndex = UTC_ZONE_INDEX;
 
     if SetupFindFirstLineW(
         (*pSetupData).hSetupInf,
