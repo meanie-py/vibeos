@@ -397,6 +397,87 @@ fn cache_guardian_survives_supervisor_and_does_not_leak_into_daemon() {
         .contains("\"jobs\":[]"));
 }
 
+/// `--cpus N` as `class` on an 8-slot host, until `release-<name>` appears.
+fn spawn_class(f: &Fixture, class: &str, kind: &str, cpus: &str, name: &str) -> Child {
+    f.command()
+        .env("VIBEOS_HOST_JOB_SLOTS", "8")
+        .env("VIBEOS_HOST_JOB_AGED_MS", "1500")
+        .env("VIBEOS_JOB_CLASS", class)
+        .args(["--kind", kind, "--cpus", cpus, "--", "sh", "-c"])
+        .arg(format!(
+            "echo $VIBEOS_HOST_JOB_CPUS > '{0}.width'; touch '{0}'; while test ! -f '{1}'; do sleep .02; done",
+            f.0.join(name).display(),
+            f.0.join(format!("release-{name}")).display()
+        ))
+        .spawn()
+        .unwrap()
+}
+
+/// The floor left to lanes is for a lane job that starts on it. A slot kept for one that does
+/// not, whatever stops it, is only an idle slot, and the gate's own small jobs waited for it.
+#[test]
+fn a_slot_no_waiting_lane_starts_on_goes_to_the_gate() {
+    for (kind, cpus, why) in [("lint", "2", "too wide"), ("link", "1", "the link cap is taken")] {
+        let f = Fixture::new();
+        // One job may hold at most half the slots, so seven take two. The link slot is one of
+        // them: the fixture allows one link.
+        let mut gate = spawn_class(&f, "integration", "lint", "4", "gate");
+        let mut wide = spawn_class(&f, "integration", "lint", "2", "wide");
+        let mut link = spawn_class(&f, "integration", "link", "1", "link");
+        for name in ["gate", "wide", "link"] {
+            f.wait(name);
+        }
+        let mut lane = spawn_class(&f, "interactive", kind, cpus, "lane");
+        thread::sleep(Duration::from_millis(150));
+        let mut more = spawn_class(&f, "integration", "compile", "1", "more");
+        f.wait("more");
+        assert!(!f.0.join("lane").exists(), "lane should wait: {why}");
+        f.release("link", &mut link);
+        f.release("wide", &mut wide);
+        f.wait("lane");
+        for (name, child) in [("gate", &mut gate), ("more", &mut more), ("lane", &mut lane)] {
+            f.release(name, child);
+        }
+    }
+}
+
+/// A wide lane job behind a gate that would fill every slot still gets its turn: once aged, it
+/// takes the floor's slot, though more of the gate's jobs wait ahead of it.
+#[test]
+fn a_wide_lane_job_gets_the_floor_once_it_has_aged() {
+    let f = Fixture::new();
+    let mut gate: Vec<Child> =
+        (0..8).map(|i| spawn_class(&f, "integration", "compile", "1", &format!("g{i}"))).collect();
+    for i in 0..8 {
+        f.wait(&format!("g{i}"));
+    }
+    let mut lane = spawn_class(&f, "interactive", "lint", "4", "lane");
+    let mut more: Vec<Child> =
+        (0..2).map(|i| spawn_class(&f, "integration", "compile", "1", &format!("m{i}"))).collect();
+    thread::sleep(Duration::from_millis(200));
+    // Too wide for one slot and not aged: the gate keeps going.
+    f.release("g0", &mut gate[0]);
+    let mut end = test_budget::fixed(Duration::from_secs(10));
+    while !f.0.join("m0").exists() && !f.0.join("m1").exists() {
+        end.check(|| "a gate job on the freed slot".into());
+        thread::sleep(Duration::from_millis(10));
+    }
+    assert!(!f.0.join("lane").exists());
+    thread::sleep(Duration::from_millis(1600));
+    f.release("g1", &mut gate[1]);
+    f.wait("lane");
+    assert_eq!(fs::read_to_string(f.0.join("lane.width")).unwrap().trim(), "1", "narrowed");
+    assert!(!(f.0.join("m0").exists() && f.0.join("m1").exists()), "the slot was the lane's");
+    f.release("lane", &mut lane);
+    for i in 2..8 {
+        f.release(&format!("g{i}"), &mut gate[i]);
+    }
+    for (i, child) in more.iter_mut().enumerate() {
+        f.wait(&format!("m{i}"));
+        f.release(&format!("m{i}"), child);
+    }
+}
+
 /// A gate that holds every slot still lets a waiting lane job in: the next slot to free goes to
 /// the lane, though the gate's own ticket sorts first, and the gate gets the one after.
 #[test]
