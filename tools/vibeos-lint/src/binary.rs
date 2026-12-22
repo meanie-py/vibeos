@@ -32,6 +32,7 @@ mod ud2;
 mod unwind;
 mod warnings;
 mod wide_strings;
+mod wow64_layer;
 
 pub const RULES: &[&str] = &[
     "freeldr_size",
@@ -45,6 +46,7 @@ pub const RULES: &[&str] = &[
     "scan_xchg_ebx_deref",
     "scan_unresolved_imports",
     "boot_drivers_installed",
+    "wow64_layer_binding",
     "committed_drift",
     "verify_layout",
     "verify_cohab_coverage",
@@ -872,6 +874,7 @@ pub fn run(ctx: &BinaryContext, names: &[String]) -> Result<Value, String> {
             "scan_xchg_ebx_deref" => simple::xchg_ebx_deref(ctx),
             "scan_unresolved_imports" => imports::run(ctx),
             "boot_drivers_installed" => boot_drivers::run(ctx),
+            "wow64_layer_binding" => wow64_layer::run(ctx),
             "scan_flex_array_panic" => flex::run(ctx),
             "committed_drift" => drift::run(ctx),
             "verify_layout" => drift::layout(ctx),
