@@ -1,0 +1,18 @@
+# pipeeof -- ReadFile on an anonymous pipe must end ERROR_BROKEN_PIPE once the write end is gone.
+#   tools/payloads/pipeeof/build.sh {arch}
+#   VIBEOS_PAYLOAD=pipeeof ./vibeos-cli build --arch {arch}
+#   ./vibeos-cli smoke --arch {arch} --payload pipeeof
+name: pipeeof
+description: "anonymous-pipe EOF after the last write handle closes, with and without a child"
+
+build_hint: "tools/payloads/pipeeof/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/pipeeof/pipeeof-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/pipeeof.exe
+
+test:
+  launch_marker: "[PIPEEOF] done"
+  pass_marker: "[PIPEEOF] done PASS"
+  launch_drain_secs: 180

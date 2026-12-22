@@ -58,21 +58,18 @@ void *memcpy(void *, const void *, size_t);
 #define DECLSPEC_IMPORT
 #define WINE_UNUSED __attribute__((unused))
 
-/* `__stdcall` above is defined AWAY, and this is defined as the real thing, and the two must
- * not be confused — they answer different Rust declarations.
+/* The Win32 IMPORTS' convention: whatever msvcrt-sys spells them, because the SUBJECT calls
+ * them that way. msvcrt-sys's generator writes WINAPI as `extern "system"` (stdcall on i686
+ * Windows, cdecl on `i686-unknown-linux-gnu`), so the stand-ins are cdecl too. It used to say
+ * `extern "stdcall"`, which rustc keeps callee-pops on Linux, and this was then
+ * `__attribute__((stdcall))`.
  *
- *   * The seven graded EXPORTS are `extern "system"` in except_i386.rs, and on
- *     `i686-unknown-linux-gnu` that means CDECL ("system" is stdcall only on 32-bit
- *     *Windows*). So `__stdcall` on the reference side has to vanish for the two to agree.
- *   * The Win32 IMPORTS come from msvcrt-sys, which spells them `extern "stdcall"` —
- *     explicitly, and rustc honours that on x86 whatever the OS. So the harness's stand-ins
- *     for them must be stdcall, or the CALLEE-pops contract is broken at every call.
- *
- * Getting the second one wrong is not a link error and not a wrong answer: `OutputDebugStringA`
- * declared cdecl here left four bytes on the stack per call, and the `ret` that followed went
- * to a stack-resident value — a SIGSEGV with the PC inside the stack, nowhere near the cause.
- * Same family as errno.rs's `_SetErrorMode@4`, from the other direction. */
-#define SEH_WINAPI __attribute__((stdcall))
+ * Getting it wrong is not a link error and not a wrong answer: `OutputDebugStringA` declared
+ * with the other convention left four bytes on the stack per call, and the `ret` that followed
+ * went to a stack-resident value, a SIGSEGV with the PC inside the stack, nowhere near the
+ * cause. A frame-pointer epilogue can also repair `esp` and hide it entirely, so a green run is
+ * no proof. If the bindings' spelling ever changes, change this with it. */
+#define SEH_WINAPI
 
 /* ── scalars ──────────────────────────────────────────────────────────── */
 typedef unsigned char BYTE;

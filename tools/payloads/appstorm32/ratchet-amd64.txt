@@ -6,6 +6,7 @@
 fsraise
 fmtmsg
 shell tray
+app cmd
 app notepad
 app calc
 app regedit

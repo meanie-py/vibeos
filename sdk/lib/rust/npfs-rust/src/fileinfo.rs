@@ -1,6 +1,7 @@
 //! fileinfo.rs — fileinfo.c: Pipes Information (query/set file information handlers + dispatch)
 #![allow(non_snake_case, non_camel_case_types, dead_code, unused_imports, unused_variables, unused_mut, unused_parens, unused_assignments)]
 
+use ntkrnl_sys::token::{with_token, BelowDispatch};
 use core::ptr::{addr_of, addr_of_mut, null_mut};
 use ntkrnl_sys::base::{NT_SUCCESS, InitializeListHead, InsertHeadList, InsertTailList, RemoveEntryList, RemoveHeadList, RemoveTailList, IsListEmpty}; // ULONG, USHORT, UCHAR, BOOLEAN, NTSTATUS, NT_SUCCESS, PVOID, SIZE_T, ULONG_PTR ...
 use ntkrnl_sys::ddk::*; // bindgen structs/extern fns: DEVICE_OBJECT, IRP, FILE_*_INFORMATION, ...
@@ -13,7 +14,7 @@ use crate::CONTAINING_RECORD;
 use ntkrnl_sys::inline::tier1::IoGetCurrentIrpStackLocation;
 use ntkrnl_sys::driver_ddk::IoCompleteRequest;
 use ntkrnl_sys::rtl::{RtlCopyMemory, RtlZeroMemory};
-use ntkrnl_sys::inline::common::{FsRtlEnterFileSystem, FsRtlExitFileSystem};
+use ntkrnl_sys::locks::Mode;
 use ntkrnl_sys::ke::KeBugCheckEx;
 
 // cross-module fns this file calls
@@ -138,19 +139,13 @@ pub unsafe extern "system" fn NpFsdSetInformation(
     Irp: PIRP,
 ) -> NTSTATUS {
     let Status: NTSTATUS;
-    let mut DeferredList: LIST_ENTRY = core::mem::zeroed();
     // PAGED_CODE();  (debug-only; no-op under this build)
 
-    InitializeListHead(addr_of_mut!(DeferredList));
-
-    FsRtlEnterFileSystem();
-    NpAcquireExclusiveVcb();
-
-    Status = NpCommonSetInformation(DeviceObject, Irp, addr_of_mut!(DeferredList));
-
-    NpReleaseVcb();
-    NpCompleteDeferredIrps(addr_of_mut!(DeferredList));
-    FsRtlExitFileSystem();
+    Status = with_token::<BelowDispatch, _>(|mut run| {
+        with_deferred_vcb(&mut run, Mode::Exclusive, |list| {
+            NpCommonSetInformation(DeviceObject, Irp, list)
+        })
+    }).unwrap_or(STATUS_INSUFFICIENT_RESOURCES);
 
     if Status != STATUS_PENDING {
         (*Irp).IoStatus.__bindgen_anon_1.Status = Status;
@@ -502,13 +497,12 @@ pub unsafe extern "system" fn NpFsdQueryInformation(
     let Status: NTSTATUS;
     // PAGED_CODE();  (debug-only; no-op under this build)
 
-    FsRtlEnterFileSystem();
-    NpAcquireSharedVcb();
-
-    Status = NpCommonQueryInformation(DeviceObject, Irp);
-
-    NpReleaseVcb();
-    FsRtlExitFileSystem();
+    // Pageable NPFS dispatch. The device extension owns the live VCB.
+    Status = with_token::<BelowDispatch, _>(|mut run| {
+        run.with_resource(addr_of_mut!((*NpVcb).Lock), Mode::Shared, true, || {
+            NpCommonQueryInformation(DeviceObject, Irp)
+        })
+    }).unwrap_or(STATUS_INSUFFICIENT_RESOURCES);
 
     if Status != STATUS_PENDING {
         (*Irp).IoStatus.__bindgen_anon_1.Status = Status;

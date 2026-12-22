@@ -2631,8 +2631,10 @@ impl Linker {
     /// - `chkstk`: the stack probe, sdk/lib/crt's `chkstk` target (one `.s` per arch).
     /// - `pseh`: sdk/lib/pseh's `pseh` target: the two `_SEH2_Volatile*` globals `pseh2.h`
     ///   reads (seh2_volatile.rs, the Rust of `dummy.c`), plus the i386 SEH runtime asm.
-    /// - `wine`, `conutils`: those cmake targets' C (`replay_target`). They read headers
-    ///   cmake generates (psdk/xdk).
+    /// - `conutils`: that cmake target's C (`replay_target`); it reads headers cmake
+    ///   generates (xdk). (`wine` was the other until libwine went to Rust, 2026-12-21: its
+    ///   target is INTERFACE now, and cells link `engine:crate:wine-rust`. The
+    ///   `engine_replay_targets` lint keeps a replayed name off an INTERFACE-only target.)
     /// - `uuid`, `dxguid`, `wdmguid`, ...: the GUID data libraries, Rust crates generated from
     ///   the C by `tools/codegen guid-lib` (one archive member per GUID, as the C archives had).
     /// - `c:<target>`: any other cmake C target, the same way.
@@ -2641,7 +2643,7 @@ impl Linker {
     fn engine_lib(&self, name: &str, clang: &Path, ar: &Path) -> PathBuf {
         let i386 = self.arch.name == "i386";
         match name {
-            "wine" | "conutils" => self.replay_target(name, ar),
+            "conutils" => self.replay_target(name, ar),
             // The GUID data libraries: each is the crate `<name>-rust` (sdk/cmake's
             // guid_data_library; vibeos_codegen::guidlib::CRATES generates them).
             "uuid" | "dxguid" | "dx10guid" | "strmiids" | "mfuuid" | "dmoguids" | "wdmguid"

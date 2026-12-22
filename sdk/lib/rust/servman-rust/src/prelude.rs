@@ -329,7 +329,7 @@ pub const TOOLBARCLASSNAME: *const u16 = (&[0x0054, 0x006f, 0x006f, 0x006c, 0x00
 pub use crate::{CreateDialog, Header_GetItem, Header_SetItem, ImageList_AddIcon, ListView_Arrange, ListView_DeleteAllItems, ListView_DeleteItem, ListView_FindItem, ListView_GetHeader, ListView_GetItemCount, ListView_GetItemText, ListView_InsertColumn, ListView_InsertItem, ListView_SetExtendedListViewStyle, ListView_SetImageList, ListView_SortItemsEx, MAKEINTRESOURCE, MAKELPARAM, MAKEWPARAM, PropSheet_Changed, PropSheet_GetCurrentPageHwnd, PropSheet_IsDialogMessage, TreeView_GetChild, TreeView_GetFirstVisible, TreeView_GetItem, TreeView_GetNextSibling, TreeView_InsertItem, TreeView_SetImageList, min, va_end, va_start};
 // ==== end SDK header macros ====
 
-// ==== port variadic: C-variadic entry points, trampolines in the module's rust_varargs_shim.c (generated -- `rustconv port integrate`) ====
+// ==== port variadic: C-variadic entry points, va_entry! thunks in the crate's src/va_entries.rs (generated -- `rustconv port integrate`) ====
 extern "C" {
     pub fn LoadAndFormatString(hInstance: HINSTANCE, uID: UINT, lpTarget: *mut LPWSTR, ...) -> DWORD;
     pub fn StatusBarLoadAndFormatString(hStatusBar: HWND, PartId: INT, hInstance_0: HINSTANCE, uID: UINT, ...) -> BOOL;

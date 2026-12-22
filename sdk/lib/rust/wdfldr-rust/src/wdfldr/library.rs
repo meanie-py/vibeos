@@ -1,3 +1,4 @@
+use ntkrnl_sys::token::{with_token, BelowDispatch};
 use crate::prelude::*;
 use ntkrnl_sys::ddk::{ExAcquireResourceExclusiveLite, ExDeleteResourceLite, ExInitializeResourceLite, ExReleaseResourceLite, IoGetDeviceObjectPointer, KeEnterCriticalRegion, KeInitializeEvent, KeLeaveCriticalRegion, PCUNICODE_STRING, PDEVICE_OBJECT, PUNICODE_STRING, RtlEqualUnicodeString, RtlFreeUnicodeString, _EVENT_TYPE_SynchronizationEvent, ZwLoadDriver, ZwUnloadDriver};
 use core::ffi::c_void;
@@ -196,29 +197,32 @@ pub unsafe extern "C" fn LibraryFindOrLoad(mut ServicePath: PCUNICODE_STRING, mu
     let mut loadNeeded: BOOLEAN = FALSE;
     let mut status: NTSTATUS = 0;
 
-    FxLdrAcquireLoadedModuleLock();
-    let mut pLibModule: PLIBRARY_MODULE = FindLibraryByServicePathLocked(ServicePath);
+    // Keep the lookup and first reference together. ZwLoadDriver may re-enter after unlock.
+    let mut pLibModule = with_token::<BelowDispatch, _>(|mut run| {
+        run.with_exclusive_resource(&raw mut WdfLdrGlobals.LoadedModulesListLock, || {
+            let mut pLibModule: PLIBRARY_MODULE = FindLibraryByServicePathLocked(ServicePath);
 
-    if pLibModule.is_null() {
-        // Client driver is loaded before the library, we need to create it here
-        status = LibraryCreate(
-            core::ptr::null_mut(),
-            ServicePath,
-            core::ptr::addr_of_mut!(pLibModule),
-        );
-        if NT_SUCCESS!(status) {
-            loadNeeded = TRUE;
-        }
-    } else {
-        status = STATUS_SUCCESS;
-    }
+            if pLibModule.is_null() {
+                // Client driver is loaded before the library, we need to create it here
+                status = LibraryCreate(
+                    core::ptr::null_mut(),
+                    ServicePath,
+                    core::ptr::addr_of_mut!(pLibModule),
+                );
+                if NT_SUCCESS!(status) {
+                    loadNeeded = TRUE;
+                }
+            } else {
+                status = STATUS_SUCCESS;
+            }
 
-    // Reference the library
-    if !pLibModule.is_null() {
-        InterlockedIncrement(core::ptr::addr_of_mut!((*pLibModule).LibraryRefCount));
-    }
-
-    FxLdrReleaseLoadedModuleLock();
+            // Reference the library
+            if !pLibModule.is_null() {
+                InterlockedIncrement(core::ptr::addr_of_mut!((*pLibModule).LibraryRefCount));
+            }
+            pLibModule
+        })
+    });
 
     // We've just created a library, time to load the actual driver
     if loadNeeded != 0 {
@@ -252,9 +256,11 @@ pub unsafe extern "C" fn LibraryFindOrLoad(mut ServicePath: PCUNICODE_STRING, mu
 }
 #[no_mangle]
 pub unsafe extern "C" fn LibraryReference(LibModule: PLIBRARY_MODULE) {
-    FxLdrAcquireLoadedModuleLock();
-    InterlockedIncrement(core::ptr::addr_of_mut!((*LibModule).LibraryRefCount) as *mut i32);
-    FxLdrReleaseLoadedModuleLock();
+    with_token::<BelowDispatch, _>(|mut run| {
+        run.with_exclusive_resource(&raw mut WdfLdrGlobals.LoadedModulesListLock, || {
+            InterlockedIncrement(core::ptr::addr_of_mut!((*LibModule).LibraryRefCount) as *mut i32);
+        })
+    });
 }
 #[no_mangle]
 pub unsafe extern "system" fn LibraryReleaseReference(mut LibModule: PLIBRARY_MODULE) {
@@ -282,15 +288,17 @@ pub unsafe extern "system" fn LibraryReleaseReference(mut LibModule: PLIBRARY_MO
 pub unsafe extern "C" fn LibraryDereference(LibModule: PLIBRARY_MODULE) {
     let mut cleanupNeeded: BOOLEAN = FALSE;
 
-    FxLdrAcquireLoadedModuleLock();
-    if InterlockedDecrement(core::ptr::addr_of_mut!((*LibModule).LibraryRefCount) as *mut ::core::ffi::c_long) == 0 {
-        if IsListEmpty(core::ptr::addr_of_mut!((*LibModule).LibraryListEntry)) == 0 {
-            RemoveEntryList(core::ptr::addr_of_mut!((*LibModule).LibraryListEntry));
-            InitializeListHead(core::ptr::addr_of_mut!((*LibModule).LibraryListEntry)); // Indicate removal process
-            cleanupNeeded = TRUE;
-        }
-    }
-    FxLdrReleaseLoadedModuleLock();
+    with_token::<BelowDispatch, _>(|mut run| {
+        run.with_exclusive_resource(&raw mut WdfLdrGlobals.LoadedModulesListLock, || {
+            if InterlockedDecrement(core::ptr::addr_of_mut!((*LibModule).LibraryRefCount) as *mut ::core::ffi::c_long) == 0 {
+                if IsListEmpty(core::ptr::addr_of_mut!((*LibModule).LibraryListEntry)) == 0 {
+                    RemoveEntryList(core::ptr::addr_of_mut!((*LibModule).LibraryListEntry));
+                    InitializeListHead(core::ptr::addr_of_mut!((*LibModule).LibraryListEntry)); // Indicate removal process
+                    cleanupNeeded = TRUE;
+                }
+            }
+        })
+    });
 
     if cleanupNeeded != 0 {
         if !(*LibModule).LibraryInfo.is_null() {
@@ -405,13 +413,15 @@ pub unsafe extern "C" fn LibraryLinkInClient(LibModule: PLIBRARY_MODULE, Service
         }
     }
 
-    LibraryAcquireClientLock(LibModule);
-    InsertHeadList(
-        core::ptr::addr_of_mut!((*LibModule).ClientsListHead),
-        core::ptr::addr_of_mut!((*clientModule).LibListEntry),
-    );
-    InterlockedIncrement(core::ptr::addr_of_mut!((*LibModule).ClientRefCount));
-    LibraryReleaseClientLock(LibModule);
+    with_token::<BelowDispatch, _>(|mut run| {
+        run.with_exclusive_resource(&raw mut (*LibModule).ClientsListLock, || {
+            InsertHeadList(
+                core::ptr::addr_of_mut!((*LibModule).ClientsListHead),
+                core::ptr::addr_of_mut!((*clientModule).LibListEntry),
+            );
+            InterlockedIncrement(core::ptr::addr_of_mut!((*LibModule).ClientRefCount));
+        })
+    });
 
     *OutClientModule = clientModule;
     return STATUS_SUCCESS;

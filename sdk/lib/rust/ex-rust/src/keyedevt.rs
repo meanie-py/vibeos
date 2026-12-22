@@ -1,3 +1,4 @@
+use ntkrnl_sys::token::{with_token, BelowDispatch};
 use ntkrnl_sys::base::*;
 use ntkrnl_sys::constants::*;
 use ntkrnl_sys::macros::*;
@@ -9,9 +10,7 @@ use ntkrnl_sys::probe::*;
 use ntkrnl_sys::ddk::{
     _EPROCESS, _ETHREAD, _OBJECT_TYPE_INITIALIZER, _GENERIC_MAPPING,
     EX_PUSH_LOCK, PEX_PUSH_LOCK,
-    ACCESS_MASK, ExAcquirePushLockExclusive, ExInitializePushLock,
-    ExReleasePushLockExclusive, KeEnterCriticalRegion, KeInitializeSemaphore,
-    KeLeaveCriticalRegion, KeReleaseSemaphore, KeWaitForSingleObject,
+    ACCESS_MASK, ExInitializePushLock, KeInitializeSemaphore, KeReleaseSemaphore,
     LARGE_INTEGER, _OBJECT_ATTRIBUTES, ObCloseHandle, ObCreateObject,
     ObCreateObjectType, ObInsertObject, ObOpenObjectByName,
     ObReferenceObjectByHandle, PETHREAD, PHANDLE, PLARGE_INTEGER,
@@ -240,8 +239,8 @@ pub unsafe extern "system" fn ExpInitializeKeyedEvent(KeyedEvent: PEX_KEYED_EVEN
     }
 }
 
-#[no_mangle]
-pub unsafe extern "system" fn ExpReleaseOrWaitForKeyedEvent(
+unsafe fn ExpReleaseOrWaitForKeyedEvent(
+    mut run: ntkrnl_sys::token::RunToken<'_, BelowDispatch>,
     KeyedEvent: PEX_KEYED_EVENT,
     KeyedWaitValue: PVOID,
     Alertable: BOOLEAN,
@@ -255,114 +254,110 @@ pub unsafe extern "system" fn ExpReleaseOrWaitForKeyedEvent(
     HashIndex ^= (CurrentProcess as usize) >> 6;
     HashIndex %= NUM_KEY_HASH_BUCKETS;
 
-    KeEnterCriticalRegion();
-    ExAcquirePushLockExclusive(core::ptr::addr_of_mut!((*KeyedEvent).HashTable[HashIndex].Lock));
+    // NtWaitForKeyedEvent and NtReleaseKeyedEvent hold the event reference
+    // (or use the permanent fallback) through both bucket visits and the wait.
+    let lock = &raw mut (*KeyedEvent).HashTable[HashIndex].Lock;
+    let queued = run.with_push_lock(lock, ntkrnl_sys::locks::Mode::Exclusive, || {
+        let (WaitListHead1, WaitListHead2) = if Release != 0 {
+            (
+                core::ptr::addr_of_mut!((*KeyedEvent).HashTable[HashIndex].WaitListHead),
+                core::ptr::addr_of_mut!((*KeyedEvent).HashTable[HashIndex].ReleaseListHead),
+            )
+        } else {
+            (
+                core::ptr::addr_of_mut!((*KeyedEvent).HashTable[HashIndex].ReleaseListHead),
+                core::ptr::addr_of_mut!((*KeyedEvent).HashTable[HashIndex].WaitListHead),
+            )
+        };
 
-    let (WaitListHead1, WaitListHead2) = if Release != 0 {
-        (
-            core::ptr::addr_of_mut!((*KeyedEvent).HashTable[HashIndex].WaitListHead),
-            core::ptr::addr_of_mut!((*KeyedEvent).HashTable[HashIndex].ReleaseListHead),
-        )
-    } else {
-        (
-            core::ptr::addr_of_mut!((*KeyedEvent).HashTable[HashIndex].ReleaseListHead),
-            core::ptr::addr_of_mut!((*KeyedEvent).HashTable[HashIndex].WaitListHead),
-        )
-    };
+        let mut ListEntry = (*WaitListHead1).Flink;
+        while ListEntry != WaitListHead1 {
+            let Thread = (ListEntry as *const u8).sub(
+                core::mem::offset_of!(_ETHREAD, __bindgen_anon_1)
+                + core::mem::offset_of!(ntkrnl_sys::ddk::_ETHREAD__bindgen_ty_1, KeyedWaitChain)
+            ) as PETHREAD;
+            ListEntry = (*ListEntry).Flink;
 
-    let mut ListEntry = (*WaitListHead1).Flink;
-    while ListEntry != WaitListHead1 {
-        let Thread = (ListEntry as *const u8).sub(
-            core::mem::offset_of!(_ETHREAD, __bindgen_anon_1)
-            + core::mem::offset_of!(ntkrnl_sys::ddk::_ETHREAD__bindgen_ty_1, KeyedWaitChain)
-        ) as PETHREAD;
-        ListEntry = (*ListEntry).Flink;
+            if ((*Thread).Tcb.Process == core::ptr::addr_of_mut!((*(CurrentProcess as *mut _EPROCESS)).Pcb))
+                && ((*Thread).__bindgen_anon_3.KeyedWaitValue == KeyedWaitValue)
+            {
+                RemoveEntryList(core::ptr::addr_of_mut!((*Thread).__bindgen_anon_1.KeyedWaitChain));
+                InitializeListHead(core::ptr::addr_of_mut!((*Thread).__bindgen_anon_1.KeyedWaitChain));
 
-        if ((*Thread).Tcb.Process == core::ptr::addr_of_mut!((*(CurrentProcess as *mut _EPROCESS)).Pcb))
-            && ((*Thread).__bindgen_anon_3.KeyedWaitValue == KeyedWaitValue)
-        {
-            RemoveEntryList(core::ptr::addr_of_mut!((*Thread).__bindgen_anon_1.KeyedWaitChain));
-            InitializeListHead(core::ptr::addr_of_mut!((*Thread).__bindgen_anon_1.KeyedWaitChain));
-
-            wake_stamp(Thread);
-            // DIVERGES from keyedevt.c, which passes IO_NO_INCREMENT: the woken thread gets
-            // the usual NT unwait boost of 1 (SEMAPHORE_INCREMENT), as a semaphore or event
-            // release does. Without it a waiter that a lock was just handed to is only
-            // readied at its own priority, and on one CPU waits out the quantum of whatever
-            // CPU-bound thread released it: fault32's rung-3b storm averaged 6-12 ms per
-            // wake and ~9.7 s overall, ~3.4 s with the boost (arm64 ladder x3 each,
-            // 20261107-004618-3_43t4gn.. against 20261107-010303-t10tuilw..). The boost
-            // decays a level per quantum (KiComputeNewPriority), so it cannot starve anyone.
-            KeReleaseSemaphore( // nolint: call-literal-vs-c (the boost above, on purpose)
-                core::ptr::addr_of_mut!((*Thread).__bindgen_anon_4.KeyedWaitSemaphore),
-                1i32,
-                1,
-                0u8,
-            );
-
-            ExReleasePushLockExclusive(core::ptr::addr_of_mut!((*KeyedEvent).HashTable[HashIndex].Lock));
-            KeLeaveCriticalRegion();
-
-            return STATUS_SUCCESS;
+                wake_stamp(Thread);
+                // DIVERGES from keyedevt.c, which passes IO_NO_INCREMENT: the woken thread gets
+                // the usual NT unwait boost of 1 (SEMAPHORE_INCREMENT), as a semaphore or event
+                // release does. Without it a waiter that a lock was just handed to is only
+                // readied at its own priority, and on one CPU waits out the quantum of whatever
+                // CPU-bound thread released it: fault32's rung-3b storm averaged 6-12 ms per
+                // wake and ~9.7 s overall, ~3.4 s with the boost (arm64 ladder x3 each,
+                // 20261107-004618-3_43t4gn.. against 20261107-010303-t10tuilw..). The boost
+                // decays a level per quantum (KiComputeNewPriority), so it cannot starve anyone.
+                KeReleaseSemaphore( // nolint: call-literal-vs-c (the boost above, on purpose)
+                    core::ptr::addr_of_mut!((*Thread).__bindgen_anon_4.KeyedWaitSemaphore),
+                    1i32,
+                    1,
+                    0u8,
+                );
+                return None;
+            }
         }
-    }
 
-    let CurrentThread = PsGetCurrentThread();
-    let PreviousKeyedWaitValue = (*CurrentThread).__bindgen_anon_3.KeyedWaitValue;
-    (*CurrentThread).__bindgen_anon_3.KeyedWaitValue = KeyedWaitValue;
+        let CurrentThread = PsGetCurrentThread();
+        let PreviousKeyedWaitValue = (*CurrentThread).__bindgen_anon_3.KeyedWaitValue;
+        (*CurrentThread).__bindgen_anon_3.KeyedWaitValue = KeyedWaitValue;
 
-    KeInitializeSemaphore(core::ptr::addr_of_mut!((*CurrentThread).__bindgen_anon_4.KeyedWaitSemaphore), 0, 1);
+        KeInitializeSemaphore(core::ptr::addr_of_mut!((*CurrentThread).__bindgen_anon_4.KeyedWaitSemaphore), 0, 1);
 
-    InsertTailList(WaitListHead2, core::ptr::addr_of_mut!((*CurrentThread).__bindgen_anon_1.KeyedWaitChain));
-
-    ExReleasePushLockExclusive(core::ptr::addr_of_mut!((*KeyedEvent).HashTable[HashIndex].Lock));
-    KeLeaveCriticalRegion();
+        InsertTailList(WaitListHead2, core::ptr::addr_of_mut!((*CurrentThread).__bindgen_anon_1.KeyedWaitChain));
+        Some((CurrentThread, PreviousKeyedWaitValue))
+    });
+    let Some((CurrentThread, PreviousKeyedWaitValue)) = queued else {
+        return STATUS_SUCCESS;
+    };
 
     // Waiting in KernelMode cannot be interrupted for APC-based termination, so a
     // user-mode thread blocked on a keyed event could not be killed until the event
     // signalled or the timeout expired. Wait in the CALLER's mode.
     // Upstream-Commit: d1c281c95e0
     let PreviousMode = KeGetPreviousMode();
-    let mut Status = KeWaitForSingleObject(
+    // The current thread owns the semaphore. The caller captured the
+    // optional timeout. Consume the pre-wait token after releasing the
+    // bucket, and use only the resumed token for timeout arbitration.
+    ntkrnl_sys::token::wait_for(
+        run,
         core::ptr::addr_of_mut!((*CurrentThread).__bindgen_anon_4.KeyedWaitSemaphore) as PVOID,
-        ntkrnl_sys::ddk::_KWAIT_REASON_WrKeyedEvent as _,
+        ntkrnl_sys::ddk::_KWAIT_REASON_WrKeyedEvent as u32,
         PreviousMode,
         Alertable,
-        Timeout,
-    );
-
-    if Status == STATUS_SUCCESS {
-        wake_read(CurrentThread);
-    }
-
-    if Status != STATUS_SUCCESS {
-        KeEnterCriticalRegion();
-        ExAcquirePushLockExclusive(core::ptr::addr_of_mut!((*KeyedEvent).HashTable[HashIndex].Lock));
-
-        if !IsListEmpty(core::ptr::addr_of_mut!((*CurrentThread).__bindgen_anon_1.KeyedWaitChain)) {
-            RemoveEntryList(core::ptr::addr_of_mut!((*CurrentThread).__bindgen_anon_1.KeyedWaitChain));
-            InitializeListHead(core::ptr::addr_of_mut!((*CurrentThread).__bindgen_anon_1.KeyedWaitChain));
-        } else {
-            // DIVERGES from keyedevt.c, which returns the timeout here. An empty chain
-            // means our counterpart dequeued us and released our semaphore while the
-            // wait was timing out: the pairing HAPPENED, and that side was told
-            // STATUS_SUCCESS. Reporting a timeout loses the release -- a condition
-            // variable that then waits again for the wake it already got (rtl-sync
-            // InternalSleep) blocks forever; mf's 10 ms periodic clock stopped dead.
-            Status = STATUS_SUCCESS;
-        }
-
-        ExReleasePushLockExclusive(core::ptr::addr_of_mut!((*KeyedEvent).HashTable[HashIndex].Lock));
-        KeLeaveCriticalRegion();
-    }
-
-    (*CurrentThread).__bindgen_anon_3.KeyedWaitValue = PreviousKeyedWaitValue;
-
-    Status
+        Timeout.cast(),
+        |mut resumed, mut Status| {
+            if Status == STATUS_SUCCESS {
+                wake_read(CurrentThread);
+            } else {
+                resumed.with_push_lock(lock, ntkrnl_sys::locks::Mode::Exclusive, || {
+                    if !IsListEmpty(core::ptr::addr_of_mut!((*CurrentThread).__bindgen_anon_1.KeyedWaitChain)) {
+                        RemoveEntryList(core::ptr::addr_of_mut!((*CurrentThread).__bindgen_anon_1.KeyedWaitChain));
+                        InitializeListHead(core::ptr::addr_of_mut!((*CurrentThread).__bindgen_anon_1.KeyedWaitChain));
+                    } else {
+                        // DIVERGES from keyedevt.c, which returns the timeout here. An empty chain
+                        // means our counterpart dequeued us and released our semaphore while the
+                        // wait was timing out: the pairing HAPPENED, and that side was told
+                        // STATUS_SUCCESS. Reporting a timeout loses the release -- a condition
+                        // variable that then waits again for the wake it already got (rtl-sync
+                        // InternalSleep) blocks forever; mf's 10 ms periodic clock stopped dead.
+                        Status = STATUS_SUCCESS;
+                    }
+                });
+            }
+            (*CurrentThread).__bindgen_anon_3.KeyedWaitValue = PreviousKeyedWaitValue;
+            Status
+        },
+    )
 }
 
-#[no_mangle]
-pub unsafe extern "system" fn ExpWaitForKeyedEvent(
+unsafe fn ExpWaitForKeyedEvent(
+    run: ntkrnl_sys::token::RunToken<'_, BelowDispatch>,
     KeyedEvent: PEX_KEYED_EVENT,
     KeyedWaitValue: PVOID,
     Alertable: BOOLEAN,
@@ -370,11 +365,11 @@ pub unsafe extern "system" fn ExpWaitForKeyedEvent(
 ) -> NTSTATUS {
     let KeyedWaitValue = opaque_ptr(KeyedWaitValue);
     let Timeout = opaque_ptr(Timeout);
-    ExpReleaseOrWaitForKeyedEvent(KeyedEvent, KeyedWaitValue, Alertable, Timeout, 0u8)
+    ExpReleaseOrWaitForKeyedEvent(run, KeyedEvent, KeyedWaitValue, Alertable, Timeout, 0u8)
 }
 
-#[no_mangle]
-pub unsafe extern "system" fn ExpReleaseKeyedEvent(
+unsafe fn ExpReleaseKeyedEvent(
+    run: ntkrnl_sys::token::RunToken<'_, BelowDispatch>,
     KeyedEvent: PEX_KEYED_EVENT,
     KeyedWaitValue: PVOID,
     Alertable: BOOLEAN,
@@ -382,7 +377,7 @@ pub unsafe extern "system" fn ExpReleaseKeyedEvent(
 ) -> NTSTATUS {
     let KeyedWaitValue = opaque_ptr(KeyedWaitValue);
     let Timeout = opaque_ptr(Timeout);
-    ExpReleaseOrWaitForKeyedEvent(KeyedEvent, KeyedWaitValue, Alertable, Timeout, 1u8)
+    ExpReleaseOrWaitForKeyedEvent(run, KeyedEvent, KeyedWaitValue, Alertable, Timeout, 1u8)
 }
 
 #[no_mangle]
@@ -537,7 +532,9 @@ pub unsafe extern "system" fn NtWaitForKeyedEvent(
         None => ExpCritSecOutOfMemoryEvent,
     };
 
-    let Status = ExpWaitForKeyedEvent(KeyedEvent, Key, Alertable, Timeout);
+    let Status = with_token::<BelowDispatch, _>(|run| {
+        ExpWaitForKeyedEvent(run, KeyedEvent, Key, Alertable, Timeout)
+    });
 
     drop(event_ref);
 
@@ -597,7 +594,9 @@ pub unsafe extern "system" fn NtReleaseKeyedEvent(
         None => ExpCritSecOutOfMemoryEvent,
     };
 
-    let Status = ExpReleaseKeyedEvent(KeyedEvent, Key, Alertable, Timeout);
+    let Status = with_token::<BelowDispatch, _>(|run| {
+        ExpReleaseKeyedEvent(run, KeyedEvent, Key, Alertable, Timeout)
+    });
 
     drop(event_ref);
 

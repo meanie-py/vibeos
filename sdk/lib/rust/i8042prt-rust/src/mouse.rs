@@ -362,7 +362,9 @@ pub unsafe extern "system" fn i8042MouInternalDeviceControl(
     match (*Stack).Parameters.DeviceIoControl.IoControlCode {
         IOCTL_INTERNAL_MOUSE_CONNECT => {
             let mut WorkItem: PIO_WORKITEM = core::ptr::null_mut();
-            let mut WorkItemData: PI8042_HOOK_WORKITEM = core::ptr::null_mut();
+            // Keep the packet through native rollback if setup fails.
+            // Successful publication moves it out of this scope.
+            let packet;
 
             Status = 'block: {
                 if (*Stack).Parameters.DeviceIoControl.InputBufferLength
@@ -378,16 +380,10 @@ pub unsafe extern "system" fn i8042MouInternalDeviceControl(
                 if WorkItem.is_null() {
                     break 'block STATUS_INSUFFICIENT_RESOURCES;
                 }
-                WorkItemData = ExAllocatePoolWithTag(
-                    NonPagedPool,
-                    core::mem::size_of::<I8042_HOOK_WORKITEM>(),
-                    I8042PRT_TAG,
-                ) as PI8042_HOOK_WORKITEM;
-                if WorkItemData.is_null() {
+                let Some(owner) = crate::i8042prt::HookPacket::new(&crate::i8042prt::HOOK_POOL, ()) else {
                     break 'block STATUS_NO_MEMORY;
-                }
-                (*WorkItemData).WorkItem = WorkItem;
-                (*WorkItemData).Irp = Irp;
+                };
+                packet = owner;
 
                 (*DeviceExtension).Common.Type = Mouse;
                 let Size: SIZE_T = (*(*DeviceExtension).Common.PortDeviceExtension)
@@ -426,12 +422,18 @@ pub unsafe extern "system" fn i8042MouInternalDeviceControl(
                 (*DeviceExtension).MouseHook.IsrWritePort = Some(i8042MouIsrWritePort);
                 (*DeviceExtension).MouseHook.QueueMousePacket = Some(i8042MouQueuePacket);
                 (*DeviceExtension).MouseHook.CallContext = DeviceExtension as _;
-                IoQueueWorkItem(
-                    WorkItem,
-                    core::mem::transmute::<Option<unsafe extern "system" fn(*mut ntkrnl_sys::ddk::_DEVICE_OBJECT, *mut c_void)>, ntkrnl_sys::ddk::PIO_WORKITEM_ROUTINE>(Some(i8042SendHookWorkItem as unsafe extern "system" fn(*mut ntkrnl_sys::ddk::_DEVICE_OBJECT, *mut c_void))),
-                    DelayedWorkQueue,
-                    WorkItemData as _,
-                );
+                // IoQueueWorkItem accepts once. Transfer before it can run
+                // on another CPU, even before this dispatch returns PENDING.
+                packet.publish(|context| {
+                    (*context).WorkItem = WorkItem;
+                    (*context).Irp = Irp;
+                    IoQueueWorkItem(
+                        WorkItem,
+                        Some(i8042SendHookWorkItem),
+                        DelayedWorkQueue,
+                        context.cast(),
+                    );
+                });
                 return STATUS_PENDING;
             };
 
@@ -440,9 +442,6 @@ pub unsafe extern "system" fn i8042MouInternalDeviceControl(
             }
             if !WorkItem.is_null() {
                 IoFreeWorkItem(WorkItem);
-            }
-            if !WorkItemData.is_null() {
-                ExFreePoolWithTag(WorkItemData as _, I8042PRT_TAG);
             }
         }
         IOCTL_INTERNAL_MOUSE_DISCONNECT => {

@@ -341,9 +341,11 @@ pub unsafe extern "system" fn ConSrvConnect(
     }
 
     // A repeat connect (a WoW64 process's 32-bit kernel32, after the 64-bit
-    // one) must not re-attach (see the Reconnect branch below). wow64 withholds the
-    // guest's code addresses, so a null routine there keeps the 64-bit
-    // kernel32's, which still ends the process on a close event.
+    // one) must not re-attach (see the Reconnect branch below). wow64 forwards the
+    // guest's code addresses, so a console process's routine becomes its 32-bit
+    // kernel32's CtrlRoutine: the CreateRemoteThread that runs it is diverted to a
+    // guest thread by the loader (LdrpDivertWow64Thread), and the guest's handlers run.
+    // A null routine (a 32-bit client that sends none) keeps the 64-bit kernel32's.
     let Reconnect = !(*ProcessData).ConsoleHandle.is_null();
     if !Reconnect || (*ConnectInfo).CtrlRoutine.is_some() {
         (*ProcessData).CtrlRoutine = (*ConnectInfo).CtrlRoutine;

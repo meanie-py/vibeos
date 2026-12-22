@@ -37,10 +37,8 @@ checked. Dates are when the cited doc recorded the fact.
    outage (seen 2026-12-19): expect the board on after a power cut.
 2. **Boot 2 after GUI setup on AHCI**: fixed (hdc.inf; field manual, "The installed system's
    second boot hangs starting an AHCI disk"); `install-smoke --target sata` passes with
-   `VIBEOS_INSTALL_PERSIST=0` (`20261219-160157-LwfGfY`). Its persist stage still waits out an
-   e1000e device install on q35 (roadmap, OPEN): watch the 9020's I217-LM for the same.
-3. Owed small: `netboot.sh build_setup` adds `DestinationDiskBus` again when the CD already has
-   it (harmless duplicate; make it idempotent). Done in `9a52429e8d4` on `crashpad-nopool`, not landed.
+   its persist stage (`20261221-161318-DF0HAy`). On the board, a NIC with no driver now shows the
+   New Hardware Wizard on the first desktop; cancel it, or the install stays pending.
 
 
 ## 0. Which machine: the bench is a 9020, not a 7010

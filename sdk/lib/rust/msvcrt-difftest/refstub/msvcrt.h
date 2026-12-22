@@ -689,6 +689,14 @@ int WINAPIV _snprintf(char *str, size_t len, const char *format, ...);
  * `_resetstkoflw`'s return — not our model of kernel32. */
 void  WINAPI Beep(DWORD dwFreq, DWORD dwDuration);
 void  WINAPI Sleep(DWORD dwMilliseconds);
+/* misc.c's i386-only chkesp_fail calls it (defined in fileimpl.c); x86-64 never compiled that path. */
+void  WINAPI DebugBreak(void);
+#ifdef __i386__
+/* math.c's i386 asin/acos/atan paths call it ahead of its own definition; on Windows
+ * <float.h> declares it, the host's does not. */
+int __cdecl __control87_2(unsigned int newval, unsigned int mask, unsigned int *x86_cw,
+                          unsigned int *sse2_cw);
+#endif
 BOOL  WINAPI VirtualProtect(void *addr, ULONG_PTR size, DWORD prot, DWORD *old);
 #define PAGE_READWRITE 0x04
 #define PAGE_GUARD     0x100

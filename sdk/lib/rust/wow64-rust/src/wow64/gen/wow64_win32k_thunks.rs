@@ -6,7 +6,7 @@
 //! 32-bit argument dwords and calls the real 64-bit export. Single-dword arguments are
 //! sign-extended, which keeps guest VAs and negative pseudo-handles (-1, -2) correct.
 //! Entries left `None` need a deep marshaller (`Wow64ManualDispatch`).
-//! Count: 616 auto, 124 manual. Identical for amd64 and arm64 (the generator
+//! Count: 618 auto, 122 manual. Identical for amd64 and arm64 (the generator
 //! refuses to write it otherwise).
 
 // The exports are declared with the table's generic argument types, as the C did in
@@ -3778,7 +3778,12 @@ unsafe extern "C" fn wow64_thunk_NtUserUserHandleGrantAccess(a: *mut u32) -> i32
     NtUserUserHandleGrantAccess(ptr(a, 0), ptr(a, 1), long(a, 2))
 }
 
-// NtUserValidateHandleSecure: WOW64_NEEDS_MANUAL — in sysfuncs.h but not in .spec (no type info). Table entry left None.
+unsafe extern "system" {
+    fn NtUserValidateHandleSecure(_: usize) -> i32;
+}
+unsafe extern "C" fn wow64_thunk_NtUserValidateHandleSecure(a: *mut u32) -> i32 {
+    NtUserValidateHandleSecure(long(a, 0))
+}
 
 unsafe extern "system" {
     fn NtUserValidateRect(_: *mut c_void, _: *mut c_void) -> i32;
@@ -3787,7 +3792,12 @@ unsafe extern "C" fn wow64_thunk_NtUserValidateRect(a: *mut u32) -> i32 {
     NtUserValidateRect(ptr(a, 0), ptr(a, 1))
 }
 
-// NtUserValidateTimerCallback: WOW64_NEEDS_MANUAL — in sysfuncs.h but not in .spec (no type info). Table entry left None.
+unsafe extern "system" {
+    fn NtUserValidateTimerCallback(_: usize) -> i32;
+}
+unsafe extern "C" fn wow64_thunk_NtUserValidateTimerCallback(a: *mut u32) -> i32 {
+    NtUserValidateTimerCallback(long(a, 0))
+}
 
 unsafe extern "system" {
     fn NtUserVkKeyScanEx(_: usize, _: *mut c_void, _: usize) -> i32;
@@ -5184,9 +5194,9 @@ pub static Wow64Win32kThunkTable: [WOW64_THUNK_ENTRY; 740] = [
     WOW64_THUNK_ENTRY { Name: c"NtUserSetLayeredWindowAttributes".as_ptr(), Thunk: Some(wow64_thunk_NtUserSetLayeredWindowAttributes), Slots: 4 }, // [577]
     WOW64_THUNK_ENTRY { Name: c"NtUserUpdatePerUserSystemParameters".as_ptr(), Thunk: Some(wow64_thunk_NtUserUpdatePerUserSystemParameters), Slots: 2 }, // [578]
     WOW64_THUNK_ENTRY { Name: c"NtUserUserHandleGrantAccess".as_ptr(), Thunk: Some(wow64_thunk_NtUserUserHandleGrantAccess), Slots: 3 }, // [579]
-    WOW64_THUNK_ENTRY { Name: c"NtUserValidateHandleSecure".as_ptr(), Thunk: None, Slots: 1 }, // [580] MANUAL: in sysfuncs.h but not in .spec (no type info)
+    WOW64_THUNK_ENTRY { Name: c"NtUserValidateHandleSecure".as_ptr(), Thunk: Some(wow64_thunk_NtUserValidateHandleSecure), Slots: 1 }, // [580]
     WOW64_THUNK_ENTRY { Name: c"NtUserValidateRect".as_ptr(), Thunk: Some(wow64_thunk_NtUserValidateRect), Slots: 2 }, // [581]
-    WOW64_THUNK_ENTRY { Name: c"NtUserValidateTimerCallback".as_ptr(), Thunk: None, Slots: 1 }, // [582] MANUAL: in sysfuncs.h but not in .spec (no type info)
+    WOW64_THUNK_ENTRY { Name: c"NtUserValidateTimerCallback".as_ptr(), Thunk: Some(wow64_thunk_NtUserValidateTimerCallback), Slots: 1 }, // [582]
     WOW64_THUNK_ENTRY { Name: c"NtUserVkKeyScanEx".as_ptr(), Thunk: Some(wow64_thunk_NtUserVkKeyScanEx), Slots: 3 }, // [583]
     WOW64_THUNK_ENTRY { Name: c"NtUserWaitForInputIdle".as_ptr(), Thunk: Some(wow64_thunk_NtUserWaitForInputIdle), Slots: 3 }, // [584]
     WOW64_THUNK_ENTRY { Name: c"NtUserWaitForMsgAndEvent".as_ptr(), Thunk: Some(wow64_thunk_NtUserWaitForMsgAndEvent), Slots: 1 }, // [585]

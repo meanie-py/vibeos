@@ -12,6 +12,8 @@
 #ifndef MSVCRT_DIFFTEST_CRT_LAYOUT_H
 #define MSVCRT_DIFFTEST_CRT_LAYOUT_H
 
+#if defined(__x86_64__)
+
 /* Scalar widths every layout below depends on. */
 _Static_assert(sizeof(_dev_t) == 4, "_dev_t width drifted");
 _Static_assert(sizeof(_ino_t) == 2, "_ino_t width drifted");
@@ -217,5 +219,217 @@ _Static_assert(__builtin_offsetof(PROCESS_INFORMATION, hThread) == 8, "PROCESS_I
 _Static_assert(__builtin_offsetof(PROCESS_INFORMATION, dwProcessId) == 16, "PROCESS_INFORMATION.dwProcessId moved");
 _Static_assert(__builtin_offsetof(PROCESS_INFORMATION, dwThreadId) == 20, "PROCESS_INFORMATION.dwThreadId moved");
 _Static_assert(sizeof(PROCESS_INFORMATION) == 24, "PROCESS_INFORMATION size drifted");
+
+#elif defined(__i386__)
+
+/* Scalar widths every layout below depends on. */
+_Static_assert(sizeof(_dev_t) == 4, "_dev_t width drifted");
+_Static_assert(sizeof(_ino_t) == 2, "_ino_t width drifted");
+_Static_assert(sizeof(_off_t) == 4, "_off_t width drifted");
+_Static_assert(sizeof(__time32_t) == 4, "__time32_t width drifted");
+_Static_assert(sizeof(__time64_t) == 8, "__time64_t width drifted");
+
+/* FILE */
+_Static_assert(__builtin_offsetof(FILE, _ptr) == 0, "FILE._ptr moved");
+_Static_assert(__builtin_offsetof(FILE, _cnt) == 4, "FILE._cnt moved");
+_Static_assert(__builtin_offsetof(FILE, _base) == 8, "FILE._base moved");
+_Static_assert(__builtin_offsetof(FILE, _flag) == 12, "FILE._flag moved");
+_Static_assert(__builtin_offsetof(FILE, _file) == 16, "FILE._file moved");
+_Static_assert(__builtin_offsetof(FILE, _charbuf) == 20, "FILE._charbuf moved");
+_Static_assert(__builtin_offsetof(FILE, _bufsiz) == 24, "FILE._bufsiz moved");
+_Static_assert(__builtin_offsetof(FILE, _tmpfname) == 28, "FILE._tmpfname moved");
+_Static_assert(sizeof(FILE) == 32, "FILE size drifted");
+
+/* struct _stat32 */
+_Static_assert(__builtin_offsetof(struct _stat32, st_dev) == 0, "_stat32.st_dev moved");
+_Static_assert(__builtin_offsetof(struct _stat32, st_ino) == 4, "_stat32.st_ino moved");
+_Static_assert(__builtin_offsetof(struct _stat32, st_mode) == 6, "_stat32.st_mode moved");
+_Static_assert(__builtin_offsetof(struct _stat32, st_nlink) == 8, "_stat32.st_nlink moved");
+_Static_assert(__builtin_offsetof(struct _stat32, st_uid) == 10, "_stat32.st_uid moved");
+_Static_assert(__builtin_offsetof(struct _stat32, st_gid) == 12, "_stat32.st_gid moved");
+_Static_assert(__builtin_offsetof(struct _stat32, st_rdev) == 16, "_stat32.st_rdev moved");
+_Static_assert(__builtin_offsetof(struct _stat32, st_size) == 20, "_stat32.st_size moved");
+_Static_assert(__builtin_offsetof(struct _stat32, st_atime) == 24, "_stat32.st_atime moved");
+_Static_assert(__builtin_offsetof(struct _stat32, st_mtime) == 28, "_stat32.st_mtime moved");
+_Static_assert(__builtin_offsetof(struct _stat32, st_ctime) == 32, "_stat32.st_ctime moved");
+_Static_assert(sizeof(struct _stat32) == 36, "_stat32 size drifted");
+
+/* struct _stat32i64 */
+_Static_assert(__builtin_offsetof(struct _stat32i64, st_dev) == 0, "_stat32i64.st_dev moved");
+_Static_assert(__builtin_offsetof(struct _stat32i64, st_ino) == 4, "_stat32i64.st_ino moved");
+_Static_assert(__builtin_offsetof(struct _stat32i64, st_mode) == 6, "_stat32i64.st_mode moved");
+_Static_assert(__builtin_offsetof(struct _stat32i64, st_nlink) == 8, "_stat32i64.st_nlink moved");
+_Static_assert(__builtin_offsetof(struct _stat32i64, st_uid) == 10, "_stat32i64.st_uid moved");
+_Static_assert(__builtin_offsetof(struct _stat32i64, st_gid) == 12, "_stat32i64.st_gid moved");
+_Static_assert(__builtin_offsetof(struct _stat32i64, st_rdev) == 16, "_stat32i64.st_rdev moved");
+_Static_assert(__builtin_offsetof(struct _stat32i64, st_size) == 24, "_stat32i64.st_size moved");
+_Static_assert(__builtin_offsetof(struct _stat32i64, st_atime) == 32, "_stat32i64.st_atime moved");
+_Static_assert(__builtin_offsetof(struct _stat32i64, st_mtime) == 36, "_stat32i64.st_mtime moved");
+_Static_assert(__builtin_offsetof(struct _stat32i64, st_ctime) == 40, "_stat32i64.st_ctime moved");
+_Static_assert(sizeof(struct _stat32i64) == 48, "_stat32i64 size drifted");
+
+/* struct _stat64i32 */
+_Static_assert(__builtin_offsetof(struct _stat64i32, st_dev) == 0, "_stat64i32.st_dev moved");
+_Static_assert(__builtin_offsetof(struct _stat64i32, st_ino) == 4, "_stat64i32.st_ino moved");
+_Static_assert(__builtin_offsetof(struct _stat64i32, st_mode) == 6, "_stat64i32.st_mode moved");
+_Static_assert(__builtin_offsetof(struct _stat64i32, st_nlink) == 8, "_stat64i32.st_nlink moved");
+_Static_assert(__builtin_offsetof(struct _stat64i32, st_uid) == 10, "_stat64i32.st_uid moved");
+_Static_assert(__builtin_offsetof(struct _stat64i32, st_gid) == 12, "_stat64i32.st_gid moved");
+_Static_assert(__builtin_offsetof(struct _stat64i32, st_rdev) == 16, "_stat64i32.st_rdev moved");
+_Static_assert(__builtin_offsetof(struct _stat64i32, st_size) == 20, "_stat64i32.st_size moved");
+_Static_assert(__builtin_offsetof(struct _stat64i32, st_atime) == 24, "_stat64i32.st_atime moved");
+_Static_assert(__builtin_offsetof(struct _stat64i32, st_mtime) == 32, "_stat64i32.st_mtime moved");
+_Static_assert(__builtin_offsetof(struct _stat64i32, st_ctime) == 40, "_stat64i32.st_ctime moved");
+_Static_assert(sizeof(struct _stat64i32) == 48, "_stat64i32 size drifted");
+
+/* struct _stat64 */
+_Static_assert(__builtin_offsetof(struct _stat64, st_dev) == 0, "_stat64.st_dev moved");
+_Static_assert(__builtin_offsetof(struct _stat64, st_ino) == 4, "_stat64.st_ino moved");
+_Static_assert(__builtin_offsetof(struct _stat64, st_mode) == 6, "_stat64.st_mode moved");
+_Static_assert(__builtin_offsetof(struct _stat64, st_nlink) == 8, "_stat64.st_nlink moved");
+_Static_assert(__builtin_offsetof(struct _stat64, st_uid) == 10, "_stat64.st_uid moved");
+_Static_assert(__builtin_offsetof(struct _stat64, st_gid) == 12, "_stat64.st_gid moved");
+_Static_assert(__builtin_offsetof(struct _stat64, st_rdev) == 16, "_stat64.st_rdev moved");
+_Static_assert(__builtin_offsetof(struct _stat64, st_size) == 24, "_stat64.st_size moved");
+_Static_assert(__builtin_offsetof(struct _stat64, st_atime) == 32, "_stat64.st_atime moved");
+_Static_assert(__builtin_offsetof(struct _stat64, st_mtime) == 40, "_stat64.st_mtime moved");
+_Static_assert(__builtin_offsetof(struct _stat64, st_ctime) == 48, "_stat64.st_ctime moved");
+_Static_assert(sizeof(struct _stat64) == 56, "_stat64 size drifted");
+
+/* struct _stat */
+_Static_assert(__builtin_offsetof(struct _stat, st_dev) == 0, "_stat.st_dev moved");
+_Static_assert(__builtin_offsetof(struct _stat, st_ino) == 4, "_stat.st_ino moved");
+_Static_assert(__builtin_offsetof(struct _stat, st_mode) == 6, "_stat.st_mode moved");
+_Static_assert(__builtin_offsetof(struct _stat, st_nlink) == 8, "_stat.st_nlink moved");
+_Static_assert(__builtin_offsetof(struct _stat, st_uid) == 10, "_stat.st_uid moved");
+_Static_assert(__builtin_offsetof(struct _stat, st_gid) == 12, "_stat.st_gid moved");
+_Static_assert(__builtin_offsetof(struct _stat, st_rdev) == 16, "_stat.st_rdev moved");
+_Static_assert(__builtin_offsetof(struct _stat, st_size) == 20, "_stat.st_size moved");
+_Static_assert(__builtin_offsetof(struct _stat, st_atime) == 24, "_stat.st_atime moved");
+_Static_assert(__builtin_offsetof(struct _stat, st_mtime) == 28, "_stat.st_mtime moved");
+_Static_assert(__builtin_offsetof(struct _stat, st_ctime) == 32, "_stat.st_ctime moved");
+_Static_assert(sizeof(struct _stat) == 36, "_stat size drifted");
+
+/* struct _stati64 */
+_Static_assert(__builtin_offsetof(struct _stati64, st_dev) == 0, "_stati64.st_dev moved");
+_Static_assert(__builtin_offsetof(struct _stati64, st_ino) == 4, "_stati64.st_ino moved");
+_Static_assert(__builtin_offsetof(struct _stati64, st_mode) == 6, "_stati64.st_mode moved");
+_Static_assert(__builtin_offsetof(struct _stati64, st_nlink) == 8, "_stati64.st_nlink moved");
+_Static_assert(__builtin_offsetof(struct _stati64, st_uid) == 10, "_stati64.st_uid moved");
+_Static_assert(__builtin_offsetof(struct _stati64, st_gid) == 12, "_stati64.st_gid moved");
+_Static_assert(__builtin_offsetof(struct _stati64, st_rdev) == 16, "_stati64.st_rdev moved");
+_Static_assert(__builtin_offsetof(struct _stati64, st_size) == 24, "_stati64.st_size moved");
+_Static_assert(__builtin_offsetof(struct _stati64, st_atime) == 32, "_stati64.st_atime moved");
+_Static_assert(__builtin_offsetof(struct _stati64, st_mtime) == 36, "_stati64.st_mtime moved");
+_Static_assert(__builtin_offsetof(struct _stati64, st_ctime) == 40, "_stati64.st_ctime moved");
+_Static_assert(sizeof(struct _stati64) == 48, "_stati64 size drifted");
+
+/* struct __utimbuf32 */
+_Static_assert(__builtin_offsetof(struct __utimbuf32, actime) == 0, "__utimbuf32.actime moved");
+_Static_assert(__builtin_offsetof(struct __utimbuf32, modtime) == 4, "__utimbuf32.modtime moved");
+_Static_assert(sizeof(struct __utimbuf32) == 8, "__utimbuf32 size drifted");
+
+/* struct __utimbuf64 */
+_Static_assert(__builtin_offsetof(struct __utimbuf64, actime) == 0, "__utimbuf64.actime moved");
+_Static_assert(__builtin_offsetof(struct __utimbuf64, modtime) == 8, "__utimbuf64.modtime moved");
+_Static_assert(sizeof(struct __utimbuf64) == 16, "__utimbuf64 size drifted");
+
+/* FILETIME */
+_Static_assert(__builtin_offsetof(FILETIME, dwLowDateTime) == 0, "FILETIME.dwLowDateTime moved");
+_Static_assert(__builtin_offsetof(FILETIME, dwHighDateTime) == 4, "FILETIME.dwHighDateTime moved");
+_Static_assert(sizeof(FILETIME) == 8, "FILETIME size drifted");
+
+/* WIN32_FILE_ATTRIBUTE_DATA */
+_Static_assert(__builtin_offsetof(WIN32_FILE_ATTRIBUTE_DATA, dwFileAttributes) == 0, "WIN32_FILE_ATTRIBUTE_DATA.dwFileAttributes moved");
+_Static_assert(__builtin_offsetof(WIN32_FILE_ATTRIBUTE_DATA, ftCreationTime) == 4, "WIN32_FILE_ATTRIBUTE_DATA.ftCreationTime moved");
+_Static_assert(__builtin_offsetof(WIN32_FILE_ATTRIBUTE_DATA, ftLastAccessTime) == 12, "WIN32_FILE_ATTRIBUTE_DATA.ftLastAccessTime moved");
+_Static_assert(__builtin_offsetof(WIN32_FILE_ATTRIBUTE_DATA, ftLastWriteTime) == 20, "WIN32_FILE_ATTRIBUTE_DATA.ftLastWriteTime moved");
+_Static_assert(__builtin_offsetof(WIN32_FILE_ATTRIBUTE_DATA, nFileSizeHigh) == 28, "WIN32_FILE_ATTRIBUTE_DATA.nFileSizeHigh moved");
+_Static_assert(__builtin_offsetof(WIN32_FILE_ATTRIBUTE_DATA, nFileSizeLow) == 32, "WIN32_FILE_ATTRIBUTE_DATA.nFileSizeLow moved");
+_Static_assert(sizeof(WIN32_FILE_ATTRIBUTE_DATA) == 36, "WIN32_FILE_ATTRIBUTE_DATA size drifted");
+
+/* FILE_BASIC_INFORMATION */
+_Static_assert(__builtin_offsetof(FILE_BASIC_INFORMATION, CreationTime) == 0, "FILE_BASIC_INFORMATION.CreationTime moved");
+_Static_assert(__builtin_offsetof(FILE_BASIC_INFORMATION, LastAccessTime) == 8, "FILE_BASIC_INFORMATION.LastAccessTime moved");
+_Static_assert(__builtin_offsetof(FILE_BASIC_INFORMATION, LastWriteTime) == 16, "FILE_BASIC_INFORMATION.LastWriteTime moved");
+_Static_assert(__builtin_offsetof(FILE_BASIC_INFORMATION, ChangeTime) == 24, "FILE_BASIC_INFORMATION.ChangeTime moved");
+_Static_assert(__builtin_offsetof(FILE_BASIC_INFORMATION, FileAttributes) == 32, "FILE_BASIC_INFORMATION.FileAttributes moved");
+_Static_assert(sizeof(FILE_BASIC_INFORMATION) == 40, "FILE_BASIC_INFORMATION size drifted");
+
+/* FILE_STANDARD_INFORMATION */
+_Static_assert(__builtin_offsetof(FILE_STANDARD_INFORMATION, AllocationSize) == 0, "FILE_STANDARD_INFORMATION.AllocationSize moved");
+_Static_assert(__builtin_offsetof(FILE_STANDARD_INFORMATION, EndOfFile) == 8, "FILE_STANDARD_INFORMATION.EndOfFile moved");
+_Static_assert(__builtin_offsetof(FILE_STANDARD_INFORMATION, NumberOfLinks) == 16, "FILE_STANDARD_INFORMATION.NumberOfLinks moved");
+_Static_assert(__builtin_offsetof(FILE_STANDARD_INFORMATION, DeletePending) == 20, "FILE_STANDARD_INFORMATION.DeletePending moved");
+_Static_assert(__builtin_offsetof(FILE_STANDARD_INFORMATION, Directory) == 21, "FILE_STANDARD_INFORMATION.Directory moved");
+_Static_assert(sizeof(FILE_STANDARD_INFORMATION) == 24, "FILE_STANDARD_INFORMATION size drifted");
+
+/* IO_STATUS_BLOCK */
+_Static_assert(__builtin_offsetof(IO_STATUS_BLOCK, Information) == 4, "IO_STATUS_BLOCK.Information moved");
+_Static_assert(sizeof(IO_STATUS_BLOCK) == 8, "IO_STATUS_BLOCK size drifted");
+
+/* LARGE_INTEGER */
+_Static_assert(__builtin_offsetof(LARGE_INTEGER, QuadPart) == 0, "LARGE_INTEGER.QuadPart moved");
+_Static_assert(sizeof(LARGE_INTEGER) == 8, "LARGE_INTEGER size drifted");
+
+/* CRITICAL_SECTION_DEBUG */
+_Static_assert(__builtin_offsetof(CRITICAL_SECTION_DEBUG, Type) == 0, "CRITICAL_SECTION_DEBUG.Type moved");
+_Static_assert(__builtin_offsetof(CRITICAL_SECTION_DEBUG, CreatorBackTraceIndex) == 2, "CRITICAL_SECTION_DEBUG.CreatorBackTraceIndex moved");
+_Static_assert(__builtin_offsetof(CRITICAL_SECTION_DEBUG, CriticalSection) == 4, "CRITICAL_SECTION_DEBUG.CriticalSection moved");
+_Static_assert(__builtin_offsetof(CRITICAL_SECTION_DEBUG, ProcessLocksList) == 8, "CRITICAL_SECTION_DEBUG.ProcessLocksList moved");
+_Static_assert(__builtin_offsetof(CRITICAL_SECTION_DEBUG, EntryCount) == 16, "CRITICAL_SECTION_DEBUG.EntryCount moved");
+_Static_assert(__builtin_offsetof(CRITICAL_SECTION_DEBUG, ContentionCount) == 20, "CRITICAL_SECTION_DEBUG.ContentionCount moved");
+_Static_assert(__builtin_offsetof(CRITICAL_SECTION_DEBUG, Spare) == 24, "CRITICAL_SECTION_DEBUG.Spare moved");
+_Static_assert(sizeof(CRITICAL_SECTION_DEBUG) == 32, "CRITICAL_SECTION_DEBUG size drifted");
+
+/* CRITICAL_SECTION */
+_Static_assert(__builtin_offsetof(CRITICAL_SECTION, DebugInfo) == 0, "CRITICAL_SECTION.DebugInfo moved");
+_Static_assert(__builtin_offsetof(CRITICAL_SECTION, LockCount) == 4, "CRITICAL_SECTION.LockCount moved");
+_Static_assert(__builtin_offsetof(CRITICAL_SECTION, RecursionCount) == 8, "CRITICAL_SECTION.RecursionCount moved");
+_Static_assert(__builtin_offsetof(CRITICAL_SECTION, OwningThread) == 12, "CRITICAL_SECTION.OwningThread moved");
+_Static_assert(__builtin_offsetof(CRITICAL_SECTION, LockSemaphore) == 16, "CRITICAL_SECTION.LockSemaphore moved");
+_Static_assert(__builtin_offsetof(CRITICAL_SECTION, SpinCount) == 20, "CRITICAL_SECTION.SpinCount moved");
+_Static_assert(sizeof(CRITICAL_SECTION) == 24, "CRITICAL_SECTION size drifted");
+
+/* STARTUPINFOA */
+_Static_assert(__builtin_offsetof(STARTUPINFOA, cb) == 0, "STARTUPINFOA.cb moved");
+_Static_assert(__builtin_offsetof(STARTUPINFOA, lpReserved) == 4, "STARTUPINFOA.lpReserved moved");
+_Static_assert(__builtin_offsetof(STARTUPINFOA, dwFlags) == 44, "STARTUPINFOA.dwFlags moved");
+_Static_assert(__builtin_offsetof(STARTUPINFOA, wShowWindow) == 48, "STARTUPINFOA.wShowWindow moved");
+_Static_assert(__builtin_offsetof(STARTUPINFOA, cbReserved2) == 50, "STARTUPINFOA.cbReserved2 moved");
+_Static_assert(__builtin_offsetof(STARTUPINFOA, lpReserved2) == 52, "STARTUPINFOA.lpReserved2 moved");
+_Static_assert(__builtin_offsetof(STARTUPINFOA, hStdInput) == 56, "STARTUPINFOA.hStdInput moved");
+_Static_assert(__builtin_offsetof(STARTUPINFOA, hStdOutput) == 60, "STARTUPINFOA.hStdOutput moved");
+_Static_assert(__builtin_offsetof(STARTUPINFOA, hStdError) == 64, "STARTUPINFOA.hStdError moved");
+_Static_assert(sizeof(STARTUPINFOA) == 68, "STARTUPINFOA size drifted");
+
+/* SECURITY_ATTRIBUTES */
+_Static_assert(__builtin_offsetof(SECURITY_ATTRIBUTES, nLength) == 0, "SECURITY_ATTRIBUTES.nLength moved");
+_Static_assert(__builtin_offsetof(SECURITY_ATTRIBUTES, lpSecurityDescriptor) == 4, "SECURITY_ATTRIBUTES.lpSecurityDescriptor moved");
+_Static_assert(__builtin_offsetof(SECURITY_ATTRIBUTES, bInheritHandle) == 8, "SECURITY_ATTRIBUTES.bInheritHandle moved");
+_Static_assert(sizeof(SECURITY_ATTRIBUTES) == 12, "SECURITY_ATTRIBUTES size drifted");
+
+/* STARTUPINFOW */
+_Static_assert(__builtin_offsetof(STARTUPINFOW, cb) == 0, "STARTUPINFOW.cb moved");
+_Static_assert(__builtin_offsetof(STARTUPINFOW, lpReserved) == 4, "STARTUPINFOW.lpReserved moved");
+_Static_assert(__builtin_offsetof(STARTUPINFOW, dwFlags) == 44, "STARTUPINFOW.dwFlags moved");
+_Static_assert(__builtin_offsetof(STARTUPINFOW, wShowWindow) == 48, "STARTUPINFOW.wShowWindow moved");
+_Static_assert(__builtin_offsetof(STARTUPINFOW, cbReserved2) == 50, "STARTUPINFOW.cbReserved2 moved");
+_Static_assert(__builtin_offsetof(STARTUPINFOW, lpReserved2) == 52, "STARTUPINFOW.lpReserved2 moved");
+_Static_assert(__builtin_offsetof(STARTUPINFOW, hStdInput) == 56, "STARTUPINFOW.hStdInput moved");
+_Static_assert(__builtin_offsetof(STARTUPINFOW, hStdOutput) == 60, "STARTUPINFOW.hStdOutput moved");
+_Static_assert(__builtin_offsetof(STARTUPINFOW, hStdError) == 64, "STARTUPINFOW.hStdError moved");
+_Static_assert(sizeof(STARTUPINFOW) == 68, "STARTUPINFOW size drifted");
+
+/* PROCESS_INFORMATION */
+_Static_assert(__builtin_offsetof(PROCESS_INFORMATION, hProcess) == 0, "PROCESS_INFORMATION.hProcess moved");
+_Static_assert(__builtin_offsetof(PROCESS_INFORMATION, hThread) == 4, "PROCESS_INFORMATION.hThread moved");
+_Static_assert(__builtin_offsetof(PROCESS_INFORMATION, dwProcessId) == 8, "PROCESS_INFORMATION.dwProcessId moved");
+_Static_assert(__builtin_offsetof(PROCESS_INFORMATION, dwThreadId) == 12, "PROCESS_INFORMATION.dwThreadId moved");
+_Static_assert(sizeof(PROCESS_INFORMATION) == 16, "PROCESS_INFORMATION size drifted");
+
+#else
+#error "msvcrt_crt_layout.h: no layout measured for this target"
+#endif
 
 #endif /* MSVCRT_DIFFTEST_CRT_LAYOUT_H */

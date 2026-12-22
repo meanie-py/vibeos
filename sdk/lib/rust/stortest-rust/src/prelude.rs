@@ -121,7 +121,7 @@ extern "C" {
 pub use crate::{va_end, va_start};
 // ==== end SDK header macros ====
 
-// ==== port variadic: C-variadic entry points, trampolines in the module's rust_varargs_shim.c (generated -- `rustconv port integrate`) ====
+// ==== port variadic: C-variadic entry points, va_entry! thunks in the crate's src/va_entries.rs (generated -- `rustconv port integrate`) ====
 extern "C" {
     pub fn markf(fmt: *const ::core::ffi::c_char, ...);
 }

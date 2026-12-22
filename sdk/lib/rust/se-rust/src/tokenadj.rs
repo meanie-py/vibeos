@@ -1,3 +1,4 @@
+use ntkrnl_sys::{locks::Mode, token::{with_token, BelowDispatch}};
 use ntkrnl_sys::ddk::*;
 use ntkrnl_sys::base::{STATUS_SUCCESS, NT_SUCCESS, TRUE, FALSE};
 use ntkrnl_sys::constants::*;
@@ -12,10 +13,6 @@ extern "system" {
     fn KeGetPreviousMode() -> KPROCESSOR_MODE;
     fn RtlEqualLuid(luid1: *const LUID, luid2: *const LUID) -> BOOLEAN;
     static mut SeTokenObjectType: PVOID;
-}
-extern "C" {
-    fn SepAcquireTokenLockExclusive(token: PTOKEN);
-    fn SepReleaseTokenLock(token: PTOKEN);
 }
 
 unsafe fn SepAdjustPrivileges(
@@ -314,66 +311,69 @@ pub unsafe extern "system" fn NtAdjustPrivilegesToken(
 
     let _token_guard = ObjRefGuard::new(Token as PVOID);
 
-    SepAcquireTokenLockExclusive(Token);
-
-    Status = SepAdjustPrivileges(
-        Token,
-        DisableAllPrivileges,
-        CapturedPrivileges,
-        CapturedCount,
-        core::ptr::null_mut(),
-        0u8,
-        &mut ChangeCount,
-        &mut ChangesMade,
-    );
-
-    // C: everything below runs to a Cleanup label that regenerates ModifiedId if
-    // anything changed, drops the lock, DEREFERENCES the token and releases the
-    // capture. The previous translation disarmed the reference guard instead, so
-    // every call leaked a token reference.
-    'cleanup: {
-        if !PreviousState.is_null() {
-            RequiredLength = core::mem::size_of::<TOKEN_PRIVILEGES>() as ULONG +
-                            (ChangeCount.saturating_sub(1)) * core::mem::size_of::<LUID_AND_ATTRIBUTES>() as ULONG;
-
-            if let Err(s) = probe_write_user(ReturnLength, RequiredLength, PreviousMode) {
-                Status = s;
-                break 'cleanup;
-            }
-
-            if BufferLength < RequiredLength {
-                Status = STATUS_BUFFER_TOO_SMALL;
-                break 'cleanup;
-            }
-        }
-
-        // The C runs this under _SEH2_TRY because it stores into PreviousState, a
-        // user buffer; a fault there forces ChangesMade so the ModifiedId moves.
-        Status = match with_previous_state(PreviousState, RequiredLength, PreviousMode, |ps| {
-            SepAdjustPrivileges(
+    // The handle reference keeps the token and its resource live through both passes.
+    if with_token::<BelowDispatch, _>(|mut run| {
+        run.with_resource((*Token).TokenLock, Mode::Exclusive, true, || {
+            Status = SepAdjustPrivileges(
                 Token,
                 DisableAllPrivileges,
                 CapturedPrivileges,
                 CapturedCount,
-                ps,
-                1u8,
+                core::ptr::null_mut(),
+                0u8,
                 &mut ChangeCount,
                 &mut ChangesMade,
-            )
-        }) {
-            Ok(status) => status,
-            Err(status) => {
-                ChangesMade = 1u8;
-                status
+            );
+
+            // C: everything below runs to a Cleanup label that regenerates ModifiedId if
+            // anything changed, drops the lock, DEREFERENCES the token and releases the
+            // capture. The previous translation disarmed the reference guard instead, so
+            // every call leaked a token reference.
+            'cleanup: {
+                if !PreviousState.is_null() {
+                    RequiredLength = core::mem::size_of::<TOKEN_PRIVILEGES>() as ULONG +
+                                    (ChangeCount.saturating_sub(1)) * core::mem::size_of::<LUID_AND_ATTRIBUTES>() as ULONG;
+
+                    if let Err(s) = probe_write_user(ReturnLength, RequiredLength, PreviousMode) {
+                        Status = s;
+                        break 'cleanup;
+                    }
+
+                    if BufferLength < RequiredLength {
+                        Status = STATUS_BUFFER_TOO_SMALL;
+                        break 'cleanup;
+                    }
+                }
+
+                // The C runs this under _SEH2_TRY because it stores into PreviousState, a
+                // user buffer; a fault there forces ChangesMade so the ModifiedId moves.
+                Status = match with_previous_state(PreviousState, RequiredLength, PreviousMode, |ps| {
+                    SepAdjustPrivileges(
+                        Token,
+                        DisableAllPrivileges,
+                        CapturedPrivileges,
+                        CapturedCount,
+                        ps,
+                        1u8,
+                        &mut ChangeCount,
+                        &mut ChangesMade,
+                    )
+                }) {
+                    Ok(status) => status,
+                    Err(status) => {
+                        ChangesMade = 1u8;
+                        status
+                    }
+                };
             }
-        };
-    }
 
-    if ChangesMade != 0 {
-        ExAllocateLocallyUniqueId(core::ptr::addr_of_mut!((*Token).ModifiedId));
+            if ChangesMade != 0 {
+                ExAllocateLocallyUniqueId(core::ptr::addr_of_mut!((*Token).ModifiedId));
+            }
+        })
+    }).is_none() {
+        Status = ntkrnl_sys::base::STATUS_INSUFFICIENT_RESOURCES;
     }
-
-    SepReleaseTokenLock(Token);
     drop(_token_guard);
 
     if !CapturedPrivileges.is_null() {
@@ -483,66 +483,69 @@ pub unsafe extern "system" fn NtAdjustGroupsToken(
 
     let _token_guard = ObjRefGuard::new(Token as PVOID);
 
-    SepAcquireTokenLockExclusive(Token);
-
-    Status = SepAdjustGroups(
-        Token,
-        CapturedGroups,
-        CapturedCount,
-        0u8,
-        ResetToDefault,
-        &mut ChangesMade,
-        core::ptr::null_mut(),
-        &mut ChangeCount,
-    );
-
-    // C: everything below runs to a Cleanup label that regenerates ModifiedId if
-    // anything changed, drops the lock, DEREFERENCES the token and releases the
-    // capture. The previous translation disarmed the reference guard instead, so
-    // every call leaked a token reference.
-    'cleanup: {
-        if !PreviousState.is_null() {
-            RequiredLength = core::mem::size_of::<TOKEN_GROUPS>() as ULONG +
-                            (ChangeCount.saturating_sub(1)) * core::mem::size_of::<SID_AND_ATTRIBUTES>() as ULONG;
-
-            if let Err(s) = probe_write_user(ReturnLength, RequiredLength, PreviousMode) {
-                Status = s;
-                break 'cleanup;
-            }
-
-            if BufferLength < RequiredLength {
-                Status = STATUS_BUFFER_TOO_SMALL;
-                break 'cleanup;
-            }
-        }
-
-        // The C runs this under _SEH2_TRY because it stores into PreviousState, a
-        // user buffer; a fault there forces ChangesMade so the ModifiedId moves.
-        Status = match with_previous_state(PreviousState, RequiredLength, PreviousMode, |ps| {
-            SepAdjustGroups(
+    // The handle reference keeps the token and its resource live through both passes.
+    if with_token::<BelowDispatch, _>(|mut run| {
+        run.with_resource((*Token).TokenLock, Mode::Exclusive, true, || {
+            Status = SepAdjustGroups(
                 Token,
                 CapturedGroups,
                 CapturedCount,
-                1u8,
+                0u8,
                 ResetToDefault,
                 &mut ChangesMade,
-                ps,
+                core::ptr::null_mut(),
                 &mut ChangeCount,
-            )
-        }) {
-            Ok(status) => status,
-            Err(status) => {
-                ChangesMade = 1u8;
-                status
+            );
+
+            // C: everything below runs to a Cleanup label that regenerates ModifiedId if
+            // anything changed, drops the lock, DEREFERENCES the token and releases the
+            // capture. The previous translation disarmed the reference guard instead, so
+            // every call leaked a token reference.
+            'cleanup: {
+                if !PreviousState.is_null() {
+                    RequiredLength = core::mem::size_of::<TOKEN_GROUPS>() as ULONG +
+                                    (ChangeCount.saturating_sub(1)) * core::mem::size_of::<SID_AND_ATTRIBUTES>() as ULONG;
+
+                    if let Err(s) = probe_write_user(ReturnLength, RequiredLength, PreviousMode) {
+                        Status = s;
+                        break 'cleanup;
+                    }
+
+                    if BufferLength < RequiredLength {
+                        Status = STATUS_BUFFER_TOO_SMALL;
+                        break 'cleanup;
+                    }
+                }
+
+                // The C runs this under _SEH2_TRY because it stores into PreviousState, a
+                // user buffer; a fault there forces ChangesMade so the ModifiedId moves.
+                Status = match with_previous_state(PreviousState, RequiredLength, PreviousMode, |ps| {
+                    SepAdjustGroups(
+                        Token,
+                        CapturedGroups,
+                        CapturedCount,
+                        1u8,
+                        ResetToDefault,
+                        &mut ChangesMade,
+                        ps,
+                        &mut ChangeCount,
+                    )
+                }) {
+                    Ok(status) => status,
+                    Err(status) => {
+                        ChangesMade = 1u8;
+                        status
+                    }
+                };
             }
-        };
-    }
 
-    if ChangesMade != 0 {
-        ExAllocateLocallyUniqueId(core::ptr::addr_of_mut!((*Token).ModifiedId));
+            if ChangesMade != 0 {
+                ExAllocateLocallyUniqueId(core::ptr::addr_of_mut!((*Token).ModifiedId));
+            }
+        })
+    }).is_none() {
+        Status = ntkrnl_sys::base::STATUS_INSUFFICIENT_RESOURCES;
     }
-
-    SepReleaseTokenLock(Token);
     drop(_token_guard);
 
     if !CapturedGroups.is_null() {
