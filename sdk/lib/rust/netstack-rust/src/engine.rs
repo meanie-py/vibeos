@@ -1063,11 +1063,11 @@ unsafe extern "system" fn worker(_context: PVOID) {
                 if nevents == 1 {
                     ntkrnl_sys::ddk::KeWaitForSingleObject(events[0], 0, 0, 0, &mut t);
                 } else {
-                    // WaitAny; up to THREAD_WAIT_OBJECTS (3) objects need no wait blocks.
+                    // Up to THREAD_WAIT_OBJECTS (3) objects need no wait blocks.
                     ntkrnl_sys::ddk::KeWaitForMultipleObjects(
                         nevents as u32,
                         events.as_mut_ptr(),
-                        1 as _,
+                        ntkrnl_sys::ddk::_WAIT_TYPE_WaitAny as _,
                         0 as _, // Executive
                         0,      // KernelMode
                         0,      // not alertable

@@ -268,7 +268,16 @@ pub unsafe fn MiRosStandbyDrainRepurposed() {
             ((*entry).Address as ULONG_PTR & 0xFF) as usize,
             core::ptr::addr_of_mut!(offset.QuadPart),
         );
-        MmLockSectionSegment(segment as PVOID);
+        // Never block here (as in MmPageOutPhysicalAddress): the holder may be waiting for
+        // this pass. Put the entry back, with its segment reference, for the next one.
+        if ntkrnl_sys::inline::ex::_ExTryToAcquireFastMutex(core::ptr::addr_of_mut!((*segment).Lock)) == 0 {
+            let _pfn_guard = crate::ARM3::helpers::PfnLockGuard::acquire();
+            (*entry).Next = RosRepurposed;
+            RosRepurposed = entry;
+            entry = next;
+            continue;
+        }
+        (*segment).Locked = 1u8;
         // Anything else there means the segment already reused the slot, taking over the
         // marker's reference when it did.
         if core::ptr::read_volatile(slot) == MM_REPURPOSED_SSE {

@@ -540,7 +540,14 @@ pub unsafe extern "system" fn IntDesktopObjectDelete(Parameters: PVOID) -> NTSTA
     for Window in [(*pdesk).spwndMessage, DesktopWindow] {
         if !Window.is_null() {
             let pti: PTHREADINFO = crate::focus::head_pti(core::ptr::addr_of!((*Window).head));
+            crate::object::UserReferenceObject(Window as PVOID);
             crate::window::co_UserFreeWindow(Window, (*pti).ppi, pti, 0u8);
+            // A thread that waits for an answer from the window, with the lock released, still has
+            // a reference on it. The window then outlives the desktop and must not lead back to it.
+            if (*(Window as *mut _HEAD)).cLockObj > 1 {
+                (*Window).head.rpdesk = core::ptr::null_mut();
+            }
+            crate::object::UserDereferenceObject(Window as PVOID);
         }
     }
     if Borrowed {
@@ -2183,6 +2190,8 @@ pub unsafe extern "fastcall" fn IntHideDesktop(Desktop: PDESKTOP) -> NTSTATUS {
         return ERROR_INVALID_WINDOW_HANDLE as NTSTATUS;
     }
     (*DesktopWnd).style &= !(WS_VISIBLE as u32);
+    // Not in the C, which kept the lookup's reference each time a desktop was left.
+    crate::object::UserDereferenceObject(DesktopWnd as PVOID);
 
     STATUS_SUCCESS
 }
@@ -2195,6 +2204,8 @@ pub unsafe extern "C" fn IntHideDesktop(Desktop: PDESKTOP) -> NTSTATUS {
         return ERROR_INVALID_WINDOW_HANDLE as NTSTATUS;
     }
     (*DesktopWnd).style &= !(WS_VISIBLE as u32);
+    // Not in the C, which kept the lookup's reference each time a desktop was left.
+    crate::object::UserDereferenceObject(DesktopWnd as PVOID);
 
     STATUS_SUCCESS
 }
@@ -2996,6 +3007,9 @@ unsafe fn IntCreateDesktop_impl(
         (*pdesk).DesktopWindow = UserHMGetHandle(pWnd) as _;
         (*(*pdesk).pDeskInfo).spwnd = pWnd;
         (*pWnd).fnid = FNID_DESKTOP as _;
+        // Not in the C: creating a window leaves the caller a reference besides the handle's. Keeping
+        // it left both of the desktop's windows, and their handles, behind when the desktop went.
+        crate::object::UserDereferenceObject(pWnd as PVOID);
 
         ClassName.Buffer =
             MAKEINTATOM((*gpsi).atomSysClass[ICLS_HWNDMESSAGE as usize]) as *mut u16;
@@ -3041,6 +3055,7 @@ unsafe fn IntCreateDesktop_impl(
         ObDereferenceObject(pdesk as *mut core::ffi::c_void);
         (*pdesk).spwndMessage = pWnd;
         (*pWnd).fnid = FNID_MESSAGEWND as _;
+        crate::object::UserDereferenceObject(pWnd as PVOID);
 
         Status = STATUS_SUCCESS;
         break 'quit;
