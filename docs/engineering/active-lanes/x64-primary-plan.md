@@ -1057,7 +1057,7 @@ ladder guests, `mkramdisk.sh`'s FEX staging for arm64, and the `build_arch: i386
   build-i386, and wow64cpu stages it from there. user32 msg, sysparams and win were
   skipped as hangs after gate `20261220-195317-kk5Kc4`; they only take longer than the sweep's
   120 s (150, 95 and 83 s), and have a boot of their own, `wow64-wine-slow:amd64` (payload
-  `wow64winetest-slow`), beside this one. Owed: the failing subtests.
+  `wow64winetest-slow`), daily, in a gate that does not also run this one. Owed: the failing subtests.
 - **P2's tail done (2026-12-21, branch `wow64-p2-tail`):** msxml3 and the 21 `portwinetest`
   suites joined user32 in `wow64-wine:amd64`, as i386 exes in the test tree rather than as
   `build_arch: i386` pair variants: one list, `tools/payloads/wow64winetest/suites.txt`, read

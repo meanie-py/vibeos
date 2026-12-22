@@ -13,7 +13,7 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$HERE/../../.." && pwd)"
 A="${1:?usage: build.sh <arch> [slow]}"
 SUITES=$(grep -v '^\s*#' "$HERE/suites.txt" | grep -v '^\s*$' | paste -sd,)
-# The slow subtests, which wow64winetest-slow runs in a boot of its own beside this one's. (They
+# The slow subtests, which wow64winetest-slow runs in a boot of its own. (They
 # were skipped as hangs until 2026-12-22: the sweep killed them at 120 s, still printing.)
 SLOW=(user32:msg user32:sysparams user32:win)
 OUT="$HERE" LISTS=()
