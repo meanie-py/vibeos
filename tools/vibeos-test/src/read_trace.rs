@@ -36,6 +36,8 @@ pub struct Seen {
     /// Its names were listed.
     pub listed: bool,
     pub written: bool,
+    /// Created by a call that fails when the name exists: a temporary name of the command's own.
+    pub made: bool,
 }
 
 #[derive(Debug, Default)]
@@ -135,7 +137,7 @@ fn plain(p: &Path) -> PathBuf {
     out
 }
 
-fn found(p: &Path) -> Found {
+pub fn found(p: &Path) -> Found {
     match std::fs::metadata(p) {
         Ok(m) if m.is_file() => Found::File { len: m.len(), mtime_ns: m.mtime() as i128 * 1_000_000_000 + m.mtime_nsec() as i128, ino: m.ino() },
         Ok(m) if m.is_dir() => Found::Dir,
@@ -145,17 +147,18 @@ fn found(p: &Path) -> Found {
 }
 
 #[derive(Clone, Copy)]
-enum Touch { Look, Read, List, Write }
+enum Touch { Look, Read, List, Write, Make }
 
 impl Trace {
     fn touch(&mut self, p: PathBuf, how: Touch) {
         let first = || found(&p);
-        let e = self.paths.entry(p.clone()).or_insert_with(|| Seen { first: first(), read: false, listed: false, written: false });
+        let e = self.paths.entry(p.clone()).or_insert_with(|| Seen { first: first(), read: false, listed: false, written: false, made: false });
         match how {
             Touch::Look => {}
             Touch::Read => e.read = true,
             Touch::List => e.listed = true,
             Touch::Write => e.written = true,
+            Touch::Make => { e.written = true; e.made |= e.first == Found::Absent }
         }
     }
     fn lost(&mut self, why: impl Into<String>) {
@@ -192,7 +195,8 @@ impl Trace {
         let open = |t: &mut Self, dir: i64, path: u64, flags: u64| {
             let (read, write) = opened(flags);
             if read { t.at(pid, dir, path, Touch::Read); }
-            if write { t.at(pid, dir, path, Touch::Write); }
+            let excl = libc::O_CREAT | libc::O_EXCL;
+            if write { t.at(pid, dir, path, if flags as i32 & excl == excl { Touch::Make } else { Touch::Write }); }
         };
         match r.orig_rax as i64 {
             libc::SYS_open => open(self, CWD, a, b),
@@ -216,8 +220,10 @@ impl Trace {
             libc::SYS_renameat | libc::SYS_renameat2 | libc::SYS_linkat => { self.at(pid, a as i64, b, Touch::Read); self.at(pid, a as i64, b, Touch::Write); self.at(pid, c as i64, d, Touch::Write) }
             libc::SYS_symlink => self.at(pid, CWD, b, Touch::Write),
             libc::SYS_symlinkat => self.at(pid, b as i64, c, Touch::Write),
-            libc::SYS_mkdir | libc::SYS_unlink | libc::SYS_rmdir => self.at(pid, CWD, a, Touch::Write),
-            libc::SYS_mkdirat | libc::SYS_unlinkat => self.at(pid, a as i64, b, Touch::Write),
+            libc::SYS_mkdir => self.at(pid, CWD, a, Touch::Make),
+            libc::SYS_mkdirat => self.at(pid, a as i64, b, Touch::Make),
+            libc::SYS_unlink | libc::SYS_rmdir => self.at(pid, CWD, a, Touch::Write),
+            libc::SYS_unlinkat => self.at(pid, a as i64, b, Touch::Write),
             libc::SYS_connect => self.connect(pid, b, c),
             libc::SYS_unshare => if a as i32 & libc::CLONE_NEWNS != 0 { self.lost("a private mount namespace") },
             libc::SYS_mount | libc::SYS_chroot | libc::SYS_pivot_root | libc::SYS_setns | libc::SYS_open_tree => self.lost("mounts or roots changed"),
@@ -348,8 +354,14 @@ pub fn execute(argv: &[String]) -> vibeos_build::Result<i32> {
     let t = run(cmd)?;
     let mut text = serde_json::json!({"incomplete":t.incomplete,"processes":t.processes,"stops":t.stops,"exit":t.exit}).to_string() + "\n";
     for (p, s) in &t.paths {
-        let kind = match s.first { Found::Absent => "absent", Found::File { .. } => "file", Found::Dir => "dir", Found::Other => "other" };
-        text += &(serde_json::json!({"path":p.to_string_lossy(),"first":kind,"read":s.read,"listed":s.listed,"written":s.written}).to_string() + "\n");
+        let Some(path) = p.to_str() else { return Err(format!("read-trace: a path is not UTF-8: {}", p.display()).into()) };
+        let (kind, stamp) = match &s.first {
+            Found::Absent => ("absent", String::new()),
+            Found::File { len, mtime_ns, ino } => ("file", format!("{len}/{mtime_ns}/{ino}")),
+            Found::Dir => ("dir", String::new()),
+            Found::Other => ("other", String::new()),
+        };
+        text += &(serde_json::json!({"path":path,"first":kind,"stamp":stamp,"read":s.read,"listed":s.listed,"written":s.written,"made":s.made}).to_string() + "\n");
     }
     std::fs::write(out, text)?;
     Ok(t.exit)

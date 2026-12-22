@@ -260,14 +260,15 @@ pub struct Session {
     generated_keys: BTreeSet<String>,
     hits: BTreeSet<String>,
 }
+/// Shared by every worktree.
+pub fn root(repo: &Path) -> Result<PathBuf> {
+    let common = String::from_utf8(git(repo, &["rev-parse", "--git-common-dir"])?)
+        .map_err(|e| Error::new(e.to_string()))?;
+    Ok(repo.join(common.trim()).canonicalize()?.join("vibeos-tooling-receipts"))
+}
 impl Session {
     pub fn new(repo: &Path, before: Value) -> Result<Self> {
-        let common = String::from_utf8(git(repo, &["rev-parse", "--git-common-dir"])?)
-            .map_err(|e| Error::new(e.to_string()))?;
-        let root = repo
-            .join(common.trim())
-            .canonicalize()?
-            .join("vibeos-tooling-receipts");
+        let root = root(repo)?;
         fs::create_dir_all(&root)?;
 
         let key = digest(&json!([1, before]));

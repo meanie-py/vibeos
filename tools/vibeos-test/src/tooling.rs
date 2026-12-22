@@ -47,8 +47,10 @@ pub fn plan(repo: &Path, a: &Value) -> Result<Value> {
         checks.push(json!({"label":format!("{prefix}:tools/*.py"),"receipt_scope":"tools-v1","cmd":cmd}));
     }
     if a["no_types"] != true {
+        // Its wrapper otherwise asks pypi.org for the newest version, on every run, to print
+        // an upgrade notice; the version here is pinned.
         for root in p["_PYRIGHT_ROOTS"].as_array().unwrap() {
-            checks.push(json!({"label":format!("pyright:{}",root.as_str().unwrap()),"cmd":[pyright,"--pythonpath",python,root]}));
+            checks.push(json!({"label":format!("pyright:{}",root.as_str().unwrap()),"cmd":["env","PYRIGHT_PYTHON_IGNORE_WARNINGS=1",pyright,"--pythonpath",python,root]}));
         }
     }
     checks.push(json!({"label":"generated:ddk_enum_constants","cmd":[python,"tools/rustconv/gen_enum_constants.py","--check"]}));
@@ -353,7 +355,27 @@ pub fn check(repo: &Path, a: &Value) -> Result<Value> {
         );
         args["env"] = json!(env);
     }
+    // On trial: the check runs traced, and its receipt only says whether it would be skipped.
+    let mut trial = None;
+    if let Some(root) = a["trace_root"].as_str().filter(|_| crate::tooling_trace::traced(label)) {
+        let argv: Vec<String> = serde_json::from_value(args["argv"].clone())?;
+        let env: BTreeMap<String, String> = match [&args["env"], &a["environment"]].into_iter().find(|e| e.is_object()) {
+            Some(e) => serde_json::from_value(e.clone())?,
+            None => std::env::vars().collect(),
+        };
+        let volatile: Vec<String> = serde_json::from_value(policy()["_VOLATILE_ENV"].clone())?;
+        let t = crate::tooling_trace::Trial::begin(Path::new(root), repo, label, &argv, s(&args, "cwd", ""), &env, &volatile)?;
+        args["argv"] = json!(t.command(&argv)?);
+        trial = Some((t, std::time::Instant::now(), env));
+    }
     let mut out = artifacts::command(&args)?;
+    if let Some((t, at, env)) = trial {
+        // Names and short hashes, to see which variable made two runs differ.
+        let env: BTreeMap<_, _> = env.iter().map(|(k, v)| (k, crate::tooling_trace::short(v))).collect();
+        if let Some(wrong) = t.end(out["returncode"] == 0, at.elapsed().as_secs_f64(), json!({"env":env}))? {
+            out["stderr"] = json!(format!("{}\n{wrong}", s(&out, "stderr", "")));
+        }
+    }
     let mut output = format!("{}{}", s(&out, "stdout", ""), s(&out, "stderr", ""))
         .trim()
         .to_owned();
@@ -707,6 +729,9 @@ fn execute(
         args["dir"] = json!(dir);
         args["run_start"] = a["run_start"].clone();
         args["environment"] = a["environment"].clone();
+        if session.lock().unwrap().is_some() {
+            args["trace_root"] = json!(receipts::root(repo)?);
+        }
         let out = check(repo, &args)?;
         if lookup["eligible"] == true {
             session
