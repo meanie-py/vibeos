@@ -294,16 +294,8 @@ pub fn is_cohab_plumbing(rel: &str) -> bool {
 /// file that grows real logic fails the survey instead of leaving the ledger quietly.
 pub const HAND_NAMED_PLUMBING: &[(&str, &str)] = &[
     (
-        "base/shell/explorer/util_vararg.cpp",
-        "va_start trampoline: FormatMenuString -> explorer-rust FormatMenuStringV",
-    ),
-    (
         "base/shell/explorer/settings_shim.cpp",
         "Itanium-mangled TaskbarSettings::Save/Load entry points forwarding to explorer-rust",
-    ),
-    (
-        "drivers/bus/acpi/acpi_printf_shim.c",
-        "va_start trampoline: AcpiOsPrintf -> acpi-rust AcpiOsVprintf",
     ),
     (
         "drivers/usb/usbxhci/rust_stub.c",

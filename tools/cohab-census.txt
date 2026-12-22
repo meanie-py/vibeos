@@ -590,7 +590,6 @@ base/shell/explorer/CMakeLists.txt	1	# desktop.cpp — replaced by Rust (explore
 base/shell/explorer/CMakeLists.txt	1	# explorer.cpp — replaced by Rust (explorer-rust explorer.rs); wWinMain (the
 base/shell/explorer/CMakeLists.txt	1	# mediabtns.cpp — replaced by Rust (explorer-rust mediabtns.rs); its C oracle is
 base/shell/explorer/CMakeLists.txt	1	# notifyiconscust.cpp — replaced by Rust (explorer-rust notifyiconscust.rs)
-base/shell/explorer/CMakeLists.txt	1	# only the C-variadic FormatMenuString shell stays C++ (util_vararg.cpp).
 base/shell/explorer/CMakeLists.txt	1	# rshell.cpp — replaced by Rust (explorer-rust rshell.rs)
 base/shell/explorer/CMakeLists.txt	1	# settings.cpp — replaced by Rust (explorer-rust settings.rs); the mangled
 base/shell/explorer/CMakeLists.txt	1	# shellservice.cpp — replaced by Rust (explorer-rust shellservice.rs)
@@ -734,7 +733,6 @@ boot/freeldr/freeldr/CMakeLists.txt	1	# lib/mm/mm.c # replaced by Rust (freeldr-
 boot/freeldr/freeldr/CMakeLists.txt	1	# lib/peloader.c # replaced by Rust (sdk/lib/rust/freeldr-rust)
 boot/freeldr/freeldr/CMakeLists.txt	1	# lib/rtl/libsupp.c # replaced by Rust (freeldr-rust/src/libsupp.rs)
 boot/freeldr/freeldr/CMakeLists.txt	1	# lib/rtl/libsupp.c → Rust (freeldr-rust/src/libsupp.rs). Completing
-boot/freeldr/freeldr/CMakeLists.txt	1	# lib/strsafe_shim.c — variadic RtlStringCbPrintfA out-of-line shim. The
 boot/freeldr/freeldr/CMakeLists.txt	1	# misc.S now assembled by reactos-link from uefildr-cargo's .asm().
 boot/freeldr/freeldr/CMakeLists.txt	1	# ntldr/arch/amd64/winldr.c → Rust (freeldr-rust/src/winldr_amd64.rs)
 boot/freeldr/freeldr/CMakeLists.txt	1	# ntldr/arch/arm64/winldr.c → Rust (freeldr-rust/src/winldr_arm64.rs)
@@ -760,7 +758,6 @@ boot/freeldr/freeldr/rosload.cmake	1	# ${REACTOS_SOURCE_DIR}/ntoskrnl/config/cmb
 boot/freeldr/freeldr/rosload.cmake	1	# (linux.S + amd64 misc.S were flipped to Rust global_asm! in freeldr-rust,
 boot/freeldr/freeldr/rosload.cmake	1	# (rosload-cargo .asm()); it needs only asm.inc + pcbios.h (REGS_*).
 boot/freeldr/freeldr/rosload.cmake	1	# .S in rosload-cargo's build.rs (.asm() — they need only asm.inc + pcbios.h).
-boot/freeldr/freeldr/rosload.cmake	1	# .objs, but strsafe_shim.c + cmboot are gone (Rust / reactos-link c_shims) and
 boot/freeldr/freeldr/rosload.cmake	1	# arch/amd64/misc.S + arch/amd64/linux.S → reactos-link (rosload-cargo .asm())
 boot/freeldr/freeldr/rosload.cmake	1	# arch/i386/halstub.c # replaced by Rust (freeldr-rust/src/halstub.rs)
 boot/freeldr/freeldr/rosload.cmake	1	# arch/i386/linux.S → reactos-link
@@ -772,7 +769,6 @@ boot/freeldr/freeldr/rosload.cmake	1	# disk/scsiport.c — DELETED: SCSI emulati
 boot/freeldr/freeldr/rosload.cmake	1	# drvmap.S is 16-bit (.code16) — clang can't assemble it, so it stays a
 boot/freeldr/freeldr/rosload.cmake	1	# gcc-built object (reused directly by rosload-cargo). linux.S → reactos-link
 boot/freeldr/freeldr/rosload.cmake	1	# lib/rtl/libsupp.c # replaced by Rust (freeldr-rust/src/libsupp.rs)
-boot/freeldr/freeldr/rosload.cmake	1	# lib/strsafe_shim.c
 boot/freeldr/freeldr/rosload.cmake	1	# linuxboot.c # replaced by Rust (freeldr-rust/src/linuxboot.rs)
 boot/freeldr/freeldr/rosload.cmake	1	# mini_hal stays a dep (systimer.S asm → libmini_hal.a, still reused). Its
 boot/freeldr/freeldr/rosload.cmake	1	# miscboot.c # replaced by Rust (freeldr-rust/src/miscboot.rs)
@@ -791,7 +787,6 @@ boot/freeldr/freeldr/rosload.cmake	1	# ntoskrnl/ke/config.c — upstream factore
 boot/freeldr/freeldr/rosload.cmake	1	# options.c # replaced by Rust (freeldr-rust/src/options.rs)
 boot/freeldr/freeldr/rosload.cmake	1	# oslist.c # replaced by Rust (freeldr-rust/src/oslist.rs)
 boot/freeldr/freeldr/rosload.cmake	1	# rosload's asm (linux.S/misc.S) is assembled by reactos-link from raw .S now;
-boot/freeldr/freeldr/rosload.cmake	1	# strsafe_shim.c (variadic RtlStringCbPrintfA shim) is now compiled directly
 boot/freeldr/freeldr/rosload.cmake	1	# the per-arch asm (linux.S/misc.S) is now assembled by reactos-link from raw
 boot/freeldr/freeldr/rosload.cmake	1	# upstream from ntldropts.c + options.c, both of which are Rust here
 boot/freeldr/freeldr/uefi.cmake	1	# above), and its only remaining content — the per-arch asm (uefiasm.S +
@@ -810,8 +805,6 @@ boot/freeldr/freeldr/uefi.cmake	1	# cargo:rerun-if-changed then re-runs the link
 boot/freeldr/freeldr/uefi.cmake	1	# from uefildr-cargo's build.rs `.asm()` (those files only ever needed asm.inc,
 boot/freeldr/freeldr/uefi.cmake	1	# i386:i386trap.S + amd64:misc.S) — is now assembled DIRECTLY by reactos-link
 boot/freeldr/freeldr/uefi.cmake	1	# mini_hal stays a dep (systimer.S asm → libmini_hal.a, still reused). Its
-boot/freeldr/freeldr/uefi.cmake	1	# strsafe_shim.c (the variadic RtlStringCb* shim Rust stable can't host) is now
-boot/freeldr/freeldr/uefi.cmake	1	# via libfreeldr_rust_uefi.a, strsafe_shim.c via c_shims, the per-arch asm via
 boot/freeldr/install/CMakeLists.txt	1	# install.c # replaced by Rust (sdk/lib/rust/installfreeldr-rust/src/installfreeldr/install.rs)
 boot/freeldr/install/CMakeLists.txt	1	# volume.c # replaced by Rust (sdk/lib/rust/installfreeldr-rust/src/installfreeldr/volume.rs)
 boot/rtl/blrtl.cmake	1	# ${NTOS_RTL_SOURCE_DIR}/assert.c ## Requires a local implementation.
@@ -3119,7 +3112,6 @@ drivers/bus/acpi/CMakeLists.txt	1	# ${ACPICA_DIR}/utilities/utfileio.c
 drivers/bus/acpi/CMakeLists.txt	1	# ${ACPICA_DIR}/utilities/utprint.c
 drivers/bus/acpi/CMakeLists.txt	1	# ${ACPICA_DIR}/utilities/utresdecode.c
 drivers/bus/acpi/CMakeLists.txt	1	# ${ACPICA_DIR}/utilities/utuuid.c
-drivers/bus/acpi/CMakeLists.txt	1	# C-variadic AcpiOsPrintf stays C (acpi_printf_shim.c → Rust AcpiOsVprintf).
 drivers/bus/acpi/CMakeLists.txt	1	# acpi-rust — OSL (osl.c) Rust cohabitation flip. Mirrors processr/pl011: a
 drivers/bus/acpi/CMakeLists.txt	1	# acpienum.c -> acpienum.rs (Phase 3b)
 drivers/bus/acpi/CMakeLists.txt	1	# busmgr/bus.c — replaced by Rust (sdk/lib/rust/acpi-rust/src/bus.rs, Phase 3a:
@@ -3586,11 +3578,9 @@ modules/rostests/winetests/user32/CMakeLists.txt	1	# (`CONTROL ... ,10,10,100,50
 ntoskrnl/CMakeLists.txt	1	# define only keeps the dead-mirror C copies (traphandler.c/traphdlr.c,
 ntoskrnl/CMakeLists.txt	1	# guid.c — replaced by Rust (ntoskrnl-rust/src/guid.rs)
 ntoskrnl/CMakeLists.txt	1	# guid.c)
-ntoskrnl/CMakeLists.txt	1	# kdbg_rust_shims.c is only built on i386/amd64 (KDBG is disabled on ARM64).
 ntoskrnl/CMakeLists.txt	1	# traphdlr.rs, feature-gated) and ke/amd64/trap.S is cargo-assembled by
 ntoskrnl/ntkrnlmp/CMakeLists.txt	1	# ${REACTOS_SOURCE_DIR}/ntoskrnl/ke/amd64/mproc.c)
 ntoskrnl/ntkrnlmp/CMakeLists.txt	1	# ${REACTOS_SOURCE_DIR}/ntoskrnl/ke/i386/mproc.c)
-ntoskrnl/ntkrnlmp/CMakeLists.txt	1	# kdbg_rust_shims.c is only built on i386/amd64 (KDBG is disabled on ARM64).
 ntoskrnl/ntkrnlmp/CMakeLists.txt	1	# mproc.c is now translated to Rust (ke/i386/mproc.rs, ke/amd64/mproc.rs)
 ntoskrnl/ntos.cmake	1	# ${REACTOS_SOURCE_DIR}/ntoskrnl/ex/sysinfo.c # Replaced by Rust ex/sysinfo.rs
 ntoskrnl/ntos.cmake	1	# ${REACTOS_SOURCE_DIR}/ntoskrnl/io/pnpmgr/pnpres.c # Replaced by Rust pnpres.rs
@@ -3672,7 +3662,6 @@ ntoskrnl/ntos.cmake	1	# kd64/i386/kdx86.c — replaced by Rust (ntoskrnl-rust/sr
 ntoskrnl/ntos.cmake	1	# kd_rust_shims.c removed — KdComPortInUse is now set directly from
 ntoskrnl/ntos.cmake	1	# kdbg/amd64/kdb_help.S — replaced by Rust global_asm! (kdbg/kdb_help.rs)
 ntoskrnl/ntos.cmake	1	# kdbg/i386/kdb_help.S — replaced by Rust global_asm! (kdbg/kdb_help.rs)
-ntoskrnl/ntos.cmake	1	# kdbg_rust_shims.c provides variadic KdbPrintf/KdbpPrint that
 ntoskrnl/ntos.cmake	1	# ke/arm64/stubs_asm.S + boot.S — REMOVED 2026-05-07. Translated to
 ntoskrnl/ntos.cmake	2	# ke/x86x64/cpuinfo.c — new upstream shared x86/x64 CPU-info TU (post-fork).
 ntoskrnl/ntos.cmake	1	# mm/ARM3/virtual.c — Rust on all 3 arches (ntoskrnl-rust/src/ARM3/virtual.rs).
@@ -3681,7 +3670,6 @@ ntoskrnl/ntos.cmake	1	# mm/section_pe.c — replaced by Rust (ntoskrnl-rust/src/
 ntoskrnl/ntos.cmake	1	# ob_rust_shims.c — replaced by Rust (ntkrnl-sys/src/inline/ob.rs + shim_exports.rs)
 ntoskrnl/ntos.cmake	1	# pnpnotify.c: Rust version on all arches
 ntoskrnl/ntos.cmake	1	# ps_rust_shims.c — replaced by Rust (ntkrnl-sys/src/inline/ps.rs + shim_exports.rs)
-ntoskrnl/ntos.cmake	1	# the C kdb_cli.c that Rust references via extern decls.
 ntoskrnl/ntos.cmake	1	# tier1_rust_shims.c — replaced by Rust (ntkrnl-sys/src/inline/tier1.rs + shim_exports.rs)
 ntoskrnl/ntos.cmake	1	#$<$<STREQUAL:${ARCH},i386>:${REACTOS_SOURCE_DIR}/ntoskrnl/io/pnpmgr/arb/arbbus.c>
 ntoskrnl/ntos.cmake	1	#$<$<STREQUAL:${ARCH},i386>:${REACTOS_SOURCE_DIR}/ntoskrnl/io/pnpmgr/arb/arbdma.c>

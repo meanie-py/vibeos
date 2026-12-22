@@ -19,3 +19,4 @@ winsrv-sys = { path = "../winsrv-sys" }
 explorer-sys = { path = "../explorer-sys" }
 # DBG_TYPECHECK!: the off-by-default debug channels (WARN/TRACE) still type-check their arguments.
 win32macros-rust = { path = "../win32macros-rust" }
+varargs-rust = { path = "../varargs-rust" }

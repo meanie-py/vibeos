@@ -349,15 +349,12 @@ pub unsafe extern "C" fn Wow64AutoMarshalDispatch(Name: *const c_char, Arguments
 //   NtGdiDdDDICheckOcclusion: not exported by win32ss/win32u/win32u.spec
 //   NtGdiDdDDICreateAllocation: not exported by win32ss/win32u/win32u.spec
 //   NtGdiDdDDICreateContext: not exported by win32ss/win32u/win32u.spec
-//   NtGdiDdDDICreateDCFromMemory: not exported by win32ss/win32u/win32u.spec
 //   NtGdiDdDDICreateOverlay: not exported by win32ss/win32u/win32u.spec
 //   NtGdiDdDDICreateSynchronizationObject: not exported by win32ss/win32u/win32u.spec
 //   NtGdiDdDDIDestroyAllocation: not exported by win32ss/win32u/win32u.spec
 //   NtGdiDdDDIDestroyContext: not exported by win32ss/win32u/win32u.spec
-//   NtGdiDdDDIDestroyDCFromMemory: not exported by win32ss/win32u/win32u.spec
 //   NtGdiDdDDIDestroyOverlay: not exported by win32ss/win32u/win32u.spec
 //   NtGdiDdDDIDestroySynchronizationObject: not exported by win32ss/win32u/win32u.spec
-//   NtGdiDdDDIEscape: not exported by win32ss/win32u/win32u.spec
 //   NtGdiDdDDIFlipOverlay: not exported by win32ss/win32u/win32u.spec
 //   NtGdiDdDDIGetContextSchedulingPriority: not exported by win32ss/win32u/win32u.spec
 //   NtGdiDdDDIGetDeviceState: not exported by win32ss/win32u/win32u.spec

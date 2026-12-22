@@ -742,8 +742,9 @@ pub fn render(root: &Path) -> R<String> {
          /// A HANDLE: sign-extend in, truncate out.\npub const CSR_HANDLE: u8 = 1;\n\
          /// A pointer or unsigned word: zero-extend in, truncate out.\npub const CSR_PTR: u8 = 2;\n\
          /// A signed word: sign-extend in, truncate out.\npub const CSR_SWORD: u8 = 3;\n\
-         /// A guest code address (`*_ROUTINE`) the 64-bit server would start a thread at: zeroed\n\
-         /// in, so the server treats it as absent; the guest's own value is left in place out.\n\
+         /// A guest code address (`*_ROUTINE`) the 64-bit server starts a thread at, which the\n\
+         /// loader diverts to a guest thread: zero-extend in; the guest's own value is left\n\
+         /// in place out.\n\
          pub const CSR_CODE: u8 = 4;\n\
          /// A pointer to a capture-buffer struct of another layout: CSR_POINTEES[len] widens\n\
          /// the datum it points at, and the pointer is re-aimed like CSR_PTR.\n\

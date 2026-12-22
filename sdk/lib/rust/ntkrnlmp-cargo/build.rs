@@ -86,11 +86,6 @@ fn main() {
     let cnt_feats: &[&str] = if cnt_float { &["float"] } else if arch == "x86" { &["ci"] } else { &[] };
 
     // Header-free C shims (no kernel -I; clang's own stdarg/stddef/stdint).
-    // kdbg_rust_shims.c is x86-only — it references the kdbg pager symbols
-    // (KdbOutputAborted / KdbpPagerInternal) that ntoskrnl-rust's kdb_cli.rs
-    // defines only on x86 (arm64 has no integrated kdb). cmake's arm64 link
-    // drops it for the same reason; including it on arm64 leaves those symbols
-    // undefined at link.
     let mut c_shims: Vec<&str> = vec![
         "ntoskrnl/io/iomgr/io_rust_shims.c",
         "ntoskrnl/ke/ke_rust_shims.c",
@@ -113,9 +108,6 @@ fn main() {
         "sdk/lib/crt/mem/memmove.c",
         "sdk/lib/crt/mem/memset.c",
     ];
-    if arch != "aarch64" {
-        c_shims.push("ntoskrnl/kdbg/kdbg_rust_shims.c");
-    }
     // WS1 cmake-off LEAF batch (2026-06-21): CRT-floor files made
     // self-contained/headerless (no precomp.h/winnt.h) → moved out of the
     // cntpr_residue c_from_compile_db list into c_shims, dropping their

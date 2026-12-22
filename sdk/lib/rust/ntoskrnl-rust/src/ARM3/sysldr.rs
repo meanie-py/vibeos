@@ -1068,8 +1068,52 @@ pub unsafe extern "system" fn MiFindInitializationCode(_start_va: *mut PVOID, _e
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn MmFreeDriverInitialization(_ldr_entry: *mut LDR_DATA_TABLE_ENTRY) {
-    let _ldr_entry = opaque_ptr(_ldr_entry);
+pub unsafe extern "system" fn MmFreeDriverInitialization(ldr_entry: *mut LDR_DATA_TABLE_ENTRY) {
+    extern "system" {
+        fn RtlImageNtHeader(base: PVOID) -> PVOID;
+    }
+    let ldr_entry = opaque_ptr(ldr_entry);
+
+    // The boot drivers still sit where the loader placed them, because
+    // MiReloadBootLoadedDrivers is not translated: those pages are not ours to delete
+    // (MmUnloadSystemImage leaves them alone for the same reason).
+    if ((*ldr_entry).Flags & LDRP_SYSTEM_MAPPED) == 0 {
+        return;
+    }
+
+    let dll_base = (*ldr_entry).DllBase;
+    let end_pte = MiAddressToPte(dll_base).add(((*ldr_entry).SizeOfImage >> PAGE_SHIFT) as usize);
+    let nt_headers = RtlImageNtHeader(dll_base) as PIMAGE_NT_HEADERS;
+    if nt_headers.is_null() {
+        return;
+    }
+    let sections = (core::ptr::addr_of!((*nt_headers).OptionalHeader) as *const u8)
+        .add((*nt_headers).FileHeader.SizeOfOptionalHeader as usize)
+        as PIMAGE_SECTION_HEADER;
+
+    // Only the discardable sections at the end of the image go: walk back from the last one
+    // and stop at the first that has to stay.
+    let mut discard: PIMAGE_SECTION_HEADER = core::ptr::null_mut();
+    for i in (0..(*nt_headers).FileHeader.NumberOfSections as usize).rev() {
+        let section = sections.add(i);
+        if (*section).Characteristics & IMAGE_SCN_MEM_DISCARDABLE == 0 {
+            break;
+        }
+        discard = section;
+    }
+    if discard.is_null() {
+        return;
+    }
+
+    // Round up: a page shared with the section before it stays.
+    let page_mask = PAGE_SIZE as ULONG_PTR - 1;
+    let start = (dll_base as ULONG_PTR + (*discard).VirtualAddress as ULONG_PTR + page_mask) & !page_mask;
+    let start_pte = MiAddressToPte(start as PVOID);
+    if start_pte >= end_pte {
+        return;
+    }
+    let page_count = (end_pte as usize - start_pte as usize) / core::mem::size_of::<MMPTE>();
+    MiDeleteSystemPageableVm(start_pte, page_count as PFN_NUMBER, 0, core::ptr::null_mut());
 }
 
 #[no_mangle]
@@ -2853,6 +2897,7 @@ type MM_IMAGE_SECTION_OBJECT = core::ffi::c_void;
 const ViewUnmap: u32 = 0x02;
 const WrVirtualMemory: u32 = 0x00000012;
 const MUTANT_INCREMENT: i32 = 1;
+const IMAGE_SCN_MEM_DISCARDABLE: ULONG = 0x0200_0000;
 const LDRP_DEBUG_SYMBOLS_LOADED: ULONG = 0x100000;
 const LDRP_LOAD_IN_PROGRESS: ULONG = 0x1000;
 const LDRP_SYSTEM_MAPPED: ULONG = 0x1000000;

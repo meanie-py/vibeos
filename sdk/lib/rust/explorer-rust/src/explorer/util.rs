@@ -7,9 +7,8 @@
 //!   strings to LPCWSTR in GetAdvancedBool/GetVersionInfoString — silent
 //!   encoding bug).
 //! - COM calls go through explorer_sys::com::IUnknown (lpVtbl-first).
-//! - FormatMenuString is C-variadic; stable Rust can't define those, so the
-//!   `va_start` shell stays in C++ (util_vararg.cpp) and forwards to
-//!   FormatMenuStringV here (same pattern as rtl-diag's DbgPrint).
+//! - FormatMenuString is C-variadic; stable Rust can't define those, so it is a
+//!   varargs-rust `va_entry!` thunk over FormatMenuStringV (as rtl-diag's DbgPrint).
 
 use core::ffi::c_void;
 use explorer_sys::com::{IUnknown, IID_IUnknown, S_FALSE, S_OK};
@@ -127,10 +126,14 @@ pub unsafe extern "C" fn GetCurrentLoggedOnUserName(szBuffer: LPWSTR, dwBufferSi
     1
 }
 
-/// Rust worker for the C-variadic FormatMenuString (shell in util_vararg.cpp
-/// does `va_start` and forwards; see module doc).
-#[no_mangle]
-pub unsafe extern "C" fn FormatMenuStringV(
+// BOOL FormatMenuString(HMENU hMenu, UINT uPosition, UINT uFlags, ...)
+#[cfg(target_os = "windows")]
+varargs_rust::va_entry!(FormatMenuString => |a| -> BOOL {
+    FormatMenuStringV(a.get(0) as _, a.get(1) as _, a.get(2) as _, a.va(3) as _)
+});
+
+/// The worker of the C-variadic FormatMenuString above.
+unsafe fn FormatMenuStringV(
     hMenu: HMENU,
     uPosition: u32,
     uFlags: u32,

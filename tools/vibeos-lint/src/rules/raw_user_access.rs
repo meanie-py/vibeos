@@ -3,7 +3,7 @@ use regex::{Captures, Regex};
 use std::{
     collections::{HashMap, HashSet},
     path::{Path, PathBuf},
-    sync::{Arc, LazyLock},
+    sync::{Arc, LazyLock, OnceLock},
 };
 
 pub struct RawUserAccess;
@@ -56,13 +56,29 @@ const KEYWORDS: &[&str] = &[
     "if", "while", "match", "for", "return", "loop", "Some", "Ok", "Err",
 ];
 
+/// A file's lines without comments and string contents, made when a walk first reads them.
+/// `RawUserAccess` holds a `FnDef` for every function in the tree but walks only system calls
+/// and what they pass pointers to. Stripping every file up front was 2.4 GiB of its memory.
+struct Code<'a> {
+    text: &'a str,
+    lines: OnceLock<Vec<String>>,
+}
+impl<'a> Code<'a> {
+    fn new(text: &'a str) -> Self {
+        Self { text, lines: OnceLock::new() }
+    }
+    fn lines(&self) -> &[String] {
+        self.lines.get_or_init(|| strip_lines(self.text))
+    }
+}
+
 #[derive(Clone)]
 pub(crate) struct FnDef<'a> {
     pub(crate) function: &'a Function,
     pub(crate) path: PathBuf,
     crate_key: String,
     pub(crate) raw: Arc<Vec<&'a str>>,
-    code: Arc<Vec<String>>,
+    code: Arc<Code<'a>>,
     first: usize,
     last: usize,
 }
@@ -158,9 +174,8 @@ fn split_params(s: &str) -> Vec<(String, String)> {
 }
 pub(crate) fn parse_file<'a>(file: &'a SourceFile, root: &Path) -> Vec<FnDef<'a>> {
     let raw = file.text.split('\n').collect::<Vec<_>>();
-    let code = strip_lines(&file.text);
     let raw = Arc::new(raw);
-    let code = Arc::new(code);
+    let code = Arc::new(Code::new(&file.text));
     let path = file.resolved_path().to_path_buf();
     let ps = path.to_string_lossy();
     let crate_key = ps.split("/src/").next().unwrap_or(&ps).to_string();
@@ -512,7 +527,7 @@ fn field_patterns(name: &str) -> Vec<Regex> {
 fn walk(fn_def: &FnDef<'_>, seed: &HashSet<String>) -> Vec<WalkItem> {
     let first = fn_def.first;
     let last = fn_def.last;
-    let mut body = fn_def.code[first..=last].join("\n");
+    let mut body = fn_def.code.lines()[first..=last].join("\n");
     body = blank_addr(&body);
     let line_offsets = line_offsets(&body);
     let names0 = seed.clone();
@@ -840,7 +855,7 @@ pub(crate) fn walk_hits(f: &FnDef<'_>, names: &HashSet<String>) -> Vec<WalkItem>
     walk(f, names)
 }
 pub(crate) fn body_code(f: &FnDef<'_>) -> String {
-    f.code[f.first..=f.last].join("\n")
+    f.code.lines()[f.first..=f.last].join("\n")
 }
 pub(crate) fn raw_line<'a>(f: &FnDef<'a>, line: usize) -> &'a str {
     line.checked_sub(1)
@@ -946,6 +961,20 @@ mod tests {
         assert_eq!(functions[0].raw[0].as_ptr(), file.text.as_ptr());
         assert_eq!(raw_line(&functions[0], 2), " *p = 0;");
         assert_eq!(raw_line(&functions[0], 4), "");
+    }
+
+    #[test]
+    fn only_files_a_walk_reaches_are_stripped() {
+        let file = |name: &str, text: &str| {
+            SourceFile::new(format!("sdk/lib/rust/x-rust/src/{name}.rs").into(), text.into())
+        };
+        let read = file("read", "unsafe fn item(p: *mut u8) {\n *p = 0; // note\n}\n");
+        let idle = file("idle", "fn other() {}\n");
+        let root = Path::new("/repo");
+        let (read, idle) = (parse_file(&read, root), parse_file(&idle, root));
+        assert_eq!(body_code(&read[0]), "unsafe fn item(p: *mut u8) {\n *p = 0; \n}");
+        assert!(read[0].code.lines.get().is_some());
+        assert!(idle[0].code.lines.get().is_none(), "nothing read this file's code");
     }
 
     #[test]

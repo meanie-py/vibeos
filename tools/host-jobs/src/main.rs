@@ -7,6 +7,7 @@ mod memory;
 mod profiles;
 mod steps;
 mod telemetry;
+mod waits;
 use std::{
     collections::HashMap,
     env,
@@ -617,7 +618,8 @@ impl Broker {
             })
         });
         // The mirror image: a lane ticket that could start now keeps `LANE_FLOOR` open. One that
-        // memory holds back cannot use a slot, so it must not idle one either.
+        // memory holds back cannot use a slot, so it must not idle one either. This only asks
+        // whether to offer the floor; `queue` below takes back what no lane ticket starts on.
         let lane_waiting = rows.iter().any(|r| {
             !is_landing(&r.4)
                 && !is_nested(&r.4)
@@ -660,6 +662,19 @@ impl Broker {
         // only the dispatcher knows which. Sampling --status could not tell them apart.
         let mut why: std::collections::BTreeMap<&'static str, usize> = Default::default();
         let mut held_for_wide = 0usize;
+        // The held slots no ticket behind the hold has wanted yet, and who holds them.
+        let mut hold_unclaimed = 0usize;
+        let mut holder = None;
+        let mut waits = waits::Waits::load(&self.root, sorted_at);
+        // `set` again below for each ticket the loop reaches. It stops at an oversize head.
+        for r in &rows {
+            if r.4.contains("\"state\":\"waiting\"") {
+                waits.set(&ticket_name(&r.0), r.1, "behind_oversize_head");
+            } else if r.4.contains("\"state\":\"granted\"") {
+                // Promised, not started: its owner has not woken to claim it.
+                waits.set(&ticket_name(&r.0), r.1, "unclaimed_grant");
+            }
+        }
         let waiting_total = rows
             .iter()
             .filter(|r| r.4.contains("\"state\":\"waiting\""))
@@ -674,11 +689,42 @@ impl Broker {
             .filter(|r| occupied(&r.4) && !is_nested(&r.4))
             .map(|r| (r.1, admission::requested(&r.4)))
             .collect();
-        for (path, born, _, kind, body) in rows {
+        // A landing ticket the lane floor turns away, or narrows, goes to the back of the queue
+        // and is decided again without the floor once every lane ticket has had its chance.
+        // Whatever kept the lanes off those slots (width, memory, the link cap, a draining
+        // head), nothing they could not use stays empty. With it go the slots it could already
+        // have, kept from the lanes meanwhile, and the memory head it stood behind. One that
+        // could start narrowed keeps its memory from them too, else each pass could lose it to a
+        // lane. One that memory refuses is not put off: it must be the memory head BEFORE the
+        // lanes are decided (`holds_memory_head`), and the slots are no use to it.
+        let mut queue: std::collections::VecDeque<_> =
+            rows.into_iter().map(|r| (r, None::<PutOff>)).collect();
+        let (mut lane_hold, mut draining) = (Vec::new(), false);
+        while let Some(((path, born, rank, kind, body), put_off)) = queue.pop_front() {
             if !body.contains("\"state\":\"waiting\"") {
                 continue;
             }
-            seen += 1;
+            let floor_waived = put_off.is_some();
+            if let Some(PutOff { aside, head, memory }) = put_off {
+                // It sorted ahead of what was decided since, so no later head stands before it.
+                cpus.extend(aside);
+                if !lane_hold.is_empty() {
+                    cpus.append(&mut lane_hold);
+                    (slot_head, held_for_wide, hold_unclaimed, holder) = (false, 0, 0, None);
+                }
+                cpus.sort_unstable();
+                blocked_head = head;
+                reserved -= memory;
+                unconsumed -= memory;
+                if head.is_some() {
+                    behind_head -= memory;
+                }
+            } else if draining {
+                continue;
+            } else {
+                seen += 1;
+            }
+            let name = ticket_name(&path);
             let cpu_limit =
                 number(&body, "cpu_limit").unwrap_or(self.slots) * (leases - held) / leases;
             let link_limit = number(&body, "link_limit").unwrap_or(self.links);
@@ -692,6 +738,7 @@ impl Broker {
                 .collect();
             if kind == "link" && active_links >= link_limit {
                 *why.entry("link_cap").or_default() += 1;
+                waits.set(&name, born, "link_cap");
                 continue;
             }
             // make's jobserver token: a nested ticket's parent holds a slot and waits on
@@ -716,7 +763,8 @@ impl Broker {
                     landing,
                     land_present,
                 );
-                let lane_room = if landing && lane_waiting {
+                let unfloored = lane_room.min(usable.len());
+                let lane_room = if landing && lane_waiting && !floor_waived {
                     // Of the slots really free: a leaked or foreign lock takes them from the
                     // gate's side, not from the floor.
                     lane_room
@@ -726,32 +774,80 @@ impl Broker {
                     lane_room
                 };
                 let room = lane_room.min(usable.len());
-                let aged = now().saturating_sub(born) >= 120_000 && !is_nested(&body);
+                let aged = now().saturating_sub(born) >= aged_ms() && !is_nested(&body);
                 let min_w = number(&body, "cpu_min").unwrap_or(requested_w).clamp(1, requested_w);
-                let Some(w) = granted_width(requested_w, min_w, room, aged) else {
-                    let fits_memory = admission::admits(
-                        admission::requested(&body),
-                        reserved,
-                        unconsumed,
-                        policy,
-                        available,
-                    );
+                let width = granted_width(requested_w, min_w, room, aged);
+                let request = admission::requested(&body);
+                let floored =
+                    landing && !floor_waived && width != granted_width(requested_w, min_w, unfloored, aged);
+                let memory_now = match blocked_head {
+                    Some(head) => admission::backfills(
+                        request, head, behind_head, reserved, unconsumed, policy, available,
+                    ),
+                    None => admission::admits(request, reserved, unconsumed, policy, available),
+                };
+                if floored && memory_now {
+                    usable.truncate(room);
+                    cpus.retain(|i| !usable.contains(i));
+                    let memory = if width.is_some() { request } else { 0 };
+                    reserved += memory;
+                    unconsumed += memory;
+                    if blocked_head.is_some() {
+                        behind_head += memory;
+                    }
+                    let put_off = PutOff { aside: usable, head: blocked_head, memory };
+                    queue.push_back(((path, born, rank, kind, body), Some(put_off)));
+                    continue;
+                }
+                let Some(w) = width else {
+                    let fits_memory =
+                        admission::admits(request, reserved, unconsumed, policy, available);
                     let free_now = cpu_limit.saturating_sub(active_cpu);
-                    let reason = if slot_head {
+                    // Only a ticket the held slots would have started waits for the hold.
+                    // Counting everyone behind it blamed holds of no slots at all: for 179 of
+                    // 559 s on 2026-12-22, up to 64 tickets the landing reserve or a full host
+                    // kept back read as `behind_wide_hold` with nothing held.
+                    let claimed = held_for_wide - hold_unclaimed;
+                    let with_hold = granted_width(
+                        requested_w,
+                        min_w,
+                        lane_room.saturating_sub(claimed).min(usable.len() + hold_unclaimed),
+                        aged,
+                    )
+                    .filter(|_| hold_unclaimed > 0 && fits_memory);
+                    let reason = if let Some(w) = with_hold {
+                        hold_unclaimed -= w.min(hold_unclaimed);
                         "behind_wide_hold"
-                    } else if lane_room < free_now {
+                    } else if floor_waived {
+                        // Lane tickets started on the slots it was turned away from.
+                        "lane_floor"
+                    } else if floored {
+                        // Not put off, so memory refuses it whatever the floor leaves.
+                        "memory"
+                    } else if !landing
+                        && granted_width(requested_w, min_w, free_now.min(usable.len()), aged)
+                            .is_some()
+                    {
+                        // It fits the free slots, so only the reserve keeps them from it. That
+                        // cannot be said of a landing ticket: the reserve is kept for it.
                         "land_reserve"
-                    } else if usable.len() < free_now.min(requested_w) {
+                    } else if usable.len() + held_for_wide < free_now.min(requested_w) {
                         "slot_locks_outside_queue"
                     } else {
                         "cpus_full"
                     };
                     *why.entry(reason).or_default() += 1;
+                    waits.set(&name, born, reason);
                     if !slot_head && holds_slots(min_w, is_nested(&body), fits_memory) {
                         slot_head = true;
                         usable.truncate(room);
                         held_for_wide = usable.len();
+                        hold_unclaimed = held_for_wide;
+                        holder = Some(name);
                         cpus.retain(|i| !usable.contains(i));
+                        if !landing {
+                            lane_hold = usable;
+                        }
                     }
                     continue;
                 };
@@ -763,6 +859,7 @@ impl Broker {
                     Some(p) => Some(p),
                     None => {
                         *why.entry("link_slot").or_default() += 1;
+                        waits.set(&name, born, "link_slot");
                         continue;
                     }
                 }
@@ -784,6 +881,7 @@ impl Broker {
                     available,
                 ) {
                     *why.entry("behind_memory_head").or_default() += 1;
+                    waits.set(&name, born, "behind_memory_head");
                     continue;
                 }
                 behind_head = behind_head.saturating_add(weight);
@@ -805,11 +903,18 @@ impl Broker {
                                 }
                             }
                             *why.entry("oversize_head").or_default() += 1;
+                            waits.set(&name, born, "oversize_head");
                             *why.entry("behind_oversize_head").or_default() +=
                                 waiting_total - seen;
-                            break;
+                            // Nothing behind it starts. A landing ticket put off above is not
+                            // behind it.
+                            draining = true;
+                            continue;
                         }
-                        if holds_memory_head(landing, now().saturating_sub(born), drain_after_ms) {
+                        // After a put-off ticket come only others like it, which have their own.
+                        if !floor_waived
+                            && holds_memory_head(landing, now().saturating_sub(born), drain_after_ms)
+                        {
                             blocked_head = Some(weight);
                             behind_head = admitted_since
                                 .iter()
@@ -819,10 +924,12 @@ impl Broker {
                         }
                     }
                     *why.entry("memory").or_default() += 1;
+                    waits.set(&name, born, "memory");
                     continue;
                 }
             }
             *why.entry("granted").or_default() += 1;
+            waits.set(&name, born, "unclaimed_grant");
             reserved = reserved.saturating_add(weight);
             unconsumed = unconsumed.saturating_add(weight);
             if lend.is_none() {
@@ -841,6 +948,8 @@ impl Broker {
                     1,
                 );
             }
+            // Before `cpu_slot`: `admit` trims every closing brace off the ticket's end.
+            grant.push_str(&waits.fields(&name));
             grant.push_str(&format!(",\"cpu_slot\":{}", usable[0]));
             if let Some((parent, _)) = lend {
                 grant.push_str(&format!(",\"cpu_lent_by\":{parent}"));
@@ -872,6 +981,16 @@ impl Broker {
                 }
             }
         }
+        if let Some(name) = holder {
+            waits.hold(
+                &name,
+                waits::Hold {
+                    slots: held_for_wide as u64,
+                    wanted: (held_for_wide - hold_unclaimed) as u64,
+                },
+            );
+        }
+        waits.save(&self.root);
         let reasons: Vec<String> = why.iter().map(|(k, v)| format!("\"{k}\":{v}")).collect();
         let last = format!(
             "{{\"ms\":{},\"free_cpus\":{},\"held_for_wide\":{held_for_wide},\"reasons\":{{{}}}}}",
@@ -1257,6 +1376,10 @@ fn parent_pid(pid: u32) -> Option<u32> {
 fn held_slots(body: &str) -> Vec<usize> {
     numbers(body, "cpu_slots").unwrap_or_else(|| number(body, "cpu_slot").into_iter().collect())
 }
+/// `<created_ms>-<rank>-<pid>-<n>`: a ticket's name in the queue and in `wait-reasons`.
+fn ticket_name(path: &Path) -> String {
+    path.file_stem().unwrap_or_default().to_string_lossy().into_owned()
+}
 fn is_landing(body: &str) -> bool {
     body.contains("\"job_class\":\"integration\"")
 }
@@ -1394,8 +1517,25 @@ const DRAIN_AFTER_S: usize = 600;
 fn holds_memory_head(landing: bool, waited_ms: u64, drain_after_ms: u64) -> bool {
     landing || waited_ms >= drain_after_ms
 }
+/// What a landing ticket the lane floor put off keeps from the lane tickets decided meanwhile.
+struct PutOff {
+    /// The slots it could have with the floor in place.
+    aside: Vec<usize>,
+    /// The memory head it stood behind.
+    head: Option<usize>,
+    /// Its memory request, if it could start on those slots; else 0.
+    memory: usize,
+}
+/// How long a ticket waits before it ranks first and takes whatever width is free. The
+/// variable is for the tests, which cannot wait two minutes.
+fn aged_ms() -> u64 {
+    static MS: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
+    *MS.get_or_init(|| {
+        env::var("VIBEOS_HOST_JOB_AGED_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(120_000)
+    })
+}
 fn effective_rank(rank: u8, born: u64, current: u64) -> u8 {
-    if current.saturating_sub(born) >= 120_000 {
+    if current.saturating_sub(born) >= aged_ms() {
         0
     } else {
         rank
