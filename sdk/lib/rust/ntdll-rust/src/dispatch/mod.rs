@@ -26,9 +26,11 @@ type USER_CALL = unsafe extern "system" fn(Argument: *mut c_void, ArgumentLength
 const USER32_CALLBACK_COUNT: ULONG = 20;
 
 /// `KiRaiseUserExceptionDispatcher` — re-raises the pending exception code the
-/// kernel stashed in `TEB->ExceptionCode` as a user-mode exception.
+/// kernel stashed in `TEB->ExceptionCode` as a user-mode exception. The kernel enters it in place
+/// of a system call stub's `ret` (KeRaiseUserException), so if a handler continues the exception,
+/// what it returns is the call's status: the code, as on amd64. The C returns nothing.
 #[no_mangle]
-pub unsafe extern "system" fn KiRaiseUserExceptionDispatcher() {
+pub unsafe extern "system" fn KiRaiseUserExceptionDispatcher() -> NTSTATUS {
     // C leaves ExceptionAddress / ExceptionInformation uninitialized; zero-init
     // here is behaviorally equivalent and avoids reading uninit stack.
     let mut ExceptionRecord: EXCEPTION_RECORD = zeroed();
@@ -40,6 +42,7 @@ pub unsafe extern "system" fn KiRaiseUserExceptionDispatcher() {
 
     // Raise the exception.
     RtlRaiseException(addr_of_mut!(ExceptionRecord));
+    ExceptionRecord.ExceptionCode as NTSTATUS
 }
 
 /// Set by wowx64.dll in an x86-64 guest process (and nowhere else): every
