@@ -1153,7 +1153,7 @@ pub unsafe extern "fastcall" fn KiSystemServiceHandler(
         } else {
             let dst = captured.as_mut_ptr() as *mut u8;
             match ntkrnl_sys::seh::try_except_all(|| {
-                core::ptr::copy_nonoverlapping(Arguments as *const u8, dst, n)
+                ntkrnl_sys::rtl::RtlCopyMemory(dst.cast(), Arguments.cast(), n)
             }) {
                 Ok(()) => STATUS_SUCCESS,
                 Err(code) => code,

@@ -514,11 +514,7 @@ pub unsafe extern "system" fn ObQueryDeviceMapInformation(
     let src = core::ptr::addr_of!(map_info.__bindgen_anon_1.Query) as *const u8;
     let len = core::mem::size_of_val(&map_info.__bindgen_anon_1.Query);
     if let Err(code) = ntkrnl_sys::seh::try_except_all(|| {
-        core::ptr::copy_nonoverlapping(
-            src,
-            core::ptr::addr_of_mut!((*DeviceMapInfo).__bindgen_anon_1.Query) as *mut u8,
-            len,
-        )
+        ntkrnl_sys::rtl::RtlCopyMemory(core::ptr::addr_of_mut!((*DeviceMapInfo).__bindgen_anon_1.Query).cast(), src.cast(), len)
     }) {
         return code;
     }

@@ -136,7 +136,7 @@ unsafe fn SafeZeroMemory(IrpContext: *mut IRP_CONTEXT, At: *mut core::ffi::c_voi
     if crate::seh::try_except(
         &mut (),
         |_| {
-            core::ptr::write_bytes(At as *mut u8, 0, ByteCount);
+            ntkrnl_sys::rtl::RtlZeroMemory(At.cast(), ByteCount);
         },
         |_, _pointers| crate::seh::EXCEPTION_EXECUTE_HANDLER,
     ).is_err() {
