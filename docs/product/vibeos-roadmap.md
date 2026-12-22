@@ -1017,9 +1017,13 @@ Look suspicious, but the C is empty or a stub too: `MmpCloseSection`, `EngUnmapF
 
 ### Owed work (moved from closed docs)
 - [ ] **SMP leftovers** *(archive/smp-bringup-quest, closed 2026-12-05)*: arm64
-  install-smoke needs a two-disk virtio/NVMe layout; ~~arm64 AP-local vtimer arming (the M5c
+  boot-CD install has two parts missing (2026-12-22): `txtsetup.sif` has no
+  `[SourceDisksNames.arm64]`, no `[Computer.NTarm64]` and no arm64 kernel/HAL file list (x86 and
+  amd64 have all three; text setup is expected to stop there, not yet tried), and install-smoke
+  needs a two-disk virtio/NVMe layout; ~~arm64 AP-local vtimer arming (the M5c
   tail)~~ (done 2026-07-14, `503ba99aa99`); `KiSwapProcess` does a full-TLB flush (ASIDs would localize it). None is a bug.
-  **Owner:** smp-bringup. **Plan:** this entry. **Next:** give install-smoke an arm64 disk layout.
+  **Owner:** smp-bringup. **Plan:** this entry. **Next:** the txtsetup.sif sections, then
+  install-smoke's arm64 disk layout.
   **Done when:** install-smoke runs on arm64 and the flush is per address space.
 - [ ] **Input unification migration** *(input-architecture, roadmap §10a)*: USB HID as the
   default smoke input transport ×3 arches; retire `arm64input` + `i8042prt` (or demote to
