@@ -466,6 +466,25 @@ fn launch(root: &Path, h: &mut dyn Host, a: &Value) -> Result<Value> {
                 regressions.join("\n")
             )));
         }
+        let (crashed, finished) = grade_crashes(&list, &out);
+        if !finished.is_empty() {
+            say(
+                h,
+                format!(
+                    "[payload] {name}: listed as crashing but finished (drop the row): {}",
+                    finished.join(", ")
+                ),
+            )?;
+        }
+        if !crashed.is_empty() {
+            return Err(assertion(format!(
+                "--payload {name}: {} subtest(s) died before their summary line, and {} has no \
+                 `crash` row for them:\n{}",
+                crashed.len(),
+                ratchet.display(),
+                crashed.join("\n")
+            )));
+        }
     } else if let Some(pass) = t["pass_marker"].as_str().filter(|v| !v.is_empty()) {
         if !out.contains(pass) {
             return Err(assertion(format!(
@@ -533,7 +552,7 @@ fn grade_ratchet(list: &str, out: &str, tag: &str) -> (String, Vec<String>) {
     let listed: Vec<&str> = list
         .lines()
         .map(str::trim)
-        .filter(|l| !l.is_empty() && !l.starts_with('#'))
+        .filter(|l| !l.is_empty() && !l.starts_with('#') && !l.starts_with("crash "))
         .collect();
     let mut regressions = Vec::new();
     for item in &listed {
@@ -560,6 +579,54 @@ fn grade_ratchet(list: &str, out: &str, tag: &str) -> (String, Vec<String>) {
         }
     );
     (report, regressions)
+}
+/// The sweep's subtests that died: `[APITEST-SWEEP] exit <suite> <subtest> code=N` with no
+/// `<subtest>: N tests executed (...)` line from that subtest. The exit code can't say it: a
+/// failing test exits with its failure count, and user32:dialog's stack overflow exited 128.
+/// A known crash has a `crash <suite> <subtest>` row in the ratchet; a subtest killed for time
+/// is `sweep_problem`'s. Returns (crashes with no row, rows whose subtest finished).
+fn grade_crashes(list: &str, out: &str) -> (Vec<String>, Vec<String>) {
+    let mut died: std::collections::BTreeMap<String, String> = Default::default();
+    let mut finished: std::collections::BTreeSet<String> = Default::default();
+    let mut summaries: std::collections::BTreeSet<String> = Default::default();
+    for line in out.lines() {
+        if let Some((_, rest)) = line.split_once("[APITEST:") {
+            if let Some((item, text)) = rest.split_once("] ") {
+                if text.contains(" tests executed (") {
+                    summaries.insert(item.into());
+                }
+            }
+        } else if let Some((_, rest)) = line.split_once("[APITEST-SWEEP] exit ") {
+            // "(single test)" suites have no subtest name to match a summary by.
+            let Some((item, code)) = rest.split_once(" code=") else {
+                continue;
+            };
+            if item.ends_with("(single test)") {
+                continue;
+            }
+            // A repeat of the subtest must print its own summary.
+            if summaries.remove(item) {
+                finished.insert(item.into());
+            } else {
+                died.insert(item.into(), code.trim().into());
+            }
+        }
+    }
+    let rows: Vec<&str> = list
+        .lines()
+        .filter_map(|l| l.trim().strip_prefix("crash "))
+        .map(str::trim)
+        .collect();
+    (
+        died.iter()
+            .filter(|(item, _)| !rows.contains(&item.as_str()))
+            .map(|(item, code)| format!("  {item}: exit code {code}"))
+            .collect(),
+        rows.iter()
+            .filter(|r| finished.contains(**r) && !died.contains_key(**r))
+            .map(|r| r.to_string())
+            .collect(),
+    )
 }
 /// The apitest sweep's own verdict on whether it ran anything. Its completion line
 /// (`[APITEST-SWEEP] done total= launched= subtests= failstart= timeouts=`) is the launch
@@ -596,6 +663,21 @@ fn sweep_problem(out: &str, allow_timeouts: bool) -> Option<String> {
         return Some(format!(
             "{failstart} of {total} suite(s) never started, so they have no result:\n{}\n{}",
             failed.join("\n"),
+            line.trim()
+        ));
+    }
+    // `result ... PASS` is the exit code alone, so a child that wrote nothing has to be caught
+    // here: every test the sweep runs reports something.
+    let silent: Vec<&str> = out
+        .lines()
+        .filter_map(|l| l.strip_prefix("[APITEST-SWEEP] result ")?.trim().strip_suffix(" PASS"))
+        .filter(|item| !out.contains(&format!("[APITEST:{item}]")))
+        .collect();
+    if !silent.is_empty() {
+        return Some(format!(
+            "{} test(s) exited 0 and printed nothing, so they never ran:\n{}\n{}",
+            silent.len(),
+            silent.join("\n"),
             line.trim()
         ));
     }
@@ -1048,6 +1130,18 @@ mod tests {
         assert!(sweep_problem("[APITEST-SWEEP] done garbled\n", false).unwrap().contains("unparseable"));
     }
     #[test]
+    fn a_test_that_exited_0_in_silence_is_not_a_pass() {
+        let done = "[APITEST-SWEEP] done total=1 launched=0 subtests=2 failstart=0 timeouts=0\n";
+        let ran = "[APITEST:a.exe x] x: 3 tests executed\n[APITEST-SWEEP] result a.exe x PASS\n";
+        assert_eq!(sweep_problem(&format!("{ran}{done}"), false), None);
+        let silent = format!("{ran}[APITEST-SWEEP] result a.exe y PASS\n{done}");
+        let p = sweep_problem(&silent, true).unwrap();
+        assert!(p.contains("1 test(s) exited 0 and printed nothing") && p.contains("a.exe y"), "{p}");
+        // A failure is already graded as one.
+        let failed = format!("{ran}[APITEST-SWEEP] result a.exe y FAIL\n{done}");
+        assert_eq!(sweep_problem(&failed, false), None);
+    }
+    #[test]
     fn a_sweep_that_killed_a_suite_for_time_is_not_a_pass() {
         let hung = "[APITEST-SWEEP] TIMEOUT chrome\\chrome.exe --headless (420s) - terminated\n\
                     [APITEST-SWEEP] done total=30 launched=30 subtests=30 failstart=0 timeouts=1\n";
@@ -1161,6 +1255,25 @@ mod tests {
         // A listed item that passes once and fails once (a repeat sweep) is a regression.
         let twice = "[APPSTORM] shell tray FAIL: hidden, 0 px thick\n[APPSTORM] shell tray PASS\n";
         assert_eq!(grade_ratchet("shell tray", twice, "[APPSTORM] ").1.len(), 1);
+    }
+    #[test]
+    fn a_subtest_that_dies_without_a_summary_needs_a_crash_row() {
+        // 20261221-173631-CZJJP5: dialog overflowed its stack, exited 128, and the run passed.
+        let out = "[APITEST:u.exe class] class: 930 tests executed (0 marked as todo, 26 failures), 2 skipped.\n\
+                   [APITEST-SWEEP] exit u.exe class code=26\n[APITEST-SWEEP] result u.exe class FAIL\n\
+                   [APITEST:u.exe dialog] dialog.c:1521: Test failed: A: SNDMSGW\n\
+                   [APITEST-SWEEP] exit u.exe dialog code=128\n[APITEST-SWEEP] result u.exe dialog FAIL\n\
+                   [APITEST-SWEEP] TIMEOUT u.exe menu (120s) - terminated\n";
+        let (bad, _) = grade_crashes("result u.exe edit\n", out);
+        assert_eq!(bad, vec!["  u.exe dialog: exit code 128"]);
+        let (bad, stale) = grade_crashes("crash u.exe dialog\ncrash u.exe class\n", out);
+        assert!(bad.is_empty(), "{bad:?}");
+        assert_eq!(stale, vec!["u.exe class"]);
+        // Finishing once does not excuse dying in a repeat.
+        let twice = format!("{out}[APITEST-SWEEP] exit u.exe class code=128\n");
+        assert_eq!(grade_crashes("crash u.exe dialog\n", &twice).0.len(), 1);
+        // A crash row is not an item that must pass.
+        assert!(grade_ratchet("crash u.exe dialog\n", out, "[APITEST-SWEEP] ").1.is_empty());
     }
     #[test]
     fn a_payload_booted_with_others_waits_for_their_runs_too() {

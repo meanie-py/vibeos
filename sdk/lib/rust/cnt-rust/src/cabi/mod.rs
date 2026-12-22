@@ -281,9 +281,9 @@ mod streamout;
 pub use streamout::*;
 mod math;
 pub use math::*;
-#[cfg(cnt_win32_pow)]
+#[cfg(all(target_arch = "x86", feature = "win32-pow"))]
 mod pow_win32;
-#[cfg(any(cnt_win32_pow, all(target_arch = "x86", feature = "msvcrt-math")))]
+#[cfg(all(target_arch = "x86", any(feature = "win32-pow", feature = "msvcrt-math")))]
 mod x87_nan;
 #[cfg(feature = "cabi")]
 mod strtod;

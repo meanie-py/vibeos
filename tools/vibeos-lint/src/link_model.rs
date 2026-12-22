@@ -97,10 +97,6 @@ fn build_cfgs(name: &str) -> Vec<(&'static str, &'static str)> {
                 "cnt_libm",
                 r#"not(all(target_arch = "x86", not(target_feature = "sse2"), not(target_feature = "soft-float")))"#,
             ),
-            (
-                "cnt_win32_pow",
-                r#"all(target_arch = "x86", feature = "win32-pow")"#,
-            ),
             ("streamout_user32", "any()"),
         ],
         "user32-wsprintf-rust" | "cnt-difftest" => vec![("streamout_user32", "all()")],

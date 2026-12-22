@@ -16,7 +16,7 @@ fn main() {
     }
 
     const MAGN: u64 = 0x7fff_ffff_ffff_ffff;
-    const INF: u64 = 0x7ff0_0000_0000_0000;
+    const F64_INF: u64 = 0x7ff0_0000_0000_0000;
     let hex = |s: &str| u64::from_str_radix(s.trim().trim_start_matches("0x").trim_end_matches("ull"), 16).unwrap();
     let rows: Vec<[u64; 4]> = include_str!("../../../../../tools/payloads/ntpow/win11_pow.inc")
         .lines()
@@ -36,7 +36,7 @@ fn main() {
             let mode = cw >> 10 & 3;
             // Overflow (0x08) of a finite result stops at the largest finite value when the
             // caller's mode rounds toward it.
-            if near & MAGN == INF && flags & 8 != 0 && (mode == 3 || (mode == 1 && !neg) || (mode == 2 && neg)) {
+            if near & MAGN == F64_INF && flags & 8 != 0 && (mode == 3 || (mode == 1 && !neg) || (mode == 2 && neg)) {
                 want -= 1;
             }
             // By hand: passing or returning a signalling NaN as an f64 may quiet it, and the
@@ -64,7 +64,7 @@ fn main() {
             let (got, after) = (c.got, c.after);
             graded += 1;
             // An underflow (0x10) to zero is an ordinary rounding; any other zero is exact.
-            let special = (want & MAGN == 0 && flags & 0x10 == 0) || want & MAGN >= INF;
+            let special = (want & MAGN == 0 && flags & 0x10 == 0) || want & MAGN >= F64_INF;
             let d = if (got ^ want) >> 63 != 0 { (got & MAGN) + (want & MAGN) } else { got.abs_diff(want) };
             off += usize::from(d == 1);
             if d > u64::from(!special) || after != cw {

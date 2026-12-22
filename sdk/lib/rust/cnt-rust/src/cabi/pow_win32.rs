@@ -17,12 +17,9 @@
 //! and domain errors; and under a 24-bit x87 precision (Direct3D's) Windows' digits degrade
 //! to single precision or worse, where these do not.
 
-use super::x87_nan::{is_nan, pick_nan};
+use super::x87_nan::{is_nan, pick_nan, F64_INF, F64_QUIET, F64_SIGN};
 
-const QUIET: u64 = 0x0008_0000_0000_0000;
-const SIGN: u64 = 0x8000_0000_0000_0000;
-const INF: u64 = 0x7FF0_0000_0000_0000;
-const ONE: u64 = 0x3FF0_0000_0000_0000;
+const F64_ONE: u64 = 0x3FF0_0000_0000_0000;
 
 /// Raise Invalid the way an instruction does, so an unmasked one faults.
 fn raise_invalid() {
@@ -38,9 +35,9 @@ extern "C" fn pow_rn53(x: u64, y: u64, cw: u32) -> f64 {
         raise_invalid();
         return super::math::fb64(pick_nan(x, y));
     }
-    if x & !SIGN == ONE && y == INF | SIGN {
+    if x & !F64_SIGN == F64_ONE && y == F64_INF | F64_SIGN {
         raise_invalid();
-        return super::math::fb64(SIGN | INF | QUIET);
+        return super::math::fb64(F64_SIGN | F64_INF | F64_QUIET);
     }
     let (r, err) = musl_math::pow(super::math::fb64(x), super::math::fb64(y));
     if err == musl_math::MathErr::Overflow {
@@ -48,11 +45,11 @@ extern "C" fn pow_rn53(x: u64, y: u64, cw: u32) -> f64 {
         let inf = core::hint::black_box(r.to_bits());
         let toward_zero = match cw >> 10 & 3 {
             0 => false,
-            1 => inf & SIGN == 0, // down
-            2 => inf & SIGN != 0, // up
+            1 => inf & F64_SIGN == 0, // down
+            2 => inf & F64_SIGN != 0, // up
             _ => true,
         };
-        return super::math::fb64(if toward_zero { inf & SIGN | (INF - 1) } else { inf });
+        return super::math::fb64(if toward_zero { inf & F64_SIGN | (F64_INF - 1) } else { inf });
     }
     r
 }

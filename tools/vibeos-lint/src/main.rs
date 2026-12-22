@@ -51,6 +51,12 @@ fn run() -> Result<(), String> {
                 ))
             }
             "--arch" => arch = Some(args.next().ok_or("--arch requires architecture")?),
+            // The source key the bootstrap built this from (VIBEOS_SOURCE_KEY then), so it can
+            // refuse a binary that came from other sources.
+            "--source-key" => {
+                println!("{}", option_env!("VIBEOS_SOURCE_KEY").unwrap_or("none"));
+                return Ok(());
+            }
             "--list-binary-rules" => {
                 for name in vibeos_lint::binary::RULES {
                     println!("{name}");

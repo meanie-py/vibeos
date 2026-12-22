@@ -1379,7 +1379,7 @@ pub extern "C" fn log10(x: f64) -> f64 {
 }
 
 /// `double pow(double, double)`. i386 ntdll has its own (`pow_win32.rs`).
-#[cfg(all(cnt_libm, not(cnt_win32_pow)))]
+#[cfg(all(cnt_libm, not(all(target_arch = "x86", feature = "win32-pow"))))]
 #[no_mangle]
 pub extern "C" fn pow(base: f64, exponent: f64) -> f64 {
     // Measured per DLL on Windows 11 (docs: tools/payloads/ntpow). 32-bit msvcrt and its
@@ -1412,7 +1412,7 @@ pub extern "C" fn pow(base: f64, exponent: f64) -> f64 {
 
 // The no-SSE i386 kernel-side cells (win32k, libcntpr) still take math/i386/{pow,fmod}_asm.s;
 // they retire with the i386 kernel.
-#[cfg(all(not(cnt_libm), not(cnt_win32_pow)))]
+#[cfg(all(not(cnt_libm), not(all(target_arch = "x86", feature = "win32-pow"))))]
 extern "C" {
     fn pow(base: f64, exponent: f64) -> f64;
     fn fmod(x: f64, y: f64) -> f64;
@@ -4012,15 +4012,15 @@ pub extern "C" fn log10f(x: f32) -> f32 {
 }
 
 /// `float powf(float, float)` — `math/powf.c`. ntdll exports no float forms, so its build
-/// (`cnt_win32_pow`) has neither this nor `fmodf`, and needs no `fmod`.
-#[cfg(all(not(cnt_libm), not(cnt_win32_pow)))]
+/// (feature `win32-pow`) has neither this nor `fmodf`, and needs no `fmod`.
+#[cfg(all(not(cnt_libm), not(all(target_arch = "x86", feature = "win32-pow"))))]
 #[no_mangle]
 pub extern "C" fn powf(x: f32, y: f32) -> f32 {
     unsafe { pow(x as f64, y as f64) as f32 }
 }
 
 /// `float fmodf(float, float)` — `math/fmodf.c`.
-#[cfg(all(not(cnt_libm), not(cnt_win32_pow)))]
+#[cfg(all(not(cnt_libm), not(all(target_arch = "x86", feature = "win32-pow"))))]
 #[no_mangle]
 pub extern "C" fn fmodf(x: f32, y: f32) -> f32 {
     unsafe { fmod(x as f64, y as f64) as f32 }

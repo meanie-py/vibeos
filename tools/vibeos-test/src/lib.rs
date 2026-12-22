@@ -34,6 +34,7 @@ pub mod smoke_fixtures;
 pub mod smoke_like;
 pub mod smoke_run;
 pub mod stress;
+pub mod thread_dump;
 pub mod verdict;
 pub mod vm;
 pub mod wine_failures;

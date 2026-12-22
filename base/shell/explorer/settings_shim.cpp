@@ -10,7 +10,7 @@
  * TaskbarSettings::Save / ::Load, which Rust's flat #[no_mangle]
  * TaskbarSettings_Save(this) cannot satisfy. This shim provides the mangled
  * method entry points, forwarding to the Rust workers (same pattern as
- * util_vararg.cpp / the wine-inline shims).
+ * the wine-inline shims).
  */
 
 #include "precomp.h"
