@@ -239,6 +239,7 @@ MmMapLockedPagesSpecifyCache
 NtCreateSection
 NtSystemDebugControl
 PoIrp
+PsExitTeb
 RtlAvlTree
 # QUARANTINED 2026-07-11: NO-END exit=128 — the USER-MODE twin of RtlExceptionKM.
 # RE-TRIAGED 2026-07-25 — the old "expected-fail, not an OS bug" reading is WRONG, and

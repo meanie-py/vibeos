@@ -254,6 +254,7 @@ MmMapLockedPagesSpecifyCache
 NtCreateSection
 NtSystemDebugControl
 PoIrp
+PsExitTeb
 RtlAvlTree
 # QUARANTINED 2026-07-11 (amd64 sweep 14, post-merge): NO-END exit=128 — the USER-MODE
 # twin of the quarantined RtlExceptionKM. Deliberately faults inside SEH; native SEH is

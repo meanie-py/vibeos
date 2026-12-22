@@ -284,6 +284,7 @@ MmMapLockedPagesSpecifyCache
 NtCreateSection
 NtSystemDebugControl
 PoIrp
+PsExitTeb
 RtlAvlTree
 # WAS QUARANTINED 2026-07-11 (NO-END exit=128, the USER-MODE twin of RtlExceptionKM).
 # UN-QUARANTINED 2026-07-25 by the same -fasync-exceptions fix: now completes with
