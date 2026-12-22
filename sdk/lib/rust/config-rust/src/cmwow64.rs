@@ -28,6 +28,15 @@
 //! date, at the cost of not reproducing Windows' "32-bit app genuinely cannot
 //! see this key" behaviour. Revisit if we ever ship 32-bit-only components.
 //!
+//! A RELATIVE OPEN FALLS BACK TOO. A handle inside the view keeps its view, so
+//! `RegOpenKey(HKLM, "Software\Microsoft\Windows NT\CurrentVersion")` followed by
+//! `RegOpenKey(h, "drivers32")` misses as soon as any 32-bit program has created
+//! something under CurrentVersion: the first open finds the 32-bit key, and the
+//! second never crosses SOFTWARE. CmpParseKey then restarts the lookup at the
+//! 64-bit path (`CmpWow64ReparseMiss`), where the rule above applies again. Opens
+//! that ask for DELETE are left to miss: a program deleting a subkey it does not
+//! have must not delete the 64-bit one.
+//!
 //! The exemption list is deliberately tiny (see `CmpWow64IsSharedKey`), because
 //! the fallback already covers what an exemption would: a shared key that has
 //! no 32-bit copy resolves to the 64-bit one anyway.
@@ -35,7 +44,7 @@
 use ntkrnl_sys::base::*;
 use ntkrnl_sys::constants::*;
 use ntkrnl_sys::ddk::{
-    ACCESS_MASK, CmpConstructName, CmpFree, PACCESS_STATE, PCM_KEY_BODY,
+    ACCESS_MASK, CmpConstructName, CmpFree, ExFreePool, PACCESS_STATE, PCM_KEY_BODY,
     PCM_KEY_CONTROL_BLOCK, PUNICODE_STRING, _UNICODE_STRING,
 };
 use ntkrnl_sys::ex::*;
@@ -183,6 +192,25 @@ impl CmpWow64Name {
     }
 }
 
+/// The full name of `Kcb`, or null when the key is deleted. Free with `CmpFree`.
+unsafe fn construct_key_name(Kcb: PCM_KEY_CONTROL_BLOCK) -> PUNICODE_STRING {
+    // CmpConstructName walks the KCB parent chain and reads hive cells, so it
+    // needs the registry lock AND the KCB shared, with a delete check between —
+    // exactly the sequence CmpQueryKeyName uses (cmsysini.c). We are ahead of
+    // CmpParseKey's own locking here (CmpBuildHashStackAndLookupCache takes the
+    // registry lock), so this acquires and drops its own.
+    CmpLockRegistry();
+    CmpAcquireKcbLockShared(Kcb);
+    let Name = if (*Kcb).__bindgen_anon_1.Delete() != 0 {
+        core::ptr::null_mut()
+    } else {
+        CmpConstructName(Kcb)
+    };
+    CmpReleaseKcbLock(Kcb);
+    CmpUnlockRegistry();
+    Name
+}
+
 /// Build the redirected form of `RemainingName`, or return None if this open
 /// does not cross the redirection boundary.
 ///
@@ -216,22 +244,7 @@ pub(crate) unsafe fn CmpWow64BuildRedirectedName(
         return None;
     }
 
-
-    // CmpConstructName walks the KCB parent chain and reads hive cells, so it
-    // needs the registry lock AND the KCB shared, with a delete check between —
-    // exactly the sequence CmpQueryKeyName uses (cmsysini.c). We are ahead of
-    // CmpParseKey's own locking here (CmpBuildHashStackAndLookupCache takes the
-    // registry lock), so this acquires and drops its own.
-    CmpLockRegistry();
-    CmpAcquireKcbLockShared(Kcb);
-    let ParentName = if (*Kcb).__bindgen_anon_1.Delete() != 0 {
-        core::ptr::null_mut()
-    } else {
-        CmpConstructName(Kcb)
-    };
-    CmpReleaseKcbLock(Kcb);
-    CmpUnlockRegistry();
-
+    let ParentName = construct_key_name(Kcb);
     if ParentName.is_null() {
         return None;
     }
@@ -286,4 +299,98 @@ pub(crate) unsafe fn CmpWow64BuildRedirectedName(
     Name.MaximumLength = Bytes as u16;
 
     Some(CmpWow64Name { Name, Buffer: NewBuf })
+}
+
+/// `RemainingName`, relative to a key inside the 32-bit view, was not found:
+/// replace `CompleteName` with the same key's 64-bit path. True means the caller
+/// returns STATUS_REPARSE, and Ob looks the new name up from the root, as it does
+/// for a registry symbolic link.
+///
+/// # Safety
+/// The arguments are the parse procedure's own; `CompleteName` owns a pool buffer
+/// (`CmpGetSymbolicLink` replaces it the same way), and `RemainingName` may point
+/// into it.
+pub(crate) unsafe fn CmpWow64ReparseMiss(
+    ParseObject: PVOID,
+    AccessState: PACCESS_STATE,
+    CompleteName: PUNICODE_STRING,
+    RemainingName: PUNICODE_STRING,
+) -> bool {
+    const DELETE: ACCESS_MASK = 0x0001_0000;
+
+    let ParseObject = opaque_ptr(ParseObject);
+    let CompleteName = opaque_ptr(CompleteName);
+    let RemainingName = opaque_ptr(RemainingName);
+
+    if ParseObject.is_null() || CompleteName.is_null() || RemainingName.is_null() {
+        return false;
+    }
+    if !AccessState.is_null()
+        && ((*AccessState).RemainingDesiredAccess | (*AccessState).OriginalDesiredAccess) & DELETE != 0
+    {
+        return false;
+    }
+    let Kcb: PCM_KEY_CONTROL_BLOCK = (*(ParseObject as PCM_KEY_BODY)).KeyControlBlock;
+    if Kcb.is_null() {
+        return false;
+    }
+
+    let ParentName = construct_key_name(Kcb);
+    if ParentName.is_null() {
+        return false;
+    }
+    let root = &REDIRECT_ROOT[..REDIRECT_ROOT_LEN];
+    let separator = [b'\\' as u16];
+    let replaced = key_parts(*ParentName)
+        .with_units(|parent| {
+            let below = key_name::below_view(root, &VIEW_NODE[..VIEW_NODE_LEN], parent)?;
+            key_parts(*RemainingName)
+                .with_units(|rest| {
+                    let rest = &rest[rest.iter().take_while(|&&c| c == separator[0]).count()..];
+                    // The node itself has no 64-bit counterpart.
+                    if rest.is_empty()
+                        || (below.is_empty()
+                            && key_name::first_component_is(rest, &VIEW_NODE[1..VIEW_NODE_LEN]))
+                    {
+                        return None;
+                    }
+                    pool_name(&[root, below, &separator, rest])
+                })
+                .ok()
+                .flatten()
+        })
+        .ok()
+        .flatten();
+    CmpFree(ParentName as PVOID, 0);
+
+    let Some(Name) = replaced else {
+        return false;
+    };
+    ExFreePool((*CompleteName).Buffer as PVOID);
+    *CompleteName = Name;
+    true
+}
+
+/// Concatenate `parts` into a NUL-terminated pool string.
+unsafe fn pool_name(parts: &[&[u16]]) -> Option<_UNICODE_STRING> {
+    let units: usize = parts.iter().map(|p| p.len()).sum();
+    let bytes = (units + 1) * core::mem::size_of::<u16>();
+    if bytes > u16::MAX as usize {
+        return None;
+    }
+    let buffer = ExAllocatePoolWithTag(PagedPool, bytes, TAG_WOW64_REDIRECT) as PWSTR;
+    if buffer.is_null() {
+        return None;
+    }
+    let mut at = buffer;
+    for part in parts {
+        core::ptr::copy_nonoverlapping(part.as_ptr(), at, part.len());
+        at = at.add(part.len());
+    }
+    *at = 0;
+    let mut name: _UNICODE_STRING = core::mem::zeroed();
+    name.Buffer = buffer;
+    name.Length = (bytes - core::mem::size_of::<u16>()) as u16;
+    name.MaximumLength = bytes as u16;
+    Some(name)
 }

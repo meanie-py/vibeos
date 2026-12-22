@@ -563,8 +563,8 @@ def test_the_native_check_door_lists_the_same_partition_and_binary_rules():
 
 def test_freeldr_size_fails_even_a_non_strict_build(tmp_path, monkeypatch):
     """An over-size BIOS loader cannot boot and an uncopied boot driver stops the installed
-    boot, so freeldr_size and boot_drivers_installed are strict in every build;
-    the other binary lints keep the caller's strictness."""
+    boot, and a wow64_layer_binding hit kills every 32-bit program, so all three are strict
+    in every build; the other binary lints keep the caller's strictness."""
     ntos = tmp_path / "build-amd64/ntoskrnl/ntoskrnl.exe"
     ntos.parent.mkdir(parents=True)
     ntos.write_text("")
@@ -584,7 +584,11 @@ def test_freeldr_size_fails_even_a_non_strict_build(tmp_path, monkeypatch):
     monkeypatch.setattr(lints, "_lint_stage", stage)
     lints.run_binary_lints(Run("t", "amd64"), tmp_path, "amd64", strict=False)
     assert seen["freeldr_size"] is True
-    assert {n for n, s in seen.items() if s} == {"freeldr_size", "boot_drivers_installed"}
+    assert {n for n, s in seen.items() if s} == {
+        "freeldr_size",
+        "boot_drivers_installed",
+        "wow64_layer_binding",
+    }
     assert set(seen) == set(names)
 
 

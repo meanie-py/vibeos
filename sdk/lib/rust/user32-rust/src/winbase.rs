@@ -107,6 +107,9 @@ impl CRITICAL_SECTION {
         LockSemaphore: core::ptr::null_mut(),
         SpinCount: 0,
     };
+    /// A static that is a free lock from the start, as C's `{ &debug, -1, 0, 0, 0, 0 }`,
+    /// without the debug record (ntdll accepts NULL).
+    pub const UNLOCKED: Self = Self { LockCount: -1, ..Self::ZEROED };
 }
 pub type LPCRITICAL_SECTION = *mut CRITICAL_SECTION;
 
