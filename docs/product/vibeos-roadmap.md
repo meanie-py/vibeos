@@ -3530,8 +3530,13 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   does the same). `constorm` hangs the old code in 5 of 6 boots (LPNaz8, O45C3C, hPxcXZ, Ztd6Oo,
   8LLSZ0; not qc6NIx) and the fixed code in 0 of 7. That the drain is what ate v0OJPD's own
   request is inferred: its queue was empty and its window never made.
-  **Not explained, no dump:** 20261221-165628-IwxiJy (`class`, 2 vCPUs) and master's
-  20261221-194333-cB92CS (`input`, 2 vCPUs) stop at the same line. Do not assume the same cause.
+  **A second case, CLOSED by the same fix:** 20261222-014917-MJ2Jzi (`input`, 2 vCPUs, a build
+  without it). In its RAM the test's child waits in kernel32's console connect, and csrss tid 508
+  sits in ConSrvConnect > ConSrvAllocateConsole > ConSrvInitConsole on an event never set.
+  Evidence: `~/vibeos-rust-staging/fresh-eyes/MJ2Jzi/` (ram.bin, threads.txt, mj.py).
+  **Not explained, no dump:** 20261221-165628-IwxiJy (`class`, 2 vCPUs) ends right after a
+  process's two CSRSRV connects, as MJ2Jzi does, so probably the same bug; master's
+  20261221-194333-cB92CS (`input`, 2 vCPUs) does not show that ending. Neither can be proven.
   A stall now ends the lane after 5 minutes (`progress_stall_secs`), and `hang-cpustate.txt`
   lists every thread with its state, wait objects, timer and run-queue place
   (`vibeos-test/src/thread_dump.rs`); `VIBEOS_HOLD_ON_HANG=<secs>` keeps the VM. Evidence, with
