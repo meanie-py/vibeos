@@ -10,7 +10,7 @@ use ntkrnl_sys::rtl::*;
 use ntkrnl_sys::ob::*;
 use ntkrnl_sys::ex::*;
 
-use ntkrnl_sys::ddk::{ACCESS_MASK, ANSI_STRING, ERESOURCE, ExAcquireResourceExclusiveLite, ExAcquireResourceSharedLite, ExInitializeResourceLite, ExReleaseResourceLite, FILE_STANDARD_INFORMATION, HANDLE, IMAGE_INFO, IMAGE_LOAD_CONFIG_DIRECTORY, IMAGE_THUNK_DATA, KMUTANT, KPROCESSOR_MODE, KeAcquireSpinLockRaiseToSynch, KeEnterCriticalRegion, KeFlushCurrentTb, KeFlushQueuedDpcs, KeInitializeSpinLock, KeLeaveCriticalRegion, KeQueryPerformanceCounter, KeReleaseMutant, KeStackAttachProcess, KeUnstackDetachProcess, KeWaitForSingleObject, LARGE_INTEGER, LDR_DATA_TABLE_ENTRY, LIST_ENTRY, LOAD_IMPORTS, LOGICAL, LdrRelocateImageWithBias, LdrVerifyMappedImageMatchesChecksum, MiDecrementShareCount, OBJECT_ATTRIBUTES, OB_OPEN_REASON, ObReferenceObjectByHandle, PEPROCESS, PETHREAD, PHANDLE_TABLE, PHANDLE_TABLE_ENTRY, PIMAGE_EXPORT_DIRECTORY, PIMAGE_IMPORT_DESCRIPTOR, PIMAGE_NT_HEADERS, PIMAGE_SECTION_HEADER, POBJECT_HEADER, POBJECT_TYPE, PSECTION, ZwClose, ZwCreateSection, ZwOpenFile, _EPROCESS, _ETHREAD, _HANDLE_TABLE_ENTRY, _IMAGE_NT_HEADERS, _IO_STATUS_BLOCK, _KAPC_STATE, _LDR_DATA_TABLE_ENTRY, _MM_IMAGE_SECTION_OBJECT, _MMPTE, _OBJECT_HEADER, _OBJECT_TYPE, _UNICODE_STRING};
+use ntkrnl_sys::ddk::{ACCESS_MASK, ANSI_STRING, ERESOURCE, ExAcquireResourceExclusiveLite, ExAcquireResourceSharedLite, ExInitializeResourceLite, ExReleaseResourceLite, FILE_STANDARD_INFORMATION, HANDLE, IMAGE_INFO, IMAGE_LOAD_CONFIG_DIRECTORY, IMAGE_SECTION_HEADER, IMAGE_THUNK_DATA, KMUTANT, KPROCESSOR_MODE, KeAcquireSpinLockRaiseToSynch, KeEnterCriticalRegion, KeFlushCurrentTb, KeFlushQueuedDpcs, KeInitializeSpinLock, KeLeaveCriticalRegion, KeQueryPerformanceCounter, KeReleaseMutant, KeStackAttachProcess, KeUnstackDetachProcess, KeWaitForSingleObject, LARGE_INTEGER, LDR_DATA_TABLE_ENTRY, LIST_ENTRY, LOAD_IMPORTS, LOGICAL, LdrRelocateImageWithBias, LdrVerifyMappedImageMatchesChecksum, MiDecrementShareCount, OBJECT_ATTRIBUTES, OB_OPEN_REASON, ObReferenceObjectByHandle, PEPROCESS, PETHREAD, PHANDLE_TABLE, PHANDLE_TABLE_ENTRY, PIMAGE_EXPORT_DIRECTORY, PIMAGE_IMPORT_DESCRIPTOR, PIMAGE_NT_HEADERS, PIMAGE_SECTION_HEADER, POBJECT_HEADER, POBJECT_TYPE, PSECTION, ZwClose, ZwCreateSection, ZwOpenFile, _EPROCESS, _ETHREAD, _HANDLE_TABLE_ENTRY, _IMAGE_NT_HEADERS, _IO_STATUS_BLOCK, _KAPC_STATE, _LDR_DATA_TABLE_ENTRY, _MM_IMAGE_SECTION_OBJECT, _MMPTE, _OBJECT_HEADER, _OBJECT_TYPE, _UNICODE_STRING};
 use ntkrnl_sys::{opaque_ptr, opaque_ptr_const};
 use super::helpers::*;
 
@@ -1095,10 +1095,83 @@ pub unsafe extern "system" fn MiFreeInitializationCode(init_start: PVOID, init_e
     MiDeleteSystemPageableVm(pointer_pte, pages_freed as PFN_NUMBER, 0, core::ptr::null_mut());
 }
 
+/// The pages of the discardable sections at the end of an image, as (start, end) addresses.
+/// Walks back from the last section and stops at the first that has to stay; a page shared with
+/// that one stays too.
+fn discardable_tail(
+    dll_base: PVOID,
+    size_of_image: ULONG,
+    sections: &[IMAGE_SECTION_HEADER],
+) -> Option<(PVOID, PVOID)> {
+    let page_mask = PAGE_SIZE as ULONG_PTR - 1;
+    let first = sections
+        .iter()
+        .rev()
+        .take_while(|section| section.Characteristics & IMAGE_SCN_MEM_DISCARDABLE != 0)
+        .last()?;
+    let base = dll_base as ULONG_PTR;
+    let start = (base + first.VirtualAddress as ULONG_PTR + page_mask) & !page_mask;
+    let end = base + (size_of_image as ULONG_PTR & !page_mask);
+    (start < end).then_some((start as PVOID, end as PVOID))
+}
+
+/// Free the discardable sections of the images the loader brought in: the kernel, the HAL and
+/// the boot drivers. Later drivers were done by MmFreeDriverInitialization, and so were the boot
+/// drivers with a DriverEntry; their PTEs are already zero, which the free skips.
+///
+/// The C also takes a section named INIT anywhere in the image, and returns the range holding
+/// its own code for the caller to free after it. No image here has an INIT section: the Rust
+/// code all lives in .text, this function included, so nothing is returned.
 #[no_mangle]
-pub unsafe extern "system" fn MiFindInitializationCode(_start_va: *mut PVOID, _end_va: *mut PVOID) {
-    let _start_va = opaque_ptr(_start_va);
-    let _end_va = opaque_ptr(_end_va);
+pub unsafe extern "system" fn MiFindInitializationCode(start_va: *mut PVOID, end_va: *mut PVOID) {
+    extern "system" {
+        fn RtlImageNtHeader(base: PVOID) -> PVOID;
+    }
+    let start_va = opaque_ptr(start_va);
+    let end_va = opaque_ptr(end_va);
+    core::ptr::write_volatile(start_va, core::ptr::null_mut());
+    core::ptr::write_volatile(end_va, core::ptr::null_mut());
+
+    KeEnterCriticalRegion();
+    KeWaitForSingleObject(
+        core::ptr::addr_of_mut!(MmSystemLoadLock) as _,
+        WrVirtualMemory as _,
+        0,
+        0,
+        core::ptr::null_mut(),
+    );
+    ExAcquireResourceExclusiveLite(core::ptr::addr_of_mut!(PsLoadedModuleResource), 1);
+
+    let head = core::ptr::addr_of_mut!(PsLoadedModuleList);
+    let mut next = (*head).Flink;
+    while next != head {
+        let ldr_entry = (next as *mut u8)
+            .sub(core::mem::offset_of!(LDR_DATA_TABLE_ENTRY, InLoadOrderLinks))
+            as *mut LDR_DATA_TABLE_ENTRY;
+        next = (*next).Flink;
+        if (*ldr_entry).Flags & LDRP_MM_LOADED != 0 {
+            continue;
+        }
+        let nt_headers = RtlImageNtHeader((*ldr_entry).DllBase) as PIMAGE_NT_HEADERS;
+        if nt_headers.is_null() {
+            continue;
+        }
+        let sections = core::slice::from_raw_parts(
+            (core::ptr::addr_of!((*nt_headers).OptionalHeader) as *const u8)
+                .add((*nt_headers).FileHeader.SizeOfOptionalHeader as usize)
+                as *const IMAGE_SECTION_HEADER,
+            (*nt_headers).FileHeader.NumberOfSections as usize,
+        );
+        if let Some((start, end)) =
+            discardable_tail((*ldr_entry).DllBase, (*ldr_entry).SizeOfImage, sections)
+        {
+            MiFreeInitializationCode(start, end);
+        }
+    }
+
+    ExReleaseResourceLite(core::ptr::addr_of_mut!(PsLoadedModuleResource));
+    KeReleaseMutant(core::ptr::addr_of_mut!(MmSystemLoadLock), MUTANT_INCREMENT, 0, 0);
+    KeLeaveCriticalRegion();
 }
 
 #[no_mangle]
@@ -1113,40 +1186,21 @@ pub unsafe extern "system" fn MmFreeDriverInitialization(ldr_entry: *mut LDR_DAT
     if ((*ldr_entry).Flags & LDRP_SYSTEM_MAPPED) == 0 {
         return;
     }
-
-    let dll_base = (*ldr_entry).DllBase;
-    let end_pte = MiAddressToPte(dll_base).add(((*ldr_entry).SizeOfImage >> PAGE_SHIFT) as usize);
-    let nt_headers = RtlImageNtHeader(dll_base) as PIMAGE_NT_HEADERS;
+    let nt_headers = RtlImageNtHeader((*ldr_entry).DllBase) as PIMAGE_NT_HEADERS;
     if nt_headers.is_null() {
         return;
     }
-    let sections = (core::ptr::addr_of!((*nt_headers).OptionalHeader) as *const u8)
-        .add((*nt_headers).FileHeader.SizeOfOptionalHeader as usize)
-        as PIMAGE_SECTION_HEADER;
-
-    // Only the discardable sections at the end of the image go: walk back from the last one
-    // and stop at the first that has to stay.
-    let mut discard: PIMAGE_SECTION_HEADER = core::ptr::null_mut();
-    for i in (0..(*nt_headers).FileHeader.NumberOfSections as usize).rev() {
-        let section = sections.add(i);
-        if (*section).Characteristics & IMAGE_SCN_MEM_DISCARDABLE == 0 {
-            break;
-        }
-        discard = section;
+    let sections = core::slice::from_raw_parts(
+        (core::ptr::addr_of!((*nt_headers).OptionalHeader) as *const u8)
+            .add((*nt_headers).FileHeader.SizeOfOptionalHeader as usize)
+            as *const IMAGE_SECTION_HEADER,
+        (*nt_headers).FileHeader.NumberOfSections as usize,
+    );
+    if let Some((start, end)) =
+        discardable_tail((*ldr_entry).DllBase, (*ldr_entry).SizeOfImage, sections)
+    {
+        MiFreeInitializationCode(start, end);
     }
-    if discard.is_null() {
-        return;
-    }
-
-    // Round up: a page shared with the section before it stays.
-    let page_mask = PAGE_SIZE as ULONG_PTR - 1;
-    let start = (dll_base as ULONG_PTR + (*discard).VirtualAddress as ULONG_PTR + page_mask) & !page_mask;
-    let start_pte = MiAddressToPte(start as PVOID);
-    if start_pte >= end_pte {
-        return;
-    }
-    let page_count = (end_pte as usize - start_pte as usize) / core::mem::size_of::<MMPTE>();
-    MiDeleteSystemPageableVm(start_pte, page_count as PFN_NUMBER, 0, core::ptr::null_mut());
 }
 
 /// Move the boot drivers out of the loader's memory into system PTEs: same pages, new
