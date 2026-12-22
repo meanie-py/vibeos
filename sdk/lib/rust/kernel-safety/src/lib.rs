@@ -21,7 +21,7 @@ pub use spin::SpinLock;
 #[cfg(test)]
 #[path = "../../mountmgr-rust/src/name_scan.rs"]
 mod mount_names;
-#[cfg(test)]
+#[cfg(any(test, kani))]
 #[path = "../../config-rust/src/key_name.rs"]
 mod registry_names;
 #[cfg(any(test, kani))]

@@ -9,3 +9,28 @@ pub mod ldrinit;
 pub mod ldrapi;
 mod resources;
 pub mod tlsdyn;
+
+/// Own one direct entry into the process loader critical section.
+///
+/// # Safety
+/// The section must be initialized and this thread allowed to block.
+/// Skip entry only during serialized loader initialization. Keep SEH
+/// handlers inside the guard and never manually release its recursion level.
+#[inline]
+#[must_use]
+pub(crate) unsafe fn enter_loader_section(initializing: bool) -> Option<impl Drop> {
+    use ntdll_sys::nt::{RtlEnterCriticalSection, RtlLeaveCriticalSection};
+
+    // rtl-sync returns success on every normal return, including recursion.
+    // Neither call needs an exclusive Rust reference to the shared lock.
+    resources::LoaderLock::enter_section(
+        initializing,
+        core::ptr::addr_of_mut!(ldrinit::LdrpLoaderLock),
+        |section| {
+            RtlEnterCriticalSection(section);
+        },
+        |section| {
+            RtlLeaveCriticalSection(section);
+        },
+    )
+}

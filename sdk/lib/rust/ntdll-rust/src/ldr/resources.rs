@@ -4,11 +4,11 @@
 
 use core::{ffi::c_void, marker::PhantomData, ptr::NonNull};
 
-/// One successful blocking loader-lock call. Recursive calls each owe their
-/// own unlock with the exact cookie. Never move it to a different thread.
+/// One successful blocking loader-lock call. Each recursive entry owes
+/// one release on the same thread with the original cookie or section.
 #[must_use]
-pub(crate) struct LoaderLock<F: FnMut(usize)> {
-    cookie: usize,
+pub(crate) struct LoaderLock<F: FnMut(K), K: Copy = usize> {
+    key: K,
     unlock: F,
     thread: PhantomData<*mut ()>,
 }
@@ -27,17 +27,39 @@ impl<F: FnMut(usize)> LoaderLock<F> {
             return Ok(None);
         }
         Ok(Some(Self {
-            cookie: lock()?,
+            key: lock()?,
             unlock,
             thread: PhantomData,
         }))
     }
 }
 
-impl<F: FnMut(usize)> Drop for LoaderLock<F> {
+impl<F: FnMut(K), K: Copy> LoaderLock<F, K> {
+    /// Direct RTL entry owns one recursion level on normal return.
+    /// Decide whether to enter once, before running any loader callbacks.
+    #[inline]
+    pub(crate) fn enter_section(
+        initializing: bool,
+        section: K,
+        enter: impl FnOnce(K),
+        leave: F,
+    ) -> Option<Self> {
+        if initializing {
+            return None;
+        }
+        enter(section);
+        Some(Self {
+            key: section,
+            unlock: leave,
+            thread: PhantomData,
+        })
+    }
+}
+
+impl<F: FnMut(K), K: Copy> Drop for LoaderLock<F, K> {
     #[inline]
     fn drop(&mut self) {
-        (self.unlock)(self.cookie);
+        (self.unlock)(self.key);
     }
 }
 
@@ -49,6 +71,14 @@ pub(crate) fn name_capacity(bytes: u16, extension: Option<u16>) -> Option<u16> {
     const MAX_BYTES: u16 = u16::MAX - 1;
     let total = bytes.checked_add(extension.unwrap_or(0))?.checked_add(2)?;
     (total < MAX_BYTES || (total == MAX_BYTES && extension.is_none())).then_some(total)
+}
+
+/// Include the native hint prefix and one ANSI terminator in the loader's
+/// 0xfffe-byte limit. Do the addition before deciding on inline storage.
+#[inline]
+pub(crate) fn import_capacity(name_bytes: u16, prefix: usize) -> Option<usize> {
+    let bytes = prefix.checked_add(usize::from(name_bytes) + 1)?;
+    (bytes <= 0xfffe).then_some(bytes)
 }
 
 /// Retain the original allocation base even when a native function edits
@@ -199,5 +229,83 @@ fn loader_allocation_never_truncates() {
     assert_eq!(
         name_capacity(bytes, extension).map(u32::from),
         (total <= limit).then_some(total)
+    );
+}
+
+#[cfg(any(test, kani))]
+fn recursive_sections(skip_outer: bool, skip_inner: bool, early: bool) {
+    use core::cell::Cell;
+
+    let depth = Cell::new(0usize);
+    let id = core::ptr::from_ref(&depth);
+    let acquire = |skip| {
+        LoaderLock::enter_section(
+            skip,
+            id,
+            |p| {
+                assert_eq!(p, id);
+                depth.set(depth.get() + 1);
+            },
+            |p| {
+                assert_eq!(p, id);
+                depth.set(depth.get().checked_sub(1).unwrap());
+            },
+        )
+    };
+    {
+        let _outer = acquire(skip_outer);
+        let start = usize::from(!skip_outer);
+        assert_eq!(depth.get(), start);
+        let nested = || {
+            let inner = acquire(skip_inner);
+            assert_eq!(depth.get(), start + usize::from(!skip_inner));
+            if early {
+                return;
+            }
+            drop(inner);
+        };
+        nested();
+        assert_eq!(depth.get(), start);
+    }
+    assert_eq!(depth.get(), 0);
+}
+
+#[cfg(test)]
+#[test]
+fn direct_loader_entry_releases_only_owned_levels() {
+    for outer in [false, true] {
+        for inner in [false, true] {
+            recursive_sections(outer, inner, false);
+            recursive_sections(outer, inner, true);
+        }
+    }
+}
+
+#[cfg(kani)]
+#[kani::proof]
+fn direct_loader_entry_balances_nested_returns() {
+    recursive_sections(kani::any(), kani::any(), kani::any());
+}
+
+#[cfg(test)]
+#[test]
+fn import_capacity_includes_hint_and_terminator() {
+    assert_eq!(import_capacity(0, 2), Some(3));
+    assert_eq!(import_capacity(61, 2), Some(64));
+    assert_eq!(import_capacity(62, 2), Some(65));
+    assert_eq!(import_capacity(65531, 2), Some(65534));
+    assert_eq!(import_capacity(65532, 2), None);
+    assert_eq!(import_capacity(0, usize::MAX), None);
+}
+
+#[cfg(kani)]
+#[kani::proof]
+fn import_capacity_matches_native_limit() {
+    let name: u16 = kani::any();
+    let prefix: usize = kani::any();
+    let wide = prefix as u128 + u128::from(name) + 1;
+    assert_eq!(
+        import_capacity(name, prefix),
+        (wide <= 0xfffe).then_some(wide as usize)
     );
 }
