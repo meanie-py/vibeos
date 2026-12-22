@@ -35,7 +35,11 @@ use std::time::{Duration, SystemTime};
 // Lives in vibeos-test, not vibeos-build: vibeos-build's lib.rs and main.rs are code in
 // the artifact store's identity, so a module there would rebuild every stored body.
 
-pub const SCHEMA: &str = "vibeos-cell-cache-v3";
+// v4 (2026-12-21): trees seeded with old cargo fingerprints could record old code under
+// current keys in v3, and nothing in an entry said which tree wrote it.
+pub const SCHEMA: &str = "vibeos-cell-cache-v4";
+/// Its own directory, so tools older than v4 neither read nor write here.
+const DIR: &str = "cells-v2";
 const TOKEN: &str = "@VIBEOS_ROOT@";
 /// Environment reactos-link reads that shapes the PE (its env::var / rerun-if-env set).
 const KEYED_ENV: &[&str] = &[
@@ -487,13 +491,15 @@ impl Cache {
         v
     }
     /// The entry the inputs select: (output blobs in spec order, then `blob\tname` per C
-    /// archive; local depfile text).
-    fn lookup(&self, action: &str, spec: &Spec, roots: &Roots, scope: &Scope) -> Result<Option<(Vec<String>, String)>> {
+    /// archive; local depfile text; its id and who built it). One that does not say who
+    /// built it is a miss.
+    fn lookup(&self, action: &str, spec: &Spec, roots: &Roots, scope: &Scope) -> Result<Option<(Vec<String>, String, String)>> {
         let mut memo = HashMap::new();
         for (_, list) in self.lists(action) {
             let (ik, _) = input_key(&list, roots, scope, &mut memo)?;
             let entry = self.action_dir(action).join(format!("entry-{ik}"));
             let Ok(text) = fs::read_to_string(&entry) else { continue };
+            let Ok(by) = fs::read_to_string(self.action_dir(action).join(format!("by-{ik}"))) else { continue };
             let mut blobs: Vec<String> = text.lines().map(String::from).collect();
             let Some(dep) = blobs.pop() else { continue };
             if blobs.iter().chain([&dep]).map(|b| b.split('\t').next().unwrap_or(b)).all(|b| vibeos_build::artifact_store::key(b).is_ok() && self.blob(b).is_file()) {
@@ -504,7 +510,7 @@ impl Cache {
                 // Reconstruct the union before accepting even a matching key.
                 // This also lets valid v1 entries survive the rollout.
                 if input_list(spec, &text, roots, scope) == list {
-                    return Ok(Some((blobs, text)));
+                    return Ok(Some((blobs, text, format!("entry {} by {}", &ik[..12], by.trim_end()))));
                 }
             }
         }
@@ -825,8 +831,9 @@ fn serve_with(spec: &Spec, cache: &Cache, roots: &Roots, env: &BTreeMap<String, 
     };
     tools.extend(toolchain.iter().map(|(k, v)| (k.clone(), v.clone())));
     let action = action_key(spec, roots, env, &tools);
+    let from = std::cell::RefCell::new(String::new());
     let lookup = || -> Result<bool> {
-        let Some((blobs, text)) = cache.lookup(&action, spec, roots, &scope)? else {
+        let Some((blobs, text, by)) = cache.lookup(&action, spec, roots, &scope)? else {
             return Ok(false);
         };
         let (objs, outs): (Vec<_>, Vec<_>) = blobs.into_iter().partition(|b| b.contains('\t'));
@@ -879,10 +886,11 @@ fn serve_with(spec: &Spec, cache: &Cache, roots: &Roots, env: &BTreeMap<String, 
         // nor its store pins. Keep the same external inputs as record().
         let text = without_dir(&text, scope.store.as_deref());
         fs::write(&spec.depfile, without_dir(&text, scope.target_dir.as_deref()))?;
+        from.replace(by);
         Ok(true)
     };
     let hit = |why: &str| Outcome {
-        hit: true, rc: 0, note: format!("hit {}{why}", &action[..12]),
+        hit: true, rc: 0, note: format!("hit {}{why}, {}", &action[..12], from.borrow()),
     };
     if matches!(lookup(), Ok(true)) {
         return Ok(hit(""));
@@ -992,6 +1000,15 @@ fn input_list(spec: &Spec, dep_text: &str, roots: &Roots, scope: &Scope) -> Vec<
 ///   an older file renamed into place). Ninja finishes the build's own producers first.
 const MTIME_SLACK: Duration = Duration::from_millis(20);
 
+/// `<worktree> @ <commit>`: who built an entry. The commit is HEAD, for finding the build;
+/// the entry's key already covers what the sources held.
+fn writer(roots: &Roots) -> String {
+    let tree = roots.real.as_ref().unwrap_or(&roots.canon);
+    let head = Command::new("git").args(["-C", tree, "rev-parse", "--short=12", "HEAD"]).output().ok()
+        .filter(|o| o.status.success()).map(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned());
+    format!("{tree} @ {}", head.as_deref().unwrap_or("unknown"))
+}
+
 /// Whether a source here carries a seed's 2001 date without the marker that the seed dropped
 /// cargo's fingerprints first. Cargo judges path crates by date, so such a tree can link a
 /// unit built from older sources, and recording it would serve that to every lane under the
@@ -1047,8 +1064,11 @@ fn record(spec: &Spec, cache: &Cache, roots: &Roots, scope: &Scope, action: &str
     fs::create_dir_all(&dir)?;
     let list_text = list.join("\n") + "\n";
     write_replace(&dir.join(format!("list-{}", &sha(list_text.as_bytes())[..16])), list_text.as_bytes())?;
+    let by = writer(roots);
+    // Before the entry: an entry without it is not served.
+    write_replace(&dir.join(format!("by-{ik}")), format!("{by}\n").as_bytes())?;
     write_replace(&dir.join(format!("entry-{ik}")), (blobs.join("\n") + "\n").as_bytes())?;
-    Ok(format!("miss, recorded {} ({} inputs)", &action[..12], list.len()))
+    Ok(format!("miss, recorded {} ({} inputs), entry {} by {by}", &action[..12], list.len(), &ik[..12]))
 }
 
 fn write_replace(p: &Path, bytes: &[u8]) -> Result<()> {
@@ -1077,7 +1097,7 @@ pub fn execute(root: &Path, argv: &[String]) -> Result<i32> {
     let Some(store) = store else {
         return run_chain(&spec);
     };
-    let cache = Cache { dir: store.join("cells-v1") };
+    let cache = Cache { dir: store.join(DIR) };
     let started = std::time::Instant::now();
     let o = serve(&spec, &cache, &roots, &env)?;
     // One line per cell, always: a lane sees what missed and why without opting in.
@@ -1140,7 +1160,7 @@ mod tests {
     fn fixture() -> Fixture {
         let t = tempfile::tempdir().unwrap();
         let (root, spec, runs) = lane(t.path(), "wt", "launcher v1");
-        let cache = Cache { dir: t.path().join("store/cells-v1") };
+        let cache = Cache { dir: t.path().join("store").join(DIR) };
         Fixture { root, cache, spec, runs, _t: t }
     }
 
@@ -1286,6 +1306,24 @@ mod tests {
         }
         let off = BTreeMap::from([("VIBEOS_CELL_CACHE".to_string(), "0".to_string())]);
         assert!(!go(&f, &off).hit);
+    }
+
+    #[test]
+    fn an_entry_says_who_built_it_and_is_not_served_without_that() {
+        let f = fixture();
+        let env = BTreeMap::new();
+        let by = format!("by {} @ unknown", f.root.display());
+        let o = go(&f, &env);
+        assert!(!o.hit && o.note.contains("miss, recorded") && o.note.contains(&by), "{}", o.note);
+        let o = go(&f, &env);
+        assert!(o.hit && o.note.contains(&by), "{}", o.note);
+        let mut files = vec![];
+        walk(&f.cache.dir, &f.cache.dir, &mut files).unwrap();
+        for (_, p) in files.iter().filter(|(n, _)| n.contains("/by-")) {
+            fs::remove_file(p).unwrap();
+        }
+        assert!(!go(&f, &env).hit);
+        assert!(go(&f, &env).hit, "and that miss recorded it again");
     }
 
     #[test]
