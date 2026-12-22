@@ -225,6 +225,7 @@ int __stdcall CreateProcessA(const char *App, char *CmdLine, void *ProcAttr, voi
                              SEH_STARTUPINFOA *Si, SEH_PROCESS_INFORMATION *Pi);
 unsigned long __stdcall WaitForSingleObject(void *Handle, unsigned long Ms);
 int __stdcall GetExitCodeProcess(void *Process, unsigned long *Code);
+int __stdcall GetExitCodeThread(void *Thread, unsigned long *Code);
 int __stdcall CloseHandle(void *Handle);
 
 #define SEM_NOGPFAULTERRORBOX 0x0002
@@ -287,6 +288,99 @@ static int TestTopLevelFilter(void)
     return ok;
 }
 
+/* A lock held across a call that faults. The RPC server catches whatever a server
+ * routine raises, so lsasrv's LsarOpenPolicy, which released its lock only on the
+ * normal path, left it owned by a pool thread for good. It now releases in
+ * RtlSehTryFinally's handler (ntdll-sys seh::try_finally); this runs that same shape,
+ * with the lock probed from a second thread because the owner could re-enter it.
+ * The unguarded shape must show the lock stuck, or the probe proves nothing. */
+typedef struct { void *DebugInfo; long LockCount, RecursionCount;
+                 void *OwningThread, *LockSemaphore; SEH_ULONG_PTR SpinCount; } SEH_CRITSEC;
+long __stdcall RtlInitializeCriticalSection(SEH_CRITSEC *Lock);
+long __stdcall RtlEnterCriticalSection(SEH_CRITSEC *Lock);
+long __stdcall RtlLeaveCriticalSection(SEH_CRITSEC *Lock);
+long __stdcall RtlDeleteCriticalSection(SEH_CRITSEC *Lock);
+unsigned char __stdcall RtlTryEnterCriticalSection(SEH_CRITSEC *Lock);
+unsigned char __cdecl RtlSehTryExcept(void (__cdecl *Body)(void *), void *BodyCtx,
+                                      int (__cdecl *Filter)(void *, void *), void *FilterCtx,
+                                      long *Code);
+void __cdecl RtlSehTryFinally(void (__cdecl *Body)(void *), void *BodyCtx,
+                              void (__cdecl *Fin)(void *, unsigned char), void *FinCtx);
+void *__stdcall CreateThread(void *Attr, SEH_ULONG_PTR Stack,
+                             unsigned long (__stdcall *Start)(void *), void *Arg,
+                             unsigned long Flags, unsigned long *Id);
+
+static void __cdecl LockFault(void *Ctx)
+{
+    (void)Ctx;
+    FaultingWrite((volatile int *)0);
+}
+
+static void __cdecl LockLeave(void *Ctx, unsigned char Abnormal)
+{
+    (void)Abnormal;
+    RtlLeaveCriticalSection((SEH_CRITSEC *)Ctx);
+}
+
+static void __cdecl LockGuardedCall(void *Ctx)
+{
+    RtlEnterCriticalSection((SEH_CRITSEC *)Ctx);
+    RtlSehTryFinally(LockFault, 0, LockLeave, Ctx);
+}
+
+static void __cdecl LockUnguardedCall(void *Ctx)
+{
+    RtlEnterCriticalSection((SEH_CRITSEC *)Ctx);
+    LockFault(0);
+    RtlLeaveCriticalSection((SEH_CRITSEC *)Ctx);
+}
+
+static unsigned long __stdcall LockProbeThread(void *Ctx)
+{
+    if (!RtlTryEnterCriticalSection((SEH_CRITSEC *)Ctx))
+        return 0;
+    RtlLeaveCriticalSection((SEH_CRITSEC *)Ctx);
+    return 1;
+}
+
+/* 1: another thread can take the lock; 0: it cannot; -1: could not ask */
+static int LockIsFree(SEH_CRITSEC *Lock)
+{
+    unsigned long free = 0;
+    void *thread = CreateThread(0, 0, LockProbeThread, Lock, 0, 0);
+
+    if (!thread)
+        return -1;
+    if (WaitForSingleObject(thread, 300000) != 0 || !GetExitCodeThread(thread, &free)) {
+        CloseHandle(thread);
+        return -1;
+    }
+    CloseHandle(thread);
+    return (int)free;
+}
+
+static int TestLockReleasedOnFault(void)
+{
+    SEH_CRITSEC lock;
+    long code = 0, unguarded_code = 0;
+    int caught, free_after, unguarded_caught, unguarded_free, ok;
+
+    RtlInitializeCriticalSection(&lock);
+    caught = RtlSehTryExcept(LockGuardedCall, &lock, 0, 0, &code);
+    free_after = LockIsFree(&lock);
+    unguarded_caught = RtlSehTryExcept(LockUnguardedCall, &lock, 0, 0, &unguarded_code);
+    unguarded_free = LockIsFree(&lock);
+    if (unguarded_free == 0)
+        RtlLeaveCriticalSection(&lock);
+    RtlDeleteCriticalSection(&lock);
+
+    ok = caught && code == STATUS_ACCESS_VIOLATION && free_after == 1 &&
+         unguarded_caught && unguarded_code == STATUS_ACCESS_VIOLATION && unguarded_free == 0;
+    DbgPrint("[SEH-USER] lock-on-fault: caught=%d free=%d; unguarded caught=%d free=%d (%s)\n",
+             caught, free_after, unguarded_caught, unguarded_free, ok ? "PASS" : "FAIL");
+    return ok;
+}
+
 int main(void)
 {
     int pass = 1;
@@ -305,6 +399,7 @@ int main(void)
     pass &= TestUnimplementedStub();
     pass &= TestBadPtrProbes();
     pass &= TestTopLevelFilter();
+    pass &= TestLockReleasedOnFault();
 #ifdef __x86_64__
     pass &= TestBadPrintBuffer();
 #endif

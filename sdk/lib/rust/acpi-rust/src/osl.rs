@@ -8,7 +8,7 @@
 //!
 //! NDEBUG is set in the C driver build, so the DPRINT/DPRINT1 diagnostics and
 //! the AcpiOsVprintf body compile out; they are dropped here. AcpiOsPrintf
-//! (C-variadic) is a tiny C shim (acpi_printf_shim.c).
+//! (C-variadic) is a varargs-rust `va_entry!` thunk.
 
 use core::ffi::c_void;
 use core::ptr::{null_mut, addr_of, addr_of_mut};
@@ -1082,8 +1082,12 @@ pub unsafe extern "C" fn AcpiOsWritePciConfiguration(
 
 #[no_mangle]
 pub unsafe extern "C" fn AcpiOsVprintf(_Format: *const core::ffi::c_char, _Args: *mut c_void) {
-    // NDEBUG: vDbgPrintEx compiled out → no-op (AcpiOsPrintf shim calls this).
+    // NDEBUG: vDbgPrintEx compiled out → no-op (AcpiOsPrintf calls this).
 }
+
+// void ACPI_INTERNAL_VAR_XFACE AcpiOsPrintf(const char *Fmt, ...)
+#[cfg(target_os = "windows")]
+varargs_rust::va_entry!(AcpiOsPrintf => |a| -> () { AcpiOsVprintf(a.get(0) as _, a.va(1)) });
 
 #[no_mangle]
 pub unsafe extern "C" fn AcpiOsRedirectOutput(_Destination: *mut c_void) {

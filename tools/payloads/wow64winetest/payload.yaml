@@ -82,3 +82,7 @@ test:
   launch_marker: "[APITEST-SWEEP] done"
   launch_drain_secs: 3600
   launch_idle_secs: 600
+  # The sweep bounds every subtest (120s, +10s kill, +15s pipe join), so 5 minutes without one
+  # of its lines is a stuck sweeper. Unarmed, one held a gate for 68 minutes while the desktop
+  # kept printing (20261221-165628-IwxiJy). Its lines are "[APITEST-SWEEP] ".
+  progress_stall_secs: 300

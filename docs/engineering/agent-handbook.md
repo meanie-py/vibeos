@@ -382,7 +382,9 @@ and SIGKILL your whole process tree. This has killed an agent mid-run at least t
 
 **Use `./vibeos-cli kill`.** Select by pid from `ps`, by `--arch`, by `--stale` (owner gone) or
 `--overdue`; there is deliberately no name/regex selector, and it **refuses** a target that is
-one of our own ancestors. `--dry-run` first if unsure. Or just let the reaper handle it
+one of our own ancestors. By pid it also refuses a VM another worktree is running, and `--arch`
+leaves those alone (`--foreign` overrides, once that lane agrees); `ps` has a WORKTREE column. One
+lane stopped another's boots twice because their rows looked alike (2026-12-21). `--dry-run` first if unsure. Or just let the reaper handle it
 (`VIBEOS_QEMU_MAX_LIFETIME`). If a boot "keeps respawning," find the launcher loop and stop
 *that*.
 

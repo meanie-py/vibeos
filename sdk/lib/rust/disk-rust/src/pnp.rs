@@ -58,7 +58,6 @@ extern "system" {
     fn KeGetCurrentIrql() -> u8;
 }
 extern "C" {
-    fn RtlStringCchPrintfW( pszDest: *mut u16, cchDest: usize, pszFormat: *const u16, ... ) -> i32;
 }
 extern "system" {
     fn DiskGetCacheInformation(fdo: PFUNCTIONAL_DEVICE_EXTENSION, info: *mut DISK_CACHE_INFORMATION) -> NTSTATUS;
@@ -73,13 +72,7 @@ extern "system" {
 // DiskGenerateDeviceName (pnp.c) — the bulk translate skipped it; hand-translated here.
 // extern "system" matches the bindgen decl (stdcall on i386, cdecl on amd64/arm64).
 extern "C" {
-    // __cdecl (variadic) on all arches
-    fn RtlStringCchPrintfA(dst: *mut i8, cch: usize, fmt: *const i8, ...) -> NTSTATUS;
     fn strlen(s: *const i8) -> usize;
-}
-extern "system" {
-    // NTAPI = stdcall on i386, cdecl on amd64/arm64
-    fn RtlStringCchCopyA(dst: *mut i8, cch: usize, src: *const i8) -> NTSTATUS;
 }
 const DISK_TAG_NAME: u32 = 0x4E446353; // 'NDcS'
 #[no_mangle]
@@ -90,7 +83,7 @@ pub unsafe extern "C" fn DiskGenerateDeviceName(
     let mut rawName: [i8; 64] = [0; 64];
     let seq = diskDeviceSequenceNumber;
     diskDeviceSequenceNumber += 1;
-    let mut status = RtlStringCchPrintfA(
+    let mut status = strsafe_rust::RtlStringCchPrintfA!(
         rawName.as_mut_ptr(),
         63,
         b"\\Device\\Harddisk%d\\DR%d\0".as_ptr() as *const i8,
@@ -111,7 +104,7 @@ pub unsafe extern "C" fn DiskGenerateDeviceName(
     if (*RawName).is_null() {
         return 0xC000009Au32 as i32; // STATUS_INSUFFICIENT_RESOURCES
     }
-    status = RtlStringCchCopyA(*RawName, len + 1, rawName.as_ptr());
+    status = strsafe_rust::ntstrsafe::RtlStringCchCopyA(*RawName, len + 1, rawName.as_ptr());
     if status < 0 {
         TracePrint(
             TRACE_LEVEL_ERROR as i32,
@@ -643,7 +636,7 @@ pub unsafe extern "C" fn DiskCreateSymbolicLinks(
         let fmt1_wide: [u16; 30] = core::mem::transmute::<[u8; 60], [u16; 30]>(fmt1);
         let fmt1_ptr: *const u16 = fmt1_wide.as_ptr();
 
-        status = RtlStringCchPrintfW(
+        status = strsafe_rust::RtlStringCchPrintfW!(
             wideSourceName.as_mut_ptr(),
             core::mem::size_of::<[u16; 64]>() / core::mem::size_of::<u16>() - 1 ,
             fmt1_ptr,
@@ -679,7 +672,7 @@ pub unsafe extern "C" fn DiskCreateSymbolicLinks(
         let fmt2_wide: [u16; 28] = core::mem::transmute::<[u8; 56], [u16; 28]>(fmt2);
         let fmt2_ptr: *const u16 = fmt2_wide.as_ptr();
 
-        status = RtlStringCchPrintfW(
+        status = strsafe_rust::RtlStringCchPrintfW!(
             wideSourceName.as_mut_ptr(),
             core::mem::size_of::<[u16; 64]>() / core::mem::size_of::<u16>() - 1 ,
             fmt2_ptr,
@@ -2085,7 +2078,7 @@ pub unsafe extern "C" fn DiskDeleteSymbolicLinks(DeviceObject: PDEVICE_OBJECT) {
     let mut status: NTSTATUS;
 
     if (*diskData).LinkStatus.WellKnownNameCreated() != 0 {
-        status = RtlStringCchPrintfW(
+        status = strsafe_rust::RtlStringCchPrintfW!(
             wideLinkName.as_mut_ptr(),
             (core::mem::size_of::<[u16; 64]>() / core::mem::size_of::<u16>()).wrapping_sub(1),
             core::mem::transmute::<&[u8; 60], &[u16; 30]>(
@@ -2101,7 +2094,7 @@ pub unsafe extern "C" fn DiskDeleteSymbolicLinks(DeviceObject: PDEVICE_OBJECT) {
     }
 
     if (*diskData).LinkStatus.PhysicalDriveLinkCreated() != 0 {
-        status = RtlStringCchPrintfW(
+        status = strsafe_rust::RtlStringCchPrintfW!(
             wideLinkName.as_mut_ptr(),
             (core::mem::size_of::<[u16; 64]>() / core::mem::size_of::<u16>()).wrapping_sub(1),
             core::mem::transmute::<&[u8; 56], &[u16; 28]>(

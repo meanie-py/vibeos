@@ -16,6 +16,7 @@
 #include <FEXCore/fextl/string.h>
 
 #include <cstdint>
+#include <type_traits>
 #include <xxhash.h>
 
 namespace FEX::Windows {
@@ -23,15 +24,22 @@ inline uint64_t CodeCacheConfigId(const FEXCore::HostFeatures& Host) {
   fextl::string Text;
   // The options that change the code FEX emits for a block. A value nobody set hashes as
   // empty: both binaries carry the same compiled-in defaults.
-  const auto Add = [&](const char* Name, FEXCore::Config::ConfigOption Option) {
+  // Read through the typed getter: reading a set option as its type replaces the string it was
+  // set from, and Config::Get, which wants that string, then aborts. The context has read
+  // TSOENABLED by now, so on one processor, where it is set, every guest died here.
+  const auto Add = [&](const char* Name, FEXCore::Config::ConfigOption Option, const auto& Value) {
     Text += Name;
     Text += '=';
-    if (auto Value = FEXCore::Config::Get(Option)) {
-      Text += **Value;
+    if (FEXCore::Config::Exists(Option)) {
+      if constexpr (std::is_same_v<std::remove_cvref_t<decltype(Value)>, bool>) {
+        Text += Value ? '1' : '0';
+      } else {
+        Text += fextl::fmt::format("{}", Value);
+      }
     }
     Text += ';';
   };
-#define VIBEOS_CACHE_OPT(enum) Add(#enum, FEXCore::Config::CONFIG_##enum)
+#define VIBEOS_CACHE_OPT(enum) Add(#enum, FEXCore::Config::CONFIG_##enum, FEXCore::Config::Get_##enum()())
   VIBEOS_CACHE_OPT(MULTIBLOCK);
   VIBEOS_CACHE_OPT(MAXINST);
   VIBEOS_CACHE_OPT(HOSTFEATURES);

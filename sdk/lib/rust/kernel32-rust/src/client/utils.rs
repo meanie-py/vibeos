@@ -654,6 +654,9 @@ pub unsafe extern "system" fn BaseInitializeContext(
 
     /* Setup the Initial Win32 Thread Context */
     (*Context).Rcx = StartAddress as ULONG_PTR as DWORD64;
+    /* PspCreateThread reads the Win32 start address from the return register, as on i386.
+       The C sets only rcx here, so an amd64 thread had none. */
+    (*Context).Rax = StartAddress as ULONG_PTR as DWORD64;
     (*Context).Rdx = Parameter as ULONG_PTR as DWORD64;
     (*Context).Rsp = (StackAddress as usize)
         .wrapping_sub(5usize.wrapping_mul(core::mem::size_of::<PVOID>()))
