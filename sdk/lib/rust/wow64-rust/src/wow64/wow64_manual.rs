@@ -7795,27 +7795,15 @@ unsafe extern "C" fn Wow64Manual_NtRequestWaitReplyPort(a: *mut ULONG) -> NTSTAT
         );
     }
 
-    /* The census this rung exists for: which CSR APIs does a guest actually
-     * send? ApiNumber encodes server index + API. Counting beats guessing —
-     * ~100 message layouts exist and the reachable set is far smaller. */
-    if DataLength >= 8 as ULONG {
-        let Bl: *const u8 =
-            (Req32 as *const u8).offset(::core::mem::size_of::<WOW64_PORT_MESSAGE32>() as isize);
-        /* CsrCaptureData decides which arm of CsrValidateMessageBuffer runs:
-         * NULL means "same-process only", and a cross-process client is then
-         * rejected -- which is the c000000d the api is returning. Print it with
-         * the connect args instead of inferring which case this is. */
-        DbgPrint(
-            b"[WOW64] LPC request: Api=%08lx DataLen=%lu Capture=%08lx ServerId=%08lx Info=%08lx InfoSize=%08lx\n\0"
-                .as_ptr() as *const i8,
-            Wow64pCsrGet32(Bl, WOW64_CSRMSG_BODY32_APINUMBER),
-            DataLength,
-            Wow64pCsrGet32(Bl, 0),
-            Wow64pCsrGet32(Bl, WOW64_CSRMSG_BODY32_DATA + 0),
-            Wow64pCsrGet32(Bl, WOW64_CSRMSG_BODY32_DATA + 4),
-            Wow64pCsrGet32(Bl, WOW64_CSRMSG_BODY32_DATA + 8),
-        );
-    }
+    /* Read before the call: Rep32 may be the same buffer as Req32. */
+    let Api: ULONG = if DataLength >= 8 as ULONG {
+        Wow64pCsrGet32(
+            (Req32 as *const u8).add(::core::mem::size_of::<WOW64_PORT_MESSAGE32>()),
+            WOW64_CSRMSG_BODY32_APINUMBER,
+        )
+    } else {
+        0
+    };
 
     St = NtRequestWaitReplyPort(Port, (Req64 as PVOID).cast(), (Rep64 as PVOID).cast());
 
@@ -7959,18 +7947,24 @@ unsafe extern "C" fn Wow64Manual_NtRequestWaitReplyPort(a: *mut ULONG) -> NTSTAT
             }),
         );
 
-        /* The api's OWN result. A green transport status over a rejected api is
-         * exactly the false-green this rung must not report as working. */
-        DbgPrint(
-            b"[WOW64] LPC reply: api Status=%08lx\n\0".as_ptr() as *const i8,
-            ApiStatus,
-        );
+        /* The api's own result: a good transport status can carry a rejected api. Only
+         * failures print. A line per call costs a console program more than the call. */
+        if (ApiStatus as NTSTATUS) < 0 {
+            DbgPrint(
+                b"[WOW64] LPC: api %08lx failed: Status=%08lx\n\0".as_ptr() as *const i8,
+                Api,
+                ApiStatus,
+            );
+        }
     }
 
-    DbgPrint(
-        b"[WOW64] NtRequestWaitReplyPort => %08lx\n\0".as_ptr() as *const i8,
-        St,
-    );
+    if St < 0 as NTSTATUS {
+        DbgPrint(
+            b"[WOW64] LPC: api %08lx: NtRequestWaitReplyPort => %08lx\n\0".as_ptr() as *const i8,
+            Api,
+            St,
+        );
+    }
     /* Cap64 lives in the port-view scratch, not the ioctl heap — nothing to free. */
     Wow64pIoctlFree(Req64 as PVOID);
     Wow64pIoctlFree(Rep64 as PVOID);
