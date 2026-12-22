@@ -290,6 +290,17 @@ pub fn failure_reasons(rounds: &Value) -> (String, Vec<String>) {
                 crate::cli_front::py_str(&r["bugcheck"])
             ));
         }
+        for line in r["system_process_faults"].as_array().into_iter().flatten() {
+            classify("SYSTEM_PROCESS_CRASH");
+            reasons.push(format!("{tag}system process crashed: {}", crate::cli_front::py_str(line)));
+        }
+        for probe in r["probes"].as_array().into_iter().flatten() {
+            let verdict = probe["verdict"].as_str().unwrap_or("");
+            if !verdict.starts_with("PASS") {
+                classify(verdict.split([':', ' ']).next().unwrap_or("PROBE_RED"));
+                reasons.push(format!("{tag}co-booted {}: {verdict}", crate::cli_front::py_str(&probe["name"])));
+            }
+        }
         if truthy(&r["rust_panics"]) {
             classify("RUST_PANIC");
             reasons.push(format!(

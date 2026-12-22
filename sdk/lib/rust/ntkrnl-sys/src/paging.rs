@@ -36,6 +36,10 @@ impl<L: Waitable> RunToken<'_, L> {
     /// Submit one read or synchronous write. Complete and clean up before
     /// giving the descriptor back, even on an I/O error.
     ///
+    /// Returns the status and the byte count from the IOSB's `Information`. A paging
+    /// read that succeeds but transfers fewer bytes than asked leaves the rest of its
+    /// pages as they were; only the caller knows how many bytes the file had there.
+    ///
     /// # Safety
     /// Supply a fresh private MDL of locked, cacheable pages, with valid
     /// length and PFNs. No borrowed mappings, partial MDLs or nonpaged
@@ -50,7 +54,7 @@ impl<L: Waitable> RunToken<'_, L> {
         mdl: ddk::PMDL,
         executable: bool,
         submit: impl FnOnce(ddk::PMDL, ddk::PKEVENT, ddk::PIO_STATUS_BLOCK) -> i32,
-    ) -> i32 {
+    ) -> (i32, usize) {
         let completion = pin!(Completion {
             event: UnsafeCell::new(MaybeUninit::zeroed()),
             status: UnsafeCell::new(MaybeUninit::zeroed()),
@@ -82,7 +86,10 @@ impl<L: Waitable> RunToken<'_, L> {
             // as the read. Preserve the mandatory mapping policy.
             unsafe { mapping.sync_code() };
         }
-        status
+        // SAFETY: the I/O is complete (synchronously, or joined above), so the IOSB
+        // is no longer written; it was zeroed before submission.
+        let information = unsafe { (*iosb).Information } as usize;
+        (status, information)
     }
 }
 
