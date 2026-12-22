@@ -2076,7 +2076,7 @@ pub unsafe extern "system" fn RpcMgmtStopServerListening(Binding: RPC_BINDING_HA
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn RpcMgmtEnableIdleCleanup() -> RPC_STATUS {
+pub extern "system" fn RpcMgmtEnableIdleCleanup() -> RPC_STATUS {
     // FIXME("(): stub\n");
     RPC_S_OK
 }
