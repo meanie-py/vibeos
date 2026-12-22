@@ -895,8 +895,8 @@ unsafe fn grade_argv_families() {
 /// sides had that bug, so this pins the answer, not just agreement.
 unsafe fn grade_path_entries(path1: &str) {
     ref_proc_set_create_result(1, 0, FAKE_PID, FAKE_TID);
-    let name = Wide::new("pathonly");
-    let argv = WArgv::new(&["p"]);
+    let (name, a_name) = (Wide::new("pathonly"), Narrow::new("pathonly"));
+    let (argv, a_argv) = (WArgv::new(&["p"]), AArgv::new(&["p"]));
     for (path, want) in [
         (format!("{path1}/longer/first;{path1}"), format!("{path1}\\pathonly.exe")),
         (format!("{path1}/"), format!("{path1}/pathonly.exe")),
@@ -908,6 +908,27 @@ unsafe fn grade_path_entries(path1: &str) {
             || ref__wspawnvp(P_WAIT, name.p(), argv.p()),
         );
         assert_eq!(read_wide(ref_proc_app()), want, "PATH={path}");
+        duel(
+            &format!("_spawnvp, PATH={path}"),
+            || _spawnvp(P_WAIT, a_name.p(), a_argv.p()),
+            || ref__spawnvp(P_WAIT, a_name.p(), a_argv.p()),
+        );
+        assert_eq!(read_wide(ref_proc_app()), want, "PATH={path}");
+        // The exec family is an overlay spawn, which must fail here to return at all.
+        ref_proc_set_create_result(0, ERROR_FILE_NOT_FOUND, FAKE_PID, FAKE_TID);
+        duel(
+            &format!("_wexecvp, PATH={path}"),
+            || _wexecvp(name.p(), argv.p()),
+            || ref__wexecvp(name.p(), argv.p()),
+        );
+        assert_eq!(read_wide(ref_proc_app()), want, "PATH={path}");
+        duel(
+            &format!("_execvp, PATH={path}"),
+            || _execvp(a_name.p(), a_argv.p()),
+            || ref__execvp(a_name.p(), a_argv.p()),
+        );
+        assert_eq!(read_wide(ref_proc_app()), want, "PATH={path}");
+        ref_proc_set_create_result(1, 0, FAKE_PID, FAKE_TID);
     }
     std::env::set_var("PATH", path1);
 }

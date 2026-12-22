@@ -160,9 +160,10 @@ unsafe extern "C" fn msvcrt_search_executable(name: *const wchar_t, fullname: *m
                 env as *const _,
                 (path_len as usize) * core::mem::size_of::<wchar_t>(),
             );
-            // The entry's LAST character. Wine's C tested `buffer[path_len]`, one past the copy:
-            // with PATH=C:\Windows\system32;C:\Windows that is the first entry's leftover `\`,
-            // and the search looked for `C:\Windowsfoo.exe`.
+            // Differs from Wine's C ON PURPOSE (and process.c here is patched to match): test
+            // the entry's LAST character. Wine tests `buffer[path_len]`, one past the copy: with
+            // PATH=C:\Windows\system32;C:\Windows that is the first entry's leftover `\`, and
+            // the search looked for `C:\Windowsfoo.exe`.
             let last = buffer[path_len as usize - 1];
             if last != b'/' as u16 && last != b'\\' as u16 {
                 buffer[path_len as usize] = b'\\' as u16;
