@@ -1149,7 +1149,6 @@ pub unsafe extern "system" fn NtGdiUpdateColors(hDC: HDC) -> BOOL {
     let Wnd: PWND;
     let calledFromUser: BOOL;
     let ret: BOOL;
-    let mut Ref: USER_REFERENCE_ENTRY = core::mem::zeroed();
 
     calledFromUser = UserIsEntered();
 
@@ -1157,8 +1156,9 @@ pub unsafe extern "system" fn NtGdiUpdateColors(hDC: HDC) -> BOOL {
         UserEnterExclusive();
     }
 
-    Wnd = UserGetWindowObject(IntWindowFromDC(hDC));
-    if Wnd.is_null() {
+    let handle = IntWindowFromDC(hDC);
+    Wnd = UserGetWindowObject(handle);
+    let Some(original) = core::ptr::NonNull::new(Wnd) else {
         EngSetLastError(ERROR_INVALID_WINDOW_HANDLE);
 
         if calledFromUser == 0 {
@@ -1166,11 +1166,12 @@ pub unsafe extern "system" fn NtGdiUpdateColors(hDC: HDC) -> BOOL {
         }
 
         return 0;
-    }
+    };
 
-    UserRefObjectCo(Wnd, &mut Ref);
-    ret = co_UserRedrawWindow(Wnd, core::ptr::null_mut(), core::ptr::null_mut(), RDW_INVALIDATE);
-    UserDerefObjectCo(Wnd);
+    ret = crate::scoped::with_window(
+        handle, original, core::mem::zeroed(), UserRefObjectCo, UserDerefObjectCo,
+        |_| co_UserRedrawWindow(Wnd, core::ptr::null_mut(), core::ptr::null_mut(), RDW_INVALIDATE),
+    );
 
     if calledFromUser == 0 {
         UserLeave();

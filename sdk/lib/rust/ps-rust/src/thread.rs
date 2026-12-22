@@ -1,3 +1,4 @@
+use ntkrnl_sys::token::{with_token, BelowDispatch};
 use ntkrnl_sys::ddk::*;
 use ntkrnl_sys::base::{STATUS_SUCCESS, STATUS_INSUFFICIENT_RESOURCES,
     STATUS_NOT_IMPLEMENTED,
@@ -303,6 +304,7 @@ pub unsafe extern "system" fn PspThreadOpen(
 // while preserving the Rust implementation on that architecture.
 #[cfg_attr(target_arch = "aarch64", inline(never))]
 unsafe fn PspCreateThread(
+    run: &mut ntkrnl_sys::token::RunToken<'_, BelowDispatch>,
     ThreadHandle: *mut HANDLE,
     DesiredAccess: ACCESS_MASK,
     ObjectAttributes: POBJECT_ATTRIBUTES,
@@ -514,53 +516,51 @@ unsafe fn PspCreateThread(
         return Status;
     }
 
-    KeEnterCriticalRegion();
-    ExAcquirePushLockExclusive(core::ptr::addr_of_mut!((*Process).ProcessLock));
+    // Both creation paths own process rundown here. On rejection, run
+    // thread teardown only after unlocking and restoring normal APCs.
+    let started = run.with_push_lock(
+        &raw mut (*Process).ProcessLock,
+        ntkrnl_sys::locks::Mode::Exclusive,
+        || {
+            if (*Process).__bindgen_anon_2.__bindgen_anon_1.ProcessDelete() != 0 {
+                return false;
+            }
+            if (*Thread).__bindgen_anon_7.__bindgen_anon_1.Terminated() != 0
+                && !ThreadContext.is_null()
+                && (*Thread).ThreadsProcess == Process
+            {
+                return false;
+            }
 
-    if (*(Process as *mut _EPROCESS)).__bindgen_anon_2.__bindgen_anon_1.ProcessDelete() != 0 {
-        ExReleasePushLockExclusive(core::ptr::addr_of_mut!((*Process).ProcessLock));
-        KeLeaveCriticalRegion();
-        KeUninitThread(&mut (*Thread).Tcb);
-        if !TebBase.is_null() {
-            MmDeleteTeb(Process, TebBase);
-        }
-        ExReleaseRundownProtection(core::ptr::addr_of_mut!((*Process).RundownProtect));
-        ObDereferenceObject(Thread as PVOID);
-        return STATUS_PROCESS_IS_TERMINATING;
-    }
+            InsertTailList(
+                core::ptr::addr_of_mut!((*Process).ThreadListHead) as PLIST_ENTRY,
+                core::ptr::addr_of_mut!((*Thread).ThreadListEntry) as PLIST_ENTRY,
+            );
+            (*Process).ActiveThreads += 1;
 
-    if (*(Thread as *mut _ETHREAD)).__bindgen_anon_7.__bindgen_anon_1.Terminated() != 0 && !ThreadContext.is_null() && (*Thread).ThreadsProcess == Process {
-        ExReleasePushLockExclusive(core::ptr::addr_of_mut!((*Process).ProcessLock));
-        KeLeaveCriticalRegion();
-        KeUninitThread(&mut (*Thread).Tcb);
-        if !TebBase.is_null() {
-            MmDeleteTeb(Process, TebBase);
-        }
-        ExReleaseRundownProtection(core::ptr::addr_of_mut!((*Process).RundownProtect));
-        ObDereferenceObject(Thread as PVOID);
-        return STATUS_PROCESS_IS_TERMINATING;
-    }
-
-    InsertTailList(
-        core::ptr::addr_of_mut!((*Process).ThreadListHead) as PLIST_ENTRY,
-        core::ptr::addr_of_mut!((*Thread).ThreadListEntry) as PLIST_ENTRY,
+            #[cfg(target_arch = "aarch64")]
+            {
+                ARM64_UART_TRACE_HEX(b"[PS] PspCreateThread: Thread=\0".as_ptr() as PCSTR, Thread as ULONG_PTR);
+                ARM64_UART_TRACE_HEX(b"[PS] PspCreateThread: Process=\0".as_ptr() as PCSTR, Process as ULONG_PTR);
+                ARM64_UART_TRACE(b"[PS] PspCreateThread: KeStartThread\r\n\0".as_ptr() as PCSTR);
+            }
+            KeStartThread(&mut (*Thread).Tcb);
+            #[cfg(target_arch = "aarch64")]
+            {
+                ARM64_UART_TRACE(b"[PS] PspCreateThread: KeStartThread done\r\n\0".as_ptr() as PCSTR);
+            }
+            true
+        },
     );
-    (*Process).ActiveThreads += 1;
-
-    #[cfg(target_arch = "aarch64")]
-    {
-        ARM64_UART_TRACE_HEX(b"[PS] PspCreateThread: Thread=\0".as_ptr() as PCSTR, Thread as ULONG_PTR);
-        ARM64_UART_TRACE_HEX(b"[PS] PspCreateThread: Process=\0".as_ptr() as PCSTR, Process as ULONG_PTR);
-        ARM64_UART_TRACE(b"[PS] PspCreateThread: KeStartThread\r\n\0".as_ptr() as PCSTR);
+    if !started {
+        KeUninitThread(&mut (*Thread).Tcb);
+        if !TebBase.is_null() {
+            MmDeleteTeb(Process, TebBase);
+        }
+        ExReleaseRundownProtection(core::ptr::addr_of_mut!((*Process).RundownProtect));
+        ObDereferenceObject(Thread as PVOID);
+        return STATUS_PROCESS_IS_TERMINATING;
     }
-    KeStartThread(&mut (*Thread).Tcb);
-    #[cfg(target_arch = "aarch64")]
-    {
-        ARM64_UART_TRACE(b"[PS] PspCreateThread: KeStartThread done\r\n\0".as_ptr() as PCSTR);
-    }
-
-    ExReleasePushLockExclusive(core::ptr::addr_of_mut!((*Process).ProcessLock));
-    KeLeaveCriticalRegion();
 
     ExReleaseRundownProtection(core::ptr::addr_of_mut!((*Process).RundownProtect));
 
@@ -737,19 +737,22 @@ pub unsafe extern "system" fn PsCreateSystemThread(
         TargetProcess = ntkrnl_sys::mm::PsInitialSystemProcess as PEPROCESS;
     }
 
-    PspCreateThread(
-        ThreadHandle,
-        DesiredAccess,
-        ObjectAttributes,
-        Handle,
-        TargetProcess,
-        ClientId,
-        core::ptr::null_mut(),
-        core::ptr::null_mut(),
-        0u8,
-        StartRoutine,
-        StartContext,
-    )
+    with_token::<BelowDispatch, _>(|mut run| {
+        PspCreateThread(
+            &mut run,
+            ThreadHandle,
+            DesiredAccess,
+            ObjectAttributes,
+            Handle,
+            TargetProcess,
+            ClientId,
+            core::ptr::null_mut(),
+            core::ptr::null_mut(),
+            0u8,
+            StartRoutine,
+            StartContext,
+        )
+    })
 }
 
 #[no_mangle]
@@ -1027,19 +1030,22 @@ pub unsafe extern "system" fn NtCreateThread(
     }
     let ThreadContext: PCONTEXT = if PreviousMode != 0i8 { &mut SafeContext } else { ThreadContext };
 
-    PspCreateThread(
-        ThreadHandle,
-        DesiredAccess,
-        ObjectAttributes,
-        ProcessHandle,
-        core::ptr::null_mut(),
-        ClientId,
-        ThreadContext,
-        &mut SafeInitialTeb,
-        CreateSuspended,
-        None,
-        core::ptr::null_mut(),
-    )
+    with_token::<BelowDispatch, _>(|mut run| {
+        PspCreateThread(
+            &mut run,
+            ThreadHandle,
+            DesiredAccess,
+            ObjectAttributes,
+            ProcessHandle,
+            core::ptr::null_mut(),
+            ClientId,
+            ThreadContext,
+            &mut SafeInitialTeb,
+            CreateSuspended,
+            None,
+            core::ptr::null_mut(),
+        )
+    })
 }
 
 #[no_mangle]

@@ -110,12 +110,26 @@ pub unsafe extern "system" fn i8042AddDevice(
     Status
 }
 
+// The hook runs once for either connect request. Its only context is this
+// native header, separate from the I/O manager's own work item.
+pub(crate) type HookPacket = kernel_safety::Callback<I8042_HOOK_WORKITEM, ()>;
+pub(crate) const HOOK_POOL: kernel_safety::TaggedPool = kernel_safety::TaggedPool {
+    kind: ntkrnl_sys::ddk::_POOL_TYPE_NonPagedPool,
+    tag: I8042PRT_TAG,
+    allocate: ntkrnl_sys::ex::ExAllocatePoolWithTag,
+    free: ntkrnl_sys::ex::ExFreePoolWithTag,
+};
+
 #[no_mangle]
 pub unsafe extern "system" fn i8042SendHookWorkItem(
     DeviceObject: PDEVICE_OBJECT,
     Context: PVOID,
 ) {
-    let WorkItemData: PI8042_HOOK_WORKITEM = Context as PI8042_HOOK_WORKITEM;
+    // Both callers transfer the exact packet base. IoQueueWorkItem holds
+    // DeviceObject through delivery. No cancellation or shared queue owns
+    // this context, and all exits complete the pending connect IRP below.
+    let packet = HookPacket::reclaim(Context.cast());
+    let WorkItemData = packet.header();
     let FdoDeviceExtension: PFDO_DEVICE_EXTENSION =
         (*DeviceObject).DeviceExtension as PFDO_DEVICE_EXTENSION;
     let PortDeviceExtension: PPORT_DEVICE_EXTENSION = (*FdoDeviceExtension).PortDeviceExtension;
@@ -219,7 +233,7 @@ pub unsafe extern "system" fn i8042SendHookWorkItem(
     IoCompleteRequest((*WorkItemData).Irp, IO_NO_INCREMENT as i8);
 
     IoFreeWorkItem((*WorkItemData).WorkItem);
-    ExFreePoolWithTag(WorkItemData as PVOID, I8042PRT_TAG);
+    drop(packet);
 }
 
 unsafe extern "system" fn i8042StartIo(

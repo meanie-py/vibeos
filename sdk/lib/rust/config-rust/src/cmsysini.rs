@@ -1836,6 +1836,13 @@ unsafe fn CmpHasAlternateHiveDiverged(
     CmpDestroyHive(CmiAlternateHive);
 }
 
+// Both boot-time builders own the backing array. Use its actual bound and
+// the counted prefix, including when an append produced an empty name.
+fn hive_prefix_ends_in_separator(buffer: &[u16], bytes: u16) -> bool {
+    bytes % 2 == 0
+        && buffer.get(..usize::from(bytes) / 2).and_then(|s| s.last()) == Some(&(b'\\' as u16))
+}
+
 #[no_mangle]
 pub unsafe extern "system" fn CmpLoadHiveThread(StartContext: *mut core::ffi::c_void) {
     let StartContext = opaque_ptr(StartContext);
@@ -1878,7 +1885,7 @@ pub unsafe extern "system" fn CmpLoadHiveThread(StartContext: *mut core::ffi::c_
     RtlInitUnicodeString(&mut TempName, (*(*(&raw const CmpMachineHiveList)).as_ptr().add(i as usize)).BaseName);
     RtlAppendUnicodeStringToString(&mut RegName, &mut TempName);
 
-    if *RegName.Buffer.offset((RegName.Length / core::mem::size_of::<u16>() as u16 - 1) as isize) == 0x005C {
+    if hive_prefix_ends_in_separator(&RegBuffer, RegName.Length) {
         RtlInitUnicodeString(&mut TempName, (*(*(&raw const CmpMachineHiveList)).as_ptr().add(i as usize)).Name);
         RtlAppendUnicodeStringToString(&mut RegName, &mut TempName);
     }
@@ -2095,7 +2102,7 @@ pub unsafe extern "system" fn CmpInitializeHiveList() {
             );
             RtlAppendUnicodeStringToString(&mut RegName, &mut TempName);
 
-            if *RegName.Buffer.add((RegName.Length / core::mem::size_of::<u16>() as u16 - 1) as usize) == 0x005C {
+            if hive_prefix_ends_in_separator(&RegBuffer, RegName.Length) {
                 RtlInitUnicodeString(
                     &mut TempName,
                     (*(*(&raw const CmpMachineHiveList)).as_ptr().add(i as usize)).Name,

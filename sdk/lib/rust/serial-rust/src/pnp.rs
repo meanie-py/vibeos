@@ -1,3 +1,5 @@
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+use crate::legacy::uart::{Bank, Read, Uart, Write};
 use crate::types::*;
 use crate::glue::*;
 use ntkrnl_sys::globals::*;
@@ -358,6 +360,16 @@ pub unsafe extern "system" fn SerialPnpStartDevice(
         );
         return STATUS_INSUFFICIENT_RESOURCES;
     }
+    // The native start request supplies both arrays. Each raw descriptor
+    // is paired with the translation at the same index.
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    if ResourceListTranslated.is_null()
+        || (*ResourceListTranslated).Count != 1
+        || (*ResourceListTranslated).List[0].PartialResourceList.Count
+            != (*ResourceList).List[0].PartialResourceList.Count
+    {
+        return STATUS_INSUFFICIENT_RESOURCES;
+    }
     if (*(&raw mut (*ResourceList).List as *mut CM_FULL_RESOURCE_DESCRIPTOR)
         .offset(0 as ::core::ffi::c_int as isize))
     .PartialResourceList
@@ -430,13 +442,43 @@ pub unsafe extern "system" fn SerialPnpStartDevice(
                 .offset(i as isize) as PCM_PARTIAL_RESOURCE_DESCRIPTOR;
         match (*PartialDescriptor).Type as ::core::ffi::c_int {
             CmResourceTypePort => {
-                if (*PartialDescriptor).u.Port.Length < 7 as ::core::ffi::c_ulong {
-                    return STATUS_INSUFFICIENT_RESOURCES;
-                }
+                // x86 programs the bus-relative port directly. Reject a
+                // memory translation, remapping or truncated assignment
+                // before caching the base or touching any register.
+                #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+                let base = {
+                    use ntkrnl_sys::cmres::CM_RESOURCE_PORT_IO;
+                    if (*PartialDescriptorTranslated).Type as i32 != CmResourceTypePort
+                        || (*PartialDescriptorTranslated).Flags & CM_RESOURCE_PORT_IO == 0
+                        || (*PartialDescriptor).Flags & CM_RESOURCE_PORT_IO == 0
+                    {
+                        return STATUS_INSUFFICIENT_RESOURCES;
+                    }
+                    let raw = (*PartialDescriptor).u.Port;
+                    let translated = (*PartialDescriptorTranslated).u.Port;
+                    let start = raw.Start.QuadPart;
+                    if start != translated.Start.QuadPart {
+                        return STATUS_INSUFFICIENT_RESOURCES;
+                    }
+                    let Some(port) = Bank::<true>::assigned_port(
+                        start,
+                        raw.Length.min(translated.Length),
+                    ) else {
+                        return STATUS_INSUFFICIENT_RESOURCES;
+                    };
+                    u32::from(port)
+                };
+                #[cfg(target_arch = "aarch64")]
+                let base = {
+                    if (*PartialDescriptor).u.Port.Length < 7 {
+                        return STATUS_INSUFFICIENT_RESOURCES;
+                    }
+                    (*PartialDescriptor).u.Port.Start.u.LowPart
+                };
                 if (*DeviceExtension).BaseAddress != 0 as ::core::ffi::c_ulong {
                     return STATUS_UNSUCCESSFUL;
                 }
-                (*DeviceExtension).BaseAddress = (*PartialDescriptor).u.Port.Start.u.LowPart;
+                (*DeviceExtension).BaseAddress = base;
             }
             CmResourceTypeInterrupt => {
                 Dirql = (*PartialDescriptorTranslated).u.Interrupt.Level as KIRQL;
@@ -504,8 +546,21 @@ pub unsafe extern "system" fn SerialPnpStartDevice(
     {
         (*DeviceExtension).UartType = SerialDetectUartType(ComPortBase);
     }
-    (*DeviceExtension).MCR = READ_PORT_UCHAR(ComPortBase.offset(4 as ::core::ffi::c_int as isize));
-    (*DeviceExtension).MSR = READ_PORT_UCHAR(ComPortBase.offset(6 as ::core::ffi::c_int as isize));
+    // The start IRP owns setup and the ISR is not connected yet.
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    if Uart::with(ComPortBase, |mut port| {
+        (*DeviceExtension).MCR = port.read(Read::ModemControl);
+        (*DeviceExtension).MSR = port.read(Read::ModemStatus);
+    })
+    .is_none()
+    {
+        return STATUS_INSUFFICIENT_RESOURCES;
+    }
+    #[cfg(target_arch = "aarch64")]
+    {
+        (*DeviceExtension).MCR = READ_PORT_UCHAR(ComPortBase.wrapping_add(4));
+        (*DeviceExtension).MSR = READ_PORT_UCHAR(ComPortBase.wrapping_add(6));
+    }
     (*DeviceExtension).WaitMask = 0 as ULONG;
     Status = SerialSetBaudRate(DeviceExtension, (*DeviceExtension).BaudRate);
     if !(Status >= 0 as ::core::ffi::c_long) {
@@ -542,10 +597,13 @@ pub unsafe extern "system" fn SerialPnpStartDevice(
     if (*DeviceExtension).UartType as ::core::ffi::c_uint
         >= Uart16550A as ::core::ffi::c_int as ::core::ffi::c_uint
     {
-        WRITE_PORT_UCHAR(
-            ComPortBase.offset(2 as ::core::ffi::c_int as isize),
-            (SR_FCR_CLEAR_RCVR | SR_FCR_CLEAR_XMIT) as UCHAR,
-        );
+        let clear = (SR_FCR_CLEAR_RCVR | SR_FCR_CLEAR_XMIT) as UCHAR;
+        #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+        if Uart::with(ComPortBase, |mut port| port.write(Write::FifoControl, clear)).is_none() {
+            return STATUS_INSUFFICIENT_RESOURCES;
+        }
+        #[cfg(target_arch = "aarch64")]
+        WRITE_PORT_UCHAR(ComPortBase.wrapping_add(2), clear);
     }
     {
         let fmt_dev: [::core::ffi::c_ushort; 18] = ::core::mem::transmute(*b"\\\0D\0e\0v\0i\0c\0e\0\\\0S\0e\0r\0i\0a\0l\0%\0l\0u\0\0\0");

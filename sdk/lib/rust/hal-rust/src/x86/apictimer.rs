@@ -174,11 +174,11 @@ pub unsafe extern "C" fn HalpProfileInterruptHandler(TrapFrame: PKTRAP_FRAME) {
 #[unsafe(no_mangle)]
 pub unsafe extern "fastcall" fn HalpProfileInterruptHandler(TrapFrame: PKTRAP_FRAME) {
     KiEnterInterruptTrap(TrapFrame);
-    let mut irql: KIRQL = 0;
-    if HalBeginSystemInterrupt(APIC_PROFILE_IRQL, APIC_PROFILE_VECTOR, &raw mut irql) != 0 {
-        KeProfileInterruptWithSource(TrapFrame, PROFILE_TIME as KPROFILE_SOURCE);
-        HalEndSystemInterrupt(irql, TrapFrame);
-    }
+    super::interrupt::service_interrupt(
+        |old| HalBeginSystemInterrupt(APIC_PROFILE_IRQL, APIC_PROFILE_VECTOR, old) != 0,
+        |_| KeProfileInterruptWithSource(TrapFrame, PROFILE_TIME as KPROFILE_SOURCE),
+        |old| HalEndSystemInterrupt(old, TrapFrame),
+    );
     KiEoiHelper(TrapFrame);
 }
 

@@ -219,6 +219,9 @@ fn inc_file(out: &mut Counts, n: Node, s: &str) {
     visit(n, s, out);
 }
 pub fn cli(root: &Path, args: &[String]) -> Result<u8, String> {
+    if args.first().is_some_and(|a| a == "--adoption") {
+        return crate::unsafe_adoption::cli(root, &args[1..]);
+    }
     if args.first().is_some_and(|a| a == "--boundaries") {
         return crate::unsafe_boundaries::cli(root, &args[1..]);
     }
@@ -227,7 +230,7 @@ pub fn cli(root: &Path, args: &[String]) -> Result<u8, String> {
         [x] if x == "--json" => true,
         _ => {
             return Err(
-                "usage: tools/codegen unsafe-census [--json | --boundaries FILE.rs ...]".into(),
+                "usage: tools/codegen unsafe-census [--json | --boundaries FILE.rs ... | --adoption FILE.rs ... | --adoption --compare BASE TIP [--json]]".into(),
             )
         }
     };
