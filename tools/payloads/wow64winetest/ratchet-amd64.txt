@@ -31,6 +31,7 @@ result sxs_winetest.exe name
 result sxs_winetest.exe sxs
 result twain_32_winetest.exe dsm
 result user32_winetest.exe broadcast
+result user32_winetest.exe clipboard
 result user32_winetest.exe combo
 result user32_winetest.exe edit
 result user32_winetest.exe generated
