@@ -2332,6 +2332,13 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   serial capture, third boot.
   **Owner:** none. **Plan:** this entry. **Next:** name the DLL and function at `0x7FFB70376E0` from the saved serial. **Done when:** the fault is explained and fixed and repeated Pi 4 boots show no FAULTLOOP.
 
+- **uniata reports a disk over 2 TiB wrongly in one answer (OPEN, found by reading 2026-12-22).**
+  `SCSIOP_READ_CAPACITY` and `IdeVerify` (`uniata-rust` `id_ata_part3.rs`) cut the sector count to 32
+  bits. The first should answer `0xFFFFFFFF`, which tells the disk class to ask with
+  `READ_CAPACITY16`; that one is right. The C has the same bug. **Owner:** none. **Plan:** this entry.
+  **Next:** fix both, and add a 3 TiB `null-co` disk to `tools/payloads/ideprobe`, which grades sizes to
+  the sector. **Done when:** ideprobe reads that disk's last sector.
+
 - **amd64 STATUS_NONEXISTENT_SECTOR in-page error, 0x1E during the boot WoW64 self-tests
   (open flake, seen once 2026-11-01, research).** hostapps `20261101-123017-7ue7skcb`:
   `[MM] Failed to page data in! st=c0000015 off=10000` while `apc32.exe` created threads,
