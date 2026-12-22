@@ -1532,20 +1532,26 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   **Done when:** no such entry is left after boot, and a forced bugcheck and a KD break-in still
   print.
 
-- **A desktop that has been shown is never deleted (OPEN, filed 2026-12-22 by rpi-bringup).** The
-  desktop window's `WM_WINDOWPOSCHANGING` handler (win32k `desktop.rs`) opens a handle to the input
-  desktop and passes it to `IntSetThreadDesktop`, which fails because the desktop thread owns
-  windows; the handle is never closed. Each switch therefore leaks one handle and keeps the desktop
-  alive (run `20261222-085713-EWQ5TG`: 1 handle after creation, 2 after one switch to it, and
-  `IntDesktopObjectDelete` did not run on close). From reading the code, closing the handle alone
-  would expose two worse bugs, so fix all three together: `NtUserSwitchDesktop` keeps no reference
-  on `gpdeskInputDesktop`/`ActiveDesktop`; and `IntDesktopObjectDelete` calls
-  `co_UserDestroyWindow`, which refuses a caller that is not the window's thread (nothing sets
-  `DF_DESTROYED`), then frees the heap that still holds the window. bef1e190014 (a deleted desktop
-  lets go of its foreground queue) is unproven until this is fixed: fgswitch's "deleted" case never
-  deletes its desktop. **Owner:** rpi-bringup. **Plan:** this entry. **Next:** the three fixes.
-  **Done when:** fgswitch shows its desktop deleted, and passes under `SPECIALPOOL=*`, also when
-  the owner of the input desktop is killed.
+- **A deleted desktop's heap is never freed (OPEN, filed 2026-12-22 by rpi-bringup).** Desktops are
+  deleted since `win32k-desktop-delete`, but `IntFreeDesktopHeap` (win32k `desktop.rs`) is a stub, as
+  in the C ("Disable until unmapping works in mm"), so each one leaks its session view and section.
+  Creating and closing desktops in a loop therefore still runs out of session view space in the end;
+  that is why fgswitch's "churn" case does only 12 rounds. Each deleted desktop takes 20 MB of that
+  space on 64-bit, of 512 MB on amd64, and 3 MB of 48 MB on i386 (128 KB on a noninteractive station
+  or for Winlogon); how much memory stays in use behind it wasn't measured. A desktop's own window
+  that outlives it, because a thread still waits on it (`IntDesktopObjectDelete`), lies in that heap,
+  so the heap must not go before the window. **Owner:** rpi-bringup. **Plan:** this entry.
+  **Next:** find out whether `MmUnmapViewInSessionSpace` works now, then enable the C's disabled
+  body. **Done when:** "churn" runs more rounds than session view space has room for.
+
+- **A thread keeps its TEB pointer after the TEB is freed (OPEN, filed 2026-12-22 by
+  rpi-bringup).** `PspExitThread` frees the TEB and clears `Tcb.Teb`, but the CPU's own pointer (gs
+  on amd64, fs on i386, x18 on arm64) stays until the next thread switch. `ObKillProcess` closes the
+  process's handles after that, so any delete routine that reads the TEB follows freed user memory.
+  win32k did, freeing a desktop's window (`UserFreeWindowInfo`, crash in run
+  `20261222-120354-MdcyY2`); that reader is fixed. `EngSetLastError` guards only against null.
+  **Owner:** rpi-bringup. **Plan:** this entry. **Next:** clear the CPU's pointer where `Tcb.Teb` is
+  cleared, on each arch. **Done when:** a TEB read after thread exit gives null on all three.
 
 - **`user32 winstation` line 999: nothing is foreground where the partner's window should be (OPEN,
   filed 2026-12-22 by rpi-bringup).** What is left of "a window that is not on the input desktop can
