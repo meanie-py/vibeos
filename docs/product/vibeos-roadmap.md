@@ -1367,18 +1367,6 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   drivers get the same per-section rights, then write the arm64 AP/`Writable` bits. **Done when:**
   every driver image, boot-loaded or not, is section-protected on all three arches.
 
-- **StgCreateDocfile cannot create a docfile on i386 (OPEN, filed 2026-12-20, owner: none).**
-  `StgCreateDocfile(C:\TEMP\x.msi, STGM_CREATE|STGM_READWRITE|STGM_SHARE_EXCLUSIVE|STGM_TRANSACTED)`
-  returns 0x80030008 (STG_E_INSUFFICIENTMEMORY) on the scratch FAT disk, where plain file
-  writes work (vaentry's `_sopen`). So `MsiOpenDatabaseW(.., MSIDBOPEN_CREATE)` fails with 1627,
-  and nothing that builds an .msi or a compound file from scratch works. Seen in payload `vashim`,
-  i386 `20261220-211622-TPbvOS`; amd64/arm64 not yet run. The named-file branch of
-  `StgCreateDocfile` (ole32-rust `ring/storage32.rs` ~7701) returns that code only from
-  `Storage_Construct` or what it calls; the C-literal `0x80030008` in `StorageBaseImpl_CreateStream`
-  (~2430, StgStreamImpl_Construct returning NULL) is the first suspect.
-  **Owner:** none (ole32). **Plan:** this entry. **Next:** a TRACE build of the create path to
-  name the failing step. **Done when:** vashim's msi check runs (no SKIP line) on all three arches.
-
 - **Measuring text in a bitmap font hangs the thread (fix on `font-charmap-lock`, not yet landed;
   filed 2026-12-20, owner: upstream-sync).** Symptom: a thread that called GetCharWidth or
   GetCharABCWidths never returns from its next call on the same font; the census shows one

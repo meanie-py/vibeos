@@ -135,18 +135,16 @@ static void msi(void)
     {
         UINT rc = MsiOpenDatabaseW(path, (LPCWSTR)MSIDBOPEN_CREATE, &db);
         if (rc != ERROR_SUCCESS) {
-            /* MsiOpenDatabase is not a `...` call. When ole32 itself cannot create the docfile
-             * the query path is unreachable: say so loudly and count no check. Any other msi
-             * failure is a failure. */
+            /* MsiOpenDatabase is not a `...` call: say whether ole32 could create the docfile,
+             * so a failure below names the layer it came from. */
             IStorage *stg = NULL;
             HRESULT hr = StgCreateDocfile(path, STGM_CREATE | STGM_READWRITE | STGM_SHARE_EXCLUSIVE
                                                     | STGM_TRANSACTED, 0, &stg);
             if (stg)
                 IStorage_Release(stg);
             DeleteFileW(path);
-            if (FAILED(hr)) {
+            if (FAILED(hr))
                 SAY("msi: StgCreateDocfile(%ls) = %#lx, so MsiOpenDatabase = %u\n", path, hr, rc);
-            }
         }
         check("MsiOpenDatabase", rc == ERROR_SUCCESS);
     }
