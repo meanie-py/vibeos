@@ -319,16 +319,16 @@ pub extern "C" fn roundf(arg: f32) -> f32 {
 // The musl `FORCE_EVAL(x+x)` / `FORCE_EVAL(x*x + …)` calls exist solely
 // to raise fenv overflow/underflow flags; the kernel has no fenv
 // consumer and they do not affect the return value, so they are omitted.
-// Windows: msvcrt reports a NaN operand; ucrtbase a step onto a subnormal or zero (ERANGE).
+// Windows: msvcrt reports a NaN operand; ucrtbase a step onto a subnormal, zero or infinity (ERANGE).
 
-/// ERANGE for ucrtbase's `nextafter`, when `tiny` says the step landed below the normals.
+/// ERANGE for ucrtbase's `nextafter`, when `out` says the step left the normals.
 #[inline(always)]
-fn nextafter_range(tiny: bool) {
+fn nextafter_range(out: bool) {
     #[cfg(all(feature = "crt-math-errors", not(feature = "msvcrt-math")))]
-    if tiny {
+    if out {
         unsafe { *_errno() = 34 };
     }
-    let _ = tiny;
+    let _ = out;
 }
 
 /// `double nextafter(double, double)`.
@@ -358,7 +358,7 @@ pub extern "C" fn nextafter(x: f64, y: f64) -> f64 {
     } else {
         uxi += 1;
     }
-    nextafter_range(uxi & 0x7FF0_0000_0000_0000 == 0);
+    nextafter_range(matches!(uxi >> 52 & 0x7FF, 0 | 0x7FF));
     fb64(uxi)
 }
 
@@ -385,7 +385,7 @@ pub extern "C" fn nextafterf(x: f32, y: f32) -> f32 {
     } else {
         uxi += 1;
     }
-    nextafter_range(uxi & 0x7F80_0000 == 0);
+    nextafter_range(matches!(uxi >> 23 & 0xFF, 0 | 0xFF));
     fb32(uxi)
 }
 

@@ -676,6 +676,9 @@ pub extern "C" fn remainder(x: f64, y: f64) -> f64 {
     if rem_domain(x, y) {
         set_errno(EDOM);
     }
+    if x.is_infinite() {
+        return x - x; // the invalid operation, even against a NaN
+    }
     libm::remainder(x, y)
 }
 
@@ -685,6 +688,9 @@ pub extern "C" fn remainderf(x: f32, y: f32) -> f32 {
     if rem_domainf(x, y) {
         set_errno(EDOM);
     }
+    if x.is_infinite() {
+        return x - x; // the invalid operation, even against a NaN
+    }
     libm::remainderf(x, y)
 }
 
@@ -693,6 +699,10 @@ pub extern "C" fn remainderf(x: f32, y: f32) -> f32 {
 pub unsafe extern "C" fn remquo(x: f64, y: f64, quo: *mut c_int) -> f64 {
     if rem_domain(x, y) {
         set_errno(EDOM);
+    }
+    if x.is_infinite() {
+        *quo = 0;
+        return x - x;
     }
     let (r, q) = libm::remquo(x, y);
     *quo = q;
@@ -704,6 +714,10 @@ pub unsafe extern "C" fn remquo(x: f64, y: f64, quo: *mut c_int) -> f64 {
 pub unsafe extern "C" fn remquof(x: f32, y: f32, quo: *mut c_int) -> f32 {
     if rem_domainf(x, y) {
         set_errno(EDOM);
+    }
+    if x.is_infinite() {
+        *quo = 0;
+        return x - x;
     }
     let (r, q) = libm::remquof(x, y);
     *quo = q;
