@@ -1107,7 +1107,8 @@ mod tests {
     }
 
     /// The memoized rules' identity is their own module plus `binary.rs`, `regexes.rs` and
-    /// the lockfile. A rule that starts calling another crate module must add it there.
+    /// the lockfile. A rule that starts calling another crate module must add it there, unless
+    /// no finding can depend on it: `width` only sets how many workers scan at once.
     #[test]
     fn memo_rules_cover_their_modules() {
         let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
@@ -1120,7 +1121,7 @@ mod tests {
                     .take_while(|c| c.is_alphanumeric() || *c == '_')
                     .collect();
                 assert!(
-                    ["binary", "regexes"].contains(&module.as_str()),
+                    ["binary", "regexes", "width"].contains(&module.as_str()),
                     "binary/{rule}.rs reaches crate::{module}, which its memo identity omits"
                 );
             }

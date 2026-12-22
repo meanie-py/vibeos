@@ -8,8 +8,8 @@
 #
 # `crash` rows: subtests that die before printing their summary. Any other subtest that does so
 # fails the payload (payload.rs, grade_crashes). Remove a row when its subtest finishes. These
-# four died in 20261221-080241-aX2uld and in every run since; what is known of each:
-# docs/product/vibeos-roadmap.md, "Four 32-bit winetest subtests die".
+# two died in 20261221-080241-aX2uld and in every run since; what is known of each:
+# docs/product/vibeos-roadmap.md, "Two 32-bit winetest subtests die".
 #
 # 2026-12-22, 20261222-073133-ZhlLvS, with SysWOW64 carrying the whole 32-bit user mode: inetmib1
 # and oledlg `main` join (their DLLs were missing). shcore leaves: it used to exit 0 by running
@@ -17,8 +17,6 @@
 # with 0 tests run (its COM class has no 32-bit registration), so its PASS proves nothing.
 crash msrle32_winetest.exe msrle
 crash mstask_winetest.exe task_scheduler
-crash msxml3_winetest.exe domdoc
-crash msxml3_winetest.exe httpreq
 result activeds_winetest.exe activeds
 result credui_winetest.exe credui
 result hlink_winetest.exe browse_ctx

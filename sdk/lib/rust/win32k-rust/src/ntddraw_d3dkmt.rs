@@ -163,6 +163,12 @@ pub unsafe extern "system" fn NtGdiDdDDIDestroyDCFromMemory(
         return STATUS_INVALID_PARAMETER as u32;
     }
 
+    // The type is in the handle's value and outlives the object, so the C reported success for
+    // a pair already destroyed. Windows refuses it (gdi32 winetest bitmap).
+    if GreGetObjectOwner(d.hDc as _) != GDI_OBJ_HMGR_POWNED || GreGetObjectOwner(d.hBitmap as _) != GDI_OBJ_HMGR_POWNED {
+        return STATUS_INVALID_PARAMETER as u32;
+    }
+
     NtGdiDeleteObjectApp(d.hBitmap as _);
     NtGdiDeleteObjectApp(d.hDc as _);
 

@@ -32,6 +32,7 @@ mod syntax_cache;
 mod text_cache;
 pub mod twins;
 pub mod verdict;
+pub mod width;
 
 use rayon::prelude::*;
 use regex::Regex;

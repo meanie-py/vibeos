@@ -5485,7 +5485,9 @@ build, boot and smoke, and are found by diffing against the C or by a differenti
   `!(ChannelBitmap & (1 << i))` made QUERY_BUS_RELATIONS report zero channels (0x6B); atapi
   `IsNewDevice = !(Flags & 0x400) as BOOLEAN` kept the complement's low byte (0xFF for every
   value). The toggle form `x = !x` on a BOOL (access's keyboard preference could never be
-  switched off) is the same bug and is NOT caught, because `!x` on a bool is right.
+  switched off; nor could browseui's status bar) is the same bug. It is caught when x is a
+  struct field its crate declares as a C int, not for a local, because `!x` on a bool is right.
+  A flag at -2 can also read as an error: msxml3's `not()` failed every query over it.
   Guard: lint rule `bitwise_not_bool` (tools/vibeos-lint/src/rules/bitwise_not_bool.rs), baseline
   empty; `port integrate` repairs `!(E) != 0` against the C (`logical_not.py`). Scanner traps: a
   keyword before the `!` (`if !x`, `while !x`, `return !x`) must not read as a macro bang (a

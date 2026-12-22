@@ -6924,7 +6924,7 @@ unsafe extern "C" fn xpath_builtin_not(ctxt: *mut xpath_parser_context, nargs: i
         return;
     }
 
-    (*(*ctxt).value).boolval = !(*(*ctxt).value).boolval;
+    (*(*ctxt).value).boolval = ((*(*ctxt).value).boolval == 0) as i32;
 }
 
 unsafe extern "C" fn xpath_builtin_normalize_space(
