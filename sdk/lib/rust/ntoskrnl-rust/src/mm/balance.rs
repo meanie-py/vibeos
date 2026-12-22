@@ -97,14 +97,6 @@ static mut PageOutThreadActive: LONG = 0;
 /// The balancer's own thread object, so it can tell that it is the one asking for pages.
 static BALANCER_THREAD: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
 
-/// Lets other threads run for two clock ticks. A relative wait under one tick has stalled
-/// amd64 for seconds.
-unsafe fn yield_two_ticks() {
-    let mut interval: LARGE_INTEGER = core::mem::zeroed();
-    interval.QuadPart = -2 * i64::from(crate::ke::clock::KeMaximumIncrement);
-    KeDelayExecutionThread(0i8, 0u8, core::ptr::addr_of_mut!(interval));
-}
-
 // CODE_SEG("INIT")
 #[no_mangle]
 pub unsafe extern "system" fn MmInitializeBalancer(
@@ -372,7 +364,10 @@ pub unsafe extern "system" fn MmRebalanceMemoryConsumersAndWait() {
             "balance.MmRebalanceMemoryConsumersAndWait balancer-needs-a-page", 4,
             "available" => MmAvailablePages,
         );
-        yield_two_ticks();
+        // Two clock ticks: a relative wait under one tick has stalled amd64 for seconds.
+        let mut interval: LARGE_INTEGER = core::mem::zeroed();
+        interval.QuadPart = -2 * i64::from(crate::ke::clock::KeMaximumIncrement);
+        KeDelayExecutionThread(0i8, 0u8, core::ptr::addr_of_mut!(interval));
         return;
     }
     KeResetEvent(core::ptr::addr_of_mut!(MiBalancerDoneEvent) as *mut _);
