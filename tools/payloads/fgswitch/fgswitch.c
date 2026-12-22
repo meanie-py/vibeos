@@ -17,6 +17,9 @@
  * not the one before it, so other windows stay alive. While away, only surviving counts: a window
  * that is not on the input desktop need not become foreground.
  *
+ * "hidden":    a window on the desktop that is not shown is activated. It must not become
+ *              foreground: the shown desktop keeps its own, and the hidden one has none.
+ *
  * "deleted":   the window becomes foreground while a third desktop has the input, so its queue is
  *              recorded there. That desktop's last handle here is then closed, and the window is
  *              activated. win32k must not follow the record to freed memory. For now this checks
@@ -28,6 +31,7 @@
 ULONG __cdecl DbgPrint(PCSTR Format, ...);
 
 #define WM_ACTIVATE_ME (WM_APP + 1)
+#define WM_GET_FOREGROUND (WM_APP + 2) /* GetForegroundWindow() on the window's thread */
 #define TIMEOUT_MS 10000
 
 struct window {
@@ -48,6 +52,8 @@ static LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         SetForegroundWindow(hwnd);
         return GetForegroundWindow() == hwnd;
     }
+    if (msg == WM_GET_FOREGROUND)
+        return (LRESULT)GetForegroundWindow();
     return DefWindowProcA(hwnd, msg, wp, lp);
 }
 
@@ -159,6 +165,33 @@ static int away(void)
     return ok;
 }
 
+static int hidden(void)
+{
+    struct window behind, shown;
+    int setup, activated, back, ok;
+    HWND seen_shown, seen_behind;
+
+    setup = STEP(open_window(&behind, NULL));
+    setup &= STEP(open_window(&shown, other));
+    setup &= STEP(activate(&behind) == 1);
+    setup &= STEP(SwitchDesktop(other));
+    setup &= STEP(activate(&shown) == 1);
+
+    DbgPrint("[FGSWITCH] hidden: setup=%d, activating\n", setup);
+    activated = activate(&behind);
+    seen_shown = (HWND)SendMessageA(shown.hwnd, WM_GET_FOREGROUND, 0, 0);
+    seen_behind = (HWND)SendMessageA(behind.hwnd, WM_GET_FOREGROUND, 0, 0);
+    setup &= STEP(SwitchDesktop(home));
+    back = activate(&behind);
+    ok = setup && activated == 0 && seen_shown == shown.hwnd && !seen_behind && back == 1;
+    DbgPrint("[FGSWITCH] hidden: activated=%d, seen from the shown desktop=%p (want %p), "
+             "from the hidden one=%p, back home=%d (%s)\n", activated, seen_shown, shown.hwnd,
+             seen_behind, back, ok ? "PASS" : "FAIL");
+    close_window(&behind);
+    close_window(&shown);
+    return ok;
+}
+
 static int deleted(void)
 {
     HDESK doomed = CreateDesktopA("fgswitch_doomed", NULL, NULL, 0, GENERIC_ALL, NULL);
@@ -189,13 +222,14 @@ static int deleted(void)
 int main(void)
 {
     WNDCLASSA wc = { 0 };
-    int first_case, second_case, third_case;
+    int first_case, second_case, third_case, fourth_case;
 
     wc.lpfnWndProc = proc;
     wc.hInstance = GetModuleHandleA(NULL);
     wc.lpszClassName = "fgswitch";
     RegisterClassA(&wc);
 
+    DbgPrint("[FGSWITCH] start: foreground=%p\n", GetForegroundWindow());
     home = OpenInputDesktop(0, FALSE, GENERIC_ALL);
     other = CreateDesktopA("fgswitch_desktop", NULL, NULL, 0, GENERIC_ALL, NULL);
     if (!home || !other)
@@ -211,7 +245,9 @@ int main(void)
     first_case = elsewhere();
     second_case = away();
 #endif
-    third_case = deleted();
-    DbgPrint("[FGSWITCH] done VERDICT=%s\n", first_case && second_case && third_case ? "PASS" : "FAIL");
-    return !(first_case && second_case && third_case);
+    third_case = hidden();
+    fourth_case = deleted();
+    DbgPrint("[FGSWITCH] done VERDICT=%s\n", first_case && second_case && third_case && fourth_case
+                                                    ? "PASS" : "FAIL");
+    return !(first_case && second_case && third_case && fourth_case);
 }

@@ -29,7 +29,7 @@ pub unsafe extern "C" fn IoGetCurrentIrpStackLocation(
 // StorDebugPrint MOVED to drvtrace-shim.
 
 // __int2c — DbgRaiseAssertionFailure intrinsic. The x86 definition lives in geometry.rs
-// (cfg-gated x86-only, empty stub); arm64 needs its own symbol: brk #0xF001 is the
+// (cfg-gated x86-only); arm64 needs its own symbol: brk #0xF001 is the
 // Windows-on-ARM64 assertion break.
 #[cfg(target_arch = "aarch64")]
 #[no_mangle]

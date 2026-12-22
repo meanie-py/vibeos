@@ -12,7 +12,6 @@ pub static mut dll_ref: LONG = 0 as LONG;
 pub unsafe extern "system" fn DllMain(hinstDLL: HINSTANCE, fdwReason: DWORD, lpvReserved: LPVOID) -> BOOL {
     TRACE!("(%p, %d, %p)\n", hinstDLL, fdwReason, lpvReserved);
     match fdwReason {
-        #[cfg(any())]
         DLL_PROCESS_ATTACH => {
             DisableThreadLibraryCalls(hinstDLL as HMODULE);
             hInst = hinstDLL;

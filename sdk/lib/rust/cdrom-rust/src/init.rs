@@ -310,7 +310,7 @@ pub unsafe extern "C" fn DeviceClaimRelease(
             core::ptr::null_mut(),
         );
 
-        NT_ASSERT!(if (srb.SrbFlags & 0x04 /* SRB_FLAGS_FREE_SENSE_BUFFER */) == 0 {
+        NT_ASSERT!(if (srb.SrbFlags & 0x400 /* SRB_FLAGS_FREE_SENSE_BUFFER */) == 0 {
             1
         } else {
             0
