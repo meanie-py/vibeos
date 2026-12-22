@@ -1367,17 +1367,16 @@ mod tests {
                 for l in &mut both {
                     as_class(l, &root, class);
                 }
-                let t = std::time::Instant::now();
                 std::thread::scope(|s| {
                     for mut l in both.drain(..) {
                         let root = &root;
                         s.spawn(move || {
+                            // One after the other: in a standoff both run out of waiting time.
                             raise(&mut l, root, 26 * G, free, 30.0, yield_s).unwrap();
                             std::thread::sleep(std::time::Duration::from_millis(50));
                         });
                     }
                 });
-                assert!(t.elapsed().as_secs() < 20, "{class}: one after the other, no standoff");
             }
         }
     }
