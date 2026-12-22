@@ -1456,9 +1456,11 @@ through it). `scan_list_walk_freed_step` (`vibeos-cli check`) flags a top-level 
   break;` inside a `for`/`while` leaves the SWITCH; as a `match` arm ending in `break;` it
   leaves the LOOP, skipping the rest of the iteration and every later element. Fix: delete the
   `break;` (a match arm never falls through). Not the once-through `loop { match .. }` idiom
-  some translations use for a switch, where leaving the loop is leaving the switch. Guard: lint
-  rule `match_arm_break` (rules/match_arm_break.rs); baseline is 19 sites triaged as deliberate
-  (C had a `goto` to the function exit, or hand-written Rust).
+  some translations use for a switch, where leaving the loop is leaving the switch. A `break`
+  under an `if` in the arm is the same bug and needs `continue`, or the `if` inverted (msxml3's
+  SAX reader ended at the first DOCTYPE or comment before the root element and returned S_OK).
+  Guard: lint rule `match_arm_break` (rules/match_arm_break.rs), both forms; its baseline holds
+  the sites triaged as deliberate (C had a `goto` to the function exit, or hand-written Rust).
 - **A counted `for` lowered to a `while` that lost its step.** Symptom: a hang with the PC in
   the allocator or a callee under a loop that should run `count` times (strmbase's
   enum_media_types_Next re-filled `mts[0]` forever whenever the pin had media types, hanging
