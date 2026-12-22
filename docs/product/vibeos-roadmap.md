@@ -1367,6 +1367,30 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   **Next:** the kmtest on amd64, then the i386 runs. **Done when:** the fix has landed and 20
   `MmMdl` runs on i386 leave services.exe alive.
 
+- **Eight 32-bit winetest subtests die before they finish (OPEN, filed 2026-12-21 by fex).** The
+  wow64winetest payload passed them as ordinary failures until its crash check
+  (`vibeos-test/src/payload.rs`, `grade_crashes`). They are the `crash` rows of
+  `tools/payloads/wow64winetest/ratchet-amd64.txt`. Evidence: 32-bit `20261221-180739-Yet0Sh`,
+  64-bit `20261221-113159-0irkTr` (payload `winetest64`). Causes are read from those logs, none
+  confirmed.
+  *Only under WoW64:*
+  - `msrle32 msrle`: every codec message returns -8, then the test reads through NULL.
+  - `oledlg main`: jumps to 0x7990, which looks like an import that was never bound.
+
+  *In 64-bit programs too:*
+  - `msxml3 schema`: our own assertion, `msxml3-rust/src/msxml3/schema.rs` `link_datatypes`. It
+    compares two addresses of `external_entity_loader`, and Rust does not promise a function one
+    address.
+  - `msxml3 domdoc`: NULL read in the test, just after `$not$ end()` fails with 0x80004005.
+  - `msxml3 httpreq`: NULL read in the test, just after an unexpected 0x800c0008.
+  - `msxml3 xmldoc`: NULL+8 read inside a DLL (eip 704797a1, module not identified).
+  - `mstask task_scheduler`: CTaskScheduler is not registered (0x80040154); the test uses the NULL.
+  - `user32 input`: access violation, exit status 0xff; the log does not show where.
+
+  **Owner:** unassigned. **Plan:** this entry. **Next:** `schema` (drop or replace the address
+  comparison), then the two WoW64-only ones. **Done when:** all eight print their summary line and
+  their `crash` rows are gone.
+
 - **WoW64 CSR marshalling: BASESRV and USERSRV are still hand cases (OPEN, filed 2026-12-20 by
   fex).** CONSRV now goes through a generated table (`wow64-rust/src/wow64/csr_layout.rs`, from
   `tools/codegen csr-layout`; the `committed_drift` lint re-runs the generator against clang's
