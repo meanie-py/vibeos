@@ -37,6 +37,7 @@ const TAG_CM: u32 = u32::from_le_bytes(*b"CM  "); // C: '  MC'  (multi-char lite
 const UNICODE_NULL: u16 = 0;
 const STATUS_RETRY: i32 = 0xC000022Du32 as i32;
 const STATUS_OBJECT_NAME_NOT_FOUND_MOD: i32 = 0xC0000034u32 as i32;
+const STATUS_REPARSE_MOD: i32 = 0x00000104;
 const CMP_SUBKEY_LEVELS_DEPTH_LIMIT: usize = 32;
 const CM_KCB_SYM_LINK_FOUND: u32 = 0x00000008;
 // Module scope, not function scope: CmpDoOpen tests this too, and a copy
@@ -3410,20 +3411,30 @@ pub unsafe extern "system" fn CmpParseKey(
         None
     };
 
+    // A create must land in the 32-bit view or it isn't isolation; only reads
+    // fall back. CM_PARSE_CONTEXT.CreateOperation is the same discriminator
+    // CmpParseKeyInner uses to decide it is a create at all.
+    let IsCreate = !Context.is_null() && (*(Context as PCM_PARSE_CONTEXT)).CreateOperation != 0;
+
     let Some(ref mut Redir) = Redirected else {
-        return CmpParseKeyInner(
+        let Status = CmpParseKeyInner(
             ParseObject, ObjectType, AccessState, AccessMode, Attributes,
             CompleteName, RemainingName, Context, SecurityQos, Object,
         );
+        // Not redirected, but the handle it is relative to may already be in
+        // the 32-bit view: then a miss restarts at the 64-bit path.
+        if View32
+            && !IsCreate
+            && Status == STATUS_OBJECT_NAME_NOT_FOUND_MOD
+            && crate::cmwow64::CmpWow64ReparseMiss(ParseObject, AccessState, CompleteName, RemainingName)
+        {
+            return STATUS_REPARSE_MOD;
+        }
+        return Status;
     };
 
-    // A create must land in the 32-bit view or it isn't isolation; only reads
-    // fall back. CM_PARSE_CONTEXT.CreateOperation is the same discriminator
-    // CmpParseKeyInner uses to decide it is a create at all. (SOFTWARE\Classes is
-    // shared, not redirected, so ole32's create of the HKCR root never gets here:
-    // CmpWow64IsSharedKey.)
-    let IsCreate = !Context.is_null() && (*(Context as PCM_PARSE_CONTEXT)).CreateOperation != 0;
-
+    // SOFTWARE\Classes is shared, not redirected, so ole32's create of the HKCR
+    // root never gets here (CmpWow64IsSharedKey).
     let mut Status = CmpParseKeyInner(
         ParseObject, ObjectType, AccessState, AccessMode, Attributes,
         CompleteName, core::ptr::addr_of_mut!(Redir.Name), Context, SecurityQos, Object,

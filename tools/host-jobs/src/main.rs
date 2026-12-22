@@ -3,6 +3,7 @@ mod admission;
 #[allow(dead_code)]
 mod build_policy;
 mod cache_memory;
+mod grow;
 mod memory;
 mod profiles;
 mod steps;
@@ -524,6 +525,12 @@ impl Broker {
         (policy, reserved, unconsumed)
     }
     fn dispatch(&self) -> io::Result<()> {
+        self.dispatch_for(None).map(drop)
+    }
+    /// One pass over the queue. `growing` names a RUNNING ticket that asks for more slots: the
+    /// result is those it may lock now. They are what every waiting ticket left, less what a wide
+    /// one holds, within what a new job of its class could be given (`cpu_room`).
+    fn dispatch_for(&self, growing: Option<&Path>) -> io::Result<Vec<usize>> {
         let requested = self.wakeup.state().dirty.load(Ordering::Acquire);
         let mut rows = self.rows()?;
         let (policy, mut reserved, mut unconsumed) = self.memory_usage(&rows, None);
@@ -585,6 +592,7 @@ impl Broker {
             }
             Ok(free)
         };
+        let growing = growing.and_then(|p| rows.iter().find(|r| r.0 == p)).map(|r| r.4.clone());
         let mut cpus = free("cpu", max_cpu)?;
         let mut links = free("link", max_link)?;
         let leases = positive("VIBEOS_HOST_CPU_LEASES", self.leases)?;
@@ -1007,7 +1015,21 @@ impl Broker {
             .reap_after
             .store(now() + 1000, Ordering::Release);
         self.wakeup.dispatched(requested);
-        Ok(())
+        let Some(body) = growing else {
+            return Ok(Vec::new());
+        };
+        let cpu_limit =
+            number(&body, "cpu_limit").unwrap_or(self.slots) * (leases - held) / leases;
+        let room = cpu_room(
+            active_cpu,
+            active_lanes,
+            cpu_limit,
+            reserve,
+            is_landing(&body),
+            land_present,
+        );
+        let more = number(&body, "cpu_weight_requested").unwrap_or(0).saturating_sub(weight(&body));
+        Ok(cpus.into_iter().filter(|i| *i < cpu_limit).take(room.min(more)).collect())
     }
     /// Re-estimate a WAITING ticket from its profile now, at most every
     /// REESTIMATE_INTERVAL, and rewrite its request if that changed. The estimate made at
@@ -1593,10 +1615,11 @@ fn run() -> io::Result<i32> {
     let mut cached = false;
     let mut cpus = 1usize;
     let mut cpu_min = None;
+    let mut grow = false;
     let kind = if args.first().is_some_and(|s| s == "--kind") {
         let usage = || {
             io::Error::other(
-                "usage: host-jobs --kind compile|link|lint|edge [--cpus N|M-N] -- command [args]",
+                "usage: host-jobs --kind compile|link|lint|edge [--cpus N|M-N [--grow]] -- command [args]",
             )
         };
         // `--cpus N`: the job runs N workers (pytest -n N, cargo --jobs N), so it holds N
@@ -1604,6 +1627,8 @@ fn run() -> io::Result<i32> {
         // 86 with the broker showing 3/18 slots, the rest unbrokered check/check-tooling).
         // `--cpus M-N`: elastic. It starts on any M..=N free slots instead of waiting to
         // gather N (see `granted_width`).
+        // `--grow`: a job started narrower than N takes free slots while it runs (grow.rs). For a
+        // command that reads its width again from the ticket.
         let skip = if args.get(2).is_some_and(|s| s == "--cpus") {
             let (min, max) = args
                 .get(3)
@@ -1611,7 +1636,8 @@ fn run() -> io::Result<i32> {
                 .ok_or_else(usage)?;
             cpus = max;
             cpu_min = (min < max).then_some(min);
-            5
+            grow = args.get(4).is_some_and(|s| s == "--grow");
+            5 + usize::from(grow)
         } else {
             3
         };
@@ -1685,6 +1711,10 @@ fn run() -> io::Result<i32> {
         // (tools/pytest_plugins/host_budget.py), and nested jobs inherit both.
         .env("VIBEOS_HOST_JOB_CPUS_REQUESTED", cpus.to_string());
     cmd.env("VIBEOS_HOST_JOB_HELD", "1");
+    let grow = grow && granted < cpus;
+    if grow {
+        cmd.env("VIBEOS_HOST_JOB_TICKET", &ticket.path);
+    }
     // Daemons retain inherited descriptors, and any command may start one: a cargo cell edge
     // or a `cargo build` reaches sccache through RUSTC_WRAPPER, and the server it spawns
     // outlives it (2026-12-18: nine of 18 slots locked by idle sccache servers, with 115
@@ -1695,6 +1725,7 @@ fn run() -> io::Result<i32> {
         return Err(io::Error::last_os_error());
     }
     if guardian == 0 {
+        let mut grown = Vec::new();
         let result = (|| -> io::Result<i32> {
             let _guard = b.mutex()?;
             use std::io::Seek;
@@ -1713,7 +1744,10 @@ fn run() -> io::Result<i32> {
             // of them worker-attributed). Tag and sample its workers the way a cached
             // compile's are, so the edge's learned peak is real and its 2 GiB floor can be
             // lowered from it.
-            telemetry::execute(&mut cmd, &b.root, &ticket, &key, cached || kind == "edge")
+            let grower =
+                grow.then(|| grow::Grower::start(&ticket, granted, cpus)).transpose()?;
+            let cached = cached || kind == "edge";
+            telemetry::execute(&mut cmd, &b.root, &mut ticket, &key, cached, grower, &mut grown)
         })();
         let exit = match result {
             Ok(c) => c,
@@ -1724,6 +1758,7 @@ fn run() -> io::Result<i32> {
         };
         // _exit bypasses destructors: release leases before notifying
         // waiters, including when the original supervisor was killed.
+        drop(grown);
         drop(locks);
         drop(ticket);
         unsafe { _exit(exit) }
