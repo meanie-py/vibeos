@@ -3285,10 +3285,11 @@ from . import gate as gate_mod  # noqa: E402
 
 
 def _gate_args(**kw):
+    arches: str = kw.pop("arches", "i386,amd64,arm64")
     # no_lint=True by default so retry/verdict tests don't invoke the real
     # per-arch strict-lint subprocess; the lint-gate tests pass no_lint=False.
     base = dict(
-        arches="i386,amd64,arm64",
+        arches=arches,
         retries=2,
         no_build=True,
         clean=False,
@@ -3301,7 +3302,7 @@ def _gate_args(**kw):
     base.update(kw)
     # A partial gate refuses an "always" payload lane, so only ask when the gate has both
     # media. The autouse fixture below owns these variables and restores them.
-    mode = "always" if {"i386", "amd64"} <= set(base["arches"].split(",")) else "never"
+    mode = "always" if {"i386", "amd64"} <= set(arches.split(",")) else "never"
     os.environ["VIBEOS_GATE_APPSTORM32"] = os.environ["VIBEOS_GATE_WOW64_WINE"] = mode
     return Namespace(**base)
 

@@ -1569,24 +1569,32 @@ static int CheckTimerCallbackValidation(void)
 
 /*
  * An image section's raw data usually ends mid-page; the rest of that page must read as
- * zeros (Windows guarantees it, and the kernel pages images into zeroed frames). Map a
- * DLL as an image without running its init, so nothing has written to it, and check every
- * such tail.
+ * zeros (Windows guarantees it, and the kernel pages images into zeroed frames). Map this
+ * EXE a second time, as an image the loader never touches (its own writes went to private
+ * copies), and check every such tail. Not a system DLL: the arm64 FEX media stages only the
+ * DLLs its guests import.
  */
 static int CheckImageSectionTails(void)
 {
-    HMODULE m = LoadLibraryExW(L"sfc.dll", NULL, DONT_RESOLVE_DLL_REFERENCES);
-    const BYTE *base = (const BYTE *)m;
-    const IMAGE_NT_HEADERS32 *nt;
+    char self[MAX_PATH];
+    const BYTE *base;
+    const IMAGE_NT_HEADERS *nt;
     const IMAGE_SECTION_HEADER *sec;
+    HANDLE h, map;
     DWORD i, j, checked = 0;
 
-    if (!m)
+    h = GetModuleFileNameA(NULL, self, MAX_PATH)
+        ? CreateFileA(self, GENERIC_READ | GENERIC_EXECUTE, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL)
+        : INVALID_HANDLE_VALUE;
+    map = h == INVALID_HANDLE_VALUE ? NULL
+          : CreateFileMappingA(h, NULL, PAGE_READONLY | SEC_IMAGE, 0, 0, NULL);
+    base = map ? MapViewOfFile(map, FILE_MAP_READ, 0, 0, 0) : NULL;
+    if (!base)
     {
-        ReportHex("[marshal32] FAIL: LoadLibraryEx(sfc.dll, DONT_RESOLVE) error", GetLastError());
+        ReportHex("[marshal32] FAIL: imgtail mapping this EXE, error", GetLastError());
         return M32_FAIL_IMGTAIL;
     }
-    nt = (const IMAGE_NT_HEADERS32 *)(base + ((const IMAGE_DOS_HEADER *)base)->e_lfanew);
+    nt = (const IMAGE_NT_HEADERS *)(base + ((const IMAGE_DOS_HEADER *)base)->e_lfanew);
     sec = IMAGE_FIRST_SECTION(nt);
     for (i = 0; i < nt->FileHeader.NumberOfSections; i++)
     {
@@ -1599,16 +1607,17 @@ static int CheckImageSectionTails(void)
             {
                 ReportHex("[marshal32] FAIL: non-zero byte past raw data at section rva", sec[i].VirtualAddress);
                 ReportHex("[marshal32]   offset in section", j);
-                FreeLibrary(m);
                 return M32_FAIL_IMGTAIL;
             }
         }
         checked++;
     }
-    FreeLibrary(m);
+    UnmapViewOfFile(base);
+    CloseHandle(map);
+    CloseHandle(h);
     if (!checked)
     {
-        Report("[marshal32] FAIL: sfc.dll has no section whose raw data ends mid-page\n");
+        Report("[marshal32] FAIL: this EXE has no section whose raw data ends mid-page\n");
         return M32_FAIL_IMGTAIL;
     }
     ReportHex("[marshal32] imgtail: zero past raw data; sections checked", checked);
@@ -1679,6 +1688,15 @@ static int CheckTruncatedImage(void)
         DWORD held = i == 0 ? last->SizeOfRawData / 2 - 3 : 0;
 
         h = CreateFileA(path, GENERIC_READ | GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
+        if (h == INVALID_HANDLE_VALUE && i == 0)
+        {
+            /* the arm64 FEX media's only FAT volume is write-protected */
+            ReportHex("[marshal32] imgtrunc: cannot create a file on the FAT volume, skipped; error",
+                      GetLastError());
+            VirtualFree(seen, 0, MEM_RELEASE);
+            VirtualFree(file, 0, MEM_RELEASE);
+            return 0;
+        }
         if (h == INVALID_HANDLE_VALUE ||
             !WriteFile(h, file, last->PointerToRawData + held, &got, NULL) || !FlushFileBuffers(h))
         {
