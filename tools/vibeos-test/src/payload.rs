@@ -565,7 +565,7 @@ fn grade_ratchet(list: &str, out: &str, tag: &str) -> (String, Vec<String>) {
         .lines()
         .map(str::trim)
         .filter(|l| !l.is_empty() && !l.starts_with('#'))
-        .filter(|l| !["crash ", "empty ", "lines ", "ran "].iter().any(|row| l.starts_with(row)))
+        .filter(|l| !["crash ", "empty ", "lines ", "may ", "ran "].iter().any(|row| l.starts_with(row)))
         .collect();
     // An empty subtest exits 0: its PASS is not a win.
     let empty = |item: &str| {
@@ -655,6 +655,8 @@ fn grade_crashes(list: &str, out: &str) -> (Vec<String>, Vec<String>) {
 /// first step must not read as fixed. `N-M` is for a count that varies: over N is noted, over M
 /// is worse. `ran <suite> <subtest> N` is the least number of tests it must execute: passing
 /// tests leave no line, so a subtest that skips half of itself shows nowhere else.
+/// `may <suite> <subtest> <file>:<line> N`: that check fails in some runs only. Up to N failures
+/// of it are left out of the count, so one unsteady check need not widen the whole row.
 /// A death before the summary is grade_crashes', a timeout sweep_problem's. Returns
 /// (notes: better, unsteady or stale rows; what got worse).
 fn grade_lines(list: &str, out: &str) -> (Vec<String>, Vec<String>) {
@@ -685,6 +687,24 @@ fn grade_lines(list: &str, out: &str) -> (Vec<String>, Vec<String>) {
             None => worse.push(format!("  cannot read the row `ran {row}`")),
         }
     }
+    let mut may: std::collections::BTreeMap<(&str, &str), u64> = Default::default();
+    for row in list.lines().filter_map(|l| l.trim().strip_prefix("may ")) {
+        let parsed = row.trim().rsplit_once(' ').and_then(|(rest, n)| {
+            let (item, check) = rest.rsplit_once(' ')?;
+            Some((item, check, n.parse().ok()?))
+        });
+        match parsed {
+            Some((item, check, n)) if rows.contains_key(item) && check.contains(':') => {
+                if may.insert((item, check), n).is_some() {
+                    worse.push(format!("  {item}: two `may` rows for {check}"));
+                }
+            }
+            Some((item, ..)) if !rows.contains_key(item) => {
+                worse.push(format!("  {item}: a `may` row and no `lines` row"))
+            }
+            _ => worse.push(format!("  cannot read the row `may {row}`")),
+        }
+    }
     if rows.is_empty() && least.is_empty() && worse.is_empty() {
         return (notes, worse);
     }
@@ -695,13 +715,20 @@ fn grade_lines(list: &str, out: &str) -> (Vec<String>, Vec<String>) {
     // Per run of a subtest: failed lines, and tests executed once its summary came.
     let mut open: std::collections::BTreeMap<&str, (u64, Option<u64>)> = Default::default();
     let mut runs: std::collections::BTreeMap<&str, Vec<(u64, Option<u64>)>> = Default::default();
+    // What is left of each `may` row in the subtest's current run.
+    let mut left = may.clone();
     for line in out.lines() {
         if let Some((item, text)) =
             line.split_once("[APITEST:").and_then(|(_, rest)| rest.split_once("] "))
         {
             let run = open.entry(item).or_default();
-            if text.contains(": Test failed") {
-                run.0 += 1;
+            if let Some((before, _)) = text.split_once(": Test failed") {
+                // Another thread's output may stand before the check's own `file:line`.
+                let check = before.rsplit(' ').next().unwrap_or("");
+                match left.get_mut(&(item, check)).filter(|n| **n > 0) {
+                    Some(n) => *n -= 1,
+                    None => run.0 += 1,
+                }
             } else if let Some((head, _)) = text.split_once(" tests executed (") {
                 // A child process prints a summary too; the subtest ran if any of them did.
                 let n = head.rsplit(' ').next().and_then(|n| n.parse::<u64>().ok()).unwrap_or(0);
@@ -712,6 +739,7 @@ fn grade_lines(list: &str, out: &str) -> (Vec<String>, Vec<String>) {
             .and_then(|(_, rest)| rest.split_once(" code="))
         {
             runs.entry(item).or_default().push(open.remove(item).unwrap_or_default());
+            left.extend(may.iter().filter(|((i, _), _)| *i == item).map(|(k, n)| (*k, *n)));
         }
     }
     for (item, runs) in &runs {
@@ -1441,6 +1469,31 @@ mod tests {
         let pass = "[APITEST-SWEEP] result u.exe gen PASS\n";
         let (report, bad) = grade_ratchet("lines u.exe input 3\nempty u.exe gen\n", pass, "[APITEST-SWEEP] ");
         assert!(bad.is_empty() && report.ends_with("none"), "{report}");
+    }
+    #[test]
+    fn a_check_that_may_fail_is_not_counted_up_to_its_own_limit() {
+        let sweep = |checks: &[&str]| {
+            let fails: String =
+                checks.iter().map(|c| format!("[APITEST:u.exe msg] {c}: Test failed: x\n")).collect();
+            fails + "[APITEST:u.exe msg] msg: 90 tests executed (0 marked as todo, 1 failures), 0 \
+                     skipped.\n[APITEST-SWEEP] exit u.exe msg code=1\n"
+        };
+        let list = "lines u.exe msg 1\nmay u.exe msg msg.c:20 2\n";
+        let steady = sweep(&["msg.c:10"]);
+        let shaky = sweep(&["msg.c:10", "msg.c:20", "msg.c:7: msg.c:20"]);
+        assert_eq!(grade_lines(list, &steady), (vec![], vec![]));
+        // The second one has another thread's line in front. Each run has the whole allowance.
+        assert_eq!(grade_lines(list, &(shaky.clone() + &shaky)), (vec![], vec![]));
+        // One more than allowed of that check, and any other check, count.
+        for extra in ["msg.c:20", "msg.c:21", "msg.c:120"] {
+            let out = sweep(&["msg.c:10", "msg.c:20", "msg.c:20", extra]);
+            assert_eq!(grade_lines(list, &out).1, vec!["  u.exe msg: 2 failed lines, 1 allowed"]);
+        }
+        for bad in ["may u.exe msg msg.c:20 x\n", "may u.exe msg 20 1\n", "may u.exe win win.c:1 1\n"] {
+            assert_eq!(grade_lines(&format!("lines u.exe msg 1\n{bad}"), &steady).1.len(), 1, "{bad}");
+        }
+        let pass = "[APITEST-SWEEP] result u.exe msg FAIL\n";
+        assert!(grade_ratchet(list, pass, "[APITEST-SWEEP] ").1.is_empty(), "not items that must pass");
     }
     #[test]
     fn a_subtest_may_not_quietly_run_fewer_tests() {
