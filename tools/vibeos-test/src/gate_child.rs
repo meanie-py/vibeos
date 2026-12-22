@@ -284,6 +284,10 @@ pub fn fex_media(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
 /// the media fex_media mastered. It never skips: the plain gate's arm64 ladder reports "skip"
 /// on media without guests, which is how an arm64 FEX x64 regression (536a9761765) landed green
 /// in batch 179.
+///
+/// It boots twice, on the lane's CPU count and then on one: the CPU layers configure themselves
+/// by processor count (TSO emulation is off on one), and from 2026-12-04 to 2026-12-21 every
+/// guest died at start on one processor while this lane, at two, stayed green.
 pub fn fex_ladder(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     let mut smoke_args = a.clone();
     smoke_args["arch"] = json!("arm64");
@@ -291,6 +295,22 @@ pub fn fex_ladder(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> 
     smoke_env["VIBEOS_ARM64_MEDIA_DIR"] = json!(FEX_MEDIA_DIR);
     smoke_args["env"] = smoke_env;
     let mut r = smoke(repo, &smoke_args, host)?;
+    if r["ok"] == true {
+        let first = r["seconds"].as_f64().unwrap_or(0.0);
+        let mut extra = text_lines(&a["extra"]);
+        match extra.iter().position(|f| f == "--smp") {
+            Some(at) if at + 1 < extra.len() => extra[at + 1] = "1".into(),
+            _ => extra.extend(["--smp".to_string(), "1".to_string()]),
+        }
+        smoke_args["extra"] = json!(extra);
+        smoke_args["root"] = json!(PathBuf::from(s(a, "root", "")).join("smp1"));
+        let mut one = smoke(repo, &smoke_args, host)?;
+        one["seconds"] = json!(first + one["seconds"].as_f64().unwrap_or(0.0));
+        if one["ok"] != true {
+            one["salient"] = json!(format!("on one CPU: {}", s(&one, "salient", "")));
+        }
+        r = one;
+    }
     r["arch"] = json!("arm64-fex");
     Ok(r)
 }
@@ -1138,6 +1158,35 @@ mod fex_ladder_tests {
             FEX_MEDIA_DIR
         );
         assert_eq!(r["arch"], "arm64-fex");
+    }
+    /// A smoke that records an OK verdict in its artifact root, except on `red` CPUs.
+    struct Smokes {
+        cpus: Vec<String>,
+        red: &'static str,
+    }
+    impl Host for Smokes {
+        fn call(&mut self, _: &str, a: Value) -> Result<Value> {
+            let argv = text_lines(&a["argv"]);
+            let cpus = argv[argv.iter().position(|f| f == "--smp").unwrap() + 1].clone();
+            let run = PathBuf::from(a["env"]["VIBEOS_ARTIFACT_ROOT"].as_str().unwrap()).join("run");
+            let red = cpus == self.red;
+            fs::create_dir_all(&run)?;
+            let verdict = if red { "FAIL" } else { "OK" };
+            fs::write(run.join("summary.json"), json!({"verdict":verdict,"command":"smoke"}).to_string())?;
+            self.cpus.push(cpus);
+            Ok(json!({"returncode": i32::from(red), "stdout": "", "stderr": ""}))
+        }
+    }
+    #[test]
+    fn the_ladder_also_boots_one_cpu_and_either_boot_can_fail_it() {
+        for (red, cpus, ok) in [("", vec!["2", "1"], true), ("1", vec!["2", "1"], false), ("2", vec!["2"], false)] {
+            let dir = tempfile::tempdir().unwrap();
+            let mut host = Smokes { cpus: vec![], red };
+            let mut a = args(dir.path());
+            a["extra"] = json!(["--no-net", "--smp", "2", "--ladder"]);
+            let r = fex_ladder(Path::new("/repo"), &a, &mut host).unwrap();
+            assert_eq!((host.cpus, r["ok"] == true), (cpus.iter().map(|c| c.to_string()).collect(), ok), "red on {red:?}: {r}");
+        }
     }
 }
 

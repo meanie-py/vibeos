@@ -599,6 +599,21 @@ fn sweep_problem(out: &str, allow_timeouts: bool) -> Option<String> {
             line.trim()
         ));
     }
+    // `result ... PASS` is the exit code alone, so a child that wrote nothing has to be caught
+    // here: every test the sweep runs reports something.
+    let silent: Vec<&str> = out
+        .lines()
+        .filter_map(|l| l.strip_prefix("[APITEST-SWEEP] result ")?.trim().strip_suffix(" PASS"))
+        .filter(|item| !out.contains(&format!("[APITEST:{item}]")))
+        .collect();
+    if !silent.is_empty() {
+        return Some(format!(
+            "{} test(s) exited 0 and printed nothing, so they never ran:\n{}\n{}",
+            silent.len(),
+            silent.join("\n"),
+            line.trim()
+        ));
+    }
     let timeouts = field("timeouts").unwrap_or(0);
     if timeouts > 0 && !allow_timeouts {
         let killed: Vec<&str> = out
@@ -1046,6 +1061,18 @@ mod tests {
         assert!(sweep_problem(empty, false).unwrap().contains("empty"));
         assert_eq!(sweep_problem("no sweep here\n", false), None, "non-sweep payloads are untouched");
         assert!(sweep_problem("[APITEST-SWEEP] done garbled\n", false).unwrap().contains("unparseable"));
+    }
+    #[test]
+    fn a_test_that_exited_0_in_silence_is_not_a_pass() {
+        let done = "[APITEST-SWEEP] done total=1 launched=0 subtests=2 failstart=0 timeouts=0\n";
+        let ran = "[APITEST:a.exe x] x: 3 tests executed\n[APITEST-SWEEP] result a.exe x PASS\n";
+        assert_eq!(sweep_problem(&format!("{ran}{done}"), false), None);
+        let silent = format!("{ran}[APITEST-SWEEP] result a.exe y PASS\n{done}");
+        let p = sweep_problem(&silent, true).unwrap();
+        assert!(p.contains("1 test(s) exited 0 and printed nothing") && p.contains("a.exe y"), "{p}");
+        // A failure is already graded as one.
+        let failed = format!("{ran}[APITEST-SWEEP] result a.exe y FAIL\n{done}");
+        assert_eq!(sweep_problem(&failed, false), None);
     }
     #[test]
     fn a_sweep_that_killed_a_suite_for_time_is_not_a_pass() {

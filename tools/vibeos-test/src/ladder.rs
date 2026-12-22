@@ -238,6 +238,15 @@ pub fn winetests_crashed(text: &str) -> BTreeMap<String, String> {
         .map(|c| (c[1].into(), c[2].into()))
         .collect()
 }
+/// Subtests that exited 0 and wrote nothing. Every Wine test prints a summary line, so this is a
+/// guest that never ran its test, not one with no failures: on one-processor arm64 each guest
+/// ended with status 0 before its first instruction.
+pub fn winetests_silent(text: &str) -> BTreeSet<String> {
+    re(r"\[WT\] ([A-Za-z0-9_/]+:[A-Za-z0-9_]+): exit = 0 failure\(s\), 0 bytes")
+        .captures_iter(text)
+        .map(|c| c[1].into())
+        .collect()
+}
 pub fn winetests_timed_out(text: &str) -> Vec<String> {
     re(r"\[WT\] ([A-Za-z0-9_/]+:[A-Za-z0-9_]+): TIMED OUT,")
         .captures_iter(text)
@@ -275,6 +284,7 @@ pub fn grade_winetests(baseline: &str, text: &str) -> Result<(String, Vec<String
     let crashed = winetests_crashed(text);
     let timed_out = winetests_timed_out(text);
     let skipped = winetests_skipped(text);
+    let silent = winetests_silent(text);
     let (mut report, mut bad, mut wins, mut idle) =
         (Vec::new(), Vec::new(), Vec::new(), Vec::new());
     for (n, line) in baseline.lines().enumerate() {
@@ -292,6 +302,9 @@ pub fn grade_winetests(baseline: &str, text: &str) -> Result<(String, Vec<String
                 ))
             })?;
         match got.get(name) {
+            Some(_) if silent.contains(name) => {
+                bad.push(format!("{name}: exited 0 and printed nothing, so its test never ran"))
+            }
             Some(&have) if have > want => {
                 bad.push(format!("{name}: {have} failure(s), baseline {want}"))
             }
@@ -1169,6 +1182,11 @@ mod tests {
             grade_winetests(base, &worse).unwrap().1,
             ["user32:class: 8 failure(s), baseline 7"]
         );
+        // A guest that wrote nothing did not run its test; it is not "0 failures, a win".
+        let silent = ok.replace("exit = 7 failure(s), 9 bytes", "exit = 0 failure(s), 0 bytes");
+        let (s, bad) = grade_winetests(base, &silent).unwrap();
+        assert!(!s.contains("WINS") && bad.len() == 1, "{s}");
+        assert!(bad[0].contains("user32:class: exited 0 and printed nothing"), "{bad:?}");
         let crashed = "[WT] user32:wsprintf: exit = 0 failure(s), 9 bytes\n[WT] user32:class: CRASHED, exit = 0xc0000005\n";
         assert!(grade_winetests(base, crashed).unwrap().1[0].contains("CRASHED"));
         let gone = "[WT] user32:wsprintf: exit = 0 failure(s), 9 bytes\n";
