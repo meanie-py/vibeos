@@ -556,7 +556,7 @@ def _record_committed_drift(run: Run, cp: subprocess.CompletedProcess) -> None:
 # FAILS on them instead of warning. freeldr_size: an image over MAX_FREELDR_PE_SIZE
 # bug-checks every BIOS boot in MmCheckFreeldrImageFile; as a WARN it rode a lane's
 # warm builds 2.5K over the ceiling until smoke:amd64-bios caught it at the gate.
-ALWAYS_STRICT_BINARY = frozenset({"freeldr_size", "boot_drivers_installed"})
+ALWAYS_STRICT_BINARY = frozenset({"freeldr_size", "boot_drivers_installed", "wow64_layer_binding"})
 
 
 def run_strict_binary_lints(run: Run, repo: Path, arch: str) -> None:
