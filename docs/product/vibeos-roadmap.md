@@ -974,6 +974,29 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   **Owner:** none. **Plan:** this entry. **Next:** call PSCI `SYSTEM_RESET` from
   `HalReturnToFirmware`. **Done when:** a guest reboot restarts arm64.
 
+### Rust bodies that do nothing where the C does work (audit 2026-12-21)
+
+Every `extern` fn in ntoskrnl-rust, hal-rust and win32k-rust whose body is empty or only returns a
+constant (329), paired with the C of the same name, live or from git history. About 310 are right: the
+C is empty or `UNIMPLEMENTED` too, the C is debug-only, another cfg holds the real body, or it is x86
+hardware on arm64. Not covered: plain `fn` bodies, and calls the C makes that the Rust dropped (one
+was found by hand, below).
+
+| Function | What the C does | State |
+|---|---|---|
+| `MmFreeDriverInitialization` (sysldr.rs) | frees a driver's discardable INIT pages after DriverEntry | missing, and `IopInitializeDriverModule` no longer calls it (driver.c:719) |
+| `MiFindInitializationCode` (sysldr.rs) | frees the INIT sections of the kernel, HAL and boot drivers when the zero-page thread starts | missing |
+| `MiReloadBootLoadedDrivers` (sysldr.rs) | moves boot-loaded drivers out of loader memory into system PTEs | missing |
+| `MmMakeKernelResourceSectionWritable`, `MmChangeKernelResourceSectionProtection` (sysldr.rs) | makes the kernel's `.rsrc` writable for the bugcheck text | missing; rpi-bringup has it |
+| `EngpUpdateMonitorDevices`, `EngpPnPTargetRelationRequest`, `VideoPortCallout`, `EngpGetDisplayDriverAccelerationLevel`, `EngFileIoControl` (win32k device.rs) | monitor and video-port notifications, `Acceleration.Level`, driver ioctls | missing (`DEFERRED-STUB`); upstream-sync has the file |
+| `EngCreateWnd` (win32k engwindow.rs) | creates the WNDOBJ a display or OpenGL driver tracks a window with | missing |
+| `KiSaveProcessorControlState`, `KiRestoreProcessorControlState` (arm64) | save system registers for a crash dump and the debugger | never written for arm64; its C stub was empty |
+| `HalDisplayString`, `HalReportResourceUsage`, `Kdb*`, profile interrupt (arm64) | boot-text output, HAL resource claims, the built-in debugger, profiling | never written for arm64 |
+| `KiVdmOpcode*`, `Ke386CallBios` (i386) | V86 mode | not worth writing: goes with the i386 kernel |
+
+Empty in the C as well, though they look suspicious: `MmpCloseSection`, `EngUnmapFontFileFD`,
+`IntDestroyPrimarySurface`, `STROBJ_vEnumStart`; `HalSendNMI` is the uniprocessor arm.
+
 ### Owed work (moved from closed docs)
 - [ ] **SMP leftovers** *(archive/smp-bringup-quest, closed 2026-12-05)*: arm64
   install-smoke needs a two-disk virtio/NVMe layout; ~~arm64 AP-local vtimer arming (the M5c
