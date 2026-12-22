@@ -1929,6 +1929,39 @@ impl Vm {
         }
         format!("\n{report}\n")
     }
+    /// A stalled payload's guest RAM, as `<dir>/guest.elf` (the guest's RAM size, ~550 MB at the
+    /// default). A thread dump says who waits, not for whom: the event's owner and the user
+    /// stacks are only in RAM, and a rare stall is gone once the VM stops. `VIBEOS_HANG_RAM=0`
+    /// turns it off.
+    fn save_guest_ram(&mut self, dir: &Path) -> Result<()> {
+        // Windows QEMU cannot write into WSL, so it writes to its staging dir and we move it.
+        let windows = self.config.backend == "windows-host";
+        let written = match (&self.staging, windows) {
+            (Some(staging), true) => staging.join("guest.elf"),
+            (None, true) => return Err("no staging directory for the RAM image".into()),
+            _ => dir.join("guest.elf"),
+        };
+        let target = if windows {
+            crate::backend::win_path(&written)?
+        } else {
+            written.display().to_string()
+        };
+        // HMP reports a failed dump in its answer, not as an error.
+        let answer = self
+            .qmp
+            .hmp_with_timeout(&format!("dump-guest-memory {target}"), Duration::from_secs(180))?;
+        let copied = if !answer.trim().is_empty() {
+            Err(Error::new(format!("QEMU: {}", answer.trim())))
+        } else if windows {
+            fs::copy(&written, dir.join("guest.elf")).map(|_| ()).map_err(Into::into)
+        } else {
+            Ok(())
+        };
+        if windows || copied.is_err() {
+            let _ = fs::remove_file(&written);
+        }
+        copied
+    }
     /// `VIBEOS_HOLD_ON_HANG=<secs>`: keep the hung VM alive that long after its state is saved,
     /// answering monitor commands appended to `<dir>/hold.cmd` in `<dir>/hold.out`. Creating
     /// `<dir>/hold.release` ends it. The monitor belongs to this process, so a file is how
@@ -2023,6 +2056,12 @@ impl Vm {
         let dir = self
             .env("VIBEOS_ARTIFACT_DIR")
             .map_or_else(|| self.config.work_dir.clone(), PathBuf::from);
+        if hang_wants_ram(phase, self.env("VIBEOS_HANG_RAM")) {
+            match self.save_guest_ram(&dir) {
+                Ok(()) => eprintln!("[hang] guest RAM saved: {}", dir.join("guest.elf").display()),
+                Err(e) => eprintln!("[hang] guest RAM NOT saved: {}", e.message),
+            }
+        }
         self.hold_on_hang(&dir);
         Ok(first)
     }
@@ -2625,6 +2664,10 @@ impl VmManager {
     }
 }
 
+/// Only a payload's stall: boot timeouts are common under load, and each image is ~550 MB.
+fn hang_wants_ram(phase: &str, setting: Option<&str>) -> bool {
+    phase.starts_with("payload ") && setting != Some("0")
+}
 fn monitor_words(body: &str) -> Vec<u64> {
     let body = body.split_once(':').map(|(_, s)| s).unwrap_or(body);
     regex::Regex::new(r"0x([0-9a-fA-F]+)")
@@ -2637,6 +2680,14 @@ fn monitor_words(body: &str) -> Vec<u64> {
 #[cfg(test)]
 mod echo_log_tests {
     use super::*;
+
+    #[test]
+    fn only_a_payload_stall_saves_guest_ram() {
+        let stall = "payload wow64winetest: no \"[APITEST-SWEEP] \" line for 300s";
+        assert!(hang_wants_ram(stall, None));
+        assert!(!hang_wants_ram(stall, Some("0")));
+        assert!(!hang_wants_ram("boot-wait timeout", None));
+    }
 
     #[test]
     fn the_echo_log_records_both_directions_of_a_round_trip() {
