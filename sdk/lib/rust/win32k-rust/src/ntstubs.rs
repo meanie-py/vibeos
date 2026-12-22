@@ -120,6 +120,15 @@ pub unsafe extern "system" fn NtUserInitializeClientPfnArrays(
 ) -> NTSTATUS {
     let mut Status: NTSTATUS = STATUS_SUCCESS;
 
+    // A WoW64 guest: wow64.dll keeps the 32-bit proc tables on its side and passes
+    // only where the guest's user32 is, for the system classes (wow64.rs client_module).
+    if pfnClientA.is_null() && crate::wow64::IsWow64Process() {
+        UserEnterExclusive();
+        crate::wow64::set_guest_user32(crate::misc::GetW32ProcessInfo(), hmodUser);
+        UserLeave();
+        return STATUS_SUCCESS;
+    }
+
     if ClientPfnInit != 0 {
         // The global tables are set. A user32 of another build (an x86-64 guest
         // on arm64) keeps its own: see pfnclient.rs.

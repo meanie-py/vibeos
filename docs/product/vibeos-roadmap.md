@@ -1339,6 +1339,34 @@ The committed home for open bugs (was: agent MEMORY.md, which other agents never
 Field-manual § pointers hold the full writeups. **Update on state change.**
 Each open entry ends with its owner, plan, next step and done-criterion.
 
+- **i386: services.exe dies of a loader-lock deadlock after `MmMdl` drains memory (OPEN, seen
+  once, filed 2026-12-21 by fex).** Conformance `20261221-093028-GvPhrQ` (`39310caa38a`, smp 2):
+  at 480 s, in the boot's only sweep, services.exe (pid 236) raised 0xC0000194
+  (`STATUS_POSSIBLE_DEADLOCK`) and csrss killed it. The snapshot rewind that breaks amd64's second
+  sweep can't be the cause, because this boot had no second sweep. Copy of the run:
+  `~/vibeos-rust-staging/tebswitch-hang/runs/` on the build host.
+  **The lock is ntdll's `LdrpLoaderLock`** (0x7E0E9044). The waiter, tid 0x488, was a thread
+  starting up: `KiUserApcDispatcher`, `LdrpInit`, `LdrpInitializeThread`,
+  `RtlEnterCriticalSection`. That is resolved against the ntdll whose code matches every logged
+  return address. **The owner, tid 0x5AC, is unknown:** nothing in the log says what it was doing.
+  Timing: the report takes two 150 s waits, so this one began near 180 s. `MmMdl` had just drained
+  physical memory (`[MM] prototype demand-zero fault out of pages`, 179.5 s; test end, 180.1 s), and
+  its kmtest_.exe then timed out. services.exe never finished dying: 24 of its threads exited after
+  the kill, but no `[PS] exit` line for pid 236 follows, so at least one thread is stuck in the
+  kernel. That it is 0x5AC is inference. `WrFreePage=1` in the census is the idle zero-page thread,
+  not a clue.
+  **Suspected cause (smp-bringup):** a thread committing memory holds its process's
+  `AddressCreationLock`, needs a page-table page while memory is exhausted, and waits for the
+  balancer without releasing the lock; the balancer's page-out can block on that same lock. The
+  lock half is reproduced (i386, one run each, branch `mm-balancer-lock`): a kmtest holds its own
+  process's lock with memory drained while the System process commits. 1 of 64 commits finished in
+  10 s without the fix (`20261221-165721-YuS2a1`), 64 of 64 with it (`20261221-170917-g4HceR`,
+  `d1adbe503d0`: the balancer skips a page whose lock is held). It does not recreate services.exe
+  hanging, so the cause of this crash stays suspected.
+  **Owner:** smp-bringup (cause and fix), fex (this entry). **Plan:** branch `mm-balancer-lock`.
+  **Next:** the kmtest on amd64, then the i386 runs. **Done when:** the fix has landed and 20
+  `MmMdl` runs on i386 leave services.exe alive.
+
 
 - **RPC server routines that fault while holding a lock leave it held (OPEN, filed 2026-12-21 by
   rpi-bringup).** rpcrt4 catches a server routine's exception and answers with a fault packet, so
@@ -1358,15 +1386,20 @@ Each open entry ends with its owner, plan, next step and done-criterion.
 
 - **amd64 net suite: outbound TCP echo-back sometimes never arrives (OPEN flake, filed 2026-12-21
   by fex).** `tests/qemu/test_net.py::test_outbound_tcp_client` sees the connect and send marker but
-  not `MARK_OUT_RECV` ("outbound TCP recv (echo back) did not complete"). Seen in 3 of the last 120
-  amd64 smokes, on trees that do not touch the netstack: `20261220-164903-mpjm0q` (integration),
-  `20261221-043949-fhTuB5` (wow64-cmd-window, a con32 payload run) and `20261221-073813-CV2noj`
-  (wow64-scm-narrow), where `test_tdi_selftest_roundtrip` failed with it ("TDI SEND/RECEIVE
-  round-trip did not complete (MDL data path)"). Both point at the receive side. Other runs on the
-  same media passed net.
-  **Owner:** unassigned (netstack). **Plan:** this entry. **Next:** `farm` the net suite on amd64
-  to get a rate and a failing serial with the TDI receive path traced. **Done when:** a 50-run farm
-  passes.
+  not `MARK_OUT_RECV` ("outbound TCP recv (echo back) did not complete"). 4 of 171 saved amd64
+  smokes: `20261220-164903-mpjm0q`, `20261221-043949-fhTuB5`, `20261221-073813-CV2noj` (with
+  `test_tdi_selftest_roundtrip`) and `20261221-145241-0jpA25` (with that and
+  `test_usermode_winsock_roundtrip`). Those tests use guestfwd ports 9999, 9998 and 9997.
+  **Not the snapshot rewind:** in all four, the first echo and at least one retry were lost before
+  the first `shell ready`, so before the suite's `savevm`. The engine then used up its 10 attempts.
+  **A correlate, not a cause:** QEMU's stderr has 9 to 12 `failed to WSAEventSelect()` warnings in
+  the four failures and 0 or 1 in the 167 others. One warning per guest connection would give the
+  same counts. All four ran the Windows QEMU 11.1.0, whose guestfwds go through a socket chardev to
+  the harness's echo server, so the loss may be on the host side.
+  **Owner:** fex. **Plan:** this entry. **Next:** on the next failure read
+  `net/<arch>_echo-gf*.log`, the echo server's own record of bytes in and out: no `received` line
+  means the request never left QEMU; `echoed` means the reply was lost on the way back. **Done
+  when:** the losing side is fixed and a 50-run farm passes.
 
 - **Driver write protection covers only drivers loaded after boot, and only on x86/amd64
   (OPEN, filed 2026-12-20 by fex; unowned).** `MiWriteProtectSystemImage`
