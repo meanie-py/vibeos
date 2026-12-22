@@ -225,3 +225,13 @@ NtGdiDdDDIEscape
 # the same two handles back (Wow64_DdDestroyDCFromMemory).
 NtGdiDdDDICreateDCFromMemory
 NtGdiDdDDIDestroyDCFromMemory
+
+# Raw input and the mouse move history: a cbSize argument that win32k compares with its own
+# 64-bit sizeof, over structures holding a handle or a ULONG_PTR. marshalgen cannot tie a size
+# argument to a structure. raw_input.rs; Wow64RawInputDispatch in wow64_manual.rs.
+NtUserRegisterRawInputDevices
+NtUserGetRegisteredRawInputDevices
+NtUserGetRawInputDeviceList
+NtUserGetRawInputData
+NtUserGetRawInputBuffer
+NtUserGetMouseMovePointsEx
