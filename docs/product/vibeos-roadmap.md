@@ -1340,6 +1340,22 @@ Field-manual § pointers hold the full writeups. **Update on state change.**
 Each open entry ends with its owner, plan, next step and done-criterion.
 
 
+- **RPC server routines that fault while holding a lock leave it held (OPEN, filed 2026-12-21 by
+  rpi-bringup).** rpcrt4 catches a server routine's exception and answers with a fault packet, so
+  the process lives on, but the routine's frames are abandoned without running Drop or any
+  cleanup: a critical section or resource it held is never released, and the next caller hangs.
+  The C has the same flaw. LsarOpenPolicy is fixed (`ntdll_sys::seh::try_finally`; sehtest's
+  `lock-on-fault` covers the pattern). A name-level search of the crates that register an RPC
+  interface found the unguarded pattern in: samsrv `samrpc.rs` (43 `Samr*` routines), services
+  `rpcserver.rs` (19) with `lock.rs` and `database.rs`, eventlog `rpc.rs`/`file.rs`/
+  `eventsource.rs`, schedsvc `rpcserver.rs` (4 `NetrJob*`), rpcss `epmp.rs`/`irotp.rs`/
+  `rpcss_main.rs`, umpnpmgr `rpcserver.rs`/`event.rs`/`install.rs`, lsasrv `notify.rs`, dnsrslvr
+  `cache.rs` and dhcpcsvc `api.rs`. It does not show that each can fault while it holds the lock.
+  **Owner:** rustconv-speedrun. **Plan:** this entry. **Next:** one shared guard that takes the
+  lock, runs a body and releases it, then samsrv and services first; not 62 separate edits. It
+  must release through `try_finally`: a Drop impl does not run when rpcrt4 catches the exception.
+  **Done when:** no RPC server routine takes a lock outside that guard.
+
 - **amd64 net suite: outbound TCP echo-back sometimes never arrives (OPEN flake, filed 2026-12-21
   by fex).** `tests/qemu/test_net.py::test_outbound_tcp_client` sees the connect and send marker but
   not `MARK_OUT_RECV` ("outbound TCP recv (echo back) did not complete"). Seen in 3 of the last 120
