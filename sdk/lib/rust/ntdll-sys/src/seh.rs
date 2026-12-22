@@ -127,6 +127,21 @@ pub unsafe fn locked<R>(acquire: impl FnOnce(), release: impl FnOnce(), body: im
     out.unwrap_unchecked()
 }
 
+/// `body` inside the critical section `cs`; see [`locked`].
+pub unsafe fn with_critsec<R>(cs: *mut crate::nt::RTL_CRITICAL_SECTION, body: impl FnOnce() -> R) -> R {
+    locked(|| { crate::nt::RtlEnterCriticalSection(cs); }, || { crate::nt::RtlLeaveCriticalSection(cs); }, body)
+}
+
+/// `body` with `res` held shared; see [`locked`].
+pub unsafe fn with_resource_shared<R>(res: *mut crate::nt::RTL_RESOURCE, body: impl FnOnce() -> R) -> R {
+    locked(|| { crate::nt::RtlAcquireResourceShared(res, 1); }, || crate::nt::RtlReleaseResource(res), body)
+}
+
+/// `body` with `res` held exclusive; see [`locked`].
+pub unsafe fn with_resource_exclusive<R>(res: *mut crate::nt::RTL_RESOURCE, body: impl FnOnce() -> R) -> R {
+    locked(|| { crate::nt::RtlAcquireResourceExclusive(res, 1); }, || crate::nt::RtlReleaseResource(res), body)
+}
+
 /// The exception code in an `EXCEPTION_POINTERS` handed to a filter.
 pub unsafe fn exception_code(pointers: *mut c_void) -> NTSTATUS {
     // EXCEPTION_POINTERS { PEXCEPTION_RECORD, PCONTEXT }; ExceptionCode is the

@@ -5,20 +5,9 @@ use core::ffi::c_void;
 static mut DnsCache: RESOLVER_CACHE = unsafe { core::mem::zeroed() };
 static mut DnsCacheInitialized: BOOL = 0i32;
 
-// cache.c defines these as file-local macros:
-//   #define DnsCacheLock!()   do { EnterCriticalSection(&DnsCache.Lock); } while (0)
-//   #define DnsCacheUnlock!() do { LeaveCriticalSection(&DnsCache.Lock); } while (0)
-// They do REAL work, so they are not no-ops — but they stay macros to match the C's scope
-// (file-local, never exported) and to keep the call sites reading identically.
-macro_rules! DnsCacheLock {
-    () => {
-        EnterCriticalSection(core::ptr::addr_of_mut!(DnsCache.Lock))
-    };
-}
-macro_rules! DnsCacheUnlock {
-    () => {
-        LeaveCriticalSection(core::ptr::addr_of_mut!(DnsCache.Lock))
-    };
+/// cache.c's DnsCacheLock / DnsCacheUnlock around `body`, released even if `body` faults.
+unsafe fn with_cache_lock<R>(body: impl FnOnce() -> R) -> R {
+    ntdll_sys::seh::with_critsec(core::ptr::addr_of_mut!(DnsCache.Lock), body)
 }
 /// Whether an entry keyed by `owner` (its first record's name) answers a query for `name`.
 /// dnsapi names records as Windows 11 does, without the trailing dot (winref
@@ -72,46 +61,46 @@ pub unsafe extern "C" fn DnsIntCacheRemoveEntryItem(CacheEntry: *mut RESOLVER_CA
 }
 #[no_mangle]
 pub unsafe extern "C" fn DnsIntCacheFlush(ulFlags: ULONG) -> DNS_STATUS {
-    EnterCriticalSection(core::ptr::addr_of_mut!(DnsCache.Lock));
+    ntdll_sys::seh::with_critsec(core::ptr::addr_of_mut!(DnsCache.Lock), || {
 
-    let mut entry = (*core::ptr::addr_of_mut!(DnsCache)).RecordList.Flink;
-    while entry != core::ptr::addr_of_mut!((*core::ptr::addr_of_mut!(DnsCache)).RecordList) {
-        let next_entry = (*entry).Flink;
+        let mut entry = (*core::ptr::addr_of_mut!(DnsCache)).RecordList.Flink;
+        while entry != core::ptr::addr_of_mut!((*core::ptr::addr_of_mut!(DnsCache)).RecordList) {
+            let next_entry = (*entry).Flink;
 
-        let cache_entry = (entry as *const u8)
-            .sub(core::mem::offset_of!(RESOLVER_CACHE_ENTRY, CacheLink))
-            as *mut RESOLVER_CACHE_ENTRY;
+            let cache_entry = (entry as *const u8)
+                .sub(core::mem::offset_of!(RESOLVER_CACHE_ENTRY, CacheLink))
+                as *mut RESOLVER_CACHE_ENTRY;
 
-        if ((ulFlags & CACHE_FLUSH_HOSTS_FILE_ENTRIES) != 0 && (*cache_entry).bHostsFileEntry != (0u8) as i32)
-            || ((ulFlags & CACHE_FLUSH_NON_HOSTS_FILE_ENTRIES) != 0 && (*cache_entry).bHostsFileEntry == (0u8) as i32)
-        {
-            DnsIntCacheRemoveEntryItem(cache_entry);
+            if ((ulFlags & CACHE_FLUSH_HOSTS_FILE_ENTRIES) != 0 && (*cache_entry).bHostsFileEntry != (0u8) as i32)
+                || ((ulFlags & CACHE_FLUSH_NON_HOSTS_FILE_ENTRIES) != 0 && (*cache_entry).bHostsFileEntry == (0u8) as i32)
+            {
+                DnsIntCacheRemoveEntryItem(cache_entry);
+            }
+
+            entry = next_entry;
         }
 
-        entry = next_entry;
-    }
-
-    LeaveCriticalSection(core::ptr::addr_of_mut!(DnsCache.Lock));
+    });
 
     ERROR_SUCCESS
 }
 #[no_mangle]
 pub unsafe extern "C" fn DnsIntFlushCacheEntry(pszName: LPCWSTR, wType: WORD) -> DNS_STATUS {
-    DnsCacheLock!();
-    let list_head: *mut LIST_ENTRY = core::ptr::addr_of_mut!((*core::ptr::addr_of_mut!(DnsCache)).RecordList);
-    let mut entry: *mut LIST_ENTRY = (*list_head).Flink;
-    while entry != list_head {
-        let next_entry: *mut LIST_ENTRY = (*entry).Flink;
-        let cache_entry: *mut RESOLVER_CACHE_ENTRY = (entry as *mut u8).sub(core::mem::offset_of!(RESOLVER_CACHE_ENTRY, CacheLink)) as *mut RESOLVER_CACHE_ENTRY;
-        let record_ptr: *mut DNS_RECORD = (*cache_entry).Record;
-        if names_match((*record_ptr).pName, pszName) && (*cache_entry).bHostsFileEntry == (0u8) as i32 {
-            if wType == (DNS_TYPE_ANY) as u16 || (*record_ptr).wType == wType {
-                DnsIntCacheRemoveEntryItem(cache_entry);
+    with_cache_lock(|| {
+        let list_head: *mut LIST_ENTRY = core::ptr::addr_of_mut!((*core::ptr::addr_of_mut!(DnsCache)).RecordList);
+        let mut entry: *mut LIST_ENTRY = (*list_head).Flink;
+        while entry != list_head {
+            let next_entry: *mut LIST_ENTRY = (*entry).Flink;
+            let cache_entry: *mut RESOLVER_CACHE_ENTRY = (entry as *mut u8).sub(core::mem::offset_of!(RESOLVER_CACHE_ENTRY, CacheLink)) as *mut RESOLVER_CACHE_ENTRY;
+            let record_ptr: *mut DNS_RECORD = (*cache_entry).Record;
+            if names_match((*record_ptr).pName, pszName) && (*cache_entry).bHostsFileEntry == (0u8) as i32 {
+                if wType == (DNS_TYPE_ANY) as u16 || (*record_ptr).wType == wType {
+                    DnsIntCacheRemoveEntryItem(cache_entry);
+                }
             }
+            entry = next_entry;
         }
-        entry = next_entry;
-    }
-    DnsCacheUnlock!();
+    });
     ERROR_SUCCESS
 }
 #[no_mangle]
@@ -125,99 +114,97 @@ pub unsafe extern "C" fn DnsIntCacheGetEntryByName(
 
     *Record = core::ptr::null_mut();
 
-    EnterCriticalSection(core::ptr::addr_of!(DnsCache.Lock) as *mut _);
+    ntdll_sys::seh::with_critsec(core::ptr::addr_of!(DnsCache.Lock) as *mut _, || {
 
-    let mut NextEntry = (*core::ptr::addr_of!(DnsCache.RecordList)).Flink;
-    while NextEntry as *const _ != core::ptr::addr_of!(DnsCache.RecordList) as *const _ {
-        let CacheEntry = (NextEntry as *const u8)
-            .sub(core::mem::offset_of!(RESOLVER_CACHE_ENTRY, CacheLink))
-            as *mut RESOLVER_CACHE_ENTRY;
+        let mut NextEntry = (*core::ptr::addr_of!(DnsCache.RecordList)).Flink;
+        while NextEntry as *const _ != core::ptr::addr_of!(DnsCache.RecordList) as *const _ {
+            let CacheEntry = (NextEntry as *const u8)
+                .sub(core::mem::offset_of!(RESOLVER_CACHE_ENTRY, CacheLink))
+                as *mut RESOLVER_CACHE_ENTRY;
 
-        if names_match((*(*CacheEntry).Record).pName, Name) {
-            *Record = DnsRecordSetCopyEx(
-                (*CacheEntry).Record,
-                DnsCharSetUnicode,
-                DnsCharSetUnicode,
-            );
-            status = ERROR_SUCCESS;
-            break;
+            if names_match((*(*CacheEntry).Record).pName, Name) {
+                *Record = DnsRecordSetCopyEx(
+                    (*CacheEntry).Record,
+                    DnsCharSetUnicode,
+                    DnsCharSetUnicode,
+                );
+                status = ERROR_SUCCESS;
+                break;
+            }
+
+            NextEntry = (*NextEntry).Flink;
         }
 
-        NextEntry = (*NextEntry).Flink;
-    }
-
-    LeaveCriticalSection(core::ptr::addr_of!(DnsCache.Lock) as *mut _);
+    });
 
     status
 }
 #[no_mangle]
 pub unsafe extern "C" fn DnsIntCacheRemoveEntryByName(Name: LPCWSTR) -> i32 {
     let mut Ret: i32 = 0;
-    let mut NextEntry: PLIST_ENTRY;
-    let mut CacheEntry: *mut RESOLVER_CACHE_ENTRY;
+    let mut NextEntry: PLIST_ENTRY = core::ptr::null_mut();
+    let mut CacheEntry: *mut RESOLVER_CACHE_ENTRY = core::ptr::null_mut();
 
     /* Lock the cache */
-    DnsCacheLock!();
+    with_cache_lock(|| {
 
-    /* Match the Id with all the entries in the List */
-    let record_list = core::ptr::addr_of!(DnsCache.RecordList) as *mut LIST_ENTRY;
-    NextEntry = (*record_list).Flink;
-    while NextEntry != record_list {
-        /* Get the Current Entry */
-        let offset = core::mem::offset_of!(RESOLVER_CACHE_ENTRY, CacheLink);
-        CacheEntry = (NextEntry as usize - offset) as *mut RESOLVER_CACHE_ENTRY;
+        /* Match the Id with all the entries in the List */
+        let record_list = core::ptr::addr_of!(DnsCache.RecordList) as *mut LIST_ENTRY;
+        NextEntry = (*record_list).Flink;
+        while NextEntry != record_list {
+            /* Get the Current Entry */
+            let offset = core::mem::offset_of!(RESOLVER_CACHE_ENTRY, CacheLink);
+            CacheEntry = (NextEntry as usize - offset) as *mut RESOLVER_CACHE_ENTRY;
 
-        /* Check if this is the Catalog Entry ID we want */
-        if names_match((*(*CacheEntry).Record).pName, Name) {
-            /* Remove the entry */
-            DnsIntCacheRemoveEntryItem(CacheEntry);
-            Ret = 1;
-            break;
+            /* Check if this is the Catalog Entry ID we want */
+            if names_match((*(*CacheEntry).Record).pName, Name) {
+                /* Remove the entry */
+                DnsIntCacheRemoveEntryItem(CacheEntry);
+                Ret = 1;
+                break;
+            }
+
+            NextEntry = (*NextEntry).Flink;
         }
 
-        NextEntry = (*NextEntry).Flink;
-    }
-
-    /* Release the cache */
-    DnsCacheUnlock!();
+        /* Release the cache */
+    });
 
     /* Return */
     Ret
 }
 #[no_mangle]
 pub unsafe extern "C" fn DnsIntCacheAddEntry(Record: PDNS_RECORDW, bHostsFileEntry: BOOLEAN) {
-    DnsCacheLock!();
-    let entry = HeapAlloc(GetProcessHeap(), 0, (core::mem::size_of::<RESOLVER_CACHE_ENTRY>()) as SIZE_T) as *mut RESOLVER_CACHE_ENTRY;
-    if entry.is_null() {
-        // The C returned here still holding the lock, so the next lookup deadlocked the
-        // service.
-        DnsCacheUnlock!();
-        return;
-    }
-    // A resolved entry REPLACES an older one for the same name. The C only appended, and a
-    // query whose answer is owned by another name never hits (a search-list join asks
-    // `host` and is answered for `host.corp.example`), so every repeat of it added another
-    // copy for the life of the service. Hosts-file entries are loaded once and kept apart.
-    if bHostsFileEntry == 0 && !Record.is_null() {
-        let head = core::ptr::addr_of_mut!((*core::ptr::addr_of_mut!(DnsCache)).RecordList);
-        let mut link = (*head).Flink;
-        while link != head {
-            let next = (*link).Flink;
-            let old = (link as *mut u8).sub(core::mem::offset_of!(RESOLVER_CACHE_ENTRY, CacheLink)) as *mut RESOLVER_CACHE_ENTRY;
-            if (*old).bHostsFileEntry == 0 && names_match((*(*old).Record).pName, (*Record).pName) {
-                DnsIntCacheRemoveEntryItem(old);
-            }
-            link = next;
+    with_cache_lock(|| {
+        let entry = HeapAlloc(GetProcessHeap(), 0, (core::mem::size_of::<RESOLVER_CACHE_ENTRY>()) as SIZE_T) as *mut RESOLVER_CACHE_ENTRY;
+        if entry.is_null() {
+            // The C returned here still holding the lock; the closure releases it.
+            return;
         }
-    }
-    (*entry).bHostsFileEntry = (bHostsFileEntry) as i32;
-    (*entry).Record = DnsRecordSetCopyEx(Record, DnsCharSetUnicode, DnsCharSetUnicode);
-    let cache = core::ptr::addr_of_mut!(DnsCache);
-    InsertTailList(
-        core::ptr::addr_of_mut!((*cache).RecordList),
-        core::ptr::addr_of_mut!((*entry).CacheLink),
-    );
-    DnsCacheUnlock!();
+        // A resolved entry REPLACES an older one for the same name. The C only appended, and a
+        // query whose answer is owned by another name never hits (a search-list join asks
+        // `host` and is answered for `host.corp.example`), so every repeat of it added another
+        // copy for the life of the service. Hosts-file entries are loaded once and kept apart.
+        if bHostsFileEntry == 0 && !Record.is_null() {
+            let head = core::ptr::addr_of_mut!((*core::ptr::addr_of_mut!(DnsCache)).RecordList);
+            let mut link = (*head).Flink;
+            while link != head {
+                let next = (*link).Flink;
+                let old = (link as *mut u8).sub(core::mem::offset_of!(RESOLVER_CACHE_ENTRY, CacheLink)) as *mut RESOLVER_CACHE_ENTRY;
+                if (*old).bHostsFileEntry == 0 && names_match((*(*old).Record).pName, (*Record).pName) {
+                    DnsIntCacheRemoveEntryItem(old);
+                }
+                link = next;
+            }
+        }
+        (*entry).bHostsFileEntry = (bHostsFileEntry) as i32;
+        (*entry).Record = DnsRecordSetCopyEx(Record, DnsCharSetUnicode, DnsCharSetUnicode);
+        let cache = core::ptr::addr_of_mut!(DnsCache);
+        InsertTailList(
+            core::ptr::addr_of_mut!((*cache).RecordList),
+            core::ptr::addr_of_mut!((*entry).CacheLink),
+        );
+    })
 }
 #[no_mangle]
 pub unsafe extern "C" fn DnsIntCacheGetEntries(
@@ -225,57 +212,54 @@ pub unsafe extern "C" fn DnsIntCacheGetEntries(
 ) -> u32 {
     let mut p_last_entry: *mut DNS_CACHE_ENTRY = core::ptr::null_mut();
 
-    // Lock the cache
-    DnsCacheLock!();
+    // The C returned with the lock still held when it ran out of memory.
+    with_cache_lock(|| {
+        *ppCacheEntries = core::ptr::null_mut();
 
-    *ppCacheEntries = core::ptr::null_mut();
+        let mut next_entry: *mut LIST_ENTRY = DnsCache.RecordList.Flink;
+        let record_list_ptr = core::ptr::addr_of!(DnsCache.RecordList) as *mut LIST_ENTRY;
 
-    let mut next_entry: *mut LIST_ENTRY = DnsCache.RecordList.Flink;
-    let record_list_ptr = core::ptr::addr_of!(DnsCache.RecordList) as *mut LIST_ENTRY;
+        while next_entry != record_list_ptr {
+            // Get the Current Entry using CONTAINING_RECORD
+            let cache_entry: *mut RESOLVER_CACHE_ENTRY = {
+                let offset = core::mem::offset_of!(RESOLVER_CACHE_ENTRY, CacheLink);
+                (next_entry as *const u8).sub(offset) as *mut _
+            };
 
-    while next_entry != record_list_ptr {
-        // Get the Current Entry using CONTAINING_RECORD
-        let cache_entry: *mut RESOLVER_CACHE_ENTRY = {
-            let offset = core::mem::offset_of!(RESOLVER_CACHE_ENTRY, CacheLink);
-            (next_entry as *const u8).sub(offset) as *mut _
-        };
+            // DPRINT lines omitted (debug only)
 
-        // DPRINT lines omitted (debug only)
+            let new_entry = midl_user_allocate((core::mem::size_of::<DNS_CACHE_ENTRY>()) as SIZE_T)
+                as *mut DNS_CACHE_ENTRY;
+            if new_entry.is_null() {
+                return ERROR_OUTOFMEMORY;
+            }
 
-        let new_entry = midl_user_allocate((core::mem::size_of::<DNS_CACHE_ENTRY>()) as SIZE_T)
-            as *mut DNS_CACHE_ENTRY;
-        if new_entry.is_null() {
-            return ERROR_OUTOFMEMORY;
+            let name_ptr = (*(*cache_entry).Record).pName;
+            let name_len = wcslen(name_ptr);
+            (*new_entry).pszName = midl_user_allocate(
+                ((name_len + 1) * core::mem::size_of::<u16>()) as SIZE_T,
+            ) as *mut u16;
+            if (*new_entry).pszName.is_null() {
+                return ERROR_OUTOFMEMORY;
+            }
+
+            wcscpy((*new_entry).pszName, name_ptr);
+            (*new_entry).wType1 = (*(*cache_entry).Record).wType;
+            (*new_entry).wType2 = 0;
+            (*new_entry).wFlags = 0;
+
+            if p_last_entry.is_null() {
+                *ppCacheEntries = new_entry;
+            } else {
+                (*p_last_entry).pNext = new_entry;
+            }
+            p_last_entry = new_entry;
+
+            next_entry = (*next_entry).Flink;
         }
 
-        let name_ptr = (*(*cache_entry).Record).pName;
-        let name_len = wcslen(name_ptr);
-        (*new_entry).pszName = midl_user_allocate(
-            ((name_len + 1) * core::mem::size_of::<u16>()) as SIZE_T,
-        ) as *mut u16;
-        if (*new_entry).pszName.is_null() {
-            return ERROR_OUTOFMEMORY;
-        }
-
-        wcscpy((*new_entry).pszName, name_ptr);
-        (*new_entry).wType1 = (*(*cache_entry).Record).wType;
-        (*new_entry).wType2 = 0;
-        (*new_entry).wFlags = 0;
-
-        if p_last_entry.is_null() {
-            *ppCacheEntries = new_entry;
-        } else {
-            (*p_last_entry).pNext = new_entry;
-        }
-        p_last_entry = new_entry;
-
-        next_entry = (*next_entry).Flink;
-    }
-
-    // Release the cache
-    DnsCacheUnlock!();
-
-    ERROR_SUCCESS
+        ERROR_SUCCESS
+    })
 }
 
 // ============================================================================
