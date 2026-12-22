@@ -1003,7 +1003,7 @@ impl Vm {
         }
         cmd.extend(echo);
         cmd.extend(arch);
-        cmd.extend(self.config.extra_args.clone());
+        cmd.extend(backend::stage_media_paths(&self.config.extra_args, &staging)?);
         self.net_host = backend::gateway_ip()?;
         crate::config::apply_stress_knobs(&cmd, &self.config.arch, &self.config.env)
     }

@@ -20,4 +20,4 @@ test:
   launch_drain_secs: 300
   # build.sh makes the disk; snapshot=on keeps it as made. A fixed high slot, because an
   # auto-assigned one moves arm64's boot disk and UEFI then finds nothing to boot.
-  qemu_extra_args: "-drive if=none,id=idedisk,format=raw,snapshot=on,file=tools/payloads/ideprobe/disk.img -device ich9-ahci,id=ideprobe,addr=0x10 -device ide-hd,bus=ideprobe.0,drive=idedisk"
+  qemu_extra_args: "-drive if=none,id=idedisk,format=raw,snapshot=on,file={root}/tools/payloads/ideprobe/disk.img -device ich9-ahci,id=ideprobe,addr=0x10 -device ide-hd,bus=ideprobe.0,drive=idedisk"
