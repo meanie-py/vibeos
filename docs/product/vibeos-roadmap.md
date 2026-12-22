@@ -974,6 +974,51 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   **Owner:** none. **Plan:** this entry. **Next:** call PSCI `SYSTEM_RESET` from
   `HalReturnToFirmware`. **Done when:** a guest reboot restarts arm64.
 
+### Rust bodies that do nothing where the C does work (audit 2026-12-21)
+
+Every fn in hal-rust, win32k-rust and the crates kernel-rust links whose body is empty or only returns
+a constant (820), paired with the C of the same name, live or from git history. 265 have no C of that
+name and were not judged one by one. The other 555:
+
+| Class | Count |
+|---|---|
+| The C is empty, `UNIMPLEMENTED` or a constant too | 404 |
+| Not applicable: another build has the body (29), debug output or asserts (24), i386 kernel only (17), user-mode helper the kernel never calls (13), scanner artefact (12), deliberate on amd64 (4) | 99 |
+| arm64 stub whose arm64 C is a stub too (listed below) | 35 |
+| **Missing work** (listed next) | **17** |
+
+Not covered: a body that does only part of the work, and calls the Rust dropped.
+
+| Missing | What the C does | Owner |
+|---|---|---|
+| `QSI_SystemExtendedProcessInformation`, `QSI_SystemRecommendedSharedDataAlignment` (ex-rust sysinfo.rs) | system information classes 57 and 58 | conformance |
+| `EngCreateWnd` (win32k engwindow.rs) | creates the WNDOBJ a display or OpenGL driver tracks a window with | conformance |
+| `KeSetCurrentIrql` (amd64 kiinit.rs) | writes CR8; one caller, `KiInitializeCpu` | conformance |
+| `MmFreeDriverInitialization` (sysldr.rs) | frees a driver's discardable pages after DriverEntry; `IopInitializeDriverModule` already calls it | conformance |
+| `MiFindInitializationCode` (sysldr.rs) | frees the INIT sections of the kernel, HAL and boot drivers when the zero-page thread starts | conformance |
+| `MiReloadBootLoadedDrivers`, `MiUpdateThunks` (sysldr.rs) | moves boot-loaded drivers out of loader memory into system PTEs and repoints their imports | conformance |
+| `MiLocateKernelSections`, `MmMakeKernelResourceSectionWritable`, `MmChangeKernelResourceSectionProtection` (sysldr.rs) | records the kernel's section ranges; makes its `.rsrc` writable for the bugcheck text | rpi-bringup |
+| `EngpUpdateMonitorDevices`, `EngpPnPTargetRelationRequest`, `VideoPortCallout`, `EngpGetDisplayDriverAccelerationLevel`, `EngFileIoControl`, `EngpFileIoRequest` (win32k device.rs) | monitor and video-port notifications, `Acceleration.Level`, driver file I/O and ioctls | upstream-sync |
+
+**arm64 features never written.** Not lost in translation: the arm64 C was a stub as well, and the x86 C
+does the work. First, `KiSaveProcessorControlState` and `KiRestoreProcessorControlState`: system
+registers for a crash dump and the debugger. Then:
+
+- Kernel debugger: `KxSwitchKdProcessor`, `KdpAllowDisable`, `KdpGetStateChange`, `KdpSetContextState`,
+  `KdbInitialize`, `KdbGetHistoryEntry`, `KdbpGetHexNumber`, `KdbSymPrintAddress`.
+- Profiling: `HalStartProfileInterrupt`, `HalStopProfileInterrupt`, `HalSetProfileInterval`.
+- Other: `HalDisplayString`, `HalReportResourceUsage`, `HalCalibratePerformanceCounter`,
+  `HalAllocateCrashDumpRegisters`, `HalGetEnvironmentVariable`, `HalSetEnvironmentVariable`,
+  `KeRaiseUserException`, `KeSetDmaIoCoherency`.
+- Probably nothing to do (x86 hardware, or the constant is right; not checked further):
+  `HalAdjustResourceList`, `HalAllProcessorsStarted`, `HalAllocateAdapterChannel`,
+  `HalClearSoftwareInterrupt`, `HalFlushCommonBuffer`, `HalMakeBeep`, `HalReadDmaCounter`,
+  `HalSystemVectorDispatchEntry`, `IoFlushAdapterBuffers`, `IoFreeAdapterChannel`, `IoFreeMapRegisters`,
+  `KeStartAllProcessors`, `KiInitMachineDependent`, `NtSetLdtEntries`.
+
+Look suspicious, but the C is empty or a stub too: `MmpCloseSection`, `EngUnmapFontFileFD`,
+`IntDestroyPrimarySurface`, `STROBJ_vEnumStart`; `HalSendNMI` is the uniprocessor arm.
+
 ### Owed work (moved from closed docs)
 - [ ] **SMP leftovers** *(archive/smp-bringup-quest, closed 2026-12-05)*: arm64
   install-smoke needs a two-disk virtio/NVMe layout; ~~arm64 AP-local vtimer arming (the M5c
