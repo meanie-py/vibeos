@@ -62,7 +62,6 @@ pub unsafe extern "C" fn __int2c() {
 }
 
 extern "C" {
-    fn RtlStringCchPrintfW(pszDest: *mut u16, cchDest: usize, pszFormat: *const u16, ...) -> NTSTATUS;
 }
 
 // Private DISK_DETECT_INFO struct (file-local to geometry.c — not the public DISK_DETECTION_INFO).
@@ -458,7 +457,7 @@ pub unsafe extern "system" fn DiskScanBusDetectInfo(
         );
 
         let fmt_percent_d: &[u16] = &[0x0025, 0x0064, 0x0000];
-        status = RtlStringCchPrintfW(
+        status = strsafe_rust::RtlStringCchPrintfW!(
             core::ptr::addr_of_mut!(buffer) as *mut u16,
             buffer.len() - 1,
             fmt_percent_d.as_ptr() as *const u16,
@@ -556,7 +555,7 @@ pub unsafe extern "system" fn DiskScanBusDetectInfo(
                     0x0050, 0x0065, 0x0072, 0x0069, 0x0070, 0x0068, 0x0065,
                     0x0072, 0x0061, 0x006C, 0x0000,
                 ];
-                status = RtlStringCchPrintfW(
+                status = strsafe_rust::RtlStringCchPrintfW!(
                     core::ptr::addr_of_mut!(buffer) as *mut u16,
                     buffer.len() - 1,
                     fmt_percent_d_diskperipheral.as_ptr() as *const u16,
@@ -619,7 +618,7 @@ pub unsafe extern "system" fn DiskScanBusDetectInfo(
                         diskNumber,
                     );
 
-                    status = RtlStringCchPrintfW(
+                    status = strsafe_rust::RtlStringCchPrintfW!(
                         core::ptr::addr_of_mut!(buffer) as *mut u16,
                         buffer.len() - 1,
                         fmt_percent_d.as_ptr() as *const u16,

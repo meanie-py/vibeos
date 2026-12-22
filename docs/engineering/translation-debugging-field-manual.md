@@ -4510,8 +4510,7 @@ oracles. Instances:
   `CSR_API(SrvFoo)` heuristic firing on any SHOUTY name and taking the first PARAMETER'S TYPE as
   the definition (`GDI_ROUND(FLOAT val)` reported `FLOAT`); require the first argument to be a
   bare identifier ended by `,` or `)`. A name provided by a still-compiled C TU is covered
-  whichever language provides it (varargs trampolines such as `acpi_printf_shim.c`'s
-  `AcpiOsPrintf`).
+  whichever language provides it (varargs trampolines in a `rust_varargs_shim.c`).
 - **The BACKWARD audit: did the tree ship everything we PAID for?** `fn_coverage` and
   `export_audit` run C/spec -> Rust, so neither sees paid output that never reached a crate.
   `rustconv bank-audit` runs `.responses` -> tree over both layouts (`manifest.json`, legacy

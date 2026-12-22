@@ -3,7 +3,7 @@
 #   VIBEOS_PAYLOAD=vashim ./vibeos-cli build --arch {arch}
 #   ./vibeos-cli smoke --arch {arch} --payload vashim
 name: vashim
-description: "shlwapi, wldap32, dbgeng, msi C ... entries as va_entry! thunks"
+description: "shlwapi, wldap32, dbgeng, msi and explorer C ... entries as va_entry! thunks"
 
 build_hint: "tools/payloads/vashim/build.sh {arch}"
 

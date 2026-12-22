@@ -90,8 +90,7 @@ SetWindowExStyle(IN HWND hWnd,
 
 /* util.cpp is replaced by Rust (explorer-rust util.rs) — the definitions are
  * #[no_mangle] extern "C", so the declarations must carry C linkage too.
- * FormatMenuString keeps its C-variadic shell in util_vararg.cpp (also
- * extern "C") forwarding to the Rust FormatMenuStringV. */
+ * FormatMenuString is C-variadic: a varargs-rust va_entry! thunk in util.rs. */
 extern "C" {
 
 HMENU
