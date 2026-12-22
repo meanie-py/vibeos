@@ -587,10 +587,21 @@ unsafe fn MiBuildPfnDatabaseFromPageTables() {
 
                             Address = MiPdeToAddress(PointerPde as PMMPTE);
 
+                            // Each valid PTE holds a share of its page table, as amd64 and i386
+                            // count it. Without these the table's count is 1, and erasing one
+                            // loader PTE frees the table while it is still mapped.
+                            let TableFrame = PFN_FROM_PTE(PointerPde as PMMPTE);
+                            let TablePfn = MiGetPfnEntry(TableFrame);
+                            let CountTable = TableFrame <= MmHighestPhysicalPage
+                                && MmIsAddressValid(TablePfn as PVOID) != 0;
+
                             PointerPte = MiAddressToPte(Address);
                             l = 0;
                             while l < PTE_PER_PAGE as ULONG {
                                 if (*PointerPte).valid() {
+                                    if CountTable {
+                                        (*TablePfn).set_share_count((*TablePfn).share_count() + 1);
+                                    }
                                     PageFrameIndex = PFN_FROM_PTE(PointerPte);
                                     if PageFrameIndex <= MmHighestPhysicalPage {
                                         Pfn = MiGetPfnEntry(PageFrameIndex);

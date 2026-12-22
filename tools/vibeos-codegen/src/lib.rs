@@ -1,4 +1,14 @@
 //! Deterministic host-side generators. Rendering is shared with drift checks.
+/// The checkout this process serves when a command is given no `--root`. tools/codegen names it.
+/// The compile-time path is only for a binary run straight from cargo: worktrees share built
+/// copies, and there it names whichever one compiled this, so a command that fell back to it
+/// would read and write another lane's files.
+pub fn checkout() -> std::path::PathBuf {
+    match std::env::var_os("VIBEOS_CODEGEN_CHECKOUT") {
+        Some(root) => root.into(),
+        None => std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."),
+    }
+}
 pub mod asm;
 pub mod baseaddress;
 pub mod cargo_units;
