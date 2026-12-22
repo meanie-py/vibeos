@@ -2,11 +2,11 @@
  *
  * Explorer puts the taskbar at the bottom while a window covers the whole monitor, which takes
  * its topmost state away. Nothing gave it back, so one full-screen window left every later
- * window able to cover the taskbar. The desktop window covers the monitor too, and must not
- * count as one: it is what becomes active when the last window goes.
+ * window able to cover the taskbar.
  *
  * "closed" destroys the full-screen window, "minimized" minimizes it. Explorer looks for
- * full-screen windows on a one-second timer, hence the waits.
+ * full-screen windows on a one-second timer, hence the waits. "desktop" brings the desktop
+ * window to the front, which must not send the taskbar down.
  */
 #include <windows.h>
 
@@ -84,6 +84,8 @@ int main(void)
     RegisterClassA(&cls);
     ok = run("closed", 0);
     ok &= run("minimized", 1);
+    /* The desktop window covers the monitor as well, but it is not a full-screen program. */
+    ok &= wait_topmost("desktop", "in front", 1, GetShellWindow());
     DbgPrint("[TRAYTOP] done VERDICT=%s\n", ok ? "PASS" : "FAIL");
     return !ok;
 }
