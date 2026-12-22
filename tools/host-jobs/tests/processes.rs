@@ -183,6 +183,29 @@ fn a_waiting_wide_job_keeps_freed_slots_from_the_jobs_behind_it() {
     f.release("wide", &mut wide);
     f.wait("late");
     f.release("late", &mut late);
+    // The record says what each waited for, and what the hold cost: two or three slots for as
+    // long as `wide` waited, and at least one that `late` wanted.
+    let metrics = fs::read_to_string(f.0.join("job-metrics.jsonl")).unwrap();
+    let field = |line: &str, key: &str| -> u64 {
+        let rest = line.split(&format!("\"{key}\":")).nth(1).unwrap_or_else(|| panic!("{key}: {line}"));
+        rest[..rest.find([',', '}']).unwrap()].parse().unwrap()
+    };
+    let of = |name: &str| {
+        metrics.lines().find(|l| l.contains(&format!("{name}.width"))).unwrap_or_else(|| panic!("{metrics}"))
+    };
+    let (w, l) = (of("wide"), of("late"));
+    let held = field(w, "held_ms");
+    assert!(held >= 300, "{w}");
+    assert!(field(w, "held_slot_ms") >= 2 * held, "{w}");
+    assert!(field(w, "held_wanted_slot_ms") >= 150, "{w}");
+    assert!(field(l, "behind_wide_hold") >= 300, "{l}");
+    assert!(field(l, "cpus_full") >= 100, "wide's own run is not a hold: {l}");
+    // The reasons add up to the queue time, less the moment between grant and start.
+    let reasons = w.split("\"wait_ms\":{").nth(1).unwrap().split('}').next().unwrap();
+    let total: u64 = reasons.split(',').map(|kv| kv.rsplit(':').next().unwrap().parse::<u64>().unwrap()).sum();
+    let queued = field(w, "queue_ms");
+    assert!(total <= queued && queued - total < 1_500, "{total} of {queued}: {w}");
+    assert!(!of("a").contains("held_ms"), "a job that never held says nothing: {}", of("a"));
 }
 #[test]
 fn an_edge_tags_its_children_so_its_cache_workers_are_measured() {
