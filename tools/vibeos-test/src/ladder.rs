@@ -371,7 +371,7 @@ pub fn winetest_check(
         if required {
             return Ok(json!({"classification":"LADDER_FAIL","salient":[
                 "user32_winetest.exe is not in the media's syswow64, so the WoW64 winetests did not run",
-                "build it into the i386 test tree with `./vibeos-cli build --arch i386 --test-tree --winetests user32` (needs GNU windres: binutils-mingw-w64), then rebuild amd64",
+                format!("build it into the i386 test tree with `./vibeos-cli build --arch i386 --test-tree --winetests {}` (needs GNU windres: binutils-mingw-w64), then rebuild amd64", crate::gate_child::wow64_suites(repo).unwrap_or_else(|_| "user32".into())),
                 format!("baseline: {}", path.display()),
             ]}));
         }

@@ -3532,6 +3532,25 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   close this, then run them with `characterize.py --arch amd64`. **Done when:** that many sweeps
   reach `done`, or a fresh serial of a wedge reopens the hunt.
 
+  **2026-12-21: REOPENED, and one instance EXPLAINED from a live guest** (research;
+  20261221-194426-v0OJPD, wow64-wine on f113383bc7f, ONE vCPU, `user32 monitor`). It is not a
+  lost wakeup or timeout. The sweeper is past the child wait and the 15 s pump join, inside
+  `CloseHandle(rd)`: IopCloseFile waits, with no timeout, for the pipe FILE_OBJECT's Lock, which
+  the sweeper's own pump holds while its ReadFile waits for data. The read never ends because a
+  process the test left behind (pid 1956, `user32_winetest`) is still alive; that it holds the
+  pipe's write end is inferred. sweep.c now never closes a pipe under a pending read: it prints
+  `[APITEST-SWEEP] ORPHAN`, dumps and kills what was left, and fails the subtest.
+  **Still open, the OS bug:** pid 1956 never finished kernel32's PROCESS_ATTACH. Its only thread
+  waits for an LPC reply that does not come.
+  **Not explained, no dump:** 20261221-165628-IwxiJy (`class`, 2 vCPUs) and master's
+  20261221-194333-cB92CS (`input`, 2 vCPUs) stop at the same line. Do not assume the same cause.
+  A stall now ends the lane after 5 minutes (`progress_stall_secs`), and `hang-cpustate.txt`
+  lists every thread with its state, wait objects, timer and run-queue place
+  (`vibeos-test/src/thread_dump.rs`); `VIBEOS_HOLD_ON_HANG=<secs>` keeps the VM. Evidence, with
+  the guest's RAM: `~/vibeos-rust-staging/research/wow64-native-compare-20261221/`.
+  **Owner:** research. **Next:** follow pid 1956's LPC message in that RAM image: queued on
+  csrss's port, held by a blocked csrss thread, or answered with the reply lost.
+
   The previous entry here claimed the cluster was a 120s `WaitForSingleObject` failing to
   expire, and unified it with the winlogon hang as one kernel bug. **One isolated boot
   with the quarantine disarmed refuted it**, and the refutation was one command away the
