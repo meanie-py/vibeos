@@ -1,22 +1,7 @@
-/* cnt-rust scanf trampoline — the irreducible C half.
- *
- * Rust cannot DEFINE a C-variadic function on stable (the c_variadic
- * feature is nightly; this project's discipline is "declare, never
- * define" variadics). The genuine ReactOS scanf.c is itself a thin
- * `va_start; vsscanf_l(...); va_end` shell over the engine — this file
- * is exactly that shell. It owns va_start/va_end and hands the live
- * `va_list*` to the Rust engine half (cnt_v*scanf in cabi/manual.rs).
- *
- * `cnt_va_next_ptr` performs one `va_arg(*ap, void*)`: every scanf
- * assignment target is a pointer, so the variadic ABI slot is uniform
- * regardless of the pointee type — the Rust side does the typed store.
- * The engine invokes it at the exact per-directive point the genuine
- * scanf.h calls va_arg, keeping the va_list in lockstep.
- *
- * Phase 1 provides sscanf/swscanf; Phase 3 adds _snscanf/_snwscanf.
- * Kernel cmake wiring of this .c is the (deferred, like every other
- * cnt-rust symbol) cohabitation step; today cnt-difftest's build.rs
- * compiles it for the host differential.
+/* The public scanf family for cnt-difftest's Linux host, over cnt-rust's engine halves
+ * (cnt_v*scanf, cabi/manual.rs). No OS image compiles this: on Windows targets the same
+ * functions are va_entry! thunks in cabi/manual.rs. The SysV va_list is a struct, which only a
+ * C compiler can start and step.
  */
 #include <stdarg.h>
 #include <stddef.h> /* size_t */

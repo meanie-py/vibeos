@@ -188,6 +188,19 @@ impl Linker {
         out
     }
 
+    fn recipe_path(&self, target: &str) -> PathBuf {
+        self.repo_root.join(format!(
+            "sdk/lib/rust/reactos-link/clibs/{}/{target}.recipe",
+            self.arch.name
+        ))
+    }
+
+    /// `target` has a committed recipe and it lists no source.
+    pub(crate) fn recipe_is_empty(&self, target: &str) -> bool {
+        let path = self.recipe_path(target);
+        path.is_file() && parse_recipe(&path).is_empty()
+    }
+
     /// `lib<target>.a` from the committed recipe of a shared cmake C library, for a build
     /// with no cmake: what `replay_target` replays from compile_commands.json otherwise.
     pub(crate) fn compile_recipe(&self, target: &str, ar: &Path) -> PathBuf {
@@ -203,10 +216,7 @@ impl Linker {
         only: Option<&Vec<String>>,
         ar: &Path,
     ) -> PathBuf {
-        let rpath = self.repo_root.join(format!(
-            "sdk/lib/rust/reactos-link/clibs/{}/{target}.recipe",
-            self.arch.name
-        ));
+        let rpath = self.recipe_path(target);
         let mut lines = parse_recipe(&rpath);
         let tag = if let Some(only) = only {
             let listed = |src: &str| {
