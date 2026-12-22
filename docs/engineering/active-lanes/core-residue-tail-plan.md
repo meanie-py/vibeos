@@ -200,8 +200,7 @@ Next: the per-piece queue (CRT math/printf leftovers, sehtest, then the owed ite
   `va_*`, at most one call and a return. Control flow, a second call, arithmetic, compound
   assignment or a numeric table fails the survey, like an unclassified source. All 229 pass.
   Seven hand-named shims that predate the naming convention are listed in
-  `HAND_NAMED_PLUMBING`, each with its reason, instead of being renamed (scanf_trampoline.c
-  alone is in five cargo cells). sehtest now sits under Tests (the 2026-12-12 decision had
+  `HAND_NAMED_PLUMBING`, each with its reason, instead of being renamed. sehtest now sits under Tests (the 2026-12-12 decision had
   never reached the tool), and sdk/include/asm/genincdata.c under Host tools (only
   native-geninc reads it). Core: 267 TUs / 108,135 lines -> 258 / 107,514. Left out on
   purpose: ole32 rpcss_seh.c / stubmanager_seh.c have real control flow around their guard

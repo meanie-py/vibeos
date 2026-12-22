@@ -52,32 +52,33 @@ pub unsafe extern "C" fn _set_invalid_parameter_handler(handler: usize) -> usize
 // ===================================================================
 // scanf family — sscanf/swscanf/_snscanf/_snwscanf.
 //
-// The public symbols are irreducibly C-variadic and Rust cannot DEFINE
-// a variadic fn on stable (the `c_variadic` feature is nightly; this
-// project's discipline is "declare, never define" variadics). So a
-// tiny C trampoline (src/cabi/scanf_trampoline.c) owns `va_start`/
-// `va_end` and calls these non-variadic Rust entry points with a
-// `va_list*` (opaque `*mut c_void` here — never dereferenced in Rust).
-// Each assignment target is fetched via the C helper `cnt_va_next_ptr`
-// (one `va_arg(*ap, void*)` — every scanf target is a pointer, so the
-// ABI slot is uniform) at the EXACT per-directive point the genuine
-// scanf.h does its `va_arg`. This mirrors genuine scanf.c, which is
-// itself a 4-line `va_start; vsscanf_l(); va_end` shell over the
-// engine. All 4 (cnt_vsscanf/cnt_vswscanf/cnt_vsnscanf/cnt_vsnwscanf)
-// are present; the trampoline provides the matching sscanf/swscanf/
-// _snscanf/_snwscanf.
+// The engine halves below take a pointer to the caller's `va_list`, and fetch each assignment
+// target with `cnt_va_next_ptr` at the exact per-directive point where scanf.h does its
+// `va_arg`: every target is a pointer, so the slot is uniform.
+//
+// On Windows targets the public `...` functions are the varargs-rust `va_entry!` thunks at the
+// end of this section. cnt-difftest's Linux host keeps them in C, with `cnt_va_next_ptr`
+// (cnt-difftest/refstub/scanf_trampoline.c): the SysV `va_list` is a struct.
 // ===================================================================
 
 // No longer `float`-gated: the engine + this cabi half are no-SSE-safe
 // (the float synth in store_float is pure f64 arithmetic + a memory
 // store — no by-value f64 register return), so scanf is the Rust
-// provider on ALL 3 arches (i386 included). libcntpr.cmake compiles
-// scanf_trampoline.c and REMOVE_ITEMs the C scanf.c — Rust owns
-// sscanf/swscanf/_snscanf/_snwscanf in the kernel.
+// provider on ALL 3 arches (i386 included).
 use crate::core_rs::scanf::{scanf_engine, IntWidth, Sink, TargetKind};
 
+/// `void *cnt_va_next_ptr(va_list *ap)` — one `va_arg(*ap, void*)`. A Windows `va_list` is a
+/// pointer to the next slot.
+#[cfg(windows)]
+#[inline]
+unsafe fn cnt_va_next_ptr(ap: *mut core::ffi::c_void) -> *mut core::ffi::c_void {
+    let ap = ap as *mut *const *mut core::ffi::c_void;
+    let p = **ap;
+    *ap = (*ap).add(1);
+    p
+}
+#[cfg(not(windows))]
 extern "C" {
-    /// `void *cnt_va_next_ptr(va_list *ap)` — one `va_arg(*ap, void*)`.
     fn cnt_va_next_ptr(ap: *mut core::ffi::c_void) -> *mut core::ffi::c_void;
 }
 
@@ -280,6 +281,39 @@ pub unsafe extern "C" fn cnt_vsnwscanf(
     let format = super::wcstr_slice(fmt);
     let mut sink = VaSink::new(ap, false);
     scanf_engine::<u16, _>(input, true, format, &mut sink)
+}
+
+/// `sscanf` and its siblings. `&mut ap` is the `va_list *` the engine halves take.
+#[cfg(windows)]
+mod scanf_shells {
+    use super::*;
+    use varargs_rust::va_entry;
+
+    // int sscanf(const char *str, const char *format, ...)
+    va_entry!(sscanf => |a| -> i32 {
+        let mut ap = a.va(2);
+        cnt_vsscanf(a.get(0) as _, a.get(1) as _, &mut ap as *mut _ as _)
+    });
+    // int sscanf_s(const char *str, const char *format, ...)
+    va_entry!(sscanf_s => |a| -> i32 {
+        let mut ap = a.va(2);
+        cnt_vsscanf_s(a.get(0) as _, a.get(1) as _, &mut ap as *mut _ as _)
+    });
+    // int swscanf(const wchar_t *str, const wchar_t *format, ...)
+    va_entry!(swscanf => |a| -> i32 {
+        let mut ap = a.va(2);
+        cnt_vswscanf(a.get(0) as _, a.get(1) as _, &mut ap as *mut _ as _)
+    });
+    // int _snscanf(const char *input, size_t length, const char *format, ...)
+    va_entry!(_snscanf => |a| -> i32 {
+        let mut ap = a.va(3);
+        cnt_vsnscanf(a.get(0) as _, a.get(1), a.get(2) as _, &mut ap as *mut _ as _)
+    });
+    // int _snwscanf(const wchar_t *input, size_t length, const wchar_t *format, ...)
+    va_entry!(_snwscanf => |a| -> i32 {
+        let mut ap = a.va(3);
+        cnt_vsnwscanf(a.get(0) as _, a.get(1), a.get(2) as _, &mut ap as *mut _ as _)
+    });
 }
 
 // ===================================================================

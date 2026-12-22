@@ -50,15 +50,7 @@ fn main() {
         // compiler-builtins-mem.
         .rust_lib("cport-rust", &[], true)
         .rust_lib("cnt-rust-lib", cnt_feats, true)
-        // ZERO cmake .a: liblibcntpr.a DROPPED. kdgdb formats GDB packets with
-        // sprintf/_snprintf, and its scanf path needs cnt_va_next_ptr — the three
-        // symbols it pulled from liblibcntpr. sprintf/_snprintf are cnt-rust-lib's
-        // (cabi/printf_shells.rs va_entry! thunks over the Rust engine, 2026-12-10);
-        // only the scanf va_arg helper stays a C shim (stdarg/stddef only).
-        .c_shims(&[
-            "sdk/lib/rust/cnt-rust/src/cabi/scanf_trampoline.c",
-        ])
-        .c_shim_flags(&["-DCRT_PRINTF_HEADERLESS"])
+        // No C and no cmake .a: sprintf/_snprintf are cnt-rust-lib's (cabi/printf_shells.rs).
         .import_lib("ntoskrnl/ntoskrnl.spec", "ntoskrnl.exe", "ntoskrnl")
         .import_lib("hal/hal.spec", "hal.dll", "hal")
         .rc("drivers/base/kdgdb/kdgdb.rc", rc_includes, rc_flags, rc_defines)

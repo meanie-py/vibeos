@@ -17,7 +17,9 @@
  *
  * Suite list: %SystemRoot%\bin\apitest-suites.txt, one exe name per line
  * ('#' comments; `set NAME=VALUE` sets the environment of the children after it;
- * `timeout SUITE.exe SECONDS` replaces the per-subtest timeout for that suite).
+ * `timeout SUITE.exe SECONDS` replaces the per-subtest timeout for that suite, as a hard
+ * limit). Without one, a test past its limit is killed once it has printed nothing for a
+ * minute; one that still prints may go on to SLOW_CAP_MS.
  * DERIVED at build time from the staged binaries, never
  * hand-maintained -- ExPushLock sat unrun for the length of a whole merge
  * because the kmtest list is committed and nothing reconciles it against the
@@ -356,6 +358,10 @@ static DWORD wait_watching(HANDLE h, DWORD ms)
 }
 
 #define PER_SUBTEST_TIMEOUT_MS (120u * 1000u)
+/* The clock alone cannot tell a hung test from a slow one: user32's msg, sysparams and win were
+ * killed at 120s while printing, and then skipped as hangs for two days. */
+#define QUIET_MS               (60u * 1000u)
+#define SLOW_CAP_MS            (600u * 1000u)
 #define MAX_TIMEOUTS           32
 #define ENUMERATE_TIMEOUT_MS   (60u * 1000u)
 #define PIPE_BUF_BYTES       4096
@@ -390,6 +396,7 @@ struct pump_ctx
      * test and is running it, not listing names. Its lines go to the serial as they arrive, so
      * a timeout or a crash keeps everything printed before it. */
     int Running;
+    volatile DWORD LastOutput; /* GetTickCount() of the last read that brought output */
 };
 
 static void take_line(struct pump_ctx *ctx, const char *line)
@@ -456,6 +463,7 @@ static DWORD WINAPI pump(LPVOID param)
     while (ReadFile(ctx->Read, buf, sizeof(buf), &got, NULL) && got > 0)
     {
         DWORD i;
+        ctx->LastOutput = GetTickCount();
         for (i = 0; i < got; ++i)
         {
             char c = buf[i];
@@ -550,8 +558,22 @@ static void load_child_cwd(const char *bindir)
     emit("[APITEST-SWEEP] child cwd=TEMP=%s%s\n", g_child_cwd, g_stage_exe ? " (exe staged)" : "");
 }
 
-/* How long the last run_child took, for the exit lines. */
-static DWORD g_child_ms;
+/* How long the last run_child took, for the exit lines, and how long the child had been silent
+ * when it was killed, for the timeout ones. */
+static DWORD g_child_ms, g_child_quiet_ms;
+
+/* The end of a TIMEOUT line: whether what was killed looked hung or slow. */
+static const char *kill_reason(void)
+{
+    static char text[64];
+
+    if (g_child_quiet_ms < QUIET_MS)
+        return "still printing";
+    _snprintf(text, sizeof(text), "silent for %lus", (unsigned long)(g_child_quiet_ms / 1000u));
+    return text;
+}
+
+static int has_timeout(const char *suite);
 
 static int run_child(const char *bindir, const char *suite, const char *arg,
                      struct pump_ctx *ctx, DWORD timeout_ms)
@@ -677,6 +699,7 @@ static int run_child(const char *bindir, const char *suite, const char *arg,
     {
         *own = *ctx;
         own->Read = rd;
+        own->LastOutput = start;
         thread = CreateThread(NULL, 0, pump, own, 0, NULL);
     }
 
@@ -695,6 +718,24 @@ static int run_child(const char *bindir, const char *suite, const char *arg,
         }
         if (wait == WAIT_TIMEOUT)
             wait = wait_watching(pi.hProcess, at && at < timeout_ms ? timeout_ms - at : timeout_ms);
+    }
+    g_child_quiet_ms = GetTickCount() - (own ? own->LastOutput : start);
+    /* Past the limit but printing: slow, so let it go on. Not a listing that never ends, and
+     * not a suite whose limit the list set. */
+    if (wait == WAIT_TIMEOUT && own && thread && !has_timeout(suite) && (!own->Capture || own->Running))
+    {
+        DWORD spent = GetTickCount() - start;
+        while (wait == WAIT_TIMEOUT && g_child_quiet_ms < QUIET_MS && spent < SLOW_CAP_MS)
+        {
+            DWORD quiet_left = QUIET_MS - g_child_quiet_ms, cap_left = SLOW_CAP_MS - spent;
+            /* Every round, at most QUIET_MS apart: a payload's progress_stall_secs takes silence
+             * on this prefix for a stuck sweeper. */
+            emit("[APITEST-SWEEP] slow %s: still printing at %lus, going on to %lus at most\n", suite,
+                 (unsigned long)(spent / 1000u), (unsigned long)(SLOW_CAP_MS / 1000u));
+            wait = wait_watching(pi.hProcess, quiet_left < cap_left ? quiet_left : cap_left);
+            spent = GetTickCount() - start;
+            g_child_quiet_ms = GetTickCount() - own->LastOutput;
+        }
     }
     if (wait == WAIT_TIMEOUT)
     {
@@ -757,9 +798,22 @@ static struct
 {
     char Suite[MAX_SUBTEST_NAME];
     DWORD Ms;
+    int Explicit;   /* Ms came from a `timeout` line, not from `sample` making the entry */
     DWORD SampleMs; /* `sample <suite.exe> <seconds>`: dump the tree then, without killing it */
 } Timeouts[MAX_TIMEOUTS];
 static int TimeoutCount;
+
+static int has_timeout(const char *suite)
+{
+    int i;
+
+    for (i = 0; i < TimeoutCount; ++i)
+    {
+        if (_stricmp(Timeouts[i].Suite, suite) == 0)
+            return Timeouts[i].Explicit;
+    }
+    return 0;
+}
 
 static DWORD subtest_timeout_ms(const char *suite)
 {
@@ -811,13 +865,17 @@ static int set_timeout_or_sample(const char *args, int sample)
     {
         ++TimeoutCount;
         Timeouts[i].Ms = PER_SUBTEST_TIMEOUT_MS;
+        Timeouts[i].Explicit = 0;
         Timeouts[i].SampleMs = 0;
     }
     _snprintf(Timeouts[i].Suite, sizeof(Timeouts[i].Suite), "%s", suite);
     if (sample)
         Timeouts[i].SampleMs = (DWORD)(secs * 1000ul);
     else
+    {
         Timeouts[i].Ms = (DWORD)(secs * 1000ul);
+        Timeouts[i].Explicit = 1;
+    }
     return 1;
 }
 
@@ -889,8 +947,8 @@ static void run_one_subtest(const char *bindir, const char *suite, const char *s
     else if (rc == -2)
     {
         ++*timeouts;
-        emit("[APITEST-SWEEP] TIMEOUT %s %s (%lus) - terminated\n",
-                 suite, subtest, (unsigned long)(subtest_timeout_ms(suite) / 1000u));
+        emit("[APITEST-SWEEP] TIMEOUT %s %s (%lus) - terminated, %s\n",
+                 suite, subtest, (unsigned long)(g_child_ms / 1000u), kill_reason());
     }
     else
         emit("[APITEST-SWEEP] exit %s %s code=%d ms=%lu\n", suite, subtest, rc, g_child_ms);
@@ -930,8 +988,8 @@ static void run_suite(const char *bindir, const char *suite,
     {
         ++*launched;
         ++*timeouts;
-        emit("[APITEST-SWEEP] TIMEOUT %s (single test, %lus) - terminated\n",
-                 suite, (unsigned long)(enumerate_timeout_ms(suite) / 1000u));
+        emit("[APITEST-SWEEP] TIMEOUT %s (single test, %lus) - terminated, %s\n",
+                 suite, (unsigned long)(g_child_ms / 1000u), kill_reason());
         return;
     }
     if (rc == -2)
@@ -992,8 +1050,8 @@ static void run_suite(const char *bindir, const char *suite,
         else if (rc == -2)
         {
             ++*timeouts;
-            emit("[APITEST-SWEEP] TIMEOUT %s %s (%lus) - terminated\n",
-                     suite, names[i], (unsigned long)(subtest_timeout_ms(suite) / 1000u));
+            emit("[APITEST-SWEEP] TIMEOUT %s %s (%lus) - terminated, %s\n",
+                     suite, names[i], (unsigned long)(g_child_ms / 1000u), kill_reason());
         }
         else
             emit("[APITEST-SWEEP] exit %s %s code=%d ms=%lu\n", suite, names[i], rc, g_child_ms);

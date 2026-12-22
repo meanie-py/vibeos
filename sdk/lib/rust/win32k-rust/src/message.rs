@@ -2661,7 +2661,9 @@ unsafe fn co_IntSendMessageWithCallBack(
                     hWnd,
                     Msg,
                     CompletionCallbackContext,
-                    Result.try_into().unwrap(),
+                    // An LRESULT is signed and Result holds its bits: the callback receives
+                    // the window's answer unchanged.
+                    Result as LRESULT,
                 );
             }
         }

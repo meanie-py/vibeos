@@ -21,6 +21,8 @@ ExInterlocked
 EtwActivity
 EtwProvider
 ExPool2
+WmiTraceMessage
+SscanfS
 ExPools
 ExPushLock
 # QUARANTINED 2026-07-12 (i386 sweep 2): BUGCHECK 0x1E (0xc0000005) at
