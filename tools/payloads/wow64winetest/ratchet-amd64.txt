@@ -7,12 +7,17 @@
 # smoke:amd64's ladder (tools/conformance-baseline/amd64/wow64-winetest.txt).
 #
 # `crash` rows: subtests that die before printing their summary. Any other subtest that does so
-# fails the payload (payload.rs, grade_crashes). Remove a row when its subtest finishes. What is
-# known of each: docs/product/vibeos-roadmap.md, "One 32-bit winetest subtest dies".
-crash oledlg_winetest.exe main
+# fails the payload (payload.rs, grade_crashes). There are none since 2026-12-22; what the last
+# eight were: docs/product/known-bugs-closed.md, "Eight 32-bit winetest subtests died".
+#
+# 2026-12-22, 20261222-073133-ZhlLvS, with SysWOW64 carrying the whole 32-bit user mode: inetmib1
+# and oledlg `main` join (their DLLs were missing). shcore leaves: it used to exit 0 by running
+# no test, and now runs 226 with 4 failures, as natively. wmiutils `path` leaves too: it exits 0
+# with 0 tests run (its COM class has no 32-bit registration), so its PASS proves nothing.
 result activeds_winetest.exe activeds
 result credui_winetest.exe credui
 result hlink_winetest.exe browse_ctx
+result inetmib1_winetest.exe main
 result jsproxy_winetest.exe jsproxy
 result msrle32_winetest.exe msrle
 result mstask_winetest.exe task
@@ -21,8 +26,8 @@ result mstask_winetest.exe task_trigger
 result msxml3_winetest.exe xmlparser
 result msxml3_winetest.exe xmlview
 result ntdsapi_winetest.exe ntdsapi
+result oledlg_winetest.exe main
 result pdh_winetest.exe pdh
-result shcore_winetest.exe shcore
 result sxs_winetest.exe name
 result sxs_winetest.exe sxs
 result twain_32_winetest.exe dsm
@@ -35,6 +40,5 @@ result user32_winetest.exe resource
 result user32_winetest.exe static
 result user32_winetest.exe uitools
 result user32_winetest.exe wsprintf
-result wmiutils_winetest.exe path
 result wtsapi32_winetest.exe wtsapi
 result xinput1_3_winetest.exe xinput

@@ -1403,6 +1403,14 @@ The committed home for open bugs (was: agent MEMORY.md, which other agents never
 Field-manual § pointers hold the full writeups. **Update on state change.**
 Each open entry ends with its owner, plan, next step and done-criterion.
 
+- **i386 `d3d8thk.dll` cannot bind: every export forwards to `_gdi32.DdEntryN` (OPEN, filed
+  2026-12-22 by research).** spec2def writes the .def's forwarders undecorated
+  (`OsThunkD3dContextCreate=gdi32.DdEntry1`) and i386 lld prefixes the whole target with `_`, so
+  its exports name a DLL that does not exist (`llvm-objdump -p
+  build-i386/dll/directx/d3d8thk/d3d8thk.dll`). `tools/fex/wow64-no-twin.txt` keeps it out of
+  SysWOW64 meanwhile. **Owner:** upstream-sync (DirectX). **Plan:** this entry. **Next:** try
+  `build-infra fix-lld-forwarding`, the post-link fix other i386 DLLs use. **Done when:** the
+  forwards read `gdi32.DdEntryN` and the no-twin line is gone.
 - **i386: services.exe dies of a loader-lock deadlock after `MmMdl` drains memory (OPEN, seen
   once, filed 2026-12-21 by fex).** Conformance `20261221-093028-GvPhrQ` (`39310caa38a`, smp 2):
   at 480 s, in the boot's only sweep, services.exe (pid 236) raised 0xC0000194
@@ -1430,20 +1438,6 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   **Owner:** smp-bringup (cause and fix), fex (this entry). **Plan:** branch `mm-balancer-lock`.
   **Next:** the kmtest on amd64, then the i386 runs. **Done when:** the fix has landed and 20
   `MmMdl` runs on i386 leave services.exe alive.
-
-- **One 32-bit winetest subtest dies before it finishes (OPEN, filed 2026-12-21 by fex; eight
-  then).** It is the `crash` row of `tools/payloads/wow64winetest/ratchet-amd64.txt`, which the
-  payload's crash check (`vibeos-test/src/payload.rs`, `grade_crashes`) lets through.
-  `oledlg main` (WoW64 only): SysWOW64 has no oledlg.dll, so its import is never bound and the test
-  jumps to 0x7990. research's `syswow64-full` adds it.
-
-  Of the others, the four msxml3 subtests finish (`20261222-054450-V34eFF`), `msrle32 msrle` passes
-  (`20261222-071940-eMqTEv`) and so do mstask's three (`20261222-085508-rTzH7x`). `user32 input`
-  took the boot down with a 0x7F in 3 of 14 full runs (`VNIQwJ`, `QLFnlM`, `sdcvi4`); that 0x7F was
-  never symbolised. With `790194a001f` rpi-bringup's loop of it no longer crashes or stalls (6 of 6
-  boots; 0 of 3 finished before). The stall's cause was never found; it has not recurred.
-  **Owner:** research. **Plan:** this entry. **Next:** land `syswow64-full`. **Done when:** `oledlg`
-  prints its summary line and its `crash` row is gone.
 
 - **win32k keeps no reference on the input desktop (OPEN, from reading the code, filed 2026-12-22
   by rpi-bringup).** `NtUserSwitchDesktop` stores the desktop in `gpdeskInputDesktop` and in the
