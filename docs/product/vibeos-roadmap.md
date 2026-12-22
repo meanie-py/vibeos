@@ -3634,6 +3634,13 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   -022741-b3Ym9U); with `quiet: true` in the payload, 40 runs failed none and had none refused
   (-025105-6i1QHo, -025539-wllTZY). The tour still runs in plain smokes, and `--payload constorm`
   covers the csrss console hang that these busy boots used to hit by accident.
+- **`user32 menu` in the wow64-wine lane sometimes hits the 120 s limit (OPEN, 2026-12-22).**
+  Killed there in 20261221-171605-fL059M and 20261221-194426-v0OJPD. It finished in every run where
+  it came before `input` (7-14 failures) and, with `wow64-csr-trace` cutting the LPC log, in three
+  after it (11-12). With `quiet: true` it finished in both runs that got that far (16 failures,
+  20261222-030924-WEKSqE, -032033-HEdgeU). So load is the likely cause: the LPC trace, or winlogon's
+  applet tour. Which one is not shown, and no run was on a quiet host. **Owner:** fex. **Next:** if
+  it times out again with both gone, run it alone on a quiet host.
 - **ONE-vCPU STARVATION: new processes start up to 98 s late (2026-12-21, OPEN).** With six
   processes looping AllocConsole/FreeConsole at `--smp 1` (`--payload constorm`), later ones do
   not reach their first line for 20-98 s, and the parent's own 20 s timer fires as late. Those
