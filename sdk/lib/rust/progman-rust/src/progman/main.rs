@@ -276,8 +276,8 @@ pub unsafe extern "C" fn PrintString_v(szStr: LPCWSTR, ap_list: *mut ::core::ffi
 }
 
 extern "C" {
-    // The C-variadic entry is a trampoline in rust_varargs_shim.c (stable Rust
-    // cannot define one); it `va_start`s and calls `PrintString_v` above.
+    // The C-variadic entry is a va_entry! thunk in src/va_entries.rs (stable Rust
+    // cannot define one); it lays out the va_list and calls `PrintString_v` above.
     pub fn PrintString(szStr: LPCWSTR, ...);
 }
 
@@ -295,8 +295,8 @@ pub unsafe extern "C" fn PrintResourceString_v(mut uID: UINT, ap_list: *mut ::co
 }
 
 extern "C" {
-    // The C-variadic entry is a trampoline in rust_varargs_shim.c (stable Rust
-    // cannot define one); it `va_start`s and calls `PrintResourceString_v` above.
+    // The C-variadic entry is a va_entry! thunk in src/va_entries.rs (stable Rust
+    // cannot define one); it lays out the va_list and calls `PrintResourceString_v` above.
     pub fn PrintResourceString(uID: UINT, ...);
 }
 

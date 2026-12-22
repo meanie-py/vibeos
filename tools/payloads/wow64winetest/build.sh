@@ -12,12 +12,17 @@ set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$HERE/../../.." && pwd)"
 A="${1:?usage: build.sh <arch>}"
-SUITES=user32
+SUITES=$(grep -v '^\s*#' "$HERE/suites.txt" | grep -v '^\s*$' | paste -sd,)
 # Subtests that hang under WoW64 today: each ran into the sweep's 120 s kill on the first gate
 # that ran this lane (20261220-195317-kk5Kc4), so they cost 6 minutes and graded nothing.
 # Owed in x64-primary-plan.md (P2 status); drop a line here once its subtest finishes.
 SKIP=(user32:msg user32:sysparams user32:win)
 TREE="$ROOT/build-i386-tests"
+# Each suite needs its staging line; without one the sweep would list an exe that isn't there.
+for s in ${SUITES//,/ }; do
+    grep -qF "build-i386-tests/modules/rostests/winetests/$s/${s}_winetest.exe" "$HERE/payload.yaml" \
+        || { echo "[wow64winetest] suites.txt lists $s but payload.yaml stages no ${s}_winetest.exe" >&2; exit 1; }
+done
 FIX="./vibeos-cli build --arch i386 --test-tree --winetests $SUITES"
 for s in ${SUITES//,/ }; do
     EXE="$TREE/modules/rostests/winetests/$s/${s}_winetest.exe"

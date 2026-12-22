@@ -183,7 +183,7 @@ unsafe fn IntIsBroadcastHwnd(hWnd: HWND) -> BOOL {
     (hWnd == HWND_BROADCAST as HWND || hWnd == HWND_TOPMOST) as BOOL
 }
 #[inline(always)]
-unsafe fn IsCallProcHandle(lpWndProc: WNDPROC) -> BOOL {
+fn IsCallProcHandle(lpWndProc: WNDPROC) -> BOOL {
     let v = lpWndProc.map(|f| f as usize).unwrap_or(0);
     ((v & 0xFFFF0000) == 0xFFFF0000) as BOOL
 }
@@ -2233,12 +2233,7 @@ pub unsafe extern "C" fn co_UserSetParent(hWndChild: HWND, hWndNewParent: HWND) 
 }
 
 unsafe fn co_UserSetParent_impl(hWndChild: HWND, hWndNewParent: HWND) -> HWND {
-    let mut Wnd: PWND = core::ptr::null_mut();
-    let mut WndParent: PWND;
-    let WndOldParent: PWND;
     let mut hWndOldParent: HWND = core::ptr::null_mut();
-    let mut Ref: USER_REFERENCE_ENTRY = core::mem::zeroed();
-    let mut ParentRef: USER_REFERENCE_ENTRY = core::mem::zeroed();
 
     if IntIsBroadcastHwnd(hWndChild) != 0 || IntIsBroadcastHwnd(hWndNewParent) != 0 {
         EngSetLastError(ERROR_INVALID_PARAMETER);
@@ -2250,28 +2245,27 @@ unsafe fn co_UserSetParent_impl(hWndChild: HWND, hWndNewParent: HWND) -> HWND {
         return core::ptr::null_mut();
     }
 
-    if !hWndNewParent.is_null() {
-        WndParent = UserGetWindowObject(hWndNewParent);
-        if WndParent.is_null() {
-            return core::ptr::null_mut();
-        }
-    } else {
-        WndParent = UserGetWindowObject(IntGetDesktopWindow());
-        if WndParent.is_null() {
-            return core::ptr::null_mut();
-        }
-    }
-
-    Wnd = UserGetWindowObject(hWndChild);
-    if Wnd.is_null() {
+    let parent_handle = if hWndNewParent.is_null() { IntGetDesktopWindow() } else { hWndNewParent };
+    let parent = UserGetWindowObject(parent_handle);
+    let Some(parent_ref) = core::ptr::NonNull::new(parent as PVOID) else {
         return core::ptr::null_mut();
-    }
+    };
+    let child = UserGetWindowObject(hWndChild);
+    let Some(child_ref) = core::ptr::NonNull::new(child as PVOID) else {
+        return core::ptr::null_mut();
+    };
 
-    UserRefObjectCo(Wnd as PVOID, core::ptr::addr_of_mut!(Ref));
-    UserRefObjectCo(WndParent as PVOID, core::ptr::addr_of_mut!(ParentRef));
-    WndOldParent = co_IntSetParent(Wnd, WndParent);
-    UserDerefObjectCo(WndParent as PVOID);
-    UserDerefObjectCo(Wnd as PVOID);
+    // Thread rundown is LIFO. Release the new parent before the child.
+    // The returned old parent carries its own separate reference.
+    let WndOldParent = crate::scoped::with_window(
+        hWndChild, child_ref, core::mem::zeroed(), UserRefObjectCo, UserDerefObjectCo,
+        |_| {
+            crate::scoped::with_window(
+                parent_handle, parent_ref, core::mem::zeroed(), UserRefObjectCo, UserDerefObjectCo,
+                |_| co_IntSetParent(child, parent),
+            )
+        },
+    );
 
     if !WndOldParent.is_null() {
         hWndOldParent = UserHMGetHandle(WndOldParent as PVOID);
@@ -4109,7 +4103,6 @@ pub unsafe extern "system" fn NtUserCreateWindowEx(
 
 fastcall_fn! {
 unsafe fn IntDestroyOwnedWindows(Window: PWND) {
-    let mut Ref: USER_REFERENCE_ENTRY = core::mem::zeroed();
 
     let List = IntWinListOwnedPopups(Window);
     if List.is_null() {
@@ -4118,17 +4111,19 @@ unsafe fn IntDestroyOwnedWindows(Window: PWND) {
 
     let mut phWnd = List;
     while !(*phWnd).is_null() {
-        let pWnd = ValidateHwndNoErr(*phWnd);
-        if pWnd.is_null() {
+        let handle = *phWnd;
+        let pWnd = ValidateHwndNoErr(handle);
+        let Some(original) = core::ptr::NonNull::new(pWnd as PVOID) else {
             phWnd = phWnd.add(1);
             continue;
-        }
+        };
 
         WndSetOwner(pWnd, core::ptr::null_mut());
         if IntWndBelongsToThread(pWnd, PsGetCurrentThreadWin32Thread() as PTHREADINFO) != 0 {
-            UserRefObjectCo(pWnd as PVOID, core::ptr::addr_of_mut!(Ref));
-            co_UserDestroyWindow(pWnd as PVOID);
-            UserDerefObjectCo(pWnd as PVOID);
+            crate::scoped::with_window(
+                handle, original, core::mem::zeroed(), UserRefObjectCo, UserDerefObjectCo,
+                |_| co_UserDestroyWindow(pWnd as PVOID),
+            );
         } else {
             ERR!("IntWndBelongsToThread(0x%p) is FALSE, ignoring.\n", pWnd);
         }
@@ -4311,15 +4306,15 @@ unsafe extern "C" fn co_UserDestroyWindow(Object: PVOID) -> BOOLEAN {
 pub unsafe extern "system" fn NtUserDestroyWindow(Wnd: HWND) -> BOOLEAN {
     let Window: PWND;
     let mut ret: BOOLEAN = 0u8;
-    let mut Ref: USER_REFERENCE_ENTRY = core::mem::zeroed();
 
     UserEnterExclusive();
 
     Window = UserGetWindowObject(Wnd);
-    if !Window.is_null() {
-        UserRefObjectCo(Window as PVOID, &mut Ref);
-        ret = co_UserDestroyWindow(Window as PVOID);
-        UserDerefObjectCo(Window as PVOID);
+    if let Some(original) = core::ptr::NonNull::new(Window as PVOID) {
+        ret = crate::scoped::with_window(
+            Wnd, original, core::mem::zeroed(), UserRefObjectCo, UserDerefObjectCo,
+            |_| co_UserDestroyWindow(Window as PVOID),
+        );
     }
 
     UserLeave();

@@ -4067,13 +4067,13 @@ pub unsafe extern "system" fn NtUserSetWindowPos(
     let mut Window: PWND;
     let pWndIA: PWND;
     let mut ret: BOOL = 0;
-    let mut Ref: USER_REFERENCE_ENTRY = core::mem::zeroed();
 
     UserEnterExclusive();
 
     'Exit: {
         Window = UserGetWindowObject(hWnd);
-        if Window.is_null() || UserIsDesktopWindow(Window) != 0 || UserIsMessageWindow(Window) != 0 {
+        let Some(original) = core::ptr::NonNull::new(Window) else { break 'Exit; };
+        if UserIsDesktopWindow(Window) != 0 || UserIsMessageWindow(Window) != 0 {
             break 'Exit;
         }
 
@@ -4116,9 +4116,10 @@ pub unsafe extern "system" fn NtUserSetWindowPos(
             }
         }
 
-        UserRefObjectCo(Window, &mut Ref);
-        ret = co_WinPosSetWindowPos(Window, hWndInsertAfter, X, Y, cx, cy, uFlags) as BOOL;
-        UserDerefObjectCo(Window);
+        ret = crate::scoped::with_window(
+            hWnd, original, core::mem::zeroed(), UserRefObjectCo, UserDerefObjectCo,
+            |_| co_WinPosSetWindowPos(Window, hWndInsertAfter, X, Y, cx, cy, uFlags) as BOOL,
+        );
     }
 
     UserLeave();
@@ -4186,14 +4187,14 @@ pub unsafe extern "system" fn NtUserSetInternalWindowPos(
     let mut rect: RECT = core::mem::zeroed();
     let mut pt: POINT = core::mem::zeroed();
     let mut Ret: BOOL = 0;
-    let mut Ref: USER_REFERENCE_ENTRY = core::mem::zeroed();
     let mut Status: NTSTATUS;
 
     UserEnterExclusive();
 
     'exit: {
         Wnd = UserGetWindowObject(hwnd);
-        if Wnd.is_null() || UserIsDesktopWindow(Wnd) != 0 || UserIsMessageWindow(Wnd) != 0 {
+        let Some(original) = core::ptr::NonNull::new(Wnd) else { break 'exit; };
+        if UserIsDesktopWindow(Wnd) != 0 || UserIsMessageWindow(Wnd) != 0 {
             break 'exit;
         }
 
@@ -4250,9 +4251,10 @@ pub unsafe extern "system" fn NtUserSetInternalWindowPos(
             wndpl.rcNormalPosition = core::mem::transmute_copy(&rect);
         }
 
-        UserRefObjectCo(Wnd, core::ptr::addr_of_mut!(Ref));
-        IntSetWindowPlacement(Wnd, core::ptr::addr_of_mut!(wndpl), flags);
-        UserDerefObjectCo(Wnd);
+        crate::scoped::with_window(
+            hwnd, original, core::mem::zeroed(), UserRefObjectCo, UserDerefObjectCo,
+            |_| IntSetWindowPlacement(Wnd, core::ptr::addr_of_mut!(wndpl), flags),
+        );
         Ret = 1;
     }
 
@@ -4274,14 +4276,14 @@ pub unsafe extern "system" fn NtUserSetInternalWindowPos(
     let mut rect: RECT = core::mem::zeroed();
     let mut pt: POINT = core::mem::zeroed();
     let mut Ret: BOOL = 0;
-    let mut Ref: USER_REFERENCE_ENTRY = core::mem::zeroed();
     let mut Status: NTSTATUS;
 
     UserEnterExclusive();
 
     'exit: {
         Wnd = UserGetWindowObject(hwnd);
-        if Wnd.is_null() || UserIsDesktopWindow(Wnd) != 0 || UserIsMessageWindow(Wnd) != 0 {
+        let Some(original) = core::ptr::NonNull::new(Wnd) else { break 'exit; };
+        if UserIsDesktopWindow(Wnd) != 0 || UserIsMessageWindow(Wnd) != 0 {
             break 'exit;
         }
 
@@ -4338,9 +4340,10 @@ pub unsafe extern "system" fn NtUserSetInternalWindowPos(
             wndpl.rcNormalPosition = core::mem::transmute(rect);
         }
 
-        UserRefObjectCo(Wnd, core::ptr::addr_of_mut!(Ref));
-        IntSetWindowPlacement(Wnd, core::ptr::addr_of_mut!(wndpl), flags);
-        UserDerefObjectCo(Wnd);
+        crate::scoped::with_window(
+            hwnd, original, core::mem::zeroed(), UserRefObjectCo, UserDerefObjectCo,
+            |_| IntSetWindowPlacement(Wnd, core::ptr::addr_of_mut!(wndpl), flags),
+        );
         Ret = 1;
     }
 
@@ -4353,7 +4356,6 @@ pub unsafe extern "system" fn NtUserSetWindowPlacement(hWnd: HWND, lpwndpl: *mut
     let mut Safepl: WINDOWPLACEMENT = core::mem::zeroed();
     let mut Flags: UINT;
     let mut Ret: BOOL = 0;
-    let mut Ref: USER_REFERENCE_ENTRY = core::mem::zeroed();
 
     UserEnterExclusive();
 
@@ -4389,15 +4391,16 @@ pub unsafe extern "system" fn NtUserSetWindowPlacement(hWnd: HWND, lpwndpl: *mut
         }
 
         Wnd = UserGetWindowObject(hWnd);
-        if Wnd.is_null() {
-            break 'exit;
-        }
+        let Some(original) = core::ptr::NonNull::new(Wnd) else { break 'exit; };
 
-        UserRefObjectCo(Wnd, &mut Ref);
-        if UserIsDesktopWindow(Wnd) == 0 && UserIsMessageWindow(Wnd) == 0 {
-            Ret = IntSetWindowPlacement(Wnd, &mut Safepl, Flags);
-        }
-        UserDerefObjectCo(Wnd);
+        crate::scoped::with_window(
+            hWnd, original, core::mem::zeroed(), UserRefObjectCo, UserDerefObjectCo,
+            |_| {
+                if UserIsDesktopWindow(Wnd) == 0 && UserIsMessageWindow(Wnd) == 0 {
+                    Ret = IntSetWindowPlacement(Wnd, &mut Safepl, Flags);
+                }
+            },
+        );
     }
 
     UserLeave();
@@ -4408,13 +4411,13 @@ pub unsafe extern "system" fn NtUserShowWindowAsync(hWnd: HWND, nCmdShow: LONG) 
     let Window: PWND;
     let Result: LRESULT;
     let mut ret: BOOL = 0;
-    let mut Ref: USER_REFERENCE_ENTRY = core::mem::zeroed();
 
     UserEnterExclusive();
 
     'exit: {
         Window = UserGetWindowObject(hWnd);
-        if Window.is_null() || UserIsDesktopWindow(Window) != 0 || UserIsMessageWindow(Window) != 0 {
+        let Some(original) = core::ptr::NonNull::new(Window) else { break 'exit; };
+        if UserIsDesktopWindow(Window) != 0 || UserIsMessageWindow(Window) != 0 {
             break 'exit;
         }
 
@@ -4423,9 +4426,10 @@ pub unsafe extern "system" fn NtUserShowWindowAsync(hWnd: HWND, nCmdShow: LONG) 
             break 'exit;
         }
 
-        UserRefObjectCo(Window, &mut Ref);
-        Result = co_IntSendMessageNoWait(hWnd, WM_ASYNC_SHOWWINDOW, nCmdShow as WPARAM, 0);
-        UserDerefObjectCo(Window);
+        Result = crate::scoped::with_window(
+            hWnd, original, core::mem::zeroed(), UserRefObjectCo, UserDerefObjectCo,
+            |_| co_IntSendMessageNoWait(hWnd, WM_ASYNC_SHOWWINDOW, nCmdShow as WPARAM, 0),
+        );
         if Result != -1 && Result != 0 {
             ret = 1;
         }
@@ -4441,14 +4445,13 @@ type LONG = i32;
 pub unsafe extern "system" fn NtUserShowWindow(hWnd: HWND, nCmdShow: LONG) -> BOOL {
     let mut Window: PWND;
     let mut ret: BOOL = 0;
-    let mut Ref: USER_REFERENCE_ENTRY = core::mem::zeroed();
 
     UserEnterExclusive();
 
     'exit: {
         Window = UserGetWindowObject(hWnd);
-        if Window.is_null()
-            || UserIsDesktopWindow(Window) != 0
+        let Some(original) = core::ptr::NonNull::new(Window) else { break 'exit; };
+        if UserIsDesktopWindow(Window) != 0
             || UserIsMessageWindow(Window) != 0
         {
             break 'exit;
@@ -4459,9 +4462,10 @@ pub unsafe extern "system" fn NtUserShowWindow(hWnd: HWND, nCmdShow: LONG) -> BO
             break 'exit;
         }
 
-        UserRefObjectCo(Window, &mut Ref);
-        ret = co_WinPosShowWindow(Window, nCmdShow) as BOOL;
-        UserDerefObjectCo(Window);
+        ret = crate::scoped::with_window(
+            hWnd, original, core::mem::zeroed(), UserRefObjectCo, UserDerefObjectCo,
+            |_| co_WinPosShowWindow(Window, nCmdShow) as BOOL,
+        );
     }
 
     UserLeave();

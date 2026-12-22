@@ -249,6 +249,23 @@ struct STI32 {
     WaitReason: u32,
     PadPadAlignment: u32,
 }
+/// Class 57's thread record: class 5's, then StackBase, StackLimit, Win32StartAddress, TebBase
+/// and three reserved words (extypes.h SYSTEM_EXTENDED_THREAD_INFORMATION).
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct STIX64 {
+    Thread: STI64,
+    Extra: [u64; 7],
+}
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct STIX32 {
+    Thread: STI32,
+    Extra: [u32; 7],
+    Padding: u32,
+}
+const _: () = assert!(core::mem::size_of::<STIX64>() == 0x88); // extypes.h C_ASSERT, _WIN64
+const _: () = assert!(core::mem::size_of::<STIX32>() == 0x60); // extypes.h C_ASSERT, !_WIN64
 const _: () = assert!(core::mem::size_of::<SPI32>() == 0xB8); // extypes.h C_ASSERT, !_WIN64
 const _: () = assert!(core::mem::size_of::<STI32>() == 0x40); // extypes.h C_ASSERT, !_WIN64
 const _: () = assert!(core::mem::size_of::<SPI64>() == 0x100);
@@ -256,12 +273,17 @@ const _: () = assert!(core::mem::size_of::<STI64>() == 0x50);
 const _: () = assert!(core::mem::offset_of!(SPI64, UniqueProcessId) == 0x50);
 const _: () = assert!(core::mem::offset_of!(SPI32, UniqueProcessId) == 0x44);
 
-/// Converts the 64-bit class-5 list at `src` (`src_len` bytes, as the kernel returned it) into
+/// Converts the 64-bit class-5 list (class 57 if `extended`) at `src` (`src_len` bytes, as the kernel returned it) into
 /// the 32-bit layout at `dst`, whose guest address is `dst_base`. Each record is followed by
 /// its threads and then its image name, 8-byte aligned, as the 32-bit kernel lays them out.
 /// Returns the bytes the 32-bit list needs; nothing past `dst_len` is written, so a short
 /// buffer still learns the size it needs.
-unsafe fn Wow64pProcessInfoTo32(src: *const u8, src_len: usize, dst: *mut u8, dst_len: usize, dst_base: u32) -> usize {
+unsafe fn Wow64pProcessInfoTo32(src: *const u8, src_len: usize, dst: *mut u8, dst_len: usize, dst_base: u32, extended: bool) -> usize {
+    let (thread64, thread32) = if extended {
+        (core::mem::size_of::<STIX64>(), core::mem::size_of::<STIX32>())
+    } else {
+        (core::mem::size_of::<STI64>(), core::mem::size_of::<STI32>())
+    };
     let mut at = 0usize; // offset in src
     let mut out = 0usize; // offset in dst
     let mut prev: Option<usize> = None;
@@ -272,7 +294,7 @@ unsafe fn Wow64pProcessInfoTo32(src: *const u8, src_len: usize, dst: *mut u8, ds
         let p: SPI64 = core::ptr::read_unaligned(src.add(at) as *const SPI64);
         let threads = p.NumberOfThreads as usize;
         let name_bytes = p.ImageNameMaximumLength.max(p.ImageNameLength) as usize;
-        let rec = core::mem::size_of::<SPI32>() + threads * core::mem::size_of::<STI32>();
+        let rec = core::mem::size_of::<SPI32>() + threads * thread32;
         let total = (rec + name_bytes + 7) & !7;
         if out + total <= dst_len {
             if let Some(pr) = prev {
@@ -311,8 +333,8 @@ unsafe fn Wow64pProcessInfoTo32(src: *const u8, src_len: usize, dst: *mut u8, ds
             };
             core::ptr::write_unaligned(dst.add(out) as *mut SPI32, q);
             for t in 0..threads {
-                let ts = at + core::mem::size_of::<SPI64>() + t * core::mem::size_of::<STI64>();
-                if ts + core::mem::size_of::<STI64>() > src_len {
+                let ts = at + core::mem::size_of::<SPI64>() + t * thread64;
+                if ts + thread64 > src_len {
                     break;
                 }
                 let s: STI64 = core::ptr::read_unaligned(src.add(ts) as *const STI64);
@@ -331,8 +353,15 @@ unsafe fn Wow64pProcessInfoTo32(src: *const u8, src_len: usize, dst: *mut u8, ds
                     WaitReason: s.WaitReason,
                     PadPadAlignment: 0,
                 };
-                let td = out + core::mem::size_of::<SPI32>() + t * core::mem::size_of::<STI32>();
-                core::ptr::write_unaligned(dst.add(td) as *mut STI32, d);
+                let td = out + core::mem::size_of::<SPI32>() + t * thread32;
+                if extended {
+                    // Addresses are cut to 32 bits, as StartAddress is.
+                    let x: STIX64 = core::ptr::read_unaligned(src.add(ts) as *const STIX64);
+                    let x = STIX32 { Thread: d, Extra: x.Extra.map(|v| v as u32), Padding: 0 };
+                    core::ptr::write_unaligned(dst.add(td) as *mut STIX32, x);
+                } else {
+                    core::ptr::write_unaligned(dst.add(td) as *mut STI32, d);
+                }
             }
             if p.ImageNameBuffer != 0 && name_bytes != 0 {
                 // The kernel's name points into the same 64-bit buffer.
@@ -1739,8 +1768,8 @@ unsafe extern "C" fn Wow64Manual_NtQuerySystemInformation(a: *mut ULONG) -> NTST
         }
         return St;
     }
-    if Class == 5 as ULONG {
-        // SystemProcessInformation: query the 64-bit list, then lay it out for the caller.
+    if Class == 5 as ULONG || Class == 57 as ULONG {
+        // System(Extended)ProcessInformation: query the 64-bit list, then lay it out for the caller.
         let mut Size64: ULONG = Len32.max(0x4000).saturating_mul(2);
         loop {
             let Tmp = Wow64pIoctlAlloc(Size64 as SIZE_T) as *mut u8;
@@ -1764,6 +1793,7 @@ unsafe extern "C" fn Wow64Manual_NtQuerySystemInformation(a: *mut ULONG) -> NTST
                 Buf32 as *mut u8,
                 if Buf32.is_null() { 0 } else { Len32 as usize },
                 Buf32 as ULONG_PTR as u32,
+                Class == 57 as ULONG,
             );
             Wow64pIoctlFree(Tmp as PVOID);
             if !RetLen32.is_null() {
@@ -3574,6 +3604,57 @@ unsafe extern "C" fn Wow64Manual_NtSetInformationProcess(a: *mut ULONG) -> NTSTA
         Wow64SetExecuteFlags(*(Buf32 as *mut ULONG));
     }
     return St;
+}
+
+/// Three classes set a pointer-sized value, which a 32-bit caller passes in 4 bytes and the
+/// 64-bit kernel takes only in 8: the affinity mask, the impersonation token (a handle, so
+/// sign-extended) and the Win32 start address. The other classes are the same for both.
+unsafe extern "C" fn Wow64Manual_NtSetInformationThread(a: *mut ULONG) -> NTSTATUS {
+    const THREAD_AFFINITY_MASK: ULONG = 4;
+    const THREAD_IMPERSONATION_TOKEN: ULONG = 5;
+    const THREAD_QUERY_SET_WIN32_START_ADDRESS: ULONG = 9;
+
+    let Some(args) = capture_args::<4>(a) else {
+        return INVALID_GUEST_FRAME;
+    };
+    let Thread: HANDLE = widen_handle(args[0]) as HANDLE;
+    let Class: ULONG = args[1];
+    let Buf32: PVOID = args[2] as ULONG_PTR as PVOID;
+    let Len32: ULONG = args[3];
+
+    if !matches!(Class, THREAD_AFFINITY_MASK | THREAD_IMPERSONATION_TOKEN | THREAD_QUERY_SET_WIN32_START_ADDRESS) {
+        return NtSetInformationThread(Thread, Class, Buf32, Len32);
+    }
+    // Windows 11's 32-bit layer wants exactly 4 bytes for the mask, but takes any longer
+    // buffer for the other two and reads its first 4.
+    let Word = core::mem::size_of::<ULONG>() as ULONG;
+    if Len32 < Word || (Class == THREAD_AFFINITY_MASK && Len32 != Word) {
+        return 0xC0000004u32 as NTSTATUS; // STATUS_INFO_LENGTH_MISMATCH
+    }
+
+    // Read through the kernel, so a bad pointer is an error status here too.
+    let mut Value32: ULONG = 0;
+    if NtReadVirtualMemory(
+        -1isize as HANDLE,
+        Buf32,
+        core::ptr::addr_of_mut!(Value32) as PVOID,
+        core::mem::size_of::<ULONG>() as _,
+        core::ptr::null_mut(),
+    ) < 0
+    {
+        return 0xC0000005u32 as NTSTATUS; // STATUS_ACCESS_VIOLATION
+    }
+    let mut Value64: ULONG_PTR = if Class == THREAD_IMPERSONATION_TOKEN {
+        widen_handle(Value32) as ULONG_PTR
+    } else {
+        Value32 as ULONG_PTR
+    };
+    NtSetInformationThread(
+        Thread,
+        Class,
+        core::ptr::addr_of_mut!(Value64) as PVOID,
+        core::mem::size_of::<ULONG_PTR>() as ULONG,
+    )
 }
 
 unsafe extern "C" fn Wow64pCsrNarrowSysInfo(D32: *mut u8, S64: *const u8) {
@@ -7425,8 +7506,6 @@ unsafe extern "C" fn Wow64Manual_NtRequestWaitReplyPort(a: *mut ULONG) -> NTSTAT
     let mut CapBackLen: ULONG = 0 as ULONG;
     let mut Cap32Orig: ULONG = 0 as ULONG;
     let mut Info32Orig: ULONG = 0 as ULONG;
-    let mut IsCreateThread: i32 = 0 as i32;
-    let mut IsCreateProcess: i32 = 0 as i32;
     /* The generated layout row this request was widened by, and the connecting server's
      * connection-info row; the reply narrows by the same rows. */
     let mut TableApi: Option<&'static CsrLayout> = None;
@@ -7608,121 +7687,15 @@ unsafe extern "C" fn Wow64Manual_NtRequestWaitReplyPort(a: *mut ULONG) -> NTSTAT
                     Info32 as ULONGLONG,
                 );
             }
-        } else if Api == WOW64_CSRAPI_BASEP_CREATEPROCESS as ULONG
-            && Data32Len >= WOW64_BCP32_SIZE as ULONG
-        {
-            /* BASE_CREATE_PROCESS -- the message CreateProcess sends basesrv
-             * once the child and its initial thread exist. It opens with
-             * HANDLE, HANDLE, _CLIENT_ID, i.e. FOUR pointer-width fields in a
-             * row, so the verbatim copy handed basesrv a ProcessHandle and a
-             * ClientId assembled from the wrong words and it answered
-             * c0000008; the guest reported CreateProcessW err 0x6
-             * (ERROR_INVALID_HANDLE). Identical failure to BASEP_CREATETHREAD
-             * below, one struct larger.
-             *
-             * Offsets MEASURED, not derived -- offsetof() dumps from the real
-             * basemsg.h structs built with the llvm-mingw i686 and x86_64
-             * targets. The control on that measurement is sizeof: 140/96 on
-             * i386 and 232/160 on amd64, which is exactly what the tree
-             * already asserts in ntdll-sys/src/size_check_{i386,amd64}.rs, so
-             * a bad transcription would have shown up as a size mismatch
-             * rather than as quietly wrong offsets.
-             *
-             *   field                  i386    amd64
-             *   ProcessHandle          0x00    0x00
-             *   ThreadHandle           0x04    0x08
-             *   ClientId.UniqueProcess 0x08    0x10
-             *   ClientId.UniqueThread  0x0c    0x18
-             *   CreationFlags          0x10    0x20
-             *   VdmBinaryType          0x14    0x24
-             *   VdmTask                0x18    0x28
-             *   hVDM                   0x1c    0x30
-             *   Sxs                    0x20    0x38
-             *   PebAddressNative       0x80    0xd8
-             *   PebAddressWow64        0x84    0xe0
-             *   ProcessorArchitecture  0x88    0xe4
-             *   sizeof                 0x8c    0xe8
-             *
-             * ProcessHandle is NOT purely a handle: kernel32 packs up to two
-             * flag bits into its low bits (AddToHandle/RemoveFromHandle) and
-             * BaseSrvCreateProcess reads them back out as `Handle & 3` before
-             * masking. Zero-extension preserves them, which is the only
-             * reason the naive widening is right here.
-             *
-             * Sxs is the one field NOT marshalled. BaseSrvCreateProcess never
-             * reads it -- the SxS work belongs to a different API
-             * (BaseSrvSxsCreateActivationContext) -- so widening thirty fields
-             * including four UNICODE_STRINGs whose Buffers are guest pointers
-             * would buy nothing today. It is ZEROED rather than left as
-             * whatever the verbatim copy put there, and the guest is told when
-             * it mattered, so the day the server starts reading it this
-             * announces itself instead of going quiet. */
-            IsCreateProcess = 1 as i32;
-
-            /* Zero first: every byte the server might read is then either a
-             * field written below or a deliberate zero, never leftover. */
-            Wow64pZeroBytes(
-                (B64).offset(WOW64_CSRMSG_BODY64_DATA as isize),
-                WOW64_BCP64_SIZE as u32,
-            );
-
-            WOW64_BCP_WIDEN!(B32, B64, 0x00, 0x00); /* ProcessHandle (+ flag bits)   */
-            WOW64_BCP_WIDEN!(B32, B64, 0x04, 0x08); /* ThreadHandle                  */
-            WOW64_BCP_WIDEN!(B32, B64, 0x08, 0x10); /* ClientId.UniqueProcess        */
-            WOW64_BCP_WIDEN!(B32, B64, 0x0c, 0x18); /* ClientId.UniqueThread         */
-            WOW64_BCP_COPY32!(B32, B64, 0x10, 0x20); /* CreationFlags        (ULONG)  */
-            WOW64_BCP_COPY32!(B32, B64, 0x14, 0x24); /* VdmBinaryType        (ULONG)  */
-            WOW64_BCP_COPY32!(B32, B64, 0x18, 0x28); /* VdmTask              (ULONG)  */
-            WOW64_BCP_WIDEN!(B32, B64, 0x1c, 0x30); /* hVDM                          */
-            WOW64_BCP_WIDEN!(B32, B64, 0x80, 0xd8); /* PebAddressNative              */
-            WOW64_BCP_COPY32!(B32, B64, 0x84, 0xe0); /* PebAddressWow64      (ULONG)  */
-            WOW64_BCP_COPY32!(B32, B64, 0x88, 0xe4); /* ProcessorArchitecture(USHORT) */
-
-            if Wow64pCsrGet32(
-                B32,
-                WOW64_CSRMSG_BODY32_DATA + 0x20,
-            ) != 0 as ULONG
-            {
-                DbgPrint(
-                    b"[WOW64] LPC BasepCreateProcess: Sxs.Flags=%08lx is NOT marshalled (basesrv ignores Sxs today) -- if this starts mattering, widen BASE_SXS_CREATEPROCESS_MSG\n\0"
-                        .as_ptr() as *const i8,
-                    Wow64pCsrGet32(B32, WOW64_CSRMSG_BODY32_DATA + 0x20),
-                );
-            }
-
-            (*Req64).u1.s1.DataLength = (WOW64_CSRMSG_BODY64_DATA + WOW64_BCP64_SIZE) as SHORT;
-        } else if Api == WOW64_CSRAPI_BASEP_CREATETHREAD as ULONG
-            && Data32Len >= 12 as ULONG
-        {
-            /* BASE_CREATE_THREAD { HANDLE ThreadHandle; _CLIENT_ID ClientId; } --
-             * three pointer-width fields in a row, so the verbatim copy handed
-             * csrss a ClientId built from the wrong words and it answered
-             * c0000001; the guest reported CreateThread err 0x1f. MEASURED:
-             *   i386   ThreadHandle=0 UniqueProcess=4  UniqueThread=8  sizeof=12
-             *   amd64  ThreadHandle=0 UniqueProcess=8  UniqueThread=16 sizeof=24
-             * These are handle/id VALUES, not guest pointers, so zero-extending
-             * is the whole conversion. */
-            IsCreateThread = 1 as i32;
-            Wow64pCsrPut64(
-                B64,
-                WOW64_CSRMSG_BODY64_DATA + 0,
-                Wow64pCsrGet32(B32, WOW64_CSRMSG_BODY32_DATA + 0) as ULONGLONG,
-            );
-            Wow64pCsrPut64(
-                B64,
-                WOW64_CSRMSG_BODY64_DATA + 8,
-                Wow64pCsrGet32(B32, WOW64_CSRMSG_BODY32_DATA + 4) as ULONGLONG,
-            );
-            Wow64pCsrPut64(
-                B64,
-                WOW64_CSRMSG_BODY64_DATA + 16,
-                Wow64pCsrGet32(B32, WOW64_CSRMSG_BODY32_DATA + 8) as ULONGLONG,
-            );
-            (*Req64).u1.s1.DataLength = (WOW64_CSRMSG_BODY64_DATA + 24) as SHORT;
         } else if let Some(L) = csr_marshal::api(Api).filter(|l| Data32Len >= l.size32 as ULONG) {
-            /* Every other api with a generated layout row: the body is widened field by
-             * field, and each capture pointer re-aimed into a host-layout copy of the
-             * capture buffer. */
+            /* Every api with a generated layout row (tools/codegen csr-layout reads each
+             * server's dispatch table): the body is widened field by field, and each
+             * capture pointer re-aimed into a host-layout copy of the capture buffer.
+             * Two rows that were hand cases, for what they taught:
+             *   BasepCreateProcess's ProcessHandle carries kernel32's flag bits in its low
+             *   bits (BaseSrvCreateProcess reads `Handle & 3`); widening keeps them.
+             *   BasepCreateThread's verbatim copy built ClientId from the wrong words and
+             *   csrss answered c0000001 (CreateThread err 0x1f). */
             TableApi = Some(L);
             let b32 = core::slice::from_raw_parts(
                 B32.offset(WOW64_CSRMSG_BODY32_DATA as isize),
@@ -7783,17 +7756,10 @@ unsafe extern "C" fn Wow64Manual_NtRequestWaitReplyPort(a: *mut ULONG) -> NTSTAT
                 );
             }
         } else {
-            /* A verbatim body copy is CORRECT when the payload holds no
-             * pointer-width field, and shouting about those trains the reader
-             * to ignore the line that matters. Each entry here was read against
-             * its struct, not assumed:
-             *   0x00010003 BasepExitProcess            { UINT uExitCode; }
-             *   0x0001000c BasepSetProcessShutdownParam{ ULONG Level, Flags; }
-             * (reactos/subsys/win/basemsg.h:113, :219) */
-            if Api != 0x00010003 as ULONG
-                && Api != 0x0001000C as ULONG
-                && !csr_marshal::api_is_opaque(Api)
-            {
+            /* Every api in a server's dispatch table has a row, so this is an api no
+             * server lists (vibeos-codegen's `every_dispatched_api_has_a_row` holds the
+             * line), or a stub handler that reads no body (an opaque row). */
+            if !csr_marshal::api_is_opaque(Api) {
                 DbgPrint(
                     b"[WOW64] LPC: api %08lx has NO payload marshaller \xE2\x80\x94 body copied verbatim, fields past CsrCaptureData may be wrong\n\0"
                         .as_ptr() as *const i8,
@@ -7813,11 +7779,11 @@ unsafe extern "C" fn Wow64Manual_NtRequestWaitReplyPort(a: *mut ULONG) -> NTSTAT
     }
 
     if Dropped != 0 {
-        /* csrss would start a HOST thread at these 32-bit addresses (CreateRemoteThread),
-         * so they are withheld: console control events (Ctrl+C, close) are not delivered
-         * to WoW64 guests yet. See the roadmap's CONSRV entry. */
+        /* csrss starts these 32-bit addresses with CreateRemoteThread (console control
+         * events); this process's loader diverts such a thread to a 32-bit guest thread
+         * (ntdll LdrpDivertWow64Thread), so they are forwarded as-is. */
         DbgPrint(
-            b"[WOW64] LPC: api %08lx: withheld %lu guest code address(es) from the server; console control events do not reach WoW64 guests\n\0"
+            b"[WOW64] LPC: api %08lx: forwarded %lu guest code address(es) to the server\n\0"
                 .as_ptr() as *const i8,
             Wow64pCsrGet32(
                 (Req32 as *const u8).add(core::mem::size_of::<WOW64_PORT_MESSAGE32>()),
@@ -7932,42 +7898,6 @@ unsafe extern "C" fn Wow64Manual_NtRequestWaitReplyPort(a: *mut ULONG) -> NTSTAT
                 (R32).offset(WOW64_CSRMSG_BODY32_DATA as isize),
                 (R64).offset(WOW64_CSRMSG_BODY64_DATA as isize),
                 RepData.wrapping_sub(WOW64_CSRMSG_BODY64_DATA as ULONG) as u32,
-            );
-        }
-
-        if IsCreateProcess != 0 {
-            /* basesrv passes &ClientId to CsrCreateProcess by reference, and
-             * the verbatim reply copy above laid 64-bit words into a struct the
-             * guest reads with 32-bit offsets. kernel32 happens to fill
-             * PROCESS_INFORMATION from its OWN local ClientId rather than from
-             * the reply, so nothing reads this today -- narrow it anyway, so
-             * the guest is not left holding a struct that is wrong in a way
-             * only the next reader discovers. */
-            WOW64_BCP_NARROW!(R32, R64, 0x00, 0x00); /* ProcessHandle                 */
-            WOW64_BCP_NARROW!(R32, R64, 0x04, 0x08); /* ThreadHandle                  */
-            WOW64_BCP_NARROW!(R32, R64, 0x08, 0x10); /* ClientId.UniqueProcess        */
-            WOW64_BCP_NARROW!(R32, R64, 0x0c, 0x18); /* ClientId.UniqueThread         */
-            WOW64_BCP_NARROW!(R32, R64, 0x10, 0x20); /* CreationFlags                 */
-            WOW64_BCP_NARROW!(R32, R64, 0x14, 0x24); /* VdmBinaryType                 */
-            WOW64_BCP_NARROW!(R32, R64, 0x18, 0x28); /* VdmTask                       */
-            WOW64_BCP_NARROW!(R32, R64, 0x1c, 0x30); /* hVDM                          */
-        }
-
-        if IsCreateThread != 0 {
-            Wow64pCsrPut32(
-                R32,
-                WOW64_CSRMSG_BODY32_DATA + 0,
-                Wow64pCsrGet32(R64, WOW64_CSRMSG_BODY64_DATA + 0),
-            );
-            Wow64pCsrPut32(
-                R32,
-                WOW64_CSRMSG_BODY32_DATA + 4,
-                Wow64pCsrGet32(R64, WOW64_CSRMSG_BODY64_DATA + 8),
-            );
-            Wow64pCsrPut32(
-                R32,
-                WOW64_CSRMSG_BODY32_DATA + 8,
-                Wow64pCsrGet32(R64, WOW64_CSRMSG_BODY64_DATA + 16),
             );
         }
 
@@ -8920,7 +8850,7 @@ unsafe extern "C" fn Wow64Manual_NtSetSystemInformation(a: *mut ULONG) -> NTSTAT
     );
 }
 
-unsafe extern "C" fn Wow64pMcLParamIsPayload(mut FNID: ULONG) -> ::core::ffi::c_int {
+extern "C" fn Wow64pMcLParamIsPayload(mut FNID: ULONG) -> ::core::ffi::c_int {
     return (FNID == WOW64_MC_FNID_SENDMESSAGE as ULONG
         || FNID == WOW64_MC_FNID_SENDMESSAGEFF as ULONG
         || FNID == WOW64_MC_FNID_SENDMESSAGEWTOOPTION as ULONG
@@ -9555,11 +9485,30 @@ unsafe extern "C" fn Wow64Manual_NtUserSendInput(a: *mut ULONG) -> NTSTATUS {
 }
 
 unsafe extern "C" fn Wow64Manual_NtUserInitializeClientPfnArrays(a: *mut ULONG) -> NTSTATUS {
+    unsafe extern "system" {
+        fn NtUserInitializeClientPfnArrays(
+            pfnClientA: PVOID,
+            pfnClientW: PVOID,
+            pfnClientWorker: PVOID,
+            hmodUser: PVOID,
+        ) -> NTSTATUS;
+    }
     static mut Announced: ::core::ffi::c_int = 0;
     Wow64pPfnMapSetGuest(
         *a.offset(0 as isize),
         *a.offset(1 as isize),
     );
+    // win32k still needs the guest's user32 base (4th argument): it owns the system
+    // classes of this process. Null tables tell it that only the module is meant.
+    let Status = NtUserInitializeClientPfnArrays(
+        core::ptr::null_mut(),
+        core::ptr::null_mut(),
+        core::ptr::null_mut(),
+        *a.offset(3 as isize) as ULONG_PTR as PVOID,
+    );
+    if Status < 0 {
+        return Status;
+    }
     if Announced == 0 {
         Announced = 1 as ::core::ffi::c_int;
         DbgPrint(b"[WOW64] NtUserInitializeClientPfnArrays: INTERCEPTED - guest 32-bit PFNCLIENT arrays are never installed into the GLOBAL gpsi callback table (they would be read at host width and corrupt it for native processes). Guest callbacks go through the WoW64 callback bridge.\n\0".as_ptr() as *const i8);
@@ -10240,6 +10189,15 @@ unsafe extern "C" fn Wow64pCreateForeignThread(
         return St;
     }
 
+    let StackReserve = if ITeb32.is_null() {
+        crate::wow64::wow64::Wow64pForeignStackReserve(0, 0)
+    } else {
+        crate::wow64::wow64::Wow64pForeignStackReserve(
+            *(ITeb32.offset(WOW64_ITEB32_STACKBASE as isize) as *mut ULONG),
+            *(ITeb32.offset(WOW64_ITEB32_ALLOCBASE as isize) as *mut ULONG),
+        )
+    };
+
     /* StartAddress is never reached; RtlExitUserThread is named so that if
      * that assumption is ever wrong the thread exits instead of running
      * whatever is at the address. */
@@ -10248,7 +10206,7 @@ unsafe extern "C" fn Wow64pCreateForeignThread(
         core::ptr::null_mut(),
         CreateSuspended,
         0 as ULONG,
-        0 as SIZE_T,
+        StackReserve,
         0 as SIZE_T,
         core::mem::transmute::<*mut c_void, _>((RtlExitUserThread as usize) as PVOID),
         core::ptr::null_mut(),
@@ -10585,6 +10543,9 @@ pub unsafe extern "C" fn Wow64ManualDispatch(Name: *const ::core::ffi::c_char, A
     }
     if Wow64pStrEq(Name, b"NtSetInformationProcess\0" as *const u8 as *const ::core::ffi::c_char) != 0 {
         return Wow64Manual_NtSetInformationProcess(Arguments);
+    }
+    if Wow64pStrEq(Name, b"NtSetInformationThread\0" as *const u8 as *const ::core::ffi::c_char) != 0 {
+        return Wow64Manual_NtSetInformationThread(Arguments);
     }
     if Wow64pStrEq(Name, b"NtOpenFile\0" as *const u8 as *const ::core::ffi::c_char) != 0 {
         return Wow64Manual_NtOpenFile(Arguments);

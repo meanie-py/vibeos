@@ -184,6 +184,11 @@ def difftest(args, repo: Path) -> int:
     if cases and (only is None or len(only) != 1 or len(set(cases)) != len(cases)):
         print("--case requires exactly one --only crate and distinct exact case names")
         return 2
+    if (getattr(args, "arch", None) or "host") != "host":
+        # The i686 port's scope (`i686 = true`) lives in the native door only; refuse rather
+        # than grade the host and report it as i686.
+        print("--arch i686/all needs the native door (unset VIBEOS_DIFFTEST_DOOR)")
+        return 2
     run = Run("difftest", "host")
     # The oracle's own inputs first — see check_generated. A stale generated header
     # makes every row over its TU suspect, and the harnesses still run afterwards so

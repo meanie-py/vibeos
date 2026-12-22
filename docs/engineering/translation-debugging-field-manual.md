@@ -349,14 +349,20 @@ controls MANGLING; `WINAPI` controls the CONVENTION; read both.
 
 ### On a 32-bit HOST harness, `extern "system"` and `extern "stdcall"` stop agreeing
 `"system"` is stdcall only on 32-bit **Windows**; on `i686-unknown-linux-gnu` it is cdecl, while
-an explicit `extern "stdcall"` is honoured on x86 whatever the OS. In a 32-bit host harness the
-graded exports are `extern "system"` (cdecl there) while `msvcrt-sys`'s Win32 imports are
-`extern "stdcall"`. **Symptom:** a harness stand-in written cdecl for a stdcall import leaves 4
-bytes on the stack per call and the `ret` jumps to a stack-resident value — SIGSEGV with the PC
-*inside* the stack, no symbol. **Fix:** give the reference prelude two spellings, `__stdcall`
-defined AWAY for the graded exports and an explicit `__attribute__((stdcall))` for imports, and
-take each import's convention from the `-sys` crate, not the name. A stub that never returns
-(an abort) is exempt.
+an explicit `extern "stdcall"` is honoured on x86 whatever the OS. A harness's C stand-ins
+define WINAPI away (cdecl), so every binding a host harness calls must say `"system"`.
+**Symptom:** a stand-in with the other convention leaves 4 bytes per argument on the stack, and
+a later `ret` jumps to a stack-resident value: SIGSEGV with the PC *inside* the stack, no
+symbol, often in an unrelated function (`_tzset` at startup, via `GetTimeZoneInformation`). A
+frame-pointer epilogue can also repair `esp` and hide the bug, so a green run proves nothing.
+**Fix:** `msvcrt-sys/generate_bindings.py` writes bindgen's `extern "stdcall"` as `"system"`
+(the same ABI on the product target), and Rust-side callbacks (`_beginthread` trampolines,
+console handlers, `EnumSystemLocales` procs) say `"system"` too. Only an ABI that is stdcall
+on every OS (`_adj_fdiv_*`) keeps `"stdcall"`. A stub that never returns (an abort) is exempt.
+The same harness port found the layout twin of this bug: rustc aligns `i64`/`f64` to 4 on i686
+Linux but Windows aligns them to 8, so the generator gives i386 records `align(8)` plus explicit
+`__win32_pad_*` fields (`win32_align64`). The C reference pins the Windows layout with
+`__attribute__((aligned(8)))`.
 
 **The ABI-normalization passes REFUSE these crates.** `normalize_island_abi.py` and
 `collapse_abi_twins.py` rest on "`system` IS stdcall on x86", false on the host target, so both
@@ -4498,8 +4504,7 @@ oracles. Instances:
   `CSR_API(SrvFoo)` heuristic firing on any SHOUTY name and taking the first PARAMETER'S TYPE as
   the definition (`GDI_ROUND(FLOAT val)` reported `FLOAT`); require the first argument to be a
   bare identifier ended by `,` or `)`. A name provided by a still-compiled C TU is covered
-  whichever language provides it (varargs trampolines such as `acpi_printf_shim.c`'s
-  `AcpiOsPrintf`).
+  whichever language provides it (varargs trampolines in a `rust_varargs_shim.c`).
 - **The BACKWARD audit: did the tree ship everything we PAID for?** `fn_coverage` and
   `export_audit` run C/spec -> Rust, so neither sees paid output that never reached a crate.
   `rustconv bank-audit` runs `.responses` -> tree over both layouts (`manifest.json`, legacy
@@ -11211,6 +11216,20 @@ uniata, finding no PnP device, legacy-probed the same AHCI registers. Legacy IDE
 `VIBEOS_ATA_STACK` is on. install-smoke's `_check_one_storage_owner` fails any boot that starts
 uniata while pciide takes a PCI controller. **Repro:** `install-smoke --arch amd64-bios --target sata`.
 
+### One driverless device stops every later device install: its wizard is on a hidden desktop
+
+**Symptom.** `CMP_WaitNoPendingInstallEvents` never returns on an installed system. umpnpmgr logs a
+second `Installing:` for a device whose first try failed with 259, and its rundll32 never exits.
+The screen shows no wizard. **Cause.** Outside setup umpnpmgr retries with newdev's "New Hardware
+Wizard" and waits for it without a timeout. It started rundll32 under the shell's token with
+`lpDesktop` NULL, as the C does. Winlogon's boot path runs explorer as SYSTEM, and for a SYSTEM
+process that names no desktop `IntResolveDesktop` refuses WinSta0 and picks
+`Service-0x0-3e7$`, so nobody could close the wizard. **Fix.** umpnpmgr names `WinSta0\Default`.
+The wizard still waits for an answer, by design: an unattended run must cancel it (sysfbprobe does)
+or set the `SuppressNewHWUI` policy. **Lesson.** A process a service starts for the user must name
+the user's desktop. When a wait has no visible owner, take a screenshot first, then ask which window
+station the process is on.
+
 ### A boot driver never gets devices enumerated before it loaded: setup hangs on a real PCH
 **Symptom.** Text setup on a real Intel board (OptiPlex 9020) wedges right after `[UNIATA]
 HwInitialize done`, with `[SCSIPORT] connect intr: level=10` where the livecd shows `level=18`;
@@ -12099,6 +12118,27 @@ stopped partway through an identical line sequence). A broken guest does DIFFERE
 iterations, a new error, another stopping point. Two greps settle it; skipping them cost two wrong
 diagnoses in a row ("contention" with no control, then "master regressed it", which the thread count
 refuted at once).
+
+### After a `loadvm`, processes run another image's code while RAM is right
+
+**Symptom.** TCG only, and only after a snapshot restore onto a guest that has run on: access
+violations at addresses where the file holds `int3`, or one byte into an instruction; a process
+executing bytes that match a page of a DLL it never loaded; `services.exe`/`lsass.exe` faulting
+until csrss kills them. The pass before the first late restore is clean.
+
+**Cause.** The harness sent `stop`, then `loadvm`. QEMU 10.2 moved the flush of translated code into
+a state-change hook (`tcg_vm_change_state`, on `RUN_STATE_RESTORE_VM`) that runs only when `loadvm`
+itself stops a live VM. On an already stopped VM nothing is flushed, and the vCPUs go on executing
+blocks translated from what each frame held before the load. Read in the source of 10.2.0, 11.0.0,
+11.1.0 and master (2026-12-21); measured on 11.1.0 with HMP `info jit` (flush count 0 across `stop` +
+`loadvm`, +1 without the `stop`). 10.1.0 and older flush in the load itself; measured on 8.2.2.
+
+**Fix.** `Vm::load_snapshot` is the only place that sends `loadvm`. It lets a `loadvm` of a snapshot
+that does not exist stop the guest, which runs the hook, then loads the real one, and refuses the
+restore unless `info jit` reports `TB count 0`. By hand: never `stop` before `loadvm`.
+
+**Telling it from an OS bug.** Dump the faulting page. If RAM holds the right bytes and the CPU did
+something else, it is stale code; if RAM is wrong, or no `loadvm` preceded the fault, it is ours.
 
 ### A cell link fails `release/<bin>.d: No such file or directory` though cargo succeeded
 

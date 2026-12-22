@@ -84,6 +84,19 @@ pub fn payload_ledger(lane: &str) -> String {
 pub fn payload_override_var(lane: &str) -> String {
     format!("VIBEOS_GATE_{}", lane.to_uppercase().replace('-', "_"))
 }
+/// Why a gate of `requested` cannot run `p` although its override says "always". Dropping the
+/// lane quietly let a gate read as that lane's green verdict (wow64-wine, 2026-12-21).
+pub fn payload_refused(p: &PayloadLane, mode: &str, requested: &[String]) -> Option<String> {
+    let full = PAYLOAD_LANE_NEEDS.iter().all(|a| requested.iter().any(|r| r == a));
+    (mode == "always" && !full).then(|| {
+        format!(
+            "{}=always, but this lane needs the media of {}: add --arch {}",
+            payload_override_var(p.lane),
+            PAYLOAD_LANE_NEEDS.join(" and "),
+            PAYLOAD_LANE_NEEDS.join(",")
+        )
+    })
+}
 /// Whether this gate runs `p`, and why not when it doesn't.
 pub fn payload_due(repo: &Path, p: &PayloadLane, mode: &str, now: u64) -> (bool, String) {
     let var = payload_override_var(p.lane);
@@ -442,6 +455,9 @@ fn tooling_inputs_ready(repo: &Path, arches: &[String]) -> bool {
 pub fn run(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     let args = a["args"].clone();
     let requested = arches(s(&args, "arches", ""))?;
+    let started = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0.0, |d| d.as_secs_f64());
     let do_build = args["no_build"] != true;
     let do_lint = args["no_lint"] != true;
     let retries = args["retries"].as_i64().unwrap_or(2).max(0) as usize;
@@ -492,6 +508,14 @@ pub fn run(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
             vec![],
         )?;
         return g.host.call("finalize", json!({}));
+    }
+    for p in PAYLOAD_LANES {
+        let mode = std::env::var(payload_override_var(p.lane)).unwrap_or_default();
+        if let Some(why) = payload_refused(p, &mode, &requested) {
+            g.classification("PAYLOAD_LANE_REFUSED")?;
+            g.stage(p.stage, "fail", why, 0, 0., vec![])?;
+            return g.host.call("finalize", json!({}));
+        }
     }
     if g.host.call("gate_preflight", json!({"arches":requested}))? != true {
         return g.host.call("finalize", json!({}));
@@ -762,13 +786,25 @@ pub fn run(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
                 r["arch"] = json!(t.lane);
                 r["recovered"] = json!(true);
                 r["first_classification"] = previous["classification"].clone();
+                r["first_attempt"] = previous
+                    .get("first_attempt")
+                    .cloned()
+                    .unwrap_or_else(|| crate::first_attempt::record(previous));
                 g.results.insert(t.lane.clone(), r);
             } else if r["retryable"] != true {
                 r["attempts"] = json!(t.attempt);
                 r["arch"] = json!(t.lane);
                 r["first_classification"] = previous["classification"].clone();
+                r["first_attempt"] = previous
+                    .get("first_attempt")
+                    .cloned()
+                    .unwrap_or_else(|| crate::first_attempt::record(previous));
                 g.results.insert(t.lane.clone(), r);
             } else if t.attempt <= retries {
+                // A third attempt still reports the FIRST one: keep it before the next retry.
+                if previous.get("first_attempt").is_none() {
+                    previous["first_attempt"] = crate::first_attempt::record(previous);
+                }
                 let extra = g.ladder.get(&t.lane).cloned().unwrap_or(json!([]));
                 g.submit("retry", &t.lane, t.attempt + 1, extra)?;
             }
@@ -817,9 +853,12 @@ pub fn run(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
             salient.push(s(&r, "salient", "").into())
         }
         if ok && r["recovered"] == true {
+            let fa = &r["first_attempt"];
             salient.push(format!(
-                "first pass was {}; passed on retry",
-                s(&r, "first_classification", "a flake")
+                "first pass: {} ({}), {}-side; passed on retry",
+                s(fa, "signature", s(&r, "first_classification", "a flake")),
+                s(fa, "run_dir", "?"),
+                s(fa, "origin", "?")
             ))
         }
         let name = if let Some(a) = lane.strip_prefix("conf:") {
@@ -845,6 +884,7 @@ pub fn run(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
             g.classification(s(&r, "classification", "FAIL"))?;
         }
     }
+    recovered_stage(&mut g, &presentation, started)?;
     let mut needed = requested.clone();
     if requested.iter().any(|s| s == "amd64") {
         if g.net {
@@ -889,7 +929,7 @@ pub fn run(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     }
     let mut matrix = serde_json::Map::new();
     for (a, r) in &g.results {
-        matrix.insert(a.clone(),json!({"verdict":r["verdict"],"classification":r["classification"],"attempts":r.get("attempts").cloned().unwrap_or(json!(1)),"recovered":r["recovered"]==true,"hang_kind":r["hang_kind"],"wedge_confirmed":r["wedge_confirmed"]==true,"census_stuck":r.get("census_stuck").cloned().unwrap_or(json!(0)),"run_dir":r["run_dir"]}));
+        matrix.insert(a.clone(),json!({"first_attempt":r["first_attempt"],"verdict":r["verdict"],"classification":r["classification"],"attempts":r.get("attempts").cloned().unwrap_or(json!(1)),"recovered":r["recovered"]==true,"hang_kind":r["hang_kind"],"wedge_confirmed":r["wedge_confirmed"]==true,"census_stuck":r.get("census_stuck").cloned().unwrap_or(json!(0)),"run_dir":r["run_dir"]}));
     }
     let built = requested
         .iter()
@@ -900,11 +940,69 @@ pub fn run(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         json!({"extra":{"arches":built,"matrix":matrix}}),
     )
 }
+/// The batch report's list of every lane that passed only on a retry, with what its first
+/// attempt was and whether that signature is NEW (in neither the flake ledger from before
+/// this gate nor the roadmap's open-bug registry). A warn, not a failure: the retry policy
+/// stands, but a new signature is a lead someone must own (integration.md, "Recovered cells").
+fn recovered_stage(g: &mut Gate, lanes: &[String], started: f64) -> Result<()> {
+    let cells: Vec<(String, Value)> = lanes
+        .iter()
+        .filter_map(|l| g.results.get(l).map(|r| (l.clone(), r.clone())))
+        .filter(|(_, r)| r["recovered"] == true)
+        .collect();
+    if cells.is_empty() {
+        return Ok(());
+    }
+    let ctx = g
+        .host
+        .call("gate_known_signatures", json!({"before": started}))?;
+    let seen: Vec<String> = ctx["seen"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|v| v.as_str().map(str::to_owned))
+        .collect();
+    let registry = ctx["registry"].as_str().unwrap_or("");
+    let mut lines = vec![];
+    let mut new = 0;
+    for (lane, r) in &cells {
+        let fa = &r["first_attempt"];
+        let sig = s(fa, "signature", "?");
+        let tag = match crate::first_attempt::known(sig, &seen, registry) {
+            Some(k) => format!("known: {k}"),
+            None => {
+                new += 1;
+                "NEW".to_owned()
+            }
+        };
+        lines.push(format!(
+            "{lane}: {sig} [{}] ({}) {tag}",
+            s(fa, "origin", "?"),
+            s(fa, "run_dir", "?")
+        ));
+    }
+    g.stage(
+        "recovered",
+        if new > 0 { "warn" } else { "ok" },
+        format!(
+            "{} lane(s) passed only on retry; {new} first-attempt signature(s) NEW",
+            cells.len()
+        ),
+        0,
+        0.,
+        lines,
+    )
+}
 pub fn dispatch(repo: &Path, r: &Value, host: &mut dyn Host) -> Result<Value> {
     let a = &r["kwargs"];
     match r["op"].as_str().unwrap_or("") {
         "gate_run" => run(repo, a, host),
         "gate_retry_policy" => Ok(json!(RETRYABLE)),
+        "gate_known_signatures" => crate::first_attempt::known_context(
+            repo,
+            &std::env::vars().collect(),
+            a,
+        ),
         "gate_arches" => Ok(json!(arches(s(a, "raw", ""))?)),
         "gate_retryable" => Ok(json!(retryable(s(a, "classification", ""), &a["summary"]))),
         op => Err(Error::new(format!("unknown gate operation {op}"))),
@@ -943,5 +1041,17 @@ mod payload_schedule_tests {
         fs::write(d.path().join(payload_ledger(p.lane)), b"{").unwrap();
         assert!(payload_due(d.path(), p, "", now).0);
         assert_eq!(payload_override_var("wow64-wine"), "VIBEOS_GATE_WOW64_WINE");
+    }
+    #[test]
+    fn an_explicit_always_on_a_partial_gate_is_refused_not_dropped() {
+        let p = payload_lane("wow64-wine").unwrap();
+        let arches = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let why = payload_refused(p, "always", &arches(&["amd64"])).unwrap();
+        assert!(why.contains("VIBEOS_GATE_WOW64_WINE=always") && why.contains("--arch i386,amd64"), "{why}");
+        assert_eq!(payload_refused(p, "always", &arches(&["i386", "amd64"])), None);
+        assert_eq!(payload_refused(p, "always", &arches(&["amd64", "arm64", "i386"])), None);
+        // Unset or "never" asks for nothing, so a partial gate just goes without the lane.
+        assert_eq!(payload_refused(p, "", &arches(&["amd64"])), None);
+        assert_eq!(payload_refused(p, "never", &arches(&["amd64"])), None);
     }
 }

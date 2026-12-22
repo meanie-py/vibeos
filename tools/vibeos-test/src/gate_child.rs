@@ -280,10 +280,18 @@ pub fn fex_media(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         json!({"arch":"arm64-fex","ok":true,"exit":0,"seconds":start.elapsed().as_secs_f64(),"run_dir":root}),
     )
 }
+/// What fex_ladder's one-CPU boot grades: an x86 guest, an x64 guest and one with threads.
+const ONE_CPU_GUESTS: &str = "hello32,hello64,thread32";
 /// The boot half of `ladder:arm64-fex`: the ordinary `smoke --arch arm64 --ladder` pointed at
 /// the media fex_media mastered. It never skips: the plain gate's arm64 ladder reports "skip"
 /// on media without guests, which is how an arm64 FEX x64 regression (536a9761765) landed green
 /// in batch 179.
+///
+/// It boots twice, on the lane's CPU count and then on one: the CPU layers configure themselves
+/// by processor count (TSO emulation is off on one), and from 2026-12-04 to 2026-12-21 every
+/// guest died at start on one processor while this lane, at two, stayed green. The second boot
+/// grades one x86 guest, one x64 guest and one with threads, then stops: it asks whether guests
+/// run at all on one processor.
 pub fn fex_ladder(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     let mut smoke_args = a.clone();
     smoke_args["arch"] = json!("arm64");
@@ -291,6 +299,23 @@ pub fn fex_ladder(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> 
     smoke_env["VIBEOS_ARM64_MEDIA_DIR"] = json!(FEX_MEDIA_DIR);
     smoke_args["env"] = smoke_env;
     let mut r = smoke(repo, &smoke_args, host)?;
+    if r["ok"] == true {
+        let first = r["seconds"].as_f64().unwrap_or(0.0);
+        let mut extra = text_lines(&a["extra"]);
+        match extra.iter().position(|f| f == "--smp") {
+            Some(at) if at + 1 < extra.len() => extra[at + 1] = "1".into(),
+            _ => extra.extend(["--smp".to_string(), "1".to_string()]),
+        }
+        smoke_args["extra"] = json!(extra);
+        smoke_args["root"] = json!(PathBuf::from(s(a, "root", "")).join("smp1"));
+        smoke_args["env"]["VIBEOS_LADDER_ONLY"] = json!(ONE_CPU_GUESTS);
+        let mut one = smoke(repo, &smoke_args, host)?;
+        one["seconds"] = json!(first + one["seconds"].as_f64().unwrap_or(0.0));
+        if one["ok"] != true {
+            one["salient"] = json!(format!("on one CPU: {}", s(&one, "salient", "")));
+        }
+        r = one;
+    }
     r["arch"] = json!("arm64-fex");
     Ok(r)
 }
@@ -348,6 +373,22 @@ pub fn payload_media(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Valu
     };
     if payload.is_empty() {
         return Ok(fail("PAYLOAD_MEDIA_FAIL", "payload-media", 1, "no payload named".into()));
+    }
+    if payload == "wow64winetest" {
+        // Its binaries come from the i386 test tree. `build` makes that in a building gate, but
+        // not under --no-build, and a later `--test-tree --winetests user32` narrows it: the
+        // lane then failed on a stale tree (20261221-173857-2O6OD5). A no-op when current.
+        let suites = match wow64_suites(repo) {
+            Ok(s) => s,
+            Err(e) => return Ok(fail("PAYLOAD_BUILD_FAIL", "wow64winetest's suite list", 1, e.to_string())),
+        };
+        let tests = test_tree_command(repo, &suites);
+        let cp = execute(host, repo, &root, json!(tests), env(a), Value::Null)?;
+        let rc = cp["returncode"].as_i64().unwrap_or(1);
+        if rc != 0 {
+            let why = format!("`{}` exited {rc}: {}", tests[1..].join(" "), last_words(&console(&cp), 240));
+            return Ok(fail("PAYLOAD_BUILD_FAIL", "i386 test tree", rc, why));
+        }
     }
     if let Err(e) = vibeos_build::ops::api(
         repo,
@@ -478,9 +519,72 @@ pub fn conformance(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value>
             .take(6)
             .collect()
     }
+    let (detail_dir, signature) = if ok {
+        (Value::Null, String::new())
+    } else {
+        conformance_signature(&output)
+    };
     Ok(
-        json!({"arch":format!("conf:{arch}"),"verdict":if ok{"PASS"}else{"RATCHET"},"classification":if ok{""}else{"CONFORMANCE_RED"},"ok":ok,"retryable":!ok,"seconds":start.elapsed().as_secs_f64(),"run_dir":root,"salient":if salient.is_empty(){if ok{String::new()}else{format!("conformance exited {}",cp["returncode"])}}else{salient.join("; ")}}),
+        json!({"arch":format!("conf:{arch}"),"verdict":if ok{"PASS"}else{"RATCHET"},"classification":if ok{""}else{"CONFORMANCE_RED"},"ok":ok,"retryable":!ok,"seconds":start.elapsed().as_secs_f64(),"run_dir":root,"detail_dir":detail_dir,"signature":signature,"salient":if salient.is_empty(){if ok{String::new()}else{format!("conformance exited {}",cp["returncode"])}}else{salient.join("; ")}}),
     )
+}
+/// A red conformance round's run dir (its `summary:` line) and its signature: the ratchet
+/// signatures conformance_run recorded in that summary.json (cli_report::
+/// conformance_signatures), then each co-booted probe that went red. Two CONFORMANCE_REDs
+/// with different causes (an MmMdl wedge, the tebswitch32 probe hang) must not read alike.
+fn conformance_signature(output: &str) -> (Value, String) {
+    let summary = output
+        .lines()
+        .find_map(|l| l.trim().strip_prefix("summary: "))
+        .map(|p| PathBuf::from(p.trim()));
+    let mut sigs: Vec<String> = summary
+        .as_ref()
+        .and_then(|p| fs::read(p).ok())
+        .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
+        .map(|v| {
+            v["sigs"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|s| s.as_str().map(str::to_owned))
+                .collect()
+        })
+        .unwrap_or_default();
+    sigs.extend(
+        output
+            .lines()
+            .filter_map(|l| l.trim().strip_prefix("CO-BOOTED PROBE RED: "))
+            .map(|p| format!("probe {}", p.trim())),
+    );
+    let dir = summary
+        .and_then(|p| p.parent().map(Path::to_path_buf))
+        .map_or(Value::Null, |d| json!(d));
+    (dir, sigs.join("; "))
+}
+/// The net suite's failing tests, by name: a missing echo-back, a TDI self-test and a
+/// winsock round trip are three different receive-path symptoms, all NET_FLAKE.
+fn net_signature(output: &str) -> String {
+    let rows: Vec<(&str, bool)> = output
+        .lines()
+        .filter_map(|l| {
+            let (rest, error) = match l.strip_prefix("FAILED ") {
+                Some(r) => (r, false),
+                None => (l.strip_prefix("ERROR ")?, true),
+            };
+            let name = rest.split(" - ").next().unwrap_or(rest);
+            let name = name.rsplit("::").next().unwrap_or(name).trim();
+            Some((name, error && rest.contains("Timeout (>")))
+        })
+        .collect();
+    // Every test erroring on the fixture timeout is one event: the VM never came up for the
+    // suite (a host-side launch problem), not N network failures.
+    if !rows.is_empty() && rows.iter().all(|(_, t)| *t) {
+        return format!("fixture timeout ({} tests)", rows.len());
+    }
+    let mut names: Vec<&str> = rows.iter().map(|(n, _)| *n).collect();
+    names.sort_unstable();
+    names.dedup();
+    names.join(", ")
 }
 pub fn stortest(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     let root = PathBuf::from(s(a, "root", ""));
@@ -626,7 +730,7 @@ pub fn net(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         .unwrap_or("");
     let starved = !ok && host.call("gate_starved", json!({"text":output}))? == true;
     Ok(
-        json!({"arch":"net","verdict":if ok{"OK"}else{"FAIL"},"classification":if ok{""}else if starved{"HOST_STARVED"}else{"NET_FLAKE"},"ok":ok,"retryable":!ok,"seconds":start.elapsed().as_secs_f64(),"run_dir":root,"salient":if ok{""}else if starved{"net lane never booted — queued on host CPU leases the whole run (§9.84); `vibeos-cli ps` names the holder"}else{summary.trim_matches(['=',' '])}}),
+        json!({"arch":"net","verdict":if ok{"OK"}else{"FAIL"},"classification":if ok{""}else if starved{"HOST_STARVED"}else{"NET_FLAKE"},"signature":if ok{String::new()}else{let n=net_signature(&output);if n.is_empty(){String::new()}else{format!("NET_FLAKE {n}")}},"ok":ok,"retryable":!ok,"seconds":start.elapsed().as_secs_f64(),"run_dir":root,"salient":if ok{""}else if starved{"net lane never booted — queued on host CPU leases the whole run (§9.84); `vibeos-cli ps` names the holder"}else{summary.trim_matches(['=',' '])}}),
     )
 }
 pub fn build(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
@@ -676,27 +780,21 @@ pub fn build(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     let start = Instant::now();
     let cp=host.call("command",json!({"argv":cmd,"cwd":repo,"stage":label,"env":env}))?;
     if arch == "i386" && cp["returncode"] == 0 {
-        // Wine's user32 suite, the WoW64 oracle, in the i386 TEST TREE (build-i386-tests), so
-        // build-i386 never carries a sticky winetest option. amd64's syswow64 stages it from
-        // there (wow64cpu/CMakeLists.txt), smoke:amd64's ladder grades it against
-        // tools/conformance-baseline/amd64/wow64-winetest.txt, and wow64-wine:amd64 runs the
-        // suite whole. One target, not the corpus: ~70 s cold, a no-op warm.
-        let tests = vec![
-            repo.join("vibeos-cli").to_string_lossy().into_owned(),
-            "build".into(),
-            "--arch".into(),
-            "i386".into(),
-            "--test-tree".into(),
-            "--winetests".into(),
-            "user32".into(),
-        ];
+        // The WoW64 oracle suites in the i386 TEST TREE (build-i386-tests), so build-i386 never
+        // carries a sticky winetest option. amd64's syswow64 stages user32's from there
+        // (wow64cpu/CMakeLists.txt), smoke:amd64's ladder grades it against
+        // tools/conformance-baseline/amd64/wow64-winetest.txt, and wow64-wine:amd64 runs every
+        // suite in wow64winetest/suites.txt whole. 23 targets, not the corpus: ~5 min cold,
+        // a no-op warm.
+        let suites = wow64_suites(repo)?;
+        let tests = test_tree_command(repo, &suites);
         let tp = host.call(
             "command",
             json!({"argv":tests,"cwd":repo,"stage":"build:i386:tests","env":self::env(a)}),
         )?;
         if tp["returncode"] != 0 {
             return Ok(
-                json!({"arch":arch,"ok":false,"exit":tp["returncode"],"seconds":start.elapsed().as_secs_f64(),"classification":classification(s(&tp,"stdout","")),"door":run_door(s(&tp,"stdout","")),"salient":format!("build --arch i386 --test-tree --winetests user32 failed: {}",last_words(s(&tp,"stdout",""),240))}),
+                json!({"arch":arch,"ok":false,"exit":tp["returncode"],"seconds":start.elapsed().as_secs_f64(),"classification":classification(s(&tp,"stdout","")),"door":run_door(s(&tp,"stdout","")),"salient":format!("build --arch i386 --test-tree --winetests {suites} failed: {}",last_words(s(&tp,"stdout",""),240))}),
             );
         }
     }
@@ -720,7 +818,8 @@ pub fn check(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
             }
         }
         "tooling" => cmd.push("check-tooling".into()),
-        "difftest" => cmd.push("difftest".into()),
+        // host and the i686 port (i386 user mode under WoW64): one gate check, both ABIs.
+        "difftest" => cmd.extend(["difftest".into(), "--arch".into(), "all".into()]),
         _ => return Err("unknown gate check kind".into()),
     }
     let mut env = env(a);
@@ -1073,6 +1172,37 @@ mod fex_ladder_tests {
         );
         assert_eq!(r["arch"], "arm64-fex");
     }
+    /// A smoke that records an OK verdict in its artifact root, except on `red` CPUs.
+    struct Smokes {
+        cpus: Vec<String>,
+        red: &'static str,
+    }
+    impl Host for Smokes {
+        fn call(&mut self, _: &str, a: Value) -> Result<Value> {
+            let argv = text_lines(&a["argv"]);
+            let cpus = argv[argv.iter().position(|f| f == "--smp").unwrap() + 1].clone();
+            let run = PathBuf::from(a["env"]["VIBEOS_ARTIFACT_ROOT"].as_str().unwrap()).join("run");
+            let red = cpus == self.red;
+            fs::create_dir_all(&run)?;
+            let verdict = if red { "FAIL" } else { "OK" };
+            fs::write(run.join("summary.json"), json!({"verdict":verdict,"command":"smoke"}).to_string())?;
+            let only = &a["env"]["VIBEOS_LADDER_ONLY"];
+            assert_eq!(only == ONE_CPU_GUESTS, cpus == "1", "{only}");
+            self.cpus.push(cpus);
+            Ok(json!({"returncode": i32::from(red), "stdout": "", "stderr": ""}))
+        }
+    }
+    #[test]
+    fn the_ladder_also_boots_one_cpu_and_either_boot_can_fail_it() {
+        for (red, cpus, ok) in [("", vec!["2", "1"], true), ("1", vec!["2", "1"], false), ("2", vec!["2"], false)] {
+            let dir = tempfile::tempdir().unwrap();
+            let mut host = Smokes { cpus: vec![], red };
+            let mut a = args(dir.path());
+            a["extra"] = json!(["--no-net", "--smp", "2", "--ladder"]);
+            let r = fex_ladder(Path::new("/repo"), &a, &mut host).unwrap();
+            assert_eq!((host.cpus, r["ok"] == true), (cpus.iter().map(|c| c.to_string()).collect(), ok), "red on {red:?}: {r}");
+        }
+    }
 }
 
 #[cfg(test)]
@@ -1085,5 +1215,68 @@ mod run_door_tests {
         let out = format!("build i386 OK\nfull log:  {}\nexit 0\n", dir.path().join("full.log").display());
         assert_eq!(run_door(&out), json!("native"));
         assert_eq!(run_door("no run dir here\n"), Value::Null);
+    }
+}
+
+/// The build of the i386 test tree wow64winetest stages from.
+fn test_tree_command(repo: &Path, suites: &str) -> Vec<String> {
+    let cli = repo.join("vibeos-cli").to_string_lossy().into_owned();
+    [&cli, "build", "--arch", "i386", "--test-tree", "--winetests", suites].map(String::from).to_vec()
+}
+/// wow64winetest/suites.txt, comma-joined: the suites the gate's i386 test tree builds.
+pub fn wow64_suites(repo: &Path) -> Result<String> {
+    let p = repo.join("tools/payloads/wow64winetest/suites.txt");
+    let text = fs::read_to_string(&p).map_err(|e| Error::new(format!("{}: {e}", p.display())))?;
+    let list = parse_suites(&text);
+    if list.is_empty() {
+        return Err(Error::new(format!("{}: lists no suites", p.display())));
+    }
+    Ok(list.join(","))
+}
+fn parse_suites(text: &str) -> Vec<&str> {
+    text.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')).collect()
+}
+#[cfg(test)]
+mod wow64_suites_tests {
+    #[test]
+    fn comments_and_blanks_are_not_suites() {
+        assert_eq!(super::parse_suites("# x\nuser32\n\n  msxml3 \n"), ["user32", "msxml3"]);
+    }
+    #[test]
+    fn the_committed_list_starts_with_user32() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let suites = super::wow64_suites(&root).unwrap();
+        assert!(suites.starts_with("user32,"));
+        assert_eq!(super::test_tree_command(&root, &suites)[1..], ["build", "--arch", "i386", "--test-tree", "--winetests", &suites]);
+    }
+}
+#[cfg(test)]
+mod first_attempt_signature_tests {
+    use super::*;
+    #[test]
+    fn a_red_conformance_round_signs_with_its_ratchet_and_its_red_probes() {
+        let d = tempfile::tempdir().unwrap();
+        let summary = d.path().join("summary.json");
+        fs::write(&summary, json!({"sigs":["MmMdl: OK -> TIMEOUT"]}).to_string()).unwrap();
+        let out = format!(
+            "conformance kmtest amd64 — launched=61\n  results: x\n  summary: {}\n  \
+             CO-BOOTED PROBE RED: tebswitch32: PROBE_HUNG: started, never printed its done line\n",
+            summary.display()
+        );
+        let (dir, sig) = conformance_signature(&out);
+        assert_eq!(dir, json!(d.path()));
+        assert_eq!(
+            sig,
+            "MmMdl: OK -> TIMEOUT; probe tebswitch32: PROBE_HUNG: started, never printed its done line"
+        );
+    }
+    #[test]
+    fn the_net_suite_signs_by_failing_test_and_a_dead_fixture_is_one_event() {
+        let out = "FAILED tests/qemu/test_net.py::test_outbound_tcp_client - AssertionError: x\n\
+                   FAILED tests/qemu/test_net.py::test_tdi_selftest_roundtrip - y\n";
+        assert_eq!(net_signature(out), "test_outbound_tcp_client, test_tdi_selftest_roundtrip");
+        let dead = "ERROR tests/qemu/test_net.py::test_boot_with_nic - Failed: Timeout (>600.0s) f\n\
+                    ERROR tests/qemu/test_net.py::test_dns_resolve - Failed: Timeout (>600.0s) f\n";
+        assert_eq!(net_signature(dead), "fixture timeout (2 tests)");
     }
 }

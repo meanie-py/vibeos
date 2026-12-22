@@ -345,6 +345,31 @@ fn default_boot_timeout() -> f64 {
 /// savevm/loadvm move the guest's whole RAM through QEMU; far past the interactive QMP deadline
 /// on a large guest under host load, so they get their own.
 pub const SNAPSHOT_TIMEOUT: Duration = Duration::from_secs(600);
+/// A snapshot name no image holds; see `Vm::load_snapshot`.
+const FLUSH_SNAPSHOT: &str = "vibeos-tb-flush";
+
+/// Judge `info jit` taken on the stopped guest right after a loadvm: TCG must hold no
+/// translated code, since all of it was made from the RAM that loadvm just replaced.
+fn check_translations_discarded(info_jit: &str) -> Result<()> {
+    // KVM and WHPX translate nothing, so there is nothing to go stale.
+    if info_jit.contains("only available with accel=tcg") {
+        return Ok(());
+    }
+    let count = info_jit
+        .lines()
+        .find_map(|line| line.trim_start().strip_prefix("TB count")?.trim().parse::<u64>().ok());
+    match count {
+        Some(0) => Ok(()),
+        Some(n) => Err(Error::new(format!(
+            "loadvm left stale code: QEMU still holds {n} translated blocks of the RAM it replaced, \
+             so the guest would execute old pages. See Vm::load_snapshot."
+        ))),
+        None => Err(Error::new(format!(
+            "loadvm: cannot tell whether QEMU discarded its translated code; `info jit` said: {}",
+            info_jit.trim()
+        ))),
+    }
+}
 fn default_qmp_timeout() -> f64 {
     10.0
 }
@@ -428,28 +453,50 @@ struct EchoServer {
     port: u16,
 }
 impl EchoServer {
-    fn new() -> Result<Self> {
+    /// `log` records what reached the host side of a guestfwd and what went back. When the
+    /// guest reports a lost echo, this is what tells a request that never left QEMU from a
+    /// reply that never returned to the guest.
+    fn new(log: &Path) -> Result<Self> {
+        let log = Arc::new(fs::File::create(log)?);
+        let start = Instant::now();
+        let note = move |conn: usize, what: std::fmt::Arguments<'_>| {
+            let line = format!(
+                "[+{:9.3}] conn {conn}: {what}\n",
+                start.elapsed().as_secs_f64()
+            );
+            let _ = (&*log).write_all(line.as_bytes());
+        };
         let listener = std::net::TcpListener::bind(("0.0.0.0", 0))?;
         let port = listener.local_addr()?.port();
         listener.set_nonblocking(true)?;
         let stop = Arc::new(AtomicBool::new(false));
         let flag = stop.clone();
         let h = thread::spawn(move || {
+            let mut conn = 0usize;
             while !flag.load(Ordering::Acquire) {
                 match listener.accept() {
-                    Ok((mut stream, _)) => {
+                    Ok((mut stream, peer)) => {
+                        conn += 1;
                         let closed = flag.clone();
+                        let note = note.clone();
                         thread::spawn(move || {
+                            note(conn, format_args!("accepted from {peer}"));
                             let _ = stream.set_read_timeout(Some(Duration::from_millis(200)));
                             let _ = stream.set_write_timeout(Some(Duration::from_millis(200)));
                             let mut buf = [0u8; 65536];
                             while !closed.load(Ordering::Acquire) {
                                 match stream.read(&mut buf) {
-                                    Ok(0) => break,
+                                    Ok(0) => {
+                                        note(conn, format_args!("peer closed"));
+                                        break;
+                                    }
                                     Ok(n) => {
-                                        if stream.write_all(&buf[..n]).is_err() {
+                                        note(conn, format_args!("received {n} bytes"));
+                                        if let Err(e) = stream.write_all(&buf[..n]) {
+                                            note(conn, format_args!("write failed: {e}"));
                                             break;
                                         }
+                                        note(conn, format_args!("echoed {n} bytes"));
                                     }
                                     Err(e)
                                         if matches!(
@@ -457,7 +504,10 @@ impl EchoServer {
                                             std::io::ErrorKind::WouldBlock
                                                 | std::io::ErrorKind::TimedOut
                                         ) => {}
-                                    Err(_) => break,
+                                    Err(e) => {
+                                        note(conn, format_args!("read failed: {e}"));
+                                        break;
+                                    }
                                 }
                             }
                         });
@@ -900,7 +950,11 @@ impl Vm {
         let (arch, ids) = backend::rewrite_netdev(&arch, "gf")?;
         let mut echo = Vec::new();
         for id in ids {
-            let server = EchoServer::new()?;
+            let log = self
+                .config
+                .live_log
+                .with_file_name(format!("{}_echo-{id}.log", self.config.arch));
+            let server = EchoServer::new(&log)?;
             echo.extend([
                 "-chardev".into(),
                 format!("socket,id={id},host={host},port={},server=off", server.port),
@@ -1630,13 +1684,36 @@ impl Vm {
         }
         Ok(())
     }
+    /// The only door to `loadvm`: load `name`, leave the guest STOPPED and return the reply.
+    ///
+    /// Never send `stop` and then `loadvm`. QEMU 10.2 and later discard TCG's translated code in
+    /// a state-change hook that `loadvm` reaches only by stopping a RUNNING guest; on a stopped
+    /// one the hook is skipped, and the vCPUs go on executing code translated from whatever each
+    /// frame held before the load (services.exe ran a csrsrv.dll page that way).
+    ///
+    /// So a `loadvm` of a name that does not exist does the stopping: it fires the hook, fails,
+    /// and leaves the guest stopped. That also lets the serial drain run on a quiet guest, and a
+    /// checkpoint compare registers before anything executes. Older QEMU discards the code in
+    /// the real load instead; the check after it holds for both.
+    pub fn load_snapshot(&mut self, name: &str) -> Result<String> {
+        // The hook needs a running guest; a caller may hand us a paused one (`-S`, a debugger).
+        self.qmp.hmp("cont")?;
+        let reply = self
+            .qmp
+            .hmp_with_timeout(&format!("loadvm {FLUSH_SNAPSHOT}"), SNAPSHOT_TIMEOUT)?;
+        if reply.trim().is_empty() {
+            return Err(Error::new(format!("a snapshot named {FLUSH_SNAPSHOT} exists; it must not")));
+        }
+        self.drain_paused()?;
+        let reply = self.qmp.hmp_with_timeout(&format!("loadvm {name}"), SNAPSHOT_TIMEOUT)?;
+        if !reply.contains("Error") {
+            check_translations_discarded(&self.qmp.hmp("info jit")?)?;
+        }
+        Ok(reply)
+    }
     pub fn restore_snapshot(&mut self, name: &str) -> Result<()> {
         validate_snapshot(name)?;
-        self.qmp.hmp("stop")?;
-        let result = (|| {
-            self.drain_paused()?;
-            self.qmp.hmp_with_timeout(&format!("loadvm {name}"), SNAPSHOT_TIMEOUT)
-        })();
+        let result = self.load_snapshot(name);
         let resumed = self.qmp.hmp("cont");
         let result = result?;
         resumed?;
@@ -1802,15 +1879,106 @@ impl Vm {
         }
         Ok(chunks.join("\n\n") + "\n")
     }
+    /// Every guest thread, for a hang whose thread is on no CPU (`thread_dump`); amd64 only.
+    /// The VM is stopped for the walk, so the lists cannot move under it.
+    fn capture_guest_threads(&mut self) -> String {
+        if !self.config.arch.starts_with("amd64") {
+            return String::new();
+        }
+        // A CPU caught in user mode shows the user GS, not its KPCR: let it run on and look again.
+        let mut kpcrs = std::collections::BTreeMap::new();
+        let mut cpus = 0;
+        let mut stopped = false;
+        for _ in 0..40 {
+            if stopped {
+                let _ = self.qmp.hmp("cont");
+                thread::sleep(Duration::from_millis(50));
+            }
+            stopped = self.qmp.hmp("stop").is_ok();
+            let registers = self.diagnostic_hmp("info registers -a");
+            cpus = crate::verdict::cpu_pcs(&registers).len();
+            for (cpu, gs) in crate::verdict::cpu_gs_bases(&registers) {
+                if let Ok(base) = u64::from_str_radix(&gs, 16) {
+                    if base >= 0xffff_8000_0000_0000 {
+                        kpcrs.insert(cpu, base);
+                    }
+                }
+            }
+            if cpus == 0 || kpcrs.len() >= cpus {
+                break;
+            }
+        }
+        let clock = self.diagnostic_hmp("x /2wx 0xfffff78000000008");
+        let now = match monitor_words(&clock)[..] {
+            [low, high, ..] => Some(high << 32 | low),
+            _ => None,
+        };
+        let kpcrs: Vec<(u64, u64)> = kpcrs.into_iter().collect();
+        let report = crate::thread_dump::report(
+            &mut |at, words| {
+                let body = self.qmp.hmp(&format!("x /{words}gx 0x{at:x}")).ok()?;
+                let read = monitor_words(&body);
+                (read.len() == words).then_some(read)
+            },
+            &kpcrs,
+            cpus,
+            now,
+        );
+        if stopped {
+            let _ = self.qmp.hmp("cont");
+        }
+        format!("\n{report}\n")
+    }
+    /// `VIBEOS_HOLD_ON_HANG=<secs>`: keep the hung VM alive that long after its state is saved,
+    /// answering monitor commands appended to `<dir>/hold.cmd` in `<dir>/hold.out`. Creating
+    /// `<dir>/hold.release` ends it. The monitor belongs to this process, so a file is how
+    /// anyone else reaches it, on every backend.
+    fn hold_on_hang(&mut self, dir: &Path) {
+        let Some(secs) = self
+            .env("VIBEOS_HOLD_ON_HANG")
+            .and_then(|s| s.parse::<u64>().ok())
+            .filter(|s| *s > 0)
+        else {
+            return;
+        };
+        let (cmd, out) = (dir.join("hold.cmd"), dir.join("hold.out"));
+        eprintln!("[hold] hung VM kept for {secs}s: append monitor commands to {}, read {}, create hold.release to end", cmd.display(), out.display());
+        let deadline = Instant::now() + Duration::from_secs(secs);
+        let mut done = 0;
+        while Instant::now() < deadline && !dir.join("hold.release").exists() {
+            let text = fs::read_to_string(&cmd).unwrap_or_default();
+            // Only whole lines: the last one may still be being written.
+            let whole = text.rfind('\n').map_or("", |i| &text[..i]);
+            for line in whole.lines().skip(done).map(str::to_owned).collect::<Vec<_>>() {
+                done += 1;
+                let answer = if line.trim() == "threads" {
+                    self.capture_guest_threads()
+                } else {
+                    self.diagnostic_hmp(line.trim())
+                };
+                let written = fs::OpenOptions::new()
+                    .create(true)
+                    .append(true)
+                    .open(&out)
+                    .and_then(|mut f| writeln!(f, "> {line}\n{answer}"));
+                if let Err(e) = written {
+                    eprintln!("[hold] cannot write {}: {e}", out.display());
+                }
+            }
+            thread::sleep(Duration::from_millis(500));
+        }
+    }
     pub fn save_hang_state(&mut self, phase: &str) -> Result<String> {
         let first = self
             .capture_cpu_state()
             .unwrap_or_else(|e| format!("<capture failed: {}>\n", e.message));
         self.hang_cpu_state = first.clone();
+        let threads1 = self.capture_guest_threads();
         thread::sleep(Duration::from_secs(5));
         let second = self
             .capture_cpu_state()
             .unwrap_or_else(|e| format!("<resample failed: {}>\n", e.message));
+        let threads2 = self.capture_guest_threads();
         let pcs1 = crate::verdict::cpu_pcs(&first);
         let pcs2 = crate::verdict::cpu_pcs(&second);
         let clock = |s: &str| -> Option<u64> {
@@ -1840,7 +2008,7 @@ impl Vm {
         } else {
             format!("FAULT-LOOP — kernel execution at user PC {faults:?}; {verdict}")
         };
-        let text=format!("phase: {phase}\narch: {}\nsmp: {}\nboot_timeout: {}\n{verdict}\n\n=== first sample ===\n{first}\n=== resample (5s later) ===\n{second}",self.config.arch,self.env("VIBEOS_QEMU_SMP").unwrap_or("1"),self.config.boot_timeout);
+        let text=format!("phase: {phase}\narch: {}\nsmp: {}\nboot_timeout: {}\n{verdict}\n\n=== first sample ===\n{first}{threads1}\n=== resample (5s later) ===\n{second}{threads2}",self.config.arch,self.env("VIBEOS_QEMU_SMP").unwrap_or("1"),self.config.boot_timeout);
         let mut dirs = vec![self.config.work_dir.clone()];
         if let Some(dir) = self.env("VIBEOS_ARTIFACT_DIR") {
             dirs.push(PathBuf::from(dir));
@@ -1852,6 +2020,10 @@ impl Vm {
                 eprintln!("cannot persist hang CPU state: {e}");
             }
         }
+        let dir = self
+            .env("VIBEOS_ARTIFACT_DIR")
+            .map_or_else(|| self.config.work_dir.clone(), PathBuf::from);
+        self.hold_on_hang(&dir);
         Ok(first)
     }
     pub fn read_debugcon(&self) -> Result<Vec<u8>> {
@@ -1986,15 +2158,19 @@ impl Vm {
         })?;
         fs::create_dir_all(&dir)?;
         let out = Path::new(&dir).join("usbdisk.qcow2");
-        let status = std::process::Command::new("qemu-img")
+        let done = std::process::Command::new("qemu-img")
             .args(["convert", "-U", "-O", "qcow2"])
             .arg(&src)
             .arg(&out)
-            .status()?;
-        if !status.success() {
+            .stdin(std::process::Stdio::null())
+            .output()?;
+        if !done.status.success() {
+            // qemu-img's own words: a bare exit status lost them (gate MxMpvN, stor:i386).
             return Err(Error::new(format!(
-                "VIBEOS_QEMU_USB_STICK_KEEP: qemu-img convert {} failed: {status}",
-                src.display()
+                "VIBEOS_QEMU_USB_STICK_KEEP: qemu-img convert {} failed ({}): {}",
+                src.display(),
+                done.status,
+                String::from_utf8_lossy(&done.stderr).trim()
             )));
         }
         Ok(())
@@ -2456,4 +2632,31 @@ fn monitor_words(body: &str) -> Vec<u64> {
         .captures_iter(body)
         .filter_map(|c| u64::from_str_radix(&c[1], 16).ok())
         .collect()
+}
+
+#[cfg(test)]
+mod echo_log_tests {
+    use super::*;
+
+    #[test]
+    fn the_echo_log_records_both_directions_of_a_round_trip() {
+        let dir = tempfile::tempdir().unwrap();
+        let log = dir.path().join("echo.log");
+        let server = EchoServer::new(&log).unwrap();
+        let mut client = std::net::TcpStream::connect(("127.0.0.1", server.port)).unwrap();
+        client.write_all(b"probe").unwrap();
+        let mut reply = [0u8; 5];
+        client.read_exact(&mut reply).unwrap();
+        assert_eq!(&reply, b"probe");
+        drop(client);
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let mut text = String::new();
+        while !text.contains("peer closed") && Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(20));
+            text = fs::read_to_string(&log).unwrap();
+        }
+        for want in ["conn 1: accepted", "received 5 bytes", "echoed 5 bytes", "peer closed"] {
+            assert!(text.contains(want), "{want:?} missing from {text:?}");
+        }
+    }
 }

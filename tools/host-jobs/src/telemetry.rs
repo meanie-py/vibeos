@@ -176,6 +176,15 @@ pub fn execute(
         "process-tree-samples-and-wait4"
     };
     let elapsed = started.elapsed().as_millis();
+    // Every run teaches its command's duration (profiles::is_short orders the queue by it).
+    // A nested ticket runs inside its parent's grant and never queues, so it teaches nothing.
+    if !ticket.meta.contains("\"nested_in\":") {
+        let _ = profiles::record_duration(
+            &profiles_root,
+            key,
+            u64::try_from(elapsed).unwrap_or(u64::MAX),
+        );
+    }
     let observation = if cached {
         quote(cache_observation(cache_worker_pids, cache_worker_exited, elapsed))
     } else {

@@ -501,7 +501,7 @@ def test_an_out_scalar_is_seeded_with_a_SENTINEL_not_zero(tmp_path):
     would agree on a value neither produced."""
     plan = _plan(tmp_path, "int f(const unsigned char *s, size_t *n) { *n = 1; return 0; }\n")
     body = emit_case(_case(plan, "f"))
-    assert "0x5A5A_5A5A_5A5A_5A5Ausize" in body
+    assert "(usize::MAX / 0xFF * 0x5A)" in body
     assert "= (0, 0)" not in body
 
 

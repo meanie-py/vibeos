@@ -87,8 +87,7 @@
       "dll/win32/shell32/rust_stubwindow32_stub.cpp"
     ],
     "c_shim_ported": [
-      "dll/win32/shell32/rust_strsafe_shim.c",
-      "dll/win32/shell32/rust_varargs_shim.c"
+      "dll/win32/shell32/rust_strsafe_shim.c"
     ]
   },
   "sanctioned": {},

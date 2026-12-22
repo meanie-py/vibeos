@@ -126,6 +126,9 @@ fn unmangled_definition() -> &'static Regex {
 
 fn scan_unmangled(text: &str) -> Vec<(usize, String)> {
     let mut out = Vec::new();
+    // A comment naming the function is not a use of it: msxml3 lost its attribute again,
+    // under a comment that explained why DllMain needs one.
+    let code = crate::lexical::strip_noise(text);
     for caps in unmangled_definition().captures_iter(text) {
         let name = &caps["name"];
         if !ENTRY_POINTS.contains(&name) {
@@ -137,7 +140,7 @@ fn scan_unmangled(text: &str) -> Vec<(usize, String)> {
         }
         let uses = Regex::new(&format!(r"\b{}\b", regex::escape(name)))
             .unwrap()
-            .find_iter(text)
+            .find_iter(&code)
             .count();
         if uses > 1 {
             continue; // referenced in the file: called or passed by pointer, not by name
@@ -164,6 +167,12 @@ mod tests {
         // msxml3: `pub unsafe extern "system" fn DllMain` with no #[no_mangle].
         let text = "}\n#[allow(dead_code)]\npub unsafe extern \"system\" fn DllMain(h: HINSTANCE) -> BOOL {\n";
         assert_eq!(scan_unmangled(text), vec![(3, "DllMain".into())]);
+    }
+
+    #[test]
+    fn a_comment_naming_the_function_does_not_hide_it() {
+        let text = "// The CRT finds DllMain by name.\n/* DllMain\n */\npub fn DllMain() {}\n";
+        assert_eq!(scan_unmangled(text), vec![(4, "DllMain".into())]);
     }
 
     #[test]

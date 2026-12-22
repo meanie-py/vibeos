@@ -10596,7 +10596,8 @@
       "allow_stale": false,
       "fn": {
         "callable": "tests.qemu.cli.stress:stress"
-      }
+      },
+      "until": null
     }
   },
   {
@@ -10620,7 +10621,8 @@
       "allow_stale": false,
       "fn": {
         "callable": "tests.qemu.cli.stress:stress"
-      }
+      },
+      "until": null
     }
   },
   {
@@ -10653,7 +10655,8 @@
       "allow_stale": false,
       "fn": {
         "callable": "tests.qemu.cli.stress:stress"
-      }
+      },
+      "until": null
     }
   },
   {
@@ -10686,7 +10689,8 @@
       "allow_stale": false,
       "fn": {
         "callable": "tests.qemu.cli.stress:stress"
-      }
+      },
+      "until": null
     }
   },
   {
@@ -10729,7 +10733,8 @@
       "allow_stale": false,
       "fn": {
         "callable": "tests.qemu.cli.stress:stress"
-      }
+      },
+      "until": null
     }
   },
   {
@@ -10772,7 +10777,8 @@
       "allow_stale": false,
       "fn": {
         "callable": "tests.qemu.cli.stress:stress"
-      }
+      },
+      "until": null
     }
   },
   {
@@ -10815,7 +10821,8 @@
       "allow_stale": false,
       "fn": {
         "callable": "tests.qemu.cli.stress:stress"
-      }
+      },
+      "until": null
     }
   },
   {
@@ -10858,7 +10865,8 @@
       "allow_stale": false,
       "fn": {
         "callable": "tests.qemu.cli.stress:stress"
-      }
+      },
+      "until": null
     }
   },
   {
@@ -10901,7 +10909,8 @@
       "allow_stale": false,
       "fn": {
         "callable": "tests.qemu.cli.stress:stress"
-      }
+      },
+      "until": null
     }
   },
   {
@@ -10943,7 +10952,8 @@
       "allow_stale": true,
       "fn": {
         "callable": "tests.qemu.cli.stress:stress"
-      }
+      },
+      "until": null
     }
   },
   {
@@ -13895,7 +13905,8 @@
       "fn": {
         "callable": "tests.qemu.cli.killvm:cmd_kill"
       },
-      "build": false
+      "build": false,
+      "foreign": false
     }
   },
   {
@@ -13914,7 +13925,8 @@
       "fn": {
         "callable": "tests.qemu.cli.killvm:cmd_kill"
       },
-      "build": true
+      "build": true,
+      "foreign": false
     }
   },
   {
@@ -13934,7 +13946,8 @@
       "fn": {
         "callable": "tests.qemu.cli.killvm:cmd_kill"
       },
-      "build": false
+      "build": false,
+      "foreign": false
     }
   },
   {
@@ -13960,7 +13973,8 @@
       "fn": {
         "callable": "tests.qemu.cli.killvm:cmd_kill"
       },
-      "build": false
+      "build": false,
+      "foreign": false
     }
   },
   {
@@ -13979,7 +13993,8 @@
       "fn": {
         "callable": "tests.qemu.cli.killvm:cmd_kill"
       },
-      "build": false
+      "build": false,
+      "foreign": false
     }
   },
   {
@@ -13998,7 +14013,8 @@
       "fn": {
         "callable": "tests.qemu.cli.killvm:cmd_kill"
       },
-      "build": false
+      "build": false,
+      "foreign": false
     }
   },
   {
@@ -14017,7 +14033,31 @@
       "fn": {
         "callable": "tests.qemu.cli.killvm:cmd_kill"
       },
-      "build": false
+      "build": false,
+      "foreign": false
+    }
+  },
+  {
+    "argv": [
+      "kill",
+      "--foreign",
+      "42"
+    ],
+    "arguments": {
+      "cmd": "kill",
+      "pids": [
+        42
+      ],
+      "arch": null,
+      "stale": false,
+      "overdue": false,
+      "all": false,
+      "dry_run": false,
+      "fn": {
+        "callable": "tests.qemu.cli.killvm:cmd_kill"
+      },
+      "build": false,
+      "foreign": true
     }
   },
   {
@@ -14537,6 +14577,7 @@
       "only": null,
       "case": null,
       "test_target": "diff",
+      "arch": "host",
       "fn": {
         "callable": "tests.qemu.cli.difftest:difftest"
       }
@@ -14553,6 +14594,7 @@
       "only": "fixture",
       "case": null,
       "test_target": "diff",
+      "arch": "host",
       "fn": {
         "callable": "tests.qemu.cli.difftest:difftest"
       }
@@ -14578,6 +14620,7 @@
         "fixture"
       ],
       "test_target": "diff",
+      "arch": "host",
       "fn": {
         "callable": "tests.qemu.cli.difftest:difftest"
       }
@@ -14601,6 +14644,7 @@
       "only": null,
       "case": null,
       "test_target": "fixture",
+      "arch": "host",
       "fn": {
         "callable": "tests.qemu.cli.difftest:difftest"
       }
@@ -15521,5 +15565,64 @@
       },
       "like": "/tmp/x"
     }
+  },
+  {
+    "argv": [
+      "stress",
+      "--arch",
+      "fixture",
+      "--until",
+      "[TEBSWITCH] done"
+    ],
+    "arguments": {
+      "cmd": "stress",
+      "arch": "fixture",
+      "profile": "all",
+      "repeat": 3,
+      "shift": 0,
+      "smp": 0,
+      "cores": 0,
+      "timeout_scale": 0,
+      "sample_pcs": null,
+      "until": "[TEBSWITCH] done",
+      "allow_stale": false,
+      "fn": {
+        "callable": "tests.qemu.cli.stress:stress"
+      }
+    }
+  },
+  {
+    "argv": [
+      "stress",
+      "--arch",
+      "fixture",
+      "--until"
+    ],
+    "code": 2
+  },
+  {
+    "argv": [
+      "difftest",
+      "--arch",
+      "i686"
+    ],
+    "arguments": {
+      "cmd": "difftest",
+      "only": null,
+      "case": null,
+      "test_target": "diff",
+      "arch": "i686",
+      "fn": {
+        "callable": "tests.qemu.cli.difftest:difftest"
+      }
+    }
+  },
+  {
+    "argv": [
+      "difftest",
+      "--arch",
+      "i386"
+    ],
+    "code": 2
   }
 ]

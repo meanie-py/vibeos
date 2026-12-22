@@ -40,7 +40,7 @@ use crate::glue::PURB;
 
 use crate::types::{
     PHID_DEVICE_EXTENSION, PHID_USB_DEVICE_EXTENSION,
-    HID_USB_RESET_CONTEXT, PHID_USB_RESET_CONTEXT,
+    HID_USB_RESET_CONTEXT,
 };
 use crate::glue::{
     HIDUSB_TAG, HIDUSB_URB_TAG,
@@ -329,19 +329,22 @@ pub unsafe fn HidUsb_ResetPort(DeviceObject: PDEVICE_OBJECT) -> NTSTATUS { unsaf
     IoStatusBlock.__bindgen_anon_1.Status
 }}
 
+// The queue sees the native reset context at offset zero. The work item
+// itself is a separate I/O manager allocation.
+pub(crate) type ResetPacket = kernel_safety::Callback<HID_USB_RESET_CONTEXT, ()>;
+
 pub unsafe extern "system" fn HidUsb_ResetWorkerRoutine(
     DeviceObject: PDEVICE_OBJECT,
     Ctx: PVOID,
 ) { unsafe {
     let mut Status: NTSTATUS;
     let mut PortStatus: ULONG = 0;
-    let ResetContext: PHID_USB_RESET_CONTEXT;
     let DeviceExtension: PHID_DEVICE_EXTENSION;
 
-    //
-    // get context
-    //
-    ResetContext = Ctx as PHID_USB_RESET_CONTEXT;
+    // Sole terminal delivery. IopWorkItemCallback has fetched Context
+    // and retains only the device reference across this call.
+    let packet = ResetPacket::reclaim(Ctx.cast());
+    let ResetContext = packet.header();
 
     //
     // get device extension
@@ -396,7 +399,7 @@ pub unsafe extern "system" fn HidUsb_ResetWorkerRoutine(
     ntkrnl_sys::ASSERT!(KeGetCurrentIrql() == PASSIVE_LEVEL);
     IoFreeWorkItem((*ResetContext).WorkItem);
     IoCompleteRequest((*ResetContext).Irp, IO_NO_INCREMENT);
-    ExFreePoolWithTag(ResetContext as PVOID, HIDUSB_TAG);
+    drop(packet);
 
     let _ = DeviceObject;
 }}

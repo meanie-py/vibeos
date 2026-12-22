@@ -317,11 +317,11 @@ unsafe extern "C" fn call_catch_block(
     }
     (*data).processing_throw -= 1;
 }
-// `LONG CALLBACK` — stdcall, and the only convention this file's cfg pair was ever about.
+// `LONG CALLBACK` — stdcall (spelled `system`, as msvcrt-sys spells WINAPI), and the only convention this file's cfg pair was ever about.
 // rustconv emits such a pair for every callback; here the `not(x86)` twin was unreachable
 // (the whole TU is `#ifdef __i386__`) and is deleted rather than left to read like an arch
 // gate, which is the confusion that cost wave 29 an investigation.
-unsafe extern "stdcall" fn se_translation_filter(
+unsafe extern "system" fn se_translation_filter(
     ep: *mut EXCEPTION_POINTERS,
     c: *mut core::ffi::c_void,
 ) -> i32 {

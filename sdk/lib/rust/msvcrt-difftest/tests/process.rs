@@ -352,14 +352,18 @@ unsafe fn read_block(p: *const u16, len: c_uint) -> String {
         .collect()
 }
 
-/// The flat `va_list` the subject's `_v*` twins walk: one 8-byte slot per pointer, which
-/// IS the Windows-x64 model (`printf::va_next`). The reference gets the same arguments as
-/// real host varargs; see the module docs.
+/// The flat `va_list` the subject's `_v*` twins walk: one pointer-width slot per pointer,
+/// the target's own model (`printf::va_next`, `msvcrt_difftest::va`). The reference gets the
+/// same arguments as real host varargs; see the module docs.
 struct VaBuf(Vec<u64>);
 
 impl VaBuf {
     fn of(ptrs: &[*const c_void]) -> VaBuf {
-        VaBuf(ptrs.iter().map(|p| *p as u64).collect())
+        let mut va = msvcrt_difftest::va::VaPack::new();
+        for p in ptrs {
+            va.ptr(*p as usize as u64);
+        }
+        VaBuf(va.finish())
     }
     fn p(&mut self) -> *mut u8 {
         self.0.as_mut_ptr() as *mut u8
@@ -808,7 +812,49 @@ unsafe fn pin_environment() {
 
 /// The `v`-suffixed families: an argv ARRAY, every spawn mode, both widths, with and
 /// without PATH. This is where `msvcrt_search_executable` and `msvcrt_argvtos` are graded.
-unsafe fn grade_argv_families() {
+unsafe fn grade_argv_families(path1: &str) {
+    // A PATH entry that is a prefix of the one before it, as in `C:\Windows\system32;C:\Windows`,
+    // and one that already ends in a separator. The search used to test the character AFTER the
+    // entry, i.e. the previous entry's leftover, and then dropped or doubled the separator. Both
+    // sides had that bug, so this pins the answer, not just agreement.
+    ref_proc_set_create_result(1, 0, FAKE_PID, FAKE_TID);
+    let (name, a_name) = (Wide::new("pathonly"), Narrow::new("pathonly"));
+    let (argv, a_argv) = (WArgv::new(&["p"]), AArgv::new(&["p"]));
+    for (path, want) in [
+        (format!("{path1}/longer/first;{path1}"), format!("{path1}\\pathonly.exe")),
+        (format!("{path1}/"), format!("{path1}/pathonly.exe")),
+    ] {
+        std::env::set_var("PATH", &path);
+        duel(
+            &format!("_wspawnvp, PATH={path}"),
+            || _wspawnvp(P_WAIT, name.p(), argv.p()),
+            || ref__wspawnvp(P_WAIT, name.p(), argv.p()),
+        );
+        assert_eq!(read_wide(ref_proc_app()), want, "PATH={path}");
+        duel(
+            &format!("_spawnvp, PATH={path}"),
+            || _spawnvp(P_WAIT, a_name.p(), a_argv.p()),
+            || ref__spawnvp(P_WAIT, a_name.p(), a_argv.p()),
+        );
+        assert_eq!(read_wide(ref_proc_app()), want, "PATH={path}");
+        // The exec family is an overlay spawn, which must fail here to return at all.
+        ref_proc_set_create_result(0, ERROR_FILE_NOT_FOUND, FAKE_PID, FAKE_TID);
+        duel(
+            &format!("_wexecvp, PATH={path}"),
+            || _wexecvp(name.p(), argv.p()),
+            || ref__wexecvp(name.p(), argv.p()),
+        );
+        assert_eq!(read_wide(ref_proc_app()), want, "PATH={path}");
+        duel(
+            &format!("_execvp, PATH={path}"),
+            || _execvp(a_name.p(), a_argv.p()),
+            || ref__execvp(a_name.p(), a_argv.p()),
+        );
+        assert_eq!(read_wide(ref_proc_app()), want, "PATH={path}");
+        ref_proc_set_create_result(1, 0, FAKE_PID, FAKE_TID);
+    }
+    std::env::set_var("PATH", path1);
+
     let modes: &[(&str, c_int)] = &[
         ("P_WAIT", P_WAIT),
         ("P_NOWAIT", P_NOWAIT),
@@ -1525,7 +1571,7 @@ fn main() {
         pin_effects();
         pin_popen_direction();
 
-        grade_argv_families();
+        grade_argv_families(path1.to_str().unwrap());
         grade_envp_families();
         grade_varargs_families();
         grade_cwait();

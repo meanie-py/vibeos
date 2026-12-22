@@ -14,7 +14,7 @@ crate-type = ["staticlib"]
 drvtrace-shim = { path = "../drvtrace-shim" }
 panic-common = { path = "../panic-common", features = ["kernel"] }
 ntkrnl-sys = { path = "../ntkrnl-sys" }
-varargs-rust = { path = "../varargs-rust" }
+varargs-rust = { path = "../varargs-rust", features = ["rust-pullers"] }
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)'] }

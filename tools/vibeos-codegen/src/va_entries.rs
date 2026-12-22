@@ -56,6 +56,22 @@ fn split_params(params: &str) -> Result<Vec<(String, String)>, String> {
         .collect()
 }
 
+/// File-scope variables the shim defines (kdbg's shim held `const CSTRING KdbPromptStr = {..}`).
+fn data_definitions(source: &str) -> Vec<String> {
+    let data =
+        Regex::new(r"(?m)^([A-Za-z_][^;{}()=#]*?)\b(\w+)\s*(?:\[[^\]]*\]\s*)*(?:=|;)").unwrap();
+    data.captures_iter(source)
+        .filter(|d| {
+            let first = d[1].split_whitespace().next().unwrap_or("");
+            // A lone word is a macro line; `struct X;` only declares a tag.
+            let tag = matches!(first, "struct" | "union" | "enum")
+                && d[1].split_whitespace().count() == 1;
+            !matches!(first, "" | "typedef" | "extern") && !tag
+        })
+        .map(|d| d[2].to_string())
+        .collect()
+}
+
 /// Every entry of the shim, checked against the one shape it may have.
 pub fn parse(shim: &str) -> Result<Vec<Entry>, String> {
     let no_comments = Regex::new(r"(?s)/\*.*?\*/").unwrap().replace_all(shim, "");
@@ -103,6 +119,22 @@ pub fn parse(shim: &str) -> Result<Vec<Entry>, String> {
             return Err(format!("{name}: defined twice"));
         }
         out.push(Entry { name, ret, params });
+    }
+    // Anything else the shim DEFINES would vanish with it (pcix's shim also carried a
+    // `vibeos_vsprintf` helper, and deleting it was an i386 link failure): refuse by name.
+    let defs = Regex::new(r"(?m)^[A-Za-z_][^;{}()]*?\b(\w+)\s*\(([^;{}]*)\)\s*\{").unwrap();
+    let others: Vec<String> = defs
+        .captures_iter(&no_comments)
+        .filter(|d| !d[2].contains("...") && !d[1].starts_with("vibeos_va_arg_"))
+        .map(|d| d[1].to_string())
+        .chain(data_definitions(&no_comments))
+        .collect();
+    if !others.is_empty() {
+        return Err(format!(
+            "the shim also defines {}: not a `...` entry or a vibeos_va_arg_* puller, so it \
+             needs a Rust home before the shim can go",
+            others.join(", ")
+        ));
     }
     let entries = Regex::new(r"\.\.\.\)\s*\{")
         .unwrap()
@@ -236,6 +268,37 @@ void * __cdecl msi_build_directory_name(unsigned long count, ...)
     fn a_variadic_without_its_forward_is_refused() {
         let extra = format!("{SHIM}\nint other(int a, ...) {{ return 0; }}\n");
         assert!(parse(&extra).unwrap_err().contains("by hand"));
+    }
+
+    #[test]
+    fn a_helper_the_shim_also_defines_is_refused() {
+        let helper = format!(
+            "{SHIM}\nint vibeos_vsprintf(char *buffer, const char *format, void *app)\n{{\n    return 0;\n}}\n"
+        );
+        assert!(parse(&helper)
+            .unwrap_err()
+            .contains("also defines vibeos_vsprintf"));
+    }
+
+    #[test]
+    fn data_the_shim_also_defines_is_refused() {
+        for (data, name) in [
+            ("int msi_flag = 0;", "msi_flag"),
+            ("static int counter;", "counter"),
+            (
+                "const CSTRING KdbPromptStr = { 6, 7, \"kdb:> \" };",
+                "KdbPromptStr",
+            ),
+            ("static const char table[] = { 1, 2 };", "table"),
+        ] {
+            let err = parse(&format!("{SHIM}\n{data}\n")).unwrap_err();
+            assert!(
+                err.contains(&format!("also defines {name}")),
+                "{data}: {err}"
+            );
+        }
+        let declarations = "typedef int INT;\nextern int elsewhere;\nstruct tag;\n";
+        assert!(parse(&format!("{declarations}{SHIM}")).is_ok());
     }
 
     #[test]

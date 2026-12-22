@@ -11,6 +11,8 @@ path = "src/lib.rs"
 crate-type = ["staticlib"]
 
 [dependencies]
+# C-variadic entry points: va_entry! thunks (src/va_entries.rs; rust_varargs_shim.c until 2026-12-21).
+varargs-rust = { path = "../varargs-rust" }
 strsafe-rust = { path = "../strsafe-rust" }
 win32macros-rust = { path = "../win32macros-rust" }
 panic-common = { path = "../panic-common", features = ["kernel"] }

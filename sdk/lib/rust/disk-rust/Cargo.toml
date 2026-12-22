@@ -10,7 +10,10 @@ name = "disk_rust"
 path = "src/lib.rs"
 crate-type = ["staticlib"]
 [dependencies]
+kernel-safety = { path = "../kernel-safety" }
 win32macros-rust = { path = "../win32macros-rust" }
 panic-common = { path = "../panic-common", features = ["kernel"] }
 ntkrnl-sys = { path = "../ntkrnl-sys" }
 drvtrace-shim = { path = "../drvtrace-shim" }
+# RtlStringCch*: ntstrsafe.h inlines, so nothing exports them.
+strsafe-rust = { path = "../strsafe-rust" }

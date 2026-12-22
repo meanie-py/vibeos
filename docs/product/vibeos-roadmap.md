@@ -974,6 +974,48 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   **Owner:** none. **Plan:** this entry. **Next:** call PSCI `SYSTEM_RESET` from
   `HalReturnToFirmware`. **Done when:** a guest reboot restarts arm64.
 
+### Rust bodies that do nothing where the C does work (audit 2026-12-21)
+
+Every fn in hal-rust, win32k-rust and the crates kernel-rust links whose body is empty or only returns
+a constant (820), paired with the C of the same name, live or from git history. 265 have no C of that
+name and were not judged one by one. The other 555:
+
+| Class | Count |
+|---|---|
+| The C is empty, `UNIMPLEMENTED` or a constant too | 404 |
+| Not applicable: another build has the body (29), debug output or asserts (24), i386 kernel only (17), user-mode helper the kernel never calls (13), scanner artefact (12), deliberate on amd64 (4) | 99 |
+| arm64 stub whose arm64 C is a stub too (listed below) | 35 |
+| **Missing work** at the audit; a row below goes when its fix lands | **17** |
+
+Not covered: a body that does only part of the work, and calls the Rust dropped.
+
+| Missing | What the C does | Owner |
+|---|---|---|
+| `MmFreeDriverInitialization` (sysldr.rs) | frees a driver's discardable pages after DriverEntry; `IopInitializeDriverModule` already calls it | conformance |
+| `MiFindInitializationCode` (sysldr.rs) | frees the INIT sections of the kernel, HAL and boot drivers when the zero-page thread starts | conformance |
+| `MiReloadBootLoadedDrivers`, `MiUpdateThunks` (sysldr.rs) | moves boot-loaded drivers out of loader memory into system PTEs and repoints their imports | conformance |
+| `MiLocateKernelSections`, `MmMakeKernelResourceSectionWritable`, `MmChangeKernelResourceSectionProtection` (sysldr.rs) | records the kernel's section ranges; makes its `.rsrc` writable for the bugcheck text | rpi-bringup |
+| `EngpUpdateMonitorDevices`, `EngpPnPTargetRelationRequest`, `VideoPortCallout`, `EngpGetDisplayDriverAccelerationLevel`, `EngFileIoControl`, `EngpFileIoRequest` (win32k device.rs) | monitor and video-port notifications, `Acceleration.Level`, driver file I/O and ioctls | upstream-sync |
+
+**arm64 features never written.** Not lost in translation: the arm64 C was a stub as well, and the x86 C
+does the work. First, `KiSaveProcessorControlState` and `KiRestoreProcessorControlState`: system
+registers for a crash dump and the debugger. Then:
+
+- Kernel debugger: `KxSwitchKdProcessor`, `KdpAllowDisable`, `KdpGetStateChange`, `KdpSetContextState`,
+  `KdbInitialize`, `KdbGetHistoryEntry`, `KdbpGetHexNumber`, `KdbSymPrintAddress`.
+- Profiling: `HalStartProfileInterrupt`, `HalStopProfileInterrupt`, `HalSetProfileInterval`.
+- Other: `HalDisplayString`, `HalReportResourceUsage`, `HalCalibratePerformanceCounter`,
+  `HalAllocateCrashDumpRegisters`, `HalGetEnvironmentVariable`, `HalSetEnvironmentVariable`,
+  `KeRaiseUserException`, `KeSetDmaIoCoherency`.
+- Probably nothing to do (x86 hardware, or the constant is right; not checked further):
+  `HalAdjustResourceList`, `HalAllProcessorsStarted`, `HalAllocateAdapterChannel`,
+  `HalClearSoftwareInterrupt`, `HalFlushCommonBuffer`, `HalMakeBeep`, `HalReadDmaCounter`,
+  `HalSystemVectorDispatchEntry`, `IoFlushAdapterBuffers`, `IoFreeAdapterChannel`, `IoFreeMapRegisters`,
+  `KeStartAllProcessors`, `KiInitMachineDependent`, `NtSetLdtEntries`.
+
+Look suspicious, but the C is empty or a stub too: `MmpCloseSection`, `EngUnmapFontFileFD`,
+`IntDestroyPrimarySurface`, `STROBJ_vEnumStart`; `HalSendNMI` is the uniprocessor arm.
+
 ### Owed work (moved from closed docs)
 - [ ] **SMP leftovers** *(archive/smp-bringup-quest, closed 2026-12-05)*: arm64
   install-smoke needs a two-disk virtio/NVMe layout; ~~arm64 AP-local vtimer arming (the M5c
@@ -1367,45 +1409,90 @@ The committed home for open bugs (was: agent MEMORY.md, which other agents never
 Field-manual § pointers hold the full writeups. **Update on state change.**
 Each open entry ends with its owner, plan, next step and done-criterion.
 
-- **WoW64 CSR marshalling: BASESRV and USERSRV are still hand cases (OPEN, filed 2026-12-20 by
-  fex).** CONSRV now goes through a generated table (`wow64-rust/src/wow64/csr_layout.rs`, from
-  `tools/codegen csr-layout`; the `committed_drift` lint re-runs the generator against clang's
-  record layouts for both targets). Before that, a 32-bit console program got no console: the
-  1592-byte 32-bit `CONSRV_API_CONNECTINFO` reached a server expecting 1664 and every console API
-  crossed verbatim (appstorm32 `20261220-144946-6zfgbJ`). BASESRV's connect, CreateProcess and
-  CreateThread are still hand-widened in `wow64_manual.rs`, USERSRV has no rows, and an unknown
-  API still only logs `api xxxxxxxx has NO payload marshaller`.
-  **Owner:** fex. **Plan:** the CONSRV table, made generic over ServerId. **Next:** port the
-  BASESRV hand cases to rows, add the USERSRV rows, and turn the log into a failing test.
-  **Done when:** all three servers go through the table and no CSR API reaches a server unmarshalled.
+- **i386: services.exe dies of a loader-lock deadlock after `MmMdl` drains memory (OPEN, seen
+  once, filed 2026-12-21 by fex).** Conformance `20261221-093028-GvPhrQ` (`39310caa38a`, smp 2):
+  at 480 s, in the boot's only sweep, services.exe (pid 236) raised 0xC0000194
+  (`STATUS_POSSIBLE_DEADLOCK`) and csrss killed it. The snapshot rewind that breaks amd64's second
+  sweep can't be the cause, because this boot had no second sweep. Copy of the run:
+  `~/vibeos-rust-staging/tebswitch-hang/runs/` on the build host.
+  **The lock is ntdll's `LdrpLoaderLock`** (0x7E0E9044). The waiter, tid 0x488, was a thread
+  starting up: `KiUserApcDispatcher`, `LdrpInit`, `LdrpInitializeThread`,
+  `RtlEnterCriticalSection`. That is resolved against the ntdll whose code matches every logged
+  return address. **The owner, tid 0x5AC, is unknown:** nothing in the log says what it was doing.
+  Timing: the report takes two 150 s waits, so this one began near 180 s. `MmMdl` had just drained
+  physical memory (`[MM] prototype demand-zero fault out of pages`, 179.5 s; test end, 180.1 s), and
+  its kmtest_.exe then timed out. services.exe never finished dying: 24 of its threads exited after
+  the kill, but no `[PS] exit` line for pid 236 follows, so at least one thread is stuck in the
+  kernel. That it is 0x5AC is inference. `WrFreePage=1` in the census is the idle zero-page thread,
+  not a clue.
+  **Suspected cause (smp-bringup):** a thread committing memory holds its process's
+  `AddressCreationLock`, needs a page-table page while memory is exhausted, and waits for the
+  balancer without releasing the lock; the balancer's page-out can block on that same lock. The
+  lock half is reproduced (i386, one run each, branch `mm-balancer-lock`): a kmtest holds its own
+  process's lock with memory drained while the System process commits. 1 of 64 commits finished in
+  10 s without the fix (`20261221-165721-YuS2a1`), 64 of 64 with it (`20261221-170917-g4HceR`,
+  `d1adbe503d0`: the balancer skips a page whose lock is held). It does not recreate services.exe
+  hanging, so the cause of this crash stays suspected.
+  **Owner:** smp-bringup (cause and fix), fex (this entry). **Plan:** branch `mm-balancer-lock`.
+  **Next:** the kmtest on amd64, then the i386 runs. **Done when:** the fix has landed and 20
+  `MmMdl` runs on i386 leave services.exe alive.
 
-- **Console control events never reach a 32-bit app's handlers (OPEN, filed 2026-12-21 by fex).**
-  Ctrl+C, Ctrl+Break and close run the process's CtrlRoutine on a thread that csrss creates with
-  `CreateRemoteThread`. A WoW64 guest's CtrlRoutine is a 32-bit address, and a native thread
-  started there would crash, so wow64 withholds it (CSR field kind `CSR_CODE`; serial:
-  `withheld 2 guest code address(es)`). consrv keeps the routine that the process's native
-  kernel32 registered, which runs the default handler and ends the process: closing a 32-bit
-  console works, but `SetConsoleCtrlHandler` handlers in the guest never run. Related: each WoW64
-  console process connects to CONSRV twice, once from the native kernel32 (loaded on purpose,
-  `ntdll-rust/src/ldr/ldrinit.rs`, for `BaseThreadStartup`) and once from the guest's. A repeat
-  connect used to link the process into a second console's list. The first list then cycled, and
-  a WM_CLOSE spun csrss in `ConSrvConsoleProcessCtrlEvent` holding the console lock (appstorm32
-  `20261221-012619-3ZvX6D` wedged at cmd). `ConSrvConnect`'s reconnect branch now gives a repeat connect
-  the console the process already has.
-  **Owner:** fex. **Plan:** have csrss start a ctrl thread at a native wow64 entry that runs the
-  guest CtrlRoutine through the CPU layer (a wow64 callback), then drop the native kernel32's
-  console registration (`IsConsoleApp=0`) in WoW64 processes. **Next:** design that thread entry.
-  **Done when:** a 32-bit console probe's `SetConsoleCtrlHandler` handler sees CTRL_C_EVENT.
+- **Eight 32-bit winetest subtests die before they finish (OPEN, filed 2026-12-21 by fex).** The
+  wow64winetest payload passed them as ordinary failures until its crash check
+  (`vibeos-test/src/payload.rs`, `grade_crashes`). They are the `crash` rows of
+  `tools/payloads/wow64winetest/ratchet-amd64.txt`. Evidence: 32-bit `20261221-180739-Yet0Sh`,
+  64-bit `20261221-113159-0irkTr` (payload `winetest64`). Causes are read from those logs, none
+  confirmed.
+  *Only under WoW64:*
+  - `msrle32 msrle`: every codec message returns -8, then the test reads through NULL.
+  - `oledlg main`: jumps to 0x7990, which looks like an import that was never bound.
+
+  *In 64-bit programs too:*
+  - `msxml3 schema`: our own assertion, `msxml3-rust/src/msxml3/schema.rs` `link_datatypes`. It
+    compares two addresses of `external_entity_loader`, and Rust does not promise a function one
+    address.
+  - `msxml3 domdoc`: NULL read in the test, just after `$not$ end()` fails with 0x80004005.
+  - `msxml3 httpreq`: NULL read in the test, just after an unexpected 0x800c0008.
+  - `msxml3 xmldoc`: NULL+8 read inside a DLL (eip 704797a1, module not identified).
+  - `mstask task_scheduler`: CTaskScheduler is not registered (0x80040154); the test uses the NULL.
+  - `user32 input`: access violation, exit status 0xff; the log does not show where.
+
+  **Owner:** unassigned. **Plan:** this entry. **Next:** `schema` (drop or replace the address
+  comparison), then the two WoW64-only ones. **Done when:** all eight print their summary line and
+  their `crash` rows are gone.
+
+- **RPC server routines that fault while holding a lock leave it held (OPEN, filed 2026-12-21 by
+  rpi-bringup).** rpcrt4 catches a server routine's exception and answers with a fault packet, so
+  the process lives on, but the routine's frames are abandoned without running Drop or any
+  cleanup: a critical section or resource it held is never released, and the next caller hangs.
+  The C has the same flaw. LsarOpenPolicy is fixed (`ntdll_sys::seh::try_finally`; sehtest's
+  `lock-on-fault` covers the pattern). A name-level search of the crates that register an RPC
+  interface found the unguarded pattern in: samsrv `samrpc.rs` (43 `Samr*` routines), services
+  `rpcserver.rs` (19) with `lock.rs` and `database.rs`, eventlog `rpc.rs`/`file.rs`/
+  `eventsource.rs`, schedsvc `rpcserver.rs` (4 `NetrJob*`), rpcss `epmp.rs`/`irotp.rs`/
+  `rpcss_main.rs`, umpnpmgr `rpcserver.rs`/`event.rs`/`install.rs`, lsasrv `notify.rs`, dnsrslvr
+  `cache.rs` and dhcpcsvc `api.rs`. It does not show that each can fault while it holds the lock.
+  **Owner:** rustconv-speedrun. **Plan:** this entry. **Next:** one shared guard that takes the
+  lock, runs a body and releases it, then samsrv and services first; not 62 separate edits. It
+  must release through `try_finally`: a Drop impl does not run when rpcrt4 catches the exception.
+  **Done when:** no RPC server routine takes a lock outside that guard.
 
 - **amd64 net suite: outbound TCP echo-back sometimes never arrives (OPEN flake, filed 2026-12-21
   by fex).** `tests/qemu/test_net.py::test_outbound_tcp_client` sees the connect and send marker but
-  not `MARK_OUT_RECV` ("outbound TCP recv (echo back) did not complete"). Seen 2 times in the last 80
-  amd64 smokes, on unrelated trees: `20261220-164903-mpjm0q` (integration) and
-  `20261221-043949-fhTuB5` (wow64-cmd-window, a con32 payload run). The appstorm32 run on the same
-  media passed net.
-  **Owner:** unassigned (netstack). **Plan:** this entry. **Next:** `farm` the net suite on amd64
-  to get a rate and a failing serial with the TDI receive path traced. **Done when:** a 50-run farm
-  passes.
+  not `MARK_OUT_RECV` ("outbound TCP recv (echo back) did not complete"). 4 of 171 saved amd64
+  smokes: `20261220-164903-mpjm0q`, `20261221-043949-fhTuB5`, `20261221-073813-CV2noj` (with
+  `test_tdi_selftest_roundtrip`) and `20261221-145241-0jpA25` (with that and
+  `test_usermode_winsock_roundtrip`). Those tests use guestfwd ports 9999, 9998 and 9997.
+  **Not the snapshot rewind:** in all four, the first echo and at least one retry were lost before
+  the first `shell ready`, so before the suite's `savevm`. The engine then used up its 10 attempts.
+  **A correlate, not a cause:** QEMU's stderr has 9 to 12 `failed to WSAEventSelect()` warnings in
+  the four failures and 0 or 1 in the 167 others. One warning per guest connection would give the
+  same counts. All four ran the Windows QEMU 11.1.0, whose guestfwds go through a socket chardev to
+  the harness's echo server, so the loss may be on the host side.
+  **Owner:** fex. **Plan:** this entry. **Next:** on the next failure read
+  `net/<arch>_echo-gf*.log`, the echo server's own record of bytes in and out: no `received` line
+  means the request never left QEMU; `echoed` means the reply was lost on the way back. **Done
+  when:** the losing side is fixed and a 50-run farm passes.
 
 - **Driver write protection covers only drivers loaded after boot, and only on x86/amd64
   (OPEN, filed 2026-12-20 by fex; unowned).** `MiWriteProtectSystemImage`
@@ -1421,18 +1508,6 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   **Owner:** none. **Plan:** this entry. **Next:** translate `MiReloadBootLoadedDrivers` so boot
   drivers get the same per-section rights, then write the arm64 AP/`Writable` bits. **Done when:**
   every driver image, boot-loaded or not, is section-protected on all three arches.
-
-- **StgCreateDocfile cannot create a docfile on i386 (OPEN, filed 2026-12-20, owner: none).**
-  `StgCreateDocfile(C:\TEMP\x.msi, STGM_CREATE|STGM_READWRITE|STGM_SHARE_EXCLUSIVE|STGM_TRANSACTED)`
-  returns 0x80030008 (STG_E_INSUFFICIENTMEMORY) on the scratch FAT disk, where plain file
-  writes work (vaentry's `_sopen`). So `MsiOpenDatabaseW(.., MSIDBOPEN_CREATE)` fails with 1627,
-  and nothing that builds an .msi or a compound file from scratch works. Seen in payload `vashim`,
-  i386 `20261220-211622-TPbvOS`; amd64/arm64 not yet run. The named-file branch of
-  `StgCreateDocfile` (ole32-rust `ring/storage32.rs` ~7701) returns that code only from
-  `Storage_Construct` or what it calls; the C-literal `0x80030008` in `StorageBaseImpl_CreateStream`
-  (~2430, StgStreamImpl_Construct returning NULL) is the first suspect.
-  **Owner:** none (ole32). **Plan:** this entry. **Next:** a TRACE build of the create path to
-  name the failing step. **Done when:** vashim's msi check runs (no SKIP line) on all three arches.
 
 - **Measuring text in a bitmap font hangs the thread (fix on `font-charmap-lock`, not yet landed;
   filed 2026-12-20, owner: upstream-sync).** Symptom: a thread that called GetCharWidth or
@@ -1500,21 +1575,11 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   [`daily-driver-self-hosting-plan.md`](../engineering/daily-driver-self-hosting-plan.md). **Next:**
   choose between the two fixes above. **Done when:** an install onto a blank removable disk boots.
 
-- **q35: a device install never finishes on the installed system (OPEN, found 2026-12-19 by
-  crashpad-nopool, 1 run).** With boot 2 fixed, `install-smoke --arch amd64-bios --target sata`
-  now reaches stage 3, where sysfbprobe's `CMP_WaitNoPendingInstallEvents` times out after 300 s
-  (`[SYSFBPROBE] FAIL device installs still pending`). umpnpmgr's first install of the q35's
-  e1000e (`PCI\VEN_8086&DEV_10D3`, no driver) fails with newdev error 259; its second attempt
-  starts a rundll32 that never returns, and `UserRequest` waiters climb 9 -> 26 -> 48 with a
-  `WrFreePage` wait appearing. i440fx has no such device and passes. The 9020's I217-LM
-  (8086:153A) is another driverless-at-setup NIC, so watch for it on the board. Run:
-  `/tmp/vibeos-cli/20261219-093936-LYVFxO-install-smoke-amd64-bios`. Until fixed, run the sata
-  variant with `VIBEOS_INSTALL_PERSIST=0` (stages 1-2 green:
-  `20261219-100621-TZZ6NK`).
-  **Owner:** none. **Plan:**
-  [`daily-driver-self-hosting-plan.md`](../engineering/daily-driver-self-hosting-plan.md). **Next:**
-  find what the second attempt's rundll32 waits for. **Done when:** `install-smoke --target sata`
-  passes its persist stage.
+- **q35: a device install never finishes on the installed system** (FIXED 2026-12-21). The
+  "New Hardware Wizard" for the driverless e1000e opened on the services' hidden window station,
+  and umpnpmgr waited on it for the rest of the session. Field manual: "One driverless device
+  stops every later device install". `install-smoke --arch amd64-bios --target sata` passes with
+  its persist stage: `20261221-161318-DF0HAy`.
 
 - **Struct layouts the C comparison newly reports or cannot check (OPEN, filed 2026-12-19 by
   lint-rs).** `scan_struct_vs_clang` used to skip these silently; they are the two marked blocks in
@@ -3406,6 +3471,25 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   and watch for the assertion. **Done when:** the path that completes a receive without
   `InFlightRequest` is found and fixed, or enough repeats pass to close this as not reproducing.
 
+- **amd64 conformance: `services.exe`, `lsass.exe` or `setup.exe` faults in the second pass, or the
+  sweep hangs. OPEN, probable cause fixed** (filed 2026-12-21). Every fault placed so far came
+  after the harness's second snapshot restore: the ten runs tallied in
+  `~/vibeos-rust-staging/services-av/rewind-tally.md` (build host), plus `kjZM5R` and `UcQ57B`.
+  None was in the first pass, which does the same guest work.
+  - `setup.exe`, four runs, all on commits without the fix below: `20261221-073028-so2UJe` and
+    `20261220-182215-uwcXUU` fault at the same address, 000007ffb7030868; `20261221-134819-UcQ57B`
+    faults elsewhere; `20261220-210140-kjZM5R` is a breakpoint (80000003), not an access violation.
+  - **Probable cause:** QEMU 10.2+ kept stale translated code across our `stop` + `loadvm`; the
+    harness flushes it since d4ed700a908 (field manual, "After a `loadvm`, processes run another
+    image's code"). That QEMU skips the flush is measured; that it causes these faults is not proven.
+  - **Test, one medium, 8 boots each way:** faults 1 of 8 without the flush, 0 of 8 with it
+    (p = 0.50); faults or hangs 3 of 8 against 0 of 8 (p = 0.10). Supporting evidence only: pooled
+    after the fact with fex's 6 and 6 boots, which used a different script, faults or hangs are
+    7 of 14 against 0 of 14 (p = 0.003) and faults alone 3 of 14 against 0 of 14 (p = 0.11).
+  **Owner:** conformance. **Plan:** this entry. **Next:** a run with d4ed700a908 that shows such a
+  fault or `PROBE_HUNG` is a new bug: send its run dir to the owner. **Done when:** enough amd64
+  gates with the flush pass clean to close this, or a fault with the flush in shows another cause.
+
 - **`advapi32_apitest RtlEncryptMemory` crash-loops `services.exe`. OPEN** (2026-09-21).
   Serial shows `[EXIT-THR] image=SERVICES.EXE` and `eventlog.exe` repeating and the guest
   never advances. Subtest-level skip in the apitest quarantine.
@@ -3475,6 +3559,29 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   **Owner:** none. **Plan:** this entry. **Next:** have someone decide how many clean full sweeps
   close this, then run them with `characterize.py --arch amd64`. **Done when:** that many sweeps
   reach `done`, or a fresh serial of a wedge reopens the hunt.
+
+  **2026-12-21: REOPENED, and one instance EXPLAINED from a live guest** (research;
+  20261221-194426-v0OJPD, wow64-wine on f113383bc7f, ONE vCPU, `user32 monitor`). It is not a
+  lost wakeup or timeout. The sweeper is past the child wait and the 15 s pump join, inside
+  `CloseHandle(rd)`: IopCloseFile waits, with no timeout, for the pipe FILE_OBJECT's Lock, which
+  the sweeper's own pump holds while its ReadFile waits for data. The read never ends because a
+  process the test left behind (pid 1956, `user32_winetest`) is still alive; that it holds the
+  pipe's write end is inferred. sweep.c now never closes a pipe under a pending read: it prints
+  `[APITEST-SWEEP] ORPHAN`, dumps and kills what was left, and fails the subtest.
+  **The OS bug, FIXED** (consrv guiterm.rs, `GUI_REQUEST`): pid 1956 waited for csrss, whose API
+  thread waited with no timeout in GuiInitFrontEnd for a console window. The request was a
+  posted thread message, and another console's PM_DESTROY_CONSOLE emptied that queue (guiterm.c
+  does the same). `constorm` hangs the old code in 5 of 6 boots (LPNaz8, O45C3C, hPxcXZ, Ztd6Oo,
+  8LLSZ0; not qc6NIx) and the fixed code in 0 of 7. That the drain is what ate v0OJPD's own
+  request is inferred: its queue was empty and its window never made.
+  **Not explained, no dump:** 20261221-165628-IwxiJy (`class`, 2 vCPUs) and master's
+  20261221-194333-cB92CS (`input`, 2 vCPUs) stop at the same line. Do not assume the same cause.
+  A stall now ends the lane after 5 minutes (`progress_stall_secs`), and `hang-cpustate.txt`
+  lists every thread with its state, wait objects, timer and run-queue place
+  (`vibeos-test/src/thread_dump.rs`); `VIBEOS_HOLD_ON_HANG=<secs>` keeps the VM. Evidence, with
+  the guest's RAM: `~/vibeos-rust-staging/research/wow64-native-compare-20261221/`.
+  **Owner:** research. **Next:** keep the two unexplained sightings open until the wow64-wine
+  lane has run clean for a while; the next one leaves a thread dump.
 
   The previous entry here claimed the cluster was a 120s `WaitForSingleObject` failing to
   expire, and unified it with the winlogon hang as one kernel bug. **One isolated boot
@@ -3547,6 +3654,25 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   --ignore-quarantine`, which implies `--no-quarantine`) exist so that reproducing a
   quarantined wedge does not mean hand-editing the file that records it.
 
+- **`user32 edit` in the wow64-wine lane: a paste sometimes comes back empty (OPEN, rare).**
+  `edit.c:3285: Unexpected len 0 in edit`, one failure per bad run, and it fails the lane because
+  `edit` is on the ratchet. 1 of the 19 runs since 2026-12-21 08:02 (20261222-002648-nnpThx);
+  all four gate lanes kept from the evening before had it, cause of the change unknown. The test
+  already retries WM_PASTE. Not diagnosed. EDIT_WM_Paste (user32-rust controls/edit.rs) ignores
+  whether OpenClipboard succeeded, like the C, so another process holding the clipboard would look
+  like this. **Next:** print OpenClipboard's result and the holder there, then repeat the subtest.
+  Failing logs: `~/vibeos-rust-staging/research/user32-edit-paste/`. **Owner:** fex.
+- **ONE-vCPU STARVATION: new processes start up to 98 s late (2026-12-21, OPEN).** With six
+  processes looping AllocConsole/FreeConsole at `--smp 1` (`--payload constorm`), later ones do
+  not reach their first line for 20-98 s, and the parent's own 20 s timer fires as late. Those
+  that run get every answer within 9 s. Seen with the console fix (i8BbNr 79 s, ndEY2M 21 s,
+  suNOVk 97 s) and without it (8LLSZ0 84 s, qc6NIx 98 s); at two vCPUs all start within 2 s.
+  Not diagnosed: whether the late threads are Ready, Waiting or not yet created, and how much
+  is host load. Windows boosts a thread that has been ready for about 4 s
+  (`KiScanReadyQueues`, ke/balmgr.rs); whether ours runs and helps is unmeasured.
+  **Next:** `progress_stall_secs: 30` in constorm's payload.yaml plus `VIBEOS_HOLD_ON_HANG`
+  gives a thread dump and a live VM; compare KeTickCount with host time, then read the ready
+  queues. **Owner:** research to diagnose, smp-bringup if it is the scheduler.
 - **`NtGdiGetBitmapBits` BUGCHECKs 0x1E and the ntoskrnl address is a RED HERRING.
   OPEN** (2026-09-24). `0x0000001E (0xffffffffc0000005, ntoskrnl.exe+0x2B6B0, ...)`,
   reproducing at the identical address across runs days apart. The quarantine recorded

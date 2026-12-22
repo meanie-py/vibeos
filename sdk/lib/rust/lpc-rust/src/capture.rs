@@ -32,15 +32,19 @@ impl<H: Header> Snapshot<H> {
         fetch: impl FnOnce(*const u8) -> Result<H, E>,
     ) -> Result<Self, Reject<E>> {
         let header = fetch(source).map_err(Reject::Fault)?;
+        Self::from_header(source, header).ok_or(Reject::Shape)
+    }
+
+    /// Validate the original, single captured value even when the syscall
+    /// must probe other arguments before reporting a malformed envelope.
+    pub(crate) fn from_header(source: *const u8, header: H) -> Option<Self> {
         let (n, total) = header.lengths();
-        let data = usize::try_from(n).map_err(|_| Reject::Shape)?;
-        let total = usize::try_from(total).map_err(|_| Reject::Shape)?;
-        if data > total.checked_sub(size_of::<H>()).ok_or(Reject::Shape)?
-            || source.addr().checked_add(total).is_none()
-        {
-            return Err(Reject::Shape);
+        let data = usize::try_from(n).ok()?;
+        let total = usize::try_from(total).ok()?;
+        if data > total.checked_sub(size_of::<H>())? || source.addr().checked_add(total).is_none() {
+            return None;
         }
-        Ok(Self {
+        Some(Self {
             header,
             payload: source.wrapping_add(size_of::<H>()),
             data,

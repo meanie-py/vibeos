@@ -28,7 +28,7 @@ unsafe extern "C" fn mark(msg: *const i8) {
 #[no_mangle]
 unsafe extern "C" fn markf_v(fmt: *const ::core::ffi::c_char, ap_list: *mut ::core::ffi::c_void) {
     let mut buf: [::core::ffi::c_char; 256] = [0; 256];
-    // The trampoline in rust_varargs_shim.c did the va_start/va_end; `ap_list` is its `&ap`.
+    // The va_entry! thunk (src/va_entries.rs) builds the va_list; `ap_list` points at it.
     let ap: va_list = *(ap_list as *mut va_list);
     _vsnprintf(buf.as_mut_ptr(), buf.len() - 1, fmt, ap as *mut ::core::ffi::c_char);
     buf[buf.len() - 1] = 0;

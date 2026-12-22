@@ -8,7 +8,7 @@
  * Windows model where a `va_list` is a plain `char*` walking the
  * spilled args). To diff apples-to-apples we drive BOTH the genuine
  * reference and the cnt engine with the SAME hand-built flat buffer:
- * one 8-byte slot per arg (the 64-bit host slot size cnt-rust uses),
+ * one pointer-sized slot per arg (the slot size cnt-rust uses),
  * little-endian. `va_arg(ap, T)` reads `T` at the cursor then advances
  * by the rounded slot — identical to cnt-rust's `va_next::<T>`.
  *
@@ -20,7 +20,8 @@
 
 typedef char *va_list;
 
-#define CNT_VA_SLOT(sz) ((((sz) + 7) / 8) * 8)
+/* Rounded to the pointer width, as cnt-rust's VA_SLOT: 8 on x86-64, 4 on i686. */
+#define CNT_VA_SLOT(sz) ((((sz) + sizeof(void *) - 1) / sizeof(void *)) * sizeof(void *))
 #define va_start(ap, last) ((ap) = (char *)0)
 #define va_end(ap) ((void)0)
 #define va_copy(dst, src) ((dst) = (src))

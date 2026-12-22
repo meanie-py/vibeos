@@ -227,3 +227,35 @@ pub(crate) unsafe fn IsWow64Process() -> bool {
 pub(crate) unsafe fn IsWow64Eprocess(_p: PEPROCESS) -> bool {
     false
 }
+
+use win32k_sys::win32k::{HINSTANCE, PPROCESSINFO, PROCESSINFO};
+
+/// What `AllocW32Process` allocates: the PROCESSINFO every other user knows, and
+/// behind it what only this module reads.
+#[repr(C)]
+pub(crate) struct ProcessInfoBlock {
+    info: PROCESSINFO,
+    /// user32's base in this process, when it is not the native `hModClient`: a
+    /// WoW64 guest loads its own 32-bit user32. Null in a native process.
+    guest_user32: HINSTANCE,
+}
+
+/// Record the 32-bit user32 of the current WoW64 process. wow64.dll reports it when
+/// the guest's user32 initializes, before the process can register a class.
+pub(crate) unsafe fn set_guest_user32(ppi: PPROCESSINFO, module: HINSTANCE) {
+    (*(ppi as *mut ProcessInfoBlock)).guest_user32 = module;
+}
+
+/// The user32 module that owns the system classes of process `ppi`: `hModClient`,
+/// or a WoW64 guest's own user32. A guest given `hModClient` sees the low half of a
+/// 64-bit address that is no module of its (`GetClassLong(GCL_HMODULE)` of a BUTTON
+/// said B2000000), and its lookups by user32's real base find nothing.
+pub(crate) unsafe fn client_module(ppi: PPROCESSINFO) -> HINSTANCE {
+    if !ppi.is_null() {
+        let guest = (*(ppi as *const ProcessInfoBlock)).guest_user32;
+        if !guest.is_null() {
+            return guest;
+        }
+    }
+    crate::ntuser::hModClient
+}

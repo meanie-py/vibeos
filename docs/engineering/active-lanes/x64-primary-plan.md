@@ -792,12 +792,28 @@ child open until the parent has collected rung 7.
 >    `comserv32` (5 script-stack ProgIDs, i386 images) PASS; reg32 unchanged.
 > 3. **cmd: no window.** DONE on `wow64-cmd-window`: a generated CONSRV table marshals the
 >    connect and every console API, and consrv hands a WoW64 process's second (guest kernel32)
->    connect the console it already has. Probe `con32` 17/17. BASESRV/USERSRV rows and guest
->    ctrl-handler delivery stay open (roadmap Known bugs).
+>    connect the console it already has. Probe `con32` 17/17. BASESRV/USERSRV rows: DONE on
+>    `wow64-csr-servers` (all four servers from the generated table, a failing test for any
+>    API without a row). Guest ctrl-handler delivery: smp-bringup's `wow64-ctrl-events`.
 > 4. **drwtsn32: no window.** DONE on `wow64-cmd-window`: not a CSR gap. The WoW64 WINDOWPROC
 >    callback refused a 646-byte WM_NCCREATE (a fixed 512-byte cap); now bounded by its buffer.
 >    appstorm32 54/55 (`20261221-055236-90kEMj`); dxdiag and iexplore pass too.
-> 5. **c0000005** msconfig (dxdiag and iexplore now pass): after rpi-bringup's cconv batch lands.
+> 5. **c0000005 msconfig.** DONE on `wow64-scm-narrow`: msconfig!GetServices faulted reading
+>    `QUERY_SERVICE_CONFIGW.lpBinaryPathName`. svcctl.idl returns the config, enumerations, lock
+>    status and Config2 as raw `LPBYTE` (its own FIXME), so the 64-bit services.exe's 8-byte offset
+>    slots reached the 32-bit advapi32 as they were. The 32-bit advapi32 under WoW64 now narrows each
+>    reply in place before its offset fix-up (`advapi32-rust/src/service/wow64.rs`, offsets checked
+>    against clang for both targets). appstorm32 55/55 (`20261221-073813-CV2noj`).
+>    **Filed, not done: the width-neutral SCM wire format.** MS-SCMR (v35) makes
+>    RQueryServiceConfigW and RQueryServiceLockStatusW typed NDR (`[out] LPQUERY_SERVICE_CONFIGW`),
+>    gives RQueryServiceConfig2W DWORD-offset wire structs (`SERVICE_DESCRIPTION_WOW64`,
+>    `SERVICE_FAILURE_ACTIONS_WOW64`, `SERVICE_REQUIRED_PRIVILEGES_INFO_WOW64`), and leaves the
+>    enumeration entries' width open (Wine uses DWORD offsets). Doing that needs an IDL change and
+>    regenerated svcctl stubs for three arches, plus services.exe and every native client changed
+>    in lockstep. Widening on the client moves strings, and an ERROR_MORE_DATA enumeration cannot
+>    widen in place (the server fills by wire size): it needs Wine's separate-buffer conversion and
+>    a recomputed BytesNeeded. Only remote SCM across arches needs it. When it lands,
+>    `service/wow64.rs` goes away.
 >
 > The MM teardown pool corruption is closed (2026-12-20, `known-bugs-closed.md`). After landing, remove the
 > vibeos-fusion-stdcall worktree once fusion lands with conformance's winedlls7.
@@ -839,7 +855,7 @@ closure of the graded guests alone is 293 modules, so "linked" is no measure of 
 | Kernel-mode conformance (the kmtest ratchet) | Runs on amd64 and arm64 already | None for user mode: it retires with the kernel |
 | Every NT syscall a 32-bit program makes reaches the kernel natively | Through the WoW64 syscall tables: a generated thunk, or a hand marshaller (`Wow64ManualDispatch`) for an entry left `None` | **4 of 303** nt entries have neither: NtQueryQuotaInformationFile, NtSetQuotaInformationFile, NtReadFileScatter, NtWriteFileGather. Each fails loud by name at runtime (STATUS_INVALID_SYSTEM_SERVICE), never passes through. Ratchet: lint `wow64_thunk_coverage`, baseline `tools/lint-baseline/wow64_thunk_coverage.txt` (2026-12-20). **Owner:** wow64-amd64 (fex). |
 | Every USER/GDI call reaches win32k natively | The win32k table, same scheme | **75 of 740** entries have neither, failing loud the same way, in two groups. (a) **12 app-visible:** NtUserGetCursorInfo, GetGUIThreadInfo, TrackMouseEvent, GetComboBoxInfo, GetMenuBarInfo, ChangeDisplaySettings, SetCursorContents, InitTask, ValidateHandleSecure, ValidateTimerCallback; NtGdiAddEmbFontToDC, NtGdiFONTOBJ_cGetGlyphs. **Owner:** wow64-amd64 (fex). (b) **63 DirectDraw/D3DKMT/DxEng:** NtGdiDd*, NtGdiDdDDI*, NtGdiDvp*, NtGdiDxgGenericThunk, NtDxEngGetRedirectionBitmap. **Owner:** upstream-sync, which owns the DX suites (assigned by control-plane 2026-12-21). Low priority. The first probe ran (payload `d3dwinetest32`, `20261221-023148-RETj6j`): 32-bit Direct3D reached only D3DKMT CloseAdapter and CreateDevice, and those two plus DestroyDevice and SetVidPnSourceOwner have thunks since `5ee2be1f0ce` (2026-12-21), so 59 are left. The ratchet baseline still lists the four. Same ratchet. |
-| A 32-bit process's CSR messages reach csrss | The manual marshaller widens CSR messages by server | BASESRV: widened (CreateProcess, the connect info). **CONSRV: none** (fex's find). **USERSRV: none.** Not in the ratchet: a CSR message is not a table entry. **Owner:** wow64-amd64 (fex), who is making the table cover all three servers. |
+| A 32-bit process's CSR messages reach csrss | The manual marshaller widens CSR messages by server | All four servers (csrsrv, basesrv, consrv, usersrv) go through the generated table (`tools/codegen csr-layout`). Ratchet: vibeos-codegen `every_dispatched_api_has_a_row`. **Owner:** wow64-amd64 (fex). |
 | Device IOCTLs from 32-bit callers | `NtDeviceIoControlFile` passes buffers through; a pointer-bearing IOCTL needs widening in user mode (wow64-rust `Wow64pIoControl`: the afd codes) or an `IoIs32bitProcess` arm in its driver | smp-bringup audited every driver on the amd64 media (2026-12-21); their per-driver IOCTL table in this plan is the record. Live driver arms: classpnp, cdrom pass-through, sptilib (SCSI/ATA pass-through for scsiport, atapi and usbstor); fastfat's arms are behind an unenabled `wow64` feature and cdfs's is commented-out C. The real gaps it found are closed: afd SUPER_ACCEPT (`48bd705336f`), KS KSPIN_CONNECT and KSSTREAM_HEADER (`8a18b25d6fa`) and netstack ICMP_ECHO_REPLY (`373701c761d`), all 2026-12-21; what remains is latent or low priority. **Owner:** smp-bringup. |
 
 ### Driver IOCTLs a 32-bit process sends: which have a 32-bit path (audit 2026-12-21)
@@ -952,7 +968,7 @@ Owed, in order:
       `.nls` from the redirect, as Windows does. A silent fallback collation is the quiet
       degradation we do not ship.
    3. **No window** (cmd, drwtsn32): fixed on `wow64-cmd-window` (see RESUME HERE).
-   4. **c0000005** (msconfig; dxdiag and iexplore pass since `wow64-cmd-window`).
+   4. **c0000005** (msconfig): fixed on `wow64-scm-narrow` (see RESUME HERE).
    Also missing from syswow64: .cpl access/bthprops/joy/odbccp32i/openglcfg/wined3dcfg, two
    .scr, eight .msc, .ocx msisys/wshom, four .tlb.
 2. ~~Rostests in the gate's i386 tree.~~ Done for user32_winetest (P2 status, below).
@@ -1041,6 +1057,15 @@ ladder guests, `mkramdisk.sh`'s FEX staging for arm64, and the `build_arch: i386
   build-i386, and wow64cpu stages it from there. Owed: user32 msg, sysparams and win hang under
   WoW64 (each hit the sweep's 120 s kill on gate `20261220-195317-kk5Kc4`) and are skipped in
   the payload's build.sh; the 14 failing subtests.
+- **P2's tail done (2026-12-21, branch `wow64-p2-tail`):** msxml3 and the 21 `portwinetest`
+  suites joined user32 in `wow64-wine:amd64`, as i386 exes in the test tree rather than as
+  `build_arch: i386` pair variants: one list, `tools/payloads/wow64winetest/suites.txt`, read
+  by the gate's test-tree build (`gate_child::wow64_suites`), build.sh and the staging (build.sh
+  refuses a listed suite with no staging line). The test tree builds the 23 in ~5 min cold, a
+  no-op warm. First run (smoke `20261221-080241-aX2uld`): 55 subtests, 23 PASS (now the
+  ratchet; user32 `edit` newly passes), 32 FAIL, 0 timeouts, payload stage 667 s. Owed: the 32
+  failures sorted into "fails natively too" (the DLL) and "fails only under WoW64" (the
+  marshalling), which needs the same suites run on native amd64 from an amd64 test tree.
 - Both lanes on one gate (i386+amd64, `--no-build`, both forced): 17m08s against ~4 min without
   them, all overlapped; appstorm32 is the long pole (985 s).
 - P3's stretch starts when batch 476 lands.
@@ -1103,6 +1128,87 @@ tree built no rostests. So, in order:
    anywhere. **This is the rust-1.100 unblock**: hand `rust-1.100` (`240188fe016`) to its
    owner. The bump plan's §3a items (cargo build-dir layout, the ~15 hardcoded `1.92.0` pins,
    undeclared toolchain parts) are independent of all this and can land in parallel, now.
+
+   **Order: after step 6, not before (scoped 2026-12-21).** A user-mode-only D2 while the
+   kernel exists would not unblock 1.100: the hard error is `-sse,-sse2` on the *builtin*
+   i686 triple whatever the module kind, and 80 i386 kernel drivers build on that triple
+   (`cells/i386.jsonl`: 695 builtin cells = 80 kernel + 615 user, classified by
+   `build-i386/usermode-dropped.txt`; only 17 cells use `i686-kernel.json`), as do the
+   kernel-only CMake libs (cmlib, rossym, arbiter, csq, usbdex, the atapi/legide/pciidex
+   cohab). It would not be clean either: 38 of the 48 i386 cargo target-dir shards mix
+   kernel and user cells that share dependency crates, so per-kind RUSTFLAGS need a
+   shard-by-kind split, and `.cargo/config.toml`, reactos-link, `artifact_executor` and
+   `cargo_orchestrate` key the flag on (arch, frame-pointers), not kind. All of it would be
+   thrown away by step 6. The "13 shared sites" above undercounts: about 25 flag-applying
+   build sites remain outside the driver `build.rs` files.
+
+   **D2 measured 2026-12-21 (throwaway branch `d2-measure`, never landed).** Method:
+   `-sse,-sse2` dropped from every site an i386 user-mode build reaches (workspace config,
+   `cells/i386.jsonl`, `cargo-cell-args.sh`, `gcc.cmake`, `cargo_orchestrate`,
+   `artifact_executor`/reactos-link's audited flags and generic i386 rule, the rtl/cmlib/
+   cryptlib/evtlib/inflib/lsalib/rossym/libcntpr/concfg CMake); `build --arch i386
+   --usermode` (no kernel cell compiles, so the kernel side is untouched); amd64 built
+   against it. Ledger and logs: `~/vibeos-rust-staging/d2-measure/`.
+   - **It reaches the binaries.** xmm instructions before → after: ntdll 898 → 9684,
+     kernel32 898 → 5441, gdi32 996 → 3418, shell32 898 → 6557.
+   - **msvcrt was already SSE2.** 18815 → 18815 although the cell rebuilt (cache miss): its
+     xmm code is `libm::math::*` and `compiler_builtins::math::*` (lgamma, jn, sincosf,
+     tgamma...), which come from crates the flag never reached (the builtin triple's prebuilt
+     `compiler_builtins` is pentium4). i386 user mode under WoW64 has been running SSE2 code
+     all along; "no SSE in i386 user mode" was never fully true.
+   - **Finding 1, a link break D2 must carry:** with SSE2, `cnt-rust`'s `cnt_libm` turns on and
+     defines `pow`/`fmod` (`cabi/math.rs:1384`), duplicating the x87 `pow_asm.s`/`fmod_asm.s`
+     that `ntdll-cargo/build.rs` links: `duplicate symbol: _pow`, refused by link-guard. Fix:
+     drop those two from ntdll-cargo's i386 asm list, as libcntpr already does for its eleven
+     (`libcntpr.cmake:519`). `win32k-cargo/build.rs:87-88` has the same pair and goes with
+     step 6. Everything `cnt_libm` defines (atan, atan2, exp, exp2, fmod, log, log10, pow,
+     tanh, `_hypot`, and the `f` forms) must not also come from x87 asm in any user link;
+     crtmath still lists several, but no DLL links it (msvcrt is `msvcrt-crt-cargo` alone),
+     and the build linked clean with only the ntdll fix.
+   - **Finding 2, a cut-step-2 gap (fixed in `ebf7bc2b0a5`):** `build_arch: i386` payloads
+     refused a `--usermode` build-i386 ("not built from this tree"), since only a full build
+     wrote a receipt. A usermode build now records `<tree>.i386-usermode.json`.
+   - **amd64 against the SSE2 build-i386:** build ok, `smoke --ladder` WARN (pass;
+     `20261221-070206-jtyEJR`); appstorm32 52/55 (`20261221-075235-9Vwjge`), all 50
+     ratchet entries still PASS and `dxdiag`, `iexplore` newly pass (cmd, drwtsn32, msconfig
+     fail, outside the ratchet as before).
+   - **Difftests:** host `difftest` OK (`20261221-070705-ZA11HR`). The libm/musl bodies D2
+     pulls into i386 are the same Rust source the host run grades. An i686 run, the only way
+     to grade the `cfg(target_arch = "x86")` arms, does not build today: `cnt-difftest` and
+     `msvcrt-difftest` are not portable to `i686-unknown-linux-gnu` (host gcc `-m32
+     -march=i686` rejects the reference C's SSE2 intrinsics without `-msse2`;
+     `msvcrt/misc.c`'s `__i386__` path calls an undeclared `DebugBreak`; the cnt harness
+     names `_copysignf`, which cnt-rust does not define on x86). **Owed with step 7**: port
+     both harnesses to i686 (or add a `[package.metadata.difftest] target` variant).
+     *Ported (branch `i686-difftest`):* `cargo test -p cnt-difftest --target
+     i686-unknown-linux-gnu` passes 85/85. msvcrt-difftest builds there, and its float suite
+     (`--test math`, 2151 rows) passes. That port found one real translation bug
+     (musl-math `exp2`'s unsigned `2*asuint64(x)`). It also set the Windows FP environment
+     the harness had assumed: the x87 control word 0x027F, and per-side x87 isolation
+     around `_control87`.
+     *Done (msvcrt-homebrew, 2026-12-21):* every msvcrt suite is green on i686 too, and
+     `vibeos-cli difftest --arch i686` grades the ported harnesses (`i686 = true`: cnt,
+     msvcrt, msvcrt-scanf, plus the i686-only seh/kbdimage32/rpcrt4-ndr32); the gate runs
+     `--arch all`. None of the reds was a translation bug in msvcrt; each was the host not
+     modelling an i386 ABI rule:
+     - **stdcall** (undname, time/process/file): msvcrt-sys's i386 bindgen said
+       `extern "stdcall"`, which rustc keeps callee-pops on i686 Linux, so each call into a
+       cdecl C stand-in (`lstrcpynA`, `GetTimeZoneInformation`) left the stack 4*nargs off.
+       The generator now spells WINAPI `extern "system"` (the same ABI on i686 Windows, plain
+       C off it, and what the hand-written imports already said).
+     - **8-aligned 64-bit members** (file's stat/utime rows): rustc aligns `i64`/`f64` to 4
+       on i686 Linux, so 11 binding records (stat, finddata, `_timespec64`,
+       `FILE_BASIC_INFORMATION`, `PEB`) had host layouts unlike Windows'. The generator now
+       gives them `align(8)` plus explicit pads on i386 (a no-op on Windows).
+     - **va slots** (printf_port/printf_shells, process's `_v*spawnle` envp, scanf's
+       secure size, the vfprintf rows): one shared packer, `msvcrt_difftest::va`, rounds each
+       argument to the pointer width as `VA_SLOT` does, and the flat `stdarg.h` matches.
+     - **a 32-bit `size_t`/`long`** (wave16's wcrtomb failure arm, scanf's OOB counter, misc's
+       hash): `as isize as i64` for a `(size_t)-1`, `c_ulong` for an `unsigned long`.
+     - **pool history** (one vfprintf row): `_fdopen` keeps a reused slot's `_bufsiz` on both
+       sides and the two FILE pools differ, so `VWorld` starts both from a fresh slot.
+   - **Not measured:** arm64/FEX (no FEX build in that worktree); the real step 7 gets it
+     from the gate's `ladder:arm64-fex`.
 8. **Docs.** AGENTS.md (:13-15, :139-141, :154-155), `agent-reference.md` (:28, :280,
    :372-373, :573-580, :706), `tests/qemu/cli/README.md`, `qemu/README.md`,
    `stable-toolchain-plan.md`, `i386-apic-hal-plan.md` (archive), this file. Close the

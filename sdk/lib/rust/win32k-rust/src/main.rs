@@ -181,14 +181,14 @@ pub unsafe extern "system" fn AllocW32Process(
 
     ppiCurrent = ExAllocatePoolWithTag(
         NonPagedPool,
-        core::mem::size_of::<PROCESSINFO>() as _,
+        core::mem::size_of::<crate::wow64::ProcessInfoBlock>() as _,
         USERTAG_PROCESSINFO,
     ) as PPROCESSINFO;
     if ppiCurrent.is_null() {
         return STATUS_NO_MEMORY;
     }
 
-    RtlZeroMemory(ppiCurrent as *mut _, core::mem::size_of::<PROCESSINFO>());
+    RtlZeroMemory(ppiCurrent as *mut _, core::mem::size_of::<crate::wow64::ProcessInfoBlock>());
 
     PsSetProcessWin32Process(Process as _, ppiCurrent as *mut _, core::ptr::null_mut());
     IntReferenceProcessInfo(ppiCurrent);

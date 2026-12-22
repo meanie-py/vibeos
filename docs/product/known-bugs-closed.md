@@ -2,6 +2,56 @@
 
 The closed half of the "Known bugs & flakes (live registry)" in [`vibeos-roadmap.md`](vibeos-roadmap.md). Entries were moved here **verbatim** on 2026-12-10 (docs audit) when their headline said FIXED / RESOLVED / DONE / CLOSED / RETRACTED, in their original registry order (roughly newest first). Entries the audit found fixed-but-unmarked carry a trailing "Closed by <commit> (verified 2026-12-10)" line. Nothing here is a work item; if one regresses, re-open it by moving it back to the live registry. Line numbers and "entry below/above" references inside the text refer to the old combined file.
 
+- **StgCreateDocfile cannot create a docfile on i386 (RETRACTED 2026-12-21, not a bug;
+  filed 2026-12-20, owner: rustconv-speedrun).**
+  `StgCreateDocfile(C:\TEMP\x.msi, STGM_CREATE|STGM_READWRITE|STGM_SHARE_EXCLUSIVE|STGM_TRANSACTED)`
+  returns 0x80030008 (STG_E_INSUFFICIENTMEMORY) on the scratch FAT disk, where plain file
+  writes work (vaentry's `_sopen`). So `MsiOpenDatabaseW(.., MSIDBOPEN_CREATE)` fails with 1627,
+  and nothing that builds an .msi or a compound file from scratch works. Seen in payload `vashim`,
+  i386 `20261220-211622-TPbvOS`; amd64/arm64 not yet run. The named-file branch of
+  `StgCreateDocfile` (ole32-rust `ring/storage32.rs` ~7701) returns that code only from
+  `Storage_Construct` or what it calls; the C-literal `0x80030008` in `StorageBaseImpl_CreateStream`
+  (~2430, StgStreamImpl_Construct returning NULL) is the first suspect.
+  **Owner:** rustconv-speedrun. **Plan:** this entry. **Next:** a TRACE build of the create path to
+  name the failing step. **Done when:** vashim's msi check runs (no SKIP line) on all three arches.
+  **Closed:** the environment, not ole32. A transacted docfile also makes an unnamed scratch docfile
+  in `GetTempPath()`, and on x86 boots `%TEMP%` is on the read-only live CD, so that create fails and
+  ole32 returns 0x80030008, as Wine's C does. The named file's own disk never mattered. With
+  `TMP`/`TEMP` pointed at the scratch FAT disk, vashim passes 19/19, msi's three checks included, on
+  i386 `20261221-175558-RMcGWM` and amd64 `20261221-191326-N5IONg`. arm64, whose `%TEMP%` is a
+  writable ramdisk, passes too (`20261221-182159-QWqgnb`).
+  A test that needs a transacted docfile or an .msi on x86 must set `TMP`/`TEMP` itself.
+- **RETRACTED 2026-12-21: "Anonymous pipe gives no EOF after a CREATE_NO_WINDOW child exits" was
+  never a bug (msvcrt-homebrew).** Filed from `/tmp/vibeos-cli/20261221-093911-grovRx-smoke-i386`
+  on the strength of its top-level `serial.log`, which showed cmd.exe exit and then nothing more
+  from vamods. That file is the smoke boot's capture and stops shortly after the shell marker; a
+  payload's verdict is in `payload/<arch>-uefi_serial.log`, and there the same build, still on a
+  blocking `ReadFile`, ran on to `[VAMODS] done FAIL (25/28)` (three unrelated expectations).
+  `tools/payloads/pipeeof` then checked npfs directly on i386, 10/10: EOF (`ERROR_BROKEN_PIPE`)
+  after a plain close, with a read already pending, and after a `cmd.exe` child exits under
+  `CREATE_NO_WINDOW`, no flags and `DETACHED_PROCESS`, with output on default, 64 KiB and
+  capped reads (`/tmp/vibeos-cli/20261221-131412-q5MWd3-smoke-i386`). A zero-length read on an
+  empty pipe with the writer open blocks, as on Windows. vamods reads blocking again.
+- **WoW64 CSR marshalling: BASESRV and USERSRV are still hand cases (FIXED on fex's `wow64-csr-servers`,
+  2026-12-21; filed 2026-12-20 by fex).** CONSRV now goes through a generated table (`wow64-rust/src/wow64/csr_layout.rs`, from
+  `tools/codegen csr-layout`; the `committed_drift` lint re-runs the generator against clang's
+  record layouts for both targets). Before that, a 32-bit console program got no console: the
+  1592-byte 32-bit `CONSRV_API_CONNECTINFO` reached a server expecting 1664 and every console API
+  crossed verbatim (appstorm32 `20261220-144946-6zfgbJ`). BASESRV's connect, CreateProcess and
+  CreateThread are still hand-widened in `wow64_manual.rs`, USERSRV has no rows, and an unknown
+  API still only logs `api xxxxxxxx has NO payload marshaller`.
+  **Owner:** fex. **Plan:** the CONSRV table, made generic over ServerId. **Next:** port the
+  BASESRV hand cases to rows, add the USERSRV rows, and turn the log into a failing test.
+  **Done when:** all three servers go through the table and no CSR API reaches a server unmarshalled.
+  **Closed:** `tools/codegen csr-layout` now reads all four servers' dispatch tables (`SERVERS`:
+  csrsrv, basesrv, consrv, usersrv), so every dispatched API and every connect struct has a row
+  (usersrv's `USERCONNECT` needed arrays of a divergent struct). The CreateProcess/CreateThread
+  hand cases are gone; their rows have the measured sizes (140/232, 12/24). vibeos-codegen's
+  `every_dispatched_api_has_a_row` fails when an API has no row, or is copied verbatim while its
+  handler reads the body. Run against the source, without a build. appstorm32 had 4 `NO payload marshaller` lines
+  (GetTempFile) and now has 0 (`20261221-100230-bxsu7z`); con32 17/17 (`20261221-102420-VUDelt`).
+  The BASE_STATIC_SERVER_DATA narrowing at connect stays hand-written: that is the shared
+  section, not a CSR message.
 - **A 32-bit hook procedure never runs under WoW64 on amd64 (FIXED 2026-12-21: `9a0e72e0a01`, batch 487; upstream-sync;
   filed 2026-12-21 from its Direct3D probe).** win32k callback 4, `USER32_CALLBACK_HOOKPROC`, has no 64→32
   marshaller, so a hook a 32-bit program installs with `SetWindowsHookEx` fails loud when win32k
@@ -18,6 +68,33 @@ The closed half of the "Known bugs & flakes (live registry)" in [`vibeos-roadmap
   under WoW64) run `20261221-075500-ON4wah`: msg 23,027 -> 29,946 checks, 987 -> 598 failures;
   `20261221-113000-yPV9Bl` (with callback 9 and the GetPointerInfo fix) logs no WoW64
   marshaller line at all. Reopen if either probe logs a callback 4 or 5 marshaller line.*
+- **Console control events never reach a 32-bit app's handlers (FIXED 2026-12-21, `wow64-ctrl-events`; filed by fex).**
+  Ctrl+C, Ctrl+Break and close run the process's CtrlRoutine on a thread that csrss creates with
+  `CreateRemoteThread`. A WoW64 guest's CtrlRoutine is a 32-bit address, and a native thread
+  started there would crash, so wow64 withholds it (CSR field kind `CSR_CODE`; serial:
+  `withheld 2 guest code address(es)`). consrv keeps the routine that the process's native
+  kernel32 registered, which runs the default handler and ends the process: closing a 32-bit
+  console works, but `SetConsoleCtrlHandler` handlers in the guest never run. Related: each WoW64
+  console process connects to CONSRV twice, once from the native kernel32 (loaded on purpose,
+  `ntdll-rust/src/ldr/ldrinit.rs`, for `BaseThreadStartup`) and once from the guest's. A repeat
+  connect used to link the process into a second console's list. The first list then cycled, and
+  a WM_CLOSE spun csrss in `ConSrvConsoleProcessCtrlEvent` holding the console lock (appstorm32
+  `20261221-012619-3ZvX6D` wedged at cmd). `ConSrvConnect`'s reconnect branch now gives a repeat connect
+  the console the process already has.
+  **Fix:** the premise that a native thread at the guest address would crash was wrong: the
+  loader already diverts a new thread whose start lies in no native image to a 32-bit guest thread
+  (ntdll `LdrpDivertWow64Thread`). So wow64's CSR marshaller now forwards `CSR_CODE` fields
+  zero-extended instead of zeroing them (`csr_marshal.rs` `widen`), and consrv's
+  `CreateRemoteThread` runs the guest CtrlRoutine unchanged. A guest's non-null routine replaces
+  the native kernel32's on the reconnect, so the native connect (`IsConsoleApp`) was left alone.
+  **Proof:** `tools/payloads/con32` installs a handler and raises CTRL_C and CTRL_BREAK with
+  `GenerateConsoleCtrlEvent`; each runs the handler on a new thread
+  (`20261221-082746-beKysb-smoke-amd64`, PASS 23/23). Before: both 15 s waits time out and the
+  serial says "withheld 2 guest code address(es)" (`20261221-081919-F4J6mz`). cmd's close: appstorm32
+  built `APPSTORM_ONLY=cmd`, `app cmd PASS close=OK exit=0xc000013a` (`20261221-084441-fJsoDo`;
+  its smoke FAIL is the ratchet's 47 items a one-app build does not run).
+  *Closed 2026-12-21. Reopen if con32's ctrl rungs fail, or a WoW64 console app's close leaves
+  its process running.*
 
 - **No waveOut devices on amd64 with AC97 (FIXED 2026-12-21: `56ddb715ba5` swenum, `8a18b25d6fa` WoW64 KS, batch 481; smp-bringup).** With QEMU's
   AC97 attached, `waveOutGetNumDevs` was 0 for native and WoW64 callers alike, although ac97.sys

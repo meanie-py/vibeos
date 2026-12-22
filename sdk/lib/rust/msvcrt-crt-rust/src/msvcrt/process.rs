@@ -160,7 +160,12 @@ unsafe extern "C" fn msvcrt_search_executable(name: *const wchar_t, fullname: *m
                 env as *const _,
                 (path_len as usize) * core::mem::size_of::<wchar_t>(),
             );
-            if buffer[path_len as usize] != b'/' as u16 && buffer[path_len as usize] != b'\\' as u16 {
+            // Differs from Wine's C ON PURPOSE (and process.c here is patched to match): test
+            // the entry's LAST character. Wine tests `buffer[path_len]`, one past the copy: with
+            // PATH=C:\Windows\system32;C:\Windows that is the first entry's leftover `\`, and
+            // the search looked for `C:\Windowsfoo.exe`.
+            let last = buffer[path_len as usize - 1];
+            if last != b'/' as u16 && last != b'\\' as u16 {
                 buffer[path_len as usize] = b'\\' as u16;
                 path_len += 1;
                 buffer[path_len as usize] = 0;
@@ -1317,7 +1322,7 @@ pub unsafe extern "C" fn _getdllprocaddr(
         if ordinal != -1 {
             return core::ptr::null_mut();
         }
-        // `FARPROC` is `Option<unsafe extern "stdcall" fn() -> INT_PTR>` (bindgen), not a
+        // `FARPROC` is `Option<unsafe extern "system" fn() -> INT_PTR>` (bindgen), not a
         // raw pointer — a Win32 `NULL` return is `None`, not a null fn pointer, so this
         // has to unwrap the option rather than `as`-cast it directly.
         return match GetProcAddress(dll as HMODULE, name) {

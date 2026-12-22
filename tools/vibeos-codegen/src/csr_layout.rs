@@ -10,11 +10,10 @@
 //! Every number comes from clang, never from a hand transcription: the C headers are
 //! compiled for both targets with a cohab stub's own compile flags (this tree's
 //! build-i386 and build-amd64), and `-fdump-record-layouts-complete` gives each field's
-//! offset. Which struct an API takes comes from the server that ships: the console
-//! server's dispatch table and the `Data.<member>` each handler (or its `<handler>Impl`)
-//! reads, in winsrv-rust. An API whose handler names no member, or whose struct has a
-//! divergent union or array, is emitted OPAQUE: the runtime copies it verbatim and says so
-//! on serial, as before this table existed. `committed_drift` regenerates the file and
+//! offset. Which struct an API takes comes from the servers that ship (`SERVERS`: csrsrv,
+//! basesrv, consrv, usersrv): each dispatch table and the `Data.<member>` each handler (or
+//! its `<handler>Impl`) reads. An API whose handler names no member is emitted OPAQUE and
+//! copied verbatim; `every_dispatched_api_has_a_row` fails if any other row is. `committed_drift` regenerates the file and
 //! fails on any difference, so a header change that moves a field cannot go unnoticed.
 use crate::marshal::{probe, Record};
 use regex::Regex;
@@ -27,13 +26,66 @@ use std::{
 type R<T> = Result<T, String>;
 
 pub const OUTPUT: &str = "sdk/lib/rust/wow64-rust/src/wow64/csr_layout.rs";
-const CONSRV_INIT: &str = "sdk/lib/rust/winsrv-rust/src/consrv/init.rs";
-const CONSRV_DIR: &str = "sdk/lib/rust/winsrv-rust/src/consrv";
 /// Any cohab stub is a plain user-mode DLL TU, so its flags carry the psdk/ndk include
 /// order the subsystem headers need.
 const FLAGS_TU: &str = "/rust_cohab_stub.c";
-const CONSRV_FIRST_API: u32 = 0x0002_0200;
-const CONSRV_SERVER_ID: u32 = 2;
+
+/// One CSR server: where its dispatch table and handlers live, and its message types.
+pub struct Server {
+    pub id: u32,
+    /// `*_FIRST_API_NUMBER`: the table's first entry is API `(id << 16) | first`.
+    pub first: u32,
+    /// The Rust file holding the dispatch table, and the table's name.
+    pub table_file: &'static str,
+    pub table: &'static str,
+    /// Directory whose `.rs` files hold the handlers.
+    pub handlers: &'static str,
+    /// The request message whose `Data` union carries each API's body.
+    pub message: &'static str,
+    /// The connection-info struct (`CsrClientConnectToServer`), if the server has one.
+    pub connect: Option<&'static str>,
+}
+
+/// Every CSR server a WoW64 guest talks to. ServerId 0's API 0 is the connect itself,
+/// which the runtime marshals through the `connect` rows, so it gets no API row.
+pub const SERVERS: &[Server] = &[
+    Server {
+        id: 0,
+        first: 0,
+        table_file: "sdk/lib/rust/smss-csrss-rust/src/csrsrv/server.rs",
+        table: "CsrServerApiDispatchTable",
+        handlers: "sdk/lib/rust/smss-csrss-rust/src/csrsrv",
+        message: "CSR_API_MESSAGE",
+        connect: None,
+    },
+    Server {
+        id: 1,
+        first: 0,
+        table_file: "sdk/lib/rust/smss-csrss-rust/src/basesrv/init.rs",
+        table: "BaseServerApiDispatchTable",
+        handlers: "sdk/lib/rust/smss-csrss-rust/src/basesrv",
+        message: "BASE_API_MESSAGE",
+        connect: Some("BASESRV_API_CONNECTINFO"),
+    },
+    Server {
+        id: 2,
+        first: 0x200,
+        table_file: "sdk/lib/rust/winsrv-rust/src/consrv/init.rs",
+        table: "ConsoleServerApiDispatchTable",
+        handlers: "sdk/lib/rust/winsrv-rust/src/consrv",
+        message: "CONSOLE_API_MESSAGE",
+        connect: Some("CONSRV_API_CONNECTINFO"),
+    },
+    Server {
+        id: 3,
+        first: 0x400,
+        table_file: "sdk/lib/rust/winsrv-rust/src/usersrv/init.rs",
+        table: "UserServerApiDispatchTable",
+        handlers: "sdk/lib/rust/winsrv-rust/src/usersrv",
+        message: "USER_API_MESSAGE",
+        connect: Some("USERCONNECT"), // USERSRV_API_CONNECTINFO is a #define for it
+    },
+];
 
 const TU: &str = r#"
 #define WIN32_NO_STATUS
@@ -56,8 +108,20 @@ const TU: &str = r#"
 #include <win/basemsg.h>
 #include <win/console.h>
 #include <win/conmsg.h>
+#include <imm.h>
+#include <immdev.h>
+#include <imm32_undoc.h>
+#include <undocuser.h>
+#include <ntusrtyp.h>
+#include <ntuser.h>
+#include <win/winmsg.h>
+CSR_API_MESSAGE vibeos_csr_layout_csr;
+BASE_API_MESSAGE vibeos_csr_layout_base;
+BASESRV_API_CONNECTINFO vibeos_csr_layout_base_conn;
 CONSOLE_API_MESSAGE vibeos_csr_layout_msg;
 CONSRV_API_CONNECTINFO vibeos_csr_layout_conn;
+USER_API_MESSAGE vibeos_csr_layout_user;
+USERSRV_API_CONNECTINFO vibeos_csr_layout_user_conn;
 "#;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -309,6 +373,26 @@ fn flatten(
             next_offset(f32, i + 1, r32.size) - a.offset,
             next_offset(f64, i + 1, r64.size) - b.offset,
         );
+        // A struct (or array of them) the dump did not expand, whose layout differs
+        // between targets: flatten the element and repeat it at each target's stride.
+        let (base, n) = array_of(&a.ctype);
+        if plain_size(&base, d32, d64).is_none() {
+            if let (Some(e32), Some(e64)) = (record(&base, d32), record(&base, d64)) {
+                if !e32.name.starts_with("union") {
+                    let one = flatten(e32, e64, d32, d64, false)
+                        .map_err(|e| format!("{}.{}: {e}", r32.name, a.name))?;
+                    for k in 0..n {
+                        out.extend(one.iter().map(|l| Leaf {
+                            o32: a.offset + k * e32.size + l.o32,
+                            o64: b.offset + k * e64.size + l.o64,
+                            ..l.clone()
+                        }));
+                    }
+                    i += 1;
+                    continue;
+                }
+            }
+        }
         let mut leaves = leaf(
             &a.ctype,
             a.offset,
@@ -425,14 +509,16 @@ fn row(
     })
 }
 
-/// handler name -> the `Data.<member>` it reads (following one `<handler>Impl` hop).
-fn consrv_members(root: &Path) -> R<HashMap<String, BTreeSet<String>>> {
-    let fn_re = Regex::new(r"\bfn (Srv\w+)\s*[<(]").unwrap();
+/// handler name -> the `Data.<member>`s it reads, over every `.rs` file of `dir`.
+/// A function's body runs to the next item; `<handler>Impl` is looked up by the caller.
+fn handler_members(root: &Path, dir: &str) -> R<HashMap<String, BTreeSet<String>>> {
+    let fn_re = Regex::new(r"\bfn (\w+)\s*[<(]").unwrap();
     let next_re = Regex::new(r"\n(?:pub |unsafe |extern |#\[|fn )").unwrap();
-    let data_re = Regex::new(r"\.Data\.(\w+)").unwrap();
+    // rustfmt may break `(*m)\n    .Data\n    .X` across lines.
+    let data_re = Regex::new(r"\.Data\s*\.\s*(\w+)").unwrap();
     let mut out: HashMap<String, BTreeSet<String>> = HashMap::new();
-    let mut files: Vec<_> = fs::read_dir(root.join(CONSRV_DIR))
-        .map_err(|e| format!("{CONSRV_DIR}: {e}"))?
+    let mut files: Vec<_> = fs::read_dir(root.join(dir))
+        .map_err(|e| format!("{dir}: {e}"))?
         .filter_map(|e| e.ok().map(|e| e.path()))
         .filter(|p| p.extension().is_some_and(|x| x == "rs"))
         .collect();
@@ -454,48 +540,54 @@ fn consrv_members(root: &Path) -> R<HashMap<String, BTreeSet<String>>> {
     Ok(out)
 }
 
-/// The console server's dispatch table, in API order (None = no handler).
-fn consrv_dispatch(root: &Path) -> R<Vec<Option<String>>> {
-    let t = crate::read(&root.join(CONSRV_INIT))?;
+/// A server's dispatch table, in API order (None = no handler). Entries are written
+/// `Some(Handler)`, `None`, or `transmute::<..>(Handler)`.
+pub fn dispatch(root: &Path, s: &Server) -> R<Vec<Option<String>>> {
+    let t = crate::read(&root.join(s.table_file))?;
     let start = t
-        .find("pub static mut ConsoleServerApiDispatchTable")
-        .ok_or("winsrv-rust consrv/init.rs: no ConsoleServerApiDispatchTable")?;
+        .find(&format!("{}: [", s.table))
+        .ok_or_else(|| format!("{}: no `{}` table", s.table_file, s.table))?;
     let body = &t[start..];
-    let body = &body[body.find("= [").ok_or("dispatch table: no `= [`")? + 3..];
-    let body = &body[..body.find("];").ok_or("dispatch table: no `];`")?];
-    let re = Regex::new(r"Some\((\w+)\)|None").unwrap();
+    let body = &body[body.find("= ").ok_or("dispatch table: no `=`")?..];
+    let body = &body[body.find('[').ok_or("dispatch table: no `[`")? + 1..];
+    // Entries hold no brackets, so the first `]` closes the list (a table built in an
+    // `unsafe { [..] }` block has no `];`).
+    let body = &body[..body.find(']').ok_or("dispatch table: no `]`")?];
+    let re = Regex::new(r"Some\((\w+)\)|None|transmute::<[^>]*>\((\w+)\)").unwrap();
     let v: Vec<Option<String>> = re
         .captures_iter(body)
-        .map(|c| c.get(1).map(|m| m.as_str().to_owned()))
+        .map(|c| c.get(1).or(c.get(2)).map(|m| m.as_str().to_owned()))
         .collect();
-    if v.len() < 32 {
-        return Err(format!("dispatch table parsed to only {} entries", v.len()));
+    // A literal length must match exactly; consrv's is a constant expression.
+    let decl = Regex::new(&format!(r"{}: \[[^;]+; ([^\]]+)\]", s.table)).unwrap();
+    let want = decl
+        .captures(&t[start..])
+        .ok_or_else(|| format!("{}: cannot read the table type", s.table))?;
+    match want[1].trim().parse::<usize>() {
+        Ok(n) if n != v.len() => {
+            return Err(format!("{} parsed to {} of {n} entries", s.table, v.len()))
+        }
+        Err(_) if v.len() < 2 => {
+            return Err(format!("{} parsed to only {} entries", s.table, v.len()))
+        }
+        _ => {}
     }
     Ok(v)
 }
 
-fn dump(root: &Path, arch: &str, width: usize) -> R<HashMap<String, Record>> {
-    let build = root.join(format!("build-{arch}"));
-    let mut flags = probe::extract_flags(root, &build, FLAGS_TU)?;
-    flags.push(format!(
-        "-I{}",
-        root.join("sdk/include/reactos/subsys").display()
-    ));
-    flags.push("-Wno-everything".into());
-    probe::dump_expected(root, &flags, TU, width).map_err(|e| format!("{arch}: {e}"))
+/// The API key of a server's `i`th dispatch entry: `CSR_CREATE_API_NUMBER`.
+pub fn api_key(s: &Server, i: usize) -> u32 {
+    (s.id << 16) | (s.first + i as u32)
 }
 
-/// All rows: the CONSRV APIs, then the connect-info rows (keyed by ServerId).
-pub fn rows(root: &Path) -> R<(Vec<Row>, Vec<Row>, Vec<Row>)> {
-    let d32 = dump(root, "i386", 4)?;
-    let d64 = dump(root, "amd64", 8)?;
-    let msg = record("CONSOLE_API_MESSAGE", &d32).ok_or("no layout for CONSOLE_API_MESSAGE")?;
-    // The Data union's members: name -> type.
+/// The members of `message`'s `Data` union: name -> type.
+fn data_members(message: &str, d32: &HashMap<String, Record>) -> R<HashMap<String, String>> {
+    let msg = record(message, d32).ok_or_else(|| format!("no layout for {message}"))?;
     let data_at = msg
         .fields
         .iter()
         .position(|f| f.name == "Data")
-        .ok_or("CONSOLE_API_MESSAGE has no Data union")?;
+        .ok_or_else(|| format!("{message} has no Data union"))?;
     let depth = msg.fields[data_at].depth + 1;
     let mut members: HashMap<String, String> = HashMap::new();
     for f in &msg.fields[data_at + 1..] {
@@ -506,52 +598,75 @@ pub fn rows(root: &Path) -> R<(Vec<Row>, Vec<Row>, Vec<Row>)> {
             members.insert(f.name.clone(), f.ctype.clone());
         }
     }
-    let reads = consrv_members(root)?;
+    Ok(members)
+}
+
+fn dump(root: &Path, arch: &str, width: usize) -> R<HashMap<String, Record>> {
+    let build = root.join(format!("build-{arch}"));
+    let mut flags = probe::extract_flags(root, &build, FLAGS_TU)?;
+    flags.push(format!(
+        "-I{}",
+        root.join("sdk/include/reactos/subsys").display()
+    ));
+    // ntuser.h: USERSRV's connection info is win32k's USERCONNECT.
+    flags.push(format!("-I{}", root.join("win32ss/include").display()));
+    flags.push("-Wno-everything".into());
+    probe::dump_expected(root, &flags, TU, width).map_err(|e| format!("{arch}: {e}"))
+}
+
+/// All rows: every server's APIs, then the connect-info rows (keyed by ServerId), then
+/// the pointees.
+pub fn rows(root: &Path) -> R<(Vec<Row>, Vec<Row>, Vec<Row>)> {
+    let d32 = dump(root, "i386", 4)?;
+    let d64 = dump(root, "amd64", 8)?;
     let mut apis = vec![];
-    for (i, h) in consrv_dispatch(root)?.into_iter().enumerate() {
-        let key = CONSRV_FIRST_API + i as u32;
-        let Some(h) = h else { continue };
-        let mut used = reads.get(&h).cloned().unwrap_or_default();
-        if used.is_empty() {
-            used = reads.get(&format!("{h}Impl")).cloned().unwrap_or_default();
-        }
-        let used: Vec<String> = used
-            .into_iter()
-            .filter(|m| members.contains_key(m))
-            .collect();
-        match used.as_slice() {
-            [m] => apis.push(row(
-                key,
-                format!("{h}: {m}"),
-                &members[m],
-                &d32,
-                &d64,
-                true,
-            )?),
-            [] => apis.push(Row {
-                key,
-                name: h.clone(),
-                size32: 0,
-                size64: 0,
-                opaque: Some("handler reads no Data member".into()),
-                leaves: vec![],
-            }),
-            many => {
-                return Err(format!(
-                    "{h} reads several request members: {}",
-                    many.join(", ")
-                ));
+    let mut connect = vec![];
+    for s in SERVERS {
+        let members = data_members(s.message, &d32)?;
+        let reads = handler_members(root, s.handlers)?;
+        for (i, h) in dispatch(root, s)?.into_iter().enumerate() {
+            let key = api_key(s, i);
+            let Some(h) = h else { continue };
+            if key == 0 {
+                continue; // CsrpClientConnect: the connect rows below
+            }
+            let mut used = reads.get(&h).cloned().unwrap_or_default();
+            if used.is_empty() {
+                used = reads.get(&format!("{h}Impl")).cloned().unwrap_or_default();
+            }
+            let used: Vec<String> = used
+                .into_iter()
+                .filter(|m| members.contains_key(m))
+                .collect();
+            match used.as_slice() {
+                [m] => apis.push(row(
+                    key,
+                    format!("{h}: {m}"),
+                    &members[m],
+                    &d32,
+                    &d64,
+                    true,
+                )?),
+                [] => apis.push(Row {
+                    key,
+                    name: h.clone(),
+                    size32: 0,
+                    size64: 0,
+                    opaque: Some("handler reads no Data member".into()),
+                    leaves: vec![],
+                }),
+                many => {
+                    return Err(format!(
+                        "{h} reads several request members: {}",
+                        many.join(", ")
+                    ));
+                }
             }
         }
+        if let Some(c) = s.connect {
+            connect.push(row(s.id, format!("connect: {c}"), c, &d32, &d64, false)?);
+        }
     }
-    let connect = vec![row(
-        CONSRV_SERVER_ID,
-        "CONSRV connect: CONSRV_API_CONNECTINFO".into(),
-        "CONSRV_API_CONNECTINFO",
-        &d32,
-        &d64,
-        false,
-    )?];
     // Every pointee a row names, in first-use order; a struct that cannot be split
     // makes the api that points at it opaque instead.
     let mut pointees: Vec<Row> = vec![];
@@ -620,8 +735,8 @@ pub fn render(root: &Path) -> R<String> {
     let (apis, connect, pointees) = rows(root)?;
     let mut out = String::from(
         "// GENERATED by `tools/codegen csr-layout` (tools/vibeos-codegen/src/csr_layout.rs) from\n\
-         // clang's i386 and amd64 layouts of the CSR message headers and winsrv-rust's dispatch\n\
-         // table. Do not edit; `committed_drift` fails when it is stale.\n\
+         // clang's i386 and amd64 layouts of the CSR message headers and each CSR server's\n\
+         // dispatch table. Do not edit; `committed_drift` fails when it is stale.\n\
          #![cfg_attr(rustfmt, rustfmt::skip)]\n\n\
          /// Copy `len` bytes.\npub const CSR_COPY: u8 = 0;\n\
          /// A HANDLE: sign-extend in, truncate out.\npub const CSR_HANDLE: u8 = 1;\n\
@@ -657,10 +772,66 @@ mod csr_layout;
 #[cfg(test)]
 #[path = "../../../sdk/lib/rust/wow64-rust/src/wow64/csr_marshal.rs"]
 mod csr_marshal;
+/// Same arrangement for advapi32's WoW64 narrowing of the SCM's byte-buffer replies
+/// (another pointer-width layout table; advapi32-rust only builds for Windows targets).
+#[cfg(test)]
+#[allow(dead_code)] // its users are advapi32's reply sites
+#[path = "../../../sdk/lib/rust/advapi32-rust/src/service/wow64.rs"]
+mod scm_wow64;
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The ratchet behind wow64's "NO payload marshaller" line: every api any server's
+    /// dispatch table lists has a committed row, and a row is copied verbatim only when
+    /// its handler reads no `Data` member (the generator names such a row by the handler
+    /// alone, with no `: member`). A struct the generator cannot split fails here, not on
+    /// a guest's serial log. Reads only source, so it runs without a build.
+    #[test]
+    fn every_dispatched_api_has_a_row() {
+        use csr_layout::{CSR_APIS, CSR_CONNECT};
+        let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        for s in SERVERS {
+            let table = dispatch(&root, s).unwrap();
+            for (i, h) in table.iter().enumerate() {
+                let key = api_key(s, i);
+                let Some(h) = h else { continue };
+                if key == 0 {
+                    continue;
+                }
+                let row = CSR_APIS.iter().find(|l| l.key == key).unwrap_or_else(|| {
+                    panic!("{key:#x} {h}: no row (run `tools/codegen csr-layout`)")
+                });
+                assert!(
+                    row.name == h || row.name.starts_with(&format!("{h}: ")),
+                    "{key:#x}: row `{}` is not {h}'s (stale table)",
+                    row.name
+                );
+                assert!(
+                    !row.opaque || !row.name.contains(':'),
+                    "{key:#x} {}: verbatim, but its handler reads the body",
+                    row.name
+                );
+            }
+            if s.connect.is_some() {
+                assert!(
+                    CSR_CONNECT.iter().any(|c| c.key == s.id && !c.opaque),
+                    "ServerId {}: connection info has no field row",
+                    s.id
+                );
+            }
+        }
+        // The two basesrv hand cases this table replaced, at their measured sizes.
+        let size = |k| {
+            CSR_APIS
+                .iter()
+                .find(|l| l.key == k)
+                .map(|l| (l.size32, l.size64))
+        };
+        assert_eq!(size(0x10000), Some((140, 232)));
+        assert_eq!(size(0x10001), Some((12, 24)));
+    }
     #[test]
     fn kinds_follow_the_type_not_the_name() {
         let kind = |t| leaf(t, 4, 8, None, None).unwrap()[0].kind;

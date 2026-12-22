@@ -270,7 +270,10 @@ fn boot(
     boot_env.extend(knobs.clone());
     let started = Instant::now();
     let mut options = request_options(repo, args, &boot_env, Some(&run))?;
-    for (k, v) in [("arch", json!(arch)), ("until", json!("")), ("fail_on", Value::Null),
+    // `--until`: a payload's done line keeps the boot running through the payload's own
+    // window; the default (the arch boot marker) ends it at the desktop.
+    let until = args["until"].as_str().unwrap_or("");
+    for (k, v) in [("arch", json!(arch)), ("until", json!(until)), ("fail_on", Value::Null),
                    ("idx", json!(0)), ("total", json!(1))] {
         options[k] = v;
     }

@@ -27,7 +27,12 @@ fn run() -> Result<u8> {
     let mut owner = None;
     while let Some(arg) = args.next() {
         match arg.as_str() {
-            "--root" => root = PathBuf::from(args.next().ok_or("--root requires a directory")?),
+            "--root" => {
+                root = PathBuf::from(args.next().ok_or("--root requires a directory")?);
+                // Not the compile-time CARGO_MANIFEST_DIR: tools/test-infra may hand this
+                // worktree a binary another worktree built (its shared bin store).
+                vibeos_build::artifact_executor::set_implementation_repo(&root);
+            }
             "--client-pid" => {
                 owner = Some(
                     args.next()
@@ -83,6 +88,12 @@ fn run() -> Result<u8> {
                         .next()
                         .ok_or("--diagnostic-worker requires operation")?,
                 )
+            }
+            // The source key tools/test-infra built this from, so it can refuse a binary that
+            // came from other sources.
+            "--source-key" => {
+                println!("{}", option_env!("VIBEOS_SOURCE_KEY").unwrap_or("none"));
+                return Ok(0);
             }
             "--help" | "-h" => {
                 println!("Usage: tools/test-infra [--root DIR] [--client-pid PID] --api-json|--api-jsonl|--resource-jsonl\n       tools/test-infra [--root DIR] cli VIBEOS-CLI-ARGS...  (the native vibeos-cli commands)");
