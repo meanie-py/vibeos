@@ -98,7 +98,7 @@ macro_rules! assert {
 
 // The island re-exports the base NT identity: pub use ntdll_sys::nt::*;
 
-// ==== port variadic: C-variadic entry points, trampolines in the module's rust_varargs_shim.c (generated -- `rustconv port integrate`) ====
+// ==== port variadic: C-variadic entry points, va_entry! thunks in the crate's src/va_entries.rs (generated -- `rustconv port integrate`) ====
 extern "C" {
     pub fn debugcontrol_ControlledOutput(iface: *mut IDebugControl4, output_control: ULONG, mask: ULONG, format: *const ::core::ffi::c_char, ...) -> HRESULT;
     pub fn debugcontrol_ControlledOutputWide(iface: *mut IDebugControl4, output_control: ULONG, mask: ULONG, format: *const WCHAR, ...) -> HRESULT;

@@ -143,6 +143,8 @@ pub mod wine_crypt;
 // Wave 4 — largest files.
 #[path = "service/scm.rs"]
 pub mod service_scm;
+#[path = "service/wow64.rs"]
+pub mod service_wow64;
 #[path = "wine/security.rs"]
 pub mod wine_security;
 #[path = "reg/reg.rs"]

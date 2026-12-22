@@ -45,9 +45,12 @@ fn put(b: &mut [u8], o: usize, v: &[u8]) -> Option<()> {
     Some(())
 }
 
-/// Widen a 32-bit body into `b64`, zeroing it first so padding and dropped fields are
-/// deliberate zeros. Returns how many non-null guest code addresses (`CSR_CODE`) were
-/// dropped, or None when either view is shorter than the layout.
+/// Widen a 32-bit body into `b64`, zeroing it first so padding is a deliberate zero.
+/// Returns how many non-null guest code addresses (`CSR_CODE`) it forwarded, or None when
+/// either view is shorter than the layout. A code address is zero-extended like a pointer:
+/// csrss starts it with CreateRemoteThread (a console CtrlRoutine), and the target's loader
+/// turns a thread whose start lies in no native image into a 32-bit guest thread
+/// (ntdll `LdrpDivertWow64Thread`), so the guest's own handlers run.
 pub fn widen(l: &CsrLayout, b32: &[u8], b64: &mut [u8]) -> Option<u32> {
     let b32 = b32.get(..l.size32 as usize)?;
     let b64 = b64.get_mut(..l.size64 as usize)?;
@@ -61,7 +64,11 @@ pub fn widen(l: &CsrLayout, b32: &[u8], b64: &mut [u8]) -> Option<u32> {
                 put(b64, o64, &(get32(b32, o32)? as i32 as i64).to_le_bytes())?
             }
             CSR_PTR | CSR_PTR_STRUCT => put(b64, o64, &u64::from(get32(b32, o32)?).to_le_bytes())?,
-            CSR_CODE => dropped += u32::from(get32(b32, o32)? != 0),
+            CSR_CODE => {
+                let v = get32(b32, o32)?;
+                put(b64, o64, &u64::from(v).to_le_bytes())?;
+                dropped += u32::from(v != 0);
+            }
             _ => return None,
         }
     }
@@ -166,7 +173,7 @@ pub fn map(items: &[CsrItem], d32: u32) -> Option<u32> {
     (i.layout.is_none() || d32 == i.d32).then_some(i.d64 + (d32 - i.d32))
 }
 
-/// Guest data -> host data, by a `plan`. Returns the dropped code addresses, as `widen`.
+/// Guest data -> host data, by a `plan`. Returns the forwarded code addresses, as `widen`.
 pub fn widen_data(items: &[CsrItem], d32: &[u8], d64: &mut [u8]) -> Option<u32> {
     d64.fill(0);
     let mut dropped = 0;
@@ -259,7 +266,7 @@ mod tests {
         assert_eq!(get64(&b64, 0), Some(0xffff_ffff_ffff_fffe)); // sign-extended
         assert_eq!(get64(&b64, 8), Some(0x8000_1000)); // zero-extended
         assert_eq!(get32(&b64, 16), Some(0x1234_5678));
-        assert_eq!(get64(&b64, 24), Some(0)); // the server never sees guest code
+        assert_eq!(get64(&b64, 24), Some(0x0040_1000)); // the guest CtrlRoutine, for consrv
         assert_eq!(get64(&b64, 32), Some(-5i64 as u64));
         assert_eq!(get32(&b64, 20), Some(0)); // padding is a deliberate zero
 

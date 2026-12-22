@@ -11,8 +11,8 @@ spec2def(pciidex.sys pciidex.spec ADD_IMPORTLIB)
 # translation of the PRE-rewrite pciidex is parked as pciidex-legacy-rust (never-delete).
 # The pciidex.spec exports (PciIdeXInitialize/GetBusData/SetBusData/GetBusLocation and the
 # varargs PciIdeXDebugPrint) come from the Rust #[no_mangle] symbols, except that
-# PciIdeXDebugPrint is DEFINED by a 3-line trampoline in rust_varargs_shim.c (stable Rust
-# cannot define a C-variadic fn) that calls PciIdeXDebugPrint_v in the crate.
+# PciIdeXDebugPrint is DEFINED by a varargs-rust va_entry! thunk in the crate's
+# src/va_entries.rs (stable Rust cannot define a C-variadic fn) over PciIdeXDebugPrint_v.
 set(PCIIDEX_RUST_WORKSPACE_DIR "${CMAKE_SOURCE_DIR}/sdk/lib/rust")
 rust_storage_target(PCIIDEX_RUST_TARGET_DIR "${CMAKE_CURRENT_BINARY_DIR}/rust-pciidex-target" pciidex-rust)
 set(PCIIDEX_RUST_LIB "${CMAKE_CURRENT_BINARY_DIR}/libpciidex_rust.a")
@@ -79,7 +79,6 @@ add_custom_target(rust_pciidex DEPENDS ${PCIIDEX_RUST_LIB})
 add_library(pciidex MODULE
     ${SOURCE}
     rust_cohab_stub.c
-    rust_varargs_shim.c
     pciidex.rc
     ${CMAKE_CURRENT_BINARY_DIR}/pciidex.def)
 

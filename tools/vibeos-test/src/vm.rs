@@ -345,6 +345,31 @@ fn default_boot_timeout() -> f64 {
 /// savevm/loadvm move the guest's whole RAM through QEMU; far past the interactive QMP deadline
 /// on a large guest under host load, so they get their own.
 pub const SNAPSHOT_TIMEOUT: Duration = Duration::from_secs(600);
+/// A snapshot name no image holds; see `Vm::load_snapshot`.
+const FLUSH_SNAPSHOT: &str = "vibeos-tb-flush";
+
+/// Judge `info jit` taken on the stopped guest right after a loadvm: TCG must hold no
+/// translated code, since all of it was made from the RAM that loadvm just replaced.
+fn check_translations_discarded(info_jit: &str) -> Result<()> {
+    // KVM and WHPX translate nothing, so there is nothing to go stale.
+    if info_jit.contains("only available with accel=tcg") {
+        return Ok(());
+    }
+    let count = info_jit
+        .lines()
+        .find_map(|line| line.trim_start().strip_prefix("TB count")?.trim().parse::<u64>().ok());
+    match count {
+        Some(0) => Ok(()),
+        Some(n) => Err(Error::new(format!(
+            "loadvm left stale code: QEMU still holds {n} translated blocks of the RAM it replaced, \
+             so the guest would execute old pages. See Vm::load_snapshot."
+        ))),
+        None => Err(Error::new(format!(
+            "loadvm: cannot tell whether QEMU discarded its translated code; `info jit` said: {}",
+            info_jit.trim()
+        ))),
+    }
+}
 fn default_qmp_timeout() -> f64 {
     10.0
 }
@@ -428,28 +453,50 @@ struct EchoServer {
     port: u16,
 }
 impl EchoServer {
-    fn new() -> Result<Self> {
+    /// `log` records what reached the host side of a guestfwd and what went back. When the
+    /// guest reports a lost echo, this is what tells a request that never left QEMU from a
+    /// reply that never returned to the guest.
+    fn new(log: &Path) -> Result<Self> {
+        let log = Arc::new(fs::File::create(log)?);
+        let start = Instant::now();
+        let note = move |conn: usize, what: std::fmt::Arguments<'_>| {
+            let line = format!(
+                "[+{:9.3}] conn {conn}: {what}\n",
+                start.elapsed().as_secs_f64()
+            );
+            let _ = (&*log).write_all(line.as_bytes());
+        };
         let listener = std::net::TcpListener::bind(("0.0.0.0", 0))?;
         let port = listener.local_addr()?.port();
         listener.set_nonblocking(true)?;
         let stop = Arc::new(AtomicBool::new(false));
         let flag = stop.clone();
         let h = thread::spawn(move || {
+            let mut conn = 0usize;
             while !flag.load(Ordering::Acquire) {
                 match listener.accept() {
-                    Ok((mut stream, _)) => {
+                    Ok((mut stream, peer)) => {
+                        conn += 1;
                         let closed = flag.clone();
+                        let note = note.clone();
                         thread::spawn(move || {
+                            note(conn, format_args!("accepted from {peer}"));
                             let _ = stream.set_read_timeout(Some(Duration::from_millis(200)));
                             let _ = stream.set_write_timeout(Some(Duration::from_millis(200)));
                             let mut buf = [0u8; 65536];
                             while !closed.load(Ordering::Acquire) {
                                 match stream.read(&mut buf) {
-                                    Ok(0) => break,
+                                    Ok(0) => {
+                                        note(conn, format_args!("peer closed"));
+                                        break;
+                                    }
                                     Ok(n) => {
-                                        if stream.write_all(&buf[..n]).is_err() {
+                                        note(conn, format_args!("received {n} bytes"));
+                                        if let Err(e) = stream.write_all(&buf[..n]) {
+                                            note(conn, format_args!("write failed: {e}"));
                                             break;
                                         }
+                                        note(conn, format_args!("echoed {n} bytes"));
                                     }
                                     Err(e)
                                         if matches!(
@@ -457,7 +504,10 @@ impl EchoServer {
                                             std::io::ErrorKind::WouldBlock
                                                 | std::io::ErrorKind::TimedOut
                                         ) => {}
-                                    Err(_) => break,
+                                    Err(e) => {
+                                        note(conn, format_args!("read failed: {e}"));
+                                        break;
+                                    }
                                 }
                             }
                         });
@@ -900,7 +950,11 @@ impl Vm {
         let (arch, ids) = backend::rewrite_netdev(&arch, "gf")?;
         let mut echo = Vec::new();
         for id in ids {
-            let server = EchoServer::new()?;
+            let log = self
+                .config
+                .live_log
+                .with_file_name(format!("{}_echo-{id}.log", self.config.arch));
+            let server = EchoServer::new(&log)?;
             echo.extend([
                 "-chardev".into(),
                 format!("socket,id={id},host={host},port={},server=off", server.port),
@@ -1630,13 +1684,36 @@ impl Vm {
         }
         Ok(())
     }
+    /// The only door to `loadvm`: load `name`, leave the guest STOPPED and return the reply.
+    ///
+    /// Never send `stop` and then `loadvm`. QEMU 10.2 and later discard TCG's translated code in
+    /// a state-change hook that `loadvm` reaches only by stopping a RUNNING guest; on a stopped
+    /// one the hook is skipped, and the vCPUs go on executing code translated from whatever each
+    /// frame held before the load (services.exe ran a csrsrv.dll page that way).
+    ///
+    /// So a `loadvm` of a name that does not exist does the stopping: it fires the hook, fails,
+    /// and leaves the guest stopped. That also lets the serial drain run on a quiet guest, and a
+    /// checkpoint compare registers before anything executes. Older QEMU discards the code in
+    /// the real load instead; the check after it holds for both.
+    pub fn load_snapshot(&mut self, name: &str) -> Result<String> {
+        // The hook needs a running guest; a caller may hand us a paused one (`-S`, a debugger).
+        self.qmp.hmp("cont")?;
+        let reply = self
+            .qmp
+            .hmp_with_timeout(&format!("loadvm {FLUSH_SNAPSHOT}"), SNAPSHOT_TIMEOUT)?;
+        if reply.trim().is_empty() {
+            return Err(Error::new(format!("a snapshot named {FLUSH_SNAPSHOT} exists; it must not")));
+        }
+        self.drain_paused()?;
+        let reply = self.qmp.hmp_with_timeout(&format!("loadvm {name}"), SNAPSHOT_TIMEOUT)?;
+        if !reply.contains("Error") {
+            check_translations_discarded(&self.qmp.hmp("info jit")?)?;
+        }
+        Ok(reply)
+    }
     pub fn restore_snapshot(&mut self, name: &str) -> Result<()> {
         validate_snapshot(name)?;
-        self.qmp.hmp("stop")?;
-        let result = (|| {
-            self.drain_paused()?;
-            self.qmp.hmp_with_timeout(&format!("loadvm {name}"), SNAPSHOT_TIMEOUT)
-        })();
+        let result = self.load_snapshot(name);
         let resumed = self.qmp.hmp("cont");
         let result = result?;
         resumed?;
@@ -1982,15 +2059,19 @@ impl Vm {
         })?;
         fs::create_dir_all(&dir)?;
         let out = Path::new(&dir).join("usbdisk.qcow2");
-        let status = std::process::Command::new("qemu-img")
+        let done = std::process::Command::new("qemu-img")
             .args(["convert", "-U", "-O", "qcow2"])
             .arg(&src)
             .arg(&out)
-            .status()?;
-        if !status.success() {
+            .stdin(std::process::Stdio::null())
+            .output()?;
+        if !done.status.success() {
+            // qemu-img's own words: a bare exit status lost them (gate MxMpvN, stor:i386).
             return Err(Error::new(format!(
-                "VIBEOS_QEMU_USB_STICK_KEEP: qemu-img convert {} failed: {status}",
-                src.display()
+                "VIBEOS_QEMU_USB_STICK_KEEP: qemu-img convert {} failed ({}): {}",
+                src.display(),
+                done.status,
+                String::from_utf8_lossy(&done.stderr).trim()
             )));
         }
         Ok(())
@@ -2452,4 +2533,31 @@ fn monitor_words(body: &str) -> Vec<u64> {
         .captures_iter(body)
         .filter_map(|c| u64::from_str_radix(&c[1], 16).ok())
         .collect()
+}
+
+#[cfg(test)]
+mod echo_log_tests {
+    use super::*;
+
+    #[test]
+    fn the_echo_log_records_both_directions_of_a_round_trip() {
+        let dir = tempfile::tempdir().unwrap();
+        let log = dir.path().join("echo.log");
+        let server = EchoServer::new(&log).unwrap();
+        let mut client = std::net::TcpStream::connect(("127.0.0.1", server.port)).unwrap();
+        client.write_all(b"probe").unwrap();
+        let mut reply = [0u8; 5];
+        client.read_exact(&mut reply).unwrap();
+        assert_eq!(&reply, b"probe");
+        drop(client);
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let mut text = String::new();
+        while !text.contains("peer closed") && Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(20));
+            text = fs::read_to_string(&log).unwrap();
+        }
+        for want in ["conn 1: accepted", "received 5 bytes", "echoed 5 bytes", "peer closed"] {
+            assert!(text.contains(want), "{want:?} missing from {text:?}");
+        }
+    }
 }

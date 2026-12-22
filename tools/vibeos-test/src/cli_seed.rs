@@ -35,7 +35,11 @@ use std::{
 type Result<T> = std::result::Result<T, String>;
 const SCHEMA: &str = "vibeos-build-seed-v1";
 /// 2001-09-09. Older than any build, and not 0, which ninja reads as "missing".
-const OLD: Duration = Duration::from_secs(1_000_000_000);
+pub(crate) const OLD: Duration = Duration::from_secs(1_000_000_000);
+/// Written once a seed has dropped every cargo fingerprint, before it dates a source `OLD`.
+/// A tree with such dates and no marker was seeded by a tool that kept them, so cargo there
+/// may link old code: the cell cache records nothing from it (cell_cache.rs `record`).
+pub(crate) const FORGOTTEN: &str = ".cache/vibeos-seed/fingerprints-dropped";
 /// Files cells watch by mtime and no ninja edge makes; the build refreshes them by content.
 const STAMPS: [&str; 2] = [
     ".cache/vibeos-build/artifact-identity.json",
@@ -209,6 +213,96 @@ fn share_archives(store: &Path, from: &Path, to: &Path, arch: &str) -> Result<us
     bound
 }
 
+/// Source files the build's CMake globs recorded that git does not track: a lane seeded from
+/// this build lacks them, so its first ninja finds the globs changed and re-runs CMake (120 s).
+/// A stray `sdk/tools/__pycache__/*.pyc` in the publishing tree did that to every seeded lane
+/// (2026-12-21). Build dirs are left out; they are part of the snapshot.
+pub fn untracked_glob_inputs(repo: &Path, arch: &str) -> Result<Vec<String>> {
+    let path = repo.join(format!("build-{arch}/CMakeFiles/VerifyGlobs.cmake"));
+    let Ok(text) = fs::read_to_string(&path) else {
+        return Ok(vec![]); // no CONFIGURE_DEPENDS glob was recorded
+    };
+    let recorded: BTreeSet<&str> = text
+        .lines()
+        .filter_map(|l| l.trim().strip_prefix("\"/tmp/vibeos/")?.strip_suffix('"'))
+        .filter(|rel| !rel.starts_with("build-"))
+        .collect();
+    let tracked: BTreeSet<Vec<u8>> = git(repo, &["ls-files", "-z"])?
+        .split(|b| *b == 0)
+        .map(<[u8]>::to_vec)
+        .collect();
+    Ok(recorded
+        .into_iter()
+        .filter(|rel| !tracked.contains(rel.as_bytes()))
+        .map(str::to_owned)
+        .collect())
+}
+
+/// Drop every cargo `.fingerprint` directory under `root` (a published snapshot, or the lane
+/// being seeded); returns how many went. Cargo then judges nothing there by date.
+///
+/// A seeded lane dates each unchanged source to 2001, so any cargo output already there
+/// looks newer than its sources, whatever it was built from. Two ways that went wrong:
+/// - In the snapshot: a whole-cell cache hit restores a cell without running cargo, so its
+///   target dir keeps the build scripts and fingerprints of the last commit that really
+///   built it. Seeded lanes linked pcix/secur32 with a build.rs from 12-20 that still
+///   embedded rust_varargs_shim (2026-12-21, vibeos-pagein-iosb2, 20261221-110134-p65XfY).
+/// - In the lane: after a merge and a seed, cargo called a vibeos-lint built before the
+///   merge fresh, and it was published fleet-wide under the merged sources' key, one rule
+///   short (2026-12-21, vibeos-upstream-plan, 20261221-174926-so9fzI).
+///
+/// Without fingerprints cargo rebuilds what it is next asked for, from the lane's sources; a
+/// cell cache hit never runs cargo. Cell compiles still come from sccache.
+fn drop_cargo_fingerprints(root: &Path) -> Result<usize> {
+    let mut dropped = 0;
+    let mut todo = vec![root.to_path_buf()];
+    while let Some(dir) = todo.pop() {
+        let entries = match fs::read_dir(&dir) {
+            Ok(e) => e,
+            // A lane's other tools make and remove scratch directories.
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(e) => return at(&dir, Err(e)),
+        };
+        let mut below = vec![];
+        let mut profile = false;
+        for entry in entries {
+            let entry = at(&dir, entry)?;
+            // Not through symlinks: they lead out of this tree.
+            if !at(&entry.path(), entry.file_type())?.is_dir() || entry.file_name() == ".git" {
+                continue;
+            }
+            if entry.file_name() == ".fingerprint" {
+                at(&entry.path(), fs::remove_dir_all(entry.path()))?;
+                dropped += 1;
+                profile = true;
+            } else {
+                below.push(entry.path());
+            }
+        }
+        // Beside a fingerprint dir is cargo's own output, large and with none inside.
+        if !profile {
+            todo.append(&mut below);
+        }
+    }
+    Ok(dropped)
+}
+
+/// Fingerprints go before any date moves: a seed that stops between the two must not leave
+/// 2001 dates beside old fingerprints. A cargo running after this compiles the lane's own
+/// sources, which dating does not change. Beside another build (`alone` false) no source is
+/// made older, so that build's fingerprints still tell the truth.
+fn forget_then_date(repo: &Path, commit: &str, alone: bool) -> Result<(usize, usize, usize)> {
+    let mut dropped = 0;
+    if alone {
+        dropped = drop_cargo_fingerprints(repo)?;
+        let marker = repo.join(FORGOTTEN);
+        at(&marker, fs::create_dir_all(marker.parent().unwrap()))?;
+        at(&marker, fs::write(&marker, format!("{commit}\n")))?;
+    }
+    let (dated, changed) = date_sources(repo, commit, alone)?;
+    Ok((dropped, dated, changed))
+}
+
 /// Publish this worktree's finished `arch` build. The caller holds the build dir's lock.
 pub fn publish(repo: &Path, arch: &str, root: &Path, store: &Path) -> Result<Value> {
     let commit = clean_commit(repo)?;
@@ -227,6 +321,7 @@ pub fn publish(repo: &Path, arch: &str, root: &Path, store: &Path) -> Result<Val
     }
     let trees = trees(repo, arch)?;
     clone_trees(repo, &new, &trees)?;
+    let fingerprints_dropped = drop_cargo_fingerprints(&new)?;
     let stamps: Vec<PathBuf> = STAMPS.iter().map(PathBuf::from).collect();
     clone_trees(repo, &new, &stamps)?;
     if clean_commit(repo)? != commit {
@@ -236,6 +331,8 @@ pub fn publish(repo: &Path, arch: &str, root: &Path, store: &Path) -> Result<Val
         "schema": SCHEMA, "arch": arch, "commit": commit, "toolchain": toolchain(repo)?,
         "worktree": repo, "trees": trees, "archives": share_archives(store, repo, &live, arch)?,
         "livecd_sha256": built["boot_media_sha"],
+        "untracked_glob_inputs": untracked_glob_inputs(repo, arch)?,
+        "fingerprint_dirs_dropped": fingerprints_dropped,
         "published": SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs()),
     });
     let path = new.join("seed.json");
@@ -262,6 +359,21 @@ pub fn publish_landed(repo: &Path, arch: &str, gated: bool, root: &Path, store: 
         Err(e) => Err(e.to_string()),
     };
     let (status, detail) = match got {
+        Ok(r) if r["untracked_glob_inputs"].as_array().is_some_and(|u| !u.is_empty()) => {
+            let u = r["untracked_glob_inputs"].as_array().unwrap();
+            let names: Vec<&str> = u.iter().filter_map(Value::as_str).take(4).collect();
+            (
+                "warn",
+                format!(
+                    "published {}, but its CMake globs list {} file(s) git does not track ({}{}), so every \
+                     lane seeded from it re-runs CMake (about 2 min): delete them from this tree",
+                    r["commit"],
+                    u.len(),
+                    names.join(", "),
+                    if u.len() > 4 { ", ..." } else { "" }
+                ),
+            )
+        }
         Ok(r) => ("ok", format!("published {} for build --seed", r["commit"])),
         Err(e) if !gated => ("skip", format!("no gate, so the last snapshot stays: {e}")),
         Err(e) => ("warn", format!("landed, but new worktrees still get the last snapshot: {e}")),
@@ -336,8 +448,8 @@ pub fn provision(repo: &Path, arch: &str, root: &Path, store: &Path) -> Result<V
         if json!(archives) != record["archives"] {
             return Err(format!("the snapshot has {} store archives, but only {archives} are still there", record["archives"]));
         }
-        let (dated, changed) = date_sources(repo, commit, alone)?;
-        Ok(json!({"commit": commit, "trees": trees.len(), "archives": archives, "repointed": moved, "unchanged": dated, "changed": changed, "headers_only_discarded": light}))
+        let (fingerprints, dated, changed) = forget_then_date(repo, commit, alone)?;
+        Ok(json!({"fingerprint_dirs_dropped": fingerprints, "commit": commit, "trees": trees.len(), "archives": archives, "repointed": moved, "unchanged": dated, "changed": changed, "headers_only_discarded": light}))
     })();
     if made.is_err() {
         // All of it ours: `trees` found none of these before the clone.
@@ -527,6 +639,46 @@ mod tests {
     }
 
     #[test]
+    fn the_snapshot_keeps_no_cargo_fingerprint_and_the_publisher_keeps_its_own() {
+        let (_tmp, a, _b, seeds) = lanes();
+        let cell = "sdk/lib/rust/target/cell-link-v1-i386-0";
+        for f in [
+            "release/.fingerprint/pcix-cargo-1/run-build-script-build",
+            "release/build/pcix-cargo-1/build-script-build",
+            "i686-pc-windows-gnu/release/.fingerprint/pcix-cargo-2/lib-pcix",
+            "i686-pc-windows-gnu/release/deps/libpcix.rlib",
+        ] {
+            write(&a, &format!("{cell}/{f}"), "old");
+        }
+        let record = publish(&a, "i386", &seeds, &seeds.join("store")).unwrap();
+        assert_eq!(record["fingerprint_dirs_dropped"], 2);
+        let snap = seeds.join("i386").join(cell);
+        assert!(!snap.join("release/.fingerprint").exists());
+        assert!(!snap.join("i686-pc-windows-gnu/release/.fingerprint").exists());
+        assert!(snap.join("release/build/pcix-cargo-1/build-script-build").is_file());
+        assert!(snap.join("i686-pc-windows-gnu/release/deps/libpcix.rlib").is_file());
+        assert!(
+            a.join(cell).join("release/.fingerprint/pcix-cargo-1/run-build-script-build").is_file(),
+            "the publishing tree is not touched"
+        );
+    }
+
+    #[test]
+    fn untracked_files_in_the_recorded_globs_are_named() {
+        let (_tmp, a, _b, _seeds) = lanes();
+        assert!(untracked_glob_inputs(&a, "i386").unwrap().is_empty(), "no globs recorded");
+        write(&a, "src/__pycache__/x.cpython-310.pyc", "stray");
+        write(
+            &a,
+            "build-i386/CMakeFiles/VerifyGlobs.cmake",
+            "file(GLOB_RECURSE NEW_GLOB LIST_DIRECTORIES false \"/tmp/vibeos/src/*\")\nset(OLD_GLOB\n  \
+             \"/tmp/vibeos/src/__pycache__/x.cpython-310.pyc\"\n  \"/tmp/vibeos/src/a.c\"\n  \
+             \"/tmp/vibeos/build-i386/gen.h\"\n  )\n",
+        );
+        assert_eq!(untracked_glob_inputs(&a, "i386").unwrap(), ["src/__pycache__/x.cpython-310.pyc"]);
+    }
+
+    #[test]
     fn usable_says_why_a_seed_cannot_start_before_any_build_runs() {
         let (_tmp, a, b, seeds) = lanes();
         let none = usable(&b, "i386", &seeds).unwrap_err();
@@ -632,13 +784,46 @@ mod tests {
     }
 
     #[test]
+    fn a_seeded_lane_keeps_no_cargo_fingerprint_of_its_own_and_links_are_not_followed() {
+        let (tmp, a, b, seeds) = lanes();
+        write(&a, "build-i386/rust-shared-0-target/release/.fingerprint/x-1/lib-x", "publisher");
+        let body = "sdk/lib/rust/target/body-storage-v1-i386-0123456789abcdef-3-rustlib/release";
+        write(&a, &format!("{body}/.fingerprint/rtl_diag-1/lib-rtl_diag"), "publisher");
+        write(&a, &format!("{body}/librtl_diag.a"), "archive");
+        publish(&a, "i386", &seeds, &seeds.join("store")).unwrap();
+        let own = ".cache/vibeos-lint/target/release";
+        write(&b, &format!("{own}/.fingerprint/vibeos-lint-1/bin-vibeos-lint"), "before the merge");
+        write(&b, &format!("{own}/vibeos-lint"), "binary");
+        write(tmp.path(), "elsewhere/release/.fingerprint/y", "another tree's");
+        std::os::unix::fs::symlink(tmp.path().join("elsewhere"), b.join(".cache/link")).unwrap();
+        let got = provision(&b, "i386", &seeds, &seeds.join("store")).unwrap();
+        assert_eq!(got["fingerprint_dirs_dropped"], 1, "the snapshot brought none");
+        assert!(b.join(FORGOTTEN).is_file(), "the cell cache may record from here");
+        assert!(!b.join(own).join(".fingerprint").exists() && b.join(own).join("vibeos-lint").exists());
+        assert!(b.join(body).join("librtl_diag.a").exists() && !b.join(body).join(".fingerprint").exists());
+        assert!(tmp.path().join("elsewhere/release/.fingerprint/y").exists());
+    }
+
+    #[test]
+    fn a_seed_that_stops_while_dating_has_already_dropped_the_fingerprints() {
+        let (_tmp, _a, b, _seeds) = lanes();
+        write(&b, "t/release/.fingerprint/x-1/lib-x", "old");
+        let before = mtime(&b.join("src/a.c"));
+        assert!(forget_then_date(&b, "no-such-commit", true).is_err());
+        assert!(!b.join("t/release/.fingerprint").exists() && b.join(FORGOTTEN).is_file());
+        assert_eq!(mtime(&b.join("src/a.c")), before);
+    }
+
+    #[test]
     fn beside_another_build_no_source_is_made_older() {
         let (_tmp, a, b, seeds) = lanes();
         publish(&a, "i386", &seeds, &seeds.join("store")).unwrap();
         write(&b, "build-amd64/a.o", "object");
         let before = mtime(&b.join("src/a.c"));
         write(&b, "lib/c.c", "edited");
+        write(&b, ".cache/t/release/.fingerprint/x-1/lib-x", "its dates are still true");
         assert_eq!(provision(&b, "i386", &seeds, &seeds.join("store")).unwrap()["unchanged"], 0);
+        assert!(b.join(".cache/t/release/.fingerprint/x-1/lib-x").exists());
         assert_eq!(mtime(&b.join("src/a.c")), before);
         assert!(mtime(&b.join("lib/c.c")) > mtime(&b.join("build-i386/a.o")));
     }

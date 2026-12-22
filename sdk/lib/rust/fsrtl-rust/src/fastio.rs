@@ -1,3 +1,4 @@
+use core::sync::atomic::{AtomicU32, Ordering::SeqCst};
 use ntkrnl_sys::token::{with_token, BelowDispatch};
 use ntkrnl_sys::globals::*;
 use ntkrnl_sys::base::*;
@@ -24,12 +25,12 @@ use ntkrnl_sys::ddk::{
 };
 use ntkrnl_sys::{opaque_ptr, opaque_ptr_const};
 extern "system" {
-    static mut CcFastReadResourceMiss: ULONG;
-    static mut CcFastReadNotPossible: ULONG;
-    static mut CcFastReadWait: ULONG;
-    static mut CcFastReadNoWait: ULONG;
-    static mut CcFastMdlReadWait: ULONG;
-    static mut CcFastMdlReadNotPossible: ULONG;
+    static CcFastReadResourceMiss: AtomicU32;
+    static CcFastReadNotPossible: AtomicU32;
+    static CcFastReadWait: AtomicU32;
+    static CcFastReadNoWait: AtomicU32;
+    static CcFastMdlReadWait: AtomicU32;
+    static CcFastMdlReadNotPossible: AtomicU32;
 }
 
 
@@ -96,22 +97,22 @@ macro_rules! FlagOn {
 
 #[no_mangle]
 pub unsafe extern "system" fn FsRtlIncrementCcFastReadResourceMiss() {
-    CcFastReadResourceMiss += 1;
+    CcFastReadResourceMiss.fetch_add(1, SeqCst);
 }
 
 #[no_mangle]
 pub unsafe extern "system" fn FsRtlIncrementCcFastReadNotPossible() {
-    CcFastReadNotPossible += 1;
+    CcFastReadNotPossible.fetch_add(1, SeqCst);
 }
 
 #[no_mangle]
 pub unsafe extern "system" fn FsRtlIncrementCcFastReadWait() {
-    CcFastReadWait += 1;
+    CcFastReadWait.fetch_add(1, SeqCst);
 }
 
 #[no_mangle]
 pub unsafe extern "system" fn FsRtlIncrementCcFastReadNoWait() {
-    CcFastReadNoWait += 1;
+    CcFastReadNoWait.fetch_add(1, SeqCst);
 }
 
 /// `__try { f() } __except (FsRtlIsNtstatusExpected(code) ? EXECUTE_HANDLER : CONTINUE_SEARCH)`,
@@ -174,7 +175,7 @@ pub unsafe extern "system" fn FsRtlCopyRead(
 
     if Wait != 0 {
         FsRtlEnterFileSystem();
-        CcFastReadWait += 1;
+        CcFastReadWait.fetch_add(1, SeqCst);
         ExAcquireResourceSharedLite((*FcbHeader).Resource, 1u8);
     } else {
         FsRtlEnterFileSystem();
@@ -255,7 +256,7 @@ pub unsafe extern "system" fn FsRtlCopyRead(
     FsRtlExitFileSystem();
 
     if Result == 0 {
-        CcFastReadNotPossible += 1;
+        CcFastReadNotPossible.fetch_add(1, SeqCst);
     }
 
     Result
@@ -801,21 +802,21 @@ pub unsafe extern "system" fn FsRtlMdlReadDev(
     FcbHeader = (*FileObject).FsContext as PFSRTL_COMMON_FCB_HEADER;
 
     FsRtlEnterFileSystem();
-    CcFastMdlReadWait += 1;
+    CcFastMdlReadWait.fetch_add(1, SeqCst);
 
     ExAcquireResourceSharedLite((*FcbHeader).Resource, 1u8);
 
     if (*FileObject).PrivateCacheMap.is_null() || (*FcbHeader).IsFastIoPossible == FastIoIsNotPossible {
-        CcFastMdlReadNotPossible += 1;
+        CcFastMdlReadNotPossible.fetch_add(1, SeqCst);
         Result = 0u8;
     } else if (*FcbHeader).IsFastIoPossible == FastIoIsQuestionable {
         Device = IoGetRelatedDeviceObject(FileObject);
         FastIoDispatch = (*(*Device).DriverObject).FastIoDispatch;
 
-        if FastIoDispatch.is_null() || (*FastIoDispatch).FastIoCheckIfPossible.is_none() { CcFastMdlReadNotPossible += 1;
+        if FastIoDispatch.is_null() || (*FastIoDispatch).FastIoCheckIfPossible.is_none() { CcFastMdlReadNotPossible.fetch_add(1, SeqCst);
             Result = 0u8;
         } else if let Some(check_fn) = (*FastIoDispatch).FastIoCheckIfPossible {
-            if check_fn(FileObject, FileOffset, Length, 1u8, LockKey, 1u8, IoStatus, Device) == 0 { CcFastMdlReadNotPossible += 1;
+            if check_fn(FileObject, FileOffset, Length, 1u8, LockKey, 1u8, IoStatus, Device) == 0 { CcFastMdlReadNotPossible.fetch_add(1, SeqCst);
                 Result = 0u8;
             }
         }

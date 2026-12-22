@@ -15,9 +15,9 @@ fn main() {
     };
 
     let link_order: &[&str] = match arch.as_str() {
-        "x86" => &["dll/win32/wmiutils/wmiutils_classes_r.o", "body", "engine:wine", "engine:crate:wine-rust::TRUE", "engine:c:wine_dll_register", "engine:crate:wine-dll-register-rust::TRUE", "engine:c:wine_dll_canunload", "engine:crate:wine-dll-canunload-rust::TRUE", "engine:oldnames", "import:oleaut32", "import:msvcrt", "import:kernel32", "import:kernel32_vista", "import:ntdll"],
-        "x86_64" => &["dll/win32/wmiutils/wmiutils_classes_r.o", "body", "engine:wine", "engine:crate:wine-rust::TRUE", "engine:c:wine_dll_register", "engine:crate:wine-dll-register-rust::TRUE", "engine:c:wine_dll_canunload", "engine:crate:wine-dll-canunload-rust::TRUE", "engine:oldnames", "import:oleaut32", "import:msvcrt", "import:kernel32", "import:kernel32_vista", "import:ntdll"],
-        "aarch64" => &["dll/win32/wmiutils/wmiutils_classes_r.o", "body", "engine:wine", "engine:crate:wine-rust::TRUE", "engine:c:wine_dll_register", "engine:crate:wine-dll-register-rust::TRUE", "engine:c:wine_dll_canunload", "engine:crate:wine-dll-canunload-rust::TRUE", "engine:oldnames", "import:oleaut32", "import:msvcrt", "import:kernel32", "import:kernel32_vista", "import:ntdll"],
+        "x86" => &["dll/win32/wmiutils/wmiutils_classes_r.o", "body", "engine:crate:wine-rust::TRUE", "engine:crate:wine-dll-register-rust::TRUE", "engine:crate:wine-dll-canunload-rust::TRUE", "engine:oldnames", "import:oleaut32", "import:msvcrt", "import:kernel32", "import:kernel32_vista", "import:ntdll"],
+        "x86_64" => &["dll/win32/wmiutils/wmiutils_classes_r.o", "body", "engine:crate:wine-rust::TRUE", "engine:crate:wine-dll-register-rust::TRUE", "engine:crate:wine-dll-canunload-rust::TRUE", "engine:oldnames", "import:oleaut32", "import:msvcrt", "import:kernel32", "import:kernel32_vista", "import:ntdll"],
+        "aarch64" => &["dll/win32/wmiutils/wmiutils_classes_r.o", "body", "engine:crate:wine-rust::TRUE", "engine:crate:wine-dll-register-rust::TRUE", "engine:crate:wine-dll-canunload-rust::TRUE", "engine:oldnames", "import:oleaut32", "import:msvcrt", "import:kernel32", "import:kernel32_vista", "import:ntdll"],
         _ => unreachable!(),
     };
 

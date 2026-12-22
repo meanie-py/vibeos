@@ -3,7 +3,7 @@
 #   VIBEOS_PAYLOAD=vamods ./vibeos-cli build --arch {arch}
 #   ./vibeos-cli smoke --arch {arch} --payload vamods
 name: vamods
-description: "riched20 ME_StreamOutPrint + rpcrt4 NdrMesProcEncodeDecode as va_entry! thunks"
+description: "va_entry! thunks: riched20, rpcrt4, ntdll DbgPrint*, apphelp ShimDbgPrint, and console tools driven through their own `...` helpers"
 
 build_hint: "tools/payloads/vamods/build.sh {arch}"
 

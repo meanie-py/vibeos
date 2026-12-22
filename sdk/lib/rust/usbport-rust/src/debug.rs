@@ -12,8 +12,8 @@ use ntkrnl_sys::driver_ddk::{DbgPrint};
 // No constant declarations to emit; NDEBUG, NDEBUG_USBPORT_MINIPORT,
 // and NDEBUG_USBPORT_URB are object-like macros with no value (compile-time flags).
 
-/// Fixed-arity twin of the `USBPORT_DbgPrint` C-variadic entry point in
-/// `drivers/usb/usbport/rust_varargs_shim.c`. The C side exists only to do the
+/// Fixed-arity twin of the `USBPORT_DbgPrint` C-variadic entry point, a va_entry!
+/// thunk in src/va_entries.rs. The thunk exists only to do the
 /// `va_start` that stable Rust cannot (`c_variadic`, rust-lang#44930); `ap` is a
 /// pointer to its `va_list` (unused — the C original is a FIXME no-op too).
 #[no_mangle]

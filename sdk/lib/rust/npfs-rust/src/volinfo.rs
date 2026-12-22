@@ -1,6 +1,7 @@
 //! volinfo.rs — volinfo.c: NPFS Volume Information (FILE_FS_* query handlers + dispatch)
 #![allow(non_snake_case, non_camel_case_types, dead_code, unused_imports, unused_variables, unused_mut, unused_parens, unused_assignments)]
 
+use ntkrnl_sys::token::{with_token, BelowDispatch};
 use core::ptr::{addr_of, addr_of_mut, null_mut};
 use ntkrnl_sys::base::{NT_SUCCESS, InitializeListHead, InsertHeadList, InsertTailList, RemoveEntryList, RemoveHeadList, RemoveTailList, IsListEmpty}; // ULONG, USHORT, UCHAR, BOOLEAN, NTSTATUS, NT_SUCCESS, PVOID, SIZE_T, ULONG_PTR ...
 use ntkrnl_sys::ddk::*; // bindgen structs/extern fns: DEVICE_OBJECT, IRP, FILE_FS_*, FsRtl*, ...
@@ -13,7 +14,7 @@ use crate::CONTAINING_RECORD;
 use ntkrnl_sys::inline::tier1::IoGetCurrentIrpStackLocation;
 use ntkrnl_sys::driver_ddk::IoCompleteRequest;
 use ntkrnl_sys::rtl::{RtlCopyMemory, RtlZeroMemory};
-use ntkrnl_sys::inline::common::{FsRtlEnterFileSystem, FsRtlExitFileSystem};
+use ntkrnl_sys::locks::Mode;
 
 // File ID number for NPFS bugchecking support
 // (#define NPFS_BUGCHECK_FILE_ID (NPFS_BUGCHECK_VOLINFO) — used by NpBugCheck; no bugchecks in this file)
@@ -197,13 +198,12 @@ pub unsafe extern "system" fn NpFsdQueryVolumeInformation(
     // PAGED_CODE();  (debug-only; no-op under this build)
     // TRACE("Entered\n");
 
-    FsRtlEnterFileSystem();
-    NpAcquireSharedVcb();
-
-    Status = NpCommonQueryVolumeInformation(DeviceObject, Irp);
-
-    NpReleaseVcb();
-    FsRtlExitFileSystem();
+    // Pageable NPFS dispatch. The device extension owns the live VCB.
+    Status = with_token::<BelowDispatch, _>(|mut run| {
+        run.with_resource(addr_of_mut!((*NpVcb).Lock), Mode::Shared, true, || {
+            NpCommonQueryVolumeInformation(DeviceObject, Irp)
+        })
+    }).unwrap_or(STATUS_INSUFFICIENT_RESOURCES);
 
     if Status != STATUS_PENDING {
         (*Irp).IoStatus.__bindgen_anon_1.Status = Status;

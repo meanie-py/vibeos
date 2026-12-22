@@ -3,7 +3,7 @@ EXTRA: sdk/lib/rust/extrac32-rust/src/extrac32/extrac32.rs: 'Overwrite \\"%s\\"?
 EXTRA: sdk/lib/rust/msvcrt-crt-rust/src/msvcrt/file.rs: 'file.c: file_crit.crit' appears 1x here and 0x in file.c
 EXTRA: sdk/lib/rust/msvcrt-crt-rust/src/msvcrt/file.rs: 'file_crit.crit' appears 1x here and 0x in file.c
 EXTRA: sdk/lib/rust/msvcrt-crt-rust/src/msvcrt/locale.rs: 'C' appears 7x here and 6x in locale.c
-EXTRA: sdk/lib/rust/msvcrt-crt-rust/src/msvcrt/locale.rs: 'stdcall' appears 1x here and 0x in locale.c
+EXTRA: sdk/lib/rust/msvcrt-crt-rust/src/msvcrt/locale.rs: 'system' appears 1x here and 0x in locale.c
 EXTRA: sdk/lib/rust/netcfgx-rust/src/netcfgx/tcpipconf_notify.rs: 'INetCfgComponentPropertyUi_fnApplyProperties' appears 1x here and 0x in tcpipconf_notify.c
 EXTRA: sdk/lib/rust/netcfgx-rust/src/netcfgx/tcpipconf_notify.rs: 'INetCfgComponentPropertyUi_fnValidateProperties' appears 1x here and 0x in tcpipconf_notify.c
 EXTRA: sdk/lib/rust/netcfgx-rust/src/netcfgx/tcpipconf_notify.rs: 'SYSTEM\\\\CurrentControlSet\\\\Services\\\\Tcpip\\\\Parameters' appears 3x here and 2x in tcpipconf_notify.c
@@ -19,6 +19,7 @@ EXTRA: sdk/lib/rust/syssetup-rust/src/syssetup/wizard.rs: 'END_SECTION' appears 
 EXTRA: sdk/lib/rust/syssetup-rust/src/syssetup/wizard.rs: 'InstallWizard' appears 4x here and 2x in wizard.c
 EXTRA: sdk/lib/rust/syssetup-rust/src/syssetup/wizard.rs: 'Installation Sources' appears 5x here and 3x in wizard.c
 EXTRA: sdk/lib/rust/syssetup-rust/src/syssetup/wizard.rs: 'Terminal Server' appears 3x here and 2x in wizard.c
+EXTRA: sdk/lib/rust/umpnpmgr-rust/src/umpnpmgr/install.rs: 'WinSta0\\\\Default' appears 1x here and 0x in install.c
 EXTRA: sdk/lib/rust/umpnpmgr-rust/src/umpnpmgr/umpnpmgr.rs: 'MININT' appears 1x here and 0x in umpnpmgr.c
 EXTRA: sdk/lib/rust/umpnpmgr-rust/src/umpnpmgr/umpnpmgr.rs: 'SYSTEM\\\\CurrentControlSet\\\\Control' appears 1x here and 0x in umpnpmgr.c
 EXTRA: sdk/lib/rust/umpnpmgr-rust/src/umpnpmgr/umpnpmgr.rs: 'SystemStartOptions' appears 1x here and 0x in umpnpmgr.c

@@ -15,6 +15,7 @@ pub mod conformance_run;
 pub mod debugcmd;
 pub mod debugcon;
 pub mod farm;
+pub mod first_attempt;
 pub mod fex_cache;
 pub mod ladder;
 pub mod ladder_watch;

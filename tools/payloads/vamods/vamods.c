@@ -8,9 +8,22 @@
  *    goes through it, so the stream must start "{\rtf1\ansi" and carry the text.
  *  - rpcrt4 NdrMesProcEncodeDecode (exported, 3 fixed + `...`): the first variadic argument is
  *    the caller's argument block (StackTop); a one-[in]-long procedure must encode that long.
+ *  - ntdll DbgPrint / DbgPrintEx / DbgPrintReturnControlC (rtl-diag, exported): each prints
+ *    the same 9-argument line as vDbgPrintEx (the va_list twin, no thunk) so the serial log
+ *    shows the pair side by side; the status must be STATUS_SUCCESS.
+ *  - apphelp ShimDbgPrint (exported, 3 fixed + `...`): with SHIM_DEBUG_LEVEL set it formats
+ *    "[Err ][vamods   ...] <fmt>" onto serial and returns TRUE.
+ *  - the console tools whose own `...` helpers moved (batch 3): each is spawned with arguments
+ *    that route its output through that helper with a variadic argument, and the captured
+ *    stdout+stderr must carry the formatted value: cmd DirPrintf ("Directory of C:\"),
+ *    taskkill taskkill_message_printfW ("99999"), mode UnderlinedResPrintf ("CON"), expand
+ *    myprintf (argv[0]), xcopy XCOPY_wprintf ('zz'), eventcreate PrintParserError (through
+ *    DoParse's function pointer, '/zz'), net PrintMessageStringV ("/FORCELOGOFF"), netsh
+ *    PrintError (the unknown command), attrib ErrorMessage, reg output_message.
  * The rest are reached only by their callers (drwtsn32 xfprintf, mspaint ShowError, acppage
- * ACDBG_FN, shimlib SeiDbgPrint, vfatlib VfatPrint, getopt warnx, uniata _PrintNtConsole;
- * pcix is not loaded at boot). conutils' six are graded by tools/payloads/conva.
+ * ACDBG_FN, shimlib SeiDbgPrint, vfatlib VfatPrint, getopt warnx, uniata _PrintNtConsole, and
+ * the GUI, network and kernel-mode modules of batch 3; pcix is not loaded at boot). conutils'
+ * six are graded by tools/payloads/conva.
  */
 #include <windows.h>
 #include <richedit.h>
@@ -107,11 +120,130 @@ static void rpcrt4(void)
     MesHandleFree(h);
 }
 
+typedef ULONG(__cdecl *DbgPrintEx_t)(ULONG, ULONG, const char *, ...);
+typedef ULONG(__cdecl *DbgPrint_t)(const char *, ...);
+typedef ULONG(NTAPI *vDbgPrintEx_t)(ULONG, ULONG, const char *, va_list);
+
+static ULONG via_v(vDbgPrintEx_t v, const char *fmt, ...)
+{
+    va_list ap;
+    ULONG r;
+    va_start(ap, fmt);
+    r = v(77 /* DPFLTR_IHVDRIVER_ID */, 0 /* DPFLTR_ERROR_LEVEL */, fmt, ap);
+    va_end(ap);
+    return r;
+}
+
+#define DPFMT "[VAMODS] dbgprint %s %d|%s|%x|%I64x|%c|%u|%s|%lx|%d\n"
+#define DPARGS -7, "two", 0xbeef, 0x123456789abcdefULL, 'Q', 4000000000u, "seven", 0xcafeUL, 9
+
+static void ntdll(void)
+{
+    HMODULE h = GetModuleHandleA("ntdll.dll");
+    DbgPrintEx_t px = (DbgPrintEx_t)(void *)GetProcAddress(h, "DbgPrintEx");
+    DbgPrint_t p = (DbgPrint_t)(void *)GetProcAddress(h, "DbgPrint");
+    DbgPrint_t pc = (DbgPrint_t)(void *)GetProcAddress(h, "DbgPrintReturnControlC");
+    vDbgPrintEx_t v = (vDbgPrintEx_t)(void *)GetProcAddress(h, "vDbgPrintEx");
+    check("ntdll DbgPrint exports", px && p && pc && v);
+    if (!(px && p && pc && v)) return;
+    check("vDbgPrintEx", via_v(v, DPFMT, "v", DPARGS) == 0);
+    check("DbgPrintEx", px(77, 0, DPFMT, "ex", DPARGS) == 0);
+    check("DbgPrint", p(DPFMT, "plain", DPARGS) == 0);
+    check("DbgPrintReturnControlC", pc(DPFMT, "ctrlc", DPARGS) == 0);
+}
+
+typedef BOOL(__cdecl *ShimDbgPrint_t)(int, const char *, const char *, ...);
+
+static void apphelp(void)
+{
+    HMODULE h;
+    ShimDbgPrint_t p;
+    /* ApphelppInitDebugLevel reads it on the first ShimDbgPrint; 1 = SHIM_ERR. */
+    SetEnvironmentVariableA("SHIM_DEBUG_LEVEL", "1");
+    h = LoadLibraryA("apphelp.dll");
+    p = h ? (ShimDbgPrint_t)(void *)GetProcAddress(h, "ShimDbgPrint") : NULL;
+    check("apphelp ShimDbgPrint export", p != NULL);
+    if (!p) return;
+    check("ShimDbgPrint SHIM_ERR", p(1, "vamods", "[VAMODS] shim %s %d %08x %c\n", "ok", -42, 0xc0ffee, 'Z'));
+    check("ShimDbgPrint above level", !p(3, "vamods", "[VAMODS] shim info must not print\n"));
+}
+
+/* Spawn `cmdline` with stdout+stderr on a pipe, wait, and return what it wrote. */
+static char g_out[8192];
+static int run(const char *cmdline)
+{
+    SECURITY_ATTRIBUTES sa = { sizeof(sa), NULL, TRUE };
+    STARTUPINFOA si = { sizeof(si) };
+    PROCESS_INFORMATION pi;
+    HANDLE r, w;
+    DWORD n, len = 0;
+    char line[512];
+    g_out[0] = 0;
+    if (!CreatePipe(&r, &w, &sa, 65536)) return 0;
+    SetHandleInformation(r, HANDLE_FLAG_INHERIT, 0);
+    si.dwFlags = STARTF_USESTDHANDLES;
+    si.hStdInput = NULL;
+    si.hStdOutput = si.hStdError = w;
+    lstrcpynA(line, cmdline, sizeof(line));
+    if (!CreateProcessA(NULL, line, NULL, NULL, TRUE, CREATE_NO_WINDOW, NULL, "C:\\", &si, &pi)) {
+        CloseHandle(r);
+        CloseHandle(w);
+        SAY("%s: CreateProcess %lu\n", cmdline, GetLastError());
+        return 0;
+    }
+    CloseHandle(w);
+    /* Read to EOF: the last write handle goes with the child (tools/payloads/pipeeof). Stop
+     * when the buffer is full: a 0-byte read would wait for data like Windows'. */
+    while (len < sizeof(g_out) - 1 && ReadFile(r, g_out + len, sizeof(g_out) - 1 - len, &n, NULL) && n)
+        len += n;
+    WaitForSingleObject(pi.hProcess, 30000);
+    g_out[len] = 0;
+    CloseHandle(pi.hProcess);
+    CloseHandle(pi.hThread);
+    CloseHandle(r);
+    return 1;
+}
+
+/* Case-insensitive: the tools upper-case some echoed switches. */
+static int has(const char *needle)
+{
+    size_t n = strlen(needle);
+    for (const char *p = g_out; *p; p++)
+        if (!_strnicmp(p, needle, n)) return 1;
+    return 0;
+}
+
+static void tool(const char *what, const char *cmdline, const char *want)
+{
+    int ok = run(cmdline) && has(want);
+    check(what, ok);
+    if (!ok) SAY("%s: want \"%s\" in: %.300s\n", cmdline, want, g_out);
+}
+
+static void tools(void)
+{
+    tool("cmd DirPrintf", "cmd.exe /c dir C:\\", "Directory of C:\\");
+    tool("taskkill taskkill_message_printfW", "taskkill.exe /PID 99999", "\"99999\"");
+    tool("mode UnderlinedResPrintf", "mode.com con", "Status for device CON:");
+    tool("expand myprintf", "expand.exe", "expand.exe infile outfile");
+    tool("xcopy XCOPY_wprintf", "xcopy.exe /zz", "Invalid parameter 'zz'"); /* xcopy drops the '/' */
+    tool("eventcreate PrintParserError", "eventcreate.exe /zz", "Invalid switch - '/zz'");
+    tool("net PrintMessageStringV", "net.exe accounts /forcelogoff:zz", "/FORCELOGOFF");
+    /* Only the interactive loop prints an unknown command (`netsh zz` just returns 1): feed it,
+     * then `exit` (it does not leave on end-of-input). */
+    tool("netsh PrintError", "cmd.exe /c (echo zzvamods& echo exit)| netsh.exe", "command was not found: zzvamods");
+    tool("attrib ErrorMessage", "attrib.exe C:\\vamods_nope", "vamods_nope");
+    tool("reg output_message", "reg.exe query HKLM\\Software\\VamodsNope", "Unable to find");
+}
+
 int main(void)
 {
     SAY("start\n");
     riched20();
     rpcrt4();
+    ntdll();
+    apphelp();
+    tools();
     SAY("done %s (%d/%d)\n", g_fail ? "FAIL" : "PASS", g_checks - g_fail, g_checks);
     return g_fail != 0;
 }

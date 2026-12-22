@@ -80,6 +80,25 @@ impl<L: Waitable> RunToken<'_, L> {
         })
     }
 
+    /// Wait for exclusive ownership and run the body exactly once.
+    ///
+    /// # Safety
+    /// Same requirements as [Self::with_resource] with waiting enabled.
+    /// Do not leave the critical region or release the resource in the body.
+    #[inline]
+    pub unsafe fn with_exclusive_resource<R>(
+        &mut self,
+        resource: ddk::PERESOURCE,
+        body: impl FnOnce() -> R,
+    ) -> R {
+        // SAFETY: this pair includes APC suppression. The entry's return
+        // value is a legacy thread pointer, not a success flag.
+        unsafe {
+            ddk::ExEnterCriticalRegionAndAcquireResourceExclusive(resource);
+            scoped(|| ddk::ExReleaseResourceAndLeaveCriticalRegion(resource), body)
+        }
+    }
+
     /// Hold one executive resource acquisition. A failed acquire skips
     /// both the body and release, but still leaves the critical region.
     ///
@@ -95,6 +114,28 @@ impl<L: Waitable> RunToken<'_, L> {
         wait: bool,
         body: impl FnOnce() -> R,
     ) -> Option<R> {
+        // SAFETY: the same resource contract applies. The continuation
+        // simply forwards the result without performing any more work.
+        unsafe { self.with_resource_then(resource, mode, wait, body, core::convert::identity) }
+    }
+
+    /// Run a second phase after unlocking and before restoring normal APCs.
+    /// A failed acquire skips both phases. The second phase is a continuation
+    /// on normal return, not a destructor or an exception handler.
+    ///
+    /// # Safety
+    /// Follow [Self::with_resource]. Both phases and their destructors must
+    /// be legal inside a critical region. No nonlocal exits across the scope.
+    /// Anything handed to the continuation must remain valid without the lock.
+    #[inline]
+    pub unsafe fn with_resource_then<R, T>(
+        &mut self,
+        resource: ddk::PERESOURCE,
+        mode: Mode,
+        wait: bool,
+        body: impl FnOnce() -> R,
+        after_unlock: impl FnOnce(R) -> T,
+    ) -> Option<T> {
         // SAFETY: one successful acquisition owns one matching release.
         self.critical(|| unsafe {
             let acquired = match mode {
@@ -104,7 +145,8 @@ impl<L: Waitable> RunToken<'_, L> {
             if acquired == 0 {
                 return None;
             }
-            Some(scoped(|| ddk::ExReleaseResourceLite(resource), body))
+            let result = scoped(|| ddk::ExReleaseResourceLite(resource), body);
+            Some(after_unlock(result))
         })
     }
 

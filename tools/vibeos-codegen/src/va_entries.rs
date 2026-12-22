@@ -104,6 +104,21 @@ pub fn parse(shim: &str) -> Result<Vec<Entry>, String> {
         }
         out.push(Entry { name, ret, params });
     }
+    // Anything else the shim DEFINES would vanish with it (pcix's shim also carried a
+    // `vibeos_vsprintf` helper, and deleting it was an i386 link failure): refuse by name.
+    let defs = Regex::new(r"(?m)^[A-Za-z_][^;{}()]*?\b(\w+)\s*\(([^;{}]*)\)\s*\{").unwrap();
+    let others: Vec<String> = defs
+        .captures_iter(&no_comments)
+        .filter(|d| !d[2].contains("...") && !d[1].starts_with("vibeos_va_arg_"))
+        .map(|d| d[1].to_string())
+        .collect();
+    if !others.is_empty() {
+        return Err(format!(
+            "the shim also defines {}: not a `...` entry or a vibeos_va_arg_* puller, so it \
+             needs a Rust home before the shim can go",
+            others.join(", ")
+        ));
+    }
     let entries = Regex::new(r"\.\.\.\)\s*\{")
         .unwrap()
         .find_iter(&flat)
@@ -236,6 +251,16 @@ void * __cdecl msi_build_directory_name(unsigned long count, ...)
     fn a_variadic_without_its_forward_is_refused() {
         let extra = format!("{SHIM}\nint other(int a, ...) {{ return 0; }}\n");
         assert!(parse(&extra).unwrap_err().contains("by hand"));
+    }
+
+    #[test]
+    fn a_helper_the_shim_also_defines_is_refused() {
+        let helper = format!(
+            "{SHIM}\nint vibeos_vsprintf(char *buffer, const char *format, void *app)\n{{\n    return 0;\n}}\n"
+        );
+        assert!(parse(&helper)
+            .unwrap_err()
+            .contains("also defines vibeos_vsprintf"));
     }
 
     #[test]

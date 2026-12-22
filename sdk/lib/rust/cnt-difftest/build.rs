@@ -13,7 +13,21 @@ use std::env;
 use std::fs;
 use std::path::PathBuf;
 
+/// On a 32-bit x86 test target, compile the C reference with SSE2 and SSE float math, the
+/// way Rust's i686 targets compile the code under test. Without it gcc's `-m32
+/// -march=i686` has no SSE2, so the reference's SSE intrinsics fail to inline. Worse, its
+/// doubles would round through the x87 stack with excess precision, so a float difftest
+/// would grade the FPU, not the translation. cc-rs reads TARGET_CFLAGS at every compile,
+/// so setting it once here covers every cc::Build below.
+fn sse2_reference_on_x86() {
+    if env::var("CARGO_CFG_TARGET_ARCH").as_deref() == Ok("x86") {
+        let old = env::var("TARGET_CFLAGS").unwrap_or_default();
+        env::set_var("TARGET_CFLAGS", format!("{old} -msse2 -mfpmath=sse").trim());
+        println!("cargo:rerun-if-env-changed=TARGET_CFLAGS");
+    }
+}
 fn main() {
+    sse2_reference_on_x86();
     let manifest = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap());
     // sdk/lib/rust/cnt-difftest → repo root is 4 up.
     let repo = manifest.ancestors().nth(4).unwrap().to_path_buf();
@@ -885,6 +899,8 @@ fn main() {
     let trampoline =
         repo.join("sdk/lib/rust/cnt-rust/src/cabi/scanf_trampoline.c");
     build.file(&trampoline);
+    // The Windows x87 control word, set before main on i686 (a no-op TU elsewhere).
+    build.file(refstub.join("windows_fpu.c"));
     println!("cargo:rerun-if-changed={}", trampoline.display());
     println!("cargo:rerun-if-changed={}", crt.display());
     println!("cargo:rerun-if-changed={}", refstub.display());

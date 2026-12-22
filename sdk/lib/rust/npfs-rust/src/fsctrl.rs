@@ -837,77 +837,56 @@ pub(crate) unsafe fn NpWaitForNamedPipe(
     let NodeTypeCode: NODE_TYPE_CODE;
     let mut NextEntry: *mut LIST_ENTRY;
     let mut Fcb: PNP_FCB;
-    let OriginalBuffer: *mut u16;
     // PAGED_CODE();
 
     IoStack = IoGetCurrentIrpStackLocation(Irp);
     InLength = (*IoStack).Parameters.FileSystemControl.InputBufferLength;
 
-    SourceString.Buffer = null_mut();
-
     if NpDecodeFileObject((*IoStack).FileObject, null_mut(), &mut Ccb, &mut NamedPipeEnd)
         != NPFS_NTC_ROOT_DCB
     {
         Status = STATUS_ILLEGAL_FUNCTION;
-        // goto Quickie;
-        if !SourceString.Buffer.is_null() {
-            ExFreePool(SourceString.Buffer as PVOID);
-        }
         return Status;
     }
 
     Buffer = (*Irp).AssociatedIrp.SystemBuffer as PFILE_PIPE_WAIT_FOR_BUFFER;
     if (InLength as usize) < core::mem::size_of::<FILE_PIPE_WAIT_FOR_BUFFER>() {
         Status = STATUS_INVALID_PARAMETER;
-        if !SourceString.Buffer.is_null() {
-            ExFreePool(SourceString.Buffer as PVOID);
-        }
         return Status;
     }
 
     NameLength = (*Buffer).NameLength;
-    if (NameLength > (0xFFFF - UNICODE_NULL_SIZE as ULONG))
+    if NameLength % 2 != 0
+        || (NameLength > (0xFFFF - UNICODE_NULL_SIZE as ULONG))
         || ((NameLength + core::mem::offset_of!(FILE_PIPE_WAIT_FOR_BUFFER, Name) as ULONG)
             > InLength)
     {
         Status = STATUS_INVALID_PARAMETER;
-        if !SourceString.Buffer.is_null() {
-            ExFreePool(SourceString.Buffer as PVOID);
-        }
         return Status;
     }
 
-    SourceString.Length =
-        (NameLength as USHORT).wrapping_add(core::mem::size_of::<u16>() as USHORT);
-    SourceString.Buffer = ExAllocatePoolWithTag(
+    // NameLength is even and leaves room for exactly one leading separator.
+    SourceString.Length = NameLength as USHORT + core::mem::size_of::<u16>() as USHORT;
+    SourceString.MaximumLength = SourceString.Length;
+    let storage = ExAllocatePoolWithTag(
         PagedPool,
         SourceString.Length as _,
         NPFS_WRITE_BLOCK_TAG,
     ) as *mut u16;
-    if SourceString.Buffer.is_null() {
-        Status = STATUS_INSUFFICIENT_RESOURCES;
-        if !SourceString.Buffer.is_null() {
-            ExFreePool(SourceString.Buffer as PVOID);
-        }
-        return Status;
-    }
+    // Lookup scratch space belongs to this dispatch even on a pending wait.
+    let Some(owner) = kernel_safety::PoolBuffer::adopt(
+        storage, NPFS_WRITE_BLOCK_TAG, ntkrnl_sys::ex::ExFreePoolWithTag,
+    ) else {
+        return STATUS_INSUFFICIENT_RESOURCES;
+    };
+    SourceString.Buffer = owner.as_ptr();
 
     *SourceString.Buffer.offset(0) = OBJ_NAME_PATH_SEPARATOR;
     core::ptr::copy_nonoverlapping(
         (*Buffer).Name.as_ptr() as *const u8,
         SourceString.Buffer.offset(1) as *mut u8,
-        (*Buffer).NameLength as usize,
+        NameLength as usize,
     );
-
-    Status = STATUS_SUCCESS;
-    OriginalBuffer = SourceString.Buffer;
-    //Status = NpTranslateAlias(&SourceString);
-    if !NT_SUCCESS(Status) {
-        if !SourceString.Buffer.is_null() {
-            ExFreePool(SourceString.Buffer as PVOID);
-        }
-        return Status;
-    }
 
     Fcb = NpFindPrefix(addr_of_mut!(SourceString), 1, addr_of_mut!(Prefix));
     Fcb = ((Fcb as ULONG_PTR) & !1usize as ULONG_PTR) as PNP_FCB;
@@ -915,9 +894,6 @@ pub(crate) unsafe fn NpWaitForNamedPipe(
     NodeTypeCode = if !Fcb.is_null() { (*Fcb).NodeType } else { 0 };
     if NodeTypeCode != NPFS_NTC_FCB {
         Status = STATUS_OBJECT_NAME_NOT_FOUND;
-        if !SourceString.Buffer.is_null() {
-            ExFreePool(SourceString.Buffer as PVOID);
-        }
         return Status;
     }
 
@@ -931,26 +907,17 @@ pub(crate) unsafe fn NpWaitForNamedPipe(
     }
 
     if NextEntry != addr_of_mut!((*Fcb).CcbList) {
-        Status = STATUS_SUCCESS;
-    } else {
-        Status = NpAddWaiter(
-            token,
-            addr_of_mut!((*NpVcb).WaitQueue),
-            (*Fcb).Timeout,
-            Irp,
-            if OriginalBuffer == SourceString.Buffer {
-                null_mut()
-            } else {
-                addr_of_mut!(SourceString)
-            },
-        );
+        return STATUS_SUCCESS;
     }
-
-    // Quickie:
-    if !SourceString.Buffer.is_null() {
-        ExFreePool(SourceString.Buffer as PVOID);
-    }
-    Status
+    // This path has no alias translation. A waiter can retain an alias
+    // descriptor, so never pass it the temporary rooted lookup name.
+    NpAddWaiter(
+        token,
+        addr_of_mut!((*NpVcb).WaitQueue),
+        (*Fcb).Timeout,
+        Irp,
+        null_mut(),
+    )
 }
 
 pub(crate) unsafe fn NpCommonFileSystemControl(

@@ -12,10 +12,9 @@ add_definitions(
     -D_WIN32_WINNT=0x602
     -DNTDDI_VERSION=0x06020000) # NTDDI_WIN8
 
-# rust_varargs_shim.c — va_start/va_arg trampolines for the cdecl-varargs exports
-# (StorPortDebugPrint/ExtendedFunction/Notification). Stable Rust cannot DEFINE a
-# C-variadic fn; the logic stays in storport-rust's *_v twins. Delete once c_variadic
-# stabilizes (rust-lang#44930).
+# The cdecl-varargs exports (StorPortDebugPrint/ExtendedFunction/Notification) are
+# varargs-rust va_entry! thunks in storport-rust's src/va_entries.rs (stable Rust cannot
+# DEFINE a C-variadic fn, rust-lang#44930); the logic stays in the *_v twins.
 # C bodies replaced by Rust (storport-rust), kept on disk as the translation reference:
 # commented entries of the list the target expands, so the translator can prove their owner.
 list(APPEND SOURCE

@@ -147,7 +147,7 @@ pub const STATUS_INVALID_IMAGE_WIN_64: NTSTATUS = 0xC000035A_u32 as NTSTATUS; //
 pub const STATUS_SUCCESS: NTSTATUS = 0; // clang, custom.c
 // ==== end port facts ====
 
-// ==== port variadic: C-variadic entry points, trampolines in the module's rust_varargs_shim.c (generated -- `rustconv port integrate`) ====
+// ==== port variadic: C-variadic entry points, va_entry! thunks in the crate's src/va_entries.rs (generated -- `rustconv port integrate`) ====
 extern "C" {
     pub fn MSI_OpenQuery(db: *mut MSIDATABASE, view: *mut *mut MSIQUERY, fmt: LPCWSTR, ...) -> UINT;
     pub fn MSI_QueryGetRecord(db: *mut MSIDATABASE, fmt: LPCWSTR, ...) -> *mut MSIRECORD;

@@ -93,7 +93,7 @@ pub unsafe extern "system" fn MIDL_user_allocate(len: SIZE_T) -> *mut core::ffi:
 pub unsafe extern "system" fn MIDL_user_free(ptr: *mut core::ffi::c_void) {
     HeapFree(GetProcessHeap(), 0, ptr);
 }
-unsafe extern "system" fn NtStatusToCrError(Status: NTSTATUS) -> CONFIGRET {
+extern "system" fn NtStatusToCrError(Status: NTSTATUS) -> CONFIGRET {
     match Status {
         STATUS_NOT_IMPLEMENTED => CR_CALL_NOT_IMPLEMENTED,
         STATUS_INVALID_PARAMETER => CR_INVALID_DATA,
@@ -5567,13 +5567,13 @@ pub unsafe extern "system" fn PNP_SetObjectProp(
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn PNP_InstallDevInst(hBinding: handle_t) -> DWORD {
+pub extern "system" fn PNP_InstallDevInst(hBinding: handle_t) -> DWORD {
     // UNIMPLEMENTED;
     (CR_CALL_NOT_IMPLEMENTED) as u32
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn PNP_ApplyPowerSettings(hBinding: handle_t) -> DWORD {
+pub extern "system" fn PNP_ApplyPowerSettings(hBinding: handle_t) -> DWORD {
     // UNIMPLEMENTED;
     (CR_CALL_NOT_IMPLEMENTED) as u32
 }
@@ -5591,7 +5591,7 @@ pub unsafe extern "system" fn PNP_DriverStoreDeleteDriverPackage(hBinding: handl
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn PNP_RegisterServiceNotification(hBinding: handle_t) -> DWORD {
+pub extern "system" fn PNP_RegisterServiceNotification(hBinding: handle_t) -> DWORD {
     // UNIMPLEMENTED;
     (CR_CALL_NOT_IMPLEMENTED) as u32
 }

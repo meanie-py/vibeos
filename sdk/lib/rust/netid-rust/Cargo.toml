@@ -11,6 +11,8 @@ path = "src/lib.rs"
 crate-type = ["staticlib"]
 
 [dependencies]
+# FormatMessageBox's `...` entry: a va_entry! thunk (src/va_entries.rs).
+varargs-rust = { path = "../varargs-rust" }
 panic-common = { path = "../panic-common", features = ["user"] }
 ntdll-sys = { path = "../ntdll-sys" }
 win32macros-rust = { path = "../win32macros-rust" }

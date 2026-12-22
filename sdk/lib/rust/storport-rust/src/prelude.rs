@@ -324,7 +324,7 @@ pub const TAG_SENSE_DATA: u32 = 0x4E537453; // clang, fdo.c
 pub const TAG_SRB_EXTENSION: u32 = 0x58537453; // clang, fdo.c
 // ==== end port facts ====
 
-// ==== port variadic: C-variadic entry points, trampolines in the module's rust_varargs_shim.c (generated -- `rustconv port integrate`) ====
+// ==== port variadic: C-variadic entry points, va_entry! thunks in the crate's src/va_entries.rs (generated -- `rustconv port integrate`) ====
 extern "C" {
     pub fn StorPortDebugPrint(DebugPrintLevel: ULONG, DebugMessage: PCHAR, ...);
     pub fn StorPortExtendedFunction(FunctionCode: STORPORT_FUNCTION_CODE, HwDeviceExtension: PVOID, ...) -> ULONG;

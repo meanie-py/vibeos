@@ -296,6 +296,9 @@ class QemuVM:
     gdb_port: int
     net_host: str
     launch_timings: dict[str, float]
+    accel: str = ""
+    # Set by the `vm` fixture when savevm is impossible: tests then share one live VM.
+    no_ready_snapshot: bool = False
 
     def __init__(
         self,
@@ -405,7 +408,11 @@ class QemuVM:
         self.config.__dict__.update(handles.get("config", {}))
         self.config.__dict__.update(handles.get("network", {}))
         if handles.get("qemu_pid"):
-            self._proc = _OwnedProcess(self, handles["qemu_pid"], handles.get("argv", []))
+            argv = handles.get("argv", [])
+            self._proc = _OwnedProcess(self, handles["qemu_pid"], argv)
+            # The accelerator QEMU was really given, after the `whpx` -> `tcg` fallback.
+            accel = argv[argv.index("-accel") + 1] if "-accel" in argv else ""
+            self.accel = accel.split(",")[0]
 
     def start(self):
         if isinstance(self.config, ArchConfig) and (

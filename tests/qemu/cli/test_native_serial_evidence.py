@@ -153,7 +153,16 @@ def test_marker_around_snapshot_reaches_the_test(serial_config):
         )
         assert "[RPMPROBE] done" in output
         operations = Path(serial_config["env"]["SERIAL_EVENTS"]).read_text().splitlines()
-        assert operations[-6:] == ["stop", "savevm ready", "cont", "stop", "loadvm ready", "cont"]
+        assert operations[-8:] == [
+            "stop",
+            "savevm ready",
+            "cont",
+            "cont",
+            "loadvm vibeos-tb-flush",
+            "loadvm ready",
+            "info jit",
+            "cont",
+        ]
 
 
 def test_overlapping_native_boots_have_independent_published_serial_streams(

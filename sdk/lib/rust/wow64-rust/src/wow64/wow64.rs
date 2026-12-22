@@ -1584,6 +1584,9 @@ unsafe extern "C" fn Wow64pCopyEnvironment32(Upp32: *mut WOW64_RTL_USER_PROCESS_
     );
 }
 
+/// MAX_PATH WCHARs, the room RtlCreateProcessParameters gives CurrentDirectory.
+const CURDIR_BUFFER_BYTES: USHORT = 260 * 2;
+
 unsafe extern "C" fn Wow64pBuildProcessParams32(mut Peb32: ULONG_PTR) {
     let mut Peb64: PBYTE = (NtCurrentTeb() as PBYTE).offset(0 as isize);
     let mut Upp64: PBYTE = core::ptr::null_mut::<BYTE>();
@@ -1647,6 +1650,17 @@ unsafe extern "C" fn Wow64pBuildProcessParams32(mut Peb32: ULONG_PTR) {
         Upp64.offset(UPP64_CURDIR_OFF as isize),
         core::ptr::addr_of_mut!(Arena),
     );
+    /* This one string is a buffer, not a copy: the guest's RtlSetCurrentDirectory_U writes
+     * the new directory into it and refuses a path longer than MaximumLength. Sized to the
+     * starting directory, every chdir to a longer path failed. RtlCreateProcessParameters
+     * reserves MAX_PATH characters; so does this. */
+    if (*Upp32).CurrentDirectoryPath.Buffer != 0
+        && (*Upp32).CurrentDirectoryPath.MaximumLength < CURDIR_BUFFER_BYTES
+    {
+        Arena = ((*Upp32).CurrentDirectoryPath.Buffer as ULONG_PTR as PBYTE)
+            .add(CURDIR_BUFFER_BYTES as usize);
+        (*Upp32).CurrentDirectoryPath.MaximumLength = CURDIR_BUFFER_BYTES;
+    }
     (*Upp32).CurrentDirectoryHandle =
         *(Upp64.offset(UPP64_CURDIRHANDLE_OFF as isize) as *mut ULONGLONG) as ULONG;
     Wow64pCopyUstr32(
@@ -2181,7 +2195,7 @@ pub unsafe extern "system" fn Wow64StartGuestThreadFrom64(Start: ULONG_PTR, Para
     RtlExitUserThread(0xC0000001 as ULONG as LONG);
 }
 
-unsafe extern "C" fn Wow64pLowerW(c: WCHAR) -> WCHAR {
+extern "C" fn Wow64pLowerW(c: WCHAR) -> WCHAR {
     return if c >= 0x0041u16 && c <= 0x005Au16 {
         (c - 0x0041u16 + 0x0061u16) as WCHAR
     } else {
@@ -2337,6 +2351,17 @@ pub unsafe fn Wow64SuspendLocalThreadForTerminate(Thread: HANDLE) -> bool {
     }
     Suspend(Thread, core::ptr::null_mut()) >= 0
 }
+/// Native stack reserve for a thread started in ANOTHER process, sized from the
+/// guest stack its creator asked for.
+///
+/// It must be passed explicitly: given 0 for a foreign process, `RtlCreateUserThread`
+/// uses the allocation granularity, so every 32-bit program started by a 32-bit
+/// parent ran on 64 KiB of native stack and nested window callbacks overflowed it.
+/// The 256 KiB floor is the one kernel32 applies when a 64-bit parent starts it.
+pub(crate) fn Wow64pForeignStackReserve(StackBase: ULONG, DeallocationStack: ULONG) -> SIZE_T {
+    core::cmp::max(256 * 1024, StackBase.saturating_sub(DeallocationStack)) as SIZE_T
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn Wow64pApcRoutineFor(Thread: HANDLE) -> PVOID {
     let mut Tbi: [ULONGLONG; 6] = [0; 6];
@@ -2509,7 +2534,7 @@ pub unsafe extern "C" fn Wow64CreateForeignGuestThread(
         core::ptr::null_mut(),
         CreateSuspended,
         0 as ULONG,
-        0 as SIZE_T,
+        Wow64pForeignStackReserve(StackBase, DeallocationStack),
         0 as SIZE_T,
         core::mem::transmute::<*mut c_void, _>(RemoteStart),
         Remote,

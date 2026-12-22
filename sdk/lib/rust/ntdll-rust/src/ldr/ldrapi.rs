@@ -845,7 +845,7 @@ pub unsafe extern "system" fn LdrQueryProcessModuleInformationEx(
     let mut AnsiString: ANSI_STRING = core::mem::zeroed();
     let mut p: *mut i8 = core::ptr::null_mut();
 
-    RtlEnterCriticalSection(core::ptr::addr_of_mut!(crate::ldr::ldrinit::LdrpLoaderLock));
+    let loader = crate::ldr::enter_loader_section(false);
 
     // The caller's buffer is untrusted; a fault is ignored (as the C) so the loader
     // lock below is still released.
@@ -932,7 +932,7 @@ pub unsafe extern "system" fn LdrQueryProcessModuleInformationEx(
         }
     });
 
-    RtlLeaveCriticalSection(core::ptr::addr_of_mut!(crate::ldr::ldrinit::LdrpLoaderLock));
+    drop(loader);
 
     Status
 }
@@ -1124,12 +1124,8 @@ pub unsafe extern "system" fn LdrUnloadDll(BaseAddress: PVOID) -> NTSTATUS {
     let mut CorImageData: PVOID;
     let mut ComSectionSize: ULONG = 0;
 
+    let loader = super::enter_loader_section(LdrpInLdrInit != 0);
     'quickie: {
-        /* Get the LDR Lock */
-        if LdrpInLdrInit == 0 {
-            RtlEnterCriticalSection(core::ptr::addr_of_mut!(crate::ldr::ldrinit::LdrpLoaderLock));
-        }
-
         /* Increase the unload count */
         LdrpActiveUnloadCount += 1;
 
@@ -1348,9 +1344,7 @@ pub unsafe extern "system" fn LdrUnloadDll(BaseAddress: PVOID) -> NTSTATUS {
 
     /* Decrease unload count */
     LdrpActiveUnloadCount -= 1;
-    if LdrpInLdrInit == 0 {
-        RtlLeaveCriticalSection(core::ptr::addr_of_mut!(crate::ldr::ldrinit::LdrpLoaderLock));
-    }
+    drop(loader);
 
     /* Return to caller */
     Status

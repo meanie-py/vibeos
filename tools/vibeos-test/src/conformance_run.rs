@@ -234,6 +234,22 @@ pub fn probe_verdicts(build: &Path, serial: &str) -> Vec<(String, String)> {
     }
     out
 }
+/// The system processes the kernel reported a fatal user exception in, one entry per line:
+/// amd64 prints `[KI-EXC] services.exe teb=...`, i386 `[KI-EXC] services.exe second chance: ...`.
+/// Programs a test may crash on purpose are not listed.
+pub fn system_process_faults(serial: &str) -> Vec<String> {
+    let fault = regex::Regex::new(
+        r"(?i)\[KI-EXC\] ((?:smss|csrss|winlogon|services|lsass|svchost|setup|userinit|explorer)\.exe) (?:teb=|second chance)[^\r\n]*",
+    )
+    .unwrap();
+    fault
+        .captures_iter(serial)
+        .map(|c| {
+            let code = c[0].split_whitespace().find(|w| w.starts_with("code=")).unwrap_or("");
+            format!("{} {code}", c[1].to_lowercase()).trim_end().to_owned()
+        })
+        .collect()
+}
 pub fn provisioning_gaps(root: &Path, arch: &str) -> Vec<String> {
     let mut gaps = Vec::new();
     let tc = root.join(".build-tools/llvm-mingw");
@@ -647,6 +663,19 @@ fn once(
         .filter(|(_, why)| !why.starts_with("PASS"))
         .map(|(n, why)| format!("{n}: {why}"))
         .collect();
+    // What no baseline can excuse. A baseline says which failure COUNTS are already known, so
+    // without one those stay report-only; a guest that died, wedged or lost a system process
+    // is broken whatever the counts are. (Three of eight smp 4 boots hung and exited 0.)
+    let faults = system_process_faults(&serial);
+    let mut broken = Vec::new();
+    if !bug.is_null() {
+        broken.push(format!("BUGCHECK: {}", bug.as_str().map_or_else(|| bug.to_string(), str::to_owned)));
+    } else if done.is_null() {
+        broken.push("SWEEP DID NOT FINISH".to_owned());
+    }
+    if !faults.is_empty() {
+        broken.push(format!("SYSTEM PROCESS CRASHED: {}", faults.join(", ")));
+    }
     let have = bp.is_file();
     let base = if have {
         parse(root, "load_baseline", json!({"path":bp}))?
@@ -755,6 +784,7 @@ fn once(
         .iter()
         .map(|(n, w)| json!({"name": n, "verdict": w}))
         .collect::<Vec<_>>());
+    summary["system_process_faults"] = json!(faults);
     fs::write(
         run.join("summary.json"),
         serde_json::to_vec_pretty(&summary)?,
@@ -773,8 +803,26 @@ fn once(
     crate::farm::append_record(&ledger(a, &e), &rec)?;
     rounds.push(rec.clone());
     let sigs = h.call("conformance_signatures", json!({"record":rec}))?;
+    // The gate's conformance lane reads these back for a retried lane's first attempt
+    // (first_attempt.rs), so a summary names its own failure, not only the ledger row.
+    let mut signed = summary.clone();
+    signed["shape"] = json!(shape);
+    signed["sigs"] = sigs.clone();
+    fs::write(run.join("summary.json"), serde_json::to_vec_pretty(&signed)?)?;
     h.call("ledger_append",json!({"repo":root,"cmd":"conformance","arch":arch,"verdict":if shape=="clean"{"OK"}else{"FAIL"},"classification":shape,"duration_ms":(elapsed*1000.) as u64,"extra":{"suite":"kmtest","smp":smp,"cpus":summary["cpus"],"mp_kernel":summary["mp_kernel"],"launched":results.len(),"ok":ok,"bad":bad,"bugcheck":bug,"have_baseline":have,"regressions":regress,"new_passes":newpasses,"sigs":sigs,"dirty":dirty,"run_id":run.file_name().unwrap_or_default().to_string_lossy(),"preserved":rec["preserved"]}}))?;
     emit(h,format!("\nconformance kmtest {arch} — launched={} ok={ok} bad={bad} sweep={} ({elapsed:.0}s)\n  results: {}\n  summary: {}",results.len(),if done.is_null(){"DID NOT FINISH"}else{"done"},rp.display(),run.join("summary.json").display()),false)?;
+    for why in &broken {
+        emit(h, format!("  {why}"), false)?;
+    }
+    // A co-booted probe is red on its own terms, not as a kmtest regression.
+    if !probe_red.is_empty() {
+        emit(
+            h,
+            format!("  CO-BOOTED PROBE RED: {}", probe_red.join("; ")),
+            false,
+        )?;
+    }
+    let broken = !broken.is_empty() || !probe_red.is_empty();
     if !have {
         emit(
             h,
@@ -784,17 +832,7 @@ fn once(
             ),
             false,
         )?;
-        return Ok(0);
-    }
-    // A co-booted probe is red on its own terms, not as a kmtest regression. (A seeding
-    // run with no baseline stays report-only above, like every other verdict there.)
-    if !probe_red.is_empty() {
-        emit(
-            h,
-            format!("  CO-BOOTED PROBE RED: {}", probe_red.join("; ")),
-            false,
-        )?;
-        return Ok(i64::from(!flag(args, "report_only")));
+        return Ok(i64::from(broken && !flag(args, "report_only")));
     }
     if !newpasses.is_empty() {
         emit(
@@ -811,7 +849,7 @@ fn once(
     // keeps exit 0 for probes that read summary.json themselves; the runner still
     // writes a WARN verdict naming every reason.
     let fail = i64::from(!flag(args, "report_only"));
-    let mut code = 0;
+    let mut code = if broken { fail } else { 0 };
     if !asserts.is_empty() {
         emit(
             h,
@@ -1417,10 +1455,34 @@ mod controller_fixture_tests {
         assert_eq!(isolated.host.sweeps, 4);
     }
     #[test]
-    fn no_baseline_remains_report_only_but_durable_ledger_records_failure() {
+    fn no_baseline_excuses_counts_but_never_a_broken_guest() {
+        // Unknown failure counts stay report-only.
+        assert_eq!(Fixture::new(None, vec![serial("A", 9, 1)]).run()["code"], 0);
+        let good = serial("A", 10, 0);
+        let hung = good.replace("[TEBSWITCH] done PASS checks=1\n", "");
+        let amd64 = "[KI-EXC] services.exe teb=000007fffffac000 code=0xc0000005 addr=0 rip=0\n";
+        let i386 = "[KI-EXC] lsass.exe second chance: code=0xc0000005 addr=0 eip=0\n";
+        for (log, why) in [
+            (hung, "PROBE_HUNG"),
+            (format!("{amd64}{good}"), "SYSTEM PROCESS CRASHED: services.exe code=0xc0000005"),
+            (format!("{i386}{good}"), "SYSTEM PROCESS CRASHED: lsass.exe code=0xc0000005"),
+            ("guest progress\n".to_owned(), "SWEEP DID NOT FINISH"),
+        ] {
+            for floor in [None, Some("A OK pass=10 fail=0 skip=0\n")] {
+                let mut f = Fixture::for_arch("amd64", floor, vec![log.clone()]);
+                assert_eq!(f.run()["code"], 1, "{why}, baseline: {}", floor.is_some());
+                assert!(f.host.printed.join("\n").contains(why), "{why}");
+                let mut quiet = Fixture::for_arch("amd64", floor, vec![log.clone()]);
+                quiet.options["args"]["report_only"] = json!(true);
+                assert_eq!(quiet.run()["code"], 0, "{why}, --report-only");
+            }
+        }
+        // A test program's own crash, and the kernel's other [KI-EXC] lines, are not faults.
+        let other = "[KI-EXC] kmtest_.exe teb=0 code=0xc0000005\n[KI-EXC] STACK_OVERFLOW dispatch: rsp=0\n";
+        assert_eq!(Fixture::for_arch("amd64", None, vec![format!("{other}{good}")]).run()["code"], 0);
         let mut f = Fixture::new(None, vec!["*** BUGCHECK: 0x0000001E\n".into()]);
         let r = f.run();
-        assert_eq!(r["code"], 0);
+        assert_eq!(r["code"], 1);
         assert_eq!(f.host.ledgers.len(), 1);
         assert_eq!(f.host.ledgers[0]["verdict"], "FAIL");
         assert_eq!(f.host.ledgers[0]["extra"]["have_baseline"], false);
