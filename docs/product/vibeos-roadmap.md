@@ -1446,6 +1446,13 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   so (1) and (2) with it. **Next:** list its callers and what each can undo.
   **Done when:** no thread waits for the balancer while holding a lock that page-out takes.
 
+- **`NtAllocateVirtualMemory(MEM_PHYSICAL | MEM_RESERVE)` is refused: no AWE support (OPEN, filed
+  2026-12-22 by smp-bringup).** The C refuses it too. kmtest `ZwAllocateVirtualMemory` line 145
+  fails twice on every arch: the allocation returns 0xC000000D, and the free of the address it
+  never got returns 0xC00000A0. The run still reads `ok`, so the sweep does not show it. Owner:
+  none. Next: decide whether AWE (`NtAllocateUserPhysicalPages`, `NtMapUserPhysicalPages`) is
+  wanted. Done when line 145 passes, or the test skips it and says why.
+
 - **i386 `d3d8thk.dll` cannot bind: every export forwards to `_gdi32.DdEntryN` (OPEN, filed
   2026-12-22 by research).** spec2def writes the .def's forwarders undecorated
   (`OsThunkD3dContextCreate=gdi32.DdEntry1`) and i386 lld prefixes the whole target with `_`, so
