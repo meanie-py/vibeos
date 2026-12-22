@@ -227,6 +227,7 @@ unsafe fn InterfaceConnected(IfEntry: *const MIB_IFROW) -> i32 {
 }
 
 // ---- IsReconnectHackNeeded ----
+// [unguarded-lock] a service thread, not an RPC routine: a fault here ends the process.
 unsafe fn IsReconnectHackNeeded(Adapter: PDHCP_ADAPTER, IfEntry: *const MIB_IFROW) -> i32 {
     let ZeroAddress = b"0.0.0.0\0".as_ptr() as *const i8;
     let proto = find_protocol_by_adapter(core::ptr::addr_of_mut!((*Adapter).DhclientInfo));
@@ -305,6 +306,7 @@ pub unsafe extern "system" fn StartAdapterDiscovery(hStopEvent: HANDLE) -> HANDL
 }
 
 // ---- AdapterStop ----
+// [unguarded-lock] a service thread, not an RPC routine: a fault here ends the process.
 unsafe fn AdapterStop() {
     ApiLock();
     while !IsListEmpty(core::ptr::addr_of!(AdapterList)) {
@@ -729,6 +731,7 @@ pub unsafe extern "system" fn PrepareAdapterForService(Adapter: *mut DHCP_ADAPTE
 }
 
 // ---- AdapterDiscoveryThread ----
+// [unguarded-lock] a service thread, not an RPC routine: a fault here ends the process.
 #[no_mangle]
 pub unsafe extern "system" fn AdapterDiscoveryThread(Context: LPVOID) -> DWORD {
     let mut Table: *mut MIB_IFTABLE = malloc(core::mem::size_of::<MIB_IFTABLE>()) as *mut MIB_IFTABLE;

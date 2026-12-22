@@ -19,42 +19,42 @@ pub unsafe extern "C" fn ScmAcquireServiceStartLock(
     lpLock: LPSC_RPC_LOCK,
 ) -> DWORD {
     let _ = IsServiceController; // only used by the (FIXME) owner-SID sizing
-    let dwRequiredSize: DWORD;
+    let mut dwRequiredSize: DWORD = 0;
     let mut dwError: DWORD = ERROR_SUCCESS;
 
     write_volatile(lpLock, null_mut()); // *lpLock = NULL
 
     /* Lock the service database exclusively */
-    ScmLockDatabaseExclusive();
+    with_database_exclusive(|| {
 
-    loop {
-        if !pServiceStartLock.is_null() {
-            dwError = ERROR_SERVICE_DATABASE_LOCKED;
+        loop {
+            if !pServiceStartLock.is_null() {
+                dwError = ERROR_SERVICE_DATABASE_LOCKED;
+                break;
+            }
+
+            /* Allocate a new lock for the database */
+            dwRequiredSize = size_of::<START_LOCK>() as DWORD;
+            /* if !IsServiceController { dwRequiredSize += RtlLengthSid(UserSid) } — FIXME */
+
+            pServiceStartLock = HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, dwRequiredSize as _)
+                as PSTART_LOCK;
+            if pServiceStartLock.is_null() {
+                dwError = ERROR_NOT_ENOUGH_MEMORY;
+                break;
+            }
+
+            (*pServiceStartLock).Tag = LOCK_TAG;
+            (*pServiceStartLock).TimeWhenLocked = time(null_mut()) as u32;
+            /* FIXME: Retrieve the owner SID. Use IsServiceController. */
+            (*pServiceStartLock).LockOwnerSid = null_mut();
+
+            write_volatile(lpLock, pServiceStartLock as SC_RPC_LOCK); // *lpLock = lock
             break;
         }
 
-        /* Allocate a new lock for the database */
-        dwRequiredSize = size_of::<START_LOCK>() as DWORD;
-        /* if !IsServiceController { dwRequiredSize += RtlLengthSid(UserSid) } — FIXME */
-
-        pServiceStartLock = HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, dwRequiredSize as _)
-            as PSTART_LOCK;
-        if pServiceStartLock.is_null() {
-            dwError = ERROR_NOT_ENOUGH_MEMORY;
-            break;
-        }
-
-        (*pServiceStartLock).Tag = LOCK_TAG;
-        (*pServiceStartLock).TimeWhenLocked = time(null_mut()) as u32;
-        /* FIXME: Retrieve the owner SID. Use IsServiceController. */
-        (*pServiceStartLock).LockOwnerSid = null_mut();
-
-        write_volatile(lpLock, pServiceStartLock as SC_RPC_LOCK); // *lpLock = lock
-        break;
-    }
-
-    /* Unlock the service database */
-    ScmUnlockDatabase();
+        /* Unlock the service database */
+    });
 
     dwError
 }
@@ -74,20 +74,20 @@ pub unsafe extern "C" fn ScmReleaseServiceStartLock(lpLock: LPSC_RPC_LOCK) -> DW
     }
 
     /* Lock the service database exclusively */
-    ScmLockDatabaseExclusive();
+    with_database_exclusive(|| {
 
-    /* Release the lock handle */
-    if pStartLock == pServiceStartLock && !pServiceStartLock.is_null() {
-        HeapFree(GetProcessHeap(), 0, pServiceStartLock as LPVOID);
-        pServiceStartLock = null_mut();
-        write_volatile(lpLock, null_mut()); // *lpLock = NULL
-        dwError = ERROR_SUCCESS;
-    } else {
-        dwError = ERROR_INVALID_SERVICE_LOCK;
-    }
+        /* Release the lock handle */
+        if pStartLock == pServiceStartLock && !pServiceStartLock.is_null() {
+            HeapFree(GetProcessHeap(), 0, pServiceStartLock as LPVOID);
+            pServiceStartLock = null_mut();
+            write_volatile(lpLock, null_mut()); // *lpLock = NULL
+            dwError = ERROR_SUCCESS;
+        } else {
+            dwError = ERROR_INVALID_SERVICE_LOCK;
+        }
 
-    /* Unlock the service database */
-    ScmUnlockDatabase();
+        /* Unlock the service database */
+    });
 
     dwError
 }
@@ -97,30 +97,30 @@ pub unsafe extern "C" fn ScmReleaseServiceStartLock(lpLock: LPSC_RPC_LOCK) -> DW
 #[no_mangle]
 pub unsafe extern "C" fn ScmQueryServiceLockStatusW(lpLockStatus: LPQUERY_SERVICE_LOCK_STATUSW) {
     /* Lock the service database shared */
-    ScmLockDatabaseShared();
+    with_database_shared(|| {
 
-    if !pServiceStartLock.is_null() {
-        write_volatile(addr_of_mut!((*lpLockStatus).fIsLocked), 1); // TRUE
-        /* FIXME: Retrieve the owner name. */
-        write_volatile(addr_of_mut!((*lpLockStatus).lpLockOwner), null_mut());
-        write_volatile(
-            addr_of_mut!((*lpLockStatus).dwLockDuration),
-            (time(null_mut()) as u32).wrapping_sub((*pServiceStartLock).TimeWhenLocked),
-        );
-    } else {
-        write_volatile(addr_of_mut!((*lpLockStatus).fIsLocked), 0); // FALSE
-        /* wcscpy((LPWSTR)(lpLockStatus + 1), L"") — empty wide string just past the struct */
-        let after = (lpLockStatus as *mut u8).add(size_of::<QUERY_SERVICE_LOCK_STATUSW>()) as *mut u16;
-        *after = 0;
-        write_volatile(
-            addr_of_mut!((*lpLockStatus).lpLockOwner),
-            size_of::<QUERY_SERVICE_LOCK_STATUSW>() as LPWSTR, // RPC self-relative offset
-        );
-        write_volatile(addr_of_mut!((*lpLockStatus).dwLockDuration), 0);
-    }
+        if !pServiceStartLock.is_null() {
+            write_volatile(addr_of_mut!((*lpLockStatus).fIsLocked), 1); // TRUE
+            /* FIXME: Retrieve the owner name. */
+            write_volatile(addr_of_mut!((*lpLockStatus).lpLockOwner), null_mut());
+            write_volatile(
+                addr_of_mut!((*lpLockStatus).dwLockDuration),
+                (time(null_mut()) as u32).wrapping_sub((*pServiceStartLock).TimeWhenLocked),
+            );
+        } else {
+            write_volatile(addr_of_mut!((*lpLockStatus).fIsLocked), 0); // FALSE
+            /* wcscpy((LPWSTR)(lpLockStatus + 1), L"") — empty wide string just past the struct */
+            let after = (lpLockStatus as *mut u8).add(size_of::<QUERY_SERVICE_LOCK_STATUSW>()) as *mut u16;
+            *after = 0;
+            write_volatile(
+                addr_of_mut!((*lpLockStatus).lpLockOwner),
+                size_of::<QUERY_SERVICE_LOCK_STATUSW>() as LPWSTR, // RPC self-relative offset
+            );
+            write_volatile(addr_of_mut!((*lpLockStatus).dwLockDuration), 0);
+        }
 
-    /* Unlock the service database */
-    ScmUnlockDatabase();
+        /* Unlock the service database */
+    });
 }
 
 /// Helper for RQueryServiceLockStatusA(). Caller guarantees `lpLockStatus`
@@ -128,28 +128,28 @@ pub unsafe extern "C" fn ScmQueryServiceLockStatusW(lpLockStatus: LPQUERY_SERVIC
 #[no_mangle]
 pub unsafe extern "C" fn ScmQueryServiceLockStatusA(lpLockStatus: LPQUERY_SERVICE_LOCK_STATUSA) {
     /* Lock the service database shared */
-    ScmLockDatabaseShared();
+    with_database_shared(|| {
 
-    if !pServiceStartLock.is_null() {
-        write_volatile(addr_of_mut!((*lpLockStatus).fIsLocked), 1); // TRUE
-        /* FIXME: Retrieve the owner name. */
-        write_volatile(addr_of_mut!((*lpLockStatus).lpLockOwner), null_mut());
-        write_volatile(
-            addr_of_mut!((*lpLockStatus).dwLockDuration),
-            (time(null_mut()) as u32).wrapping_sub((*pServiceStartLock).TimeWhenLocked),
-        );
-    } else {
-        write_volatile(addr_of_mut!((*lpLockStatus).fIsLocked), 0); // FALSE
-        /* strcpy((LPSTR)(lpLockStatus + 1), "") — empty ANSI string just past the struct */
-        let after = (lpLockStatus as *mut u8).add(size_of::<QUERY_SERVICE_LOCK_STATUSA>());
-        *after = 0;
-        write_volatile(
-            addr_of_mut!((*lpLockStatus).lpLockOwner),
-            size_of::<QUERY_SERVICE_LOCK_STATUSA>() as LPSTR, // RPC self-relative offset
-        );
-        write_volatile(addr_of_mut!((*lpLockStatus).dwLockDuration), 0);
-    }
+        if !pServiceStartLock.is_null() {
+            write_volatile(addr_of_mut!((*lpLockStatus).fIsLocked), 1); // TRUE
+            /* FIXME: Retrieve the owner name. */
+            write_volatile(addr_of_mut!((*lpLockStatus).lpLockOwner), null_mut());
+            write_volatile(
+                addr_of_mut!((*lpLockStatus).dwLockDuration),
+                (time(null_mut()) as u32).wrapping_sub((*pServiceStartLock).TimeWhenLocked),
+            );
+        } else {
+            write_volatile(addr_of_mut!((*lpLockStatus).fIsLocked), 0); // FALSE
+            /* strcpy((LPSTR)(lpLockStatus + 1), "") — empty ANSI string just past the struct */
+            let after = (lpLockStatus as *mut u8).add(size_of::<QUERY_SERVICE_LOCK_STATUSA>());
+            *after = 0;
+            write_volatile(
+                addr_of_mut!((*lpLockStatus).lpLockOwner),
+                size_of::<QUERY_SERVICE_LOCK_STATUSA>() as LPSTR, // RPC self-relative offset
+            );
+            write_volatile(addr_of_mut!((*lpLockStatus).dwLockDuration), 0);
+        }
 
-    /* Unlock the service database */
-    ScmUnlockDatabase();
+        /* Unlock the service database */
+    });
 }

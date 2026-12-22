@@ -16,12 +16,13 @@ mkdir -p "$cache/bin"
 source_key() {
     (
         cd "$repo"
-        # A path that is wrong here would leave its file out of the key, so it is an error.
+        # A path that is wrong here would leave its file out of the key, so it is an error. Each
+        # command says so itself: `set -e` is off inside `key=$(source_key)`.
         sha256sum rust-toolchain.toml tools/vendor-grants.json tools/gate-arches.txt \
             tools/host-jobs/src/build_policy.rs || exit 1
         for crate in vibeos-codegen vibeos-build; do
-            sha256sum "tools/$crate/Cargo.toml" "tools/$crate/Cargo.lock"
-            rg --files -0 "tools/$crate/src" | LC_ALL=C sort -z | xargs -0 -r sha256sum
+            sha256sum "tools/$crate/Cargo.toml" "tools/$crate/Cargo.lock" || exit 1
+            rg --files -0 "tools/$crate/src" | LC_ALL=C sort -z | xargs -0 -r sha256sum || exit 1
         done
     ) | sha256sum | cut -d ' ' -f 1
 }
@@ -44,20 +45,29 @@ tmp="$bin.tmp.$$"
 # The name is the freshness check, not cargo: cargo judges by date, so a branch switched away
 # and back recompiled the same sources (135 s before the first step, 20261222-012139).
 if [[ ! -x "$bin" && -n $store && -f "$store/$key/vibeos-codegen.sha256" ]]; then
-    cp --reflink=auto "$store/$key/vibeos-codegen" "$tmp"
-    if [[ $(digest "$tmp") != $(<"$store/$key/vibeos-codegen.sha256") ]]; then
+    if ! { cp --reflink=auto "$store/$key/vibeos-codegen" "$tmp" \
+        && want=$(cat "$store/$key/vibeos-codegen.sha256"); } 2>/dev/null; then
+        rm -f "$tmp"
+        # Pruned by another worktree since we looked: build it, as with no entry at all.
+        if [[ -e "$store/$key/vibeos-codegen" && -e "$store/$key/vibeos-codegen.sha256" ]]; then
+            echo "codegen: cannot copy bin store entry $store/$key" >&2
+            exit 2
+        fi
+    elif [[ $(digest "$tmp") != "$want" ]]; then
         rm -f "$tmp"
         echo "codegen: bin store entry $store/$key does not match its digest; delete it" >&2
         exit 2
     fi
-    chmod 755 "$tmp"
-    if ! built_from "$tmp" "$key"; then
-        rm -f "$tmp"
-        echo "codegen: bin store entry $store/$key was not built from the sources it is filed under; delete it" >&2
-        exit 2
+    if [[ -e "$tmp" ]]; then
+        chmod 755 "$tmp"
+        if ! built_from "$tmp" "$key"; then
+            rm -f "$tmp"
+            echo "codegen: bin store entry $store/$key was not built from the sources it is filed under; delete it" >&2
+            exit 2
+        fi
+        mv "$tmp" "$bin"
+        touch -c "$store/$key/vibeos-codegen.sha256" # most recently used
     fi
-    mv "$tmp" "$bin"
-    touch "$store/$key/vibeos-codegen.sha256" # most recently used
 fi
 if [[ ! -x "$bin" ]]; then
     # Our own crates are rebuilt whatever their dates say: `build --seed` dates every unchanged
