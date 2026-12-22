@@ -10331,6 +10331,50 @@ unsafe extern "C" fn Wow64Manual_NtCreateThread(a: *mut ULONG) -> NTSTATUS {
     );
     return St;
 }
+/// The raw input and mouse history calls (raw_input.rs), or None for any other name.
+unsafe fn Wow64RawInputDispatch(Name: &::core::ffi::CStr, a: *mut ULONG) -> Option<NTSTATUS> {
+    use crate::wow64::raw_input;
+    use ::core::ffi::c_void;
+    extern "system" {
+        fn NtUserRegisterRawInputDevices(_: *const c_void, _: u32, _: u32) -> i32;
+        fn NtUserGetRegisteredRawInputDevices(_: *mut c_void, _: *mut u32, _: u32) -> u32;
+        fn NtUserGetRawInputDeviceList(_: *mut c_void, _: *mut u32, _: u32) -> u32;
+        fn NtUserGetRawInputData(_: *mut c_void, _: u32, _: *mut c_void, _: *mut u32, _: u32) -> u32;
+        fn NtUserGetRawInputBuffer(_: *mut c_void, _: *mut u32, _: u32) -> u32;
+        fn NtUserGetMouseMovePointsEx(_: u32, _: *const c_void, _: *mut c_void, _: i32, _: u32) -> u32;
+    }
+    let word = |i: usize| *a.add(i);
+    let ptr = |i: usize| *a.add(i) as usize as *mut c_void;
+    Some(match Name.to_bytes() {
+        b"NtUserRegisterRawInputDevices" => raw_input::register_devices(ptr(0).cast(), word(1), word(2), |p, n, cb| {
+            NtUserRegisterRawInputDevices(p.cast(), n, cb)
+        }),
+        b"NtUserGetRegisteredRawInputDevices" => {
+            raw_input::registered_devices(ptr(0).cast(), ptr(1).cast(), word(2), |p, n, cb| {
+                NtUserGetRegisteredRawInputDevices(p.cast(), n, cb)
+            }) as NTSTATUS
+        }
+        b"NtUserGetRawInputDeviceList" => raw_input::device_list(ptr(0).cast(), ptr(1).cast(), word(2), |p, n, cb| {
+            NtUserGetRawInputDeviceList(p.cast(), n, cb)
+        }) as NTSTATUS,
+        b"NtUserGetRawInputData" => {
+            raw_input::input_data(word(1), ptr(2).cast(), ptr(3).cast(), word(4), |p, n, cb| {
+                NtUserGetRawInputData(ptr(0), word(1), p, n, cb)
+            }) as NTSTATUS
+        }
+        b"NtUserGetRawInputBuffer" => {
+            let cb = raw_input::host_size::<raw_input::RawInputHeader32, raw_input::RawInputHeader64>(word(2));
+            NtUserGetRawInputBuffer(ptr(0), ptr(1).cast(), cb) as NTSTATUS
+        }
+        b"NtUserGetMouseMovePointsEx" => {
+            raw_input::mouse_move_points(word(0), ptr(1).cast(), ptr(2).cast(), word(3) as i32, |cb, p, o, n| {
+                NtUserGetMouseMovePointsEx(cb, p.cast(), o.cast(), n, word(4)) as i32
+            })
+        }
+        _ => return None,
+    })
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn Wow64ManualDispatch(Name: *const ::core::ffi::c_char, Arguments: *mut ULONG) -> NTSTATUS {
     /* tiny hand strcmp to avoid a CRT dependency */
@@ -10941,6 +10985,9 @@ pub unsafe extern "C" fn Wow64ManualDispatch(Name: *const ::core::ffi::c_char, A
     }
     if Wow64pStrEq(Name, b"NtUserThunkedMenuInfo\0" as *const u8 as *const ::core::ffi::c_char) != 0 {
         return Wow64Manual_NtUserThunkedMenuInfo(Arguments);
+    }
+    if let Some(Status) = Wow64RawInputDispatch(::core::ffi::CStr::from_ptr(Name), Arguments) {
+        return Status;
     }
     /* M17: fall through to the marshalgen-generated thunks. */
     return Wow64AutoMarshalDispatch(Name, Arguments);

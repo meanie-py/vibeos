@@ -27,6 +27,7 @@ pub mod wow64 {
     pub mod csr_layout;
     pub mod csr_marshal;
     mod fs_redirect;
+    mod raw_input;
     mod security_descriptor;
     mod wait_handles;
     pub mod wow64_manual;

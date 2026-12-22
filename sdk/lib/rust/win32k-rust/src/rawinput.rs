@@ -21,6 +21,7 @@
 use win32k_sys::win32k::*;
 use ntkrnl_sys::base::NT_SUCCESS;
 use core::ffi::c_void;
+use core::sync::atomic::{AtomicU32, Ordering};
 
 use ntkrnl_sys::base::{STATUS_NO_MEMORY, STATUS_SUCCESS};
 use ntkrnl_sys::ddk::{ExAllocatePoolWithTag, ExInitializePagedLookasideList, PsGetCurrentThreadWin32Thread};
@@ -53,6 +54,8 @@ const TAG_RAWINPUT: ULONG = u32::from_be_bytes(*b"iwar");
 #[repr(C)]
 struct USER_RAWINPUT {
     ListEntry: LIST_ENTRY,
+    /// What the application sees as the HRAWINPUT.
+    Handle: u32,
     RawInput: RAWINPUT,
 }
 type PUSER_RAWINPUT = *mut USER_RAWINPUT;
@@ -153,7 +156,7 @@ pub unsafe extern "system" fn NtUserGetRawInputDeviceInfo(
 
     AcquireDeviceInfoListMutex();
     let mut DeviceInfo = gpInputDeviceInfo;
-    while !DeviceInfo.is_null() && DeviceInfo as HANDLE != hDevice {
+    while !DeviceInfo.is_null() && RawInputDeviceHandle(DeviceInfo) != hDevice {
         DeviceInfo = (*DeviceInfo).pNextDeviceInfo;
     }
     if DeviceInfo.is_null() {
@@ -332,7 +335,7 @@ pub unsafe extern "system" fn NtUserGetRawInputDeviceList(
         let mut i: UINT = 0;
         while !DeviceInfo.is_null() && i < cDevices {
             let entry = RAWINPUTDEVICELIST {
-                hDevice: DeviceInfo as HANDLE,
+                hDevice: RawInputDeviceHandle(DeviceInfo),
                 dwType: (*DeviceInfo).DeviceType as DWORD,
             };
             write(pRawInputDeviceList.add(i as usize), entry)?;
@@ -428,8 +431,32 @@ unsafe fn user_message(Entry: PLIST_ENTRY) -> PUSER_MESSAGE {
     (Entry as *mut u8).sub(core::mem::offset_of!(USER_MESSAGE, ListEntry)) as PUSER_MESSAGE
 }
 
-/// Only a handle this queue issued resolves: an HRAWINPUT is the address of the packet, so
-/// the walk is what keeps a forged lParam from being dereferenced.
+static gNextRawInput: AtomicU32 = AtomicU32::new(0);
+
+/// A new HRAWINPUT value: a serial number, never 0 and below 2 GiB.
+///
+/// Diverges from the C, whose HRAWINPUT is the packet's address. That does not fit the 32-bit
+/// lParam a WoW64 process gets, so its GetRawInputData could never find the packet. A queue
+/// holds MAX_RAWINPUT_PER_QUEUE packets at most, so a wrapped serial cannot meet a live one.
+fn NewRawInputHandle() -> u32 {
+    gNextRawInput.fetch_add(1, Ordering::Relaxed) % 0x7FFF_FFFF + 1
+}
+
+/// The hDevice an application sees for a device: its place in the device list, counted from
+/// the end because devices are only ever added at the head. Null for injected input.
+///
+/// Diverges from the C, whose hDevice is the node's address, for the same reason as above.
+pub unsafe fn RawInputDeviceHandle(DeviceInfo: PINPUT_DEVICE_INFO) -> HANDLE {
+    let mut Place: usize = 0;
+    let mut Node = DeviceInfo;
+    while !Node.is_null() {
+        Place += 1;
+        Node = (*Node).pNextDeviceInfo;
+    }
+    if Place == 0 { core::ptr::null_mut() } else { (Place << 16 | 1) as HANDLE }
+}
+
+/// Only a handle this queue issued resolves.
 unsafe fn RawInputEntryFromHandle(MessageQueue: PUSER_MESSAGE_QUEUE, hRawInput: HRAWINPUT) -> PUSER_RAWINPUT {
     if MessageQueue.is_null() || hRawInput.is_null() {
         return core::ptr::null_mut();
@@ -439,7 +466,7 @@ unsafe fn RawInputEntryFromHandle(MessageQueue: PUSER_MESSAGE_QUEUE, hRawInput: 
     let mut Entry = (*Head).Flink;
     while Entry != Head {
         let RawEntry = raw_entry(Entry);
-        if core::ptr::addr_of_mut!((*RawEntry).RawInput) as HRAWINPUT == hRawInput {
+        if (*RawEntry).Handle as usize == hRawInput as usize {
             return RawEntry;
         }
         Entry = (*Entry).Flink;
@@ -506,6 +533,7 @@ pub unsafe fn UserCreateRawInput(
     }
 
     core::ptr::write_bytes(RawEntry, 0, 1);
+    (*RawEntry).Handle = NewRawInputHandle();
     let Raw = &mut (*RawEntry).RawInput;
     Raw.header.dwType = dwType;
     Raw.header.dwSize = (core::mem::size_of::<RAWINPUTHEADER>() + cbData as usize) as DWORD;
@@ -522,7 +550,7 @@ pub unsafe fn UserCreateRawInput(
         core::ptr::addr_of_mut!((*RawEntry).ListEntry),
     );
     (*MessageQueue).cRawInput += 1;
-    core::ptr::addr_of_mut!((*RawEntry).RawInput) as HRAWINPUT
+    (*RawEntry).Handle as usize as HRAWINPUT
 }
 
 pub unsafe fn UserFreeRawInput(MessageQueue: PUSER_MESSAGE_QUEUE, hRawInput: HRAWINPUT) -> BOOL {
