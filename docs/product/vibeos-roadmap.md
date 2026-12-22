@@ -3617,7 +3617,7 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   already retries WM_PASTE. Not diagnosed. EDIT_WM_Paste (user32-rust controls/edit.rs) ignores
   whether OpenClipboard succeeded, like the C, so another process holding the clipboard would look
   like this. **Next:** print OpenClipboard's result and the holder there, then repeat the subtest.
-  **Owner:** none.
+  Failing logs: `~/vibeos-rust-staging/research/user32-edit-paste/`. **Owner:** fex.
 - **ONE-vCPU STARVATION: new processes start up to 98 s late (2026-12-21, OPEN).** With six
   processes looping AllocConsole/FreeConsole at `--smp 1` (`--payload constorm`), later ones do
   not reach their first line for 20-98 s, and the parent's own 20 s timer fires as late. Those
