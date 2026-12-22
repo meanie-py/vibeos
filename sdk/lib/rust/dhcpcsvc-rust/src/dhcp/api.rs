@@ -36,6 +36,9 @@ const API_STALL_REPORT_MS: DWORD = 30_000;
 /// sweeps) with the owner never identified -- rtl-sync's Deadlock line names a thread id, not
 /// what that thread was doing. Not exported (api.c's is not in dhcpcsvc.spec either), so
 /// `#[track_caller]` can carry the site.
+///
+/// [unguarded-lock] The RPC routines go through `with_api_lock`. Only the service's own threads
+/// (dispatch.rs, adapter.rs) call this directly, and a fault there ends the process.
 #[track_caller]
 pub unsafe fn ApiLock() {
     let cs = core::ptr::addr_of_mut!(ApiCriticalSection);

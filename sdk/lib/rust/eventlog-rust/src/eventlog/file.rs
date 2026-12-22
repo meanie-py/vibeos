@@ -450,6 +450,8 @@ pub unsafe extern "C" fn LogfClose(LogFile: PLOGFILE, ForceClose: BOOLEAN) {
         return;
     }
 
+    // [unguarded-lock] never released: this waits for the last user, then deletes the resource
+    // and frees the log it belongs to.
     RtlAcquireResourceExclusive(&raw mut (*LogFile).Lock, TRUE as BOOLEAN);
 
     LogfListRemoveItem(LogFile);

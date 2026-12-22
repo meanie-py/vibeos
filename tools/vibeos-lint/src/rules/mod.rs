@@ -97,6 +97,7 @@ pub mod wide_byte_copy;
 pub mod call_arg_swap;
 pub mod comment_swallowed_code;
 pub mod guard_drop_late;
+pub mod rpc_unguarded_lock;
 pub mod extern_arity;
 pub mod formatless_printf;
 pub mod ptr_typedef_cast_read;
@@ -970,6 +971,10 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // (native Rust rule, tools/vibeos-lint/src/rules/guard_drop_late.rs): rmap.rs freed pool
         // under the PFN lock the C had released, an i386 SPECIALPOOL=* 0x0F. Gated at zero.
         Box::new(guard_drop_late::GuardDropLate),
+        // A lock an RPC server takes with no termination handler to release it (native Rust rule,
+        // tools/vibeos-lint/src/rules/rpc_unguarded_lock.rs): rpcrt4 swallows the fault and drops
+        // the frame, so services and samsrv kept their database locks and every later caller hung.
+        Box::new(rpc_unguarded_lock::RpcUnguardedLock),
         // KeQuerySystemTime expanded as a typed u64 read of KUSER_SHARED_DATA.SystemTime (+0x14,
         // 4-aligned), or through an invented zeroed `SharedSystemTime` global (native Rust rule,
         // tools/vibeos-lint/src/rules/shared_system_time.rs). Armed usb/ksecdd bugchecked on it.
