@@ -1897,17 +1897,7 @@ unsafe fn WinPosDoOwnedPopups(Window: PWND, mut hWndInsertAfter: HWND) -> HWND {
 }
 }
 
-#[cfg(target_arch = "x86")]
-unsafe extern "fastcall" fn WinPosInternalMoveWindow(Window: PWND, MoveX: i32, MoveY: i32) {
-    WinPosInternalMoveWindow_impl(Window, MoveX, MoveY)
-}
-
-#[cfg(not(target_arch = "x86"))]
-unsafe extern "C" fn WinPosInternalMoveWindow(Window: PWND, MoveX: i32, MoveY: i32) {
-    WinPosInternalMoveWindow_impl(Window, MoveX, MoveY)
-}
-
-unsafe fn WinPosInternalMoveWindow_impl(Window: PWND, MoveX: i32, MoveY: i32) {
+unsafe fn WinPosInternalMoveWindow(Window: PWND, MoveX: i32, MoveY: i32) {
     let mut Child: PWND;
 
     (*Window).rcWindow.left += MoveX;
