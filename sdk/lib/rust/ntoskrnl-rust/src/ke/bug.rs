@@ -236,6 +236,9 @@ pub unsafe fn KiPrintPcAndStack(TrapFrame: *const ntkrnl_sys::ddk::_KTRAP_FRAME)
         let mut printed = 0u32;
         let mut qi = 0u64;
         while qi < 256 && printed < 12 {
+            if MmIsAddressValid((rsp + qi * 8) as PVOID) == 0 {
+                break;
+            }
             let val = *((rsp + qi * 8) as *const u64);
             if val > 0xFFFF800000000000 && resolve(b"stack\0", qi * 8, val) {
                 printed += 1;
@@ -1012,13 +1015,31 @@ pub unsafe extern "system" fn KeBugCheckWithTf(
             // Mini-backtrace off the trap frame's Rsp (same scan as the P3 path
             // below). Critical for 0x7F double faults: the recursion cycle that
             // blew the stack is only visible on the overflowed stack itself.
-            let rsp = (*(TrapFrame as *const ntkrnl_sys::ddk::_KTRAP_FRAME)).Rsp as u64;
+            let trap_rsp = (*(TrapFrame as *const ntkrnl_sys::ddk::_KTRAP_FRAME)).Rsp as u64;
+            // After a stack overflow Rsp is in the unmapped page below the stack, and reading there
+            // cost a nested 0x50 and this backtrace: start at the first mapped page above it.
+            let mut rsp = trap_rsp;
+            let mut skipped = 0;
+            while rsp > 0xFFFF800000000000 && MmIsAddressValid(rsp as PVOID) == 0 {
+                skipped += 1;
+                rsp = if skipped < 4 { (rsp & !0xFFF) + 0x1000 } else { 0 };
+            }
+            if skipped != 0 && rsp != 0 {
+                crate::dbg_print!(
+                    b"***   Rsp 0x%p is not mapped: stack overflow? Offsets below are from 0x%p\n\0",
+                    trap_rsp as PVOID,
+                    rsp as PVOID,
+                );
+            }
             if rsp > 0xFFFF800000000000 {
                 // Innermost frames (the repeating cycle on a blown stack)...
                 let mut printed = 0u32;
                 let mut qi = 0u64;
                 while qi < 256 && printed < 12 {
                     let sp = rsp + qi * 8;
+                    if MmIsAddressValid(sp as PVOID) == 0 {
+                        break;
+                    }
                     let val = *(sp as *const u64);
                     if val > 0xFFFF800000000000 {
                         let mut le2: PLDR_DATA_TABLE_ENTRY = core::ptr::null_mut();
@@ -1073,7 +1094,8 @@ pub unsafe extern "system" fn KeBugCheckWithTf(
                 // Each KiTrap0E invocation leaves the same return address on the
                 // stack (the recursion is a fixed cycle); the highest-offset match
                 // is the first fault, and its KTRAP_FRAME sits just above the slot.
-                {
+                // On an overflowed stack the slot at Rsp + 0x18 was never written.
+                if rsp == trap_rsp && MmIsAddressValid((rsp + 0x18) as PVOID) != 0 {
                     let ret0 = *((rsp + 0x18) as *const u64);
                     let mut best_sp: u64 = 0;
                     let mut qk = 0u64;
@@ -1809,6 +1831,9 @@ pub unsafe extern "system" fn KeBugCheckEx(
                 let mut qi = 0u64;
                 while qi < 64 && printed < 8 {
                     let sp = rsp + qi * 8;
+                    if MmIsAddressValid(sp as PVOID) == 0 {
+                        break;
+                    }
                     let val = *(sp as *const u64);
                     if val > 0xFFFF800000000000 {
                         let mut le: PLDR_DATA_TABLE_ENTRY = core::ptr::null_mut();
