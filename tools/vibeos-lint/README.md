@@ -51,17 +51,17 @@ This compares the same existing artifacts; it does not certify their freshness o
 Coverage controls and failure cases live in Rust tests and `tests/qemu/cli/test_rustlints.py`.
 
 
-Source execution defaults to at most eight workers and four million retained syntax nodes.
-Trees are admitted after a second request; sources above 256 KiB remain weakly cached.
-Active consumers and other fact caches are outside that node budget.
+Source execution defaults to at most eight workers and retains no syntax tree: rules that
+read a file at the same time share its tree, and the last one frees it. Retention saved 3% of
+the parses and cost time and memory (`syntax_cache.rs` has the figures).
 Masked comment views and lexer-cleaned text share a 128 MiB LRU retention budget, measured by
 string buffer capacity. Active readers can exceed this budget; evicted views
 are rebuilt on demand. Weak references share active views without retaining
 their text buffers after eviction. Line indexes are lazy, with compact 32-bit
 offsets for files up to 4 GiB and full-width offsets for larger inputs.
 `VIBEOS_LINT_JOBS` overrides worker count with a positive integer;
-`VIBEOS_LINT_AST_CACHE_NODES` overrides retention with a nonnegative integer (zero disables
-retention). Library callers can use `Corpus::with_ast_cache_nodes`.
+`VIBEOS_LINT_AST_CACHE_NODES` turns tree retention on, up to that many nodes; trees are admitted
+after a second request, and sources above 256 KiB never are. Library callers can use `Corpus::with_ast_cache_nodes`.
 
 Set `VIBEOS_LINT_TIMINGS=1` for snapshot, shared-index and rule timings. Optional
 `VIBEOS_LINT_CACHE_STATS=1` reports initialized payload sizes and syntax/text cache counters
