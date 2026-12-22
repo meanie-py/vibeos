@@ -1269,10 +1269,11 @@ mod tests {
     }
     #[test]
     fn a_sweep_that_killed_a_suite_for_time_is_not_a_pass() {
-        let hung = "[APITEST-SWEEP] TIMEOUT chrome\\chrome.exe --headless (420s) - terminated\n\
+        let hung = "[APITEST-SWEEP] TIMEOUT chrome\\chrome.exe --headless (420s) - terminated, silent for 300s\n\
                     [APITEST-SWEEP] done total=30 launched=30 subtests=30 failstart=0 timeouts=1\n";
         let p = sweep_problem(hung, false).unwrap();
         assert!(p.contains("1 of 30 suite(s) timed out") && p.contains("chrome.exe"), "{p}");
+        assert!(p.contains("silent for 300s"), "hung or slow must reach the verdict: {p}");
         assert_eq!(sweep_problem(hung, true), None, "allow_timeouts keeps the old grading");
     }
     #[test]

@@ -374,7 +374,7 @@ pub fn payload_media(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Valu
     if payload.is_empty() {
         return Ok(fail("PAYLOAD_MEDIA_FAIL", "payload-media", 1, "no payload named".into()));
     }
-    if payload == "wow64winetest" {
+    if payload.starts_with("wow64winetest") {
         // Its binaries come from the i386 test tree. `build` makes that in a building gate, but
         // not under --no-build, and a later `--test-tree --winetests user32` narrows it: the
         // lane then failed on a stale tree (20261221-173857-2O6OD5). A no-op when current.
