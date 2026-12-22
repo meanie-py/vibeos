@@ -11,8 +11,8 @@
  * Phase "bare": nobody does, so the thread also exits and restarts under the workers.
  * The failure is a worker that has not finished its last pair STALL_MS after being told to stop,
  * or a failed AllocConsole. A worker that got no pair done is reported (STARVED), not failed: at
- * one vCPU the busy workers keep later ones from starting for up to 98 s, with this bug or
- * without it, and each still gets its answer (roadmap: "one-vCPU starvation").
+ * one vCPU csrss, serving the others at priority 13, can outrank it for that long, by design
+ * (roadmap: "One-vCPU starvation"; ../boosttest measures the limit).
  * Run it on a build without the fix first: if that passes, this is not exercising the race. */
 #include <windows.h>
 #include <stdlib.h>
