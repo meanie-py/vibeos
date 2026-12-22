@@ -991,7 +991,6 @@ Not covered: a body that does only part of the work, and calls the Rust dropped.
 
 | Missing | What the C does | Owner |
 |---|---|---|
-| `KeSetCurrentIrql` (amd64 kiinit.rs) | writes CR8; one caller, `KiInitializeCpu` | conformance |
 | `MmFreeDriverInitialization` (sysldr.rs) | frees a driver's discardable pages after DriverEntry; `IopInitializeDriverModule` already calls it | conformance |
 | `MiFindInitializationCode` (sysldr.rs) | frees the INIT sections of the kernel, HAL and boot drivers when the zero-page thread starts | conformance |
 | `MiReloadBootLoadedDrivers`, `MiUpdateThunks` (sysldr.rs) | moves boot-loaded drivers out of loader memory into system PTEs and repoints their imports | conformance |
