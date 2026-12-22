@@ -29,6 +29,8 @@ extern "system" {
     fn NtUserSetCursorIconData(_: HANDLE, _: PVOID, _: PVOID, _: PVOID) -> LONG;
     fn NtQueryObject(_: HANDLE, _: ULONG, _: PVOID, _: ULONG, _: PULONG) -> NTSTATUS;
     fn NtUserGetKeyboardLayoutList(nBuff: ULONG, pHklBuff: *mut c_void) -> UINT;
+    fn NtUserBuildHimcList(_: ULONG, _: ULONG, _: *mut c_void, _: *mut ULONG) -> NTSTATUS;
+    fn NtGdiGetFontFileInfo(_: ULONG, _: ULONG, _: *mut c_void, _: SIZE_T, _: *mut SIZE_T) -> NTSTATUS;
 }
 
 // ---- file-scope preamble (translated) ----
@@ -1323,9 +1325,13 @@ pub const WOW64_MC_FNID_MENU: u32 = 0x029C;
 pub const WOW64_MC_FNID_DESKTOP: u32 = 0x029D;
 pub const WOW64_MC_FNID_DEFWINDOWPROC: u32 = 0x029E;
 pub const WOW64_MC_FNID_MESSAGEWND: u32 = 0x029F;
+pub const WOW64_MC_FNID_CALLWNDPROC: u32 = 0x02AB;
+pub const WOW64_MC_FNID_CALLWNDPROCRET: u32 = 0x02AC;
 pub const WOW64_MC_FNID_SENDMESSAGE: u32 = 0x02B1;
 pub const WOW64_MC_FNID_SENDMESSAGEFF: u32 = 0x02B2;
 pub const WOW64_MC_FNID_SENDMESSAGEWTOOPTION: u32 = 0x02B3;
+
+pub const WOW64_MC_FNID_BROADCASTSYSTEMMESSAGE: u32 = 0x02B5;
 
 pub const WOW64_MC_WM_CREATE: u32 = 0x0001;
 pub const WOW64_MC_WM_COPYDATA: u32 = 0x004A;
@@ -5312,6 +5318,53 @@ unsafe extern "C" fn Wow64Manual_NtUserGetKeyboardLayoutName(a: *mut ULONG) -> N
     return Ret as NTSTATUS;
 }
 
+/// NtUserBuildHimcList(dwThreadId, dwCount, phList, pdwCount): win32k fills HIMCs at host
+/// width, twice the size of the array imm32 allocated for `dwCount` of them.
+unsafe extern "C" fn Wow64Manual_NtUserBuildHimcList(a: *mut ULONG) -> NTSTATUS {
+    let Count: ULONG = *a.add(1);
+    let List32 = *a.add(2) as ULONG_PTR as *mut ULONG;
+    let Real32 = *a.add(3) as ULONG_PTR as *mut ULONG;
+    if Count == 0 || List32.is_null() {
+        return NtUserBuildHimcList(*a, Count, List32 as *mut c_void, Real32);
+    }
+    // USER handles are 16-bit indexes, so there are never more than this.
+    let n: ULONG = if Count > 0x10000 { 0x10000 } else { Count };
+    let List64 = Wow64pIoctlAlloc((n as usize * core::mem::size_of::<ULONGLONG>()) as SIZE_T) as *mut ULONGLONG;
+    if List64.is_null() {
+        return STATUS_NO_MEMORY_HIMC;
+    }
+    let St = NtUserBuildHimcList(*a, n, List64 as *mut c_void, Real32);
+    // STATUS_BUFFER_TOO_SMALL fills what fits, as on the host. Other failures fill nothing.
+    if (St == 0 || St as ULONG == 0xC000_0023) && !Real32.is_null() {
+        let mut i: ULONG = 0;
+        while i < n && i < *Real32 {
+            *List32.add(i as usize) = *List64.add(i as usize) as ULONG;
+            i += 1;
+        }
+    }
+    Wow64pIoctlFree(List64 as PVOID);
+    St
+}
+const STATUS_NO_MEMORY_HIMC: NTSTATUS = 0xC0000017u32 as NTSTATUS;
+
+/// NtGdiGetFontFileInfo(id, index, info, size, pcjActualSize): the last is a SIZE_T, which
+/// win32k writes at host width. FONT_FILE_INFO itself is the same at both.
+unsafe extern "C" fn Wow64Manual_NtGdiGetFontFileInfo(a: *mut ULONG) -> NTSTATUS {
+    let Actual32 = *a.add(4) as ULONG_PTR as *mut ULONG;
+    let mut Actual64: SIZE_T = 0;
+    let Ret = NtGdiGetFontFileInfo(
+        *a,
+        *a.add(1),
+        *a.add(2) as ULONG_PTR as *mut c_void,
+        *a.add(3) as SIZE_T,
+        if Actual32.is_null() { core::ptr::null_mut() } else { core::ptr::addr_of_mut!(Actual64) },
+    );
+    if !Actual32.is_null() {
+        *Actual32 = Actual64 as ULONG;
+    }
+    Ret
+}
+
 /// NtUserGetKeyboardLayoutList(nBuff, pHklBuff): win32k fills HKLs at host width, so it
 /// writes a native buffer here and each HKL is narrowed into the guest's 32-bit array (an
 /// HKL's value fits in 32 bits; WOW64 hands HKLs to guests truncated everywhere else too).
@@ -8879,6 +8932,44 @@ extern "C" fn Wow64pMcPayloadNeedsPointee(Msg: ULONG) -> ::core::ffi::c_int {
         || Msg == WOW64_MC_WM_NCCREATE) as ::core::ffi::c_int;
 }
 
+/// The calls whose ResultInfo is a plain LRESULT that win32k writes on return. It writes the
+/// host's 8 bytes, so the guest's 4-byte slot must never be passed to it: the other 4 landed
+/// on whatever user32 kept next to its result on the stack.
+fn Wow64pMcReturnsLresult(FNID: ULONG) -> bool {
+    matches!(
+        FNID,
+        WOW64_MC_FNID_SENDMESSAGE
+            | WOW64_MC_FNID_DEFWINDOWPROC
+            | WOW64_MC_FNID_SCROLLBAR
+            | WOW64_MC_FNID_DESKTOP
+            | WOW64_MC_FNID_MENU
+            | WOW64_MC_FNID_CALLWNDPROC
+            | WOW64_MC_FNID_CALLWNDPROCRET
+    )
+}
+
+/// BROADCASTPARM { DWORD flags; DWORD recipients; HDESK hDesk; HWND hWnd; LUID luid; }:
+/// win32k reads the flags and answers with the desktop and window that refused.
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct WOW64_MC_BROADCAST32 {
+    flags: ULONG,
+    recipients: ULONG,
+    hDesk: ULONG,
+    hWnd: ULONG,
+    luid: [ULONG; 2],
+}
+#[repr(C)]
+struct WOW64_MC_BROADCAST64 {
+    flags: ULONG,
+    recipients: ULONG,
+    hDesk: ULONGLONG,
+    hWnd: ULONGLONG,
+    luid: [ULONG; 2],
+}
+const _: () = assert!(core::mem::size_of::<WOW64_MC_BROADCAST32>() == 24);
+const _: () = assert!(core::mem::size_of::<WOW64_MC_BROADCAST64>() == 32);
+
 unsafe extern "C" fn Wow64Manual_NtUserMessageCall(a: *mut ULONG) -> NTSTATUS {
     // The C's own block-scope prototype.
     extern "system" {
@@ -8893,6 +8984,7 @@ unsafe extern "C" fn Wow64Manual_NtUserMessageCall(a: *mut ULONG) -> NTSTATUS {
     let mut Cbm: Option<&WOW64_CB_MARSHAL> = None;
     let mut Payload64: [u8; WOW64_MC_PAYLOAD64_MAX] = [0; WOW64_MC_PAYLOAD64_MAX];
     let mut Dsm64: WOW64_MC_DSM64 = core::mem::zeroed();
+    let mut Bcast64: WOW64_MC_BROADCAST64 = core::mem::zeroed();
     let mut Result64: ULONG_PTR = 0;
     let mut lParamArg: PVOID = *a.add(3) as LONG as LONG_PTR as PVOID;
     let mut ResultArg: PVOID = *a.add(4) as LONG as LONG_PTR as PVOID;
@@ -8970,9 +9062,22 @@ unsafe extern "C" fn Wow64Manual_NtUserMessageCall(a: *mut ULONG) -> NTSTATUS {
     /* -- (2)/(3) ResultInfo out-slot --------------------------------------- */
     if ri32 != 0
     {
-        if FNID == WOW64_MC_FNID_SENDMESSAGE
+        if Wow64pMcReturnsLresult(FNID)
         {
+            Result64 = *(ri32 as ULONG_PTR as *const LONG) as LONG_PTR as ULONG_PTR;
             ResultArg = core::ptr::addr_of_mut!(Result64) as PVOID;
+        }
+        else if FNID == WOW64_MC_FNID_BROADCASTSYSTEMMESSAGE
+        {
+            let g = (ri32 as ULONG_PTR as *const WOW64_MC_BROADCAST32).read_unaligned();
+            Bcast64 = WOW64_MC_BROADCAST64 {
+                flags: g.flags,
+                recipients: g.recipients,
+                hDesk: g.hDesk as LONG as LONG_PTR as ULONGLONG,
+                hWnd: g.hWnd as LONG as LONG_PTR as ULONGLONG,
+                luid: g.luid,
+            };
+            ResultArg = core::ptr::addr_of_mut!(Bcast64) as PVOID;
         }
         else if FNID == WOW64_MC_FNID_SENDMESSAGEFF ||
                  FNID == WOW64_MC_FNID_SENDMESSAGEWTOOPTION
@@ -9007,9 +9112,15 @@ unsafe extern "C" fn Wow64Manual_NtUserMessageCall(a: *mut ULONG) -> NTSTATUS {
 
     if ri32 != 0
     {
-        if FNID == WOW64_MC_FNID_SENDMESSAGE
+        if Wow64pMcReturnsLresult(FNID)
         {
             *(ri32 as ULONG_PTR as *mut ULONG) = Result64 as ULONG;
+        }
+        else if FNID == WOW64_MC_FNID_BROADCASTSYSTEMMESSAGE
+        {
+            let g = ri32 as ULONG_PTR as *mut WOW64_MC_BROADCAST32;
+            core::ptr::addr_of_mut!((*g).hDesk).write_unaligned(Bcast64.hDesk as ULONG);
+            core::ptr::addr_of_mut!((*g).hWnd).write_unaligned(Bcast64.hWnd as ULONG);
         }
         else if FNID == WOW64_MC_FNID_SENDMESSAGEFF ||
                  FNID == WOW64_MC_FNID_SENDMESSAGEWTOOPTION
@@ -9029,9 +9140,13 @@ unsafe extern "C" fn Wow64Manual_NtUserMessageCall(a: *mut ULONG) -> NTSTATUS {
                 as *const u8 as PCSTR,
             Msg,
             FNID,
-            if FNID == WOW64_MC_FNID_SENDMESSAGE
+            if Wow64pMcReturnsLresult(FNID)
             {
                 b"ULONG_PTR 8->4\0" as *const u8 as *const core::ffi::c_char
+            }
+            else if FNID == WOW64_MC_FNID_BROADCASTSYSTEMMESSAGE
+            {
+                b"BROADCASTPARM 32->24\0" as *const u8 as *const core::ffi::c_char
             }
             else
             {
@@ -10698,6 +10813,12 @@ pub unsafe extern "C" fn Wow64ManualDispatch(Name: *const ::core::ffi::c_char, A
     }
     if Wow64pStrEq(Name, b"NtUserGetKeyboardLayoutName\0" as *const u8 as *const ::core::ffi::c_char) != 0 {
         return Wow64Manual_NtUserGetKeyboardLayoutName(Arguments);
+    }
+    if Wow64pStrEq(Name, b"NtUserBuildHimcList\0" as *const u8 as *const ::core::ffi::c_char) != 0 {
+        return Wow64Manual_NtUserBuildHimcList(Arguments);
+    }
+    if Wow64pStrEq(Name, b"NtGdiGetFontFileInfo\0" as *const u8 as *const ::core::ffi::c_char) != 0 {
+        return Wow64Manual_NtGdiGetFontFileInfo(Arguments);
     }
     if Wow64pStrEq(Name, b"NtUserGetKeyboardLayoutList\0" as *const u8 as *const ::core::ffi::c_char) != 0 {
         return Wow64Manual_NtUserGetKeyboardLayoutList(Arguments);

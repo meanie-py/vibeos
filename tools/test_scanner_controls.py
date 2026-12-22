@@ -4604,6 +4604,12 @@ UNCOVERED: dict[str, str] = {
         "control because the lint reads a dependency GRAPH and an nm'd archive, neither of "
         "which the tree-walking driver above can express"
     ),
+    "scan_wow64_wide_out": (
+        "a native Rust rule with no Python script for a Control to run. Its controls are the unit "
+        "tests in tools/vibeos-lint/src/rules/wow64_wide_out.rs: positive = an HIMC array and a "
+        "SIZE_T slot behind a flat thunk; negatives = the same array behind a manual thunk, and "
+        "pointers to same-width data"
+    ),
     "wow64_thunk_coverage": (
         "a native Rust rule with no Python script for a Control to run. Its controls are the unit "
         "tests in tools/vibeos-lint/src/rules/wow64_thunk_coverage.rs: positive = a `Thunk: None` "

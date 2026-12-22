@@ -6,7 +6,7 @@
 //! 32-bit argument dwords and calls the real 64-bit export. Single-dword arguments are
 //! sign-extended, which keeps guest VAs and negative pseudo-handles (-1, -2) correct.
 //! Entries left `None` need a deep marshaller (`Wow64ManualDispatch`).
-//! Count: 612 auto, 128 manual. Identical for amd64 and arm64 (the generator
+//! Count: 610 auto, 130 manual. Identical for amd64 and arm64 (the generator
 //! refuses to write it otherwise).
 
 // The exports are declared with the table's generic argument types, as the C did in
@@ -2163,12 +2163,7 @@ unsafe extern "C" fn wow64_thunk_NtUserBlockInput(a: *mut u32) -> i32 {
     NtUserBlockInput(long(a, 0))
 }
 
-unsafe extern "system" {
-    fn NtUserBuildHimcList(_: usize, _: usize, _: usize, _: usize) -> i32;
-}
-unsafe extern "C" fn wow64_thunk_NtUserBuildHimcList(a: *mut u32) -> i32 {
-    NtUserBuildHimcList(long(a, 0), long(a, 1), long(a, 2), long(a, 3))
-}
+// NtUserBuildHimcList: WOW64_NEEDS_MANUAL — listed in --manual-list (struct layout). Table entry left None.
 
 // NtUserBuildHwndList: WOW64_NEEDS_MANUAL — listed in --manual-list (struct layout). Table entry left None.
 
@@ -4569,12 +4564,7 @@ unsafe extern "C" fn wow64_thunk_NtGdiGetFontFileData(a: *mut u32) -> i32 {
     NtGdiGetFontFileData(long(a, 0), long(a, 1), ptr(a, 2), ptr(a, 3), long(a, 4))
 }
 
-unsafe extern "system" {
-    fn NtGdiGetFontFileInfo(_: usize, _: usize, _: *mut c_void, _: usize, _: *mut c_void) -> i32;
-}
-unsafe extern "C" fn wow64_thunk_NtGdiGetFontFileInfo(a: *mut u32) -> i32 {
-    NtGdiGetFontFileInfo(long(a, 0), long(a, 1), ptr(a, 2), long(a, 3), ptr(a, 4))
-}
+// NtGdiGetFontFileInfo: WOW64_NEEDS_MANUAL — listed in --manual-list (struct layout). Table entry left None.
 
 unsafe extern "system" {
     fn NtGdiGetFontRealizationInfo(_: *mut c_void, _: *mut c_void) -> i32;
@@ -4894,7 +4884,7 @@ pub static Wow64Win32kThunkTable: [WOW64_THUNK_ENTRY; 740] = [
     WOW64_THUNK_ENTRY { Name: c"NtUserBeginPaint".as_ptr(), Thunk: None, Slots: 2 }, // [307] MANUAL: listed in --manual-list (struct layout)
     WOW64_THUNK_ENTRY { Name: c"NtUserBitBltSysBmp".as_ptr(), Thunk: Some(wow64_thunk_NtUserBitBltSysBmp), Slots: 8 }, // [308]
     WOW64_THUNK_ENTRY { Name: c"NtUserBlockInput".as_ptr(), Thunk: Some(wow64_thunk_NtUserBlockInput), Slots: 1 }, // [309]
-    WOW64_THUNK_ENTRY { Name: c"NtUserBuildHimcList".as_ptr(), Thunk: Some(wow64_thunk_NtUserBuildHimcList), Slots: 4 }, // [310]
+    WOW64_THUNK_ENTRY { Name: c"NtUserBuildHimcList".as_ptr(), Thunk: None, Slots: 4 }, // [310] MANUAL: listed in --manual-list (struct layout)
     WOW64_THUNK_ENTRY { Name: c"NtUserBuildHwndList".as_ptr(), Thunk: None, Slots: 7 }, // [311] MANUAL: listed in --manual-list (struct layout)
     WOW64_THUNK_ENTRY { Name: c"NtUserBuildNameList".as_ptr(), Thunk: Some(wow64_thunk_NtUserBuildNameList), Slots: 4 }, // [312]
     WOW64_THUNK_ENTRY { Name: c"NtUserBuildPropList".as_ptr(), Thunk: None, Slots: 4 }, // [313] MANUAL: listed in --manual-list (struct layout)
@@ -5322,7 +5312,7 @@ pub static Wow64Win32kThunkTable: [WOW64_THUNK_ENTRY; 740] = [
     WOW64_THUNK_ENTRY { Name: c"NtGdiDdDDISignalSynchronizationObject".as_ptr(), Thunk: None, Slots: 1 }, // [735] MANUAL: in sysfuncs.h but not in .spec (no type info)
     WOW64_THUNK_ENTRY { Name: c"NtGdiDdDDIWaitForSynchronizationObject".as_ptr(), Thunk: None, Slots: 1 }, // [736] MANUAL: in sysfuncs.h but not in .spec (no type info)
     WOW64_THUNK_ENTRY { Name: c"NtGdiGetFontFileData".as_ptr(), Thunk: Some(wow64_thunk_NtGdiGetFontFileData), Slots: 5 }, // [737]
-    WOW64_THUNK_ENTRY { Name: c"NtGdiGetFontFileInfo".as_ptr(), Thunk: Some(wow64_thunk_NtGdiGetFontFileInfo), Slots: 5 }, // [738]
+    WOW64_THUNK_ENTRY { Name: c"NtGdiGetFontFileInfo".as_ptr(), Thunk: None, Slots: 5 }, // [738] MANUAL: listed in --manual-list (struct layout)
     WOW64_THUNK_ENTRY { Name: c"NtGdiGetFontRealizationInfo".as_ptr(), Thunk: Some(wow64_thunk_NtGdiGetFontRealizationInfo), Slots: 2 }, // [739]
 ];
 

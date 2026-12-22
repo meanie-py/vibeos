@@ -1,0 +1,7 @@
+# scan_wow64_wide_out baseline: flat WoW64 thunks in front of pointer-sized output slots.
+# These three are printer-driver calls win32k has not implemented (umpdstubs.rs): each prints
+# UNIMPLEMENTED and returns 0 without writing, so nothing overruns today. Whoever implements
+# one marshals it first and drops its row.
+NtGdiSTROBJ_bEnum: `ppgpos: *mut PGLYPHPOS` is pointer-sized data behind a flat WoW64 thunk; marshal it (tools/wow64gen/manual-win32k.txt)
+NtGdiSTROBJ_bEnumPositionsOnly: `ppgpos: *mut PGLYPHPOS` is pointer-sized data behind a flat WoW64 thunk; marshal it (tools/wow64gen/manual-win32k.txt)
+NtGdiSetPUMPDOBJ: `phumpd: *mut HUMPD` is pointer-sized data behind a flat WoW64 thunk; marshal it (tools/wow64gen/manual-win32k.txt)

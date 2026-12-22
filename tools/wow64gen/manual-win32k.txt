@@ -56,6 +56,9 @@ NtUserGetKeyboardLayoutName
 # and UnloadKeyboardLayout, so the second layout a WOW64 process loaded overran
 # its heap block (RtlAllocateHeap AV on the next allocation).
 NtUserGetKeyboardLayoutList
+# The same class: an HIMC array, and a SIZE_T* (scan_wow64_wide_out finds them).
+NtUserBuildHimcList
+NtGdiGetFontFileInfo
 # E8: regedit/comctl32 class teardown. NtUserUnregisterClass(PUNICODE_STRING
 # ClassNameOrAtom, HINSTANCE, PCLSMENUNAME) is typed flat (ptr ptr ptr), so the
 # auto-thunk fed 64-bit win32k the guest's 8-byte US32 as a 16-byte US64 ->
