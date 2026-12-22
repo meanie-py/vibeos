@@ -4990,7 +4990,7 @@ Each bullet is a distinct way a function exists but does nothing useful.
   freeldr's `RtlStringCbPrintfW` made setupldr register every bootcd boot driver as `"%S\%S"`,
   then panic stripping `.sys` from the two-character `"%S"` (`len - 4`); classpnp's
   `RtlStringCbPrintfW`/`RtlStringCchPrintfA` wrote `""`, leaving the `DEVICEMAP\Scsi` key empty.
-  Fix: a C shim over `_vsnprintf`/`_vsnwprintf` (`boot/freeldr/freeldr/lib/strsafe_shim.c`),
+  Fix: a `va_entry!` thunk over `_vsnprintf`/`_vsnwprintf` (freeldr-rust/src/strsafe.rs),
   strsafe-rust's macros, or fixed slots. Guard: lint rule `formatless_printf`
   (tools/vibeos-lint/src/rules/formatless_printf.rs, empty baseline).
 - **A statement a bulk edit folded into a trailing comment.** Replacing each `DPRINT1` with

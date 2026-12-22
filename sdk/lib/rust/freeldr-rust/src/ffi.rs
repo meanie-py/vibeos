@@ -293,21 +293,6 @@ pub unsafe extern "C" fn RtlStringCbCatA(dest: *mut CHAR, cb_dest: usize, src: *
     if *src.add(s) == 0 { STATUS_SUCCESS } else { STATUS_BUFFER_OVERFLOW }
 }
 
-// ntstrsafe RtlStringCbPrintfA — REAL out-of-line def lives in
-// boot/freeldr/freeldr/lib/strsafe_shim.c (forwards to
-// RtlStringCbVPrintfA via va_list — Rust can't host the variadic def on
-// stable). The previous degraded `RtlStringCbCopyA` shim here silently
-// left %u/%s/%x unformatted in boot paths (rosload.exe failed to load
-// because `multi(0)disk(0)cdrom(%u)\rosload.exe` reached ArcOpen
-// verbatim).
-
-// ntstrsafe RtlStringCbPrintfW — the real out-of-line def is in
-// boot/freeldr/freeldr/lib/strsafe_shim.c, beside the A variant and for the same
-// reason. The degraded copy that stood here returned its FORMAT verbatim, so
-// setupldr registered every boot driver as "%S\%S" and then panicked stripping
-// ".sys" from the two-character name "%S" -- the first thing an install from the
-// bootcd did.
-
 // rtlfuncs.h RtlInitEmptyUnicodeString — FORCEINLINE (3-line body, no
 // symbol anywhere). bindgen emits it as a cdecl `extern` decl, and
 // wlregistry.rs / setupldr.rs call it via ntkrnl_sys::ddk, so the i386
