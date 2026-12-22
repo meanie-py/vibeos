@@ -1484,14 +1484,13 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   **Next:** find out whether `MmUnmapViewInSessionSpace` works now, then enable the C's disabled
   body. **Done when:** "churn" runs more rounds than session view space has room for.
 
-- **A thread keeps its TEB pointer after the TEB is freed (OPEN, filed 2026-12-22 by
-  rpi-bringup).** `PspExitThread` frees the TEB and clears `Tcb.Teb`, but the CPU's own pointer (gs
-  on amd64, fs on i386, x18 on arm64) stays until the next thread switch. `ObKillProcess` closes the
-  process's handles after that, so any delete routine that reads the TEB follows freed user memory.
-  win32k did, freeing a desktop's window (`UserFreeWindowInfo`, crash in run
-  `20261222-120354-MdcyY2`); that reader is fixed. `EngSetLastError` guards only against null.
-  **Owner:** rpi-bringup. **Plan:** this entry. **Next:** clear the CPU's pointer where `Tcb.Teb` is
-  cleared, on each arch. **Done when:** a TEB read after thread exit gives null on all three.
+- **Explorer starts Startup folder programs one after another (OPEN, filed 2026-12-22 by
+  rpi-bringup).** `AutoStartupApplications` (explorer-rust `startup.rs`) calls `runCmd` with
+  `wait` = 1, as the C does, so the second program starts only when the first has exited: one that
+  keeps running holds up all the others. Explorer handles messages meanwhile. Test payloads start
+  from that folder, so a fix also moves `taskbar: entering message loop` to before the payload runs.
+  **Owner:** none. **Plan:** this entry. **Next:** pass `wait` = 0 for that folder and rerun the
+  payload smokes. **Done when:** two programs in the folder run at the same time.
 
 - **`user32 winstation` line 999: nothing is foreground where the partner's window should be (OPEN,
   filed 2026-12-22 by rpi-bringup).** What is left of "a window that is not on the input desktop can

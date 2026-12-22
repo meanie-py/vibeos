@@ -30,6 +30,23 @@ const KERNEL_APC_PENDING_DURING_EXIT: ULONG = 0x20;
 const KERNEL_STACK_LOCKED_AT_EXIT: ULONG = 0x94;
 const DBG_TERMINATE_PROCESS: NTSTATUS = 0x40010004_u32 as i32;
 
+/// Clears the current CPU's TEB pointer, which NtCurrentTeb reads and a thread switch sets from
+/// Tcb.Teb. Not in the C: there the exiting thread keeps the pointer to its freed TEB until the next
+/// switch, and the delete routines of the handles that ObKillProcess closes follow it.
+///
+/// # Safety
+/// The current thread's Tcb.Teb must be null already, and the thread must never return to user mode.
+#[inline(always)]
+unsafe fn ClearCpuTebPointer() {
+    // One instruction each, so a switch to another CPU cannot come in between.
+    #[cfg(target_arch = "x86")]
+    core::arch::asm!("mov dword ptr fs:[0x18], 0", options(nostack, preserves_flags));
+    #[cfg(target_arch = "x86_64")]
+    core::arch::asm!("mov qword ptr gs:[0x30], 0", options(nostack, preserves_flags));
+    #[cfg(target_arch = "aarch64")]
+    core::arch::asm!("mov x18, xzr", options(nomem, nostack, preserves_flags));
+}
+
 // Pool tags
 const TAG_TERMINATE_APC: ULONG = 0x43504154;
 const TAG_SEPA: ULONG = u32::from_le_bytes(*b"SePa");
@@ -809,6 +826,7 @@ unsafe fn PspExitThread(exit_status: NTSTATUS) {
 
         MmDeleteTeb(current_process, teb as PTEB);
         (*(thread as *mut _ETHREAD)).Tcb.Teb = core::ptr::null_mut();
+        ClearCpuTebPointer();
     }
 
     ARM64_UART_TRACE(b"[PS] PspExitThread: about to call LpcExitThread\r\n\0".as_ptr() as PCSTR);
