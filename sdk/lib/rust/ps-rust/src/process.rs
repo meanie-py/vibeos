@@ -1,3 +1,4 @@
+use ntkrnl_sys::token::{with_token, BelowDispatch};
 use ntkrnl_sys::ddk::*;
 // ke globals across the crate boundary as link symbols (#[no_mangle] in
 // ntoskrnl-rust ke/*). crate-split Phase 1b.
@@ -227,36 +228,33 @@ pub unsafe extern "system" fn PsGetNextProcessThread(
     let process = opaque_ptr(process);
     let thread = opaque_ptr(thread);
     let mut found_thread: PETHREAD = core::ptr::null_mut();
-    let list_head: PLIST_ENTRY;
-    let mut entry: PLIST_ENTRY;
+    with_token::<BelowDispatch, _>(|mut run| {
+        run.with_push_lock(&raw mut (*(process as *mut _EPROCESS)).ProcessLock, ntkrnl_sys::locks::Mode::Shared, || {
+            let list_head: PLIST_ENTRY;
+            let mut entry: PLIST_ENTRY;
+            if !thread.is_null() {
+                entry = (*(thread as *mut _ETHREAD)).ThreadListEntry.Flink;
+            } else {
+                entry = (*(process as *mut _EPROCESS)).ThreadListHead.Flink;
+            }
 
-    KeEnterCriticalRegion();
-    ExAcquirePushLockShared(core::ptr::addr_of_mut!((*(process as *mut _EPROCESS)).ProcessLock));
+            list_head = core::ptr::addr_of_mut!((*(process as *mut _EPROCESS)).ThreadListHead) as PLIST_ENTRY;
 
-    if !thread.is_null() {
-        entry = (*(thread as *mut _ETHREAD)).ThreadListEntry.Flink;
-    } else {
-        entry = (*(process as *mut _EPROCESS)).ThreadListHead.Flink;
-    }
+            while list_head != entry {
+                // CONTAINING_RECORD(Entry, ETHREAD, ThreadListEntry)
+                found_thread = (entry as *mut u8).sub(
+                    core::mem::offset_of!(_ETHREAD, ThreadListEntry)
+                ) as PETHREAD;
 
-    list_head = core::ptr::addr_of_mut!((*(process as *mut _EPROCESS)).ThreadListHead) as PLIST_ENTRY;
+                if ObReferenceObjectSafe(found_thread as PVOID) != 0 {
+                    break;
+                }
 
-    while list_head != entry {
-        // CONTAINING_RECORD(Entry, ETHREAD, ThreadListEntry)
-        found_thread = (entry as *mut u8).sub(
-            core::mem::offset_of!(_ETHREAD, ThreadListEntry)
-        ) as PETHREAD;
-
-        if ObReferenceObjectSafe(found_thread as PVOID) != 0 {
-            break;
-        }
-
-        found_thread = core::ptr::null_mut();
-        entry = (*entry).Flink;
-    }
-
-    ExReleasePushLockShared(core::ptr::addr_of_mut!((*(process as *mut _EPROCESS)).ProcessLock));
-    KeLeaveCriticalRegion();
+                found_thread = core::ptr::null_mut();
+                entry = (*entry).Flink;
+            }
+        })
+    });
 
     if !thread.is_null() {
         ObDereferenceObject(thread as PVOID);
@@ -1303,26 +1301,24 @@ pub unsafe extern "system" fn PsSetProcessWin32Process(
 
     status = STATUS_SUCCESS;
 
-    KeEnterCriticalRegion();
-    ExAcquirePushLockExclusive(core::ptr::addr_of_mut!((*proc).ProcessLock));
-
-    if !win32_process.is_null() {
-        if ((*proc).__bindgen_anon_2.Flags & PSF_PROCESS_DELETE_BIT as u32) == 0 &&
-           (*proc).Win32Process.is_null() {
-            (*proc).Win32Process = win32_process as *mut PVOID;
-        } else {
-            status = STATUS_PROCESS_IS_TERMINATING;
-        }
-    } else {
-        if (*proc).Win32Process == old_win32_process as *mut PVOID {
-            (*proc).Win32Process = core::ptr::null_mut();
-        } else {
-            status = STATUS_UNSUCCESSFUL;
-        }
-    }
-
-    ExReleasePushLockExclusive(core::ptr::addr_of_mut!((*proc).ProcessLock));
-    KeLeaveCriticalRegion();
+    with_token::<BelowDispatch, _>(|mut run| {
+        run.with_push_lock(&raw mut (*proc).ProcessLock, ntkrnl_sys::locks::Mode::Exclusive, || {
+            if !win32_process.is_null() {
+                if ((*proc).__bindgen_anon_2.Flags & PSF_PROCESS_DELETE_BIT as u32) == 0 &&
+                   (*proc).Win32Process.is_null() {
+                    (*proc).Win32Process = win32_process as *mut PVOID;
+                } else {
+                    status = STATUS_PROCESS_IS_TERMINATING;
+                }
+            } else {
+                if (*proc).Win32Process == old_win32_process as *mut PVOID {
+                    (*proc).Win32Process = core::ptr::null_mut();
+                } else {
+                    status = STATUS_UNSUCCESSFUL;
+                }
+            }
+        })
+    });
 
     status
 }

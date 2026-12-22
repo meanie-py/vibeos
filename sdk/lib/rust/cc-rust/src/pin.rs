@@ -1,6 +1,7 @@
 #[path = "bcb.rs"]
 mod bcb;
 
+use core::sync::atomic::{AtomicU32, Ordering::SeqCst};
 use ntkrnl_sys::base::*;
 use ntkrnl_sys::ke::*;
 use ntkrnl_sys::ex::*;
@@ -24,15 +25,15 @@ extern "C" {
 }
 
 #[no_mangle]
-pub static mut CcMapDataWait: ULONG = 0;
+pub static CcMapDataWait: AtomicU32 = AtomicU32::new(0);
 #[no_mangle]
-pub static mut CcMapDataNoWait: ULONG = 0;
+pub static CcMapDataNoWait: AtomicU32 = AtomicU32::new(0);
 #[no_mangle]
-pub static mut CcPinReadWait: ULONG = 0;
+pub static CcPinReadWait: AtomicU32 = AtomicU32::new(0);
 #[no_mangle]
-pub static mut CcPinReadNoWait: ULONG = 0;
+pub static CcPinReadNoWait: AtomicU32 = AtomicU32::new(0);
 #[no_mangle]
-pub static mut CcPinMappedDataCount: ULONG = 0;
+pub static CcPinMappedDataCount: AtomicU32 = AtomicU32::new(0);
 
 const VACB_MAPPING_GRANULARITY: u64 = 262144;
 
@@ -323,9 +324,9 @@ pub unsafe extern "system" fn CcMapData(
     let shared_cache_map = (*(*file_object).SectionObjectPointer).SharedCacheMap as PROS_SHARED_CACHE_MAP;
 
     if (flags & MAP_WAIT) != 0 {
-        CcMapDataWait += 1;
+        CcMapDataWait.fetch_add(1, SeqCst);
     } else {
-        CcMapDataNoWait += 1;
+        CcMapDataNoWait.fetch_add(1, SeqCst);
     }
 
     let vacb_offset = ((*file_offset).QuadPart % VACB_MAPPING_GRANULARITY as i64) as ULONG;
@@ -417,7 +418,7 @@ pub unsafe extern "system" fn CcPinMappedData(
         core::ptr::null_mut()
     };
 
-    CcPinMappedDataCount += 1;
+    CcPinMappedDataCount.fetch_add(1, SeqCst);
 
     let mut buffer: PVOID = core::ptr::null_mut();
     let result = CcpPinData(shared_cache_map, file_offset, length, flags, bcb, &mut buffer);
@@ -448,9 +449,9 @@ pub unsafe extern "system" fn CcPinRead(
     }
 
     if (flags & PIN_WAIT) != 0 {
-        CcPinReadWait += 1;
+        CcPinReadWait.fetch_add(1, SeqCst);
     } else {
-        CcPinReadNoWait += 1;
+        CcPinReadNoWait.fetch_add(1, SeqCst);
     }
 
     CcpPinData(shared_cache_map, file_offset, length, flags, bcb, buffer)

@@ -1,3 +1,4 @@
+use core::sync::atomic::{AtomicU32, Ordering::SeqCst};
 use ntkrnl_sys::base::*;
 use ntkrnl_sys::ke::*;
 use ntkrnl_sys::mm::*;
@@ -52,9 +53,9 @@ const LockQueueMasterLock: i32 = 0x00000005;
 const LockQueueWorkQueueLock: i32 = 0x00000008;
 
 #[no_mangle]
-pub static mut CcLazyWritePages: ULONG = 0;
+pub static CcLazyWritePages: AtomicU32 = AtomicU32::new(0);
 #[no_mangle]
-pub static mut CcLazyWriteIos: ULONG = 0;
+pub static CcLazyWriteIos: AtomicU32 = AtomicU32::new(0);
 
 #[no_mangle]
 pub static mut LazyWriter: LAZY_WRITER = unsafe { core::mem::zeroed() };
@@ -143,8 +144,8 @@ unsafe fn CcWriteBehind() {
     if Target != 0 {
         CcRosFlushDirtyPages(Target, core::ptr::addr_of_mut!(Count), 0u8, 1u8);
 
-        CcLazyWritePages += Count;
-        CcLazyWriteIos += 1;
+        CcLazyWritePages.fetch_add(Count, SeqCst);
+        CcLazyWriteIos.fetch_add(1, SeqCst);
     }
 
     while MmAvailablePages < MmThrottleTop as usize {

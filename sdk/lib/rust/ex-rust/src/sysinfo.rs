@@ -1,3 +1,4 @@
+use core::sync::atomic::{AtomicI64, AtomicU32, Ordering::SeqCst};
 use ntkrnl_sys::{locks::Mode, token::{with_token, AnyIrql, BelowDispatch}};
 use ntkrnl_sys::globals::*;
 // Cross-crate ke/mm/ARM3 globals+recorders as link symbols (all #[no_mangle]
@@ -44,9 +45,7 @@ use ntkrnl_sys::ddk::{
     _ETHREAD,
     EXHANDLE,
     EX_PUSH_LOCK,
-    ExAcquirePushLockShared,
     ExGetPoolTagInfo,
-    ExReleasePushLockShared,
     ExSystemExceptionFilter,
     ExUnlockHandleTableEntry,
     ExpLockHandleTableEntry,
@@ -64,9 +63,7 @@ use ntkrnl_sys::ddk::{
     IoWMIQueryAllData,
     KAFFINITY,
     KPROCESSOR_MODE,
-    KeEnterCriticalRegion,
     KeGetCurrentProcessorNumber,
-    KeLeaveCriticalRegion,
     KeQueryRuntimeProcess,
     KeQueryTimeIncrement,
     LARGE_INTEGER,
@@ -126,15 +123,15 @@ use ntkrnl_sys::ddk::{
 // cc statics now live in cc-rust (crate-split Phase 1b) — reach them by symbol
 // (statics have no calling convention, so any extern block is fine).
 extern "C" {
-    static mut CcMapDataNoWait: ULONG;
-    static mut CcMapDataWait: ULONG;
-    static mut CcPinMappedDataCount: ULONG;
-    static mut CcPinReadNoWait: ULONG;
-    static mut CcPinReadWait: ULONG;
-    static mut CcLazyWriteIos: ULONG;
-    static mut CcLazyWritePages: ULONG;
-    static mut CcDataFlushes: ULONG;
-    static mut CcDataPages: ULONG;
+    static CcMapDataNoWait: AtomicU32;
+    static CcMapDataWait: AtomicU32;
+    static CcPinMappedDataCount: AtomicU32;
+    static CcPinReadNoWait: AtomicU32;
+    static CcPinReadWait: AtomicU32;
+    static CcLazyWriteIos: AtomicU32;
+    static CcLazyWritePages: AtomicU32;
+    static CcDataFlushes: AtomicU32;
+    static CcDataPages: AtomicU32;
 }
 use crate::init::NtGlobalFlag;
 use crate::lookas::{
@@ -161,12 +158,12 @@ extern "system" {
     fn RtlMoveMemory(Destination: PVOID, Source: PVOID, Length: usize);
     static mut HandleTableListHead: LIST_ENTRY;
     static mut HandleTableListLock: EX_PUSH_LOCK;
-    static mut IoReadTransferCount: LARGE_INTEGER;
-    static mut IoWriteTransferCount: LARGE_INTEGER;
-    static mut IoOtherTransferCount: LARGE_INTEGER;
-    static mut IoReadOperationCount: ULONG;
-    static mut IoWriteOperationCount: ULONG;
-    static mut IoOtherOperationCount: ULONG;
+    static IoReadTransferCount: AtomicI64;
+    static IoWriteTransferCount: AtomicI64;
+    static IoOtherTransferCount: AtomicI64;
+    static IoReadOperationCount: AtomicU32;
+    static IoWriteOperationCount: AtomicU32;
+    static IoOtherOperationCount: AtomicU32;
     static mut ExpTimeZoneBias: LARGE_INTEGER;
     static mut ExpTimeZoneId: ULONG;
     static mut KiTimeAdjustmentEnabled: BOOLEAN;
@@ -1297,12 +1294,12 @@ unsafe extern "C" fn QSI_SystemPerformanceInformation(Buffer: PVOID, Size: ULONG
     let mut IdleUser: ULONG = 0;
     let IdleKernel = KeQueryRuntimeProcess(&mut (*TheIdleProcess).Pcb, &mut IdleUser);
     (*Spi).IdleProcessTime.QuadPart = UInt32x32To64(IdleKernel, KeMaximumIncrement) as i64;
-    (*Spi).IoReadTransferCount = IoReadTransferCount;
-    (*Spi).IoWriteTransferCount = IoWriteTransferCount;
-    (*Spi).IoOtherTransferCount = IoOtherTransferCount;
-    (*Spi).IoReadOperationCount = IoReadOperationCount;
-    (*Spi).IoWriteOperationCount = IoWriteOperationCount;
-    (*Spi).IoOtherOperationCount = IoOtherOperationCount;
+    (*Spi).IoReadTransferCount.QuadPart = IoReadTransferCount.load(SeqCst);
+    (*Spi).IoWriteTransferCount.QuadPart = IoWriteTransferCount.load(SeqCst);
+    (*Spi).IoOtherTransferCount.QuadPart = IoOtherTransferCount.load(SeqCst);
+    (*Spi).IoReadOperationCount = IoReadOperationCount.load(SeqCst);
+    (*Spi).IoWriteOperationCount = IoWriteOperationCount.load(SeqCst);
+    (*Spi).IoOtherOperationCount = IoOtherOperationCount.load(SeqCst);
 
     for i in 0..KeNumberProcessors as usize {
         let Prcb = KiProcessorBlock[i];
@@ -1370,13 +1367,13 @@ unsafe extern "C" fn QSI_SystemPerformanceInformation(Buffer: PVOID, Size: ULONG
     (*Spi).CcFastMdlReadWait = 0;
     (*Spi).CcFastMdlReadResourceMiss = 0;
     (*Spi).CcFastMdlReadNotPossible = 0;
-    (*Spi).CcMapDataNoWait = CcMapDataNoWait;
-    (*Spi).CcMapDataWait = CcMapDataWait;
+    (*Spi).CcMapDataNoWait = CcMapDataNoWait.load(SeqCst);
+    (*Spi).CcMapDataWait = CcMapDataWait.load(SeqCst);
     (*Spi).CcMapDataNoWaitMiss = 0;
     (*Spi).CcMapDataWaitMiss = 0;
-    (*Spi).CcPinMappedDataCount = CcPinMappedDataCount;
-    (*Spi).CcPinReadNoWait = CcPinReadNoWait;
-    (*Spi).CcPinReadWait = CcPinReadWait;
+    (*Spi).CcPinMappedDataCount = CcPinMappedDataCount.load(SeqCst);
+    (*Spi).CcPinReadNoWait = CcPinReadNoWait.load(SeqCst);
+    (*Spi).CcPinReadWait = CcPinReadWait.load(SeqCst);
     (*Spi).CcPinReadNoWaitMiss = 0;
     (*Spi).CcPinReadWaitMiss = 0;
     (*Spi).CcCopyReadNoWait = 0;
@@ -1388,10 +1385,10 @@ unsafe extern "C" fn QSI_SystemPerformanceInformation(Buffer: PVOID, Size: ULONG
     (*Spi).CcMdlReadNoWaitMiss = 0;
     (*Spi).CcMdlReadWaitMiss = 0;
     (*Spi).CcReadAheadIos = 0;
-    (*Spi).CcLazyWriteIos = CcLazyWriteIos;
-    (*Spi).CcLazyWritePages = CcLazyWritePages;
-    (*Spi).CcDataFlushes = CcDataFlushes;
-    (*Spi).CcDataPages = CcDataPages;
+    (*Spi).CcLazyWriteIos = CcLazyWriteIos.load(SeqCst);
+    (*Spi).CcLazyWritePages = CcLazyWritePages.load(SeqCst);
+    (*Spi).CcDataFlushes = CcDataFlushes.load(SeqCst);
+    (*Spi).CcDataPages = CcDataPages.load(SeqCst);
 
     (*Spi).ContextSwitches = 0;
     (*Spi).FirstLevelTbFills = 0;
@@ -1445,6 +1442,17 @@ extern "C" fn QSI_SystemPathInformation(_Buffer: PVOID, _Size: ULONG, _ReqSize: 
 // walks Pcb.ThreadListHead. Original C body is wrapped in _SEH2_TRY/_SEH2_EXCEPT
 // (caller-supplied buffer); under DUMMY_PSEH the handler is dead so we omit it.
 unsafe extern "C" fn QSI_SystemProcessInformation(Buffer: PVOID, Size: ULONG, ReqSize: *mut ULONG) -> NTSTATUS {
+    with_token::<BelowDispatch, _>(|mut run| {
+        query_process_information(&mut run, Buffer, Size, ReqSize)
+    })
+}
+
+unsafe fn query_process_information(
+    run: &mut ntkrnl_sys::token::RunToken<'_, BelowDispatch>,
+    Buffer: PVOID,
+    Size: ULONG,
+    ReqSize: *mut ULONG,
+) -> NTSTATUS {
     let proc_size = core::mem::size_of::<_SYSTEM_PROCESS_INFORMATION>() as ULONG;
     let thread_size = core::mem::size_of::<_SYSTEM_THREAD_INFORMATION>() as ULONG;
 
@@ -1466,22 +1474,21 @@ unsafe extern "C" fn QSI_SystemProcessInformation(Buffer: PVOID, Size: ULONG, Re
     loop {
         SpiCurrent = Current as PSYSTEM_PROCESS_INFORMATION;
 
-        KeEnterCriticalRegion();
-        ExAcquirePushLockShared(core::ptr::addr_of_mut!((*Process).ProcessLock) as *mut _);
+        // The idle process is permanent. PsGetNextProcess retains each
+        // subsequent process until we advance outside this scope.
+        run.with_push_lock((&raw mut (*Process).ProcessLock).cast(), Mode::Shared, || {
+            let pcb_thread_list_head = core::ptr::addr_of_mut!((*Process).Pcb.ThreadListHead);
+            let zombie = (*Process).__bindgen_anon_2.__bindgen_anon_1.ProcessExiting() != 0
+                && (*Process).Pcb.Header.SignalState != 0
+                && (*Process).ActiveThreads == 0
+                && (*pcb_thread_list_head).Flink == pcb_thread_list_head;
+            let mut ProcessImageName: PUNICODE_STRING = core::ptr::null_mut();
 
-        let pcb_thread_list_head = core::ptr::addr_of_mut!((*Process).Pcb.ThreadListHead);
-        let zombie = (*Process).__bindgen_anon_2.__bindgen_anon_1.ProcessExiting() != 0
-            && (*Process).Pcb.Header.SignalState != 0
-            && (*Process).ActiveThreads == 0
-            && (*pcb_thread_list_head).Flink == pcb_thread_list_head;
-        let mut ProcessImageName: PUNICODE_STRING = core::ptr::null_mut();
-
-        if zombie {
-            CurrentSize = 0;
-            ImageNameMaximumLength = 0;
-            ExReleasePushLockShared(core::ptr::addr_of_mut!((*Process).ProcessLock) as *mut _);
-            KeLeaveCriticalRegion();
-        } else {
+            if zombie {
+                CurrentSize = 0;
+                ImageNameMaximumLength = 0;
+                return;
+            }
             let mut ThreadsCount: ULONG = 0;
             let mut entry = (*pcb_thread_list_head).Flink;
             while entry != pcb_thread_list_head {
@@ -1619,10 +1626,7 @@ unsafe extern "C" fn QSI_SystemProcessInformation(Buffer: PVOID, Size: ULONG, Re
             if !ProcessImageName.is_null() {
                 ExFreePoolWithTag(ProcessImageName as PVOID, TAG_SEPA);
             }
-
-            ExReleasePushLockShared(core::ptr::addr_of_mut!((*Process).ProcessLock) as *mut _);
-            KeLeaveCriticalRegion();
-        }
+        });
 
         // Skip:
         if Process == PsIdleProcess {
@@ -1802,64 +1806,62 @@ unsafe extern "C" fn QSI_SystemHandleInformation(Buffer: PVOID, Size: ULONG, Req
     (*HandleInformation).NumberOfHandles = 0;
     let mut Index: ULONG = 0;
 
-    KeEnterCriticalRegion();
-    ExAcquirePushLockShared(core::ptr::addr_of_mut!(HandleTableListLock) as *mut _);
+    with_token::<BelowDispatch, _>(|mut run| {
+        run.with_push_lock((&raw mut HandleTableListLock).cast(), Mode::Shared, || {
+            let head = core::ptr::addr_of_mut!(HandleTableListHead);
+            let mut next = (*head).Flink;
+            while next != head {
+                // CONTAINING_RECORD(next, HANDLE_TABLE, HandleTableList)
+                let HandleTable = (next as *mut u8)
+                    .sub(core::mem::offset_of!(_HANDLE_TABLE, HandleTableList))
+                    as *mut _HANDLE_TABLE;
 
-    let head = core::ptr::addr_of_mut!(HandleTableListHead);
-    let mut next = (*head).Flink;
-    while next != head {
-        // CONTAINING_RECORD(next, HANDLE_TABLE, HandleTableList)
-        let HandleTable = (next as *mut u8)
-            .sub(core::mem::offset_of!(_HANDLE_TABLE, HandleTableList))
-            as *mut _HANDLE_TABLE;
-
-        let mut Handle: EXHANDLE = core::mem::zeroed();
-        loop {
-            let Entry = ExpLookupHandleTableEntry(HandleTable, Handle);
-            if Entry.is_null() {
-                break;
-            }
-
-            let Object = (*Entry).__bindgen_anon_1.Object;
-            let NextFreeTableEntry = (*Entry).__bindgen_anon_2.NextFreeTableEntry;
-            if !Object.is_null() && NextFreeTableEntry != -2 {
-                (*HandleInformation).NumberOfHandles += 1;
-
-                if ExpLockHandleTableEntry(HandleTable, Entry) != 0 {
-                    *ReqSize += core::mem::size_of::<_SYSTEM_HANDLE_TABLE_ENTRY_INFO>() as ULONG;
-                    if *ReqSize > Size {
-                        Status = STATUS_INFO_LENGTH_MISMATCH;
-                    } else {
-                        let Hdr = ObpGetHandleObject(Entry);
-                        let entry_ptr =
-                            core::ptr::addr_of_mut!((*HandleInformation).Handles[0]).add(Index as usize);
-                        (*entry_ptr).UniqueProcessId = (*HandleTable).UniqueProcessId as ULONG_PTR as USHORT;
-                        (*entry_ptr).CreatorBackTraceIndex = 0;
-                        // FIXME: ObjectHeader->Type->Index — Type field corrupted; mirrors C #if 0.
-                        (*entry_ptr).ObjectTypeIndex = 0;
-                        (*entry_ptr).HandleAttributes =
-                            ((*Entry).__bindgen_anon_1.ObAttributes as ULONG_PTR & OBJ_HANDLE_ATTRIBUTES as ULONG_PTR) as UCHAR;
-                        (*entry_ptr).HandleValue = Handle.GenericHandleOverlay as ULONG_PTR as USHORT;
-                        (*entry_ptr).Object = core::ptr::addr_of_mut!((*Hdr).Body) as PVOID;
-                        (*entry_ptr).GrantedAccess = ntkrnl_sys::macros::ObpHandleGrantedAccess(Entry);
-                        Index += 1;
+                let mut Handle: EXHANDLE = core::mem::zeroed();
+                loop {
+                    let Entry = ExpLookupHandleTableEntry(HandleTable, Handle);
+                    if Entry.is_null() {
+                        break;
                     }
 
-                    ExUnlockHandleTableEntry(HandleTable, Entry);
+                    let Object = (*Entry).__bindgen_anon_1.Object;
+                    let NextFreeTableEntry = (*Entry).__bindgen_anon_2.NextFreeTableEntry;
+                    if !Object.is_null() && NextFreeTableEntry != -2 {
+                        (*HandleInformation).NumberOfHandles += 1;
+
+                        if ExpLockHandleTableEntry(HandleTable, Entry) != 0 {
+                            *ReqSize += core::mem::size_of::<_SYSTEM_HANDLE_TABLE_ENTRY_INFO>() as ULONG;
+                            if *ReqSize > Size {
+                                Status = STATUS_INFO_LENGTH_MISMATCH;
+                            } else {
+                                let Hdr = ObpGetHandleObject(Entry);
+                                let entry_ptr =
+                                    core::ptr::addr_of_mut!((*HandleInformation).Handles[0]).add(Index as usize);
+                                (*entry_ptr).UniqueProcessId = (*HandleTable).UniqueProcessId as ULONG_PTR as USHORT;
+                                (*entry_ptr).CreatorBackTraceIndex = 0;
+                                // FIXME: ObjectHeader->Type->Index — Type field corrupted; mirrors C #if 0.
+                                (*entry_ptr).ObjectTypeIndex = 0;
+                                (*entry_ptr).HandleAttributes =
+                                    ((*Entry).__bindgen_anon_1.ObAttributes as ULONG_PTR & OBJ_HANDLE_ATTRIBUTES as ULONG_PTR) as UCHAR;
+                                (*entry_ptr).HandleValue = Handle.GenericHandleOverlay as ULONG_PTR as USHORT;
+                                (*entry_ptr).Object = core::ptr::addr_of_mut!((*Hdr).Body) as PVOID;
+                                (*entry_ptr).GrantedAccess = ntkrnl_sys::macros::ObpHandleGrantedAccess(Entry);
+                                Index += 1;
+                            }
+
+                            ExUnlockHandleTableEntry(HandleTable, Entry);
+                        }
+                    }
+
+                    // Index++, not Value += sizeof(HANDLE): handle values step by 4 (two tag bits)
+                    // on every arch, so the old step skipped every other handle on 64-bit.
+                    let NextIndex = Handle.__bindgen_anon_1.Index() + 1;
+                    Handle.__bindgen_anon_1.set_Index(NextIndex);
                 }
+
+                next = (*next).Flink;
             }
-
-            // Index++, not Value += sizeof(HANDLE): handle values step by 4 (two tag bits)
-            // on every arch, so the old step skipped every other handle on 64-bit.
-            let NextIndex = Handle.__bindgen_anon_1.Index() + 1;
-            Handle.__bindgen_anon_1.set_Index(NextIndex);
-        }
-
-        next = (*next).Flink;
-    }
-
-    ExReleasePushLockShared(core::ptr::addr_of_mut!(HandleTableListLock) as *mut _);
-    KeLeaveCriticalRegion();
+        })
+    });
     ExUnlockUserBuffer(Mdl);
 
     Status
@@ -2666,64 +2668,62 @@ unsafe extern "C" fn QSI_SystemExtendedHandleInformation(Buffer: PVOID, Size: UL
     (*HandleInformation).NumberOfHandles = 0;
     let mut Index: ULONG = 0;
 
-    KeEnterCriticalRegion();
-    ExAcquirePushLockShared(core::ptr::addr_of_mut!(HandleTableListLock) as *mut _);
+    with_token::<BelowDispatch, _>(|mut run| {
+        run.with_push_lock((&raw mut HandleTableListLock).cast(), Mode::Shared, || {
+            let head = core::ptr::addr_of_mut!(HandleTableListHead);
+            let mut next = (*head).Flink;
+            while next != head {
+                let HandleTable = (next as *mut u8)
+                    .sub(core::mem::offset_of!(_HANDLE_TABLE, HandleTableList))
+                    as *mut _HANDLE_TABLE;
 
-    let head = core::ptr::addr_of_mut!(HandleTableListHead);
-    let mut next = (*head).Flink;
-    while next != head {
-        let HandleTable = (next as *mut u8)
-            .sub(core::mem::offset_of!(_HANDLE_TABLE, HandleTableList))
-            as *mut _HANDLE_TABLE;
-
-        let mut Handle: EXHANDLE = core::mem::zeroed();
-        loop {
-            let Entry = ExpLookupHandleTableEntry(HandleTable, Handle);
-            if Entry.is_null() {
-                break;
-            }
-
-            let Object = (*Entry).__bindgen_anon_1.Object;
-            let NextFreeTableEntry = (*Entry).__bindgen_anon_2.NextFreeTableEntry;
-            if !Object.is_null() && NextFreeTableEntry != -2 {
-                (*HandleInformation).NumberOfHandles += 1;
-
-                if ExpLockHandleTableEntry(HandleTable, Entry) != 0 {
-                    *ReqSize += core::mem::size_of::<SYSTEM_HANDLE_TABLE_ENTRY_INFO_EX>() as ULONG;
-                    if *ReqSize > Size {
-                        Status = STATUS_INFO_LENGTH_MISMATCH;
-                    } else {
-                        let Hdr = ObpGetHandleObject(Entry);
-                        let entry_ptr =
-                            core::ptr::addr_of_mut!((*HandleInformation).Handles[0]).add(Index as usize);
-                        (*entry_ptr).UniqueProcessId = (*HandleTable).UniqueProcessId as ULONG_PTR;
-                        (*entry_ptr).CreatorBackTraceIndex = 0;
-                        // FIXME: ObjectHeader->Type->Index — Type field corrupted; mirrors C #if 0.
-                        (*entry_ptr).ObjectTypeIndex = 0;
-                        (*entry_ptr).HandleAttributes =
-                            ((*Entry).__bindgen_anon_1.ObAttributes as ULONG_PTR & OBJ_HANDLE_ATTRIBUTES as ULONG_PTR) as ULONG;
-                        (*entry_ptr).HandleValue = Handle.GenericHandleOverlay as ULONG_PTR;
-                        (*entry_ptr).Object = core::ptr::addr_of_mut!((*Hdr).Body) as PVOID;
-                        (*entry_ptr).GrantedAccess = ntkrnl_sys::macros::ObpHandleGrantedAccess(Entry);
-                        (*entry_ptr).Reserved = 0;
-                        Index += 1;
+                let mut Handle: EXHANDLE = core::mem::zeroed();
+                loop {
+                    let Entry = ExpLookupHandleTableEntry(HandleTable, Handle);
+                    if Entry.is_null() {
+                        break;
                     }
 
-                    ExUnlockHandleTableEntry(HandleTable, Entry);
+                    let Object = (*Entry).__bindgen_anon_1.Object;
+                    let NextFreeTableEntry = (*Entry).__bindgen_anon_2.NextFreeTableEntry;
+                    if !Object.is_null() && NextFreeTableEntry != -2 {
+                        (*HandleInformation).NumberOfHandles += 1;
+
+                        if ExpLockHandleTableEntry(HandleTable, Entry) != 0 {
+                            *ReqSize += core::mem::size_of::<SYSTEM_HANDLE_TABLE_ENTRY_INFO_EX>() as ULONG;
+                            if *ReqSize > Size {
+                                Status = STATUS_INFO_LENGTH_MISMATCH;
+                            } else {
+                                let Hdr = ObpGetHandleObject(Entry);
+                                let entry_ptr =
+                                    core::ptr::addr_of_mut!((*HandleInformation).Handles[0]).add(Index as usize);
+                                (*entry_ptr).UniqueProcessId = (*HandleTable).UniqueProcessId as ULONG_PTR;
+                                (*entry_ptr).CreatorBackTraceIndex = 0;
+                                // FIXME: ObjectHeader->Type->Index — Type field corrupted; mirrors C #if 0.
+                                (*entry_ptr).ObjectTypeIndex = 0;
+                                (*entry_ptr).HandleAttributes =
+                                    ((*Entry).__bindgen_anon_1.ObAttributes as ULONG_PTR & OBJ_HANDLE_ATTRIBUTES as ULONG_PTR) as ULONG;
+                                (*entry_ptr).HandleValue = Handle.GenericHandleOverlay as ULONG_PTR;
+                                (*entry_ptr).Object = core::ptr::addr_of_mut!((*Hdr).Body) as PVOID;
+                                (*entry_ptr).GrantedAccess = ntkrnl_sys::macros::ObpHandleGrantedAccess(Entry);
+                                (*entry_ptr).Reserved = 0;
+                                Index += 1;
+                            }
+
+                            ExUnlockHandleTableEntry(HandleTable, Entry);
+                        }
+                    }
+
+                    // Index++, not Value += sizeof(HANDLE): handle values step by 4 (two tag bits)
+                    // on every arch, so the old step skipped every other handle on 64-bit.
+                    let NextIndex = Handle.__bindgen_anon_1.Index() + 1;
+                    Handle.__bindgen_anon_1.set_Index(NextIndex);
                 }
+
+                next = (*next).Flink;
             }
-
-            // Index++, not Value += sizeof(HANDLE): handle values step by 4 (two tag bits)
-            // on every arch, so the old step skipped every other handle on 64-bit.
-            let NextIndex = Handle.__bindgen_anon_1.Index() + 1;
-            Handle.__bindgen_anon_1.set_Index(NextIndex);
-        }
-
-        next = (*next).Flink;
-    }
-
-    ExReleasePushLockShared(core::ptr::addr_of_mut!(HandleTableListLock) as *mut _);
-    KeLeaveCriticalRegion();
+        })
+    });
     ExUnlockUserBuffer(Mdl);
 
     Status
