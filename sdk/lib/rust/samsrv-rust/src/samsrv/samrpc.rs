@@ -156,22 +156,22 @@ pub unsafe extern "system" fn SamrConnect(
 #[no_mangle]
 pub unsafe extern "system" fn SamrCloseHandle(SamHandle: *mut SAMPR_HANDLE) -> NTSTATUS {
     let mut DbObject: PSAM_DB_OBJECT = core::ptr::null_mut();
-    let mut Status: NTSTATUS;
+    let mut Status: NTSTATUS = 0;
 
-    RtlAcquireResourceShared(core::ptr::addr_of_mut!(SampResource), 1u8);
+    with_sam_shared(|| {
 
-    Status = SampValidateDbObject(
-        *SamHandle,
-        SamDbIgnoreObject,
-        0,
-        core::ptr::addr_of_mut!(DbObject),
-    );
-    if Status == STATUS_SUCCESS {
-        Status = SampCloseDbObject(DbObject);
-        *SamHandle = core::ptr::null_mut();
-    }
+        Status = SampValidateDbObject(
+            *SamHandle,
+            SamDbIgnoreObject,
+            0,
+            core::ptr::addr_of_mut!(DbObject),
+        );
+        if Status == STATUS_SUCCESS {
+            Status = SampCloseDbObject(DbObject);
+            *SamHandle = core::ptr::null_mut();
+        }
 
-    RtlReleaseResource(core::ptr::addr_of_mut!(SampResource));
+    });
 
     Status
 }
@@ -335,133 +335,133 @@ pub unsafe extern "system" fn SamrQuerySecurityObject(
     SecurityDescriptor: *mut PSAMPR_SR_SECURITY_DESCRIPTOR,
 ) -> NTSTATUS {
     let mut SamObject: PSAM_DB_OBJECT = core::ptr::null_mut();
-    let SdData: PSAMPR_SR_SECURITY_DESCRIPTOR;
+    let mut SdData: PSAMPR_SR_SECURITY_DESCRIPTOR = core::ptr::null_mut();
     let mut RelativeSd: PISECURITY_DESCRIPTOR_RELATIVE = core::ptr::null_mut();
     let mut ResultSd: PSECURITY_DESCRIPTOR = core::ptr::null_mut();
     let mut DesiredAccess: ACCESS_MASK = 0;
     let mut RelativeSdSize: ULONG = 0;
     let mut ResultSdSize: ULONG = 0;
-    let mut Status: NTSTATUS;
+    let mut Status: NTSTATUS = 0;
 
     *SecurityDescriptor = core::ptr::null_mut();
 
-    RtlAcquireResourceShared(&raw mut SampResource, 1u8);
+    with_sam_shared(|| {
 
-    if SecurityInformation
-        & (DACL_SECURITY_INFORMATION | OWNER_SECURITY_INFORMATION | GROUP_SECURITY_INFORMATION)
-        != 0
-    {
-        DesiredAccess |= READ_CONTROL;
-    }
-
-    if SecurityInformation & SACL_SECURITY_INFORMATION != 0 {
-        DesiredAccess |= ACCESS_SYSTEM_SECURITY;
-    }
-
-    'done: {
-        /* Validate the server handle */
-        Status = SampValidateDbObject(
-            ObjectHandle,
-            SamDbIgnoreObject,
-            DesiredAccess,
-            &mut SamObject,
-        );
-        if !NT_SUCCESS(Status) {
-            break 'done;
+        if SecurityInformation
+            & (DACL_SECURITY_INFORMATION | OWNER_SECURITY_INFORMATION | GROUP_SECURITY_INFORMATION)
+            != 0
+        {
+            DesiredAccess |= READ_CONTROL;
         }
 
-        /* Get the size of the SD */
-        Status = SampGetObjectAttribute(
-            SamObject,
-            w!("SecDesc").as_ptr() as LPWSTR,
-            core::ptr::null_mut(),
-            core::ptr::null_mut(),
-            &mut RelativeSdSize,
-        );
-        if !NT_SUCCESS(Status) && Status != STATUS_BUFFER_OVERFLOW {
-            break 'done;
+        if SecurityInformation & SACL_SECURITY_INFORMATION != 0 {
+            DesiredAccess |= ACCESS_SYSTEM_SECURITY;
         }
 
-        /* Allocate a buffer for the SD */
-        RelativeSd = midl_user_allocate(RelativeSdSize as SIZE_T) as PISECURITY_DESCRIPTOR_RELATIVE;
-        if RelativeSd.is_null() {
-            Status = STATUS_INSUFFICIENT_RESOURCES;
-            break 'done;
+        'done: {
+            /* Validate the server handle */
+            Status = SampValidateDbObject(
+                ObjectHandle,
+                SamDbIgnoreObject,
+                DesiredAccess,
+                &mut SamObject,
+            );
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            /* Get the size of the SD */
+            Status = SampGetObjectAttribute(
+                SamObject,
+                w!("SecDesc").as_ptr() as LPWSTR,
+                core::ptr::null_mut(),
+                core::ptr::null_mut(),
+                &mut RelativeSdSize,
+            );
+            if !NT_SUCCESS(Status) && Status != STATUS_BUFFER_OVERFLOW {
+                break 'done;
+            }
+
+            /* Allocate a buffer for the SD */
+            RelativeSd = midl_user_allocate(RelativeSdSize as SIZE_T) as PISECURITY_DESCRIPTOR_RELATIVE;
+            if RelativeSd.is_null() {
+                Status = STATUS_INSUFFICIENT_RESOURCES;
+                break 'done;
+            }
+
+            /* Get the SD */
+            Status = SampGetObjectAttribute(
+                SamObject,
+                w!("SecDesc").as_ptr() as LPWSTR,
+                core::ptr::null_mut(),
+                RelativeSd as *mut core::ffi::c_void,
+                &mut RelativeSdSize,
+            );
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            /* Invalidate the SD information that was not requested */
+            if SecurityInformation & OWNER_SECURITY_INFORMATION == 0 {
+                (*RelativeSd).Owner = 0;
+            }
+
+            if SecurityInformation & GROUP_SECURITY_INFORMATION == 0 {
+                (*RelativeSd).Group = 0;
+            }
+
+            if SecurityInformation & DACL_SECURITY_INFORMATION == 0 {
+                (*RelativeSd).Control &= !(SE_DACL_PRESENT as u16);
+            }
+
+            if SecurityInformation & SACL_SECURITY_INFORMATION == 0 {
+                (*RelativeSd).Control &= !(SE_SACL_PRESENT as u16);
+            }
+
+            /* Calculate the required SD size */
+            Status = RtlMakeSelfRelativeSD(
+                RelativeSd as PSECURITY_DESCRIPTOR,
+                core::ptr::null_mut(),
+                &mut ResultSdSize,
+            );
+            if Status != STATUS_BUFFER_TOO_SMALL {
+                break 'done;
+            }
+
+            /* Allocate a buffer for the new SD */
+            ResultSd = MIDL_user_allocate(ResultSdSize as SIZE_T) as PSECURITY_DESCRIPTOR;
+            if ResultSd.is_null() {
+                Status = STATUS_INSUFFICIENT_RESOURCES;
+                break 'done;
+            }
+
+            /* Build the new SD */
+            Status = RtlMakeSelfRelativeSD(
+                RelativeSd as PSECURITY_DESCRIPTOR,
+                ResultSd,
+                &mut ResultSdSize,
+            );
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            /* Allocate the SD data buffer */
+            SdData = midl_user_allocate(
+                core::mem::size_of::<SAMPR_SR_SECURITY_DESCRIPTOR>() as SIZE_T,
+            ) as PSAMPR_SR_SECURITY_DESCRIPTOR;
+            if SdData.is_null() {
+                Status = STATUS_INSUFFICIENT_RESOURCES;
+                break 'done;
+            }
+
+            /* Fill the SD data buffer and return it to the caller */
+            (*SdData).Length = ResultSdSize;
+            (*SdData).SecurityDescriptor = ResultSd as PBYTE;
+
+            *SecurityDescriptor = SdData;
         }
 
-        /* Get the SD */
-        Status = SampGetObjectAttribute(
-            SamObject,
-            w!("SecDesc").as_ptr() as LPWSTR,
-            core::ptr::null_mut(),
-            RelativeSd as *mut core::ffi::c_void,
-            &mut RelativeSdSize,
-        );
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        /* Invalidate the SD information that was not requested */
-        if SecurityInformation & OWNER_SECURITY_INFORMATION == 0 {
-            (*RelativeSd).Owner = 0;
-        }
-
-        if SecurityInformation & GROUP_SECURITY_INFORMATION == 0 {
-            (*RelativeSd).Group = 0;
-        }
-
-        if SecurityInformation & DACL_SECURITY_INFORMATION == 0 {
-            (*RelativeSd).Control &= !(SE_DACL_PRESENT as u16);
-        }
-
-        if SecurityInformation & SACL_SECURITY_INFORMATION == 0 {
-            (*RelativeSd).Control &= !(SE_SACL_PRESENT as u16);
-        }
-
-        /* Calculate the required SD size */
-        Status = RtlMakeSelfRelativeSD(
-            RelativeSd as PSECURITY_DESCRIPTOR,
-            core::ptr::null_mut(),
-            &mut ResultSdSize,
-        );
-        if Status != STATUS_BUFFER_TOO_SMALL {
-            break 'done;
-        }
-
-        /* Allocate a buffer for the new SD */
-        ResultSd = MIDL_user_allocate(ResultSdSize as SIZE_T) as PSECURITY_DESCRIPTOR;
-        if ResultSd.is_null() {
-            Status = STATUS_INSUFFICIENT_RESOURCES;
-            break 'done;
-        }
-
-        /* Build the new SD */
-        Status = RtlMakeSelfRelativeSD(
-            RelativeSd as PSECURITY_DESCRIPTOR,
-            ResultSd,
-            &mut ResultSdSize,
-        );
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        /* Allocate the SD data buffer */
-        SdData = midl_user_allocate(
-            core::mem::size_of::<SAMPR_SR_SECURITY_DESCRIPTOR>() as SIZE_T,
-        ) as PSAMPR_SR_SECURITY_DESCRIPTOR;
-        if SdData.is_null() {
-            Status = STATUS_INSUFFICIENT_RESOURCES;
-            break 'done;
-        }
-
-        /* Fill the SD data buffer and return it to the caller */
-        (*SdData).Length = ResultSdSize;
-        (*SdData).SecurityDescriptor = ResultSd as PBYTE;
-
-        *SecurityDescriptor = SdData;
-    }
-
-    RtlReleaseResource(&raw mut SampResource);
+    });
 
     if !NT_SUCCESS(Status) {
         if !ResultSd.is_null() {
@@ -479,18 +479,18 @@ pub unsafe extern "system" fn SamrQuerySecurityObject(
 #[no_mangle]
 pub unsafe extern "system" fn SamrShutdownSamServer(ServerHandle: SAMPR_HANDLE) -> NTSTATUS {
     let mut ServerObject: PSAM_DB_OBJECT = core::ptr::null_mut();
-    let Status: NTSTATUS;
+    let mut Status: NTSTATUS = 0;
 
-    RtlAcquireResourceShared(core::ptr::addr_of_mut!(SampResource), 1u8);
+    with_sam_shared(|| {
 
-    Status = SampValidateDbObject(
-        ServerHandle,
-        SamDbServerObject,
-        SAM_SERVER_SHUTDOWN,
-        core::ptr::addr_of_mut!(ServerObject),
-    );
+        Status = SampValidateDbObject(
+            ServerHandle,
+            SamDbServerObject,
+            SAM_SERVER_SHUTDOWN,
+            core::ptr::addr_of_mut!(ServerObject),
+        );
 
-    RtlReleaseResource(core::ptr::addr_of_mut!(SampResource));
+    });
 
     if !NT_SUCCESS(Status) {
         return Status;
@@ -513,109 +513,109 @@ pub unsafe extern "system" fn SamrLookupDomainInSamServer(
     let mut DomainsKeyHandle: HANDLE = core::ptr::null_mut();
     let mut DomainKeyHandle: HANDLE = core::ptr::null_mut();
     let mut DomainKeyName: [WCHAR; 64] = [0; 64];
-    let mut Index: ULONG;
+    let mut Index: ULONG = 0;
     let mut DomainNameString: [WCHAR; (MAX_COMPUTERNAME_LENGTH + 1) as usize] =
         [0; (MAX_COMPUTERNAME_LENGTH + 1) as usize];
     let mut DomainName: _UNICODE_STRING = core::mem::zeroed();
-    let mut Length: ULONG;
+    let mut Length: ULONG = 0;
     let mut Found: BOOL = 0;
-    let mut Status: NTSTATUS;
+    let mut Status: NTSTATUS = 0;
 
-    RtlAcquireResourceShared(&raw mut SampResource, 1u8);
+    with_sam_shared(|| {
 
-    'done: {
-        Status = SampValidateDbObject(
-            ServerHandle,
-            SamDbServerObject,
-            SAM_SERVER_LOOKUP_DOMAIN,
-            &mut ServerObject,
-        );
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        *DomainId = core::ptr::null_mut();
-
-        Status = SampRegOpenKey(
-            (*ServerObject).KeyHandle,
-            L!("Domains"),
-            KEY_READ,
-            &mut DomainsKeyHandle,
-        );
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        Index = 0;
-        while Found == 0 {
-            Status = SampRegEnumerateSubKey(
-                DomainsKeyHandle,
-                Index,
-                64,
-                DomainKeyName.as_mut_ptr(),
+        'done: {
+            Status = SampValidateDbObject(
+                ServerHandle,
+                SamDbServerObject,
+                SAM_SERVER_LOOKUP_DOMAIN,
+                &mut ServerObject,
             );
             if !NT_SUCCESS(Status) {
-                if Status == STATUS_NO_MORE_ENTRIES {
-                    Status = STATUS_NO_SUCH_DOMAIN;
-                }
-                break;
+                break 'done;
             }
 
+            *DomainId = core::ptr::null_mut();
+
             Status = SampRegOpenKey(
-                DomainsKeyHandle,
-                DomainKeyName.as_mut_ptr(),
+                (*ServerObject).KeyHandle,
+                L!("Domains"),
                 KEY_READ,
-                &mut DomainKeyHandle,
+                &mut DomainsKeyHandle,
             );
-            if NT_SUCCESS(Status) {
-                Length = (MAX_COMPUTERNAME_LENGTH + 1) * core::mem::size_of::<WCHAR>() as u32;
-                Status = SampRegQueryValue(
-                    DomainKeyHandle,
-                    L!("Name"),
-                    core::ptr::null_mut(),
-                    DomainNameString.as_mut_ptr() as *mut core::ffi::c_void,
-                    &mut Length,
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            Index = 0;
+            while Found == 0 {
+                Status = SampRegEnumerateSubKey(
+                    DomainsKeyHandle,
+                    Index,
+                    64,
+                    DomainKeyName.as_mut_ptr(),
+                );
+                if !NT_SUCCESS(Status) {
+                    if Status == STATUS_NO_MORE_ENTRIES {
+                        Status = STATUS_NO_SUCH_DOMAIN;
+                    }
+                    break;
+                }
+
+                Status = SampRegOpenKey(
+                    DomainsKeyHandle,
+                    DomainKeyName.as_mut_ptr(),
+                    KEY_READ,
+                    &mut DomainKeyHandle,
                 );
                 if NT_SUCCESS(Status) {
-                    RtlInitUnicodeString(&mut DomainName, DomainNameString.as_ptr());
-                    if RtlEqualUnicodeString(&DomainName, Name as PUNICODE_STRING, 1u8) != 0 {
-                        Found = 1;
+                    Length = (MAX_COMPUTERNAME_LENGTH + 1) * core::mem::size_of::<WCHAR>() as u32;
+                    Status = SampRegQueryValue(
+                        DomainKeyHandle,
+                        L!("Name"),
+                        core::ptr::null_mut(),
+                        DomainNameString.as_mut_ptr() as *mut core::ffi::c_void,
+                        &mut Length,
+                    );
+                    if NT_SUCCESS(Status) {
+                        RtlInitUnicodeString(&mut DomainName, DomainNameString.as_ptr());
+                        if RtlEqualUnicodeString(&DomainName, Name as PUNICODE_STRING, 1u8) != 0 {
+                            Found = 1;
 
-                        Status = SampRegQueryValue(
-                            DomainKeyHandle,
-                            L!("SID"),
-                            core::ptr::null_mut(),
-                            core::ptr::null_mut(),
-                            &mut Length,
-                        );
-                        if NT_SUCCESS(Status) {
-                            *DomainId = midl_user_allocate(Length as SIZE_T) as PRPC_SID;
-
-                            SampRegQueryValue(
+                            Status = SampRegQueryValue(
                                 DomainKeyHandle,
                                 L!("SID"),
                                 core::ptr::null_mut(),
-                                *DomainId as *mut core::ffi::c_void,
+                                core::ptr::null_mut(),
                                 &mut Length,
                             );
+                            if NT_SUCCESS(Status) {
+                                *DomainId = midl_user_allocate(Length as SIZE_T) as PRPC_SID;
 
-                            Status = STATUS_SUCCESS;
-                            break;
+                                SampRegQueryValue(
+                                    DomainKeyHandle,
+                                    L!("SID"),
+                                    core::ptr::null_mut(),
+                                    *DomainId as *mut core::ffi::c_void,
+                                    &mut Length,
+                                );
+
+                                Status = STATUS_SUCCESS;
+                                break;
+                            }
                         }
                     }
+
+                    SampRegCloseKey(&mut DomainKeyHandle);
                 }
 
-                SampRegCloseKey(&mut DomainKeyHandle);
+                Index += 1;
             }
-
-            Index += 1;
         }
-    }
 
-    SampRegCloseKey(&mut DomainKeyHandle);
-    SampRegCloseKey(&mut DomainsKeyHandle);
+        SampRegCloseKey(&mut DomainKeyHandle);
+        SampRegCloseKey(&mut DomainsKeyHandle);
 
-    RtlReleaseResource(&raw mut SampResource);
+    });
 
     Status
 }
@@ -632,191 +632,191 @@ pub unsafe extern "system" fn SamrEnumerateDomainsInSamServer(
     let mut DomainKeyName: [u16; 64] = [0; 64];
     let mut DomainsKeyHandle: HANDLE = core::ptr::null_mut();
     let mut DomainKeyHandle: HANDLE = core::ptr::null_mut();
-    let mut EnumIndex: ULONG;
-    let mut EnumCount: ULONG;
-    let mut RequiredLength: ULONG;
-    let mut DataLength: ULONG;
-    let mut i: ULONG;
+    let mut EnumIndex: ULONG = 0;
+    let mut EnumCount: ULONG = 0;
+    let mut RequiredLength: ULONG = 0;
+    let mut DataLength: ULONG = 0;
+    let mut i: ULONG = 0;
     let mut EnumBuffer: PSAMPR_ENUMERATION_BUFFER = core::ptr::null_mut();
-    let mut Status: NTSTATUS;
+    let mut Status: NTSTATUS = 0;
 
-    RtlAcquireResourceShared(core::ptr::addr_of_mut!(SampResource), 1u8);
+    with_sam_shared(|| {
 
-    'done: loop {
-        Status = SampValidateDbObject(
-            ServerHandle,
-            SamDbServerObject,
-            SAM_SERVER_ENUMERATE_DOMAINS,
-            core::ptr::addr_of_mut!(ServerObject),
-        );
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        Status = SampRegOpenKey(
-            (*ServerObject).KeyHandle,
-            w!("Domains").as_ptr() as LPCWSTR,
-            KEY_READ,
-            core::ptr::addr_of_mut!(DomainsKeyHandle),
-        );
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        EnumIndex = *EnumerationContext;
-        EnumCount = 0;
-        RequiredLength = 0;
-
-        loop {
-            Status = SampRegEnumerateSubKey(
-                DomainsKeyHandle,
-                EnumIndex,
-                (64 * core::mem::size_of::<u16>()) as ULONG,
-                DomainKeyName.as_mut_ptr(),
+        'done: loop {
+            Status = SampValidateDbObject(
+                ServerHandle,
+                SamDbServerObject,
+                SAM_SERVER_ENUMERATE_DOMAINS,
+                core::ptr::addr_of_mut!(ServerObject),
             );
             if !NT_SUCCESS(Status) {
-                break;
+                break 'done;
             }
 
             Status = SampRegOpenKey(
-                DomainsKeyHandle,
-                DomainKeyName.as_ptr(),
+                (*ServerObject).KeyHandle,
+                w!("Domains").as_ptr() as LPCWSTR,
                 KEY_READ,
-                core::ptr::addr_of_mut!(DomainKeyHandle),
+                core::ptr::addr_of_mut!(DomainsKeyHandle),
             );
-            if NT_SUCCESS(Status) {
-                DataLength = 0;
-                Status = SampRegQueryValue(
-                    DomainKeyHandle,
-                    w!("Name").as_ptr() as LPCWSTR,
-                    core::ptr::null_mut(),
-                    core::ptr::null_mut(),
-                    core::ptr::addr_of_mut!(DataLength),
-                );
-                if NT_SUCCESS(Status) {
-                    if (RequiredLength + DataLength + core::mem::size_of::<_UNICODE_STRING>() as ULONG) > PreferedMaximumLength {
-                        break;
-                    }
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
 
-                    RequiredLength += DataLength + core::mem::size_of::<_UNICODE_STRING>() as ULONG;
-                    EnumCount += 1;
+            EnumIndex = *EnumerationContext;
+            EnumCount = 0;
+            RequiredLength = 0;
+
+            loop {
+                Status = SampRegEnumerateSubKey(
+                    DomainsKeyHandle,
+                    EnumIndex,
+                    (64 * core::mem::size_of::<u16>()) as ULONG,
+                    DomainKeyName.as_mut_ptr(),
+                );
+                if !NT_SUCCESS(Status) {
+                    break;
                 }
 
-                SampRegCloseKey(core::ptr::addr_of_mut!(DomainKeyHandle));
-            }
-
-            EnumIndex += 1;
-        }
-
-        EnumBuffer = midl_user_allocate(core::mem::size_of::<SAMPR_ENUMERATION_BUFFER>() as SIZE_T) as PSAMPR_ENUMERATION_BUFFER;
-        if EnumBuffer.is_null() {
-            Status = STATUS_INSUFFICIENT_RESOURCES;
-            break 'done;
-        }
-
-        (*EnumBuffer).EntriesRead = EnumCount;
-        (*EnumBuffer).Buffer = midl_user_allocate((EnumCount as usize * core::mem::size_of::<SAMPR_RID_ENUMERATION>()) as SIZE_T) as *mut SAMPR_RID_ENUMERATION;
-        if (*EnumBuffer).Buffer.is_null() {
-            Status = STATUS_INSUFFICIENT_RESOURCES;
-            break 'done;
-        }
-
-        EnumIndex = *EnumerationContext;
-        i = 0;
-        while i < EnumCount {
-            Status = SampRegEnumerateSubKey(
-                DomainsKeyHandle,
-                EnumIndex,
-                (64 * core::mem::size_of::<u16>()) as ULONG,
-                DomainKeyName.as_mut_ptr(),
-            );
-            if !NT_SUCCESS(Status) {
-                break;
-            }
-
-            Status = SampRegOpenKey(
-                DomainsKeyHandle,
-                DomainKeyName.as_ptr(),
-                KEY_READ,
-                core::ptr::addr_of_mut!(DomainKeyHandle),
-            );
-            if NT_SUCCESS(Status) {
-                DataLength = 0;
-                Status = SampRegQueryValue(
-                    DomainKeyHandle,
-                    w!("Name").as_ptr() as LPCWSTR,
-                    core::ptr::null_mut(),
-                    core::ptr::null_mut(),
-                    core::ptr::addr_of_mut!(DataLength),
+                Status = SampRegOpenKey(
+                    DomainsKeyHandle,
+                    DomainKeyName.as_ptr(),
+                    KEY_READ,
+                    core::ptr::addr_of_mut!(DomainKeyHandle),
                 );
                 if NT_SUCCESS(Status) {
-                    (*(*EnumBuffer).Buffer.add(i as usize)).RelativeId = 0;
-                    (*(*EnumBuffer).Buffer.add(i as usize)).Name.Length = (DataLength as USHORT) - core::mem::size_of::<u16>() as USHORT;
-                    (*(*EnumBuffer).Buffer.add(i as usize)).Name.MaximumLength = DataLength as USHORT;
-                    (*(*EnumBuffer).Buffer.add(i as usize)).Name.Buffer = midl_user_allocate(DataLength as SIZE_T) as *mut u16;
-                    if (*(*EnumBuffer).Buffer.add(i as usize)).Name.Buffer.is_null() {
-                        SampRegCloseKey(core::ptr::addr_of_mut!(DomainKeyHandle));
-                        Status = STATUS_INSUFFICIENT_RESOURCES;
-                        break 'done;
-                    }
-
+                    DataLength = 0;
                     Status = SampRegQueryValue(
                         DomainKeyHandle,
                         w!("Name").as_ptr() as LPCWSTR,
                         core::ptr::null_mut(),
-                        (*(*EnumBuffer).Buffer.add(i as usize)).Name.Buffer as PVOID,
+                        core::ptr::null_mut(),
                         core::ptr::addr_of_mut!(DataLength),
                     );
+                    if NT_SUCCESS(Status) {
+                        if (RequiredLength + DataLength + core::mem::size_of::<_UNICODE_STRING>() as ULONG) > PreferedMaximumLength {
+                            break;
+                        }
+
+                        RequiredLength += DataLength + core::mem::size_of::<_UNICODE_STRING>() as ULONG;
+                        EnumCount += 1;
+                    }
+
+                    SampRegCloseKey(core::ptr::addr_of_mut!(DomainKeyHandle));
                 }
 
-                SampRegCloseKey(core::ptr::addr_of_mut!(DomainKeyHandle));
-
-                if !NT_SUCCESS(Status) {
-                    break 'done;
-                }
+                EnumIndex += 1;
             }
 
-            i += 1;
-            EnumIndex += 1;
-        }
+            EnumBuffer = midl_user_allocate(core::mem::size_of::<SAMPR_ENUMERATION_BUFFER>() as SIZE_T) as PSAMPR_ENUMERATION_BUFFER;
+            if EnumBuffer.is_null() {
+                Status = STATUS_INSUFFICIENT_RESOURCES;
+                break 'done;
+            }
 
-        if NT_SUCCESS(Status) {
-            *EnumerationContext += EnumCount;
-            *Buffer = EnumBuffer;
-            *CountReturned = EnumCount;
-        }
+            (*EnumBuffer).EntriesRead = EnumCount;
+            (*EnumBuffer).Buffer = midl_user_allocate((EnumCount as usize * core::mem::size_of::<SAMPR_RID_ENUMERATION>()) as SIZE_T) as *mut SAMPR_RID_ENUMERATION;
+            if (*EnumBuffer).Buffer.is_null() {
+                Status = STATUS_INSUFFICIENT_RESOURCES;
+                break 'done;
+            }
 
-        break 'done;
-    }
+            EnumIndex = *EnumerationContext;
+            i = 0;
+            while i < EnumCount {
+                Status = SampRegEnumerateSubKey(
+                    DomainsKeyHandle,
+                    EnumIndex,
+                    (64 * core::mem::size_of::<u16>()) as ULONG,
+                    DomainKeyName.as_mut_ptr(),
+                );
+                if !NT_SUCCESS(Status) {
+                    break;
+                }
 
-    SampRegCloseKey(core::ptr::addr_of_mut!(DomainKeyHandle));
-    SampRegCloseKey(core::ptr::addr_of_mut!(DomainsKeyHandle));
-
-    if !NT_SUCCESS(Status) {
-        *EnumerationContext = 0;
-        *Buffer = core::ptr::null_mut();
-        *CountReturned = 0;
-
-        if !EnumBuffer.is_null() {
-            if !(*EnumBuffer).Buffer.is_null() {
-                if (*EnumBuffer).EntriesRead != 0 {
-                    i = 0;
-                    while i < (*EnumBuffer).EntriesRead {
-                        if !(*(*EnumBuffer).Buffer.add(i as usize)).Name.Buffer.is_null() {
-                            midl_user_free((*(*EnumBuffer).Buffer.add(i as usize)).Name.Buffer as *mut core::ffi::c_void);
+                Status = SampRegOpenKey(
+                    DomainsKeyHandle,
+                    DomainKeyName.as_ptr(),
+                    KEY_READ,
+                    core::ptr::addr_of_mut!(DomainKeyHandle),
+                );
+                if NT_SUCCESS(Status) {
+                    DataLength = 0;
+                    Status = SampRegQueryValue(
+                        DomainKeyHandle,
+                        w!("Name").as_ptr() as LPCWSTR,
+                        core::ptr::null_mut(),
+                        core::ptr::null_mut(),
+                        core::ptr::addr_of_mut!(DataLength),
+                    );
+                    if NT_SUCCESS(Status) {
+                        (*(*EnumBuffer).Buffer.add(i as usize)).RelativeId = 0;
+                        (*(*EnumBuffer).Buffer.add(i as usize)).Name.Length = (DataLength as USHORT) - core::mem::size_of::<u16>() as USHORT;
+                        (*(*EnumBuffer).Buffer.add(i as usize)).Name.MaximumLength = DataLength as USHORT;
+                        (*(*EnumBuffer).Buffer.add(i as usize)).Name.Buffer = midl_user_allocate(DataLength as SIZE_T) as *mut u16;
+                        if (*(*EnumBuffer).Buffer.add(i as usize)).Name.Buffer.is_null() {
+                            SampRegCloseKey(core::ptr::addr_of_mut!(DomainKeyHandle));
+                            Status = STATUS_INSUFFICIENT_RESOURCES;
+                            break 'done;
                         }
-                        i += 1;
+
+                        Status = SampRegQueryValue(
+                            DomainKeyHandle,
+                            w!("Name").as_ptr() as LPCWSTR,
+                            core::ptr::null_mut(),
+                            (*(*EnumBuffer).Buffer.add(i as usize)).Name.Buffer as PVOID,
+                            core::ptr::addr_of_mut!(DataLength),
+                        );
+                    }
+
+                    SampRegCloseKey(core::ptr::addr_of_mut!(DomainKeyHandle));
+
+                    if !NT_SUCCESS(Status) {
+                        break 'done;
                     }
                 }
 
-                midl_user_free((*EnumBuffer).Buffer as *mut core::ffi::c_void);
+                i += 1;
+                EnumIndex += 1;
             }
 
-            midl_user_free(EnumBuffer as *mut core::ffi::c_void);
-        }
-    }
+            if NT_SUCCESS(Status) {
+                *EnumerationContext += EnumCount;
+                *Buffer = EnumBuffer;
+                *CountReturned = EnumCount;
+            }
 
-    RtlReleaseResource(core::ptr::addr_of_mut!(SampResource));
+            break 'done;
+        }
+
+        SampRegCloseKey(core::ptr::addr_of_mut!(DomainKeyHandle));
+        SampRegCloseKey(core::ptr::addr_of_mut!(DomainsKeyHandle));
+
+        if !NT_SUCCESS(Status) {
+            *EnumerationContext = 0;
+            *Buffer = core::ptr::null_mut();
+            *CountReturned = 0;
+
+            if !EnumBuffer.is_null() {
+                if !(*EnumBuffer).Buffer.is_null() {
+                    if (*EnumBuffer).EntriesRead != 0 {
+                        i = 0;
+                        while i < (*EnumBuffer).EntriesRead {
+                            if !(*(*EnumBuffer).Buffer.add(i as usize)).Name.Buffer.is_null() {
+                                midl_user_free((*(*EnumBuffer).Buffer.add(i as usize)).Name.Buffer as *mut core::ffi::c_void);
+                            }
+                            i += 1;
+                        }
+                    }
+
+                    midl_user_free((*EnumBuffer).Buffer as *mut core::ffi::c_void);
+                }
+
+                midl_user_free(EnumBuffer as *mut core::ffi::c_void);
+            }
+        }
+
+    });
 
     Status
 }
@@ -830,7 +830,7 @@ pub unsafe extern "system" fn SamrOpenDomain(
 ) -> NTSTATUS {
     let mut ServerObject: PSAM_DB_OBJECT = core::ptr::null_mut();
     let mut DomainObject: PSAM_DB_OBJECT = core::ptr::null_mut();
-    let mut Status: NTSTATUS;
+    let Status: NTSTATUS;
 
     TRACE!(
         b"SamrOpenDomain(%p %lx %p %p)\n\0".as_ptr() as *const i8,
@@ -846,74 +846,78 @@ pub unsafe extern "system" fn SamrOpenDomain(
         core::ptr::addr_of_mut!(DomainMapping),
     );
 
-    RtlAcquireResourceShared(core::ptr::addr_of_mut!(SampResource), 1u8);
+    /* DIVERGES from samrpc.c, whose two early returns keep the lock: one denied or malformed
+     * SamOpenDomain then blocked every later change to the SAM database. */
+    Status = with_sam_shared(|| {
+        let mut Status: NTSTATUS;
 
-    /* Validate the server handle */
-    Status = SampValidateDbObject(
-        ServerHandle,
-        SamDbServerObject,
-        SAM_SERVER_LOOKUP_DOMAIN,
-        core::ptr::addr_of_mut!(ServerObject),
-    );
-    if !NT_SUCCESS(Status) {
-        return Status;
-    }
-
-    /* Validate the Domain SID */
-    if ((*DomainId).Revision as u32 != SID_REVISION)
-        || ((*DomainId).SubAuthorityCount as u32 > SID_MAX_SUB_AUTHORITIES)
-        || (memcmp(
-            core::ptr::addr_of!((*DomainId).IdentifierAuthority) as *const core::ffi::c_void,
-            core::ptr::addr_of!(NtSidAuthority) as *const core::ffi::c_void,
-            core::mem::size_of::<SID_IDENTIFIER_AUTHORITY>(),
-        ) != 0)
-    {
-        return STATUS_INVALID_PARAMETER;
-    }
-
-    /* Open the domain object */
-    if ((*DomainId).SubAuthorityCount == 1)
-        && (*(*DomainId).SubAuthority.as_ptr().offset(0) == SECURITY_BUILTIN_DOMAIN_RID as u32)
-    {
-        /* Builtin domain object */
-        TRACE!(b"Opening the builtin domain object.\n\0".as_ptr() as *const i8);
-
-        Status = SampOpenDbObject(
-            ServerObject,
-            wstr!("Domains"),
-            wstr!("Builtin"),
-            0,
-            SamDbDomainObject,
-            DesiredAccess,
-            core::ptr::addr_of_mut!(DomainObject),
+        /* Validate the server handle */
+        Status = SampValidateDbObject(
+            ServerHandle,
+            SamDbServerObject,
+            SAM_SERVER_LOOKUP_DOMAIN,
+            core::ptr::addr_of_mut!(ServerObject),
         );
-    } else if ((*DomainId).SubAuthorityCount == 4)
-        && (*(*DomainId).SubAuthority.as_ptr().offset(0) == SECURITY_NT_NON_UNIQUE as u32)
-    {
-        /* Account domain object */
-        TRACE!(b"Opening the account domain object.\n\0".as_ptr() as *const i8);
+        if !NT_SUCCESS(Status) {
+            return Status;
+        }
 
-        /* FIXME: Check the account domain sub authorities!!! */
+        /* Validate the Domain SID */
+        if ((*DomainId).Revision as u32 != SID_REVISION)
+            || ((*DomainId).SubAuthorityCount as u32 > SID_MAX_SUB_AUTHORITIES)
+            || (memcmp(
+                core::ptr::addr_of!((*DomainId).IdentifierAuthority) as *const core::ffi::c_void,
+                core::ptr::addr_of!(NtSidAuthority) as *const core::ffi::c_void,
+                core::mem::size_of::<SID_IDENTIFIER_AUTHORITY>(),
+            ) != 0)
+        {
+            return STATUS_INVALID_PARAMETER;
+        }
 
-        Status = SampOpenDbObject(
-            ServerObject,
-            wstr!("Domains"),
-            wstr!("Account"),
-            0,
-            SamDbDomainObject,
-            DesiredAccess,
-            core::ptr::addr_of_mut!(DomainObject),
-        );
-    } else {
-        /* No valid domain SID */
-        Status = STATUS_INVALID_PARAMETER;
-    }
+        /* Open the domain object */
+        if ((*DomainId).SubAuthorityCount == 1)
+            && (*(*DomainId).SubAuthority.as_ptr().offset(0) == SECURITY_BUILTIN_DOMAIN_RID as u32)
+        {
+            /* Builtin domain object */
+            TRACE!(b"Opening the builtin domain object.\n\0".as_ptr() as *const i8);
 
-    if NT_SUCCESS(Status) {
-        *DomainHandle = DomainObject as SAMPR_HANDLE;
-    }
+            Status = SampOpenDbObject(
+                ServerObject,
+                wstr!("Domains"),
+                wstr!("Builtin"),
+                0,
+                SamDbDomainObject,
+                DesiredAccess,
+                core::ptr::addr_of_mut!(DomainObject),
+            );
+        } else if ((*DomainId).SubAuthorityCount == 4)
+            && (*(*DomainId).SubAuthority.as_ptr().offset(0) == SECURITY_NT_NON_UNIQUE as u32)
+        {
+            /* Account domain object */
+            TRACE!(b"Opening the account domain object.\n\0".as_ptr() as *const i8);
 
-    RtlReleaseResource(core::ptr::addr_of_mut!(SampResource));
+            /* FIXME: Check the account domain sub authorities!!! */
+
+            Status = SampOpenDbObject(
+                ServerObject,
+                wstr!("Domains"),
+                wstr!("Account"),
+                0,
+                SamDbDomainObject,
+                DesiredAccess,
+                core::ptr::addr_of_mut!(DomainObject),
+            );
+        } else {
+            /* No valid domain SID */
+            Status = STATUS_INVALID_PARAMETER;
+        }
+
+        if NT_SUCCESS(Status) {
+            *DomainHandle = DomainObject as SAMPR_HANDLE;
+        }
+
+        Status
+    });
 
     TRACE!(b"SamrOpenDomain done (Status 0x%08lx)\n\0".as_ptr() as *const i8, Status);
 
@@ -1854,7 +1858,7 @@ pub unsafe extern "system" fn SamrSetInformationDomain(
 ) -> NTSTATUS {
     let mut DomainObject: PSAM_DB_OBJECT = core::ptr::null_mut();
     let DesiredAccess: ACCESS_MASK;
-    let mut Status: NTSTATUS;
+    let mut Status: NTSTATUS = 0;
 
     TRACE!(
         b"SamrSetInformationDomain(%p %lu %p)\n\0".as_ptr() as *const i8,
@@ -1878,63 +1882,63 @@ pub unsafe extern "system" fn SamrSetInformationDomain(
         }
     }
 
-    RtlAcquireResourceExclusive(core::ptr::addr_of_mut!(SampResource), 1u8);
+    with_sam_exclusive(|| {
 
-    'done: {
-        Status = SampValidateDbObject(
-            DomainHandle,
-            SamDbDomainObject,
-            DesiredAccess,
-            core::ptr::addr_of_mut!(DomainObject),
-        );
-        if !NT_SUCCESS(Status) {
-            break 'done;
+        'done: {
+            Status = SampValidateDbObject(
+                DomainHandle,
+                SamDbDomainObject,
+                DesiredAccess,
+                core::ptr::addr_of_mut!(DomainObject),
+            );
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            match DomainInformationClass {
+                DomainPasswordInformation => {
+                    Status = SampSetDomainPassword(DomainObject, DomainInformation);
+                }
+                DomainLogoffInformation => {
+                    Status = SampSetDomainLogoff(DomainObject, DomainInformation);
+                }
+                DomainOemInformation => {
+                    Status = SampSetObjectAttributeString(
+                        DomainObject,
+                        wstr!("OemInformation") as LPWSTR,
+                        core::ptr::addr_of_mut!((*DomainInformation).Oem.OemInformation),
+                    );
+                }
+                DomainNameInformation => {
+                    Status = SampSetObjectAttributeString(
+                        DomainObject,
+                        wstr!("Name") as LPWSTR,
+                        core::ptr::addr_of_mut!((*DomainInformation).Name.DomainName),
+                    );
+                }
+                DomainReplicationInformation => {
+                    Status = SampSetObjectAttributeString(
+                        DomainObject,
+                        wstr!("ReplicaSourceNodeName") as LPWSTR,
+                        core::ptr::addr_of_mut!((*DomainInformation).Replication.ReplicaSourceNodeName),
+                    );
+                }
+                DomainServerRoleInformation => {
+                    Status = SampSetDomainServerRole(DomainObject, DomainInformation);
+                }
+                DomainStateInformation => {
+                    Status = SampSetDomainState(DomainObject, DomainInformation);
+                }
+                DomainLockoutInformation => {
+                    Status = SampSetDomainLockout(DomainObject, DomainInformation);
+                }
+                _ => {
+                    Status = STATUS_NOT_IMPLEMENTED;
+                }
+            }
         }
 
-        match DomainInformationClass {
-            DomainPasswordInformation => {
-                Status = SampSetDomainPassword(DomainObject, DomainInformation);
-            }
-            DomainLogoffInformation => {
-                Status = SampSetDomainLogoff(DomainObject, DomainInformation);
-            }
-            DomainOemInformation => {
-                Status = SampSetObjectAttributeString(
-                    DomainObject,
-                    wstr!("OemInformation") as LPWSTR,
-                    core::ptr::addr_of_mut!((*DomainInformation).Oem.OemInformation),
-                );
-            }
-            DomainNameInformation => {
-                Status = SampSetObjectAttributeString(
-                    DomainObject,
-                    wstr!("Name") as LPWSTR,
-                    core::ptr::addr_of_mut!((*DomainInformation).Name.DomainName),
-                );
-            }
-            DomainReplicationInformation => {
-                Status = SampSetObjectAttributeString(
-                    DomainObject,
-                    wstr!("ReplicaSourceNodeName") as LPWSTR,
-                    core::ptr::addr_of_mut!((*DomainInformation).Replication.ReplicaSourceNodeName),
-                );
-            }
-            DomainServerRoleInformation => {
-                Status = SampSetDomainServerRole(DomainObject, DomainInformation);
-            }
-            DomainStateInformation => {
-                Status = SampSetDomainState(DomainObject, DomainInformation);
-            }
-            DomainLockoutInformation => {
-                Status = SampSetDomainLockout(DomainObject, DomainInformation);
-            }
-            _ => {
-                Status = STATUS_NOT_IMPLEMENTED;
-            }
-        }
-    }
-
-    RtlReleaseResource(core::ptr::addr_of_mut!(SampResource));
+    });
 
     Status
 }
@@ -1953,163 +1957,163 @@ pub unsafe extern "system" fn SamrCreateGroupInDomain(
     let mut GroupObject: PSAM_DB_OBJECT = core::ptr::null_mut();
     let mut Sd: PSECURITY_DESCRIPTOR = core::ptr::null_mut();
     let mut SdSize: ULONG = 0;
-    let mut ulSize: ULONG;
-    let ulRid: ULONG;
+    let mut ulSize: ULONG = 0;
+    let mut ulRid: ULONG = 0;
     let mut szRid: [u16; 9] = [0; 9];
-    let mut Status: NTSTATUS;
+    let mut Status: NTSTATUS = 0;
 
     RtlMapGenericMask(&mut DesiredAccess, &raw mut GroupMapping);
 
-    RtlAcquireResourceExclusive(&raw mut SampResource, 1u8);
+    with_sam_exclusive(|| {
 
-    'done: loop {
-        Status = SampValidateDbObject(
-            DomainHandle,
-            SamDbDomainObject,
-            DOMAIN_CREATE_GROUP,
-            &mut DomainObject,
-        );
-        if !NT_SUCCESS(Status) {
+        'done: loop {
+            Status = SampValidateDbObject(
+                DomainHandle,
+                SamDbDomainObject,
+                DOMAIN_CREATE_GROUP,
+                &mut DomainObject,
+            );
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            Status = SampCheckAccountName(Name, 256);
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            // The RPC name carries no terminator (see ZName).
+            let zname = crate::samsrv::utils::ZName::new((*Name).Length, (*Name).Buffer);
+            if zname.is_null() {
+                Status = STATUS_INSUFFICIENT_RESOURCES;
+                break 'done;
+            }
+            Status = SampCheckAccountNameInDomain(DomainObject, zname.as_ptr());
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            Status = SampCreateGroupSD(&mut Sd, &mut SdSize);
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            ulSize = core::mem::size_of::<SAM_DOMAIN_FIXED_DATA>() as ULONG;
+            Status = SampGetObjectAttribute(
+                DomainObject,
+                wstr!("F"),
+                core::ptr::null_mut(),
+                &mut FixedDomainData as *mut _ as PVOID,
+                &mut ulSize,
+            );
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            ulRid = FixedDomainData.NextRid;
+            FixedDomainData.NextRid += 1;
+
+            Status = SampSetObjectAttribute(
+                DomainObject,
+                wstr!("F"),
+                REG_BINARY,
+                &mut FixedDomainData as *mut _ as PVOID,
+                ulSize,
+            );
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            swprintf(
+                szRid.as_mut_ptr(),
+                wstr!("%08lX"),
+                ulRid,
+            );
+
+            Status = SampCreateDbObject(
+                DomainObject,
+                wstr!("Groups"),
+                szRid.as_ptr() as *mut u16,
+                ulRid,
+                SamDbGroupObject,
+                DesiredAccess,
+                &mut GroupObject,
+            );
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            Status = SampSetAccountNameInDomain(
+                DomainObject,
+                wstr!("Groups"),
+                zname.as_ptr(),
+                ulRid,
+            );
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            memset(
+                &mut FixedGroupData as *mut _ as PVOID,
+                0,
+                core::mem::size_of::<SAM_GROUP_FIXED_DATA>(),
+            );
+            FixedGroupData.Version = 1;
+            FixedGroupData.GroupId = ulRid;
+
+            Status = SampSetObjectAttribute(
+                GroupObject,
+                wstr!("F"),
+                REG_BINARY,
+                &mut FixedGroupData as *mut _ as LPVOID,
+                core::mem::size_of::<SAM_GROUP_FIXED_DATA>() as ULONG,
+            );
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            Status = SampSetObjectAttributeString(
+                GroupObject,
+                wstr!("Name"),
+                Name,
+            );
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            Status = SampSetObjectAttributeString(
+                GroupObject,
+                wstr!("AdminComment"),
+                core::ptr::null_mut(),
+            );
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            Status = SampSetObjectAttribute(
+                GroupObject,
+                wstr!("SecDesc"),
+                REG_BINARY,
+                Sd,
+                SdSize,
+            );
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            if NT_SUCCESS(Status) {
+                *GroupHandle = GroupObject as SAMPR_HANDLE;
+                *RelativeId = ulRid;
+            }
+
             break 'done;
         }
 
-        Status = SampCheckAccountName(Name, 256);
-        if !NT_SUCCESS(Status) {
-            break 'done;
+        if !Sd.is_null() {
+            RtlFreeHeap(RtlGetProcessHeap(), 0, Sd);
         }
 
-        // The RPC name carries no terminator (see ZName).
-        let zname = crate::samsrv::utils::ZName::new((*Name).Length, (*Name).Buffer);
-        if zname.is_null() {
-            Status = STATUS_INSUFFICIENT_RESOURCES;
-            break 'done;
-        }
-        Status = SampCheckAccountNameInDomain(DomainObject, zname.as_ptr());
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        Status = SampCreateGroupSD(&mut Sd, &mut SdSize);
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        ulSize = core::mem::size_of::<SAM_DOMAIN_FIXED_DATA>() as ULONG;
-        Status = SampGetObjectAttribute(
-            DomainObject,
-            wstr!("F"),
-            core::ptr::null_mut(),
-            &mut FixedDomainData as *mut _ as PVOID,
-            &mut ulSize,
-        );
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        ulRid = FixedDomainData.NextRid;
-        FixedDomainData.NextRid += 1;
-
-        Status = SampSetObjectAttribute(
-            DomainObject,
-            wstr!("F"),
-            REG_BINARY,
-            &mut FixedDomainData as *mut _ as PVOID,
-            ulSize,
-        );
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        swprintf(
-            szRid.as_mut_ptr(),
-            wstr!("%08lX"),
-            ulRid,
-        );
-
-        Status = SampCreateDbObject(
-            DomainObject,
-            wstr!("Groups"),
-            szRid.as_ptr() as *mut u16,
-            ulRid,
-            SamDbGroupObject,
-            DesiredAccess,
-            &mut GroupObject,
-        );
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        Status = SampSetAccountNameInDomain(
-            DomainObject,
-            wstr!("Groups"),
-            zname.as_ptr(),
-            ulRid,
-        );
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        memset(
-            &mut FixedGroupData as *mut _ as PVOID,
-            0,
-            core::mem::size_of::<SAM_GROUP_FIXED_DATA>(),
-        );
-        FixedGroupData.Version = 1;
-        FixedGroupData.GroupId = ulRid;
-
-        Status = SampSetObjectAttribute(
-            GroupObject,
-            wstr!("F"),
-            REG_BINARY,
-            &mut FixedGroupData as *mut _ as LPVOID,
-            core::mem::size_of::<SAM_GROUP_FIXED_DATA>() as ULONG,
-        );
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        Status = SampSetObjectAttributeString(
-            GroupObject,
-            wstr!("Name"),
-            Name,
-        );
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        Status = SampSetObjectAttributeString(
-            GroupObject,
-            wstr!("AdminComment"),
-            core::ptr::null_mut(),
-        );
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        Status = SampSetObjectAttribute(
-            GroupObject,
-            wstr!("SecDesc"),
-            REG_BINARY,
-            Sd,
-            SdSize,
-        );
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        if NT_SUCCESS(Status) {
-            *GroupHandle = GroupObject as SAMPR_HANDLE;
-            *RelativeId = ulRid;
-        }
-
-        break 'done;
-    }
-
-    if !Sd.is_null() {
-        RtlFreeHeap(RtlGetProcessHeap(), 0, Sd);
-    }
-
-    RtlReleaseResource(&raw mut SampResource);
+    });
 
     Status
 }
@@ -2127,183 +2131,183 @@ pub unsafe extern "system" fn SamrEnumerateGroupsInDomain(
     let mut GroupsKeyHandle: HANDLE = core::ptr::null_mut();
     let mut NamesKeyHandle: HANDLE = core::ptr::null_mut();
     let mut GroupName: [WCHAR; 64] = [0; 64];
-    let mut EnumIndex: ULONG;
+    let mut EnumIndex: ULONG = 0;
     let mut EnumCount: ULONG = 0;
     let mut RequiredLength: ULONG = 0;
-    let mut NameLength: ULONG;
-    let mut DataLength: ULONG;
+    let mut NameLength: ULONG = 0;
+    let mut DataLength: ULONG = 0;
     let mut Rid: ULONG = 0;
-    let mut i: ULONG;
+    let mut i: ULONG = 0;
     let mut MoreEntries: BOOLEAN = 0u8;
-    let mut Status: NTSTATUS;
+    let mut Status: NTSTATUS = 0;
 
-    RtlAcquireResourceShared(&raw mut SampResource, 1u8);
+    with_sam_shared(|| {
 
-    'done: {
-        Status = SampValidateDbObject(
-            DomainHandle,
-            SamDbDomainObject,
-            DOMAIN_LIST_ACCOUNTS,
-            &mut DomainObject,
-        );
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        Status = SampRegOpenKey(
-            (*DomainObject).KeyHandle,
-            w!("Groups").as_ptr() as LPCWSTR,
-            KEY_READ,
-            &mut GroupsKeyHandle,
-        );
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        Status = SampRegOpenKey(
-            GroupsKeyHandle,
-            w!("Names").as_ptr() as LPCWSTR,
-            KEY_READ,
-            &mut NamesKeyHandle,
-        );
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        EnumIndex = *EnumerationContext;
-
-        loop {
-            NameLength = (64 * core::mem::size_of::<WCHAR>()) as ULONG;
-            Status = SampRegEnumerateValue(
-                NamesKeyHandle,
-                EnumIndex,
-                GroupName.as_mut_ptr(),
-                &mut NameLength,
-                core::ptr::null_mut(),
-                core::ptr::null_mut(),
-                core::ptr::null_mut(),
+        'done: {
+            Status = SampValidateDbObject(
+                DomainHandle,
+                SamDbDomainObject,
+                DOMAIN_LIST_ACCOUNTS,
+                &mut DomainObject,
             );
             if !NT_SUCCESS(Status) {
-                if Status == STATUS_NO_MORE_ENTRIES {
-                    Status = STATUS_SUCCESS;
-                }
-                break;
+                break 'done;
             }
 
-            if (RequiredLength as usize
-                + NameLength as usize
-                + core::mem::size_of::<WCHAR>()
-                + core::mem::size_of::<SAMPR_RID_ENUMERATION>())
-                > PreferedMaximumLength as usize
-            {
-                MoreEntries = 1u8;
-                break;
-            }
-
-            RequiredLength += NameLength
-                + core::mem::size_of::<WCHAR>() as ULONG
-                + core::mem::size_of::<SAMPR_RID_ENUMERATION>() as ULONG;
-            EnumCount += 1;
-
-            EnumIndex += 1;
-        }
-
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        EnumBuffer = midl_user_allocate(core::mem::size_of::<SAMPR_ENUMERATION_BUFFER>() as SIZE_T)
-            as PSAMPR_ENUMERATION_BUFFER;
-        if EnumBuffer.is_null() {
-            Status = STATUS_INSUFFICIENT_RESOURCES;
-            break 'done;
-        }
-
-        (*EnumBuffer).EntriesRead = EnumCount;
-        if EnumCount == 0 {
-            Status = STATUS_NO_MORE_ENTRIES;
-            break 'done;
-        }
-
-        (*EnumBuffer).Buffer = midl_user_allocate(
-            (EnumCount as usize * core::mem::size_of::<SAMPR_RID_ENUMERATION>()) as SIZE_T,
-        ) as *mut SAMPR_RID_ENUMERATION;
-        if (*EnumBuffer).Buffer.is_null() {
-            Status = STATUS_INSUFFICIENT_RESOURCES;
-            break 'done;
-        }
-
-        EnumIndex = *EnumerationContext;
-        i = 0;
-        while i < EnumCount {
-            NameLength = (64 * core::mem::size_of::<WCHAR>()) as ULONG;
-            DataLength = core::mem::size_of::<ULONG>() as ULONG;
-            Status = SampRegEnumerateValue(
-                NamesKeyHandle,
-                EnumIndex,
-                GroupName.as_mut_ptr(),
-                &mut NameLength,
-                core::ptr::null_mut(),
-                core::ptr::addr_of_mut!(Rid) as PVOID,
-                &mut DataLength,
+            Status = SampRegOpenKey(
+                (*DomainObject).KeyHandle,
+                w!("Groups").as_ptr() as LPCWSTR,
+                KEY_READ,
+                &mut GroupsKeyHandle,
             );
             if !NT_SUCCESS(Status) {
-                if Status == STATUS_NO_MORE_ENTRIES {
-                    Status = STATUS_SUCCESS;
-                }
-                break;
+                break 'done;
             }
 
-            (*(*EnumBuffer).Buffer.add(i as usize)).RelativeId = Rid;
+            Status = SampRegOpenKey(
+                GroupsKeyHandle,
+                w!("Names").as_ptr() as LPCWSTR,
+                KEY_READ,
+                &mut NamesKeyHandle,
+            );
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
 
-            (*(*EnumBuffer).Buffer.add(i as usize)).Name.Length = NameLength as USHORT;
-            (*(*EnumBuffer).Buffer.add(i as usize)).Name.MaximumLength =
-                (NameLength + core::mem::size_of::<WCHAR>() as ULONG) as USHORT;
+            EnumIndex = *EnumerationContext;
 
-            i += 1;
-            EnumIndex += 1;
-        }
-    }
-
-    if NT_SUCCESS(Status) {
-        *EnumerationContext += EnumCount;
-        *Buffer = EnumBuffer;
-        *CountReturned = EnumCount;
-    } else {
-        *EnumerationContext = 0;
-        *Buffer = core::ptr::null_mut();
-        *CountReturned = 0;
-
-        if !EnumBuffer.is_null() {
-            if !(*EnumBuffer).Buffer.is_null() {
-                if (*EnumBuffer).EntriesRead != 0 {
-                    i = 0;
-                    while i < (*EnumBuffer).EntriesRead {
-                        if !(*(*EnumBuffer).Buffer.add(i as usize)).Name.Buffer.is_null() {
-                            midl_user_free(
-                                (*(*EnumBuffer).Buffer.add(i as usize)).Name.Buffer
-                                    as *mut core::ffi::c_void,
-                            );
-                        }
-                        i += 1;
+            loop {
+                NameLength = (64 * core::mem::size_of::<WCHAR>()) as ULONG;
+                Status = SampRegEnumerateValue(
+                    NamesKeyHandle,
+                    EnumIndex,
+                    GroupName.as_mut_ptr(),
+                    &mut NameLength,
+                    core::ptr::null_mut(),
+                    core::ptr::null_mut(),
+                    core::ptr::null_mut(),
+                );
+                if !NT_SUCCESS(Status) {
+                    if Status == STATUS_NO_MORE_ENTRIES {
+                        Status = STATUS_SUCCESS;
                     }
+                    break;
                 }
 
-                midl_user_free((*EnumBuffer).Buffer as *mut core::ffi::c_void);
+                if (RequiredLength as usize
+                    + NameLength as usize
+                    + core::mem::size_of::<WCHAR>()
+                    + core::mem::size_of::<SAMPR_RID_ENUMERATION>())
+                    > PreferedMaximumLength as usize
+                {
+                    MoreEntries = 1u8;
+                    break;
+                }
+
+                RequiredLength += NameLength
+                    + core::mem::size_of::<WCHAR>() as ULONG
+                    + core::mem::size_of::<SAMPR_RID_ENUMERATION>() as ULONG;
+                EnumCount += 1;
+
+                EnumIndex += 1;
             }
 
-            midl_user_free(EnumBuffer as *mut core::ffi::c_void);
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            EnumBuffer = midl_user_allocate(core::mem::size_of::<SAMPR_ENUMERATION_BUFFER>() as SIZE_T)
+                as PSAMPR_ENUMERATION_BUFFER;
+            if EnumBuffer.is_null() {
+                Status = STATUS_INSUFFICIENT_RESOURCES;
+                break 'done;
+            }
+
+            (*EnumBuffer).EntriesRead = EnumCount;
+            if EnumCount == 0 {
+                Status = STATUS_NO_MORE_ENTRIES;
+                break 'done;
+            }
+
+            (*EnumBuffer).Buffer = midl_user_allocate(
+                (EnumCount as usize * core::mem::size_of::<SAMPR_RID_ENUMERATION>()) as SIZE_T,
+            ) as *mut SAMPR_RID_ENUMERATION;
+            if (*EnumBuffer).Buffer.is_null() {
+                Status = STATUS_INSUFFICIENT_RESOURCES;
+                break 'done;
+            }
+
+            EnumIndex = *EnumerationContext;
+            i = 0;
+            while i < EnumCount {
+                NameLength = (64 * core::mem::size_of::<WCHAR>()) as ULONG;
+                DataLength = core::mem::size_of::<ULONG>() as ULONG;
+                Status = SampRegEnumerateValue(
+                    NamesKeyHandle,
+                    EnumIndex,
+                    GroupName.as_mut_ptr(),
+                    &mut NameLength,
+                    core::ptr::null_mut(),
+                    core::ptr::addr_of_mut!(Rid) as PVOID,
+                    &mut DataLength,
+                );
+                if !NT_SUCCESS(Status) {
+                    if Status == STATUS_NO_MORE_ENTRIES {
+                        Status = STATUS_SUCCESS;
+                    }
+                    break;
+                }
+
+                (*(*EnumBuffer).Buffer.add(i as usize)).RelativeId = Rid;
+
+                (*(*EnumBuffer).Buffer.add(i as usize)).Name.Length = NameLength as USHORT;
+                (*(*EnumBuffer).Buffer.add(i as usize)).Name.MaximumLength =
+                    (NameLength + core::mem::size_of::<WCHAR>() as ULONG) as USHORT;
+
+                i += 1;
+                EnumIndex += 1;
+            }
         }
-    }
 
-    SampRegCloseKey(&mut NamesKeyHandle);
-    SampRegCloseKey(&mut GroupsKeyHandle);
+        if NT_SUCCESS(Status) {
+            *EnumerationContext += EnumCount;
+            *Buffer = EnumBuffer;
+            *CountReturned = EnumCount;
+        } else {
+            *EnumerationContext = 0;
+            *Buffer = core::ptr::null_mut();
+            *CountReturned = 0;
 
-    if Status == STATUS_SUCCESS && MoreEntries != 0 {
-        Status = STATUS_MORE_ENTRIES;
-    }
+            if !EnumBuffer.is_null() {
+                if !(*EnumBuffer).Buffer.is_null() {
+                    if (*EnumBuffer).EntriesRead != 0 {
+                        i = 0;
+                        while i < (*EnumBuffer).EntriesRead {
+                            if !(*(*EnumBuffer).Buffer.add(i as usize)).Name.Buffer.is_null() {
+                                midl_user_free(
+                                    (*(*EnumBuffer).Buffer.add(i as usize)).Name.Buffer
+                                        as *mut core::ffi::c_void,
+                                );
+                            }
+                            i += 1;
+                        }
+                    }
 
-    RtlReleaseResource(&raw mut SampResource);
+                    midl_user_free((*EnumBuffer).Buffer as *mut core::ffi::c_void);
+                }
+
+                midl_user_free(EnumBuffer as *mut core::ffi::c_void);
+            }
+        }
+
+        SampRegCloseKey(&mut NamesKeyHandle);
+        SampRegCloseKey(&mut GroupsKeyHandle);
+
+        if Status == STATUS_SUCCESS && MoreEntries != 0 {
+            Status = STATUS_MORE_ENTRIES;
+        }
+
+    });
 
     Status
 }
@@ -2322,13 +2326,13 @@ pub unsafe extern "system" fn SamrCreateUserInDomain(
     let mut UserObject: PSAM_DB_OBJECT = core::ptr::null_mut();
     let mut GroupMembership: GROUP_MEMBERSHIP = core::mem::zeroed();
     let mut LogonHours: [UCHAR; 23] = [0; 23];
-    let mut ulSize: ULONG;
-    let ulRid: ULONG;
+    let mut ulSize: ULONG = 0;
+    let mut ulRid: ULONG = 0;
     let mut szRid: [WCHAR; 9] = [0; 9];
     let mut Sd: PSECURITY_DESCRIPTOR = core::ptr::null_mut();
     let mut SdSize: ULONG = 0;
     let mut UserSid: PSID = core::ptr::null_mut();
-    let mut Status: NTSTATUS;
+    let mut Status: NTSTATUS = 0;
 
     if Name.is_null()
         || (*Name).Length == 0
@@ -2341,332 +2345,332 @@ pub unsafe extern "system" fn SamrCreateUserInDomain(
 
     RtlMapGenericMask(&mut DesiredAccess, &raw mut UserMapping);
 
-    RtlAcquireResourceExclusive(&raw mut SampResource, 1u8);
+    with_sam_exclusive(|| {
 
-    'done: {
-        Status = SampValidateDbObject(
-            DomainHandle,
-            SamDbDomainObject,
-            DOMAIN_CREATE_USER,
-            &mut DomainObject,
-        );
-        if !NT_SUCCESS(Status) {
-            break 'done;
+        'done: {
+            Status = SampValidateDbObject(
+                DomainHandle,
+                SamDbDomainObject,
+                DOMAIN_CREATE_USER,
+                &mut DomainObject,
+            );
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            Status = SampCheckAccountName(Name, 20);
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            // The RPC name carries no terminator (see ZName).
+            let zname = crate::samsrv::utils::ZName::new((*Name).Length, (*Name).Buffer);
+            if zname.is_null() {
+                Status = STATUS_INSUFFICIENT_RESOURCES;
+                break 'done;
+            }
+            Status = SampCheckAccountNameInDomain(DomainObject, zname.as_ptr());
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            ulSize = core::mem::size_of::<SAM_DOMAIN_FIXED_DATA>() as ULONG;
+            Status = SampGetObjectAttribute(
+                DomainObject,
+                wstr!("F"),
+                core::ptr::null_mut(),
+                &mut FixedDomainData as *mut _ as PVOID,
+                &mut ulSize,
+            );
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            ulRid = FixedDomainData.NextRid;
+            FixedDomainData.NextRid += 1;
+
+            Status = SampCreateAccountSid(DomainObject, ulRid, &mut UserSid);
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            Status = SampCreateUserSD(UserSid, &mut Sd, &mut SdSize);
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            Status = SampSetObjectAttribute(
+                DomainObject,
+                wstr!("F"),
+                REG_BINARY,
+                &mut FixedDomainData as *mut _ as PVOID,
+                ulSize,
+            );
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            swprintf(
+                szRid.as_mut_ptr(),
+                wstr!("%08lX"),
+                ulRid,
+            );
+
+            Status = SampCreateDbObject(
+                DomainObject,
+                wstr!("Users"),
+                szRid.as_ptr() as *mut u16,
+                ulRid,
+                SamDbUserObject,
+                DesiredAccess,
+                &mut UserObject,
+            );
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            Status = SampSetAccountNameInDomain(
+                DomainObject,
+                wstr!("Users"),
+                zname.as_ptr(),
+                ulRid,
+            );
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            memset(
+                &mut FixedUserData as *mut _ as PVOID,
+                0,
+                core::mem::size_of::<SAM_USER_FIXED_DATA>(),
+            );
+            FixedUserData.Version = 1;
+            FixedUserData.Reserved = 0;
+            FixedUserData.LastLogon.QuadPart = 0;
+            FixedUserData.LastLogoff.QuadPart = 0;
+            FixedUserData.PasswordLastSet.QuadPart = 0;
+            FixedUserData.AccountExpires.QuadPart = MAXLONGLONG as _;
+            FixedUserData.LastBadPasswordTime.QuadPart = 0;
+            FixedUserData.UserId = ulRid;
+            FixedUserData.PrimaryGroupId = DOMAIN_GROUP_RID_USERS;
+            FixedUserData.UserAccountControl =
+                USER_ACCOUNT_DISABLED | USER_PASSWORD_NOT_REQUIRED | USER_NORMAL_ACCOUNT;
+            FixedUserData.CountryCode = 0;
+            FixedUserData.CodePage = 0;
+            FixedUserData.BadPasswordCount = 0;
+            FixedUserData.LogonCount = 0;
+            FixedUserData.AdminCount = 0;
+            FixedUserData.OperatorCount = 0;
+
+            Status = SampSetObjectAttribute(
+                UserObject,
+                wstr!("F"),
+                REG_BINARY,
+                &mut FixedUserData as *mut _ as LPVOID,
+                core::mem::size_of::<SAM_USER_FIXED_DATA>() as ULONG,
+            );
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            Status = SampSetObjectAttributeString(
+                UserObject,
+                wstr!("Name"),
+                Name,
+            );
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            Status = SampSetObjectAttributeString(
+                UserObject,
+                wstr!("FullName"),
+                core::ptr::null_mut(),
+            );
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            Status = SampSetObjectAttributeString(
+                UserObject,
+                wstr!("HomeDirectory"),
+                core::ptr::null_mut(),
+            );
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            Status = SampSetObjectAttributeString(
+                UserObject,
+                wstr!("HomeDirectoryDrive"),
+                core::ptr::null_mut(),
+            );
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            Status = SampSetObjectAttributeString(
+                UserObject,
+                wstr!("ScriptPath"),
+                core::ptr::null_mut(),
+            );
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            Status = SampSetObjectAttributeString(
+                UserObject,
+                wstr!("ProfilePath"),
+                core::ptr::null_mut(),
+            );
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            Status = SampSetObjectAttributeString(
+                UserObject,
+                wstr!("AdminComment"),
+                core::ptr::null_mut(),
+            );
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            Status = SampSetObjectAttributeString(
+                UserObject,
+                wstr!("UserComment"),
+                core::ptr::null_mut(),
+            );
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            Status = SampSetObjectAttributeString(
+                UserObject,
+                wstr!("WorkStations"),
+                core::ptr::null_mut(),
+            );
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            Status = SampSetObjectAttributeString(
+                UserObject,
+                wstr!("Parameters"),
+                core::ptr::null_mut(),
+            );
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            (LogonHours.as_mut_ptr() as *mut USHORT).write_unaligned(168);
+            memset(&mut LogonHours[2] as *mut _ as PVOID, 0xff, 21);
+
+            Status = SampSetObjectAttribute(
+                UserObject,
+                wstr!("LogonHours"),
+                REG_BINARY,
+                LogonHours.as_mut_ptr() as PVOID,
+                core::mem::size_of::<[UCHAR; 23]>() as ULONG,
+            );
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            GroupMembership.RelativeId = DOMAIN_GROUP_RID_USERS;
+            GroupMembership.Attributes =
+                SE_GROUP_MANDATORY | SE_GROUP_ENABLED | SE_GROUP_ENABLED_BY_DEFAULT;
+
+            Status = SampSetObjectAttribute(
+                UserObject,
+                wstr!("Groups"),
+                REG_BINARY,
+                &mut GroupMembership as *mut _ as PVOID,
+                core::mem::size_of::<GROUP_MEMBERSHIP>() as ULONG,
+            );
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            Status = SampSetObjectAttribute(
+                UserObject,
+                wstr!("LMPwd"),
+                REG_BINARY,
+                &raw const EmptyLmHash as *const _ as PVOID,
+                core::mem::size_of::<ENCRYPTED_LM_OWF_PASSWORD>() as ULONG,
+            );
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            Status = SampSetObjectAttribute(
+                UserObject,
+                wstr!("NTPwd"),
+                REG_BINARY,
+                &raw const EmptyNtHash as *const _ as PVOID,
+                core::mem::size_of::<ENCRYPTED_NT_OWF_PASSWORD>() as ULONG,
+            );
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            Status = SampSetObjectAttribute(
+                UserObject,
+                wstr!("LMPwdHistory"),
+                REG_BINARY,
+                core::ptr::null_mut(),
+                0,
+            );
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            Status = SampSetObjectAttribute(
+                UserObject,
+                wstr!("NTPwdHistory"),
+                REG_BINARY,
+                core::ptr::null_mut(),
+                0,
+            );
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            Status = SampSetObjectAttributeString(
+                UserObject,
+                wstr!("PrivateData"),
+                core::ptr::null_mut(),
+            );
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            Status = SampSetObjectAttribute(
+                UserObject,
+                wstr!("SecDesc"),
+                REG_BINARY,
+                Sd,
+                SdSize,
+            );
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            if NT_SUCCESS(Status) {
+                *UserHandle = UserObject as SAMPR_HANDLE;
+                *RelativeId = ulRid;
+            }
         }
 
-        Status = SampCheckAccountName(Name, 20);
-        if !NT_SUCCESS(Status) {
-            break 'done;
+        if !Sd.is_null() {
+            RtlFreeHeap(RtlGetProcessHeap(), 0, Sd);
         }
 
-        // The RPC name carries no terminator (see ZName).
-        let zname = crate::samsrv::utils::ZName::new((*Name).Length, (*Name).Buffer);
-        if zname.is_null() {
-            Status = STATUS_INSUFFICIENT_RESOURCES;
-            break 'done;
-        }
-        Status = SampCheckAccountNameInDomain(DomainObject, zname.as_ptr());
-        if !NT_SUCCESS(Status) {
-            break 'done;
+        if !UserSid.is_null() {
+            RtlFreeHeap(RtlGetProcessHeap(), 0, UserSid);
         }
 
-        ulSize = core::mem::size_of::<SAM_DOMAIN_FIXED_DATA>() as ULONG;
-        Status = SampGetObjectAttribute(
-            DomainObject,
-            wstr!("F"),
-            core::ptr::null_mut(),
-            &mut FixedDomainData as *mut _ as PVOID,
-            &mut ulSize,
-        );
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        ulRid = FixedDomainData.NextRid;
-        FixedDomainData.NextRid += 1;
-
-        Status = SampCreateAccountSid(DomainObject, ulRid, &mut UserSid);
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        Status = SampCreateUserSD(UserSid, &mut Sd, &mut SdSize);
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        Status = SampSetObjectAttribute(
-            DomainObject,
-            wstr!("F"),
-            REG_BINARY,
-            &mut FixedDomainData as *mut _ as PVOID,
-            ulSize,
-        );
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        swprintf(
-            szRid.as_mut_ptr(),
-            wstr!("%08lX"),
-            ulRid,
-        );
-
-        Status = SampCreateDbObject(
-            DomainObject,
-            wstr!("Users"),
-            szRid.as_ptr() as *mut u16,
-            ulRid,
-            SamDbUserObject,
-            DesiredAccess,
-            &mut UserObject,
-        );
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        Status = SampSetAccountNameInDomain(
-            DomainObject,
-            wstr!("Users"),
-            zname.as_ptr(),
-            ulRid,
-        );
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        memset(
-            &mut FixedUserData as *mut _ as PVOID,
-            0,
-            core::mem::size_of::<SAM_USER_FIXED_DATA>(),
-        );
-        FixedUserData.Version = 1;
-        FixedUserData.Reserved = 0;
-        FixedUserData.LastLogon.QuadPart = 0;
-        FixedUserData.LastLogoff.QuadPart = 0;
-        FixedUserData.PasswordLastSet.QuadPart = 0;
-        FixedUserData.AccountExpires.QuadPart = MAXLONGLONG as _;
-        FixedUserData.LastBadPasswordTime.QuadPart = 0;
-        FixedUserData.UserId = ulRid;
-        FixedUserData.PrimaryGroupId = DOMAIN_GROUP_RID_USERS;
-        FixedUserData.UserAccountControl =
-            USER_ACCOUNT_DISABLED | USER_PASSWORD_NOT_REQUIRED | USER_NORMAL_ACCOUNT;
-        FixedUserData.CountryCode = 0;
-        FixedUserData.CodePage = 0;
-        FixedUserData.BadPasswordCount = 0;
-        FixedUserData.LogonCount = 0;
-        FixedUserData.AdminCount = 0;
-        FixedUserData.OperatorCount = 0;
-
-        Status = SampSetObjectAttribute(
-            UserObject,
-            wstr!("F"),
-            REG_BINARY,
-            &mut FixedUserData as *mut _ as LPVOID,
-            core::mem::size_of::<SAM_USER_FIXED_DATA>() as ULONG,
-        );
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        Status = SampSetObjectAttributeString(
-            UserObject,
-            wstr!("Name"),
-            Name,
-        );
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        Status = SampSetObjectAttributeString(
-            UserObject,
-            wstr!("FullName"),
-            core::ptr::null_mut(),
-        );
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        Status = SampSetObjectAttributeString(
-            UserObject,
-            wstr!("HomeDirectory"),
-            core::ptr::null_mut(),
-        );
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        Status = SampSetObjectAttributeString(
-            UserObject,
-            wstr!("HomeDirectoryDrive"),
-            core::ptr::null_mut(),
-        );
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        Status = SampSetObjectAttributeString(
-            UserObject,
-            wstr!("ScriptPath"),
-            core::ptr::null_mut(),
-        );
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        Status = SampSetObjectAttributeString(
-            UserObject,
-            wstr!("ProfilePath"),
-            core::ptr::null_mut(),
-        );
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        Status = SampSetObjectAttributeString(
-            UserObject,
-            wstr!("AdminComment"),
-            core::ptr::null_mut(),
-        );
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        Status = SampSetObjectAttributeString(
-            UserObject,
-            wstr!("UserComment"),
-            core::ptr::null_mut(),
-        );
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        Status = SampSetObjectAttributeString(
-            UserObject,
-            wstr!("WorkStations"),
-            core::ptr::null_mut(),
-        );
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        Status = SampSetObjectAttributeString(
-            UserObject,
-            wstr!("Parameters"),
-            core::ptr::null_mut(),
-        );
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        (LogonHours.as_mut_ptr() as *mut USHORT).write_unaligned(168);
-        memset(&mut LogonHours[2] as *mut _ as PVOID, 0xff, 21);
-
-        Status = SampSetObjectAttribute(
-            UserObject,
-            wstr!("LogonHours"),
-            REG_BINARY,
-            LogonHours.as_mut_ptr() as PVOID,
-            core::mem::size_of::<[UCHAR; 23]>() as ULONG,
-        );
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        GroupMembership.RelativeId = DOMAIN_GROUP_RID_USERS;
-        GroupMembership.Attributes =
-            SE_GROUP_MANDATORY | SE_GROUP_ENABLED | SE_GROUP_ENABLED_BY_DEFAULT;
-
-        Status = SampSetObjectAttribute(
-            UserObject,
-            wstr!("Groups"),
-            REG_BINARY,
-            &mut GroupMembership as *mut _ as PVOID,
-            core::mem::size_of::<GROUP_MEMBERSHIP>() as ULONG,
-        );
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        Status = SampSetObjectAttribute(
-            UserObject,
-            wstr!("LMPwd"),
-            REG_BINARY,
-            &raw const EmptyLmHash as *const _ as PVOID,
-            core::mem::size_of::<ENCRYPTED_LM_OWF_PASSWORD>() as ULONG,
-        );
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        Status = SampSetObjectAttribute(
-            UserObject,
-            wstr!("NTPwd"),
-            REG_BINARY,
-            &raw const EmptyNtHash as *const _ as PVOID,
-            core::mem::size_of::<ENCRYPTED_NT_OWF_PASSWORD>() as ULONG,
-        );
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        Status = SampSetObjectAttribute(
-            UserObject,
-            wstr!("LMPwdHistory"),
-            REG_BINARY,
-            core::ptr::null_mut(),
-            0,
-        );
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        Status = SampSetObjectAttribute(
-            UserObject,
-            wstr!("NTPwdHistory"),
-            REG_BINARY,
-            core::ptr::null_mut(),
-            0,
-        );
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        Status = SampSetObjectAttributeString(
-            UserObject,
-            wstr!("PrivateData"),
-            core::ptr::null_mut(),
-        );
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        Status = SampSetObjectAttribute(
-            UserObject,
-            wstr!("SecDesc"),
-            REG_BINARY,
-            Sd,
-            SdSize,
-        );
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        if NT_SUCCESS(Status) {
-            *UserHandle = UserObject as SAMPR_HANDLE;
-            *RelativeId = ulRid;
-        }
-    }
-
-    if !Sd.is_null() {
-        RtlFreeHeap(RtlGetProcessHeap(), 0, Sd);
-    }
-
-    if !UserSid.is_null() {
-        RtlFreeHeap(RtlGetProcessHeap(), 0, UserSid);
-    }
-
-    RtlReleaseResource(&raw mut SampResource);
+    });
 
     Status
 }
@@ -2685,186 +2689,186 @@ pub unsafe extern "system" fn SamrEnumerateUsersInDomain(
     let mut UsersKeyHandle: HANDLE = core::ptr::null_mut();
     let mut NamesKeyHandle: HANDLE = core::ptr::null_mut();
     let mut UserName: [WCHAR; 64] = [0; 64];
-    let mut EnumIndex: ULONG;
+    let mut EnumIndex: ULONG = 0;
     let mut EnumCount: ULONG = 0;
     let mut RequiredLength: ULONG = 0;
-    let mut NameLength: ULONG;
-    let mut DataLength: ULONG;
+    let mut NameLength: ULONG = 0;
+    let mut DataLength: ULONG = 0;
     let mut Rid: ULONG = 0;
-    let mut i: ULONG;
+    let mut i: ULONG = 0;
     let mut MoreEntries: BOOLEAN = 0u8;
-    let mut Status: NTSTATUS;
+    let mut Status: NTSTATUS = 0;
 
-    RtlAcquireResourceShared(core::ptr::addr_of_mut!(SampResource), 1u8);
+    with_sam_shared(|| {
 
-    Status = SampValidateDbObject(
-        DomainHandle,
-        SamDbDomainObject,
-        DOMAIN_LIST_ACCOUNTS,
-        core::ptr::addr_of_mut!(DomainObject),
-    );
-
-    'done: loop {
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        Status = SampRegOpenKey(
-            (*DomainObject).KeyHandle,
-            wstr!("Users"),
-            KEY_READ,
-            core::ptr::addr_of_mut!(UsersKeyHandle),
+        Status = SampValidateDbObject(
+            DomainHandle,
+            SamDbDomainObject,
+            DOMAIN_LIST_ACCOUNTS,
+            core::ptr::addr_of_mut!(DomainObject),
         );
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
 
-        Status = SampRegOpenKey(
-            UsersKeyHandle,
-            wstr!("Names"),
-            KEY_READ,
-            core::ptr::addr_of_mut!(NamesKeyHandle),
-        );
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
+        'done: loop {
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
 
-        EnumIndex = *EnumerationContext;
-
-        loop {
-            NameLength = (64 * core::mem::size_of::<WCHAR>()) as ULONG;
-            Status = SampRegEnumerateValue(
-                NamesKeyHandle,
-                EnumIndex,
-                UserName.as_mut_ptr(),
-                core::ptr::addr_of_mut!(NameLength),
-                core::ptr::null_mut(),
-                core::ptr::null_mut(),
-                core::ptr::null_mut(),
+            Status = SampRegOpenKey(
+                (*DomainObject).KeyHandle,
+                wstr!("Users"),
+                KEY_READ,
+                core::ptr::addr_of_mut!(UsersKeyHandle),
             );
             if !NT_SUCCESS(Status) {
-                if Status == STATUS_NO_MORE_ENTRIES {
-                    Status = STATUS_SUCCESS;
-                }
-                break;
+                break 'done;
             }
 
-            if (RequiredLength as usize
-                + NameLength as usize
-                + core::mem::size_of::<u16>()
-                + core::mem::size_of::<SAMPR_RID_ENUMERATION>())
-                > PreferedMaximumLength as usize
-            {
-                MoreEntries = 1u8;
-                break;
-            }
-
-            RequiredLength += NameLength
-                + core::mem::size_of::<u16>() as ULONG
-                + core::mem::size_of::<SAMPR_RID_ENUMERATION>() as ULONG;
-            EnumCount += 1;
-
-            EnumIndex += 1;
-        }
-
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        EnumBuffer = midl_user_allocate(core::mem::size_of::<SAMPR_ENUMERATION_BUFFER>() as SIZE_T)
-            as PSAMPR_ENUMERATION_BUFFER;
-        if EnumBuffer.is_null() {
-            Status = STATUS_INSUFFICIENT_RESOURCES;
-            break 'done;
-        }
-
-        (*EnumBuffer).EntriesRead = EnumCount;
-        if EnumCount == 0 {
-            Status = STATUS_NO_MORE_ENTRIES;
-            break 'done;
-        }
-
-        (*EnumBuffer).Buffer = midl_user_allocate(
-            (EnumCount as usize * core::mem::size_of::<SAMPR_RID_ENUMERATION>()) as SIZE_T,
-        ) as *mut SAMPR_RID_ENUMERATION;
-        if (*EnumBuffer).Buffer.is_null() {
-            Status = STATUS_INSUFFICIENT_RESOURCES;
-            break 'done;
-        }
-
-        EnumIndex = *EnumerationContext;
-        i = 0;
-        while i < EnumCount {
-            NameLength = (64 * core::mem::size_of::<WCHAR>()) as ULONG;
-            DataLength = core::mem::size_of::<ULONG>() as ULONG;
-            Status = SampRegEnumerateValue(
-                NamesKeyHandle,
-                EnumIndex,
-                UserName.as_mut_ptr(),
-                core::ptr::addr_of_mut!(NameLength),
-                core::ptr::null_mut(),
-                core::ptr::addr_of_mut!(Rid) as PVOID,
-                core::ptr::addr_of_mut!(DataLength),
+            Status = SampRegOpenKey(
+                UsersKeyHandle,
+                wstr!("Names"),
+                KEY_READ,
+                core::ptr::addr_of_mut!(NamesKeyHandle),
             );
             if !NT_SUCCESS(Status) {
-                if Status == STATUS_NO_MORE_ENTRIES {
-                    Status = STATUS_SUCCESS;
-                }
-                break;
+                break 'done;
             }
 
-            (*(*EnumBuffer).Buffer.add(i as usize)).RelativeId = Rid;
+            EnumIndex = *EnumerationContext;
 
-            (*(*EnumBuffer).Buffer.add(i as usize)).Name.Length = NameLength as USHORT;
-            (*(*EnumBuffer).Buffer.add(i as usize)).Name.MaximumLength =
-                (NameLength + core::mem::size_of::<u16>() as ULONG) as USHORT;
-
-            i += 1;
-            EnumIndex += 1;
-        }
-
-        break 'done;
-    }
-
-    if NT_SUCCESS(Status) {
-        *EnumerationContext += EnumCount;
-        *Buffer = EnumBuffer;
-        *CountReturned = EnumCount;
-    } else {
-        *EnumerationContext = 0;
-        *Buffer = core::ptr::null_mut();
-        *CountReturned = 0;
-
-        if !EnumBuffer.is_null() {
-            if !(*EnumBuffer).Buffer.is_null() {
-                if (*EnumBuffer).EntriesRead != 0 {
-                    i = 0;
-                    while i < (*EnumBuffer).EntriesRead {
-                        if !(*(*EnumBuffer).Buffer.add(i as usize)).Name.Buffer.is_null() {
-                            midl_user_free(
-                                (*(*EnumBuffer).Buffer.add(i as usize)).Name.Buffer
-                                    as *mut core::ffi::c_void,
-                            );
-                        }
-                        i += 1;
+            loop {
+                NameLength = (64 * core::mem::size_of::<WCHAR>()) as ULONG;
+                Status = SampRegEnumerateValue(
+                    NamesKeyHandle,
+                    EnumIndex,
+                    UserName.as_mut_ptr(),
+                    core::ptr::addr_of_mut!(NameLength),
+                    core::ptr::null_mut(),
+                    core::ptr::null_mut(),
+                    core::ptr::null_mut(),
+                );
+                if !NT_SUCCESS(Status) {
+                    if Status == STATUS_NO_MORE_ENTRIES {
+                        Status = STATUS_SUCCESS;
                     }
+                    break;
                 }
 
-                midl_user_free((*EnumBuffer).Buffer as *mut core::ffi::c_void);
+                if (RequiredLength as usize
+                    + NameLength as usize
+                    + core::mem::size_of::<u16>()
+                    + core::mem::size_of::<SAMPR_RID_ENUMERATION>())
+                    > PreferedMaximumLength as usize
+                {
+                    MoreEntries = 1u8;
+                    break;
+                }
+
+                RequiredLength += NameLength
+                    + core::mem::size_of::<u16>() as ULONG
+                    + core::mem::size_of::<SAMPR_RID_ENUMERATION>() as ULONG;
+                EnumCount += 1;
+
+                EnumIndex += 1;
             }
 
-            midl_user_free(EnumBuffer as *mut core::ffi::c_void);
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            EnumBuffer = midl_user_allocate(core::mem::size_of::<SAMPR_ENUMERATION_BUFFER>() as SIZE_T)
+                as PSAMPR_ENUMERATION_BUFFER;
+            if EnumBuffer.is_null() {
+                Status = STATUS_INSUFFICIENT_RESOURCES;
+                break 'done;
+            }
+
+            (*EnumBuffer).EntriesRead = EnumCount;
+            if EnumCount == 0 {
+                Status = STATUS_NO_MORE_ENTRIES;
+                break 'done;
+            }
+
+            (*EnumBuffer).Buffer = midl_user_allocate(
+                (EnumCount as usize * core::mem::size_of::<SAMPR_RID_ENUMERATION>()) as SIZE_T,
+            ) as *mut SAMPR_RID_ENUMERATION;
+            if (*EnumBuffer).Buffer.is_null() {
+                Status = STATUS_INSUFFICIENT_RESOURCES;
+                break 'done;
+            }
+
+            EnumIndex = *EnumerationContext;
+            i = 0;
+            while i < EnumCount {
+                NameLength = (64 * core::mem::size_of::<WCHAR>()) as ULONG;
+                DataLength = core::mem::size_of::<ULONG>() as ULONG;
+                Status = SampRegEnumerateValue(
+                    NamesKeyHandle,
+                    EnumIndex,
+                    UserName.as_mut_ptr(),
+                    core::ptr::addr_of_mut!(NameLength),
+                    core::ptr::null_mut(),
+                    core::ptr::addr_of_mut!(Rid) as PVOID,
+                    core::ptr::addr_of_mut!(DataLength),
+                );
+                if !NT_SUCCESS(Status) {
+                    if Status == STATUS_NO_MORE_ENTRIES {
+                        Status = STATUS_SUCCESS;
+                    }
+                    break;
+                }
+
+                (*(*EnumBuffer).Buffer.add(i as usize)).RelativeId = Rid;
+
+                (*(*EnumBuffer).Buffer.add(i as usize)).Name.Length = NameLength as USHORT;
+                (*(*EnumBuffer).Buffer.add(i as usize)).Name.MaximumLength =
+                    (NameLength + core::mem::size_of::<u16>() as ULONG) as USHORT;
+
+                i += 1;
+                EnumIndex += 1;
+            }
+
+            break 'done;
         }
-    }
 
-    SampRegCloseKey(core::ptr::addr_of_mut!(NamesKeyHandle));
-    SampRegCloseKey(core::ptr::addr_of_mut!(UsersKeyHandle));
+        if NT_SUCCESS(Status) {
+            *EnumerationContext += EnumCount;
+            *Buffer = EnumBuffer;
+            *CountReturned = EnumCount;
+        } else {
+            *EnumerationContext = 0;
+            *Buffer = core::ptr::null_mut();
+            *CountReturned = 0;
 
-    if Status == STATUS_SUCCESS && MoreEntries != 0 {
-        Status = STATUS_MORE_ENTRIES;
-    }
+            if !EnumBuffer.is_null() {
+                if !(*EnumBuffer).Buffer.is_null() {
+                    if (*EnumBuffer).EntriesRead != 0 {
+                        i = 0;
+                        while i < (*EnumBuffer).EntriesRead {
+                            if !(*(*EnumBuffer).Buffer.add(i as usize)).Name.Buffer.is_null() {
+                                midl_user_free(
+                                    (*(*EnumBuffer).Buffer.add(i as usize)).Name.Buffer
+                                        as *mut core::ffi::c_void,
+                                );
+                            }
+                            i += 1;
+                        }
+                    }
 
-    RtlReleaseResource(core::ptr::addr_of_mut!(SampResource));
+                    midl_user_free((*EnumBuffer).Buffer as *mut core::ffi::c_void);
+                }
+
+                midl_user_free(EnumBuffer as *mut core::ffi::c_void);
+            }
+        }
+
+        SampRegCloseKey(core::ptr::addr_of_mut!(NamesKeyHandle));
+        SampRegCloseKey(core::ptr::addr_of_mut!(UsersKeyHandle));
+
+        if Status == STATUS_SUCCESS && MoreEntries != 0 {
+            Status = STATUS_MORE_ENTRIES;
+        }
+
+    });
 
     Status
 }
@@ -2882,144 +2886,144 @@ pub unsafe extern "system" fn SamrCreateAliasInDomain(
     let mut AliasObject: PSAM_DB_OBJECT = core::ptr::null_mut();
     let mut Sd: PSECURITY_DESCRIPTOR = core::ptr::null_mut();
     let mut SdSize: ULONG = 0;
-    let mut ulSize: ULONG;
-    let ulRid: ULONG;
+    let mut ulSize: ULONG = 0;
+    let mut ulRid: ULONG = 0;
     let mut szRid: [u16; 9] = [0; 9];
-    let mut Status: NTSTATUS;
+    let mut Status: NTSTATUS = 0;
 
     RtlMapGenericMask(&mut DesiredAccess, &raw mut AliasMapping);
 
-    RtlAcquireResourceExclusive(&raw mut SampResource, 1u8);
+    with_sam_exclusive(|| {
 
-    'done: loop {
-        Status = SampValidateDbObject(
-            DomainHandle,
-            SamDbDomainObject,
-            DOMAIN_CREATE_ALIAS,
-            &mut DomainObject,
-        );
-        if !NT_SUCCESS(Status) {
+        'done: loop {
+            Status = SampValidateDbObject(
+                DomainHandle,
+                SamDbDomainObject,
+                DOMAIN_CREATE_ALIAS,
+                &mut DomainObject,
+            );
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            Status = SampCheckAccountName(AccountName, 256);
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            // The RPC name carries no terminator (see ZName).
+            let zname = crate::samsrv::utils::ZName::new((*AccountName).Length, (*AccountName).Buffer);
+            if zname.is_null() {
+                Status = STATUS_INSUFFICIENT_RESOURCES;
+                break 'done;
+            }
+            Status = SampCheckAccountNameInDomain(DomainObject, zname.as_ptr());
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            Status = SampCreateAliasSD(&mut Sd, &mut SdSize);
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            ulSize = core::mem::size_of::<SAM_DOMAIN_FIXED_DATA>() as ULONG;
+            Status = SampGetObjectAttribute(
+                DomainObject,
+                w!("F").as_ptr() as LPWSTR,
+                core::ptr::null_mut(),
+                &mut FixedDomainData as *mut _ as PVOID,
+                &mut ulSize,
+            );
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            ulRid = FixedDomainData.NextRid;
+            FixedDomainData.NextRid += 1;
+
+            Status = SampSetObjectAttribute(
+                DomainObject,
+                w!("F").as_ptr() as LPWSTR,
+                REG_BINARY,
+                &mut FixedDomainData as *mut _ as PVOID,
+                ulSize,
+            );
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            swprintf(
+                szRid.as_mut_ptr(),
+                w!("%08lX").as_ptr() as LPWSTR,
+                ulRid,
+            );
+
+            Status = SampCreateDbObject(
+                DomainObject,
+                w!("Aliases").as_ptr() as LPWSTR,
+                szRid.as_mut_ptr(),
+                ulRid,
+                SamDbAliasObject,
+                DesiredAccess,
+                &mut AliasObject,
+            );
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            Status = SampSetAccountNameInDomain(
+                DomainObject,
+                w!("Aliases").as_ptr() as LPWSTR,
+                zname.as_ptr(),
+                ulRid,
+            );
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            Status = SampSetObjectAttributeString(
+                AliasObject,
+                w!("Name").as_ptr() as LPWSTR,
+                AccountName,
+            );
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            Status = SampSetObjectAttributeString(
+                AliasObject,
+                w!("Description").as_ptr() as LPWSTR,
+                core::ptr::null_mut(),
+            );
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            Status = SampSetObjectAttribute(
+                AliasObject,
+                w!("SecDesc").as_ptr() as LPWSTR,
+                REG_BINARY,
+                Sd,
+                SdSize,
+            );
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            if NT_SUCCESS(Status) {
+                *AliasHandle = AliasObject as SAMPR_HANDLE;
+                *RelativeId = ulRid;
+            }
+
             break 'done;
         }
 
-        Status = SampCheckAccountName(AccountName, 256);
-        if !NT_SUCCESS(Status) {
-            break 'done;
+        if !Sd.is_null() {
+            RtlFreeHeap(RtlGetProcessHeap(), 0, Sd);
         }
 
-        // The RPC name carries no terminator (see ZName).
-        let zname = crate::samsrv::utils::ZName::new((*AccountName).Length, (*AccountName).Buffer);
-        if zname.is_null() {
-            Status = STATUS_INSUFFICIENT_RESOURCES;
-            break 'done;
-        }
-        Status = SampCheckAccountNameInDomain(DomainObject, zname.as_ptr());
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        Status = SampCreateAliasSD(&mut Sd, &mut SdSize);
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        ulSize = core::mem::size_of::<SAM_DOMAIN_FIXED_DATA>() as ULONG;
-        Status = SampGetObjectAttribute(
-            DomainObject,
-            w!("F").as_ptr() as LPWSTR,
-            core::ptr::null_mut(),
-            &mut FixedDomainData as *mut _ as PVOID,
-            &mut ulSize,
-        );
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        ulRid = FixedDomainData.NextRid;
-        FixedDomainData.NextRid += 1;
-
-        Status = SampSetObjectAttribute(
-            DomainObject,
-            w!("F").as_ptr() as LPWSTR,
-            REG_BINARY,
-            &mut FixedDomainData as *mut _ as PVOID,
-            ulSize,
-        );
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        swprintf(
-            szRid.as_mut_ptr(),
-            w!("%08lX").as_ptr() as LPWSTR,
-            ulRid,
-        );
-
-        Status = SampCreateDbObject(
-            DomainObject,
-            w!("Aliases").as_ptr() as LPWSTR,
-            szRid.as_mut_ptr(),
-            ulRid,
-            SamDbAliasObject,
-            DesiredAccess,
-            &mut AliasObject,
-        );
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        Status = SampSetAccountNameInDomain(
-            DomainObject,
-            w!("Aliases").as_ptr() as LPWSTR,
-            zname.as_ptr(),
-            ulRid,
-        );
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        Status = SampSetObjectAttributeString(
-            AliasObject,
-            w!("Name").as_ptr() as LPWSTR,
-            AccountName,
-        );
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        Status = SampSetObjectAttributeString(
-            AliasObject,
-            w!("Description").as_ptr() as LPWSTR,
-            core::ptr::null_mut(),
-        );
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        Status = SampSetObjectAttribute(
-            AliasObject,
-            w!("SecDesc").as_ptr() as LPWSTR,
-            REG_BINARY,
-            Sd,
-            SdSize,
-        );
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        if NT_SUCCESS(Status) {
-            *AliasHandle = AliasObject as SAMPR_HANDLE;
-            *RelativeId = ulRid;
-        }
-
-        break 'done;
-    }
-
-    if !Sd.is_null() {
-        RtlFreeHeap(RtlGetProcessHeap(), 0, Sd);
-    }
-
-    RtlReleaseResource(&raw mut SampResource);
+    });
 
     Status
 }
@@ -3037,184 +3041,184 @@ pub unsafe extern "system" fn SamrEnumerateAliasesInDomain(
     let mut AliasesKeyHandle: HANDLE = core::ptr::null_mut();
     let mut NamesKeyHandle: HANDLE = core::ptr::null_mut();
     let mut AliasName: [WCHAR; 64] = [0; 64];
-    let mut EnumIndex: ULONG;
+    let mut EnumIndex: ULONG = 0;
     let mut EnumCount: ULONG = 0;
     let mut RequiredLength: ULONG = 0;
-    let mut NameLength: ULONG;
-    let mut DataLength: ULONG;
+    let mut NameLength: ULONG = 0;
+    let mut DataLength: ULONG = 0;
     let mut Rid: ULONG = 0;
-    let mut i: ULONG;
+    let mut i: ULONG = 0;
     let mut MoreEntries: BOOLEAN = 0u8;
-    let mut Status: NTSTATUS;
+    let mut Status: NTSTATUS = 0;
 
-    RtlAcquireResourceShared(&raw mut SampResource, 1u8);
+    with_sam_shared(|| {
 
-    'done: loop {
-        Status = SampValidateDbObject(
-            DomainHandle,
-            SamDbDomainObject,
-            DOMAIN_LIST_ACCOUNTS,
-            &mut DomainObject,
-        );
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        Status = SampRegOpenKey(
-            (*DomainObject).KeyHandle,
-            wstr!("Aliases"),
-            KEY_READ,
-            &mut AliasesKeyHandle,
-        );
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        Status = SampRegOpenKey(
-            AliasesKeyHandle,
-            wstr!("Names"),
-            KEY_READ,
-            &mut NamesKeyHandle,
-        );
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        EnumIndex = *EnumerationContext;
-
-        loop {
-            NameLength = (64 * core::mem::size_of::<WCHAR>()) as ULONG;
-            Status = SampRegEnumerateValue(
-                NamesKeyHandle,
-                EnumIndex,
-                AliasName.as_mut_ptr(),
-                &mut NameLength,
-                core::ptr::null_mut(),
-                core::ptr::null_mut(),
-                core::ptr::null_mut(),
+        'done: loop {
+            Status = SampValidateDbObject(
+                DomainHandle,
+                SamDbDomainObject,
+                DOMAIN_LIST_ACCOUNTS,
+                &mut DomainObject,
             );
             if !NT_SUCCESS(Status) {
-                if Status == STATUS_NO_MORE_ENTRIES {
-                    Status = STATUS_SUCCESS;
-                }
-                break;
+                break 'done;
             }
 
-            if (RequiredLength as usize
-                + NameLength as usize
-                + core::mem::size_of::<u16>()
-                + core::mem::size_of::<SAMPR_RID_ENUMERATION>())
-                > PreferedMaximumLength as usize
-            {
-                MoreEntries = 1u8;
-                break;
-            }
-
-            RequiredLength += NameLength
-                + core::mem::size_of::<u16>() as ULONG
-                + core::mem::size_of::<SAMPR_RID_ENUMERATION>() as ULONG;
-            EnumCount += 1;
-
-            EnumIndex += 1;
-        }
-
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        EnumBuffer = midl_user_allocate(core::mem::size_of::<SAMPR_ENUMERATION_BUFFER>() as SIZE_T)
-            as PSAMPR_ENUMERATION_BUFFER;
-        if EnumBuffer.is_null() {
-            Status = STATUS_INSUFFICIENT_RESOURCES;
-            break 'done;
-        }
-
-        (*EnumBuffer).EntriesRead = EnumCount;
-        if EnumCount == 0 {
-            Status = STATUS_NO_MORE_ENTRIES;
-            break 'done;
-        }
-
-        (*EnumBuffer).Buffer = midl_user_allocate(
-            (EnumCount as usize * core::mem::size_of::<SAMPR_RID_ENUMERATION>()) as SIZE_T,
-        ) as PSAMPR_RID_ENUMERATION;
-        if (*EnumBuffer).Buffer.is_null() {
-            Status = STATUS_INSUFFICIENT_RESOURCES;
-            break 'done;
-        }
-
-        EnumIndex = *EnumerationContext;
-        i = 0;
-        while i < EnumCount {
-            NameLength = (64 * core::mem::size_of::<WCHAR>()) as ULONG;
-            DataLength = core::mem::size_of::<ULONG>() as ULONG;
-            Status = SampRegEnumerateValue(
-                NamesKeyHandle,
-                EnumIndex,
-                AliasName.as_mut_ptr(),
-                &mut NameLength,
-                core::ptr::null_mut(),
-                core::ptr::addr_of_mut!(Rid) as PVOID,
-                &mut DataLength,
+            Status = SampRegOpenKey(
+                (*DomainObject).KeyHandle,
+                wstr!("Aliases"),
+                KEY_READ,
+                &mut AliasesKeyHandle,
             );
             if !NT_SUCCESS(Status) {
-                if Status == STATUS_NO_MORE_ENTRIES {
-                    Status = STATUS_SUCCESS;
-                }
-                break;
+                break 'done;
             }
 
-            (*(*EnumBuffer).Buffer.add(i as usize)).RelativeId = Rid;
-            (*(*EnumBuffer).Buffer.add(i as usize)).Name.Length = NameLength as USHORT;
-            (*(*EnumBuffer).Buffer.add(i as usize)).Name.MaximumLength =
-                (NameLength + core::mem::size_of::<u16>() as ULONG) as USHORT;
+            Status = SampRegOpenKey(
+                AliasesKeyHandle,
+                wstr!("Names"),
+                KEY_READ,
+                &mut NamesKeyHandle,
+            );
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
 
-            i += 1;
-            EnumIndex += 1;
-        }
+            EnumIndex = *EnumerationContext;
 
-        break 'done;
-    }
-
-    if NT_SUCCESS(Status) {
-        *EnumerationContext += EnumCount;
-        *Buffer = EnumBuffer;
-        *CountReturned = EnumCount;
-    } else {
-        *EnumerationContext = 0;
-        *Buffer = core::ptr::null_mut();
-        *CountReturned = 0;
-
-        if !EnumBuffer.is_null() {
-            if !(*EnumBuffer).Buffer.is_null() {
-                if (*EnumBuffer).EntriesRead != 0 {
-                    i = 0;
-                    while i < (*EnumBuffer).EntriesRead {
-                        if !(*(*EnumBuffer).Buffer.add(i as usize)).Name.Buffer.is_null() {
-                            midl_user_free(
-                                (*(*EnumBuffer).Buffer.add(i as usize)).Name.Buffer
-                                    as *mut core::ffi::c_void,
-                            );
-                        }
-                        i += 1;
+            loop {
+                NameLength = (64 * core::mem::size_of::<WCHAR>()) as ULONG;
+                Status = SampRegEnumerateValue(
+                    NamesKeyHandle,
+                    EnumIndex,
+                    AliasName.as_mut_ptr(),
+                    &mut NameLength,
+                    core::ptr::null_mut(),
+                    core::ptr::null_mut(),
+                    core::ptr::null_mut(),
+                );
+                if !NT_SUCCESS(Status) {
+                    if Status == STATUS_NO_MORE_ENTRIES {
+                        Status = STATUS_SUCCESS;
                     }
+                    break;
                 }
 
-                midl_user_free((*EnumBuffer).Buffer as *mut core::ffi::c_void);
+                if (RequiredLength as usize
+                    + NameLength as usize
+                    + core::mem::size_of::<u16>()
+                    + core::mem::size_of::<SAMPR_RID_ENUMERATION>())
+                    > PreferedMaximumLength as usize
+                {
+                    MoreEntries = 1u8;
+                    break;
+                }
+
+                RequiredLength += NameLength
+                    + core::mem::size_of::<u16>() as ULONG
+                    + core::mem::size_of::<SAMPR_RID_ENUMERATION>() as ULONG;
+                EnumCount += 1;
+
+                EnumIndex += 1;
             }
 
-            midl_user_free(EnumBuffer as *mut core::ffi::c_void);
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            EnumBuffer = midl_user_allocate(core::mem::size_of::<SAMPR_ENUMERATION_BUFFER>() as SIZE_T)
+                as PSAMPR_ENUMERATION_BUFFER;
+            if EnumBuffer.is_null() {
+                Status = STATUS_INSUFFICIENT_RESOURCES;
+                break 'done;
+            }
+
+            (*EnumBuffer).EntriesRead = EnumCount;
+            if EnumCount == 0 {
+                Status = STATUS_NO_MORE_ENTRIES;
+                break 'done;
+            }
+
+            (*EnumBuffer).Buffer = midl_user_allocate(
+                (EnumCount as usize * core::mem::size_of::<SAMPR_RID_ENUMERATION>()) as SIZE_T,
+            ) as PSAMPR_RID_ENUMERATION;
+            if (*EnumBuffer).Buffer.is_null() {
+                Status = STATUS_INSUFFICIENT_RESOURCES;
+                break 'done;
+            }
+
+            EnumIndex = *EnumerationContext;
+            i = 0;
+            while i < EnumCount {
+                NameLength = (64 * core::mem::size_of::<WCHAR>()) as ULONG;
+                DataLength = core::mem::size_of::<ULONG>() as ULONG;
+                Status = SampRegEnumerateValue(
+                    NamesKeyHandle,
+                    EnumIndex,
+                    AliasName.as_mut_ptr(),
+                    &mut NameLength,
+                    core::ptr::null_mut(),
+                    core::ptr::addr_of_mut!(Rid) as PVOID,
+                    &mut DataLength,
+                );
+                if !NT_SUCCESS(Status) {
+                    if Status == STATUS_NO_MORE_ENTRIES {
+                        Status = STATUS_SUCCESS;
+                    }
+                    break;
+                }
+
+                (*(*EnumBuffer).Buffer.add(i as usize)).RelativeId = Rid;
+                (*(*EnumBuffer).Buffer.add(i as usize)).Name.Length = NameLength as USHORT;
+                (*(*EnumBuffer).Buffer.add(i as usize)).Name.MaximumLength =
+                    (NameLength + core::mem::size_of::<u16>() as ULONG) as USHORT;
+
+                i += 1;
+                EnumIndex += 1;
+            }
+
+            break 'done;
         }
-    }
 
-    SampRegCloseKey(&mut NamesKeyHandle);
-    SampRegCloseKey(&mut AliasesKeyHandle);
+        if NT_SUCCESS(Status) {
+            *EnumerationContext += EnumCount;
+            *Buffer = EnumBuffer;
+            *CountReturned = EnumCount;
+        } else {
+            *EnumerationContext = 0;
+            *Buffer = core::ptr::null_mut();
+            *CountReturned = 0;
 
-    if Status == STATUS_SUCCESS && MoreEntries != 0 {
-        Status = STATUS_MORE_ENTRIES;
-    }
+            if !EnumBuffer.is_null() {
+                if !(*EnumBuffer).Buffer.is_null() {
+                    if (*EnumBuffer).EntriesRead != 0 {
+                        i = 0;
+                        while i < (*EnumBuffer).EntriesRead {
+                            if !(*(*EnumBuffer).Buffer.add(i as usize)).Name.Buffer.is_null() {
+                                midl_user_free(
+                                    (*(*EnumBuffer).Buffer.add(i as usize)).Name.Buffer
+                                        as *mut core::ffi::c_void,
+                                );
+                            }
+                            i += 1;
+                        }
+                    }
 
-    RtlReleaseResource(&raw mut SampResource);
+                    midl_user_free((*EnumBuffer).Buffer as *mut core::ffi::c_void);
+                }
+
+                midl_user_free(EnumBuffer as *mut core::ffi::c_void);
+            }
+        }
+
+        SampRegCloseKey(&mut NamesKeyHandle);
+        SampRegCloseKey(&mut AliasesKeyHandle);
+
+        if Status == STATUS_SUCCESS && MoreEntries != 0 {
+            Status = STATUS_MORE_ENTRIES;
+        }
+
+    });
 
     Status
 }
@@ -3233,152 +3237,152 @@ pub unsafe extern "system" fn SamrGetAliasMembership(
     let mut RidArray: PULONG = core::ptr::null_mut();
     let mut MaxSidCount: ULONG = 0;
     let mut ValueCount: ULONG = 0;
-    let mut DataLength: ULONG;
-    let mut i: ULONG;
-    let mut j: ULONG;
-    let mut RidIndex: ULONG;
-    let mut Status: NTSTATUS;
+    let mut DataLength: ULONG = 0;
+    let mut i: ULONG = 0;
+    let mut j: ULONG = 0;
+    let mut RidIndex: ULONG = 0;
+    let mut Status: NTSTATUS = 0;
     let mut NameBuffer: [WCHAR; 9] = [0; 9];
 
-    RtlAcquireResourceShared(core::ptr::addr_of_mut!(SampResource), 1u8);
+    with_sam_shared(|| {
 
-    'done: {
-        Status = SampValidateDbObject(
-            DomainHandle,
-            SamDbDomainObject,
-            DOMAIN_GET_ALIAS_MEMBERSHIP,
-            &mut DomainObject,
-        );
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        Status = SampRegOpenKey(
-            (*DomainObject).KeyHandle,
-            w!("Aliases").as_ptr() as LPCWSTR,
-            KEY_READ,
-            &mut AliasesKeyHandle,
-        );
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        Status = SampRegOpenKey(
-            AliasesKeyHandle,
-            w!("Members").as_ptr() as LPCWSTR,
-            KEY_READ,
-            &mut MembersKeyHandle,
-        );
-
-        if Status == STATUS_OBJECT_NAME_NOT_FOUND {
-            Status = STATUS_SUCCESS;
-            break 'done;
-        }
-
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        i = 0;
-        while i < (*SidArray).Count {
-            ConvertSidToStringSid((*(*SidArray).Sids.offset(i as isize)).SidPointer as PSID, &mut MemberSidString);
+        'done: {
+            Status = SampValidateDbObject(
+                DomainHandle,
+                SamDbDomainObject,
+                DOMAIN_GET_ALIAS_MEMBERSHIP,
+                &mut DomainObject,
+            );
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
 
             Status = SampRegOpenKey(
-                MembersKeyHandle,
-                MemberSidString,
+                (*DomainObject).KeyHandle,
+                w!("Aliases").as_ptr() as LPCWSTR,
                 KEY_READ,
-                &mut MemberKeyHandle,
+                &mut AliasesKeyHandle,
             );
-            if NT_SUCCESS(Status) {
-                Status = SampRegQueryKeyInfo(MemberKeyHandle, core::ptr::null_mut(), &mut ValueCount);
-                if NT_SUCCESS(Status) {
-                    MaxSidCount += ValueCount;
-                }
-
-                SampRegCloseKey(&mut MemberKeyHandle);
+            if !NT_SUCCESS(Status) {
+                break 'done;
             }
+
+            Status = SampRegOpenKey(
+                AliasesKeyHandle,
+                w!("Members").as_ptr() as LPCWSTR,
+                KEY_READ,
+                &mut MembersKeyHandle,
+            );
 
             if Status == STATUS_OBJECT_NAME_NOT_FOUND {
                 Status = STATUS_SUCCESS;
+                break 'done;
             }
 
-            LocalFree(MemberSidString as *mut core::ffi::c_void);
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
 
-            i += 1;
-        }
+            i = 0;
+            while i < (*SidArray).Count {
+                ConvertSidToStringSid((*(*SidArray).Sids.offset(i as isize)).SidPointer as PSID, &mut MemberSidString);
 
-        if MaxSidCount == 0 {
-            Status = STATUS_SUCCESS;
-            break 'done;
-        }
-
-        RidArray = midl_user_allocate(
-            (MaxSidCount as usize * core::mem::size_of::<ULONG>()) as SIZE_T,
-        ) as PULONG;
-        if RidArray.is_null() {
-            Status = STATUS_INSUFFICIENT_RESOURCES;
-            break 'done;
-        }
-
-        RidIndex = 0;
-        i = 0;
-        while i < (*SidArray).Count {
-            ConvertSidToStringSid((*(*SidArray).Sids.offset(i as isize)).SidPointer as PSID, &mut MemberSidString);
-
-            Status = SampRegOpenKey(
-                MembersKeyHandle,
-                MemberSidString,
-                KEY_READ,
-                &mut MemberKeyHandle,
-            );
-            if NT_SUCCESS(Status) {
-                Status = SampRegQueryKeyInfo(MemberKeyHandle, core::ptr::null_mut(), &mut ValueCount);
+                Status = SampRegOpenKey(
+                    MembersKeyHandle,
+                    MemberSidString,
+                    KEY_READ,
+                    &mut MemberKeyHandle,
+                );
                 if NT_SUCCESS(Status) {
-                    j = 0;
-                    while j < ValueCount {
-                        DataLength = 9 * core::mem::size_of::<WCHAR>() as ULONG;
-                        Status = SampRegEnumerateValue(
-                            MemberKeyHandle,
-                            j,
-                            NameBuffer.as_mut_ptr(),
-                            &mut DataLength,
-                            core::ptr::null_mut(),
-                            core::ptr::null_mut(),
-                            core::ptr::null_mut(),
-                        );
-                        if NT_SUCCESS(Status) {
-                            *RidArray.offset(RidIndex as isize) =
-                                wcstoul(NameBuffer.as_ptr(), core::ptr::null_mut(), 16);
-                            RidIndex += 1;
-                        }
-                        j += 1;
+                    Status = SampRegQueryKeyInfo(MemberKeyHandle, core::ptr::null_mut(), &mut ValueCount);
+                    if NT_SUCCESS(Status) {
+                        MaxSidCount += ValueCount;
                     }
+
+                    SampRegCloseKey(&mut MemberKeyHandle);
                 }
 
-                SampRegCloseKey(&mut MemberKeyHandle);
+                if Status == STATUS_OBJECT_NAME_NOT_FOUND {
+                    Status = STATUS_SUCCESS;
+                }
+
+                LocalFree(MemberSidString as *mut core::ffi::c_void);
+
+                i += 1;
             }
 
-            if Status == STATUS_OBJECT_NAME_NOT_FOUND {
+            if MaxSidCount == 0 {
                 Status = STATUS_SUCCESS;
+                break 'done;
             }
 
-            LocalFree(MemberSidString as *mut core::ffi::c_void);
+            RidArray = midl_user_allocate(
+                (MaxSidCount as usize * core::mem::size_of::<ULONG>()) as SIZE_T,
+            ) as PULONG;
+            if RidArray.is_null() {
+                Status = STATUS_INSUFFICIENT_RESOURCES;
+                break 'done;
+            }
 
-            i += 1;
+            RidIndex = 0;
+            i = 0;
+            while i < (*SidArray).Count {
+                ConvertSidToStringSid((*(*SidArray).Sids.offset(i as isize)).SidPointer as PSID, &mut MemberSidString);
+
+                Status = SampRegOpenKey(
+                    MembersKeyHandle,
+                    MemberSidString,
+                    KEY_READ,
+                    &mut MemberKeyHandle,
+                );
+                if NT_SUCCESS(Status) {
+                    Status = SampRegQueryKeyInfo(MemberKeyHandle, core::ptr::null_mut(), &mut ValueCount);
+                    if NT_SUCCESS(Status) {
+                        j = 0;
+                        while j < ValueCount {
+                            DataLength = 9 * core::mem::size_of::<WCHAR>() as ULONG;
+                            Status = SampRegEnumerateValue(
+                                MemberKeyHandle,
+                                j,
+                                NameBuffer.as_mut_ptr(),
+                                &mut DataLength,
+                                core::ptr::null_mut(),
+                                core::ptr::null_mut(),
+                                core::ptr::null_mut(),
+                            );
+                            if NT_SUCCESS(Status) {
+                                *RidArray.offset(RidIndex as isize) =
+                                    wcstoul(NameBuffer.as_ptr(), core::ptr::null_mut(), 16);
+                                RidIndex += 1;
+                            }
+                            j += 1;
+                        }
+                    }
+
+                    SampRegCloseKey(&mut MemberKeyHandle);
+                }
+
+                if Status == STATUS_OBJECT_NAME_NOT_FOUND {
+                    Status = STATUS_SUCCESS;
+                }
+
+                LocalFree(MemberSidString as *mut core::ffi::c_void);
+
+                i += 1;
+            }
         }
-    }
 
-    SampRegCloseKey(&mut MembersKeyHandle);
-    SampRegCloseKey(&mut AliasesKeyHandle);
+        SampRegCloseKey(&mut MembersKeyHandle);
+        SampRegCloseKey(&mut AliasesKeyHandle);
 
-    if NT_SUCCESS(Status) {
-        (*Membership).Count = MaxSidCount;
-        (*Membership).Element = RidArray;
-    } else if !RidArray.is_null() {
-        midl_user_free(RidArray as *mut core::ffi::c_void);
-    }
+        if NT_SUCCESS(Status) {
+            (*Membership).Count = MaxSidCount;
+            (*Membership).Element = RidArray;
+        } else if !RidArray.is_null() {
+            midl_user_free(RidArray as *mut core::ffi::c_void);
+        }
 
-    RtlReleaseResource(core::ptr::addr_of_mut!(SampResource));
+    });
 
     Status
 }
@@ -3395,219 +3399,219 @@ pub unsafe extern "system" fn SamrLookupNamesInDomain(
     let mut AccountsKeyHandle: HANDLE = core::ptr::null_mut();
     let mut NamesKeyHandle: HANDLE = core::ptr::null_mut();
     let mut MappedCount: ULONG = 0;
-    let mut DataLength: ULONG;
-    let mut i: ULONG;
-    let mut RelativeId: ULONG;
-    let mut Status: NTSTATUS;
+    let mut DataLength: ULONG = 0;
+    let mut i: ULONG = 0;
+    let mut RelativeId: ULONG = 0;
+    let mut Status: NTSTATUS = 0;
 
-    RtlAcquireResourceShared(&raw mut SampResource, 1u8);
+    with_sam_shared(|| {
 
-    Status = SampValidateDbObject(
-        DomainHandle,
-        SamDbDomainObject,
-        DOMAIN_LOOKUP,
-        &mut DomainObject,
-    );
+        Status = SampValidateDbObject(
+            DomainHandle,
+            SamDbDomainObject,
+            DOMAIN_LOOKUP,
+            &mut DomainObject,
+        );
 
-    'done: {
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
+        'done: {
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
 
-        (*RelativeIds).Count = 0;
-        (*Use).Count = 0;
+            (*RelativeIds).Count = 0;
+            (*Use).Count = 0;
 
-        if Count == 0 {
-            Status = STATUS_SUCCESS;
-            break 'done;
-        }
+            if Count == 0 {
+                Status = STATUS_SUCCESS;
+                break 'done;
+            }
 
-        (*RelativeIds).Element = midl_user_allocate(
-            (Count as usize * core::mem::size_of::<ULONG>()) as SIZE_T,
-        ) as *mut ULONG;
-        if (*RelativeIds).Element.is_null() {
-            Status = STATUS_INSUFFICIENT_RESOURCES;
-            break 'done;
-        }
-
-        (*Use).Element = midl_user_allocate(
-            (Count as usize * core::mem::size_of::<ULONG>()) as SIZE_T,
-        ) as *mut ULONG;
-        if (*Use).Element.is_null() {
-            Status = STATUS_INSUFFICIENT_RESOURCES;
-            break 'done;
-        }
-
-        (*RelativeIds).Count = Count;
-        (*Use).Count = Count;
-
-        i = 0;
-        while i < Count {
-            RelativeId = 0;
-            // The RPC name carries no terminator (see ZName).
-            let zname = crate::samsrv::utils::ZName::new((*Names.add(i as usize)).Length, (*Names.add(i as usize)).Buffer);
-            if zname.is_null() {
+            (*RelativeIds).Element = midl_user_allocate(
+                (Count as usize * core::mem::size_of::<ULONG>()) as SIZE_T,
+            ) as *mut ULONG;
+            if (*RelativeIds).Element.is_null() {
                 Status = STATUS_INSUFFICIENT_RESOURCES;
-                break;
+                break 'done;
             }
 
-            Status = SampRegOpenKey(
-                (*DomainObject).KeyHandle,
-                wstr!("Aliases"),
-                KEY_READ,
-                &mut AccountsKeyHandle,
-            );
-            if NT_SUCCESS(Status) {
-                Status = SampRegOpenKey(
-                    AccountsKeyHandle,
-                    wstr!("Names"),
-                    KEY_READ,
-                    &mut NamesKeyHandle,
-                );
-                if NT_SUCCESS(Status) {
-                    DataLength = core::mem::size_of::<ULONG>() as ULONG;
-                    Status = SampRegQueryValue(
-                        NamesKeyHandle,
-                        zname.as_ptr(),
-                        core::ptr::null_mut(),
-                        &mut RelativeId as *mut ULONG as *mut core::ffi::c_void,
-                        &mut DataLength,
-                    );
+            (*Use).Element = midl_user_allocate(
+                (Count as usize * core::mem::size_of::<ULONG>()) as SIZE_T,
+            ) as *mut ULONG;
+            if (*Use).Element.is_null() {
+                Status = STATUS_INSUFFICIENT_RESOURCES;
+                break 'done;
+            }
 
-                    SampRegCloseKey(&mut NamesKeyHandle);
+            (*RelativeIds).Count = Count;
+            (*Use).Count = Count;
+
+            i = 0;
+            while i < Count {
+                RelativeId = 0;
+                // The RPC name carries no terminator (see ZName).
+                let zname = crate::samsrv::utils::ZName::new((*Names.add(i as usize)).Length, (*Names.add(i as usize)).Buffer);
+                if zname.is_null() {
+                    Status = STATUS_INSUFFICIENT_RESOURCES;
+                    break;
                 }
 
-                SampRegCloseKey(&mut AccountsKeyHandle);
-            }
-
-            if !NT_SUCCESS(Status) && Status != STATUS_OBJECT_NAME_NOT_FOUND {
-                break;
-            }
-
-            if NT_SUCCESS(Status) && RelativeId != 0 {
-                *(*RelativeIds).Element.add(i as usize) = RelativeId;
-                *(*Use).Element.add(i as usize) = SidTypeAlias as ULONG;
-                MappedCount += 1;
-                i += 1;
-                continue;
-            }
-
-            Status = SampRegOpenKey(
-                (*DomainObject).KeyHandle,
-                wstr!("Groups"),
-                KEY_READ,
-                &mut AccountsKeyHandle,
-            );
-            if NT_SUCCESS(Status) {
                 Status = SampRegOpenKey(
-                    AccountsKeyHandle,
-                    wstr!("Names"),
+                    (*DomainObject).KeyHandle,
+                    wstr!("Aliases"),
                     KEY_READ,
-                    &mut NamesKeyHandle,
+                    &mut AccountsKeyHandle,
                 );
                 if NT_SUCCESS(Status) {
-                    DataLength = core::mem::size_of::<ULONG>() as ULONG;
-                    Status = SampRegQueryValue(
-                        NamesKeyHandle,
-                        zname.as_ptr(),
-                        core::ptr::null_mut(),
-                        &mut RelativeId as *mut ULONG as *mut core::ffi::c_void,
-                        &mut DataLength,
+                    Status = SampRegOpenKey(
+                        AccountsKeyHandle,
+                        wstr!("Names"),
+                        KEY_READ,
+                        &mut NamesKeyHandle,
                     );
+                    if NT_SUCCESS(Status) {
+                        DataLength = core::mem::size_of::<ULONG>() as ULONG;
+                        Status = SampRegQueryValue(
+                            NamesKeyHandle,
+                            zname.as_ptr(),
+                            core::ptr::null_mut(),
+                            &mut RelativeId as *mut ULONG as *mut core::ffi::c_void,
+                            &mut DataLength,
+                        );
 
-                    SampRegCloseKey(&mut NamesKeyHandle);
+                        SampRegCloseKey(&mut NamesKeyHandle);
+                    }
+
+                    SampRegCloseKey(&mut AccountsKeyHandle);
                 }
 
-                SampRegCloseKey(&mut AccountsKeyHandle);
-            }
+                if !NT_SUCCESS(Status) && Status != STATUS_OBJECT_NAME_NOT_FOUND {
+                    break;
+                }
 
-            if !NT_SUCCESS(Status) && Status != STATUS_OBJECT_NAME_NOT_FOUND {
-                break;
-            }
+                if NT_SUCCESS(Status) && RelativeId != 0 {
+                    *(*RelativeIds).Element.add(i as usize) = RelativeId;
+                    *(*Use).Element.add(i as usize) = SidTypeAlias as ULONG;
+                    MappedCount += 1;
+                    i += 1;
+                    continue;
+                }
 
-            if NT_SUCCESS(Status) && RelativeId != 0 {
-                *(*RelativeIds).Element.add(i as usize) = RelativeId;
-                *(*Use).Element.add(i as usize) = SidTypeGroup as ULONG;
-                MappedCount += 1;
-                i += 1;
-                continue;
-            }
-
-            Status = SampRegOpenKey(
-                (*DomainObject).KeyHandle,
-                wstr!("Users"),
-                KEY_READ,
-                &mut AccountsKeyHandle,
-            );
-            if NT_SUCCESS(Status) {
                 Status = SampRegOpenKey(
-                    AccountsKeyHandle,
-                    wstr!("Names"),
+                    (*DomainObject).KeyHandle,
+                    wstr!("Groups"),
                     KEY_READ,
-                    &mut NamesKeyHandle,
+                    &mut AccountsKeyHandle,
                 );
                 if NT_SUCCESS(Status) {
-                    DataLength = core::mem::size_of::<ULONG>() as ULONG;
-                    Status = SampRegQueryValue(
-                        NamesKeyHandle,
-                        zname.as_ptr(),
-                        core::ptr::null_mut(),
-                        &mut RelativeId as *mut ULONG as *mut core::ffi::c_void,
-                        &mut DataLength,
+                    Status = SampRegOpenKey(
+                        AccountsKeyHandle,
+                        wstr!("Names"),
+                        KEY_READ,
+                        &mut NamesKeyHandle,
                     );
+                    if NT_SUCCESS(Status) {
+                        DataLength = core::mem::size_of::<ULONG>() as ULONG;
+                        Status = SampRegQueryValue(
+                            NamesKeyHandle,
+                            zname.as_ptr(),
+                            core::ptr::null_mut(),
+                            &mut RelativeId as *mut ULONG as *mut core::ffi::c_void,
+                            &mut DataLength,
+                        );
 
-                    SampRegCloseKey(&mut NamesKeyHandle);
+                        SampRegCloseKey(&mut NamesKeyHandle);
+                    }
+
+                    SampRegCloseKey(&mut AccountsKeyHandle);
                 }
 
-                SampRegCloseKey(&mut AccountsKeyHandle);
-            }
+                if !NT_SUCCESS(Status) && Status != STATUS_OBJECT_NAME_NOT_FOUND {
+                    break;
+                }
 
-            if !NT_SUCCESS(Status) && Status != STATUS_OBJECT_NAME_NOT_FOUND {
-                break;
-            }
+                if NT_SUCCESS(Status) && RelativeId != 0 {
+                    *(*RelativeIds).Element.add(i as usize) = RelativeId;
+                    *(*Use).Element.add(i as usize) = SidTypeGroup as ULONG;
+                    MappedCount += 1;
+                    i += 1;
+                    continue;
+                }
 
-            if NT_SUCCESS(Status) && RelativeId != 0 {
-                *(*RelativeIds).Element.add(i as usize) = RelativeId;
-                *(*Use).Element.add(i as usize) = SidTypeUser as ULONG;
-                MappedCount += 1;
+                Status = SampRegOpenKey(
+                    (*DomainObject).KeyHandle,
+                    wstr!("Users"),
+                    KEY_READ,
+                    &mut AccountsKeyHandle,
+                );
+                if NT_SUCCESS(Status) {
+                    Status = SampRegOpenKey(
+                        AccountsKeyHandle,
+                        wstr!("Names"),
+                        KEY_READ,
+                        &mut NamesKeyHandle,
+                    );
+                    if NT_SUCCESS(Status) {
+                        DataLength = core::mem::size_of::<ULONG>() as ULONG;
+                        Status = SampRegQueryValue(
+                            NamesKeyHandle,
+                            zname.as_ptr(),
+                            core::ptr::null_mut(),
+                            &mut RelativeId as *mut ULONG as *mut core::ffi::c_void,
+                            &mut DataLength,
+                        );
+
+                        SampRegCloseKey(&mut NamesKeyHandle);
+                    }
+
+                    SampRegCloseKey(&mut AccountsKeyHandle);
+                }
+
+                if !NT_SUCCESS(Status) && Status != STATUS_OBJECT_NAME_NOT_FOUND {
+                    break;
+                }
+
+                if NT_SUCCESS(Status) && RelativeId != 0 {
+                    *(*RelativeIds).Element.add(i as usize) = RelativeId;
+                    *(*Use).Element.add(i as usize) = SidTypeUser as ULONG;
+                    MappedCount += 1;
+                    i += 1;
+                    continue;
+                }
+
+                *(*RelativeIds).Element.add(i as usize) = 0;
+                *(*Use).Element.add(i as usize) = SidTypeUnknown as ULONG;
+
                 i += 1;
-                continue;
+            }
+        }
+
+        if Status == STATUS_OBJECT_NAME_NOT_FOUND {
+            Status = STATUS_SUCCESS;
+        }
+
+        if NT_SUCCESS(Status) {
+            if MappedCount == 0 {
+                Status = STATUS_NONE_MAPPED;
+            } else if MappedCount < Count {
+                Status = STATUS_SOME_NOT_MAPPED;
+            }
+        } else {
+            if !(*RelativeIds).Element.is_null() {
+                midl_user_free((*RelativeIds).Element as *mut core::ffi::c_void);
+                (*RelativeIds).Element = core::ptr::null_mut();
             }
 
-            *(*RelativeIds).Element.add(i as usize) = 0;
-            *(*Use).Element.add(i as usize) = SidTypeUnknown as ULONG;
+            (*RelativeIds).Count = 0;
 
-            i += 1;
-        }
-    }
+            if !(*Use).Element.is_null() {
+                midl_user_free((*Use).Element as *mut core::ffi::c_void);
+                (*Use).Element = core::ptr::null_mut();
+            }
 
-    if Status == STATUS_OBJECT_NAME_NOT_FOUND {
-        Status = STATUS_SUCCESS;
-    }
-
-    if NT_SUCCESS(Status) {
-        if MappedCount == 0 {
-            Status = STATUS_NONE_MAPPED;
-        } else if MappedCount < Count {
-            Status = STATUS_SOME_NOT_MAPPED;
-        }
-    } else {
-        if !(*RelativeIds).Element.is_null() {
-            midl_user_free((*RelativeIds).Element as *mut core::ffi::c_void);
-            (*RelativeIds).Element = core::ptr::null_mut();
+            (*Use).Count = 0;
         }
 
-        (*RelativeIds).Count = 0;
-
-        if !(*Use).Element.is_null() {
-            midl_user_free((*Use).Element as *mut core::ffi::c_void);
-            (*Use).Element = core::ptr::null_mut();
-        }
-
-        (*Use).Count = 0;
-    }
-
-    RtlReleaseResource(&raw mut SampResource);
+    });
 
     Status
 }
@@ -3625,9 +3629,9 @@ pub unsafe extern "system" fn SamrLookupIdsInDomain(
     let mut AccountsKeyHandle: HANDLE = core::ptr::null_mut();
     let mut AccountKeyHandle: HANDLE = core::ptr::null_mut();
     let mut MappedCount: ULONG = 0;
-    let mut DataLength: ULONG;
-    let mut i: ULONG;
-    let mut Status: NTSTATUS;
+    let mut DataLength: ULONG = 0;
+    let mut i: ULONG = 0;
+    let mut Status: NTSTATUS = 0;
 
     TRACE!(
         b"SamrLookupIdsInDomain(%p %lu %p %p %p)\n\0".as_ptr() as *const i8,
@@ -3638,299 +3642,299 @@ pub unsafe extern "system" fn SamrLookupIdsInDomain(
         Use,
     );
 
-    RtlAcquireResourceShared(&raw mut SampResource, 1u8);
+    with_sam_shared(|| {
 
-    'done: loop {
-        Status = SampValidateDbObject(
-            DomainHandle,
-            SamDbDomainObject,
-            DOMAIN_LOOKUP,
-            &mut DomainObject,
-        );
-        if !NT_SUCCESS(Status) {
-            TRACE!(b"failed with status 0x%08lx\n\0".as_ptr() as *const i8, Status);
-            break 'done;
-        }
-
-        (*Names).Count = 0;
-        (*Use).Count = 0;
-
-        if Count == 0 {
-            Status = STATUS_SUCCESS;
-            break 'done;
-        }
-
-        (*Names).Element = midl_user_allocate(
-            (Count as usize * core::mem::size_of::<RPC_UNICODE_STRING>()) as SIZE_T,
-        ) as *mut RPC_UNICODE_STRING;
-        if (*Names).Element.is_null() {
-            Status = STATUS_INSUFFICIENT_RESOURCES;
-            break 'done;
-        }
-
-        (*Use).Element = midl_user_allocate(
-            (Count as usize * core::mem::size_of::<ULONG>()) as SIZE_T,
-        ) as *mut ULONG;
-        if (*Use).Element.is_null() {
-            Status = STATUS_INSUFFICIENT_RESOURCES;
-            break 'done;
-        }
-
-        (*Names).Count = Count;
-        (*Use).Count = Count;
-
-        i = 0;
-        while i < Count {
-            TRACE!(b"RID: %lu\n\0".as_ptr() as *const i8, *RelativeIds.add(i as usize));
-
-            // C: swprintf(RidString, L"%08lX", RelativeIds[i]) — the previous two
-            // attempts here were an ANSI-as-wide literal and an UNTERMINATED [u16; 5]
-            swprintf(
-                RidString.as_mut_ptr(),
-                w!("%08lX").as_ptr(),
-                *RelativeIds.add(i as usize),
+        'done: loop {
+            Status = SampValidateDbObject(
+                DomainHandle,
+                SamDbDomainObject,
+                DOMAIN_LOOKUP,
+                &mut DomainObject,
             );
-
-            let elem = (*Names).Element.add(i as usize);
-
-            /* Lookup aliases */
-            let aliases: [u16; 8] = [0x41, 0x6c, 0x69, 0x61, 0x73, 0x65, 0x73, 0];
-            Status = SampRegOpenKey(
-                (*DomainObject).KeyHandle,
-                aliases.as_ptr(),
-                KEY_READ,
-                &mut AccountsKeyHandle,
-            );
-            if NT_SUCCESS(Status) {
-                Status = SampRegOpenKey(
-                    AccountsKeyHandle,
-                    RidString.as_ptr(),
-                    KEY_READ,
-                    &mut AccountKeyHandle,
-                );
-                if NT_SUCCESS(Status) {
-                    let name_val: [u16; 5] = [0x4e, 0x61, 0x6d, 0x65, 0];
-                    DataLength = 0;
-                    Status = SampRegQueryValue(
-                        AccountKeyHandle,
-                        name_val.as_ptr(),
-                        core::ptr::null_mut(),
-                        core::ptr::null_mut(),
-                        &mut DataLength,
-                    );
-                    if NT_SUCCESS(Status) {
-                        (*elem).Buffer = midl_user_allocate(DataLength as SIZE_T) as *mut u16;
-                        if (*elem).Buffer.is_null() {
-                            Status = STATUS_INSUFFICIENT_RESOURCES;
-                        }
-
-                        if NT_SUCCESS(Status) {
-                            (*elem).MaximumLength = DataLength as USHORT;
-                            (*elem).Length =
-                                (DataLength - core::mem::size_of::<WCHAR>() as ULONG) as USHORT;
-
-                            Status = SampRegQueryValue(
-                                AccountKeyHandle,
-                                name_val.as_ptr(),
-                                core::ptr::null_mut(),
-                                (*elem).Buffer as *mut core::ffi::c_void,
-                                &mut DataLength,
-                            );
-                        }
-                    }
-
-                    SampRegCloseKey(&mut AccountKeyHandle);
-                }
-
-                SampRegCloseKey(&mut AccountsKeyHandle);
+            if !NT_SUCCESS(Status) {
+                TRACE!(b"failed with status 0x%08lx\n\0".as_ptr() as *const i8, Status);
+                break 'done;
             }
 
-            if !NT_SUCCESS(Status) && Status != STATUS_OBJECT_NAME_NOT_FOUND {
-                break;
+            (*Names).Count = 0;
+            (*Use).Count = 0;
+
+            if Count == 0 {
+                Status = STATUS_SUCCESS;
+                break 'done;
             }
 
-            if NT_SUCCESS(Status) && !(*elem).Buffer.is_null() {
-                TRACE!(b"Name: %S\n\0".as_ptr() as *const i8, (*elem).Buffer);
-                *(*Use).Element.add(i as usize) = SidTypeAlias as ULONG;
-                MappedCount += 1;
-                i += 1;
-                continue;
+            (*Names).Element = midl_user_allocate(
+                (Count as usize * core::mem::size_of::<RPC_UNICODE_STRING>()) as SIZE_T,
+            ) as *mut RPC_UNICODE_STRING;
+            if (*Names).Element.is_null() {
+                Status = STATUS_INSUFFICIENT_RESOURCES;
+                break 'done;
             }
 
-            /* Lookup groups */
-            let groups: [u16; 7] = [0x47, 0x72, 0x6f, 0x75, 0x70, 0x73, 0];
-            Status = SampRegOpenKey(
-                (*DomainObject).KeyHandle,
-                groups.as_ptr(),
-                KEY_READ,
-                &mut AccountsKeyHandle,
-            );
-            if NT_SUCCESS(Status) {
-                Status = SampRegOpenKey(
-                    AccountsKeyHandle,
-                    RidString.as_ptr(),
-                    KEY_READ,
-                    &mut AccountKeyHandle,
-                );
-                if NT_SUCCESS(Status) {
-                    let name_val: [u16; 5] = [0x4e, 0x61, 0x6d, 0x65, 0];
-                    DataLength = 0;
-                    Status = SampRegQueryValue(
-                        AccountKeyHandle,
-                        name_val.as_ptr(),
-                        core::ptr::null_mut(),
-                        core::ptr::null_mut(),
-                        &mut DataLength,
-                    );
-                    if NT_SUCCESS(Status) {
-                        (*elem).Buffer = midl_user_allocate(DataLength as SIZE_T) as *mut u16;
-                        if (*elem).Buffer.is_null() {
-                            Status = STATUS_INSUFFICIENT_RESOURCES;
-                        }
-
-                        if NT_SUCCESS(Status) {
-                            (*elem).MaximumLength = DataLength as USHORT;
-                            (*elem).Length =
-                                (DataLength - core::mem::size_of::<WCHAR>() as ULONG) as USHORT;
-
-                            Status = SampRegQueryValue(
-                                AccountKeyHandle,
-                                name_val.as_ptr(),
-                                core::ptr::null_mut(),
-                                (*elem).Buffer as *mut core::ffi::c_void,
-                                &mut DataLength,
-                            );
-                        }
-                    }
-
-                    SampRegCloseKey(&mut AccountKeyHandle);
-                }
-
-                SampRegCloseKey(&mut AccountsKeyHandle);
+            (*Use).Element = midl_user_allocate(
+                (Count as usize * core::mem::size_of::<ULONG>()) as SIZE_T,
+            ) as *mut ULONG;
+            if (*Use).Element.is_null() {
+                Status = STATUS_INSUFFICIENT_RESOURCES;
+                break 'done;
             }
 
-            if !NT_SUCCESS(Status) && Status != STATUS_OBJECT_NAME_NOT_FOUND {
-                break;
-            }
+            (*Names).Count = Count;
+            (*Use).Count = Count;
 
-            if NT_SUCCESS(Status) && !(*elem).Buffer.is_null() {
-                TRACE!(b"Name: %S\n\0".as_ptr() as *const i8, (*elem).Buffer);
-                *(*Use).Element.add(i as usize) = SidTypeGroup as ULONG;
-                MappedCount += 1;
-                i += 1;
-                continue;
-            }
-
-            /* Lookup users */
-            let users: [u16; 6] = [0x55, 0x73, 0x65, 0x72, 0x73, 0];
-            Status = SampRegOpenKey(
-                (*DomainObject).KeyHandle,
-                users.as_ptr(),
-                KEY_READ,
-                &mut AccountsKeyHandle,
-            );
-            if NT_SUCCESS(Status) {
-                Status = SampRegOpenKey(
-                    AccountsKeyHandle,
-                    RidString.as_ptr(),
-                    KEY_READ,
-                    &mut AccountKeyHandle,
-                );
-                if NT_SUCCESS(Status) {
-                    let name_val: [u16; 5] = [0x4e, 0x61, 0x6d, 0x65, 0];
-                    DataLength = 0;
-                    Status = SampRegQueryValue(
-                        AccountKeyHandle,
-                        name_val.as_ptr(),
-                        core::ptr::null_mut(),
-                        core::ptr::null_mut(),
-                        &mut DataLength,
-                    );
-                    if NT_SUCCESS(Status) {
-                        TRACE!(b"DataLength: %lu\n\0".as_ptr() as *const i8, DataLength);
-
-                        (*elem).Buffer = midl_user_allocate(DataLength as SIZE_T) as *mut u16;
-                        if (*elem).Buffer.is_null() {
-                            Status = STATUS_INSUFFICIENT_RESOURCES;
-                        }
-
-                        if NT_SUCCESS(Status) {
-                            (*elem).MaximumLength = DataLength as USHORT;
-                            (*elem).Length =
-                                (DataLength - core::mem::size_of::<WCHAR>() as ULONG) as USHORT;
-
-                            Status = SampRegQueryValue(
-                                AccountKeyHandle,
-                                name_val.as_ptr(),
-                                core::ptr::null_mut(),
-                                (*elem).Buffer as *mut core::ffi::c_void,
-                                &mut DataLength,
-                            );
-                        }
-                    }
-
-                    SampRegCloseKey(&mut AccountKeyHandle);
-                }
-
-                SampRegCloseKey(&mut AccountsKeyHandle);
-            }
-
-            if !NT_SUCCESS(Status) && Status != STATUS_OBJECT_NAME_NOT_FOUND {
-                break;
-            }
-
-            if NT_SUCCESS(Status) && !(*elem).Buffer.is_null() {
-                TRACE!(b"Name: %S\n\0".as_ptr() as *const i8, (*elem).Buffer);
-                *(*Use).Element.add(i as usize) = SidTypeUser as ULONG;
-                MappedCount += 1;
-                i += 1;
-                continue;
-            }
-
-            *(*Use).Element.add(i as usize) = SidTypeUnknown as ULONG;
-
-            i += 1;
-        }
-
-        break 'done;
-    }
-
-    if Status == STATUS_OBJECT_NAME_NOT_FOUND {
-        Status = STATUS_SUCCESS;
-    }
-
-    if NT_SUCCESS(Status) {
-        if MappedCount == 0 {
-            Status = STATUS_NONE_MAPPED;
-        } else if MappedCount < Count {
-            Status = STATUS_SOME_NOT_MAPPED;
-        }
-    } else {
-        if !(*Names).Element.is_null() {
             i = 0;
             while i < Count {
+                TRACE!(b"RID: %lu\n\0".as_ptr() as *const i8, *RelativeIds.add(i as usize));
+
+                // C: swprintf(RidString, L"%08lX", RelativeIds[i]) — the previous two
+                // attempts here were an ANSI-as-wide literal and an UNTERMINATED [u16; 5]
+                swprintf(
+                    RidString.as_mut_ptr(),
+                    w!("%08lX").as_ptr(),
+                    *RelativeIds.add(i as usize),
+                );
+
                 let elem = (*Names).Element.add(i as usize);
-                if !(*elem).Buffer.is_null() {
-                    midl_user_free((*elem).Buffer as *mut core::ffi::c_void);
+
+                /* Lookup aliases */
+                let aliases: [u16; 8] = [0x41, 0x6c, 0x69, 0x61, 0x73, 0x65, 0x73, 0];
+                Status = SampRegOpenKey(
+                    (*DomainObject).KeyHandle,
+                    aliases.as_ptr(),
+                    KEY_READ,
+                    &mut AccountsKeyHandle,
+                );
+                if NT_SUCCESS(Status) {
+                    Status = SampRegOpenKey(
+                        AccountsKeyHandle,
+                        RidString.as_ptr(),
+                        KEY_READ,
+                        &mut AccountKeyHandle,
+                    );
+                    if NT_SUCCESS(Status) {
+                        let name_val: [u16; 5] = [0x4e, 0x61, 0x6d, 0x65, 0];
+                        DataLength = 0;
+                        Status = SampRegQueryValue(
+                            AccountKeyHandle,
+                            name_val.as_ptr(),
+                            core::ptr::null_mut(),
+                            core::ptr::null_mut(),
+                            &mut DataLength,
+                        );
+                        if NT_SUCCESS(Status) {
+                            (*elem).Buffer = midl_user_allocate(DataLength as SIZE_T) as *mut u16;
+                            if (*elem).Buffer.is_null() {
+                                Status = STATUS_INSUFFICIENT_RESOURCES;
+                            }
+
+                            if NT_SUCCESS(Status) {
+                                (*elem).MaximumLength = DataLength as USHORT;
+                                (*elem).Length =
+                                    (DataLength - core::mem::size_of::<WCHAR>() as ULONG) as USHORT;
+
+                                Status = SampRegQueryValue(
+                                    AccountKeyHandle,
+                                    name_val.as_ptr(),
+                                    core::ptr::null_mut(),
+                                    (*elem).Buffer as *mut core::ffi::c_void,
+                                    &mut DataLength,
+                                );
+                            }
+                        }
+
+                        SampRegCloseKey(&mut AccountKeyHandle);
+                    }
+
+                    SampRegCloseKey(&mut AccountsKeyHandle);
                 }
+
+                if !NT_SUCCESS(Status) && Status != STATUS_OBJECT_NAME_NOT_FOUND {
+                    break;
+                }
+
+                if NT_SUCCESS(Status) && !(*elem).Buffer.is_null() {
+                    TRACE!(b"Name: %S\n\0".as_ptr() as *const i8, (*elem).Buffer);
+                    *(*Use).Element.add(i as usize) = SidTypeAlias as ULONG;
+                    MappedCount += 1;
+                    i += 1;
+                    continue;
+                }
+
+                /* Lookup groups */
+                let groups: [u16; 7] = [0x47, 0x72, 0x6f, 0x75, 0x70, 0x73, 0];
+                Status = SampRegOpenKey(
+                    (*DomainObject).KeyHandle,
+                    groups.as_ptr(),
+                    KEY_READ,
+                    &mut AccountsKeyHandle,
+                );
+                if NT_SUCCESS(Status) {
+                    Status = SampRegOpenKey(
+                        AccountsKeyHandle,
+                        RidString.as_ptr(),
+                        KEY_READ,
+                        &mut AccountKeyHandle,
+                    );
+                    if NT_SUCCESS(Status) {
+                        let name_val: [u16; 5] = [0x4e, 0x61, 0x6d, 0x65, 0];
+                        DataLength = 0;
+                        Status = SampRegQueryValue(
+                            AccountKeyHandle,
+                            name_val.as_ptr(),
+                            core::ptr::null_mut(),
+                            core::ptr::null_mut(),
+                            &mut DataLength,
+                        );
+                        if NT_SUCCESS(Status) {
+                            (*elem).Buffer = midl_user_allocate(DataLength as SIZE_T) as *mut u16;
+                            if (*elem).Buffer.is_null() {
+                                Status = STATUS_INSUFFICIENT_RESOURCES;
+                            }
+
+                            if NT_SUCCESS(Status) {
+                                (*elem).MaximumLength = DataLength as USHORT;
+                                (*elem).Length =
+                                    (DataLength - core::mem::size_of::<WCHAR>() as ULONG) as USHORT;
+
+                                Status = SampRegQueryValue(
+                                    AccountKeyHandle,
+                                    name_val.as_ptr(),
+                                    core::ptr::null_mut(),
+                                    (*elem).Buffer as *mut core::ffi::c_void,
+                                    &mut DataLength,
+                                );
+                            }
+                        }
+
+                        SampRegCloseKey(&mut AccountKeyHandle);
+                    }
+
+                    SampRegCloseKey(&mut AccountsKeyHandle);
+                }
+
+                if !NT_SUCCESS(Status) && Status != STATUS_OBJECT_NAME_NOT_FOUND {
+                    break;
+                }
+
+                if NT_SUCCESS(Status) && !(*elem).Buffer.is_null() {
+                    TRACE!(b"Name: %S\n\0".as_ptr() as *const i8, (*elem).Buffer);
+                    *(*Use).Element.add(i as usize) = SidTypeGroup as ULONG;
+                    MappedCount += 1;
+                    i += 1;
+                    continue;
+                }
+
+                /* Lookup users */
+                let users: [u16; 6] = [0x55, 0x73, 0x65, 0x72, 0x73, 0];
+                Status = SampRegOpenKey(
+                    (*DomainObject).KeyHandle,
+                    users.as_ptr(),
+                    KEY_READ,
+                    &mut AccountsKeyHandle,
+                );
+                if NT_SUCCESS(Status) {
+                    Status = SampRegOpenKey(
+                        AccountsKeyHandle,
+                        RidString.as_ptr(),
+                        KEY_READ,
+                        &mut AccountKeyHandle,
+                    );
+                    if NT_SUCCESS(Status) {
+                        let name_val: [u16; 5] = [0x4e, 0x61, 0x6d, 0x65, 0];
+                        DataLength = 0;
+                        Status = SampRegQueryValue(
+                            AccountKeyHandle,
+                            name_val.as_ptr(),
+                            core::ptr::null_mut(),
+                            core::ptr::null_mut(),
+                            &mut DataLength,
+                        );
+                        if NT_SUCCESS(Status) {
+                            TRACE!(b"DataLength: %lu\n\0".as_ptr() as *const i8, DataLength);
+
+                            (*elem).Buffer = midl_user_allocate(DataLength as SIZE_T) as *mut u16;
+                            if (*elem).Buffer.is_null() {
+                                Status = STATUS_INSUFFICIENT_RESOURCES;
+                            }
+
+                            if NT_SUCCESS(Status) {
+                                (*elem).MaximumLength = DataLength as USHORT;
+                                (*elem).Length =
+                                    (DataLength - core::mem::size_of::<WCHAR>() as ULONG) as USHORT;
+
+                                Status = SampRegQueryValue(
+                                    AccountKeyHandle,
+                                    name_val.as_ptr(),
+                                    core::ptr::null_mut(),
+                                    (*elem).Buffer as *mut core::ffi::c_void,
+                                    &mut DataLength,
+                                );
+                            }
+                        }
+
+                        SampRegCloseKey(&mut AccountKeyHandle);
+                    }
+
+                    SampRegCloseKey(&mut AccountsKeyHandle);
+                }
+
+                if !NT_SUCCESS(Status) && Status != STATUS_OBJECT_NAME_NOT_FOUND {
+                    break;
+                }
+
+                if NT_SUCCESS(Status) && !(*elem).Buffer.is_null() {
+                    TRACE!(b"Name: %S\n\0".as_ptr() as *const i8, (*elem).Buffer);
+                    *(*Use).Element.add(i as usize) = SidTypeUser as ULONG;
+                    MappedCount += 1;
+                    i += 1;
+                    continue;
+                }
+
+                *(*Use).Element.add(i as usize) = SidTypeUnknown as ULONG;
+
                 i += 1;
             }
 
-            midl_user_free((*Names).Element as *mut core::ffi::c_void);
-            (*Names).Element = core::ptr::null_mut();
+            break 'done;
         }
 
-        (*Names).Count = 0;
-
-        if !(*Use).Element.is_null() {
-            midl_user_free((*Use).Element as *mut core::ffi::c_void);
-            (*Use).Element = core::ptr::null_mut();
+        if Status == STATUS_OBJECT_NAME_NOT_FOUND {
+            Status = STATUS_SUCCESS;
         }
 
-        (*Use).Count = 0;
-    }
+        if NT_SUCCESS(Status) {
+            if MappedCount == 0 {
+                Status = STATUS_NONE_MAPPED;
+            } else if MappedCount < Count {
+                Status = STATUS_SOME_NOT_MAPPED;
+            }
+        } else {
+            if !(*Names).Element.is_null() {
+                i = 0;
+                while i < Count {
+                    let elem = (*Names).Element.add(i as usize);
+                    if !(*elem).Buffer.is_null() {
+                        midl_user_free((*elem).Buffer as *mut core::ffi::c_void);
+                    }
+                    i += 1;
+                }
 
-    RtlReleaseResource(&raw mut SampResource);
+                midl_user_free((*Names).Element as *mut core::ffi::c_void);
+                (*Names).Element = core::ptr::null_mut();
+            }
+
+            (*Names).Count = 0;
+
+            if !(*Use).Element.is_null() {
+                midl_user_free((*Use).Element as *mut core::ffi::c_void);
+                (*Use).Element = core::ptr::null_mut();
+            }
+
+            (*Use).Count = 0;
+        }
+
+    });
 
     Status
 }
@@ -3945,46 +3949,46 @@ pub unsafe extern "system" fn SamrOpenGroup(
     let mut DomainObject: PSAM_DB_OBJECT = core::ptr::null_mut();
     let mut GroupObject: PSAM_DB_OBJECT = core::ptr::null_mut();
     let mut szRid: [u16; 9] = [0; 9];
-    let mut Status: NTSTATUS;
+    let mut Status: NTSTATUS = 0;
 
     RtlMapGenericMask(&mut DesiredAccess, core::ptr::addr_of_mut!(GroupMapping));
 
-    RtlAcquireResourceShared(core::ptr::addr_of_mut!(SampResource), 1u8);
+    with_sam_shared(|| {
 
-    'done: {
-        Status = SampValidateDbObject(
-            DomainHandle,
-            SamDbDomainObject,
-            DOMAIN_LOOKUP,
-            &mut DomainObject,
-        );
-        if !NT_SUCCESS(Status) {
-            break 'done;
+        'done: {
+            Status = SampValidateDbObject(
+                DomainHandle,
+                SamDbDomainObject,
+                DOMAIN_LOOKUP,
+                &mut DomainObject,
+            );
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            swprintf(
+                szRid.as_mut_ptr(),
+                w!("%08lX").as_ptr(),
+                GroupId,
+            );
+
+            Status = SampOpenDbObject(
+                DomainObject,
+                w!("Groups").as_ptr() as *const u16 as *mut u16,
+                szRid.as_mut_ptr(),
+                GroupId,
+                SamDbGroupObject,
+                DesiredAccess,
+                &mut GroupObject,
+            );
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            *GroupHandle = GroupObject as SAMPR_HANDLE;
         }
 
-        swprintf(
-            szRid.as_mut_ptr(),
-            w!("%08lX").as_ptr(),
-            GroupId,
-        );
-
-        Status = SampOpenDbObject(
-            DomainObject,
-            w!("Groups").as_ptr() as *const u16 as *mut u16,
-            szRid.as_mut_ptr(),
-            GroupId,
-            SamDbGroupObject,
-            DesiredAccess,
-            &mut GroupObject,
-        );
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        *GroupHandle = GroupObject as SAMPR_HANDLE;
-    }
-
-    RtlReleaseResource(core::ptr::addr_of_mut!(SampResource));
+    });
 
     Status
 }
@@ -4207,41 +4211,41 @@ pub unsafe extern "system" fn SamrQueryInformationGroup(
     Buffer: *mut PSAMPR_GROUP_INFO_BUFFER,
 ) -> NTSTATUS {
     let mut GroupObject: PSAM_DB_OBJECT = core::ptr::null_mut();
-    let mut Status: NTSTATUS;
+    let mut Status: NTSTATUS = 0;
 
-    RtlAcquireResourceShared(core::ptr::addr_of_mut!(SampResource), 1u8);
+    with_sam_shared(|| {
 
-    'done: {
-        Status = SampValidateDbObject(
-            GroupHandle,
-            SamDbGroupObject,
-            GROUP_READ_INFORMATION,
-            core::ptr::addr_of_mut!(GroupObject),
-        );
-        if !NT_SUCCESS(Status) {
-            break 'done;
+        'done: {
+            Status = SampValidateDbObject(
+                GroupHandle,
+                SamDbGroupObject,
+                GROUP_READ_INFORMATION,
+                core::ptr::addr_of_mut!(GroupObject),
+            );
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            match GroupInformationClass {
+                GroupGeneralInformation => {
+                    Status = SampQueryGroupGeneral(GroupObject, Buffer);
+                }
+                GroupNameInformation => {
+                    Status = SampQueryGroupName(GroupObject, Buffer);
+                }
+                GroupAttributeInformation => {
+                    Status = SampQueryGroupAttribute(GroupObject, Buffer);
+                }
+                GroupAdminCommentInformation => {
+                    Status = SampQueryGroupAdminComment(GroupObject, Buffer);
+                }
+                _ => {
+                    Status = STATUS_INVALID_INFO_CLASS;
+                }
+            }
         }
 
-        match GroupInformationClass {
-            GroupGeneralInformation => {
-                Status = SampQueryGroupGeneral(GroupObject, Buffer);
-            }
-            GroupNameInformation => {
-                Status = SampQueryGroupName(GroupObject, Buffer);
-            }
-            GroupAttributeInformation => {
-                Status = SampQueryGroupAttribute(GroupObject, Buffer);
-            }
-            GroupAdminCommentInformation => {
-                Status = SampQueryGroupAdminComment(GroupObject, Buffer);
-            }
-            _ => {
-                Status = STATUS_INVALID_INFO_CLASS;
-            }
-        }
-    }
-
-    RtlReleaseResource(core::ptr::addr_of_mut!(SampResource));
+    });
 
     Status
 }
@@ -4361,7 +4365,7 @@ pub unsafe extern "system" fn SamrSetInformationGroup(
     Buffer: PSAMPR_GROUP_INFO_BUFFER,
 ) -> NTSTATUS {
     let mut GroupObject: PSAM_DB_OBJECT = core::ptr::null_mut();
-    let mut Status: NTSTATUS;
+    let mut Status: NTSTATUS = 0;
 
     TRACE!(
         b"SamrSetInformationGroup(%p %lu %p)\n\0".as_ptr() as *const i8,
@@ -4370,40 +4374,40 @@ pub unsafe extern "system" fn SamrSetInformationGroup(
         Buffer,
     );
 
-    RtlAcquireResourceExclusive(core::ptr::addr_of_mut!(SampResource), 1u8);
+    with_sam_exclusive(|| {
 
-    'done: {
-        Status = SampValidateDbObject(
-            GroupHandle,
-            SamDbGroupObject,
-            GROUP_WRITE_ACCOUNT,
-            core::ptr::addr_of_mut!(GroupObject),
-        );
-        if !NT_SUCCESS(Status) {
-            break 'done;
+        'done: {
+            Status = SampValidateDbObject(
+                GroupHandle,
+                SamDbGroupObject,
+                GROUP_WRITE_ACCOUNT,
+                core::ptr::addr_of_mut!(GroupObject),
+            );
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            match GroupInformationClass {
+                GroupNameInformation => {
+                    Status = SampSetGroupName(GroupObject, Buffer);
+                }
+                GroupAttributeInformation => {
+                    Status = SampSetGroupAttribute(GroupObject, Buffer);
+                }
+                GroupAdminCommentInformation => {
+                    Status = SampSetObjectAttributeString(
+                        GroupObject,
+                        w!("AdminComment").as_ptr() as LPWSTR,
+                        core::ptr::addr_of_mut!((*Buffer).AdminComment.AdminComment),
+                    );
+                }
+                _ => {
+                    Status = STATUS_INVALID_INFO_CLASS;
+                }
+            }
         }
 
-        match GroupInformationClass {
-            GroupNameInformation => {
-                Status = SampSetGroupName(GroupObject, Buffer);
-            }
-            GroupAttributeInformation => {
-                Status = SampSetGroupAttribute(GroupObject, Buffer);
-            }
-            GroupAdminCommentInformation => {
-                Status = SampSetObjectAttributeString(
-                    GroupObject,
-                    w!("AdminComment").as_ptr() as LPWSTR,
-                    core::ptr::addr_of_mut!((*Buffer).AdminComment.AdminComment),
-                );
-            }
-            _ => {
-                Status = STATUS_INVALID_INFO_CLASS;
-            }
-        }
-    }
-
-    RtlReleaseResource(core::ptr::addr_of_mut!(SampResource));
+    });
 
     Status
 }
@@ -4416,49 +4420,49 @@ pub unsafe extern "system" fn SamrAddMemberToGroup(
 ) -> NTSTATUS {
     let mut GroupObject: PSAM_DB_OBJECT = core::ptr::null_mut();
     let mut UserObject: PSAM_DB_OBJECT = core::ptr::null_mut();
-    let mut Status: NTSTATUS;
+    let mut Status: NTSTATUS = 0;
 
-    RtlAcquireResourceExclusive(&raw mut SampResource, 1u8);
+    with_sam_exclusive(|| {
 
-    'done: {
-        Status = SampValidateDbObject(
-            GroupHandle,
-            SamDbGroupObject,
-            GROUP_ADD_MEMBER,
-            &mut GroupObject,
-        );
-        if !NT_SUCCESS(Status) {
-            break 'done;
+        'done: {
+            Status = SampValidateDbObject(
+                GroupHandle,
+                SamDbGroupObject,
+                GROUP_ADD_MEMBER,
+                &mut GroupObject,
+            );
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            Status = SampOpenUserObject(
+                (*GroupObject).ParentObject,
+                MemberId,
+                0,
+                &mut UserObject,
+            );
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            Status = SampAddGroupMembershipToUser(
+                UserObject,
+                (*GroupObject).RelativeId,
+                Attributes,
+            );
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            Status = SampAddMemberToGroup(GroupObject, MemberId);
+            if !NT_SUCCESS(Status) {}
         }
 
-        Status = SampOpenUserObject(
-            (*GroupObject).ParentObject,
-            MemberId,
-            0,
-            &mut UserObject,
-        );
-        if !NT_SUCCESS(Status) {
-            break 'done;
+        if !UserObject.is_null() {
+            SampCloseDbObject(UserObject);
         }
 
-        Status = SampAddGroupMembershipToUser(
-            UserObject,
-            (*GroupObject).RelativeId,
-            Attributes,
-        );
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        Status = SampAddMemberToGroup(GroupObject, MemberId);
-        if !NT_SUCCESS(Status) {}
-    }
-
-    if !UserObject.is_null() {
-        SampCloseDbObject(UserObject);
-    }
-
-    RtlReleaseResource(&raw mut SampResource);
+    });
 
     Status
 }
@@ -4467,49 +4471,49 @@ pub unsafe extern "system" fn SamrAddMemberToGroup(
 pub unsafe extern "system" fn SamrDeleteGroup(GroupHandle: *mut SAMPR_HANDLE) -> NTSTATUS {
     let mut GroupObject: PSAM_DB_OBJECT = core::ptr::null_mut();
     let mut Length: ULONG = 0;
-    let mut Status: NTSTATUS;
+    let mut Status: NTSTATUS = 0;
 
-    RtlAcquireResourceExclusive(&raw mut SampResource, 1u8);
+    with_sam_exclusive(|| {
 
-    'done: loop {
-        Status = SampValidateDbObject(
-            *GroupHandle,
-            SamDbGroupObject,
-            DELETE,
-            &mut GroupObject,
-        );
-        if !NT_SUCCESS(Status) {
+        'done: loop {
+            Status = SampValidateDbObject(
+                *GroupHandle,
+                SamDbGroupObject,
+                DELETE,
+                &mut GroupObject,
+            );
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            if (*GroupObject).RelativeId < 1000 {
+                Status = STATUS_SPECIAL_ACCOUNT;
+                break 'done;
+            }
+
+            SampGetObjectAttribute(
+                GroupObject,
+                w!("Members").as_ptr() as LPWSTR,
+                core::ptr::null_mut(),
+                core::ptr::null_mut(),
+                &mut Length,
+            );
+
+            if Length != 0 {
+                Status = STATUS_MEMBER_IN_GROUP;
+                break 'done;
+            }
+
+            Status = SampDeleteAccountDbObject(GroupObject);
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            *GroupHandle = core::ptr::null_mut();
             break 'done;
         }
 
-        if (*GroupObject).RelativeId < 1000 {
-            Status = STATUS_SPECIAL_ACCOUNT;
-            break 'done;
-        }
-
-        SampGetObjectAttribute(
-            GroupObject,
-            w!("Members").as_ptr() as LPWSTR,
-            core::ptr::null_mut(),
-            core::ptr::null_mut(),
-            &mut Length,
-        );
-
-        if Length != 0 {
-            Status = STATUS_MEMBER_IN_GROUP;
-            break 'done;
-        }
-
-        Status = SampDeleteAccountDbObject(GroupObject);
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        *GroupHandle = core::ptr::null_mut();
-        break 'done;
-    }
-
-    RtlReleaseResource(&raw mut SampResource);
+    });
 
     Status
 }
@@ -4521,49 +4525,49 @@ pub unsafe extern "system" fn SamrRemoveMemberFromGroup(
 ) -> NTSTATUS {
     let mut GroupObject: PSAM_DB_OBJECT = core::ptr::null_mut();
     let mut UserObject: PSAM_DB_OBJECT = core::ptr::null_mut();
-    let mut Status: NTSTATUS;
+    let mut Status: NTSTATUS = 0;
 
-    RtlAcquireResourceExclusive(&raw mut SampResource, 1u8);
+    with_sam_exclusive(|| {
 
-    'done: {
-        /* Validate the group handle */
-        Status = SampValidateDbObject(
-            GroupHandle,
-            SamDbGroupObject,
-            GROUP_REMOVE_MEMBER,
-            &mut GroupObject,
-        );
-        if !NT_SUCCESS(Status) {
-            break 'done;
+        'done: {
+            /* Validate the group handle */
+            Status = SampValidateDbObject(
+                GroupHandle,
+                SamDbGroupObject,
+                GROUP_REMOVE_MEMBER,
+                &mut GroupObject,
+            );
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            /* Open the user object in the same domain */
+            Status = SampOpenUserObject(
+                (*GroupObject).ParentObject,
+                MemberId,
+                0,
+                &mut UserObject,
+            );
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            /* Remove group membership from the user object */
+            Status = SampRemoveGroupMembershipFromUser(UserObject, (*GroupObject).RelativeId);
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            /* Remove the member from the group object */
+            Status = SampRemoveMemberFromGroup(GroupObject, MemberId);
+            if !NT_SUCCESS(Status) {}
         }
 
-        /* Open the user object in the same domain */
-        Status = SampOpenUserObject(
-            (*GroupObject).ParentObject,
-            MemberId,
-            0,
-            &mut UserObject,
-        );
-        if !NT_SUCCESS(Status) {
-            break 'done;
+        if !UserObject.is_null() {
+            SampCloseDbObject(UserObject);
         }
 
-        /* Remove group membership from the user object */
-        Status = SampRemoveGroupMembershipFromUser(UserObject, (*GroupObject).RelativeId);
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        /* Remove the member from the group object */
-        Status = SampRemoveMemberFromGroup(GroupObject, MemberId);
-        if !NT_SUCCESS(Status) {}
-    }
-
-    if !UserObject.is_null() {
-        SampCloseDbObject(UserObject);
-    }
-
-    RtlReleaseResource(&raw mut SampResource);
+    });
 
     Status
 }
@@ -4576,108 +4580,108 @@ pub unsafe extern "system" fn SamrGetMembersInGroup(
     let mut MembersBuffer: PSAMPR_GET_MEMBERS_BUFFER = core::ptr::null_mut();
     let mut GroupObject: PSAM_DB_OBJECT = core::ptr::null_mut();
     let mut Length: ULONG = 0;
-    let mut i: ULONG;
-    let mut Status: NTSTATUS;
+    let mut i: ULONG = 0;
+    let mut Status: NTSTATUS = 0;
 
     TRACE!(b"SamrGetMembersInGroup(%p %p)\n\0".as_ptr() as *const i8, GroupHandle, Members);
 
-    RtlAcquireResourceShared(&raw mut SampResource, 1u8);
+    with_sam_shared(|| {
 
-    'done: {
-        Status = SampValidateDbObject(
-            GroupHandle,
-            SamDbGroupObject,
-            GROUP_LIST_MEMBERS,
-            &mut GroupObject,
-        );
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        MembersBuffer = midl_user_allocate(core::mem::size_of::<SAMPR_GET_MEMBERS_BUFFER>() as SIZE_T) as PSAMPR_GET_MEMBERS_BUFFER;
-        if MembersBuffer.is_null() {
-            Status = STATUS_INSUFFICIENT_RESOURCES;
-            break 'done;
-        }
-
-        SampGetObjectAttribute(
-            GroupObject,
-            ['M' as u16, 'e' as u16, 'm' as u16, 'b' as u16, 'e' as u16, 'r' as u16, 's' as u16, 0].as_ptr() as LPWSTR,
-            core::ptr::null_mut(),
-            core::ptr::null_mut(),
-            &mut Length,
-        );
-
-        if Length == 0 {
-            (*MembersBuffer).MemberCount = 0;
-            (*MembersBuffer).Members = core::ptr::null_mut();
-            (*MembersBuffer).Attributes = core::ptr::null_mut();
-
-            *Members = MembersBuffer;
-
-            Status = STATUS_SUCCESS;
-            break 'done;
-        }
-
-        (*MembersBuffer).Members = midl_user_allocate(Length as SIZE_T) as *mut ULONG;
-        if (*MembersBuffer).Members.is_null() {
-            Status = STATUS_INSUFFICIENT_RESOURCES;
-            break 'done;
-        }
-
-        (*MembersBuffer).Attributes = midl_user_allocate(Length as SIZE_T) as *mut ULONG;
-        if (*MembersBuffer).Attributes.is_null() {
-            Status = STATUS_INSUFFICIENT_RESOURCES;
-            break 'done;
-        }
-
-        Status = SampGetObjectAttribute(
-            GroupObject,
-            ['M' as u16, 'e' as u16, 'm' as u16, 'b' as u16, 'e' as u16, 'r' as u16, 's' as u16, 0].as_ptr() as LPWSTR,
-            core::ptr::null_mut(),
-            (*MembersBuffer).Members as *mut core::ffi::c_void,
-            &mut Length,
-        );
-        if !NT_SUCCESS(Status) {
-            TRACE!(b"SampGetObjectAttributes() failed (Status 0x%08lx)\n\0".as_ptr() as *const i8, Status);
-            break 'done;
-        }
-
-        (*MembersBuffer).MemberCount = Length / core::mem::size_of::<ULONG>() as ULONG;
-
-        i = 0;
-        while i < (*MembersBuffer).MemberCount {
-            Status = SampGetUserGroupAttributes(
-                (*GroupObject).ParentObject,
-                *(*MembersBuffer).Members.add(i as usize),
-                (*GroupObject).RelativeId,
-                (*MembersBuffer).Attributes.add(i as usize),
+        'done: {
+            Status = SampValidateDbObject(
+                GroupHandle,
+                SamDbGroupObject,
+                GROUP_LIST_MEMBERS,
+                &mut GroupObject,
             );
             if !NT_SUCCESS(Status) {
-                TRACE!(b"SampGetUserGroupAttributes() failed (Status 0x%08lx)\n\0".as_ptr() as *const i8, Status);
                 break 'done;
             }
-            i += 1;
-        }
 
-        *Members = MembersBuffer;
-    }
-
-    if !NT_SUCCESS(Status) {
-        if !MembersBuffer.is_null() {
-            if !(*MembersBuffer).Members.is_null() {
-                midl_user_free((*MembersBuffer).Members as *mut core::ffi::c_void);
+            MembersBuffer = midl_user_allocate(core::mem::size_of::<SAMPR_GET_MEMBERS_BUFFER>() as SIZE_T) as PSAMPR_GET_MEMBERS_BUFFER;
+            if MembersBuffer.is_null() {
+                Status = STATUS_INSUFFICIENT_RESOURCES;
+                break 'done;
             }
 
-            if !(*MembersBuffer).Attributes.is_null() {
-                midl_user_free((*MembersBuffer).Attributes as *mut core::ffi::c_void);
+            SampGetObjectAttribute(
+                GroupObject,
+                ['M' as u16, 'e' as u16, 'm' as u16, 'b' as u16, 'e' as u16, 'r' as u16, 's' as u16, 0].as_ptr() as LPWSTR,
+                core::ptr::null_mut(),
+                core::ptr::null_mut(),
+                &mut Length,
+            );
+
+            if Length == 0 {
+                (*MembersBuffer).MemberCount = 0;
+                (*MembersBuffer).Members = core::ptr::null_mut();
+                (*MembersBuffer).Attributes = core::ptr::null_mut();
+
+                *Members = MembersBuffer;
+
+                Status = STATUS_SUCCESS;
+                break 'done;
             }
 
-            midl_user_free(MembersBuffer as *mut core::ffi::c_void);
-        }
-    }
+            (*MembersBuffer).Members = midl_user_allocate(Length as SIZE_T) as *mut ULONG;
+            if (*MembersBuffer).Members.is_null() {
+                Status = STATUS_INSUFFICIENT_RESOURCES;
+                break 'done;
+            }
 
-    RtlReleaseResource(&raw mut SampResource);
+            (*MembersBuffer).Attributes = midl_user_allocate(Length as SIZE_T) as *mut ULONG;
+            if (*MembersBuffer).Attributes.is_null() {
+                Status = STATUS_INSUFFICIENT_RESOURCES;
+                break 'done;
+            }
+
+            Status = SampGetObjectAttribute(
+                GroupObject,
+                ['M' as u16, 'e' as u16, 'm' as u16, 'b' as u16, 'e' as u16, 'r' as u16, 's' as u16, 0].as_ptr() as LPWSTR,
+                core::ptr::null_mut(),
+                (*MembersBuffer).Members as *mut core::ffi::c_void,
+                &mut Length,
+            );
+            if !NT_SUCCESS(Status) {
+                TRACE!(b"SampGetObjectAttributes() failed (Status 0x%08lx)\n\0".as_ptr() as *const i8, Status);
+                break 'done;
+            }
+
+            (*MembersBuffer).MemberCount = Length / core::mem::size_of::<ULONG>() as ULONG;
+
+            i = 0;
+            while i < (*MembersBuffer).MemberCount {
+                Status = SampGetUserGroupAttributes(
+                    (*GroupObject).ParentObject,
+                    *(*MembersBuffer).Members.add(i as usize),
+                    (*GroupObject).RelativeId,
+                    (*MembersBuffer).Attributes.add(i as usize),
+                );
+                if !NT_SUCCESS(Status) {
+                    TRACE!(b"SampGetUserGroupAttributes() failed (Status 0x%08lx)\n\0".as_ptr() as *const i8, Status);
+                    break 'done;
+                }
+                i += 1;
+            }
+
+            *Members = MembersBuffer;
+        }
+
+        if !NT_SUCCESS(Status) {
+            if !MembersBuffer.is_null() {
+                if !(*MembersBuffer).Members.is_null() {
+                    midl_user_free((*MembersBuffer).Members as *mut core::ffi::c_void);
+                }
+
+                if !(*MembersBuffer).Attributes.is_null() {
+                    midl_user_free((*MembersBuffer).Attributes as *mut core::ffi::c_void);
+                }
+
+                midl_user_free(MembersBuffer as *mut core::ffi::c_void);
+            }
+        }
+
+    });
 
     Status
 }
@@ -4689,7 +4693,7 @@ pub unsafe extern "system" fn SamrSetMemberAttributesOfGroup(
     Attributes: ::core::ffi::c_ulong,
 ) -> NTSTATUS {
     let mut GroupObject: PSAM_DB_OBJECT = core::ptr::null_mut();
-    let mut Status: NTSTATUS;
+    let mut Status: NTSTATUS = 0;
 
     TRACE!(
         b"SamrSetMemberAttributesOfGroup(%p %lu %lx)\n\0".as_ptr() as *const i8,
@@ -4698,38 +4702,38 @@ pub unsafe extern "system" fn SamrSetMemberAttributesOfGroup(
         Attributes,
     );
 
-    RtlAcquireResourceExclusive(&raw mut SampResource, 1u8);
+    with_sam_exclusive(|| {
 
-    'done: {
-        Status = SampValidateDbObject(
-            GroupHandle,
-            SamDbGroupObject,
-            GROUP_ADD_MEMBER,
-            &mut GroupObject,
-        );
-        if !NT_SUCCESS(Status) {
-            TRACE!(
-                b"SampValidateDbObject failed with status 0x%08lx\n\0".as_ptr() as *const i8,
-                Status,
+        'done: {
+            Status = SampValidateDbObject(
+                GroupHandle,
+                SamDbGroupObject,
+                GROUP_ADD_MEMBER,
+                &mut GroupObject,
             );
-            break 'done;
+            if !NT_SUCCESS(Status) {
+                TRACE!(
+                    b"SampValidateDbObject failed with status 0x%08lx\n\0".as_ptr() as *const i8,
+                    Status,
+                );
+                break 'done;
+            }
+
+            Status = SampSetUserGroupAttributes(
+                (*GroupObject).ParentObject,
+                MemberId,
+                (*GroupObject).RelativeId,
+                Attributes,
+            );
+            if !NT_SUCCESS(Status) {
+                TRACE!(
+                    b"SampSetUserGroupAttributes failed with status 0x%08lx\n\0".as_ptr() as *const i8,
+                    Status,
+                );
+            }
         }
 
-        Status = SampSetUserGroupAttributes(
-            (*GroupObject).ParentObject,
-            MemberId,
-            (*GroupObject).RelativeId,
-            Attributes,
-        );
-        if !NT_SUCCESS(Status) {
-            TRACE!(
-                b"SampSetUserGroupAttributes failed with status 0x%08lx\n\0".as_ptr() as *const i8,
-                Status,
-            );
-        }
-    }
-
-    RtlReleaseResource(&raw mut SampResource);
+    });
 
     Status
 }
@@ -4744,7 +4748,7 @@ pub unsafe extern "system" fn SamrOpenAlias(
     let mut DomainObject: PSAM_DB_OBJECT = core::ptr::null_mut();
     let mut AliasObject: PSAM_DB_OBJECT = core::ptr::null_mut();
     let mut szRid: [WCHAR; 9] = [0; 9];
-    let mut Status: NTSTATUS;
+    let mut Status: NTSTATUS = 0;
 
     TRACE!(
         b"SamrOpenAlias(%p %lx %lx %p)\n\0".as_ptr() as *const i8,
@@ -4759,44 +4763,44 @@ pub unsafe extern "system" fn SamrOpenAlias(
         core::ptr::addr_of_mut!(AliasMapping),
     );
 
-    RtlAcquireResourceShared(core::ptr::addr_of_mut!(SampResource), 1u8);
+    with_sam_shared(|| {
 
-    'done: {
-        Status = SampValidateDbObject(
-            DomainHandle,
-            SamDbDomainObject,
-            DOMAIN_LOOKUP,
-            core::ptr::addr_of_mut!(DomainObject),
-        );
-        if !NT_SUCCESS(Status) {
-            TRACE!(b"failed with status 0x%08lx\n\0".as_ptr() as *const i8, Status);
-            break 'done;
+        'done: {
+            Status = SampValidateDbObject(
+                DomainHandle,
+                SamDbDomainObject,
+                DOMAIN_LOOKUP,
+                core::ptr::addr_of_mut!(DomainObject),
+            );
+            if !NT_SUCCESS(Status) {
+                TRACE!(b"failed with status 0x%08lx\n\0".as_ptr() as *const i8, Status);
+                break 'done;
+            }
+
+            swprintf(
+                szRid.as_mut_ptr(),
+                w!("%08lX").as_ptr() as *const u16,
+                AliasId,
+            );
+
+            Status = SampOpenDbObject(
+                DomainObject,
+                w!("Aliases").as_ptr() as *mut u16,
+                szRid.as_mut_ptr(),
+                AliasId,
+                SamDbAliasObject,
+                DesiredAccess,
+                core::ptr::addr_of_mut!(AliasObject),
+            );
+            if !NT_SUCCESS(Status) {
+                TRACE!(b"failed with status 0x%08lx\n\0".as_ptr() as *const i8, Status);
+                break 'done;
+            }
+
+            *AliasHandle = AliasObject as SAMPR_HANDLE;
         }
 
-        swprintf(
-            szRid.as_mut_ptr(),
-            w!("%08lX").as_ptr() as *const u16,
-            AliasId,
-        );
-
-        Status = SampOpenDbObject(
-            DomainObject,
-            w!("Aliases").as_ptr() as *mut u16,
-            szRid.as_mut_ptr(),
-            AliasId,
-            SamDbAliasObject,
-            DesiredAccess,
-            core::ptr::addr_of_mut!(AliasObject),
-        );
-        if !NT_SUCCESS(Status) {
-            TRACE!(b"failed with status 0x%08lx\n\0".as_ptr() as *const i8, Status);
-            break 'done;
-        }
-
-        *AliasHandle = AliasObject as SAMPR_HANDLE;
-    }
-
-    RtlReleaseResource(core::ptr::addr_of_mut!(SampResource));
+    });
 
     Status
 }
@@ -4973,7 +4977,7 @@ pub unsafe extern "system" fn SamrQueryInformationAlias(
     Buffer: *mut PSAMPR_ALIAS_INFO_BUFFER,
 ) -> NTSTATUS {
     let mut AliasObject: PSAM_DB_OBJECT = core::ptr::null_mut();
-    let mut Status: NTSTATUS;
+    let mut Status: NTSTATUS = 0;
 
     TRACE!(
         b"SamrQueryInformationAlias(%p %lu %p)\n\0".as_ptr() as *const i8,
@@ -4982,36 +4986,36 @@ pub unsafe extern "system" fn SamrQueryInformationAlias(
         Buffer,
     );
 
-    RtlAcquireResourceShared(core::ptr::addr_of_mut!(SampResource), 1u8);
+    with_sam_shared(|| {
 
-    'done: {
-        Status = SampValidateDbObject(
-            AliasHandle,
-            SamDbAliasObject,
-            ALIAS_READ_INFORMATION,
-            core::ptr::addr_of_mut!(AliasObject),
-        );
-        if !NT_SUCCESS(Status) {
-            break 'done;
+        'done: {
+            Status = SampValidateDbObject(
+                AliasHandle,
+                SamDbAliasObject,
+                ALIAS_READ_INFORMATION,
+                core::ptr::addr_of_mut!(AliasObject),
+            );
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            match AliasInformationClass {
+                AliasGeneralInformation => {
+                    Status = SampQueryAliasGeneral(AliasObject, Buffer);
+                }
+                AliasNameInformation => {
+                    Status = SampQueryAliasName(AliasObject, Buffer);
+                }
+                AliasAdminCommentInformation => {
+                    Status = SampQueryAliasAdminComment(AliasObject, Buffer);
+                }
+                _ => {
+                    Status = STATUS_INVALID_INFO_CLASS;
+                }
+            }
         }
 
-        match AliasInformationClass {
-            AliasGeneralInformation => {
-                Status = SampQueryAliasGeneral(AliasObject, Buffer);
-            }
-            AliasNameInformation => {
-                Status = SampQueryAliasName(AliasObject, Buffer);
-            }
-            AliasAdminCommentInformation => {
-                Status = SampQueryAliasAdminComment(AliasObject, Buffer);
-            }
-            _ => {
-                Status = STATUS_INVALID_INFO_CLASS;
-            }
-        }
-    }
-
-    RtlReleaseResource(core::ptr::addr_of_mut!(SampResource));
+    });
 
     Status
 }
@@ -5095,7 +5099,7 @@ pub unsafe extern "system" fn SamrSetInformationAlias(
     Buffer: PSAMPR_ALIAS_INFO_BUFFER,
 ) -> NTSTATUS {
     let mut AliasObject: PSAM_DB_OBJECT = core::ptr::null_mut();
-    let mut Status: NTSTATUS;
+    let mut Status: NTSTATUS = 0;
 
     TRACE!(
         b"SamrSetInformationAlias(%p %lu %p)\n\0".as_ptr() as *const i8,
@@ -5104,37 +5108,37 @@ pub unsafe extern "system" fn SamrSetInformationAlias(
         Buffer,
     );
 
-    RtlAcquireResourceExclusive(&raw mut SampResource, 1u8);
+    with_sam_exclusive(|| {
 
-    'done: {
-        Status = SampValidateDbObject(
-            AliasHandle,
-            SamDbAliasObject,
-            ALIAS_WRITE_ACCOUNT,
-            &mut AliasObject,
-        );
-        if !NT_SUCCESS(Status) {
-            break 'done;
+        'done: {
+            Status = SampValidateDbObject(
+                AliasHandle,
+                SamDbAliasObject,
+                ALIAS_WRITE_ACCOUNT,
+                &mut AliasObject,
+            );
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            match AliasInformationClass {
+                AliasNameInformation => {
+                    Status = SampSetAliasName(AliasObject, Buffer);
+                }
+                AliasAdminCommentInformation => {
+                    Status = SampSetObjectAttributeString(
+                        AliasObject,
+                        w!("Description").as_ptr() as LPWSTR,
+                        core::ptr::addr_of_mut!((*Buffer).AdminComment.AdminComment),
+                    );
+                }
+                _ => {
+                    Status = STATUS_INVALID_INFO_CLASS;
+                }
+            }
         }
 
-        match AliasInformationClass {
-            AliasNameInformation => {
-                Status = SampSetAliasName(AliasObject, Buffer);
-            }
-            AliasAdminCommentInformation => {
-                Status = SampSetObjectAttributeString(
-                    AliasObject,
-                    w!("Description").as_ptr() as LPWSTR,
-                    core::ptr::addr_of_mut!((*Buffer).AdminComment.AdminComment),
-                );
-            }
-            _ => {
-                Status = STATUS_INVALID_INFO_CLASS;
-            }
-        }
-    }
-
-    RtlReleaseResource(&raw mut SampResource);
+    });
 
     Status
 }
@@ -5142,41 +5146,41 @@ pub unsafe extern "system" fn SamrSetInformationAlias(
 #[no_mangle]
 pub unsafe extern "system" fn SamrDeleteAlias(AliasHandle: *mut SAMPR_HANDLE) -> NTSTATUS {
     let mut AliasObject: PSAM_DB_OBJECT = core::ptr::null_mut();
-    let mut Status: NTSTATUS;
+    let mut Status: NTSTATUS = 0;
 
-    RtlAcquireResourceExclusive(core::ptr::addr_of_mut!(SampResource), 1u8);
+    with_sam_exclusive(|| {
 
-    'done: loop {
-        Status = SampValidateDbObject(
-            *AliasHandle,
-            SamDbAliasObject,
-            DELETE,
-            core::ptr::addr_of_mut!(AliasObject),
-        );
-        if !NT_SUCCESS(Status) {
+        'done: loop {
+            Status = SampValidateDbObject(
+                *AliasHandle,
+                SamDbAliasObject,
+                DELETE,
+                core::ptr::addr_of_mut!(AliasObject),
+            );
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            if (*AliasObject).RelativeId < 1000 {
+                Status = STATUS_SPECIAL_ACCOUNT;
+                break 'done;
+            }
+
+            Status = SampRemoveAllMembersFromAlias(AliasObject);
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            Status = SampDeleteAccountDbObject(AliasObject);
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            *AliasHandle = core::ptr::null_mut();
             break 'done;
         }
 
-        if (*AliasObject).RelativeId < 1000 {
-            Status = STATUS_SPECIAL_ACCOUNT;
-            break 'done;
-        }
-
-        Status = SampRemoveAllMembersFromAlias(AliasObject);
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        Status = SampDeleteAccountDbObject(AliasObject);
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        *AliasHandle = core::ptr::null_mut();
-        break 'done;
-    }
-
-    RtlReleaseResource(core::ptr::addr_of_mut!(SampResource));
+    });
 
     Status
 }
@@ -5187,24 +5191,26 @@ pub unsafe extern "system" fn SamrAddMemberToAlias(
     MemberId: PRPC_SID,
 ) -> NTSTATUS {
     let mut AliasObject: PSAM_DB_OBJECT = core::ptr::null_mut();
-    let mut Status: NTSTATUS;
+    let Status: NTSTATUS;
 
-    RtlAcquireResourceExclusive(core::ptr::addr_of_mut!(SampResource), 1u8);
+    /* A `return` in here leaves only the closure, so the lock is always released. */
+    Status = with_sam_exclusive(|| {
+        let mut Status: NTSTATUS;
 
-    Status = SampValidateDbObject(
-        AliasHandle,
-        SamDbAliasObject,
-        ALIAS_ADD_MEMBER,
-        core::ptr::addr_of_mut!(AliasObject),
-    );
-    if !NT_SUCCESS(Status) {
-        RtlReleaseResource(core::ptr::addr_of_mut!(SampResource));
-        return Status;
-    }
+        Status = SampValidateDbObject(
+            AliasHandle,
+            SamDbAliasObject,
+            ALIAS_ADD_MEMBER,
+            core::ptr::addr_of_mut!(AliasObject),
+        );
+        if !NT_SUCCESS(Status) {
+            return Status;
+        }
 
-    Status = SampAddMemberToAlias(AliasObject, MemberId);
+        Status = SampAddMemberToAlias(AliasObject, MemberId);
 
-    RtlReleaseResource(core::ptr::addr_of_mut!(SampResource));
+        Status
+    });
 
     Status
 }
@@ -5215,26 +5221,26 @@ pub unsafe extern "system" fn SamrRemoveMemberFromAlias(
     MemberId: PRPC_SID,
 ) -> NTSTATUS {
     let mut AliasObject: PSAM_DB_OBJECT = core::ptr::null_mut();
-    let mut Status: NTSTATUS;
+    let mut Status: NTSTATUS = 0;
 
-    RtlAcquireResourceExclusive(core::ptr::addr_of_mut!(SampResource), 1u8);
+    with_sam_exclusive(|| {
 
-    'done: {
-        Status = SampValidateDbObject(
-            AliasHandle,
-            SamDbAliasObject,
-            ALIAS_REMOVE_MEMBER,
-            core::ptr::addr_of_mut!(AliasObject),
-        );
-        if !NT_SUCCESS(Status) {
-            break 'done;
+        'done: {
+            Status = SampValidateDbObject(
+                AliasHandle,
+                SamDbAliasObject,
+                ALIAS_REMOVE_MEMBER,
+                core::ptr::addr_of_mut!(AliasObject),
+            );
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            Status = SampRemoveMemberFromAlias(AliasObject, MemberId);
+            if !NT_SUCCESS(Status) {}
         }
 
-        Status = SampRemoveMemberFromAlias(AliasObject, MemberId);
-        if !NT_SUCCESS(Status) {}
-    }
-
-    RtlReleaseResource(core::ptr::addr_of_mut!(SampResource));
+    });
 
     Status
 }
@@ -5248,7 +5254,7 @@ pub unsafe extern "system" fn SamrGetMembersInAlias(
     let mut MemberArray: PSAMPR_SID_INFORMATION = core::ptr::null_mut();
     let mut MemberCount: ULONG = 0;
     let _Index: ULONG;
-    let mut Status: NTSTATUS;
+    let mut Status: NTSTATUS = 0;
 
     TRACE!(
         b"SamrGetMembersInAlias(%p %p %p)\n\0".as_ptr() as *const core::ffi::c_char,
@@ -5256,46 +5262,46 @@ pub unsafe extern "system" fn SamrGetMembersInAlias(
         Members,
     );
 
-    RtlAcquireResourceShared(&raw mut SampResource, 1u8);
+    with_sam_shared(|| {
 
-    'done: {
-        Status = SampValidateDbObject(
-            AliasHandle,
-            SamDbAliasObject,
-            ALIAS_LIST_MEMBERS,
-            &mut AliasObject,
-        );
-        if !NT_SUCCESS(Status) {
-            ERR!(
-                "failed with status 0x%08lx\n",
-                Status,
+        'done: {
+            Status = SampValidateDbObject(
+                AliasHandle,
+                SamDbAliasObject,
+                ALIAS_LIST_MEMBERS,
+                &mut AliasObject,
             );
-            break 'done;
-        }
-
-        Status = SampGetMembersInAlias(AliasObject, &mut MemberCount, &mut MemberArray);
-
-        if NT_SUCCESS(Status) {
-            (*Members).Count = MemberCount;
-            (*Members).Sids = MemberArray;
-        }
-    }
-
-    if !NT_SUCCESS(Status) {
-        if !MemberArray.is_null() {
-            let mut Index: ULONG = 0;
-            while Index < MemberCount {
-                if !(*MemberArray.add(Index as usize)).SidPointer.is_null() {
-                    midl_user_free((*MemberArray.add(Index as usize)).SidPointer as *mut core::ffi::c_void);
-                }
-                Index += 1;
+            if !NT_SUCCESS(Status) {
+                ERR!(
+                    "failed with status 0x%08lx\n",
+                    Status,
+                );
+                break 'done;
             }
 
-            midl_user_free(MemberArray as *mut core::ffi::c_void);
-        }
-    }
+            Status = SampGetMembersInAlias(AliasObject, &mut MemberCount, &mut MemberArray);
 
-    RtlReleaseResource(&raw mut SampResource);
+            if NT_SUCCESS(Status) {
+                (*Members).Count = MemberCount;
+                (*Members).Sids = MemberArray;
+            }
+        }
+
+        if !NT_SUCCESS(Status) {
+            if !MemberArray.is_null() {
+                let mut Index: ULONG = 0;
+                while Index < MemberCount {
+                    if !(*MemberArray.add(Index as usize)).SidPointer.is_null() {
+                        midl_user_free((*MemberArray.add(Index as usize)).SidPointer as *mut core::ffi::c_void);
+                    }
+                    Index += 1;
+                }
+
+                midl_user_free(MemberArray as *mut core::ffi::c_void);
+            }
+        }
+
+    });
 
     Status
 }
@@ -5310,7 +5316,7 @@ pub unsafe extern "system" fn SamrOpenUser(
     let mut DomainObject: PSAM_DB_OBJECT = core::ptr::null_mut();
     let mut UserObject: PSAM_DB_OBJECT = core::ptr::null_mut();
     let mut szRid: [u16; 9] = [0; 9];
-    let mut Status: NTSTATUS;
+    let mut Status: NTSTATUS = 0;
 
     TRACE!(
         b"SamrOpenUser(%p %lx %lx %p)\n\0".as_ptr() as *const i8,
@@ -5325,44 +5331,44 @@ pub unsafe extern "system" fn SamrOpenUser(
         core::ptr::addr_of_mut!(UserMapping),
     );
 
-    RtlAcquireResourceShared(core::ptr::addr_of_mut!(SampResource), 1u8);
+    with_sam_shared(|| {
 
-    'done: {
-        Status = SampValidateDbObject(
-            DomainHandle,
-            SamDbDomainObject,
-            DOMAIN_LOOKUP,
-            core::ptr::addr_of_mut!(DomainObject),
-        );
-        if !NT_SUCCESS(Status) {
-            TRACE!(b"failed with status 0x%08lx\n\0".as_ptr() as *const i8, Status);
-            break 'done;
+        'done: {
+            Status = SampValidateDbObject(
+                DomainHandle,
+                SamDbDomainObject,
+                DOMAIN_LOOKUP,
+                core::ptr::addr_of_mut!(DomainObject),
+            );
+            if !NT_SUCCESS(Status) {
+                TRACE!(b"failed with status 0x%08lx\n\0".as_ptr() as *const i8, Status);
+                break 'done;
+            }
+
+            swprintf(
+                szRid.as_mut_ptr(),
+                ['%' as u16, '0' as u16, '8' as u16, 'l' as u16, 'X' as u16, 0u16].as_ptr(),
+                UserId,
+            );
+
+            Status = SampOpenDbObject(
+                DomainObject,
+                ['U' as u16, 's' as u16, 'e' as u16, 'r' as u16, 's' as u16, 0u16].as_ptr() as *mut u16,
+                szRid.as_ptr() as *mut u16,
+                UserId,
+                SamDbUserObject,
+                DesiredAccess,
+                core::ptr::addr_of_mut!(UserObject),
+            );
+            if !NT_SUCCESS(Status) {
+                TRACE!(b"failed with status 0x%08lx\n\0".as_ptr() as *const i8, Status);
+                break 'done;
+            }
+
+            *UserHandle = UserObject as SAMPR_HANDLE;
         }
 
-        swprintf(
-            szRid.as_mut_ptr(),
-            ['%' as u16, '0' as u16, '8' as u16, 'l' as u16, 'X' as u16, 0u16].as_ptr(),
-            UserId,
-        );
-
-        Status = SampOpenDbObject(
-            DomainObject,
-            ['U' as u16, 's' as u16, 'e' as u16, 'r' as u16, 's' as u16, 0u16].as_ptr() as *mut u16,
-            szRid.as_ptr() as *mut u16,
-            UserId,
-            SamDbUserObject,
-            DesiredAccess,
-            core::ptr::addr_of_mut!(UserObject),
-        );
-        if !NT_SUCCESS(Status) {
-            TRACE!(b"failed with status 0x%08lx\n\0".as_ptr() as *const i8, Status);
-            break 'done;
-        }
-
-        *UserHandle = UserObject as SAMPR_HANDLE;
-    }
-
-    RtlReleaseResource(core::ptr::addr_of_mut!(SampResource));
+    });
 
     Status
 }
@@ -5370,46 +5376,46 @@ pub unsafe extern "system" fn SamrOpenUser(
 #[no_mangle]
 pub unsafe extern "system" fn SamrDeleteUser(UserHandle: *mut SAMPR_HANDLE) -> NTSTATUS {
     let mut UserObject: PSAM_DB_OBJECT = core::ptr::null_mut();
-    let mut Status: NTSTATUS;
+    let mut Status: NTSTATUS = 0;
 
-    RtlAcquireResourceExclusive(core::ptr::addr_of_mut!(SampResource), 1u8);
+    with_sam_exclusive(|| {
 
-    'done: loop {
-        Status = SampValidateDbObject(
-            *UserHandle,
-            SamDbUserObject,
-            DELETE,
-            core::ptr::addr_of_mut!(UserObject),
-        );
-        if !NT_SUCCESS(Status) {
+        'done: loop {
+            Status = SampValidateDbObject(
+                *UserHandle,
+                SamDbUserObject,
+                DELETE,
+                core::ptr::addr_of_mut!(UserObject),
+            );
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            if (*UserObject).RelativeId < 1000 {
+                Status = STATUS_SPECIAL_ACCOUNT;
+                break 'done;
+            }
+
+            Status = SampRemoveUserFromAllGroups(UserObject);
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            Status = SampRemoveUserFromAllAliases(UserObject);
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            Status = SampDeleteAccountDbObject(UserObject);
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            *UserHandle = core::ptr::null_mut();
             break 'done;
         }
 
-        if (*UserObject).RelativeId < 1000 {
-            Status = STATUS_SPECIAL_ACCOUNT;
-            break 'done;
-        }
-
-        Status = SampRemoveUserFromAllGroups(UserObject);
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        Status = SampRemoveUserFromAllAliases(UserObject);
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        Status = SampDeleteAccountDbObject(UserObject);
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        *UserHandle = core::ptr::null_mut();
-        break 'done;
-    }
-
-    RtlReleaseResource(core::ptr::addr_of_mut!(SampResource));
+    });
 
     Status
 }
@@ -7869,169 +7875,179 @@ pub unsafe extern "system" fn SamrChangePasswordUser(
     let mut StoredLmEmpty: BOOLEAN = 1u8;
     let mut StoredNtEmpty: BOOLEAN = 1u8;
     let mut UserObject: PSAM_DB_OBJECT = core::ptr::null_mut();
-    let mut Length: ULONG;
+    let mut Length: ULONG = 0;
     let mut UserFixedData: SAM_USER_FIXED_DATA = core::mem::zeroed();
     let mut DomainFixedData: SAM_DOMAIN_FIXED_DATA = core::mem::zeroed();
     let mut SystemTime: LARGE_INTEGER = core::mem::zeroed();
-    let mut Status: NTSTATUS;
+    let mut Status: NTSTATUS = 0;
 
-    RtlAcquireResourceExclusive(core::ptr::addr_of_mut!(SampResource), 1u8);
+    with_sam_exclusive(|| {
 
-    'done: {
-        /* Validate the user handle */
-        Status = SampValidateDbObject(
-            UserHandle,
-            SamDbUserObject,
-            USER_CHANGE_PASSWORD,
-            &mut UserObject,
-        );
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        /* Get the current time */
-        Status = NtQuerySystemTime(&mut SystemTime);
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        /* Retrieve the LM password */
-        Length = core::mem::size_of::<ENCRYPTED_LM_OWF_PASSWORD>() as ULONG;
-        Status = SampGetObjectAttribute(
-            UserObject,
-            wstr!("LMPwd") as LPWSTR,
-            core::ptr::null_mut(),
-            &mut StoredLmPassword as *mut _ as PVOID,
-            &mut Length,
-        );
-        if NT_SUCCESS(Status) {
-            if Length == core::mem::size_of::<ENCRYPTED_LM_OWF_PASSWORD>() as ULONG {
-                StoredLmPresent = 1u8;
-                if RtlEqualMemory(
-                    &StoredLmPassword as *const _ as PVOID,
-                    core::ptr::addr_of!(EmptyLmHash) as PVOID,
-                    core::mem::size_of::<ENCRYPTED_LM_OWF_PASSWORD>(),
-                ) == 0
-                {
-                    StoredLmEmpty = 0u8;
-                }
+        'done: {
+            /* Validate the user handle */
+            Status = SampValidateDbObject(
+                UserHandle,
+                SamDbUserObject,
+                USER_CHANGE_PASSWORD,
+                &mut UserObject,
+            );
+            if !NT_SUCCESS(Status) {
+                break 'done;
             }
-        }
 
-        /* Retrieve the NT password */
-        Length = core::mem::size_of::<ENCRYPTED_NT_OWF_PASSWORD>() as ULONG;
-        Status = SampGetObjectAttribute(
-            UserObject,
-            wstr!("NTPwd") as LPWSTR,
-            core::ptr::null_mut(),
-            &mut StoredNtPassword as *mut _ as PVOID,
-            &mut Length,
-        );
-        if NT_SUCCESS(Status) {
-            if Length == core::mem::size_of::<ENCRYPTED_NT_OWF_PASSWORD>() as ULONG {
-                StoredNtPresent = 1u8;
-                if RtlEqualMemory(
-                    &StoredNtPassword as *const _ as PVOID,
-                    core::ptr::addr_of!(EmptyNtHash) as PVOID,
-                    core::mem::size_of::<ENCRYPTED_NT_OWF_PASSWORD>(),
-                ) == 0
-                {
-                    StoredNtEmpty = 0u8;
-                }
+            /* Get the current time */
+            Status = NtQuerySystemTime(&mut SystemTime);
+            if !NT_SUCCESS(Status) {
+                break 'done;
             }
-        }
 
-        /* Retrieve the fixed size user data */
-        Length = core::mem::size_of::<SAM_USER_FIXED_DATA>() as ULONG;
-        Status = SampGetObjectAttribute(
-            UserObject,
-            wstr!("F") as LPWSTR,
-            core::ptr::null_mut(),
-            &mut UserFixedData as *mut _ as PVOID,
-            &mut Length,
-        );
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        /* Check if we can change the password at this time */
-        if StoredLmEmpty == 0u8 || StoredNtEmpty == 0u8 {
-            /* Get fixed domain data */
-            Length = core::mem::size_of::<SAM_DOMAIN_FIXED_DATA>() as ULONG;
+            /* Retrieve the LM password */
+            Length = core::mem::size_of::<ENCRYPTED_LM_OWF_PASSWORD>() as ULONG;
             Status = SampGetObjectAttribute(
-                (*UserObject).ParentObject,
+                UserObject,
+                wstr!("LMPwd") as LPWSTR,
+                core::ptr::null_mut(),
+                &mut StoredLmPassword as *mut _ as PVOID,
+                &mut Length,
+            );
+            if NT_SUCCESS(Status) {
+                if Length == core::mem::size_of::<ENCRYPTED_LM_OWF_PASSWORD>() as ULONG {
+                    StoredLmPresent = 1u8;
+                    if RtlEqualMemory(
+                        &StoredLmPassword as *const _ as PVOID,
+                        core::ptr::addr_of!(EmptyLmHash) as PVOID,
+                        core::mem::size_of::<ENCRYPTED_LM_OWF_PASSWORD>(),
+                    ) == 0
+                    {
+                        StoredLmEmpty = 0u8;
+                    }
+                }
+            }
+
+            /* Retrieve the NT password */
+            Length = core::mem::size_of::<ENCRYPTED_NT_OWF_PASSWORD>() as ULONG;
+            Status = SampGetObjectAttribute(
+                UserObject,
+                wstr!("NTPwd") as LPWSTR,
+                core::ptr::null_mut(),
+                &mut StoredNtPassword as *mut _ as PVOID,
+                &mut Length,
+            );
+            if NT_SUCCESS(Status) {
+                if Length == core::mem::size_of::<ENCRYPTED_NT_OWF_PASSWORD>() as ULONG {
+                    StoredNtPresent = 1u8;
+                    if RtlEqualMemory(
+                        &StoredNtPassword as *const _ as PVOID,
+                        core::ptr::addr_of!(EmptyNtHash) as PVOID,
+                        core::mem::size_of::<ENCRYPTED_NT_OWF_PASSWORD>(),
+                    ) == 0
+                    {
+                        StoredNtEmpty = 0u8;
+                    }
+                }
+            }
+
+            /* Retrieve the fixed size user data */
+            Length = core::mem::size_of::<SAM_USER_FIXED_DATA>() as ULONG;
+            Status = SampGetObjectAttribute(
+                UserObject,
                 wstr!("F") as LPWSTR,
                 core::ptr::null_mut(),
-                &mut DomainFixedData as *mut _ as PVOID,
+                &mut UserFixedData as *mut _ as PVOID,
                 &mut Length,
             );
             if !NT_SUCCESS(Status) {
                 break 'done;
             }
 
-            if DomainFixedData.MinPasswordAge.QuadPart > 0 {
-                if SystemTime.QuadPart
-                    < (UserFixedData.PasswordLastSet.QuadPart
-                        + DomainFixedData.MinPasswordAge.QuadPart)
-                {
-                    Status = STATUS_ACCOUNT_RESTRICTION;
+            /* Check if we can change the password at this time */
+            if StoredLmEmpty == 0u8 || StoredNtEmpty == 0u8 {
+                /* Get fixed domain data */
+                Length = core::mem::size_of::<SAM_DOMAIN_FIXED_DATA>() as ULONG;
+                Status = SampGetObjectAttribute(
+                    (*UserObject).ParentObject,
+                    wstr!("F") as LPWSTR,
+                    core::ptr::null_mut(),
+                    &mut DomainFixedData as *mut _ as PVOID,
+                    &mut Length,
+                );
+                if !NT_SUCCESS(Status) {
+                    break 'done;
+                }
+
+                if DomainFixedData.MinPasswordAge.QuadPart > 0 {
+                    if SystemTime.QuadPart
+                        < (UserFixedData.PasswordLastSet.QuadPart
+                            + DomainFixedData.MinPasswordAge.QuadPart)
+                    {
+                        Status = STATUS_ACCOUNT_RESTRICTION;
+                        break 'done;
+                    }
+                }
+            }
+
+            /* Decrypt the LM passwords, if present */
+            if LmPresent != 0 {
+                Status = SystemFunction013(
+                    NewLmEncryptedWithOldLm as *const BYTE,
+                    &StoredLmPassword as *const _ as *const BYTE,
+                    &mut NewLmPassword as *mut _ as LPBYTE,
+                );
+                if !NT_SUCCESS(Status) {
+                    break 'done;
+                }
+
+                Status = SystemFunction013(
+                    OldLmEncryptedWithNewLm as *const BYTE,
+                    &NewLmPassword as *const _ as *const BYTE,
+                    &mut OldLmPassword as *mut _ as LPBYTE,
+                );
+                if !NT_SUCCESS(Status) {
                     break 'done;
                 }
             }
-        }
 
-        /* Decrypt the LM passwords, if present */
-        if LmPresent != 0 {
-            Status = SystemFunction013(
-                NewLmEncryptedWithOldLm as *const BYTE,
-                &StoredLmPassword as *const _ as *const BYTE,
-                &mut NewLmPassword as *mut _ as LPBYTE,
-            );
-            if !NT_SUCCESS(Status) {
-                break 'done;
+            /* Decrypt the NT passwords, if present */
+            if NtPresent != 0 {
+                Status = SystemFunction013(
+                    NewNtEncryptedWithOldNt as *const BYTE,
+                    &StoredNtPassword as *const _ as *const BYTE,
+                    &mut NewNtPassword as *mut _ as LPBYTE,
+                );
+                if !NT_SUCCESS(Status) {
+                    break 'done;
+                }
+
+                Status = SystemFunction013(
+                    OldNtEncryptedWithNewNt as *const BYTE,
+                    &NewNtPassword as *const _ as *const BYTE,
+                    &mut OldNtPassword as *mut _ as LPBYTE,
+                );
+                if !NT_SUCCESS(Status) {
+                    break 'done;
+                }
             }
 
-            Status = SystemFunction013(
-                OldLmEncryptedWithNewLm as *const BYTE,
-                &NewLmPassword as *const _ as *const BYTE,
-                &mut OldLmPassword as *mut _ as LPBYTE,
-            );
-            if !NT_SUCCESS(Status) {
-                break 'done;
-            }
-        }
-
-        /* Decrypt the NT passwords, if present */
-        if NtPresent != 0 {
-            Status = SystemFunction013(
-                NewNtEncryptedWithOldNt as *const BYTE,
-                &StoredNtPassword as *const _ as *const BYTE,
-                &mut NewNtPassword as *mut _ as LPBYTE,
-            );
-            if !NT_SUCCESS(Status) {
-                break 'done;
-            }
-
-            Status = SystemFunction013(
-                OldNtEncryptedWithNewNt as *const BYTE,
-                &NewNtPassword as *const _ as *const BYTE,
-                &mut OldNtPassword as *mut _ as LPBYTE,
-            );
-            if !NT_SUCCESS(Status) {
-                break 'done;
-            }
-        }
-
-        /* Check if the old passwords match the stored ones */
-        if NtPresent != 0 {
-            if LmPresent != 0 {
-                if RtlEqualMemory(
-                    &StoredLmPassword as *const _ as PVOID,
-                    &OldLmPassword as *const _ as PVOID,
-                    core::mem::size_of::<ENCRYPTED_LM_OWF_PASSWORD>(),
-                ) == 0
-                {
-                    Status = STATUS_WRONG_PASSWORD;
+            /* Check if the old passwords match the stored ones */
+            if NtPresent != 0 {
+                if LmPresent != 0 {
+                    if RtlEqualMemory(
+                        &StoredLmPassword as *const _ as PVOID,
+                        &OldLmPassword as *const _ as PVOID,
+                        core::mem::size_of::<ENCRYPTED_LM_OWF_PASSWORD>(),
+                    ) == 0
+                    {
+                        Status = STATUS_WRONG_PASSWORD;
+                    } else {
+                        if RtlEqualMemory(
+                            &StoredNtPassword as *const _ as PVOID,
+                            &OldNtPassword as *const _ as PVOID,
+                            core::mem::size_of::<ENCRYPTED_LM_OWF_PASSWORD>(),
+                        ) == 0
+                        {
+                            Status = STATUS_WRONG_PASSWORD;
+                        }
+                    }
                 } else {
                     if RtlEqualMemory(
                         &StoredNtPassword as *const _ as PVOID,
@@ -8043,42 +8059,49 @@ pub unsafe extern "system" fn SamrChangePasswordUser(
                     }
                 }
             } else {
-                if RtlEqualMemory(
-                    &StoredNtPassword as *const _ as PVOID,
-                    &OldNtPassword as *const _ as PVOID,
-                    core::mem::size_of::<ENCRYPTED_LM_OWF_PASSWORD>(),
-                ) == 0
-                {
-                    Status = STATUS_WRONG_PASSWORD;
+                if LmPresent != 0 {
+                    if RtlEqualMemory(
+                        &StoredLmPassword as *const _ as PVOID,
+                        &OldLmPassword as *const _ as PVOID,
+                        core::mem::size_of::<ENCRYPTED_LM_OWF_PASSWORD>(),
+                    ) == 0
+                    {
+                        Status = STATUS_WRONG_PASSWORD;
+                    }
+                } else {
+                    Status = STATUS_INVALID_PARAMETER;
                 }
             }
-        } else {
-            if LmPresent != 0 {
-                if RtlEqualMemory(
-                    &StoredLmPassword as *const _ as PVOID,
-                    &OldLmPassword as *const _ as PVOID,
-                    core::mem::size_of::<ENCRYPTED_LM_OWF_PASSWORD>(),
-                ) == 0
-                {
-                    Status = STATUS_WRONG_PASSWORD;
-                }
-            } else {
-                Status = STATUS_INVALID_PARAMETER;
-            }
-        }
 
-        /* Store the new password hashes */
-        if NT_SUCCESS(Status) {
-            Status = SampSetUserPassword(
-                UserObject,
-                &mut NewNtPassword,
-                NtPresent,
-                &mut NewLmPassword,
-                LmPresent,
-            );
+            /* Store the new password hashes */
             if NT_SUCCESS(Status) {
-                /* Update PasswordLastSet */
-                UserFixedData.PasswordLastSet.QuadPart = SystemTime.QuadPart;
+                Status = SampSetUserPassword(
+                    UserObject,
+                    &mut NewNtPassword,
+                    NtPresent,
+                    &mut NewLmPassword,
+                    LmPresent,
+                );
+                if NT_SUCCESS(Status) {
+                    /* Update PasswordLastSet */
+                    UserFixedData.PasswordLastSet.QuadPart = SystemTime.QuadPart;
+
+                    /* Set the fixed size user data */
+                    Length = core::mem::size_of::<SAM_USER_FIXED_DATA>() as ULONG;
+                    Status = SampSetObjectAttribute(
+                        UserObject,
+                        wstr!("F") as LPWSTR,
+                        REG_BINARY,
+                        &mut UserFixedData as *mut _ as PVOID,
+                        Length,
+                    );
+                }
+            }
+
+            if Status == STATUS_WRONG_PASSWORD {
+                /* Update BadPasswordCount and LastBadPasswordTime */
+                UserFixedData.BadPasswordCount += 1;
+                UserFixedData.LastBadPasswordTime.QuadPart = SystemTime.QuadPart;
 
                 /* Set the fixed size user data */
                 Length = core::mem::size_of::<SAM_USER_FIXED_DATA>() as ULONG;
@@ -8092,31 +8115,14 @@ pub unsafe extern "system" fn SamrChangePasswordUser(
             }
         }
 
-        if Status == STATUS_WRONG_PASSWORD {
-            /* Update BadPasswordCount and LastBadPasswordTime */
-            UserFixedData.BadPasswordCount += 1;
-            UserFixedData.LastBadPasswordTime.QuadPart = SystemTime.QuadPart;
+        let _ = StoredLmPresent;
+        let _ = StoredNtPresent;
+        let _ = NtCrossEncryptionPresent;
+        let _ = NewNtEncryptedWithNewLm;
+        let _ = LmCrossEncryptionPresent;
+        let _ = NewLmEncryptedWithNewNt;
 
-            /* Set the fixed size user data */
-            Length = core::mem::size_of::<SAM_USER_FIXED_DATA>() as ULONG;
-            Status = SampSetObjectAttribute(
-                UserObject,
-                wstr!("F") as LPWSTR,
-                REG_BINARY,
-                &mut UserFixedData as *mut _ as PVOID,
-                Length,
-            );
-        }
-    }
-
-    let _ = StoredLmPresent;
-    let _ = StoredNtPresent;
-    let _ = NtCrossEncryptionPresent;
-    let _ = NewNtEncryptedWithNewLm;
-    let _ = LmCrossEncryptionPresent;
-    let _ = NewLmEncryptedWithNewNt;
-
-    RtlReleaseResource(core::ptr::addr_of_mut!(SampResource));
+    });
 
     Status
 }
@@ -8129,82 +8135,82 @@ pub unsafe extern "system" fn SamrGetGroupsForUser(
     let mut GroupsBuffer: PSAMPR_GET_GROUPS_BUFFER = core::ptr::null_mut();
     let mut UserObject: PSAM_DB_OBJECT = core::ptr::null_mut();
     let mut Length: ULONG = 0;
-    let mut Status: NTSTATUS;
+    let mut Status: NTSTATUS = 0;
 
     TRACE!(b"SamrGetGroupsForUser(%p %p)\n\0".as_ptr() as *const i8, UserHandle, Groups);
 
-    RtlAcquireResourceShared(core::ptr::addr_of_mut!(SampResource), 1u8);
+    with_sam_shared(|| {
 
-    'done: {
-        Status = SampValidateDbObject(
-            UserHandle,
-            SamDbUserObject,
-            USER_LIST_GROUPS,
-            core::ptr::addr_of_mut!(UserObject),
-        );
-        if !NT_SUCCESS(Status) {
-            TRACE!(b"SampValidateDbObject failed with status 0x%08lx\n\0".as_ptr() as *const i8, Status);
-            break 'done;
-        }
-
-        GroupsBuffer = midl_user_allocate(core::mem::size_of::<SAMPR_GET_GROUPS_BUFFER>() as SIZE_T) as PSAMPR_GET_GROUPS_BUFFER;
-        if GroupsBuffer.is_null() {
-            Status = STATUS_INSUFFICIENT_RESOURCES;
-            break 'done;
-        }
-
-        SampGetObjectAttribute(
-            UserObject,
-            w!("Groups").as_ptr() as LPWSTR,
-            core::ptr::null_mut(),
-            core::ptr::null_mut(),
-            core::ptr::addr_of_mut!(Length),
-        );
-
-        if Length == 0 {
-            (*GroupsBuffer).MembershipCount = 0;
-            (*GroupsBuffer).Groups = core::ptr::null_mut();
-
-            *Groups = GroupsBuffer;
-
-            Status = STATUS_SUCCESS;
-            break 'done;
-        }
-
-        (*GroupsBuffer).Groups = midl_user_allocate(Length as SIZE_T) as *mut GROUP_MEMBERSHIP;
-        if (*GroupsBuffer).Groups.is_null() {
-            Status = STATUS_INSUFFICIENT_RESOURCES;
-            break 'done;
-        }
-
-        Status = SampGetObjectAttribute(
-            UserObject,
-            w!("Groups").as_ptr() as LPWSTR,
-            core::ptr::null_mut(),
-            (*GroupsBuffer).Groups as PVOID,
-            core::ptr::addr_of_mut!(Length),
-        );
-        if !NT_SUCCESS(Status) {
-            TRACE!(b"SampGetObjectAttribute failed with status 0x%08lx\n\0".as_ptr() as *const i8, Status);
-            break 'done;
-        }
-
-        (*GroupsBuffer).MembershipCount = Length / core::mem::size_of::<GROUP_MEMBERSHIP>() as ULONG;
-
-        *Groups = GroupsBuffer;
-    }
-
-    if !NT_SUCCESS(Status) {
-        if !GroupsBuffer.is_null() {
-            if !(*GroupsBuffer).Groups.is_null() {
-                midl_user_free((*GroupsBuffer).Groups as *mut core::ffi::c_void);
+        'done: {
+            Status = SampValidateDbObject(
+                UserHandle,
+                SamDbUserObject,
+                USER_LIST_GROUPS,
+                core::ptr::addr_of_mut!(UserObject),
+            );
+            if !NT_SUCCESS(Status) {
+                TRACE!(b"SampValidateDbObject failed with status 0x%08lx\n\0".as_ptr() as *const i8, Status);
+                break 'done;
             }
 
-            midl_user_free(GroupsBuffer as *mut core::ffi::c_void);
-        }
-    }
+            GroupsBuffer = midl_user_allocate(core::mem::size_of::<SAMPR_GET_GROUPS_BUFFER>() as SIZE_T) as PSAMPR_GET_GROUPS_BUFFER;
+            if GroupsBuffer.is_null() {
+                Status = STATUS_INSUFFICIENT_RESOURCES;
+                break 'done;
+            }
 
-    RtlReleaseResource(core::ptr::addr_of_mut!(SampResource));
+            SampGetObjectAttribute(
+                UserObject,
+                w!("Groups").as_ptr() as LPWSTR,
+                core::ptr::null_mut(),
+                core::ptr::null_mut(),
+                core::ptr::addr_of_mut!(Length),
+            );
+
+            if Length == 0 {
+                (*GroupsBuffer).MembershipCount = 0;
+                (*GroupsBuffer).Groups = core::ptr::null_mut();
+
+                *Groups = GroupsBuffer;
+
+                Status = STATUS_SUCCESS;
+                break 'done;
+            }
+
+            (*GroupsBuffer).Groups = midl_user_allocate(Length as SIZE_T) as *mut GROUP_MEMBERSHIP;
+            if (*GroupsBuffer).Groups.is_null() {
+                Status = STATUS_INSUFFICIENT_RESOURCES;
+                break 'done;
+            }
+
+            Status = SampGetObjectAttribute(
+                UserObject,
+                w!("Groups").as_ptr() as LPWSTR,
+                core::ptr::null_mut(),
+                (*GroupsBuffer).Groups as PVOID,
+                core::ptr::addr_of_mut!(Length),
+            );
+            if !NT_SUCCESS(Status) {
+                TRACE!(b"SampGetObjectAttribute failed with status 0x%08lx\n\0".as_ptr() as *const i8, Status);
+                break 'done;
+            }
+
+            (*GroupsBuffer).MembershipCount = Length / core::mem::size_of::<GROUP_MEMBERSHIP>() as ULONG;
+
+            *Groups = GroupsBuffer;
+        }
+
+        if !NT_SUCCESS(Status) {
+            if !GroupsBuffer.is_null() {
+                if !(*GroupsBuffer).Groups.is_null() {
+                    midl_user_free((*GroupsBuffer).Groups as *mut core::ffi::c_void);
+                }
+
+                midl_user_free(GroupsBuffer as *mut core::ffi::c_void);
+            }
+        }
+
+    });
 
     Status
 }
@@ -8266,8 +8272,8 @@ pub unsafe extern "system" fn SamrGetUserDomainPasswordInformation(
     let mut UserFixedData: SAM_USER_FIXED_DATA = core::mem::zeroed();
     let mut DomainObject: PSAM_DB_OBJECT = core::ptr::null_mut();
     let mut UserObject: PSAM_DB_OBJECT = core::ptr::null_mut();
-    let mut Length: ULONG;
-    let mut Status: NTSTATUS;
+    let mut Length: ULONG = 0;
+    let mut Status: NTSTATUS = 0;
 
     TRACE!(
         b"SamrGetUserDomainPasswordInformation(%p %p)\n\0".as_ptr() as *const i8,
@@ -8275,73 +8281,46 @@ pub unsafe extern "system" fn SamrGetUserDomainPasswordInformation(
         PasswordInformation,
     );
 
-    RtlAcquireResourceShared(core::ptr::addr_of_mut!(SampResource), 1u8);
+    with_sam_shared(|| {
 
-    'done: loop {
-        /* Validate the user handle */
-        Status = SampValidateDbObject(
-            UserHandle,
-            SamDbUserObject,
-            0,
-            core::ptr::addr_of_mut!(UserObject),
-        );
-        if !NT_SUCCESS(Status) {
-            TRACE!(
-                b"SampValidateDbObject failed with status 0x%08lx\n\0".as_ptr() as *const i8,
-                Status,
+        'done: loop {
+            /* Validate the user handle */
+            Status = SampValidateDbObject(
+                UserHandle,
+                SamDbUserObject,
+                0,
+                core::ptr::addr_of_mut!(UserObject),
             );
-            break 'done;
-        }
+            if !NT_SUCCESS(Status) {
+                TRACE!(
+                    b"SampValidateDbObject failed with status 0x%08lx\n\0".as_ptr() as *const i8,
+                    Status,
+                );
+                break 'done;
+            }
 
-        /* Validate the domain object */
-        Status = SampValidateDbObject(
-            (*UserObject).ParentObject as SAMPR_HANDLE,
-            SamDbDomainObject,
-            DOMAIN_READ_PASSWORD_PARAMETERS,
-            core::ptr::addr_of_mut!(DomainObject),
-        );
-        if !NT_SUCCESS(Status) {
-            TRACE!(
-                b"SampValidateDbObject failed with status 0x%08lx\n\0".as_ptr() as *const i8,
-                Status,
+            /* Validate the domain object */
+            Status = SampValidateDbObject(
+                (*UserObject).ParentObject as SAMPR_HANDLE,
+                SamDbDomainObject,
+                DOMAIN_READ_PASSWORD_PARAMETERS,
+                core::ptr::addr_of_mut!(DomainObject),
             );
-            break 'done;
-        }
+            if !NT_SUCCESS(Status) {
+                TRACE!(
+                    b"SampValidateDbObject failed with status 0x%08lx\n\0".as_ptr() as *const i8,
+                    Status,
+                );
+                break 'done;
+            }
 
-        /* Get fixed user data */
-        Length = core::mem::size_of::<SAM_USER_FIXED_DATA>() as ULONG;
-        Status = SampGetObjectAttribute(
-            UserObject,
-            bwstr!("F") as LPWSTR,
-            core::ptr::null_mut(),
-            core::ptr::addr_of_mut!(UserFixedData) as LPVOID,
-            core::ptr::addr_of_mut!(Length),
-        );
-        if !NT_SUCCESS(Status) {
-            TRACE!(
-                b"SampGetObjectAttribute failed with status 0x%08lx\n\0".as_ptr() as *const i8,
-                Status,
-            );
-            break 'done;
-        }
-
-        if ((*UserObject).RelativeId == DOMAIN_USER_RID_KRBTGT)
-            || (UserFixedData.UserAccountControl
-                & (USER_INTERDOMAIN_TRUST_ACCOUNT
-                    | USER_WORKSTATION_TRUST_ACCOUNT
-                    | USER_SERVER_TRUST_ACCOUNT))
-                != 0
-        {
-            (*PasswordInformation).MinPasswordLength = 0;
-            (*PasswordInformation).PasswordProperties = 0;
-        } else {
-            /* Get fixed domain data */
-            Length = core::mem::size_of::<SAM_DOMAIN_FIXED_DATA>() as ULONG;
+            /* Get fixed user data */
+            Length = core::mem::size_of::<SAM_USER_FIXED_DATA>() as ULONG;
             Status = SampGetObjectAttribute(
-                DomainObject,
+                UserObject,
                 bwstr!("F") as LPWSTR,
                 core::ptr::null_mut(),
-                core::ptr::addr_of_mut!(DomainFixedData) as LPVOID,
+                core::ptr::addr_of_mut!(UserFixedData) as LPVOID,
                 core::ptr::addr_of_mut!(Length),
             );
             if !NT_SUCCESS(Status) {
@@ -8352,14 +8331,41 @@ pub unsafe extern "system" fn SamrGetUserDomainPasswordInformation(
                 break 'done;
             }
 
-            (*PasswordInformation).MinPasswordLength = DomainFixedData.MinPasswordLength;
-            (*PasswordInformation).PasswordProperties = DomainFixedData.PasswordProperties;
+            if ((*UserObject).RelativeId == DOMAIN_USER_RID_KRBTGT)
+                || (UserFixedData.UserAccountControl
+                    & (USER_INTERDOMAIN_TRUST_ACCOUNT
+                        | USER_WORKSTATION_TRUST_ACCOUNT
+                        | USER_SERVER_TRUST_ACCOUNT))
+                    != 0
+            {
+                (*PasswordInformation).MinPasswordLength = 0;
+                (*PasswordInformation).PasswordProperties = 0;
+            } else {
+                /* Get fixed domain data */
+                Length = core::mem::size_of::<SAM_DOMAIN_FIXED_DATA>() as ULONG;
+                Status = SampGetObjectAttribute(
+                    DomainObject,
+                    bwstr!("F") as LPWSTR,
+                    core::ptr::null_mut(),
+                    core::ptr::addr_of_mut!(DomainFixedData) as LPVOID,
+                    core::ptr::addr_of_mut!(Length),
+                );
+                if !NT_SUCCESS(Status) {
+                    TRACE!(
+                        b"SampGetObjectAttribute failed with status 0x%08lx\n\0".as_ptr() as *const i8,
+                        Status,
+                    );
+                    break 'done;
+                }
+
+                (*PasswordInformation).MinPasswordLength = DomainFixedData.MinPasswordLength;
+                (*PasswordInformation).PasswordProperties = DomainFixedData.PasswordProperties;
+            }
+
+            break 'done;
         }
 
-        break 'done;
-    }
-
-    RtlReleaseResource(core::ptr::addr_of_mut!(SampResource));
+    });
 
     STATUS_SUCCESS
 }
@@ -8371,39 +8377,39 @@ pub unsafe extern "system" fn SamrRemoveMemberFromForeignDomain(
 ) -> NTSTATUS {
     let mut DomainObject: PSAM_DB_OBJECT = core::ptr::null_mut();
     let mut Rid: ULONG = 0;
-    let mut Status: NTSTATUS;
+    let mut Status: NTSTATUS = 0;
 
-    RtlAcquireResourceExclusive(&raw mut SampResource, 1u8);
+    with_sam_exclusive(|| {
 
-    'done: {
-        /* Validate the domain object */
-        Status = SampValidateDbObject(
-            DomainHandle,
-            SamDbDomainObject,
-            DOMAIN_LOOKUP,
-            &mut DomainObject,
-        );
-        if !NT_SUCCESS(Status) {
-            break 'done;
+        'done: {
+            /* Validate the domain object */
+            Status = SampValidateDbObject(
+                DomainHandle,
+                SamDbDomainObject,
+                DOMAIN_LOOKUP,
+                &mut DomainObject,
+            );
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            /* Retrieve the RID from the MemberSID */
+            Status = SampGetRidFromSid(MemberSid as PSID, &mut Rid);
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            /* Fail, if the RID represents a special account */
+            if Rid < 1000 {
+                Status = STATUS_SPECIAL_ACCOUNT;
+                break 'done;
+            }
+
+            /* Remove the member from all aliases in the domain */
+            Status = SampRemoveMemberFromAllAliases(DomainObject, MemberSid);
         }
 
-        /* Retrieve the RID from the MemberSID */
-        Status = SampGetRidFromSid(MemberSid as PSID, &mut Rid);
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        /* Fail, if the RID represents a special account */
-        if Rid < 1000 {
-            Status = STATUS_SPECIAL_ACCOUNT;
-            break 'done;
-        }
-
-        /* Remove the member from all aliases in the domain */
-        Status = SampRemoveMemberFromAllAliases(DomainObject, MemberSid);
-    }
-
-    RtlReleaseResource(&raw mut SampResource);
+    });
 
     Status
 }
@@ -8416,7 +8422,7 @@ pub unsafe extern "system" fn SamrQueryInformationDomain2(
 ) -> NTSTATUS {
     let mut DomainObject: PSAM_DB_OBJECT = core::ptr::null_mut();
     let DesiredAccess: ACCESS_MASK;
-    let mut Status: NTSTATUS;
+    let mut Status: NTSTATUS = 0;
 
     TRACE!(
         b"SamrQueryInformationDomain2(%p %lu %p)\n\0".as_ptr(),
@@ -8449,64 +8455,64 @@ pub unsafe extern "system" fn SamrQueryInformationDomain2(
         }
     }
 
-    RtlAcquireResourceShared(core::ptr::addr_of_mut!(SampResource), 1u8);
+    with_sam_shared(|| {
 
-    Status = SampValidateDbObject(
-        DomainHandle,
-        SamDbDomainObject,
-        DesiredAccess,
-        core::ptr::addr_of_mut!(DomainObject),
-    );
+        Status = SampValidateDbObject(
+            DomainHandle,
+            SamDbDomainObject,
+            DesiredAccess,
+            core::ptr::addr_of_mut!(DomainObject),
+        );
 
-    'done: {
-        if !NT_SUCCESS(Status) {
-            break 'done;
+        'done: {
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            match DomainInformationClass {
+                DOMAIN_INFORMATION_CLASS_DomainPasswordInformation => {
+                    Status = SampQueryDomainPassword(DomainObject, Buffer);
+                }
+                DOMAIN_INFORMATION_CLASS_DomainGeneralInformation => {
+                    Status = SampQueryDomainGeneral(DomainObject, Buffer);
+                }
+                DOMAIN_INFORMATION_CLASS_DomainLogoffInformation => {
+                    Status = SampQueryDomainLogoff(DomainObject, Buffer);
+                }
+                DOMAIN_INFORMATION_CLASS_DomainOemInformation => {
+                    Status = SampQueryDomainOem(DomainObject, Buffer);
+                }
+                DOMAIN_INFORMATION_CLASS_DomainNameInformation => {
+                    Status = SampQueryDomainName(DomainObject, Buffer);
+                }
+                DOMAIN_INFORMATION_CLASS_DomainReplicationInformation => {
+                    Status = SampQueryDomainReplication(DomainObject, Buffer);
+                }
+                DOMAIN_INFORMATION_CLASS_DomainServerRoleInformation => {
+                    Status = SampQueryDomainServerRole(DomainObject, Buffer);
+                }
+                DOMAIN_INFORMATION_CLASS_DomainModifiedInformation => {
+                    Status = SampQueryDomainModified(DomainObject, Buffer);
+                }
+                DOMAIN_INFORMATION_CLASS_DomainStateInformation => {
+                    Status = SampQueryDomainState(DomainObject, Buffer);
+                }
+                DOMAIN_INFORMATION_CLASS_DomainGeneralInformation2 => {
+                    Status = SampQueryDomainGeneral2(DomainObject, Buffer);
+                }
+                DOMAIN_INFORMATION_CLASS_DomainLockoutInformation => {
+                    Status = SampQueryDomainLockout(DomainObject, Buffer);
+                }
+                DOMAIN_INFORMATION_CLASS_DomainModifiedInformation2 => {
+                    Status = SampQueryDomainModified2(DomainObject, Buffer);
+                }
+                _ => {
+                    Status = STATUS_NOT_IMPLEMENTED;
+                }
+            }
         }
 
-        match DomainInformationClass {
-            DOMAIN_INFORMATION_CLASS_DomainPasswordInformation => {
-                Status = SampQueryDomainPassword(DomainObject, Buffer);
-            }
-            DOMAIN_INFORMATION_CLASS_DomainGeneralInformation => {
-                Status = SampQueryDomainGeneral(DomainObject, Buffer);
-            }
-            DOMAIN_INFORMATION_CLASS_DomainLogoffInformation => {
-                Status = SampQueryDomainLogoff(DomainObject, Buffer);
-            }
-            DOMAIN_INFORMATION_CLASS_DomainOemInformation => {
-                Status = SampQueryDomainOem(DomainObject, Buffer);
-            }
-            DOMAIN_INFORMATION_CLASS_DomainNameInformation => {
-                Status = SampQueryDomainName(DomainObject, Buffer);
-            }
-            DOMAIN_INFORMATION_CLASS_DomainReplicationInformation => {
-                Status = SampQueryDomainReplication(DomainObject, Buffer);
-            }
-            DOMAIN_INFORMATION_CLASS_DomainServerRoleInformation => {
-                Status = SampQueryDomainServerRole(DomainObject, Buffer);
-            }
-            DOMAIN_INFORMATION_CLASS_DomainModifiedInformation => {
-                Status = SampQueryDomainModified(DomainObject, Buffer);
-            }
-            DOMAIN_INFORMATION_CLASS_DomainStateInformation => {
-                Status = SampQueryDomainState(DomainObject, Buffer);
-            }
-            DOMAIN_INFORMATION_CLASS_DomainGeneralInformation2 => {
-                Status = SampQueryDomainGeneral2(DomainObject, Buffer);
-            }
-            DOMAIN_INFORMATION_CLASS_DomainLockoutInformation => {
-                Status = SampQueryDomainLockout(DomainObject, Buffer);
-            }
-            DOMAIN_INFORMATION_CLASS_DomainModifiedInformation2 => {
-                Status = SampQueryDomainModified2(DomainObject, Buffer);
-            }
-            _ => {
-                Status = STATUS_NOT_IMPLEMENTED;
-            }
-        }
-    }
-
-    RtlReleaseResource(core::ptr::addr_of_mut!(SampResource));
+    });
 
     Status
 }
@@ -8519,7 +8525,7 @@ pub unsafe extern "system" fn SamrQueryInformationUser2(
 ) -> NTSTATUS {
     let mut UserObject: PSAM_DB_OBJECT = core::ptr::null_mut();
     let DesiredAccess: ACCESS_MASK;
-    let mut Status: NTSTATUS;
+    let mut Status: NTSTATUS = 0;
 
     TRACE!(
         b"SamrQueryInformationUser2(%p %lu %p)\n\0".as_ptr() as *const i8,
@@ -8568,88 +8574,88 @@ pub unsafe extern "system" fn SamrQueryInformationUser2(
         _ => return STATUS_INVALID_INFO_CLASS,
     }
 
-    RtlAcquireResourceShared(core::ptr::addr_of_mut!(SampResource), 1u8);
+    with_sam_shared(|| {
 
-    Status = SampValidateDbObject(
-        UserHandle,
-        SamDbUserObject,
-        DesiredAccess,
-        &mut UserObject,
-    );
-    if !NT_SUCCESS(Status) {
-        TRACE!(
-            b"failed with status 0x%08lx\n\0".as_ptr() as *const i8,
-            Status,
+        Status = SampValidateDbObject(
+            UserHandle,
+            SamDbUserObject,
+            DesiredAccess,
+            &mut UserObject,
         );
-    } else {
-        match UserInformationClass {
-            UserGeneralInformation => {
-                Status = SampQueryUserGeneral(UserObject, Buffer);
-            }
-            UserPreferencesInformation => {
-                Status = SampQueryUserPreferences(UserObject, Buffer);
-            }
-            UserLogonInformation => {
-                Status = SampQueryUserLogon(UserObject, Buffer);
-            }
-            UserLogonHoursInformation => {
-                Status = SampQueryUserLogonHours(UserObject, Buffer);
-            }
-            UserAccountInformation => {
-                Status = SampQueryUserAccount(UserObject, Buffer);
-            }
-            UserNameInformation => {
-                Status = SampQueryUserName(UserObject, Buffer);
-            }
-            UserAccountNameInformation => {
-                Status = SampQueryUserAccountName(UserObject, Buffer);
-            }
-            UserFullNameInformation => {
-                Status = SampQueryUserFullName(UserObject, Buffer);
-            }
-            UserPrimaryGroupInformation => {
-                Status = SampQueryUserPrimaryGroup(UserObject, Buffer);
-            }
-            UserHomeInformation => {
-                Status = SampQueryUserHome(UserObject, Buffer);
-            }
-            UserScriptInformation => {
-                Status = SampQueryUserScript(UserObject, Buffer);
-            }
-            UserProfileInformation => {
-                Status = SampQueryUserProfile(UserObject, Buffer);
-            }
-            UserAdminCommentInformation => {
-                Status = SampQueryUserAdminComment(UserObject, Buffer);
-            }
-            UserWorkStationsInformation => {
-                Status = SampQueryUserWorkStations(UserObject, Buffer);
-            }
-            UserControlInformation => {
-                Status = SampQueryUserControl(UserObject, Buffer);
-            }
-            UserExpiresInformation => {
-                Status = SampQueryUserExpires(UserObject, Buffer);
-            }
-            UserInternal1Information => {
-                Status = SampQueryUserInternal1(UserObject, Buffer);
-            }
-            UserInternal2Information => {
-                Status = SampQueryUserInternal2(UserObject, Buffer);
-            }
-            UserParametersInformation => {
-                Status = SampQueryUserParameters(UserObject, Buffer);
-            }
-            UserAllInformation => {
-                Status = SampQueryUserAll(UserObject, Buffer);
-            }
-            _ => {
-                Status = STATUS_INVALID_INFO_CLASS;
+        if !NT_SUCCESS(Status) {
+            TRACE!(
+                b"failed with status 0x%08lx\n\0".as_ptr() as *const i8,
+                Status,
+            );
+        } else {
+            match UserInformationClass {
+                UserGeneralInformation => {
+                    Status = SampQueryUserGeneral(UserObject, Buffer);
+                }
+                UserPreferencesInformation => {
+                    Status = SampQueryUserPreferences(UserObject, Buffer);
+                }
+                UserLogonInformation => {
+                    Status = SampQueryUserLogon(UserObject, Buffer);
+                }
+                UserLogonHoursInformation => {
+                    Status = SampQueryUserLogonHours(UserObject, Buffer);
+                }
+                UserAccountInformation => {
+                    Status = SampQueryUserAccount(UserObject, Buffer);
+                }
+                UserNameInformation => {
+                    Status = SampQueryUserName(UserObject, Buffer);
+                }
+                UserAccountNameInformation => {
+                    Status = SampQueryUserAccountName(UserObject, Buffer);
+                }
+                UserFullNameInformation => {
+                    Status = SampQueryUserFullName(UserObject, Buffer);
+                }
+                UserPrimaryGroupInformation => {
+                    Status = SampQueryUserPrimaryGroup(UserObject, Buffer);
+                }
+                UserHomeInformation => {
+                    Status = SampQueryUserHome(UserObject, Buffer);
+                }
+                UserScriptInformation => {
+                    Status = SampQueryUserScript(UserObject, Buffer);
+                }
+                UserProfileInformation => {
+                    Status = SampQueryUserProfile(UserObject, Buffer);
+                }
+                UserAdminCommentInformation => {
+                    Status = SampQueryUserAdminComment(UserObject, Buffer);
+                }
+                UserWorkStationsInformation => {
+                    Status = SampQueryUserWorkStations(UserObject, Buffer);
+                }
+                UserControlInformation => {
+                    Status = SampQueryUserControl(UserObject, Buffer);
+                }
+                UserExpiresInformation => {
+                    Status = SampQueryUserExpires(UserObject, Buffer);
+                }
+                UserInternal1Information => {
+                    Status = SampQueryUserInternal1(UserObject, Buffer);
+                }
+                UserInternal2Information => {
+                    Status = SampQueryUserInternal2(UserObject, Buffer);
+                }
+                UserParametersInformation => {
+                    Status = SampQueryUserParameters(UserObject, Buffer);
+                }
+                UserAllInformation => {
+                    Status = SampQueryUserAll(UserObject, Buffer);
+                }
+                _ => {
+                    Status = STATUS_INVALID_INFO_CLASS;
+                }
             }
         }
-    }
 
-    RtlReleaseResource(core::ptr::addr_of_mut!(SampResource));
+    });
 
     Status
 }
@@ -8711,13 +8717,13 @@ pub unsafe extern "system" fn SamrCreateUser2InDomain(
     let mut UserObject: PSAM_DB_OBJECT = core::ptr::null_mut();
     let mut GroupMembership: GROUP_MEMBERSHIP = core::mem::zeroed();
     let mut LogonHours: [UCHAR; 23] = [0; 23];
-    let mut ulSize: ULONG;
-    let ulRid: ULONG;
+    let mut ulSize: ULONG = 0;
+    let mut ulRid: ULONG = 0;
     let mut szRid: [WCHAR; 9] = [0; 9];
     let mut Sd: PSECURITY_DESCRIPTOR = core::ptr::null_mut();
     let mut SdSize: ULONG = 0;
     let mut UserSid: PSID = core::ptr::null_mut();
-    let mut Status: NTSTATUS;
+    let mut Status: NTSTATUS = 0;
 
     if Name.is_null()
         || (*Name).Length == 0
@@ -8739,284 +8745,284 @@ pub unsafe extern "system" fn SamrCreateUser2InDomain(
 
     RtlMapGenericMask(&mut DesiredAccess, &raw mut UserMapping);
 
-    RtlAcquireResourceExclusive(&raw mut SampResource, 1u8);
+    with_sam_exclusive(|| {
 
-    'done: {
-        Status = SampValidateDbObject(
-            DomainHandle,
-            SamDbDomainObject,
-            DOMAIN_CREATE_USER,
-            &mut DomainObject,
-        );
-        if !NT_SUCCESS(Status) {
-            break 'done;
+        'done: {
+            Status = SampValidateDbObject(
+                DomainHandle,
+                SamDbDomainObject,
+                DOMAIN_CREATE_USER,
+                &mut DomainObject,
+            );
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            Status = SampCheckAccountName(Name, 20);
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            // The RPC name carries no terminator (see ZName).
+            let zname = crate::samsrv::utils::ZName::new((*Name).Length, (*Name).Buffer);
+            if zname.is_null() {
+                Status = STATUS_INSUFFICIENT_RESOURCES;
+                break 'done;
+            }
+            Status = SampCheckAccountNameInDomain(DomainObject, zname.as_ptr());
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            ulSize = core::mem::size_of::<SAM_DOMAIN_FIXED_DATA>() as ULONG;
+            Status = SampGetObjectAttribute(
+                DomainObject,
+                wsz!("F"),
+                core::ptr::null_mut(),
+                &mut FixedDomainData as *mut _ as PVOID,
+                &mut ulSize,
+            );
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            ulRid = FixedDomainData.NextRid;
+            FixedDomainData.NextRid += 1;
+
+            Status = SampCreateAccountSid(DomainObject, ulRid, &mut UserSid);
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            Status = SampCreateUserSD(UserSid, &mut Sd, &mut SdSize);
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            Status = SampSetObjectAttribute(
+                DomainObject,
+                wsz!("F"),
+                REG_BINARY,
+                &mut FixedDomainData as *mut _ as PVOID,
+                ulSize,
+            );
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            swprintf(szRid.as_mut_ptr(), wsz!("%08lX"), ulRid);
+
+            Status = SampCreateDbObject(
+                DomainObject,
+                wsz!("Users"),
+                szRid.as_mut_ptr(),
+                ulRid,
+                SamDbUserObject,
+                DesiredAccess,
+                &mut UserObject,
+            );
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            Status = SampSetAccountNameInDomain(DomainObject, wsz!("Users"), zname.as_ptr(), ulRid);
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            FixedUserData.Version = 1;
+            FixedUserData.Reserved = 0;
+            FixedUserData.LastLogon.QuadPart = 0;
+            FixedUserData.LastLogoff.QuadPart = 0;
+            FixedUserData.PasswordLastSet.QuadPart = 0;
+            FixedUserData.AccountExpires.__bindgen_anon_1.LowPart = MAXULONG;
+            FixedUserData.AccountExpires.__bindgen_anon_1.HighPart = MAXLONG as LONG;
+            FixedUserData.LastBadPasswordTime.QuadPart = 0;
+            FixedUserData.UserId = ulRid;
+            FixedUserData.PrimaryGroupId = DOMAIN_GROUP_RID_USERS;
+            FixedUserData.UserAccountControl =
+                USER_ACCOUNT_DISABLED | USER_PASSWORD_NOT_REQUIRED | AccountType;
+            FixedUserData.CountryCode = 0;
+            FixedUserData.CodePage = 0;
+            FixedUserData.BadPasswordCount = 0;
+            FixedUserData.LogonCount = 0;
+            FixedUserData.AdminCount = 0;
+            FixedUserData.OperatorCount = 0;
+
+            Status = SampSetObjectAttribute(
+                UserObject,
+                wsz!("F"),
+                REG_BINARY,
+                &mut FixedUserData as *mut _ as LPVOID,
+                core::mem::size_of::<SAM_USER_FIXED_DATA>() as ULONG,
+            );
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            Status = SampSetObjectAttributeString(UserObject, wsz!("Name"), Name);
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            Status = SampSetObjectAttributeString(UserObject, wsz!("FullName"), core::ptr::null_mut());
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            Status =
+                SampSetObjectAttributeString(UserObject, wsz!("HomeDirectory"), core::ptr::null_mut());
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            Status = SampSetObjectAttributeString(
+                UserObject,
+                wsz!("HomeDirectoryDrive"),
+                core::ptr::null_mut(),
+            );
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            Status = SampSetObjectAttributeString(UserObject, wsz!("ScriptPath"), core::ptr::null_mut());
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            Status =
+                SampSetObjectAttributeString(UserObject, wsz!("ProfilePath"), core::ptr::null_mut());
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            Status =
+                SampSetObjectAttributeString(UserObject, wsz!("AdminComment"), core::ptr::null_mut());
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            Status =
+                SampSetObjectAttributeString(UserObject, wsz!("UserComment"), core::ptr::null_mut());
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            Status =
+                SampSetObjectAttributeString(UserObject, wsz!("WorkStations"), core::ptr::null_mut());
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            Status = SampSetObjectAttributeString(UserObject, wsz!("Parameters"), core::ptr::null_mut());
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            (LogonHours.as_mut_ptr() as PUSHORT).write_unaligned(168);
+            memset(
+                &mut LogonHours[2] as *mut _ as *mut ::core::ffi::c_void,
+                0xff,
+                21,
+            );
+
+            Status = SampSetObjectAttribute(
+                UserObject,
+                wsz!("LogonHours"),
+                REG_BINARY,
+                &mut LogonHours as *mut _ as PVOID,
+                core::mem::size_of::<[UCHAR; 23]>() as ULONG,
+            );
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            GroupMembership.RelativeId = DOMAIN_GROUP_RID_USERS;
+            GroupMembership.Attributes =
+                SE_GROUP_MANDATORY | SE_GROUP_ENABLED | SE_GROUP_ENABLED_BY_DEFAULT;
+
+            Status = SampSetObjectAttribute(
+                UserObject,
+                wsz!("Groups"),
+                REG_BINARY,
+                &mut GroupMembership as *mut _ as PVOID,
+                core::mem::size_of::<GROUP_MEMBERSHIP>() as ULONG,
+            );
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            Status = SampSetObjectAttribute(
+                UserObject,
+                wsz!("LMPwd"),
+                REG_BINARY,
+                core::ptr::null_mut(),
+                0,
+            );
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            Status = SampSetObjectAttribute(
+                UserObject,
+                wsz!("NTPwd"),
+                REG_BINARY,
+                core::ptr::null_mut(),
+                0,
+            );
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            Status = SampSetObjectAttribute(
+                UserObject,
+                wsz!("LMPwdHistory"),
+                REG_BINARY,
+                core::ptr::null_mut(),
+                0,
+            );
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            Status = SampSetObjectAttribute(
+                UserObject,
+                wsz!("NTPwdHistory"),
+                REG_BINARY,
+                core::ptr::null_mut(),
+                0,
+            );
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            Status =
+                SampSetObjectAttributeString(UserObject, wsz!("PrivateData"), core::ptr::null_mut());
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            Status = SampSetObjectAttribute(UserObject, wsz!("SecDesc"), REG_BINARY, Sd, SdSize);
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            if NT_SUCCESS(Status) {
+                *UserHandle = UserObject as SAMPR_HANDLE;
+                *RelativeId = ulRid;
+                *GrantedAccess = (*UserObject).Access;
+            }
         }
 
-        Status = SampCheckAccountName(Name, 20);
-        if !NT_SUCCESS(Status) {
-            break 'done;
+        if !Sd.is_null() {
+            RtlFreeHeap(RtlGetProcessHeap(), 0, Sd);
         }
 
-        // The RPC name carries no terminator (see ZName).
-        let zname = crate::samsrv::utils::ZName::new((*Name).Length, (*Name).Buffer);
-        if zname.is_null() {
-            Status = STATUS_INSUFFICIENT_RESOURCES;
-            break 'done;
-        }
-        Status = SampCheckAccountNameInDomain(DomainObject, zname.as_ptr());
-        if !NT_SUCCESS(Status) {
-            break 'done;
+        if !UserSid.is_null() {
+            RtlFreeHeap(RtlGetProcessHeap(), 0, UserSid);
         }
 
-        ulSize = core::mem::size_of::<SAM_DOMAIN_FIXED_DATA>() as ULONG;
-        Status = SampGetObjectAttribute(
-            DomainObject,
-            wsz!("F"),
-            core::ptr::null_mut(),
-            &mut FixedDomainData as *mut _ as PVOID,
-            &mut ulSize,
-        );
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        ulRid = FixedDomainData.NextRid;
-        FixedDomainData.NextRid += 1;
-
-        Status = SampCreateAccountSid(DomainObject, ulRid, &mut UserSid);
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        Status = SampCreateUserSD(UserSid, &mut Sd, &mut SdSize);
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        Status = SampSetObjectAttribute(
-            DomainObject,
-            wsz!("F"),
-            REG_BINARY,
-            &mut FixedDomainData as *mut _ as PVOID,
-            ulSize,
-        );
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        swprintf(szRid.as_mut_ptr(), wsz!("%08lX"), ulRid);
-
-        Status = SampCreateDbObject(
-            DomainObject,
-            wsz!("Users"),
-            szRid.as_mut_ptr(),
-            ulRid,
-            SamDbUserObject,
-            DesiredAccess,
-            &mut UserObject,
-        );
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        Status = SampSetAccountNameInDomain(DomainObject, wsz!("Users"), zname.as_ptr(), ulRid);
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        FixedUserData.Version = 1;
-        FixedUserData.Reserved = 0;
-        FixedUserData.LastLogon.QuadPart = 0;
-        FixedUserData.LastLogoff.QuadPart = 0;
-        FixedUserData.PasswordLastSet.QuadPart = 0;
-        FixedUserData.AccountExpires.__bindgen_anon_1.LowPart = MAXULONG;
-        FixedUserData.AccountExpires.__bindgen_anon_1.HighPart = MAXLONG as LONG;
-        FixedUserData.LastBadPasswordTime.QuadPart = 0;
-        FixedUserData.UserId = ulRid;
-        FixedUserData.PrimaryGroupId = DOMAIN_GROUP_RID_USERS;
-        FixedUserData.UserAccountControl =
-            USER_ACCOUNT_DISABLED | USER_PASSWORD_NOT_REQUIRED | AccountType;
-        FixedUserData.CountryCode = 0;
-        FixedUserData.CodePage = 0;
-        FixedUserData.BadPasswordCount = 0;
-        FixedUserData.LogonCount = 0;
-        FixedUserData.AdminCount = 0;
-        FixedUserData.OperatorCount = 0;
-
-        Status = SampSetObjectAttribute(
-            UserObject,
-            wsz!("F"),
-            REG_BINARY,
-            &mut FixedUserData as *mut _ as LPVOID,
-            core::mem::size_of::<SAM_USER_FIXED_DATA>() as ULONG,
-        );
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        Status = SampSetObjectAttributeString(UserObject, wsz!("Name"), Name);
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        Status = SampSetObjectAttributeString(UserObject, wsz!("FullName"), core::ptr::null_mut());
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        Status =
-            SampSetObjectAttributeString(UserObject, wsz!("HomeDirectory"), core::ptr::null_mut());
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        Status = SampSetObjectAttributeString(
-            UserObject,
-            wsz!("HomeDirectoryDrive"),
-            core::ptr::null_mut(),
-        );
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        Status = SampSetObjectAttributeString(UserObject, wsz!("ScriptPath"), core::ptr::null_mut());
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        Status =
-            SampSetObjectAttributeString(UserObject, wsz!("ProfilePath"), core::ptr::null_mut());
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        Status =
-            SampSetObjectAttributeString(UserObject, wsz!("AdminComment"), core::ptr::null_mut());
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        Status =
-            SampSetObjectAttributeString(UserObject, wsz!("UserComment"), core::ptr::null_mut());
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        Status =
-            SampSetObjectAttributeString(UserObject, wsz!("WorkStations"), core::ptr::null_mut());
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        Status = SampSetObjectAttributeString(UserObject, wsz!("Parameters"), core::ptr::null_mut());
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        (LogonHours.as_mut_ptr() as PUSHORT).write_unaligned(168);
-        memset(
-            &mut LogonHours[2] as *mut _ as *mut ::core::ffi::c_void,
-            0xff,
-            21,
-        );
-
-        Status = SampSetObjectAttribute(
-            UserObject,
-            wsz!("LogonHours"),
-            REG_BINARY,
-            &mut LogonHours as *mut _ as PVOID,
-            core::mem::size_of::<[UCHAR; 23]>() as ULONG,
-        );
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        GroupMembership.RelativeId = DOMAIN_GROUP_RID_USERS;
-        GroupMembership.Attributes =
-            SE_GROUP_MANDATORY | SE_GROUP_ENABLED | SE_GROUP_ENABLED_BY_DEFAULT;
-
-        Status = SampSetObjectAttribute(
-            UserObject,
-            wsz!("Groups"),
-            REG_BINARY,
-            &mut GroupMembership as *mut _ as PVOID,
-            core::mem::size_of::<GROUP_MEMBERSHIP>() as ULONG,
-        );
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        Status = SampSetObjectAttribute(
-            UserObject,
-            wsz!("LMPwd"),
-            REG_BINARY,
-            core::ptr::null_mut(),
-            0,
-        );
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        Status = SampSetObjectAttribute(
-            UserObject,
-            wsz!("NTPwd"),
-            REG_BINARY,
-            core::ptr::null_mut(),
-            0,
-        );
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        Status = SampSetObjectAttribute(
-            UserObject,
-            wsz!("LMPwdHistory"),
-            REG_BINARY,
-            core::ptr::null_mut(),
-            0,
-        );
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        Status = SampSetObjectAttribute(
-            UserObject,
-            wsz!("NTPwdHistory"),
-            REG_BINARY,
-            core::ptr::null_mut(),
-            0,
-        );
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        Status =
-            SampSetObjectAttributeString(UserObject, wsz!("PrivateData"), core::ptr::null_mut());
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        Status = SampSetObjectAttribute(UserObject, wsz!("SecDesc"), REG_BINARY, Sd, SdSize);
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        if NT_SUCCESS(Status) {
-            *UserHandle = UserObject as SAMPR_HANDLE;
-            *RelativeId = ulRid;
-            *GrantedAccess = (*UserObject).Access;
-        }
-    }
-
-    if !Sd.is_null() {
-        RtlFreeHeap(RtlGetProcessHeap(), 0, Sd);
-    }
-
-    if !UserSid.is_null() {
-        RtlFreeHeap(RtlGetProcessHeap(), 0, UserSid);
-    }
-
-    RtlReleaseResource(&raw mut SampResource);
+    });
 
     Status
 }
@@ -9033,30 +9039,30 @@ pub unsafe extern "system" fn SamrQueryDisplayInformation3(
     _Buffer: PSAMPR_DISPLAY_INFO_BUFFER,
 ) -> NTSTATUS {
     let mut DomainObject: PSAM_DB_OBJECT = core::ptr::null_mut();
-    let mut Status: NTSTATUS;
+    let mut Status: NTSTATUS = 0;
 
-    RtlAcquireResourceShared(core::ptr::addr_of_mut!(SampResource), 1u8);
+    with_sam_shared(|| {
 
-    'done: loop {
-        Status = SampValidateDbObject(
-            DomainHandle,
-            SamDbDomainObject,
-            DOMAIN_LIST_ACCOUNTS,
-            core::ptr::addr_of_mut!(DomainObject),
-        );
-        if !NT_SUCCESS(Status) {
+        'done: loop {
+            Status = SampValidateDbObject(
+                DomainHandle,
+                SamDbDomainObject,
+                DOMAIN_LIST_ACCOUNTS,
+                core::ptr::addr_of_mut!(DomainObject),
+            );
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
+            Status = SampFillDisplayCache(DomainObject, DisplayInformationClass);
+            if !NT_SUCCESS(Status) {
+                break 'done;
+            }
+
             break 'done;
         }
 
-        Status = SampFillDisplayCache(DomainObject, DisplayInformationClass);
-        if !NT_SUCCESS(Status) {
-            break 'done;
-        }
-
-        break 'done;
-    }
-
-    RtlReleaseResource(core::ptr::addr_of_mut!(SampResource));
+    });
 
     STATUS_NOT_IMPLEMENTED
 }
@@ -9256,7 +9262,7 @@ pub unsafe extern "system" fn SamrSetInformationUser2(
 ) -> NTSTATUS {
     let mut UserObject: PSAM_DB_OBJECT = core::ptr::null_mut();
     let DesiredAccess: ACCESS_MASK;
-    let mut Status: NTSTATUS;
+    let Status: NTSTATUS;
 
     match UserInformationClass {
         UserLogonHoursInformation
@@ -9291,138 +9297,140 @@ pub unsafe extern "system" fn SamrSetInformationUser2(
         }
     }
 
-    RtlAcquireResourceExclusive(&raw mut SampResource, 1u8);
+    /* A `return` in here leaves only the closure, so the lock is always released. */
+    Status = with_sam_exclusive(|| {
+        let mut Status: NTSTATUS;
 
-    Status = SampValidateDbObject(
-        UserHandle,
-        SamDbUserObject,
-        DesiredAccess,
-        &mut UserObject,
-    );
-    if !NT_SUCCESS(Status) {
-        RtlReleaseResource(&raw mut SampResource);
-        return Status;
-    }
+        Status = SampValidateDbObject(
+            UserHandle,
+            SamDbUserObject,
+            DesiredAccess,
+            &mut UserObject,
+        );
+        if !NT_SUCCESS(Status) {
+            return Status;
+        }
 
-    match UserInformationClass {
-        UserGeneralInformation => {
-            Status = SampSetUserGeneral(UserObject, Buffer);
-        }
-        UserPreferencesInformation => {
-            Status = SampSetUserPreferences(UserObject, Buffer);
-        }
-        UserLogonHoursInformation => {
-            Status = SampSetLogonHoursAttribute(
-                UserObject,
-                core::ptr::addr_of_mut!((*Buffer).LogonHours.LogonHours),
-            );
-        }
-        UserNameInformation => {
-            Status = SampSetUserName(
-                UserObject,
-                core::ptr::addr_of_mut!((*Buffer).Name.UserName),
-            );
-            if NT_SUCCESS(Status) {
+        match UserInformationClass {
+            UserGeneralInformation => {
+                Status = SampSetUserGeneral(UserObject, Buffer);
+            }
+            UserPreferencesInformation => {
+                Status = SampSetUserPreferences(UserObject, Buffer);
+            }
+            UserLogonHoursInformation => {
+                Status = SampSetLogonHoursAttribute(
+                    UserObject,
+                    core::ptr::addr_of_mut!((*Buffer).LogonHours.LogonHours),
+                );
+            }
+            UserNameInformation => {
+                Status = SampSetUserName(
+                    UserObject,
+                    core::ptr::addr_of_mut!((*Buffer).Name.UserName),
+                );
+                if NT_SUCCESS(Status) {
+                    Status = SampSetObjectAttributeString(
+                        UserObject,
+                        wstr!("FullName"),
+                        core::ptr::addr_of_mut!((*Buffer).Name.FullName),
+                    );
+                }
+            }
+            UserAccountNameInformation => {
+                Status = SampSetUserName(
+                    UserObject,
+                    core::ptr::addr_of_mut!((*Buffer).AccountName.UserName),
+                );
+            }
+            UserFullNameInformation => {
                 Status = SampSetObjectAttributeString(
                     UserObject,
                     wstr!("FullName"),
-                    core::ptr::addr_of_mut!((*Buffer).Name.FullName),
+                    core::ptr::addr_of_mut!((*Buffer).FullName.FullName),
                 );
             }
-        }
-        UserAccountNameInformation => {
-            Status = SampSetUserName(
-                UserObject,
-                core::ptr::addr_of_mut!((*Buffer).AccountName.UserName),
-            );
-        }
-        UserFullNameInformation => {
-            Status = SampSetObjectAttributeString(
-                UserObject,
-                wstr!("FullName"),
-                core::ptr::addr_of_mut!((*Buffer).FullName.FullName),
-            );
-        }
-        UserPrimaryGroupInformation => {
-            Status = SampSetUserPrimaryGroup(UserObject, Buffer);
-        }
-        UserHomeInformation => {
-            Status = SampSetObjectAttributeString(
-                UserObject,
-                wstr!("HomeDirectory"),
-                core::ptr::addr_of_mut!((*Buffer).Home.HomeDirectory),
-            );
-            if NT_SUCCESS(Status) {
+            UserPrimaryGroupInformation => {
+                Status = SampSetUserPrimaryGroup(UserObject, Buffer);
+            }
+            UserHomeInformation => {
                 Status = SampSetObjectAttributeString(
                     UserObject,
-                    wstr!("HomeDirectoryDrive"),
-                    core::ptr::addr_of_mut!((*Buffer).Home.HomeDirectoryDrive),
+                    wstr!("HomeDirectory"),
+                    core::ptr::addr_of_mut!((*Buffer).Home.HomeDirectory),
+                );
+                if NT_SUCCESS(Status) {
+                    Status = SampSetObjectAttributeString(
+                        UserObject,
+                        wstr!("HomeDirectoryDrive"),
+                        core::ptr::addr_of_mut!((*Buffer).Home.HomeDirectoryDrive),
+                    );
+                }
+            }
+            UserScriptInformation => {
+                Status = SampSetObjectAttributeString(
+                    UserObject,
+                    wstr!("ScriptPath"),
+                    core::ptr::addr_of_mut!((*Buffer).Script.ScriptPath),
                 );
             }
+            UserProfileInformation => {
+                Status = SampSetObjectAttributeString(
+                    UserObject,
+                    wstr!("ProfilePath"),
+                    core::ptr::addr_of_mut!((*Buffer).Profile.ProfilePath),
+                );
+            }
+            UserAdminCommentInformation => {
+                Status = SampSetObjectAttributeString(
+                    UserObject,
+                    wstr!("AdminComment"),
+                    core::ptr::addr_of_mut!((*Buffer).AdminComment.AdminComment),
+                );
+            }
+            UserWorkStationsInformation => {
+                Status = SampSetObjectAttributeString(
+                    UserObject,
+                    wstr!("WorkStations"),
+                    core::ptr::addr_of_mut!((*Buffer).WorkStations.WorkStations),
+                );
+            }
+            UserSetPasswordInformation => {
+                Status = SampSetObjectAttributeString(
+                    UserObject,
+                    wstr!("Password"),
+                    core::ptr::addr_of_mut!((*Buffer).SetPassword.Password),
+                );
+            }
+            UserControlInformation => {
+                Status = SampSetUserControl(UserObject, Buffer);
+            }
+            UserExpiresInformation => {
+                Status = SampSetUserExpires(UserObject, Buffer);
+            }
+            UserInternal1Information => {
+                Status = SampSetUserInternal1(UserObject, Buffer);
+            }
+            UserInternal2Information => {
+                Status = SampSetUserInternal2(UserObject, Buffer);
+            }
+            UserParametersInformation => {
+                Status = SampSetObjectAttributeString(
+                    UserObject,
+                    wstr!("Parameters"),
+                    core::ptr::addr_of_mut!((*Buffer).Parameters.Parameters),
+                );
+            }
+            UserAllInformation => {
+                Status = SampSetUserAll(UserObject, Buffer);
+            }
+            _ => {
+                Status = STATUS_INVALID_INFO_CLASS;
+            }
         }
-        UserScriptInformation => {
-            Status = SampSetObjectAttributeString(
-                UserObject,
-                wstr!("ScriptPath"),
-                core::ptr::addr_of_mut!((*Buffer).Script.ScriptPath),
-            );
-        }
-        UserProfileInformation => {
-            Status = SampSetObjectAttributeString(
-                UserObject,
-                wstr!("ProfilePath"),
-                core::ptr::addr_of_mut!((*Buffer).Profile.ProfilePath),
-            );
-        }
-        UserAdminCommentInformation => {
-            Status = SampSetObjectAttributeString(
-                UserObject,
-                wstr!("AdminComment"),
-                core::ptr::addr_of_mut!((*Buffer).AdminComment.AdminComment),
-            );
-        }
-        UserWorkStationsInformation => {
-            Status = SampSetObjectAttributeString(
-                UserObject,
-                wstr!("WorkStations"),
-                core::ptr::addr_of_mut!((*Buffer).WorkStations.WorkStations),
-            );
-        }
-        UserSetPasswordInformation => {
-            Status = SampSetObjectAttributeString(
-                UserObject,
-                wstr!("Password"),
-                core::ptr::addr_of_mut!((*Buffer).SetPassword.Password),
-            );
-        }
-        UserControlInformation => {
-            Status = SampSetUserControl(UserObject, Buffer);
-        }
-        UserExpiresInformation => {
-            Status = SampSetUserExpires(UserObject, Buffer);
-        }
-        UserInternal1Information => {
-            Status = SampSetUserInternal1(UserObject, Buffer);
-        }
-        UserInternal2Information => {
-            Status = SampSetUserInternal2(UserObject, Buffer);
-        }
-        UserParametersInformation => {
-            Status = SampSetObjectAttributeString(
-                UserObject,
-                wstr!("Parameters"),
-                core::ptr::addr_of_mut!((*Buffer).Parameters.Parameters),
-            );
-        }
-        UserAllInformation => {
-            Status = SampSetUserAll(UserObject, Buffer);
-        }
-        _ => {
-            Status = STATUS_INVALID_INFO_CLASS;
-        }
-    }
 
-    RtlReleaseResource(&raw mut SampResource);
+        Status
+    });
 
     Status
 }
@@ -9487,7 +9495,7 @@ pub unsafe extern "system" fn SamrConnect5(
     ServerHandle: *mut SAMPR_HANDLE,
 ) -> NTSTATUS {
     let mut ServerObject: PSAM_DB_OBJECT = core::ptr::null_mut();
-    let Status: NTSTATUS;
+    let mut Status: NTSTATUS = 0;
 
     TRACE!(
         b"SamrConnect5(%p 0x%lx %lu %p %p %p %p)\n\0".as_ptr() as *const i8,
@@ -9504,32 +9512,32 @@ pub unsafe extern "system" fn SamrConnect5(
         return STATUS_NOT_SUPPORTED;
     }
 
-    RtlAcquireResourceShared(core::ptr::addr_of_mut!(SampResource), 1u8);
+    with_sam_shared(|| {
 
-    RtlMapGenericMask(
-        core::ptr::addr_of_mut!(DesiredAccess),
-        core::ptr::addr_of_mut!(ServerMapping),
-    );
+        RtlMapGenericMask(
+            core::ptr::addr_of_mut!(DesiredAccess),
+            core::ptr::addr_of_mut!(ServerMapping),
+        );
 
-    Status = SampOpenDbObject(
-        core::ptr::null_mut(),
-        core::ptr::null_mut(),
-        ['S' as u16, 'A' as u16, 'M' as u16, 0].as_ptr() as *mut u16,
-        0,
-        SamDbServerObject,
-        DesiredAccess,
-        core::ptr::addr_of_mut!(ServerObject),
-    );
-    if NT_SUCCESS(Status) {
-        *OutVersion = 1;
+        Status = SampOpenDbObject(
+            core::ptr::null_mut(),
+            core::ptr::null_mut(),
+            ['S' as u16, 'A' as u16, 'M' as u16, 0].as_ptr() as *mut u16,
+            0,
+            SamDbServerObject,
+            DesiredAccess,
+            core::ptr::addr_of_mut!(ServerObject),
+        );
+        if NT_SUCCESS(Status) {
+            *OutVersion = 1;
 
-        (*OutRevisionInfo).V1.Revision = 3;
-        (*OutRevisionInfo).V1.SupportedFeatures = 0;
+            (*OutRevisionInfo).V1.Revision = 3;
+            (*OutRevisionInfo).V1.SupportedFeatures = 0;
 
-        *ServerHandle = ServerObject as SAMPR_HANDLE;
-    }
+            *ServerHandle = ServerObject as SAMPR_HANDLE;
+        }
 
-    RtlReleaseResource(core::ptr::addr_of_mut!(SampResource));
+    });
 
     TRACE!(
         b"SamrConnect5 done (Status 0x%08lx)\n\0".as_ptr() as *const i8,
