@@ -1151,6 +1151,11 @@ pub unsafe fn IsEqualGUID<A, B>(a: *const A, b: *const B) -> bool {
         == core::slice::from_raw_parts(b as *const u8, GUID_BYTES)
 }
 
+/// `IsEqualGUID` where either side may be null; null equals nothing.
+pub unsafe fn cpp_com_iid_equal<A, B>(left: *const A, right: *const B) -> bool {
+    !left.is_null() && !right.is_null() && IsEqualGUID(left, right)
+}
+
 // ---------------------------------------------------------------------------------------------
 // OLE residue. `com-sys` supplies the STRUCTS (STGMEDIUM, FORMATETC, the interface family) and
 // the island re-exports them, but these four have no binding to inherit: TYMED and DVASPECT are

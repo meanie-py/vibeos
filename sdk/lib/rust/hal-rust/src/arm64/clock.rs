@@ -388,6 +388,27 @@ pub(crate) unsafe fn gic_send_sgi(targets: u64) {
     mmio_write(gicd, GICD_SGIR, (list << 16) | SGI_IPI_INTID);
 }
 
+/// Enable a timer PPI on THIS CPU at CLOCK_LEVEL's priority. False if the GIC is not up.
+pub(super) fn enable_timer_ppi(intid: u32) -> bool {
+    if !(16..32).contains(&intid) {
+        return false;
+    }
+    let priority = gic_priority(CLOCK_LEVEL);
+    let gicd = GICD_BASE.load(Ordering::SeqCst);
+    // SAFETY: `intid` is one of this CPU's own PPIs, and a non-zero `gicd` is the mapped distributor.
+    unsafe {
+        if super::gic3::present() {
+            return super::gic3::enable_private(intid, priority);
+        }
+        if gicd == 0 {
+            return false;
+        }
+        core::ptr::write_volatile((gicd + GICD_IPRIORITYR + intid as usize) as *mut u8, priority);
+        mmio_write(gicd, GICD_ISENABLER, 1u32 << intid);
+    }
+    true
+}
+
 /// M5c tail: arm THIS CPU's virtual timer — banked PPI-27 priority/enable
 /// (the GICv2 IPRIORITYR/ISENABLER0 copies for INTIDs < 32 are per accessing
 /// core, so this MUST run on the CPU being armed) + the first CNTV deadline.
@@ -397,23 +418,8 @@ pub(crate) unsafe fn gic_send_sgi(targets: u64) {
 /// HalInitializeClockArm64 and never takes this path.
 #[cfg(feature = "smp")]
 unsafe fn vtimer_percpu_arm(interval: u64) {
-    let gicd = GICD_BASE.load(Ordering::SeqCst);
-    if super::gic3::present() {
-        if !super::gic3::enable_private(VTIMER_INTID, gic_priority(CLOCK_LEVEL)) {
-            return;
-        }
-    } else if gicd == 0 {
+    if !enable_timer_ppi(VTIMER_INTID) {
         return;
-    } else {
-        core::ptr::write_volatile(
-        (gicd + GICD_IPRIORITYR + VTIMER_INTID as usize) as *mut u8,
-        gic_priority(CLOCK_LEVEL),
-        );
-        mmio_write(
-            gicd,
-            GICD_ISENABLER + (VTIMER_INTID as usize / 32) * 4,
-            1u32 << (VTIMER_INTID % 32),
-        );
     }
     vtimer_rearm(interval);
     // One-shot by construction (armed flag gates the caller). IRQ context;
@@ -612,9 +618,10 @@ unsafe fn mmio_read(base: usize, off: usize) -> u32 {
 }
 
 #[inline(always)]
-unsafe fn read_cntfrq() -> u64 {
+pub(super) fn read_cntfrq() -> u64 {
     let f: u64;
-    core::arch::asm!("mrs {0}, cntfrq_el0", out(reg) f, options(nomem, nostack, preserves_flags));
+    // SAFETY: only reads the counter's frequency.
+    unsafe { core::arch::asm!("mrs {0}, cntfrq_el0", out(reg) f, options(nomem, nostack, preserves_flags)) };
     f
 }
 
@@ -832,6 +839,9 @@ pub unsafe extern "system" fn HalClockInterruptArm64(trap_frame: *mut core::ffi:
             }
             KeUpdateRunTime(trap_frame, old_irql);
         }
+        super::profile::arm();
+    } else if intid == super::profile::PTIMER_INTID {
+        super::profile::interrupt(trap_frame);
     } else if intid < SGI_INTID_MAX {
         // SGI == the NT IPI (HalRequestIpi doorbell). Bracket at IPI_LEVEL —
         // raises this CPU's soft IRQL + PMR and marks exception context (no
