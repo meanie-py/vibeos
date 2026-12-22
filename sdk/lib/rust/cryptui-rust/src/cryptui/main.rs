@@ -2468,12 +2468,11 @@ unsafe extern "system" fn cert_mgr_dlg_proc(
             show_cert_stores(hwnd, (*pCryptUICertMgr).dwFlags, data);
             show_store_certs(hwnd, cert_mgr_index_to_store(tab, 0 as ::core::ffi::c_int));
         }
-        #[cfg(any())]
         WM_DESTROY => {
-            free_certs(GetDlgItem(hwnd, IDC_MGR_CERTS));
-            close_stores(GetDlgItem(hwnd, IDC_MGR_STORES));
+            free_certs(GetDlgItem(hwnd, (IDC_MGR_CERTS as i32)));
+            close_stores(GetDlgItem(hwnd, (IDC_MGR_STORES as i32)));
             data = GetWindowLongPtrW(hwnd, DWLP_USER) as *mut CertMgrData;
-            HeapFree(GetProcessHeap(), 0, data);
+            HeapFree(GetProcessHeap(), 0, data as PVOID);
         }
         WM_NOTIFY => {
             let hdr: *mut NMHDR = lp as *mut NMHDR;

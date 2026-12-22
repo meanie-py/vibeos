@@ -1099,7 +1099,7 @@ pub unsafe extern "C" fn pe_load_native_module(
         DMT_PE,
     ) != 0
     {
-        #[cfg(any())]
+        #[cfg(any())] // C: #ifndef __REACTOS__
         {
             // Non-__REACTOS__ builtin-search path (not compiled in the ReactOS build).
             let mut builtin: builtin_search = builtin_search {
@@ -1186,7 +1186,7 @@ pub unsafe extern "C" fn pe_load_native_module(
                 "could not load the module '%s'\n",
                 debugstr_w(&raw mut loaded_name as *mut WCHAR)
             );
-            #[cfg(any())]
+            #[cfg(any())] // C: #ifndef __REACTOS__
             {
                 heap_free(builtin.path);
             }

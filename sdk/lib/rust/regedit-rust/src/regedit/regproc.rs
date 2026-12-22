@@ -1489,7 +1489,7 @@ unsafe extern "C" fn export_string_data(buf: *mut *mut WCHAR, data: *mut WCHAR, 
 unsafe extern "C" fn export_dword_data(buf: *mut *mut WCHAR, data: *mut DWORD) {
     *buf = malloc(15 as usize * core::mem::size_of::<WCHAR>()) as *mut WCHAR;
     StringCchPrintfW!(*buf, 15 as usize, RUSTCONV_WSTR_B23F78685766.as_ptr(), *data);
-    #[cfg(any())]
+    #[cfg(any())] // C: #else of #ifdef __REACTOS__
     swprintf(*buf, 15 as usize, RUSTCONV_WSTR_B23F78685766.as_ptr(), *data);
 }
 
@@ -1566,7 +1566,7 @@ unsafe extern "C" fn export_hex_data(
                 .wrapping_add((wcslen((*buf).add(pos))) as _)
                 as size_t;
         }
-        #[cfg(any())]
+        #[cfg(any())] // C: #else of #ifdef __REACTOS__
         {
             pos = pos.wrapping_add(swprintf(
                 (*buf).add(pos),
@@ -1648,7 +1648,7 @@ unsafe extern "C" fn build_subkey_path(
             subkey_name,
         );
     }
-    #[cfg(any())]
+    #[cfg(any())] // C: #else of #ifdef __REACTOS__
     {
         swprintf(
             subkey_path,

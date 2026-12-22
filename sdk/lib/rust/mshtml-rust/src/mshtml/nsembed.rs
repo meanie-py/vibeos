@@ -1152,9 +1152,9 @@ pub unsafe extern "C" fn map_nsresult(mut nsres: nsresult) -> HRESULT {
         NS_ERROR_INVALID_POINTER => return E_POINTER,
         NS_ERROR_INVALID_ARG => return E_INVALIDARG,
         NS_ERROR_UNEXPECTED => return E_UNEXPECTED,
-        #[cfg(any())]
+        #[cfg(any())] // C: #ifndef __REACTOS__
         NS_ERROR_DOM_NO_MODIFICATION_ALLOWED_ERR => return 0x80700007, /* according to tests */
-        #[cfg(any())]
+        #[cfg(any())] // C: #ifndef __REACTOS__
         NS_ERROR_DOM_SYNTAX_ERR => return E_INVALIDARG, /* FIXME: Throw SyntaxError for IE9+ modes */
         NS_BINDING_ABORTED => return E_ABORT,
         _ => {}
