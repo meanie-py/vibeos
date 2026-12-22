@@ -1477,7 +1477,11 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   deleted since `win32k-desktop-delete`, but `IntFreeDesktopHeap` (win32k `desktop.rs`) is a stub, as
   in the C ("Disable until unmapping works in mm"), so each one leaks its session view and section.
   Creating and closing desktops in a loop therefore still runs out of session view space in the end;
-  that is why fgswitch's "churn" case does only 12 rounds. **Owner:** none. **Plan:** this entry.
+  that is why fgswitch's "churn" case does only 12 rounds. Each deleted desktop takes 20 MB of that
+  space on 64-bit, of 512 MB on amd64, and 3 MB of 48 MB on i386 (128 KB on a noninteractive station
+  or for Winlogon); how much memory stays in use behind it wasn't measured. A desktop's own window
+  that outlives it, because a thread still waits on it (`IntDesktopObjectDelete`), lies in that heap,
+  so the heap must not go before the window. **Owner:** rpi-bringup. **Plan:** this entry.
   **Next:** find out whether `MmUnmapViewInSessionSpace` works now, then enable the C's disabled
   body. **Done when:** "churn" runs more rounds than session view space has room for.
 

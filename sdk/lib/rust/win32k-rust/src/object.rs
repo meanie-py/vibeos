@@ -340,8 +340,12 @@ unsafe extern "C" fn FreeDeskThreadObject(Object: PVOID) {
     let pDesk = (*ObjHead).rpdesk as PDESKTOP;
     let pti = (*(ObjHead as PTHROBJHEAD)).pti as PTHREADINFO;
 
-    DesktopHeapFree(pDesk, Object);
-    ReleaseObjectDesktop(pDesk);
+    // No desktop: one of its own windows, which outlived it (see IntDesktopObjectDelete). The block
+    // is part of the desktop's heap.
+    if !pDesk.is_null() {
+        DesktopHeapFree(pDesk, Object);
+        ReleaseObjectDesktop(pDesk);
+    }
 
     let c = ppi_user_handle_count((*pti).ppi);
     *c = (*c).wrapping_sub(1);
