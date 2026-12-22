@@ -3587,7 +3587,7 @@ unsafe fn IntMapDesktopView(pdesk: PDESKTOP) -> NTSTATUS {
         return Status;
     }
 
-    HeapMapping = UserHeapAlloc(core::mem::size_of::<DesktopHeapMapping>()) as PW32HEAP_USER_MAPPING;
+    HeapMapping = UserHeapAlloc(core::mem::size_of::<DesktopHeapMapping>() as SIZE_T) as PW32HEAP_USER_MAPPING;
     if HeapMapping == core::ptr::null_mut() {
         MmUnmapViewOfSection(PsGetCurrentProcess() as _, UserBase);
         return STATUS_NO_MEMORY;
