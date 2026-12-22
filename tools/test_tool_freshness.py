@@ -221,6 +221,36 @@ def test_a_generator_store_entry_that_is_wrong_is_refused(repo: Path) -> None:
     assert cp.returncode == 2 and "does not match its digest" in cp.stderr
 
 
+def test_a_generator_store_entry_pruned_while_it_is_copied_is_built_instead(
+    repo: Path, tmp_path: Path
+) -> None:
+    tool, store = repo / "tools/codegen", Path(os.environ["VIBEOS_CODEGEN_BIN_STORE"])
+    answer(tool)
+    (key,) = (p.name for p in store.iterdir())
+    (copy,) = (repo / ".cache/vibeos-codegen/bin").iterdir()
+    copy.unlink()
+    # Another worktree's pruning, between the launcher's look at the entry and its copy.
+    stub, ran = tmp_path / "pruned/cp", tmp_path / "pruned/ran"
+    stub.parent.mkdir()
+    stub.write_text(
+        f"#!/bin/sh\nif [ ! -e '{ran}' ]; then touch '{ran}'; rm -r '{store / key}'; fi\n"
+        f'exec {shutil.which("cp")} "$@"\n'
+    )
+    stub.chmod(0o755)
+    env = dict(os.environ, PATH=f"{stub.parent}:{os.environ['PATH']}")
+    cp = subprocess.run([tool], env=env, capture_output=True, text=True)
+    assert (cp.returncode, cp.stdout.strip()) == (0, "old"), cp.stderr
+    assert ran.exists() and (store / key / "vibeos-codegen").is_file(), "published again"
+
+
+def test_a_generator_source_missing_from_the_key_is_an_error(repo: Path) -> None:
+    tool = repo / "tools/codegen"
+    answer(tool)
+    (repo / "tools/vibeos-build/Cargo.lock").unlink()
+    cp = subprocess.run([tool], capture_output=True, text=True)
+    assert cp.returncode != 0 and "vibeos-build/Cargo.lock" in cp.stderr
+
+
 def test_the_real_generator_serves_the_checkout_that_calls_it(tmp_path: Path) -> None:
     """A stored copy was compiled in some other worktree, whose path is baked into it. Every
     command must read the caller's files, `winetest-pair` too, which ignored `--root`."""
