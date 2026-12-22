@@ -42360,23 +42360,6 @@
     "rust_crate": "shell32-rust",
     "rust_files": []
   },
-  "dll/win32/shell32/rust_varargs_shim.c": {
-    "also_compiled_uncommented": false,
-    "c_path": "dll/win32/shell32/rust_varargs_shim.c",
-    "confidence": "HIGH",
-    "disabled_at": [
-      "dll/win32/shell32/CMakeLists.txt:156"
-    ],
-    "evidence": [
-      {
-        "detail": "dll/win32/shell32/CMakeLists.txt: '# shell32.dll is all Rust (shell32-rust) and cargo links it:' (block header)",
-        "kind": "block-hint"
-      }
-    ],
-    "exists_on_disk": true,
-    "rust_crate": "shell32-rust",
-    "rust_files": []
-  },
   "dll/win32/shell32/shell32.cpp": {
     "also_compiled_uncommented": false,
     "c_path": "dll/win32/shell32/shell32.cpp",
@@ -50854,23 +50837,6 @@
     "rust_crate": "pciidex-rust",
     "rust_files": []
   },
-  "drivers/storage/port/scsiport/rust_varargs_shim.c": {
-    "also_compiled_uncommented": false,
-    "c_path": "drivers/storage/port/scsiport/rust_varargs_shim.c",
-    "confidence": "HIGH",
-    "disabled_at": [
-      "drivers/storage/port/scsiport/CMakeLists.txt:26"
-    ],
-    "evidence": [
-      {
-        "detail": "drivers/storage/port/scsiport/CMakeLists.txt: '# scsiport.sys is all Rust (scsiport-rust) and cargo links it:' (block header)",
-        "kind": "block-hint"
-      }
-    ],
-    "exists_on_disk": true,
-    "rust_crate": "scsiport-rust",
-    "rust_files": []
-  },
   "drivers/storage/port/storport/fdo.c": {
     "also_compiled_uncommented": false,
     "c_path": "drivers/storage/port/storport/fdo.c",
@@ -50964,23 +50930,6 @@
     "confidence": "MEDIUM",
     "disabled_at": [
       "drivers/storage/port/storport/CMakeLists.txt:26"
-    ],
-    "evidence": [
-      {
-        "detail": "derived 'storport-rust' from parent dir 'storport'",
-        "kind": "dir-name-guess"
-      }
-    ],
-    "exists_on_disk": true,
-    "rust_crate": "storport-rust",
-    "rust_files": []
-  },
-  "drivers/storage/port/storport/rust_varargs_shim.c": {
-    "also_compiled_uncommented": false,
-    "c_path": "drivers/storage/port/storport/rust_varargs_shim.c",
-    "confidence": "MEDIUM",
-    "disabled_at": [
-      "drivers/storage/port/storport/CMakeLists.txt:15"
     ],
     "evidence": [
       {

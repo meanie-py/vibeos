@@ -1,3 +1,4 @@
+use core::sync::atomic::{AtomicI64, AtomicU32};
 use ntkrnl_sys::globals::*;
 use ntkrnl_sys::base::*;
 use ntkrnl_sys::constants::*;
@@ -218,23 +219,32 @@ extern "C" {
 #[no_mangle]
 pub static mut IoCountOperations: BOOLEAN = 1u8;
 
-#[no_mangle]
-pub static mut IoReadOperationCount: ULONG = 0;
+// The executive samples these exported counters directly. Keep the NT
+// storage layout on every target, including i386.
+const _: () = {
+    assert!(core::mem::size_of::<AtomicU32>() == core::mem::size_of::<ULONG>());
+    assert!(core::mem::align_of::<AtomicU32>() == core::mem::align_of::<ULONG>());
+    assert!(core::mem::size_of::<AtomicI64>() == core::mem::size_of::<LARGE_INTEGER>());
+    assert!(core::mem::align_of::<AtomicI64>() == core::mem::align_of::<LARGE_INTEGER>());
+};
 
 #[no_mangle]
-pub static mut IoReadTransferCount: LARGE_INTEGER = unsafe { core::mem::zeroed() };
+pub static IoReadOperationCount: AtomicU32 = AtomicU32::new(0);
 
 #[no_mangle]
-pub static mut IoWriteOperationCount: ULONG = 0;
+pub static IoReadTransferCount: AtomicI64 = AtomicI64::new(0);
 
 #[no_mangle]
-pub static mut IoWriteTransferCount: LARGE_INTEGER = unsafe { core::mem::zeroed() };
+pub static IoWriteOperationCount: AtomicU32 = AtomicU32::new(0);
 
 #[no_mangle]
-pub static mut IoOtherOperationCount: ULONG = 0;
+pub static IoWriteTransferCount: AtomicI64 = AtomicI64::new(0);
 
 #[no_mangle]
-pub static mut IoOtherTransferCount: LARGE_INTEGER = unsafe { core::mem::zeroed() };
+pub static IoOtherOperationCount: AtomicU32 = AtomicU32::new(0);
+
+#[no_mangle]
+pub static IoOtherTransferCount: AtomicI64 = AtomicI64::new(0);
 
 #[no_mangle]
 pub static mut IoStatisticsLock: KSPIN_LOCK = 0;

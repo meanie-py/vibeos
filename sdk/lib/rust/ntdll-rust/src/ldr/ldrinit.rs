@@ -801,7 +801,7 @@ pub unsafe extern "system" fn LdrpInitializeThread(_Context: PCONTEXT) {
     let Status: NTSTATUS;
     let mut EntryPoint: PVOID;
 
-    RtlEnterCriticalSection(core::ptr::addr_of_mut!(LdrpLoaderLock));
+    let loader = super::enter_loader_section(false);
 
     Status = RtlAllocateActivationContextStack(core::ptr::addr_of_mut!(
         (*NtCurrentTeb()).ActivationContextStackPointer
@@ -904,7 +904,7 @@ pub unsafe extern "system" fn LdrpInitializeThread(_Context: PCONTEXT) {
         }
     }
 
-    RtlLeaveCriticalSection(core::ptr::addr_of_mut!(LdrpLoaderLock));
+    drop(loader);
 }
 
 #[no_mangle]
@@ -928,21 +928,27 @@ pub unsafe extern "system" fn LdrpRunInitializeRoutines(Context: PCONTEXT) -> NT
     LdrpEnsureLoaderLockIsHeld();
 
     Count = LdrpClearLoadInProgress();
-    if Count != 0 {
-        if Count > 16 {
-            LdrRootEntry = RtlAllocateHeap(
-                LdrpHeap,
-                0,
-                ((Count as usize) * core::mem::size_of::<PLDR_DATA_TABLE_ENTRY>()) as _,
-            ) as *mut PLDR_DATA_TABLE_ENTRY;
-            if LdrRootEntry.is_null() {
-                return STATUS_NO_MEMORY;
-            }
-        } else {
-            LdrRootEntry = LocalArray.as_mut_ptr();
-        }
-    } else {
+    // The list snapshot stays live through every nested initializer. Retain
+    // the allocating loader heap even if a callback changes loader state.
+    let root_storage;
+    if Count == 0 {
         LdrRootEntry = core::ptr::null_mut();
+    } else if Count as usize <= LocalArray.len() {
+        LdrRootEntry = LocalArray.as_mut_ptr();
+    } else {
+        let Ok(layout) = core::alloc::Layout::array::<PLDR_DATA_TABLE_ENTRY>(Count as usize) else {
+            return STATUS_NO_MEMORY;
+        };
+        let Some(block) = HeapBlock::allocate(
+            LdrpHeap,
+            layout.size(),
+            |heap, bytes| RtlAllocateHeap(heap, 0, bytes as SIZE_T),
+            |heap, base| { RtlFreeHeap(heap, 0, base); },
+        ) else {
+            return STATUS_NO_MEMORY;
+        };
+        root_storage = block;
+        LdrRootEntry = root_storage.as_ptr().cast();
     }
 
     ListHead = core::ptr::addr_of_mut!((*crate::ldr::ldrinit::LdrpLdrData()).InInitializationOrderModuleList);
@@ -1126,10 +1132,6 @@ pub unsafe extern "system" fn LdrpRunInitializeRoutines(Context: PCONTEXT) -> NT
 
     LdrpTopLevelDllBeingLoadedTeb = OldTldTeb;
 
-    if LdrRootEntry != LocalArray.as_mut_ptr() {
-        RtlFreeHeap(LdrpHeap, 0, LdrRootEntry as PVOID);
-    }
-
     Status
 }
 
@@ -1160,7 +1162,7 @@ pub unsafe extern "system" fn LdrShutdownProcess() -> NTSTATUS {
     LdrpShutdownThreadId = (*NtCurrentTeb()).RealClientId.UniqueThread;
     LdrpShutdownInProgress = 1u8;
 
-    RtlEnterCriticalSection(core::ptr::addr_of_mut!(LdrpLoaderLock));
+    let loader = super::enter_loader_section(false);
 
     if (*SharedUserData).TraceLogging != 0 {
         // FIXME
@@ -1239,7 +1241,7 @@ pub unsafe extern "system" fn LdrShutdownProcess() -> NTSTATUS {
         RtlDeactivateActivationContextUnsafeFast(core::ptr::addr_of_mut!(ActCtx));
     }
 
-    RtlLeaveCriticalSection(core::ptr::addr_of_mut!(LdrpLoaderLock));
+    drop(loader);
 
     STATUS_SUCCESS
 }
@@ -1255,7 +1257,7 @@ pub unsafe extern "system" fn LdrShutdownThread() -> NTSTATUS {
         core::mem::zeroed();
     let mut EntryPoint: PVOID;
 
-    RtlEnterCriticalSection(core::ptr::addr_of_mut!(LdrpLoaderLock));
+    let loader = super::enter_loader_section(false);
 
     ListHead = core::ptr::addr_of_mut!((*crate::ldr::ldrinit::LdrpLdrData()).InInitializationOrderModuleList);
     NextEntry = (*ListHead).Blink;
@@ -1341,7 +1343,7 @@ pub unsafe extern "system" fn LdrShutdownThread() -> NTSTATUS {
     }
 
     LdrpFreeTls();
-    RtlLeaveCriticalSection(core::ptr::addr_of_mut!(LdrpLoaderLock));
+    drop(loader);
 
     if !(*Teb).TlsExpansionSlots.is_null() {
         RtlFreeHeap(RtlGetProcessHeap(), 0, (*Teb).TlsExpansionSlots as PVOID);

@@ -405,14 +405,15 @@ unsafe extern $abi fn find_best_locale_proc(
     };
 }
 
-// `LOCALE_ENUMPROCEX` is `extern "stdcall"` in the i386 island and `extern "C"` in the other
-// two, because bindgen writes the ABI it saw rather than the `system` alias. `extern "system"`
+// `LOCALE_ENUMPROCEX` is `extern "system"` in the i386 island (generate_bindings.py rewrites
+// bindgen's `stdcall` to it, so i686 host difftests call C stand-ins as C) and `extern "C"`
+// in the other two, because bindgen writes the ABI it saw rather than the `system` alias. `extern "system"`
 // IS that same ABI on every one of these targets, but Rust does not UNIFY the two spellings
 // nominally, so a `system` fn cannot be passed where bindgen's type is expected — and there is
 // no legal `as` cast between fn pointers of differing ABI strings either. Hence the macro: the
 // body is written exactly once, and only the ABI token varies.
 #[cfg(target_arch = "x86")]
-define_find_best_locale_proc!("stdcall");
+define_find_best_locale_proc!("system");
 #[cfg(not(target_arch = "x86"))]
 define_find_best_locale_proc!("C");
 

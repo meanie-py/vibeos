@@ -153,7 +153,6 @@ add_typelib(shell32_shldisp.idl)
 # shell32.cpp's object map reaches them through CShellLibraryRustEntry /
 # CShellLibrary.cpp
 # CUserEventTimer.cpp
-# rust_varargs_shim.c
 # rust_strsafe_shim.c
 add_cargo_module(shell32 shell32-cargo shell32.dll
     KIND win32dll

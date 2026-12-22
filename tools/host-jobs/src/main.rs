@@ -320,7 +320,13 @@ impl Broker {
             .min(self.slots.saturating_sub(1));
         Ok(want.clamp(1, (self.slots - reserve).max(1)))
     }
-    fn ticket(&self, kind: &str, args: &[std::ffi::OsString], cpus: usize) -> io::Result<Ticket> {
+    fn ticket(
+        &self,
+        kind: &str,
+        args: &[std::ffi::OsString],
+        cpus: usize,
+        cpu_min: Option<usize>,
+    ) -> io::Result<Ticket> {
         let key = profiles::identity(kind, args);
         // Nested under a running job (a pytest that launches its own brokered compiles):
         // the parent's reservation, and the peak it learns, already cover this process
@@ -365,6 +371,20 @@ impl Broker {
         );
         let meta = if cpus > 1 {
             format!("{meta},\"cpu_weight\":{cpus}")
+        } else {
+            meta
+        };
+        let meta = match cpu_min {
+            Some(m) => format!("{meta},\"cpu_min\":{m}"),
+            None => meta,
+        };
+        // Learned short (profiles::is_short): it dispatches ahead of long tickets of its own
+        // rank (`dispatch_order`). Unknown commands are long.
+        let meta = if nested.is_none()
+            && env::var("VIBEOS_HOST_JOB_SJF").as_deref() != Ok("0")
+            && profiles::is_short(&self.root.join("memory-profiles"), &key)
+        {
+            format!("{meta},\"short\":true")
         } else {
             meta
         };
@@ -707,7 +727,8 @@ impl Broker {
                 };
                 let room = lane_room.min(usable.len());
                 let aged = now().saturating_sub(born) >= 120_000 && !is_nested(&body);
-                let Some(w) = granted_width(requested_w, room, aged) else {
+                let min_w = number(&body, "cpu_min").unwrap_or(requested_w).clamp(1, requested_w);
+                let Some(w) = granted_width(requested_w, min_w, room, aged) else {
                     let fits_memory = admission::admits(
                         admission::requested(&body),
                         reserved,
@@ -726,7 +747,7 @@ impl Broker {
                         "cpus_full"
                     };
                     *why.entry(reason).or_default() += 1;
-                    if !slot_head && holds_slots(requested_w, is_nested(&body), fits_memory) {
+                    if !slot_head && holds_slots(min_w, is_nested(&body), fits_memory) {
                         slot_head = true;
                         usable.truncate(room);
                         held_for_wide = usable.len();
@@ -1281,7 +1302,8 @@ fn lane_floor(cpu_limit: usize) -> usize {
 }
 
 /// The width to grant a ticket wanting `want` slots when `room` are free: all of them when
-/// they fit; after it has waited 2 min, whatever is free (at least one), narrowed rather than
+/// they fit; an elastic ticket (`--cpus M-N`, `min` = M) whatever is free once that reaches
+/// `min`; after it has waited 2 min, whatever is free (at least one), narrowed rather than
 /// blocking. `None`: it waits, and the tickets behind it are dispatched as usual.
 ///
 /// This replaced an aged weighted head that `break`-ed the dispatch loop: one `cargo test
@@ -1289,10 +1311,10 @@ fn lane_floor(cpu_limit: usize) -> usize {
 /// (2026-12-08 05:23: 1 of 18 slots running, 144 waiting, the 287 gate's four weight-1
 /// tickets among them, though they draw on their own reserve). Narrowing cannot starve the
 /// head either: it sorts first, so the next slot freed is its.
-fn granted_width(want: usize, room: usize, aged: bool) -> Option<usize> {
+fn granted_width(want: usize, min: usize, room: usize, aged: bool) -> Option<usize> {
     if room >= want {
         Some(want)
-    } else if aged && room >= 1 {
+    } else if room >= min.max(1) || aged && room >= 1 {
         Some(room)
     } else {
         None
@@ -1311,20 +1333,44 @@ fn granted_width(want: usize, room: usize, aged: bool) -> Option<usize> {
 /// and only until the slots it waits on free (edges p50 3.4 s, compiles 0.01 s that day)
 /// or it ages and narrows as before. Landing tickets sort ahead of any lane ticket, so a
 /// lane head never holds slots from the gate (the 2026-12-08 stall `granted_width` notes).
+/// `--cpus N` or `--cpus M-N` (1 <= M <= N): (min, max) slots.
+fn parse_cpus(s: &str) -> Option<(usize, usize)> {
+    let (min, max) = match s.split_once('-') {
+        Some((a, b)) => (a.parse().ok()?, b.parse().ok()?),
+        None => {
+            let n = s.parse().ok()?;
+            (n, n)
+        }
+    };
+    (1 <= min && min <= max).then_some((min, max))
+}
 fn holds_slots(want: usize, nested: bool, fits_memory: bool) -> bool {
     want > 1 && !nested && fits_memory
 }
 /// Dispatch order: nested tickets (their parents hold grants and wait on them), then by
-/// effective rank, then a landing ticket ahead of lane tickets of the same rank, then oldest
-/// first. Landing already ranks 0, but so does every AGED lane ticket, and by age alone an
-/// older aged lane ticket that memory held back became the memory head in front of the gate.
-fn dispatch_order(body: &str, rank: u8, born: u64, at: u64) -> (bool, u8, bool, u64) {
+/// effective rank, then a landing ticket ahead of lane tickets of the same rank, then a
+/// learned-short ticket ahead of others of the same rank, then oldest first. Landing already
+/// ranks 0, but so does every AGED lane ticket, and by age alone an older aged lane ticket
+/// that memory held back became the memory head in front of the gate.
+///
+/// Short first (shortest-job-first within a rank, 2026-12-21): under fleet saturation a
+/// build's 13-35 s post-build lint queued 116-366 s FIFO behind other lanes' long pytest and
+/// lint tickets. It never crosses a rank, so the gate keeps its place, and a long ticket that
+/// has waited 120 s ages to rank 0, ahead of every short lane ticket: it waits no longer
+/// than it did before this tie-break existed, plus what is already running.
+fn dispatch_order(body: &str, rank: u8, born: u64, at: u64) -> (bool, u8, bool, bool, u64) {
+    let rank = effective_rank(rank, born, at);
     (
         !is_nested(body),
-        effective_rank(rank, born, at),
+        rank,
         !is_landing(body),
+        // An aged ticket is already ahead by rank; among aged ones, oldest first.
+        !(rank != 0 && is_short(body)),
         born,
     )
+}
+fn is_short(body: &str) -> bool {
+    body.contains("\"short\":true")
 }
 /// How long a LANE ticket that memory holds back waits before it becomes the memory head
 /// that only backfill may pass. While it is the head, nothing may start that would delay it,
@@ -1406,21 +1452,25 @@ fn run() -> io::Result<i32> {
     }
     let mut cached = false;
     let mut cpus = 1usize;
+    let mut cpu_min = None;
     let kind = if args.first().is_some_and(|s| s == "--kind") {
         let usage = || {
             io::Error::other(
-                "usage: host-jobs --kind compile|link|lint|edge [--cpus N] -- command [args]",
+                "usage: host-jobs --kind compile|link|lint|edge [--cpus N|M-N] -- command [args]",
             )
         };
         // `--cpus N`: the job runs N workers (pytest -n N, cargo --jobs N), so it holds N
         // slots and the broker admits against true load (control-plane, 2026-12-06: load
         // 86 with the broker showing 3/18 slots, the rest unbrokered check/check-tooling).
+        // `--cpus M-N`: elastic. It starts on any M..=N free slots instead of waiting to
+        // gather N (see `granted_width`).
         let skip = if args.get(2).is_some_and(|s| s == "--cpus") {
-            cpus = args
+            let (min, max) = args
                 .get(3)
-                .and_then(|n| n.to_str()?.parse().ok())
-                .filter(|n| *n >= 1)
+                .and_then(|n| parse_cpus(n.to_str()?))
                 .ok_or_else(usage)?;
+            cpus = max;
+            cpu_min = (min < max).then_some(min);
             5
         } else {
             3
@@ -1479,7 +1529,7 @@ fn run() -> io::Result<i32> {
     // The identity and the ticket see the command as written: a grant can narrow the width
     // (`granted_width`), so `@HOST_JOB_CPUS@` is filled in only once the grant names it.
     let key = profiles::identity(&kind, &args);
-    let mut ticket = b.ticket(&kind, &args, cpus)?;
+    let mut ticket = b.ticket(&kind, &args, cpus, cpu_min)?;
     let locks = b.admit(&mut ticket)?;
     // After admit, `meta` is the active ticket: its `cpu_weight` is what was granted.
     let granted = if cpus > 1 {
@@ -1702,13 +1752,23 @@ mod tests {
     }
     #[test]
     fn an_aged_weighted_job_narrows_rather_than_blocking_the_queue() {
-        assert_eq!(granted_width(8, 8, false), Some(8));
-        assert_eq!(granted_width(8, 12, false), Some(8));
+        assert_eq!(granted_width(8, 8, 8, false), Some(8));
+        assert_eq!(granted_width(8, 8, 12, false), Some(8));
         // Fresh: waits for its full width, and the queue behind it moves on.
-        assert_eq!(granted_width(8, 1, false), None);
+        assert_eq!(granted_width(8, 8, 1, false), None);
         // Aged: takes what is free instead of stopping every ticket behind it.
-        assert_eq!(granted_width(8, 1, true), Some(1));
-        assert_eq!(granted_width(8, 0, true), None);
+        assert_eq!(granted_width(8, 8, 1, true), Some(1));
+        assert_eq!(granted_width(8, 8, 0, true), None);
+        // Elastic (`--cpus 1-3`): starts on what is free, fresh, never above its width.
+        assert_eq!(granted_width(3, 1, 1, false), Some(1));
+        assert_eq!(granted_width(3, 2, 1, false), None);
+        assert_eq!(granted_width(3, 1, 7, false), Some(3));
+        assert_eq!(granted_width(3, 1, 0, false), None);
+        assert_eq!(parse_cpus("3"), Some((3, 3)));
+        assert_eq!(parse_cpus("1-3"), Some((1, 3)));
+        assert_eq!(parse_cpus("0"), None);
+        assert_eq!(parse_cpus("3-1"), None);
+        assert_eq!(parse_cpus("0-3"), None);
         // The 05:23 stall: 18 slots, a gate present (reserve 9), one 8-wide lane job active.
         // The lane head has 1 slot of room; the gate's own tickets have the whole reserve.
         assert_eq!(cpu_room(8, 8, 18, 9, false, true), 1);
@@ -1726,6 +1786,22 @@ mod tests {
         let lane = "{\"job_class\":\"interactive\",\"state\":\"waiting\"}";
         let at = 1_000_000;
         // A lane aged 5 min and a gate queued 1 s ago: the gate goes first.
+        // Shortest-job-first stays inside a rank.
+        let short = "{\"job_class\":\"interactive\",\"short\":true}";
+        let long = "{\"job_class\":\"interactive\"}";
+        assert!(dispatch_order(short, 1, at - 1_000, at) < dispatch_order(long, 1, at - 60_000, at));
+        assert!(
+            dispatch_order(gate, 0, at - 1_000, at) < dispatch_order(short, 1, at - 1_000, at),
+            "the gate keeps its place"
+        );
+        assert!(
+            dispatch_order(long, 1, at - 121_000, at) < dispatch_order(short, 1, at - 1_000, at),
+            "an aged long ticket is ahead of every fresh short one"
+        );
+        assert!(
+            dispatch_order(short, 1, at - 1_000, at) < dispatch_order(long, 2, at - 60_000, at),
+            "nor does it cross into a lower rank's order"
+        );
         let old_lane = dispatch_order(lane, 1, at - 300_000, at);
         let new_gate = dispatch_order(gate, 0, at - 1_000, at);
         assert!(new_gate < old_lane);

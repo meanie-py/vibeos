@@ -2226,7 +2226,7 @@ pub unsafe extern "system" fn Wow64StartGuestThreadFrom64(Start: ULONG_PTR, Para
     RtlExitUserThread(0xC0000001 as ULONG as LONG);
 }
 
-unsafe extern "C" fn Wow64pLowerW(c: WCHAR) -> WCHAR {
+extern "C" fn Wow64pLowerW(c: WCHAR) -> WCHAR {
     return if c >= 0x0041u16 && c <= 0x005Au16 {
         (c - 0x0041u16 + 0x0061u16) as WCHAR
     } else {

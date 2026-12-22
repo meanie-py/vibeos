@@ -10,6 +10,11 @@ version = "0.1.0"
 edition = "2021"
 publish = false
 
+[package.metadata.difftest]
+# Ported to i686 (i386 user mode): `vibeos-cli difftest --arch i686` grades it with
+# --target i686-unknown-linux-gnu, and the gate runs both (`--arch all`).
+i686 = true
+
 [dependencies]
 # BOTH features: `cabi` is the kernel surface this harness exists to grade,
 # and `cabi-math` adds the six Bessel wrappers, which are gated off the

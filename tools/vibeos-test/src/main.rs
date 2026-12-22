@@ -27,7 +27,12 @@ fn run() -> Result<u8> {
     let mut owner = None;
     while let Some(arg) = args.next() {
         match arg.as_str() {
-            "--root" => root = PathBuf::from(args.next().ok_or("--root requires a directory")?),
+            "--root" => {
+                root = PathBuf::from(args.next().ok_or("--root requires a directory")?);
+                // Not the compile-time CARGO_MANIFEST_DIR: tools/test-infra may hand this
+                // worktree a binary another worktree built (its shared bin store).
+                vibeos_build::artifact_executor::set_implementation_repo(&root);
+            }
             "--client-pid" => {
                 owner = Some(
                     args.next()

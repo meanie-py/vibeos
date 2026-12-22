@@ -3258,7 +3258,7 @@ pub fn case__mbstowcs_s_l() {
             for (mbstr_s, mbstr_r) in corpus.pairs() {
                 for count in corpus.sizes() {
                     for (locale_s, locale_r) in LOCALES.pairs() {
-                        let (mut ret_s, mut ret_r): (usize, usize) = (0x5A5A_5A5A_5A5A_5A5Ausize, 0x5A5A_5A5A_5A5A_5A5Ausize);
+                        let (mut ret_s, mut ret_r): (usize, usize) = ((usize::MAX / 0xFF * 0x5A), (usize::MAX / 0xFF * 0x5A));
                         let (mut wcstr_s, mut wcstr_r) = Guarded::pair();
                         let got = unsafe { _mbstowcs_s_l(&mut ret_s, wcstr_s.wptr(), size, mbstr_s.as_ptr(), count, locale_s) };
                         let want = unsafe { ref__mbstowcs_s_l(&mut ret_r, wcstr_r.wptr(), size, mbstr_r.as_ptr(), count, locale_r) };
@@ -3284,7 +3284,7 @@ pub fn case__mbstowcs_s() {
         for size in corpus.sizes() {
             for (mbstr_s, mbstr_r) in corpus.pairs() {
                 for count in corpus.sizes() {
-                    let (mut ret_s, mut ret_r): (usize, usize) = (0x5A5A_5A5A_5A5A_5A5Ausize, 0x5A5A_5A5A_5A5A_5A5Ausize);
+                    let (mut ret_s, mut ret_r): (usize, usize) = ((usize::MAX / 0xFF * 0x5A), (usize::MAX / 0xFF * 0x5A));
                     let (mut wcstr_s, mut wcstr_r) = Guarded::pair();
                     let got = unsafe { _mbstowcs_s(&mut ret_s, wcstr_s.wptr(), size, mbstr_s.as_ptr(), count) };
                     let want = unsafe { ref__mbstowcs_s(&mut ret_r, wcstr_r.wptr(), size, mbstr_r.as_ptr(), count) };
@@ -3343,7 +3343,7 @@ pub fn case_mbsrtowcs_s() {
             for (mbstr_str_s, mbstr_str_r) in corpus.pairs() {
                 for count in corpus.sizes() {
                     for state0 in MBSTATES {
-                        let (mut ret_s, mut ret_r): (usize, usize) = (0x5A5A_5A5A_5A5A_5A5Ausize, 0x5A5A_5A5A_5A5A_5A5Ausize);
+                        let (mut ret_s, mut ret_r): (usize, usize) = ((usize::MAX / 0xFF * 0x5A), (usize::MAX / 0xFF * 0x5A));
                         let (mut wcstr_s, mut wcstr_r) = Guarded::pair();
                         let (mut mbstr_s, mut mbstr_r) = (mbstr_str_s.as_ptr(), mbstr_str_r.as_ptr());
                         let (mut state_s, mut state_r): (i32, i32) = (state0, state0);

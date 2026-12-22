@@ -286,7 +286,7 @@ pub static IID_IPersistFile: GUID = GUID { Data1: 0x10B, Data2: 0x0, Data3: 0x0,
 pub static IID_IUnknown: GUID = GUID { Data1: 0x0, Data2: 0x0, Data3: 0x0, Data4: [0xC0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x46] };
 // ==== end INITGUID storage ====
 
-// ==== port variadic: C-variadic entry points, trampolines in the module's rust_varargs_shim.c (generated -- `rustconv port integrate`) ====
+// ==== port variadic: C-variadic entry points, va_entry! thunks in the crate's src/va_entries.rs (generated -- `rustconv port integrate`) ====
 extern "C" {
     pub fn AVISaveA(szFile: LPCSTR, pclsidHandler: *mut CLSID, lpfnCallback: AVISAVECALLBACK, nStreams: ::core::ffi::c_int, pavi: PAVISTREAM, lpOptions: LPAVICOMPRESSOPTIONS, ...) -> HRESULT;
     pub fn AVISaveW(szFile: LPCWSTR, pclsidHandler: *mut CLSID, lpfnCallback: AVISAVECALLBACK, nStreams: core::ffi::c_int, pavi: PAVISTREAM, lpOptions: LPAVICOMPRESSOPTIONS, ...) -> HRESULT;

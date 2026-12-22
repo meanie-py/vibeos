@@ -318,17 +318,19 @@ pub unsafe extern "system" fn co_IntClientLoadLibrary(
     }
 
     /* Do the callback */
-    UserLeaveCo();
-
-    Status = KeUserModeCallback(
-        USER32_CALLBACK_CLIENTLOADLIBRARY,
-        pArguments as PVOID,
-        ArgumentLength,
-        &mut ResultPointer,
-        &mut ResultLength,
+    Status = crate::scoped::outside_user(
+        || UserLeaveCo(),
+        || UserEnterCo(),
+        || {
+            KeUserModeCallback(
+                USER32_CALLBACK_CLIENTLOADLIBRARY,
+                pArguments as PVOID,
+                ArgumentLength,
+                &mut ResultPointer,
+                &mut ResultLength,
+            )
+        },
     );
-
-    UserEnterCo();
 
     /* Free the argument */
     IntCbFreeMemory(pArguments as PVOID);
@@ -427,17 +429,19 @@ pub unsafe extern "system" fn co_IntClientLoadLibrary(
     }
 
     /* Do the callback */
-    UserLeaveCo();
-
-    Status = KeUserModeCallback(
-        USER32_CALLBACK_CLIENTLOADLIBRARY,
-        pArguments as PVOID,
-        ArgumentLength,
-        &mut ResultPointer,
-        &mut ResultLength,
+    Status = crate::scoped::outside_user(
+        || UserLeaveCo(),
+        || UserEnterCo(),
+        || {
+            KeUserModeCallback(
+                USER32_CALLBACK_CLIENTLOADLIBRARY,
+                pArguments as PVOID,
+                ArgumentLength,
+                &mut ResultPointer,
+                &mut ResultLength,
+            )
+        },
     );
-
-    UserEnterCo();
 
     /* Free the argument */
     IntCbFreeMemory(pArguments as PVOID);
@@ -569,38 +573,40 @@ pub unsafe extern "system" fn co_IntCallWindowProc(
 #[no_mangle]
 pub unsafe extern "system" fn co_IntLoadSysMenuTemplate() -> HMENU {
     let mut Result: LRESULT = 0;
-    let mut Status: NTSTATUS;
     let mut ResultPointer: PVOID;
     let mut ResultLength: ULONG;
 
     ResultPointer = core::ptr::null_mut();
     ResultLength = core::mem::size_of::<LRESULT>() as ULONG;
 
-    UserLeaveCo();
+    // Capture the reply before re-entering USER, as on the native return path.
+    crate::scoped::outside_user(
+        || UserLeaveCo(),
+        || UserEnterCo(),
+        || {
+            let mut Status = KeUserModeCallback(
+                USER32_CALLBACK_LOADSYSMENUTEMPLATE,
+                core::ptr::addr_of_mut!(ResultPointer) as PVOID,
+                0,
+                core::ptr::addr_of_mut!(ResultPointer),
+                core::ptr::addr_of_mut!(ResultLength),
+            );
 
-    Status = KeUserModeCallback(
-        USER32_CALLBACK_LOADSYSMENUTEMPLATE,
-        core::ptr::addr_of_mut!(ResultPointer) as PVOID,
-        0,
-        core::ptr::addr_of_mut!(ResultPointer),
-        core::ptr::addr_of_mut!(ResultLength),
+            if NT_SUCCESS(Status) {
+                Status = SafeProbeForRead(ResultPointer, core::mem::size_of::<LRESULT>() as ULONG, 1);
+                if !NT_SUCCESS(Status) {
+                    Result = 0;
+                } else if !crate::copy::capture_from_user(
+                    core::ptr::addr_of_mut!(Result) as *mut core::ffi::c_void,
+                    ResultPointer as *const core::ffi::c_void,
+                    core::mem::size_of::<LRESULT>(),
+                ) {
+                    // Probe is validate-only; the C had probe AND load in one _SEH2_TRY.
+                    Result = 0;
+                }
+            }
+        },
     );
-
-    if NT_SUCCESS(Status) {
-        Status = SafeProbeForRead(ResultPointer, core::mem::size_of::<LRESULT>() as ULONG, 1);
-        if !NT_SUCCESS(Status) {
-            Result = 0;
-        } else if !crate::copy::capture_from_user(
-            core::ptr::addr_of_mut!(Result) as *mut core::ffi::c_void,
-            ResultPointer as *const core::ffi::c_void,
-            core::mem::size_of::<LRESULT>(),
-        ) {
-            // Probe is validate-only; the C had probe AND load in one _SEH2_TRY.
-            Result = 0;
-        }
-    }
-
-    UserEnterCo();
 
     Result as HMENU
 }
@@ -609,38 +615,40 @@ pub unsafe extern "system" fn co_IntLoadSysMenuTemplate() -> HMENU {
 #[no_mangle]
 pub unsafe extern "system" fn co_IntLoadSysMenuTemplate() -> HMENU {
     let mut Result: LRESULT = 0;
-    let mut Status: NTSTATUS;
     let mut ResultPointer: PVOID;
     let mut ResultLength: ULONG;
 
     ResultPointer = core::ptr::null_mut();
     ResultLength = core::mem::size_of::<LRESULT>() as ULONG;
 
-    UserLeaveCo();
+    // Capture the reply before re-entering USER, as on the native return path.
+    crate::scoped::outside_user(
+        || UserLeaveCo(),
+        || UserEnterCo(),
+        || {
+            let mut Status = KeUserModeCallback(
+                USER32_CALLBACK_LOADSYSMENUTEMPLATE,
+                core::ptr::addr_of_mut!(ResultPointer) as PVOID,
+                0,
+                core::ptr::addr_of_mut!(ResultPointer),
+                core::ptr::addr_of_mut!(ResultLength),
+            );
 
-    Status = KeUserModeCallback(
-        USER32_CALLBACK_LOADSYSMENUTEMPLATE,
-        core::ptr::addr_of_mut!(ResultPointer) as PVOID,
-        0,
-        core::ptr::addr_of_mut!(ResultPointer),
-        core::ptr::addr_of_mut!(ResultLength),
+            if NT_SUCCESS(Status) {
+                Status = SafeProbeForRead(ResultPointer, core::mem::size_of::<LRESULT>() as _, 1);
+                if !NT_SUCCESS(Status) {
+                    Result = 0;
+                } else if !crate::copy::capture_from_user(
+                    core::ptr::addr_of_mut!(Result) as *mut core::ffi::c_void,
+                    ResultPointer as *const core::ffi::c_void,
+                    core::mem::size_of::<LRESULT>(),
+                ) {
+                    // Probe is validate-only; the C had probe AND load in one _SEH2_TRY.
+                    Result = 0;
+                }
+            }
+        },
     );
-
-    if NT_SUCCESS(Status) {
-        Status = SafeProbeForRead(ResultPointer, core::mem::size_of::<LRESULT>() as _, 1);
-        if !NT_SUCCESS(Status) {
-            Result = 0;
-        } else if !crate::copy::capture_from_user(
-            core::ptr::addr_of_mut!(Result) as *mut core::ffi::c_void,
-            ResultPointer as *const core::ffi::c_void,
-            core::mem::size_of::<LRESULT>(),
-        ) {
-            // Probe is validate-only; the C had probe AND load in one _SEH2_TRY.
-            Result = 0;
-        }
-    }
-
-    UserEnterCo();
 
     Result as HMENU
 }
@@ -654,17 +662,19 @@ pub unsafe extern "system" fn co_IntLoadDefaultCursors() -> BOOL {
     ResultPointer = core::ptr::null_mut();
     ResultLength = core::mem::size_of::<HCURSOR>() as ULONG;
 
-    UserLeaveCo();
-
-    Status = KeUserModeCallback(
-        USER32_CALLBACK_LOADDEFAULTCURSORS,
-        core::ptr::addr_of_mut!(DefaultCursor) as PVOID,
-        core::mem::size_of::<BOOL>() as ULONG,
-        core::ptr::addr_of_mut!(ResultPointer),
-        core::ptr::addr_of_mut!(ResultLength),
+    Status = crate::scoped::outside_user(
+        || UserLeaveCo(),
+        || UserEnterCo(),
+        || {
+            KeUserModeCallback(
+                USER32_CALLBACK_LOADDEFAULTCURSORS,
+                core::ptr::addr_of_mut!(DefaultCursor) as PVOID,
+                core::mem::size_of::<BOOL>() as ULONG,
+                core::ptr::addr_of_mut!(ResultPointer),
+                core::ptr::addr_of_mut!(ResultLength),
+            )
+        },
     );
-
-    UserEnterCo();
 
     if !NT_SUCCESS(Status) {
         return 0;
@@ -930,17 +940,19 @@ pub unsafe extern "system" fn co_IntCallHookProc(
         ResultPointer = core::ptr::null_mut();
         ResultLength = ArgumentLength;
 
-        UserLeaveCo();
-
-        Status = KeUserModeCallback(
-            USER32_CALLBACK_HOOKPROC,
-            Argument,
-            ArgumentLength,
-            &mut ResultPointer,
-            &mut ResultLength,
+        Status = crate::scoped::outside_user(
+            || UserLeaveCo(),
+            || UserEnterCo(),
+            || {
+                KeUserModeCallback(
+                    USER32_CALLBACK_HOOKPROC,
+                    Argument,
+                    ArgumentLength,
+                    &mut ResultPointer,
+                    &mut ResultLength,
+                )
+            },
         );
-
-        UserEnterCo();
 
         if !NT_SUCCESS(Status) {
             if iTheId != HookId {
@@ -1048,17 +1060,19 @@ pub unsafe extern "system" fn co_IntCallEventProc(
     ResultPointer = core::ptr::null_mut();
     ResultLength = core::mem::size_of::<LRESULT>() as ULONG;
 
-    UserLeaveCo();
-
-    Status = KeUserModeCallback(
-        USER32_CALLBACK_EVENTPROC,
-        Argument,
-        ArgumentLength,
-        &mut ResultPointer,
-        &mut ResultLength,
+    Status = crate::scoped::outside_user(
+        || UserLeaveCo(),
+        || UserEnterCo(),
+        || {
+            KeUserModeCallback(
+                USER32_CALLBACK_EVENTPROC,
+                Argument,
+                ArgumentLength,
+                &mut ResultPointer,
+                &mut ResultLength,
+            )
+        },
     );
-
-    UserEnterCo();
 
     IntCbFreeMemory(Argument);
 
@@ -1106,17 +1120,19 @@ pub unsafe extern "system" fn co_IntCallLoadMenu(
     ResultPointer = core::ptr::null_mut();
     ResultLength = core::mem::size_of::<LRESULT>() as ULONG;
 
-    UserLeaveCo();
-
-    Status = KeUserModeCallback(
-        USER32_CALLBACK_LOADMENU,
-        Argument,
-        ArgumentLength,
-        &mut ResultPointer,
-        &mut ResultLength,
+    Status = crate::scoped::outside_user(
+        || UserLeaveCo(),
+        || UserEnterCo(),
+        || {
+            KeUserModeCallback(
+                USER32_CALLBACK_LOADMENU,
+                Argument,
+                ArgumentLength,
+                &mut ResultPointer,
+                &mut ResultLength,
+            )
+        },
     );
-
-    UserEnterCo();
 
     if NT_SUCCESS(Status) {
         Result = *(ResultPointer as *mut LRESULT);
@@ -1141,17 +1157,19 @@ pub unsafe extern "system" fn co_IntClientThreadSetup() -> NTSTATUS {
     Argument = core::ptr::null_mut();
     ResultPointer = core::ptr::null_mut();
 
-    UserLeaveCo();
-
-    Status = KeUserModeCallback(
-        USER32_CALLBACK_CLIENTTHREADSTARTUP as ULONG,
-        Argument,
-        ArgumentLength,
-        core::ptr::addr_of_mut!(ResultPointer),
-        core::ptr::addr_of_mut!(ResultLength),
+    Status = crate::scoped::outside_user(
+        || UserLeaveCo(),
+        || UserEnterCo(),
+        || {
+            KeUserModeCallback(
+                USER32_CALLBACK_CLIENTTHREADSTARTUP as ULONG,
+                Argument,
+                ArgumentLength,
+                core::ptr::addr_of_mut!(ResultPointer),
+                core::ptr::addr_of_mut!(ResultLength),
+            )
+        },
     );
-
-    UserEnterCo();
 
     Status
 }
@@ -1213,17 +1231,19 @@ unsafe fn co_IntCopyImage_impl(
     (*Common).cyDesired = desiredy;
     (*Common).fuFlags = flags;
 
-    UserLeaveCo();
-
-    Status = KeUserModeCallback(
-        USER32_CALLBACK_COPYIMAGE,
-        Argument,
-        ArgumentLength,
-        &mut ResultPointer,
-        &mut ResultLength,
+    Status = crate::scoped::outside_user(
+        || UserLeaveCo(),
+        || UserEnterCo(),
+        || {
+            KeUserModeCallback(
+                USER32_CALLBACK_COPYIMAGE,
+                Argument,
+                ArgumentLength,
+                &mut ResultPointer,
+                &mut ResultLength,
+            )
+        },
     );
-
-    UserEnterCo();
 
     if NT_SUCCESS(Status) {
         Handle = *(ResultPointer as *mut HANDLE);
@@ -1318,17 +1338,19 @@ unsafe fn co_IntSetWndIcons_impl() -> BOOL {
     }
     Common = Argument as PSETWNDICONS_CALLBACK_ARGUMENTS;
 
-    UserLeaveCo();
-
-    Status = KeUserModeCallback(
-        USER32_CALLBACK_SETWNDICONS,
-        Argument,
-        ArgumentLength,
-        &mut ResultPointer,
-        &mut ResultLength,
+    Status = crate::scoped::outside_user(
+        || UserLeaveCo(),
+        || UserEnterCo(),
+        || {
+            KeUserModeCallback(
+                USER32_CALLBACK_SETWNDICONS,
+                Argument,
+                ArgumentLength,
+                &mut ResultPointer,
+                &mut ResultLength,
+            )
+        },
     );
-
-    UserEnterCo();
 
     if !NT_SUCCESS(Status) {
         IntCbFreeMemory(Argument);
@@ -1369,17 +1391,19 @@ unsafe fn co_IntDeliverUserAPC_impl() {
     let mut ResultPointer: PVOID = core::ptr::null_mut();
     let Status: NTSTATUS;
 
-    UserLeaveCo();
-
-    Status = KeUserModeCallback(
-        USER32_CALLBACK_DELIVERUSERAPC,
-        core::ptr::null_mut(),
-        0,
-        &mut ResultPointer,
-        &mut ResultLength,
+    Status = crate::scoped::outside_user(
+        || UserLeaveCo(),
+        || UserEnterCo(),
+        || {
+            KeUserModeCallback(
+                USER32_CALLBACK_DELIVERUSERAPC,
+                core::ptr::null_mut(),
+                0,
+                &mut ResultPointer,
+                &mut ResultLength,
+            )
+        },
     );
-
-    UserEnterCo();
 
     if !NT_SUCCESS(Status) {
         ERR!("Delivering User APC callback failed!\n");
@@ -1416,17 +1440,19 @@ unsafe fn co_IntSetupOBM_impl() {
     }
     Common = Argument as PSETOBM_CALLBACK_ARGUMENTS;
 
-    UserLeaveCo();
-
-    Status = KeUserModeCallback(
-        USER32_CALLBACK_SETOBM,
-        Argument,
-        ArgumentLength,
-        &mut ResultPointer,
-        &mut ResultLength,
+    Status = crate::scoped::outside_user(
+        || UserLeaveCo(),
+        || UserEnterCo(),
+        || {
+            KeUserModeCallback(
+                USER32_CALLBACK_SETOBM,
+                Argument,
+                ArgumentLength,
+                &mut ResultPointer,
+                &mut ResultLength,
+            )
+        },
     );
-
-    UserEnterCo();
 
     if !NT_SUCCESS(Status) {
         IntCbFreeMemory(Argument);
@@ -1491,15 +1517,19 @@ pub unsafe extern "system" fn co_IntImmProcessKey(
         dwHotKeyID,
     };
 
-    UserLeaveCo();
-    Status = KeUserModeCallback(
-        USER32_CALLBACK_IMMPROCESSKEY,
-        core::ptr::addr_of_mut!(Common) as PVOID,
-        core::mem::size_of::<IMMPROCESSKEY_CALLBACK_ARGUMENTS>() as ULONG,
-        &mut ResultPointer,
-        &mut ResultLength,
+    Status = crate::scoped::outside_user(
+        || UserLeaveCo(),
+        || UserEnterCo(),
+        || {
+            KeUserModeCallback(
+                USER32_CALLBACK_IMMPROCESSKEY,
+                core::ptr::addr_of_mut!(Common) as PVOID,
+                core::mem::size_of::<IMMPROCESSKEY_CALLBACK_ARGUMENTS>() as ULONG,
+                &mut ResultPointer,
+                &mut ResultLength,
+            )
+        },
     );
-    UserEnterCo();
 
     if NT_SUCCESS(Status) {
         ret = *(ResultPointer as LPDWORD);
@@ -1522,15 +1552,19 @@ pub unsafe extern "system" fn co_ClientImmLoadLayout(
 
     RtlZeroMemory(pImeInfoEx as *mut _, core::mem::size_of::<IMEINFOEX>() as SIZE_T);
 
-    UserLeaveCo();
-    Status = KeUserModeCallback(
-        USER32_CALLBACK_IMMLOADLAYOUT,
-        core::ptr::addr_of_mut!(Common) as *mut _,
-        core::mem::size_of::<IMMLOADLAYOUT_CALLBACK_ARGUMENTS>() as u32,
-        core::ptr::addr_of_mut!(ResultPointer) as *mut *mut _,
-        &mut ResultLength,
+    Status = crate::scoped::outside_user(
+        || UserLeaveCo(),
+        || UserEnterCo(),
+        || {
+            KeUserModeCallback(
+                USER32_CALLBACK_IMMLOADLAYOUT,
+                core::ptr::addr_of_mut!(Common) as *mut _,
+                core::mem::size_of::<IMMLOADLAYOUT_CALLBACK_ARGUMENTS>() as u32,
+                core::ptr::addr_of_mut!(ResultPointer) as *mut *mut _,
+                &mut ResultLength,
+            )
+        },
     );
-    UserEnterCo();
 
     if !NT_SUCCESS(Status)
         || ResultPointer.is_null()

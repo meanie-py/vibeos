@@ -1419,7 +1419,6 @@ pub unsafe extern "system" fn NtUserGetScrollBarInfo(
     let mut sbi: SCROLLBARINFO = core::mem::zeroed();
     let Window: PWND;
     let mut Ret: BOOL = 0;
-    let mut Ref: USER_REFERENCE_ENTRY = core::mem::zeroed();
 
     TRACE!(b"Enter NtUserGetScrollBarInfo\n\0".as_ptr() as *const i8);
     UserEnterExclusive();
@@ -1436,13 +1435,12 @@ pub unsafe extern "system" fn NtUserGetScrollBarInfo(
         }
 
         Window = UserGetWindowObject(hWnd);
-        if Window.is_null() {
-            break 'Exit;
-        }
+        let Some(original) = core::ptr::NonNull::new(Window) else { break 'Exit; };
 
-        UserRefObjectCo(Window, core::ptr::addr_of_mut!(Ref));
-        Ret = co_IntGetScrollBarInfo(Window, idObject, core::ptr::addr_of_mut!(sbi));
-        UserDerefObjectCo(Window);
+        Ret = crate::scoped::with_window(
+            hWnd, original, core::mem::zeroed(), UserRefObjectCo, UserDerefObjectCo,
+            |_| co_IntGetScrollBarInfo(Window, idObject, core::ptr::addr_of_mut!(sbi)),
+        );
 
         Status = MmCopyToCaller(
             psbi as *mut _,
@@ -1470,7 +1468,6 @@ pub unsafe extern "system" fn NtUserSBGetParms(
     let mut psi: SCROLLINFO = core::mem::zeroed();
     let mut Ret: BOOL = 0;
     let mut SBDataSafe: SBDATA = core::mem::zeroed();
-    let mut Ref: USER_REFERENCE_ENTRY = core::mem::zeroed();
 
     UserEnterShared();
 
@@ -1518,18 +1515,19 @@ pub unsafe extern "system" fn NtUserSBGetParms(
         }
 
         Window = UserGetWindowObject(hWnd);
-        if Window.is_null() {
-            break 'exit;
-        }
+        let Some(original) = core::ptr::NonNull::new(Window) else { break 'exit; };
 
-        UserRefObjectCo(Window, core::ptr::addr_of_mut!(Ref));
-        Ret = co_IntGetScrollInfo(
-            Window,
-            fnBar,
-            core::ptr::addr_of_mut!(SBDataSafe),
-            core::ptr::addr_of_mut!(psi),
+        Ret = crate::scoped::with_window(
+            hWnd, original, core::mem::zeroed(), UserRefObjectCo, UserDerefObjectCo,
+            |_| {
+                co_IntGetScrollInfo(
+                    Window,
+                    fnBar,
+                    core::ptr::addr_of_mut!(SBDataSafe),
+                    core::ptr::addr_of_mut!(psi),
+                )
+            },
         );
-        UserDerefObjectCo(Window);
 
         // lpsi was probed for WRITE at the top of this block (it is read and written),
         // but the probe only validates -- this publish is the access. A fault means the
@@ -1634,41 +1632,33 @@ pub unsafe extern "system" fn NtUserSetScrollInfo(
     lpsi: LPCSCROLLINFO,
     bRedraw: BOOL,
 ) -> DWORD {
-    let mut Window: PWND = core::ptr::null_mut();
-    let Status: NTSTATUS;
-    let mut ScrollInfo: SCROLLINFO = core::mem::zeroed();
     let mut Ret: DWORD = 0;
-    let mut Ref: USER_REFERENCE_ENTRY = core::mem::zeroed();
 
     TRACE!(b"Enter NtUserSetScrollInfo\n\0".as_ptr() as *const _);
     UserEnterExclusive();
 
-    'cleanup: {
-        Window = UserGetWindowObject(hWnd);
-        if Window.is_null()
-            || UserIsDesktopWindow(Window) != 0
-            || UserIsMessageWindow(Window) != 0
-        {
-            break 'cleanup;
+    let Window = UserGetWindowObject(hWnd);
+    if let Some(original) = core::ptr::NonNull::new(Window) {
+        // A rejected desktop or message window has no entry on our stack.
+        // Pop only when we actually pushed, including on copy failure.
+        if UserIsDesktopWindow(Window) == 0 && UserIsMessageWindow(Window) == 0 {
+            Ret = crate::scoped::with_window(
+                hWnd, original, core::mem::zeroed(), UserRefObjectCo, UserDerefObjectCo,
+                |_| {
+                    let mut info: SCROLLINFO = core::mem::zeroed();
+                    let status = MmCopyFromCaller(
+                        (&raw mut info).cast(),
+                        lpsi as *mut _,
+                        (core::mem::size_of::<SCROLLINFO>() - core::mem::size_of_val(&info.nTrackPos)) as _,
+                    );
+                    if !NT_SUCCESS(status) {
+                        SetLastNtError(status as u32);
+                        return 0;
+                    }
+                    co_IntSetScrollInfo(Window, fnBar, &raw mut info, bRedraw)
+                },
+            );
         }
-
-        UserRefObjectCo(Window, core::ptr::addr_of_mut!(Ref));
-
-        Status = MmCopyFromCaller(
-            core::ptr::addr_of_mut!(ScrollInfo) as *mut _,
-            lpsi as *mut _,
-            (core::mem::size_of::<SCROLLINFO>() - core::mem::size_of_val(&ScrollInfo.nTrackPos)) as _,
-        );
-        if !NT_SUCCESS(Status) {
-            SetLastNtError(Status as u32);
-            break 'cleanup;
-        }
-
-        Ret = co_IntSetScrollInfo(Window, fnBar, core::ptr::addr_of_mut!(ScrollInfo), bRedraw);
-    }
-
-    if !Window.is_null() {
-        UserDerefObjectCo(Window);
     }
 
     TRACE!(b"Leave NtUserSetScrollInfo, ret=%lu\n\0".as_ptr() as *const _, Ret);
@@ -1683,21 +1673,23 @@ pub unsafe extern "system" fn NtUserShowScrollBar(
 ) -> u32 {
     let Window: PWND;
     let mut ret: u32 = 0;
-    let mut Ref: USER_REFERENCE_ENTRY = core::mem::zeroed();
 
     TRACE!(b"Enter NtUserShowScrollBar\n\0".as_ptr());
     UserEnterExclusive();
 
     Window = UserGetWindowObject(hWnd);
-    if !Window.is_null() {
-        UserRefObjectCo(Window, &mut Ref);
-        ret = co_UserShowScrollBar(
-            Window,
-            nBar,
-            if nBar == SB_VERT as core::ffi::c_int { 0 } else { bShow as i32 },
-            if nBar == SB_HORZ as core::ffi::c_int { 0 } else { bShow as i32 },
+    if let Some(original) = core::ptr::NonNull::new(Window) {
+        ret = crate::scoped::with_window(
+            hWnd, original, core::mem::zeroed(), UserRefObjectCo, UserDerefObjectCo,
+            |_| {
+                co_UserShowScrollBar(
+                    Window,
+                    nBar,
+                    if nBar == SB_VERT as core::ffi::c_int { 0 } else { bShow as i32 },
+                    if nBar == SB_HORZ as core::ffi::c_int { 0 } else { bShow as i32 },
+                )
+            },
         );
-        UserDerefObjectCo(Window);
     }
 
     TRACE!(b"Leave NtUserShowScrollBar, ret=%lu\n\0".as_ptr(), ret);

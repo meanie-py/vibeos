@@ -705,6 +705,132 @@ FIXED_WIDTH_PINS = {
 # bake either width" when it reports `truncating_numeric_cast/target_divergent`.
 
 
+# ── i386: 64-bit members at Windows' alignment on any x86 host ───────────────────────────
+# Windows i386 aligns `__int64`/`double` struct members to 8; rustc's i686 Linux target
+# aligns them to 4. The bindings are compiled for both: the shipping DLL (i686 Windows) and
+# the host difftests (`--target i686-unknown-linux-gnu`), whose C reference is pinned to the
+# Windows layout. 11 records came out different on the host (_stat64 put st_size at 20, not
+# 24, so every stat row diverged). So, i386 only: every record whose Windows alignment is 8
+# gets `align(8)` (nesting and trailing size), and a 64-bit scalar the host would place 4 bytes
+# early gets an explicit pad before it. On Windows both are what rustc already does, so the
+# shipping layout is unchanged; layout_i386.rs still guards the offsets the code relies on.
+_W64_SCALARS = {"i64", "u64", "f64", "c_longlong", "c_ulonglong", "c_double"}
+_W64_PRIM = {
+    "u8": 1, "i8": 1, "c_char": 1, "c_schar": 1, "c_uchar": 1, "c_void": 1,
+    "u16": 2, "i16": 2, "c_short": 2, "c_ushort": 2, "wchar_t": 2,
+    "u32": 4, "i32": 4, "f32": 4, "usize": 4, "isize": 4,
+    "c_int": 4, "c_uint": 4, "c_long": 4, "c_ulong": 4,
+}
+_W64_RECORD = re.compile(
+    r"(#\[repr\(((?:[^()]|\([^)]*\))*)\)\]\s*(?:#\[derive[^\]]*\]\s*)*pub (struct|union) (\w+) \{)(.*?)(\n\})", re.S
+)
+_W64_FIELD = re.compile(r"^(\s*)pub (\w+): (.+),$")
+
+
+def win32_align64(src: str) -> str:
+    aliases = {m.group(1): m.group(2).strip() for m in re.finditer(r"pub type (\w+) = ([^;]+);", src)}
+    records = {m.group(4): m for m in _W64_RECORD.finditer(src)}
+    memo: dict[tuple[str, bool], tuple[int, int]] = {}
+
+    def norm(t: str) -> str:
+        return t.strip().replace("::core::ffi::", "").replace("::core::option::Option", "Option")
+
+    def scalar64(t: str, seen: tuple = ()) -> bool:
+        t = norm(t)
+        if t in _W64_SCALARS:
+            return True
+        return t in aliases and t not in seen and scalar64(aliases[t], seen + (t,))
+
+    def lay(t: str, host: bool, seen: tuple = ()) -> tuple[int, int]:
+        """(size, align) of a field type: Windows rules, or the host's after the rewrite."""
+        t = norm(t)
+        if t.startswith(("*", "Option<")) or "fn(" in t:
+            return 4, 4
+        m = re.match(r"\[(.*); (\d+)(?:usize)?\]$", t)
+        if m:
+            size, al = lay(m.group(1), host)
+            return size * int(m.group(2)), al
+        if t in _W64_SCALARS:
+            return 8, 4 if host else 8
+        if t in _W64_PRIM:
+            return _W64_PRIM[t], _W64_PRIM[t]
+        if t.startswith("__BindgenBitfieldUnit"):
+            return int(re.search(r"\[u8; (\d+)usize\]", t).group(1)), 1
+        if t in aliases and t not in seen:
+            return lay(aliases[t], host, seen + (t,))
+        if t in records:
+            size, al, _ = record(t)  # after the rewrite a record has its Windows layout
+            return size, al
+        sys.exit(f"FATAL: win32_align64: no layout for `{t}`; teach it the type")
+
+    def record(name: str) -> tuple[int, int, list]:
+        """Windows (size, align) and, per field, the pad the host needs before it."""
+        if (name, True) in memo:
+            return (*memo[(name, True)], memo[(name, False)])
+        m = records[name]
+        repr_, kind = m.group(2), m.group(3)
+        win_off = host_off = 0
+        al = 1
+        pads = []
+        for line in m.group(5).split("\n"):
+            f = _W64_FIELD.match(line)
+            if not f:
+                continue
+            size, a = lay(f.group(3), False)
+            _, ha = lay(f.group(3), True)
+            if "packed" in repr_:
+                a = ha = 1
+            if kind == "union":
+                pads.append(0)
+                win_off = max(win_off, size)
+            else:
+                win_off = -(-win_off // a) * a
+                host_off = -(-host_off // ha) * ha
+                pads.append(win_off - host_off)
+                win_off += size
+                host_off = win_off
+            al = max(al, a)
+        explicit = re.search(r"align\((\d+)\)", repr_)
+        al = max(al, int(explicit.group(1)) if explicit else 1)
+        size = -(-win_off // al) * al
+        memo[(name, True)] = (size, al)
+        memo[(name, False)] = pads
+        return size, al, pads
+
+    out, last = [], 0
+    for m in _W64_RECORD.finditer(src):
+        size, al, pads = record(m.group(4))
+        if al < 8 or "align(" in m.group(2):
+            continue
+        head = m.group(1).replace(f"#[repr({m.group(2)})]", f"#[repr({m.group(2)}, align(8))]", 1)
+        body, i = [], 0
+        for line in m.group(5).split("\n"):
+            f = _W64_FIELD.match(line)
+            if f:
+                if pads[i]:
+                    body.append(f"{f.group(1)}pub __win32_pad_{f.group(2)}: [u8; {pads[i]}],")
+                i += 1
+            body.append(line)
+        out.append(src[last : m.start()] + head + "\n".join(body) + m.group(6))
+        last = m.end()
+    out.append(src[last:])
+    return "".join(out)
+
+
+def system_abi(src: str) -> str:
+    """Spell WINAPI as `extern "system"`, not bindgen's i386 `extern "stdcall"`.
+
+    On the shipping i386 Windows target the two are the same ABI. Off Windows they are not:
+    rustc keeps `stdcall` callee-pops on i686 Linux, while `system` is plain C there. The host
+    difftests (`cargo test --target i686-unknown-linux-gnu`) call these imports into cdecl C
+    stand-ins, so `stdcall` left the stack 4*nargs bytes off after every call: undname crashed
+    after `lstrcpynA`, `_tzset` after `GetTimeZoneInformation`. The hand-written imports already
+    say `system`, so the two spellings no longer split one stand-in between two conventions.
+    bindgen's --override-abi does not offer `system`, hence the rewrite.
+    """
+    return src.replace('extern "stdcall"', 'extern "system"')
+
+
 def pin_fixed_width(src: str) -> str:
     """Rewrite host-dependent Rust aliases for types that are fixed-width in Win32.
 
@@ -1180,7 +1306,8 @@ def run_bindgen(arch: str, wrapper: Path) -> str:
     res = subprocess.run(args, capture_output=True, text=True)
     if res.returncode != 0:
         sys.exit(f"FATAL: bindgen failed for {arch}:\n{res.stderr[-4000:]}")
-    return pin_fixed_width(res.stdout)
+    src = system_abi(pin_fixed_width(res.stdout))
+    return win32_align64(src) if arch == "i386" else src
 
 
 def c_offsets(arch: str) -> dict[tuple[str, str], int]:

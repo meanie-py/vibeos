@@ -208,35 +208,23 @@ pub unsafe extern "system" fn NpCompareAliasNames(
     String1: PCUNICODE_STRING,
     String2: PCUNICODE_STRING,
 ) -> LONG {
-    let mut Count: ULONG;
-    let mut P1: PWCHAR;
-    let mut P2: PWCHAR;
-
-    /* First check if the string sizes match */
-    if (*String1).Length != (*String2).Length {
-        /* They don't, return positive if the first is longer, negative otherwise */
-        return (*String1).Length as LONG - (*String2).Length as LONG;
+    // Alias initialization owns both names. Lookups compare a private
+    // uppercase copy with the immutable alias table. Preserve length-first
+    // ordering and the exact delta of the first differing UTF-16 units.
+    let left = crate::prefxsup::pipe_parts(*String1);
+    let right = crate::prefxsup::pipe_parts(*String2);
+    if left.length != right.length {
+        return left.length as LONG - right.length as LONG;
     }
-
-    /* Now loop all characters */
-    Count = (*String1).Length as ULONG / size_of::<u16>() as ULONG;
-    P1 = (*String1).Buffer;
-    P2 = (*String2).Buffer;
-    while Count != 0 {
-        /* Check if they don't match */
-        if *P1 != *P2 {
-            /* Return positive if the first char is greater, negative otherwise */
-            return *P1 as LONG - *P2 as LONG;
-        }
-
-        /* Go to the next buffer position */
-        P1 = P1.add(1);
-        P2 = P2.add(1);
-        Count -= 1;
-    }
-
-    /* All characters matched, return 0 */
-    0
+    left.with_units(|a| {
+        right.with_units(|b| {
+            a.iter().zip(b)
+                .find_map(|(&x, &y)| (x != y).then_some(x as LONG - y as LONG))
+                .unwrap_or(0)
+        })
+    })
+    .and_then(|result| result)
+    .unwrap_or(1) // malformed descriptors never match
 }
 
 #[no_mangle]

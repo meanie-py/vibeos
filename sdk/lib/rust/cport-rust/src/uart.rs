@@ -8,6 +8,8 @@ use core::marker::PhantomData;
 #[repr(u8)]
 pub enum Read {
     Receive = 0,
+    InterruptEnableOrDivisorHigh = 1,
+    InterruptIdentification = 2,
     LineControl = 3,
     ModemControl = 4,
     LineStatus = 5,
@@ -31,6 +33,15 @@ pub struct Bank<'io, const PORT: bool> {
 }
 
 pub type Uart<'io> = Bank<'io, { cfg!(any(target_arch = "x86", target_arch = "x86_64")) }>;
+
+impl Bank<'_, true> {
+    /// Validate a PnP port resource before converting its physical start
+    /// to the 16-bit port number used by the x86 IN and OUT instructions.
+    pub(crate) fn assigned_port(start: i64, length: u32) -> Option<u16> {
+        let base = u16::try_from(start).ok()?;
+        (length >= 8 && Self::valid_base(usize::from(base))).then_some(base)
+    }
+}
 
 impl<const PORT: bool> Bank<'_, PORT> {
     pub fn valid_base(address: usize) -> bool {
@@ -87,5 +98,43 @@ impl<const PORT: bool> Bank<'_, PORT> {
         }
         // SAFETY: one volatile write within the device mapping.
         unsafe { self.base.wrapping_add(offset).write_volatile(value) }
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn serial_assignment_and_interrupt_offsets() {
+    let check = Bank::<true>::assigned_port;
+    assert_eq!(check(0x3f8, 8), Some(0x3f8));
+    assert_eq!(check(0x3f8, 7), None);
+    assert_eq!(check(0, 8), None);
+    assert_eq!(check(0xfff8, 8), Some(0xfff8));
+    assert_eq!(check(0xfff9, 8), None);
+    assert_eq!(check(0x1_0000_03f8, 8), None);
+    assert_eq!(check(-1, 8), None);
+
+    // SAFETY: use an eight-byte host array for the volatile operations.
+    // No privileged instructions are executed.
+    let mut bytes = [0u8; 8];
+    bytes[1] = 0x12;
+    bytes[2] = 0x34;
+    unsafe {
+        Bank::<false>::with(bytes.as_mut_ptr(), |mut bank| {
+            assert_eq!(bank.read(Read::InterruptEnableOrDivisorHigh), 0x12);
+            assert_eq!(bank.read(Read::InterruptIdentification), 0x34);
+        })
+        .unwrap();
+    }
+}
+
+#[cfg(kani)]
+#[kani::proof]
+fn assigned_uart_uses_full_width() {
+    let (start, length): (i64, u32) = kani::any();
+    let port = Bank::<true>::assigned_port(start, length);
+    let valid = start > 0 && start <= i64::from(u16::MAX) - 7 && length >= 8;
+    assert_eq!(port.is_some(), valid);
+    if let Some(base) = port {
+        assert_eq!(i64::from(base), start);
     }
 }

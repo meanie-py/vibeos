@@ -3019,8 +3019,8 @@ fn diff_ctype() {
 //
 // cnt-rust's Rust `streamout` (cabi::streamout) vs the genuine compiled
 // `printf/streamout.c` (`ref_streamout`, build.rs). Both are driven
-// with the SAME hand-built flat va_list (one 8-byte slot per arg — the
-// 64-bit host slot size cnt-rust's `va_next` uses) over the SAME `FILE`
+// with the SAME hand-built flat va_list (one pointer-sized slot per arg, the
+// slot size cnt-rust's `va_next` uses: 8 on x86-64, 4 on i686) over the SAME `FILE`
 // setup, so this pins the parser + va_arg layout + the `_cnt` overflow
 // guard + the format_float path against ReactOS's own code (no
 // glibc-vs-ReactOS quirk divergence). Narrow only (the wide twin needs
@@ -3031,53 +3031,69 @@ extern "C" {
     fn ref_run(base: *mut u8, cnt: i32, fmt: *const u8, va: *mut u8) -> i32;
 }
 
-/// Lay a printf arg into one flat va slot (8 bytes, little-endian) the
-/// way cnt-rust's `va_next::<T>` reads it.
+/// The flat va slot size: the pointer width, as cnt-rust's `streamout::VA_SLOT` and the
+/// reference's refstub_printf/stdarg.h both round to (4 on i686, 8 on x86-64).
+const VA_SLOT: usize = core::mem::size_of::<usize>();
+
+/// One printf arg laid into the flat va_list the way cnt-rust's `va_next::<T>` reads it:
+/// its little-endian bytes, zero-padded to a whole number of slots. On i686 an int takes
+/// 4 bytes and a double or long long takes 8, as on the i386 stack.
+struct Slot(Vec<u8>);
+fn slot_bytes(b: &[u8]) -> Slot {
+    let mut v = b.to_vec();
+    v.resize(b.len().div_ceil(VA_SLOT) * VA_SLOT, 0);
+    Slot(v)
+}
 trait ToSlot {
-    fn slot(self) -> u64;
+    fn slot(self) -> Slot;
 }
 impl ToSlot for i32 {
-    fn slot(self) -> u64 {
-        self as u32 as u64
+    fn slot(self) -> Slot {
+        slot_bytes(&self.to_le_bytes())
     }
 }
 impl ToSlot for u32 {
-    fn slot(self) -> u64 {
-        self as u64
+    fn slot(self) -> Slot {
+        slot_bytes(&self.to_le_bytes())
     }
 }
 impl ToSlot for i64 {
-    fn slot(self) -> u64 {
-        self as u64
+    fn slot(self) -> Slot {
+        slot_bytes(&self.to_le_bytes())
     }
 }
 impl ToSlot for u64 {
-    fn slot(self) -> u64 {
-        self
+    fn slot(self) -> Slot {
+        slot_bytes(&self.to_le_bytes())
     }
 }
 impl ToSlot for f64 {
-    fn slot(self) -> u64 {
-        self.to_bits()
+    fn slot(self) -> Slot {
+        slot_bytes(&self.to_bits().to_le_bytes())
     }
 }
 impl ToSlot for *const u8 {
-    fn slot(self) -> u64 {
-        self as u64
+    fn slot(self) -> Slot {
+        slot_bytes(&(self as usize).to_le_bytes())
     }
+}
+/// The args back to back: the flat va_list both engines walk.
+fn va_buffer(slots: &[Slot]) -> Vec<u8> {
+    slots.iter().flat_map(|s| s.0.iter().copied()).collect()
 }
 
 /// Run a format through both engines with the given initial `_cnt`
 /// (pass a negative value to exercise the unbounded swprintf overflow
 /// path) and assert identical return value AND identical 512-byte
 /// output buffer.
-fn so_both(fmt: &str, slots: &[u64], cnt_init: i32) {
+fn so_both(fmt: &str, slots: &[Slot], cnt_init: i32) {
+    let mut va_buf = va_buffer(slots);
     let mut fmtz: Vec<u8> = fmt.as_bytes().to_vec();
     fmtz.push(0);
     let va = if slots.is_empty() {
         core::ptr::null_mut()
     } else {
-        slots.as_ptr() as *mut u8
+        va_buf.as_mut_ptr()
     };
 
     let mut rbuf = [0u8; 512];
@@ -3186,10 +3202,11 @@ extern "C" {
     fn ref_u32_run(base: *mut u8, cnt: i32, fmt: *const u8, va: *mut u8) -> i32;
 }
 
-fn so_u32_both(fmt: &str, slots: &[u64], cnt_init: i32) {
+fn so_u32_both(fmt: &str, slots: &[Slot], cnt_init: i32) {
+    let mut va_buf = va_buffer(slots);
     let mut fmtz: Vec<u8> = fmt.as_bytes().to_vec();
     fmtz.push(0);
-    let va = if slots.is_empty() { core::ptr::null_mut() } else { slots.as_ptr() as *mut u8 };
+    let va = if slots.is_empty() { core::ptr::null_mut() } else { va_buf.as_mut_ptr() };
     let mut rbuf = [0u8; 512];
     let rn = unsafe { ref_u32_run(rbuf.as_mut_ptr(), cnt_init, fmtz.as_ptr(), va) };
     let mut cbuf = [0u8; 512];
@@ -3529,10 +3546,15 @@ fn diff_math_lastmile() {
         }
     }
 
+    // _copysignf is not an i386 export (msvcrt.spec `-arch=!i386`, cnt-rust cfg), so there
+    // is nothing to grade on x86.
+    #[cfg(not(target_arch = "x86"))]
     let mut fbits = f32_edge_bits();
+    #[cfg(not(target_arch = "x86"))]
     for _ in 0..20000 {
         fbits.push(rng.next() as u32);
     }
+    #[cfg(not(target_arch = "x86"))]
     for (i, &b) in fbits.iter().enumerate() {
         let x = f32::from_bits(b);
         let y = f32::from_bits(fbits[(i * 7 + 1) % fbits.len()]);
@@ -5048,6 +5070,7 @@ fn diff_wcs() {
 // runs, so even an abort under `panic = "abort"` names the culprit, and the
 // panic message itself carries the failing assertion's file:line.
 fn main() {
+    // On i686 the Windows x87 control word is already set: refstub/windows_fpu.c.
     macro_rules! run {
         ($($t:ident),* $(,)?) => {{
             use std::io::Write;

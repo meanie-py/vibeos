@@ -488,7 +488,9 @@ pub unsafe extern "system" fn i8042KbdInternalDeviceControl(
     match (*Stack).Parameters.DeviceIoControl.IoControlCode {
         IOCTL_INTERNAL_KEYBOARD_CONNECT => {
             let mut WorkItem: PIO_WORKITEM = core::ptr::null_mut();
-            let mut WorkItemData: PI8042_HOOK_WORKITEM = core::ptr::null_mut();
+            // Keep the packet through native rollback if setup fails.
+            // Successful publication moves it out of this scope.
+            let packet;
             // Track resources allocated by THIS invocation. The C cleanup frees
             // DeviceExtension->KeyboardBuffer/PowerWorkItem/DebugWorkItem
             // unconditionally, which double-frees a *live* buffer if a second
@@ -514,17 +516,11 @@ pub unsafe extern "system" fn i8042KbdInternalDeviceControl(
                     Status = STATUS_INSUFFICIENT_RESOURCES;
                     break 'block;
                 }
-                WorkItemData = ExAllocatePoolWithTag(
-                    NonPagedPool,
-                    core::mem::size_of::<I8042_HOOK_WORKITEM>(),
-                    I8042PRT_TAG,
-                ) as PI8042_HOOK_WORKITEM;
-                if WorkItemData.is_null() {
+                let Some(owner) = crate::i8042prt::HookPacket::new(&crate::i8042prt::HOOK_POOL, ()) else {
                     Status = STATUS_NO_MEMORY;
                     break 'block;
-                }
-                (*WorkItemData).WorkItem = WorkItem;
-                (*WorkItemData).Irp = Irp;
+                };
+                packet = owner;
 
                 (*DeviceExtension).Common.Type = Keyboard;
                 let Size: SIZE_T = (*(*DeviceExtension).Common.PortDeviceExtension)
@@ -562,12 +558,18 @@ pub unsafe extern "system" fn i8042KbdInternalDeviceControl(
                 IoMarkIrpPending(Irp);
                 (*DeviceExtension).KeyboardHook.QueueKeyboardPacket = Some(i8042KbdQueuePacket);
                 (*DeviceExtension).KeyboardHook.CallContext = DeviceExtension as _;
-                IoQueueWorkItem(
-                    WorkItem,
-                    core::mem::transmute::<Option<unsafe extern "system" fn(*mut ntkrnl_sys::ddk::_DEVICE_OBJECT, *mut c_void)>, ntkrnl_sys::ddk::PIO_WORKITEM_ROUTINE>(Some(i8042SendHookWorkItem as unsafe extern "system" fn(*mut ntkrnl_sys::ddk::_DEVICE_OBJECT, *mut c_void))),
-                    DelayedWorkQueue,
-                    WorkItemData as _,
-                );
+                // IoQueueWorkItem accepts once. Transfer before it can run
+                // on another CPU, even before this dispatch returns PENDING.
+                packet.publish(|context| {
+                    (*context).WorkItem = WorkItem;
+                    (*context).Irp = Irp;
+                    IoQueueWorkItem(
+                        WorkItem,
+                        Some(i8042SendHookWorkItem),
+                        DelayedWorkQueue,
+                        context.cast(),
+                    );
+                });
                 Status = STATUS_PENDING;
                 break 'block;
             }
@@ -601,9 +603,6 @@ pub unsafe extern "system" fn i8042KbdInternalDeviceControl(
                 }
                 if !WorkItem.is_null() {
                     IoFreeWorkItem(WorkItem);
-                }
-                if !WorkItemData.is_null() {
-                    ExFreePoolWithTag(WorkItemData as _, I8042PRT_TAG);
                 }
             }
         }

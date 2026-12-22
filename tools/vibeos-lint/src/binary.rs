@@ -118,6 +118,10 @@ thread_local! {
 /// The source identity of a rule's per-binary computation: the rule's own module plus what
 /// every rule shares (this file, `regexes.rs`, the crate lockfile). A rule calling into
 /// another module must add it (`memo_rules_cover_their_modules` enforces it).
+///
+/// A file's closing test module is left out: it cannot change a finding, and a one-word
+/// edit to a test here made every lane rescan every binary (35% of a day's 18,628 recorded
+/// findings repeated a known rule and content, with the same result each time, 2026-12-21).
 pub(crate) fn rule_identity(rule: &[(&str, &[u8])]) -> String {
     let shared: [(&str, &[u8]); 3] = [
         ("binary.rs", include_bytes!("binary.rs")),
@@ -127,9 +131,24 @@ pub(crate) fn rule_identity(rule: &[(&str, &[u8])]) -> String {
     let hashes: std::collections::BTreeMap<&str, String> = shared
         .iter()
         .chain(rule)
-        .map(|(name, bytes)| (*name, hex(bytes)))
+        .map(|(name, bytes)| (*name, hex(without_tests(bytes))))
         .collect();
     hex(json!(hashes).to_string())
+}
+
+/// `source` up to its `#[cfg(test)] mod tests { ... }`, when that module is the last thing
+/// in the file; the whole of it otherwise, so code after a test module always counts.
+fn without_tests(source: &[u8]) -> &[u8] {
+    let Ok(text) = std::str::from_utf8(source) else {
+        return source;
+    };
+    let Some(at) = text.find("\n#[cfg(test)]\nmod tests {\n") else {
+        return source;
+    };
+    match text[at..].find("\n}\n") {
+        Some(end) if text[at + end + 3..].trim().is_empty() => &source[..at],
+        _ => source,
+    }
 }
 
 /// `VIBEOS_LINT_FINDINGS_CACHE=0` recomputes every finding (the equivalence switch).
@@ -893,6 +912,20 @@ pub fn explain(ctx: &BinaryContext, substring: &str) -> Result<CheckOutput, Stri
 mod tests {
     use super::*;
     static SEQ: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    /// A child process writes the script: had this (multithreaded) test process held the
+    /// write fd, another test's fork could inherit it until that child's exec, and running
+    /// the script in that window fails with ETXTBSY ("Text file busy"). `sh` never forks
+    /// while it holds the fd, so nothing else can.
+    fn write_tool(tool: &Path, script: &str) {
+        let ok = std::process::Command::new("sh")
+            .args(["-c", "printf '%s' \"$1\" > \"$0\" && chmod 755 \"$0\""])
+            .arg(tool)
+            .arg(script)
+            .status()
+            .unwrap()
+            .success();
+        assert!(ok, "could not write the fixture tool");
+    }
     fn fixture() -> (PathBuf, BinaryContext, PathBuf) {
         let root = std::env::temp_dir().join(format!(
             "vibeos-binary-{}-{}",
@@ -902,18 +935,7 @@ mod tests {
         fs::create_dir_all(root.join("build-amd64")).unwrap();
         let ctx = BinaryContext::new(root.clone(), root.join("build-amd64"), "amd64".into());
         let tool = root.join("objdump");
-        // A child process writes the script: had this (multithreaded) test process held the
-        // write fd, another test's fork could inherit it until that child's exec, and running
-        // the script in that window fails with ETXTBSY ("Text file busy"). `sh` never forks
-        // while it holds the fd, so nothing else can.
-        let ok = std::process::Command::new("sh")
-            .args(["-c", "printf '%s' \"$1\" > \"$0\" && chmod 755 \"$0\""])
-            .arg(&tool)
-            .arg("#!/bin/sh\nprintf x >> \"$1.calls\"\ncat \"$1\"\n")
-            .status()
-            .unwrap()
-            .success();
-        assert!(ok, "could not write the fixture tool");
+        write_tool(&tool, "#!/bin/sh\nprintf x >> \"$1.calls\"\ncat \"$1\"\n");
         (root, ctx, tool)
     }
     /// A later process takes a recorded digest while the stamp holds, and hashes again the
@@ -1047,7 +1069,7 @@ mod tests {
         assert_eq!(runs.get(), 2);
 
         let script = fs::read_to_string(&tool).unwrap();
-        fs::write(&tool, format!("{script}# v2\n")).unwrap();
+        write_tool(&tool, &format!("{script}# v2\n"));
         assert_eq!(scan(&fresh(), "id1", p.clone()), "nop");
         assert_eq!(runs.get(), 3, "a changed tool must rerun");
 
@@ -1086,7 +1108,7 @@ mod tests {
     #[test]
     fn memo_rules_cover_their_modules() {
         let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
-        for rule in ["simple", "flex", "ud2"] {
+        for rule in ["simple", "flex", "ud2", "sacred"] {
             let text = fs::read_to_string(src.join(format!("binary/{rule}.rs"))).unwrap();
             let code = text.split("#[cfg(test)]").next().unwrap();
             for (at, _) in code.match_indices("crate::") {
@@ -1103,6 +1125,75 @@ mod tests {
                 !code.contains("super::"),
                 "binary/{rule}.rs reaches a sibling via super::"
             );
+        }
+    }
+
+    /// What a memoized rule's result may depend on, each tried on the real rule function:
+    /// `scan(ctx, identity, tool, binary)` returns its findings, which must differ between the
+    /// `clean` and the `bad` tool output.
+    pub(crate) fn assert_memo_misses_on_every_input(
+        clean: &str,
+        bad: &str,
+        scan: &dyn Fn(&BinaryContext, &str, &str, &Path) -> Value,
+    ) {
+        let (root, ctx, tool) = fixture();
+        let bin = root.join("build-amd64/x.dll");
+        fs::write(&bin, bad).unwrap();
+        // The rules pass options first; the fixture tool prints its last argument's file.
+        let script = "#!/bin/sh\nfor f; do :; done\ncat \"$f\"\n";
+        write_tool(&tool, script);
+        let t = tool.to_str().unwrap();
+        let records = || fs::read_dir(ctx.facts.join("findings-v2")).map_or(0, |d| d.count());
+        let fresh = || BinaryContext::new(root.clone(), root.join("build-amd64"), "amd64".into());
+        let found = scan(&ctx, "rule v1", t, &bin);
+        assert_eq!(records(), 1);
+        assert_eq!(scan(&fresh(), "rule v1", t, &bin), found, "a remembered finding is reported");
+
+        // The record answers, not a rescan: a poisoned one comes back as poisoned.
+        let path = fs::read_dir(ctx.facts.join("findings-v2")).unwrap().next().unwrap().unwrap().path();
+        let good = fs::read_to_string(&path).unwrap();
+        let mut poisoned: Value = serde_json::from_str(&good).unwrap();
+        poisoned["value"] = json!("poisoned");
+        fs::write(&path, poisoned.to_string()).unwrap();
+        assert_eq!(scan(&fresh(), "rule v1", t, &bin), "poisoned", "the record is what answers");
+
+        // Rule or allowlist: both are source of the rule's module, so both are its identity.
+        assert_eq!(scan(&fresh(), "rule v2", t, &bin), found, "a changed rule rescans");
+        assert_eq!(records(), 2);
+        // The disassembler: other bytes, so the poisoned record no longer applies.
+        write_tool(&tool, &format!("{script}# v2\n"));
+        assert_eq!(scan(&fresh(), "rule v1", t, &bin), found, "a changed tool rescans");
+        // The binary, with its old mtime.
+        let old = fs::metadata(&bin).unwrap().modified().unwrap();
+        fs::write(&bin, clean).unwrap();
+        File::options().write(true).open(&bin).unwrap().set_modified(old).unwrap();
+        assert_ne!(scan(&fresh(), "rule v1", t, &bin), found, "a changed binary rescans");
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn a_rule_identity_covers_code_and_leaves_out_only_the_closing_test_module() {
+        let id = |s: &str| rule_identity(&[("r.rs", s.as_bytes())]);
+        let base = "const ALLOW: &[&str] = &[\"a\"];\n";
+        let tests = |body: &str| format!("\n#[cfg(test)]\nmod tests {{\n    {body}\n}}\n");
+        assert_eq!(id(&format!("{base}{}", tests("x"))), id(&format!("{base}{}", tests("y"))));
+        assert_ne!(id(base), id(&base.replace("\"a\"", "\"a\", \"b\"")), "an allowlist edit");
+        assert_ne!(
+            id(&format!("{base}{}fn f() {{}}\n", tests("x"))),
+            id(&format!("{base}{}fn g() {{}}\n", tests("x"))),
+            "code after the test module"
+        );
+        for (name, source) in [
+            ("binary", &include_bytes!("binary.rs")[..]),
+            ("ud2", &include_bytes!("binary/ud2.rs")[..]),
+            ("sacred", &include_bytes!("binary/sacred.rs")[..]),
+        ] {
+            assert!(without_tests(source).len() < source.len(), "{name}: its tests are left out");
+        }
+        let ud2 = without_tests(include_bytes!("binary/ud2.rs"));
+        let ud2 = std::str::from_utf8(ud2).unwrap();
+        for list in ["EXPECTED_UD2", "EXPECTED_SPIN", "NORETURN_CALLEES", "fn known_driver"] {
+            assert!(ud2.contains(list), "scan_ud2's identity must hold {list}");
         }
     }
 

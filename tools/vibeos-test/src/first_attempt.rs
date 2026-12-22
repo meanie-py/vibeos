@@ -1,0 +1,252 @@
+//! What a retried gate lane's FIRST attempt was, kept after the retry replaces it.
+//!
+//! The gate retries a retryable red lane and, when the retry passes, keeps the passing
+//! result. It used to keep only the first classification, and the report said "first pass
+//! was CONFORMANCE_RED". That hid two OS bugs and two host-harness failures for days
+//! (analyst audit, 2026-12-21: an MmMdl kmtest wedge read exactly like the known tebswitch32
+//! probe hang, since both are CONFORMANCE_RED). So `record` keeps the classification, the
+//! run dir, a signature from the same functions flake-report clusters by, and whether the
+//! failure was the guest's or the host's. `known` says whether anyone has seen that signature
+//! before, so a lane hears about a new one on its first sighting.
+
+use regex::Regex;
+use serde_json::{json, Value};
+use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
+
+/// Classifications that are the host's by definition: nothing about the guest is graded.
+const HOST_CLASSES: &[&str] = &[
+    "HOST_STARVED",
+    "LAUNCH_FAIL",
+    "VM_CLEANUP_FAIL",
+    "DISK_ADMISSION_FAIL",
+    "NET_UNAVAILABLE",
+];
+
+fn text<'a>(v: &'a Value, k: &str) -> &'a str {
+    v[k].as_str().unwrap_or("")
+}
+
+fn first_line(s: &str, max: usize) -> String {
+    let s = s.split("; ").next().unwrap_or("").trim();
+    let s = s.split("  repro:").next().unwrap_or("").trim();
+    s.chars().take(max).collect()
+}
+
+/// The directory that holds the attempt's evidence: a lane that ran a sub-command whose
+/// own run dir has the serial and summary (conformance) names it as `detail_dir`.
+pub fn evidence_dir(r: &Value) -> PathBuf {
+    PathBuf::from(
+        r["detail_dir"]
+            .as_str()
+            .filter(|s| !s.is_empty())
+            .unwrap_or(text(r, "run_dir")),
+    )
+}
+
+fn has_serial(dir: &Path) -> bool {
+    std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .any(|e| {
+            e.file_name().to_string_lossy().ends_with("_serial.log")
+                && e.metadata().is_ok_and(|m| m.len() > 0)
+        })
+}
+
+/// `guest` or `host`. A failure with no guest serial (QEMU never launched, a fixture timed
+/// out before boot) or in a host step after the boot (stortest's `qemu-img convert` of the
+/// guest disk) is the host's; the OS is not implicated.
+pub fn origin(r: &Value) -> &'static str {
+    match text(r, "origin") {
+        "host" => return "host",
+        "guest" => return "guest",
+        _ => {}
+    }
+    if HOST_CLASSES.contains(&text(r, "classification")) || text(r, "salient").contains("qemu-img")
+    {
+        return "host";
+    }
+    let dirs = [evidence_dir(r), PathBuf::from(text(r, "run_dir"))];
+    if dirs.iter().any(|d| has_serial(d)) {
+        "guest"
+    } else {
+        "host"
+    }
+}
+
+/// The attempt's failure signature: the lane's own when it computed one (conformance's
+/// ratchet signatures, net's failing tests), else `cli_report::run_signature` of the run's
+/// summary.json (a smoke lane), else the classification and the first salient line.
+pub fn signature(r: &Value) -> String {
+    if let Some(s) = r["signature"].as_str().filter(|s| !s.is_empty()) {
+        return s.to_owned();
+    }
+    let summary = std::fs::read(evidence_dir(r).join("summary.json"))
+        .ok()
+        .and_then(|b| serde_json::from_slice::<Value>(&b).ok());
+    if let Some(sig) = summary.as_ref().and_then(crate::cli_report::run_signature) {
+        return sig;
+    }
+    let cls = Some(text(r, "classification"))
+        .filter(|c| !c.is_empty())
+        .unwrap_or("FAIL");
+    let sal = first_line(text(r, "salient"), 100);
+    if sal.is_empty() {
+        cls.to_owned()
+    } else {
+        format!("{cls} | {sal}")
+    }
+}
+
+/// `r["first_attempt"]` for a lane whose result `r` is about to be replaced by a retry's.
+pub fn record(r: &Value) -> Value {
+    json!({
+        "classification": r["classification"],
+        "run_dir": evidence_dir(r),
+        "signature": signature(r),
+        "origin": origin(r),
+    })
+}
+
+static TOKEN: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"0x[0-9A-Fa-f]+|[A-Za-z_][A-Za-z0-9_]{3,}").unwrap());
+
+/// The identifiers in a signature specific enough to name a registry entry: test, probe
+/// and module names (`test_outbound_tcp_client`, `tebswitch32`, `MmMdl`) and bugcheck
+/// codes. Plain words and ALL-CAPS classifications (`PROBE_HUNG`, `TIMEOUT`) are skipped:
+/// every registry entry mentions those.
+pub fn tokens(sig: &str) -> Vec<String> {
+    TOKEN
+        .find_iter(sig)
+        .map(|m| m.as_str())
+        .filter(|t| {
+            if t.starts_with("0x") {
+                return t.len() > 3;
+            }
+            let upper_rest = t.chars().skip(1).any(|c| c.is_ascii_uppercase());
+            let lower = t.chars().any(|c| c.is_ascii_lowercase());
+            lower && (t.contains('_') || t.chars().any(|c| c.is_ascii_digit()) || upper_rest)
+        })
+        .map(str::to_owned)
+        .collect()
+}
+
+/// The open-bug registry: the roadmap's "Known bugs & flakes" section.
+pub fn registry(repo: &Path) -> String {
+    let road =
+        std::fs::read_to_string(repo.join("docs/product/vibeos-roadmap.md")).unwrap_or_default();
+    let Some(start) = road.find("## Known bugs & flakes") else {
+        return String::new();
+    };
+    let rest = &road[start..];
+    let end = rest[3..].find("\n## ").map_or(rest.len(), |e| e + 3);
+    rest[..end].to_owned()
+}
+
+/// Where a signature was seen before, or None when it is NEW. `seen` is the flake ledger's
+/// earlier signatures (flake-report's samples from before this gate began); `registry` is
+/// the roadmap's open-bug section.
+pub fn known(sig: &str, seen: &[String], registry: &str) -> Option<String> {
+    let n = seen.iter().filter(|s| s.as_str() == sig).count();
+    if n > 0 {
+        return Some(format!("seen {n}x in the flake ledger"));
+    }
+    tokens(sig)
+        .into_iter()
+        .find(|t| registry.contains(t.as_str()))
+        .map(|t| format!("roadmap names {t}"))
+}
+
+/// What `gate_run::recovered_stage` grades a first attempt against: the flake ledger's
+/// signatures from before this gate began (flake-report's 30-day sample set; this gate's
+/// own attempts are newer, so they never vouch for themselves) and the roadmap's open-bug
+/// registry. `a.before` is the gate's start, in epoch seconds.
+pub fn known_context(
+    repo: &Path,
+    env: &vibeos_build::build_policy::Environment,
+    a: &Value,
+) -> vibeos_build::Result<Value> {
+    let before = a["before"].as_f64().unwrap_or(f64::MAX);
+    let farm =
+        PathBuf::from(env.get("HOME").cloned().unwrap_or_default()).join("vibeos-flake-farm");
+    let seen: Vec<Value> = crate::flake_report::collect(
+        &vibeos_build::build_policy::fleet_root(repo, env)?.join("vibeos-ledger.jsonl"),
+        &farm.join("fails/auto"),
+        &farm.join("conformance.jsonl"),
+        before - 30.0 * 86400.0,
+    )
+    .into_iter()
+    .filter(|s| s["ts"].as_f64().is_some_and(|t| t < before))
+    .flat_map(|s| s["sigs"].as_array().cloned().unwrap_or_default())
+    .collect();
+    Ok(json!({"seen": seen, "registry": registry(repo)}))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_lane_signature_wins_and_origin_follows_the_serial() {
+        let dir = tempfile::tempdir().unwrap();
+        let r = json!({"classification":"CONFORMANCE_RED","run_dir":dir.path(),
+                       "signature":"MmMdl: OK -> TIMEOUT","salient":"x"});
+        // No serial anywhere: QEMU never ran, so it is the host's.
+        assert_eq!(record(&r)["origin"], "host");
+        std::fs::write(dir.path().join("amd64-uefi_serial.log"), "boot\n").unwrap();
+        let fa = record(&r);
+        assert_eq!(fa["signature"], "MmMdl: OK -> TIMEOUT");
+        assert_eq!(fa["origin"], "guest");
+        assert_eq!(fa["classification"], "CONFORMANCE_RED");
+    }
+
+    #[test]
+    fn a_host_step_after_the_boot_is_the_hosts() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("i386-uefi_serial.log"), "boot\n").unwrap();
+        let r = json!({"classification":"STORTEST_ERROR","run_dir":dir.path(),
+                       "salient":"qemu-img convert -U exited 1  (log: x)"});
+        assert_eq!(origin(&r), "host");
+        assert_eq!(
+            signature(&r),
+            "STORTEST_ERROR | qemu-img convert -U exited 1  (log: x)"
+        );
+    }
+
+    #[test]
+    fn a_smoke_lane_signs_from_its_summary() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(
+            dir.path().join("summary.json"),
+            json!({"verdict":"FAIL","classification":"BUGCHECK",
+                   "stages":[{"name":"boot","status":"fail","detail":"0x1E win32k"}]})
+            .to_string(),
+        )
+        .unwrap();
+        let r = json!({"classification":"BUGCHECK","run_dir":dir.path()});
+        // run_signature normalizes numbers, so recurrences of one fault cluster together.
+        assert_eq!(signature(&r), "BUGCHECK boot: # win32k");
+    }
+
+    #[test]
+    fn known_is_the_ledger_or_a_registry_name_and_otherwise_new() {
+        let reg = "- **tebswitch32 probe hangs** ... test_outbound_tcp_client ...";
+        let seen = vec!["BUGCHECK 0x50".to_owned(), "BUGCHECK 0x50".to_owned()];
+        assert_eq!(
+            known("BUGCHECK 0x50", &seen, reg).unwrap(),
+            "seen 2x in the flake ledger"
+        );
+        assert_eq!(
+            known("PROBE tebswitch32: PROBE_HUNG", &[], reg).unwrap(),
+            "roadmap names tebswitch32"
+        );
+        // Classification words alone never make a signature known.
+        assert!(known("MmMdl: OK -> TIMEOUT", &[], "PROBE_HUNG TIMEOUT OK").is_none());
+        assert_eq!(
+            tokens("NET_FLAKE test_tdi_selftest_roundtrip"),
+            ["test_tdi_selftest_roundtrip"]
+        );
+    }
+}

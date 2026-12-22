@@ -75,26 +75,32 @@ fn esc(b: &[u8]) -> String {
     s
 }
 
-/// Returns None on MATCH, Some(readable diff line) on DIVERGE.
-fn run_row(fmt: &str, args: &[V]) -> Option<String> {
-    let mut slots: Vec<u64> = Vec::new();
+/// The argument area, in the target's own va_list layout (`msvcrt_difftest::va`).
+fn pack(args: &[V]) -> Vec<u64> {
+    let mut va = msvcrt_difftest::va::VaPack::new();
     for a in args {
         match *a {
-            V::I(v) => slots.push(v as u32 as u64),
-            V::L(v) => slots.push(v as u64),
-            V::F(v) => slots.push(v.to_bits()),
-            V::S(b) => {
-                assert_eq!(b.last(), Some(&0));
-                slots.push(b.as_ptr() as u64);
-            }
-            V::W(w) => {
-                assert_eq!(w.last(), Some(&0));
-                slots.push(w.as_ptr() as u64);
-            }
-            V::P(p) => slots.push(p),
+            V::I(v) => va.int(v),
+            V::L(v) => va.i64(v),
+            V::F(v) => va.f64(v),
+            V::S(b) => va.ptr(b.as_ptr() as u64),
+            V::W(w) => va.ptr(w.as_ptr() as u64),
+            V::P(p) => va.ptr(p),
+        };
+    }
+    va.finish()
+}
+
+/// Returns None on MATCH, Some(readable diff line) on DIVERGE.
+fn run_row(fmt: &str, args: &[V]) -> Option<String> {
+    for a in args {
+        match *a {
+            V::S(b) => assert_eq!(b.last(), Some(&0)),
+            V::W(w) => assert_eq!(w.last(), Some(&0)),
+            _ => {}
         }
     }
-    slots.extend([0u64; 4]);
+    let slots = pack(args);
 
     let fmtz = CString::new(fmt).unwrap();
 
@@ -164,18 +170,7 @@ fn wesc(w: &[u16]) -> String {
 
 /// Wide twin of run_row: same slot packing, wide format, wide buffers.
 fn run_row_w(fmt: &str, args: &[V]) -> Option<String> {
-    let mut slots: Vec<u64> = Vec::new();
-    for a in args {
-        match *a {
-            V::I(v) => slots.push(v as u32 as u64),
-            V::L(v) => slots.push(v as u64),
-            V::F(v) => slots.push(v.to_bits()),
-            V::S(b) => slots.push(b.as_ptr() as u64),
-            V::W(w) => slots.push(w.as_ptr() as u64),
-            V::P(p) => slots.push(p),
-        }
-    }
-    slots.extend([0u64; 4]);
+    let slots = pack(args);
     let fmtw = wz(fmt);
 
     let mut rbuf = [0xAAAAu16; 512];

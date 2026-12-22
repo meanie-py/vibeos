@@ -1,3 +1,4 @@
+use ntkrnl_sys::token::{with_token, BelowDispatch};
 use ntkrnl_sys::globals::*;
 use ntkrnl_sys::constants::*;
 use ntkrnl_sys::base::*;
@@ -1645,11 +1646,11 @@ pub unsafe extern "system" fn CmDeleteKey(KeyBody: PCM_KEY_BODY) -> NTSTATUS {
 
         ParentCell = (*Node).Parent;
         // Deletion shares sk reference counts with security replacement.
-        ntkrnl_sys::ddk::KeEnterCriticalRegion();
-        ExAcquirePushLockExclusive(core::ptr::addr_of_mut!((*(Hive as PCMHIVE)).SecurityLock));
-        Status = CmpFreeKeyByCell(Hive, Cell, 1u8);
-        ExReleasePushLockExclusive(core::ptr::addr_of_mut!((*(Hive as PCMHIVE)).SecurityLock));
-        ntkrnl_sys::ddk::KeLeaveCriticalRegion();
+        Status = with_token::<BelowDispatch, _>(|mut run| {
+            run.with_push_lock(&raw mut (*(Hive as PCMHIVE)).SecurityLock, ntkrnl_sys::locks::Mode::Exclusive, || {
+                CmpFreeKeyByCell(Hive, Cell, 1u8)
+            })
+        });
         if NT_SUCCESS(Status) {
             CmpFlushNotifiesOnKeyBodyList(Kcb, 0u8);
 

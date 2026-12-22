@@ -57,6 +57,12 @@ pub fn inside() {
     assert!(IRQL.load(Relaxed) == expected);
 }
 
+pub fn after_resource_unlock() {
+    assert!(!HELD.load(Relaxed));
+    assert!(RELEASES.load(Relaxed) == 1);
+    assert!(NORMAL.load(Relaxed) == 2 && SPECIAL.load(Relaxed) == 1);
+    assert!(IRQL.load(Relaxed) == PRIOR.load(Relaxed));
+}
 pub fn finish() {
     assert!(!HELD.load(Relaxed));
     assert!(ATTEMPTS.load(Relaxed) == 1);
@@ -130,6 +136,15 @@ pub fn ExReleasePushLockExclusive(p: PEX_PUSH_LOCK) {
     release(p, PUSH_EXCLUSIVE);
 }
 
+pub fn ExEnterCriticalRegionAndAcquireResourceExclusive(p: PERESOURCE) -> *mut () {
+    KeEnterCriticalRegion();
+    assert!(ExAcquireResourceExclusiveLite(p, 1) != 0);
+    core::ptr::null_mut()
+}
+pub fn ExReleaseResourceAndLeaveCriticalRegion(p: PERESOURCE) {
+    ExReleaseResourceLite(p);
+    KeLeaveCriticalRegion();
+}
 pub fn ExAcquireResourceSharedLite(p: PERESOURCE, wait: u8) -> u8 {
     assert!(wait == u8::from(WAIT.load(Relaxed)));
     acquire(p, RESOURCE_SHARED)

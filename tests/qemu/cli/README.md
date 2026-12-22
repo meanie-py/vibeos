@@ -40,6 +40,10 @@ tooling:
    `/tmp/vibeos-cli/<ts>-<cmd>-<arch>/` with `summary.json` (machine-true,
    re-readable — never scrape stdout), `full.log`, `commands.jsonl`, plus any
    screenshot/serial/debugcon captured.
+   With `smoke --payload`, the payload runs in its own boot: read its output in
+   `payload/<arch>-uefi_serial.log`. The top-level `serial.log` is the smoke boot's
+   capture, which ends soon after the shell marker, so a payload that looks stuck there
+   may have finished (a phantom "hang" read that way was filed as a bug, 2026-12-21).
    `summary.json` says what the run proves: `worktree`, `commit` (full HEAD SHA) and
    `dirty` (anything uncommitted, with `dirty_paths`) as they were when the run STARTED,
    plus `commit_end` / `dirty_end` if they changed under it. Media can lag HEAD, so
@@ -430,7 +434,7 @@ failure (a lost boot says nothing about an assertion it never reached). Dirty-tr
 are listed separately and never graded, because their commit does not name the code. The
 evidence pointer says so when it pointed into `/tmp` and is gone.
 
-### `stress --arch A [--profile LIST] [--repeat N] [--shift S] [--smp N] [--cores C] [--timeout-scale F] [--sample-pcs SECS]`
+### `stress --arch A [--profile LIST] [--repeat N] [--shift S] [--smp N] [--cores C] [--timeout-scale F] [--sample-pcs SECS] [--until MARKER]`
 **Reproduce "host load" as named mechanisms** — not a gate stage. "It only fails
 under load" bundles three different things, and a loaded host is a bad instrument
 because it changes all three at once. `stress` boots the same media through a matrix
@@ -458,6 +462,11 @@ before the child finishes; the other four profiles, including a 534 s boot pinne
 one core, were green. A starved `-smp 2` boot later failed it the same way with the
 child's correct exit code already set, so the budget is now 300,000 ms and a timeout
 prints `(wait TIMED OUT)` rather than passing for a broken filter.
+
+**`--until MARKER` reaches a payload's window.** Each boot ends at its success marker,
+by default the arch boot marker: the desktop, before any startup payload has run. A
+payload's own done line (`--until "[TEBSWITCH] done"`, on media built with that payload)
+keeps every boot running through the payload, so a payload-side race can be starved too.
 
 **`--sample-pcs SECS` profiles a SLOW boot**, which a hang capture cannot: a slow boot
 is spread over thousands of instants, none of them stuck. Every SECS it reads
@@ -1137,7 +1146,15 @@ retained beyond the console tail, with actual subprocess timings in `commands.js
 A retry gets a separate directory; runner exceptions and interrupts retain failed
 summaries, and a killed run leaves the standard `INCOMPLETE` marker.
 
-### `difftest [--only NAME[,NAME]] [--case NAME ... --test-target T]`
+### `difftest [--only NAME[,NAME]] [--case NAME ... --test-target T] [--arch host|i686|all]`
+`--arch i686` grades the harnesses ported to 32-bit x86, i386 user mode (`i686 = true` in
+their `[package.metadata.difftest]`; today cnt, msvcrt, msvcrt-scanf, plus msvcrt-seh, which
+is i686-only), built with `--target i686-unknown-linux-gnu`. Stages are named
+`<crate>@i686`, and an `i686-scope` stage names every harness it does not grade; `--only` on
+an unported crate exits 2. `--arch all` runs host then i686, and is what `gate` runs.
+The i386 ABI is where the bugs hide that x86-64 cannot see: stdcall, 4-byte va slots,
+8-aligned `__int64` members, a 32-bit `size_t`. A harness ports by getting those right in its
+own packing and stand-ins, then declaring `i686 = true`.
 `--case` (repeatable, needs exactly one `--only` crate) runs only those exact cases, and
 fails unless exactly that many were graded — only crates whose `main` honours `--exact`
 (today `cnt-difftest`) support it. For code no crate covers, `rustconv difftest-contract`

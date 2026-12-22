@@ -141,6 +141,13 @@ unsafe extern "C" fn InstallDevice(DeviceInstance: PCWSTR, ShowWizard: u32) -> u
 
             if !hUserToken.is_null()
             {
+                // Not in the C, which names no desktop: win32k then picks one from the token,
+                // and for a shell running as SYSTEM (winlogon's boot path starts explorer so)
+                // that is the services' hidden window station. The "New Hardware Wizard" opened
+                // where nobody could close it, and this thread waited on it for the rest of
+                // the session: one driverless device stopped every later install.
+                StartupInfo.lpDesktop = w!("WinSta0\\Default") as *const u16 as LPWSTR;
+
                 if CreateEnvironmentBlock(core::ptr::addr_of_mut!(Environment), hUserToken, (FALSE) as i32) == 0
                 {
                     DPRINT1!("CreateEnvironmentBlock failed with error %d\n", GetLastError());
