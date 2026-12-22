@@ -26366,7 +26366,7 @@ unsafe fn is_genitive_name_supported(lctype: LCTYPE) -> BOOL {
     }
 }
 
-unsafe fn create_registry_key() -> HANDLE {
+pub(crate) unsafe fn create_registry_key() -> HANDLE {
     static cplW: [WCHAR; 14] = [
         'C' as WCHAR,
         'o' as WCHAR,
@@ -28474,10 +28474,17 @@ pub unsafe extern "system" fn CompareStringEx(
     reserved: LPVOID,
     lParam: LPARAM,
 ) -> INT {
-    if !locale.is_null() {
-        // kernel32 has no LocaleNameToLCID (that lives in kernel32_vista), so a
-        // named locale gets the user default's tailoring.
-        TRACE!("locale name ignored, using LOCALE_USER_DEFAULT\n");
+    // The C compared every named locale with the user default's rules.
+    let lcid = if locale.is_null() {
+        LOCALE_USER_DEFAULT as LCID
+    } else if *locale == b'!' as WCHAR {
+        LOCALE_SYSTEM_DEFAULT as LCID // "!x-sys-default-locale"
+    } else {
+        LocaleNameToLCID(locale, 0)
+    };
+    if lcid == 0 {
+        SetLastError(ERROR_INVALID_PARAMETER as DWORD);
+        return 0;
     }
     if !version.is_null() {
         FIXME(b"unexpected version parameter\n\0".as_ptr() as PCSTR);
@@ -28488,7 +28495,7 @@ pub unsafe extern "system" fn CompareStringEx(
     if lParam != 0 {
         FIXME(b"unexpected lParam\n\0".as_ptr() as PCSTR);
     }
-    compare_string_lcid(LOCALE_USER_DEFAULT as LCID, flags, str1, len1, str2, len2)
+    compare_string_lcid(lcid, flags, str1, len1, str2, len2)
 }
 
 /// CompareStringW/Ex/A all land here with a real LCID. The C dropped the
@@ -29199,7 +29206,8 @@ pub unsafe extern "system" fn InvalidateNLSCache() -> BOOL {
 
 #[no_mangle]
 pub unsafe extern "system" fn GetUserGeoID(GeoClass: GEOCLASS) -> GEOID {
-    let mut ret: GEOID = GEOID_NOT_AVAILABLE as GEOID;
+    // 39070, the world, when nothing is set (upstream 37986cf6e6a).
+    let mut ret: GEOID = 39070;
     static mut geoW: [WCHAR; 4] = [
         b'G' as WCHAR,
         b'e' as WCHAR,
@@ -29227,7 +29235,13 @@ pub unsafe extern "system" fn GetUserGeoID(GeoClass: GEOCLASS) -> GEOID {
     };
     let info: *const KEY_VALUE_PARTIAL_INFORMATION = bufferW.as_mut_ptr() as *const KEY_VALUE_PARTIAL_INFORMATION;
     
-    RtlInitUnicodeString(core::ptr::addr_of_mut!(keyW), (*(&raw const nationW)).as_ptr());
+    static regionW: [WCHAR; 7] = [b'R' as WCHAR, b'e' as WCHAR, b'g' as WCHAR, b'i' as WCHAR, b'o' as WCHAR, b'n' as WCHAR, 0];
+    let value = match GeoClass {
+        GEOCLASS_NATION => (*(&raw const nationW)).as_ptr(),
+        GEOCLASS_REGION => regionW.as_ptr(),
+        _ => return GEOID_NOT_AVAILABLE as GEOID,
+    };
+    RtlInitUnicodeString(core::ptr::addr_of_mut!(keyW), value);
     count = core::mem::size_of::<[WCHAR; 40]>() as DWORD;
 
     hkey = create_registry_key();
@@ -29236,7 +29250,7 @@ pub unsafe extern "system" fn GetUserGeoID(GeoClass: GEOCLASS) -> GEOID {
     }
 
     match GeoClass {
-        GEOCLASS_NATION => {
+        GEOCLASS_NATION | GEOCLASS_REGION => {
             hSubkey = NLS_RegOpenKey(hkey, (*(&raw const geoW)).as_ptr());
             if !hSubkey.is_null() {
                 if NtQueryValueKey(
@@ -29255,15 +29269,6 @@ pub unsafe extern "system" fn GetUserGeoID(GeoClass: GEOCLASS) -> GEOID {
                     ) as GEOID;
                 }
             }
-        }
-        GEOCLASS_REGION => {
-            DbgPrintEx(
-                gDebugChannel,
-                DPFLTR_WARNING_LEVEL,
-                b"(%s:%d) GEOCLASS_REGION not handled yet\n\0".as_ptr() as PCSTR,
-                b"dll/win32/kernel32/winnls/string/locale.c\0".as_ptr() as PCSTR,
-                4866,
-            );
         }
         _ => {}
     }
@@ -29310,6 +29315,12 @@ pub unsafe extern "system" fn SetUserGeoID(GeoID: GEOID) -> BOOL {
     };
     let mut hkey: HANDLE;
 
+    let Some(geo) = crate::string::geo::by_id(GeoID) else {
+        SetLastError(ERROR_INVALID_PARAMETER as DWORD);
+        return 0;
+    };
+    static regionW: [WCHAR; 7] = [b'R' as u16, b'e' as u16, b'g' as u16, b'i' as u16, b'o' as u16, b'n' as u16, 0];
+
     hkey = create_registry_key();
     if hkey.is_null() {
         return 0;
@@ -29323,7 +29334,7 @@ pub unsafe extern "system" fn SetUserGeoID(GeoID: GEOID) -> BOOL {
     attr.SecurityQualityOfService = core::ptr::null_mut();
 
     RtlInitUnicodeString(core::ptr::addr_of_mut!(nameW), geoW.as_ptr());
-    RtlInitUnicodeString(core::ptr::addr_of_mut!(keyW), nationW.as_ptr());
+    RtlInitUnicodeString(core::ptr::addr_of_mut!(keyW), if geo.is_nation() { nationW.as_ptr() } else { regionW.as_ptr() });
 
     if NtCreateKey(
         core::ptr::addr_of_mut!(hkey),
@@ -29354,6 +29365,8 @@ pub unsafe extern "system" fn SetUserGeoID(GeoID: GEOID) -> BOOL {
         bufferW.as_mut_ptr() as *mut core::ffi::c_void,
         ((wcslen(bufferW.as_mut_ptr()) + 1) * core::mem::size_of::<WCHAR>()) as u32,
     );
+
+    crate::string::geo::store_name(hkey, geo);
 
     NtClose(attr.RootDirectory);
     NtClose(hkey);
@@ -29702,7 +29715,15 @@ pub unsafe extern "system" fn GetGeoInfoW(
                 core::ptr::addr_of!((*ptr).iso3W) as *const WCHAR
             };
         }
-        6 | 7 | 9 | 10 | 11 | 2 | 3 => {
+        // Latitude, longitude, dialing code, currency, name, id: locale.nls has them.
+        2 | 3 | 14 | 15 | 16 | 17 | 18 => {
+            if let Some(geo) = crate::string::geo::by_id(geoid) {
+                return crate::string::geo::info(geo, geotype, data, data_len);
+            }
+            SetLastError(ERROR_INVALID_PARAMETER);
+            return 0;
+        }
+        6 | 7 | 9 | 10 | 11 => {
             FIXME(b"(%s:%d) type %d is not supported\n\0".as_ptr() as PCSTR, geotype);
             SetLastError(ERROR_CALL_NOT_IMPLEMENTED);
             return 0;

@@ -1,0 +1,34 @@
+# nls -- string conversion, comparison and locale data end to end under the apitest sweep
+# runner, each suite twice on amd64: native, then 32-bit under WoW64, where the NLS system
+# calls go through hand-written thunks. Run it after a change to kernel32's string/ modules,
+# to ex-rust's nlsfile.rs, or to media/nls. The 32-bit tests come from build-i386-tests, so build
+# i386 first.
+name: nls
+description: NLS conformance tests, 64-bit and 32-bit
+arches: [amd64]
+
+build_hint: 'VIBEOS_PAYLOAD= ./vibeos-cli build --arch i386 --test-tree --apitests --winetests kernel32 && bash tools/payloads/apitest/build.sh {arch} && VIBEOS_PAYLOAD=nls ./vibeos-cli build --arch {arch} --apitests --winetests kernel32'
+
+binaries:
+  - src: tools/payloads/apitest/apitest-sweep-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/apitest-sweep.exe
+  - src: tools/payloads/nls/suites.txt
+    dest: bin/apitest-suites.txt
+  - src: tools/payloads/nls/skip.txt
+    dest: bin/apitest-skip.txt
+  - src: tools/payloads/nls/cwd.txt
+    dest: bin/apitest-cwd.txt
+  - src: build-{arch}/modules/rostests/winetests/kernel32/kernel32_winetest.exe
+    dest: bin/kernel32_winetest.exe
+  - src: build-i386-tests/modules/rostests/winetests/kernel32/kernel32_winetest.exe
+    dest: bin/kernel32_winetest32.exe
+  - src: build-i386-tests/modules/rostests/apitests/kernel32/kernel32_apitest.exe
+    dest: bin/kernel32_apitest32.exe
+  - src: build-i386-tests/modules/rostests/apitests/ntdll/ntdll_apitest.exe
+    dest: bin/ntdll_apitest32.exe
+
+test:
+  launch_marker: "[APITEST-SWEEP] done"
+  launch_drain_secs: 1800
+  launch_idle_secs: 600

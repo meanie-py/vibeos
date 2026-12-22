@@ -264,3 +264,38 @@ fn refuses_a_truncated_or_foreign_file() {
     bad[0] ^= 1;
     assert!(Nls::parse(&bad).is_none());
 }
+
+/// Wine's test_FindNLSStringEx, with its en-US expectations.
+#[test]
+fn wine_find_nls_string() {
+    const END: u32 = 0x0080_0000; // FIND_FROMEND
+    let bytes = nls_bytes();
+    let nls = Nls::parse(&bytes).unwrap();
+    let sort = nls.sort_for_name(&wname("en-US"));
+    let cases: [(u32, &str, &str, Option<(usize, usize)>); 16] = [
+        (FIND_FROMSTART, "SimpleSimple", "Simple", Some((0, 6))),
+        (END, "SimpleSimple", "Simp", Some((6, 4))),
+        (FIND_STARTSWITH, "SimpleSimple", "Simp", Some((0, 4))),
+        (FIND_ENDSWITH, "SimpleSimple", "Simple", Some((6, 6))),
+        (FIND_ENDSWITH, "SimpleSimple", "Simp", None),
+        (FIND_FROMSTART, "\u{1e69}ource", "s\u{323}\u{307}ource", Some((0, 6))),
+        (FIND_FROMSTART, "abq\u{307}\u{323}uote\n", "q\u{323}\u{307}uote", Some((2, 7))),
+        (FIND_STARTSWITH, "--Option", "--", Some((0, 2))),
+        (FIND_ENDSWITH, "Option--", "--", Some((6, 2))),
+        (FIND_FROMSTART, "----", "--", Some((0, 2))),
+        (END, "----", "--", Some((2, 2))),
+        (FIND_FROMSTART, "opt1--opt2--opt3", "--", Some((4, 2))),
+        (END, "opt1--opt2--opt3", "--", Some((10, 2))),
+        (FIND_FROMSTART, "x-oss-security", "x-oss-", Some((0, 6))),
+        (FIND_FROMSTART, "x-oss-security", "-oss", Some((1, 4))),
+        (END, "x-oss-oss2", "-oss", Some((5, 4))),
+    ];
+    for (flags, src, value, want) in cases {
+        let got = sort.find(&StdHeap, flags, &wname(src), &wname(value)).unwrap();
+        assert_eq!(got, want, "{src:?} {value:?} {flags:#x}");
+    }
+    assert_eq!(sort.find(&StdHeap, FIND_FROMSTART, &wname("x-oss-security"), &wname("-oss--")).unwrap(), None);
+    // Ignoring case, and a string long enough to leave the inline key buffers.
+    let long: Vec<u16> = wname(&("ab".repeat(400) + "Needle"));
+    assert_eq!(sort.find(&StdHeap, FIND_FROMSTART | NORM_IGNORECASE, &long, &wname("nEEDLE")).unwrap(), Some((800, 6)));
+}
