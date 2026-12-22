@@ -120,6 +120,7 @@ dependencies = [
  "acpica-sys",
  "ntkrnl-sys",
  "panic-common",
+ "varargs-rust",
  "win32macros-rust",
 ]
 
@@ -3188,6 +3189,7 @@ dependencies = [
  "kernel-safety",
  "ntkrnl-sys",
  "panic-common",
+ "strsafe-rust",
  "win32macros-rust",
 ]
 
@@ -4049,6 +4051,7 @@ dependencies = [
  "explorer-sys",
  "ntdll-sys",
  "panic-common",
+ "varargs-rust",
  "win32macros-rust",
  "winsrv-sys",
 ]
@@ -4449,6 +4452,7 @@ dependencies = [
  "cmboot-rust",
  "ntkrnl-sys",
  "va-slots-rust",
+ "varargs-rust",
  "win32macros-rust",
 ]
 
@@ -8698,6 +8702,13 @@ dependencies = [
  "panic-common",
  "strsafe-rust",
  "win32macros-rust",
+]
+
+[[package]]
+name = "ntpow-difftest"
+version = "0.1.0"
+dependencies = [
+ "musl-math",
 ]
 
 [[package]]

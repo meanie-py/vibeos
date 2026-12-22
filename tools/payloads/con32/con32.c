@@ -11,6 +11,8 @@
  *   WriteConsole        both the in-message static buffer and a capture buffer (> 80 bytes)
  *   read back           ReadConsoleOutputCharacter must return exactly what was written
  *   title set/get       a capture buffer in each direction
+ * and, needing no console, that a 32-bit child starts with a 32000-character command line:
+ * wow64 builds the child's 32-bit process parameters, which must have room for it.
  *
  * Output: "[CON32] <check> ok|FAIL ..." lines, then
  *         "[CON32] done PASS ok=N" or "[CON32] done FAIL ok=N of M".
@@ -51,6 +53,46 @@ static void write_and_read_back(HANDLE out, const char *what, const char *s)
     check(w && got == len && memcmp(back, s, len) == 0, "  read back", w ? got : GetLastError());
 }
 
+#define LONG_CMDLINE 32000
+#define LONG_MARK " --long "
+
+/* The child: exit with the length of the command line if every filler character arrived. */
+static int long_cmdline_child(const char *cmd, const char *mark)
+{
+    const char *p = mark + strlen(LONG_MARK);
+
+    while (*p == 'x')
+        p++;
+    return *p ? 1 : (int)strlen(cmd);
+}
+
+static void long_cmdline(void)
+{
+    static char cmd[LONG_CMDLINE + 1];
+    char self[MAX_PATH];
+    STARTUPINFOA si = { sizeof(si) };
+    PROCESS_INFORMATION pi;
+    DWORD code = 0, n;
+    BOOL r;
+
+    n = GetModuleFileNameA(NULL, self, sizeof(self));
+    check(n && n < sizeof(self), "GetModuleFileName", n);
+    n = (DWORD)sprintf(cmd, "\"%s\"" LONG_MARK, self);
+    memset(cmd + n, 'x', LONG_CMDLINE - n);
+    r = CreateProcessA(self, cmd, NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi);
+    check(r, "CreateProcess, long command line", r ? 0 : GetLastError());
+    if (!r)
+        return;
+    n = WaitForSingleObject(pi.hProcess, 60000);
+    check(n == WAIT_OBJECT_0, "  child exits", n);
+    if (n != WAIT_OBJECT_0)
+        TerminateProcess(pi.hProcess, 2);
+    GetExitCodeProcess(pi.hProcess, &code);
+    check(code == LONG_CMDLINE, "  child read all of it", code);
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+}
+
 /* Console control events: consrv starts the process's CtrlRoutine with CreateRemoteThread.
  * For a WoW64 process that routine is the 32-bit kernel32's, forwarded by wow64's CSR
  * marshaller and run as a guest thread by the loader's WoW64 divert, so this handler runs
@@ -86,6 +128,7 @@ static void ctrl_event(DWORD type, const char *what)
 
 int main(void)
 {
+    const char *mark = strstr(GetCommandLineA(), LONG_MARK);
     char big[201], title[64];
     CONSOLE_SCREEN_BUFFER_INFO csbi;
     HANDLE out, in;
@@ -93,7 +136,12 @@ int main(void)
     BOOL r;
     int i;
 
+    if (mark)
+        return long_cmdline_child(GetCommandLineA(), mark);
+
     SAY("start pid=%lu\n", GetCurrentProcessId());
+
+    long_cmdline();
 
     r = AllocConsole();
     check(r, "AllocConsole", r ? 0 : GetLastError());

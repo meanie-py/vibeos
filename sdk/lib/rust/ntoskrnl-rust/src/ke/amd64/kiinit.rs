@@ -844,6 +844,8 @@ pub unsafe extern "C" fn __chkstk() {
 
 #[no_mangle]
 pub unsafe extern "system" fn KeSetCurrentIrql(irql: u8) {
+    // Interrupts are off at the one call (KiInitializeCpu), so lowering CR8 lets nothing in.
+    ntkrnl_sys::inline::ke_amd64::__writecr8(irql as _);
 }
 
 // KfRaiseIrql — provided by shim_exports.rs (correct cdecl + return value)

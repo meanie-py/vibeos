@@ -306,7 +306,8 @@ all included), then auto-triage on failure.
   or a marshaller. arm64 needs media built with `VIBEOS_FEX=1`; a boot with no
   guests staged is reported `LADDER_NOT_STAGED` with the build recipe rather
   than as a regression. Expected-verdict table and rationale:
-  `tests/qemu/cli/ladder.py`. Bounded extra watch — with the flag off, the boot
+  `tests/qemu/cli/ladder.py`. `VIBEOS_LADDER_ONLY=hello32,thread32` grades just those guests and
+  stops once they report (the gate's one-CPU arm64 boot). Bounded extra watch — with the flag off, the boot
   path is unchanged.
 - `--until` overrides the success marker (default: the arch's boot marker
   `[EXPLORER] _tWinMain entered`, on **all three arches**); `--fail-on RE`
@@ -1148,8 +1149,8 @@ summaries, and a killed run leaves the standard `INCOMPLETE` marker.
 
 ### `difftest [--only NAME[,NAME]] [--case NAME ... --test-target T] [--arch host|i686|all]`
 `--arch i686` grades the harnesses ported to 32-bit x86, i386 user mode (`i686 = true` in
-their `[package.metadata.difftest]`; today cnt, msvcrt, msvcrt-scanf, plus msvcrt-seh, which
-is i686-only), built with `--target i686-unknown-linux-gnu`. Stages are named
+their `[package.metadata.difftest]`; today cnt, msvcrt, msvcrt-scanf, musl-math, plus the
+i686-only msvcrt-seh and ntpow), built with `--target i686-unknown-linux-gnu`. Stages are named
 `<crate>@i686`, and an `i686-scope` stage names every harness it does not grade; `--only` on
 an unported crate exits 2. `--arch all` runs host then i686, and is what `gate` runs.
 The i386 ABI is where the bugs hide that x86-64 cannot see: stdcall, 4-byte va slots,

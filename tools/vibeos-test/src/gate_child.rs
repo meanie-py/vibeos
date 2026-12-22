@@ -280,10 +280,18 @@ pub fn fex_media(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         json!({"arch":"arm64-fex","ok":true,"exit":0,"seconds":start.elapsed().as_secs_f64(),"run_dir":root}),
     )
 }
+/// What fex_ladder's one-CPU boot grades: an x86 guest, an x64 guest and one with threads.
+const ONE_CPU_GUESTS: &str = "hello32,hello64,thread32";
 /// The boot half of `ladder:arm64-fex`: the ordinary `smoke --arch arm64 --ladder` pointed at
 /// the media fex_media mastered. It never skips: the plain gate's arm64 ladder reports "skip"
 /// on media without guests, which is how an arm64 FEX x64 regression (536a9761765) landed green
 /// in batch 179.
+///
+/// It boots twice, on the lane's CPU count and then on one: the CPU layers configure themselves
+/// by processor count (TSO emulation is off on one), and from 2026-12-04 to 2026-12-21 every
+/// guest died at start on one processor while this lane, at two, stayed green. The second boot
+/// grades one x86 guest, one x64 guest and one with threads, then stops: it asks whether guests
+/// run at all on one processor.
 pub fn fex_ladder(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     let mut smoke_args = a.clone();
     smoke_args["arch"] = json!("arm64");
@@ -291,6 +299,23 @@ pub fn fex_ladder(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> 
     smoke_env["VIBEOS_ARM64_MEDIA_DIR"] = json!(FEX_MEDIA_DIR);
     smoke_args["env"] = smoke_env;
     let mut r = smoke(repo, &smoke_args, host)?;
+    if r["ok"] == true {
+        let first = r["seconds"].as_f64().unwrap_or(0.0);
+        let mut extra = text_lines(&a["extra"]);
+        match extra.iter().position(|f| f == "--smp") {
+            Some(at) if at + 1 < extra.len() => extra[at + 1] = "1".into(),
+            _ => extra.extend(["--smp".to_string(), "1".to_string()]),
+        }
+        smoke_args["extra"] = json!(extra);
+        smoke_args["root"] = json!(PathBuf::from(s(a, "root", "")).join("smp1"));
+        smoke_args["env"]["VIBEOS_LADDER_ONLY"] = json!(ONE_CPU_GUESTS);
+        let mut one = smoke(repo, &smoke_args, host)?;
+        one["seconds"] = json!(first + one["seconds"].as_f64().unwrap_or(0.0));
+        if one["ok"] != true {
+            one["salient"] = json!(format!("on one CPU: {}", s(&one, "salient", "")));
+        }
+        r = one;
+    }
     r["arch"] = json!("arm64-fex");
     Ok(r)
 }
@@ -348,6 +373,22 @@ pub fn payload_media(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Valu
     };
     if payload.is_empty() {
         return Ok(fail("PAYLOAD_MEDIA_FAIL", "payload-media", 1, "no payload named".into()));
+    }
+    if payload == "wow64winetest" {
+        // Its binaries come from the i386 test tree. `build` makes that in a building gate, but
+        // not under --no-build, and a later `--test-tree --winetests user32` narrows it: the
+        // lane then failed on a stale tree (20261221-173857-2O6OD5). A no-op when current.
+        let suites = match wow64_suites(repo) {
+            Ok(s) => s,
+            Err(e) => return Ok(fail("PAYLOAD_BUILD_FAIL", "wow64winetest's suite list", 1, e.to_string())),
+        };
+        let tests = test_tree_command(repo, &suites);
+        let cp = execute(host, repo, &root, json!(tests), env(a), Value::Null)?;
+        let rc = cp["returncode"].as_i64().unwrap_or(1);
+        if rc != 0 {
+            let why = format!("`{}` exited {rc}: {}", tests[1..].join(" "), last_words(&console(&cp), 240));
+            return Ok(fail("PAYLOAD_BUILD_FAIL", "i386 test tree", rc, why));
+        }
     }
     if let Err(e) = vibeos_build::ops::api(
         repo,
@@ -746,15 +787,7 @@ pub fn build(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         // suite in wow64winetest/suites.txt whole. 23 targets, not the corpus: ~5 min cold,
         // a no-op warm.
         let suites = wow64_suites(repo)?;
-        let tests = vec![
-            repo.join("vibeos-cli").to_string_lossy().into_owned(),
-            "build".into(),
-            "--arch".into(),
-            "i386".into(),
-            "--test-tree".into(),
-            "--winetests".into(),
-            suites.clone(),
-        ];
+        let tests = test_tree_command(repo, &suites);
         let tp = host.call(
             "command",
             json!({"argv":tests,"cwd":repo,"stage":"build:i386:tests","env":self::env(a)}),
@@ -1139,6 +1172,37 @@ mod fex_ladder_tests {
         );
         assert_eq!(r["arch"], "arm64-fex");
     }
+    /// A smoke that records an OK verdict in its artifact root, except on `red` CPUs.
+    struct Smokes {
+        cpus: Vec<String>,
+        red: &'static str,
+    }
+    impl Host for Smokes {
+        fn call(&mut self, _: &str, a: Value) -> Result<Value> {
+            let argv = text_lines(&a["argv"]);
+            let cpus = argv[argv.iter().position(|f| f == "--smp").unwrap() + 1].clone();
+            let run = PathBuf::from(a["env"]["VIBEOS_ARTIFACT_ROOT"].as_str().unwrap()).join("run");
+            let red = cpus == self.red;
+            fs::create_dir_all(&run)?;
+            let verdict = if red { "FAIL" } else { "OK" };
+            fs::write(run.join("summary.json"), json!({"verdict":verdict,"command":"smoke"}).to_string())?;
+            let only = &a["env"]["VIBEOS_LADDER_ONLY"];
+            assert_eq!(only == ONE_CPU_GUESTS, cpus == "1", "{only}");
+            self.cpus.push(cpus);
+            Ok(json!({"returncode": i32::from(red), "stdout": "", "stderr": ""}))
+        }
+    }
+    #[test]
+    fn the_ladder_also_boots_one_cpu_and_either_boot_can_fail_it() {
+        for (red, cpus, ok) in [("", vec!["2", "1"], true), ("1", vec!["2", "1"], false), ("2", vec!["2"], false)] {
+            let dir = tempfile::tempdir().unwrap();
+            let mut host = Smokes { cpus: vec![], red };
+            let mut a = args(dir.path());
+            a["extra"] = json!(["--no-net", "--smp", "2", "--ladder"]);
+            let r = fex_ladder(Path::new("/repo"), &a, &mut host).unwrap();
+            assert_eq!((host.cpus, r["ok"] == true), (cpus.iter().map(|c| c.to_string()).collect(), ok), "red on {red:?}: {r}");
+        }
+    }
 }
 
 #[cfg(test)]
@@ -1154,6 +1218,11 @@ mod run_door_tests {
     }
 }
 
+/// The build of the i386 test tree wow64winetest stages from.
+fn test_tree_command(repo: &Path, suites: &str) -> Vec<String> {
+    let cli = repo.join("vibeos-cli").to_string_lossy().into_owned();
+    [&cli, "build", "--arch", "i386", "--test-tree", "--winetests", suites].map(String::from).to_vec()
+}
 /// wow64winetest/suites.txt, comma-joined: the suites the gate's i386 test tree builds.
 pub fn wow64_suites(repo: &Path) -> Result<String> {
     let p = repo.join("tools/payloads/wow64winetest/suites.txt");
@@ -1176,7 +1245,9 @@ mod wow64_suites_tests {
     #[test]
     fn the_committed_list_starts_with_user32() {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-        assert!(super::wow64_suites(&root).unwrap().starts_with("user32,"));
+        let suites = super::wow64_suites(&root).unwrap();
+        assert!(suites.starts_with("user32,"));
+        assert_eq!(super::test_tree_command(&root, &suites)[1..], ["build", "--arch", "i386", "--test-tree", "--winetests", &suites]);
     }
 }
 #[cfg(test)]

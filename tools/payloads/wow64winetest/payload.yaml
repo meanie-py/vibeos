@@ -79,6 +79,14 @@ binaries:
     dest: bin/mstask_winetest.exe
 
 test:
+  # Without this, winlogon's tour of stock i386 applets runs beside the suites: clipbrd reopens the
+  # clipboard after every change (`user32 edit` then pastes nothing), and the applets' windows
+  # take focus and CPU time.
+  quiet: true
   launch_marker: "[APITEST-SWEEP] done"
   launch_drain_secs: 3600
   launch_idle_secs: 600
+  # The sweep bounds every subtest (120s, +10s kill, +15s pipe join), so 5 minutes without one
+  # of its lines is a stuck sweeper. Unarmed, one held a gate for 68 minutes while the desktop
+  # kept printing (20261221-165628-IwxiJy). Its lines are "[APITEST-SWEEP] ".
+  progress_stall_secs: 300

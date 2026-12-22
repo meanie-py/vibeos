@@ -238,6 +238,15 @@ pub fn winetests_crashed(text: &str) -> BTreeMap<String, String> {
         .map(|c| (c[1].into(), c[2].into()))
         .collect()
 }
+/// Subtests that exited 0 and wrote nothing. Every Wine test prints a summary line, so this is a
+/// guest that never ran its test, not one with no failures: on one-processor arm64 each guest
+/// ended with status 0 before its first instruction.
+pub fn winetests_silent(text: &str) -> BTreeSet<String> {
+    re(r"\[WT\] ([A-Za-z0-9_/]+:[A-Za-z0-9_]+): exit = 0 failure\(s\), 0 bytes")
+        .captures_iter(text)
+        .map(|c| c[1].into())
+        .collect()
+}
 pub fn winetests_timed_out(text: &str) -> Vec<String> {
     re(r"\[WT\] ([A-Za-z0-9_/]+:[A-Za-z0-9_]+): TIMED OUT,")
         .captures_iter(text)
@@ -275,6 +284,7 @@ pub fn grade_winetests(baseline: &str, text: &str) -> Result<(String, Vec<String
     let crashed = winetests_crashed(text);
     let timed_out = winetests_timed_out(text);
     let skipped = winetests_skipped(text);
+    let silent = winetests_silent(text);
     let (mut report, mut bad, mut wins, mut idle) =
         (Vec::new(), Vec::new(), Vec::new(), Vec::new());
     for (n, line) in baseline.lines().enumerate() {
@@ -292,6 +302,9 @@ pub fn grade_winetests(baseline: &str, text: &str) -> Result<(String, Vec<String
                 ))
             })?;
         match got.get(name) {
+            Some(_) if silent.contains(name) => {
+                bad.push(format!("{name}: exited 0 and printed nothing, so its test never ran"))
+            }
             Some(&have) if have > want => {
                 bad.push(format!("{name}: {have} failure(s), baseline {want}"))
             }
@@ -358,7 +371,7 @@ pub fn winetest_check(
         if required {
             return Ok(json!({"classification":"LADDER_FAIL","salient":[
                 "user32_winetest.exe is not in the media's syswow64, so the WoW64 winetests did not run",
-                "build it into the i386 test tree with `./vibeos-cli build --arch i386 --test-tree --winetests user32` (needs GNU windres: binutils-mingw-w64), then rebuild amd64",
+                format!("build it into the i386 test tree with `./vibeos-cli build --arch i386 --test-tree --winetests {}` (needs GNU windres: binutils-mingw-w64), then rebuild amd64", crate::gate_child::wow64_suites(repo).unwrap_or_else(|_| "user32".into())),
                 format!("baseline: {}", path.display()),
             ]}));
         }
@@ -562,6 +575,24 @@ pub fn summary(c: &Config, text: &str) -> Result<String> {
             )
         }
     ))
+}
+/// `VIBEOS_LADDER_ONLY=hello32,thread32`: grade these guests alone and stop the drain once they
+/// have reported. For a boot that asks one question of the guests (the gate's one-CPU boot),
+/// not for a full ladder: winlogon still starts the others, and nothing grades them.
+pub fn only(mut config: Config, raw: Option<&str>) -> Result<Config> {
+    let Some(raw) = raw.filter(|s| !s.is_empty()) else {
+        return Ok(config);
+    };
+    let known: Vec<_> = config.ladder.drain(..).chain(config.staged_ladder.drain(..)).collect();
+    config.optional.clear();
+    config.diagnostic.clear();
+    for name in raw.split(',') {
+        let guest = known.iter().find(|(g, _)| g == name).ok_or_else(|| {
+            Error::new(format!("VIBEOS_LADDER_ONLY={raw:?}: {name:?} is not a ladder guest"))
+        })?;
+        config.ladder.push(guest.clone());
+    }
+    Ok(config)
 }
 pub fn drain_floor(raw: Option<&str>) -> Result<f64> {
     let Some(raw) = raw.filter(|s| !s.is_empty()) else {
@@ -1068,6 +1099,20 @@ pub fn dispatch(root: &Path, request: &Value) -> Result<Value> {
 mod tests {
     use super::*;
     #[test]
+    fn only_grades_the_named_guests_and_finishes_with_them() {
+        let c = only(Config::default(), Some("hello32,thread64")).unwrap();
+        let one = "[WINLOGON] hello32.exe exit = 0x600d\n[WINLOGON] gui32.exe exit = 0x0\n";
+        assert!(!watch_complete(&c, one, &[], false).unwrap());
+        assert!(!check(&c, one, &[]).unwrap().is_null());
+        let both = format!("{one}[WINLOGON] thread64.exe exit = 0x600d\n");
+        assert!(watch_complete(&c, &both, &[], false).unwrap());
+        assert!(check(&c, &both, &[]).unwrap().is_null());
+        let silent = both.replace("thread64.exe exit = 0x600d", "thread64.exe exit = 0x0");
+        assert!(!check(&c, &silent, &[]).unwrap().is_null());
+        assert!(only(Config::default(), Some("hello32,nosuch")).is_err());
+        assert_eq!(only(Config::default(), None).unwrap().ladder, Config::default().ladder);
+    }
+    #[test]
     fn staged_unreported_is_owed_and_no_early_finish() {
         let c = Config::default();
         let text = c
@@ -1169,6 +1214,11 @@ mod tests {
             grade_winetests(base, &worse).unwrap().1,
             ["user32:class: 8 failure(s), baseline 7"]
         );
+        // A guest that wrote nothing did not run its test; it is not "0 failures, a win".
+        let silent = ok.replace("exit = 7 failure(s), 9 bytes", "exit = 0 failure(s), 0 bytes");
+        let (s, bad) = grade_winetests(base, &silent).unwrap();
+        assert!(!s.contains("WINS") && bad.len() == 1, "{s}");
+        assert!(bad[0].contains("user32:class: exited 0 and printed nothing"), "{bad:?}");
         let crashed = "[WT] user32:wsprintf: exit = 0 failure(s), 9 bytes\n[WT] user32:class: CRASHED, exit = 0xc0000005\n";
         assert!(grade_winetests(base, crashed).unwrap().1[0].contains("CRASHED"));
         let gone = "[WT] user32:wsprintf: exit = 0 failure(s), 9 bytes\n";

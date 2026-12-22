@@ -14,7 +14,7 @@ fn top12(x: f32) -> u32 {
 /// 2^(k/N) * (C0*r^3 + C1*r^2 + C2*r + 1), shared by exp2f/expf/powf. `poly` is
 /// `poly` for exp2f/powf and `poly_scaled` for expf.
 #[inline(always)]
-fn exp2f_core(r: f64, ki: u64, sign_bias: u64, c: &[f64; 3]) -> f32 {
+extern "C" fn exp2f_core(r: f64, ki: u64, sign_bias: u64, c: &[f64; 3]) -> f32 {
     let mut t = EXP2F_TAB[(ki % EXP2F_N) as usize];
     t = t.wrapping_add(ki.wrapping_add(sign_bias).wrapping_shl(52 - 5));
     let s = asdouble(t);
@@ -43,7 +43,7 @@ pub fn exp2f(x: f32) -> (f32, MathErr) {
             return uflowf(0);
         }
     }
-    let mut kd = core::hint::black_box(xd + EXP2F_SHIFT_SCALED);
+    let mut kd = crate::barrier(xd + EXP2F_SHIFT_SCALED);
     let ki = asuint64(kd);
     kd -= EXP2F_SHIFT_SCALED; // k/N
     ok(exp2f_core(xd - kd, ki, 0, &EXP2F_POLY))
@@ -59,17 +59,17 @@ pub fn expf(x: f32) -> (f32, MathErr) {
         if abstop >= top12(f32::INFINITY) {
             return ok(x + x);
         }
-        if x > f32::from_bits(0x42b1_7217) {
+        if x > crate::asfloat(0x42b1_7217) {
             // x > log(0x1p128) ~= 88.72
             return oflowf(0);
         }
-        if x < f32::from_bits(0xc2cf_f1b4) {
+        if x < crate::asfloat(0xc2cf_f1b4) {
             // x < log(0x1p-150) ~= -103.97
             return uflowf(0);
         }
     }
     let z = EXP2F_INVLN2_SCALED * xd;
-    let mut kd = core::hint::black_box(z + EXP2F_SHIFT);
+    let mut kd = crate::barrier(z + EXP2F_SHIFT);
     let ki = asuint64(kd);
     kd -= EXP2F_SHIFT;
     ok(exp2f_core(z - kd, ki, 0, &EXP2F_POLY_SCALED))
@@ -151,7 +151,7 @@ pub fn log2f(x: f32) -> (f32, MathErr) {
 
 /// log2(x) for powf; subnormal x is normalized so ix has a negative biased exponent.
 #[inline(always)]
-fn powf_log2_inline(ix: u32) -> f64 {
+extern "C" fn powf_log2_inline(ix: u32) -> f64 {
     let tmp = ix.wrapping_sub(LOGF_OFF);
     let i = ((tmp >> (23 - 4)) % 16) as usize;
     let top = tmp & 0xff80_0000;
@@ -250,7 +250,7 @@ pub fn powf(x: f32, y: f32) -> (f32, MathErr) {
     let ylogx = y as f64 * logx; // cannot overflow, y is single precision
     if (asuint64(ylogx) >> 47 & 0xffff) >= asuint64(126.0) >> 47 {
         // |y*log(x)| >= 126.
-        if ylogx > f64::from_bits(0x405f_ffff_ffd1_d571) {
+        if ylogx > crate::asdouble(0x405f_ffff_ffd1_d571) {
             return oflowf(sign_bias);
         }
         if ylogx <= -150.0 {
@@ -258,7 +258,7 @@ pub fn powf(x: f32, y: f32) -> (f32, MathErr) {
         }
     }
     // exp2_inline(ylogx, sign_bias)
-    let mut kd = core::hint::black_box(ylogx + EXP2F_SHIFT_SCALED);
+    let mut kd = crate::barrier(ylogx + EXP2F_SHIFT_SCALED);
     let ki = asuint64(kd);
     kd -= EXP2F_SHIFT_SCALED;
     ok(exp2f_core(ylogx - kd, ki, sign_bias as u64, &EXP2F_POLY))

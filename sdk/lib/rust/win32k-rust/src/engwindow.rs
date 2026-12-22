@@ -393,19 +393,79 @@ pub unsafe extern "system" fn WNDOBJ_vSetConsumer(
     }
 }
 
-// EngCreateWnd — APIENTRY (stdcall on i386, cdecl elsewhere). Full body
-// translation deferred; provide a no-op stub so the link resolves. The function
-// is GDI DDK API for display drivers, exercised only when a real driver calls
-// it; returning NULL is safe for now and matches the @unimplemented mark.
+// win32ss/user/ntuser/tags.h
+const GDITAG_WNDOBJ: ULONG = u32::from_be_bytes(*b"dnwG"); // MSVC multi-char constant: 'dnwG'
+
+/// Create the WNDOBJ a display or OpenGL driver follows a window with, and hang it on the
+/// window so IntEngWindowChanged can find it.
 #[no_mangle]
 pub unsafe extern "system" fn EngCreateWnd(
-    _pso: *mut SURFOBJ,
-    _hWnd: HWND,
-    _pfn: WNDOBJCHANGEPROC,
-    _fl: FLONG,
-    _iPixelFormat: i32,
+    pso: *mut SURFOBJ,
+    hWnd: HWND,
+    pfn: WNDOBJCHANGEPROC,
+    fl: FLONG,
+    iPixelFormat: i32,
 ) -> *mut WNDOBJ {
-    core::ptr::null_mut()
+    const REGION_FLAGS: FLONG =
+        WO_RGN_CLIENT_DELTA | WO_RGN_CLIENT | WO_RGN_SURFACE_DELTA | WO_RGN_SURFACE;
+
+    TRACE!(
+        b"EngCreateWnd: pso = 0x%p, hwnd = 0x%p, pfn = 0x%p, fl = 0x%lx, pixfmt = %d\n\0".as_ptr() as PCHAR,
+        pso, hWnd, pfn, fl, iPixelFormat,
+    );
+
+    UserEnterExclusive();
+    let pwo = 'locked: {
+        if fl & (WO_RGN_WINDOW | WO_RGN_DESKTOP_COORD | WO_RGN_UPDATE_ALL) != 0 {
+            FIXME!(b"Unsupported flags: 0x%lx\n\0".as_ptr() as PCHAR, fl & !REGION_FLAGS);
+        }
+
+        let Window: PWND = UserGetWindowObject(hWnd);
+        if Window.is_null() {
+            break 'locked core::ptr::null_mut();
+        }
+
+        let Clip = EngAllocMem(
+            FL_ZERO_MEMORY,
+            core::mem::size_of::<EWNDOBJ>() as ULONG,
+            GDITAG_WNDOBJ,
+        ) as *mut EWNDOBJ;
+        if Clip.is_null() {
+            ERR!("Failed to allocate memory for a WND structure!\n");
+            break 'locked core::ptr::null_mut();
+        }
+        IntEngInitClipObj(Clip as *mut XCLIPOBJ);
+        // Always succeeds: with no visible region it falls back to the client rectangle.
+        IntEngWndUpdateClipObj(Clip, Window);
+
+        let pwo = Clip as *mut WNDOBJ;
+        (*pwo).psoOwner = pso;
+        (*pwo).pvConsumer = core::ptr::null_mut();
+
+        (*Clip).Hwnd = hWnd;
+        (*Clip).ChangeProc = pfn;
+        (*Clip).Flags = fl & (REGION_FLAGS | WO_DRAW_NOTIFY);
+        if fl & WO_SPRITE_NOTIFY != 0 {
+            (*Clip).Flags |= WOC_SPRITE_OVERLAP | WOC_SPRITE_NO_OVERLAP;
+        }
+        // These are always sent.
+        (*Clip).Flags |= WOC_CHANGED | WOC_DELETE;
+        (*Clip).PixelFormat = iPixelFormat;
+
+        // The C ignores a failure here and returns an object no window change ever reaches.
+        if UserSetProp(Window, AtomWndObj, Clip as HANDLE, 1) == 0 {
+            ERR!("Failed to associate the WNDOBJ with its window!\n");
+            IntEngFreeClipResources(Clip as *mut XCLIPOBJ);
+            EngFreeMem(Clip as *mut core::ffi::c_void);
+            break 'locked core::ptr::null_mut();
+        }
+        gcountPWO += 1;
+
+        TRACE!(b"EngCreateWnd: SUCCESS: %p!\n\0".as_ptr() as PCHAR, pwo);
+        pwo
+    };
+    UserLeave();
+    pwo
 }
 
 // ============================================================================

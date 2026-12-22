@@ -12,8 +12,6 @@ use core::ffi::c_void;
 extern "C" {
     // CRT shim provided by ntoskrnl-side ctype tables / sdk/lib/crt.
     fn _isctype(c: i32, mask: i32) -> i32;
-    // RtlStringCb is the variadic-printf-family shim (lib/strsafe_shim.c on
-    // the C side, since stable Rust can't host c_variadic DEFs).
     // BootMain dependencies — implemented across other freeldr-rust modules
     // (settings.rs, debug.rs, machpc.rs/uefisetup.rs, ui.rs/directui.rs/noui.rs,
     // meminit.rs, fs.rs, peloader.rs, custom.rs/uefildr.rs, pchw.rs).
