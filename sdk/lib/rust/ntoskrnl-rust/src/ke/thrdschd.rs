@@ -962,9 +962,13 @@ pub unsafe extern "system" fn KiReadyThread(Thread: PKTHREAD) {
     let Process: PKPROCESS = (*Thread).__bindgen_anon_1.ApcState.Process;
 
     if (*Process).State != ProcessInMemory {
+        // Never paged out here: anything else is corruption, and this thread is now lost.
+        ntkrnl_sys::ASSERT!((*Process).State == ProcessInMemory);
     } else if (*Thread).KernelStackResident == 0 {
         (*Process).StackCount += 1;
         *kt_State(Thread) = Transition;
+        // Stacks are always resident here: same as above.
+        ntkrnl_sys::ASSERT!((*Thread).KernelStackResident != 0);
     } else {
         KiInsertDeferredReadyList(Thread);
     }

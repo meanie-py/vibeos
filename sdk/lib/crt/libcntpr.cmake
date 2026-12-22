@@ -572,15 +572,8 @@ endif()
 set_source_files_properties(${LIBCNTPR_ASM_SOURCE} PROPERTIES COMPILE_DEFINITIONS "NO_RTL_INLINES;_NTSYSTEM_;_NTDLLBUILD_;_LIBCNT_;__CRT__NO_INLINE;CRTDLL")
 add_asm_files(libcntpr_asm ${LIBCNTPR_ASM_SOURCE})
 
-# Wave SCANF: the kernel's variadic scanf shell. scanf.c (full C engine)
-# is REMOVE_ITEM'd above; cnt-rust owns the engine (cnt_v*scanf in
-# cabi/manual.rs, no-SSE-safe). The irreducible C-variadic public
-# wrappers (sscanf/swscanf/_snscanf/_snwscanf + cnt_va_next_ptr) are the
-# tiny scanf_trampoline.c — Rust can't DEFINE variadics on stable. It
-# gets libcntpr's _LIBCNT_ compile defs (below) and links against the
-# cnt_v*scanf in libcntpr_rust.a. (CRT/msvcrt keeps the full C scanf.c.)
-list(APPEND LIBCNTPR_SOURCE
-    ${CMAKE_SOURCE_DIR}/sdk/lib/rust/cnt-rust/src/cabi/scanf_trampoline.c)
+# scanf.c (the full C engine) is REMOVE_ITEM'd above: sscanf & co. are cnt-rust's cabi/manual.rs.
+# (CRT/msvcrt has its own.)
 
 # wctype.c (wine_wctype_table, 17,152 u16 of generated data): nothing the kernel links reads
 # it (iswctype is cnt-rust's), and its one shipped reader anywhere is kernel32, which has the
@@ -621,6 +614,8 @@ target_compile_definitions(libcntpr
     _LIBCNT_
     __CRT__NO_INLINE
     CRTDLL)
+# arm64 has no C or asm member left, only Rust objects, so name the linker language.
+set_target_properties(libcntpr PROPERTIES LINKER_LANGUAGE C)
 add_dependencies(libcntpr psdk asm)
 
 # ── Rust integration: cnt-rust → libcntpr cohabitation swap ──────────

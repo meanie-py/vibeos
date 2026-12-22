@@ -761,7 +761,9 @@ pub unsafe extern "system" fn LdrpFetchAddressOfSecurityCookie(BaseAddress: PVOI
     let mut DirSize: ULONG = 0;
     let mut Cookie: PVOID = core::ptr::null_mut();
 
-    if RtlImageNtHeader(BaseAddress).is_null() {
+    // A foreign image's cookie is its own loader's to set, and a PE32's load config has GuardFlags
+    // where the 64-bit layout has SecurityCookie.
+    if RtlImageNtHeader(BaseAddress).is_null() || crate::ldr::ldrutils::LdrpIsForeignMachineImage(BaseAddress) {
         return core::ptr::null_mut();
     }
 

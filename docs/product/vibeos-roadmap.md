@@ -1025,9 +1025,13 @@ Look suspicious, but the C is empty or a stub too: `MmpCloseSection`, `EngUnmapF
 
 ### Owed work (moved from closed docs)
 - [ ] **SMP leftovers** *(archive/smp-bringup-quest, closed 2026-12-05)*: arm64
-  install-smoke needs a two-disk virtio/NVMe layout; ~~arm64 AP-local vtimer arming (the M5c
+  boot-CD install has two parts missing (2026-12-22): `txtsetup.sif` has no
+  `[SourceDisksNames.arm64]`, no `[Computer.NTarm64]` and no arm64 kernel/HAL file list (x86 and
+  amd64 have all three; text setup is expected to stop there, not yet tried), and install-smoke
+  needs a two-disk virtio/NVMe layout; ~~arm64 AP-local vtimer arming (the M5c
   tail)~~ (done 2026-07-14, `503ba99aa99`); `KiSwapProcess` does a full-TLB flush (ASIDs would localize it). None is a bug.
-  **Owner:** smp-bringup. **Plan:** this entry. **Next:** give install-smoke an arm64 disk layout.
+  **Owner:** smp-bringup. **Plan:** this entry. **Next:** the txtsetup.sif sections, then
+  install-smoke's arm64 disk layout.
   **Done when:** install-smoke runs on arm64 and the flush is per address space.
 - [ ] **Input unification migration** *(input-architecture, roadmap §10a)*: USB HID as the
   default smoke input transport ×3 arches; retire `arm64input` + `i8042prt` (or demote to
@@ -1422,14 +1426,68 @@ The committed home for open bugs (was: agent MEMORY.md, which other agents never
 Field-manual § pointers hold the full writeups. **Update on state change.**
 Each open entry ends with its owner, plan, next step and done-criterion.
 
-- **UTC default: two install paths not exercised (OPEN, filed 2026-12-22 by upstream-sync).** The
-  default zone is UTC since `1022c49b704`. An unattended UEFI install was read back from its disk
-  (`20261222-122447-tBPCMP`: `TimeZoneKeyName` "UTC", `Bias` 0). Nobody has clicked through the
-  time zone page of the interactive setup wizard, whose fallback zone changed in the same commit
-  (syssetup `wizard.rs`), and no BIOS install has run with it.
-  **Owner:** upstream-sync. **Plan:** this entry. **Next:** run `install-smoke --arch amd64-bios`,
-  then an install without `unattend.inf` as far as that page. **Done when:** the page opens on UTC
-  and both disks' SYSTEM hives say UTC.
+- **UTC default: the interactive time zone page not exercised (OPEN, filed 2026-12-22 by
+  upstream-sync).** The default zone is UTC since `1022c49b704`. Unattended amd64 installs were
+  read back from their disks on UEFI (`20261222-122447-tBPCMP`) and BIOS (the integrator's
+  `20261222-160639-8ZNPgy`): `TimeZoneKeyName` "UTC", `Bias` 0. Nobody has clicked through the time
+  zone page of the setup wizard, whose fallback zone changed in the same commit (syssetup
+  `wizard.rs`). **Owner:** upstream-sync. **Plan:** this entry. **Next:** an install without
+  `unattend.inf` as far as that page. **Done when:** the page opens on UTC.
+- **Character types and case differ from Windows 11 (OPEN, filed 2026-12-22 by upstream-sync,
+  found by CRT).** Table comparisons on the host against CRT's dump of real Windows 11
+  (`~/vibeos-rust-staging/msvcrt-homebrew/win-chartypes.txt`: compare only, never commit it or
+  generate from it; script `~/vibeos-rust-staging/handoff/ctcmp.py`):
+  - ntdll's `towupper` is a hand-written code page 1252 model (cnt-rust `mbcp::upcase`): 914
+    characters differ. It should use the system case table.
+  - That table, `l_intl.nls`, itself differs in 341 uppercase and 328 lowercase mappings; Wine's
+    current one in 202 and 202. The kernel compares names with it, so check file systems and the
+    registry before replacing it.
+  - GetStringTypeW, and through it msvcrt's `isw*` from U+0100 up: 155 characters typed
+    differently. **Deliberate, keep:** 1,841 more that Windows leaves undefined and we type,
+    because our table covers more of Unicode.
+  **Owner:** upstream-sync. **Plan:** this entry. **Next:** after the NLS port lands, switch
+  `towupper`, then go through the 155. **Done when:** `towupper` uses the system table and each of
+  the 155 is fixed or listed as deliberate in CRT's crtvalue table.
+- **`ntdll_apitest RtlImageRvaToVa` crashes instead of running (OPEN, filed 2026-12-22 by
+  upstream-sync).** It exits 0xC0000005 as a 64-bit program (run `20261222-010249-kG6225`) and as a
+  32-bit one under WoW64 (`20261222-173419-Kxvwvr`), where the fault is a read of address 6 in
+  32-bit ntdll. That is the NumberOfSections field of a NULL header, and the test's first call
+  passes NULL on purpose and expects to catch the fault. So the open question is why the test's
+  handler doesn't catch it. **Owner:** upstream-sync. **Plan:** this entry. **Next:** check whether
+  the compiled test still has its handler around the call. **Done when:** the subtest runs to its
+  summary line in both.
+
+- **Out of memory: four places can still wait forever or retry without end (OPEN, filed 2026-12-21
+  by smp-bringup; from reading the code, none seen in a run).** Page-out now skips a page when a
+  process's address space lock or the section segment lock is held (`mm/rmap.rs`), which removed the
+  common deadlock: the holder waits for the balancer, and the balancer waits for the holder. What is left:
+  (1) after writing a dirty private page to the pagefile, `MmPageOutPhysicalAddress` retakes the
+  address space lock and blocks. No livecd has a pagefile; an installed system with one does.
+  (2) After writing back a dirty mapped-file page, `MmCheckDirtySegment` (`mm/section.rs`) retakes
+  the segment lock and blocks. This one needs no pagefile. Neither can just skip: the page is
+  half-way through its state change.
+  (3) `MiMakeSystemAddressValid` cannot fail. If the only pages left belong to the process whose lock
+  the caller holds, it retries for good. It no longer stops anyone else, but that thread never gets
+  an out-of-memory status.
+  (4) With a pagefile, page-out unmaps the page and then writes a wait entry into the page table. If
+  the unmap freed that table, the balancer needs a page itself. It no longer waits for its own pass:
+  it reports `balancer-needs-a-page`, sleeps two ticks and retries, without end if nobody frees one.
+  Also: with memory out and nothing to free, passes run back to back (about 100 ms each, all over
+  the same private pages; i386 run `20261221-212750-71xtRi`). One CPU coped (kmtest MmMdl, 20 of 20). And
+  the no-progress bugcheck in `MiBalancerThreadInner` can't fire: its target is 0 on every pass, in
+  the C too.
+  **Owner:** smp-bringup. **Plan:** allocate the page table pages before taking the lock, or give
+  `MiMakeSystemAddressValid` a status its callers handle; either one removes the waiting holder, and
+  so (1) and (2) with it. **Next:** list its callers and what each can undo.
+  **Done when:** no thread waits for the balancer while holding a lock that page-out takes.
+
+- **`NtAllocateVirtualMemory(MEM_PHYSICAL | MEM_RESERVE)` is refused: no AWE support (OPEN, filed
+  2026-12-22 by smp-bringup).** The C refuses it too. kmtest `ZwAllocateVirtualMemory` line 145
+  fails twice on every arch: the allocation returns 0xC000000D, and the free of the address it
+  never got returns 0xC00000A0. The run still reads `ok`, so the sweep does not show it. Owner:
+  none. Next: decide whether AWE (`NtAllocateUserPhysicalPages`, `NtMapUserPhysicalPages`) is
+  wanted. Done when line 145 passes, or the test skips it and says why.
+
 - **i386 `d3d8thk.dll` cannot bind: every export forwards to `_gdi32.DdEntryN` (OPEN, filed
   2026-12-22 by research).** spec2def writes the .def's forwarders undecorated
   (`OsThunkD3dContextCreate=gdi32.DdEntry1`) and i386 lld prefixes the whole target with `_`, so
@@ -1462,9 +1520,16 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   10 s without the fix (`20261221-165721-YuS2a1`), 64 of 64 with it (`20261221-170917-g4HceR`,
   `d1adbe503d0`: the balancer skips a page whose lock is held). It does not recreate services.exe
   hanging, so the cause of this crash stays suspected.
+  **Two more causes fit as well (2026-12-21), each found in a live dump of an i386 MmMdl hang:** the
+  balancer waited for its timer AND a request, and a pass woke only one waiter, so a second thread
+  slept on with memory free (`20261221-201639-et0dcN`: a kmtest thread and one of svchost.exe); and it
+  waited for its own pass (`20261221-203708-P6iHCk`, 21 threads behind it). Any of the three could
+  have held tid 0x5AC; the log can't say which. With all three fixed, 60 `MmMdl` runs over three
+  i386 boots were clean (`F8VPLh`, `0Jaj4u`, `Semjpm`). They say nothing about this crash: it takes
+  300 s of waiting to raise, and those boots ended before 240 s.
   **Owner:** smp-bringup (cause and fix), fex (this entry). **Plan:** branch `mm-balancer-lock`.
-  **Next:** the kmtest on amd64, then the i386 runs. **Done when:** the fix has landed and 20
-  `MmMdl` runs on i386 leave services.exe alive.
+  **Next:** land it. **Done when:** it has landed and 20 `MmMdl` runs on i386, with the boot kept up
+  for 300 s more, leave services.exe alive.
 
 - **arm64: the loader's VA==PA map of the low 1 GB stays in the System process after boot (OPEN,
   filed 2026-12-22 by smp-bringup).** FreeLDR maps all of 0-1 GB there, the PL011, GIC and fw_cfg
@@ -5164,6 +5229,15 @@ Each open entry ends with its owner, plan, next step and done-criterion.
     `MmMdl: OK -> TIMEOUT`, and every kmtest after it (MmSection, MmReservedMapping*, Npfs*,
     61 in all) went NO-END, i.e. the guest hung inside MmMdl. The retry passed. The branch
     changed only user-mode msi/rpcrt4, and the host was under heavy multi-lane build load.
+    **2026-12-21, suspected cause:** the balancer blocked on an address space lock whose holder was
+    waiting for the balancer. Page-out now skips such pages; kmtest MmMdl's
+    `TestTrimWithLockedProcess` fails without that and passes with it.
+    **Later that day, two more causes, from live dumps of i386 hangs in MmMdl:** the balancer waited
+    for its timer AND a request, and a pass woke one waiter (`20261221-201639-et0dcN`); and it waited for
+    its own pass (`20261221-203708-P6iHCk`). With all three fixed, i386 MmMdl ran 60 of 60 clean over
+    three boots. The two amd64 hangs above left no stack, so the link to them is unproven.
+    **2026-12-22:** i386 hung in MmMdl in batch 495's gate too, without these fixes
+    (`20261222-015102-eGRxff`); no stack, cause not determined.
   Deterministic-vs-flaky is only separable because rounds are repeated on one frozen media and
   recorded per-round; a single sweep reports all five of these identically.
 - **`mscms-rust` — being integrated on the `integration` lane, NOT a bug.** Surfaced

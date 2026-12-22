@@ -186,7 +186,7 @@ Two constraints set the order:
        with nothing to translate.
      - Compiled by another directory's target, as above: also `advapi32/reg/reg.c`
        (`advapi32_vista_shims`), `sdk/lib/mbedtls_reactos/*.c` (`vendor/mbedtls`),
-       `cnt-rust/src/cabi/scanf_trampoline.c` (`libcntpr`), and the vendored trees
+       and the vendored trees
        (`vendor/glu`, `vendor/acpica`, `vendor/dosfstools`).
      Recompiling regexes per `args()` call in `cells/graph.rs` made one crt lookup take 18 s
      in the debug build `tools/codegen` runs; `re()` now caches (0.34 s), and the 2917-file
