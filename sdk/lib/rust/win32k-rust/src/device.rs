@@ -451,7 +451,7 @@ pub unsafe extern "C" fn EngpUpdateGraphicsDeviceList() -> NTSTATUS {
     STATUS_SUCCESS
 }
 
-unsafe fn EngpGetRegistryHandleFromDeviceMap(
+pub(crate) unsafe fn EngpGetRegistryHandleFromDeviceMap(
     pGraphicsDevice: PGRAPHICS_DEVICE
 ) -> HKEY {
     static KEY_VIDEO: &[u16] = &[

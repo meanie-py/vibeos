@@ -38,7 +38,6 @@ add_dependencies(freeldr_bios_asm asm xdk)
 set(FREELDR_BIOS_EXTRA_DEPENDS
     freeldr_bios_asm
     ${FREELDR_BLRTL_SOURCES}
-    ${CMAKE_CURRENT_SOURCE_DIR}/lib/strsafe_shim.c
     ${CMAKE_CURRENT_SOURCE_DIR}/lib/cmlib_loader_stubs.c
     ${CMAKE_CURRENT_SOURCE_DIR}/freeldr.spec
     ${FREELDR_CMBOOT_RUST_SOURCES}

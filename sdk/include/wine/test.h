@@ -324,6 +324,14 @@ static LONG winetest_add_line( void )
     return count;
 }
 
+/* Ends a report. stdout to a pipe is block-buffered, so without this a test that is killed takes
+ * its last reports with it. */
+static void winetest_end_report( const char *msg, va_list args )
+{
+    vfprintf(stdout, msg, args);
+    fflush(stdout);
+}
+
 /*
  * Checks that a condition has the expected value, that is true except if
  * preceded by a todo indicating the check is expected to fail.
@@ -344,7 +352,7 @@ static int winetest_vok( int condition, const char *msg, va_list args )
         if (condition)
         {
             winetest_print_context( "Test succeeded inside todo block: " );
-            vfprintf(stdout, msg, args);
+            winetest_end_report(msg, args);
             if ((data->nocount_level & 2) == 0)
             InterlockedIncrement(&winetest_todo_failures);
             return 0;
@@ -355,7 +363,7 @@ static int winetest_vok( int condition, const char *msg, va_list args )
             /*if (winetest_debug > 0)*/
             {
                 winetest_print_context( "Test marked todo: " );
-                vfprintf(stdout, msg, args);
+                winetest_end_report(msg, args);
             }
             if ((data->nocount_level & 1) == 0)
             InterlockedIncrement(&winetest_todo_successes);
@@ -367,7 +375,7 @@ static int winetest_vok( int condition, const char *msg, va_list args )
         if (!condition)
         {
             winetest_print_context( "Test failed: " );
-            vfprintf(stdout, msg, args);
+            winetest_end_report(msg, args);
             if ((data->nocount_level & 2) == 0)
             InterlockedIncrement(&winetest_failures);
             return 0;
@@ -407,7 +415,7 @@ void winetest_trace( const char *msg, ... )
     {
         winetest_print_context( "" );
         va_start(valist, msg);
-        vfprintf(stdout, msg, valist);
+        winetest_end_report(msg, valist);
         va_end(valist);
     }
 }
@@ -416,7 +424,7 @@ void winetest_trace( const char *msg, ... )
 static void winetest_vskip( const char *msg, va_list args )
 {
     winetest_print_context( "Tests skipped: " );
-    vfprintf(stdout, msg, args);
+    winetest_end_report(msg, args);
     winetest_skipped++;
 }
 
