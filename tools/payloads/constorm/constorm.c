@@ -147,7 +147,7 @@ static int phase(struct shared *s, const char *name, int holder)
             s->slow_close[i]);
         total += s->pairs[i];
         fails += s->fails[i];
-        if (!s->pairs[i])
+        if (!s->pairs[i] && WaitForSingleObject(h[n - WORKERS + i], 0) == WAIT_OBJECT_0)
         {
             g_starved++;
             SAY("STARVED %s worker %d: no pair done, began=+%ldms\n", name, i,
