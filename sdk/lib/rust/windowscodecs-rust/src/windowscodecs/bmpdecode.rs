@@ -1580,7 +1580,7 @@ unsafe extern "C" fn BmpDecoder_Create(
     (*This).stream = core::ptr::null_mut::<IStream>();
     (*This).imagedata = core::ptr::null_mut::<BYTE>();
     InitializeCriticalSection(core::ptr::addr_of_mut!((*This).lock));
-    #[cfg(any())]
+    #[cfg(any())] // C: #else of #ifdef __REACTOS__
     InitializeCriticalSectionEx(
         core::ptr::addr_of_mut!((*This).lock),
         0,

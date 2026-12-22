@@ -3,6 +3,7 @@
 pub mod acpi;
 pub mod bits;
 pub mod clock;
+mod profile;
 mod common_buffer;
 pub mod dma;
 pub mod ecam;

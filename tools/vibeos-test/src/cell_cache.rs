@@ -810,7 +810,94 @@ pub struct Outcome {
 
 /// Serve the edge from the cache or run it and record it.
 pub fn serve(spec: &Spec, cache: &Cache, roots: &Roots, env: &BTreeMap<String, String>) -> Result<Outcome> {
-    serve_with(spec, cache, roots, env, &toolchain_identity(Path::new(&roots.canon)))
+    let started = SystemTime::now();
+    let mut o = serve_with(spec, cache, roots, env, &toolchain_identity(Path::new(&roots.canon)))?;
+    if spec.body_archives && o.rc == 0 {
+        // Never the cell's failure: without it the coverage check goes by dates, as it did.
+        let why = record_body_sources(spec, roots, env, o.hit, started).unwrap_or_else(|e| Some(e.to_string()));
+        if let Some(why) = why {
+            o.note.push_str(&format!("; body sources not recorded: {why}"));
+        }
+    }
+    Ok(o)
+}
+
+/// First line of `<exe>.body-sources`. vibeos-lint's binary/cohab.rs reads the file.
+const BODY_SOURCES: &str = "vibeos-body-sources-v1";
+
+/// Say beside the .exe which source contents its body archive was built from: the archive's
+/// hash, then the hash of every Rust source the depfile names. An archive whose bytes a
+/// rebuild did not change keeps its old mtime, and git re-dates files it does not change, so
+/// comparing dates calls a current archive stale (gate 20261222-044110).
+///
+/// The record is a fact about one archive hash, so it stays true when a later run cannot
+/// write a new one. Some(why) when this run proves nothing: an input changed during it, or
+/// cargo cannot have seen a change because the changed file is dated before the last record.
+fn record_body_sources(spec: &Spec, roots: &Roots, env: &BTreeMap<String, String>, hit: bool, started: SystemTime) -> Result<Option<String>> {
+    let dep_text = fs::read_to_string(&spec.depfile)?;
+    let cell_dir = spec.env.iter().find_map(|e| e.strip_prefix("CARGO_TARGET_DIR="))
+        .or_else(|| env.get("CARGO_TARGET_DIR").map(String::as_str))
+        .map(|d| roots.expand(&roots.norm(d)));
+    let scope = Scope { target_dir: cell_dir.map(cargo_tree), ..Scope::default() };
+    // A hit's depfile names no archive: its copy is under cell-objs.
+    let archives = if hit {
+        let dir = restored_objs(spec).ok_or("no crate in the cell's command")?.join(BODY_DIR);
+        let mut v = fs::read_dir(dir)?.map(|e| e.map(|e| e.path())).collect::<std::io::Result<Vec<_>>>()?;
+        v.sort();
+        v
+    } else {
+        body_archives(&dep_text)
+    };
+    if archives.is_empty() {
+        return Ok(Some("no body archive".into()));
+    }
+    let list = input_list(spec, &dep_text, roots, &scope);
+    if !hit && seeded_with_old_fingerprints(&list, roots, &scope) {
+        return Ok(Some("this tree was seeded with old cargo fingerprints".into()));
+    }
+    let mut dirs = BTreeSet::new();
+    let mut files = BTreeMap::new();
+    for p in depfile_inputs(&dep_text) {
+        let p = roots.norm(&p);
+        let real = PathBuf::from(roots.expand(&p));
+        let Some(rel) = p.strip_prefix(&format!("{TOKEN}/")) else { continue };
+        if under(&real.to_string_lossy(), &scope.target_dir) || !rel.starts_with("sdk/lib/rust/") {
+            continue;
+        }
+        let mut found = vec![];
+        if real.is_dir() {
+            walk(&real, &real, &mut found)?;
+            dirs.insert(rel.to_owned());
+        } else {
+            files.insert(rel.to_owned(), real);
+            continue;
+        }
+        files.extend(found.into_iter().filter(|(_, f)| f.is_file()).map(|(sub, f)| (format!("{rel}/{sub}"), f)));
+    }
+    let path = PathBuf::from(format!("{}.body-sources", spec.outs[0]));
+    let last = fs::read_to_string(&path).unwrap_or_default();
+    let last_at = fs::metadata(&path).and_then(|m| m.modified()).ok();
+    let last: BTreeMap<&str, &str> = last.lines().filter_map(|l| l.split_once('\t').map(|(id, rel)| (rel, id))).collect();
+    let mut text = format!("{BODY_SOURCES}\n");
+    for a in &archives {
+        text.push_str(&format!("archive\t{}\n", hash_file(a)?));
+    }
+    for d in &dirs {
+        text.push_str(&format!("dir\t{d}\n"));
+    }
+    for (rel, f) in &files {
+        let id = hash_file(f)?;
+        let when = fs::metadata(f)?.modified()?;
+        if when + MTIME_SLACK >= started {
+            return Ok(Some(format!("{rel} changed during the build")));
+        }
+        if !hit && last_at.is_some_and(|t| when <= t) && last.get(rel.as_str()).is_some_and(|old| *old != id) {
+            return Ok(Some(format!("{rel} changed but is dated before the last build, so cargo did not see it; touch it")));
+        }
+        text.push_str(&format!("{id}\t{rel}\n"));
+    }
+    write_replace(&path, text.as_bytes())?;
+    Ok(None)
 }
 
 fn serve_with(spec: &Spec, cache: &Cache, roots: &Roots, env: &BTreeMap<String, String>, toolchain: &BTreeMap<String, String>) -> Result<Outcome> {
@@ -1630,6 +1717,35 @@ mod tests {
         assert_eq!(fs::read_to_string(objs.join("body/libuuid_rust.a")).unwrap(), "archive");
         // Not where the dropped-shim lint looks for a member archive (lib<shims>.a).
         assert!(!objs.join("libuuid_rust.a").exists());
+        // Both the run and the hit say which sources the archive holds.
+        let record = PathBuf::from(format!("{}.body-sources", f.spec.outs[0]));
+        let rel = "sdk/lib/rust/uuid-rust/src/lib.rs";
+        let row = |text: &str| format!("{}\t{rel}\n", sha(text.as_bytes()));
+        let recorded = || fs::read_to_string(&record).unwrap_or_default();
+        let archive = format!("archive\t{}\n", sha(b"archive"));
+        assert!(recorded().starts_with(BODY_SOURCES) && recorded().contains(&archive) && recorded().contains(&row("")), "{}", recorded());
+        fs::remove_file(&record).unwrap();
+        assert!(run().hit && recorded().contains(&archive) && recorded().contains(&row("")), "{}", recorded());
+        let off = BTreeMap::from([("VIBEOS_CELL_CACHE".to_string(), "0".to_string())]);
+        let uncached = || serve(&f.spec, &f.cache, &r, &off).unwrap();
+        let date = |t: SystemTime| fs::File::open(&source).unwrap().set_modified(t).unwrap();
+        // Changed, but dated before the last record: cargo would not have rebuilt for it.
+        fs::write(&source, "// v2").unwrap();
+        date(SystemTime::now() - Duration::from_secs(60));
+        let o = uncached();
+        assert!(o.rc == 0 && o.note.contains("dated before the last build"), "{}", o.note);
+        assert!(recorded().contains(&row("")), "the old record stands");
+        // Changed since the record and before the run: recorded, cache or no cache.
+        fs::File::open(&record).unwrap().set_modified(SystemTime::now() - Duration::from_secs(90)).unwrap();
+        let o = uncached();
+        assert!(!o.note.contains("not recorded") && recorded().contains(&row("// v2")), "{}", o.note);
+        // Written during the run: it proves nothing.
+        fs::write(&source, "// v3").unwrap();
+        date(SystemTime::now() + Duration::from_secs(5));
+        assert!(uncached().note.contains("changed during the build"));
+        assert!(recorded().contains(&row("// v2")));
+        fs::write(&source, "").unwrap();
+        date(SystemTime::now() - Duration::from_secs(60));
         // A cell that does not ask is served by the same entry.
         let mut plain = f.spec.clone();
         plain.body_archives = false;

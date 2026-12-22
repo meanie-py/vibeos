@@ -4066,6 +4066,12 @@ CONTROLS: list[Control] = [
         good={"sdk/lib/rust/x-rust/src/lib.rs": _PLACE_NULL_GOOD},
     ),
     Control(
+        name="scan_dead_gate_vs_c",
+        script="tools/vibeos-lint/src/rules/dead_gate_vs_c.rs",
+        bad={"sdk/lib/rust/x-rust/src/lib.rs": "#[cfg(any())]\nfn f() {}\n"},
+        good={"sdk/lib/rust/x-rust/src/lib.rs": "#[cfg(any())] // C: #if 0\nfn f() {}\n"},
+    ),
+    Control(
         name="scan_entry_point_cc",
         script="tools/vibeos-lint/src/rules/entry_point_cc.rs",
         bad={"bad.rs": _ENTRYCC_BAD},
@@ -4358,6 +4364,13 @@ UNCOVERED: dict[str, str] = {
         "tools/vibeos-lint/src/rules/guard_drop_late.rs: rmap.rs's pool free and pagfault.rs's "
         "rebalance wait after a [guard-drop] marker must be flagged; a drop(), a return/"
         "continue, a macro statement, a tail expression and the block's end must not."
+    ),
+    "scan_rpc_unguarded_lock": (
+        "it is a native Rust rule with no Python script for a Control to run. Its known-bad "
+        "and known-good fixtures are the unit tests in "
+        "tools/vibeos-lint/src/rules/rpc_unguarded_lock.rs: samsrv's bare SamrCloseHandle must "
+        "be flagged, also right after a guarded function; a try_finally/locked/with_* body, an "
+        "[unguarded-lock] reason, an extern declaration and commented-out C must not."
     ),
     "scan_inf_unbuilt_dlls": (
         "it is a native Rust rule with no Python script for a Control to run. Its known-bad "
