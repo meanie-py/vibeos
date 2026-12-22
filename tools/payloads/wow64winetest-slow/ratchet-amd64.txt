@@ -4,8 +4,9 @@
 #
 # Measured 2026-12-22 on b1f9f4855ab, four boots: 20261222-120854-k1T5b8 (after the other user32
 # subtests, not alone), 122132-4q9QDk, 123304-JUEgMB (one CPU) and 124716-mioIgF. Native i386 has
-# the same sysparams and win, and 816 for msg (20261222-122501-TFR3cr).
-lines user32_winetest.exe msg 843-846
+# the same sysparams and win, and 816 for msg (20261222-122501-TFR3cr). Again on d413efe7f55:
+# 842, 652 and 168 in both 134852-XLd6nH and 135709-Ja0PCS.
+lines user32_winetest.exe msg 842-846
 lines user32_winetest.exe sysparams 651-652
 lines user32_winetest.exe win 168-170
 # The least each must run: msg ran 29632 to 29656 checks and win 61219 to 61224.
