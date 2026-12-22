@@ -48,6 +48,7 @@ FsRtlLegal
 FsRtlMcb
 FsRtlRemoveDotsFromPath
 FsRtlTunnel
+HalDmaExports
 # NOT BUILT HERE (2026-10-09): HalPortIo is `#if defined(_M_IX86) || defined(_M_AMD64)` in
 # kmtest_drv/testlist.c, so kmtest reports error 0x7b (no such test) and the row read NO-END.
 # HalPortIo
