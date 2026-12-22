@@ -11,8 +11,8 @@
  * Phase "bare": nobody does, so the thread also exits and restarts under the workers.
  * The failure is a worker that has not finished its last pair STALL_MS after being told to stop,
  * or a failed AllocConsole. A worker that got no pair done is reported (STARVED), not failed: at
- * one vCPU the busy workers keep later ones from starting for up to 98 s, with this bug or
- * without it, and each still gets its answer (roadmap: "one-vCPU starvation").
+ * one vCPU csrss, serving the others at priority 13, can outrank it for that long, by design
+ * (roadmap: "One-vCPU starvation"; ../boosttest measures the limit).
  * Run it on a build without the fix first: if that passes, this is not exercising the race. */
 #include <windows.h>
 #include <stdlib.h>
@@ -93,7 +93,7 @@ static int hold(struct shared *s)
 static int phase(struct shared *s, const char *name, int holder)
 {
     HANDLE h[WORKERS + 1];
-    DWORD start, beat, seen[WORKERS];
+    DWORD start, beat, seen[WORKERS], asked[WORKERS];
     LONG last[WORKERS], total = 0, fails = 0;
     int i, n = 0, ok = 1;
     char role[32];
@@ -109,14 +109,18 @@ static int phase(struct shared *s, const char *name, int holder)
             return 0;
         }
     }
-    start = beat = GetTickCount();
     for (i = 0; i < WORKERS; i++) {
         wsprintfA(role, "work %d", i);
+        asked[i] = GetTickCount();
         if (!(h[n++] = spawn(role)))
             return 0;
         last[i] = 0;
-        seen[i] = start;
     }
+    /* The clock starts once all are launched: on one CPU csrss, busy with the first workers'
+     * consoles at priority 13, outranks this thread, and launching six took up to 38 s. */
+    start = beat = GetTickCount();
+    for (i = 0; i < WORKERS; i++)
+        seen[i] = start;
     while (GetTickCount() - start < PHASE_MS) {
         Sleep(250);
         if (GetTickCount() - beat >= 5000) { /* late beats mean this thread is starved too */
@@ -143,7 +147,7 @@ static int phase(struct shared *s, const char *name, int holder)
     }
     for (i = 0; i < WORKERS; i++) {
         SAY("%s worker %d pairs=%ld began=+%ldms slowest open=%ldms close=%ldms\n", name, i,
-            s->pairs[i], s->began[i] ? s->began[i] - (LONG)start : -1, s->slow_open[i],
+            s->pairs[i], s->began[i] ? s->began[i] - (LONG)asked[i] : -1, s->slow_open[i],
             s->slow_close[i]);
         total += s->pairs[i];
         fails += s->fails[i];
@@ -151,7 +155,7 @@ static int phase(struct shared *s, const char *name, int holder)
         {
             g_starved++;
             SAY("STARVED %s worker %d: no pair done, began=+%ldms\n", name, i,
-                s->began[i] ? s->began[i] - (LONG)start : -1);
+                s->began[i] ? s->began[i] - (LONG)asked[i] : -1);
         }
     }
     SAY("phase %s pairs=%ld failed=%ld %s\n", name, total, fails, ok && total && !fails ? "ok" : "BAD");

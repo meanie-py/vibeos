@@ -7,6 +7,8 @@ use ntkrnl_sys::ob::ObDereferenceObject;
 use ntkrnl_sys::rtl::RtlCopyMemory;
 use ntkrnl_sys::base::{NT_SUCCESS, STATUS_SUCCESS};
 use ntkrnl_sys::constants::STATUS_INVALID_HANDLE;
+use crate::bitmaps::is_dib_section;
+use crate::msgqueue::MsqNotifyFromExitingThread;
 
 // Not in ntkrnl_sys::base; declared per-file, as the rest of the crate does.
 const STATUS_ACCESS_VIOLATION: i32 = 0xC0000005_u32 as i32;
@@ -144,6 +146,26 @@ pub unsafe fn UserRemoveClipboardFormatListener(hWnd: HWND) -> BOOL {
         return FALSE as BOOL;
     }
     TRUE as BOOL
+}
+
+/// Tells the first window of the viewer chain that the clipboard changed.
+unsafe fn IntNotifyClipboardViewer(pWinStaObj: PWINSTATION_OBJECT) {
+    let pViewer = (*pWinStaObj).spwndClipViewer;
+    if pViewer.is_null() {
+        return;
+    }
+    TRACE!(
+        b"Clipboard: sending WM_DRAWCLIPBOARD to %p\n\0".as_ptr() as PCHAR,
+        UserHMGetHandle(pViewer),
+    );
+    let pti = PsGetCurrentThreadWin32Thread() as PTHREADINFO;
+    if !pti.is_null() && (*pti).TIF_flags & TIF_INCLEANUP != 0 {
+        // The thread exits with the clipboard open. The C lost this notification.
+        MsqNotifyFromExitingThread(pViewer, WM_DRAWCLIPBOARD);
+        return;
+    }
+    // For 32-bit applications this message is sent as a notification
+    co_IntSendMessageNoWait(UserHMGetHandle(pViewer), WM_DRAWCLIPBOARD, 0, 0);
 }
 
 /// Posts WM_CLIPBOARDUPDATE to every listener on `pWinStaObj`: at the same points the
@@ -810,19 +832,7 @@ unsafe fn UserClipboardReleaseImpl(pWindow: PWND) {
 
         /* Notify viewer windows in chain */
         (*pWinStaObj).set_fClipboardChanged(0);
-        if !(*pWinStaObj).spwndClipViewer.is_null() {
-            TRACE!(
-                b"Clipboard: sending WM_DRAWCLIPBOARD to %p\n\0".as_ptr() as PCHAR,
-                UserHMGetHandle((*pWinStaObj).spwndClipViewer),
-            );
-            // For 32-bit applications this message is sent as a notification
-            co_IntSendMessageNoWait(
-                UserHMGetHandle((*pWinStaObj).spwndClipViewer) as HWND,
-                WM_DRAWCLIPBOARD,
-                0,
-                0,
-            );
-        }
+        IntNotifyClipboardViewer(pWinStaObj);
         IntNotifyClipboardListeners(pWinStaObj);
     }
 
@@ -990,18 +1000,7 @@ pub unsafe extern "system" fn UserCloseClipboard() -> BOOL {
 
             /* Notify viewer windows in chain */
             (*pWinStaObj).set_fClipboardChanged(FALSE as _);
-            if !(*pWinStaObj).spwndClipViewer.is_null() {
-                TRACE!(
-                    b"Clipboard: sending WM_DRAWCLIPBOARD to %p\n\0".as_ptr() as PCHAR,
-                    UserHMGetHandle((*pWinStaObj).spwndClipViewer),
-                );
-                co_IntSendMessageNoWait(
-                    UserHMGetHandle((*pWinStaObj).spwndClipViewer),
-                    WM_DRAWCLIPBOARD,
-                    0,
-                    0,
-                );
-            }
+            IntNotifyClipboardViewer(pWinStaObj);
             IntNotifyClipboardListeners(pWinStaObj);
         }
     }
@@ -1496,7 +1495,11 @@ pub unsafe extern "system" fn UserSetClipboardData(
         }
 
         if !hData.is_null() {
-            if fmt == CF_BITMAP {
+            // The clipboard keeps these after the process that set them has exited. A DIB
+            // section stays that process's own, as on Windows: only there are its pixels
+            // mapped. Others get the CF_DIB made from it.
+            let bDibSection = fmt == CF_BITMAP && is_dib_section(hData as HBITMAP);
+            if (fmt == CF_BITMAP && !bDibSection) || fmt == CF_PALETTE {
                 GreSetObjectOwner(hData, GDI_OBJ_HMGR_PUBLIC);
             }
 
@@ -1507,6 +1510,17 @@ pub unsafe extern "system" fn UserSetClipboardData(
                 (*scd).fGlobalHandle as BOOLEAN,
                 0,
             );
+
+            // Rendered on demand: CF_DIB was already promised, and the process that asks for
+            // it cannot read these pixels.
+            let pDib = IntGetFormatElement(pWinStaObj, CF_DIB);
+            if bDibSection && !pDib.is_null() && (*pDib).hData == DATA_SYNTH_KRNL {
+                let hDib = IntSynthesizeDib(hData as HBITMAP);
+                if !hDib.is_null() {
+                    (*pDib).hData = hDib;
+                    (*pDib).fGlobalHandle = 1;
+                }
+            }
         } else {
             IntAddFormatedData(pWinStaObj, fmt, core::ptr::null_mut(), 0, 0);
         }
@@ -1604,18 +1618,7 @@ pub unsafe extern "system" fn NtUserSetClipboardViewer(hWndNewViewer: HWND) -> H
         (*pWinStaObj).spwndClipViewer = pWindow;
 
         (*pWinStaObj).set_fClipboardChanged(0);
-        if !(*pWinStaObj).spwndClipViewer.is_null() {
-            TRACE!(
-                b"Clipboard: sending WM_DRAWCLIPBOARD to %p\n\0".as_ptr() as *const i8,
-                UserHMGetHandle((*pWinStaObj).spwndClipViewer),
-            );
-            co_IntSendMessageNoWait(
-                UserHMGetHandle((*pWinStaObj).spwndClipViewer),
-                WM_DRAWCLIPBOARD,
-                0,
-                0,
-            );
-        }
+        IntNotifyClipboardViewer(pWinStaObj);
     }
 
     if !pWinStaObj.is_null() {

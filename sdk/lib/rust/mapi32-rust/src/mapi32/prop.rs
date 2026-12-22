@@ -867,7 +867,6 @@ pub unsafe extern "system" fn ScCopyProps(cValues: i32, lpProps: LPSPropValue, l
                             lpDataDest = lpDataDest.add(ulLen as usize);
                         }
                     }
-                    break;
                 }
             }
         }
@@ -1019,7 +1018,6 @@ pub unsafe extern "system" fn ScRelocProps(
                     if bBadPtr == 0 {
                         (*lpDest).Value.MVszA.lppszA = RELOC_PTR!((*lpDest).Value.MVszA.lppszA) as *mut LPSTR;
                     }
-                    break;
                 }
             }
         }

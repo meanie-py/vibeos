@@ -12,7 +12,7 @@ use vibeos_codegen::module_offsets;
 pub const NAMES: &[&str] = &["layout-checks"];
 
 pub fn run(args: Vec<String>) -> Result<u8, String> {
-    let mut root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut root = vibeos_codegen::checkout();
     let (mut arches, mut out_dir, mut check) = (vec![], None, false);
     let mut it = args.into_iter();
     while let Some(a) = it.next() {

@@ -706,7 +706,7 @@ usbport-rust 328
 usbstor-rust 103
 usbuhci-rust 92
 usbxhci-rust 108
-user32-rust 2056
+user32-rust 2058
 user32-wsprintf-rust 13
 user32_optional_vista-rust 54
 user32_vista-rust 9
@@ -745,7 +745,7 @@ wevtapi-rust 17
 where-rust 21
 whoami-rust 17
 whois-rust 5
-win32k-rust 5660
+win32k-rust 5663
 win32macros-rust 91
 win32u-rust 1
 windowscodecs-rust 1570
