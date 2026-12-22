@@ -1,0 +1,3 @@
+# wow64winetest-slow on amd64: the subtests that pass (../wow64winetest/ratchet-amd64.txt has the
+# format). None does yet, so what this holds is that all of them finish: one that dies before its
+# summary line, or that the sweep kills, fails the lane.
