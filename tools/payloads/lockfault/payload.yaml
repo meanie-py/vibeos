@@ -1,0 +1,20 @@
+# lockfault — do the real RPC servers release their locks when a call faults or fails early?
+#   VIBEOS_PAYLOAD=lockfault ./vibeos-cli build --arch <arch>
+#   ./vibeos-cli smoke --arch <arch> --payload lockfault
+# Breaks one import that services.exe / samsrv.dll calls only with its lock held, makes that call
+# from a client, restores the import, then asks for the lock from fresh connections. sehtest's
+# lock-on-fault checks the guard itself; this checks the servers use it.
+name: lockfault
+description: "services and samsrv release their locks when an RPC call faults while holding them"
+
+build_hint: "tools/payloads/lockfault/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/lockfault/lockfault-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/lockfault.exe
+
+test:
+  launch_marker: "[LOCKFAULT] done"
+  pass_marker: "[LOCKFAULT] done PASS"
+  launch_drain_secs: 600

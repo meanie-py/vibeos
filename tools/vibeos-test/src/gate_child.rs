@@ -374,7 +374,7 @@ pub fn payload_media(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Valu
     if payload.is_empty() {
         return Ok(fail("PAYLOAD_MEDIA_FAIL", "payload-media", 1, "no payload named".into()));
     }
-    if payload == "wow64winetest" {
+    if payload.starts_with("wow64winetest") {
         // Its binaries come from the i386 test tree. `build` makes that in a building gate, but
         // not under --no-build, and a later `--test-tree --winetests user32` narrows it: the
         // lane then failed on a stale tree (20261221-173857-2O6OD5). A no-op when current.
@@ -729,8 +729,9 @@ pub fn net(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         .or_else(|| s(&cp, "stdout", "").trim().lines().last())
         .unwrap_or("");
     let starved = !ok && host.call("gate_starved", json!({"text":output}))? == true;
+    let guestfwd = crate::vm::guestfwd_notes(&root);
     Ok(
-        json!({"arch":"net","verdict":if ok{"OK"}else{"FAIL"},"classification":if ok{""}else if starved{"HOST_STARVED"}else{"NET_FLAKE"},"signature":if ok{String::new()}else{let n=net_signature(&output);if n.is_empty(){String::new()}else{format!("NET_FLAKE {n}")}},"ok":ok,"retryable":!ok,"seconds":start.elapsed().as_secs_f64(),"run_dir":root,"salient":if ok{""}else if starved{"net lane never booted — queued on host CPU leases the whole run (§9.84); `vibeos-cli ps` names the holder"}else{summary.trim_matches(['=',' '])}}),
+        json!({"arch":"net","guestfwd":guestfwd,"verdict":if ok{"OK"}else{"FAIL"},"classification":if ok{""}else if starved{"HOST_STARVED"}else{"NET_FLAKE"},"signature":if ok{String::new()}else{let n=net_signature(&output);if n.is_empty(){String::new()}else{format!("NET_FLAKE {n}")}},"ok":ok,"retryable":!ok,"seconds":start.elapsed().as_secs_f64(),"run_dir":root,"salient":if ok{""}else if starved{"net lane never booted — queued on host CPU leases the whole run (§9.84); `vibeos-cli ps` names the holder"}else{summary.trim_matches(['=',' '])}}),
     )
 }
 pub fn build(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {

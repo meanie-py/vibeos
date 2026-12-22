@@ -39,14 +39,7 @@ fn main() {
         // compiler-builtins-mem. kdvm has no cportlib (it talks to the VBox
         // backdoor via in-crate KdVmExchange port I/O).
         .rust_lib("cnt-rust-lib", cnt_feats, true)
-        // ZERO cmake .a: liblibcntpr.a DROPPED. The ONLY symbol kdvm pulled from
-        // it is `cnt_va_next_ptr` (cnt-rust-lib's scanf-engine va_arg helper from
-        // cnt-rust's own cabi/scanf_trampoline.c — Rust can't DEFINE variadics on
-        // stable). WS1 cmake-off (2026-06-21): it uses only <stdarg.h>/<stddef.h>
-        // (toolchain headers, no cmake), so it's a plain self-contained c_shim now
-        // — no compile_commands.json replay. kdvm now links free of cmake's
-        // compile_commands.json.
-        .c_shims(&["sdk/lib/rust/cnt-rust/src/cabi/scanf_trampoline.c"])
+        // No C and no cmake .a.
         .import_lib("ntoskrnl/ntoskrnl.spec", "ntoskrnl.exe", "ntoskrnl")
         .import_lib("hal/hal.spec", "hal.dll", "hal")
         .rc("drivers/base/kdvm/kdvm.rc", rc_includes, rc_flags, rc_defines)

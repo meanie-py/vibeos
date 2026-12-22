@@ -43,7 +43,7 @@ unsafe fn KeGetTrapFramePc(TrapFrame: PKTRAP_FRAME) -> ULONG_PTR {
 }
 
 #[no_mangle]
-pub static mut KiProfileIrql: KIRQL = 27;
+pub static mut KiProfileIrql: KIRQL = if cfg!(target_arch = "x86") { 27 } else { 15 }; // PROFILE_LEVEL
 #[no_mangle]
 pub static mut KiProfileListHead: LIST_ENTRY = LIST_ENTRY {
     Flink: core::ptr::null_mut(),

@@ -262,6 +262,14 @@ unsafe impl vad_access::Backend for NativeVad {
         // AddressCreationLock already disabled APCs. Insert into exactly
         // the working set whose address tree produced this cursor.
         crate::mm::working_set::already_guarded(process, |exclusive| {
+            // The one place every ARM3 reservation passes through (private memory, section
+            // views, PEB and TEB), before another thread can see the range.
+            #[cfg(target_arch = "aarch64")]
+            crate::arm64::page::MiPurgeStaleUserPtes(
+                (first as ULONG_PTR) << PAGE_SHIFT,
+                (last as ULONG_PTR + 1) << PAGE_SHIFT,
+                false,
+            );
             exclusive.insert(vad.cast(), parent, result);
         });
 

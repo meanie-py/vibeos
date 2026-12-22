@@ -13,7 +13,11 @@ from tools.qemu_infra_runner import Bindings
 from . import gate as implementation
 
 # gate_run::PAYLOAD_LANES' lane -> payload (the coordinator names the lane; the leaf needs both).
-_PAYLOAD_LANES = {"appstorm32": "appstorm32", "wow64-wine": "wow64winetest"}
+_PAYLOAD_LANES = {
+    "appstorm32": "appstorm32",
+    "wow64-wine": "wow64winetest",
+    "wow64-wine-slow": "wow64winetest-slow",
+}
 
 
 class GateBindings(Bindings):

@@ -1554,7 +1554,7 @@ combinations of `WIDE_SCANF`/`SECURE`/`STRING`/`STRING_LEN`/`CONSOLE` — so one
 generic over (width, secure, source-kind) replaces ~9,600 lines of generated C. The FILE and
 CONSOLE variants differ only in their getc/ungetc callbacks (`fgetc`/`ungetc`/`_getch`), all
 of which stay C and are callable by extern. cnt-rust already has a difftest-graded scanf
-engine (`cnt_vsscanf` & co. over `cabi/scanf_trampoline.c`) to check the shape against — and
+engine (`cnt_vsscanf` & co. in `cabi/manual.rs`) to check the shape against — and
 its trampoline file is the same pattern this wave just established for printf.
 
 ## Waves 15 + 16 (2026-07-26) — string.c and wcs.c FINISHED, scanf.c ported, 39% → 44%

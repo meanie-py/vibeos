@@ -261,7 +261,10 @@ fn net_stage(c: &mut Context<'_>) -> Result<()> {
     let stdout = text(&proc, "stdout");
     let stderr = text(&proc, "stderr");
     c.log("network pytest", &format!("{stdout}{stderr}"))?;
-    let summary = summary(stdout);
+    let mut summary = summary(stdout).to_string();
+    for note in crate::vm::guestfwd_notes(&c.run_dir.join("net")) {
+        summary.push_str(&format!("; {note}"));
+    }
     if proc["returncode"].as_i64() == Some(0) {
         return c.stage("net", "ok", summary, json!([]));
     }
@@ -610,6 +613,9 @@ pub fn smoke(root: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
                     format!("booting like {}", l.run.display()),
                     json!(l.lines),
                 )?;
+                if let Some(media) = l.boot_media {
+                    c.set_env("VIBEOS_BOOT_MEDIA", media.to_string_lossy())?;
+                }
                 liked = l.options;
                 options = &liked;
             }

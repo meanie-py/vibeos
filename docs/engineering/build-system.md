@@ -878,7 +878,11 @@ built those files. Checks that look further need one of these:
   depfile as recorded, with the store blob of each body. The warnings of bodies a cell built
   privately (`out/body-storage/`) come back in `<crate>.cell-objs/private-warnings.jsonl`.
 - A check that opens a file in a cell's OUT_DIR needs that cell built: pass `NO_CELL_CACHE` to
-  its `add_cargo_module`. `msvcrt` does, for `verify_cohab_coverage`.
+  its `add_cargo_module`.
+- `verify_cohab_coverage` reads msvcrt's body archive. Its `RESTORE_BODY_ARCHIVES` makes a
+  hit restore it to `msvcrt-cargo.cell-objs/body/`, and makes every good run or hit write
+  `msvcrt.exe.body-sources`: the archive's hash and the hash of each source it was built from.
+  The check compares those contents, and falls back to dates only for an archive without a record.
 - `scan_dropped_shim_members` reads the cell's C archives. A hit restores them to
   `<crate>.cell-objs` beside the `.exe`; the next real build of the cell deletes that copy.
 
@@ -1482,11 +1486,17 @@ It has exactly these keys:
 
 Invalid policy or unreadable live reservations fail closed. Reservations are
 per filesystem (repo, cache parent, temporary and artifact roots, deduplicated
-by device); flock ownership makes dead CLI processes reclaimable. A build is
-charged its whole budget at admission; from then on it holds only the smaller of
-its unwritten budget and what its remaining ninja edges can still write (bytes
-written include the cargo target dirs), so most of the space comes back late in
-the build (2026-12-19; one arm64 build went 12 → 5.55 → 2.0 GiB). No CPU lease is acquired first. Refusals emit `DISK_ADMISSION_FAIL`
+by device); flock ownership makes dead CLI processes reclaimable. A build in a new
+or `--clean` build dir is charged the whole `build` budget at admission. One in an
+existing build dir starts with 8 GiB (`build-warm`, in the code, not the policy file).
+Just before its main ninja a dry run counts the planned steps, and the hold becomes
+5 GiB plus 20 MiB a step, up to the `build` budget. If the raise does not fit, the build
+waits there, before ninja writes, and prints the figures. A landing build's raise goes
+before waiting lanes; a waiting lane lets smaller jobs pass for 5 minutes, then its claim
+counts. While ninja runs, a build holds only the smaller of its unwritten budget and what
+its remaining edges can still write (bytes written include the cargo target dirs).
+`disk` in a build's summary.json records `started_as`, `planned_steps`, `reserved_bytes`,
+`raise_waited_s` and `written_bytes`. No CPU lease is acquired first. Refusals emit `DISK_ADMISSION_FAIL`
 on stdout even when an artifact file cannot be created, and the merge conductor
 treats them as infrastructure failures rather than rejecting code.
 
