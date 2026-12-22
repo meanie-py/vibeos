@@ -1,0 +1,20 @@
+# msvcrt.dll's and ucrtbase's `pow` and `fmod` (cnt-rust cabi/math.rs, feature `msvcrt-math`)
+# against what Windows 11's own DLLs return, errno included (tests/win11_crt.txt). Its own crate
+# because cnt-difftest builds cnt-rust without the errno hook, and grades Wine's C, which
+# Windows contradicts here.
+[package]
+name = "crtpow-difftest"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[package.metadata.difftest]
+i686 = true
+
+[dependencies]
+cnt-rust = { path = "../cnt-rust", default-features = false, features = ["cabi-math", "msvcrt-math"] }
+
+[[test]]
+name = "diff"
+path = "tests/diff.rs"
+harness = false

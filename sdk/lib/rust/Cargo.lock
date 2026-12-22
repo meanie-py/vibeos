@@ -1881,6 +1881,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "crtpow-difftest"
+version = "0.1.0"
+dependencies = [
+ "cnt-rust",
+]
+
+[[package]]
 name = "crypt32-cargo"
 version = "0.1.0"
 dependencies = [
