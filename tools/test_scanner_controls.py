@@ -4290,6 +4290,17 @@ CONTROLS: list[Control] = [
             "pcibus.rs": "unsafe fn KeAcquireSpinLockAtDpcLevel(l: *mut usize) { kx_acquire(l) }\n"
         },
     ),
+    Control(
+        # MmFreeDriverInitialization (2026-12-21): translated to an empty body, so no driver's INIT
+        # pages were ever freed, and nothing said so.
+        name="scan_empty_export",
+        script="tools/vibeos-lint/src/rules/empty_export.rs",
+        bad={"sysldr.rs": "#[no_mangle]\npub unsafe fn MmFreeDriverInitialization(_e: *mut u8) {}\n"},
+        good={
+            "sysldr.rs": "// EMPTY-BY-DESIGN: the C is empty too\n"
+            "#[no_mangle]\npub unsafe fn MmFreeDriverInitialization(_e: *mut u8) {}\n"
+        },
+    ),
 ]
 
 # Lints deliberately NOT fixture-driven, each with the reason. Anything absent
