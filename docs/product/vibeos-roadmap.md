@@ -989,6 +989,10 @@ name and were not judged one by one. The other 555:
 
 Not covered: a body that does only part of the work, and calls the Rust dropped.
 
+`scan_empty_export` now fails `check` on a new exported function that does nothing and gives no
+`EMPTY-BY-DESIGN: <reason>`. It does not see a body that only logs or returns a constant, and the empty
+exports already in the tree are its baseline, not reviewed one by one.
+
 | Missing | What the C does | Owner |
 |---|---|---|
 | `MiFindInitializationCode` (sysldr.rs) | frees the INIT sections of the kernel, HAL and boot drivers when the zero-page thread starts | conformance |
