@@ -1431,23 +1431,19 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   **Next:** the kmtest on amd64, then the i386 runs. **Done when:** the fix has landed and 20
   `MmMdl` runs on i386 leave services.exe alive.
 
-- **Two 32-bit winetest subtests die before they finish (OPEN, filed 2026-12-21 by fex; eight
-  then).** They are the `crash` rows of `tools/payloads/wow64winetest/ratchet-amd64.txt`, which
-  the payload's crash check (`vibeos-test/src/payload.rs`, `grade_crashes`) lets through.
-  Evidence: 32-bit `20261221-180739-Yet0Sh`, 64-bit `20261221-113159-0irkTr` (payload
-  `winetest64`). Causes are read from those logs, not confirmed.
-  - `oledlg main` (WoW64 only): SysWOW64 has no oledlg.dll, so its import is never bound and the
-    test jumps to 0x7990. research's branch with the full SysWOW64 set adds it.
-  - `mstask task_scheduler` (64-bit too): CTaskScheduler is not registered (0x80040154); the test
-    uses the NULL.
+- **One 32-bit winetest subtest dies before it finishes (OPEN, filed 2026-12-21 by fex; eight
+  then).** It is the `crash` row of `tools/payloads/wow64winetest/ratchet-amd64.txt`, which the
+  payload's crash check (`vibeos-test/src/payload.rs`, `grade_crashes`) lets through.
+  `oledlg main` (WoW64 only): SysWOW64 has no oledlg.dll, so its import is never bound and the test
+  jumps to 0x7990. research's `syswow64-full` adds it.
 
-  The four msxml3 subtests of the eight finish (`20261222-054450-V34eFF`), and `msrle32 msrle`
-  passes (`20261222-071940-eMqTEv`). `user32 input` finishes too, but not every time: of the 14
-  full runs from `395b9d09a6c` on, 11 finished it and 3 took the whole boot down with a 0x7F in it
-  (`VNIQwJ`, `QLFnlM`, `sdcvi4`). `790194a001f` fixes a win32k stack overflow that is thought to
-  be the cause; rpi-bringup is repeating `user32 input` on it.
-  **Owner:** unassigned. **Plan:** this entry. **Next:** `oledlg`. **Done when:** both
-  print their summary line and their `crash` rows are gone.
+  Of the others, the four msxml3 subtests finish (`20261222-054450-V34eFF`), `msrle32 msrle` passes
+  (`20261222-071940-eMqTEv`) and so do mstask's three (`20261222-085508-rTzH7x`). `user32 input`
+  took the boot down with a 0x7F in 3 of 14 full runs (`VNIQwJ`, `QLFnlM`, `sdcvi4`); that 0x7F was
+  never symbolised. With `790194a001f` rpi-bringup's loop of it no longer crashes or stalls (6 of 6
+  boots; 0 of 3 finished before). The stall's cause was never found; it has not recurred.
+  **Owner:** research. **Plan:** this entry. **Next:** land `syswow64-full`. **Done when:** `oledlg`
+  prints its summary line and its `crash` row is gone.
 
 - **win32k keeps no reference on the input desktop (OPEN, from reading the code, filed 2026-12-22
   by rpi-bringup).** `NtUserSwitchDesktop` stores the desktop in `gpdeskInputDesktop` and in the
