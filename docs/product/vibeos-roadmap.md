@@ -996,8 +996,7 @@ Not covered: a body that does only part of the work, and calls the Rust dropped.
 | `EngpUpdateMonitorDevices`, `EngpPnPTargetRelationRequest`, `VideoPortCallout`, `EngpGetDisplayDriverAccelerationLevel`, `EngFileIoControl`, `EngpFileIoRequest` (win32k device.rs) | monitor and video-port notifications, `Acceleration.Level`, driver file I/O and ioctls | upstream-sync |
 
 **arm64 features never written.** Not lost in translation: the arm64 C was a stub as well, and the x86 C
-does the work. First, `KiSaveProcessorControlState` and `KiRestoreProcessorControlState`: system
-registers for a crash dump and the debugger. Then:
+does the work.
 
 - Kernel debugger: `KxSwitchKdProcessor`, `KdpAllowDisable`, `KdpGetStateChange`, `KdpSetContextState`,
   `KdbInitialize`, `KdbGetHistoryEntry`, `KdbpGetHexNumber`, `KdbSymPrintAddress`.
