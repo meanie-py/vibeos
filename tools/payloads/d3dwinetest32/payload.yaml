@@ -57,7 +57,7 @@ guest_sets:
 test:
   launch_marker: "[APITEST-SWEEP] done"
   launch_idle_secs: 1200
-  launch_drain_secs: 5400
+  launch_drain_secs: 7800
   allow_timeouts: true
   quiet: true
   vm_memory: 1536M

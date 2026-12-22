@@ -1331,6 +1331,34 @@ Open items moved out of docs archived that day. None has an owner.
   **Owner:** none. **Plan:** this entry. **Next:** make `resolve` require the export on every arch.
   **Done when:** both cases have a rustconv test.
 
+#### Direct3D test coverage (filed 2026-12-21, upstream-sync)
+
+- [ ] **Build Mesa's llvmpipe for the Direct3D test payloads.** Our test Mesa
+  (`tools/mesa/build-mesa.sh`) is softpipe with `-Dllvm=disabled`, a reference rasterizer. d3d11's
+  `test_occlusion_query` skips its 26.8 Gpixel draw there, and the skip names the renderer; the
+  draw runs again under any other. It would take: LLVM's libraries cross-built with the script's
+  msvcrt llvm-mingw toolchain for i386, amd64 and arm64 (X86 and AArch64 code generators only),
+  pinned and cached like the rest; `-Dllvm=enabled` and the llvmpipe driver; the two softpipe
+  patches re-checked against llvmpipe; and a check that its JIT runs in the guest, natively on
+  arm64 (executable allocations, instruction-cache flush) and under WoW64, where FEX translates the
+  jitted x86 again. Not measured: LLVM's build time and the size it adds to
+  `libgallium_wgl.dll`. It is a large build dependency for a test-only gain, so weigh it
+  against GPU acceleration in VMs.
+  **Owner:** none. **Plan:** this entry. **Next:** cross-build LLVM for amd64 alone and record its
+  time and size. **Done when:** the d3d11 suite runs that draw on llvmpipe on every arch.
+- [ ] **sysfb offers one display mode.** `IOCTL_VIDEO_QUERY_NUM_AVAIL_MODES` always answers 1
+  (`sysfb-rust/src/sysfb.rs`), the mode the firmware set, so dxgi's `test_cursor_clipping`
+  has no second mode to switch to and fails; 28 of dxgi's 37 remaining failures under WoW64 are
+  mode switches that cannot happen (`20261221-194519-VSCFkE`). A firmware framebuffer cannot change mode after boot,
+  so this needs a driver for a display that can (virtio-gpu or QEMU's standard VGA).
+  **Owner:** upstream-sync. **Plan:** this entry. **Next:** choose the device; virtio-gpu is
+  wanted for GPU acceleration anyway. **Done when:** `test_cursor_clipping` switches modes.
+- [ ] **No display has a monitor.** `EnumDisplayDevices("\\\\.\\DISPLAY1", 0)` fails: videoprt answered
+  `IOCTL_VIDEO_ENUM_MONITOR_PDO`, it left the build (`946a0d1a7ba`), and sysfb sits on no PnP stack and
+  registers none. Windows gives such a display a generic non-PnP monitor.
+  **Owner:** upstream-sync. **Plan:** this entry. **Next:** decide whether sysfb reports a child
+  monitor PDO or win32k supplies the generic one. **Done when:** that call returns a monitor.
+
 ## Known bugs & flakes (live registry)
 
 > **Closed entries (FIXED / RESOLVED / DONE / RETRACTED) live in [`known-bugs-closed.md`](known-bugs-closed.md)** (moved verbatim 2026-12-10). This section holds open, owed, partly-fixed and unproven entries only; when one closes, move it there.
