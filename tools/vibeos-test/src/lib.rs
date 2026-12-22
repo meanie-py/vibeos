@@ -71,6 +71,7 @@ pub mod cli_winref;
 pub mod cli_stress;
 pub mod cli_controller;
 pub mod cell_cache;
+pub mod read_trace;
 pub mod cli_front;
 pub mod cli_gdb;
 pub mod cli_gate;
