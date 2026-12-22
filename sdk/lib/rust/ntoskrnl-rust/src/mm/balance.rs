@@ -94,6 +94,8 @@ static mut MiBalancerDoneEvent: _KEVENT = unsafe { core::mem::zeroed() };
 static mut MiBalancerTimer: _KTIMER = unsafe { core::mem::zeroed() };
 
 static mut PageOutThreadActive: LONG = 0;
+/// The balancer's own thread object, so it can tell that it is the one asking for pages.
+static BALANCER_THREAD: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
 
 // CODE_SEG("INIT")
 #[no_mangle]
@@ -320,7 +322,10 @@ pub unsafe extern "C" fn MmTrimUserMemory(
         if first_page == 0 {
             first_page = current_page;
         } else if current_page == first_page {
-            return STATUS_SUCCESS;
+            // Back at the start. The C returns here and keeps the reference the walk
+            // took on this page, so its frame could never be freed again; leave through
+            // the release below instead.
+            break;
         }
     }
 
@@ -351,6 +356,20 @@ pub unsafe extern "system" fn MmRebalanceMemoryConsumers() {
 
 #[no_mangle]
 pub unsafe extern "system" fn MmRebalanceMemoryConsumersAndWait() {
+    // Divergence: the balancer itself can fault for a page table page while it trims, and
+    // no pass ends while it waits for one to end. Give the others time to free a page; the
+    // caller retries.
+    if PsGetCurrentThread() as usize == BALANCER_THREAD.load(core::sync::atomic::Ordering::Relaxed) {
+        mm_guard_trip!(
+            "balance.MmRebalanceMemoryConsumersAndWait balancer-needs-a-page", 4,
+            "available" => MmAvailablePages,
+        );
+        // Two clock ticks: a relative wait under one tick has stalled amd64 for seconds.
+        let mut interval: LARGE_INTEGER = core::mem::zeroed();
+        interval.QuadPart = -2 * i64::from(crate::ke::clock::KeMaximumIncrement);
+        KeDelayExecutionThread(0i8, 0u8, core::ptr::addr_of_mut!(interval));
+        return;
+    }
     KeResetEvent(core::ptr::addr_of_mut!(MiBalancerDoneEvent) as *mut _);
     MmRebalanceMemoryConsumers();
     KeWaitForSingleObject(
@@ -404,6 +423,7 @@ unsafe extern "system" fn MiBalancerThread(_Unused: PVOID) {
 }
 
 unsafe fn MiBalancerThreadInner() {
+    BALANCER_THREAD.store(PsGetCurrentThread() as usize, core::sync::atomic::Ordering::Relaxed);
     let mut wait_objects: [PVOID; 2] = [
         core::ptr::addr_of_mut!(MiBalancerEvent) as PVOID,
         core::ptr::addr_of_mut!(MiBalancerTimer) as PVOID,
@@ -419,7 +439,9 @@ unsafe fn MiBalancerThreadInner() {
         let status = KeWaitForMultipleObjects(
             2,
             wait_objects.as_mut_ptr(),
-            0,
+            // Either one. WaitAll (0) left the timer unable to start a pass on its own, so
+            // a thread waiting on MiBalancerDoneEvent with no request pending never woke.
+            ntkrnl_sys::ddk::_WAIT_TYPE_WaitAny as _,
             0,
             0i8,
             0u8,
@@ -441,10 +463,18 @@ unsafe fn MiBalancerThreadInner() {
                     initial_target = MiTrimMemoryConsumer(i as ULONG, initial_target);
                 }
 
-                let target = core::cmp::max(
-                    initial_target,
-                    (MiMinimumAvailablePages as i32 - MmAvailablePages as i32).unsigned_abs(),
-                );
+                // The C trims by the distance from the minimum even when far above it, which
+                // empties the file cache. A requested pass keeps that; the timer's pass runs
+                // every two seconds, so it touches the cache only when memory is low.
+                let low = core::ptr::read_volatile(core::ptr::addr_of!(crate::ARM3::mminit::MmLowMemoryThreshold)) as ULONG;
+                let target = if status == STATUS_WAIT_0 || (MmAvailablePages as ULONG) < low {
+                    core::cmp::max(
+                        initial_target,
+                        (MiMinimumAvailablePages as i32 - MmAvailablePages as i32).unsigned_abs(),
+                    )
+                } else {
+                    initial_target
+                };
                 if target != 0 {
                     let mut nr_freed_pages: ULONG = 0;
                     CcRosTrimCache(target, &mut nr_freed_pages);
@@ -487,9 +517,14 @@ pub unsafe extern "system" fn MiInitBalancerThread() {
         1,
         0u8,
     );
+    // The C makes this a synchronization event, so a finished pass wakes one waiter and the
+    // others wait for later passes. A notification event wakes them all. None is lost: a
+    // waiter resets it, then asks for a pass, and a pass sets it when it ends. So a reset that
+    // lands between another thread's set and wait is always followed by one more set. Waking
+    // proves only that a pass ended: every caller retries or checks the free pages itself.
     KeInitializeEvent(
         core::ptr::addr_of_mut!(MiBalancerDoneEvent) as *mut _,
-        1,
+        ntkrnl_sys::ddk::_EVENT_TYPE_NotificationEvent as _,
         0u8,
     );
     KeInitializeTimerEx(
