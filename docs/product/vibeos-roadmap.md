@@ -991,21 +991,34 @@ Not covered: a body that does only part of the work, and calls the Rust dropped.
 
 All 17 functions are written; the last was `MiFindInitializationCode` (2026-12-22).
 
-**arm64 features never written.** Not lost in translation: the arm64 C was a stub as well, and the x86 C
-does the work. First, `KiSaveProcessorControlState` and `KiRestoreProcessorControlState`: system
-registers for a crash dump and the debugger. Then:
+`scan_empty_export` now fails `check` on a new exported function that does nothing and gives no
+`EMPTY-BY-DESIGN: <reason>`. It does not see a body that only logs or returns a constant, and the empty
+exports already in the tree are its baseline, grouped by why each is empty. A script matched those 715
+by name against the C: 550 are empty or `UNIMPLEMENTED` there too (a random 20 checked by hand, all right)
+and 48 have no C function of that name. Of the rows whose C has a body, these are left:
 
-- Kernel debugger: `KxSwitchKdProcessor`, `KdpAllowDisable`, `KdpGetStateChange`, `KdpSetContextState`,
-  `KdbInitialize`, `KdbGetHistoryEntry`, `KdbpGetHexNumber`, `KdbSymPrintAddress`.
-- Profiling: `HalStartProfileInterrupt`, `HalStopProfileInterrupt`, `HalSetProfileInterval`.
+- `classpnp` and `cdrom` never free a sense buffer the port driver allocated (`PORT_ALLOCATED_SENSE` and
+  `FREE_PORT_ALLOCATED_SENSE_BUFFER`, with their `_EX` forms). No port driver in the tree allocates one.
+  `classpnp`'s `SrbSetSenseInfoBuffer` and its length twin must first handle extended requests, which they ignore.
+- `RtlCheckForOrphanedCriticalSections` (rtl-sync): off by default in the C, and no caller found.
+
+**arm64 features never written.** Not lost in translation: the arm64 C was a stub as well, and the x86 C
+does the work. (`KiSaveProcessorControlState` and its Restore are written, tested in QEMU, and untested on a
+real Pi.)
+
+- WinDbg, once there is an arm64 setup to test it with: `KxSwitchKdProcessor`, `KdpAllowDisable`,
+  `KdpGetStateChange`, `KdpSetContextState`.
+- Built-in debugger: `KdbInitialize`, `KdbGetHistoryEntry`, `KdbpGetHexNumber`, `KdbSymPrintAddress`.
+  This is a port, not a hookup: `kdbg-rust` (about 13,000 lines) is compiled for x86 only and has
+  83 references to x86 registers.
+- Profiling is written (`hal-rust` arm64 `profile.rs`, graded by `tools/payloads/profprobe`). amd64's is not:
+  its start and stop are empty because the APIC timer is the clock there, so `NtStartProfile` counts nothing.
 - Other: `HalDisplayString`, `HalReportResourceUsage`, `HalCalibratePerformanceCounter`,
-  `HalAllocateCrashDumpRegisters`, `HalGetEnvironmentVariable`, `HalSetEnvironmentVariable`,
-  `KeRaiseUserException`, `KeSetDmaIoCoherency`.
+  `HalAllocateCrashDumpRegisters`, `HalGetEnvironmentVariable`, `HalSetEnvironmentVariable`.
 - Probably nothing to do (x86 hardware, or the constant is right; not checked further):
-  `HalAdjustResourceList`, `HalAllProcessorsStarted`, `HalAllocateAdapterChannel`,
-  `HalClearSoftwareInterrupt`, `HalFlushCommonBuffer`, `HalMakeBeep`, `HalReadDmaCounter`,
-  `HalSystemVectorDispatchEntry`, `IoFlushAdapterBuffers`, `IoFreeAdapterChannel`, `IoFreeMapRegisters`,
-  `KeStartAllProcessors`, `KiInitMachineDependent`, `NtSetLdtEntries`.
+  `HalAdjustResourceList`, `HalAllProcessorsStarted`, `HalClearSoftwareInterrupt`, `HalFlushCommonBuffer`,
+  `HalMakeBeep`, `HalReadDmaCounter`, `HalSystemVectorDispatchEntry`, `KeStartAllProcessors`,
+  `KeSetDmaIoCoherency`, `KiInitMachineDependent`, `NtSetLdtEntries`.
 
 Look suspicious, but the C is empty or a stub too: `MmpCloseSection`, `EngUnmapFontFileFD`,
 `IntDestroyPrimarySurface`, `STROBJ_vEnumStart`; `HalSendNMI` is the uniprocessor arm.
@@ -1388,11 +1401,17 @@ Open items moved out of docs archived that day. None has an owner.
   time and size. **Done when:** the d3d11 suite runs that draw on llvmpipe on every arch.
 - [ ] **sysfb offers one display mode.** `IOCTL_VIDEO_QUERY_NUM_AVAIL_MODES` always answers 1
   (`sysfb-rust/src/sysfb.rs`), the mode the firmware set, so dxgi's `test_cursor_clipping`
-  has no second mode to switch to and fails; 28 of dxgi's 37 remaining failures under WoW64 are
+  has no second mode to switch to and fails; 28 of dxgi's 29 remaining failures under WoW64 are
   mode switches that cannot happen (`20261221-194519-VSCFkE`). A firmware framebuffer cannot change mode after boot,
   so this needs a driver for a display that can (virtio-gpu or QEMU's standard VGA).
   **Owner:** upstream-sync. **Plan:** this entry. **Next:** choose the device; virtio-gpu is
   wanted for GPU acceleration anyway. **Done when:** `test_cursor_clipping` switches modes.
+- [ ] **Three win32k display functions, and the monitor list, have never run in a guest.** They
+  are translated (`win32k-rust/src/device.rs`, b909d70bd66) but no in-tree code reaches them:
+  `VideoPortCallout` (registered with the port driver, which nothing makes call it),
+  `EngpFileIoRequest` (behind `EngFileWrite`) and `EngFileIoControl` (both exported for display
+  drivers). `EngpUpdateMonitorDevices` runs at boot but stops at sysfb's "not supported", so its
+  monitor listing is untested too. **Done when:** a test display driver drives each of them.
 - [ ] **No display has a monitor.** `EnumDisplayDevices("\\\\.\\DISPLAY1", 0)` fails: videoprt answered
   `IOCTL_VIDEO_ENUM_MONITOR_PDO`, it left the build (`946a0d1a7ba`), and sysfb sits on no PnP stack and
   registers none. Windows gives such a display a generic non-PnP monitor.
@@ -1443,48 +1462,72 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   **Next:** the kmtest on amd64, then the i386 runs. **Done when:** the fix has landed and 20
   `MmMdl` runs on i386 leave services.exe alive.
 
-- **One 32-bit winetest subtest dies before it finishes (OPEN, filed 2026-12-21 by fex; eight
-  then).** It is the `crash` row of `tools/payloads/wow64winetest/ratchet-amd64.txt`, which
-  the payload's crash check (`vibeos-test/src/payload.rs`, `grade_crashes`) lets through.
-  Evidence: 32-bit `20261221-180739-Yet0Sh`, 64-bit `20261221-113159-0irkTr` (payload
-  `winetest64`). The cause is read from those logs, not confirmed.
-  - `mstask task_scheduler` (64-bit too): CTaskScheduler is not registered (0x80040154); the test
-    uses the NULL.
+- **arm64: the loader's VA==PA map of the low 1 GB stays in the System process after boot (OPEN,
+  filed 2026-12-22 by smp-bringup).** FreeLDR maps all of 0-1 GB there, the PL011, GIC and fw_cfg
+  included; `MmFreeLoaderBlock` removes only VA 0-64K and the entries for RAM. Until something
+  reserves such an address, a wild kernel pointer to it reaches a device or nothing instead of
+  faulting. Reservations are safe: `MiPurgeStaleUserPtes` clears the range first (hang without it
+  `20261222-054629-6YzQxt`, fixed `20261222-085545-0KCgf3`). The cleared entries keep their share of
+  the page table, so about 540 table pages (2 MB) are never freed.
+  **Owner:** unassigned. **Plan:** clear them all once, in `MmFreeLoaderBlock`, and free the tables.
+  **Next:** settle who still uses one. By reading: the UART and GIC have kernel mappings by then and
+  the second CPU uses its own map, but the UART stays low if its remap failed, and
+  `VibeTripwireHasToken` reads fw_cfg on every call (late callers should use its copy). Not checked:
+  framebuffer, PCIe config space, ACPI tables, RTC, crash and KD paths, the Pi and GICv3.
+  **Done when:** no such entry is left after boot, and a forced bugcheck and a KD break-in still
+  print.
 
-  The other seven finish: the four msxml3 subtests (`20261222-054450-V34eFF`), `msrle32 msrle`
-  (`20261222-071940-eMqTEv`), `oledlg main`, now that SysWOW64 carries oledlg.dll
-  (`20261222-073133-ZhlLvS`), and `user32 input`. That one took the whole boot down with a 0x7F in
-  3 of 14 full runs (`VNIQwJ`, `QLFnlM`, `sdcvi4`). Since `790194a001f` fixed a win32k stack
-  overflow, thought to be the cause, it finished in 6 of 6 boots (`tiMW2C` to `m6AcX5`).
-  **Owner:** unassigned. **Plan:** this entry. **Next:** `mstask`. **Done when:** it prints its
-  summary line and its `crash` row is gone.
+- **A desktop that has been shown is never deleted (OPEN, filed 2026-12-22 by rpi-bringup).** The
+  desktop window's `WM_WINDOWPOSCHANGING` handler (win32k `desktop.rs`) opens a handle to the input
+  desktop and passes it to `IntSetThreadDesktop`, which fails because the desktop thread owns
+  windows; the handle is never closed. Each switch therefore leaks one handle and keeps the desktop
+  alive (run `20261222-085713-EWQ5TG`: 1 handle after creation, 2 after one switch to it, and
+  `IntDesktopObjectDelete` did not run on close). From reading the code, closing the handle alone
+  would expose two worse bugs, so fix all three together: `NtUserSwitchDesktop` keeps no reference
+  on `gpdeskInputDesktop`/`ActiveDesktop`; and `IntDesktopObjectDelete` calls
+  `co_UserDestroyWindow`, which refuses a caller that is not the window's thread (nothing sets
+  `DF_DESTROYED`), then frees the heap that still holds the window. bef1e190014 (a deleted desktop
+  lets go of its foreground queue) is unproven until this is fixed: fgswitch's "deleted" case never
+  deletes its desktop. **Owner:** rpi-bringup. **Plan:** this entry. **Next:** the three fixes.
+  **Done when:** fgswitch shows its desktop deleted, and passes under `SPECIALPOOL=*`, also when
+  the owner of the input desktop is killed.
 
-- **win32k keeps no reference on the input desktop (OPEN, from reading the code, filed 2026-12-22
-  by rpi-bringup).** `NtUserSwitchDesktop` stores the desktop in `gpdeskInputDesktop` and in the
-  window station's `ActiveDesktop`, then drops its reference. If the process that owns the input
-  desktop is killed before it switches back, as a timed-out `user32 input` is, the object can be
-  freed while win32k still uses both pointers. No crash has been traced to it. Not known: whether
-  a desktop is freed at all once its last handle closes. fgswitch's "deleted" case passed under
-  `SPECIALPOOL=*` with the queue's link to the deleted desktop left in place, which suggests not.
-  **Owner:** rpi-bringup. **Plan:** this entry. **Next:** print in `IntDesktopObjectDelete`, kill
-  the owner of the input desktop, and see whether it runs. **Done when:** the switch holds a
-  reference, and a test that kills the owner passes under special pool.
+- **`user32 winstation` line 999: nothing is foreground where the partner's window should be (OPEN,
+  filed 2026-12-22 by rpi-bringup).** What is left of "a window that is not on the input desktop can
+  become foreground", which is fixed (fgswitch's "hidden" case). In the 0,0,1 case the test expects
+  the partner thread's window and gets NULL; it failed the same way before the fix (run
+  `20261222-095056-3TMVQ7`: the test's own count is 5, was 14; lines 231, 232, 682 and 999 are left).
+  **Owner:** none. **Plan:** this entry. **Next:** find which switch or close should leave the
+  partner's window foreground. **Done when:** line 999 passes and fgswitch still does.
 
-- **RPC server routines that fault while holding a lock leave it held (OPEN, filed 2026-12-21 by
-  rpi-bringup).** rpcrt4 catches a server routine's exception and answers with a fault packet, so
-  the process lives on, but the routine's frames are abandoned without running Drop or any
-  cleanup: a critical section or resource it held is never released, and the next caller hangs.
-  The C has the same flaw. LsarOpenPolicy is fixed (`ntdll_sys::seh::try_finally`; sehtest's
-  `lock-on-fault` covers the pattern). A name-level search of the crates that register an RPC
-  interface found the unguarded pattern in: samsrv `samrpc.rs` (43 `Samr*` routines), services
-  `rpcserver.rs` (19) with `lock.rs` and `database.rs`, eventlog `rpc.rs`/`file.rs`/
-  `eventsource.rs`, schedsvc `rpcserver.rs` (4 `NetrJob*`), rpcss `epmp.rs`/`irotp.rs`/
-  `rpcss_main.rs`, umpnpmgr `rpcserver.rs`/`event.rs`/`install.rs`, lsasrv `notify.rs`, dnsrslvr
-  `cache.rs` and dhcpcsvc `api.rs`. It does not show that each can fault while it holds the lock.
-  **Owner:** rustconv-speedrun. **Plan:** this entry. **Next:** one shared guard that takes the
-  lock, runs a body and releases it, then samsrv and services first; not 62 separate edits. It
-  must release through `try_finally`: a Drop impl does not run when rpcrt4 catches the exception.
-  **Done when:** no RPC server routine takes a lock outside that guard.
+- **A SYSTEM process given a desktop name without a window station lands on the service window
+  station (OPEN, filed 2026-12-22 by rpi-bringup).** The winetest sweep runs as SYSTEM.
+  `user32 input` starts a child with `lpDesktop` = "WineTest Desktop", which is on WinSta0, but
+  `IntResolveDesktop` finds no inherited window station and sends the child to the service one
+  (probe run `20261222-110504-vO0iQj`: `asked 'WineTest Desktop' found_winsta=0 luid=3e7`). The child then
+  tests a desktop that is not shown. Three `SetForegroundWindow` checks in `test_ClipCursor_process`
+  passed there only because win32k let a hidden window take the foreground; they fail since that was
+  fixed, so the test's count went from 661 to 664. Reading the code, a process of the logged-on user
+  goes to WinSta0. Not known: whether Windows sends a SYSTEM process to the service station here
+  too; if it does, only the sweep is wrong. **Owner:** none. **Plan:** this entry. **Next:** settle
+  that, then fix `IntResolveDesktop` or run the sweep as a user. **Done when:** the child is on the
+  desktop it asked for and those three checks pass.
+
+- **RPC server routines that fault while holding a lock leave it held (FIX WRITTEN 2026-12-22,
+  filed 2026-12-21 by rpi-bringup).** rpcrt4 catches a server routine's exception and answers with
+  a fault packet, so the process lives on, but the routine's frames are abandoned without running
+  Drop: a lock it held is never released, and the next caller hangs. The C has the same flaw.
+  Every direct lock call in services, samsrv, eventlog, schedsvc, rpcss, umpnpmgr, dnsrslvr,
+  lsasrv and dhcpcsvc's RPC routines now goes through `ntdll_sys::seh::{locked, with_critsec,
+  with_resource_*}`, which release through a termination handler. `scan_rpc_unguarded_lock` keeps
+  new ones out. The `lockfault` payload provokes real faults in services and samsrv: on the old
+  servers 0 of 4 later services callers got in; on the fixed ones 4 of 4 do, in services and
+  samsrv (i386, `20261222-093622-8BEehu`). It also covers samsrv's `SamrOpenDomain`, which
+  returned early with the lock held on an access-denied open, no fault needed.
+  **Not converted:** svchost, combase, ole32 and msi (exempt by name in the rule, with reasons);
+  their locks were judged by reading, not by a test. `SamrQueryDisplayInformation3` now holds the lock
+  exclusively: it fills a global list, and the C let two callers do that at once. **Owner:** msvcrt-homebrew. **Next:** the four exempt
+  crates, only if one turns out to hold a lock across a server routine. **Done when:** the branch lands.
 
 - **amd64 net suite: outbound TCP echo-back sometimes never arrives (OPEN flake, filed 2026-12-21
   by fex).** `tests/qemu/test_net.py::test_outbound_tcp_client` sees the connect and send marker but
@@ -1494,14 +1537,21 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   `test_usermode_winsock_roundtrip`). Those tests use guestfwd ports 9999, 9998 and 9997.
   **Not the snapshot rewind:** in all four, the first echo and at least one retry were lost before
   the first `shell ready`, so before the suite's `savevm`. The engine then used up its 10 attempts.
-  **A correlate, not a cause:** QEMU's stderr has 9 to 12 `failed to WSAEventSelect()` warnings in
-  the four failures and 0 or 1 in the 167 others. One warning per guest connection would give the
-  same counts. All four ran the Windows QEMU 11.1.0, whose guestfwds go through a socket chardev to
-  the harness's echo server, so the loss may be on the host side.
-  **Owner:** fex. **Plan:** this entry. **Next:** on the next failure read
-  `net/<arch>_echo-gf*.log`, the echo server's own record of bytes in and out: no `received` line
-  means the request never left QEMU; `echoed` means the reply was lost on the way back. **Done
-  when:** the losing side is fixed and a 50-run farm passes.
+  **Cause: the host's connection, not our network stack.** Windows accepts QEMU's connection to
+  the harness's echo server and drops it before it reaches WSL. QEMU connects once, at launch, so
+  that guestfwd is dead for the whole boot. Evidence: in `20261222-092030-caA8ki` (gate 500,
+  `smoke-net-a1`, copied to `~/vibeos-rust-staging/net-echo-flake/`) and `20261222-065129-ENB63Y`
+  the echo log for port 9999 (`gf2`) is empty, without even an `accepted` line, while 30 passing
+  runs all have one. In `caA8ki` the guest sent 10 probes and QEMU printed 10
+  `failed to WSAEventSelect()` warnings: one per write to the dead socket. The four runs above
+  predate the echo logs, so for them this is inferred from the same warnings. Why Windows drops
+  the connection is not known.
+  **Fix:** the guestfwd chardevs carry `reconnect-ms=500` (`vibeos-test/src/vm.rs`,
+  `guestfwd_chardev`). Tried on the Windows QEMU 11.1.0 against a server that drops the first
+  connection: it never came back without the option, and did with it.
+  **Owner:** fex. **Plan:** this entry. **Next:** watch the gates: a rescued run says
+  `guestfwd gfN: rescued by reconnect` in its summary.json (the smoke's `net` stage, the gate's
+  `smoke:net`). **Done when:** 50 net runs in a row pass.
 
 - **Driver write protection covers only drivers loaded after boot, and only on x86/amd64
   (OPEN, filed 2026-12-20 by fex; unowned).** `MiWriteProtectSystemImage`

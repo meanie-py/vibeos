@@ -325,18 +325,28 @@ unsafe extern "system" fn Arm64DmaAllocateAdapterChannel(
     ExecutionRoutine: ddk::PDRIVER_CONTROL,
     Context: ddk::PVOID,
 ) -> ddk::NTSTATUS {
-    let routine: DriverControlFn = match ExecutionRoutine {
-        Some(f) => core::mem::transmute(f),
-        None => return STATUS_INSUFFICIENT_RESOURCES,
-    };
-    let old_irql = KfRaiseIrql(DISPATCH_LEVEL);
     let current_irp = if DeviceObject.is_null() {
         core::ptr::null_mut()
     } else {
         (*DeviceObject).CurrentIrp
     };
+    run_channel(DmaAdapter, DeviceObject, current_irp, ExecutionRoutine, Context)
+}
+
+unsafe fn run_channel(
+    adapter: ddk::PDMA_ADAPTER,
+    device: ddk::PDEVICE_OBJECT,
+    irp: ddk::PIRP,
+    routine: ddk::PDRIVER_CONTROL,
+    context: ddk::PVOID,
+) -> ddk::NTSTATUS {
+    let routine: DriverControlFn = match routine {
+        Some(f) => core::mem::transmute(f),
+        None => return STATUS_INSUFFICIENT_RESOURCES,
+    };
+    let old_irql = KfRaiseIrql(DISPATCH_LEVEL);
     // MapRegisterBase: the adapter pointer itself — non-null, opaque.
-    routine(DeviceObject, current_irp, DmaAdapter as ddk::PVOID, Context);
+    routine(device, irp, adapter as ddk::PVOID, context);
     KfLowerIrql(old_irql);
     STATUS_SUCCESS
 }
@@ -538,4 +548,62 @@ unsafe extern "system" fn Arm64DmaGetDmaAlignment(DmaAdapter: ddk::PDMA_ADAPTER)
 
 unsafe extern "system" fn Arm64DmaReadDmaCounter(DmaAdapter: ddk::PDMA_ADAPTER) -> ddk::ULONG {
     0
+}
+
+// The same operations as exports, for a driver that calls them by name rather than
+// through its adapter's table. scsiport does: it takes its channel from the table and
+// then calls IoMapTransfer by name, so an export that answers 0 sends the controller's
+// transfer to physical address 0.
+
+#[unsafe(no_mangle)]
+pub unsafe extern "system" fn HalAllocateAdapterChannel(
+    AdapterObject: ddk::PADAPTER_OBJECT,
+    Wcb: ddk::PWAIT_CONTEXT_BLOCK,
+    NumberOfMapRegisters: ddk::ULONG,
+    ExecutionRoutine: ddk::PDRIVER_CONTROL,
+) -> ddk::NTSTATUS {
+    run_channel(
+        AdapterObject as ddk::PDMA_ADAPTER,
+        (*Wcb).DeviceObject as ddk::PDEVICE_OBJECT,
+        (*Wcb).CurrentIrp as ddk::PIRP,
+        ExecutionRoutine,
+        (*Wcb).DeviceContext,
+    )
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "system" fn IoMapTransfer(
+    AdapterObject: ddk::PADAPTER_OBJECT,
+    Mdl: ddk::PMDL,
+    MapRegisterBase: ddk::PVOID,
+    CurrentVa: ddk::PVOID,
+    Length: ddk::PULONG,
+    WriteToDevice: ddk::BOOLEAN,
+) -> ddk::PHYSICAL_ADDRESS {
+    Arm64DmaMapTransfer(AdapterObject as ddk::PDMA_ADAPTER, Mdl, MapRegisterBase, CurrentVa, Length, WriteToDevice)
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "system" fn IoFlushAdapterBuffers(
+    AdapterObject: ddk::PADAPTER_OBJECT,
+    Mdl: ddk::PMDL,
+    MapRegisterBase: ddk::PVOID,
+    CurrentVa: ddk::PVOID,
+    Length: ddk::ULONG,
+    WriteToDevice: ddk::BOOLEAN,
+) -> ddk::BOOLEAN {
+    Arm64DmaFlushAdapterBuffers(AdapterObject as ddk::PDMA_ADAPTER, Mdl, MapRegisterBase, CurrentVa, Length, WriteToDevice)
+}
+
+// EMPTY-BY-DESIGN: a channel is never held here; every request runs at once.
+#[unsafe(no_mangle)]
+pub unsafe extern "system" fn IoFreeAdapterChannel(AdapterObject: ddk::PADAPTER_OBJECT) {}
+
+// EMPTY-BY-DESIGN: there are no map registers; IoFlushAdapterBuffers gives the mappings back.
+#[unsafe(no_mangle)]
+pub unsafe extern "system" fn IoFreeMapRegisters(
+    AdapterObject: ddk::PADAPTER_OBJECT,
+    MapRegisterBase: ddk::PVOID,
+    NumberOfMapRegisters: ddk::ULONG,
+) {
 }

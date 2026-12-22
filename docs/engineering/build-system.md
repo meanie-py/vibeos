@@ -878,7 +878,11 @@ built those files. Checks that look further need one of these:
   depfile as recorded, with the store blob of each body. The warnings of bodies a cell built
   privately (`out/body-storage/`) come back in `<crate>.cell-objs/private-warnings.jsonl`.
 - A check that opens a file in a cell's OUT_DIR needs that cell built: pass `NO_CELL_CACHE` to
-  its `add_cargo_module`. `msvcrt` does, for `verify_cohab_coverage`.
+  its `add_cargo_module`.
+- `verify_cohab_coverage` reads msvcrt's body archive. Its `RESTORE_BODY_ARCHIVES` makes a
+  hit restore it to `msvcrt-cargo.cell-objs/body/`, and makes every good run or hit write
+  `msvcrt.exe.body-sources`: the archive's hash and the hash of each source it was built from.
+  The check compares those contents, and falls back to dates only for an archive without a record.
 - `scan_dropped_shim_members` reads the cell's C archives. A hit restores them to
   `<crate>.cell-objs` beside the `.exe`; the next real build of the cell deletes that copy.
 

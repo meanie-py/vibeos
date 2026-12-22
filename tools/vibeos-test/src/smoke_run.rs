@@ -261,7 +261,10 @@ fn net_stage(c: &mut Context<'_>) -> Result<()> {
     let stdout = text(&proc, "stdout");
     let stderr = text(&proc, "stderr");
     c.log("network pytest", &format!("{stdout}{stderr}"))?;
-    let summary = summary(stdout);
+    let mut summary = summary(stdout).to_string();
+    for note in crate::vm::guestfwd_notes(&c.run_dir.join("net")) {
+        summary.push_str(&format!("; {note}"));
+    }
     if proc["returncode"].as_i64() == Some(0) {
         return c.stage("net", "ok", summary, json!([]));
     }

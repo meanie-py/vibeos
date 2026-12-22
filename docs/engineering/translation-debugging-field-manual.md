@@ -9292,6 +9292,9 @@ where it bites because `KERNEL_STACK_SIZE` is **12 KB on i386 and arm64, 48 KB o
 **Diagnose with no DWARF:** walk the frame chain off `Fp` (x29): `lr = *(fp+8)`, `next = *(fp)`;
 a short cycle of the **same 3-5 return addresses** *is* the bug. Symbolicate with
 `aarch64-w64-mingw32-nm`.
+**On amd64** it is a `0x7F` with parameter 1 = 8. The banner says the Rsp is not mapped and lists the
+`tfstack` return addresses above it; look for the repeating cycle there. Builds before 2026-12-22
+faulted on that read instead: a `0x50` in `KeBugCheckWithTf` right after the `0x7F` is the reporter.
 
 ### Wild control transfer INTO a mapped DATA view `[§9.17]`
 A rare amd64 post-marker `0x50` whose PC is in a driver region but **symbolicates to garbage**

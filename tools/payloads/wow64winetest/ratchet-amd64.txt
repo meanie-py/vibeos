@@ -7,23 +7,115 @@
 # smoke:amd64's ladder (tools/conformance-baseline/amd64/wow64-winetest.txt).
 #
 # `crash` rows: subtests that die before printing their summary. Any other subtest that does so
-# fails the payload (payload.rs, grade_crashes). Remove a row when its subtest finishes. This
-# one died in 20261221-080241-aX2uld and in every run since; what is known of it:
-# docs/product/vibeos-roadmap.md, "One 32-bit winetest subtest dies".
+# fails the payload (payload.rs, grade_crashes). There are none since 2026-12-22; what the last
+# eight were: docs/product/known-bugs-closed.md, "Eight 32-bit winetest subtests died".
 #
 # 2026-12-22, 20261222-073133-ZhlLvS, with SysWOW64 carrying the whole 32-bit user mode: inetmib1
 # and oledlg `main` join (their DLLs were missing). shcore leaves: it used to exit 0 by running
 # no test, and now runs 226 with 4 failures, as natively. wmiutils `path` leaves too: it exits 0
 # with 0 tests run (its COM class has no 32-bit registration), so its PASS proves nothing.
-crash mstask_winetest.exe task_scheduler
+#
+# `empty` rows: subtests that run 0 tests. Any other that does so fails the payload.
+# `lines` rows: the failing subtests, in `Test failed` lines (not Wine's summary, which counts a
+# child process's failures twice). More than the row fails the payload; fewer is reported: lower
+# the row. `N-M` is a count that varies: over N is only noted. Measured on da42ea90aa9 in
+# 20261222-111523-yXbWqA and 20261222-112232-Ka6aWV, which agree on every subtest; dce's 18 is
+# from earlier runs.
+# `ran` rows: the least number of tests a subtest must execute; fewer fails the payload, because a
+# skipped check leaves no line. The same in 20261222-111523-yXbWqA, 20261222-112232-Ka6aWV and
+# 20261222-124409-QAK7IF, but for mstask (runs in full since 2026-12-22, one run) and input
+# (5625 to 5628, so held at 5600).
+empty msxml3_winetest.exe xmlview
+empty user32_winetest.exe generated
+empty wmiutils_winetest.exe path
+lines cryptnet_winetest.exe cryptnet 11
+lines hlink_winetest.exe hlink 42
+lines imagehlp_winetest.exe image 41
+lines imagehlp_winetest.exe integrity 24
+lines msxml3_winetest.exe domdoc 219
+lines msxml3_winetest.exe httpreq 6
+lines msxml3_winetest.exe saxreader 27
+lines msxml3_winetest.exe schema 8
+lines msxml3_winetest.exe xmldoc 11
+lines oleacc_winetest.exe main 19
+lines propsys_winetest.exe propsys 22
+lines shcore_winetest.exe shcore 4
+lines sti_winetest.exe sti 1
+lines sxs_winetest.exe cache 3
+lines user32_winetest.exe class 3
+lines user32_winetest.exe cursoricon 120
+lines user32_winetest.exe dce 11-18
+lines user32_winetest.exe dde 21
+lines user32_winetest.exe dialog 97
+lines user32_winetest.exe input 260
+lines user32_winetest.exe listbox 6
+lines user32_winetest.exe menu 16
+lines user32_winetest.exe monitor 130
+lines user32_winetest.exe scroll 12
+lines user32_winetest.exe text 36
+lines user32_winetest.exe winstation 4
+ran activeds_winetest.exe activeds 48
+ran credui_winetest.exe credui 5
+ran cryptnet_winetest.exe cryptnet 141
+ran hlink_winetest.exe browse_ctx 30
+ran hlink_winetest.exe hlink 640
+ran imagehlp_winetest.exe image 204
+ran imagehlp_winetest.exe integrity 55
+ran inetmib1_winetest.exe main 67
+ran jsproxy_winetest.exe jsproxy 36
+ran msrle32_winetest.exe msrle 45
+ran mstask_winetest.exe task 70
+ran mstask_winetest.exe task_scheduler 21
+ran mstask_winetest.exe task_trigger 128
+ran msxml3_winetest.exe domdoc 38493
+ran msxml3_winetest.exe httpreq 119
+ran msxml3_winetest.exe saxreader 9117
+ran msxml3_winetest.exe schema 643
+ran msxml3_winetest.exe xmldoc 295
+ran msxml3_winetest.exe xmlparser 14
+ran ntdsapi_winetest.exe ntdsapi 25
+ran oleacc_winetest.exe main 1270
+ran oledlg_winetest.exe main 65
+ran pdh_winetest.exe pdh 250
+ran propsys_winetest.exe propsys 809
+ran shcore_winetest.exe shcore 226
+ran sti_winetest.exe sti 10
+ran sxs_winetest.exe cache 41
+ran sxs_winetest.exe name 61
+ran sxs_winetest.exe sxs 7
+ran twain_32_winetest.exe dsm 8
+ran user32_winetest.exe broadcast 32
+ran user32_winetest.exe class 930
+ran user32_winetest.exe clipboard 54904
+ran user32_winetest.exe combo 460
+ran user32_winetest.exe cursoricon 4985
+ran user32_winetest.exe dce 209
+ran user32_winetest.exe dde 956
+ran user32_winetest.exe dialog 1063
+ran user32_winetest.exe edit 263171
+ran user32_winetest.exe input 5600
+ran user32_winetest.exe listbox 1497
+ran user32_winetest.exe menu 13670
+ran user32_winetest.exe monitor 812
+ran user32_winetest.exe resource 140
+ran user32_winetest.exe scroll 237
+ran user32_winetest.exe static 443
+ran user32_winetest.exe text 892
+ran user32_winetest.exe uitools 42
+ran user32_winetest.exe winstation 335
+ran user32_winetest.exe wsprintf 58
+ran wtsapi32_winetest.exe wtsapi 17
+ran xinput1_3_winetest.exe xinput 138
 result activeds_winetest.exe activeds
 result credui_winetest.exe credui
 result hlink_winetest.exe browse_ctx
 result inetmib1_winetest.exe main
 result jsproxy_winetest.exe jsproxy
 result msrle32_winetest.exe msrle
+result mstask_winetest.exe task
+result mstask_winetest.exe task_scheduler
+result mstask_winetest.exe task_trigger
 result msxml3_winetest.exe xmlparser
-result msxml3_winetest.exe xmlview
 result ntdsapi_winetest.exe ntdsapi
 result oledlg_winetest.exe main
 result pdh_winetest.exe pdh
@@ -34,7 +126,6 @@ result user32_winetest.exe broadcast
 result user32_winetest.exe clipboard
 result user32_winetest.exe combo
 result user32_winetest.exe edit
-result user32_winetest.exe generated
 result user32_winetest.exe resource
 result user32_winetest.exe static
 result user32_winetest.exe uitools

@@ -5796,3 +5796,19 @@ The closed half of the "Known bugs & flakes (live registry)" in [`vibeos-roadmap
   A green gate = shell-ready reached without the child-control fault. Closed.
 - [x] **gdb-engine i386-under-WHPX arch mismatch — FIXED** (verified 2026-07-11):
   `gdbengine.py` sets `set architecture i386:x86-64` for i386+whpx. Whpx spike doc updated.
+
+- **Eight 32-bit winetest subtests died before they finished (FIXED 2026-12-22, filed 2026-12-21
+  by fex).** All eight finish, so `tools/payloads/wow64winetest/ratchet-amd64.txt` has no `crash`
+  row left and the payload fails on any subtest that dies (`vibeos-test/src/payload.rs`,
+  `grade_crashes`).
+  - Four msxml3 subtests: finish since `20261222-054450-V34eFF`.
+  - `msrle32 msrle`: a relative registry open in the 32-bit view did not fall back to the 64-bit
+    key (`20261222-071940-eMqTEv`).
+  - `oledlg main`: SysWOW64 had no oledlg.dll (`20261222-073133-ZhlLvS`).
+  - `mstask task_scheduler`: DllMain's DLL_PROCESS_ATTACH was compiled out, so CTaskScheduler never
+    registered (`20261222-085508-rTzH7x`). rustconv had dropped the Wine-only case above it and
+    left that case's `#[cfg(any())]`; `scan_dead_gate_vs_c` now finds these.
+  - `user32 input` took the whole boot down with a 0x7F in 3 of 14 full runs (`VNIQwJ`, `QLFnlM`,
+    `sdcvi4`), and its loop stalled. With `790194a001f` the loop no longer crashes or stalls (6 of 6
+    boots, `tiMW2C` to `m6AcX5`; 0 of 3 finished before). That 0x7F was never symbolised, and the
+    stall's cause was never found: it has not recurred.
