@@ -1335,7 +1335,8 @@ mod tests {
                 "a.rs".into(),
                 "/* hi */ fn item() {}\n".into(),
             )],
-        );
+        )
+        .with_ast_cache_nodes(1000);
         let initial = corpus.cache_stats();
         assert_eq!(initial["retained_rust_trees"], 0);
         assert_eq!(initial["noise_bytes"], 0);

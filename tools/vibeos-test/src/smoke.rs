@@ -426,6 +426,8 @@ fn ladder_watch(
             .cloned()
             .unwrap_or_else(|| serde_json::to_value(crate::ladder::Config::default()).unwrap()),
     )?;
+    let only = env["VIBEOS_LADDER_ONLY"].as_str().filter(|s| !s.is_empty());
+    let config = crate::ladder::only(config, only)?;
     let ceiling = number(&constants, "timeout_seconds", 420.0);
     log(
         host,
@@ -456,7 +458,7 @@ fn ladder_watch(
         ceiling,
         seen,
         &staged,
-        true,
+        only.is_none(),
         floor,
         number(&constants, "optional_extra_seconds", 360.),
         number(&constants, "winetest_extra_seconds", 200.),
@@ -656,8 +658,12 @@ pub fn one_boot(root: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
                 }
             }
         }
+        let ladder = serde_json::to_value(crate::ladder::only(
+            crate::ladder::Config::default(),
+            env["VIBEOS_LADDER_ONLY"].as_str(),
+        )?)?;
         let optional = if flag(a, "want_ladder") {
-            request(host, "ladder_media_optional_staged", json!({"arch":arch}))?
+            request(host, "ladder_media_optional_staged", json!({"arch":arch,"config":ladder}))?
         } else {
             json!([])
         };
@@ -725,7 +731,7 @@ pub fn one_boot(root: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
                 let bad = request(
                     host,
                     "ladder_check",
-                    json!({"serial":output,"optional_staged":optional}),
+                    json!({"serial":output,"optional_staged":optional,"config":ladder}),
                 )?;
                 if !bad.is_null() {
                     return Ok(merge_failure("ladder", bad, &shot));
@@ -740,7 +746,7 @@ pub fn one_boot(root: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
                 if winetest["classification"].is_string() {
                     return Ok(merge_failure("ladder", winetest, &shot));
                 }
-                let summary = request(host, "ladder_summary", json!({"serial":output}))?;
+                let summary = request(host, "ladder_summary", json!({"serial":output,"config":ladder}))?;
                 log(
                     host,
                     &label,

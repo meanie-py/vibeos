@@ -1144,9 +1144,16 @@ fn untracked_windows(lock_dir: &Path) -> (Vec<Value>, String) {
 
 /// `vibeos-cli ps`: every tracked QEMU across all worktrees, the slot count, and the
 /// Windows-side QEMUs no lockfile accounts for.
-fn ps(env: &Environment, args: &Value) -> Result<u8> {
+fn ps(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
     let lock_dir = qemu_lock_dir(env);
-    let (vms, stale) = gather_vms(&lock_dir);
+    let (mut vms, stale) = gather_vms(&lock_dir);
+    for v in &mut vms {
+        v["worktree"] = match vm_owner(v, repo) {
+            VmOwner::Ours => json!("(this one)"),
+            VmOwner::Foreign(name) => json!(name),
+            VmOwner::Gone => json!("-"),
+        };
+    }
     let used = slots_in_use(&lock_dir);
     let total = env_int(env, "VIBEOS_QEMU_MAX_CONCURRENT", 16)?;
     let (orphans, err) = untracked_windows(&lock_dir);
@@ -1168,8 +1175,8 @@ fn ps(env: &Environment, args: &Value) -> Result<u8> {
         println!("no QEMUs running");
     } else {
         println!(
-            "{:<7} {:<6} {:<7} {:<12} {:<8} {:<9} {:<5} WATCH",
-            "ARCH", "SRC", "QPID", "OWNER", "AGE", "TTL", "SLOT"
+            "{:<7} {:<6} {:<7} {:<12} {:<8} {:<9} {:<5} {:<26} WATCH",
+            "ARCH", "SRC", "QPID", "OWNER", "AGE", "TTL", "SLOT", "WORKTREE"
         );
         for v in &vms {
             let owner = format!(
@@ -1189,10 +1196,11 @@ fn ps(env: &Environment, args: &Value) -> Result<u8> {
                 py_str(&v["slot"])
             };
             println!(
-                "{:<7} {:<6} {:<7} {owner:<12} {age:<8} {ttl:<9} {slot:<5} {}",
+                "{:<7} {:<6} {:<7} {owner:<12} {age:<8} {ttl:<9} {slot:<5} {:<26} {}",
                 py_str(&v["arch"]),
                 py_str(&v["source"]),
                 py_str(&v["qemu_pid"]),
+                py_str(&v["worktree"]),
                 py_str(&v["watch"])
             );
         }
@@ -1242,6 +1250,38 @@ fn own_ancestors() -> std::collections::BTreeSet<i64> {
             .unwrap_or(0);
     }
     out
+}
+
+/// Whose VM a lock describes, told from its launcher's working directory.
+#[derive(Debug, PartialEq)]
+enum VmOwner {
+    /// Launched from this worktree.
+    Ours,
+    /// Another worktree is running it (its name, or "?" when the directory cannot be placed).
+    Foreign(String),
+    /// The launcher is gone, so nobody is using it.
+    Gone,
+}
+
+/// Payload boots of different lanes look the same in `ps`, and one lane twice stopped
+/// another's by pid (20261221-193535-PVqOUp, 20261222-002644-2LZ1fb). A launcher whose
+/// directory is unreadable or outside any worktree counts as foreign: it is alive.
+fn vm_owner(v: &Value, repo: &Path) -> VmOwner {
+    use std::os::unix::fs::MetadataExt;
+    let Some(pid) = v["launcher_pid"].as_i64().filter(|p| *p > 0 && pid_running(*p)) else {
+        return VmOwner::Gone;
+    };
+    let cwd = PathBuf::from(format!("/proc/{pid}/cwd"));
+    // By inode too: inside canon-run every worktree's directory is named /tmp/vibeos.
+    let id = |p: &Path| fs::metadata(p).map(|m| (m.dev(), m.ino())).ok();
+    let named = fs::read_link(&cwd).unwrap_or_default();
+    let root = named.ancestors().find(|d| d.join(".git").exists());
+    let here = fs::canonicalize(repo).unwrap_or_else(|_| repo.to_owned());
+    if (id(&cwd).is_some() && id(&cwd) == id(repo)) || root == Some(here.as_path()) {
+        return VmOwner::Ours;
+    }
+    let name = root.filter(|r| *r != Path::new("/tmp/vibeos")).and_then(Path::file_name);
+    VmOwner::Foreign(name.map_or("?".into(), |n| n.to_string_lossy().into_owned()))
 }
 
 /// Live QEMU manifests: every lock with an integer qemu pid, marked alive/owner_alive.
@@ -1477,7 +1517,7 @@ fn kill(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
         }
         return run.finalize(repo);
     }
-    let (chosen, how) = select_vms(&vms, args);
+    let (mut chosen, how) = select_vms(&vms, args);
     if how.is_empty() {
         run.add(
             Stage::new(
@@ -1549,6 +1589,42 @@ fn kill(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
             .salient(lines),
         );
         return run.finalize(repo);
+    }
+    // --stale and --overdue select by state and --all says what it does; a pid or an arch may
+    // be another lane's by mistake.
+    if args["foreign"] != true && (!pids.is_empty() || args["arch"].is_string()) {
+        let foreign = |v: &Value| match vm_owner(v, repo) {
+            VmOwner::Foreign(w) => Some(format!(
+                "qemu_pid={} belongs to worktree {w} (watch: {})",
+                py_str(&v["qemu_pid"]),
+                v["live_log"].as_str().unwrap_or("-")
+            )),
+            _ => None,
+        };
+        let lines: Vec<String> = chosen.iter().filter_map(foreign).collect();
+        if !lines.is_empty() && !pids.is_empty() {
+            run.classification = "FOREIGN_VM_REFUSED".into();
+            run.add(
+                Stage::new(
+                    "guard",
+                    "fail",
+                    format!(
+                        "{} target(s) belong to another worktree; nothing was stopped \
+                         (--foreign stops them anyway, once their lane agrees)",
+                        lines.len()
+                    ),
+                )
+                .salient(lines),
+            );
+            return run.finalize(repo);
+        }
+        if !lines.is_empty() {
+            chosen.retain(|v| foreign(v).is_none());
+            run.add(
+                Stage::new("guard", "ok", format!("left {} VM(s) of other worktrees running", lines.len()))
+                    .salient(lines),
+            );
+        }
     }
     let dry = args["dry_run"] == true;
     let outcomes: Vec<String> = chosen.iter().map(|v| kill_one(v, dry)).collect();
@@ -2211,7 +2287,7 @@ fn dispatch(repo: &Path, argv: &[String]) -> Result<u8> {
         "host-status" => host_status(repo, &env, &policy_dir, args),
         "disk-status" => disk_status(repo, &env, args),
         "land-status" => land_status(repo, &env, args),
-        "ps" => ps(&env, args),
+        "ps" => ps(repo, &env, args),
         "kill" => kill(repo, &env, args),
         "fmt" => crate::cli_fmt::fmt(repo, &env, args),
         "farm-report" => farm_report(repo, &env, args),
@@ -2571,6 +2647,24 @@ mod tests {
         // Shared: a second command runs beside the first.
         assert!(activity(host.path(), repo.path()).is_ok());
         drop(held);
+    }
+
+    #[test]
+    fn a_vm_belongs_to_the_worktree_its_launcher_runs_in() {
+        let dir = tempfile::tempdir().unwrap();
+        let (a, b) = (dir.path().join("lane-a"), dir.path().join("lane-b"));
+        for d in [&a, &b] {
+            fs::create_dir_all(d.join("sub")).unwrap();
+            fs::write(d.join(".git"), "gitdir: x").unwrap();
+        }
+        let mut child = std::process::Command::new("sleep").arg("600").current_dir(a.join("sub")).spawn().unwrap();
+        let vm = json!({"launcher_pid": child.id()});
+        let seen = (vm_owner(&vm, &a), vm_owner(&vm, &b));
+        child.kill().unwrap();
+        child.wait().unwrap();
+        assert_eq!(seen, (VmOwner::Ours, VmOwner::Foreign("lane-a".into())));
+        assert_eq!(vm_owner(&vm, &b), VmOwner::Gone);
+        assert_eq!(vm_owner(&json!({"launcher_pid": null}), &a), VmOwner::Gone);
     }
 
     #[test]

@@ -12364,7 +12364,8 @@
       "fn": {
         "callable": "tests.qemu.cli.killvm:cmd_kill"
       },
-      "build": false
+      "build": false,
+      "foreign": false
     }
   },
   {
@@ -12383,7 +12384,8 @@
       "fn": {
         "callable": "tests.qemu.cli.killvm:cmd_kill"
       },
-      "build": true
+      "build": true,
+      "foreign": false
     }
   },
   {
@@ -12403,7 +12405,8 @@
       "fn": {
         "callable": "tests.qemu.cli.killvm:cmd_kill"
       },
-      "build": false
+      "build": false,
+      "foreign": false
     }
   },
   {
@@ -12429,7 +12432,8 @@
       "fn": {
         "callable": "tests.qemu.cli.killvm:cmd_kill"
       },
-      "build": false
+      "build": false,
+      "foreign": false
     }
   },
   {
@@ -12448,7 +12452,8 @@
       "fn": {
         "callable": "tests.qemu.cli.killvm:cmd_kill"
       },
-      "build": false
+      "build": false,
+      "foreign": false
     }
   },
   {
@@ -12467,7 +12472,8 @@
       "fn": {
         "callable": "tests.qemu.cli.killvm:cmd_kill"
       },
-      "build": false
+      "build": false,
+      "foreign": false
     }
   },
   {
@@ -12486,7 +12492,31 @@
       "fn": {
         "callable": "tests.qemu.cli.killvm:cmd_kill"
       },
-      "build": false
+      "build": false,
+      "foreign": false
+    }
+  },
+  {
+    "argv": [
+      "kill",
+      "--foreign",
+      "42"
+    ],
+    "arguments": {
+      "cmd": "kill",
+      "pids": [
+        42
+      ],
+      "arch": null,
+      "stale": false,
+      "overdue": false,
+      "all": false,
+      "dry_run": false,
+      "fn": {
+        "callable": "tests.qemu.cli.killvm:cmd_kill"
+      },
+      "build": false,
+      "foreign": true
     }
   },
   {

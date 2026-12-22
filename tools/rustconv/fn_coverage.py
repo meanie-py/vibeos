@@ -91,9 +91,9 @@ def c_provided_names(c_dir: pathlib.Path, active: set[str]) -> set[str]:
     """Functions the module's STILL-COMPILED C provides, so the crate does not have to.
 
     A cohab flip routinely leaves one hand-written C TU behind ON PURPOSE: the C-variadic
-    trampoline stable Rust cannot define (`rust_varargs_shim.c`, `acpi_printf_shim.c`). Its
-    entry point was DEFINED in a .c that got flipped out — acpi's `AcpiOsPrintf` is in osl.c —
-    so without this it reads as a dropped function forever, in every module with a shim.
+    trampoline stable Rust cannot define (`rust_varargs_shim.c`). Its
+    entry point was DEFINED in a .c that got flipped out, so without this it reads as a
+    dropped function forever, in every module with a shim.
 
     Scoped to the still-compiled TUs deliberately: a name only counts as provided if something
     the build actually compiles defines it.

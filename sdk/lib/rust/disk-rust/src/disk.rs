@@ -48,7 +48,6 @@ extern "system" {
     fn ExFreePool(P: *mut core::ffi::c_void);
 }
 extern "C" {
-    fn RtlStringCchPrintfW( pszDest: *mut u16, cchDest: usize, pszFormat: *const u16, ... ) -> i32;
     fn strlen(s: *const i8) -> usize;
     fn strncmp(s1: *const i8, s2: *const i8, n: usize) -> i32;
     fn CHECK_IRQL();
@@ -979,7 +978,7 @@ pub unsafe extern "C" fn DiskCreateFdo(
             SecurityDescriptor: core::ptr::null_mut(),
             SecurityQualityOfService: core::ptr::null_mut(),
         };
-        status = RtlStringCchPrintfW(
+        status = strsafe_rust::RtlStringCchPrintfW!(
             (&raw mut dirBuffer) as *mut u16,
             (core::mem::size_of::<[u16; 64]>() / core::mem::size_of::<u16>()).wrapping_sub(1),
             w!("\\Device\\Harddisk%d").as_ptr() as *const u16 ,

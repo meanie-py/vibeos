@@ -1006,6 +1006,12 @@ float pointers, float struct fields. Fixes:
   winetest builds EXPECTED values with `pow(10, n)`). `sdk/lib/rust/musl-math` ports musl's
   ARM-routine versions, graded bit-exact (`musl-math-difftest`). Check a crate's `origin:`
   header before calling it "the same code as X".
+- **glibc's x87 asm needs 64-bit precision; Windows runs every process at 53** (control word
+  0x027F, `fninit`'s is 0x037F). `math/i386/pow_asm.s` was 99% correctly rounded on a Linux host
+  and 49% in a guest, with errors up to 1e16 ulp when `|y|` is large. Grade x87 code with the
+  control word a process really has, and not against itself: 32-bit Windows also has its own
+  special cases (`pow(NaN, 0)` and `pow(1, NaN)` are NaN), so take the expected table from
+  `vibeos-cli winref` (`tools/payloads/ntpow` is the pattern).
 - **Generating coefficient tables from C: diff the generated values against the compiled C
   object, not your reading of the source.** Two generator bugs shipped wrong tables that
   compiled and ran: matching C designated initializers by POSITION (exp_data.c initialises
@@ -4504,8 +4510,7 @@ oracles. Instances:
   `CSR_API(SrvFoo)` heuristic firing on any SHOUTY name and taking the first PARAMETER'S TYPE as
   the definition (`GDI_ROUND(FLOAT val)` reported `FLOAT`); require the first argument to be a
   bare identifier ended by `,` or `)`. A name provided by a still-compiled C TU is covered
-  whichever language provides it (varargs trampolines such as `acpi_printf_shim.c`'s
-  `AcpiOsPrintf`).
+  whichever language provides it (varargs trampolines in a `rust_varargs_shim.c`).
 - **The BACKWARD audit: did the tree ship everything we PAID for?** `fn_coverage` and
   `export_audit` run C/spec -> Rust, so neither sees paid output that never reached a crate.
   `rustconv bank-audit` runs `.responses` -> tree over both layouts (`manifest.json`, legacy
@@ -4991,7 +4996,7 @@ Each bullet is a distinct way a function exists but does nothing useful.
   freeldr's `RtlStringCbPrintfW` made setupldr register every bootcd boot driver as `"%S\%S"`,
   then panic stripping `.sys` from the two-character `"%S"` (`len - 4`); classpnp's
   `RtlStringCbPrintfW`/`RtlStringCchPrintfA` wrote `""`, leaving the `DEVICEMAP\Scsi` key empty.
-  Fix: a C shim over `_vsnprintf`/`_vsnwprintf` (`boot/freeldr/freeldr/lib/strsafe_shim.c`),
+  Fix: a `va_entry!` thunk over `_vsnprintf`/`_vsnwprintf` (freeldr-rust/src/strsafe.rs),
   strsafe-rust's macros, or fixed slots. Guard: lint rule `formatless_printf`
   (tools/vibeos-lint/src/rules/formatless_printf.rs, empty baseline).
 - **A statement a bulk edit folded into a trailing comment.** Replacing each `DPRINT1` with

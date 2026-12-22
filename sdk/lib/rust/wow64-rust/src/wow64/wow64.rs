@@ -1587,6 +1587,28 @@ unsafe extern "C" fn Wow64pCopyEnvironment32(Upp32: *mut WOW64_RTL_USER_PROCESS_
 /// MAX_PATH WCHARs, the room RtlCreateProcessParameters gives CurrentDirectory.
 const CURDIR_BUFFER_BYTES: USHORT = 260 * 2;
 
+/// The least that the 32-bit process parameters get.
+const PARAMS32_MIN_BYTES: SIZE_T = 0x2000;
+
+/// The arena space of a string of `Length` bytes: its NUL, then rounded up to a ULONG, as
+/// Wow64pCopyUstr32 advances.
+const fn ustr32_room(Length: USHORT) -> SIZE_T {
+    (Length as SIZE_T + 2 + 3) & !3
+}
+
+/// Bytes for the 32-bit process parameters and the strings copied in after them, given the
+/// strings' lengths. A command line alone can be 64 KB.
+fn params32_bytes(Lengths: [USHORT; 6]) -> SIZE_T {
+    let Fixed = core::mem::size_of::<WOW64_RTL_USER_PROCESS_PARAMETERS32>() as SIZE_T + 3;
+    let Strings: SIZE_T = Lengths.into_iter().map(ustr32_room).sum();
+    /* The current directory may grow to its full buffer, and an empty DllPath gets a default. */
+    let Size = Fixed + Strings + CURDIR_BUFFER_BYTES as SIZE_T + DEFAULT_DLL_PATH_ROOM;
+    Size.max(PARAMS32_MIN_BYTES)
+}
+
+/// The default DllPath, 40 WCHARs with its NUL.
+const DEFAULT_DLL_PATH_ROOM: SIZE_T = 40 * 2;
+
 unsafe extern "C" fn Wow64pBuildProcessParams32(mut Peb32: ULONG_PTR) {
     let mut Peb64: PBYTE = (NtCurrentTeb() as PBYTE).offset(0 as isize);
     let mut Upp64: PBYTE = core::ptr::null_mut::<BYTE>();
@@ -1594,7 +1616,6 @@ unsafe extern "C" fn Wow64pBuildProcessParams32(mut Peb32: ULONG_PTR) {
         core::ptr::null_mut::<WOW64_RTL_USER_PROCESS_PARAMETERS32>();
     let mut Arena: PBYTE = core::ptr::null_mut::<BYTE>();
     let mut Block: PBYTE = core::ptr::null_mut::<BYTE>();
-    let mut Size: SIZE_T = 0x2000 as SIZE_T;
 
     Peb64 = *((NtCurrentTeb() as PBYTE).offset(0x60 as isize) as *mut PBYTE);
     Upp64 = *(Peb64.offset(PEB64_PROCESS_PARAMETERS_OFF as isize) as *mut PBYTE);
@@ -1606,6 +1627,17 @@ unsafe extern "C" fn Wow64pBuildProcessParams32(mut Peb32: ULONG_PTR) {
         return;
     }
 
+    let Size: SIZE_T = params32_bytes(
+        [
+            UPP64_CURDIR_OFF,
+            UPP64_DLLPATH_OFF,
+            UPP64_IMAGEPATHNAME_OFF,
+            UPP64_COMMANDLINE_OFF,
+            UPP64_WINDOWTITLE_OFF,
+            UPP64_DESKTOPINFO_OFF,
+        ]
+        .map(|Offset| *(Upp64.add(Offset as usize) as *const USHORT)),
+    );
     Block = Wow64pAllocBelow2G(
         Size,
         PAGE_READWRITE as ULONG,
@@ -1853,6 +1885,7 @@ unsafe extern "C" fn Wow64pThreadInit(
     StackBase: ULONG,
     StackLimit: ULONG,
     DeallocationStack: ULONG,
+    Routine: ULONG,
     What: *const i8,
 ) {
     let mut Teb32: PBYTE = Wow64pCurrentTeb32();
@@ -1890,6 +1923,16 @@ unsafe extern "C" fn Wow64pThreadInit(
      * at 0x1fae000 while TEB64 covered [0x1fb0000, 0x20b0000)). Displacement
      * asserted against the bindgen _TEB32 in ntkrnl-sys::wow64. */
     *(Teb32.offset(0xE0C as isize) as *mut ULONG) = DeallocationStack; /* TEB32.DeallocationStack */
+
+    /* The 64-bit thread was created with one of our own routines, or a placeholder, as its
+     * start address. Give the kernel the guest's, for whoever asks where the thread began. */
+    let mut Win32Start: ULONG_PTR = Routine as ULONG_PTR;
+    NtSetInformationThread(
+        -2isize as HANDLE, /* NtCurrentThread() */
+        9,                 /* ThreadQuerySetWin32StartAddress */
+        core::ptr::addr_of_mut!(Win32Start) as PVOID,
+        core::mem::size_of::<ULONG_PTR>() as ULONG,
+    );
 
     Wow64pBTCpuThreadInit.unwrap_unchecked()();
 
@@ -1977,6 +2020,8 @@ unsafe extern "system" fn Wow64pGuestThreadStart(Parameter: PVOID) -> ULONG {
         Seed.StackBase,
         Seed.StackLimit,
         Seed.DeallocationStack,
+        /* kernel32 passes the thread's routine in eax; ntdll starts it directly. */
+        if Seed.Eax != 0 { Seed.Eax } else { Seed.Eip },
         b"guest thread\0".as_ptr() as *const i8,
     );
 
@@ -2189,7 +2234,7 @@ pub unsafe extern "system" fn Wow64StartGuestThreadFrom64(Start: ULONG_PTR, Para
              Param as ULONG,
              Stack);
     Wow64pThreadInit(core::ptr::addr_of_mut!(StartCtx), Top, Stack as ULONG_PTR as ULONG,
-                     Stack as ULONG_PTR as ULONG, b"thread from 64-bit\0".as_ptr() as *const i8);
+                     Stack as ULONG_PTR as ULONG, Start as ULONG, b"thread from 64-bit\0".as_ptr() as *const i8);
 
     DbgPrint(b"[FEX-WOW64C] thread from 64-bit: entry failed, exiting thread\n\0".as_ptr() as PCSTR);
     RtlExitUserThread(0xC0000001 as ULONG as LONG);
@@ -3005,6 +3050,7 @@ pub unsafe extern "system" fn Wow64LdrpInitialize(Context: PVOID) {
             (GuestStack as ULONG_PTR as ULONG).wrapping_add(GuestStackSize),
             GuestStack as ULONG_PTR as ULONG,
             GuestStack as ULONG_PTR as ULONG,
+            ImageBase32.wrapping_add(EntryRva),
             b"initial thread\0".as_ptr() as *const ::core::ffi::c_char,
         );
     }

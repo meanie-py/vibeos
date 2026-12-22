@@ -1053,12 +1053,18 @@ pub fn module_is_unicode(crate_dir: &Path, prelude_text: &str) -> bool {
     if prelude_text.contains("// ==== port resolve: UNICODE TCHAR family") {
         return true;
     }
-    let name = crate_dir.file_name().map(|n| n.to_string_lossy().into_owned());
+    let name = crate_dir
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned());
     let Some(stem) = name.as_deref().and_then(|n| n.strip_suffix("-rust")) else {
         return false;
     };
-    std::fs::read_to_string(crate_dir.with_file_name(format!("{stem}-cargo")).join("build.rs"))
-        .is_ok_and(|t| cell_defines_unicode(&t))
+    std::fs::read_to_string(
+        crate_dir
+            .with_file_name(format!("{stem}-cargo"))
+            .join("build.rs"),
+    )
+    .is_ok_and(|t| cell_defines_unicode(&t))
 }
 
 /// `UNICODE` in a cell build.rs's `rc_defines` list.
@@ -1657,6 +1663,27 @@ static DEFINES_TARGET: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?m)^\s*(add_executable|add_library|add_cargo_module)\s*\(").unwrap()
 });
 
+/// The `set(NAME value..)` variables of a CMakeLists, in order, a list as its words (wine's
+/// VKD3D_INCLUDE_DIRS is two paths). CACHE and PARENT_SCOPE `set`s are left out.
+fn cmake_vars(text: &str) -> Vec<(String, String)> {
+    static SET: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"(?i)\bset\s*\(\s*(\w+)\s+([^()]+)\)").unwrap());
+    SET.captures_iter(text)
+        .map(|c| {
+            let words: Vec<String> = c[2]
+                .split_whitespace()
+                .map(|w| w.trim_matches('"').to_owned())
+                .collect();
+            (c[1].to_owned(), words)
+        })
+        .filter(|(_, w)| {
+            !w.iter()
+                .any(|w| matches!(w.as_str(), "CACHE" | "PARENT_SCOPE"))
+        })
+        .map(|(n, w)| (n, w.join(" ")))
+        .collect()
+}
+
 /// POSIX-shell word splitting of a compile_commands `command` (quotes and backslashes).
 pub fn shell_split(s: &str) -> Vec<String> {
     let mut out = Vec::new();
@@ -1987,7 +2014,7 @@ impl CompileDbs {
         if let Some(a) = self.compiled_argv(arch, tu_rel, stem)? {
             return Ok(Some((a, false)));
         }
-        Ok(self.derived_argv(arch, tu_rel, unicode).map(|a| (a, true)))
+        Ok(self.derived_argv(arch, tu_rel, unicode)?.map(|a| (a, true)))
     }
 
     fn compiled_argv(
@@ -2060,10 +2087,33 @@ impl CompileDbs {
     /// they compile, else a cohab stub; macro_authority's derived entries use the same) for the compiler, target and
     /// repo-wide defines, plus what the module's CMakeLists (and its ancestors') add:
     /// `add_definitions`, `remove_definitions`, `include_directories`, `set_wine_module*`,
-    /// `target_compile_definitions` / `target_include_directories`. UNICODE comes from the
+    /// `target_compile_definitions` / `target_include_directories`, with the
+    /// `set(NAME value)` variables those use (acpi's `${ACPICA_DIR}/include`: dropping that
+    /// path silently left acpi-rust unprobed once its last C shim went). An include path whose
+    /// variable is still unknown is an error that names it, never a dropped path. UNICODE comes from the
     /// prelude's generated TCHAR block, since add_cargo_module drops set_module_type's flag.
     /// A finding probed this way says so.
-    fn derived_argv(&self, arch: &str, tu_rel: &Path, unicode: bool) -> Option<Vec<String>> {
+    fn derived_argv(
+        &self,
+        arch: &str,
+        tu_rel: &Path,
+        unicode: bool,
+    ) -> Result<Option<Vec<String>>, String> {
+        let mut unresolved = None;
+        let argv = self.derived_argv_noting(arch, tu_rel, unicode, &mut unresolved);
+        match unresolved {
+            Some(why) => Err(why),
+            None => Ok(argv),
+        }
+    }
+
+    fn derived_argv_noting(
+        &self,
+        arch: &str,
+        tu_rel: &Path,
+        unicode: bool,
+        unresolved: &mut Option<String>,
+    ) -> Option<Vec<String>> {
         let moddir = tu_rel
             .ancestors()
             .skip(1)
@@ -2102,10 +2152,18 @@ impl CompileDbs {
             .map(Path::to_path_buf)
             .collect();
         chain.reverse();
+        let mut vars: Vec<(String, String)> = Vec::new();
         for dir in chain {
             let Some(t) = cmake_text(&self.root, &dir, &dir.join("CMakeLists.txt"), 0) else {
                 continue;
             };
+            for (name, value) in cmake_vars(&t) {
+                let value = vars
+                    .iter()
+                    .rev()
+                    .fold(value, |v, (n, x)| v.replace(&format!("${{{n}}}"), x));
+                vars.push((name, value));
+            }
             for call in CMAKE_CALL.captures_iter(&t) {
                 let cmd = call[1].to_ascii_lowercase();
                 let mut toks: Vec<String> = call[2]
@@ -2116,7 +2174,10 @@ impl CompileDbs {
                     toks.remove(0);
                 }
                 let expand = |w: &str| -> Option<String> {
-                    let w = w
+                    let w = vars
+                        .iter()
+                        .rev()
+                        .fold(w.to_owned(), |w, (n, x)| w.replace(&format!("${{{n}}}"), x))
                         .replace("${REACTOS_SOURCE_DIR}", &self.root.to_string_lossy())
                         .replace("${REACTOS_BINARY_DIR}", &bin.to_string_lossy())
                         .replace(
@@ -2151,13 +2212,21 @@ impl CompileDbs {
                     "remove_definitions" => removed.extend(toks.iter().cloned()),
                     "include_directories" | "target_include_directories" => {
                         for w in toks.iter().filter(|w| !keyword(w)) {
-                            let Some(w) = expand(w) else { continue };
-                            let p = if Path::new(&w).is_absolute() {
-                                PathBuf::from(w)
-                            } else {
-                                self.root.join(&dir).join(w)
+                            let Some(paths) = expand(w) else {
+                                *unresolved = Some(format!(
+                                    "{}/CMakeLists.txt: this lint cannot resolve the include path `{w}`",
+                                    dir.display()
+                                ));
+                                continue;
                             };
-                            incs.push(p.to_string_lossy().into_owned());
+                            for w in paths.split_whitespace() {
+                                let p = if Path::new(w).is_absolute() {
+                                    PathBuf::from(w)
+                                } else {
+                                    self.root.join(&dir).join(w)
+                                };
+                                incs.push(p.to_string_lossy().into_owned());
+                            }
                         }
                     }
                     "set_wine_module" | "set_wine_module_fixme" => {
@@ -3541,6 +3610,21 @@ mod tests {
     }
 
     #[test]
+    fn a_cmake_set_is_a_variable() {
+        // acpi's ${ACPICA_DIR}/include, and wine's ${VKD3D_INCLUDE_DIRS} (a list)
+        assert_eq!(
+            super::cmake_vars(
+                "set(ACPICA_DIR ${REACTOS_SOURCE_DIR}/vendor/acpica)\nset(Q \"a/b\")\nset(LIST a\n  b)\nset(EMPTY)\nset(C x CACHE PATH d)\n"
+            ),
+            [
+                ("ACPICA_DIR".to_owned(), "${REACTOS_SOURCE_DIR}/vendor/acpica".to_owned()),
+                ("Q".to_owned(), "a/b".to_owned()),
+                ("LIST".to_owned(), "a b".to_owned()),
+            ]
+        );
+    }
+
+    #[test]
     fn a_sys_crate_reached_by_two_spellings_is_parsed_once() {
         let d = std::env::temp_dir().join(format!("cvc-sys-key-{}", std::process::id()));
         std::fs::create_dir_all(d.join("a-rust")).unwrap();
@@ -3626,7 +3710,10 @@ mod tests {
         let cell = "    let rc_flags: &[&str] = &[];\n    let rc_defines: &[&str] = &[\n        \"UNICODE\",\n        \"WINVER=0x502\",\n    ];\n    let x = \"UNICODE\";\n";
         assert!(cell_defines_unicode(cell));
         let ansi = "    let rc_defines: &[&str] = &[\n        \"_UNICODE_IS_NOT_IT\",\n    ];\n    let later = \"UNICODE\";\n";
-        assert!(!cell_defines_unicode(ansi), "only the rc_defines list counts");
+        assert!(
+            !cell_defines_unicode(ansi),
+            "only the rc_defines list counts"
+        );
         assert!(!cell_defines_unicode("fn main() {}"));
     }
 

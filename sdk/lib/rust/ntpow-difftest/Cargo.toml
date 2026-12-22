@@ -1,0 +1,21 @@
+# i386 ntdll's `pow` (cnt-rust cabi/pow_win32.rs, feature `win32-pow`) against what Windows 11's
+# own 32-bit ntdll returns (tools/payloads/ntpow/win11_pow.inc). The reference is Windows, not
+# the C it replaced: glibc's x87 pow_asm.s is wrong at Windows' 53-bit precision. Its own crate,
+# because cnt-difftest grades the C99 `pow` every other build exports under the same name.
+# The host build has SSE2; the payload tools/payloads/ntpow grades the shipped no-SSE one.
+[package]
+name = "ntpow-difftest"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[package.metadata.difftest]
+target = "i686-unknown-linux-gnu"
+
+[dependencies]
+musl-math = { path = "../musl-math" }
+
+[[test]]
+name = "diff"
+path = "tests/diff.rs"
+harness = false

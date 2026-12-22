@@ -53,19 +53,13 @@ list(APPEND UEFILDR_ARC_SOURCE
 # The final loader link is driven by cargo (uefildr-cargo's build.rs →
 # reactos-link, ModuleKind::EfiApplication) instead of cmake's add_executable.
 # reactos-link builds the uefildr-specific parts from source (freeldr-rust body
-# via libfreeldr_rust_uefi.a, strsafe_shim.c via c_shims, the per-arch asm via
+# via libfreeldr_rust_uefi.a, the per-arch asm via
 # asm) and links the shared cmake leaf libs; the old uefifreeldr_common
 # aggregate + uefildr_shim OBJECT lib are retired. uefildr exports nothing
 # (--exclude-all-symbols); the freeldr import lib rosload consumes still comes
 # from CMakeLists.txt's `spec2def(freeldr.sys freeldr.spec ADD_IMPORTLIB)`, and
 # rosload's freeldr.sys imports bind at runtime against uefildr's internal
 # table (not PE exports), so no spec2def(uefildr.exe) / .def is needed here.
-
-# strsafe_shim.c (the variadic RtlStringCb* shim Rust stable can't host) is now
-# compiled directly by reactos-link via uefildr-cargo's .c_shims() — it is a
-# self-contained leaf (zero #includes; it self-defines its types + externs only
-# libcntpr's _vsnprintf), so it never needed freeldr's compile env. The old
-# `uefildr_shim` OBJECT lib is retired; -mno-sse moves to the build.rs c_shim_flags.
 
 # cmake targets whose .a/.obj the cargo link reuses — DEPENDS so `ninja
 # uefildr` builds them before invoking cargo (an opaque link).
@@ -94,7 +88,6 @@ set(UEFILDR_EXTRA_DEPENDS
     # cargo:rerun-if-changed then re-runs the link). uefiasm.S/i386trap.S/misc.S
     # are no longer here: flipped to Rust global_asm! (freeldr-rust/uefiasm.rs +
     # loader_asm.rs), tracked via the BODY_CRATE glob below.
-    ${CMAKE_CURRENT_SOURCE_DIR}/lib/strsafe_shim.c
     # freeldr-rust body is now built by uefildr-cargo itself (reactos-link
     # .rust_staticlib) — tracked via add_cargo_module's BODY_CRATE below, not a
     # custom-target .a. cmboot-rust is a path-dep of freeldr-rust → file-track

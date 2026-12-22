@@ -26,6 +26,7 @@ pub mod wow64 {
     /// Committed generator output (`tools/codegen csr-layout`): the CSR request layouts.
     pub mod csr_layout;
     pub mod csr_marshal;
+    mod security_descriptor;
     mod wait_handles;
     pub mod wow64_manual;
     pub mod wow64_automarshal;

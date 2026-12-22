@@ -40,7 +40,7 @@ unsafe fn ShowUndockMenuItem() -> BOOL {
 }
 
 // Tray_OnStartMenuDismissed is still C++ (traywnd.cpp); FormatMenuString is the
-// C-variadic shell (util_vararg.cpp) — declared with the one concrete arg the
+// C-variadic va_entry! thunk in util.rs — declared with the one concrete arg the
 // call site uses (cdecl-compatible with the variadic definition).
 extern "C" {
     fn Tray_OnStartMenuDismissed(Tray: *mut ITrayWindow) -> HRESULT;
