@@ -214,7 +214,8 @@ impl VaArg for isize {
 // ============================================================================
 
 /// The argument list of a C `...` function, laid out contiguously by [`va_entry!`]'s thunk:
-/// one pointer-width slot per fixed argument, then the variadic ones.
+/// one pointer-width slot per fixed argument (i386: two for a 64-bit one), then the variadic
+/// ones.
 #[cfg(target_os = "windows")]
 #[derive(Clone, Copy)]
 #[repr(transparent)]
@@ -222,19 +223,22 @@ pub struct VaSlots(pub *const usize);
 
 #[cfg(target_os = "windows")]
 impl VaSlots {
-    /// Fixed argument `i`, as its whole slot. Every fixed parameter of the CRT's `...`
-    /// exports is a pointer, an `int` or a `size_t`, each of which occupies exactly one
-    /// pointer-width slot (an `int` in the low half on 64-bit); convert with `as _` at the
-    /// call, which truncates an `int` to its 32 bits as the callee would.
+    /// Slot `i` of the argument list. A fixed parameter that is a pointer, a `size_t`, an
+    /// `int` or narrower occupies exactly one slot, so `i` is then its index; convert with
+    /// `as _` at the call, which truncates to the parameter's width as the callee would.
+    ///
+    /// A 64-bit fixed parameter takes TWO slots on i386, low half first, and moves every
+    /// later index and the [`va`](Self::va) count up by one there (ntoskrnl's
+    /// `WmiTraceMessage`, whose handle is 64 bits, has one body per case).
     ///
     /// # Safety
-    /// `i` must be below the function's fixed-argument count.
+    /// `i` must be below the number of slots the fixed arguments occupy.
     #[inline(always)]
     pub unsafe fn get(self, i: usize) -> usize {
         *self.0.add(i)
     }
 
-    /// The `va_list` for the variadic arguments that follow `n` fixed ones (`va_start` on
+    /// The `va_list` for the variadic arguments that follow `n` fixed slots (`va_start` on
     /// the last fixed parameter): on these ABIs a plain pointer to them.
     #[inline(always)]
     pub fn va(self, n: usize) -> *mut c_void {

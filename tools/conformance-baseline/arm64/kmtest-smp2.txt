@@ -280,3 +280,5 @@ TcpIpConnect OK pass=33 fail=5 skip=0 exit=0
     assert connect.c:311
 MmUnmapFlush OK pass=12 fail=0 skip=0 exit=0
 MmFlushImage OK pass=15 fail=0 skip=0 exit=0
+WmiTraceMessage OK pass=4 fail=0 skip=0 exit=0
+SscanfS OK pass=4 fail=0 skip=0 exit=0

@@ -90,16 +90,11 @@ fn main() {
         "ntoskrnl/io/iomgr/io_rust_shims.c",
         "ntoskrnl/ke/ke_rust_shims.c",
         "ntoskrnl/mm/mm_rust_shims.c",
-        "ntoskrnl/variadic_shims.c",
         // (dbgprint_variadic.c, the C-variadic DbgPrint/DbgPrintEx/wine_dbg_* trampolines,
         // is gone: rtl-diag's va_entry! thunks (src/va_entries.rs), from rtl-rust, 2026-12-21.)
         "ntoskrnl/lto_workaround.c",
         "ntoskrnl/mm_lock_outlines.c",
         "ntoskrnl/ntprintf_trampoline.c",
-        // scanf_trampoline.c: the C-variadic sscanf/sscanf_s/swscanf/_snscanf shells over
-        // cnt-rust's scanf engine (Rust cannot define a variadic on stable). ntoskrnl
-        // exports sscanf_s, which Windows 8+ drivers import.
-        "sdk/lib/rust/cnt-rust/src/cabi/scanf_trampoline.c",
         // sehtry.c: real __try/__except + __try/__finally trampolines for Rust
         // kernel code (ntkrnl_sys::seh); native SEH on amd64/arm64, a hand-built
         // fs:[0] frame on i386. -fms-extensions comes from c_shim_flags below.

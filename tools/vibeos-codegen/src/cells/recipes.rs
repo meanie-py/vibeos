@@ -892,10 +892,34 @@ pub fn clib_recipe(arch: &str, target: &str, root: &Path) -> Result<String> {
             .join("\t"),
         );
     }
-    if lines.len() == 1 {
+    let ninja = root.join(format!("build-{arch}/build.ninja"));
+    if lines.len() == 1 && !(ninja.is_file() && rust_objects_only(&read(&ninja)?, target)) {
         return Err(fail(format!("{target}: no sources on {arch}")));
     }
     Ok(lines.join("\n") + "\n")
+}
+/// cmake archives `target` and none of its members is a compile of its own: every one is a
+/// Rust object (arm64's libcntpr). Its recipe is the header line alone, which is how
+/// reactos-link tells such a library from a name cmake does not know.
+fn rust_objects_only(ninja: &str, target: &str) -> bool {
+    let rule = format!(": C_STATIC_LIBRARY_LINKER__{target}_");
+    let own = format!("CMakeFiles/{target}.dir/");
+    ninja
+        .lines()
+        .find(|l| l.starts_with("build ") && l.contains(&rule))
+        .is_some_and(|l| l.contains(".rs.obj") && !l.contains(&own))
+}
+#[cfg(test)]
+mod rust_objects_only_tests {
+    use super::rust_objects_only;
+    #[test]
+    fn only_an_archive_of_rust_objects_has_an_empty_recipe() {
+        let n = "build a/libx.a: C_STATIC_LIBRARY_LINKER__x_Debug a/o/atol.rs.obj | b.h\n\
+                 build a/liby.a: C_STATIC_LIBRARY_LINKER__y_Debug a/CMakeFiles/y.dir/y.c.obj a/o/z.rs.obj\n";
+        assert!(rust_objects_only(n, "x"));
+        assert!(!rust_objects_only(n, "y"));
+        assert!(!rust_objects_only(n, "typo"));
+    }
 }
 pub fn engine_c_targets(root: &Path) -> Result<Vec<String>> {
     let dir = root.join("sdk/lib/rust");

@@ -1,0 +1,19 @@
+# msgcallback: the answer a window gives to SendMessageCallback reaches the callback unchanged,
+# whatever its sign, from the caller's own thread and from another one.
+#   tools/payloads/msgcallback/build.sh <arch>
+#   VIBEOS_PAYLOAD=msgcallback ./vibeos-cli build --arch <arch>
+#   ./vibeos-cli smoke --arch <arch> --payload msgcallback --allow-stale
+name: msgcallback
+description: SendMessageCallback hands a window's answer to the callback, negative answers included
+
+build_hint: "tools/payloads/msgcallback/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/msgcallback/msgcallback-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/msgcallback.exe
+
+test:
+  launch_marker: "[MSGCALLBACK] done"
+  pass_marker: "[MSGCALLBACK] done PASS"
+  launch_drain_secs: 120
