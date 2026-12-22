@@ -966,6 +966,18 @@ pub unsafe extern "system" fn BITMAP_GetObject(
             (*pds).dshSection = (*psurf).hDIBSection;
             (*pds).dsOffset = (*psurf).dwOffset;
 
+            // CreateDIBSection's bitmaps are all BMF_USERMEM. One without it was made over the
+            // caller's memory by D3DKMTCreateDCFromMemory, and Windows describes that by its D3D
+            // format: no image size, and masks for the 16-bit formats alone.
+            if ((*psurf).SurfObj.fjBitmap as u32 & BMF_USERMEM as u32) == 0 {
+                (*pds).dsBmih.biSizeImage = 0;
+                if (*psurf).SurfObj.iBitmapFormat == BMF_16BPP as u32 {
+                    (*pds).dsBmih.biCompression = BI_BITFIELDS;
+                } else {
+                    (*pds).dsBitfields = [0; 3];
+                }
+            }
+
             return core::mem::size_of::<DIBSECTION>() as i32;
         }
     } else {
