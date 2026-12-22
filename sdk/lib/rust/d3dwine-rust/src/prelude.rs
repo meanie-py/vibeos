@@ -215,7 +215,7 @@ pub const WINED3D_VERTEX_SAMPLER_OFFSET: i32 = 0x10; // clang, stateblock.c
 pub const WINEHIGHEST_RENDER_STATE: i32 = 0xD1; // clang, ffp_gl.c
 // ==== end port facts ====
 
-// ==== port variadic: C-variadic entry points, trampolines in the module's rust_varargs_shim.c (generated -- `rustconv port integrate`) ====
+// ==== port variadic: C-variadic entry points, va_entry! thunks in the crate's src/va_entries.rs (generated -- `rustconv port integrate`) ====
 extern "C" {
     pub fn declare_in_varying(gl_info: *const wined3d_gl_info, buffer: *mut wined3d_string_buffer, flat: BOOL, format: *const ::core::ffi::c_char, ...);
     pub fn declare_out_varying(gl_info: *const wined3d_gl_info, buffer: *mut wined3d_string_buffer, flat: BOOL, format: *const i8, ...);

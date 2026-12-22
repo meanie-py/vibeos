@@ -530,18 +530,23 @@ pub unsafe extern "system" fn NtReplyWaitReceivePortEx(
         }
     }
 
-    if !ReplyMessage.is_null() {
-        if (captured_reply_message.u1.s1.DataLength as ULONG
-            + core::mem::size_of::<PORT_MESSAGE>() as ULONG)
-            > captured_reply_message.u1.s1.TotalLength as ULONG
-        {
-            return STATUS_INVALID_PARAMETER;
-        }
-
+    // Preserve the probe order above. A timeout fault takes precedence
+    // over a malformed reply, and no user header is fetched twice.
+    let snapshot = if ReplyMessage.is_null() {
+        None
+    } else {
         if captured_reply_message.MessageId == 0 {
             return STATUS_INVALID_PARAMETER;
         }
-    }
+        match crate::incoming::Incoming::from_header(
+            ReplyMessage,
+            previous_mode,
+            captured_reply_message,
+        ) {
+            Ok(value) => Some(value),
+            Err(st) => return st,
+        }
+    };
 
     status = ObReferenceObjectByHandle(
         PortHandle,
@@ -555,15 +560,16 @@ pub unsafe extern "system" fn NtReplyWaitReceivePortEx(
         return status;
     }
 
-    if !ReplyMessage.is_null() {
-        if (captured_reply_message.u1.s1.TotalLength as ULONG > (*port).MaxMessageLength as ULONG)
-            || ((captured_reply_message.u1.s1.TotalLength as ULONG)
-                <= captured_reply_message.u1.s1.DataLength as ULONG)
-        {
+    let reply = match snapshot
+        .map(|s| s.bind((*port).MaxMessageLength as u32))
+        .transpose()
+    {
+        Ok(value) => value,
+        Err(st) => {
             ObDereferenceObject(port as PVOID);
-            return STATUS_PORT_MESSAGE_TOO_LONG;
+            return st;
         }
-    }
+    };
 
     if ((*port).Flags & LPCP_PORT_TYPE_MASK) != LPCP_CLIENT_PORT {
         if (*port).ConnectionPort == port {
@@ -588,7 +594,7 @@ pub unsafe extern "system" fn NtReplyWaitReceivePortEx(
         receive_port = port;
     }
 
-    if !ReplyMessage.is_null() {
+    if let Some(reply) = reply {
         status = PsLookupProcessThreadByCid(
             core::ptr::addr_of_mut!(captured_reply_message.__bindgen_anon_1.ClientId),
             core::ptr::null_mut(),
@@ -629,27 +635,17 @@ pub unsafe extern "system" fn NtReplyWaitReceivePortEx(
             return STATUS_REPLY_MESSAGE_MISMATCH;
         }
 
-        // FAULT-PROTECTED: reply.c:538-556. Same shape as the NtReplyPort site
-        // above and NOT the same cleanup -- this handler additionally drops
-        // connection_port, CONDITIONALLY, before the other two. Copied from the
-        // C rather than assumed symmetric with its neighbour.
-        {
-            let st = LpcpMoveMessageChecked(
-                core::ptr::addr_of_mut!((*message).Request),
-                core::ptr::addr_of_mut!(captured_reply_message),
-                (ReplyMessage as usize + core::mem::size_of::<PORT_MESSAGE>()) as PVOID,
-                LPC_REPLY,
-                core::ptr::null_mut(),
-            );
-            if st < 0 {
-                LpcpFreeToPortZone(message, LPCP_LOCK_HELD | LPCP_LOCK_RELEASE);
-                if !connection_port.is_null() {
-                    ObDereferenceObject(connection_port as PVOID);
-                }
-                ObDereferenceObject(wakeup_thread as PVOID);
-                ObDereferenceObject(port as PVOID);
-                return st;
+        // The fresh zone message is private until the payload has been
+        // copied and its padding cleared. This path also owns the optional
+        // connection port. Preserve the native locked failure cleanup.
+        if let Err(st) = reply.write(message, LPC_REPLY, core::ptr::null_mut()) {
+            LpcpFreeToPortZone(message, LPCP_LOCK_HELD | LPCP_LOCK_RELEASE);
+            if !connection_port.is_null() {
+                ObDereferenceObject(connection_port as PVOID);
             }
+            ObDereferenceObject(wakeup_thread as PVOID);
+            ObDereferenceObject(port as PVOID);
+            return st;
         }
 
         ObReferenceObject(wakeup_thread as PVOID);

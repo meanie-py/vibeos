@@ -8,6 +8,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 from collections.abc import Callable
 from pathlib import Path
 
@@ -16,6 +17,122 @@ from tools.source_walk import source_files
 from . import hostjobs
 
 SENTINEL = "VIBEOS_LINT"
+
+# Waiting on another process's linter build: name it after this long, give up after this long
+# (below pytest's 600 s timeout, so the failure says who held it).
+LOCK_REPORT_S = 60.0
+LOCK_GIVE_UP_S = 480.0
+
+
+def lock_holders(path: Path) -> list[str]:
+    """`pid command` of each process holding a lock on `path`, from /proc/locks."""
+    try:
+        st = path.stat()
+        rows = Path("/proc/locks").read_text().splitlines()
+    except OSError:
+        return []
+    want = f"{os.major(st.st_dev):02x}:{os.minor(st.st_dev):02x}:{st.st_ino}"
+    held = []
+    for row in rows:
+        fields = row.split()
+        if "->" in fields:  # a waiter, not a holder
+            continue
+        if len(fields) >= 6 and fields[5] == want:
+            pid = fields[4]
+            try:
+                cmd = (
+                    Path(f"/proc/{pid}/cmdline").read_bytes().replace(b"\0", b" ").decode().strip()
+                )
+            except OSError:
+                cmd = "?"
+            held.append(f"{pid} {cmd[:300]}")
+    return held
+
+
+def lock_exclusive(lock, path: Path) -> None:
+    """flock(LOCK_EX) that names its holder after LOCK_REPORT_S and fails loud at LOCK_GIVE_UP_S."""
+    start = time.monotonic()
+    reported = False
+    while True:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return
+        except BlockingIOError:
+            pass
+        waited = time.monotonic() - start
+        if waited >= LOCK_GIVE_UP_S:
+            raise RuntimeError(
+                f"vibeos-lint: waited {waited:.0f} s for {path}; held by: "
+                f"{'; '.join(lock_holders(path)) or 'unknown'}"
+            )
+        if waited >= LOCK_REPORT_S and not reported:
+            reported = True
+            print(
+                f"[rustlints] waiting {waited:.0f} s for {path}; held by: "
+                f"{'; '.join(lock_holders(path)) or 'unknown'}",
+                file=sys.stderr,
+                flush=True,
+            )
+        time.sleep(0.5)
+
+
+def lint_store() -> Path | None:
+    """The host's built vibeos-lint binaries by source fingerprint (cli_check.rs lint_store):
+    `VIBEOS_LINT_BIN_STORE`, else ~/.cache/vibeos/lint-bin; `0` turns it off."""
+    v = os.environ.get("VIBEOS_LINT_BIN_STORE")
+    if v == "0":
+        return None
+    if v:
+        return Path(v)
+    home = os.environ.get("HOME")
+    return Path(home) / ".cache/vibeos/lint-bin" if home else None
+
+
+def store_fetch(store: Path, key: str, target: Path) -> bool:
+    """Copy the stored binary for `key` to `target` (cli_check.rs lint_store_fetch)."""
+    entry = store / key
+    if not entry.exists():
+        return False
+    try:
+        want = (entry / "vibeos-lint.sha256").read_text().strip()
+    except OSError as e:
+        raise RuntimeError(f"vibeos-lint store entry {entry} has no digest ({e}); delete it") from e
+    data = (entry / "vibeos-lint").read_bytes()
+    if hashlib.sha256(data).hexdigest() != want:
+        raise RuntimeError(f"vibeos-lint store entry {entry} does not match its digest; delete it")
+    temporary = target.with_suffix(f".{os.getpid()}.tmp")
+    try:
+        temporary.write_bytes(data)
+        temporary.chmod(0o755)
+        temporary.replace(target)
+    finally:
+        temporary.unlink(missing_ok=True)
+    os.utime(entry / "vibeos-lint.sha256")  # most recently used
+    return True
+
+
+def store_publish(store: Path, key: str, built: Path) -> None:
+    """Store `built` under `key`, whole or not at all (cli_check.rs lint_store_publish; the
+    Rust side keeps the store to its size)."""
+    store.mkdir(parents=True, exist_ok=True)
+    entry = store / key
+    if entry.exists():
+        return
+    staging = store / f".{key}.{os.getpid()}.py.tmp"
+    try:
+        staging.mkdir()
+        data = built.read_bytes()
+        (staging / "vibeos-lint").write_bytes(data)
+        (staging / "vibeos-lint.sha256").write_text(hashlib.sha256(data).hexdigest())
+        try:
+            staging.rename(entry)
+        except OSError:
+            pass  # another worktree published it first
+    finally:
+        if staging.exists():
+            for f in staging.iterdir():
+                f.unlink()
+            staging.rmdir()
 
 
 def ensure(repo: Path) -> Path:
@@ -48,9 +165,13 @@ def ensure(repo: Path) -> Path:
 
     stamp = target.with_suffix(".sha256")
     with target.with_suffix(".lock").open("w") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+        lock_exclusive(lock, target.with_suffix(".lock"))
         key = fingerprint()
         if target.is_file() and stamp.is_file() and stamp.read_text() == key:
+            return target
+        store = lint_store()
+        if store is not None and store_fetch(store, key, target):
+            stamp.write_text(key)
             return target
         env = {
             k: v
@@ -100,6 +221,8 @@ def ensure(repo: Path) -> Path:
             stamp.write_text(key)
         finally:
             temporary.unlink(missing_ok=True)
+        if store is not None:
+            store_publish(store, key, target)
     return target
 
 

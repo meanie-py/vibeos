@@ -883,8 +883,8 @@ fn main() {
 
 unsafe fn run() {
     // ---- pure readers ----
-    check_int("strlen", false, |r| { let a = gen_str(r, 40); (strlen(a.as_ptr()) as i64, ref_strlen(a.as_ptr()) as i64, String::new()) });
-    check_int("strnlen", false, |r| { let a = gen_str(r, 40); let n = r.below(45); (strnlen(a.as_ptr(), n) as i64, ref_strnlen(a.as_ptr(), n) as i64, format!("n={n}")) });
+    check_int("strlen", false, |r| { let a = gen_str(r, 40); (strlen(a.as_ptr()) as isize as i64, ref_strlen(a.as_ptr()) as isize as i64, String::new()) });
+    check_int("strnlen", false, |r| { let a = gen_str(r, 40); let n = r.below(45); (strnlen(a.as_ptr(), n) as isize as i64, ref_strnlen(a.as_ptr(), n) as isize as i64, format!("n={n}")) });
     check_int("strcmp", false, |r| { let a = gen_str(r, 20); let b = if r.below(3) == 0 { a.clone() } else { gen_str(r, 20) };
         (strcmp(a.as_ptr(), b.as_ptr()) as i64, ref_strcmp(a.as_ptr(), b.as_ptr()) as i64, format!("{a:?} vs {b:?}")) });
     // strncmp ships TWO contracts (string.c `#if defined(_WIN64)`, with
@@ -910,9 +910,9 @@ unsafe fn run() {
     check_int("strstr", false, |r| { let h = gen_str(r, 30); let n = if r.below(2) == 0 && h.len() > 2 { let s = r.below(h.len() - 1); let e = s + r.below(h.len() - s); let mut v = h[s..e].to_vec(); v.push(0); v } else { gen_str(r, 6) };
         (off!(strstr(h.as_ptr(), n.as_ptr()), h), off!(ref_strstr(h.as_ptr(), n.as_ptr()), h), format!("{h:?} / {n:?}")) });
     check_int("strspn", false, |r| { let a = gen_str(r, 25); let b = gen_str(r, 8);
-        (strspn(a.as_ptr(), b.as_ptr()) as i64, ref_strspn(a.as_ptr(), b.as_ptr()) as i64, format!("{a:?} / {b:?}")) });
+        (strspn(a.as_ptr(), b.as_ptr()) as isize as i64, ref_strspn(a.as_ptr(), b.as_ptr()) as isize as i64, format!("{a:?} / {b:?}")) });
     check_int("strcspn", false, |r| { let a = gen_str(r, 25); let b = gen_str(r, 8);
-        (strcspn(a.as_ptr(), b.as_ptr()) as i64, ref_strcspn(a.as_ptr(), b.as_ptr()) as i64, format!("{a:?} / {b:?}")) });
+        (strcspn(a.as_ptr(), b.as_ptr()) as isize as i64, ref_strcspn(a.as_ptr(), b.as_ptr()) as isize as i64, format!("{a:?} / {b:?}")) });
     check_int("strpbrk", false, |r| { let a = gen_str(r, 25); let b = gen_str(r, 8);
         (off!(strpbrk(a.as_ptr(), b.as_ptr()), a), off!(ref_strpbrk(a.as_ptr(), b.as_ptr()), a), format!("{a:?} / {b:?}")) });
     check_int("memcmp", false, |r| { let a = gen_str(r, 25); let mut b = a.clone(); if r.below(2) == 0 && !b.is_empty() { let i = r.below(b.len()); b[i] = b[i].wrapping_add(1); } let n = r.below(a.len() + 1);
@@ -1117,7 +1117,7 @@ unsafe fn run() {
     } }
 
     check_int("wcslen", false, |r| { let a = gen_wstr(r, 40);
-        (wcslen(a.as_ptr()) as i64, ref_wcslen(a.as_ptr()) as i64, format!("{a:04x?}")) });
+        (wcslen(a.as_ptr()) as isize as i64, ref_wcslen(a.as_ptr()) as isize as i64, format!("{a:04x?}")) });
     check_int("wcscmp", false, |r| { let a = gen_wstr(r, 20); let b = if r.below(3) == 0 { a.clone() } else { gen_wstr(r, 20) };
         (wcscmp(a.as_ptr(), b.as_ptr()) as i64, ref_wcscmp(a.as_ptr(), b.as_ptr()) as i64, format!("{a:04x?} vs {b:04x?}")) });
     check_int("wcsncmp", false, |r| { let a = gen_wstr(r, 20); let b = if r.below(3) == 0 { a.clone() } else { gen_wstr(r, 20) }; let n = r.below(22);
@@ -1130,9 +1130,9 @@ unsafe fn run() {
         let n = if r.below(2) == 0 && h.len() > 2 { let s = r.below(h.len() - 1); let e = s + r.below(h.len() - s); let mut v = h[s..e].to_vec(); v.push(0); v } else { gen_wstr(r, 6) };
         (woff!(wcsstr(h.as_ptr(), n.as_ptr()), h), woff!(ref_wcsstr(h.as_ptr(), n.as_ptr()), h), format!("{h:04x?} / {n:04x?}")) });
     check_int("wcsspn", false, |r| { let a = gen_wstr(r, 25); let b = gen_wstr(r, 8);
-        (wcsspn(a.as_ptr(), b.as_ptr()) as i64, ref_wcsspn(a.as_ptr(), b.as_ptr()) as i64, format!("{a:04x?} / {b:04x?}")) });
+        (wcsspn(a.as_ptr(), b.as_ptr()) as isize as i64, ref_wcsspn(a.as_ptr(), b.as_ptr()) as isize as i64, format!("{a:04x?} / {b:04x?}")) });
     check_int("wcscspn", false, |r| { let a = gen_wstr(r, 25); let b = gen_wstr(r, 8);
-        (wcscspn(a.as_ptr(), b.as_ptr()) as i64, ref_wcscspn(a.as_ptr(), b.as_ptr()) as i64, format!("{a:04x?} / {b:04x?}")) });
+        (wcscspn(a.as_ptr(), b.as_ptr()) as isize as i64, ref_wcscspn(a.as_ptr(), b.as_ptr()) as isize as i64, format!("{a:04x?} / {b:04x?}")) });
     check_int("wcspbrk", false, |r| { let a = gen_wstr(r, 25); let b = gen_wstr(r, 8);
         (woff!(wcspbrk(a.as_ptr(), b.as_ptr()), a), woff!(ref_wcspbrk(a.as_ptr(), b.as_ptr()), a), format!("{a:04x?} / {b:04x?}")) });
 
@@ -1249,7 +1249,7 @@ unsafe fn run() {
 
     // ───────── WAVE 5a: the plumbing-free leftovers ─────────
     check_int("__strncnt", false, |r| { let a = gen_str(r, 40); let n = r.below(45);
-        (__strncnt(a.as_ptr(), n) as i64, ref___strncnt(a.as_ptr(), n) as i64, format!("n={n} {a:?}")) });
+        (__strncnt(a.as_ptr(), n) as isize as i64, ref___strncnt(a.as_ptr(), n) as isize as i64, format!("n={n} {a:?}")) });
     check_buf("_swab", |r| {
         // odd `len` on purpose: msvcrt drops the trailing byte (len >>= 1).
         let s = gen_str(r, 24);
@@ -1452,7 +1452,7 @@ unsafe fn run() {
     });
     check_int("wcsnlen", false, |r| {
         let s = gen_wstr(r, 30); let m = r.below(34);
-        (wcsnlen(s.as_ptr(), m) as i64, ref_wcsnlen(s.as_ptr(), m) as i64, format!("m={m}"))
+        (wcsnlen(s.as_ptr(), m) as isize as i64, ref_wcsnlen(s.as_ptr(), m) as isize as i64, format!("m={m}"))
     });
 
     // Tokenizers: drive a FULL tokenisation loop, not one call — the contract is
@@ -1736,8 +1736,8 @@ unsafe fn run() {
                 let src = gen_str(r, 20);
                 let len = r.below(40);
                 let (mut d1, mut d2) = (vec![0xAAu8; 64], vec![0xAAu8; 64]);
-                let g = Effects::subject(|| strxfrm(d1.as_mut_ptr(), src.as_ptr(), len) as i64);
-                let w = Effects::reference(|| ref_strxfrm(d2.as_mut_ptr(), src.as_ptr(), len) as i64);
+                let g = Effects::subject(|| strxfrm(d1.as_mut_ptr(), src.as_ptr(), len) as isize as i64);
+                let w = Effects::reference(|| ref_strxfrm(d2.as_mut_ptr(), src.as_ptr(), len) as isize as i64);
                 (d1, g, d2, w, format!("len={len} src={src:?}"))
             });
             check_effects(concat!("wcscoll", $suffix), |r| {
@@ -1770,8 +1770,8 @@ unsafe fn run() {
                 let src = gen_wstr(r, 20);
                 let len = r.below(40);
                 let (mut d1, mut d2) = (vec![0xAAAAu16; 64], vec![0xAAAAu16; 64]);
-                let g = Effects::subject(|| wcsxfrm(d1.as_mut_ptr(), src.as_ptr(), len) as i64);
-                let w = Effects::reference(|| ref_wcsxfrm(d2.as_mut_ptr(), src.as_ptr(), len) as i64);
+                let g = Effects::subject(|| wcsxfrm(d1.as_mut_ptr(), src.as_ptr(), len) as isize as i64);
+                let w = Effects::reference(|| ref_wcsxfrm(d2.as_mut_ptr(), src.as_ptr(), len) as isize as i64);
                 (d1, g, d2, w, format!("len={len} slen={}", src.len()-1))
             });
         };

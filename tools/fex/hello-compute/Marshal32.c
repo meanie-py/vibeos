@@ -126,6 +126,9 @@
 #define M32_FAIL_SACC_BADH    0xBB0E /* an invalid AcceptHandle was not reported as one */
 #define M32_FAIL_GETCFG       0xBB0F /* IOCTL_CDROM_GET_CONFIGURATION refused the caller's input layout */
 #define M32_FAIL_MARKH        0xBB10 /* fastfat FSCTL_MARK_HANDLE refused the caller's input layout */
+#define M32_FAIL_TIMERCB      0xBB11 /* DispatchMessage ran a WM_TIMER callback win32k never registered, or not the real one */
+#define M32_FAIL_IMGTAIL      0xBB12 /* an image page held non-zero bytes past its section's raw data */
+#define M32_FAIL_IMGTRUNC     0xBB13 /* an image whose raw data runs past end of file did not read as its bytes, then zeros */
 #define M32_PASS              0x600D
 
 static void Report(const char *msg)
@@ -1452,23 +1455,30 @@ typedef struct
 } M32_MARK_HANDLE_INFO;
 #define M32_FSCTL_MARK_HANDLE 0x900FC /* CTL_CODE(FILE_DEVICE_FILE_SYSTEM, 63, METHOD_BUFFERED, FILE_ANY_ACCESS) */
 
-static int CheckFatMarkHandle(void)
+/* The drive letter of a FAT volume (the livecd's own volume is read-only), or 0 */
+static char FatDrive(void)
 {
-    char root[] = "C:\\", fs[16], path[] = "C:\\m32mark.tmp";
-    M32_MARK_HANDLE_INFO in;
-    DWORD got = 0, err;
-    HANDLE h;
-    char d;
+    char root[] = "C:\\", fs[16];
 
-    for (d = 'C'; d <= 'Z'; d++)
+    for (; root[0] <= 'Z'; root[0]++)
     {
-        root[0] = d;
         fs[0] = 0;
         if (GetVolumeInformationA(root, NULL, 0, NULL, NULL, NULL, fs, sizeof(fs)) &&
             fs[0] == 'F' && fs[1] == 'A' && fs[2] == 'T')
-            break;
+            return root[0];
     }
-    if (d > 'Z')
+    return 0;
+}
+
+static int CheckFatMarkHandle(void)
+{
+    char path[] = "C:\\m32mark.tmp";
+    M32_MARK_HANDLE_INFO in;
+    DWORD got = 0, err;
+    HANDLE h;
+    char d = FatDrive();
+
+    if (!d)
     {
         Report("[marshal32] markhandle: no FAT volume, skipped\n");
         return 0;
@@ -1493,6 +1503,242 @@ static int CheckFatMarkHandle(void)
     }
     CloseHandle(h);
     ReportHex("[marshal32] markhandle: input bytes accepted", (DWORD)sizeof(in));
+    return 0;
+}
+
+/*
+ * NtUserValidateTimerCallback: DispatchMessage asks win32k whether a WM_TIMER's lParam is a
+ * TIMERPROC this thread registered, and calls it only then. With no WoW64 marshaller the call
+ * failed with STATUS_INVALID_SYSTEM_SERVICE, which user32 read as a nonzero BOOL ("valid"), so
+ * a 32-bit DispatchMessage would call any lParam. A real SetTimer callback must still fire and
+ * a forged WM_TIMER must not run its lParam.
+ */
+static volatile LONG M32TimerFired, M32ForgedRan;
+
+static VOID CALLBACK M32TimerProc(HWND h, UINT m, UINT_PTR id, DWORD t)
+{
+    (void)h; (void)m; (void)id; (void)t;
+    M32TimerFired++;
+}
+
+static VOID CALLBACK M32ForgedProc(HWND h, UINT m, UINT_PTR id, DWORD t)
+{
+    (void)h; (void)m; (void)id; (void)t;
+    M32ForgedRan++;
+}
+
+static int CheckTimerCallbackValidation(void)
+{
+    MSG msg;
+    UINT_PTR id = SetTimer(NULL, 0, 10, M32TimerProc);
+    DWORD start = GetTickCount();
+
+    if (!id)
+    {
+        ReportHex("[marshal32] FAIL: SetTimer error", GetLastError());
+        return M32_FAIL_TIMERCB;
+    }
+    while (!M32TimerFired && GetTickCount() - start < 5000)
+    {
+        if (PeekMessageA(&msg, NULL, 0, 0, PM_REMOVE))
+            DispatchMessageA(&msg);
+        else
+            Sleep(5);
+    }
+    KillTimer(NULL, id);
+    if (!M32TimerFired)
+    {
+        Report("[marshal32] FAIL: a registered TIMERPROC never ran through DispatchMessage\n");
+        return M32_FAIL_TIMERCB;
+    }
+    msg.hwnd = NULL;
+    msg.message = WM_TIMER;
+    msg.wParam = 0x4d33;
+    msg.lParam = (LPARAM)M32ForgedProc;
+    msg.time = GetTickCount();
+    msg.pt.x = msg.pt.y = 0;
+    DispatchMessageA(&msg);
+    if (M32ForgedRan)
+    {
+        Report("[marshal32] FAIL: DispatchMessage ran a forged WM_TIMER's unregistered lParam\n");
+        return M32_FAIL_TIMERCB;
+    }
+    ReportHex("[marshal32] timercb: registered callback ran, forged one refused; ticks", M32TimerFired);
+    return 0;
+}
+
+/*
+ * An image section's raw data usually ends mid-page; the rest of that page must read as
+ * zeros (Windows guarantees it, and the kernel pages images into zeroed frames). Map this
+ * EXE a second time, as an image the loader never touches (its own writes went to private
+ * copies), and check every such tail. Not a system DLL: the arm64 FEX media stages only the
+ * DLLs its guests import.
+ */
+static int CheckImageSectionTails(void)
+{
+    char self[MAX_PATH];
+    const BYTE *base;
+    const IMAGE_NT_HEADERS *nt;
+    const IMAGE_SECTION_HEADER *sec;
+    HANDLE h, map;
+    DWORD i, j, checked = 0;
+
+    h = GetModuleFileNameA(NULL, self, MAX_PATH)
+        ? CreateFileA(self, GENERIC_READ | GENERIC_EXECUTE, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL)
+        : INVALID_HANDLE_VALUE;
+    map = h == INVALID_HANDLE_VALUE ? NULL
+          : CreateFileMappingA(h, NULL, PAGE_READONLY | SEC_IMAGE, 0, 0, NULL);
+    base = map ? MapViewOfFile(map, FILE_MAP_READ, 0, 0, 0) : NULL;
+    if (!base)
+    {
+        ReportHex("[marshal32] FAIL: imgtail mapping this EXE, error", GetLastError());
+        return M32_FAIL_IMGTAIL;
+    }
+    nt = (const IMAGE_NT_HEADERS *)(base + ((const IMAGE_DOS_HEADER *)base)->e_lfanew);
+    sec = IMAGE_FIRST_SECTION(nt);
+    for (i = 0; i < nt->FileHeader.NumberOfSections; i++)
+    {
+        DWORD raw = sec[i].SizeOfRawData, end = (raw + 0xFFF) & ~0xFFFu;
+        if (raw == 0 || (raw & 0xFFF) == 0)
+            continue;
+        for (j = raw; j < end; j++)
+        {
+            if (base[sec[i].VirtualAddress + j])
+            {
+                ReportHex("[marshal32] FAIL: non-zero byte past raw data at section rva", sec[i].VirtualAddress);
+                ReportHex("[marshal32]   offset in section", j);
+                return M32_FAIL_IMGTAIL;
+            }
+        }
+        checked++;
+    }
+    UnmapViewOfFile(base);
+    CloseHandle(map);
+    CloseHandle(h);
+    if (!checked)
+    {
+        Report("[marshal32] FAIL: this EXE has no section whose raw data ends mid-page\n");
+        return M32_FAIL_IMGTAIL;
+    }
+    ReportHex("[marshal32] imgtail: zero past raw data; sections checked", checked);
+    return 0;
+}
+
+/*
+ * An image whose last section claims more raw data than the file holds. Map copies of this
+ * EXE cut inside that section and at its start: the page-in read then straddles the end of
+ * file, or begins at it. Both must give the bytes the file has and zeros after them.
+ * Needs a writable volume; skipped without one.
+ */
+static int CheckTruncatedImage(void)
+{
+    static const char *const cut_name[2] = { "inside the last section", "at the last section" };
+    char self[MAX_PATH], path[] = "C:\\m32trunc.exe";
+    const IMAGE_NT_HEADERS *nt;
+    const IMAGE_SECTION_HEADER *sec, *last = NULL;
+    BYTE *file, *seen;
+    DWORD size, got, i, j, span, vspan;
+    SIZE_T copied;
+    HANDLE h, map;
+    void *view;
+    int rc = M32_FAIL_IMGTRUNC;
+
+    path[0] = FatDrive();
+    if (!path[0])
+    {
+        Report("[marshal32] imgtrunc: no FAT volume, skipped\n");
+        return 0;
+    }
+    if (!GetModuleFileNameA(NULL, self, MAX_PATH))
+    {
+        ReportHex("[marshal32] FAIL: imgtrunc: own path, error", GetLastError());
+        return rc;
+    }
+    h = CreateFileA(self, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+    size = h == INVALID_HANDLE_VALUE ? 0 : GetFileSize(h, NULL);
+    file = VirtualAlloc(NULL, size + 0x1000, MEM_COMMIT, PAGE_READWRITE);
+    if (h == INVALID_HANDLE_VALUE || !file || !ReadFile(h, file, size, &got, NULL) || got != size)
+    {
+        ReportHex("[marshal32] FAIL: imgtrunc reading this EXE, error", GetLastError());
+        return rc;
+    }
+    CloseHandle(h);
+
+    nt = (const IMAGE_NT_HEADERS *)(file + ((const IMAGE_DOS_HEADER *)file)->e_lfanew);
+    sec = IMAGE_FIRST_SECTION(nt);
+    for (i = 0; i < nt->FileHeader.NumberOfSections; i++)
+        if (sec[i].SizeOfRawData && (!last || sec[i].PointerToRawData > last->PointerToRawData))
+            last = &sec[i];
+    if (!last)
+    {
+        Report("[marshal32] FAIL: imgtrunc: no section with raw data\n");
+        return rc;
+    }
+    span = (last->SizeOfRawData + 0xFFF) & ~0xFFFu;
+    vspan = (last->Misc.VirtualSize + 0xFFF) & ~0xFFFu;
+    if (vspan && vspan < span)
+        span = vspan;
+    seen = VirtualAlloc(NULL, span, MEM_COMMIT, PAGE_READWRITE);
+    if (!seen)
+        return rc;
+
+    for (i = 0; i < 2; i++)
+    {
+        /* odd on purpose: end of file inside a disk sector */
+        DWORD held = i == 0 ? last->SizeOfRawData / 2 - 3 : 0;
+
+        h = CreateFileA(path, GENERIC_READ | GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
+        if (h == INVALID_HANDLE_VALUE && i == 0)
+        {
+            /* the arm64 FEX media's only FAT volume is write-protected */
+            ReportHex("[marshal32] imgtrunc: cannot create a file on the FAT volume, skipped; error",
+                      GetLastError());
+            VirtualFree(seen, 0, MEM_RELEASE);
+            VirtualFree(file, 0, MEM_RELEASE);
+            return 0;
+        }
+        if (h == INVALID_HANDLE_VALUE ||
+            !WriteFile(h, file, last->PointerToRawData + held, &got, NULL) || !FlushFileBuffers(h))
+        {
+            ReportHex("[marshal32] FAIL: imgtrunc writing the copy, error", GetLastError());
+            return rc;
+        }
+        CloseHandle(h);
+        h = CreateFileA(path, GENERIC_READ | GENERIC_EXECUTE, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+        map = h == INVALID_HANDLE_VALUE ? NULL
+              : CreateFileMappingA(h, NULL, PAGE_READONLY | SEC_IMAGE, 0, 0, NULL);
+        view = map ? MapViewOfFile(map, FILE_MAP_READ, 0, 0, 0) : NULL;
+        if (!view)
+        {
+            ReportHex("[marshal32] FAIL: imgtrunc mapping the copy, error", GetLastError());
+            Report(cut_name[i]);
+            return rc;
+        }
+        copied = 0;
+        if (!ReadProcessMemory(GetCurrentProcess(), (const BYTE *)view + last->VirtualAddress, seen, span, &copied) ||
+            copied != span)
+        {
+            ReportHex("[marshal32] FAIL: imgtrunc: page past end of file is unreadable, error", GetLastError());
+            Report(cut_name[i]);
+            return rc;
+        }
+        for (j = 0; j < span; j++)
+        {
+            if (seen[j] != (j < held ? file[last->PointerToRawData + j] : 0))
+            {
+                ReportHex("[marshal32] FAIL: imgtrunc: wrong byte at section offset", j);
+                Report(cut_name[i]);
+                return rc;
+            }
+        }
+        UnmapViewOfFile(view);
+        CloseHandle(map);
+        CloseHandle(h);
+        DeleteFileA(path);
+        ReportHex("[marshal32] imgtrunc: bytes then zeros; bytes of the section in the file", held);
+    }
+    VirtualFree(seen, 0, MEM_RELEASE);
+    VirtualFree(file, 0, MEM_RELEASE);
     return 0;
 }
 
@@ -1608,9 +1854,18 @@ int start(void) /* i386 symbol _start (-e _start); x64 symbol start (-e start) *
     rc = CheckFatMarkHandle();
     if (rc) ExitProcess(rc);
 
+    rc = CheckTimerCallbackValidation();
+    if (rc) ExitProcess(rc);
+
+    rc = CheckImageSectionTails();
+    if (rc) ExitProcess(rc);
+
+    rc = CheckTruncatedImage();
+    if (rc) ExitProcess(rc);
+
     Report("[marshal32] PASS: TBI + IOCP + monitors + out-cells + reg-names "
            "+ wow64-flags + cbSize + last-error + reg-redirect + select "
-           "+ sendto + superaccept + getconfig + markhandle all verified\n");
+           "+ sendto + superaccept + getconfig + markhandle + timercb + imgtail + imgtrunc all verified\n");
     ExitProcess(M32_PASS);
     return 0;
 }

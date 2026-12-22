@@ -1,6 +1,23 @@
 use crate::prelude::*;
 use ntdll_sys::seh::rpc_try;
 use core::ffi::c_void;
+use crate::service_wow64::{
+    narrow, scm_wow64, Record, ENUM_SERVICE_STATUS, ENUM_SERVICE_STATUS_PROCESS, QUERY_SERVICE_CONFIG,
+    QUERY_SERVICE_LOCK_STATUS, SERVICE_DESCRIPTION, SERVICE_FAILURE_ACTIONS,
+};
+
+/// Narrow a successful reply in place (see service/wow64.rs); false if it does not fit.
+fn narrow_reply(buf: &mut [u8], count: DWORD, rec: Option<&Record>) -> bool {
+    rec.map_or(true, |r| narrow(buf, count as usize, r))
+}
+
+fn config2_record(level: DWORD) -> Option<&'static Record> {
+    match level {
+        SERVICE_CONFIG_DESCRIPTION => Some(&SERVICE_DESCRIPTION),
+        SERVICE_CONFIG_FAILURE_ACTIONS => Some(&SERVICE_FAILURE_ACTIONS),
+        _ => None,
+    }
+}
 
 // w! — NUL-terminated UTF-16 array from an ASCII literal (2-aligned 'static;
 // a b"...\0" byte string cast to *const u16 is both ANSI-not-wide and
@@ -764,6 +781,19 @@ pub unsafe extern "system" fn EnumDependentServicesA(
         pcbBytesNeeded,
         lpServicesReturned,
     )).unwrap_or_else(|code| ScmRpcStatusToWinError(code as _) as _);
+    // A WoW64 client's reply is in services.exe's 64-bit layout (service/wow64.rs).
+    let dwError = if scm_wow64()
+        && (dwError == ERROR_SUCCESS || dwError == ERROR_MORE_DATA)
+        && !narrow_reply(
+            core::slice::from_raw_parts_mut(lpStatusPtr as *mut u8, dwBufferSize as usize),
+            *lpServicesReturned,
+            Some(&ENUM_SERVICE_STATUS),
+        )
+    {
+        ERROR_INVALID_DATA
+    } else {
+        dwError
+    };
 
     if dwError == ERROR_SUCCESS || dwError == ERROR_MORE_DATA {
         let mut lpStatusPtr = lpServices;
@@ -831,6 +861,19 @@ pub unsafe extern "system" fn EnumDependentServicesW(
         pcbBytesNeeded,
         lpServicesReturned,
     )).unwrap_or_else(|code| ScmRpcStatusToWinError(code as _) as _);
+    // A WoW64 client's reply is in services.exe's 64-bit layout (service/wow64.rs).
+    let dwError = if scm_wow64()
+        && (dwError == ERROR_SUCCESS || dwError == ERROR_MORE_DATA)
+        && !narrow_reply(
+            core::slice::from_raw_parts_mut(lpStatusPtr as *mut u8, dwBufferSize as usize),
+            *lpServicesReturned,
+            Some(&ENUM_SERVICE_STATUS),
+        )
+    {
+        ERROR_INVALID_DATA
+    } else {
+        dwError
+    };
 
     if dwError == ERROR_SUCCESS || dwError == ERROR_MORE_DATA {
         let mut lpStatusPtr = lpServices;
@@ -919,6 +962,19 @@ pub unsafe extern "system" fn EnumServiceGroupW(
             lpGroup,
         );
     }
+    // A WoW64 client's reply is in services.exe's 64-bit layout (service/wow64.rs).
+    let dwError = if scm_wow64()
+        && (dwError == ERROR_SUCCESS || dwError == ERROR_MORE_DATA)
+        && !narrow_reply(
+            core::slice::from_raw_parts_mut(lpStatusPtr as *mut u8, dwBufferSize as usize),
+            *lpServicesReturned,
+            Some(&ENUM_SERVICE_STATUS),
+        )
+    {
+        ERROR_INVALID_DATA
+    } else {
+        dwError
+    };
 
     if dwError == ERROR_SUCCESS || dwError == ERROR_MORE_DATA {
         dwCount = 0;
@@ -1005,6 +1061,19 @@ pub unsafe extern "system" fn EnumServicesStatusA(
         lpServicesReturned,
         lpResumeHandle,
     )).unwrap_or_else(|code| ScmRpcStatusToWinError(code as _) as _);
+    // A WoW64 client's reply is in services.exe's 64-bit layout (service/wow64.rs).
+    let dwError = if scm_wow64()
+        && (dwError == ERROR_SUCCESS || dwError == ERROR_MORE_DATA)
+        && !narrow_reply(
+            core::slice::from_raw_parts_mut(lpStatusPtr as *mut u8, dwBufferSize as usize),
+            *lpServicesReturned,
+            Some(&ENUM_SERVICE_STATUS),
+        )
+    {
+        ERROR_INVALID_DATA
+    } else {
+        dwError
+    };
 
     if dwError == ERROR_SUCCESS || dwError == ERROR_MORE_DATA {
         dwCount = 0;
@@ -1097,6 +1166,19 @@ pub unsafe extern "system" fn EnumServicesStatusW(
         lpServicesReturned,
         lpResumeHandle,
     )).unwrap_or_else(|code| ScmRpcStatusToWinError(code as _) as _);
+    // A WoW64 client's reply is in services.exe's 64-bit layout (service/wow64.rs).
+    let dwError = if scm_wow64()
+        && (dwError == ERROR_SUCCESS || dwError == ERROR_MORE_DATA)
+        && !narrow_reply(
+            core::slice::from_raw_parts_mut(lpStatusPtr as *mut u8, dwBufferSize as usize),
+            *lpServicesReturned,
+            Some(&ENUM_SERVICE_STATUS),
+        )
+    {
+        ERROR_INVALID_DATA
+    } else {
+        dwError
+    };
 
     if dwError == ERROR_SUCCESS || dwError == ERROR_MORE_DATA {
         let mut lpStatusPtr2 = lpStatusPtr;
@@ -1201,6 +1283,19 @@ pub unsafe extern "system" fn EnumServicesStatusExA(
         lpResumeHandle,
         pszGroupName as LPSTR,
     )).unwrap_or_else(|code| ScmRpcStatusToWinError(code as _) as _);
+    // A WoW64 client's reply is in services.exe's 64-bit layout (service/wow64.rs).
+    let dwError = if scm_wow64()
+        && (dwError == ERROR_SUCCESS || dwError == ERROR_MORE_DATA)
+        && !narrow_reply(
+            core::slice::from_raw_parts_mut(lpStatusPtr as *mut u8, dwBufferSize as usize),
+            *lpServicesReturned,
+            Some(&ENUM_SERVICE_STATUS_PROCESS),
+        )
+    {
+        ERROR_INVALID_DATA
+    } else {
+        dwError
+    };
 
     if dwError == ERROR_SUCCESS || dwError == ERROR_MORE_DATA {
         if InfoLevel == SC_ENUM_PROCESS_INFO {
@@ -1305,6 +1400,19 @@ pub unsafe extern "system" fn EnumServicesStatusExW(
         lpResumeHandle,
         pszGroupName as LPWSTR,
     )).unwrap_or_else(|code| ScmRpcStatusToWinError(code as _) as _);
+    // A WoW64 client's reply is in services.exe's 64-bit layout (service/wow64.rs).
+    let dwError = if scm_wow64()
+        && (dwError == ERROR_SUCCESS || dwError == ERROR_MORE_DATA)
+        && !narrow_reply(
+            core::slice::from_raw_parts_mut(lpStatusPtr as *mut u8, dwBufferSize as usize),
+            *lpServicesReturned,
+            Some(&ENUM_SERVICE_STATUS_PROCESS),
+        )
+    {
+        ERROR_INVALID_DATA
+    } else {
+        dwError
+    };
 
     if dwError == ERROR_SUCCESS || dwError == ERROR_MORE_DATA {
         if InfoLevel == SC_ENUM_PROCESS_INFO {
@@ -1752,6 +1860,19 @@ pub unsafe extern "system" fn QueryServiceConfigA(
         dwBufferSize,
         pcbBytesNeeded,
     )).unwrap_or_else(|code| ScmRpcStatusToWinError(code as _) as _);
+    // A WoW64 client's reply is in services.exe's 64-bit layout (service/wow64.rs).
+    let dwError = if scm_wow64()
+        && (dwError == ERROR_SUCCESS || dwError == ERROR_MORE_DATA)
+        && !narrow_reply(
+            core::slice::from_raw_parts_mut(lpConfigPtr as *mut u8, dwBufferSize as usize),
+            1,
+            Some(&QUERY_SERVICE_CONFIG),
+        )
+    {
+        ERROR_INVALID_DATA
+    } else {
+        dwError
+    };
 
     if dwError != ERROR_SUCCESS {
         SetLastError(dwError);
@@ -1814,6 +1935,19 @@ pub unsafe extern "system" fn QueryServiceConfigW(
         dwBufferSize,
         pcbBytesNeeded,
     )).unwrap_or_else(|code| ScmRpcStatusToWinError(code as _) as _);
+    // A WoW64 client's reply is in services.exe's 64-bit layout (service/wow64.rs).
+    let dwError = if scm_wow64()
+        && (dwError == ERROR_SUCCESS || dwError == ERROR_MORE_DATA)
+        && !narrow_reply(
+            core::slice::from_raw_parts_mut(lpConfigPtr as *mut u8, dwBufferSize as usize),
+            1,
+            Some(&QUERY_SERVICE_CONFIG),
+        )
+    {
+        ERROR_INVALID_DATA
+    } else {
+        dwError
+    };
 
     if dwError != ERROR_SUCCESS {
         SetLastError(dwError);
@@ -1913,6 +2047,19 @@ pub unsafe extern "system" fn QueryServiceConfig2A(
         dwBufferSize,
         pcbBytesNeeded,
     )).unwrap_or_else(|code| ScmRpcStatusToWinError(code as _) as _);
+    // A WoW64 client's reply is in services.exe's 64-bit layout (service/wow64.rs).
+    let dwError = if scm_wow64()
+        && (dwError == ERROR_SUCCESS || dwError == ERROR_MORE_DATA)
+        && !narrow_reply(
+            core::slice::from_raw_parts_mut(lpTempBuffer as *mut u8, dwBufferSize as usize),
+            1,
+            config2_record(dwInfoLevel),
+        )
+    {
+        ERROR_INVALID_DATA
+    } else {
+        dwError
+    };
 
     if dwError != ERROR_SUCCESS {
         TRACE!(
@@ -2032,6 +2179,19 @@ pub unsafe extern "system" fn QueryServiceConfig2W(
         dwBufferSize,
         pcbBytesNeeded,
     )).unwrap_or_else(|code| ScmRpcStatusToWinError(code as _) as _);
+    // A WoW64 client's reply is in services.exe's 64-bit layout (service/wow64.rs).
+    let dwError = if scm_wow64()
+        && (dwError == ERROR_SUCCESS || dwError == ERROR_MORE_DATA)
+        && !narrow_reply(
+            core::slice::from_raw_parts_mut(lpTempBuffer as *mut u8, dwBufferSize as usize),
+            1,
+            config2_record(dwInfoLevel),
+        )
+    {
+        ERROR_INVALID_DATA
+    } else {
+        dwError
+    };
 
     if dwError != ERROR_SUCCESS {
         TRACE!(
@@ -2114,6 +2274,19 @@ pub unsafe extern "system" fn QueryServiceLockStatusA(
         dwBufferSize,
         pcbBytesNeeded,
     )).unwrap_or_else(|code| ScmRpcStatusToWinError(code as _) as _);
+    // A WoW64 client's reply is in services.exe's 64-bit layout (service/wow64.rs).
+    let dwError = if scm_wow64()
+        && (dwError == ERROR_SUCCESS || dwError == ERROR_MORE_DATA)
+        && !narrow_reply(
+            core::slice::from_raw_parts_mut(lpStatusPtr as *mut u8, dwBufferSize as usize),
+            1,
+            Some(&QUERY_SERVICE_LOCK_STATUS),
+        )
+    {
+        ERROR_INVALID_DATA
+    } else {
+        dwError
+    };
 
     if dwError != ERROR_SUCCESS {
         SetLastError(dwError);
@@ -2156,6 +2329,19 @@ pub unsafe extern "system" fn QueryServiceLockStatusW(
         dwBufferSize,
         pcbBytesNeeded,
     )).unwrap_or_else(|code| ScmRpcStatusToWinError(code as _) as _);
+    // A WoW64 client's reply is in services.exe's 64-bit layout (service/wow64.rs).
+    let dwError = if scm_wow64()
+        && (dwError == ERROR_SUCCESS || dwError == ERROR_MORE_DATA)
+        && !narrow_reply(
+            core::slice::from_raw_parts_mut(lpStatusPtr as *mut u8, dwBufferSize as usize),
+            1,
+            Some(&QUERY_SERVICE_LOCK_STATUS),
+        )
+    {
+        ERROR_INVALID_DATA
+    } else {
+        dwError
+    };
 
     if dwError != ERROR_SUCCESS {
         SetLastError(dwError);

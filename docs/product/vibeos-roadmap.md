@@ -1367,45 +1367,51 @@ The committed home for open bugs (was: agent MEMORY.md, which other agents never
 Field-manual § pointers hold the full writeups. **Update on state change.**
 Each open entry ends with its owner, plan, next step and done-criterion.
 
-- **WoW64 CSR marshalling: BASESRV and USERSRV are still hand cases (OPEN, filed 2026-12-20 by
-  fex).** CONSRV now goes through a generated table (`wow64-rust/src/wow64/csr_layout.rs`, from
-  `tools/codegen csr-layout`; the `committed_drift` lint re-runs the generator against clang's
-  record layouts for both targets). Before that, a 32-bit console program got no console: the
-  1592-byte 32-bit `CONSRV_API_CONNECTINFO` reached a server expecting 1664 and every console API
-  crossed verbatim (appstorm32 `20261220-144946-6zfgbJ`). BASESRV's connect, CreateProcess and
-  CreateThread are still hand-widened in `wow64_manual.rs`, USERSRV has no rows, and an unknown
-  API still only logs `api xxxxxxxx has NO payload marshaller`.
-  **Owner:** fex. **Plan:** the CONSRV table, made generic over ServerId. **Next:** port the
-  BASESRV hand cases to rows, add the USERSRV rows, and turn the log into a failing test.
-  **Done when:** all three servers go through the table and no CSR API reaches a server unmarshalled.
+- **i386: services.exe dies of a loader-lock deadlock after `MmMdl` drains memory (OPEN, seen
+  once, filed 2026-12-21 by fex).** Conformance `20261221-093028-GvPhrQ` (`39310caa38a`, smp 2):
+  at 480 s, in the boot's only sweep, services.exe (pid 236) raised 0xC0000194
+  (`STATUS_POSSIBLE_DEADLOCK`) and csrss killed it. The snapshot rewind that breaks amd64's second
+  sweep can't be the cause, because this boot had no second sweep. Copy of the run:
+  `~/vibeos-rust-staging/tebswitch-hang/runs/` on the build host.
+  **The lock is ntdll's `LdrpLoaderLock`** (0x7E0E9044). The waiter, tid 0x488, was a thread
+  starting up: `KiUserApcDispatcher`, `LdrpInit`, `LdrpInitializeThread`,
+  `RtlEnterCriticalSection`. That is resolved against the ntdll whose code matches every logged
+  return address. **The owner, tid 0x5AC, is unknown:** nothing in the log says what it was doing.
+  Timing: the report takes two 150 s waits, so this one began near 180 s. `MmMdl` had just drained
+  physical memory (`[MM] prototype demand-zero fault out of pages`, 179.5 s; test end, 180.1 s), and
+  its kmtest_.exe then timed out. services.exe never finished dying: 24 of its threads exited after
+  the kill, but no `[PS] exit` line for pid 236 follows, so at least one thread is stuck in the
+  kernel. That it is 0x5AC is inference. `WrFreePage=1` in the census is the idle zero-page thread,
+  not a clue.
+  **Suspected cause (smp-bringup):** a thread committing memory holds its process's
+  `AddressCreationLock`, needs a page-table page while memory is exhausted, and waits for the
+  balancer without releasing the lock; the balancer's page-out can block on that same lock. The
+  lock half is reproduced (i386, one run each, branch `mm-balancer-lock`): a kmtest holds its own
+  process's lock with memory drained while the System process commits. 1 of 64 commits finished in
+  10 s without the fix (`20261221-165721-YuS2a1`), 64 of 64 with it (`20261221-170917-g4HceR`,
+  `d1adbe503d0`: the balancer skips a page whose lock is held). It does not recreate services.exe
+  hanging, so the cause of this crash stays suspected.
+  **Owner:** smp-bringup (cause and fix), fex (this entry). **Plan:** branch `mm-balancer-lock`.
+  **Next:** the kmtest on amd64, then the i386 runs. **Done when:** the fix has landed and 20
+  `MmMdl` runs on i386 leave services.exe alive.
 
-- **Console control events never reach a 32-bit app's handlers (OPEN, filed 2026-12-21 by fex).**
-  Ctrl+C, Ctrl+Break and close run the process's CtrlRoutine on a thread that csrss creates with
-  `CreateRemoteThread`. A WoW64 guest's CtrlRoutine is a 32-bit address, and a native thread
-  started there would crash, so wow64 withholds it (CSR field kind `CSR_CODE`; serial:
-  `withheld 2 guest code address(es)`). consrv keeps the routine that the process's native
-  kernel32 registered, which runs the default handler and ends the process: closing a 32-bit
-  console works, but `SetConsoleCtrlHandler` handlers in the guest never run. Related: each WoW64
-  console process connects to CONSRV twice, once from the native kernel32 (loaded on purpose,
-  `ntdll-rust/src/ldr/ldrinit.rs`, for `BaseThreadStartup`) and once from the guest's. A repeat
-  connect used to link the process into a second console's list. The first list then cycled, and
-  a WM_CLOSE spun csrss in `ConSrvConsoleProcessCtrlEvent` holding the console lock (appstorm32
-  `20261221-012619-3ZvX6D` wedged at cmd). `ConSrvConnect`'s reconnect branch now gives a repeat connect
-  the console the process already has.
-  **Owner:** fex. **Plan:** have csrss start a ctrl thread at a native wow64 entry that runs the
-  guest CtrlRoutine through the CPU layer (a wow64 callback), then drop the native kernel32's
-  console registration (`IsConsoleApp=0`) in WoW64 processes. **Next:** design that thread entry.
-  **Done when:** a 32-bit console probe's `SetConsoleCtrlHandler` handler sees CTRL_C_EVENT.
 
 - **amd64 net suite: outbound TCP echo-back sometimes never arrives (OPEN flake, filed 2026-12-21
   by fex).** `tests/qemu/test_net.py::test_outbound_tcp_client` sees the connect and send marker but
-  not `MARK_OUT_RECV` ("outbound TCP recv (echo back) did not complete"). Seen 2 times in the last 80
-  amd64 smokes, on unrelated trees: `20261220-164903-mpjm0q` (integration) and
-  `20261221-043949-fhTuB5` (wow64-cmd-window, a con32 payload run). The appstorm32 run on the same
-  media passed net.
-  **Owner:** unassigned (netstack). **Plan:** this entry. **Next:** `farm` the net suite on amd64
-  to get a rate and a failing serial with the TDI receive path traced. **Done when:** a 50-run farm
-  passes.
+  not `MARK_OUT_RECV` ("outbound TCP recv (echo back) did not complete"). 4 of 171 saved amd64
+  smokes: `20261220-164903-mpjm0q`, `20261221-043949-fhTuB5`, `20261221-073813-CV2noj` (with
+  `test_tdi_selftest_roundtrip`) and `20261221-145241-0jpA25` (with that and
+  `test_usermode_winsock_roundtrip`). Those tests use guestfwd ports 9999, 9998 and 9997.
+  **Not the snapshot rewind:** in all four, the first echo and at least one retry were lost before
+  the first `shell ready`, so before the suite's `savevm`. The engine then used up its 10 attempts.
+  **A correlate, not a cause:** QEMU's stderr has 9 to 12 `failed to WSAEventSelect()` warnings in
+  the four failures and 0 or 1 in the 167 others. One warning per guest connection would give the
+  same counts. All four ran the Windows QEMU 11.1.0, whose guestfwds go through a socket chardev to
+  the harness's echo server, so the loss may be on the host side.
+  **Owner:** fex. **Plan:** this entry. **Next:** on the next failure read
+  `net/<arch>_echo-gf*.log`, the echo server's own record of bytes in and out: no `received` line
+  means the request never left QEMU; `echoed` means the reply was lost on the way back. **Done
+  when:** the losing side is fixed and a 50-run farm passes.
 
 - **Driver write protection covers only drivers loaded after boot, and only on x86/amd64
   (OPEN, filed 2026-12-20 by fex; unowned).** `MiWriteProtectSystemImage`
@@ -1500,21 +1506,11 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   [`daily-driver-self-hosting-plan.md`](../engineering/daily-driver-self-hosting-plan.md). **Next:**
   choose between the two fixes above. **Done when:** an install onto a blank removable disk boots.
 
-- **q35: a device install never finishes on the installed system (OPEN, found 2026-12-19 by
-  crashpad-nopool, 1 run).** With boot 2 fixed, `install-smoke --arch amd64-bios --target sata`
-  now reaches stage 3, where sysfbprobe's `CMP_WaitNoPendingInstallEvents` times out after 300 s
-  (`[SYSFBPROBE] FAIL device installs still pending`). umpnpmgr's first install of the q35's
-  e1000e (`PCI\VEN_8086&DEV_10D3`, no driver) fails with newdev error 259; its second attempt
-  starts a rundll32 that never returns, and `UserRequest` waiters climb 9 -> 26 -> 48 with a
-  `WrFreePage` wait appearing. i440fx has no such device and passes. The 9020's I217-LM
-  (8086:153A) is another driverless-at-setup NIC, so watch for it on the board. Run:
-  `/tmp/vibeos-cli/20261219-093936-LYVFxO-install-smoke-amd64-bios`. Until fixed, run the sata
-  variant with `VIBEOS_INSTALL_PERSIST=0` (stages 1-2 green:
-  `20261219-100621-TZZ6NK`).
-  **Owner:** none. **Plan:**
-  [`daily-driver-self-hosting-plan.md`](../engineering/daily-driver-self-hosting-plan.md). **Next:**
-  find what the second attempt's rundll32 waits for. **Done when:** `install-smoke --target sata`
-  passes its persist stage.
+- **q35: a device install never finishes on the installed system** (FIXED 2026-12-21). The
+  "New Hardware Wizard" for the driverless e1000e opened on the services' hidden window station,
+  and umpnpmgr waited on it for the rest of the session. Field manual: "One driverless device
+  stops every later device install". `install-smoke --arch amd64-bios --target sata` passes with
+  its persist stage: `20261221-161318-DF0HAy`.
 
 - **Struct layouts the C comparison newly reports or cannot check (OPEN, filed 2026-12-19 by
   lint-rs).** `scan_struct_vs_clang` used to skip these silently; they are the two marked blocks in

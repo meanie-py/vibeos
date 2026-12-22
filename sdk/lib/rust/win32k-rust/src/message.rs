@@ -1879,9 +1879,11 @@ pub unsafe extern "system" fn co_IntGetPeekMessage(
         } else {
             if RemoveMsg & PM_NOYIELD == 0 {
                 IdlePing();
-                UserLeave();
-                ZwYieldExecution();
-                UserEnterExclusive();
+                crate::scoped::outside_user(
+                    || UserLeave(),
+                    || UserEnterExclusive(),
+                    || { ZwYieldExecution(); },
+                );
                 IdlePong();
             }
             break;
@@ -1999,9 +2001,11 @@ pub unsafe extern "system" fn co_IntGetPeekMessage(
         } else {
             if RemoveMsg & PM_NOYIELD == 0 {
                 IdlePing();
-                UserLeave();
-                ZwYieldExecution();
-                UserEnterExclusive();
+                crate::scoped::outside_user(
+                    || UserLeave(),
+                    || UserEnterExclusive(),
+                    || { ZwYieldExecution(); },
+                );
                 IdlePong();
             }
             break;
@@ -3593,7 +3597,6 @@ pub unsafe extern "system" fn NtUserMessageCall(
     let mut lResult: LRESULT = 0;
     let mut Ret: BOOL = 0;
     let mut Window: PWND = core::ptr::null_mut();
-    let mut Ref: USER_REFERENCE_ENTRY = core::mem::zeroed();
     let mut Status: NTSTATUS;
 
     UserEnterExclusive();
@@ -3654,22 +3657,23 @@ pub unsafe extern "system" fn NtUserMessageCall(
             }
         }
         FNID_DEFWINDOWPROC => {
-            if !hWnd.is_null() {
+            lResult = if hWnd.is_null() {
+                IntDefWindowProc(Window, Msg, wParam, klParam, Ansi)
+            } else {
                 Window = UserGetWindowObject(hWnd);
-                if Window.is_null() {
+                let Some(original) = core::ptr::NonNull::new(Window) else {
                     if CapturedSize != 0 {
                         ExFreePool(KernelModeMsg.lParam as PVOID);
                     }
                     UserLeave();
                     return 0;
-                }
-                UserRefObjectCo(Window, &mut Ref);
-            }
-            lResult = IntDefWindowProc(Window, Msg, wParam, klParam, Ansi);
+                };
+                crate::scoped::with_window(
+                    hWnd, original, core::mem::zeroed(), UserRefObjectCo, UserDerefObjectCo,
+                    |_| IntDefWindowProc(Window, Msg, wParam, klParam, Ansi),
+                )
+            };
             Ret = 1;
-            if !hWnd.is_null() {
-                UserDerefObjectCo(Window);
-            }
         }
         FNID_SENDNOTIFYMESSAGE => {
             Ret = UserSendNotifyMessage(hWnd, Msg, wParam, lParam);
@@ -4333,7 +4337,6 @@ pub unsafe extern "system" fn NtUserMessageCall(
     let mut lResult: LRESULT = 0;
     let mut Ret: BOOL = 0;
     let mut Window: PWND = core::ptr::null_mut();
-    let mut Ref: USER_REFERENCE_ENTRY = core::mem::zeroed();
     let mut Status: NTSTATUS;
 
     UserEnterExclusive();
@@ -4394,22 +4397,23 @@ pub unsafe extern "system" fn NtUserMessageCall(
             }
         }
         FNID_DEFWINDOWPROC => {
-            if !hWnd.is_null() {
+            lResult = if hWnd.is_null() {
+                IntDefWindowProc(Window, Msg, wParam, klParam, Ansi)
+            } else {
                 Window = UserGetWindowObject(hWnd);
-                if Window.is_null() {
+                let Some(original) = core::ptr::NonNull::new(Window) else {
                     if CapturedSize != 0 {
                         ExFreePool(KernelModeMsg.lParam as PVOID);
                     }
                     UserLeave();
                     return 0;
-                }
-                UserRefObjectCo(Window, &mut Ref);
-            }
-            lResult = IntDefWindowProc(Window, Msg, wParam, klParam, Ansi);
+                };
+                crate::scoped::with_window(
+                    hWnd, original, core::mem::zeroed(), UserRefObjectCo, UserDerefObjectCo,
+                    |_| IntDefWindowProc(Window, Msg, wParam, klParam, Ansi),
+                )
+            };
             Ret = 1;
-            if !hWnd.is_null() {
-                UserDerefObjectCo(Window);
-            }
         }
         FNID_SENDNOTIFYMESSAGE => {
             Ret = UserSendNotifyMessage(hWnd, Msg, wParam, lParam);

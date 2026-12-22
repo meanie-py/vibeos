@@ -531,6 +531,59 @@ fn lock_case(kind: u8, level: u8, wait: bool, grant: bool, result: u8) {
     assert!(observed == grant.then_some(result));
     assert!(ran == grant);
     ddk::finish();
+
+    if kind == ddk::RESOURCE_EXCLUSIVE {
+        ddk::start(kind, lock, level, true, true);
+        let mut entered = false;
+        // SAFETY: the same mock resource is live and the caller may wait.
+        let observed = unsafe {
+            with_token::<BelowDispatch, _>(|mut t| {
+                t.with_exclusive_resource(lock, || {
+                    ddk::inside();
+                    assert!(!entered);
+                    entered = true;
+                    result
+                })
+            })
+        };
+        assert!(entered && observed == result);
+        ddk::finish();
+    }
+
+    if kind == ddk::RESOURCE_SHARED || kind == ddk::RESOURCE_EXCLUSIVE {
+        let mode = if kind == ddk::RESOURCE_SHARED {
+            Mode::Shared
+        } else {
+            Mode::Exclusive
+        };
+        ddk::start(kind, lock, level, wait, grant);
+        let mut entered = false;
+        let mut drained = false;
+        // SAFETY: same live mock lock and legal level as above. Only the
+        // result crosses the release boundary, never the protected data.
+        let observed = unsafe {
+            with_token::<BelowDispatch, _>(|mut t| {
+                t.with_resource_then(
+                    lock,
+                    mode,
+                    wait,
+                    || {
+                        ddk::inside();
+                        entered = true;
+                        result
+                    },
+                    |value| {
+                        ddk::after_resource_unlock();
+                        drained = true;
+                        !value
+                    },
+                )
+            })
+        };
+        assert!(observed == grant.then_some(!result));
+        assert!(entered == grant && drained == grant);
+        ddk::finish();
+    }
 }
 
 // The mock DDK monitors one acquisition at a time, including when
@@ -1049,7 +1102,7 @@ fn paging_case(flags: u8) {
     ddk::WAITING.store(false, Ordering::Relaxed);
     // SAFETY: this mock IRP never retains storage. An already signaled
     // pending completion must still take status from the pinned IOSB.
-    let result = unsafe {
+    let (result, information) = unsafe {
         token::with_token::<token::Passive, _>(|token| {
             token.page_io(&raw mut mdl, code, |p, event, iosb| {
                 if driver_map {
@@ -1058,6 +1111,7 @@ fn paging_case(flags: u8) {
                 }
                 if pending {
                     (*iosb).__bindgen_anon_1.Status = status;
+                    (*iosb).Information = 0x40;
                     ddk::KeSetEvent(event, 0, 0);
                     0x103
                 } else {
@@ -1067,6 +1121,8 @@ fn paging_case(flags: u8) {
         })
     };
     assert_eq!(result, status);
+    // The byte count comes from the completed IOSB, not from before the wait.
+    assert_eq!(information, if pending { 0x40 } else { 0 });
     assert_eq!(ddk::WAITING.load(Ordering::Relaxed), pending);
     let sync = code && !failed;
     let expected =

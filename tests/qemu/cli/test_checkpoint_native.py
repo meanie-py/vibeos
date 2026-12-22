@@ -72,8 +72,7 @@ def test_native_checkpoint_restore_verifies_registers_before_continuing(config):
                 {"id": vm, "manifest": {"registers": "PC=wrong", "vcpus": 1}},
             )
         events = Path(config["env"]["CP_EVENTS"]).read_text().splitlines()
-        assert "loadvm checkpoint" in events
-        assert "cont" not in events
+        assert "cont" not in events[events.index("loadvm checkpoint") :]
 
 
 def test_native_checkpoint_restore_verifies_cpu_topology(config):

@@ -2642,7 +2642,7 @@ mod multi_body_tests {
     fn body_moves_ahead_of_the_first_import_only() {
         let mut v: Vec<String> = [
             "x_r.o",
-            "engine:wine",
+            "engine:conutils",
             "import:ole32",
             "import:kernel32",
             "body",
@@ -2654,7 +2654,7 @@ mod multi_body_tests {
             v,
             [
                 "x_r.o",
-                "engine:wine",
+                "engine:conutils",
                 "body",
                 "import:ole32",
                 "import:kernel32"

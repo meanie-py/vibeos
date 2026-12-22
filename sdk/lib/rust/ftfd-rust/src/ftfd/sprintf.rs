@@ -997,26 +997,26 @@ pub unsafe extern "C" fn _vsnprintf(
 }
 #[no_mangle]
 pub unsafe extern "C" fn sprintf_v(buf: *mut i8, fmt: *const i8, ap_list: *mut ::core::ffi::c_void) -> i32 {
-    // The C trampoline passes &ap (rust_varargs_shim.c); the C body only forwards it.
+    // The va_entry! thunk (src/va_entries.rs) passes &ap; the C body only forwards it.
     _vsnprintf(buf, MAXLONG as usize, fmt, *(ap_list as *mut va_list))
 }
 
 extern "C" {
-    // The C-variadic entry is a trampoline in rust_varargs_shim.c (stable Rust
-    // cannot define one); it `va_start`s and calls `sprintf_v` above.
+    // The C-variadic entry is a va_entry! thunk in src/va_entries.rs (stable Rust
+    // cannot define one); it lays out the va_list and calls `sprintf_v` above.
     pub fn sprintf(buf: *mut i8, fmt: *const i8, ...) -> i32;
 }
 
 
 #[no_mangle]
 pub unsafe extern "C" fn _snprintf_v(buf: *mut i8, cnt: usize, fmt: *const i8, ap_list: *mut ::core::ffi::c_void) -> i32 {
-    // The C trampoline passes &ap (rust_varargs_shim.c); the C body only forwards it.
+    // The va_entry! thunk (src/va_entries.rs) passes &ap; the C body only forwards it.
     _vsnprintf(buf, cnt, fmt, *(ap_list as *mut va_list))
 }
 
 extern "C" {
-    // The C-variadic entry is a trampoline in rust_varargs_shim.c (stable Rust
-    // cannot define one); it `va_start`s and calls `_snprintf_v` above.
+    // The C-variadic entry is a va_entry! thunk in src/va_entries.rs (stable Rust
+    // cannot define one); it lays out the va_list and calls `_snprintf_v` above.
     pub fn _snprintf(buf: *mut i8, cnt: usize, fmt: *const i8, ...) -> i32;
 }
 

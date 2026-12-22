@@ -10,6 +10,55 @@ Start with win32k value operations. Its 23,435 unary dereferences account for
 entirely in safe Rust. A live window or IRP needs an ownership and synchronization
 argument first.
 
+## Adoption dashboard
+
+This snapshot compares the adoption stack through `21365ec7e85` with its
+mainline base `f57adfcca0c`. It covers **186 modified Rust files** present
+at both commits. The stack includes changes awaiting build and boot
+verification. These numbers describe source changes in that sample only.
+
+| Family | Native calls before | Native calls after | Typed calls before | Typed calls after |
+|---|---:|---:|---:|---:|
+| Object releases and owners | 567 | 505 | 37 | 80 |
+| Pool frees and buffer owners | 943 | 825 | 19 | 72 |
+| Spin locks | 113 | 91 | 8 | 28 |
+| Push locks | 25 | 9 | 2 | 27 |
+| Executive resources | 68 | 59 | 2 | 37 |
+| Fast and guarded mutexes | 46 | 30 | 1 | 17 |
+| Dispatcher waits | 206 | 161 | 0 | 43 |
+| IRP stack skips and forwarding | 74 | 24 | 0 | 48 |
+| Window holds | 64 | 41 | 1 | 24 |
+| Leaving USER for callbacks | 17 | 17 | 1 | 18 |
+
+The native resource column counts both shared and exclusive Lite calls
+and the eight calls to `ExEnterCriticalRegionAndAcquireResourceExclusive`
+present in each revision. A typed owner can replace several cleanup paths. A scoped callback can
+still call a native primitive. For example, the USER row retains all 17
+direct leave calls while scopes take responsibility for reentry. Do not
+sum these columns into a safety score or a conversion percentage.
+
+Reproduce the sample with the same scanner on both commits. Add
+`--json` for full commit IDs, the file lists and both sets of source
+locations. The Markdown report also shows typed operations without a
+corresponding native counter. A dash means the scanner lacks a counterpart.
+
+```sh
+tools/codegen unsafe-census --adoption --compare f57adfcca0c 21365ec7e85
+tools/codegen unsafe-census --adoption --compare f57adfcca0c 21365ec7e85 --json > adoption.json
+jq '.after.sites[] | select(.operation == "native.push")' adoption.json
+```
+
+The comparison reads Git blobs under `sdk/lib/rust/*/src/` without
+checking out either version. A parse failure stops the report. Renames
+appear as a deletion and addition. In this sample two new files, no
+deletions and seven modified paths outside the filter were omitted.
+The filter skips safety library, system binding and cargo wrapper crates,
+plus global barriers, bindgen output, architecture type files and offset
+checks by filename. Handwritten adapters in implementation crates can
+still appear. Review the [call-site rules](kernel-safety-design.md#reviewing-adoption-by-source-location)
+when interpreting the results. To track a fixed cohort across multiple
+waves, supply the same explicit files to `--adoption` each time.
+
 ## Reproduce the baseline
 
 Run `tools/codegen unsafe-census` for TSV or save the dashboard input with

@@ -455,7 +455,7 @@ pub const WC_TREEVIEW: *const u16 = (&[0x0053, 0x0079, 0x0073, 0x0054, 0x0072, 0
 pub use crate::{INDEXTOOVERLAYMASK, ListView_DeleteAllItems, ListView_GetItem, ListView_GetItemCount, ListView_GetItemText, ListView_GetNextItem, ListView_GetSelectedCount, ListView_GetSelectionMark, ListView_InsertColumn, ListView_InsertItem, ListView_SetColumn, ListView_SetExtendedListViewStyle, ListView_SetImageList, ListView_SetItem, ListView_SetItemState, MAKEINTRESOURCE, MAKELPARAM, PropSheet_AddPage, PropSheet_Changed, PropSheet_RebootSystem, PropSheet_RecalcPageSizes, PropSheet_RemovePage, PropSheet_SetCurSelByID, PropSheet_SetTitle, PropSheet_UnChanged, TreeView_DeleteAllItems, TreeView_Expand, TreeView_GetChild, TreeView_GetItem, TreeView_GetItemRect, TreeView_GetNextSibling, TreeView_GetRoot, TreeView_GetSelection, TreeView_HitTest, TreeView_InsertItem, TreeView_SelectItem, TreeView_SetImageList, TreeView_SortChildren, va_end, va_start};
 // ==== end SDK header macros ====
 
-// ==== port variadic: C-variadic entry points, trampolines in the module's rust_varargs_shim.c (generated -- `rustconv port integrate`) ====
+// ==== port variadic: C-variadic entry points, va_entry! thunks in the crate's src/va_entries.rs (generated -- `rustconv port integrate`) ====
 extern "C" {
     pub fn LoadAndFormatString(hInstance: HINSTANCE, uID: UINT, lpTarget: *mut LPWSTR, ...) -> DWORD;
     pub fn LoadAndFormatStringsCat(hInstance: HINSTANCE, uID: *mut UINT, nIDs: UINT, lpTarget: *mut LPWSTR, ...) -> DWORD;

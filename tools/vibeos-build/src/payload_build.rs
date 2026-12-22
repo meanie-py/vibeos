@@ -558,7 +558,12 @@ fn guest_current(root: &Path, name: &str, build: &Path) -> Result<()> {
     if let Ok(iter) = fs::read_dir(dir) {
         for e in iter.flatten() {
             let n = e.file_name().to_string_lossy().into_owned();
-            if n.ends_with(&format!(".{arch}.json")) {
+            // A `build --usermode` i386 tree built every user-mode program a guest set
+            // stages (cli_build::USERMODE_RECEIPT_ARCH), so its receipt counts here.
+            if n.ends_with(&format!(".{arch}.json"))
+                || (arch == "i386"
+                    && n.ends_with(&format!(".{}.json", crate::cli_build::USERMODE_RECEIPT_ARCH)))
+            {
                 let t = n.split('.').next().unwrap_or("").to_owned();
                 let m = e.metadata().and_then(|x| x.modified()).ok();
                 receipts.push((m, t));
@@ -1056,6 +1061,22 @@ mod tests {
         // The edit lands in the same second as the fixture's `git add`; the check runs in a
         // later one. A fresh-mtime index copy made git trust the stale stat data here.
         assert!(guest_current(root, "demo", &build).is_err(), "same-size edit missed");
+    }
+    #[test]
+    fn a_usermode_receipt_vouches_for_i386_guests_only() {
+        let (tmp, amd64) = fixture();
+        let root = tmp.path();
+        let receipts = root.join(".git/vibeos-build-receipts");
+        let full = fs::read_dir(&receipts).unwrap().next().unwrap().unwrap().path();
+        let tree = full.file_name().unwrap().to_string_lossy().split('.').next().unwrap().to_owned();
+        fs::remove_file(&full).unwrap();
+        let i386 = root.join("build-i386");
+        fs::create_dir_all(&i386).unwrap();
+        assert!(guest_current(root, "demo", &i386).is_err(), "no receipt at all");
+        let name = format!("{tree}.{}.json", crate::cli_build::USERMODE_RECEIPT_ARCH);
+        fs::write(receipts.join(name), "{}").unwrap();
+        assert!(guest_current(root, "demo", &i386).is_ok(), "usermode build-i386");
+        assert!(guest_current(root, "demo", &amd64).is_err(), "not an amd64 build");
     }
     #[test]
     fn receipt_rejects_code_and_cmake_but_accepts_docs() {

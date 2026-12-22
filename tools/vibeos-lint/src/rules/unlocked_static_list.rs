@@ -60,7 +60,7 @@ struct Function {
     mutates: bool,
     locks: bool,
     exempt: bool,
-    calls: BTreeSet<String>,
+    calls: BTreeMap<String, bool>, // true if every call is inside a known exclusive scope
 }
 
 fn text<'a>(node: Node<'_>, src: &'a str) -> &'a str {
@@ -103,6 +103,91 @@ fn static_heads(root: Node<'_>, src: &str) -> Vec<String> {
         .collect()
 }
 
+/// The new adapters have a visible end. Don't treat a lock closure as
+/// covering mutations after it, or a loader guard as live after drop.
+fn lock_ranges(nodes: &[Node<'_>], src: &str) -> Vec<std::ops::Range<usize>> {
+    let mut ranges = Vec::new();
+    for &n in nodes.iter().filter(|n| n.kind() == "call_expression") {
+        let (Some(callee), Some(args)) = (
+            n.child_by_field_name("function"),
+            n.child_by_field_name("arguments"),
+        ) else {
+            continue;
+        };
+        if callee.kind() == "field_expression" {
+            let Some(method) = callee.child_by_field_name("field") else {
+                continue;
+            };
+            let index = match text(method, src) {
+                "with_push_lock" => 2,
+                "with_resource" => 3,
+                "with_exclusive_resource" => 1,
+                _ => continue,
+            };
+            let mut cursor = args.walk();
+            let params: Vec<_> = args
+                .named_children(&mut cursor)
+                .filter(|p| !p.is_extra())
+                .collect();
+            if index > 1
+                && !params
+                    .get(1)
+                    .is_some_and(|p| text(*p, src) == "Mode::Exclusive")
+            {
+                continue;
+            }
+            if let Some(body) = params
+                .get(index)
+                .filter(|p| p.kind() == "closure_expression")
+            {
+                ranges.push(body.byte_range());
+            }
+        } else if text(callee, src).rsplit("::").next() == Some("enter_loader_section") {
+            // Only the serialized loader initialization path can skip entry.
+            if !args.named_child(0).is_some_and(|arg| {
+                matches!(
+                    text(arg, src),
+                    "false" | "LdrpInLdrInit != 0" | "InInit != 0"
+                )
+            }) {
+                continue;
+            }
+            // A named local owns this guard. Stop conservatively on the first
+            // mention (move, drop or shadow) or the end of its enclosing block.
+            let Some(parent) = n.parent() else { continue };
+            let (binding, block) = match parent.kind() {
+                "let_declaration" => (parent.child_by_field_name("pattern"), parent.parent()),
+                "assignment_expression" => (
+                    parent.child_by_field_name("left"),
+                    parent.parent().and_then(|p| p.parent()),
+                ),
+                _ => continue,
+            };
+            let (Some(binding), Some(block)) = (binding, block) else {
+                continue;
+            };
+            if binding.kind() != "identifier"
+                || text(binding, src) == "_"
+                || block.kind() != "block"
+            {
+                continue;
+            }
+            let end = nodes
+                .iter()
+                .filter(|p| {
+                    p.start_byte() >= n.end_byte()
+                        && p.kind() == "identifier"
+                        && text(**p, src) == text(binding, src)
+                })
+                .map(|p| p.start_byte())
+                .min()
+                .unwrap_or(block.end_byte());
+            ranges.push(n.end_byte()..end.min(block.end_byte()));
+        }
+    }
+    ranges
+}
+
 fn functions(root: Node<'_>, src: &str, file: &str, heads: &BTreeSet<String>) -> Vec<Function> {
     let lines: Vec<&str> = src.lines().collect();
     let mut out = Vec::new();
@@ -125,9 +210,11 @@ fn functions(root: Node<'_>, src: &str, file: &str, heads: &BTreeSet<String>) ->
             statics: BTreeSet::new(),
             mutates: false,
             locks: false,
-            calls: BTreeSet::new(),
+            calls: BTreeMap::new(),
         };
-        for n in own_nodes(body) {
+        let nodes = own_nodes(body);
+        let ranges = lock_ranges(&nodes, src);
+        for n in nodes {
             if !matches!(n.kind(), "identifier" | "field_identifier") {
                 continue;
             }
@@ -135,7 +222,8 @@ fn functions(root: Node<'_>, src: &str, file: &str, heads: &BTreeSet<String>) ->
             if heads.contains(id) {
                 func.statics.insert(id.to_owned());
             }
-            if MUTATORS.contains(&id) {
+            let guarded = ranges.iter().any(|r| r.contains(&n.start_byte()));
+            if MUTATORS.contains(&id) && !guarded {
                 func.mutates = true;
             }
             if LOCK.is_match(id) {
@@ -147,7 +235,10 @@ fn functions(root: Node<'_>, src: &str, file: &str, heads: &BTreeSet<String>) ->
                     || (p.kind() == "scoped_identifier"
                         && p.parent().is_some_and(|q| q.kind() == "call_expression"))
             }) {
-                func.calls.insert(id.to_owned());
+                func.calls
+                    .entry(id.to_owned())
+                    .and_modify(|v| *v &= guarded)
+                    .or_insert(guarded);
             }
         }
         out.push(func);
@@ -199,7 +290,7 @@ fn covered(
         memo.insert(name.to_owned(), true);
         return true;
     }
-    let Some(cs) = callers.get(name).filter(|c| !c.is_empty()) else {
+    let Some(cs) = callers.get(name) else {
         memo.insert(name.to_owned(), false);
         return false;
     };
@@ -220,10 +311,15 @@ fn crate_findings(funcs: &[Function]) -> Vec<String> {
     }
     let mut callers: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
     for f in funcs {
-        for c in &f.calls {
+        for (c, guarded) in &f.calls {
             if c != &f.name {
                 if let Some((k, _)) = by_name.get_key_value(c.as_str()) {
-                    callers.entry(k).or_default().insert(&f.name);
+                    // An empty entry means there are callers but all these
+                    // edges run under a guard. No entry means unknown callers.
+                    let edges = callers.entry(k).or_default();
+                    if !guarded {
+                        edges.insert(&f.name);
+                    }
                 }
             }
         }
@@ -234,13 +330,10 @@ fn crate_findings(funcs: &[Function]) -> Vec<String> {
         if f.statics.is_empty() || !f.mutates || f.locks || f.exempt {
             continue;
         }
-        let ok = callers
-            .get(f.name.as_str())
-            .filter(|c| !c.is_empty())
-            .is_some_and(|cs| {
-                cs.iter()
-                    .all(|c| covered(c, &by_name, &callers, &mut memo, &mut vec![f.name.clone()]))
-            });
+        let ok = callers.get(f.name.as_str()).is_some_and(|cs| {
+            cs.iter()
+                .all(|c| covered(c, &by_name, &callers, &mut memo, &mut vec![f.name.clone()]))
+        });
         if !ok {
             let heads: Vec<&str> = f.statics.iter().map(String::as_str).collect();
             out.push(format!(
@@ -333,6 +426,58 @@ mod tests {
             unsafe fn a() { ExAcquireFastMutex(&M); helper(); }\n\
             unsafe fn b() { let _g = L.lock(); helper(); }\n";
         assert!(scan(src).is_empty(), "{:?}", scan(src));
+    }
+
+    #[test]
+    fn only_the_exclusive_body_covers_mutations_and_calls() {
+        let src = "static mut Q: LIST_ENTRY = zeroed();
+            unsafe fn helper() { RemoveHeadList(&raw mut Q); }
+            unsafe fn run() {
+                t.with_resource(r, Mode::Exclusive, true, || helper());
+                t.with_push_lock(l, Mode::Exclusive, || InsertTailList(&raw mut Q, e));
+                t.with_exclusive_resource(r, || RemoveHeadList(&raw mut Q));
+            }";
+        assert!(scan(src).is_empty());
+        assert_eq!(
+            scan(&src.replace("Mode::Exclusive", "Mode::Shared")).len(),
+            2
+        );
+        assert_eq!(
+            scan(&src.replace("|| helper());", "|| helper()); helper();")).len(),
+            1
+        );
+        assert_eq!(
+            scan(&src.replace("|| helper());", "|| helper()); RemoveHeadList(&raw mut Q);")).len(),
+            1
+        );
+    }
+
+    #[test]
+    fn loader_guards_cover_only_their_live_region() {
+        let src = "static mut Q: LIST_ENTRY = zeroed();
+            unsafe fn helper() { RemoveHeadList(&raw mut Q); }
+            unsafe fn inner() { helper(); }
+            unsafe fn load() {
+                let loader = super::enter_loader_section(false);
+                inner();
+                drop(loader);
+            }";
+        assert!(scan(src).is_empty());
+        assert!(scan(&src.replace("let loader =", "let loader; loader =")).is_empty());
+        assert_eq!(scan(&src.replace("false", "true")).len(), 1);
+        assert_eq!(
+            scan(&src.replace("drop(loader);", "drop(loader); inner();")).len(),
+            1
+        );
+        assert_eq!(scan(&src.replace("let loader =", "let _ =")).len(), 1);
+        assert_eq!(
+            scan(&src.replace(
+                "let loader = super::enter_loader_section(false);",
+                "{ let loader = super::enter_loader_section(false); }"
+            ))
+            .len(),
+            1
+        );
     }
 
     #[test]

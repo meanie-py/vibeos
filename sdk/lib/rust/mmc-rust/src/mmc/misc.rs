@@ -62,7 +62,7 @@ pub unsafe extern "C" fn AllocAndLoadString(lpTarget: *mut LPTSTR, hInst: HINSTA
     }
     return 0;
 }
-// The C-variadic `LoadAndFormatString` is a trampoline in rust_varargs_shim.c, which hands
+// The C-variadic `LoadAndFormatString` is a va_entry! thunk in src/va_entries.rs, which hands
 // over `&ap` -- exactly the `va_list *` FormatMessage's Arguments wants, so it is forwarded
 // as is. (The machine port passed the address of a Rust `VaArgs` there: the wrong object,
 // and FormatMessage would have read garbage for the first %1.)

@@ -765,7 +765,7 @@ pub unsafe extern "C" fn AtaPortNotification_v(
 }
 
 // `AtaPortNotification` itself (C-variadic) is the island's declaration of the trampoline in
-// drivers/storage/ide/atapi/rust_varargs_shim.c, which `va_start`s and calls the twin above.
+// the va_entry! thunk in src/va_entries.rs, which builds the va_list and calls the twin above.
 #[no_mangle]
 pub unsafe extern "C" fn AtaPortCompleteInternalRequest(
     Request: *mut ATA_DEVICE_REQUEST,

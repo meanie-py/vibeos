@@ -4898,7 +4898,7 @@ pub struct _wfinddata32_t {
     pub size: _fsize_t,
     pub name: [wchar_t; 260usize],
 }
-#[repr(C)]
+#[repr(C, align(8))]
 #[derive(Debug, Copy, Clone)]
 pub struct _wfinddata32i64_t {
     pub attrib: ::core::ffi::c_uint,
@@ -4908,20 +4908,22 @@ pub struct _wfinddata32i64_t {
     pub size: ::core::ffi::c_longlong,
     pub name: [wchar_t; 260usize],
 }
-#[repr(C)]
+#[repr(C, align(8))]
 #[derive(Debug, Copy, Clone)]
 pub struct _wfinddata64i32_t {
     pub attrib: ::core::ffi::c_uint,
+    pub __win32_pad_time_create: [u8; 4],
     pub time_create: __time64_t,
     pub time_access: __time64_t,
     pub time_write: __time64_t,
     pub size: _fsize_t,
     pub name: [wchar_t; 260usize],
 }
-#[repr(C)]
+#[repr(C, align(8))]
 #[derive(Debug, Copy, Clone)]
 pub struct _wfinddata64_t {
     pub attrib: ::core::ffi::c_uint,
+    pub __win32_pad_time_create: [u8; 4],
     pub time_create: __time64_t,
     pub time_access: __time64_t,
     pub time_write: __time64_t,
@@ -4977,7 +4979,7 @@ pub struct _stat32 {
     pub st_mtime: __time32_t,
     pub st_ctime: __time32_t,
 }
-#[repr(C)]
+#[repr(C, align(8))]
 #[derive(Debug, Copy, Clone)]
 pub struct _stat32i64 {
     pub st_dev: _dev_t,
@@ -4987,12 +4989,13 @@ pub struct _stat32i64 {
     pub st_uid: ::core::ffi::c_short,
     pub st_gid: ::core::ffi::c_short,
     pub st_rdev: _dev_t,
+    pub __win32_pad_st_size: [u8; 4],
     pub st_size: ::core::ffi::c_longlong,
     pub st_atime: __time32_t,
     pub st_mtime: __time32_t,
     pub st_ctime: __time32_t,
 }
-#[repr(C)]
+#[repr(C, align(8))]
 #[derive(Debug, Copy, Clone)]
 pub struct _stat64i32 {
     pub st_dev: _dev_t,
@@ -5007,7 +5010,7 @@ pub struct _stat64i32 {
     pub st_mtime: __time64_t,
     pub st_ctime: __time64_t,
 }
-#[repr(C)]
+#[repr(C, align(8))]
 #[derive(Debug, Copy, Clone)]
 pub struct _stati64 {
     pub st_dev: _dev_t,
@@ -5017,12 +5020,13 @@ pub struct _stati64 {
     pub st_uid: ::core::ffi::c_short,
     pub st_gid: ::core::ffi::c_short,
     pub st_rdev: _dev_t,
+    pub __win32_pad_st_size: [u8; 4],
     pub st_size: ::core::ffi::c_longlong,
     pub st_atime: time_t,
     pub st_mtime: time_t,
     pub st_ctime: time_t,
 }
-#[repr(C)]
+#[repr(C, align(8))]
 #[derive(Debug, Copy, Clone)]
 pub struct _stat64 {
     pub st_dev: _dev_t,
@@ -5032,6 +5036,7 @@ pub struct _stat64 {
     pub st_uid: ::core::ffi::c_short,
     pub st_gid: ::core::ffi::c_short,
     pub st_rdev: _dev_t,
+    pub __win32_pad_st_size: [u8; 4],
     pub st_size: ::core::ffi::c_longlong,
     pub st_atime: __time64_t,
     pub st_mtime: __time64_t,
@@ -5131,7 +5136,7 @@ pub type LPWSTR = *mut WCHAR;
 pub type PWSTR = *mut WCHAR;
 pub type LPCWSTR = *const WCHAR;
 pub type LCID = DWORD;
-#[repr(C)]
+#[repr(C, align(8))]
 #[derive(Copy, Clone)]
 pub union _LARGE_INTEGER {
     pub __bindgen_anon_1: _LARGE_INTEGER__bindgen_ty_1,
@@ -5152,7 +5157,7 @@ pub struct _LARGE_INTEGER__bindgen_ty_2 {
 }
 pub type LARGE_INTEGER = _LARGE_INTEGER;
 pub type PLARGE_INTEGER = *mut _LARGE_INTEGER;
-#[repr(C)]
+#[repr(C, align(8))]
 #[derive(Copy, Clone)]
 pub union _ULARGE_INTEGER {
     pub __bindgen_anon_1: _ULARGE_INTEGER__bindgen_ty_1,
@@ -5259,7 +5264,7 @@ pub struct _SECURITY_ATTRIBUTES {
 }
 pub type SECURITY_ATTRIBUTES = _SECURITY_ATTRIBUTES;
 pub type LPSECURITY_ATTRIBUTES = *mut _SECURITY_ATTRIBUTES;
-#[repr(C)]
+#[repr(C, align(8))]
 #[derive(Copy, Clone)]
 pub union _SLIST_HEADER {
     pub Alignment: ULONGLONG,
@@ -5312,10 +5317,10 @@ pub struct _RTL_CRITICAL_SECTION {
 }
 pub type RTL_CRITICAL_SECTION = _RTL_CRITICAL_SECTION;
 pub type PRTL_CRITICAL_SECTION = *mut _RTL_CRITICAL_SECTION;
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn RtlPcToFileHeader(PcValue: PVOID, BaseOfImage: *mut PVOID) -> PVOID;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn __wine_RtlUnwind(
         TargetFrame: PVOID,
         TargetIp: PVOID,
@@ -5369,7 +5374,7 @@ pub struct _EXCEPTION_REGISTRATION_RECORD {
 }
 pub type EXCEPTION_REGISTRATION_RECORD = _EXCEPTION_REGISTRATION_RECORD;
 pub type LPARAM = LONG_PTR;
-pub type FARPROC = ::core::option::Option<unsafe extern "stdcall" fn() -> INT_PTR>;
+pub type FARPROC = ::core::option::Option<unsafe extern "system" fn() -> INT_PTR>;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct HINSTANCE__ {
@@ -5399,7 +5404,7 @@ pub struct tagPOINT {
 }
 pub type POINT = tagPOINT;
 pub type PTHREAD_START_ROUTINE =
-    ::core::option::Option<unsafe extern "stdcall" fn(lpThreadParameter: LPVOID) -> DWORD>;
+    ::core::option::Option<unsafe extern "system" fn(lpThreadParameter: LPVOID) -> DWORD>;
 pub type LPTHREAD_START_ROUTINE = PTHREAD_START_ROUTINE;
 #[repr(C)]
 #[derive(Copy, Clone)]
@@ -5566,7 +5571,7 @@ pub struct _PROCESS_INFORMATION {
 }
 pub type PROCESS_INFORMATION = _PROCESS_INFORMATION;
 pub type LPPROCESS_INFORMATION = *mut _PROCESS_INFORMATION;
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn GetSystemTimePreciseAsFileTime(lpSystemTimeAsFileTime: LPFILETIME);
 }
 pub type LPEXCEPTION_POINTERS = PEXCEPTION_POINTERS;
@@ -5595,21 +5600,21 @@ pub struct _TIME_ZONE_INFORMATION {
 pub type TIME_ZONE_INFORMATION = _TIME_ZONE_INFORMATION;
 pub type LPTIME_ZONE_INFORMATION = *mut _TIME_ZONE_INFORMATION;
 pub type PTOP_LEVEL_EXCEPTION_FILTER =
-    ::core::option::Option<unsafe extern "stdcall" fn(arg1: LPEXCEPTION_POINTERS) -> LONG>;
+    ::core::option::Option<unsafe extern "system" fn(arg1: LPEXCEPTION_POINTERS) -> LONG>;
 pub type LPTOP_LEVEL_EXCEPTION_FILTER = PTOP_LEVEL_EXCEPTION_FILTER;
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn Beep(arg1: DWORD, arg2: DWORD) -> BOOL;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn CloseHandle(arg1: HANDLE) -> BOOL;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn CreateDirectoryW(
         lpPathName: LPCWSTR,
         lpSecurityAttributes: LPSECURITY_ATTRIBUTES,
     ) -> BOOL;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn CreateFileA(
         arg1: LPCSTR,
         arg2: DWORD,
@@ -5620,7 +5625,7 @@ unsafe extern "stdcall" {
         arg7: HANDLE,
     ) -> HANDLE;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn CreateFileW(
         arg1: LPCWSTR,
         arg2: DWORD,
@@ -5631,7 +5636,7 @@ unsafe extern "stdcall" {
         arg7: HANDLE,
     ) -> HANDLE;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn CreatePipe(
         arg1: PHANDLE,
         arg2: PHANDLE,
@@ -5639,7 +5644,7 @@ unsafe extern "stdcall" {
         arg4: DWORD,
     ) -> BOOL;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn CreateProcessW(
         arg1: LPCWSTR,
         arg2: LPWSTR,
@@ -5653,7 +5658,7 @@ unsafe extern "stdcall" {
         arg10: LPPROCESS_INFORMATION,
     ) -> BOOL;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn CreateThread(
         arg1: LPSECURITY_ATTRIBUTES,
         arg2: DWORD,
@@ -5663,16 +5668,16 @@ unsafe extern "stdcall" {
         arg6: PDWORD,
     ) -> HANDLE;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn DebugBreak();
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn DeleteCriticalSection(arg1: PCRITICAL_SECTION);
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn DeleteFileW(arg1: LPCWSTR) -> BOOL;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn DuplicateHandle(
         arg1: HANDLE,
         arg2: HANDLE,
@@ -5683,64 +5688,64 @@ unsafe extern "stdcall" {
         arg7: DWORD,
     ) -> BOOL;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn EnterCriticalSection(arg1: LPCRITICAL_SECTION);
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn ExitProcess(arg1: UINT) -> !;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn ExitThread(dwExitCode: DWORD) -> !;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn FileTimeToSystemTime(arg1: *const FILETIME, arg2: LPSYSTEMTIME) -> BOOL;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn FindClose(arg1: HANDLE) -> BOOL;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn FindFirstFileA(arg1: LPCSTR, arg2: LPWIN32_FIND_DATAA) -> HANDLE;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn FindFirstFileW(arg1: LPCWSTR, arg2: LPWIN32_FIND_DATAW) -> HANDLE;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn FindNextFileA(arg1: HANDLE, arg2: LPWIN32_FIND_DATAA) -> BOOL;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn FindNextFileW(arg1: HANDLE, arg2: LPWIN32_FIND_DATAW) -> BOOL;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn FlushFileBuffers(arg1: HANDLE) -> BOOL;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn FreeEnvironmentStringsA(arg1: LPSTR) -> BOOL;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn FreeEnvironmentStringsW(arg1: LPWSTR) -> BOOL;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn FreeLibrary(arg1: HMODULE) -> BOOL;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn GetCommandLineA() -> LPSTR;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn GetCommandLineW() -> LPWSTR;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn GetCurrentDirectoryW(arg1: DWORD, arg2: LPWSTR) -> DWORD;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn GetCurrentProcess() -> HANDLE;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn GetCurrentProcessId() -> DWORD;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn GetCurrentThreadId() -> DWORD;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn GetDiskFreeSpaceW(
         arg1: LPCWSTR,
         arg2: PDWORD,
@@ -5749,134 +5754,134 @@ unsafe extern "stdcall" {
         arg5: PDWORD,
     ) -> BOOL;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn GetDriveTypeW(arg1: LPCWSTR) -> UINT;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn GetEnvironmentStrings() -> LPSTR;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn GetEnvironmentStringsW() -> LPWSTR;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn GetEnvironmentVariableW(arg1: LPCWSTR, arg2: LPWSTR, arg3: DWORD) -> DWORD;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn GetExitCodeProcess(arg1: HANDLE, arg2: PDWORD) -> BOOL;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn GetExitCodeThread(arg1: HANDLE, arg2: PDWORD) -> BOOL;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn GetFileAttributesA(lpFileName: LPCSTR) -> DWORD;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn GetFileAttributesW(lpFileName: LPCWSTR) -> DWORD;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn GetFileAttributesExW(
         lpFileName: LPCWSTR,
         fInfoLevelId: GET_FILEEX_INFO_LEVELS,
         lpFileInformation: PVOID,
     ) -> BOOL;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn GetFileSizeEx(arg1: HANDLE, arg2: PLARGE_INTEGER) -> BOOL;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn GetFileType(arg1: HANDLE) -> DWORD;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn GetFullPathNameW(arg1: LPCWSTR, arg2: DWORD, arg3: LPWSTR, arg4: *mut LPWSTR) -> DWORD;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn GetLastError() -> DWORD;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn GetLocalTime(arg1: LPSYSTEMTIME);
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn GetModuleFileNameA(hModule: HINSTANCE, lpFilename: LPSTR, nSize: DWORD) -> DWORD;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn GetModuleFileNameW(hModule: HINSTANCE, lpFilename: LPWSTR, nSize: DWORD) -> DWORD;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn GetModuleHandleW(arg1: LPCWSTR) -> HMODULE;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn GetProcAddress(arg1: HINSTANCE, arg2: LPCSTR) -> FARPROC;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn GetProcessHeap() -> HANDLE;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn GetStartupInfoA(arg1: LPSTARTUPINFOA);
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn GetStdHandle(arg1: DWORD) -> HANDLE;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn GetSystemTimeAsFileTime(arg1: LPFILETIME);
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn GetTempFileNameW(arg1: LPCWSTR, arg2: LPCWSTR, arg3: UINT, arg4: LPWSTR) -> UINT;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn GetTimeZoneInformation(arg1: LPTIME_ZONE_INFORMATION) -> DWORD;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn GetVersionExW(arg1: LPOSVERSIONINFOW) -> BOOL;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn HeapAlloc(arg1: HANDLE, arg2: DWORD, arg3: SIZE_T) -> PVOID;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn HeapCompact(arg1: HANDLE, arg2: DWORD) -> SIZE_T;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn HeapCreate(arg1: DWORD, arg2: SIZE_T, arg3: SIZE_T) -> HANDLE;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn HeapDestroy(arg1: HANDLE) -> BOOL;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn HeapFree(arg1: HANDLE, arg2: DWORD, arg3: PVOID) -> BOOL;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn HeapReAlloc(arg1: HANDLE, arg2: DWORD, arg3: PVOID, arg4: SIZE_T) -> PVOID;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn HeapValidate(arg1: HANDLE, arg2: DWORD, arg3: LPCVOID) -> BOOL;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn HeapWalk(arg1: HANDLE, arg2: LPPROCESS_HEAP_ENTRY) -> BOOL;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn InitializeCriticalSection(arg1: LPCRITICAL_SECTION);
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn LeaveCriticalSection(arg1: LPCRITICAL_SECTION);
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn LoadLibraryW(arg1: LPCWSTR) -> HINSTANCE;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn LockFile(arg1: HANDLE, arg2: DWORD, arg3: DWORD, arg4: DWORD, arg5: DWORD) -> BOOL;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn lstrcpynA(arg1: LPSTR, arg2: LPCSTR, arg3: ::core::ffi::c_int) -> LPSTR;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn MoveFileExW(arg1: LPCWSTR, arg2: LPCWSTR, arg3: DWORD) -> BOOL;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn OutputDebugStringA(arg1: LPCSTR);
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn RaiseException(arg1: DWORD, arg2: DWORD, arg3: DWORD, arg4: *const ULONG_PTR);
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn ReadFile(
         arg1: HANDLE,
         arg2: PVOID,
@@ -5885,28 +5890,28 @@ unsafe extern "stdcall" {
         arg5: LPOVERLAPPED,
     ) -> BOOL;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn RemoveDirectoryW(arg1: LPCWSTR) -> BOOL;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn ResumeThread(arg1: HANDLE) -> DWORD;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn SetCurrentDirectoryW(arg1: LPCWSTR) -> BOOL;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn SetEndOfFile(arg1: HANDLE) -> BOOL;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn SetEnvironmentVariableW(arg1: LPCWSTR, arg2: LPCWSTR) -> BOOL;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn SetFileAttributesW(lpFileName: LPCWSTR, dwFileAttributes: DWORD) -> BOOL;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn SetFilePointer(arg1: HANDLE, arg2: LONG, arg3: PLONG, arg4: DWORD) -> DWORD;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn SetFilePointerEx(
         arg1: HANDLE,
         arg2: LARGE_INTEGER,
@@ -5914,7 +5919,7 @@ unsafe extern "stdcall" {
         arg4: DWORD,
     ) -> BOOL;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn SetFileTime(
         arg1: HANDLE,
         arg2: *const FILETIME,
@@ -5922,53 +5927,53 @@ unsafe extern "stdcall" {
         arg4: *const FILETIME,
     ) -> BOOL;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn SetLastError(arg1: DWORD);
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn SetStdHandle(arg1: DWORD, arg2: HANDLE) -> BOOL;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn Sleep(arg1: DWORD);
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn SystemTimeToFileTime(arg1: *const SYSTEMTIME, arg2: LPFILETIME) -> BOOL;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn SystemTimeToTzSpecificLocalTime(
         arg1: *const TIME_ZONE_INFORMATION,
         arg2: *const SYSTEMTIME,
         arg3: LPSYSTEMTIME,
     ) -> BOOL;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn TerminateProcess(hProcess: HANDLE, uExitCode: UINT) -> BOOL;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn TlsAlloc() -> DWORD;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn TlsFree(arg1: DWORD) -> BOOL;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn TlsGetValue(arg1: DWORD) -> PVOID;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn TlsSetValue(arg1: DWORD, arg2: PVOID) -> BOOL;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn TryEnterCriticalSection(arg1: LPCRITICAL_SECTION) -> BOOL;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn UnlockFile(arg1: HANDLE, arg2: DWORD, arg3: DWORD, arg4: DWORD, arg5: DWORD) -> BOOL;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn VirtualProtect(arg1: PVOID, arg2: SIZE_T, arg3: DWORD, arg4: PDWORD) -> BOOL;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn WaitForSingleObject(hHandle: HANDLE, dwMilliseconds: DWORD) -> DWORD;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn WriteFile(
         arg1: HANDLE,
         arg2: LPCVOID,
@@ -5977,7 +5982,7 @@ unsafe extern "stdcall" {
         arg5: LPOVERLAPPED,
     ) -> BOOL;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn InitializeCriticalSectionEx(
         lpCriticalSection: LPCRITICAL_SECTION,
         dwSpinCount: DWORD,
@@ -5986,7 +5991,7 @@ unsafe extern "stdcall" {
 }
 pub type LCTYPE = DWORD;
 pub type LOCALE_ENUMPROCEX = ::core::option::Option<
-    unsafe extern "stdcall" fn(arg1: LPWSTR, arg2: DWORD, arg3: LPARAM) -> BOOL,
+    unsafe extern "system" fn(arg1: LPWSTR, arg2: DWORD, arg3: LPARAM) -> BOOL,
 >;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -5996,7 +6001,7 @@ pub struct _cpinfo {
     pub LeadByte: [BYTE; 12usize],
 }
 pub type CPINFO = _cpinfo;
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn CompareStringA(
         Locale: LCID,
         dwCmpFlags: DWORD,
@@ -6006,7 +6011,7 @@ unsafe extern "stdcall" {
         cchCount2: ::core::ffi::c_int,
     ) -> ::core::ffi::c_int;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn CompareStringW(
         Locale: LCID,
         dwCmpFlags: DWORD,
@@ -6016,7 +6021,7 @@ unsafe extern "stdcall" {
         cchCount2: ::core::ffi::c_int,
     ) -> ::core::ffi::c_int;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn EnumSystemLocalesEx(
         lpLocaleEnumProcEx: LOCALE_ENUMPROCEX,
         dwFlags: DWORD,
@@ -6024,10 +6029,10 @@ unsafe extern "stdcall" {
         lpReserved: LPVOID,
     ) -> BOOL;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn GetACP() -> UINT;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn GetDateFormatW(
         arg1: LCID,
         arg2: DWORD,
@@ -6037,7 +6042,7 @@ unsafe extern "stdcall" {
         arg6: ::core::ffi::c_int,
     ) -> ::core::ffi::c_int;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn GetLocaleInfoA(
         Locale: LCID,
         LCType: LCTYPE,
@@ -6045,7 +6050,7 @@ unsafe extern "stdcall" {
         cchData: ::core::ffi::c_int,
     ) -> ::core::ffi::c_int;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn GetLocaleInfoW(
         Locale: LCID,
         LCType: LCTYPE,
@@ -6053,7 +6058,7 @@ unsafe extern "stdcall" {
         cchData: ::core::ffi::c_int,
     ) -> ::core::ffi::c_int;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn GetTimeFormatW(
         arg1: LCID,
         arg2: DWORD,
@@ -6063,16 +6068,16 @@ unsafe extern "stdcall" {
         arg6: ::core::ffi::c_int,
     ) -> ::core::ffi::c_int;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn GetUserDefaultLocaleName(
         lpLocaleName: LPWSTR,
         cchLocaleName: ::core::ffi::c_int,
     ) -> ::core::ffi::c_int;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn IsValidCodePage(arg1: UINT) -> BOOL;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn WideCharToMultiByte(
         arg1: UINT,
         arg2: DWORD,
@@ -6084,7 +6089,7 @@ unsafe extern "stdcall" {
         arg8: LPBOOL,
     ) -> ::core::ffi::c_int;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn GetLocaleInfoEx(
         lpLocaleName: LPCWSTR,
         LCType: LCTYPE,
@@ -6092,10 +6097,10 @@ unsafe extern "stdcall" {
         cchData: ::core::ffi::c_int,
     ) -> ::core::ffi::c_int;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn IsValidLocaleName(lpLocaleName: LPCWSTR) -> BOOL;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn LCIDToLocaleName(
         Locale: LCID,
         lpName: LPWSTR,
@@ -6249,7 +6254,7 @@ unsafe extern "C" {
 unsafe extern "C" {
     pub fn get_mbcinfo() -> pthreadmbcinfo;
 }
-#[repr(C)]
+#[repr(C, align(8))]
 #[derive(Copy, Clone)]
 pub union _printf_arg {
     pub get_ptr: *mut ::core::ffi::c_void,
@@ -6278,7 +6283,7 @@ pub struct _finddata32_t {
     pub size: _fsize_t,
     pub name: [::core::ffi::c_char; 260usize],
 }
-#[repr(C)]
+#[repr(C, align(8))]
 #[derive(Debug, Copy, Clone)]
 pub struct _finddata32i64_t {
     pub attrib: ::core::ffi::c_uint,
@@ -6288,20 +6293,22 @@ pub struct _finddata32i64_t {
     pub size: ::core::ffi::c_longlong,
     pub name: [::core::ffi::c_char; 260usize],
 }
-#[repr(C)]
+#[repr(C, align(8))]
 #[derive(Debug, Copy, Clone)]
 pub struct _finddata64i32_t {
     pub attrib: ::core::ffi::c_uint,
+    pub __win32_pad_time_create: [u8; 4],
     pub time_create: __time64_t,
     pub time_access: __time64_t,
     pub time_write: __time64_t,
     pub size: _fsize_t,
     pub name: [::core::ffi::c_char; 260usize],
 }
-#[repr(C)]
+#[repr(C, align(8))]
 #[derive(Debug, Copy, Clone)]
 pub struct _finddata64_t {
     pub attrib: ::core::ffi::c_uint,
+    pub __win32_pad_time_create: [u8; 4],
     pub time_create: __time64_t,
     pub time_access: __time64_t,
     pub time_write: __time64_t,
@@ -6314,7 +6321,7 @@ pub struct __utimbuf32 {
     pub actime: __time32_t,
     pub modtime: __time32_t,
 }
-#[repr(C)]
+#[repr(C, align(8))]
 #[derive(Debug, Copy, Clone)]
 pub struct __utimbuf64 {
     pub actime: __time64_t,
@@ -6338,7 +6345,7 @@ pub struct _timespec32 {
     pub tv_sec: __time32_t,
     pub tv_nsec: __msvcrt_long,
 }
-#[repr(C)]
+#[repr(C, align(8))]
 #[derive(Debug, Copy, Clone)]
 pub struct _timespec64 {
     pub tv_sec: __time64_t,
@@ -6355,7 +6362,7 @@ pub struct __timeb32 {
     pub timezone: ::core::ffi::c_short,
     pub dstflag: ::core::ffi::c_short,
 }
-#[repr(C)]
+#[repr(C, align(8))]
 #[derive(Debug, Copy, Clone)]
 pub struct __timeb64 {
     pub time: __time64_t,
@@ -6380,7 +6387,7 @@ pub struct _COORD {
 }
 pub type COORD = _COORD;
 pub type PHANDLER_ROUTINE =
-    ::core::option::Option<unsafe extern "stdcall" fn(CtrlType: DWORD) -> BOOL>;
+    ::core::option::Option<unsafe extern "system" fn(CtrlType: DWORD) -> BOOL>;
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub struct _KEY_EVENT_RECORD {
@@ -6442,13 +6449,13 @@ pub union _INPUT_RECORD__bindgen_ty_1 {
 }
 pub type INPUT_RECORD = _INPUT_RECORD;
 pub type PINPUT_RECORD = *mut _INPUT_RECORD;
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn GetConsoleMode(hConsoleHandle: HANDLE, lpMode: LPDWORD) -> BOOL;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn GetNumberOfConsoleInputEvents(hConsoleInput: HANDLE, lpNumberOfEvents: LPDWORD) -> BOOL;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn PeekConsoleInputA(
         hConsoleInput: HANDLE,
         lpBuffer: PINPUT_RECORD,
@@ -6456,7 +6463,7 @@ unsafe extern "stdcall" {
         lpNumberOfEventsRead: LPDWORD,
     ) -> BOOL;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn ReadConsoleA(
         hConsoleInput: HANDLE,
         lpBuffer: LPVOID,
@@ -6465,7 +6472,7 @@ unsafe extern "stdcall" {
         pInputControl: PCONSOLE_READCONSOLE_CONTROL,
     ) -> BOOL;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn ReadConsoleInputA(
         hConsoleInput: HANDLE,
         lpBuffer: PINPUT_RECORD,
@@ -6473,7 +6480,7 @@ unsafe extern "stdcall" {
         lpNumberOfEventsRead: LPDWORD,
     ) -> BOOL;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn ReadConsoleInputW(
         hConsoleInput: HANDLE,
         lpBuffer: PINPUT_RECORD,
@@ -6481,13 +6488,13 @@ unsafe extern "stdcall" {
         lpNumberOfEventsRead: LPDWORD,
     ) -> BOOL;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn SetConsoleCtrlHandler(HandlerRoutine: PHANDLER_ROUTINE, Add: BOOL) -> BOOL;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn SetConsoleMode(hConsoleHandle: HANDLE, dwMode: DWORD) -> BOOL;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn WriteConsoleA(
         hConsoleOutput: HANDLE,
         lpBuffer: *const ::core::ffi::c_void,
@@ -6496,7 +6503,7 @@ unsafe extern "stdcall" {
         lpReserved: LPVOID,
     ) -> BOOL;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn WriteConsoleW(
         hConsoleOutput: HANDLE,
         lpBuffer: *const ::core::ffi::c_void,
@@ -6644,9 +6651,9 @@ pub struct _TEB_FLS_DATA {
 }
 pub type TEB_FLS_DATA = _TEB_FLS_DATA;
 pub type KERNEL_CALLBACK_PROC = ::core::option::Option<
-    unsafe extern "stdcall" fn(arg1: *mut ::core::ffi::c_void, arg2: ULONG) -> NTSTATUS,
+    unsafe extern "system" fn(arg1: *mut ::core::ffi::c_void, arg2: ULONG) -> NTSTATUS,
 >;
-#[repr(C)]
+#[repr(C, align(8))]
 #[derive(Copy, Clone)]
 pub struct _PEB {
     pub InheritedAddressSpace: BOOLEAN,
@@ -6726,6 +6733,7 @@ pub struct _PEB {
     pub pImageHeaderHash: PVOID,
     pub _bitfield_align_3: [u32; 0],
     pub _bitfield_3: __BindgenBitfieldUnit<[u8; 4usize]>,
+    pub __win32_pad_CsrServerReadOnlySharedMemoryBase: [u8; 4],
     pub CsrServerReadOnlySharedMemoryBase: ULONGLONG,
     pub TppWorkerpListLock: ULONG,
     pub TppWorkerpList: LIST_ENTRY,
@@ -7573,7 +7581,7 @@ impl _PEB {
 }
 pub type PEB = _PEB;
 pub type PPEB = *mut _PEB;
-#[repr(C)]
+#[repr(C, align(8))]
 #[derive(Copy, Clone)]
 pub struct _TEB {
     pub Tib: NT_TIB,
@@ -7758,7 +7766,7 @@ pub const _FILE_INFORMATION_CLASS_FileKnownFolderInformation: _FILE_INFORMATION_
 pub const _FILE_INFORMATION_CLASS_FileMaximumInformation: _FILE_INFORMATION_CLASS = 77;
 pub type _FILE_INFORMATION_CLASS = ::core::ffi::c_uint;
 pub use self::_FILE_INFORMATION_CLASS as FILE_INFORMATION_CLASS;
-#[repr(C)]
+#[repr(C, align(8))]
 #[derive(Copy, Clone)]
 pub struct _FILE_BASIC_INFORMATION {
     pub CreationTime: LARGE_INTEGER,
@@ -7768,7 +7776,7 @@ pub struct _FILE_BASIC_INFORMATION {
     pub FileAttributes: ULONG,
 }
 pub type FILE_BASIC_INFORMATION = _FILE_BASIC_INFORMATION;
-#[repr(C)]
+#[repr(C, align(8))]
 #[derive(Copy, Clone)]
 pub struct _FILE_STANDARD_INFORMATION {
     pub AllocationSize: LARGE_INTEGER,
@@ -7792,10 +7800,10 @@ pub union _IO_STATUS_BLOCK__bindgen_ty_1 {
 }
 pub type IO_STATUS_BLOCK = _IO_STATUS_BLOCK;
 pub type PIO_STATUS_BLOCK = *mut _IO_STATUS_BLOCK;
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn LdrAddRefDll(arg1: ULONG, arg2: HMODULE) -> NTSTATUS;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn NtQueryInformationFile(
         arg1: HANDLE,
         arg2: PIO_STATUS_BLOCK,
@@ -7804,31 +7812,31 @@ unsafe extern "stdcall" {
         arg5: FILE_INFORMATION_CLASS,
     ) -> NTSTATUS;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn NtQuerySystemTime(arg1: PLARGE_INTEGER) -> NTSTATUS;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn RtlFreeHeap(arg1: HANDLE, arg2: ULONG, arg3: PVOID) -> BOOLEAN;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn RtlAllocateHeap(arg1: HANDLE, arg2: ULONG, arg3: SIZE_T) -> PVOID;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn RtlReAllocateHeap(arg1: HANDLE, arg2: ULONG, arg3: PVOID, arg4: SIZE_T) -> PVOID;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn RtlSizeHeap(arg1: HANDLE, arg2: ULONG, arg3: *const ::core::ffi::c_void) -> SIZE_T;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn RtlTimeToSecondsSince1970(arg1: *const LARGE_INTEGER, arg2: LPDWORD) -> BOOLEAN;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn RtlValidateHeap(arg1: HANDLE, arg2: ULONG, arg3: LPCVOID) -> BOOLEAN;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn VerifyConsoleIoHandle(arg1: HANDLE) -> BOOL;
 }
-#[repr(C)]
+#[repr(C, align(8))]
 #[derive(Debug, Copy, Clone)]
 pub struct _exception {
     pub type_: ::core::ffi::c_int,
@@ -7837,7 +7845,7 @@ pub struct _exception {
     pub arg2: f64,
     pub retval: f64,
 }
-#[repr(C)]
+#[repr(C, align(8))]
 #[derive(Debug, Copy, Clone)]
 pub struct _complex {
     pub x: f64,
@@ -7854,7 +7862,7 @@ pub struct _onexit_table_t {
 pub type _beginthread_start_routine_t =
     ::core::option::Option<unsafe extern "C" fn(arg1: *mut ::core::ffi::c_void)>;
 pub type _beginthreadex_start_routine_t = ::core::option::Option<
-    unsafe extern "stdcall" fn(arg1: *mut ::core::ffi::c_void) -> ::core::ffi::c_uint,
+    unsafe extern "system" fn(arg1: *mut ::core::ffi::c_void) -> ::core::ffi::c_uint,
 >;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -7867,7 +7875,7 @@ pub struct tagHELPINFO {
     pub MousePos: POINT,
 }
 pub type LPHELPINFO = *mut tagHELPINFO;
-pub type MSGBOXCALLBACK = ::core::option::Option<unsafe extern "stdcall" fn(arg1: LPHELPINFO)>;
+pub type MSGBOXCALLBACK = ::core::option::Option<unsafe extern "system" fn(arg1: LPHELPINFO)>;
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub struct MSGBOXPARAMSW {
@@ -7882,14 +7890,14 @@ pub struct MSGBOXPARAMSW {
     pub lpfnMsgBoxCallback: MSGBOXCALLBACK,
     pub dwLanguageId: DWORD,
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn GetActiveWindow() -> HWND;
 }
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn MessageBoxIndirectW(lpmbp: *const MSGBOXPARAMSW) -> ::core::ffi::c_int;
 }
 pub type __sighandler_t = ::core::option::Option<unsafe extern "C" fn(arg1: ::core::ffi::c_int)>;
-unsafe extern "stdcall" {
+unsafe extern "system" {
     pub fn SystemFunction036(arg1: PVOID, arg2: ULONG) -> BOOLEAN;
 }
 pub const _FPIEEE_FORMAT__FpFormatFp32: _FPIEEE_FORMAT = 0;

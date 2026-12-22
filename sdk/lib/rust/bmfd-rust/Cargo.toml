@@ -11,7 +11,7 @@ path = "src/lib.rs"
 crate-type = ["staticlib"]
 
 [dependencies]
-# C-variadic entry points -> rust_varargs_shim.c (stable Rust cannot define one).
+# C-variadic entry points: va_entry! thunks (src/va_entries.rs; rust_varargs_shim.c until 2026-12-21).
 varargs-rust = { path = "../varargs-rust" }
 strsafe-rust = { path = "../strsafe-rust" }
 panic-common = { path = "../panic-common", features = ["raw"] }

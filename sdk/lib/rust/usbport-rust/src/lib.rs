@@ -54,6 +54,8 @@ pub(crate) use wstr;
 
 pub mod types;
 pub mod glue;
+// The C-variadic exports (va_entry! thunks over the `_v` twins).
+mod va_entries;
 pub mod debug;
 pub mod device;
 pub mod endpoint;

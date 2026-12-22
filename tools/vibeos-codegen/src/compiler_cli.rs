@@ -1,5 +1,5 @@
 use std::{fs, io::Write, path::PathBuf};
-use vibeos_codegen::{crt_probes, ctype, probe, ucrt_cases};
+use vibeos_codegen::{crt_probes, ctype, ucrt_cases};
 pub const NAMES: &[&str] = &["ctype-tables", "msvcrt-consts", "seh-layout", "ucrt-cases"];
 
 pub fn run(raw: Vec<String>) -> Result<u8, String> {
@@ -111,8 +111,7 @@ pub fn run(raw: Vec<String>) -> Result<u8, String> {
             vec![(path, updated)]
         }
         "msvcrt-consts" | "seh-layout" => {
-            let values = probe::harvest(&root, &crt_probes::recipe(&name)?)?;
-            let rendered = crt_probes::render(&name, &values)?;
+            let rendered = crt_probes::generate(&root, &name)?;
             if output.is_some() && rendered.len() != 1 {
                 return Err("--output requires a single generated header; use --output-dir".into());
             }
