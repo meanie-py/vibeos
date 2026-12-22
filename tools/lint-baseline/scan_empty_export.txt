@@ -49,7 +49,6 @@ sdk/lib/rust/config-rust/src/inlines.rs:299: CMP_ASSERT_EXCLUSIVE_REGISTRY_LOCK 
 sdk/lib/rust/config-rust/src/inlines.rs:300: CMP_ASSERT_REGISTRY_LOCK_OR_LOADING is exported with an empty body, so its callers silently get nothing -- translate it, or give the reason in a comment: `EMPTY-BY-DESIGN: <reason>`
 sdk/lib/rust/config-rust/src/inlines.rs:301: ASSERT_VALUE_BIG is exported with an empty body, so its callers silently get nothing -- translate it, or give the reason in a comment: `EMPTY-BY-DESIGN: <reason>`
 sdk/lib/rust/config-rust/src/inlines.rs:304: CMTRACE is exported with an empty body, so its callers silently get nothing -- translate it, or give the reason in a comment: `EMPTY-BY-DESIGN: <reason>`
-sdk/lib/rust/cport-rust/src/lib.rs:91: CpEnableFifo is exported with an empty body, so its callers silently get nothing -- translate it, or give the reason in a comment: `EMPTY-BY-DESIGN: <reason>`
 sdk/lib/rust/cryptlib-rust/src/util.rs:18: byteReverse is exported with an empty body, so its callers silently get nothing -- translate it, or give the reason in a comment: `EMPTY-BY-DESIGN: <reason>`
 sdk/lib/rust/d3d8-rust/src/d3d8/d3d8_main.rs:11: DebugSetMute is exported with an empty body, so its callers silently get nothing -- translate it, or give the reason in a comment: `EMPTY-BY-DESIGN: <reason>`
 sdk/lib/rust/d3d9-rust/src/d3d9/d3d9_main.rs:200: D3DPERF_SetOptions is exported with an empty body, so its callers silently get nothing -- translate it, or give the reason in a comment: `EMPTY-BY-DESIGN: <reason>`
@@ -147,7 +146,6 @@ sdk/lib/rust/fstub-rust/src/halstub.rs:257: xHalLocateHiberRanges is exported wi
 sdk/lib/rust/fstub-rust/src/halstub.rs:274: xHalSetWakeAlarm is exported with an empty body, so its callers silently get nothing -- translate it, or give the reason in a comment: `EMPTY-BY-DESIGN: <reason>`
 sdk/lib/rust/fstub-rust/src/halstub.rs:334: xKdUnmapVirtualAddress is exported with an empty body, so its callers silently get nothing -- translate it, or give the reason in a comment: `EMPTY-BY-DESIGN: <reason>`
 sdk/lib/rust/fstub-rust/src/translate.rs:51: FstubTranslatorNull is exported with an empty body, so its callers silently get nothing -- translate it, or give the reason in a comment: `EMPTY-BY-DESIGN: <reason>`
-sdk/lib/rust/ftp-rust/src/ftp/cmds.rs:2254: syst is exported with an empty body, so its callers silently get nothing -- translate it, or give the reason in a comment: `EMPTY-BY-DESIGN: <reason>`
 sdk/lib/rust/gdi32-rust/src/misc/historic.rs:162: GdiSetServerAttr is exported with an empty body, so its callers silently get nothing -- translate it, or give the reason in a comment: `EMPTY-BY-DESIGN: <reason>`
 sdk/lib/rust/hal-rust/src/arm64/halstubs.rs:232: HalAcquireDisplayOwnership is exported with an empty body, so its callers silently get nothing -- translate it, or give the reason in a comment: `EMPTY-BY-DESIGN: <reason>`
 sdk/lib/rust/hal-rust/src/arm64/halstubs.rs:405: HalCalibratePerformanceCounter is exported with an empty body, so its callers silently get nothing -- translate it, or give the reason in a comment: `EMPTY-BY-DESIGN: <reason>`
@@ -218,7 +216,6 @@ sdk/lib/rust/kernel32-vista-rust/src/vista.rs:141: ApplicationRecoveryFinished i
 sdk/lib/rust/ks-rust/src/api.rs:1206: KoRelease is exported with an empty body, so its callers silently get nothing -- translate it, or give the reason in a comment: `EMPTY-BY-DESIGN: <reason>`
 sdk/lib/rust/ks-rust/src/filter.rs:655: IKsProcessingObject_fnTriggerNotification is exported with an empty body, so its callers silently get nothing -- translate it, or give the reason in a comment: `EMPTY-BY-DESIGN: <reason>`
 sdk/lib/rust/ks-rust/src/irp.rs:1030: KsNullDriverUnload is exported with an empty body, so its callers silently get nothing -- translate it, or give the reason in a comment: `EMPTY-BY-DESIGN: <reason>`
-sdk/lib/rust/lsasrv-rust/src/lsasrv/dssetup.rs:71: DsSetupInit is exported with an empty body, so its callers silently get nothing -- translate it, or give the reason in a comment: `EMPTY-BY-DESIGN: <reason>`
 sdk/lib/rust/lsasrv-rust/src/lsasrv/lsarpc.rs:160: LSAPR_HANDLE_rundown is exported with an empty body, so its callers silently get nothing -- translate it, or give the reason in a comment: `EMPTY-BY-DESIGN: <reason>`
 sdk/lib/rust/mmdrv-rust/src/mmdrv/wave_io.rs:14: UpdateWaveLoop is exported with an empty body, so its callers silently get nothing -- translate it, or give the reason in a comment: `EMPTY-BY-DESIGN: <reason>`
 sdk/lib/rust/mmdrv-rust/src/mmdrv/wave_io.rs:17: PerformWaveIO is exported with an empty body, so its callers silently get nothing -- translate it, or give the reason in a comment: `EMPTY-BY-DESIGN: <reason>`
@@ -468,7 +465,6 @@ sdk/lib/rust/usbaudio-rust/src/usbaudio.rs:349: USBAudioPnPCancelRemove is expor
 sdk/lib/rust/usbccgp-rust/src/usbccgp.rs:83: USBCCGP_Unload is exported with an empty body, so its callers silently get nothing -- translate it, or give the reason in a comment: `EMPTY-BY-DESIGN: <reason>`
 sdk/lib/rust/usbd-rust/src/usbd.rs:57: USBD_Debug_LogEntry is exported with an empty body, so its callers silently get nothing -- translate it, or give the reason in a comment: `EMPTY-BY-DESIGN: <reason>`
 sdk/lib/rust/usbhub-rust/src/usbhub.rs:3513: USBH_FdoWaitWakeIrpCompletion is exported with an empty body, so its callers silently get nothing -- translate it, or give the reason in a comment: `EMPTY-BY-DESIGN: <reason>`
-sdk/lib/rust/usbhub3-rust/src/usbhub3/portconn_cpp_h.rs:8: HubConnectorLock is exported with an empty body, so its callers silently get nothing -- translate it, or give the reason in a comment: `EMPTY-BY-DESIGN: <reason>`
 sdk/lib/rust/usbohci-rust/src/usbohci.rs:155: OHCI_DumpHcdED is exported with an empty body, so its callers silently get nothing -- translate it, or give the reason in a comment: `EMPTY-BY-DESIGN: <reason>`
 sdk/lib/rust/usbport-rust/src/debug.rs:243: USBPORT_DumpingSetupPacket is exported with an empty body, so its callers silently get nothing -- translate it, or give the reason in a comment: `EMPTY-BY-DESIGN: <reason>`
 sdk/lib/rust/usbport-rust/src/iface.rs:43: USBI_InterfaceReference is exported with an empty body, so its callers silently get nothing -- translate it, or give the reason in a comment: `EMPTY-BY-DESIGN: <reason>`

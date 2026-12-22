@@ -17,8 +17,9 @@ pub struct EmptyExport;
 
 fn scan(text: &str) -> Vec<(usize, String)> {
     static DEF: LazyLock<Regex> = LazyLock::new(|| {
-        // Group 2 is the body: empty, or arguments discarded with `let _ = x;`.
-        Regex::new(r"\bfn\s+(\w+)\s*\([^{};]*\)\s*(?:->\s*\(\)\s*)?\{((?:let\s+_\w*\s*=[^;{}]*;|\s)*)\}")
+        // Group 2 is the body: empty, or arguments discarded with `let _ = x;` or `let _ = (x, y);`.
+        // `let _ = f(x);` is a call, so it is a body; `opaque_ptr(x)` is only a cast.
+        Regex::new(r"\bfn\s+(\w+)\s*\([^{};]*\)\s*(?:->\s*\(\)\s*)?\{((?:let\s+_\w*\s*=\s*(?:&?\w+|(?:opaque_ptr(?:_const)?)?\([\w\s,&]*\))\s*;|\s)*)\}")
             .unwrap()
     });
     static REASON: LazyLock<Regex> =
@@ -90,6 +91,8 @@ mod tests {
         for t in [
             "#[no_mangle]\npub unsafe extern \"system\" fn MmFree(e: P) {\n}\n",
             "#[unsafe(no_mangle)]\nfn MmFree(e: P) { let _ = e; }",
+            "#[no_mangle]\nfn MmFree(e: P, n: u32) {\n    let _ = (e, n);\n}",
+            "#[no_mangle]\nfn MmFree(_e: P) { let _e = opaque_ptr(_e); }",
             "#[export_name = \"MmFree\"]\nfn MmFree(e: P) {}",
             // A comment that gives no reason is not one.
             "/// Frees it.\n#[no_mangle]\nfn MmFree(\n    e: P,\n) -> () {\n    // TODO\n}",
@@ -109,6 +112,8 @@ mod tests {
             "fn mm_free() {}",
             "#[no_mangle]\nfn MmFree(e: P) { free(e) }",
             "#[no_mangle]\nfn MmSize() -> u32 { 0 }",
+            "#[no_mangle]\nfn MmFree(e: P) { let _ = free(e); }",
+            "#[no_mangle]\nfn MmFree() { let _status = free(table, null_mut()); }",
             "#[no_mangle]\nfn rust_eh_personality() {}",
             "extern \"C\" { fn MmFree(); }",
             // The attribute belongs to the function above.
