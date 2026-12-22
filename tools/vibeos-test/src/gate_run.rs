@@ -57,6 +57,9 @@ pub struct PayloadLane {
     /// How often it runs. appstorm32's sweep boots ~22 minutes against ~4 for every other lane
     /// (gate 20261220-172256-jE3pw8: 1308 s), far over the ~3 a gate may grow, so it is daily.
     pub period_secs: u64,
+    /// A lane this one makes way for: due in the same gate, it waits for the next, so that one
+    /// gate does not pay for both.
+    pub after: Option<&'static str>,
 }
 pub const PAYLOAD_LANES: &[PayloadLane] = &[
     PayloadLane {
@@ -64,19 +67,22 @@ pub const PAYLOAD_LANES: &[PayloadLane] = &[
         stage: "appstorm32:amd64",
         payload: "appstorm32",
         period_secs: 24 * 3600,
+        after: None,
     },
     PayloadLane {
         lane: "wow64-wine",
         stage: "wow64-wine:amd64",
         payload: "wow64winetest",
         period_secs: 24 * 3600,
+        after: None,
     },
-    // Its subtests that take minutes each, in a boot beside it.
+    // Its subtests that take minutes each: an 11-minute lane of their own.
     PayloadLane {
         lane: "wow64-wine-slow",
         stage: "wow64-wine-slow:amd64",
         payload: "wow64winetest-slow",
         period_secs: 24 * 3600,
+        after: Some("wow64-wine"),
     },
 ];
 pub const PAYLOAD_LANE_NEEDS: &[&str] = &["i386", "amd64"];
@@ -131,6 +137,14 @@ pub fn payload_due(repo: &Path, p: &PayloadLane, mode: &str, now: u64) -> (bool,
             (p.period_secs - age) as f64 / 3600.
         ),
     )
+}
+/// Why `p`, though due, waits for the next gate: this one already runs the lane it comes after.
+pub fn payload_waits(p: &PayloadLane, mode: &str, running: &[&PayloadLane]) -> Option<String> {
+    let first = p.after.filter(|a| mode != "always" && running.iter().any(|r| r.lane == *a))?;
+    Some(format!(
+        "due, but {first} runs in this gate: next gate, or now with {}=always",
+        payload_override_var(p.lane)
+    ))
 }
 pub fn retryable(cls: &str, summary: &Value) -> bool {
     RETRYABLE.contains(&cls)
@@ -535,10 +549,11 @@ pub fn run(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         for p in PAYLOAD_LANES {
             let mode = std::env::var(payload_override_var(p.lane)).unwrap_or_default();
             let (due, why) = payload_due(repo, p, &mode, now);
-            if due {
+            let waits = payload_waits(p, &mode, &g.payload_lanes).filter(|_| due);
+            if due && waits.is_none() {
                 g.payload_lanes.push(p);
             } else {
-                g.stage(p.stage, "skip", why, 0, 0., vec![])?;
+                g.stage(p.stage, "skip", waits.unwrap_or(why), 0, 0., vec![])?;
             }
         }
     }
@@ -1052,6 +1067,20 @@ mod payload_schedule_tests {
         fs::write(d.path().join(payload_ledger(p.lane)), b"{").unwrap();
         assert!(payload_due(d.path(), p, "", now).0);
         assert_eq!(payload_override_var("wow64-wine"), "VIBEOS_GATE_WOW64_WINE");
+    }
+    #[test]
+    fn the_slow_wine_lane_waits_for_a_gate_without_the_other_one() {
+        let (wine, slow) = (payload_lane("wow64-wine").unwrap(), payload_lane("wow64-wine-slow").unwrap());
+        let storm = payload_lane("appstorm32").unwrap();
+        let why = payload_waits(slow, "", &[storm, wine]).unwrap();
+        assert!(why.contains("wow64-wine runs") && why.contains("VIBEOS_GATE_WOW64_WINE_SLOW=always"), "{why}");
+        assert_eq!(payload_waits(slow, "", &[storm]), None);
+        assert_eq!(payload_waits(slow, "always", &[wine]), None);
+        assert_eq!(payload_waits(wine, "", &[storm, slow]), None);
+        // The gate looks at the lanes in order, so the one waited for has to come first.
+        for (i, p) in PAYLOAD_LANES.iter().enumerate() {
+            assert!(p.after.is_none_or(|a| PAYLOAD_LANES[..i].iter().any(|q| q.lane == a)));
+        }
     }
     #[test]
     fn an_explicit_always_on_a_partial_gate_is_refused_not_dropped() {

@@ -13,6 +13,8 @@
  *   continue a continue handler runs once after a handler returns CONTINUE_EXECUTION
  *   remove   a removed handler is not called again
  *   raise    RaiseException returns when a handler continues it
+ *   handle   under strict handle checks, NtClose of a bad handle raises STATUS_INVALID_HANDLE from
+ *            the system call, and returns that status when a handler continues it
  *
  * Each case runs on its own thread with a timeout, so a wedged dispatch is a HANG row rather
  * than a wedged probe. The raise case is graded on every arch: arm64's RtlRaiseException
@@ -196,6 +198,40 @@ static int case_raise(char *detail)
     return lstrcmpA(g_trace, "F") == 0;
 }
 
+/* Last: strict handle checks cannot be turned off again. The kernel makes the call return into
+ * ntdll's KiRaiseUserExceptionDispatcher, whose return value becomes the call's. */
+static LONG CALLBACK veh_handle(EXCEPTION_POINTERS *ep)
+{
+    if (ep->ExceptionRecord->ExceptionCode != (DWORD)0xC0000008)
+        return EXCEPTION_CONTINUE_SEARCH;
+    trace('h');
+    return EXCEPTION_CONTINUE_EXECUTION;
+}
+
+static int case_handle(char *detail)
+{
+    typedef BOOL (WINAPI *set_fn)(int, PVOID, SIZE_T);
+    typedef LONG (NTAPI *close_fn)(HANDLE);
+    set_fn set = (set_fn)GetProcAddress(GetModuleHandleA("kernel32.dll"), "SetProcessMitigationPolicy");
+    close_fn nt_close = (close_fn)GetProcAddress(GetModuleHandleA("ntdll.dll"), "NtClose");
+    DWORD strict = 0x3; /* RaiseExceptionOnInvalidHandleReference | permanent */
+    HANDLE good = CreateEventA(NULL, TRUE, FALSE, NULL);
+    LONG bad_status, good_status;
+    PVOID h;
+    if (!set || !nt_close || !set(3 /* ProcessStrictHandleCheckPolicy */, &strict, sizeof(strict)))
+    {
+        wsprintfA(detail, "cannot turn on strict handle checks, error %lu", GetLastError());
+        return 0;
+    }
+    reset_trace();
+    h = AddVectoredExceptionHandler(1, veh_handle);
+    bad_status = nt_close((HANDLE)(ULONG_PTR)0x7ff0);
+    good_status = nt_close(good);
+    RemoveVectoredExceptionHandler(h);
+    wsprintfA(detail, "trace '%s', bad handle -> %08lx, good handle -> %08lx", g_trace, bad_status, good_status);
+    return !lstrcmpA(g_trace, "h") && bad_status == (LONG)0xC0000008 && good_status == 0;
+}
+
 struct job
 {
     case_fn fn;
@@ -247,6 +283,7 @@ int main(void)
     pass &= run_case("continue", case_continue) == 1;
     pass &= run_case("remove", case_remove) == 1;
     pass &= run_case("raise", case_raise) == 1;
+    pass &= run_case("handle", case_handle) == 1;
     SAY("done VERDICT=%s\n", pass ? "PASS" : "FAIL");
     return pass ? 0 : 1;
 }

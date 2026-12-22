@@ -1,6 +1,6 @@
 # wow64winetest-slow -- the subtests that take minutes each (user32 msg, sysparams and win; the
 # list is SLOW in ../wow64winetest/build.sh), as 32-bit programs under WoW64 on amd64. They are
-# `wow64-wine-slow:amd64`, booted beside `wow64-wine:amd64` rather than after its suites.
+# `wow64-wine-slow:amd64`, daily, in a gate that does not also run `wow64-wine:amd64`.
 #   ./vibeos-cli build --arch i386 --test-tree --winetests <wow64winetest/suites.txt, comma-joined>
 #   VIBEOS_PAYLOAD=wow64winetest-slow ./vibeos-cli build --arch amd64
 #   ./vibeos-cli smoke --arch amd64 --payload wow64winetest-slow

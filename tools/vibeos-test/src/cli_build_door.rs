@@ -369,7 +369,8 @@ impl Door<'_> {
         };
         let warning = refresh(lease, g, &self.build_dir, Duration::ZERO);
         let disk = json!({"written_bytes": g.written,
-            "reserved_bytes": lease.meta["reservations"][&g.device]});
+            "reserved_bytes": lease.meta["reservations"][&g.device],
+            "started_as": lease.meta["kind"], "planned_steps": g.steps, "raise_waited_s": g.waited});
         if let Some(detail) = warning {
             self.overrun(detail);
         }
@@ -418,19 +419,22 @@ impl Door<'_> {
         use vibeos_build::diskspace;
         let env: Environment = std::env::vars().collect();
         let root = crate::cli_front::hostlock_dir(&env).join("disk");
-        let tmp = env.get("TMPDIR").filter(|s| !s.is_empty()).map_or_else(|| PathBuf::from("/tmp"), PathBuf::from);
-        let paths = diskspace::volume_paths(self.repo(), &env, &tmp, Path::new("/etc/vibeos/disk-backing-mounts"))?;
-        let wait = env
-            .get("VIBEOS_DISK_WAIT_SECONDS")
-            .and_then(|v| v.trim().parse::<f64>().ok())
-            .unwrap_or(1800.0)
-            .max(0.0);
+        let paths = disk_volumes(self.repo(), &env)?;
+        let wait = disk_wait(&env);
         if let Some(stale) = diskspace::stale_policy(&root) {
             println!("[disk] WARNING: {stale}");
         }
         // A test tree (`--test-tree`) writes host tools, import libs and the named suites,
         // not an OS: its own, smaller budget.
-        let kind = if self.args["test_tree"] == true { "build-tests" } else { "build" };
+        // An existing build dir starts small: `resize_hold` sets the rest before ninja runs.
+        let warm = !self.cold && self.build_dir.join("build.ninja").is_file() && self.build_dir.join(".ninja_log").is_file();
+        let kind = if self.args["test_tree"] == true {
+            "build-tests"
+        } else if warm {
+            "build-warm"
+        } else {
+            "build"
+        };
         let lease = diskspace::reserve(&root, kind, || diskspace::filesystems(&paths), self.repo(), wait, 15.0, &mut |m| {
             println!("{m}");
             let _ = std::io::stdout().flush();
@@ -447,11 +451,40 @@ impl Door<'_> {
                 baseline,
                 wrote_before: diskspace::tree_writes(std::process::id()),
                 written: 0,
+                steps: None,
+                waited: 0.0,
                 progress: Progress::default(),
                 last,
                 warned: false,
             });
         }
+        Ok(())
+    }
+
+    /// `build_reservation_size`: hold what `steps` planned ninja steps may write. A build dir
+    /// that is new or was cleaned keeps the whole budget it started with.
+    fn resize_hold(&mut self, steps: Option<u64>) -> Result<()> {
+        use vibeos_build::diskspace;
+        let (Some(lease), Some(g)) = (self.reservation.as_mut(), self.growth.as_mut()) else {
+            return Ok(());
+        };
+        g.steps = steps;
+        if lease.meta["kind"] != "build-warm" {
+            return Ok(());
+        }
+        let env: Environment = std::env::vars().collect();
+        let repo = self.bindings.repo.to_path_buf();
+        let paths = disk_volumes(&repo, &env)?;
+        // Measured now: the last sample may be a minute old.
+        refresh(lease, g, &self.build_dir, Duration::ZERO);
+        let total = diskspace::planned_bytes(diskspace::build_budget(&g.root)?, steps)
+            .max(g.written.saturating_add(diskspace::TAIL_BYTES));
+        let written = std::collections::BTreeMap::from([(g.device.clone(), g.written)]);
+        g.waited = lease.resize(&g.root, total, &written, || diskspace::filesystems(&paths), disk_wait(&env), 15.0,
+            diskspace::YIELD_SECONDS, &mut |m| {
+                println!("[disk] {m}");
+                let _ = std::io::stdout().flush();
+            })?;
         Ok(())
     }
 
@@ -745,6 +778,10 @@ impl Host for Door<'_> {
                 self.reserve()?;
                 Ok(Value::Null)
             }
+            "build_reservation_size" => {
+                self.resize_hold(a["steps"].as_u64())?;
+                Ok(Value::Null)
+            }
             "build_reservation_close" => {
                 self.reservation = None;
                 self.growth = None;
@@ -802,6 +839,19 @@ impl Host for Door<'_> {
     }
 }
 
+fn disk_volumes(repo: &Path, env: &Environment) -> Result<Vec<PathBuf>> {
+    let tmp = env.get("TMPDIR").filter(|s| !s.is_empty()).map_or_else(|| PathBuf::from("/tmp"), PathBuf::from);
+    vibeos_build::diskspace::volume_paths(repo, env, &tmp, Path::new("/etc/vibeos/disk-backing-mounts"))
+}
+
+/// How long a build waits for disk that others hold, in seconds.
+fn disk_wait(env: &Environment) -> f64 {
+    env.get("VIBEOS_DISK_WAIT_SECONDS")
+        .and_then(|v| v.trim().parse::<f64>().ok())
+        .unwrap_or(1800.0)
+        .max(0.0)
+}
+
 const MEASURE_EVERY: Duration = Duration::from_secs(60);
 
 /// Re-measure the build dir's growth and record it on the lease, at most once per `every`
@@ -837,7 +887,7 @@ fn refresh(
     let gib = |n: u64| n as f64 / vibeos_build::diskspace::GIB;
     Some(format!(
         "this build has written {:.1} GiB to device {device}, past its {:.1} GiB \
-         reservation: the build budget in diskspace::REQUESTS is too small",
+         reservation: what diskspace.rs holds for this many steps is too small",
         gib(used),
         gib(budget)
     ))
@@ -933,6 +983,9 @@ struct Growth {
     /// This process tree's writes before the reservation, and the most seen written since.
     wrote_before: u64,
     written: u64,
+    /// Ninja's planned step count, which sized the hold, and the seconds the raise waited.
+    steps: Option<u64>,
+    waited: f64,
     progress: Progress,
     last: Instant,
     warned: bool,
@@ -956,6 +1009,8 @@ mod tests {
             baseline: 0,
             wrote_before: vibeos_build::diskspace::tree_writes(std::process::id()),
             written: 0,
+            steps: None,
+            waited: 0.0,
             progress: Progress::default(),
             last: Instant::now() - Duration::from_secs(1),
             warned: false,
@@ -1035,6 +1090,8 @@ mod tests {
                 baseline: 0,
                 wrote_before: 0,
                 written: 0,
+                steps: None,
+                waited: 0.0,
                 progress: Progress::default(),
                 last: Instant::now(),
                 warned: false,
