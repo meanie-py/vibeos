@@ -15,8 +15,29 @@ set -euo pipefail
 repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 cache="$repo/.cache/vibeos-codegen"
 mkdir -p "$cache/bin"
+# What the generator is built from, the files it embeds from outside its crates included.
+source_key() {
+    (
+        cd "$repo"
+        # A path that is wrong here would leave its file out of the key, so it is an error.
+        sha256sum rust-toolchain.toml tools/vendor-grants.json tools/gate-arches.txt \
+            tools/host-jobs/src/build_policy.rs || exit 1
+        for crate in vibeos-codegen vibeos-build; do
+            sha256sum "tools/$crate/Cargo.toml" "tools/$crate/Cargo.lock"
+            rg --files -0 "tools/$crate/src" | LC_ALL=C sort -z | xargs -0 -r sha256sum
+        done
+    ) | sha256sum | cut -d ' ' -f 1
+}
 exec {lock}>"$cache/provision.lock"
 flock "$lock"
+key=$(source_key)
+if [[ ! -f "$cache/source.sha256" || $(<"$cache/source.sha256") != "$key" ]]; then
+    # The source hash changed, so our own crates are rebuilt whatever their dates say: cargo
+    # judges by date, and `build --seed` dates every unchanged source to 2001, so after a
+    # merge and a seed it kept the OLD binary (cli_check.rs drop_own_fingerprints).
+    rm -rf "$cache"/target/debug/.fingerprint/vibeos-{codegen,build}-*
+    rm -f "$cache/source.sha256"
+fi
 built=$(
     # Callers may be inside a cross-build environment or outside the checkout.
     unset RUSTUP_TOOLCHAIN RUSTC CARGO_BUILD_RUSTC RUSTC_WRAPPER CARGO_BUILD_RUSTC_WRAPPER CARGO_BUILD_TARGET
@@ -46,6 +67,10 @@ built=$(
 if [[ -z "$built" || ! -x "$built" ]]; then
     echo "codegen: cargo reported no vibeos-codegen executable" >&2
     exit 2
+fi
+# Only once cargo built exactly these sources; an edit during the build drops them again.
+if [[ ! -f "$cache/source.sha256" && $(source_key) == "$key" ]]; then
+    printf '%s\n' "$key" > "$cache/source.sha256"
 fi
 stamp=$(stat -c '%i-%s-%Y' "$built")
 bin="$cache/bin/vibeos-codegen-$stamp"
