@@ -454,25 +454,7 @@ unsafe fn IntScreenToClientImpl(Wnd: PWND, lpPoint: LPPOINT) -> u8 {
     1u8
 }
 
-#[cfg(target_arch = "x86")]
-unsafe extern "fastcall" fn IsChildVisible(mut pWnd: PWND) -> BOOL {
-    loop {
-        if ((*pWnd).style & (WS_POPUP | WS_CHILD)) != WS_CHILD {
-            return TRUE as BOOL;
-        }
-        pWnd = (*pWnd).spwndParent;
-        if pWnd.is_null() {
-            return FALSE as BOOL;
-        }
-        if (*pWnd).style & WS_VISIBLE == 0 {
-            break;
-        }
-    }
-    FALSE as BOOL
-}
-
-#[cfg(not(target_arch = "x86"))]
-unsafe extern "C" fn IsChildVisible(mut pWnd: PWND) -> BOOL {
+unsafe fn IsChildVisible(mut pWnd: PWND) -> BOOL {
     loop {
         if ((*pWnd).style & (WS_POPUP | WS_CHILD)) != WS_CHILD {
             return TRUE as BOOL;
