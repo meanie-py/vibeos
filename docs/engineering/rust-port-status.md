@@ -2256,7 +2256,7 @@ flight is marked; in-flight lanes live in [`active-lanes/`](active-lanes/).*
   What actually remains, and why each is not a translation target:
   - `libcntpr` — 12 C-variadic `printf/` wrappers (irreducible), plus the documented kept-C
     (`wctype.c` dead data table, `winesup.c`, `atol.c`, `mbstrlen.c`, `fltused.c`, `exp2f.c`,
-    `_invoke_matherr.c`, `scanf_trampoline.c`) and `except/` SEH. **i386 carries 8 more, all
+    `_invoke_matherr.c`) and `except/` SEH. **i386 carries 8 more, all
     structurally blocked:** `i386/ci.c` + `ci{cos,log,pow,sin,sqrt}.c` are x87-stack-argument
     thunks (`FPU_DOUBLE` = `fstpl`) whose math is *already* Rust — the thunk is inline asm glue,
     and `cisin`/`cisqrt` were already settled as headerless cc-rs shims; `i386/libm_sse2.c` is 32

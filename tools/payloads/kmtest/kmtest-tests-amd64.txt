@@ -28,6 +28,8 @@ ExInterlocked
 EtwActivity
 EtwProvider
 ExPool2
+WmiTraceMessage
+SscanfS
 ExPools
 ExPushLock
 ExResource

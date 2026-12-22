@@ -892,13 +892,12 @@ fn main() {
         fs::write(&w, body).unwrap();
         build.file(&w);
     }
-    // cnt-rust's OWN scanf trampoline (the irreducible C half — Rust
-    // can't define variadics on stable). It provides the public
-    // sscanf/swscanf + cnt_va_next_ptr and calls cnt_v*scanf from the
-    // cnt-rust rlib (resolved at the final test link).
-    let trampoline =
-        repo.join("sdk/lib/rust/cnt-rust/src/cabi/scanf_trampoline.c");
-    build.file(&trampoline);
+    // The public sscanf/swscanf & co. in C, over cnt-rust's cnt_v*scanf. Windows targets have
+    // them in Rust (cabi/manual.rs); a SysV va_list needs C.
+    let trampoline = refstub.join("scanf_trampoline.c");
+    if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
+        build.file(&trampoline);
+    }
     // The Windows x87 control word, set before main on i686 (a no-op TU elsewhere).
     build.file(refstub.join("windows_fpu.c"));
     println!("cargo:rerun-if-changed={}", trampoline.display());
