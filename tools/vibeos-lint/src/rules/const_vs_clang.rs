@@ -1663,13 +1663,24 @@ static DEFINES_TARGET: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?m)^\s*(add_executable|add_library|add_cargo_module)\s*\(").unwrap()
 });
 
-/// The one-value `set(NAME value)` variables of a CMakeLists, in order. Lists, and `set`s with
-/// CACHE/PARENT_SCOPE, are left out: a path is what the include directives need.
+/// The `set(NAME value..)` variables of a CMakeLists, in order, a list as its words (wine's
+/// VKD3D_INCLUDE_DIRS is two paths). CACHE and PARENT_SCOPE `set`s are left out.
 fn cmake_vars(text: &str) -> Vec<(String, String)> {
     static SET: LazyLock<Regex> =
-        LazyLock::new(|| Regex::new(r#"(?i)\bset\s*\(\s*(\w+)\s+"?([^\s()"]+)"?\s*\)"#).unwrap());
+        LazyLock::new(|| Regex::new(r"(?i)\bset\s*\(\s*(\w+)\s+([^()]+)\)").unwrap());
     SET.captures_iter(text)
-        .map(|c| (c[1].to_owned(), c[2].to_owned()))
+        .map(|c| {
+            let words: Vec<String> = c[2]
+                .split_whitespace()
+                .map(|w| w.trim_matches('"').to_owned())
+                .collect();
+            (c[1].to_owned(), words)
+        })
+        .filter(|(_, w)| {
+            !w.iter()
+                .any(|w| matches!(w.as_str(), "CACHE" | "PARENT_SCOPE"))
+        })
+        .map(|(n, w)| (n, w.join(" ")))
         .collect()
 }
 
@@ -2003,7 +2014,7 @@ impl CompileDbs {
         if let Some(a) = self.compiled_argv(arch, tu_rel, stem)? {
             return Ok(Some((a, false)));
         }
-        Ok(self.derived_argv(arch, tu_rel, unicode).map(|a| (a, true)))
+        Ok(self.derived_argv(arch, tu_rel, unicode)?.map(|a| (a, true)))
     }
 
     fn compiled_argv(
@@ -2076,12 +2087,33 @@ impl CompileDbs {
     /// they compile, else a cohab stub; macro_authority's derived entries use the same) for the compiler, target and
     /// repo-wide defines, plus what the module's CMakeLists (and its ancestors') add:
     /// `add_definitions`, `remove_definitions`, `include_directories`, `set_wine_module*`,
-    /// `target_compile_definitions` / `target_include_directories`, with the one-value
+    /// `target_compile_definitions` / `target_include_directories`, with the
     /// `set(NAME value)` variables those use (acpi's `${ACPICA_DIR}/include`: dropping that
-    /// path silently left acpi-rust unprobed once its last C shim went). UNICODE comes from the
+    /// path silently left acpi-rust unprobed once its last C shim went). An include path whose
+    /// variable is still unknown is an error that names it, never a dropped path. UNICODE comes from the
     /// prelude's generated TCHAR block, since add_cargo_module drops set_module_type's flag.
     /// A finding probed this way says so.
-    fn derived_argv(&self, arch: &str, tu_rel: &Path, unicode: bool) -> Option<Vec<String>> {
+    fn derived_argv(
+        &self,
+        arch: &str,
+        tu_rel: &Path,
+        unicode: bool,
+    ) -> Result<Option<Vec<String>>, String> {
+        let mut unresolved = None;
+        let argv = self.derived_argv_noting(arch, tu_rel, unicode, &mut unresolved);
+        match unresolved {
+            Some(why) => Err(why),
+            None => Ok(argv),
+        }
+    }
+
+    fn derived_argv_noting(
+        &self,
+        arch: &str,
+        tu_rel: &Path,
+        unicode: bool,
+        unresolved: &mut Option<String>,
+    ) -> Option<Vec<String>> {
         let moddir = tu_rel
             .ancestors()
             .skip(1)
@@ -2180,13 +2212,21 @@ impl CompileDbs {
                     "remove_definitions" => removed.extend(toks.iter().cloned()),
                     "include_directories" | "target_include_directories" => {
                         for w in toks.iter().filter(|w| !keyword(w)) {
-                            let Some(w) = expand(w) else { continue };
-                            let p = if Path::new(&w).is_absolute() {
-                                PathBuf::from(w)
-                            } else {
-                                self.root.join(&dir).join(w)
+                            let Some(paths) = expand(w) else {
+                                *unresolved = Some(format!(
+                                    "{}/CMakeLists.txt: this lint cannot resolve the include path `{w}`",
+                                    dir.display()
+                                ));
+                                continue;
                             };
-                            incs.push(p.to_string_lossy().into_owned());
+                            for w in paths.split_whitespace() {
+                                let p = if Path::new(w).is_absolute() {
+                                    PathBuf::from(w)
+                                } else {
+                                    self.root.join(&dir).join(w)
+                                };
+                                incs.push(p.to_string_lossy().into_owned());
+                            }
                         }
                     }
                     "set_wine_module" | "set_wine_module_fixme" => {
@@ -3570,15 +3610,16 @@ mod tests {
     }
 
     #[test]
-    fn a_one_value_cmake_set_is_a_variable() {
-        // acpi's include_directories(${ACPICA_DIR}/include)
+    fn a_cmake_set_is_a_variable() {
+        // acpi's ${ACPICA_DIR}/include, and wine's ${VKD3D_INCLUDE_DIRS} (a list)
         assert_eq!(
             super::cmake_vars(
-                "set(ACPICA_DIR ${REACTOS_SOURCE_DIR}/vendor/acpica)\nset(Q \"a/b\")\nset(LIST a.c b.c)\nset(EMPTY)\n"
+                "set(ACPICA_DIR ${REACTOS_SOURCE_DIR}/vendor/acpica)\nset(Q \"a/b\")\nset(LIST a\n  b)\nset(EMPTY)\nset(C x CACHE PATH d)\n"
             ),
             [
                 ("ACPICA_DIR".to_owned(), "${REACTOS_SOURCE_DIR}/vendor/acpica".to_owned()),
                 ("Q".to_owned(), "a/b".to_owned()),
+                ("LIST".to_owned(), "a b".to_owned()),
             ]
         );
     }
