@@ -289,7 +289,7 @@ pub fn is_cohab_plumbing(rel: &str) -> bool {
 
 /// Plumbing written by hand before the file-name convention existed, each named with the
 /// reason it is C by design. Renaming them would ripple through CMake and the cargo cells
-/// that replay their compiles (scanf_trampoline.c alone is in five), so they are listed.
+/// that replay their compiles, so they are listed.
 /// Every entry is held to `plumbing_violation`, like the convention-named files: a listed
 /// file that grows real logic fails the survey instead of leaving the ledger quietly.
 pub const HAND_NAMED_PLUMBING: &[(&str, &str)] = &[
@@ -304,10 +304,6 @@ pub const HAND_NAMED_PLUMBING: &[(&str, &str)] = &[
     (
         "sdk/lib/rtl/rtl_vista_stub.c",
         "placeholder TU for rtl_vista: its bodies are rtl-sync",
-    ),
-    (
-        "sdk/lib/rust/cnt-rust/src/cabi/scanf_trampoline.c",
-        "va_start trampolines (sscanf family) into cnt-rust, plus the va_arg accessor",
     ),
 ];
 

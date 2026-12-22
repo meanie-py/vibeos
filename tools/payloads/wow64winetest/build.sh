@@ -11,12 +11,18 @@ set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$HERE/../../.." && pwd)"
-A="${1:?usage: build.sh <arch>}"
+A="${1:?usage: build.sh <arch> [slow]}"
 SUITES=$(grep -v '^\s*#' "$HERE/suites.txt" | grep -v '^\s*$' | paste -sd,)
-# Subtests that hang under WoW64 today: each ran into the sweep's 120 s kill on the first gate
-# that ran this lane (20261220-195317-kk5Kc4), so they cost 6 minutes and graded nothing.
-# Owed in x64-primary-plan.md (P2 status); drop a line here once its subtest finishes.
-SKIP=(user32:msg user32:sysparams user32:win)
+# The slow subtests, which wow64winetest-slow runs in a boot of its own. (They
+# were skipped as hangs until 2026-12-22: the sweep killed them at 120 s, still printing.)
+SLOW=(user32:msg user32:sysparams user32:win)
+OUT="$HERE" LISTS=()
+if [ "${2:-}" = slow ]; then
+    OUT="$HERE-slow"
+    for s in "${SLOW[@]}"; do LISTS+=(--only "$s"); done
+else
+    for s in "${SLOW[@]}"; do LISTS+=(--skip "$s"); done
+fi
 TREE="$ROOT/build-i386-tests"
 # Each suite needs its staging line; without one the sweep would list an exe that isn't there.
 for s in ${SUITES//,/ }; do
@@ -45,11 +51,9 @@ if [ "$BUILT" != "$WANT" ]; then
     exit 1
 fi
 cd "$ROOT"
-SKIPS=()
-for s in "${SKIP[@]}"; do SKIPS+=(--skip "$s"); done
 python3 tools/payloads/olewinetest/gen_suites.py --arch i386 --build-dir "$TREE" --suites "$SUITES" --register '' \
-    "${SKIPS[@]}" --out-dir "$HERE"
+    "${LISTS[@]}" --out-dir "$OUT"
 if [ "$A" != i386 ]; then
-    mv -f "$HERE/winetest-suites-i386.txt" "$HERE/winetest-suites-$A.txt"
-    mv -f "$HERE/winetest-skip-i386.txt" "$HERE/winetest-skip-$A.txt"
+    mv -f "$OUT/winetest-suites-i386.txt" "$OUT/winetest-suites-$A.txt"
+    mv -f "$OUT/winetest-skip-i386.txt" "$OUT/winetest-skip-$A.txt"
 fi
