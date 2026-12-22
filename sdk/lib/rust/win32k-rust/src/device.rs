@@ -951,7 +951,7 @@ pub unsafe extern "system" fn EngpRegisterGraphicsDevice(
     let desc_chars = (*pustrDescription).Length as usize / core::mem::size_of::<u16>();
     *(*pGraphicsDevice).pwszDescription.add(desc_chars) = 0;
 
-    // Update list of connected monitors (stub for now — STATUS_SUCCESS no-op).
+    // Update list of connected monitors
     EngpUpdateMonitorDevices(pGraphicsDevice);
 
     // Insert the device into the global list under the loader semaphore.
