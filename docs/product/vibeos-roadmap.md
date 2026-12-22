@@ -3582,14 +3582,32 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   does the same). `constorm` hangs the old code in 5 of 6 boots (LPNaz8, O45C3C, hPxcXZ, Ztd6Oo,
   8LLSZ0; not qc6NIx) and the fixed code in 0 of 7. That the drain is what ate v0OJPD's own
   request is inferred: its queue was empty and its window never made.
+  **A second case, CLOSED by the same fix:** 20261222-014917-MJ2Jzi (`input`, 2 vCPUs, a build
+  without it). In its RAM the test's child waits in kernel32's console connect, and csrss tid 508
+  sits in ConSrvConnect > ConSrvAllocateConsole > ConSrvInitConsole on an event never set.
+  Evidence: `~/vibeos-rust-staging/fresh-eyes/MJ2Jzi/` (ram.bin, threads.txt, mj.py).
   **Not explained, no dump:** 20261221-165628-IwxiJy (`class`, 2 vCPUs) and master's
-  20261221-194333-cB92CS (`input`, 2 vCPUs) stop at the same line. Do not assume the same cause.
+  20261221-194333-cB92CS (`input`, 2 vCPUs). Both logs end while umpnpmgr is installing drivers
+  (at ACPI\FixedButton and ACPI\PNP0303), before the sweeper starts a suite, so they may be the
+  setup stall below instead of this hang.
   A stall now ends the lane after 5 minutes (`progress_stall_secs`), and `hang-cpustate.txt`
   lists every thread with its state, wait objects, timer and run-queue place
   (`vibeos-test/src/thread_dump.rs`); `VIBEOS_HOLD_ON_HANG=<secs>` keeps the VM. Evidence, with
   the guest's RAM: `~/vibeos-rust-staging/research/wow64-native-compare-20261221/`.
   **Owner:** research. **Next:** keep the two unexplained sightings open until the wow64-wine
   lane has run clean for a while; the next one leaves a thread dump.
+
+- **LiveCD setup never finishes: a driver installer stops for good (OPEN, 2026-12-22, rare).**
+  20261222-032116-APxymG (wow64-wine, amd64, 2 vCPUs, commit 1986796a628, has the console fix).
+  umpnpmgr waits for its rundll32 (ClientSideInstall, ACPI\ACPI0010) to exit; that process's
+  one thread waits, with no timeout, on an event nobody sets, its switch count fixed at 198 from
+  30 s to 300 s. setup.exe waits behind it, and so does every payload that waits for setup.
+  Ruled out there: the LsarOpenPolicy lock leak (its fix is in the build), snapshot restore.
+  Not known: whose event it is, and whether it is the older Root\RamDisk stall too.
+  Evidence: `~/vibeos-rust-staging/research/sweeper-stall-20261222/`, and
+  `~/vibeos-rust-staging/fresh-eyes/setup-stall/findings.md`.
+  **Owner:** research. **Next:** catch one with its RAM saved (branch `stall-ram`), then read
+  rundll32's user stack. **Done when:** the event's owner is known and the cause fixed.
 
   The previous entry here claimed the cluster was a 120s `WaitForSingleObject` failing to
   expire, and unified it with the winlogon hang as one kernel bug. **One isolated boot
@@ -3677,17 +3695,24 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   20261222-030924-WEKSqE, -032033-HEdgeU). So load is the likely cause: the LPC trace, or winlogon's
   applet tour. Which one is not shown, and no run was on a quiet host. **Owner:** fex. **Next:** if
   it times out again with both gone, run it alone on a quiet host.
-- **ONE-vCPU STARVATION: new processes start up to 98 s late (2026-12-21, OPEN).** With six
-  processes looping AllocConsole/FreeConsole at `--smp 1` (`--payload constorm`), later ones do
-  not reach their first line for 20-98 s, and the parent's own 20 s timer fires as late. Those
-  that run get every answer within 9 s. Seen with the console fix (i8BbNr 79 s, ndEY2M 21 s,
-  suNOVk 97 s) and without it (8LLSZ0 84 s, qc6NIx 98 s); at two vCPUs all start within 2 s.
-  Not diagnosed: whether the late threads are Ready, Waiting or not yet created, and how much
-  is host load. Windows boosts a thread that has been ready for about 4 s
-  (`KiScanReadyQueues`, ke/balmgr.rs); whether ours runs and helps is unmeasured.
-  **Next:** `progress_stall_secs: 30` in constorm's payload.yaml plus `VIBEOS_HOLD_ON_HANG`
-  gives a thread dump and a live VM; compare KeTickCount with host time, then read the ready
-  queues. **Owner:** research to diagnose, smp-bringup if it is the scheduler.
+- **One-vCPU starvation: programs start late while csrss is busy (2026-12-21, CLOSED: works as
+  designed, no scheduler bug).** Opening a console runs in csrss at priority 13-14. With
+  `constorm` keeping that busy at `--smp 1`, priority-8 threads in every process wait together
+  (all Ready since the same tick, up to 185 ticks in the samples), among them the one launching
+  the workers. What saves them is KiScanReadyQueues: one scan a second, threads Ready for 300
+  ticks or more, at most 10 boosts a scan, 1-2 ticks of CPU each.
+  Measured with `boosttest` (a priority-13 spinner against N threads, two boots, uqyEOI and
+  0Sq7hY): longest wait 6.0/5.1 s for N=4, 9.2/9.1 s for 60, 18.2/18.3 s for 150, and every
+  thread ran. The code matches balmgr.c. At that rate a launch needing a few tenths of a second
+  of CPU takes over a minute, which fits the worst one seen (100 s, CpFSfs); that launch itself
+  was not sampled. constorm used to start its clock before launching and so called late workers
+  starved; it no longer does (0 of 12 at one and at two vCPUs).
+  Evidence: `~/vibeos-rust-staging/research/starvation-20261222/`.
+- **Idea, unmeasured: cdfs asks for a media check on each uncached read.** CdVerifyVcb sends
+  IOCTL_CDROM_CHECK_VERIFY, and cdrom.sys answers from a work item on a priority-12 kernel worker,
+  so a program paging in from the live CD costs 500-770 worker switches a second. It is what the
+  C does. Trusting a recent answer for a moment might speed up live-CD boots. **Next:** count the
+  requests in one boot and time it with the check skipped. **Owner:** none.
 - **`NtGdiGetBitmapBits` BUGCHECKs 0x1E and the ntoskrnl address is a RED HERRING.
   OPEN** (2026-09-24). `0x0000001E (0xffffffffc0000005, ntoskrnl.exe+0x2B6B0, ...)`,
   reproducing at the identical address across runs days apart. The quarantine recorded
