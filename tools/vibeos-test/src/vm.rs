@@ -1929,38 +1929,43 @@ impl Vm {
         }
         format!("\n{report}\n")
     }
-    /// A stalled payload's guest RAM, as `<dir>/guest.elf` (the guest's RAM size, ~550 MB at the
-    /// default). A thread dump says who waits, not for whom: the event's owner and the user
-    /// stacks are only in RAM, and a rare stall is gone once the VM stops. `VIBEOS_HANG_RAM=0`
-    /// turns it off.
-    fn save_guest_ram(&mut self, dir: &Path) -> Result<()> {
-        // Windows QEMU cannot write into WSL, so it writes to its staging dir and we move it.
-        let windows = self.config.backend == "windows-host";
-        let written = match (&self.staging, windows) {
-            (Some(staging), true) => staging.join("guest.elf"),
-            (None, true) => return Err("no staging directory for the RAM image".into()),
-            _ => dir.join("guest.elf"),
-        };
-        let target = if windows {
-            crate::backend::win_path(&written)?
+    /// Save a stalled payload's guest RAM (the guest's RAM size, ~550 MB at the default) and
+    /// return its path. A thread dump says who waits, not for whom: the event's owner and the
+    /// user stacks are only in RAM, and a rare stall is gone once the VM stops.
+    fn save_guest_ram(&mut self) -> Result<PathBuf> {
+        let root = PathBuf::from(self.env("VIBEOS_HANG_RAM_DIR").unwrap_or(HANG_RAM_DIR));
+        let dir = root.join(self.repo.file_name().unwrap_or_default());
+        fs::create_dir_all(&dir)?;
+        let free = vibeos_build::diskspace::free_bytes(&dir)?;
+        if free < HANG_RAM_MIN_FREE {
+            return Err(Error::new(format!(
+                "{} has {} GiB free, under the {} GiB floor",
+                dir.display(),
+                free >> 30,
+                HANG_RAM_MIN_FREE >> 30
+            )));
+        }
+        prune_ram_images(&dir, HANG_RAM_KEEP - 1)?;
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs());
+        let path = dir.join(format!("{}-{stamp}-{}.elf", self.config.arch, self.uid));
+        let target = if self.config.backend == "windows-host" {
+            crate::backend::win_path(&path)?
         } else {
-            written.display().to_string()
+            path.display().to_string()
         };
         // HMP reports a failed dump in its answer, not as an error.
         let answer = self
             .qmp
-            .hmp_with_timeout(&format!("dump-guest-memory {target}"), Duration::from_secs(180))?;
-        let copied = if !answer.trim().is_empty() {
-            Err(Error::new(format!("QEMU: {}", answer.trim())))
-        } else if windows {
-            fs::copy(&written, dir.join("guest.elf")).map(|_| ()).map_err(Into::into)
-        } else {
-            Ok(())
+            .hmp_with_timeout(&format!("dump-guest-memory {target}"), Duration::from_secs(180));
+        let problem = match answer {
+            Ok(text) if text.trim().is_empty() => return Ok(path),
+            Ok(text) => format!("QEMU: {}", text.trim()),
+            Err(e) => e.message,
         };
-        if windows || copied.is_err() {
-            let _ = fs::remove_file(&written);
-        }
-        copied
+        let _ = fs::remove_file(&path);
+        Err(Error::new(problem))
     }
     /// `VIBEOS_HOLD_ON_HANG=<secs>`: keep the hung VM alive that long after its state is saved,
     /// answering monitor commands appended to `<dir>/hold.cmd` in `<dir>/hold.out`. Creating
@@ -2057,10 +2062,12 @@ impl Vm {
             .env("VIBEOS_ARTIFACT_DIR")
             .map_or_else(|| self.config.work_dir.clone(), PathBuf::from);
         if hang_wants_ram(phase, self.env("VIBEOS_HANG_RAM")) {
-            match self.save_guest_ram(&dir) {
-                Ok(()) => eprintln!("[hang] guest RAM saved: {}", dir.join("guest.elf").display()),
-                Err(e) => eprintln!("[hang] guest RAM NOT saved: {}", e.message),
-            }
+            let note = match self.save_guest_ram() {
+                Ok(path) => format!("guest RAM saved: {}", path.display()),
+                Err(e) => format!("guest RAM NOT saved: {}", e.message),
+            };
+            eprintln!("[hang] {note}");
+            let _ = fs::write(dir.join("guest-ram.txt"), note + "\n");
         }
         self.hold_on_hang(&dir);
         Ok(first)
@@ -2664,6 +2671,26 @@ impl VmManager {
     }
 }
 
+/// Where stalls leave guest RAM, one directory per worktree: Windows QEMU can write there and
+/// it is not the build disk. `VIBEOS_HANG_RAM_DIR` moves it, `VIBEOS_HANG_RAM=0` turns it off.
+const HANG_RAM_DIR: &str = "/mnt/c/temp/vibeos-hang-ram";
+const HANG_RAM_KEEP: usize = 5;
+const HANG_RAM_MIN_FREE: u64 = 50 << 30;
+/// Delete all but the newest `keep` images in `dir`.
+fn prune_ram_images(dir: &Path, keep: usize) -> Result<()> {
+    let mut images = Vec::new();
+    for entry in fs::read_dir(dir)? {
+        let path = entry?.path();
+        if path.extension().is_some_and(|e| e == "elf") {
+            images.push((fs::metadata(&path)?.modified()?, path));
+        }
+    }
+    images.sort();
+    for (_, path) in images.iter().rev().skip(keep) {
+        fs::remove_file(path)?;
+    }
+    Ok(())
+}
 /// Only a payload's stall: boot timeouts are common under load, and each image is ~550 MB.
 fn hang_wants_ram(phase: &str, setting: Option<&str>) -> bool {
     phase.starts_with("payload ") && setting != Some("0")
@@ -2681,6 +2708,22 @@ fn monitor_words(body: &str) -> Vec<u64> {
 mod echo_log_tests {
     use super::*;
 
+    #[test]
+    fn only_the_newest_ram_images_are_kept() {
+        let dir = tempfile::tempdir().unwrap();
+        for i in 0..7u64 {
+            let f = File::create(dir.path().join(format!("{i}.elf"))).unwrap();
+            f.set_modified(std::time::UNIX_EPOCH + Duration::from_secs(1000 - i)).unwrap();
+        }
+        File::create(dir.path().join("note.txt")).unwrap();
+        prune_ram_images(dir.path(), 4).unwrap();
+        let mut left: Vec<_> = fs::read_dir(dir.path())
+            .unwrap()
+            .map(|e| e.unwrap().file_name().into_string().unwrap())
+            .collect();
+        left.sort();
+        assert_eq!(left, ["0.elf", "1.elf", "2.elf", "3.elf", "note.txt"]);
+    }
     #[test]
     fn only_a_payload_stall_saves_guest_ram() {
         let stall = "payload wow64winetest: no \"[APITEST-SWEEP] \" line for 300s";
