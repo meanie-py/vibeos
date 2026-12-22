@@ -425,6 +425,7 @@ msxml3-rust 3014
 msxml4-rust 4
 msxml6-rust 4
 mup-rust 73
+musl-math 4
 musl-math-difftest 2
 mydocs-rust 73
 ncpa-rust 3
@@ -465,6 +466,7 @@ ntobjshex-rust 527
 ntoskrnl-rust 2304
 ntoskrnl-vista-rust 4
 ntoskrnl_vista-rust 41
+ntpow-difftest 1
 ntprint-rust 6
 ntprintf 21
 ntprintf_w 14

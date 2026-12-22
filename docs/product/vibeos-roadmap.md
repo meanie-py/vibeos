@@ -1599,6 +1599,15 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   reviewed change. Diff a regen into `OUT_CRATE_DIR`, and check the C++ class layouts against
   the crate's own CHString/Provider before replacing the island.
   **Owner:** none. **Plan:** this entry. **Next:** regenerate framedyn's island into `OUT_CRATE_DIR` and diff it against the committed one. **Done when:** a fresh regeneration matches the committed island on all three arches.
+- **i386 msvcrt.dll's `pow` and `fmod` follow C99 where 32-bit Windows' do not (OPEN, found
+  2026-12-21 by msvcrt-homebrew).** Measured on Windows 11 (26300.9457, `tools/payloads/ntpow/winprobe.c`):
+  32-bit msvcrt's `pow` equals its ntdll's on every row, so `pow(NaN, 0)`, `pow(1, NaN)` and
+  `pow(±1, -inf)` are NaN, and `fmod(finite, ±inf)` is NaN. Ours return 1, 1, 1 and the dividend,
+  as ucrtbase does on both systems. ntdll's `pow` is fixed (`pow_win32.rs`). 64-bit msvcrt was
+  not measured.
+  **Owner:** msvcrt-homebrew. **Plan:** this entry. **Next:** probe 64-bit msvcrt the same way, then
+  give i386 msvcrt.dll the `pow_win32.rs` contract plus its errno/matherr reporting.
+  **Done when:** the `ntpow` payload grades msvcrt.dll's `pow` and `fmod` against Windows and passes.
 - **shlobj.h declares every shobjidl interface and shtypes type at pack 1 (OPEN, owed, no lane
   yet; found 2026-12-18 by msvcrt-homebrew for conformance).** `sdk/include/psdk/shlobj.h:39`
   opens `<pshpack1.h>` and only then includes `<shtypes.h>` and `<shobjidl.h>` (Wine does the
