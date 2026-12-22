@@ -28,6 +28,7 @@ pub mod read_after_clear;
 pub mod shadowed_c_define;
 pub mod move_vs_nonoverlapping;
 pub mod copy_helper_nonoverlapping;
+pub mod checked_copy_in_try;
 pub mod assert_negated_vs_c;
 pub mod sizeof_vs_c;
 pub mod compare_const_vs_c;
@@ -941,6 +942,10 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // memcpy survives, and the Rust UB check panics. win32k's identity-XFORM point copy BSODed
         // amd64 from user mode this way. Baseline empty; any new helper of this shape fails.
         Box::new(copy_helper_nonoverlapping::CopyHelperNonoverlapping),
+        // A std copy that checks its pointers inside a try_except body (native Rust rule,
+        // tools/vibeos-lint/src/rules/checked_copy_in_try.rs): copies from caller memory must
+        // fault inside the handler. Baseline empty.
+        Box::new(checked_copy_in_try::CheckedCopyInTry),
         // A translated ASSERT whose condition is the NEGATION of its C twin's (native Rust rule,
         // tools/vibeos-lint/src/rules/assert_negated_vs_c.rs). fastfat's FatCommonRead wrapped the
         // C's VerifyThread assert in `!( )`, so it fired on every legitimate I/O failure once armed.

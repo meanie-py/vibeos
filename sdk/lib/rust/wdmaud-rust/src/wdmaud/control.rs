@@ -330,11 +330,7 @@ pub unsafe extern "system" fn WdmAudGetDeviceInterface(
                     Length as SIZE_T,
                     core::mem::size_of::<WCHAR>() as ULONG,
                 );
-                core::ptr::copy(
-                    Device as *const u8,
-                    (*DeviceInfo).u.Interface.DeviceInterfaceString as *mut u8,
-                    Length as usize,
-                );
+                ntkrnl_sys::rtl::RtlCopyMemory((*DeviceInfo).u.Interface.DeviceInterfaceString.cast(), Device.cast(), Length as usize);
             },
             |_, _| ntkrnl_sys::seh::EXCEPTION_EXECUTE_HANDLER,
         );

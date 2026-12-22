@@ -1584,19 +1584,11 @@ pub unsafe extern "system" fn FatRenameEAs(
 
                 ea_set_header = (*p_ea_set_range).Data as *mut EA_SET_HEADER;
 
-                core::ptr::write_bytes(
-                    (*ea_set_header).OwnerFileName.as_mut_ptr(),
-                    0,
-                    14,
-                );
+                ntkrnl_sys::rtl::RtlZeroMemory((*ea_set_header).OwnerFileName.as_mut_ptr().cast(), 14);
 
                 {
                     let oem_str_ea = core::ptr::addr_of!((*Fcb).ShortName.Name.bindgen_union_field) as *const OEM_STRING;
-                    core::ptr::copy_nonoverlapping(
-                        (*oem_str_ea).Buffer as *const u8,
-                        (*ea_set_header).OwnerFileName.as_mut_ptr(),
-                        (*oem_str_ea).Length as usize,
-                    );
+                    ntkrnl_sys::rtl::RtlCopyMemory((*ea_set_header).OwnerFileName.as_mut_ptr().cast(), (*oem_str_ea).Buffer.cast(), (*oem_str_ea).Length as usize);
                 }
 
                 FatMarkEaRangeDirty(

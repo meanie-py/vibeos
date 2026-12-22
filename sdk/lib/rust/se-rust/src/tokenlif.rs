@@ -337,9 +337,9 @@ pub unsafe extern "system" fn SepCreateToken(
             // (Quit dereferences the half-built token).
             let dst = (*access_token).Privileges as *mut u8;
             if let Err(code) = ntkrnl_sys::seh::try_except_all(|| {
-                core::ptr::copy_nonoverlapping(
-                    privileges as *const u8,
-                    dst,
+                ntkrnl_sys::rtl::RtlCopyMemory(
+                    dst.cast(),
+                    privileges.cast(),
                     (privilege_count * core::mem::size_of::<_LUID_AND_ATTRIBUTES>() as ULONG) as usize,
                 )
             }) {
