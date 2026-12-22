@@ -1436,7 +1436,10 @@ unsafe fn IntSendDestroyMsg(hWnd: HWND) {
 }
 
 unsafe fn UserFreeWindowInfo(ti: PTHREADINFO, Wnd: PWND) {
-    let ClientInfo: PCLIENTINFO = GetWin32ClientInfo();
+    // The same block as the C's GetWin32ClientInfo(), but not read through the TEB pointer: that is
+    // stale in a thread that stands in for the desktop thread (IntDesktopObjectDelete).
+    let ClientInfo: PCLIENTINFO =
+        (*(PsGetCurrentThreadWin32Thread() as PTHREADINFO)).pClientInfo as PCLIENTINFO;
 
     if Wnd.is_null() {
         return;
@@ -1456,7 +1459,7 @@ unsafe fn UserFreeWindowInfo(ti: PTHREADINFO, Wnd: PWND) {
 }
 
 #[no_mangle]
-unsafe extern "C" fn co_UserFreeWindow(
+pub(crate) unsafe extern "C" fn co_UserFreeWindow(
     Window: PWND,
     ProcessData: PPROCESSINFO,
     ThreadData: PTHREADINFO,

@@ -222,6 +222,7 @@ pub mod wall_clock_test_asserts;
 pub mod fnclass_cc;
 pub mod gen_ctype_tables;
 pub mod wow64_thunk_coverage;
+pub mod wow64_wide_out;
 pub mod list_walk_cursor_after_loop;
 pub mod marshalgen_audit;
 pub mod scan_cmake_linked_rust;
@@ -411,6 +412,7 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // A WoW64 syscall table entry left `None` with no Wow64ManualDispatch case fails every
         // 32-bit caller at runtime, and nothing before a guest's call notices. Ratcheted.
         Box::new(wow64_thunk_coverage::Wow64ThunkCoverage),
+        Box::new(wow64_wide_out::Wow64WideOut),
         // A cohab flip that DROPS a function removes the DLL's export silently: rustc is happy
         // (nothing calls it), the link is happy (a .spec export with no impl is not an error —
         // the DLL just ships a smaller export table), and the boot is happy unless the boot path

@@ -84,7 +84,7 @@ cmd_help-rust 2
 cmlib-rust 122
 cnt-ctype 38
 cnt-difftest 377
-cnt-rust 307
+cnt-rust 308
 cnt-rust-lib 2
 combase-rust 630
 comctl32-rust 2155
@@ -745,7 +745,7 @@ wevtapi-rust 17
 where-rust 21
 whoami-rust 17
 whois-rust 5
-win32k-rust 5662
+win32k-rust 5653
 win32macros-rust 91
 win32u-rust 1
 windowscodecs-rust 1570
@@ -782,7 +782,7 @@ wlanconf-rust 13
 wlansvc-rust 53
 wldap32-rust 395
 wlnotify-rust 31
-wmi-rust 74
+wmi-rust 75
 wmic-rust 21
 wmilib-rust 3
 wmisvc-rust 5

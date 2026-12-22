@@ -1717,7 +1717,7 @@ unsafe fn UserRawInputProcessKeyboardInput(
     let hRawInput = crate::rawinput::UserCreateRawInput(
         pti,
         RIM_TYPEKEYBOARD,
-        pDeviceInfo as HANDLE,
+        crate::rawinput::RawInputDeviceHandle(pDeviceInfo),
         wParam,
         &kb as *const RAWKEYBOARD as *const c_void,
         core::mem::size_of::<RAWKEYBOARD>() as UINT,

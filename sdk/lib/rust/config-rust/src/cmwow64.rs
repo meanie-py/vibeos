@@ -169,10 +169,11 @@ unsafe fn CmpWow64IsCurrentProcess32Bit() -> bool {
 /// `WOW6432NODE\Classes`, every class lookup relative to the handle missed (no
 /// fallback below SOFTWARE), and no 32-bit process could resolve a ProgID or
 /// CLSID (comserv32: CO_E_CLASSSTRING for all five). Windows 7+ shares most of
-/// Classes and redirects CLSID/Interface/TypeLib to a 32-bit copy its installers
-/// populate; nothing populates ours, and a 32-bit server registers under the
-/// same system32 path the redirect then resolves per process, so one shared tree
-/// is right here.
+/// Classes and keeps a 32-bit copy of CLSID, Interface, DirectShow, Media Type and
+/// MediaFoundation, which its installers populate. Nothing populates ours, and our
+/// own servers register a system32 path that resolves per process, so one shared
+/// tree works for them. It is wrong for a third-party 32-bit server, whose
+/// registration replaces the 64-bit one (roadmap, "A 32-bit installer can break").
 #[inline]
 fn CmpWow64IsSharedKey(name: &[u16]) -> bool {
     // The view node constant includes a leading separator and a trailing NUL.
