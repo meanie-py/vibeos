@@ -135,7 +135,8 @@ fn datasets() -> Vec<Vec<Elem>> {
         out.push(mk(&|i| (n - i) as i32)); // reverse
         out.push(mk(&|_| 42)); // all equal
         out.push(mk(&|i| (i % 3) as i32)); // heavy duplicates
-        out.push(mk(&|i| ((i * 2654435761usize) % 1000) as i32)); // scattered
+        // u64: the Knuth multiplier overflows a 32-bit usize (i686); same values on x86-64
+        out.push(mk(&|i| ((i as u64 * 2654435761) % 1000) as i32)); // scattered
     }
     out
 }

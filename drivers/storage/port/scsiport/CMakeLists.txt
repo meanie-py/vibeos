@@ -23,10 +23,9 @@ endif()
 # The translated C, kept on disk:
 # C bodies replaced by Rust (fdo.c ioctl.c pdo.c power.c registry.c scsi.c
 # scsiport.c stubs.c) — kept on disk per the never-delete rule.
-# rust_varargs_shim.c — va_start/va_arg trampolines for the cdecl-varargs exports
-# (ScsiDebugPrint / ScsiPortNotification). Stable Rust cannot DEFINE a C-variadic fn;
-# the logic stays in scsiport-rust's *_v twins. Delete once c_variadic stabilizes
-# (rust-lang#44930).
+# The cdecl-varargs exports (ScsiDebugPrint / ScsiPortNotification) are varargs-rust
+# va_entry! thunks in scsiport-rust's src/va_entries.rs (stable Rust cannot DEFINE a
+# C-variadic fn, rust-lang#44930); the logic stays in the *_v twins.
 add_cargo_module(scsiport scsiport-cargo scsiport.sys
     KIND kernelmodedriver
     BODY_CRATE scsiport-rust

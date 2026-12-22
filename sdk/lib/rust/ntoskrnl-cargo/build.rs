@@ -96,11 +96,8 @@ fn main() {
         "ntoskrnl/ke/ke_rust_shims.c",
         "ntoskrnl/mm/mm_rust_shims.c",
         "ntoskrnl/variadic_shims.c",
-        // dbgprint_variadic.c: the rtl-floor C-variadic DbgPrint/DbgPrintEx/
-        // wine_dbg_* trampolines. SELF-CONTAINED/headerless (cmake-off spike,
-        // 2026-06-20) → compiled directly by cc-rs here, dropping the
-        // c_from_compile_db("rtl") path that needed cmake's compile_commands.json.
-        "sdk/lib/rtl/dbgprint_variadic.c",
+        // (dbgprint_variadic.c, the C-variadic DbgPrint/DbgPrintEx/wine_dbg_* trampolines,
+        // is gone: rtl-diag's va_entry! thunks (src/va_entries.rs), from rtl-rust, 2026-12-21.)
         "ntoskrnl/lto_workaround.c",
         "ntoskrnl/mm_lock_outlines.c",
         "ntoskrnl/ntprintf_trampoline.c",
@@ -205,7 +202,7 @@ fn main() {
         // librtl.a DROPPED 2026-06-20 — the whole sdk/lib/rtl/*.c surface is Rust
         // (rtl-rust .rust_lib below, 5681 syms); librtl.a was down to the
         // irreducible floor (34 syms i386 / 18 amd64): the C-variadic DbgPrint
-        // family (dbgprint_variadic.c) + per-arch asm (except/mem/swap/debug),
+        // family (dbgprint_variadic.c, Rust va_entry! thunks since 2026-12-21) + per-arch asm (except/mem/swap/debug),
         // now compiled in-cargo via the rtl c_from_compile_db + rtl_asm
         // asm_archive below (the cntpr pattern). No translation gap.
         // liblibcntpr.a (the cmake C CRT) is GONE — cnt-rust-lib provides the
@@ -291,8 +288,8 @@ fn main() {
     // per-arch except/mem/swap/debug asm. Assembled in-cargo via asm_archive
     // (lazy in-group archive, same asm_set as .asm() = Kernel + the kernel asm
     // -I chain — identical to how cmake compiled them into librtl.a). The
-    // C-variadic DbgPrint family (dbgprint_variadic.c) goes via c_from_compile_db
-    // below. Together these replace the dropped librtl.a.
+    // C-variadic DbgPrint family is rtl-diag's va_entry! thunks (in rtl-rust).
+    // Together these replace the dropped librtl.a.
     let rtl_asm: &[&str] = match arch.as_str() {
         "x86" => &[
             "sdk/lib/rtl/i386/debug_asm.S",
@@ -449,11 +446,6 @@ fn main() {
         linker = linker.asm_archive("cntpr_asm", cntpr_asm);
     }
     // librtl.a residual, compiled in-cargo (replaces the dropped librtl.a):
-    //   - dbgprint_variadic.c → moved to .c_shims() above (cmake-off spike
-    //     2026-06-20): the file is now self-contained/headerless, compiled by
-    //     cc-rs directly, so it no longer needs c_from_compile_db's
-    //     compile_commands.json replay (the first kernel C-floor file freed of
-    //     the cmake-configure dependency).
     //   - the per-arch asm floor via asm_archive (lazy in-group, Kernel define
     //     set + kernel asm -I chain).
     if !rtl_asm.is_empty() {

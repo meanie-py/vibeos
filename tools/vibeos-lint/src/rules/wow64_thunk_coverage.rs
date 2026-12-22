@@ -33,11 +33,19 @@ fn entries(text: &str) -> Vec<(String, bool)> {
     out
 }
 
-/// The names the manual dispatchers handle: each `Wow64pStrEq(Name, b"X\0" …)` case.
+/// The names the manual dispatchers handle: each hand-written `Wow64pStrEq(Name, b"X\0" …)`
+/// case, plus each `WowAmStrEq(Name, c"X")` case of `Wow64AutoMarshalDispatch`
+/// (wow64_automarshal.rs, marshalgen's output), which `Wow64ManualDispatch` falls through to.
+/// Missing the second form made every marshalgen'd call a false gap (NtGdiDdDDISetVidPnSourceOwner).
 fn manual_cases(text: &str) -> BTreeSet<String> {
     let mut out = BTreeSet::new();
     for piece in text.split("Wow64pStrEq(Name, b\"").skip(1) {
         if let Some((name, _)) = piece.split_once("\\0\"") {
+            out.insert(name.to_string());
+        }
+    }
+    for piece in text.split("WowAmStrEq(Name, c\"").skip(1) {
+        if let Some((name, _)) = piece.split_once("\")") {
             out.insert(name.to_string());
         }
     }
@@ -103,6 +111,14 @@ mod tests {
         assert_eq!(manual.len(), 1);
         let got = findings(&[("nt", table)], &manual).unwrap();
         assert_eq!(got, ["nt: NtC: no generated thunk and no Wow64ManualDispatch case (fails loud at runtime)"]);
+    }
+
+    #[test]
+    fn a_marshalgen_case_covers_its_entry() {
+        let manual = manual_cases("    if WowAmStrEq(Name, c\"NtGdiDdDDISetVidPnSourceOwner\") {\n        return WowAmThunk_X(Arguments);");
+        assert!(manual.contains("NtGdiDdDDISetVidPnSourceOwner"), "{manual:?}");
+        // A comment naming a stub is not a case.
+        assert!(manual_cases("//   NtGdiDdDDILock: not exported by win32ss/win32u/win32u.spec").is_empty());
     }
 
     #[test]

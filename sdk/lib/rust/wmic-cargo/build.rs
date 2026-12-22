@@ -8,27 +8,6 @@ use std::env;
 fn main() {
     let arch = env::var("CARGO_CFG_TARGET_ARCH").expect("CARGO_CFG_TARGET_ARCH");
 
-    // The C left, and its part of cmake's C rule; reactos-link adds what every C
-    // compile shares from reactos-link/cflags/c.<arch>.flags (Linker::c_compiled).
-    let c_sources: &[&str] = &["base/applications/cmdutils/wmic/rust_varargs_shim.c"];
-    let c_includes: &[&str] = &[
-        "@build/base/applications/cmdutils/wmic",
-        "base/applications/cmdutils/wmic",
-        "@build/sdk/include/wine",
-        "sdk/include/wine",
-        "@std",
-        "sdk/lib/pseh/include",
-        "vendor/opengl-headers/include",
-        "vendor/libdxg/include",
-    ];
-    let c_flags: &[&str] = match arch.as_str() {
-        "x86" => &["-std=gnu99", "@core"],
-        "x86_64" => &["-std=gnu99", "-U_X86_", "-UWIN32", "@core"],
-        "aarch64" => &["-std=gnu99", "@core"],
-        _ => unreachable!(),
-    };
-    let c_defines: &[&str] = &["UNICODE", "WINVER=0x502", "_UNICODE", "_WIN32_WINNT=0x502", "__WINESRC__"];
-
     // The module's part of cmake's windres command; reactos-link adds what every
     // module shares from reactos-link/cflags/rc.<arch>.flags (Linker::rc).
     let rc_includes: &[&str] = &[
@@ -52,15 +31,14 @@ fn main() {
     };
 
     let late_libs: &[&str] = match arch.as_str() {
-        "x86" => &["engine:wine", "engine:crate:wine-rust::TRUE", "engine:oldnames"],
-        "x86_64" => &["engine:wine", "engine:crate:wine-rust::TRUE", "engine:oldnames"],
-        "aarch64" => &["engine:wine", "engine:crate:wine-rust::TRUE", "engine:oldnames"],
+        "x86" => &["engine:crate:wine-rust::TRUE", "engine:oldnames"],
+        "x86_64" => &["engine:crate:wine-rust::TRUE", "engine:oldnames"],
+        "aarch64" => &["engine:crate:wine-rust::TRUE", "engine:oldnames"],
         _ => unreachable!(),
     };
 
     Linker::new(target_json)
         .rust_staticlib("wmic-rust")
-        .c_compiled("wmic_shims", c_sources, c_includes, c_flags, c_defines)
         .rc("base/applications/cmdutils/wmic/wmic.rc", rc_includes, rc_flags, rc_defines)
         // shell32: CommandLineToArgvW for interactive mode (Wine 11.23 imports it too)
         .import_lib("dll/win32/shell32/shell32.spec", "shell32.dll", "shell32")

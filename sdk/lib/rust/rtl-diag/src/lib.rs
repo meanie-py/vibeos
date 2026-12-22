@@ -42,9 +42,11 @@ pub mod dbgbuffer;
 pub mod exception;
 #[cfg(feature = "cabi")]
 pub mod vectoreh;
-// debug/wine_debug: the 6 C-variadic entry points live in the C shim
-// dbgprint_variadic.c; everything else (incl. the va_list workers) is Rust.
+// debug/wine_debug: the va_list workers; va_entries: the 6 C-variadic entry points over them
+// (va_entry! thunks; the C shim dbgprint_variadic.c until 2026-12-21).
 #[cfg(feature = "cabi")]
 pub mod debug;
 #[cfg(feature = "cabi")]
 pub mod wine_debug;
+#[cfg(feature = "cabi")]
+mod va_entries;

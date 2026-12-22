@@ -2,15 +2,17 @@ use crate::wow64::wow64_cb_automarshal::LONG;
 use crate::wow64::wow64_cb_automarshal::LONGLONG;
 use crate::wow64::wow64_cb_automarshal::ULONG;
 use crate::wow64::wow64_cb_automarshal::Wow64CbFindMarshal;
+use crate::wow64::wow64_hookcb;
 use crate::wow64::wow64::Wow64LastErrorToGuest;
 use crate::wow64::wow64::Wow64LastErrorToHost;
 use crate::wow64::wow64::Wow64pGuestModule32;
 use crate::wow64::wow64::Wow64pKiUserApcDispatcher32;
 use crate::wow64::wow64::Wow64pKiUserCallbackDispatcher32;
 use crate::wow64::wow64_pfnmap::Wow64pMapClientProc;
-use crate::wow64::wow64_cb_automarshal::WowCbDown__WINDOWPOS;
-use crate::wow64::wow64_cb_automarshal::WowCbDown_tagCOPYDATASTRUCT;
-use crate::wow64::wow64_cb_automarshal::WowCbDown_tagNCCALCSIZE_PARAMS;
+use crate::wow64::wow64_cb_automarshal::{
+    cb_down, cb_up, WOW64_CB_LAYOUT__WINDOWPOS, WOW64_CB_LAYOUT_tagCOPYDATASTRUCT,
+    WOW64_CB_LAYOUT_tagNCCALCSIZE_PARAMS,
+};
 // Deterministic UTF-16 literals, generated from the C by rustconv (--seal-wide); the model never saw the bytes.
 use crate::prelude::*;
 pub static RUSTCONV_WSTR_0AC2808DA411: [u16; 11] = [
@@ -728,11 +730,15 @@ unsafe extern "C" fn Wow64pUserCallbackCommon(Index: ULONG, Arg: PVOID, Len: ULO
                         let S: *const BYTE = (Arg as *const BYTE)
                             .offset(core::mem::size_of::<WOW64_WNDPROC_CB64>() as isize);
                         let D: *mut BYTE = Buf.offset(core::mem::size_of::<WOW64_WNDPROC_CB32>() as isize);
-                        WowCbDown_tagNCCALCSIZE_PARAMS(S as *const ::core::ffi::c_uchar, D as *mut ::core::ffi::c_uchar);
-                        WowCbDown__WINDOWPOS(
-                            S.offset(WOW64_CB_SIZE64_tagNCCALCSIZE_PARAMS as isize),
-                            D.offset(WOW64_CB_SIZE32_tagNCCALCSIZE_PARAMS as isize),
-                        );
+                        let (N, W) = (&WOW64_CB_LAYOUT_tagNCCALCSIZE_PARAMS, &WOW64_CB_LAYOUT__WINDOWPOS);
+                        let S64: &[u8] = core::slice::from_raw_parts(S, Extra as usize);
+                        let D32: &mut [u8] = core::slice::from_raw_parts_mut(D, N.size32 + W.size32);
+                        if cb_down(N, S64, D32).is_none()
+                            || cb_down(W, &S64[N.size64..], &mut D32[N.size32..]).is_none()
+                        {
+                            DbgPrint(b"[WOW64CB] NCCALCSIZE payload unusable\n\0" as *const u8 as PCSTR);
+                            break 'sw;
+                        }
                         (*A32).lParamBufferSize =
                             (WOW64_CB_SIZE32_tagNCCALCSIZE_PARAMS + WOW64_CB_SIZE32__WINDOWPOS) as LONG;
                         Wow64pEnterGuestCallback(
@@ -754,7 +760,16 @@ unsafe extern "C" fn Wow64pUserCallbackCommon(Index: ULONG, Arg: PVOID, Len: ULO
                         let D: *mut BYTE = Buf.offset(core::mem::size_of::<WOW64_WNDPROC_CB32>() as isize);
                         let Blob: ULONG = Extra.wrapping_sub(WOW64_CB_SIZE64_tagCOPYDATASTRUCT as ULONG);
                         let mut i: ULONG = 0;
-                        WowCbDown_tagCOPYDATASTRUCT(S as *const ::core::ffi::c_uchar, D as *mut ::core::ffi::c_uchar);
+                        let Cds = &WOW64_CB_LAYOUT_tagCOPYDATASTRUCT;
+                        if cb_down(
+                            Cds,
+                            core::slice::from_raw_parts(S, Cds.size64),
+                            core::slice::from_raw_parts_mut(D, Cds.size32),
+                        )
+                        .is_none()
+                        {
+                            break 'sw;
+                        }
                         i = 0 as ULONG;
                         while i < Blob {
                             *D.offset((WOW64_CB_SIZE32_tagCOPYDATASTRUCT as ULONG).wrapping_add(i) as isize) =
@@ -775,14 +790,21 @@ unsafe extern "C" fn Wow64pUserCallbackCommon(Index: ULONG, Arg: PVOID, Len: ULO
                     /* M18: table-driven one-struct payloads (generated:
                      * DRAWITEM / MEASUREITEM / HELP / NEXTMENU today). */
                     {
-                        let Cbm: *const WOW64_CB_MARSHAL =
-                            Wow64CbFindMarshal((*A64).Msg as ::core::ffi::c_uint);
-                        if !Cbm.is_null() && Extra >= (*Cbm).Size64 as ULONG {
-                            (*Cbm).Down.unwrap_unchecked()(
-                                (Arg as *const BYTE).offset(core::mem::size_of::<WOW64_WNDPROC_CB64>() as isize),
-                                Buf.offset(core::mem::size_of::<WOW64_WNDPROC_CB32>() as isize),
+                        if let Some(Cbm) = Wow64CbFindMarshal((*A64).Msg as ::core::ffi::c_uint)
+                            .filter(|m| Extra >= m.Size64 as ULONG)
+                        {
+                            let S64: &[u8] = core::slice::from_raw_parts(
+                                (Arg as *const BYTE).add(core::mem::size_of::<WOW64_WNDPROC_CB64>()),
+                                Cbm.Size64 as usize,
                             );
-                            (*A32).lParamBufferSize = (*Cbm).Size32 as LONG;
+                            let D32: &mut [u8] = core::slice::from_raw_parts_mut(
+                                Buf.add(core::mem::size_of::<WOW64_WNDPROC_CB32>()),
+                                Cbm.Size32 as usize,
+                            );
+                            if cb_down(Cbm.Layout, S64, D32).is_none() {
+                                break 'sw;
+                            }
+                            (*A32).lParamBufferSize = Cbm.Size32 as LONG;
                             Wow64pEnterGuestCallback(
                                 core::ptr::addr_of_mut!(Frame),
                                 Index,
@@ -1172,6 +1194,75 @@ unsafe extern "C" fn Wow64pUserCallbackCommon(Index: ULONG, Arg: PVOID, Len: ULO
                     break 'sw;
                 }
 
+                4 => {
+                    /* HOOKPROC: wow64_hookcb.rs narrows the header and the hook's lParam
+                     * struct by the generated layouts. The 32-bit block outgrows Buf64, so
+                     * it is built in that helper's frame and copied onto the guest stack. */
+                    let A64: &[u8] = if Arg.is_null() {
+                        &[]
+                    } else {
+                        core::slice::from_raw_parts(Arg as *const u8, Len as usize)
+                    };
+                    let FrameP: *mut WOW64_CB_FRAME = core::ptr::addr_of_mut!(Frame);
+                    if let Err(Why) = wow64_hookcb::with_hook_args32(A64, |A32| {
+                        Wow64pEnterGuestCallback(
+                            FrameP,
+                            Index,
+                            A32.as_ptr() as *const ::core::ffi::c_void,
+                            A32.len() as ULONG,
+                        )
+                    }) {
+                        DbgPrint(
+                            b"[WOW64CB] HOOKPROC (len %lu): %s \xE2\x80\x94 failing loud\n\0" as *const u8 as PCSTR,
+                            Len,
+                            Why.as_ptr(),
+                        );
+                    }
+                    break 'sw;
+                }
+
+                5 => {
+                    /* EVENTPROC: one fixed struct (wow64_hookcb.rs), narrowed into Buf64. */
+                    let A64: &[u8] = if Arg.is_null() {
+                        &[]
+                    } else {
+                        core::slice::from_raw_parts(Arg as *const u8, Len as usize)
+                    };
+                    match wow64_hookcb::narrow_event_args(A64, &mut Frame.Buf64) {
+                        Ok(N) => {
+                            let Buf: *const ::core::ffi::c_void =
+                                core::ptr::addr_of!(Frame.Buf64) as *const ::core::ffi::c_void;
+                            Wow64pEnterGuestCallback(core::ptr::addr_of_mut!(Frame), Index, Buf, N as ULONG);
+                        }
+                        Err(Why) => {
+                            DbgPrint(
+                                b"[WOW64CB] EVENTPROC (len %lu): %s \xE2\x80\x94 failing loud\n\0" as *const u8 as PCSTR,
+                                Len,
+                                Why.as_ptr(),
+                            );
+                        }
+                    }
+                    break 'sw;
+                }
+
+                9 => {
+                    /* GETCHARSETINFO: GET_CHARSET_INFO { LCID Locale; CHARSETINFO Cs; } holds
+                     * no pointer, so it is 36 bytes at both widths (4 + 2*4 + FONTSIGNATURE's
+                     * 6*4) and crosses verbatim; the reply's default arm copies it back the
+                     * same way. Any other length means the layout moved: fail loud. */
+                    const GET_CHARSET_INFO_SIZE: ULONG = 36;
+                    if Arg.is_null() || Len != GET_CHARSET_INFO_SIZE {
+                        DbgPrint(
+                            b"[WOW64CB] GETCHARSETINFO len %lu != 36 \xE2\x80\x94 failing loud\n\0" as *const u8
+                                as PCSTR,
+                            Len,
+                        );
+                        break 'sw;
+                    }
+                    Wow64pEnterGuestCallback(core::ptr::addr_of_mut!(Frame), Index, Arg, Len);
+                    break 'sw;
+                }
+
                 3 | 11 | 12 => {
                     /* LOADDEFAULTCURSORS / SETWNDICONS / DELIVERUSERAPC: flat 4-byte payload. */
                     let mut Flat: ULONG = if !Arg.is_null() {
@@ -1372,17 +1463,14 @@ pub unsafe extern "C" fn Wow64pCompleteUserCallback(Result32: ULONG, Len32: ULON
                     }
 
                     _ => {
-                        let Cbm: *const WOW64_CB_MARSHAL =
-                            Wow64CbFindMarshal((*Frame).Msg as ::core::ffi::c_uint);
-                        if !Cbm.is_null()
-                            && Extra >= (*Cbm).Size64 as ULONG
-                            && Len32 as usize
-                                >= core::mem::size_of::<WOW64_WNDPROC_CB32>()
-                                    + (*Cbm).Size32 as usize
-                        {
-                            (*Cbm).Up.unwrap_unchecked()(
-                                P32 as *const ::core::ffi::c_uchar,
-                                P64 as *mut ::core::ffi::c_uchar,
+                        if let Some(Cbm) = Wow64CbFindMarshal((*Frame).Msg as ::core::ffi::c_uint).filter(|m| {
+                            Extra >= m.Size64 as ULONG
+                                && Len32 as usize >= core::mem::size_of::<WOW64_WNDPROC_CB32>() + m.Size32 as usize
+                        }) {
+                            let _ = cb_up(
+                                Cbm.Layout,
+                                core::slice::from_raw_parts(P32 as *const u8, Cbm.Size32 as usize),
+                                core::slice::from_raw_parts_mut(P64 as *mut u8, Cbm.Size64 as usize),
                             );
                             if Wow64TraceSyscalls != 0 {
                                 DbgPrint(
@@ -1461,6 +1549,32 @@ pub unsafe extern "C" fn Wow64pCompleteUserCallback(Result32: ULONG, Len32: ULON
                         (*R32).pvData as ULONGLONG;
                     (*Frame).RetBuf = &raw mut (*Frame).Buf64 as *mut UCHAR as PVOID;
                     (*Frame).RetLen = N;
+                }
+            }
+
+            4 => {
+                /* HOOKPROC: widened over the kernel's own argument block (too big for
+                 * Buf64; it is still mapped on this thread's stack) and returned in place. */
+                let Orig: PVOID = (*Frame).OrigArg;
+                if !Orig.is_null() {
+                    let R32: &[u8] =
+                        core::slice::from_raw_parts(Result32 as ULONG_PTR as *const u8, Len32 as usize);
+                    let A64: &mut [u8] =
+                        core::slice::from_raw_parts_mut(Orig as *mut u8, (*Frame).ArgLen64 as usize);
+                    match wow64_hookcb::widen_hook_reply(R32, A64) {
+                        Ok(()) => {
+                            (*Frame).RetBuf = Orig;
+                            (*Frame).RetLen = (*Frame).ArgLen64;
+                        }
+                        Err(Why) => {
+                            DbgPrint(
+                                b"[WOW64CB] HOOKPROC reply (len %lu): %s \xE2\x80\x94 failing loud\n\0"
+                                    as *const u8 as PCSTR,
+                                Len32,
+                                Why.as_ptr(),
+                            );
+                        }
+                    }
                 }
             }
 

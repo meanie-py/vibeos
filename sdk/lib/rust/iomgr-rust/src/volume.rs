@@ -1,3 +1,4 @@
+use ntkrnl_sys::{locks::Mode, token::{with_token, BelowDispatch}};
 use ntkrnl_sys::globals::*;
 use ntkrnl_sys::base::*;
 use ntkrnl_sys::constants::*;
@@ -13,7 +14,7 @@ use ntkrnl_sys::ddk::{
     PDEVICE_OBJECT, PFS_CHANGE_NOTIFY_ENTRY, PDRIVER_FS_NOTIFICATION,
     PDRIVER_OBJECT, PFILE_OBJECT, PIO_STACK_LOCATION, PIRP, PKIRQL,
     PMOUNTMGR_VOLUME_PATHS, PNTSTATUS, PVPB, PULONG,
-    ExAcquireResourceExclusiveLite, ExAcquireResourceSharedLite,
+    ExAcquireResourceSharedLite,
     ExReleaseResourceLite, IoAllocateIrp, IoBuildDeviceIoControlRequest,
     IoBuildSynchronousFsdRequest, IoGetAttachedDevice,
     IoGetDeviceObjectPointer, IoGetNextIrpStackLocation,
@@ -817,30 +818,27 @@ pub unsafe extern "system" fn IoEnumerateRegisteredFiltersList(
     let mut ListSize = 0u32;
     let MaximumSize = DriverObjectListSize / core::mem::size_of::<PDRIVER_OBJECT>() as u32;
 
-    KeEnterCriticalRegion();
-    ExAcquireResourceExclusiveLite(core::ptr::addr_of_mut!(IopDatabaseResource), 1u8);
+    with_token::<BelowDispatch, _>(|mut run| {
+        run.with_resource(&raw mut IopDatabaseResource, Mode::Exclusive, true, || {
+            let mut ListEntry = IopFsNotifyChangeQueueHead.Flink;
+            while ListEntry != core::ptr::addr_of_mut!(IopFsNotifyChangeQueueHead) {
+                let ChangeEntry = CONTAINING_RECORD!(ListEntry, _FS_CHANGE_NOTIFY_ENTRY, FsChangeNotifyList);
 
-    let mut ListEntry = IopFsNotifyChangeQueueHead.Flink;
-    while ListEntry != core::ptr::addr_of_mut!(IopFsNotifyChangeQueueHead) {
-        let ChangeEntry = CONTAINING_RECORD!(ListEntry, _FS_CHANGE_NOTIFY_ENTRY, FsChangeNotifyList);
+                if ListSize < MaximumSize {
+                    ObReferenceObject((*ChangeEntry).DriverObject as POBJECT);
+                    *DriverObjectList.add(ListSize as usize) = (*ChangeEntry).DriverObject;
+                } else {
+                    Status = STATUS_BUFFER_TOO_SMALL;
+                }
 
-        if ListSize < MaximumSize {
-            ObReferenceObject((*ChangeEntry).DriverObject as POBJECT);
-            *DriverObjectList.add(ListSize as usize) = (*ChangeEntry).DriverObject;
-        } else {
-            Status = STATUS_BUFFER_TOO_SMALL;
-        }
+                ListSize += 1;
+                ListEntry = (*ListEntry).Flink;
+            }
 
-        ListSize += 1;
-        ListEntry = (*ListEntry).Flink;
-    }
-
-    *ActualNumberDriverObjects = ListSize;
-
-    ExReleaseResourceLite(core::ptr::addr_of_mut!(IopDatabaseResource));
-    KeLeaveCriticalRegion();
-
-    Status
+            *ActualNumberDriverObjects = ListSize;
+            Status
+        })
+    }).unwrap_or(STATUS_INSUFFICIENT_RESOURCES)
 }
 
 #[no_mangle]
@@ -945,43 +943,44 @@ pub unsafe extern "system" fn IoVerifyVolume(
 #[no_mangle]
 pub unsafe extern "system" fn IoRegisterFileSystem(DeviceObject: PDEVICE_OBJECT) {
     let DeviceObject = opaque_ptr(DeviceObject);
-    KeEnterCriticalRegion();
-    ExAcquireResourceExclusiveLite(core::ptr::addr_of_mut!(IopDatabaseResource), 1u8);
+    // Registration callbacks remain inside the database lock and critical region.
+    if with_token::<BelowDispatch, _>(|mut run| {
+        run.with_resource(&raw mut IopDatabaseResource, Mode::Exclusive, true, || {
+            let FsList = if (*DeviceObject).DeviceType == FILE_DEVICE_DISK_FILE_SYSTEM {
+                core::ptr::addr_of_mut!(IopDiskFileSystemQueueHead)
+            } else if (*DeviceObject).DeviceType == FILE_DEVICE_NETWORK_FILE_SYSTEM {
+                core::ptr::addr_of_mut!(IopNetworkFileSystemQueueHead)
+            } else if (*DeviceObject).DeviceType == FILE_DEVICE_CD_ROM_FILE_SYSTEM {
+                core::ptr::addr_of_mut!(IopCdRomFileSystemQueueHead)
+            } else if (*DeviceObject).DeviceType == FILE_DEVICE_TAPE_FILE_SYSTEM {
+                core::ptr::addr_of_mut!(IopTapeFileSystemQueueHead)
+            } else {
+                core::ptr::null_mut()
+            };
 
-    let FsList = if (*DeviceObject).DeviceType == FILE_DEVICE_DISK_FILE_SYSTEM {
-        core::ptr::addr_of_mut!(IopDiskFileSystemQueueHead)
-    } else if (*DeviceObject).DeviceType == FILE_DEVICE_NETWORK_FILE_SYSTEM {
-        core::ptr::addr_of_mut!(IopNetworkFileSystemQueueHead)
-    } else if (*DeviceObject).DeviceType == FILE_DEVICE_CD_ROM_FILE_SYSTEM {
-        core::ptr::addr_of_mut!(IopCdRomFileSystemQueueHead)
-    } else if (*DeviceObject).DeviceType == FILE_DEVICE_TAPE_FILE_SYSTEM {
-        core::ptr::addr_of_mut!(IopTapeFileSystemQueueHead)
-    } else {
-        core::ptr::null_mut()
-    };
+            if !FsList.is_null() {
+                if ((*DeviceObject).Flags & DO_LOW_PRIORITY_FILESYSTEM) != 0 {
+                    InsertTailList(
+                        (*FsList).Blink,
+                        core::ptr::addr_of_mut!((*DeviceObject).Queue.ListEntry),
+                    );
+                } else {
+                    InsertHeadList(
+                        FsList,
+                        core::ptr::addr_of_mut!((*DeviceObject).Queue.ListEntry),
+                    );
+                }
+            }
 
-    if !FsList.is_null() {
-        if ((*DeviceObject).Flags & DO_LOW_PRIORITY_FILESYSTEM) != 0 {
-            InsertTailList(
-                (*FsList).Blink,
-                core::ptr::addr_of_mut!((*DeviceObject).Queue.ListEntry),
-            );
-        } else {
-            InsertHeadList(
-                FsList,
-                core::ptr::addr_of_mut!((*DeviceObject).Queue.ListEntry),
-            );
-        }
+            IopFsRegistrationOps += 1;
+
+            (*DeviceObject).Flags &= !DO_DEVICE_INITIALIZING;
+
+            IopNotifyFileSystemChange(DeviceObject, 1u8);
+        })
+    }).is_none() {
+        return;
     }
-
-    IopFsRegistrationOps += 1;
-
-    (*DeviceObject).Flags &= !DO_DEVICE_INITIALIZING;
-
-    IopNotifyFileSystemChange(DeviceObject, 1u8);
-
-    ExReleaseResourceLite(core::ptr::addr_of_mut!(IopDatabaseResource));
-    KeLeaveCriticalRegion();
 
     IopInterlockedIncrementUlong(
         LockQueueIoDatabaseLock,
@@ -992,19 +991,20 @@ pub unsafe extern "system" fn IoRegisterFileSystem(DeviceObject: PDEVICE_OBJECT)
 #[no_mangle]
 pub unsafe extern "system" fn IoUnregisterFileSystem(DeviceObject: PDEVICE_OBJECT) {
     let DeviceObject = opaque_ptr(DeviceObject);
-    KeEnterCriticalRegion();
-    ExAcquireResourceExclusiveLite(core::ptr::addr_of_mut!(IopDatabaseResource), 1u8);
+    // Registration callbacks remain inside the database lock and critical region.
+    if with_token::<BelowDispatch, _>(|mut run| {
+        run.with_resource(&raw mut IopDatabaseResource, Mode::Exclusive, true, || {
+            if !(*DeviceObject).Queue.ListEntry.Flink.is_null() {
+                RemoveEntryList(core::ptr::addr_of_mut!((*DeviceObject).Queue.ListEntry));
+            }
 
-    if !(*DeviceObject).Queue.ListEntry.Flink.is_null() {
-        RemoveEntryList(core::ptr::addr_of_mut!((*DeviceObject).Queue.ListEntry));
+            IopNotifyFileSystemChange(DeviceObject, 0u8);
+
+            IopFsRegistrationOps += 1;
+        })
+    }).is_none() {
+        return;
     }
-
-    IopNotifyFileSystemChange(DeviceObject, 0u8);
-
-    IopFsRegistrationOps += 1;
-
-    ExReleaseResourceLite(core::ptr::addr_of_mut!(IopDatabaseResource));
-    KeLeaveCriticalRegion();
 
     IopInterlockedDecrementUlong(
         LockQueueIoDatabaseLock,
@@ -1019,68 +1019,65 @@ pub unsafe extern "system" fn IoRegisterFsRegistrationChange(
     DriverNotificationRoutine: PDRIVER_FS_NOTIFICATION,
 ) -> NTSTATUS {
     let DriverObject = opaque_ptr(DriverObject);
-    KeEnterCriticalRegion();
-    ExAcquireResourceExclusiveLite(core::ptr::addr_of_mut!(IopDatabaseResource), 1u8);
+    // Both error returns must restore APCs as well as releasing the database.
+    with_token::<BelowDispatch, _>(|mut run| {
+        run.with_resource(&raw mut IopDatabaseResource, Mode::Exclusive, true, || {
+            if !IsListEmpty(core::ptr::addr_of_mut!(IopFsNotifyChangeQueueHead)) {
+                let Entry = CONTAINING_RECORD!(
+                    IopFsNotifyChangeQueueHead.Blink,
+                    _FS_CHANGE_NOTIFY_ENTRY,
+                    FsChangeNotifyList
+                );
 
-    if !IsListEmpty(core::ptr::addr_of_mut!(IopFsNotifyChangeQueueHead)) {
-        let Entry = CONTAINING_RECORD!(
-            IopFsNotifyChangeQueueHead.Blink,
-            _FS_CHANGE_NOTIFY_ENTRY,
-            FsChangeNotifyList
-        );
+                if (*Entry).DriverObject == DriverObject
+                    && (*Entry).FSDNotificationProc == DriverNotificationRoutine
+                {
+                    return STATUS_DEVICE_ALREADY_ATTACHED;
+                }
+            }
 
-        if (*Entry).DriverObject == DriverObject
-            && (*Entry).FSDNotificationProc == DriverNotificationRoutine
-        {
-            ExReleaseResourceLite(core::ptr::addr_of_mut!(IopDatabaseResource));
-            return STATUS_DEVICE_ALREADY_ATTACHED;
-        }
-    }
+            let Entry = ExAllocatePoolWithTag(
+                PagedPool,
+                core::mem::size_of::<_FS_CHANGE_NOTIFY_ENTRY>(),
+                TAG_FS_CHANGE_NOTIFY,
+            ) as PFS_CHANGE_NOTIFY_ENTRY;
+            if Entry.is_null() {
+                return STATUS_INSUFFICIENT_RESOURCES;
+            }
 
-    let Entry = ExAllocatePoolWithTag(
-        PagedPool,
-        core::mem::size_of::<_FS_CHANGE_NOTIFY_ENTRY>(),
-        TAG_FS_CHANGE_NOTIFY,
-    ) as PFS_CHANGE_NOTIFY_ENTRY;
-    if Entry.is_null() {
-        ExReleaseResourceLite(core::ptr::addr_of_mut!(IopDatabaseResource));
-        return STATUS_INSUFFICIENT_RESOURCES;
-    }
+            (*Entry).DriverObject = DriverObject;
+            (*Entry).FSDNotificationProc = DriverNotificationRoutine;
 
-    (*Entry).DriverObject = DriverObject;
-    (*Entry).FSDNotificationProc = DriverNotificationRoutine;
+            // Take the registration reference before publishing it to callbacks.
+            ObReferenceObject(DriverObject as POBJECT);
+            InsertTailList(
+                core::ptr::addr_of_mut!(IopFsNotifyChangeQueueHead),
+                core::ptr::addr_of_mut!((*Entry).FsChangeNotifyList),
+            );
 
-    InsertTailList(
-        core::ptr::addr_of_mut!(IopFsNotifyChangeQueueHead),
-        core::ptr::addr_of_mut!((*Entry).FsChangeNotifyList),
-    );
-
-    IopNotifyAlreadyRegisteredFileSystems(
-        core::ptr::addr_of_mut!(IopNetworkFileSystemQueueHead),
-        DriverNotificationRoutine,
-        0u8,
-    );
-    IopNotifyAlreadyRegisteredFileSystems(
-        core::ptr::addr_of_mut!(IopCdRomFileSystemQueueHead),
-        DriverNotificationRoutine,
-        1u8,
-    );
-    IopNotifyAlreadyRegisteredFileSystems(
-        core::ptr::addr_of_mut!(IopDiskFileSystemQueueHead),
-        DriverNotificationRoutine,
-        1u8,
-    );
-    IopNotifyAlreadyRegisteredFileSystems(
-        core::ptr::addr_of_mut!(IopTapeFileSystemQueueHead),
-        DriverNotificationRoutine,
-        1u8,
-    );
-
-    ExReleaseResourceLite(core::ptr::addr_of_mut!(IopDatabaseResource));
-    KeLeaveCriticalRegion();
-
-    ObReferenceObject(DriverObject as POBJECT);
-    STATUS_SUCCESS
+            IopNotifyAlreadyRegisteredFileSystems(
+                core::ptr::addr_of_mut!(IopNetworkFileSystemQueueHead),
+                DriverNotificationRoutine,
+                0u8,
+            );
+            IopNotifyAlreadyRegisteredFileSystems(
+                core::ptr::addr_of_mut!(IopCdRomFileSystemQueueHead),
+                DriverNotificationRoutine,
+                1u8,
+            );
+            IopNotifyAlreadyRegisteredFileSystems(
+                core::ptr::addr_of_mut!(IopDiskFileSystemQueueHead),
+                DriverNotificationRoutine,
+                1u8,
+            );
+            IopNotifyAlreadyRegisteredFileSystems(
+                core::ptr::addr_of_mut!(IopTapeFileSystemQueueHead),
+                DriverNotificationRoutine,
+                1u8,
+            );
+            STATUS_SUCCESS
+        })
+    }).unwrap_or(STATUS_INSUFFICIENT_RESOURCES)
 }
 
 #[allow(unpredictable_function_pointer_comparisons)] // FNPTR-CMP(audited): intentional identity compare mirroring the C source; revisit -> core::ptr::fn_addr_eq (see docs/engineering/archive/warnings-burndown-plan.md)
@@ -1090,28 +1087,29 @@ pub unsafe extern "system" fn IoUnregisterFsRegistrationChange(
     FSDNotificationProc: PDRIVER_FS_NOTIFICATION,
 ) {
     let DriverObject = opaque_ptr(DriverObject);
-    KeEnterCriticalRegion();
-    ExAcquireResourceExclusiveLite(core::ptr::addr_of_mut!(IopDatabaseResource), 1u8);
+    let removed = with_token::<BelowDispatch, _>(|mut run| {
+        run.with_resource(&raw mut IopDatabaseResource, Mode::Exclusive, true, || {
+            let mut NextEntry = IopFsNotifyChangeQueueHead.Flink;
+            while NextEntry != core::ptr::addr_of_mut!(IopFsNotifyChangeQueueHead) {
+                let ChangeEntry = CONTAINING_RECORD!(NextEntry, _FS_CHANGE_NOTIFY_ENTRY, FsChangeNotifyList);
 
-    let mut NextEntry = IopFsNotifyChangeQueueHead.Flink;
-    while NextEntry != core::ptr::addr_of_mut!(IopFsNotifyChangeQueueHead) {
-        let ChangeEntry = CONTAINING_RECORD!(NextEntry, _FS_CHANGE_NOTIFY_ENTRY, FsChangeNotifyList);
+                if (*ChangeEntry).DriverObject == DriverObject
+                    && (*ChangeEntry).FSDNotificationProc == FSDNotificationProc
+                {
+                    RemoveEntryList(core::ptr::addr_of_mut!((*ChangeEntry).FsChangeNotifyList));
+                    ExFreePoolWithTag(ChangeEntry as PVOID, TAG_FS_CHANGE_NOTIFY);
+                    return true;
+                }
 
-        if (*ChangeEntry).DriverObject == DriverObject
-            && (*ChangeEntry).FSDNotificationProc == FSDNotificationProc
-        {
-            RemoveEntryList(core::ptr::addr_of_mut!((*ChangeEntry).FsChangeNotifyList));
-            ExFreePoolWithTag(ChangeEntry as PVOID, TAG_FS_CHANGE_NOTIFY);
-            break;
-        }
-
-        NextEntry = (*NextEntry).Flink;
+                NextEntry = (*NextEntry).Flink;
+            }
+            false
+        })
+    }).unwrap_or(false);
+    // Only a registered callback owns a matching driver reference.
+    if removed {
+        ObDereferenceObject(DriverObject as POBJECT);
     }
-
-    ExReleaseResourceLite(core::ptr::addr_of_mut!(IopDatabaseResource));
-    KeLeaveCriticalRegion();
-
-    ObDereferenceObject(DriverObject as POBJECT);
 }
 
 #[no_mangle]

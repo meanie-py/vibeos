@@ -35,7 +35,11 @@ use std::time::{Duration, SystemTime};
 // Lives in vibeos-test, not vibeos-build: vibeos-build's lib.rs and main.rs are code in
 // the artifact store's identity, so a module there would rebuild every stored body.
 
-pub const SCHEMA: &str = "vibeos-cell-cache-v3";
+// v4 (2026-12-21): trees seeded with old cargo fingerprints could record old code under
+// current keys in v3, and nothing in an entry said which tree wrote it.
+pub const SCHEMA: &str = "vibeos-cell-cache-v4";
+/// Its own directory, so tools older than v4 neither read nor write here.
+const DIR: &str = "cells-v2";
 const TOKEN: &str = "@VIBEOS_ROOT@";
 /// Environment reactos-link reads that shapes the PE (its env::var / rerun-if-env set).
 const KEYED_ENV: &[&str] = &[
@@ -381,6 +385,8 @@ pub fn action_key(spec: &Spec, roots: &Roots, env: &BTreeMap<String, String>, to
 pub struct Scope {
     pub target_dir: Option<String>,
     pub store: Option<String>,
+    /// This cell's own CARGO_TARGET_DIR (`target_dir` is the tree of every cell).
+    pub cell_dir: Option<String>,
 }
 
 /// The tree of cargo intermediates a cell may list: its CARGO_TARGET_DIR, widened to the
@@ -485,13 +491,15 @@ impl Cache {
         v
     }
     /// The entry the inputs select: (output blobs in spec order, then `blob\tname` per C
-    /// archive; local depfile text).
-    fn lookup(&self, action: &str, spec: &Spec, roots: &Roots, scope: &Scope) -> Result<Option<(Vec<String>, String)>> {
+    /// archive; local depfile text; its id and who built it). One that does not say who
+    /// built it is a miss.
+    fn lookup(&self, action: &str, spec: &Spec, roots: &Roots, scope: &Scope) -> Result<Option<(Vec<String>, String, String)>> {
         let mut memo = HashMap::new();
         for (_, list) in self.lists(action) {
             let (ik, _) = input_key(&list, roots, scope, &mut memo)?;
             let entry = self.action_dir(action).join(format!("entry-{ik}"));
             let Ok(text) = fs::read_to_string(&entry) else { continue };
+            let Ok(by) = fs::read_to_string(self.action_dir(action).join(format!("by-{ik}"))) else { continue };
             let mut blobs: Vec<String> = text.lines().map(String::from).collect();
             let Some(dep) = blobs.pop() else { continue };
             if blobs.iter().chain([&dep]).map(|b| b.split('\t').next().unwrap_or(b)).all(|b| vibeos_build::artifact_store::key(b).is_ok() && self.blob(b).is_file()) {
@@ -502,7 +510,7 @@ impl Cache {
                 // Reconstruct the union before accepting even a matching key.
                 // This also lets valid v1 entries survive the rollout.
                 if input_list(spec, &text, roots, scope) == list {
-                    return Ok(Some((blobs, text)));
+                    return Ok(Some((blobs, text, format!("entry {} by {}", &ik[..12], by.trim_end()))));
                 }
             }
         }
@@ -608,6 +616,74 @@ fn linked_objs(spec: &Spec, dep_text: &str) -> Result<Vec<PathBuf>> {
 
 /// The rustc warnings of the bodies a cell built privately, under `cell-objs`.
 const PRIVATE_WARNINGS: &str = "private-warnings.jsonl";
+
+/// The store actions a cell's bodies came from, one `{consumer, action_key}` row each.
+const STORE_REFS: &str = "store-refs.jsonl";
+
+/// The rows for every store archive this cell's link read: the refs its build scripts'
+/// store requests left in their OUT_DIRs (vibeos-build's artifact_runtime.rs remember_ref).
+/// None when the link read no store archive; an error when one has no row, since a hit
+/// could not then pin it.
+fn store_refs(dep_text: &str, scope: &Scope) -> Result<Option<Vec<u8>>> {
+    let stored: BTreeSet<String> = depfile_inputs(dep_text).into_iter().filter(|p| under(p, &scope.store)).collect();
+    if stored.is_empty() {
+        return Ok(None);
+    }
+    let cell = scope.cell_dir.as_deref().ok_or("store archives without CARGO_TARGET_DIR")?;
+    let list = |d: PathBuf| fs::read_dir(d).into_iter().flatten().flatten().map(|e| e.path()).collect::<Vec<_>>();
+    let mut rows = BTreeSet::new();
+    let mut named = BTreeSet::new();
+    // <cell>/<triple>/release/build/<unit>/out/body-storage/refs/<ref>.json
+    for triple in list(cell.into()) {
+        for unit in list(triple.join("release/build")) {
+            for f in list(unit.join("out/body-storage/refs")).into_iter().filter(|f| f.extension().is_some_and(|x| x == "json")) {
+                let v: serde_json::Value = serde_json::from_slice(&fs::read(&f)?)?;
+                let (Some(consumer), Some(action), Some(archive)) =
+                    (v["consumer"].as_str(), v["action_key"].as_str(), v["archive"].as_str()) else {
+                    return Err(format!("store ref {}: not a consumer/action_key/archive row", f.display()).into());
+                };
+                if stored.contains(archive) {
+                    named.insert(archive.to_owned());
+                    rows.insert(serde_json::json!({"consumer":consumer,"action_key":action}).to_string());
+                }
+            }
+        }
+    }
+    let missing: Vec<&String> = stored.difference(&named).collect();
+    if !missing.is_empty() {
+        return Err(format!("{} store archive(s) with no ref in the cell's build scripts: {}", missing.len(),
+            missing.iter().map(|m| m.as_str()).collect::<Vec<_>>().join(" ")).into());
+    }
+    Ok(Some(rows.into_iter().map(|r| r + "\n").collect::<String>().into_bytes()))
+}
+
+/// Bind this lane to each recorded action, as the build scripts a hit skips would have,
+/// so store GC keeps the bodies the restored cell links. The consumer is the script's,
+/// renamed `cell-cache:`: its OUT_DIR may not exist in this lane, and a `cargo:` ref whose
+/// OUT_DIR is gone counts as dead. False when an action is gone or no longer verifies: the
+/// cell builds instead. Without a build supervisor (a raw ninja) there is no session to
+/// pin with; the blob check above stands alone, as before.
+fn bind_store_refs(rows: &[u8], env: &BTreeMap<String, String>) -> Result<bool> {
+    let Some(sup) = env.get("VIBEOS_ARTIFACT_SUPERVISOR").filter(|s| !s.is_empty()) else {
+        return Ok(true);
+    };
+    let state: serde_json::Value = serde_json::from_slice(&fs::read(sup)?)?;
+    let field = |k: &str| state[k].as_str().ok_or_else(|| Error::from(format!("supervisor {sup}: no {k}")));
+    let store = vibeos_build::artifact_store::Store::new(Path::new(field("store_root")?)).map_err(|e| Error::from(e.to_string()))?;
+    let session = store.attach_session(field("session_token")?).map_err(|e| Error::from(e.to_string()))?;
+    let lane = field("repo")?;
+    for line in std::str::from_utf8(rows).map_err(|e| Error::from(e.to_string()))?.lines().filter(|l| !l.is_empty()) {
+        let v: serde_json::Value = serde_json::from_str(line)?;
+        let (Some(consumer), Some(action)) = (v["consumer"].as_str(), v["action_key"].as_str()) else {
+            return Err(format!("store refs row: {line}").into());
+        };
+        let consumer = format!("cell-cache:{}", consumer.strip_prefix("cargo:").unwrap_or(consumer));
+        if store.bind(lane, &consumer, action, &session).is_err() {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
 const PRIVATE_BODY: &str = "/out/body-storage/";
 
 /// Whether nothing a cargo unit compiled from changed since, by its own dep-info as cargo
@@ -738,10 +814,14 @@ pub fn serve(spec: &Spec, cache: &Cache, roots: &Roots, env: &BTreeMap<String, S
 }
 
 fn serve_with(spec: &Spec, cache: &Cache, roots: &Roots, env: &BTreeMap<String, String>, toolchain: &BTreeMap<String, String>) -> Result<Outcome> {
-    let target_dir = spec.env.iter().find_map(|e| e.strip_prefix("CARGO_TARGET_DIR="))
+    let cell_dir = spec.env.iter().find_map(|e| e.strip_prefix("CARGO_TARGET_DIR="))
         .or_else(|| env.get("CARGO_TARGET_DIR").map(String::as_str))
-        .map(|d| cargo_tree(roots.expand(&roots.norm(d))));
-    let scope = Scope { target_dir, store: cache.dir.parent().map(|p| p.to_string_lossy().into_owned()) };
+        .map(|d| roots.expand(&roots.norm(d)));
+    let scope = Scope {
+        target_dir: cell_dir.clone().map(cargo_tree),
+        store: cache.dir.parent().map(|p| p.to_string_lossy().into_owned()),
+        cell_dir,
+    };
     if let Some(why) = bypass_reason(spec, env) {
         return Ok(Outcome { hit: false, rc: run_chain(spec)?, note: format!("bypass: {why}") });
     }
@@ -751,8 +831,9 @@ fn serve_with(spec: &Spec, cache: &Cache, roots: &Roots, env: &BTreeMap<String, 
     };
     tools.extend(toolchain.iter().map(|(k, v)| (k.clone(), v.clone())));
     let action = action_key(spec, roots, env, &tools);
+    let from = std::cell::RefCell::new(String::new());
     let lookup = || -> Result<bool> {
-        let Some((blobs, text)) = cache.lookup(&action, spec, roots, &scope)? else {
+        let Some((blobs, text, by)) = cache.lookup(&action, spec, roots, &scope)? else {
             return Ok(false);
         };
         let (objs, outs): (Vec<_>, Vec<_>) = blobs.into_iter().partition(|b| b.contains('\t'));
@@ -769,8 +850,19 @@ fn serve_with(spec: &Spec, cache: &Cache, roots: &Roots, env: &BTreeMap<String, 
         }
         // rust_ub_deny reads each store-served body's warnings through its blob, so a hit
         // whose bodies the store has since collected would be one nobody can check.
-        if depfile_inputs(&text).iter().any(|p| under(p, &scope.store) && !Path::new(p).exists()) {
+        let stored: Vec<String> = depfile_inputs(&text).into_iter().filter(|p| under(p, &scope.store)).collect();
+        if stored.iter().any(|p| !Path::new(p).exists()) {
             return Ok(false);
+        }
+        if !stored.is_empty() {
+            // Recorded before entries carried their store refs: build it once more.
+            let Some(refs) = objs.iter().find_map(|o| o.strip_suffix(&format!("\t{STORE_REFS}"))) else {
+                return Ok(false);
+            };
+            // Bound before anything is restored, so GC cannot take a body in between.
+            if !bind_store_refs(&cache.read_blob(refs)?, env)? {
+                return Ok(false);
+            }
         }
         for (o, b) in spec.outs.iter().zip(&outs) {
             let bytes = cache.read_blob(b)?;
@@ -794,10 +886,11 @@ fn serve_with(spec: &Spec, cache: &Cache, roots: &Roots, env: &BTreeMap<String, 
         // nor its store pins. Keep the same external inputs as record().
         let text = without_dir(&text, scope.store.as_deref());
         fs::write(&spec.depfile, without_dir(&text, scope.target_dir.as_deref()))?;
+        from.replace(by);
         Ok(true)
     };
     let hit = |why: &str| Outcome {
-        hit: true, rc: 0, note: format!("hit {}{why}", &action[..12]),
+        hit: true, rc: 0, note: format!("hit {}{why}, {}", &action[..12], from.borrow()),
     };
     if matches!(lookup(), Ok(true)) {
         return Ok(hit(""));
@@ -907,6 +1000,26 @@ fn input_list(spec: &Spec, dep_text: &str, roots: &Roots, scope: &Scope) -> Vec<
 ///   an older file renamed into place). Ninja finishes the build's own producers first.
 const MTIME_SLACK: Duration = Duration::from_millis(20);
 
+/// `<worktree> @ <commit>`: who built an entry. The commit is HEAD, for finding the build;
+/// the entry's key already covers what the sources held.
+fn writer(roots: &Roots) -> String {
+    let tree = roots.real.as_ref().unwrap_or(&roots.canon);
+    let head = Command::new("git").args(["-C", tree, "rev-parse", "--short=12", "HEAD"]).output().ok()
+        .filter(|o| o.status.success()).map(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned());
+    format!("{tree} @ {}", head.as_deref().unwrap_or("unknown"))
+}
+
+/// Whether a source here carries a seed's 2001 date without the marker that the seed dropped
+/// cargo's fingerprints first. Cargo judges path crates by date, so such a tree can link a
+/// unit built from older sources, and recording it would serve that to every lane under the
+/// current sources' key (2026-12-21).
+fn seeded_with_old_fingerprints(list: &[String], roots: &Roots, scope: &Scope) -> bool {
+    !Path::new(&roots.canon).join(crate::cli_seed::FORGOTTEN).is_file()
+        && list.iter().map(|p| roots.expand(p)).filter(|p| !under(p, &scope.store)).any(|p| {
+            fs::metadata(p).and_then(|m| m.modified()).is_ok_and(|t| t == SystemTime::UNIX_EPOCH + crate::cli_seed::OLD)
+        })
+}
+
 fn record(spec: &Spec, cache: &Cache, roots: &Roots, scope: &Scope, action: &str, started: SystemTime) -> Result<String> {
     let dep_text = fs::read_to_string(&spec.depfile)?;
     let list = input_list(spec, &dep_text, roots, scope);
@@ -915,6 +1028,10 @@ fn record(spec: &Spec, cache: &Cache, roots: &Roots, scope: &Scope, action: &str
     // An input written during the run may not be what the run read: don't record.
     if newest + MTIME_SLACK >= started {
         return Ok("miss, not recorded: an input changed during the build".into());
+    }
+    if seeded_with_old_fingerprints(&list, roots, scope) {
+        return Ok("miss, not recorded: this tree was seeded by a tool that kept old cargo \
+                   fingerprints, so cargo may have linked old code".into());
     }
     let mut blobs = vec![];
     for o in &spec.outs {
@@ -939,13 +1056,19 @@ fn record(spec: &Spec, cache: &Cache, roots: &Roots, scope: &Scope, action: &str
     if let Some(rows) = private_warnings(spec, &dep_text, scope)? {
         blobs.push(format!("{}\t{PRIVATE_WARNINGS}", cache.put_blob(&rows)?));
     }
+    if let Some(rows) = store_refs(&dep_text, scope)? {
+        blobs.push(format!("{}\t{STORE_REFS}", cache.put_blob(&rows)?));
+    }
     blobs.push(cache.put_blob(roots.norm(&dep_text).as_bytes())?);
     let dir = cache.action_dir(action);
     fs::create_dir_all(&dir)?;
     let list_text = list.join("\n") + "\n";
     write_replace(&dir.join(format!("list-{}", &sha(list_text.as_bytes())[..16])), list_text.as_bytes())?;
+    let by = writer(roots);
+    // Before the entry: an entry without it is not served.
+    write_replace(&dir.join(format!("by-{ik}")), format!("{by}\n").as_bytes())?;
     write_replace(&dir.join(format!("entry-{ik}")), (blobs.join("\n") + "\n").as_bytes())?;
-    Ok(format!("miss, recorded {} ({} inputs)", &action[..12], list.len()))
+    Ok(format!("miss, recorded {} ({} inputs), entry {} by {by}", &action[..12], list.len(), &ik[..12]))
 }
 
 fn write_replace(p: &Path, bytes: &[u8]) -> Result<()> {
@@ -974,7 +1097,7 @@ pub fn execute(root: &Path, argv: &[String]) -> Result<i32> {
     let Some(store) = store else {
         return run_chain(&spec);
     };
-    let cache = Cache { dir: store.join("cells-v1") };
+    let cache = Cache { dir: store.join(DIR) };
     let started = std::time::Instant::now();
     let o = serve(&spec, &cache, &roots, &env)?;
     // One line per cell, always: a lane sees what missed and why without opting in.
@@ -1037,7 +1160,7 @@ mod tests {
     fn fixture() -> Fixture {
         let t = tempfile::tempdir().unwrap();
         let (root, spec, runs) = lane(t.path(), "wt", "launcher v1");
-        let cache = Cache { dir: t.path().join("store/cells-v1") };
+        let cache = Cache { dir: t.path().join("store").join(DIR) };
         Fixture { root, cache, spec, runs, _t: t }
     }
 
@@ -1186,6 +1309,41 @@ mod tests {
     }
 
     #[test]
+    fn an_entry_says_who_built_it_and_is_not_served_without_that() {
+        let f = fixture();
+        let env = BTreeMap::new();
+        let by = format!("by {} @ unknown", f.root.display());
+        let o = go(&f, &env);
+        assert!(!o.hit && o.note.contains("miss, recorded") && o.note.contains(&by), "{}", o.note);
+        let o = go(&f, &env);
+        assert!(o.hit && o.note.contains(&by), "{}", o.note);
+        let mut files = vec![];
+        walk(&f.cache.dir, &f.cache.dir, &mut files).unwrap();
+        for (_, p) in files.iter().filter(|(n, _)| n.contains("/by-")) {
+            fs::remove_file(p).unwrap();
+        }
+        assert!(!go(&f, &env).hit);
+        assert!(go(&f, &env).hit, "and that miss recorded it again");
+    }
+
+    #[test]
+    fn a_tree_seeded_with_old_fingerprints_records_nothing() {
+        let f = fixture();
+        age(&f.root);
+        let body = fs::File::open(f.root.join("src/body.rs")).unwrap();
+        body.set_modified(SystemTime::UNIX_EPOCH + crate::cli_seed::OLD).unwrap();
+        let run = || serve(&f.spec, &f.cache, &roots(&f.root, None), &BTreeMap::new()).unwrap();
+        let o = run();
+        assert!(!o.hit && o.rc == 0 && o.note.contains("not recorded: this tree was seeded"), "{}", o.note);
+        let marker = f.root.join(crate::cli_seed::FORGOTTEN);
+        fs::create_dir_all(marker.parent().unwrap()).unwrap();
+        fs::write(marker, "x").unwrap();
+        let o = run();
+        assert!(!o.hit && o.note.contains("miss, recorded"), "{}", o.note);
+        assert!(run().hit);
+    }
+
+    #[test]
     fn an_input_written_during_the_run_is_not_recorded() {
         let f = fixture();
         let r = roots(&f.root, None);
@@ -1248,14 +1406,29 @@ mod tests {
         assert!(dep.contains("src/body.rs"), "{dep}");
     }
 
+    /// The cell's link reads `blob`, and its build script left the lane ref the store
+    /// runtime writes (remember_ref) for `action`.
+    fn links_a_store_body(f: &mut Fixture, blob: &Path, action: &str) {
+        let cell = f.root.join("target/cell-link-v1-i386-0");
+        let out = cell.join("i686-pc-windows-gnu/release/build/x-cargo-1/out");
+        let refs = out.join("body-storage/refs");
+        fs::create_dir_all(&refs).unwrap();
+        let consumer = format!("cargo:x-cargo|{}|x-rust|[]|true|false", out.display());
+        fs::write(refs.join("r.json"),
+            serde_json::json!({"consumer":consumer,"action_key":action,"archive":blob}).to_string()).unwrap();
+        f.spec.env.push(format!("CARGO_TARGET_DIR={}", cell.display()));
+        f.spec.cmd[3] = format!("{}; cat {} >> {}; printf '%s: %s %s\\n' {} {} {} > {}", f.spec.cmd[3],
+            blob.display(), f.spec.outs[0], f.spec.outs[0], f.root.join("src/body.rs").display(),
+            blob.display(), f.spec.depfile);
+    }
+
     #[test]
     fn a_hit_keeps_the_recorded_depfile_in_its_marker_and_needs_the_store_blobs() {
         let mut f = fixture();
         let blob = f.cache.dir.parent().unwrap().join("v1/blobs/sha256/ab/abcd");
         fs::create_dir_all(blob.parent().unwrap()).unwrap();
         fs::write(&blob, "body").unwrap();
-        f.spec.cmd[3] = format!("{}; printf '%s: %s %s\\n' {} {} {} > {}", f.spec.cmd[3], f.spec.outs[0],
-            f.root.join("src/body.rs").display(), blob.display(), f.spec.depfile);
+        links_a_store_body(&mut f, &blob, "00");
         assert!(go(&f, &BTreeMap::new()).note.contains("miss, recorded"));
         assert!(go(&f, &BTreeMap::new()).hit);
         let marker = fs::read_to_string(restored_marker(&f.spec.outs[0])).unwrap();
@@ -1263,6 +1436,68 @@ mod tests {
         assert!(!fs::read_to_string(&f.spec.depfile).unwrap().contains(blob.to_str().unwrap()));
         fs::remove_file(&blob).unwrap();
         assert!(!go(&f, &BTreeMap::new()).hit, "its body is gone from the store");
+    }
+
+    #[test]
+    fn a_store_archive_without_a_ref_is_not_recorded() {
+        let mut f = fixture();
+        let blob = f.cache.dir.parent().unwrap().join("v1/blobs/sha256/ab/abcd");
+        fs::create_dir_all(blob.parent().unwrap()).unwrap();
+        fs::write(&blob, "body").unwrap();
+        links_a_store_body(&mut f, &blob, "00");
+        fs::remove_dir_all(f.root.join("target/cell-link-v1-i386-0/i686-pc-windows-gnu/release/build/x-cargo-1/out/body-storage/refs")).unwrap();
+        let note = go(&f, &BTreeMap::new()).note;
+        assert!(note.contains("not recorded") && note.contains("no ref"), "{note}");
+    }
+
+    /// The fix for a restored cell whose body GC collected (2026-12-21, vibeos-measure:
+    /// rust_ub_deny "2 store bodies ... have no action left"): a hit binds the lane to the
+    /// actions its bodies came from, so GC keeps them, and one whose action is gone builds.
+    #[test]
+    fn a_hit_binds_its_store_bodies_so_gc_keeps_them_and_a_lost_action_builds() {
+        use vibeos_build::artifact_store::{BuildOptions, BuildResult, Output, Store};
+        let mut f = fixture();
+        let store = Store::new(f.cache.dir.parent().unwrap()).unwrap();
+        let mut producer = store.session().unwrap();
+        let handle = store.lookup_or_build(&serde_json::json!({"fixture":"body"}), |p| {
+            fs::write(p.join("body.a"), "body bytes")?;
+            Ok(BuildResult {
+                outputs: BTreeMap::from([("body.a".into(), Output::archive(p.join("body.a")))]),
+                provenance: serde_json::json!({"fixture":true}), dependency_actions: vec![], input_inventory: serde_json::Value::Null,
+            })
+        }, &producer, &BuildOptions::default()).unwrap();
+        let blob = handle.blob_path().unwrap();
+        links_a_store_body(&mut f, &blob, &handle.action_key);
+        let lane = f.root.to_string_lossy().into_owned();
+        let supervisor = f.root.join("supervisor.json");
+        let env = |s: &vibeos_build::artifact_store::Session| {
+            fs::write(&supervisor, serde_json::json!({"store_root":store.root,"session_token":s.token,"repo":lane}).to_string()).unwrap();
+            BTreeMap::from([("VIBEOS_ARTIFACT_SUPERVISOR".to_string(), supervisor.to_string_lossy().into_owned())])
+        };
+        assert!(go(&f, &env(&producer)).note.contains("miss, recorded"));
+        producer.close().unwrap();
+
+        // A second build: the cell hits, nothing ran its build script, and the lane holds
+        // no other ref and no live lease. GC must keep the body all the same.
+        let mut s = store.session().unwrap();
+        assert!(go(&f, &env(&s)).hit);
+        let refs = store.list_refs(&lane).unwrap();
+        assert_eq!(refs.len(), 1, "{refs:?}");
+        assert!(refs[0]["consumer"].as_str().unwrap().starts_with("cell-cache:x-cargo|"), "{refs:?}");
+        assert_eq!(refs[0]["action_key"], handle.action_key.as_str());
+        s.close().unwrap();
+        store.gc(true, 0.0, None).unwrap();
+        assert!(store.action_path(&handle.action_key).unwrap().exists(), "GC collected a body the lane links");
+        let mut s = store.session().unwrap();
+        assert!(go(&f, &env(&s)).hit, "the lane still links after GC");
+        let ran = runs(&f);
+
+        // The action is gone but its blob is not: the hit cannot pin it, so the cell builds.
+        fs::remove_file(store.manifest_path(&handle.action_key).unwrap()).unwrap();
+        let o = go(&f, &env(&s));
+        assert!(!o.hit, "{}", o.note);
+        assert_eq!(runs(&f), ran + 1);
+        s.close().unwrap();
     }
 
     #[test]

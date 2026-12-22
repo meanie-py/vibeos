@@ -545,6 +545,9 @@ impl GateHost {
         Ok(json!(false))
     }
 
+    fn known_signatures(&mut self, a: &Value) -> Result<Value> {
+        crate::first_attempt::known_context(&self.shared.repo, &self.shared.env, a)
+    }
     fn stamp(&mut self, a: &Value) -> Result<Value> {
         let result = crate::gate_stamp::dispatch(
             &self.shared.repo,
@@ -581,6 +584,7 @@ impl Host for GateHost {
             "gate_ladder" => self.ladder(&a),
             "gate_tooling_waits" => self.tooling_waits(&a),
             "gate_stamp" => self.stamp(&a),
+            "gate_known_signatures" => self.known_signatures(&a),
             "print" => {
                 let text = a["text"].as_str().unwrap_or("");
                 if a["stderr"] == true {

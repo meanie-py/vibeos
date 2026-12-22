@@ -4,6 +4,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -295,7 +296,17 @@ def test_bootstrap_failure_is_scanner_error(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize(
     "changed_input",
-    ["rust", "conventions", "grants", "engines", "codegen", "template", "build", "capacity"],
+    [
+        "rust",
+        "conventions",
+        "grants",
+        "engines",
+        "codegen",
+        "template",
+        "build",
+        "capacity",
+        "arches",
+    ],
 )
 def test_bootstrap_rejects_sources_changed_during_build(tmp_path, monkeypatch, changed_input):
     monkeypatch.setattr(rustlints.hostjobs, "ensure", lambda repo: Path("/fixture/host-jobs"))
@@ -316,6 +327,8 @@ def test_bootstrap_rejects_sources_changed_during_build(tmp_path, monkeypatch, c
     capacity = tmp_path / "tools/host-jobs/src/build_policy.rs"
     capacity.parent.mkdir(parents=True)
     capacity.write_text("pub const VERSION: u64 = 1;\n")
+    arches = tmp_path / "tools/gate-arches.txt"
+    arches.write_text("amd64\n")
     (tmp_path / "rust-toolchain.toml").write_text("[toolchain]\nchannel='stable'\n")
     conventions = tmp_path / "tools/rustconv/rustconv/conventions.py"
     conventions.parent.mkdir(parents=True)
@@ -326,10 +339,13 @@ def test_bootstrap_rejects_sources_changed_during_build(tmp_path, monkeypatch, c
     engines.write_text("ENGINE_LIBS = {}\n")
     rust = source / "src/main.rs"
     rust.write_text("fn main() {}")
-    builds = []
+    builds, keys = [], []
 
     def build(command, **kwargs):
+        if command[1:] == ["--source-key"]:  # asked of the binary, which says what built it
+            return subprocess.CompletedProcess(command, 0, keys[-1] + "\n", "")
         builds.append(command)
+        keys.append(kwargs["env"]["VIBEOS_SOURCE_KEY"])
         artifact = tmp_path / ".cache/vibeos-lint/target/release/vibeos-lint"
         artifact.parent.mkdir(parents=True, exist_ok=True)
         artifact.write_bytes(b"compiled")
@@ -347,6 +363,8 @@ def test_bootstrap_rejects_sources_changed_during_build(tmp_path, monkeypatch, c
                 (codegen / "src/lib.rs").write_text("pub fn changed() {}")
             elif changed_input == "capacity":
                 capacity.write_text("pub const VERSION: u64 = 2;\n")
+            elif changed_input == "arches":
+                arches.write_text("arm64\n")
             elif changed_input == "build":
                 (buildlib / "src/lib.rs").write_text("pub fn changed() {}")
             else:
@@ -568,3 +586,46 @@ def test_freeldr_size_fails_even_a_non_strict_build(tmp_path, monkeypatch):
     assert seen["freeldr_size"] is True
     assert {n for n, s in seen.items() if s} == {"freeldr_size", "boot_drivers_installed"}
     assert set(seen) == set(names)
+
+
+def test_each_compile_is_recorded_by_its_source_key(tmp_path: Path) -> None:
+    store = tmp_path / "store"
+    for key in ("k1", "k2"):
+        rustlints.record_build(store, key, tmp_path / "wt", time.time() - 5)
+    rows = [json.loads(line) for line in (store / ".builds.jsonl").read_text().splitlines()]
+    assert [r["key"] for r in rows] == ["k1", "k2"]
+    assert rows[0]["repo"] == str(tmp_path / "wt") and rows[0]["seconds_with_queue"] >= 5
+
+
+def test_the_lint_bin_store_round_trips_and_refuses_a_damaged_entry(tmp_path: Path) -> None:
+
+    store, built, target = tmp_path / "store", tmp_path / "built", tmp_path / "out/vibeos-lint"
+    target.parent.mkdir()
+    script = b"#!/bin/sh\necho k\n"  # the linter's --source-key
+    built.write_bytes(script)
+    assert not rustlints.store_fetch(store, "k", target)
+    rustlints.store_publish(store, "k", built)
+    rustlints.store_publish(store, "k", built)  # already there: a no-op
+    assert rustlints.store_fetch(store, "k", target)
+    assert target.read_bytes() == script and os.access(target, os.X_OK)
+    (store / "k/vibeos-lint").write_bytes(b"damaged")
+    with pytest.raises(RuntimeError, match="does not match its digest"):
+        rustlints.store_fetch(store, "k", target)
+    assert [p.name for p in store.iterdir()] == ["k"], "no staging dir left behind"
+
+
+def test_a_held_linter_lock_names_its_holder_and_fails_loud(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import fcntl
+
+    path = tmp_path / "vibeos-lint.lock"
+    monkeypatch.setattr(rustlints, "LOCK_REPORT_S", 0.1)
+    monkeypatch.setattr(rustlints, "LOCK_GIVE_UP_S", 1.0)
+    with path.open("w") as held, path.open("w") as waiter:
+        fcntl.flock(held, fcntl.LOCK_EX)
+        with pytest.raises(RuntimeError, match=f"held by: {os.getpid()} "):
+            rustlints.lock_exclusive(waiter, path)
+        assert f"held by: {os.getpid()} " in capsys.readouterr().err
+        fcntl.flock(held, fcntl.LOCK_UN)
+        rustlints.lock_exclusive(waiter, path)  # free: taken at once

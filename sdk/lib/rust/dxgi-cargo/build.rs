@@ -15,9 +15,9 @@ fn main() {
     };
 
     let link_order: &[&str] = match arch.as_str() {
-        "x86" => &["engine:wine", "engine:crate:wine-rust::TRUE", "engine:dxguid", "engine:dx10guid", "engine:uuid", "body", "import:d3dwine", "import:gdi32", "import:user32", "import:win32u", "import:kernel32_vista", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:oldnames"],
-        "x86_64" => &["engine:wine", "engine:crate:wine-rust::TRUE", "engine:dxguid", "engine:dx10guid", "engine:uuid", "body", "import:d3dwine", "import:gdi32", "import:user32", "import:win32u", "import:kernel32_vista", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:oldnames"],
-        "aarch64" => &["engine:wine", "engine:crate:wine-rust::TRUE", "engine:dxguid", "engine:dx10guid", "engine:uuid", "body", "import:d3dwine", "import:gdi32", "import:user32", "import:win32u", "import:kernel32_vista", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:oldnames"],
+        "x86" => &["engine:crate:wine-rust::TRUE", "engine:dxguid", "engine:dx10guid", "engine:uuid", "body", "import:d3dwine", "import:gdi32", "import:user32", "import:win32u", "import:kernel32_vista", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:oldnames"],
+        "x86_64" => &["engine:crate:wine-rust::TRUE", "engine:dxguid", "engine:dx10guid", "engine:uuid", "body", "import:d3dwine", "import:gdi32", "import:user32", "import:win32u", "import:kernel32_vista", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:oldnames"],
+        "aarch64" => &["engine:crate:wine-rust::TRUE", "engine:dxguid", "engine:dx10guid", "engine:uuid", "body", "import:d3dwine", "import:gdi32", "import:user32", "import:win32u", "import:kernel32_vista", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:oldnames"],
         _ => unreachable!(),
     };
 

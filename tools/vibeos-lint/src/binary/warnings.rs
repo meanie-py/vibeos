@@ -302,6 +302,14 @@ fn store_served_indexed(
     packages: &BTreeMap<String, PathBuf>,
     facts: Option<&Path>,
 ) -> Result<(Vec<Site>, usize, usize), String> {
+    let timing = std::env::var("VIBEOS_LINT_TIMINGS").as_deref() == Ok("1");
+    let mut last = std::time::Instant::now();
+    let mut lap = |name: &str| {
+        if timing {
+            eprintln!("TIMING\tstore_served:{name}\t{:.3}", last.elapsed().as_secs_f64());
+        }
+        last = std::time::Instant::now();
+    };
     let linked = linked_out_dirs(build);
     let refs = store.join("v1/refs");
     let Ok(entries) = fs::read_dir(&refs) else {
@@ -372,6 +380,7 @@ fn store_served_indexed(
             let _ = fs::remove_file(&tmp);
         }
     }
+    lap("refs");
     let found: Vec<Option<(String, String)>> = read
         .into_iter()
         .map(|(name, _, facts)| -> Result<Option<(String, String)>, String> {
@@ -402,7 +411,9 @@ fn store_served_indexed(
             })
             .collect::<Result<_, String>>()?;
     let mut actions: BTreeMap<String, String> = found.into_iter().flatten().collect(); // key -> body
-    actions.extend(restored_actions(lane, arch, store, local, packages)?);
+    lap("select");
+    actions.extend(restored_actions(lane, arch, store, local, packages, facts)?);
+    lap("restored_actions");
     let (mut sites, mut units, mut missing) = (vec![], 0, vec![]);
     for (key, body) in &actions {
         let path = store.join("v1/actions").join(format!("{key}.json"));
@@ -433,6 +444,7 @@ fn store_served_indexed(
             }
         }
     }
+    lap("actions");
     if !missing.is_empty() {
         return Err(format!(
             "{} store-served bod{} carry no diagnostics record, so their warnings cannot be read \
@@ -444,6 +456,106 @@ fn store_served_indexed(
         ));
     }
     Ok((sites, units, actions.len()))
+}
+
+/// What `restored_actions` needs from one store action: its archive, its `-p <body>` and its
+/// diagnostics blob, each by sha256 where it is a blob.
+type ActionFacts = (Option<String>, Option<String>, Option<String>);
+
+/// Every store action's facts, by action key. Reading all of v1/actions (25,562 files, 3.5 GB
+/// on 2026-12-21) cost 10-11 s of every build's lint, unchanged tree or not, so each file's
+/// facts are kept in the lint facts store under its stamp, for every lane: actions belong to
+/// the store, not to a lane. A run stats them and reads, in parallel, only those whose stamp
+/// moved; one changed in the last two seconds is read and not kept (`racy`). An action
+/// collected meanwhile is left out, as the walk did before.
+fn action_facts(store: &Path, facts: Option<&Path>) -> Result<Vec<(String, ActionFacts)>, String> {
+    use rayon::prelude::*;
+    let dir = store.join("v1/actions");
+    let paths: Vec<PathBuf> = fs::read_dir(&dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|x| x == "json"))
+        .collect();
+    let index_path = facts.filter(|_| crate::binary::findings_cache_enabled()).map(|f| {
+        let key = format!(
+            "{:x}",
+            <sha2::Sha256 as sha2::Digest>::digest(
+                serde_json::json!(["store-actions-v1", store]).to_string().as_bytes()
+            )
+        );
+        f.join("store-actions-v1").join(format!("{key}.json"))
+    });
+    let index: HashMap<String, (Value, ActionFacts)> = index_path
+        .as_ref()
+        .and_then(|p| fs::read(p).ok())
+        .and_then(|b| serde_json::from_slice(&b).ok())
+        .unwrap_or_default();
+    let gone = |e: &std::io::Error| e.kind() == std::io::ErrorKind::NotFound;
+    // Per action: (key, the stamp to keep it under, or None if racy, its facts).
+    let read: Vec<(String, Option<Value>, ActionFacts)> = paths
+        .par_iter()
+        .map(|path| -> Result<Option<(String, Option<Value>, ActionFacts)>, String> {
+            let key = path.file_stem().unwrap().to_string_lossy().into_owned();
+            let stamp = match fs::metadata(path) {
+                Err(e) if gone(&e) => return Ok(None), // collected meanwhile
+                _ => crate::binary::stamp(path)?,
+            };
+            let record = stamp.record();
+            if let Some((s, known)) = index.get(&key) {
+                if *s == record {
+                    return Ok(Some((key, Some(record), known.clone())));
+                }
+            }
+            let text = match fs::read_to_string(path) {
+                Ok(t) => t,
+                Err(e) if gone(&e) => return Ok(None),
+                Err(e) => return Err(format!("store action {}: {e}", path.display())),
+            };
+            let action: Value = serde_json::from_str(&text)
+                .map_err(|e| format!("store action {}: {e}", path.display()))?;
+            let sha = |role: &str| {
+                let o = action["outputs"].as_array()?.iter().find(|o| o["role"] == role)?;
+                Some(o["sha256"].as_str()?.to_string())
+            };
+            let body = action["configuration"]["effective_config"]["argv"]
+                .as_array()
+                .and_then(|a| {
+                    let at = a.iter().position(|w| w == "-p")?;
+                    Some(a.get(at + 1)?.as_str()?.to_string())
+                });
+            let found = (sha("archive"), body, sha("diagnostics"));
+            if crate::binary::stamp(path)? != stamp {
+                return Err(format!("store action {} changed while it was read", path.display()));
+            }
+            Ok(Some((key, (!stamp.racy()).then_some(record), found)))
+        })
+        .collect::<Result<Vec<_>, String>>()?
+        .into_iter()
+        .flatten()
+        .collect();
+    if let Some(path) = &index_path {
+        let fresh: HashMap<&String, (&Value, &ActionFacts)> = read
+            .iter()
+            .filter_map(|(k, s, f)| s.as_ref().map(|s| (k, (s, f))))
+            .collect();
+        let unchanged = fresh.len() == index.len()
+            && fresh
+                .iter()
+                .all(|(k, (s, f))| index.get(*k).is_some_and(|(is, i_f)| is == *s && i_f == *f));
+        if !unchanged {
+            let dir = path.parent().unwrap();
+            let tmp = dir.join(format!(".index.{}.tmp", std::process::id()));
+            let ok = fs::create_dir_all(dir).is_ok()
+                && serde_json::to_vec(&fresh).ok().is_some_and(|b| fs::write(&tmp, b).is_ok());
+            if ok {
+                let _ = fs::rename(&tmp, path); // a lost write only costs a re-read
+            }
+            let _ = fs::remove_file(&tmp);
+        }
+    }
+    Ok(read.into_iter().map(|(k, _, f)| (k, f)).collect())
 }
 
 /// The store actions behind cells the whole-cell cache restored. A hit runs no build script,
@@ -458,6 +570,7 @@ fn restored_actions(
     store: &Path,
     local: &BTreeSet<String>,
     packages: &BTreeMap<String, PathBuf>,
+    facts: Option<&Path>,
 ) -> Result<BTreeMap<String, String>, String> {
     static BLOB: OnceLock<Regex> = OnceLock::new();
     let blob = BLOB.get_or_init(|| Regex::new(r"/v1/blobs/sha256/../([0-9a-f]{64})").unwrap());
@@ -494,45 +607,23 @@ fn restored_actions(
     // (blob, diagnostics) -> (action, body): one action per distinct record.
     let mut found: BTreeMap<(String, String), (String, String)> = BTreeMap::new();
     let mut named = BTreeSet::new();
-    for path in subdirs(&store.join("v1/actions")) {
-        if path.extension().is_none_or(|x| x != "json") {
-            continue;
-        }
-        let text = match fs::read_to_string(&path) {
-            Ok(t) => t,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue, // collected meanwhile
-            Err(e) => return Err(format!("store action {}: {e}", path.display())),
-        };
-        let action: Value = serde_json::from_str(&text)
-            .map_err(|e| format!("store action {}: {e}", path.display()))?;
-        let sha = |role: &str| {
-            let o = action["outputs"]
-                .as_array()?
-                .iter()
-                .find(|o| o["role"] == role)?;
-            Some(o["sha256"].as_str()?.to_string())
-        };
-        let Some(archive) = sha("archive").filter(|a| blobs.contains(a)) else {
+    for (key, (archive, body, record)) in action_facts(store, facts)? {
+        let Some(archive) = archive.filter(|a| blobs.contains(a)) else {
             continue;
         };
-        let argv = action["configuration"]["effective_config"]["argv"].as_array();
-        let body = argv
-            .and_then(|a| {
-                let at = a.iter().position(|w| w == "-p")?;
-                a.get(at + 1)?.as_str()
-            })
-            .ok_or_else(|| format!("store action {}: no -p <body>", path.display()))?;
+        let body = body.ok_or_else(|| {
+            format!("store action {}: no -p <body>", store.join("v1/actions").join(format!("{key}.json")).display())
+        })?;
         named.insert(archive.clone());
-        if local.contains(body) || !packages.contains_key(body) {
+        if local.contains(&body) || !packages.contains_key(&body) {
             continue; // as for refs: built here this time, or not in this tree
         }
-        let key = path.file_stem().unwrap().to_string_lossy().into_owned();
-        let record = sha("diagnostics").unwrap_or_default(); // empty: reported by the caller
+        let record = record.unwrap_or_default(); // empty: reported by the caller
         let entry = found
             .entry((archive, record))
-            .or_insert_with(|| (key.clone(), body.to_string()));
+            .or_insert_with(|| (key.clone(), body.clone()));
         if key < entry.0 {
-            *entry = (key, body.to_string());
+            *entry = (key, body);
         }
     }
     let lost: Vec<&str> = blobs.difference(&named).map(|b| &b[..12]).collect();
@@ -997,6 +1088,58 @@ mod tests {
         assert!(
             store_site_path("/x/staging/k/snapshot/sdk/lib/rust/a/src/b.rs".into()) == "a/src/b.rs"
         );
+        let _ = fs::remove_dir_all(root);
+    }
+    /// The store's action facts are kept by stamp and shared: a second run answers from the
+    /// index (a poisoned entry proves it), a rewritten action is read again, a removed one
+    /// drops out, and a racy one is read but never kept.
+    #[test]
+    fn action_facts_are_kept_by_stamp_and_reread_when_an_action_changes() {
+        use std::time::Duration;
+        let root = temp();
+        let (store, facts) = (root.join("store"), root.join("facts"));
+        let action = |archive: &str, body: &str| {
+            serde_json::json!({"outputs":[{"role":"archive","sha256":archive},{"role":"diagnostics","sha256":"d"}],
+                "configuration":{"effective_config":{"argv":["cargo","-p",body]}}})
+            .to_string()
+        };
+        let (a, b) = (store.join("v1/actions/a.json"), store.join("v1/actions/b.json"));
+        write(&a, &action("aa", "a-rust"));
+        write(&b, &action("bb", "b-rust"));
+        let old = SystemTime::now() - Duration::from_secs(60);
+        let age = |p: &Path| fs::File::options().write(true).open(p).unwrap().set_modified(old).unwrap();
+        age(&a);
+        age(&b);
+        // Read while racy (ctime is now): read, and not kept.
+        let racy = action_facts(&store, Some(&facts)).unwrap();
+        assert_eq!(racy.len(), 2);
+        let index_dir = facts.join("store-actions-v1");
+        let kept = || -> Value {
+            let f = fs::read_dir(&index_dir).unwrap().next().unwrap().unwrap().path();
+            serde_json::from_slice(&fs::read(f).unwrap()).unwrap()
+        };
+        let none_kept = fs::read_dir(&index_dir).map_or(true, |d| d.count() == 0)
+            || kept().as_object().unwrap().is_empty();
+        assert!(none_kept, "racy entries are not kept");
+        std::thread::sleep(Duration::from_millis(2100)); // past the racy window for ctime
+        let mut got: BTreeMap<_, _> = action_facts(&store, Some(&facts)).unwrap().into_iter().collect();
+        assert_eq!(got["a"], (Some("aa".into()), Some("a-rust".into()), Some("d".into())));
+        assert_eq!(kept().as_object().unwrap().len(), 2);
+        // Poison a's entry: an answer from the index returns it.
+        let f = fs::read_dir(&index_dir).unwrap().next().unwrap().unwrap().path();
+        let poisoned = fs::read_to_string(&f).unwrap().replace("a-rust", "poison");
+        fs::write(&f, poisoned).unwrap();
+        got = action_facts(&store, Some(&facts)).unwrap().into_iter().collect();
+        assert_eq!(got["a"].1.as_deref(), Some("poison"), "the index answered");
+        // Rewritten: its stamp moved, so it is read again; removed: it drops out.
+        write(&a, &action("a2", "a-rust"));
+        age(&a);
+        fs::remove_file(&b).unwrap();
+        got = action_facts(&store, Some(&facts)).unwrap().into_iter().collect();
+        assert_eq!(got["a"], (Some("a2".into()), Some("a-rust".into()), Some("d".into())));
+        assert!(!got.contains_key("b"));
+        // Without a facts store every action is read.
+        assert_eq!(action_facts(&store, None).unwrap().len(), 1);
         let _ = fs::remove_dir_all(root);
     }
     fn temp() -> PathBuf {

@@ -30,12 +30,19 @@ def test_gate_forwards_store_without_reverifying_restage(tmp_path, arch, restage
         calls.append(cmd)
         return subprocess.CompletedProcess(cmd, 0, "")
 
+    # The i386 build also builds the WoW64 test tree from the suite list
+    # (gate_child::wow64_suites), which a real repo carries.
+    suites = tmp_path / "tools/payloads/wow64winetest/suites.txt"
+    suites.parent.mkdir(parents=True)
+    suites.write_text("# fixture\nuser32\nmsxml3\n")
     args = SimpleNamespace(artifact_store=tmp_path / "store", artifact_store_verify=True)
     run = cast(Run, SimpleNamespace(run=execute))
     result = gate._build_once(tmp_path, run, arch, args, restage=restage)
     assert result["ok"]
     assert "--artifact-store" in calls[0]
     assert ("--artifact-store-verify" in calls[0]) == expected
+    if arch == "i386":
+        assert calls[1][-3:] == ["--test-tree", "--winetests", "user32,msxml3"]
 
 
 def test_failed_postcheck_removes_successful_build_stamp(tmp_path, monkeypatch):

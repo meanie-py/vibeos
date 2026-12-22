@@ -10,8 +10,8 @@ spec2def(pciidex.sys pciidex.spec ADD_IMPORTLIB)
 # translation of the PRE-rewrite pciidex is parked as pciidex-legacy-rust (never-delete).
 # The pciidex.spec exports (PciIdeXInitialize/GetBusData/SetBusData/GetBusLocation and the
 # varargs PciIdeXDebugPrint) come from the Rust #[no_mangle] symbols, except that
-# PciIdeXDebugPrint is DEFINED by a 3-line trampoline in rust_varargs_shim.c (stable Rust
-# cannot define a C-variadic fn) that calls PciIdeXDebugPrint_v in the crate.
+# PciIdeXDebugPrint is DEFINED by a varargs-rust va_entry! thunk in the crate's
+# src/va_entries.rs (stable Rust cannot define a C-variadic fn) over PciIdeXDebugPrint_v.
 
 # C bodies replaced by Rust — kept on disk as the translation reference.
 # list(APPEND SOURCE

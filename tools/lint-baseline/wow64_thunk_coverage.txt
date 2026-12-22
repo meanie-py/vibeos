@@ -3,11 +3,16 @@
 # (`[WOW64] <name> NEEDS MANUAL MARSHALLER`, STATUS_INVALID_SYSTEM_SERVICE), never passes
 # through. Ratchet: a new gap is a finding; drop a row when its marshaller lands.
 # Measured 2026-12-20 on master bba0617dfdb: 4 of 303 nt entries, 75 of 740 win32k entries.
+# 2026-12-21: 4 nt, 63 win32k (the 2 timer/handle thunks left in 488). Marshalgen (wow64_automarshal.rs) covers 10, which the rule now
+# reads: 6 NtUser* and 4 D3DKMT (upstream-sync, batch 482).
 # Owners and plan: docs/engineering/active-lanes/x64-primary-plan.md, "Coverage map", the
 # syscall-marshalling rows.
 #   nt (4): quota and scatter/gather file I/O. Owner: wow64-amd64 (fex).
-#   win32k app-visible (12): the NtUser*/NtGdiAddEmbFontToDC/FONTOBJ rows. Owner: wow64-amd64.
-#   win32k DirectDraw/D3DKMT/DxEng (63): NtGdiDd*, NtGdiDvp*, NtGdiDxg*, NtDxEng*. Owner:
+#   win32k app-visible (4): the NtUser*/NtGdiAddEmbFontToDC/FONTOBJ rows. Owner: wow64-amd64.
+#   Reach 2026-12-21, 5993 runs: of the pre-487 gap rows (4 nt + 12 app-visible win32k), only
+#   NtUserValidateTimerCallback (2030) and NtUserValidateHandleSecure (2) were reached; both are
+#   thunked now.
+#   win32k DirectDraw/D3DKMT/DxEng (59): NtGdiDd*, NtGdiDvp*, NtGdiDxg*, NtDxEng*. Owner:
 #     upstream-sync (low priority; first find which 32-bit apps reach them).
 nt: NtQueryQuotaInformationFile: no generated thunk and no Wow64ManualDispatch case (fails loud at runtime)
 nt: NtReadFileScatter: no generated thunk and no Wow64ManualDispatch case (fails loud at runtime)
@@ -20,17 +25,14 @@ win32k: NtGdiDdCreateSurface: no generated thunk and no Wow64ManualDispatch case
 win32k: NtGdiDdDDICheckExclusiveOwnership: no generated thunk and no Wow64ManualDispatch case (fails loud at runtime)
 win32k: NtGdiDdDDICheckMonitorPowerState: no generated thunk and no Wow64ManualDispatch case (fails loud at runtime)
 win32k: NtGdiDdDDICheckOcclusion: no generated thunk and no Wow64ManualDispatch case (fails loud at runtime)
-win32k: NtGdiDdDDICloseAdapter: no generated thunk and no Wow64ManualDispatch case (fails loud at runtime)
 win32k: NtGdiDdDDICreateAllocation: no generated thunk and no Wow64ManualDispatch case (fails loud at runtime)
 win32k: NtGdiDdDDICreateContext: no generated thunk and no Wow64ManualDispatch case (fails loud at runtime)
 win32k: NtGdiDdDDICreateDCFromMemory: no generated thunk and no Wow64ManualDispatch case (fails loud at runtime)
-win32k: NtGdiDdDDICreateDevice: no generated thunk and no Wow64ManualDispatch case (fails loud at runtime)
 win32k: NtGdiDdDDICreateOverlay: no generated thunk and no Wow64ManualDispatch case (fails loud at runtime)
 win32k: NtGdiDdDDICreateSynchronizationObject: no generated thunk and no Wow64ManualDispatch case (fails loud at runtime)
 win32k: NtGdiDdDDIDestroyAllocation: no generated thunk and no Wow64ManualDispatch case (fails loud at runtime)
 win32k: NtGdiDdDDIDestroyContext: no generated thunk and no Wow64ManualDispatch case (fails loud at runtime)
 win32k: NtGdiDdDDIDestroyDCFromMemory: no generated thunk and no Wow64ManualDispatch case (fails loud at runtime)
-win32k: NtGdiDdDDIDestroyDevice: no generated thunk and no Wow64ManualDispatch case (fails loud at runtime)
 win32k: NtGdiDdDDIDestroyOverlay: no generated thunk and no Wow64ManualDispatch case (fails loud at runtime)
 win32k: NtGdiDdDDIDestroySynchronizationObject: no generated thunk and no Wow64ManualDispatch case (fails loud at runtime)
 win32k: NtGdiDdDDIEscape: no generated thunk and no Wow64ManualDispatch case (fails loud at runtime)
@@ -65,7 +67,6 @@ win32k: NtGdiDdDDISetDisplayPrivateDriverFormat: no generated thunk and no Wow64
 win32k: NtGdiDdDDISetGammaRamp: no generated thunk and no Wow64ManualDispatch case (fails loud at runtime)
 win32k: NtGdiDdDDISetProcessSchedulingPriorityClass: no generated thunk and no Wow64ManualDispatch case (fails loud at runtime)
 win32k: NtGdiDdDDISetQueuedLimit: no generated thunk and no Wow64ManualDispatch case (fails loud at runtime)
-win32k: NtGdiDdDDISetVidPnSourceOwner: no generated thunk and no Wow64ManualDispatch case (fails loud at runtime)
 win32k: NtGdiDdDDISharedPrimaryLockNotification: no generated thunk and no Wow64ManualDispatch case (fails loud at runtime)
 win32k: NtGdiDdDDISharedPrimaryUnLockNotification: no generated thunk and no Wow64ManualDispatch case (fails loud at runtime)
 win32k: NtGdiDdDDISignalSynchronizationObject: no generated thunk and no Wow64ManualDispatch case (fails loud at runtime)
@@ -78,13 +79,5 @@ win32k: NtGdiDvpAcquireNotification: no generated thunk and no Wow64ManualDispat
 win32k: NtGdiDvpUpdateVideoPort: no generated thunk and no Wow64ManualDispatch case (fails loud at runtime)
 win32k: NtGdiDxgGenericThunk: no generated thunk and no Wow64ManualDispatch case (fails loud at runtime)
 win32k: NtGdiFONTOBJ_cGetGlyphs: no generated thunk and no Wow64ManualDispatch case (fails loud at runtime)
-win32k: NtUserChangeDisplaySettings: no generated thunk and no Wow64ManualDispatch case (fails loud at runtime)
-win32k: NtUserGetComboBoxInfo: no generated thunk and no Wow64ManualDispatch case (fails loud at runtime)
-win32k: NtUserGetCursorInfo: no generated thunk and no Wow64ManualDispatch case (fails loud at runtime)
-win32k: NtUserGetGUIThreadInfo: no generated thunk and no Wow64ManualDispatch case (fails loud at runtime)
-win32k: NtUserGetMenuBarInfo: no generated thunk and no Wow64ManualDispatch case (fails loud at runtime)
 win32k: NtUserInitTask: no generated thunk and no Wow64ManualDispatch case (fails loud at runtime)
 win32k: NtUserSetCursorContents: no generated thunk and no Wow64ManualDispatch case (fails loud at runtime)
-win32k: NtUserTrackMouseEvent: no generated thunk and no Wow64ManualDispatch case (fails loud at runtime)
-win32k: NtUserValidateHandleSecure: no generated thunk and no Wow64ManualDispatch case (fails loud at runtime)
-win32k: NtUserValidateTimerCallback: no generated thunk and no Wow64ManualDispatch case (fails loud at runtime)

@@ -394,10 +394,9 @@ base/services/browser/CMakeLists.txt	1	# browser.c (→ browser-rust src/browser
 base/services/browser/CMakeLists.txt	1	# rpcserver.c (→ browser-rust src/browser/rpcserver.rs — RpcThreadRoutine)
 base/services/dcomlaunch/CMakeLists.txt	1	# dcomlaunch.c # replaced by Rust (sdk/lib/rust/dcomlaunch-rust/src/dcomlaunch/dcomlaunch.rs)
 base/services/dcomlaunch/CMakeLists.txt	1	# network.c # replaced by Rust (sdk/lib/rust/dcomlaunch-rust/src/dcomlaunch/network.rs)
-base/services/dhcpcsvc/CMakeLists.txt	1	# C-variadic ENTRY points for util.c's ISC log helpers (note/warn/warning/debug/error).
 base/services/dhcpcsvc/CMakeLists.txt	1	# NOT TRANSLATED-AND-DROPPED: dhcp/tree.c is absent from this SOURCE list UPSTREAM — it is dead
 base/services/dhcpcsvc/CMakeLists.txt	1	# STILL C (correctly): the three MIDL products dhcpcsvc_c.c / _s.c / _stubs.c (generated wire
-base/services/dhcpcsvc/CMakeLists.txt	1	# and calls them), and rust_varargs_shim.c below.
+base/services/dhcpcsvc/CMakeLists.txt	1	# and calls them). util.c's variadic log entries are va_entry! thunks (dhcpcsvc-rust
 base/services/dhcpcsvc/CMakeLists.txt	1	# both are noted in lib.rs should tree.c ever be brought into the build.
 base/services/dhcpcsvc/CMakeLists.txt	1	# dhcp/adapter.c (→ dhcpcsvc-rust src/dhcp/adapter.rs)
 base/services/dhcpcsvc/CMakeLists.txt	1	# dhcp/alloc.c (→ dhcpcsvc-rust src/dhcp/alloc.rs)
@@ -409,8 +408,9 @@ base/services/dhcpcsvc/CMakeLists.txt	1	# dhcp/hash.c (→ dhcpcsvc-rust src/dhc
 base/services/dhcpcsvc/CMakeLists.txt	1	# dhcp/options.c (→ dhcpcsvc-rust src/dhcp/options.rs)
 base/services/dhcpcsvc/CMakeLists.txt	1	# dhcp/socket.c (→ dhcpcsvc-rust src/dhcp/socket.rs)
 base/services/dhcpcsvc/CMakeLists.txt	1	# dhcp/tables.c (→ dhcpcsvc-rust src/dhcp/tables.rs)
-base/services/dhcpcsvc/CMakeLists.txt	1	# dhcp/util.c (→ dhcpcsvc-rust src/dhcp/util.rs + rust_varargs_shim.c below)
+base/services/dhcpcsvc/CMakeLists.txt	1	# dhcp/util.c (→ dhcpcsvc-rust src/dhcp/util.rs + src/va_entries.rs)
 base/services/dhcpcsvc/CMakeLists.txt	1	# dhcpcsvc.c (→ dhcpcsvc-rust src/dhcpcsvc/dhcpcsvc.rs — ServiceMain + RPC server glue)
+base/services/dhcpcsvc/CMakeLists.txt	1	# src/va_entries.rs; rust_varargs_shim.c until 2026-12-21).
 base/services/dhcpcsvc/CMakeLists.txt	1	# tree.c itself). DeepSeek translated it anyway; the output is kept at dhcpcsvc-rust/src/dhcp/
 base/services/dnsrslvr/CMakeLists.txt	1	# MIDL-generated dnsrslvr_s.c remains, which does not need (or use) the PCH.
 base/services/dnsrslvr/CMakeLists.txt	1	# STILL C (correctly): the MIDL product dnsrslvr_s.c — generated wire marshalling for the
@@ -942,7 +942,7 @@ dll/cpl/sysdm/CMakeLists.txt	1	# hardprof.c
 dll/cpl/sysdm/CMakeLists.txt	1	# hardware.c
 dll/cpl/sysdm/CMakeLists.txt	1	# licence.c
 dll/cpl/sysdm/CMakeLists.txt	1	# performance.c
-dll/cpl/sysdm/CMakeLists.txt	1	# rust_varargs_shim.c is no longer built (retired 2026-09-25; the file stays on disk, inert):
+dll/cpl/sysdm/CMakeLists.txt	1	# rust_varargs_shim.c is no longer built (retired 2026-09-25; the inert copy was deleted 2026-12-21):
 dll/cpl/sysdm/CMakeLists.txt	1	# smbios.c
 dll/cpl/sysdm/CMakeLists.txt	1	# startrec.c
 dll/cpl/sysdm/CMakeLists.txt	1	# sysdm.c
@@ -1414,14 +1414,13 @@ dll/shellext/zipfldr/CMakeLists.txt	1	# zippidl.cpp # replaced by Rust (sdk/lib/
 dll/win32/CMakeLists.txt	1	# exports instead of forwarding to kernelbase_ros. combase.c externs
 dll/win32/acledit/CMakeLists.txt	1	# acledit.c # replaced by Rust (sdk/lib/rust/acledit-rust/src/acledit/acledit.rs)
 dll/win32/acledit/CMakeLists.txt	1	# stubs.c # replaced by Rust (sdk/lib/rust/acledit-rust/src/acledit/stubs.rs)
-dll/win32/aclui/CMakeLists.txt	1	# (rust_varargs_shim.c) does not include precomp.h.
 dll/win32/aclui/CMakeLists.txt	1	# aclui.c
 dll/win32/aclui/CMakeLists.txt	1	# aclui.c checklist.c misc.c sidcache.c → aclui-rust
-dll/win32/aclui/CMakeLists.txt	1	# add_pch dropped with the C: guid.c was already PCH_SKIP, and the TU left
 dll/win32/aclui/CMakeLists.txt	1	# checklist.c
 dll/win32/aclui/CMakeLists.txt	1	# guid.c is `#include <initguid.h>` and nothing else: the DEFINE_GUIDs of aclui.h/objsel.h.
 dll/win32/aclui/CMakeLists.txt	1	# misc.c
-dll/win32/aclui/CMakeLists.txt	1	# rust_varargs_shim.c is a C-language gap filler, not a translation left in C: misc.c's
+dll/win32/aclui/CMakeLists.txt	1	# misc.c's variadic LoadAndFormatString is a varargs-rust va_entry! thunk
+dll/win32/aclui/CMakeLists.txt	1	# rust_varargs_shim.c did the va_start in C until 2026-12-21. No C is compiled.
 dll/win32/aclui/CMakeLists.txt	1	# sidcache.c)
 dll/win32/activeds/CMakeLists.txt	1	# activeds_main.c # replaced by Rust (sdk/lib/rust/activeds-rust/src/activeds/activeds_main.rs)
 dll/win32/activeds/CMakeLists.txt	1	# pathname.c # replaced by Rust (sdk/lib/rust/activeds-rust/src/activeds/pathname.rs)
@@ -2296,9 +2295,9 @@ dll/win32/netcfgx/CMakeLists.txt	1	# netinstall.c
 dll/win32/netcfgx/CMakeLists.txt	1	# propertypage.c
 dll/win32/netcfgx/CMakeLists.txt	1	# rust_strsafe_shim.c is no longer built (retired 2026-09-25: the strsafe printf family is strsafe-rust macros that CALL
 dll/win32/netcfgx/CMakeLists.txt	1	# tcpipconf_notify.c
+dll/win32/netid/CMakeLists.txt	1	# (netid-rust/src/va_entries.rs; netid_varargs_shim.c until 2026-12-21) that hands control
 dll/win32/netid/CMakeLists.txt	1	# netid.c → netid-rust
 dll/win32/netid/CMakeLists.txt	1	# netid.c)
-dll/win32/netid/CMakeLists.txt	1	# netid_varargs_shim.c is NOT a translation left in C: stable Rust cannot DEFINE a C-variadic
 dll/win32/netid/CMakeLists.txt	1	# the generated types_<arch>.rs. netid.c is commented out below and kept on disk per the
 dll/win32/netutils/CMakeLists.txt	1	# main.c # replaced by Rust (sdk/lib/rust/netutils-rust/src/netutils/main.rs)
 dll/win32/newdev/CMakeLists.txt	1	# newdev.c # replaced by Rust (sdk/lib/rust/newdev-rust/src/newdev/newdev.rs)
@@ -2629,7 +2628,6 @@ dll/win32/shell32/CMakeLists.txt	1	# rust_recyclebin_bridges_stub.cpp — GONE W
 dll/win32/shell32/CMakeLists.txt	1	# rust_strsafe_shim.c
 dll/win32/shell32/CMakeLists.txt	1	# rust_stubwindow32_stub.cpp
 dll/win32/shell32/CMakeLists.txt	1	# rust_stubwindow32_stub.cpp below, and SHELL_GetCommandStringImpl /
-dll/win32/shell32/CMakeLists.txt	1	# rust_varargs_shim.c
 dll/win32/shell32/CMakeLists.txt	1	# shell32.cpp
 dll/win32/shell32/CMakeLists.txt	1	# shell32.cpp names the unmangled symbols Rust emits.
 dll/win32/shell32/CMakeLists.txt	1	# shell32.cpp's object map reaches them through CShellLibraryRustEntry /
@@ -2739,7 +2737,7 @@ dll/win32/syssetup/CMakeLists.txt	1	# netcfgx — wizard.c alone is 3.4K lines o
 dll/win32/syssetup/CMakeLists.txt	1	# netinstall.c
 dll/win32/syssetup/CMakeLists.txt	1	# property page. syssetup_stubs.c stays C: it is GENERATED by spec2def, a build product.
 dll/win32/syssetup/CMakeLists.txt	1	# proppage.c
-dll/win32/syssetup/CMakeLists.txt	1	# rust_varargs_shim.c is no longer built (retired 2026-09-25; the file stays on disk, inert).
+dll/win32/syssetup/CMakeLists.txt	1	# rust_varargs_shim.c is no longer built (retired 2026-09-25; the inert copy was deleted 2026-12-21).
 dll/win32/syssetup/CMakeLists.txt	1	# security.c
 dll/win32/syssetup/CMakeLists.txt	1	# wizard.c
 dll/win32/syssetup/CMakeLists.txt	1	#addons.c
@@ -3294,7 +3292,6 @@ drivers/storage/ide/legide/CMakeLists.txt	1	# list(APPEND SOURCE legide.c)
 drivers/storage/ide/legide/CMakeLists.txt	1	# to Rust in sdk/lib/rust/legide-rust (rustconv port, sealed DeepSeek); legide.c stays on disk.
 drivers/storage/ide/pciide/CMakeLists.txt	1	# pciide.c is translated to Rust (pciide-rust). The ENABLE_UNIATA gate is a build
 drivers/storage/ide/pciidex/CMakeLists.txt	1	# FDO+PDO core (fdo/pdo/pciidex/miniport/power/acpi.c) plus the chipset/ layer (per-vendor
-drivers/storage/ide/pciidex/CMakeLists.txt	1	# PciIdeXDebugPrint is DEFINED by a 3-line trampoline in rust_varargs_shim.c (stable Rust
 drivers/storage/ide/pciidex/CMakeLists.txt	1	# acpi.c
 drivers/storage/ide/pciidex/CMakeLists.txt	1	# chipset/ahci_generic.c
 drivers/storage/ide/pciidex/CMakeLists.txt	1	# chipset/ahci_hw.c
@@ -3335,12 +3332,10 @@ drivers/storage/port/buslogic/CMakeLists.txt	1	# The BusLogic BT-958 SCSI HBA mi
 drivers/storage/port/buslogic/CMakeLists.txt	1	# buslogic.sys — Rust cohabitation flip (BusLogic958.c -> buslogic-rust)
 drivers/storage/port/scsiport/CMakeLists.txt	1	# C bodies replaced by Rust (fdo.c ioctl.c pdo.c power.c registry.c scsi.c
 drivers/storage/port/scsiport/CMakeLists.txt	1	# per-driver bindgen substrate (scsiport-rust/src/types_*.rs). guid.c stays as the
-drivers/storage/port/scsiport/CMakeLists.txt	1	# rust_varargs_shim.c — va_start/va_arg trampolines for the cdecl-varargs exports
 drivers/storage/port/scsiport/CMakeLists.txt	1	# scsiport.c stubs.c) — kept on disk per the never-delete rule.
 drivers/storage/port/scsiport/CMakeLists.txt	1	# scsiport.sys — Rust cohabitation flip (8 .c -> Rust; guid.c stays C)
 drivers/storage/port/storahci/CMakeLists.txt	1	# storahci.c replaced by Rust (storahci-rust). AHCI storport miniport; links storport.
 drivers/storage/port/storport/CMakeLists.txt	1	# guid.c # replaced by Rust (sdk/lib/rust/storport-rust/src/storport/guid.rs)
-drivers/storage/port/storport/CMakeLists.txt	1	# rust_varargs_shim.c — va_start/va_arg trampolines for the cdecl-varargs exports
 drivers/storage/port/storport/CMakeLists.txt	1	#fdo.c
 drivers/storage/port/storport/CMakeLists.txt	1	#ioctl.c
 drivers/storage/port/storport/CMakeLists.txt	1	#miniport.c
@@ -4123,11 +4118,11 @@ sdk/lib/libwine/CMakeLists.txt	1	# config.c # replaced by Rust (sdk/lib/rust/win
 sdk/lib/libwine/CMakeLists.txt	1	# debug_ros.c # replaced by Rust (sdk/lib/rust/wine-rust/src/debug.rs, with debug.c)
 sdk/lib/libwine/CMakeLists.txt	1	# dll_canunload.c # replaced by Rust (sdk/lib/rust/wine-dll-canunload-rust/src/lib.rs)
 sdk/lib/libwine/CMakeLists.txt	1	# dll_register.c # replaced by Rust (sdk/lib/rust/wine-dll-register-rust/src/lib.rs)
-sdk/lib/libwine/CMakeLists.txt	1	# entry points stay C, in rust_varargs_shim.c (stable Rust cannot define one).
 sdk/lib/libwine/CMakeLists.txt	1	# isinf.c, isfinite.c, isnan.c compile to nothing here (msvcrt has all three), so they
 sdk/lib/libwine/CMakeLists.txt	1	# loader.c # replaced by Rust (sdk/lib/rust/wine-rust/src/loader.rs)
 sdk/lib/libwine/CMakeLists.txt	1	# loader.c # replaced by Rust (sdk/lib/rust/wine-rust/src/loader.rs). wineldr has no C
 sdk/lib/libwine/CMakeLists.txt	1	# path.c # replaced by Rust (sdk/lib/rust/wine-rust/src/path.rs)
+sdk/lib/libwine/CMakeLists.txt	1	# points are va_entry! thunks (wine-rust/src/va_entries.rs; rust_varargs_shim.c until
 sdk/lib/libwine/CMakeLists.txt	1	# register.c # replaced by Rust (sdk/lib/rust/wine-rust/src/register.rs + guids.rs)
 sdk/lib/libwine/CMakeLists.txt	1	# string.c implements _stricmp, already shipped with crt
 sdk/lib/lsalib/CMakeLists.txt	1	# add_library(lsalib lsa.c) # body replaced by Rust (lsalib-rust); kept on disk
@@ -4146,10 +4141,10 @@ sdk/lib/rtl/CMakeLists.txt	1	# amd64/except.c — replaced by Rust implementatio
 sdk/lib/rtl/CMakeLists.txt	1	# amd64/slist.S — replaced by Rust SList (sdk/lib/rust/slist/)
 sdk/lib/rtl/CMakeLists.txt	1	# amd64/stubs.c — replaced by Rust implementation (sdk/lib/rust/rtl-except/src/amd64/stubs.rs)
 sdk/lib/rtl/CMakeLists.txt	1	# amd64/unwind.c — replaced by Rust implementation (sdk/lib/rust/rtl-except/src/amd64/unwind.rs)
-sdk/lib/rtl/CMakeLists.txt	1	# appverifier.c — replaced by Rust (sdk/lib/rust/rtl-diag/); C-variadic shims in dbgprint_variadic.c
+sdk/lib/rtl/CMakeLists.txt	1	# appverifier.c — replaced by Rust (sdk/lib/rust/rtl-diag/); C-variadic entries in rtl-diag/src/va_entries.rs
 sdk/lib/rtl/CMakeLists.txt	1	# arm64/except.c — replaced by Rust implementation (sdk/lib/rust/rtl-except/src/arm64/except.rs)
 sdk/lib/rtl/CMakeLists.txt	1	# arm64/slist.S replaced by Rust implementation (sdk/lib/rust/slist/)
-sdk/lib/rtl/CMakeLists.txt	1	# assert.c — replaced by Rust (sdk/lib/rust/rtl-diag/); C-variadic shims in dbgprint_variadic.c
+sdk/lib/rtl/CMakeLists.txt	1	# assert.c — replaced by Rust (sdk/lib/rust/rtl-diag/); C-variadic entries in rtl-diag/src/va_entries.rs
 sdk/lib/rtl/CMakeLists.txt	1	# atom.c — replaced by Rust implementation (sdk/lib/rust/rtl-strings/ cabi, Wave ATM)
 sdk/lib/rtl/CMakeLists.txt	1	# avltable.c — replaced by Rust implementation (sdk/lib/rust/avltable/)
 sdk/lib/rtl/CMakeLists.txt	1	# bitmap.c — replaced by Rust implementation (sdk/lib/rust/bitmap/)
@@ -4160,13 +4155,14 @@ sdk/lib/rtl/CMakeLists.txt	1	# compress.c — replaced by Rust implementation (s
 sdk/lib/rtl/CMakeLists.txt	1	# condvar.c — replaced by Rust (sdk/lib/rust/rtl-sync/src/condvar.rs), with:
 sdk/lib/rtl/CMakeLists.txt	1	# crc32.c — replaced by Rust implementation (sdk/lib/rust/crc32/)
 sdk/lib/rtl/CMakeLists.txt	1	# critical.c — replaced by Rust implementation (sdk/lib/rust/rtl-sync/, Wave SYNC)
-sdk/lib/rtl/CMakeLists.txt	1	# dbgbuffer.c — replaced by Rust (sdk/lib/rust/rtl-diag/); C-variadic shims in dbgprint_variadic.c
-sdk/lib/rtl/CMakeLists.txt	1	# debug.c — replaced by Rust (sdk/lib/rust/rtl-diag/); C-variadic shims in dbgprint_variadic.c
+sdk/lib/rtl/CMakeLists.txt	1	# dbgbuffer.c — replaced by Rust (sdk/lib/rust/rtl-diag/); C-variadic entries in rtl-diag/src/va_entries.rs
+sdk/lib/rtl/CMakeLists.txt	1	# dbgprint_variadic.c # C-variadic trampolines, now va_entry! thunks (sdk/lib/rust/rtl-diag/src/va_entries.rs)
+sdk/lib/rtl/CMakeLists.txt	1	# debug.c — replaced by Rust (sdk/lib/rust/rtl-diag/); C-variadic entries in rtl-diag/src/va_entries.rs
 sdk/lib/rtl/CMakeLists.txt	1	# dos8dot3.c — replaced by Rust implementation (sdk/lib/rust/rtl-strings/ cabi)
 sdk/lib/rtl/CMakeLists.txt	1	# encode.c — replaced by Rust implementation (sdk/lib/rust/encode/)
 sdk/lib/rtl/CMakeLists.txt	1	# env.c — replaced by Rust implementation (sdk/lib/rust/rtl-strings/ cabi, Wave ENV)
 sdk/lib/rtl/CMakeLists.txt	1	# error.c — replaced by Rust implementation (sdk/lib/rust/rtl-error/)
-sdk/lib/rtl/CMakeLists.txt	1	# exception.c — replaced by Rust (sdk/lib/rust/rtl-diag/); C-variadic shims in dbgprint_variadic.c
+sdk/lib/rtl/CMakeLists.txt	1	# exception.c — replaced by Rust (sdk/lib/rust/rtl-diag/); C-variadic entries in rtl-diag/src/va_entries.rs
 sdk/lib/rtl/CMakeLists.txt	1	# fls.c (upstream bf45318bc5b) — replaced by Rust: ntdll-rust src/rtl/fls.rs (user-mode
 sdk/lib/rtl/CMakeLists.txt	1	# generictable.c — replaced by Rust implementation (sdk/lib/rust/generictable/)
 sdk/lib/rtl/CMakeLists.txt	1	# handle.c — replaced by Rust implementation (sdk/lib/rust/handle/)
@@ -4178,7 +4174,7 @@ sdk/lib/rtl/CMakeLists.txt	1	# i386/except.c — replaced by Rust implementation
 sdk/lib/rtl/CMakeLists.txt	1	# i386/interlck.S — replaced by Rust SList (sdk/lib/rust/slist/)
 sdk/lib/rtl/CMakeLists.txt	1	# i386/res_asm.s — replaced by Rust (sdk/lib/rust/rtl-misc/src/res.rs: LdrAccessResource@16).
 sdk/lib/rtl/CMakeLists.txt	1	# i386/thread.c — replaced by Rust implementation (sdk/lib/rust/rtl-except/src/i386/thread.rs)
-sdk/lib/rtl/CMakeLists.txt	1	# image.c — replaced by Rust (sdk/lib/rust/rtl-diag/); C-variadic shims in dbgprint_variadic.c
+sdk/lib/rtl/CMakeLists.txt	1	# image.c — replaced by Rust (sdk/lib/rust/rtl-diag/); C-variadic entries in rtl-diag/src/va_entries.rs
 sdk/lib/rtl/CMakeLists.txt	1	# interlck.c — replaced by Rust implementation (sdk/lib/rust/interlck/)
 sdk/lib/rtl/CMakeLists.txt	1	# largeint.c — replaced by Rust implementation (sdk/lib/rust/largeint/)
 sdk/lib/rtl/CMakeLists.txt	1	# locale.c — replaced by Rust implementation (sdk/lib/rust/rtl-sync/, Wave SYNC-locale)
@@ -4186,7 +4182,7 @@ sdk/lib/rtl/CMakeLists.txt	1	# luid.c — replaced by Rust implementation (sdk/l
 sdk/lib/rtl/CMakeLists.txt	2	# mem.c — replaced by Rust implementation (sdk/lib/rust/mem/)
 sdk/lib/rtl/CMakeLists.txt	1	# memres.c (upstream-new, 2026) — replaced by Rust implementation (sdk/lib/rust/rtl-misc/
 sdk/lib/rtl/CMakeLists.txt	1	# memstream.c — replaced by Rust implementation (sdk/lib/rust/rtl-misc/, Wave MISC)
-sdk/lib/rtl/CMakeLists.txt	1	# message.c — replaced by Rust (sdk/lib/rust/rtl-diag/); C-variadic shims in dbgprint_variadic.c
+sdk/lib/rtl/CMakeLists.txt	1	# message.c — replaced by Rust (sdk/lib/rust/rtl-diag/); C-variadic entries in rtl-diag/src/va_entries.rs
 sdk/lib/rtl/CMakeLists.txt	1	# network.c — replaced by Rust implementation (sdk/lib/rust/network/, Wave NET: RtlIpv4*/RtlIpv6*)
 sdk/lib/rtl/CMakeLists.txt	1	# nls.c — replaced by Rust implementation (sdk/lib/rust/rtl-strings/src/cabi/nls_tables.rs + cabi)
 sdk/lib/rtl/CMakeLists.txt	1	# ntuserpfn.c + ntuserdisp.s (upstream 479662b3f0c) — replaced by Rust: ntdll-rust
@@ -4216,14 +4212,14 @@ sdk/lib/rtl/CMakeLists.txt	1	# threadpool.c — replaced by Rust implementation 
 sdk/lib/rtl/CMakeLists.txt	1	# time.c — replaced by Rust implementation (sdk/lib/rust/time/)
 sdk/lib/rtl/CMakeLists.txt	1	# timerqueue.c — replaced by Rust implementation (sdk/lib/rust/rtl-threadpool/)
 sdk/lib/rtl/CMakeLists.txt	1	# timezone.c — replaced by Rust implementation (sdk/lib/rust/rtl-strings/ cabi, Wave TZ)
-sdk/lib/rtl/CMakeLists.txt	1	# trace.c — replaced by Rust (sdk/lib/rust/rtl-diag/); C-variadic shims in dbgprint_variadic.c
+sdk/lib/rtl/CMakeLists.txt	1	# trace.c — replaced by Rust (sdk/lib/rust/rtl-diag/); C-variadic entries in rtl-diag/src/va_entries.rs
 sdk/lib/rtl/CMakeLists.txt	1	# unicode.c — replaced by Rust implementation (sdk/lib/rust/rtl-strings/src/cabi/mod.rs)
 sdk/lib/rtl/CMakeLists.txt	1	# unicodeprefix.c — replaced by Rust implementation (sdk/lib/rust/uniprefix/)
 sdk/lib/rtl/CMakeLists.txt	1	# utf8.c — replaced by Rust (sdk/lib/rust/utf8/src/lib.rs, linked below).
-sdk/lib/rtl/CMakeLists.txt	1	# vectoreh.c — replaced by Rust (sdk/lib/rust/rtl-diag/); C-variadic shims in dbgprint_variadic.c
+sdk/lib/rtl/CMakeLists.txt	1	# vectoreh.c — replaced by Rust (sdk/lib/rust/rtl-diag/); C-variadic entries in rtl-diag/src/va_entries.rs
 sdk/lib/rtl/CMakeLists.txt	1	# version.c — replaced by Rust implementation (sdk/lib/rust/rtl-version/)
 sdk/lib/rtl/CMakeLists.txt	1	# wait.c — replaced by Rust implementation (sdk/lib/rust/rtl-sync/, Wave SYNC)
-sdk/lib/rtl/CMakeLists.txt	1	# wine_debug.c — replaced by Rust (sdk/lib/rust/rtl-diag/); C-variadic shims in dbgprint_variadic.c
+sdk/lib/rtl/CMakeLists.txt	1	# wine_debug.c — replaced by Rust (sdk/lib/rust/rtl-diag/); C-variadic entries in rtl-diag/src/va_entries.rs
 sdk/lib/rtl/CMakeLists.txt	1	# workitem.c — replaced by Rust implementation (sdk/lib/rust/rtl-threadpool/)
 sdk/lib/rtl/CMakeLists.txt	1	#fls.c
 sdk/lib/rtl/CMakeLists.txt	1	#memres.c
@@ -4246,7 +4242,6 @@ sdk/lib/rust/legide-rust/cohab/CMakeLists.txt	1	# legide.sys — Rust cohabitati
 sdk/lib/rust/legide-rust/cohab/CMakeLists.txt	1	# list(APPEND SOURCE legide.c)
 sdk/lib/rust/legide-rust/cohab/CMakeLists.txt	1	# to Rust in sdk/lib/rust/legide-rust (rustconv port, sealed DeepSeek); legide.c stays on disk.
 sdk/lib/rust/pciidex-rust/cohab/CMakeLists.txt	1	# FDO+PDO core (fdo/pdo/pciidex/miniport/power/acpi.c) plus the chipset/ layer (per-vendor
-sdk/lib/rust/pciidex-rust/cohab/CMakeLists.txt	1	# PciIdeXDebugPrint is DEFINED by a 3-line trampoline in rust_varargs_shim.c (stable Rust
 sdk/lib/rust/pciidex-rust/cohab/CMakeLists.txt	1	# acpi.c
 sdk/lib/rust/pciidex-rust/cohab/CMakeLists.txt	1	# chipset/ahci_generic.c
 sdk/lib/rust/pciidex-rust/cohab/CMakeLists.txt	1	# chipset/ahci_hw.c

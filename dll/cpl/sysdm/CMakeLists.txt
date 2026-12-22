@@ -10,7 +10,7 @@ include_directories(
 # hardware-profile manager, the user-profile list, the pagefile (virtual memory) editor, and
 # the startup/recovery boot.ini editor.
 #
-# rust_varargs_shim.c is no longer built (retired 2026-09-25; the file stays on disk, inert):
+# rust_varargs_shim.c is no longer built (retired 2026-09-25; the inert copy was deleted 2026-12-21):
 # ResourceMessageBox RECEIVES its varargs the va-slots way in sysdm.rs, and StringCchPrintfW is
 # a strsafe-rust macro that CALLS msvcrt's variadic _snwprintf.
 #

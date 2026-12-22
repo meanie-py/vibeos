@@ -294,8 +294,8 @@ pub unsafe extern "C" fn SeiDbgPrint_v(Level: SEI_LOG_LEVEL, Function: PCSTR, Fo
 }
 
 extern "C" {
-    // The C-variadic entry is a trampoline in rust_varargs_shim.c (stable Rust
-    // cannot define one); it `va_start`s and calls `SeiDbgPrint_v` above.
+    // The C-variadic entry is a va_entry! thunk in src/va_entries.rs (stable Rust
+    // cannot define one); it lays out the va_list and calls `SeiDbgPrint_v` above.
     pub fn SeiDbgPrint(Level: SEI_LOG_LEVEL, Function: PCSTR, Format: PCSTR, ...) -> BOOL;
 }
 

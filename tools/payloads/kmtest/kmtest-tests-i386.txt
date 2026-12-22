@@ -53,6 +53,7 @@ IoCreateFile
 IoDeviceInterface
 IoDeviceProperty
 IoEvent
+IoFsRegistration
 # QUARANTINED 2026-07-10 (amd64 sweep 2): BUGCHECK 0x1E — AV in
 # MiFindEmptyAddressRangeInTree+0x173 (Rust, ARM3/vadnode.rs:370). Triage owed — real
 # kernel-bug candidate in the VAD-tree range search. Quest doc has details.
