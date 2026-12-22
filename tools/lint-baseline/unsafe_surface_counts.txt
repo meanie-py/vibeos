@@ -95,7 +95,7 @@ compress 8
 compstui-rust 22
 concfg-rust 31
 condrv-rust 6
-config-rust 342
+config-rust 337
 conime-rust 82
 console-rust 44
 control-rust 8
@@ -706,7 +706,7 @@ usbport-rust 328
 usbstor-rust 103
 usbuhci-rust 92
 usbxhci-rust 108
-user32-rust 2058
+user32-rust 2057
 user32-wsprintf-rust 13
 user32_optional_vista-rust 54
 user32_vista-rust 9

@@ -503,13 +503,13 @@ pub const STATUS_WRONG_PASSWORD: NTSTATUS = 0xC000006A_u32 as NTSTATUS;
 
 
 #[inline(always)]
-unsafe fn CMP_ASSERT_EXCLUSIVE_REGISTRY_LOCK() {}
+fn CMP_ASSERT_EXCLUSIVE_REGISTRY_LOCK() {}
 
 #[inline(always)]
-unsafe fn CMP_ASSERT_HASH_ENTRY_LOCK(_idx: u32) {}
+fn CMP_ASSERT_HASH_ENTRY_LOCK(_idx: u32) {}
 
 #[inline(always)]
-unsafe fn CMP_ASSERT_KCB_LOCK(_kcb: PCM_KEY_CONTROL_BLOCK) {}
+fn CMP_ASSERT_KCB_LOCK(_kcb: PCM_KEY_CONTROL_BLOCK) {}
 
 #[inline(always)]
 unsafe fn GET_HASH_ENTRY(_table: *mut core::ffi::c_void, _key: u32) -> *mut core::ffi::c_void {
