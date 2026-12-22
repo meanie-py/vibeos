@@ -250,7 +250,7 @@ pub const DomainServerRolePrimary: DOMAIN_SERVER_ROLE = 3;
 // and referenced from setup.rs/user.rs (and the still-C samrpc.c at final link).
 // pServerMapping is defined in samrpc.c (still C, Wave 2) → extern here.
 // ============================================================================
-pub use crate::samsrv::samsrv::{EmptyNtHash, EmptyLmHash, SampProductType, SampResource};
+pub use crate::samsrv::samsrv::{EmptyNtHash, EmptyLmHash, SampProductType, with_sam_exclusive, with_sam_shared};
 // pServerMapping + SampStartRpcServer are now defined in samrpc.rs (Wave 2).
 
 // ============================================================================

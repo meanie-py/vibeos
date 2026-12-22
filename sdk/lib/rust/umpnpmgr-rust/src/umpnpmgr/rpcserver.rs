@@ -5283,15 +5283,12 @@ pub unsafe extern "system" fn PNP_RegisterNotification(
                 );
             }
 
-            RtlAcquireResourceExclusive(
-                core::ptr::addr_of_mut!(NotificationListLock),
-                (TRUE) as u8,
-            );
-            InsertTailList(
-                core::ptr::addr_of_mut!(NotificationListHead),
-                core::ptr::addr_of_mut!((*pNotifyData).ListEntry),
-            );
-            RtlReleaseResource(core::ptr::addr_of_mut!(NotificationListLock));
+            ntdll_sys::seh::with_resource_exclusive(core::ptr::addr_of_mut!(NotificationListLock), || {
+                InsertTailList(
+                    core::ptr::addr_of_mut!(NotificationListHead),
+                    core::ptr::addr_of_mut!((*pNotifyData).ListEntry),
+                );
+            });
 
             // DPRINT removed
             *pNotifyHandle = pNotifyData as PNP_NOTIFY_HANDLE;
@@ -5356,12 +5353,9 @@ pub unsafe extern "system" fn PNP_UnregisterNotification(
         return (CR_INVALID_DATA) as u32;
     }
 
-    RtlAcquireResourceExclusive(
-        core::ptr::addr_of_mut!(NotificationListLock),
-        (TRUE) as u8,
-    );
-    RemoveEntryList(core::ptr::addr_of_mut!((*pEntry).ListEntry));
-    RtlReleaseResource(core::ptr::addr_of_mut!(NotificationListLock));
+    ntdll_sys::seh::with_resource_exclusive(core::ptr::addr_of_mut!(NotificationListLock), || {
+        RemoveEntryList(core::ptr::addr_of_mut!((*pEntry).ListEntry));
+    });
 
     if !(*pEntry).pszName.is_null() {
         RtlFreeHeap(RtlGetProcessHeap!(), 0, (*pEntry).pszName as PVOID);
