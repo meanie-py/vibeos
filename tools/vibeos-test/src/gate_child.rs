@@ -729,8 +729,9 @@ pub fn net(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         .or_else(|| s(&cp, "stdout", "").trim().lines().last())
         .unwrap_or("");
     let starved = !ok && host.call("gate_starved", json!({"text":output}))? == true;
+    let guestfwd = crate::vm::guestfwd_notes(&root);
     Ok(
-        json!({"arch":"net","verdict":if ok{"OK"}else{"FAIL"},"classification":if ok{""}else if starved{"HOST_STARVED"}else{"NET_FLAKE"},"signature":if ok{String::new()}else{let n=net_signature(&output);if n.is_empty(){String::new()}else{format!("NET_FLAKE {n}")}},"ok":ok,"retryable":!ok,"seconds":start.elapsed().as_secs_f64(),"run_dir":root,"salient":if ok{""}else if starved{"net lane never booted — queued on host CPU leases the whole run (§9.84); `vibeos-cli ps` names the holder"}else{summary.trim_matches(['=',' '])}}),
+        json!({"arch":"net","guestfwd":guestfwd,"verdict":if ok{"OK"}else{"FAIL"},"classification":if ok{""}else if starved{"HOST_STARVED"}else{"NET_FLAKE"},"signature":if ok{String::new()}else{let n=net_signature(&output);if n.is_empty(){String::new()}else{format!("NET_FLAKE {n}")}},"ok":ok,"retryable":!ok,"seconds":start.elapsed().as_secs_f64(),"run_dir":root,"salient":if ok{""}else if starved{"net lane never booted — queued on host CPU leases the whole run (§9.84); `vibeos-cli ps` names the holder"}else{summary.trim_matches(['=',' '])}}),
     )
 }
 pub fn build(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {

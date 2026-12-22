@@ -453,6 +453,47 @@ pub struct VmConfig {
 fn guestfwd_chardev(id: &str, host: &str, port: u16) -> String {
     format!("socket,id={id},host={host},port={port},server=off,reconnect-ms=500")
 }
+/// What the echo logs in `dir` say about QEMU's own connections: empty on a clean run. A
+/// connection Windows dropped never reached the server, so a rescue by `reconnect-ms` shows as a
+/// first connection well after the other guestfwds', which QEMU opens together at launch.
+pub fn guestfwd_notes(dir: &Path) -> Vec<String> {
+    let mut logs: Vec<(String, Vec<f64>)> = fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| {
+            let name = e.file_name().into_string().ok()?;
+            let id = name.split_once("_echo-")?.1.strip_suffix(".log")?.to_owned();
+            let accepted = fs::read_to_string(e.path())
+                .ok()?
+                .lines()
+                .filter(|l| l.contains(": accepted from "))
+                .filter_map(|l| l.strip_prefix("[+")?.split_once(']')?.0.trim().parse().ok())
+                .collect();
+            Some((id, accepted))
+        })
+        .collect();
+    logs.sort_by(|a, b| a.0.cmp(&b.0));
+    let launch = logs
+        .iter()
+        .filter_map(|l| l.1.first())
+        .copied()
+        .fold(f64::INFINITY, f64::min);
+    logs.iter()
+        .filter_map(|(id, accepted)| match accepted.as_slice() {
+            [] => Some(format!("guestfwd {id}: never connected")),
+            [first, ..] if first - launch > 0.3 => Some(format!(
+                "guestfwd {id}: rescued by reconnect, {:.1} s after the others connected",
+                first - launch
+            )),
+            [_] => None,
+            many => Some(format!(
+                "guestfwd {id}: {} connections, reconnected",
+                many.len()
+            )),
+        })
+        .collect()
+}
 struct EchoServer {
     stop: Arc<AtomicBool>,
     thread: Option<thread::JoinHandle<()>>,
@@ -2646,6 +2687,30 @@ mod echo_log_tests {
         let arg = guestfwd_chardev("gf2", "127.0.0.1", 34369);
         assert!(arg.starts_with("socket,id=gf2,host=127.0.0.1,port=34369,server=off"), "{arg}");
         assert!(arg.contains(",reconnect-ms="), "{arg}");
+    }
+
+    #[test]
+    fn the_echo_logs_tell_a_rescue_from_a_clean_run() {
+        let dir = tempfile::tempdir().unwrap();
+        let put = |id: &str, text: &str| {
+            fs::write(dir.path().join(format!("amd64-uefi-net_echo-{id}.log")), text).unwrap()
+        };
+        let conn = |at: &str, n: u32| format!("[+{at:>9}] conn {n}: accepted from 127.0.0.1:44922\n");
+        put("gf0", &(conn("1.107", 1) + "[+   23.974] conn 1: received 24 bytes\n"));
+        put("gf1", &conn("1.108", 1));
+        put("gf2", &conn("1.107", 1));
+        assert!(guestfwd_notes(dir.path()).is_empty());
+        put("gf0", "");
+        put("gf1", &(conn("1.108", 1) + &conn("9.500", 2)));
+        put("gf2", &conn("1.640", 1));
+        assert_eq!(
+            guestfwd_notes(dir.path()),
+            [
+                "guestfwd gf0: never connected",
+                "guestfwd gf1: 2 connections, reconnected",
+                "guestfwd gf2: rescued by reconnect, 0.5 s after the others connected",
+            ]
+        );
     }
 
     #[test]

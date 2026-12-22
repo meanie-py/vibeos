@@ -848,6 +848,10 @@ pub fn run(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         if let Some(rate) = r["flake_rate"].as_str().filter(|s| !s.is_empty()) {
             bits.push(format!("flake {rate}"))
         }
+        // The net lane's guestfwd rescues, passing or not (vm::guestfwd_notes).
+        for note in r["guestfwd"].as_array().into_iter().flatten() {
+            bits.extend(note.as_str().map(str::to_owned))
+        }
         let mut salient = vec![];
         if !ok && !s(&r, "salient", "").is_empty() {
             salient.push(s(&r, "salient", "").into())

@@ -1502,8 +1502,9 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   **Fix:** the guestfwd chardevs carry `reconnect-ms=500` (`vibeos-test/src/vm.rs`,
   `guestfwd_chardev`). Tried on the Windows QEMU 11.1.0 against a server that drops the first
   connection: it never came back without the option, and did with it.
-  **Owner:** fex. **Plan:** this entry. **Next:** watch the gates: a healed run's echo log starts
-  late, with 0 or a few warnings. **Done when:** 50 net runs in a row pass.
+  **Owner:** fex. **Plan:** this entry. **Next:** watch the gates: a rescued run says
+  `guestfwd gfN: rescued by reconnect` in its summary.json (the smoke's `net` stage, the gate's
+  `smoke:net`). **Done when:** 50 net runs in a row pass.
 
 - **Driver write protection covers only drivers loaded after boot, and only on x86/amd64
   (OPEN, filed 2026-12-20 by fex; unowned).** `MiWriteProtectSystemImage`
