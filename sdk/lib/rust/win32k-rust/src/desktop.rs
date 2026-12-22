@@ -3402,6 +3402,16 @@ pub unsafe extern "system" fn NtUserSwitchDesktop(hdesk: HDESK) -> BOOL {
         let pdeskHidden: PDESKTOP = gpdeskInputDesktop;
         gpdeskInputDesktop = pdesk;
 
+        // Not in the C, which leaves the hidden desktop's queue foreground: the foreground is now
+        // whatever this desktop had when it was last shown.
+        gpqForeground = (*pdesk).ActiveMessageQueue as PUSER_MESSAGE_QUEUE;
+        gpqForegroundPrev = core::ptr::null_mut();
+        gptiForeground = if gpqForeground.is_null() || (*gpqForeground).spwndActive.is_null() {
+            core::ptr::null_mut()
+        } else {
+            crate::focus::head_pti(core::ptr::addr_of!((*(*gpqForeground).spwndActive).head))
+        };
+
         co_IntShowDesktop(
             pdesk,
             UserGetSystemMetrics(SM_CXSCREEN as i32 as _) as ULONG,

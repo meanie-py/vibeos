@@ -1476,29 +1476,43 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   **Owner:** unassigned. **Plan:** this entry. **Next:** `mstask`. **Done when:** it prints its
   summary line and its `crash` row is gone.
 
-- **A desktop that has been shown is never deleted (OPEN, filed 2026-12-22 by rpi-bringup).** The
-  desktop window's `WM_WINDOWPOSCHANGING` handler (win32k `desktop.rs`) opens a handle to the input
-  desktop and passes it to `IntSetThreadDesktop`, which fails because the desktop thread owns
-  windows; the handle is never closed. Each switch therefore leaks one handle and keeps the desktop
-  alive (run `20261222-085713-EWQ5TG`: 1 handle after creation, 2 after one switch to it, and
-  `IntDesktopObjectDelete` did not run on close). From reading the code, closing the handle alone
-  would expose two worse bugs, so fix all three together: `NtUserSwitchDesktop` keeps no reference
-  on `gpdeskInputDesktop`/`ActiveDesktop`; and `IntDesktopObjectDelete` calls
-  `co_UserDestroyWindow`, which refuses a caller that is not the window's thread (nothing sets
-  `DF_DESTROYED`), then frees the heap that still holds the window. bef1e190014 (a deleted desktop
-  lets go of its foreground queue) is unproven until this is fixed: fgswitch's "deleted" case never
-  deletes its desktop. **Owner:** rpi-bringup. **Plan:** this entry. **Next:** the three fixes.
-  **Done when:** fgswitch shows its desktop deleted, and passes under `SPECIALPOOL=*`, also when
-  the owner of the input desktop is killed.
+- **A deleted desktop's heap is never freed (OPEN, filed 2026-12-22 by rpi-bringup).** Desktops are
+  deleted since `win32k-desktop-delete`, but `IntFreeDesktopHeap` (win32k `desktop.rs`) is a stub, as
+  in the C ("Disable until unmapping works in mm"), so each one leaks its session view and section.
+  Creating and closing desktops in a loop therefore still runs out of session view space in the end;
+  that is why fgswitch's "churn" case does only 12 rounds. **Owner:** none. **Plan:** this entry.
+  **Next:** find out whether `MmUnmapViewInSessionSpace` works now, then enable the C's disabled
+  body. **Done when:** "churn" runs more rounds than session view space has room for.
 
-- **A window that is not on the input desktop can become foreground (OPEN, filed 2026-12-22 by fex
-  and rpi-bringup).** Windows refuses that, and `GetForegroundWindow` answers 0 to a thread on
-  another desktop. win32k checks neither. Until 790194a001f a stale record sometimes blocked it by
-  accident, so `user32 winstation` went from 13 failures to 14 with that fix (winstation.c:990,
-  999, 1005; run `20261222-085508-rTzH7x`). A plain refusal may leave nothing foreground after a
-  switch, so the switch may have to activate a window of the new desktop. **Owner:** rpi-bringup.
-  **Plan:** this entry. **Next:** both checks, then a boot to see what is foreground after logon.
-  **Done when:** those three lines pass and fgswitch still does.
+- **A thread keeps its TEB pointer after the TEB is freed (OPEN, filed 2026-12-22 by
+  rpi-bringup).** `PspExitThread` frees the TEB and clears `Tcb.Teb`, but the CPU's own pointer (gs
+  on amd64, fs on i386, x18 on arm64) stays until the next thread switch. `ObKillProcess` closes the
+  process's handles after that, so any delete routine that reads the TEB follows freed user memory.
+  win32k did, freeing a desktop's window (`UserFreeWindowInfo`, crash in run
+  `20261222-120354-MdcyY2`); that reader is fixed. `EngSetLastError` guards only against null.
+  **Owner:** rpi-bringup. **Plan:** this entry. **Next:** clear the CPU's pointer where `Tcb.Teb` is
+  cleared, on each arch. **Done when:** a TEB read after thread exit gives null on all three.
+
+- **`user32 winstation` line 999: nothing is foreground where the partner's window should be (OPEN,
+  filed 2026-12-22 by rpi-bringup).** What is left of "a window that is not on the input desktop can
+  become foreground", which is fixed (fgswitch's "hidden" case). In the 0,0,1 case the test expects
+  the partner thread's window and gets NULL; it failed the same way before the fix (run
+  `20261222-095056-3TMVQ7`: the test's own count is 5, was 14; lines 231, 232, 682 and 999 are left).
+  **Owner:** none. **Plan:** this entry. **Next:** find which switch or close should leave the
+  partner's window foreground. **Done when:** line 999 passes and fgswitch still does.
+
+- **A SYSTEM process given a desktop name without a window station lands on the service window
+  station (OPEN, filed 2026-12-22 by rpi-bringup).** The winetest sweep runs as SYSTEM.
+  `user32 input` starts a child with `lpDesktop` = "WineTest Desktop", which is on WinSta0, but
+  `IntResolveDesktop` finds no inherited window station and sends the child to the service one
+  (probe run `20261222-110504-vO0iQj`: `asked 'WineTest Desktop' found_winsta=0 luid=3e7`). The child then
+  tests a desktop that is not shown. Three `SetForegroundWindow` checks in `test_ClipCursor_process`
+  passed there only because win32k let a hidden window take the foreground; they fail since that was
+  fixed, so the test's count went from 661 to 664. Reading the code, a process of the logged-on user
+  goes to WinSta0. Not known: whether Windows sends a SYSTEM process to the service station here
+  too; if it does, only the sweep is wrong. **Owner:** none. **Plan:** this entry. **Next:** settle
+  that, then fix `IntResolveDesktop` or run the sweep as a user. **Done when:** the child is on the
+  desktop it asked for and those three checks pass.
 
 - **RPC server routines that fault while holding a lock leave it held (OPEN, filed 2026-12-21 by
   rpi-bringup).** rpcrt4 catches a server routine's exception and answers with a fault packet, so
