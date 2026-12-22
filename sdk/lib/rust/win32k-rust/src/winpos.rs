@@ -2654,7 +2654,11 @@ unsafe fn co_WinPosSetWindowPos(
 
     if (flags & SWP_DEFERERASE) == 0 {
         if (flags & SWP_HIDEWINDOW) != 0
+            // DIVERGES from the C, which also erased when nothing had changed at all. Activating a
+            // window that is just being shown raises it once more; that painted it before
+            // WM_ACTIVATEAPP instead of after WM_SETFOCUS (user32:msg).
             || ((flags & SWP_SHOWWINDOW) == 0
+                && (WinPos.flags & SWP_AGG_STATUSFLAGS) != SWP_AGG_NOPOSCHANGE
                 && (WinPos.flags & SWP_AGG_STATUSFLAGS) != SWP_AGG_NOGEOMETRYCHANGE)
         {
             let mut Parent: PWND = (*Window).spwndParent;
