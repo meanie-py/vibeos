@@ -353,7 +353,11 @@ pub fn payload_media(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Valu
         // Its binaries come from the i386 test tree. `build` makes that in a building gate, but
         // not under --no-build, and a later `--test-tree --winetests user32` narrows it: the
         // lane then failed on a stale tree (20261221-173857-2O6OD5). A no-op when current.
-        let tests = test_tree_command(repo, &wow64_suites(repo)?);
+        let suites = match wow64_suites(repo) {
+            Ok(s) => s,
+            Err(e) => return Ok(fail("PAYLOAD_BUILD_FAIL", "wow64winetest's suite list", 1, e.to_string())),
+        };
+        let tests = test_tree_command(repo, &suites);
         let cp = execute(host, repo, &root, json!(tests), env(a), Value::Null)?;
         let rc = cp["returncode"].as_i64().unwrap_or(1);
         if rc != 0 {
