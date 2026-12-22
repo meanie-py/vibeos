@@ -1431,22 +1431,23 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   **Next:** the kmtest on amd64, then the i386 runs. **Done when:** the fix has landed and 20
   `MmMdl` runs on i386 leave services.exe alive.
 
-- **Three 32-bit winetest subtests die before they finish (OPEN, filed 2026-12-21 by fex; eight
+- **Two 32-bit winetest subtests die before they finish (OPEN, filed 2026-12-21 by fex; eight
   then).** They are the `crash` rows of `tools/payloads/wow64winetest/ratchet-amd64.txt`, which
   the payload's crash check (`vibeos-test/src/payload.rs`, `grade_crashes`) lets through.
   Evidence: 32-bit `20261221-180739-Yet0Sh`, 64-bit `20261221-113159-0irkTr` (payload
   `winetest64`). Causes are read from those logs, not confirmed.
-  - `msrle32 msrle` (WoW64 only): every codec message returns -8, then the test reads through NULL.
-  - `oledlg main` (WoW64 only): jumps to 0x7990, which looks like an import that was never bound.
+  - `oledlg main` (WoW64 only): SysWOW64 has no oledlg.dll, so its import is never bound and the
+    test jumps to 0x7990. research's branch with the full SysWOW64 set adds it.
   - `mstask task_scheduler` (64-bit too): CTaskScheduler is not registered (0x80040154); the test
     uses the NULL.
 
-  The four msxml3 subtests of the eight finish (`20261222-054450-V34eFF`). `user32 input` finishes
-  too, but not every time: of the 14 full runs from `395b9d09a6c` on, 11 finished it and 3 took
-  the whole boot down with a 0x7F in it (`VNIQwJ`, `QLFnlM`, `sdcvi4`), so a 0x7F there is not
-  new. It is thought to be the kernel stack overflow that rpi-bringup is fixing.
-  **Owner:** unassigned. **Plan:** this entry. **Next:** the two WoW64-only ones. **Done when:**
-  all three print their summary line and their `crash` rows are gone.
+  The four msxml3 subtests of the eight finish (`20261222-054450-V34eFF`), and `msrle32 msrle`
+  passes (`20261222-071940-eMqTEv`). `user32 input` finishes too, but not every time: of the 14
+  full runs from `395b9d09a6c` on, 11 finished it and 3 took the whole boot down with a 0x7F in it
+  (`VNIQwJ`, `QLFnlM`, `sdcvi4`). `790194a001f` fixes a win32k stack overflow that is thought to
+  be the cause; rpi-bringup is repeating `user32 input` on it.
+  **Owner:** unassigned. **Plan:** this entry. **Next:** `oledlg`. **Done when:** both
+  print their summary line and their `crash` rows are gone.
 
 - **win32k keeps no reference on the input desktop (OPEN, from reading the code, filed 2026-12-22
   by rpi-bringup).** `NtUserSwitchDesktop` stores the desktop in `gpdeskInputDesktop` and in the

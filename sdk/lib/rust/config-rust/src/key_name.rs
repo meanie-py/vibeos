@@ -155,6 +155,24 @@ pub(crate) fn shared_view_component(text: &[u16], view: &[u16]) -> bool {
         .is_some_and(|first| eq_ascii(first, view) || eq_ascii(first, &CLASSES))
 }
 
+/// Is the first component of `text` exactly `name`?
+pub(crate) fn first_component_is(text: &[u16], name: &[u16]) -> bool {
+    text.split(|&c| c == SEPARATOR).next().is_some_and(|first| eq_ascii(first, name))
+}
+
+/// The part of `parent` below the 32-bit view node (`root` + `view`), with its
+/// leading separator; empty for the node itself, `None` for a key outside it.
+/// `view` includes its leading separator.
+pub(crate) fn below_view<'p>(root: &[u16], view: &[u16], parent: &'p [u16]) -> Option<&'p [u16]> {
+    let node = parent.get(..root.len())?;
+    let end = root.len() + view.len();
+    if !eq_ascii(node, root) || !eq_ascii(parent.get(root.len()..end)?, view) {
+        return None;
+    }
+    let rest = &parent[end..];
+    (rest.is_empty() || rest[0] == SEPARATOR).then_some(rest)
+}
+
 /// Offset in the original counted name, including any leading separators.
 pub(crate) fn redirect_split(
     text: &[u16],
@@ -232,6 +250,22 @@ mod tests {
         assert_eq!(split(&[66, SEPARATOR, 99]), None);
         assert_eq!(split(&[66, SEPARATOR, 67, SEPARATOR, 68]), None);
         assert_eq!(split(&[66, SEPARATOR, 67, 88]), Some(1));
+    }
+
+    #[test]
+    fn below_view_takes_whole_components_and_keeps_the_separator() {
+        let root = ascii_wide(br"\REGISTRY\MACHINE\SOFTWARE");
+        let view = ascii_wide(br"\WOW6432NODE");
+        let node = ascii_wide(br"\Registry\Machine\Software\Wow6432Node");
+        assert_eq!(below_view(&root, &view, &node), Some(&[][..]));
+        let child = ascii_wide(br"\REGISTRY\MACHINE\SOFTWARE\WOW6432NODE\Microsoft\X");
+        assert_eq!(below_view(&root, &view, &child), Some(&ascii_wide(br"\Microsoft\X")[..]));
+        assert_eq!(below_view(&root, &view, &ascii_wide(br"\REGISTRY\MACHINE\SOFTWARE\WOW6432NODEX")), None);
+        assert_eq!(below_view(&root, &view, &ascii_wide(br"\REGISTRY\MACHINE\SOFTWARE\Microsoft")), None);
+        assert_eq!(below_view(&root, &view, &root), None);
+        assert_eq!(below_view(&root, &view, &ascii_wide(br"\REGISTRY\MACHINE\SYSTEM")), None);
+        assert!(first_component_is(&ascii_wide(br"wow6432node\X"), &view[1..]));
+        assert!(!first_component_is(&ascii_wide(br"wow6432nodeX"), &view[1..]));
     }
 
     #[test]
