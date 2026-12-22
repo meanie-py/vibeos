@@ -227,17 +227,16 @@ pub fn runtime(a: &Value) -> Result<String> {
             *v = json!(s.replace(repo, "<repo>"))
         }
     }
-    let mut files = vec![];
-    for p in a["files"].as_array().ok_or("missing runtime files")? {
-        files.push(json!([
-            p[0],
-            if let Some(path) = p[1].as_str() {
-                file(Path::new(path))?
-            } else {
-                Value::Null
-            }
-        ]))
-    }
+    // About 11,000 package files. Read one by one they took 95 s of a gate's check-tooling,
+    // waiting on the disk three builds were using (batch 497), and 0.6 s from memory.
+    let listed = a["files"].as_array().ok_or("missing runtime files")?;
+    let paths: Vec<PathBuf> =
+        listed.iter().filter_map(|p| p[1].as_str()).map(PathBuf::from).collect();
+    let mut read = files(&paths)?.into_iter();
+    let files: Vec<Value> = listed
+        .iter()
+        .map(|p| json!([p[0], p[1].as_str().and_then(|_| read.next())]))
+        .collect();
     let mut trees = vec![];
     for p in a["trees"].as_array().ok_or("missing runtime trees")? {
         trees.push(json!([

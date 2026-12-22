@@ -1514,21 +1514,21 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   that, then fix `IntResolveDesktop` or run the sweep as a user. **Done when:** the child is on the
   desktop it asked for and those three checks pass.
 
-- **RPC server routines that fault while holding a lock leave it held (OPEN, filed 2026-12-21 by
-  rpi-bringup).** rpcrt4 catches a server routine's exception and answers with a fault packet, so
-  the process lives on, but the routine's frames are abandoned without running Drop or any
-  cleanup: a critical section or resource it held is never released, and the next caller hangs.
-  The C has the same flaw. LsarOpenPolicy is fixed (`ntdll_sys::seh::try_finally`; sehtest's
-  `lock-on-fault` covers the pattern). A name-level search of the crates that register an RPC
-  interface found the unguarded pattern in: samsrv `samrpc.rs` (43 `Samr*` routines), services
-  `rpcserver.rs` (19) with `lock.rs` and `database.rs`, eventlog `rpc.rs`/`file.rs`/
-  `eventsource.rs`, schedsvc `rpcserver.rs` (4 `NetrJob*`), rpcss `epmp.rs`/`irotp.rs`/
-  `rpcss_main.rs`, umpnpmgr `rpcserver.rs`/`event.rs`/`install.rs`, lsasrv `notify.rs`, dnsrslvr
-  `cache.rs` and dhcpcsvc `api.rs`. It does not show that each can fault while it holds the lock.
-  **Owner:** rustconv-speedrun. **Plan:** this entry. **Next:** one shared guard that takes the
-  lock, runs a body and releases it, then samsrv and services first; not 62 separate edits. It
-  must release through `try_finally`: a Drop impl does not run when rpcrt4 catches the exception.
-  **Done when:** no RPC server routine takes a lock outside that guard.
+- **RPC server routines that fault while holding a lock leave it held (FIX WRITTEN 2026-12-22,
+  filed 2026-12-21 by rpi-bringup).** rpcrt4 catches a server routine's exception and answers with
+  a fault packet, so the process lives on, but the routine's frames are abandoned without running
+  Drop: a lock it held is never released, and the next caller hangs. The C has the same flaw.
+  Every direct lock call in services, samsrv, eventlog, schedsvc, rpcss, umpnpmgr, dnsrslvr,
+  lsasrv and dhcpcsvc's RPC routines now goes through `ntdll_sys::seh::{locked, with_critsec,
+  with_resource_*}`, which release through a termination handler. `scan_rpc_unguarded_lock` keeps
+  new ones out. The `lockfault` payload provokes real faults in services and samsrv: on the old
+  servers 0 of 4 later services callers got in; on the fixed ones 4 of 4 do, in services and
+  samsrv (i386, `20261222-093622-8BEehu`). It also covers samsrv's `SamrOpenDomain`, which
+  returned early with the lock held on an access-denied open, no fault needed.
+  **Not converted:** svchost, combase, ole32 and msi (exempt by name in the rule, with reasons);
+  their locks were judged by reading, not by a test. `SamrQueryDisplayInformation3` now holds the lock
+  exclusively: it fills a global list, and the C let two callers do that at once. **Owner:** msvcrt-homebrew. **Next:** the four exempt
+  crates, only if one turns out to hold a lock across a server routine. **Done when:** the branch lands.
 
 - **amd64 net suite: outbound TCP echo-back sometimes never arrives (OPEN flake, filed 2026-12-21
   by fex).** `tests/qemu/test_net.py::test_outbound_tcp_client` sees the connect and send marker but

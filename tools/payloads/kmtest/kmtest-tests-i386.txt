@@ -42,6 +42,7 @@ FsRtlLegal
 FsRtlMcb
 FsRtlRemoveDotsFromPath
 FsRtlTunnel
+HalDmaExports
 HalPciConfig
 HalPortIo
 HalSystemInfo
