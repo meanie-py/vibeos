@@ -52,7 +52,9 @@ const BUGCHECK: &str =
 const BUGCHECK_PARAMS: &str = r"\*\*\*\s*BUGCHECK:\s*(0x[0-9A-Fa-f]+)\s*\(\s*(0x[0-9A-Fa-f]+)\s*,\s*(0x[0-9A-Fa-f]+)\s*,\s*(0x[0-9A-Fa-f]+)\s*,\s*(0x[0-9A-Fa-f]+)\s*\)";
 const MODULE_OFFSET: &str = r"(?m)^\*\*\*\s+P(\d)\s*=\s*(\S+?)\+0x([0-9a-fA-F]+)\s*$";
 const KERNEL_BASE: &str = r"\[KRNLBASE\] ntoskrnl runtime base=(?:0x)?([0-9a-fA-F]+)";
-const KERNEL_ASSERT: &str = r"\*\*\* ASSERT FAILED: .* at ntoskrnl-rust/";
+/// Any crate of ours, not a list of names: a list missed ntkrnl-sys, whose inlines ntoskrnl is
+/// built from. The kmtest corpus's own C asserts name a .c file and are not counted.
+const KERNEL_ASSERT: &str = r"\*\*\* ASSERT FAILED: .* at \S+\.rs:\d";
 const CENSUS: &str = r"\[CENSUS\] STUCK\b";
 const LOCKDEP: &str = r"\[LOCKDEP\][^\n]*(?:SELF-DEADLOCK|ABBA)";
 const CSWITCH: &str = r"\[CSWITCH\][^\n]*(?:HIGH_IRQL_AT_SWITCH|IRQL_UNBALANCED_SWITCH|SWAP_IRQL|SWITCH_FROM_DPC|CURTHREAD_INCOHERENT|STACK_OOB)";
