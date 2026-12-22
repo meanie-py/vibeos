@@ -1,0 +1,21 @@
+# faultlogprobe — do the two "who is stuck, and where" logs say what they should?
+# An RPC server routine that faults ([RPC-FAULT] from rpcrt4's server, the client's line with
+# its pid and ProcNum), and a device installer held past umpnpmgr's 30 s report. The probe
+# checks the behaviour; read the lines themselves in the payload's serial log.
+#   tools/payloads/faultlogprobe/build.sh <arch>
+#   VIBEOS_PAYLOAD=faultlogprobe ./vibeos-cli build --arch <arch>
+#   ./vibeos-cli smoke --arch <arch> --payload faultlogprobe
+name: faultlogprobe
+description: a faulting RPC server call and a stuck device installer, as the serial log reports them
+
+build_hint: "tools/payloads/faultlogprobe/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/faultlogprobe/faultlogprobe-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/faultlogprobe.exe
+
+test:
+  launch_marker: "[FAULTLOG] done"
+  pass_marker: "[FAULTLOG] done VERDICT=PASS"
+  launch_drain_secs: 300
