@@ -4295,7 +4295,9 @@ CONTROLS: list[Control] = [
         # pages were ever freed, and nothing said so.
         name="scan_empty_export",
         script="tools/vibeos-lint/src/rules/empty_export.rs",
-        bad={"sysldr.rs": "#[no_mangle]\npub unsafe fn MmFreeDriverInitialization(_e: *mut u8) {}\n"},
+        bad={
+            "sysldr.rs": "#[no_mangle]\npub unsafe fn MmFreeDriverInitialization(_e: *mut u8) {}\n"
+        },
         good={
             "sysldr.rs": "// EMPTY-BY-DESIGN: the C is empty too\n"
             "#[no_mangle]\npub unsafe fn MmFreeDriverInitialization(_e: *mut u8) {}\n"
