@@ -35,6 +35,11 @@ multiple files: an I/O error can leave earlier outputs updated. Output symlinks 
 rejected. Generated provenance comments retain the old script names for byte parity;
 the compatibility entry points keep their regeneration instructions working.
 
+`tools/codegen` compiles the generator once per host for each version of its sources:
+worktrees share the copies in `~/.cache/vibeos/codegen-bin` (`VIBEOS_CODEGEN_BIN_STORE`; `0`
+turns it off). Find the checkout with `vibeos_codegen::checkout()`, never
+`env!("CARGO_MANIFEST_DIR")`: in a shared copy that names the worktree that compiled it.
+
 ## Ported recipes
 
 | Native command | Former Python implementation | Output |

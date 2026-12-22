@@ -57,6 +57,10 @@ cabi-math = []
 # math_error, ucrtbase's _matherr path) -- errno and the user's _matherr live there. The
 # kernel does not enable it and never references the hook.
 crt-math-errors = ["cabi-math"]
+# msvcrt.dll, msvcrt20, msvcrt40 and crtdll: on i386 their `pow` and `fmod` have 32-bit
+# Windows' pre-C99 special cases (a NaN operand is always NaN, fmod(x, inf) is NaN...).
+# Inert on 64-bit, where Windows' msvcrt answers as C99 does. Never for ucrtbase.
+msvcrt-math = ["crt-math-errors"]
 # abs/labs/div/ldiv under cabi-math. msvcrt takes them from here; ucrtbase does
 # NOT, because ucrt-rust's stdlib port answers them with Microsoft's contract
 # (a zero divisor traps on x86 and gives sdiv's 0 on arm64, where this body's `/`
