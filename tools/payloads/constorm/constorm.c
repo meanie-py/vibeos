@@ -31,6 +31,8 @@ struct shared {
     volatile LONG slow_open[WORKERS], slow_close[WORKERS]; /* its longest single call, in ms */
 };
 
+static int g_starved; /* workers that got no pair done, over all phases */
+
 static struct shared *map(void)
 {
     HANDLE h = CreateFileMappingA(INVALID_HANDLE_VALUE, NULL, PAGE_READWRITE, 0,
@@ -146,7 +148,11 @@ static int phase(struct shared *s, const char *name, int holder)
         total += s->pairs[i];
         fails += s->fails[i];
         if (!s->pairs[i])
-            SAY("STARVED %s worker %d\n", name, i);
+        {
+            g_starved++;
+            SAY("STARVED %s worker %d: no pair done, began=+%ldms\n", name, i,
+                s->began[i] ? s->began[i] - (LONG)start : -1);
+        }
     }
     SAY("phase %s pairs=%ld failed=%ld %s\n", name, total, fails, ok && total && !fails ? "ok" : "BAD");
     return ok && total && !fails;
@@ -168,6 +174,7 @@ int main(int argc, char **argv)
     held = phase(s, "held", 1);
     if (held) /* a hung phase leaves a stuck csrss thread behind; nothing after it means much */
         bare = phase(s, "bare", 0);
-    SAY("done VERDICT=%s\n", held && bare ? "PASS" : "FAIL");
+    SAY("done VERDICT=%s starved=%d of %d\n", held && bare ? "PASS" : "FAIL", g_starved,
+        held ? 2 * WORKERS : WORKERS);
     return 0;
 }
