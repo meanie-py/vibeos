@@ -3383,6 +3383,25 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   and watch for the assertion. **Done when:** the path that completes a receive without
   `InFlightRequest` is found and fixed, or enough repeats pass to close this as not reproducing.
 
+- **amd64 conformance: `services.exe`, `lsass.exe` or `setup.exe` faults in the second pass, or the
+  sweep hangs. OPEN, probable cause fixed** (filed 2026-12-21). Every fault placed so far came
+  after the harness's second snapshot restore: the ten runs tallied in
+  `~/vibeos-rust-staging/services-av/rewind-tally.md` (build host), plus `kjZM5R` and `UcQ57B`.
+  None was in the first pass, which does the same guest work.
+  - `setup.exe`, four runs, all on commits without the fix below: `20261221-073028-so2UJe` and
+    `20261220-182215-uwcXUU` fault at the same address, 000007ffb7030868; `20261221-134819-UcQ57B`
+    faults elsewhere; `20261220-210140-kjZM5R` is a breakpoint (80000003), not an access violation.
+  - **Probable cause:** QEMU 10.2+ kept stale translated code across our `stop` + `loadvm`; the
+    harness flushes it since d4ed700a908 (field manual, "After a `loadvm`, processes run another
+    image's code"). That QEMU skips the flush is measured; that it causes these faults is not proven.
+  - **Test, one medium, 8 boots each way:** faults 1 of 8 without the flush, 0 of 8 with it
+    (p = 0.50); faults or hangs 3 of 8 against 0 of 8 (p = 0.10). Supporting evidence only: pooled
+    after the fact with fex's 6 and 6 boots, which used a different script, faults or hangs are
+    7 of 14 against 0 of 14 (p = 0.003) and faults alone 3 of 14 against 0 of 14 (p = 0.11).
+  **Owner:** conformance. **Plan:** this entry. **Next:** a run with d4ed700a908 that shows such a
+  fault or `PROBE_HUNG` is a new bug: send its run dir to the owner. **Done when:** enough amd64
+  gates with the flush pass clean to close this, or a fault with the flush in shows another cause.
+
 - **`advapi32_apitest RtlEncryptMemory` crash-loops `services.exe`. OPEN** (2026-09-21).
   Serial shows `[EXIT-THR] image=SERVICES.EXE` and `eventlog.exe` repeating and the guest
   never advances. Subtest-level skip in the apitest quarantine.
