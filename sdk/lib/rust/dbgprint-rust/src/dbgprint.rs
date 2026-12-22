@@ -61,8 +61,7 @@ impl<T> IntoSlot for &mut T   { #[inline(always)] fn into_slot(self) -> u64 { se
 // ---------------------------------------------------------------------------
 // FFI to the kernel sinks.
 
-// KDBG sinks live in `ntoskrnl-rust::kdbg` (i386/amd64 only) and the
-// supporting C shim (`kdbg_rust_shims.c`, also i386/amd64 only — arm64
+// KDBG sinks live in kdbg-rust (i386/amd64 only — arm64
 // disables KDBG, see ntos.cmake `if(KDBG AND NOT ARCH STREQUAL "arm64")`).
 // Don't reference the symbols on arm64 — the rust_kdb_*/rust_kdbp_*
 // entry points become no-ops there (see below).
@@ -72,7 +71,7 @@ unsafe extern "C" {
     fn KdbPutsN(string: *const u8, length: u16);
     /// Defined in Rust kdbg/kdb_cli.rs (extern "C").
     fn KdbpPagerInternal(buffer: *mut u8, length: u32, do_page: u8);
-    /// Defined in C (kdbg_rust_shims.c). When non-zero, KDBG suppresses
+    /// Defined in Rust kdbg/tables.rs. When non-zero, KDBG suppresses
     /// pager output (set when the user hits Ctrl-C mid-listing).
     static mut KdbOutputAborted: u8;
 }

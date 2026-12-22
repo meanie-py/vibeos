@@ -3414,8 +3414,8 @@ unsafe impl Sync for CSTRING {}
 
 #[no_mangle]
 pub static KdbPromptStr: CSTRING = CSTRING {
-    Length: 5,
-    MaximumLength: 6,
+    Length: 6,
+    MaximumLength: 7,
     Buffer: b"kdb:> \0" as *const u8,
 };
 

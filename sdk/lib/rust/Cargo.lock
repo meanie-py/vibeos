@@ -4452,6 +4452,7 @@ dependencies = [
  "cmboot-rust",
  "ntkrnl-sys",
  "va-slots-rust",
+ "varargs-rust",
  "win32macros-rust",
 ]
 
