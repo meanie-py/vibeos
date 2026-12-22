@@ -915,6 +915,12 @@ unsafe fn IntMultiByteToWideCharCP(
         return 0;
     }
 
+    // An unknown flag is an error on Windows; the C ignored it. An unknown page comes first.
+    if Flags & !(MB_PRECOMPOSED | MB_COMPOSITE | MB_USEGLYPHCHARS | MB_ERR_INVALID_CHARS) != 0 {
+        SetLastError(ERROR_INVALID_FLAGS as DWORD);
+        return 0;
+    }
+
     CodePageTable = &mut (*CodePageEntry).CodePageTable;
 
     if (Flags & MB_USEGLYPHCHARS) != 0 && *(*CodePageTable).MultiByteTable.offset(256) != 0 {
@@ -984,7 +990,8 @@ unsafe fn IntMultiByteToWideCharCP(
                 // wide char, so WideCharCount is incremented unconditionally (the C
                 // increments every loop iteration — the DeepSeek `continue` here dropped
                 // the count for single-byte chars → returned 0, breaking every caller).
-                if DBCSOffset != 0 && MultiByteString < MbsEnd {
+                // A NUL is never a trail byte: the conversion below keeps it, so count it.
+                if DBCSOffset != 0 && MultiByteString < MbsEnd && *MultiByteString != 0 {
                     MultiByteString = MultiByteString.offset(1);
                 }
 
@@ -1249,6 +1256,13 @@ unsafe fn IntWideCharToMultiByteCP(
     CodePageEntry = IntGetCodePageEntry(CodePage);
     if CodePageEntry.is_null() {
         SetLastError(ERROR_INVALID_PARAMETER as DWORD);
+        return 0;
+    }
+
+    // As in IntMultiByteToWideCharCP. The mask: WC_DISCARDNS, WC_SEPCHARS, WC_DEFAULTCHAR,
+    // WC_ERR_INVALID_CHARS, WC_COMPOSITECHECK, WC_NO_BEST_FIT_CHARS.
+    if Flags & !0x6F0 != 0 {
+        SetLastError(ERROR_INVALID_FLAGS as DWORD);
         return 0;
     }
 

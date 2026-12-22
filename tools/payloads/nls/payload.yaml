@@ -1,13 +1,13 @@
 # nls -- string conversion, comparison and locale data end to end under the apitest sweep
 # runner, each suite twice on amd64: native, then 32-bit under WoW64, where the NLS system
 # calls go through hand-written thunks. Run it after a change to kernel32's string/ modules,
-# to ex-rust's nlsfile.rs, or to media/nls. The 32-bit tests come from build-i386-tests, so build
-# i386 first.
+# to ex-rust's nlsfile.rs, or to media/nls. The 32-bit tests come from build-i386-tests and the
+# DLLs they load from build-i386: rebuild both first, or the 32-bit half grades old code.
 name: nls
 description: NLS conformance tests, 64-bit and 32-bit
 arches: [amd64]
 
-build_hint: 'VIBEOS_PAYLOAD= ./vibeos-cli build --arch i386 --test-tree --apitests --winetests "kernel32 ntdll" && bash tools/payloads/apitest/build.sh {arch} && VIBEOS_PAYLOAD=nls ./vibeos-cli build --arch {arch} --apitests --winetests kernel32'
+build_hint: 'VIBEOS_PAYLOAD= ./vibeos-cli build --arch i386 && VIBEOS_PAYLOAD= ./vibeos-cli build --arch i386 --test-tree --apitests --winetests "kernel32 ntdll" && bash tools/payloads/apitest/build.sh {arch} && VIBEOS_PAYLOAD=nls ./vibeos-cli build --arch {arch} --apitests --winetests kernel32'
 
 binaries:
   - src: tools/payloads/apitest/apitest-sweep-{arch}.exe

@@ -29837,7 +29837,8 @@ pub unsafe extern "system" fn EnumSystemGeoID(
         return 0;
     }
 
-    if geoclass != GEOCLASS_NATION && geoclass != GEOCLASS_REGION {
+    // GEOCLASS_ALL (0, Windows 10): nations and regions alike; the filters below pass both.
+    if geoclass != GEOCLASS_NATION && geoclass != GEOCLASS_REGION && geoclass != 0 {
         SetLastError(ERROR_INVALID_FLAGS);
         return 0;
     }
