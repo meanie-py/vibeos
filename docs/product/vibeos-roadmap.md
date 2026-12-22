@@ -992,7 +992,6 @@ Not covered: a body that does only part of the work, and calls the Rust dropped.
 | Missing | What the C does | Owner |
 |---|---|---|
 | `MiFindInitializationCode` (sysldr.rs) | frees the INIT sections of the kernel, HAL and boot drivers when the zero-page thread starts | conformance |
-| `MiReloadBootLoadedDrivers`, `MiUpdateThunks` (sysldr.rs) | moves boot-loaded drivers out of loader memory into system PTEs and repoints their imports | conformance |
 | `MiLocateKernelSections`, `MmMakeKernelResourceSectionWritable`, `MmChangeKernelResourceSectionProtection` (sysldr.rs) | records the kernel's section ranges; makes its `.rsrc` writable for the bugcheck text | rpi-bringup |
 | `EngpUpdateMonitorDevices`, `EngpPnPTargetRelationRequest`, `VideoPortCallout`, `EngpGetDisplayDriverAccelerationLevel`, `EngFileIoControl`, `EngpFileIoRequest` (win32k device.rs) | monitor and video-port notifications, `Acceleration.Level`, driver file I/O and ioctls | upstream-sync |
 
@@ -1497,15 +1496,16 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   (OPEN, filed 2026-12-20 by fex; unowned).** `MiWriteProtectSystemImage`
   (`ARM3/sysldr.rs`) now maps each section of a driver loaded by `MmLoadSystemImage` with its
   own rights. Two gaps remain:
-  1. Boot-loaded drivers are never protected. The C does it in `MiReloadBootLoadedDrivers`,
-     which is still an empty stub in the Rust.
+  1. Boot-loaded drivers are never protected. `MiReloadBootLoadedDrivers` now moves them into
+     system PTEs (all but kdcom and bootvid), mapped read/write/execute as the loader had them;
+     nothing calls `MiWriteProtectSystemImage` on them yet.
   2. arm64 is a no-op. Its PTE spells read-only through the AP bits and a software
      `Writable` bit, and nothing writes those yet.
   The first amd64 run with protection on caught mountmgr writing into its read-only `CUNC`
   template (BUGCHECK 0xBE, fixed on the same branch). Expect the same class of bug in boot
   drivers once (1) lands.
-  **Owner:** none. **Plan:** this entry. **Next:** translate `MiReloadBootLoadedDrivers` so boot
-  drivers get the same per-section rights, then write the arm64 AP/`Writable` bits. **Done when:**
+  **Owner:** none. **Plan:** this entry. **Next:** call `MiWriteProtectSystemImage` on each moved
+  boot driver, then write the arm64 AP/`Writable` bits. **Done when:**
   every driver image, boot-loaded or not, is section-protected on all three arches.
 
 - **Measuring text in a bitmap font hangs the thread (fix on `font-charmap-lock`, not yet landed;
