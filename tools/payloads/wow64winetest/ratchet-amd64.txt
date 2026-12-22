@@ -2,7 +2,7 @@
 # pass (exit 0). Each must keep reporting PASS (tools/vibeos-test/src/payload.rs, grade_ratchet);
 # the grader lists a new pass as a win: add it. Measured 2026-12-21, smoke
 # 20261221-080241-aX2uld (23 suites): 23 of 55 subtests pass, 32 fail, 0 time out (user32's
-# msg, sysparams and win stay skipped in build.sh: they hung on 20261220-195317-kk5Kc4).
+# msg, sysparams and win are graded by ../wow64winetest-slow, in a boot of their own).
 # Per-subtest failure COUNTS for user32 class and wsprintf are graded every gate by
 # smoke:amd64's ladder (tools/conformance-baseline/amd64/wow64-winetest.txt).
 #
