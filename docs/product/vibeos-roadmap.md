@@ -1452,16 +1452,29 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   **Owner:** unassigned. **Plan:** this entry. **Next:** the two WoW64-only ones. **Done when:**
   all three print their summary line and their `crash` rows are gone.
 
-- **win32k keeps no reference on the input desktop (OPEN, from reading the code, filed 2026-12-22
-  by rpi-bringup).** `NtUserSwitchDesktop` stores the desktop in `gpdeskInputDesktop` and in the
-  window station's `ActiveDesktop`, then drops its reference. If the process that owns the input
-  desktop is killed before it switches back, as a timed-out `user32 input` is, the object can be
-  freed while win32k still uses both pointers. No crash has been traced to it. Not known: whether
-  a desktop is freed at all once its last handle closes. fgswitch's "deleted" case passed under
-  `SPECIALPOOL=*` with the queue's link to the deleted desktop left in place, which suggests not.
-  **Owner:** rpi-bringup. **Plan:** this entry. **Next:** print in `IntDesktopObjectDelete`, kill
-  the owner of the input desktop, and see whether it runs. **Done when:** the switch holds a
-  reference, and a test that kills the owner passes under special pool.
+- **A desktop that has been shown is never deleted (OPEN, filed 2026-12-22 by rpi-bringup).** The
+  desktop window's `WM_WINDOWPOSCHANGING` handler (win32k `desktop.rs`) opens a handle to the input
+  desktop and passes it to `IntSetThreadDesktop`, which fails because the desktop thread owns
+  windows; the handle is never closed. Each switch therefore leaks one handle and keeps the desktop
+  alive (run `20261222-085713-EWQ5TG`: 1 handle after creation, 2 after one switch to it, and
+  `IntDesktopObjectDelete` did not run on close). From reading the code, closing the handle alone
+  would expose two worse bugs, so fix all three together: `NtUserSwitchDesktop` keeps no reference
+  on `gpdeskInputDesktop`/`ActiveDesktop`; and `IntDesktopObjectDelete` calls
+  `co_UserDestroyWindow`, which refuses a caller that is not the window's thread (nothing sets
+  `DF_DESTROYED`), then frees the heap that still holds the window. bef1e190014 (a deleted desktop
+  lets go of its foreground queue) is unproven until this is fixed: fgswitch's "deleted" case never
+  deletes its desktop. **Owner:** rpi-bringup. **Plan:** this entry. **Next:** the three fixes.
+  **Done when:** fgswitch shows its desktop deleted, and passes under `SPECIALPOOL=*`, also when
+  the owner of the input desktop is killed.
+
+- **A window that is not on the input desktop can become foreground (OPEN, filed 2026-12-22 by fex
+  and rpi-bringup).** Windows refuses that, and `GetForegroundWindow` answers 0 to a thread on
+  another desktop. win32k checks neither. Until 790194a001f a stale record sometimes blocked it by
+  accident, so `user32 winstation` went from 13 failures to 14 with that fix (winstation.c:990,
+  999, 1005; run `20261222-085508-rTzH7x`). A plain refusal may leave nothing foreground after a
+  switch, so the switch may have to activate a window of the new desktop. **Owner:** rpi-bringup.
+  **Plan:** this entry. **Next:** both checks, then a boot to see what is foreground after logon.
+  **Done when:** those three lines pass and fgswitch still does.
 
 - **RPC server routines that fault while holding a lock leave it held (OPEN, filed 2026-12-21 by
   rpi-bringup).** rpcrt4 catches a server routine's exception and answers with a fault packet, so
