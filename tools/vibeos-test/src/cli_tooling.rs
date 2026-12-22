@@ -134,6 +134,7 @@ fn tooling(repo: &Path, env: &Environment, run: &mut Run, options: &Value) -> Re
         run.add_value(stage.clone());
     }
     run.extra["checks"] = result["checks"].clone();
+    run.extra["startup_seconds"] = result["startup_seconds"].clone();
     print!("{}", result["output"].as_str().unwrap_or(""));
     Ok(result["code"].as_u64().unwrap_or(1) as u8)
 }

@@ -1,0 +1,19 @@
+# boosttest: priority-8 threads against a priority-13 spinner on one CPU (see boosttest.c).
+# About four minutes of guest time.
+#   VIBEOS_PAYLOAD=boosttest ./vibeos-cli build --arch <arch>
+#   ./vibeos-cli smoke --arch <arch> --smp 1 --payload boosttest
+name: boosttest
+description: how long an outranked Ready thread waits for the balance set manager's boost
+
+build_hint: "tools/payloads/boosttest/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/boosttest/boosttest-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/boosttest.exe
+
+test:
+  launch_marker: "[BOOSTTEST] done"
+  pass_marker: "[BOOSTTEST] done VERDICT=PASS"
+  launch_drain_secs: 480
+  quiet: true

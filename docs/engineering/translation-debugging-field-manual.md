@@ -1456,9 +1456,11 @@ through it). `scan_list_walk_freed_step` (`vibeos-cli check`) flags a top-level 
   break;` inside a `for`/`while` leaves the SWITCH; as a `match` arm ending in `break;` it
   leaves the LOOP, skipping the rest of the iteration and every later element. Fix: delete the
   `break;` (a match arm never falls through). Not the once-through `loop { match .. }` idiom
-  some translations use for a switch, where leaving the loop is leaving the switch. Guard: lint
-  rule `match_arm_break` (rules/match_arm_break.rs); baseline is 19 sites triaged as deliberate
-  (C had a `goto` to the function exit, or hand-written Rust).
+  some translations use for a switch, where leaving the loop is leaving the switch. A `break`
+  under an `if` in the arm is the same bug and needs `continue`, or the `if` inverted (msxml3's
+  SAX reader ended at the first DOCTYPE or comment before the root element and returned S_OK).
+  Guard: lint rule `match_arm_break` (rules/match_arm_break.rs), both forms; its baseline holds
+  the sites triaged as deliberate (C had a `goto` to the function exit, or hand-written Rust).
 - **A counted `for` lowered to a `while` that lost its step.** Symptom: a hang with the PC in
   the allocator or a callee under a loop that should run `count` times (strmbase's
   enum_media_types_Next re-filled `mts[0]` forever whenever the pin had media types, hanging
@@ -5483,7 +5485,9 @@ build, boot and smoke, and are found by diffing against the C or by a differenti
   `!(ChannelBitmap & (1 << i))` made QUERY_BUS_RELATIONS report zero channels (0x6B); atapi
   `IsNewDevice = !(Flags & 0x400) as BOOLEAN` kept the complement's low byte (0xFF for every
   value). The toggle form `x = !x` on a BOOL (access's keyboard preference could never be
-  switched off) is the same bug and is NOT caught, because `!x` on a bool is right.
+  switched off; nor could browseui's status bar) is the same bug. It is caught when x is a
+  struct field its crate declares as a C int, not for a local, because `!x` on a bool is right.
+  A flag at -2 can also read as an error: msxml3's `not()` failed every query over it.
   Guard: lint rule `bitwise_not_bool` (tools/vibeos-lint/src/rules/bitwise_not_bool.rs), baseline
   empty; `port integrate` repairs `!(E) != 0` against the C (`logical_not.py`). Scanner traps: a
   keyword before the `!` (`if !x`, `while !x`, `return !x`) must not read as a macro bang (a

@@ -4,7 +4,7 @@ use vibeos_codegen::{cnt, cohab_registry, global_barrier};
 pub const NAMES: &[&str] = &["cnt", "cohab-registry", "global-barrier"];
 
 pub fn run(args: Vec<String>) -> Result<u8, String> {
-    let mut root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut root = vibeos_codegen::checkout();
     let (mut name, mut output, mut output_dir, mut source_dir) = (None, None, None, None);
     let (mut check, mut stdout, mut report) = (false, false, false);
     let mut args = args.into_iter();

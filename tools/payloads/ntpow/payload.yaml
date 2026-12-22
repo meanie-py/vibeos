@@ -4,7 +4,7 @@
 #   ./vibeos-cli smoke --arch amd64 --payload ntpow     (WoW64)
 #   ./vibeos-cli smoke --arch i386  --payload ntpow
 name: ntpow
-description: "32-bit ntdll pow/_CIpow vs Windows 11 (win11_pow.inc)"
+description: "32-bit ntdll pow/_CIpow and the CRT DLLs' pow/fmod vs Windows 11"
 arches: [i386, amd64]
 
 build_hint: "tools/payloads/ntpow/build.sh i386"
