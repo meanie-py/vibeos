@@ -9,7 +9,7 @@ TC="$ROOT/.build-tools/llvm-mingw/bin"
 declare -A CC=( [amd64]=x86_64-w64-mingw32-clang [i386]=i686-w64-mingw32-clang )
 for A in amd64 i386; do
     "$TC/${CC[$A]}" -O1 -std=gnu11 -Wall -Werror -o "$HERE/procinfo-$A.exe" "$HERE/procinfo.c" \
-        -lmsvcrt-os -lntdll -lkernel32 -Wl,--subsystem,windows -Wl,-e,mainCRTStartup
+        -lmsvcrt-os -lntdll -lkernel32 -ladvapi32 -Wl,--subsystem,windows -Wl,-e,mainCRTStartup
     python3 "$(dirname "$HERE")/pecheck.py" "$HERE/procinfo-$A.exe" --tag procinfo --forbid-dll api-ms-win-crt
 done
 echo "[procinfo] OK"

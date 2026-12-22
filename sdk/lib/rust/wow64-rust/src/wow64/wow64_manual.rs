@@ -3606,6 +3606,57 @@ unsafe extern "C" fn Wow64Manual_NtSetInformationProcess(a: *mut ULONG) -> NTSTA
     return St;
 }
 
+/// Three classes set a pointer-sized value, which a 32-bit caller passes in 4 bytes and the
+/// 64-bit kernel takes only in 8: the affinity mask, the impersonation token (a handle, so
+/// sign-extended) and the Win32 start address. The other classes are the same for both.
+unsafe extern "C" fn Wow64Manual_NtSetInformationThread(a: *mut ULONG) -> NTSTATUS {
+    const THREAD_AFFINITY_MASK: ULONG = 4;
+    const THREAD_IMPERSONATION_TOKEN: ULONG = 5;
+    const THREAD_QUERY_SET_WIN32_START_ADDRESS: ULONG = 9;
+
+    let Some(args) = capture_args::<4>(a) else {
+        return INVALID_GUEST_FRAME;
+    };
+    let Thread: HANDLE = widen_handle(args[0]) as HANDLE;
+    let Class: ULONG = args[1];
+    let Buf32: PVOID = args[2] as ULONG_PTR as PVOID;
+    let Len32: ULONG = args[3];
+
+    if !matches!(Class, THREAD_AFFINITY_MASK | THREAD_IMPERSONATION_TOKEN | THREAD_QUERY_SET_WIN32_START_ADDRESS) {
+        return NtSetInformationThread(Thread, Class, Buf32, Len32);
+    }
+    // Windows 11's 32-bit layer wants exactly 4 bytes for the mask, but takes any longer
+    // buffer for the other two and reads its first 4.
+    let Word = core::mem::size_of::<ULONG>() as ULONG;
+    if Len32 < Word || (Class == THREAD_AFFINITY_MASK && Len32 != Word) {
+        return 0xC0000004u32 as NTSTATUS; // STATUS_INFO_LENGTH_MISMATCH
+    }
+
+    // Read through the kernel, so a bad pointer is an error status here too.
+    let mut Value32: ULONG = 0;
+    if NtReadVirtualMemory(
+        -1isize as HANDLE,
+        Buf32,
+        core::ptr::addr_of_mut!(Value32) as PVOID,
+        core::mem::size_of::<ULONG>() as _,
+        core::ptr::null_mut(),
+    ) < 0
+    {
+        return 0xC0000005u32 as NTSTATUS; // STATUS_ACCESS_VIOLATION
+    }
+    let mut Value64: ULONG_PTR = if Class == THREAD_IMPERSONATION_TOKEN {
+        widen_handle(Value32) as ULONG_PTR
+    } else {
+        Value32 as ULONG_PTR
+    };
+    NtSetInformationThread(
+        Thread,
+        Class,
+        core::ptr::addr_of_mut!(Value64) as PVOID,
+        core::mem::size_of::<ULONG_PTR>() as ULONG,
+    )
+}
+
 unsafe extern "C" fn Wow64pCsrNarrowSysInfo(D32: *mut u8, S64: *const u8) {
     let mut i: ULONG = 0;
     i = 0 as ULONG;
@@ -10309,6 +10360,9 @@ pub unsafe extern "C" fn Wow64ManualDispatch(Name: *const ::core::ffi::c_char, A
     }
     if Wow64pStrEq(Name, b"NtSetInformationProcess\0" as *const u8 as *const ::core::ffi::c_char) != 0 {
         return Wow64Manual_NtSetInformationProcess(Arguments);
+    }
+    if Wow64pStrEq(Name, b"NtSetInformationThread\0" as *const u8 as *const ::core::ffi::c_char) != 0 {
+        return Wow64Manual_NtSetInformationThread(Arguments);
     }
     if Wow64pStrEq(Name, b"NtOpenFile\0" as *const u8 as *const ::core::ffi::c_char) != 0 {
         return Wow64Manual_NtOpenFile(Arguments);
