@@ -141,6 +141,11 @@
     [
       ".",
       ".",
+      "tools/test_tool_freshness.py"
+    ],
+    [
+      ".",
+      ".",
       "tools/test_resource_codegen.py"
     ],
     [

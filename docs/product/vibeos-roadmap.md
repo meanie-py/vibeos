@@ -974,6 +974,51 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   **Owner:** none. **Plan:** this entry. **Next:** call PSCI `SYSTEM_RESET` from
   `HalReturnToFirmware`. **Done when:** a guest reboot restarts arm64.
 
+### Rust bodies that do nothing where the C does work (audit 2026-12-21)
+
+Every fn in hal-rust, win32k-rust and the crates kernel-rust links whose body is empty or only returns
+a constant (820), paired with the C of the same name, live or from git history. 265 have no C of that
+name and were not judged one by one. The other 555:
+
+| Class | Count |
+|---|---|
+| The C is empty, `UNIMPLEMENTED` or a constant too | 404 |
+| Not applicable: another build has the body (29), debug output or asserts (24), i386 kernel only (17), user-mode helper the kernel never calls (13), scanner artefact (12), deliberate on amd64 (4) | 99 |
+| arm64 stub whose arm64 C is a stub too (listed below) | 35 |
+| **Missing work** (listed next) | **17** |
+
+Not covered: a body that does only part of the work, and calls the Rust dropped.
+
+| Missing | What the C does | Owner |
+|---|---|---|
+| `QSI_SystemExtendedProcessInformation`, `QSI_SystemRecommendedSharedDataAlignment` (ex-rust sysinfo.rs) | system information classes 57 and 58 | conformance |
+| `EngCreateWnd` (win32k engwindow.rs) | creates the WNDOBJ a display or OpenGL driver tracks a window with | conformance |
+| `KeSetCurrentIrql` (amd64 kiinit.rs) | writes CR8; one caller, `KiInitializeCpu` | conformance |
+| `MmFreeDriverInitialization` (sysldr.rs) | frees a driver's discardable pages after DriverEntry; `IopInitializeDriverModule` already calls it | conformance |
+| `MiFindInitializationCode` (sysldr.rs) | frees the INIT sections of the kernel, HAL and boot drivers when the zero-page thread starts | conformance |
+| `MiReloadBootLoadedDrivers`, `MiUpdateThunks` (sysldr.rs) | moves boot-loaded drivers out of loader memory into system PTEs and repoints their imports | conformance |
+| `MiLocateKernelSections`, `MmMakeKernelResourceSectionWritable`, `MmChangeKernelResourceSectionProtection` (sysldr.rs) | records the kernel's section ranges; makes its `.rsrc` writable for the bugcheck text | rpi-bringup |
+| `EngpUpdateMonitorDevices`, `EngpPnPTargetRelationRequest`, `VideoPortCallout`, `EngpGetDisplayDriverAccelerationLevel`, `EngFileIoControl`, `EngpFileIoRequest` (win32k device.rs) | monitor and video-port notifications, `Acceleration.Level`, driver file I/O and ioctls | upstream-sync |
+
+**arm64 features never written.** Not lost in translation: the arm64 C was a stub as well, and the x86 C
+does the work. First, `KiSaveProcessorControlState` and `KiRestoreProcessorControlState`: system
+registers for a crash dump and the debugger. Then:
+
+- Kernel debugger: `KxSwitchKdProcessor`, `KdpAllowDisable`, `KdpGetStateChange`, `KdpSetContextState`,
+  `KdbInitialize`, `KdbGetHistoryEntry`, `KdbpGetHexNumber`, `KdbSymPrintAddress`.
+- Profiling: `HalStartProfileInterrupt`, `HalStopProfileInterrupt`, `HalSetProfileInterval`.
+- Other: `HalDisplayString`, `HalReportResourceUsage`, `HalCalibratePerformanceCounter`,
+  `HalAllocateCrashDumpRegisters`, `HalGetEnvironmentVariable`, `HalSetEnvironmentVariable`,
+  `KeRaiseUserException`, `KeSetDmaIoCoherency`.
+- Probably nothing to do (x86 hardware, or the constant is right; not checked further):
+  `HalAdjustResourceList`, `HalAllProcessorsStarted`, `HalAllocateAdapterChannel`,
+  `HalClearSoftwareInterrupt`, `HalFlushCommonBuffer`, `HalMakeBeep`, `HalReadDmaCounter`,
+  `HalSystemVectorDispatchEntry`, `IoFlushAdapterBuffers`, `IoFreeAdapterChannel`, `IoFreeMapRegisters`,
+  `KeStartAllProcessors`, `KiInitMachineDependent`, `NtSetLdtEntries`.
+
+Look suspicious, but the C is empty or a stub too: `MmpCloseSection`, `EngUnmapFontFileFD`,
+`IntDestroyPrimarySurface`, `STROBJ_vEnumStart`; `HalSendNMI` is the uniprocessor arm.
+
 ### Owed work (moved from closed docs)
 - [ ] **SMP leftovers** *(archive/smp-bringup-quest, closed 2026-12-05)*: arm64
   install-smoke needs a two-disk virtio/NVMe layout; ~~arm64 AP-local vtimer arming (the M5c
@@ -1395,6 +1440,45 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   **Next:** the kmtest on amd64, then the i386 runs. **Done when:** the fix has landed and 20
   `MmMdl` runs on i386 leave services.exe alive.
 
+- **Eight 32-bit winetest subtests die before they finish (OPEN, filed 2026-12-21 by fex).** The
+  wow64winetest payload passed them as ordinary failures until its crash check
+  (`vibeos-test/src/payload.rs`, `grade_crashes`). They are the `crash` rows of
+  `tools/payloads/wow64winetest/ratchet-amd64.txt`. Evidence: 32-bit `20261221-180739-Yet0Sh`,
+  64-bit `20261221-113159-0irkTr` (payload `winetest64`). Causes are read from those logs, none
+  confirmed.
+  *Only under WoW64:*
+  - `msrle32 msrle`: every codec message returns -8, then the test reads through NULL.
+  - `oledlg main`: jumps to 0x7990, which looks like an import that was never bound.
+
+  *In 64-bit programs too:*
+  - `msxml3 schema`: our own assertion, `msxml3-rust/src/msxml3/schema.rs` `link_datatypes`. It
+    compares two addresses of `external_entity_loader`, and Rust does not promise a function one
+    address.
+  - `msxml3 domdoc`: NULL read in the test, just after `$not$ end()` fails with 0x80004005.
+  - `msxml3 httpreq`: NULL read in the test, just after an unexpected 0x800c0008.
+  - `msxml3 xmldoc`: NULL+8 read inside a DLL (eip 704797a1, module not identified).
+  - `mstask task_scheduler`: CTaskScheduler is not registered (0x80040154); the test uses the NULL.
+  - `user32 input`: access violation, exit status 0xff; the log does not show where.
+
+  **Owner:** unassigned. **Plan:** this entry. **Next:** `schema` (drop or replace the address
+  comparison), then the two WoW64-only ones. **Done when:** all eight print their summary line and
+  their `crash` rows are gone.
+
+- **RPC server routines that fault while holding a lock leave it held (OPEN, filed 2026-12-21 by
+  rpi-bringup).** rpcrt4 catches a server routine's exception and answers with a fault packet, so
+  the process lives on, but the routine's frames are abandoned without running Drop or any
+  cleanup: a critical section or resource it held is never released, and the next caller hangs.
+  The C has the same flaw. LsarOpenPolicy is fixed (`ntdll_sys::seh::try_finally`; sehtest's
+  `lock-on-fault` covers the pattern). A name-level search of the crates that register an RPC
+  interface found the unguarded pattern in: samsrv `samrpc.rs` (43 `Samr*` routines), services
+  `rpcserver.rs` (19) with `lock.rs` and `database.rs`, eventlog `rpc.rs`/`file.rs`/
+  `eventsource.rs`, schedsvc `rpcserver.rs` (4 `NetrJob*`), rpcss `epmp.rs`/`irotp.rs`/
+  `rpcss_main.rs`, umpnpmgr `rpcserver.rs`/`event.rs`/`install.rs`, lsasrv `notify.rs`, dnsrslvr
+  `cache.rs` and dhcpcsvc `api.rs`. It does not show that each can fault while it holds the lock.
+  **Owner:** rustconv-speedrun. **Plan:** this entry. **Next:** one shared guard that takes the
+  lock, runs a body and releases it, then samsrv and services first; not 62 separate edits. It
+  must release through `try_finally`: a Drop impl does not run when rpcrt4 catches the exception.
+  **Done when:** no RPC server routine takes a lock outside that guard.
 
 - **amd64 net suite: outbound TCP echo-back sometimes never arrives (OPEN flake, filed 2026-12-21
   by fex).** `tests/qemu/test_net.py::test_outbound_tcp_client` sees the connect and send marker but
@@ -1427,18 +1511,6 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   **Owner:** none. **Plan:** this entry. **Next:** translate `MiReloadBootLoadedDrivers` so boot
   drivers get the same per-section rights, then write the arm64 AP/`Writable` bits. **Done when:**
   every driver image, boot-loaded or not, is section-protected on all three arches.
-
-- **StgCreateDocfile cannot create a docfile on i386 (OPEN, filed 2026-12-20, owner: none).**
-  `StgCreateDocfile(C:\TEMP\x.msi, STGM_CREATE|STGM_READWRITE|STGM_SHARE_EXCLUSIVE|STGM_TRANSACTED)`
-  returns 0x80030008 (STG_E_INSUFFICIENTMEMORY) on the scratch FAT disk, where plain file
-  writes work (vaentry's `_sopen`). So `MsiOpenDatabaseW(.., MSIDBOPEN_CREATE)` fails with 1627,
-  and nothing that builds an .msi or a compound file from scratch works. Seen in payload `vashim`,
-  i386 `20261220-211622-TPbvOS`; amd64/arm64 not yet run. The named-file branch of
-  `StgCreateDocfile` (ole32-rust `ring/storage32.rs` ~7701) returns that code only from
-  `Storage_Construct` or what it calls; the C-literal `0x80030008` in `StorageBaseImpl_CreateStream`
-  (~2430, StgStreamImpl_Construct returning NULL) is the first suspect.
-  **Owner:** none (ole32). **Plan:** this entry. **Next:** a TRACE build of the create path to
-  name the failing step. **Done when:** vashim's msi check runs (no SKIP line) on all three arches.
 
 - **Measuring text in a bitmap font hangs the thread (fix on `font-charmap-lock`, not yet landed;
   filed 2026-12-20, owner: upstream-sync).** Symptom: a thread that called GetCharWidth or
