@@ -373,6 +373,9 @@ fn log(dir: &Path, header: &str, text: &str) -> Result<()> {
 }
 fn snapshot(repo: &Path, host: &mut dyn Host) -> Result<Value> {
     let (source, tools_scope) = receipts::source_scopes(repo)?;
+    snapshot_of(repo, host, source, tools_scope)
+}
+fn snapshot_of(repo: &Path, host: &mut dyn Host, source: String, tools_scope: String) -> Result<Value> {
     let runtime = host.call("tooling_runtime", json!({"repo":repo}))?;
     Ok(json!({"source":source,"tools_scope":tools_scope,"runtime":runtime}))
 }
@@ -487,8 +490,21 @@ pub fn run(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     let cache = a["cache"] != false
         && a["environment"]["VIBEOS_C_ORACLE_ROOT"].is_null()
         && std::env::var_os("VIBEOS_C_ORACLE_ROOT").is_none();
+    // What passes before the first check starts, by part. One run took 652 s to get there
+    // and nothing said on what (20261222-004155).
+    let mut startup = serde_json::Map::new();
+    let mut since = std::time::Instant::now();
+    let mut part = |name: &str| {
+        startup.insert(name.into(), json!(since.elapsed().as_secs_f64()));
+        since = std::time::Instant::now();
+    };
     let mut session = if cache {
-        Some(receipts::Session::new(repo, snapshot(repo, host)?)?)
+        let (source, tools_scope) = receipts::source_scopes(repo)?;
+        part("hash_sources");
+        let before = snapshot_of(repo, host, source, tools_scope)?;
+        part("hash_toolchain");
+        // Waits here for another check-tooling run with the same inputs.
+        Some(receipts::Session::new(repo, before)?)
     } else {
         None
     };
@@ -500,24 +516,36 @@ pub fn run(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
             None => Ok(json!({"eligible":false})),
         })
         .collect::<Result<Vec<_>>>()?;
+    part("receipts");
     let session = Mutex::new(session);
     let (lint, generator) = helper_needs(checks, &lookups);
-    // Provision once, before the parallel checks, outside individual test budgets.
-    if lint {
-        host.call("tooling_provision_lint", json!({"repo":repo}))?;
-    }
     // Same for the native generator. A dozen pytest files shell out to tools/codegen under a
     // 120 s subprocess timeout, so the first run after a vibeos-codegen change paid its cold
     // compile inside some test's budget: three timeout reds on 2026-12-04, all 67 green warm.
     // A failed build fails here, loudly, instead of as a misleading test timeout.
-    if generator {
-        let out = std::process::Command::new("bash")
-            .arg(repo.join("tools/codegen"))
-            .arg("--help")
-            .current_dir(repo)
-            .stdout(std::process::Stdio::null())
-            .output()
-            .map_err(|e| Error::new(format!("check-tooling: cannot run tools/codegen: {e}")))?;
+    // It builds beside the linter: they share no target directory.
+    let generator = generator
+        .then(|| {
+            std::process::Command::new("bash")
+                .arg(repo.join("tools/codegen"))
+                .arg("--help")
+                .current_dir(repo)
+                .stdin(std::process::Stdio::null())
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::piped())
+                .spawn()
+                .map_err(|e| Error::new(format!("check-tooling: cannot run tools/codegen: {e}")))
+        })
+        .transpose()?;
+    // Provision once, before the parallel checks, outside individual test budgets.
+    let linter = lint.then(|| host.call("tooling_provision_lint", json!({"repo":repo})));
+    part("linter");
+    if let Some(child) = generator {
+        // Before the linter's own error: never leave a build running behind us.
+        let out = child
+            .wait_with_output()
+            .map_err(|e| Error::new(format!("check-tooling: tools/codegen: {e}")))?;
+        part("generator_after_linter");
         if !out.status.success() {
             return Err(Error::new(format!(
                 "check-tooling: provisioning tools/codegen failed ({}):\n{}",
@@ -526,6 +554,7 @@ pub fn run(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
             )));
         }
     }
+    linter.transpose()?;
     let batches = check_batches(repo, checks)?;
     let next = AtomicUsize::new(0);
     let outputs = Mutex::new(vec![]);
@@ -650,7 +679,7 @@ pub fn run(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         }
     }
     Ok(
-        json!({"code":if failed.is_empty(){0}else{1},"stages":stages,"command_timings":timings,"checks":{"total":rows.len(),"passed":rows.iter().filter(|r|r["stage"]["status"]=="ok").count(),"failed":rows.iter().filter(|r|r["stage"]["status"]!="ok").count(),"skipped":plan["skipped"],"reused":hits},"output":lines}),
+        json!({"code":if failed.is_empty(){0}else{1},"stages":stages,"command_timings":timings,"checks":{"total":rows.len(),"passed":rows.iter().filter(|r|r["stage"]["status"]=="ok").count(),"failed":rows.iter().filter(|r|r["stage"]["status"]!="ok").count(),"skipped":plan["skipped"],"reused":hits},"startup_seconds":startup,"output":lines}),
     )
 }
 fn execute(

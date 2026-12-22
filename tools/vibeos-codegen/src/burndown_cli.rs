@@ -49,7 +49,7 @@ fn default_root() -> PathBuf {
     GLOBAL_ROOT
         .get()
         .cloned()
-        .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../.."))
+        .unwrap_or_else(vibeos_codegen::checkout)
 }
 
 pub fn run(args: Vec<String>) -> Result<u8, String> {
@@ -248,10 +248,7 @@ fn census(args: Vec<String>) -> Result<u8, String> {
         .canonicalize()
         .map_err(|e| format!("{}: {e}", root.display()))?;
     // As the Python: a fixture --root keeps its snapshot beside it, not in tools/.
-    let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../..")
-        .canonicalize()
-        .ok();
+    let repo = vibeos_codegen::checkout().canonicalize().ok();
     let file = file.or_else(|| {
         (repo.as_deref() != Some(root.as_path())).then(|| root.join("cohab-census.txt"))
     });

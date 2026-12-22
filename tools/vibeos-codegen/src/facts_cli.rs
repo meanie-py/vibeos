@@ -4,7 +4,6 @@
 //! a module's flip state and crates as JSON (`vibeos_codegen::module_facts`). Exit 0 when
 //! every fact is settled, 2 when any is `{"unknown": ...}`, so a caller can't read a
 //! refusal as an answer.
-use std::path::PathBuf;
 use vibeos_codegen::module_facts;
 pub const NAMES: &[&str] = &["module-facts"];
 
@@ -17,7 +16,7 @@ fn unsettled(v: &serde_json::Value) -> bool {
 }
 
 pub fn run(raw: Vec<String>) -> Result<u8, String> {
-    let mut root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut root = vibeos_codegen::checkout();
     let (mut target, mut output, mut tus, mut dir) = (None, None, Vec::new(), None);
     let mut tu: Option<String> = None;
     let mut live_only = false;

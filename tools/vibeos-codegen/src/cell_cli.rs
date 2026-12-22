@@ -236,7 +236,7 @@ pub fn run(raw: Vec<String>) -> std::result::Result<u8, String> {
     run_inner(raw).map_err(|e| e.to_string())
 }
 fn run_inner(raw: Vec<String>) -> Result<u8> {
-    let mut root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut root = vibeos_codegen::checkout();
     let (mut api, mut mode, mut dir, mut baseline_dir) = (false, String::new(), None, None);
     let mut targets = Vec::new();
     let mut args = raw.into_iter();
