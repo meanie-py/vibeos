@@ -1596,23 +1596,14 @@ const fn ustr32_room(Length: USHORT) -> SIZE_T {
     (Length as SIZE_T + 2 + 3) & !3
 }
 
-/// Bytes for the 32-bit process parameters and the strings copied in after them. A command
-/// line alone can be 64 KB.
-unsafe fn params32_bytes(Upp64: *const u8) -> SIZE_T {
-    let mut Size = core::mem::size_of::<WOW64_RTL_USER_PROCESS_PARAMETERS32>() as SIZE_T + 3;
-    for Offset in [
-        UPP64_CURDIR_OFF,
-        UPP64_DLLPATH_OFF,
-        UPP64_IMAGEPATHNAME_OFF,
-        UPP64_COMMANDLINE_OFF,
-        UPP64_WINDOWTITLE_OFF,
-        UPP64_DESKTOPINFO_OFF,
-    ] {
-        Size += ustr32_room(*(Upp64.add(Offset as usize) as *const USHORT));
-    }
+/// Bytes for the 32-bit process parameters and the strings copied in after them, given the
+/// strings' lengths. A command line alone can be 64 KB.
+fn params32_bytes(Lengths: [USHORT; 6]) -> SIZE_T {
+    let Fixed = core::mem::size_of::<WOW64_RTL_USER_PROCESS_PARAMETERS32>() as SIZE_T + 3;
+    let Strings: SIZE_T = Lengths.into_iter().map(ustr32_room).sum();
     /* The current directory may grow to its full buffer, and an empty DllPath gets a default. */
-    Size += CURDIR_BUFFER_BYTES as SIZE_T + DEFAULT_DLL_PATH_ROOM;
-    if Size < PARAMS32_MIN_BYTES { PARAMS32_MIN_BYTES } else { Size }
+    let Size = Fixed + Strings + CURDIR_BUFFER_BYTES as SIZE_T + DEFAULT_DLL_PATH_ROOM;
+    Size.max(PARAMS32_MIN_BYTES)
 }
 
 /// The default DllPath, 40 WCHARs with its NUL.
@@ -1636,7 +1627,17 @@ unsafe extern "C" fn Wow64pBuildProcessParams32(mut Peb32: ULONG_PTR) {
         return;
     }
 
-    let Size: SIZE_T = params32_bytes(Upp64);
+    let Size: SIZE_T = params32_bytes(
+        [
+            UPP64_CURDIR_OFF,
+            UPP64_DLLPATH_OFF,
+            UPP64_IMAGEPATHNAME_OFF,
+            UPP64_COMMANDLINE_OFF,
+            UPP64_WINDOWTITLE_OFF,
+            UPP64_DESKTOPINFO_OFF,
+        ]
+        .map(|Offset| *(Upp64.add(Offset as usize) as *const USHORT)),
+    );
     Block = Wow64pAllocBelow2G(
         Size,
         PAGE_READWRITE as ULONG,
