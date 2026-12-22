@@ -3457,6 +3457,7 @@ version = "0.1.0"
 dependencies = [
  "ntdll-sys",
  "panic-common",
+ "seh-lock",
  "winedebug-rust",
 ]
 
@@ -3962,6 +3963,7 @@ version = "0.1.0"
 dependencies = [
  "ntdll-sys",
  "panic-common",
+ "seh-lock",
  "strsafe-rust",
  "win32macros-rust",
 ]
@@ -6338,6 +6340,7 @@ dependencies = [
  "ntdll-sys",
  "panic-common",
  "samsrv-sys",
+ "seh-lock",
  "win32macros-rust",
  "winedebug-rust",
 ]
@@ -10096,6 +10099,7 @@ dependencies = [
  "conutils-h",
  "ntdll-sys",
  "panic-common",
+ "seh-lock",
  "strsafe-rust",
  "win32macros-rust",
  "winelist-rust",
@@ -10514,6 +10518,7 @@ dependencies = [
  "ntdll-sys",
  "panic-common",
  "samsrv-sys",
+ "seh-lock",
  "winedebug-rust",
 ]
 
@@ -10588,6 +10593,7 @@ version = "0.1.0"
 dependencies = [
  "ntdll-sys",
  "panic-common",
+ "seh-lock",
  "strsafe-rust",
  "win32macros-rust",
 ]
@@ -10770,6 +10776,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "seh-lock"
+version = "0.1.0"
+dependencies = [
+ "ntdll-sys",
+]
+
+[[package]]
 name = "seh2-volatile"
 version = "0.1.0"
 
@@ -10874,6 +10887,7 @@ version = "0.1.0"
 dependencies = [
  "ntdll-sys",
  "panic-common",
+ "seh-lock",
  "win32macros-rust",
  "winsrv-sys",
 ]
@@ -12682,6 +12696,7 @@ version = "0.1.0"
 dependencies = [
  "ntdll-sys",
  "panic-common",
+ "seh-lock",
  "win32macros-rust",
 ]
 

@@ -495,7 +495,7 @@ pub unsafe extern "C" fn LoadJobs() -> LONG {
                     (*pJob).Flags = Schedule.Flags;
 
                     /* Acquire the job list lock exclusively */
-                    ntdll_sys::seh::with_resource_exclusive(&raw mut JobListLock, || {
+                    seh_lock::with_resource_exclusive(&raw mut JobListLock, || {
 
                         /* Assign a new job ID */
                         let fresh_job_id = dwNextJobId;
