@@ -1,6 +1,7 @@
 # Wine's user32 suite under WoW64 on amd64 (smoke:amd64's ladder; ladder::grade_winetests).
 # `<suite>:<subtest> <failures>`: no subtest may fail more, crash, time out or go missing.
 # A lower count is a win: lower the row in the same change.
-# Measured 2026-12-20, gate 20261220-170429-tnHZrA (smoke-amd64-a1).
-user32:class 50
+# wsprintf measured 2026-12-20, gate 20261220-170429-tnHZrA (smoke-amd64-a1); class
+# 2026-12-21, 20261221-171605-fL059M and 20261221-173631-CZJJP5.
+user32:class 26
 user32:wsprintf 0

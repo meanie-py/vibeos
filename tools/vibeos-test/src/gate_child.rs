@@ -280,6 +280,8 @@ pub fn fex_media(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         json!({"arch":"arm64-fex","ok":true,"exit":0,"seconds":start.elapsed().as_secs_f64(),"run_dir":root}),
     )
 }
+/// What fex_ladder's one-CPU boot grades: an x86 guest, an x64 guest and one with threads.
+const ONE_CPU_GUESTS: &str = "hello32,hello64,thread32";
 /// The boot half of `ladder:arm64-fex`: the ordinary `smoke --arch arm64 --ladder` pointed at
 /// the media fex_media mastered. It never skips: the plain gate's arm64 ladder reports "skip"
 /// on media without guests, which is how an arm64 FEX x64 regression (536a9761765) landed green
@@ -287,7 +289,9 @@ pub fn fex_media(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
 ///
 /// It boots twice, on the lane's CPU count and then on one: the CPU layers configure themselves
 /// by processor count (TSO emulation is off on one), and from 2026-12-04 to 2026-12-21 every
-/// guest died at start on one processor while this lane, at two, stayed green.
+/// guest died at start on one processor while this lane, at two, stayed green. The second boot
+/// grades one x86 guest, one x64 guest and one with threads, then stops: it asks whether guests
+/// run at all on one processor.
 pub fn fex_ladder(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     let mut smoke_args = a.clone();
     smoke_args["arch"] = json!("arm64");
@@ -304,6 +308,7 @@ pub fn fex_ladder(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> 
         }
         smoke_args["extra"] = json!(extra);
         smoke_args["root"] = json!(PathBuf::from(s(a, "root", "")).join("smp1"));
+        smoke_args["env"]["VIBEOS_LADDER_ONLY"] = json!(ONE_CPU_GUESTS);
         let mut one = smoke(repo, &smoke_args, host)?;
         one["seconds"] = json!(first + one["seconds"].as_f64().unwrap_or(0.0));
         if one["ok"] != true {
@@ -1173,6 +1178,8 @@ mod fex_ladder_tests {
             fs::create_dir_all(&run)?;
             let verdict = if red { "FAIL" } else { "OK" };
             fs::write(run.join("summary.json"), json!({"verdict":verdict,"command":"smoke"}).to_string())?;
+            let only = &a["env"]["VIBEOS_LADDER_ONLY"];
+            assert_eq!(only == ONE_CPU_GUESTS, cpus == "1", "{only}");
             self.cpus.push(cpus);
             Ok(json!({"returncode": i32::from(red), "stdout": "", "stderr": ""}))
         }

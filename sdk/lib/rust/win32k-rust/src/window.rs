@@ -183,7 +183,7 @@ unsafe fn IntIsBroadcastHwnd(hWnd: HWND) -> BOOL {
     (hWnd == HWND_BROADCAST as HWND || hWnd == HWND_TOPMOST) as BOOL
 }
 #[inline(always)]
-unsafe fn IsCallProcHandle(lpWndProc: WNDPROC) -> BOOL {
+fn IsCallProcHandle(lpWndProc: WNDPROC) -> BOOL {
     let v = lpWndProc.map(|f| f as usize).unwrap_or(0);
     ((v & 0xFFFF0000) == 0xFFFF0000) as BOOL
 }

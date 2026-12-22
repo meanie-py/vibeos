@@ -576,6 +576,24 @@ pub fn summary(c: &Config, text: &str) -> Result<String> {
         }
     ))
 }
+/// `VIBEOS_LADDER_ONLY=hello32,thread32`: grade these guests alone and stop the drain once they
+/// have reported. For a boot that asks one question of the guests (the gate's one-CPU boot),
+/// not for a full ladder: winlogon still starts the others, and nothing grades them.
+pub fn only(mut config: Config, raw: Option<&str>) -> Result<Config> {
+    let Some(raw) = raw.filter(|s| !s.is_empty()) else {
+        return Ok(config);
+    };
+    let known: Vec<_> = config.ladder.drain(..).chain(config.staged_ladder.drain(..)).collect();
+    config.optional.clear();
+    config.diagnostic.clear();
+    for name in raw.split(',') {
+        let guest = known.iter().find(|(g, _)| g == name).ok_or_else(|| {
+            Error::new(format!("VIBEOS_LADDER_ONLY={raw:?}: {name:?} is not a ladder guest"))
+        })?;
+        config.ladder.push(guest.clone());
+    }
+    Ok(config)
+}
 pub fn drain_floor(raw: Option<&str>) -> Result<f64> {
     let Some(raw) = raw.filter(|s| !s.is_empty()) else {
         return Ok(0.0);
@@ -1080,6 +1098,20 @@ pub fn dispatch(root: &Path, request: &Value) -> Result<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn only_grades_the_named_guests_and_finishes_with_them() {
+        let c = only(Config::default(), Some("hello32,thread64")).unwrap();
+        let one = "[WINLOGON] hello32.exe exit = 0x600d\n[WINLOGON] gui32.exe exit = 0x0\n";
+        assert!(!watch_complete(&c, one, &[], false).unwrap());
+        assert!(!check(&c, one, &[]).unwrap().is_null());
+        let both = format!("{one}[WINLOGON] thread64.exe exit = 0x600d\n");
+        assert!(watch_complete(&c, &both, &[], false).unwrap());
+        assert!(check(&c, &both, &[]).unwrap().is_null());
+        let silent = both.replace("thread64.exe exit = 0x600d", "thread64.exe exit = 0x0");
+        assert!(!check(&c, &silent, &[]).unwrap().is_null());
+        assert!(only(Config::default(), Some("hello32,nosuch")).is_err());
+        assert_eq!(only(Config::default(), None).unwrap().ladder, Config::default().ladder);
+    }
     #[test]
     fn staged_unreported_is_owed_and_no_early_finish() {
         let c = Config::default();

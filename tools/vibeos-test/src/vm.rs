@@ -453,28 +453,50 @@ struct EchoServer {
     port: u16,
 }
 impl EchoServer {
-    fn new() -> Result<Self> {
+    /// `log` records what reached the host side of a guestfwd and what went back. When the
+    /// guest reports a lost echo, this is what tells a request that never left QEMU from a
+    /// reply that never returned to the guest.
+    fn new(log: &Path) -> Result<Self> {
+        let log = Arc::new(fs::File::create(log)?);
+        let start = Instant::now();
+        let note = move |conn: usize, what: std::fmt::Arguments<'_>| {
+            let line = format!(
+                "[+{:9.3}] conn {conn}: {what}\n",
+                start.elapsed().as_secs_f64()
+            );
+            let _ = (&*log).write_all(line.as_bytes());
+        };
         let listener = std::net::TcpListener::bind(("0.0.0.0", 0))?;
         let port = listener.local_addr()?.port();
         listener.set_nonblocking(true)?;
         let stop = Arc::new(AtomicBool::new(false));
         let flag = stop.clone();
         let h = thread::spawn(move || {
+            let mut conn = 0usize;
             while !flag.load(Ordering::Acquire) {
                 match listener.accept() {
-                    Ok((mut stream, _)) => {
+                    Ok((mut stream, peer)) => {
+                        conn += 1;
                         let closed = flag.clone();
+                        let note = note.clone();
                         thread::spawn(move || {
+                            note(conn, format_args!("accepted from {peer}"));
                             let _ = stream.set_read_timeout(Some(Duration::from_millis(200)));
                             let _ = stream.set_write_timeout(Some(Duration::from_millis(200)));
                             let mut buf = [0u8; 65536];
                             while !closed.load(Ordering::Acquire) {
                                 match stream.read(&mut buf) {
-                                    Ok(0) => break,
+                                    Ok(0) => {
+                                        note(conn, format_args!("peer closed"));
+                                        break;
+                                    }
                                     Ok(n) => {
-                                        if stream.write_all(&buf[..n]).is_err() {
+                                        note(conn, format_args!("received {n} bytes"));
+                                        if let Err(e) = stream.write_all(&buf[..n]) {
+                                            note(conn, format_args!("write failed: {e}"));
                                             break;
                                         }
+                                        note(conn, format_args!("echoed {n} bytes"));
                                     }
                                     Err(e)
                                         if matches!(
@@ -482,7 +504,10 @@ impl EchoServer {
                                             std::io::ErrorKind::WouldBlock
                                                 | std::io::ErrorKind::TimedOut
                                         ) => {}
-                                    Err(_) => break,
+                                    Err(e) => {
+                                        note(conn, format_args!("read failed: {e}"));
+                                        break;
+                                    }
                                 }
                             }
                         });
@@ -925,7 +950,11 @@ impl Vm {
         let (arch, ids) = backend::rewrite_netdev(&arch, "gf")?;
         let mut echo = Vec::new();
         for id in ids {
-            let server = EchoServer::new()?;
+            let log = self
+                .config
+                .live_log
+                .with_file_name(format!("{}_echo-{id}.log", self.config.arch));
+            let server = EchoServer::new(&log)?;
             echo.extend([
                 "-chardev".into(),
                 format!("socket,id={id},host={host},port={},server=off", server.port),
@@ -2508,4 +2537,31 @@ fn monitor_words(body: &str) -> Vec<u64> {
         .captures_iter(body)
         .filter_map(|c| u64::from_str_radix(&c[1], 16).ok())
         .collect()
+}
+
+#[cfg(test)]
+mod echo_log_tests {
+    use super::*;
+
+    #[test]
+    fn the_echo_log_records_both_directions_of_a_round_trip() {
+        let dir = tempfile::tempdir().unwrap();
+        let log = dir.path().join("echo.log");
+        let server = EchoServer::new(&log).unwrap();
+        let mut client = std::net::TcpStream::connect(("127.0.0.1", server.port)).unwrap();
+        client.write_all(b"probe").unwrap();
+        let mut reply = [0u8; 5];
+        client.read_exact(&mut reply).unwrap();
+        assert_eq!(&reply, b"probe");
+        drop(client);
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let mut text = String::new();
+        while !text.contains("peer closed") && Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(20));
+            text = fs::read_to_string(&log).unwrap();
+        }
+        for want in ["conn 1: accepted", "received 5 bytes", "echoed 5 bytes", "peer closed"] {
+            assert!(text.contains(want), "{want:?} missing from {text:?}");
+        }
+    }
 }
