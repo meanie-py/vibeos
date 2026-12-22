@@ -1,0 +1,19 @@
+# constorm: processes opening consoles while others close theirs (see constorm.c). Takes under
+# two minutes of guest time; a hang shows as HUNG lines and VERDICT=FAIL.
+#   tools/payloads/constorm/build.sh <arch>
+#   VIBEOS_PAYLOAD=constorm ./vibeos-cli build --arch <arch>
+#   ./vibeos-cli smoke --arch <arch> --payload constorm
+name: constorm
+description: AllocConsole/FreeConsole storm against csrss's console window thread
+
+build_hint: "tools/payloads/constorm/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/constorm/constorm-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/constorm.exe
+
+test:
+  launch_marker: "[CONSTORM] done"
+  pass_marker: "[CONSTORM] done VERDICT=PASS"
+  launch_drain_secs: 240

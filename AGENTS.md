@@ -133,7 +133,8 @@ about 40 s). The arches the gate boots, and that a push stamp needs, are listed 
 
 ## Processes, money, toolchain
 
-- **Stop QEMUs with `./vibeos-cli kill`** (by pid, `--arch`, `--stale`, `--overdue`). Pattern kills
+- **Stop QEMUs with `./vibeos-cli kill`** (by pid, `--arch`, `--stale`, `--overdue`); it
+  refuses a VM another worktree is running unless you add `--foreign`. Pattern kills
   (`pkill -f qemu`, `kill -P`) match your own ancestors and have killed agents mid-run; the CLI
   refuses to kill its caller.
 - **Paid translation (`rustconv translate`/`submit`) bills per function.** Let a run finish

@@ -1,0 +1,22 @@
+# procinfo: system information classes 5, 57 and 58 from a 64-bit and a 32-bit program.
+#   tools/payloads/procinfo/build.sh
+#   ./vibeos-cli smoke --arch amd64 --payload procinfo
+# amd64 only: arm64 base media has no syswow64.
+name: procinfo
+description: "NtQuerySystemInformation: extended process information, natively and through WoW64"
+arches: [amd64]
+
+build_hint: "tools/payloads/procinfo/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/procinfo/procinfo-amd64.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/procinfo.exe
+  - src: tools/payloads/procinfo/procinfo-i386.exe
+    build_arch: i386
+    dest: bin/procinfo32.exe
+
+test:
+  launch_marker: "[PROCINFO] done"
+  pass_marker: "[PROCINFO] done PASS"
+  launch_drain_secs: 240

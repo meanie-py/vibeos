@@ -17,6 +17,19 @@ export PATH="$LLVM_MINGW:$PATH"
 
 mkdir -p "$HARNESS_BUILD"
 
+# A CMake cache pins its source path, and this script runs both at the worktree's own
+# path and at the canonical one (/tmp/vibeos). Reset a cache configured from the other
+# path, as build-fex.sh does, instead of letting cmake refuse it.
+reset_moved_cache() { # <build-dir> <source-dir>
+    local cache="$1/CMakeCache.txt" src
+    [ -f "$cache" ] || return 0
+    src="$(sed -n 's/^CMAKE_HOME_DIRECTORY:INTERNAL=//p' "$cache")"
+    if [ -n "$src" ] && [ "$src" != "$2" ]; then
+        echo "[build-hello-compute] $1 was configured from $src; resetting its CMake cache" >&2
+        rm -rf "$cache" "$1/CMakeFiles"
+    fi
+}
+
 # fexprobe/wow64probe are the ARM64 half: native arm64 PEs linking the vendored
 # FEXCore archives, so they genuinely need the FEX vendor build. The nine i386
 # guests below do NOT -- they are plain i386 PEs from llvm-mingw, and on amd64 the
@@ -27,6 +40,7 @@ mkdir -p "$HARNESS_BUILD"
 # the same shape as the per-guest skips below, is what lets `smoke --ladder` and
 # the gate's ladder stage work on an amd64-only tree.
 if [ -f "$FEX_BUILD/FEXCore/Source/libFEXCore.a" ]; then
+    reset_moved_cache "$HARNESS_BUILD" "$HARNESS_SRC"
     cmake -S "$HARNESS_SRC" -B "$HARNESS_BUILD" -G Ninja \
         -DCMAKE_TOOLCHAIN_FILE="$FEX_SRC/Data/CMake/toolchain_mingw.cmake" \
         -DMINGW_TRIPLE=aarch64-w64-mingw32 \
@@ -40,6 +54,7 @@ if [ -f "$FEX_BUILD/FEXCore/Source/libFEXCore.a" ]; then
     # docs/engineering/wow64-x64-guest-design.md). A shipping DLL rather than a
     # probe, but it links the same prebuilt FEX archives, so it builds where
     # they are. Its own project: it is a DLL with FEX's private CRT, not an exe.
+    reset_moved_cache "$HARNESS_BUILD/wowx64fex" "$REPO_ROOT/tools/fex/wowx64fex"
     cmake -S "$REPO_ROOT/tools/fex/wowx64fex" -B "$HARNESS_BUILD/wowx64fex" -G Ninja \
         -DCMAKE_TOOLCHAIN_FILE="$FEX_SRC/Data/CMake/toolchain_mingw.cmake" \
         -DMINGW_TRIPLE=aarch64-w64-mingw32 \
