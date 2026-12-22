@@ -53,7 +53,7 @@ lines user32_winetest.exe menu 16
 lines user32_winetest.exe monitor 130
 lines user32_winetest.exe scroll 12
 lines user32_winetest.exe text 36
-lines user32_winetest.exe winstation 13
+lines user32_winetest.exe winstation 4
 result activeds_winetest.exe activeds
 result credui_winetest.exe credui
 result hlink_winetest.exe browse_ctx
