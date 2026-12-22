@@ -5,6 +5,19 @@
 # msg, sysparams and win stay skipped in build.sh: they hung on 20261220-195317-kk5Kc4).
 # Per-subtest failure COUNTS for user32 class and wsprintf are graded every gate by
 # smoke:amd64's ladder (tools/conformance-baseline/amd64/wow64-winetest.txt).
+#
+# `crash` rows: subtests that die before printing their summary. Any other subtest that does so
+# fails the payload (payload.rs, grade_crashes). Remove a row when its subtest finishes. These
+# eight died in 20261221-080241-aX2uld and again in -174900-n5Aoet and -180739-Yet0Sh; what is
+# known of each: docs/product/vibeos-roadmap.md, "Eight 32-bit winetest subtests die".
+crash msrle32_winetest.exe msrle
+crash mstask_winetest.exe task_scheduler
+crash msxml3_winetest.exe domdoc
+crash msxml3_winetest.exe httpreq
+crash msxml3_winetest.exe schema
+crash msxml3_winetest.exe xmldoc
+crash oledlg_winetest.exe main
+crash user32_winetest.exe input
 result activeds_winetest.exe activeds
 result credui_winetest.exe credui
 result hlink_winetest.exe browse_ctx
