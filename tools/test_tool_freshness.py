@@ -8,9 +8,11 @@ stamped it with the new sources' key and published it to every worktree, one rul
 
 from __future__ import annotations
 
+import fcntl
 import json
 import os
 import subprocess
+import time
 from pathlib import Path
 
 import pytest
@@ -102,6 +104,30 @@ def test_a_launcher_rebuilds_sources_that_changed_without_a_newer_date(
     assert answer(tool) == "new"
     set_answer(repo, "old")
     assert answer(tool) == "old", "and back again, whether built or taken from a store"
+
+
+def test_launchers_sharing_a_target_dir_build_one_at_a_time(repo: Path) -> None:
+    """Each removes fingerprints there first, which cargo's own lock does not cover."""
+    held = repo / ".cache/vibeos-build/target.lock"
+    held.parent.mkdir(parents=True, exist_ok=True)
+    tools = [repo / "tools" / name for name in ("test-infra", "build-infra")]
+    with held.open("w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        waiting = [subprocess.Popen([t], stdout=subprocess.PIPE, text=True) for t in tools]
+        time.sleep(2)
+        assert [p.poll() for p in waiting] == [None, None]
+        assert not (repo / ".cache/vibeos-build/target/release").exists()
+    assert [p.communicate(timeout=120)[0].strip() for p in waiting] == ["old", "old"]
+
+
+@pytest.mark.parametrize("launcher", ["test-infra", "build-infra", "codegen"])
+def test_an_embedded_file_from_outside_the_crate_is_in_the_key(repo: Path, launcher: str) -> None:
+    lib = repo / "tools/vibeos-build/src/lib.rs"
+    lib.write_text('pub const ANSWER: &str = include_str!("../../gate-arches.txt");\n')
+    for arch in ("amd64", "arm64"):
+        (repo / "tools/gate-arches.txt").write_text(arch)
+        date_all_old(repo)
+        assert answer(repo / "tools" / launcher) == arch
 
 
 def broker(repo: Path) -> Path:

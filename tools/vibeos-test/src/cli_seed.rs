@@ -35,7 +35,11 @@ use std::{
 type Result<T> = std::result::Result<T, String>;
 const SCHEMA: &str = "vibeos-build-seed-v1";
 /// 2001-09-09. Older than any build, and not 0, which ninja reads as "missing".
-const OLD: Duration = Duration::from_secs(1_000_000_000);
+pub(crate) const OLD: Duration = Duration::from_secs(1_000_000_000);
+/// Written once a seed has dropped every cargo fingerprint, before it dates a source `OLD`.
+/// A tree with such dates and no marker was seeded by a tool that kept them, so cargo there
+/// may link old code: the cell cache records nothing from it (cell_cache.rs `record`).
+pub(crate) const FORGOTTEN: &str = ".cache/vibeos-seed/fingerprints-dropped";
 /// Files cells watch by mtime and no ninja edge makes; the build refreshes them by content.
 const STAMPS: [&str; 2] = [
     ".cache/vibeos-build/artifact-identity.json",
@@ -283,6 +287,22 @@ fn drop_cargo_fingerprints(root: &Path) -> Result<usize> {
     Ok(dropped)
 }
 
+/// Fingerprints go before any date moves: a seed that stops between the two must not leave
+/// 2001 dates beside old fingerprints. A cargo running after this compiles the lane's own
+/// sources, which dating does not change. Beside another build (`alone` false) no source is
+/// made older, so that build's fingerprints still tell the truth.
+fn forget_then_date(repo: &Path, commit: &str, alone: bool) -> Result<(usize, usize, usize)> {
+    let mut dropped = 0;
+    if alone {
+        dropped = drop_cargo_fingerprints(repo)?;
+        let marker = repo.join(FORGOTTEN);
+        at(&marker, fs::create_dir_all(marker.parent().unwrap()))?;
+        at(&marker, fs::write(&marker, format!("{commit}\n")))?;
+    }
+    let (dated, changed) = date_sources(repo, commit, alone)?;
+    Ok((dropped, dated, changed))
+}
+
 /// Publish this worktree's finished `arch` build. The caller holds the build dir's lock.
 pub fn publish(repo: &Path, arch: &str, root: &Path, store: &Path) -> Result<Value> {
     let commit = clean_commit(repo)?;
@@ -428,9 +448,7 @@ pub fn provision(repo: &Path, arch: &str, root: &Path, store: &Path) -> Result<V
         if json!(archives) != record["archives"] {
             return Err(format!("the snapshot has {} store archives, but only {archives} are still there", record["archives"]));
         }
-        let (dated, changed) = date_sources(repo, commit, alone)?;
-        // After the dates moved, so an interrupted seed cannot leave old dates beside them.
-        let fingerprints = drop_cargo_fingerprints(repo)?;
+        let (fingerprints, dated, changed) = forget_then_date(repo, commit, alone)?;
         Ok(json!({"fingerprint_dirs_dropped": fingerprints, "commit": commit, "trees": trees.len(), "archives": archives, "repointed": moved, "unchanged": dated, "changed": changed, "headers_only_discarded": light}))
     })();
     if made.is_err() {
@@ -769,6 +787,9 @@ mod tests {
     fn a_seeded_lane_keeps_no_cargo_fingerprint_of_its_own_and_links_are_not_followed() {
         let (tmp, a, b, seeds) = lanes();
         write(&a, "build-i386/rust-shared-0-target/release/.fingerprint/x-1/lib-x", "publisher");
+        let body = "sdk/lib/rust/target/body-storage-v1-i386-0123456789abcdef-3-rustlib/release";
+        write(&a, &format!("{body}/.fingerprint/rtl_diag-1/lib-rtl_diag"), "publisher");
+        write(&a, &format!("{body}/librtl_diag.a"), "archive");
         publish(&a, "i386", &seeds, &seeds.join("store")).unwrap();
         let own = ".cache/vibeos-lint/target/release";
         write(&b, &format!("{own}/.fingerprint/vibeos-lint-1/bin-vibeos-lint"), "before the merge");
@@ -777,8 +798,20 @@ mod tests {
         std::os::unix::fs::symlink(tmp.path().join("elsewhere"), b.join(".cache/link")).unwrap();
         let got = provision(&b, "i386", &seeds, &seeds.join("store")).unwrap();
         assert_eq!(got["fingerprint_dirs_dropped"], 1, "the snapshot brought none");
+        assert!(b.join(FORGOTTEN).is_file(), "the cell cache may record from here");
         assert!(!b.join(own).join(".fingerprint").exists() && b.join(own).join("vibeos-lint").exists());
+        assert!(b.join(body).join("librtl_diag.a").exists() && !b.join(body).join(".fingerprint").exists());
         assert!(tmp.path().join("elsewhere/release/.fingerprint/y").exists());
+    }
+
+    #[test]
+    fn a_seed_that_stops_while_dating_has_already_dropped_the_fingerprints() {
+        let (_tmp, _a, b, _seeds) = lanes();
+        write(&b, "t/release/.fingerprint/x-1/lib-x", "old");
+        let before = mtime(&b.join("src/a.c"));
+        assert!(forget_then_date(&b, "no-such-commit", true).is_err());
+        assert!(!b.join("t/release/.fingerprint").exists() && b.join(FORGOTTEN).is_file());
+        assert_eq!(mtime(&b.join("src/a.c")), before);
     }
 
     #[test]
@@ -788,7 +821,9 @@ mod tests {
         write(&b, "build-amd64/a.o", "object");
         let before = mtime(&b.join("src/a.c"));
         write(&b, "lib/c.c", "edited");
+        write(&b, ".cache/t/release/.fingerprint/x-1/lib-x", "its dates are still true");
         assert_eq!(provision(&b, "i386", &seeds, &seeds.join("store")).unwrap()["unchanged"], 0);
+        assert!(b.join(".cache/t/release/.fingerprint/x-1/lib-x").exists());
         assert_eq!(mtime(&b.join("src/a.c")), before);
         assert!(mtime(&b.join("lib/c.c")) > mtime(&b.join("build-i386/a.o")));
     }

@@ -7,7 +7,10 @@ source_key() {
     (
         cd "$repo"
         sha256sum rust-toolchain.toml tools/vibeos-build/Cargo.toml tools/vibeos-build/Cargo.lock
-        if [[ -f tools/host-jobs/src/build_policy.rs ]]; then sha256sum tools/host-jobs/src/build_policy.rs; fi
+        # What it embeds from outside its src.
+        for f in tools/host-jobs/src/build_policy.rs tools/gate-arches.txt; do
+            if [[ -f $f ]]; then sha256sum "$f"; fi
+        done
         rg --files -0 tools/vibeos-build/src | LC_ALL=C sort -z | xargs -0 -r sha256sum
     ) | sha256sum | cut -d ' ' -f 1
 }
@@ -26,6 +29,11 @@ if [[ ! -x "$cache/vibeos-build" || ! -f "$cache/source.sha256" || $(<"$cache/so
     toolchain=$(sed -n 's/^channel *= *"\([^"]*\)".*/\1/p' "$repo/rust-toolchain.toml")
     [[ -n "$toolchain" ]] || { echo "build-infra: missing pinned Rust channel" >&2; exit 2; }
     export RUSTUP_TOOLCHAIN="$toolchain"
+    # test-infra and build-infra share this target dir but not their provision locks. Cargo's
+    # own lock covers its build, not the removal below.
+    mkdir -p "$repo/.cache/vibeos-build"
+    exec {target_lock}>"$repo/.cache/vibeos-build/target.lock"
+    flock "$target_lock"
     # The source hash changed, so our own crates are rebuilt whatever their dates say: cargo
     # judges by date, and `build --seed` dates every unchanged source to 2001, so after a
     # merge and a seed it kept the OLD binary (cli_check.rs drop_own_fingerprints).

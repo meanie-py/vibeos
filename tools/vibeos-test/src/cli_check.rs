@@ -140,6 +140,7 @@ pub fn lint_fingerprint(repo: &Path) -> Result<String> {
         library.join("Cargo.toml"),
         library.join("Cargo.lock"),
         repo.join("tools/host-jobs/src/build_policy.rs"),
+        repo.join("tools/gate-arches.txt"),
     ];
     files.extend(walk(library.join("src"), true)?);
     files.extend(walk(codegen.join("src"), true)?);
@@ -1696,7 +1697,7 @@ mod tests {
         };
         let real = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         write("rust-toolchain.toml", &fs::read_to_string(real.join("rust-toolchain.toml")).unwrap());
-        for f in ["tools/host-jobs/src/build_policy.rs", "tools/rustconv/rustconv/conventions.py", "tools/vendor-grants.json", "tools/cargo_cell_gen.py"] {
+        for f in ["tools/gate-arches.txt", "tools/host-jobs/src/build_policy.rs", "tools/rustconv/rustconv/conventions.py", "tools/vendor-grants.json", "tools/cargo_cell_gen.py"] {
             write(f, "{}");
         }
         let head = |name: &str| format!("[package]\nname = \"{name}\"\nversion = \"0.1.0\"\nedition = \"2021\"\n[workspace]\n[dependencies]\n");

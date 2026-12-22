@@ -296,7 +296,17 @@ def test_bootstrap_failure_is_scanner_error(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize(
     "changed_input",
-    ["rust", "conventions", "grants", "engines", "codegen", "template", "build", "capacity"],
+    [
+        "rust",
+        "conventions",
+        "grants",
+        "engines",
+        "codegen",
+        "template",
+        "build",
+        "capacity",
+        "arches",
+    ],
 )
 def test_bootstrap_rejects_sources_changed_during_build(tmp_path, monkeypatch, changed_input):
     monkeypatch.setattr(rustlints.hostjobs, "ensure", lambda repo: Path("/fixture/host-jobs"))
@@ -317,6 +327,8 @@ def test_bootstrap_rejects_sources_changed_during_build(tmp_path, monkeypatch, c
     capacity = tmp_path / "tools/host-jobs/src/build_policy.rs"
     capacity.parent.mkdir(parents=True)
     capacity.write_text("pub const VERSION: u64 = 1;\n")
+    arches = tmp_path / "tools/gate-arches.txt"
+    arches.write_text("amd64\n")
     (tmp_path / "rust-toolchain.toml").write_text("[toolchain]\nchannel='stable'\n")
     conventions = tmp_path / "tools/rustconv/rustconv/conventions.py"
     conventions.parent.mkdir(parents=True)
@@ -351,6 +363,8 @@ def test_bootstrap_rejects_sources_changed_during_build(tmp_path, monkeypatch, c
                 (codegen / "src/lib.rs").write_text("pub fn changed() {}")
             elif changed_input == "capacity":
                 capacity.write_text("pub const VERSION: u64 = 2;\n")
+            elif changed_input == "arches":
+                arches.write_text("arm64\n")
             elif changed_input == "build":
                 (buildlib / "src/lib.rs").write_text("pub fn changed() {}")
             else:

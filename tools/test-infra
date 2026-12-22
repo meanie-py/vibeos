@@ -66,6 +66,11 @@ if [[ ! -x "$cache/vibeos-test" || ! -f "$cache/source.sha256" || $(<"$cache/sou
     toolchain=$(sed -n 's/^channel *= *"\([^"]*\)".*/\1/p' "$repo/rust-toolchain.toml")
     [[ -n "$toolchain" ]] || { echo "test-infra: missing pinned Rust channel" >&2; exit 2; }
     export RUSTUP_TOOLCHAIN="$toolchain" VIBEOS_SOURCE_KEY="$key"
+    # test-infra and build-infra share this target dir but not their provision locks. Cargo's
+    # own lock covers its build, not the removal below.
+    mkdir -p "$repo/.cache/vibeos-build"
+    exec {target_lock}>"$repo/.cache/vibeos-build/target.lock"
+    flock "$target_lock"
     # The source hash changed, so our own crates are rebuilt whatever their dates say: cargo
     # judges by date, and `build --seed` dates every unchanged source to 2001, so after a
     # merge and a seed it kept the OLD binary (cli_check.rs drop_own_fingerprints).

@@ -992,6 +992,17 @@ fn input_list(spec: &Spec, dep_text: &str, roots: &Roots, scope: &Scope) -> Vec<
 ///   an older file renamed into place). Ninja finishes the build's own producers first.
 const MTIME_SLACK: Duration = Duration::from_millis(20);
 
+/// Whether a source here carries a seed's 2001 date without the marker that the seed dropped
+/// cargo's fingerprints first. Cargo judges path crates by date, so such a tree can link a
+/// unit built from older sources, and recording it would serve that to every lane under the
+/// current sources' key (2026-12-21).
+fn seeded_with_old_fingerprints(list: &[String], roots: &Roots, scope: &Scope) -> bool {
+    !Path::new(&roots.canon).join(crate::cli_seed::FORGOTTEN).is_file()
+        && list.iter().map(|p| roots.expand(p)).filter(|p| !under(p, &scope.store)).any(|p| {
+            fs::metadata(p).and_then(|m| m.modified()).is_ok_and(|t| t == SystemTime::UNIX_EPOCH + crate::cli_seed::OLD)
+        })
+}
+
 fn record(spec: &Spec, cache: &Cache, roots: &Roots, scope: &Scope, action: &str, started: SystemTime) -> Result<String> {
     let dep_text = fs::read_to_string(&spec.depfile)?;
     let list = input_list(spec, &dep_text, roots, scope);
@@ -1000,6 +1011,10 @@ fn record(spec: &Spec, cache: &Cache, roots: &Roots, scope: &Scope, action: &str
     // An input written during the run may not be what the run read: don't record.
     if newest + MTIME_SLACK >= started {
         return Ok("miss, not recorded: an input changed during the build".into());
+    }
+    if seeded_with_old_fingerprints(&list, roots, scope) {
+        return Ok("miss, not recorded: this tree was seeded by a tool that kept old cargo \
+                   fingerprints, so cargo may have linked old code".into());
     }
     let mut blobs = vec![];
     for o in &spec.outs {
@@ -1271,6 +1286,23 @@ mod tests {
         }
         let off = BTreeMap::from([("VIBEOS_CELL_CACHE".to_string(), "0".to_string())]);
         assert!(!go(&f, &off).hit);
+    }
+
+    #[test]
+    fn a_tree_seeded_with_old_fingerprints_records_nothing() {
+        let f = fixture();
+        age(&f.root);
+        let body = fs::File::open(f.root.join("src/body.rs")).unwrap();
+        body.set_modified(SystemTime::UNIX_EPOCH + crate::cli_seed::OLD).unwrap();
+        let run = || serve(&f.spec, &f.cache, &roots(&f.root, None), &BTreeMap::new()).unwrap();
+        let o = run();
+        assert!(!o.hit && o.rc == 0 && o.note.contains("not recorded: this tree was seeded"), "{}", o.note);
+        let marker = f.root.join(crate::cli_seed::FORGOTTEN);
+        fs::create_dir_all(marker.parent().unwrap()).unwrap();
+        fs::write(marker, "x").unwrap();
+        let o = run();
+        assert!(!o.hit && o.note.contains("miss, recorded"), "{}", o.note);
+        assert!(run().hit);
     }
 
     #[test]

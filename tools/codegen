@@ -19,7 +19,7 @@ mkdir -p "$cache/bin"
 source_key() {
     (
         cd "$repo"
-        sha256sum rust-toolchain.toml tools/vendor-grants.json tests/compiler/ucrt-shapes.json \
+        sha256sum rust-toolchain.toml tools/vendor-grants.json tools/gate-arches.txt tests/compiler/ucrt-shapes.json \
             tests/wow64/real-inputs.json tools/host-jobs/src/build_policy.rs
         for crate in vibeos-codegen vibeos-build; do
             sha256sum "tools/$crate/Cargo.toml" "tools/$crate/Cargo.lock"

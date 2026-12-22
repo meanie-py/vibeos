@@ -185,6 +185,7 @@ def ensure(repo: Path) -> Path:
             build_library / "Cargo.toml",
             build_library / "Cargo.lock",
             repo / "tools/host-jobs/src/build_policy.rs",
+            repo / "tools/gate-arches.txt",
             *sorted(source_files(build_library / "src", "*")),
             *sorted(source_files(codegen / "src", "*")),
             repo / "rust-toolchain.toml",
