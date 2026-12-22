@@ -8,5 +8,8 @@ mod math {
     }
 }
 
+#[path = "../../cnt-rust/src/cabi/x87_nan.rs"]
+mod x87_nan;
+
 #[path = "../../cnt-rust/src/cabi/pow_win32.rs"]
 pub mod pow_win32;

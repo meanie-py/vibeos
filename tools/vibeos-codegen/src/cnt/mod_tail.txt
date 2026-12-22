@@ -16,6 +16,8 @@ mod math;
 pub use math::*;
 #[cfg(cnt_win32_pow)]
 mod pow_win32;
+#[cfg(any(cnt_win32_pow, all(target_arch = "x86", feature = "msvcrt-math")))]
+mod x87_nan;
 #[cfg(feature = "cabi")]
 mod strtod;
 #[cfg(feature = "cabi")]
