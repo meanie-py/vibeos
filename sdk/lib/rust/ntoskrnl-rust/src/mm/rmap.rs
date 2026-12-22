@@ -257,7 +257,14 @@ pub unsafe extern "system" fn MmPageOutPhysicalAddress(Page: PFN_NUMBER) -> NTST
             (*Segment).Locked = 1u8;
 
             Entry = MmGetPageEntrySectionSegment(Segment, core::ptr::addr_of_mut!(Offset));
-            if Entry != 0 && MM_IS_WAIT_PTE(Entry) {
+            // Divergence: the C unmaps a private page first, then finds there is no swap and
+            // maps it back. If the unmap freed the page table, mapping it back needs a page,
+            // in the thread that is meant to free them. So take the swap entry first, and
+            // leave the page mapped when there is none.
+            let waiting = Entry != 0 && MM_IS_WAIT_PTE(Entry);
+            let needs_swap = !waiting && Page != PFN_FROM_SSE(Entry) && MmGetSavedSwapEntryPage(Page as _) == 0;
+            let reserved: SWAPENTRY = if needs_swap { MmAllocSwapPage() } else { 0 };
+            if waiting || (needs_swap && reserved == 0) {
                 MmUnlockSectionSegment(Segment);
                 if Process != PsInitialSystemProcess as PEPROCESS {
                     KeDetachProcess();
@@ -294,30 +301,11 @@ pub unsafe extern "system" fn MmPageOutPhysicalAddress(Page: PFN_NUMBER) -> NTST
 
                 SwapEntry = MmGetSavedSwapEntryPage(Page as _);
 
-                if SwapEntry == 0 && Dirty != 0 {
-                    SwapEntry = MmAllocSwapPage();
-                    if SwapEntry == 0 {
-                        let Region = MmFindRegion(
-                            MA_GetStartingAddress(MemoryArea) as PVOID,
-                            core::ptr::addr_of_mut!((*MemoryArea).SectionData.RegionListHead),
-                            Address,
-                            core::ptr::null_mut(),
-                        );
-
-                        MmCreateVirtualMapping(Process, Address, (*Region).Protect, Page as _);
-                        MmInsertRmap(Page, Process, Address);
-                        MmSetDirtyPage(Process, Address);
-
-                        MmUnlockAddressSpace(AddressSpace);
-                        if Process != PsInitialSystemProcess as PEPROCESS {
-                            KeDetachProcess();
-                        }
-                        ExReleaseRundownProtection(core::ptr::addr_of_mut!(
-                            (*(Process as *mut _EPROCESS)).RundownProtect
-                        ));
-                        ObDereferenceObject(Process as PVOID);
-
-                        return STATUS_UNSUCCESSFUL;
+                if reserved != 0 {
+                    if Dirty != 0 {
+                        SwapEntry = reserved;
+                    } else {
+                        MmFreeSwapPage(reserved);
                     }
                 }
 

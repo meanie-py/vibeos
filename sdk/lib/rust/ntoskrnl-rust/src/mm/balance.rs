@@ -94,6 +94,16 @@ static mut MiBalancerDoneEvent: _KEVENT = unsafe { core::mem::zeroed() };
 static mut MiBalancerTimer: _KTIMER = unsafe { core::mem::zeroed() };
 
 static mut PageOutThreadActive: LONG = 0;
+/// The balancer's own thread object, so it can tell that it is the one asking for pages.
+static BALANCER_THREAD: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
+
+/// Lets other threads run for two clock ticks. A relative wait under one tick has stalled
+/// amd64 for seconds.
+unsafe fn yield_two_ticks() {
+    let mut interval: LARGE_INTEGER = core::mem::zeroed();
+    interval.QuadPart = -2 * i64::from(crate::ke::clock::KeMaximumIncrement);
+    KeDelayExecutionThread(0i8, 0u8, core::ptr::addr_of_mut!(interval));
+}
 
 // CODE_SEG("INIT")
 #[no_mangle]
@@ -354,6 +364,17 @@ pub unsafe extern "system" fn MmRebalanceMemoryConsumers() {
 
 #[no_mangle]
 pub unsafe extern "system" fn MmRebalanceMemoryConsumersAndWait() {
+    // Divergence: the balancer itself can fault for a page table page while it trims, and
+    // no pass ends while it waits for one to end. Give the others time to free a page; the
+    // caller retries.
+    if PsGetCurrentThread() as usize == BALANCER_THREAD.load(core::sync::atomic::Ordering::Relaxed) {
+        mm_guard_trip!(
+            "balance.MmRebalanceMemoryConsumersAndWait balancer-needs-a-page", 4,
+            "available" => MmAvailablePages,
+        );
+        yield_two_ticks();
+        return;
+    }
     KeResetEvent(core::ptr::addr_of_mut!(MiBalancerDoneEvent) as *mut _);
     MmRebalanceMemoryConsumers();
     KeWaitForSingleObject(
@@ -407,6 +428,7 @@ unsafe extern "system" fn MiBalancerThread(_Unused: PVOID) {
 }
 
 unsafe fn MiBalancerThreadInner() {
+    BALANCER_THREAD.store(PsGetCurrentThread() as usize, core::sync::atomic::Ordering::Relaxed);
     let mut wait_objects: [PVOID; 2] = [
         core::ptr::addr_of_mut!(MiBalancerEvent) as PVOID,
         core::ptr::addr_of_mut!(MiBalancerTimer) as PVOID,
