@@ -1587,6 +1587,28 @@ unsafe extern "C" fn Wow64pCopyEnvironment32(Upp32: *mut WOW64_RTL_USER_PROCESS_
 /// MAX_PATH WCHARs, the room RtlCreateProcessParameters gives CurrentDirectory.
 const CURDIR_BUFFER_BYTES: USHORT = 260 * 2;
 
+/// The least that the 32-bit process parameters get.
+const PARAMS32_MIN_BYTES: SIZE_T = 0x2000;
+
+/// The arena space of a string of `Length` bytes: its NUL, then rounded up to a ULONG, as
+/// Wow64pCopyUstr32 advances.
+const fn ustr32_room(Length: USHORT) -> SIZE_T {
+    (Length as SIZE_T + 2 + 3) & !3
+}
+
+/// Bytes for the 32-bit process parameters and the strings copied in after them, given the
+/// strings' lengths. A command line alone can be 64 KB.
+fn params32_bytes(Lengths: [USHORT; 6]) -> SIZE_T {
+    let Fixed = core::mem::size_of::<WOW64_RTL_USER_PROCESS_PARAMETERS32>() as SIZE_T + 3;
+    let Strings: SIZE_T = Lengths.into_iter().map(ustr32_room).sum();
+    /* The current directory may grow to its full buffer, and an empty DllPath gets a default. */
+    let Size = Fixed + Strings + CURDIR_BUFFER_BYTES as SIZE_T + DEFAULT_DLL_PATH_ROOM;
+    Size.max(PARAMS32_MIN_BYTES)
+}
+
+/// The default DllPath, 40 WCHARs with its NUL.
+const DEFAULT_DLL_PATH_ROOM: SIZE_T = 40 * 2;
+
 unsafe extern "C" fn Wow64pBuildProcessParams32(mut Peb32: ULONG_PTR) {
     let mut Peb64: PBYTE = (NtCurrentTeb() as PBYTE).offset(0 as isize);
     let mut Upp64: PBYTE = core::ptr::null_mut::<BYTE>();
@@ -1594,7 +1616,6 @@ unsafe extern "C" fn Wow64pBuildProcessParams32(mut Peb32: ULONG_PTR) {
         core::ptr::null_mut::<WOW64_RTL_USER_PROCESS_PARAMETERS32>();
     let mut Arena: PBYTE = core::ptr::null_mut::<BYTE>();
     let mut Block: PBYTE = core::ptr::null_mut::<BYTE>();
-    let mut Size: SIZE_T = 0x2000 as SIZE_T;
 
     Peb64 = *((NtCurrentTeb() as PBYTE).offset(0x60 as isize) as *mut PBYTE);
     Upp64 = *(Peb64.offset(PEB64_PROCESS_PARAMETERS_OFF as isize) as *mut PBYTE);
@@ -1606,6 +1627,17 @@ unsafe extern "C" fn Wow64pBuildProcessParams32(mut Peb32: ULONG_PTR) {
         return;
     }
 
+    let Size: SIZE_T = params32_bytes(
+        [
+            UPP64_CURDIR_OFF,
+            UPP64_DLLPATH_OFF,
+            UPP64_IMAGEPATHNAME_OFF,
+            UPP64_COMMANDLINE_OFF,
+            UPP64_WINDOWTITLE_OFF,
+            UPP64_DESKTOPINFO_OFF,
+        ]
+        .map(|Offset| *(Upp64.add(Offset as usize) as *const USHORT)),
+    );
     Block = Wow64pAllocBelow2G(
         Size,
         PAGE_READWRITE as ULONG,

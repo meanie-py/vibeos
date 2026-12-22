@@ -991,7 +991,6 @@ Not covered: a body that does only part of the work, and calls the Rust dropped.
 
 | Missing | What the C does | Owner |
 |---|---|---|
-| `MmFreeDriverInitialization` (sysldr.rs) | frees a driver's discardable pages after DriverEntry; `IopInitializeDriverModule` already calls it | conformance |
 | `MiFindInitializationCode` (sysldr.rs) | frees the INIT sections of the kernel, HAL and boot drivers when the zero-page thread starts | conformance |
 | `MiReloadBootLoadedDrivers`, `MiUpdateThunks` (sysldr.rs) | moves boot-loaded drivers out of loader memory into system PTEs and repoints their imports | conformance |
 | `MiLocateKernelSections`, `MmMakeKernelResourceSectionWritable`, `MmChangeKernelResourceSectionProtection` (sysldr.rs) | records the kernel's section ranges; makes its `.rsrc` writable for the bugcheck text | rpi-bringup |
@@ -1448,17 +1447,17 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   - `oledlg main`: jumps to 0x7990, which looks like an import that was never bound.
 
   *In 64-bit programs too:*
-  - `msxml3 schema`: our own assertion, `msxml3-rust/src/msxml3/schema.rs` `link_datatypes`. It
-    compares two addresses of `external_entity_loader`, and Rust does not promise a function one
-    address.
+  - `msxml3 schema`: our own assertion in `link_datatypes`: the entity loader that `schemasInit`
+    sets was not set. `DllMain` had lost its `#[no_mangle]` on 2026-12-11 (`51236f6208e`), so
+    the DLL ran with none of its initialisation. The attribute is back; not run yet.
   - `msxml3 domdoc`: NULL read in the test, just after `$not$ end()` fails with 0x80004005.
   - `msxml3 httpreq`: NULL read in the test, just after an unexpected 0x800c0008.
   - `msxml3 xmldoc`: NULL+8 read inside a DLL (eip 704797a1, module not identified).
   - `mstask task_scheduler`: CTaskScheduler is not registered (0x80040154); the test uses the NULL.
   - `user32 input`: access violation, exit status 0xff; the log does not show where.
 
-  **Owner:** unassigned. **Plan:** this entry. **Next:** `schema` (drop or replace the address
-  comparison), then the two WoW64-only ones. **Done when:** all eight print their summary line and
+  **Owner:** unassigned. **Plan:** this entry. **Next:** rerun the four msxml3
+  ones with its `DllMain` running, then the two WoW64-only ones. **Done when:** all eight print their summary line and
   their `crash` rows are gone.
 
 - **RPC server routines that fault while holding a lock leave it held (OPEN, filed 2026-12-21 by
@@ -1627,6 +1626,15 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   reviewed change. Diff a regen into `OUT_CRATE_DIR`, and check the C++ class layouts against
   the crate's own CHString/Provider before replacing the island.
   **Owner:** none. **Plan:** this entry. **Next:** regenerate framedyn's island into `OUT_CRATE_DIR` and diff it against the committed one. **Done when:** a fresh regeneration matches the committed island on all three arches.
+- **i386 msvcrt.dll's `pow` and `fmod` follow C99 where 32-bit Windows' do not (OPEN, found
+  2026-12-21 by msvcrt-homebrew).** Measured on Windows 11 (26300.9457, `tools/payloads/ntpow/winprobe.c`):
+  32-bit msvcrt's `pow` equals its ntdll's on every row, so `pow(NaN, 0)`, `pow(1, NaN)` and
+  `pow(±1, -inf)` are NaN, and `fmod(finite, ±inf)` is NaN. Ours return 1, 1, 1 and the dividend,
+  as ucrtbase does on both systems. ntdll's `pow` is fixed (`pow_win32.rs`). 64-bit msvcrt was
+  not measured.
+  **Owner:** msvcrt-homebrew. **Plan:** this entry. **Next:** probe 64-bit msvcrt the same way, then
+  give i386 msvcrt.dll the `pow_win32.rs` contract plus its errno/matherr reporting.
+  **Done when:** the `ntpow` payload grades msvcrt.dll's `pow` and `fmod` against Windows and passes.
 - **shlobj.h declares every shobjidl interface and shtypes type at pack 1 (OPEN, owed, no lane
   yet; found 2026-12-18 by msvcrt-homebrew for conformance).** `sdk/include/psdk/shlobj.h:39`
   opens `<pshpack1.h>` and only then includes `<shtypes.h>` and `<shobjidl.h>` (Wine does the
@@ -3654,14 +3662,21 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   --ignore-quarantine`, which implies `--no-quarantine`) exist so that reproducing a
   quarantined wedge does not mean hand-editing the file that records it.
 
-- **`user32 edit` in the wow64-wine lane: a paste sometimes comes back empty (OPEN, rare).**
-  `edit.c:3285: Unexpected len 0 in edit`, one failure per bad run, and it fails the lane because
-  `edit` is on the ratchet. 1 of the 19 runs since 2026-12-21 08:02 (20261222-002648-nnpThx);
-  all four gate lanes kept from the evening before had it, cause of the change unknown. The test
-  already retries WM_PASTE. Not diagnosed. EDIT_WM_Paste (user32-rust controls/edit.rs) ignores
-  whether OpenClipboard succeeded, like the C, so another process holding the clipboard would look
-  like this. **Next:** print OpenClipboard's result and the holder there, then repeat the subtest.
-  Failing logs: `~/vibeos-rust-staging/research/user32-edit-paste/`. **Owner:** fex.
+- **`user32 edit` in the wow64-wine lane: a paste sometimes came back empty (FIXED 2026-12-22).**
+  `edit.c:3265/3285/3288: Unexpected len 0 in edit`. The clipboard behaved correctly: winlogon's
+  tour of stock i386 applets ran beside the suites, and its clipbrd.exe reopens the clipboard after
+  every change, so WM_PASTE's OpenClipboard was refused on all three of the test's tries. With the
+  tour, 40 runs of `edit` failed 6 checks and had 316 opens refused (20261222-021650-pI0KQX,
+  -022741-b3Ym9U); with `quiet: true` in the payload, 40 runs failed none and had none refused
+  (-025105-6i1QHo, -025539-wllTZY). The tour still runs in plain smokes, and `--payload constorm`
+  covers the csrss console hang that these busy boots used to hit by accident.
+- **`user32 menu` in the wow64-wine lane sometimes hits the 120 s limit (OPEN, 2026-12-22).**
+  Killed there in 20261221-171605-fL059M and 20261221-194426-v0OJPD. It finished in every run where
+  it came before `input` (7-14 failures) and, with `wow64-csr-trace` cutting the LPC log, in three
+  after it (11-12). With `quiet: true` it finished in both runs that got that far (16 failures,
+  20261222-030924-WEKSqE, -032033-HEdgeU). So load is the likely cause: the LPC trace, or winlogon's
+  applet tour. Which one is not shown, and no run was on a quiet host. **Owner:** fex. **Next:** if
+  it times out again with both gone, run it alone on a quiet host.
 - **ONE-vCPU STARVATION: new processes start up to 98 s late (2026-12-21, OPEN).** With six
   processes looping AllocConsole/FreeConsole at `--smp 1` (`--payload constorm`), later ones do
   not reach their first line for 20-98 s, and the parent's own 20 s timer fires as late. Those

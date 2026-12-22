@@ -23,21 +23,25 @@ impl Rule for MinmaxNarrowing {
     }
     fn run(&self, corpus: &Corpus) -> Result<Vec<String>, String> {
         let files: Vec<_> = corpus.rust_files().collect();
-        let masked: Vec<String> = files.iter().map(|f| mask(&f.text)).collect();
         let crates: Vec<PathBuf> = files.iter().map(|f| crate_of(&corpus.root, &f.path)).collect();
         let mut global = Fields::new();
         let mut by_crate: BTreeMap<&PathBuf, Fields> = BTreeMap::new();
-        let mut by_file = Vec::new();
-        for (text, krate) in masked.iter().zip(&crates) {
-            let mut own = Fields::new();
-            collect_fields(text, &mut own);
-            collect_fields(text, &mut global);
-            collect_fields(text, by_crate.entry(krate).or_default());
-            by_file.push(own);
+        // Every file's fields count, but only one with a min/max call is scanned. Keeping the
+        // masked copy of all the others held a second copy of the whole tree (1 GiB).
+        let mut calls = Vec::new();
+        for (file, krate) in files.iter().zip(&crates) {
+            let text = mask(&file.text);
+            collect_fields(&text, &mut global);
+            collect_fields(&text, by_crate.entry(krate).or_default());
+            if CALL.is_match(&text) {
+                let mut own = Fields::new();
+                collect_fields(&text, &mut own);
+                calls.push((file, krate, text, own));
+            }
         }
         let mut out = Vec::new();
-        for (i, (file, text)) in files.iter().zip(&masked).enumerate() {
-            let scopes = [&by_file[i], &by_crate[&crates[i]], &global];
+        for (file, krate, text, own) in &calls {
+            let scopes = [own, &by_crate[krate], &global];
             for (line, what) in scan_text(&file.text, text, &scopes) {
                 out.push(format!("{}:{line}: minmax-narrowing {what}", file.path.display()));
             }

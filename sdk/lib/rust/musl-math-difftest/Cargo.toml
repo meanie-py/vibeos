@@ -8,6 +8,9 @@ version = "0.1.0"
 edition = "2021"
 publish = false
 
+[package.metadata.difftest]
+i686 = true
+
 [dependencies]
 musl-math = { path = "../musl-math" }
 

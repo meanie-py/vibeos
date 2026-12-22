@@ -68,6 +68,7 @@ mod loader_asm;
 pub mod ffi;
 pub mod frldr;
 pub mod peloader;
+mod strsafe;
 
 // freeldr.c — top-level entry-point translation unit. Contains BootMain
 // (called from arch/*/multiboot.S asm), LoadRosload, LaunchSecondStage-

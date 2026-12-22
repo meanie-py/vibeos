@@ -8,6 +8,11 @@ fn main() {
     let mut b = cc::Build::new();
     b.include(r.join("shim")).include(&r).opt_level(2).flag("-ffp-contract=off").flag("-fno-builtin");
     b.define("hidden", Some(""));
+    // i686: gcc defaults to x87, whose extended intermediates round twice; the Rust side is
+    // SSE2 there. Same arithmetic on both sides, or every other row differs in the last bit.
+    if std::env::var("CARGO_CFG_TARGET_ARCH").as_deref() == Ok("x86") {
+        b.flag("-msse2").flag("-mfpmath=sse");
+    }
     for n in ["exp", "exp2", "log", "log2", "pow", "expf", "exp2f", "logf", "log2f", "powf"] {
         b.define(n, Some(format!("musl_{n}").as_str()));
     }

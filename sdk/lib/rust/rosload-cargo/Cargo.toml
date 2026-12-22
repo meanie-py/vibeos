@@ -6,8 +6,7 @@
 # this crate drives the *final* `rosload.exe` link from cargo instead of
 # cmake. Like the other -cargo PoCs it REUSES the cmake-built artifacts
 # (run `ninja rosload` in build-<arch>/ first):
-#   - prebuilt objects compiled into rosload.dir: strsafe_shim.c.obj
-#     (variadic RtlStringCb* shim Rust stable can't host), cmboot.c.obj
+#   - prebuilt objects compiled into rosload.dir: cmboot.c.obj
 #     (ntoskrnl/config/cmboot.c), and the per-arch asm (i386 drvmap_gcc.obj
 #     + linux.S.obj; amd64 misc.S.obj + linux.S.obj);
 #   - `libfreeldr_rust_rosload.a` (cmake-built `--features rosload`, the

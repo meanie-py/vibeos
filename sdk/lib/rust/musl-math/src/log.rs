@@ -12,7 +12,7 @@ pub fn log(x: f64) -> (f64, MathErr) {
     let mut ix = asuint64(x);
     let top = (ix >> 48) as u32;
     let lo_b = asuint64(1.0 - p2(-4));
-    let hi_b = asuint64(1.0 + f64::from_bits(0x3fb0_9000_0000_0000)); // 1 + 0x1.09p-4
+    let hi_b = asuint64(1.0 + crate::asdouble(0x3fb0_9000_0000_0000)); // 1 + 0x1.09p-4
     if ix.wrapping_sub(lo_b) < hi_b.wrapping_sub(lo_b) {
         // Close to 1.0.
         if ix == asuint64(1.0) {
