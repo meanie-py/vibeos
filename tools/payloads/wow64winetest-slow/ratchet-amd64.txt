@@ -6,17 +6,24 @@
 # subtests, not alone), 122132-4q9QDk, 123304-JUEgMB (one CPU) and 124716-mioIgF. Native i386 has
 # the same sysparams and win, and 816 for msg (20261222-122501-TFR3cr). Again on d413efe7f55:
 # 842, 652 and 168 in both 134852-XLd6nH and 135709-Ja0PCS.
-lines user32_winetest.exe msg 840
-# msg's other failures come and go, by check: a mouse-hover test fails in one of two places (4
-# lines each), and four more checks fail alone. Without them all these boots have 840.
-may user32_winetest.exe msg msg.c:11258 1
+lines user32_winetest.exe msg 839
+# msg's other failures come and go, by check. The first six rows are one mouse-hover test,
+# which loses its message in some runs; 15036 also fails once in every run, so its row is 2 and
+# is left out of the 839. The last three are one test that gives another thread 100 ms, seen once,
+# on a busy host (gate 20261222-145912-IrmVU1).
 may user32_winetest.exe msg msg.c:15022 1
 may user32_winetest.exe msg msg.c:15024 3
+may user32_winetest.exe msg msg.c:15036 2
+may user32_winetest.exe msg msg.c:15038 3
 may user32_winetest.exe msg msg.c:15044 1
 may user32_winetest.exe msg msg.c:15046 3
+may user32_winetest.exe msg msg.c:11258 1
 may user32_winetest.exe msg msg.c:20371 1
 may user32_winetest.exe msg msg.c:20376 1
 may user32_winetest.exe msg msg.c:20569 1
+may user32_winetest.exe msg msg.c:20264 1
+may user32_winetest.exe msg msg.c:20270 1
+may user32_winetest.exe msg msg.c:20279 1
 lines user32_winetest.exe sysparams 651-652
 lines user32_winetest.exe win 168-170
 # The least each must run: msg ran 29632 to 29656 checks and win 61219 to 61224.
