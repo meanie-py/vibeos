@@ -172,6 +172,11 @@ static void test_math_errors(void)
         {"pow", INFINITY, 0, -1, -1},
         {"pow", INFINITY, 1, -1, -1},
         {"pow", INFINITY, 2, -1, -1},
+        /* Not Wine's: the UCRT's domain errors, as crtpow-difftest grades them on the host. */
+        {"fmod", 1, 0, EDOM, _DOMAIN},
+        {"fmod", INFINITY, 1, EDOM, _DOMAIN},
+        {"fmod", 5, 3, -1, -1},
+        {"fmod", 5, INFINITY, -1, -1},
     };
     const struct {
         char func[16];
