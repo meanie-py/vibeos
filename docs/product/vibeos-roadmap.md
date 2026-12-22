@@ -1452,6 +1452,17 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   **Owner:** unassigned. **Plan:** this entry. **Next:** the two WoW64-only ones. **Done when:**
   all three print their summary line and their `crash` rows are gone.
 
+- **win32k keeps no reference on the input desktop (OPEN, from reading the code, filed 2026-12-22
+  by rpi-bringup).** `NtUserSwitchDesktop` stores the desktop in `gpdeskInputDesktop` and in the
+  window station's `ActiveDesktop`, then drops its reference. If the process that owns the input
+  desktop is killed before it switches back, as a timed-out `user32 input` is, the object can be
+  freed while win32k still uses both pointers. No crash has been traced to it. Not known: whether
+  a desktop is freed at all once its last handle closes. fgswitch's "deleted" case passed under
+  `SPECIALPOOL=*` with the queue's link to the deleted desktop left in place, which suggests not.
+  **Owner:** rpi-bringup. **Plan:** this entry. **Next:** print in `IntDesktopObjectDelete`, kill
+  the owner of the input desktop, and see whether it runs. **Done when:** the switch holds a
+  reference, and a test that kills the owner passes under special pool.
+
 - **RPC server routines that fault while holding a lock leave it held (OPEN, filed 2026-12-21 by
   rpi-bringup).** rpcrt4 catches a server routine's exception and answers with a fault packet, so
   the process lives on, but the routine's frames are abandoned without running Drop or any
