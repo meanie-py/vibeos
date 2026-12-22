@@ -53,7 +53,6 @@ fn main() {
     link
         .rust_staticlib("acpi-rust")
         .rust_user_target()
-        .c_from_compile_db("acpi_shims", &["drivers/bus/acpi/acpi_printf_shim.c"])
         .rc("drivers/bus/acpi/acpi.rc", rc_includes, rc_flags, rc_defines)
         .import_lib("ntoskrnl/ntoskrnl.spec", "ntoskrnl.exe", "ntoskrnl")
         .import_lib("hal/hal.spec", "hal.dll", "hal")

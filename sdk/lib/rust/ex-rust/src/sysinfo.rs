@@ -408,7 +408,7 @@ const fn field_offset_system_numa_information_active_mask() -> usize {
 }
 
 // CONTAINING_RECORD style helper for LDR_DATA_TABLE_ENTRY whose first field is InLoadOrderLinks
-unsafe fn ldr_entry_from_links(links: *mut LIST_ENTRY) -> PLDR_DATA_TABLE_ENTRY {
+fn ldr_entry_from_links(links: *mut LIST_ENTRY) -> PLDR_DATA_TABLE_ENTRY {
     // InLoadOrderLinks is the first member of _LDR_DATA_TABLE_ENTRY, so cast directly.
     links as PLDR_DATA_TABLE_ENTRY
 }
@@ -1438,12 +1438,12 @@ extern "C" fn QSI_SystemPathInformation(_Buffer: PVOID, _Size: ULONG, _ReqSize: 
 }
 
 
-// Class 5 — full process+thread enumeration. Walks PsGetNextProcess(), per-process
+// Class 5 and class 57 (extended thread records) — full process+thread enumeration. Walks PsGetNextProcess(), per-process
 // walks Pcb.ThreadListHead. Original C body is wrapped in _SEH2_TRY/_SEH2_EXCEPT
 // (caller-supplied buffer); under DUMMY_PSEH the handler is dead so we omit it.
-unsafe extern "C" fn QSI_SystemProcessInformation(Buffer: PVOID, Size: ULONG, ReqSize: *mut ULONG) -> NTSTATUS {
+unsafe extern "C" fn QSI_SystemProcessInformation<const EXTENDED: bool>(Buffer: PVOID, Size: ULONG, ReqSize: *mut ULONG) -> NTSTATUS {
     with_token::<BelowDispatch, _>(|mut run| {
-        query_process_information(&mut run, Buffer, Size, ReqSize)
+        query_process_information(&mut run, Buffer, Size, ReqSize, EXTENDED)
     })
 }
 
@@ -1452,9 +1452,14 @@ unsafe fn query_process_information(
     Buffer: PVOID,
     Size: ULONG,
     ReqSize: *mut ULONG,
+    extended: bool,
 ) -> NTSTATUS {
     let proc_size = core::mem::size_of::<_SYSTEM_PROCESS_INFORMATION>() as ULONG;
-    let thread_size = core::mem::size_of::<_SYSTEM_THREAD_INFORMATION>() as ULONG;
+    let thread_size = if extended {
+        core::mem::size_of::<ntkrnl_sys::ddk::_SYSTEM_EXTENDED_THREAD_INFORMATION>()
+    } else {
+        core::mem::size_of::<_SYSTEM_THREAD_INFORMATION>()
+    } as ULONG;
 
     *ReqSize = proc_size;
     let mut Overflow: BOOLEAN = (Size < proc_size) as BOOLEAN;
@@ -1611,7 +1616,20 @@ unsafe fn query_process_information(
                     (*ThreadInfo).ThreadState = kthread_state(CurrentThread) as ULONG;
                     (*ThreadInfo).WaitReason = (*CurrentThread).Tcb.WaitReason as ULONG;
 
-                    ThreadInfo = ThreadInfo.add(1);
+                    if extended {
+                        // The extended record begins with the plain one.
+                        let info = ThreadInfo as *mut ntkrnl_sys::ddk::_SYSTEM_EXTENDED_THREAD_INFORMATION;
+                        (*info).StackBase = (*CurrentThread).Tcb.StackBase as PVOID;
+                        (*info).StackLimit = (*CurrentThread).Tcb.StackLimit as PVOID;
+                        (*info).Win32StartAddress = if (*CurrentThread).Win32StartAddress.is_null() {
+                            ethread_start_address(CurrentThread)
+                        } else {
+                            (*CurrentThread).Win32StartAddress
+                        };
+                        (*info).TebBase = (*CurrentThread).Tcb.Teb as PVOID;
+                    }
+
+                    ThreadInfo = (ThreadInfo as *mut u8).add(thread_size as usize) as PSYSTEM_THREAD_INFORMATION;
                     entry = (*entry).Flink;
                 }
 
@@ -2593,13 +2611,16 @@ extern "C" fn QSI_SystemPrefetcherInformation(_Buffer: PVOID, _Size: ULONG, _Req
 }
 
 // Class 57
-extern "C" fn QSI_SystemExtendedProcessInformation(_Buffer: PVOID, _Size: ULONG, _ReqSize: *mut ULONG) -> NTSTATUS {
-    STATUS_NOT_IMPLEMENTED
-}
+// QSI_SystemProcessInformation::<true>
 
 // Class 58
-extern "C" fn QSI_SystemRecommendedSharedDataAlignment(_Buffer: PVOID, _Size: ULONG, _ReqSize: *mut ULONG) -> NTSTATUS {
-    STATUS_NOT_IMPLEMENTED
+unsafe extern "C" fn QSI_SystemRecommendedSharedDataAlignment(Buffer: PVOID, Size: ULONG, ReqSize: *mut ULONG) -> NTSTATUS {
+    *ReqSize = core::mem::size_of::<ULONG>() as ULONG;
+    if Size < *ReqSize {
+        return STATUS_INFO_LENGTH_MISMATCH;
+    }
+    core::ptr::write_unaligned(Buffer as *mut ULONG, ntkrnl_sys::ddk::KeGetRecommendedSharedDataAlignment());
+    STATUS_SUCCESS
 }
 
 // Class 60
@@ -2881,7 +2902,7 @@ static CALL_QS: [QssiCalls; MAX_SYSTEM_INFO_CLASS as usize] = {
     t[2] = si_qx(QSI_SystemPerformanceInformation);
     t[3] = si_qx(QSI_SystemTimeOfDayInformation);
     t[4] = si_qx(QSI_SystemPathInformation);
-    t[5] = si_qx(QSI_SystemProcessInformation);
+    t[5] = si_qx(QSI_SystemProcessInformation::<false>);
     t[6] = si_qx(QSI_SystemCallCountInformation);
     t[7] = si_qx(QSI_SystemDeviceInformation);
     t[8] = si_qx(QSI_SystemProcessorPerformanceInformation);
@@ -2933,7 +2954,7 @@ static CALL_QS: [QssiCalls; MAX_SYSTEM_INFO_CLASS as usize] = {
     t[54] = si_xs(SSI_SystemLoadGdiDriverInSystemSpace);
     t[55] = si_qx(QSI_SystemNumaProcessorMap);
     t[56] = si_qx(QSI_SystemPrefetcherInformation);
-    t[57] = si_qx(QSI_SystemExtendedProcessInformation);
+    t[57] = si_qx(QSI_SystemProcessInformation::<true>);
     t[58] = si_qx(QSI_SystemRecommendedSharedDataAlignment);
     t[60] = si_qx(QSI_SystemNumaAvailableMemory);
     t[64] = si_qx(QSI_SystemExtendedHandleInformation);
@@ -2988,14 +3009,14 @@ unsafe fn query_through_bounce(
     let _guard = ntkrnl_sys::probe::PoolAllocGuard::new(kbuf, TAG_QSI_BOUNCE);
     ntkrnl_sys::probe::safe_copy_raw(kbuf, user_buffer, length as usize)?;
     let status = query(kbuf, length, req_size);
-    if class == SystemProcessInformation {
+    if matches!(class, SystemProcessInformation | SystemExtendedProcessInformation) {
         rebase_process_image_names(kbuf, user_buffer, length);
     }
     ntkrnl_sys::probe::safe_copy_raw(user_buffer, kbuf, length as usize)?;
     Ok(status)
 }
 
-/// SystemProcessInformation is the one class that stores a pointer INTO the buffer
+/// The two process lists (classes 5 and 57) are the only classes that store a pointer INTO the buffer
 /// (`ImageName.Buffer` points at the name it appends after each entry), so a bounced
 /// query has to move those pointers from the pool copy to the caller's buffer.
 unsafe fn rebase_process_image_names(kbuf: PVOID, user_buffer: PVOID, length: ULONG) {

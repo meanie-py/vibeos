@@ -484,7 +484,8 @@ static DWORD WINAPI pump(LPVOID param)
 
 /*
  * Run `<suite> [arg]` with stdout+stderr piped, bounded by a timeout.
- * Returns the exit code, or -1 if it could not start, or -2 on timeout.
+ * Returns the exit code, or -1 if it could not start, -2 on timeout, or -3 if it exited 0
+ * but a process it left behind held its output pipe.
  * With ctx->Capture set, output is parsed for subtest names instead of echoed.
  */
 /* The children's working directory: bindir, unless bin\apitest-cwd.txt names
@@ -563,6 +564,8 @@ static int run_child(const char *bindir, const char *suite, const char *arg,
     STARTUPINFOA si;
     PROCESS_INFORMATION pi;
     HANDLE rd = NULL, wr = NULL, nul = INVALID_HANDLE_VALUE, thread = NULL;
+    struct pump_ctx *own;
+    BOOL pumped = TRUE, orphan = FALSE;
     DWORD wait, code = 0, start = GetTickCount();
 
     _snprintf(exepath, sizeof(exepath), "%s\\%s", bindir, suite);
@@ -668,8 +671,14 @@ static int run_child(const char *bindir, const char *suite, const char *arg,
         CloseHandle(nul);
     emit("[APITEST-SWEEP] closed  %s\n", suite);
 
-    ctx->Read = rd;
-    thread = CreateThread(NULL, 0, pump, ctx, 0, NULL);
+    /* The pump works on its own copy: abandoned below, it outlives this call. */
+    own = (struct pump_ctx *)HeapAlloc(GetProcessHeap(), 0, sizeof(*own));
+    if (own)
+    {
+        *own = *ctx;
+        own->Read = rd;
+        thread = CreateThread(NULL, 0, pump, own, 0, NULL);
+    }
 
     emit("[APITEST-SWEEP] waiting %s (%lums)\n", suite, (unsigned long)timeout_ms);
     {
@@ -700,18 +709,46 @@ static int run_child(const char *bindir, const char *suite, const char *arg,
 
     g_child_ms = GetTickCount() - start;
 
-    /* Killing the child closes its write end, so the pump now hits EOF. Bound
-     * the join anyway: a grandchild that inherited the handle keeps it open. */
-    if (thread)
+    /* The child's exit closes its write end, so the pump now hits EOF -- unless a process
+     * the child left behind inherited that end. Name it, then kill it so the pipe closes. */
+    if (thread && WaitForSingleObject(thread, 15000) == WAIT_TIMEOUT)
     {
-        WaitForSingleObject(thread, 15000);
-        CloseHandle(thread);
+        emit("[APITEST-SWEEP] ORPHAN %s pid=%lu exited, but a process it left holds its output pipe\n",
+             suite, (unsigned long)pi.dwProcessId);
+        dump_tree(pi.dwProcessId, 1);
+        orphan = TRUE;
+        pumped = WaitForSingleObject(thread, 10000) != WAIT_TIMEOUT;
     }
-    CloseHandle(rd);
+    if (thread)
+        CloseHandle(thread);
+    /* NEVER close `rd` under a pending ReadFile. The pipe is a synchronous file, so the read
+     * holds its file lock and CloseHandle waits for that lock with no timeout: this sweeper
+     * hung there for good, past every bounded wait above (20261221-194426-v0OJPD, proven from
+     * the guest's RAM). Leak the handle, the pump and its copy instead. */
+    if (pumped)
+    {
+        CloseHandle(rd);
+        if (own)
+        {
+            *ctx = *own;
+            HeapFree(GetProcessHeap(), 0, own);
+        }
+    }
+    else
+    {
+        own->NameCount = MAX_SUBTESTS; /* its Names array is the caller's: take no more */
+        /* What the caller judges a one-test binary by; the pump set both before it blocked. */
+        ctx->Running = own->Running;
+        memcpy(ctx->FirstLine, own->FirstLine, sizeof(ctx->FirstLine));
+        emit("[APITEST-SWEEP] ORPHAN %s: pipe still held; its reader is abandoned\n", suite);
+    }
     CloseHandle(pi.hThread);
     CloseHandle(pi.hProcess);
 
-    return (wait == WAIT_TIMEOUT) ? -2 : (int)code;
+    if (wait == WAIT_TIMEOUT)
+        return -2;
+    /* A test that leaves a process stuck behind it has not passed, whatever it returned. */
+    return orphan && !code && (!ctx->Capture || ctx->Running) ? -3 : (int)code;
 }
 
 /* `timeout <suite.exe> <seconds>` in the list: a suite that is slow, not wedged. dwrite's

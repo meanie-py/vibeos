@@ -590,7 +590,6 @@ base/shell/explorer/CMakeLists.txt	1	# desktop.cpp — replaced by Rust (explore
 base/shell/explorer/CMakeLists.txt	1	# explorer.cpp — replaced by Rust (explorer-rust explorer.rs); wWinMain (the
 base/shell/explorer/CMakeLists.txt	1	# mediabtns.cpp — replaced by Rust (explorer-rust mediabtns.rs); its C oracle is
 base/shell/explorer/CMakeLists.txt	1	# notifyiconscust.cpp — replaced by Rust (explorer-rust notifyiconscust.rs)
-base/shell/explorer/CMakeLists.txt	1	# only the C-variadic FormatMenuString shell stays C++ (util_vararg.cpp).
 base/shell/explorer/CMakeLists.txt	1	# rshell.cpp — replaced by Rust (explorer-rust rshell.rs)
 base/shell/explorer/CMakeLists.txt	1	# settings.cpp — replaced by Rust (explorer-rust settings.rs); the mangled
 base/shell/explorer/CMakeLists.txt	1	# shellservice.cpp — replaced by Rust (explorer-rust shellservice.rs)
@@ -3119,7 +3118,6 @@ drivers/bus/acpi/CMakeLists.txt	1	# ${ACPICA_DIR}/utilities/utfileio.c
 drivers/bus/acpi/CMakeLists.txt	1	# ${ACPICA_DIR}/utilities/utprint.c
 drivers/bus/acpi/CMakeLists.txt	1	# ${ACPICA_DIR}/utilities/utresdecode.c
 drivers/bus/acpi/CMakeLists.txt	1	# ${ACPICA_DIR}/utilities/utuuid.c
-drivers/bus/acpi/CMakeLists.txt	1	# C-variadic AcpiOsPrintf stays C (acpi_printf_shim.c → Rust AcpiOsVprintf).
 drivers/bus/acpi/CMakeLists.txt	1	# acpi-rust — OSL (osl.c) Rust cohabitation flip. Mirrors processr/pl011: a
 drivers/bus/acpi/CMakeLists.txt	1	# acpienum.c -> acpienum.rs (Phase 3b)
 drivers/bus/acpi/CMakeLists.txt	1	# busmgr/bus.c — replaced by Rust (sdk/lib/rust/acpi-rust/src/bus.rs, Phase 3a:
