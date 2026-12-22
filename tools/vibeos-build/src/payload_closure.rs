@@ -754,7 +754,10 @@ fn system32_twins(root: &Path, build: &Path) -> Result<Vec<PathBuf>> {
 }
 
 /// The suffixes of the system32 modules twinned besides programs and COM servers.
-const TWINNED_MODULES: &[&str] = &[".dll", ".drv", ".ocx", ".acm", ".cpl", ".ax", ".ime", ".tsp"];
+/// Type libraries are PEs too, and count: without a 32-bit stdole2.tlb, LoadRegTypeLib fails and
+/// a 32-bit caller's IDispatch::Invoke returns DISP_E_UNKNOWNNAME (msxml3 domdoc under WoW64).
+const TWINNED_MODULES: &[&str] =
+    &[".dll", ".drv", ".ocx", ".acm", ".cpl", ".ax", ".ime", ".tsp", ".tlb", ".scr"];
 const ONLY64: &str = "tools/fex/wow64-no-twin.txt";
 /// tools/fex/wow64-no-twin.txt: `<name> <why>` per line. A line without a reason is an
 /// error: the list is the record of each deliberate gap in syswow64.
@@ -1040,14 +1043,17 @@ mod tests {
         let i386 = [
             ("reactos/system32/wsock32.dll", "build:dll/win32/wsock32/wsock32.dll"),
             ("reactos/system32/hal.dll", "build:hal/hal.dll"),
+            ("reactos/system32/stdole2.tlb", "build:dll/win32/stdole2.tlb/stdole2.tlb"),
         ];
-        let amd64 = [i386[0], i386[1], ("reactos/system32/wow64.dll", "build:dll/win32/wow64/wow64.dll")];
+        let amd64 = [i386[0], i386[1], i386[2], ("reactos/system32/wow64.dll", "build:dll/win32/wow64/wow64.dll")];
         media(root, "i386", &i386);
         media(root, "amd64", &amd64);
         fs::create_dir_all(build.join("dll/win32/wsock32")).unwrap();
         fs::write(build.join("dll/win32/wsock32/wsock32.dll"), pe_with_subsystem(3)).unwrap();
         fs::create_dir_all(build.join("hal")).unwrap();
         fs::write(build.join("hal/hal.dll"), pe_with_subsystem(1)).unwrap();
+        fs::create_dir_all(build.join("dll/win32/stdole2.tlb")).unwrap();
+        fs::write(build.join("dll/win32/stdole2.tlb/stdole2.tlb"), pe_with_subsystem(2)).unwrap();
         // wow64.dll has no i386 build and no line: a 32-bit process could never load it.
         let err = system32_twins(root, &build).unwrap_err();
         assert!(err.contains("wow64.dll"), "{err}");
@@ -1055,9 +1061,16 @@ mod tests {
         fs::write(root.join(ONLY64), "wow64.dll\n").unwrap();
         assert!(system32_twins(root, &build).unwrap_err().contains("gives no reason"));
         fs::write(root.join(ONLY64), "# x\nwow64.dll the WoW64 layer\n").unwrap();
-        // wsock32 is twinned; hal is native, so skipped by its subsystem; wow64 is listed.
+        // wsock32 and the type library are twinned; hal is native, so skipped by its subsystem;
+        // wow64 is listed.
         let got = system32_twins(root, &build).unwrap();
-        assert_eq!(got, [build.join("dll/win32/wsock32/wsock32.dll")]);
+        assert_eq!(
+            got,
+            [
+                build.join("dll/win32/stdole2.tlb/stdole2.tlb"),
+                build.join("dll/win32/wsock32/wsock32.dll")
+            ]
+        );
         // A listed name the amd64 media no longer ships is stale.
         fs::write(root.join(ONLY64), "wow64.dll the WoW64 layer\ngone.dll was removed\n").unwrap();
         assert!(system32_twins(root, &build).unwrap_err().contains("gone.dll"));
