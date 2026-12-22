@@ -611,6 +611,9 @@ pub fn smoke(root: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
                     format!("booting like {}", l.run.display()),
                     json!(l.lines),
                 )?;
+                if let Some(media) = l.boot_media {
+                    c.set_env("VIBEOS_BOOT_MEDIA", media.to_string_lossy())?;
+                }
                 liked = l.options;
                 options = &liked;
             }
