@@ -733,7 +733,7 @@ unsafe fn MiWritePage(
     MmBuildMdlFromPages(Mdl, core::ptr::addr_of!(Page));
     (*Mdl).MdlFlags |= 0x02; // MDL_PAGES_LOCKED — caller pre-locked the page
 
-    let Status = token.page_io(Mdl, false, |mdl, event, iosb| {
+    let (Status, _) = token.page_io(Mdl, false, |mdl, event, iosb| {
         IoSynchronousPageWrite(FileObject, mdl, &raw mut FileOffset, event, iosb)
     });
 
@@ -1044,7 +1044,7 @@ unsafe fn MmMakeSegmentResident(
             // The entry bound remains true across the raise. Each chunk
             // consumes its own brand even when completion is synchronous.
             debug_assert!(ntkrnl_sys::ke::KeGetCurrentIrql() == APC_LEVEL as KIRQL);
-            let mut Status = waits.step(|token| {
+            let (mut Status, Transferred) = waits.step(|token| {
                 token.page_io(Mdl, executable, |mdl, event, iosb| {
                     IoPageRead((*Segment).FileObject, mdl, &raw mut FileOffset, event, iosb)
                 })
@@ -1052,6 +1052,36 @@ unsafe fn MmMakeSegmentResident(
             KeLowerIrql(OldIrql);
             if Status == STATUS_END_OF_FILE {
                 Status = STATUS_SUCCESS;
+            } else if NT_SUCCESS(Status) {
+                // Every frame here came zeroed (MmAllocPage takes MiRemoveZeroPage), so a
+                // short transfer leaves zeros, not an earlier owner's bytes. That is right
+                // past the file's end, and wrong anywhere else: the page would silently
+                // read as zeros. So the bytes due are those up to FileSize (the segment
+                // holds the file, so the size is stable).
+                //
+                // Images too: RawLength is the header's SizeOfRawData, never checked against
+                // the file, so the last section of a truncated EXE, or one rounded up
+                // without padding, runs past the end. A read that starts there succeeds
+                // above as END_OF_FILE; one that straddles the end must agree with it.
+                let Header = (*(*Segment).FileObject).FsContext as PFSRTL_COMMON_FCB_HEADER;
+                let Expected = if Header.is_null() {
+                    0
+                } else {
+                    (*Header).FileSize.QuadPart.saturating_sub(FileOffset.QuadPart).clamp(0, ReadLength as i64) as usize
+                };
+                if Transferred < Expected {
+                    // Map nothing rather than zeros the file does not hold: fail the read,
+                    // and the unwind below frees the frames and clears the wait slots.
+                    static SHORT_READS: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+                    if SHORT_READS.fetch_add(1, core::sync::atomic::Ordering::Relaxed) < 32 {
+                        ntkrnl_sys::driver_ddk::DbgPrint(
+                            c"[MM] short paging read: fo=%p off=%I64x len=%lx expected=%Ix got=%Ix image=%u\n".as_ptr(),
+                            (*Segment).FileObject, FileOffset.QuadPart, ReadLength, Expected, Transferred,
+                            ((*Segment).SegFlags & MM_DATAFILE_SEGMENT == 0) as u32,
+                        );
+                    }
+                    Status = STATUS_IN_PAGE_ERROR;
+                }
             }
             if !NT_SUCCESS(Status) {
                 for i in 0..BYTES_TO_PAGES(ReadLength as usize) {
@@ -2723,17 +2753,23 @@ pub unsafe extern "system" fn MmQuerySectionView(
 
     if (*MemoryArea).VadNode.u.VadFlags.VadType() as u32 == VadImageMap {
         let Segment = (*MemoryArea).SectionData.Segment;
-        let ImageSectionObject = ImageSectionObjectFromSegment(Segment);
-        let SectionSegments = (*ImageSectionObject).Segments;
+        // This area's own segment: an image is one memory area per PE section, and only the
+        // headers' area starts at the image base. (The translation used the first segment's
+        // VirtualAddress, 0, so VirtualQuery of a code address gave .text's start, not the
+        // module.)
         (*Info).AllocationBase = ((MA_GetStartingAddress(MemoryArea) as ULONG_PTR)
-            - (*SectionSegments).Image.VirtualAddress as ULONG_PTR) as PVOID;
+            - (*Segment).Image.VirtualAddress as ULONG_PTR) as PVOID;
         (*Info).Type = MEM_IMAGE;
+        // DIVERGES from section.c, which reports the PE section's own protection. An image is
+        // one allocation, and Windows gives PAGE_EXECUTE_WRITECOPY for any address in it.
+        (*Info).AllocationProtect = PAGE_EXECUTE_WRITECOPY;
     } else {
         (*Info).AllocationBase = MA_GetStartingAddress(MemoryArea) as PVOID;
         (*Info).Type = MEM_MAPPED;
+        (*Info).AllocationProtect = ntkrnl_sys::mm::MmProtectToValue
+            [(*MemoryArea).VadNode.u.VadFlags.Protection() as usize];
     }
     (*Info).BaseAddress = RegionBaseAddress;
-    (*Info).AllocationProtect = PAGE_READONLY;
     (*Info).RegionSize = (*Region).Length;
     (*Info).State = MEM_COMMIT;
     (*Info).Protect = (*Region).Protect;

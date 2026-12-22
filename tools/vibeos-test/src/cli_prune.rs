@@ -370,6 +370,25 @@ fn runs(f: &Fleet, apply: bool, max_age_days: Option<f64>) -> Result<u8> {
     Ok(u8::from(failures > 0))
 }
 
+/// The trim plan of every worktree that has one, and how many could not be planned. A tree
+/// removed meanwhile (2026-12-06) is only named. One that is there but cannot be read is named
+/// with its error, gets no plan, so nothing in it is deleted, and makes the run exit 1; it does
+/// not cost the other trees their trim (2026-12-21).
+fn plan_each(worktrees: &[PathBuf], mut plan: impl FnMut(&Path) -> Result<Value>) -> (Vec<(PathBuf, Value)>, usize) {
+    let (mut plans, mut unreadable) = (Vec::new(), 0);
+    for wt in worktrees {
+        match plan(wt) {
+            Ok(p) => plans.push((wt.clone(), p)),
+            Err(_) if vanished(wt) => println!("  SKIPPED {}: worktree removed during the trim", name(wt)),
+            Err(e) => {
+                println!("  FAILED {}: cannot plan it, nothing in it is trimmed: {}", name(wt), e.message);
+                unreadable += 1;
+            }
+        }
+    }
+    (plans, unreadable)
+}
+
 /// `prune --trim`: superseded cargo units + idle ad-hoc target trees.
 fn trim(f: &Fleet, apply: bool, idle_hours: f64, only: &[String], exclude: &[String]) -> Result<u8> {
     let worktrees = Fleet::select(f.git_worktrees()?, only, exclude)?;
@@ -395,17 +414,9 @@ fn trim(f: &Fleet, apply: bool, idle_hours: f64, only: &[String], exclude: &[Str
     println!("vibeos-cli prune --trim — {header}  (untouched >= {}h)\n", py_g(idle));
     let total = |p: &Value| p["paths"].as_array().into_iter().flatten().map(|x| x[1].as_u64().unwrap_or(0)).sum::<u64>();
     let n = |p: &Value, k: &str| p[k].as_u64().unwrap_or(0);
-    let mut plans: Vec<(PathBuf, Value)> = Vec::new();
-    for wt in &worktrees {
-        // Lanes remove worktrees while a fleet trim runs (2026-12-06: the whole --apply died
-        // "No such file or directory (os error 2)"). One that vanished is skipped by name; an
-        // error on a worktree that is still there stays fatal.
-        match op(f.repo, "trim_plan_worktree", json!({"worktree": wt, "now": now(), "idle_hours": idle})) {
-            Ok(p) => plans.push((wt.clone(), p)),
-            Err(_) if vanished(wt) => println!("  SKIPPED {}: worktree removed during the trim", name(wt)),
-            Err(e) => return Err(e),
-        }
-    }
+    let (mut plans, unreadable) = plan_each(&worktrees, |wt| {
+        op(f.repo, "trim_plan_worktree", json!({"worktree": wt, "now": now(), "idle_hours": idle}))
+    });
     plans.sort_by_key(|(_, p)| std::cmp::Reverse(total(p)));
     for (wt, p) in &plans {
         if p["paths"].as_array().is_some_and(|a| !a.is_empty()) {
@@ -459,13 +470,13 @@ fn trim(f: &Fleet, apply: bool, idle_hours: f64, only: &[String], exclude: &[Str
     println!("\n  trimmable: {}", fmt_size(plans.iter().map(|(_, p)| total(p)).sum::<u64>() + runs_total));
     if !apply {
         println!("\n  → re-run with --apply to delete.");
-        return Ok(0);
+        return Ok(u8::from(unreadable > 0));
     }
     if f.kill_switch() {
         println!("PRUNE_REFUSED: host maintenance-disabled kill switch is present");
         return Ok(2);
     }
-    let (mut freed, mut failures) = (0u64, 0usize);
+    let (mut freed, mut failures) = (0u64, unreadable);
     for (wt, p) in &plans {
         let plan = json!({"paths": p["paths"], "superseded_units": n(p, "superseded_units"), "adhoc_dirs": n(p, "adhoc_dirs"),
             "dead_targets": n(p, "dead_targets"), "retired_dirs": n(p, "retired_dirs"), "idle_caches": n(p, "idle_caches"),
@@ -793,6 +804,18 @@ mod tests {
         assert_eq!(unhonoured(&json!({"retain_gib": 5.0})), None);
         assert_eq!(unhonoured(&json!({"trim": true, "exclude": ["a"]})), None);
         assert!(unhonoured(&json!({"runs": true, "exclude": ["a"]})).unwrap().starts_with("--exclude selects"));
+    }
+    #[test]
+    fn a_tree_that_cannot_be_planned_does_not_stop_the_others() {
+        let t = tempfile::tempdir().unwrap();
+        let [good, bad, gone] = ["good", "bad", "gone"].map(|n| t.path().join(n));
+        std::fs::create_dir(&good).unwrap();
+        std::fs::create_dir(&bad).unwrap();
+        let (plans, unreadable) = plan_each(&[bad, gone, good.clone()], |wt| {
+            if wt == good { Ok(json!({"paths": []})) } else { Err(Error::from("x: No such file".to_owned())) }
+        });
+        assert_eq!(plans.iter().map(|(p, _)| p).collect::<Vec<_>>(), [&good]);
+        assert_eq!(unreadable, 1, "a removed worktree is not a failure");
     }
     #[test]
     fn exclude_keeps_a_tree_out_and_a_misspelt_name_stops_the_run() {
