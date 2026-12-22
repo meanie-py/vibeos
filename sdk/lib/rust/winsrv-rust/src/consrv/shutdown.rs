@@ -15,7 +15,7 @@ pub(crate) unsafe fn NotifyConsoleProcessForShutdown(
     );
 }
 
-pub(crate) unsafe fn NotifyGenericProcessForShutdown(
+pub(crate) fn NotifyGenericProcessForShutdown(
     _CsrProcess: PCSR_PROCESS,
     _Flags: ULONG,
 ) -> BOOL {
