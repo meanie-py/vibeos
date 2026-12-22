@@ -1066,22 +1066,21 @@ unsafe extern "C" fn strftime_format(
 
         match *format_ptr as u8 {
             b'\'' => {
-                if count % 2 == 0 {
-                    break;
-                }
+                // An even run of quotes is empty text: nothing to copy, and the walk goes on.
+                if count % 2 != 0 {
+                    format_ptr = format_ptr.offset(count as isize);
+                    count = 0;
+                    while *format_ptr.offset(count as isize) != 0 && *format_ptr.offset(count as isize) != b'\'' as STRFTIME_CHAR {
+                        count += 1;
+                    }
 
-                format_ptr = format_ptr.offset(count as isize);
-                count = 0;
-                while *format_ptr.offset(count as isize) != 0 && *format_ptr.offset(count as isize) != b'\'' as STRFTIME_CHAR {
-                    count += 1;
-                }
-
-                ret = strftime_nstr(str, pos, max, format_ptr, count);
-                if ret == 0 {
-                    return (FALSE) as i32;
-                }
-                if *format_ptr.offset(count as isize) == b'\'' as STRFTIME_CHAR {
-                    count += 1;
+                    ret = strftime_nstr(str, pos, max, format_ptr, count);
+                    if ret == 0 {
+                        return (FALSE) as i32;
+                    }
+                    if *format_ptr.offset(count as isize) == b'\'' as STRFTIME_CHAR {
+                        count += 1;
+                    }
                 }
             }
             b'd' => {

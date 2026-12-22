@@ -1382,7 +1382,32 @@ pub extern "C" fn log10(x: f64) -> f64 {
 #[cfg(all(cnt_libm, not(all(target_arch = "x86", feature = "win32-pow"))))]
 #[no_mangle]
 pub extern "C" fn pow(base: f64, exponent: f64) -> f64 {
-    crt_err(musl_math::pow(base, exponent), c"pow", base, exponent)
+    // Measured per DLL on Windows 11 (docs: tools/payloads/ntpow). 32-bit msvcrt and its
+    // older siblings predate C99: any NaN operand, and (+-1)^-inf, is a domain error.
+    #[cfg(all(target_arch = "x86", feature = "msvcrt-math"))]
+    {
+        use super::x87_nan::{is_nan, pick_nan};
+        let (x, y) = (base.to_bits(), exponent.to_bits());
+        if is_nan(x) || is_nan(y) {
+            return report(1, c"pow".as_ptr(), base, exponent, f64::from_bits(pick_nan(x, y)));
+        }
+        if base.abs() == 1.0 && exponent == f64::NEG_INFINITY {
+            return report(1, c"pow".as_ptr(), base, exponent, f64::from_bits(0xFFF8_0000_0000_0000));
+        }
+    }
+    let (r, e) = musl_math::pow(base, exponent);
+    // msvcrt reports what ucrtbase passes over: a NaN result from a NaN operand and, on
+    // 64-bit, 0^-inf as a pole.
+    if matches!(e, MathErr::None) {
+        if r.is_nan() {
+            return report(1 | PRE140, c"pow".as_ptr(), base, exponent, r);
+        }
+        #[cfg(not(target_arch = "x86"))]
+        if base == 0.0 && exponent == f64::NEG_INFINITY {
+            return report(2 | PRE140, c"pow".as_ptr(), base, exponent, r);
+        }
+    }
+    crt_err((r, e), c"pow", base, exponent)
 }
 
 // The no-SSE i386 kernel-side cells (win32k, libcntpr) still take math/i386/{pow,fmod}_asm.s;
@@ -1401,9 +1426,25 @@ extern "C" {
 #[cfg(cnt_libm)]
 #[no_mangle]
 pub extern "C" fn fmod(x: f64, y: f64) -> f64 {
-    // Wine's fmod.c reports only an infinite dividend; fmod(x, 0) is a quiet NaN.
-    let r = libm::fmod(x, y);
-    crt_err((r, if x.is_infinite() { MathErr::Domain } else { MathErr::None }), c"fmod", x, y)
+    // Measured per DLL on Windows 11. Every CRT reports an infinite dividend and a zero divisor
+    // (Wine's fmod.c only the former); msvcrt also reports a NaN operand.
+    if x.is_nan() || y.is_nan() {
+        return report(1 | PRE140, c"fmod".as_ptr(), x, y, x + y);
+    }
+    if x.is_infinite() || y == 0.0 {
+        return report(1, c"fmod".as_ptr(), x, y, f64::from_bits(0xFFF8_0000_0000_0000));
+    }
+    // 32-bit msvcrt: an infinite divisor is a domain error too, and a zero dividend gives +0.
+    #[cfg(all(target_arch = "x86", feature = "msvcrt-math"))]
+    {
+        if y.is_infinite() {
+            return report(1, c"fmod".as_ptr(), x, y, f64::from_bits(0xFFF8_0000_0000_0000));
+        }
+        if x == 0.0 {
+            return 0.0;
+        }
+    }
+    libm::fmod(x, y)
 }
 
 // ===========================================================================
