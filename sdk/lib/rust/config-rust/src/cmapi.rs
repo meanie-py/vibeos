@@ -88,7 +88,7 @@ use crate::inlines::{CMP_ASSERT_FLUSH_LOCK, HvGetCell, HvReleaseCell, HvSyncHive
 // UNIMPLEMENTED_DBGBREAK: debug-only no-op stub
 #[allow(non_snake_case)]
 #[inline]
-unsafe fn UNIMPLEMENTED_DBGBREAK(_msg: *const i8) {}
+fn UNIMPLEMENTED_DBGBREAK(_msg: *const i8) {}
 
 extern "C" {
     fn CmpAcquireKcbLockShared(Kcb: PCM_KEY_CONTROL_BLOCK);
