@@ -23,6 +23,7 @@ pub type KUSER_SHARED_DATA = u8;  // opaque - only used through pointer
 pub type VALUE_SEARCH_RETURN_TYPE = u32;
 
 // Registry constants
+pub const KEY_HIVE_EXIT: u32 = 0x00000002;
 pub const KEY_HIVE_ENTRY: u32 = 0x00000004;
 pub const KEY_NO_DELETE: u32 = 0x00000008;
 pub const KEY_SYM_LINK: u32 = 0x00000010;
