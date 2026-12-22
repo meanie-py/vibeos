@@ -44,9 +44,9 @@ endif()
 # trayprop.cpp — replaced by Rust (explorer-rust trayprop.rs); the Taskbar &
 # traywnd.cpp — replaced by Rust (explorer-rust traywnd.rs) — the taskbar
 # util.cpp — replaced by Rust (sdk/lib/rust/explorer-rust/src/explorer/util.rs);
-# only the C-variadic FormatMenuString shell stays C++ (util_vararg.cpp).
+# the C-variadic FormatMenuString is a varargs-rust va_entry! thunk there.
 # The C still compiled, in an OBJECT library whose compile the cargo link replays.
-add_library(explorer_shims OBJECT settings_shim.cpp util_vararg.cpp)
+add_library(explorer_shims OBJECT settings_shim.cpp)
 target_link_libraries(explorer_shims PRIVATE uuid wine cpprt atl_classes libsetupapi libadvapi32 libgdi32 libuser32 libcomctl32 libole32 liboleaut32 libshell32 libbrowseui libshlwapi libshdocvw libversion libuxtheme libmsvcrt libkernel32 libntdll)
 target_compile_definitions(explorer_shims PRIVATE UNICODE _UNICODE)
 add_cargo_module(explorer explorer-cargo explorer.exe

@@ -1885,6 +1885,7 @@ unsafe extern "C" fn Wow64pThreadInit(
     StackBase: ULONG,
     StackLimit: ULONG,
     DeallocationStack: ULONG,
+    Routine: ULONG,
     What: *const i8,
 ) {
     let mut Teb32: PBYTE = Wow64pCurrentTeb32();
@@ -1922,6 +1923,16 @@ unsafe extern "C" fn Wow64pThreadInit(
      * at 0x1fae000 while TEB64 covered [0x1fb0000, 0x20b0000)). Displacement
      * asserted against the bindgen _TEB32 in ntkrnl-sys::wow64. */
     *(Teb32.offset(0xE0C as isize) as *mut ULONG) = DeallocationStack; /* TEB32.DeallocationStack */
+
+    /* The 64-bit thread was created with one of our own routines, or a placeholder, as its
+     * start address. Give the kernel the guest's, for whoever asks where the thread began. */
+    let mut Win32Start: ULONG_PTR = Routine as ULONG_PTR;
+    NtSetInformationThread(
+        -2isize as HANDLE, /* NtCurrentThread() */
+        9,                 /* ThreadQuerySetWin32StartAddress */
+        core::ptr::addr_of_mut!(Win32Start) as PVOID,
+        core::mem::size_of::<ULONG_PTR>() as ULONG,
+    );
 
     Wow64pBTCpuThreadInit.unwrap_unchecked()();
 
@@ -2009,6 +2020,8 @@ unsafe extern "system" fn Wow64pGuestThreadStart(Parameter: PVOID) -> ULONG {
         Seed.StackBase,
         Seed.StackLimit,
         Seed.DeallocationStack,
+        /* kernel32 passes the thread's routine in eax; ntdll starts it directly. */
+        if Seed.Eax != 0 { Seed.Eax } else { Seed.Eip },
         b"guest thread\0".as_ptr() as *const i8,
     );
 
@@ -2221,7 +2234,7 @@ pub unsafe extern "system" fn Wow64StartGuestThreadFrom64(Start: ULONG_PTR, Para
              Param as ULONG,
              Stack);
     Wow64pThreadInit(core::ptr::addr_of_mut!(StartCtx), Top, Stack as ULONG_PTR as ULONG,
-                     Stack as ULONG_PTR as ULONG, b"thread from 64-bit\0".as_ptr() as *const i8);
+                     Stack as ULONG_PTR as ULONG, Start as ULONG, b"thread from 64-bit\0".as_ptr() as *const i8);
 
     DbgPrint(b"[FEX-WOW64C] thread from 64-bit: entry failed, exiting thread\n\0".as_ptr() as PCSTR);
     RtlExitUserThread(0xC0000001 as ULONG as LONG);
@@ -3037,6 +3050,7 @@ pub unsafe extern "system" fn Wow64LdrpInitialize(Context: PVOID) {
             (GuestStack as ULONG_PTR as ULONG).wrapping_add(GuestStackSize),
             GuestStack as ULONG_PTR as ULONG,
             GuestStack as ULONG_PTR as ULONG,
+            ImageBase32.wrapping_add(EntryRva),
             b"initial thread\0".as_ptr() as *const ::core::ffi::c_char,
         );
     }

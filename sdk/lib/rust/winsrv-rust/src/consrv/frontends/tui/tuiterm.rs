@@ -165,7 +165,7 @@ unsafe fn GetPrevConsole(Console: PTUI_CONSOLE_DATA) -> PTUI_CONSOLE_DATA {
 
 static mut VirtConsList: LIST_ENTRY = LIST_ENTRY { Flink: core::ptr::null_mut(), Blink: core::ptr::null_mut() };
 static mut ActiveConsole: PTUI_CONSOLE_DATA = core::ptr::null_mut();
-static mut ActiveVirtConsLock: CRITICAL_SECTION = unsafe { core::mem::zeroed() };
+static mut ActiveVirtConsLock: core::mem::MaybeUninit<CRITICAL_SECTION> = core::mem::MaybeUninit::zeroed();
 static mut PhysicalConsoleSize: COORD = COORD { X: 0, Y: 0 };
 static mut ConsoleDeviceHandle: HANDLE = core::ptr::null_mut();
 static mut ConsInitialized: BOOL = 0;
@@ -340,7 +340,7 @@ pub(crate) unsafe fn TuiSwapConsole(Next: i32) -> u8 {
     let pos: PCOORD;
 
     if 0 != Next {
-        EnterCriticalSection(core::ptr::addr_of_mut!(ActiveVirtConsLock));
+        EnterCriticalSection(core::ptr::addr_of_mut!(ActiveVirtConsLock).cast());
         if SwapConsole.is_null() {
             SwapConsole = ActiveConsole;
         }
@@ -382,11 +382,11 @@ pub(crate) unsafe fn TuiSwapConsole(Next: i32) -> u8 {
         {
         }
         ConsoleFreeHeap(Buffer);
-        LeaveCriticalSection(core::ptr::addr_of_mut!(ActiveVirtConsLock));
+        LeaveCriticalSection(core::ptr::addr_of_mut!(ActiveVirtConsLock).cast());
 
         return 1u8;
     } else if !SwapConsole.is_null() {
-        EnterCriticalSection(core::ptr::addr_of_mut!(ActiveVirtConsLock));
+        EnterCriticalSection(core::ptr::addr_of_mut!(ActiveVirtConsLock).cast());
         if SwapConsole != ActiveConsole {
             (*(*SwapConsole).Entry.Blink).Flink = (*SwapConsole).Entry.Flink;
             (*(*SwapConsole).Entry.Flink).Blink = (*SwapConsole).Entry.Blink;
@@ -398,7 +398,7 @@ pub(crate) unsafe fn TuiSwapConsole(Next: i32) -> u8 {
         ActiveConsole = SwapConsole;
         SwapConsole = core::ptr::null_mut();
         ConioDrawConsole((*ActiveConsole).Console);
-        LeaveCriticalSection(core::ptr::addr_of_mut!(ActiveVirtConsLock));
+        LeaveCriticalSection(core::ptr::addr_of_mut!(ActiveVirtConsLock).cast());
         return 1u8;
     } else {
         return 0u8;
@@ -827,7 +827,7 @@ pub(crate) unsafe fn TuiInit(OemCP: UINT) -> BOOL {
 
     ActiveConsole = core::ptr::null_mut();
     InitializeListHead(&raw mut VirtConsList);
-    InitializeCriticalSection(&raw mut ActiveVirtConsLock);
+    InitializeCriticalSection((&raw mut ActiveVirtConsLock).cast());
 
     if DeviceIoControl(
         ConsoleDeviceHandle,
@@ -843,7 +843,7 @@ pub(crate) unsafe fn TuiInit(OemCP: UINT) -> BOOL {
         Success = 0;
         'Quit: loop {
             if Success == 0 {
-                DeleteCriticalSection(&raw mut ActiveVirtConsLock);
+                DeleteCriticalSection((&raw mut ActiveVirtConsLock).cast());
                 CloseHandle(ConsoleDeviceHandle);
             }
 
@@ -868,7 +868,7 @@ pub(crate) unsafe fn TuiInit(OemCP: UINT) -> BOOL {
     }
 
     if Success == 0 {
-        DeleteCriticalSection(&raw mut ActiveVirtConsLock);
+        DeleteCriticalSection((&raw mut ActiveVirtConsLock).cast());
         CloseHandle(ConsoleDeviceHandle);
     }
 
@@ -919,13 +919,13 @@ pub(crate) unsafe extern "system" fn TuiInitFrontEnd(
     }
     CloseHandle(ThreadHandle);
 
-    EnterCriticalSection(core::ptr::addr_of_mut!(ActiveVirtConsLock));
+    EnterCriticalSection(core::ptr::addr_of_mut!(ActiveVirtConsLock).cast());
     InsertTailList(
         core::ptr::addr_of_mut!(VirtConsList),
         core::ptr::addr_of_mut!((*TuiData).Entry),
     );
     ActiveConsole = TuiData;
-    LeaveCriticalSection(core::ptr::addr_of_mut!(ActiveVirtConsLock));
+    LeaveCriticalSection(core::ptr::addr_of_mut!(ActiveVirtConsLock).cast());
 
     (*This).Context = TuiData as *mut core::ffi::c_void;
     (*This).Context2 = core::ptr::null_mut();
@@ -938,11 +938,11 @@ pub(crate) unsafe extern "system" fn TuiDeinitFrontEnd(This: PFRONTEND) {
 
     DestroyWindow((*TuiData).hWindow);
 
-    EnterCriticalSection(core::ptr::addr_of_mut!(ActiveVirtConsLock));
+    EnterCriticalSection(core::ptr::addr_of_mut!(ActiveVirtConsLock).cast());
     ActiveConsole = GetNextConsole(TuiData);
     RemoveEntryList(core::ptr::addr_of_mut!((*TuiData).Entry));
 
-    LeaveCriticalSection(core::ptr::addr_of_mut!(ActiveVirtConsLock));
+    LeaveCriticalSection(core::ptr::addr_of_mut!(ActiveVirtConsLock).cast());
 
     if !ActiveConsole.is_null() {
         ConioDrawConsole((*ActiveConsole).Console);

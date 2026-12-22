@@ -63,7 +63,7 @@ unsafe fn InitializeObjectAttributes(
 }
 
 #[inline(always)]
-unsafe fn NT_SUCCESS(s: NTSTATUS) -> bool { s >= 0 }
+fn NT_SUCCESS(s: NTSTATUS) -> bool { s >= 0 }
 
 /// Read a registry value as a ULONG, accepting REG_SZ ("12345" decimal)
 /// or REG_DWORD. Returns `default_value` on any miss.
