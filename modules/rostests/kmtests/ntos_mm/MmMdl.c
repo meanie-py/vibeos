@@ -265,8 +265,13 @@ typedef struct _OOM_PROTO_FAULT_CONTEXT
 {
     PVOID View;
     KEVENT Go;
+    volatile LONG Next;
     volatile LONG Done;
 } OOM_PROTO_FAULT_CONTEXT, *POOM_PROTO_FAULT_CONTEXT;
+
+/* Several writers at once: they all wait for the same balancer pass, and it must wake every
+ * one of them, not just the first */
+#define OOM_PROTO_WRITERS 4
 
 static KSTART_ROUTINE OomProtoFaultWorker;
 static
@@ -277,9 +282,11 @@ OomProtoFaultWorker(
 {
     POOM_PROTO_FAULT_CONTEXT Ctx = Context;
 
+    ULONG Page = InterlockedIncrement(&Ctx->Next) - 1;
+
     KeWaitForSingleObject(&Ctx->Go, Executive, KernelMode, FALSE, NULL);
-    *(volatile ULONG *)Ctx->View = 0x4F4F4D21;
-    InterlockedExchange(&Ctx->Done, 1);
+    *(volatile ULONG *)((PUCHAR)Ctx->View + Page * PAGE_SIZE) = 0x4F4F4D21;
+    InterlockedIncrement(&Ctx->Done);
 }
 
 #define OOM_MAX_MDLS 8192
@@ -297,7 +304,7 @@ TestProtoFaultOutOfMemory(VOID)
     PVOID SectionObject = NULL;
     HANDLE SectionHandle;
     SIZE_T ViewSize = 0;
-    PKTHREAD Thread;
+    PKTHREAD Threads[OOM_PROTO_WRITERS];
     NTSTATUS Status;
     ULONG Count = 0, i, c;
     LONG DoneWhileDrained;
@@ -307,7 +314,7 @@ TestProtoFaultOutOfMemory(VOID)
     SkipBytes.QuadPart = 0;
 
     InitializeObjectAttributes(&ObjectAttributes, NULL, OBJ_KERNEL_HANDLE, NULL, NULL);
-    MaximumSize.QuadPart = 4 * PAGE_SIZE;
+    MaximumSize.QuadPart = OOM_PROTO_WRITERS * PAGE_SIZE;
     /* Zw*, not MmCreateSection: the test runs with PreviousMode == UserMode, and
      * MmCreateSection would probe our kernel-stack MaximumSize as a user pointer */
     Status = ZwCreateSection(&SectionHandle,
@@ -341,14 +348,10 @@ TestProtoFaultOutOfMemory(VOID)
     }
 
     KeInitializeEvent(&Ctx.Go, NotificationEvent, FALSE);
+    Ctx.Next = 0;
     Ctx.Done = 0;
-    Thread = KmtStartThread(OomProtoFaultWorker, &Ctx);
-    if (skip(Thread != NULL, "No thread\n"))
-    {
-        MmUnmapViewInSystemSpace(Ctx.View);
-        ObDereferenceObject(SectionObject);
-        return;
-    }
+    for (i = 0; i < OOM_PROTO_WRITERS; i++)
+        Threads[i] = KmtStartThread(OomProtoFaultWorker, &Ctx);
 
     /* Take every page the allocator will give, big chunks first */
     for (c = 0; c < sizeof(ChunkSizes) / sizeof(ChunkSizes[0]); c++)
@@ -371,9 +374,9 @@ TestProtoFaultOutOfMemory(VOID)
     /* Fault the fresh section page with no page to give it */
     KeSetEvent(&Ctx.Go, IO_NO_INCREMENT, FALSE);
     Timeout.QuadPart = -250 * 10 * 1000; /* 250 ms: keep the drained window short */
-    KeWaitForSingleObject(Thread, Executive, KernelMode, FALSE, &Timeout);
+    KeDelayExecutionThread(KernelMode, FALSE, &Timeout);
     DoneWhileDrained = Ctx.Done;
-    trace("Write %s while memory was drained\n", DoneWhileDrained ? "completed" : "was waiting");
+    trace("%ld of %d writes completed while memory was drained\n", DoneWhileDrained, OOM_PROTO_WRITERS);
 
     for (i = 0; i < Count; i++)
     {
@@ -382,10 +385,21 @@ TestProtoFaultOutOfMemory(VOID)
         OomMdls[i] = NULL;
     }
 
-    /* The write must now complete (the fault retried) and stick */
-    KmtFinishThread(Thread, NULL);
-    ok_eq_long(Ctx.Done, 1L);
-    ok_eq_hex(*(volatile ULONG *)Ctx.View, 0x4F4F4D21UL);
+    /* Every write must now complete (the fault retried) and stick. Report a stuck one before
+     * KmtFinishThread waits for it without a limit. */
+    Timeout.QuadPart = -10LL * 1000 * 10 * 1000;
+    for (i = 0; i < OOM_PROTO_WRITERS; i++)
+    {
+        Status = KeWaitForSingleObject(Threads[i], Executive, KernelMode, FALSE, &Timeout);
+        ok(Status == STATUS_SUCCESS, "Writer %lu still waiting for pages, %ld of %d done\n",
+           i, Ctx.Done, OOM_PROTO_WRITERS);
+    }
+    for (i = 0; i < OOM_PROTO_WRITERS; i++)
+    {
+        KmtFinishThread(Threads[i], NULL);
+        ok_eq_hex(*(volatile ULONG *)((PUCHAR)Ctx.View + i * PAGE_SIZE), 0x4F4F4D21UL);
+    }
+    ok_eq_long(Ctx.Done, (LONG)OOM_PROTO_WRITERS);
 
     Status = MmUnmapViewInSystemSpace(Ctx.View);
     ok_eq_hex(Status, STATUS_SUCCESS);
