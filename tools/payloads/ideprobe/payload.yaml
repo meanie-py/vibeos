@@ -19,6 +19,6 @@ test:
   pass_marker: "[IDEPROBE] done VERDICT=PASS"
   launch_drain_secs: 300
   # Two disks: the small one, and 200 GiB and 5 sectors of zeros, past what LBA28 reaches.
-  # build.sh makes the small one; snapshot=on keeps it as made. A fixed high slot, because an
+  # build.sh makes the small one; snapshot=on keeps it as made, and lets the harness save the VM. A fixed high slot, because an
   # auto-assigned one moves arm64's boot disk and UEFI then finds nothing to boot.
-  qemu_extra_args: "-drive if=none,id=idedisk,format=raw,snapshot=on,file={root}/tools/payloads/ideprobe/disk.img -device ich9-ahci,id=ideprobe,addr=0x10 -device ide-hd,bus=ideprobe.0,drive=idedisk -blockdev driver=null-co,node-name=idebig,size=214748367360,read-zeroes=on -device ide-hd,bus=ideprobe.1,drive=idebig"
+  qemu_extra_args: "-drive if=none,id=idedisk,format=raw,snapshot=on,file={root}/tools/payloads/ideprobe/disk.img -device ich9-ahci,id=ideprobe,addr=0x10 -device ide-hd,bus=ideprobe.0,drive=idedisk -drive if=none,id=idebig,driver=null-co,size=214748367360,read-zeroes=on,snapshot=on -device ide-hd,bus=ideprobe.1,drive=idebig"
