@@ -51,7 +51,7 @@ unsafe fn UserHMGetHandle<T>(pobj: *mut T) -> HWND {
 // sits at 2*usize (8 i386 / 16 amd64/arm64) — HANDLE+DWORD (=12 on 64-bit) would
 // MISS the tail padding. (Matches simplecall.rs/class.rs head_pti.)
 #[inline(always)]
-unsafe fn head_pti(head: *const _THRDESKHEAD) -> PTHREADINFO {
+pub(crate) unsafe fn head_pti(head: *const _THRDESKHEAD) -> PTHREADINFO {
     let off = 2 * core::mem::size_of::<usize>();
     *((head as *const u8).add(off) as *const PTHREADINFO)
 }
@@ -62,7 +62,7 @@ unsafe fn head_pti(head: *const _THRDESKHEAD) -> PTHREADINFO {
 // Returns the ddk ETHREAD ptr type (PsGetThreadId's param) — identical layout to
 // win32k_sys::PETHREAD but a distinct nominal type.
 #[inline(always)]
-unsafe fn pti_pEThread(pti: PTHREADINFO) -> *mut ntkrnl_sys::ddk::_ETHREAD {
+pub(crate) unsafe fn pti_pEThread(pti: PTHREADINFO) -> *mut ntkrnl_sys::ddk::_ETHREAD {
     *(pti as *const *mut ntkrnl_sys::ddk::_ETHREAD)
 }
 

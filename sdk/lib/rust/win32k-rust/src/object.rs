@@ -1,6 +1,7 @@
 use win32k_sys::win32k::*;
 use core::ffi::{c_int, c_char};
 use ntkrnl_sys::interlocked::{InterlockedIncrement, InterlockedDecrement};
+use ntkrnl_sys::ob::{ObDereferenceObject, ObReferenceObject};
 
 // w! — NUL-terminated UTF-16 array from an ASCII literal (2-aligned 'static;
 // a b"...\0" byte string cast to *const u16 is both ANSI-not-wide and
@@ -316,11 +317,22 @@ unsafe extern "C" fn AllocDeskThreadObject(
     // the THROBJHEAD view since bindgen collapses the anon member.
     (*(ObjHead as PTHROBJHEAD)).pti = pti as *mut _THREADINFO;
     IntReferenceThreadInfo(pti);
+    // Not in the C: rpdesk is followed until the object is freed, so it keeps the desktop alive.
+    ObReferenceObject(pDesk as PVOID);
     *HandleOwner = pti as PVOID;
     let c = ppi_user_handle_count((*pti).ppi);
     *c = (*c).wrapping_add(1);
 
     ObjHead as PVOID
+}
+
+/// Drops the reference that an object on a desktop holds on it, once the object is freed. The
+/// desktop's own two windows hold none (IntCreateDesktop gives theirs up), and they are the only
+/// objects left when IntDesktopObjectDelete has set DF_DESTROYED.
+pub(crate) unsafe fn ReleaseObjectDesktop(pDesk: PDESKTOP) {
+    if (*pDesk).dwDTFlags & DF_DESTROYED == 0 {
+        ObDereferenceObject(pDesk as PVOID);
+    }
 }
 
 unsafe extern "C" fn FreeDeskThreadObject(Object: PVOID) {
@@ -329,6 +341,7 @@ unsafe extern "C" fn FreeDeskThreadObject(Object: PVOID) {
     let pti = (*(ObjHead as PTHROBJHEAD)).pti as PTHREADINFO;
 
     DesktopHeapFree(pDesk, Object);
+    ReleaseObjectDesktop(pDesk);
 
     let c = ppi_user_handle_count((*pti).ppi);
     *c = (*c).wrapping_sub(1);
@@ -354,6 +367,7 @@ unsafe extern "C" fn AllocDeskProcObject(
     (*ObjHead).pSelf = ObjHead as PVOID;
     (*ObjHead).rpdesk = pDesk as *mut _DESKTOP;
     (*ObjHead).hTaskWow = ppi as DWORD_PTR;
+    ObReferenceObject(pDesk as PVOID);
     let c = ppi_user_handle_count(ppi);
     *c = (*c).wrapping_add(1);
     IntReferenceProcessInfo(ppi);
@@ -372,6 +386,7 @@ unsafe extern "C" fn FreeDeskProcObject(Object: PVOID) {
     IntDereferenceProcessInfo(ppi);
 
     DesktopHeapFree(pDesk, Object);
+    ReleaseObjectDesktop(pDesk);
 }
 
 unsafe extern "C" fn AllocProcMarkObject(

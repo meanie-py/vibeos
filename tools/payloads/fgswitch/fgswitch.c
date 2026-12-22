@@ -19,11 +19,17 @@
  *
  * "deleted":   the window becomes foreground while a third desktop has the input, so its queue is
  *              recorded there. That desktop's last handle here is then closed, and the window is
- *              activated. win32k must not follow the record to freed memory. For now this checks
- *              the activation only: win32k leaks a handle to every desktop it shows, so the
- *              desktop is not deleted (roadmap, "A desktop that has been shown is never deleted").
+ *              activated. win32k must not follow the record to freed memory. Only a boot with the
+ *              tripwire SPECIALPOOL=Desk is sure to catch that; without it this checks the activation.
+ *
+ * "churn":     a desktop is created, shown, used, left and closed, over and over. No one else may
+ *              have a handle to it at the end: win32k leaked one each time it showed a desktop, so
+ *              none was ever deleted.
+ * "orphan":    a process dies while its own desktop has the input. The desktop must live until the
+ *              input is taken back.
  */
 #include <windows.h>
+#include <winternl.h>
 
 ULONG __cdecl DbgPrint(PCSTR Format, ...);
 
@@ -186,15 +192,108 @@ static int deleted(void)
     return ok;
 }
 
-int main(void)
+#define ROUNDS 12 /* few: win32k does not free a deleted desktop's heap yet */
+
+/* Handles open on the desktop, in every process. */
+static ULONG handles(HDESK desktop)
+{
+    PUBLIC_OBJECT_BASIC_INFORMATION info = { 0 };
+
+    if (NtQueryObject(desktop, ObjectBasicInformation, &info, sizeof info, NULL) < 0)
+        return 0;
+    return info.HandleCount;
+}
+
+/* A desktop can be opened by name until win32k deletes it. */
+static int deleted_by_kernel(const char *name)
+{
+    HDESK desktop = OpenDesktopA(name, 0, FALSE, GENERIC_ALL);
+
+    if (desktop)
+        CloseDesktop(desktop);
+    return !desktop;
+}
+
+static int churn(void)
+{
+    int round, ok = 1;
+
+    for (round = 0; round < ROUNDS && ok; round++)
+    {
+        HDESK desktop = CreateDesktopA("fgswitch_churn", NULL, NULL, 0, GENERIC_ALL, NULL);
+        struct window w;
+        ULONG open;
+
+        ok = STEP(desktop != NULL) && STEP(open_window(&w, desktop));
+        if (!ok)
+            break;
+        ok &= STEP(SwitchDesktop(desktop));
+        ok &= STEP(activate(&w) == 1);
+        ok &= STEP(SwitchDesktop(home));
+        close_window(&w);
+        open = handles(desktop);
+        ok &= STEP(open == 1);
+        ok &= STEP(CloseDesktop(desktop));
+        ok &= STEP(deleted_by_kernel("fgswitch_churn"));
+    }
+    DbgPrint("[FGSWITCH] churn: %d of %d desktops shown and closed (%s)\n", round, ROUNDS,
+             ok ? "PASS" : "FAIL");
+    return ok;
+}
+
+/* The child's half of "orphan": show a desktop of its own and die there. */
+static int show_and_die(void)
+{
+    HDESK desktop = CreateDesktopA("fgswitch_orphan", NULL, NULL, 0, GENERIC_ALL, NULL);
+    struct window w;
+
+    if (STEP(desktop != NULL) && STEP(open_window(&w, desktop)) && STEP(SwitchDesktop(desktop)) &&
+        STEP(activate(&w) == 1))
+        TerminateProcess(GetCurrentProcess(), 42);
+    return 1;
+}
+
+static int orphan(void)
+{
+    char path[MAX_PATH], command[MAX_PATH + 16];
+    STARTUPINFOA startup = { sizeof startup };
+    PROCESS_INFORMATION child;
+    struct window w;
+    DWORD code = 0;
+    int setup, back, ok;
+
+    setup = STEP(open_window(&w, NULL));
+    GetModuleFileNameA(NULL, path, sizeof path);
+    wsprintfA(command, "\"%s\" die", path);
+    if (STEP(CreateProcessA(NULL, command, NULL, NULL, FALSE, 0, NULL, NULL, &startup, &child)))
+    {
+        WaitForSingleObject(child.hProcess, 3 * TIMEOUT_MS);
+        GetExitCodeProcess(child.hProcess, &code);
+        CloseHandle(child.hThread);
+        CloseHandle(child.hProcess);
+    }
+    setup &= STEP(code == 42);
+    Sleep(500); /* the dead process's handles are closed after its exit is signalled */
+    DbgPrint("[FGSWITCH] orphan: setup=%d, switching back\n", setup);
+    setup &= STEP(SwitchDesktop(home));
+    back = activate(&w);
+    ok = setup && back == 1 && STEP(deleted_by_kernel("fgswitch_orphan"));
+    DbgPrint("[FGSWITCH] orphan: back home=%d (%s)\n", back, ok ? "PASS" : "FAIL");
+    close_window(&w);
+    return ok;
+}
+
+int main(int argc, char **argv)
 {
     WNDCLASSA wc = { 0 };
-    int first_case, second_case, third_case;
+    int first_case, second_case, third_case, churn_case, orphan_case;
 
     wc.lpfnWndProc = proc;
     wc.hInstance = GetModuleHandleA(NULL);
     wc.lpszClassName = "fgswitch";
     RegisterClassA(&wc);
+    if (argc > 1)
+        return show_and_die();
 
     home = OpenInputDesktop(0, FALSE, GENERIC_ALL);
     other = CreateDesktopA("fgswitch_desktop", NULL, NULL, 0, GENERIC_ALL, NULL);
@@ -212,6 +311,9 @@ int main(void)
     second_case = away();
 #endif
     third_case = deleted();
-    DbgPrint("[FGSWITCH] done VERDICT=%s\n", first_case && second_case && third_case ? "PASS" : "FAIL");
-    return !(first_case && second_case && third_case);
+    churn_case = churn();
+    orphan_case = orphan();
+    DbgPrint("[FGSWITCH] done VERDICT=%s\n", first_case && second_case && third_case &&
+                                                    churn_case && orphan_case ? "PASS" : "FAIL");
+    return !(first_case && second_case && third_case && churn_case && orphan_case);
 }
