@@ -1,0 +1,26 @@
+# systimer: a system timer's message runs that timer's own procedure, found by window and ID,
+# whatever other timers exist; a message that names no timer runs nothing.
+#   tools/payloads/systimer/build.sh <arch>
+#   VIBEOS_PAYLOAD=systimer ./vibeos-cli build --arch <arch>
+#   ./vibeos-cli smoke --arch <arch> --payload systimer --allow-stale
+name: systimer
+description: "mouse hover reaches a window while other timers come and go, native and 32-bit"
+arches: [amd64, i386]
+
+build_hint: "tools/payloads/systimer/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/systimer/systimer-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/systimer.exe
+  # The same program as x86, which the native one runs after its own checks. Outside Startup,
+  # because both need the cursor.
+  - src: tools/payloads/systimer/systimer-{arch}.exe
+    build_arch: i386
+    root: image
+    dest: ProgramData/systimer32.exe
+
+test:
+  launch_marker: "[SYSTIMER] done"
+  pass_marker: "[SYSTIMER] done PASS"
+  launch_drain_secs: 180

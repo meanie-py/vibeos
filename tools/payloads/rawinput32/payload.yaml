@@ -1,0 +1,32 @@
+# rawinput32: raw mouse input reaches a 32-bit program, from the machine's own mouse.
+#   tools/payloads/rawinput32/build.sh
+#   VIBEOS_PAYLOAD=rawinput32 ./vibeos-cli build --arch amd64
+#   ./vibeos-cli smoke --arch amd64 --payload rawinput32 --allow-stale
+# i386 too: the same program on a native 32-bit system is the reference.
+name: rawinput32
+description: "WoW64: raw mouse input, device handles and the mouse move history in a 32-bit process"
+arches: [amd64, i386]
+
+build_hint: "tools/payloads/rawinput32/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/rawinput32/rawinput32-i386.exe
+    build_arch: i386
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/rawinput32.exe
+
+test:
+  launch_marker: "[RAWINPUT32] done"
+  pass_marker: "[RAWINPUT32] done PASS"
+  launch_drain_secs: 300
+  # Adds up to WANT_X, WANT_Y in rawinput32.c. The click ends the program's wait.
+  drive_on:
+    marker: "[RAWINPUT32] ready"
+    steps:
+      - move: [7, -3]
+      - move: [7, -3]
+      - move: [7, -3]
+      - move: [7, -3]
+      - move: [7, -3]
+      - move: [35, -15]
+      - click: left

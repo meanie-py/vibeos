@@ -803,6 +803,30 @@ unsafe fn WinPosInitInternalPos_impl(Wnd: PWND, RestoreRect: *mut RECTL) {
     }
 }
 
+/// The maximized position GetWindowPlacement reports and the next maximize uses is (-1,-1), the
+/// default, unless a top-level window is maximized and leaves part of the work area free.
+/// DIVERGES from the C, which kept the last position (with the frame outside the work area, so
+/// (-4,-4)) even after the window was restored. user32:win test_window_placement.
+unsafe fn UpdateMaximizedPos(Wnd: PWND) {
+    if !(*Wnd).spwndParent.is_null() && UserIsDesktopWindow((*Wnd).spwndParent) == 0 {
+        return;
+    }
+    if (*Wnd).style & WS_MAXIMIZE != 0 {
+        let rc = (*Wnd).rcWindow;
+        let pmonitor: PMONITOR =
+            UserMonitorFromRect(core::ptr::addr_of_mut!((*Wnd).rcWindow) as PRECTL, MONITOR_DEFAULTTOPRIMARY);
+        if pmonitor.is_null() {
+            return;
+        }
+        let work = (*pmonitor).rcWork;
+        if rc.left > work.left || rc.top > work.top || rc.right < work.right || rc.bottom < work.bottom {
+            return;
+        }
+    }
+    (*Wnd).InternalPos.MaxPos.x = -1;
+    (*Wnd).InternalPos.MaxPos.y = -1;
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn IntGetWindowPlacement(Wnd: PWND, lpwndpl: *mut WINDOWPLACEMENT) -> u8 {
     if Wnd.is_null() {
@@ -816,6 +840,7 @@ pub unsafe extern "C" fn IntGetWindowPlacement(Wnd: PWND, lpwndpl: *mut WINDOWPL
     (*lpwndpl).flags = 0;
 
     WinPosInitInternalPos(Wnd, core::ptr::addr_of_mut!((*Wnd).rcWindow));
+    UpdateMaximizedPos(Wnd);
 
     (*lpwndpl).showCmd = SW_HIDE;
 
@@ -938,7 +963,10 @@ unsafe fn IntSetWindowPlacement(Wnd: PWND, wpl: *mut WINDOWPLACEMENT, Flags: UIN
     }
 
     if (Flags & PLACE_MIN) != 0 { (*Wnd).InternalPos.IconPos = (*wpl).ptMinPosition; }
-    if (Flags & PLACE_MAX) != 0 { (*Wnd).InternalPos.MaxPos = (*wpl).ptMaxPosition; }
+    if (Flags & PLACE_MAX) != 0 {
+        (*Wnd).InternalPos.MaxPos = (*wpl).ptMaxPosition;
+        UpdateMaximizedPos(Wnd);
+    }
     if (Flags & PLACE_RECT) != 0 { (*Wnd).InternalPos.NormalRect = (*wpl).rcNormalPosition; }
 
     SWP_Flags = SWP_NOZORDER | SWP_NOACTIVATE | (if ((*wpl).flags & WPF_ASYNCWINDOWPLACEMENT) != 0 { SWP_ASYNCWINDOWPOS } else { 0 });
@@ -1915,17 +1943,7 @@ unsafe fn WinPosDoOwnedPopups(Window: PWND, mut hWndInsertAfter: HWND) -> HWND {
 }
 }
 
-#[cfg(target_arch = "x86")]
-unsafe extern "fastcall" fn WinPosInternalMoveWindow(Window: PWND, MoveX: i32, MoveY: i32) {
-    WinPosInternalMoveWindow_impl(Window, MoveX, MoveY)
-}
-
-#[cfg(not(target_arch = "x86"))]
-unsafe extern "C" fn WinPosInternalMoveWindow(Window: PWND, MoveX: i32, MoveY: i32) {
-    WinPosInternalMoveWindow_impl(Window, MoveX, MoveY)
-}
-
-unsafe fn WinPosInternalMoveWindow_impl(Window: PWND, MoveX: i32, MoveY: i32) {
+unsafe fn WinPosInternalMoveWindow(Window: PWND, MoveX: i32, MoveY: i32) {
     let mut Child: PWND;
 
     (*Window).rcWindow.left += MoveX;

@@ -2634,7 +2634,7 @@
 @ stub -version=0xA00+ ObQueryNameInfo
 @ stub -version=0xA00+ ObReferenceObjectByHandleWithTag
 @ stub -version=0xA00+ ObReferenceObjectByPointerWithTag
-@ stub -version=0xA00+ ObReferenceObjectSafe
+@ fastcall ObReferenceObjectSafe(ptr)
 @ stub -version=0xA00+ ObReferenceObjectSafeWithTag
 @ stub -version=0xA00+ ObRegisterCallbacks
 @ stub -version=0xA00+ ObUnRegisterCallbacks

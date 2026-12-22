@@ -291,6 +291,8 @@ unsafe fn UserProcessDestroy(Process: PEPROCESS) -> NTSTATUS {
         (*ppiCurrent).hdeskStartup = core::ptr::null_mut();
     }
 
+    crate::desktop::ReleaseProcessDesktopViews(ppiCurrent);
+
     /* Clean up the process icon cache */
     IntCleanupCurIconCache(ppiCurrent);
 

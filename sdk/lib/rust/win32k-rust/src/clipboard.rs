@@ -854,16 +854,15 @@ pub unsafe extern "C" fn UserClipboardFreeWindow(pWindow: PWND) {
 unsafe fn UserClipboardFreeWindowImpl(pWindow: PWND) {
     let pWinStaObj: PWINSTATION_OBJECT;
 
-    // Before the station lookup, which fails during process teardown: a listener
-    // entry must not outlive its window.
-    if !pWindow.is_null() {
-        IntRemoveClipboardListener(UserHMGetHandle(pWindow));
-    }
-
-    pWinStaObj = IntGetWinStaForCbAccess();
-    if pWinStaObj.is_null() {
+    if pWindow.is_null() {
         return;
     }
+    IntRemoveClipboardListener(UserHMGetHandle(pWindow));
+
+    // DIVERGES from the C, which opens the current process's window station: that fails during
+    // process teardown, and is another one when a window is freed on its owner's behalf. The window's
+    // desktop holds a reference on the station.
+    pWinStaObj = (*(*pWindow).head.rpdesk).rpwinstaParent as PWINSTATION_OBJECT;
 
     if pWindow == (*pWinStaObj).spwndClipOwner {
         (*pWinStaObj).spwndClipOwner = core::ptr::null_mut();
@@ -877,8 +876,6 @@ unsafe fn UserClipboardFreeWindowImpl(pWindow: PWND) {
     if pWindow == (*pWinStaObj).spwndClipViewer {
         (*pWinStaObj).spwndClipViewer = core::ptr::null_mut();
     }
-
-    ObDereferenceObject(pWinStaObj as *mut core::ffi::c_void);
 }
 #[no_mangle]
 pub unsafe extern "system" fn UserEnumClipboardFormats(fmt: UINT) -> UINT {
