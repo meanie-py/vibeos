@@ -114,6 +114,19 @@ where
     );
 }
 
+/// `acquire(); body(); release();`, where `release` also runs if `body` raises an exception.
+///
+/// Every lock a server routine takes needs this. rpcrt4 catches what the routine raises and
+/// answers with a fault packet, so the process lives on, but the routine's frames are abandoned
+/// without running Drop: a lock released any other way stays held and the next caller hangs.
+pub unsafe fn locked<R>(acquire: impl FnOnce(), release: impl FnOnce(), body: impl FnOnce() -> R) -> R {
+    let mut out = None;
+    acquire();
+    try_finally(&mut out, |o| *o = Some(body()), |_, _| release());
+    // An exception unwinds through this frame, so getting here means the body returned.
+    out.unwrap_unchecked()
+}
+
 /// The exception code in an `EXCEPTION_POINTERS` handed to a filter.
 pub unsafe fn exception_code(pointers: *mut c_void) -> NTSTATUS {
     // EXCEPTION_POINTERS { PEXCEPTION_RECORD, PCONTEXT }; ExceptionCode is the
