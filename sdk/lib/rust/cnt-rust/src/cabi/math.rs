@@ -104,16 +104,16 @@ pub extern "C" fn _finitef(x: f32) -> i32 {
     ((x.to_bits() & 0x7F80_0000) != 0x7F80_0000) as i32
 }
 
-/// `_dsign(double)` — "what Windows returns": `(bits >> 48) & 0x8000`.
+/// `_dsign(double)`: 1 for a set sign bit, as ucrtbase returns (`_dsign.c` had 0x8000).
 #[no_mangle]
 pub extern "C" fn _dsign(x: f64) -> i32 {
-    ((x.to_bits() >> 48) & 0x8000) as i32
+    (x.to_bits() >> 63) as i32
 }
 
-/// `_fdsign(float)` — `(bits >> 16) & 0x8000`.
+/// `_fdsign(float)`: as `_dsign`.
 #[no_mangle]
 pub extern "C" fn _fdsign(x: f32) -> i32 {
-    ((x.to_bits() >> 16) & 0x8000) as i32
+    (x.to_bits() >> 31) as i32
 }
 
 // ---- IEEE-754 classification ------------------------------------------
@@ -319,6 +319,17 @@ pub extern "C" fn roundf(arg: f32) -> f32 {
 // The musl `FORCE_EVAL(x+x)` / `FORCE_EVAL(x*x + …)` calls exist solely
 // to raise fenv overflow/underflow flags; the kernel has no fenv
 // consumer and they do not affect the return value, so they are omitted.
+// Windows: msvcrt reports a NaN operand; ucrtbase a step onto a subnormal or zero (ERANGE).
+
+/// ERANGE for ucrtbase's `nextafter`, when `tiny` says the step landed below the normals.
+#[inline(always)]
+fn nextafter_range(tiny: bool) {
+    #[cfg(all(feature = "crt-math-errors", not(feature = "msvcrt-math")))]
+    if tiny {
+        unsafe { *_errno() = 34 };
+    }
+    let _ = tiny;
+}
 
 /// `double nextafter(double, double)`.
 #[no_mangle]
@@ -326,10 +337,14 @@ pub extern "C" fn nextafter(x: f64, y: f64) -> f64 {
     let mut uxi = x.to_bits();
     let uyi = y.to_bits();
     if _isnan(x) != 0 || _isnan(y) != 0 {
-        return x + y;
+        return nan_arg2(c"_nextafter".as_ptr(), x, y);
     }
     if uxi == uyi {
         return y;
+    }
+    // 32-bit msvcrt: nextafter(0, -0) is the first zero.
+    if cfg!(all(target_arch = "x86", feature = "msvcrt-math")) && (uxi | uyi) << 1 == 0 {
+        return x;
     }
     let ax = uxi & 0x7FFF_FFFF_FFFF_FFFF;
     let ay = uyi & 0x7FFF_FFFF_FFFF_FFFF;
@@ -343,6 +358,7 @@ pub extern "C" fn nextafter(x: f64, y: f64) -> f64 {
     } else {
         uxi += 1;
     }
+    nextafter_range(uxi & 0x7FF0_0000_0000_0000 == 0);
     fb64(uxi)
 }
 
@@ -352,7 +368,7 @@ pub extern "C" fn nextafterf(x: f32, y: f32) -> f32 {
     let mut uxi = x.to_bits();
     let uyi = y.to_bits();
     if _isnanf(x) != 0 || _isnanf(y) != 0 {
-        return x + y;
+        return nan_argf(c"_nextafterf".as_ptr(), if _isnanf(x) != 0 { x } else { y });
     }
     if uxi == uyi {
         return y;
@@ -369,6 +385,7 @@ pub extern "C" fn nextafterf(x: f32, y: f32) -> f32 {
     } else {
         uxi += 1;
     }
+    nextafter_range(uxi & 0x7F80_0000 == 0);
     fb32(uxi)
 }
 
@@ -777,9 +794,12 @@ extern "C" fn sqrtf_hw(x: f32) -> f32 {
 }
 
 /// `double sqrt(double)`: the hardware square root (correctly rounded on every arch) and
-/// Wine's one report, `_DOMAIN` for a negative argument (`-0` and NaN pass).
+/// `_DOMAIN` for a negative argument (`-0` passes).
 #[no_mangle]
 pub extern "C" fn sqrt(x: f64) -> f64 {
+    if x.is_nan() {
+        return nan_arg(c"sqrt".as_ptr(), x);
+    }
     let r = sqrt_hw(x);
     if x < 0.0 {
         return report(1, c"sqrt".as_ptr(), x, 0.0, r);
@@ -790,6 +810,9 @@ pub extern "C" fn sqrt(x: f64) -> f64 {
 /// `float sqrtf(float)`: as `sqrt`.
 #[no_mangle]
 pub extern "C" fn sqrtf(x: f32) -> f32 {
+    if x.is_nan() {
+        return nan_argf(c"sqrtf".as_ptr(), x);
+    }
     let r = sqrtf_hw(x);
     if x < 0.0 {
         return report(1, c"sqrtf".as_ptr(), x as f64, 0.0, r as f64) as f32;
@@ -851,6 +874,46 @@ extern "C" fn report(type_: i32, name: *const core::ffi::c_char, arg1: f64, arg2
     }
 }
 
+/// What Windows does with a NaN argument (measured, tools/payloads/crtvalue): gives it back
+/// quieted, sign and payload kept, and in msvcrt and ntdll reports `_DOMAIN`. ucrtbase
+/// reports nothing.
+#[inline(always)]
+extern "C" fn nan_arg(name: *const core::ffi::c_char, x: f64) -> f64 {
+    report(1 | PRE140, name, x, 0.0, fb64(x.to_bits() | 0x0008_0000_0000_0000))
+}
+
+/// [`nan_arg`] in `float`.
+#[inline(always)]
+extern "C" fn nan_argf(name: *const core::ffi::c_char, x: f32) -> f32 {
+    let q = fb32(x.to_bits() | 0x0040_0000);
+    report(1 | PRE140, name, q as f64, 0.0, q as f64) as f32
+}
+
+/// [`nan_arg`] with two operands, at least one a NaN: the first NaN is the result.
+#[inline(always)]
+extern "C" fn nan_arg2(name: *const core::ffi::c_char, x: f64, y: f64) -> f64 {
+    let n = if _isnan(x) != 0 { x } else { y };
+    report(1 | PRE140, name, x, y, fb64(n.to_bits() | 0x0008_0000_0000_0000))
+}
+
+/// 32-bit Windows' `sinh`, `cosh`, `tanh`, `fmod`, `atan2` and msvcrt's `exp` mangle a NaN whose high word carries no
+/// payload: the low word comes back shifted right by 11. Everything else keeps the payload.
+#[cfg(target_arch = "x86")]
+#[inline(always)]
+extern "C" fn x86_nan(x: f64) -> f64 {
+    let b = x.to_bits();
+    if (b >> 32) & 0x7_FFFF == 0 {
+        return fb64(b & 0x8000_0000_0000_0000 | 0x7FF8_0000_0000_0000 | (b as u32 >> 11) as u64);
+    }
+    fb64(b | 0x0008_0000_0000_0000)
+}
+
+#[cfg(not(target_arch = "x86"))]
+#[inline(always)]
+extern "C" fn x86_nan(x: f64) -> f64 {
+    x
+}
+
 #[cfg(cnt_libm)]
 #[inline(always)]
 fn crt_err(r: (f64, MathErr), name: &core::ffi::CStr, arg1: f64, arg2: f64) -> f64 {
@@ -878,33 +941,23 @@ fn crt_errf(r: (f32, MathErr), name: &core::ffi::CStr, arg1: f32, arg2: f32) -> 
     crt_err((r.0 as f64, r.1), name, arg1 as f64, arg2 as f64) as f32
 }
 
-/// `double exp(double)` -- musl's. NaN is `_DOMAIN`, as in Wine.
+/// `double exp(double)` -- musl's.
 #[cfg(cnt_libm)]
 #[no_mangle]
 pub extern "C" fn exp(x: f64) -> f64 {
-    #[allow(unused_mut)]
-    let mut r = musl_math::exp(x);
-    // Windows i386 `exp` (msvcrt and ucrtbase alike) returns the canonical NaN, sign
-    // kept, when the HIGH word carries no payload below the quiet bit, and the input
-    // quieted otherwise: 0x7ff0000000000001 and 0x7ff8000000000001 both give
-    // 0x7ff8000000000000, while 0x7ff7ffffffffffff gives 0x7fffffffffffffff
-    // (apitests/crt/exp.c's `_M_IX86` rows, measured on Windows). That rule is fit to
-    // those ten rows, not taken from Microsoft's code. Only `exp` does this: sqrt,
-    // log10, atan and cos keep the payload on every arch.
-    #[cfg(target_arch = "x86")]
-    {
-        let b = x.to_bits();
-        if b & 0x7FFF_FFFF_FFFF_FFFF > 0x7FF0_0000_0000_0000 && (b >> 32) & 0x7_FFFF == 0 {
-            r.0 = fb64((b & 0x8000_0000_0000_0000) | 0x7FF8_0000_0000_0000);
-        }
+    if x.is_nan() {
+        return nan_arg(c"exp".as_ptr(), if cfg!(feature = "msvcrt-math") { x86_nan(x) } else { x });
     }
-    crt_err(r, c"exp", x, 0.0)
+    crt_err(musl_math::exp(x), c"exp", x, 0.0)
 }
 
-/// `double log(double)` -- musl's. ±0 is a pole; a negative argument or NaN `_DOMAIN`.
+/// `double log(double)` -- musl's. ±0 is a pole; a negative argument `_DOMAIN`.
 #[cfg(cnt_libm)]
 #[no_mangle]
 pub extern "C" fn log(x: f64) -> f64 {
+    if x.is_nan() {
+        return nan_arg(c"log".as_ptr(), x);
+    }
     crt_err(musl_math::log(x), c"log", x, 0.0)
 }
 
@@ -939,15 +992,18 @@ pub extern "C" fn exp2f(x: f32) -> f32 {
 #[cfg(cnt_libm)]
 #[no_mangle]
 pub extern "C" fn expf(x: f32) -> f32 {
+    if x.is_nan() {
+        return nan_argf(c"expf".as_ptr(), x);
+    }
     crt_errf(musl_math::expf(x), c"expf", x, 0.0)
 }
 
-/// `float logf(float)` -- musl's. Wine's logf.c lets NaN through without a report.
+/// `float logf(float)` -- musl's.
 #[cfg(cnt_libm)]
 #[no_mangle]
 pub extern "C" fn logf(x: f32) -> f32 {
     if x.is_nan() {
-        return x;
+        return nan_argf(c"logf".as_ptr(), x);
     }
     crt_errf(musl_math::logf(x), c"logf", x, 0.0)
 }
@@ -956,7 +1012,21 @@ pub extern "C" fn logf(x: f32) -> f32 {
 #[cfg(cnt_libm)]
 #[no_mangle]
 pub extern "C" fn powf(x: f32, y: f32) -> f32 {
-    crt_errf(musl_math::powf(x, y), c"powf", x, y)
+    let (r, e) = musl_math::powf(x, y);
+    if matches!(e, MathErr::None) {
+        // msvcrt, unlike C99 and its own `pow`: powf(NaN, 0) is the NaN.
+        if cfg!(feature = "msvcrt-math") && x.is_nan() && y == 0.0 {
+            return nan_argf(c"powf".as_ptr(), x);
+        }
+        // As `pow`: what msvcrt reports and ucrtbase passes over.
+        if r.is_nan() {
+            return nan_argf(c"powf".as_ptr(), if x.is_nan() { x } else { y });
+        }
+        if x == 0.0 && y == f32::NEG_INFINITY {
+            return report(2 | PRE140, c"powf".as_ptr(), x as f64, y as f64, r as f64) as f32;
+        }
+    }
+    crt_errf((r, e), c"powf", x, y)
 }
 
 /// `float log10f(float)` -- libm's, with Wine's log10f.c error points. Not on i386 (see
@@ -964,6 +1034,9 @@ pub extern "C" fn powf(x: f32, y: f32) -> f32 {
 #[cfg(all(not(target_arch = "x86"), cnt_libm))]
 #[no_mangle]
 pub extern "C" fn log10f(x: f32) -> f32 {
+    if x.is_nan() {
+        return nan_argf(c"log10f".as_ptr(), x);
+    }
     let r = libm::log10f(x);
     let e = if x == 0.0 {
         MathErr::Sing
@@ -975,12 +1048,18 @@ pub extern "C" fn log10f(x: f32) -> f32 {
     crt_errf((r, e), c"log10f", x, 0.0)
 }
 
-/// `float fmodf(float, float)` -- libm's; an infinite dividend is `_DOMAIN` (Wine).
+/// `float fmodf(float, float)` -- libm's; errors as `fmod`'s.
 #[cfg(cnt_libm)]
 #[no_mangle]
 pub extern "C" fn fmodf(x: f32, y: f32) -> f32 {
-    let r = libm::fmodf(x, y);
-    crt_errf((r, if x.is_infinite() { MathErr::Domain } else { MathErr::None }), c"fmodf", x, y)
+    if x.is_nan() || (y.is_nan() && !x.is_infinite()) {
+        return nan_argf(c"fmodf".as_ptr(), if x.is_nan() { x } else { y });
+    }
+    // An infinite dividend is the error even against a NaN.
+    if x.is_infinite() || y == 0.0 {
+        return report(1, c"fmodf".as_ptr(), x as f64, y as f64, f64::from_bits(0xFFF8_0000_0000_0000)) as f32;
+    }
+    libm::fmodf(x, y)
 }
 
 // ── trig, inverse trig, hyperbolics, hypot: `libm`, with Wine's error points ───────────
@@ -991,11 +1070,10 @@ pub extern "C" fn fmodf(x: f32, y: f32) -> f32 {
 // the `_amd` bodies are still the exports, through `amd_exports!` below, and cnt-difftest
 // keeps grading them against their C.
 //
-// Wine's reports, from its math.c: sin/cos/tan of an infinity and acos/asin outside
-// [-1, 1] are `_DOMAIN` (a NaN argument passes quietly); atan of a NaN is `_DOMAIN` in
-// msvcrt only (`_MSVCR_VER == 0`), tanh of a NaN in everything before msvcr140. Those last
-// two carry `PRE140`, which ucrtbase's hook drops and msvcrt's strips. sinh, cosh, atan2
-// and hypot report nothing.
+// Windows' reports (tools/payloads/crtvalue): sin/cos/tan of an infinity and acos/asin
+// outside [-1, 1] are `_DOMAIN`; sinh/cosh/hypot of finite arguments with an infinite result
+// `_OVERFLOW`; a NaN argument is `_DOMAIN` in msvcrt and ntdll and nothing in ucrtbase, which
+// is what `PRE140` marks: ucrtbase's hook drops it and msvcrt's strips it.
 
 #[cfg(cnt_libm)]
 #[inline(always)]
@@ -1003,23 +1081,28 @@ fn dom_if(c: bool) -> MathErr {
     if c { MathErr::Domain } else { MathErr::None }
 }
 
-/// A NaN argument, quieted, sign and payload kept: what Wine's math.c returns for these
-/// (`if (isnan(x)) return x`), and what msvcrt's misc test checks. `libm`'s cosh/sinh take
-/// `|x|` first and hand back the NaN with its sign cleared.
+/// The error of an infinite result from finite arguments (`finite`).
 #[cfg(cnt_libm)]
-trait QuietNan: Copy {
-    fn quiet(self) -> Self;
+#[inline(always)]
+fn over_if(finite: bool, r: f64) -> MathErr {
+    if finite && r.is_infinite() { MathErr::Overflow } else { MathErr::None }
+}
+
+/// [`nan_arg`], by type.
+#[cfg(cnt_libm)]
+trait NanArg: Copy {
+    fn nan_arg(self, name: &core::ffi::CStr) -> Self;
 }
 #[cfg(cnt_libm)]
-impl QuietNan for f64 {
-    fn quiet(self) -> Self {
-        f64::from_bits(self.to_bits() | 0x0008_0000_0000_0000)
+impl NanArg for f64 {
+    fn nan_arg(self, name: &core::ffi::CStr) -> Self {
+        nan_arg(name.as_ptr(), if name == c"sinh" || name == c"cosh" { x86_nan(self) } else { self })
     }
 }
 #[cfg(cnt_libm)]
-impl QuietNan for f32 {
-    fn quiet(self) -> Self {
-        f32::from_bits(self.to_bits() | 0x0040_0000)
+impl NanArg for f32 {
+    fn nan_arg(self, name: &core::ffi::CStr) -> Self {
+        nan_argf(name.as_ptr(), self)
     }
 }
 
@@ -1030,71 +1113,69 @@ macro_rules! libm_trig {
         #[no_mangle]
         pub extern "C" fn $name(x: $t) -> $t {
             if x.is_nan() {
-                return x.quiet();
+                return x.nan_arg($c);
             }
             let r = libm::$libm(x);
             #[allow(clippy::redundant_closure_call)]
-            let e = ($err)(x);
+            let e = ($err)(x, r as f64);
             crt_err((r as f64, e), $c, x as f64, 0.0) as $t
         }
     )*};
 }
 
 libm_trig! {
-    sin / sin (f64) c"sin", |x: f64| dom_if(x.is_infinite());
-    cos / cos (f64) c"cos", |x: f64| dom_if(x.is_infinite());
-    tan / tan (f64) c"tan", |x: f64| dom_if(x.is_infinite());
-    asin / asin (f64) c"asin", |x: f64| dom_if(x.abs() > 1.0);
-    acos / acos (f64) c"acos", |x: f64| dom_if(x.abs() > 1.0);
-    sinh / sinh (f64) c"sinh", |_| MathErr::None;
-    cosh / cosh (f64) c"cosh", |_| MathErr::None;
-    sinf / sinf (f32) c"sinf", |x: f32| dom_if(x.is_infinite());
-    cosf / cosf (f32) c"cosf", |x: f32| dom_if(x.is_infinite());
-    tanf / tanf (f32) c"tanf", |x: f32| dom_if(x.is_infinite());
-    asinf / asinf (f32) c"asinf", |x: f32| dom_if(x.abs() > 1.0);
-    acosf / acosf (f32) c"acosf", |x: f32| dom_if(x.abs() > 1.0);
-    sinhf / sinhf (f32) c"sinhf", |_| MathErr::None;
-    coshf / coshf (f32) c"coshf", |_| MathErr::None;
+    sin / sin (f64) c"sin", |x: f64, _| dom_if(x.is_infinite());
+    cos / cos (f64) c"cos", |x: f64, _| dom_if(x.is_infinite());
+    tan / tan (f64) c"tan", |x: f64, _| dom_if(x.is_infinite());
+    asin / asin (f64) c"asin", |x: f64, _| dom_if(x.abs() > 1.0);
+    acos / acos (f64) c"acos", |x: f64, _| dom_if(x.abs() > 1.0);
+    sinh / sinh (f64) c"sinh", |x: f64, r| over_if(x.is_finite(), r);
+    cosh / cosh (f64) c"cosh", |x: f64, r| over_if(x.is_finite(), r);
+    sinf / sinf (f32) c"sinf", |x: f32, _| dom_if(x.is_infinite());
+    cosf / cosf (f32) c"cosf", |x: f32, _| dom_if(x.is_infinite());
+    tanf / tanf (f32) c"tanf", |x: f32, _| dom_if(x.is_infinite());
+    asinf / asinf (f32) c"asinf", |x: f32, _| dom_if(x.abs() > 1.0);
+    acosf / acosf (f32) c"acosf", |x: f32, _| dom_if(x.abs() > 1.0);
+    sinhf / sinhf (f32) c"sinhf", |x: f32, r| over_if(x.is_finite(), r);
+    coshf / coshf (f32) c"coshf", |x: f32, r| over_if(x.is_finite(), r);
 }
 
-/// `atan` -- `libm`'s; msvcrt reports a NaN argument.
+/// `atan` -- `libm`'s.
 #[cfg(cnt_libm)]
 #[no_mangle]
 pub extern "C" fn atan(x: f64) -> f64 {
     if x.is_nan() {
-        return report(1 | PRE140, c"atan".as_ptr(), x, 0.0, x);
+        return nan_arg(c"atan".as_ptr(), x);
     }
     libm::atan(x)
 }
 
-/// `atanf` -- `libm`'s; msvcrt reports a NaN argument.
+/// `atanf` -- `libm`'s.
 #[cfg(cnt_libm)]
 #[no_mangle]
 pub extern "C" fn atanf(x: f32) -> f32 {
     if x.is_nan() {
-        return report(1 | PRE140, c"atanf".as_ptr(), x as f64, 0.0, x as f64) as f32;
+        return nan_argf(c"atanf".as_ptr(), x);
     }
     libm::atanf(x)
 }
 
-/// `tanh` -- `libm`'s; before msvcr140 a NaN argument is reported, quieted.
+/// `tanh` -- `libm`'s.
 #[cfg(cnt_libm)]
 #[no_mangle]
 pub extern "C" fn tanh(x: f64) -> f64 {
     if x.is_nan() {
-        let q = fb64(x.to_bits() | 0x0008_0000_0000_0000);
-        return report(1 | PRE140, c"tanh".as_ptr(), q, 0.0, q);
+        return nan_arg(c"tanh".as_ptr(), x86_nan(x));
     }
     libm::tanh(x)
 }
 
-/// `tanhf` -- `libm`'s; before msvcr140 a NaN argument is reported, quieted.
+/// `tanhf` -- `libm`'s.
 #[cfg(cnt_libm)]
 #[no_mangle]
 pub extern "C" fn tanhf(x: f32) -> f32 {
     if x.is_nan() {
-        let q = fb32(x.to_bits() | 0x0040_0000);
-        return report(1 | PRE140, c"tanhf".as_ptr(), q as f64, 0.0, q as f64) as f32;
+        return nan_argf(c"tanhf".as_ptr(), x);
     }
     libm::tanhf(x)
 }
@@ -1103,6 +1184,17 @@ pub extern "C" fn tanhf(x: f32) -> f32 {
 #[cfg(cnt_libm)]
 #[no_mangle]
 pub extern "C" fn atan2(y: f64, x: f64) -> f64 {
+    if x.is_nan() || y.is_nan() {
+        #[cfg(target_arch = "x86")]
+        let n = f64::from_bits(super::x87_nan::pick_nan(y.to_bits(), x.to_bits()));
+        #[cfg(not(target_arch = "x86"))]
+        let n = if x.is_nan() { x } else { y };
+        return nan_arg(c"atan2".as_ptr(), x86_nan(n));
+    }
+    // 32-bit msvcrt calls two infinities a domain error, not C99's odd multiple of pi/4.
+    if cfg!(all(target_arch = "x86", feature = "msvcrt-math")) && x.is_infinite() && y.is_infinite() {
+        return report(1, c"atan2".as_ptr(), y, x, f64::from_bits(0xFFF8_0000_0000_0000));
+    }
     libm::atan2(y, x)
 }
 
@@ -1110,6 +1202,9 @@ pub extern "C" fn atan2(y: f64, x: f64) -> f64 {
 #[cfg(cnt_libm)]
 #[no_mangle]
 pub extern "C" fn atan2f(y: f32, x: f32) -> f32 {
+    if x.is_nan() || y.is_nan() {
+        return nan_argf(c"atan2f".as_ptr(), if x.is_nan() { x } else { y });
+    }
     libm::atan2f(y, x)
 }
 
@@ -1117,14 +1212,32 @@ pub extern "C" fn atan2f(y: f32, x: f32) -> f32 {
 #[cfg(cnt_libm)]
 #[no_mangle]
 pub extern "C" fn _hypot(x: f64, y: f64) -> f64 {
-    libm::hypot(x, y)
+    if x.is_nan() || y.is_nan() {
+        // C99's infinity wins over a NaN, quietly, except in 32-bit msvcrt, which reports it.
+        if cfg!(all(target_arch = "x86", feature = "msvcrt-math")) {
+            return nan_arg2(c"_hypot".as_ptr(), x, y);
+        }
+        if x.is_infinite() || y.is_infinite() {
+            return f64::INFINITY;
+        }
+        return f64::from_bits(if x.is_nan() { x } else { y }.to_bits() | 0x0008_0000_0000_0000);
+    }
+    let r = libm::hypot(x, y);
+    crt_err((r, over_if(x.is_finite() && y.is_finite(), r)), c"_hypot", x, y)
 }
 
 /// `_hypotf` -- `libm`'s.
 #[cfg(cnt_libm)]
 #[no_mangle]
 pub extern "C" fn _hypotf(x: f32, y: f32) -> f32 {
-    libm::hypotf(x, y)
+    if x.is_nan() || y.is_nan() {
+        if x.is_infinite() || y.is_infinite() {
+            return f32::INFINITY;
+        }
+        return f32::from_bits(if x.is_nan() { x } else { y }.to_bits() | 0x0040_0000);
+    }
+    let r = libm::hypotf(x, y);
+    crt_errf((r, over_if(x.is_finite() && y.is_finite(), r as f64)), c"_hypotf", x, y)
 }
 
 /// The no-SSE i686 build's exports: the AMD ports, which build there because every one
@@ -1366,7 +1479,10 @@ pub extern "C" fn log_fdlibm(x: f64) -> f64 {
 #[cfg(cnt_libm)]
 #[no_mangle]
 pub extern "C" fn log10(x: f64) -> f64 {
-    // Wine's log10.c: ±0 is a pole, a negative argument a domain error, NaN passes.
+    if x.is_nan() {
+        return nan_arg(c"log10".as_ptr(), x);
+    }
+    // ±0 is a pole, a negative argument a domain error.
     let r = libm::log10(x);
     let e = if x == 0.0 {
         MathErr::Sing
@@ -1400,6 +1516,10 @@ pub extern "C" fn pow(base: f64, exponent: f64) -> f64 {
     // 64-bit, 0^-inf as a pole.
     if matches!(e, MathErr::None) {
         if r.is_nan() {
+            // musl negates a NaN base for an odd exponent, and so does 64-bit ucrtbase.
+            if cfg!(any(target_arch = "x86", feature = "msvcrt-math")) {
+                return nan_arg2(c"pow".as_ptr(), base, exponent);
+            }
             return report(1 | PRE140, c"pow".as_ptr(), base, exponent, r);
         }
         #[cfg(not(target_arch = "x86"))]
@@ -1429,10 +1549,27 @@ pub extern "C" fn fmod(x: f64, y: f64) -> f64 {
     // Measured per DLL on Windows 11. Every CRT reports an infinite dividend and a zero divisor
     // (Wine's fmod.c only the former); msvcrt also reports a NaN operand.
     if x.is_nan() || y.is_nan() {
-        return report(1 | PRE140, c"fmod".as_ptr(), x, y, x + y);
+        #[cfg(target_arch = "x86")]
+        let n = f64::from_bits(super::x87_nan::pick_nan(x.to_bits(), y.to_bits()));
+        // 64-bit ucrtbase takes the second NaN, msvcrt the first; and to msvcrt an infinite
+        // dividend is the error even then.
+        #[cfg(not(target_arch = "x86"))]
+        let n = if !cfg!(feature = "msvcrt-math") {
+            if y.is_nan() { y } else { x }
+        } else if x.is_infinite() {
+            f64::from_bits(0xFFF8_0000_0000_0000)
+        } else if x.is_nan() {
+            x
+        } else {
+            y
+        };
+        return nan_arg(c"fmod".as_ptr(), x86_nan(n));
     }
     if x.is_infinite() || y == 0.0 {
-        return report(1, c"fmod".as_ptr(), x, y, f64::from_bits(0xFFF8_0000_0000_0000));
+        // 64-bit ucrtbase's NaN for a zero divisor is the positive one.
+        let pos = y == 0.0 && !x.is_infinite() && cfg!(not(any(target_arch = "x86", feature = "msvcrt-math")));
+        let n = if pos { 0x7FF8_0000_0000_0000 } else { 0xFFF8_0000_0000_0000 };
+        return report(1, c"fmod".as_ptr(), x, y, f64::from_bits(n));
     }
     // 32-bit msvcrt: an infinite divisor is a domain error too, and a zero dividend gives +0.
     #[cfg(all(target_arch = "x86", feature = "msvcrt-math"))]
@@ -1805,6 +1942,9 @@ pub extern "C" fn tan_amd(x: f64) -> f64 {
 pub extern "C" fn floor(x: f64) -> f64 {
     let mut i = x.to_bits();
     let e = ((i >> 52) & 0x7ff) as i32 - 0x3ff;
+    if x.is_nan() {
+        return nan_arg(c"floor".as_ptr(), x);
+    }
     if e >= 52 {
         return x; // already integral, or inf/NaN
     }
@@ -1831,6 +1971,9 @@ pub extern "C" fn floor(x: f64) -> f64 {
 pub extern "C" fn ceil(x: f64) -> f64 {
     let mut i = x.to_bits();
     let e = ((i >> 52) & 0x7ff) as i32 - 0x3ff;
+    if x.is_nan() {
+        return nan_arg(c"ceil".as_ptr(), x);
+    }
     if e >= 52 {
         return x;
     }
@@ -1856,6 +1999,9 @@ pub extern "C" fn ceil(x: f64) -> f64 {
 pub extern "C" fn floorf(x: f32) -> f32 {
     let mut i = x.to_bits();
     let e = ((i >> 23) & 0xff) as i32 - 0x7f;
+    if x.is_nan() {
+        return nan_argf(c"floorf".as_ptr(), x);
+    }
     if e >= 23 {
         return x;
     }
@@ -1881,6 +2027,9 @@ pub extern "C" fn floorf(x: f32) -> f32 {
 pub extern "C" fn ceilf(x: f32) -> f32 {
     let mut i = x.to_bits();
     let e = ((i >> 23) & 0xff) as i32 - 0x7f;
+    if x.is_nan() {
+        return nan_argf(c"ceilf".as_ptr(), x);
+    }
     if e >= 23 {
         return x;
     }
@@ -1983,6 +2132,9 @@ extern "C" fn ldexp_exact(x: f64, n: i32) -> f64 {
 /// infinity is `_OVERFLOW`, a nonzero finite one scaled to zero `_UNDERFLOW`.
 #[no_mangle]
 pub extern "C" fn ldexp(x: f64, n: i32) -> f64 {
+    if _isnan(x) != 0 {
+        return nan_arg(c"ldexp".as_ptr(), x);
+    }
     let z = ldexp_exact(x, n);
     if x.is_finite() && !z.is_finite() {
         return report(3, c"ldexp".as_ptr(), x, n as f64, z);
@@ -2011,9 +2163,7 @@ pub extern "C" fn _logb(x: f64) -> f64 {
         if u == 0x7FF0_0000_0000_0000 {
             return x;
         }
-        // NaN: quiet it and return. `x * x` happens to agree on x86-64, but
-        // this is what the contract actually says, on every arch.
-        return fb64(x.to_bits() | 0x0008_0000_0000_0000);
+        return nan_arg(c"_logb".as_ptr(), x);
     }
     if exp == 0 {
         // subnormal: normalize by 2^64, re-read exponent
@@ -2028,15 +2178,16 @@ pub extern "C" fn _logb(x: f64) -> f64 {
 pub extern "C" fn _logbf(x: f32) -> f32 {
     let mut u = x.to_bits() & 0x7FFF_FFFF;
     if u == 0 {
-        return f32::NEG_INFINITY;
+        return report(2, c"_logbf".as_ptr(), x as f64, 0.0, f64::NEG_INFINITY) as f32;
     }
     let mut exp = (u >> 23) as i32;
     if exp == 0xFF {
-        // See `_logb`: sign-preserving infinity, explicitly quieted NaN.
+        // See `_logb`: sign-preserving infinity. The NaN is the one ucrtbase reports too.
         if u == 0x7F80_0000 {
             return x;
         }
-        return fb32(x.to_bits() | 0x0040_0000);
+        let q = fb32(x.to_bits() | 0x0040_0000);
+        return report(1, c"_logbf".as_ptr(), q as f64, 0.0, q as f64) as f32;
     }
     if exp == 0 {
         u = (fb32(u) * fb32(0x4C00_0000)).to_bits(); // 0x1p25f
@@ -2048,24 +2199,19 @@ pub extern "C" fn _logbf(x: f32) -> f32 {
 // ── Wave MATH-TIERC (sub-wave 6): fabs / fabsf ───────────────────────────
 // Absolute value via the sign bit. Bit-exact replacements for amd64's
 // asm (amd64/fabs.S, amd64/fabsf.S) AND arm64's C (math/fabs.c, fabsf.c) —
-// both arches agree, so one Rust impl each. NaN handling differs between
-// the two functions and is preserved exactly:
-//   fabs : a NaN input is returned UNCHANGED (sign bit NOT cleared) — both
-//          the amd64 `cmova rax, rcx` and the arm64 fabs.c `return x` keep
-//          the original bits. (The C's i386-only error-bit branch never
-//          fires here; i386 keeps the C, this Rust is amd64/arm64-only.)
-//   fabsf: a NaN input is returned with the quiet bit 0x00400000 OR'd in
-//          and its sign preserved — both amd64 fabsf.S `bts ecx,22` and
-//          arm64 fabsf.c unconditionally set it.
+// both arches agree, so one Rust impl each. A NaN is quieted and keeps its sign, but for
+// ucrtbase's `fabs`; the C's returned a signalling one as it was.
 
-/// `double fabs(double)` — magnitude; NaN returned unchanged.
+/// `double fabs(double)` — magnitude; NaN returned with quiet bit set.
 #[no_mangle]
 pub extern "C" fn fabs(x: f64) -> f64 {
     let bits = x.to_bits();
     let abs = bits & 0x7FFF_FFFF_FFFF_FFFF;
     if abs > 0x7FF0_0000_0000_0000 {
-        // NaN: return the original bits unchanged.
-        return x;
+        if cfg!(not(feature = "msvcrt-math")) {
+            return fb64(abs | 0x0008_0000_0000_0000); // ucrtbase clears a NaN's sign too
+        }
+        return nan_arg(c"fabs".as_ptr(), x);
     }
     fb64(abs)
 }
@@ -2102,6 +2248,9 @@ pub unsafe extern "C" fn modf(x: f64, iptr: *mut f64) -> f64 {
             // whose by-value-f64 Rust ABI needs SSE → hard error on the no-SSE
             // i386 kernel; the volatile-store captures(none) guard is preserved).
             core::ptr::write_volatile(iptr as *mut u64, x.to_bits());
+            if cfg!(all(target_arch = "x86", feature = "msvcrt-math")) {
+                return nan_arg(c"modf".as_ptr(), x);
+            }
             return x + x; // raise invalid for a signalling NaN
         }
         // x is infinity or large: integer part is x, fraction is ±0
@@ -2117,7 +2266,12 @@ pub unsafe extern "C" fn modf(x: f64, iptr: *mut f64) -> f64 {
     let mask: u64 = (1u64 << (52 - xexp)) - 1;
     let int_part = fb64(ux & !mask);
     core::ptr::write_volatile(iptr as *mut u64, int_part.to_bits());
-    x - int_part
+    let frac = x - int_part;
+    // A zero fraction has x's sign, except in 64-bit msvcrt, where it is +0.
+    if cfg!(any(target_arch = "x86", not(feature = "msvcrt-math"))) && frac == 0.0 {
+        return fb64(ux & 0x8000_0000_0000_0000);
+    }
+    frac
 }
 
 // ── Wave MATH-TIERC (sub-wave 7): atan / atan2 ───────────────────────────
@@ -4068,9 +4222,9 @@ pub unsafe extern "C" fn frexp(x: f64, e: *mut i32) -> f64 {
 
     if ee == 0 {
         if x == 0.0 {
-            // ±0 returns itself with *e = 0 (and keeps its sign).
+            // ±0 returns itself with *e = 0; in msvcrt -0 loses its sign.
             *e = 0;
-            return x;
+            return if cfg!(feature = "msvcrt-math") { fb64(0) } else { x };
         }
         // Subnormal: normalise by 2^64, then charge the exponent for it.
         y = (x * fb64(0x43f0_0000_0000_0000)).to_bits();
@@ -4079,7 +4233,13 @@ pub unsafe extern "C" fn frexp(x: f64, e: *mut i32) -> f64 {
     } else if ee == 0x7ff {
         // ±inf and NaN pass through untouched, *e UNWRITTEN — the C
         // returns before assigning, and a caller that reads `e` after an
-        // inf gets whatever it already held.
+        // inf gets whatever it already held. msvcrt calls an infinity a domain error.
+        if _isnan(x) != 0 {
+            return nan_arg(c"frexp".as_ptr(), x);
+        }
+        if cfg!(feature = "msvcrt-math") {
+            return report(1, c"frexp".as_ptr(), x, 0.0, fb64(0xFFF8_0000_0000_0000));
+        }
         return x;
     }
 
@@ -4135,13 +4295,11 @@ pub extern "C" fn ldiv(mut num: i32, mut denom: i32) -> ldiv_t {
 /// of the raw bits here. `mantissah == 0 && mantissal == 0` is the whole
 /// 52-bit significand being zero.
 ///
-/// Note the comment the C carries and this must keep: **Windows never
-/// returns `_FPCLASS_SNAN`**. Every NaN, signalling or quiet, is reported
-/// as `_FPCLASS_QNAN`. That is a deliberate platform behaviour, not an
-/// omission — a port that "fixed" it would diverge from msvcrt.
+/// The C's comment said Windows never returns `_FPCLASS_SNAN`. Windows 11's msvcrt and
+/// ucrtbase do, 32-bit and 64-bit (tools/payloads/crtvalue).
 // ucrt/float.h:197-206. Module-level because the Bessel wrappers below
-// compare against them too; `_FPCLASS_SNAN` (0x0001) is deliberately absent
-// — nothing in this tree may return it (see `_fpclass`).
+// compare against them too.
+const _FPCLASS_SNAN: i32 = 0x0001;
 const _FPCLASS_QNAN: i32 = 0x0002;
 const _FPCLASS_NINF: i32 = 0x0004;
 const _FPCLASS_NN: i32 = 0x0008;
@@ -4162,8 +4320,10 @@ pub extern "C" fn _fpclass(d: f64) -> i32 {
     if exponent == 0x7ff {
         if mantissa_zero {
             if positive { _FPCLASS_PINF } else { _FPCLASS_NINF }
-        } else {
+        } else if bits & 0x0008_0000_0000_0000 != 0 {
             _FPCLASS_QNAN
+        } else {
+            _FPCLASS_SNAN
         }
     } else if exponent == 0 {
         if mantissa_zero {
@@ -4183,7 +4343,8 @@ pub extern "C" fn _fpclass(d: f64) -> i32 {
 // ══════════════════════════════════════════════════════════════════════
 // The Bessel wrappers — `math/{j0_y0,j1_y1,jn_yn}.c`
 //
-// The errno/classification shell is the port of those three files; the numerics under
+// The errno shell is Windows' (tools/payloads/crtvalue), where Wine's three files differ
+// or leave a FIXME; the numerics under
 // it are the `libm` crate's j0..yn (msun's FDLIBM). They replaced 1,346 lines of
 // vendored NetBSD FDLIBM (`math/ieee754`), the same lineage: over 3M arguments the two
 // differ in ~0.3%, by ulps, and against a 200-bit reference neither is uniformly
@@ -4200,163 +4361,99 @@ pub extern "C" fn _fpclass(d: f64) -> i32 {
 // cnt-difftest therefore enables cabi AND cabi-math, so these are graded.
 // ══════════════════════════════════════════════════════════════════════
 
-#[cfg(feature = "cabi-math")]
+#[cfg(any(feature = "cabi-math", feature = "crt-math-errors"))]
 extern "C" {
     /// The CRT's per-thread errno slot. Declared exactly as the C does
     /// (`int *_errno(void);` at the top of each of the three wrappers).
     fn _errno() -> *mut i32;
 }
 
-/// `EDOM` — crt/errno.h:53. The only errno value these set.
+/// `EDOM` — crt/errno.h:53.
 #[cfg(feature = "cabi-math")]
 const EDOM: i32 = 33;
 
-/// The `_y0`/`_y1`/`_yn` epilogue, which is byte-identical in all three:
-/// if the FDLIBM body returned -inf, that is a domain error, and the
-/// value handed back is `sqrt(-1)` rather than the -inf itself.
-///
-/// `sqrt(-1.0)` is kept as a CALL to this module's own `sqrt` and not
-/// folded to `f64::NAN`: the C says `sqrt(-1)`, and which NaN that is —
-/// payload and sign — is whatever the platform's sqrt produces. Writing
-/// a literal NaN here would be choosing a different one.
-///
-/// `extern "C"` like every other helper in this module, public or private —
-/// a Rust-ABI `-> f64` routes the return through xmm0 and rustc hard-errors
-/// under the i386 kernel's `-sse,-sse2` (the module header says so; this
-/// function proved it, and only the real i386 build could).
+/// What the six do with an argument that is not finite: a NaN as everywhere, an infinity a
+/// domain error whose result is a NaN too (mathematically it is 0).
 #[cfg(feature = "cabi-math")]
-unsafe extern "C" fn y_domain_epilogue(retval: f64) -> f64 {
-    if _fpclass(retval) == _FPCLASS_NINF {
-        *_errno() = EDOM;
-        return sqrt(-1.0);
+#[inline(always)]
+extern "C" fn bessel_nonfinite(name: *const core::ffi::c_char, x: f64) -> f64 {
+    if x.is_nan() {
+        return nan_arg(name, x);
     }
-    retval
+    unsafe { *_errno() = EDOM };
+    fb64(0xFFF8_0000_0000_0000)
 }
 
-/// A NaN argument comes back as itself, quieted. FDLIBM's bodies return `x*x` or
-/// `1/(x+x*x)` there, which on SSE2 and AArch64 keeps the payload, and msvcrt_apitest's
-/// ieee rows check it (`_y0(0xFFFFFFFFFFFFFFFF)` is that NaN); `libm` hands back a
-/// canonical NaN instead.
+/// `_y0`, `_y1` and `_yn` of zero, a pole (ERANGE), or of a negative number (EDOM).
 #[cfg(feature = "cabi-math")]
 #[inline(always)]
-extern "C" fn bessel_nan(x: f64) -> f64 {
-    fb64(x.to_bits() | 0x0008_0000_0000_0000)
+extern "C" fn bessel_y_nonpositive(x: f64, at_zero: f64) -> f64 {
+    unsafe {
+        if x == 0.0 {
+            *_errno() = 34;
+            return at_zero;
+        }
+        *_errno() = EDOM;
+    }
+    fb64(0xFFF8_0000_0000_0000)
 }
 
-/// FDLIBM's y0/y1/yn of a negative argument: `zero/zero`, evaluated at run time, so it is
-/// this CPU's default NaN -- `0xFFF8000000000000` on x86, which msvcrt_apitest's ieee rows
-/// expect. `libm` writes the same division, but rustc folds it to `f64::NAN` (`0x7FF8...`).
-#[cfg(feature = "cabi-math")]
-#[inline(always)]
-extern "C" fn bessel_neg() -> f64 {
-    core::hint::black_box(0.0f64) / core::hint::black_box(0.0f64)
-}
-
-/// `double _j0(double)` — `math/j0_y0.c`.
+/// `double _j0(double)`.
 #[cfg(feature = "cabi-math")]
 #[no_mangle]
 pub extern "C" fn _j0(num: f64) -> f64 {
-    unsafe {
-        if _finite(num) == 0 {
-            *_errno() = EDOM;
-        }
-        if num.is_nan() { bessel_nan(num) } else { libm::j0(num) }
-    }
+    if !num.is_finite() { bessel_nonfinite(c"_j0".as_ptr(), num) } else { libm::j0(num) }
 }
 
-/// `double _j1(double)` — `math/j1_y1.c`.
+/// `double _j1(double)`.
 #[cfg(feature = "cabi-math")]
 #[no_mangle]
 pub extern "C" fn _j1(num: f64) -> f64 {
-    unsafe {
-        if _finite(num) == 0 {
-            *_errno() = EDOM;
-        }
-        if num.is_nan() { bessel_nan(num) } else { libm::j1(num) }
-    }
+    if !num.is_finite() { bessel_nonfinite(c"_j1".as_ptr(), num) } else { libm::j1(num) }
 }
 
-/// `double _jn(int, double)` — `math/jn_yn.c`.
-///
-/// Sets no errno at all. That is NOT an omission in the port: the C body
-/// is two lines, one of which is the comment `/* FIXME: errno handling */`
-/// right where `_j0`/`_j1` set EDOM. Adding the missing check here would
-/// make msvcrt's `_jn` disagree with the C this tree ships.
+/// `double _jn(int, double)`.
 #[cfg(feature = "cabi-math")]
 #[no_mangle]
 pub extern "C" fn _jn(n: i32, num: f64) -> f64 {
-    if num.is_nan() { bessel_nan(num) } else { libm::jn(n, num) }
+    if !num.is_finite() { bessel_nonfinite(c"_jn".as_ptr(), num) } else { libm::jn(n, num) }
 }
 
-/// `double _y0(double)` — `math/j0_y0.c`.
-///
-/// Note the argument test is wider than `_j0`'s: a NEGATIVE argument of
-/// any kind is a domain error too, including negative zero, because y0 is
-/// undefined there. `_fpclass` is what the C uses to say so, and the three
-/// negative classes it tests are exactly NN / ND / NZ.
+/// `double _y0(double)`.
 #[cfg(feature = "cabi-math")]
 #[no_mangle]
 pub extern "C" fn _y0(num: f64) -> f64 {
-    unsafe {
-        let fpclass = _fpclass(num);
-        if _finite(num) == 0
-            || fpclass == _FPCLASS_NN
-            || fpclass == _FPCLASS_ND
-            || fpclass == _FPCLASS_NZ
-        {
-            *_errno() = EDOM;
-        }
-        y_domain_epilogue(if num.is_nan() {
-            bessel_nan(num)
-        } else if num < 0.0 {
-            bessel_neg()
-        } else {
-            libm::y0(num)
-        })
+    if !num.is_finite() {
+        bessel_nonfinite(c"_y0".as_ptr(), num)
+    } else if num <= 0.0 {
+        bessel_y_nonpositive(num, f64::NEG_INFINITY)
+    } else {
+        libm::y0(num)
     }
 }
 
-/// `double _y1(double)` — `math/j1_y1.c`. Same shape as [`_y0`].
+/// `double _y1(double)`. msvcrt's `_y1(0)` is a NaN where its `_y0(0)` is -infinity.
 #[cfg(feature = "cabi-math")]
 #[no_mangle]
 pub extern "C" fn _y1(num: f64) -> f64 {
-    unsafe {
-        let fpclass = _fpclass(num);
-        if _finite(num) == 0
-            || fpclass == _FPCLASS_NN
-            || fpclass == _FPCLASS_ND
-            || fpclass == _FPCLASS_NZ
-        {
-            *_errno() = EDOM;
-        }
-        y_domain_epilogue(if num.is_nan() {
-            bessel_nan(num)
-        } else if num < 0.0 {
-            bessel_neg()
-        } else {
-            libm::y1(num)
-        })
+    if !num.is_finite() {
+        bessel_nonfinite(c"_y1".as_ptr(), num)
+    } else if num <= 0.0 {
+        bessel_y_nonpositive(num, if cfg!(feature = "msvcrt-math") { fb64(0xFFF8_0000_0000_0000) } else { f64::NEG_INFINITY })
+    } else {
+        libm::y1(num)
     }
 }
 
-/// `double _yn(int, double)` — `math/jn_yn.c`.
-///
-/// Unlike `_y0`/`_y1` this checks only `_finite`, with no negative-class
-/// test — so `_yn(1, -1.0)` sets no errno where `_y1(-1.0)` does. That
-/// asymmetry is in the C and is preserved.
+/// `double _yn(int, double)`.
 #[cfg(feature = "cabi-math")]
 #[no_mangle]
 pub extern "C" fn _yn(order: i32, num: f64) -> f64 {
-    unsafe {
-        if _finite(num) == 0 {
-            *_errno() = EDOM;
-        }
-        y_domain_epilogue(if num.is_nan() {
-            bessel_nan(num)
-        } else if num < 0.0 {
-            bessel_neg()
-        } else {
-            libm::yn(order, num)
-        })
+    if !num.is_finite() {
+        bessel_nonfinite(c"_yn".as_ptr(), num)
+    } else if num <= 0.0 {
+        bessel_y_nonpositive(num, f64::NEG_INFINITY)
+    } else {
+        libm::yn(order, num)
     }
 }

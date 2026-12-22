@@ -2282,9 +2282,8 @@ pub unsafe extern "system" fn LdrpInitializeProcess(
         TLS_MINIMUM_AVAILABLE,
     );
     RtlSetBit(&mut TlsBitMap, 0);
-    /* arm64: the slot ntdll's own `_errno` lives in (crtexports.rs), taken
+    /* The slot ntdll's own `_errno` lives in (crtexports.rs), taken
      * before anything can TlsAlloc it. */
-    #[cfg(target_arch = "aarch64")]
     RtlSetBit(&mut TlsBitMap, crate::crtexports::NTDLL_TLS_ERRNO);
     RtlInitializeBitMap(
         &mut TlsExpansionBitMap,

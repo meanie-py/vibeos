@@ -1,0 +1,23 @@
+# ucrtbase's math against what Windows 11's answers: crtvalue-difftest's test over cnt-rust as
+# ucrtbase builds it (no `msvcrt-math`). A crate of its own because cargo builds cnt-rust once
+# per run, with one set of features.
+[package]
+name = "crtvalue-ucrt-difftest"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[package.metadata.difftest]
+i686 = true
+
+[dependencies]
+cnt-rust = { path = "../cnt-rust", default-features = false, features = ["cabi-math", "crt-math-errors"] }
+
+[features]
+default = ["ucrtbase"]
+ucrtbase = []
+
+[[test]]
+name = "diff"
+path = "../crtvalue-difftest/tests/diff.rs"
+harness = false

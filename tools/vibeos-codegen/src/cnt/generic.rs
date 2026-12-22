@@ -189,6 +189,15 @@ pub fn render(name: &str, m: &Value, params: &Params, rt: &str) -> Result<String
             }
             b.push(format!("    {d}"));
         }
+        // `_atoi64` and `_wtoi64` saturate and report it; `atoi`, `_wtoi` and the rest wrap.
+        "i64_passthrough" | "wtoi64_w" if rt == "i64" => {
+            let np = find(&["*const u8", "*const u16"])?;
+            b.push(format!(
+                "    let r = crate::core_rs::radix::parse_i64_clamped_w({np}_s, 10);"
+            ));
+            b.push("    super::errno_range(r.overflowed);".into());
+            b.push("    r.value".into());
+        }
         "i64_trunc_i32" | "i64_passthrough" => {
             b.push(format!("    let (v, _of) = {};", core(&s0)));
             b.push(format!(
@@ -261,6 +270,7 @@ pub fn render(name: &str, m: &Value, params: &Params, rt: &str) -> Result<String
             b.push("    }".into());
             if rc == "ulong_strtoul" {
                 b.extend([
+                    "    super::errno_range(r.overflowed || r.value > 4294967295i64 || r.value < -4294967295i64);".into(),
                     "    let v = if r.value > 4294967295i64 {".into(),
                     "        4294967295i64".into(),
                     "    } else if r.value < -4294967295i64 {".into(),
@@ -269,6 +279,9 @@ pub fn render(name: &str, m: &Value, params: &Params, rt: &str) -> Result<String
                     format!("    v as u32 as {rt}"),
                 ]);
             } else {
+                if rc != "u64_bsd" {
+                    b.push("    super::errno_range(r.overflowed);".into());
+                }
                 b.push(format!("    r.value as {rt}"));
             }
         }

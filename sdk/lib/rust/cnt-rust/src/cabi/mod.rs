@@ -267,6 +267,20 @@ pub(crate) unsafe fn qsort_rs(
 }
 mod memops;
 use memops::*;
+
+/// A conversion saturated: ERANGE where the image has an errno (ntdll), nothing in the kernel.
+#[cfg(feature = "cabi")]
+#[inline(always)]
+pub(crate) unsafe fn errno_range(over: bool) {
+    #[cfg(feature = "ntdll-errno")]
+    if over {
+        extern "C" {
+            fn _errno() -> *mut i32;
+        }
+        *_errno() = 34;
+    }
+    let _ = over;
+}
 #[cfg(feature = "cabi")]
 mod generated;
 #[cfg(feature = "cabi")]
@@ -283,7 +297,7 @@ mod math;
 pub use math::*;
 #[cfg(all(target_arch = "x86", feature = "win32-pow"))]
 mod pow_win32;
-#[cfg(all(target_arch = "x86", any(feature = "win32-pow", feature = "msvcrt-math")))]
+#[cfg(all(target_arch = "x86", any(cnt_libm, feature = "win32-pow")))]
 mod x87_nan;
 #[cfg(feature = "cabi")]
 mod strtod;
