@@ -485,6 +485,19 @@ unsafe extern "system" fn d3d11_swapchain_GetBuffer(
 
     wined3d_mutex_lock();
 
+    // Windows gives a D3D10/11 program only buffer 0 of a discard-model swap chain. Wine's C
+    // hands out the others too, and its own test skips that check on Wine (dxgi.c
+    // test_swapchain_parameters).
+    if buffer_idx != 0 {
+        let mut desc: wined3d_swapchain_desc = core::mem::zeroed();
+        wined3d_swapchain_get_desc((*swapchain).wined3d_swapchain, &raw mut desc);
+        if matches!(desc.swap_effect, WINED3D_SWAP_EFFECT_DISCARD | WINED3D_SWAP_EFFECT_FLIP_DISCARD) {
+            wined3d_mutex_unlock();
+            WARN!("Buffer %u of a discard swap chain is not accessible.\n", buffer_idx);
+            return DXGI_ERROR_INVALID_CALL;
+        }
+    }
+
     texture = wined3d_swapchain_get_back_buffer((*swapchain).wined3d_swapchain, buffer_idx);
     if texture.is_null() {
         wined3d_mutex_unlock();
