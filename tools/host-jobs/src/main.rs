@@ -7,6 +7,7 @@ mod memory;
 mod profiles;
 mod steps;
 mod telemetry;
+mod waits;
 use std::{
     collections::HashMap,
     env,
@@ -660,6 +661,19 @@ impl Broker {
         // only the dispatcher knows which. Sampling --status could not tell them apart.
         let mut why: std::collections::BTreeMap<&'static str, usize> = Default::default();
         let mut held_for_wide = 0usize;
+        // The held slots no ticket behind the hold has wanted yet, and who holds them.
+        let mut hold_unclaimed = 0usize;
+        let mut holder = None;
+        let mut waits = waits::Waits::load(&self.root, sorted_at);
+        // `set` again below for each ticket the loop reaches. It stops at an oversize head.
+        for r in &rows {
+            if r.4.contains("\"state\":\"waiting\"") {
+                waits.set(&ticket_name(&r.0), r.1, "behind_oversize_head");
+            } else if r.4.contains("\"state\":\"granted\"") {
+                // Promised, not started: its owner has not woken to claim it.
+                waits.set(&ticket_name(&r.0), r.1, "unclaimed_grant");
+            }
+        }
         let waiting_total = rows
             .iter()
             .filter(|r| r.4.contains("\"state\":\"waiting\""))
@@ -679,6 +693,7 @@ impl Broker {
                 continue;
             }
             seen += 1;
+            let name = ticket_name(&path);
             let cpu_limit =
                 number(&body, "cpu_limit").unwrap_or(self.slots) * (leases - held) / leases;
             let link_limit = number(&body, "link_limit").unwrap_or(self.links);
@@ -692,6 +707,7 @@ impl Broker {
                 .collect();
             if kind == "link" && active_links >= link_limit {
                 *why.entry("link_cap").or_default() += 1;
+                waits.set(&name, born, "link_cap");
                 continue;
             }
             // make's jobserver token: a nested ticket's parent holds a slot and waits on
@@ -737,20 +753,36 @@ impl Broker {
                         available,
                     );
                     let free_now = cpu_limit.saturating_sub(active_cpu);
-                    let reason = if slot_head {
+                    // Only a ticket the held slots would have started waits for the hold.
+                    // Counting everyone behind it blamed holds of no slots at all: for 179 of
+                    // 559 s on 2026-12-22, up to 64 tickets the landing reserve or a full host
+                    // kept back read as `behind_wide_hold` with nothing held.
+                    let claimed = held_for_wide - hold_unclaimed;
+                    let with_hold = granted_width(
+                        requested_w,
+                        min_w,
+                        lane_room.saturating_sub(claimed).min(usable.len() + hold_unclaimed),
+                        aged,
+                    )
+                    .filter(|_| hold_unclaimed > 0 && fits_memory);
+                    let reason = if let Some(w) = with_hold {
+                        hold_unclaimed -= w.min(hold_unclaimed);
                         "behind_wide_hold"
                     } else if lane_room < free_now {
                         "land_reserve"
-                    } else if usable.len() < free_now.min(requested_w) {
+                    } else if usable.len() + held_for_wide < free_now.min(requested_w) {
                         "slot_locks_outside_queue"
                     } else {
                         "cpus_full"
                     };
                     *why.entry(reason).or_default() += 1;
+                    waits.set(&name, born, reason);
                     if !slot_head && holds_slots(min_w, is_nested(&body), fits_memory) {
                         slot_head = true;
                         usable.truncate(room);
                         held_for_wide = usable.len();
+                        hold_unclaimed = held_for_wide;
+                        holder = Some(name);
                         cpus.retain(|i| !usable.contains(i));
                     }
                     continue;
@@ -763,6 +795,7 @@ impl Broker {
                     Some(p) => Some(p),
                     None => {
                         *why.entry("link_slot").or_default() += 1;
+                        waits.set(&name, born, "link_slot");
                         continue;
                     }
                 }
@@ -784,6 +817,7 @@ impl Broker {
                     available,
                 ) {
                     *why.entry("behind_memory_head").or_default() += 1;
+                    waits.set(&name, born, "behind_memory_head");
                     continue;
                 }
                 behind_head = behind_head.saturating_add(weight);
@@ -805,6 +839,7 @@ impl Broker {
                                 }
                             }
                             *why.entry("oversize_head").or_default() += 1;
+                            waits.set(&name, born, "oversize_head");
                             *why.entry("behind_oversize_head").or_default() +=
                                 waiting_total - seen;
                             break;
@@ -819,10 +854,12 @@ impl Broker {
                         }
                     }
                     *why.entry("memory").or_default() += 1;
+                    waits.set(&name, born, "memory");
                     continue;
                 }
             }
             *why.entry("granted").or_default() += 1;
+            waits.set(&name, born, "unclaimed_grant");
             reserved = reserved.saturating_add(weight);
             unconsumed = unconsumed.saturating_add(weight);
             if lend.is_none() {
@@ -841,6 +878,8 @@ impl Broker {
                     1,
                 );
             }
+            // Before `cpu_slot`: `admit` trims every closing brace off the ticket's end.
+            grant.push_str(&waits.fields(&name));
             grant.push_str(&format!(",\"cpu_slot\":{}", usable[0]));
             if let Some((parent, _)) = lend {
                 grant.push_str(&format!(",\"cpu_lent_by\":{parent}"));
@@ -872,6 +911,16 @@ impl Broker {
                 }
             }
         }
+        if let Some(name) = holder {
+            waits.hold(
+                &name,
+                waits::Hold {
+                    slots: held_for_wide as u64,
+                    wanted: (held_for_wide - hold_unclaimed) as u64,
+                },
+            );
+        }
+        waits.save(&self.root);
         let reasons: Vec<String> = why.iter().map(|(k, v)| format!("\"{k}\":{v}")).collect();
         let last = format!(
             "{{\"ms\":{},\"free_cpus\":{},\"held_for_wide\":{held_for_wide},\"reasons\":{{{}}}}}",
@@ -1256,6 +1305,10 @@ fn parent_pid(pid: u32) -> Option<u32> {
 }
 fn held_slots(body: &str) -> Vec<usize> {
     numbers(body, "cpu_slots").unwrap_or_else(|| number(body, "cpu_slot").into_iter().collect())
+}
+/// `<created_ms>-<rank>-<pid>-<n>`: a ticket's name in the queue and in `wait-reasons`.
+fn ticket_name(path: &Path) -> String {
+    path.file_stem().unwrap_or_default().to_string_lossy().into_owned()
 }
 fn is_landing(body: &str) -> bool {
     body.contains("\"job_class\":\"integration\"")
