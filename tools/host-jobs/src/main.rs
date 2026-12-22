@@ -693,16 +693,19 @@ impl Broker {
         // and is decided again without the floor once every lane ticket has had its chance.
         // Whatever kept the lanes off those slots (width, memory, the link cap, a draining
         // head), nothing they could not use stays empty. With it go the slots it could already
-        // have, kept from the lanes meanwhile, and the memory head it stood behind.
+        // have, kept from the lanes meanwhile, and the memory head it stood behind. One that
+        // could start narrowed keeps its memory from them too, else each pass could lose it to a
+        // lane. One that memory refuses is not put off: it must be the memory head BEFORE the
+        // lanes are decided (`holds_memory_head`), and the slots are no use to it.
         let mut queue: std::collections::VecDeque<_> =
-            rows.into_iter().map(|r| (r, None::<(Vec<usize>, Option<usize>)>)).collect();
+            rows.into_iter().map(|r| (r, None::<PutOff>)).collect();
         let (mut lane_hold, mut draining) = (Vec::new(), false);
         while let Some(((path, born, rank, kind, body), put_off)) = queue.pop_front() {
             if !body.contains("\"state\":\"waiting\"") {
                 continue;
             }
             let floor_waived = put_off.is_some();
-            if let Some((aside, head)) = put_off {
+            if let Some(PutOff { aside, head, memory }) = put_off {
                 // It sorted ahead of what was decided since, so no later head stands before it.
                 cpus.extend(aside);
                 if !lane_hold.is_empty() {
@@ -711,6 +714,11 @@ impl Broker {
                 }
                 cpus.sort_unstable();
                 blocked_head = head;
+                reserved -= memory;
+                unconsumed -= memory;
+                if head.is_some() {
+                    behind_head -= memory;
+                }
             } else if draining {
                 continue;
             } else {
@@ -769,21 +777,31 @@ impl Broker {
                 let aged = now().saturating_sub(born) >= aged_ms() && !is_nested(&body);
                 let min_w = number(&body, "cpu_min").unwrap_or(requested_w).clamp(1, requested_w);
                 let width = granted_width(requested_w, min_w, room, aged);
-                if landing && !floor_waived && width != granted_width(requested_w, min_w, unfloored, aged)
-                {
+                let request = admission::requested(&body);
+                let floored =
+                    landing && !floor_waived && width != granted_width(requested_w, min_w, unfloored, aged);
+                let memory_now = match blocked_head {
+                    Some(head) => admission::backfills(
+                        request, head, behind_head, reserved, unconsumed, policy, available,
+                    ),
+                    None => admission::admits(request, reserved, unconsumed, policy, available),
+                };
+                if floored && memory_now {
                     usable.truncate(room);
                     cpus.retain(|i| !usable.contains(i));
-                    queue.push_back(((path, born, rank, kind, body), Some((usable, blocked_head))));
+                    let memory = if width.is_some() { request } else { 0 };
+                    reserved += memory;
+                    unconsumed += memory;
+                    if blocked_head.is_some() {
+                        behind_head += memory;
+                    }
+                    let put_off = PutOff { aside: usable, head: blocked_head, memory };
+                    queue.push_back(((path, born, rank, kind, body), Some(put_off)));
                     continue;
                 }
                 let Some(w) = width else {
-                    let fits_memory = admission::admits(
-                        admission::requested(&body),
-                        reserved,
-                        unconsumed,
-                        policy,
-                        available,
-                    );
+                    let fits_memory =
+                        admission::admits(request, reserved, unconsumed, policy, available);
                     let free_now = cpu_limit.saturating_sub(active_cpu);
                     // Only a ticket the held slots would have started waits for the hold.
                     // Counting everyone behind it blamed holds of no slots at all: for 179 of
@@ -803,6 +821,9 @@ impl Broker {
                     } else if floor_waived {
                         // Lane tickets started on the slots it was turned away from.
                         "lane_floor"
+                    } else if floored {
+                        // Not put off, so memory refuses it whatever the floor leaves.
+                        "memory"
                     } else if !landing
                         && granted_width(requested_w, min_w, free_now.min(usable.len()), aged)
                             .is_some()
@@ -890,7 +911,10 @@ impl Broker {
                             draining = true;
                             continue;
                         }
-                        if holds_memory_head(landing, now().saturating_sub(born), drain_after_ms) {
+                        // After a put-off ticket come only others like it, which have their own.
+                        if !floor_waived
+                            && holds_memory_head(landing, now().saturating_sub(born), drain_after_ms)
+                        {
                             blocked_head = Some(weight);
                             behind_head = admitted_since
                                 .iter()
@@ -1492,6 +1516,15 @@ const DRAIN_AFTER_S: usize = 600;
 /// once the gate is memory-blocked (`reserve_engaged`).
 fn holds_memory_head(landing: bool, waited_ms: u64, drain_after_ms: u64) -> bool {
     landing || waited_ms >= drain_after_ms
+}
+/// What a landing ticket the lane floor put off keeps from the lane tickets decided meanwhile.
+struct PutOff {
+    /// The slots it could have with the floor in place.
+    aside: Vec<usize>,
+    /// The memory head it stood behind.
+    head: Option<usize>,
+    /// Its memory request, if it could start on those slots; else 0.
+    memory: usize,
 }
 /// How long a ticket waits before it ranks first and takes whatever width is free. The
 /// variable is for the tests, which cannot wait two minutes.

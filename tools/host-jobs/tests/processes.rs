@@ -399,7 +399,14 @@ fn cache_guardian_survives_supervisor_and_does_not_leak_into_daemon() {
 
 /// `--cpus N` as `class` on an 8-slot host, until `release-<name>` appears.
 fn spawn_class(f: &Fixture, class: &str, kind: &str, cpus: &str, name: &str) -> Child {
+    spawn_class_mib(f, class, kind, cpus, "4", name)
+}
+
+/// `spawn_class` asking for `mib` of a 128 MiB budget.
+fn spawn_class_mib(f: &Fixture, class: &str, kind: &str, cpus: &str, mib: &str, name: &str) -> Child {
     f.command()
+        .env("VIBEOS_HOST_MEMORY_MIB", "128")
+        .env("VIBEOS_HOST_JOB_MEMORY_MIB", mib)
         .env("VIBEOS_HOST_JOB_SLOTS", "8")
         .env("VIBEOS_HOST_JOB_AGED_MS", "1500")
         .env("VIBEOS_JOB_CLASS", class)
@@ -439,6 +446,40 @@ fn a_slot_no_waiting_lane_starts_on_goes_to_the_gate() {
             f.release(name, child);
         }
     }
+}
+
+/// A gate job the floor only narrows keeps its place in the race for memory: lane jobs behind it
+/// take neither the memory it waits for, nor, once it could start, the memory it is about to use.
+#[test]
+fn a_gate_job_the_floor_narrows_does_not_lose_its_memory_to_lanes() {
+    let f = Fixture::new();
+    let mut wide = spawn_class(&f, "integration", "lint", "4", "wide");
+    let mut hog = spawn_class_mib(&f, "integration", "lint", "1", "64", "hog");
+    f.wait("wide");
+    f.wait("hog");
+    // Three slots are free, and the floor leaves one of them to a waiting lane.
+    let mut gate = spawn_class_mib(&f, "integration", "lint", "2-4", "96", "gate");
+    thread::sleep(Duration::from_millis(150));
+    let mut lanes: Vec<Child> = (0..3)
+        .map(|i| spawn_class_mib(&f, "interactive", "compile", "1", "40", &format!("l{i}")))
+        .collect();
+    let none_started = |when: &str| {
+        thread::sleep(Duration::from_millis(400));
+        for i in 0..3 {
+            assert!(!f.0.join(format!("l{i}")).exists(), "l{i} took the gate's memory {when}");
+        }
+    };
+    none_started("while it waited");
+    // Now the gate fits, still narrowed (three of its four), and so would a lane in its place.
+    f.release("hog", &mut hog);
+    f.wait("gate");
+    none_started("as it started");
+    f.release("gate", &mut gate);
+    for (i, lane) in lanes.iter_mut().enumerate() {
+        f.wait(&format!("l{i}"));
+        f.release(&format!("l{i}"), lane);
+    }
+    f.release("wide", &mut wide);
 }
 
 /// A wide lane job behind a gate that would fill every slot still gets its turn: once aged, it
