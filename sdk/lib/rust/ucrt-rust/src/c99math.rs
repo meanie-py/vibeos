@@ -179,7 +179,8 @@ pub extern "C" fn expm1(x: f64) -> f64 {
 #[inline(never)]
 pub extern "C" fn expm1f(x: f32) -> f32 {
     let r = libm::expm1f(x);
-    if x.is_finite() && r.is_infinite() {
+    // 32-bit Windows has no ERANGE here, though its expm1 does.
+    if cfg!(not(target_arch = "x86")) && x.is_finite() && r.is_infinite() {
         set_errno(ERANGE);
     }
     r
@@ -661,13 +662,17 @@ fn to_i64_like_c(d: f64) -> i64 {
 /// expects EDOM for every NaN; that is the older DLL.)
 fn rem_domain(x: f64, y: f64) -> bool {
     let snan = |v: f64| v.is_nan() && v.to_bits() & (1 << 51) == 0;
-    x.is_infinite() || y == 0.0 && !x.is_nan() || snan(x) || snan(y)
+    // 32-bit Windows reports nothing for an infinity against a NaN; x64 does.
+    let inf = x.is_infinite() && !(cfg!(target_arch = "x86") && y.is_nan());
+    inf || y == 0.0 && !x.is_nan() || snan(x) || snan(y)
 }
 
 fn rem_domainf(x: f32, y: f32) -> bool {
     // Its own test, because widening a float quiets a signalling NaN.
     let snan = |v: f32| v.is_nan() && v.to_bits() & (1 << 22) == 0;
-    x.is_infinite() || y == 0.0 && !x.is_nan() || snan(x) || snan(y)
+    // 32-bit Windows reports nothing for an infinity against a NaN; x64 does.
+    let inf = x.is_infinite() && !(cfg!(target_arch = "x86") && y.is_nan());
+    inf || y == 0.0 && !x.is_nan() || snan(x) || snan(y)
 }
 
 #[no_mangle]
@@ -676,8 +681,11 @@ pub extern "C" fn remainder(x: f64, y: f64) -> f64 {
     if rem_domain(x, y) {
         set_errno(EDOM);
     }
-    if x.is_infinite() {
-        return x - x; // the invalid operation, even against a NaN
+    if x.is_infinite() && !(cfg!(target_arch = "x86") && y.is_nan()) {
+        return x - x; // the invalid operation, on x64 even against a NaN
+    }
+    if x.is_nan() {
+        return x + x; // of two NaNs, the first
     }
     libm::remainder(x, y)
 }
@@ -688,8 +696,11 @@ pub extern "C" fn remainderf(x: f32, y: f32) -> f32 {
     if rem_domainf(x, y) {
         set_errno(EDOM);
     }
-    if x.is_infinite() {
-        return x - x; // the invalid operation, even against a NaN
+    if x.is_infinite() && !(cfg!(target_arch = "x86") && y.is_nan()) {
+        return x - x; // the invalid operation, on x64 even against a NaN
+    }
+    if x.is_nan() {
+        return x + x; // of two NaNs, the first
     }
     libm::remainderf(x, y)
 }

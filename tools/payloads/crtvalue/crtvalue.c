@@ -105,6 +105,17 @@ static int known(const char *g, const char *w)
     if (num && gap <= 16 && (has(Name, "gamma") || has(Name, "erf") || has(Name, "atanh"))) return 1;
     /* Halving the largest subnormal: ours rounds to even, Windows' _scalb loses a bit more. */
     if (is("_scalb") && g[0] == 'd' && x == 0x0008000000000000ull) return 1;
+#ifdef __i386__
+    /* 32-bit Windows uses the x87's fsin/fcos/fptan, whose pi has 66 bits, so its digits run out near a
+     * multiple of pi and for large arguments; ours are right. */
+    if (num && (is("sin") || is("cos") || is("tan")) && (y & ~(1ull << 63)) < 0x7ff0000000000000ull && a[0] == b[0] && a[1] == b[1]) {
+        const char *p = Arg + 3; uint64_t v = unhex(&p) & ~(1ull << 63);
+        if (v >= 0x41d0000000000000ull || v == 0x3ff921fb54442d18ull || v == 0x400921fb54442d18ull) return 1;
+    }
+    /* ntdll's x87 functions answer alike but set no errno. */
+    if (Dll[0] == 'n' && g[0] == 'd' && x == y && (is("sin") || is("cos") || is("tan") || is("atan") || is("log") || is("pow"))) return 1;
+    if (is("_hypotf") && has(Arg, " 0xff7fffff 0x7f7fffff")) return 1; /* ours reports the overflow */
+#endif
 #ifdef __aarch64__
     /* REASONED, not measured, as the table is from x64: a conversion out of range saturates on Arm. */
     if ((is("llrint") || is("llround")) && has(Arg, " 0x43e0000000000000")) return 1;

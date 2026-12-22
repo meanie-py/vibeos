@@ -1775,6 +1775,13 @@ fn diff_strtok() {
     }
 }
 
+/// A `%[` that matches nothing leaves its buffer alone on Windows; scanf.h writes a NUL.
+fn unmatched_scanset<T>(ret: i32, buf: &mut [T], fill: T) {
+    if ret == 0 {
+        buf[0] = fill;
+    }
+}
+
 /// Wave SCANF Phase 1 — integer/string/char/scanset/%n/literal/ws/
 /// width/suppress/prefixes for sscanf+swscanf. Float (%e/%f/%g) is
 /// Phase 2 (x87-long-double-vs-f64 parity, owed) and NOT fuzzed here.
@@ -1904,6 +1911,7 @@ fn diff_scanf() {
                         ref_sscanf(inp.as_ptr(), f.as_ptr(), bb.as_mut_ptr(), &mut nb)
                     };
                     assert_eq!((r, na), (q, nb), "{fmt:?} ret inp={raw:?}");
+                    unmatched_scanset(q, &mut bb, 0xCC);
                     assert_eq!(ba, bb, "{fmt:?} buf inp={raw:?}");
                 }
             }
@@ -1983,6 +1991,7 @@ fn diff_scanf() {
                     ref_swscanf(win.as_ptr(), f.as_ptr(), bb.as_mut_ptr(), &mut nb)
                 };
                 assert_eq!((r, na), (q, nb), "w%[ ret inp={raw:?}");
+                unmatched_scanset(q, &mut bb, 0xCCCC);
                 assert_eq!(ba, bb, "w%[ buf inp={raw:?}");
             }
         }
@@ -2050,6 +2059,9 @@ fn diff_snscanf() {
                             ref__snscanf(buf.as_ptr(), ln, fp, sb.as_mut_ptr(), &mut nb)
                         };
                         assert_eq!((r, na), (q, nb), "_snscanf {f:?} ret ln={ln}");
+                        if f[1] == b'[' {
+                            unmatched_scanset(q, &mut sb, 0xCC);
+                        }
                         assert_eq!(sa, sb, "_snscanf {f:?} buf={buf:?} ln={ln}");
                     }
                 }
@@ -2080,6 +2092,9 @@ fn diff_snscanf() {
                     ref__snwscanf(wbuf.as_ptr(), ln, fw.as_ptr(), sb.as_mut_ptr(), &mut nb)
                 };
                 assert_eq!((r, na), (q, nb), "_snwscanf {ff:?} ret ln={ln}");
+                if ff[1] == b'[' {
+                    unmatched_scanset(q, &mut sb, 0xCCCC);
+                }
                 assert_eq!(sa, sb, "_snwscanf {ff:?} buf={buf:?} ln={ln}");
             }
         }
