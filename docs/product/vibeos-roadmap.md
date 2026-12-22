@@ -1407,6 +1407,14 @@ The committed home for open bugs (was: agent MEMORY.md, which other agents never
 Field-manual § pointers hold the full writeups. **Update on state change.**
 Each open entry ends with its owner, plan, next step and done-criterion.
 
+- **i386 `d3d8thk.dll` cannot bind: every export forwards to `_gdi32.DdEntryN` (OPEN, filed
+  2026-12-22 by research).** spec2def writes the .def's forwarders undecorated
+  (`OsThunkD3dContextCreate=gdi32.DdEntry1`) and i386 lld prefixes the whole target with `_`, so
+  its exports name a DLL that does not exist (`llvm-objdump -p
+  build-i386/dll/directx/d3d8thk/d3d8thk.dll`). `tools/fex/wow64-no-twin.txt` keeps it out of
+  SysWOW64 meanwhile. **Owner:** upstream-sync (DirectX). **Plan:** this entry. **Next:** try
+  `build-infra fix-lld-forwarding`, the post-link fix other i386 DLLs use. **Done when:** the
+  forwards read `gdi32.DdEntryN` and the no-twin line is gone.
 - **i386: services.exe dies of a loader-lock deadlock after `MmMdl` drains memory (OPEN, seen
   once, filed 2026-12-21 by fex).** Conformance `20261221-093028-GvPhrQ` (`39310caa38a`, smp 2):
   at 480 s, in the boot's only sweep, services.exe (pid 236) raised 0xC0000194
@@ -1435,7 +1443,7 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   **Next:** the kmtest on amd64, then the i386 runs. **Done when:** the fix has landed and 20
   `MmMdl` runs on i386 leave services.exe alive.
 
-- **Five 32-bit winetest subtests die before they finish (OPEN, filed 2026-12-21 by fex; eight
+- **Four 32-bit winetest subtests die before they finish (OPEN, filed 2026-12-21 by fex; eight
   then).** The
   wow64winetest payload passed them as ordinary failures until its crash check
   (`vibeos-test/src/payload.rs`, `grade_crashes`). They are the `crash` rows of
@@ -1445,8 +1453,10 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   the first DOCTYPE, comment or PI before the root element and reported success, so the document
   had no root. The other causes are read from the logs and the test sources, not confirmed.
   *Only under WoW64:*
-  - `msrle32 msrle`: every codec message returns -8, then the test reads through NULL.
-  - `oledlg main`: jumps to 0x7990, which looks like an import that was never bound.
+  - `msrle32 msrle`: every codec message returns -8, then the test reads through NULL. Cause: the
+    32-bit registry view (`x64-primary-plan.md`, P2 status); fix on `wow64-view-relative-open`.
+
+  `oledlg main` finishes and passes since SysWOW64 carries oledlg.dll (`20261222-073133-ZhlLvS`).
 
   *In 64-bit programs too:*
   - `msxml3 domdoc`: the XSL pattern `root//elem[$not$ end()]` (domdoc.c:7706) fails with
@@ -1457,8 +1467,8 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   - `mstask task_scheduler`: CTaskScheduler is not registered (0x80040154); the test uses the NULL.
 
   **Owner:** fex (msxml3), the others unassigned. **Plan:** this entry. **Next:** `httpreq` (map
-  the name-not-resolved and cannot-connect errors) and `domdoc`, then the two WoW64-only ones.
-  **Done when:** all five print their summary line and their `crash` rows are gone.
+  the name-not-resolved and cannot-connect errors) and `domdoc`, then the WoW64-only one.
+  **Done when:** all four print their summary line and their `crash` rows are gone.
 
 - **RPC server routines that fault while holding a lock leave it held (OPEN, filed 2026-12-21 by
   rpi-bringup).** rpcrt4 catches a server routine's exception and answers with a fault packet, so
