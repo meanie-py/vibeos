@@ -134,30 +134,30 @@ static int test_services(void)
 
 static int test_sam(void)
 {
-    SAM_HANDLE srv, dom, low = 0; OBJECT_ATTRIBUTES oa = {sizeof(oa)}; ULONG_PTR old; int ok;
+    SAM_HANDLE srv, dom, low = 0; OBJECT_ATTRIBUTES oa = {sizeof(oa)}; ULONG_PTR old; NTSTATUS st;
     HMODULE h = LoadLibraryW(L"samlib.dll");
 #define G(n) if (!(p##n = (void *)GetProcAddress(h, #n))) return P("samsrv: setup FAIL no " #n "\n"), 0
     G(SamConnect); G(SamOpenDomain); G(SamOpenAlias); G(SamAddMemberToAlias); G(SamRemoveMemberFromAlias); G(SamCloseHandle);
     for (int i = 0; i < NPROBE; i++) {
-        NTSTATUS st = open_admins(&srv, &dom, &Alias[i]);
+        st = open_admins(&srv, &dom, &Alias[i]);
         if (st < 0) return P("samsrv: setup FAIL open alias %08lx\n", st), 0;
     }
-    HANDLE p = open_server(L"lsass.exe");
-    BYTE *slot = p ? import_slot(p, L"samsrv.dll", "ConvertSidToStringSidW") : 0;
-    if (!slot || !poke(p, slot, 0, &old)) return P("samsrv: setup FAIL process=%p slot=%p err=%lu\n", p, slot, GetLastError()), 0;
-    NTSTATUS st = pSamAddMemberToAlias(Alias[0], &Nobody);
-    if (!poke(p, slot, old, 0)) P("samsrv: could not restore the import\n");
-    P("samsrv: the call that faulted returned %08lx\n", st);
-    if (st >= 0) return P("samsrv: FAIL the broken import was not used\n"), 0;
-    ok = lock_is_free("samsrv, after a fault", probe_sam);
-    if (!ok) return 0; /* the next check could not tell its own leak from this one */
-
     /* No fault needed: a denied SamOpenDomain used to return with the lock held. */
     st = pSamConnect(0, &low, 0x1 /* CONNECT only */, &oa);
     if (st >= 0) st = pSamOpenDomain(low, 0x200, &Builtin, &dom);
     P("samsrv: SamOpenDomain without the right to look up domains returned %08lx\n", st);
     if (st != (NTSTATUS)0xC0000022) return P("samsrv: FAIL expected STATUS_ACCESS_DENIED\n"), 0;
-    return lock_is_free("samsrv, after a denied open", probe_sam);
+    /* Stop at a held lock: the next check could not tell its own leak from this one. */
+    if (!lock_is_free("samsrv, after a denied open", probe_sam)) return 0;
+
+    HANDLE p = open_server(L"lsass.exe");
+    BYTE *slot = p ? import_slot(p, L"samsrv.dll", "ConvertSidToStringSidW") : 0;
+    if (!slot || !poke(p, slot, 0, &old)) return P("samsrv: setup FAIL process=%p slot=%p err=%lu\n", p, slot, GetLastError()), 0;
+    st = pSamAddMemberToAlias(Alias[0], &Nobody);
+    if (!poke(p, slot, old, 0)) P("samsrv: could not restore the import\n");
+    P("samsrv: the call that faulted returned %08lx\n", st);
+    if (st >= 0) return P("samsrv: FAIL the broken import was not used\n"), 0;
+    return lock_is_free("samsrv, after a fault", probe_sam);
 }
 
 static void debug_privilege(void)
