@@ -98,6 +98,7 @@ pub mod wide_byte_copy;
 pub mod call_arg_swap;
 pub mod comment_swallowed_code;
 pub mod guard_drop_late;
+pub mod rpc_unguarded_lock;
 pub mod extern_arity;
 pub mod formatless_printf;
 pub mod ptr_typedef_cast_read;
@@ -174,6 +175,7 @@ pub mod const_within_crate;
 
 pub mod call_literal_vs_c;
 pub mod cfg_vs_c;
+pub mod dead_gate_vs_c;
 pub mod undeclared_cfg;
 pub mod duplicate_conditions;
 pub mod place_over_nullable;
@@ -971,6 +973,10 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // (native Rust rule, tools/vibeos-lint/src/rules/guard_drop_late.rs): rmap.rs freed pool
         // under the PFN lock the C had released, an i386 SPECIALPOOL=* 0x0F. Gated at zero.
         Box::new(guard_drop_late::GuardDropLate),
+        // A lock an RPC server takes with no termination handler to release it (native Rust rule,
+        // tools/vibeos-lint/src/rules/rpc_unguarded_lock.rs): rpcrt4 swallows the fault and drops
+        // the frame, so services and samsrv kept their database locks and every later caller hung.
+        Box::new(rpc_unguarded_lock::RpcUnguardedLock),
         // KeQuerySystemTime expanded as a typed u64 read of KUSER_SHARED_DATA.SystemTime (+0x14,
         // 4-aligned), or through an invented zeroed `SharedSystemTime` global (native Rust rule,
         // tools/vibeos-lint/src/rules/shared_system_time.rs). Armed usb/ksecdd bugchecked on it.
@@ -1401,6 +1407,10 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // which on arm64 turns a no-access protection mask into Valid=1 on a
         // descriptor the MMU rejects (task #39).
         Box::new(dropped_asserts::DroppedAsserts),
+        // `#[cfg(any())]` with no reason, or on a match arm whose case the C compiles. mstask's
+        // DllMain never ran its DLL_PROCESS_ATTACH: the gate was left over from the Wine-only
+        // case above it. Gated at zero.
+        Box::new(dead_gate_vs_c::DeadGateVsC),
         // Every rule above (and this one) needs a scanner control or an UNCOVERED reason in
         // tools/test_scanner_controls.py; check says so before the gate does.
         Box::new(lint_rules_accounted::LintRulesAccounted),

@@ -35,7 +35,9 @@
 //! second never crosses SOFTWARE. CmpParseKey then restarts the lookup at the
 //! 64-bit path (`CmpWow64ReparseMiss`), where the rule above applies again. Opens
 //! that ask for DELETE are left to miss: a program deleting a subkey it does not
-//! have must not delete the 64-bit one.
+//! have must not delete the 64-bit one. KEY_ALL_ACCESS includes DELETE, so a relative
+//! open with it still gets "not found" where a read-only one succeeds: look here first
+//! when a 32-bit program cannot find a key that exists.
 //!
 //! The exemption list is deliberately tiny (see `CmpWow64IsSharedKey`), because
 //! the fallback already covers what an exemption would: a shared key that has

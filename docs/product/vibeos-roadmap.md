@@ -1460,22 +1460,6 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   **Done when:** no such entry is left after boot, and a forced bugcheck and a KD break-in still
   print.
 
-- **One 32-bit winetest subtest dies before it finishes (OPEN, filed 2026-12-21 by fex; eight
-  then).** It is the `crash` row of `tools/payloads/wow64winetest/ratchet-amd64.txt`, which
-  the payload's crash check (`vibeos-test/src/payload.rs`, `grade_crashes`) lets through.
-  Evidence: 32-bit `20261221-180739-Yet0Sh`, 64-bit `20261221-113159-0irkTr` (payload
-  `winetest64`). The cause is read from those logs, not confirmed.
-  - `mstask task_scheduler` (64-bit too): CTaskScheduler is not registered (0x80040154); the test
-    uses the NULL.
-
-  The other seven finish: the four msxml3 subtests (`20261222-054450-V34eFF`), `msrle32 msrle`
-  (`20261222-071940-eMqTEv`), `oledlg main`, now that SysWOW64 carries oledlg.dll
-  (`20261222-073133-ZhlLvS`), and `user32 input`. That one took the whole boot down with a 0x7F in
-  3 of 14 full runs (`VNIQwJ`, `QLFnlM`, `sdcvi4`). Since `790194a001f` fixed a win32k stack
-  overflow, thought to be the cause, it finished in 6 of 6 boots (`tiMW2C` to `m6AcX5`).
-  **Owner:** unassigned. **Plan:** this entry. **Next:** `mstask`. **Done when:** it prints its
-  summary line and its `crash` row is gone.
-
 - **A desktop that has been shown is never deleted (OPEN, filed 2026-12-22 by rpi-bringup).** The
   desktop window's `WM_WINDOWPOSCHANGING` handler (win32k `desktop.rs`) opens a handle to the input
   desktop and passes it to `IntSetThreadDesktop`, which fails because the desktop thread owns
@@ -1491,30 +1475,42 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   **Done when:** fgswitch shows its desktop deleted, and passes under `SPECIALPOOL=*`, also when
   the owner of the input desktop is killed.
 
-- **A window that is not on the input desktop can become foreground (OPEN, filed 2026-12-22 by fex
-  and rpi-bringup).** Windows refuses that, and `GetForegroundWindow` answers 0 to a thread on
-  another desktop. win32k checks neither. Until 790194a001f a stale record sometimes blocked it by
-  accident, so `user32 winstation` went from 13 failures to 14 with that fix (winstation.c:990,
-  999, 1005; run `20261222-085508-rTzH7x`). A plain refusal may leave nothing foreground after a
-  switch, so the switch may have to activate a window of the new desktop. **Owner:** rpi-bringup.
-  **Plan:** this entry. **Next:** both checks, then a boot to see what is foreground after logon.
-  **Done when:** those three lines pass and fgswitch still does.
+- **`user32 winstation` line 999: nothing is foreground where the partner's window should be (OPEN,
+  filed 2026-12-22 by rpi-bringup).** What is left of "a window that is not on the input desktop can
+  become foreground", which is fixed (fgswitch's "hidden" case). In the 0,0,1 case the test expects
+  the partner thread's window and gets NULL; it failed the same way before the fix (run
+  `20261222-095056-3TMVQ7`: the test's own count is 5, was 14; lines 231, 232, 682 and 999 are left).
+  **Owner:** none. **Plan:** this entry. **Next:** find which switch or close should leave the
+  partner's window foreground. **Done when:** line 999 passes and fgswitch still does.
 
-- **RPC server routines that fault while holding a lock leave it held (OPEN, filed 2026-12-21 by
-  rpi-bringup).** rpcrt4 catches a server routine's exception and answers with a fault packet, so
-  the process lives on, but the routine's frames are abandoned without running Drop or any
-  cleanup: a critical section or resource it held is never released, and the next caller hangs.
-  The C has the same flaw. LsarOpenPolicy is fixed (`ntdll_sys::seh::try_finally`; sehtest's
-  `lock-on-fault` covers the pattern). A name-level search of the crates that register an RPC
-  interface found the unguarded pattern in: samsrv `samrpc.rs` (43 `Samr*` routines), services
-  `rpcserver.rs` (19) with `lock.rs` and `database.rs`, eventlog `rpc.rs`/`file.rs`/
-  `eventsource.rs`, schedsvc `rpcserver.rs` (4 `NetrJob*`), rpcss `epmp.rs`/`irotp.rs`/
-  `rpcss_main.rs`, umpnpmgr `rpcserver.rs`/`event.rs`/`install.rs`, lsasrv `notify.rs`, dnsrslvr
-  `cache.rs` and dhcpcsvc `api.rs`. It does not show that each can fault while it holds the lock.
-  **Owner:** rustconv-speedrun. **Plan:** this entry. **Next:** one shared guard that takes the
-  lock, runs a body and releases it, then samsrv and services first; not 62 separate edits. It
-  must release through `try_finally`: a Drop impl does not run when rpcrt4 catches the exception.
-  **Done when:** no RPC server routine takes a lock outside that guard.
+- **A SYSTEM process given a desktop name without a window station lands on the service window
+  station (OPEN, filed 2026-12-22 by rpi-bringup).** The winetest sweep runs as SYSTEM.
+  `user32 input` starts a child with `lpDesktop` = "WineTest Desktop", which is on WinSta0, but
+  `IntResolveDesktop` finds no inherited window station and sends the child to the service one
+  (probe run `20261222-110504-vO0iQj`: `asked 'WineTest Desktop' found_winsta=0 luid=3e7`). The child then
+  tests a desktop that is not shown. Three `SetForegroundWindow` checks in `test_ClipCursor_process`
+  passed there only because win32k let a hidden window take the foreground; they fail since that was
+  fixed, so the test's count went from 661 to 664. Reading the code, a process of the logged-on user
+  goes to WinSta0. Not known: whether Windows sends a SYSTEM process to the service station here
+  too; if it does, only the sweep is wrong. **Owner:** none. **Plan:** this entry. **Next:** settle
+  that, then fix `IntResolveDesktop` or run the sweep as a user. **Done when:** the child is on the
+  desktop it asked for and those three checks pass.
+
+- **RPC server routines that fault while holding a lock leave it held (FIX WRITTEN 2026-12-22,
+  filed 2026-12-21 by rpi-bringup).** rpcrt4 catches a server routine's exception and answers with
+  a fault packet, so the process lives on, but the routine's frames are abandoned without running
+  Drop: a lock it held is never released, and the next caller hangs. The C has the same flaw.
+  Every direct lock call in services, samsrv, eventlog, schedsvc, rpcss, umpnpmgr, dnsrslvr,
+  lsasrv and dhcpcsvc's RPC routines now goes through `ntdll_sys::seh::{locked, with_critsec,
+  with_resource_*}`, which release through a termination handler. `scan_rpc_unguarded_lock` keeps
+  new ones out. The `lockfault` payload provokes real faults in services and samsrv: on the old
+  servers 0 of 4 later services callers got in; on the fixed ones 4 of 4 do, in services and
+  samsrv (i386, `20261222-093622-8BEehu`). It also covers samsrv's `SamrOpenDomain`, which
+  returned early with the lock held on an access-denied open, no fault needed.
+  **Not converted:** svchost, combase, ole32 and msi (exempt by name in the rule, with reasons);
+  their locks were judged by reading, not by a test. `SamrQueryDisplayInformation3` now holds the lock
+  exclusively: it fills a global list, and the C let two callers do that at once. **Owner:** msvcrt-homebrew. **Next:** the four exempt
+  crates, only if one turns out to hold a lock across a server routine. **Done when:** the branch lands.
 
 - **amd64 net suite: outbound TCP echo-back sometimes never arrives (OPEN flake, filed 2026-12-21
   by fex).** `tests/qemu/test_net.py::test_outbound_tcp_client` sees the connect and send marker but

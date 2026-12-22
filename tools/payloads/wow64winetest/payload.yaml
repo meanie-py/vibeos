@@ -9,7 +9,8 @@
 #   ./vibeos-cli smoke --arch amd64 --payload wow64winetest
 # Graded by ratchet-amd64.txt: one `result <suite> <subtest> PASS` line per subtest that passes
 # (the sweep's own verdict line, exit code 0); a listed subtest that fails or never reports is a
-# regression, a new pass is reported as a win to add. The sweep runs from bin, outside
+# regression, a new pass is reported as a win to add. The failing subtests are held to their count
+# of `Test failed` lines, and one that starts running 0 tests fails. The sweep runs from bin, outside
 # system32, so the exe's imports resolve from syswow64, which carries the shipping i386 DLLs.
 name: wow64winetest
 description: Wine's user32, msxml3 and portwinetest suites, the i386 builds, under WoW64 on amd64 (the post-i386 32-bit user-mode lane)

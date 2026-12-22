@@ -51,7 +51,7 @@ unsafe fn UserHMGetHandle<T>(pobj: *mut T) -> HWND {
 // sits at 2*usize (8 i386 / 16 amd64/arm64) — HANDLE+DWORD (=12 on 64-bit) would
 // MISS the tail padding. (Matches simplecall.rs/class.rs head_pti.)
 #[inline(always)]
-unsafe fn head_pti(head: *const _THRDESKHEAD) -> PTHREADINFO {
+pub(crate) unsafe fn head_pti(head: *const _THRDESKHEAD) -> PTHREADINFO {
     let off = 2 * core::mem::size_of::<usize>();
     *((head as *const u8).add(off) as *const PTHREADINFO)
 }
@@ -700,7 +700,7 @@ unsafe fn IntActivateWindow_impl(
 
         UserRefObjectCo(Wnd as *mut core::ffi::c_void, &mut Ref);
 
-        if gpqForeground.is_null() {
+        if gpqForeground.is_null() && (*Wnd).head.rpdesk == gpdeskInputDesktop {
             co_IntSetForegroundMessageQueue(Wnd, pti, Type as BOOL, 0);
         } else {
             if (*pmq).spwndActive == Wnd {
@@ -1084,6 +1084,10 @@ unsafe extern "C" fn IsAllowedFGActive(pti: PTHREADINFO, Wnd: PWND) -> BOOL {
 unsafe fn IsAllowedFGActive_impl(pti: PTHREADINFO, Wnd: PWND) -> BOOL {
     if ToggleFGActivate(pti) == 0
         || (*pti).rpdesk != gpdeskInputDesktop
+        // A thread can change desktop after its queue was attached to a window's: without this, a
+        // window that co_IntSetForegroundAndFocusWindow refuses would come straight back to it,
+        // for ever.
+        || (*Wnd).head.rpdesk != gpdeskInputDesktop
         || (*pti).MessageQueue == gpqForeground
         || IsFGLocked() != 0
         || ((*Wnd).ExStyle & WS_EX_NOACTIVATE) != 0
@@ -1351,7 +1355,11 @@ unsafe fn co_IntSetForegroundAndFocusWindow_impl(
     PrevForegroundQueue = IntGetFocusMessageQueue();
     pti = PsGetCurrentThreadWin32Thread() as PTHREADINFO;
 
-    if !Wnd.is_null() && !PrevForegroundQueue.is_null() {
+    // DIVERGES from the C, which never looks: as on Windows, a window that is not on the input
+    // desktop can become its own queue's active window, but not foreground.
+    let OnInputDesktop: bool = Wnd.is_null() || (*Wnd).head.rpdesk == gpdeskInputDesktop;
+
+    if OnInputDesktop && !Wnd.is_null() && !PrevForegroundQueue.is_null() {
         if (*head_pti(core::ptr::addr_of!((*Wnd).head))).MessageQueue == PrevForegroundQueue {
             if (*pti).MessageQueue == PrevForegroundQueue {
                 Ret = IntUserSetActiveWindow(Wnd, MouseActivate, 1, 0);
@@ -1381,12 +1389,13 @@ unsafe fn co_IntSetForegroundAndFocusWindow_impl(
         }
     }
 
-    if (((IsFGLocked() == 0) || (*pti).ppi == gppiInputProvider)
-        && ((CanForceFG((*pti).ppi) != 0)
-            || ((*pti).TIF_flags
-                & (TIF_SYSTEMTHREAD | TIF_CSRSSTHREAD | TIF_ALLOWFOREGROUNDACTIVATE)
-                != 0)))
-        || (*pti).ppi == ppiScrnSaver
+    if OnInputDesktop
+        && ((((IsFGLocked() == 0) || (*pti).ppi == gppiInputProvider)
+            && ((CanForceFG((*pti).ppi) != 0)
+                || ((*pti).TIF_flags
+                    & (TIF_SYSTEMTHREAD | TIF_CSRSSTHREAD | TIF_ALLOWFOREGROUNDACTIVATE)
+                    != 0)))
+            || (*pti).ppi == ppiScrnSaver)
     {
         ToggleFGActivate(pti);
 
@@ -2176,7 +2185,13 @@ unsafe fn IntAllowSetForegroundWindow_impl(dwProcessId: DWORD) -> BOOL {
 pub unsafe extern "system" fn NtUserGetForegroundWindow() -> HWND {
     UserEnterExclusive();
 
-    let Ret = UserGetForegroundWindow();
+    // Not in the C: a thread on a desktop that is not shown is told that nothing is foreground.
+    let pti: PTHREADINFO = PsGetCurrentThreadWin32Thread() as PTHREADINFO;
+    let Ret = if (*pti).rpdesk == gpdeskInputDesktop {
+        UserGetForegroundWindow()
+    } else {
+        core::ptr::null_mut()
+    };
 
     UserLeave();
     Ret

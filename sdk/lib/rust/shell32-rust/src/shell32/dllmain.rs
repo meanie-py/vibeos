@@ -20,13 +20,13 @@ const ICC_USEREX_CLASSES: DWORD = 0x0000_0200;
 #[no_mangle]
 pub static mut shell32_hInstance: HINSTANCE = core::ptr::null_mut();
 
-/// shell32.cpp's DllMain, in its order. `gModule.Init(ObjectMap, ...)` and `gModule.Term()` have
-/// no counterpart: Init recorded the LIBID and ran each entry's ObjectMain — the empty
-/// CComObjectRootBase one for all 36 (checked: no class overrides it) — and the class-object
-/// table is static in com_server.rs; Term released ATL's cached class factories, which here are
-/// statics with nothing to free.
+/// shell32.cpp's DllMain, in its order. `gModule.Init(ObjectMap, ...)` has no counterpart: it
+/// recorded the LIBID and ran each entry's ObjectMain — the empty CComObjectRootBase one for all
+/// 36 (checked: no class overrides it) — and the class-object table is static in com_server.rs.
+/// Of `gModule.Term()`, the two shared folder objects are released; ATL's cached class factories
+/// are statics here with nothing to free.
 #[no_mangle]
-pub unsafe extern "system" fn DllMain(hInstance: HINSTANCE, dwReason: DWORD, _reserved: LPVOID) -> BOOL {
+pub unsafe extern "system" fn DllMain(hInstance: HINSTANCE, dwReason: DWORD, reserved: LPVOID) -> BOOL {
     if dwReason == DLL_PROCESS_ATTACH {
         shell32_hInstance = hInstance;
         DisableThreadLibraryCalls(hInstance);
@@ -48,6 +48,12 @@ pub unsafe extern "system" fn DllMain(hInstance: HINSTANCE, dwReason: DWORD, _re
         shell32_hInstance = core::ptr::null_mut();
         crate::shell32::iconcache::SIC_Destroy();
         crate::shell32::changenotify::FreeChangeNotifications();
+        // Only on FreeLibrary. The C releases them at process exit too, where the DLLs that
+        // the folders' members call into may already be gone; the process frees it all anyway.
+        if reserved.is_null() {
+            crate::shell32::shared_instance::DRIVES_FOLDER.term();
+            crate::shell32::shared_instance::DESKTOP_FOLDER.term();
+        }
     }
     1
 }

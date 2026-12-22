@@ -13,6 +13,7 @@ pub static mut bootp_packet_handler: Option<unsafe extern "C" fn(*mut interface_
 
 // ---- dispatch ----
 #[allow(unpredictable_function_pointer_comparisons)] // FNPTR-CMP(audited): intentional identity compare mirroring the C source; revisit -> core::ptr::fn_addr_eq (see docs/engineering/archive/warnings-burndown-plan.md)
+// [unguarded-lock] a service thread, not an RPC routine: a fault here ends the process.
 #[no_mangle]
 pub unsafe extern "system" fn dispatch(hStopEvent: HANDLE) {
     let mut count: i32;
