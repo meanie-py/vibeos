@@ -6907,6 +6907,23 @@ static void test_cursor_clipping(IUnknown *device, BOOL is_d3d12)
                 if (modes[mode_idx].Width != width && modes[mode_idx].Height != height)
                     break;
             }
+#ifdef __REACTOS__
+            /* With no such mode the code below reads past the array, CreateSwapChain fails on
+             * the garbage, and the test calls through an uninitialised swapchain. Fail here. */
+            if (mode_idx == mode_count)
+            {
+                unsigned int m;
+
+                ok(0, "Failed to find a different mode than %ux%u among %u.\n", width, height, mode_count);
+                for (m = 0; m < mode_count; ++m)
+                    trace("Mode %u: %ux%u, %u/%u Hz, format %#x.\n", m, modes[m].Width, modes[m].Height,
+                            modes[m].RefreshRate.Numerator, modes[m].RefreshRate.Denominator, modes[m].Format);
+                free(modes);
+                IDXGIOutput_Release(output);
+                winetest_pop_context();
+                continue;
+            }
+#endif
             ok(modes[mode_idx].Width != width && modes[mode_idx].Height != height,
                     "Failed to find a different mode than %ux%u.\n", width, height);
 

@@ -4623,6 +4623,161 @@ fn Wow64_DdCreateDevice(
     status
 }
 
+// ---- NtGdiDdDDIEscape: D3DKMT_ESCAPE, 28 bytes in the guest, 32 on the host ----
+// hAdapter, hDevice, Type and Flags (a UINT union) are 32-bit on both sides. The private
+// driver data is an opaque buffer of PrivateDriverDataSize bytes in guest memory, which the
+// host addresses as is, so only its pointer widens; the driver writes any reply into it.
+
+extern "system" {
+    fn NtGdiDdDDIEscape(pData: *const ::core::ffi::c_void) -> NTSTATUS;
+}
+
+#[repr(C)]
+struct D3dkmtEscape32 {
+    h_adapter: u32,
+    h_device: u32,
+    type_: u32,
+    flags: u32,
+    p_private_driver_data: u32,
+    private_driver_data_size: u32,
+    h_context: u32,
+}
+
+#[repr(C)]
+struct D3dkmtEscape64 {
+    h_adapter: u32,
+    h_device: u32,
+    type_: u32,
+    flags: u32,
+    p_private_driver_data: u64,
+    private_driver_data_size: u32,
+    h_context: u32,
+}
+
+const _: () = {
+    assert!(core::mem::size_of::<D3dkmtEscape32>() == 28);
+    assert!(core::mem::size_of::<D3dkmtEscape64>() == 32);
+    assert!(core::mem::offset_of!(D3dkmtEscape64, p_private_driver_data) == 16);
+    assert!(core::mem::offset_of!(D3dkmtEscape64, private_driver_data_size) == 24);
+    assert!(core::mem::offset_of!(D3dkmtEscape64, h_context) == 28);
+};
+
+/// Widen the guest struct and make the host call; D3DKMT_ESCAPE itself has no outputs.
+fn Wow64_DdEscape(guest: &D3dkmtEscape32, host_call: impl FnOnce(&D3dkmtEscape64) -> NTSTATUS) -> NTSTATUS {
+    host_call(&D3dkmtEscape64 {
+        h_adapter: guest.h_adapter,
+        h_device: guest.h_device,
+        type_: guest.type_,
+        flags: guest.flags,
+        p_private_driver_data: guest.p_private_driver_data as u64,
+        private_driver_data_size: guest.private_driver_data_size,
+        h_context: guest.h_context,
+    })
+}
+
+// ---- NtGdiDdDDICreateDCFromMemory: D3DKMT_CREATEDCFROMMEMORY, 36 bytes in the guest, 56 on
+// the host ----
+// pMemory and pColorTable point into guest memory, which the host addresses as is, so they
+// zero-extend; hDeviceDc is a handle and sign-extends. win32k returns the new DC and bitmap
+// handles in hDc and hBitmap, which narrow back.
+
+extern "system" {
+    fn NtGdiDdDDICreateDCFromMemory(pData: *mut ::core::ffi::c_void) -> NTSTATUS;
+}
+
+#[repr(C)]
+struct D3dkmtCreateDcFromMemory32 {
+    p_memory: u32,
+    format: u32,
+    width: u32,
+    height: u32,
+    pitch: u32,
+    h_device_dc: u32,
+    p_color_table: u32,
+    h_dc: u32,
+    h_bitmap: u32,
+}
+
+#[repr(C)]
+struct D3dkmtCreateDcFromMemory64 {
+    p_memory: u64,
+    format: u32,
+    width: u32,
+    height: u32,
+    pitch: u32,
+    h_device_dc: u64,
+    p_color_table: u64,
+    h_dc: u64,
+    h_bitmap: u64,
+}
+
+const _: () = {
+    assert!(core::mem::size_of::<D3dkmtCreateDcFromMemory32>() == 36);
+    assert!(core::mem::size_of::<D3dkmtCreateDcFromMemory64>() == 56);
+    assert!(core::mem::offset_of!(D3dkmtCreateDcFromMemory64, h_device_dc) == 24);
+    assert!(core::mem::offset_of!(D3dkmtCreateDcFromMemory64, p_color_table) == 32);
+    assert!(core::mem::offset_of!(D3dkmtCreateDcFromMemory64, h_bitmap) == 48);
+};
+
+/// Widen the guest struct, make the host call, narrow the two output handles back.
+fn Wow64_DdCreateDCFromMemory(
+    guest: &mut D3dkmtCreateDcFromMemory32,
+    host_call: impl FnOnce(&mut D3dkmtCreateDcFromMemory64) -> NTSTATUS,
+) -> NTSTATUS {
+    let handle = |h: u32| h as i32 as i64 as u64;
+    let mut host = D3dkmtCreateDcFromMemory64 {
+        p_memory: guest.p_memory as u64,
+        format: guest.format,
+        width: guest.width,
+        height: guest.height,
+        pitch: guest.pitch,
+        h_device_dc: handle(guest.h_device_dc),
+        p_color_table: guest.p_color_table as u64,
+        h_dc: handle(guest.h_dc),
+        h_bitmap: handle(guest.h_bitmap),
+    };
+    let status = host_call(&mut host);
+    if status >= 0 {
+        // GDI handles carry 32 significant bits, so narrowing drops only the sign extension.
+        guest.h_dc = host.h_dc as u32;
+        guest.h_bitmap = host.h_bitmap as u32;
+    }
+    status
+}
+
+// ---- NtGdiDdDDIDestroyDCFromMemory: D3DKMT_DESTROYDCFROMMEMORY, 8 bytes in the guest, 16 on
+// the host: the two handles NtGdiDdDDICreateDCFromMemory returned. No outputs. ----
+
+extern "system" {
+    fn NtGdiDdDDIDestroyDCFromMemory(pData: *const ::core::ffi::c_void) -> NTSTATUS;
+}
+
+#[repr(C)]
+struct D3dkmtDestroyDcFromMemory32 {
+    h_dc: u32,
+    h_bitmap: u32,
+}
+
+#[repr(C)]
+struct D3dkmtDestroyDcFromMemory64 {
+    h_dc: u64,
+    h_bitmap: u64,
+}
+
+const _: () = {
+    assert!(core::mem::size_of::<D3dkmtDestroyDcFromMemory32>() == 8);
+    assert!(core::mem::size_of::<D3dkmtDestroyDcFromMemory64>() == 16);
+};
+
+/// Sign-extend the two handles and make the host call.
+fn Wow64_DdDestroyDCFromMemory(
+    guest: &D3dkmtDestroyDcFromMemory32,
+    host_call: impl FnOnce(&D3dkmtDestroyDcFromMemory64) -> NTSTATUS,
+) -> NTSTATUS {
+    let handle = |h: u32| h as i32 as i64 as u64;
+    host_call(&D3dkmtDestroyDcFromMemory64 { h_dc: handle(guest.h_dc), h_bitmap: handle(guest.h_bitmap) })
+}
+
 unsafe extern "C" fn Wow64Manual_NtGdiOpenDCW(a: *mut ULONG) -> NTSTATUS {
     let Dev32: *mut WOW64_UNICODE_STRING32_M =
         *a.offset(0 as isize) as ULONG_PTR as *mut WOW64_UNICODE_STRING32_M;
@@ -10473,6 +10628,33 @@ pub unsafe extern "C" fn Wow64ManualDispatch(Name: *const ::core::ffi::c_char, A
         }
         return Wow64_DdCreateDevice(&mut *guest, |host| {
             NtGdiDdDDICreateDevice(host as *mut D3dkmtCreateDevice64 as *mut ::core::ffi::c_void)
+        });
+    }
+    if Wow64pStrEq(Name, b"NtGdiDdDDICreateDCFromMemory\0" as *const u8 as *const ::core::ffi::c_char) != 0 {
+        let guest = *Arguments as ULONG_PTR as *mut D3dkmtCreateDcFromMemory32;
+        if guest.is_null() {
+            return WOW64_STATUS_INVALID_PARAMETER;
+        }
+        return Wow64_DdCreateDCFromMemory(&mut *guest, |host| {
+            NtGdiDdDDICreateDCFromMemory(host as *mut D3dkmtCreateDcFromMemory64 as *mut ::core::ffi::c_void)
+        });
+    }
+    if Wow64pStrEq(Name, b"NtGdiDdDDIDestroyDCFromMemory\0" as *const u8 as *const ::core::ffi::c_char) != 0 {
+        let guest = *Arguments as ULONG_PTR as *const D3dkmtDestroyDcFromMemory32;
+        if guest.is_null() {
+            return WOW64_STATUS_INVALID_PARAMETER;
+        }
+        return Wow64_DdDestroyDCFromMemory(&*guest, |host| {
+            NtGdiDdDDIDestroyDCFromMemory(host as *const D3dkmtDestroyDcFromMemory64 as *const ::core::ffi::c_void)
+        });
+    }
+    if Wow64pStrEq(Name, b"NtGdiDdDDIEscape\0" as *const u8 as *const ::core::ffi::c_char) != 0 {
+        let guest = *Arguments as ULONG_PTR as *const D3dkmtEscape32;
+        if guest.is_null() {
+            return WOW64_STATUS_INVALID_PARAMETER;
+        }
+        return Wow64_DdEscape(&*guest, |host| {
+            NtGdiDdDDIEscape(host as *const D3dkmtEscape64 as *const ::core::ffi::c_void)
         });
     }
     if Wow64pStrEq(Name, b"NtUserProcessConnect\0" as *const u8 as *const ::core::ffi::c_char) != 0 {

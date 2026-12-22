@@ -374,7 +374,9 @@ is a lead.
       (GETCHARSETINFO) crosses verbatim (36 bytes at both widths). The message-table callback
       pairs moved to the safe tables (wow64-rust unsafe 1149 -> 1129). user32hooks32 run
       `20261221-113000-yPV9Bl`: no WoW64 marshaller lines at all; win 61,314/180, input
-      5,374/407, msg 29,956/590.
+      5,374/407, msg 29,956/590. That 407 is too low: a child timed out and its output was
+      lost. The baseline is 1,444 `input.c ... Test failed` lines; the summary's 661 caps that
+      child's 1,038 at 255 (the exit code), so compare lines, not summaries.
       Done 2026-12-21: d3drm's main test crashed on a NULL texture because every bitmap load
       failed D3DRMERR_BADVALUE: d3drm (Wine's C, kept in the Rust) asked GetFileSizeEx about
       the section handle, which only Wine's server allows; texture.rs now sizes the file
@@ -382,13 +384,21 @@ is a lead.
       skipped the import and the call jumped to its hint RVA (0x3627c). Run
       `20261221-123739-YDTPs4`: d3drm 24,633 checks, 6 failures (was a crash); dxgi gets
       through d3d10_1 and on.
-      Next: dxgi now faults in test_cursor_clipping: the display offers one mode, so the
-      test's search for a different mode runs past its array (garbage format/scaling in the
-      fixmes, then a NULL output). That is the owed multi-mode display driver, not dxgi.
-      dxgi also reaches D3DKMTEscape (262 lines) and D3DKMTCreateDCFromMemory (2) with no
-      WoW64 marshaller. d3d11 times out in the sweep's enumerate step (one START_TEST, so the
-      enumerate runs the whole suite on llvmpipe); rerun it with `--single` /
-      WINETEST_NO_MT_D3D and a longer timeout to tell slow from hung. ntdll's PSEH-clang
+      Done 2026-12-21: dxgi's crash in test_cursor_clipping was the test reading past its array
+      when the display has one mode; it now fails there and goes on. Its next 175 failures
+      (`20261221-180455-3s2aXM`) were mostly win32k looking for a display's saved mode through a
+      monitor, and no display has one: read from the adapter's key it is 37 of 6,682 checks
+      (`20261221-194519-VSCFkE`). 28 of those need a second mode (roadmap, "Direct3D test
+      coverage"). Not looked at yet: dxgi.c 4581 (seven times), 4683 (7 references left) and
+      6682 (D3DKMTCheckVidPnExclusiveOwnership).
+      D3DKMTEscape, CreateDCFromMemory and DestroyDCFromMemory have safe hand marshallers in
+      wow64_manual.rs (the first two proven by run `20261221-141010-rRfq4B`, which the
+      2026-12-21 WSL restart cut off during dxgi; DestroyDCFromMemory still to be proven).
+      d3d11 is slow, not hung. test_occlusion_query's 100 quads of 16384x16384 are now skipped,
+      visibly, on softpipe (llvmpipe is on the roadmap), and the sweep keeps a timed-out
+      suite's output. It still ran out of 3000 s (`20261221-180455-3s2aXM`), last heard from at
+      d3d11.c:20888. Find the slow part before raising the limit.
+      ntdll's PSEH-clang
       loader skips a missing import and leaves its IAT slots unbound (ldrpe.rs, "Skipping
       missing import"), so the first call jumps to a hint RVA; an unbound slot should trap
       naming the import. Then the 107 winevent sequence mismatches in msg, against a native
