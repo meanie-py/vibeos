@@ -56,7 +56,11 @@ unsafe extern "system" fn IStream_fnQueryInterface(iface: *mut IStream, riid: RE
 
 	*ppvObj = core::ptr::null_mut();
 
-	if IsEqualIID!(riid, core::ptr::addr_of!(IID_IUnknown)) != 0 || IsEqualIID!(riid, core::ptr::addr_of!(IID_IStream)) != 0 {
+	// ISequentialStream is not in the C; Windows has answered it since Vista.
+	if IsEqualIID!(riid, core::ptr::addr_of!(IID_IUnknown)) != 0
+		|| IsEqualIID!(riid, core::ptr::addr_of!(IID_IStream)) != 0
+		|| IsEqualIID!(riid, core::ptr::addr_of!(super::istream::IID_ISequentialStream)) != 0
+	{
 		*ppvObj = core::ptr::addr_of_mut!((*This).IStream_iface) as LPVOID;
 	}
 

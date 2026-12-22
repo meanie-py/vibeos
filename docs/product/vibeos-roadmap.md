@@ -985,15 +985,11 @@ name and were not judged one by one. The other 555:
 | The C is empty, `UNIMPLEMENTED` or a constant too | 404 |
 | Not applicable: another build has the body (29), debug output or asserts (24), i386 kernel only (17), user-mode helper the kernel never calls (13), scanner artefact (12), deliberate on amd64 (4) | 99 |
 | arm64 stub whose arm64 C is a stub too (listed below) | 35 |
-| **Missing work** at the audit; a row below goes when its fix lands | **17** |
+| **Missing work** at the audit, all filled in since | **17** |
 
 Not covered: a body that does only part of the work, and calls the Rust dropped.
 
-| Missing | What the C does | Owner |
-|---|---|---|
-| `MiFindInitializationCode` (sysldr.rs) | frees the INIT sections of the kernel, HAL and boot drivers when the zero-page thread starts | conformance |
-| `MiLocateKernelSections`, `MmMakeKernelResourceSectionWritable`, `MmChangeKernelResourceSectionProtection` (sysldr.rs) | records the kernel's section ranges; makes its `.rsrc` writable for the bugcheck text | rpi-bringup |
-| `EngpUpdateMonitorDevices`, `EngpPnPTargetRelationRequest`, `VideoPortCallout`, `EngpGetDisplayDriverAccelerationLevel`, `EngFileIoControl`, `EngpFileIoRequest` (win32k device.rs) | monitor and video-port notifications, `Acceleration.Level`, driver file I/O and ioctls | upstream-sync |
+All 17 functions are written; the last was `MiFindInitializationCode` (2026-12-22).
 
 **arm64 features never written.** Not lost in translation: the arm64 C was a stub as well, and the x86 C
 does the work. First, `KiSaveProcessorControlState` and `KiRestoreProcessorControlState`: system
@@ -1435,30 +1431,33 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   **Next:** the kmtest on amd64, then the i386 runs. **Done when:** the fix has landed and 20
   `MmMdl` runs on i386 leave services.exe alive.
 
-- **Five 32-bit winetest subtests die before they finish (OPEN, filed 2026-12-21 by fex; eight
-  then).** The
-  wow64winetest payload passed them as ordinary failures until its crash check
-  (`vibeos-test/src/payload.rs`, `grade_crashes`). They are the `crash` rows of
-  `tools/payloads/wow64winetest/ratchet-amd64.txt`. Evidence: 32-bit `20261221-180739-Yet0Sh`,
-  64-bit `20261221-113159-0irkTr` (payload `winetest64`). `msxml3 schema`, `msxml3 xmldoc` and
-  `user32 input` now finish (`20261222-042815-HO2q32`). xmldoc's cause: the SAX reader stopped at
-  the first DOCTYPE, comment or PI before the root element and reported success, so the document
-  had no root. The other causes are read from the logs and the test sources, not confirmed.
-  *Only under WoW64:*
-  - `msrle32 msrle`: every codec message returns -8, then the test reads through NULL.
-  - `oledlg main`: jumps to 0x7990, which looks like an import that was never bound.
+- **Three 32-bit winetest subtests die before they finish (OPEN, filed 2026-12-21 by fex; eight
+  then).** They are the `crash` rows of `tools/payloads/wow64winetest/ratchet-amd64.txt`, which
+  the payload's crash check (`vibeos-test/src/payload.rs`, `grade_crashes`) lets through.
+  Evidence: 32-bit `20261221-180739-Yet0Sh`, 64-bit `20261221-113159-0irkTr` (payload
+  `winetest64`). Causes are read from those logs, not confirmed.
+  - `msrle32 msrle` (WoW64 only): every codec message returns -8, then the test reads through NULL.
+  - `oledlg main` (WoW64 only): jumps to 0x7990, which looks like an import that was never bound.
+  - `mstask task_scheduler` (64-bit too): CTaskScheduler is not registered (0x80040154); the test
+    uses the NULL.
 
-  *In 64-bit programs too:*
-  - `msxml3 domdoc`: the XSL pattern `root//elem[$not$ end()]` (domdoc.c:7706) fails with
-    0x80004005, and the test reads through the NULL it gets back.
-  - `msxml3 httpreq`: with no network the test expects INET_E_RESOURCE_NOT_FOUND and skips. Our
-    urlmon returns INET_E_DOWNLOAD_FAILURE (0x800c0008, `internet_error_to_hres`, as the C does),
-    so the test goes on and reads through NULL.
-  - `mstask task_scheduler`: CTaskScheduler is not registered (0x80040154); the test uses the NULL.
+  The four msxml3 subtests of the eight finish (`20261222-054450-V34eFF`). `user32 input` finishes
+  too, but not every time: of the 14 full runs from `395b9d09a6c` on, 11 finished it and 3 took
+  the whole boot down with a 0x7F in it (`VNIQwJ`, `QLFnlM`, `sdcvi4`), so a 0x7F there is not
+  new. It is thought to be the kernel stack overflow that rpi-bringup is fixing.
+  **Owner:** unassigned. **Plan:** this entry. **Next:** the two WoW64-only ones. **Done when:**
+  all three print their summary line and their `crash` rows are gone.
 
-  **Owner:** fex (msxml3), the others unassigned. **Plan:** this entry. **Next:** `httpreq` (map
-  the name-not-resolved and cannot-connect errors) and `domdoc`, then the two WoW64-only ones.
-  **Done when:** all five print their summary line and their `crash` rows are gone.
+- **win32k keeps no reference on the input desktop (OPEN, from reading the code, filed 2026-12-22
+  by rpi-bringup).** `NtUserSwitchDesktop` stores the desktop in `gpdeskInputDesktop` and in the
+  window station's `ActiveDesktop`, then drops its reference. If the process that owns the input
+  desktop is killed before it switches back, as a timed-out `user32 input` is, the object can be
+  freed while win32k still uses both pointers. No crash has been traced to it. Not known: whether
+  a desktop is freed at all once its last handle closes. fgswitch's "deleted" case passed under
+  `SPECIALPOOL=*` with the queue's link to the deleted desktop left in place, which suggests not.
+  **Owner:** rpi-bringup. **Plan:** this entry. **Next:** print in `IntDesktopObjectDelete`, kill
+  the owner of the input desktop, and see whether it runs. **Done when:** the switch holds a
+  reference, and a test that kills the owner passes under special pool.
 
 - **RPC server routines that fault while holding a lock leave it held (FIX WRITTEN 2026-12-22,
   filed 2026-12-21 by rpi-bringup).** rpcrt4 catches a server routine's exception and answers with
