@@ -78,6 +78,9 @@ cabi-intdiv = []
 # `unsafe` is allowed). So `float` no longer means "all floating point";
 # it means specifically the core_rs forbid-unsafe part.
 float = []
+# i386 ntdll's `pow`: musl's algorithm with 32-bit Windows' special cases, in place of the
+# x87 pow_asm.s (cabi/pow_win32.rs). Builds with or without SSE2.
+win32-pow = ["dep:musl-math"]
 
 [dependencies]
 # va_entry! for the `...` printf shells (cabi/printf_shells.rs). no_std, no dependencies.
@@ -93,3 +96,7 @@ varargs-rust = { path = "../varargs-rust" }
 [target.'cfg(not(all(target_arch = "x86", not(target_feature = "sse2"), not(target_feature = "soft-float"))))'.dependencies]
 libm = "0.2.16"
 musl-math = { path = "../musl-math" }
+
+# The no-SSE i686 build gets musl-math only for `win32-pow`; `libm` cannot build there.
+[target.'cfg(all(target_arch = "x86", not(target_feature = "sse2"), not(target_feature = "soft-float")))'.dependencies]
+musl-math = { path = "../musl-math", optional = true }

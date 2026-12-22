@@ -201,7 +201,12 @@ if(_wow64_guest_ok)
                 # tree built the winetest, so boot/media/amd64.json is the same either way;
                 # without it the committed manifest was stale for one kind of tree or the other
                 # (gate 20261220-205045-AE6rhG). Always built: system32 ships it.
-                ${REACTOS_SOURCE_DIR}/build-i386/dll/win32/hid/hid.dll)
+                ${REACTOS_SOURCE_DIR}/build-i386/dll/win32/hid/hid.dll
+                # The legacy CRTs: nothing here imports them, but Windows ships all three in
+                # SysWOW64 and old 32-bit programs link them (tools/payloads/crtmath loads them).
+                ${REACTOS_SOURCE_DIR}/build-i386/dll/win32/crtdll/crtdll.dll
+                ${REACTOS_SOURCE_DIR}/build-i386/dll/win32/msvcrt20/msvcrt20.dll
+                ${REACTOS_SOURCE_DIR}/build-i386/dll/win32/msvcrt40/msvcrt40.dll)
     execute_process(
         COMMAND python3 ${_wow64_closure_args}
         OUTPUT_VARIABLE _wow64_closure

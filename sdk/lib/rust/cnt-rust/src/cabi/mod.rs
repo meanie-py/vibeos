@@ -281,6 +281,8 @@ mod streamout;
 pub use streamout::*;
 mod math;
 pub use math::*;
+#[cfg(cnt_win32_pow)]
+mod pow_win32;
 #[cfg(feature = "cabi")]
 mod strtod;
 #[cfg(feature = "cabi")]

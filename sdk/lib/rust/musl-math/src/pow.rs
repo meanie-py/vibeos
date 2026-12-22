@@ -68,7 +68,7 @@ fn specialcase(tmp: f64, mut sbits: u64, ki: u64) -> (f64, MathErr) {
     sbits = sbits.wrapping_add(1022u64 << 52);
     let scale = asdouble(sbits);
     let mut y = scale + scale * tmp;
-    if y.abs() < 1.0 {
+    if -1.0 < y && y < 1.0 {
         let one = if y < 0.0 { -1.0 } else { 1.0 };
         let mut lo = scale - y + scale * tmp;
         let hi = one + y;
@@ -78,7 +78,7 @@ fn specialcase(tmp: f64, mut sbits: u64, ki: u64) -> (f64, MathErr) {
         if y == 0.0 {
             y = asdouble(sbits & 0x8000_0000_0000_0000);
         }
-        core::hint::black_box(barrier(p2(-1022)) * p2(-1022));
+        crate::barrier(barrier(p2(-1022)) * p2(-1022));
         return (p2(-1022) * y, MathErr::Underflow);
     }
     ok(p2(-1022) * y)
