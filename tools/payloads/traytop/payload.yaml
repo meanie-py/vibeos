@@ -1,0 +1,18 @@
+# traytop -- the taskbar goes below a full-screen window, and is topmost again once that is gone.
+#   tools/payloads/traytop/build.sh <arch>
+#   VIBEOS_PAYLOAD=traytop ./vibeos-cli build --arch <arch>
+#   ./vibeos-cli smoke --arch <arch> --payload traytop
+name: traytop
+description: the taskbar is topmost again after a full-screen window closes or is minimized
+
+build_hint: "tools/payloads/traytop/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/traytop/traytop-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/traytop.exe
+
+test:
+  launch_marker: "[TRAYTOP] done"
+  pass_marker: "[TRAYTOP] done VERDICT=PASS"
+  launch_drain_secs: 120
