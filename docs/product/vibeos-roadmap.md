@@ -991,11 +991,17 @@ Not covered: a body that does only part of the work, and calls the Rust dropped.
 
 `scan_empty_export` now fails `check` on a new exported function that does nothing and gives no
 `EMPTY-BY-DESIGN: <reason>`. It does not see a body that only logs or returns a constant, and the empty
-exports already in the tree are its baseline, not reviewed one by one.
+exports already in the tree are its baseline. A script matched those 715 by name against the C: 550 are
+empty or `UNIMPLEMENTED` there too (a random 20 checked by hand, all right) and 48 have no C function of
+that name. Of the rows whose C has a body, these are left:
+
+- `classpnp` and `cdrom` never free a sense buffer the port driver allocated (`PORT_ALLOCATED_SENSE` and
+  `FREE_PORT_ALLOCATED_SENSE_BUFFER`, with their `_EX` forms). No port driver in the tree allocates one.
+  `classpnp`'s `SrbSetSenseInfoBuffer` and its length twin must first handle extended requests, which they ignore.
+- `RtlCheckForOrphanedCriticalSections` (rtl-sync): off by default in the C, and no caller found.
 
 | Missing | What the C does | Owner |
 |---|---|---|
-| `MiFindInitializationCode` (sysldr.rs) | frees the INIT sections of the kernel, HAL and boot drivers when the zero-page thread starts | conformance |
 | `MiLocateKernelSections`, `MmMakeKernelResourceSectionWritable`, `MmChangeKernelResourceSectionProtection` (sysldr.rs) | records the kernel's section ranges; makes its `.rsrc` writable for the bugcheck text | rpi-bringup |
 | `EngpUpdateMonitorDevices`, `EngpPnPTargetRelationRequest`, `VideoPortCallout`, `EngpGetDisplayDriverAccelerationLevel`, `EngFileIoControl`, `EngpFileIoRequest` (win32k device.rs) | monitor and video-port notifications, `Acceleration.Level`, driver file I/O and ioctls | upstream-sync |
 
@@ -1006,15 +1012,15 @@ real Pi.)
 - WinDbg, once there is an arm64 setup to test it with: `KxSwitchKdProcessor`, `KdpAllowDisable`,
   `KdpGetStateChange`, `KdpSetContextState`.
 - Built-in debugger: `KdbInitialize`, `KdbGetHistoryEntry`, `KdbpGetHexNumber`, `KdbSymPrintAddress`.
+  This is a port, not a hookup: `kdbg-rust` (about 13,000 lines) is compiled for x86 only and has
+  83 references to x86 registers.
 - Profiling: `HalStartProfileInterrupt`, `HalStopProfileInterrupt`, `HalSetProfileInterval`.
 - Other: `HalDisplayString`, `HalReportResourceUsage`, `HalCalibratePerformanceCounter`,
-  `HalAllocateCrashDumpRegisters`, `HalGetEnvironmentVariable`, `HalSetEnvironmentVariable`,
-  `KeSetDmaIoCoherency`.
+  `HalAllocateCrashDumpRegisters`, `HalGetEnvironmentVariable`, `HalSetEnvironmentVariable`.
 - Probably nothing to do (x86 hardware, or the constant is right; not checked further):
-  `HalAdjustResourceList`, `HalAllProcessorsStarted`, `HalAllocateAdapterChannel`,
-  `HalClearSoftwareInterrupt`, `HalFlushCommonBuffer`, `HalMakeBeep`, `HalReadDmaCounter`,
-  `HalSystemVectorDispatchEntry`, `IoFlushAdapterBuffers`, `IoFreeAdapterChannel`, `IoFreeMapRegisters`,
-  `KeStartAllProcessors`, `KiInitMachineDependent`, `NtSetLdtEntries`.
+  `HalAdjustResourceList`, `HalAllProcessorsStarted`, `HalClearSoftwareInterrupt`, `HalFlushCommonBuffer`,
+  `HalMakeBeep`, `HalReadDmaCounter`, `HalSystemVectorDispatchEntry`, `KeStartAllProcessors`,
+  `KeSetDmaIoCoherency`, `KiInitMachineDependent`, `NtSetLdtEntries`.
 
 Look suspicious, but the C is empty or a stub too: `MmpCloseSection`, `EngUnmapFontFileFD`,
 `IntDestroyPrimarySurface`, `STROBJ_vEnumStart`; `HalSendNMI` is the uniprocessor arm.

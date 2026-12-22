@@ -606,6 +606,7 @@ pub unsafe extern "C" fn KeSaveStateForHibernate(State: PVOID) {
     let State = opaque_ptr(State);
 }
 
+// EMPTY-BY-DESIGN: the arm64 C does nothing here either; nothing reads the value.
 #[no_mangle]
 pub unsafe extern "system" fn KeSetDmaIoCoherency(Coherency: ULONG) {
 }
