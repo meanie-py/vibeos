@@ -3060,7 +3060,7 @@ pub unsafe extern "system" fn Wow64LdrpInitialize(Context: PVOID) {
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn Wow64ProcessPendingCrossProcessItems() {}
+pub extern "system" fn Wow64ProcessPendingCrossProcessItems() {}
 
 #[no_mangle]
 pub unsafe extern "system" fn DllMain(hDll: HINSTANCE, dwReason: DWORD, lpReserved: LPVOID) -> BOOL {

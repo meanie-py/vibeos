@@ -140,13 +140,26 @@ pub(crate) unsafe fn register_devices(
     1
 }
 
-/// The "list, its count in and out, entry size" shape of NtUserGetRegisteredRawInputDevices
-/// and NtUserGetRawInputDeviceList.
-unsafe fn read_list<G: Copy, H: Copy + Default>(
+impl From<RawInputDevice64> for RawInputDevice32 {
+    fn from(d: RawInputDevice64) -> Self {
+        Self { usage_page: d.usage_page, usage: d.usage, flags: d.flags, target: d.target as u32 }
+    }
+}
+impl From<DeviceListEntry64> for DeviceListEntry32 {
+    fn from(d: DeviceListEntry64) -> Self {
+        Self { device: d.device as u32, kind: d.kind }
+    }
+}
+
+/// NtUserGetRegisteredRawInputDevices and NtUserGetRawInputDeviceList: a list, its count in
+/// and out, and the entry size.
+///
+/// # Safety
+/// `list` and `count` are null or the guest's buffers, `list` holding `*count` entries.
+pub(crate) unsafe fn read_list<G: Copy + From<H>, H: Copy + Default>(
     list: *mut G,
     count: *mut u32,
     size: u32,
-    narrow: impl Fn(H) -> G,
     call: impl FnOnce(*mut H, *mut u32, u32) -> u32,
 ) -> u32 {
     let host = host_size::<G, H>(size);
@@ -168,45 +181,10 @@ unsafe fn read_list<G: Copy, H: Copy + Default>(
         for (i, &entry) in entries.iter().take(got as usize).enumerate() {
             // SAFETY: win32k returns no more entries than the count it was given, which is at
             // most the guest's.
-            unsafe { list.add(i).write_unaligned(narrow(entry)) };
+            unsafe { list.add(i).write_unaligned(entry.into()) };
         }
     }
     got
-}
-
-/// NtUserGetRegisteredRawInputDevices.
-///
-/// # Safety
-/// `list` and `count` are null or the guest's buffers, `list` holding `*count` entries.
-pub(crate) unsafe fn registered_devices(
-    list: *mut RawInputDevice32,
-    count: *mut u32,
-    size: u32,
-    call: impl FnOnce(*mut RawInputDevice64, *mut u32, u32) -> u32,
-) -> u32 {
-    let narrow = |d: RawInputDevice64| RawInputDevice32 {
-        usage_page: d.usage_page,
-        usage: d.usage,
-        flags: d.flags,
-        target: d.target as u32,
-    };
-    // SAFETY: the same contract.
-    unsafe { read_list(list, count, size, narrow, call) }
-}
-
-/// NtUserGetRawInputDeviceList.
-///
-/// # Safety
-/// As `registered_devices`.
-pub(crate) unsafe fn device_list(
-    list: *mut DeviceListEntry32,
-    count: *mut u32,
-    size: u32,
-    call: impl FnOnce(*mut DeviceListEntry64, *mut u32, u32) -> u32,
-) -> u32 {
-    let narrow = |d: DeviceListEntry64| DeviceListEntry32 { device: d.device as u32, kind: d.kind };
-    // SAFETY: the same contract.
-    unsafe { read_list(list, count, size, narrow, call) }
 }
 
 /// NtUserGetMouseMovePointsEx.
@@ -327,42 +305,44 @@ mod tests {
             .map(|i| RawInputDevice32 { usage_page: 1, usage: i, flags: 0x100, target: 0x10000 + i as u32 })
             .collect();
         let mut seen = Vec::new();
-        let ok = unsafe {
-            register_devices(guest.as_ptr(), 70, 12, |p, n, cb| {
+        unsafe {
+            let ok = register_devices(guest.as_ptr(), 70, 12, |p, n, cb| {
                 assert_eq!(cb, 16);
                 seen.extend_from_slice(core::slice::from_raw_parts(p, n as usize));
                 1
-            })
-        };
-        assert_eq!((ok, seen.len()), (1, 70));
-        assert!(seen.iter().zip(&guest).all(|(h, g)| (h.usage, h.flags, h.target) == (g.usage, g.flags, g.target as u64)));
-        // A wrong size and a null list go to win32k as they are.
-        unsafe {
+            });
+            assert_eq!((ok, seen.len()), (1, 70));
+            // A wrong size and a null list go to win32k as they are.
             assert_eq!(register_devices(guest.as_ptr(), 1, 13, |p, _, cb| (p == guest.as_ptr().cast() && cb == 13) as i32), 1);
             assert_eq!(register_devices(core::ptr::null(), 0, 12, |p, _, cb| (p.is_null() && cb == 16) as i32), 1);
         }
+        assert!(seen.iter().zip(&guest).all(|(h, g)| (h.usage, h.flags, h.target) == (g.usage, g.flags, g.target as u64)));
     }
 
     #[test]
     fn a_list_comes_back_narrow_and_no_wider_than_the_guests_buffer() {
         let canary = DeviceListEntry32 { device: 0xAAAA_AAAA, kind: 0xAAAA_AAAA };
-        let mut list = [canary; 3];
-        let mut count = 3;
-        let got = unsafe {
-            device_list(list.as_mut_ptr(), &mut count, 8, |p, n, cb| {
-                assert_eq!((cb, *n), (16, 3));
-                *p = DeviceListEntry64 { device: 0x10001, kind: 1 };
-                *p.add(1) = DeviceListEntry64 { device: 0x20001, kind: 0 };
-                2
-            })
+        let (mut list, mut count) = ([canary; 3], 3);
+        let (mut short, mut short_count) = ([canary; 1], 1);
+        let (got, short_got) = unsafe {
+            (
+                read_list(list.as_mut_ptr(), &mut count, 8, |p: *mut DeviceListEntry64, n, cb| {
+                    assert_eq!((cb, *n), (16, 3));
+                    *p = DeviceListEntry64 { device: 0x10001, kind: 1 };
+                    *p.add(1) = DeviceListEntry64 { device: 0x20001, kind: 0 };
+                    2
+                }),
+                read_list(short.as_mut_ptr(), &mut short_count, 8, |_: *mut DeviceListEntry64, n, _| {
+                    *n = 2;
+                    FAILED
+                }),
+            )
         };
         assert_eq!((got, count), (2, 3));
         assert_eq!(list[..2], [DeviceListEntry32 { device: 0x10001, kind: 1 }, DeviceListEntry32 { device: 0x20001, kind: 0 }]);
         assert_eq!(list[2], canary);
         // Too small: the needed count comes back and nothing is written.
-        let (mut list, mut count) = ([canary; 1], 1);
-        let got = unsafe { device_list(list.as_mut_ptr(), &mut count, 8, |_, n, _| { *n = 2; FAILED }) };
-        assert_eq!((got, count, list[0]), (FAILED, 2, canary));
+        assert_eq!((short_got, short_count, short[0]), (FAILED, 2, canary));
     }
 
     #[test]
@@ -371,6 +351,8 @@ mod tests {
         let canary = MouseMovePoint32 { x: 1, y: 1, time: 1, extra: 1 };
         let mut out = [canary; 3];
         let got = unsafe {
+            // A null output buffer stays null, so win32k can refuse it.
+            mouse_move_points(16, &point, core::ptr::null_mut(), 2, |_, _, o, _| { assert!(o.is_null()); -1 });
             mouse_move_points(16, &point, out.as_mut_ptr(), 2, |cb, p, o, n| {
                 assert_eq!((cb, n, *p), (24, 2, MouseMovePoint64 { x: -5, y: 7, time: 9, extra: 0xcafe_cafe }));
                 *o = *p;
@@ -379,8 +361,12 @@ mod tests {
             })
         };
         assert_eq!((got, out), (2, [point, MouseMovePoint32 { x: 3, y: 4, time: 8, extra: 0 }, canary]));
-        // A null output buffer stays null, so win32k can refuse it.
-        unsafe { mouse_move_points(16, &point, core::ptr::null_mut(), 2, |_, _, o, _| { assert!(o.is_null()); -1 }) };
+    }
+
+    #[repr(C)]
+    struct KeyboardPacket {
+        header: RawInputHeader64,
+        data: [u8; 16],
     }
 
     /// A stand-in for win32k: a 40-byte keyboard packet.
@@ -398,9 +384,11 @@ mod tests {
             *size = whole;
             return FAILED;
         }
-        p.cast::<RawInputHeader64>().write(RawInputHeader64 { kind: 1, size: 40, device: 0x20001, wparam: 1 });
+        let header = RawInputHeader64 { kind: 1, size: 40, device: 0x20001, wparam: 1 };
         if command == RID_INPUT {
-            p.cast::<u8>().add(24).write_bytes(0x5A, 16);
+            p.cast::<KeyboardPacket>().write(KeyboardPacket { header, data: [0x5A; 16] });
+        } else {
+            p.cast::<RawInputHeader64>().write(header);
         }
         whole
     }
@@ -410,9 +398,13 @@ mod tests {
         for header in [16, 24] {
             let mut buffer = [0xAAu8; 48];
             let mut size = 32;
-            let got = unsafe { input_data(RID_INPUT, buffer.as_mut_ptr(), &mut size, header, |p, s, h| keyboard_packet(p, s, h, RID_INPUT)) };
+            let (got, head) = unsafe {
+                (
+                    input_data(RID_INPUT, buffer.as_mut_ptr(), &mut size, header, |p, s, h| keyboard_packet(p, s, h, RID_INPUT)),
+                    buffer.as_ptr().cast::<RawInputHeader32>().read_unaligned(),
+                )
+            };
             assert_eq!((got, size), (32, 32));
-            let head = unsafe { buffer.as_ptr().cast::<RawInputHeader32>().read_unaligned() };
             assert_eq!(head, RawInputHeader32 { kind: 1, size: 32, device: 0x20001, wparam: 1 });
             assert!(buffer[16..32].iter().all(|&b| b == 0x5A) && buffer[32..].iter().all(|&b| b == 0xAA));
         }
