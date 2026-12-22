@@ -1,4 +1,4 @@
-//! Detect a C-style break at the tail of a match arm inside a loop.
+//! Detect a C-style break in a match arm inside a loop: at the arm's tail, or under an `if`.
 use crate::{Corpus, Rule};
 use regex::Regex;
 use std::sync::OnceLock;
@@ -83,6 +83,17 @@ fn scan_text(text: &str) -> Vec<usize> {
             "}" => {
                 stack.pop();
             }
+            // Deeper in the arm, under an `if`: the C's `break` out of its switch, which here
+            // ends the walk (msxml3's reader stopped at the first DOCTYPE and returned S_OK).
+            // Only in a `while` or `for`: a `loop` is usually the C switch or a retry.
+            _ if stack.last().is_some_and(|(k, _)| *k == "other") => {
+                let mut outer = stack.iter().rev().map(|(k, _)| *k).skip_while(|k| *k == "other");
+                if outer.next() == Some("arm")
+                    && outer.find(|k| k.starts_with("loop")) == Some("loop")
+                {
+                    found.push(clean[..m.start()].bytes().filter(|b| *b == b'\n').count() + 1);
+                }
+            }
             _ if stack.last().is_some_and(|(k, _)| *k == "arm") => {
                 let (_, arm_open) = *stack.last().unwrap();
                 let after = clean[m.end()..].trim_start();
@@ -131,6 +142,15 @@ mod tests {
     fn the_mf_session_shape_fires() {
         let text = "fn f() {\n    while i < n {\n        match kind {\n            SOURCE => {\n                check(node);\n                break;\n            }\n            _ => {}\n        }\n        release(node);\n    }\n}\n";
         assert_eq!(scan_text(text), vec![6]);
+    }
+
+    #[test]
+    fn a_break_under_an_if_fires_in_a_while() {
+        let text = "fn f() {\n    while state != EOF {\n        match state {\n            MISC => {\n                if peek() {\n                    parse_pi();\n                    break;\n                }\n                state = START;\n            }\n            _ => {}\n        }\n    }\n}\n";
+        assert_eq!(scan_text(text), vec![7]);
+        // The C switch itself, and a loop of the arm's own.
+        assert!(scan_text(&text.replace("while state != EOF", "loop")).is_empty());
+        assert!(scan_text(&text.replace("if peek()", "while peek()")).is_empty());
     }
 
     #[test]
