@@ -9249,11 +9249,30 @@ unsafe extern "C" fn Wow64Manual_NtUserSendInput(a: *mut ULONG) -> NTSTATUS {
 }
 
 unsafe extern "C" fn Wow64Manual_NtUserInitializeClientPfnArrays(a: *mut ULONG) -> NTSTATUS {
+    unsafe extern "system" {
+        fn NtUserInitializeClientPfnArrays(
+            pfnClientA: PVOID,
+            pfnClientW: PVOID,
+            pfnClientWorker: PVOID,
+            hmodUser: PVOID,
+        ) -> NTSTATUS;
+    }
     static mut Announced: ::core::ffi::c_int = 0;
     Wow64pPfnMapSetGuest(
         *a.offset(0 as isize),
         *a.offset(1 as isize),
     );
+    // win32k still needs the guest's user32 base (4th argument): it owns the system
+    // classes of this process. Null tables tell it that only the module is meant.
+    let Status = NtUserInitializeClientPfnArrays(
+        core::ptr::null_mut(),
+        core::ptr::null_mut(),
+        core::ptr::null_mut(),
+        *a.offset(3 as isize) as ULONG_PTR as PVOID,
+    );
+    if Status < 0 {
+        return Status;
+    }
     if Announced == 0 {
         Announced = 1 as ::core::ffi::c_int;
         DbgPrint(b"[WOW64] NtUserInitializeClientPfnArrays: INTERCEPTED - guest 32-bit PFNCLIENT arrays are never installed into the GLOBAL gpsi callback table (they would be read at host width and corrupt it for native processes). Guest callbacks go through the WoW64 callback bridge.\n\0".as_ptr() as *const i8);
@@ -9934,6 +9953,15 @@ unsafe extern "C" fn Wow64pCreateForeignThread(
         return St;
     }
 
+    let StackReserve = if ITeb32.is_null() {
+        crate::wow64::wow64::Wow64pForeignStackReserve(0, 0)
+    } else {
+        crate::wow64::wow64::Wow64pForeignStackReserve(
+            *(ITeb32.offset(WOW64_ITEB32_STACKBASE as isize) as *mut ULONG),
+            *(ITeb32.offset(WOW64_ITEB32_ALLOCBASE as isize) as *mut ULONG),
+        )
+    };
+
     /* StartAddress is never reached; RtlExitUserThread is named so that if
      * that assumption is ever wrong the thread exits instead of running
      * whatever is at the address. */
@@ -9942,7 +9970,7 @@ unsafe extern "C" fn Wow64pCreateForeignThread(
         core::ptr::null_mut(),
         CreateSuspended,
         0 as ULONG,
-        0 as SIZE_T,
+        StackReserve,
         0 as SIZE_T,
         core::mem::transmute::<*mut c_void, _>((RtlExitUserThread as usize) as PVOID),
         core::ptr::null_mut(),
