@@ -537,21 +537,31 @@ pub unsafe extern "system" fn LsarOpenPolicy(
     PolicyHandle: *mut LSAPR_HANDLE,
 ) -> NTSTATUS {
     let mut PolicyObject: PLSA_DB_OBJECT = core::ptr::null_mut();
-    let Status: NTSTATUS;
+    let mut Status: NTSTATUS = STATUS_UNSUCCESSFUL;
 
     RtlEnterCriticalSection(core::ptr::addr_of_mut!(PolicyHandleTableLock));
 
-    Status = LsapOpenDbObject(
-        core::ptr::null_mut(),
-        core::ptr::null_mut(),
-        w!("Policy").as_ptr() as PWSTR,
-        LsaDbPolicyObject,
-        DesiredAccess,
-        0u8,
-        core::ptr::addr_of_mut!(PolicyObject),
+    // DIVERGES from lsarpc.c, which leaves the lock only on the normal path. The RPC server
+    // catches what this call raises and answers with a fault, so an exception in here left
+    // the lock owned by a pool thread that then went away, and every later LsaOpenPolicy
+    // served by another thread waited for good.
+    ntdll_sys::seh::try_finally(
+        &mut Status,
+        |Status| {
+            *Status = LsapOpenDbObject(
+                core::ptr::null_mut(),
+                core::ptr::null_mut(),
+                w!("Policy").as_ptr() as PWSTR,
+                LsaDbPolicyObject,
+                DesiredAccess,
+                0u8,
+                core::ptr::addr_of_mut!(PolicyObject),
+            );
+        },
+        |_, _abnormal| {
+            RtlLeaveCriticalSection(core::ptr::addr_of_mut!(PolicyHandleTableLock));
+        },
     );
-
-    RtlLeaveCriticalSection(core::ptr::addr_of_mut!(PolicyHandleTableLock));
 
     if NT_SUCCESS(Status) {
         *PolicyHandle = PolicyObject as LSAPR_HANDLE;

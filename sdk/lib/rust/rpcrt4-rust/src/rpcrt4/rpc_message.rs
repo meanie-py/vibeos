@@ -2054,7 +2054,12 @@ pub unsafe extern "system" fn I_RpcReceive(pMsg: PRPC_MESSAGE) -> RPC_STATUS {
         match ((*hdr).common.ptype) as u32 {
             PKT_RESPONSE => {}
             PKT_FAULT => {
-                ERR!("we got fault packet with status 0x%x\n", (*hdr).fault.status);
+                // Not in the C, which prints the status alone: which client, calling what.
+                // The server's side of the same fault is `[RPC-FAULT]` in rpc_server.rs.
+                ERR!("we got fault packet with status 0x%x (client pid %u, interface %s, ProcNum %u)\n",
+                    (*hdr).fault.status, GetCurrentProcessId(),
+                    debugstr_guid(core::ptr::addr_of!((*conn).ActiveInterface.SyntaxGUID)),
+                    (*pMsg).ProcNum & !RPC_FLAGS_VALID_BIT);
                 status = NCA2RPC_STATUS((*hdr).fault.status);
                 if is_hard_error(status) != 0 {
                     break 'fail;
