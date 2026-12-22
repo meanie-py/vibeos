@@ -42,7 +42,12 @@ pub const REQUESTS: [(&str, f64); 4] = [
 /// import libs and the named Wine suites, not an OS: MEASURED 2026-12-20, a cold
 /// build-i386-tests for user32 is 199 MiB (20261220-072946-dIXyKx-build-tests-i386); 1 GiB
 /// leaves room for a few more suites.
-pub const UNPINNED: [(&str, f64); 1] = [("build-tests", 1.0)];
+///
+/// `build-warm` is what a build in an existing build dir starts with, for the stages before its
+/// main ninja: `Lease::resize` then sets the hold from ninja's planned step count, up to
+/// `build`. Of 1,157 builds on 2026-12-20..22, half wrote under 1 GiB, and flat 26 GiB holds
+/// made builds wait with 150 GiB free.
+pub const UNPINNED: [(&str, f64); 2] = [("build-tests", 1.0), ("build-warm", 8.0)];
 pub const BACKING_FILE: &str = "/etc/vibeos/disk-backing-mounts";
 /// Below this, refuse to start a gate rather than fail somewhere unhelpful: a gate writes
 /// three ISOs plus artifact dirs, and at 0 bytes the harness cannot even write summary.json.
@@ -379,8 +384,26 @@ fn reserved_on(leases: &[Value], device: &str) -> u64 {
 /// the rest).
 pub const EDGE_BYTES: u64 = 20 << 20;
 /// What a build holds until it ends: the ISO, the staged trees and the closing stages. Measured
-/// 2026-12-20: 2.17 GiB written after the sample with one edge left.
-pub const TAIL_BYTES: u64 = 3 << 30;
+/// 2026-12-20: 2.17 GiB written after the sample with one edge left. With 3 GiB here, 22 of
+/// 1,148 builds wrote more than steps x EDGE_BYTES plus this; with 5, six did, two of which
+/// passed the whole 26 GiB budget too (42.6 and 28.2, unexplained).
+pub const TAIL_BYTES: u64 = 5 << 30;
+/// How long a lane's raise that does not fit lets smaller jobs go first. After that its claim
+/// counts against new ones, so a stream of small builds cannot keep it waiting for good. A
+/// landing build's claim counts from the start.
+pub const YIELD_SECONDS: f64 = 300.0;
+
+/// What a build of `steps` planned ninja steps may write in all, within `budget`. An unknown
+/// count holds the whole budget.
+pub fn planned_bytes(budget: u64, steps: Option<u64>) -> u64 {
+    steps.map_or(budget, |n| {
+        budget.min(n.saturating_mul(EDGE_BYTES).saturating_add(TAIL_BYTES))
+    })
+}
+/// The host's whole-build budget, the most `resize` is ever asked for.
+pub fn build_budget(root: &Path) -> Result<u64> {
+    budget_bytes(&policy(root, false)?, "build")
+}
 
 /// What a running build must still hold of `budget`: no more than it has left unwritten, and no
 /// more than its remaining edges can write. The fixed budget is a whole cold build's; half of
@@ -525,7 +548,9 @@ pub fn claim_for(root: &Path, kind: &str, volumes: &[Value], class: &str) -> Res
     let mut reservations = Map::new();
     for v in volumes {
         let (device, path, free) = vol(v);
-        let reserved = reserved_on(&leases, device);
+        // A kind that asks for nothing takes nothing from the others: `land` waited on
+        // 199.7 GiB of their reservations to print a message (2026-12-22).
+        let reserved = if budget == 0 { 0 } else { reserved_on(&leases, device) };
         if free < floor + reserved + budget {
             let class = if free >= floor + budget {
                 "contention"
@@ -588,27 +613,149 @@ impl Lease {
     /// reads leases only under it), padded with spaces to the old length — trailing
     /// whitespace is valid JSON — so no reader ever sees a shorter, truncated file.
     pub fn record_consumed(&mut self, root: &Path, device: &str, bytes: u64) -> Result<()> {
-        use std::os::unix::fs::FileExt;
         if !self.meta["consumed"].is_object() {
             self.meta["consumed"] = json!({});
         }
         self.meta["consumed"][device] = json!(bytes);
+        let _lock = admission_lock(root)?;
+        self.publish()
+    }
+
+    /// Rewrite the lease file from `meta`; the caller holds the admission lock.
+    fn publish(&mut self) -> Result<()> {
+        use std::os::unix::fs::FileExt;
         let mut text = self.meta.to_string();
         while text.len() < self.written {
             text.push(' ');
-        }
-        let lock = OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(root.join("admission.lock"))?;
-        // SAFETY: flock on a descriptor we own; released when `lock` drops at return.
-        if unsafe { libc::flock(lock.as_raw_fd(), libc::LOCK_EX) } != 0 {
-            return Err(io::Error::last_os_error().into());
         }
         self.file.write_all_at(text.as_bytes(), 0)?;
         self.written = text.len();
         Ok(())
     }
+
+    /// Make this lease hold `total` for the whole job, of which `written` (by device) is on
+    /// disk already. The caller writes nothing until this returns, so a raise that does not fit
+    /// waits instead of overcommitting. Two rules keep raises from waiting on each other for
+    /// good: a waiting lane gives its unused hold back (for YIELD_SECONDS), and of two waiting
+    /// raises of one class the later does not count against the earlier. A landing build counts
+    /// no lane, and every lane counts it.
+    /// Returns the seconds waited.
+    #[allow(clippy::too_many_arguments)]
+    pub fn resize(
+        &mut self,
+        root: &Path,
+        total: u64,
+        written: &BTreeMap<String, u64>,
+        mut probe: impl FnMut() -> Result<Vec<Value>>,
+        wait_s: f64,
+        poll_s: f64,
+        yield_s: f64,
+        say: &mut dyn FnMut(&str),
+    ) -> Result<f64> {
+        let start = std::time::Instant::now();
+        let mut said = false;
+        loop {
+            let volumes = probe().map_err(|e| e.with_kind("admission"))?;
+            let waited = start.elapsed().as_secs_f64();
+            match self.try_resize(root, total, written, &volumes, waited >= yield_s) {
+                Err(e) if e.kind.as_deref() == Some("contention") && waited < wait_s => {
+                    if !said {
+                        say(&format!("disk admission: this build waits before ninja writes ({})", e.message));
+                        said = true;
+                    }
+                    std::thread::sleep(std::time::Duration::from_secs_f64(poll_s));
+                }
+                Err(e) => return Err(e),
+                Ok(()) => {
+                    if said {
+                        say(&format!("disk admission: got {} GiB after {waited:.0}s", gib(total)));
+                    }
+                    return Ok(if said { waited } else { 0.0 });
+                }
+            }
+        }
+    }
+
+    /// One attempt of `resize`, under the admission lock.
+    fn try_resize(
+        &mut self,
+        root: &Path,
+        total: u64,
+        written: &BTreeMap<String, u64>,
+        volumes: &[Value],
+        insist: bool,
+    ) -> Result<()> {
+        let _lock = admission_lock(root)?;
+        let floor = floor_bytes(&policy(root, false)?);
+        let landing = self.meta["job_class"] == "integration";
+        let since = self.meta["waiting_since_ns"].as_u64();
+        let mut others = live(root, false)?;
+        others.retain(|l| {
+            l["id"] != self.meta["id"]
+                && (!landing || l["job_class"] == "integration")
+                && match (l["waiting_since_ns"].as_u64(), since) {
+                    // A landing build goes before every waiting lane, whoever came first.
+                    _ if l["job_class"] == "integration" && !landing => true,
+                    (Some(theirs), Some(mine)) => (theirs, l["id"].as_str()) < (mine, self.meta["id"].as_str()),
+                    _ => true,
+                }
+        });
+        let on_disk = |device: &str| written.get(device).copied().unwrap_or(0).min(total);
+        let mut short = None;
+        for v in volumes {
+            let (device, path, free) = vol(v);
+            let need = total - on_disk(device);
+            // A claim published while waiting was never granted: it is not room this build has.
+            let has = if since.is_some() {
+                0
+            } else {
+                self.meta["reservations"][device].as_u64().unwrap_or(0)
+                    .saturating_sub(self.meta["consumed"][device].as_u64().unwrap_or(0))
+            };
+            let reserved = reserved_on(&others, device);
+            if need > has && free < floor + reserved + need {
+                let class = if free >= floor + need { "contention" } else { "admission" };
+                short = Some(Error::classified(class, format!(
+                    "{path} has {} GiB free; need {} headroom + {} live reservations + {} for \
+                     this build's planned steps. Use vibeos-cli disk-status; reclaim completed \
+                     disposable outputs or wait for reservations to finish.",
+                    gib(free), gib(floor), gib(reserved), gib(need)
+                )));
+                break;
+            }
+        }
+        let claimed = short.is_none() || landing || insist;
+        for v in volumes {
+            let device = vol(v).0;
+            if !self.meta["consumed"].is_object() {
+                self.meta["consumed"] = json!({});
+            }
+            if claimed {
+                self.meta["reservations"][device] = json!(total);
+                self.meta["consumed"][device] = json!(on_disk(device));
+            } else {
+                self.meta["consumed"][device] = self.meta["reservations"][device].clone();
+            }
+        }
+        if short.is_none() {
+            self.meta["waiting_since_ns"] = Value::Null;
+        } else if since.is_none() {
+            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+            self.meta["waiting_since_ns"] = json!(now.map_or(0, |d| d.as_nanos() as u64));
+        }
+        self.publish()?;
+        short.map_or(Ok(()), Err)
+    }
+}
+
+/// The host's one admission lock, held until the file drops.
+fn admission_lock(root: &Path) -> Result<File> {
+    let lock = OpenOptions::new().create(true).append(true).open(root.join("admission.lock"))?;
+    // SAFETY: flock on a descriptor we own.
+    if unsafe { libc::flock(lock.as_raw_fd(), libc::LOCK_EX) } != 0 {
+        return Err(io::Error::last_os_error().into());
+    }
+    Ok(lock)
 }
 
 impl Drop for Lease {
@@ -643,15 +790,17 @@ pub fn claim_lease(root: &Path, kind: &str, volumes: &[Value], worktree: &Path) 
         return Err(unavailable(io::Error::last_os_error()));
     }
     let granted = claim(root, kind, volumes)?;
+    let name = lease_name().map_err(unavailable)?;
     let meta = json!({
         "version": 1,
+        "id": name,
         "pid": std::process::id(),
         "kind": kind,
         "job_class": granted["job_class"],
         "worktree": fs::canonicalize(worktree).unwrap_or_else(|_| worktree.to_path_buf()),
         "reservations": granted["reservations"],
     });
-    let path = root.join(lease_name().map_err(unavailable)?);
+    let path = root.join(&name);
     let mut file = OpenOptions::new()
         .read(true)
         .write(true)
@@ -1110,7 +1259,7 @@ mod tests {
         assert_eq!(held(g(12), 0, None), g(12), "no progress yet: the whole budget");
         assert_eq!(held(g(12), 0, Some(5000)), g(12), "never more than the budget");
         assert_eq!(held(g(12), 0, Some(100)), edges(100));
-        assert_eq!(held(g(12), g(9), Some(5000)), g(3), "what is written is gone from free");
+        assert_eq!(held(g(12), g(5), Some(5000)), g(7), "what is written is gone from free");
         assert_eq!(held(g(12), g(40), Some(400)), TAIL_BYTES, "a tail until the build ends");
         assert_eq!(held(g(1), g(40), Some(0)), g(1), "nor a tail above the budget");
     }
@@ -1134,6 +1283,187 @@ mod tests {
         assert!(overruns(&first.meta).is_empty(), "giving room back is not an overrun");
         first.record_progress(&root, "1", BUILD + 1, Some(800)).unwrap();
         assert_eq!(overruns(&first.meta), vec![("1".into(), BUILD + 1, BUILD)]);
+    }
+
+    fn raise(l: &mut Lease, root: &Path, total: u64, free: u64, wait: f64, yield_s: f64) -> Result<f64> {
+        l.resize(root, total, &BTreeMap::new(), || Ok(volume(free)), wait, 0.01, yield_s, &mut |_| {})
+    }
+    fn as_class(l: &mut Lease, root: &Path, class: &str) {
+        l.meta["job_class"] = json!(class);
+        let _lock = admission_lock(root).unwrap();
+        l.publish().unwrap();
+    }
+    const G: u64 = 1 << 30;
+
+    #[test]
+    fn the_planned_steps_size_the_hold() {
+        assert_eq!(planned_bytes(26 * G, Some(0)), TAIL_BYTES);
+        assert_eq!(planned_bytes(26 * G, Some(100)), 100 * EDGE_BYTES + TAIL_BYTES);
+        assert_eq!(planned_bytes(26 * G, Some(5000)), 26 * G, "never past the budget");
+        assert_eq!(planned_bytes(26 * G, None), 26 * G, "an unknown count is not a small one");
+    }
+
+    #[test]
+    fn builds_that_start_and_raise_together_never_pass_the_headroom() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("disk");
+        let free = 20 * G + 40 * G;
+        // By class: a landing build passes lanes' reservations by design, so what each class
+        // may write must fit on its own.
+        let holding = [0, 0].map(std::sync::atomic::AtomicU64::new);
+        let most = [0, 0].map(std::sync::atomic::AtomicU64::new);
+        std::thread::scope(|s| {
+            for n in 0..24u64 {
+                let (root, holding, most, dir) = (&root, &holding, &most, tmp.path());
+                s.spawn(move || {
+                    use std::sync::atomic::Ordering::SeqCst;
+                    let mut l = reserve(root, "build-warm", || Ok(volume(free)), dir, 60.0, 0.01, &mut |_| {}).unwrap();
+                    let class = usize::from(n % 2 == 0);
+                    if class == 1 {
+                        as_class(&mut l, root, "integration");
+                    }
+                    let want = [5 * G, 26 * G, 14 * G][n as usize % 3];
+                    raise(&mut l, root, want, free, 60.0, 0.02).unwrap();
+                    // From here the build writes.
+                    most[class].fetch_max(holding[class].fetch_add(want, SeqCst) + want, SeqCst);
+                    std::thread::sleep(std::time::Duration::from_millis(80));
+                    holding[class].fetch_sub(want, SeqCst);
+                    drop(l);
+                });
+            }
+        });
+        for most in most {
+            let most = most.into_inner();
+            assert!((26 * G..=40 * G).contains(&most), "{}", gib(most));
+        }
+        assert!(live(&root, true).unwrap().is_empty(), "everyone finished");
+    }
+
+    #[test]
+    fn lanes_raising_together_stay_above_the_floor() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("disk");
+        let free = 80 * G;
+        let mut leases: Vec<Lease> = (0..7)
+            .map(|_| claim_lease(&root, "build-warm", &volume(free), tmp.path()).unwrap())
+            .collect();
+        assert!(claim_lease(&root, "build-warm", &volume(free), tmp.path()).is_err(), "7 x 8 + 20 = 76");
+        let got = leases.iter_mut().filter_map(|l| raise(l, &root, 26 * G, free, 0.0, 300.0).ok()).count();
+        assert!(got >= 1, "those that wait make room");
+        assert!(free >= 20 * G + reserved_on(&live(&root, false).unwrap(), "1"));
+    }
+
+    #[test]
+    fn waiting_raises_cannot_block_each_other() {
+        for class in ["interactive", "integration"] {
+            // At once for the first pass (nobody insists), and with every claim standing.
+            for yield_s in [300.0, 0.0] {
+                let tmp = tempfile::tempdir().unwrap();
+                let root = tmp.path().join("disk");
+                let free = 50 * G; // room for one raise of 26, not two
+                let mut both: Vec<Lease> = (0..2)
+                    .map(|_| claim_lease(&root, "build-warm", &volume(free), tmp.path()).unwrap())
+                    .collect();
+                for l in &mut both {
+                    as_class(l, &root, class);
+                }
+                std::thread::scope(|s| {
+                    for mut l in both.drain(..) {
+                        let root = &root;
+                        s.spawn(move || {
+                            // One after the other: in a standoff both run out of waiting time.
+                            raise(&mut l, root, 26 * G, free, 30.0, yield_s).unwrap();
+                            std::thread::sleep(std::time::Duration::from_millis(50));
+                        });
+                    }
+                });
+            }
+        }
+    }
+
+    #[test]
+    fn a_landing_builds_raise_goes_before_waiting_lanes() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("disk");
+        let mut gate = claim_lease(&root, "build-warm", &volume(200 * G), tmp.path()).unwrap();
+        as_class(&mut gate, &root, "integration");
+        let mut lane = claim_lease(&root, "build-warm", &volume(200 * G), tmp.path()).unwrap();
+        let mut other = claim_lease(&root, "build-warm", &volume(200 * G), tmp.path()).unwrap();
+        as_class(&mut other, &root, "integration");
+        // Another landing build holds the room, so the gate's raise has to wait.
+        raise(&mut other, &root, 26 * G, 200 * G, 0.0, 300.0).unwrap();
+        let free = 70 * G;
+        let e = raise(&mut lane, &root, 26 * G, 60 * G, 0.0, 300.0).unwrap_err();
+        assert_eq!(e.kind.as_deref(), Some("contention"));
+        let e = raise(&mut gate, &root, 26 * G, free, 0.0, 300.0).unwrap_err();
+        assert!(e.message.contains("70.0 GiB free") && e.message.contains("26.0 live reservations"), "{e}");
+        // The room comes free: the lane asks first, and still counts the gate's claim.
+        drop(other);
+        assert!(raise(&mut lane, &root, 26 * G, free, 0.0, 300.0).is_err());
+        assert_eq!(raise(&mut gate, &root, 26 * G, free, 0.0, 300.0).unwrap(), 0.0);
+    }
+
+    #[test]
+    fn a_waiting_lane_yields_first_and_then_keeps_its_place() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("disk");
+        let free = 60 * G;
+        let running = claim_lease(&root, "build", &volume(free), tmp.path()).unwrap();
+        let mut waiting = claim_lease(&root, "build-warm", &volume(free), tmp.path()).unwrap();
+        let small = |root: &Path| claim_lease(root, "build-warm", &volume(free), tmp.path());
+        assert!(raise(&mut waiting, &root, 26 * G, free, 0.0, 300.0).is_err());
+        assert!(small(&root).is_ok(), "its unused hold is given back");
+        assert!(raise(&mut waiting, &root, 26 * G, free, 0.0, 0.0).is_err());
+        assert!(small(&root).is_err(), "after a while its claim counts");
+        drop(running);
+        raise(&mut waiting, &root, 26 * G, free, 0.0, 0.0).unwrap();
+        assert_eq!(waiting.meta["reservations"]["1"], json!(26 * G));
+    }
+
+    #[test]
+    fn a_waiting_claim_is_not_room_the_build_already_has() {
+        for class in ["interactive", "integration"] {
+            let tmp = tempfile::tempdir().unwrap();
+            let root = tmp.path().join("disk");
+            let mut running = claim_lease(&root, "build", &volume(60 * G), tmp.path()).unwrap();
+            let mut waiting = claim_lease(&root, "build-warm", &volume(60 * G), tmp.path()).unwrap();
+            as_class(&mut running, &root, class);
+            as_class(&mut waiting, &root, class);
+            // It needs 72 GiB and claims its 26 while it waits: every further try is refused
+            // too, and less so with less free.
+            for free in [60, 60, 71, 47] {
+                let e = raise(&mut waiting, &root, 26 * G, free * G, 0.0, 0.0).unwrap_err();
+                assert_eq!(e.kind.as_deref(), Some("contention"), "{class}, {free} GiB free");
+            }
+            let e = raise(&mut waiting, &root, 26 * G, 21 * G, 0.0, 0.0).unwrap_err();
+            assert_eq!(e.kind.as_deref(), Some("admission"), "{class}");
+            raise(&mut waiting, &root, 26 * G, 72 * G, 0.0, 0.0).unwrap();
+            // Granted: now it has them, and asking again takes nothing more.
+            raise(&mut waiting, &root, 26 * G, 21 * G, 0.0, 0.0).unwrap();
+        }
+    }
+
+    #[test]
+    fn a_raise_counts_what_is_written_and_a_full_disk_refuses_at_once() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("disk");
+        let mut l = claim_lease(&root, "build-warm", &volume(40 * G), tmp.path()).unwrap();
+        let done = BTreeMap::from([("1".to_owned(), 6 * G)]);
+        l.resize(&root, 26 * G, &done, || Ok(volume(40 * G)), 0.0, 0.01, 300.0, &mut |_| {}).unwrap();
+        assert_eq!(reserved_on(&live(&root, false).unwrap(), "1"), 20 * G);
+        // Giving room back needs none, however full the disk is.
+        l.resize(&root, 7 * G, &done, || Ok(volume(1 * G)), 0.0, 0.01, 300.0, &mut |_| {}).unwrap();
+        let e = raise(&mut l, &root, 26 * G, 30 * G, 30.0, 300.0).unwrap_err();
+        assert_eq!(e.kind.as_deref(), Some("admission"), "waiting would not help");
+    }
+
+    #[test]
+    fn a_job_that_asks_for_nothing_does_not_wait_for_the_others() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("disk");
+        let _build = claim_lease(&root, "build", &volume(47 * G), tmp.path()).unwrap();
+        assert!(claim(&root, "land", &volume(30 * G)).is_ok());
+        assert!(claim(&root, "land", &volume(19 * G)).is_err(), "the floor still stands");
     }
 
     #[test]
