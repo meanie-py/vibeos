@@ -942,9 +942,7 @@ unsafe fn SHELL_IsRudeWindowActive(hwnd: HWND) -> BOOL {
 }
 
 unsafe fn SHELL_IsRudeWindow(h_monitor: HMONITOR, hwnd: HWND, b_dont_check_active: BOOL) -> BOOL {
-    // DIVERGES from the C, which does not leave out the shell's desktop window: it covers the
-    // monitor, so while it was active the taskbar was kept at the bottom.
-    if IsWindowVisible(hwnd) == 0 || hwnd == GetDesktopWindow() || hwnd == GetShellWindow() {
+    if IsWindowVisible(hwnd) == 0 || hwnd == GetDesktopWindow() {
         return 0;
     }
 
