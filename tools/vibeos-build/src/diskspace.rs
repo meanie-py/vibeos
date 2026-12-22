@@ -705,8 +705,13 @@ impl Lease {
         for v in volumes {
             let (device, path, free) = vol(v);
             let need = total - on_disk(device);
-            let has = self.meta["reservations"][device].as_u64().unwrap_or(0)
-                .saturating_sub(self.meta["consumed"][device].as_u64().unwrap_or(0));
+            // A claim published while waiting was never granted: it is not room this build has.
+            let has = if since.is_some() {
+                0
+            } else {
+                self.meta["reservations"][device].as_u64().unwrap_or(0)
+                    .saturating_sub(self.meta["consumed"][device].as_u64().unwrap_or(0))
+            };
             let reserved = reserved_on(&others, device);
             if need > has && free < floor + reserved + need {
                 let class = if free >= floor + need { "contention" } else { "admission" };
@@ -1302,26 +1307,26 @@ mod tests {
     fn builds_that_start_and_raise_together_never_pass_the_headroom() {
         let tmp = tempfile::tempdir().unwrap();
         let root = tmp.path().join("disk");
-        let free = 20 * G + 60 * G;
+        let free = 20 * G + 40 * G;
         // By class: a landing build passes lanes' reservations by design, so what each class
         // may write must fit on its own.
         let holding = [0, 0].map(std::sync::atomic::AtomicU64::new);
         let most = [0, 0].map(std::sync::atomic::AtomicU64::new);
         std::thread::scope(|s| {
-            for n in 0..12u64 {
+            for n in 0..24u64 {
                 let (root, holding, most, dir) = (&root, &holding, &most, tmp.path());
                 s.spawn(move || {
                     use std::sync::atomic::Ordering::SeqCst;
                     let mut l = reserve(root, "build-warm", || Ok(volume(free)), dir, 60.0, 0.01, &mut |_| {}).unwrap();
-                    let class = usize::from(n % 4 == 0);
+                    let class = usize::from(n % 2 == 0);
                     if class == 1 {
                         as_class(&mut l, root, "integration");
                     }
                     let want = [5 * G, 26 * G, 14 * G][n as usize % 3];
-                    raise(&mut l, root, want, free, 60.0, 0.05).unwrap();
+                    raise(&mut l, root, want, free, 60.0, 0.02).unwrap();
                     // From here the build writes.
                     most[class].fetch_max(holding[class].fetch_add(want, SeqCst) + want, SeqCst);
-                    std::thread::sleep(std::time::Duration::from_millis(30));
+                    std::thread::sleep(std::time::Duration::from_millis(80));
                     holding[class].fetch_sub(want, SeqCst);
                     drop(l);
                 });
@@ -1329,7 +1334,7 @@ mod tests {
         });
         for most in most {
             let most = most.into_inner();
-            assert!((14 * G..=60 * G).contains(&most), "{}", gib(most));
+            assert!((26 * G..=40 * G).contains(&most), "{}", gib(most));
         }
         assert!(live(&root, true).unwrap().is_empty(), "everyone finished");
     }
@@ -1414,6 +1419,29 @@ mod tests {
         drop(running);
         raise(&mut waiting, &root, 26 * G, free, 0.0, 0.0).unwrap();
         assert_eq!(waiting.meta["reservations"]["1"], json!(26 * G));
+    }
+
+    #[test]
+    fn a_waiting_claim_is_not_room_the_build_already_has() {
+        for class in ["interactive", "integration"] {
+            let tmp = tempfile::tempdir().unwrap();
+            let root = tmp.path().join("disk");
+            let mut running = claim_lease(&root, "build", &volume(60 * G), tmp.path()).unwrap();
+            let mut waiting = claim_lease(&root, "build-warm", &volume(60 * G), tmp.path()).unwrap();
+            as_class(&mut running, &root, class);
+            as_class(&mut waiting, &root, class);
+            // It needs 72 GiB and claims its 26 while it waits: every further try is refused
+            // too, and less so with less free.
+            for free in [60, 60, 71, 47] {
+                let e = raise(&mut waiting, &root, 26 * G, free * G, 0.0, 0.0).unwrap_err();
+                assert_eq!(e.kind.as_deref(), Some("contention"), "{class}, {free} GiB free");
+            }
+            let e = raise(&mut waiting, &root, 26 * G, 21 * G, 0.0, 0.0).unwrap_err();
+            assert_eq!(e.kind.as_deref(), Some("admission"), "{class}");
+            raise(&mut waiting, &root, 26 * G, 72 * G, 0.0, 0.0).unwrap();
+            // Granted: now it has them, and asking again takes nothing more.
+            raise(&mut waiting, &root, 26 * G, 21 * G, 0.0, 0.0).unwrap();
+        }
     }
 
     #[test]
