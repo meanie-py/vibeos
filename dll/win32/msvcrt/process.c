@@ -101,7 +101,8 @@ static void msvcrt_search_executable(const wchar_t *name, wchar_t *fullname, int
     if (path_len + name_len <= MAX_PATH - 2)
     {
       memcpy(buffer, env, path_len * sizeof(wchar_t));
-      if (buffer[path_len] != '/' && buffer[path_len] != '\\')
+      /* the entry's LAST character: [path_len] is past the copy (stale or uninitialised) */
+      if (buffer[path_len - 1] != '/' && buffer[path_len - 1] != '\\')
       {
         buffer[path_len++] = '\\';
         buffer[path_len] = '\0';
