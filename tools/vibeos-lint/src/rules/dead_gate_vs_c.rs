@@ -10,12 +10,8 @@ use regex::Regex;
 use std::sync::LazyLock;
 
 pub struct DeadGateVsC;
-const INPUTS: &[SourceSet] = &[SourceSet::tree(
-    "dead-gate",
-    &["sdk/lib/rust"],
-    &["rs"],
-    &[],
-)];
+const INPUTS: &[SourceSet] =
+    &[SourceSet::tree("dead-gate", &["sdk/lib/rust"], &["rs"], &[]).with_inputs()];
 const NOLINT: &str = "nolint: dead-gate-vs-c";
 
 static GATE: LazyLock<Regex> =
