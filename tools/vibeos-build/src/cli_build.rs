@@ -70,6 +70,32 @@ fn wow64_closure_check(b: &mut Build<'_>) -> Result<()> {
     };
     let src = format!("{}/", b.repo.display());
     let argv: Vec<String> = argv.split('\t').map(|a| a.replace("@SRC@/", &src)).collect();
+    // Guests are opt-in roots, admitted by `if(EXISTS)` when the snapshot was written
+    // (wow64cpu/CMakeLists.txt): a seed configured beside a build-i386-tests carries
+    // user32_winetest.exe, and a tree without one drops it. Say that rather than "no
+    // longer resolves", which reads as a broken closure; the re-configure drops the root,
+    // so the next check is honestly "unchanged".
+    let absent: Vec<&str> = argv
+        .iter()
+        .filter(|a| a.ends_with(".exe") && a.starts_with(&src) && !Path::new(a.as_str()).exists())
+        .map(|a| a.strip_prefix(&src).unwrap_or(a))
+        .collect();
+    if !absent.is_empty() {
+        let mut salient: Vec<String> = absent.iter().map(|a| format!("absent: {a}")).collect();
+        salient.truncate(12);
+        std::fs::write(&path, format!("{head}\n# re-run by build: opt-in root absent\n"))
+            .map_err(|e| Error::new(format!("{}: {e}", path.display())))?;
+        return b.stage(
+            "wow64-closure",
+            "warn",
+            format!(
+                "{} guest root(s) the last configure saw are absent here (opt-in guests drop out; a missing ladder guest is named by the re-configure); re-configuring",
+                absent.len()
+            ),
+            0,
+            json!(salient),
+        );
+    }
     let out = std::process::Command::new("python3")
         .args(&argv)
         .current_dir(b.repo)
@@ -113,6 +139,10 @@ struct Build<'a> {
     jobs: Vec<String>,
     /// The caller's environment, which the build mechanisms read their knobs from.
     host_env: Value,
+    /// When the previous stage was recorded: each stage's `seconds` is the time since, so a
+    /// summary shows where an unchanged build's tail goes (every stage said 0 until
+    /// 2026-12-21, and a 13 s tail after build-index had no owner).
+    lap: std::time::Instant,
 }
 impl Build<'_> {
     /// A build mechanism, run in this session against the same host: facts and
@@ -148,7 +178,9 @@ impl Build<'_> {
         code: i64,
         salient: Value,
     ) -> Result<()> {
-        self.host.call("stage",json!({"name":name,"status":status,"detail":detail.into(),"exit":code,"seconds":0.,"salient":salient}))?;
+        let seconds = self.lap.elapsed().as_secs_f64();
+        self.host.call("stage",json!({"name":name,"status":status,"detail":detail.into(),"exit":code,"seconds":seconds,"salient":salient}))?;
+        self.lap = std::time::Instant::now();
         Ok(())
     }
     fn classify(&mut self, cls: &str) -> Result<()> {
@@ -214,6 +246,36 @@ impl Build<'_> {
         self.command(cmd, stage, timeout, true)
     }
 }
+/// Whether the main targets need a second ninja after the optional passes. Skipping takes
+/// positive evidence: every optional pass said it had no work. Not .ninja_log mtimes: an
+/// edge that ran and left an old mtime on its output logs that old mtime, and an unreadable
+/// log would read as "nothing rewritten". Output without ninja's line (cut off, empty)
+/// counts as work. Deferred x86-64 guests need the pass ahead of their restage.
+fn needs_reaffirm(deferred_guests: bool, optional_output: &[String]) -> bool {
+    deferred_guests
+        || optional_output
+            .iter()
+            .any(|out| !out.lines().any(|l| l.trim_end() == "ninja: no work to do."))
+}
+
+#[cfg(test)]
+mod reaffirm_tests {
+    use super::needs_reaffirm;
+
+    #[test]
+    fn only_optional_passes_that_all_had_no_work_skip_the_reaffirm() {
+        let idle = "[0/2] Re-checking globbed directories...\nninja: no work to do.\n".to_owned();
+        let built = "[1/2] Cargo-linking ntkrnlmp.exe\n[2/2] Linking\n".to_owned();
+        assert!(!needs_reaffirm(false, &[]), "no optional target");
+        assert!(!needs_reaffirm(false, &[idle.clone(), idle.clone()]));
+        assert!(needs_reaffirm(false, &[idle.clone(), built]), "one pass rebuilt something");
+        assert!(needs_reaffirm(true, &[]), "deferred guests");
+        assert!(needs_reaffirm(true, &[idle]), "deferred guests");
+        assert!(needs_reaffirm(false, &[String::new()]), "no output is no evidence");
+        assert!(needs_reaffirm(false, &["note: ninja: no work to do. (quoted)".into()]));
+    }
+}
+
 pub fn locked(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     let args = a["args"].clone();
     let arch = s(a, "arch", "").to_owned();
@@ -232,6 +294,7 @@ pub fn locked(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         env: Value::Null,
         jobs: strings(&a["ninja_jobs"]),
         host_env: a["host_env"].clone(),
+        lap: std::time::Instant::now(),
     };
     let cfg = &a["cfg"];
     let cold = a["cold"] == true;
@@ -563,6 +626,7 @@ pub fn locked(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     if b.mechanism("verify_flags", json!({}))? != true {
         return b.finish();
     }
+    let mut optional_output: Vec<String> = Vec::new();
     for target in strings(&cfg["ninja_targets_optional"]) {
         let cp = b.ninja(
             vec![target.clone()],
@@ -573,6 +637,7 @@ pub fn locked(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         let name = format!("opt:{target}");
         if cp["returncode"] == 0 {
             b.stage(&name, "ok", "", 0, json!([]))?;
+            optional_output.push(s(&cp, "stdout", "").to_owned());
             continue;
         }
         let blob = format!("{}{}", s(&cp, "stdout", ""), s(&cp, "stderr", ""));
@@ -587,6 +652,21 @@ pub fn locked(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         )?;
         return b.finish();
     }
+    // The re-affirm relinks what an optional pass's shared cells re-emitted after the main
+    // pass (98a6588e396: `ninja ntkrnlmp` rebuilt libkernel_rust.a under a finished
+    // ntoskrnl.exe). When none of them had work, a re-affirm is a second full no-op ninja:
+    // 3.4 s of an unchanged i386 build, which has no optional targets at all (2026-12-21).
+    let reaffirm = needs_reaffirm(!deferred.is_empty(), &optional_output);
+    if !reaffirm {
+        b.stage(
+            "ninja-reaffirm",
+            "ok",
+            "skipped — no optional pass had work to do",
+            0,
+            json!([]),
+        )?;
+    }
+    if reaffirm {
     // What the re-affirm rewrote comes from .ninja_log (build_policy::ninja_log_edges), not
     // from its progress lines, which also count the output-less utility edges (livecd
     // packaging) that run on every invocation, so an idle tree could never read no-op.
@@ -651,6 +731,7 @@ pub fn locked(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         0,
         json!([]),
     )?;
+    }
     // A build that has just finished must have nothing left to do. A target that is never up
     // to date (an absolute-path depfile, an output rewritten every run, a timestamp from the
     // future) otherwise costs every later build its rebuild in silence: 2bfd14cfd1c's widl
@@ -948,9 +1029,17 @@ pub fn locked(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     }
     // Trim reports its outcome as a stage of THIS run, so it must run before finish():
     // a stage added after the run is finalized never reaches summary.json.
+    // trim records its own stage; its time and the gap before it show on the next stage's lap
+    // as "tail" detail, so dedup's own seconds are dedup's alone.
+    let trim_started = std::time::Instant::now();
     b.mechanism("trim", json!({}))?;
-    let dedup = b.mechanism("dedup", json!({}))?;
+    let trim_seconds = trim_started.elapsed().as_secs_f64();
+    b.lap = std::time::Instant::now();
+    let mut dedup = b.mechanism("dedup", json!({}))?;
+    dedup["seconds"] = json!(b.lap.elapsed().as_secs_f64());
+    dedup["trim_seconds"] = json!(trim_seconds);
     b.host.call("stage", dedup)?;
+    b.lap = std::time::Instant::now();
     if !cold {
         b.stage(
             "warm-build",
@@ -1193,5 +1282,52 @@ mod winetest_suites_tests {
             super::test_tree_dir(std::path::Path::new("/w"), "i386"),
             std::path::Path::new("/w/build-i386-tests")
         );
+    }
+
+    /// A seed configured beside a build-i386-tests snapshots its winetest as a closure
+    /// root; in a tree without one the check must name the absent opt-in root (not call
+    /// the closure broken) and rewrite the snapshot so the re-configure drops it.
+    #[test]
+    fn an_absent_opt_in_root_is_named_and_reconfigures() {
+        use super::{wow64_closure_check, Build, Host};
+        use serde_json::{json, Value};
+        struct Rec(Vec<Value>);
+        impl Host for Rec {
+            fn call(&mut self, op: &str, a: Value) -> crate::Result<Value> {
+                assert_eq!(op, "stage");
+                self.0.push(a);
+                Ok(Value::Null)
+            }
+        }
+        let repo = std::env::temp_dir().join(format!("closure-absent-{}", std::process::id()));
+        let dir = repo.join("build-amd64");
+        std::fs::create_dir_all(&dir).unwrap();
+        let snap = dir.join("wow64-closure.snapshot");
+        std::fs::write(
+            &snap,
+            "argv\t@SRC@/tools/fex/wow64-closure.py\t@SRC@/build-i386-tests/w/user32_winetest.exe\nkernel32.dll\tx\n",
+        )
+        .unwrap();
+        let mut host = Rec(vec![]);
+        let mut b = Build {
+            host: &mut host,
+            repo: &repo,
+            dir,
+            arch: "amd64".into(),
+            args: json!({}),
+            wrapped: false,
+            env: Value::Null,
+            jobs: vec![],
+            host_env: Value::Null,
+            lap: std::time::Instant::now(),
+        };
+        wow64_closure_check(&mut b).unwrap();
+        let st = &host.0[0];
+        assert_eq!(st["status"], "warn");
+        assert!(st["detail"].as_str().unwrap().contains("absent"), "{st}");
+        assert_eq!(st["salient"][0], "absent: build-i386-tests/w/user32_winetest.exe");
+        let after = std::fs::read_to_string(&snap).unwrap();
+        assert!(!after.contains("kernel32.dll"), "snapshot must change so configure re-runs");
+        std::fs::remove_dir_all(&repo).unwrap();
     }
 }

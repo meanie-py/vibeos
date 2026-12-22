@@ -1044,6 +1044,20 @@ fn lint_width(argv: &[String], cpus: usize) -> usize {
     cpus.min(binary.map_or(8, |names| names.split(',').count().min(3)))
 }
 
+/// The broker's `--cpus` for a vibeos-lint `argv`. The binary rules are a few seconds of work
+/// on a warm tree (3.8-11.8 s, 2026-12-21), yet a fixed-width ticket waited 18-75 s under
+/// build load to gather three slots at once, so they are elastic (`1-N`): they start on
+/// whatever is free, up to their width. The whole-tree source lint keeps its fixed width;
+/// narrowed, it runs for minutes.
+fn lint_cpus_arg(argv: &[String], cpus: usize) -> String {
+    let width = lint_width(argv, cpus);
+    if argv.iter().any(|a| a == "--binary-rules") && width > 1 {
+        format!("1-{width}")
+    } else {
+        width.to_string()
+    }
+}
+
 /// `argv` (a vibeos-lint invocation) under the host broker as a `lint` job holding the width
 /// it can use (`lint_width`), so the broker admits against load it
 /// can see; vibeos-lint sizes its pools to the grant (VIBEOS_HOST_JOB_CPUS). EVERY launch
@@ -1051,13 +1065,13 @@ fn lint_width(argv: &[String], cpus: usize) -> usize {
 pub(crate) fn brokered_lint(repo: &Path, argv: Vec<String>) -> Result<Vec<String>> {
     let broker = vibeos_build::cargo_orchestrate::ensure_host_jobs(repo)?;
     let cpus = std::thread::available_parallelism().map_or(1, |n| n.get());
-    let width = lint_width(&argv, cpus);
+    let width = lint_cpus_arg(&argv, cpus);
     let mut full = vec![
         broker.display().to_string(),
         "--kind".into(),
         "lint".into(),
         "--cpus".into(),
-        width.to_string(),
+        width,
         "--".into(),
     ];
     full.extend(argv);
@@ -1652,4 +1666,14 @@ fn a_binary_rule_run_holds_no_more_slots_than_it_has_rules() {
     assert_eq!(width(&["lint", "--binary-rules", "a,b"], 18), 2);
     assert_eq!(width(&["lint", "--binary-rules", "a,b,c,d,e,f,g,h,i"], 18), 3);
     assert_eq!(width(&["lint", "--rules", "a"], 2), 2);
+}
+
+#[test]
+fn the_binary_rules_take_an_elastic_ticket_and_the_source_lint_a_fixed_one() {
+    let v = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+    let binary = v(&["vibeos-lint", "--binary-rules", "a,b,c,d", "--arch", "i386"]);
+    assert_eq!(lint_cpus_arg(&binary, 18), "1-3");
+    assert_eq!(lint_cpus_arg(&binary, 1), "1", "one CPU: nothing to stretch");
+    let source = v(&["vibeos-lint", "--root", "/r"]);
+    assert_eq!(lint_cpus_arg(&source, 18), "8");
 }

@@ -67,7 +67,7 @@ unsafe extern "C" fn XCOPY_wprintf_v(mut format: *const WCHAR, ap_list: *mut ::c
     static mut toConsole: BOOL = (TRUE as i32);
     static mut traceOutput: BOOL = (FALSE as i32);
 
-    // The C trampoline (rust_varargs_shim.c) already va_start'd; take the copy the Rust twin
+    // The va_entry! thunk (src/va_entries.rs) already built the va_list; take the copy the Rust twin
     // receives, as the C did with its own __ms_va_list.
     let mut parms: va_list = *(ap_list as *mut va_list);
     let mut nOut: DWORD = 0;

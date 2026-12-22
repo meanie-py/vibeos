@@ -30,7 +30,9 @@ typedef unsigned int   _dev_t;
 typedef unsigned short _ino_t;
 typedef int            _off_t;
 typedef __msvcrt_long  __time32_t;
-typedef __int64        __time64_t;
+/* corecrt.h: `typedef __int64 DECLSPEC_ALIGN(8) __time64_t`. The alignment is a no-op on
+ * x86-64 and load-bearing on i386, where gcc aligns a 64-bit struct member to 4. */
+typedef __int64 __attribute__((aligned(8))) __time64_t;
 
 /* Windows base type refstub/msvcrt.h does not carry (nothing needed it until
  * file.c's `__pioinfo` bookkeeping). */
@@ -80,20 +82,25 @@ struct _stat64 {
   __time64_t st_atime, st_mtime, st_ctime;
 };
 
-/* `_stat` / `_stati64` use `time_t`, which is `__time64_t` unless
- * _USE_32BIT_TIME_T — msvcrt does not define it. */
+/* `_stat` / `_stati64` use `time_t`. corecrt.h defines _USE_32BIT_TIME_T exactly when _WIN64
+ * is not defined, so that is `__time64_t` on 64-bit targets and `__time32_t` on i386. */
+#if defined(__i386__)
+typedef __time32_t msvcrt_ref_stat_time_t;
+#else
+typedef __time64_t msvcrt_ref_stat_time_t;
+#endif
 struct _stat {
   _dev_t st_dev; _ino_t st_ino;
   unsigned short st_mode; short st_nlink, st_uid, st_gid;
   _dev_t st_rdev; _off_t st_size;
-  __time64_t st_atime, st_mtime, st_ctime;
+  msvcrt_ref_stat_time_t st_atime, st_mtime, st_ctime;
 };
 
 struct _stati64 {
   _dev_t st_dev; _ino_t st_ino;
   unsigned short st_mode; short st_nlink, st_uid, st_gid;
   _dev_t st_rdev; __int64 __attribute__((aligned(8))) st_size;
-  __time64_t st_atime, st_mtime, st_ctime;
+  msvcrt_ref_stat_time_t st_atime, st_mtime, st_ctime;
 };
 
 struct __utimbuf32 { __time32_t actime, modtime; };
@@ -106,7 +113,8 @@ struct __utimbuf64 { __time64_t actime, modtime; };
 typedef union _LARGE_INTEGER {
   struct { DWORD LowPart; LONG HighPart; } u;
   struct { DWORD LowPart; LONG HighPart; };
-  LONGLONG QuadPart;
+  /* The PSDK's DECLSPEC_ALIGN(8): see __time64_t above. */
+  LONGLONG QuadPart __attribute__((aligned(8)));
 } LARGE_INTEGER, *PLARGE_INTEGER;
 
 typedef struct _FILETIME {

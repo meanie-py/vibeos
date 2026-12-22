@@ -233,6 +233,16 @@ pub unsafe extern "system" fn GetPointerInfo(id: UINT32, info: *mut POINTER_INFO
         SetLastError(ERROR_INVALID_PARAMETER as DWORD);
         return (FALSE) as BOOL;
     }
+    // Windows has pointer info for the mouse only once EnableMouseInPointer(TRUE) has promoted
+    // it to WM_POINTER input; until then GetPointerInfo(1) fails with ERROR_INVALID_PARAMETER
+    // and leaves the buffer alone (user32 winetest input.c, test_GetPointerInfo). Mouse input
+    // is never promoted here (IsMouseInPointerEnabled is always FALSE), so this always fails.
+    // Synthesising a frame regardless contradicted that, and wrote through whatever pointer
+    // the caller passed: the winetest's deliberate 0xdeadbeef crashed the process.
+    if IsMouseInPointerEnabled() == 0 {
+        SetLastError(ERROR_INVALID_PARAMETER as DWORD);
+        return (FALSE) as BOOL;
+    }
     let mut pt: POINT = core::mem::zeroed();
     if GetCursorPos(&mut pt) == 0 {
         return (FALSE) as BOOL;

@@ -1,3 +1,4 @@
+use ntkrnl_sys::token::{with_token, BelowDispatch};
 use ntkrnl_sys::ddk::*;
 // ke globals across the crate boundary as link symbols (#[no_mangle] in
 // ntoskrnl-rust ke/*). crate-split Phase 1b.
@@ -491,11 +492,11 @@ pub unsafe extern "system" fn PspDeleteThread(object_body: PVOID) {
     }
 
     if !(*(thread as *mut _ETHREAD)).ThreadListEntry.Flink.is_null() {
-        KeEnterCriticalRegion();
-        ExAcquirePushLockExclusive(core::ptr::addr_of_mut!((*(process as *mut _EPROCESS)).ProcessLock));
-        RemoveEntryList(core::ptr::addr_of_mut!((*(thread as *mut _ETHREAD)).ThreadListEntry));
-        ExReleasePushLockExclusive(core::ptr::addr_of_mut!((*(process as *mut _EPROCESS)).ProcessLock));
-        KeLeaveCriticalRegion();
+        with_token::<BelowDispatch, _>(|mut run| {
+            run.with_push_lock(&raw mut (*(process as *mut _EPROCESS)).ProcessLock, ntkrnl_sys::locks::Mode::Exclusive, || {
+                RemoveEntryList(core::ptr::addr_of_mut!((*(thread as *mut _ETHREAD)).ThreadListEntry));
+            })
+        });
     }
 
     ObDereferenceObject(process as PVOID);

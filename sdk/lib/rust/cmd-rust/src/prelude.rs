@@ -613,7 +613,7 @@ pub type STARTUPINFO = STARTUPINFOW;
 pub type WIN32_FIND_DATA = WIN32_FIND_DATAW;
 // ==== end UNICODE TCHAR family ====
 
-// ==== port variadic: C-variadic entry points, trampolines in the module's rust_varargs_shim.c (generated -- `rustconv port integrate`) ====
+// ==== port variadic: C-variadic entry points, va_entry! thunks in the crate's src/va_entries.rs (generated -- `rustconv port integrate`) ====
 extern "C" {
     pub fn CmdTrace(type_0: INT, file: LPCSTR, line: INT, func: LPCSTR, fmt: LPCSTR, ...);
     pub fn ConFormatMessage(Stream: PCON_STREAM, MessageId: DWORD, ...);

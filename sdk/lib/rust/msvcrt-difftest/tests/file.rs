@@ -1083,8 +1083,16 @@ struct FileCrit {
     crit: Crit,
 }
 
+// Win64 sizes, and the i386 ones on a 32-bit test target (FILE as measured in
+// refstub/msvcrt_crt_layout.h; CRITICAL_SECTION is 6 pointer-or-int fields).
+#[cfg(target_pointer_width = "64")]
 const _: () = assert!(core::mem::size_of::<Crit>() == 40, "CRITICAL_SECTION size drifted");
+#[cfg(target_pointer_width = "64")]
 const _: () = assert!(core::mem::size_of::<Iobuf>() == 48, "FILE size drifted");
+#[cfg(target_pointer_width = "32")]
+const _: () = assert!(core::mem::size_of::<Crit>() == 24, "CRITICAL_SECTION size drifted");
+#[cfg(target_pointer_width = "32")]
+const _: () = assert!(core::mem::size_of::<Iobuf>() == 32, "FILE size drifted");
 
 /// `stdin`/`stdout`/`stderr` for the subject and the reference, through each side's own
 /// `__iob_func` — which is itself one of the exports graded below.
@@ -2008,8 +2016,8 @@ unsafe fn stream_rows() {
         ref_fseek(rf, skip as i32, SEEK_SET);
         let (mut sb, mut rb) = (Buf::new(size * count), Buf::new(size * count));
         let (sbp, rbp) = (sb.p(), rb.p());
-        let g = Effects::subject(|| fread(sbp as *mut c_void, size, count, sf) as i64);
-        let n = Effects::reference(|| ref_fread(rbp as *mut c_void, size, count, rf) as i64);
+        let g = Effects::subject(|| fread(sbp as *mut c_void, size, count, sf) as isize as i64);
+        let n = Effects::reference(|| ref_fread(rbp as *mut c_void, size, count, rf) as isize as i64);
         let (mut gi, mut ni) = (sb.img(), rb.img());
         gi.extend(stream_state_subject(sf));
         ni.extend(stream_state_reference(rf));
@@ -2047,9 +2055,9 @@ unsafe fn stream_rows() {
 
         let sf = fopen(w.s(), mode);
         let rf = ref_fopen(w.r(), mode);
-        let g = Effects::subject(|| fwrite(payload.as_ptr() as *const c_void, size, count, sf) as i64);
+        let g = Effects::subject(|| fwrite(payload.as_ptr() as *const c_void, size, count, sf) as isize as i64);
         let n = Effects::reference(|| {
-            ref_fwrite(payload.as_ptr() as *const c_void, size, count, rf) as i64
+            ref_fwrite(payload.as_ptr() as *const c_void, size, count, rf) as isize as i64
         });
         let (spos, rpos) = (ftell(sf), ref_ftell(rf));
         let (sdesc, rdesc) = (buffer_desc(sf), buffer_desc(rf));
@@ -5748,24 +5756,22 @@ enum A {
     P(u64),
 }
 
-/// Hand-packed argument area: one 8-byte slot per argument, which is the Windows-x64 and
-/// aarch64 model and the one the flat reference was compiled for. The subject reads it
-/// the same way — msvcrt-crt-rust's `va_list` is `*mut u8` on every target.
+/// Hand-packed argument area, in the target's own va_list layout (`msvcrt_difftest::va`),
+/// which is the one the flat reference was compiled for. The subject reads it the same
+/// way — msvcrt-crt-rust's `va_list` is `*mut u8` on every target.
 fn vpack(args: &[A]) -> Vec<u64> {
-    let mut slots: Vec<u64> = args
-        .iter()
-        .map(|a| match *a {
-            A::I(v) => v as u32 as u64,
-            A::L(v) => v as u64,
-            A::F(v) => v.to_bits(),
-            A::S(b) => b.as_ptr() as u64,
-            A::W(w) => w.as_ptr() as u64,
-            A::P(p) => p,
-        })
-        .collect();
-    // Slack: an engine that over-reads finds zeros rather than the harness's stack.
-    slots.extend([0u64; 4]);
-    slots
+    let mut va = msvcrt_difftest::va::VaPack::new();
+    for a in args {
+        match *a {
+            A::I(v) => va.int(v),
+            A::L(v) => va.i64(v),
+            A::F(v) => va.f64(v),
+            A::S(b) => va.ptr(b.as_ptr() as u64),
+            A::W(w) => va.ptr(w.as_ptr() as u64),
+            A::P(p) => va.ptr(p),
+        };
+    }
+    va.finish()
 }
 
 static VW_HELLO: &[u16] = &[b'v' as u16, b'i' as u16, b'b' as u16, b'e' as u16, b'o' as u16, 0];
@@ -5874,6 +5880,14 @@ impl VWorld {
         let sf = _fdopen(sfd, b"wb+\0".as_ptr());
         let ff = fileflat__fdopen(ffd, b"wb+\0".as_ptr());
         assert!(!sf.is_null() && !ff.is_null(), "_fdopen refused a descriptor _sopen_s made");
+        // Start both from a fresh slot. `_fdopen` reuses a FILE slot without clearing its
+        // `_bufsiz` (msvcrt_init_fp, faithfully on both sides), and the subject's pool and the
+        // flat one have different histories: every other row in this suite opens subject
+        // FILEs too. On i686 the reuse order put a 0x1000 left by an earlier buffered stream
+        // under one `_vfprintf_p` row and 0 under its twin, and the row diverged on history,
+        // not on vfprintf.
+        (*(sf as *mut Iobuf)).bufsiz = 0;
+        (*(ff as *mut Iobuf)).bufsiz = 0;
         VWorld { sf, ff, sfd, ffd, sp, fp }
     }
 

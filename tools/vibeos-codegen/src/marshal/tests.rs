@@ -118,16 +118,18 @@ fn pointer_fields_zero_extend_and_handles_sign_extend() {
     }
 }
 
-/// Callback structs get a `CbLayout` field table each; a table-only struct (the HOOKPROC
-/// ones) gets the table and no `unsafe extern "C"` pair, so it adds no unsafe surface.
+/// Every callback struct is a `CbLayout` field table walked by the safe `cb_down`/`cb_up`;
+/// the Rust side has no unsafe fns (the C twin keeps its WowCbDown_/WowCbUp_ pairs).
 #[test]
 fn callback_tables_and_table_only_structs() {
     let (d32, d64, _, _, _, _) = fixture();
     let g = generate_callback_with(&d32, &d64, &["OUTER"]).unwrap();
     assert!(g.rs.contains("pub static WOW64_CB_LAYOUT__WINDOWPOS: CbLayout"), "{}", g.rs);
-    assert!(g.rs.contains("pub unsafe extern \"C\" fn WowCbDown__WINDOWPOS("));
+    assert!(!g.rs.contains("unsafe"), "{}", g.rs);
+    assert!(g.rs.contains("Layout: &WOW64_CB_LAYOUT__WINDOWPOS }"), "{}", g.rs);
+    assert!(g.rs.contains("pub fn Wow64CbFindMarshal(Msg: c_uint) -> Option<&'static WOW64_CB_MARSHAL>"));
+    assert!(g.c.contains("void WowCbDown__WINDOWPOS("));
     assert!(g.rs.contains("pub static WOW64_CB_LAYOUT__OUTER: CbLayout"));
-    assert!(!g.rs.contains("fn WowCbDown__OUTER("), "{}", g.rs);
     assert!(g.rs.contains("kind: CbKind::Nested(&WOW64_CB_LAYOUT__INNER)"), "{}", g.rs);
     assert!(g.rs.contains("pub fn cb_down(l: &CbLayout"));
     assert!(generate_callback_with(&d32, &d64, &["NOSUCH"])

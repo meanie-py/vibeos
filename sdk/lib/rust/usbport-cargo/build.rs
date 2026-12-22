@@ -10,7 +10,7 @@ fn main() {
 
     // The C left, and its part of cmake's C rule; reactos-link adds what every C
     // compile shares from reactos-link/cflags/c.<arch>.flags (Linker::c_compiled).
-    let c_sources: &[&str] = &["drivers/usb/usbport/rust_varargs_shim.c", "drivers/usb/usbport/guid.c"];
+    let c_sources: &[&str] = &["drivers/usb/usbport/guid.c"];
     let c_includes: &[&str] = &[
         "@build/drivers/usb/usbport",
         "drivers/usb/usbport",

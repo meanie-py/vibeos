@@ -110,6 +110,8 @@ pub fn get(
         .arg("--target").arg(target);
     if !default_features { command.arg("--no-default-features"); }
     if kernel { command.arg("--kernel"); }
+    // The helper also leaves this consumer's lane ref in OUT_DIR/body-storage/refs, which
+    // the whole-cell cache records so that a hit, which skips this script, binds it again.
     let output = command.output().expect("launch immutable artifact helper");
     assert!(output.status.success(), "immutable artifact helper failed: {}",
         String::from_utf8_lossy(&output.stderr));

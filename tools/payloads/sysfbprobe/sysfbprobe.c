@@ -198,8 +198,19 @@ static void wait_plugplay(void)
  * On the Pi 5 the probe used to read the root instance first and saw no class at all. */
 static void wait_installs(void)
 {
-    DWORD t0 = GetTickCount();
-    DWORD ret = CMP_WaitNoPendingInstallEvents(300000);
+    DWORD t0 = GetTickCount(), ret;
+    /* A device without a driver (the q35's e1000e) opens newdev's wizard, and its install stays
+     * pending until somebody answers. Cancel it, as a user would. It must be on this desktop:
+     * umpnpmgr once started it on the services' hidden window station, where it blocked every
+     * later install, so a wizard this cannot find is a failure (the wait times out). */
+    do {
+        ret = CMP_WaitNoPendingInstallEvents(2000);
+        HWND wizard = ret == WAIT_TIMEOUT ? FindWindowA(NULL, "New Hardware Wizard") : NULL;
+        if (wizard && IsWindowVisible(wizard)) {
+            SAY("cancelling the New Hardware Wizard after %lu ms\n", GetTickCount() - t0);
+            PostMessageA(wizard, WM_COMMAND, IDCANCEL, 0);
+        }
+    } while (ret == WAIT_TIMEOUT && GetTickCount() - t0 < 300000);
     SAY("pending device installs: wait -> %lu after %lu ms\n", ret, GetTickCount() - t0);
     CHECK(ret == WAIT_OBJECT_0, "device installs still pending (wait -> %lu)\n", ret);
 }

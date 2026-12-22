@@ -772,6 +772,12 @@ fn once(
     crate::farm::append_record(&ledger(a, &e), &rec)?;
     rounds.push(rec.clone());
     let sigs = h.call("conformance_signatures", json!({"record":rec}))?;
+    // The gate's conformance lane reads these back for a retried lane's first attempt
+    // (first_attempt.rs), so a summary names its own failure, not only the ledger row.
+    let mut signed = summary.clone();
+    signed["shape"] = json!(shape);
+    signed["sigs"] = sigs.clone();
+    fs::write(run.join("summary.json"), serde_json::to_vec_pretty(&signed)?)?;
     h.call("ledger_append",json!({"repo":root,"cmd":"conformance","arch":arch,"verdict":if shape=="clean"{"OK"}else{"FAIL"},"classification":shape,"duration_ms":(elapsed*1000.) as u64,"extra":{"suite":"kmtest","smp":smp,"cpus":summary["cpus"],"mp_kernel":summary["mp_kernel"],"launched":results.len(),"ok":ok,"bad":bad,"bugcheck":bug,"have_baseline":have,"regressions":regress,"new_passes":newpasses,"sigs":sigs,"dirty":dirty,"run_id":run.file_name().unwrap_or_default().to_string_lossy(),"preserved":rec["preserved"]}}))?;
     emit(h,format!("\nconformance kmtest {arch} — launched={} ok={ok} bad={bad} sweep={} ({elapsed:.0}s)\n  results: {}\n  summary: {}",results.len(),if done.is_null(){"DID NOT FINISH"}else{"done"},rp.display(),run.join("summary.json").display()),false)?;
     if !have {

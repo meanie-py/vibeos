@@ -147,7 +147,7 @@ unsafe extern "C" fn FormatMsgBox(
 }
 
 // ErrorMsgBox / SuccessMsgBox are C-variadic; stable Rust cannot define one, so the
-// generated rust_varargs_shim.c trampoline `va_start`s and hands over `&ap`. Both bodies only
+// va_entry! thunk (src/va_entries.rs) builds the va_list and hands over `&ap`. Both bodies only
 // FORWARD the list (FormatMsgBox -> FormatMessageW's `va_list *Arguments`), so the twin
 // passes the trampoline's va_list on by value, as the C does.
 #[no_mangle]

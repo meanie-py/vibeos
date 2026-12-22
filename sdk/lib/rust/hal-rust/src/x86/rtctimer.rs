@@ -359,38 +359,36 @@ pub unsafe extern "system" fn HalpInitializeClock() {
 #[cfg(target_arch = "x86_64")]
 #[no_mangle]
 pub unsafe extern "C" fn HalpClockInterruptHandler(TrapFrame: PKTRAP_FRAME) {
-    let mut Irql: KIRQL = 0;
-
     KiEnterInterruptTrap(TrapFrame);
     (*TrapFrame).__bindgen_anon_4.ErrorCode = 0xc10c4;
 
-    if HalBeginSystemInterrupt(CLOCK_LEVEL as KIRQL, APIC_CLOCK_VECTOR, &raw mut Irql) == 0 {
-        return; // Spurious
-    }
+    // KeUpdateSystemTime returns on amd64. The APIC end path masks
+    // interrupts and restores the interrupted IRQL only on an accepted tick.
+    super::interrupt::service_interrupt(
+        |old| HalBeginSystemInterrupt(CLOCK_LEVEL as KIRQL, APIC_CLOCK_VECTOR, old) != 0,
+        |old| {
+            // LAPIC-timer clock: no RTC register-C ack needed (periodic mode auto-reloads).
 
-    // LAPIC-timer clock: no RTC register-C ack needed (periodic mode auto-reloads).
+            let mut last_increment = HalpCurrentTimeIncrement;
 
-    let mut last_increment = HalpCurrentTimeIncrement;
+            // Account fractional precision in 0.1ns units.
+            HalpRunningFraction += HalpCurrentFractionalIncrement;
+            if HalpRunningFraction >= 1000 {
+                last_increment += 1;
+                HalpRunningFraction -= 1000;
+            }
 
-    // Account fractional precision in 0.1ns units.
-    HalpRunningFraction += HalpCurrentFractionalIncrement;
-    if HalpRunningFraction >= 1000 {
-        last_increment += 1;
-        HalpRunningFraction -= 1000;
-    }
+            if HalpSetClockRate != 0 {
+                RtcSetClockRate(HalpNextClockRate);
+                HalpSetClockRate = 0;
+            }
 
-    if HalpSetClockRate != 0 {
-        RtcSetClockRate(HalpNextClockRate);
-        HalpSetClockRate = 0;
-    }
-
-    // Broadcast the clock IPI to other CPUs.
-    HalpBroadcastClockIpi(CLOCK_IPI_VECTOR as UCHAR);
-
-    // KeUpdateSystemTime returns through the trap; KiEndInterrupt is a no-op on amd64
-    // but keep it for symmetry with the C source.
-    KeUpdateSystemTime(TrapFrame, last_increment, Irql);
-    KiEndInterrupt(Irql, TrapFrame);
+            // Broadcast the clock IPI to other CPUs.
+            HalpBroadcastClockIpi(CLOCK_IPI_VECTOR as UCHAR);
+            KeUpdateSystemTime(TrapFrame, last_increment, old);
+        },
+        |old| KiEndInterrupt(old, TrapFrame),
+    );
 }
 
 // i386 (C-faithful, rtctimer.c:141-197): FASTCALL trap entry.  Acks the RTC
@@ -499,18 +497,17 @@ unsafe extern "system" {
 #[cfg(target_arch = "x86")]
 #[no_mangle]
 pub unsafe extern "fastcall" fn HalpIpiInterruptHandler(TrapFrame: PKTRAP_FRAME) {
-    let mut Irql: KIRQL = 0;
-
     KiEnterInterruptTrap(TrapFrame);
 
-    if HalBeginSystemInterrupt(IPI_LEVEL, APIC_IPI_VECTOR, &raw mut Irql) == 0 {
-        // Spurious: lazy-IRQL path already EOI'd + re-queued; just exit.
-        KiEoiHelper(TrapFrame);
-    }
-
-    KiIpiServiceRoutine(TrapFrame, core::ptr::null_mut());
-
-    KiEndInterrupt(Irql, TrapFrame);
+    // An accepted IPI restores the saved level before the nonreturning
+    // trap exit. A rejected one has already been acknowledged and requeued.
+    super::interrupt::service_interrupt(
+        |old| HalBeginSystemInterrupt(IPI_LEVEL, APIC_IPI_VECTOR, old) != 0,
+        |_| {
+            KiIpiServiceRoutine(TrapFrame, core::ptr::null_mut());
+        },
+        |old| KiEndInterrupt(old, TrapFrame),
+    );
     KiEoiHelper(TrapFrame);
 }
 

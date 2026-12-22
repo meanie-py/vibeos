@@ -43,6 +43,22 @@ impl Incoming<Snapshot<PORT_MESSAGE>> {
         Ok(Self { message, mode })
     }
 
+    /// A reply with an optional timeout must probe both arguments before
+    /// rejecting the header. Do not fetch the header a second time here.
+    ///
+    /// # Safety
+    /// Same requirements as read. The header must be the value captured
+    /// at this address in this mode, with a protected read and the user-mode
+    /// ULONG alignment check when applicable.
+    pub(crate) unsafe fn from_header(
+        source: PPORT_MESSAGE,
+        mode: KPROCESSOR_MODE,
+        header: PORT_MESSAGE,
+    ) -> Result<Self, NTSTATUS> {
+        let message = Snapshot::from_header(source.cast(), header).ok_or(STATUS_INVALID_PARAMETER)?;
+        Ok(Self { message, mode })
+    }
+
     pub(crate) fn header(&self) -> &PORT_MESSAGE {
         self.message.header()
     }

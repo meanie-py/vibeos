@@ -126,6 +126,7 @@
 #define M32_FAIL_SACC_BADH    0xBB0E /* an invalid AcceptHandle was not reported as one */
 #define M32_FAIL_GETCFG       0xBB0F /* IOCTL_CDROM_GET_CONFIGURATION refused the caller's input layout */
 #define M32_FAIL_MARKH        0xBB10 /* fastfat FSCTL_MARK_HANDLE refused the caller's input layout */
+#define M32_FAIL_TIMERCB      0xBB11 /* DispatchMessage ran a WM_TIMER callback win32k never registered, or not the real one */
 #define M32_PASS              0x600D
 
 static void Report(const char *msg)
@@ -1496,6 +1497,67 @@ static int CheckFatMarkHandle(void)
     return 0;
 }
 
+/*
+ * NtUserValidateTimerCallback: DispatchMessage asks win32k whether a WM_TIMER's lParam is a
+ * TIMERPROC this thread registered, and calls it only then. With no WoW64 marshaller the call
+ * failed with STATUS_INVALID_SYSTEM_SERVICE, which user32 read as a nonzero BOOL ("valid"), so
+ * a 32-bit DispatchMessage would call any lParam. A real SetTimer callback must still fire and
+ * a forged WM_TIMER must not run its lParam.
+ */
+static volatile LONG M32TimerFired, M32ForgedRan;
+
+static VOID CALLBACK M32TimerProc(HWND h, UINT m, UINT_PTR id, DWORD t)
+{
+    (void)h; (void)m; (void)id; (void)t;
+    M32TimerFired++;
+}
+
+static VOID CALLBACK M32ForgedProc(HWND h, UINT m, UINT_PTR id, DWORD t)
+{
+    (void)h; (void)m; (void)id; (void)t;
+    M32ForgedRan++;
+}
+
+static int CheckTimerCallbackValidation(void)
+{
+    MSG msg;
+    UINT_PTR id = SetTimer(NULL, 0, 10, M32TimerProc);
+    DWORD start = GetTickCount();
+
+    if (!id)
+    {
+        ReportHex("[marshal32] FAIL: SetTimer error", GetLastError());
+        return M32_FAIL_TIMERCB;
+    }
+    while (!M32TimerFired && GetTickCount() - start < 5000)
+    {
+        if (PeekMessageA(&msg, NULL, 0, 0, PM_REMOVE))
+            DispatchMessageA(&msg);
+        else
+            Sleep(5);
+    }
+    KillTimer(NULL, id);
+    if (!M32TimerFired)
+    {
+        Report("[marshal32] FAIL: a registered TIMERPROC never ran through DispatchMessage\n");
+        return M32_FAIL_TIMERCB;
+    }
+    msg.hwnd = NULL;
+    msg.message = WM_TIMER;
+    msg.wParam = 0x4d33;
+    msg.lParam = (LPARAM)M32ForgedProc;
+    msg.time = GetTickCount();
+    msg.pt.x = msg.pt.y = 0;
+    DispatchMessageA(&msg);
+    if (M32ForgedRan)
+    {
+        Report("[marshal32] FAIL: DispatchMessage ran a forged WM_TIMER's unregistered lParam\n");
+        return M32_FAIL_TIMERCB;
+    }
+    ReportHex("[marshal32] timercb: registered callback ran, forged one refused; ticks", M32TimerFired);
+    return 0;
+}
+
 static int CheckSocketSuperAccept(void)
 {
     WSADATA wsa;
@@ -1608,9 +1670,12 @@ int start(void) /* i386 symbol _start (-e _start); x64 symbol start (-e start) *
     rc = CheckFatMarkHandle();
     if (rc) ExitProcess(rc);
 
+    rc = CheckTimerCallbackValidation();
+    if (rc) ExitProcess(rc);
+
     Report("[marshal32] PASS: TBI + IOCP + monitors + out-cells + reg-names "
            "+ wow64-flags + cbSize + last-error + reg-redirect + select "
-           "+ sendto + superaccept + getconfig + markhandle all verified\n");
+           "+ sendto + superaccept + getconfig + markhandle + timercb all verified\n");
     ExitProcess(M32_PASS);
     return 0;
 }
