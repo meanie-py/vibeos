@@ -449,10 +449,14 @@ pub struct VmConfig {
 }
 /// The host side of one guestfwd. Windows' localhost relay sometimes accepts QEMU's connection
 /// and drops it without it ever reaching the listener in WSL. QEMU connects once, at launch, so
-/// that guestfwd was dead for the whole boot; `reconnect-ms` makes it try again.
+/// that guestfwd was dead for the whole boot; `reconnect-ms` makes it try again. It also makes the
+/// first connection in the background, and QEMU drops what the guest sends before there is one:
+/// `Vm::release_guest` keeps the guest paused until then.
 fn guestfwd_chardev(id: &str, host: &str, port: u16) -> String {
     format!("socket,id={id},host={host},port={port},server=off,reconnect-ms=500")
 }
+/// How long the guest stays paused for its guestfwds' connections; the relay has stalled for 31 s.
+const GUESTFWD_WAIT: Duration = Duration::from_secs(90);
 /// What the echo logs in `dir` say about QEMU's own connections: empty on a clean run. A
 /// connection Windows dropped never reached the server, so a rescue by `reconnect-ms` shows as a
 /// first connection well after the other guestfwds', which QEMU opens together at launch.
@@ -479,8 +483,12 @@ pub fn guestfwd_notes(dir: &Path) -> Vec<String> {
         .filter_map(|l| l.1.first())
         .copied()
         .fold(f64::INFINITY, f64::min);
-    logs.iter()
-        .filter_map(|(id, accepted)| match accepted.as_slice() {
+    // QEMU opens them within about a second of its launch.
+    let stalled = (launch.is_finite() && launch > 5.0)
+        .then(|| format!("guestfwds: the first connection took {launch:.1} s"));
+    stalled
+        .into_iter()
+        .chain(logs.iter().filter_map(|(id, accepted)| match accepted.as_slice() {
             [] => Some(format!("guestfwd {id}: never connected")),
             [first, ..] if first - launch > 0.3 => Some(format!(
                 "guestfwd {id}: rescued by reconnect, {:.1} s after the others connected",
@@ -491,13 +499,27 @@ pub fn guestfwd_notes(dir: &Path) -> Vec<String> {
                 "guestfwd {id}: {} connections, reconnected",
                 many.len()
             )),
-        })
+        }))
         .collect()
 }
 struct EchoServer {
     stop: Arc<AtomicBool>,
     thread: Option<thread::JoinHandle<()>>,
     port: u16,
+    connected: Arc<AtomicBool>,
+}
+/// Whether every server in `echo` has its connection, waiting up to `limit` for them.
+fn all_connected(echo: &[EchoServer], limit: Duration) -> bool {
+    let end = Instant::now() + limit;
+    loop {
+        if echo.iter().all(|e| e.connected.load(Ordering::Acquire)) {
+            return true;
+        }
+        if Instant::now() >= end {
+            return false;
+        }
+        thread::sleep(Duration::from_millis(20));
+    }
 }
 impl EchoServer {
     /// `log` records what reached the host side of a guestfwd and what went back. When the
@@ -518,12 +540,15 @@ impl EchoServer {
         listener.set_nonblocking(true)?;
         let stop = Arc::new(AtomicBool::new(false));
         let flag = stop.clone();
+        let connected = Arc::new(AtomicBool::new(false));
+        let seen = connected.clone();
         let h = thread::spawn(move || {
             let mut conn = 0usize;
             while !flag.load(Ordering::Acquire) {
                 match listener.accept() {
                     Ok((mut stream, peer)) => {
                         conn += 1;
+                        seen.store(true, Ordering::Release);
                         let closed = flag.clone();
                         let note = note.clone();
                         thread::spawn(move || {
@@ -570,6 +595,7 @@ impl EchoServer {
             stop,
             thread: Some(h),
             port,
+            connected,
         })
     }
 }
@@ -602,6 +628,8 @@ pub struct Vm {
     lock: Option<PathBuf>,
     admission: Option<Admission>,
     echo: Vec<EchoServer>,
+    /// QEMU was started paused, for `release_guest` to let go.
+    held: bool,
     sock_dir: tempfile::TempDir,
     detached: bool,
     pending_media: bool,
@@ -709,6 +737,7 @@ impl Vm {
             lock: None,
             admission: None,
             echo: Vec::new(),
+            held: false,
             sock_dir,
             detached: false,
             pending_media,
@@ -1045,6 +1074,14 @@ impl Vm {
                 cmd.push("-S".into());
             }
         }
+        // A checkpoint capture and record/replay own the guest's start themselves.
+        self.held = !echo.is_empty()
+            && !(self.config.gdb && self.config.gdb_wait)
+            && !self.capture_restrict_network
+            && self.env("VIBEOS_QEMU_RR").is_none_or(|v| v.trim().is_empty());
+        if self.held {
+            cmd.push("-S".into());
+        }
         cmd.extend(echo);
         cmd.extend(arch);
         cmd.extend(self.config.extra_args.clone());
@@ -1234,11 +1271,26 @@ impl Vm {
         Ok(())
     }
     pub fn start(&mut self) -> Result<Value> {
-        let result = self.start_inner();
+        // Released outside start_inner, whose launch lock keeps every other VM from starting.
+        let result = match self.start_inner() {
+            Ok(_) if self.held => self.release_guest().and_then(|()| self.handles()),
+            started => started,
+        };
         if result.is_err() {
             let _ = self.stop();
         }
         result
+    }
+    /// Let a guest that was started paused run, once the echo servers have their connections. A
+    /// guestfwd that never gets one is its tests' failure to report (and `guestfwd_notes`').
+    fn release_guest(&mut self) -> Result<()> {
+        let waiting = Instant::now();
+        all_connected(&self.echo, GUESTFWD_WAIT);
+        self.launch_timings
+            .insert("guestfwd_wait_seconds".into(), waiting.elapsed().as_secs_f64());
+        self.qmp.execute("cont", json!({}))?;
+        self.held = false;
+        Ok(())
     }
     fn start_inner(&mut self) -> Result<Value> {
         if self.guardian.is_some() {
@@ -2711,6 +2763,32 @@ mod echo_log_tests {
                 "guestfwd gf2: rescued by reconnect, 0.5 s after the others connected",
             ]
         );
+        // 20261222-113320-tmU141: all three were late, so none was later than the others.
+        put("gf0", &conn("31.625", 1));
+        put("gf1", &conn("31.634", 1));
+        put("gf2", &conn("31.618", 1));
+        assert_eq!(
+            guestfwd_notes(dir.path()),
+            ["guestfwds: the first connection took 31.6 s"]
+        );
+    }
+
+    #[test]
+    fn the_guest_waits_until_every_guestfwd_has_connected() {
+        let dir = tempfile::tempdir().unwrap();
+        let echo: Vec<EchoServer> = (0..2)
+            .map(|i| EchoServer::new(&dir.path().join(format!("{i}.log"))).unwrap())
+            .collect();
+        let _first = std::net::TcpStream::connect(("127.0.0.1", echo[0].port)).unwrap();
+        assert!(!all_connected(&echo, Duration::from_millis(300)));
+        let port = echo[1].port;
+        let late = thread::spawn(move || {
+            thread::sleep(Duration::from_millis(300));
+            std::net::TcpStream::connect(("127.0.0.1", port)).unwrap()
+        });
+        assert!(all_connected(&echo, Duration::from_secs(20)));
+        late.join().unwrap();
+        assert!(all_connected(&[], Duration::ZERO));
     }
 
     #[test]
