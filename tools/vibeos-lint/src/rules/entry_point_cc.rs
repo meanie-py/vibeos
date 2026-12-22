@@ -128,10 +128,7 @@ fn scan_unmangled(text: &str) -> Vec<(usize, String)> {
     let mut out = Vec::new();
     // A comment naming the function is not a use of it: msxml3 lost its attribute again,
     // under a comment that explained why DllMain needs one.
-    static COMMENT: OnceLock<Regex> = OnceLock::new();
-    let code = COMMENT
-        .get_or_init(|| Regex::new(r"(?s)//[^\n]*|/\*.*?\*/").unwrap())
-        .replace_all(text, "");
+    let code = crate::lexical::strip_noise(text);
     for caps in unmangled_definition().captures_iter(text) {
         let name = &caps["name"];
         if !ENTRY_POINTS.contains(&name) {
