@@ -7773,20 +7773,22 @@ unsafe extern "C" fn saxreader_parse_stream(
                 (*locator).state = SAX_PARSER_MISC;
             }
             SAX_PARSER_MISC | SAX_PARSER_EPILOG => {
+                // `continue`, not the C's `break`: that leaves its switch, but here it would
+                // leave the loop and end the parse at the first comment, PI or DOCTYPE.
                 saxreader_skipspaces(locator);
                 saxreader_more(locator);
 
                 if saxreader_peek(locator, RUSTCONV_WSTR_621293836CAF.as_ptr(), 1) {
                     if saxreader_peek(locator, RUSTCONV_WSTR_2A9A62982560.as_ptr(), 2) {
                         saxreader_parse_pi(locator);
-                        break;
+                        continue;
                     } else if saxreader_peek(locator, RUSTCONV_WSTR_EEA078F18CE7.as_ptr(), 4) {
                         saxreader_parse_comment(locator);
-                        break;
+                        continue;
                     } else if (*locator).state == SAX_PARSER_MISC {
                         if saxreader_peek(locator, RUSTCONV_WSTR_D7B4A448BD37.as_ptr(), 9) {
                             saxreader_parse_doctype(locator);
-                            break;
+                            continue;
                         }
                     }
                 }

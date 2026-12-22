@@ -1,14 +1,13 @@
 #!/usr/bin/env bash
 # tools/payloads/crtmath/build.sh — the i386 math entry points through every CRT DLL.
-# Usage: tools/payloads/crtmath/build.sh [i386]   Output: crtmath-<arch>.exe
-# _ftol, _CI* and __libm_sse2_* exist only on i386, so that is the only arch this
-# builds for.
+# Usage: tools/payloads/crtmath/build.sh [arch]   Output: crtmath-i386.exe
+# _ftol, _CI* and __libm_sse2_* exist only on i386, so it is always a 32-bit program. The
+# payload builder passes the media's arch (amd64 runs it under WoW64); it is ignored.
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$HERE/../../.." && pwd)"
 TC="$ROOT/.build-tools/llvm-mingw/bin"
-A="${1:-i386}"
-[ "$A" = "i386" ] || { echo "[crtmath] FAIL: the _CI*/_ftol/__libm_sse2_* entry points are i386-only; got $A"; exit 1; }
+A=i386
 # GUI subsystem + classic msvcrt, the same recipe as ../cpuprof/build.sh.
 "$TC/i686-w64-mingw32-gcc" -O2 -msse2 -o "$HERE/crtmath-$A.exe" "$HERE/crtmath.c" \
     -lmsvcrt-os -lntdll -lkernel32 \

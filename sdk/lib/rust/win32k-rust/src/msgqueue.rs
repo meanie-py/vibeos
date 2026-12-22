@@ -1419,6 +1419,8 @@ unsafe fn co_MsqDispatchOneSentMessage_impl(pti: PTHREADINFO) -> BOOLEAN {
 
     if (!(*Message).ptiSender.is_null() && pti != (*Message).ptiSender)
         || (!(*Message).ptiCallBackSender.is_null() && pti != (*Message).ptiCallBackSender)
+        // No sender at all: a notification from a thread that has exited.
+        || ((*Message).ptiSender.is_null() && (*Message).ptiCallBackSender.is_null())
     {
         (*(*pti).pcti).CTI_flags |= CTI_INSENDMESSAGE;
     }
@@ -3110,6 +3112,24 @@ pub(crate) unsafe fn MsqDetachCallbackSender(pti: PTHREADINFO) {
             ptiOther = (*ptiOther).ptiSibling;
         }
         ppi = (*ppi).ppiNext;
+    }
+}
+
+/// Queues the notification `Msg` to `pWnd` from the current thread while that thread exits,
+/// when the ordinary senders no longer send. The message does not name its sender, whose
+/// THREADINFO is gone by the time it is received.
+pub(crate) unsafe fn MsqNotifyFromExitingThread(pWnd: PWND, Msg: UINT) {
+    let pti = PsGetCurrentThreadWin32Thread() as PTHREADINFO;
+    let ptiReceiver = head_pti(pWnd);
+    if (*pWnd).state & WNDS_DESTROYED != 0
+        || ptiReceiver == pti
+        || (*ptiReceiver).TIF_flags & TIF_INCLEANUP != 0
+    {
+        return;
+    }
+    let hwnd = *(pWnd as *const HWND); // head.h
+    if co_MsqSendMessageAsync_impl(ptiReceiver, hwnd, Msg, 0, 0, None, 0, 0, MSQ_NORMAL as INT) != 0 {
+        MsqDetachCallbackSender(pti);
     }
 }
 

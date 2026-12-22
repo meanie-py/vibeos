@@ -95,7 +95,7 @@ compress 8
 compstui-rust 22
 concfg-rust 31
 condrv-rust 6
-config-rust 342
+config-rust 337
 conime-rust 82
 console-rust 44
 control-rust 8
@@ -233,7 +233,7 @@ format-rust 8
 framebuf-rust 24
 framedyn-rust 353
 freeldr-cargo 2
-freeldr-rust 1102
+freeldr-rust 1104
 fs_rec-rust 41
 fsrtl-rust 218
 fstub-rust 122
@@ -425,6 +425,7 @@ msxml3-rust 3014
 msxml4-rust 4
 msxml6-rust 4
 mup-rust 73
+musl-math 4
 musl-math-difftest 2
 mydocs-rust 73
 ncpa-rust 3
@@ -465,6 +466,7 @@ ntobjshex-rust 527
 ntoskrnl-rust 2304
 ntoskrnl-vista-rust 4
 ntoskrnl_vista-rust 41
+ntpow-difftest 1
 ntprint-rust 6
 ntprintf 21
 ntprintf_w 14
@@ -704,7 +706,7 @@ usbport-rust 328
 usbstor-rust 103
 usbuhci-rust 92
 usbxhci-rust 108
-user32-rust 2056
+user32-rust 2057
 user32-wsprintf-rust 13
 user32_optional_vista-rust 54
 user32_vista-rust 9
@@ -743,7 +745,7 @@ wevtapi-rust 17
 where-rust 21
 whoami-rust 17
 whois-rust 5
-win32k-rust 5661
+win32k-rust 5663
 win32macros-rust 91
 win32u-rust 1
 windowscodecs-rust 1570
@@ -787,7 +789,7 @@ wmisvc-rust 5
 wmiutils-rust 79
 wmvcore-rust 327
 wordpad-rust 141
-wow64-rust 1129
+wow64-rust 1127
 wow64cpu-rust 10
 wowx64-rust 72
 wpprecorder-rust 14

@@ -7,6 +7,8 @@ use ntkrnl_sys::ob::ObDereferenceObject;
 use ntkrnl_sys::rtl::RtlCopyMemory;
 use ntkrnl_sys::base::{NT_SUCCESS, STATUS_SUCCESS};
 use ntkrnl_sys::constants::STATUS_INVALID_HANDLE;
+use crate::bitmaps::is_dib_section;
+use crate::msgqueue::MsqNotifyFromExitingThread;
 
 // Not in ntkrnl_sys::base; declared per-file, as the rest of the crate does.
 const STATUS_ACCESS_VIOLATION: i32 = 0xC0000005_u32 as i32;
@@ -146,6 +148,26 @@ pub unsafe fn UserRemoveClipboardFormatListener(hWnd: HWND) -> BOOL {
     TRUE as BOOL
 }
 
+/// Tells the first window of the viewer chain that the clipboard changed.
+unsafe fn IntNotifyClipboardViewer(pWinStaObj: PWINSTATION_OBJECT) {
+    let pViewer = (*pWinStaObj).spwndClipViewer;
+    if pViewer.is_null() {
+        return;
+    }
+    TRACE!(
+        b"Clipboard: sending WM_DRAWCLIPBOARD to %p\n\0".as_ptr() as PCHAR,
+        UserHMGetHandle(pViewer),
+    );
+    let pti = PsGetCurrentThreadWin32Thread() as PTHREADINFO;
+    if !pti.is_null() && (*pti).TIF_flags & TIF_INCLEANUP != 0 {
+        // The thread exits with the clipboard open. The C lost this notification.
+        MsqNotifyFromExitingThread(pViewer, WM_DRAWCLIPBOARD);
+        return;
+    }
+    // For 32-bit applications this message is sent as a notification
+    co_IntSendMessageNoWait(UserHMGetHandle(pViewer), WM_DRAWCLIPBOARD, 0, 0);
+}
+
 /// Posts WM_CLIPBOARDUPDATE to every listener on `pWinStaObj`: at the same points the
 /// viewer chain is sent WM_DRAWCLIPBOARD.
 unsafe fn IntNotifyClipboardListeners(pWinStaObj: PWINSTATION_OBJECT) {
@@ -165,17 +187,7 @@ pub const DATA_SYNTH_USER: HANDLE = 1 as HANDLE;
 
 pub const DATA_SYNTH_KRNL: HANDLE = 2 as HANDLE;
 
-#[cfg(target_arch = "x86")]
-unsafe extern "fastcall" fn IntGetWinStaForCbAccess() -> PWINSTATION_OBJECT {
-    IntGetWinStaForCbAccessImpl()
-}
-
-#[cfg(not(target_arch = "x86"))]
-unsafe extern "C" fn IntGetWinStaForCbAccess() -> PWINSTATION_OBJECT {
-    IntGetWinStaForCbAccessImpl()
-}
-
-unsafe fn IntGetWinStaForCbAccessImpl() -> PWINSTATION_OBJECT {
+unsafe fn IntGetWinStaForCbAccess() -> PWINSTATION_OBJECT {
     let hWinSta: HWINSTA;
     let mut pWinStaObj: PWINSTATION_OBJECT = core::ptr::null_mut();
     let Status: NTSTATUS;
@@ -197,8 +209,7 @@ unsafe fn IntGetWinStaForCbAccessImpl() -> PWINSTATION_OBJECT {
     pWinStaObj
 }
 
-#[cfg(target_arch = "x86")]
-unsafe extern "fastcall" fn IntGetFormatElement(pWinStaObj: PWINSTATION_OBJECT, fmt: UINT) -> PCLIP {
+unsafe fn IntGetFormatElement(pWinStaObj: PWINSTATION_OBJECT, fmt: UINT) -> PCLIP {
     let mut i: DWORD;
 
     i = 0;
@@ -212,42 +223,16 @@ unsafe extern "fastcall" fn IntGetFormatElement(pWinStaObj: PWINSTATION_OBJECT, 
     core::ptr::null_mut()
 }
 
-#[cfg(not(target_arch = "x86"))]
-unsafe extern "C" fn IntGetFormatElement(pWinStaObj: PWINSTATION_OBJECT, fmt: UINT) -> PCLIP {
-    let mut i: DWORD;
-
-    i = 0;
-    while i < (*pWinStaObj).cNumClipFormats {
-        if (*(*pWinStaObj).pClipBase.add(i as usize)).fmt == fmt {
-            return core::ptr::addr_of_mut!(*(*pWinStaObj).pClipBase.add(i as usize));
-        }
-        i += 1;
-    }
-
-    core::ptr::null_mut()
-}
-
-#[cfg(target_arch = "x86")]
-unsafe extern "fastcall" fn IntIsFormatAvailable(pWinStaObj: PWINSTATION_OBJECT, fmt: UINT) -> BOOL {
+unsafe fn IntIsFormatAvailable(pWinStaObj: PWINSTATION_OBJECT, fmt: UINT) -> BOOL {
     (IntGetFormatElement(pWinStaObj, fmt) != core::ptr::null_mut()) as BOOL
 }
 
-#[cfg(not(target_arch = "x86"))]
-unsafe extern "C" fn IntIsFormatAvailable(pWinStaObj: PWINSTATION_OBJECT, fmt: UINT) -> BOOL {
-    (IntGetFormatElement(pWinStaObj, fmt) != core::ptr::null_mut()) as BOOL
+/// Real data, as opposed to a promise: not delayed, and not standing for another format.
+fn is_rendered(hData: HANDLE) -> bool {
+    hData != DATA_DELAYED && hData != DATA_SYNTH_USER && hData != DATA_SYNTH_KRNL
 }
 
-#[cfg(target_arch = "x86")]
-unsafe extern "fastcall" fn IntFreeElementData(pElement: PCLIP) {
-    IntFreeElementData_impl(pElement)
-}
-
-#[cfg(not(target_arch = "x86"))]
-unsafe extern "C" fn IntFreeElementData(pElement: PCLIP) {
-    IntFreeElementData_impl(pElement)
-}
-
-unsafe fn IntFreeElementData_impl(pElement: PCLIP) {
+unsafe fn IntFreeElementData(pElement: PCLIP) {
     if (*pElement).hData != DATA_DELAYED as HANDLE
         && (*pElement).hData != DATA_SYNTH_USER as HANDLE
         && (*pElement).hData != DATA_SYNTH_KRNL as HANDLE
@@ -331,14 +316,7 @@ unsafe fn IntAddFormatedData_impl(
     pElement
 }
 
-#[cfg(target_arch = "x86")]
-unsafe extern "fastcall" fn IntIsClipboardOpenByMe(pWinSta: PWINSTATION_OBJECT) -> BOOL {
-    (!(*pWinSta).ptiClipLock.is_null()
-        && (*pWinSta).ptiClipLock as *mut _ == PsGetCurrentThreadWin32Thread() as *mut _) as BOOL
-}
-
-#[cfg(not(target_arch = "x86"))]
-unsafe extern "C" fn IntIsClipboardOpenByMe(pWinSta: PWINSTATION_OBJECT) -> BOOL {
+unsafe fn IntIsClipboardOpenByMe(pWinSta: PWINSTATION_OBJECT) -> BOOL {
     (!(*pWinSta).ptiClipLock.is_null()
         && (*pWinSta).ptiClipLock as *mut _ == PsGetCurrentThreadWin32Thread() as *mut _) as BOOL
 }
@@ -349,10 +327,8 @@ struct IntSynthesizeDib_bmiBuffer {
     rgbColors: [RGBQUAD; 256],
 }
 
-unsafe extern "system" fn IntSynthesizeDib(
-    pWinStaObj: PWINSTATION_OBJECT,
-    hbm: HBITMAP,
-) {
+/// The packed CF_DIB clipboard object for `hbm`, or NULL.
+unsafe fn IntSynthesizeDib(hbm: HBITMAP) -> HANDLE {
     let hdc: HDC;
     let cjInfoSize: ULONG;
     let cjDataSize: ULONG;
@@ -365,7 +341,7 @@ unsafe extern "system" fn IntSynthesizeDib(
     /* Get the display DC */
     hdc = UserGetDCEx(core::ptr::null_mut(), core::ptr::null_mut(), DCX_USESTYLE);
     if hdc.is_null() {
-        return;
+        return hMem;
     }
 
     /* Get information about the bitmap format */
@@ -435,50 +411,118 @@ unsafe extern "system" fn IntSynthesizeDib(
         );
         let _ = iResult;
 
-        /* Add the clipboard data */
-        IntAddFormatedData(pWinStaObj, CF_DIB, hMem, 1u8, 1);
-
         /* Release the extra reference (UserCreateObject added 2 references) */
         UserDereferenceObject(pClipboardData as _);
     }
 
     UserReleaseDC(core::ptr::null_mut(), hdc, 0u8 as _);
+    hMem
 }
 
-unsafe extern "system" fn IntSynthesizeBitmap(pWinStaObj: PWINSTATION_OBJECT, pBmEl: PCLIP) {
+/// Where a packed DIB of `cb` bytes has its colour table and its pixels, or None when the
+/// header is not valid for that size.
+unsafe fn packed_dib_layout(bmi: *const BITMAPINFO, cb: usize) -> Option<(usize, usize)> {
+    const CORE: usize = core::mem::size_of::<BITMAPCOREHEADER>();
+    const INFO: usize = core::mem::size_of::<BITMAPINFOHEADER>();
+    if cb < CORE {
+        return None;
+    }
+    let size = (*bmi).bmiHeader.biSize as usize;
+    if size > cb || (size != CORE && size < INFO) {
+        return None;
+    }
+    let table = if size == CORE { CORE } else { size.max(INFO + dib_mask_bytes(bmi)) };
+    let bits = DIB_BitmapInfoSize(bmi, DIB_RGB_COLORS as _) as usize;
+    (bits <= cb).then_some((table, bits))
+}
+
+/// The three colour masks follow the 40 bytes of BITMAPINFOHEADER; the V4 and V5 headers
+/// have them at the same offset, inside the header.
+unsafe fn dib_mask_bytes(bmi: *const BITMAPINFO) -> usize {
+    if (*bmi).bmiHeader.biCompression == BI_BITFIELDS { 3 * core::mem::size_of::<DWORD>() } else { 0 }
+}
+
+/// CF_DIB from CF_DIBV5 data or the reverse: the same colour table and pixels under the
+/// other header. NULL when the source is malformed or has an OS/2 core header.
+unsafe fn IntConvertPackedDib(hSource: HANDLE, bV5: bool) -> HANDLE {
+    const INFO: usize = core::mem::size_of::<BITMAPINFOHEADER>();
+    const LCS_SRGB: DWORD = 0x7352_4742; // 'sRGB'
+    let mut hMem: HANDLE = core::ptr::null_mut();
+
+    let pSource = UserGetObject(gHandleTable, hSource, TYPE_CLIPDATA) as PCLIPBOARDDATA;
+    if pSource.is_null() {
+        return hMem;
+    }
+    let cbSource = (*pSource).cbData as usize;
+    let from = core::ptr::addr_of!((*pSource).Data) as *const u8;
+    let Some((table, _)) = packed_dib_layout(from as *const BITMAPINFO, cbSource) else {
+        return hMem;
+    };
+    if table < INFO {
+        return hMem;
+    }
+    let cbMasks = dib_mask_bytes(from as *const BITMAPINFO);
+    let cbHeader = if bV5 { core::mem::size_of::<BITMAPV5HEADER>() } else { INFO + cbMasks };
+    let cbData = cbHeader + (cbSource - table);
+    let Ok(cbObject) = u32::try_from(core::mem::size_of::<CLIPBOARDDATA>() + cbData) else {
+        return hMem;
+    };
+
+    let pData = UserCreateObject(
+        gHandleTable,
+        core::ptr::null_mut(),
+        core::ptr::null_mut(),
+        core::ptr::addr_of_mut!(hMem),
+        TYPE_CLIPDATA as _,
+        cbObject as _,
+    ) as PCLIPBOARDDATA;
+    if pData.is_null() {
+        return core::ptr::null_mut();
+    }
+    (*pData).cbData = cbData as _;
+    let to = core::ptr::addr_of_mut!((*pData).Data) as *mut u8;
+    core::ptr::write_bytes(to, 0, cbHeader);
+    core::ptr::copy_nonoverlapping(from, to, INFO + cbMasks);
+    if bV5 {
+        let mut header: BITMAPV5HEADER = core::ptr::read_unaligned(to as *const BITMAPV5HEADER);
+        header.bV5Size = cbHeader as _;
+        header.bV5CSType = LCS_SRGB as _;
+        header.bV5Intent = LCS_GM_IMAGES as _;
+        core::ptr::write_unaligned(to as *mut BITMAPV5HEADER, header);
+    } else {
+        core::ptr::write_unaligned(to as *mut DWORD, INFO as DWORD);
+    }
+    core::ptr::copy_nonoverlapping(from.add(table), to.add(cbHeader), cbSource - table);
+
+    /* Release the extra reference (UserCreateObject added 2 references) */
+    UserDereferenceObject(pData as _);
+    hMem
+}
+
+/// The bitmap for the CF_DIB or CF_DIBV5 clipboard object `hDib`, or NULL.
+unsafe fn IntSynthesizeBitmap(hDib: HANDLE) -> HBITMAP {
     let mut hdc: HDC = core::ptr::null_mut();
     let pBmi: PBITMAPINFO;
     let mut pConvertedBmi: PBITMAPINFO = core::ptr::null_mut();
     let mut hBm: HBITMAP = core::ptr::null_mut();
     let pMemObj: PCLIPBOARDDATA;
-    let pDibEl: PCLIP;
-    let Offset: ULONG;
 
-    pDibEl = IntGetFormatElement(pWinStaObj, CF_DIB as UINT);
-    if (*pDibEl).fGlobalHandle == 0 {
-        return;
-    }
-
-    pMemObj = UserGetObject(gHandleTable, (*pDibEl).hData, TYPE_CLIPDATA) as PCLIPBOARDDATA;
+    pMemObj = UserGetObject(gHandleTable, hDib, TYPE_CLIPDATA) as PCLIPBOARDDATA;
     if pMemObj.is_null() {
-        return;
+        return hBm;
     }
 
     pBmi = core::ptr::addr_of_mut!((*pMemObj).Data) as *mut u8 as PBITMAPINFO;
 
     'cleanup: {
-        if ((*pMemObj).cbData as usize) < core::mem::size_of::<DWORD>()
-            && ((*pMemObj).cbData) < (*pBmi).bmiHeader.biSize
-        {
+        let Some((_, Offset)) = packed_dib_layout(pBmi, (*pMemObj).cbData as usize) else {
             break 'cleanup;
-        }
+        };
 
         pConvertedBmi = DIB_ConvertBitmapInfo(pBmi, DIB_RGB_COLORS);
         if pConvertedBmi.is_null() {
             break 'cleanup;
         }
-
-        Offset = DIB_BitmapInfoSize(pBmi, DIB_RGB_COLORS as _) as _;
 
         hdc = UserGetDCEx(core::ptr::null_mut(), core::ptr::null_mut(), DCX_USESTYLE);
         if hdc.is_null() {
@@ -490,17 +534,16 @@ unsafe extern "system" fn IntSynthesizeBitmap(pWinStaObj: PWINSTATION_OBJECT, pB
             (*pConvertedBmi).bmiHeader.biWidth,
             (*pConvertedBmi).bmiHeader.biHeight,
             CBM_INIT,
-            (core::ptr::addr_of_mut!((*pMemObj).Data) as *mut u8).add(Offset as usize),
+            (core::ptr::addr_of_mut!((*pMemObj).Data) as *mut u8).add(Offset),
             pConvertedBmi,
             DIB_RGB_COLORS,
             0,
-            (*pMemObj).cbData - Offset,
+            (*pMemObj).cbData - Offset as DWORD,
             core::ptr::null_mut(),
         );
 
         if !hBm.is_null() {
             GreSetObjectOwner(hBm as _, GDI_OBJ_HMGR_PUBLIC);
-            (*pBmEl).hData = hBm as _;
         }
     }
 
@@ -511,15 +554,123 @@ unsafe extern "system" fn IntSynthesizeBitmap(pWinStaObj: PWINSTATION_OBJECT, pB
     if !pConvertedBmi.is_null() {
         DIB_FreeConvertedBitmapInfo(pConvertedBmi, pBmi, (-1i32) as _);
     }
+    hBm
 }
 
-unsafe extern "system" fn IntAddSynthesizedFormats(pWinStaObj: PWINSTATION_OBJECT) {
+/// Asks the clipboard owner to put its delayed `fmt` on the clipboard. Leaves the user lock
+/// while it waits: every element pointer from before the call is stale after it.
+unsafe fn IntRequestFormat(pWinStaObj: PWINSTATION_OBJECT, fmt: UINT) {
+    if (*pWinStaObj).spwndClipOwner.is_null() {
+        return;
+    }
+    (*pWinStaObj).set_fInDelayedRendering(1);
+    co_IntSendMessage(
+        UserHMGetHandle((*pWinStaObj).spwndClipOwner),
+        WM_RENDERFORMAT,
+        fmt as WPARAM,
+        0,
+    );
+    (*pWinStaObj).set_fInDelayedRendering(0);
+}
+
+/// Formats that are made from one another, so one of them on the clipboard offers them all.
+const TEXT_FORMATS: [UINT; 3] = [CF_UNICODETEXT as UINT, CF_TEXT as UINT, CF_OEMTEXT as UINT];
+const IMAGE_FORMATS: [UINT; 3] = [CF_DIB as UINT, CF_DIBV5 as UINT, CF_BITMAP as UINT];
+const METAFILE_FORMATS: [UINT; 2] = [CF_ENHMETAFILE as UINT, CF_METAFILEPICT as UINT];
+
+/// Makes the data of an image format that stands for another one, rendering that one first
+/// if its owner delayed it. The element keeps its marker when this fails.
+unsafe fn IntSynthesizeImage(pWinStaObj: PWINSTATION_OBJECT, fmt: UINT) {
+    let mut source = None;
+    for k in IMAGE_FORMATS {
+        let pElement = IntGetFormatElement(pWinStaObj, k);
+        if source.is_none() && !pElement.is_null() && (*pElement).hData != DATA_SYNTH_KRNL {
+            source = Some((k, (*pElement).hData));
+        }
+    }
+    let Some((from, hData)) = source else { return };
+    if hData == DATA_DELAYED {
+        IntRequestFormat(pWinStaObj, from);
+    }
+
+    let pSource = IntGetFormatElement(pWinStaObj, from);
+    let pElement = IntGetFormatElement(pWinStaObj, fmt);
+    if pSource.is_null() || !is_rendered((*pSource).hData) {
+        return;
+    }
+    // The owner may have supplied `fmt` itself while it rendered.
+    if pElement.is_null() || (*pElement).hData != DATA_SYNTH_KRNL {
+        return;
+    }
+
+    if from == CF_BITMAP as UINT {
+        let hDib = IntSynthesizeDib((*pSource).hData as HBITMAP);
+        if hDib.is_null() {
+            return;
+        }
+        if fmt == CF_DIB as UINT {
+            (*pElement).hData = hDib;
+        } else {
+            (*pElement).hData = IntConvertPackedDib(hDib, true);
+            UserDeleteObject(hDib, TYPE_CLIPDATA);
+        }
+        (*pElement).fGlobalHandle = 1;
+    } else if (*pSource).fGlobalHandle == 0 {
+        return;
+    } else if fmt == CF_BITMAP as UINT {
+        (*pElement).hData = IntSynthesizeBitmap((*pSource).hData) as _;
+        (*pElement).fGlobalHandle = 0;
+    } else {
+        (*pElement).hData = IntConvertPackedDib((*pSource).hData, fmt == CF_DIBV5 as UINT);
+        (*pElement).fGlobalHandle = 1;
+    }
+    if (*pElement).hData.is_null() {
+        (*pElement).hData = DATA_SYNTH_KRNL;
+        (*pElement).fGlobalHandle = 0;
+    }
+}
+
+/// The owner is going away: takes out the formats it never rendered, and those that only
+/// stood for one of them. True if there were any.
+unsafe fn IntDropDelayedFormats(pWinStaObj: PWINSTATION_OBJECT) -> bool {
+    let has_data = |k: &UINT| {
+        let pElement = IntGetFormatElement(pWinStaObj, *k);
+        !pElement.is_null() && is_rendered((*pElement).hData)
+    };
+    let text = TEXT_FORMATS.iter().any(has_data);
+    let image = IMAGE_FORMATS.iter().any(has_data);
+    let metafile = METAFILE_FORMATS.iter().any(has_data);
+
+    let count = (*pWinStaObj).cNumClipFormats;
+    let mut kept = 0;
+    for i in 0..count {
+        let element = core::ptr::read((*pWinStaObj).pClipBase.add(i as usize));
+        let keep = is_rendered(element.hData)
+            || (element.hData != DATA_DELAYED
+                && ((text && TEXT_FORMATS.contains(&element.fmt))
+                    || (image && IMAGE_FORMATS.contains(&element.fmt))
+                    || (metafile && METAFILE_FORMATS.contains(&element.fmt))));
+        if keep {
+            core::ptr::write((*pWinStaObj).pClipBase.add(kept as usize), element);
+            kept += 1;
+        }
+    }
+    (*pWinStaObj).cNumClipFormats = kept;
+    kept != count
+}
+
+/// Offers the formats that can be made from those present. Each one it adds counts as a
+/// change of the clipboard (Wine's clipboard test: CloseClipboard adds 2 for CF_LOCALE and
+/// CF_OEMTEXT, 0 when nothing was synthesized).
+unsafe fn IntAddSynthesizedFormats(pWinStaObj: PWINSTATION_OBJECT) {
+    let cBefore = (*pWinStaObj).cNumClipFormats;
     let bHaveText: BOOL;
     let bHaveUniText: BOOL;
     let bHaveOemText: BOOL;
     let bHaveLocale: BOOL;
     let bHaveBm: BOOL;
     let bHaveDib: BOOL;
+    let bHaveDibV5: BOOL;
     let bHaveMFP: BOOL;
     let bHaveEMF: BOOL;
 
@@ -529,6 +680,7 @@ unsafe extern "system" fn IntAddSynthesizedFormats(pWinStaObj: PWINSTATION_OBJEC
     bHaveLocale = IntIsFormatAvailable(pWinStaObj, CF_LOCALE);
     bHaveBm = IntIsFormatAvailable(pWinStaObj, CF_BITMAP);
     bHaveDib = IntIsFormatAvailable(pWinStaObj, CF_DIB);
+    bHaveDibV5 = IntIsFormatAvailable(pWinStaObj, CF_DIBV5);
     bHaveMFP = IntIsFormatAvailable(pWinStaObj, CF_METAFILEPICT);
     bHaveEMF = IntIsFormatAvailable(pWinStaObj, CF_ENHMETAFILE);
 
@@ -571,9 +723,33 @@ unsafe extern "system" fn IntAddSynthesizedFormats(pWinStaObj: PWINSTATION_OBJEC
         IntAddFormatedData(pWinStaObj, CF_UNICODETEXT, 1 as HANDLE, 0u8, 1);
     }
 
-    /* Add CF_BITMAP. Note: it is synthesized on demand */
-    if bHaveBm == 0 && bHaveDib != 0 {
-        IntAddFormatedData(pWinStaObj, CF_BITMAP, 2 as HANDLE, 0u8, 1);
+    if bHaveBm != 0 || bHaveDib != 0 || bHaveDibV5 != 0 {
+        /* Add CF_BITMAP. Note: it is synthesized on demand */
+        if bHaveBm == 0 {
+            IntAddFormatedData(pWinStaObj, CF_BITMAP, DATA_SYNTH_KRNL, 0u8, 1);
+        }
+
+        /* Add CF_DIB. Note: from a bitmap that is already there we render it as soon as
+           possible because palette information may change */
+        if bHaveDib == 0 {
+            let mut hDib: HANDLE = core::ptr::null_mut();
+            if bHaveBm != 0 {
+                let hbm = (*IntGetFormatElement(pWinStaObj, CF_BITMAP)).hData;
+                if is_rendered(hbm) {
+                    hDib = IntSynthesizeDib(hbm as HBITMAP);
+                }
+            }
+            if hDib.is_null() {
+                IntAddFormatedData(pWinStaObj, CF_DIB, DATA_SYNTH_KRNL, 0u8, 1);
+            } else {
+                IntAddFormatedData(pWinStaObj, CF_DIB, hDib, 1u8, 1);
+            }
+        }
+
+        /* Add CF_DIBV5. Note: it is synthesized on demand */
+        if bHaveDibV5 == 0 {
+            IntAddFormatedData(pWinStaObj, CF_DIBV5, DATA_SYNTH_KRNL, 0u8, 1);
+        }
     }
 
     /* Add CF_ENHMETAFILE. Note: it is synthesized in gdi32.dll */
@@ -586,12 +762,9 @@ unsafe extern "system" fn IntAddSynthesizedFormats(pWinStaObj: PWINSTATION_OBJEC
         IntAddFormatedData(pWinStaObj, CF_METAFILEPICT, 1 as HANDLE, 0u8, 1);
     }
 
-    /* Note: We need to render the DIB or DIBV5 format as soon as possible
-       because palette information may change */
-    if bHaveDib == 0 && bHaveBm != 0 {
-        IntSynthesizeDib(pWinStaObj, (*IntGetFormatElement(pWinStaObj, CF_BITMAP)).hData as HBITMAP);
-    }
+    (*pWinStaObj).iClipSequenceNumber += ((*pWinStaObj).cNumClipFormats - cBefore) as i32;
 }
+
 #[no_mangle]
 pub unsafe extern "system" fn UserEmptyClipboardData(pWinSta: PWINSTATION_OBJECT) {
     let mut i: DWORD = 0;
@@ -645,6 +818,12 @@ unsafe fn UserClipboardReleaseImpl(pWindow: PWND) {
     if pWindow == (*pWinStaObj).spwndClipOwner {
         /* ... make it release the clipboard */
         (*pWinStaObj).spwndClipOwner = core::ptr::null_mut();
+
+        /* Nobody is left to render what it did not */
+        if IntDropDelayedFormats(pWinStaObj) {
+            (*pWinStaObj).iClipSequenceNumber += 1;
+            (*pWinStaObj).set_fClipboardChanged(1);
+        }
     }
 
     if (*pWinStaObj).fClipboardChanged() != 0 {
@@ -653,19 +832,7 @@ unsafe fn UserClipboardReleaseImpl(pWindow: PWND) {
 
         /* Notify viewer windows in chain */
         (*pWinStaObj).set_fClipboardChanged(0);
-        if !(*pWinStaObj).spwndClipViewer.is_null() {
-            TRACE!(
-                b"Clipboard: sending WM_DRAWCLIPBOARD to %p\n\0".as_ptr() as PCHAR,
-                UserHMGetHandle((*pWinStaObj).spwndClipViewer),
-            );
-            // For 32-bit applications this message is sent as a notification
-            co_IntSendMessageNoWait(
-                UserHMGetHandle((*pWinStaObj).spwndClipViewer) as HWND,
-                WM_DRAWCLIPBOARD,
-                0,
-                0,
-            );
-        }
+        IntNotifyClipboardViewer(pWinStaObj);
         IntNotifyClipboardListeners(pWinStaObj);
     }
 
@@ -731,7 +898,8 @@ pub unsafe extern "system" fn UserEnumClipboardFormats(fmt: UINT) -> UINT {
         }
 
         if fmt == 0 {
-            if !(*pWinStaObj).pClipBase.is_null() {
+            // The array outlives its last element (IntDropDelayedFormats).
+            if (*pWinStaObj).cNumClipFormats != 0 {
                 Ret = (*(*pWinStaObj).pClipBase.add(0)).fmt;
             }
         } else {
@@ -832,18 +1000,7 @@ pub unsafe extern "system" fn UserCloseClipboard() -> BOOL {
 
             /* Notify viewer windows in chain */
             (*pWinStaObj).set_fClipboardChanged(FALSE as _);
-            if !(*pWinStaObj).spwndClipViewer.is_null() {
-                TRACE!(
-                    b"Clipboard: sending WM_DRAWCLIPBOARD to %p\n\0".as_ptr() as PCHAR,
-                    UserHMGetHandle((*pWinStaObj).spwndClipViewer),
-                );
-                co_IntSendMessageNoWait(
-                    UserHMGetHandle((*pWinStaObj).spwndClipViewer),
-                    WM_DRAWCLIPBOARD,
-                    0,
-                    0,
-                );
-            }
+            IntNotifyClipboardViewer(pWinStaObj);
             IntNotifyClipboardListeners(pWinStaObj);
         }
     }
@@ -906,9 +1063,21 @@ pub unsafe extern "system" fn NtUserChangeClipboardChain(hWndRemove: HWND, hWndN
 
         pWindowRemove = UserGetWindowObject(hWndRemove);
 
+        // An invalid next window fails the call. The C stored the failed lookup, so one bad
+        // call silently took every viewer off the chain.
+        let pWindowNext = if hWndNewNext.is_null() {
+            core::ptr::null_mut()
+        } else {
+            UserGetWindowObject(hWndNewNext)
+        };
+        if pWindowNext.is_null() && !hWndNewNext.is_null() {
+            ObDereferenceObject(pWinStaObj as *mut core::ffi::c_void);
+            break 'cleanup;
+        }
+
         if !pWindowRemove.is_null() && !(*pWinStaObj).spwndClipViewer.is_null() {
             if pWindowRemove == (*pWinStaObj).spwndClipViewer {
-                (*pWinStaObj).spwndClipViewer = UserGetWindowObject(hWndNewNext);
+                (*pWinStaObj).spwndClipViewer = pWindowNext;
             }
 
             if !(*pWinStaObj).spwndClipViewer.is_null() {
@@ -961,8 +1130,7 @@ pub unsafe extern "system" fn UserEmptyClipboard() -> BOOL {
             break 'cleanup;
         }
 
-        UserEmptyClipboardData(pWinStaObj);
-
+        // The owner is told first, so it can still see what it is losing.
         if !(*pWinStaObj).spwndClipOwner.is_null() {
             TRACE!(
                 b"Clipboard: WM_DESTROYCLIPBOARD to %p\n\0".as_ptr() as *const i8,
@@ -974,7 +1142,14 @@ pub unsafe extern "system" fn UserEmptyClipboard() -> BOOL {
                 0,
                 0,
             );
+            // The lock was free meanwhile: the caller may no longer have the clipboard open.
+            if IntIsClipboardOpenByMe(pWinStaObj) == 0 {
+                EngSetLastError(ERROR_CLIPBOARD_NOT_OPEN);
+                break 'cleanup;
+            }
         }
+
+        UserEmptyClipboardData(pWinStaObj);
 
         (*pWinStaObj).spwndClipOwner = (*pWinStaObj).spwndClipOpen;
 
@@ -1176,7 +1351,8 @@ pub unsafe extern "system" fn NtUserGetClipboardData(fmt: UINT, pgcd: PGETCLIPBD
     let mut pWinStaObj: PWINSTATION_OBJECT;
     let mut uSourceFmt: UINT = fmt;
 
-    UserEnterShared();
+    // Exclusive: synthesizing creates objects and stores them in the element.
+    UserEnterExclusive();
 
     'cleanup: {
         pWinStaObj = IntGetWinStaForCbAccess();
@@ -1211,8 +1387,12 @@ pub unsafe extern "system" fn NtUserGetClipboardData(fmt: UINT, pgcd: PGETCLIPBD
                         pElement = IntGetFormatElement(pWinStaObj, uSourceFmt);
                     }
                 }
-                x if x == CF_BITMAP as UINT => {
-                    IntSynthesizeBitmap(pWinStaObj, pElement);
+                x if IMAGE_FORMATS.contains(&x) => {
+                    IntSynthesizeImage(pWinStaObj, fmt);
+                    pElement = IntGetFormatElement(pWinStaObj, fmt);
+                    if pElement.is_null() || !is_rendered((*pElement).hData) {
+                        break 'cleanup;
+                    }
                 }
                 x if x == CF_METAFILEPICT as UINT => {
                     uSourceFmt = CF_ENHMETAFILE as UINT;
@@ -1230,14 +1410,7 @@ pub unsafe extern "system" fn NtUserGetClipboardData(fmt: UINT, pgcd: PGETCLIPBD
             && (*pElement).hData == 0 as HANDLE
             && !(*pWinStaObj).spwndClipOwner.is_null()
         {
-            (*pWinStaObj).set_fInDelayedRendering(1);
-            co_IntSendMessage(
-                UserHMGetHandle((*pWinStaObj).spwndClipOwner),
-                WM_RENDERFORMAT,
-                uSourceFmt as WPARAM,
-                0,
-            );
-            (*pWinStaObj).set_fInDelayedRendering(0);
+            IntRequestFormat(pWinStaObj, uSourceFmt);
 
             pElement = IntGetFormatElement(pWinStaObj, uSourceFmt);
         }
@@ -1322,7 +1495,11 @@ pub unsafe extern "system" fn UserSetClipboardData(
         }
 
         if !hData.is_null() {
-            if fmt == CF_BITMAP {
+            // The clipboard keeps these after the process that set them has exited. A DIB
+            // section stays that process's own, as on Windows: only there are its pixels
+            // mapped. Others get the CF_DIB made from it.
+            let bDibSection = fmt == CF_BITMAP && is_dib_section(hData as HBITMAP);
+            if (fmt == CF_BITMAP && !bDibSection) || fmt == CF_PALETTE {
                 GreSetObjectOwner(hData, GDI_OBJ_HMGR_PUBLIC);
             }
 
@@ -1334,7 +1511,16 @@ pub unsafe extern "system" fn UserSetClipboardData(
                 0,
             );
 
-            (*pWinStaObj).set_fClipboardChanged(1);
+            // Rendered on demand: CF_DIB was already promised, and the process that asks for
+            // it cannot read these pixels.
+            let pDib = IntGetFormatElement(pWinStaObj, CF_DIB);
+            if bDibSection && !pDib.is_null() && (*pDib).hData == DATA_SYNTH_KRNL {
+                let hDib = IntSynthesizeDib(hData as HBITMAP);
+                if !hDib.is_null() {
+                    (*pDib).hData = hDib;
+                    (*pDib).fGlobalHandle = 1;
+                }
+            }
         } else {
             IntAddFormatedData(pWinStaObj, fmt, core::ptr::null_mut(), 0, 0);
         }
@@ -1346,6 +1532,8 @@ pub unsafe extern "system" fn UserSetClipboardData(
         // number unchanged and OleGetClipboard kept handing out the stale snapshot.
         if (*scd).fIncSerialNumber != 0 && (*pWinStaObj).fInDelayedRendering() == 0 {
             (*pWinStaObj).iClipSequenceNumber += 1;
+            // The viewers hear of the same changes, and only of those.
+            (*pWinStaObj).set_fClipboardChanged(1);
         }
 
         hRet = hData;
@@ -1430,18 +1618,7 @@ pub unsafe extern "system" fn NtUserSetClipboardViewer(hWndNewViewer: HWND) -> H
         (*pWinStaObj).spwndClipViewer = pWindow;
 
         (*pWinStaObj).set_fClipboardChanged(0);
-        if !(*pWinStaObj).spwndClipViewer.is_null() {
-            TRACE!(
-                b"Clipboard: sending WM_DRAWCLIPBOARD to %p\n\0".as_ptr() as *const i8,
-                UserHMGetHandle((*pWinStaObj).spwndClipViewer),
-            );
-            co_IntSendMessageNoWait(
-                UserHMGetHandle((*pWinStaObj).spwndClipViewer),
-                WM_DRAWCLIPBOARD,
-                0,
-                0,
-            );
-        }
+        IntNotifyClipboardViewer(pWinStaObj);
     }
 
     if !pWinStaObj.is_null() {

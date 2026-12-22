@@ -92,7 +92,6 @@ fn main() {
         .rust_lib("cport-rust", &[], true)
         .static_libs(&libs)
         .c_shims(&[
-            "boot/freeldr/freeldr/lib/strsafe_shim.c",
             "boot/freeldr/freeldr/lib/cmlib_loader_stubs.c",
         ])
         .c_shim_flags(&["-mno-sse"])

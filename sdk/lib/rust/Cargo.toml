@@ -851,6 +851,8 @@ members = [
     "cnt-rust",
     "musl-math",
     "musl-math-difftest",
+    "ntpow-difftest",
+    "crtpow-difftest",
     "cnt-rust-lib",
     "crt-startup-rust",
     "crt-dllmain-rust",

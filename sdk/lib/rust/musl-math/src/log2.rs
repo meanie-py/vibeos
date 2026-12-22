@@ -10,8 +10,8 @@ const OFF: u64 = 0x3fe6_0000_0000_0000;
 pub fn log2(x: f64) -> (f64, MathErr) {
     let mut ix = asuint64(x);
     let top = (ix >> 48) as u32;
-    let lo_b = asuint64(1.0 - f64::from_bits(0x3fa5_b510_0000_0000)); // 1 - 0x1.5b51p-5
-    let hi_b = asuint64(1.0 + f64::from_bits(0x3fa6_ab20_0000_0000)); // 1 + 0x1.6ab2p-5
+    let lo_b = asuint64(1.0 - crate::asdouble(0x3fa5_b510_0000_0000)); // 1 - 0x1.5b51p-5
+    let hi_b = asuint64(1.0 + crate::asdouble(0x3fa6_ab20_0000_0000)); // 1 + 0x1.6ab2p-5
     if ix.wrapping_sub(lo_b) < hi_b.wrapping_sub(lo_b) {
         if ix == asuint64(1.0) {
             return ok(0.0);

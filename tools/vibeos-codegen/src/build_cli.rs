@@ -4,7 +4,7 @@ use vibeos_codegen::{baseaddress, cflags};
 pub const NAMES: &[&str] = &["cflags", "baseaddress"];
 
 pub fn run(raw: Vec<String>) -> Result<u8, String> {
-    let mut root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut root = vibeos_codegen::checkout();
     let (mut name, mut output, mut dir) = (None, None, None);
     let (mut check, mut stdout, mut wide) = (false, false, false);
     let (mut arches, mut targets, mut inputs) = (Vec::new(), Vec::new(), Vec::new());

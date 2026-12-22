@@ -27,7 +27,7 @@
 //!
 //! reactos-link builds everything uefildr-specific from source: the freeldr-rust
 //! body comes from `libfreeldr_rust_uefi.a` (the EfiEntry entry, built `--features
-//! uefi,uefildr-rust-entry`), strsafe_shim.c via `.c_shims()`, and the per-arch
+//! uefi,uefildr-rust-entry`), and the per-arch
 //! asm (uefiasm.S + i386:i386trap.S + amd64:misc.S) via `.asm()`. The old
 //! `uefifreeldr_common` cmake aggregate is retired (all its C is Rust, its asm
 //! moved here). Only genuinely-shared leaf libs (blcmlib/blrtl/libcntpr/cport/…)
@@ -43,12 +43,6 @@ const BLRTL_RUST_DEPS: &[&str] =
 fn main() {
     let arch = env::var("CARGO_CFG_TARGET_ARCH").expect("CARGO_CFG_TARGET_ARCH");
 
-    // strsafe_shim.c — the variadic RtlStringCbPrintfA shim Rust stable can't
-    // host. Despite living under freeldr's 30-include compile env in cmake, it
-    // is a self-contained LEAF: zero #includes (it self-defines NTSTATUS /
-    // va_list / STATUS_* and only externs libcntpr's `_vsnprintf`). So
-    // reactos-link compiles it directly via .c_shims() below — no cmake OBJECT
-    // lib (`uefildr_shim`), no fragile reused-.obj path into the freeldr env.
     let mut libs: Vec<&str> = Vec::new();
 
     // Per-arch link knobs (verbatim from each build-<arch>/build.ninja's
@@ -201,7 +195,6 @@ fn main() {
         .rust_lib("cport-rust", &[], true)
         .static_libs(&libs)
         .c_shims(&[
-            "boot/freeldr/freeldr/lib/strsafe_shim.c",
             "boot/freeldr/freeldr/lib/cmlib_loader_stubs.c",
         ]);
     // i386 freeldr runs in protected mode before CR4.OSFXSR — no SSE. Build
@@ -221,7 +214,7 @@ fn main() {
     if !blrtl_asm.is_empty() {
         linker = linker.asm_archive("blrtl_asm", blrtl_asm);
     }
-    // strsafe_shim.c: an emitted movaps pre-boot would #UD. Match
+    // cmlib_loader_stubs.c: an emitted movaps pre-boot would #UD. Match
     // uefifreeldr_common's -mno-sse (x86 only; invalid on aarch64).
     if arch == "x86" || arch == "x86_64" {
         linker = linker.c_shim_flags(&["-mno-sse"]);

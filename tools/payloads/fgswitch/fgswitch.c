@@ -1,0 +1,216 @@
+/* fgswitch - a window must be able to take the foreground after the input desktop went away
+ * and came back.
+ *
+ * win32k records which desktop a message queue is the foreground queue of, and refused to make
+ * a queue foreground while that record was set, even for another desktop and even when nothing
+ * was foreground any more. Activating a window of such a queue then asked for the foreground
+ * again and again until the kernel stack was gone (bugcheck 0x7F, parameter 1 = 8).
+ *
+ * "elsewhere": the window becomes foreground while the second desktop has the input, so its
+ *              queue is recorded there. Back on the first desktop another window takes the
+ *              foreground and exits; then the window is activated.
+ * "away":      the window is foreground on the first desktop. The input moves to the second,
+ *              where two windows take the foreground in turn; then the first window is
+ *              activated. A test killed before it switches back leaves this behind.
+ * Each activates the window twice: the first makes it its queue's active window, and only with
+ * that already so does the next one go round the loop. It also takes a foreground queue that is
+ * not the one before it, so other windows stay alive. While away, only surviving counts: a window
+ * that is not on the input desktop need not become foreground.
+ *
+ * "deleted":   the window becomes foreground while a third desktop has the input, so its queue is
+ *              recorded there. That desktop is then deleted, and the window is activated. win32k
+ *              must not follow the record to freed memory. Only a boot with the tripwire
+ *              SPECIALPOOL=* is sure to catch that; without it this checks the activation.
+ */
+#include <windows.h>
+
+ULONG __cdecl DbgPrint(PCSTR Format, ...);
+
+#define WM_ACTIVATE_ME (WM_APP + 1)
+#define TIMEOUT_MS 10000
+
+struct window {
+    HDESK desktop; /* NULL: the process's own */
+    HWND hwnd;
+    HANDLE ready, thread;
+};
+
+static HDESK home, other;
+
+/* 1 if a setup step worked; names the one that did not. */
+#define STEP(what) ((what) ? 1 : (DbgPrint("[FGSWITCH] setup failed: %s\n", #what), 0))
+
+static LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
+{
+    if (msg == WM_ACTIVATE_ME)
+    {
+        SetForegroundWindow(hwnd);
+        return GetForegroundWindow() == hwnd;
+    }
+    return DefWindowProcA(hwnd, msg, wp, lp);
+}
+
+static DWORD WINAPI window_thread(void *arg)
+{
+    struct window *w = arg;
+    MSG msg;
+
+    if (!w->desktop || SetThreadDesktop(w->desktop))
+        w->hwnd = CreateWindowA("fgswitch", "fgswitch", WS_OVERLAPPEDWINDOW | WS_VISIBLE, 50, 50,
+                                200, 100, NULL, NULL, GetModuleHandleA(NULL), NULL);
+    SetEvent(w->ready);
+    while (w->hwnd && GetMessageA(&msg, NULL, 0, 0) > 0)
+        DispatchMessageA(&msg);
+    return 0;
+}
+
+static int open_window(struct window *w, HDESK desktop)
+{
+    ZeroMemory(w, sizeof *w);
+    w->desktop = desktop;
+    w->ready = CreateEventA(NULL, TRUE, FALSE, NULL);
+    w->thread = CreateThread(NULL, 0, window_thread, w, 0, NULL);
+    WaitForSingleObject(w->ready, TIMEOUT_MS);
+    return w->hwnd != NULL;
+}
+
+/* Ends the thread with its window still there, as a process that dies does. */
+static void close_window(struct window *w)
+{
+    if (w->hwnd)
+        PostThreadMessageA(GetThreadId(w->thread), WM_QUIT, 0, 0);
+    WaitForSingleObject(w->thread, TIMEOUT_MS);
+    CloseHandle(w->thread);
+    CloseHandle(w->ready);
+}
+
+/* -1: no answer, else whether the window is foreground now. */
+static int activate(const struct window *w)
+{
+    DWORD_PTR result = 0;
+
+    if (!SendMessageTimeoutA(w->hwnd, WM_ACTIVATE_ME, 0, 0, SMTO_NORMAL, TIMEOUT_MS, &result))
+        return -1;
+    return (int)result;
+}
+
+/* A window that takes the foreground on `desktop`, then exits. */
+static int pass_through(HDESK desktop)
+{
+    struct window w;
+    int ok = open_window(&w, desktop) && activate(&w) == 1;
+
+    close_window(&w);
+    return ok;
+}
+
+static int elsewhere(void)
+{
+    struct window keeper, first;
+    int setup, result, again, ok;
+
+    setup = STEP(open_window(&first, NULL));
+    setup &= STEP(open_window(&keeper, NULL));
+    setup &= STEP(activate(&first) == 1);
+    setup &= STEP(activate(&keeper) == 1);
+    setup &= STEP(SwitchDesktop(other));
+    DbgPrint("[FGSWITCH] elsewhere: activated away, foreground=%d\n", activate(&first));
+    setup &= STEP(SwitchDesktop(home));
+    setup &= STEP(activate(&keeper) == 1);
+    setup &= STEP(pass_through(NULL));
+
+    DbgPrint("[FGSWITCH] elsewhere: setup=%d, activating\n", setup);
+    result = activate(&first);
+    DbgPrint("[FGSWITCH] elsewhere: foreground=%d, activating again\n", result);
+    again = activate(&first);
+    ok = setup && result == 1 && again == 1;
+    DbgPrint("[FGSWITCH] elsewhere: foreground=%d (%s)\n", again, ok ? "PASS" : "FAIL");
+    close_window(&first);
+    close_window(&keeper);
+    return ok;
+}
+
+static int away(void)
+{
+    struct window first, second, third;
+    int setup, result, again, home_again, ok;
+
+    setup = STEP(open_window(&first, NULL));
+    setup &= STEP(open_window(&second, other));
+    setup &= STEP(open_window(&third, other));
+    setup &= STEP(activate(&first) == 1);
+    setup &= STEP(SwitchDesktop(other));
+    setup &= STEP(activate(&second) == 1);
+    setup &= STEP(activate(&third) == 1);
+
+    DbgPrint("[FGSWITCH] away: setup=%d, activating\n", setup);
+    result = activate(&first);
+    DbgPrint("[FGSWITCH] away: foreground=%d, activating again\n", result);
+    again = activate(&first);
+    setup &= STEP(SwitchDesktop(home));
+    home_again = activate(&first);
+    ok = setup && result >= 0 && again >= 0 && home_again == 1;
+    DbgPrint("[FGSWITCH] away: foreground=%d, back home=%d (%s)\n", again, home_again,
+             ok ? "PASS" : "FAIL");
+    close_window(&first);
+    close_window(&second);
+    close_window(&third);
+    return ok;
+}
+
+static int deleted(void)
+{
+    HDESK doomed = CreateDesktopA("fgswitch_doomed", NULL, NULL, 0, GENERIC_ALL, NULL);
+    struct window keeper, first;
+    int setup, result, again, ok;
+
+    setup = STEP(doomed != NULL);
+    setup &= STEP(open_window(&first, NULL));
+    setup &= STEP(open_window(&keeper, NULL));
+    setup &= STEP(activate(&first) == 1);
+    setup &= STEP(SwitchDesktop(doomed));
+    /* Not foreground on the first desktop any more, so this records the queue on `doomed`. */
+    setup &= STEP(activate(&keeper) >= 0);
+    setup &= STEP(activate(&first) >= 0);
+    setup &= STEP(SwitchDesktop(home));
+    setup &= STEP(CloseDesktop(doomed));
+
+    DbgPrint("[FGSWITCH] deleted: setup=%d, activating\n", setup);
+    result = activate(&first);
+    again = activate(&first);
+    ok = setup && result == 1 && again == 1;
+    DbgPrint("[FGSWITCH] deleted: foreground=%d, %d (%s)\n", result, again, ok ? "PASS" : "FAIL");
+    close_window(&first);
+    close_window(&keeper);
+    return ok;
+}
+
+int main(void)
+{
+    WNDCLASSA wc = { 0 };
+    int first_case, second_case, third_case;
+
+    wc.lpfnWndProc = proc;
+    wc.hInstance = GetModuleHandleA(NULL);
+    wc.lpszClassName = "fgswitch";
+    RegisterClassA(&wc);
+
+    home = OpenInputDesktop(0, FALSE, GENERIC_ALL);
+    other = CreateDesktopA("fgswitch_desktop", NULL, NULL, 0, GENERIC_ALL, NULL);
+    if (!home || !other)
+    {
+        DbgPrint("[FGSWITCH] no desktops: home=%p other=%p error=%lu\n", home, other, GetLastError());
+        DbgPrint("[FGSWITCH] done VERDICT=FAIL\n");
+        return 1;
+    }
+#ifdef AWAY_FIRST /* to see each case crash an unfixed kernel */
+    second_case = away();
+    first_case = elsewhere();
+#else
+    first_case = elsewhere();
+    second_case = away();
+#endif
+    third_case = deleted();
+    DbgPrint("[FGSWITCH] done VERDICT=%s\n", first_case && second_case && third_case ? "PASS" : "FAIL");
+    return !(first_case && second_case && third_case);
+}

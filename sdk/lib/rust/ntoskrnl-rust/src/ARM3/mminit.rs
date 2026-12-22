@@ -840,6 +840,12 @@ pub unsafe extern "system" fn MmFreeLoaderBlock(loader_block: PLOADER_PARAMETER_
         next_md = (*md_block).ListEntry.Flink;
     }
 
+    // Before the pages go: the loop below clears an entry without telling its page table.
+    #[cfg(target_arch = "aarch64")]
+    MiUnmapLowGuardArm64();
+    #[cfg(target_arch = "aarch64")]
+    MiUnmapLoaderIdentityRamArm64();
+
     old_irql = MiAcquirePfnLock();
 
     loader_pages = 0;
@@ -872,11 +878,6 @@ pub unsafe extern "system" fn MmFreeLoaderBlock(loader_block: PLOADER_PARAMETER_
     KeFlushCurrentTb();
 
     ExFreePoolWithTag(buffer as PVOID, TAG_MM);
-
-    #[cfg(target_arch = "aarch64")]
-    MiUnmapLowGuardArm64();
-    #[cfg(target_arch = "aarch64")]
-    MiUnmapLoaderIdentityRamArm64();
 }
 
 /// Unmap FreeLDR's identity mappings (VA == PA) of physical RAM from the user half, which
@@ -890,62 +891,22 @@ pub unsafe extern "system" fn MmFreeLoaderBlock(loader_block: PLOADER_PARAMETER_
 /// level), and only over RAM runs: device ranges such as the PL011 keep theirs.
 #[cfg(target_arch = "aarch64")]
 unsafe fn MiUnmapLoaderIdentityRamArm64() {
-    const NOT_LARGE_PAGE: ULONG_PTR = 1 << 1; // bits[1:0] 0b11 table/page, 0b01 block
-    const OUTPUT_ADDRESS: ULONG_PTR = 0x0000_FFFF_FFFF_F000;
-    const GB: ULONG_PTR = 1 << 30;
-    const MB2: ULONG_PTR = 1 << 21;
     let mut cleared: u32 = 0;
     let block = MmPhysicalMemoryBlock;
     if block.is_null() {
         return;
     }
+    let process = ntkrnl_sys::ps::PsGetCurrentProcess().cast();
+    let thread = PsGetCurrentThread().cast();
+    ntkrnl_sys::inline::mm::MiLockProcessWorkingSet(process, thread);
     for i in 0..(*block).NumberOfRuns {
         let run = (*block).Run.as_ptr().add(i as usize);
-        let mut va = ((*run).BasePage as ULONG_PTR) << PAGE_SHIFT;
+        let va = ((*run).BasePage as ULONG_PTR) << PAGE_SHIFT;
         let end = va + (((*run).PageCount as ULONG_PTR) << PAGE_SHIFT);
-        while va < end && va < MmSystemRangeStart as ULONG_PTR {
-            let pxe = MiAddressToPxe(va as PVOID);
-            if !(*pxe).valid() {
-                va = (va | (512 * GB - 1)) + 1;
-                continue;
-            }
-            let ppe = MiAddressToPpe(va as PVOID);
-            if !(*ppe).valid() {
-                va = (va | (GB - 1)) + 1;
-                continue;
-            }
-            if ((*ppe).Long & NOT_LARGE_PAGE) == 0 {
-                if ((*ppe).Long & OUTPUT_ADDRESS) == (va & !(GB - 1)) {
-                    (*ppe).Long = 0;
-                    cleared += 1;
-                }
-                va = (va | (GB - 1)) + 1;
-                continue;
-            }
-            let pde = MiAddressToPde(va as PVOID);
-            if !(*pde).valid() {
-                va = (va | (MB2 - 1)) + 1;
-                continue;
-            }
-            if ((*pde).Long & NOT_LARGE_PAGE) == 0 {
-                if ((*pde).Long & OUTPUT_ADDRESS) == (va & !(MB2 - 1)) {
-                    (*pde).Long = 0;
-                    cleared += 1;
-                }
-                va = (va | (MB2 - 1)) + 1;
-                continue;
-            }
-            let pte = MiAddressToPte(va as PVOID);
-            if (*pte).valid() && ((*pte).Long & OUTPUT_ADDRESS) == (va & !(PAGE_SIZE as ULONG_PTR - 1)) {
-                (*pte).Long = 0;
-                cleared += 1;
-            }
-            va += PAGE_SIZE as ULONG_PTR;
-        }
+        let end = end.min(MmSystemRangeStart as ULONG_PTR);
+        cleared += crate::arm64::page::MiPurgeStaleUserPtes(va, end, true);
     }
-    if cleared != 0 {
-        KeFlushEntireTb(1, 1);
-    }
+    ntkrnl_sys::inline::mm::MiUnlockProcessWorkingSet(process, thread);
     ntkrnl_sys::driver_ddk::DbgPrint(
         b"[MM] arm64: %u loader identity mappings of RAM removed from the user half\n\0".as_ptr() as *const i8,
         cleared,
@@ -954,45 +915,20 @@ unsafe fn MiUnmapLoaderIdentityRamArm64() {
 
 /// Unmap VA 0-64K, which FreeLDR identity-mapped (VA == PA) and nothing ever
 /// tore down, so a NULL dereference read physical page 0 instead of faulting.
-/// Runs once the loader's memory is released: the kernel no longer needs the
+/// Runs just before the loader's memory is released: the kernel no longer needs the
 /// loader's identity mappings then. Only the guard region goes; higher identity
-/// entries (the PL011 at 0x09000000) still have users, and the lazy cleanup in
-/// NtAllocateVirtualMemory handles user allocations that land on the rest.
+/// entries (the PL011 at 0x09000000) may still have users, and MiPurgeStaleUserPtes
+/// clears the rest as reservations land on them.
 /// AP bring-up does not touch PA 0 either: it starts cores with PSCI CPU_ON on
 /// a private identity map (hal mpboot.rs), not through the Pi 4's spin table.
 #[cfg(target_arch = "aarch64")]
 unsafe fn MiUnmapLowGuardArm64() {
     const GUARD_END: ULONG_PTR = 0x10000;
-    // Descriptor bits[1:0]: 0b11 = table/page, 0b01 = 2 MB block (see virtual.rs).
-    const NOT_LARGE_PAGE: ULONG_PTR = 1 << 1;
-    let mut cleared: u32 = 0;
-    let mut va: ULONG_PTR = 0;
-    while va < GUARD_END {
-        let pxe = MiAddressToPxe(va as PVOID);
-        let ppe = MiAddressToPpe(va as PVOID);
-        let pde = MiAddressToPde(va as PVOID);
-        if !((*pxe).valid() && (*ppe).valid() && (*pde).valid()) {
-            break; // nothing mapped below this PDE
-        }
-        if ((*pde).Long & NOT_LARGE_PAGE) == 0 {
-            // A 2 MB block also covers live mappings above the guard; leave it
-            // and say so rather than drop them.
-            ntkrnl_sys::driver_ddk::DbgPrint(
-                b"[MM] arm64: VA 0 is inside a 2MB block (PDE %p); low guard left mapped\n\0".as_ptr() as *const i8,
-                (*pde).Long as PVOID,
-            );
-            return;
-        }
-        let pte = MiAddressToPte(va as PVOID);
-        if (*pte).valid() {
-            (*pte).Long = 0;
-            cleared += 1;
-        }
-        va += PAGE_SIZE as ULONG_PTR;
-    }
-    if cleared != 0 {
-        KeFlushEntireTb(1, 1);
-    }
+    let process = ntkrnl_sys::ps::PsGetCurrentProcess().cast();
+    let thread = PsGetCurrentThread().cast();
+    ntkrnl_sys::inline::mm::MiLockProcessWorkingSet(process, thread);
+    let cleared = crate::arm64::page::MiPurgeStaleUserPtes(0, GUARD_END, true);
+    ntkrnl_sys::inline::mm::MiUnlockProcessWorkingSet(process, thread);
     ntkrnl_sys::driver_ddk::DbgPrint(
         b"[MM] arm64: low guard VA 0-64K unmapped (%u identity pages cleared); MmIsAddressValid(0x10)=%u\n\0".as_ptr() as *const i8,
         cleared,

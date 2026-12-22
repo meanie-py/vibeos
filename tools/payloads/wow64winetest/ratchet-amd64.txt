@@ -7,30 +7,31 @@
 # smoke:amd64's ladder (tools/conformance-baseline/amd64/wow64-winetest.txt).
 #
 # `crash` rows: subtests that die before printing their summary. Any other subtest that does so
-# fails the payload (payload.rs, grade_crashes). Remove a row when its subtest finishes. These
-# eight died in 20261221-080241-aX2uld and again in -174900-n5Aoet and -180739-Yet0Sh; what is
-# known of each: docs/product/vibeos-roadmap.md, "Eight 32-bit winetest subtests die".
-crash msrle32_winetest.exe msrle
+# fails the payload (payload.rs, grade_crashes). Remove a row when its subtest finishes. This
+# one died in 20261221-080241-aX2uld and in every run since; what is known of it:
+# docs/product/vibeos-roadmap.md, "One 32-bit winetest subtest dies".
+#
+# 2026-12-22, 20261222-073133-ZhlLvS, with SysWOW64 carrying the whole 32-bit user mode: inetmib1
+# and oledlg `main` join (their DLLs were missing). shcore leaves: it used to exit 0 by running
+# no test, and now runs 226 with 4 failures, as natively. wmiutils `path` leaves too: it exits 0
+# with 0 tests run (its COM class has no 32-bit registration), so its PASS proves nothing.
 crash mstask_winetest.exe task_scheduler
-crash msxml3_winetest.exe domdoc
-crash msxml3_winetest.exe httpreq
-crash msxml3_winetest.exe schema
-crash msxml3_winetest.exe xmldoc
-crash oledlg_winetest.exe main
-crash user32_winetest.exe input
 result activeds_winetest.exe activeds
 result credui_winetest.exe credui
 result hlink_winetest.exe browse_ctx
+result inetmib1_winetest.exe main
 result jsproxy_winetest.exe jsproxy
+result msrle32_winetest.exe msrle
 result msxml3_winetest.exe xmlparser
 result msxml3_winetest.exe xmlview
 result ntdsapi_winetest.exe ntdsapi
+result oledlg_winetest.exe main
 result pdh_winetest.exe pdh
-result shcore_winetest.exe shcore
 result sxs_winetest.exe name
 result sxs_winetest.exe sxs
 result twain_32_winetest.exe dsm
 result user32_winetest.exe broadcast
+result user32_winetest.exe clipboard
 result user32_winetest.exe combo
 result user32_winetest.exe edit
 result user32_winetest.exe generated
@@ -38,6 +39,5 @@ result user32_winetest.exe resource
 result user32_winetest.exe static
 result user32_winetest.exe uitools
 result user32_winetest.exe wsprintf
-result wmiutils_winetest.exe path
 result wtsapi32_winetest.exe wtsapi
 result xinput1_3_winetest.exe xinput

@@ -33,7 +33,7 @@ extern "C" {
 // CMP_ASSERT_HASH_ENTRY_LOCK is a debug-only macro (ASSERT) in
 // ntoskrnl/include/internal/cm_x.h — translate to a no-op in release builds.
 #[inline(always)]
-unsafe fn CMP_ASSERT_HASH_ENTRY_LOCK(_k: u32) {}
+fn CMP_ASSERT_HASH_ENTRY_LOCK(_k: u32) {}
 
 // CmpGetAllocPageFromKcb / CmpGetAllocPageFromDelayAlloc — page-aligned
 // down-cast of the input pointer (cm_x.h).
