@@ -1,0 +1,23 @@
+# ideprobe — a SATA disk behind uniata: does data survive the trip in both directions?
+#   tools/payloads/ideprobe/build.sh <arch>
+#   VIBEOS_PAYLOAD=ideprobe ./vibeos-cli build --arch <arch>
+#   ./vibeos-cli smoke --arch <arch> --payload ideprobe
+# uniata masters the bus, so scsiport maps every transfer with IoMapTransfer, called by its
+# exported name. On arm64 that export returned address 0 until 2026-12-22.
+name: ideprobe
+description: raw reads and writes on a SATA disk through uniata and scsiport
+
+build_hint: "tools/payloads/ideprobe/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/ideprobe/ideprobe-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/ideprobe.exe
+
+test:
+  launch_marker: "[IDEPROBE] done"
+  pass_marker: "[IDEPROBE] done VERDICT=PASS"
+  launch_drain_secs: 300
+  # build.sh makes the disk; snapshot=on keeps it as made. A fixed high slot, because an
+  # auto-assigned one moves arm64's boot disk and UEFI then finds nothing to boot.
+  qemu_extra_args: "-drive if=none,id=idedisk,format=raw,snapshot=on,file=tools/payloads/ideprobe/disk.img -device ich9-ahci,id=ideprobe,addr=0x10 -device ide-hd,bus=ideprobe.0,drive=idedisk"
