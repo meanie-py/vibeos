@@ -223,8 +223,11 @@ bash ../tools/canon-run.sh cmake .          # Re-configure (from any build-*/ di
   unchanged cell restores its `.exe` and depfile in about 0.1 s instead of running cargo.
   Each cell prints one stderr line: `cell-cache: <cell>.exe hit <key> (Ns)`, `miss,
   recorded`, `miss, not recorded: <why>`, `miss (failed)` or `bypass: <why>`. The cache is
-  shared by every worktree at `$VIBEOS_ARTIFACT_STORE_ROOT/cells-v1` (default
-  `~/vibeos-artifact-store/cells-v1`), capped by `VIBEOS_CELL_CACHE_MAX_GIB` (default 40).
+  shared by every worktree at `$VIBEOS_ARTIFACT_STORE_ROOT/cells-v2` (default
+  `~/vibeos-artifact-store/cells-v2`), capped by `VIBEOS_CELL_CACHE_MAX_GIB` (default 40).
+  A hit and a recording name their entry and the worktree and commit that built it; the
+  entry's `by-<inputs>` file holds the same. `cells-v1` is retired (2026-12-21: seeded trees
+  could have recorded old code there) and goes once no lane's tools read it.
   `VIBEOS_CELL_CACHE=0` turns it off, and `VIBEOS_EMIT_LLVM_IR`, `VIBEOS_LINK_MAP`,
   `VIBEOS_LINK_TRACE` and `VIBEOS_ARTIFACT_VERIFY_NONCE` bypass it. A restored `.exe` has a
   `<exe>.cell-cache` marker beside it. Known gap: when the harness binary isn't current the

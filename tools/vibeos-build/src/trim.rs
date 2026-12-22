@@ -252,7 +252,7 @@ pub fn size(path: &Path) -> io::Result<u64> {
         match fs::symlink_metadata(p) {
             Ok(m) => total += m.blocks() * 512,
             Err(e) if not_found(&e) => {}
-            Err(e) => return Err(e),
+            Err(e) => return Err(at(p)(e)),
         }
         Ok(())
     })?;
@@ -261,12 +261,12 @@ pub fn size(path: &Path) -> io::Result<u64> {
 /// Newest lstat mtime of a path and everything below it. Missing `path` is an error (the
 /// caller treats a vanished candidate as not idle); a vanished descendant is skipped.
 fn newest_mtime(path: &Path) -> io::Result<f64> {
-    let mut best = mtime(&fs::symlink_metadata(path)?);
+    let mut best = mtime(&fs::symlink_metadata(path).map_err(at(path))?);
     each_below(path, &mut |p| {
         match fs::symlink_metadata(p) {
             Ok(m) => best = best.max(mtime(&m)),
             Err(e) if not_found(&e) => {}
-            Err(e) => return Err(e),
+            Err(e) => return Err(at(p)(e)),
         }
         Ok(())
     })?;
@@ -276,7 +276,7 @@ fn newest_mtime(path: &Path) -> io::Result<f64> {
 /// first such entry: a cache in use answers after a handful of stats instead of walking
 /// all of its (up to ~10^6) records.
 fn touched_since(path: &Path, cutoff: f64) -> io::Result<bool> {
-    if mtime(&fs::symlink_metadata(path)?) >= cutoff {
+    if mtime(&fs::symlink_metadata(path).map_err(at(path))?) >= cutoff {
         return Ok(true);
     }
     const FOUND: &str = "touched_since: found";
@@ -412,7 +412,8 @@ pub fn unit_identity(fp_dir: &Path) -> Option<String> {
 /// that are older than the idle window.
 pub fn superseded_hashes(profile: &Path, now: f64, idle: f64) -> Result<BTreeSet<String>> {
     let mut groups: BTreeMap<String, Vec<(f64, String)>> = BTreeMap::new();
-    for e in fs::read_dir(profile.join(".fingerprint"))?.flatten() {
+    let units = profile.join(".fingerprint");
+    for e in fs::read_dir(&units).map_err(at(&units))?.flatten() {
         let fp = e.path();
         let n = name_of(&fp);
         let Some(m) = HASH.captures(&n) else { continue };
@@ -454,8 +455,13 @@ fn profile_dirs(target_root: &Path) -> Vec<PathBuf> {
     });
     out
 }
+/// An I/O error that says which path it is about: a bare "No such file or directory" stopped a
+/// whole fleet trim and named nothing (2026-12-21).
+fn at(path: &Path) -> impl Fn(io::Error) -> io::Error + '_ {
+    move |e| io::Error::new(e.kind(), format!("{}: {e}", path.display()))
+}
 fn sorted_entries(dir: &Path) -> Result<Vec<PathBuf>> {
-    let mut v: Vec<PathBuf> = fs::read_dir(dir)?.flatten().map(|e| e.path()).collect();
+    let mut v: Vec<PathBuf> = fs::read_dir(dir).map_err(at(dir))?.flatten().map(|e| e.path()).collect();
     v.sort();
     Ok(v)
 }
@@ -1445,6 +1451,13 @@ mod tests {
     fn a_short_disk_shortens_the_idle_window() {
         assert_eq!(default_idle_hours(PRESSURE_FREE), 24.0);
         assert_eq!(default_idle_hours(PRESSURE_FREE - 1), 3.0);
+    }
+
+    #[test]
+    fn a_planning_error_names_its_path() {
+        let t = tempfile::tempdir().unwrap();
+        let e = superseded_hashes(&t.path().join("release"), now(), 1.0).unwrap_err();
+        assert!(e.to_string().contains("release/.fingerprint"), "{e}");
     }
 
     #[test]

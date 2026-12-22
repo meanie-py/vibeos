@@ -2,6 +2,25 @@
 
 The closed half of the "Known bugs & flakes (live registry)" in [`vibeos-roadmap.md`](vibeos-roadmap.md). Entries were moved here **verbatim** on 2026-12-10 (docs audit) when their headline said FIXED / RESOLVED / DONE / CLOSED / RETRACTED, in their original registry order (roughly newest first). Entries the audit found fixed-but-unmarked carry a trailing "Closed by <commit> (verified 2026-12-10)" line. Nothing here is a work item; if one regresses, re-open it by moving it back to the live registry. Line numbers and "entry below/above" references inside the text refer to the old combined file.
 
+- **StgCreateDocfile cannot create a docfile on i386 (RETRACTED 2026-12-21, not a bug;
+  filed 2026-12-20, owner: rustconv-speedrun).**
+  `StgCreateDocfile(C:\TEMP\x.msi, STGM_CREATE|STGM_READWRITE|STGM_SHARE_EXCLUSIVE|STGM_TRANSACTED)`
+  returns 0x80030008 (STG_E_INSUFFICIENTMEMORY) on the scratch FAT disk, where plain file
+  writes work (vaentry's `_sopen`). So `MsiOpenDatabaseW(.., MSIDBOPEN_CREATE)` fails with 1627,
+  and nothing that builds an .msi or a compound file from scratch works. Seen in payload `vashim`,
+  i386 `20261220-211622-TPbvOS`; amd64/arm64 not yet run. The named-file branch of
+  `StgCreateDocfile` (ole32-rust `ring/storage32.rs` ~7701) returns that code only from
+  `Storage_Construct` or what it calls; the C-literal `0x80030008` in `StorageBaseImpl_CreateStream`
+  (~2430, StgStreamImpl_Construct returning NULL) is the first suspect.
+  **Owner:** rustconv-speedrun. **Plan:** this entry. **Next:** a TRACE build of the create path to
+  name the failing step. **Done when:** vashim's msi check runs (no SKIP line) on all three arches.
+  **Closed:** the environment, not ole32. A transacted docfile also makes an unnamed scratch docfile
+  in `GetTempPath()`, and on x86 boots `%TEMP%` is on the read-only live CD, so that create fails and
+  ole32 returns 0x80030008, as Wine's C does. The named file's own disk never mattered. With
+  `TMP`/`TEMP` pointed at the scratch FAT disk, vashim passes 19/19, msi's three checks included, on
+  i386 `20261221-175558-RMcGWM` and amd64 `20261221-191326-N5IONg`. arm64, whose `%TEMP%` is a
+  writable ramdisk, passes too (`20261221-182159-QWqgnb`).
+  A test that needs a transacted docfile or an .msi on x86 must set `TMP`/`TEMP` itself.
 - **RETRACTED 2026-12-21: "Anonymous pipe gives no EOF after a CREATE_NO_WINDOW child exits" was
   never a bug (msvcrt-homebrew).** Filed from `/tmp/vibeos-cli/20261221-093911-grovRx-smoke-i386`
   on the strength of its top-level `serial.log`, which showed cmd.exe exit and then nothing more

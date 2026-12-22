@@ -6,6 +6,7 @@ import fcntl
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -88,6 +89,25 @@ def lint_store() -> Path | None:
     return Path(home) / ".cache/vibeos/lint-bin" if home else None
 
 
+def drop_own_fingerprints(target_dir: Path) -> None:
+    """Make cargo rebuild our own crates whatever their dates (cli_check.rs
+    drop_own_fingerprints has the incident)."""
+    for crate in ("vibeos-lint", "vibeos-codegen", "vibeos-build"):
+        for entry in (target_dir / "release/.fingerprint").glob(f"{crate}-*"):
+            shutil.rmtree(entry)
+
+
+def require_source_key(binary: Path, key: str, what: str) -> None:
+    """Fail unless `binary` was built from the sources `key` names (cli_check.rs)."""
+    cp = subprocess.run([str(binary), "--source-key"], capture_output=True, text=True)
+    said = cp.stdout.strip()
+    if cp.returncode or said != key:
+        raise RuntimeError(
+            f"vibeos-lint: {what} was not built from these sources "
+            f"(key {key}, it says {said or 'nothing'})"
+        )
+
+
 def store_fetch(store: Path, key: str, target: Path) -> bool:
     """Copy the stored binary for `key` to `target` (cli_check.rs lint_store_fetch)."""
     entry = store / key
@@ -104,6 +124,7 @@ def store_fetch(store: Path, key: str, target: Path) -> bool:
     try:
         temporary.write_bytes(data)
         temporary.chmod(0o755)
+        require_source_key(temporary, key, f"store entry {entry} (delete it)")
         temporary.replace(target)
     finally:
         temporary.unlink(missing_ok=True)
@@ -135,6 +156,20 @@ def store_publish(store: Path, key: str, built: Path) -> None:
             staging.rmdir()
 
 
+def record_build(store: Path, key: str, repo: Path, started: float) -> None:
+    """One line per compile (cli_check.rs record_lint_build)."""
+    row = {
+        "key": key,
+        "repo": str(repo),
+        "started_s": int(started),
+        "seconds_with_queue": int(time.time() - started),
+        "door": "python",
+    }
+    store.mkdir(parents=True, exist_ok=True)
+    with (store / ".builds.jsonl").open("a") as log:
+        log.write(json.dumps(row) + "\n")
+
+
 def ensure(repo: Path) -> Path:
     source = repo / "tools/vibeos-lint"
     codegen = repo / "tools/vibeos-codegen"
@@ -150,6 +185,7 @@ def ensure(repo: Path) -> Path:
             build_library / "Cargo.toml",
             build_library / "Cargo.lock",
             repo / "tools/host-jobs/src/build_policy.rs",
+            repo / "tools/gate-arches.txt",
             *sorted(source_files(build_library / "src", "*")),
             *sorted(source_files(codegen / "src", "*")),
             repo / "rust-toolchain.toml",
@@ -187,11 +223,15 @@ def ensure(repo: Path) -> Path:
                 "RUSTC_BOOTSTRAP",
             }
         }
+        env["VIBEOS_SOURCE_KEY"] = key
         build = target.parent / "target"
+        drop_own_fingerprints(build)
         cmd = [
             str(hostjobs.ensure(repo)),
             "--kind",
             "lint",
+            "--cpus",
+            "2-4",
             "--",
             "cargo",
             "build",
@@ -199,12 +239,13 @@ def ensure(repo: Path) -> Path:
             "--locked",
             "--release",
             "--jobs",
-            "1",
+            "@HOST_JOB_CPUS@",
             "--manifest-path",
             str(source / "Cargo.toml"),
             "--target-dir",
             str(build),
         ]
+        started = time.time()
         cp = subprocess.run(cmd, cwd=repo, env=env, capture_output=True, text=True)
         artifact = build / "release/vibeos-lint"
         if cp.returncode or not artifact.is_file():
@@ -213,6 +254,7 @@ def ensure(repo: Path) -> Path:
             raise RuntimeError(
                 "vibeos-lint sources changed during bootstrap; rerun after edits finish"
             )
+        require_source_key(artifact, key, "the binary cargo just built")
         temporary = target.with_suffix(f".{os.getpid()}.tmp")
         try:
             temporary.write_bytes(artifact.read_bytes())
@@ -222,6 +264,7 @@ def ensure(repo: Path) -> Path:
         finally:
             temporary.unlink(missing_ok=True)
         if store is not None:
+            record_build(store, key, repo, started)
             store_publish(store, key, target)
     return target
 

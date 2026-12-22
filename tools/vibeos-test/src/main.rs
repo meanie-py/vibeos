@@ -89,6 +89,12 @@ fn run() -> Result<u8> {
                         .ok_or("--diagnostic-worker requires operation")?,
                 )
             }
+            // The source key tools/test-infra built this from, so it can refuse a binary that
+            // came from other sources.
+            "--source-key" => {
+                println!("{}", option_env!("VIBEOS_SOURCE_KEY").unwrap_or("none"));
+                return Ok(0);
+            }
             "--help" | "-h" => {
                 println!("Usage: tools/test-infra [--root DIR] [--client-pid PID] --api-json|--api-jsonl|--resource-jsonl\n       tools/test-infra [--root DIR] cli VIBEOS-CLI-ARGS...  (the native vibeos-cli commands)");
                 return Ok(0);

@@ -1584,6 +1584,9 @@ unsafe extern "C" fn Wow64pCopyEnvironment32(Upp32: *mut WOW64_RTL_USER_PROCESS_
     );
 }
 
+/// MAX_PATH WCHARs, the room RtlCreateProcessParameters gives CurrentDirectory.
+const CURDIR_BUFFER_BYTES: USHORT = 260 * 2;
+
 unsafe extern "C" fn Wow64pBuildProcessParams32(mut Peb32: ULONG_PTR) {
     let mut Peb64: PBYTE = (NtCurrentTeb() as PBYTE).offset(0 as isize);
     let mut Upp64: PBYTE = core::ptr::null_mut::<BYTE>();
@@ -1647,6 +1650,17 @@ unsafe extern "C" fn Wow64pBuildProcessParams32(mut Peb32: ULONG_PTR) {
         Upp64.offset(UPP64_CURDIR_OFF as isize),
         core::ptr::addr_of_mut!(Arena),
     );
+    /* This one string is a buffer, not a copy: the guest's RtlSetCurrentDirectory_U writes
+     * the new directory into it and refuses a path longer than MaximumLength. Sized to the
+     * starting directory, every chdir to a longer path failed. RtlCreateProcessParameters
+     * reserves MAX_PATH characters; so does this. */
+    if (*Upp32).CurrentDirectoryPath.Buffer != 0
+        && (*Upp32).CurrentDirectoryPath.MaximumLength < CURDIR_BUFFER_BYTES
+    {
+        Arena = ((*Upp32).CurrentDirectoryPath.Buffer as ULONG_PTR as PBYTE)
+            .add(CURDIR_BUFFER_BYTES as usize);
+        (*Upp32).CurrentDirectoryPath.MaximumLength = CURDIR_BUFFER_BYTES;
+    }
     (*Upp32).CurrentDirectoryHandle =
         *(Upp64.offset(UPP64_CURDIRHANDLE_OFF as isize) as *mut ULONGLONG) as ULONG;
     Wow64pCopyUstr32(
