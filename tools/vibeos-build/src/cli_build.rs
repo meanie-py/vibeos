@@ -246,6 +246,38 @@ impl Build<'_> {
         self.command(cmd, stage, timeout, true)
     }
 }
+impl Build<'_> {
+    /// Size the disk hold from what ninja is about to run, before it writes anything. A dry run
+    /// plans every step a restat might still spare, so it counts high, not low. Like the
+    /// noop-check below it reads a manifest without the regenerate edge, or `-n` would stop
+    /// there. Without a count the build holds the whole budget.
+    fn size_disk_hold(&mut self, targets: &[String]) -> Result<()> {
+        let copy = self.dir.join("CMakeFiles/disk-plan.ninja");
+        let stripped = std::fs::read_to_string(self.dir.join("build.ninja"))
+            .ok()
+            .and_then(|text| crate::build_policy::without_regen_edge(&text));
+        let mut steps = None;
+        if let Some(text) = stripped {
+            std::fs::write(&copy, text)?;
+            let mut dry: Vec<String> =
+                ["ninja", "-f", "CMakeFiles/disk-plan.ninja", "-n"].map(str::to_owned).into();
+            dry.extend(targets.iter().cloned());
+            let cp = self.command(dry, "disk-plan", 900, true);
+            let _ = std::fs::remove_file(&copy);
+            let cp = cp?;
+            let out = s(&cp, "stdout", "");
+            if cp["returncode"] == 0 {
+                steps = if out.lines().any(|l| l.trim_end() == "ninja: no work to do.") {
+                    Some(0)
+                } else {
+                    crate::diskspace::ninja_progress(out).map(|(_, total)| total)
+                };
+            }
+        }
+        self.host.call("build_reservation_size", json!({"steps": steps}))?;
+        Ok(())
+    }
+}
 /// Whether the main targets need a second ninja after the optional passes. Skipping takes
 /// positive evidence: every optional pass said it had no work. Not .ninja_log mtimes: an
 /// edge that ran and left an old mtime on its output logs that old mtime, and an unreadable
@@ -522,6 +554,7 @@ pub fn locked(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         return b.finish();
     }
     if usermode {
+        b.size_disk_hold(&[USERMODE_TARGET.into()])?;
         let cp = b.ninja(vec![USERMODE_TARGET.into()], "ninja-usermode", timeout, false)?;
         if cp["returncode"] != 0 {
             b.fail_command("ninja-usermode", &cp, "")?;
@@ -617,6 +650,7 @@ pub fn locked(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     }
     let mut full_targets = targets.clone();
     full_targets.extend(cohab.clone());
+    b.size_disk_hold(&full_targets)?;
     let cp = b.ninja(full_targets.clone(), "ninja", timeout, true)?;
     if cp["returncode"] != 0 {
         b.fail_command("ninja", &cp, "")?;

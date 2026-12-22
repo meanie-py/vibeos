@@ -991,21 +991,34 @@ Not covered: a body that does only part of the work, and calls the Rust dropped.
 
 All 17 functions are written; the last was `MiFindInitializationCode` (2026-12-22).
 
-**arm64 features never written.** Not lost in translation: the arm64 C was a stub as well, and the x86 C
-does the work. First, `KiSaveProcessorControlState` and `KiRestoreProcessorControlState`: system
-registers for a crash dump and the debugger. Then:
+`scan_empty_export` now fails `check` on a new exported function that does nothing and gives no
+`EMPTY-BY-DESIGN: <reason>`. It does not see a body that only logs or returns a constant, and the empty
+exports already in the tree are its baseline, grouped by why each is empty. A script matched those 715
+by name against the C: 550 are empty or `UNIMPLEMENTED` there too (a random 20 checked by hand, all right)
+and 48 have no C function of that name. Of the rows whose C has a body, these are left:
 
-- Kernel debugger: `KxSwitchKdProcessor`, `KdpAllowDisable`, `KdpGetStateChange`, `KdpSetContextState`,
-  `KdbInitialize`, `KdbGetHistoryEntry`, `KdbpGetHexNumber`, `KdbSymPrintAddress`.
-- Profiling: `HalStartProfileInterrupt`, `HalStopProfileInterrupt`, `HalSetProfileInterval`.
+- `classpnp` and `cdrom` never free a sense buffer the port driver allocated (`PORT_ALLOCATED_SENSE` and
+  `FREE_PORT_ALLOCATED_SENSE_BUFFER`, with their `_EX` forms). No port driver in the tree allocates one.
+  `classpnp`'s `SrbSetSenseInfoBuffer` and its length twin must first handle extended requests, which they ignore.
+- `RtlCheckForOrphanedCriticalSections` (rtl-sync): off by default in the C, and no caller found.
+
+**arm64 features never written.** Not lost in translation: the arm64 C was a stub as well, and the x86 C
+does the work. (`KiSaveProcessorControlState` and its Restore are written, tested in QEMU, and untested on a
+real Pi.)
+
+- WinDbg, once there is an arm64 setup to test it with: `KxSwitchKdProcessor`, `KdpAllowDisable`,
+  `KdpGetStateChange`, `KdpSetContextState`.
+- Built-in debugger: `KdbInitialize`, `KdbGetHistoryEntry`, `KdbpGetHexNumber`, `KdbSymPrintAddress`.
+  This is a port, not a hookup: `kdbg-rust` (about 13,000 lines) is compiled for x86 only and has
+  83 references to x86 registers.
+- Profiling is written (`hal-rust` arm64 `profile.rs`, graded by `tools/payloads/profprobe`). amd64's is not:
+  its start and stop are empty because the APIC timer is the clock there, so `NtStartProfile` counts nothing.
 - Other: `HalDisplayString`, `HalReportResourceUsage`, `HalCalibratePerformanceCounter`,
-  `HalAllocateCrashDumpRegisters`, `HalGetEnvironmentVariable`, `HalSetEnvironmentVariable`,
-  `KeRaiseUserException`, `KeSetDmaIoCoherency`.
+  `HalAllocateCrashDumpRegisters`, `HalGetEnvironmentVariable`, `HalSetEnvironmentVariable`.
 - Probably nothing to do (x86 hardware, or the constant is right; not checked further):
-  `HalAdjustResourceList`, `HalAllProcessorsStarted`, `HalAllocateAdapterChannel`,
-  `HalClearSoftwareInterrupt`, `HalFlushCommonBuffer`, `HalMakeBeep`, `HalReadDmaCounter`,
-  `HalSystemVectorDispatchEntry`, `IoFlushAdapterBuffers`, `IoFreeAdapterChannel`, `IoFreeMapRegisters`,
-  `KeStartAllProcessors`, `KiInitMachineDependent`, `NtSetLdtEntries`.
+  `HalAdjustResourceList`, `HalAllProcessorsStarted`, `HalClearSoftwareInterrupt`, `HalFlushCommonBuffer`,
+  `HalMakeBeep`, `HalReadDmaCounter`, `HalSystemVectorDispatchEntry`, `KeStartAllProcessors`,
+  `KeSetDmaIoCoherency`, `KiInitMachineDependent`, `NtSetLdtEntries`.
 
 Look suspicious, but the C is empty or a stub too: `MmpCloseSection`, `EngUnmapFontFileFD`,
 `IntDestroyPrimarySurface`, `STROBJ_vEnumStart`; `HalSendNMI` is the uniprocessor arm.
@@ -1532,6 +1545,11 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   **Fix:** the guestfwd chardevs carry `reconnect-ms=500` (`vibeos-test/src/vm.rs`,
   `guestfwd_chardev`). Tried on the Windows QEMU 11.1.0 against a server that drops the first
   connection: it never came back without the option, and did with it.
+  That alone let a second case through: with the option QEMU connects in the background, and in
+  `20261222-113320-tmU141` (logs in the same folder) all three connections took 31.6 s. The guest
+  had sent its one-shot probes by then, and QEMU drops data for a socket that is not connected. So
+  the harness starts QEMU paused and lets the guest run once every echo server has its connection
+  (`Vm::release_guest`, 90 s at most).
   **Owner:** fex. **Plan:** this entry. **Next:** watch the gates: a rescued run says
   `guestfwd gfN: rescued by reconnect` in its summary.json (the smoke's `net` stage, the gate's
   `smoke:net`). **Done when:** 50 net runs in a row pass.
