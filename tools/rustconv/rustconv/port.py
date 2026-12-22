@@ -6490,6 +6490,54 @@ def _strip_rust_comments(text: str) -> str:
     return re.sub(r"/\*.*?\*/|//[^\n]*", "", text, flags=re.S)
 
 
+_ATTR_LINES_ABOVE = re.compile(r"(?:^[ \t]*#\[[^\n]*\n)+\Z", re.M)
+_GATED_ARM = re.compile(
+    r"^[ \t]*#\[cfg\(any\(\)\)\][^\n]*\n(?:[ \t]*(?://|#\[)[^\n]*\n)*[ \t]*"
+    r"(?P<names>[A-Za-z_]\w*(?:[ \t]*\|[ \t]*[A-Za-z_]\w*)*)[ \t]*=>",
+    re.M,
+)
+
+
+def _refuse_gated_live_arms(path: Path, c_file: Path) -> None:
+    """Stop on a `#[cfg(any())]` match arm whose case the C compiles.
+
+    mstask shipped `#[cfg(any())] DLL_PROCESS_ATTACH => ..`: hInst was never set and the task
+    scheduler class never registered. vibeos-lint's scan_dead_gate_vs_c holds the whole tree
+    to this; here it stops before the module is flipped. A name that also has an ungated arm
+    is the dead half of an `#ifdef` pair."""
+    text = path.read_text()
+    if "#[cfg(any())]" not in text:
+        return
+    c_text = c_file.read_text(errors="replace")
+    dead = dead_regions.never_compiled_lines(c_text)
+    code = re.sub(
+        r"/\*.*?\*/|//[^\n]*", lambda m: "\n" * m.group(0).count("\n"), c_text, flags=re.S
+    )
+    live = {
+        name
+        for i, line in enumerate(code.split("\n"), 1)
+        if i not in dead
+        for name in re.findall(r"\bcase\s+\(?\s*(\w+)\s*\)?\s*:", line)
+    }
+    gated = [
+        (text.count("\n", 0, m.start("names")) + 1, n.strip())
+        for m in _GATED_ARM.finditer(text)
+        for n in m.group("names").split("|")
+    ]
+    kept = {
+        n.strip()
+        for m in _ARM_HEAD.finditer(_GATED_ARM.sub("", text))
+        for n in m.group(2).split("|")
+    }
+    bad = [f"{path.name}:{ln}: {n}" for ln, n in gated if n in live and n not in kept]
+    if bad:
+        raise PortError(
+            f"{path.stem}: #[cfg(any())] on match arm(s) whose case {c_file.name} compiles:\n  "
+            + "\n  ".join(bad)
+            + "\nfix: remove the gate; it belongs to a Wine-only case that is gone"
+        )
+
+
 def _drop_dead_arms(path: Path, c_file: Path) -> list[str]:
     """A `match` arm whose pattern names only constants the C spells in a DEAD region.
 
@@ -6525,7 +6573,9 @@ def _drop_dead_arms(path: Path, c_file: Path) -> list[str]:
         line_end = text.find("\n", end)
         if text[end : line_end if line_end >= 0 else len(text)].strip() == "":
             end = line_end + 1 if line_end >= 0 else len(text)
-        out.append(text[pos : m.start()])
+        # The arm's own attributes go with it. Left behind, `#[cfg(any())]` gates the NEXT arm:
+        # mstask's and inetcpl's DLL_WINE_PREATTACH sits right above DLL_PROCESS_ATTACH.
+        out.append(_ATTR_LINES_ABOVE.sub("", text[pos : m.start()]))
         pos = end
         dropped += hit
     if not dropped:
@@ -7063,7 +7113,7 @@ def _reactos_gates(path: Path) -> int:
     new, n0 = _RX_CONST.subn(lambda m: f"const {m.group(1)}: bool = true;", text)
     new, n1 = _RX_CFG_MACRO_NOT.subn("false", new)
     new, n2 = _RX_CFG_MACRO.subn("true", new)
-    new, n3 = _RX_CFG_ATTR_NOT.subn("#[cfg(any())]", new)
+    new, n3 = _RX_CFG_ATTR_NOT.subn("#[cfg(any())] /* C: #ifndef __REACTOS__ */", new)
     new, n4 = _RX_CFG_ATTR.subn("", new)
     truth = {"true": True, "false": False}
     if n0 or re.search(r"\bconst\s+REACTOS\s*:\s*bool\s*=\s*true", new):
@@ -7857,6 +7907,7 @@ def stage_integrate(stem: str) -> None:
                     f"integrate: {path.stem}: match arm(s) the C has only in a dead "
                     f"#if region dropped: {', '.join(dead_arms)}"
                 )
+            _refuse_gated_live_arms(path, c_file)
             # Anything else a dead region alone names is a statement, which is not safe to
             # drop by pattern -- so it is LOUD. inetcpl's security_on_destroy kept a
             # `#ifndef __REACTOS__` ImageList_Destroy: a double free of the list comctl32

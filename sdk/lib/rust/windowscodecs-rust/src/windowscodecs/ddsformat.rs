@@ -1930,7 +1930,7 @@ unsafe extern "C" fn DdsFrameDecode_CreateInstance(frame_decode: *mut *mut DdsFr
     (*result).ref_ = 1 as LONG;
 
     InitializeCriticalSection(core::ptr::addr_of_mut!((*result).lock));
-    #[cfg(any())]
+    #[cfg(any())] // C: #else of #ifdef __REACTOS__
     InitializeCriticalSectionEx(
         core::ptr::addr_of_mut!((*result).lock),
         0,
@@ -3026,7 +3026,7 @@ pub unsafe extern "C" fn DdsEncoder_CreateInstance(iid: *const IID, ppv: *mut *m
     (*This).uncommitted_frame = FALSE as BOOL;
     (*This).committed = FALSE as BOOL;
     InitializeCriticalSection(&raw mut (*This).lock);
-    #[cfg(any())]
+    #[cfg(any())] // C: #else of #ifdef __REACTOS__
     InitializeCriticalSectionEx(&raw mut (*This).lock, 0, RTL_CRITICAL_SECTION_FLAG_FORCE_DEBUG_INFO);
     (*(*This).lock.DebugInfo).__bindgen_anon_1.Spare[0 as usize] =
         concat!(file!(), ": DdsEncoder.lock").as_ptr() as DWORD_PTR;

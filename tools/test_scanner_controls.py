@@ -4066,6 +4066,12 @@ CONTROLS: list[Control] = [
         good={"sdk/lib/rust/x-rust/src/lib.rs": _PLACE_NULL_GOOD},
     ),
     Control(
+        name="scan_dead_gate_vs_c",
+        script="tools/vibeos-lint/src/rules/dead_gate_vs_c.rs",
+        bad={"sdk/lib/rust/x-rust/src/lib.rs": "#[cfg(any())]\nfn f() {}\n"},
+        good={"sdk/lib/rust/x-rust/src/lib.rs": "#[cfg(any())] // C: #if 0\nfn f() {}\n"},
+    ),
+    Control(
         name="scan_entry_point_cc",
         script="tools/vibeos-lint/src/rules/entry_point_cc.rs",
         bad={"bad.rs": _ENTRYCC_BAD},
