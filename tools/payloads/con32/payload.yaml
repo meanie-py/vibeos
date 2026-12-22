@@ -1,5 +1,6 @@
 # con32 — WoW64: a 32-bit process owns and uses a console (AllocConsole, mode, WriteConsole
 # through both the static buffer and a capture buffer with read-back, title round trip).
+# Also starts a 32-bit child with a 32000-character command line.
 # End-to-end check for wow64's generated CSR layout table (wow64-rust csr_layout.rs).
 #   tools/payloads/con32/build.sh i386
 #   ./vibeos-cli smoke --arch amd64 --payload con32

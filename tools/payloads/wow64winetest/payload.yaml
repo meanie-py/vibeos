@@ -79,6 +79,10 @@ binaries:
     dest: bin/mstask_winetest.exe
 
 test:
+  # Without this, winlogon's tour of stock i386 applets runs beside the suites: clipbrd reopens the
+  # clipboard after every change (`user32 edit` then pastes nothing), and the applets' windows
+  # take focus and CPU time.
+  quiet: true
   launch_marker: "[APITEST-SWEEP] done"
   launch_drain_secs: 3600
   launch_idle_secs: 600

@@ -54,7 +54,8 @@ fn main() {
     // i386 (x86) omits float — its no-SSE softfloat build takes the C residual
     // format_float.c/format_floatw.c from liblibcntpr.a instead.
     // i386: `ci` = the five `_CI*` thunks ntdll.spec exports (ci-thunks).
-    let cnt_feats: &[&str] = if arch == "x86" { &["ci"] } else { &["float"] };
+    // `win32-pow` = its `pow` export, Rust with Windows' contract (was math/i386/pow_asm.s).
+    let cnt_feats: &[&str] = if arch == "x86" { &["ci", "win32-pow"] } else { &["float"] };
 
     let stem = match arch.as_str() {
         "x86" => "i386",
@@ -131,10 +132,6 @@ fn main() {
             "sdk/lib/crt/math/i386/aullrem_asm.s",
             "sdk/lib/crt/math/i386/aullshr_asm.s",
             "sdk/lib/crt/math/i386/ftol_asm.s",
-            // x87 pow/fmod (ntdll exports pow): this cell's cnt-rust-lib is the builtin
-            // no-SSE i686 build, which leaves them to the asm (cnt-rust/src/cabi/math.rs).
-            "sdk/lib/crt/math/i386/pow_asm.s",
-            "sdk/lib/crt/math/i386/fmod_asm.s",
             "sdk/lib/crt/except/i386/chkstk_asm.s",
         ]
     } else {

@@ -1647,6 +1647,61 @@ static BOOL is_warp_device(ID3D11Device *device)
             || (adapter_desc.VendorId == 0x1414 && adapter_desc.DeviceId == 0x008c));
 }
 
+#ifdef __REACTOS__
+/* TRUE if OpenGL here is Mesa's softpipe, its reference rasterizer. wined3d reports an
+ * unknown GL vendor as a stock GeForce, so the adapter description cannot tell; ask GL. */
+static BOOL is_softpipe_renderer(void)
+{
+    static int softpipe = -1;
+    HGLRC (WINAPI *p_wglCreateContext)(HDC);
+    BOOL (WINAPI *p_wglMakeCurrent)(HDC, HGLRC);
+    BOOL (WINAPI *p_wglDeleteContext)(HGLRC);
+    HGLRC (WINAPI *p_wglGetCurrentContext)(void);
+    HDC (WINAPI *p_wglGetCurrentDC)(void);
+    const unsigned char *(WINAPI *p_glGetString)(unsigned int);
+    PIXELFORMATDESCRIPTOR pfd = {sizeof(pfd), 1, PFD_DRAW_TO_WINDOW | PFD_SUPPORT_OPENGL};
+    const char *renderer = NULL;
+    HGLRC ctx, prev_ctx;
+    HMODULE gl;
+    HDC dc, prev_dc;
+    HWND window;
+
+    if (softpipe != -1)
+        return softpipe;
+    softpipe = FALSE;
+    /* Already loaded if wined3d renders through GL; any other backend is not softpipe. */
+    if (!(gl = GetModuleHandleA("opengl32.dll")))
+        return FALSE;
+    p_wglCreateContext = (void *)GetProcAddress(gl, "wglCreateContext");
+    p_wglMakeCurrent = (void *)GetProcAddress(gl, "wglMakeCurrent");
+    p_wglDeleteContext = (void *)GetProcAddress(gl, "wglDeleteContext");
+    p_wglGetCurrentContext = (void *)GetProcAddress(gl, "wglGetCurrentContext");
+    p_wglGetCurrentDC = (void *)GetProcAddress(gl, "wglGetCurrentDC");
+    p_glGetString = (void *)GetProcAddress(gl, "glGetString");
+    if (!p_wglCreateContext || !p_wglMakeCurrent || !p_wglDeleteContext
+            || !p_wglGetCurrentContext || !p_wglGetCurrentDC || !p_glGetString)
+        return FALSE;
+
+    window = CreateWindowA("static", "gl_renderer", WS_POPUP, 0, 0, 16, 16, NULL, NULL, NULL, NULL);
+    dc = GetDC(window);
+    pfd.iPixelType = PFD_TYPE_RGBA;
+    pfd.cColorBits = 32;
+    prev_ctx = p_wglGetCurrentContext();
+    prev_dc = p_wglGetCurrentDC();
+    if (SetPixelFormat(dc, ChoosePixelFormat(dc, &pfd), &pfd) && (ctx = p_wglCreateContext(dc)))
+    {
+        if (p_wglMakeCurrent(dc, ctx) && (renderer = (const char *)p_glGetString(0x1f01 /* GL_RENDERER */)))
+            softpipe = !strncmp(renderer, "softpipe", 8);
+        trace("GL_RENDERER %s.\n", debugstr_a(renderer));
+        p_wglMakeCurrent(prev_dc, prev_ctx);
+        p_wglDeleteContext(ctx);
+    }
+    ReleaseDC(window, dc);
+    DestroyWindow(window);
+    return softpipe;
+}
+#endif
+
 static BOOL is_vendor_device(ID3D11Device *device, unsigned int vendor_id)
 {
     DXGI_ADAPTER_DESC adapter_desc;
@@ -6124,6 +6179,16 @@ static void test_occlusion_query(void)
     ID3D11DeviceContext_OMSetRenderTargets(context, 1, &rtv, NULL);
     set_viewport(context, 0.0f, 0.0f, texture_desc.Width, texture_desc.Height, 0.0f, 1.0f);
 
+#ifdef __REACTOS__
+    /* 100 quads of 16384x16384 are 26.8 Gpixel: over 40 minutes on softpipe in an emulated
+     * guest, which cost every later test its result. Any other renderer still runs it. */
+    if (is_softpipe_renderer())
+    {
+        skip("GL renderer is softpipe: not drawing 100 16384x16384 quads for the 64-bit occlusion count.\n");
+    }
+    else
+    {
+#endif
     ID3D11DeviceContext_Begin(context, query);
     for (i = 0; i < 100; i++)
         draw_color_quad(&test_context, &red);
@@ -6136,6 +6201,9 @@ static void test_occlusion_query(void)
             "Got unexpected query result 0x%08lx%08lx.\n", data.dword[1], data.dword[0]);
     hr = ID3D11DeviceContext_GetData(context, query, NULL, 0, 0);
     ok(hr == S_OK, "Got unexpected hr %#lx.\n", hr);
+#ifdef __REACTOS__
+    }
+#endif
 
     ID3D11Asynchronous_Release(query);
 
