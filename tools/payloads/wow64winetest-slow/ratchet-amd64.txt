@@ -8,3 +8,7 @@
 lines user32_winetest.exe msg 843-846
 lines user32_winetest.exe sysparams 651-652
 lines user32_winetest.exe win 168-170
+# The least each must run: msg ran 29632 to 29656 checks and win 61219 to 61224.
+ran user32_winetest.exe msg 29600
+ran user32_winetest.exe sysparams 7367
+ran user32_winetest.exe win 61200
