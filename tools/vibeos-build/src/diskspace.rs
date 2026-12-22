@@ -777,6 +777,10 @@ fn lease_name() -> io::Result<String> {
 /// `contention` / `admission` refusal. A filesystem failure before anything is reserved is
 /// an `admission` refusal too: the command never runs unprotected.
 pub fn claim_lease(root: &Path, kind: &str, volumes: &[Value], worktree: &Path) -> Result<Lease> {
+    claim_lease_for(root, kind, volumes, worktree, &job_class())
+}
+
+fn claim_lease_for(root: &Path, kind: &str, volumes: &[Value], worktree: &Path, class: &str) -> Result<Lease> {
     let unavailable =
         |e: io::Error| Error::classified("admission", format!("disk reservation unavailable: {e}"));
     fs::create_dir_all(root).map_err(unavailable)?;
@@ -789,7 +793,7 @@ pub fn claim_lease(root: &Path, kind: &str, volumes: &[Value], worktree: &Path) 
     if unsafe { libc::flock(lock.as_raw_fd(), libc::LOCK_EX) } != 0 {
         return Err(unavailable(io::Error::last_os_error()));
     }
-    let granted = claim(root, kind, volumes)?;
+    let granted = claim_for(root, kind, volumes, class)?;
     let name = lease_name().map_err(unavailable)?;
     let meta = json!({
         "version": 1,
@@ -835,11 +839,25 @@ pub fn claim_lease(root: &Path, kind: &str, volumes: &[Value], worktree: &Path) 
 pub fn reserve(
     root: &Path,
     kind: &str,
+    probe: impl FnMut() -> Result<Vec<Value>>,
+    worktree: &Path,
+    wait_s: f64,
+    poll_s: f64,
+    say: &mut dyn FnMut(&str),
+) -> Result<Lease> {
+    reserve_for(root, kind, probe, worktree, wait_s, poll_s, say, &job_class())
+}
+
+#[allow(clippy::too_many_arguments)]
+fn reserve_for(
+    root: &Path,
+    kind: &str,
     mut probe: impl FnMut() -> Result<Vec<Value>>,
     worktree: &Path,
     wait_s: f64,
     poll_s: f64,
     say: &mut dyn FnMut(&str),
+    class: &str,
 ) -> Result<Lease> {
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs_f64(wait_s.max(0.0));
     let mut said = false;
@@ -847,7 +865,7 @@ pub fn reserve(
         // Each retry needs current capacity as well as current leases. A job
         // can finish after consuming its budget, or free space while we wait.
         let volumes = probe().map_err(|e| e.with_kind("admission"))?;
-        match claim_lease(root, kind, &volumes, worktree) {
+        match claim_lease_for(root, kind, &volumes, worktree, class) {
             Err(e)
                 if e.kind.as_deref() == Some("contention")
                     && std::time::Instant::now() < deadline =>
@@ -1187,6 +1205,22 @@ mod tests {
     /// exercise a class call `claim_for` directly.
     fn claim(root: &Path, kind: &str, volumes: &[Value]) -> Result<Value> {
         claim_for(root, kind, volumes, "interactive")
+    }
+    /// The same for `claim_lease` and `reserve`: three tests of waiting lanes failed under the
+    /// gate only (20261222-135755-4r4Dgc).
+    fn claim_lease(root: &Path, kind: &str, volumes: &[Value], worktree: &Path) -> Result<Lease> {
+        claim_lease_for(root, kind, volumes, worktree, "interactive")
+    }
+    fn reserve(
+        root: &Path,
+        kind: &str,
+        probe: impl FnMut() -> Result<Vec<Value>>,
+        worktree: &Path,
+        wait_s: f64,
+        poll_s: f64,
+        say: &mut dyn FnMut(&str),
+    ) -> Result<Lease> {
+        reserve_for(root, kind, probe, worktree, wait_s, poll_s, say, "interactive")
     }
 
     fn volume(free: u64) -> Vec<Value> {
