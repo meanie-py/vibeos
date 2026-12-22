@@ -992,7 +992,6 @@ Not covered: a body that does only part of the work, and calls the Rust dropped.
 | Missing | What the C does | Owner |
 |---|---|---|
 | `MiFindInitializationCode` (sysldr.rs) | frees the INIT sections of the kernel, HAL and boot drivers when the zero-page thread starts | conformance |
-| `MiReloadBootLoadedDrivers`, `MiUpdateThunks` (sysldr.rs) | moves boot-loaded drivers out of loader memory into system PTEs and repoints their imports | conformance |
 | `MiLocateKernelSections`, `MmMakeKernelResourceSectionWritable`, `MmChangeKernelResourceSectionProtection` (sysldr.rs) | records the kernel's section ranges; makes its `.rsrc` writable for the bugcheck text | rpi-bringup |
 | `EngpUpdateMonitorDevices`, `EngpPnPTargetRelationRequest`, `VideoPortCallout`, `EngpGetDisplayDriverAccelerationLevel`, `EngFileIoControl`, `EngpFileIoRequest` (win32k device.rs) | monitor and video-port notifications, `Acceleration.Level`, driver file I/O and ioctls | upstream-sync |
 
@@ -1436,29 +1435,30 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   **Next:** the kmtest on amd64, then the i386 runs. **Done when:** the fix has landed and 20
   `MmMdl` runs on i386 leave services.exe alive.
 
-- **Eight 32-bit winetest subtests die before they finish (OPEN, filed 2026-12-21 by fex).** The
+- **Five 32-bit winetest subtests die before they finish (OPEN, filed 2026-12-21 by fex; eight
+  then).** The
   wow64winetest payload passed them as ordinary failures until its crash check
   (`vibeos-test/src/payload.rs`, `grade_crashes`). They are the `crash` rows of
   `tools/payloads/wow64winetest/ratchet-amd64.txt`. Evidence: 32-bit `20261221-180739-Yet0Sh`,
-  64-bit `20261221-113159-0irkTr` (payload `winetest64`). Causes are read from those logs, none
-  confirmed.
+  64-bit `20261221-113159-0irkTr` (payload `winetest64`). `msxml3 schema`, `msxml3 xmldoc` and
+  `user32 input` now finish (`20261222-042815-HO2q32`). xmldoc's cause: the SAX reader stopped at
+  the first DOCTYPE, comment or PI before the root element and reported success, so the document
+  had no root. The other causes are read from the logs and the test sources, not confirmed.
   *Only under WoW64:*
   - `msrle32 msrle`: every codec message returns -8, then the test reads through NULL.
   - `oledlg main`: jumps to 0x7990, which looks like an import that was never bound.
 
   *In 64-bit programs too:*
-  - `msxml3 schema`: our own assertion in `link_datatypes`: the entity loader that `schemasInit`
-    sets was not set. `DllMain` had lost its `#[no_mangle]` on 2026-12-11 (`51236f6208e`), so
-    the DLL ran with none of its initialisation. The attribute is back; not run yet.
-  - `msxml3 domdoc`: NULL read in the test, just after `$not$ end()` fails with 0x80004005.
-  - `msxml3 httpreq`: NULL read in the test, just after an unexpected 0x800c0008.
-  - `msxml3 xmldoc`: NULL+8 read inside a DLL (eip 704797a1, module not identified).
+  - `msxml3 domdoc`: the XSL pattern `root//elem[$not$ end()]` (domdoc.c:7706) fails with
+    0x80004005, and the test reads through the NULL it gets back.
+  - `msxml3 httpreq`: with no network the test expects INET_E_RESOURCE_NOT_FOUND and skips. Our
+    urlmon returns INET_E_DOWNLOAD_FAILURE (0x800c0008, `internet_error_to_hres`, as the C does),
+    so the test goes on and reads through NULL.
   - `mstask task_scheduler`: CTaskScheduler is not registered (0x80040154); the test uses the NULL.
-  - `user32 input`: access violation, exit status 0xff; the log does not show where.
 
-  **Owner:** unassigned. **Plan:** this entry. **Next:** rerun the four msxml3
-  ones with its `DllMain` running, then the two WoW64-only ones. **Done when:** all eight print their summary line and
-  their `crash` rows are gone.
+  **Owner:** fex (msxml3), the others unassigned. **Plan:** this entry. **Next:** `httpreq` (map
+  the name-not-resolved and cannot-connect errors) and `domdoc`, then the two WoW64-only ones.
+  **Done when:** all five print their summary line and their `crash` rows are gone.
 
 - **win32k keeps no reference on the input desktop (OPEN, from reading the code, filed 2026-12-22
   by rpi-bringup).** `NtUserSwitchDesktop` stores the desktop in `gpdeskInputDesktop` and in the
@@ -1508,15 +1508,16 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   (OPEN, filed 2026-12-20 by fex; unowned).** `MiWriteProtectSystemImage`
   (`ARM3/sysldr.rs`) now maps each section of a driver loaded by `MmLoadSystemImage` with its
   own rights. Two gaps remain:
-  1. Boot-loaded drivers are never protected. The C does it in `MiReloadBootLoadedDrivers`,
-     which is still an empty stub in the Rust.
+  1. Boot-loaded drivers are never protected. `MiReloadBootLoadedDrivers` now moves them into
+     system PTEs (all but kdcom and bootvid), mapped read/write/execute as the loader had them;
+     nothing calls `MiWriteProtectSystemImage` on them yet.
   2. arm64 is a no-op. Its PTE spells read-only through the AP bits and a software
      `Writable` bit, and nothing writes those yet.
   The first amd64 run with protection on caught mountmgr writing into its read-only `CUNC`
   template (BUGCHECK 0xBE, fixed on the same branch). Expect the same class of bug in boot
   drivers once (1) lands.
-  **Owner:** none. **Plan:** this entry. **Next:** translate `MiReloadBootLoadedDrivers` so boot
-  drivers get the same per-section rights, then write the arm64 AP/`Writable` bits. **Done when:**
+  **Owner:** none. **Plan:** this entry. **Next:** call `MiWriteProtectSystemImage` on each moved
+  boot driver, then write the arm64 AP/`Writable` bits. **Done when:**
   every driver image, boot-loaded or not, is section-protected on all three arches.
 
 - **Measuring text in a bitmap font hangs the thread (fix on `font-charmap-lock`, not yet landed;
@@ -1637,15 +1638,14 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   reviewed change. Diff a regen into `OUT_CRATE_DIR`, and check the C++ class layouts against
   the crate's own CHString/Provider before replacing the island.
   **Owner:** none. **Plan:** this entry. **Next:** regenerate framedyn's island into `OUT_CRATE_DIR` and diff it against the committed one. **Done when:** a fresh regeneration matches the committed island on all three arches.
-- **i386 msvcrt.dll's `pow` and `fmod` follow C99 where 32-bit Windows' do not (OPEN, found
-  2026-12-21 by msvcrt-homebrew).** Measured on Windows 11 (26300.9457, `tools/payloads/ntpow/winprobe.c`):
-  32-bit msvcrt's `pow` equals its ntdll's on every row, so `pow(NaN, 0)`, `pow(1, NaN)` and
-  `pow(±1, -inf)` are NaN, and `fmod(finite, ±inf)` is NaN. Ours return 1, 1, 1 and the dividend,
-  as ucrtbase does on both systems. ntdll's `pow` is fixed (`pow_win32.rs`). 64-bit msvcrt was
-  not measured.
-  **Owner:** msvcrt-homebrew. **Plan:** this entry. **Next:** probe 64-bit msvcrt the same way, then
-  give i386 msvcrt.dll the `pow_win32.rs` contract plus its errno/matherr reporting.
-  **Done when:** the `ntpow` payload grades msvcrt.dll's `pow` and `fmod` against Windows and passes.
+- **i386 msvcrt.dll's `pow` and `fmod` followed C99 where 32-bit Windows' do not (FIXED,
+  2026-12-22 by msvcrt-homebrew).** Windows 11 (26300.9457) measured per DLL with
+  `tools/payloads/ntpow/crtprobe.c`: 32-bit msvcrt, msvcrt20, msvcrt40 and crtdll give NaN and EDOM
+  for any NaN operand of `pow`, for `pow(±1, -inf)` and for `fmod(x, ±inf)`; ucrtbase and 64-bit
+  msvcrt answer as C99 does. Every CRT sets EDOM for `fmod(x, 0)`, which ours did not. Now
+  cnt-rust's `msvcrt-math` feature; graded by `crtpow-difftest` (host, every row and errno) and
+  the `ntpow` payload (guest, all four DLLs). Known difference, kept: 64-bit ucrtbase gives NaN
+  for `pow(1, sNaN)` and `pow(sNaN, 0)`, ours 1.
 - **shlobj.h declares every shobjidl interface and shtypes type at pack 1 (OPEN, owed, no lane
   yet; found 2026-12-18 by msvcrt-homebrew for conformance).** `sdk/include/psdk/shlobj.h:39`
   opens `<pshpack1.h>` and only then includes `<shtypes.h>` and `<shobjidl.h>` (Wine does the
@@ -3593,14 +3593,32 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   does the same). `constorm` hangs the old code in 5 of 6 boots (LPNaz8, O45C3C, hPxcXZ, Ztd6Oo,
   8LLSZ0; not qc6NIx) and the fixed code in 0 of 7. That the drain is what ate v0OJPD's own
   request is inferred: its queue was empty and its window never made.
+  **A second case, CLOSED by the same fix:** 20261222-014917-MJ2Jzi (`input`, 2 vCPUs, a build
+  without it). In its RAM the test's child waits in kernel32's console connect, and csrss tid 508
+  sits in ConSrvConnect > ConSrvAllocateConsole > ConSrvInitConsole on an event never set.
+  Evidence: `~/vibeos-rust-staging/fresh-eyes/MJ2Jzi/` (ram.bin, threads.txt, mj.py).
   **Not explained, no dump:** 20261221-165628-IwxiJy (`class`, 2 vCPUs) and master's
-  20261221-194333-cB92CS (`input`, 2 vCPUs) stop at the same line. Do not assume the same cause.
+  20261221-194333-cB92CS (`input`, 2 vCPUs). Both logs end while umpnpmgr is installing drivers
+  (at ACPI\FixedButton and ACPI\PNP0303), before the sweeper starts a suite, so they may be the
+  setup stall below instead of this hang.
   A stall now ends the lane after 5 minutes (`progress_stall_secs`), and `hang-cpustate.txt`
   lists every thread with its state, wait objects, timer and run-queue place
   (`vibeos-test/src/thread_dump.rs`); `VIBEOS_HOLD_ON_HANG=<secs>` keeps the VM. Evidence, with
   the guest's RAM: `~/vibeos-rust-staging/research/wow64-native-compare-20261221/`.
   **Owner:** research. **Next:** keep the two unexplained sightings open until the wow64-wine
   lane has run clean for a while; the next one leaves a thread dump.
+
+- **LiveCD setup never finishes: a driver installer stops for good (OPEN, 2026-12-22, rare).**
+  20261222-032116-APxymG (wow64-wine, amd64, 2 vCPUs, commit 1986796a628, has the console fix).
+  umpnpmgr waits for its rundll32 (ClientSideInstall, ACPI\ACPI0010) to exit; that process's
+  one thread waits, with no timeout, on an event nobody sets, its switch count fixed at 198 from
+  30 s to 300 s. setup.exe waits behind it, and so does every payload that waits for setup.
+  Ruled out there: the LsarOpenPolicy lock leak (its fix is in the build), snapshot restore.
+  Not known: whose event it is, and whether it is the older Root\RamDisk stall too.
+  Evidence: `~/vibeos-rust-staging/research/sweeper-stall-20261222/`, and
+  `~/vibeos-rust-staging/fresh-eyes/setup-stall/findings.md`.
+  **Owner:** research. **Next:** catch one with its RAM saved (branch `stall-ram`), then read
+  rundll32's user stack. **Done when:** the event's owner is known and the cause fixed.
 
   The previous entry here claimed the cluster was a 120s `WaitForSingleObject` failing to
   expire, and unified it with the winlogon hang as one kernel bug. **One isolated boot
@@ -3688,17 +3706,24 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   20261222-030924-WEKSqE, -032033-HEdgeU). So load is the likely cause: the LPC trace, or winlogon's
   applet tour. Which one is not shown, and no run was on a quiet host. **Owner:** fex. **Next:** if
   it times out again with both gone, run it alone on a quiet host.
-- **ONE-vCPU STARVATION: new processes start up to 98 s late (2026-12-21, OPEN).** With six
-  processes looping AllocConsole/FreeConsole at `--smp 1` (`--payload constorm`), later ones do
-  not reach their first line for 20-98 s, and the parent's own 20 s timer fires as late. Those
-  that run get every answer within 9 s. Seen with the console fix (i8BbNr 79 s, ndEY2M 21 s,
-  suNOVk 97 s) and without it (8LLSZ0 84 s, qc6NIx 98 s); at two vCPUs all start within 2 s.
-  Not diagnosed: whether the late threads are Ready, Waiting or not yet created, and how much
-  is host load. Windows boosts a thread that has been ready for about 4 s
-  (`KiScanReadyQueues`, ke/balmgr.rs); whether ours runs and helps is unmeasured.
-  **Next:** `progress_stall_secs: 30` in constorm's payload.yaml plus `VIBEOS_HOLD_ON_HANG`
-  gives a thread dump and a live VM; compare KeTickCount with host time, then read the ready
-  queues. **Owner:** research to diagnose, smp-bringup if it is the scheduler.
+- **One-vCPU starvation: programs start late while csrss is busy (2026-12-21, CLOSED: works as
+  designed, no scheduler bug).** Opening a console runs in csrss at priority 13-14. With
+  `constorm` keeping that busy at `--smp 1`, priority-8 threads in every process wait together
+  (all Ready since the same tick, up to 185 ticks in the samples), among them the one launching
+  the workers. What saves them is KiScanReadyQueues: one scan a second, threads Ready for 300
+  ticks or more, at most 10 boosts a scan, 1-2 ticks of CPU each.
+  Measured with `boosttest` (a priority-13 spinner against N threads, two boots, uqyEOI and
+  0Sq7hY): longest wait 6.0/5.1 s for N=4, 9.2/9.1 s for 60, 18.2/18.3 s for 150, and every
+  thread ran. The code matches balmgr.c. At that rate a launch needing a few tenths of a second
+  of CPU takes over a minute, which fits the worst one seen (100 s, CpFSfs); that launch itself
+  was not sampled. constorm used to start its clock before launching and so called late workers
+  starved; it no longer does (0 of 12 at one and at two vCPUs).
+  Evidence: `~/vibeos-rust-staging/research/starvation-20261222/`.
+- **Idea, unmeasured: cdfs asks for a media check on each uncached read.** CdVerifyVcb sends
+  IOCTL_CDROM_CHECK_VERIFY, and cdrom.sys answers from a work item on a priority-12 kernel worker,
+  so a program paging in from the live CD costs 500-770 worker switches a second. It is what the
+  C does. Trusting a recent answer for a moment might speed up live-CD boots. **Next:** count the
+  requests in one boot and time it with the check skipped. **Owner:** none.
 - **`NtGdiGetBitmapBits` BUGCHECKs 0x1E and the ntoskrnl address is a RED HERRING.
   OPEN** (2026-09-24). `0x0000001E (0xffffffffc0000005, ntoskrnl.exe+0x2B6B0, ...)`,
   reproducing at the identical address across runs days apart. The quarantine recorded

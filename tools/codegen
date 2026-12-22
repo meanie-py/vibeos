@@ -1,16 +1,13 @@
 #!/usr/bin/env bash
-# Build the pinned native generator, then exec a private COPY of it.
+# Build the pinned native generator, or take the copy another worktree built from the same
+# sources, then exec a private COPY of it.
 #
-# This used to be `cargo run` against the shared target dir. Cargo locks only the build; it
-# execs after releasing the lock, and any concurrent cargo that re-uplifts
-# target/debug/vibeos-codegen (check-tooling's `cargo test`, another caller with a different
-# fingerprint) unlinks it first, so the exec hit ENOENT. Gate 280 went red on exactly that
-# (test_cpp_com: "could not execute process ... No such file or directory", 2026-12-06).
-# Cargo stays the judge of freshness. Under our flock we build, copy the executable it
-# reports to a stamped name outside the target dir, and exec that copy after unlocking, so
-# no wrapper caller (canonical /tmp/vibeos ones included: same lock inode) can unlink
-# another's binary. The target dir must have NO writer but this wrapper: check-tooling's
-# `cargo test` of vibeos-codegen uses .cache/vibeos-codegen/test-target for that reason.
+# Never exec cargo's own output: any cargo that re-uplifts target/debug/vibeos-codegen unlinks
+# it first, so the exec hit ENOENT (gate 280, test_cpp_com, 2026-12-06). Under our flock we copy
+# the executable to bin/vibeos-codegen-<source key> and exec that after unlocking, so no wrapper
+# caller (canonical /tmp/vibeos ones included: same lock inode) can unlink another's binary.
+# The target dir must have NO writer but this wrapper: check-tooling's `cargo test` of
+# vibeos-codegen uses .cache/vibeos-codegen/test-target for that reason.
 set -euo pipefail
 repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 cache="$repo/.cache/vibeos-codegen"
@@ -28,17 +25,46 @@ source_key() {
         done
     ) | sha256sum | cut -d ' ' -f 1
 }
+# The host's built generators, one per source key: a worktree whose sources another has built
+# does not compile them again (19 s to 190 s before check-tooling's first step, 2026-12-22). The
+# key covers everything the binary embeds, and it takes its checkout from us, so one built
+# anywhere is the one this worktree would build. VIBEOS_CODEGEN_BIN_STORE, else
+# ~/.cache/vibeos/codegen-bin; 0 turns it off.
+store=${VIBEOS_CODEGEN_BIN_STORE-${HOME:+$HOME/.cache/vibeos/codegen-bin}}
+[[ $store == 0 ]] && store=
+store_keep=8
+# Was `$1` built from the sources `$2` names? Its digest only proves the copy is whole.
+built_from() { [[ $("$1" --source-key 2>/dev/null) == "$2" ]]; }
+digest() { sha256sum < "$1" | cut -d ' ' -f 1; }
 exec {lock}>"$cache/provision.lock"
 flock "$lock"
 key=$(source_key)
-if [[ ! -f "$cache/source.sha256" || $(<"$cache/source.sha256") != "$key" ]]; then
-    # The source hash changed, so our own crates are rebuilt whatever their dates say: cargo
-    # judges by date, and `build --seed` dates every unchanged source to 2001, so after a
-    # merge and a seed it kept the OLD binary (cli_check.rs drop_own_fingerprints).
-    rm -rf "$cache"/target/debug/.fingerprint/vibeos-{codegen,build}-*
-    rm -f "$cache/source.sha256"
+bin="$cache/bin/vibeos-codegen-$key"
+tmp="$bin.tmp.$$"
+# The name is the freshness check, not cargo: cargo judges by date, so a branch switched away
+# and back recompiled the same sources (135 s before the first step, 20261222-012139).
+if [[ ! -x "$bin" && -n $store && -f "$store/$key/vibeos-codegen.sha256" ]]; then
+    cp --reflink=auto "$store/$key/vibeos-codegen" "$tmp"
+    if [[ $(digest "$tmp") != $(<"$store/$key/vibeos-codegen.sha256") ]]; then
+        rm -f "$tmp"
+        echo "codegen: bin store entry $store/$key does not match its digest; delete it" >&2
+        exit 2
+    fi
+    chmod 755 "$tmp"
+    if ! built_from "$tmp" "$key"; then
+        rm -f "$tmp"
+        echo "codegen: bin store entry $store/$key was not built from the sources it is filed under; delete it" >&2
+        exit 2
+    fi
+    mv "$tmp" "$bin"
+    touch "$store/$key/vibeos-codegen.sha256" # most recently used
 fi
-built=$(
+if [[ ! -x "$bin" ]]; then
+    # Our own crates are rebuilt whatever their dates say: `build --seed` dates every unchanged
+    # source to 2001, so after a merge and a seed cargo kept the OLD binary (cli_check.rs
+    # drop_own_fingerprints).
+    rm -rf "$cache"/target/debug/.fingerprint/vibeos-{codegen,build}-*
+    (
     # Callers may be inside a cross-build environment or outside the checkout.
     unset RUSTUP_TOOLCHAIN RUSTC CARGO_BUILD_RUSTC RUSTC_WRAPPER CARGO_BUILD_RUSTC_WRAPPER CARGO_BUILD_TARGET
     unset RUSTFLAGS CARGO_ENCODED_RUSTFLAGS RUSTC_BOOTSTRAP
@@ -58,25 +84,28 @@ built=$(
         exit 2
     fi
     export RUSTUP_TOOLCHAIN="$toolchain"
-    cargo build --quiet --offline --locked --jobs 1 --message-format=json-render-diagnostics \
+    export VIBEOS_SOURCE_KEY="$key"
+    cargo build --quiet --offline --locked --jobs 1 \
         --manifest-path "$repo/tools/vibeos-codegen/Cargo.toml" \
-        --target-dir "$cache/target" --bin vibeos-codegen |
-        sed -n 's/.*"executable":"\([^"]*\)".*/\1/p' | tail -n 1
-    exit "${PIPESTATUS[0]}"
-)
-if [[ -z "$built" || ! -x "$built" ]]; then
-    echo "codegen: cargo reported no vibeos-codegen executable" >&2
-    exit 2
-fi
-# Only once cargo built exactly these sources; an edit during the build drops them again.
-if [[ ! -f "$cache/source.sha256" && $(source_key) == "$key" ]]; then
-    printf '%s\n' "$key" > "$cache/source.sha256"
-fi
-stamp=$(stat -c '%i-%s-%Y' "$built")
-bin="$cache/bin/vibeos-codegen-$stamp"
-if [[ ! -x "$bin" ]]; then
-    cp --reflink=auto "$built" "$bin.tmp.$$"
-    mv "$bin.tmp.$$" "$bin"
+        --target-dir "$cache/target" --bin vibeos-codegen
+    )
+    [[ $(source_key) == "$key" ]] || { echo "codegen: sources changed during the build; retry after edits finish" >&2; exit 2; }
+    built="$cache/target/debug/vibeos-codegen"
+    built_from "$built" "$key" || { echo "codegen: cargo left a generator built from other sources" >&2; exit 2; }
+    cp --reflink=auto "$built" "$tmp"
+    mv "$tmp" "$bin"
+    if [[ -n $store ]] && mkdir -p "$store" && [[ ! -e "$store/$key" ]]; then
+        staging="$store/.$key.$$.tmp"
+        rm -rf "$staging"
+        if mkdir "$staging" && cp --reflink=auto "$bin" "$staging/vibeos-codegen" \
+            && digest "$staging/vibeos-codegen" > "$staging/vibeos-codegen.sha256"; then
+            mv -T "$staging" "$store/$key" 2>/dev/null || true # another worktree published it first
+        fi
+        rm -rf "$staging"
+        # Keep the most recently used few.
+        ls -1t --quoting-style=literal -d "$store"/*/vibeos-codegen.sha256 2>/dev/null | tail -n +$((store_keep + 1)) \
+            | while IFS= read -r old; do rm -rf -- "${old%/vibeos-codegen.sha256}"; done
+    fi
 fi
 # Hold our copy open BEFORE unlocking and exec it through that fd: a later caller may then
 # unlink every copy but its own (delete-only, under this lock) without racing our exec.
@@ -85,4 +114,5 @@ exec {binfd}<"$bin"
 find "$cache/bin" -maxdepth 1 -name 'vibeos-codegen-*' ! -name "${bin##*/}" -delete
 flock -u "$lock"
 exec {lock}>&-
+export VIBEOS_CODEGEN_CHECKOUT="$repo"
 exec -a vibeos-codegen "/proc/self/fd/$binfd" --root "$repo" "$@"

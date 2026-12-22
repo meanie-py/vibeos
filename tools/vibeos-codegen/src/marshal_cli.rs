@@ -200,7 +200,7 @@ fn windows_target(flags: &[String]) -> Result<&'static str, String> {
 }
 
 pub fn run(raw: Vec<String>) -> Result<u8, String> {
-    let mut root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut root = vibeos_codegen::checkout();
     let (mut mode, mut b64, mut b32, mut out, mut out_header) = (
         None,
         "build-arm64".to_owned(),
