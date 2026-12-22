@@ -101,6 +101,20 @@ pub fn drive(h: &mut dyn Host, steps: &Value) -> Result<()> {
                 return Err(assertion(format!("unknown focus mode {focus}")));
             }
             click_center(h)?;
+        } else if let Some(by) = step.get("move") {
+            // One relative movement of the machine's own mouse, as a device reports it.
+            let axis = |i: usize| by[i].as_i64().ok_or("payload move must be [x, y]");
+            let (x, y) = (axis(0)?, axis(1)?);
+            send(
+                h,
+                json!([{"type":"rel","data":{"axis":"x","value":x}},{"type":"rel","data":{"axis":"y","value":y}}]),
+            )?;
+            sleep(h, number(step, "gap", 0.05)?)?;
+        } else if let Some(button) = step.get("click") {
+            for down in [true, false] {
+                send(h, json!([{"type":"btn","data":{"button":button,"down":down}}]))?;
+                sleep(h, 0.1)?;
+            }
         } else {
             return Err(assertion(format!(
                 "unknown drive step {step} — add the verb to the native payload interpreter"
@@ -160,10 +174,19 @@ struct Observer<'a> {
     args: &'a Value,
     taken: usize,
     samples: usize,
+    driven: bool,
 }
 impl Observer<'_> {
     fn output(&mut self, h: &mut dyn Host, text: &str) -> Result<()> {
         self.taken = take_shots(h, self.args, text, self.taken)?;
+        // `drive_on`: a payload that needs real device input prints `marker` when it is ready
+        // for it, and gets `steps` once.
+        let on = &self.args["drive_on"];
+        let marker = s(on, "marker");
+        if !self.driven && !marker.is_empty() && text.contains(marker) {
+            self.driven = true;
+            drive(h, &on["steps"])?;
+        }
         Ok(())
     }
     fn silence(&mut self, h: &mut dyn Host, seconds: f64) -> Result<()> {
@@ -363,11 +386,12 @@ fn launch(root: &Path, h: &mut dyn Host, a: &Value) -> Result<Value> {
     // (`cobooted_drain_secs`). Counted from boot alone, vdmprobe failed for finishing after
     // appstorm32's 31-minute sweep (20261213-071932-3Y1zKu) though its marker was there.
     let mut out = s(a, "boot_output").to_owned();
-    let observation = json!({"prefix":t["shot_prefix"],"artifact_dir":a["artifact_dir"]});
+    let observation = json!({"prefix":t["shot_prefix"],"artifact_dir":a["artifact_dir"],"drive_on":t["drive_on"]});
     let mut observer = Observer {
         args: &observation,
         taken: 0,
         samples: 0,
+        driven: false,
     };
     observer.output(h, &out)?;
     // `progress_stall_secs` arms the progress watchdog in `drain`; the progress line defaults
@@ -1537,6 +1561,25 @@ mod tests {
         };
         assert!(run(0.).is_err(), "alone, its own budget runs out first");
         assert_eq!(run(30.).unwrap()["status"], "pass");
+    }
+    #[test]
+    fn a_payload_gets_its_device_input_once_when_it_says_it_is_ready() {
+        let spec = json!({"test":{"launch_marker":"[RAW] done","launch_drain_secs":30.,"drive_on":{
+            "marker":"[RAW] ready","steps":[{"move":[7,-3]},{"click":"left"}]}}});
+        let sent = |chunks: &[&str]| {
+            let mut host = Script::new(1., chunks);
+            let a = json!({"spec":spec,"arch":"amd64","name":"raw","boot_output":"",
+                           "artifact_dir":"/nonexistent","callback_clock":true});
+            launch(Path::new("."), &mut host, &a).unwrap();
+            let events = host.calls.iter().filter(|(op, _)| op == "payload_qmp");
+            events.map(|(_, a)| a["arguments"]["events"].clone()).collect::<Vec<_>>()
+        };
+        let events = sent(&["[RAW] ready\n", "[RAW] working\n", "[RAW] done\n"]);
+        assert_eq!(events.len(), 3, "one movement, button down, button up: {events:?}");
+        assert_eq!(events[0][0]["data"], json!({"axis":"x","value":7}));
+        assert_eq!(events[0][1]["data"], json!({"axis":"y","value":-3}));
+        assert_eq!(events[2][0]["data"], json!({"button":"left","down":false}));
+        assert!(sent(&["[RAW] done\n"]).is_empty(), "never ready, never driven");
     }
     #[test]
     fn a_payload_that_stops_progressing_fails_fast_though_the_guest_keeps_talking() {

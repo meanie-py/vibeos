@@ -703,6 +703,12 @@ pub unsafe extern "system" fn NtUserCallTwoParam(
 
         TWOPARAM_ROUTINE_SETCURSORPOS => {
             Ret = UserSetCursorPos(Param1 as i32, Param2 as i32, 0, 0, 0) as DWORD_PTR;
+            // The history has every move, SetCursorPos ones and repeats included (Wine's
+            // test_GetMouseMovePointsEx); the C recorded device and SendInput moves only.
+            if Ret != 0 {
+                let Cursor = (*gpsi_per_user()).ptCursor;
+                crate::ntmouse::RecordMouseMove(Cursor.x, Cursor.y, crate::ntmouse::EngGetTickCount32(), 0);
+            }
         }
 
         TWOPARAM_ROUTINE_UNHOOKWINDOWSHOOK => {

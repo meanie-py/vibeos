@@ -1426,6 +1426,23 @@ The committed home for open bugs (was: agent MEMORY.md, which other agents never
 Field-manual § pointers hold the full writeups. **Update on state change.**
 Each open entry ends with its owner, plan, next step and done-criterion.
 
+- **A 32-bit installer can break the 64-bit version of a COM class (OPEN, 2026-12-22).**
+  Both registry views share the whole of `Software\Classes` (`CmpWow64IsSharedKey`, cmwow64.rs), so a
+  32-bit program that registers a class overwrites the 64-bit `InprocServer32`, and 64-bit programs
+  are then pointed at a 32-bit DLL. The reverse happens too. Found by reading the code; no test
+  reproduces it yet. Nothing we ship is affected: comclasses32 gives identical results for all 520
+  classes on native i386 and under WoW64, because our own servers register the same system32 path
+  in both views. Not a condition for retiring the i386 kernel.
+  - **Windows 7 and later** (learn.microsoft.com, "Registry Keys Affected by WOW64"), under both
+    `HKLM\SOFTWARE\Classes` and `HKCU\SOFTWARE\Classes`:
+    - separate per view: `CLSID`, `DirectShow`, `Interface`, `Media Type`, `MediaFoundation`;
+    - shared: `Classes` itself and every other subkey, `AppID` and (HKLM) `HCP` by name.
+      `Wow6432Node\AppId`, `\PROTOCOLS` and `\TypeLib` are links to the shared keys.
+  - **Owner:** unassigned. **Plan:** this entry. **Next:** a second redirect root at `Software\Classes` for those five names, and a build step
+    that fills the 32-bit copy, or every 32-bit class lookup misses.
+  - **Done when:** a test registers one class from a 32-bit and a 64-bit program with different DLLs, and each
+    still loads its own.
+
 - **Out of memory: four places can still wait forever or retry without end (OPEN, filed 2026-12-21
   by smp-bringup; from reading the code, none seen in a run).** Page-out now skips a page when a
   process's address space lock or the section segment lock is held (`mm/rmap.rs`), which removed the
