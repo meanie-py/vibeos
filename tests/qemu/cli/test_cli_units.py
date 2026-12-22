@@ -3299,6 +3299,10 @@ def _gate_args(**kw):
         no_stortest=True,
     )
     base.update(kw)
+    # A partial gate refuses an "always" payload lane, so only ask when the gate has both
+    # media. The autouse fixture below owns these variables and restores them.
+    mode = "always" if {"i386", "amd64"} <= set(base["arches"].split(",")) else "never"
+    os.environ["VIBEOS_GATE_APPSTORM32"] = os.environ["VIBEOS_GATE_WOW64_WINE"] = mode
     return Namespace(**base)
 
 
