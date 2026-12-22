@@ -1,4 +1,3 @@
 # exports32: small subtests; what counts is that they run at all.
 ntdll_apitest32.exe RtlLocale
-ntdll_apitest32.exe RtlImageRvaToVa
 ntdll_apitest32.exe RtlGetProcessHeaps

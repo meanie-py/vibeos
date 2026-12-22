@@ -1426,6 +1426,15 @@ The committed home for open bugs (was: agent MEMORY.md, which other agents never
 Field-manual § pointers hold the full writeups. **Update on state change.**
 Each open entry ends with its owner, plan, next step and done-criterion.
 
+- **`ntdll_apitest RtlImageRvaToVa` crashes instead of running (OPEN, filed 2026-12-22 by
+  upstream-sync).** It exits 0xC0000005 as a 64-bit program (run `20261222-010249-kG6225`) and as a
+  32-bit one under WoW64 (`20261222-173419-Kxvwvr`), where the fault is a read of address 6 in
+  32-bit ntdll. That is the NumberOfSections field of a NULL header, and the test's first call
+  passes NULL on purpose and expects to catch the fault. So the open question is why the test's
+  handler doesn't catch it. **Owner:** upstream-sync. **Plan:** this entry. **Next:** check whether
+  the compiled test still has its handler around the call. **Done when:** the subtest runs to its
+  summary line in both.
+
 - **Out of memory: four places can still wait forever or retry without end (OPEN, filed 2026-12-21
   by smp-bringup; from reading the code, none seen in a run).** Page-out now skips a page when a
   process's address space lock or the section segment lock is held (`mm/rmap.rs`), which removed the
