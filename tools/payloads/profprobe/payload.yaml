@@ -1,0 +1,18 @@
+# profprobe — does NtStartProfile count where a thread spends its time, at the interval asked for?
+#   tools/payloads/profprobe/build.sh <arch>
+#   VIBEOS_PAYLOAD=profprobe ./vibeos-cli build --arch <arch>
+#   ./vibeos-cli smoke --arch <arch> --payload profprobe
+name: profprobe
+description: grade time profiling
+
+build_hint: "tools/payloads/profprobe/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/profprobe/profprobe-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/profprobe.exe
+
+test:
+  launch_marker: "[PROFPROBE] done"
+  pass_marker: "[PROFPROBE] done VERDICT=PASS"
+  launch_drain_secs: 300

@@ -749,23 +749,20 @@ unsafe fn CDrivesFolder_Release(this: *mut CDrivesFolder) -> ULONG {
     refs as ULONG
 }
 
-#[inline]
-unsafe fn cpp_com_iid_equal(left: REFIID, right: REFIID) -> bool {
-    !left.is_null() && !right.is_null()
-        && (*left).Data1 == (*right).Data1
-        && (*left).Data2 == (*right).Data2
-        && (*left).Data3 == (*right).Data3
-        && (*left).Data4 == (*right).Data4
-}
+use crate::prelude::cpp_com_iid_equal;
 
 // Activation: CLSID_MyComputer currently maps to CDrivesFolder in shell32.cpp.
 // The generated C++ adapter redirects ATL activation to this factory.
+// DECLARE_CENTRAL_INSTANCE_NOT_AGGREGATABLE(CDrivesFolder): one object per process.
 #[no_mangle] pub unsafe extern "system" fn CDrivesFolder_CreateInstance(
     outer: *mut IUnknown, riid: REFIID, ppv: *mut *mut core::ffi::c_void,
 ) -> HRESULT {
-    if ppv.is_null() { return E_POINTER; }
-    *ppv = core::ptr::null_mut();
-    if !outer.is_null() { return CLASS_E_NOAGGREGATION; }
+    crate::shell32::shared_instance::DRIVES_FOLDER.get(CDrivesFolder_create, outer.cast(), riid.cast(), ppv)
+}
+
+/// `CComCreator<CComObject<CDrivesFolder>>::CreateInstance`: a new object.
+unsafe fn CDrivesFolder_create(riid: crate::shellcom::REFIID, ppv: *mut *mut core::ffi::c_void) -> HRESULT {
+    let riid: REFIID = riid.cast();
     let this = HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, core::mem::size_of::<CDrivesFolder>()) as *mut CDrivesFolder;
     if this.is_null() { return E_OUTOFMEMORY; }
     core::ptr::write(this, CDrivesFolder {
