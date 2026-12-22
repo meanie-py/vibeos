@@ -233,7 +233,7 @@ format-rust 8
 framebuf-rust 24
 framedyn-rust 353
 freeldr-cargo 2
-freeldr-rust 1102
+freeldr-rust 1104
 fs_rec-rust 41
 fsrtl-rust 218
 fstub-rust 122
@@ -745,7 +745,7 @@ wevtapi-rust 17
 where-rust 21
 whoami-rust 17
 whois-rust 5
-win32k-rust 5661
+win32k-rust 5660
 win32macros-rust 91
 win32u-rust 1
 windowscodecs-rust 1570
@@ -789,7 +789,7 @@ wmisvc-rust 5
 wmiutils-rust 79
 wmvcore-rust 327
 wordpad-rust 141
-wow64-rust 1129
+wow64-rust 1127
 wow64cpu-rust 10
 wowx64-rust 72
 wpprecorder-rust 14

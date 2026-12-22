@@ -3,7 +3,8 @@
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$HERE/../../.." && pwd)"
-SUITES=(d3dx9_36 d3drm d3d11 dxgi)
+# D3DWINETEST32_SUITES="dxgi d3d11" runs a subset; the default is all four, slowest last.
+read -ra SUITES <<< "${D3DWINETEST32_SUITES:-d3dx9_36 d3drm dxgi d3d11}"
 (cd "$ROOT/build-i386" && bash ../tools/canon-run.sh ninja "${SUITES[@]/%/_winetest}") >&2 \
   || { echo "[d3dwinetest32] ninja failed; fix: ./vibeos-cli build --arch i386 --winetests '${SUITES[*]}'" >&2; exit 1; }
 for s in "${SUITES[@]}"; do
@@ -14,7 +15,10 @@ bash "$ROOT/tools/mesa/build-mesa.sh" i386 >&2
 # Whole suites, each with a limit: the probe needs the calls each suite makes first.
 {
   echo "set WINETEST_PLATFORM=reactos"
-  for s in "${SUITES[@]}"; do echo "timeout ${s}_winetest.exe 900"; done
+  # d3d11 is one test of 166 parts, and slow on softpipe under emulation.
+  for s in "${SUITES[@]}"; do
+    if [ "$s" = d3d11 ]; then echo "timeout ${s}_winetest.exe 3000"; else echo "timeout ${s}_winetest.exe 900"; fi
+  done
   for s in "${SUITES[@]}"; do echo "${s}_winetest.exe"; done
 } > "$HERE/winetest-suites.txt"
 : > "$HERE/winetest-skip.txt"

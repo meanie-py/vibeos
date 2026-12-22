@@ -5,7 +5,12 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use tree_sitter::Tree;
 
-pub(crate) const DEFAULT_NODE_LIMIT: usize = 4_000_000;
+/// Off: no tree outlives the rules reading it. Retaining 4M nodes saved 1,383 of 43,513 parses
+/// in a whole-tree lint, because rules walk the files in order and an LRU that holds 673 of
+/// 11,511 trees has dropped each one before the next rule reaches it. On 8 CPUs, without it:
+/// 979 s of CPU against 1,202, and a peak of 6.9 GiB against 7.3 (2026-12-22).
+/// `VIBEOS_LINT_AST_CACHE_NODES` turns it back on for a measurement.
+pub(crate) const DEFAULT_NODE_LIMIT: usize = 0;
 
 struct Entry {
     file: usize,

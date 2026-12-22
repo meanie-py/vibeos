@@ -991,7 +991,6 @@ Not covered: a body that does only part of the work, and calls the Rust dropped.
 
 | Missing | What the C does | Owner |
 |---|---|---|
-| `MmFreeDriverInitialization` (sysldr.rs) | frees a driver's discardable pages after DriverEntry; `IopInitializeDriverModule` already calls it | conformance |
 | `MiFindInitializationCode` (sysldr.rs) | frees the INIT sections of the kernel, HAL and boot drivers when the zero-page thread starts | conformance |
 | `MiReloadBootLoadedDrivers`, `MiUpdateThunks` (sysldr.rs) | moves boot-loaded drivers out of loader memory into system PTEs and repoints their imports | conformance |
 | `MiLocateKernelSections`, `MmMakeKernelResourceSectionWritable`, `MmChangeKernelResourceSectionProtection` (sysldr.rs) | records the kernel's section ranges; makes its `.rsrc` writable for the bugcheck text | rpi-bringup |
@@ -1373,6 +1372,34 @@ Open items moved out of docs archived that day. None has an owner.
   **Owner:** none. **Plan:** this entry. **Next:** make `resolve` require the export on every arch.
   **Done when:** both cases have a rustconv test.
 
+#### Direct3D test coverage (filed 2026-12-21, upstream-sync)
+
+- [ ] **Build Mesa's llvmpipe for the Direct3D test payloads.** Our test Mesa
+  (`tools/mesa/build-mesa.sh`) is softpipe with `-Dllvm=disabled`, a reference rasterizer. d3d11's
+  `test_occlusion_query` skips its 26.8 Gpixel draw there, and the skip names the renderer; the
+  draw runs again under any other. It would take: LLVM's libraries cross-built with the script's
+  msvcrt llvm-mingw toolchain for i386, amd64 and arm64 (X86 and AArch64 code generators only),
+  pinned and cached like the rest; `-Dllvm=enabled` and the llvmpipe driver; the two softpipe
+  patches re-checked against llvmpipe; and a check that its JIT runs in the guest, natively on
+  arm64 (executable allocations, instruction-cache flush) and under WoW64, where FEX translates the
+  jitted x86 again. Not measured: LLVM's build time and the size it adds to
+  `libgallium_wgl.dll`. It is a large build dependency for a test-only gain, so weigh it
+  against GPU acceleration in VMs.
+  **Owner:** none. **Plan:** this entry. **Next:** cross-build LLVM for amd64 alone and record its
+  time and size. **Done when:** the d3d11 suite runs that draw on llvmpipe on every arch.
+- [ ] **sysfb offers one display mode.** `IOCTL_VIDEO_QUERY_NUM_AVAIL_MODES` always answers 1
+  (`sysfb-rust/src/sysfb.rs`), the mode the firmware set, so dxgi's `test_cursor_clipping`
+  has no second mode to switch to and fails; 28 of dxgi's 37 remaining failures under WoW64 are
+  mode switches that cannot happen (`20261221-194519-VSCFkE`). A firmware framebuffer cannot change mode after boot,
+  so this needs a driver for a display that can (virtio-gpu or QEMU's standard VGA).
+  **Owner:** upstream-sync. **Plan:** this entry. **Next:** choose the device; virtio-gpu is
+  wanted for GPU acceleration anyway. **Done when:** `test_cursor_clipping` switches modes.
+- [ ] **No display has a monitor.** `EnumDisplayDevices("\\\\.\\DISPLAY1", 0)` fails: videoprt answered
+  `IOCTL_VIDEO_ENUM_MONITOR_PDO`, it left the build (`946a0d1a7ba`), and sysfb sits on no PnP stack and
+  registers none. Windows gives such a display a generic non-PnP monitor.
+  **Owner:** upstream-sync. **Plan:** this entry. **Next:** decide whether sysfb reports a child
+  monitor PDO or win32k supplies the generic one. **Done when:** that call returns a monitor.
+
 ## Known bugs & flakes (live registry)
 
 > **Closed entries (FIXED / RESOLVED / DONE / RETRACTED) live in [`known-bugs-closed.md`](known-bugs-closed.md)** (moved verbatim 2026-12-10). This section holds open, owed, partly-fixed and unproven entries only; when one closes, move it there.
@@ -1420,17 +1447,17 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   - `oledlg main`: jumps to 0x7990, which looks like an import that was never bound.
 
   *In 64-bit programs too:*
-  - `msxml3 schema`: our own assertion, `msxml3-rust/src/msxml3/schema.rs` `link_datatypes`. It
-    compares two addresses of `external_entity_loader`, and Rust does not promise a function one
-    address.
+  - `msxml3 schema`: our own assertion in `link_datatypes`: the entity loader that `schemasInit`
+    sets was not set. `DllMain` had lost its `#[no_mangle]` on 2026-12-11 (`51236f6208e`), so
+    the DLL ran with none of its initialisation. The attribute is back; not run yet.
   - `msxml3 domdoc`: NULL read in the test, just after `$not$ end()` fails with 0x80004005.
   - `msxml3 httpreq`: NULL read in the test, just after an unexpected 0x800c0008.
   - `msxml3 xmldoc`: NULL+8 read inside a DLL (eip 704797a1, module not identified).
   - `mstask task_scheduler`: CTaskScheduler is not registered (0x80040154); the test uses the NULL.
   - `user32 input`: access violation, exit status 0xff; the log does not show where.
 
-  **Owner:** unassigned. **Plan:** this entry. **Next:** `schema` (drop or replace the address
-  comparison), then the two WoW64-only ones. **Done when:** all eight print their summary line and
+  **Owner:** unassigned. **Plan:** this entry. **Next:** rerun the four msxml3
+  ones with its `DllMain` running, then the two WoW64-only ones. **Done when:** all eight print their summary line and
   their `crash` rows are gone.
 
 - **RPC server routines that fault while holding a lock leave it held (OPEN, filed 2026-12-21 by
@@ -3634,14 +3661,21 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   --ignore-quarantine`, which implies `--no-quarantine`) exist so that reproducing a
   quarantined wedge does not mean hand-editing the file that records it.
 
-- **`user32 edit` in the wow64-wine lane: a paste sometimes comes back empty (OPEN, rare).**
-  `edit.c:3285: Unexpected len 0 in edit`, one failure per bad run, and it fails the lane because
-  `edit` is on the ratchet. 1 of the 19 runs since 2026-12-21 08:02 (20261222-002648-nnpThx);
-  all four gate lanes kept from the evening before had it, cause of the change unknown. The test
-  already retries WM_PASTE. Not diagnosed. EDIT_WM_Paste (user32-rust controls/edit.rs) ignores
-  whether OpenClipboard succeeded, like the C, so another process holding the clipboard would look
-  like this. **Next:** print OpenClipboard's result and the holder there, then repeat the subtest.
-  Failing logs: `~/vibeos-rust-staging/research/user32-edit-paste/`. **Owner:** fex.
+- **`user32 edit` in the wow64-wine lane: a paste sometimes came back empty (FIXED 2026-12-22).**
+  `edit.c:3265/3285/3288: Unexpected len 0 in edit`. The clipboard behaved correctly: winlogon's
+  tour of stock i386 applets ran beside the suites, and its clipbrd.exe reopens the clipboard after
+  every change, so WM_PASTE's OpenClipboard was refused on all three of the test's tries. With the
+  tour, 40 runs of `edit` failed 6 checks and had 316 opens refused (20261222-021650-pI0KQX,
+  -022741-b3Ym9U); with `quiet: true` in the payload, 40 runs failed none and had none refused
+  (-025105-6i1QHo, -025539-wllTZY). The tour still runs in plain smokes, and `--payload constorm`
+  covers the csrss console hang that these busy boots used to hit by accident.
+- **`user32 menu` in the wow64-wine lane sometimes hits the 120 s limit (OPEN, 2026-12-22).**
+  Killed there in 20261221-171605-fL059M and 20261221-194426-v0OJPD. It finished in every run where
+  it came before `input` (7-14 failures) and, with `wow64-csr-trace` cutting the LPC log, in three
+  after it (11-12). With `quiet: true` it finished in both runs that got that far (16 failures,
+  20261222-030924-WEKSqE, -032033-HEdgeU). So load is the likely cause: the LPC trace, or winlogon's
+  applet tour. Which one is not shown, and no run was on a quiet host. **Owner:** fex. **Next:** if
+  it times out again with both gone, run it alone on a quiet host.
 - **ONE-vCPU STARVATION: new processes start up to 98 s late (2026-12-21, OPEN).** With six
   processes looping AllocConsole/FreeConsole at `--smp 1` (`--payload constorm`), later ones do
   not reach their first line for 20-98 s, and the parent's own 20 s timer fires as late. Those

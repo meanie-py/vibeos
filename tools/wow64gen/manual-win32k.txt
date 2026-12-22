@@ -213,3 +213,15 @@ NtUserBuildPropList
 # D3DKMT_CREATEDEVICE: its first field is a union of a 32-bit handle and a pointer, which
 # marshalgen calls SEMANTIC. Wow64_DdCreateDevice in wow64_manual.rs.
 NtGdiDdDDICreateDevice
+
+# D3DKMT_ESCAPE: its pPrivateDriverData is an opaque driver buffer sized by
+# PrivateDriverDataSize, which marshalgen calls SEMANTIC. Only the pointer widens; the
+# buffer stays in guest memory. Wow64_DdEscape in wow64_manual.rs.
+NtGdiDdDDIEscape
+
+# D3DKMT_CREATEDCFROMMEMORY (dxgi_winetest, d3dwinetest32 run 20261221-123739-YDTPs4):
+# marshalgen could generate it, but as unsafe pointer code; the safe struct copy in
+# Wow64_DdCreateDCFromMemory (wow64_manual.rs) adds no unsafe surface. Its counterpart takes
+# the same two handles back (Wow64_DdDestroyDCFromMemory).
+NtGdiDdDDICreateDCFromMemory
+NtGdiDdDDIDestroyDCFromMemory

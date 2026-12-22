@@ -5,8 +5,7 @@
 # drives the *final* `uefildr.efi` link from cargo instead of cmake. Like
 # the other -cargo PoCs it REUSES the cmake-built artifacts (run `ninja
 # uefildr` / `ninja livecd` in build-i386/ first) — the big C aggregate
-# `libuefifreeldr_common.a`, the sibling leaf libs, the prebuilt
-# `strsafe_shim.c.obj`, and crucially `libfreeldr_rust_uefi.a` (built by
+# `libuefifreeldr_common.a`, the sibling leaf libs, and crucially `libfreeldr_rust_uefi.a` (built by
 # cmake with `--features uefi,uefildr-rust-entry`, which is where the
 # `_EfiEntry` entry point lives). build.rs then links them with the EFI
 # subsystem via the shared `reactos-link` engine
