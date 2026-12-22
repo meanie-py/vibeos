@@ -311,23 +311,21 @@ unsafe extern "C" fn FindSystemTimer(pMsg: PMSG) -> PTIMER {
     FindSystemTimer_impl(pMsg)
 }
 
+/// The system timer a WM_SYSTIMER message is about: the one with that window and ID, on the
+/// thread that dispatches the message. Null when there is none.
+///
+/// Diverges from the C, which looks for the procedure address in lParam. A 32-bit program's
+/// message holds only half of a 64-bit one.
 unsafe fn FindSystemTimer_impl(pMsg: PMSG) -> PTIMER {
-    let mut pLE: PLIST_ENTRY;
-    let mut pTmr: PTIMER = core::ptr::null_mut();
-
-    TimerEnterExclusive();
-    pLE = TimersListHead.Flink;
-    while pLE != core::ptr::addr_of_mut!(TimersListHead) {
-        pTmr = (pLE as *mut u8).offset(-(core::mem::offset_of!(TIMER, ptmrList) as isize)) as PTIMER;
-
-        if (*pMsg).lParam == pfn_as_lparam((*pTmr).pfn) && ((*pTmr).flags & TMRF_SYSTEM as u32) != 0 {
-            break;
-        }
-
-        pLE = (*pLE).Flink;
+    let Window: PWND =
+        if (*pMsg).hwnd.is_null() { core::ptr::null_mut() } else { UserGetWindowObject((*pMsg).hwnd) };
+    if Window.is_null() != (*pMsg).hwnd.is_null() {
+        return core::ptr::null_mut();
     }
-    TimerLeave();
-
+    let pTmr = FindTimer_impl(Window, (*pMsg).wParam as UINT_PTR, TMRF_SYSTEM as UINT);
+    if pTmr.is_null() || (*pTmr).pti != PsGetCurrentThreadWin32Thread() as PTHREADINFO {
+        return core::ptr::null_mut();
+    }
     pTmr
 }
 
