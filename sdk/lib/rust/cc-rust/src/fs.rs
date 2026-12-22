@@ -227,6 +227,16 @@ pub unsafe extern "system" fn CcPurgeCacheSection(
     success
 }
 
+/// Where to purge from when a file is cut to `size`: the first page holding none of what is left.
+/// MmPurgeSegment rounds its start DOWN, right for a caller that wants a range gone, but here
+/// that page still has the file's last bytes, and purging it drops them if they are dirty
+/// (fastfat passes the true, unaligned size when it closes a file that was extended). The C
+/// passes the raw size.
+fn first_page_past(size: i64) -> LARGE_INTEGER {
+    let page = PAGE_SIZE as i64;
+    LARGE_INTEGER { QuadPart: size.saturating_add(page - 1) & !(page - 1) }
+}
+
 #[no_mangle]
 pub unsafe extern "system" fn CcSetFileSizes(
     FileObject: PFILE_OBJECT,
@@ -250,9 +260,10 @@ pub unsafe extern "system" fn CcSetFileSizes(
     KeReleaseSpinLock(core::ptr::addr_of_mut!((*shared_cache_map).CacheMapLock) as *mut _, old_irql);
 
     if (*FileSizes).AllocationSize.QuadPart < old_section_size.QuadPart {
+        let mut purge_start = first_page_past((*FileSizes).AllocationSize.QuadPart);
         CcPurgeCacheSection(
             (*FileObject).SectionObjectPointer,
-            core::ptr::addr_of_mut!((*FileSizes).AllocationSize),
+            &mut purge_start,
             0,
             0u8,
         );
@@ -290,9 +301,10 @@ pub unsafe extern "system" fn CcUninitializeCacheMap(
             (*shared_cache_map).FileSize = *TruncateSize;
         }
         KeReleaseSpinLock(core::ptr::addr_of_mut!((*shared_cache_map).CacheMapLock) as *mut _, old_irql);
+        let mut purge_start = first_page_past((*TruncateSize).QuadPart);
         CcPurgeCacheSection(
             (*FileObject).SectionObjectPointer,
-            TruncateSize,
+            &mut purge_start,
             0,
             0u8,
         );
