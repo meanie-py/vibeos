@@ -34,7 +34,7 @@ const CM_KEY_VALUE_SMALL: u32 = 0x4;
 const CM_KEY_VALUE_SPECIAL_SIZE: u32 = 0x80000000;
 
 #[inline]
-unsafe fn ASSERT_VALUE_CACHE() {}
+fn ASSERT_VALUE_CACHE() {}
 
 #[inline]
 fn ALIGN_UP(value: ULONG, align: ULONG) -> ULONG {

@@ -216,8 +216,8 @@ fn run() -> Result<(), String> {
         // Binary rules fan out on rayon's GLOBAL pool (ud2, sign_compare) and each worker
         // runs llvm-objdump: size it to the grant, or it is the whole host's width
         // (2026-12-08: gate lint runs at 200-290% CPU each, load 110 with 4/18 slots used).
-        rayon::ThreadPoolBuilder::new()
-            .num_threads(pool_width()?)
+        set_width()?;
+        vibeos_lint::width::pool(usize::MAX)
             .build_global()
             .map_err(|e| format!("binary rules: worker pool: {e}"))?;
         if let Some(substring) = binary_explain {
@@ -282,9 +282,8 @@ fn run() -> Result<(), String> {
         Err(std::env::VarError::NotPresent) => None,
         Err(error) => return Err(format!("VIBEOS_LINT_AST_CACHE_NODES: {error}")),
     };
-    let jobs = pool_width()?;
-    let builder = rayon::ThreadPoolBuilder::new().num_threads(jobs);
-    let pool = builder.build().map_err(|e| e.to_string())?;
+    set_width()?;
+    let pool = vibeos_lint::width::pool(usize::MAX).build().map_err(|e| e.to_string())?;
     let results = pool.install(|| {
         let needs = SourceNeeds {
             workspace_rust: selected.iter().any(|r| {
@@ -369,8 +368,9 @@ fn main() {
 /// How many workers this run may use: VIBEOS_LINT_JOBS, else the width the host broker
 /// granted (`host-jobs --cpus N` sets VIBEOS_HOST_JOB_CPUS), else min(CPUs, 8). Each worker
 /// may hold a large generated-source AST, and a binary rule's worker runs llvm-objdump, so
-/// spawning past the grant is load the broker admitted nobody for.
-fn pool_width() -> Result<usize, String> {
+/// spawning past the grant is load the broker admitted nobody for. A narrowed run that may
+/// grow is given its ticket (VIBEOS_HOST_JOB_TICKET) and widens as that says.
+fn set_width() -> Result<(), String> {
     let jobs = std::env::var("VIBEOS_LINT_JOBS")
         .ok()
         .map(|raw| {
@@ -380,15 +380,24 @@ fn pool_width() -> Result<usize, String> {
                 .ok_or("VIBEOS_LINT_JOBS must be positive")
         })
         .transpose()?;
-    let granted = std::env::var("VIBEOS_HOST_JOB_CPUS")
-        .ok()
-        .and_then(|n| n.parse::<usize>().ok())
-        .filter(|&n| n > 0);
-    Ok(match jobs.or(granted) {
+    let count = |name| {
+        std::env::var(name).ok().and_then(|n| n.parse::<usize>().ok()).filter(|&n| n > 0)
+    };
+    let granted = count("VIBEOS_HOST_JOB_CPUS");
+    if let (None, Some(granted), Some(ticket)) =
+        (jobs, granted, std::env::var_os("VIBEOS_HOST_JOB_TICKET"))
+    {
+        let most = count("VIBEOS_HOST_JOB_CPUS_REQUESTED").unwrap_or(granted);
+        vibeos_lint::width::start(granted, most, Some(ticket.into()));
+        return Ok(());
+    }
+    let jobs = match jobs.or(granted) {
         Some(jobs) => jobs,
         None => std::thread::available_parallelism()
             .map_err(|e| format!("available CPU parallelism: {e}"))?
             .get()
             .min(8),
-    })
+    };
+    vibeos_lint::width::start(jobs, jobs, None);
+    Ok(())
 }

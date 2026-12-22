@@ -985,15 +985,11 @@ name and were not judged one by one. The other 555:
 | The C is empty, `UNIMPLEMENTED` or a constant too | 404 |
 | Not applicable: another build has the body (29), debug output or asserts (24), i386 kernel only (17), user-mode helper the kernel never calls (13), scanner artefact (12), deliberate on amd64 (4) | 99 |
 | arm64 stub whose arm64 C is a stub too (listed below) | 35 |
-| **Missing work** at the audit; a row below goes when its fix lands | **17** |
+| **Missing work** at the audit, all filled in since | **17** |
 
 Not covered: a body that does only part of the work, and calls the Rust dropped.
 
-| Missing | What the C does | Owner |
-|---|---|---|
-| `MiFindInitializationCode` (sysldr.rs) | frees the INIT sections of the kernel, HAL and boot drivers when the zero-page thread starts | conformance |
-| `MiLocateKernelSections`, `MmMakeKernelResourceSectionWritable`, `MmChangeKernelResourceSectionProtection` (sysldr.rs) | records the kernel's section ranges; makes its `.rsrc` writable for the bugcheck text | rpi-bringup |
-| `EngpUpdateMonitorDevices`, `EngpPnPTargetRelationRequest`, `VideoPortCallout`, `EngpGetDisplayDriverAccelerationLevel`, `EngFileIoControl`, `EngpFileIoRequest` (win32k device.rs) | monitor and video-port notifications, `Acceleration.Level`, driver file I/O and ioctls | upstream-sync |
+All 17 functions are written; the last was `MiFindInitializationCode` (2026-12-22).
 
 **arm64 features never written.** Not lost in translation: the arm64 C was a stub as well, and the x86 C
 does the work. First, `KiSaveProcessorControlState` and `KiRestoreProcessorControlState`: system
@@ -1407,6 +1403,14 @@ The committed home for open bugs (was: agent MEMORY.md, which other agents never
 Field-manual § pointers hold the full writeups. **Update on state change.**
 Each open entry ends with its owner, plan, next step and done-criterion.
 
+- **i386 `d3d8thk.dll` cannot bind: every export forwards to `_gdi32.DdEntryN` (OPEN, filed
+  2026-12-22 by research).** spec2def writes the .def's forwarders undecorated
+  (`OsThunkD3dContextCreate=gdi32.DdEntry1`) and i386 lld prefixes the whole target with `_`, so
+  its exports name a DLL that does not exist (`llvm-objdump -p
+  build-i386/dll/directx/d3d8thk/d3d8thk.dll`). `tools/fex/wow64-no-twin.txt` keeps it out of
+  SysWOW64 meanwhile. **Owner:** upstream-sync (DirectX). **Plan:** this entry. **Next:** try
+  `build-infra fix-lld-forwarding`, the post-link fix other i386 DLLs use. **Done when:** the
+  forwards read `gdi32.DdEntryN` and the no-twin line is gone.
 - **i386: services.exe dies of a loader-lock deadlock after `MmMdl` drains memory (OPEN, seen
   once, filed 2026-12-21 by fex).** Conformance `20261221-093028-GvPhrQ` (`39310caa38a`, smp 2):
   at 480 s, in the boot's only sweep, services.exe (pid 236) raised 0xC0000194
@@ -1435,22 +1439,21 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   **Next:** the kmtest on amd64, then the i386 runs. **Done when:** the fix has landed and 20
   `MmMdl` runs on i386 leave services.exe alive.
 
-- **Three 32-bit winetest subtests die before they finish (OPEN, filed 2026-12-21 by fex; eight
-  then).** They are the `crash` rows of `tools/payloads/wow64winetest/ratchet-amd64.txt`, which
+- **One 32-bit winetest subtest dies before it finishes (OPEN, filed 2026-12-21 by fex; eight
+  then).** It is the `crash` row of `tools/payloads/wow64winetest/ratchet-amd64.txt`, which
   the payload's crash check (`vibeos-test/src/payload.rs`, `grade_crashes`) lets through.
   Evidence: 32-bit `20261221-180739-Yet0Sh`, 64-bit `20261221-113159-0irkTr` (payload
-  `winetest64`). Causes are read from those logs, not confirmed.
-  - `msrle32 msrle` (WoW64 only): every codec message returns -8, then the test reads through NULL.
-  - `oledlg main` (WoW64 only): jumps to 0x7990, which looks like an import that was never bound.
+  `winetest64`). The cause is read from those logs, not confirmed.
   - `mstask task_scheduler` (64-bit too): CTaskScheduler is not registered (0x80040154); the test
     uses the NULL.
 
-  The four msxml3 subtests of the eight finish (`20261222-054450-V34eFF`). `user32 input` finishes
-  too, but not every time: of the 14 full runs from `395b9d09a6c` on, 11 finished it and 3 took
-  the whole boot down with a 0x7F in it (`VNIQwJ`, `QLFnlM`, `sdcvi4`), so a 0x7F there is not
-  new. It is thought to be the kernel stack overflow that rpi-bringup is fixing.
-  **Owner:** unassigned. **Plan:** this entry. **Next:** the two WoW64-only ones. **Done when:**
-  all three print their summary line and their `crash` rows are gone.
+  The other seven finish: the four msxml3 subtests (`20261222-054450-V34eFF`), `msrle32 msrle`
+  (`20261222-071940-eMqTEv`), `oledlg main`, now that SysWOW64 carries oledlg.dll
+  (`20261222-073133-ZhlLvS`), and `user32 input`. That one took the whole boot down with a 0x7F in
+  3 of 14 full runs (`VNIQwJ`, `QLFnlM`, `sdcvi4`). Since `790194a001f` fixed a win32k stack
+  overflow, thought to be the cause, it finished in 6 of 6 boots (`tiMW2C` to `m6AcX5`).
+  **Owner:** unassigned. **Plan:** this entry. **Next:** `mstask`. **Done when:** it prints its
+  summary line and its `crash` row is gone.
 
 - **A desktop that has been shown is never deleted (OPEN, filed 2026-12-22 by rpi-bringup).** The
   desktop window's `WM_WINDOWPOSCHANGING` handler (win32k `desktop.rs`) opens a handle to the input
