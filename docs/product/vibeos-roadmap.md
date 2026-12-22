@@ -1358,6 +1358,11 @@ Open items moved out of docs archived that day. None has an owner.
   Gecko. *Source:* `archive/iedlls-grading.md`.
   **Owner:** none. **Plan:** this entry. **Next:** one modrun suite for shdocvw. **Done when:** both
   have a suite that passes against the C.
+- [ ] **msxml3's xmlview tests need Gecko too.** `XMLView_create` creates a `CLSID_HTMLDocument`, and
+  mshtml refuses it (0x80040111, "Could not load wine-gecko"), so both subtests skip and `xmlview`
+  has an `empty` row. *Source:* run 20261222-163427-H31tNQ.
+  **Owner:** none. **Plan:** this entry. **Next:** decide on an HTML engine for mshtml. **Done when:**
+  `xmlview` runs tests.
 - [ ] **mlang is not registered on the image**, so most of inetcomm's mimeintl test is ungraded. *Source:*
   `archive/winedlls6-grading.md`.
   **Owner:** none. **Plan:** this entry. **Next:** register mlang in the hive. **Done when:**
