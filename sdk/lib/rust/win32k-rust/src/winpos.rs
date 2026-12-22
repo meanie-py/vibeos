@@ -488,17 +488,7 @@ unsafe extern "C" fn IsChildVisible(mut pWnd: PWND) -> BOOL {
     FALSE as BOOL
 }
 
-#[cfg(target_arch = "x86")]
-unsafe extern "fastcall" fn IntGetLastTopMostWindow() -> PWND {
-    IntGetLastTopMostWindow_impl()
-}
-
-#[cfg(not(target_arch = "x86"))]
-unsafe extern "C" fn IntGetLastTopMostWindow() -> PWND {
-    IntGetLastTopMostWindow_impl()
-}
-
-unsafe fn IntGetLastTopMostWindow_impl() -> PWND {
+unsafe fn IntGetLastTopMostWindow() -> PWND {
     let mut pWnd: PWND;
     let rpdesk = (*gptiCurrent).rpdesk;
 
@@ -1716,6 +1706,62 @@ unsafe fn co_WinPosDoWinPosChanging_impl(
     1u8
 }
 
+/// Not a flag callers may pass: the window's owner and popups are being moved already.
+const SWP_ALONE_IN_GROUP: u32 = 0x0100_0000;
+
+/// HWND_NOTOPMOST for a topmost window. Its topmost owners and everything topmost they own stop
+/// being topmost with it, in the order they had. Moves all but `Window`, and returns what to
+/// insert that after. DIVERGES from the C, which left topmost popups and owners as they were
+/// (user32:win test_topmost).
+unsafe fn DropTopmostGroup(Window: PWND) -> HWND {
+    let topmost = |w: PWND| !w.is_null() && (*w).ExStyle & WS_EX_TOPMOST != 0;
+    let mut GroupOwner = Window;
+    while topmost((*GroupOwner).spwndOwner) {
+        GroupOwner = (*GroupOwner).spwndOwner;
+    }
+    let List = IntWinListChildren(UserGetDesktopWindow());
+    if List.is_null() {
+        return HWND_NOTOPMOST;
+    }
+    let (GroupOwner, Itself) = (UserHMGetHandle(GroupOwner), UserHMGetHandle(Window));
+    let (mut Previous, mut InsertAfter) = (HWND_NOTOPMOST, HWND_NOTOPMOST);
+    let mut Next = List;
+    while !(*Next).is_null() {
+        let hWnd = *Next;
+        Next = Next.add(1);
+        if hWnd == Itself {
+            InsertAfter = Previous;
+            continue;
+        }
+        let Wnd = ValidateHwndNoErr(hWnd);
+        if !topmost(Wnd) {
+            continue;
+        }
+        let mut Owner = Wnd;
+        while !Owner.is_null() && UserHMGetHandle(Owner) != GroupOwner {
+            Owner = (*Owner).spwndOwner;
+        }
+        if Owner.is_null() {
+            continue;
+        }
+        let mut Ref: USER_REFERENCE_ENTRY = core::mem::zeroed();
+        UserRefObjectCo(Wnd, &mut Ref);
+        co_WinPosSetWindowPos(
+            Wnd,
+            Previous,
+            0,
+            0,
+            0,
+            0,
+            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOSENDCHANGING | SWP_DEFERERASE | SWP_ALONE_IN_GROUP,
+        );
+        UserDerefObjectCo(Wnd);
+        Previous = hWnd;
+    }
+    ExFreePoolWithTag(List as *mut _, USERTAG_WINDOWLIST);
+    InsertAfter
+}
+
 fastcall_fn! {
 unsafe fn WinPosDoOwnedPopups(Window: PWND, mut hWndInsertAfter: HWND) -> HWND {
     let mut List: *mut HWND = core::ptr::null_mut();
@@ -2155,6 +2201,9 @@ unsafe fn co_WinPosSetWindowPos(
         return 1;
     }
 
+    let AloneInGroup = (flags & SWP_ALONE_IN_GROUP) != 0;
+    let flags = flags & !SWP_ALONE_IN_GROUP;
+
     dump_winpos_flags(flags); // C `#if DBG`, and CMake builds DBG=1
 
     bPointerInWindow = IntPtInWindow(Window, (*pusi(gpsi)).ptCursor.x, (*pusi(gpsi)).ptCursor.y);
@@ -2209,8 +2258,16 @@ unsafe fn co_WinPosSetWindowPos(
     if (WinPos.flags & (SWP_NOZORDER | SWP_HIDEWINDOW | SWP_SHOWWINDOW)) != SWP_NOZORDER
         && !Ancestor.is_null()
         && UserHMGetHandle(Ancestor) as HWND == IntGetDesktopWindow()
+        && !AloneInGroup
     {
-        WinPos.hwndInsertAfter = WinPosDoOwnedPopups(Window, WinPos.hwndInsertAfter);
+        WinPos.hwndInsertAfter = if (WinPos.flags & SWP_NOZORDER) == 0
+            && WinPos.hwndInsertAfter == HWND_NOTOPMOST
+            && ((*Window).ExStyle & WS_EX_TOPMOST) != 0
+        {
+            DropTopmostGroup(Window)
+        } else {
+            WinPosDoOwnedPopups(Window, WinPos.hwndInsertAfter)
+        };
     }
 
     if (WinPos.flags & SWP_NOREDRAW) == 0 {
@@ -4125,7 +4182,7 @@ pub unsafe extern "system" fn NtUserSetWindowPos(
 
         ret = crate::scoped::with_window(
             hWnd, original, core::mem::zeroed(), UserRefObjectCo, UserDerefObjectCo,
-            |_| co_WinPosSetWindowPos(Window, hWndInsertAfter, X, Y, cx, cy, uFlags) as BOOL,
+            |_| co_WinPosSetWindowPos(Window, hWndInsertAfter, X, Y, cx, cy, uFlags & !SWP_ALONE_IN_GROUP) as BOOL,
         );
     }
 
